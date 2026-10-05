@@ -94,7 +94,8 @@ fun SelectionLayer(
 
 /**
  * [fragments](page-local EMU 좌표)를 content space pixel [RectPx] list 로 변환한다 —
- * [SelectionLayer] 좌표 산식의 전부.
+ * [SelectionLayer] 좌표 산식의 전부. 조합 구간 표지([ComposingUnderlineLayer])도 같은 텍스트 범위
+ * 단편을 이 함수로 변환한다.
  *
  * 산식 자체는 [computePageLocalScreenRects] 에 위임한다(page culling·`pageOriginContentPx` 가산
  * 포함, SSoT) — fragment 별로 그 함수를 호출해 결과를 이어붙일 뿐이다.

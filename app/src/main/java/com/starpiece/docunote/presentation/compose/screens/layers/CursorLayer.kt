@@ -10,7 +10,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.layout.PositionCalculator
@@ -51,8 +50,9 @@ private const val CARET_BLINK_HALF_PERIOD_MS = 500L
  *    **안**에 위치한다 — pinch zoom / pan 시 caret 도 page 를 따라간다(graphicsLayer transform
  *    이 이미 적용된 좌표계).
  *
- * 3. **caret 시각 표시** — Compose [Canvas] + [drawLine] 으로 2px wide vertical line 표시
- *    (`strokeWidth = 2f` — Material 3 caret thickness 정합).
+ * 3. **caret 시각 표시** — Compose [Canvas] + [drawLine] 으로 vertical line 표시. 색 · 두께는
+ *    [EditingMarkStyle](검정 · 2 px — Material 3 caret thickness 정합)이며 조합 구간 밑줄
+ *    ([ComposingUnderlineLayer])이 같은 정의를 쓴다.
  *    blink 는 [LaunchedEffect] + `delay` 루프의 이산 토글이다(1000ms 주기 = 500ms 반주기, 플랫폼
  *    표준 하드 점멸 — solid ↔ 미표시 boolean toggle, alpha 보간 없음).
  *
@@ -76,7 +76,8 @@ private const val CARET_BLINK_HALF_PERIOD_MS = 500L
  * 본 Layer 는 **단순 2px vertical line + 이산 blink 토글** 에 한정된다. 다음은 현재 미지원이다:
  * - 빈 paragraph 시각적 피드백 (paragraph height 가 line height 보다 작은 경우 fallback rect)
  * - bidi text caret 방향 표시 (LTR / RTL caret bias)
- * - composing text caret style (한글 IME)
+ * - composing text caret style (한글 IME) — 조합 중에도 caret 모양은 그대로다. 조합 중인 글자는
+ *   [ComposingUnderlineLayer] 가 밑줄로 따로 표시한다
  *
  * # draw 무효화 격리 계약
  *
@@ -151,10 +152,9 @@ fun CursorLayer(
         }
     }
 
-    // Step 5 — Compose Canvas + drawLine 으로 2px vertical caret 표시.
+    // Step 5 — Compose Canvas + drawLine 으로 vertical caret 표시.
     //   caretVisible 은 draw 람다 안에서만 read — 무효화가 draw-only 로 국한된다(composition
-    //   재실행 유발 0). strokeWidth = 2f (px) — 일반적인 caret thickness 정합 (Material 3 default).
-    //   color = Color.Black (theme 무관 단순 본문 — MaterialTheme.colorScheme.onSurface 등으로 격상 예정).
+    //   재실행 유발 0). 색 · 두께는 조합 구간 밑줄과 공유하는 EditingMarkStyle(검정 · 2 px).
     Canvas(
         modifier = modifier
             .fillMaxSize()
@@ -162,10 +162,10 @@ fun CursorLayer(
     ) {
         if (!caretVisible) return@Canvas
         drawLine(
-            color = Color.Black,
+            color = EditingMarkStyle.COLOR,
             start = Offset(caretLeftPx, caretTopPx),
             end = Offset(caretLeftPx, caretBottomPx),
-            strokeWidth = 2f
+            strokeWidth = EditingMarkStyle.STROKE_WIDTH_PX
         )
     }
 }

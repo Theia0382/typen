@@ -84,7 +84,7 @@ Renderer 는 Domain Model + LayoutEngine 의 결과 위에서 다음 시각화 �
 
 - [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) — `Document`, `Page` (sealed: `PermanentPage` / `EphemeralPage`), `TextFlow`, `FlowRange`, `Paragraph`, `Run`, `PageElement` (sealed: `StrokeElement` / `ShapeElement` / `ImageElement`), `PageSettings`, `RectEMU`, `PointEMU` 정의. `CoordinateSystem` (EMU 상수·스칼라 변환), `TransformState` (zoom/pan 가역 변환) 의 Domain Layer 위치
 - [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) — `LayoutEngine.computeContentArea`, `LayoutEngine.getLineLayout`, `ParagraphLineLayout`, `ITextMeasurement` 시그니처 및 캐시 의미. page-local EMU / TextBlock-local EMU 좌표 공간 정의 (변환은 호출자 위임)
-- [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) — cursor / selection 의 Domain 식별자 표현. cursor / selection 시각화 레이어(`CursorLayer`·`SelectionLayer`, `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/`)의 draw 는 본 명세 밖이다 — 본 명세는 그 레이어들의 합성 위치와 좌표 공간(§6.1.1)만 규정하며, 식별자 → RectEMU 매핑은 LayoutEngine `resolveCaretPosition` / `resolveSelectionBounds` 로 위임된다 (§18.1). §5.5 element 좌표 산술 책임 경계 (Domain 은 좌표 미해석 — §8.6 과 직교 분담)
+- [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) — cursor / selection 의 Domain 식별자 표현. cursor / selection / 조합 구간 시각화 레이어(`CursorLayer`·`SelectionLayer`·`ComposingUnderlineLayer`, `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/`)의 draw 는 본 명세 밖이다 — 본 명세는 그 레이어들의 합성 위치와 좌표 공간(§6.1.1)만 규정하며, 식별자 → RectEMU 매핑은 LayoutEngine `resolveCaretPosition` / `resolveSelectionBounds` 로 위임된다 (§18.1). §5.5 element 좌표 산술 책임 경계 (Domain 은 좌표 미해석 — §8.6 과 직교 분담)
 
 ### 1.5 좌표계 / 단위 (좌표 공간 6단계 체인) [계약]
 
@@ -683,7 +683,7 @@ object LinePaintConfigurator {
 | **outer Box (viewport)** | viewport pixel size 측정 (`onSizeChanged`), viewport clip (`clipToBounds()` — 콘텐츠는 viewport rect 를 넘지 않는다). content px ↔ screen px 변환을 모르는 screen space | screen px (viewport 좌표) |
 | **inner Box (graphicsLayer)** | `Modifier.requiredSize(padded — 노드 extent 예산 절사값, §21 ⑧)` + `Modifier.graphicsLayer(scale, translation, TransformOrigin(originFractionX, originFractionY))` — content px → screen px zoom/pan 변환 GPU 합성. `transformOrigin` 은 viewport 중앙 screen point `(Px, Py) = (viewport.w/2, viewport.h/2)` 를 padded layer 크기로 정규화한 fraction (center-pivot, §8.6) | content px → screen px |
 | **content Canvas** | Document content 출력 (`renderViewport`). `nativeCanvas.translate(visibleW, visibleH)` 후 content origin 정합. `drawInvalidationIsolation()` 로 draw 무효화 격리 layer 보유 (transform-neutral compositing 전용 — 기하 identity, 정변환 인자 0) | content px (zoom 무관) |
-| **content-anchored sub-Box** | Cursor / Selection / Selection handle / InkPreview / Shape handle / Image handle Layer. `offset(visibleW, visibleH).size(노드 extent 예산 절사값)` 로 content origin 정합 — 원값(cumW·cumH)은 좌표·pan·입력·컬링이 소비합니다 (§21 ⑧). handle Layer 가 그리는 선택 chrome 의 시각 크기는 이 content px 공간에 놓이되 **배율 역보정된 화면 상수**입니다 — 배율을 draw 시점에 읽어 dp 규격을 나눠 넣으므로 상위 `graphicsLayer` 가 zoom 을 다시 곱해도 화면 크기가 일정합니다 ([editor Spec](/Docs/Specs/editor/docunote-editor-spec) §27). Cursor Layer 의 blink draw 무효화는 inner Box 공유 layer 로 버블하되, 점멸이 이산 토글이라 반주기당 1회(초당 2회)로 한정됩니다 — content Canvas 는 자체 격리 layer 로 이 버블에서 재기록되지 않습니다 | content px (zoom 무관) |
+| **content-anchored sub-Box** | Cursor / Selection / Selection handle / Composing underline / InkPreview / Shape handle / Image handle / Image placement dim · ghost / Reveal highlight Layer. `offset(visibleW, visibleH).size(노드 extent 예산 절사값)` 로 content origin 정합 — 원값(cumW·cumH)은 좌표·pan·입력·컬링이 소비합니다 (§21 ⑧). handle Layer 가 그리는 선택 chrome 의 시각 크기는 이 content px 공간에 놓이되 **배율 역보정된 화면 상수**입니다 — 배율을 draw 시점에 읽어 dp 규격을 나눠 넣으므로 상위 `graphicsLayer` 가 zoom 을 다시 곱해도 화면 크기가 일정합니다 ([editor Spec](/Docs/Specs/editor/docunote-editor-spec) §27). Cursor Layer 의 blink draw 무효화는 inner Box 공유 layer 로 버블하되, 점멸이 이산 토글이라 반주기당 1회(초당 2회)로 한정됩니다 — content Canvas 는 자체 격리 layer 로 이 버블에서 재기록되지 않습니다 | content px (zoom 무관) |
 | **input Layer (EditorInputLayer)** | pointer 좌표 → page-local EMU 역변환 (graphicsLayer **외부**, outer Box 직접 자식). 역변환은 §11.9 InputCoordinateResolver 가 담당 | screen px → page-local EMU |
 
 ```kotlin
@@ -742,7 +742,7 @@ Box(
                 nativeCanvas.restoreToCount(saveCount)
             }
         }
-        // content-anchored sub-Box (Cursor / Selection / InkPreview / handle Layer) — content origin 정합
+        // content-anchored sub-Box (Cursor / Selection / Composing underline / InkPreview / handle Layer) — content origin 정합
         Box(modifier = Modifier.offset(visibleW.toDp(), visibleH.toDp())
                                // 노드 바인딩 전용 파생값 = ContentCanvasNodeExtentBudget
                                //   .clampNodeExtentPx(cumulative…) — 원값은 좌표·pan·입력이 소비 (§21 ⑧)
@@ -1800,6 +1800,7 @@ fun EditorCanvas(
     onCurrentPageChanged: (PageId) -> Unit = {}, // 상향 — 파생 currentPage 변화 통지 (§16.2)
     imeSessionActive: Boolean = true,          // 하향 — IME 세션 활성 축, caret 게이트 입력 ([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.8)
     onTapOutsidePage: () -> Unit = {},         // 상향 — 페이지 사각형 밖 tap 통지 ([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.8·§24.5)
+    composingRange: Selection? = null,         // 하향 — 조합 중인 글자의 모델 범위, 조합 구간 표지 입력 (null = 표지 없음, [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §32)
     restoreAnchor: ViewportAnchor? = null,     // 하향 — 초기 배치 목표점 (재열기 뷰포트 복원, null = 첫 페이지 중앙, §24)
     onViewportAnchorCaptured: (ViewportAnchor?) -> Unit = {}, // 상향 — 이탈 캡처 판정 통지 (non-null = 기록, null = 지움, 유지는 미호출, §24.3)
     onDocumentColorSnapshotProviderChanged: ((() -> DocumentColorSnapshot?)?) -> Unit = {}, // 상향 — 스포이드 그림 provider 등록 통지 (진입 provider · 이탈 null, §12.4)
@@ -1827,6 +1828,8 @@ fun EditorCanvas(
 **Inbound 파라미터 3종** (`pageJumpRequest` / `onPageJumpHandled` / `onCurrentPageChanged`): 사이드바 등 외부 컴포넌트가 페이지 전환을 요청하고 EditorCanvas 내부 파생값을 통지받는 계약이며, 전부 기본값을 갖는 선택적 파라미터입니다 (기존 호출부 무강제). `pageJumpRequest` 가 non-null 이면 대상 `PageId` 로의 단발 점프 요청이며, EditorCanvas 는 요청을 소비한 직후 `onPageJumpHandled` 로 통지합니다 — clear (요청 state 를 다시 null 로 되돌리는 일) 는 요청측의 책임입니다. `onCurrentPageChanged` 는 뷰포트 세로 중앙점을 포함하는 page (§16.2) 가 바뀔 때만 발화합니다. 이 채널을 통해서도 transform 소유는 불변입니다 — 점프는 EditorCanvas 가 보유한 `TransformState` 를 직접 갱신할 뿐, 외부가 transform 을 대신 보유하지 않습니다. 채널 프로토콜·JUMP-Y 산식·currentPage 파생 정의의 상세 계약은 §16 이 규정합니다.
 
 **Inbound 파라미터 2종** (`imeSessionActive` / `onTapOutsidePage`): IME 세션 활성 축의 결선이며 둘 다 기본값을 갖는 선택적 파라미터입니다 (기존 호출부 무강제, 기본값은 세션 축을 갖지 않는 단독 호스팅에서 오늘과 동일한 caret 표시를 보존). `imeSessionActive` 는 caret 게이트의 입력입니다 — false 면 caret 을 그리는 Layer 가 미마운트되고, 선택 하이라이트는 이 축과 무관하게 그대로 렌더됩니다. `onTapOutsidePage` 는 페이지 사각형 밖(문서 세로 extent 밖 또는 페이지 안이나 좌우 회색) tap 을 상향 통지하는 콜백으로, 커서를 옮기지 않으므로 §20 커서 추종 스크롤의 대상이 아닙니다. 소유·계약 상세는 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.8 이 규정합니다.
+
+**Inbound 파라미터 1종** (`composingRange`): IME 조합 구간 표지의 결선이며 기본값(`null`)을 갖는 선택적 파라미터입니다 (기존 호출부 무강제 — 기본값은 표지 없음). 값은 조합 중인 글자의 모델 범위이고, EditorCanvas 는 선택 하이라이트와 같은 화면 `LayoutEngine` 질의로 그 줄 사각형을 hoist 해 조합 구간 표지 Layer(§6.1.1 · §18.1)에 넘깁니다 — 렌더 파이프라인 진입점에는 전달하지 않습니다. 범위의 판정 · 도출 · 표지 모양의 상세 계약은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §32 가 규정합니다.
 
 **Inbound 파라미터 2종** (`restoreAnchor` / `onViewportAnchorCaptured`): 재열기 뷰포트 복원의 결선이며 둘 다 기본값을 갖는 선택적 파라미터입니다 (기존 호출부 무강제 — 기본값은 앵커 없는 진입, 곧 첫 페이지 중앙 초기 배치와 무통지). `restoreAnchor` 는 초기 배치의 목표점 입력입니다 — 초기 center write 와 페이지 점프 · 커서 추종 · 되돌림 노출 세 기준값 분기의 재산출 갈래가 같은 값을 `computeInitialTransform` 에 넘기며(§11.9.1 · §16.3 3항), 앵커 유무를 호출부가 분기하지 않습니다. `onViewportAnchorCaptured` 는 뷰포트 이탈(`ON_PAUSE` · composition 이탈) 시점의 캡처 판정 결과를 상향 통지합니다 — non-null 은 기록, `null` 은 저장된 앵커의 지움이며, 유지 판정은 호출하지 않습니다. 이 결선으로도 transform 소유는 불변입니다 — 영속되는 것은 앵커 하나이고 `TransformState` 는 여전히 EditorCanvas 의 composition 상태이며, 앵커는 초기 배치의 입력으로만 들어옵니다. 캡처 · 해상 · 적용의 상세 계약은 §24 가 규정합니다.
 
@@ -1866,7 +1869,7 @@ Renderer 는 받은 Canvas 에 그리기만 합니다 — Bitmap 생성과 WEBP_
 
 ### 12.4 색상 팔레트 스포이드 스냅샷 (captureDocumentColorSnapshot) [계약]
 
-색상 팔레트 스포이드([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.9 스포이드 카드)가 색을 고르는 원천은 **효과 없는 문서 그림**입니다 — 진입 순간의 편집 캔버스 viewport(배율 · 위치)로 렌더 파이프라인이 문서만 다시 그린 그림 한 장입니다. 선택 하이라이트 · 선택 핸들 · caret · 되돌림 강조 같은 화면 효과는 콘텐츠 캔버스의 형제 레이어라(§6.1.1) 이 그림에 들어가지 않습니다 — 렌더 파이프라인이 그리는 것이 곧 "문서" 입니다. 결정 근거는 [ADR-0173](/Docs/Decisions/ADR-0173-색상팔레트스포이드의효과없는문서색과팔레트창안카드) 입니다.
+색상 팔레트 스포이드([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.9 스포이드 카드)가 색을 고르는 원천은 **효과 없는 문서 그림**입니다 — 진입 순간의 편집 캔버스 viewport(배율 · 위치)로 렌더 파이프라인이 문서만 다시 그린 그림 한 장입니다. 선택 하이라이트 · 선택 핸들 · caret · 조합 구간 표지 · 되돌림 강조 · 배치 dim · 고스트 같은 화면 효과는 콘텐츠 캔버스의 형제 레이어라(§6.1.1) 이 그림에 들어가지 않습니다 — 렌더 파이프라인이 그리는 것이 곧 "문서" 입니다. 결정 근거는 [ADR-0173](/Docs/Decisions/ADR-0173-색상팔레트스포이드의효과없는문서색과팔레트창안카드) 입니다.
 
 - **호출** — 편집 캔버스가 등록한 provider(§12.1)가 `captureDocumentColorSnapshot` 을 부릅니다. viewport 크기의 ARGB_8888 Bitmap 에 content 원점의 화면 사상값(`transformState.contentToScreen(0, 0, pivot.x, pivot.y)`, pivot = `ViewportPivot.center(viewportSize)`)으로 `canvas.translate` · `canvas.scale(scale, scale)` 을 건 뒤 `renderViewport(canvas, document, viewportPages, mediaContext)` 를 한 번 부릅니다 — 콘텐츠 캔버스 graphicsLayer 와 같은 정변환입니다(§8.6). 손글씨 · 도형 · 이미지 렌더러는 DPI 를 생성자에서 받아 렌더 스택 조립 때 고정되므로, 배율은 캔버스 변환으로만 주고 `mediaContext.dpi` 는 화면 래스터 DPI(§8.2) 그대로 둡니다 — `mediaContext.dpi` 로 배율을 주면 그 값을 읽는 그림만 배율을 따라 나머지와 어긋납니다.
 - **매체 문맥** — 편집 캔버스의 `RenderMediaContext` 를 그대로 씁니다(target `Screen` · `dirtyRect` null — culling 없음). `renderViewport` 의 `skipElementIds` 는 기본값(빈 집합)으로 두어 committed 문서를 그립니다. 화면 매체 문맥이므로, 매체에 따라 그림을 가르는 변경(예: 페이지 그림자 · 테두리를 화면 전용으로 옮기는 작업)은 이 소비자가 화면 매체로 그린다는 사실을 함께 다뤄야 합니다 — 그림자 · 테두리가 렌더 파이프라인 밖의 화면 전용 레이어로 옮겨지면 이 그림에서도 빠지고, 매체 분기로 처리되면 이 소비자의 매체 문맥을 맞춰야 합니다.
@@ -2050,6 +2053,7 @@ currentPage 는 **뷰포트 세로 중앙점을 포함하는 page** 로 정의�
 | [ADR-0168](/Docs/Decisions/ADR-0168-배치판정입력의잉크경계와선폭반영) | 배치 판정 입력의 잉크 경계와 선 폭 반영 | §5.6 `LinePaintConfigurator` 가 `strokeMiter` 를 도메인 상수(`LineInkExtent.MITER_LIMIT`)로 명시 설정하는 근거 — miter 한도를 배치 판정의 잉크 돌출 산식과 한 곳에서 정한다(값은 기본과 같아 렌더 결과 불변) |
 | [ADR-0172](/Docs/Decisions/ADR-0172-문서위아래밖포인터의연속좌표와선택핸들도달성) | 문서 위·아래 밖 포인터의 연속 좌표와 선택 핸들 도달성 | §11.9.2 "null 계약의 분리" 의 근거 — 연속 역변환 두 개는 문서 밖에서도 좌표를 내고, band 판정 역변환만 문서 밖 null 이다 |
 | [ADR-0173](/Docs/Decisions/ADR-0173-색상팔레트스포이드의효과없는문서색과팔레트창안카드) | 색상 팔레트 스포이드 — 효과 없는 문서 색 · 팔레트 창 안 세 번째 카드 · 페이지만 · 끌기와 돋보기 · 고른 뒤 격자 복귀 · 최근 색 기록 | §12.4 전체(효과 없는 문서 그림의 정의 · 캔버스 변환 호출 · 화면 매체 문맥 · 고를 영역 · null 조건)와 §3.4 의 화면 매체 `renderViewport` 소비자 둘, §12.1 의 provider 등록 파라미터, §11.9 소비자 매트릭스의 고를 영역 정변환, §19 "효과 없는 문서 그림" 용어의 근거 — 스포이드가 집는 색을 렌더 파이프라인이 그리는 문서로 정해, 형제 레이어의 화면 효과는 그림에 들지 않고 렌더 경로 안의 페이지 그림자 · 테두리는 든다 |
+| [ADR-0193](/Docs/Decisions/ADR-0193-IME조합구간표지의화면전용레이어와caret동형밑줄) | IME 조합 구간 표지의 화면 전용 레이어와 caret 동형 밑줄 | §1.4 의 위임 문구 · §6.1.1 content-anchored sub-Box 레이어 목록에 조합 구간 표지 레이어가 드는 근거, §12.1 의 `composingRange` Inbound 파라미터, §18.1 의 세 번째 소비자(같은 화면 엔진 · 같은 변환 함수), §12.4 · §19 "효과 없는 문서 그림" 의 화면 효과 목록 — 표지는 렌더 파이프라인 진입점을 거치지 않으므로 매체(PDF · 썸네일)에 나타나지 않는다 |
 
 ---
 
@@ -2067,7 +2071,7 @@ currentPage 는 **뷰포트 세로 중앙점을 포함하는 page** 로 정의�
 
 owner 원점 미해결 시 그 프레임의 프리뷰를 그리지 않는다 — **대체값 fallback 금지**(원점 `(0, 0)` 대입 포함 — 오위치 조용 재생산 차단). 미해결은 주입 항의 nullable 타입으로 표현하며 draw 본체의 블록 진입 조건이 된다.
 
-caret·selection 은 cursor / selection 소속이므로 본 계약 비적용이다 — `CursorLayer` 는 `resolveCaretPosition` 권위 산출(`CaretPosition.pageId`), `SelectionLayer` 는 `resolveSelectionBounds` 권위 산출(`SelectionFragment.pageId`) 기준이다. 두 경로의 기하 공급원은 **화면 합성층이 조립한 같은 `LayoutEngine` 인스턴스**이며, 편집 엔진이 보유한 인스턴스는 이 렌더 경로의 공급원이 아니다 (ADR-0070). 공급원을 소비하는 **배치**는 레이어별로 다르다 — caret 은 합성층(`EditorCanvas`)이 그 인스턴스에 질의해 hoist 한 `CaretPosition` 을 `CursorLayer` 로 하향하고(레이어는 엔진을 인자로 받지 않는다 — 같은 질의를 추종 트리거(§20.5)와 공유하기 위한 단일 산출점), selection 은 `SelectionFragment` 를 산출하는 같은 인스턴스가 공급원이다. 산출원이 하나이므로 두 배치는 좌표 계약상 동등하다. 두 레이어의 page-local rect → content rect 변환은 가시 `PageViewport` 가 운반한 원점(§3.4)을 사각형 네 변에 가산하는 단일 함수(`app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/PageLocalScreenRects.kt:computePageLocalScreenRects`)를 공유한다 — caret 도 선택 하이라이트와 같은 변환을 거치며, 표시 page 가 가시 목록에 없으면 그리지 않는다.
+caret·selection 은 cursor / selection 소속이므로 본 계약 비적용이다 — `CursorLayer` 는 `resolveCaretPosition` 권위 산출(`CaretPosition.pageId`), `SelectionLayer` 는 `resolveSelectionBounds` 권위 산출(`SelectionFragment.pageId`) 기준이다. 두 경로의 기하 공급원은 **화면 합성층이 조립한 같은 `LayoutEngine` 인스턴스**이며, 편집 엔진이 보유한 인스턴스는 이 렌더 경로의 공급원이 아니다 (ADR-0070). 공급원을 소비하는 **배치**는 레이어별로 다르다 — caret 은 합성층(`EditorCanvas`)이 그 인스턴스에 질의해 hoist 한 `CaretPosition` 을 `CursorLayer` 로 하향하고(레이어는 엔진을 인자로 받지 않는다 — 같은 질의를 추종 트리거(§20.5)와 공유하기 위한 단일 산출점), selection 은 `SelectionFragment` 를 산출하는 같은 인스턴스가 공급원이다. 산출원이 하나이므로 두 배치는 좌표 계약상 동등하다. 두 레이어의 page-local rect → content rect 변환은 가시 `PageViewport` 가 운반한 원점(§3.4)을 사각형 네 변에 가산하는 단일 함수(`app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/PageLocalScreenRects.kt:computePageLocalScreenRects`)를 공유한다 — caret 도 선택 하이라이트와 같은 변환을 거치며, 표시 page 가 가시 목록에 없으면 그리지 않는다. 조합 구간 표지(`ComposingUnderlineLayer` — [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §32)는 같은 화면 엔진 인스턴스의 `resolveSelectionBounds` 로 조합 범위의 줄 사각형을 얻어 선택 하이라이트와 같은 변환 함수를 거치는 세 번째 소비자이며, 기하 공급원 · 변환 · 미가시 페이지 처분이 selection 과 같다.
 
 ERASER 시각 커서는 지우개 반경(EMU — 지우기 호출이 받는 바로 그 값, 획마다의 잉크 반폭 여유는 지우기 판정 안에서 더한다)을 상태로 운반받아 동일 값을 시각화하며, 중심·반경이 동일 dpi 권위를 소비한다 — 시각=히트 SSoT. 커서 중심은 page-local px 에 owner 원점의 두 성분을 더한 content px 이다.
 
@@ -2103,7 +2107,7 @@ owner 는 **입력 시작 시점의 first-hit band 가 1회 각인**되고 진�
 | 되돌림 대상 | 되돌림이 문서의 어디를 바꿨는지를 owner PermanentPage 와 영역(변경 요소 자체 — 표시 자리가 오버플로 자식이면 그 오버플로 자식 순번과 함께 · 실제로 바뀐 문자 범위와 그 범위에서 사라진 조각 · 페이지 본문 영역 전체)으로 기술하는 값 — 요소와 문단은 문서 전역 식별자로 대조되어, 다른 page 로 옮겨진 요소는 도착 page 의 변경이다. 표시 좌표·형상을 골라 싣지 않으며(요소는 자기 기하를 가진 채 그대로 실립니다), 착지 사각형과 강조의 표시 기하는 재계산 후 문서에 대한 해상(§23.2·§23.4)이 정한다. 정의 정본은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §10.4 이며 본 명세는 소비 계약(§23.2·§23.3)만 규정한다 | `app/src/main/java/com/starpiece/docunote/domain/editor/RevealTarget.kt:RevealTarget` |
 | 강조 밴드 | 되돌림 영역을 한 page 단위로 묶은 **표시 기하** 목록 — 표시 기하는 대상이 화면에 보이는 형상이며, 대상 종류에 따라 텍스트 줄·본문 영역 사각형, 획 경로, 도형, 이미지 회전 사각형(네 꼭짓점) 중 하나다(§23.4). 좌표는 page-local EMU 이고, 강조 Layer 가 §23.4 의 경로별 변환으로 화면 px 로 옮겨 채운다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/RevealHighlightLayer.kt:RevealHighlightBand` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/RevealBandGeometry.kt:RevealBandShape` |
 | 뷰포트 앵커 | 뷰포트 중앙이 가리키던 문서 지점 — 그 페이지의 식별자 · 평탄 순번(식별자 미발견 시 폴백) · page-local EMU 점의 세 값이며 배율은 담지 않는다. 재열기 · 재생성 뷰포트 복원의 저장 단위이자 초기 배치의 목표점 입력이다. 정의 정본은 §24 | `app/src/main/java/com/starpiece/docunote/domain/layout/ViewportAnchor.kt:ViewportAnchor` |
-| 효과 없는 문서 그림 | 편집 캔버스의 지금 viewport(배율 · 위치)로 렌더 파이프라인이 다시 그린 그림 — 렌더 파이프라인이 그리는 것(용지 · 텍스트 · 손글씨 · 도형 · 이미지, 렌더 경로 안의 페이지 그림자 · 테두리)만 담고, 콘텐츠 캔버스의 형제 레이어가 그리는 화면 효과(선택 하이라이트 · 선택 핸들 · caret · 되돌림 강조)는 담지 않는다. 색상 팔레트 스포이드가 색을 고르는 원천이다 (§12.4) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/DocumentColorSnapshotCapture.kt:captureDocumentColorSnapshot` |
+| 효과 없는 문서 그림 | 편집 캔버스의 지금 viewport(배율 · 위치)로 렌더 파이프라인이 다시 그린 그림 — 렌더 파이프라인이 그리는 것(용지 · 텍스트 · 손글씨 · 도형 · 이미지, 렌더 경로 안의 페이지 그림자 · 테두리)만 담고, 콘텐츠 캔버스의 형제 레이어가 그리는 화면 효과(선택 하이라이트 · 선택 핸들 · caret · 조합 구간 표지 · 되돌림 강조 · 배치 dim · 고스트)는 담지 않는다. 색상 팔레트 스포이드가 색을 고르는 원천이다 (§12.4) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/DocumentColorSnapshotCapture.kt:captureDocumentColorSnapshot` |
 
 ---
 

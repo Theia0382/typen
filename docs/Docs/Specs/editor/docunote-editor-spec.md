@@ -22,7 +22,7 @@
   - **[목표 설계]** — 설계 의도. 코드와 일치하지 않을 수 있으며, 구현 근거로 인용해서는 안 된다.
   - **[위임]** — 정본을 타 문서로 넘기거나 참조 목록만 담는 절. 자체 규범을 갖지 않는다.
 - 절 번호는 개정 간 안정 유지한다. 재배열·번호 재사용 금지, 신설 절은 말미 추가. (코드 KDoc 의 무버전 인용 "Editor Spec §N" 이 성립하기 위한 전제)
-- 모델 계층의 invariant ID (`I-D…` / `I-PP…` / `I-EP…` / `I-FP…` / `I-TF…`) 는 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) 이 정의하며 본 문서는 인용만 한다. Editor 자체 invariant 는 `I-EE1`(§20.1) · `I-EE3`(§23.2) · `I-EE4`(§25.2) · `I-EE5`(§25.3) · `I-EE6`(§25.5) · `I-EE7`(§24.7) · `I-EE8`(§23.4) · `I-EE9`(§11.6) · `I-EE10`(§12.1) 이다. ID 의 의미가 바뀌면 재정의하지 않고 새 ID 를 부여한다.
+- 모델 계층의 invariant ID (`I-D…` / `I-PP…` / `I-EP…` / `I-FP…` / `I-TF…`) 는 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) 이 정의하며 본 문서는 인용만 한다. Editor 자체 invariant 는 `I-EE1`(§20.1) · `I-EE3`(§23.2) · `I-EE4`(§25.2) · `I-EE5`(§25.3) · `I-EE6`(§25.5) · `I-EE7`(§24.7) · `I-EE8`(§23.4) · `I-EE9`(§11.6) · `I-EE10`(§12.1) · `I-EE11`(§31) · `I-EE12`(§31) · `I-EE13`(§32) 이다. ID 의 의미가 바뀌면 재정의하지 않고 새 ID 를 부여한다.
 - 타 모듈의 책임을 서술하지 않는다. 책임 분배의 정본은 [Overview](/Docs/Overview) 의 모듈 지도이며, 본 문서는 자기 모듈의 의존 관계를 §2.5 Outbound 로만 표현한다.
 - 코드 대응 앵커는 심볼 기반 (`{경로.kt:심볼}`) 으로 적고 라인 번호는 적지 않는다. 경로는 코드 저장소 루트 기준이다 (`app/src/main/java/com/starpiece/docunote/…`).
 
@@ -1645,6 +1645,8 @@ Editor (Domain Layer) 는 `EditorCommand` (InsertText / DeleteBackward 등) 만 
 
 한글 IME 는 자모 단위 composing buffer 를 보유합니다. Compose framework 의 `BasicTextField` 는 composing 도중에도 매 자모 입력마다 `onValueChange` 를 호출하며, `newValue.text` 에는 현재 composing 상태의 전체 텍스트가 포함됩니다.
 
+조합 중인 글자는 본문에서 caret 과 같은 색 · 두께의 밑줄(조합 구간 표지)로 확정된 글자와 구분된다 — 표시 조건 · 기하 · 매체 비출력은 §32.
+
 #### 9.2.1 composing 갱신 (text diff → 커서 앞 대체) [목표 설계]
 
 한글 IME 의 composing 갱신은 `ImeTextDiff` 의 suffix-stripping diff 로 자연 흡수됩니다.
@@ -2857,7 +2859,7 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 
 ## 15. 본 명세의 범위 [위임]
 
-본 문서는 **Editor 의 동적 동작과 인터페이스 시그니처**, 그리고 **Editor 화면 표면의 행동 계약**을 명세합니다 — focus(§18) · 툴바 탭 패널(§19) · 복구 제안의 재진입 게이트와 표출(§21) · 텍스트 선택 표면(§24) · IME 배치 경계(§25) · 페이지 설정 표면과 페이지 패널(§26) · element 선택 chrome(§27) · 순서 조정 표면(§28) · 색상 팔레트 최근 사용 색(§29). 다음은 별도 명세 영역입니다.
+본 문서는 **Editor 의 동적 동작과 인터페이스 시그니처**, 그리고 **Editor 화면 표면의 행동 계약**을 명세합니다 — focus(§18) · 툴바 탭 패널(§19) · 복구 제안의 재진입 게이트와 표출(§21) · 텍스트 선택 표면(§24) · IME 배치 경계(§25) · 페이지 설정 표면과 페이지 패널(§26) · element 선택 chrome(§27) · 순서 조정 표면(§28) · 색상 팔레트 최근 사용 색(§29) · 조합 구간 표지(§32). 다음은 별도 명세 영역입니다.
 
 - **Domain Model 정적 구조**: 클래스 / 식별자 / 좌표 타입 / invariant — [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec)
 - **LayoutEngine 동적 알고리즘**: layout 계산 / 자동 EphemeralPage 생성·소멸 / cascading reflow / 격상 atomicity / hit test / 캐싱 — [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec)
@@ -3058,6 +3060,7 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | [ADR-0188](/Docs/Decisions/ADR-0188-화면이탈동기flush유지와저장사슬잠금구간의Main비의존) | 화면 이탈 동기 flush 유지와 저장 사슬 잠금 구간의 Main 비의존 | §12.1 `I-EE10` · §12.2 의 결정 근거 — 화면 이탈 flush 의 `runBlocking` 동기 저장을 유지하고(비동기화 · 대기 상한은 기각), 그 대기가 반드시 끝나도록 저장 사슬의 두 잠금(자동 저장 `saveMutex` · Library 저장소 잠금)의 획득 대기 · 보유 · 해제를 잠금 소유자가 Main 밖 디스패처에서 실행한다 |
 | [ADR-0189](/Docs/Decisions/ADR-0189-저장로드실패문면의표면별진단수준과분류운반) | 저장 · 로드 실패 문면의 표면별 진단 수준과 분류 운반 | §12.3 · §21.3 · §21.3.1 · §21.6 ① 의 실패 원인(`SavingState.Error.reason` · 마커 · 사이드카 meta) 운반과 표면별 문면 — Snackbar 분류 문면만, 상세 다이얼로그 · 복구 제안은 진단 코드 병기 |
 | [ADR-0192](/Docs/Decisions/ADR-0192-IME조합갱신의단일대체명령과조합중서식변경의조합구간즉시적용) | IME 조합 갱신의 단일 대체 명령과 조합 중 서식 변경의 조합 구간 즉시 적용 | §31 전체(I-EE11 대체 서식 승계 · I-EE12 조합 구간 판정 · 재기준선), §2.3.2 I-DIFF3, §4.3.3.2 대체 명령의 대기 서식 소비, §4.3.3.3 해제 표, §4.3.3.5 조합 중 서식 변경(팔레트 창 색은 다음 입력부터), §25.3 재기준선 지점 ③ 의 결정 근거 |
+| [ADR-0193](/Docs/Decisions/ADR-0193-IME조합구간표지의화면전용레이어와caret동형밑줄) | IME 조합 구간 표지의 화면 전용 레이어와 caret 동형 밑줄 | §32 전체(I-EE13 표지 대상 = 조합 중 서식 적용과 같은 판정 · 같은 관측 커서 범위 · 줄 박스 아래 끝 · caret 과 같은 색 · 두께 · 화면 전용 레이어 · 매체 비출력)와 §9.2 · §22 "조합 구간 표지" 의 결정 근거 |
 
 ---
 
@@ -3226,7 +3229,7 @@ IME 기본 focus 소유자(§18.1)의 focus 보유와 독립된 **IME 세션 활
 - **배치** — 두 팝업은 같은 배치 규칙을 쓴다. 카드 위치는 트리거의 화면 좌표에서 창 콘텐츠 원점의 화면 좌표를 뺀 자리라, 창 원점이 어디에 놓이든 카드는 트리거에 붙는다. 가로는 트리거 시작 정렬 → 끝 정렬 → 화면 안 clamp, 세로는 **항상 트리거 아래가 기준**이며 화면 하단 여백 48 dp 를 넘치는 만큼만 위로 올린다 — 뒤집지 않고, 위쪽이 화면 밖으로 잘리는 것을 허용하며, 그만큼 트리거를 덮을 수 있다(덮인 트리거 자리의 tap 은 카드 안 조작이다).
 - **키보드 가림** — 카드 안 노드가 focus 를 쥔 동안에만, 편집 화면 Activity window 의 IME 인셋이 카드를 가리면 카드 아랫변이 키보드 윗변에서 16 dp 떨어질 만큼만 위로 올린다(위쪽 잘림 허용 — 하단 여백과 별개의 간격). 키보드가 내려가면 제자리로 돌아온다. 창은 `ADJUST_NOTHING` 이라 키보드로 줄거나 밀리지 않으며, 창 자신의 IME 인셋은 읽지 않는다. 카드 밖 요인의 키보드(문서 키보드가 뜬 채 팝업을 여는 경우 등)는 배치에 반영하지 않는다.
 - **스포이드 카드** — 색상 팔레트 팝업의 "스포이드" 항목(편집 화면이 문서 그림 공급자를 내려 줄 때만 뜬다 — 다섯 색 표면 공통, 선행 아이콘 스포이드)이 같은 창 안에서 카드를 바꾼다.
-  - **원천 — 효과 없는 문서 색** — 항목을 누르는 순간 편집 화면이 지금의 viewport(배율 · 위치)로 문서만 다시 그린 그림 한 장과 고를 영역(가시 페이지 사각형을 안쪽으로 정수화해 viewport 와 교집합한 영역 — 용지 위 화소만)을 넘긴다. 그림은 렌더 파이프라인이 그리는 것만 담는다 — 선택 하이라이트 · 선택 핸들 · caret · 되돌림 강조 · 배치 dim/고스트 같은 화면 효과는 들어가지 않는다. 그림을 만들지 못하면(가시 페이지 없음 등) 팝업에 머문다. 모드 동안 문서 제스처가 모두 막혀 viewport 가 움직이지 않으므로 이 한 장을 모드 내내 쓴다.
+  - **원천 — 효과 없는 문서 색** — 항목을 누르는 순간 편집 화면이 지금의 viewport(배율 · 위치)로 문서만 다시 그린 그림 한 장과 고를 영역(가시 페이지 사각형을 안쪽으로 정수화해 viewport 와 교집합한 영역 — 용지 위 화소만)을 넘긴다. 그림은 렌더 파이프라인이 그리는 것만 담는다 — 선택 하이라이트 · 선택 핸들 · caret · 조합 구간 표지(§32) · 되돌림 강조 · 배치 dim/고스트 같은 화면 효과는 들어가지 않는다. 그림을 만들지 못하면(가시 페이지 없음 등) 팝업에 머문다. 모드 동안 문서 제스처가 모두 막혀 viewport 가 움직이지 않으므로 이 한 장을 모드 내내 쓴다.
   - **표시** — 창 콘텐츠 전체를 쓴다. 고를 영역에는 그 그림을 아래 편집 화면과 같은 자리에 덮고(두 창의 화면 좌표 차로 정합 — 창 원점은 창 골격이 이미 잰 값이라 교체 첫 프레임부터 그린다), 그 밖은 팔레트와 같은 dim(테마 scrim × 알파 0.2, 상태바 영역 제외)으로 덮는다. scrim · 카드 배치 · 바깥 tap 닫기 · scrim 의 "닫기" 의미 동작은 없다. 상단 중앙에 안내 배너("색을 가져올 곳을 누르세요" · 취소)를 띄운다.
   - **고르기 입력** — 포인터 종류와 무관하다(손가락 · 스타일러스 · 마우스). 첫 포인터의 누르기 · 끌기 · 떼기 한 번이 고르기다. 고를 영역 밖에서 누른 gesture 는 통째로 무시하고, 안에서 눌러 밖에서 떼면 고르지 않으며(카드에 남는다), 첫 포인터를 누르는 동안 두 번째 포인터가 닿으면(두 손가락 이동 · 확대 포함, 안내 배너를 누른 포인터 포함) 그 gesture 는 고르기가 아니다 — 돋보기를 거두고 카드에 남으며, 모든 포인터가 떨어진 뒤 다음 누르기부터 다시 고른다. 안내 배너가 소비한 누르기는 고르기가 아니고, 첫 포인터가 시스템 터치 취소(손바닥 거부 · 시스템 제스처 가로채기)로 끝나면 떼기가 아니라 고르지 않는다. 누르는 동안 돋보기(그림의 누른 점 주변 15 × 15 화소를 보간 없이 키운 120 dp 원 — 가운데 화소 십자 · 현재 색 칩, 고를 수 없는 곳이면 가운데 칸 X)가 포인터 위(위 가장자리에서는 아래)에 뜬다.
   - **적용 · 복귀** — 고른 화소의 RGB 를 그 표면의 알파로 합성해(형광펜은 반투명) 스와치 tap 과 같은 커밋 경로로 적용하고(선택 범위 글자색 · 선택된 도형/이미지는 되돌리기 1 항목, 펜 · 다음 그리기 · 선택 없는 글자색은 설정 · 서식 의도), 최근 사용 색에 기록한 뒤(§29.3) 색상 팔레트 팝업으로 돌아온다. 창이 닫히지 않으므로 양보와 선택이 이어진다 — 돌아온 팝업에서 이어 고른 색도 같은 선택 범위에 적용된다.
@@ -3590,9 +3593,10 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 | 색상 팔레트 모달 창 | 색상 팔레트의 세 카드(색상 팔레트 팝업 · 커스텀 색 편집 팝업 · 스포이드 카드)가 뜨는 focus 를 갖는 전체 화면 대화상자 창 — 트리거 아래에 뜨는 두 팝업은 창 밖 전체를, 스포이드 카드는 고를 영역 밖을 dim 하고, 모든 입력을 막으며, 열린 동안 편집형 양보 1 을 쥐어 문서 IME 세션을 끝내되 선택을 보존한다. 세 카드는 창을 바꾸지 않고 카드만 교체된다(§18.9). §18.7 의 focus 무보유 규범의 명시 예외다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/PaletteModalWindow.kt:PaletteModalWindow` |
 | 색상 팔레트 팝업 | 색 선택 표면의 트리거가 여는 첫 팝업 — 스와치 그리드 · 최근 사용 색 행(§29) · "사용자 지정…" 항목과, 편집 화면이 문서 그림 공급자를 내려 줄 때 "스포이드" 항목을 담는다. 스와치 · 최근 행 tap 은 1 탭 커밋 뒤 팝업을 닫는다(§18.9) | `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPalettePopup.kt:ColorPalettePopup` |
 | 커스텀 색 편집 팝업 | 색상 팔레트 팝업의 "사용자 지정…" 이 같은 자리에 교체해 여는 팝업 — 헤더(라벨 · 닫기 버튼) · 미리보기 칩 · 색 고르기 면 · 색상 코드 칸만 담는다. 확정(손을 떼어 끝낸 색 고르기 면 제스처 · 색상 코드 유효 6자리 — 시스템 터치 취소로 끝난 제스처는 확정이 아니다)은 즉시 대상에 적용되고, 팝업이 닫힐 때 마지막 확정값 1 건이 최근 사용 색으로 기록된다(§18.9 · §29.3) | `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/CustomColorPickerPopup.kt:CustomColorPickerPopup` |
-| 스포이드 카드 | 색상 팔레트 팝업의 "스포이드" 가 같은 창 안에서 교체해 여는 창 전체 카드 — 진입 순간의 효과 없는 문서 그림(렌더 파이프라인이 다시 그린 문서 — 선택 하이라이트 · 핸들 · caret · 되돌림 강조 같은 화면 효과가 없다)을 고를 영역(가시 페이지 안쪽 ∩ viewport)에 덮고 그 밖을 dim 한다. 포인터 하나의 누르기 · 끌기(돋보기) · 떼기 한 번으로 고른 색을(두 번째 포인터가 닿은 gesture 는 고르기가 아니다) 표면 알파로 합성해 적용하고 최근 사용 색에 기록한 뒤 색상 팔레트 팝업으로 돌아오며, 안내 배너의 취소 · back · Esc 는 적용 · 기록 없이 돌아온다(§18.9 · §29.3) | `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/EyedropperCard.kt:EyedropperCard` |
+| 스포이드 카드 | 색상 팔레트 팝업의 "스포이드" 가 같은 창 안에서 교체해 여는 창 전체 카드 — 진입 순간의 효과 없는 문서 그림(렌더 파이프라인이 다시 그린 문서 — 선택 하이라이트 · 핸들 · caret · 조합 구간 표지 · 되돌림 강조 같은 화면 효과가 없다)을 고를 영역(가시 페이지 안쪽 ∩ viewport)에 덮고 그 밖을 dim 한다. 포인터 하나의 누르기 · 끌기(돋보기) · 떼기 한 번으로 고른 색을(두 번째 포인터가 닿은 gesture 는 고르기가 아니다) 표면 알파로 합성해 적용하고 최근 사용 색에 기록한 뒤 색상 팔레트 팝업으로 돌아오며, 안내 배너의 취소 · back · Esc 는 적용 · 기록 없이 돌아온다(§18.9 · §29.3) | `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/EyedropperCard.kt:EyedropperCard` |
 | 커서 앞 대체 (IME 대체 명령) | 커서 바로 앞 N자를 다른 텍스트로 바꾸는 단일 편집 명령 — IME 버퍼 차이에 제거와 삽입이 함께 있는 값(조합 갱신 자모 → 음절 · 자동 수정 · 추천 단어 대체)의 사상이다. 대체된 첫 글자의 서식을 잇고 대기 서식을 소비하며, 대기 서식 해제 대상이 아니다(§2.3.2 I-DIFF3 · §31 I-EE11) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:ReplaceTextBeforeCursor` |
 | 조합 구간 | IME 버퍼에서 IME 가 아직 확정하지 않은 글자 구간 — 버퍼 끝에 붙어 있고 버퍼와 모델이 정합하면 모델의 커서 앞 N자와 같은 글자다. 조합 중 서식 변경은 이 구간을 선택된 텍스트처럼 다뤄 서식을 바로 입힌다. 언어 · IME 와 무관하게 버퍼의 조합 구간 그대로다(§4.3.3.5 · §31 I-EE12) | `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeBufferGuards.kt:compositionFormatLength` |
+| 조합 구간 표지 | 조합 중인 글자(조합 구간이 판정으로 확인된 모델의 커서 앞 N자) 아래 줄 박스 아래 끝에 caret 과 같은 색 · 두께로 긋는 화면 전용 밑줄. 조합 중 서식 변경이 서식을 입히는 글자와 같은 글자를 가리키고, 판정이 서지 않으면 그리지 않는다. 문서 · 매체 출력에는 없다(§32 I-EE13) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ComposingUnderlineLayer.kt:ComposingUnderlineLayer` |
 
 컨텍스트 횡단 용어의 정의는 [Overview](/Docs/Overview) 가 소유하며 여기서 중복 정의하지 않는다.
 
@@ -4515,6 +4519,34 @@ IME 의 "대체"(조합 갱신 자모 → 음절, 자동 수정 · 추천 단어
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:ReplaceTextBeforeCursor` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:ApplyTextFormatToPrecedingText` · `app/src/main/java/com/starpiece/docunote/domain/editor/PrecedingTextSelection.kt:precedingTextSelection` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:executeReplaceTextBeforeCursor` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:executeApplyTextFormatToPrecedingText` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:consumePendingFormatInto` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeTextDiff.kt:toEditorCommands` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeBufferGuards.kt:compositionFormatLength` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeBufferGuards.kt:isExpectationStale` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt:applyFormatToComposition`
 
 관련 ADR: [ADR-0192](/Docs/Decisions/ADR-0192-IME조합갱신의단일대체명령과조합중서식변경의조합구간즉시적용)(주 소유) · [ADR-0086](/Docs/Decisions/ADR-0086-선택대체semantics의도메인단일transaction)(선택 대체 경로 재사용) · [ADR-0085](/Docs/Decisions/ADR-0085-기대상태불일치의제거동반한정거부)(기대 불일치 거부 보존)(§17).
+
+---
+
+## 32. 조합 구간 표지 — 조합 중인 글자의 밑줄 [계약]
+
+IME 가 아직 확정하지 않은 글자(조합 중인 글자 — §22 "조합 구간")를 확정된 글자와 구분해 보이게 하는 화면 표지다. 조합 상태에 따라 동작이 갈리는 조작(조합 중 Enter — §9.2.2 · §25.1, 조합 중 서식 변경 — §4.3.3.5)에서 사용자가 지금 조합 중인지를 눈으로 알 수 있게 한다. IME 통로 필드(§9.1)는 화면에 보이지 않으므로 표준 텍스트 필드가 조합 구간에 긋는 밑줄은 본문에 나타나지 않는다 — 본문 위에 이 절의 표지를 따로 그린다.
+
+> **I-EE13**: 조합 구간 표지는 조합 중 서식 변경이 서식을 입히는 글자(§31 I-EE12 — `compositionFormatLength` 가 N 을 내는 경우의 모델 커서 앞 N자)와 **같은 글자** 아래에만 그려진다. 판정이 서지 않으면(조합 없음 · 조합 구간이 버퍼 끝이 아님 · 직전 재기준선과 관측 불일치 · 모델 커서 직전 텍스트가 버퍼로 끝나지 않음 · 커서 미해상) 표지를 그리지 않는다 — 다른 글자 아래에 긋지 않는 쪽으로 닫힌다.
+
+**범위의 산출**: IME coordinator 의 읽기 전용 질의 `composingRange()` 가 관측 한 번으로 판정과 범위를 함께 낸다 — 커서 문단의 `[커서 − N, 커서)` 를 `Selection` 값으로, 판정 불성립이면 `null`. 범위의 끝 커서는 판정에 쓴 **같은 관측**의 모델 커서다(편집 화면이 collect 한 커서가 아니다). IME 버퍼와 collect 된 문서 · 커서가 한 프레임 어긋나도 범위가 다른 글자를 가리키지 않는다 — 어긋난 프레임의 최악은 그 프레임의 표지 누락이다. 질의는 버퍼 · 재기준선 · 기대 에코 · staging 어느 것도 바꾸지 않는다(§25 의 버퍼 정합 규칙 무접촉). 시작 offset 이 음수가 되면(관측 창 64자를 넘는 조합) `null` 이다.
+
+**도출 · 하향**: 편집 화면(`EditorScreen`)이 이 질의를 버퍼 · 문서 · 커서가 바뀔 때만 다시 불러 콘텐츠 캔버스(`EditorCanvas`)에 `composingRange` 로 내려보낸다. 버퍼를 읽는 범위를 IME 통로 필드와 같은 Scaffold content 람다로 두어 버퍼 변화가 다시 그리는 범위를 넓히지 않는다.
+
+**기하**: 콘텐츠 캔버스가 선택 하이라이트와 **같은 질의**(화면 `LayoutEngine` 의 `resolveSelectionBounds` — §24.3 화면 엔진 세대 결속)로 범위의 줄 사각형을 hoist 하고, 표지 레이어가 같은 좌표 변환(`computeSelectionScreenRects` → `computePageLocalScreenRects`)으로 content px 사각형을 얻는다. 줄 사각형마다 선 하나를 긋는다 — 선은 사각형의 왼쪽 끝부터 오른쪽 끝까지, 세로는 **줄 박스 아래 끝**(선의 아래 끝이 줄 박스 아래 끝에 닿도록 선 중심을 `아래 끝 − 두께 / 2` 에 둔다 — 다음 줄로 번지지 않는다). 폭 0 사각형에는 긋지 않는다. 조합 구간이 줄 · 페이지 경계에 걸치면 줄마다 · 페이지마다 선이 나뉜다. 가시 목록 밖 페이지의 선은 그리지 않는다.
+
+**모양**: caret 과 **같은 색 · 같은 두께**(검정 · 2 content px — 두 레이어가 한 정의 `EditingMarkStyle` 을 참조한다). 글자 서식(글자 색 · 밑줄 서식)과 무관하게 일정하다 — 흰색 · 연한 글자 위에서도 보이고, 밑줄 서식(글꼴이 정한 기준선 바로 아래)과는 위치로 구분된다. 두께는 content px 라 확대하면 글자 · caret 과 함께 굵어진다. 점멸하지 않는다.
+
+**합성 위치**: content-anchored sub-Box 안, `InputMode.TextInput` 분기에서 Z 슬롯 **2.95**(선택 핸들 2.9 위 · caret 3 아래)에 놓인다 — sub-Box 레이어 집합의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §6.1.1, 구체 레이어 표는 [UI 조립 Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) §14.2 다. 다른 모드에서는 그리지 않는다.
+
+**caret · 선택과의 관계**: 조합 중에도 caret 은 그대로 그린다(조합 중인 글자 뒤). 세션 · 선택 게이트를 두지 않는다 — IME 세션 비활성화는 조합을 먼저 확정하고(§18.8), 비-collapsed 선택 중에는 IME 버퍼가 비어 조합이 없으므로(§24.7 I-EE7) 표지가 선택 하이라이트와 함께 보이는 상태는 생기지 않는다.
+
+**매체 비출력**: 표지는 화면 전용이다 — 렌더 파이프라인의 진입점(`renderPage` · `renderDocument` · `renderViewport`)은 조합 범위를 받는 자리가 없고, PDF Export · Library 썸네일 · 색상 팔레트 스포이드 그림은 렌더 파이프라인만 쓴다. 매체 경로 소스(export · library · `RenderingPipeline*` · `DefaultPageRenderer*` · 스포이드 그림의 `captureDocumentColorSnapshot` 파일)에 표지 심볼군이 0 회 등장함과 표지 레이어 호출이 콘텐츠 캔버스 한 곳임을 구조 게이트가 검사해 봉인한다.
+
+**알려진 한계**: (1) 줄 박스 아래 끝은 그 줄에서 가장 큰 글자 기준이라, 크기가 섞인 줄에서 작은 조합 글자의 밑줄은 그 글자 아래 끝보다 아래에 놓인다. (2) 문단 줄 간격(`ParagraphFormat.lineSpacing`)이 1.0 보다 크면 늘어난 공간이 줄 아래에 붙어 밑줄이 글자에서 멀어진다 — 현재 사용자가 줄 간격을 바꾸는 UI 는 없으며, 그 기능을 도입하는 변경은 이 절의 세로 위치를 함께 다시 정한다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt:composingRange` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeBufferGuards.kt:compositionFormatLength` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ComposingUnderlineLayer.kt:ComposingUnderlineLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ComposingUnderlineLayer.kt:computeComposingUnderlineSegments` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditingMarkStyle.kt:EditingMarkStyle` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/SelectionLayer.kt:computeSelectionScreenRects`
+
+관련 ADR: [ADR-0193](/Docs/Decisions/ADR-0193-IME조합구간표지의화면전용레이어와caret동형밑줄)(주 소유) · [ADR-0192](/Docs/Decisions/ADR-0192-IME조합갱신의단일대체명령과조합중서식변경의조합구간즉시적용)(조합 구간 판정 재사용) · [ADR-0070](/Docs/Decisions/ADR-0070-선택하이라이트렌더의전용레이어귀속과화면엔진세대결속)(전용 레이어 · 화면 엔진 결속 원칙의 확장 적용)(§17).
 
 ---
 

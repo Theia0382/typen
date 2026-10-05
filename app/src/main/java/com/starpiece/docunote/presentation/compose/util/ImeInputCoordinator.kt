@@ -7,7 +7,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import com.starpiece.docunote.BuildConfig
+import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.TextFormatPatch
 
 /**
@@ -39,6 +41,8 @@ import com.starpiece.docunote.domain.editor.TextFormatPatch
  * - [applyFormatToComposition] 은 조합 중이면 조합 중인 글자(모델의 커서 앞 N자)에 툴바 서식을
  *   곧바로 입히는 명령을 [dispatch] 하고 재기준선을 다시 잡는다 — buffer 는 쓰지 않는다(텍스트가
  *   바뀌지 않으므로). 판정은 [compositionFormatLength] 가 한다.
+ * - [composingRange] 는 같은 판정으로 조합 중인 글자의 모델 범위를 돌려준다 — 화면의 조합 구간
+ *   표지가 소비한다. 아무것도 쓰지 않는다.
  *
  * # 모델 관측 재동기
  *
@@ -279,6 +283,37 @@ internal class ImeInputCoordinator(
         dispatch(EditorCommand.ApplyTextFormatToPrecedingText(length, patch))
         expectedModel = observeModel().toExpectation()
         return true
+    }
+
+    /**
+     * 조합 중인 글자의 모델 범위 — 커서 문단의 `[커서 − N, 커서)` 를 [Selection] 으로, 판정이 서지
+     * 않으면 `null`.
+     *
+     * 화면이 이 범위 아래에 조합 구간 표지(밑줄)를 긋는다(editor Spec §32). "조합 중인 글자"는
+     * [applyFormatToComposition] 이 서식을 입히는 글자와 같다 — 같은 판정 [compositionFormatLength]
+     * (조합 구간이 버퍼 끝에 붙어 있고 · 직전 재기준선이 지금 관측과 같고 · 모델 커서 직전 텍스트가
+     * 버퍼로 끝날 때만 N)을 쓴다. 판정이 서지 않으면(조합 없음 · 버퍼 중간 조합 · 밖에서 모델이 바뀜 ·
+     * 커서 미해상) 표지를 그리지 않는 쪽으로 `null` 이다.
+     *
+     * 범위의 끝 커서는 판정에 쓴 **같은 관측**의 모델 커서다 — 화면이 collect 한 커서와 IME 버퍼가 한
+     * 프레임 어긋나도 다른 글자를 가리키지 않게 하기 위함이다(어긋난 프레임에서는 범위가 화면 문서의
+     * 문단 길이를 넘어 비거나 같은 글자를 가리킨다).
+     *
+     * 시작 offset 이 음수가 되면 `null` 이다. 판정 4번 조건은 버퍼의 마지막 [IME_PRECEDING_TEXT_WINDOW]
+     * 자만 대조하므로, 그보다 긴 조합에서는 커서 앞 글자 수가 조합 길이보다 짧을 수 있다.
+     *
+     * 아무것도 쓰지 않는다 — 버퍼 · 재기준선 · 기대 에코 · staging 을 판정 입력으로 읽기만 한다.
+     */
+    fun composingRange(): Selection? {
+        val observation = observeModel()
+        val length = compositionFormatLength(bufferValue, expectedModel, observation) ?: return null
+        val cursor = observation.cursor
+        val start = cursor.charOffset - length
+        if (start < 0) return null
+        return Selection(
+            anchor = Cursor(cursor.paragraphId, start),
+            focus = cursor,
+        )
     }
 
     /**
