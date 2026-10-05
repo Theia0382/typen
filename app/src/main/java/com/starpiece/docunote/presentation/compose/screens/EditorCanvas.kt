@@ -88,6 +88,7 @@ import com.starpiece.docunote.presentation.compose.screens.layers.placementDimHo
 import com.starpiece.docunote.presentation.compose.screens.layers.ShapeLayer
 import com.starpiece.docunote.presentation.compose.screens.components.SelectedElementContextMenu
 import com.starpiece.docunote.presentation.compose.screens.components.TextContextMenu
+import com.starpiece.docunote.presentation.compose.screens.layers.ComposingUnderlineLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.CursorLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer
@@ -377,6 +378,11 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * @param selection 현재 텍스트 selection (nullable — null/[Selection.isCollapsed] 시 하이라이트·
  *   메뉴 anchor 산출 0). 본 Composable 이 화면 [layoutEngine] 으로 selection fragment 를 질의하는
  *   유일 입력 식별자다 — ViewModel 파생 기하를 두지 않는다.
+ * @param composingRange IME 가 아직 확정하지 않은 글자(조합 중인 글자)의 모델 범위 — 커서 문단의
+ *   `[커서 − N, 커서)`. null 이면 조합 구간 표지([ComposingUnderlineLayer])를 그리지 않는다. 본
+ *   Composable 이 [selection] 과 같은 질의(화면 [layoutEngine] 의 `resolveSelectionBounds`)로 그 범위의
+ *   줄 사각형을 hoist 해 레이어에 넘긴다. 호출자(EditorScreen)가 IME coordinator 의 조합 범위 판정으로
+ *   채운다. default null — 결선하지 않는 호출부(테스트 등)에서는 표지가 없다.
  * @param textContextMenuRequest 텍스트 context menu 표시 신호 — 화면 hub 가 파생한 **렌더용** 값이다.
  *   [TextContextMenuRequest.Selection] 이면 selection fragment 전체를, [TextContextMenuRequest.Caret]
  *   이면 [cursor] 위치의 caret rect 를 anchor 로 [TextContextMenu] Popup 을 표시한다. null 이면
@@ -587,6 +593,12 @@ fun EditorCanvas(
 
     val selectionFragments = remember(selection, document, layoutEngine) {
         querySelectionFragments(selection, document, layoutEngine)
+    }
+
+    // 조합 구간 fragment — 조합 중인 글자 범위를 선택과 같은 질의 함수로 hoist 한다(산식 사본 0).
+    //   [composingRange] 가 null 이거나 화면 [LayoutEngine] 이 없으면 빈 list(표지 미표시).
+    val composingFragments = remember(composingRange, document, layoutEngine) {
+        querySelectionFragments(composingRange, document, layoutEngine)
     }
 
     // ============================================================================
@@ -1639,7 +1651,8 @@ fun EditorCanvas(
             )
 
             // InputMode 별 시각 Layer 분기.
-            //   - TextInput → [SelectionLayer] (Z=2.8, 비어있지 않은 selection fragment 시) + top
+            //   - TextInput → [SelectionLayer] (Z=2.8, 비어있지 않은 selection fragment 시) +
+            //     [ComposingUnderlineLayer] (Z=2.95, 비어있지 않은 조합 구간 fragment 시) + top
             //     [CursorLayer] (Z=3, caret 이 도형/이미지 핸들 위에 표시 자연 정합). caret 은 본문
             //     상단에서 hoist 된 [caretPosition](단일 산출점) → page-local EMU rect → content
             //     space pixel 변환 → blinking caret 표시. defensive guard: cursor / caretPosition
@@ -1679,6 +1692,20 @@ fun EditorCanvas(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .zIndex(2.9f)
+                        )
+                    }
+                    // ComposingUnderlineLayer (Z=2.95, 선택 핸들 위 · caret 아래) — 조합 중인 글자 밑줄.
+                    //   fragments 는 본문 상단에서 hoist 한 [composingFragments] 그대로 소비 — 좌표
+                    //   산식은 전량 레이어 위임. 세션 · 선택 게이트를 두지 않는다 — 세션 비활성화는
+                    //   조합을 먼저 확정하고, 비-collapsed 선택 중에는 IME 버퍼가 비어 조합이 없다.
+                    if (composingFragments.isNotEmpty()) {
+                        ComposingUnderlineLayer(
+                            fragments = composingFragments,
+                            pageViewports = viewportPages,
+                            positionCalculator = positionCalculator,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .zIndex(2.95f)
                         )
                     }
                     // CursorLayer (Z=3, top — ShapeLayer / ImageLayer 핸들 위에 paint).
