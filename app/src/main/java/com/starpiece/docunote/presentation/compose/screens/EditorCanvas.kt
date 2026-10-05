@@ -482,6 +482,7 @@ fun EditorCanvas(
     onSelectedElementReorder: (OverlayReorder) -> Unit = {},
     onSelectedElementDismiss: () -> Unit = {},
     selection: Selection? = null,
+    composingRange: Selection? = null,
     textContextMenuRequest: TextContextMenuRequest? = null,
     textContextMenuActions: List<TextContextMenuAction> = emptyList(),
     isTextContextMenuActionEnabled: (TextContextMenuAction) -> Boolean = { true },
