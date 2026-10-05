@@ -692,7 +692,7 @@ Editor 화면은 손글씨 · 도형 · 이미지 ViewModel 을 `koinViewModel` 
 
 코드 대응(대표 앵커 — IME coordinator · Editor 화면): `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt:ImeInputCoordinator` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen`
 
-IME 판정과 불변식은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §2.3.3(값 변경 판정 사슬) · §9.3(조합 확정 가드) · §18(focus · IME 세션) · §25(배치 경계 · 버퍼 정합) · §31(IME 대체 · 조합 구간 서식 적용)이 규정한다. 본 절은 그 구성 요소를 누가 어디에 보유하고 어디서 결선하는지를 규정한다.
+IME 판정과 불변식은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §2.3.3(값 변경 판정 사슬) · §9.3(조합 확정 가드) · §18(focus · IME 세션) · §25(배치 경계 · 버퍼 정합) · §31(IME 대체 · 조합 구간 서식 적용) · §32(조합 구간 표지)가 규정한다. 본 절은 그 구성 요소를 누가 어디에 보유하고 어디서 결선하는지를 규정한다.
 
 ### 13.1 구성 요소와 소유 [계약]
 
@@ -701,10 +701,11 @@ IME 판정과 불변식은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec
 | IME coordinator(조합 버퍼의 단일 소유자) | Editor 화면 composition 의 `remember` — ViewModel 이 아니다 | 주입 람다 셋 — 명령 dispatch(편집 ViewModel `dispatch`) · 조합 상태 통지(`notifyComposingStateChanged`) · 모델 관측(커서 · 문서 버전 · 커서 앞 텍스트 창) |
 | IME 통로 필드 | Editor 화면 Box 안 Row 의 형제(§10.2) | 값 = coordinator 버퍼, 값 변경 → coordinator, 읽기 전용 = IME 세션 비활성, 1 dp · 투명, focus 요청자와 focus 변화 관측 부착 |
 | composition 이탈 시 조합 확정 | Editor 화면 | 열린 조합을 확정하는 dispose 효과 |
+| 조합 범위 도출 | Editor 화면 Scaffold content(IME 통로 필드와 같은 재구성 범위) | coordinator 의 읽기 전용 질의(조합 중인 글자의 모델 범위 — 조합 중 서식 적용과 같은 판정)를 버퍼 · 문서 · 커서가 바뀔 때만 다시 불러 콘텐츠 캔버스에 하향한다(§14.2 조합 구간 표지 레이어 · [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §32) |
 
 coordinator 가 composition 수명이므로 Activity 재생성에서 조합 버퍼는 리셋된다(UI-INV5). 호스트의 앱 바는 coordinator 에 닿지 않는다(§13.4).
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:imeCoordinator` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeBufferGuards.kt:IME_PRECEDING_TEXT_WINDOW` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:ComposingFinalizeOnDisposeEffect` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:notifyComposingStateChanged`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:imeCoordinator` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeBufferGuards.kt:IME_PRECEDING_TEXT_WINDOW` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:ComposingFinalizeOnDisposeEffect` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:notifyComposingStateChanged` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt:composingRange`
 
 ### 13.2 focus 결선 [계약]
 
@@ -785,15 +786,16 @@ IME 세션 활성 상태는 Editor 화면의 `remember` 불리언이며 쓰는 �
 | 2.75 | `RevealHighlightLayer` | 항상 | 되돌림 강조 — 강조가 없으면 그리지 않는다. 입력 모드와 무관하다([ADR-0131](/Docs/Decisions/ADR-0131-되돌림강조의채움페이드형상과시간축Layer소유)) |
 | 2.8 | `SelectionLayer` | 텍스트 입력 모드 ∧ 선택 fragment 가 있음 | 선택 하이라이트([ADR-0070](/Docs/Decisions/ADR-0070-선택하이라이트렌더의전용레이어귀속과화면엔진세대결속)) |
 | 2.9 | `SelectionHandleLayer` | 위와 같음 — IME 세션과 무관 | 선택 핸들 |
+| 2.95 | `ComposingUnderlineLayer` | 텍스트 입력 모드 ∧ 조합 fragment 가 있음 | 조합 구간 표지 — 조합 중인 글자 아래 줄 박스 아래 끝에 caret 과 같은 색 · 두께의 밑줄([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §32, [ADR-0193](/Docs/Decisions/ADR-0193-IME조합구간표지의화면전용레이어와caret동형밑줄)) |
 | 3 | `CursorLayer` | 텍스트 입력 모드 ∧ 커서와 caret 위치가 해상됨 ∧ 선택 fragment 가 없음 ∧ IME 세션 활성 | caret |
 | 변환 노드 밖 | `EditorInputLayer` | 손글씨 ViewModel · 커서 · 편집 ViewModel 인자가 모두 있음 | — (포인터 입력) |
 
-- 도형 그리기 모드에는 그 모드 전용 레이어가 없다 — 텍스트 입력 전용 세 레이어가 빠질 뿐이다.
-- 콘텐츠 캔버스의 파라미터 42개 중 36개가 기본값을 가진다. ViewModel · 렌더러 · 커서는 기본값이 null 이라 호출부가 빠뜨리면 위 조건에 따라 해당 레이어가 조용히 마운트되지 않는다(입력 어댑터 포함). Editor 화면은 전부 넘긴다.
-- 선택 fragment 와 caret 위치는 캔버스가 편집 스코프의 LayoutEngine 에 직접 질의해 한 곳에서 산출한다 — ViewModel 파생 상태를 두지 않는다([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §24.3). caret 위치는 입력 모드와 무관하게 늘 산출된다(커서 추종 키의 원천 — §15.2).
+- 도형 그리기 모드에는 그 모드 전용 레이어가 없다 — 텍스트 입력 전용 네 레이어가 빠질 뿐이다.
+- 콘텐츠 캔버스의 파라미터 46개 중 40개가 기본값을 가진다. ViewModel · 렌더러 · 커서는 기본값이 null 이라 호출부가 빠뜨리면 위 조건에 따라 해당 레이어가 조용히 마운트되지 않는다(입력 어댑터 포함). Editor 화면은 전부 넘긴다.
+- 선택 fragment · 조합 fragment 와 caret 위치는 캔버스가 편집 스코프의 LayoutEngine 에 직접 질의해 한 곳에서 산출한다(조합 fragment 는 선택 fragment 와 같은 질의 함수로 조합 범위를 질의한다) — ViewModel 파생 상태를 두지 않는다([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §24.3). caret 위치는 입력 모드와 무관하게 늘 산출된다(커서 추종 키의 원천 — §15.2).
 - chrome 을 그리는 레이어는 배율을 draw 시점에 provider 로 읽는다(§16.2). 도형 · 이미지 레이어에는 뷰포트 변환 인자를 항등 변환으로 고정해 넘긴다([Shape Spec](/Docs/Specs/shape/docunote-shape-spec) §5.3 · [Image Spec](/Docs/Specs/image/docunote-image-spec) §5.4).
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:caretPosition` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:selectionFragments` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/InkPreviewLayer.kt:InkPreviewLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ShapeLayer.kt:ShapeLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImageLayer.kt:ImageLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImagePlacementDimLayer.kt:ImagePlacementDimLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImagePlacementDimLayer.kt:placementDimHoles` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImagePlacementGhostLayer.kt:ImagePlacementGhostLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImagePlacementGhostLayer.kt:drawPlacementGhost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/RevealHighlightLayer.kt:RevealHighlightLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/SelectionLayer.kt:SelectionLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/SelectionHandleLayer.kt:SelectionHandleLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/CursorLayer.kt:CursorLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:EditorInputLayer`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:caretPosition` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:selectionFragments` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:composingFragments` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/InkPreviewLayer.kt:InkPreviewLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ShapeLayer.kt:ShapeLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImageLayer.kt:ImageLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImagePlacementDimLayer.kt:ImagePlacementDimLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImagePlacementDimLayer.kt:placementDimHoles` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImagePlacementGhostLayer.kt:ImagePlacementGhostLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImagePlacementGhostLayer.kt:drawPlacementGhost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/RevealHighlightLayer.kt:RevealHighlightLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/SelectionLayer.kt:SelectionLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/SelectionHandleLayer.kt:SelectionHandleLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ComposingUnderlineLayer.kt:ComposingUnderlineLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/CursorLayer.kt:CursorLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:EditorInputLayer`
 
 ### 14.3 조작 중 element 의 렌더 인계 [계약]
 
@@ -881,7 +883,7 @@ IME 세션 활성 상태는 Editor 화면의 `remember` 불리언이며 쓰는 �
 
 | 소비자 | 환산 경로 | 입력 정의역 |
 |---|---|---|
-| caret · 선택 하이라이트 | `PositionCalculator.documentToScreenRect` 에 가시 페이지 원점을 더한다 | page 안(음수 없음) — `PositionCalculator` 는 음수 page-local 입력에 예외를 던진다 |
+| caret · 선택 하이라이트 · 조합 구간 표지 | `PositionCalculator.documentToScreenRect` 에 가시 페이지 원점을 더한다 | page 안(음수 없음) — `PositionCalculator` 는 음수 page-local 입력에 예외를 던진다 |
 | 선택 핸들 중심 | `PositionCalculator.documentToScreenPixel` 에 가시 페이지 원점을 더한다 | page 안 |
 | 지우개 커서 | 중심은 `PositionCalculator.documentToScreenPixel`, 반경은 `CoordinateSystem.emuToPixel`(`PositionCalculator` 의 dpi) | 중심은 page 사각형으로 clamp 된 역변환 결과 |
 | 되돌림 강조 기하 | `CoordinateSystem.emuToPixel`(`PositionCalculator` 의 dpi)을 직접 불러 가시 페이지 원점을 더한다 | 음수 허용 — page 밖으로 나간 element 를 그리기 위해 `PositionCalculator` 를 거치지 않는다 |
@@ -1111,6 +1113,7 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | [ADR-0187](/Docs/Decisions/ADR-0187-선택범위서식의툴바표시와혼합규칙) | 선택 범위 서식의 툴바 표시와 혼합 규칙 | 서식 토글 허브의 단일 필드 패치(§12.2) · HOME 탭 표시값(§17.2) |
 | [ADR-0189](/Docs/Decisions/ADR-0189-저장로드실패문면의표면별진단수준과분류운반) | 저장 · 로드 실패 문면의 표면별 진단 수준과 분류 운반 | 로드 실패 대화상자 · 복구 제안의 열기 실패 줄 · 사유 줄과 앱 바 저장 실패 상세 대화상자의 문면 — 분류 문면 + 진단 코드, 예외 메시지 · 내부 식별자 미노출(§9.2 · §18.1) |
 | [ADR-0192](/Docs/Decisions/ADR-0192-IME조합갱신의단일대체명령과조합중서식변경의조합구간즉시적용) | IME 조합 갱신의 단일 대체 명령과 조합 중 서식 변경의 조합 구간 즉시 적용 | 서식 · 크기 · 색 허브의 조합 구간 라우팅(§12.2) · 툴바 서식의 조합 구간 적용 결선(§13.4) |
+| [ADR-0193](/Docs/Decisions/ADR-0193-IME조합구간표지의화면전용레이어와caret동형밑줄) | IME 조합 구간 표지의 화면 전용 레이어와 caret 동형 밑줄 | §14.2 의 Z=2.95 조합 구간 표지 레이어 행 · §13.1 조합 범위 도출 행 · §16.1 위치 환산 행의 근거 — 표지는 콘텐츠 캔버스의 화면 전용 레이어이고 조합 범위는 coordinator 의 읽기 전용 질의가 정한다 |
 
 ---
 
