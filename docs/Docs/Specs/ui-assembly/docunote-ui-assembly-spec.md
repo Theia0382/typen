@@ -67,6 +67,7 @@
 | element 선택 chrome 의 화면 규격 | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §27 |
 | element 순서 조정 표면 | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §28 |
 | 색상 팔레트 최근 사용 색 | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §29 (표시 · 기록 시점 · 공급 경로) · [사용자 설정 Spec](/Docs/Specs/preferences/docunote-preferences-spec) (목록 규칙 · 영속 · 앱 수명 보유자) |
+| IME 조합 구간의 서식 즉시 적용 · 조합 구간 표지(조합 중인 글자의 밑줄) | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §31 · §32 |
 | 콘텐츠 캔버스의 Compose 레이어 합성 모델 | [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §6.1.1 |
 | 뷰포트 변환의 보유와 ViewModel · Compose 협력 | [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §12.1 |
 | 사이드바 페이지 전환 · 커서 추종 스크롤 · 선택 드래그 가장자리 자동 스크롤 · 되돌림 지점 노출 | [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §16 · §20 · §22 · §23 |
