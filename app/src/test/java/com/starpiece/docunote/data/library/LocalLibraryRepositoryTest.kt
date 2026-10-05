@@ -2693,11 +2693,24 @@ class LocalLibraryRepositoryTest : BaseTest() {
  newScope.cancel()
  }
 
- /** T35: 구 인덱스 (fileSize 부재) 호환 — schemaVersion 1 + fileSize 필드 부재 → null */
+ /**
+ * T35: 구 인덱스 (fileSize 부재) 호환 — schemaVersion 1 + fileSize 필드 부재 → null.
+ *
+ * 인덱스를 구 형식으로 덮어쓰기 전에 첫 저장소([repository])가 `createDocument` 에서 띄운
+ * 썸네일 작업을 [LocalLibraryRepository.awaitThumbnailIdle] 로 끝까지 기다린다. 그 작업은
+ * 끝날 때 fileSize 를 다시 재어 인덱스를 저장하므로, 덮어쓰기 뒤에 끝나면 구 형식 인덱스를
+ * fileSize 가 찬 인덱스로 되돌린다 — 새 저장소의 로드(실 IO 스레드)가 그 저장보다 늦으면
+ * fileSize null 단언이 부하에 따라 실패한다. 대기 뒤 첫 저장소에는 인덱스를 쓰는 작업이 남지
+ * 않는다(init 로드는 이미 끝났고 이후 첫 저장소에 mutation 을 부르지 않는다).
+ */
  @Test
  fun T35_legacyIndex_fileSizeNullCompat() = runTest(testDispatcher) {
  // Given: createDocument → 정상 인덱스 작성됨
  val item = repository.createDocument(displayName = "T35 legacy")
+
+ // 첫 저장소의 썸네일 작업(끝나면 fileSize 를 채워 인덱스를 다시 저장)을 끝까지 기다린 뒤
+ // 인덱스를 덮어쓴다 — 덮어쓰기 뒤에 끝나면 구 형식 인덱스가 되돌려진다.
+ repository.awaitThumbnailIdle()
 
  // 인덱스 파일을 직접 수동으로 구 schemaVersion 1 (fileSize 부재) 형식으로 변조
  val indexFile = indexFilePath()
