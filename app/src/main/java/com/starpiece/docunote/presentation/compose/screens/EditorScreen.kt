@@ -1554,6 +1554,13 @@ fun EditorScreen(
         modifier = modifier.fillMaxSize(),
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { paddingValues ->
+        // 조합 중인 글자의 모델 범위 — EditorCanvas 가 그 아래에 조합 구간 표지(밑줄)를 긋는다.
+        //   판정 · 범위는 coordinator 의 composingRange(조합 중 서식 적용과 같은 판정)가 정하고, 버퍼 ·
+        //   문서 · 커서가 바뀔 때만 다시 부른다. 버퍼를 읽는 범위를 IME 통로 필드와 같은 이 람다로
+        //   두어 버퍼 변화가 다시 그리는 범위를 넓히지 않는다(editor Spec §32).
+        val composingRange = remember(imeCoordinator.bufferValue, document, cursor) {
+            imeCoordinator.composingRange()
+        }
         // ============================================================================
         // Box wrapper — 키 처리 인터셉터의 공통 조상.
         //
@@ -1779,6 +1786,7 @@ fun EditorScreen(
                     //   값([renderedTextContextMenuRequest], gated)을 전달한다 — element 메뉴와의
                     //   표출 상호배제(§24.4 게이트 6번)가 이 인자 하나로 EditorCanvas 에 반영된다.
                     selection = selection,
+                    composingRange = composingRange,
                     textContextMenuRequest = renderedTextContextMenuRequest,
                     textContextMenuActions = textContextMenuActions,
                     isTextContextMenuActionEnabled = textContextMenuActionEnabled,
