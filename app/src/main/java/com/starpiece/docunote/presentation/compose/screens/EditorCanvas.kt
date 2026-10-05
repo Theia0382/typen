@@ -226,6 +226,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *    | Z=2.75 | [RevealHighlightLayer] | Undo/Redo 되돌림 지점 일시 강조 (채움 + 페이드) | always-on (강조 대상 없으면 draw 0 — InputMode 무관) |
  *    | Z=2.8 | [SelectionLayer] | 선택 하이라이트 | InputMode = TextInput + 비어있지 않은 selection fragment |
  *    | Z=2.9 | [com.starpiece.docunote.presentation.compose.screens.layers.SelectionHandleLayer] | 선택 핸들(양 끝 물방울) | InputMode = TextInput + 비어있지 않은 selection fragment(세션 무관) |
+ *    | Z=2.95 | [ComposingUnderlineLayer] | 조합 구간 표지 — IME 가 아직 확정하지 않은 글자의 줄 박스 아래 끝에 caret 과 같은 색 · 두께의 밑줄 | InputMode = TextInput + 비어있지 않은 조합 구간 fragment |
  *    | Z=3 | [CursorLayer] | text caret | InputMode = TextInput + cursor + layoutEngine non-null + selection fragment 없음 + IME 세션 활성 |
  *
  *    [ShapeLayer] / [ImageLayer] / [InkPreviewLayer] / [RevealHighlightLayer] 는 InputMode 결합
