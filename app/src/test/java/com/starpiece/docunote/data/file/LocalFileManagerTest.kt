@@ -116,7 +116,7 @@ class LocalFileManagerTest : BaseTest() {
  assertThat(remaining).isEmpty()
  }
 
- /** T2: writer 콜백 예외 — target 미생성, tmp best-effort 삭제 (F11 — 보존 계약 폐기) */
+ /** T2: writer 콜백 예외 — target 미생성, tmp best-effort 삭제 (실패한 tmp 는 복구용으로 보존하지 않는다) */
  @Test
  fun writeAtomic_path_writerThrows_deletesTmpAndDoesNotCreateTarget() = runTest {
  val target = File(workDir, "doc.dnote")
@@ -400,14 +400,13 @@ class LocalFileManagerTest : BaseTest() {
  }
 
  // -----------------------------------------------------------------
- // LFM-1: baseDir D4 정책 검증
+ // LFM-1: baseDir 정책 검증 — 앱 전용 내부 저장소
  // -----------------------------------------------------------------
 
  /**
- * LFM-1: getDefaultDirectory 가 D4 정책 (`filesDir/library`) 경로를 반환한다.
+ * LFM-1: getDefaultDirectory 가 앱 전용 내부 저장소 경로(`filesDir/library`)를 반환한다.
  *
- * 이전: `getExternalFilesDir(DOCUMENTS)/Docunote`
- * 이후: `filesDir/library` (앱 전용 내부 저장소)
+ * 외부 저장소 경로(`getExternalFilesDir(DOCUMENTS)/Docunote` · `Android/data`)는 쓰지 않는다.
  */
  @Test
  fun getDefaultDirectory_returnsInternalLibraryPath_D4() {
@@ -430,22 +429,22 @@ class LocalFileManagerTest : BaseTest() {
  }
 
  // -----------------------------------------------------------------
- // T-D7-1: fsync 내구성 소스 게이트 (D7=B)
+ // T-D7-1: fsync 내구성 소스 게이트 (내구성 계약 ADR-0047)
  // -----------------------------------------------------------------
 
  /**
  * T-D7-1: `writeAtomic` 의 tmp write `use` 블록 안에서 `os.fd.sync()` 가
  * `writer(os)` 뒤·move(`moveAtomically`) 앞에 존재하는지를 소스 텍스트로 검사한다.
  *
- * # 왜 소스 텍스트 게이트인가 (JVM 자동 검증 불가 — R9 방침)
+ * # 왜 소스 텍스트 게이트인가 (JVM 자동 검증 불가)
  *
  * fsync 의 실제 효과(디스크 내구성 확정)와 `SyncFailedException` 전파 거동은 JVM
  * 단위 테스트로 관측할 수 없다 — Robolectric 임시 파일시스템은 물리 디스크 flush
  * 를 재현하지 않고, 실패 주입을 하려면 `FileOutputStream(tmp)` 생성 자체에 seam 이
  * 필요한데 그 seam 은 atomic write SSoT 클래스의 표면을 테스트 목적으로만 넓히는
- * 대가를 치른다(도입하지 않는다 — Planning §3 R9). 이 게이트가 재는 것은 "그 호출이
- * 올바른 위치에 존재하는가" 라는 **약한 증거**뿐이다. 1차 근거는 실기기
- * M7(저장 예산)·M10(저장 파티션 쓰기 차단 상태의 실패 문면·크래시 부재)이다.
+ * 대가를 치른다(도입하지 않는다). 이 게이트가 재는 것은 "그 호출이
+ * 올바른 위치에 존재하는가" 라는 **약한 증거**뿐이다. 1차 근거는 실기기 확인
+ * (저장 예산 측정, 저장 파티션 쓰기 차단 상태의 실패 문면 · 크래시 부재)이다.
  */
  @Test
  fun writeAtomic_fdSyncIsCalledAfterWriterInsideUseBlockBeforeMove() {
@@ -470,8 +469,8 @@ class LocalFileManagerTest : BaseTest() {
  val fdSyncMatch = Regex("(?m)^[ \\t]*os\\.fd\\.sync\\(\\)")
  .find(source, writerCall)
  assertWithMessage(
- "os.fd.sync() 의 실제 호출(라인 선두, 주석·인용문 제외)을 찾지 못했다 — D7=B" +
- " 내구성 확정이 구현되지 않았거나 주석 처리되었다"
+ "os.fd.sync() 의 실제 호출(라인 선두, 주석·인용문 제외)을 찾지 못했다 — rename 전" +
+ " 내용 내구성 확정이 구현되지 않았거나 주석 처리되었다"
  ).that(fdSyncMatch).isNotNull()
  val fdSync = fdSyncMatch!!.range.first
 
@@ -514,12 +513,12 @@ class LocalFileManagerTest : BaseTest() {
  .that(fdSync).isGreaterThan(writerCall)
  assertWithMessage("os.fd.sync() 가 use 블록이 닫히기 전(자동 close 전)에 없다 — 블록 밖 sync 는 이미 close 된 FD 에 대한 호출이라 무의미하다")
  .that(fdSync).isLessThan(useBlockEnd)
- assertWithMessage("os.fd.sync() 가 moveAtomically 호출보다 뒤에 있다 — rename 전 내용 내구성 확정이라는 D7=B 순서 계약 위반")
+ assertWithMessage("os.fd.sync() 가 moveAtomically 호출보다 뒤에 있다 — rename 전 내용 내구성 확정이라는 순서 계약(ADR-0047) 위반")
  .that(moveCall).isGreaterThan(fdSync)
  }
 
  // -----------------------------------------------------------------
- // DOCUNOTE-305 S2 가드 — 쓰기 · 동기화 단계 실패의 분류 (ADR-0190)
+ // 쓰기 · 동기화 단계 실패의 분류 (ADR-0190)
  //   writer 가 던진 표준 입출력 예외는 원형으로 새지 않고, 공간 부족이면
  //   InsufficientStorageException, 그 밖이면 도메인 IOException 으로 분류된다.
  // -----------------------------------------------------------------
