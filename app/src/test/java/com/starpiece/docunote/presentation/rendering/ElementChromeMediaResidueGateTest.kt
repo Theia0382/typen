@@ -7,8 +7,8 @@ import java.io.File
 
 /**
  * 화면 전용 표지 — 선택 element chrome(핸들·crop 프리뷰 렌더)과 IME 조합 구간 표지(밑줄) — 가 매체
- * (PDF Export·썸네일·스포이드 그림) 경로에 잔존하지 않음을 상시 검사하는 구조 게이트다(AC6).
- * 아래 chrome 축 ①②③ 과 조합 구간 표지 축 ④ 로 나뉜다.
+ * (PDF Export·썸네일, 조합 구간 표지는 스포이드 그림까지) 경로에 잔존하지 않음을 상시 검사하는 구조
+ * 게이트다. 아래 chrome 축 ①②③ 과 조합 구간 표지 축 ④ 로 나뉜다.
  *
  * 선택 element chrome — [com.starpiece.docunote.presentation.rendering.util.HandleRenderer] / `ResolvedHandleChrome` /
  * `ResolvedCropChrome` — 은 화면 편집 뷰(EditorCanvas 의 ShapeLayer/ImageLayer)에서 zoom 배율로
@@ -111,13 +111,13 @@ class ElementChromeMediaResidueGateTest {
         return trimmed.startsWith("//") || trimmed.startsWith("*")
     }
 
-    /** `grep -an` 동형 — 매치가 있는 줄마다 1개 [Hit], 주석 줄도 포함한다(① 전용). */
+    /** `grep -an` 동형 — 매치가 있는 줄마다 1개 [Hit], 주석 줄도 포함한다(① · ④ family 축). */
     private fun linesMatching(file: File, regex: Regex): List<Hit> =
         file.readLines(Charsets.UTF_8).withIndex()
             .filter { (_, line) -> regex.containsMatchIn(line) }
             .map { (idx, line) -> Hit(file, idx + 1, line.trim()) }
 
-    /** [linesMatching] 과 같되 주석 줄(`//`·`*` 시작)을 우주에서 제외한다(② 전용). */
+    /** [linesMatching] 과 같되 주석 줄(`//`·`*` 시작)을 우주에서 제외한다(② · ④ 소유부 pin 축). */
     private fun nonCommentLinesMatching(file: File, regex: Regex): List<Hit> =
         file.readLines(Charsets.UTF_8).withIndex()
             .filter { (_, line) -> !isCommentLine(line) && regex.containsMatchIn(line) }

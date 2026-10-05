@@ -39,12 +39,13 @@ import org.robolectric.annotation.Config
  *
  * - **W-1**: `setComposingText("가")` — ① 문서에 "가" 가 들어간다(IME → 문서 결선 — 표지와 무관한
  *   전제) ② 표지 레이어와 caret 이 함께 있다.
- * - **W-2** (대조): 조합 뒤 `finishComposingText()` — 표지 레이어가 없다(조합이 끝나면 표지가 사라진다).
+ * - **W-2**: `setComposingText("가")` 뒤 표지 레이어가 있고, 이어 `finishComposingText()` 하면 글자는
+ *   남고 표지 레이어가 없다 — 조합이 끝나면 표지가 사라지는 전이를 한 테스트 안에서 잰다.
  * - **W-3** (대조): `commitText("a")`(조합 없음) — 문서에 "a" 가 들어가고 표지 레이어가 없다.
  *
  * **pre-fix RED**: coordinator 의 조합 범위 질의 · 표지 레이어 · `EditorCanvas` 결선은 있으나
- * `EditorScreen` 이 조합 범위를 `EditorCanvas` 로 넘기지 않는 상태에서는 W-1 ② 가 표지 레이어 부재로
- * 실패한다(W-1 ① · W-2 · W-3 은 통과).
+ * `EditorScreen` 이 조합 범위를 `EditorCanvas` 로 넘기지 않는 상태에서는 W-1 ② · W-2 의 확정 전
+ * 단언이 표지 레이어 부재로 실패한다(W-1 ① · W-3 은 통과).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33], qualifiers = "w1280dp-h1280dp-land-mdpi")
@@ -97,10 +98,11 @@ class EditorScreenComposingUnderlineWiringGuardTest : BaseTest() {
     fun w2_finishComposing_hidesUnderline() {
         val (inputConnection, editorViewModel) = hostAndObtainInputConnection()
 
-        inputConnection.sendInSeparateBlocks(
-            { setComposingText("가", 1) },
-            { finishComposingText() },
-        )
+        inputConnection.sendInSeparateBlocks({ setComposingText("가", 1) })
+        // 전이의 출발점 — 확정 전에는 표지가 있다(같은 테스트 안에서 "있다가 사라짐" 을 잰다).
+        composeTestRule.onNodeWithTag(ComposingUnderlineLayerTestTags.UNDERLINE_CANVAS).assertExists()
+
+        inputConnection.sendInSeparateBlocks({ finishComposingText() })
 
         assertWithMessage("확정 뒤에도 글자는 남는다")
             .that(editorViewModel.oneCharBeforeCursor()).isEqualTo("가")
