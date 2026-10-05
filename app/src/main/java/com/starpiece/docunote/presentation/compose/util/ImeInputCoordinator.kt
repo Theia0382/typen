@@ -8,6 +8,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.TextFormatPatch
 
 /**
@@ -280,6 +281,9 @@ internal class ImeInputCoordinator(
         expectedModel = observeModel().toExpectation()
         return true
     }
+
+    /** 조합 중인 글자의 모델 범위 — 가드 선행 stub(구현 전). */
+    fun composingRange(): Selection? = null
 
     /**
      * 모델 관측 재동기 — [onImeValueChange] 가 값을 거부했거나(`Reject`) 자기 dispatch 뒤 buffer
