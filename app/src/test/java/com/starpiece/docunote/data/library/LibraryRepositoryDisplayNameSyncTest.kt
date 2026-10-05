@@ -2,6 +2,7 @@ package com.starpiece.docunote.data.library
 
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.data.file.LocalFileManager
 import com.starpiece.docunote.data.library.index.LibraryIndexStore
@@ -200,6 +201,26 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  return File(File(context.filesDir, "library"), "library_index.json")
  }
 
+ /**
+ * 인덱스 파일을 지워 다음에 만드는 새 저장소가 .dnote 스캔 자가 복구 경로를 타게 한다.
+ *
+ * 지우기 전에 첫 저장소([repository])가 `createDocument` 에서 띄운 썸네일 작업을
+ * [LocalLibraryRepository.awaitThumbnailIdle] 로 끝까지 기다린다 — 그 작업은 끝날 때 인덱스를
+ * 다시 저장하므로(이 클래스는 썸네일 디스패처를 주입하지 않아 실 스레드에서 돈다), 지운 뒤에
+ * 끝나면 인덱스가 되살아나 새 저장소가 스캔 대신 그 인덱스를 읽는다. 표시명 단언은 어느
+ * 쪽이든 통과하므로 그때는 스캔 경로를 검증하지 못한 채 통과한다.
+ *
+ * 지운 뒤 인덱스 부재를 단언해 스캔 경로의 전제를 테스트에 드러낸다. 이 단언은 대기 전에
+ * 끼어든 저장은 잡지만 단언 뒤 · 새 저장소 로드 전에 끼어드는 쓰기는 잡지 못한다 — 대기 뒤에는
+ * 인덱스를 쓰는 작업이 첫 저장소에 남지 않는다(`rename` 은 썸네일을 띄우지 않는다).
+ */
+ private suspend fun deleteIndexForScanRecovery() {
+ repository.awaitThumbnailIdle()
+ indexFilePath().delete()
+ assertWithMessage("스캔 복구 경로의 전제 — 새 저장소를 만들기 전 인덱스 파일이 없어야 한다")
+ .that(indexFilePath().exists()).isFalse()
+ }
+
  // ────────────────────────────────────────────────────────────────
  // S1: createDocument(displayName = "Untitled") — manifest + LibraryIndex 동기화
  // ────────────────────────────────────────────────────────────────
@@ -231,7 +252,7 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  assertThat(indexText).contains("Untitled")
 
  // assert: manifest.displayName SSoT (.dnote scan 자가 복구 — 인덱스 삭제 후 재생성)
- indexFilePath().delete()
+ deleteIndexForScanRecovery()
  val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
  val newRepo = LocalLibraryRepository(
  fileManager = fileManager,
@@ -270,7 +291,7 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  assertThat(item.displayName).isNotEmpty()
 
  // assert: manifest.displayName SSoT 일관 — .dnote scan 자가 복구
- indexFilePath().delete()
+ deleteIndexForScanRecovery()
  val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
  val newRepo = LocalLibraryRepository(
  fileManager = fileManager,
@@ -325,7 +346,7 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  assertThat(all.first().displayName).isEqualTo("새 이름")
 
  // assert: manifest.displayName 재직렬화 — .dnote scan 자가 복구
- indexFilePath().delete()
+ deleteIndexForScanRecovery()
  val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
  val newRepo = LocalLibraryRepository(
  fileManager = fileManager,
