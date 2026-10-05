@@ -20,9 +20,13 @@ import java.io.File
  * - **F3** — 제거된 `CoordinateValidator.MAX_SCREEN_DIMENSION` DEBUG 상한 방어가 `main` 에 남지
  *   않아야 한다. 단 `requireValidPixelCoordinate` 함수 자체는 NaN/Infinite 검증으로 존치이므로
  *   그 선언이 정확히 1건 있어야 한다(범위 초과 삭제를 막는 역방향 pin).
- * - **F4** — 자식 시각 Layer 5종 + `EditorCanvas` 의 CONTENT_CANVAS 본문이 자기 노드의 DrawScope
+ * - **F4** — 자식 시각 Layer 전부 + `EditorCanvas` 의 CONTENT_CANVAS 본문이 자기 노드의 DrawScope
  *   크기(`size`/`drawContext`/`center`/`clipRect`/`clipPath`)를 읽지 않는다는 구조 family 판정.
- *   denylist 가 아니라 family 정규식이며, 허용 예외는 개수까지 pin 한다.
+ *   denylist 가 아니라 family 정규식이며, 허용 예외는 개수까지 pin 한다. 자식 시각 Layer 는 고정
+ *   목록이 아니라 `presentation/compose/screens/layers/` 의 `*Layer.kt` 를 스캔 우주에서 발견해
+ *   얻는다(입력 어댑터 `EditorInputLayer.kt` 는 그리지 않으므로 제외) — 새 레이어가 판정 밖으로
+ *   새지 않는다. 발견된 집합은 실측 이름 목록으로 pin 해, 레이어가 늘거나 줄면 그 시점에 목록과
+ *   허용 예외를 함께 다시 본다.
  * - **F5** — 절사 helper `clampNodeExtentPx(` 호출 3회·상수 `MAX_NODE_EXTENT_PX` 참조 1회가
  *   `EditorCanvas.kt` 안에만 있고, `.toDp()` 호출은 그 파일 안에서만(8행) 일어나며 그 밖(main)
  *   에는 0행이라는 소유자 pin. 심볼명이 아니라 `32_766` 원값을 그대로 인라인하는 회귀는 예산
@@ -220,10 +224,17 @@ class ContentCanvasNodeExtentResidueGateTest {
     }
 
     @Test
-    fun `F4 - 자식 Layer 5종과 CONTENT_CANVAS 본문은 허용 예외 4건 외 자기 노드 크기를 읽지 않는다`() {
-        val layerFiles = LAYER_FILE_NAMES.map { name ->
-            mainFiles.firstOrNull { it.name == name } ?: error("$name 을 app/src/main 스캔 우주에서 찾지 못했다")
+    fun `F4 - 자식 시각 Layer 전부와 CONTENT_CANVAS 본문은 허용 예외 외 자기 노드 크기를 읽지 않는다`() {
+        val layerFiles = mainFiles.filter { file ->
+            relativePath(file).startsWith(LAYER_DIRECTORY_PREFIX) &&
+                file.name.endsWith(LAYER_FILE_SUFFIX) &&
+                file.name !in NON_DRAWING_LAYER_FILE_NAMES
         }
+        assertWithMessage(
+            "F4 자식 시각 Layer 발견 집합이 실측 목록과 다르다 — 레이어가 늘거나 줄었으면 " +
+                "EXPECTED_F4_LAYER_FILE_NAMES 와 허용 예외를 함께 다시 본다\n" +
+                layerFiles.joinToString("\n") { relativePath(it) }
+        ).that(layerFiles.map { it.name }).containsExactlyElementsIn(EXPECTED_F4_LAYER_FILE_NAMES)
         val layerHits = layerFiles.flatMap { nonCommentLinesMatching(it, DRAWSCOPE_SIZE_FAMILY_REGEX) }
         val contentCanvasHits = contentCanvasBodyHits(editorCanvasFile, DRAWSCOPE_SIZE_FAMILY_REGEX)
         val allHits = layerHits + contentCanvasHits
@@ -393,8 +404,19 @@ class ContentCanvasNodeExtentResidueGateTest {
 
         private const val CONTENT_CANVAS_TEST_TAG_MARKER = ".testTag(EditorCanvasTestTags.CONTENT_CANVAS)"
 
-        private val LAYER_FILE_NAMES = listOf(
-            "SelectionLayer.kt", "CursorLayer.kt", "InkPreviewLayer.kt", "ShapeLayer.kt", "ImageLayer.kt"
+        /** F4 자식 시각 Layer 의 발견 우주 — 이 디렉터리의 `*Layer.kt`. */
+        private const val LAYER_DIRECTORY_PREFIX =
+            "app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/"
+        private const val LAYER_FILE_SUFFIX = "Layer.kt"
+
+        /** 발견 우주에서 빼는 파일 — 포인터 입력 어댑터라 DrawScope 로 그리지 않는다. */
+        private val NON_DRAWING_LAYER_FILE_NAMES = setOf("EditorInputLayer.kt")
+
+        /** F4 자식 시각 Layer 실측 목록(2026-10 — 10종). 발견 집합과 정확히 같아야 한다. */
+        private val EXPECTED_F4_LAYER_FILE_NAMES = listOf(
+            "ComposingUnderlineLayer.kt", "CursorLayer.kt", "ImageLayer.kt", "ImagePlacementDimLayer.kt",
+            "ImagePlacementGhostLayer.kt", "InkPreviewLayer.kt", "RevealHighlightLayer.kt",
+            "SelectionHandleLayer.kt", "SelectionLayer.kt", "ShapeLayer.kt"
         )
 
         // ---- F1 ----
@@ -430,7 +452,15 @@ class ContentCanvasNodeExtentResidueGateTest {
             "ImageLayer.kt" to "canvas = drawContext.canvas.nativeCanvas,",
             // native Canvas 의 clip — 인자는 owner page 사각형(`resolveOwnerPageClipPx` → `toMediaRectF`),
             // DrawScope `size` 파생이 아니다.
-            "InkPreviewLayer.kt" to "canvas.clipRect(ownerPageClipPx)"
+            "InkPreviewLayer.kt" to "canvas.clipRect(ownerPageClipPx)",
+            // drawCircle 의 명명 인자 `center =` — 인자는 핸들 원 중심(page-local 앵커 환산), DrawScope `center` read 가 아니다.
+            "SelectionHandleLayer.kt" to "scope.drawCircle(color = color, radius = spec.radiusPx, center = spec.circleCenter)",
+            // drawRect 의 명명 인자 `size =` — DrawScope 크기 read 가 아니다.
+            "SelectionHandleLayer.kt" to "size = Size(spec.cornerSquareSize, spec.cornerSquareSize)",
+            // DrawScope 밖 순수 함수 `placementDimHoles` 의 지역값 `size` — 페이지 용지 크기(pageSettings.pageSize)다.
+            "ImagePlacementDimLayer.kt" to "val size = viewport.page.pageSettings.pageSize",
+            "ImagePlacementDimLayer.kt" to "right = origin.x + CoordinateSystem.emuToPixel(size.widthEmu, dpi),",
+            "ImagePlacementDimLayer.kt" to "bottom = origin.y + CoordinateSystem.emuToPixel(size.heightEmu, dpi)"
         )
 
         // ---- F5 ----
