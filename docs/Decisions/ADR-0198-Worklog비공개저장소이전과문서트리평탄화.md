@@ -43,7 +43,7 @@
 
 1. 작업 기록(단계 Worklog · Merge Worklog · Issue Worklog · 이슈 인덱스 · 이슈 인덱스 생성기)은 비공개 설정 저장소 `.claude/worklogs/` 에 둔다. 블록 산식 경로와 파일명 규약은 그대로다. 커밋은 비공개 저장소에 자기 경로만 명시해 한다
 2. 기존 작업 기록은 경로를 보존해 내용 무수정으로 옮긴다 — `docs/Worklogs/X` → `.claude/worklogs/X`, `docs/Worklogs.md` → `.claude/worklogs/Worklogs.md`. 메인 트리에서는 지운다(메인 git 이력에는 남는다). 옮긴 작업 기록 안의 링크는 `/Worklogs/X` → `.claude/worklogs/X`, `/Docs/X` → `docs/X`, `/Docs` → `docs/Home.md` 로 읽는다. 이슈 인덱스 생성기가 만드는 링크도 `/Worklogs/…` 형식을 유지한다
-3. 메인 저장소의 문서(현행 · ADR · Archives)와 코드 KDoc 에 작업 기록 링크를 두지 않는다. 기존 링크는 대상 경로의 이슈 키로 `https://starpiecenet.atlassian.net/browse/DOCUNOTE-N` 링크로 바꾸고 라벨은 그대로 둔다. 대상에서 이슈 키를 특정할 수 없으면 링크를 걷고 라벨만 남긴다. ADR 근거 기록은 이슈 링크와 commit SHA 로 적는다
+3. 메인 저장소의 문서(현행 · ADR · Archives)와 코드 KDoc 에 작업 기록 링크를 두지 않는다. 기존 링크는 대상 경로의 이슈 키로 `https://starpiecenet.atlassian.net/browse/DOCUNOTE-N` 링크로 바꾼다. 문서의 라벨은 그대로 두고, 코드 KDoc 의 라벨에는 이슈 키와 기록 이름을 더해 그 자리에서 무엇을 가리키는지 읽히게 한다. 대상에서 이슈 키를 특정할 수 없으면 링크를 걷고 라벨만 남긴다. ADR 근거 기록은 이슈 링크와 commit SHA 로 적는다
 4. `docs/Docs/` 를 `docs/` 로 평탄화한다. 링크는 Gollum 절대 형식(확장자 없음)을 유지하고 기준은 `docs/` 루트다 — `/X` 는 로컬 `docs/X.md` 다. 이 링크 경로 정정은 현행 문서 · ADR · Archives 사료 전부에 적용한다. 종결된 ADR 의 비링크 경로 서술과 사료의 문안은 고치지 않는다 — 결정 · 기록 당시의 서술이다
 5. 문서 게이트 · ADR 원장 생성기 · baseline 은 `tools/` 에 둔다 — Wiki 트리 `docs/` 에는 문서만 있다
 6. 문서 인덱스 `Docs.md` 는 Home 에 합친다 — 진입점은 Home · _Sidebar 둘이고, 문서 위계 · 문서 갱신 트리거 파생본 · 현행 문서 전량 표는 Home 에 있다
