@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Docunote ADR 원장 인덱스 생성기 — `Docs/Decisions.md` 의 생성 영역을 ADR 파일에서 다시 쓴다.
+"""Docunote ADR 원장 인덱스 생성기 — `Decisions.md` 의 생성 영역을 ADR 파일에서 다시 쓴다.
 
-표준 라이브러리만 사용한다 (문서 게이트 `Docs/docs_gate.py` 와 같은 원칙).
+표준 라이브러리만 사용한다 (문서 게이트 `tools/docs_gate.py` 와 같은 원칙). 경로는 Wiki 트리
+(코드 저장소의 `docs/`) 기준이고, 문서 게이트도 이 모듈의 경로 상수를 쓴다.
 
 정본 분담
 ---------
@@ -14,7 +15,7 @@
 
 생성 규칙
 ---------
-  번호     `[ADR-NNNN](/Docs/Decisions/{파일 stem})`
+  번호     `[ADR-NNNN](/Decisions/{파일 stem})`
   제목     H1 `# ADR-NNNN: {제목}` 의 첫 " — " 앞 본제목 (없으면 전체), `|` 는 `\\|`
   상태     `Accepted` / `Accepted · 부분 대체 → {대체한 ADR}` / `Superseded → {ADR}` / `Deprecated`
            — 상태 행이 참조한 ADR 링크는 파일 stem 에서 다시 만들고, 파일이 없으면 글자로 쓴다
@@ -29,13 +30,14 @@
 
 사용법 (코드 저장소 루트 기준 — Wiki 트리는 docs/)
 ------
-  python3 docs/Docs/adr_ledger.py --next        # 다음 ADR 번호 (작업 트리 ∪ 로컬 모든 브랜치의 최대 + 1)
-  python3 docs/Docs/adr_ledger.py --write       # Decisions.md 생성 영역 갱신
-  python3 docs/Docs/adr_ledger.py --check       # 생성 영역이 최신인지 확인 (다르면 exit 1)
-  python3 docs/Docs/adr_ledger.py --self-test   # 픽스처로 생성 규칙 검증
+  python3 tools/adr_ledger.py --next        # 다음 ADR 번호 (작업 트리 ∪ 로컬 모든 브랜치의 최대 + 1)
+  python3 tools/adr_ledger.py --write       # Decisions.md 생성 영역 갱신
+  python3 tools/adr_ledger.py --check       # 생성 영역이 최신인지 확인 (다르면 exit 1)
+  python3 tools/adr_ledger.py --self-test   # 픽스처로 생성 규칙 검증
 
 등재 절차: 번호는 등재 직전 `--next` 로 정한다 — 병행 이슈의 ADR 은 merge 전까지 각자의 topic
-브랜치에만 있어 작업 트리만 보면 같은 번호를 잡는다. ADR 파일을 만들고 원장 표에 행(번호 칸 + 주제 ·
+브랜치에만 있어 작업 트리만 보면 같은 번호를 잡는다. 문서 트리를 평탄화하기 전에 갈라진 브랜치는
+ADR 을 옛 배치(`docs/Docs/Decisions/`)에 두므로 `--next` 는 두 배치를 모두 본다. ADR 파일을 만들고 원장 표에 행(번호 칸 + 주제 ·
 등재 사유 칸)을 쓴 뒤 `--write`.
 또는 ADR 파일을 `git add` 하고 `--write` 로 빈 행을 받은 뒤 수기 칸을 채워 다시 `--write`.
 원장 정합 검사는 문서 게이트 G9 가 `check()` 로 수행한다.
@@ -55,9 +57,11 @@ import tempfile
 # 상수
 # ---------------------------------------------------------------------------
 
-DECISIONS_REL = "Docs/Decisions.md"
-DECISIONS_DIR = "Docs/Decisions"
-SPECS_DIR = "Docs/Specs"
+DECISIONS_REL = "Decisions.md"
+DECISIONS_DIR = "Decisions"
+SPECS_DIR = "Specs"
+# 문서 트리 평탄화 전의 ADR 배치 — 평탄화 전에 갈라진 브랜치의 번호를 `--next` 가 놓치지 않게 함께 본다
+LEGACY_DECISIONS_DIR = "Docs/Decisions"
 SPEC_TEMPLATE = "spec-template.md"
 
 ADR_FILE_RE = re.compile(r"^ADR-(\d{4})-.+\.md$")
@@ -84,7 +88,7 @@ MARKERS = {
 TOPIC_SEP = ", "
 MAX_TOPICS = 3
 TITLE_SEP = " — "
-FIX_HINT = "python3 Docs/adr_ledger.py --write"
+FIX_HINT = "python3 tools/adr_ledger.py --write"
 
 
 # ---------------------------------------------------------------------------
@@ -152,7 +156,7 @@ class Adr:
 
 
 class Ledger:
-    """`Docs/Decisions.md` 파싱 결과."""
+    """`Decisions.md` 파싱 결과."""
 
     def __init__(self):
         self.lines = []
@@ -293,7 +297,7 @@ def parse_ledger(text, rel=DECISIONS_REL):
 
 
 def load_specs(wiki_root):
-    """`Docs/Specs/*/*.md` (템플릿 제외) → [(rel, 이름, 관련 ADR 절 번호 또는 None)] 경로순."""
+    """`Specs/*/*.md` (템플릿 제외) → [(rel, 이름, 관련 ADR 절 번호 또는 None)] 경로순."""
     out = []
     base = os.path.join(wiki_root, SPECS_DIR)
     if not os.path.isdir(base):
@@ -341,15 +345,17 @@ def next_number(wiki_root):
     """다음 ADR 번호 = 작업 트리와 로컬 모든 브랜치(`refs/heads/*`)의 ADR 최대 번호 + 1.
 
     병행 이슈의 ADR 은 merge 전까지 각자의 topic 브랜치에만 있다 — 작업 트리만 보면 같은 번호를
-    잡는다. git 이 아니거나 git 이 실패하면 작업 트리만으로 계산하고 경고를 붙인다.
+    잡는다. 작업 트리와 브랜치마다 현 배치(`Decisions/`)와 평탄화 전 배치(`Docs/Decisions/`)를 함께
+    본다. git 이 아니거나 git 이 실패하면 작업 트리만으로 계산하고 경고를 붙인다.
     반환: (번호, 근거 문자열, 경고 목록)
     """
     best, basis, warnings = 0, "없음", []
-    d = os.path.join(wiki_root, DECISIONS_DIR)
-    for fn in (os.listdir(d) if os.path.isdir(d) else []):
-        m = ADR_FILE_RE.match(fn)
-        if m and int(m.group(1)) > best:
-            best, basis = int(m.group(1)), "작업 트리 — %s/%s" % (DECISIONS_DIR, fn)
+    for rel_dir in (DECISIONS_DIR, LEGACY_DECISIONS_DIR):
+        d = os.path.join(wiki_root, rel_dir)
+        for fn in (os.listdir(d) if os.path.isdir(d) else []):
+            m = ADR_FILE_RE.match(fn)
+            if m and int(m.group(1)) > best:
+                best, basis = int(m.group(1)), "작업 트리 — %s/%s" % (rel_dir, fn)
     try:
         r = subprocess.run(["git", "-C", wiki_root, "for-each-ref", "--format=%(refname)", "refs/heads"],
                            capture_output=True)
@@ -360,7 +366,8 @@ def next_number(wiki_root):
         warnings.append("경고: git 저장소가 아니거나 git 을 실행할 수 없다 — 작업 트리만 보고 정했다")
         return best + 1, basis, warnings
     for ref in refs:
-        r = subprocess.run(["git", "-C", wiki_root, "ls-tree", "-z", "--name-only", ref, "--", DECISIONS_DIR + "/"],
+        r = subprocess.run(["git", "-C", wiki_root, "ls-tree", "-z", "--name-only", ref, "--",
+                            DECISIONS_DIR + "/", LEGACY_DECISIONS_DIR + "/"],
                            capture_output=True)
         if r.returncode != 0:
             warnings.append("경고: %s 를 읽지 못했다 — 이 브랜치는 빼고 정했다" % ref)
@@ -435,7 +442,7 @@ def render(text, adrs, specs, notices=None):
     lg, probs = parse_ledger(text)
     if not adrs:
         probs.append(Problem("구조", DECISIONS_REL, None, "no-input",
-                             "입력 ADR 이 0건이다 (Docs/Decisions/ADR-NNNN-*.md)"))
+                             "입력 ADR 이 0건이다 (Decisions/ADR-NNNN-*.md)"))
     if probs:
         raise LedgerError(probs)
     phantom = [(ln, num) for (ln, num, _c) in lg.rows if num not in adrs]
@@ -516,7 +523,7 @@ def check(wiki_root):
     lg, probs = parse_ledger(text)
     if not adrs:
         probs.append(Problem("구조", DECISIONS_REL, None, "no-input",
-                             "입력 ADR 이 0건이다 (Docs/Decisions/ADR-NNNN-*.md)"))
+                             "입력 ADR 이 0건이다 (Decisions/ADR-NNNN-*.md)"))
     structural = bool(probs)
 
     # ② 머리 표 — 원장 파싱과 무관
@@ -670,7 +677,7 @@ ST_ADRS = {
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted (Decision Outcome 2항 — [ADR-0003](/Docs/Decisions/옛-링크-문면) 로 부분 대체) |
+| 상태 | Accepted (Decision Outcome 2항 — [ADR-0003](/Decisions/옛-링크-문면) 로 부분 대체) |
 | 결정일 | 2026-01-02 (확인 가능한 최초 기록일) |
 | 이슈 | — |
 | 관련 모듈 | 전 모듈 |
@@ -684,7 +691,7 @@ ST_ADRS = {
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Superseded by [ADR-0003](/Docs/Decisions/ADR-0003-셋째) |
+| 상태 | Superseded by [ADR-0003](/Decisions/ADR-0003-셋째) |
 | 결정일 | 2026-01-03 |
 | 이슈 | DOCUNOTE-1 |
 | 관련 모듈 | Layout |
@@ -698,7 +705,7 @@ ST_ADRS = {
 | 결정일 | 2026-01-04 |
 | 이슈 | DOCUNOTE-2 |
 | 관련 모듈 | Layout |
-| 대체 | Supersedes [ADR-0002](/Docs/Decisions/ADR-0002-둘째) · [ADR-0001](/Docs/Decisions/ADR-0001-첫결정) 2항 부분 대체 |
+| 대체 | Supersedes [ADR-0002](/Decisions/ADR-0002-둘째) · [ADR-0001](/Decisions/ADR-0001-첫결정) 2항 부분 대체 |
 """,
     "ADR-0004-넷째.md": """# ADR-0004: 넷째 — 원장 행이 아직 없다
 
@@ -713,9 +720,9 @@ ST_ADRS = {
 }
 
 ST_SPECS = {
-    "Docs/Specs/alpha/alpha-spec.md": "# Docunote Alpha Spec\n\n## 3. 관련 ADR [위임]\n\n표.\n",
-    "Docs/Specs/beta/beta-spec.md": "# Beta Spec\n\n## 1. 계약\n",
-    "Docs/Specs/spec-template.md": "# 템플릿\n\n## 9. 관련 ADR [위임]\n",
+    "Specs/alpha/alpha-spec.md": "# Docunote Alpha Spec\n\n## 3. 관련 ADR [위임]\n\n표.\n",
+    "Specs/beta/beta-spec.md": "# Beta Spec\n\n## 1. 계약\n",
+    "Specs/spec-template.md": "# 템플릿\n\n## 9. 관련 ADR [위임]\n",
 }
 
 ST_LEDGER = """# Decisions
@@ -745,7 +752,7 @@ ST_LEDGER = """# Decisions
 
 | 번호 | 제목 | 상태 | 결정일 | 주제 | 등재 사유 |
 |---|---|---|---|---|---|
-| [ADR-0003](/Docs/Decisions/ADR-0003-셋째) | 낡은 제목 | 낡은 상태 | 2000-01-01 | 커서, 아키텍처 · 기반 기술 | 사유 `a \\| b` 와 [링크](/Docs/Overview) |
+| [ADR-0003](/Decisions/ADR-0003-셋째) | 낡은 제목 | 낡은 상태 | 2000-01-01 | 커서, 아키텍처 · 기반 기술 | 사유 `a \\| b` 와 [링크](/Overview) |
 | [ADR-0001](/엉뚱한-링크) | x | x | x | 아키텍처 · 기반 기술 | 소급 — 사유 1 |
 | ADR-0002 |  |  |  | 아키텍처 · 기반 기술, 미등록 | 사유 2 |
 
@@ -771,8 +778,8 @@ ST_EXPECTED = """# Decisions
 <!-- ADR-LEDGER MODULES BEGIN -->
 | 모듈 Spec | 관련 ADR 절 |
 |---|---|
-| [Alpha Spec](/Docs/Specs/alpha/alpha-spec) | §3 관련 ADR |
-| [Beta Spec](/Docs/Specs/beta/beta-spec) | — |
+| [Alpha Spec](/Specs/alpha/alpha-spec) | §3 관련 ADR |
+| [Beta Spec](/Specs/beta/beta-spec) | — |
 <!-- ADR-LEDGER MODULES END -->
 
 ## 주제별 결정
@@ -784,9 +791,9 @@ ST_EXPECTED = """# Decisions
 
 | 번호 | 제목 | 상태 | 결정일 | 소속 |
 |---|---|---|---|---|
-| [ADR-0001](/Docs/Decisions/ADR-0001-첫결정) | 첫 결정 | Accepted · 부분 대체 → [ADR-0003](/Docs/Decisions/ADR-0003-셋째) | 2026-01-02 | 주 |
-| [ADR-0002](/Docs/Decisions/ADR-0002-둘째) | A\\|B 비교 | Superseded → [ADR-0003](/Docs/Decisions/ADR-0003-셋째) | 2026-01-03 | 주 |
-| [ADR-0003](/Docs/Decisions/ADR-0003-셋째) | 셋째 결정 | Accepted | 2026-01-04 | 보조 |
+| [ADR-0001](/Decisions/ADR-0001-첫결정) | 첫 결정 | Accepted · 부분 대체 → [ADR-0003](/Decisions/ADR-0003-셋째) | 2026-01-02 | 주 |
+| [ADR-0002](/Decisions/ADR-0002-둘째) | A\\|B 비교 | Superseded → [ADR-0003](/Decisions/ADR-0003-셋째) | 2026-01-03 | 주 |
+| [ADR-0003](/Decisions/ADR-0003-셋째) | 셋째 결정 | Accepted | 2026-01-04 | 보조 |
 
 ### 커서
 
@@ -794,17 +801,17 @@ ST_EXPECTED = """# Decisions
 
 | 번호 | 제목 | 상태 | 결정일 | 소속 |
 |---|---|---|---|---|
-| [ADR-0003](/Docs/Decisions/ADR-0003-셋째) | 셋째 결정 | Accepted | 2026-01-04 | 주 |
+| [ADR-0003](/Decisions/ADR-0003-셋째) | 셋째 결정 | Accepted | 2026-01-04 | 주 |
 <!-- ADR-LEDGER TOPICS END -->
 
 ## 원장
 
 | 번호 | 제목 | 상태 | 결정일 | 주제 | 등재 사유 |
 |---|---|---|---|---|---|
-| [ADR-0001](/Docs/Decisions/ADR-0001-첫결정) | 첫 결정 | Accepted · 부분 대체 → [ADR-0003](/Docs/Decisions/ADR-0003-셋째) | 2026-01-02 | 아키텍처 · 기반 기술 | 소급 — 사유 1 |
-| [ADR-0002](/Docs/Decisions/ADR-0002-둘째) | A\\|B 비교 | Superseded → [ADR-0003](/Docs/Decisions/ADR-0003-셋째) | 2026-01-03 | 아키텍처 · 기반 기술, 미등록 | 사유 2 |
-| [ADR-0003](/Docs/Decisions/ADR-0003-셋째) | 셋째 결정 | Accepted | 2026-01-04 | 커서, 아키텍처 · 기반 기술 | 사유 `a \\| b` 와 [링크](/Docs/Overview) |
-| [ADR-0004](/Docs/Decisions/ADR-0004-넷째) | 넷째 | Accepted · 부분 대체 → ADR-0009 | 2026-01-05 |  |  |
+| [ADR-0001](/Decisions/ADR-0001-첫결정) | 첫 결정 | Accepted · 부분 대체 → [ADR-0003](/Decisions/ADR-0003-셋째) | 2026-01-02 | 아키텍처 · 기반 기술 | 소급 — 사유 1 |
+| [ADR-0002](/Decisions/ADR-0002-둘째) | A\\|B 비교 | Superseded → [ADR-0003](/Decisions/ADR-0003-셋째) | 2026-01-03 | 아키텍처 · 기반 기술, 미등록 | 사유 2 |
+| [ADR-0003](/Decisions/ADR-0003-셋째) | 셋째 결정 | Accepted | 2026-01-04 | 커서, 아키텍처 · 기반 기술 | 사유 `a \\| b` 와 [링크](/Overview) |
+| [ADR-0004](/Decisions/ADR-0004-넷째) | 넷째 | Accepted · 부분 대체 → ADR-0009 | 2026-01-05 |  |  |
 
 ## 번호 부여에 관한 기록
 
@@ -902,14 +909,14 @@ def self_test():
         # ① 수기 칸 보존 (바이트 동일)
         c3 = _cells(got, 3)
         case("수기 칸 보존 — 이스케이프 · 백틱 · 링크", c3 is not None and
-             c3[5] == "사유 `a \\| b` 와 [링크](/Docs/Overview)" and c3[4] == "커서, 아키텍처 · 기반 기술")
+             c3[5] == "사유 `a \\| b` 와 [링크](/Overview)" and c3[4] == "커서, 아키텍처 · 기반 기술")
         case("수기 칸 보존 — 어휘 밖 값도 그대로", (_cells(got, 2) or [""] * 6)[4] == "아키텍처 · 기반 기술, 미등록")
         # ② 본제목
         case("본제목 — ' — ' 앞만", (_cells(got, 1) or [""] * 6)[1] == "첫 결정")
         case("본제목 — 부제 없으면 전체 · `|` 이스케이프", (_cells(got, 2) or [""] * 6)[1] == "A\\|B 비교")
         # ③ 상태 요약 · 링크 재생성 · 파일 없는 참조
         case("상태 — 부분 대체 · 링크는 stem 에서 재생성",
-             (_cells(got, 1) or [""] * 6)[2] == "Accepted · 부분 대체 → [ADR-0003](/Docs/Decisions/ADR-0003-셋째)")
+             (_cells(got, 1) or [""] * 6)[2] == "Accepted · 부분 대체 → [ADR-0003](/Decisions/ADR-0003-셋째)")
         case("상태 — Superseded", (_cells(got, 2) or [""] * 6)[2].startswith("Superseded → [ADR-0003]"))
         case("상태 — 파일 없는 참조는 글자", (_cells(got, 4) or [""] * 6)[2] == "Accepted · 부분 대체 → ADR-0009")
         # ④ 결정일
@@ -981,14 +988,14 @@ def self_test():
                  4 in adrs_in and adrs_in[4].stem == "ADR-0004-넷째")
 
         # ⑪ 다음 번호 (--next) — 로컬 모든 브랜치 ∪ 작업 트리의 최대 + 1.
-        #   Wiki 트리는 코드 저장소의 docs/ 다. 작업 트리는 dev(최대 0010)이고 topic 에만 0012 가 있다 —
-        #   작업 트리만 보면 0011 이 나와 판별된다
+        #   Wiki 트리는 코드 저장소의 docs/ 다. 작업 트리는 dev(현 배치 Decisions/, 최대 0010)이고 topic 에만
+        #   평탄화 전 배치(Docs/Decisions/)의 0012 가 있다 — 작업 트리만 보거나 현 배치만 보면 0011 이 나와 판별된다
         repo = os.path.join(tmp, "next-repo")
         wroot = os.path.join(repo, "docs")
         if not ok_git:
             print("  SKIP 다음 번호 — git 을 실행할 수 없다")
         else:
-            _git_fixture_commit(repo, "dev", {"docs/Docs/Decisions/ADR-0010-열.md": "# ADR-0010: 열\n"})
+            _git_fixture_commit(repo, "dev", {"docs/Decisions/ADR-0010-열.md": "# ADR-0010: 열\n"})
             _git_fixture_commit(repo, "topic", {"docs/Docs/Decisions/ADR-0012-열둘.md": "# ADR-0012: 열둘\n"})
             subprocess.run(["git", "-C", repo, "checkout", "-q", "dev"], capture_output=True)
             # 픽스처 전제: 0012 는 topic 커밋에만 있고 작업 트리에는 없다 — 커밋 · checkout 이 조용히
@@ -996,11 +1003,22 @@ def self_test():
             fixture_ok = (not os.path.exists(os.path.join(wroot, DECISIONS_DIR, "ADR-0012-열둘.md"))
                           and os.path.exists(os.path.join(wroot, DECISIONS_DIR, "ADR-0010-열.md")))
             rc_n, out_n = _main_run(["--wiki-root", wroot, "--next"])
-            case("다음 번호 — 다른 브랜치의 0012 를 넘는다",
+            case("다음 번호 — 다른 브랜치의 평탄화 전 배치 0012 를 넘는다",
                  fixture_ok and rc_n == 0 and out_n.split("\n")[0] == "0013",
                  "픽스처 전제(작업 트리 0010 만)=%s, rc=%s, 출력=%r" % (fixture_ok, rc_n, out_n))
+            # 반대 배치 — 작업 트리는 평탄화 전 배치(0007), 다른 브랜치는 현 배치(0009) → 0010
+            rev = os.path.join(tmp, "next-rev")
+            _git_fixture_commit(rev, "dev", {"docs/Docs/Decisions/ADR-0007-일곱.md": "# ADR-0007: 일곱\n"})
+            _git_fixture_commit(rev, "topic", {"docs/Decisions/ADR-0009-아홉.md": "# ADR-0009: 아홉\n"})
+            subprocess.run(["git", "-C", rev, "checkout", "-q", "dev"], capture_output=True)
+            rev_ok = (not os.path.exists(os.path.join(rev, "docs", DECISIONS_DIR, "ADR-0009-아홉.md"))
+                      and os.path.exists(os.path.join(rev, "docs", LEGACY_DECISIONS_DIR, "ADR-0007-일곱.md")))
+            rc_r, out_r = _main_run(["--wiki-root", os.path.join(rev, "docs"), "--next"])
+            case("다음 번호 — 작업 트리의 평탄화 전 배치 0007 과 다른 브랜치의 현 배치 0009 를 함께 본다",
+                 rev_ok and rc_r == 0 and out_r.split("\n")[0] == "0010",
+                 "픽스처 전제(작업 트리 평탄화 전 배치 0007 만)=%s, rc=%s, 출력=%r" % (rev_ok, rc_r, out_r))
             solo = os.path.join(tmp, "next-solo")
-            _git_fixture_commit(solo, "dev", {"docs/Docs/Decisions/ADR-0007-일곱.md": "# ADR-0007: 일곱\n"})
+            _git_fixture_commit(solo, "dev", {"docs/Decisions/ADR-0007-일곱.md": "# ADR-0007: 일곱\n"})
             rc_s, out_s = _main_run(["--wiki-root", os.path.join(solo, "docs"), "--next"])
             case("다음 번호 — 브랜치 하나면 작업 트리 최대 + 1", rc_s == 0 and out_s.split("\n")[0] == "0008",
                  "rc=%s, 출력=%r" % (rc_s, out_s))
@@ -1025,7 +1043,8 @@ def self_test():
 def main(argv=None):
     here = os.path.dirname(os.path.abspath(__file__))
     ap = argparse.ArgumentParser(description="Docunote ADR 원장 인덱스 생성기")
-    ap.add_argument("--wiki-root", default=os.path.dirname(here), help="Wiki 트리 루트 (코드 저장소의 docs/)")
+    ap.add_argument("--wiki-root", default=os.path.join(os.path.dirname(here), "docs"),
+                    help="Wiki 트리 루트 (코드 저장소의 docs/ — 기본값은 이 스크립트가 있는 tools/ 옆의 docs/)")
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--write", action="store_true", help="Decisions.md 생성 영역을 갱신한다")
     g.add_argument("--check", action="store_true", help="생성 영역이 최신인지 확인한다 (다르면 exit 1)")
