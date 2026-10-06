@@ -75,9 +75,9 @@ import org.robolectric.annotation.Config
  *
  * # oracle
  *
- * 캡처된 좌표 sequence 와 시작/종료/취소 호출 횟수로 판별한다. X1·X2·X5·X6a~c·X7·X8 은 HEAD
- * `5a1ab2b7`(band 이탈 skip + 시작 게이트 부재)에서 pre-fix RED 를 낸다 — 가드 commit 시점에
- * `--tests DrawPathBandExitGuardTest` 출력으로 실측한다. X3(지우개)·X4(도형 in-band 수평)는
+ * 캡처된 좌표 sequence 와 시작/종료/취소 호출 횟수로 판별한다. X1·X2·X5·X6a~c·X7·X8 은 수정 전
+ * 코드 `5a1ab2b7`(band 이탈 skip + 시작 게이트 부재)에서 pre-fix RED 를 낸다 — 그 코드에 이 테스트를
+ * 얹어 `--tests DrawPathBandExitGuardTest` 로 실행한 출력으로 확인한다. X3(지우개)·X4(도형 in-band 수평)는
  * pre-fix 에도 GREEN 인 비회귀 leg 다(오라클 자체를 바꾸지 않는다 — false RED 주장 금지).
  */
 @RunWith(RobolectricTestRunner::class)

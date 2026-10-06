@@ -439,7 +439,7 @@ class MarginFocusClaimIntegrationTest : BaseTest() {
      * 발화하지 않는다 — 앵커 열기는 claim 미보유 상태에 무영향이다. 메뉴는 정상적으로 열린다.
      *
      * 캐리어 `assertIsFocused` 는 메뉴가 열린 채의 끝 상태 단언이라 선례가 없다 — 이 leg 가
-     * 이 구현 이전 코드에서 공허 GREEN 인지를 구현 커밋 직전 실행 기록으로 남긴다.
+     * 이 구현 이전 코드에서 공허 GREEN 인지는 그 코드에 이 테스트를 얹어 실행해 확인한다.
      */
     @Test
     fun t43a_openingAnchorWithoutClaim_doesNotBlurCarrierOrEmitClaimEvents() {
