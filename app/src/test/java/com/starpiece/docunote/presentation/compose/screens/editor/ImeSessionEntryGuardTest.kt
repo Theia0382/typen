@@ -271,6 +271,13 @@ class ImeSessionEntryGuardTest : BaseTest() {
             .isNotEmpty()
 
         restorationTester.emulateSavedInstanceStateRestore()
+        // 재생성된 호스트는 로드 중 상태부터 다시 시작해 문서를 IO 에서 다시 읽는다. waitForIdle 은 IO 작업을
+        //   기다리지 않으므로, 첫 진입과 같이 편집 화면 진입(PANEL 노드)을 기다린 뒤 단언한다 — 기다리지 않으면
+        //   로드가 늦을 때 로딩 화면에서 포커스 노드 0개를 본다.
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithTag(PageThumbnailPanelTestTags.PANEL)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
         composeTestRule.waitForIdle()
 
         composeTestRule.onAllNodes(isFocused()).assertCountEquals(1)
