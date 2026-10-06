@@ -5,12 +5,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -21,18 +18,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextFieldBuffer
-import androidx.compose.foundation.text.input.TextFieldDecorator
-import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
-import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,25 +33,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.error
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.unit.constrainHeight
-import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.offset
-import androidx.compose.ui.unit.sp
+import com.starpiece.docunote.presentation.compose.components.OutlinedStateTextField
 import com.starpiece.docunote.presentation.compose.util.isSystemPointerCancel
 import com.starpiece.docunote.presentation.compose.util.rememberSystemPointerCancelLatch
 
@@ -296,16 +276,6 @@ private object HexInputTransformation : InputTransformation {
     }
 }
 
-/**
- * 라벨 위 여백 — 떠오른 라벨이 외곽선 윗변에 걸쳐 절반만큼 칸 위로 올라가는 자리(본문 소형 줄
- * 높이 16sp 의 절반)다. 글꼴 배율을 따르며, 측정 단계에서 sp 를 화면 px 로 바로 반올림해 칸
- * 위에 둔다. dp 변환은 콘텐츠 캔버스 노드 바인딩 관문에서만 쓰고, 이 값은 그 관문을 거치지 않는
- * 노드 치수라 이 코드는 dp 값을 만들어 넘기지 않는다 — sp 를 px 로 바꾸는 안쪽의 dp 단계는 측정
- * 스코프의 밀도 변환이 내부에서 끝낸다. Material 3 외곽선 필드가 같은 여백을 dp 패딩으로 주는
- * 것과 모든 밀도·글꼴 배율에서 같은 정수 px 에 이른다.
- */
-private val HexFieldLabelTopPadding = 8.sp
-
 /** 무효 HEX 입력의 오류 의미 속성·보조 문구에 함께 쓰는 안내문. */
 private const val HexFieldErrorMessage = "6자리 RRGGBB 형식이 아닙니다"
 
@@ -346,16 +316,13 @@ private const val HexFieldErrorMessage = "6자리 RRGGBB 형식이 아닙니다"
  * 성립해 있다. 이 필드가 focus 를 얻거나 잃어도 활동 창의 IME 기본 focus 소유자와 경쟁할 일이
  * 없다(창이 다르다) — 그래서 mm 필드와 달리 이 필드 자신의 focus 실전이는 양보를 발화하지 않는다.
  *
- * 외형은 Material 3 `OutlinedTextField` 의 결선을 공개 API 로 재현한다 — `MutableInteractionSource`
- * 하나를 [BasicTextField] · [OutlinedTextFieldDefaults.DecorationBox] · focus 색 판정이
- * 공유하고, 글꼴은 [LocalTextStyle] 에 텍스트 색(오류·focus·기본 순, `TextFieldColors` 공개
- * 속성 — 이 칸은 늘 활성이라 비활성 색 분기가 없다)을 병합하며, 커서 색은 오류 여부로
- * `cursorColor`/`errorCursorColor` 를 고른다.
+ * 외형은 공용 상태 기반 외곽선 필드([OutlinedStateTextField])가 Material 3 `OutlinedTextField`
+ * 와 같게 그린다 — 이 칸은 `HEX` 라벨 · `#` 접두 · 오류 문구 · 폭 · 테스트 태그와 입력 변환 ·
+ * 완료 처리만 정한다.
  *
  * @param color 현재 조작색 (RGB, `0x00RRGGBB`) — 필드 초기 표시값 및 외부 재동기 기준
  * @param onColorChanged 커밋 콜백 — RGB 만 전달(alpha 미포함), 유효 6자리 도달 순간마다 발화
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun HexColorField(
     color: Int,
@@ -367,7 +334,6 @@ internal fun HexColorField(
     // 마지막으로 이 필드와 동기된 RGB — 자기 발 commit 과 외부 색 변경 양쪽이 쓴다.
     val synced = remember { intArrayOf(color and 0x00FFFFFF) }
     val focusManager = LocalFocusManager.current
-    val interactionSource = remember { MutableInteractionSource() }
 
     // 외부 색 변경(HSV commit·편집 카드 재열기)에만 텍스트를 재동기한다 — 자기 발 commit 은
     // synced 에 먼저 기록되므로 여기서 걸러져, commit 직후 프레임에 들어온 후속 편집이
@@ -393,71 +359,22 @@ internal fun HexColorField(
         }
     }
 
-    val colors = OutlinedTextFieldDefaults.colors()
-    val focused by interactionSource.collectIsFocusedAsState()
-    val baseTextStyle = LocalTextStyle.current
-    val textColor = baseTextStyle.color.takeOrElse {
-        when {
-            isError -> colors.errorTextColor
-            focused -> colors.focusedTextColor
-            else -> colors.unfocusedTextColor
-        }
-    }
-    val mergedTextStyle = baseTextStyle.merge(TextStyle(color = textColor))
-
-    CompositionLocalProvider(LocalTextSelectionColors provides colors.textSelectionColors) {
-        BasicTextField(
-            state = state,
-            modifier = modifier
-                .fillMaxWidth()
-                .semantics(mergeDescendants = true) {}
-                .layout { measurable, constraints ->
-                    val top = HexFieldLabelTopPadding.roundToPx()
-                    val placeable = measurable.measure(constraints.offset(vertical = -top))
-                    layout(
-                        constraints.constrainWidth(placeable.width),
-                        constraints.constrainHeight(placeable.height + top),
-                    ) {
-                        placeable.place(0, top)
-                    }
-                }
-                .then(if (isError) Modifier.semantics { error(HexFieldErrorMessage) } else Modifier)
-                .defaultMinSize(
-                    minWidth = OutlinedTextFieldDefaults.MinWidth,
-                    minHeight = OutlinedTextFieldDefaults.MinHeight,
-                )
-                .testTag("palettePicker-hex"),
-            inputTransformation = HexInputTransformation,
-            textStyle = mergedTextStyle,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done),
-            onKeyboardAction = KeyboardActionHandler {
-                if (state.text.length != 6) isError = true
-                focusManager.clearFocus()
-            },
-            lineLimits = TextFieldLineLimits.SingleLine,
-            interactionSource = interactionSource,
-            cursorBrush = SolidColor(if (isError) colors.errorCursorColor else colors.cursorColor),
-            decorator = TextFieldDecorator { innerTextField ->
-                OutlinedTextFieldDefaults.DecorationBox(
-                    value = state.text.toString(),
-                    innerTextField = innerTextField,
-                    enabled = true,
-                    singleLine = true,
-                    visualTransformation = VisualTransformation.None,
-                    interactionSource = interactionSource,
-                    isError = isError,
-                    label = { Text("HEX") },
-                    prefix = { Text("#") },
-                    supportingText = if (isError) {
-                        { Text(HexFieldErrorMessage) }
-                    } else {
-                        null
-                    },
-                    colors = colors,
-                )
-            },
-        )
-    }
+    OutlinedStateTextField(
+        state = state,
+        label = "HEX",
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("palettePicker-hex"),
+        inputTransformation = HexInputTransformation,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done),
+        onKeyboardAction = KeyboardActionHandler {
+            if (state.text.length != 6) isError = true
+            focusManager.clearFocus()
+        },
+        isError = isError,
+        errorMessage = HexFieldErrorMessage,
+        prefix = "#",
+    )
 }
 
 /** RGB(alpha 무시) → 6자리 대문자 hex 텍스트 (선행 `#` 은 UI prefix 로 별도 표시). */

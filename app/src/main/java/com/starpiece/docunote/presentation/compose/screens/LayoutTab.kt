@@ -6,8 +6,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldBuffer
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,6 +48,7 @@ import com.starpiece.docunote.domain.layout.model.MarginPreset
 import com.starpiece.docunote.domain.layout.model.PageSizePreset
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 import com.starpiece.docunote.presentation.compose.util.editableFocusClaim
+import com.starpiece.docunote.presentation.compose.components.OutlinedStateTextField
 import com.starpiece.docunote.presentation.compose.util.rememberEditableFocusClaimState
 import java.util.Locale
 import kotlin.math.abs
@@ -681,7 +686,7 @@ private fun MarginPresetDropdown(
  * # 재표시 불변식 — 필드는 언제나 commit 확정값을 표시한다
  *
  * 4면 각각의 `onCommit` 은 clamp 를 거친 확정 EMU 값을 산출한 직후, 해당 면의 텍스트 state
- * (`topText`/`bottomText`/`leftText`/`rightText`)를 그 확정값의 `formatMm` 표시 문자열로 되쓴다.
+ * (`topState`/`bottomState`/`leftState`/`rightState`)를 그 확정값의 `formatMm` 표시 문자열로 되쓴다.
  * 파싱 불가(빈 칸 등)로 값이 fallback(원값 무변동)에 머물든, 상한 초과 입력이 clamp 로
  * 포화되든, commit 후 필드는 항상 실제 커밋된 값을 보여준다 — 입력 도중의 임시 텍스트가
  * commit 이후까지 살아남는 경우는 없다.
@@ -702,17 +707,17 @@ private fun MarginInputFields(
     val margins = currentPageSettings.margins
     val pageSize = currentPageSettings.pageSize
 
-    var topText by remember(margins.top) {
-        mutableStateOf(formatMm(emuToMm(margins.top)))
+    val topState = remember(margins.top) {
+        TextFieldState(formatMm(emuToMm(margins.top)))
     }
-    var bottomText by remember(margins.bottom) {
-        mutableStateOf(formatMm(emuToMm(margins.bottom)))
+    val bottomState = remember(margins.bottom) {
+        TextFieldState(formatMm(emuToMm(margins.bottom)))
     }
-    var leftText by remember(margins.left) {
-        mutableStateOf(formatMm(emuToMm(margins.left)))
+    val leftState = remember(margins.left) {
+        TextFieldState(formatMm(emuToMm(margins.left)))
     }
-    var rightText by remember(margins.right) {
-        mutableStateOf(formatMm(emuToMm(margins.right)))
+    val rightState = remember(margins.right) {
+        TextFieldState(formatMm(emuToMm(margins.right)))
     }
 
     val committedMargins = remember { mutableStateOf(margins) }
@@ -733,9 +738,9 @@ private fun MarginInputFields(
         ) {
             MmTextField(
                 label = "상단",
-                value = topText,
-                onValueChange = { topText = it },
+                state = topState,
                 onCommit = {
+                    val topText = topState.text.toString()
                     // ⓐ 편집 면(상단)만 clamp — 반대 면(하단)은 건드리지 않는다(min-intervention).
                     val base = committedMargins.value
                     // 무편집 gate — 용지 mm 필드와 동형. mount 시 무조건 1회
@@ -747,7 +752,7 @@ private fun MarginInputFields(
                         pageDimensionEmu = pageSize.heightEmu
                     )
                     committedMargins.value = base.copy(top = emu)
-                    topText = formatMm(emuToMm(emu))
+                    topState.setTextAndPlaceCursorAtEnd(formatMm(emuToMm(emu)))
                     onMarginsChanged(base.left, emu, base.right, base.bottom)
                 },
                 onFocusClaimChanged = onFocusClaimChanged,
@@ -755,9 +760,9 @@ private fun MarginInputFields(
             )
             MmTextField(
                 label = "하단",
-                value = bottomText,
-                onValueChange = { bottomText = it },
+                state = bottomState,
                 onCommit = {
+                    val bottomText = bottomState.text.toString()
                     val base = committedMargins.value
                     if (bottomText == formatMm(emuToMm(base.bottom))) return@MmTextField
                     val emu = clampSingleMarginEmu(
@@ -766,7 +771,7 @@ private fun MarginInputFields(
                         pageDimensionEmu = pageSize.heightEmu
                     )
                     committedMargins.value = base.copy(bottom = emu)
-                    bottomText = formatMm(emuToMm(emu))
+                    bottomState.setTextAndPlaceCursorAtEnd(formatMm(emuToMm(emu)))
                     onMarginsChanged(base.left, base.top, base.right, emu)
                 },
                 onFocusClaimChanged = onFocusClaimChanged,
@@ -779,9 +784,9 @@ private fun MarginInputFields(
         ) {
             MmTextField(
                 label = "좌측",
-                value = leftText,
-                onValueChange = { leftText = it },
+                state = leftState,
                 onCommit = {
+                    val leftText = leftState.text.toString()
                     val base = committedMargins.value
                     if (leftText == formatMm(emuToMm(base.left))) return@MmTextField
                     val emu = clampSingleMarginEmu(
@@ -790,7 +795,7 @@ private fun MarginInputFields(
                         pageDimensionEmu = pageSize.widthEmu
                     )
                     committedMargins.value = base.copy(left = emu)
-                    leftText = formatMm(emuToMm(emu))
+                    leftState.setTextAndPlaceCursorAtEnd(formatMm(emuToMm(emu)))
                     onMarginsChanged(emu, base.top, base.right, base.bottom)
                 },
                 onFocusClaimChanged = onFocusClaimChanged,
@@ -798,9 +803,9 @@ private fun MarginInputFields(
             )
             MmTextField(
                 label = "우측",
-                value = rightText,
-                onValueChange = { rightText = it },
+                state = rightState,
                 onCommit = {
+                    val rightText = rightState.text.toString()
                     val base = committedMargins.value
                     if (rightText == formatMm(emuToMm(base.right))) return@MmTextField
                     val emu = clampSingleMarginEmu(
@@ -809,7 +814,7 @@ private fun MarginInputFields(
                         pageDimensionEmu = pageSize.widthEmu
                     )
                     committedMargins.value = base.copy(right = emu)
-                    rightText = formatMm(emuToMm(emu))
+                    rightState.setTextAndPlaceCursorAtEnd(formatMm(emuToMm(emu)))
                     onMarginsChanged(base.left, base.top, emu, base.bottom)
                 },
                 onFocusClaimChanged = onFocusClaimChanged,
@@ -851,11 +856,11 @@ private fun PageSizeInputFields(
 ) {
     val pageSize = currentPageSettings.pageSize
 
-    var widthText by remember(pageSize.widthEmu) {
-        mutableStateOf(formatMm(emuToMm(pageSize.widthEmu)))
+    val widthState = remember(pageSize.widthEmu) {
+        TextFieldState(formatMm(emuToMm(pageSize.widthEmu)))
     }
-    var heightText by remember(pageSize.heightEmu) {
-        mutableStateOf(formatMm(emuToMm(pageSize.heightEmu)))
+    val heightState = remember(pageSize.heightEmu) {
+        TextFieldState(formatMm(emuToMm(pageSize.heightEmu)))
     }
 
     val committedPageSize = remember { mutableStateOf(pageSize) }
@@ -873,9 +878,9 @@ private fun PageSizeInputFields(
     ) {
         MmTextField(
             label = "폭",
-            value = widthText,
-            onValueChange = { widthText = it },
+            state = widthState,
             onCommit = {
+                val widthText = widthState.text.toString()
                 val base = committedPageSize.value
                 if (widthText == formatMm(emuToMm(base.widthEmu))) return@MmTextField
                 val emu = clampPageDimensionEmu(
@@ -883,7 +888,7 @@ private fun PageSizeInputFields(
                 )
                 val next = base.copy(widthEmu = emu)
                 committedPageSize.value = next
-                widthText = formatMm(emuToMm(emu))
+                widthState.setTextAndPlaceCursorAtEnd(formatMm(emuToMm(emu)))
                 onPageSizeChanged(next)
             },
             onFocusClaimChanged = onFocusClaimChanged,
@@ -891,9 +896,9 @@ private fun PageSizeInputFields(
         )
         MmTextField(
             label = "높이",
-            value = heightText,
-            onValueChange = { heightText = it },
+            state = heightState,
             onCommit = {
+                val heightText = heightState.text.toString()
                 val base = committedPageSize.value
                 if (heightText == formatMm(emuToMm(base.heightEmu))) return@MmTextField
                 val emu = clampPageDimensionEmu(
@@ -901,7 +906,7 @@ private fun PageSizeInputFields(
                 )
                 val next = base.copy(heightEmu = emu)
                 committedPageSize.value = next
-                heightText = formatMm(emuToMm(emu))
+                heightState.setTextAndPlaceCursorAtEnd(formatMm(emuToMm(emu)))
                 onPageSizeChanged(next)
             },
             onFocusClaimChanged = onFocusClaimChanged,
@@ -936,16 +941,27 @@ private fun PageSizeInputFields(
  * 단위는 섹션 라벨이 표기한다(`"용지 크기 (mm)"`·`"여백 (mm)"`) — 필드 자체는 단위를
  * 갖지 않는다.
  *
+ * # 상태 기반 필드
+ *
+ * 필드 텍스트는 부모가 면마다 가진 [TextFieldState] 다(업스트림 값이 바뀌면 부모가 상태를 새로
+ * 만든다 — 확정 기준값이 같은 재구성에서 갱신되므로 무편집 gate 가 두 값을 늘 같은 세대로 본다).
+ * 붙여넣기(하드웨어 Ctrl+V · 텍스트 메뉴) · IME 명령 · 하드웨어 키 · 필드 되돌리기가 모두 이 한
+ * 상태를 편집하고 IME 연결이 그 상태를 직접 읽고 쓰므로, 붙여넣기 직후 다음 재구성 전에 도착한
+ * IME 편집 명령이 붙여넣기 전 텍스트를 다시 올리는 경로가 없다. 외형은 공용 상태 기반 외곽선
+ * 필드([OutlinedStateTextField])가 그린다. 확정 뒤 재표시는 부모의 프로그램 쓰기
+ * (`setTextAndPlaceCursorAtEnd`)라 입력 필터를 거치지 않는다.
+ *
  * # 입력은 정수 mm, 표시는 저장값 실값
  *
- * 입력 필터([MM_INTEGER_INPUT])는 정수 문자열(빈 문자열 포함)만 통과시킨다 — 제한은 사용자
+ * 입력 필터([MmInputTransformation] — [MM_INTEGER_INPUT])는 정수 문자열(빈 문자열 포함)만 통과시킨다 — 제한은 사용자
  * 입력 채널에만 걸리고, 표시 경로([formatMm])와 파서([parseMmToEmu])는 손대지 않는다. 비정수
  * 저장값(범위 밖 로드 문서의 실치수 · NARROW 12.7mm 같은 비정수 프리셋값 · 본문 하한 접힘값)은
  * 그대로 소수 1자리로 보이고, 무편집 blur 는 commit 의 무편집 gate 가 parse 전에 거르므로
  * 소수 표시값이 반올림·재commit 되는 일이 없다(X-6(D)).
  *
  * **소수 표시값을 편집하기 시작할 때의 거동** — 필드가 소수 표시값(`"12.7"`)을 보이는 동안의
- * 편집 결과에 소수점이 남아 있으면([MM_FRACTIONAL_INPUT]) 소수점 앞 정수부만 남긴다:
+ * 편집 결과에 소수점이 남아 있으면([MM_FRACTIONAL_INPUT]) 소수점 앞 정수부만 남긴다(편집 전
+ * 텍스트는 [TextFieldBuffer.originalText] 로 읽는다):
  * 꼬리 한 자 삭제(`"12."`)도, 덧붙임(`"12.75"`)도 첫 편집에서 `"12"` 가 되어 이후는 정수
  * 입력으로 이어진다(덧붙인 자리는 소수부와 함께 버려진다 — 편집 결과가 눈에 바로 보이므로
  * 이어서 정수를 입력하면 된다). 이 절사 규칙은 **소수 표시값에서 벗어나는 첫 편집에만**
@@ -953,35 +969,51 @@ private fun PageSizeInputFields(
  * 거부돼 필드가 그대로다(절사였다면 `"4.0"` 이 `"4"` 로 값을 바꾼다). 소수점 자체를 지우는
  * 편집(`"12.7"` → `"127"`)은 정수 문자열이라 그대로 통과해 127mm 로 읽힌다 — 어느 정수
  * 필드에서나 같은 문자열 편집의 자연 귀결이며, commit 의 범위 clamp 와 확정값 재표시가
- * 결과를 즉시 드러낸다. 소프트 키보드 힌트는 [KeyboardType.Number] 로 정수 입력을 알린다.
+ * 결과를 즉시 드러낸다. 붙여넣기도 같은 필터를 지나 비정수 문자열은 통째로 거부된다. 소프트
+ * 키보드 힌트는 [KeyboardType.Number] 로 정수 입력을 알린다.
+ *
+ * @param label 떠오르는 라벨(면 이름).
+ * @param state 부모가 면마다 가진 필드 텍스트 상태 — 확정은 부모의 [onCommit] 이 이 상태의 텍스트를 읽는다.
+ * @param onCommit blur 확정 처리.
+ * @param onFocusClaimChanged 편집형 양보(claim) 신호.
  */
 @Composable
 private fun MmTextField(
     label: String,
-    value: String,
-    onValueChange: (String) -> Unit,
+    state: TextFieldState,
     onCommit: () -> Unit,
     onFocusClaimChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val focusManager = LocalFocusManager.current
-    OutlinedTextField(
-        value = value,
-        onValueChange = { newValue ->
-            when {
-                MM_INTEGER_INPUT.matches(newValue) -> onValueChange(newValue)
-                // 소수 표시값에서 벗어나는 첫 편집 — 소수부를 절사해 정수 입력으로 잇는다.
-                value.contains('.') && MM_FRACTIONAL_INPUT.matches(newValue) ->
-                    onValueChange(newValue.substringBefore('.'))
-                // 그 밖(정수 표시에 소수점 삽입 · 비수치)은 거부 — 필드 상태 무변경.
-            }
-        },
-        label = { Text(label) },
-        singleLine = true,
+    OutlinedStateTextField(
+        state = state,
+        label = label,
+        modifier = modifier.editableFocusClaim(onFocusClaimChanged, onLoseFocus = onCommit),
+        inputTransformation = MmInputTransformation,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
-        modifier = modifier.editableFocusClaim(onFocusClaimChanged, onLoseFocus = onCommit)
+        onKeyboardAction = KeyboardActionHandler { focusManager.clearFocus() },
     )
+}
+
+/**
+ * [MmTextField] 입력 필터 — 사용자 편집(입력 · 붙여넣기 · IME)의 결과를 판정한다.
+ *
+ * 1. 결과가 정수 문자열(빈 문자열 포함, [MM_INTEGER_INPUT])이면 그대로 둔다
+ * 2. 편집 전 텍스트가 소수 표시값이고 결과가 소수점 하나를 품은 숫자열([MM_FRACTIONAL_INPUT])
+ *    이면 소수점 앞 정수부만 남긴다 — 소수 표시값에서 벗어나는 첫 편집의 절사
+ * 3. 그 밖(정수 표시에 소수점 삽입 · 비수치)은 편집 전체를 거부한다 — 필드 상태 무변경
+ */
+private object MmInputTransformation : InputTransformation {
+    override fun TextFieldBuffer.transformInput() {
+        val edited = toString()
+        when {
+            MM_INTEGER_INPUT.matches(edited) -> Unit
+            originalText.contains('.') && MM_FRACTIONAL_INPUT.matches(edited) ->
+                replace(0, length, edited.substringBefore('.'))
+            else -> revertAllChanges()
+        }
+    }
 }
 
 /** [MmTextField] 입력 필터 — 정수 문자열(빈 문자열 포함)만 통과한다(ASCII 숫자). */

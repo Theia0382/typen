@@ -255,6 +255,10 @@ class DecisionIdResidueSourceGateTest {
             "src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorFocusEntryGuardTest.kt",
             "src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorFocusEntryTargetTest.kt",
             "src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorFocusEntry.kt",
+            "src/test/java/com/starpiece/docunote/presentation/compose/toolbar/MmFieldPasteEchoGuardTest.kt",
+            "src/test/java/com/starpiece/docunote/presentation/compose/screens/library/dialogs/RenameDialogPasteEchoGuardTest.kt",
+            "src/main/java/com/starpiece/docunote/presentation/compose/components/OutlinedStateTextField.kt",
+            "src/test/java/com/starpiece/docunote/presentation/compose/components/OutlinedStateTextFieldGeometryTest.kt",
         )
 
         private val STRING_LITERAL_REGEX = Regex("\"(?:[^\"\\\\]|\\\\.)*\"")
