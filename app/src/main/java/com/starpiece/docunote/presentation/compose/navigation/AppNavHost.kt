@@ -100,7 +100,8 @@ fun AppNavHost(
     val context = LocalContext.current
     val libraryRepository: LibraryRepository = remember { GlobalContext.get().get() }
 
-    // pendingViewIntent collect (lifecycle-aware, LibraryScreen.observeAll 와 동일 패턴)
+    // pendingViewIntent collect (lifecycle-aware). 값은 Activity 가 메인 스레드에서 쓰므로 수집 문맥을
+    // 따로 두지 않는다(메인이 아닌 스레드에서 값을 내는 흐름만 수집 문맥을 메인으로 — ui-assembly Spec UI-INV7).
     val viewIntent: Intent? by pendingViewIntent.collectAsStateWithLifecycle()
 
     // ACTION_VIEW intent 변경 시 importFromStream + navigate

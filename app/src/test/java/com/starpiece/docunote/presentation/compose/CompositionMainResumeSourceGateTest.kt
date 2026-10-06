@@ -16,8 +16,8 @@ import java.io.File
  *
  * 이 게이트는 2차 가드다. 1차 가드는 실행 오라클(`OffMainSnapshotProbe` 를 쓰는
  * `CompositionMainResumeGuardTest` · `LibraryItemCardTest` LIC-15)이고, 이 게이트는 단위 테스트가
- * 합성하지 않는 지점(Library 화면의 Import · 내보내기 · 생성 · 이름 변경 · 삭제, 외부 열기, Editor 의
- * PDF 내보내기)과 앞으로 생길 코드를 소스 구조로 본다.
+ * 실행으로 확인하지 않는 지점(Library 화면의 목록 수집 · Import · 내보내기 · 생성 · 이름 변경 · 삭제,
+ * 외부 열기, Editor 의 PDF 내보내기 · 최근 사용 색 수집)과 앞으로 생길 코드를 소스 구조로 본다.
  *
  * # 판정
  *
