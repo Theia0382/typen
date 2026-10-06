@@ -56,6 +56,7 @@ import com.starpiece.docunote.domain.library.repository.RecoverySnapshotStore
 import com.starpiece.docunote.domain.library.repository.SaveFailureRecord
 import com.starpiece.docunote.domain.library.repository.SaveFailureStore
 import com.starpiece.docunote.presentation.compose.editor.EditorScreen
+import com.starpiece.docunote.presentation.compose.util.withMainResume
 import com.starpiece.docunote.presentation.export.PdfFormat
 import com.starpiece.docunote.presentation.util.loadFailureReasonText
 import com.starpiece.docunote.presentation.util.sanitizeForFileName
@@ -150,33 +151,36 @@ fun EditorScreenHost(
         initialValue = LoadResult.Loading,
         key1 = itemId,
     ) {
-        value = withContext(Dispatchers.IO) {
-            // 취소(화면 이탈로 producer 가 끝남)는 로드 실패가 아니다 — 실패 로그 없이 그대로 전파한다.
-            val item = try {
-                libraryRepository.get(itemId)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                Log.e(TAG, "Failed to load document: itemId=$itemId", e)
-                return@withContext LoadResult.Error(e, item = null, recovery = null, anchor = null)
-            }
-            if (item == null) {
-                // 항목 ID 는 로그에만 남긴다 — 다이얼로그 문면에는 싣지 않는다(내부 식별자).
-                Log.w(TAG, "Library item not found: itemId=$itemId")
-                return@withContext LoadResult.NotFound
-            }
-            // 항목별 마지막 뷰포트 앵커 — 문서 로드와 같은 IO 경로에서 읽어 캔버스 합성 전에
-            //   확정한다(재열기 위치 복원). Success/Error 두 결과 모두 싣는다 — 로드 실패 + 복구
-            //   경로에서도 복원을 예외 없이 같은 규칙으로 적용하기 위해서다.
-            val anchor = viewportAnchorController.read(itemId)
-            try {
-                val document = documentRepository.loadDocument(item.sourceUri)
-                LoadResult.Success(item, document, recoverySnapshotStore.findProposable(itemId), anchor)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                Log.e(TAG, "Failed to load document: itemId=$itemId", e)
-                LoadResult.Error(e, item, recoverySnapshotStore.findProposable(itemId), anchor)
+        // 결과 반영은 메인 스레드 — IO 완료 뒤 재개를 메인으로 되돌린다(ui-assembly Spec UI-INV7).
+        value = withMainResume {
+            withContext(Dispatchers.IO) {
+                // 취소(화면 이탈로 producer 가 끝남)는 로드 실패가 아니다 — 실패 로그 없이 그대로 전파한다.
+                val item = try {
+                    libraryRepository.get(itemId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    Log.e(TAG, "Failed to load document: itemId=$itemId", e)
+                    return@withContext LoadResult.Error(e, item = null, recovery = null, anchor = null)
+                }
+                if (item == null) {
+                    // 항목 ID 는 로그에만 남긴다 — 다이얼로그 문면에는 싣지 않는다(내부 식별자).
+                    Log.w(TAG, "Library item not found: itemId=$itemId")
+                    return@withContext LoadResult.NotFound
+                }
+                // 항목별 마지막 뷰포트 앵커 — 문서 로드와 같은 IO 경로에서 읽어 캔버스 합성 전에
+                //   확정한다(재열기 위치 복원). Success/Error 두 결과 모두 싣는다 — 로드 실패 + 복구
+                //   경로에서도 복원을 예외 없이 같은 규칙으로 적용하기 위해서다.
+                val anchor = viewportAnchorController.read(itemId)
+                try {
+                    val document = documentRepository.loadDocument(item.sourceUri)
+                    LoadResult.Success(item, document, recoverySnapshotStore.findProposable(itemId), anchor)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    Log.e(TAG, "Failed to load document: itemId=$itemId", e)
+                    LoadResult.Error(e, item, recoverySnapshotStore.findProposable(itemId), anchor)
+                }
             }
         }
     }
@@ -193,7 +197,7 @@ fun EditorScreenHost(
             else -> false
         }
         value = if (recoveryPresent) {
-            withContext(Dispatchers.IO) { saveFailureStore.get(itemId) }
+            withMainResume { withContext(Dispatchers.IO) { saveFailureStore.get(itemId) } }
         } else {
             null
         }
@@ -207,12 +211,14 @@ fun EditorScreenHost(
         key2 = recoveryChoice,
     ) {
         value = if (recoveryChoice == "accepted") {
-            withContext(Dispatchers.IO) {
-                val document = recoverySnapshotStore.readDocument(itemId)
-                if (document != null) {
-                    RecoveredSnapshotResult.Loaded(document)
-                } else {
-                    RecoveredSnapshotResult.Corrupted
+            withMainResume {
+                withContext(Dispatchers.IO) {
+                    val document = recoverySnapshotStore.readDocument(itemId)
+                    if (document != null) {
+                        RecoveredSnapshotResult.Loaded(document)
+                    } else {
+                        RecoveredSnapshotResult.Corrupted
+                    }
                 }
             }
         } else {
@@ -559,7 +565,7 @@ private fun EditorContent(
     //      않는다).
     if (!recoveredEntry) {
         LaunchedEffect(item.id) {
-            val failure = saveFailureStore.get(item.id)
+            val failure = withMainResume { saveFailureStore.get(item.id) }
             if (failure != null) {
                 autoSaveSnackbarHostState.showSnackbar(
                     "이전 세션에서 마지막 저장이 실패했습니다 (${formatFailureTimestamp(failure.failedAt)})",
