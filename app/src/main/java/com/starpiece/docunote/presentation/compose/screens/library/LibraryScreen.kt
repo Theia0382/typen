@@ -36,6 +36,7 @@ import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.presentation.compose.screens.library.dialogs.DeleteConfirmDialog
 import com.starpiece.docunote.presentation.compose.screens.library.dialogs.RenameDialog
+import com.starpiece.docunote.presentation.compose.util.withMainResume
 import com.starpiece.docunote.presentation.export.PdfFormat
 import com.starpiece.docunote.presentation.util.importFailureMessage
 import com.starpiece.docunote.presentation.util.sanitizeForFileName
@@ -145,9 +146,10 @@ fun LibraryScreen(
     val onEnsureThumbnail: suspend (String) -> String? =
         remember(libraryRepository) { libraryRepository::ensureThumbnail }
 
-    // observeAll() Flow → State (lifecycle-aware)
+    // observeAll() Flow → State (lifecycle-aware). 목록은 저장소 잠금 디스패처(IO)에서 갱신되므로 수집 문맥을
+    // 메인으로 둔다(ui-assembly Spec UI-INV7 — 수명 인지 수집도 수집 블록은 호출자 문맥에서 돈다).
     val items by libraryRepository.observeAll()
-        .collectAsStateWithLifecycle(initialValue = emptyList())
+        .collectAsStateWithLifecycle(initialValue = emptyList(), context = Dispatchers.Main.immediate)
 
     // 정렬 — 최근 수정 우선, items 참조 변경 시에만 재계산
     val sortedItems = remember(items) {
@@ -176,11 +178,13 @@ fun LibraryScreen(
             try {
                 // SAF 메타데이터에서 displayName 추출 (manifest.displayName 폴백 가능)
                 val safDisplayName = extractDisplayNameFromUri(resolver, uri)
-                val item = withContext(Dispatchers.IO) {
-                    val input = resolver.openInputStream(uri)
-                        ?: throw java.io.IOException("Cannot open input stream for URI: $uri")
-                    input.use { stream ->
-                        libraryRepository.importFromStream(stream, safDisplayName)
+                val item = withMainResume {
+                    withContext(Dispatchers.IO) {
+                        val input = resolver.openInputStream(uri)
+                            ?: throw java.io.IOException("Cannot open input stream for URI: $uri")
+                        input.use { stream ->
+                            libraryRepository.importFromStream(stream, safDisplayName)
+                        }
                     }
                 }
                 if (BuildConfig.DEBUG) {
@@ -217,11 +221,13 @@ fun LibraryScreen(
         val resolver = context.contentResolver
         coroutineScope.launch {
             val ok = try {
-                withContext(Dispatchers.IO) {
-                    val output = resolver.openOutputStream(uri)
-                        ?: throw java.io.IOException("Cannot open output stream for URI: $uri")
-                    output.use { stream ->
-                        libraryRepository.exportToStream(itemId, stream)
+                withMainResume {
+                    withContext(Dispatchers.IO) {
+                        val output = resolver.openOutputStream(uri)
+                            ?: throw java.io.IOException("Cannot open output stream for URI: $uri")
+                        output.use { stream ->
+                            libraryRepository.exportToStream(itemId, stream)
+                        }
                     }
                 }
             } catch (t: Throwable) {
@@ -251,11 +257,13 @@ fun LibraryScreen(
         val resolver = context.contentResolver
         coroutineScope.launch {
             val ok = try {
-                withContext(Dispatchers.IO) {
-                    val output = resolver.openOutputStream(uri)
-                        ?: throw java.io.IOException("Cannot open output stream for URI: $uri")
-                    output.use { stream ->
-                        libraryRepository.exportToPdfStream(itemId, stream)
+                withMainResume {
+                    withContext(Dispatchers.IO) {
+                        val output = resolver.openOutputStream(uri)
+                            ?: throw java.io.IOException("Cannot open output stream for URI: $uri")
+                        output.use { stream ->
+                            libraryRepository.exportToPdfStream(itemId, stream)
+                        }
                     }
                 }
             } catch (t: Throwable) {
@@ -277,7 +285,7 @@ fun LibraryScreen(
             // createDocument() 인자 생략 → 기본 displayName 자동 발급 (DefaultFileNameGenerator)
             coroutineScope.launch {
                 try {
-                    val item = libraryRepository.createDocument()
+                    val item = withMainResume { libraryRepository.createDocument() }
                     if (BuildConfig.DEBUG) {
                         Log.d(
                             TAG,
@@ -325,7 +333,7 @@ fun LibraryScreen(
             onConfirm = { newName ->
                 coroutineScope.launch {
                     val ok = try {
-                        libraryRepository.rename(target.id, newName)
+                        withMainResume { libraryRepository.rename(target.id, newName) }
                     } catch (t: Throwable) {
                         Log.w(TAG, "Rename failed (exception)", t)
                         false
@@ -351,7 +359,7 @@ fun LibraryScreen(
             onConfirm = {
                 coroutineScope.launch {
                     val ok = try {
-                        libraryRepository.delete(target.id)
+                        withMainResume { libraryRepository.delete(target.id) }
                     } catch (t: Throwable) {
                         Log.w(TAG, "Delete failed (exception)", t)
                         false

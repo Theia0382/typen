@@ -24,6 +24,7 @@ import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.presentation.compose.screens.editor.EditorScreenHost
 import com.starpiece.docunote.presentation.compose.screens.library.LibraryScreen
+import com.starpiece.docunote.presentation.compose.util.withMainResume
 import com.starpiece.docunote.presentation.util.importFailureMessage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -99,7 +100,8 @@ fun AppNavHost(
     val context = LocalContext.current
     val libraryRepository: LibraryRepository = remember { GlobalContext.get().get() }
 
-    // pendingViewIntent collect (lifecycle-aware, LibraryScreen.observeAll 와 동일 패턴)
+    // pendingViewIntent collect (lifecycle-aware). 값은 Activity 가 메인 스레드에서 쓰므로 수집 문맥을
+    // 따로 두지 않는다(메인이 아닌 스레드에서 값을 내는 흐름만 수집 문맥을 메인으로 — ui-assembly Spec UI-INV7).
     val viewIntent: Intent? by pendingViewIntent.collectAsStateWithLifecycle()
 
     // ACTION_VIEW intent 변경 시 importFromStream + navigate
@@ -118,11 +120,13 @@ fun AppNavHost(
         val resolver = context.contentResolver
         try {
             val safDisplayName = extractDisplayNameFromUri(resolver, uri)
-            val item = withContext(Dispatchers.IO) {
-                val input = resolver.openInputStream(uri)
-                    ?: throw java.io.IOException("Cannot open input stream for URI: $uri")
-                input.use { stream ->
-                    libraryRepository.importFromStream(stream, safDisplayName)
+            val item = withMainResume {
+                withContext(Dispatchers.IO) {
+                    val input = resolver.openInputStream(uri)
+                        ?: throw java.io.IOException("Cannot open input stream for URI: $uri")
+                    input.use { stream ->
+                        libraryRepository.importFromStream(stream, safDisplayName)
+                    }
                 }
             }
             if (BuildConfig.DEBUG) {

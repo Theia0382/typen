@@ -23,8 +23,6 @@ import com.starpiece.docunote.di.viewModelModule
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
-import com.starpiece.docunote.domain.library.repository.NoOpRecoverySnapshotStore
-import com.starpiece.docunote.domain.library.repository.NoOpSaveFailureStore
 import com.starpiece.docunote.domain.library.repository.RecoverySnapshotStore
 import com.starpiece.docunote.domain.library.repository.SaveDocumentOutcome
 import com.starpiece.docunote.domain.library.repository.SaveFailureStore
@@ -105,23 +103,22 @@ import java.io.OutputStream
  * `EditorViewModel` 등 editor 내부 그래프는 전부 실물이다 — 조립이 프로덕션 결선의 replica 로
  * 전락하지 않게 하는 경계가 이것이다.
  *
- * [FakeDocumentSerializer] 가 JSON decode 를 **0회** 수행하는 것은 의도된 조립 조건이다:
- * manifest+document 순차 `decodeFromStream` 과 `DocumentValidator.validate` 를 한 흐름에서
- * 실행하면 `createComposeRule` 하네스가 `CalledFromWrongThreadException` → `SlotTable` 손상으로
- * 무너지는, 이 가드의 대상과 무관한 환경 상호작용이 있다. 역직렬화 자체는 이 가드의 검증
- * 대상이 아니므로(직렬화 계약은 dnote 계열 테스트 소관) 경계 심볼로 잘라낸다.
+ * [FakeDocumentSerializer] 가 JSON decode 를 **0회** 수행하는 것은 의도된 조립 조건이다 — 역직렬화는
+ * 이 가드의 검증 대상이 아니므로(직렬화 계약은 dnote 계열 테스트 소관) 경계 심볼로 잘라낸다.
  *
- * 같은 이유로 복구 사슬 2 store([SaveFailureStore]/[RecoverySnapshotStore])도 domain NoOp 으로
- * 잘라낸다. 실 구현은 editor 진입 경로에서 `withContext(Dispatchers.IO)` 로 파일을 읽는데
- * (`SidecarRecoverySnapshotStore.findProposable` · `MarkerFileSaveFailureStore.get`), 그 IO hop 의
- * 완료가 `ApplyingContinuationInterceptor` → `Snapshot.sendApplyNotifications` 를 **IO worker
- * 스레드에서** 실행해 Recomposer 를 비-UI 스레드로 재개시키고 `LayoutNode.detach` →
- * `ViewRootImpl.checkThread` 에서 `CalledFromWrongThreadException` 으로 터진다.
+ * 복구 사슬 2 store([SaveFailureStore]/[RecoverySnapshotStore])는 실물이다. 실 구현은 기록 · 사이드카
+ * 존재를 파일 시스템으로 직접 판정하므로(가짜 [FileManager] 와 무관) 이 조립에서는 저장 실패 기록도
+ * 제시할 복구 스냅샷도 없다 — 진입은 표준 편집 진입이고, 복구 사슬은 인셋 기하에 기여하지 않는다.
  *
- * 실측 채록: 절단 전 이 클래스를 단독 실행하면(`--tests EditorInsetSingleCountGuardTest --rerun`)
- * ime leg 가 3/3 FAIL 했고 — 전체 스위트에서는 통과해 **클래스 순서에 기댄 위장 GREEN** 이었다 —
- * 절단 후 같은 단독 실행이 4/4 GREEN 이다. 복구 사슬은 인셋 기하에 기여하지 않으므로 이 절단은
- * 4변·ime 오라클의 판별력을 낮추지 않는다 (`.union(WindowInsets.ime)` 대조군 RED 유지 확인).
+ * # 진입 경로의 스레드 전제
+ *
+ * 호스트는 진입 동안 IO 에서 끝나는 작업(문서 로드 · 저장 실패 기록 조회)을 기다린다. 그 결과를
+ * 메인 스레드에서 반영하지 않으면(ui-assembly Spec UI-INV7 위반), Compose 테스트 하니스의 기본 effect
+ * 디스패처(`UnconfinedTestDispatcher`)가 재개를 IO 스레드에서 이어 가며 그 자리에서 snapshot apply
+ * 통지를 보내, 재합성 · 레이아웃 변경이 IO 스레드에서 돌 수 있다. 그때 이 클래스는 인셋과 무관하게
+ * `CalledFromWrongThreadException`(`ViewRootImpl.checkThread`)과 해체 시 `SlotTable` 인덱스 예외로
+ * 간헐적으로 무너진다(테스트 스레드의 가상 시계 전진과의 경합이라 실행마다 달라진다). 그 규칙의
+ * 결정론적 가드는 [CompositionMainResumeGuardTest] 다.
  *
  * @see WindowInsetsInjectionProbeTest 인셋 주입 하네스 자기진단 (밀도 1.0 전제 봉인)
  */
@@ -171,10 +168,6 @@ class EditorInsetSingleCountGuardTest : BaseTest() {
      * 테스트 간 coroutine 위생(누수 방지). 취소의 **정본 시점은 [cancelApplicationScope] 의
      * `@After`** 이며, 여기 남은 취소는 `@After` 가 돌지 못한 경로(setUp 중 예외 등)를 위한
      * 멱등 이중 안전망이다 — [CoroutineScope.cancel] 은 이미 취소된 scope 에 무해하다.
-     *
-     * `@After` 이동만으로는 아래 단독 실행 FAIL 이 **해소되지 않았다**(이동 후 4/4 재현 FAIL) —
-     * 이 배치는 해체 시점 coroutine 을 0 으로 만드는 위생 개선일 뿐이고, 실제 해소는
-     * [startTestKoin] 의 복구 사슬 2 store NoOp 절단이다. 두 조치를 혼동하지 않도록 남긴다.
      */
     private fun startTestKoin() {
         previousApplicationScope?.cancel()
@@ -187,14 +180,6 @@ class EditorInsetSingleCountGuardTest : BaseTest() {
             single<LibraryRepository> { FakeLibraryRepository(fakeItem) }
             single<FileManager> { FakeFileManager() }
             single<DocumentSerializer> { FakeDocumentSerializer() }
-            // 복구 사슬 2 store 는 실 구현이 `withContext(Dispatchers.IO)` 로 파일을 읽는다
-            //   (SidecarRecoverySnapshotStore.findProposable / MarkerFileSaveFailureStore.get).
-            //   editor 진입 경로에서 도는 그 IO hop 의 완료가 해체 경합의 원천이므로 domain
-            //   NoOp 구현으로 잘라낸다 — 클래스 KDoc "조립 경계" 의 확립된 절단 패턴이며
-            //   (`DataModule.kt:362`·`:380` 이 테스트용 NoOp 사용을 명시한다) 인셋 오라클과
-            //   무관하다 (복구 사슬은 인셋 기하에 기여하지 않는다).
-            single<SaveFailureStore> { NoOpSaveFailureStore }
-            single<RecoverySnapshotStore> { NoOpRecoverySnapshotStore }
             single<CoroutineScope>(named("applicationScope")) {
                 CoroutineScope(SupervisorJob() + Dispatchers.Unconfined).also { previousApplicationScope = it }
             }
@@ -207,9 +192,8 @@ class EditorInsetSingleCountGuardTest : BaseTest() {
 
     /**
      * composition 해체 **전에** `applicationScope` 를 비운다 — `@Rule`([composeTestRule]) 의
-     * 해체는 `@After` 뒤에 돌므로 여기가 해체 시점 잔존 coroutine 을 0 으로 만드는 자리다.
-     * 다만 이 배치 단독으로는 아래 단독 실행 FAIL 이 해소되지 않았다([startTestKoin] KDoc) —
-     * coroutine 위생 개선으로만 유지한다. `stopKoin()` 은 여기서 부르지 않는다 — 아직 살아
+     * 해체는 `@After` 뒤에 돌므로 여기가 해체 시점 잔존 coroutine 을 0 으로 만드는 자리다(coroutine
+     * 위생 조치). `stopKoin()` 은 여기서 부르지 않는다 — 아직 살아
      * 있는 composition 의 `KoinContext` 가 닫힌 root scope 를 참조하게 되기 때문이며, Koin 정리는
      * 다음 [startTestKoin] 의 `stopKoin()` 이 계속 담당한다.
      */
