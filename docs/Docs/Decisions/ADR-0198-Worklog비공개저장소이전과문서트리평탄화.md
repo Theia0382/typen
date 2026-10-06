@@ -10,7 +10,7 @@
 
 ## Context
 
-코드 저장소의 `docs/` 는 GitLab Wiki 트리 전체다 — 설계 · 정의 문서(`docs/Docs/`), 작업 기록(`docs/Worklogs/`), 진입점(`Home` · `_Sidebar` · 문서 인덱스 `Docs.md`). GitLab Wiki 는 `dev` 의 `docs/` 를 그대로 게시하는 미러다. 작업 기록은 3,954 파일로 작업 트리 약 103 MB(문서 쪽 약 12 MB)이고, worktree 마다 함께 풀린다.
+코드 저장소의 `docs/` 는 GitLab Wiki 트리 전체다 — 설계 · 정의 문서(`docs/Docs/`), 작업 기록(`docs/Worklogs/`), 진입점(`Home` · `_Sidebar` · 문서 인덱스 `Docs.md`). GitLab Wiki 는 `dev` 의 `docs/` 를 그대로 게시하는 미러다. 작업 기록은 3,968 파일로 작업 트리 약 103 MB(문서 쪽 약 12 MB)이고, worktree 마다 함께 풀린다.
 
 작업 기록의 독자는 에이전트 작업 절차와 사용자뿐이다. 사용자는 작업 기록이 프로젝트 저장소 · Wiki 에 있을 이유가 없고, Jira 에 작업 기록 링크를 거는 효용도 낮다고 판단했다(2026-10-06).
 
