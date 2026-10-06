@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted |
+| 상태 | Accepted (Decision Outcome 2 · 3항(에이전트 정의 · skill 의 서술 범위와 에이전트 쪽 문장 맞춤 — 작업 절차) — [ADR-0199](/Decisions/ADR-0199-ADR원장의프로젝트결정한정과작업절차결정분리) 로 부분 대체 · 1항은 유효) |
 | 결정일 | 2026-09-29 |
 | 이슈 | DOCUNOTE-237 |
 | 관련 모듈 | 테스트 체계, 문서 체계 (Wiki `Docs/QA/` · 워크스페이스 에이전트 정의 · workflow skill · testing skill · 워크플로 문서) |

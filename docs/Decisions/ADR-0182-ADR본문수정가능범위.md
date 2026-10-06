@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted |
+| 상태 | Accepted (Decision Outcome 1항의 종결 시점(등재 이슈의 Issue Worklog 커밋) — [ADR-0199](/Decisions/ADR-0199-ADR원장의프로젝트결정한정과작업절차결정분리) 로 부분 대체 — 종결은 등재 이슈의 topic 이 `dev` 에 merge 된 시점 · 그 밖은 유효) |
 | 결정일 | 2026-10-03 |
 | 이슈 | DOCUNOTE-271 |
 | 관련 모듈 | 문서 체계 (ADR 원장 · ADR 템플릿 불변 규율 · 에이전트 운영 절차) |

@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted (Decision Outcome 4항의 링크 기준 · 로컬 대응(`/Docs/…` · `/Worklogs/…`, `/Docs/X` → `docs/Docs/X.md`), 끝 문단의 `docs/Docs/` 이름 겹침 감수, 귀결의 `docs/` 아래 구성(`Docs/` · `Worklogs/` · 진입점) — [ADR-0198](/Decisions/ADR-0198-Worklog비공개저장소이전과문서트리평탄화) 로 부분 대체 · 1 ~ 3 · 5 ~ 7항과 4항의 Gollum 절대 형식 유지는 유효) |
+| 상태 | Accepted (Decision Outcome 4항의 링크 기준 · 로컬 대응(`/Docs/…` · `/Worklogs/…`, `/Docs/X` → `docs/Docs/X.md`), 끝 문단의 `docs/Docs/` 이름 겹침 감수, 귀결의 `docs/` 아래 구성(`Docs/` · `Worklogs/` · 진입점) — [ADR-0198](/Decisions/ADR-0198-Worklog비공개저장소이전과문서트리평탄화) 로 부분 대체 · 5 · 6 · 7항(비공개 저장소 운용 · worktree 위치 · memory 위치 — 작업 환경) — [ADR-0199](/Decisions/ADR-0199-ADR원장의프로젝트결정한정과작업절차결정분리) 로 부분 대체 · 1 ~ 3항과 4항의 Gollum 절대 형식 유지는 유효) |
 | 결정일 | 2026-10-03 |
 | 이슈 | DOCUNOTE-329 |
 | 관련 모듈 | 저장소 구성, 에이전트 운영 절차 (workflow · structure 규범 · worktree skill · workflow skill), 문서 체계 |
@@ -54,7 +54,7 @@
 - (−) 루트의 공개 `.gitignore` 가 비공개 저장소에도 적용되어 새 비공개 파일은 `git add -f` 로만 추가된다 — 커밋 스크립트가 비공개 허용 목록으로 새 파일을 열거해 담는다
 - (−) 가져오기부터 첫 미러까지 Wiki 저장소가 동결된다 — 그 사이 Wiki 직접 커밋은 미러 점검이 막는다
 - 귀결: 공개 `.gitignore` 의 `!.*` 행은 `.git/info/exclude` 를 무효로 만들므로 지운다. `docs/` 아래에는 Wiki 문서 체계(`Docs/` · `Worklogs/` · 진입점)만 둔다 — 옛 `docs/recovery/real-device-verification.md` 는 `Docs/Archives/QA/recovery-chain-real-device-verification.md` 사료가 된다
-- 귀결: Wiki `main` 공유가 사라져 병행 이슈의 ADR 번호가 merge 전까지 서로 보이지 않는다 — [ADR-0184](/Decisions/ADR-0184-병행이슈ADR번호의전브랜치스캔배정). merge 뒤 dev 에 쓰던 Issue Worklog 는 dev 직접 커밋이 된다 — [ADR-0185](/Decisions/ADR-0185-IssueWorklog의merge전topic작성과시험merge측정)
+- 귀결: Wiki `main` 공유가 사라져 병행 이슈의 ADR 번호가 merge 전까지 서로 보이지 않는다 — ADR-0184. merge 뒤 dev 에 쓰던 Issue Worklog 는 dev 직접 커밋이 된다 — ADR-0185
 
 ## 근거 기록
 
