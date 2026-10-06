@@ -14,16 +14,22 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.model.SaveFailureKind
 import com.starpiece.docunote.domain.library.model.SaveFailureReason
+import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.domain.library.repository.RecoverySnapshotMeta
 import com.starpiece.docunote.domain.library.repository.RecoverySnapshotStore
+import com.starpiece.docunote.domain.library.repository.SaveDocumentOutcome
 import com.starpiece.docunote.domain.library.repository.SaveFailureRecord
 import com.starpiece.docunote.domain.library.repository.SaveFailureStore
 import com.starpiece.docunote.presentation.compose.screens.PageThumbnailPanelTestTags
 import com.starpiece.docunote.presentation.compose.screens.layers.LocalUptimeClock
 import com.starpiece.docunote.testing.compose.OffMainSnapshotProbe
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.junit.Rule
 import org.junit.Test
@@ -34,6 +40,8 @@ import org.koin.core.context.loadKoinModules
 import org.koin.dsl.module
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.InputStream
+import java.io.OutputStream
 
 /**
  * Editor 진입 호스트가 composition 범위 코루틴에서 메인이 아닌 스레드에서 끝나는 작업을 기다린 뒤,
@@ -61,6 +69,7 @@ import org.robolectric.annotation.Config
  * | G2 | 재진입 실패 조회(효과) | 느린 저장 실패 저장소가 기록을 돌려줌 | 재진입 실패 Snackbar 문면 |
  * | G3 | 저장 실패 마커 조회(상태 생산 효과) | 제시 가능한 복구 스냅샷 + 느린 저장 실패 저장소(메타와 다른 분류) | 복구 제안 문면에 기록 쪽 분류 문면 |
  * | G4 | 복구 스냅샷 읽기(상태 생산 효과) | G3 입력 + "복구" 선택 + 느린 스냅샷 읽기 | 페이지 썸네일 패널 노드 |
+ * | G5 | 표시 이름 수집(흐름 수집) | 진입 완료 뒤 Library 목록 흐름이 IO 스레드에서 바뀐 이름을 낸다 | AppBar 의 바뀐 표시 이름 |
  *
  * 오라클은 독립 리터럴 0 이다 — 탐침이 메인이 아닌 스레드에서 기록한 상태 쓰기 0건 · apply 통지 0건.
  * 도달 단언은 대상 경로가 탐침이 켜진 동안 실제로 끝났음을 보인다(경로가 돌지 않으면 기록도 0 이라
@@ -72,7 +81,8 @@ import org.robolectric.annotation.Config
  * 경계 저장소만 가짜로 덮는다(실 DI 모듈 위의 조립은 [PageNavigationGuardHarness] 와 같다). 가짜는 실
  * 저장소와 같은 스레드 형태 — `withContext(Dispatchers.IO)` 안에서 끝남 — 에 [SLOW_COMPLETION_MS]
  * 지연을 더한다. 지연은 완료가 테스트 프레임 처리 구간과 겹쳐 메인으로 미뤄지는 경우를 피해, 완료가
- * 늘 IO 스레드에서 재개를 일으키게 하는 장치다. 지연 값 자체는 오라클이 아니다.
+ * 늘 IO 스레드에서 재개를 일으키게 하는 장치다. 지연 값 자체는 오라클이 아니다. G5 의 Library 저장소
+ * 가짜는 실 저장소처럼 목록 흐름 값을 IO 스레드에서 바꾼다 — 탐침은 진입이 끝난 뒤 켜므로 지연이 필요 없다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33], qualifiers = "w1280dp-h1280dp-land-mdpi")
@@ -277,7 +287,60 @@ class CompositionMainResumeGuardTest : BaseTest() {
         assertNoOffMainSnapshotActivity(probe, "G4 복구 스냅샷 읽기")
     }
 
+    @Test
+    fun `G5 표시 이름 수집 - IO 스레드에서 바뀐 Library 목록은 메인 스레드에서 반영된다`() {
+        PageNavigationGuardHarness.startTestKoin(PageNavigationGuardHarness.buildStaticDocument(1))
+        val item = LibraryItem(
+            id = PageNavigationGuardHarness.ITEM_ID,
+            displayName = INITIAL_DISPLAY_NAME,
+            sourceUri = "/dev/null/composition-main-resume-g5.dnote",
+            createdAt = 0L,
+            modifiedAt = 0L,
+        )
+        val items = MutableStateFlow(listOf(item))
+        loadKoinModules(module { single<LibraryRepository> { ObservableLibraryRepository(item, items) } })
+        PageNavigationGuardHarness.hostEditor(composeTestRule)
+        awaitText(INITIAL_DISPLAY_NAME)
+
+        val probe = OffMainSnapshotProbe.start()
+        try {
+            runBlocking(Dispatchers.IO) { items.value = listOf(item.copy(displayName = RENAMED_DISPLAY_NAME)) }
+            awaitText(RENAMED_DISPLAY_NAME)
+        } finally {
+            probe.close()
+        }
+
+        assertWithMessage("도달 — AppBar 가 IO 스레드에서 바뀐 표시 이름을 보여야 한다(수집 결과가 반영돼야 보인다)")
+            .that(composeTestRule.onAllNodes(hasText(RENAMED_DISPLAY_NAME)).fetchSemanticsNodes())
+            .isNotEmpty()
+        assertNoOffMainSnapshotActivity(probe, "G5 표시 이름 수집")
+    }
+
+    /**
+     * 목록 흐름이 [items] 를 그대로 내는 Library 저장소 — G5 용. 나머지 응답은 하니스의 가짜와 같다(조회는
+     * [item], 쓰기는 성공).
+     */
+    private class ObservableLibraryRepository(
+        private val item: LibraryItem,
+        private val items: MutableStateFlow<List<LibraryItem>>,
+    ) : LibraryRepository {
+        override fun observeAll(): Flow<List<LibraryItem>> = items
+        override suspend fun get(itemId: String): LibraryItem? = item
+        override suspend fun createDocument(displayName: String?): LibraryItem = item
+        override suspend fun delete(itemId: String): Boolean = true
+        override suspend fun rename(itemId: String, newName: String): Boolean = true
+        override suspend fun saveDocument(itemId: String, document: Document) = SaveDocumentOutcome.SAVED
+        override suspend fun importFromStream(input: InputStream, displayName: String?): LibraryItem = item
+        override suspend fun exportToStream(itemId: String, output: OutputStream): Boolean = true
+        override suspend fun exportToPdfStream(itemId: String, output: OutputStream): Boolean = true
+        override suspend fun ensureThumbnail(itemId: String): String? = null
+    }
+
     private companion object {
+        /** G5 진입 때의 표시 이름과, IO 스레드에서 바꾼 뒤의 표시 이름. */
+        const val INITIAL_DISPLAY_NAME = "g5-initial-name"
+        const val RENAMED_DISPLAY_NAME = "g5-renamed-on-io"
+
         /** 느린 가짜 저장소의 완료 지연 — 완료를 테스트 프레임 처리 구간 밖으로 보내는 장치(오라클 아님). */
         const val SLOW_COMPLETION_MS = 300L
 

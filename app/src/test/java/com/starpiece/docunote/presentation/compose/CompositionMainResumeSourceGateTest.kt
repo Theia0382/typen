@@ -71,10 +71,8 @@ class CompositionMainResumeSourceGateTest {
     fun `G-S1 - withContext 호출은 모두 withMainResume 블록 안에 있다`() {
         val violations = scanned.flatMap { source ->
             WITH_CONTEXT_CALL.findAll(source.text).mapNotNull { match ->
-                val argumentStart = match.range.last + 1
-                val directMain = source.text.substring(argumentStart).trimStart().startsWith("Dispatchers.Main")
                 when {
-                    directMain -> "${source.path}:${source.lineOf(match.range.first)} (withContext(Dispatchers.Main…) 직접 호출 — withMainResume 을 쓴다)"
+                    isDirectMainCall(source.text, match.range.last + 1) -> "${source.path}:${source.lineOf(match.range.first)} (withContext(Dispatchers.Main…) 직접 호출 — withMainResume 을 쓴다)"
                     !isInsideMainResume(source.text, match.range.first) -> "${source.path}:${source.lineOf(match.range.first)}"
                     else -> null
                 }
@@ -141,6 +139,13 @@ class CompositionMainResumeSourceGateTest {
         val template = sanitize("val s = \"\${item.id} { \"; withMainResume { withContext(Dispatchers.IO) { } }")
         assertThat(isInsideMainResume(template, template.indexOf("withContext("))).isTrue()
 
+        val directMain = sanitize("withMainResume { withContext(\n    Dispatchers.Main.immediate) { 1 } }")
+        val directMainArgs = WITH_CONTEXT_CALL.find(directMain)!!.range.last + 1
+        assertThat(isInsideMainResume(directMain, directMain.indexOf("withContext("))).isTrue()
+        assertThat(isDirectMainCall(directMain, directMainArgs)).isTrue()
+        val ioCall = sanitize("withContext(Dispatchers.IO) { 1 }")
+        assertThat(isDirectMainCall(ioCall, WITH_CONTEXT_CALL.find(ioCall)!!.range.last + 1)).isFalse()
+
         val mainCollect = sanitize("x.collectAsState(initial = 0, context = Dispatchers.Main.immediate)")
         assertThat(hasMainCollectContext(mainCollect, mainCollect.indexOf("collectAsState(") + "collectAsState(".length - 1)).isTrue()
         val plainCollect = sanitize("x.collectAsState(initial = 0)")
@@ -205,6 +210,13 @@ class CompositionMainResumeSourceGateTest {
             }
             return openers.any { it }
         }
+
+        /**
+         * [argumentStart] 에서 시작하는 `withContext(` 인자가 `Dispatchers.Main` 으로 시작하는가 — 둘러싸임과
+         * 무관하게 위반이다(규칙의 코드상 형태는 `withMainResume` 하나).
+         */
+        fun isDirectMainCall(text: String, argumentStart: Int): Boolean =
+            text.substring(argumentStart).trimStart().startsWith("Dispatchers.Main")
 
         /** [index] 앞의 공백을 건너뛴 자리에서 끝나는 식별자(없으면 빈 문자열). */
         fun identifierBefore(text: String, index: Int): String {
