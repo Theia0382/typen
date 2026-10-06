@@ -103,6 +103,9 @@ import com.starpiece.docunote.presentation.compose.screens.CurrentPageIndexCache
 import com.starpiece.docunote.presentation.compose.screens.EditorCanvas
 import com.starpiece.docunote.presentation.compose.screens.PageThumbnailPanel
 import com.starpiece.docunote.presentation.compose.screens.editor.DeletePageConfirmDialog
+import com.starpiece.docunote.presentation.compose.screens.editor.EditorFocusEntry
+import com.starpiece.docunote.presentation.compose.screens.editor.editorFocusEntryRedirect
+import com.starpiece.docunote.presentation.compose.screens.editor.rememberEditorFocusEntry
 import com.starpiece.docunote.presentation.compose.screens.isTextContextMenuActionEnabled
 import com.starpiece.docunote.presentation.compose.screens.model.TextContextMenuAction
 import com.starpiece.docunote.presentation.compose.screens.resolveRenderedTextContextMenuRequest
@@ -116,7 +119,6 @@ import com.starpiece.docunote.presentation.compose.util.ImeInputCoordinator
 import com.starpiece.docunote.presentation.compose.util.ImeModelObservation
 import com.starpiece.docunote.presentation.compose.util.IME_PRECEDING_TEXT_WINDOW
 import com.starpiece.docunote.presentation.compose.util.applyToolbarTextFormat
-import com.starpiece.docunote.presentation.compose.util.rememberEditableFocusClaimState
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.input.ModeSelectionGuard
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -411,6 +413,11 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  *
  * @param editorViewModel 단일 [EditorViewModel].
  * @param editorDependencies Editor 공유 의존성.
+ * @param focusEntry 편집 창 focus 진입 홀더 — IME 기본 focus 소유자의 요청자와 편집형 양보 카운터.
+ *   호출자([EditorScreenHost])가 [rememberEditorFocusEntry] 로 만들어, 앱 바와 이 화면을 함께 감싸는
+ *   바깥 Scaffold 의 진입 리다이렉트([editorFocusEntryRedirect])에도 같은 인스턴스를 넘긴다. 기본값
+ *   없음 — 전달이 빠지면 진입 리다이렉트가 이 화면의 IME 통로 필드에 붙지 않은 요청자를 가리켜
+ *   focus 체계가 예외를 던지므로, 누락을 컴파일 오류로 드러낸다.
  * @param initialInputMode 초기 입력 모드 (기본값: TextInput).
  * @param onCutAction 텍스트 context menu 잘라내기 항목 tap · Ctrl+X · `Key.Cut` 전용 키 시 host 로
  *   위임하는 콜백 — 클립보드 쓰기 + 선택 범위 삭제를 host(`LocalTextClipboardHost`)가 수행한다.
@@ -444,6 +451,7 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
 fun EditorScreen(
     editorViewModel: EditorViewModel,
     editorDependencies: EditorDependencies,
+    focusEntry: EditorFocusEntry,
     initialInputMode: InputMode = InputMode.TextInput,
     onCutAction: () -> Unit,
     onCopyAction: () -> Unit,
@@ -1296,6 +1304,8 @@ fun EditorScreen(
     //
     // invisible BasicTextField + focusRequester +
     //   LocalSoftwareKeyboardController.show() path 의 결선 state 를 EditorScreen 에 hoist 한다.
+    //   focusRequester 와 편집형 양보 카운터만은 호스트가 만든 진입 홀더([EditorFocusEntry])의
+    //   것을 받는다(아래 imeFocusRequester · editableFocusClaimState 선언).
     //   invisible BasicTextField 의 size/alpha (Modifier.size(1.dp).alpha(0f))
     //   를 BasicTextField 본문에 적용한다 (하단 Box wrapper 안 BasicTextField 본문 참조).
     //   BasicTextField 의 위치는 EditorScreen 의 Box wrapper 안 (Row 와
@@ -1360,8 +1370,9 @@ fun EditorScreen(
     // composition 이탈 시 열린 composing Undo group 종결 — 판정·종결은 ImeInputCoordinator 가 소유.
     ComposingFinalizeOnDisposeEffect(imeCoordinator)
 
-    // IME focusRequester — 편집 화면의 IME 기본 focus 소유자.
-    val imeFocusRequester = remember { FocusRequester() }
+    // IME focusRequester — 편집 화면의 IME 기본 focus 소유자. 호스트가 만든 진입 홀더의 것을
+    //   쓴다 — 호스트의 진입 리다이렉트가 같은 요청자로 빈 focus 진입을 보낸다.
+    val imeFocusRequester = focusEntry.imeFocusRequester
 
     // IME 필드 focus 상태 — 조건부 재획득 판정([shouldReclaimImeFocus])의 원천 입력.
     var imeHasFocus by remember { mutableStateOf(false) }
@@ -1381,8 +1392,9 @@ fun EditorScreen(
     // ToolbarPanel→EditorScreen)으로 focus 실전이형 관용구(Modifier.editableFocusClaim)를 쓰고,
     // 색상 팔레트 모달 창(HomeTab/DrawTab/InsertTab→ColorPaletteSelector→PaletteModalWindow)이
     // 컴포지션 수명형 관용구(EditableFocusClaimHold)로 같은 카운터에 합류한다(창이 열린 동안
-    // 내내 양보 1 — 하단 ToolbarPanel 호출부 참조).
-    val editableFocusClaimState = rememberEditableFocusClaimState()
+    // 내내 양보 1 — 하단 ToolbarPanel 호출부 참조). 카운터는 호스트가 만든 진입 홀더에 있다 —
+    // 호스트의 진입 리다이렉트도 같은 카운터로 진입을 판정한다.
+    val editableFocusClaimState = focusEntry.claimState
 
     // 색상 팔레트 스포이드의 효과 없는 문서 그림 provider — 편집 캔버스가 등록하고(이탈 시 null),
     //   툴바 패널 → HOME · DRAW · INSERT → 팔레트 다섯 곳까지 그대로 내린다. 이 화면은 값을 만들지
@@ -2187,9 +2199,9 @@ fun EditorScreen(
             // ============================================================================
             // invisible BasicTextField 결선
             //
-            // - invisible BasicTextField + imeFocusRequester 결선. imeFocusRequester 는
-            //   EditorScreen state hoist 의 FocusRequester 로, 이 필드가 편집 화면의 IME 기본
-            //   focus 소유자다.
+            // - invisible BasicTextField + imeFocusRequester 결선. imeFocusRequester 는 호스트가
+            //   만든 진입 홀더([EditorFocusEntry])의 FocusRequester 로, 이 필드가 편집 화면의 IME
+            //   기본 focus 소유자다.
             // - Modifier.size(1.dp).alpha(0f) 으로 화면 비표시. 1 dp 의 measurable bounds 가
             //   Compose IME 활성화를 보장한다.
             // - value/onValueChange 가 [imeCoordinator] 의 buffer 로 위임된다 —
@@ -2206,7 +2218,10 @@ fun EditorScreen(
             // 반영된 뒤 이 필드의 focus 를 요청한다(tap·long-press 공통, 이미 Active 인 전이는
             // 무발화). tap 시 onTapDispatched 는 keyboardController?.show() 로 soft keyboard 를
             // 표출한다 — 세션 재활성화 자체는 readOnly 해제만으로 프레임워크가 열고, show() 는
-            // IME 인셋 하강 에지를 관측하지 못하는 기기의 표출 폴백이다.
+            // IME 인셋 하강 에지를 관측하지 못하는 기기의 표출 폴백이다. 재획득은 다음 프레임에 도는
+            // effect 라, 그 사이의 빈 focus 는 호스트의 진입 리다이렉트([editorFocusEntryRedirect] —
+            // 같은 판정식)가 맡는다: 하드웨어 키로 터치 모드를 벗어난 뒤 편집형 필드가 focus 를 비우면
+            // Android 의 새 focus 배정이 이 필드로 동기에 온다(앱 바 버튼이 아니라).
             //
             // ## IME 세션
             // readOnly = !imeSessionActive(editor Spec §18.8) — 세션 비활성 중에는 focus 를 쥔 채로도 편집

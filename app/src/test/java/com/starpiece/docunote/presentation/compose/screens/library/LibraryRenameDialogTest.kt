@@ -243,7 +243,7 @@ class LibraryRenameDialogTest : BaseTest() {
             .clickCardMenu("원본 이름")
             .clickRenameMenuItem()
 
-        // 초기 상태: TextField value = "원본 이름" (initialName 그대로) → 확인 비활성
+        // 초기 상태: 이름 칸 텍스트 = "원본 이름" (initialName 그대로) → 확인 비활성
         composeTestRule.onNodeWithText("확인").assertIsNotEnabled()
 
         // Repository 호출 0건

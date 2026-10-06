@@ -3061,12 +3061,14 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | [ADR-0189](/Docs/Decisions/ADR-0189-저장로드실패문면의표면별진단수준과분류운반) | 저장 · 로드 실패 문면의 표면별 진단 수준과 분류 운반 | §12.3 · §21.3 · §21.3.1 · §21.6 ① 의 실패 원인(`SavingState.Error.reason` · 마커 · 사이드카 meta) 운반과 표면별 문면 — Snackbar 분류 문면만, 상세 다이얼로그 · 복구 제안은 진단 코드 병기 |
 | [ADR-0192](/Docs/Decisions/ADR-0192-IME조합갱신의단일대체명령과조합중서식변경의조합구간즉시적용) | IME 조합 갱신의 단일 대체 명령과 조합 중 서식 변경의 조합 구간 즉시 적용 | §31 전체(I-EE11 대체 서식 승계 · I-EE12 조합 구간 판정 · 재기준선), §2.3.2 I-DIFF3, §4.3.3.2 대체 명령의 대기 서식 소비, §4.3.3.3 해제 표, §4.3.3.5 조합 중 서식 변경(팔레트 창 색은 다음 입력부터), §25.3 재기준선 지점 ③ 의 결정 근거 |
 | [ADR-0193](/Docs/Decisions/ADR-0193-IME조합구간표지의화면전용레이어와caret동형밑줄) | IME 조합 구간 표지의 화면 전용 레이어와 caret 동형 밑줄 | §32 전체(I-EE13 표지 대상 = 조합 중 서식 적용과 같은 판정 · 같은 관측 커서 범위 · 줄 박스 아래 끝 · caret 과 같은 색 · 두께 · 화면 전용 레이어 · 매체 비출력)와 §9.2 · §22 "조합 구간 표지" 의 결정 근거 |
+| [ADR-0196](/Docs/Decisions/ADR-0196-편집창focus진입의IME기본소유자리다이렉트) | 편집 창 focus 진입의 IME 기본 소유자 리다이렉트 | §18.1 빈 focus 진입 배정(진입 리다이렉트) · §18.3 불변식의 키보드 모드 refocus 구간 성립 · §18.5 진입 판정 · 진입 홀더 행 · §22 "진입 리다이렉트" 의 결정 근거 — 재획득 규약(ADR-0022)을 대체하지 않고 빈 focus 진입에 같은 판정식을 동기로 적용한다 |
+| [ADR-0197](/Docs/Decisions/ADR-0197-레거시텍스트필드의상태기반예방전환과붙여넣기되울림종결) | 레거시 텍스트 필드의 상태 기반 예방 전환과 붙여넣기 되울림 종결 | §26.4 "붙여넣기는 되돌아가지 않는다" 의 결정 근거 — mm 필드를 상태 기반 필드로 바꿔 붙여넣기와 IME 명령이 한 상태를 편집하게 한다 |
 
 ---
 
 ## 18. Focus 계약 [계약]
 
-Editor 화면은 화면에 보이지 않는 1dp 크기 텍스트 필드(§9.1 이 IME 통로로 규정하는 invisible BasicTextField)를 **IME 기본 focus 소유자**로 둔다. 이 절은 그 소유자가 focus 를 잃었다가 되찾는 조건(§18.1)과, 그 조건을 편집형 입력 필드가 규정하는 방식(§18.2), 문서 키 라우팅의 불변식 일반화(§18.3), 키 이벤트 처리와의 결합(§18.4)을 규정한다. 결정 근거는 [ADR-0022](/Docs/Decisions/ADR-0022-Editor기본focus재획득의편집형양보조건화) 가 소유하며, 본 절은 계약 서술만 담는다.
+Editor 화면은 화면에 보이지 않는 1dp 크기 텍스트 필드(§9.1 이 IME 통로로 규정하는 invisible BasicTextField)를 **IME 기본 focus 소유자**로 둔다. 이 절은 그 소유자가 focus 를 잃었다가 되찾는 조건(§18.1)과, 그 조건을 편집형 입력 필드가 규정하는 방식(§18.2), 문서 키 라우팅의 불변식 일반화(§18.3), 키 이벤트 처리와의 결합(§18.4)을 규정한다. 결정 근거는 [ADR-0022](/Docs/Decisions/ADR-0022-Editor기본focus재획득의편집형양보조건화) 가, focus 가 빈 순간의 첫 진입 배정(§18.1)은 [ADR-0196](/Docs/Decisions/ADR-0196-편집창focus진입의IME기본소유자리다이렉트) 가 소유하며, 본 절은 계약 서술만 담는다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen`.
 
@@ -3081,7 +3083,16 @@ invisible BasicTextField(§9.1 이 IME 통로로 규정하는 필드)는 화면 
 
 재획득이 발화하면 IME 기본 focus 소유자가 focus 를 되찾고, 이후의 키 이벤트는 문서 편집 라우팅(§9.4, §18.4)으로 돌아간다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:shouldReclaimImeFocus`.
+**빈 focus 진입의 동기 배정 (진입 리다이렉트)** — 재획득은 focus 를 잃은 뒤 다음 프레임에 도는 효과다. 그 사이 Compose focus 가 빈 상태에서 Android 가 새 focus 를 배정하면 — 하드웨어 키가 창을 터치 모드에서 끌어낸 뒤 편집형 필드가 focus 를 비우면, View 의 focus 해제가 루트에 새 배정을 요청한다 — 초기 focus 탐색이 화면 좌상단의 앱 바 버튼 같은 clickable 을 고르고, 같은 키의 KeyUp 이 그것을 누를 수 있다. 그래서 앱 바와 Editor 화면을 함께 감싸는 편집 진입 호스트의 focus 그룹이 **focus 가 빈 상태의 첫 진입**을 재획득과 같은 판정식(`shouldReclaimImeFocus` — 진입은 정의상 focus 가 빈 상태라 `imeHasFocus = false`)으로 배정한다.
+
+- 양보가 없으면 IME 기본 focus 소유자에게 **그 자리에서** 배정한다 — 다음 프레임을 기다리지 않는다.
+- 양보가 있으면 진입을 취소해 focus 를 빈 채로 두고, 양보가 풀리면 재획득이 되돌린다. 기본 탐색에 맡기지 않는다 — 맡기면 앱 바 버튼 같은 clickable 이 focus 를 받는다.
+- 진입은 그룹 안에 focus 를 쥔 노드가 없을 때만 평가된다 — focus 가 그룹 안에 있는 동안의 이동(필드 tap 등)은 영향을 받지 않는다. 빈 focus 상태에서는 그룹 안 노드에 대한 명시 요청(최초 점유 · 재획득 · 세션 활성 전이 · 그 순간의 필드 tap)도 진입이라 같은 배정을 따른다. 최초 점유 · 재획득 · 세션 활성 전이는 요청 대상이 IME 기본 소유자 자신이라 거동이 같고, 위 두 무조건 경로의 거동은 도달 가능한 모든 상태에서 그대로다(진입이 취소되는 빈 focus ∧ 양보 상태는 색상 팔레트 모달 창이 열려 Activity window 입력이 막힌 동안뿐이다, §18.9).
+- 진입 배정이 쓰는 IME 기본 소유자 요청자와 양보 카운터는 편집 진입 호스트가 만든 **진입 홀더** 한 벌이며, Editor 화면이 같은 홀더를 받아 IME 통로 필드 결선 · 재획득 · 양보 집계에 쓴다. 그룹과 IME 통로 필드는 같은 편집 콘텐츠 안에서 함께 생기고 사라진다 — 그룹이 IME 통로 필드 없이 남으면 진입 배정처가 어느 노드에도 붙지 않는다.
+
+결정 근거는 [ADR-0196](/Docs/Decisions/ADR-0196-편집창focus진입의IME기본소유자리다이렉트) 가 소유한다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:shouldReclaimImeFocus` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorFocusEntry.kt:editorFocusEntryTarget` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorFocusEntry.kt:editorFocusEntryRedirect` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorFocusEntry.kt:EditorFocusEntry`.
 
 ### 18.2 편집형 양보 (claim) 신호 계약 [계약]
 
@@ -3100,7 +3111,7 @@ invisible BasicTextField(§9.1 이 IME 통로로 규정하는 필드)는 화면 
 
 ### 18.3 focus 보유 불변식의 일반화 [계약]
 
-문서 키 라우팅(§9.4, §18.4)은 "편집 화면 안에는 항상 누군가 focus 를 쥐고 있다"는 불변식 위에 서 있다 — focus 무보유 구간이 생기면 조상 `onPreviewKeyEvent` 자체가 키를 받을 대상이 없어 라우팅이 통째로 정지한다. §18.1·§18.2 의 조건화는 이 불변식을 폐지하지 않고 다음으로 일반화한다: **"IME 기본 focus 소유자 또는 양보 요청 중인 편집형 필드가 항상 focus 를 쥔다."** 양보 요청이 사라지면(§18.2 release) 자동으로 기본 소유자에게 focus 가 돌아오므로(§18.1), 이 불변식은 구조적으로 재개방되지 않는다(재요청자 간 순환 ping-pong 없음). **IME 세션(§18.8)이 활성이면 IME 기본 focus 소유자가 focus 를 쥔다** — 세션의 비활성→활성 전이는 그 소유자에 대한 focus 요청을 동반하며(전이 트리거 — 페이지 안 텍스트 tap · long-press — 를 가리지 않는다), 요청 시점은 세션 활성이 composition 에 반영된 뒤다. 편집형 필드가 focus 를 쥔 채 문서에서 세션이 활성되면 그 필드의 양보 요청은 focus 이전으로 해제되고(§18.2), 필드의 입력 세션 종료와 문서 필드의 입력 세션 시작이 같은 프레임 배치로 접혀 소프트 키보드 하강이 없다(§18.8 프레임워크 의존). 활성 상태의 focus 보유는 §18.1 재획득 규약이 담보한다. 결정 근거는 [ADR-0118](/Docs/Decisions/ADR-0118-IME세션활성전이의지연focus요청과편집재개tap의서식의도보존) 이 소유한다.
+문서 키 라우팅(§9.4, §18.4)은 "편집 화면 안에는 항상 누군가 focus 를 쥐고 있다"는 불변식 위에 서 있다 — focus 무보유 구간이 생기면 조상 `onPreviewKeyEvent` 자체가 키를 받을 대상이 없어 라우팅이 통째로 정지한다. §18.1·§18.2 의 조건화는 이 불변식을 폐지하지 않고 다음으로 일반화한다: **"IME 기본 focus 소유자 또는 양보 요청 중인 편집형 필드가 항상 focus 를 쥔다."** 양보 요청이 사라지면(§18.2 release) 자동으로 기본 소유자에게 focus 가 돌아오므로(§18.1), 이 불변식은 구조적으로 재개방되지 않는다(재요청자 간 순환 ping-pong 없음). **IME 세션(§18.8)이 활성이면 IME 기본 focus 소유자가 focus 를 쥔다** — 세션의 비활성→활성 전이는 그 소유자에 대한 focus 요청을 동반하며(전이 트리거 — 페이지 안 텍스트 tap · long-press — 를 가리지 않는다), 요청 시점은 세션 활성이 composition 에 반영된 뒤다. 편집형 필드가 focus 를 쥔 채 문서에서 세션이 활성되면 그 필드의 양보 요청은 focus 이전으로 해제되고(§18.2), 필드의 입력 세션 종료와 문서 필드의 입력 세션 시작이 같은 프레임 배치로 접혀 소프트 키보드 하강이 없다(§18.8 프레임워크 의존). 활성 상태의 focus 보유는 §18.1 재획득 규약이 담보한다. 결정 근거는 [ADR-0118](/Docs/Decisions/ADR-0118-IME세션활성전이의지연focus요청과편집재개tap의서식의도보존) 이 소유한다. focus 가 빈 순간의 첫 배정은 §18.1 의 진입 리다이렉트가 같은 판정식으로 그 자리에서 정하므로, 하드웨어 키로 터치 모드를 벗어난 뒤 편집형 필드가 focus 를 비우는 구간에도 이 불변식은 다음 프레임을 기다리지 않고 성립한다(양보 중의 빈 focus 는 재획득과 같은 예외). 이 구간 성립의 결정 근거는 [ADR-0196](/Docs/Decisions/ADR-0196-편집창focus진입의IME기본소유자리다이렉트) 가 소유한다.
 
 이 불변식은 편집 화면 Activity window 안의 focus 에 대한 것이다. 색상 팔레트 모달 창(§18.9)이 열린 동안에는 키 · IME 를 그 창이 받고, Activity window 의 재획득은 그 창이 쥔 양보(§18.2)로 억제된다 — 그동안 문서 키 라우팅이 멈추는 것이 설계 의도다. 창이 닫혀 양보가 풀리면 §18.1 이 기본 소유자에게 focus 를 되돌린다.
 
@@ -3124,9 +3135,11 @@ invisible BasicTextField(§9.1 이 IME 통로로 규정하는 필드)는 화면 
 
 | 지식 | 정의처 | 소비자 |
 |------|--------|--------|
-| 편집형 양보 카운터 (상태) | `EditableFocusClaimState.claims` (write 는 `onClaimChanged` 단 1경로) | §18.1 재획득 판정 · §18.4 pass-through 판정 |
+| 편집형 양보 카운터 (상태) | `EditableFocusClaimState.claims` (write 는 `onClaimChanged` 단 1경로) | §18.1 재획득 판정 · §18.1 빈 focus 진입 배정 판정 · §18.4 pass-through 판정 |
 | 양보 카운터 증감 규칙 | `applyEditableFocusClaimDelta` | `EditableFocusClaimState` |
-| §18.1 재획득 판정 | `shouldReclaimImeFocus` | `ImeFocusReclaimEffect` 결선 |
+| §18.1 재획득 판정 | `shouldReclaimImeFocus` | `ImeFocusReclaimEffect` 결선 · `editorFocusEntryTarget`(빈 focus 진입 배정) |
+| §18.1 빈 focus 진입 배정 판정 | `editorFocusEntryTarget` (판정식은 `shouldReclaimImeFocus` 를 그대로 쓴다) | `editorFocusEntryRedirect` 결선(편집 진입 호스트 Scaffold) |
+| IME 기본 focus 소유자 요청자 · 양보 카운터 인스턴스 | `EditorFocusEntry` (편집 진입 호스트가 만든다) | Editor 화면(IME 통로 필드 결선 · 재획득 · 양보 집계) · 진입 리다이렉트 |
 | §18.4 pass-through 판정 | `isEditableFieldFocused` | `EditorScreen` 조상 `onPreviewKeyEvent` 결선 |
 | 재획득 결선 semantics | `ImeFocusReclaimEffect` (Composable) | `EditorScreen` |
 | 키 이벤트 결선 semantics (`onPageNavigate` 페이지 전환 콜백 포함) | `handleEditorPreviewKey` | `EditorScreen` 조상 `onPreviewKeyEvent` |
@@ -3135,7 +3148,7 @@ invisible BasicTextField(§9.1 이 IME 통로로 규정하는 필드)는 화면 
 | 페이지 사각형 X 술어 (page-local X 와 그 page 폭의 **비교만** — [ADR-0145](/Docs/Decisions/ADR-0145-폭이다른페이지의가로중심축정렬과페이지원점2D단일권위) 가로 중심축 정렬의 페이지 원점 가로 성분 차감은 소유 페이지 기준 역변환 `InputCoordinateResolver.contentPixelToOwnerPageLocalEMU` 가 소유) | `isPageLocalXOutsidePage` | `EditorInputLayer.kt:isTapOutsidePageRect`(§18.8) |
 | 세션 종료 트리거 관측 (소프트 키보드 하강 에지 · 편집형 claim 획득 · 앱 전환 `ON_PAUSE`) | `EditorScreen` 의 트리거 관측 블록 | §18.8 Active→Inactive 전이 |
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen` (표의 심볼 소재 — 양보 카운터 두 행의 정의처만 `app/src/main/java/com/starpiece/docunote/presentation/compose/util/EditableFocusClaimState.kt:EditableFocusClaimState` 에, 페이지 사각형 X 술어 행의 정의처는 `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:isPageLocalXOutsidePage` 에, 그 행이 인용하는 원점 차감 역변환은 `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:contentPixelToOwnerPageLocalEMU` 에 있다).
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen` (표의 심볼 소재 — 양보 카운터 두 행의 정의처만 `app/src/main/java/com/starpiece/docunote/presentation/compose/util/EditableFocusClaimState.kt:EditableFocusClaimState` 에, 진입 배정 판정 · 진입 홀더 두 행의 정의처는 `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorFocusEntry.kt:editorFocusEntryTarget` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorFocusEntry.kt:EditorFocusEntry` 에, 페이지 사각형 X 술어 행의 정의처는 `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:isPageLocalXOutsidePage` 에, 그 행이 인용하는 원점 차감 역변환은 `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:contentPixelToOwnerPageLocalEMU` 에 있다).
 
 ### 18.6 모듈 용어 [위임]
 
@@ -3537,6 +3550,8 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 | IME 기본 focus 소유자 | invisible BasicTextField — 화면 진입 시 최초 점유하고, §18.1 조건 하에 조건부로 focus 를 되찾는 (reclaim) 대상. "화면 안 유일한 focusable 노드" 를 의미하지 않는다 — 편집형 필드 등 다른 focusable 노드가 공존할 수 있다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt` — invisible BasicTextField + `imeFocusRequester` |
 | 재획득 (reclaim) | IME 기본 focus 소유자가 focus 상실 후 §18.1 조건 하에 focus 를 자동으로 되찾는 동작. 무조건이 아니라 편집형 양보 신호가 없을 때만 발화한다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:shouldReclaimImeFocus` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:ImeFocusReclaimEffect` |
 | 편집형 양보 (claim) | 편집형 입력 필드가 focus 를 쥔 동안 §18.1 재획득을 억제하기 위해 올리는 신호. 카운터로 집계되며 필드 이탈 시 release 가 보증된다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/util/EditableFocusClaimState.kt:EditableFocusClaimState` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/EditableFocusClaimState.kt:applyEditableFocusClaimDelta` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/EditableFocusClaimState.kt:onClaimChanged`(호출측은 이 참조를 onFocusClaimChanged 콜백 파라미터로 전달한다) |
+| 진입 리다이렉트 | 편집 진입 호스트의 focus 그룹(앱 바 + Editor 화면)이 Compose focus 가 빈 상태의 첫 진입을 재획득과 같은 판정식으로 배정하는 동작 — 양보가 없으면 IME 기본 focus 소유자에게 그 자리에서, 양보가 있으면 진입 취소(§18.1). 재획득의 동기 형태다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorFocusEntry.kt:editorFocusEntryRedirect` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorFocusEntry.kt:editorFocusEntryTarget` |
+| 진입 홀더 | 편집 창 focus 진입 홀더 — IME 기본 focus 소유자의 요청자와 편집형 양보 카운터를 한 벌로 묶은 것. 편집 진입 호스트가 만들어, 진입 리다이렉트와 Editor 화면(IME 통로 필드 결선 · 재획득 · 양보 집계)이 같은 인스턴스를 쓴다(§18.1 · §18.5) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorFocusEntry.kt:EditorFocusEntry` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorFocusEntry.kt:rememberEditorFocusEntry` |
 | 스크롤 보유 탭 | §19.1 계약을 만족하는 탭 — 콘텐츠 루트 `Column` 이 `verticalScroll` 조상을 보유한다. 현행 4탭 전건이 이에 해당하고, 신설 탭의 기본값도 이 쪽이다 | §19.4 정의처의 스크롤 보유 탭 소스 집합 |
 | 무스크롤 탭 | 위 계약을 만족하지 않는 탭 — 우주에서 스크롤 보유 탭을 뺀 여집합이며 현재 공집합이다. 콘텐츠가 패널 세로 예산을 넘으면 압착·클립되므로, 이 탭에만 성립하는 판정(세로 예산 초과 부기 등)은 대상이 비어 도달 불가 상태다 | §19.4 정의처의 무스크롤 탭 소스 집합 |
 | carrier (Run) | `text = ""` 인 `Run` 으로서 빈 문단의 문자 서식 운반체. Domain Model 상 특별 타입이 아니다 | `app/src/main/java/com/starpiece/docunote/domain/document/model/Run.kt` |
@@ -4157,6 +4172,7 @@ Compose 의 `BasicTextField` 는 recomposition 시점에 자신의 `EditingBuffe
 - **여백은 본문을 가로 · 세로 각각 20 mm 이상 남기도록 접힌다** — 페이지 설정 UI 가 발행하는 모든 값 (용지 프리셋 · 폭 · 높이 2 필드 · 방향 전치 · 여백 프리셋 · 여백 4 면) 이 이 조건을 만족한다. 편집한 면이 먼저 흡수하고 (반대 면은 움직이지 않는다), 그래도 넘는 축은 양면을 같은 값으로 접는다. 여백 mm 필드에 직접 입력하는 값에는 절대 상한 100 mm 가 함께 걸린다 — 편집한 면에만 적용되며, 로드 값이나 프리셋 · 치수 변경이 정규화를 거쳐 발행하는 값에는 이 상한이 개입하지 않는다. 치수가 20 mm 에 못 미치는 축 (로드로만 도달) 에서는 그 축 여백이 0 으로 수렴하며, 치수는 여백 편집으로 바뀌지 않는다. **이 보장은 UI 발행 경계의 것이다** — 모델과 로드 경로는 여백 합 < 치수 (`I-P2`) 만 요구하므로 범위 밖 치수 · 본문 20 mm 미만인 문서도 그대로 열려 실치수 · 실여백으로 표시되고, 그 값을 편집하는 순간에만 접힌다. 편집 없는 focus 이탈은 commit 트리거 규약대로 아무것도 발행하지 않아 접기도 일어나지 않는 반면, **이미 선택된 방향 세그먼트를 다시 누르는 조작은 값이 같더라도 발행 경로**여서 이 접기가 적용된다 (§26.3).
 - **단위 표기는 섹션 라벨이 진다** — 용지 크기 · 여백 두 섹션의 라벨이 `"용지 크기 (mm)"` · `"여백 (mm)"` 로 단위를 말하고, mm 필드 자체는 접미사 · 후행 슬롯을 갖지 않는다(필드 라벨은 `"폭"` · `"높이"` · `"상단"` · `"하단"` · `"좌측"` · `"우측"`). 라벨은 섹션 단위라 프리셋이 표시 중이어서 그 섹션에 mm 필드가 없을 때도 "(mm)" 는 남는다. 필드 문면의 표시 보장 범위: 화면 입력으로 도달하는 표시 전건(4 자 이하 — 예 `"100"` · `"1500"`)과 비정수 저장값의 4 자 표시(예 `"12.7"`)는 기기 글꼴 배율 2.0 까지, 로드 값으로만 도달하는 5 ~ 6 자 표시(예 `"4166.7"`)는 배율 1.3 까지 필드 폭 안에 든다(글꼴 advance 폭 예산 모델 기준).
 - **입력은 정수 mm, 표시는 저장값 실값이다** — 입력 필터는 정수 문자열(빈 문자열 포함)만 받으므로 화면 입력으로 도달하는 값은 정수 mm 뿐이고, 저장값이 비정수인 필드(범위 밖 로드 문서의 실치수 · 비정수 카탈로그값을 가진 여백 프리셋 · 본문 하한 접힘값)는 소수 1 자리로 실값을 그대로 보인다 — 표시를 위해 값을 반올림하지 않으며, 편집 없는 focus 이탈은 소수 표시값을 건드리지 않는다. 소수 표시값을 편집하면 첫 편집에서 소수부가 떨어져(소수점 앞 정수부만 남는다) 정수 입력으로 이어지고, 정수 표시값에 소수점을 넣는 편집은 거부되어 필드가 그대로다. 소프트 키보드에는 정수 입력 힌트를 준다.
+- **붙여넣기는 되돌아가지 않는다** — mm 필드의 텍스트는 붙여넣기(하드웨어 Ctrl+V · 텍스트 메뉴) · 잘라내기 · 필드 되돌리기 · IME 입력이 함께 편집하는 한 상태다. 그래서 붙여넣은 직후 IME 의 편집 명령(조합 확정 등)이 와도 붙여넣기 전 텍스트로 되돌아가지 않고, 이어지는 확정은 붙여넣은 값을 확정한다. 붙여넣은 문자열도 같은 입력 필터를 지나 위 정수 입력 규칙(소수 표시값에서 벗어나는 첫 편집의 절사 포함)을 그대로 따르므로, 숫자가 아닌 문자열은 통째로 거부된다. 결정 근거는 [ADR-0197](/Docs/Decisions/ADR-0197-레거시텍스트필드의상태기반예방전환과붙여넣기되울림종결) 가 소유한다.
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:LayoutTab` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:PageSizeDropdown` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:PageSizeInputFields` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:MmTextField` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:withContentFloor` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:MIN_CONTENT_EXTENT_EMU` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:MIN_PAGE_DIMENSION_EMU` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:MAX_PAGE_DIMENSION_EMU` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:clampPageDimensionEmu` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:dimensionLabel` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/PageSizePreset.kt:PageSizePreset` · `app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt:withPageSize` · `app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt:clampedTo` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ToolbarPanel.kt:ToolbarPanel`
 

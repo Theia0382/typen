@@ -203,6 +203,7 @@ sequenceDiagram
 | PDF 출력 포트 `PdfExporter.export` · PDF 확장자 · MIME 상수 | [Export Spec](/Docs/Specs/export/docunote-export-spec) §2.1 | `app/src/main/java/com/starpiece/docunote/domain/export/PdfExporter.kt:export` · `app/src/main/java/com/starpiece/docunote/presentation/export/PdfFormat.kt:PdfFormat` |
 | 썸네일 격리 렌더 — 렌더 진입 `renderViewport` · 재-layout `layoutDocument` · 폰트 해석 · 이미지 바이트 조회 | [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §6.3 · §12.3 · [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) · [Image Spec](/Docs/Specs/image/docunote-image-spec) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipeline.kt:renderViewport` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:layoutDocument` · `app/src/main/java/com/starpiece/docunote/presentation/layout/FontResolver.kt:FontResolver` · `app/src/main/java/com/starpiece/docunote/domain/image/ImageByteSourceResolver.kt:ImageByteSourceResolver` |
 | 표시 서식 유틸 — 파일 크기 표기 · 저장 제안 파일명 · Import 실패 문면 | [UI 조립 Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) §8 | `app/src/main/java/com/starpiece/docunote/presentation/util/FileSizeFormatter.kt:formatFileSize` · `app/src/main/java/com/starpiece/docunote/presentation/util/DisplayNameSanitizer.kt:sanitizeForFileName` · `app/src/main/java/com/starpiece/docunote/presentation/util/ImportFailureMessages.kt:importFailureMessage` |
+| 상태 기반 외곽선 텍스트 필드 `OutlinedStateTextField` — 이름 변경 대화상자 입력(§11.5) | [UI 조립 Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) §2.1 | `app/src/main/java/com/starpiece/docunote/presentation/compose/components/OutlinedStateTextField.kt:OutlinedStateTextField` |
 | 앱 수명 코루틴 스코프 · 캐시 디렉터리 · 배선 | [Foundation Spec](/Docs/Specs/foundation/docunote-foundation-spec) §2.3 · §3 | `app/src/main/java/com/starpiece/docunote/di/DataModule.kt` · `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt` |
 | 뷰포트 앵커 값 타입 `ViewportAnchor` 와 그 구성 값 — 페이지 식별자 `PageId` · page-local 점 `PointEMU` | 값 타입의 의미는 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §24(코드는 Layout 의 `domain/layout`), 구성 값은 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.12 · §3.13 | `app/src/main/java/com/starpiece/docunote/domain/layout/ViewportAnchor.kt:ViewportAnchor` · `app/src/main/java/com/starpiece/docunote/domain/document/model/Identifiers.kt:PageId` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/PointEMU.kt:PointEMU` |
 | 로깅 포트 `Logger` — 뷰포트 앵커 보유자가 흡수한 예외를 남긴다 | [Foundation Spec](/Docs/Specs/foundation/docunote-foundation-spec) §2.1 · §5.1 | `app/src/main/java/com/starpiece/docunote/domain/common/logging/Logger.kt:Logger` |
@@ -708,6 +709,7 @@ Library destination 의 행동 계약이다. 화면이 라우트에 붙는 자�
 - 입력의 앞뒤 공백을 뗀 값이 비면 오류 표시와 함께 "이름을 입력해 주세요" 를 보이고 확인을 끈다.
 - 앞뒤 공백을 뗀 값이 현재 표시명(앞뒤 공백을 뗀 값)과 같아도 확인을 끈다.
 - 확인은 앞뒤 공백을 뗀 값을 넘긴다. 취소 · 바깥 탭은 닫기만 한다.
+- 붙여넣기는 되돌아가지 않는다 — 입력의 텍스트는 붙여넣기(하드웨어 Ctrl+V · 텍스트 메뉴) · 잘라내기 · 되돌리기 · IME 입력(한글 조합 포함)이 함께 편집하는 한 상태라, 붙여넣은 직후 IME 의 편집 명령(조합 확정 등)이 와도 붙여넣기 전 이름으로 돌아가지 않는다. 결정 근거는 [ADR-0197](/Docs/Decisions/ADR-0197-레거시텍스트필드의상태기반예방전환과붙여넣기되울림종결) 가 소유한다.
 
 **삭제 확인** — 제목 "문서 삭제", 본문 `"{표시명}" 을(를) 삭제하시겠습니까?` 와 다음 줄 "이 작업은 되돌릴 수 없습니다.", 확인 "삭제"(오류 색) · 취소 "취소". 취소 · 바깥 탭은 닫기만 한다.
 
@@ -780,6 +782,7 @@ Library destination 의 행동 계약이다. 화면이 라우트에 붙는 자�
 | [ADR-0190](/Docs/Decisions/ADR-0190-원자쓰기의공간부족을실제쓰기실패로판별) | 원자 쓰기의 공간 부족을 실제 쓰기 실패로 판별 | Import 의 라이브러리 쓰기 실패가 원자 쓰기의 분류(문서 I/O · 저장 공간 부족)로 나간다(§7.3) |
 | [ADR-0191](/Docs/Decisions/ADR-0191-Library변경연산의영속구간취소면역) | Library 변경 연산의 영속 구간 취소 면역 | 생성 · 이름 변경 · 삭제 · Import 의 첫 영속 쓰기부터 인덱스 저장까지의 취소 면역과 쓰기 전 취소의 무기록(LIB-INV13 · §2.3 · §10.4) |
 | [ADR-0194](/Docs/Decisions/ADR-0194-composition범위코루틴결과의메인스레드반영규약) | composition 범위 코루틴 결과의 메인 스레드 반영 규약 | Library 화면 · 카드의 composition 범위 코루틴(목록 수집 · 썸네일 확보 · 생성 · 이름 변경 · 삭제 · Import · 내보내기)이 기다린 결과를 메인 스레드에서 반영한다 — 규칙의 정본은 [UI 조립 Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) UI-INV7 이고, 본 문서 §11.2 · §11.3 · §11.4 · §11.6 은 수집 방식 · 연산을 시작하는 스레드와 IO 구간만 적는다 |
+| [ADR-0197](/Docs/Decisions/ADR-0197-레거시텍스트필드의상태기반예방전환과붙여넣기되울림종결) | 레거시 텍스트 필드의 상태 기반 예방 전환과 붙여넣기 되울림 종결 | 이름 변경 대화상자 입력의 붙여넣기 비되울림(§11.5) — 입력을 상태 기반 필드로 바꿔 붙여넣기와 IME 명령이 한 상태를 편집하게 한다 |
 
 ---
 

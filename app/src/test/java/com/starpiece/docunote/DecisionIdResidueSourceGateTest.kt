@@ -144,7 +144,7 @@ class DecisionIdResidueSourceGateTest {
         /**
          * 등재 이슈별 `git diff --name-status --diff-filter=A <이슈 기점>..HEAD -- app/src` 재실행 결과의
          * 누적(신설 파일 전량, 이 게이트 자신 포함) — 기점 b464d1ba 분과 기점 3eb08463 분, 기점
-         * c039602d 분, 기점 57286724 분, 기점 dd2849c8 분, 그리고 기점 a6ca1873 분.
+         * c039602d 분, 기점 57286724 분, 기점 dd2849c8 분, 기점 a6ca1873 분, 그리고 기점 3f3e983a8 분.
          */
         private val NEWLY_CREATED_FILES = listOf(
             "src/main/java/com/starpiece/docunote/domain/editor/PageTextSelection.kt",
@@ -252,6 +252,14 @@ class DecisionIdResidueSourceGateTest {
             "src/test/java/com/starpiece/docunote/domain/document/model/PageElementKindTripwireTest.kt",
             "src/test/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinatorRealInputConnectionComposingTest.kt",
             "src/test/java/com/starpiece/docunote/presentation/compose/util/ImeModelObservationFixtures.kt",
+            "src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorFocusEntryGuardTest.kt",
+            "src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorFocusEntryTargetTest.kt",
+            "src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorFocusEntry.kt",
+            "src/test/java/com/starpiece/docunote/presentation/compose/toolbar/MmFieldPasteEchoGuardTest.kt",
+            "src/test/java/com/starpiece/docunote/presentation/compose/screens/library/dialogs/RenameDialogPasteEchoGuardTest.kt",
+            "src/main/java/com/starpiece/docunote/presentation/compose/components/OutlinedStateTextField.kt",
+            "src/test/java/com/starpiece/docunote/presentation/compose/components/OutlinedStateTextFieldGeometryTest.kt",
+            "src/test/java/com/starpiece/docunote/presentation/compose/toolbar/MmFieldSelectionNoTruncationGuardTest.kt",
         )
 
         private val STRING_LITERAL_REGEX = Regex("\"(?:[^\"\\\\]|\\\\.)*\"")

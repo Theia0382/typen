@@ -635,9 +635,16 @@ private fun EditorContent(
         { contentInsets.getBottom(density) - baseInsets.getBottom(density) }
     }
 
+    // 편집 창 focus 진입 홀더 — IME 기본 focus 소유자의 요청자와 편집형 양보 카운터. 앱 바(topBar)는
+    //   편집 화면 밖이라, 둘을 함께 감싸는 이 Scaffold 에 진입 리다이렉트를 걸고 같은 홀더를 편집
+    //   화면에 넘긴다 — 하드웨어 키로 터치 모드를 벗어난 뒤 편집형 필드가 focus 를 비워도 빈 focus
+    //   의 첫 배정이 앱 바 버튼이 아니라 IME 기본 소유자로 간다. 이 Scaffold 와 편집 화면의 IME
+    //   통로 필드는 로드 성공 뒤에만 함께 합성된다(리다이렉트의 요청자 부착 전제).
+    val focusEntry = rememberEditorFocusEntry()
+
     // 11. Scaffold + EditorAppBar + EditorScreen
     Scaffold(
-        modifier = modifier,
+        modifier = modifier.editorFocusEntryRedirect(focusEntry),
         contentWindowInsets = contentInsets,
         topBar = {
             EditorAppBar(
@@ -685,6 +692,7 @@ private fun EditorContent(
                 .consumeWindowInsets(padding),
             editorViewModel = editorViewModel,
             editorDependencies = editorDeps,
+            focusEntry = focusEntry,
             onCutAction = { clipboardHost.cut(editorViewModel) },
             onCopyAction = { clipboardHost.copy(editorViewModel) },
             onPasteAction = { clipboardHost.paste(editorViewModel) },

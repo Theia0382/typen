@@ -167,7 +167,7 @@ sequenceDiagram
 
 ### 2.1 Inbound — 제공하는 API [계약]
 
-모듈 밖 소비자는 플랫폼(매니페스트가 지목하는 Activity)과 테스트 하네스(화면 Composable 을 직접 호스팅하고 두 seam 을 대역으로 provide 한다)다.
+모듈 밖 소비자는 플랫폼(매니페스트가 지목하는 Activity), 테스트 하네스(화면 Composable 을 직접 호스팅하고 두 seam 을 대역으로 provide 한다), Library 화면(표시 서식 유틸 · 상태 기반 외곽선 텍스트 필드 — [Library Spec](/Docs/Specs/library/docunote-library-spec) §2.2)이다.
 
 | API | 계약 요약 | 코드 대응 |
 |---|---|---|
@@ -179,6 +179,7 @@ sequenceDiagram
 | `LocalUptimeClock` | 포인터 이벤트와 같은 시각축의 "지금" 을 읽는 시계 seam — 기본값은 시스템 uptime 시계이고, Compose 테스트 하네스가 가상 시계로 덮는다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/UptimeClock.kt:LocalUptimeClock` |
 | `DocunoteTheme(darkTheme, dynamicColor, content)` | 앱의 Material 테마 — 색 체계 · chrome 타이포그래피 · 모양(§7) | `app/src/main/java/com/starpiece/docunote/presentation/compose/theme/Theme.kt:DocunoteTheme` |
 | 표시 서식 유틸 `formatFileSize` · `sanitizeForFileName` · `importFailureMessage` · `normalizeClipboardLineBreaks` | 파일 크기 표기 · 저장 제안 파일명 · Import 실패 문면 · 클립보드 개행 정규화(§8) | `app/src/main/java/com/starpiece/docunote/presentation/util/FileSizeFormatter.kt:formatFileSize` · `app/src/main/java/com/starpiece/docunote/presentation/util/DisplayNameSanitizer.kt:sanitizeForFileName` · `app/src/main/java/com/starpiece/docunote/presentation/util/ImportFailureMessages.kt:importFailureMessage` · `app/src/main/java/com/starpiece/docunote/presentation/util/ClipboardTextNormalizer.kt:normalizeClipboardLineBreaks` |
+| `OutlinedStateTextField(state, label, modifier, inputTransformation, keyboardOptions, onKeyboardAction, isError, errorMessage, prefix)` | 상태 기반 한 줄 외곽선 텍스트 필드 — 텍스트 상태 객체를 받아 Material 3 외곽선 필드와 같은 외형으로 그리고, 붙여넣기 · IME · 하드웨어 키가 한 상태를 편집해 붙여넣기 직후 IME 편집 명령이 이전 텍스트를 되울리지 않는다. 오류면 `errorMessage` 를 보조 문구 · 오류 의미 속성으로 단다(§21) | `app/src/main/java/com/starpiece/docunote/presentation/compose/components/OutlinedStateTextField.kt:OutlinedStateTextField` |
 
 ### 2.2 Outbound — 의존하는 타 모듈 API [계약]
 
@@ -524,6 +525,7 @@ Editor destination 은 편집 진입 호스트 하나로 들어온다. 호스트
 | 되돌리기 가용 | 편집 ViewModel 의 되돌리기 · 다시 실행 가용 상태를 구독해 앱 바에 하향한다 | — |
 | PDF 내보내기 | 문서 선택기(생성, PDF MIME)로 저장 위치를 받으면 그 시점의 편집 문서를 PDF 출력 포트로 내보내고 결과를 Toast 로 알린다(§18.3). 출력 스트림을 열고 닫는 일은 호스트의 composition 코루틴 스코프(메인)에서, 출력 자체는 포트가 IO 에서 수행한다. 제안 파일명은 표시명을 `sanitizeForFileName` 으로 정리한 뒤 `.pdf` 를 붙인다 | [Export Spec](/Docs/Specs/export/docunote-export-spec) §2.1 · §5 |
 | 클립보드 host | `LocalTextClipboardHost` 를 읽어 다섯 동작을 편집 ViewModel 과 묶은 콜백으로 Editor 화면에 넘긴다(§4.5 · UI-INV6) | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §24.4 |
+| 편집 창 focus 진입 | focus 진입 홀더(IME 기본 focus 소유자 요청자 · 편집형 양보 카운터)를 만들어 앱 바와 Editor 화면을 감싸는 Scaffold 에 진입 리다이렉트를 걸고, 같은 홀더를 Editor 화면에 기본값 없이 넘긴다 — Compose focus 가 빈 상태의 첫 진입이 양보가 없으면 IME 기본 소유자로, 양보가 있으면 취소된다 | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.1 |
 | 최근 사용 색 | 앱 수명 보유자의 목록을 수명 인지 수집해 Editor 화면에 내리고, 기록 콜백으로 보유자의 기록 진입을 넘긴다 | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §29.6 |
 | 뷰포트 앵커 | 로드 결과의 앵커를 Editor 화면에 초기 배치 입력(`initialViewportAnchor`)으로 내리고, 콘텐츠 캔버스의 이탈 캡처 판정 통지(`onViewportAnchorCaptured` — 앵커면 기록, 없음이면 지움, 유지 판정은 통지가 없다)를 항목 id 와 함께 뷰포트 앵커 보유자의 `record` 로 넘긴다. Editor 화면은 두 값을 기본값 없이 받아 콘텐츠 캔버스(`restoreAnchor` · `onViewportAnchorCaptured`)로 그대로 중계할 뿐 상태를 보유하지 않는다. 문서 편집 명령이 아니다 — `dispatch` 를 거치지 않으며 Undo 이력 · 자동 저장 변경 판정과 무관하다 | [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §24 · [Library Spec](/Docs/Specs/library/docunote-library-spec) §15 |
 
@@ -540,7 +542,7 @@ Editor destination 은 편집 진입 호스트 하나로 들어온다. 호스트
 ```text
 EditorScreenHost
 └─ EditorContent            편집 스코프 · 편집 ViewModel · 호스트 효과 (§9)
-   └─ Scaffold              상단 = 앱 바 · Snackbar = 저장 실패 host · 콘텐츠 인셋 = 시스템 바 ∪ IME (§10.3)
+   └─ Scaffold              상단 = 앱 바 · Snackbar = 저장 실패 host · 콘텐츠 인셋 = 시스템 바 ∪ IME (§10.3) · focus 진입 그룹 (§9.5 · §13.2)
       └─ EditorScreen       보조 ViewModel 3종 · element 조작 묶음 · IME coordinator · 명령 허브 (§11~§13)
          └─ Scaffold        Snackbar = 명령 결과 host
             └─ Box          키 인터셉터 — Row 와 IME 통로 필드의 공통 조상 (§10.2)
@@ -589,7 +591,8 @@ Editor 화면은 손글씨 · 도형 · 이미지 ViewModel 을 `koinViewModel` 
 | 저장 · 복원 상태(`rememberSaveable`) | Editor 화면 | 입력 모드 · 손가락 펜 · 펜 설정(지우개 필압 반영 포함) · 펜 종류별 색 · 두께 기억 · 여백 프리셋 의도 · 직전 여백 seed owner | 복원 |
 | 〃 | 툴바 패널 | 선택 탭 · 용지 프리셋 의도(owner 페이지 · 용지 치수를 키로 — 둘 중 하나가 바뀌면 초기화) | 복원 |
 | 〃 | 편집 진입 호스트 | 복구 제안 선택(항목 id 키) | 복원 |
-| composition 상태(`remember`) | Editor 화면 | 삭제 확인 표시 · 페이지 점프 요청 · 현재 페이지 id · 현재 페이지 번호 캐시 · IME coordinator(조합 버퍼) · IME focus 요청자 · IME 필드 focus 여부 · IME 세션 활성 · 편집형 양보 카운터 · element 조작 묶음 | 리셋 |
+| composition 상태(`remember`) | Editor 화면 | 삭제 확인 표시 · 페이지 점프 요청 · 현재 페이지 id · 현재 페이지 번호 캐시 · IME coordinator(조합 버퍼) · IME 필드 focus 여부 · IME 세션 활성 · element 조작 묶음 | 리셋 |
+| 〃 | 편집 진입 호스트 | focus 진입 홀더 — IME focus 요청자 · 편집형 양보 카운터(Editor 화면에 넘겨 함께 쓴다, §13.2) | 리셋 |
 | 〃 | 콘텐츠 캔버스 | 뷰포트 변환 · viewport 크기 · 초기 배치 기준 크기 · 초기 배치 commit 기록 · 사용자 변형 래치 · 커서 추종 arming · 포인터 배치 마크 · 선택 드래그 진행 · 되돌림 강조 | 리셋 |
 | 〃 | 입력 어댑터 | tap 사슬 — 포인터 입력 코루틴의 지역 상태라 입력 키가 바뀌어도 리셋된다 | 리셋 |
 | Koin 편집 스코프 | 편집 진입 호스트 | 스코프 공유 의존(재-layout 문서 · LayoutEngine · 렌더 스택 · 좌표 해석기 · 렌더러) | 새 스코프 |
@@ -598,7 +601,7 @@ Editor 화면은 손글씨 · 도형 · 이미지 ViewModel 을 `koinViewModel` 
 - IME 조합 버퍼의 단일 소유자는 IME coordinator 이고([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §2.3.3 · §25), coordinator 는 Editor 화면 composition 수명이다. IME 세션은 새 composition 마다 비활성으로 시작한다([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.8).
 - 페이지 점프 요청과 현재 페이지 id 는 문서 id 가 바뀌면 비운다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:InputModeSaver` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:PenConfigSaver` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:transformState` · `app/src/main/java/com/starpiece/docunote/application/library/ViewportAnchorController.kt:ViewportAnchorController` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ToolbarPanel.kt:ToolbarPanel` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/InkPreviewLayer.kt:InkPreviewLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:TapChain`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:InputModeSaver` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:PenConfigSaver` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:transformState` · `app/src/main/java/com/starpiece/docunote/application/library/ViewportAnchorController.kt:ViewportAnchorController` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ToolbarPanel.kt:ToolbarPanel` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/InkPreviewLayer.kt:InkPreviewLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:TapChain` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorFocusEntry.kt:rememberEditorFocusEntry`
 
 ### 11.2 하향과 상향 [계약]
 
@@ -713,10 +716,11 @@ coordinator 가 composition 수명이므로 Activity 재생성에서 조합 버�
 
 - 첫 합성에서 IME 통로 필드에 focus 를 요청한다.
 - 재획득 효과는 필드가 focus 를 잃었고 편집형 양보 카운터가 0 이면 다시 요청한다([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.1 · [ADR-0022](/Docs/Decisions/ADR-0022-Editor기본focus재획득의편집형양보조건화)).
-- 편집형 양보 카운터는 Editor 화면이 보유하고, 툴바 패널의 양보 신호 콜백으로 여백 · 용지 mm 필드(focus 실전이형)와 색상 팔레트 모달 창(열린 동안 내내 — 컴포지션 수명형)의 양보를 받는다([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.2). 색상 팔레트 모달 창이 열린 동안 키 · IME 는 그 창이 받는다 — Activity window 의 키 라우팅 전제의 명시 예외다([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.3 · §18.9).
+- 편집형 양보 카운터는 편집 진입 호스트의 focus 진입 홀더에 있고(Editor 화면이 같은 홀더를 받아 쓴다), 툴바 패널의 양보 신호 콜백으로 여백 · 용지 mm 필드(focus 실전이형)와 색상 팔레트 모달 창(열린 동안 내내 — 컴포지션 수명형)의 양보를 받는다([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.2). 색상 팔레트 모달 창이 열린 동안 키 · IME 는 그 창이 받는다 — Activity window 의 키 라우팅 전제의 명시 예외다([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.3 · §18.9).
 - IME 세션 활성 전이 효과가 활성이 composition 에 반영된 뒤 필드에 focus 를 요청한다([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.3 · [ADR-0118](/Docs/Decisions/ADR-0118-IME세션활성전이의지연focus요청과편집재개tap의서식의도보존)).
+- 편집 진입 호스트의 Scaffold(앱 바 + Editor 화면)는 focus 그룹이다. Compose focus 가 빈 상태의 첫 진입을 재획득과 같은 판정식으로 배정한다 — 양보가 없으면 IME 통로 필드로 그 자리에서, 양보가 있으면 진입을 취소한다. 하드웨어 키로 터치 모드를 벗어난 뒤 편집형 필드가 focus 를 비울 때 앱 바 버튼이 focus 를 받지 않게 한다([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.1 · [ADR-0196](/Docs/Decisions/ADR-0196-편집창focus진입의IME기본소유자리다이렉트)).
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:ImeFocusReclaimEffect` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:shouldReclaimImeFocus` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/EditableFocusClaimState.kt:EditableFocusClaimState` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/EditableFocusClaimModifier.kt:editableFocusClaim` · `:EditableFocusClaimHold`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:ImeFocusReclaimEffect` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:shouldReclaimImeFocus` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/EditableFocusClaimState.kt:EditableFocusClaimState` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/EditableFocusClaimModifier.kt:editableFocusClaim` · `:EditableFocusClaimHold` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorFocusEntry.kt:EditorFocusEntry` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorFocusEntry.kt:editorFocusEntryRedirect`
 
 ### 13.3 IME 세션 상태와 트리거 결선 [계약]
 
@@ -948,7 +952,7 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | INSERT | 도형 도구 · 도형 스타일 · 이미지 스타일(이미지 선택 중에는 이미지 섹션으로 전환 — crop 토글 포함) · 이미지 삽입 · 새 페이지 · 페이지 삭제(삭제 가능 여부로 활성) · 순서 조정(선택 element 가 있을 때만 섹션 표시) · 최근 사용 색 목록 · 기록 콜백 · 편집형 양보 | 도형 · 이미지 · 페이지 · 순서 허브(§12.2) · 최근 사용 색은 호스트 파라미터 통과([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §29.6) |
 | LAYOUT | 표시 페이지 설정(방향 · 용지 · 여백) · 용지 프리셋 의도 · 여백 프리셋 의도 · 편집형 양보 | 페이지 설정 허브(§12.2) · 의도 채널(§17.3) |
 
-편집형 양보 신호는 네 탭 모두 같은 콜백으로 Editor 화면의 양보 카운터에 모인다(§13.2).
+편집형 양보 신호는 네 탭 모두 같은 콜백으로 Editor 화면이 받은 양보 카운터(편집 진입 호스트의 focus 진입 홀더)에 모인다(§13.2).
 
 스포이드 그림 provider(진입 순간의 viewport 로 효과 없는 문서 그림과 고를 영역을 만드는 공급자 — [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.9)는 콘텐츠 캔버스가 합성 진입 시 등록하고 이탈 시 null 로 해제하는 통지로 Editor 화면에 오른다. Editor 화면은 그 provider 를 상태 한 칸에 보유해 툴바 패널 → HOME · DRAW · INSERT → 팔레트 다섯 곳(HOME 글자 색 · DRAW 펜 색 · INSERT 선 색 · 채우기 색, 그리고 INSERT 안 이미지 테두리 섹션을 한 번 더 거친 이미지 테두리 색)으로 그대로 내린다 — 값은 만들지 않고 중계만 한다. 하향 파라미터는 모두 기본값 null 이고, null 이면 팔레트에 "스포이드" 항목이 뜨지 않는다. provider 는 부를 때마다 새 그림을 만들고(그림 해제는 팔레트가 한다) main 스레드의 입력 처리에서 동기로 불린다.
 
@@ -1117,6 +1121,8 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | [ADR-0192](/Docs/Decisions/ADR-0192-IME조합갱신의단일대체명령과조합중서식변경의조합구간즉시적용) | IME 조합 갱신의 단일 대체 명령과 조합 중 서식 변경의 조합 구간 즉시 적용 | 서식 · 크기 · 색 허브의 조합 구간 라우팅(§12.2) · 툴바 서식의 조합 구간 적용 결선(§13.4) |
 | [ADR-0193](/Docs/Decisions/ADR-0193-IME조합구간표지의화면전용레이어와caret동형밑줄) | IME 조합 구간 표지의 화면 전용 레이어와 caret 동형 밑줄 | §14.2 의 Z=2.95 조합 구간 표지 레이어 행 · §13.1 조합 범위 도출 행 · §16.1 위치 환산 행의 근거 — 표지는 콘텐츠 캔버스의 화면 전용 레이어이고 조합 범위는 coordinator 의 읽기 전용 질의가 정한다 |
 | [ADR-0194](/Docs/Decisions/ADR-0194-composition범위코루틴결과의메인스레드반영규약) | composition 범위 코루틴 결과의 메인 스레드 반영 규약 | UI-INV7(§3) — 결과 반영 스레드를 호출자 문맥의 디스패처와 무관하게 코드로 성립시키는 근거와, 공용 함수 하나 · 흐름 수집 문맥 지정이라는 형태 |
+| [ADR-0196](/Docs/Decisions/ADR-0196-편집창focus진입의IME기본소유자리다이렉트) | 편집 창 focus 진입의 IME 기본 소유자 리다이렉트 | 편집 진입 호스트의 focus 진입 결선(§9.5) · 컴포지션 트리의 focus 진입 그룹(§10.1) · focus 진입 홀더의 보유(§11.1) · focus 결선의 진입 리다이렉트 항(§13.2) |
+| [ADR-0197](/Docs/Decisions/ADR-0197-레거시텍스트필드의상태기반예방전환과붙여넣기되울림종결) | 레거시 텍스트 필드의 상태 기반 예방 전환과 붙여넣기 되울림 종결 | 공용 컴포넌트 위치의 상태 기반 외곽선 텍스트 필드 — LAYOUT 탭 mm 필드 · 색상 코드 칸 · 이름 변경 입력이 외곽선 결선 하나를 공유한다(§21). 각 칸의 행동 계약은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §26.4 · §18.9 · [Library Spec](/Docs/Specs/library/docunote-library-spec) §11.5 |
 
 ---
 
@@ -1133,10 +1139,10 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | Editor destination 진입 호스트 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt` |
 | Library destination 화면 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/library/LibraryScreen.kt` |
 | Editor 화면 전용 메뉴 골격 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/` |
-| 일시 모드 공용 안내 배너 (이미지 배치 모드 · 스포이드 카드) | `app/src/main/java/com/starpiece/docunote/presentation/compose/components/` |
+| 일시 모드 공용 안내 배너 (이미지 배치 모드 · 스포이드 카드) · 상태 기반 외곽선 텍스트 필드 (LAYOUT 탭 mm 필드 · 색상 코드 칸 · 이름 변경 입력) | `app/src/main/java/com/starpiece/docunote/presentation/compose/components/` |
 | Editor 화면 (컴포지션 루트 · 명령 허브 · 키 라우팅) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt` |
 | 콘텐츠 캔버스 (뷰포트 변환 · 레이어 스택 · 메뉴 anchor) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ContentCanvasNodeExtentBudget.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/RevealGeometryResolver.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/CurrentPageIndexMapping.kt` |
-| 편집 진입 호스트 부속 (생명주기 효과 · 저장 실패 표출 · 앱 바 · 대화상자) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/` |
+| 편집 진입 호스트 부속 (생명주기 효과 · 저장 실패 표출 · 앱 바 · 대화상자 · focus 진입 홀더 · 진입 리다이렉트) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/` |
 | 시각 레이어 · 입력 어댑터 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/` |
 | 화면 모델 (메뉴 항목 · anchor · 핸들 기하 · chrome 규격 · 라우터) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/` |
 | 툴바 패널 · 탭 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ToolbarPanel.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/HomeTab.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/DrawTab.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/InsertTab.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ColorButton.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/TextColors.kt` |

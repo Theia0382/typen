@@ -83,9 +83,11 @@ import org.robolectric.annotation.Config
  *
  * # 자동 게이트 범위와 한계
  *
- * 본 테스트는 production `EditorScreen`([ImeFocusReclaimEffect]·[rememberEditableFocusClaimState]
- * host + `LaunchedEffect(Unit)` first-composition 요청 + `.onFocusChanged` → imeHasFocus →
- * 조건부 재획득) focus 배선을 손으로 재선언한 **구조 미러**이지 실 `EditorScreen` 노드가 아니다.
+ * 본 테스트는 production `EditorScreen`([ImeFocusReclaimEffect] + 편집형 양보 카운터 — 실 화면은
+ * 호스트의 진입 홀더가 만든 인스턴스를 받고, 이 미러는 [rememberEditableFocusClaimState] 로 만든다 —
+ * + `LaunchedEffect(Unit)` first-composition 요청 + `.onFocusChanged` → imeHasFocus → 조건부
+ * 재획득) focus 배선을 손으로 재선언한 **구조 미러**이지 실 `EditorScreen` 노드가 아니다. 호스트의
+ * 빈 focus 진입 리다이렉트는 이 미러에 없다 — 실 호스트는 `EditorFocusEntryGuardTest` 가 판정한다.
  * 재획득 결선·판정 함수 자체는 production 심볼을 그대로 host 하므로 판정 로직의 replica
  * drift 는 없으나, production `EditorScreen` 트리 자체의 구조 배선(Row 가 실제로 focus 에
  * 미참여하는지 등)은 본 미러가 포착하지 못하고, 실기기 manual(M-4) + 자매

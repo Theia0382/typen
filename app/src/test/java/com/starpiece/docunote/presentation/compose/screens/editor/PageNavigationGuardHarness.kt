@@ -553,12 +553,15 @@ internal object PageNavigationGuardHarness {
      * 함께 성립하도록 고정한다 — `clipboardHost` 는 위치 인자로 넘기는 호출부
      * (`TextContextMenuEndToEndGuardTest`)가 있어 2번째여야 하고, `viewCapture` 는 trailing lambda
      * 로 넘기는 호출부(`CaretFollowScrollGuardTest` L14)가 있어 마지막이어야 한다 — `lifecycleOwner`
-     * 는 그 사이 3번째에 둔다.
+     * 는 그 사이 3번째, `onNavigateUp` 은 4번째에 둔다.
+     * @param onNavigateUp [EditorScreenHost] 의 위로 이동 콜백(기본 무동작 — 기존 호출부는 무변경).
+     *   편집 화면 이탈(앱 바 뒤로가기 등)의 발생 횟수를 관측하려는 호출부가 카운터를 넘긴다.
      */
     fun hostEditor(
         composeTestRule: ComposeContentTestRule,
         clipboardHost: TextClipboardHost = FailingTextClipboardHost,
         lifecycleOwner: LifecycleOwner? = null,
+        onNavigateUp: () -> Unit = {},
         viewCapture: ((View) -> Unit)? = null,
     ): ViewModelStore {
         val store = ViewModelStore()
@@ -581,10 +584,10 @@ internal object PageNavigationGuardHarness {
                 ) {
                     if (lifecycleOwner != null) {
                         CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
-                            EditorScreenHost(itemId = ITEM_ID, onNavigateUp = {})
+                            EditorScreenHost(itemId = ITEM_ID, onNavigateUp = onNavigateUp)
                         }
                     } else {
-                        EditorScreenHost(itemId = ITEM_ID, onNavigateUp = {})
+                        EditorScreenHost(itemId = ITEM_ID, onNavigateUp = onNavigateUp)
                     }
                 }
             }
