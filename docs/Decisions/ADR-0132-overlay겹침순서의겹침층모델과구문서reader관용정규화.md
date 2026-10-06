@@ -18,7 +18,7 @@
 
 - `.dnote` wire 문면 "zOrder = 렌더 순서, 작을수록 아래" 가 계속 참이어야 한다 — 같은 파일을 앱 버전에 따라 다른 겹침으로 그리지 않는다(멀티 디바이스 시각 일관성).
 - 층 불변식을 지키는 지점이 적어야 한다 — 리스트를 바꾸는 경로(삽입 · 페이지 간 이동 · 페이지 분할/병합 · 재-layout)가 많고 계속 늘어난다.
-- 편집하지 않은 파일은 앱이 바꾸지 않는다(로드 install 은 clean, [ADR-0126](/Docs/Decisions/ADR-0126-구문서의로드재레이아웃자동흡수와앱내무고지) 선례).
+- 편집하지 않은 파일은 앱이 바꾸지 않는다(로드 install 은 clean, [ADR-0126](/Decisions/ADR-0126-구문서의로드재레이아웃자동흡수와앱내무고지) 선례).
 - 화면 · PDF · 썸네일이 같은 겹침을 내야 한다 — 전이 적용 지점을 매체마다 두면 누락이 매체 간 불일치로 나타난다.
 - 이후 되돌림 대조(identity diff)가 쓰는 인스턴스 identity 를 로드 전이가 흐트러뜨리면 안 된다.
 
@@ -56,10 +56,10 @@
 - (−) 구 문서의 손글씨는 로드 때 새 인스턴스로 1회 재생성된다(점 리스트는 참조 공유 — 비용은 객체 헤더뿐).
 - (−) 조작(drag · resize · 회전 · crop 세션) 중인 도형·이미지와 그리기 중인 도형 미리보기는 합성 캔버스 전체 위 layer 에 그려지므로 그동안만 손글씨 위로 보이고, 놓는 순간 손글씨 아래로 돌아간다 — 합성 분할(손글씨 층 격리 layer)은 도입하지 않는다.
 - (−) 층 규칙이 바뀌면(예: 손글씨 선택 기능이 생겨 특정 획을 다른 층에 둘 때) 층 배정 함수 · 정규화 · 이 ADR 을 함께 개정한다.
-- 순서만 바뀐 되돌림은 element 인스턴스가 모두 같아 identity diff([ADR-0129](/Docs/Decisions/ADR-0129-되돌림지점의산출권위를복원전후문서identitydiff로))의 overlay 대조에 걸리지 않는다 — 대조 항목에 "합성 순서 상이" 갈래를 더해 옮긴 element 로 좁힌다. 이는 ADR-0129 의 확장이며 대체가 아니다(재계산의 인스턴스 보존 · 래퍼 흡수 규칙 불변).
-- 순서 변경은 `EditorCommand` 로만 일어난다([ADR-0012](/Docs/Decisions/ADR-0012-명령dispatchSSoT) 준수). 순서의 정의역은 owner 페이지 하나다([ADR-0010](/Docs/Decisions/ADR-0010-element좌표owner페이지로컬EMU)) — 페이지 간 이동한 element 는 대상 페이지 층 맨 위에 놓인다.
+- 순서만 바뀐 되돌림은 element 인스턴스가 모두 같아 identity diff([ADR-0129](/Decisions/ADR-0129-되돌림지점의산출권위를복원전후문서identitydiff로))의 overlay 대조에 걸리지 않는다 — 대조 항목에 "합성 순서 상이" 갈래를 더해 옮긴 element 로 좁힌다. 이는 ADR-0129 의 확장이며 대체가 아니다(재계산의 인스턴스 보존 · 래퍼 흡수 규칙 불변).
+- 순서 변경은 `EditorCommand` 로만 일어난다([ADR-0012](/Decisions/ADR-0012-명령dispatchSSoT) 준수). 순서의 정의역은 owner 페이지 하나다([ADR-0010](/Decisions/ADR-0010-element좌표owner페이지로컬EMU)) — 페이지 간 이동한 element 는 대상 페이지 층 맨 위에 놓인다.
 
 ## 근거 기록
 
-- Worklog: [Iter01 Investigation 01](/Worklogs/2xx/22x/DOCUNOTE-225/Iter01-Investigation-01-element순서조정조사)(D2 한 칸 선택지) · [Iter01 Investigation 02](/Worklogs/2xx/22x/DOCUNOTE-225/Iter01-Investigation-02-밴드순서모델통합조사) §2.1–§2.5(zOrder 사문 · 렌더/hit 동률 역전 실측 · wire 규정) · §4.2(층 표현 3안) · §4.3(전이 · 적용 지점 후보) · §7(D1 · D5 · C-6 · C-7) · [Iter01 Planning 01](/Worklogs/2xx/22x/DOCUNOTE-225/Iter01-Planning-01-겹침층순서조정설계) §2.1(구조) · §4 P13 · P14(적용 지점 · wire 분류)
-- 관련 결정: [ADR-0126](/Docs/Decisions/ADR-0126-구문서의로드재레이아웃자동흡수와앱내무고지)(무고지 · 자동 재저장 없음 — 준용, 대체 아님) · [ADR-0129](/Docs/Decisions/ADR-0129-되돌림지점의산출권위를복원전후문서identitydiff로)(대조 항목 확장) · [ADR-0133](/Docs/Decisions/ADR-0133-첫선택hit의합성역순과선택가능후보한정)(같은 합성 순서를 쓰는 첫 선택 hit)
+- Worklog: [Iter01 Investigation 01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-225)(D2 한 칸 선택지) · [Iter01 Investigation 02](https://starpiecenet.atlassian.net/browse/DOCUNOTE-225) §2.1–§2.5(zOrder 사문 · 렌더/hit 동률 역전 실측 · wire 규정) · §4.2(층 표현 3안) · §4.3(전이 · 적용 지점 후보) · §7(D1 · D5 · C-6 · C-7) · [Iter01 Planning 01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-225) §2.1(구조) · §4 P13 · P14(적용 지점 · wire 분류)
+- 관련 결정: [ADR-0126](/Decisions/ADR-0126-구문서의로드재레이아웃자동흡수와앱내무고지)(무고지 · 자동 재저장 없음 — 준용, 대체 아님) · [ADR-0129](/Decisions/ADR-0129-되돌림지점의산출권위를복원전후문서identitydiff로)(대조 항목 확장) · [ADR-0133](/Decisions/ADR-0133-첫선택hit의합성역순과선택가능후보한정)(같은 합성 순서를 쓰는 첫 선택 hit)

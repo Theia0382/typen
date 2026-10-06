@@ -38,6 +38,6 @@
 
 ## 근거 기록
 
-- Worklog: [/Worklogs/Archive/202511/19/225508-DOCUNOTE-73-design-architect-DI프레임워크조사보고서](/Worklogs/Archive/202511/19/225508-DOCUNOTE-73-design-architect-DI프레임워크조사보고서) `:13`, `:25-31`, `:35-38`
-- Worklog(runtime 실패 실례): [/Worklogs/Archive/202511/21/131152-DOCUNOTE-92-design-architect-Stage8-앱크래시DI조사](/Worklogs/Archive/202511/21/131152-DOCUNOTE-92-design-architect-Stage8-앱크래시DI조사)
+- Worklog: [/Worklogs/Archive/202511/19/225508-DOCUNOTE-73-design-architect-DI프레임워크조사보고서](https://starpiecenet.atlassian.net/browse/DOCUNOTE-73) `:13`, `:25-31`, `:35-38`
+- Worklog(runtime 실패 실례): [/Worklogs/Archive/202511/21/131152-DOCUNOTE-92-design-architect-Stage8-앱크래시DI조사](https://starpiecenet.atlassian.net/browse/DOCUNOTE-92)
 - `.claude/tech-stack.md` Decision Log #8 (워크스페이스 저장소)

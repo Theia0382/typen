@@ -50,6 +50,6 @@
 
 ## 근거 기록
 
-- Worklog(실측): [/Worklogs/2xx/23x/DOCUNOTE-232/Iter01-Investigation-02-Docs현황전수실측](/Worklogs/2xx/23x/DOCUNOTE-232/Iter01-Investigation-02-Docs현황전수실측), [/Worklogs/2xx/23x/DOCUNOTE-232/Iter01-Investigation-03-문서소비실패실측](/Worklogs/2xx/23x/DOCUNOTE-232/Iter01-Investigation-03-문서소비실패실측) P1·P5·P6·P7
-- Worklog(설계): [/Worklogs/2xx/23x/DOCUNOTE-232/Iter01-Planning-01-문서체계재설계](/Worklogs/2xx/23x/DOCUNOTE-232/Iter01-Planning-01-문서체계재설계)
-- Worklog(사용자 확정): [/Worklogs/2xx/23x/DOCUNOTE-232/Iter01-Planning-02-확정결정기록](/Worklogs/2xx/23x/DOCUNOTE-232/Iter01-Planning-02-확정결정기록) §1 (D1=A)
+- Worklog(실측): [/Worklogs/2xx/23x/DOCUNOTE-232/Iter01-Investigation-02-Docs현황전수실측](https://starpiecenet.atlassian.net/browse/DOCUNOTE-232), [/Worklogs/2xx/23x/DOCUNOTE-232/Iter01-Investigation-03-문서소비실패실측](https://starpiecenet.atlassian.net/browse/DOCUNOTE-232) P1·P5·P6·P7
+- Worklog(설계): [/Worklogs/2xx/23x/DOCUNOTE-232/Iter01-Planning-01-문서체계재설계](https://starpiecenet.atlassian.net/browse/DOCUNOTE-232)
+- Worklog(사용자 확정): [/Worklogs/2xx/23x/DOCUNOTE-232/Iter01-Planning-02-확정결정기록](https://starpiecenet.atlassian.net/browse/DOCUNOTE-232) §1 (D1=A)

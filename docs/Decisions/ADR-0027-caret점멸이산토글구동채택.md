@@ -54,8 +54,8 @@ caret Canvas 와 그 부모에는 자체 합성 layer 가 없어 이 무효화�
 
 ## 근거 기록
 
-- Worklog: [DOCUNOTE-244 Iter01 Investigation](/Worklogs/2xx/24x/DOCUNOTE-244/Iter01-Investigation-01-caret유휴재렌더전파재확증조사) — 무효화 4단 사슬 실측, Compose UI 1.7.3 바이트코드 확증, 대안 4개의 잔여 비용 대조, 점멸 규범 0건 grep 실측
-- Worklog: [DOCUNOTE-244 Iter01 Planning](/Worklogs/2xx/24x/DOCUNOTE-244/Iter01-Planning-01-caret이산토글및광역격리설계) — 채택안의 구동자 설계, 가상시간 idling 프로토타입 실측, 가드 배치
-- Worklog: [DOCUNOTE-219 Iter02 통합 Iteration](/Worklogs/2xx/21x/DOCUNOTE-219/Iter02-Iteration-01-mm필드포커스탈취해소Iteration2실기기통과) — 실기기 계측 원문(SM-X910, 2026-08-12): 유휴 중 Paint 구성 호출 초당 60회, 점멸 주기 버스트 없음, recomposition 동반 없음
+- Worklog: [DOCUNOTE-244 Iter01 Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-244) — 무효화 4단 사슬 실측, Compose UI 1.7.3 바이트코드 확증, 대안 4개의 잔여 비용 대조, 점멸 규범 0건 grep 실측
+- Worklog: [DOCUNOTE-244 Iter01 Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-244) — 채택안의 구동자 설계, 가상시간 idling 프로토타입 실측, 가드 배치
+- Worklog: [DOCUNOTE-219 Iter02 통합 Iteration](https://starpiecenet.atlassian.net/browse/DOCUNOTE-219) — 실기기 계측 원문(SM-X910, 2026-08-12): 유휴 중 Paint 구성 호출 초당 60회, 점멸 주기 버스트 없음, recomposition 동반 없음
 - 도입 커밋 `54b40213` (DOCUNOTE-158) — 연속 크로스페이드가 들어온 지점. 당시 결정 표면은 파일 구성에 한정됐고 점멸 정책을 다루지 않았다
 - 업스트림 대조: Compose Foundation 1.7.3 `TextFieldCursorKt$cursorAnimationSpec$1` — keyframes 스텝 점멸(1f@0–499 / 0f@500–999) 바이트코드 실측

@@ -9,7 +9,7 @@
 | Status | Stable |
 | Editor | android-developer (Claude) |
 | Scope | Domain Model 정적 구조 (클래스 / 시그니처 / invariant / 책임 분배) |
-| Related Specs | [.dnote v2.6](/Docs/Specs/dnote/dnote-format-spec-v2.6) |
+| Related Specs | [.dnote v2.6](/Specs/dnote/dnote-format-spec-v2.6) |
 
 ---
 
@@ -384,7 +384,7 @@ class ImageElement(
 ) : PageElement
 ```
 
-`referenceKey` 형식은 `.dnote` spec 의 명명 규칙을 따릅니다 ([dnote v2.6 §7](/Docs/Specs/dnote/dnote-format-spec-v2.6)).
+`referenceKey` 형식은 `.dnote` spec 의 명명 규칙을 따릅니다 ([dnote v2.6 §7](/Specs/dnote/dnote-format-spec-v2.6)).
 
 ### 3.10 PageSettings
 
@@ -1011,7 +1011,7 @@ EphemeralPage `E` 의 `flowRange` 가 빈 범위 (`(startParaIndex, startCharInP
 
 ### 8.2 관련 명세
 
-- [`.dnote` File Format Specification v2.6](/Docs/Specs/dnote/dnote-format-spec-v2.6) — `referenceKey` 형식, media 파트 명명 규칙
+- [`.dnote` File Format Specification v2.6](/Specs/dnote/dnote-format-spec-v2.6) — `referenceKey` 형식, media 파트 명명 규칙
 
 ---
 

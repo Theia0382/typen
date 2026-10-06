@@ -43,6 +43,6 @@
 
 ## 근거 기록
 
-- Worklog(초판, Gson 채택): [/Worklogs/Archive/202510/07/183613-design-architect-문서관리모듈LLD작성](/Worklogs/Archive/202510/07/183613-design-architect-문서관리모듈LLD작성) `:303-308`
-- Worklog(역전, Kotlinx 전환): [/Worklogs/Archive/202510/14/093422-Claude-문서관리모듈-LLD-v0.2-작성](/Worklogs/Archive/202510/14/093422-Claude-문서관리모듈-LLD-v0.2-작성) `:55`, `:108`, `:201`, `:203`(Gson 코드 미반영 기록)
+- Worklog(초판, Gson 채택): /Worklogs/Archive/202510/07/183613-design-architect-문서관리모듈LLD작성 `:303-308`
+- Worklog(역전, Kotlinx 전환): /Worklogs/Archive/202510/14/093422-Claude-문서관리모듈-LLD-v0.2-작성 `:55`, `:108`, `:201`, `:203`(Gson 코드 미반영 기록)
 - `.claude/tech-stack.md` Decision Log #2 (워크스페이스 저장소)

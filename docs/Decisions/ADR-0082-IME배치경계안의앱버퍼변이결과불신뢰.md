@@ -56,5 +56,5 @@ Android 의 IME 는 여러 편집 명령을 하나의 배치(`beginBatchEdit` �
 
 ## 근거 기록
 
-- Worklog: [Investigation 03](/Worklogs/2xx/27x/DOCUNOTE-272/Iter01-Investigation-03-실기기확정통합IME배치경계기제와결정갱신) · [Investigation 01](/Worklogs/2xx/27x/DOCUNOTE-272/Iter01-Investigation-01-IME조합중Enter중복과소프트Enter미유입조사) · [Investigation 02](/Worklogs/2xx/27x/DOCUNOTE-272/Iter01-Investigation-02-IME계측선행결선) · [Planning 01](/Worklogs/2xx/27x/DOCUNOTE-272/Iter01-Planning-01-에코억제와모델관측재동기설계와Stage분해)
+- Worklog: [Investigation 03](https://starpiecenet.atlassian.net/browse/DOCUNOTE-272) · [Investigation 01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-272) · [Investigation 02](https://starpiecenet.atlassian.net/browse/DOCUNOTE-272) · [Planning 01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-272)
 - commit: `a2c6f669` (계측 선행 결선)

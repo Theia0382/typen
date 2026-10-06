@@ -2,11 +2,11 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted (Decision Outcome 1항 — 이미지 삽입의 caret 표시 페이지 대상 — [ADR-0165](/Docs/Decisions/ADR-0165-이미지삽입의탭배치모드와누른페이지대상) 로 대체 · 2~4항은 유효) |
+| 상태 | Accepted (Decision Outcome 1항 — 이미지 삽입의 caret 표시 페이지 대상 — [ADR-0165](/Decisions/ADR-0165-이미지삽입의탭배치모드와누른페이지대상) 로 대체 · 2~4항은 유효) |
 | 결정일 | 2026-09-18 |
 | 이슈 | DOCUNOTE-277 |
 | 관련 모듈 | Text Editor, Layout, UI 조립 (Editor), Image |
-| 대체 | — ([ADR-0107](/Docs/Decisions/ADR-0107-affinity정의역의페이지fit경계포함) 이 범위 밖으로 남긴 소비자 처분을 채운다. [ADR-0093](/Docs/Decisions/ADR-0093-파괴적페이지명령대상권위의선택인지표시페이지통일) 의 규칙은 대체하지 않고 보존한다) |
+| 대체 | — ([ADR-0107](/Decisions/ADR-0107-affinity정의역의페이지fit경계포함) 이 범위 밖으로 남긴 소비자 처분을 채운다. [ADR-0093](/Decisions/ADR-0093-파괴적페이지명령대상권위의선택인지표시페이지통일) 의 규칙은 대체하지 않고 보존한다) |
 
 ## Context
 
@@ -54,4 +54,4 @@ ADR-0107 은 이 처분을 스스로 범위 밖으로 남겼고("비-렌더 소�
 
 ## 근거 기록
 
-- Worklog: [Iter01 Planning](/Worklogs/2xx/27x/DOCUNOTE-277/Iter01-Planning-01-affinity축설계와Stage분해) §5 D9 · [Iter01 Implementation Finalize](/Worklogs/2xx/27x/DOCUNOTE-277/Iter01-Implementation-06-Finalize축적용범위확정과완료판정)
+- Worklog: [Iter01 Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-277) §5 D9 · [Iter01 Implementation Finalize](https://starpiecenet.atlassian.net/browse/DOCUNOTE-277)

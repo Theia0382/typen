@@ -12,7 +12,7 @@
 
 `PageSizePreset`/`MarginPreset` 은 페이지 크기·여백의 표시 라벨을 파생하는 Presentation 전용 enum 이다. `PageSettings`(v2 Page-First 도메인 모델)는 `pageSize`/`margins`/`orientation` 3 필드만 가지며 두 enum 을 가리키는 `preset` 필드를 두지 않는다 — 사용자가 고른 프리셋 "의도"는 문서에 영속되지 않고, Presentation 이 현재 크기/여백 값으로부터 매번 다시 판정(`fromDimensions`/`fromMargins`)한다.
 
-이 설계가 명시적으로 결정된 시점은 `DOCUNOTE-203` Iteration 10 이다 (결정 원문 D138 — [Iteration10 원장 30항목 원인규명 Investigation](/Worklogs/Archive/202608/02/013450-DOCUNOTE-203-architect-Iteration10-원장30항목원인규명-Investigation) §5.6). 당시 LAYOUT 탭 프리뷰 채널 검증 중 "CUSTOM 프리셋에 도달할 수 없다"는 결함(I10-29 — 같은 Worklog §5.6)이 발견됐고, 원인은 정확히 이 설계의 귀결이었다 — Presentation 이 파생값만 표시하고 명시 상태를 갖지 않아, 사용자가 "사용자 정의"를 골라도 다음 재구성에서 파생 판정이 그 선택을 즉시 덮어썼다(근본 원인 실측: [DOCUNOTE-219 Investigation](/Worklogs/2xx/21x/DOCUNOTE-219/Iter01-Investigation-01-LayoutTab사용자정의프리셋도달불가조사) §4.3). `DOCUNOTE-203` 은 수정 **방향**(D138=A)만 확정하고 실 코드 변경은 후속 이슈로 미뤘으며([Iteration10 오라클정정모델폐쇄설계 Planning](/Worklogs/Archive/202608/02/161453-DOCUNOTE-203-architect-Iteration10-오라클정정모델폐쇄설계-Planning) D138 행), `DOCUNOTE-219` 가 그 후속 이슈로서 Presentation `rememberSaveable` 명시 preset 상태를 실제로 구현했다 (commit `7f05ff1d`).
+이 설계가 명시적으로 결정된 시점은 `DOCUNOTE-203` Iteration 10 이다 (결정 원문 D138 — [Iteration10 원장 30항목 원인규명 Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-203) §5.6). 당시 LAYOUT 탭 프리뷰 채널 검증 중 "CUSTOM 프리셋에 도달할 수 없다"는 결함(I10-29 — 같은 Worklog §5.6)이 발견됐고, 원인은 정확히 이 설계의 귀결이었다 — Presentation 이 파생값만 표시하고 명시 상태를 갖지 않아, 사용자가 "사용자 정의"를 골라도 다음 재구성에서 파생 판정이 그 선택을 즉시 덮어썼다(근본 원인 실측: [DOCUNOTE-219 Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-219) §4.3). `DOCUNOTE-203` 은 수정 **방향**(D138=A)만 확정하고 실 코드 변경은 후속 이슈로 미뤘으며([Iteration10 오라클정정모델폐쇄설계 Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-203) D138 행), `DOCUNOTE-219` 가 그 후속 이슈로서 Presentation `rememberSaveable` 명시 preset 상태를 실제로 구현했다 (commit `7f05ff1d`).
 
 ## Decision Drivers
 
@@ -40,7 +40,7 @@
 
 ## 근거 기록
 
-- Worklog(결정 원문 — D138 옵션 표): [/Worklogs/Archive/202608/02/013450-DOCUNOTE-203-architect-Iteration10-원장30항목원인규명-Investigation](/Worklogs/Archive/202608/02/013450-DOCUNOTE-203-architect-Iteration10-원장30항목원인규명-Investigation) §5.6 (D138)
-- Worklog(방향 확정 — D138=A, 별도 이슈 위임): [/Worklogs/Archive/202608/02/161453-DOCUNOTE-203-architect-Iteration10-오라클정정모델폐쇄설계-Planning](/Worklogs/Archive/202608/02/161453-DOCUNOTE-203-architect-Iteration10-오라클정정모델폐쇄설계-Planning) (D138 행)
-- Worklog(구현 + 버그 근본원인 실측): [/Worklogs/2xx/21x/DOCUNOTE-219/Iter01-Investigation-01-LayoutTab사용자정의프리셋도달불가조사](/Worklogs/2xx/21x/DOCUNOTE-219/Iter01-Investigation-01-LayoutTab사용자정의프리셋도달불가조사) §4.3, §5.1
-- Worklog(소급 등재 판단): [/Worklogs/2xx/21x/DOCUNOTE-219/Iter01-Planning-01-LayoutTab명시프리셋상태설계](/Worklogs/2xx/21x/DOCUNOTE-219/Iter01-Planning-01-LayoutTab명시프리셋상태설계) §5
+- Worklog(결정 원문 — D138 옵션 표): [/Worklogs/Archive/202608/02/013450-DOCUNOTE-203-architect-Iteration10-원장30항목원인규명-Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-203) §5.6 (D138)
+- Worklog(방향 확정 — D138=A, 별도 이슈 위임): [/Worklogs/Archive/202608/02/161453-DOCUNOTE-203-architect-Iteration10-오라클정정모델폐쇄설계-Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-203) (D138 행)
+- Worklog(구현 + 버그 근본원인 실측): [/Worklogs/2xx/21x/DOCUNOTE-219/Iter01-Investigation-01-LayoutTab사용자정의프리셋도달불가조사](https://starpiecenet.atlassian.net/browse/DOCUNOTE-219) §4.3, §5.1
+- Worklog(소급 등재 판단): [/Worklogs/2xx/21x/DOCUNOTE-219/Iter01-Planning-01-LayoutTab명시프리셋상태설계](https://starpiecenet.atlassian.net/browse/DOCUNOTE-219) §5

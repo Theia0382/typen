@@ -9,7 +9,7 @@
 | Status | Stable (Phase 2.5 채택) |
 | Editor | design-architect (Claude) |
 | Related Issues | DOCUNOTE-120 (결정), DOCUNOTE-121 ~ 129 (구현) |
-| Related HLD | [Master HLD v1.2](/Docs/HLD/Master/docunote-master-hld-v1.2) §6.2 |
+| Related HLD | [Master HLD v1.2](/HLD/Master/docunote-master-hld-v1.2) §6.2 |
 | Reference Implementation | `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/` |
 
 ---

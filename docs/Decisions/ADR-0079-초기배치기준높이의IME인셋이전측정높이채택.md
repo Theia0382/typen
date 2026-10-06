@@ -6,7 +6,7 @@
 | 결정일 | 2026-09-04 |
 | 이슈 | DOCUNOTE-252 |
 | 관련 모듈 | Rendering, UI 조립 (Editor) |
-| 대체 | [ADR-0075](/Docs/Decisions/ADR-0075-커서추종의비율여백밴드채택과edge정렬여백항도입) 의 Consequences 마지막 항 ①("사용자가 아직 화면을 직접 조작하지 않은 구간에서는 화면 축소가 초기 배치의 재산출을 유발해 배율이 한 번 호흡한다")을 **대체**한다. 그 결정의 Decision Outcome(비율 여백 밴드)은 본 결정과 무관하므로 ADR-0075 는 Accepted 로 남는다 |
+| 대체 | [ADR-0075](/Decisions/ADR-0075-커서추종의비율여백밴드채택과edge정렬여백항도입) 의 Consequences 마지막 항 ①("사용자가 아직 화면을 직접 조작하지 않은 구간에서는 화면 축소가 초기 배치의 재산출을 유발해 배율이 한 번 호흡한다")을 **대체**한다. 그 결정의 Decision Outcome(비율 여백 밴드)은 본 결정과 무관하므로 ADR-0075 는 Accepted 로 남는다 |
 
 ## Context
 
@@ -76,6 +76,6 @@
 
 ## 근거 기록
 
-- Worklog: [Iter02 Planning addendum 02](/Worklogs/2xx/25x/DOCUNOTE-252/Iter02-Planning-02-D12역전키보드표출배율고정설계) · [Iter02 Implementation 11 (Stage 17)](/Worklogs/2xx/25x/DOCUNOTE-252/Iter02-Implementation-11-Stage17키보드표출배율고정) · [Iter02 Implementation Finalize 보충](/Worklogs/2xx/25x/DOCUNOTE-252/Iter02-Implementation-12-Finalize2여백확정과D12역전실기기종합)
+- Worklog: [Iter02 Planning addendum 02](https://starpiecenet.atlassian.net/browse/DOCUNOTE-252) · [Iter02 Implementation 11 (Stage 17)](https://starpiecenet.atlassian.net/browse/DOCUNOTE-252) · [Iter02 Implementation Finalize 보충](https://starpiecenet.atlassian.net/browse/DOCUNOTE-252)
 - commit: `e258d0ff`(구현) · `c98797a6`(두 공간 규칙 문서화 정정) · `16f9c3a5`·`68bd5e45`(계약 문서)
-- 선행 결정: [ADR-0071](/Docs/Decisions/ADR-0071-커서추종스크롤의트리거범위와포인터배치제외) · [ADR-0075](/Docs/Decisions/ADR-0075-커서추종의비율여백밴드채택과edge정렬여백항도입)
+- 선행 결정: [ADR-0071](/Decisions/ADR-0071-커서추종스크롤의트리거범위와포인터배치제외) · [ADR-0075](/Decisions/ADR-0075-커서추종의비율여백밴드채택과edge정렬여백항도입)

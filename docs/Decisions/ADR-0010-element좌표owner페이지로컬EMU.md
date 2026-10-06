@@ -41,6 +41,6 @@ PageElement(Stroke / Shape / Image)의 geometry 를 어느 좌표 공간에 저�
 
 ## 근거 기록
 
-- Worklog(전환): [/Worklogs/Archive/202607/07/142725-DOCUNOTE-207-android-developer-Stage1content-global변환메서드신설-Implementation](/Worklogs/Archive/202607/07/142725-DOCUNOTE-207-android-developer-Stage1content-global변환메서드신설-Implementation), [/Worklogs/Archive/202607/07/144124-DOCUNOTE-207-android-developer-Stage3content-global원자전환-Implementation](/Worklogs/Archive/202607/07/144124-DOCUNOTE-207-android-developer-Stage3content-global원자전환-Implementation)
-- Worklog(회귀 근본 원인·복귀): [/Worklogs/Archive/202607/07/171027-DOCUNOTE-207-design-architect-Iteration2회귀element좌표공간content-global전환-Investigation](/Worklogs/Archive/202607/07/171027-DOCUNOTE-207-design-architect-Iteration2회귀element좌표공간content-global전환-Investigation) §1.1~1.2
-- Worklog(3 Iteration 통합): [/Worklogs/Archive/202607/10/160454-DOCUNOTE-207-design-architect-ownerNotBand-element이동정합-3Iteration통합-Iteration](/Worklogs/Archive/202607/10/160454-DOCUNOTE-207-design-architect-ownerNotBand-element이동정합-3Iteration통합-Iteration)
+- Worklog(전환): [/Worklogs/Archive/202607/07/142725-DOCUNOTE-207-android-developer-Stage1content-global변환메서드신설-Implementation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-207), [/Worklogs/Archive/202607/07/144124-DOCUNOTE-207-android-developer-Stage3content-global원자전환-Implementation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-207)
+- Worklog(회귀 근본 원인·복귀): [/Worklogs/Archive/202607/07/171027-DOCUNOTE-207-design-architect-Iteration2회귀element좌표공간content-global전환-Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-207) §1.1~1.2
+- Worklog(3 Iteration 통합): [/Worklogs/Archive/202607/10/160454-DOCUNOTE-207-design-architect-ownerNotBand-element이동정합-3Iteration통합-Iteration](https://starpiecenet.atlassian.net/browse/DOCUNOTE-207)

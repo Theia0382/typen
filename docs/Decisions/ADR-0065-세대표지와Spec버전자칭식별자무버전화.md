@@ -6,11 +6,11 @@
 | 결정일 | 2026-09-02 |
 | 이슈 | DOCUNOTE-234 |
 | 관련 모듈 | 전 모듈 (코드 KDoc · 테스트 명명), 문서 체계 |
-| 대체 | — ([ADR-0060](/Docs/Decisions/ADR-0060-코드KDoc의Spec인용무버전화) Decision Outcome **2항·3항** 부분 대체 — supersede 아님. 1항(주석 한정 기계 치환 · `§N` 불변)과 wire 를 보존한다는 원칙 자체는 유지) |
+| 대체 | — ([ADR-0060](/Decisions/ADR-0060-코드KDoc의Spec인용무버전화) Decision Outcome **2항·3항** 부분 대체 — supersede 아님. 1항(주석 한정 기계 치환 · `§N` 불변)과 wire 를 보존한다는 원칙 자체는 유지) |
 
 ## Context
 
-설계 문서는 무버전 단일 파일 체제이고, 코드 KDoc 의 Spec 인용도 [ADR-0060](/Docs/Decisions/ADR-0060-코드KDoc의Spec인용무버전화) 으로 무버전화됐다. 그 결정은 무버전화 범위를 **Spec 버전 자칭 인용**(`spec vN.N` · `@see …-spec-vN.N` 형태)으로 한정했고, 비주석 예외는 테스트 assertion 메시지 4행으로 고정했다. 그 범위 밖에 두 부류가 남았다.
+설계 문서는 무버전 단일 파일 체제이고, 코드 KDoc 의 Spec 인용도 [ADR-0060](/Decisions/ADR-0060-코드KDoc의Spec인용무버전화) 으로 무버전화됐다. 그 결정은 무버전화 범위를 **Spec 버전 자칭 인용**(`spec vN.N` · `@see …-spec-vN.N` 형태)으로 한정했고, 비주석 예외는 테스트 assertion 메시지 4행으로 고정했다. 그 범위 밖에 두 부류가 남았다.
 
 첫째, **제품·모델 세대 표지** — `v0.x 에서는 single permanent flow 모델`, `재설계 v2.0`, `v0.1 sRGB 만 지원` 처럼 문서 버전이 아니라 제품·모델의 세대를 가리키는 주석 11 occurrence(주 5 · 테스트 6). 표지 자체는 Spec 버전 자칭이 아니지만, 그중 일부는 표지가 가리키던 세대 정보를 잃으면 거짓 단정으로 굳거나(현행 모델은 Permanent-scoped TextFlow 이며 PermanentPage 는 1..n 이다 — "보통 1 개" 서술은 새 페이지 삽입 명령으로 반증된다), 현행 Spec 원문과 다른 문장을 축자 인용으로 제시한다(`"v0.x 에서는 위 3 개 필드만 정의합니다"` 는 현행 Domain Model Spec §3.11 의 원문이 아니다). 무버전 체제에서 이런 표지는 "구버전이라 그렇다" 는 면책 표지를 잃고 3층 정본의 오도가 된다.
 
@@ -38,7 +38,7 @@
 
 무버전화 대상은 (1) Spec 버전 자칭 인용(ADR-0060 의 범위) (2) 제품·모델 세대 표지 (3) Spec 버전·제품 세대를 자칭하는 식별자 — 주석이든 식별자든 같은 규약을 따른다.
 
-세대 표지를 지울 때는 그 표지가 가리키던 사실을 현행 Spec 용어(`Permanent-scoped TextFlow` · `외부 state 주입`)로 다시 적으며, **폐기된 설계보고서에서만 정의되는 고유 ID**([Archives](/Docs/Archives) 소재 문서의 `ESC-1` 류)를 재사용하지 않는다. 살아 있는 이슈 결정의 "옵션 A / 옵션 B" 서술은 이 규범의 대상이 아니다 — 현행 결정의 선택지를 가리키는 정상 서술이며, 규범을 그쪽까지 넓히면 채택 당일 위반이 남는다.
+세대 표지를 지울 때는 그 표지가 가리키던 사실을 현행 Spec 용어(`Permanent-scoped TextFlow` · `외부 state 주입`)로 다시 적으며, **폐기된 설계보고서에서만 정의되는 고유 ID**([Archives](/Archives) 소재 문서의 `ESC-1` 류)를 재사용하지 않는다. 살아 있는 이슈 결정의 "옵션 A / 옵션 B" 서술은 이 규범의 대상이 아니다 — 현행 결정의 선택지를 가리키는 정상 서술이며, 규범을 그쪽까지 넓히면 채택 당일 위반이 남는다.
 
 보존 대상은 `.dnote` wire 세대 표기 — 주석 55 occurrence 와 wire 세대를 이름에 담은 테스트 함수 9건이다. 판별은 제외 조건이 아니라 **양성 정의 + 동수 단언**으로 한다: 무버전화 대상은 `v0\.[0-9x]` 가족(같은 줄에 버전 토큰이 2개 나타나는 꼭짓점 필드 접근은 배제) ∪ wire 어휘(`dnote` / `formatVersion` / `wire format`)가 없는 파일의 `v[0-9]+\.[0-9x]` 가족이고, 전체 가족은 치환 전 69 → 후 58(= wire 55 + 꼭짓점 3), wire 함수명은 전후 9 로 불변이어야 한다. stale 한 wire 세대 표기는 삭제가 아니라 현행 세대로 갱신한다 — 삭제는 동수 단언을 깨뜨린다.
 
@@ -51,9 +51,9 @@
 - (−) 주석 한정 불변식의 예외가 4행에서 7행으로 늘고, 테스트 함수명 3건의 컴파일 산출물이 바뀐다(pass/fail 불변).
 - (−) 선행 "테스트 함수명 변경 금지" 규칙은 "wire 세대 함수명 9건 보존" 으로 좁혀진다 — Spec 버전·제품 세대 자칭 식별자는 규칙 밖이다.
 - ADR-0060 의 **1항**(주석 한정 기계 치환 · `§N` 불변 · Worklog 링크 파손 수용 유지)은 그대로 유효하다. 이 결정이 대체하는 것은 **2항의 화이트리스트 범위**(assertion 4행 → assertion 4행 + 테스트 함수명 3행 = 7행)와 **3항의 wire 보존 판별자 형태**(제외 조건 → 양성 정의 + 동수 단언) 둘뿐이며, wire 를 보존한다는 원칙 자체는 유지된다. ADR-0060 의 Decision Outcome 은 무번호 3문단이므로 여기서 "1항 · 2항 · 3항" 은 **문단 순서**를 가리킨다.
-- [ADR 인덱스](/Docs/Decisions)의 ADR-0060 행 상태 셀에 부분 대체를 부기한다 — ADR-0060 **파일 본문은 무접촉**이며, 불변 원칙의 명시 예외는 인덱스의 상태·대체 표기뿐이다.
+- [ADR 인덱스](/Decisions)의 ADR-0060 행 상태 셀에 부분 대체를 부기한다 — ADR-0060 **파일 본문은 무접촉**이며, 불변 원칙의 명시 예외는 인덱스의 상태·대체 표기뿐이다.
 
 ## 근거 기록
 
-- Worklog: [Iter01 Implementation Finalize](/Worklogs/2xx/23x/DOCUNOTE-234/Iter01-Implementation-15-Finalize신템플릿개정완료판정) §6.3 · §8.2, [Iter02 Investigation](/Worklogs/2xx/23x/DOCUNOTE-234/Iter02-Investigation-01-잔여항목회귀조사) §2.6 · §2.7 · §5 · §6, [Iter02 Planning](/Worklogs/2xx/23x/DOCUNOTE-234/Iter02-Planning-01-잔여항목회귀설계) §2.2
+- Worklog: [Iter01 Implementation Finalize](https://starpiecenet.atlassian.net/browse/DOCUNOTE-234) §6.3 · §8.2, [Iter02 Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-234) §2.6 · §2.7 · §5 · §6, [Iter02 Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-234) §2.2
 - 코드: worktree `chore/DOCUNOTE-234-legacy-spec-template-revision @ ca88f759` 실측 — 세대 표지 11 · 식별자형 3 · 전체 가족 69 · wire 함수명 9

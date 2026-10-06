@@ -38,5 +38,5 @@ Docunote 는 텍스트 편집·손글씨 입력·Canvas 렌더·파일 I/O 가 �
 ## 근거 기록
 
 - `.claude/tech-stack.md` Decision Log #6 (워크스페이스 저장소) — **대안 비교의 1차 근거는 이 항목 외에 없다**
-- 초기 HLD 작성 Worklog: [/Worklogs/Archive/202510/07/121941-design-architect-HLD0.3버전작성](/Worklogs/Archive/202510/07/121941-design-architect-HLD0.3버전작성)
-- 초기 모듈 LLD 작성 Worklog: [/Worklogs/Archive/202510/07/182641-design-architect-레이아웃모듈LLD작성](/Worklogs/Archive/202510/07/182641-design-architect-레이아웃모듈LLD작성)
+- 초기 HLD 작성 Worklog: /Worklogs/Archive/202510/07/121941-design-architect-HLD0.3버전작성
+- 초기 모듈 LLD 작성 Worklog: /Worklogs/Archive/202510/07/182641-design-architect-레이아웃모듈LLD작성

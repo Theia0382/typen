@@ -2,11 +2,11 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted (Decision Outcome 적용 형태 1항의 crop 정의역 제약 문장 · 7항 괄호의 crop 정의역 폭 · 8항(crop 세 갈래) · 9항의 crop 갈래 helper 문장과 Consequences 의 뒤처짐 크기 · "그동안에도 벽에는 닿아 있다" — [ADR-0171](/Docs/Decisions/ADR-0171-crop벽따라미끄러짐의단일규칙적용과원본끝포화의창산식소유) 로 부분 대체 · 나머지는 유효) |
+| 상태 | Accepted (Decision Outcome 적용 형태 1항의 crop 정의역 제약 문장 · 7항 괄호의 crop 정의역 폭 · 8항(crop 세 갈래) · 9항의 crop 갈래 helper 문장과 Consequences 의 뒤처짐 크기 · "그동안에도 벽에는 닿아 있다" — [ADR-0171](/Decisions/ADR-0171-crop벽따라미끄러짐의단일규칙적용과원본끝포화의창산식소유) 로 부분 대체 · 나머지는 유효) |
 | 결정일 | 2026-09-30 |
 | 이슈 | DOCUNOTE-227 |
 | 관련 모듈 | Layout, Element Control (Application), Image |
-| 대체 | Supersedes [ADR-0167](/Docs/Decisions/ADR-0167-리사이즈crop벽따라미끄러짐과허용영역2D투영) (ADR-0167 이 부분 대체했던 [ADR-0162](/Docs/Decisions/ADR-0162-도형이미지배치경계의owner페이지사각형한정과포인터기준페이지전환) Decision Outcome 적용 형태 5항의 탐색 절차도 이 ADR 이 이어받아 대체한다) |
+| 대체 | Supersedes [ADR-0167](/Decisions/ADR-0167-리사이즈crop벽따라미끄러짐과허용영역2D투영) (ADR-0167 이 부분 대체했던 [ADR-0162](/Decisions/ADR-0162-도형이미지배치경계의owner페이지사각형한정과포인터기준페이지전환) Decision Outcome 적용 형태 5항의 탐색 절차도 이 ADR 이 이어받아 대체한다) |
 
 ## Context
 
@@ -65,12 +65,12 @@
 - (−) 벽에 딱 붙은 제약의 절사 잡음이 선 위 허용 집합을 조각내는 입력은 이동 한도가 튐만 막고 조각 자체는 남는다.
 - (−) 프레임마다 후보를 만드는 횟수가 한 성분 모드 24~40회, 모서리 수백 회(탐침 최대 약 800회)로 직전 규칙보다 많다.
 - (−) 포인터를 벽의 법선 방향으로만 더 밀면 움직이지 않는다 — 따라갈 성분이 없다(ADR-0167 과 같음).
-- (=) 판정 경계 자체(잉크 경계 — 선 폭 반영)는 [ADR-0168](/Docs/Decisions/ADR-0168-배치판정입력의잉크경계와선폭반영) 이 소유한다.
+- (=) 판정 경계 자체(잉크 경계 — 선 폭 반영)는 [ADR-0168](/Decisions/ADR-0168-배치판정입력의잉크경계와선폭반영) 이 소유한다.
 
 ## 근거 기록
 
-- Worklog: [DOCUNOTE-227 Iter03 Investigation-01](/Worklogs/2xx/22x/DOCUNOTE-227/Iter03-Investigation-01-뒤집힘튐과꺾인허용영역투영조사) · [Iter03 Investigation-02](/Worklogs/2xx/22x/DOCUNOTE-227/Iter03-Investigation-02-축기준벽따라미끄러짐통합조사) · [Iter03 Planning-01](/Worklogs/2xx/22x/DOCUNOTE-227/Iter03-Planning-01-축기준벽따라미끄러짐설계)
+- Worklog: [DOCUNOTE-227 Iter03 Investigation-01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-227) · [Iter03 Investigation-02](https://starpiecenet.atlassian.net/browse/DOCUNOTE-227) · [Iter03 Planning-01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-227)
 - 사용자 확정(2026-09-30): D12 "B 튐 없음 우선" · C-5 "수용 안 함. 뒤집어져야지." · D13 "축 기준으로 변경" · D14 "모서리에서 멈춤" · C-6(따라가는 성분 역방향 금지) · D15 "A 벽 쪽으로 미는 성분" · D16 "B 원본 끝을 벽처럼 — 멈춤" · D17 "A 더 센 성분 (D15 문면)" · D18 "B 벽 있을 때만" · D19 "A 뒤처짐 허용"
 - 실기기 근거: Iteration 02 실기기 M · Q · Y FAIL(회전 도형 · 회전 이미지 crop 이 뒤집히는 순간 첫 접촉 모양으로 되돌아갔다 튐)
 - 코드 기점: topic `3d814da2`
-- 관련 ADR: [ADR-0167](/Docs/Decisions/ADR-0167-리사이즈crop벽따라미끄러짐과허용영역2D투영)(대체 대상) · [ADR-0162](/Docs/Decisions/ADR-0162-도형이미지배치경계의owner페이지사각형한정과포인터기준페이지전환)(배치 경계 규칙 — 5항 탐색 절차 대체를 이어받음) · [ADR-0168](/Docs/Decisions/ADR-0168-배치판정입력의잉크경계와선폭반영)(판정 경계) · [ADR-0170](/Docs/Decisions/ADR-0170-다각형리사이즈의거울상뒤집힘)(다각형 뒤집힘 — 같은 이슈)
+- 관련 ADR: [ADR-0167](/Decisions/ADR-0167-리사이즈crop벽따라미끄러짐과허용영역2D투영)(대체 대상) · [ADR-0162](/Decisions/ADR-0162-도형이미지배치경계의owner페이지사각형한정과포인터기준페이지전환)(배치 경계 규칙 — 5항 탐색 절차 대체를 이어받음) · [ADR-0168](/Decisions/ADR-0168-배치판정입력의잉크경계와선폭반영)(판정 경계) · [ADR-0170](/Decisions/ADR-0170-다각형리사이즈의거울상뒤집힘)(다각형 뒤집힘 — 같은 이슈)

@@ -51,6 +51,6 @@ B 를 택하지 않은 이유: 검증 실패로 저장이 막힌 바로 그 순�
 
 ## 근거 기록
 
-- Worklog: [Iter01 Investigation](/Worklogs/2xx/24x/DOCUNOTE-249/Iter01-Investigation-01-저장실패스냅샷격리보존조사) §2.5(검증 비대칭 실측)·§4 A-4/A-5/B-4·§6 D3 · [Iter01 Planning](/Worklogs/2xx/24x/DOCUNOTE-249/Iter01-Planning-01-스냅샷격리보존복구설계) §2.3·§1.4 I-1·§4.1.1(구조 게이트 오라클 명세)
+- Worklog: [Iter01 Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-249) §2.5(검증 비대칭 실측)·§4 A-4/A-5/B-4·§6 D3 · [Iter01 Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-249) §2.3·§1.4 I-1·§4.1.1(구조 게이트 오라클 명세)
 - 사용자 확정: 2026-08-30 (D3 = Option A)
-- 관련 결정: [ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅) (복구본의 정규화를 담당하는 로드 진입점 재-layout 규약) · [ADR-0004](/Docs/Decisions/ADR-0004-dnote자체포맷채택) (본 결정은 `.dnote` wire 계약을 바꾸지 않는다 — 복구 사이드카는 같은 컨테이너 형식의 앱 내부 사본이다)
+- 관련 결정: [ADR-0038](/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅) (복구본의 정규화를 담당하는 로드 진입점 재-layout 규약) · [ADR-0004](/Decisions/ADR-0004-dnote자체포맷채택) (본 결정은 `.dnote` wire 계약을 바꾸지 않는다 — 복구 사이드카는 같은 컨테이너 형식의 앱 내부 사본이다)

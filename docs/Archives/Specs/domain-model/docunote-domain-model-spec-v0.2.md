@@ -10,7 +10,7 @@
 | Editor | design-architect (Claude) |
 | Scope | Domain Model 정적 구조 (클래스 / 시그니처 / invariant / 책임 분배) |
 | Related Issues | DOCUNOTE-144, DOCUNOTE-150 |
-| Related Specs | [.dnote v2.1](/Docs/Specs/dnote/dnote-format-spec-v2.1) |
+| Related Specs | [.dnote v2.1](/Specs/dnote/dnote-format-spec-v2.1) |
 
 ---
 
@@ -357,7 +357,7 @@ class ImageElement(
 ) : PageElement
 ```
 
-`referenceKey` 형식은 `.dnote` spec 의 명명 규칙을 따릅니다 ([dnote v2.1 §7](/Docs/Specs/dnote/dnote-format-spec-v2.1)).
+`referenceKey` 형식은 `.dnote` spec 의 명명 규칙을 따릅니다 ([dnote v2.1 §7](/Specs/dnote/dnote-format-spec-v2.1)).
 
 ### 3.10 PageSettings
 
@@ -713,7 +713,7 @@ EphemeralPage `E` 의 `flowRange` 가 빈 범위 (`startParaIndex == endParaInde
 
 ### 8.2 관련 명세
 
-- [`.dnote` File Format Specification v2.1](/Docs/Specs/dnote/dnote-format-spec-v2.1) — `referenceKey` 형식, media 파트 명명 규칙
+- [`.dnote` File Format Specification v2.1](/Specs/dnote/dnote-format-spec-v2.1) — `referenceKey` 형식, media 파트 명명 규칙
 
 ---
 

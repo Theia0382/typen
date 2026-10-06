@@ -59,8 +59,8 @@ A 는 경계의 소유자와 그 경계를 정의하는 노드(viewport 크기�
 
 ## 근거 기록
 
-- Worklog: [DOCUNOTE-260 Iter01 Investigation](/Worklogs/2xx/26x/DOCUNOTE-260/Iter01-Investigation-01-확대패널겹침viewportclip부재조사) — 결선 부재의 전수 실측, 축별 이탈 조건, 대안 기각 근거, Compose 기제 실측
-- Worklog: [DOCUNOTE-260 Iter01 Planning](/Worklogs/2xx/26x/DOCUNOTE-260/Iter01-Planning-01-viewportclip결선및회귀가드설계) — 결선 설계와 회귀 가드의 오라클 규율, 위험 완화
-- 오인 전제의 1차 출처: [DOCUNOTE-158 Iteration22 Planning](/Worklogs/Archive/202605/06/230211-DOCUNOTE-158-design-architect-Iteration22-Iter21EffectZero-Planning) — "합성 경계가 자연 clip 한다" 는 서술이 남은 지점 (동결 사료, 반증됨)
-- 관련: [ADR-0011](/Docs/Decisions/ADR-0011-가역Viewport변환계약) — 가역 Viewport 변환 계약. 본 ADR 은 그 좌표 산식에 개입하지 않고 **렌더 경계의 소유**라는 다른 축을 정하므로 supersede 관계가 아니다
-- 관련: [ADR-0013](/Docs/Decisions/ADR-0013-ViewportCenterPivot채택) — viewport 변환의 pivot 결정. clip 면은 pivot 과 무관한 화면 공간 rect 다
+- Worklog: [DOCUNOTE-260 Iter01 Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-260) — 결선 부재의 전수 실측, 축별 이탈 조건, 대안 기각 근거, Compose 기제 실측
+- Worklog: [DOCUNOTE-260 Iter01 Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-260) — 결선 설계와 회귀 가드의 오라클 규율, 위험 완화
+- 오인 전제의 1차 출처: [DOCUNOTE-158 Iteration22 Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-158) — "합성 경계가 자연 clip 한다" 는 서술이 남은 지점 (동결 사료, 반증됨)
+- 관련: [ADR-0011](/Decisions/ADR-0011-가역Viewport변환계약) — 가역 Viewport 변환 계약. 본 ADR 은 그 좌표 산식에 개입하지 않고 **렌더 경계의 소유**라는 다른 축을 정하므로 supersede 관계가 아니다
+- 관련: [ADR-0013](/Decisions/ADR-0013-ViewportCenterPivot채택) — viewport 변환의 pivot 결정. clip 면은 pivot 과 무관한 화면 공간 rect 다

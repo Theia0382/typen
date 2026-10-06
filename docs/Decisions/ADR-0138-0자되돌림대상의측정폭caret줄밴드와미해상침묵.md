@@ -60,7 +60,7 @@ Undo·Redo 는 복원 전후 문서의 차이로 "무엇이 바뀌었는가" 를
 
 ## 근거 기록
 
-- Worklog: [DOCUNOTE-294 Iter02 Investigation-01](/Worklogs/2xx/29x/DOCUNOTE-294/Iter02-Investigation-01-되돌림강조미발화와밴드좌표어긋남조사)(결함 기제·정의역) · [Iter02 Investigation-02](/Worklogs/2xx/29x/DOCUNOTE-294/Iter02-Investigation-02-element종류별강조형상정책보강)(선택지 A~D 정규화·기각 사유) · [Iter02 Planning-01](/Worklogs/2xx/29x/DOCUNOTE-294/Iter02-Planning-01-되돌림강조형상정책과표시좌표수리설계)(산식·측정 질의 배치·채록 3 갈래)
+- Worklog: [DOCUNOTE-294 Iter02 Investigation-01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-294)(결함 기제·정의역) · [Iter02 Investigation-02](https://starpiecenet.atlassian.net/browse/DOCUNOTE-294)(선택지 A~D 정규화·기각 사유) · [Iter02 Planning-01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-294)(산식·측정 질의 배치·채록 3 갈래)
 - 사용자 확정(2026-09-23): 0 자 대상 D · 잔여 A′.
-- 관련 ADR: [ADR-0129](/Docs/Decisions/ADR-0129-되돌림지점의산출권위를복원전후문서identitydiff로)(산출 권위 — 유지, 운반값만 확장) · [ADR-0139](/Docs/Decisions/ADR-0139-되돌림강조형상의element종류별정책과표시기하합성층소유)(같은 해상부의 overlay 갈래 — 표시 기하의 합성층 소유) · [ADR-0123](/Docs/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리) · [ADR-0124](/Docs/Decisions/ADR-0124-텍스트측정래스터Paint의선형advance채택)(측정 정준 DPI · 선형 advance — 준수)
+- 관련 ADR: [ADR-0129](/Decisions/ADR-0129-되돌림지점의산출권위를복원전후문서identitydiff로)(산출 권위 — 유지, 운반값만 확장) · [ADR-0139](/Decisions/ADR-0139-되돌림강조형상의element종류별정책과표시기하합성층소유)(같은 해상부의 overlay 갈래 — 표시 기하의 합성층 소유) · [ADR-0123](/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리) · [ADR-0124](/Decisions/ADR-0124-텍스트측정래스터Paint의선형advance채택)(측정 정준 DPI · 선형 advance — 준수)
 - 코드 기준: 브랜치 `feature/DOCUNOTE-294-undo-reveal`, HEAD `51ea8b5a`

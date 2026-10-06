@@ -47,6 +47,6 @@ Editor 는 자체 렌더 캔버스 위에 문서를 그리고 커서·서식을 
 
 ## 근거 기록
 
-- Worklog: [DOCUNOTE-242 Iter01 Planning 01](/Worklogs/2xx/24x/DOCUNOTE-242/Iter01-Planning-01-텍스트LongPress단어선택하이라이트컨텍스트메뉴설계) §2.4.3 · §2.4.4
-- Worklog: [DOCUNOTE-242 Iter01 Investigation 01](/Worklogs/2xx/24x/DOCUNOTE-242/Iter01-Investigation-01-텍스트LongPress선택및컨텍스트메뉴미동작조사)
-- 선행: [ADR-0022](/Docs/Decisions/ADR-0022-Editor기본focus재획득의편집형양보조건화)
+- Worklog: [DOCUNOTE-242 Iter01 Planning 01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-242) §2.4.3 · §2.4.4
+- Worklog: [DOCUNOTE-242 Iter01 Investigation 01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-242)
+- 선행: [ADR-0022](/Decisions/ADR-0022-Editor기본focus재획득의편집형양보조건화)

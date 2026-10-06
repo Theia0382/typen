@@ -4,14 +4,14 @@ MVP 로드맵 및 단계별 개발 계획
 
 ## 📋 계획 문서
 
-### [MVP 로드맵](/Docs/Plan/Loadmap)
+### [MVP 로드맵](/Plan/Loadmap)
 전체 MVP 개발 로드맵 및 일정
-- 최신: [v0.6](/Docs/Plan/Loadmap/MVP-로드맵-v0.6)
+- 최신: [v0.6](/Plan/Loadmap/MVP-로드맵-v0.6)
 - 6개 버전
 
-### [Phase 2 계획](/Docs/Plan/Phase2)
+### [Phase 2 계획](/Plan/Phase2)
 손글씨 모듈 개발 계획
-- 최신: [v1.0](/Docs/Plan/Phase2/Phase2-개발계획-v1.0)
+- 최신: [v1.0](/Plan/Phase2/Phase2-개발계획-v1.0)
 
 ## 🎯 MVP 단계 구성
 
@@ -49,9 +49,9 @@ Phase 3  ░░░░░░░░░░░░░░░░░░░░   0%
 
 ## 🔗 관련 문서
 
-- [HLD](/Docs/HLD) - 전체 시스템 설계
-- [LLD](/Docs/LLD) - 모듈별 상세 설계
-- [테스트 문서](/Docs/Test) - 테스트 전략 및 보고서
+- [HLD](/HLD) - 전체 시스템 설계
+- [LLD](/LLD) - 모듈별 상세 설계
+- [테스트 문서](/Test) - 테스트 전략 및 보고서
 
 ---
 

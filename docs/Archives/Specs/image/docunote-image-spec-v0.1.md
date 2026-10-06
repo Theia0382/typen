@@ -801,7 +801,7 @@ graph LR
 
 | Spec | 관련 영역 |
 |------|----------|
-| [Domain Model Spec v0.2](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2) | PageElement sealed hierarchy, ImageElement 정의 (section 3.9.3 / section 5.8) |
-| [.dnote Format Spec v2.1](/Docs/Specs/dnote/dnote-format-spec-v2.1) | media/ 파트 구조, referenceKey 명명 규칙 (section 6.6.4) |
-| [LayoutEngine Spec v0.3](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.3) | Split/Merge 시 overlay translatedY 사용 (section 8.3 / section 9.3) |
-| [Renderer Spec v0.1](/Docs/Specs/rendering/docunote-renderer-spec-v0.1) | ImageRenderer sub-renderer 정의 (section 11.3), RenderMediaContext (section 3.2 / section 11.4) |
+| [Domain Model Spec v0.2](/Specs/domain-model/docunote-domain-model-spec-v0.2) | PageElement sealed hierarchy, ImageElement 정의 (section 3.9.3 / section 5.8) |
+| [.dnote Format Spec v2.1](/Specs/dnote/dnote-format-spec-v2.1) | media/ 파트 구조, referenceKey 명명 규칙 (section 6.6.4) |
+| [LayoutEngine Spec v0.3](/Specs/layout-engine/docunote-layout-engine-spec-v0.3) | Split/Merge 시 overlay translatedY 사용 (section 8.3 / section 9.3) |
+| [Renderer Spec v0.1](/Specs/rendering/docunote-renderer-spec-v0.1) | ImageRenderer sub-renderer 정의 (section 11.3), RenderMediaContext (section 3.2 / section 11.4) |

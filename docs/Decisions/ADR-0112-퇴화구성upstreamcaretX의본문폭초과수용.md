@@ -6,7 +6,7 @@
 | 결정일 | 2026-09-18 |
 | 이슈 | DOCUNOTE-277 |
 | 관련 모듈 | Layout, Rendering, UI 조립 (Editor) |
-| 대체 | — ([ADR-0096](/Docs/Decisions/ADR-0096-퇴화구성의강제1줄진행채택) · [ADR-0102](/Docs/Decisions/ADR-0102-강제1줄1문자의페이지경계가시성과적중게이트확장) 와 같은 방향의 후속 처분) |
+| 대체 | — ([ADR-0096](/Decisions/ADR-0096-퇴화구성의강제1줄진행채택) · [ADR-0102](/Decisions/ADR-0102-강제1줄1문자의페이지경계가시성과적중게이트확장) 와 같은 방향의 후속 처분) |
 
 ## Context
 
@@ -51,4 +51,4 @@
 
 ## 근거 기록
 
-- Worklog: [Iter01 Investigation](/Worklogs/2xx/27x/DOCUNOTE-277/Iter01-Investigation-01-wrap경계커서affinity축조사와보유처결정) §5.4 · [Iter01 Planning](/Worklogs/2xx/27x/DOCUNOTE-277/Iter01-Planning-01-affinity축설계와Stage분해) §5 D12 · [Iter01 Implementation Finalize](/Worklogs/2xx/27x/DOCUNOTE-277/Iter01-Implementation-06-Finalize축적용범위확정과완료판정)
+- Worklog: [Iter01 Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-277) §5.4 · [Iter01 Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-277) §5 D12 · [Iter01 Implementation Finalize](https://starpiecenet.atlassian.net/browse/DOCUNOTE-277)

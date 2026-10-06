@@ -46,7 +46,7 @@ ADR-0027(점멸의 이산 토글 구동)의 귀결 두 항은 당시의 caret �
 
 ## 근거 기록
 
-- Worklog: [DOCUNOTE-244 Iter02 Investigation](/Worklogs/2xx/24x/DOCUNOTE-244/Iter02-Investigation-01-caret복귀미표시회귀기전조사) — 회귀 기전 후보 3계열의 위상 분석, 격리 도입 전후 무효화 위상 대조, 대안 3개의 성립 근거 판정
-- Worklog: [DOCUNOTE-244 Iter02 Planning](/Worklogs/2xx/24x/DOCUNOTE-244/Iter02-Planning-01-caret격리철회및회귀가드재편설계) — 채택안의 변경 명세, 반전 구조 가드 설계, 실기기 재계측 회차 설계
-- Worklog: [DOCUNOTE-244 Iter01 Implementation Finalize](/Worklogs/2xx/24x/DOCUNOTE-244/Iter01-Implementation-05-Finalize이산토글광역격리완료판정) — 격리 2지점 도입 시점의 구조 가드·계측 기준선
+- Worklog: [DOCUNOTE-244 Iter02 Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-244) — 회귀 기전 후보 3계열의 위상 분석, 격리 도입 전후 무효화 위상 대조, 대안 3개의 성립 근거 판정
+- Worklog: [DOCUNOTE-244 Iter02 Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-244) — 채택안의 변경 명세, 반전 구조 가드 설계, 실기기 재계측 회차 설계
+- Worklog: [DOCUNOTE-244 Iter01 Implementation Finalize](https://starpiecenet.atlassian.net/browse/DOCUNOTE-244) — 격리 2지점 도입 시점의 구조 가드·계측 기준선
 - 실기기 판별 회차 (SM-X910, 2026-08-18): 고착 유휴 30초 창에서 프레임 생산 1.988fps · 본문 Paint 구성 호출 0/s · 재현 4회 중 2회 · 설치본 해시 대조로 대상 빌드 확정

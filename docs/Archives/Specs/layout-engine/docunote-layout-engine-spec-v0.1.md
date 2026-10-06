@@ -10,7 +10,7 @@
 | Editor | design-architect (Claude) |
 | Scope | LayoutEngine 동적 알고리즘 (Layout 계산 / EphemeralPage 자동 생성·소멸 / Reflow / 격상 atomicity / Hit Test / 캐싱) |
 | Related Issues | DOCUNOTE-144 |
-| Related Specs | [Domain Model v0.1](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.1) |
+| Related Specs | [Domain Model v0.1](/Specs/domain-model/docunote-domain-model-spec-v0.1) |
 
 ---
 
@@ -18,11 +18,11 @@
 
 ### 1.1 목적
 
-Docunote 의 **LayoutEngine 동적 알고리즘**을 정의합니다. 본 명세는 [Domain Model v0.1](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.1) 의 정적 구조 위에서 LayoutEngine 이 책임지는 동작 — Layout 계산, EphemeralPage 자동 생성·소멸, Reflow, 격상 (Promotion) atomicity, Hit Test, 캐싱 정책 — 을 다룹니다.
+Docunote 의 **LayoutEngine 동적 알고리즘**을 정의합니다. 본 명세는 [Domain Model v0.1](/Specs/domain-model/docunote-domain-model-spec-v0.1) 의 정적 구조 위에서 LayoutEngine 이 책임지는 동작 — Layout 계산, EphemeralPage 자동 생성·소멸, Reflow, 격상 (Promotion) atomicity, Hit Test, 캐싱 정책 — 을 다룹니다.
 
 본 명세는 LayoutEngine 의 알고리즘과 인터페이스 시그니처에 한정합니다. 다음은 별도 명세 영역입니다 (§13 참조).
 
-- Domain Model 정적 구조 (클래스 / invariant) — [Domain Model v0.1](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.1)
+- Domain Model 정적 구조 (클래스 / invariant) — [Domain Model v0.1](/Specs/domain-model/docunote-domain-model-spec-v0.1)
 - Editor 호출 패턴 (격상 트리거 detection 시점, cursor / selection 보존 호출 흐름)
 - RenderingPipeline 합성 알고리즘
 - `.dnote` 직렬화 형식
@@ -56,7 +56,7 @@ LayoutEngine 은 Domain Model 의 정적 구조 위에서 다음 동적 동작�
 
 ### 1.4 좌표계 / 단위
 
-[Domain Model v0.1 §1.4](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.1) 와 일치합니다.
+[Domain Model v0.1 §1.4](/Specs/domain-model/docunote-domain-model-spec-v0.1) 와 일치합니다.
 
 | 항목 | 단위 | 비고 |
 |------|------|------|
@@ -103,7 +103,7 @@ LayoutEngine 은 `ITextMeasurement` 만 의존합니다. Android Paint / Typefac
 
 ### 2.2 Domain Model 입력
 
-LayoutEngine 은 [Domain Model v0.1](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.1) 의 다음 클래스를 입력으로 받습니다.
+LayoutEngine 은 [Domain Model v0.1](/Specs/domain-model/docunote-domain-model-spec-v0.1) 의 다음 클래스를 입력으로 받습니다.
 
 - `Document` — 최상위 입력
 - `Page` (sealed: `PermanentPage` / `EphemeralPage`)
@@ -478,7 +478,7 @@ LayoutEngine 은 격상을 atomic transaction 으로 실행합니다. 격상 전
 
 ### 7.2 atomic 알고리즘 (6-step)
 
-[Domain Model v0.1 §4.2](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.1) 의 6-step 모델 의미를 다음과 같이 atomic 으로 실행합니다.
+[Domain Model v0.1 §4.2](/Specs/domain-model/docunote-domain-model-spec-v0.1) 의 6-step 모델 의미를 다음과 같이 atomic 으로 실행합니다.
 
 **의사코드**:
 
@@ -549,7 +549,7 @@ fun promote(
 
 **6-step 의미 매핑**:
 
-| Step | 모델 의미 ([Domain Model v0.1 §4.2](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.1)) | 본 알고리즘 |
+| Step | 모델 의미 ([Domain Model v0.1 §4.2](/Specs/domain-model/docunote-domain-model-spec-v0.1)) | 본 알고리즘 |
 |------|---------|------------|
 | 1. paragraph 추출 | `P.flow.paragraphs[E.flowRange.startParaIndex .. endParaIndex - 1]` | Step 1 |
 | 2. 자식 식별 + flowRange 평행 이동 | `E` 다음 자식들의 flowRange 를 `E.flowRange.startParaIndex` 만큼 차감 | Step 2 |
@@ -1003,7 +1003,7 @@ interface ILineBreaker {
 
 본 문서는 **LayoutEngine 의 동적 알고리즘과 인터페이스 시그니처**만 명세합니다. 다음은 별도 명세 영역입니다.
 
-- **Domain Model 정적 구조**: 클래스 / 식별자 / 좌표 타입 / invariant — [Domain Model v0.1](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.1)
+- **Domain Model 정적 구조**: 클래스 / 식별자 / 좌표 타입 / invariant — [Domain Model v0.1](/Specs/domain-model/docunote-domain-model-spec-v0.1)
 - **Editor 호출 패턴 명세**: 격상 트리거 detection 시점 / 인스턴스 교체 프로토콜 / cursor 상태 보유 / Backspace 영향 범위 강제
 - **RenderingPipeline 합성 알고리즘 명세**: PermanentPage.flow + EphemeralPage.flowRange 결합 렌더링 / overlays zOrder 합성 / EMU → pixel 변환
 - **`.dnote` schema 직렬화 형식 명세**: sealed class discriminator / 식별자 raw 값 형식 / forward compatibility
@@ -1030,7 +1030,7 @@ interface ILineBreaker {
 
 ### 14.2 관련 명세
 
-- [Domain Model Specification v0.1](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.1) — Page / PermanentPage / EphemeralPage / TextFlow / FlowRange / Paragraph / Run / PageElement 정적 구조 및 invariant
+- [Domain Model Specification v0.1](/Specs/domain-model/docunote-domain-model-spec-v0.1) — Page / PermanentPage / EphemeralPage / TextFlow / FlowRange / Paragraph / Run / PageElement 정적 구조 및 invariant
 
 ---
 

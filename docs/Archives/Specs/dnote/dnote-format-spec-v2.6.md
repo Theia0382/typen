@@ -9,7 +9,7 @@
 | Status | Stable |
 | Editor | android-developer (Claude) |
 | Scope | `.dnote` v2.6 컨테이너 / `document.json` schema / 다형 직렬화 정책 |
-| Reference Domain Model | [Domain Model Specification v0.7](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.7) |
+| Reference Domain Model | [Domain Model Specification v0.7](/Specs/domain-model/docunote-domain-model-spec-v0.7) |
 
 ---
 
@@ -19,7 +19,7 @@
 
 `.dnote` v2.6 는 **Docunote 의 Page-First Domain Model** 을 손실 없이 영속화하기 위한 자체 파일 형식입니다. 본 명세는 ZIP 컨테이너 구조 + `document.json` 의 schema + sealed class 다형 직렬화 정책을 정의합니다.
 
-직렬화 대상 모델은 [Domain Model Specification v0.7](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.7) 에 정의된 `Document → Page (PermanentPage / EphemeralPage) → TextFlow / FlowRange → Paragraph → Run` 계층과 `PageElement` (sealed: StrokeElement / ShapeElement / ImageElement) 자유 배치 element 입니다.
+직렬화 대상 모델은 [Domain Model Specification v0.7](/Specs/domain-model/docunote-domain-model-spec-v0.7) 에 정의된 `Document → Page (PermanentPage / EphemeralPage) → TextFlow / FlowRange → Paragraph → Run` 계층과 `PageElement` (sealed: StrokeElement / ShapeElement / ImageElement) 자유 배치 element 입니다.
 
 ### 1.2 호환성 범위
 
@@ -1139,7 +1139,7 @@ writer 는 직렬화 전 Domain Model invariant (§9.1 의 Domain 항목들) 을
 
 본 명세는 `.dnote` v2.6 의 **컨테이너 구조 + `document.json` schema + 다형 직렬화 정책** 만 정의합니다. 다음은 별도 명세 영역입니다.
 
-- **Domain Model 자체 명세**: 클래스 시그니처 / invariant / 격상 알고리즘 의미 → [Domain Model Specification v0.7](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.7)
+- **Domain Model 자체 명세**: 클래스 시그니처 / invariant / 격상 알고리즘 의미 → [Domain Model Specification v0.7](/Specs/domain-model/docunote-domain-model-spec-v0.7)
 - **LayoutEngine 알고리즘**: boundary 검출 / EphemeralPage 자동 생성 / Reflow / 자식 재인덱싱 atomicity
 - **Editor 호출 패턴**: 격상 트리거 detection / 인스턴스 교체 / cursor / selection 보존
 - **RenderingPipeline 합성 알고리즘**: PermanentPage.flow + EphemeralPage.flowRange 결합 시각화
@@ -1151,7 +1151,7 @@ writer 는 직렬화 전 Domain Model invariant (§9.1 의 Domain 항목들) 을
 
 ### 11.1 관련 명세
 
-- [Domain Model Specification v0.7](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.7) — 직렬화 대상 모델 정의 (1차 참조)
+- [Domain Model Specification v0.7](/Specs/domain-model/docunote-domain-model-spec-v0.7) — 직렬화 대상 모델 정의 (1차 참조)
 
 ### 11.2 관련 표준
 

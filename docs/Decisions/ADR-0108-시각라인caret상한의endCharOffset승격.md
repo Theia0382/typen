@@ -6,7 +6,7 @@
 | 결정일 | 2026-09-17 |
 | 이슈 | DOCUNOTE-277 |
 | 관련 모듈 | Layout, Text Editor |
-| 대체 | [ADR-0061](/Docs/Decisions/ADR-0061-시각라인이웃해상의LayoutEngine소유) 의 Decision Outcome 중 **"wrap 경계 caret 상한" 조항**, [ADR-0064](/Docs/Decisions/ADR-0064-시각라인이웃산출커서의표시페이지정합보정) 의 Decision Outcome **2항·5항의 상한 기준점 조항** 부분 대체 (두 결정의 나머지 조항은 유효하므로 둘 다 Accepted 로 남는다) |
+| 대체 | [ADR-0061](/Decisions/ADR-0061-시각라인이웃해상의LayoutEngine소유) 의 Decision Outcome 중 **"wrap 경계 caret 상한" 조항**, [ADR-0064](/Decisions/ADR-0064-시각라인이웃산출커서의표시페이지정합보정) 의 Decision Outcome **2항·5항의 상한 기준점 조항** 부분 대체 (두 결정의 나머지 조항은 유효하므로 둘 다 Accepted 로 남는다) |
 
 ## Context
 
@@ -53,4 +53,4 @@
 
 ## 근거 기록
 
-- Worklog: [Iter01 Investigation](/Worklogs/2xx/27x/DOCUNOTE-277/Iter01-Investigation-01-wrap경계커서affinity축조사와보유처결정) §4 D6 · [Iter01 Planning](/Worklogs/2xx/27x/DOCUNOTE-277/Iter01-Planning-01-affinity축설계와Stage분해) §2.2 · §2.4.5
+- Worklog: [Iter01 Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-277) §4 D6 · [Iter01 Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-277) §2.2 · §2.4.5

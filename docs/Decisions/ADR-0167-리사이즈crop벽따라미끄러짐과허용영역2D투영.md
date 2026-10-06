@@ -2,11 +2,11 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Superseded by [ADR-0169](/Docs/Decisions/ADR-0169-리사이즈crop벽따라미끄러짐의축기준1D풀이와튐없음보장) |
+| 상태 | Superseded by [ADR-0169](/Decisions/ADR-0169-리사이즈crop벽따라미끄러짐의축기준1D풀이와튐없음보장) |
 | 결정일 | 2026-09-29 |
 | 이슈 | DOCUNOTE-227 |
 | 관련 모듈 | Element Control (Application), Layout |
-| 대체 | [ADR-0169](/Docs/Decisions/ADR-0169-리사이즈crop벽따라미끄러짐의축기준1D풀이와튐없음보장) 이 본 결정을 대체 (본 결정이 부분 대체했던 [ADR-0162](/Docs/Decisions/ADR-0162-도형이미지배치경계의owner페이지사각형한정과포인터기준페이지전환) Decision Outcome 적용 형태 5항의 탐색 절차도 ADR-0169 가 이어받아 대체) |
+| 대체 | [ADR-0169](/Decisions/ADR-0169-리사이즈crop벽따라미끄러짐의축기준1D풀이와튐없음보장) 이 본 결정을 대체 (본 결정이 부분 대체했던 [ADR-0162](/Decisions/ADR-0162-도형이미지배치경계의owner페이지사각형한정과포인터기준페이지전환) Decision Outcome 적용 형태 5항의 탐색 절차도 ADR-0169 가 이어받아 대체) |
 
 ## Context
 
@@ -56,8 +56,8 @@
 
 ## 근거 기록
 
-- Worklog: [DOCUNOTE-227 Iter02 Investigation-01](/Worklogs/2xx/22x/DOCUNOTE-227/Iter02-Investigation-01-회전리사이즈진동과선폭경계조사) · [Iter02 Planning-01](/Worklogs/2xx/22x/DOCUNOTE-227/Iter02-Planning-01-벽따라미끄러짐과잉크경계설계)
+- Worklog: [DOCUNOTE-227 Iter02 Investigation-01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-227) · [Iter02 Planning-01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-227)
 - 사용자 확정: D7=A — 2026-09-29 게이트 ① ("권장안 승인한다."). 방침 P8(Investigation 확정 · Planning 적용 형태)
 - 실기기 근거: Iteration 01 실기기 E 항목 FAIL(45° 회전 사각형 꼭짓점 — 진동 · 한 방향 무추종 · 27.7px 앞 정지)
 - 코드 기점: topic `691640a0`
-- 관련 ADR: [ADR-0162](/Docs/Decisions/ADR-0162-도형이미지배치경계의owner페이지사각형한정과포인터기준페이지전환)(부분 대체 대상) · [ADR-0168](/Docs/Decisions/ADR-0168-배치판정입력의잉크경계와선폭반영)(판정 경계 — 같은 이슈)
+- 관련 ADR: [ADR-0162](/Decisions/ADR-0162-도형이미지배치경계의owner페이지사각형한정과포인터기준페이지전환)(부분 대체 대상) · [ADR-0168](/Decisions/ADR-0168-배치판정입력의잉크경계와선폭반영)(판정 경계 — 같은 이슈)

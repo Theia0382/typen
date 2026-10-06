@@ -43,7 +43,7 @@ Viewport 변환의 pivot(변환 원점)을 화면 좌상단으로 고정할지 �
 ## 근거 기록
 
 - commit: `b3ae9727` — `[DOCUNOTE-205] Stage 12: EditorCanvas graphicsLayer transformOrigin → viewport 중앙 screen pivot` (2026-06-04)
-- Worklog(도입): [/Worklogs/Archive/202606/04/104152-DOCUNOTE-205-android-developer-Stage12-forward-pivot-전환-Implementation](/Worklogs/Archive/202606/04/104152-DOCUNOTE-205-android-developer-Stage12-forward-pivot-전환-Implementation)
-- Worklog(오답 권고): [/Worklogs/Archive/202606/07/214325-DOCUNOTE-201-design-architect-정변환통합-Investigation](/Worklogs/Archive/202606/07/214325-DOCUNOTE-201-design-architect-정변환통합-Investigation) `:176`(C3 계승 선언), `:206`(D-201-5 절), `:210`(권장 A 본문)
-- Worklog(고고학·역전): [/Worklogs/Archive/202606/07/223712-DOCUNOTE-201-design-architect-정변환통합-Investigation통합2](/Worklogs/Archive/202606/07/223712-DOCUNOTE-201-design-architect-정변환통합-Investigation통합2) §2, §4 (`D-201-5` 재권고 B)
-- 문서 원인 실측: [/Worklogs/2xx/23x/DOCUNOTE-232/Iter01-Investigation-03-문서소비실패실측](/Worklogs/2xx/23x/DOCUNOTE-232/Iter01-Investigation-03-문서소비실패실측) P4
+- Worklog(도입): [/Worklogs/Archive/202606/04/104152-DOCUNOTE-205-android-developer-Stage12-forward-pivot-전환-Implementation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-205)
+- Worklog(오답 권고): [/Worklogs/Archive/202606/07/214325-DOCUNOTE-201-design-architect-정변환통합-Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-201) `:176`(C3 계승 선언), `:206`(D-201-5 절), `:210`(권장 A 본문)
+- Worklog(고고학·역전): [/Worklogs/Archive/202606/07/223712-DOCUNOTE-201-design-architect-정변환통합-Investigation통합2](https://starpiecenet.atlassian.net/browse/DOCUNOTE-201) §2, §4 (`D-201-5` 재권고 B)
+- 문서 원인 실측: [/Worklogs/2xx/23x/DOCUNOTE-232/Iter01-Investigation-03-문서소비실패실측](https://starpiecenet.atlassian.net/browse/DOCUNOTE-232) P4

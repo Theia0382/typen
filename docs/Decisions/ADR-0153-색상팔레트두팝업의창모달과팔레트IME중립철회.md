@@ -2,17 +2,17 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted (Decision Outcome 1 · 2 · 3 · 9 · 10 · 11항 — 스포이드 카드에 한해 [ADR-0173](/Docs/Decisions/ADR-0173-색상팔레트스포이드의효과없는문서색과팔레트창안카드) 로 부분 대체: 창 안 카드 셋 · 스포이드 카드는 고를 영역 밖만 dim · 앵커 배치 아님 · 창 전체 · back · Esc 는 격자 카드로 · 골격의 카드 표시 형식 두 가지. 격자 · 편집 카드에 대한 그 항들과 4~8항은 유효) |
+| 상태 | Accepted (Decision Outcome 1 · 2 · 3 · 9 · 10 · 11항 — 스포이드 카드에 한해 [ADR-0173](/Decisions/ADR-0173-색상팔레트스포이드의효과없는문서색과팔레트창안카드) 로 부분 대체: 창 안 카드 셋 · 스포이드 카드는 고를 영역 밖만 dim · 앵커 배치 아님 · 창 전체 · back · Esc 는 격자 카드로 · 골격의 카드 표시 형식 두 가지. 격자 · 편집 카드에 대한 그 항들과 4~8항은 유효) |
 | 결정일 | 2026-09-27 |
 | 이슈 | DOCUNOTE-241 |
 | 관련 모듈 | UI 조립 (Toolbar — 색상 팔레트 모달 창 골격 · 카드 배치), UI 조립 (Editor — focus 체제 · IME 세션 · 편집형 양보 카운터 · 하강 에지 · back 순서), Text Editor (선택 소거) |
-| 대체 | [ADR-0109](/Docs/Decisions/ADR-0109-소프트키보드하강의세션즉시종료와서식표면IME중립화) 의 Decision Outcome 중 색상 팔레트 부분 — "서식 표면에서는 키보드가 내려가지 않는다" 항(팔레트의 focus 무보유 · 자체 back 처리), "비활성 전이 트리거의 갱신" 항의 "색상 팔레트도 같은 부류로 편입", "선행 결정과의 관계" 항의 "ADR-0078 원칙의 범위가 색상 팔레트까지 넓어진다" — 와 "하강은 즉시 종료다" 항의 선택 접힘(편집형 양보가 걸린 동안의 하강)을 부분 대체(드롭다운의 IME 중립 · 하강 즉시 종료 자체 · 앱 이탈 종료 · 편집형 필드 진입 종료는 유효). [ADR-0078](/Docs/Decisions/ADR-0078-컨텍스트메뉴Popup의nonfocusable전역규약) 의 원칙 문장 "별도 창은 focus 를 갖지 않는다" 의 적용 범위를 부분 대체(색상 팔레트 모달 창 예외 — 컨텍스트 메뉴 골격 규약은 유효). [ADR-0022](/Docs/Decisions/ADR-0022-Editor기본focus재획득의편집형양보조건화) 의 Decision Outcome "양보 요청은 편집형 필드만 올린다" 항과 Consequences "수용된 비용 1" 의 "비편집 위젯은 배선하지 않는다" 를 부분 대체(색상 팔레트 모달 창의 컴포지션 수명 양보 예외 — 재획득 · 개수 집계 · 키 통과 규약은 유효). [ADR-0105](/Docs/Decisions/ADR-0105-IME세션활성축도입과focus유지세션토글HW무판독페이지밖tap종료) 의 Decision Outcome "비활성 전이" 항에 색상 팔레트 모달 창 열림을 더하는 부분 대체 |
+| 대체 | [ADR-0109](/Decisions/ADR-0109-소프트키보드하강의세션즉시종료와서식표면IME중립화) 의 Decision Outcome 중 색상 팔레트 부분 — "서식 표면에서는 키보드가 내려가지 않는다" 항(팔레트의 focus 무보유 · 자체 back 처리), "비활성 전이 트리거의 갱신" 항의 "색상 팔레트도 같은 부류로 편입", "선행 결정과의 관계" 항의 "ADR-0078 원칙의 범위가 색상 팔레트까지 넓어진다" — 와 "하강은 즉시 종료다" 항의 선택 접힘(편집형 양보가 걸린 동안의 하강)을 부분 대체(드롭다운의 IME 중립 · 하강 즉시 종료 자체 · 앱 이탈 종료 · 편집형 필드 진입 종료는 유효). [ADR-0078](/Decisions/ADR-0078-컨텍스트메뉴Popup의nonfocusable전역규약) 의 원칙 문장 "별도 창은 focus 를 갖지 않는다" 의 적용 범위를 부분 대체(색상 팔레트 모달 창 예외 — 컨텍스트 메뉴 골격 규약은 유효). [ADR-0022](/Decisions/ADR-0022-Editor기본focus재획득의편집형양보조건화) 의 Decision Outcome "양보 요청은 편집형 필드만 올린다" 항과 Consequences "수용된 비용 1" 의 "비편집 위젯은 배선하지 않는다" 를 부분 대체(색상 팔레트 모달 창의 컴포지션 수명 양보 예외 — 재획득 · 개수 집계 · 키 통과 규약은 유효). [ADR-0105](/Decisions/ADR-0105-IME세션활성축도입과focus유지세션토글HW무판독페이지밖tap종료) 의 Decision Outcome "비활성 전이" 항에 색상 팔레트 모달 창 열림을 더하는 부분 대체 |
 
 ## Context
 
-편집 화면 툴바의 색 선택 표면 다섯 곳은 트리거로 두 팝업을 연다 — 스와치 그리드 · 최근 사용 색 행 · "사용자 지정…" 을 담은 **색상 팔레트 팝업**과, "사용자 지정…" 이 여는 **커스텀 색 편집 팝업**(색 고르기 면 · 16진 색상 코드 칸, [ADR-0152](/Docs/Decisions/ADR-0152-커스텀색편집팝업과팝업닫힘시기록)).
+편집 화면 툴바의 색 선택 표면 다섯 곳은 트리거로 두 팝업을 연다 — 스와치 그리드 · 최근 사용 색 행 · "사용자 지정…" 을 담은 **색상 팔레트 팝업**과, "사용자 지정…" 이 여는 **커스텀 색 편집 팝업**(색 고르기 면 · 16진 색상 코드 칸, [ADR-0152](/Decisions/ADR-0152-커스텀색편집팝업과팝업닫힘시기록)).
 
-편집 화면의 텍스트 입력은 화면 밖 보이지 않는 텍스트 필드 하나가 IME 를 중개하고, 하드웨어 키는 편집 화면 창이 받아 명령으로 라우팅한다. 그래서 별도 창은 focus 를 갖지 않는 것이 규칙이었고([ADR-0078](/Docs/Decisions/ADR-0078-컨텍스트메뉴Popup의nonfocusable전역규약)), 색상 팔레트도 focus 를 갖지 않는 **IME 중립** 표면이었다 — 열고 골라도 소프트 키보드 · IME 세션 · 선택이 그대로이고, 팔레트는 자체 back 처리를 두었다([ADR-0109](/Docs/Decisions/ADR-0109-소프트키보드하강의세션즉시종료와서식표면IME중립화)).
+편집 화면의 텍스트 입력은 화면 밖 보이지 않는 텍스트 필드 하나가 IME 를 중개하고, 하드웨어 키는 편집 화면 창이 받아 명령으로 라우팅한다. 그래서 별도 창은 focus 를 갖지 않는 것이 규칙이었고([ADR-0078](/Decisions/ADR-0078-컨텍스트메뉴Popup의nonfocusable전역규약)), 색상 팔레트도 focus 를 갖지 않는 **IME 중립** 표면이었다 — 열고 골라도 소프트 키보드 · IME 세션 · 선택이 그대로이고, 팔레트는 자체 back 처리를 두었다([ADR-0109](/Decisions/ADR-0109-소프트키보드하강의세션즉시종료와서식표면IME중립화)).
 
 편집 팝업은 이 규칙 안에 들어갈 수 없다. 색상 코드 칸은 텍스트 칸이라 창이 focus 를 가져야 IME 대상이 되고(focus 없는 창 안의 텍스트 칸에 친 글자는 뒤의 문서로 새어 든다), 편집 팝업은 열린 동안 편집기 밖 입력을 모두 막아야 한다. 사용자는 두 팝업이 같은 자리에 뜨는데 하나만 모달인 비대칭을 원하지 않았다 — "색 더보기도 모달" 이다.
 
@@ -77,19 +77,19 @@
 5. **세션 처분은 편집형 양보 카운터로 받는다** — 모달 창이 컴포지션에 있는 동안 내내 양보 1 을 쥔다(컴포지션 수명형 — 창이 활동 창의 focus 트리 밖이라 focus 실전이로는 열림 · 닫힘을 알릴 수 없다). 양보 획득이 세션을 끝내되 선택을 보존하고, 양보 해제가 세션 비활성 상태의 선택을 접는다. 새 공개 파라미터는 없고, 창 안 색상 코드 칸은 스스로 양보를 올리지 않는다.
 6. **양보가 걸린 동안의 키보드 하강은 세션을 끝내되 선택을 접지 않는다** — 하강은 언제나 세션을 끝낸다(키보드 없는 활성 세션을 남기지 않는다). 양보 획득과 하강 에지의 도착 순서가 어떻든 결과는 "세션 비활성 · 선택 보존" 이고, 뒤이은 양보 해제가 선택을 접는다.
 7. **창은 대화상자 창이다** — `DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnClickOutside = false)` 로 띄우고(바깥 tap 판정은 창 콘텐츠가 한다), 창 생성 시 한 번 **창 속성 일곱**을 건다 — ① 플랫폼 dim 끔(`FLAG_DIM_BEHIND` 해제) ② 창 전이 0 ③ `SOFT_INPUT_ADJUST_NOTHING` ④ `fitInsetsTypes = 0` — 창 frame 을 화면 전체로 넓혀 콘텐츠 측정 크기(화면 크기)와 맞춘다 ⑤ 창 크기 `MATCH_PARENT × MATCH_PARENT` ⑥ gravity `TOP | START` — ⑤ · ⑥ 으로 첫 relayout 부터 창이 원점 `(0,0)` 의 화면 전체라 창 이동이 없다 ⑦ `FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS` — 전체 화면 창이 된 이 창을 창 관리자가 시스템 바 배경 창으로 잡아도 바를 불투명으로 바꾸지 않아, 열고 닫을 때 상태바 · 내비게이션 바 전환이 없다. 창 속성의 지정처는 창 골격 한 곳뿐이다.
-8. **키보드 가림은 카드 배치가 한다** — 창은 `ADJUST_NOTHING` 이라 키보드로 줄거나 밀리지 않는다. 카드 배치가 **활동 창**의 IME 인셋을 읽어 가린 만큼만 올리고(규칙은 [ADR-0152](/Docs/Decisions/ADR-0152-커스텀색편집팝업과팝업닫힘시기록)), 창 자신의 인셋은 읽지 않는다.
+8. **키보드 가림은 카드 배치가 한다** — 창은 `ADJUST_NOTHING` 이라 키보드로 줄거나 밀리지 않는다. 카드 배치가 **활동 창**의 IME 인셋을 읽어 가린 만큼만 올리고(규칙은 [ADR-0152](/Decisions/ADR-0152-커스텀색편집팝업과팝업닫힘시기록)), 창 자신의 인셋은 읽지 않는다.
 9. **카드 위치는 화면 좌표 차로 잡는다** — 앵커의 화면 좌표에서 창 콘텐츠 원점의 화면 좌표를 뺀 자리에 카드를 둔다. 창 원점을 플랫폼이 어디에 두든 카드는 트리거에 붙는다.
 10. **닫기 수단과 back 순서** — 편집 팝업의 닫기 버튼, 바깥 tap, back, Esc, 호출부(편집 화면) 생명주기의 일시정지가 닫기 수단이다. back 은 창 자신이 받는다 — 소프트 키보드가 떠 있으면 첫 back 은 키보드만 내리고(팝업 · 기록 유지), 둘째 back 이 팝업을 닫아 기록하며, 셋째가 편집 화면의 back 이다. 가장자리 스와이프 back 도 같다. 창 루트는 열릴 때 focus 를 받아 Esc 를 수신하고, 창 안 focus 가 비면(색상 코드 칸의 완료 등) 다시 쥔다.
-11. **한 골격 · focus 손잡이 없음** — 창 성질(창 속성 · dim · 바깥 tap 판정 · Esc · 창 안 focus 유지 · 일시정지 닫힘 · 양보 수명 · 카드 배치)은 두 카드가 공유하는 창 골격 하나가 소유한다. 두 카드가 같은 창 성질이라 focus 여부를 고르는 파라미터를 두지 않는다 — [ADR-0078](/Docs/Decisions/ADR-0078-컨텍스트메뉴Popup의nonfocusable전역규약) 이 메뉴 골격에서 금지한 손잡이 부류가 생기지 않는다.
+11. **한 골격 · focus 손잡이 없음** — 창 성질(창 속성 · dim · 바깥 tap 판정 · Esc · 창 안 focus 유지 · 일시정지 닫힘 · 양보 수명 · 카드 배치)은 두 카드가 공유하는 창 골격 하나가 소유한다. 두 카드가 같은 창 성질이라 focus 여부를 고르는 파라미터를 두지 않는다 — [ADR-0078](/Decisions/ADR-0078-컨텍스트메뉴Popup의nonfocusable전역규약) 이 메뉴 골격에서 금지한 손잡이 부류가 생기지 않는다.
 
 모달 범위 A 는 열린 동안 키 입력이 dim 아래 문서에 닿아 "열려 있을 때는 아무 입력도 안 된다" 를 두 팝업에 같게 줄 수 없었고, 사용자가 B 를 확정했다. 새 트리거 콜백은 성공하면 체감이 같으면서 공개 파라미터 · 접힘 지점 · 교체 승계를 새로 만든다. 창 형식 A 는 네 결함의 뿌리였고, B · C 는 같은 넷을 앱 코드로 떠안아 다음 기기 · 라이브러리 차이에서 같은 부류가 다시 날 면을 남긴다. 키보드 기제 B 는 실기기에서 A 와 대등했고 사용자가 A 를 확정했으며, C 는 측정에서 탈락했다. 시스템 바의 대안들은 전환 하나를 남기거나(창 지표 픽셀) 확정된 창 형식 · 크기 정합을 되돌리거나 무효였다.
 
 **선행 결정과의 관계**
-- [ADR-0109](/Docs/Decisions/ADR-0109-소프트키보드하강의세션즉시종료와서식표면IME중립화) — 서식 표면 IME 중립의 색상 팔레트 부분을 역전한다(팔레트의 focus 무보유 · 자체 back 처리 · 비트리거 편입 · ADR-0078 원칙의 팔레트 확장). 하강 즉시 종료는 무예외로 유지하되, "텍스트 선택이 접힌다" 에 편집형 양보가 걸린 동안의 예외를 둔다. 드롭다운의 IME 중립 · 앱 이탈 종료 · 편집형 필드 진입 종료는 유효하다. 그 결정이 팔레트 IME 중립의 이점으로 적은 "팔레트를 연 채 되돌리기가 편집 화면에 도달한다" 와 대가로 적은 "팔레트 안에서 방향키로 색을 고를 수 없다" 는 더 이상 성립하지 않는다
-- [ADR-0078](/Docs/Decisions/ADR-0078-컨텍스트메뉴Popup의nonfocusable전역규약) — 컨텍스트 메뉴 골격을 focus 없는 창으로 고정하는 결정은 유효하다. 그 결정이 앱 전역 원칙으로 적은 "별도 창은 focus 를 갖지 않는다" 에 색상 팔레트 모달 창이 명시 예외가 된다 — 이 창이 열린 동안 IME · 키가 그 창으로 옮겨 가는 것이 설계 의도다
-- [ADR-0022](/Docs/Decisions/ADR-0022-Editor기본focus재획득의편집형양보조건화) — 재획득 조건화 · 개수 집계 · 키 통과 규약은 유효하다. "양보 요청은 편집형 필드만 올린다" 와 "비편집 위젯은 배선하지 않는다" 에 모달 창의 수명형 양보가 예외로 든다. 그 결정이 조상 focus 합성(A-1)을 기각한 사유 — 비편집 표면이 focus 를 쥔 동안 문서 키 라우팅과 IME 입력이 멈추는 상태 — 가 이 창에서는 바로 요구다
-- [ADR-0105](/Docs/Decisions/ADR-0105-IME세션활성축도입과focus유지세션토글HW무판독페이지밖tap종료) — 비활성 전이 트리거에 색상 팔레트 모달 창 열림(편집형 양보 획득 경로)이 더해진다
-- [ADR-0119](/Docs/Decisions/ADR-0119-편집형claim획득의문서선택보존과색상코드유효값의선택범위즉시적용) — 무접촉. 창이 열린 동안 보존된 선택이 확정의 적용 대상이고 닫힘(양보 해제)이 접는 것은 그 결정의 규칙 그대로다
+- [ADR-0109](/Decisions/ADR-0109-소프트키보드하강의세션즉시종료와서식표면IME중립화) — 서식 표면 IME 중립의 색상 팔레트 부분을 역전한다(팔레트의 focus 무보유 · 자체 back 처리 · 비트리거 편입 · ADR-0078 원칙의 팔레트 확장). 하강 즉시 종료는 무예외로 유지하되, "텍스트 선택이 접힌다" 에 편집형 양보가 걸린 동안의 예외를 둔다. 드롭다운의 IME 중립 · 앱 이탈 종료 · 편집형 필드 진입 종료는 유효하다. 그 결정이 팔레트 IME 중립의 이점으로 적은 "팔레트를 연 채 되돌리기가 편집 화면에 도달한다" 와 대가로 적은 "팔레트 안에서 방향키로 색을 고를 수 없다" 는 더 이상 성립하지 않는다
+- [ADR-0078](/Decisions/ADR-0078-컨텍스트메뉴Popup의nonfocusable전역규약) — 컨텍스트 메뉴 골격을 focus 없는 창으로 고정하는 결정은 유효하다. 그 결정이 앱 전역 원칙으로 적은 "별도 창은 focus 를 갖지 않는다" 에 색상 팔레트 모달 창이 명시 예외가 된다 — 이 창이 열린 동안 IME · 키가 그 창으로 옮겨 가는 것이 설계 의도다
+- [ADR-0022](/Decisions/ADR-0022-Editor기본focus재획득의편집형양보조건화) — 재획득 조건화 · 개수 집계 · 키 통과 규약은 유효하다. "양보 요청은 편집형 필드만 올린다" 와 "비편집 위젯은 배선하지 않는다" 에 모달 창의 수명형 양보가 예외로 든다. 그 결정이 조상 focus 합성(A-1)을 기각한 사유 — 비편집 표면이 focus 를 쥔 동안 문서 키 라우팅과 IME 입력이 멈추는 상태 — 가 이 창에서는 바로 요구다
+- [ADR-0105](/Decisions/ADR-0105-IME세션활성축도입과focus유지세션토글HW무판독페이지밖tap종료) — 비활성 전이 트리거에 색상 팔레트 모달 창 열림(편집형 양보 획득 경로)이 더해진다
+- [ADR-0119](/Decisions/ADR-0119-편집형claim획득의문서선택보존과색상코드유효값의선택범위즉시적용) — 무접촉. 창이 열린 동안 보존된 선택이 확정의 적용 대상이고 닫힘(양보 해제)이 접는 것은 그 결정의 규칙 그대로다
 
 ## Consequences
 
@@ -109,9 +109,9 @@
 
 ## 근거 기록
 
-- Worklog: [DOCUNOTE-241 Iter03 Investigation 02](/Worklogs/2xx/24x/DOCUNOTE-241/Iter03-Investigation-02-커스텀색편집기팝업모달통합조사) · [03](/Worklogs/2xx/24x/DOCUNOTE-241/Iter03-Investigation-03-색더보기팝업모달화통합조사) — 창 모달 입력 경로 판정, 그리드 모달 범위 선택지, dim 선택지
-- Worklog: [DOCUNOTE-241 Iter03 Planning](/Worklogs/2xx/24x/DOCUNOTE-241/Iter03-Planning-01-색팔레트두팝업창모달설계) — 편집형 양보 채널 재사용 · 한 창 카드 교체 · 양보 중 하강 규칙과 그 기각안
-- Worklog: [DOCUNOTE-241 Iter04 Investigation 01](/Worklogs/2xx/24x/DOCUNOTE-241/Iter04-Investigation-01-창모달Back인셋HEX칸결함조사) · [02](/Worklogs/2xx/24x/DOCUNOTE-241/Iter04-Investigation-02-Dialog모달실기기spike통합) · [Planning](/Worklogs/2xx/24x/DOCUNOTE-241/Iter04-Planning-01-Dialog모달창과키보드가림설계) — 하위 창의 네 결함, 창 형식 선택지, 키보드 가림 기제 실기기 비교, frame 정합 수단
-- Worklog: [DOCUNOTE-241 Iter06 Investigation](/Worklogs/2xx/24x/DOCUNOTE-241/Iter06-Investigation-01-Dialog첫frame위치튐조사) · [Planning](/Worklogs/2xx/24x/DOCUNOTE-241/Iter06-Planning-01-Dialog첫frame고정과scrim동시표출설계) — 첫 relayout 위치 튐의 원인과 크기 · gravity 수단, dim 동시 표출, dim 알파
-- Worklog: [DOCUNOTE-241 Iter07 Investigation](/Worklogs/2xx/24x/DOCUNOTE-241/Iter07-Investigation-01-상태바불투명전환조사) · [Planning](/Worklogs/2xx/24x/DOCUNOTE-241/Iter07-Planning-01-시스템바배경플래그설계) — 시스템 바 배경 창 판정과 플래그 수단
-- 관련 결정: [ADR-0152](/Docs/Decisions/ADR-0152-커스텀색편집팝업과팝업닫힘시기록) (편집 팝업과 기록 규칙 · 배치 규칙) · [ADR-0109](/Docs/Decisions/ADR-0109-소프트키보드하강의세션즉시종료와서식표면IME중립화) · [ADR-0078](/Docs/Decisions/ADR-0078-컨텍스트메뉴Popup의nonfocusable전역규약) · [ADR-0022](/Docs/Decisions/ADR-0022-Editor기본focus재획득의편집형양보조건화) · [ADR-0105](/Docs/Decisions/ADR-0105-IME세션활성축도입과focus유지세션토글HW무판독페이지밖tap종료) (부분 대체 — 상태 행 부기) · [ADR-0119](/Docs/Decisions/ADR-0119-편집형claim획득의문서선택보존과색상코드유효값의선택범위즉시적용) (무접촉)
+- Worklog: [DOCUNOTE-241 Iter03 Investigation 02](https://starpiecenet.atlassian.net/browse/DOCUNOTE-241) · [03](https://starpiecenet.atlassian.net/browse/DOCUNOTE-241) — 창 모달 입력 경로 판정, 그리드 모달 범위 선택지, dim 선택지
+- Worklog: [DOCUNOTE-241 Iter03 Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-241) — 편집형 양보 채널 재사용 · 한 창 카드 교체 · 양보 중 하강 규칙과 그 기각안
+- Worklog: [DOCUNOTE-241 Iter04 Investigation 01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-241) · [02](https://starpiecenet.atlassian.net/browse/DOCUNOTE-241) · [Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-241) — 하위 창의 네 결함, 창 형식 선택지, 키보드 가림 기제 실기기 비교, frame 정합 수단
+- Worklog: [DOCUNOTE-241 Iter06 Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-241) · [Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-241) — 첫 relayout 위치 튐의 원인과 크기 · gravity 수단, dim 동시 표출, dim 알파
+- Worklog: [DOCUNOTE-241 Iter07 Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-241) · [Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-241) — 시스템 바 배경 창 판정과 플래그 수단
+- 관련 결정: [ADR-0152](/Decisions/ADR-0152-커스텀색편집팝업과팝업닫힘시기록) (편집 팝업과 기록 규칙 · 배치 규칙) · [ADR-0109](/Decisions/ADR-0109-소프트키보드하강의세션즉시종료와서식표면IME중립화) · [ADR-0078](/Decisions/ADR-0078-컨텍스트메뉴Popup의nonfocusable전역규약) · [ADR-0022](/Decisions/ADR-0022-Editor기본focus재획득의편집형양보조건화) · [ADR-0105](/Decisions/ADR-0105-IME세션활성축도입과focus유지세션토글HW무판독페이지밖tap종료) (부분 대체 — 상태 행 부기) · [ADR-0119](/Decisions/ADR-0119-편집형claim획득의문서선택보존과색상코드유효값의선택범위즉시적용) (무접촉)

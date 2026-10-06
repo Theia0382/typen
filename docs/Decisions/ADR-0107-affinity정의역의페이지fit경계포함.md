@@ -6,7 +6,7 @@
 | 결정일 | 2026-09-17 |
 | 이슈 | DOCUNOTE-277 |
 | 관련 모듈 | Layout, Text Editor |
-| 대체 | [ADR-0037](/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약) 의 Decision Outcome 4항 중 **"표시 권위가 밴드 경계를 엄격 비교로 판정하므로 경계 offset 은 자식 밴드로 수렴한다" 는 결과 조항만 부분 대체** (같은 항의 전제 "삽입과 caret 은 같은 권위를 쓴다" 와 1·2·3항은 유효하므로 ADR-0037 은 Accepted 로 남는다) |
+| 대체 | [ADR-0037](/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약) 의 Decision Outcome 4항 중 **"표시 권위가 밴드 경계를 엄격 비교로 판정하므로 경계 offset 은 자식 밴드로 수렴한다" 는 결과 조항만 부분 대체** (같은 항의 전제 "삽입과 caret 은 같은 권위를 쓴다" 와 1·2·3항은 유효하므로 ADR-0037 은 Accepted 로 남는다) |
 
 ## Context
 
@@ -55,4 +55,4 @@
 
 ## 근거 기록
 
-- Worklog: [Iter01 Investigation](/Worklogs/2xx/27x/DOCUNOTE-277/Iter01-Investigation-01-wrap경계커서affinity축조사와보유처결정) §4 D4 · [Iter01 Planning](/Worklogs/2xx/27x/DOCUNOTE-277/Iter01-Planning-01-affinity축설계와Stage분해) §2.4
+- Worklog: [Iter01 Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-277) §4 D4 · [Iter01 Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-277) §2.4

@@ -21,7 +21,7 @@ Wiki 의 문서 위계는 1층 Overview(시스템 조망 · 모듈 지도 · 횡
 - 같은 지식을 두 층이 함께 적지 않는다 — 계약은 Spec, 이유는 ADR, 시그니처는 코드에 이미 있다.
 - 새 종류를 추가하려는 사람이 탐색 경로(Wiki 진입점 · Overview · 코드 KDoc · 실패하는 테스트)에서 목록에 도달해야 한다.
 - 1층 Overview 의 갱신 트리거 한정(모듈 내부 변경은 1층을 건드리지 않는다)을 지킨다.
-- 목록이 다시 낡는 경로 — 새 쌍 열거가 생겨도 아무도 목록을 고치지 않는 것 — 를 막는다. 문서 게이트의 없는 심볼 검사는 존재하던 앵커의 소멸만, 종류 집합 트립와이어([ADR-0157](/Docs/Decisions/ADR-0157-PageElement종류분기의포괄갈래금지와종류집합트립와이어))는 종류 추가만 본다.
+- 목록이 다시 낡는 경로 — 새 쌍 열거가 생겨도 아무도 목록을 고치지 않는 것 — 를 막는다. 문서 게이트의 없는 심볼 검사는 존재하던 앵커의 소멸만, 종류 집합 트립와이어([ADR-0157](/Decisions/ADR-0157-PageElement종류분기의포괄갈래금지와종류집합트립와이어))는 종류 추가만 본다.
 
 ## Considered Options
 
@@ -58,6 +58,6 @@ A 는 1층의 갱신 트리거 한정을 깨고, C 는 층 간 지식 의존 방
 
 ## 근거 기록
 
-- Worklog: [DOCUNOTE-236 Iter01 Investigation](/Worklogs/2xx/23x/DOCUNOTE-236/Iter01-Investigation-01-element타입추가횡단지점실측) §2.7 현행 Docs 대조 · §3 근본 원인 · §4.1 소유 위치 해석 · §7 D1 · D3 · 확인 요청 C-1 / [Iter01 Planning](/Worklogs/2xx/23x/DOCUNOTE-236/Iter01-Planning-01-element종류추가가이드설계) §2.2 가이드 구조 · §2.3 문서 변경 명세
+- Worklog: [DOCUNOTE-236 Iter01 Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-236) §2.7 현행 Docs 대조 · §3 근본 원인 · §4.1 소유 위치 해석 · §7 D1 · D3 · 확인 요청 C-1 / [Iter01 Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-236) §2.2 가이드 구조 · §2.3 문서 변경 명세
 - 확정 경로: Investigation 결정 항목 D1(B) · D3(A) 과 확인 요청 C-1(범위 한정) — 사용자 확정, 승인 게이트 ①. "관련 Spec" 후보의 기각은 같은 게이트에서 사용자가 확인했다
-- 관련 결정: [ADR-0157](/Docs/Decisions/ADR-0157-PageElement종류분기의포괄갈래금지와종류집합트립와이어) (코드 쪽 안전망 — 이 가이드를 가리키는 컴파일 강제 지점과 트립와이어) · [ADR-0016](/Docs/Decisions/ADR-0016-설계문서무버전단일파일체제) (가이드도 무버전 단일 파일)
+- 관련 결정: [ADR-0157](/Decisions/ADR-0157-PageElement종류분기의포괄갈래금지와종류집합트립와이어) (코드 쪽 안전망 — 이 가이드를 가리키는 컴파일 강제 지점과 트립와이어) · [ADR-0016](/Decisions/ADR-0016-설계문서무버전단일파일체제) (가이드도 무버전 단일 파일)

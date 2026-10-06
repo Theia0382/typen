@@ -783,8 +783,8 @@ import com.starpiece.docunote.ui.preview.CompletePreviews
 - [Material 3 Design System](https://m3.material.io/)
 
 ### 8.2 Docunote 내부 문서
-- [Compose 마이그레이션 계획](/Docs/Plan/Compose-Migration/Phase1-구현계획)
-- [디자인 시스템 가이드](/Docs/Plan/Compose-Migration/Design-System-Guide) (예정)
+- [Compose 마이그레이션 계획](/Plan/Compose-Migration/Phase1-구현계획)
+- [디자인 시스템 가이드](/Plan/Compose-Migration/Design-System-Guide) (예정)
 
 ### 8.3 팀 연락처
 - Compose 관련 질문: #compose-migration Slack 채널

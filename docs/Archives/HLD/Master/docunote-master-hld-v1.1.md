@@ -222,16 +222,16 @@ graph LR
 
 | 그룹 | 모듈 | 상태 | 책임 | Module HLD |
 |------|------|------|------|------------|
-| **Core** | **Document Management** | Phase 1 완료 (v1.1 갱신) | 단일 문서 라이프사이클, 직렬화, SAF | [v1.1](/Docs/HLD/Modules/Document_Management/document-management-module-hld-v1.1) |
-| **Core** | **Text Editor** | Phase 1 완료 | 텍스트 편집, 서식, 커서 | [v1.0](/Docs/HLD/Modules/Text_Editor/text-editor-module-hld-v1.0) |
-| **Core** | **Layout** | Phase 1 완료 | 좌표 변환, 위치 계산 | [v1.2](/Docs/HLD/Modules/Layout/layout-module-hld-v1.2) |
-| **Core** | **Rendering** | Phase 2.5 진행 | 렌더링 파이프라인, 레이어 합성 | [v1.0](/Docs/HLD/Modules/Rendering/rendering-module-hld-v1.0) |
-| **Core** | **UI** | Phase 2.5 진행 (v1.1 갱신) | 단일 Activity + Compose Navigation, Library/Editor 화면 | [v1.1](/Docs/HLD/Modules/UI/ui-module-hld-v1.1) |
-| **Content** | **Handwriting** | Phase 2.5 진행 | 손글씨 입력, 스트로크 | [v1.0](/Docs/HLD/Modules/Handwriting/handwriting-module-hld-v1.0) |
-| **Content** | **Shape** | Phase 3 계획 | 도형 생성/편집 | [v1.3](/Docs/HLD/Modules/Shape/shape-module-hld-v1.3) |
-| **Content** | **Image** | Phase 3 계획 | 이미지 삽입/변형 | [v1.0](/Docs/HLD/Modules/Image/image-module-hld-v1.0) |
+| **Core** | **Document Management** | Phase 1 완료 (v1.1 갱신) | 단일 문서 라이프사이클, 직렬화, SAF | [v1.1](/HLD/Modules/Document_Management/document-management-module-hld-v1.1) |
+| **Core** | **Text Editor** | Phase 1 완료 | 텍스트 편집, 서식, 커서 | [v1.0](/HLD/Modules/Text_Editor/text-editor-module-hld-v1.0) |
+| **Core** | **Layout** | Phase 1 완료 | 좌표 변환, 위치 계산 | [v1.2](/HLD/Modules/Layout/layout-module-hld-v1.2) |
+| **Core** | **Rendering** | Phase 2.5 진행 | 렌더링 파이프라인, 레이어 합성 | [v1.0](/HLD/Modules/Rendering/rendering-module-hld-v1.0) |
+| **Core** | **UI** | Phase 2.5 진행 (v1.1 갱신) | 단일 Activity + Compose Navigation, Library/Editor 화면 | [v1.1](/HLD/Modules/UI/ui-module-hld-v1.1) |
+| **Content** | **Handwriting** | Phase 2.5 진행 | 손글씨 입력, 스트로크 | [v1.0](/HLD/Modules/Handwriting/handwriting-module-hld-v1.0) |
+| **Content** | **Shape** | Phase 3 계획 | 도형 생성/편집 | [v1.3](/HLD/Modules/Shape/shape-module-hld-v1.3) |
+| **Content** | **Image** | Phase 3 계획 | 이미지 삽입/변형 | [v1.0](/HLD/Modules/Image/image-module-hld-v1.0) |
 | **Content** | **Math Formula** | Phase 3 계획 | LaTeX 수식 렌더링 | (Phase 3 예정) |
-| **Infrastructure** | **Library** *(신규 v1.1)* | Phase 2.5 진행 | 다중 문서 관리, 메타데이터 인덱스, 썸네일 | [v1.0](/Docs/HLD/Modules/Library/library-module-hld-v1.0) |
+| **Infrastructure** | **Library** *(신규 v1.1)* | Phase 2.5 진행 | 다중 문서 관리, 메타데이터 인덱스, 썸네일 | [v1.0](/HLD/Modules/Library/library-module-hld-v1.0) |
 
 ### 3.4 모듈 의존성
 
@@ -779,23 +779,23 @@ timeline
 
 | 모듈 | 문서 링크 | 상태 |
 |------|-----------|------|
-| Document Management | [document-management-module-hld-v1.1](/Docs/HLD/Modules/Document_Management/document-management-module-hld-v1.1) | v1.1 (다중 문서 라이프사이클 반영) |
-| Text Editor | [text-editor-module-hld-v1.0](/Docs/HLD/Modules/Text_Editor/text-editor-module-hld-v1.0) | 완료 |
-| Handwriting | [handwriting-module-hld-v1.0](/Docs/HLD/Modules/Handwriting/handwriting-module-hld-v1.0) | 완료 |
-| Layout | [layout-module-hld-v1.2](/Docs/HLD/Modules/Layout/layout-module-hld-v1.2) | 완료 |
-| Rendering | [rendering-module-hld-v1.0](/Docs/HLD/Modules/Rendering/rendering-module-hld-v1.0) | 완료 |
-| UI | [ui-module-hld-v1.1](/Docs/HLD/Modules/UI/ui-module-hld-v1.1) | v1.1 (Compose Navigation 반영) |
-| **Library** *(신규)* | [library-module-hld-v1.0](/Docs/HLD/Modules/Library/library-module-hld-v1.0) | v1.0 (DOCUNOTE-131) |
-| Shape | [shape-module-hld-v1.3](/Docs/HLD/Modules/Shape/shape-module-hld-v1.3) | Phase 3 진행 |
-| Image | [image-module-hld-v1.0](/Docs/HLD/Modules/Image/image-module-hld-v1.0) | Phase 3 진행 |
+| Document Management | [document-management-module-hld-v1.1](/HLD/Modules/Document_Management/document-management-module-hld-v1.1) | v1.1 (다중 문서 라이프사이클 반영) |
+| Text Editor | [text-editor-module-hld-v1.0](/HLD/Modules/Text_Editor/text-editor-module-hld-v1.0) | 완료 |
+| Handwriting | [handwriting-module-hld-v1.0](/HLD/Modules/Handwriting/handwriting-module-hld-v1.0) | 완료 |
+| Layout | [layout-module-hld-v1.2](/HLD/Modules/Layout/layout-module-hld-v1.2) | 완료 |
+| Rendering | [rendering-module-hld-v1.0](/HLD/Modules/Rendering/rendering-module-hld-v1.0) | 완료 |
+| UI | [ui-module-hld-v1.1](/HLD/Modules/UI/ui-module-hld-v1.1) | v1.1 (Compose Navigation 반영) |
+| **Library** *(신규)* | [library-module-hld-v1.0](/HLD/Modules/Library/library-module-hld-v1.0) | v1.0 (DOCUNOTE-131) |
+| Shape | [shape-module-hld-v1.3](/HLD/Modules/Shape/shape-module-hld-v1.3) | Phase 3 진행 |
+| Image | [image-module-hld-v1.0](/HLD/Modules/Image/image-module-hld-v1.0) | Phase 3 진행 |
 | Math Formula | (Phase 3 예정) | 미작성 |
 
 ### 10.2 LLD (Low-Level Design)
 
 | 문서 | 링크 |
 |------|------|
-| 기존 HLD v0.12 (참조용) | [/Docs/NEED_TO_UPDATE-DONT_REFER/HLD/docunote-hld-0.12](/Docs/NEED_TO_UPDATE-DONT_REFER/HLD/docunote-hld-0.12) |
-| LLD 문서 목록 | [/Docs/LLD](/Docs/LLD) |
+| 기존 HLD v0.12 (참조용) | [/Docs/NEED_TO_UPDATE-DONT_REFER/HLD/docunote-hld-0.12](/NEED_TO_UPDATE-DONT_REFER/HLD/docunote-hld-0.12) |
+| LLD 문서 목록 | [/Docs/LLD](/LLD) |
 
 ### 10.3 외부 참조
 

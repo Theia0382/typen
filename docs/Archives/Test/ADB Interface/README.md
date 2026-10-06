@@ -100,7 +100,7 @@ adb shell am broadcast -n com.starpiece.docunote/.test.TestCommandReceiver \
 
 - [HLD](/workspaces/Docunote/Docs/HLD/)
 - [LLD](/workspaces/Docunote/Docs/LLD/)
-- [Worklogs](/workspaces/Docunote/Worklogs/)
+- Worklogs
 
 ## 버전
 

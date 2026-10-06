@@ -8,7 +8,7 @@
 | Status | Draft |
 | Scope | 사용자 설정 — 문서와 무관하게 앱 재시작을 넘어 유지되는 앱 전역 설정의 영속: 최근 사용 색 목록 규칙, 사용자 설정 파일의 형식 · 호환 · 손상 처리 · 쓰기 직렬화, 관찰 공유 · 기록 수명 · 입출력 예외 흡수를 맡는 앱 수명 보유자 |
 | Bounded Context | 사용자 설정 (`domain/preferences` · `data/preferences` · `application/preferences`) — 표시 · 기록 시점 · 공급 경로는 소비자 쪽 문서가 정본이다(§1.2) |
-| Related | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec), [Foundation Spec](/Docs/Specs/foundation/docunote-foundation-spec), [UI 조립 Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec), [Storage Spec](/Docs/Specs/storage/docunote-storage-spec) |
+| Related | [Editor Spec](/Specs/editor/docunote-editor-spec), [Foundation Spec](/Specs/foundation/docunote-foundation-spec), [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec), [Storage Spec](/Specs/storage/docunote-storage-spec) |
 
 ---
 
@@ -21,9 +21,9 @@
   - **[위임]** — 정본을 타 문서로 넘기거나 참조 목록만 담는 절. 자체 규범을 갖지 않는다.
 - 절 번호는 개정 간 안정 유지한다. 재배열·번호 재사용 금지, 신설 절은 말미 추가. (코드 KDoc 의 무버전 인용 "preferences Spec §N" 이 성립하기 위한 전제)
 - 규칙 ID 는 접두 `PREF-INV` 를 쓰며 본 문서의 이력 전체에서 전역 유일하다 — 폐기된 ID 도 재사용하지 않고, 의미가 바뀌면 새 ID 를 부여한다.
-- 타 모듈의 책임을 서술하지 않는다. 책임 분배의 정본은 [Overview](/Docs/Overview) §4.2 모듈 표이며, 본 문서는 자기 모듈의 의존 관계를 §2.2 Outbound 로만 표현한다.
+- 타 모듈의 책임을 서술하지 않는다. 책임 분배의 정본은 [Overview](/Overview) §4.2 모듈 표이며, 본 문서는 자기 모듈의 의존 관계를 §2.2 Outbound 로만 표현한다.
 - 코드 대응 앵커는 심볼 기반(`{경로.kt:심볼}`)으로 적고 라인 번호는 적지 않는다. 경로는 코드 저장소 루트 기준이다.
-- Koin 정의 종류(single 등)와 "앱 수명" 의 뜻은 [Foundation Spec](/Docs/Specs/foundation/docunote-foundation-spec) §0 을 따른다.
+- Koin 정의 종류(single 등)와 "앱 수명" 의 뜻은 [Foundation Spec](/Specs/foundation/docunote-foundation-spec) §0 을 따른다.
 
 ---
 
@@ -47,12 +47,12 @@
 
 | 대상 | 정본 |
 |---|---|
-| 팔레트 팝업 안 최근 사용 색 행의 표시(표면별 알파 합성 · 표면 팔레트에 이미 있는 색의 제외 · 빈 행 · 탭 커밋)와 행의 기하 | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §29.1 · §29.2 |
-| 무엇을 언제 기록하는가 — 기록 대상과 기록 시점(커스텀 색 편집 팝업의 닫힘 · 최근 행 탭 · 스포이드 고르기) | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §29.3 |
-| 팔레트가 열린 동안의 IME 세션 · 선택 | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §29.5 · §18.9 |
-| 목록 값과 기록 콜백이 편집 진입 호스트에서 팔레트까지 오가는 공급 경로 | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §29.6 · [UI 조립 Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) §9.5 |
-| 앱 수명 스코프의 성질 · 이름 붙은 한정자 · 정의 종류별 수명 배치 | [Foundation Spec](/Docs/Specs/foundation/docunote-foundation-spec) §3 FND-INV5 · §2.3 · §4.1 |
-| 파일 쓰기의 내구 보장 등급 | [Overview](/Docs/Overview) §5.5 |
+| 팔레트 팝업 안 최근 사용 색 행의 표시(표면별 알파 합성 · 표면 팔레트에 이미 있는 색의 제외 · 빈 행 · 탭 커밋)와 행의 기하 | [Editor Spec](/Specs/editor/docunote-editor-spec) §29.1 · §29.2 |
+| 무엇을 언제 기록하는가 — 기록 대상과 기록 시점(커스텀 색 편집 팝업의 닫힘 · 최근 행 탭 · 스포이드 고르기) | [Editor Spec](/Specs/editor/docunote-editor-spec) §29.3 |
+| 팔레트가 열린 동안의 IME 세션 · 선택 | [Editor Spec](/Specs/editor/docunote-editor-spec) §29.5 · §18.9 |
+| 목록 값과 기록 콜백이 편집 진입 호스트에서 팔레트까지 오가는 공급 경로 | [Editor Spec](/Specs/editor/docunote-editor-spec) §29.6 · [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §9.5 |
+| 앱 수명 스코프의 성질 · 이름 붙은 한정자 · 정의 종류별 수명 배치 | [Foundation Spec](/Specs/foundation/docunote-foundation-spec) §3 FND-INV5 · §2.3 · §4.1 |
+| 파일 쓰기의 내구 보장 등급 | [Overview](/Overview) §5.5 |
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule` · `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt:viewModelModule`
 
@@ -119,7 +119,7 @@ sequenceDiagram
 | 포트 구현 `DataStoreRecentColorRepository` | typed DataStore 위의 저장소 포트 구현 — 관찰은 레코드의 목록을 정책으로 정규화하고 같은 값의 연속을 거르며, 기록은 DataStore 갱신 트랜잭션 안에서 정책을 호출한다(§5.2) | `app/src/main/java/com/starpiece/docunote/data/preferences/DataStoreRecentColorRepository.kt:DataStoreRecentColorRepository` |
 | 직렬화기 `UserPreferencesSerializer` · 레코드 `UserPreferencesRecord` | 레코드와 UTF-8 JSON 사이를 변환한다. 기본값은 빈 레코드이고, 디코드 실패만 손상으로 던진다(§5.3) | `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesSerializer.kt:UserPreferencesSerializer` · `:defaultValue` · `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesRecord.kt:UserPreferencesRecord` |
 
-소비자 — 앱 수명 보유자: 편집 진입 호스트(목록 수집 · 기록 콜백 하향 — [UI 조립 Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) §9.5). DataStore 생성 · 포트 구현 · 보유자 생성: DI 모듈(§6.3).
+소비자 — 앱 수명 보유자: 편집 진입 호스트(목록 수집 · 기록 콜백 하향 — [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §9.5). DataStore 생성 · 포트 구현 · 보유자 생성: DI 모듈(§6.3).
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorContent` · `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule` · `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt:viewModelModule`
 
@@ -127,9 +127,9 @@ sequenceDiagram
 
 | 의존 API | 소유 모듈 (Spec) | 코드 대응 |
 |---|---|---|
-| 로깅 포트 `Logger.error` — 보유자가 흡수한 예외를 남긴다 | [Foundation Spec](/Docs/Specs/foundation/docunote-foundation-spec) §2.1 · §5.1 | `app/src/main/java/com/starpiece/docunote/domain/common/logging/Logger.kt:Logger` · `:error` |
-| 앱 수명 스코프(한정자 `applicationScope`) — 보유자의 관찰 공유 · 기록과 DataStore 의 실행 스코프. DI 가 인자로 넘긴다 | [Foundation Spec](/Docs/Specs/foundation/docunote-foundation-spec) §2.3 · §3 FND-INV5 | `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule` · `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt:viewModelModule` |
-| 공유 Json(한정자 `saveFailureJson`) — 직렬화기가 재사용한다. DI 가 인자로 넘긴다 | [Foundation Spec](/Docs/Specs/foundation/docunote-foundation-spec) §2.3 | `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule` |
+| 로깅 포트 `Logger.error` — 보유자가 흡수한 예외를 남긴다 | [Foundation Spec](/Specs/foundation/docunote-foundation-spec) §2.1 · §5.1 | `app/src/main/java/com/starpiece/docunote/domain/common/logging/Logger.kt:Logger` · `:error` |
+| 앱 수명 스코프(한정자 `applicationScope`) — 보유자의 관찰 공유 · 기록과 DataStore 의 실행 스코프. DI 가 인자로 넘긴다 | [Foundation Spec](/Specs/foundation/docunote-foundation-spec) §2.3 · §3 FND-INV5 | `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule` · `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt:viewModelModule` |
+| 공유 Json(한정자 `saveFailureJson`) — 직렬화기가 재사용한다. DI 가 인자로 넘긴다 | [Foundation Spec](/Specs/foundation/docunote-foundation-spec) §2.3 | `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule` |
 
 앱 코드 가운데 이 모듈이 모듈 밖에서 import 하는 것은 로깅 포트 하나다. 외부 라이브러리로는 AndroidX DataStore 의 core 아티팩트(typed DataStore · 직렬화기 인터페이스 · 손상 교체 핸들러)와 kotlinx 직렬화 JSON 을 쓴다.
 
@@ -141,9 +141,9 @@ sequenceDiagram
 |---|---|---|
 | PREF-INV1 | **사용자 설정은 문서 상태가 아니다.** `.dnote` 에 실리지 않고 문서 저장 영역(`filesDir/library/`) 밖에 있으며, 편집 명령(`EditorCommand`) dispatch 를 거치지 않아 실행 취소 · 자동 저장 dirty 판정과 무관하다. 보유자는 편집 ViewModel(`EditorViewModel`) · 편집 명령을 참조하지 않는다 | `app/src/main/java/com/starpiece/docunote/application/preferences/RecentColorController.kt:RecentColorController` · `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesDataStore.kt:USER_PREFERENCES_RELATIVE_PATH` · `app/src/test/java/com/starpiece/docunote/data/preferences/DataStoreRecentColorRepositoryTest.kt:recordingCreatesUserPreferencesFileWithoutTouchingLibraryDirectory` |
 | PREF-INV2 | **목록 규칙의 정의처는 정책 객체 하나다.** 정규화 · 중복 제거 · 최신 우선 · 상한은 정책만 정의한다. 저장소 구현은 DataStore 갱신 트랜잭션 안에서 정책의 기록을 호출하고, 관찰값도 정책의 정규화로 만든다 — 규칙을 다시 정의하지 않는다 | `app/src/main/java/com/starpiece/docunote/domain/preferences/RecentColorPolicy.kt:RecentColorPolicy` · `app/src/main/java/com/starpiece/docunote/data/preferences/DataStoreRecentColorRepository.kt:DataStoreRecentColorRepository` |
-| PREF-INV3 | **사용자 설정 파일 경로의 정의처는 상대 경로 상수 하나이고, 같은 파일에 동시에 활성인 DataStore 인스턴스는 하나다.** 앱에서는 DI single 하나가 그 인스턴스이며, 실행 스코프가 앱 수명 스코프라 그 수명([Foundation Spec](/Docs/Specs/foundation/docunote-foundation-spec) §3 FND-INV5)을 따라 프로세스 동안 그대로다. 같은 파일로 새 인스턴스를 만들 때의 조건은 §5.2 | `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesDataStore.kt:USER_PREFERENCES_RELATIVE_PATH` · `:createUserPreferencesDataStore` · `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule` |
+| PREF-INV3 | **사용자 설정 파일 경로의 정의처는 상대 경로 상수 하나이고, 같은 파일에 동시에 활성인 DataStore 인스턴스는 하나다.** 앱에서는 DI single 하나가 그 인스턴스이며, 실행 스코프가 앱 수명 스코프라 그 수명([Foundation Spec](/Specs/foundation/docunote-foundation-spec) §3 FND-INV5)을 따라 프로세스 동안 그대로다. 같은 파일로 새 인스턴스를 만들 때의 조건은 §5.2 | `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesDataStore.kt:USER_PREFERENCES_RELATIVE_PATH` · `:createUserPreferencesDataStore` · `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule` |
 | PREF-INV4 | **디코드 실패만 손상이다.** 빈 파일 · JSON 이 아닌 내용 · 스키마 불일치는 손상으로 보고 기본 레코드(빈 설정)로 교체한다. 그 밖의 입출력 실패는 손상이 아니라 파일 시스템 실패이므로 감싸지 않고 전파한다(§5.3) | `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesSerializer.kt:readFrom` · `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesDataStore.kt:createUserPreferencesDataStore` |
-| PREF-INV5 | **입출력 예외 흡수의 단일 소유자는 앱 수명 보유자다.** 포트와 그 구현은 예외를 흡수하지 않고, 보유자가 관찰과 기록의 예외를 전부 흡수해 오류 로그만 남긴다 — 취소는 흡수하지 않는다. 보유자 밖의 소비자는 예외를 보지 않는다. 흡수는 앱 수명 스코프에 작업을 띄우는 보유자 안에서 끝난다 — 그 스코프에 새는 예외의 귀결은 [Foundation Spec](/Docs/Specs/foundation/docunote-foundation-spec) §3 FND-INV5 가 규정한다(§6.1 · §6.2) | `app/src/main/java/com/starpiece/docunote/application/preferences/RecentColorController.kt:recentColors` · `:record` · `app/src/main/java/com/starpiece/docunote/domain/preferences/RecentColorRepository.kt:RecentColorRepository` |
+| PREF-INV5 | **입출력 예외 흡수의 단일 소유자는 앱 수명 보유자다.** 포트와 그 구현은 예외를 흡수하지 않고, 보유자가 관찰과 기록의 예외를 전부 흡수해 오류 로그만 남긴다 — 취소는 흡수하지 않는다. 보유자 밖의 소비자는 예외를 보지 않는다. 흡수는 앱 수명 스코프에 작업을 띄우는 보유자 안에서 끝난다 — 그 스코프에 새는 예외의 귀결은 [Foundation Spec](/Specs/foundation/docunote-foundation-spec) §3 FND-INV5 가 규정한다(§6.1 · §6.2) | `app/src/main/java/com/starpiece/docunote/application/preferences/RecentColorController.kt:recentColors` · `:record` · `app/src/main/java/com/starpiece/docunote/domain/preferences/RecentColorRepository.kt:RecentColorRepository` |
 | PREF-INV6 | **관찰 · 기록 · DataStore 실행은 앱 수명 스코프에서 돈다.** 보유자의 관찰 공유와 기록, DataStore 의 읽기 · 쓰기가 모두 DI 가 넘긴 앱 수명 스코프를 쓰므로 호출자(편집 화면 컴포지션)의 수명보다 오래 산다 — 편집 화면을 여러 번 드나들어도 관찰이 끊기지 않고, 편집 화면이 사라진 뒤에도 진행 중인 기록은 끝까지 간다(§6.3) | `app/src/main/java/com/starpiece/docunote/application/preferences/RecentColorController.kt:recentColors` · `:record` · `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesDataStore.kt:createUserPreferencesDataStore` · `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt:viewModelModule` |
 
 ---
@@ -154,7 +154,7 @@ sequenceDiagram
 - **기록** — 기록값을 정규화해 맨 앞에 두고, 기존 목록에서 같은 RGB 를 뺀 뒤 앞에서 6 개까지 남긴다. 기존 목록은 먼저 읽기 규칙(아래)을 거친다. 이미 있는 색을 다시 기록하면 중복 없이 맨 앞으로 옮겨지고, 6 개가 찬 목록에 새 색을 기록하면 가장 오래된 것이 빠진다.
 - **읽기** — 저장된 목록을 관찰값으로 낼 때 각 원소를 정규화하고, 첫 등장을 우선해 중복을 지운 뒤, 앞에서 6 개까지 남긴다. 파일이 규칙 밖의 값(알파 포함 · 중복 · 7 개 이상)을 담아도 관찰값은 규칙을 만족한다.
 - **상한** — 6 이다. 관찰값이 6 개를 넘지 않으므로 이 상한이 곧 표시 상한이다.
-- **범위** — 앱 전역 목록 하나다. 문서 · 표면 · 편집 화면 진입과 무관하며, 표면의 알파는 저장하지 않는다 — 표면별 합성은 표시 쪽이 한다([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §29.1).
+- **범위** — 앱 전역 목록 하나다. 문서 · 표면 · 편집 화면 진입과 무관하며, 표면의 알파는 저장하지 않는다 — 표면별 합성은 표시 쪽이 한다([Editor Spec](/Specs/editor/docunote-editor-spec) §29.1).
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/domain/preferences/RecentColorPolicy.kt:record` · `:normalize` · `:CAPACITY` · `app/src/test/java/com/starpiece/docunote/domain/preferences/RecentColorPolicyTest.kt:RecentColorPolicyTest`
 
@@ -174,7 +174,7 @@ sequenceDiagram
 - **호환** — 모르는 키는 무시하고 읽는다(더 새로운 앱이 필드를 더해 쓴 파일). 파일에 없는 필드는 레코드의 기본값으로 채운다(더 오래된 앱이 쓴 파일). 파일이 아직 없으면 기본 레코드(빈 목록)를 읽는다.
 - **문서와의 관계** — `.dnote` 에 실리지 않으므로 문서와 함께 다른 기기로 옮겨지지 않는다(§3 PREF-INV1).
 - **백업** — 앱의 백업 · 기기 전송 규칙이 제외하는 것은 복구 스냅샷 디렉터리뿐이다. 사용자 설정 파일은 클라우드 백업과 기기 전송에 포함된다.
-- **쓰기 보장** — 파일 쓰기는 문서 쪽 원자 쓰기 함수를 거치지 않고 DataStore 자체 쓰기 경로를 쓴다. 그 내구 보장 등급은 [Overview](/Docs/Overview) §5.5 가 규정한다.
+- **쓰기 보장** — 파일 쓰기는 문서 쪽 원자 쓰기 함수를 거치지 않고 DataStore 자체 쓰기 경로를 쓴다. 그 내구 보장 등급은 [Overview](/Overview) §5.5 가 규정한다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesDataStore.kt:USER_PREFERENCES_RELATIVE_PATH` · `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesRecord.kt:UserPreferencesRecord` · `:recentColors` · `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesSerializer.kt:writeTo` · `:defaultValue` · `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule` · `app/src/main/res/xml/data_extraction_rules.xml` · `app/src/test/java/com/starpiece/docunote/data/preferences/UserPreferencesSerializerTest.kt:writesCompactJsonAndReadsTheSameRecordBack` · `:readsRecordAndIgnoresUnknownFields`
 
@@ -231,7 +231,7 @@ sequenceDiagram
 |---|---|---|
 | 사용자 설정 파일 | `filesDir/datastore/user_preferences.json` — 앱 전역 사용자 설정을 담는 UTF-8 JSON 파일 하나. 문서 저장 영역 밖에 있다 | `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesDataStore.kt:USER_PREFERENCES_RELATIVE_PATH` |
 | 사용자 설정 레코드 | 사용자 설정 파일 하나에 대응하는 typed 레코드 — 설정 항목이 그 필드다 | `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesRecord.kt:UserPreferencesRecord` |
-| 최근 사용 색 목록 | 사용자 설정 레코드에 담긴 정수 RGB 배열과 그 관찰값 — 목록 규칙(§4)이 정규화 · 중복 제거 · 최신 우선 · 상한 6 을 보증한다. 무엇이 언제 기록되고 표면마다 어떻게 보이는지는 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) 모듈 용어 표의 "최근 사용 색" 이 정의한다 | `app/src/main/java/com/starpiece/docunote/domain/preferences/RecentColorPolicy.kt:RecentColorPolicy` |
+| 최근 사용 색 목록 | 사용자 설정 레코드에 담긴 정수 RGB 배열과 그 관찰값 — 목록 규칙(§4)이 정규화 · 중복 제거 · 최신 우선 · 상한 6 을 보증한다. 무엇이 언제 기록되고 표면마다 어떻게 보이는지는 [Editor Spec](/Specs/editor/docunote-editor-spec) 모듈 용어 표의 "최근 사용 색" 이 정의한다 | `app/src/main/java/com/starpiece/docunote/domain/preferences/RecentColorPolicy.kt:RecentColorPolicy` |
 | 앱 수명 보유자 | 목록 값을 상태 흐름으로 공유하고 기록을 앱 수명 스코프에서 실행하며 관찰 · 기록 예외를 흡수하는, 앱 프로세스당 하나인 객체(§6) | `app/src/main/java/com/starpiece/docunote/application/preferences/RecentColorController.kt:RecentColorController` |
 | 손상 교체 | 디코드되지 않는 사용자 설정 파일을 기본 레코드(빈 설정)로 바꾸는 처리(§5.3) | `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesDataStore.kt:createUserPreferencesDataStore` |
 
@@ -241,9 +241,9 @@ sequenceDiagram
 
 | ADR | 제목 | 본 문서와의 관계 |
 |---|---|---|
-| [ADR-0146](/Docs/Decisions/ADR-0146-사용자설정영속계층의typedDataStore채택과문서저장경계밖앱전역설정파일) | 사용자 설정 영속 계층 — typed DataStore 채택과 문서 저장 경계 밖 앱 전역 설정 파일 | 영속 수단 · 파일 위치 · 백업 포함 · 손상 교체 · 앱 수명 스코프 결속 · 예외 흡수의 단일 소유자와 세 계층 배치의 결정 근거(§3 · §5 · §6) |
-| [ADR-0147](/Docs/Decisions/ADR-0147-색상팔레트최근사용색의절닫힘기록과앱전역RGB목록) | 색상 팔레트 최근 사용 색 — 커스텀 피커 절이 닫힐 때 최종 색 1건 기록 · 앱 전역 RGB 목록 6개 | 앱 전역 RGB 목록 · 최신 우선 6 개 · 기록이 편집 명령이 아니라는 경계의 결정 근거(§3 PREF-INV1 · §4). 그 결정의 기록 시점과 기록 사건의 정의는 [ADR-0152](/Docs/Decisions/ADR-0152-커스텀색편집팝업과팝업닫힘시기록) 가, 기록 대상에 스포이드로 고른 색을 더하는 부분은 [ADR-0173](/Docs/Decisions/ADR-0173-색상팔레트스포이드의효과없는문서색과팔레트창안카드) 이 부분 대체하며, 그 계약은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §29.3 이 소유한다 |
-| [ADR-0012](/Docs/Decisions/ADR-0012-명령dispatchSSoT) | 명령 dispatch SSoT (keystone ②) | 명령 dispatch 는 문서 상태만 다룬다 — 문서 상태가 아닌 사용자 설정 쓰기가 그 밖에 있는 근거(§3 PREF-INV1) |
+| [ADR-0146](/Decisions/ADR-0146-사용자설정영속계층의typedDataStore채택과문서저장경계밖앱전역설정파일) | 사용자 설정 영속 계층 — typed DataStore 채택과 문서 저장 경계 밖 앱 전역 설정 파일 | 영속 수단 · 파일 위치 · 백업 포함 · 손상 교체 · 앱 수명 스코프 결속 · 예외 흡수의 단일 소유자와 세 계층 배치의 결정 근거(§3 · §5 · §6) |
+| [ADR-0147](/Decisions/ADR-0147-색상팔레트최근사용색의절닫힘기록과앱전역RGB목록) | 색상 팔레트 최근 사용 색 — 커스텀 피커 절이 닫힐 때 최종 색 1건 기록 · 앱 전역 RGB 목록 6개 | 앱 전역 RGB 목록 · 최신 우선 6 개 · 기록이 편집 명령이 아니라는 경계의 결정 근거(§3 PREF-INV1 · §4). 그 결정의 기록 시점과 기록 사건의 정의는 [ADR-0152](/Decisions/ADR-0152-커스텀색편집팝업과팝업닫힘시기록) 가, 기록 대상에 스포이드로 고른 색을 더하는 부분은 [ADR-0173](/Decisions/ADR-0173-색상팔레트스포이드의효과없는문서색과팔레트창안카드) 이 부분 대체하며, 그 계약은 [Editor Spec](/Specs/editor/docunote-editor-spec) §29.3 이 소유한다 |
+| [ADR-0012](/Decisions/ADR-0012-명령dispatchSSoT) | 명령 dispatch SSoT (keystone ②) | 명령 dispatch 는 문서 상태만 다룬다 — 문서 상태가 아닌 사용자 설정 쓰기가 그 밖에 있는 근거(§3 PREF-INV1) |
 
 ---
 

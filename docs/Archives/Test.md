@@ -4,23 +4,23 @@
 
 ## 📋 테스트 문서 구성
 
-### [테스트 전략](/Docs/Test/strategy)
+### [테스트 전략](/Test/strategy)
 전체 테스트 접근 방법 및 커버리지 계획
-- [테스트 전략 개요](/Docs/Test/strategy/test-strategy-overview)
-- [Phase 1 완료 보고서](/Docs/Test/strategy/phase1-completion-report)
+- [테스트 전략 개요](/Test/strategy/test-strategy-overview)
+- [Phase 1 완료 보고서](/Test/strategy/phase1-completion-report)
 
-### [모듈별 테스트](/Docs/Test/modules)
+### [모듈별 테스트](/Test/modules)
 각 모듈의 P0 Critical 테스트 보고서
-- [UI 모듈](/Docs/Test/modules/ui/p0-critical-test-report)
-- [텍스트 편집 모듈](/Docs/Test/modules/texteditor/p0-critical-test-report)
-- [레이아웃 모듈](/Docs/Test/modules/layout/p0-critical-test-report)
-- [렌더링 모듈](/Docs/Test/modules/rendering/p0-critical-test-report)
-- [손글씨 모듈](/Docs/Test/modules/handwriting/p0-critical-test-report)
+- [UI 모듈](/Test/modules/ui/p0-critical-test-report)
+- [텍스트 편집 모듈](/Test/modules/texteditor/p0-critical-test-report)
+- [레이아웃 모듈](/Test/modules/layout/p0-critical-test-report)
+- [렌더링 모듈](/Test/modules/rendering/p0-critical-test-report)
+- [손글씨 모듈](/Test/modules/handwriting/p0-critical-test-report)
 
-### [ADB 테스트 인터페이스](/Docs/Test/ADB%20Interface)
+### [ADB 테스트 인터페이스](/Test/ADB%20Interface)
 ADB를 통한 자동화 테스트 도구
-- [사용 매뉴얼](/Docs/Test/ADB%20Interface/docunote-adb-test-interface-manual)
-- [README](/Docs/Test/ADB%20Interface/README)
+- [사용 매뉴얼](/Test/ADB%20Interface/docunote-adb-test-interface-manual)
+- [README](/Test/ADB%20Interface/README)
 
 ## 🎯 테스트 우선순위
 

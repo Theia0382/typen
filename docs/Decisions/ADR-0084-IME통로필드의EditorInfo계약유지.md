@@ -45,5 +45,5 @@
 
 ## 근거 기록
 
-- Worklog: [Investigation 03](/Worklogs/2xx/27x/DOCUNOTE-272/Iter01-Investigation-03-실기기확정통합IME배치경계기제와결정갱신) · [Planning 01](/Worklogs/2xx/27x/DOCUNOTE-272/Iter01-Planning-01-에코억제와모델관측재동기설계와Stage분해)
+- Worklog: [Investigation 03](https://starpiecenet.atlassian.net/browse/DOCUNOTE-272) · [Planning 01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-272)
 - commit: `a2c6f669` (계측 선행 결선)

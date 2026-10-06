@@ -46,5 +46,5 @@
 
 ## 근거 기록
 
-- Worklog: [DOCUNOTE-268 Iter02 Investigation-01](/Worklogs/2xx/26x/DOCUNOTE-268/Iter02-Investigation-01-실기기반려회귀조사서식승계IME재동기페이지권위) · [Iter02 Planning-01](/Worklogs/2xx/26x/DOCUNOTE-268/Iter02-Planning-01-Run경계SSoT수렴IME재동기정밀화페이지권위전환Undo흡수설계와Stage분해)
+- Worklog: [DOCUNOTE-268 Iter02 Investigation-01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-268) · [Iter02 Planning-01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-268)
 - 사용자 확정: D15 = A (2026-09-09)

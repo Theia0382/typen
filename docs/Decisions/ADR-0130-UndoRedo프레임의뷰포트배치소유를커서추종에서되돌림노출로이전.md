@@ -53,6 +53,6 @@ Editor 에서 뷰포트를 자동으로 움직이는 경로는 지금까지 둘�
 
 ## 근거 기록
 
-- Worklog: [DOCUNOTE-294 Investigation](/Worklogs/2xx/29x/DOCUNOTE-294/Iter01-Investigation-01-되돌림지점가시화구조조사) · [DOCUNOTE-294 Planning](/Worklogs/2xx/29x/DOCUNOTE-294/Iter01-Planning-01-되돌림지점가시화설계)
-- 관련: [ADR-0071](/Docs/Decisions/ADR-0071-커서추종스크롤의트리거범위와포인터배치제외) · [ADR-0072](/Docs/Decisions/ADR-0072-커서추종의edge정렬채택과페이지점프세로중앙의원리분리) · [ADR-0075](/Docs/Decisions/ADR-0075-커서추종의비율여백밴드채택과edge정렬여백항도입) · [ADR-0076](/Docs/Decisions/ADR-0076-축소퇴화밴드의문서전체세로중앙수렴)(미해소 구간) · [ADR-0117](/Docs/Decisions/ADR-0117-텍스트선택드래그의뷰포트가장자리자동스크롤과커서추종정의역분리)(정의역 분리 선례) · [ADR-0105](/Docs/Decisions/ADR-0105-IME세션활성축도입과focus유지세션토글HW무판독페이지밖tap종료)(거동 보존, 소유 경로 이전)
+- Worklog: [DOCUNOTE-294 Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-294) · [DOCUNOTE-294 Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-294)
+- 관련: [ADR-0071](/Decisions/ADR-0071-커서추종스크롤의트리거범위와포인터배치제외) · [ADR-0072](/Decisions/ADR-0072-커서추종의edge정렬채택과페이지점프세로중앙의원리분리) · [ADR-0075](/Decisions/ADR-0075-커서추종의비율여백밴드채택과edge정렬여백항도입) · [ADR-0076](/Decisions/ADR-0076-축소퇴화밴드의문서전체세로중앙수렴)(미해소 구간) · [ADR-0117](/Decisions/ADR-0117-텍스트선택드래그의뷰포트가장자리자동스크롤과커서추종정의역분리)(정의역 분리 선례) · [ADR-0105](/Decisions/ADR-0105-IME세션활성축도입과focus유지세션토글HW무판독페이지밖tap종료)(거동 보존, 소유 경로 이전)
 - 코드 기준: 브랜치 `feature/DOCUNOTE-294-undo-reveal`, 기점 `9688dcd5`

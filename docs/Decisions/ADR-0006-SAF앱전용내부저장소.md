@@ -38,7 +38,7 @@
 
 ## 근거 기록
 
-- Worklog(SAF 최초 채택): [/Worklogs/Archive/202510/13/200012-design-architect-저장불러오기기능설계보고서](/Worklogs/Archive/202510/13/200012-design-architect-저장불러오기기능설계보고서) `§2.1`
-- Worklog(불일치 표면화): [/Worklogs/Archive/202604/28/123814-DOCUNOTE-134-design-architect-인덱스영속화조사](/Worklogs/Archive/202604/28/123814-DOCUNOTE-134-design-architect-인덱스영속화조사) `:92`, `:157`
-- Worklog(내부 저장소 단일화): [/Worklogs/Archive/202604/28/231919-DOCUNOTE-137-design-architect-CRUDInvestigation전체](/Worklogs/Archive/202604/28/231919-DOCUNOTE-137-design-architect-CRUDInvestigation전체), [/Worklogs/Archive/202604/29/005039-DOCUNOTE-137-design-architect-통합Worklog](/Worklogs/Archive/202604/29/005039-DOCUNOTE-137-design-architect-통합Worklog)
+- Worklog(SAF 최초 채택): /Worklogs/Archive/202510/13/200012-design-architect-저장불러오기기능설계보고서 `§2.1`
+- Worklog(불일치 표면화): [/Worklogs/Archive/202604/28/123814-DOCUNOTE-134-design-architect-인덱스영속화조사](https://starpiecenet.atlassian.net/browse/DOCUNOTE-134) `:92`, `:157`
+- Worklog(내부 저장소 단일화): [/Worklogs/Archive/202604/28/231919-DOCUNOTE-137-design-architect-CRUDInvestigation전체](https://starpiecenet.atlassian.net/browse/DOCUNOTE-137), [/Worklogs/Archive/202604/29/005039-DOCUNOTE-137-design-architect-통합Worklog](https://starpiecenet.atlassian.net/browse/DOCUNOTE-137)
 - `.claude/tech-stack.md` Decision Log #5 (워크스페이스 저장소)

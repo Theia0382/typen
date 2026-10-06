@@ -51,6 +51,6 @@ B 는 흩어진 원본 중 무엇이 정본인지 정하지 않은 채 파생을
 
 ## 근거 기록
 
-- Worklog: [DOCUNOTE-237 Iter01 Investigation](/Worklogs/2xx/23x/DOCUNOTE-237/Iter01-Investigation-01-테스트규범소재와계층실태조사) §2.2 규범 소재 · §3 근본 원인 · §4.2 D1 · §11.1 Verify 소견 / [Iter01 Planning](/Worklogs/2xx/23x/DOCUNOTE-237/Iter01-Planning-01-테스트전략문서와규범정본이전설계) §2.2 전략 문서 구성 · §2.3 정본 분담 규칙
+- Worklog: [DOCUNOTE-237 Iter01 Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-237) §2.2 규범 소재 · §3 근본 원인 · §4.2 D1 · §11.1 Verify 소견 / [Iter01 Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-237) §2.2 전략 문서 구성 · §2.3 정본 분담 규칙
 - 확정 경로: Investigation 결정 항목 D1(A) — 사용자 확정, 승인 게이트 ①
-- 관련 결정: [ADR-0051](/Docs/Decisions/ADR-0051-테스트가요구하는프로덕션seam허용원칙) (소스 게이트의 증거 등급 — 전략 문서 증거 등급의 근거) · [ADR-0144](/Docs/Decisions/ADR-0144-단위테스트클래스당JVM격리와외부워치독hang상한) (전략 문서가 참조만 하는 실행 정책의 근거) · [ADR-0160](/Docs/Decisions/ADR-0160-라인커버리지의비게이트측정과이슈종결단계측정시점) (전략 문서가 소유하는 커버리지의 의미)
+- 관련 결정: [ADR-0051](/Decisions/ADR-0051-테스트가요구하는프로덕션seam허용원칙) (소스 게이트의 증거 등급 — 전략 문서 증거 등급의 근거) · [ADR-0144](/Decisions/ADR-0144-단위테스트클래스당JVM격리와외부워치독hang상한) (전략 문서가 참조만 하는 실행 정책의 근거) · [ADR-0160](/Decisions/ADR-0160-라인커버리지의비게이트측정과이슈종결단계측정시점) (전략 문서가 소유하는 커버리지의 의미)

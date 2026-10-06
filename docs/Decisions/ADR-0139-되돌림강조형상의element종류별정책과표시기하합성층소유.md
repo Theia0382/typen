@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted (Decision Outcome 3항 도형 항의 "renderer 인터페이스를 넓히지 않고" 부분 — [ADR-0141](/Docs/Decisions/ADR-0141-도형renderer의선폭여유입력과강조의원본기하유지) 로 부분 대체 · 강조 스타일 사본 · 경로 산출 비복제 · 경로 캐시 공유와 1·2·4~8항은 유효) |
+| 상태 | Accepted (Decision Outcome 3항 도형 항의 "renderer 인터페이스를 넓히지 않고" 부분 — [ADR-0141](/Decisions/ADR-0141-도형renderer의선폭여유입력과강조의원본기하유지) 로 부분 대체 · 강조 스타일 사본 · 경로 산출 비복제 · 경로 캐시 공유와 1·2·4~8항은 유효) |
 | 결정일 | 2026-09-23 |
 | 이슈 | DOCUNOTE-294 |
 | 관련 모듈 | Rendering (Editor 합성층 강조 Layer), Text Editor (domain/editor — 되돌림 대상 운반), Shape (도형 renderer 재사용), Handwriting (획 경로 산출 재사용), Layout (element 변환 꼭짓점·외접 사각형 산식) |
@@ -59,7 +59,7 @@
 
 ## 근거 기록
 
-- Worklog: [DOCUNOTE-294 Iter02 Investigation-01](/Worklogs/2xx/29x/DOCUNOTE-294/Iter02-Investigation-01-되돌림강조미발화와밴드좌표어긋남조사)(변환 이전 `bounds` 오인 · +800 px 실측) · [Iter02 Investigation-02](/Worklogs/2xx/29x/DOCUNOTE-294/Iter02-Investigation-02-element종류별강조형상정책보강)(형상 선택지 A~D · 재사용 실측 · 99 % 균일 채움 계측) · [Iter02 Planning-01](/Worklogs/2xx/29x/DOCUNOTE-294/Iter02-Planning-01-되돌림강조형상정책과표시좌표수리설계)(계약 이관 · 종류별 디스패치 · 폴백 전수 · 매체 격리 근거)
+- Worklog: [DOCUNOTE-294 Iter02 Investigation-01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-294)(변환 이전 `bounds` 오인 · +800 px 실측) · [Iter02 Investigation-02](https://starpiecenet.atlassian.net/browse/DOCUNOTE-294)(형상 선택지 A~D · 재사용 실측 · 99 % 균일 채움 계측) · [Iter02 Planning-01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-294)(계약 이관 · 종류별 디스패치 · 폴백 전수 · 매체 격리 근거)
 - 사용자 확정(2026-09-23): C.
-- 관련 ADR: [ADR-0129](/Docs/Decisions/ADR-0129-되돌림지점의산출권위를복원전후문서identitydiff로)(산출 권위 — 유지. 그 결정은 "좌표는 재계산 후 문서의 레이아웃 질의가 해상한다" 고 적어 본 결정과 같은 방향이다) · [ADR-0131](/Docs/Decisions/ADR-0131-되돌림강조의채움페이드형상과시간축Layer소유)(채움 · 페이드 · 시간 축 — 본 결정이 그 "면적" 근거를 이행한다, 무수정) · [ADR-0138](/Docs/Decisions/ADR-0138-0자되돌림대상의측정폭caret줄밴드와미해상침묵)(같은 해상부의 텍스트 갈래) · [ADR-0010](/Docs/Decisions/ADR-0010-element좌표owner페이지로컬EMU)(element 좌표 = owner page-local 절대 EMU — 준수) · [ADR-0122](/Docs/Decisions/ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정)(선택 chrome 무clip 규약)
+- 관련 ADR: [ADR-0129](/Decisions/ADR-0129-되돌림지점의산출권위를복원전후문서identitydiff로)(산출 권위 — 유지. 그 결정은 "좌표는 재계산 후 문서의 레이아웃 질의가 해상한다" 고 적어 본 결정과 같은 방향이다) · [ADR-0131](/Decisions/ADR-0131-되돌림강조의채움페이드형상과시간축Layer소유)(채움 · 페이드 · 시간 축 — 본 결정이 그 "면적" 근거를 이행한다, 무수정) · [ADR-0138](/Decisions/ADR-0138-0자되돌림대상의측정폭caret줄밴드와미해상침묵)(같은 해상부의 텍스트 갈래) · [ADR-0010](/Decisions/ADR-0010-element좌표owner페이지로컬EMU)(element 좌표 = owner page-local 절대 EMU — 준수) · [ADR-0122](/Decisions/ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정)(선택 chrome 무clip 규약)
 - 코드 기준: 브랜치 `feature/DOCUNOTE-294-undo-reveal`, HEAD `51ea8b5a`

@@ -6,7 +6,7 @@
 | 결정일 | 2026-10-03 |
 | 이슈 | DOCUNOTE-271 |
 | 관련 모듈 | 문서 체계 (ADR 원장 인덱스 · ADR 템플릿 · 문서 게이트) |
-| 대체 | — ([ADR-0018](/Docs/Decisions/ADR-0018-결정근거의소유자는ADR) 보완 — 모듈 단위 근거 탐색은 Spec "관련 ADR" 절이 맡는다는 분업을 원장 인덱스 설계에 적용한다. 대체 아님) |
+| 대체 | — ([ADR-0018](/Decisions/ADR-0018-결정근거의소유자는ADR) 보완 — 모듈 단위 근거 탐색은 Spec "관련 ADR" 절이 맡는다는 분업을 원장 인덱스 설계에 적용한다. 대체 아님) |
 
 ## Context
 
@@ -23,7 +23,7 @@ ADR 본문은 불변 기록이므로, 재정비는 인덱스 · 탐색 층위에
 - 질의 축(주제)과 색인 축(번호)의 불일치를 없앤다
 - 한 값을 두 곳에 손으로 쓰는 경로를 없앤다 (SSoT) — drift 가 이미 78건이다
 - ADR 본문 불변 원칙과 이슈 제약("재정비는 인덱스 · 탐색 층위가 기본")을 지킨다
-- 모듈 뷰의 정본(Spec 관련 ADR 절)과 소속 정보가 중복되지 않게 한다 ([ADR-0018](/Docs/Decisions/ADR-0018-결정근거의소유자는ADR) 분업)
+- 모듈 뷰의 정본(Spec 관련 ADR 절)과 소속 정보가 중복되지 않게 한다 ([ADR-0018](/Decisions/ADR-0018-결정근거의소유자는ADR) 분업)
 - 등재 사유처럼 인덱스만 가진 지식의 기록처를 잃지 않는다
 
 ## Considered Options
@@ -75,4 +75,4 @@ ADR 당 주제 수
 
 ## 근거 기록
 
-- Worklog: [DOCUNOTE-271 Iter01 Investigation 01](/Worklogs/2xx/27x/DOCUNOTE-271/Iter01-Investigation-01-ADR원장분류탐색체계조사) — 외부 관행 9종 대조 · 원장 실측(drift · 관계 누락 · 모듈 표기 분산 · Spec 관련 ADR 절 수록) / [DOCUNOTE-271 Iter01 Investigation 02](/Worklogs/2xx/27x/DOCUNOTE-271/Iter01-Investigation-02-결정항목재구성과불변예외정리) — 선택지 재구성(정본 위치 세 안) · 결정 항목 정본 / [DOCUNOTE-271 Iter01 Planning 01](/Worklogs/2xx/27x/DOCUNOTE-271/Iter01-Planning-01-주제축원장인덱스와정합게이트설계) — 생성 도구 · 게이트 설계와 확정 결정 표(D1 = A · D2 = C · D3 = B · D4 = A)
+- Worklog: [DOCUNOTE-271 Iter01 Investigation 01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-271) — 외부 관행 9종 대조 · 원장 실측(drift · 관계 누락 · 모듈 표기 분산 · Spec 관련 ADR 절 수록) / [DOCUNOTE-271 Iter01 Investigation 02](https://starpiecenet.atlassian.net/browse/DOCUNOTE-271) — 선택지 재구성(정본 위치 세 안) · 결정 항목 정본 / [DOCUNOTE-271 Iter01 Planning 01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-271) — 생성 도구 · 게이트 설계와 확정 결정 표(D1 = A · D2 = C · D3 = B · D4 = A)

@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Superseded by [ADR-0073](/Docs/Decisions/ADR-0073-단어경계산식의플랫폼BreakIterator위임재등재) |
+| 상태 | Superseded by [ADR-0073](/Decisions/ADR-0073-단어경계산식의플랫폼BreakIterator위임재등재) |
 | 결정일 | 2026-09-03 |
 | 이슈 | DOCUNOTE-242 |
 | 관련 모듈 | Text Editor |
@@ -47,5 +47,5 @@
 
 ## 근거 기록
 
-- Worklog: [DOCUNOTE-242 Iter01 Planning 01](/Worklogs/2xx/24x/DOCUNOTE-242/Iter01-Planning-01-텍스트LongPress단어선택하이라이트컨텍스트메뉴설계) §2.2.3 · §4
-- Worklog: [DOCUNOTE-242 Iter01 Investigation 01](/Worklogs/2xx/24x/DOCUNOTE-242/Iter01-Investigation-01-텍스트LongPress선택및컨텍스트메뉴미동작조사)
+- Worklog: [DOCUNOTE-242 Iter01 Planning 01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-242) §2.2.3 · §4
+- Worklog: [DOCUNOTE-242 Iter01 Investigation 01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-242)

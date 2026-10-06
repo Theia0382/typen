@@ -71,6 +71,6 @@ caret 에는 draw 무효화 격리 layer 를 부여했다가 **철회한 선례*
 
 ## 근거 기록
 
-- Worklog: [DOCUNOTE-294 Investigation](/Worklogs/2xx/29x/DOCUNOTE-294/Iter01-Investigation-01-되돌림지점가시화구조조사) · [DOCUNOTE-294 Planning](/Worklogs/2xx/29x/DOCUNOTE-294/Iter01-Planning-01-되돌림지점가시화설계)
-- 관련: [ADR-0028](/Docs/Decisions/ADR-0028-caret무효화격리철회및소비측단독격리)(격리 미부여의 근거)
+- Worklog: [DOCUNOTE-294 Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-294) · [DOCUNOTE-294 Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-294)
+- 관련: [ADR-0028](/Decisions/ADR-0028-caret무효화격리철회및소비측단독격리)(격리 미부여의 근거)
 - 코드 기준: 브랜치 `feature/DOCUNOTE-294-undo-reveal`, 기점 `9688dcd5`

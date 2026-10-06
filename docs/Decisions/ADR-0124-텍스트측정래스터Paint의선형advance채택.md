@@ -10,7 +10,7 @@
 
 ## Context
 
-측정 DPI 를 72f 로 고정([ADR-0123](/Docs/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리))해도 Paint 의 advance 가 어떻게 양자화되는가는 별개의 축이다. 실기기 spike(8 플래그 조합 × 3 DPI × 3 글리프)가 확정한 기제는 다음과 같다. 기본 플래그(비선형) Paint 에서 HWUI 는 `textSize` 를 정수 ppem 으로 절사하고(`MinikinUtils` — `isLinearMetrics() ? size : (int) size`), 힌팅이 그 ppem 의 advance 를 정수 px 로 반올림하며, 셰이핑 커닝이 비반올림으로 더해진다. 그 결과 같은 문서의 줄당 문자 수가 DPI 마다 다르다('J' 66/68/71 · '1' 61/62/62 @ 72/160/280). 8 조합은 실질 3등급(DEFAULT / HINTING_OFF / LINEAR)으로 붕괴하며, **DPI 무관 동일 줄바꿈을 주는 최소 플래그 집합은 `LINEAR_TEXT_FLAG` 하나**다 — LINEAR 에서 advance 는 `trunc₂₅₆(a_em × trunc₆₄(T))` 로 em 에 선형(잔차 ≤ 2/256 px)이고 자/줄은 68/68/68 · 60/60/60 · 36/36/36 으로 일치한다. `SUBPIXEL_TEXT_FLAG` 단독은 측정에 무영향(SUBPIXEL ≡ DEFAULT)이고, `HINTING_OFF` 단독은 ppem 절사가 남아 불충분하다.
+측정 DPI 를 72f 로 고정([ADR-0123](/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리))해도 Paint 의 advance 가 어떻게 양자화되는가는 별개의 축이다. 실기기 spike(8 플래그 조합 × 3 DPI × 3 글리프)가 확정한 기제는 다음과 같다. 기본 플래그(비선형) Paint 에서 HWUI 는 `textSize` 를 정수 ppem 으로 절사하고(`MinikinUtils` — `isLinearMetrics() ? size : (int) size`), 힌팅이 그 ppem 의 advance 를 정수 px 로 반올림하며, 셰이핑 커닝이 비반올림으로 더해진다. 그 결과 같은 문서의 줄당 문자 수가 DPI 마다 다르다('J' 66/68/71 · '1' 61/62/62 @ 72/160/280). 8 조합은 실질 3등급(DEFAULT / HINTING_OFF / LINEAR)으로 붕괴하며, **DPI 무관 동일 줄바꿈을 주는 최소 플래그 집합은 `LINEAR_TEXT_FLAG` 하나**다 — LINEAR 에서 advance 는 `trunc₂₅₆(a_em × trunc₆₄(T))` 로 em 에 선형(잔차 ≤ 2/256 px)이고 자/줄은 68/68/68 · 60/60/60 · 36/36/36 으로 일치한다. `SUBPIXEL_TEXT_FLAG` 단독은 측정에 무영향(SUBPIXEL ≡ DEFAULT)이고, `HINTING_OFF` 단독은 ppem 절사가 남아 불충분하다.
 
 플래그를 측정 풀에만 켜고 래스터 풀은 기본으로 두면(측정만 선형) 화면의 줄 끝이 측정보다 11~15pt 짧아지고 PDF 는 본문 폭을 6.3pt 초과한다 — 측정과 래스터가 서로 다른 격자를 쓰는 조합은 두 매체 모두에서 가시적이다. 양쪽을 선형으로 두면 PDF 의 드리프트는 정확히 0 이고 화면(280dpi)은 줄당 ≤ 0.5px 다.
 
@@ -19,7 +19,7 @@
 ## Decision Drivers
 
 - 결정론 — 정준 격자의 정의 자체가 "플래그 등급" 에 걸려 있다. 선형 advance 는 FreeType 세대·HWUI ppem 절사와 무관한 순수 정수 산술이다(T = 11.0 이 26.6 에 정확).
-- 측정↔래스터 정합 — 두 Paint 가 같은 산식의 advance 를 내야 세그먼트 단위 `drawText` 를 유지한 채 드리프트를 구조에서 없앨 수 있다([ADR-0125](/Docs/Decisions/ADR-0125-측정래스터드리프트의세그먼트drawText유지와상한봉인)).
+- 측정↔래스터 정합 — 두 Paint 가 같은 산식의 advance 를 내야 세그먼트 단위 `drawText` 를 유지한 채 드리프트를 구조에서 없앨 수 있다([ADR-0125](/Decisions/ADR-0125-측정래스터드리프트의세그먼트drawText유지와상한봉인)).
 - 120Hz 예산 — 프레임 경로의 변경은 래스터 Paint 의 플래그뿐이어야 한다. `SUBPIXEL_TEXT_FLAG` 는 Skia 글리프 캐시 변형을 늘릴 수 있어 유일한 신규 위험이다.
 - 플랫폼 권고 — `Paint.java` 는 LINEAR 와 함께 SUBPIXEL 을 켜서 글리프 위치의 정수 px 스냅을 막으라고 적는다. spike 의 시각·ink 폭 프록시는 이 조합에서 채록됐다.
 - 세그먼트 컨텍스트 보존 — `getRunAdvance` 의 셰이핑 컨텍스트를 세그먼트 `[start, end)` 로 두면 `TextRenderer` 의 세그먼트 `drawText` 와 커닝 경계가 같다.
@@ -48,6 +48,6 @@
 
 ## 근거 기록
 
-- Worklog: [Iter01 Investigation 02](/Worklogs/2xx/27x/DOCUNOTE-270/Iter01-Investigation-02-spike실측D2D3확정) §3(실측)·§4(모델)·§5(레버 분리)·§8.1(measureText 올림)·§8.3(줄 끝 δ 표)·§9.3(P12·P13) · [Iter01 Investigation 01](/Worklogs/2xx/27x/DOCUNOTE-270/Iter01-Investigation-01-레이아웃측정정준DPI도입조사) §4.2(D2 후보) · [Iter01 Planning 01](/Worklogs/2xx/27x/DOCUNOTE-270/Iter01-Planning-01-정준DPI측정래스터풀분리설계) §2.1.1·§2.1.3·§2.4 R1
-- 관련 결정: [ADR-0123](/Docs/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리) · [ADR-0125](/Docs/Decisions/ADR-0125-측정래스터드리프트의세그먼트drawText유지와상한봉인) · [ADR-0007](/Docs/Decisions/ADR-0007-앱내장폰트채택)(서브셋 예외 승계)
+- Worklog: [Iter01 Investigation 02](https://starpiecenet.atlassian.net/browse/DOCUNOTE-270) §3(실측)·§4(모델)·§5(레버 분리)·§8.1(measureText 올림)·§8.3(줄 끝 δ 표)·§9.3(P12·P13) · [Iter01 Investigation 01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-270) §4.2(D2 후보) · [Iter01 Planning 01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-270) §2.1.1·§2.1.3·§2.4 R1
+- 관련 결정: [ADR-0123](/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리) · [ADR-0125](/Decisions/ADR-0125-측정래스터드리프트의세그먼트drawText유지와상한봉인) · [ADR-0007](/Decisions/ADR-0007-앱내장폰트채택)(서브셋 예외 승계)
 - spike commit: `eb386f7d` (`CanonicalDpiAdvanceSpikeTest`, 실기기 API 36 채록 — 원시값은 Investigation 02 §12)

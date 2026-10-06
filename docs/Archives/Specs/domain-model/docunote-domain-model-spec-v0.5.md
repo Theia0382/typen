@@ -9,7 +9,7 @@
 | Status | Stable |
 | Editor | design-architect (Claude) |
 | Scope | Domain Model 정적 구조 (클래스 / 시그니처 / invariant / 책임 분배) |
-| Related Specs | [.dnote v2.4](/Docs/Specs/dnote/dnote-format-spec-v2.4) |
+| Related Specs | [.dnote v2.4](/Specs/dnote/dnote-format-spec-v2.4) |
 
 ---
 
@@ -385,7 +385,7 @@ class ImageElement(
 ) : PageElement
 ```
 
-`referenceKey` 형식은 `.dnote` spec 의 명명 규칙을 따릅니다 ([dnote v2.3 §7](/Docs/Specs/dnote/dnote-format-spec-v2.3)).
+`referenceKey` 형식은 `.dnote` spec 의 명명 규칙을 따릅니다 ([dnote v2.3 §7](/Specs/dnote/dnote-format-spec-v2.3)).
 
 ### 3.10 PageSettings
 
@@ -684,7 +684,7 @@ data class StrokePoint(
 
 **cross-ref**:
 - DOCUNOTE-164 Iteration 1 Phase 1 Stage 1 (Int → Long 격상)
-- [`.dnote v2.4`](/Docs/Specs/dnote/dnote-format-spec-v2.4) §6.6.2 (Long EMU 직렬화 정합)
+- [`.dnote v2.4`](/Specs/dnote/dnote-format-spec-v2.4) §6.6.2 (Long EMU 직렬화 정합)
 - §3.9.1 `StrokeElement` 의 `points: List<StrokePoint>` 사용
 
 #### 3.13.4 Rectangle2D
@@ -1088,7 +1088,7 @@ EphemeralPage `E` 의 `flowRange` 가 빈 범위 (`(startParaIndex, startCharInP
 
 ### 8.2 관련 명세
 
-- [`.dnote` File Format Specification v2.3](/Docs/Specs/dnote/dnote-format-spec-v2.3) — `referenceKey` 형식, media 파트 명명 규칙
+- [`.dnote` File Format Specification v2.3](/Specs/dnote/dnote-format-spec-v2.3) — `referenceKey` 형식, media 파트 명명 규칙
 
 ---
 

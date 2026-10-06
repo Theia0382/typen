@@ -827,18 +827,18 @@ private val _events = MutableSharedFlow<EditorEvent>(
 ## 12. 관련 문서
 
 ### 상위 문서
-- [Master HLD v1.1](/Docs/HLD/Master/docunote-master-hld-v1.1): 전체 시스템 아키텍처 (Navigation 아키텍처 §3.5 신설)
+- [Master HLD v1.1](/HLD/Master/docunote-master-hld-v1.1): 전체 시스템 아키텍처 (Navigation 아키텍처 §3.5 신설)
 
 ### 관련 Module HLD
 
 | 문서 | 링크 | 설명 |
 |------|------|------|
-| **Library Module HLD v1.0** *(신규)* | [library-module-hld-v1.0](/Docs/HLD/Modules/Library/library-module-hld-v1.0) | 다중 문서 관리, LibraryScreen Composable, NavHost 진입점 |
-| Text Editor Module HLD | [text-editor-module-hld-v1.0](/Docs/HLD/Modules/Text_Editor/text-editor-module-hld-v1.0) | 텍스트 편집 |
-| Layout Module HLD | [layout-module-hld-v1.2](/Docs/HLD/Modules/Layout/layout-module-hld-v1.2) | 레이아웃 계산 |
-| Rendering Module HLD | [rendering-module-hld-v1.0](/Docs/HLD/Modules/Rendering/rendering-module-hld-v1.0) | 렌더링 파이프라인 |
-| Handwriting Module HLD | [handwriting-module-hld-v1.0](/Docs/HLD/Modules/Handwriting/handwriting-module-hld-v1.0) | 손글씨 입력 |
-| Document Management Module HLD v1.1 | [document-management-module-hld-v1.1](/Docs/HLD/Modules/Document_Management/document-management-module-hld-v1.1) | 단일 문서 라이프사이클 (DocumentManager NavGraph scoped) |
+| **Library Module HLD v1.0** *(신규)* | [library-module-hld-v1.0](/HLD/Modules/Library/library-module-hld-v1.0) | 다중 문서 관리, LibraryScreen Composable, NavHost 진입점 |
+| Text Editor Module HLD | [text-editor-module-hld-v1.0](/HLD/Modules/Text_Editor/text-editor-module-hld-v1.0) | 텍스트 편집 |
+| Layout Module HLD | [layout-module-hld-v1.2](/HLD/Modules/Layout/layout-module-hld-v1.2) | 레이아웃 계산 |
+| Rendering Module HLD | [rendering-module-hld-v1.0](/HLD/Modules/Rendering/rendering-module-hld-v1.0) | 렌더링 파이프라인 |
+| Handwriting Module HLD | [handwriting-module-hld-v1.0](/HLD/Modules/Handwriting/handwriting-module-hld-v1.0) | 손글씨 입력 |
+| Document Management Module HLD v1.1 | [document-management-module-hld-v1.1](/HLD/Modules/Document_Management/document-management-module-hld-v1.1) | 단일 문서 라이프사이클 (DocumentManager NavGraph scoped) |
 
 ### 참조 표준
 - Material Design 3 Guidelines

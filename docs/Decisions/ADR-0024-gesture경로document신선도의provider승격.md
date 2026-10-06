@@ -60,6 +60,6 @@ DOCUNOTE-228 에서 그 전제가 무너졌다. 사용자가 "3페이지 이상�
 
 ## 근거 기록
 
-- Worklog: [DOCUNOTE-228 Investigation](/Worklogs/2xx/22x/DOCUNOTE-228/Iter01-Investigation-01-사이드바전환미결선및멀티페이지스크롤차단조사) (기전·회귀 유입 특정), [DOCUNOTE-228 Planning](/Worklogs/2xx/22x/DOCUNOTE-228/Iter01-Planning-01-사이드바결선및provider승격설계) (승격 면적·전파 규칙·검출 오라클)
-- 선행 판단(범위 한정 + 미채택)의 기록: [DOCUNOTE-213 Stage 20](/Worklogs/Archive/202607/11/161445-DOCUNOTE-213-android-developer-Stage20비회귀스윕latent문서화)
+- Worklog: [DOCUNOTE-228 Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-228) (기전·회귀 유입 특정), [DOCUNOTE-228 Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-228) (승격 면적·전파 규칙·검출 오라클)
+- 선행 판단(범위 한정 + 미채택)의 기록: [DOCUNOTE-213 Stage 20](https://starpiecenet.atlassian.net/browse/DOCUNOTE-213)
 - 실기기 판별: 2026-08-14, Samsung SM-X910 — 3페이지 성장 후 2페이지에서 스크롤 정지, 도구 전환 시 즉시 회복

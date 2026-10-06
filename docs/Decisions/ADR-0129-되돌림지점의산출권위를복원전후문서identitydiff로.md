@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted (Decision Outcome 의 "한 항목이 여러 페이지를 바꾸면 문서 순서의 첫 대상 하나만 낸다" 문장 — PermanentPage 신설·삭제가 없는 항목에서 요소 변경과 텍스트 변경이 섞일 때에 한해 [ADR-0142](/Docs/Decisions/ADR-0142-되돌림대상의문서전역식별과비구조항목의요소우선) 로 부분 대체 · 나머지 Decision Outcome 은 유효) |
+| 상태 | Accepted (Decision Outcome 의 "한 항목이 여러 페이지를 바꾸면 문서 순서의 첫 대상 하나만 낸다" 문장 — PermanentPage 신설·삭제가 없는 항목에서 요소 변경과 텍스트 변경이 섞일 때에 한해 [ADR-0142](/Decisions/ADR-0142-되돌림대상의문서전역식별과비구조항목의요소우선) 로 부분 대체 · 나머지 Decision Outcome 은 유효) |
 | 결정일 | 2026-09-22 |
 | 이슈 | DOCUNOTE-294 |
 | 관련 모듈 | Text Editor (domain/editor), Element Control (application/viewmodel), Rendering (Editor 합성층) |
@@ -56,5 +56,5 @@ diff 의 "뒤" 인자는 **재계산 전** 문서다. 정렬·페이지네이션
 
 ## 근거 기록
 
-- Worklog: [DOCUNOTE-294 Investigation](/Worklogs/2xx/29x/DOCUNOTE-294/Iter01-Investigation-01-되돌림지점가시화구조조사) · [DOCUNOTE-294 Planning](/Worklogs/2xx/29x/DOCUNOTE-294/Iter01-Planning-01-되돌림지점가시화설계)
+- Worklog: [DOCUNOTE-294 Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-294) · [DOCUNOTE-294 Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-294)
 - 코드 기준: 브랜치 `feature/DOCUNOTE-294-undo-reveal`, 기점 `9688dcd5`

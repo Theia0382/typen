@@ -51,7 +51,7 @@
 
 ## 근거 기록
 
-- Worklog(SSoT, 최종정합): [/Worklogs/Archive/202606/01/233338-DOCUNOTE-199-design-architect-Iter2-최종정합Planning](/Worklogs/Archive/202606/01/233338-DOCUNOTE-199-design-architect-Iter2-최종정합Planning) `:26`, `:59`, `:87`, `:164`, `:168`, `:178`, `:180`
-- Worklog(철회된 도메인화 계획): [/Worklogs/Archive/202606/01/224210-DOCUNOTE-199-design-architect-Iter2-통합제스처엔진-Planning갱신2-InputMode도메인화](/Worklogs/Archive/202606/01/224210-DOCUNOTE-199-design-architect-Iter2-통합제스처엔진-Planning갱신2-InputMode도메인화)
-- Worklog(근본 논의): [/Worklogs/Archive/202606/01/232056-DOCUNOTE-199-design-architect-Iter2-E3통합정리-여정+근본논의](/Worklogs/Archive/202606/01/232056-DOCUNOTE-199-design-architect-Iter2-E3통합정리-여정+근본논의)
+- Worklog(SSoT, 최종정합): [/Worklogs/Archive/202606/01/233338-DOCUNOTE-199-design-architect-Iter2-최종정합Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-199) `:26`, `:59`, `:87`, `:164`, `:168`, `:178`, `:180`
+- Worklog(철회된 도메인화 계획): [/Worklogs/Archive/202606/01/224210-DOCUNOTE-199-design-architect-Iter2-통합제스처엔진-Planning갱신2-InputMode도메인화](https://starpiecenet.atlassian.net/browse/DOCUNOTE-199)
+- Worklog(근본 논의): [/Worklogs/Archive/202606/01/232056-DOCUNOTE-199-design-architect-Iter2-E3통합정리-여정+근본논의](https://starpiecenet.atlassian.net/browse/DOCUNOTE-199)
 - 코드 대응(대조 리비전 `refactor/DOCUNOTE-161-ui-rebuild` @ `0eb9e6e9`): `presentation/gesture/GestureEngine.kt`, `presentation/gesture/DefaultGestureEngine.kt`

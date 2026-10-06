@@ -9,7 +9,7 @@
 | Status | Stable |
 | Editor | design-architect (Claude) |
 | Scope | LayoutEngine 동적 알고리즘 (Layout 계산 / EphemeralPage 자동 생성·소멸 / Reflow / 격상 atomicity / 페이지 나누기·합치기 / Hit Test / 캐싱) |
-| Related Specs | [Domain Model v0.4](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.4) |
+| Related Specs | [Domain Model v0.4](/Specs/domain-model/docunote-domain-model-spec-v0.4) |
 
 ---
 
@@ -17,11 +17,11 @@
 
 ### 1.1 목적
 
-Docunote 의 **LayoutEngine 동적 알고리즘**을 정의합니다. 본 명세는 [Domain Model v0.4](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.4) 의 정적 구조 위에서 LayoutEngine 이 책임지는 동작 — Layout 계산, EphemeralPage 자동 생성·소멸, Reflow, 격상 (Promotion) atomicity, Hit Test, 캐싱 정책 — 을 다룹니다.
+Docunote 의 **LayoutEngine 동적 알고리즘**을 정의합니다. 본 명세는 [Domain Model v0.4](/Specs/domain-model/docunote-domain-model-spec-v0.4) 의 정적 구조 위에서 LayoutEngine 이 책임지는 동작 — Layout 계산, EphemeralPage 자동 생성·소멸, Reflow, 격상 (Promotion) atomicity, Hit Test, 캐싱 정책 — 을 다룹니다.
 
 본 명세는 LayoutEngine 의 알고리즘과 인터페이스 시그니처에 한정합니다. 다음은 별도 명세 영역입니다 (§15 참조).
 
-- Domain Model 정적 구조 (클래스 / invariant) — [Domain Model v0.4](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.4)
+- Domain Model 정적 구조 (클래스 / invariant) — [Domain Model v0.4](/Specs/domain-model/docunote-domain-model-spec-v0.4)
 - Editor 호출 패턴 (격상 트리거 detection 시점, cursor / selection 보존 호출 흐름)
 - RenderingPipeline 합성 알고리즘
 - `.dnote` 직렬화 형식
@@ -57,7 +57,7 @@ LayoutEngine 은 Domain Model 의 정적 구조 위에서 다음 동적 동작�
 
 ### 1.4 좌표계 / 단위
 
-[Domain Model v0.4 §1.4](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.4) 와 일치합니다.
+[Domain Model v0.4 §1.4](/Specs/domain-model/docunote-domain-model-spec-v0.4) 와 일치합니다.
 
 | 항목 | 단위 | 비고 |
 |------|------|------|
@@ -104,7 +104,7 @@ LayoutEngine 은 `ITextMeasurement` 만 의존합니다. Android Paint / Typefac
 
 ### 2.2 Domain Model 입력
 
-LayoutEngine 은 [Domain Model v0.4](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.4) 의 다음 클래스를 입력으로 받습니다.
+LayoutEngine 은 [Domain Model v0.4](/Specs/domain-model/docunote-domain-model-spec-v0.4) 의 다음 클래스를 입력으로 받습니다.
 
 - `Document` — 최상위 입력
 - `Page` (sealed: `PermanentPage` / `EphemeralPage`)
@@ -550,7 +550,7 @@ LayoutEngine 은 격상을 atomic transaction 으로 실행합니다. 격상 전
 
 ### 7.2 atomic 알고리즘 (6-step)
 
-[Domain Model v0.4 §4.2](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.4) 의 6-step 모델 의미를 다음과 같이 atomic 으로 실행합니다. `E.flowRange` 가 paragraph 경계로 정렬되지 않은 char range (paragraph 한 페이지 초과 케이스) 인 경우 Step 1 에서 paragraph split 이 함께 수행되며, split 결과 paragraph 에는 새 ParagraphId 가 발급됩니다 (I-D7 유일성 만족).
+[Domain Model v0.4 §4.2](/Specs/domain-model/docunote-domain-model-spec-v0.4) 의 6-step 모델 의미를 다음과 같이 atomic 으로 실행합니다. `E.flowRange` 가 paragraph 경계로 정렬되지 않은 char range (paragraph 한 페이지 초과 케이스) 인 경우 Step 1 에서 paragraph split 이 함께 수행되며, split 결과 paragraph 에는 새 ParagraphId 가 발급됩니다 (I-D7 유일성 만족).
 
 **의사코드**:
 
@@ -644,7 +644,7 @@ fun promote(
 
 **6-step 의미 매핑**:
 
-| Step | 모델 의미 ([Domain Model v0.4 §4.2](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.4)) | 본 알고리즘 |
+| Step | 모델 의미 ([Domain Model v0.4 §4.2](/Specs/domain-model/docunote-domain-model-spec-v0.4)) | 본 알고리즘 |
 |------|---------|------------|
 | 1. char range 추출 + paragraph split | `E.flowRange` 의 char-level 범위가 가리키는 paragraph 의 부분을 추출, 필요 시 paragraph split (새 ParagraphId 발급) | Step 1 |
 | 2. 자식 식별 + flowRange 평행 이동 | `E` 다음 자식들의 flowRange paragraph 인덱스를 `E.flowRange.startParaIndex` 만큼 차감 (char offset 부분은 그대로 유지) | Step 2 |
@@ -695,7 +695,7 @@ Step 7 (post-promotion) 에서 `reflowPermanentPage(committedDocument, E')` 를 
 | `splitOriginPageId` | cursor 가 위치한 페이지의 PageId (P 자체 또는 P 의 자식 EphemeralPage). overlay 분배의 분할선 Y 좌표 산출 anchor |
 | `cursorCharOffset` | cursor 의 charOffset. 분할선 Y 산출에 사용 |
 
-LayoutEngine 은 분할을 atomic transaction 으로 실행합니다. 분할 후 P 와 새 PermanentPage P' 가 각각 자기 흐름 / 자식 EphemeralPage chain / overlay 를 보유하며, [Domain Model invariant I-FP5](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.4) (PermanentPage 사이의 흐름 격리) 가 만족됩니다.
+LayoutEngine 은 분할을 atomic transaction 으로 실행합니다. 분할 후 P 와 새 PermanentPage P' 가 각각 자기 흐름 / 자식 EphemeralPage chain / overlay 를 보유하며, [Domain Model invariant I-FP5](/Specs/domain-model/docunote-domain-model-spec-v0.4) (PermanentPage 사이의 흐름 격리) 가 만족됩니다.
 
 ### 8.2 사전 조건 / paragraph 경계 정렬
 
@@ -1524,7 +1524,7 @@ interface ILineBreaker {
 
 본 문서는 **LayoutEngine 의 동적 알고리즘과 인터페이스 시그니처**만 명세합니다. 다음은 별도 명세 영역입니다.
 
-- **Domain Model 정적 구조**: 클래스 / 식별자 / 좌표 타입 / invariant — [Domain Model v0.4](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.4)
+- **Domain Model 정적 구조**: 클래스 / 식별자 / 좌표 타입 / invariant — [Domain Model v0.4](/Specs/domain-model/docunote-domain-model-spec-v0.4)
 - **Editor 호출 패턴 명세**: 격상 트리거 detection 시점 / 인스턴스 교체 프로토콜 / cursor 상태 보유 / Backspace 영향 범위 강제
 - **RenderingPipeline 합성 알고리즘 명세**: PermanentPage.flow + EphemeralPage.flowRange 결합 렌더링 / overlays zOrder 합성 / EMU → pixel 변환
 - **`.dnote` schema 직렬화 형식 명세**: sealed class discriminator / 식별자 raw 값 형식 / forward compatibility
@@ -1552,7 +1552,7 @@ interface ILineBreaker {
 
 ### 16.2 관련 명세
 
-- [Domain Model Specification v0.4](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.4) — Page / PermanentPage / EphemeralPage / TextFlow / FlowRange / Paragraph / Run / PageElement 정적 구조 및 invariant
+- [Domain Model Specification v0.4](/Specs/domain-model/docunote-domain-model-spec-v0.4) — Page / PermanentPage / EphemeralPage / TextFlow / FlowRange / Paragraph / Run / PageElement 정적 구조 및 invariant
 
 ---
 

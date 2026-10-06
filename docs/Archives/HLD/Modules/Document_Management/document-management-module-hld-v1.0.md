@@ -732,17 +732,17 @@ val repository = LocalDocumentRepository(fileManager, serializer)
 ## 12. 관련 문서
 
 ### 12.1 상위 문서
-- [Master HLD v1.0](/Docs/HLD/Master/docunote-master-hld-v1.0): 전체 시스템 아키텍처
+- [Master HLD v1.0](/HLD/Master/docunote-master-hld-v1.0): 전체 시스템 아키텍처
 
 ### 12.2 관련 Module HLD
 
 | 문서 | 링크 | 설명 |
 |------|------|------|
-| Text Editor Module HLD | [text-editor-module-hld-v1.0](/Docs/HLD/Modules/Text_Editor/text-editor-module-hld-v1.0) | 텍스트 편집 모듈 |
-| Layout Module HLD | [layout-module-hld-v1.0](/Docs/HLD/Modules/Layout/layout-module-hld-v1.0) | 레이아웃 계산 |
-| Rendering Module HLD | [rendering-module-hld-v1.0](/Docs/HLD/Modules/Rendering/rendering-module-hld-v1.0) | 렌더링 파이프라인 |
-| Handwriting Module HLD | [handwriting-module-hld-v1.0](/Docs/HLD/Modules/Handwriting/handwriting-module-hld-v1.0) | 손글씨 입력 |
-| UI Module HLD | [ui-module-hld-v1.0](/Docs/HLD/Modules/UI/ui-module-hld-v1.0) | 사용자 인터페이스 |
+| Text Editor Module HLD | [text-editor-module-hld-v1.0](/HLD/Modules/Text_Editor/text-editor-module-hld-v1.0) | 텍스트 편집 모듈 |
+| Layout Module HLD | [layout-module-hld-v1.0](/HLD/Modules/Layout/layout-module-hld-v1.0) | 레이아웃 계산 |
+| Rendering Module HLD | [rendering-module-hld-v1.0](/HLD/Modules/Rendering/rendering-module-hld-v1.0) | 렌더링 파이프라인 |
+| Handwriting Module HLD | [handwriting-module-hld-v1.0](/HLD/Modules/Handwriting/handwriting-module-hld-v1.0) | 손글씨 입력 |
+| UI Module HLD | [ui-module-hld-v1.0](/HLD/Modules/UI/ui-module-hld-v1.0) | 사용자 인터페이스 |
 
 ### 12.3 외부 참조
 

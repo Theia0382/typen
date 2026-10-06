@@ -781,17 +781,17 @@ const val DEFAULT_FONT_SIZE_PT = 14.0f              // 기본 폰트 크기
 ## 10. 관련 문서
 
 ### 10.1 상위 문서
-- [Master HLD v1.0](/Docs/HLD/Master/docunote-master-hld-v1.0): 전체 시스템 아키텍처
+- [Master HLD v1.0](/HLD/Master/docunote-master-hld-v1.0): 전체 시스템 아키텍처
 
 ### 10.2 관련 Module HLD
 
 | 문서 | 링크 | 설명 |
 |------|------|------|
-| Text Editor Module HLD | [text-editor-module-hld-v1.0](/Docs/HLD/Modules/Text_Editor/text-editor-module-hld-v1.0) | 텍스트 편집 모듈 설계 |
-| Rendering Module HLD | [rendering-module-hld-v1.0](/Docs/HLD/Modules/Rendering/rendering-module-hld-v1.0) | 렌더링 파이프라인 |
-| Handwriting Module HLD | [handwriting-module-hld-v1.0](/Docs/HLD/Modules/Handwriting/handwriting-module-hld-v1.0) | 손글씨 입력 |
-| Document Management Module HLD | [document-management-module-hld-v1.0](/Docs/HLD/Modules/Document_Management/document-management-module-hld-v1.0) | 파일 I/O, 직렬화 |
-| UI Module HLD | [ui-module-hld-v1.0](/Docs/HLD/Modules/UI/ui-module-hld-v1.0) | 사용자 인터페이스 |
+| Text Editor Module HLD | [text-editor-module-hld-v1.0](/HLD/Modules/Text_Editor/text-editor-module-hld-v1.0) | 텍스트 편집 모듈 설계 |
+| Rendering Module HLD | [rendering-module-hld-v1.0](/HLD/Modules/Rendering/rendering-module-hld-v1.0) | 렌더링 파이프라인 |
+| Handwriting Module HLD | [handwriting-module-hld-v1.0](/HLD/Modules/Handwriting/handwriting-module-hld-v1.0) | 손글씨 입력 |
+| Document Management Module HLD | [document-management-module-hld-v1.0](/HLD/Modules/Document_Management/document-management-module-hld-v1.0) | 파일 I/O, 직렬화 |
+| UI Module HLD | [ui-module-hld-v1.0](/HLD/Modules/UI/ui-module-hld-v1.0) | 사용자 인터페이스 |
 
 ### 10.3 외부 참조
 

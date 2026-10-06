@@ -6,7 +6,7 @@
 | 결정일 | 2026-09-04 |
 | 이슈 | DOCUNOTE-242 |
 | 관련 모듈 | Text Editor |
-| 대체 | Supersedes [ADR-0067](/Docs/Decisions/ADR-0067-단어경계산식의플랫폼BreakIterator위임) |
+| 대체 | Supersedes [ADR-0067](/Decisions/ADR-0067-단어경계산식의플랫폼BreakIterator위임) |
 
 ## Context
 
@@ -54,7 +54,7 @@
 
 ## 근거 기록
 
-- Worklog: [DOCUNOTE-242 Iter02 Investigation 01](/Worklogs/2xx/24x/DOCUNOTE-242/Iter02-Investigation-01-잔여가드공백과KDoc절오지목조사) §2.3
-- Worklog: [DOCUNOTE-242 Iter02 Planning 01](/Worklogs/2xx/24x/DOCUNOTE-242/Iter02-Planning-01-클립보드seam종단가드상호배제게이트설계) §2.10 · §5
-- Worklog: [DOCUNOTE-242 Iter01 Planning 01](/Worklogs/2xx/24x/DOCUNOTE-242/Iter01-Planning-01-텍스트LongPress단어선택하이라이트컨텍스트메뉴설계) §2.2.3 · §4
-- Worklog: [DOCUNOTE-242 Iter01 Investigation 01](/Worklogs/2xx/24x/DOCUNOTE-242/Iter01-Investigation-01-텍스트LongPress선택및컨텍스트메뉴미동작조사)
+- Worklog: [DOCUNOTE-242 Iter02 Investigation 01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-242) §2.3
+- Worklog: [DOCUNOTE-242 Iter02 Planning 01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-242) §2.10 · §5
+- Worklog: [DOCUNOTE-242 Iter01 Planning 01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-242) §2.2.3 · §4
+- Worklog: [DOCUNOTE-242 Iter01 Investigation 01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-242)

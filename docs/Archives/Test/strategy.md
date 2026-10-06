@@ -4,14 +4,14 @@
 
 ## 📄 문서 목록
 
-### [테스트 전략 개요](/Docs/Test/strategy/test-strategy-overview)
+### [테스트 전략 개요](/Test/strategy/test-strategy-overview)
 Docunote 프로젝트의 전체 테스트 전략 및 방법론
 - 테스트 우선순위 (P0/P1/P2)
 - 테스트 유형 (단위/통합/E2E)
 - 커버리지 목표
 - 자동화 전략
 
-### [Phase 1 완료 보고서](/Docs/Test/strategy/phase1-completion-report)
+### [Phase 1 완료 보고서](/Test/strategy/phase1-completion-report)
 MVP Phase 1 테스트 완료 보고서
 - Phase 1 테스트 결과
 - 발견된 이슈 및 해결
@@ -51,4 +51,4 @@ MVP Phase 1 테스트 완료 보고서
 
 ---
 
-[← 테스트 문서로 돌아가기](/Docs/Test)
+[← 테스트 문서로 돌아가기](/Test)

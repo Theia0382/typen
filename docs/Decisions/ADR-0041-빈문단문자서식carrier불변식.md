@@ -78,7 +78,7 @@ DOCUNOTE-171 이 남긴 확정 2건을 본 결정이 부분 번복한다. **두 
 
 ### 5. ADR-0019 와의 정합 (의도 채널이 아니라 문서 상태다)
 
-[ADR-0019](/Docs/Decisions/ADR-0019-프리셋의도채널의Presentation귀속) 는 프리셋 **의도** 채널의 도메인 필드 재도입을 명시 기각하고 비영속 Presentation 귀속을 확정했다. 본 결정은 서식을 도메인 영속물로 옮기므로 형상이 정면으로 맞물리는 자리에 놓인다 — 두 결정은 다음 이유로 상충하지 않는다.
+[ADR-0019](/Decisions/ADR-0019-프리셋의도채널의Presentation귀속) 는 프리셋 **의도** 채널의 도메인 필드 재도입을 명시 기각하고 비영속 Presentation 귀속을 확정했다. 본 결정은 서식을 도메인 영속물로 옮기므로 형상이 정면으로 맞물리는 자리에 놓인다 — 두 결정은 다음 이유로 상충하지 않는다.
 
 - **대상의 분류가 다르다.** 0019 가 다룬 것은 "사용자가 고른 라벨" 이라는 의도다. carrier 가 담는 것은 의도가 아니라 **이미 확정된 문서 상태** — "이 문단의 문자 서식은 24pt Bold 다" 는 사용자가 고르는 중인 선택이 아니라 문서가 이미 갖고 있던 값이며, 분할로 문단이 나뉠 때 그 값이 어느 문단에 실리는가의 문제다.
 - **0019 의 기각이 성립한 근거가 여기엔 없다.** 프리셋 라벨은 크기·여백 **값에서 매번 다시 파생 판정할 수 있으므로** 도메인에 둘 필요가 없었다. 빈 문단의 문자 서식에는 그런 파생 원천이 존재하지 않는다 — `runs` 가 비는 순간 도메인 어디에도 복원할 근거가 없다(단락 서식에 문자 서식 자리가 없다). 비영속화가 곧 소실이므로 0019 의 논거가 이 대상에는 적용되지 않는다.
@@ -100,8 +100,8 @@ DOCUNOTE-171 이 남긴 확정 2건을 본 결정이 부분 번복한다. **두 
 
 ## 근거 기록
 
-- Worklog(근본 원인·유입 판정·대안 4개): [DOCUNOTE-230 Iter01 Investigation 01](/Worklogs/2xx/23x/DOCUNOTE-230/Iter01-Investigation-01-Enter서식초기화근본원인조사) §3(3개 원인 축·소실 경로 3개), §4(DOCUNOTE-155 유입 판정), §5.2(선행 확정 결정), §5.5(모델·직렬화 허용성), §6 D1·D3·D5
-- Worklog(불변식·승계 기준·정리 규칙의 설계): [DOCUNOTE-230 Iter01 Planning 01](/Worklogs/2xx/23x/DOCUNOTE-230/Iter01-Planning-01-Enter서식승계carrier설계) §2.1(승계 기준 F), §2.2(carrier 규칙 체계·시드 지점 전수), §2.3(함수별 변경)
-- 번복 대상 원문(원장 미등재): [DOCUNOTE-171 Planning](/Worklogs/Archive/202605/28/232947-DOCUNOTE-171-design-architect-Planning) (해제 조건 표), [DOCUNOTE-171 D1 Option A vs B 추가 Investigation](/Worklogs/Archive/202605/28/230457-DOCUNOTE-171-design-architect-D1-OptionAvsB-추가Investigation) (Option B' 기각 3논거·최종 권장)
-- 인접 선례: [ADR-0019](/Docs/Decisions/ADR-0019-프리셋의도채널의Presentation귀속) (의도 채널의 Presentation 귀속과 도메인 필드 재도입 기각)
-- 짝 결정: [ADR-0042](/Docs/Decisions/ADR-0042-서식토글의도의Enter생존) (아직 문서에 쓰이지 않은 토글 의도의 Enter 생존)
+- Worklog(근본 원인·유입 판정·대안 4개): [DOCUNOTE-230 Iter01 Investigation 01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-230) §3(3개 원인 축·소실 경로 3개), §4(DOCUNOTE-155 유입 판정), §5.2(선행 확정 결정), §5.5(모델·직렬화 허용성), §6 D1·D3·D5
+- Worklog(불변식·승계 기준·정리 규칙의 설계): [DOCUNOTE-230 Iter01 Planning 01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-230) §2.1(승계 기준 F), §2.2(carrier 규칙 체계·시드 지점 전수), §2.3(함수별 변경)
+- 번복 대상 원문(원장 미등재): [DOCUNOTE-171 Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-171) (해제 조건 표), [DOCUNOTE-171 D1 Option A vs B 추가 Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-171) (Option B' 기각 3논거·최종 권장)
+- 인접 선례: [ADR-0019](/Decisions/ADR-0019-프리셋의도채널의Presentation귀속) (의도 채널의 Presentation 귀속과 도메인 필드 재도입 기각)
+- 짝 결정: [ADR-0042](/Decisions/ADR-0042-서식토글의도의Enter생존) (아직 문서에 쓰이지 않은 토글 의도의 Enter 생존)

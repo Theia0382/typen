@@ -49,6 +49,6 @@
 
 ## 근거 기록
 
-- Worklog: [DOCUNOTE-242 Iter02 Investigation 01](/Worklogs/2xx/24x/DOCUNOTE-242/Iter02-Investigation-01-잔여가드공백과KDoc절오지목조사) §2.1 · §8
-- Worklog: [DOCUNOTE-242 Iter02 Planning 01](/Worklogs/2xx/24x/DOCUNOTE-242/Iter02-Planning-01-클립보드seam종단가드상호배제게이트설계) §2.1 · §2.2
-- ADR: [ADR-0051](/Docs/Decisions/ADR-0051-테스트가요구하는프로덕션seam허용원칙)
+- Worklog: [DOCUNOTE-242 Iter02 Investigation 01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-242) §2.1 · §8
+- Worklog: [DOCUNOTE-242 Iter02 Planning 01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-242) §2.1 · §2.2
+- ADR: [ADR-0051](/Decisions/ADR-0051-테스트가요구하는프로덕션seam허용원칙)

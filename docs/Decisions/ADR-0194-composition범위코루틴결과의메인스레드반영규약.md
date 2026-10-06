@@ -6,7 +6,7 @@
 | 결정일 | 2026-10-06 |
 | 이슈 | DOCUNOTE-321 |
 | 관련 모듈 | UI 조립 (Editor 진입 호스트 · Library 화면 · 외부 열기), Library (화면 · 카드), 테스트 체계 |
-| 대체 | — (supersede 아님. [ADR-0051](/Docs/Decisions/ADR-0051-테스트가요구하는프로덕션seam허용원칙) 의 seam 허용 원칙은 바꾸지 않는다 — 이 결정은 seam 추출이 아니다. [ADR-0188](/Docs/Decisions/ADR-0188-화면이탈동기flush유지와저장사슬잠금구간의Main비의존) 의 저장 사슬 잠금 구간 규칙은 무변경) |
+| 대체 | — (supersede 아님. [ADR-0051](/Decisions/ADR-0051-테스트가요구하는프로덕션seam허용원칙) 의 seam 허용 원칙은 바꾸지 않는다 — 이 결정은 seam 추출이 아니다. [ADR-0188](/Decisions/ADR-0188-화면이탈동기flush유지와저장사슬잠금구간의Main비의존) 의 저장 사슬 잠금 구간 규칙은 무변경) |
 
 ## Context
 
@@ -49,7 +49,7 @@ Compose UI 테스트 하니스(`createComposeRule()`)의 기본 effect 디스패
 2. 코드 형태는 presentation 공용 함수 `withMainResume`(= `withContext(Dispatchers.Main.immediate, block)`) 하나다 — 그 블록 안에서 기다리고 블록 뒤에서 반영한다. 같은 뜻의 직접 `withContext(Dispatchers.Main…)` 은 쓰지 않는다. 메인이 아닌 스레드에서 값을 내는 흐름은 수집 문맥을 메인으로 두고 모은다(`collectAsState` · `collectAsStateWithLifecycle` 의 문맥 인자 — 수명 인지 수집도 수집 블록은 호출자 문맥에서 돈다)
 3. 적용 범위는 presentation 의 같은 형태 지점 전부(Editor 진입 호스트 4 · 그 밖 13)다. 규칙의 정본은 UI 조립 Spec 의 핵심 규칙이고, presentation/compose 소스의 구조 게이트 — 모든 `withContext` 전환이 이 함수 안에 있는가 + 전환이 없는 포트 호출 지점과 메인이 아닌 스레드에서 값을 내는 흐름 수집 지점의 원장 — 가 잔존을 막는다
 4. composition 밖의 코루틴(앱 수명 스코프 · 저장 사슬)에서는 이 함수를 쓰지 않는다
-5. 이 변경은 테스트 진입점이나 테스트 전용 후크가 아니라 기존 프로덕션 스레드 계약의 명시다 — [ADR-0051](/Docs/Decisions/ADR-0051-테스트가요구하는프로덕션seam허용원칙) 이 허용 조건을 두는 seam 추출에 해당하지 않는다
+5. 이 변경은 테스트 진입점이나 테스트 전용 후크가 아니라 기존 프로덕션 스레드 계약의 명시다 — [ADR-0051](/Decisions/ADR-0051-테스트가요구하는프로덕션seam허용원칙) 이 허용 조건을 두는 seam 추출에 해당하지 않는다
 
 해법 B 는 기각한다 — 탐침 첫 회에 원인 모를 부작용이 나왔고 재검증 범위가 넓다. 해법 C 는 기각한다 — 변경면이 데이터 계층 전반으로 번지고 테스트가 실 스레드 동작에서 멀어진다. 디스패처 주입은 이 결함과 별개의 코드 패턴 점검 과제(DOCUNOTE-332)로 분리했다. 범위 A 는 기각한다 — 같은 형태 13지점이 남아, 그 지점을 실 IO 로 구동하는 테스트가 생기면 같은 결함이 재발하고 새 코드도 같은 형태를 다시 만들 수 있다.
 
@@ -61,10 +61,10 @@ Compose UI 테스트 하니스(`createComposeRule()`)의 기본 effect 디스패
 - (−) 메인이 아닌 스레드에서 끝난 뒤 결과 반영까지 메인 루퍼 hop 이 하나 늘어난다(메인 handler 에 한 번, 이어서 UI 디스패처에 한 번)
 - (−) 테스트 환경이 드러낸 문제로 프로덕션 코드를 바꾼다 — "왜 화면 코드가 메인 복귀를 명시하나" 의 답이 이 기록이다
 - (−) 단위 테스트가 실행으로 확인하지 않는 지점(Library 화면의 목록 수집과 다섯 연산 · 외부 열기 · Editor 의 PDF 내보내기와 최근 사용 색 수집)은 구조 게이트가 유일한 자동 근거다. 게이트의 원장은 호출자에 IO 전환이 없는 새 포트 호출 지점과 메인이 아닌 스레드에서 값을 내는 흐름의 새 수집 지점을 스스로 찾지 못한다 — 그 지점이 테스트에서 합성되면 실행 탐침이, 아니면 규칙과 리뷰가 막는다
-- (−) composition 밖에서 이 함수를 쓰면 결과 반영이 메인을 요구하게 되어, 화면 이탈 flush 가 메인을 막는 동안 저장 사슬이 끝나지 못하는 교착이 생길 수 있다([ADR-0188](/Docs/Decisions/ADR-0188-화면이탈동기flush유지와저장사슬잠금구간의Main비의존) 의 사슬) — 함수 KDoc 이 쓰지 않는 자리를 적는다
+- (−) composition 밖에서 이 함수를 쓰면 결과 반영이 메인을 요구하게 되어, 화면 이탈 flush 가 메인을 막는 동안 저장 사슬이 끝나지 못하는 교착이 생길 수 있다([ADR-0188](/Decisions/ADR-0188-화면이탈동기flush유지와저장사슬잠금구간의Main비의존) 의 사슬) — 함수 KDoc 이 쓰지 않는 자리를 적는다
 
 ## 근거 기록
 
-- Worklog: [Iter01 Investigation 01](/Worklogs/3xx/32x/DOCUNOTE-321/Iter01-Investigation-01-호스트테스트IO복귀스레드조사) — 기제(하니스 effect 디스패처의 완료 스레드 재개 · 재생성 뒤 로드 대기 공백), 탐침 T0 ~ T4, 해법 위치 · 적용 범위 선택지
-- Worklog: [Iter01 Planning 01](/Worklogs/3xx/32x/DOCUNOTE-321/Iter01-Planning-01-composition코루틴메인복귀규약설계) — 14지점 설계(Implementation 에서 수명 인지 수집 3지점을 더해 17지점), 쓰기 · apply 스레드 탐침 spike, 지점별 되돌림 변이 행렬, 구조 게이트
+- Worklog: [Iter01 Investigation 01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-321) — 기제(하니스 effect 디스패처의 완료 스레드 재개 · 재생성 뒤 로드 대기 공백), 탐침 T0 ~ T4, 해법 위치 · 적용 범위 선택지
+- Worklog: [Iter01 Planning 01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-321) — 14지점 설계(Implementation 에서 수명 인지 수집 3지점을 더해 17지점), 쓰기 · apply 스레드 탐침 spike, 지점별 되돌림 변이 행렬, 구조 게이트
 - 사용자 확정(2026-10-06, 승인 게이트 ①): 해법 위치 A(선택지 C 는 코드 패턴 점검 이슈 DOCUNOTE-332 로 분리 등록) · 적용 범위 B

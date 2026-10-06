@@ -10,7 +10,7 @@
 
 ## Context
 
-ADR 번호는 전 프로젝트 전역 유일하고 재사용하지 않으며, Spec 의 "관련 ADR" 절 · 코드 KDoc · 다른 ADR · Worklog 에서 인용된다. 문서가 Wiki 저장소의 `main` 단일 브랜치에 있을 때는 한 세션이 ADR 파일을 커밋하는 즉시 다른 세션이 다음 번호를 볼 수 있었다. 문서를 코드 저장소 `docs/` 로 옮긴 뒤([ADR-0183](/Docs/Decisions/ADR-0183-단일코드저장소통합과Wiki단방향미러))에는 ADR 이 각 이슈의 topic 브랜치에 커밋되어 merge 전까지 `dev` 에 없다. 병행 이슈(동시 진행 2개, 최대 3개)가 같은 번호를 잡을 수 있다. 번호가 겹친 뒤 고치는 것은 비싸다 — 이미 커밋된 Worklog 는 불변이라 그 안의 인용을 고칠 수 없다.
+ADR 번호는 전 프로젝트 전역 유일하고 재사용하지 않으며, Spec 의 "관련 ADR" 절 · 코드 KDoc · 다른 ADR · Worklog 에서 인용된다. 문서가 Wiki 저장소의 `main` 단일 브랜치에 있을 때는 한 세션이 ADR 파일을 커밋하는 즉시 다른 세션이 다음 번호를 볼 수 있었다. 문서를 코드 저장소 `docs/` 로 옮긴 뒤([ADR-0183](/Decisions/ADR-0183-단일코드저장소통합과Wiki단방향미러))에는 ADR 이 각 이슈의 topic 브랜치에 커밋되어 merge 전까지 `dev` 에 없다. 병행 이슈(동시 진행 2개, 최대 3개)가 같은 번호를 잡을 수 있다. 번호가 겹친 뒤 고치는 것은 비싸다 — 이미 커밋된 Worklog 는 불변이라 그 안의 인용을 고칠 수 없다.
 
 ## Decision Drivers
 
@@ -43,5 +43,5 @@ B 는 예약 즉시 다른 세션에 보이지만 공개 문서의 번호가 비
 
 ## 근거 기록
 
-- Worklog: [DOCUNOTE-329 Iter01 Investigation](/Worklogs/3xx/32x/DOCUNOTE-329/Iter01-Investigation-01-저장소통합조사) §4.3 · §4.5 P8 / [Iter01 Planning](/Worklogs/3xx/32x/DOCUNOTE-329/Iter01-Planning-01-저장소통합설계) §1.2 D3 · §2.5 S4
+- Worklog: [DOCUNOTE-329 Iter01 Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-329) §4.3 · §4.5 P8 / [Iter01 Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-329) §1.2 D3 · §2.5 S4
 - 확정 경로: 승인 게이트 ① D3 = A(전 브랜치 스캔)

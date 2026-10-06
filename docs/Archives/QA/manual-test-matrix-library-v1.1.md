@@ -7,11 +7,11 @@
 | Parent Epic | [DOCUNOTE-131](https://starpiecenet.atlassian.net/browse/DOCUNOTE-131) Library 모듈 안정화 |
 | Version | 1.1 |
 | Author | design-architect (Verification 2차 후 — 사용자 결정 반영) |
-| Predecessor | [Manual Test Matrix Library v1.0](/Docs/Archives/QA/manual-test-matrix-library-v1.0) — 17 시나리오 풀세트 (동결 사료 — 현행 규범 아님) |
-| Verification 1차 | [/Worklogs/Archive/202604/30/193245-DOCUNOTE-141-design-architect-Verification통합1차](/Worklogs/Archive/202604/30/193245-DOCUNOTE-141-design-architect-Verification통합1차) |
+| Predecessor | [Manual Test Matrix Library v1.0](/Archives/QA/manual-test-matrix-library-v1.0) — 17 시나리오 풀세트 (동결 사료 — 현행 규범 아님) |
+| Verification 1차 | [/Worklogs/Archive/202604/30/193245-DOCUNOTE-141-design-architect-Verification통합1차](https://starpiecenet.atlassian.net/browse/DOCUNOTE-141) |
 | 적용 시점 | Pre-release 1인 자기 검증 (출시 직전 1회) |
 | 대상 빌드 | DOCUNOTE-141 Stage 1~9 자동화 통합 후 debug APK |
-| 형식 차용 | [Manual Test Matrix ACTION_VIEW v1.0](/Docs/QA/manual-test-matrix-action-view-v1.0) |
+| 형식 차용 | [Manual Test Matrix ACTION_VIEW v1.0](/QA/manual-test-matrix-action-view-v1.0) |
 
 ---
 
@@ -459,18 +459,18 @@ v1.0 (17 시나리오 풀세트) 는 향후 **QA 팀 확보 또는 외부 베타
 
 ### 10.1 Wiki
 
-- [Manual Test Matrix Library v1.0 (17 시나리오 풀세트 — 동결 사료)](/Docs/Archives/QA/manual-test-matrix-library-v1.0)
-- [DOCUNOTE-141 Investigation 통합 2차](/Worklogs/Archive/202604/30/164233-DOCUNOTE-141-design-architect-Library통합UI테스트Investigation통합2차) — D1~D8 / OQ-1~OQ-7 결정 근거
-- [DOCUNOTE-141 Planning](/Worklogs/Archive/202604/30/165935-DOCUNOTE-141-design-architect-Library통합UI테스트Planning) — §3.4 Manual Test Matrix v1.0 명세
-- [DOCUNOTE-141 Stage 1 (Baseline)](/Worklogs/Archive/202604/30/172158-DOCUNOTE-141-android-developer-Stage1-Baseline측정)
-- [DOCUNOTE-141 Stage 7 (LIB-INT-LIFECYCLE-1 — OQ-1 우회 분담)](/Worklogs/Archive/202604/30/183147-DOCUNOTE-141-android-developer-Stage7-LIBINT_LIFECYCLE_Tier3)
-- [DOCUNOTE-141 Stage 8 (LIB-E2E-NEWDOC-1 — R7 본격 검증)](/Worklogs/Archive/202604/30/185354-DOCUNOTE-141-android-developer-Stage8-LIBE2E_NEWDOC_Tier3)
-- [DOCUNOTE-141 Stage 9 (AV-EDITOR-1 — R7 회피 옵션 C)](/Worklogs/Archive/202604/30/191025-DOCUNOTE-141-android-developer-Stage9-AVEDITOR_Tier3)
-- [DOCUNOTE-141 Stage 10 (Manual Test Matrix v1.0 작성)](/Worklogs/Archive/202604/30/191723-DOCUNOTE-141-design-architect-Stage10-ManualTestMatrix)
-- [DOCUNOTE-141 Verification 통합 1차](/Worklogs/Archive/202604/30/193245-DOCUNOTE-141-design-architect-Verification통합1차)
-- [Manual Test Matrix ACTION_VIEW v1.0](/Docs/QA/manual-test-matrix-action-view-v1.0) — 본 매트릭스의 형식 차용
-- [Library Module HLD v1.0](/Docs/Archives/HLD/Modules/Library/library-module-hld-v1.0) — Library 모듈 책임 / 인터페이스 (동결 사료 — 현행 규범 아님)
-- [.dnote format spec v1.1](/Docs/Archives/Specs/dnote/dnote-format-spec-v1.1) — vendor MIME 정의 (동결 사료 — 현행 규범 아님)
+- [Manual Test Matrix Library v1.0 (17 시나리오 풀세트 — 동결 사료)](/Archives/QA/manual-test-matrix-library-v1.0)
+- [DOCUNOTE-141 Investigation 통합 2차](https://starpiecenet.atlassian.net/browse/DOCUNOTE-141) — D1~D8 / OQ-1~OQ-7 결정 근거
+- [DOCUNOTE-141 Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-141) — §3.4 Manual Test Matrix v1.0 명세
+- [DOCUNOTE-141 Stage 1 (Baseline)](https://starpiecenet.atlassian.net/browse/DOCUNOTE-141)
+- [DOCUNOTE-141 Stage 7 (LIB-INT-LIFECYCLE-1 — OQ-1 우회 분담)](https://starpiecenet.atlassian.net/browse/DOCUNOTE-141)
+- [DOCUNOTE-141 Stage 8 (LIB-E2E-NEWDOC-1 — R7 본격 검증)](https://starpiecenet.atlassian.net/browse/DOCUNOTE-141)
+- [DOCUNOTE-141 Stage 9 (AV-EDITOR-1 — R7 회피 옵션 C)](https://starpiecenet.atlassian.net/browse/DOCUNOTE-141)
+- [DOCUNOTE-141 Stage 10 (Manual Test Matrix v1.0 작성)](https://starpiecenet.atlassian.net/browse/DOCUNOTE-141)
+- [DOCUNOTE-141 Verification 통합 1차](https://starpiecenet.atlassian.net/browse/DOCUNOTE-141)
+- [Manual Test Matrix ACTION_VIEW v1.0](/QA/manual-test-matrix-action-view-v1.0) — 본 매트릭스의 형식 차용
+- [Library Module HLD v1.0](/Archives/HLD/Modules/Library/library-module-hld-v1.0) — Library 모듈 책임 / 인터페이스 (동결 사료 — 현행 규범 아님)
+- [.dnote format spec v1.1](/Archives/Specs/dnote/dnote-format-spec-v1.1) — vendor MIME 정의 (동결 사료 — 현행 규범 아님)
 
 ### 10.2 자동화 테스트 (cross-link)
 

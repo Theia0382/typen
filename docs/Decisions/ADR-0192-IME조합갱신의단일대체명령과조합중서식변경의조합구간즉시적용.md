@@ -6,7 +6,7 @@
 | 결정일 | 2026-10-04 |
 | 이슈 | DOCUNOTE-317 |
 | 관련 모듈 | Text Editor (편집 명령 · 편집 엔진 · 대기 서식), UI 조립 (Editor — IME 입력 통로 · 툴바 서식 라우팅) |
-| 대체 | — (supersede 아님. [ADR-0086](/Docs/Decisions/ADR-0086-선택대체semantics의도메인단일transaction) 의 선택 대체 서식 산식 · 단일 transaction 을 IME 대체에 재사용한다. [ADR-0085](/Docs/Decisions/ADR-0085-기대상태불일치의제거동반한정거부) 의 "기대 상태 불일치 + 제거 = 거부" 계약은 그대로이며, 조합 구간 서식 적용 뒤의 재기준선은 직전 기대 일치일 때만 일어난다. [ADR-0041](/Docs/Decisions/ADR-0041-빈문단문자서식carrier불변식) · [ADR-0042](/Docs/Decisions/ADR-0042-서식토글의도의Enter생존) · [ADR-0094](/Docs/Decisions/ADR-0094-선택대체뒤되돌리기사슬의후방흡수허용) · [ADR-0118](/Docs/Decisions/ADR-0118-IME세션활성전이의지연focus요청과편집재개tap의서식의도보존) · [ADR-0153](/Docs/Decisions/ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회) · [ADR-0187](/Docs/Decisions/ADR-0187-선택범위서식의툴바표시와혼합규칙) 은 무변경) |
+| 대체 | — (supersede 아님. [ADR-0086](/Decisions/ADR-0086-선택대체semantics의도메인단일transaction) 의 선택 대체 서식 산식 · 단일 transaction 을 IME 대체에 재사용한다. [ADR-0085](/Decisions/ADR-0085-기대상태불일치의제거동반한정거부) 의 "기대 상태 불일치 + 제거 = 거부" 계약은 그대로이며, 조합 구간 서식 적용 뒤의 재기준선은 직전 기대 일치일 때만 일어난다. [ADR-0041](/Decisions/ADR-0041-빈문단문자서식carrier불변식) · [ADR-0042](/Decisions/ADR-0042-서식토글의도의Enter생존) · [ADR-0094](/Decisions/ADR-0094-선택대체뒤되돌리기사슬의후방흡수허용) · [ADR-0118](/Decisions/ADR-0118-IME세션활성전이의지연focus요청과편집재개tap의서식의도보존) · [ADR-0153](/Decisions/ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회) · [ADR-0187](/Decisions/ADR-0187-선택범위서식의툴바표시와혼합규칙) 은 무변경) |
 
 ## Context
 
@@ -65,12 +65,12 @@
 
 선행 결정과의 관계:
 
-- [ADR-0086](/Docs/Decisions/ADR-0086-선택대체semantics의도메인단일transaction) 의 선택 대체 산식(삭제 전 범위 첫 글자 서식)과 단일 transaction 을 IME 대체가 그대로 쓴다.
-- [ADR-0041](/Docs/Decisions/ADR-0041-빈문단문자서식carrier불변식) 의 빈 문단 운반체가 막던 "IME 대체 연쇄의 운반체 파괴" 는 대체가 더 이상 1글자 지우기를 지나지 않아 경로 자체가 없어진다. 운반체 불변식과 삽입 시 빈 Run 정리는 그대로다.
-- [ADR-0042](/Docs/Decisions/ADR-0042-서식토글의도의Enter생존) · [ADR-0118](/Docs/Decisions/ADR-0118-IME세션활성전이의지연focus요청과편집재개tap의서식의도보존) 의 대기 서식 보존 규칙은 그대로다.
-- [ADR-0085](/Docs/Decisions/ADR-0085-기대상태불일치의제거동반한정거부) 의 거부 계약은 그대로다 — 조합 구간 적용은 직전 기대 일치를 전제로 자기 명령의 문서 세대만 전진시킨다.
-- [ADR-0094](/Docs/Decisions/ADR-0094-선택대체뒤되돌리기사슬의후방흡수허용) 의 이어 붙이기 사슬 위에서, 선택 대체 뒤 이어지는 대체 명령은 연속 입력 묶음으로 같은 되돌리기 단위에 흡수된다.
-- [ADR-0187](/Docs/Decisions/ADR-0187-선택범위서식의툴바표시와혼합규칙) 의 한 필드 패치 · 툴바 표시는 그대로다 — 조합 구간에 서식이 걸리면 커서 앞 글자 서식이 바뀌어 툴바 표시가 따라간다.
+- [ADR-0086](/Decisions/ADR-0086-선택대체semantics의도메인단일transaction) 의 선택 대체 산식(삭제 전 범위 첫 글자 서식)과 단일 transaction 을 IME 대체가 그대로 쓴다.
+- [ADR-0041](/Decisions/ADR-0041-빈문단문자서식carrier불변식) 의 빈 문단 운반체가 막던 "IME 대체 연쇄의 운반체 파괴" 는 대체가 더 이상 1글자 지우기를 지나지 않아 경로 자체가 없어진다. 운반체 불변식과 삽입 시 빈 Run 정리는 그대로다.
+- [ADR-0042](/Decisions/ADR-0042-서식토글의도의Enter생존) · [ADR-0118](/Decisions/ADR-0118-IME세션활성전이의지연focus요청과편집재개tap의서식의도보존) 의 대기 서식 보존 규칙은 그대로다.
+- [ADR-0085](/Decisions/ADR-0085-기대상태불일치의제거동반한정거부) 의 거부 계약은 그대로다 — 조합 구간 적용은 직전 기대 일치를 전제로 자기 명령의 문서 세대만 전진시킨다.
+- [ADR-0094](/Decisions/ADR-0094-선택대체뒤되돌리기사슬의후방흡수허용) 의 이어 붙이기 사슬 위에서, 선택 대체 뒤 이어지는 대체 명령은 연속 입력 묶음으로 같은 되돌리기 단위에 흡수된다.
+- [ADR-0187](/Decisions/ADR-0187-선택범위서식의툴바표시와혼합규칙) 의 한 필드 패치 · 툴바 표시는 그대로다 — 조합 구간에 서식이 걸리면 커서 앞 글자 서식이 바뀌어 툴바 표시가 따라간다.
 
 ## Consequences
 
@@ -86,6 +86,6 @@
 
 ## 근거 기록
 
-- Worklog: [DOCUNOTE-317 Iter01 Investigation-01](/Worklogs/3xx/31x/DOCUNOTE-317/Iter01-Investigation-01-한글조합대기서식소실원인조사) §2 · §3(기제 ① · ② · 탐침 S1~S11) · §4.2(수정 기제 M1~M3) · §7.3 P1~P4 · [DOCUNOTE-317 Iter01 Investigation-02](/Worklogs/3xx/31x/DOCUNOTE-317/Iter01-Investigation-02-D1선택지재정리) §2(B 의 실제 비용 · Compose 재시작 조건) · §3(D1 A/B/C) · §4(명령 형태 · base 산식 위치) · [DOCUNOTE-317 Iter01 Planning-01](/Worklogs/3xx/31x/DOCUNOTE-317/Iter01-Planning-01-IME대체명령과조합구간서식적용설계) §1 · §2(명령 · 실행 · 조합 구간 판정 · 재기준선) · §5(D2 · C-2)
+- Worklog: [DOCUNOTE-317 Iter01 Investigation-01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-317) §2 · §3(기제 ① · ② · 탐침 S1~S11) · §4.2(수정 기제 M1~M3) · §7.3 P1~P4 · [DOCUNOTE-317 Iter01 Investigation-02](https://starpiecenet.atlassian.net/browse/DOCUNOTE-317) §2(B 의 실제 비용 · Compose 재시작 조건) · §3(D1 A/B/C) · §4(명령 형태 · base 산식 위치) · [DOCUNOTE-317 Iter01 Planning-01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-317) §1 · §2(명령 · 실행 · 조합 구간 판정 · 재기준선) · §5(D2 · C-2)
 - 사용자 확정: D1 = A-1(조합 중 서식 변경은 누르는 즉시 조합 중인 음절에) · C-1(AC2 = 일반 타이핑 불변, IME 단어 대체의 서식 변화 허용) — 2026-10-04
 - 사용자 확정(게이트 ②): D2 = A(팔레트 창에서 고른 글자 색은 창이 열릴 때 조합이 확정되므로 다음 입력부터 — 인라인 프리셋 색은 D1 = A-1 그대로) · C-2 허용(Gboard 처럼 영문을 단어 단위로 조합하는 IME 에서는 단어 도중 서식 변경이 그때까지 친 단어 부분에 적용) — 2026-10-04

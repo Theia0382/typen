@@ -6,7 +6,7 @@
 | 결정일 | 2026-10-05 |
 | 이슈 | DOCUNOTE-280 |
 | 관련 모듈 | Rendering (화면 합성층), UI 조립 (Editor — IME 통로 · 콘텐츠 캔버스), Text Editor |
-| 대체 | — (supersede 아님. [ADR-0070](/Docs/Decisions/ADR-0070-선택하이라이트렌더의전용레이어귀속과화면엔진세대결속) 의 "편집 상태 시각화는 렌더 파이프라인 밖 전용 레이어 · 기하는 화면 LayoutEngine 인스턴스로 질의" 원칙을 조합 구간 표지에 같은 형태로 적용한다. [ADR-0192](/Docs/Decisions/ADR-0192-IME조합갱신의단일대체명령과조합중서식변경의조합구간즉시적용) 의 조합 구간 판정은 바꾸지 않고 읽기 전용 소비자를 하나 더한다. [ADR-0027](/Docs/Decisions/ADR-0027-caret점멸이산토글구동채택) · [ADR-0028](/Docs/Decisions/ADR-0028-caret무효화격리철회및소비측단독격리) 의 caret 점멸 · 무효화 규약은 무변경) |
+| 대체 | — (supersede 아님. [ADR-0070](/Decisions/ADR-0070-선택하이라이트렌더의전용레이어귀속과화면엔진세대결속) 의 "편집 상태 시각화는 렌더 파이프라인 밖 전용 레이어 · 기하는 화면 LayoutEngine 인스턴스로 질의" 원칙을 조합 구간 표지에 같은 형태로 적용한다. [ADR-0192](/Decisions/ADR-0192-IME조합갱신의단일대체명령과조합중서식변경의조합구간즉시적용) 의 조합 구간 판정은 바꾸지 않고 읽기 전용 소비자를 하나 더한다. [ADR-0027](/Decisions/ADR-0027-caret점멸이산토글구동채택) · [ADR-0028](/Decisions/ADR-0028-caret무효화격리철회및소비측단독격리) 의 caret 점멸 · 무효화 규약은 무변경) |
 
 ## Context
 
@@ -67,6 +67,6 @@
 
 ## 근거 기록
 
-- Worklog: [Iter01 Investigation 01](/Worklogs/2xx/28x/DOCUNOTE-280/Iter01-Investigation-01-조합구간밑줄미표시원인조사) — 원인(조합 구간 → 본문 화면 표시 경로 부재), 표시 경로 · 판정 방침, 모양 · 세로 위치 선택지
-- Worklog: [Iter01 Planning 01](/Worklogs/2xx/28x/DOCUNOTE-280/Iter01-Planning-01-조합구간표지레이어설계와Stage분해) — 설계(읽기 전용 범위 질의 · 화면 레이어 · 공유 표지 스타일 · 매체 잔존 게이트 축)
+- Worklog: [Iter01 Investigation 01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-280) — 원인(조합 구간 → 본문 화면 표시 경로 부재), 표시 경로 · 판정 방침, 모양 · 세로 위치 선택지
+- Worklog: [Iter01 Planning 01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-280) — 설계(읽기 전용 범위 질의 · 화면 레이어 · 공유 표지 스타일 · 매체 잔존 게이트 축)
 - 사용자 확정(2026-10-05, 승인 게이트 ①): 모양 A · 세로 위치 A · 정밀화 AC 승인

@@ -39,7 +39,7 @@ Epic 분해는 이 계약을 sub-issue **E5**(TransformState 정변환 단일 �
 
 ## 근거 기록
 
-- Worklog(조사): [/Worklogs/Archive/202605/31/185843-DOCUNOTE-161-design-architect-Inv4표현path좌표변환](/Worklogs/Archive/202605/31/185843-DOCUNOTE-161-design-architect-Inv4표현path좌표변환)
-- Worklog(Epic 분해, keystone ① = E5): [/Worklogs/Archive/202605/31/193811-DOCUNOTE-161-design-architect-PlanningB-subissue분해](/Worklogs/Archive/202605/31/193811-DOCUNOTE-161-design-architect-PlanningB-subissue분해) `:20-21`, `:32`, `:107`
-- Worklog(구현 종결): [/Worklogs/Archive/202606/08/114226-DOCUNOTE-201-design-architect-정변환통합-Iteration](/Worklogs/Archive/202606/08/114226-DOCUNOTE-201-design-architect-정변환통합-Iteration)
-- 도달 비용 실측: [/Worklogs/2xx/23x/DOCUNOTE-232/Iter01-Investigation-03-문서소비실패실측](/Worklogs/2xx/23x/DOCUNOTE-232/Iter01-Investigation-03-문서소비실패실측) 시나리오 B
+- Worklog(조사): [/Worklogs/Archive/202605/31/185843-DOCUNOTE-161-design-architect-Inv4표현path좌표변환](https://starpiecenet.atlassian.net/browse/DOCUNOTE-161)
+- Worklog(Epic 분해, keystone ① = E5): [/Worklogs/Archive/202605/31/193811-DOCUNOTE-161-design-architect-PlanningB-subissue분해](https://starpiecenet.atlassian.net/browse/DOCUNOTE-161) `:20-21`, `:32`, `:107`
+- Worklog(구현 종결): [/Worklogs/Archive/202606/08/114226-DOCUNOTE-201-design-architect-정변환통합-Iteration](https://starpiecenet.atlassian.net/browse/DOCUNOTE-201)
+- 도달 비용 실측: [/Worklogs/2xx/23x/DOCUNOTE-232/Iter01-Investigation-03-문서소비실패실측](https://starpiecenet.atlassian.net/browse/DOCUNOTE-232) 시나리오 B

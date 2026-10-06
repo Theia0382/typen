@@ -40,6 +40,6 @@
 
 ## 근거 기록
 
-- Worklog: [/Worklogs/Archive/202510/07/182641-design-architect-레이아웃모듈LLD작성](/Worklogs/Archive/202510/07/182641-design-architect-레이아웃모듈LLD작성) `:75-85`
+- Worklog: /Worklogs/Archive/202510/07/182641-design-architect-레이아웃모듈LLD작성 `:75-85`
 - 코드 대응(대조 리비전 `refactor/DOCUNOTE-161-ui-rebuild` @ `0eb9e6e9`): `domain/layout/CoordinateSystem.kt:45`(`EMU_PER_INCH`), `:55`(`EMU_PER_CM`), `:82`(`EMU_PER_MM`), `:91`(`EMU_PER_PT`)
 - `.claude/tech-stack.md` "표준 준수" 절 (워크스페이스 저장소)

@@ -6,15 +6,15 @@
 | 결정일 | 2026-09-18 |
 | 이슈 | DOCUNOTE-278 |
 | 관련 모듈 | UI 조립 (Editor), Element Control, Text Editor |
-| 대체 | — ([ADR-0081](/Docs/Decisions/ADR-0081-element선택중본문longpress의해제후단어선택) 의 방향을 반대쪽으로 넓힌 것이며 0081 의 상태·대체 행은 무접촉) |
+| 대체 | — ([ADR-0081](/Decisions/ADR-0081-element선택중본문longpress의해제후단어선택) 의 방향을 반대쪽으로 넓힌 것이며 0081 의 상태·대체 행은 무접촉) |
 
 ## Context
 
-편집 화면에는 두 종류의 선택이 있다 — 텍스트 선택(하이라이트 범위)과 요소 선택(도형·이미지의 변형 핸들). 둘이 동시에 살아 있으면 컨텍스트 메뉴가 둘 뜨거나 키보드 입력의 대상이 모호해지므로, 요소가 선택되는 순간 텍스트 선택을 접는 규칙이 이미 있다(요소 선택 성립 → 텍스트 선택 소거). 요소가 선택된 채 본문을 길게 누르면 요소를 먼저 해제하고 단어를 잡는 순서 규칙도 있다([ADR-0081](/Docs/Decisions/ADR-0081-element선택중본문longpress의해제후단어선택)).
+편집 화면에는 두 종류의 선택이 있다 — 텍스트 선택(하이라이트 범위)과 요소 선택(도형·이미지의 변형 핸들). 둘이 동시에 살아 있으면 컨텍스트 메뉴가 둘 뜨거나 키보드 입력의 대상이 모호해지므로, 요소가 선택되는 순간 텍스트 선택을 접는 규칙이 이미 있다(요소 선택 성립 → 텍스트 선택 소거). 요소가 선택된 채 본문을 길게 누르면 요소를 먼저 해제하고 단어를 잡는 순서 규칙도 있다([ADR-0081](/Decisions/ADR-0081-element선택중본문longpress의해제후단어선택)).
 
 반대 방향은 비어 있었다. 요소가 선택된 채 키보드로 Shift+방향키를 치거나, Ctrl+A 또는 메뉴의 전체 선택으로 텍스트 선택이 서면, 요소 선택은 그대로 남아 두 선택이 공존했다. 상호 배제가 한 방향으로만 걸려 있어 "어느 쪽이 먼저 성립했는가" 에 따라 결과가 달라졌다.
 
-같은 시기에 확정된 입력 세션 축([ADR-0105](/Docs/Decisions/ADR-0105-IME세션활성축도입과focus유지세션토글HW무판독페이지밖tap종료))은 요소를 놓는 순간 세션을 끄고, 세션이 비활성이면 Shift+방향키·Ctrl+A 를 삼킨다. 그 아래에서는 요소가 선택된 채 키보드로 텍스트 선택을 세우는 경로가 사실상 도달 불가다. 그럼에도 반대 방향 규칙을 둘지, 도달 경로가 없으니 두지 않을지가 결정 대상이었다.
+같은 시기에 확정된 입력 세션 축([ADR-0105](/Decisions/ADR-0105-IME세션활성축도입과focus유지세션토글HW무판독페이지밖tap종료))은 요소를 놓는 순간 세션을 끄고, 세션이 비활성이면 Shift+방향키·Ctrl+A 를 삼킨다. 그 아래에서는 요소가 선택된 채 키보드로 텍스트 선택을 세우는 경로가 사실상 도달 불가다. 그럼에도 반대 방향 규칙을 둘지, 도달 경로가 없으니 두지 않을지가 결정 대상이었다.
 
 ## Decision Drivers
 
@@ -46,5 +46,5 @@
 
 ## 근거 기록
 
-- Worklog: [Iter01 Investigation](/Worklogs/2xx/27x/DOCUNOTE-278/Iter01-Investigation-01-텍스트선택핸들과드래그확장조사) · [Iter01 Planning](/Worklogs/2xx/27x/DOCUNOTE-278/Iter01-Planning-01-선택핸들드래그escalation자동스크롤설계및Stage분해)
+- Worklog: [Iter01 Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-278) · [Iter01 Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-278)
 - 사용자 확정(2026-09-18): B. 세션 축 아래의 도달 경로 소멸은 Planning 이 코드로 확인했다(비활성 세션의 키 삼킴·요소 놓기 시 세션 종료).

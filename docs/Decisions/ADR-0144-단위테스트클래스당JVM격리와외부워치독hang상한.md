@@ -61,5 +61,5 @@ hang 상한 기제:
 
 ## 근거 기록
 
-- Worklog: [Investigation](/Worklogs/2xx/28x/DOCUNOTE-283/Iter01-Investigation-01-단위테스트AndroidUiDispatcher정지연쇄와hang격리조사) · [Planning](/Worklogs/2xx/28x/DOCUNOTE-283/Iter01-Planning-01-클래스당fork격리와워치독hang상한설계)
+- Worklog: [Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-283) · [Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-283)
 - commit: `c04154db` (2025-10-30 — `forkEvery` 제거, 이 결정이 되돌리는 대상)

@@ -52,5 +52,5 @@ B 는 리셋 둔감성이 기기 가설에 기대고, 정기 실행되지 않아
 
 ## 근거 기록
 
-- Worklog: [DOCUNOTE-284 Iter01 Investigation 01](/Worklogs/2xx/28x/DOCUNOTE-284/Iter01-Investigation-01-실IC채널Replace축오라클선택지조사) — 공백 기제 · Robolectric spike(배치 없는 시퀀스의 Replace 도착 · 배치판 판별력 0) · 기존 JVM 테스트 8건의 판별력 중첩 실측 · 선택지 / [DOCUNOTE-284 Iter01 Planning 01](/Worklogs/2xx/28x/DOCUNOTE-284/Iter01-Planning-01-Robolectric실IC오라클설계) — 오라클 리터럴 원장 · probe 설계 · 런타임 입력 연결 구현체 실측
-- 선행 기록: instrumented 하니스 IC-1 의 배치 원자화 commit `400e7da1` / [DOCUNOTE-272 Finalize 보충](/Worklogs/2xx/27x/DOCUNOTE-272/Iter01-Implementation-12-Finalize보충실기기확정과IC1처분) — HoneyBoard 리셋 경위와 Replace 축 공백의 최초 지적
+- Worklog: [DOCUNOTE-284 Iter01 Investigation 01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-284) — 공백 기제 · Robolectric spike(배치 없는 시퀀스의 Replace 도착 · 배치판 판별력 0) · 기존 JVM 테스트 8건의 판별력 중첩 실측 · 선택지 / [DOCUNOTE-284 Iter01 Planning 01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-284) — 오라클 리터럴 원장 · probe 설계 · 런타임 입력 연결 구현체 실측
+- 선행 기록: instrumented 하니스 IC-1 의 배치 원자화 commit `400e7da1` / [DOCUNOTE-272 Finalize 보충](https://starpiecenet.atlassian.net/browse/DOCUNOTE-272) — HoneyBoard 리셋 경위와 Replace 축 공백의 최초 지적

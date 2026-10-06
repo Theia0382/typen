@@ -12,7 +12,7 @@
 
 페이지 나누기(Split)는 하나의 PermanentPage `P` 를 `P` 와 새 PermanentPage `P′` 로 가르면서, `P` 가 보유한 필기·도형·이미지 overlay 를 두 페이지에 나눠 담는다. 이 분배는 **분할선 Y 좌표 하나**를 기준으로 각 overlay 의 `bounds` 를 비교해 결정된다.
 
-문제는 그 분할선이 무엇의 좌표계에 속하는가였다. overlay 의 geometry 는 언제나 **owner 페이지 기준 page-local 절대 EMU** 인데([ADR-0010](/Docs/Decisions/ADR-0010-element좌표owner페이지로컬EMU)), 분할선은 "커서가 표시되는 페이지" 를 기준으로 산출돼 왔다. 커서가 오버플로 자식 EphemeralPage 에 표시되는 국면에서는 이 둘이 서로 다른 좌표계이므로, 자식 좌표계의 수치를 부모 좌표계의 overlay 와 직접 비교하게 된다 — 두 축의 원점이 다른 값끼리의 비교이며, 결과는 "부모 페이지의 필기가 위치와 무관하게 잘못된 쪽으로 이관되고 그만큼 평행 이동" 하는 사용자 가시 결함이다.
+문제는 그 분할선이 무엇의 좌표계에 속하는가였다. overlay 의 geometry 는 언제나 **owner 페이지 기준 page-local 절대 EMU** 인데([ADR-0010](/Decisions/ADR-0010-element좌표owner페이지로컬EMU)), 분할선은 "커서가 표시되는 페이지" 를 기준으로 산출돼 왔다. 커서가 오버플로 자식 EphemeralPage 에 표시되는 국면에서는 이 둘이 서로 다른 좌표계이므로, 자식 좌표계의 수치를 부모 좌표계의 overlay 와 직접 비교하게 된다 — 두 축의 원점이 다른 값끼리의 비교이며, 결과는 "부모 페이지의 필기가 위치와 무관하게 잘못된 쪽으로 이관되고 그만큼 평행 이동" 하는 사용자 가시 결함이다.
 
 같은 결함이 커서 위치별로 다르게 발현했다. 커서가 문단 중간에 있으면 Editor 가 문단 자체를 둘로 갈라 정렬하므로 분할선이 우연히 정합했고, 문단 시작·문단 끝(경계 분할)에서는 분할선이 실제 이관 경계보다 한 문단 또는 한 줄만큼 어긋났다. 즉 "우연히 맞는 국면" 이 결함을 오래 가렸다.
 
@@ -20,7 +20,7 @@
 
 ## Decision Drivers
 
-- [ADR-0010](/Docs/Decisions/ADR-0010-element좌표owner페이지로컬EMU): overlay geometry 는 owner page-local 절대 EMU 다. 비교의 양변은 같은 좌표 공간에 있어야 한다.
+- [ADR-0010](/Decisions/ADR-0010-element좌표owner페이지로컬EMU): overlay geometry 는 owner page-local 절대 EMU 다. 비교의 양변은 같은 좌표 공간에 있어야 한다.
 - 오버플로 자식 EphemeralPage 는 overlay 를 보유하지 않는다(불변식 I-EP1) — 자식에 표시되는 콘텐츠 위의 필기도 물리적으로는 부모 PermanentPage 에 귀속된다.
 - 분할이 자식 표시 국면에서도 계속돼야 한다는 선행 결정(DOCUNOTE-253 Iteration 1) — 좌표계 문제를 "그 국면은 실패시킨다" 로 회피할 수 없다.
 - 공개 시그니처 변경의 파급이 크다: `LayoutEngine.split` 은 인터페이스·구현·stub·계약 테스트에 걸쳐 계약이 고정돼 있어, 인자를 늘리면 계약 문서와 가드가 함께 이동한다.
@@ -56,6 +56,6 @@
 
 ## 근거 기록
 
-- Worklog: [Iteration 2 Investigation](/Worklogs/2xx/25x/DOCUNOTE-253/Iter02-Investigation-01-비mid분기overlay좌표계오정합조사) — 결함 기전·라인 실측·재기준화 대상 목록
-- Worklog: [Iteration 2 Planning](/Worklogs/2xx/25x/DOCUNOTE-253/Iter02-Planning-01-overlay분배좌표계수리설계와Stage분해) — 서명 충돌 증명(§2.2), 국면별 분할선 총람(§2.1), 재기준화 값 산정(§2.5)
-- Worklog: [Iteration 1 Implementation Finalize](/Worklogs/2xx/25x/DOCUNOTE-253/Iter01-Implementation-05-Finalize완료판정과overlay좌표계잔여결함) — 본 결함이 잔여로 표면화된 지점
+- Worklog: [Iteration 2 Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-253) — 결함 기전·라인 실측·재기준화 대상 목록
+- Worklog: [Iteration 2 Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-253) — 서명 충돌 증명(§2.2), 국면별 분할선 총람(§2.1), 재기준화 값 산정(§2.5)
+- Worklog: [Iteration 1 Implementation Finalize](https://starpiecenet.atlassian.net/browse/DOCUNOTE-253) — 본 결함이 잔여로 표면화된 지점

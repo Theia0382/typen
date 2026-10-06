@@ -49,6 +49,6 @@ dnote Spec 계보의 실측:
 
 ## 근거 기록
 
-- Worklog(근거 소멸 실측): [/Worklogs/2xx/23x/DOCUNOTE-232/Iter01-Investigation-03-문서소비실패실측](/Worklogs/2xx/23x/DOCUNOTE-232/Iter01-Investigation-03-문서소비실패실측) P3
-- Worklog(원안 제시): [/Worklogs/2xx/23x/DOCUNOTE-232/Iter01-Planning-01-문서체계재설계](/Worklogs/2xx/23x/DOCUNOTE-232/Iter01-Planning-01-문서체계재설계) UDQ-3
-- Worklog(사용자 확정): [/Worklogs/2xx/23x/DOCUNOTE-232/Iter01-Planning-02-확정결정기록](/Worklogs/2xx/23x/DOCUNOTE-232/Iter01-Planning-02-확정결정기록) §1 (UDQ-3=A)
+- Worklog(근거 소멸 실측): [/Worklogs/2xx/23x/DOCUNOTE-232/Iter01-Investigation-03-문서소비실패실측](https://starpiecenet.atlassian.net/browse/DOCUNOTE-232) P3
+- Worklog(원안 제시): [/Worklogs/2xx/23x/DOCUNOTE-232/Iter01-Planning-01-문서체계재설계](https://starpiecenet.atlassian.net/browse/DOCUNOTE-232) UDQ-3
+- Worklog(사용자 확정): [/Worklogs/2xx/23x/DOCUNOTE-232/Iter01-Planning-02-확정결정기록](https://starpiecenet.atlassian.net/browse/DOCUNOTE-232) §1 (UDQ-3=A)

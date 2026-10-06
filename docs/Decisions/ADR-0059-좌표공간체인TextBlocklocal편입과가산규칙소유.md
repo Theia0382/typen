@@ -6,7 +6,7 @@
 | 결정일 | 2026-09-02 |
 | 이슈 | DOCUNOTE-234 |
 | 관련 모듈 | 렌더 파이프라인, Layout, Document Model, 문서 체계 |
-| 대체 | — ([ADR-0036](/Docs/Decisions/ADR-0036-페이지표시슬라이스단일생산자계약) 보완 — supersede 아님) |
+| 대체 | — ([ADR-0036](/Decisions/ADR-0036-페이지표시슬라이스단일생산자계약) 보완 — supersede 아님) |
 
 ## Context
 
@@ -49,5 +49,5 @@
 
 ## 근거 기록
 
-- Worklog: [Investigation](/Worklogs/2xx/23x/DOCUNOTE-234/Iter01-Investigation-01-legacySpec신템플릿개정조사) §2.1 (a) · §6 D4, [Planning](/Worklogs/2xx/23x/DOCUNOTE-234/Iter01-Planning-01-legacySpec7종신템플릿개정설계) §2.4.1 · §4.5-2
+- Worklog: [Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-234) §2.1 (a) · §6 D4, [Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-234) §2.4.1 · §4.5-2
 - 코드(worktree `chore/DOCUNOTE-234-legacy-spec-template-revision @ 342c7b4f`): `app/src/main/java/com/starpiece/docunote/domain/layout/model/PageTextSlice.kt` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/DefaultPageRenderer.kt`

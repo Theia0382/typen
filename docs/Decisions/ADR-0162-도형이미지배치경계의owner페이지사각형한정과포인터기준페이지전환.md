@@ -2,11 +2,11 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted (Decision Outcome 적용 형태 5항의 탐색 절차 — [ADR-0167](/Docs/Decisions/ADR-0167-리사이즈crop벽따라미끄러짐과허용영역2D투영) 로 부분 대체(현재는 그 대체를 [ADR-0169](/Docs/Decisions/ADR-0169-리사이즈crop벽따라미끄러짐의축기준1D풀이와튐없음보장) 가 이어받음) · 1항의 불변식 대상 · 2항의 판정 기준(표시 사각형 산출점 하나 · 새 기하 산식 없음) · 6항의 커밋 집행 경로 · 7항의 그리기 끝점 clamp 불변과 Consequences "도형 선 두께의 절반이 잘린다" 행 — [ADR-0168](/Docs/Decisions/ADR-0168-배치판정입력의잉크경계와선폭반영) 로 부분 대체 · 3 · 4항과 1 · 2 · 5 · 6항의 나머지는 유효) |
+| 상태 | Accepted (Decision Outcome 적용 형태 5항의 탐색 절차 — [ADR-0167](/Decisions/ADR-0167-리사이즈crop벽따라미끄러짐과허용영역2D투영) 로 부분 대체(현재는 그 대체를 [ADR-0169](/Decisions/ADR-0169-리사이즈crop벽따라미끄러짐의축기준1D풀이와튐없음보장) 가 이어받음) · 1항의 불변식 대상 · 2항의 판정 기준(표시 사각형 산출점 하나 · 새 기하 산식 없음) · 6항의 커밋 집행 경로 · 7항의 그리기 끝점 clamp 불변과 Consequences "도형 선 두께의 절반이 잘린다" 행 — [ADR-0168](/Decisions/ADR-0168-배치판정입력의잉크경계와선폭반영) 로 부분 대체 · 3 · 4항과 1 · 2 · 5 · 6항의 나머지는 유효) |
 | 결정일 | 2026-09-29 |
 | 이슈 | DOCUNOTE-227 |
 | 관련 모듈 | Element Control (Application), Gesture (입력 어댑터), Layout, Shape, Image |
-| 대체 | [ADR-0145](/Docs/Decisions/ADR-0145-폭이다른페이지의가로중심축정렬과페이지원점2D단일권위) Decision Outcome 적용 형태 **4항의 판정 기준(요소 중심)과 "절대 위치 보존"** 부분 대체 (4항의 원점 차 누적 산술과 "놓은 뒤에도 튀지 않는다", 1~3항 · 5~7항은 유효하므로 ADR-0145 는 Accepted 로 남는다) |
+| 대체 | [ADR-0145](/Decisions/ADR-0145-폭이다른페이지의가로중심축정렬과페이지원점2D단일권위) Decision Outcome 적용 형태 **4항의 판정 기준(요소 중심)과 "절대 위치 보존"** 부분 대체 (4항의 원점 차 누적 산술과 "놓은 뒤에도 튀지 않는다", 1~3항 · 5~7항은 유효하므로 ADR-0145 는 Accepted 로 남는다) |
 
 ## Context
 
@@ -72,6 +72,6 @@
 
 ## 근거 기록
 
-- Worklog: [DOCUNOTE-227 Investigation-01](/Worklogs/2xx/22x/DOCUNOTE-227/Iter01-Investigation-01-element배치경계정책조사) · [Planning-01](/Worklogs/2xx/22x/DOCUNOTE-227/Iter01-Planning-01-페이지사각형배치경계설계)
+- Worklog: [DOCUNOTE-227 Investigation-01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-227) · [Planning-01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-227)
 - 사용자 확정: D1=C · D2=A(전환 순간 element 높이 정도 움직임을 고지받고 선택) · D3=A · DOCUNOTE-293 흡수 — 2026-09-29
 - 코드 기점: `dev` `19b2e245`

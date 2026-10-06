@@ -41,7 +41,7 @@ Docunote 는 원래 ISO/IEC 29500 (.docx) 완전 준수를 목표로 한 이슈(
 
 ## 근거 기록
 
-- Worklog(역전 전, .docx 유지 권고): [/Worklogs/Archive/202604/26/195216-DOCUNOTE-24-design-architect-도메인모델OOXML호환성조사](/Worklogs/Archive/202604/26/195216-DOCUNOTE-24-design-architect-도메인모델OOXML호환성조사) `:403`
-- Worklog(역전 후, .dnote 조사): [/Worklogs/Archive/202604/26/201834-DOCUNOTE-120-design-architect-dnote파일형식조사](/Worklogs/Archive/202604/26/201834-DOCUNOTE-120-design-architect-dnote파일형식조사)
-- 역전 이력·근거 소멸 실측: [/Worklogs/2xx/23x/DOCUNOTE-232/Iter01-Investigation-03-문서소비실패실측](/Worklogs/2xx/23x/DOCUNOTE-232/Iter01-Investigation-03-문서소비실패실측) P2·P3
+- Worklog(역전 전, .docx 유지 권고): [/Worklogs/Archive/202604/26/195216-DOCUNOTE-24-design-architect-도메인모델OOXML호환성조사](https://starpiecenet.atlassian.net/browse/DOCUNOTE-24) `:403`
+- Worklog(역전 후, .dnote 조사): [/Worklogs/Archive/202604/26/201834-DOCUNOTE-120-design-architect-dnote파일형식조사](https://starpiecenet.atlassian.net/browse/DOCUNOTE-120)
+- 역전 이력·근거 소멸 실측: [/Worklogs/2xx/23x/DOCUNOTE-232/Iter01-Investigation-03-문서소비실패실측](https://starpiecenet.atlassian.net/browse/DOCUNOTE-232) P2·P3
 - `.claude/tech-stack.md` Decision Log #4 (워크스페이스 저장소)

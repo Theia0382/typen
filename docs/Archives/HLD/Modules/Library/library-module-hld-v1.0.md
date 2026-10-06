@@ -678,22 +678,22 @@ graph TB
 ## 11. 관련 문서
 
 ### 11.1 상위 문서
-- [Master HLD v1.1](/Docs/HLD/Master/docunote-master-hld-v1.1): 전체 시스템 아키텍처
+- [Master HLD v1.1](/HLD/Master/docunote-master-hld-v1.1): 전체 시스템 아키텍처
 
 ### 11.2 관련 Module HLD
 
 | 문서 | 링크 | 관계 |
 |------|------|------|
-| Document Management v1.1 | [document-management-module-hld-v1.1](/Docs/HLD/Modules/Document_Management/document-management-module-hld-v1.1) | Library가 의존 (단일 문서 I/O 위임) |
-| UI v1.1 | [ui-module-hld-v1.1](/Docs/HLD/Modules/UI/ui-module-hld-v1.1) | Compose Navigation 통합 (LibraryScreen 호스팅) |
-| Rendering v1.0 | [rendering-module-hld-v1.0](/Docs/HLD/Modules/Rendering/rendering-module-hld-v1.0) | 썸네일 생성에 RenderingPipeline 사용 |
+| Document Management v1.1 | [document-management-module-hld-v1.1](/HLD/Modules/Document_Management/document-management-module-hld-v1.1) | Library가 의존 (단일 문서 I/O 위임) |
+| UI v1.1 | [ui-module-hld-v1.1](/HLD/Modules/UI/ui-module-hld-v1.1) | Compose Navigation 통합 (LibraryScreen 호스팅) |
+| Rendering v1.0 | [rendering-module-hld-v1.0](/HLD/Modules/Rendering/rendering-module-hld-v1.0) | 썸네일 생성에 RenderingPipeline 사용 |
 
 ### 11.3 관련 Worklog
 
 | 문서 | 링크 |
 |------|------|
-| HLD 현황 조사 | [/Worklogs/Archive/202604/28/072632-DOCUNOTE-131-design-architect-HLD현황조사](/Worklogs/Archive/202604/28/072632-DOCUNOTE-131-design-architect-HLD현황조사) |
-| Library 에픽 작업 분해 | [/Worklogs/Archive/202604/27/232652-DOCUNOTE-131-design-architect-Library에픽조사](/Worklogs/Archive/202604/27/232652-DOCUNOTE-131-design-architect-Library에픽조사) |
+| HLD 현황 조사 | [/Worklogs/Archive/202604/28/072632-DOCUNOTE-131-design-architect-HLD현황조사](https://starpiecenet.atlassian.net/browse/DOCUNOTE-131) |
+| Library 에픽 작업 분해 | [/Worklogs/Archive/202604/27/232652-DOCUNOTE-131-design-architect-Library에픽조사](https://starpiecenet.atlassian.net/browse/DOCUNOTE-131) |
 
 ### 11.4 외부 참조
 

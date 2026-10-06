@@ -6,7 +6,7 @@
 | 결정일 | 2026-09-17 |
 | 이슈 | DOCUNOTE-277 |
 | 관련 모듈 | Text Editor, Layout, UI 조립 (Editor) |
-| 대체 | [ADR-0037](/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약) 의 Decision Outcome 1항 중 **"`Cursor` 는 2-tuple 이다" 형상 조항만 부분 대체** (같은 항의 "커서는 페이지 정체를 보유하지 않는다"·"제3 권위 신설 금지" 와 2·3항은 유효하므로 ADR-0037 은 Accepted 로 남는다) |
+| 대체 | [ADR-0037](/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약) 의 Decision Outcome 1항 중 **"`Cursor` 는 2-tuple 이다" 형상 조항만 부분 대체** (같은 항의 "커서는 페이지 정체를 보유하지 않는다"·"제3 권위 신설 금지" 와 2·3항은 유효하므로 ADR-0037 은 Accepted 로 남는다) |
 
 ## Context
 
@@ -64,4 +64,4 @@
 
 ## 근거 기록
 
-- Worklog: [Iter01 Investigation](/Worklogs/2xx/27x/DOCUNOTE-277/Iter01-Investigation-01-wrap경계커서affinity축조사와보유처결정) · [Iter01 Planning](/Worklogs/2xx/27x/DOCUNOTE-277/Iter01-Planning-01-affinity축설계와Stage분해)
+- Worklog: [Iter01 Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-277) · [Iter01 Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-277)

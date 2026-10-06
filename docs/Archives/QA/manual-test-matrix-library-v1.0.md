@@ -7,10 +7,10 @@
 | Parent Epic | [DOCUNOTE-131](https://starpiecenet.atlassian.net/browse/DOCUNOTE-131) Library 모듈 안정화 |
 | Version | 1.0 |
 | Author | design-architect (Stage 10) |
-| Planning | [/Worklogs/Archive/202604/30/165935-DOCUNOTE-141-design-architect-Library통합UI테스트Planning](/Worklogs/Archive/202604/30/165935-DOCUNOTE-141-design-architect-Library통합UI테스트Planning) §3.4 |
+| Planning | [/Worklogs/Archive/202604/30/165935-DOCUNOTE-141-design-architect-Library통합UI테스트Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-141) §3.4 |
 | 적용 시점 | Pre-release QA (Phase E 통합 시) — release 이전 1회 manual 검증 |
 | 대상 빌드 | DOCUNOTE-141 Stage 1~9 자동화 통합 후 debug APK |
-| 형식 차용 | [Manual Test Matrix ACTION_VIEW v1.0](/Docs/QA/manual-test-matrix-action-view-v1.0) (OQ-3 결정) |
+| 형식 차용 | [Manual Test Matrix ACTION_VIEW v1.0](/QA/manual-test-matrix-action-view-v1.0) (OQ-3 결정) |
 
 ---
 
@@ -94,7 +94,7 @@
 | `LibraryLifecycleTest` (Tier 3) | `/Worklogs/Archive/202604/30/183147-DOCUNOTE-141-android-developer-Stage7-LIBINT_LIFECYCLE_Tier3` | S-LIB-AUTOSAVE-2 / S-LIB-LIFECYCLE-* (OQ-1 우회 분담) |
 | `LibraryNewDocumentE2ETest` (Tier 3) | `/Worklogs/Archive/202604/30/185354-DOCUNOTE-141-android-developer-Stage8-LIBE2E_NEWDOC_Tier3` | S-LIB-AUTOSAVE-2 (R7 2차 race 회피) |
 | `ActionViewEditorIntegrationTest` (Tier 3) | `/Worklogs/Archive/202604/30/191025-DOCUNOTE-141-android-developer-Stage9-AVEDITOR_Tier3` | S-LIB-AV-* (외부 chooser 분담) |
-| ACTION_VIEW 외부 chooser 매트릭스 | [/Docs/QA/manual-test-matrix-action-view-v1.0](/Docs/QA/manual-test-matrix-action-view-v1.0) | S-LIB-AV-1 / -2 / -3 와 직교 (vendor MIME / pathPattern 폴백 / 손상 파일 처리) |
+| ACTION_VIEW 외부 chooser 매트릭스 | [/Docs/QA/manual-test-matrix-action-view-v1.0](/QA/manual-test-matrix-action-view-v1.0) | S-LIB-AV-1 / -2 / -3 와 직교 (vendor MIME / pathPattern 폴백 / 손상 파일 처리) |
 
 ---
 
@@ -707,15 +707,15 @@
 
 ### 10.1 Wiki
 
-- [DOCUNOTE-141 Investigation 통합 2차](/Worklogs/Archive/202604/30/164233-DOCUNOTE-141-design-architect-Library통합UI테스트Investigation통합2차) — D1~D8 / OQ-1~OQ-7 결정 근거
-- [DOCUNOTE-141 Planning](/Worklogs/Archive/202604/30/165935-DOCUNOTE-141-design-architect-Library통합UI테스트Planning) — §3.4 Manual Test Matrix v1.0 명세
-- [DOCUNOTE-141 Stage 1 (Baseline)](/Worklogs/Archive/202604/30/172158-DOCUNOTE-141-android-developer-Stage1-Baseline측정)
-- [DOCUNOTE-141 Stage 7 (LIB-INT-LIFECYCLE-1 — OQ-1 우회 분담)](/Worklogs/Archive/202604/30/183147-DOCUNOTE-141-android-developer-Stage7-LIBINT_LIFECYCLE_Tier3)
-- [DOCUNOTE-141 Stage 8 (LIB-E2E-NEWDOC-1 — R7 본격 검증)](/Worklogs/Archive/202604/30/185354-DOCUNOTE-141-android-developer-Stage8-LIBE2E_NEWDOC_Tier3)
-- [DOCUNOTE-141 Stage 9 (AV-EDITOR-1 — R7 회피 옵션 C)](/Worklogs/Archive/202604/30/191025-DOCUNOTE-141-android-developer-Stage9-AVEDITOR_Tier3)
-- [Manual Test Matrix ACTION_VIEW v1.0](/Docs/QA/manual-test-matrix-action-view-v1.0) — 본 매트릭스의 형식 차용 (OQ-3)
-- [Library Module HLD v1.0](/Docs/HLD/Modules/Library/library-module-hld-v1.0) — Library 모듈 책임 / 인터페이스
-- [.dnote format spec v1.1](/Docs/Specs/dnote/dnote-format-spec-v1.1) — vendor MIME 정의
+- [DOCUNOTE-141 Investigation 통합 2차](https://starpiecenet.atlassian.net/browse/DOCUNOTE-141) — D1~D8 / OQ-1~OQ-7 결정 근거
+- [DOCUNOTE-141 Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-141) — §3.4 Manual Test Matrix v1.0 명세
+- [DOCUNOTE-141 Stage 1 (Baseline)](https://starpiecenet.atlassian.net/browse/DOCUNOTE-141)
+- [DOCUNOTE-141 Stage 7 (LIB-INT-LIFECYCLE-1 — OQ-1 우회 분담)](https://starpiecenet.atlassian.net/browse/DOCUNOTE-141)
+- [DOCUNOTE-141 Stage 8 (LIB-E2E-NEWDOC-1 — R7 본격 검증)](https://starpiecenet.atlassian.net/browse/DOCUNOTE-141)
+- [DOCUNOTE-141 Stage 9 (AV-EDITOR-1 — R7 회피 옵션 C)](https://starpiecenet.atlassian.net/browse/DOCUNOTE-141)
+- [Manual Test Matrix ACTION_VIEW v1.0](/QA/manual-test-matrix-action-view-v1.0) — 본 매트릭스의 형식 차용 (OQ-3)
+- [Library Module HLD v1.0](/HLD/Modules/Library/library-module-hld-v1.0) — Library 모듈 책임 / 인터페이스
+- [.dnote format spec v1.1](/Specs/dnote/dnote-format-spec-v1.1) — vendor MIME 정의
 
 ### 10.2 자동화 테스트 (cross-link)
 

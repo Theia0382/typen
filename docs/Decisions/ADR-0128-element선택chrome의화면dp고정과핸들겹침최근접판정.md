@@ -64,6 +64,6 @@ B 를 택하지 않은 이유: 회전 핸들 오판정 하나만 사라지고 "�
 
 ## 근거 기록
 
-- Worklog: [Investigation](/Worklogs/2xx/25x/DOCUNOTE-259/Iter01-Investigation-01-선택핸들zoom무관화면상수화조사) · [Planning](/Worklogs/2xx/25x/DOCUNOTE-259/Iter01-Planning-01-선택핸들화면dp상수화설계)
+- Worklog: [Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-259) · [Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-259)
 - 사용자 확정: 2026-09-22 (D1 = A · D2 = A · D3 = A · 시각 규격 dp 동값 승계 · 고배율 hit 하한 폐기)
-- 선행 결정: [ADR-0114](/Docs/Decisions/ADR-0114-텍스트선택핸들드래그확장모델과드래그중메뉴프레임게이트) (텍스트 선택 핸들 dp 규약 — 본 결정이 부분 확장), [ADR-0010](/Docs/Decisions/ADR-0010-element좌표owner페이지로컬EMU) (element 좌표 = owner page-local 절대 EMU), [ADR-0122](/Docs/Decisions/ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정) (선택 element 핸들 판정의 owner-local unclamped 좌표계)
+- 선행 결정: [ADR-0114](/Decisions/ADR-0114-텍스트선택핸들드래그확장모델과드래그중메뉴프레임게이트) (텍스트 선택 핸들 dp 규약 — 본 결정이 부분 확장), [ADR-0010](/Decisions/ADR-0010-element좌표owner페이지로컬EMU) (element 좌표 = owner page-local 절대 EMU), [ADR-0122](/Decisions/ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정) (선택 element 핸들 판정의 owner-local unclamped 좌표계)

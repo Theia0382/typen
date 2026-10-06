@@ -34,9 +34,9 @@
 
 - (+) Library·Editor 전 화면이 Compose 로 통일되고 Canvas 레이어도 Compose Canvas 를 쓴다
 - (+) Compose Navigation 으로 화면 라우팅·deep link 를 단일 그래프에서 관리한다
-- (−) 실시간 손글씨 렌더가 recomposition 경계와 결합해, 이후 실시간 렌더링 경로 재조사가 반복됐다 (예: [/Worklogs/Archive/202511/25/130034-DOCUNOTE-50-design-architect-실시간렌더링조사](/Worklogs/Archive/202511/25/130034-DOCUNOTE-50-design-architect-실시간렌더링조사))
+- (−) 실시간 손글씨 렌더가 recomposition 경계와 결합해, 이후 실시간 렌더링 경로 재조사가 반복됐다 (예: [/Worklogs/Archive/202511/25/130034-DOCUNOTE-50-design-architect-실시간렌더링조사](https://starpiecenet.atlassian.net/browse/DOCUNOTE-50))
 
 ## 근거 기록
 
-- Worklog: [/Worklogs/Archive/202511/05/173312-DOCUNOTE-52-design-architect-Compose-마이그레이션-타당성-분석](/Worklogs/Archive/202511/05/173312-DOCUNOTE-52-design-architect-Compose-마이그레이션-타당성-분석)
+- Worklog: [/Worklogs/Archive/202511/05/173312-DOCUNOTE-52-design-architect-Compose-마이그레이션-타당성-분석](https://starpiecenet.atlassian.net/browse/DOCUNOTE-52)
 - `.claude/tech-stack.md` Decision Log #1 (워크스페이스 저장소)

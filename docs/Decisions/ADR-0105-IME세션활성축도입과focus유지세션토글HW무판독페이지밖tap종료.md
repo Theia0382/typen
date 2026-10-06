@@ -2,11 +2,11 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted (Decision Outcome 비활성 전이·비트리거 2항 — [ADR-0109](/Docs/Decisions/ADR-0109-소프트키보드하강의세션즉시종료와서식표면IME중립화) 로 부분 대체 · 비활성 전이 항의 색상 팔레트 모달 창 열림 추가 — [ADR-0153](/Docs/Decisions/ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회) 로 부분 대체) |
+| 상태 | Accepted (Decision Outcome 비활성 전이·비트리거 2항 — [ADR-0109](/Decisions/ADR-0109-소프트키보드하강의세션즉시종료와서식표면IME중립화) 로 부분 대체 · 비활성 전이 항의 색상 팔레트 모달 창 열림 추가 — [ADR-0153](/Decisions/ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회) 로 부분 대체) |
 | 결정일 | 2026-09-17 |
 | 이슈 | DOCUNOTE-254 |
 | 관련 모듈 | UI 조립 (Editor), Rendering (EditorCanvas caret 게이트), Gesture 어댑터 (EditorInputLayer), Text Editor (키 라우팅) |
-| 대체 | — (supersede 아님. [ADR-0022](/Docs/Decisions/ADR-0022-Editor기본focus재획득의편집형양보조건화) 의 focus 재획득 규약은 그대로 유효하며, 본 결정은 그 위에 직교하는 축을 더한다. 선행 이슈의 Worklog 방침 하나(하드웨어 키보드 연결 상태 판독 설계)를 대체하나 그 방침은 이 원장에 등재된 적이 없어 상태 행 갱신 대상이 아니다 — Context 참조) |
+| 대체 | — (supersede 아님. [ADR-0022](/Decisions/ADR-0022-Editor기본focus재획득의편집형양보조건화) 의 focus 재획득 규약은 그대로 유효하며, 본 결정은 그 위에 직교하는 축을 더한다. 선행 이슈의 Worklog 방침 하나(하드웨어 키보드 연결 상태 판독 설계)를 대체하나 그 방침은 이 원장에 등재된 적이 없어 상태 행 갱신 대상이 아니다 — Context 참조) |
 
 ## Context
 
@@ -64,7 +64,7 @@ Active→Inactive 전이 트리거(D3):
 - **caret**: 비활성이면 caret 을 그리지 않는다(caret 구동자 슬롯 미마운트). 세션 전이는 커서 추종의 발화 계기가 아니며, 비활성 중 Undo/Redo 로 caret 위치가 화면 밖으로 가면 추종은 그대로 발화한다(AppBar Undo 와 동일).
 - **페이지 밖 tap 의 정의역**은 페이지 사각형 밖이다. 판정은 제스처 어댑터의 실행부(순수 함수)에 두고 엔진·HitTarget·GestureAction 은 바꾸지 않는다. 좌표 자원은 기존 resolver 의 owner page-local 변환(clamp 없음)과 그 페이지의 폭이며 신규 산식은 없다. 같은 정의역의 **long-press 는 무시**한다(dispatch 0·세션 무변경) — 같은 회색 지점에서 tap 은 세션을 끝내고 long-press 는 세션을 여는 모순을 두지 않는다.
 - **선행 방침의 대체**: 선행 이슈(DOCUNOTE-243)가 Worklog 방침으로 남긴 "하드웨어 키보드 연결 상태 판독" 설계는 본 결정으로 대체된다 — 그 방침은 원장에 등재된 적이 없어 상태 행 갱신은 없다. 블루투스 슬립 시 시스템 폴백 키보드는 현행 그대로이며 회수 수단은 페이지 밖 tap 또는 시스템 Back 이다.
-- **선행 결정과의 관계**: focus 재획득의 편집형 양보 조건화([ADR-0022](/Docs/Decisions/ADR-0022-Editor기본focus재획득의편집형양보조건화))는 무접촉 — 재획득 판정·claim 기제·기존 focus 가드는 그대로이고, 재획득된 필드가 readOnly 인지 여부만 세션 상태가 정한다. 초기 배치 기준 높이의 IME 인셋 이전 측정([ADR-0079](/Docs/Decisions/ADR-0079-초기배치기준높이의IME인셋이전측정높이채택))은 결정 불변이며, 전제("진입 직후 IME 가 올라온다")만 "진입 직후 IME 는 올라오지 않고 첫 tap 에 올라온다" 로 바뀐다 — 초기 배치가 IME 이전 높이로 성립한다는 귀결은 그대로다.
+- **선행 결정과의 관계**: focus 재획득의 편집형 양보 조건화([ADR-0022](/Decisions/ADR-0022-Editor기본focus재획득의편집형양보조건화))는 무접촉 — 재획득 판정·claim 기제·기존 focus 가드는 그대로이고, 재획득된 필드가 readOnly 인지 여부만 세션 상태가 정한다. 초기 배치 기준 높이의 IME 인셋 이전 측정([ADR-0079](/Decisions/ADR-0079-초기배치기준높이의IME인셋이전측정높이채택))은 결정 불변이며, 전제("진입 직후 IME 가 올라온다")만 "진입 직후 IME 는 올라오지 않고 첫 tap 에 올라온다" 로 바뀐다 — 초기 배치가 IME 이전 높이로 성립한다는 귀결은 그대로다.
 
 ## Consequences
 
@@ -82,6 +82,6 @@ Active→Inactive 전이 트리거(D3):
 
 ## 근거 기록
 
-- Worklog: [DOCUNOTE-254 1차 Investigation](/Worklogs/2xx/25x/DOCUNOTE-254/Iter01-Investigation-01-무포커스상태도입과focus계약재협상조사) (현황·근본 원인·물리 모델·보존 축) / [2차 Investigation](/Worklogs/2xx/25x/DOCUNOTE-254/Iter01-Investigation-02-HW키무전이와페이지밖tap보강조사) (D1~D6 확정 조합·재구성 방침) / [Planning](/Worklogs/2xx/25x/DOCUNOTE-254/Iter01-Planning-01-IME세션활성축과페이지밖tap종료설계및Stage분해) (설계·Stage 분해·지우개 시점 예외·페이지 밖 long-press 처분)
-- 선행 방침의 출처: [DOCUNOTE-243 Issue Worklog](/Worklogs/2xx/24x/DOCUNOTE-243/Issue-01-BT키보드flap재생성억제와잔여재생성경로보장범위) 의 P10(하드웨어 키보드 연결 판독 설계)·R-D3(블루투스 슬립 폴백)
-- 관련 명세: [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) (IME 세션 활성 축 계약 절과 용어는 이 결정에 따라 개정된다) · [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) (EditorCanvas 파라미터·커서 추종 비발화 목록)
+- Worklog: [DOCUNOTE-254 1차 Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-254) (현황·근본 원인·물리 모델·보존 축) / [2차 Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-254) (D1~D6 확정 조합·재구성 방침) / [Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-254) (설계·Stage 분해·지우개 시점 예외·페이지 밖 long-press 처분)
+- 선행 방침의 출처: [DOCUNOTE-243 Issue Worklog](https://starpiecenet.atlassian.net/browse/DOCUNOTE-243) 의 P10(하드웨어 키보드 연결 판독 설계)·R-D3(블루투스 슬립 폴백)
+- 관련 명세: [Editor Spec](/Specs/editor/docunote-editor-spec) (IME 세션 활성 축 계약 절과 용어는 이 결정에 따라 개정된다) · [renderer Spec](/Specs/renderer/docunote-renderer-spec) (EditorCanvas 파라미터·커서 추종 비발화 목록)

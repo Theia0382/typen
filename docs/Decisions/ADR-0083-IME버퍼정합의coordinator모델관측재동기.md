@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted (Decision Outcome 중 "문단 경계 횡단" 1항 — [ADR-0092](/Docs/Decisions/ADR-0092-재동기트리거의버퍼모델tail정합정밀화) 로 부분 대체) |
+| 상태 | Accepted (Decision Outcome 중 "문단 경계 횡단" 1항 — [ADR-0092](/Decisions/ADR-0092-재동기트리거의버퍼모델tail정합정밀화) 로 부분 대체) |
 | 결정일 | 2026-09-07 |
 | 이슈 | DOCUNOTE-272 |
 | 관련 모듈 | Text Editor, UI 조립 (Editor), Element Control (Application) |
@@ -61,5 +61,5 @@
 
 ## 근거 기록
 
-- Worklog: [Investigation 03](/Worklogs/2xx/27x/DOCUNOTE-272/Iter01-Investigation-03-실기기확정통합IME배치경계기제와결정갱신) · [Investigation 01](/Worklogs/2xx/27x/DOCUNOTE-272/Iter01-Investigation-01-IME조합중Enter중복과소프트Enter미유입조사) · [Planning 01](/Worklogs/2xx/27x/DOCUNOTE-272/Iter01-Planning-01-에코억제와모델관측재동기설계와Stage분해)
+- Worklog: [Investigation 03](https://starpiecenet.atlassian.net/browse/DOCUNOTE-272) · [Investigation 01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-272) · [Planning 01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-272)
 - commit: `a2c6f669` (계측 선행 결선)

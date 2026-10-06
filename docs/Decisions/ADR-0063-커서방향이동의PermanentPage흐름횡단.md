@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted (Consequences 마지막 항 "변이 명령은 여전히 경계에서 멈추므로 … 비대칭이 남는다" — 선택 범위 편집에 한해 [ADR-0134](/Docs/Decisions/ADR-0134-흐름횡단텍스트선택의개방과범위편집의흐름별구간처리) 로 부분 대체 · Decision Outcome 과 흐름 격리 불변식의 적용 범위(reflow 전파·Backspace 병합 차단)는 유효) |
+| 상태 | Accepted (Consequences 마지막 항 "변이 명령은 여전히 경계에서 멈추므로 … 비대칭이 남는다" — 선택 범위 편집에 한해 [ADR-0134](/Decisions/ADR-0134-흐름횡단텍스트선택의개방과범위편집의흐름별구간처리) 로 부분 대체 · Decision Outcome 과 흐름 격리 불변식의 적용 범위(reflow 전파·Backspace 병합 차단)는 유효) |
 | 결정일 | 2026-09-02 |
 | 이슈 | DOCUNOTE-261 |
 | 관련 모듈 | Text Editor, Layout |
@@ -57,4 +57,4 @@ Docunote 의 문서는 사용자가 만든 PermanentPage 들로 이루어지고,
 
 ## 근거 기록
 
-- Worklog: [DOCUNOTE-261 Iter01 Investigation-01](/Worklogs/2xx/26x/DOCUNOTE-261/Iter01-Investigation-01-커서상하이동미구현조사와구현방향) · [DOCUNOTE-261 Iter01 Planning-01](/Worklogs/2xx/26x/DOCUNOTE-261/Iter01-Planning-01-시각라인상하이동과목표X보존설계)
+- Worklog: [DOCUNOTE-261 Iter01 Investigation-01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-261) · [DOCUNOTE-261 Iter01 Planning-01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-261)

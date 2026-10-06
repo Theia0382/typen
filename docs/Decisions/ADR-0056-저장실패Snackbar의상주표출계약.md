@@ -10,7 +10,7 @@
 
 ## Context
 
-Editor 의 세션 내 저장 실패는 하단 Snackbar 로 통지되며, 그 안의 action("지금 저장")이 사용자 개시 1회 수동 저장의 1차 동선이다([ADR-0048](/Docs/Decisions/ADR-0048-사용자개시1회수동저장액션도입)). 종전 구현은 action 탭이 Snackbar 를 소거(라이브러리 continuation 재개)한 뒤 저장 완주를 기다려 최신 상태를 재평가하고, 같은 실패면 다시 표출하는 "표출 세션 루프" 로 action 재공급을 달성했다.
+Editor 의 세션 내 저장 실패는 하단 Snackbar 로 통지되며, 그 안의 action("지금 저장")이 사용자 개시 1회 수동 저장의 1차 동선이다([ADR-0048](/Decisions/ADR-0048-사용자개시1회수동저장액션도입)). 종전 구현은 action 탭이 Snackbar 를 소거(라이브러리 continuation 재개)한 뒤 저장 완주를 기다려 최신 상태를 재평가하고, 같은 실패면 다시 표출하는 "표출 세션 루프" 로 action 재공급을 달성했다.
 
 실기기 검증에서 이 재표출이 결함 조건으로 실현됐다. 라이브러리는 `showSnackbar` 호출마다 새 항목으로 취급해 등장 애니메이션(지연 + 페이드 인, 중심 기준 축소 0.8→1.0)을 재생하고, Compose 히트테스트는 투명도를 보지 않고 레이어 변환의 역행렬로 좌표를 사상한다. 지속 실패 국면에서 같은 자리를 반복 탭하는 사용자의 탭은 약 225ms 동안 축소 전 정착 위치에서 우측으로 밀려, action 바로 오른쪽에 간격 없이 붙은 dismiss(X)로 결정론적으로 사상됐다. 사용자 의도와 무관한 dismiss 가 같은 편집분의 재시도 수단을 닫았다.
 
@@ -19,8 +19,8 @@ Editor 의 세션 내 저장 실패는 하단 Snackbar 로 통지되며, 그 안
 ## Decision Drivers
 
 - 원인 제거 — 오탭 창은 "재시도마다 재생성" 의 부산물이며, 탭을 삼키거나 X 를 없애는 안은 증상만 가린다.
-- 안정 상주 계약([ADR-0053](/Docs/Decisions/ADR-0053-표출정체성과억제해제정체성의분리계약))의 완결 — "1회 표출로 안정 상주" 가 재공급을 재표출로 구현한 선택에 의해 225ms 씩 깨져 왔다.
-- 선행 계약 무역전 — 실행 수명([ADR-0050](/Docs/Decisions/ADR-0050-사용자개시저장의장수명scope실행계약))·억제 축(ADR-0053)·표면 이중화([ADR-0054](/Docs/Decisions/ADR-0054-저장실패재시도표면의이중화AppBar팝업중개))를 그대로 두고 표출 기구만 바꾼다.
+- 안정 상주 계약([ADR-0053](/Decisions/ADR-0053-표출정체성과억제해제정체성의분리계약))의 완결 — "1회 표출로 안정 상주" 가 재공급을 재표출로 구현한 선택에 의해 225ms 씩 깨져 왔다.
+- 선행 계약 무역전 — 실행 수명([ADR-0050](/Decisions/ADR-0050-사용자개시저장의장수명scope실행계약))·억제 축(ADR-0053)·표면 이중화([ADR-0054](/Decisions/ADR-0054-저장실패재시도표면의이중화AppBar팝업중개))를 그대로 두고 표출 기구만 바꾼다.
 - BOM 내성 — 라이브러리 비공개 상수(애니메이션 시간·축소율)를 복제하지 않는다.
 
 ## Considered Options
@@ -52,6 +52,6 @@ Editor 의 세션 내 저장 실패는 하단 Snackbar 로 통지되며, 그 안
 
 ## 근거 기록
 
-- Worklog: [Iter04 Investigation](/Worklogs/2xx/24x/DOCUNOTE-249/Iter04-Investigation-01-재표출애니메이션창X오탭조사) §2.3~§2.6(물리 실측)·§3.1(기전 A/B)·§5.2(기계적 성립)·§6.1 D20 · [Iter04 Planning](/Worklogs/2xx/24x/DOCUNOTE-249/Iter04-Planning-01-상주표출계약과억제기준선전진설계) §2.1~§2.7
+- Worklog: [Iter04 Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-249) §2.3~§2.6(물리 실측)·§3.1(기전 A/B)·§5.2(기계적 성립)·§6.1 D20 · [Iter04 Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-249) §2.1~§2.7
 - 사용자 확정: 2026-08-31 (D20 = Option A, D21 = Option A′ — X 존치·배치 분리 미도입·기전 B 수용)
-- 관련 결정: [ADR-0048](/Docs/Decisions/ADR-0048-사용자개시1회수동저장액션도입) · [ADR-0050](/Docs/Decisions/ADR-0050-사용자개시저장의장수명scope실행계약) · [ADR-0053](/Docs/Decisions/ADR-0053-표출정체성과억제해제정체성의분리계약) · [ADR-0054](/Docs/Decisions/ADR-0054-저장실패재시도표면의이중화AppBar팝업중개) — 전부 무역전 · [ADR-0057](/Docs/Decisions/ADR-0057-억제기준선의표출기간추적) (이 계약이 넓힌 국면을 처리하는 결정)
+- 관련 결정: [ADR-0048](/Decisions/ADR-0048-사용자개시1회수동저장액션도입) · [ADR-0050](/Decisions/ADR-0050-사용자개시저장의장수명scope실행계약) · [ADR-0053](/Decisions/ADR-0053-표출정체성과억제해제정체성의분리계약) · [ADR-0054](/Decisions/ADR-0054-저장실패재시도표면의이중화AppBar팝업중개) — 전부 무역전 · [ADR-0057](/Decisions/ADR-0057-억제기준선의표출기간추적) (이 계약이 넓힌 국면을 처리하는 결정)

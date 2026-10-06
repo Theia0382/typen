@@ -9,9 +9,9 @@
 | Status | Stable (Phase 2.5 채택) |
 | Editor | android-developer (Claude) |
 | Related Issues | DOCUNOTE-120 (결정), DOCUNOTE-121 ~ 129 (v1.0 구현), DOCUNOTE-134 (v1.1 manifest.displayName) |
-| Related HLD | [Master HLD v1.2](/Docs/HLD/Master/docunote-master-hld-v1.2) §6.2 |
+| Related HLD | [Master HLD v1.2](/HLD/Master/docunote-master-hld-v1.2) §6.2 |
 | Reference Implementation | `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/` |
-| Previous Version | [v1.0](/Docs/Specs/dnote/dnote-format-spec-v1.0) |
+| Previous Version | [v1.0](/Specs/dnote/dnote-format-spec-v1.0) |
 
 ---
 

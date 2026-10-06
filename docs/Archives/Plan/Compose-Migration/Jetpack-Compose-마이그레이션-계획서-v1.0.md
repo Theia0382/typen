@@ -40,8 +40,8 @@
 
 ### 1.4 참조 문서
 
-- [Compose 마이그레이션 타당성 분석](/Worklogs/Archive/202511/05/173312-DOCUNOTE-52-design-architect-Compose-마이그레이션-타당성-분석)
-- [HLD v0.12](/Docs/HLD/docunote-hld-0.12)
+- [Compose 마이그레이션 타당성 분석](https://starpiecenet.atlassian.net/browse/DOCUNOTE-52)
+- [HLD v0.12](/HLD/docunote-hld-0.12)
 - [Android Ink API 공식 문서](https://developer.android.com/jetpack/androidx/releases/ink)
 
 ---
@@ -785,9 +785,9 @@ Epic 생성 후, Phase 1 Story 작성:
 
 ### 10.3 내부 문서
 
-- [Compose 마이그레이션 타당성 분석](/Worklogs/Archive/202511/05/173312-DOCUNOTE-52-design-architect-Compose-마이그레이션-타당성-분석)
-- [HLD v0.12](/Docs/HLD/docunote-hld-0.12)
-- [LLD 렌더링 모듈](/Docs/LLD/렌더링%20모듈/docunote-lld-rendering-v0.6-MVP)
+- [Compose 마이그레이션 타당성 분석](https://starpiecenet.atlassian.net/browse/DOCUNOTE-52)
+- [HLD v0.12](/HLD/docunote-hld-0.12)
+- [LLD 렌더링 모듈](/LLD/렌더링%20모듈/docunote-lld-rendering-v0.6-MVP)
 
 ---
 

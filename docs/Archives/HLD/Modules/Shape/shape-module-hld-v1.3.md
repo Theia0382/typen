@@ -1333,15 +1333,15 @@ Shape Module 추가를 위한 확장 포인트가 이미 준비되어 있습니�
 ## 15. 관련 문서
 
 ### 상위 문서
-- [Master HLD v1.0](/Docs/HLD/Master/docunote-master-hld-v1.0): 전체 시스템 아키텍처
+- [Master HLD v1.0](/HLD/Master/docunote-master-hld-v1.0): 전체 시스템 아키텍처
 
 ### 관련 Module HLD
-- [Handwriting Module HLD v1.0](/Docs/HLD/Modules/Handwriting/handwriting-module-hld-v1.0): 손글씨 입력 (가장 유사한 모듈)
-- [Rendering Module HLD v1.0](/Docs/HLD/Modules/Rendering/rendering-module-hld-v1.0): 렌더링 파이프라인, 레이어 시스템
-- [Layout Module HLD v1.1](/Docs/HLD/Modules/Layout/layout-module-hld-v1.1): 좌표 시스템, PointEMU/RectEMU 타입 소유
-- [Text Editor Module HLD v1.0](/Docs/HLD/Modules/Text_Editor/text-editor-module-hld-v1.0): 문서 구조 (Document, Paragraph)
-- [Document Management Module HLD v1.0](/Docs/HLD/Modules/Document_Management/document-management-module-hld-v1.0): 파일 I/O, 직렬화
-- [UI Module HLD v1.0](/Docs/HLD/Modules/UI/ui-module-hld-v1.0): 사용자 인터페이스
+- [Handwriting Module HLD v1.0](/HLD/Modules/Handwriting/handwriting-module-hld-v1.0): 손글씨 입력 (가장 유사한 모듈)
+- [Rendering Module HLD v1.0](/HLD/Modules/Rendering/rendering-module-hld-v1.0): 렌더링 파이프라인, 레이어 시스템
+- [Layout Module HLD v1.1](/HLD/Modules/Layout/layout-module-hld-v1.1): 좌표 시스템, PointEMU/RectEMU 타입 소유
+- [Text Editor Module HLD v1.0](/HLD/Modules/Text_Editor/text-editor-module-hld-v1.0): 문서 구조 (Document, Paragraph)
+- [Document Management Module HLD v1.0](/HLD/Modules/Document_Management/document-management-module-hld-v1.0): 파일 I/O, 직렬화
+- [UI Module HLD v1.0](/HLD/Modules/UI/ui-module-hld-v1.0): 사용자 인터페이스
 
 ### 참조 표준
 - ISO/IEC 29500 (Office Open XML) - DrawingML Shape 구조
@@ -1349,9 +1349,9 @@ Shape Module 추가를 위한 확장 포인트가 이미 준비되어 있습니�
 - Material Design 3 Guidelines
 
 ### Investigation Worklog
-- [DOCUNOTE-21 Investigation](/Worklogs/Archive/202603/05/103353-DOCUNOTE-21-design-architect-도형모듈-Investigation)
-- [DOCUNOTE-21 추가 Investigation (DOCUNOTE-110 반영)](/Worklogs/Archive/202603/12/093828-DOCUNOTE-21-design-architect-Shape-Module-추가Investigation)
-- [DOCUNOTE-21 좌표 관련 클래스 전수 조사 (PointEMU 배치 근거)](/Worklogs/Archive/202603/12/104736-DOCUNOTE-21-design-architect-좌표관련클래스전수조사)
+- [DOCUNOTE-21 Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-21)
+- [DOCUNOTE-21 추가 Investigation (DOCUNOTE-110 반영)](https://starpiecenet.atlassian.net/browse/DOCUNOTE-21)
+- [DOCUNOTE-21 좌표 관련 클래스 전수 조사 (PointEMU 배치 근거)](https://starpiecenet.atlassian.net/browse/DOCUNOTE-21)
 
 ### 관련 Jira 이슈
 - [DOCUNOTE-21](https://starpiecenet.atlassian.net/browse/DOCUNOTE-21): 도형 모듈 구현

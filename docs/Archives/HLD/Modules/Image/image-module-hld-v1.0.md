@@ -1423,16 +1423,16 @@ Image Module 추가를 위한 확장 포인트가 이미 준비되어 있습니�
 ## 18. 관련 문서
 
 ### 상위 문서
-- [Master HLD v1.0](/Docs/HLD/Master/docunote-master-hld-v1.0): 전체 시스템 아키텍처
+- [Master HLD v1.0](/HLD/Master/docunote-master-hld-v1.0): 전체 시스템 아키텍처
 
 ### 관련 Module HLD
-- [Shape Module HLD v1.3](/Docs/HLD/Modules/Shape/shape-module-hld-v1.3): 도형 모듈 (가장 유사한 모듈, 아키텍처 패턴 참조)
-- [Handwriting Module HLD v1.0](/Docs/HLD/Modules/Handwriting/handwriting-module-hld-v1.0): 손글씨 입력 (하이브리드 렌더링 패턴 참조)
-- [Rendering Module HLD v1.0](/Docs/HLD/Modules/Rendering/rendering-module-hld-v1.0): 렌더링 파이프라인
-- [Layout Module HLD v1.1](/Docs/HLD/Modules/Layout/layout-module-hld-v1.1): 좌표 시스템, PointEMU/RectEMU 타입 소유
-- [Text Editor Module HLD v1.0](/Docs/HLD/Modules/Text_Editor/text-editor-module-hld-v1.0): 문서 구조 (Document, Paragraph)
-- [Document Management Module HLD v1.0](/Docs/HLD/Modules/Document_Management/document-management-module-hld-v1.0): 파일 I/O, 직렬화
-- [UI Module HLD v1.0](/Docs/HLD/Modules/UI/ui-module-hld-v1.0): 사용자 인터페이스
+- [Shape Module HLD v1.3](/HLD/Modules/Shape/shape-module-hld-v1.3): 도형 모듈 (가장 유사한 모듈, 아키텍처 패턴 참조)
+- [Handwriting Module HLD v1.0](/HLD/Modules/Handwriting/handwriting-module-hld-v1.0): 손글씨 입력 (하이브리드 렌더링 패턴 참조)
+- [Rendering Module HLD v1.0](/HLD/Modules/Rendering/rendering-module-hld-v1.0): 렌더링 파이프라인
+- [Layout Module HLD v1.1](/HLD/Modules/Layout/layout-module-hld-v1.1): 좌표 시스템, PointEMU/RectEMU 타입 소유
+- [Text Editor Module HLD v1.0](/HLD/Modules/Text_Editor/text-editor-module-hld-v1.0): 문서 구조 (Document, Paragraph)
+- [Document Management Module HLD v1.0](/HLD/Modules/Document_Management/document-management-module-hld-v1.0): 파일 I/O, 직렬화
+- [UI Module HLD v1.0](/HLD/Modules/UI/ui-module-hld-v1.0): 사용자 인터페이스
 
 ### 참조 표준
 - ISO/IEC 29500 (Office Open XML) - DrawingML Picture 구조
@@ -1440,7 +1440,7 @@ Image Module 추가를 위한 확장 포인트가 이미 준비되어 있습니�
 - Material Design 3 Guidelines
 
 ### Investigation Worklog
-- [DOCUNOTE-22 Investigation](/Worklogs/Archive/202603/31/102304-DOCUNOTE-22-design-architect-이미지모듈구현조사보고서)
+- [DOCUNOTE-22 Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-22)
 
 ### 관련 Jira 이슈
 - [DOCUNOTE-22](https://starpiecenet.atlassian.net/browse/DOCUNOTE-22): 이미지 모듈 구현

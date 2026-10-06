@@ -56,5 +56,5 @@ B 는 측정 산출물을 wire 에 영속화해 **검증 결정론과 파생값 
 
 ## 근거 기록
 
-- Worklog: [Investigation](/Worklogs/2xx/22x/DOCUNOTE-229/Iter01-Investigation-01-자동저장IPP3차단편집유실) §2.5 (세 진영 실측) · §7 D1 (선택지 구조) / [Planning](/Worklogs/2xx/22x/DOCUNOTE-229/Iter01-Planning-01-IPP3정합화및자동저장재설계) §2.2 (검사식 최소 형태와 함의 증명)
+- Worklog: [Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-229) §2.5 (세 진영 실측) · §7 D1 (선택지 구조) / [Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-229) §2.2 (검사식 최소 형태와 함의 증명)
 - 회귀 특정: 탄생 `3a4882cb` × `80ed72f5`, 발현 `43d9d6d7` · `7c564380`

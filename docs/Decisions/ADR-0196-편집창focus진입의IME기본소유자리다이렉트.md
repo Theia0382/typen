@@ -6,7 +6,7 @@
 | 결정일 | 2026-10-06 |
 | 이슈 | DOCUNOTE-289 |
 | 관련 모듈 | Text Editor (Editor 화면 focus 계약), UI 조립 (편집 진입 호스트 · 앱 바 · Editor 화면) |
-| 대체 | — (supersede 아님. [ADR-0022](/Docs/Decisions/ADR-0022-Editor기본focus재획득의편집형양보조건화) 의 재획득 규약 · 판정식 · 양보 집계는 바꾸지 않고, 같은 판정식을 빈 focus 상태의 진입에 동기로 적용한다. ADR-0022 가 조건화 대상에서 뺀 두 경로(화면 진입 시 최초 점유 · 캔버스 tap 회수)는 도달 가능한 모든 상태에서 거동이 같다 — Context 말미. [ADR-0105](/Docs/Decisions/ADR-0105-IME세션활성축도입과focus유지세션토글HW무판독페이지밖tap종료) 의 비활성 세션 Tab 1 프레임 착지와 [ADR-0118](/Docs/Decisions/ADR-0118-IME세션활성전이의지연focus요청과편집재개tap의서식의도보존) 의 활성 전이 focus 요청 시점은 무변경) |
+| 대체 | — (supersede 아님. [ADR-0022](/Decisions/ADR-0022-Editor기본focus재획득의편집형양보조건화) 의 재획득 규약 · 판정식 · 양보 집계는 바꾸지 않고, 같은 판정식을 빈 focus 상태의 진입에 동기로 적용한다. ADR-0022 가 조건화 대상에서 뺀 두 경로(화면 진입 시 최초 점유 · 캔버스 tap 회수)는 도달 가능한 모든 상태에서 거동이 같다 — Context 말미. [ADR-0105](/Decisions/ADR-0105-IME세션활성축도입과focus유지세션토글HW무판독페이지밖tap종료) 의 비활성 세션 Tab 1 프레임 착지와 [ADR-0118](/Decisions/ADR-0118-IME세션활성전이의지연focus요청과편집재개tap의서식의도보존) 의 활성 전이 focus 요청 시점은 무변경) |
 
 ## Context
 
@@ -65,7 +65,7 @@ A 는 이 필드의 경로만 닫고 같은 꼴의 다음 필드 · 노드 이�
 
 ## 근거 기록
 
-- Worklog: [Iter01 Investigation 01](/Worklogs/2xx/28x/DOCUNOTE-289/Iter01-Investigation-01-mm필드HWEnter이탈조사) — 기제 H1(Compose 1.7.3 · Android 근거), Robolectric 재현 L1~L5, 실기기 R1~R7, 선택지 A~D 와 D1 · commit `febeb7dd6`
-- Worklog: [Iter01 Investigation 02](/Worklogs/2xx/28x/DOCUNOTE-289/Iter01-Investigation-02-298붙여넣기되울림추가조사) — 승인 게이트 ① 결과(D1 = B) · commit `118530bab`
-- Worklog: [Iter01 Planning 01](/Worklogs/2xx/28x/DOCUNOTE-289/Iter01-Planning-01-편집창진입리다이렉트와상태기반필드전환설계) — 판정 · 보유자 · 진입 범위 설계와 spike(진입 평가 시 양보 0 · KeyDown 직후 IME 기본 소유자 focus · 팔레트 창 무노출)
+- Worklog: [Iter01 Investigation 01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-289) — 기제 H1(Compose 1.7.3 · Android 근거), Robolectric 재현 L1~L5, 실기기 R1~R7, 선택지 A~D 와 D1 · commit `febeb7dd6`
+- Worklog: [Iter01 Investigation 02](https://starpiecenet.atlassian.net/browse/DOCUNOTE-289) — 승인 게이트 ① 결과(D1 = B) · commit `118530bab`
+- Worklog: [Iter01 Planning 01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-289) — 판정 · 보유자 · 진입 범위 설계와 spike(진입 평가 시 양보 0 · KeyDown 직후 IME 기본 소유자 focus · 팔레트 창 무노출)
 - 사용자 확정(2026-10-06, 승인 게이트 ①): D1 = B "편집 창 진입 리다이렉트 — 앱 바까지 감싸는 focus 그룹에서 focus 가 빈 상태의 첫 진입을 IME 기본 소유자로 돌린다"

@@ -39,6 +39,6 @@ Epic 분해는 이 계약을 sub-issue **E2**(`EditorCommand.ReplaceOverlay` 신
 
 ## 근거 기록
 
-- Worklog(조사): [/Worklogs/Archive/202605/31/182913-DOCUNOTE-161-design-architect-Inv2명령dispatch정합](/Worklogs/Archive/202605/31/182913-DOCUNOTE-161-design-architect-Inv2명령dispatch정합)
-- Worklog(Epic 분해, keystone ② = E2): [/Worklogs/Archive/202605/31/193811-DOCUNOTE-161-design-architect-PlanningB-subissue분해](/Worklogs/Archive/202605/31/193811-DOCUNOTE-161-design-architect-PlanningB-subissue분해) `:21`, `:29`, `:62`
+- Worklog(조사): [/Worklogs/Archive/202605/31/182913-DOCUNOTE-161-design-architect-Inv2명령dispatch정합](https://starpiecenet.atlassian.net/browse/DOCUNOTE-161)
+- Worklog(Epic 분해, keystone ② = E2): [/Worklogs/Archive/202605/31/193811-DOCUNOTE-161-design-architect-PlanningB-subissue분해](https://starpiecenet.atlassian.net/browse/DOCUNOTE-161) `:21`, `:29`, `:62`
 - 코드 대응(대조 리비전 `refactor/DOCUNOTE-161-ui-rebuild` @ `0eb9e6e9`): `domain/editor/EditorCommand.kt`

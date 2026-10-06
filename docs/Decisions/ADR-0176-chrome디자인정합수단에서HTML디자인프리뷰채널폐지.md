@@ -46,12 +46,12 @@ B 는 경합 하나만 없애고 비용 구조와 낡은 미러를 그대로 둔
 - (+) 채널 규약 문서 유지와 사용자 브라우저 원장 재채록 의무가 사라진다
 - (−) 디자인 대안을 시각적으로 비교할 상설 수단이 없다. 필요하면 새 수단을 정하거나 이력에서 복원해야 하고, 복원하면 그 사이 바뀐 UI 를 다시 미러해야 한다
 - (−) 툴바 컨트롤 치수 · 탭 행 높이 등 관측값의 단위 테스트 회귀 pin 이 없어진다. 의도치 않은 chrome 렌더 변화는 해당 이슈의 실기기 검증이 잡는다
-- (=) [ADR-0019](/Docs/Decisions/ADR-0019-프리셋의도채널의Presentation귀속) 대안 B(입력 필드 상시 노출)의 기각 사유 중 "프리뷰 채널의 2-stage 구조 · stage 수 계약에 파급"은 근거를 잃는다. ADR-0019 의 결정은 이 사유와 독립이라 그대로 유효하며, 대안 B 를 다시 검토할 때 이 사유는 빼고 본다
+- (=) [ADR-0019](/Decisions/ADR-0019-프리셋의도채널의Presentation귀속) 대안 B(입력 필드 상시 노출)의 기각 사유 중 "프리뷰 채널의 2-stage 구조 · stage 수 계약에 파급"은 근거를 잃는다. ADR-0019 의 결정은 이 사유와 독립이라 그대로 유효하며, 대안 B 를 다시 검토할 때 이 사유는 빼고 본다
 - (=) 테스트 실행 정책의 정상 완주 기준선은 채널을 뺀 스위트로 다시 잰다(1회 조치 — 재측정 조건 자체는 바꾸지 않는다)
 - (=) 채널에만 걸린 미착수 백로그(DOCUNOTE-222 원장 잔여 · 239 채널 인프라 문서화 · 247 채널 인용 드리프트 검출)는 대상이 사라져 닫는다
 
 ## 근거 기록
 
-- Worklog: [DOCUNOTE-299 Iter01 Investigation 01](/Worklogs/2xx/29x/DOCUNOTE-299/Iter01-Investigation-01-디자인프리뷰채널처분조사) — 채널 구성 · 효용 · 유지 비용 · 경합 기제 · 선택지 / [DOCUNOTE-299 Iter01 Planning 01](/Worklogs/2xx/29x/DOCUNOTE-299/Iter01-Planning-01-채널제거와가드이관설계) — 제거 · 가드 이관 설계
-- 선행 결정(Worklog): [DOCUNOTE-161 Inv5](/Worklogs/Archive/202605/31/191448-DOCUNOTE-161-design-architect-Inv5-158분류chrome통합결정) — chrome 디자인 채널의 Epic 2 범위 편입 / [DOCUNOTE-203 HTML 프리뷰 전환](/Worklogs/Archive/202607/20/234723-DOCUNOTE-203-design-architect-HTML프리뷰전환통합-Investigation) — Penpot 이연 · 생성 HTML 프리뷰 전환 / [DOCUNOTE-203 종결](/Worklogs/Archive/202608/08/123711-DOCUNOTE-203-architect-프리뷰채널Iteration8-10종결-Iteration) — 동결(D150=B)
-- 목업 기하가 설계 판정을 오도한 사례: [DOCUNOTE-223 Iter03 Investigation 02](/Worklogs/2xx/22x/DOCUNOTE-223/Iter03-Investigation-02-드롭다운폭결속과앵커표시공간회수통합)
+- Worklog: [DOCUNOTE-299 Iter01 Investigation 01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-299) — 채널 구성 · 효용 · 유지 비용 · 경합 기제 · 선택지 / [DOCUNOTE-299 Iter01 Planning 01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-299) — 제거 · 가드 이관 설계
+- 선행 결정(Worklog): [DOCUNOTE-161 Inv5](https://starpiecenet.atlassian.net/browse/DOCUNOTE-161) — chrome 디자인 채널의 Epic 2 범위 편입 / [DOCUNOTE-203 HTML 프리뷰 전환](https://starpiecenet.atlassian.net/browse/DOCUNOTE-203) — Penpot 이연 · 생성 HTML 프리뷰 전환 / [DOCUNOTE-203 종결](https://starpiecenet.atlassian.net/browse/DOCUNOTE-203) — 동결(D150=B)
+- 목업 기하가 설계 판정을 오도한 사례: [DOCUNOTE-223 Iter03 Investigation 02](https://starpiecenet.atlassian.net/browse/DOCUNOTE-223)

@@ -56,4 +56,4 @@
 
 ## 근거 기록
 
-- Worklog: [Investigation 통합](/Worklogs/2xx/23x/DOCUNOTE-233/Iter01-Investigation-05-무문서모듈Spec신설범위와설계결함통합) (결정 항목 D3 · 방침 P3 · P4, 사용자 확정 2026-09-25) · [제스처 엔진 조사](/Worklogs/2xx/23x/DOCUNOTE-233/Iter01-Investigation-01-제스처엔진현황과설계결함) · [Planning](/Worklogs/2xx/23x/DOCUNOTE-233/Iter01-Planning-01-무문서모듈Spec6종신설과문서KDoc정정계획)
+- Worklog: [Investigation 통합](https://starpiecenet.atlassian.net/browse/DOCUNOTE-233) (결정 항목 D3 · 방침 P3 · P4, 사용자 확정 2026-09-25) · [제스처 엔진 조사](https://starpiecenet.atlassian.net/browse/DOCUNOTE-233) · [Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-233)

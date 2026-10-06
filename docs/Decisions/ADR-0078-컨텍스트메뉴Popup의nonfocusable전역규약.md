@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted (원칙 문장 "별도 창은 focus 를 갖지 않는다" 의 적용 범위 — 색상 팔레트 모달 창 예외 — [ADR-0153](/Docs/Decisions/ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회) 로 부분 대체. 컨텍스트 메뉴 골격 규약은 유효) |
+| 상태 | Accepted (원칙 문장 "별도 창은 focus 를 갖지 않는다" 의 적용 범위 — 색상 팔레트 모달 창 예외 — [ADR-0153](/Decisions/ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회) 로 부분 대체. 컨텍스트 메뉴 골격 규약은 유효) |
 | 결정일 | 2026-09-04 |
 | 이슈 | DOCUNOTE-242 |
 | 관련 모듈 | UI 조립 (Editor), Text Editor, Element Control |
@@ -38,7 +38,7 @@
 세부 형태를 함께 고정한다.
 
 1. 골격은 focus 를 갖지 않는 창으로 고정하며, focus 여부를 고르는 파라미터를 두지 않는다.
-2. 밖을 눌렀을 때 **스스로 닫을지 여부만** 호출부가 정한다. 이 값은 기본값 없는 필수 파라미터다 — 기본값을 두면 결선 누락이 조용히 통과한다. 텍스트 메뉴는 스스로 닫지 않고(소거 권한은 앱 상태가 소유한다 — [ADR-0077](/Docs/Decisions/ADR-0077-텍스트컨텍스트메뉴의선택결속생명주기)), 요소 메뉴는 스스로 닫는다(현행 동작 보존).
+2. 밖을 눌렀을 때 **스스로 닫을지 여부만** 호출부가 정한다. 이 값은 기본값 없는 필수 파라미터다 — 기본값을 두면 결선 누락이 조용히 통과한다. 텍스트 메뉴는 스스로 닫지 않고(소거 권한은 앱 상태가 소유한다 — [ADR-0077](/Decisions/ADR-0077-텍스트컨텍스트메뉴의선택결속생명주기)), 요소 메뉴는 스스로 닫는다(현행 동작 보존).
 3. focus 없는 창은 키를 받지 않으므로 뒤로 가기는 편집 화면의 뒤로 가기 처리가 소비한다.
 4. 기존 focus 재획득 계약은 **손대지 않는다**. 그 계약은 화면 안 focus 축을 다루고, 이 결정은 창 축을 다룬다 — 두 축이 겹치지 않는다는 사실 자체를 규약으로 명시한다.
 
@@ -54,6 +54,6 @@
 
 ## 근거 기록
 
-- Worklog: [DOCUNOTE-242 Iter04 Investigation 01](/Worklogs/2xx/24x/DOCUNOTE-242/Iter04-Investigation-01-텍스트메뉴focus탈취와탭전환소거공백조사) §1.1 · §2.1 — 창 focus 탈취 기전의 실측
-- Worklog: [DOCUNOTE-242 Iter04 Planning 01](/Worklogs/2xx/24x/DOCUNOTE-242/Iter04-Planning-01-선택결속메뉴생명주기와nonfocusable팝업설계) §2.2 · §2.5 — 골격 속성과 가드 반전
-- 선행: [ADR-0022](/Docs/Decisions/ADR-0022-Editor기본focus재획득의편집형양보조건화) — 화면 안 focus 재획득 계약(무접촉) · [ADR-0068](/Docs/Decisions/ADR-0068-텍스트선택표면의자체ComposePopup채택) — 골격 공용화
+- Worklog: [DOCUNOTE-242 Iter04 Investigation 01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-242) §1.1 · §2.1 — 창 focus 탈취 기전의 실측
+- Worklog: [DOCUNOTE-242 Iter04 Planning 01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-242) §2.2 · §2.5 — 골격 속성과 가드 반전
+- 선행: [ADR-0022](/Decisions/ADR-0022-Editor기본focus재획득의편집형양보조건화) — 화면 안 focus 재획득 계약(무접촉) · [ADR-0068](/Decisions/ADR-0068-텍스트선택표면의자체ComposePopup채택) — 골격 공용화

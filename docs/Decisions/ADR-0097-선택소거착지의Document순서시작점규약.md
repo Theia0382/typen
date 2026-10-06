@@ -6,7 +6,7 @@
 | 결정일 | 2026-09-11 |
 | 이슈 | DOCUNOTE-268 |
 | 관련 모듈 | Text Editor, UI 조립 (Editor) |
-| 대체 | [ADR-0093](/Docs/Decisions/ADR-0093-파괴적페이지명령대상권위의선택인지표시페이지통일) 의 Consequences 중 "선택을 접은 뒤 커서가 장 경계에 남으면 대상은 다시 후행 장이다 — 그 상태에서는 캐럿이 실제로 그 장에 그려지므로 수용한다" 수용 항 **부분 대체** (파괴 대상 권위를 선택 인지 표시 장으로 통일한 Decision Outcome 은 유효하므로 ADR-0093 은 Accepted 로 남는다) |
+| 대체 | [ADR-0093](/Decisions/ADR-0093-파괴적페이지명령대상권위의선택인지표시페이지통일) 의 Consequences 중 "선택을 접은 뒤 커서가 장 경계에 남으면 대상은 다시 후행 장이다 — 그 상태에서는 캐럿이 실제로 그 장에 그려지므로 수용한다" 수용 항 **부분 대체** (파괴 대상 권위를 선택 인지 표시 장으로 통일한 Decision Outcome 은 유효하므로 ADR-0093 은 Accepted 로 남는다) |
 
 ## Context
 
@@ -48,14 +48,14 @@
 
 ## 근거 기록
 
-- Worklog: [DOCUNOTE-268 Iter03 Investigation-01](/Worklogs/2xx/26x/DOCUNOTE-268/Iter03-Investigation-01-탭전이권위드리프트와sweep오라클재설계조사) · [Iter03 Planning-01](/Worklogs/2xx/26x/DOCUNOTE-268/Iter03-Planning-01-Collapse착지시작점전환과삭제확인번호표기및sweep스크립트영속화설계와Stage분해)
+- Worklog: [DOCUNOTE-268 Iter03 Investigation-01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-268) · [Iter03 Planning-01](https://starpiecenet.atlassian.net/browse/DOCUNOTE-268)
 - 사용자 확정: D17 = B (2026-09-11)
 
 ## 후기 (2026-09-14)
 
 실기기 관측으로 텍스트 미해상 tap — 페이지 히트는 성립하되 텍스트로 해상되지 않는 지점(페이지 안 여백 띠·옆 회색)을 찍은 경우 — 의 부수 접힘이 이 착지 규약 밖에 있었음이 드러났다(접힘은 일어나되 커서가 선택 끝에 잔류해 파괴 대상이 하이라이트한 장의 후행 장으로 어긋남). 그 갈래를 같은 착지로 넓혔다 — 결정 불변. 이로써 접힌 뒤 커서가 장 경계에 남는 경우는 해상된 tap 이 경계에 놓은 캐럿뿐이라는 Consequences 마지막 항의 한정이 실제로 성립한다.
 
-Consequences 의 "chrome 발 접기가 커서를 옮기므로 캐럿 추종 스크롤이 발화할 수 있다 — 허용 여부는 별도 UX 결정" 항은 **허용으로 확정**됐다(2026-09-12 실기기 — 툴바 탭 전환·삭제 취소 뒤 캐럿이 선택 시작점 off=0 에 놓이고, 시작점이 가시라 추종 write 는 0 이며, 취소가 추가 이동을 만들지 않았다). 시작점이 비가시인 형상에서의 추종 발화 관측은 [ADR-0100](/Docs/Decisions/ADR-0100-미해상tap접기착지의추종마크제외와포인터배치정의역한정) 의 실기기 검증 항목으로 이월됐다. 미해상 tap 의 접기 착지도 같은 추종을 따르며 포인터 배치로 마크하지 않는다 — 그 결정의 소유자는 ADR-0100 이다.
+Consequences 의 "chrome 발 접기가 커서를 옮기므로 캐럿 추종 스크롤이 발화할 수 있다 — 허용 여부는 별도 UX 결정" 항은 **허용으로 확정**됐다(2026-09-12 실기기 — 툴바 탭 전환·삭제 취소 뒤 캐럿이 선택 시작점 off=0 에 놓이고, 시작점이 가시라 추종 write 는 0 이며, 취소가 추가 이동을 만들지 않았다). 시작점이 비가시인 형상에서의 추종 발화 관측은 [ADR-0100](/Decisions/ADR-0100-미해상tap접기착지의추종마크제외와포인터배치정의역한정) 의 실기기 검증 항목으로 이월됐다. 미해상 tap 의 접기 착지도 같은 추종을 따르며 포인터 배치로 마크하지 않는다 — 그 결정의 소유자는 ADR-0100 이다.
 
-- Worklog: [Iter04 Investigation](/Worklogs/2xx/26x/DOCUNOTE-268/Iter04-Investigation-01-페이지안여백tap미해상갈래착지우회조사) · [Iter04 Planning](/Worklogs/2xx/26x/DOCUNOTE-268/Iter04-Planning-01-미해상tap착지위임과추종마크제외설계와Stage분해)
+- Worklog: [Iter04 Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-268) · [Iter04 Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-268)
 - 사용자 확정: 처분 (a) — 미해상 tap 갈래의 착지를 같은 규약으로 확장 (2026-09-14)

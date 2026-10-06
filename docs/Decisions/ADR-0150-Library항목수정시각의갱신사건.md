@@ -44,4 +44,4 @@ Library 의 규정 문서는 이 값이 어떤 사건에서 바뀌는지를 규�
 
 ## 근거 기록
 
-- Worklog: [Investigation 통합](/Worklogs/2xx/23x/DOCUNOTE-233/Iter01-Investigation-05-무문서모듈Spec신설범위와설계결함통합) (결정 항목 D6, 사용자 확정 2026-09-25) · [앱 셸·Library·Export 조사](/Worklogs/2xx/23x/DOCUNOTE-233/Iter01-Investigation-03-앱셸LibraryExport현황과설계결함) · [Planning](/Worklogs/2xx/23x/DOCUNOTE-233/Iter01-Planning-01-무문서모듈Spec6종신설과문서KDoc정정계획)
+- Worklog: [Investigation 통합](https://starpiecenet.atlassian.net/browse/DOCUNOTE-233) (결정 항목 D6, 사용자 확정 2026-09-25) · [앱 셸·Library·Export 조사](https://starpiecenet.atlassian.net/browse/DOCUNOTE-233) · [Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-233)

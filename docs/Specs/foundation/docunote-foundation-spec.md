@@ -8,7 +8,7 @@
 | Status | Draft |
 | Scope | DI·로깅 기반 — Koin 컨테이너 기동, 인스턴스 수명(앱 프로세스 · 편집 스코프 · 조회마다 · ViewModel 저장소 소유자)의 배치, 편집 스코프와 앱 수명 코루틴 스코프의 계약, 이름 붙은 한정자, 로깅 포트와 그 Android 구현의 빌드별 출력, 계층별 로깅 수단의 현행 |
 | Bounded Context | DI·로깅 기반 (`di` · `domain/common/logging` · `presentation/logging`, 컨테이너를 기동하는 앱 클래스) — 어느 타입을 어느 구현으로 결선하는지의 목록은 DI 모듈 코드가 정본이다 |
-| Related | [UI 조립 Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec), [Library Spec](/Docs/Specs/library/docunote-library-spec), [Editor Spec](/Docs/Specs/editor/docunote-editor-spec), [Image Spec](/Docs/Specs/image/docunote-image-spec), [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec), [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec), [Export Spec](/Docs/Specs/export/docunote-export-spec), [사용자 설정 Spec](/Docs/Specs/preferences/docunote-preferences-spec) |
+| Related | [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec), [Library Spec](/Specs/library/docunote-library-spec), [Editor Spec](/Specs/editor/docunote-editor-spec), [Image Spec](/Specs/image/docunote-image-spec), [Renderer Spec](/Specs/renderer/docunote-renderer-spec), [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec), [Export Spec](/Specs/export/docunote-export-spec), [사용자 설정 Spec](/Specs/preferences/docunote-preferences-spec) |
 
 ---
 
@@ -21,7 +21,7 @@
   - **[위임]** — 정본을 타 문서로 넘기거나 참조 목록만 담는 절. 자체 규범을 갖지 않는다.
 - 절 번호는 개정 간 안정 유지한다. 재배열·번호 재사용 금지, 신설 절은 말미 추가. (코드 KDoc 의 무버전 인용 "foundation Spec §N" 이 성립하기 위한 전제)
 - 규칙 ID 는 접두 `FND-INV` 를 쓰며 본 문서의 이력 전체에서 전역 유일하다 — 폐기된 ID 도 재사용하지 않고, 의미가 바뀌면 새 ID 를 부여한다.
-- 타 모듈의 책임을 서술하지 않는다. 책임 분배의 정본은 [Overview](/Docs/Overview) §4.2 모듈 표이며, 본 문서는 자기 모듈의 의존 관계를 §2.2 Outbound 로만 표현한다.
+- 타 모듈의 책임을 서술하지 않는다. 책임 분배의 정본은 [Overview](/Overview) §4.2 모듈 표이며, 본 문서는 자기 모듈의 의존 관계를 §2.2 Outbound 로만 표현한다.
 - 코드 대응 앵커는 심볼 기반(`{경로.kt:심볼}`)으로 적고 라인 번호는 적지 않는다. 경로는 코드 저장소 루트 기준이다.
 - "single" · "scoped" · "factory" · "viewModel" 은 Koin 정의 종류를 뜻한다 — 각각 앱 프로세스당 하나 · 스코프 인스턴스당 하나 · 조회마다 새로 · ViewModel 저장소 소유자당 하나다. "앱 수명" 은 앱 프로세스 수명이다.
 
@@ -33,7 +33,7 @@
 
 ### 1.1 목적 [계약]
 
-앱의 객체 그래프를 조립하는 배선과, 모듈 코드가 Android 에 묶이지 않고 로그를 남기게 하는 로깅 추상을 제공한다. 배선은 Koin 모듈로 선언하며([ADR-0008](/Docs/Decisions/ADR-0008-KoinDI채택)), 각 인스턴스를 얼마나 오래 둘지를 정의 종류(single · scoped · factory · viewModel)로 정한다.
+앱의 객체 그래프를 조립하는 배선과, 모듈 코드가 Android 에 묶이지 않고 로그를 남기게 하는 로깅 추상을 제공한다. 배선은 Koin 모듈로 선언하며([ADR-0008](/Decisions/ADR-0008-KoinDI채택)), 각 인스턴스를 얼마나 오래 둘지를 정의 종류(single · scoped · factory · viewModel)로 정한다.
 
 이 문서는 그 수명 배치의 현행(§4), 모듈 밖 코드가 기대는 두 스코프 — 편집 화면 동안 사는 편집 스코프와 프로세스 동안 사는 앱 수명 코루틴 스코프 — 의 계약(§3), 이름 붙은 한정자(§2.3), 로깅 포트와 그 Android 구현의 빌드별 출력 · 계층별 로깅 수단(§5)을 규정한다.
 
@@ -48,14 +48,14 @@
 | 대상 | 정본 |
 |---|---|
 | 어느 타입을 어느 구현으로 · 어떤 인자로 결선하는가 (배선 목록) | DI 모듈 코드(§8) — 이 문서는 목록을 복제하지 않는다 |
-| 편집 스코프를 얻고 닫는 합성 절차 · 편집 ViewModel 획득 · 세션 주입과 재-layout 채택 | [UI 조립 Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) §9.3 · §9.4 |
-| 편집 스코프 묶음의 문서가 재-layout 산출이어야 하는 이유 | [Overview](/Docs/Overview) §5.2 렌더·install 대상 문서 산출 행 |
-| 앱 수명 스코프에서 도는 편집 쪽 작업 — 일시 정지 즉시 저장 · 사용자 개시 수동 저장 · 복구 스냅샷 폐기 | [UI 조립 Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) §9.2 · §9.5 · [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §21.6 |
-| 앱 수명 스코프에서 도는 Library 작업 — 초기 로드 · 썸네일 생성 · 뷰포트 앵커 영속 | [Library Spec](/Docs/Specs/library/docunote-library-spec) §5.4 · §6.2 · §6.3 · §10.3 · §15.3 |
-| 앱 수명 스코프에서 도는 사용자 설정 작업 — 관찰 공유 · 기록 · DataStore 실행 | [사용자 설정 Spec](/Docs/Specs/preferences/docunote-preferences-spec) §6 · §5.2 |
-| 미디어 바이트 저장소의 보유 · 회수 정책 | [Image Spec](/Docs/Specs/image/docunote-image-spec) §3.1 |
-| Paint 풀의 측정 · 래스터 역할과 폰트 해석기 | [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §9.1 · §9.2 |
-| 로그 작성 요령 — 레벨 · 예외 로깅 · 프레임 경로 로깅 금지 · DEBUG 가드 | [에러 처리 가이드](/Docs/Guidelines/에러처리가이드) §6 |
+| 편집 스코프를 얻고 닫는 합성 절차 · 편집 ViewModel 획득 · 세션 주입과 재-layout 채택 | [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §9.3 · §9.4 |
+| 편집 스코프 묶음의 문서가 재-layout 산출이어야 하는 이유 | [Overview](/Overview) §5.2 렌더·install 대상 문서 산출 행 |
+| 앱 수명 스코프에서 도는 편집 쪽 작업 — 일시 정지 즉시 저장 · 사용자 개시 수동 저장 · 복구 스냅샷 폐기 | [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §9.2 · §9.5 · [Editor Spec](/Specs/editor/docunote-editor-spec) §21.6 |
+| 앱 수명 스코프에서 도는 Library 작업 — 초기 로드 · 썸네일 생성 · 뷰포트 앵커 영속 | [Library Spec](/Specs/library/docunote-library-spec) §5.4 · §6.2 · §6.3 · §10.3 · §15.3 |
+| 앱 수명 스코프에서 도는 사용자 설정 작업 — 관찰 공유 · 기록 · DataStore 실행 | [사용자 설정 Spec](/Specs/preferences/docunote-preferences-spec) §6 · §5.2 |
+| 미디어 바이트 저장소의 보유 · 회수 정책 | [Image Spec](/Specs/image/docunote-image-spec) §3.1 |
+| Paint 풀의 측정 · 래스터 역할과 폰트 해석기 | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §9.1 · §9.2 |
+| 로그 작성 요령 — 레벨 · 예외 로깅 · 프레임 경로 로깅 금지 · DEBUG 가드 | [에러 처리 가이드](/Guidelines/에러처리가이드) §6 |
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule` · `app/src/main/java/com/starpiece/docunote/di/DomainModule.kt:domainModule` · `app/src/main/java/com/starpiece/docunote/di/PresentationModule.kt:presentationModule` · `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt:viewModelModule`
 
@@ -114,7 +114,7 @@ sequenceDiagram
 | DI 모듈 `dataModule` · `domainModule` · `presentationModule` · `viewModelModule` | 앱 클래스가 컨테이너 시작 때 네 모듈을 한 번 등록한다(§3 FND-INV2) — 모듈별 배치는 §4.1 | `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule` · `app/src/main/java/com/starpiece/docunote/di/DomainModule.kt:domainModule` · `app/src/main/java/com/starpiece/docunote/di/PresentationModule.kt:presentationModule` · `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt:viewModelModule` |
 | 이름 붙은 한정자 7종과 편집 스코프 한정자 | §2.3 | `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule` · `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt:MEASUREMENT_PAINT_POOL` · `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt:RASTER_PAINT_POOL` |
 
-소비자 — 로깅 포트: 레이아웃 엔진 · 편집 엔진 구현, 편집 ViewModel, 자동 저장 재료와 오케스트레이터, 최근 사용 색 보유자, 뷰포트 앵커 보유자(§5.3). 세대 식별 키: 편집 엔진 · 레이아웃 엔진 구현, 콘텐츠 캔버스, 편집 진입 호스트. 편집 스코프 한정자 · 공유 의존 묶음: 편집 진입 호스트와 Editor 화면([UI 조립 Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) §9.3 · §10.1).
+소비자 — 로깅 포트: 레이아웃 엔진 · 편집 엔진 구현, 편집 ViewModel, 자동 저장 재료와 오케스트레이터, 최근 사용 색 보유자, 뷰포트 앵커 보유자(§5.3). 세대 식별 키: 편집 엔진 · 레이아웃 엔진 구현, 콘텐츠 캔버스, 편집 진입 호스트. 편집 스코프 한정자 · 공유 의존 묶음: 편집 진입 호스트와 Editor 화면([UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §9.3 · §10.1).
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:LayoutEngineImpl` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:EditorEngineImpl` · `app/src/main/java/com/starpiece/docunote/application/preferences/RecentColorController.kt:RecentColorController` · `app/src/main/java/com/starpiece/docunote/application/library/ViewportAnchorController.kt:ViewportAnchorController` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorContent` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen`
 
@@ -124,14 +124,14 @@ DI 모듈은 배선 대상인 거의 모든 모듈의 구현 클래스를 참조
 
 | 의존 API | 소유 모듈 (Spec) | 코드 대응 |
 |---|---|---|
-| 문서 재-layout `layoutDocument` — 공유 의존 묶음 조립이 로드 문서를 스코프 LayoutEngine 으로 재-layout 한다 | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §13.5 | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:layoutDocument` |
-| density → DPI 등식 `densityToDpi` — 묶음 조립이 화면 밀도에서 래스터 DPI 를 산출한다 | [Overview](/Docs/Overview) §5.2 | `app/src/main/java/com/starpiece/docunote/domain/layout/DpiConstants.kt:densityToDpi` |
-| Paint 풀 `PaintPool.measurement` · `PaintPool.raster` · 폰트 해석기 `FontResolver` | [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §9.1 · §9.2 | `app/src/main/java/com/starpiece/docunote/presentation/layout/PaintPool.kt:measurement` · `app/src/main/java/com/starpiece/docunote/presentation/layout/PaintPool.kt:raster` · `app/src/main/java/com/starpiece/docunote/presentation/layout/FontResolver.kt:FontResolver` |
-| 재-layout 채택 `adoptRelayout` · 편집 엔진의 LayoutEngine 재바인딩 `rebindLayoutEngine` — 편집 스코프보다 오래 사는 편집 ViewModel 이 새 묶음과 세대를 맞추는 표면 | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) · [UI 조립 Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) §9.4 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:adoptRelayout` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:rebindLayoutEngine` |
-| 미디어 바이트 저장소 `MediaBytesStore` — 상태 보유 single(§4.1) | [Image Spec](/Docs/Specs/image/docunote-image-spec) §3.1 | `app/src/main/java/com/starpiece/docunote/data/image/MediaBytesStore.kt:MediaBytesStore` |
-| 이미지 비트맵 캐시 `ImageBitmapCache` · 썸네일 메모리 캐시 `ThumbnailCache` — 상태 보유 single(§4.1) | [Image Spec](/Docs/Specs/image/docunote-image-spec) §5.3 · [Library Spec](/Docs/Specs/library/docunote-library-spec) §6.6 | `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache` · `app/src/main/java/com/starpiece/docunote/data/library/thumbnail/ThumbnailCache.kt:ThumbnailCache` |
-| 최근 사용 색 보유자 `RecentColorController` · 사용자 설정 DataStore(생성 함수 `createUserPreferencesDataStore`) — 상태 보유 single(§4.1) | [사용자 설정 Spec](/Docs/Specs/preferences/docunote-preferences-spec) §6 · §5 | `app/src/main/java/com/starpiece/docunote/application/preferences/RecentColorController.kt:RecentColorController` · `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesDataStore.kt:createUserPreferencesDataStore` |
-| 뷰포트 앵커 보유자 `ViewportAnchorController` — 상태 보유 single(§4.1) | [Library Spec](/Docs/Specs/library/docunote-library-spec) §15.3 | `app/src/main/java/com/starpiece/docunote/application/library/ViewportAnchorController.kt:ViewportAnchorController` |
+| 문서 재-layout `layoutDocument` — 공유 의존 묶음 조립이 로드 문서를 스코프 LayoutEngine 으로 재-layout 한다 | [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §13.5 | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:layoutDocument` |
+| density → DPI 등식 `densityToDpi` — 묶음 조립이 화면 밀도에서 래스터 DPI 를 산출한다 | [Overview](/Overview) §5.2 | `app/src/main/java/com/starpiece/docunote/domain/layout/DpiConstants.kt:densityToDpi` |
+| Paint 풀 `PaintPool.measurement` · `PaintPool.raster` · 폰트 해석기 `FontResolver` | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §9.1 · §9.2 | `app/src/main/java/com/starpiece/docunote/presentation/layout/PaintPool.kt:measurement` · `app/src/main/java/com/starpiece/docunote/presentation/layout/PaintPool.kt:raster` · `app/src/main/java/com/starpiece/docunote/presentation/layout/FontResolver.kt:FontResolver` |
+| 재-layout 채택 `adoptRelayout` · 편집 엔진의 LayoutEngine 재바인딩 `rebindLayoutEngine` — 편집 스코프보다 오래 사는 편집 ViewModel 이 새 묶음과 세대를 맞추는 표면 | [Editor Spec](/Specs/editor/docunote-editor-spec) · [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §9.4 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:adoptRelayout` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:rebindLayoutEngine` |
+| 미디어 바이트 저장소 `MediaBytesStore` — 상태 보유 single(§4.1) | [Image Spec](/Specs/image/docunote-image-spec) §3.1 | `app/src/main/java/com/starpiece/docunote/data/image/MediaBytesStore.kt:MediaBytesStore` |
+| 이미지 비트맵 캐시 `ImageBitmapCache` · 썸네일 메모리 캐시 `ThumbnailCache` — 상태 보유 single(§4.1) | [Image Spec](/Specs/image/docunote-image-spec) §5.3 · [Library Spec](/Specs/library/docunote-library-spec) §6.6 | `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache` · `app/src/main/java/com/starpiece/docunote/data/library/thumbnail/ThumbnailCache.kt:ThumbnailCache` |
+| 최근 사용 색 보유자 `RecentColorController` · 사용자 설정 DataStore(생성 함수 `createUserPreferencesDataStore`) — 상태 보유 single(§4.1) | [사용자 설정 Spec](/Specs/preferences/docunote-preferences-spec) §6 · §5 | `app/src/main/java/com/starpiece/docunote/application/preferences/RecentColorController.kt:RecentColorController` · `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesDataStore.kt:createUserPreferencesDataStore` |
+| 뷰포트 앵커 보유자 `ViewportAnchorController` — 상태 보유 single(§4.1) | [Library Spec](/Specs/library/docunote-library-spec) §15.3 | `app/src/main/java/com/starpiece/docunote/application/library/ViewportAnchorController.kt:ViewportAnchorController` |
 
 ### 2.3 이름 붙은 한정자 [계약]
 
@@ -159,10 +159,10 @@ DI 모듈은 배선 대상인 거의 모든 모듈의 구현 클래스를 참조
 | ID | 규칙 | 코드 대응 |
 |---|---|---|
 | FND-INV1 | **배선은 DI 모듈에만 있고, domain · data · application 코드는 Koin 을 모른다.** 세 계층의 클래스는 협력자를 생성자 인자로 받으며 Koin 을 import 하지 않는다 — data 가 쓰는 앱 수명 스코프 · 캐시 디렉터리 · Json 설정 · 라이브러리 디렉터리 공급 함수도 DI 모듈이 인자로 넘긴다. domain 은 Android 프레임워크도 import 하지 않는다 — 다만 좌표 검증의 최대 EMU 검사가 디버그 빌드에서만 돌도록 앱의 빌드 설정 클래스(BuildConfig)를 참조해, domain 이 빌드가 생성하는 클래스에 컴파일 의존하는 곳이 하나 있다 | `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:LocalLibraryRepository` · `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateValidator.kt:requireValidEMU` |
-| FND-INV2 | **컨테이너는 앱 프로세스가 시작될 때 앱 클래스가 한 번, 모듈 4개로 시작한다.** 인스턴스는 처음 조회될 때 만들어지고(미리 만드는 정의는 없다), 모듈 사이 참조도 조회 시점에 해석되므로 등록 순서와 무관하다. 정의가 빠진 의존은 컴파일이 아니라 그 의존을 처음 조회하는 실행 시점에 실패한다([ADR-0008](/Docs/Decisions/ADR-0008-KoinDI채택)). 네 모듈을 실어 공유 의존 묶음과 편집 ViewModel 을 실제로 조립해 보는 테스트는 있으나, 모든 정의의 해석을 한 번에 검사하는 테스트는 없다 | `app/src/main/java/com/starpiece/docunote/DocunoteApplication.kt:onCreate` · `app/src/test/java/com/starpiece/docunote/di/EditorScopeRelayoutAdoptionGuardTest.kt:editorScopeAdoptsRelaidDocumentAsViewModelInitialDocument` · `app/src/test/java/com/starpiece/docunote/di/CrossMediaLayoutChainGuardTest.kt:screenPdfThumbnailChainsAgreeOnLineBoundaries` |
-| FND-INV3 | **편집 스코프는 편집 콘텐츠 composition 동안 산다.** 한정자는 `editor` 이고 스코프 id 는 얻는 쪽이 정한다(편집 진입 호스트는 `editor-` 뒤에 항목 id). 스코프가 소유하는 정의는 공유 의존 묶음 하나(scoped)이며, 스코프 인스턴스마다 처음 조회에서 만든 묶음 하나를 보관한다 — 같은 스코프에서 다른 문서를 인자로 다시 조회해도 처음 묶음이 돌아온다. 묶음 조립은 그 시점의 화면 밀도로 래스터 DPI 를 산출하고, 협력자를 factory 정의에서 한 번씩 얻어(가시 영역 계산 · 입력 좌표 해석을 겸하는 인스턴스 하나만 직접 만든다) 묶음에 담으므로 협력자의 수명은 묶음과 같다 — 협력자가 참조하는 앱 수명 single(폰트 해석기 · 이미지 비트맵 캐시 · 미디어 바이트 저장소 · 로깅 포트 구현)만 스코프와 무관하게 공유된다. 편집 진입 호스트는 composition 을 떠날 때 스코프를 닫는다 — Activity 재생성으로 composition 이 새로 설 때도 닫힌다. 닫힌 스코프는 컨테이너의 스코프 목록에서 빠지므로 같은 id 로 다시 얻으면 새 스코프와 새 묶음이 만들어진다. 같은 id 로 스코프를 얻는 두 편집 콘텐츠가 함께 합성되어 있으면 둘은 같은 스코프 인스턴스와 묶음을 공유하고, 먼저 떠나는 쪽이 그 스코프를 닫는다. 합성 절차는 [UI 조립 Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) §9.3 | `app/src/main/java/com/starpiece/docunote/di/EditorScope.kt:EDITOR_SCOPE_QUALIFIER` · `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt:viewModelModule` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorContent` |
-| FND-INV4 | **편집 ViewModel 은 편집 스코프보다 오래 산다.** 편집 · 손글씨 · 도형 · 이미지 ViewModel 은 viewModel 정의로 등록되어 합성 자리의 ViewModel 저장소 소유자(백 스택 항목)당 하나이며 편집 스코프에 속하지 않는다. 편집 엔진(Undo 이력 보유)은 편집 ViewModel 을 만들 때 그 묶음의 LayoutEngine 으로 한 번 조립되어 ViewModel 과 같이 산다. 그래서 Activity 재생성처럼 composition 만 새로 서면 같은 ViewModel 이 새 스코프의 새 묶음을 만나며, 편집 ViewModel 은 새 묶음의 재-layout 문서와 LayoutEngine 을 채택하고 편집 엔진의 LayoutEngine 참조를 그 엔진으로 재바인딩한다([ADR-0066](/Docs/Decisions/ADR-0066-편집엔진LayoutEngine참조의재생성시재바인딩), 절차는 [UI 조립 Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) §9.4). 이미지 ViewModel 은 생성 때 받은 화면 DPI 를 값으로 보유해 재생성 뒤에도 그 값을 쓴다([UI 조립 Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) §16.3) | `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt:viewModelModule` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:adoptRelayout` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:rebindLayoutEngine` · `app/src/test/java/com/starpiece/docunote/di/EditorEngineRebindWiringSourceGateTest.kt:adoptRelayoutCallsRebindLayoutEngineBeforeSetDocument` |
-| FND-INV5 | **앱 수명 코루틴 스코프는 취소되지 않고 예외 처리기가 없다.** 한정자 `applicationScope` 의 single 로 SupervisorJob + IO 디스패처다. 앱 코드에 이 스코프를 취소하는 곳이 없어 프로세스와 함께 끝나며, 화면 · ViewModel 의 수명과 무관하게 띄운 작업이 완주한다. 한 자식의 실패가 형제를 취소하지는 않지만, 예외 처리기가 없으므로 자식에서 새는 예외는 앱을 종료시킨다 — 이 스코프에 작업을 띄우는 자리가 예외를 흡수해야 한다([ADR-0050](/Docs/Decisions/ADR-0050-사용자개시저장의장수명scope실행계약)). 띄우는 자리는 Library 저장소의 초기 로드 · 썸네일 생성, 편집 진입 호스트의 일시 정지 즉시 저장 · 사용자 개시 수동 저장 · 복구 스냅샷 폐기, 최근 사용 색 보유자의 관찰 공유 · 기록, 뷰포트 앵커 보유자의 영속 시도, 사용자 설정 DataStore 의 실행이다. 사용자 개시 수동 저장과 복구 스냅샷 폐기는 작업 전체를 예외 흡수로 감싸고, 일시 정지 즉시 저장은 감싸지 않은 채 저장 오케스트레이터가 저장소 호출의 예외를 흡수하는 데 기댄다. 최근 사용 색 보유자는 기록 예외를 흡수하고 관찰 실패를 빈 목록으로 대체하며, 사용자 설정 DataStore 의 읽기 · 쓰기 실패는 그 관찰 · 기록으로 전파되어 보유자가 흡수한다([사용자 설정 Spec](/Docs/Specs/preferences/docunote-preferences-spec) §6 · §5.3). 뷰포트 앵커 보유자는 영속 시도의 취소 외 예외를 흡수해 로깅 포트로 남긴다([Library Spec](/Docs/Specs/library/docunote-library-spec) §15.3). Library 작업의 흡수는 [Library Spec](/Docs/Specs/library/docunote-library-spec) §6.3 · §10.4 | `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:initJob` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:launchThumbnailGeneration` · `app/src/main/java/com/starpiece/docunote/application/library/ViewportAnchorController.kt:record` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/AutoSaveEffect.kt:AutoSaveEffect` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:onManualSave` · `app/src/main/java/com/starpiece/docunote/application/preferences/RecentColorController.kt:recentColors` · `app/src/main/java/com/starpiece/docunote/application/preferences/RecentColorController.kt:record` · `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesDataStore.kt:createUserPreferencesDataStore` |
+| FND-INV2 | **컨테이너는 앱 프로세스가 시작될 때 앱 클래스가 한 번, 모듈 4개로 시작한다.** 인스턴스는 처음 조회될 때 만들어지고(미리 만드는 정의는 없다), 모듈 사이 참조도 조회 시점에 해석되므로 등록 순서와 무관하다. 정의가 빠진 의존은 컴파일이 아니라 그 의존을 처음 조회하는 실행 시점에 실패한다([ADR-0008](/Decisions/ADR-0008-KoinDI채택)). 네 모듈을 실어 공유 의존 묶음과 편집 ViewModel 을 실제로 조립해 보는 테스트는 있으나, 모든 정의의 해석을 한 번에 검사하는 테스트는 없다 | `app/src/main/java/com/starpiece/docunote/DocunoteApplication.kt:onCreate` · `app/src/test/java/com/starpiece/docunote/di/EditorScopeRelayoutAdoptionGuardTest.kt:editorScopeAdoptsRelaidDocumentAsViewModelInitialDocument` · `app/src/test/java/com/starpiece/docunote/di/CrossMediaLayoutChainGuardTest.kt:screenPdfThumbnailChainsAgreeOnLineBoundaries` |
+| FND-INV3 | **편집 스코프는 편집 콘텐츠 composition 동안 산다.** 한정자는 `editor` 이고 스코프 id 는 얻는 쪽이 정한다(편집 진입 호스트는 `editor-` 뒤에 항목 id). 스코프가 소유하는 정의는 공유 의존 묶음 하나(scoped)이며, 스코프 인스턴스마다 처음 조회에서 만든 묶음 하나를 보관한다 — 같은 스코프에서 다른 문서를 인자로 다시 조회해도 처음 묶음이 돌아온다. 묶음 조립은 그 시점의 화면 밀도로 래스터 DPI 를 산출하고, 협력자를 factory 정의에서 한 번씩 얻어(가시 영역 계산 · 입력 좌표 해석을 겸하는 인스턴스 하나만 직접 만든다) 묶음에 담으므로 협력자의 수명은 묶음과 같다 — 협력자가 참조하는 앱 수명 single(폰트 해석기 · 이미지 비트맵 캐시 · 미디어 바이트 저장소 · 로깅 포트 구현)만 스코프와 무관하게 공유된다. 편집 진입 호스트는 composition 을 떠날 때 스코프를 닫는다 — Activity 재생성으로 composition 이 새로 설 때도 닫힌다. 닫힌 스코프는 컨테이너의 스코프 목록에서 빠지므로 같은 id 로 다시 얻으면 새 스코프와 새 묶음이 만들어진다. 같은 id 로 스코프를 얻는 두 편집 콘텐츠가 함께 합성되어 있으면 둘은 같은 스코프 인스턴스와 묶음을 공유하고, 먼저 떠나는 쪽이 그 스코프를 닫는다. 합성 절차는 [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §9.3 | `app/src/main/java/com/starpiece/docunote/di/EditorScope.kt:EDITOR_SCOPE_QUALIFIER` · `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt:viewModelModule` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorContent` |
+| FND-INV4 | **편집 ViewModel 은 편집 스코프보다 오래 산다.** 편집 · 손글씨 · 도형 · 이미지 ViewModel 은 viewModel 정의로 등록되어 합성 자리의 ViewModel 저장소 소유자(백 스택 항목)당 하나이며 편집 스코프에 속하지 않는다. 편집 엔진(Undo 이력 보유)은 편집 ViewModel 을 만들 때 그 묶음의 LayoutEngine 으로 한 번 조립되어 ViewModel 과 같이 산다. 그래서 Activity 재생성처럼 composition 만 새로 서면 같은 ViewModel 이 새 스코프의 새 묶음을 만나며, 편집 ViewModel 은 새 묶음의 재-layout 문서와 LayoutEngine 을 채택하고 편집 엔진의 LayoutEngine 참조를 그 엔진으로 재바인딩한다([ADR-0066](/Decisions/ADR-0066-편집엔진LayoutEngine참조의재생성시재바인딩), 절차는 [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §9.4). 이미지 ViewModel 은 생성 때 받은 화면 DPI 를 값으로 보유해 재생성 뒤에도 그 값을 쓴다([UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §16.3) | `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt:viewModelModule` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:adoptRelayout` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:rebindLayoutEngine` · `app/src/test/java/com/starpiece/docunote/di/EditorEngineRebindWiringSourceGateTest.kt:adoptRelayoutCallsRebindLayoutEngineBeforeSetDocument` |
+| FND-INV5 | **앱 수명 코루틴 스코프는 취소되지 않고 예외 처리기가 없다.** 한정자 `applicationScope` 의 single 로 SupervisorJob + IO 디스패처다. 앱 코드에 이 스코프를 취소하는 곳이 없어 프로세스와 함께 끝나며, 화면 · ViewModel 의 수명과 무관하게 띄운 작업이 완주한다. 한 자식의 실패가 형제를 취소하지는 않지만, 예외 처리기가 없으므로 자식에서 새는 예외는 앱을 종료시킨다 — 이 스코프에 작업을 띄우는 자리가 예외를 흡수해야 한다([ADR-0050](/Decisions/ADR-0050-사용자개시저장의장수명scope실행계약)). 띄우는 자리는 Library 저장소의 초기 로드 · 썸네일 생성, 편집 진입 호스트의 일시 정지 즉시 저장 · 사용자 개시 수동 저장 · 복구 스냅샷 폐기, 최근 사용 색 보유자의 관찰 공유 · 기록, 뷰포트 앵커 보유자의 영속 시도, 사용자 설정 DataStore 의 실행이다. 사용자 개시 수동 저장과 복구 스냅샷 폐기는 작업 전체를 예외 흡수로 감싸고, 일시 정지 즉시 저장은 감싸지 않은 채 저장 오케스트레이터가 저장소 호출의 예외를 흡수하는 데 기댄다. 최근 사용 색 보유자는 기록 예외를 흡수하고 관찰 실패를 빈 목록으로 대체하며, 사용자 설정 DataStore 의 읽기 · 쓰기 실패는 그 관찰 · 기록으로 전파되어 보유자가 흡수한다([사용자 설정 Spec](/Specs/preferences/docunote-preferences-spec) §6 · §5.3). 뷰포트 앵커 보유자는 영속 시도의 취소 외 예외를 흡수해 로깅 포트로 남긴다([Library Spec](/Specs/library/docunote-library-spec) §15.3). Library 작업의 흡수는 [Library Spec](/Specs/library/docunote-library-spec) §6.3 · §10.4 | `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:initJob` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:launchThumbnailGeneration` · `app/src/main/java/com/starpiece/docunote/application/library/ViewportAnchorController.kt:record` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/AutoSaveEffect.kt:AutoSaveEffect` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:onManualSave` · `app/src/main/java/com/starpiece/docunote/application/preferences/RecentColorController.kt:recentColors` · `app/src/main/java/com/starpiece/docunote/application/preferences/RecentColorController.kt:record` · `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesDataStore.kt:createUserPreferencesDataStore` |
 | FND-INV6 | **domain 의 로그 발신자는 로깅 포트만 안다.** domain 클래스는 로깅 포트를 생성자로 받고 기본값은 무동작 구현이다 — 실 구현을 넘기는 것은 DI 결선뿐이며, 포트의 Android 구현은 Presentation 에 있고 `domainModule` 이 앱 수명 single 로 결선한다. 화면 조립의 레이아웃 엔진 결선이 실 구현을 넘기는지는 소스 게이트가 지킨다 | `app/src/main/java/com/starpiece/docunote/domain/common/logging/Logger.kt:Logger` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:LayoutEngineImpl` · `app/src/main/java/com/starpiece/docunote/di/DomainModule.kt:domainModule` · `app/src/test/java/com/starpiece/docunote/di/LayoutEngineLoggerWiringSourceGateTest.kt:layoutEngineFactoryIsWiredToTheLoggerSsot` |
 
 **Presentation 의 의존 획득**: Presentation 코드는 생성자 주입을 받지 않는 Composable 이라 컨테이너에서 직접 얻는다. 전역 컨텍스트 조회(`GlobalContext.get()`)는 내비게이션 호스트(Library 저장소) · Library 화면(Library 저장소 · 썸네일 메모리 캐시) · 편집 진입 호스트(Library 저장소 · 문서 저장소 · 복구 스냅샷 저장소 · 저장 실패 저장소 · 뷰포트 앵커 보유자 · 앱 수명 스코프 · PDF 출력 포트 · 최근 사용 색 보유자, 그리고 편집 스코프 얻기) 세 곳이 쓰고, ViewModel 은 `koinViewModel` 로 얻는다(편집 진입 호스트의 편집 ViewModel, Editor 화면의 손글씨 · 도형 · 이미지 ViewModel). Composition 주입 함수와 내비게이션 전용 ViewModel 획득 함수는 쓰지 않는다.
@@ -187,7 +187,7 @@ DI 모듈은 배선 대상인 거의 모든 모듈의 구현 클래스를 참조
 |---|---|---|
 | `dataModule` | 파일 연산 · 문서 직렬화기 · 문서 저장소 · Library 저장소와 그 저장소들(인덱스 · 저장 실패 마커 · 복구 사이드카 · 뷰포트 앵커 사이드카 · 썸네일 메모리 캐시 · 기본 표시명 생성기) · 미디어 바이트 저장소 · Json 3벌 · 앱 수명 스코프 · 캐시 디렉터리 · 사용자 설정 DataStore · 최근 사용 색 저장소 포트 | 전부 single. 구체 타입과 포트 타입이 같은 인스턴스를 가리키도록 별칭 정의를 함께 둔다(파일 연산 · 직렬화기 · 미디어 바이트 저장소) — 포트에 없는 구체 전용 API 가 필요한 소비자는 구체 타입으로 얻는다 |
 | `domainModule` | 로깅 포트 ← Android 구현 | single |
-| `presentationModule` | PDF · 썸네일 격리 스택 팩토리와 PDF 출력 포트 · 썸네일 생성기 구현 | 전부 single — 호출마다 스택을 새로 조립하므로 상태가 없다([Export Spec](/Docs/Specs/export/docunote-export-spec) §3) |
+| `presentationModule` | PDF · 썸네일 격리 스택 팩토리와 PDF 출력 포트 · 썸네일 생성기 구현 | 전부 single — 호출마다 스택을 새로 조립하므로 상태가 없다([Export Spec](/Specs/export/docunote-export-spec) §3) |
 | `viewModelModule` | 폰트 해석기 · 이미지 비트맵 캐시 · 최근 사용 색 보유자 · 뷰포트 앵커 보유자 | single |
 | | 측정 · 래스터 Paint 풀 · 텍스트 측정 · 줄바꿈 · 위치 계산 · LayoutEngine · 텍스트 · 배경 · 손글씨 · 도형 · 이미지 렌더러 · 도형 · 이미지 엔진 · 페이지 렌더러 · 렌더 파이프라인 · 편집 엔진 | factory — 공유 의존 묶음 조립과 ViewModel 생성이 한 번씩 부른다. PDF · 썸네일 스택은 이 정의를 거치지 않고 팩토리가 직접 조립한다 |
 | | 공유 의존 묶음 | scoped (편집 스코프 `editor`) |
@@ -197,21 +197,21 @@ DI 모듈은 배선 대상인 거의 모든 모듈의 구현 클래스를 참조
 
 | 인스턴스 | 보유 상태 | 크기 한계 | 코드 대응 |
 |---|---|---|---|
-| 미디어 바이트 저장소 | 이미지 참조 키 → 원본 바이트 | **없다.** 로드 · 삽입(이미지 배치 준비)될 때마다 등록된다. 생산 코드가 부르는 제거는 배치 취소 · 교체 · 편집 화면 이탈의 등록 철회(`discardBytes` → `removeBytes` — 문서에 한 번도 들어가지 않은 키만)뿐이고 `clear` 는 부르지 않아, 문서에 들어간 바이트는 프로세스 동안 쌓인다 — 보유 · 회수 정책은 [Image Spec](/Docs/Specs/image/docunote-image-spec) §3.1 소관 | `app/src/main/java/com/starpiece/docunote/data/image/MediaBytesStore.kt:MediaBytesStore` · `app/src/main/java/com/starpiece/docunote/data/image/MediaBytesStore.kt:discardBytes` · `app/src/main/java/com/starpiece/docunote/data/image/MediaBytesStore.kt:removeBytes` · `app/src/main/java/com/starpiece/docunote/data/image/MediaBytesStore.kt:clear` |
+| 미디어 바이트 저장소 | 이미지 참조 키 → 원본 바이트 | **없다.** 로드 · 삽입(이미지 배치 준비)될 때마다 등록된다. 생산 코드가 부르는 제거는 배치 취소 · 교체 · 편집 화면 이탈의 등록 철회(`discardBytes` → `removeBytes` — 문서에 한 번도 들어가지 않은 키만)뿐이고 `clear` 는 부르지 않아, 문서에 들어간 바이트는 프로세스 동안 쌓인다 — 보유 · 회수 정책은 [Image Spec](/Specs/image/docunote-image-spec) §3.1 소관 | `app/src/main/java/com/starpiece/docunote/data/image/MediaBytesStore.kt:MediaBytesStore` · `app/src/main/java/com/starpiece/docunote/data/image/MediaBytesStore.kt:discardBytes` · `app/src/main/java/com/starpiece/docunote/data/image/MediaBytesStore.kt:removeBytes` · `app/src/main/java/com/starpiece/docunote/data/image/MediaBytesStore.kt:clear` |
 | 이미지 비트맵 캐시 | 디코딩된 비트맵(LRU) | 비트맵 바이트 합 50MB | `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:MAX_CACHE_SIZE_BYTES` |
 | 썸네일 메모리 캐시 | 카드 썸네일 비트맵(LRU) | 32 항목 | `app/src/main/java/com/starpiece/docunote/data/library/thumbnail/ThumbnailCache.kt:DEFAULT_MAX_ENTRIES` |
 | 폰트 해석기 | 내장 폰트 패밀리(처음 쓸 때 한 번 빌드) | 내장 폰트 자산 집합으로 고정 | `app/src/main/java/com/starpiece/docunote/presentation/layout/FontResolver.kt:FontResolver` |
-| Library 저장소 | 항목 목록 · 항목별 진행 중 썸네일 작업 | 항목 목록은 라이브러리 문서 수, 작업은 끝나면 제거된다([Library Spec](/Docs/Specs/library/docunote-library-spec) §6.2) | `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:thumbnailJobs` |
-| 최근 사용 색 보유자 | 최근 사용 색 목록을 담은 관찰 상태 흐름 | 최대 6개 — 목록 상한([사용자 설정 Spec](/Docs/Specs/preferences/docunote-preferences-spec) §4) | `app/src/main/java/com/starpiece/docunote/application/preferences/RecentColorController.kt:recentColors` · `app/src/main/java/com/starpiece/docunote/domain/preferences/RecentColorPolicy.kt:CAPACITY` |
-| 뷰포트 앵커 보유자 | 영속 시도가 끝나지 않은 항목별 앵커 목표(기록 또는 지움)를 담은 영속 대기 맵 | 진행 중인 기록 수 — 영속 시도가 끝나면(성공 · 흡수된 실패 모두) 그 시도가 반영한 목표가 아직 최신일 때 항목이 빠진다([Library Spec](/Docs/Specs/library/docunote-library-spec) §15.3) | `app/src/main/java/com/starpiece/docunote/application/library/ViewportAnchorController.kt:pending` |
+| Library 저장소 | 항목 목록 · 항목별 진행 중 썸네일 작업 | 항목 목록은 라이브러리 문서 수, 작업은 끝나면 제거된다([Library Spec](/Specs/library/docunote-library-spec) §6.2) | `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:thumbnailJobs` |
+| 최근 사용 색 보유자 | 최근 사용 색 목록을 담은 관찰 상태 흐름 | 최대 6개 — 목록 상한([사용자 설정 Spec](/Specs/preferences/docunote-preferences-spec) §4) | `app/src/main/java/com/starpiece/docunote/application/preferences/RecentColorController.kt:recentColors` · `app/src/main/java/com/starpiece/docunote/domain/preferences/RecentColorPolicy.kt:CAPACITY` |
+| 뷰포트 앵커 보유자 | 영속 시도가 끝나지 않은 항목별 앵커 목표(기록 또는 지움)를 담은 영속 대기 맵 | 진행 중인 기록 수 — 영속 시도가 끝나면(성공 · 흡수된 실패 모두) 그 시도가 반영한 목표가 아직 최신일 때 항목이 빠진다([Library Spec](/Specs/library/docunote-library-spec) §15.3) | `app/src/main/java/com/starpiece/docunote/application/library/ViewportAnchorController.kt:pending` |
 | 사용자 설정 DataStore | 마지막으로 읽거나 쓴 사용자 설정 레코드 | 레코드 하나 — 사용자 설정 파일 크기 | `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesDataStore.kt:createUserPreferencesDataStore` |
 | 앱 수명 스코프 | 진행 중인 자식 작업 | 진행 중인 작업 수 | `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule` |
 
 ### 4.2 앱 수명 상태의 크기 상한 [목표 설계]
 
-앱 수명 single 이 보유하는 상태는 크기 상한을 가진다 — 한 프로세스에서 거친 문서 · 조작의 수에 비례해 끝없이 늘지 않는다. 근거는 메모리 품질 목표(200MB 미만, [Overview](/Docs/Overview) §1.2)다.
+앱 수명 single 이 보유하는 상태는 크기 상한을 가진다 — 한 프로세스에서 거친 문서 · 조작의 수에 비례해 끝없이 늘지 않는다. 근거는 메모리 품질 목표(200MB 미만, [Overview](/Overview) §1.2)다.
 
-현행은 미디어 바이트 저장소가 이 규칙 밖에 있다(§4.1). 상한의 형태(개수 · 바이트 · 수명 단위)는 이 규칙이 정하지 않으며, 미디어 바이트의 보유 · 회수 단위는 [Image Spec](/Docs/Specs/image/docunote-image-spec) §3.1 소관이다.
+현행은 미디어 바이트 저장소가 이 규칙 밖에 있다(§4.1). 상한의 형태(개수 · 바이트 · 수명 단위)는 이 규칙이 정하지 않으며, 미디어 바이트의 보유 · 회수 단위는 [Image Spec](/Specs/image/docunote-image-spec) §3.1 소관이다.
 
 ---
 
@@ -237,7 +237,7 @@ DI 모듈은 배선 대상인 거의 모든 모듈의 구현 클래스를 참조
 
 ### 5.3 계층별 로깅 수단 [계약]
 
-어느 계층이 어떤 로깅 수단을 써야 하는지의 규칙은 없다. 아래는 현행 분포다. 로그 작성 요령은 [에러 처리 가이드](/Docs/Guidelines/에러처리가이드) §6 이 다룬다.
+어느 계층이 어떤 로깅 수단을 써야 하는지의 규칙은 없다. 아래는 현행 분포다. 로그 작성 요령은 [에러 처리 가이드](/Guidelines/에러처리가이드) §6 이 다룬다.
 
 | 계층 | 로깅 포트 | 플랫폼 로그 직접 호출 |
 |---|---|---|
@@ -270,10 +270,10 @@ DI 모듈은 배선 대상인 거의 모든 모듈의 구현 클래스를 참조
 
 | ADR | 제목 | 본 문서와의 관계 |
 |---|---|---|
-| [ADR-0008](/Docs/Decisions/ADR-0008-KoinDI채택) | Koin DI 채택 | 의존 배선 수단의 채택 근거 — 이 문서 전체의 전제이며, 미등록 의존이 실행 시점에 드러나는 귀결은 §3 FND-INV2 가 받는다. 그 결정 본문이 적은 편집 스코프 · ViewModel 획득 방식의 서술은 현행과 다르며, 두 수명의 현행 규정은 §3 FND-INV3 · FND-INV4 가 소유한다 |
-| [ADR-0050](/Docs/Decisions/ADR-0050-사용자개시저장의장수명scope실행계약) | 사용자 개시 저장의 장수명 scope 실행 계약 | 사용자 개시 저장을 앱 수명 스코프에 띄우는 결정과 그 귀결 — 예외 처리기가 없어 띄우는 자리가 예외를 흡수해야 한다(§3 FND-INV5) |
-| [ADR-0066](/Docs/Decisions/ADR-0066-편집엔진LayoutEngine참조의재생성시재바인딩) | 편집 엔진 LayoutEngine 참조의 재생성 시 재바인딩 | 편집 스코프(composition 수명)와 편집 ViewModel(백 스택 항목 수명)의 수명 차이를 LayoutEngine 참조 재바인딩으로 메우는 결정(§3 FND-INV4), 세대 식별 키가 공통 로깅 패키지에 놓인 근거(§5.1) |
-| [ADR-0146](/Docs/Decisions/ADR-0146-사용자설정영속계층의typedDataStore채택과문서저장경계밖앱전역설정파일) | 사용자 설정 영속 계층 — typed DataStore 채택과 문서 저장 경계 밖 앱 전역 설정 파일 | 사용자 설정 저장소의 실행 스코프를 앱 수명 스코프에 결속하는 결정 — 앱 수명 스코프의 두 성질(취소되지 않음 · 예외 처리기 없음, §3 FND-INV5)을 전제로 한다 |
+| [ADR-0008](/Decisions/ADR-0008-KoinDI채택) | Koin DI 채택 | 의존 배선 수단의 채택 근거 — 이 문서 전체의 전제이며, 미등록 의존이 실행 시점에 드러나는 귀결은 §3 FND-INV2 가 받는다. 그 결정 본문이 적은 편집 스코프 · ViewModel 획득 방식의 서술은 현행과 다르며, 두 수명의 현행 규정은 §3 FND-INV3 · FND-INV4 가 소유한다 |
+| [ADR-0050](/Decisions/ADR-0050-사용자개시저장의장수명scope실행계약) | 사용자 개시 저장의 장수명 scope 실행 계약 | 사용자 개시 저장을 앱 수명 스코프에 띄우는 결정과 그 귀결 — 예외 처리기가 없어 띄우는 자리가 예외를 흡수해야 한다(§3 FND-INV5) |
+| [ADR-0066](/Decisions/ADR-0066-편집엔진LayoutEngine참조의재생성시재바인딩) | 편집 엔진 LayoutEngine 참조의 재생성 시 재바인딩 | 편집 스코프(composition 수명)와 편집 ViewModel(백 스택 항목 수명)의 수명 차이를 LayoutEngine 참조 재바인딩으로 메우는 결정(§3 FND-INV4), 세대 식별 키가 공통 로깅 패키지에 놓인 근거(§5.1) |
+| [ADR-0146](/Decisions/ADR-0146-사용자설정영속계층의typedDataStore채택과문서저장경계밖앱전역설정파일) | 사용자 설정 영속 계층 — typed DataStore 채택과 문서 저장 경계 밖 앱 전역 설정 파일 | 사용자 설정 저장소의 실행 스코프를 앱 수명 스코프에 결속하는 결정 — 앱 수명 스코프의 두 성질(취소되지 않음 · 예외 처리기 없음, §3 FND-INV5)을 전제로 한다 |
 
 ---
 

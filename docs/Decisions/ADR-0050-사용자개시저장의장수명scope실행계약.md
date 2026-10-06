@@ -10,7 +10,7 @@
 
 ## Context
 
-저장 실패 알림에는 사용자가 저장을 1회 개시하는 액션이 있다([ADR-0048](/Docs/Decisions/ADR-0048-사용자개시1회수동저장액션도입)). 그 액션의 저장 호출을 **알림을 표출하는 effect 의 코루틴 안에서** 직접 수행하는 결선이 먼저 구현됐고, 실기기 검증에서 저장이 완주하지 않아 반려됐다.
+저장 실패 알림에는 사용자가 저장을 1회 개시하는 액션이 있다([ADR-0048](/Decisions/ADR-0048-사용자개시1회수동저장액션도입)). 그 액션의 저장 호출을 **알림을 표출하는 effect 의 코루틴 안에서** 직접 수행하는 결선이 먼저 구현됐고, 실기기 검증에서 저장이 완주하지 않아 반려됐다.
 
 기전은 자기취소다. 저장이 시작되면 저장 상태가 바뀌고, 상태가 바뀌면 그 상태를 키로 삼는 표출 effect 가 재시작되며, 재시작은 이전 effect 코루틴 — 방금 시작한 저장 — 을 취소한다. 사용자가 "지금 저장" 을 눌러도 저장이 자기 자신을 끊는다. 취소원은 이것 하나가 아니다. effect 는 composition 소유이므로 화면 이탈·회전에 의한 composition 폐기도 진행 중인 저장을 그대로 끊는다.
 
@@ -53,6 +53,6 @@ B 는 채택 여부와 무관하게 단독으로는 이 계약을 세우지 못�
 
 ## 근거 기록
 
-- Worklog: [Iter02 Investigation](/Worklogs/2xx/24x/DOCUNOTE-249/Iter02-Investigation-01-자기취소effect근본원인조사) §2.1(결함 결선)·§2.4(취소원 매트릭스)·§6.2(ADR-0048 경계 판정)·§8 D12 · [Iter02 Planning](/Worklogs/2xx/24x/DOCUNOTE-249/Iter02-Planning-01-수동저장취소면역표출투영설계) §1·§5.3(위임 결선)·§5.4(ADR-0048 정합)
+- Worklog: [Iter02 Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-249) §2.1(결함 결선)·§2.4(취소원 매트릭스)·§6.2(ADR-0048 경계 판정)·§8 D12 · [Iter02 Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-249) §1·§5.3(위임 결선)·§5.4(ADR-0048 정합)
 - 사용자 확정: 2026-08-31 (D12 = Option A)
-- 관련 결정: [ADR-0048](/Docs/Decisions/ADR-0048-사용자개시1회수동저장액션도입) (수동 저장 액션의 도입 — 본 결정은 그 실행 수명을 정하며 대체 관계가 아니다) · [ADR-0051](/Docs/Decisions/ADR-0051-테스트가요구하는프로덕션seam허용원칙) (본 계약의 결선 지점을 소유하는 seam 과 그 실행 검증)
+- 관련 결정: [ADR-0048](/Decisions/ADR-0048-사용자개시1회수동저장액션도입) (수동 저장 액션의 도입 — 본 결정은 그 실행 수명을 정하며 대체 관계가 아니다) · [ADR-0051](/Decisions/ADR-0051-테스트가요구하는프로덕션seam허용원칙) (본 계약의 결선 지점을 소유하는 seam 과 그 실행 검증)
