@@ -179,6 +179,7 @@ sequenceDiagram
 | `LocalUptimeClock` | 포인터 이벤트와 같은 시각축의 "지금" 을 읽는 시계 seam — 기본값은 시스템 uptime 시계이고, Compose 테스트 하네스가 가상 시계로 덮는다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/UptimeClock.kt:LocalUptimeClock` |
 | `DocunoteTheme(darkTheme, dynamicColor, content)` | 앱의 Material 테마 — 색 체계 · chrome 타이포그래피 · 모양(§7) | `app/src/main/java/com/starpiece/docunote/presentation/compose/theme/Theme.kt:DocunoteTheme` |
 | 표시 서식 유틸 `formatFileSize` · `sanitizeForFileName` · `importFailureMessage` · `normalizeClipboardLineBreaks` | 파일 크기 표기 · 저장 제안 파일명 · Import 실패 문면 · 클립보드 개행 정규화(§8) | `app/src/main/java/com/starpiece/docunote/presentation/util/FileSizeFormatter.kt:formatFileSize` · `app/src/main/java/com/starpiece/docunote/presentation/util/DisplayNameSanitizer.kt:sanitizeForFileName` · `app/src/main/java/com/starpiece/docunote/presentation/util/ImportFailureMessages.kt:importFailureMessage` · `app/src/main/java/com/starpiece/docunote/presentation/util/ClipboardTextNormalizer.kt:normalizeClipboardLineBreaks` |
+| `OutlinedStateTextField(state, label, modifier, inputTransformation, keyboardOptions, onKeyboardAction, isError, errorMessage, prefix)` | 상태 기반 한 줄 외곽선 텍스트 필드 — 텍스트 상태 객체를 받아 Material 3 외곽선 필드와 같은 외형으로 그리고, 붙여넣기 · IME · 하드웨어 키가 한 상태를 편집해 붙여넣기 직후 IME 편집 명령이 이전 텍스트를 되울리지 않는다. 오류면 `errorMessage` 를 보조 문구 · 오류 의미 속성으로 단다(§21) | `app/src/main/java/com/starpiece/docunote/presentation/compose/components/OutlinedStateTextField.kt:OutlinedStateTextField` |
 
 ### 2.2 Outbound — 의존하는 타 모듈 API [계약]
 
