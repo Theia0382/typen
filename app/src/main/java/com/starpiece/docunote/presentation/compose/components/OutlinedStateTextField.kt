@@ -69,8 +69,10 @@ private val OutlinedStateTextFieldLabelTopPadding = 8.sp
  * @param state 칸의 텍스트 상태.
  * @param label 떠오르는 라벨 문구.
  * @param modifier 칸 노드에 적용할 [Modifier] — 폭 · 테스트 태그 등.
- * @param inputTransformation 사용자 편집(입력 · 붙여넣기 · IME)에 적용할 변환. 프로그램 쓰기
- *   (`setTextAndPlaceCursorAtEnd` 등)는 거치지 않는다.
+ * @param inputTransformation 사용자 조작에 적용할 변환 — 텍스트가 바뀐 편집(입력 · 붙여넣기 · IME)뿐
+ *   아니라 텍스트는 그대로이고 선택만 바뀐 조작(tap 커서 배치 · 화살표 키 · 전체 선택 · focus 상실의
+ *   선택 접기)과 결과 텍스트가 같은 편집에도 불린다. 텍스트가 바뀌었을 때만 판정하려면 변환이 편집 전
+ *   텍스트와 스스로 비교해야 한다. 프로그램 쓰기(`setTextAndPlaceCursorAtEnd` 등)는 거치지 않는다.
  * @param keyboardOptions 소프트 키보드 종류 · IME 동작.
  * @param onKeyboardAction IME 동작(완료 등)과 한 줄 칸의 하드웨어 Enter 에서 부를 처리. `null` 이면
  *   IME 동작의 기본 처리를 따른다.

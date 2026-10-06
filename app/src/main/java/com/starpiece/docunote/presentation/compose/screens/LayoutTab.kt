@@ -961,7 +961,9 @@ private fun PageSizeInputFields(
  *
  * **소수 표시값을 편집하기 시작할 때의 거동** — 필드가 소수 표시값(`"12.7"`)을 보이는 동안의
  * 편집 결과에 소수점이 남아 있으면([MM_FRACTIONAL_INPUT]) 소수점 앞 정수부만 남긴다(편집 전
- * 텍스트는 [TextFieldBuffer.originalText] 로 읽는다):
+ * 텍스트는 [TextFieldBuffer.originalText] 로 읽는다). "편집" 은 텍스트가 바뀐 조작이다 — tap ·
+ * 화살표 키 · 길게 누르기 · 전체 선택으로 커서나 선택만 옮기는 조작과, 같은 문자열로 바꾸는 조작은
+ * 편집이 아니어서 소수 표시값이 그대로 남는다:
  * 꼬리 한 자 삭제(`"12."`)도, 덧붙임(`"12.75"`)도 첫 편집에서 `"12"` 가 되어 이후는 정수
  * 입력으로 이어진다(덧붙인 자리는 소수부와 함께 버려진다 — 편집 결과가 눈에 바로 보이므로
  * 이어서 정수를 입력하면 된다). 이 절사 규칙은 **소수 표시값에서 벗어나는 첫 편집에만**
@@ -998,8 +1000,14 @@ private fun MmTextField(
 }
 
 /**
- * [MmTextField] 입력 필터 — 사용자 편집(입력 · 붙여넣기 · IME)의 결과를 판정한다.
+ * [MmTextField] 입력 필터 — 텍스트가 바뀐 사용자 편집(입력 · 붙여넣기 · IME)의 결과를 판정한다.
  *
+ * 상태 기반 필드는 텍스트가 그대로여도 선택이 바뀐 사용자 조작(tap 커서 배치 · 화살표 키 · 전체 선택
+ * · focus 상실의 선택 접기)과 결과 텍스트가 같은 편집(같은 문자열로 전체 바꾸기)에도 이 변환을
+ * 부른다. 그 조작에서 판정하면 소수 표시값(`"12.7"`)이 아래 2번에 걸려 커서만 옮겨도 정수로
+ * 절사되므로, 판정은 텍스트가 바뀐 편집에만 한다.
+ *
+ * 0. 결과 텍스트가 편집 전 텍스트와 같으면 아무것도 하지 않는다 — 선택 변화는 그대로 반영된다
  * 1. 결과가 정수 문자열(빈 문자열 포함, [MM_INTEGER_INPUT])이면 그대로 둔다
  * 2. 편집 전 텍스트가 소수 표시값이고 결과가 소수점 하나를 품은 숫자열([MM_FRACTIONAL_INPUT])
  *    이면 소수점 앞 정수부만 남긴다 — 소수 표시값에서 벗어나는 첫 편집의 절사
@@ -1008,6 +1016,7 @@ private fun MmTextField(
 private object MmInputTransformation : InputTransformation {
     override fun TextFieldBuffer.transformInput() {
         val edited = toString()
+        if (edited == originalText.toString()) return
         when {
             MM_INTEGER_INPUT.matches(edited) -> Unit
             originalText.contains('.') && MM_FRACTIONAL_INPUT.matches(edited) ->
@@ -1022,8 +1031,9 @@ private val MM_INTEGER_INPUT = Regex("^[0-9]*$")
 
 /**
  * [MmTextField] 가 소수 표시값에서 벗어나는 첫 편집을 식별하는 형태 — 소수점 하나를 품은
- * 숫자열. 이 형태의 편집 결과는 소수점 앞 정수부로 절사된다(필드가 소수 표시값을 보이는
- * 동안에만 적용).
+ * 숫자열. 텍스트가 바뀐 편집의 결과가 이 형태이면 소수점 앞 정수부로 절사된다(필드가 소수
+ * 표시값을 보이는 동안에만 적용). 소수 표시값 자체(`"12.7"`)도 이 형태지만, 텍스트가 그대로인
+ * 조작은 판정하지 않으므로 절사되지 않는다.
  */
 private val MM_FRACTIONAL_INPUT = Regex("^[0-9]*\\.[0-9]*$")
 
