@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.compose.toolbar
 
+import android.view.KeyEvent as NativeKeyEvent
 import android.view.Window
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -487,6 +488,45 @@ class PaletteModalWindowTest : BaseTest() {
             .performKeyInput { pressKey(Key.Escape) }
         composeTestRule.waitForIdle()
         assertWithMessage("focus 공백 뒤 루트가 Esc 를 받지 못했다").that(dismissEvents).hasSize(1)
+    }
+
+    /**
+     * 창 안 색상 코드 칸에서 하드웨어 Enter 를 쳐도 창 안의 다른 노드가 눌리지 않는다. 하드웨어 키는
+     * 창을 터치 모드에서 끌어내고, 칸의 완료 처리 `clearFocus()` 는 터치 모드가 아니면 창 루트에
+     * 새 focus 배정(refocus)을 부른다 — 그 배정이 clickable 을 고르면 같은 키의 KeyUp 이 그것을
+     * 누른다. 이 창은 루트 자신이 창 전체를 덮는 focus 대상이라 배정이 루트로 가고, 루트는 Esc 만
+     * 처리하므로 KeyUp 은 아무것도 누르지 않는다. 터치 모드는 창 루트 View 의 `ViewRootImpl` 에
+     * 명시하고(Robolectric 창의 초기 상태에 기대지 않는다), 두 키 사이에는 조회 · idle 을 두지
+     * 않는다(조회가 idle 을 진행시키면 판정력이 사라진다).
+     */
+    @Test
+    fun `색상 코드 칸의 하드웨어 Enter 는 비터치 모드에서도 창 안 다른 노드를 누르지 않고 루트가 focus 를 쥔다`() {
+        val committedColors = mutableListOf<Int>()
+        hostWindow(
+            cardContent = {
+                Box(Modifier.size(240.dp, 284.dp)) {
+                    HexColorField(color = 0x123456, onColorChanged = { committedColors += it })
+                }
+            },
+        )
+        open()
+        composeTestRule.onNodeWithTag("palettePicker-hex").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("palettePicker-hex").assertIsFocused()
+
+        val windowRoot = (composeTestRule.onNodeWithTag("palettePicker-hex").fetchSemanticsNode().root as ViewRootForTest).view
+        ReflectionHelpers.callInstanceMethod<Boolean>(
+            ReflectionHelpers.callInstanceMethod<Any>(windowRoot, "getViewRootImpl"),
+            "ensureTouchMode",
+            ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, false),
+        )
+        windowRoot.dispatchKeyEvent(NativeKeyEvent(NativeKeyEvent.ACTION_DOWN, NativeKeyEvent.KEYCODE_ENTER))
+        windowRoot.dispatchKeyEvent(NativeKeyEvent(NativeKeyEvent.ACTION_UP, NativeKeyEvent.KEYCODE_ENTER))
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("색상 코드 칸의 Enter 가 창 닫힘을 요청했다").that(dismissEvents).isEmpty()
+        assertWithMessage("색상 코드 칸의 Enter 가 색을 확정했다").that(committedColors).isEmpty()
+        composeTestRule.onNodeWithTag("paletteModal-root").assertIsFocused()
     }
 
     // ---- Back ----
