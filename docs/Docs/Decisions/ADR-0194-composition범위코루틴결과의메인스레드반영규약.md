@@ -16,7 +16,7 @@ Compose 화면은 상태 생산 효과(`produceState`) · 효과(`LaunchedEffect
 
 Compose UI 테스트 하니스(`createComposeRule()`)의 기본 effect 디스패처는 `UnconfinedTestDispatcher` 라 넘기지 않고, 기다린 작업이 끝난 스레드에서 그대로 이어 간다. 이어진 직후 하니스가 그 스레드에서 snapshot apply 통지를 보내 Recomposer 를 깨우고, 테스트 스레드의 가상 시계 전진과 겹치면 재합성과 변경 적용까지 IO 스레드에서 돈다. 그 결과가 `CalledFromWrongThreadException` 과, 적용이 끊긴 composition 을 해체할 때의 `SlotTable` 인덱스 오류다. 실 Editor 진입 호스트를 올리는 단위 테스트가 부하에 따라 간헐적으로, 실행마다 다른 테스트에서 실패했다.
 
-같은 형태 — 기다린 결과를 composition 문맥에서 받는 지점 — 가 Editor 진입 호스트 4지점(문서 로드 · 재진입 시 지난 저장 실패 조회 · 복구 제안의 저장 실패 기록 조회 · 복구 스냅샷 읽기) 밖에도 presentation 에 10지점 있었다: Editor 의 표시명 흐름 수집과 PDF 내보내기, Library 카드의 썸네일 확보, Library 화면의 생성 · 이름 변경 · 삭제 · 가져오기 · 두 내보내기, 외부 열기의 가져오기. 지금 단위 테스트가 실 IO 로 구동하는 곳은 Editor 진입 호스트와 카드 썸네일뿐이지만, instrumented 테스트에는 Library 생성 경로가 worker 스레드에서 Toast 를 띄우다 실패한 기록이 있다.
+같은 형태 — 기다린 결과를 composition 문맥에서 받는 지점 — 가 Editor 진입 호스트 4지점(문서 로드 · 재진입 시 지난 저장 실패 조회 · 복구 제안의 저장 실패 기록 조회 · 복구 스냅샷 읽기) 밖에도 presentation 에 13지점 있었다: Editor 의 표시명 흐름 수집 · 최근 사용 색 수집 · 저장 상태 수집과 PDF 내보내기, Library 카드의 썸네일 확보, Library 화면의 목록 수집 · 생성 · 이름 변경 · 삭제 · 가져오기 · 두 내보내기, 외부 열기의 가져오기. 흐름 수집 넷 중 셋은 수명 인지 수집인데, 수명 인지 수집도 수집 블록을 호출자 문맥에서 돌리므로 같은 형태다. 지금 단위 테스트가 실 IO 로 구동하는 곳은 Editor 진입 호스트와 카드 썸네일뿐이지만, instrumented 테스트에는 Library 생성 경로가 worker 스레드에서 Toast 를 띄우다 실패한 기록이 있다.
 
 정할 것은 둘이다 — 해법을 테스트 쪽에 둘지 프로덕션 쪽에 둘지, 프로덕션이면 어디까지 적용할지.
 
@@ -46,12 +46,12 @@ Compose UI 테스트 하니스(`createComposeRule()`)의 기본 effect 디스패
 채택: 해법 위치 **A**, 적용 범위 **B**(사용자 확정, 2026-10-06).
 
 1. **composition 범위 코루틴이 메인이 아닌 스레드에서 끝나는 작업을 기다리면, 그 결과는 메인 스레드에서 상태에 반영한다.** 기다리는 작업에는 화면이 직접 연 IO 구간뿐 아니라, 안에서 스레드를 바꾸는 포트 호출(저장소 · 출력 포트 · 썸네일 확보)도 든다 — 재개 스레드는 그 안쪽 전환이 끝난 스레드가 정하기 때문이다
-2. 코드 형태는 presentation 공용 함수 `withMainResume`(= `withContext(Dispatchers.Main.immediate, block)`) 하나다 — 그 블록 안에서 기다리고 블록 뒤에서 반영한다. 같은 뜻의 직접 `withContext(Dispatchers.Main…)` 은 쓰지 않는다. 메인이 아닌 스레드에서 값을 내는 흐름은 수집 문맥을 메인으로 두고 모은다(`collectAsState` 의 문맥 인자 — 수명 인지 수집은 이미 메인 즉시 실행 문맥에서 모은다)
-3. 적용 범위는 presentation 의 같은 형태 지점 전부(Editor 진입 호스트 4 · 그 밖 10)다. 규칙의 정본은 UI 조립 Spec 의 핵심 규칙이고, presentation/compose 소스의 구조 게이트 — 모든 IO 전환이 이 함수 안에 있는가 + 전환이 없는 포트 호출 지점의 원장 — 가 잔존을 막는다
+2. 코드 형태는 presentation 공용 함수 `withMainResume`(= `withContext(Dispatchers.Main.immediate, block)`) 하나다 — 그 블록 안에서 기다리고 블록 뒤에서 반영한다. 같은 뜻의 직접 `withContext(Dispatchers.Main…)` 은 쓰지 않는다. 메인이 아닌 스레드에서 값을 내는 흐름은 수집 문맥을 메인으로 두고 모은다(`collectAsState` · `collectAsStateWithLifecycle` 의 문맥 인자 — 수명 인지 수집도 수집 블록은 호출자 문맥에서 돈다)
+3. 적용 범위는 presentation 의 같은 형태 지점 전부(Editor 진입 호스트 4 · 그 밖 13)다. 규칙의 정본은 UI 조립 Spec 의 핵심 규칙이고, presentation/compose 소스의 구조 게이트 — 모든 IO 전환이 이 함수 안에 있는가 + 전환이 없는 포트 호출 지점의 원장 — 가 잔존을 막는다
 4. composition 밖의 코루틴(앱 수명 스코프 · 저장 사슬)에서는 이 함수를 쓰지 않는다
 5. 이 변경은 테스트 진입점이나 테스트 전용 후크가 아니라 기존 프로덕션 스레드 계약의 명시다 — [ADR-0051](/Docs/Decisions/ADR-0051-테스트가요구하는프로덕션seam허용원칙) 이 허용 조건을 두는 seam 추출에 해당하지 않는다
 
-해법 B 는 기각한다 — 탐침 첫 회에 원인 모를 부작용이 나왔고 재검증 범위가 넓다. 해법 C 는 기각한다 — 변경면이 데이터 계층 전반으로 번지고 테스트가 실 스레드 동작에서 멀어진다. 디스패처 주입은 이 결함과 별개의 코드 패턴 점검 과제(DOCUNOTE-332)로 분리했다. 범위 A 는 기각한다 — 같은 형태 약 10지점이 남아, 그 지점을 실 IO 로 구동하는 테스트가 생기면 같은 결함이 재발하고 새 코드도 같은 형태를 다시 만들 수 있다.
+해법 B 는 기각한다 — 탐침 첫 회에 원인 모를 부작용이 나왔고 재검증 범위가 넓다. 해법 C 는 기각한다 — 변경면이 데이터 계층 전반으로 번지고 테스트가 실 스레드 동작에서 멀어진다. 디스패처 주입은 이 결함과 별개의 코드 패턴 점검 과제(DOCUNOTE-332)로 분리했다. 범위 A 는 기각한다 — 같은 형태 13지점이 남아, 그 지점을 실 IO 로 구동하는 테스트가 생기면 같은 결함이 재발하고 새 코드도 같은 형태를 다시 만들 수 있다.
 
 ## Consequences
 
@@ -66,5 +66,5 @@ Compose UI 테스트 하니스(`createComposeRule()`)의 기본 effect 디스패
 ## 근거 기록
 
 - Worklog: [Iter01 Investigation 01](/Worklogs/3xx/32x/DOCUNOTE-321/Iter01-Investigation-01-호스트테스트IO복귀스레드조사) — 기제(하니스 effect 디스패처의 완료 스레드 재개 · 재생성 뒤 로드 대기 공백), 탐침 T0 ~ T4, 해법 위치 · 적용 범위 선택지
-- Worklog: [Iter01 Planning 01](/Worklogs/3xx/32x/DOCUNOTE-321/Iter01-Planning-01-composition코루틴메인복귀규약설계) — 14지점 설계, 쓰기 · apply 스레드 탐침 spike, 지점별 되돌림 변이 행렬, 구조 게이트
+- Worklog: [Iter01 Planning 01](/Worklogs/3xx/32x/DOCUNOTE-321/Iter01-Planning-01-composition코루틴메인복귀규약설계) — 14지점 설계(Implementation 에서 수명 인지 수집 3지점을 더해 17지점), 쓰기 · apply 스레드 탐침 spike, 지점별 되돌림 변이 행렬, 구조 게이트
 - 사용자 확정(2026-10-06, 승인 게이트 ①): 해법 위치 A(선택지 C 는 코드 패턴 점검 이슈 DOCUNOTE-332 로 분리 등록) · 적용 범위 B
