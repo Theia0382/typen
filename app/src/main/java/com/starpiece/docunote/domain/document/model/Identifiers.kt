@@ -18,7 +18,7 @@ import java.util.UUID
  * 순서는 Domain Model spec §3.12 의 정의 순서를 따릅니다:
  * Document → Page → Element → Paragraph → Run.
  *
- * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.12</a>
+ * @see <a href="/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.12</a>
  */
 
 /**

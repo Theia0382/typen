@@ -86,7 +86,7 @@ import com.starpiece.docunote.domain.image.model.ImageCrop
  *
  * @see Document
  * @see DomainInvariantViolation
- * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec">Domain Model Spec §5</a>
+ * @see <a href="/Specs/domain-model/docunote-domain-model-spec">Domain Model Spec §5</a>
  */
 object DocumentValidator {
 

@@ -245,8 +245,8 @@ const val INSERT_TEXT_EMPTY_REASON = "InsertText with empty text"
  *
  * @see EditorEngine
  * @see UndoStack
- * @see <a href="/Docs/Decisions/ADR-0031-커서식별자계약과소비시점재해석">ADR-0031</a>
- * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor Spec §4</a>
+ * @see <a href="/Decisions/ADR-0031-커서식별자계약과소비시점재해석">ADR-0031</a>
+ * @see <a href="/Specs/editor/docunote-editor-spec">Editor Spec §4</a>
  */
 class EditorEngineImpl(
     private var layoutEngine: LayoutEngine,
@@ -1407,7 +1407,7 @@ class EditorEngineImpl(
      * @param unresolvedParagraphId 실제로 해상에 실패한 문단 id. [cursor] 의 것이 아닐 수 있다
      *   (backspace impact 문단 / selection 끝점) — 사유 문자열·warning 은 이 값을 각인한다.
      * @param commandName 강등을 유발한 명령 이름 — warning 로그의 진단 맥락.
-     * @see <a href="/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약">ADR-0037</a>
+     * @see <a href="/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약">ADR-0037</a>
      */
     private fun degradeCursorUnresolvable(
         document: Document,
@@ -2685,8 +2685,8 @@ class EditorEngineImpl(
      * @param target overlay 추가 대상의 산출 권위 (공급형).
      * @param newOverlay 추가할 [PageElement] (StrokeElement / ShapeElement / ImageElement 모두
      *                   동일 path).
-     * @see <a href="/Docs/Decisions/ADR-0031-커서식별자계약과소비시점재해석">ADR-0031</a>
-     * @see <a href="/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약">ADR-0037</a>
+     * @see <a href="/Decisions/ADR-0031-커서식별자계약과소비시점재해석">ADR-0031</a>
+     * @see <a href="/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약">ADR-0037</a>
      */
     private fun executeAddOverlay(
         document: Document,
@@ -2805,7 +2805,7 @@ class EditorEngineImpl(
      * - I-FP3 (격상 시 PageId 보존): 격상 트리거 0 — 무관.
      *
      * @see EditorCommand.RemoveOverlay
-     * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor Spec §5.4</a>
+     * @see <a href="/Specs/editor/docunote-editor-spec">Editor Spec §5.4</a>
      */
     private fun executeRemoveOverlay(
         document: Document,
@@ -2919,7 +2919,7 @@ class EditorEngineImpl(
      *   재검증이 불필요합니다.
      *
      * @see EditorCommand.ReplaceOverlay
-     * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor Spec §5.5</a>
+     * @see <a href="/Specs/editor/docunote-editor-spec">Editor Spec §5.5</a>
      */
     private fun executeReplaceOverlay(
         document: Document,
@@ -3417,8 +3417,8 @@ class EditorEngineImpl(
      * anchor 가 그 기준점의 소유 페이지와 다른 호출이 가능하다 — 그 경우에도 이 함수는
      * 위 산식대로 서식 원천을 정한다(삽입 위치와 무관).
      *
-     * @see <a href="/Docs/Decisions/ADR-0031-커서식별자계약과소비시점재해석">ADR-0031</a>
-     * @see <a href="/Docs/Decisions/ADR-0137-선택중새페이지첫문단서식원천은선택시작점">ADR-0137</a>
+     * @see <a href="/Decisions/ADR-0031-커서식별자계약과소비시점재해석">ADR-0031</a>
+     * @see <a href="/Decisions/ADR-0137-선택중새페이지첫문단서식원천은선택시작점">ADR-0137</a>
      */
     private fun executeInsertNewPageAfter(
         document: Document,
@@ -3766,7 +3766,7 @@ class EditorEngineImpl(
      *   [ParagraphId.generate] 로 신규 발급, leftPart 는 원본 ParagraphId 승계 — Document
      *   차원 paragraphId 충돌 0.
      *
-     * @see <a href="/Docs/Decisions/ADR-0031-커서식별자계약과소비시점재해석">ADR-0031</a>
+     * @see <a href="/Decisions/ADR-0031-커서식별자계약과소비시점재해석">ADR-0031</a>
      */
     private fun executeSplitPageAtCursor(
         document: Document,

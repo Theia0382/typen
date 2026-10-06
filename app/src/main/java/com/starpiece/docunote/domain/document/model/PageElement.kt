@@ -31,9 +31,9 @@ import kotlinx.serialization.Serializable
  *                  invariant I-PE1: `bounds.width > 0 && bounds.height > 0`
  * @property zOrder 겹침 층 값(합성 1차 키, [StackingTier] 배정 — 작을수록 아래)
  *
- * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.9 / §5.8</a>
- * @see <a href="/Docs/Specs/layout-engine/docunote-layout-engine-spec">LayoutEngine spec §8.3 Step 4 / §9.3 Step 4 (translatedY 사용처)</a>
- * @see <a href="/Docs/Guidelines/element종류추가가이드">element 종류 추가 가이드</a>
+ * @see <a href="/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.9 / §5.8</a>
+ * @see <a href="/Specs/layout-engine/docunote-layout-engine-spec">LayoutEngine spec §8.3 Step 4 / §9.3 Step 4 (translatedY 사용처)</a>
+ * @see <a href="/Guidelines/element종류추가가이드">element 종류 추가 가이드</a>
  */
 @Serializable
 sealed interface PageElement {
@@ -122,7 +122,7 @@ sealed interface PageElement {
  * 소유합니다(Layout 모듈) — 이 함수는 element 종류별 dispatch 만 담당합니다.
  *
  * @return 변환이 반영된 표시 rect (Page-local EMU).
- * @see <a href="/Docs/Guidelines/element종류추가가이드">element 종류 추가 가이드</a>
+ * @see <a href="/Guidelines/element종류추가가이드">element 종류 추가 가이드</a>
  */
 fun PageElement.displayBoundsEmu(): RectEMU = when (this) {
     is StrokeElement -> bounds
@@ -149,7 +149,7 @@ fun PageElement.displayBoundsEmu(): RectEMU = when (this) {
  * [com.starpiece.docunote.domain.shape.model.LineInkExtent] 가 단일 소유한다.
  *
  * @return 잉크 경계 (Page-local EMU).
- * @see <a href="/Docs/Guidelines/element종류추가가이드">element 종류 추가 가이드</a>
+ * @see <a href="/Guidelines/element종류추가가이드">element 종류 추가 가이드</a>
  */
 fun PageElement.inkBoundsEmu(): RectEMU = when (this) {
     is StrokeElement -> bounds
@@ -173,7 +173,7 @@ fun PageElement.inkBoundsEmu(): RectEMU = when (this) {
  *
  * @param page 새 페이지 사각형 (page-local EMU).
  * @return 페이지 안으로 옮긴 element (옮길 필요가 없으면 this).
- * @see <a href="/Docs/Guidelines/element종류추가가이드">element 종류 추가 가이드</a>
+ * @see <a href="/Guidelines/element종류추가가이드">element 종류 추가 가이드</a>
  */
 fun PageElement.translatedIntoPage(page: RectEMU): PageElement = when (this) {
     is StrokeElement -> this

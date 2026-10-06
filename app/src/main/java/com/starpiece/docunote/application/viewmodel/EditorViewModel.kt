@@ -64,7 +64,7 @@ data class CurrentPageSettings(
 /**
  * Editor 의 단일 ViewModel — [EditorCommand] dispatch 의 단일 진입점.
  *
- * # 책임 ([editor Spec](/Docs/Specs/editor/docunote-editor-spec) §11.2 정합)
+ * # 책임 ([editor Spec](/Specs/editor/docunote-editor-spec) §11.2 정합)
  *
  * 본 ViewModel 은 Presentation Layer (Compose Canvas / Toolbar / IME) 와 [EditorEngine] 사이의
  * 중개자입니다. UI 입력 이벤트를 [EditorCommand] 로 변환하여 [dispatch] 한 뒤, 결과의
@@ -179,7 +179,7 @@ data class CurrentPageSettings(
  * @see EditorCommand
  * @see EditorResult
  * @see ExecutionOutcome
- * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor Spec §11</a>
+ * @see <a href="/Specs/editor/docunote-editor-spec">Editor Spec §11</a>
  */
 class EditorViewModel(
  private val editorEngine: EditorEngine,
@@ -425,7 +425,7 @@ class EditorViewModel(
  *
  * 커서 값이 원위치로 복귀하는 왕복(Left→Right, 같은 offset 탭)과 커서 값이 아예 바뀌지
  * 않는 조작(이미 라인 시작/끝에서의 bare Home/End)에서 이전 goal X 가 유지되는 것은
- * 수용된 이탈이다([editor Spec](/Docs/Specs/editor/docunote-editor-spec) §23.2). Undo 가 직전
+ * 수용된 이탈이다([editor Spec](/Specs/editor/docunote-editor-spec) §23.2). Undo 가 직전
  * [Document] 인스턴스와 직전 [Cursor] 를 함께 복원하면 무효화됐던 쌍이 되살아나 이전 goal X 가
  * 부활하는 것도 같은 부류의 수용 이탈이다 — 상태를 완전히 되돌린다는 Undo 의 정의와 정합한다.
  */

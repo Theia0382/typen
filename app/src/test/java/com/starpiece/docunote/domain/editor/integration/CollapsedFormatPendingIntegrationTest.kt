@@ -479,7 +479,7 @@ class CollapsedFormatPendingIntegrationTest {
      * 4. paragraph 분할 발생: paragraph 1 = "HelloAB", paragraph 2 = "CD".
      *
      * @see com.starpiece.docunote.domain.document.model.Run
-     * @see <a href="/Docs/Decisions/ADR-0041-빈문단문자서식carrier불변식">ADR-0041</a>
+     * @see <a href="/Decisions/ADR-0041-빈문단문자서식carrier불변식">ADR-0041</a>
      */
     @Test
     fun `overrideFormat + line break — override 는 첫 segment 에 적용되고 break 는 그 서식을 carrier 로 승계한다`() {

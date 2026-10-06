@@ -46,7 +46,7 @@ import kotlinx.serialization.Serializable
  * @see EphemeralPage
  * @see PageElement
  * @see PageSettings
- * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.2 / §5.2</a>
+ * @see <a href="/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.2 / §5.2</a>
  */
 @Serializable
 sealed class Page {

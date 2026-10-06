@@ -44,7 +44,7 @@ import kotlinx.serialization.Serializable
  * @see Paragraph
  * @see TextFormat
  * @see RunId
- * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec">Domain Model Spec §3.8 / §5.7</a>
+ * @see <a href="/Specs/domain-model/docunote-domain-model-spec">Domain Model Spec §3.8 / §5.7</a>
  */
 @Serializable
 class Run(

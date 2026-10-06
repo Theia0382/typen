@@ -42,7 +42,7 @@ import com.starpiece.docunote.domain.editor.EditorCommand
  *   [computeImeTextDiff] 는 그 결과를 [ImeEditSpan.toImeTextDiff] 로 사상(mapping)한 얇은
  *   파생일 뿐이다 — suffix-stripping 알고리즘 자체는 [computeImeEditSpan] 한 곳에만 있다.
  *
- * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor spec §2.3.2</a>
+ * @see <a href="/Specs/editor/docunote-editor-spec">Editor spec §2.3.2</a>
  */
 sealed interface ImeTextDiff {
 

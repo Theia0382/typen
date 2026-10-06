@@ -105,7 +105,7 @@ class ElementControllerSet(
      * 않도록 [resolve] 가 이 술어를 [hitTestOverlay] 에 넘긴다. 새 [PageElement] 종류는 이
      * 분기에서 조작 controller 보유 여부(선택·변형 대상인지)를 정해야 컴파일된다.
      *
-     * @see <a href="/Docs/Guidelines/element종류추가가이드">element 종류 추가 가이드</a>
+     * @see <a href="/Guidelines/element종류추가가이드">element 종류 추가 가이드</a>
      */
     private fun controllerFor(element: PageElement): ElementTransformController<out PageElement>? =
         when (element) {
@@ -128,7 +128,7 @@ class ElementControllerSet(
      * @param pageId hit 대상 Page 의 [PageId].
      * @param point Page-local EMU 좌표.
      * @return hit 결과([Resolution]), miss(또는 미배선)면 null.
-     * @see <a href="/Docs/Guidelines/element종류추가가이드">element 종류 추가 가이드</a>
+     * @see <a href="/Guidelines/element종류추가가이드">element 종류 추가 가이드</a>
      */
     fun resolve(pageId: PageId, point: PointEMU): Resolution? {
         val element = hitTestOverlay(pageId, point) { controllerFor(it) != null } ?: return null

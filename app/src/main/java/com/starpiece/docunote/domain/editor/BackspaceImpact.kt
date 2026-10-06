@@ -19,7 +19,7 @@ import com.starpiece.docunote.domain.document.model.ParagraphId
  *   사용자 정책으로만 허용됩니다 (Editor spec §4.2.2).
  *
  * @see EditorCommand.DeleteBackward
- * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor spec §4.2</a>
+ * @see <a href="/Specs/editor/docunote-editor-spec">Editor spec §4.2</a>
  */
 sealed interface BackspaceImpact {
 

@@ -42,7 +42,7 @@ import kotlinx.serialization.Serializable
  * @see EphemeralPage
  * @see FlowRange
  * @see Paragraph
- * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.5 / §5.5</a>
+ * @see <a href="/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.5 / §5.5</a>
  */
 @Serializable
 class TextFlow(

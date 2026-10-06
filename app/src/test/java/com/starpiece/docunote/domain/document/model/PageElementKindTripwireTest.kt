@@ -61,7 +61,7 @@ class PageElementKindTripwireTest {
         private const val KIND_CHANGE_MESSAGE =
             "PageElement 종류 집합이 바뀌었다. 새 종류는 컴파일 오류가 가리키지 않는 참여 지점" +
                 "(선택·조작 경로의 도형·이미지 쌍 열거, 생산자의 층 값, wire 전방 호환 등)을 함께 " +
-                "고쳐야 한다 — Wiki 의 element 종류 추가 가이드(Docs/Guidelines/element종류추가가이드) " +
+                "고쳐야 한다 — Wiki 의 element 종류 추가 가이드(Guidelines/element종류추가가이드) " +
                 "전 행을 확인한 뒤 이 테스트의 기대값을 갱신한다."
 
         private const val WIRE_NAME_LEG_HINT =

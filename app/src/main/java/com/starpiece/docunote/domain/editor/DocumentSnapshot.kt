@@ -27,7 +27,7 @@ import com.starpiece.docunote.domain.document.model.Document
  * @see EditorCommand.Undo
  * @see EditorCommand.Redo
  * @see EditorCommand.RollbackToSnapshot
- * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor Spec §11</a>
+ * @see <a href="/Specs/editor/docunote-editor-spec">Editor Spec §11</a>
  */
 data class DocumentSnapshot(
     val document: Document,

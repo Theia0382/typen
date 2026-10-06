@@ -16,7 +16,7 @@ restricted to ``app/src/*.kt``:
                         literal, e.g. a short fixture label). Prose literals are scanned.
   axis 2 (section)   -- a citation of the shape "<module> Spec §N(.M)*" is resolved against
                         the heading set of that module's spec file under
-                        <wiki>/Docs/Specs/<module>/*.md; a missing heading is reported, and a
+                        <wiki>/Specs/<module>/*.md; a missing heading is reported, and a
                         module slug outside the known set is reported as
                         "[module-unknown]". A chained follow-up reference -- "§M(.K)*" linked
                         to that citation by a bare "·", "," or "/" or by whitespace alone
@@ -123,7 +123,7 @@ def extract_family(repo: Path) -> Pattern[str]:
 def load_spec_headings(wiki: Path) -> dict[str, dict[str, str]]:
     result: dict[str, dict[str, str]] = {}
     for module, relpath in MODULE_SPEC_RELPATHS.items():
-        path = wiki / "Docs" / "Specs" / relpath
+        path = wiki / "Specs" / relpath
         headings: dict[str, str] = {}
         if path.exists():
             text = path.read_text(encoding="utf-8")

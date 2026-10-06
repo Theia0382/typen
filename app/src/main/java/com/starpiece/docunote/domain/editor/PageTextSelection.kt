@@ -54,7 +54,7 @@ internal object PageTextSelection {
      * 하나로 고정된다. [anchorPoint] 자체가 [Document] 와 [Selection] 만으로 닫혀 있으므로
      * `LayoutEngine` 을 부르지 않는다.
      *
-     * @see <a href="/Docs/Decisions/ADR-0135-선택중페이지단위비파괴명령의대상은선택시작점소유페이지">ADR-0135</a>
+     * @see <a href="/Decisions/ADR-0135-선택중페이지단위비파괴명령의대상은선택시작점소유페이지">ADR-0135</a>
      */
     fun anchorOwner(document: Document, cursor: Cursor, selection: Selection): PermanentPage? =
         document.findOwningPermanentPage(anchorPoint(document, cursor, selection).paragraphId)?.first
