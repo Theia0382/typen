@@ -779,7 +779,7 @@ Library destination 의 행동 계약이다. 화면이 라우트에 붙는 자�
 | [ADR-0189](/Docs/Decisions/ADR-0189-저장로드실패문면의표면별진단수준과분류운반) | 저장 · 로드 실패 문면의 표면별 진단 수준과 분류 운반 | 실패 마커 · 복구 사이드카가 실패 원인(분류 · 진단 코드)을 영속하고 구 판독기 호환 키는 분류 이름만 쓴다(§9.1 · §9.2 · §12) |
 | [ADR-0190](/Docs/Decisions/ADR-0190-원자쓰기의공간부족을실제쓰기실패로판별) | 원자 쓰기의 공간 부족을 실제 쓰기 실패로 판별 | Import 의 라이브러리 쓰기 실패가 원자 쓰기의 분류(문서 I/O · 저장 공간 부족)로 나간다(§7.3) |
 | [ADR-0191](/Docs/Decisions/ADR-0191-Library변경연산의영속구간취소면역) | Library 변경 연산의 영속 구간 취소 면역 | 생성 · 이름 변경 · 삭제 · Import 의 첫 영속 쓰기부터 인덱스 저장까지의 취소 면역과 쓰기 전 취소의 무기록(LIB-INV13 · §2.3 · §10.4) |
-| [ADR-0194](/Docs/Decisions/ADR-0194-composition범위코루틴결과의메인스레드반영규약) | composition 범위 코루틴 결과의 메인 스레드 반영 규약 | Library 화면 · 카드의 composition 범위 코루틴(썸네일 확보 · 생성 · 이름 변경 · 삭제 · Import · 내보내기)이 기다린 결과를 메인 스레드에서 반영한다 — 규칙의 정본은 [UI 조립 Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) UI-INV7 이고, 본 문서 §11.3 · §11.4 · §11.6 은 연산을 시작하는 스레드와 IO 구간만 적는다 |
+| [ADR-0194](/Docs/Decisions/ADR-0194-composition범위코루틴결과의메인스레드반영규약) | composition 범위 코루틴 결과의 메인 스레드 반영 규약 | Library 화면 · 카드의 composition 범위 코루틴(목록 수집 · 썸네일 확보 · 생성 · 이름 변경 · 삭제 · Import · 내보내기)이 기다린 결과를 메인 스레드에서 반영한다 — 규칙의 정본은 [UI 조립 Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) UI-INV7 이고, 본 문서 §11.2 · §11.3 · §11.4 · §11.6 은 수집 방식 · 연산을 시작하는 스레드와 IO 구간만 적는다 |
 
 ---
 

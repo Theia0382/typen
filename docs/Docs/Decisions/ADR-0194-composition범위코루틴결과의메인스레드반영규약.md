@@ -47,7 +47,7 @@ Compose UI 테스트 하니스(`createComposeRule()`)의 기본 effect 디스패
 
 1. **composition 범위 코루틴이 메인이 아닌 스레드에서 끝나는 작업을 기다리면, 그 결과는 메인 스레드에서 상태에 반영한다.** 기다리는 작업에는 화면이 직접 연 IO 구간뿐 아니라, 안에서 스레드를 바꾸는 포트 호출(저장소 · 출력 포트 · 썸네일 확보)도 든다 — 재개 스레드는 그 안쪽 전환이 끝난 스레드가 정하기 때문이다
 2. 코드 형태는 presentation 공용 함수 `withMainResume`(= `withContext(Dispatchers.Main.immediate, block)`) 하나다 — 그 블록 안에서 기다리고 블록 뒤에서 반영한다. 같은 뜻의 직접 `withContext(Dispatchers.Main…)` 은 쓰지 않는다. 메인이 아닌 스레드에서 값을 내는 흐름은 수집 문맥을 메인으로 두고 모은다(`collectAsState` · `collectAsStateWithLifecycle` 의 문맥 인자 — 수명 인지 수집도 수집 블록은 호출자 문맥에서 돈다)
-3. 적용 범위는 presentation 의 같은 형태 지점 전부(Editor 진입 호스트 4 · 그 밖 13)다. 규칙의 정본은 UI 조립 Spec 의 핵심 규칙이고, presentation/compose 소스의 구조 게이트 — 모든 IO 전환이 이 함수 안에 있는가 + 전환이 없는 포트 호출 지점의 원장 — 가 잔존을 막는다
+3. 적용 범위는 presentation 의 같은 형태 지점 전부(Editor 진입 호스트 4 · 그 밖 13)다. 규칙의 정본은 UI 조립 Spec 의 핵심 규칙이고, presentation/compose 소스의 구조 게이트 — 모든 `withContext` 전환이 이 함수 안에 있는가 + 전환이 없는 포트 호출 지점과 메인이 아닌 스레드에서 값을 내는 흐름 수집 지점의 원장 — 가 잔존을 막는다
 4. composition 밖의 코루틴(앱 수명 스코프 · 저장 사슬)에서는 이 함수를 쓰지 않는다
 5. 이 변경은 테스트 진입점이나 테스트 전용 후크가 아니라 기존 프로덕션 스레드 계약의 명시다 — [ADR-0051](/Docs/Decisions/ADR-0051-테스트가요구하는프로덕션seam허용원칙) 이 허용 조건을 두는 seam 추출에 해당하지 않는다
 
