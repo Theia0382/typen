@@ -33,10 +33,11 @@ import java.io.File
  *
  * # 한계
  *
- * G-S2 는 원장 방식이라 새로 생기는 포트 호출 지점은 잡지 못한다 — 그런 지점이 테스트에서 합성되면
- * 실행 오라클이 잡고, 그렇지 않으면 Spec 규칙과 리뷰가 막는다. G-S1 은 보수적이다 — composition 코루틴이
- * 아닌 자리(예: compose 패키지 안의 비-Composable suspend 도우미)의 `withContext` 도 위반으로 센다. 그런
- * 도우미가 생기면 본문을 `withMainResume { … }` 로 감싼다(메인에서 부르면 들어갈 때 dispatch 가 없다).
+ * G-S2 는 원장 방식이라 새로 생기는 포트 호출 지점과 메인이 아닌 스레드에서 값을 내는 흐름의 새 수집 지점은
+ * 잡지 못한다 — 그런 지점이 테스트에서 합성되면 실행 오라클이 잡고, 그렇지 않으면 Spec 규칙과 리뷰가 막는다.
+ * G-S1 은 보수적이다 — composition 코루틴이 아닌 자리(예: compose 패키지 안의 비-Composable suspend
+ * 도우미)의 `withContext` 도 위반으로 센다. 그런 도우미가 생기면 본문을 `withMainResume { … }` 로
+ * 감싼다(메인에서 부르면 들어갈 때 dispatch 가 없다).
  *
  * # 스캔
  *
