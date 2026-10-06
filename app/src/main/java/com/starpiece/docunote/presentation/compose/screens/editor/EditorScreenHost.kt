@@ -435,7 +435,8 @@ private fun EditorContent(
     // 1-b. 최근 사용 색 앱 수명 보유자 — 문서·scope 와 무관한 앱 전역 singleton 이므로 item.id
     //   재구성에도 재조회하지 않는다(remember(Unit) 동형의 무열쇠 remember).
     val recentColorController: RecentColorController = remember { koin.get() }
-    val recentColors by recentColorController.recentColors.collectAsStateWithLifecycle()
+    //    최근 사용 색은 앱 수명 스코프(IO)에서 갱신되므로 수집 문맥을 메인으로 둔다(ui-assembly Spec UI-INV7).
+    val recentColors by recentColorController.recentColors.collectAsStateWithLifecycle(context = Dispatchers.Main.immediate)
 
     // 2. Koin custom scope 생성
     val scopeId = remember(item.id) { "editor-${item.id}" }
@@ -518,7 +519,8 @@ private fun EditorContent(
     val currentDisplayName = items.firstOrNull { it.id == item.id }?.displayName ?: item.displayName
 
     // 9-1. 저장 상태 — AutoSaveController.savingState 하향 (AppBar Idle/Saving/Error 표시 SSoT)
-    val savingState by editorViewModel.autoSave.savingState.collectAsStateWithLifecycle()
+    //    저장 상태는 저장 잠금 디스패처(IO)에서 바뀌므로 수집 문맥을 메인으로 둔다(ui-assembly Spec UI-INV7).
+    val savingState by editorViewModel.autoSave.savingState.collectAsStateWithLifecycle(context = Dispatchers.Main.immediate)
 
     // 9-1b. "지금 저장" 활성 조건 — 한 재구성에서 AppBar 팝업과 Snackbar host content 두
     //       소비처가 같은 값을 보도록 1 회 산출해 하향한다(재구성마다 라이브 재산출 — Saving·

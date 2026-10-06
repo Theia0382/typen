@@ -10,7 +10,8 @@ import java.io.File
  * 지켜지는지 보는 구조 게이트.
  *
  * 규칙: composition 범위 코루틴이 메인이 아닌 스레드에서 끝날 수 있는 작업을 기다리면, 그 결과는
- * `withMainResume { … }` 안에서 돌려받아 메인 스레드에서 상태에 반영한다. 흐름 수집은 수집 문맥 인자를
+ * `withMainResume { … }` 안에서 돌려받아 메인 스레드에서 상태에 반영한다. 흐름 수집(`collectAsState` ·
+ * `collectAsStateWithLifecycle` — 수명 인지 수집도 수집 블록은 호출자 문맥에서 돈다)은 수집 문맥 인자를
  * `Dispatchers.Main.immediate` 로 준다.
  *
  * 이 게이트는 2차 가드다. 1차 가드는 실행 오라클(`OffMainSnapshotProbe` 를 쓰는

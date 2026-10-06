@@ -39,7 +39,9 @@ import kotlinx.coroutines.withContext
  *
  * 같은 뜻으로 `withContext(Dispatchers.Main.immediate)` 를 직접 쓰지 않는다 — 이 함수가 규칙의 코드상
  * 유일한 형태이고, 소스 게이트(`CompositionMainResumeSourceGateTest`)가 이 이름으로 둘러쌈을 판정한다.
- * 흐름 수집(`collectAsState`)은 이 함수 대신 수집 문맥 인자를 `Dispatchers.Main.immediate` 로 준다.
+ * 흐름 수집(`collectAsState` · `collectAsStateWithLifecycle`)은 이 함수 대신 수집 문맥 인자를
+ * `Dispatchers.Main.immediate` 로 준다 — 수명 인지 수집도 수집 블록 자체는 호출자(composition) 문맥에서
+ * 돌기 때문이다.
  *
  * 규칙의 정본: ui-assembly Spec UI-INV7. 결정 근거: ADR-0194.
  */

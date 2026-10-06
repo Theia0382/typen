@@ -146,9 +146,10 @@ fun LibraryScreen(
     val onEnsureThumbnail: suspend (String) -> String? =
         remember(libraryRepository) { libraryRepository::ensureThumbnail }
 
-    // observeAll() Flow → State (lifecycle-aware)
+    // observeAll() Flow → State (lifecycle-aware). 목록은 저장소 잠금 디스패처(IO)에서 갱신되므로 수집 문맥을
+    // 메인으로 둔다(ui-assembly Spec UI-INV7 — 수명 인지 수집도 수집 블록은 호출자 문맥에서 돈다).
     val items by libraryRepository.observeAll()
-        .collectAsStateWithLifecycle(initialValue = emptyList())
+        .collectAsStateWithLifecycle(initialValue = emptyList(), context = Dispatchers.Main.immediate)
 
     // 정렬 — 최근 수정 우선, items 참조 변경 시에만 재계산
     val sortedItems = remember(items) {
