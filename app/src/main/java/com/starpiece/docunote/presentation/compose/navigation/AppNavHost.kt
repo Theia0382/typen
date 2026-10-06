@@ -24,6 +24,7 @@ import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.presentation.compose.screens.editor.EditorScreenHost
 import com.starpiece.docunote.presentation.compose.screens.library.LibraryScreen
+import com.starpiece.docunote.presentation.compose.util.withMainResume
 import com.starpiece.docunote.presentation.util.importFailureMessage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -118,11 +119,13 @@ fun AppNavHost(
         val resolver = context.contentResolver
         try {
             val safDisplayName = extractDisplayNameFromUri(resolver, uri)
-            val item = withContext(Dispatchers.IO) {
-                val input = resolver.openInputStream(uri)
-                    ?: throw java.io.IOException("Cannot open input stream for URI: $uri")
-                input.use { stream ->
-                    libraryRepository.importFromStream(stream, safDisplayName)
+            val item = withMainResume {
+                withContext(Dispatchers.IO) {
+                    val input = resolver.openInputStream(uri)
+                        ?: throw java.io.IOException("Cannot open input stream for URI: $uri")
+                    input.use { stream ->
+                        libraryRepository.importFromStream(stream, safDisplayName)
+                    }
                 }
             }
             if (BuildConfig.DEBUG) {

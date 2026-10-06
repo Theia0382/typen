@@ -218,8 +218,8 @@ class LibraryItemCardTest : BaseTest() {
     @Test
     fun LIC13_thumbnailUpdatedAtChangeRefetchesAndReplacesBitmap() {
         every { thumbnailCache.get(sampleItem.id) } returns null
-        // 디코드는 Dispatchers.IO 에서 일어나 Compose idling 밖이다 — 다른 스레드에서
-        // 기록되므로 동기화 리스트를 쓰고, 관측은 waitUntil 로 대기한다.
+        // 디코드는 Dispatchers.IO 에서 일어나 Compose idling 밖이다 — 캐시 기록은 결과를 메인에서
+        // 돌려받은 뒤라 메인 스레드지만, 관측 목록은 동기화 리스트로 두고 관측은 awaitUntil 로 대기한다.
         val decodedAndCached: MutableList<Bitmap> =
             java.util.Collections.synchronizedList(mutableListOf())
         every { thumbnailCache.put(any(), capture(decodedAndCached)) } returns Unit

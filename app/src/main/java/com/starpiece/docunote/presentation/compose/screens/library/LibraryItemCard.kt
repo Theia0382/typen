@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
 import com.starpiece.docunote.domain.library.model.LibraryItem
+import com.starpiece.docunote.presentation.compose.util.withMainResume
 import com.starpiece.docunote.presentation.util.formatFileSize
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -107,6 +108,8 @@ import java.util.Locale
  *
  * - 디코드 성공 시 [thumbnailCache] 만 갱신. [LibraryItem.thumbnailUri] 인덱스는 mutate 하지 않음.
  * - [BitmapFactory.decodeFile] 는 항상 [Dispatchers.IO] 에서 실행.
+ * - 확보 · 디코드 결과의 반영(캐시 넣기 · 표시 값)은 메인 스레드에서 한다 — 확보와 디코드를
+ *   `withMainResume` 안에서 기다려 돌려받는다(ui-assembly Spec UI-INV7).
  * - 실패 시 `value = null` 유지 → 무한 루프 방지.
  * - 디스크 경로 지식·문서 로드·생성기 호출은 전부 [onEnsureThumbnail] 뒤(Repository)에 있어, 카드가
  *   두 번째 writer 가 되지 않는다 (단일 writer = Repository).
@@ -174,9 +177,11 @@ fun LibraryItemCard(
         value = null
 
         // Step 2: Repository 단일 writer 위임 — 경로 지식·문서 로드·생성기 호출은 전부 Repository 몫
-        val path = onEnsureThumbnail(item.id)
-        val decoded = path?.let {
-            withContext(Dispatchers.IO) { BitmapFactory.decodeFile(it) }
+        // 확보 · 디코드는 메인이 아닌 스레드에서 끝난다 — 결과는 메인에서 돌려받아 반영한다(ui-assembly Spec UI-INV7)
+        val decoded = withMainResume {
+            onEnsureThumbnail(item.id)?.let { path ->
+                withContext(Dispatchers.IO) { BitmapFactory.decodeFile(path) }
+            }
         }
         if (decoded != null) {
             thumbnailCache.put(item.id, decoded)

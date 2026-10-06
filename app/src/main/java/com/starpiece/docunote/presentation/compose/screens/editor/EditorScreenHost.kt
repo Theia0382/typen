@@ -513,7 +513,8 @@ private fun EditorContent(
     TextSelectionPauseCollapseEffect(editorViewModel = editorViewModel)
 
     // 8. AppBar displayName 실시간 반영
-    val items by libraryRepository.observeAll().collectAsState(initial = emptyList())
+    //    저장소 목록은 IO 에서 갱신되므로 수집 문맥을 메인으로 둔다(ui-assembly Spec UI-INV7).
+    val items by libraryRepository.observeAll().collectAsState(initial = emptyList(), context = Dispatchers.Main.immediate)
     val currentDisplayName = items.firstOrNull { it.id == item.id }?.displayName ?: item.displayName
 
     // 9-1. 저장 상태 — AutoSaveController.savingState 하향 (AppBar Idle/Saving/Error 표시 SSoT)
@@ -593,7 +594,7 @@ private fun EditorContent(
                     false
                 } else {
                     outputStream.use { stream ->
-                        pdfExporter.export(currentDocument, stream).isSuccess
+                        withMainResume { pdfExporter.export(currentDocument, stream) }.isSuccess
                     }
                 }
             } catch (t: Throwable) {

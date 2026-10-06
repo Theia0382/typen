@@ -145,21 +145,28 @@ class LibraryNewDocumentE2ETest {
      *
      * `composeRule` 의 자동 launch 가 정상 진행 — `KoinAppAlreadyStartedException` 미발생.
      *
-     * ## R7 2차 — FAB UI 클릭 → navigate(editor/{id}) lifecycle race: **발생** ⚠️
+     * ## R7 2차 — FAB UI 클릭 → navigate(editor/{id}) 경로: **실패 관측** ⚠️
      *
      * 1차 시도: `composeRule.onNodeWithContentDescription("새 문서").performClick()` →
      * `LibraryScreen.onCreateDocument` 콜백 진입 → `repository.createDocument()` 성공 →
-     * `onOpenEditor(item.id)` 호출 → `navController.navigate(editor/{id})` →
-     * `EditorScreenHost.produceState` 가 IO 로드 시작 → testcase 본문이 검증 후 종료 →
-     * `composeRule` Activity 종료 시 editor `NavBackStackEntry` 가 INITIALIZED 상태에서
-     * DESTROYED 로 강제 전이 시도 → `LifecycleRegistry.IllegalStateException` →
-     * worker thread 의 catch 블록에서 `Toast.makeText` → `NullPointerException(Looper.prepare)` 연쇄.
+     * `onOpenEditor(item.id)` 호출 → `navController.navigate(editor/{id})` 뒤에
+     * `LifecycleRegistry.IllegalStateException` 과, worker thread 의 catch 블록에서
+     * `Toast.makeText` → `NullPointerException(Looper.prepare)` 연쇄가 관측됐다.
+     * `IllegalStateException` 은 Activity 종료 때 editor 백 스택 항목의 강제 전이에서 난다(클래스
+     * KDoc "충돌 2차").
+     *
+     * 생성 콜백의 catch 블록이 worker 스레드에서 돌았다는 것은, Compose 테스트 하니스의 effect
+     * 디스패처(완료 스레드에서 재개를 그대로 이어 간다) 아래에서 composition 코루틴이 저장소 IO 완료
+     * 뒤 그 worker 스레드에서 이어졌다는 뜻이다 — 메인 스레드 전용인 navigate · Toast 가 worker 에서
+     * 불렸다. 지금 생성 콜백은 생성 결과를 `withMainResume` 안에서 돌려받아 메인 스레드에서 이어 간다
+     * (ui-assembly Spec UI-INV7). 이 경로를 FAB 클릭으로 다시 실행해 확인하지는 않았으므로 아래 회피를
+     * 유지한다.
      *
      * ## 회피 채택: FAB UI 클릭 우회, Repository 직접 호출
      *
-     * `repository.createDocument()` 직접 호출은 FAB onClick 콜백의 `onCreateDocument` 와
-     * 동등 흐름 (LibraryScreen.kt:228~248). `onOpenEditor` 콜백 (navigate 트리거) 만 회피하여
-     * lifecycle race 차단 — Compose semantics + Koin + Repository 통합 검증의 본질은 보존.
+     * `repository.createDocument()` 직접 호출은 FAB onClick 콜백(`LibraryScreen.kt` 의
+     * `onCreateDocument`)과 동등 흐름이다. `onOpenEditor` 콜백 (navigate 트리거) 만 회피하여
+     * 위 실패 경로를 피한다 — Compose semantics + Koin + Repository 통합 검증의 본질은 보존.
      *
      * AV-EDITOR-1 가 navigate 흐름을 본격 검증할 때는 본 회피 패턴 + popBackStack
      * 결합 또는 별도 LifecycleObserver 동기화 필요 (Worklog §3 권고 사항).
@@ -169,7 +176,7 @@ class LibraryNewDocumentE2ETest {
         // (a) Compose semantics — Library startDestination 의 FAB 가시성 (Koin DI + Compose 동시 검증)
         composeRule.onNodeWithContentDescription("새 문서").assertIsDisplayed()
 
-        // (b) Repository 직접 호출 (FAB UI 클릭 우회 — R7 2차 lifecycle race 회피)
+        // (b) Repository 직접 호출 (FAB UI 클릭 우회 — R7 2차 실패 경로 회피)
         // displayName 명시 — "새 문서" (DefaultFileNameGenerator BASE) 로 자동 발급되면
         // LibraryItemCard 의 thumbnail contentDescription = item.displayName 가 FAB contentDescription
         // ("새 문서") 와 충돌하여 onNodeWithContentDescription 가 "Expected at most 1 node but found 2"
