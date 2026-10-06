@@ -75,6 +75,9 @@ SPEC_ADR_SECTION_RE = re.compile(r"^## (\d+)\. 관련 ADR")
 
 VOCAB_HEADING = "## 주제"
 LEDGER_HEADING = "## 원장"
+# 공개 원장에서 뺀 ADR 번호(작업 절차 결정의 비공개 이전 등) — 파일은 없고 번호는 재사용하지 않는다
+RETIRED_HEADING = "## 결번"
+RETIRED_HEADER = ["번호", "제목", "사유"]
 VOCAB_HEADER = ["주제", "범위"]
 LEDGER_HEADER = ["번호", "제목", "상태", "결정일", "주제", "등재 사유"]
 TOPIC_TABLE_HEADER = "| 번호 | 제목 | 상태 | 결정일 | 소속 |"
@@ -164,6 +167,7 @@ class Ledger:
         self.rows = []             # [(lineno, num, cells)] — lineno 는 1-based
         self.ledger_body = None    # (start_idx, end_idx) — 데이터 행의 0-based 반열린 구간
         self.markers = {}          # name -> (begin_idx, end_idx)
+        self.retired = {}          # num -> lineno — 결번 절의 번호(파일 없음 · 재사용 금지)
 
 
 # ---------------------------------------------------------------------------
@@ -284,6 +288,21 @@ def parse_ledger(text, rel=DECISIONS_REL):
                     struct("ledger-dup:ADR-%04d" % num, "원장 표에 ADR-%04d 행이 두 번 있다" % num, ln)
                 seen[num] = ln
 
+    # 결번 표 (선택 — 절이 없으면 결번 없음)
+    ri = section_index(lines, RETIRED_HEADING)
+    if ri is not None:
+        t = first_table_after(lines, ri)
+        if t is None or split_row(lines[t[0]]) != RETIRED_HEADER:
+            struct("retired-header", "결번 표 헤더가 `%s` 가 아니다" % join_row(RETIRED_HEADER), ri + 1)
+        else:
+            for k in range(t[1], t[2]):
+                cells = split_row(lines[k])
+                m = ROW_NUM_RE.match(cells[0]) if cells and len(cells) == len(RETIRED_HEADER) else None
+                if not m:
+                    struct("retired-cells:%d" % (k + 1), "결번 표 행을 읽지 못했다", k + 1)
+                    continue
+                lg.retired[int(m.group(1) or m.group(2))] = k + 1
+
     # 생성 마커
     for name, (b, e) in MARKERS.items():
         bi = [i for i, ln in enumerate(lines) if ln.strip() == b]
@@ -350,6 +369,13 @@ def next_number(wiki_root):
     반환: (번호, 근거 문자열, 경고 목록)
     """
     best, basis, warnings = 0, "없음", []
+    ledger_path = os.path.join(wiki_root, DECISIONS_REL)
+    if os.path.isfile(ledger_path):
+        with open(ledger_path, encoding="utf-8") as f:
+            lg_retired = parse_ledger(f.read())[0].retired
+        for n in lg_retired:
+            if n > best:
+                best, basis = n, "결번 — ADR-%04d (%s)" % (n, DECISIONS_REL)
     for rel_dir in (DECISIONS_DIR, LEGACY_DECISIONS_DIR):
         d = os.path.join(wiki_root, rel_dir)
         for fn in (os.listdir(d) if os.path.isdir(d) else []):
@@ -551,10 +577,12 @@ def check(wiki_root):
         if dt is not None and not DATE_RE.match(dt):
             probs.append(Problem("②", a.rel, None, "date", "결정일 행이 YYYY-MM-DD 로 시작하지 않는다"))
 
-    # ⑤ 관계 대칭 (구 ADR 상태 행 → 신 ADR 대체 행, 단방향)
+    # ⑤ 관계 대칭 (구 ADR 상태 행 → 신 ADR 대체 행, 단방향). 결번 번호는 실재했던 대상이라 지목해도 된다
     for num in sorted(adrs):
         a = adrs[num]
         for y in a.status_refs():
+            if y in lg.retired:
+                continue
             if y not in adrs:
                 probs.append(Problem("⑤", a.rel, None, "rel-target:%04d->%04d" % (num, y),
                                      "상태 행이 지목한 ADR-%04d 가 없다" % y))
@@ -573,6 +601,13 @@ def check(wiki_root):
         probs.append(Problem("①", DECISIONS_REL, None, "row-missing:ADR-%04d" % num,
                              "ADR-%04d 의 원장 행이 없다 — 행을 쓰거나 `%s` 로 빈 행을 받아 "
                              "주제 · 등재 사유를 기입한다" % (num, FIX_HINT)))
+    for num in sorted(lg.retired):
+        if num in adrs:
+            probs.append(Problem("①", DECISIONS_REL, lg.retired[num], "retired-has-file:ADR-%04d" % num,
+                                 "결번 ADR-%04d 의 파일이 Decisions/ 에 있다" % num))
+        if num in row_nums:
+            probs.append(Problem("①", DECISIONS_REL, lg.retired[num], "retired-in-ledger:ADR-%04d" % num,
+                                 "결번 ADR-%04d 가 원장 표에도 있다" % num))
     for (ln, num, _c) in lg.rows:
         if num not in adrs:
             phantom = True
@@ -1041,6 +1076,33 @@ def self_test():
         case("다음 번호 — git 이 아니면 작업 트리의 평탄화 전 배치도 본다",
              rc_o == 0 and out_o.split("\n")[0] == "0006" and "경고" in out_o,
              "rc=%s, 출력=%r" % (rc_o, out_o))
+
+    # ⑫ 결번 절 — 지목 허용 · 파일 공존 금지 · 다음 번호 산정
+    with tempfile.TemporaryDirectory() as tmp:
+        rroot = os.path.join(tmp, "retired")
+        ret_adrs = {
+            "ADR-0001-첫결정.md": "# ADR-0001: 첫 결정\n\n| 항목 | 내용 |\n|---|---|\n"
+                                "| 상태 | Accepted (2항 — ADR-0007 로 부분 대체) |\n| 결정일 | 2026-01-02 |\n"
+                                "| 이슈 | — |\n| 관련 모듈 | Layout |\n| 대체 | — |\n",
+        }
+        ret_ledger = ("# Decisions\n\n## 주제\n\n| 주제 | 범위 |\n|---|---|\n| 갑 | 갑 |\n\n"
+                      "## 모듈별 경로\n\n<!-- ADR-LEDGER MODULES BEGIN -->\n<!-- ADR-LEDGER MODULES END -->\n\n"
+                      "## 주제별 결정\n\n<!-- ADR-LEDGER TOPICS BEGIN -->\n<!-- ADR-LEDGER TOPICS END -->\n\n"
+                      "## 원장\n\n| 번호 | 제목 | 상태 | 결정일 | 주제 | 등재 사유 |\n|---|---|---|---|---|---|\n"
+                      "| ADR-0001 |  |  |  | 갑 | 사유 |\n\n"
+                      "## 결번\n\n| 번호 | 제목 | 사유 |\n|---|---|---|\n| ADR-0007 | 일곱 | 이전 |\n")
+        _materialize(rroot, ret_ledger, adrs=ret_adrs, specs={})
+        keys = {p.key for p in check(rroot)}
+        case("결번 — 상태 행이 결번 번호를 지목해도 rel-target 아님", "rel-target:0001->0007" not in keys,
+             "검출 %s" % sorted(keys))
+        rc_r, out_r = _main_run(["--wiki-root", rroot, "--next"])
+        case("결번 — 다음 번호는 결번 최대 + 1", rc_r == 0 and out_r.split("\n")[0] == "0008",
+             "rc=%s, 출력=%r" % (rc_r, out_r))
+        with open(os.path.join(rroot, DECISIONS_DIR, "ADR-0007-일곱.md"), "w", encoding="utf-8") as f:
+            f.write("# ADR-0007: 일곱\n")
+        keys2 = {p.key for p in check(rroot)}
+        case("결번 — 결번 번호의 파일이 있으면 error", "retired-has-file:ADR-0007" in keys2,
+             "검출 %s" % sorted(keys2))
 
     ok = all(results)
     print("\nself-test: %s (%d/%d)" % ("PASS" if ok else "FAIL", sum(results), len(results)))
