@@ -999,14 +999,16 @@ def self_test():
             _git_fixture_commit(repo, "topic", {"docs/Docs/Decisions/ADR-0012-열둘.md": "# ADR-0012: 열둘\n"})
             subprocess.run(["git", "-C", repo, "checkout", "-q", "dev"], capture_output=True)
             # 픽스처 전제: 0012 는 topic 커밋에만 있고 작업 트리에는 없다 — 커밋 · checkout 이 조용히
-            #   실패해 0012 가 작업 트리에 남으면 작업 트리만 보는 구현도 0013 을 내 판별력이 사라진다
-            fixture_ok = (not os.path.exists(os.path.join(wroot, DECISIONS_DIR, "ADR-0012-열둘.md"))
+            #   실패해 0012 가 작업 트리(평탄화 전 배치)에 남으면 작업 트리만 보는 구현도 0013 을 내 판별력이 사라진다
+            fixture_ok = (not os.path.exists(os.path.join(wroot, LEGACY_DECISIONS_DIR, "ADR-0012-열둘.md"))
                           and os.path.exists(os.path.join(wroot, DECISIONS_DIR, "ADR-0010-열.md")))
             rc_n, out_n = _main_run(["--wiki-root", wroot, "--next"])
             case("다음 번호 — 다른 브랜치의 평탄화 전 배치 0012 를 넘는다",
                  fixture_ok and rc_n == 0 and out_n.split("\n")[0] == "0013",
                  "픽스처 전제(작업 트리 0010 만)=%s, rc=%s, 출력=%r" % (fixture_ok, rc_n, out_n))
-            # 반대 배치 — 작업 트리는 평탄화 전 배치(0007), 다른 브랜치는 현 배치(0009) → 0010
+            # 반대 배치 — 작업 트리(dev)는 평탄화 전 배치(0007), 다른 브랜치는 현 배치(0009) → 0010.
+            #   브랜치 스캔이 평탄화 전 배치만 보면 0008 이 나와 판별된다 (0007 은 dev 커밋에도 있어 작업 트리
+            #   스캔의 판별은 아래 git 밖 평탄화 전 배치 견본이 맡는다)
             rev = os.path.join(tmp, "next-rev")
             _git_fixture_commit(rev, "dev", {"docs/Docs/Decisions/ADR-0007-일곱.md": "# ADR-0007: 일곱\n"})
             _git_fixture_commit(rev, "topic", {"docs/Decisions/ADR-0009-아홉.md": "# ADR-0009: 아홉\n"})
@@ -1014,7 +1016,7 @@ def self_test():
             rev_ok = (not os.path.exists(os.path.join(rev, "docs", DECISIONS_DIR, "ADR-0009-아홉.md"))
                       and os.path.exists(os.path.join(rev, "docs", LEGACY_DECISIONS_DIR, "ADR-0007-일곱.md")))
             rc_r, out_r = _main_run(["--wiki-root", os.path.join(rev, "docs"), "--next"])
-            case("다음 번호 — 작업 트리의 평탄화 전 배치 0007 과 다른 브랜치의 현 배치 0009 를 함께 본다",
+            case("다음 번호 — 다른 브랜치의 현 배치 0009 를 넘는다 (작업 트리는 평탄화 전 배치 0007)",
                  rev_ok and rc_r == 0 and out_r.split("\n")[0] == "0010",
                  "픽스처 전제(작업 트리 평탄화 전 배치 0007 만)=%s, rc=%s, 출력=%r" % (rev_ok, rc_r, out_r))
             solo = os.path.join(tmp, "next-solo")
@@ -1030,6 +1032,15 @@ def self_test():
         case("다음 번호 — git 이 아니면 경고 + 작업 트리 최대 + 1",
              rc_p == 0 and out_p.split("\n")[0] == "0004" and "경고" in out_p,
              "rc=%s, 출력=%r" % (rc_p, out_p))
+        # 작업 트리 스캔의 평탄화 전 배치 — 브랜치 스캔이 없는 git 밖 트리라 작업 트리 스캔만 판별한다
+        plain_old = os.path.join(tmp, "next-plain-legacy")
+        os.makedirs(os.path.join(plain_old, LEGACY_DECISIONS_DIR))
+        with open(os.path.join(plain_old, LEGACY_DECISIONS_DIR, "ADR-0005-다섯.md"), "w", encoding="utf-8") as f:
+            f.write("# ADR-0005: 다섯\n")
+        rc_o, out_o = _main_run(["--wiki-root", plain_old, "--next"])
+        case("다음 번호 — git 이 아니면 작업 트리의 평탄화 전 배치도 본다",
+             rc_o == 0 and out_o.split("\n")[0] == "0006" and "경고" in out_o,
+             "rc=%s, 출력=%r" % (rc_o, out_o))
 
     ok = all(results)
     print("\nself-test: %s (%d/%d)" % ("PASS" if ok else "FAIL", sum(results), len(results)))

@@ -121,9 +121,7 @@ TEMPLATES = [SPECS_DIR + "/" + adr_ledger.SPEC_TEMPLATE, DECISIONS_DIR + "/adr-t
 NON_LEGACY_FORCED = {OVERVIEW}
 
 # G7 의 의도적 비등재 allowlist — 항목 수를 출력에 수치로 남긴다
-G7_ALLOW_PATTERNS = [
-    r"^Home\.md$",
-    r"^_Sidebar\.md$",
+G7_ALLOW_PATTERNS = [r"^" + re.escape(e) + r"$" for e in ENTRY_POINTS] + [
     r"^" + re.escape(DECISIONS_DIR) + r"/ADR-\d{4}-.+\.md$",
 ]
 
@@ -1007,6 +1005,8 @@ wire 세대 라벨 x 변종: [wire v2.x 형상](/Overview).
     # 사료 -------------------------------------------------------------------
     "Archives.md": "# Archives\n\n- [사료 v0.1](/Archives/Specs/alpha/alpha-spec-v0.1)\n",
     "Archives/Specs/alpha/alpha-spec-v0.1.md": "# Alpha Spec v0.1 (동결)\n",
+    # 어디서도 링크되지 않는 사료 — 집합 S 에 새어 들면 G2 orphan · G7 누락으로 드러난다
+    "Archives/Plan/옛계획.md": "# 옛 계획 (동결)\n",
 }
 
 SELF_TEST_CODE = {
@@ -1084,7 +1084,8 @@ SELF_TEST_FORBID = {
     ("G2", "Decisions/ADR-0004-라.md", "orphan"),                        # 원장 밖 링크로 도달
     ("G7", "Home.md", "missing-row:Decisions/ADR-0001-가.md"),           # ADR 파일은 G7 allowlist
     ("G7", "Home.md", "missing-row:Archives/Specs/alpha/alpha-spec-v0.1.md"),  # Archives 는 S 밖
-    ("G2", "Archives/Specs/alpha/alpha-spec-v0.1.md", "orphan"),          # Archives 는 S 밖
+    ("G2", "Archives/Plan/옛계획.md", "orphan"),                          # Archives 는 S 밖 (링크 없는 사료)
+    ("G7", "Home.md", "missing-row:Archives/Plan/옛계획.md"),             # Archives 는 S 밖 (링크 없는 사료)
     ("G5", "Archives.md", "/Archives/Specs/alpha/alpha-spec-v0.1"),       # Archives 색인 문서 면제
 }
 
@@ -1231,19 +1232,19 @@ def _default_code_root_run(tmp, name, with_app):
     반환: (exit code, 표준 출력)
     """
     repo = os.path.join(tmp, name)
-    docs_dir = os.path.join(repo, "tools")
-    os.makedirs(docs_dir)
+    tools_dir = os.path.join(repo, "tools")
+    os.makedirs(tools_dir)
     os.makedirs(os.path.join(repo, "docs"))
     here = os.path.dirname(os.path.abspath(__file__))
     for script in ("docs_gate.py", "adr_ledger.py"):
         with open(os.path.join(here, script), encoding="utf-8") as src, \
-                open(os.path.join(docs_dir, script), "w", encoding="utf-8") as dst:
+                open(os.path.join(tools_dir, script), "w", encoding="utf-8") as dst:
             dst.write(src.read())
     with open(os.path.join(repo, "docs", "Home.md"), "w", encoding="utf-8") as f:
         f.write("# Home\n")
     if with_app:
         os.makedirs(os.path.join(repo, "app", "src"))
-    r = subprocess.run([sys.executable, os.path.join(docs_dir, "docs_gate.py"), "--no-baseline"],
+    r = subprocess.run([sys.executable, os.path.join(tools_dir, "docs_gate.py"), "--no-baseline"],
                        capture_output=True, text=True)
     return r.returncode, r.stdout
 
