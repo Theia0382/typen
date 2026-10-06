@@ -132,8 +132,8 @@ class RevealGeometryResolverTest {
     /**
      * L-B0 — 산출(domain)→해상(presentation) 경계를 [computeRevealTarget]·[resolveRevealGeometry]
      * 실 함수로 합성 호출하는 가드다(이동 이력이 있는 element 삭제 되돌림에서 band 좌표가 변환
-     * 전 bounds 로 어긋나는 결함의 pre-fix RED). 결함을 고치는 구현 커밋에서는 이 테스트 자체를
-     * 수정하지 않고 그대로 GREEN 이 되어야 한다. 이동 이력(`transform.offsetY`)이 있는
+     * 전 bounds 로 어긋나는 결함의 pre-fix RED). 결함 수정은 이 테스트를 고치지 않고 GREEN 으로
+     * 만들어야 한다 — 오라클이 결함을 판별하는 기준이다. 이동 이력(`transform.offsetY`)이 있는
      * [ShapeElement] 가 되돌림으로 사라지는 시나리오에서, band 좌표는 `bounds` 가 아니라
      * `bounds + transform` 의 표시 rect 여야 한다. 수리 전 `RevealTargetScanner.diffOverlays` 는
      * `.bounds` 를 그대로 읽어 Δ 가 반영되지 않았다.
@@ -437,8 +437,8 @@ class RevealGeometryResolverTest {
      * L-A3 — [RevealArea.ParagraphSpan.removedRuns] 에 측정 가능한 텍스트가 있으면, 밴드 폭은
      * 본문 폭이 아니라 그 **측정 폭**(`MockTextMeasurement` 1 char = 1,000 EMU → "Hello" = 5,000)
      * 이다 — L-A2 의 본문 폭 리터럴(10,000,000)과의 대조로 판별력을 확보한다. 두 leg 모두
-     * `resolution == TEXT_COLLAPSED_FALLBACK` 을 여기서 함께 봉인한다(L-A2 는 가드 커밋 오라클을
-     * 무수정으로 보존해야 하므로 이 단언을 옮겨 싣는다).
+     * `resolution == TEXT_COLLAPSED_FALLBACK` 을 여기서 함께 봉인한다(L-A2 는 결함을 판별한 오라클을
+     * 그대로 보존해야 하므로 이 단언을 여기에 싣는다).
      */
     @Test
     fun `L-A3 removedRuns 가 있으면 밴드 폭은 측정 폭`() {
