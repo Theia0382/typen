@@ -43,12 +43,10 @@ import java.io.File
  * # 출처
  *
  * - Planning Worklog §3.2.1 LIB-INT-IMPORT-1 Tier 1 명세
- * ([/Worklogs/202604/30/165935--design-architect-Library통합UI테스트Planning](
- * /Worklogs/202604/30/165935--design-architect-Library통합UI테스트Planning))
+ * ([DOCUNOTE-141 Library 통합 UI 테스트 Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-141))
  * - Planning §3.8.1 LIB-INT-IMPORT-1 (Tier 1) testcase 표
  * - Worklog §2.1 helper 카탈로그
- * ([/Worklogs/202604/30/173422--android-developer-Stage2-테스트인프라](
- * /Worklogs/202604/30/173422--android-developer-Stage2-테스트인프라))
+ * ([DOCUNOTE-141 Stage 2 테스트 인프라](https://starpiecenet.atlassian.net/browse/DOCUNOTE-141))
  *
  * # 검증 범위
  *

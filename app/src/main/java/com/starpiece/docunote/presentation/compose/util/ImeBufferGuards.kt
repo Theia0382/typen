@@ -19,7 +19,7 @@ import com.starpiece.docunote.domain.editor.EditorCommand
  * 전부 무상태 순수 함수다 — [TextFieldValue]/[Cursor] 는 순수 값 타입이라 Compose 런타임
  * 없이 단위 테스트가 가능하다.
  *
- * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor spec §25.2 / §25.3</a>
+ * @see <a href="/Specs/editor/docunote-editor-spec">Editor spec §25.2 / §25.3</a>
  */
 
 /**

@@ -46,8 +46,8 @@ import org.junit.Test
  *   어느 PermanentPage 에도 없는 국면(`findOwningPermanentPage` 의 null 반환 경로).
  *
  * @see EditorEngineImpl.execute
- * @see <a href="/Docs/Decisions/ADR-0031-커서식별자계약과소비시점재해석">ADR-0031</a>
- * @see <a href="/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약">ADR-0037</a>
+ * @see <a href="/Decisions/ADR-0031-커서식별자계약과소비시점재해석">ADR-0031</a>
+ * @see <a href="/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약">ADR-0037</a>
  */
 class EditorEngineCursorUnresolvableDegradeGuardTest {
 

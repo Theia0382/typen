@@ -52,8 +52,8 @@ import kotlin.math.abs
  * @see PageElement
  * @see ElementTransform
  * @see ImageStyle
- * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.9.3 / §5.8</a>
- * @see <a href="/Docs/Specs/dnote/dnote-format-spec">.dnote format spec §6.6.4</a>
+ * @see <a href="/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.9.3 / §5.8</a>
+ * @see <a href="/Specs/dnote/dnote-format-spec">.dnote format spec §6.6.4</a>
  */
 @Serializable
 @SerialName("image")

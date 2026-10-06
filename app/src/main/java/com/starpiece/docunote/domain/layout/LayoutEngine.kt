@@ -85,7 +85,7 @@ import com.starpiece.docunote.domain.layout.model.VisualLineBounds
  * @see com.starpiece.docunote.domain.layout.LayoutEngineImpl
  * @see com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
  * @see com.starpiece.docunote.domain.layout.model.PageBoundaryMetric
- * @see <a href="/Docs/Specs/layout-engine/docunote-layout-engine-spec">LayoutEngine Spec §13.1</a>
+ * @see <a href="/Specs/layout-engine/docunote-layout-engine-spec">LayoutEngine Spec §13.1</a>
  */
 interface LayoutEngine {
 

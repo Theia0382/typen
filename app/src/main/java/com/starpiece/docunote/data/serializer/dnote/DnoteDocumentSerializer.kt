@@ -467,7 +467,7 @@ class DnoteDocumentSerializer(
  * @param document 원본 Document (반환값에 그대로 전달).
  * @return Pair<Document, Map<referenceKey, ImageData>> — 부터 [imageByteSourceResolver]
  * 에 등록된 byte 를 가진 ImageElement 의 매핑이 채워집니다.
- * @see <a href="/Docs/Guidelines/element종류추가가이드">element 종류 추가 가이드</a>
+ * @see <a href="/Guidelines/element종류추가가이드">element 종류 추가 가이드</a>
  */
  private fun extractAndReplaceImages(
  document: Document
@@ -886,7 +886,7 @@ class DnoteDocumentSerializer(
  * @param document 역직렬화된 Document
  * @param entries ZIP 안 모든 entry 의 byte map (mimetype + manifest + document.json + media/...)
  * @throws CorruptedContainerException ImageElement 가 참조한 referenceKey 가 [entries] 에 누락 시
- * @see <a href="/Docs/Guidelines/element종류추가가이드">element 종류 추가 가이드</a>
+ * @see <a href="/Guidelines/element종류추가가이드">element 종류 추가 가이드</a>
  */
  private fun restoreImages(document: Document, entries: Map<String, ByteArray>) {
  // Page-First traversal — 모든 Page (PermanentPage / EphemeralPage) 의 overlays

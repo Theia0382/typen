@@ -30,7 +30,7 @@ import org.junit.Test
  * | `fromMargins_unmatched_returnsCustom` | 매칭 없을 때 CUSTOM 반환 | fromMargins 폴백 |
  *
  * @see MarginPreset
- * @see <a href="/Worklogs/202605/19/170724--design-architect-동의어좌표타입통합-Planning">Planning §2.2 / §5.2 R5</a>
+ * @see <a href="https://starpiecenet.atlassian.net/browse/DOCUNOTE-162">DOCUNOTE-162 동의어 좌표 타입 통합 Planning §2.2 / §5.2 R5</a>
  */
 class MarginPresetTest {
 

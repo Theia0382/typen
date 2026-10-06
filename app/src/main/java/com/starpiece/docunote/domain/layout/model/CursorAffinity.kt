@@ -19,9 +19,9 @@ package com.starpiece.docunote.domain.layout.model
  *
  * @see ParagraphLineLayout.resolveLineIndex
  * @see ParagraphLineLayout.affinityForLine
- * @see <a href="/Docs/Decisions/ADR-0106-wrap경계커서affinity축도입과소비시점정규화">ADR-0106</a> —
+ * @see <a href="/Decisions/ADR-0106-wrap경계커서affinity축도입과소비시점정규화">ADR-0106</a> —
  *   축 도입과 소비 시점 정규화의 정본.
- * @see <a href="/Docs/Decisions/ADR-0107-affinity정의역의페이지fit경계포함">ADR-0107</a> —
+ * @see <a href="/Decisions/ADR-0107-affinity정의역의페이지fit경계포함">ADR-0107</a> —
  *   정의역에 페이지 fit 경계를 포함한 근거.
  */
 enum class CursorAffinity { Upstream, Downstream }

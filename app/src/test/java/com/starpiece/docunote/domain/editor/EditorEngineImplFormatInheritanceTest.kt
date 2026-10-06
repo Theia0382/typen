@@ -44,7 +44,7 @@ import org.junit.Test
  *
  * @see com.starpiece.docunote.domain.document.findRunAtOffset
  * @see com.starpiece.docunote.data.serializer.dnote.CarrierRunRoundTripTest
- * @see <a href="/Docs/Decisions/ADR-0041-빈문단문자서식carrier불변식">ADR-0041</a>
+ * @see <a href="/Decisions/ADR-0041-빈문단문자서식carrier불변식">ADR-0041</a>
  */
 class EditorEngineImplFormatInheritanceTest {
 

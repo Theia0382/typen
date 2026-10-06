@@ -36,7 +36,7 @@ import com.starpiece.docunote.domain.layout.exception.SplitFailureException
  *   명령은 언제나 `null`.
  *
  * @see EditorCommand
- * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor spec §13.1</a>
+ * @see <a href="/Specs/editor/docunote-editor-spec">Editor spec §13.1</a>
  */
 data class EditorResult(
     val document: Document,
@@ -55,7 +55,7 @@ data class EditorResult(
  * 성공 / 실패 대신, 케이스별 sealed 자식으로 표현되어 exhaustive when 처리가 강제됩니다.
  *
  * @see EditorResult
- * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor spec §13.1</a>
+ * @see <a href="/Specs/editor/docunote-editor-spec">Editor spec §13.1</a>
  */
 sealed interface ExecutionOutcome {
 

@@ -50,7 +50,7 @@ import org.junit.Test
  * 공통 조립은 [MockTextMeasurement] + `smallPageSettings` 기반 — `androidx.*` / `android.*`
  * 의존 0.
  *
- * @see <a href="/Docs/Decisions/ADR-0033-분할overlay분배의분할선과좌표계규약">ADR-0033</a>
+ * @see <a href="/Decisions/ADR-0033-분할overlay분배의분할선과좌표계규약">ADR-0033</a>
  */
 class SplitPageBoundaryOverlayGuardTest {
 

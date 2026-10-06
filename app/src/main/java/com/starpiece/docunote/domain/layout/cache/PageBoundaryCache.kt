@@ -64,7 +64,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  *
  * @see com.starpiece.docunote.domain.layout.LayoutEngineImpl
  * @see LayoutCacheConfig
- * @see <a href="/Docs/Specs/layout-engine/docunote-layout-engine-spec">LayoutEngine spec §12.3 / §12.4</a>
+ * @see <a href="/Specs/layout-engine/docunote-layout-engine-spec">LayoutEngine spec §12.3 / §12.4</a>
  */
 internal class PageBoundaryCache(private val maxEntries: Int) {
 

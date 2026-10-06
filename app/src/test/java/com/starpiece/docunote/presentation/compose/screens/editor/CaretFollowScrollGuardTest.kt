@@ -74,7 +74,7 @@ import org.robolectric.shadows.ShadowLog
  * # arming leg (L12 전반 / L13) 의 판별력
  *
  * 규칙 2(arming) 를 실제로 제거한 대조군에서 이 두 leg("전반" 단언 — L12 전반·L13 2프레임째)는
- * **RED** 로 측정됐다([Stage 5 §4](/Worklogs/2xx/25x/DOCUNOTE-252/Iter01-Implementation-05-Stage5추종키포인터마크와keyed결선))
+ * **RED** 로 측정됐다([DOCUNOTE-252 Stage 5 §4](https://starpiecenet.atlassian.net/browse/DOCUNOTE-252))
  * — 두 leg 이 문서 전환 축의 arming 판별자다. 문서 전환 reset(`EditorCanvas.kt` 의
  * `LaunchedEffect(document.id) { userHasTransformed = false }`)은 래치를 되돌릴 뿐 그 프레임의
  * write 자체를 막지 못하므로, 이 판별력은 그 reset 과 독립이다. 판별력이 없는 것은

@@ -35,7 +35,7 @@ import kotlinx.serialization.Serializable
  * @see PageElement
  * @see PenType
  * @see StrokePoint
- * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.9.1 / §5.8</a>
+ * @see <a href="/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.9.1 / §5.8</a>
  */
 @Serializable
 @SerialName("stroke")

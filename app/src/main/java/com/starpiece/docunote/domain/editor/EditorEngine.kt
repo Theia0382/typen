@@ -46,7 +46,7 @@ import com.starpiece.docunote.domain.layout.model.SelectionFragment
  * @see EditorCommand
  * @see EditorResult
  * @see CursorPolicy
- * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor spec §13.1</a>
+ * @see <a href="/Specs/editor/docunote-editor-spec">Editor spec §13.1</a>
  */
 interface EditorEngine {
 
@@ -100,11 +100,11 @@ interface EditorEngine {
      * [EditorCommand.RollbackToSnapshot] 은 [DocumentSnapshot] 전량(selection 포함)을 그대로
      * 복원하지만, [undo] / [redo] 는 selection 을 복원하지 않고 rollback 된 cursor 에서
      * collapsed 로 접습니다 — 되돌리기·다시 실행은 사용자가 세워둔 선택을 되살리지 않는다는
-     * 정책입니다 (`/Docs/Decisions/ADR-0080-텍스트선택수명의맥락이탈트리거확장`).
+     * 정책입니다 (`/Decisions/ADR-0080-텍스트선택수명의맥락이탈트리거확장`).
      *
      * **[EditorResult.revealTarget]**:
      * 복원 직전 [currentDocument] 와 복원 직후(재계산 전) snapshot 문서의 identity diff 로
-     * 산출된 [RevealTarget] 을 싣습니다(`/Docs/Decisions/ADR-0129-되돌림지점의산출권위를복원전후문서identitydiff로`) —
+     * 산출된 [RevealTarget] 을 싣습니다(`/Decisions/ADR-0129-되돌림지점의산출권위를복원전후문서identitydiff로`) —
      * UndoStack empty(NoOp) 인 경우는 `null` 입니다.
      *
      * @param currentDocument 현재 [Document] 인스턴스 (RedoStack snapshot push 용).

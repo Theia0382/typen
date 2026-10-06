@@ -39,7 +39,7 @@ import org.junit.Test
  * (LayoutEngine 통합 테스트 영역).
  *
  * @see EditorEngineImpl
- * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor Spec §8.4</a>
+ * @see <a href="/Specs/editor/docunote-editor-spec">Editor Spec §8.4</a>
  */
 class EditorEngineImplSplitPageTest {
 

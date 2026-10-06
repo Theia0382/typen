@@ -58,7 +58,7 @@ import kotlin.math.abs
  * @see ShapeStyle
  * @see ElementTransform
  * @see RectEMU.EPSILON
- * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.9.2 / §5.8</a>
+ * @see <a href="/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.9.2 / §5.8</a>
  */
 @Serializable
 @SerialName("shape")

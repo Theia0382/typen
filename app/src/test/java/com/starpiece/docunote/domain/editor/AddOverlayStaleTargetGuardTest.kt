@@ -38,7 +38,7 @@ import org.junit.Test
  *   미경유 — warning 0 회). 커서가 다른 페이지에 있어도 명령 인자가 권위다.
  *
  * @see EditorEngineImpl.executeAddOverlay
- * @see <a href="/Docs/Decisions/ADR-0031-커서식별자계약과소비시점재해석">ADR-0031</a>
+ * @see <a href="/Decisions/ADR-0031-커서식별자계약과소비시점재해석">ADR-0031</a>
  */
 class AddOverlayStaleTargetGuardTest {
 

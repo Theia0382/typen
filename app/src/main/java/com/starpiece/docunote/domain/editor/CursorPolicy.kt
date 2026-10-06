@@ -25,7 +25,7 @@ package com.starpiece.docunote.domain.editor
  *                                default 800ms.
  *
  * @see EditorEngine
- * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor spec §13.4</a>
+ * @see <a href="/Specs/editor/docunote-editor-spec">Editor spec §13.4</a>
  */
 data class CursorPolicy(
     val insertBufferWindowMs: Long
