@@ -167,7 +167,7 @@ sequenceDiagram
 
 ### 2.1 Inbound — 제공하는 API [계약]
 
-모듈 밖 소비자는 플랫폼(매니페스트가 지목하는 Activity)과 테스트 하네스(화면 Composable 을 직접 호스팅하고 두 seam 을 대역으로 provide 한다)다.
+모듈 밖 소비자는 플랫폼(매니페스트가 지목하는 Activity), 테스트 하네스(화면 Composable 을 직접 호스팅하고 두 seam 을 대역으로 provide 한다), Library 화면(표시 서식 유틸 · 상태 기반 외곽선 텍스트 필드 — [Library Spec](/Docs/Specs/library/docunote-library-spec) §2.2)이다.
 
 | API | 계약 요약 | 코드 대응 |
 |---|---|---|
