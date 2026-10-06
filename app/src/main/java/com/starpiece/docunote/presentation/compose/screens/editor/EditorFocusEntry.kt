@@ -66,7 +66,9 @@ internal fun editorFocusEntryTarget(editableFocusClaims: Int, imeFocusRequester:
  * (앱 바 뒤로가기 등)을 고른다. 재획득 effect 는 다음 프레임에야 돌아 그 사이에 도착한 같은 키의
  * KeyUp 이 그 버튼을 누를 수 있다. 이 리다이렉트는 배정이 일어나는 바로 그 순간에 배정처를 IME
  * 기본 소유자로 고정해 그 구간을 없앤다(재획득의 동기 형태). 그룹 안 이동(이미 그룹 안 노드가
- * focus 인 상태)에는 평가되지 않는다.
+ * focus 인 상태)에는 평가되지 않는다. focus 가 빈 상태에서 그룹 안 노드를 직접 요청하는 것도
+ * 진입이다 — IME 기본 소유자 요청(첫 점유 · 재획득 · 세션 활성 전이)은 그대로 성립하고, 그 구간
+ * (재획득 전 한 프레임)에 다른 필드를 tap 한 요청은 IME 기본 소유자로 돌려진다.
  *
  * **요청자 부착 전제** — 진입이 [EditorFocusEntry.imeFocusRequester] 를 돌려줄 때 그 요청자는
  * 그룹 안 노드에 붙어 있어야 한다(붙지 않은 요청자로 진입하면 focus 체계가 예외를 던진다). 그래서

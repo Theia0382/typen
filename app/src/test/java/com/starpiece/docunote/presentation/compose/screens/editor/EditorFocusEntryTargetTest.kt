@@ -6,9 +6,9 @@ import com.google.common.truth.Truth.assertWithMessage
 import org.junit.Test
 
 /**
- * 편집 창 focus 진입의 배정처 판정([editorFocusEntryTarget]) 표를 고정한다(editor Spec §18.1 ·
- * §18.5). 판정식은 재획득과 같은 프로덕션 함수를 그대로 부른다 — 테스트가 판정식을 따로 베껴
- * 쓰지 않는다. 양보가 없으면 IME 기본 focus 소유자, 양보가 있으면 진입 취소다.
+ * 편집 창 focus 진입의 배정처 판정([editorFocusEntryTarget]) 표를 고정한다
+ * (editor Spec §18.1 · §18.5). 판정식은 재획득과 같은 프로덕션 함수를 그대로 부른다 — 테스트가
+ * 판정식을 따로 베껴 쓰지 않는다. 양보가 없으면 IME 기본 focus 소유자, 양보가 있으면 진입 취소다.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 class EditorFocusEntryTargetTest {

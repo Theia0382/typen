@@ -1304,6 +1304,8 @@ fun EditorScreen(
     //
     // invisible BasicTextField + focusRequester +
     //   LocalSoftwareKeyboardController.show() path 의 결선 state 를 EditorScreen 에 hoist 한다.
+    //   focusRequester 와 편집형 양보 카운터만은 호스트가 만든 진입 홀더([EditorFocusEntry])의
+    //   것을 받는다(아래 imeFocusRequester · editableFocusClaimState 선언).
     //   invisible BasicTextField 의 size/alpha (Modifier.size(1.dp).alpha(0f))
     //   를 BasicTextField 본문에 적용한다 (하단 Box wrapper 안 BasicTextField 본문 참조).
     //   BasicTextField 의 위치는 EditorScreen 의 Box wrapper 안 (Row 와
@@ -2197,9 +2199,9 @@ fun EditorScreen(
             // ============================================================================
             // invisible BasicTextField 결선
             //
-            // - invisible BasicTextField + imeFocusRequester 결선. imeFocusRequester 는
-            //   EditorScreen state hoist 의 FocusRequester 로, 이 필드가 편집 화면의 IME 기본
-            //   focus 소유자다.
+            // - invisible BasicTextField + imeFocusRequester 결선. imeFocusRequester 는 호스트가
+            //   만든 진입 홀더([EditorFocusEntry])의 FocusRequester 로, 이 필드가 편집 화면의 IME
+            //   기본 focus 소유자다.
             // - Modifier.size(1.dp).alpha(0f) 으로 화면 비표시. 1 dp 의 measurable bounds 가
             //   Compose IME 활성화를 보장한다.
             // - value/onValueChange 가 [imeCoordinator] 의 buffer 로 위임된다 —

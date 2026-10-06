@@ -1,7 +1,8 @@
 /**
  * 편집형 양보(claim) 카운터의 산식 · 상태 · hoist — 생산자 관용구 [editableFocusClaim] 과 같은
- * 패키지에 둔다. 카운터를 쓰는 화면(EditorScreen)과 필드가 있는 툴바 탭(LayoutTab 의 지역 집계)이
- * 모두 이 파일의 세 심볼만 참조하며, 신호 생산(modifier)과 집계(이 파일)가 한 패키지 안에서
+ * 패키지에 둔다. 카운터를 쓰는 편집 화면(편집 진입 호스트의 진입 홀더 `EditorFocusEntry` 가 보유하고
+ * EditorScreen 과 호스트의 진입 리다이렉트가 읽는다)과 필드가 있는 툴바 탭(LayoutTab 의 지역 집계)이
+ * 모두 이 파일의 심볼만 참조하며, 신호 생산(modifier)과 집계(이 파일)가 한 패키지 안에서
  * 짝을 이룬다.
  */
 package com.starpiece.docunote.presentation.compose.util
@@ -31,9 +32,11 @@ internal fun applyEditableFocusClaimDelta(current: Int, focused: Boolean): Int =
 /**
  * 편집형 양보(claim) 카운터 보유.
  *
- * 화면 단위 SSoT 인스턴스는 EditorScreen 이 소유하며 IME 기본 focus 재획득 판단에 쓴다. 툴바
- * 탭이 자기 하위 필드의 양보 상태를 함께 집계할 때는 같은 클래스의 **별도 인스턴스**를 두고
- * 신호를 tee 한다(editor Spec §18.2) — 그 집계는 상향 신호를 대체하지 않는다.
+ * 화면 단위 SSoT 인스턴스는 편집 진입 호스트가 만드는 진입 홀더(`EditorFocusEntry`)가 보유하며,
+ * EditorScreen 이 IME 기본 focus 재획득 판단에, 호스트의 진입 리다이렉트가 빈 focus 진입 판정에
+ * 같은 인스턴스를 쓴다. 툴바 탭이 자기 하위 필드의 양보 상태를 함께 집계할 때는 같은 클래스의
+ * **별도 인스턴스**를 두고 신호를 tee 한다(editor Spec §18.2) — 그 집계는 상향 신호를 대체하지
+ * 않는다.
  *
  * write 는 [onClaimChanged] 단 1경로다. Boolean 이 아니라 카운터인 이유는
  * [applyEditableFocusClaimDelta] 의 문서를 참조 — 필드 간 focus 이동이 순서 미보장으로
