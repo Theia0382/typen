@@ -46,7 +46,7 @@ import org.robolectric.annotation.Config
  * # 축 2 — mm 필드 commit modality
  *
  * 필드 텍스트 교체(`performTextReplacement`) → 포커스 이탈(다른 필드 클릭으로 실 포커스
- * 이동) → `onCommit` 경유 콜백 발화. **실측: GREEN** — `OutlinedTextField.onFocusChanged`
+ * 이동) → `onCommit` 경유 콜백 발화. **실측: GREEN** — mm 필드의 `onFocusChanged`
  * 기반 커밋이 이 환경에서 정상 재현된다(R2 가 우려한 포커스 이탈 미발화는 발생하지 않았다).
  *
  * **부수 실측 (mount-time 잡음)**: `MarginInputFields` 가 최초로 컴포지션에 진입하는 순간
@@ -208,7 +208,7 @@ class LayoutTabInteractionPreProbeTest : BaseTest() {
         composeRule.onNodeWithText("20").performScrollTo().performTextReplacement("99")
         composeRule.waitForIdle()
         assertWithMessage("텍스트 교체 직후(포커스 이탈 전) 콜백이 baseline 대비 추가 발화했다 " +
-            "— 커밋이 onFocusChanged 가 아닌 onValueChange 에서 일어나고 있다")
+            "— 커밋이 blur(onFocusChanged)가 아닌 텍스트 편집에서 일어나고 있다")
             .that(emitted.size)
             .isEqualTo(baseline)
 

@@ -51,7 +51,9 @@ private val OutlinedStateTextFieldLabelTopPadding = 8.sp
  * · 잘라내기 · 필드 되돌리기는 그 버퍼를 거치지 않고 값만 바꾸므로, 다음 재구성 전에 IME 편집
  * 명령이 오면 버퍼에 남은 이전 텍스트가 다시 올라와 편집이 사라진다. 상태 기반 필드는 붙여넣기 ·
  * IME · 하드웨어 키 · 되돌리기가 모두 한 상태를 편집하고 IME 연결이 그 상태를 직접 읽고 쓰므로 그
- * 경로가 구조적으로 없다. 앱의 편집 가능한 한 줄 텍스트 입력 칸은 이 결선을 쓴다.
+ * 경로가 구조적으로 없다. 앱의 편집 가능한 한 줄 텍스트 입력 칸(LAYOUT 탭 mm 필드 · 이름 바꾸기
+ * 칸 · 색상 코드 칸)은 이 결선을 쓴다 — 편집이 없는 드롭다운 앵커와, 칸이 아니라 문서 편집의 IME
+ * 통로인 보이지 않는 필드는 대상이 아니다.
  *
  * **외형** — Material 3 1.3 에는 [TextFieldState] 를 받는 외곽선 필드가 없어 결선을 재현한다:
  * 공유 [MutableInteractionSource] 하나를 [BasicTextField] · [OutlinedTextFieldDefaults.DecorationBox]

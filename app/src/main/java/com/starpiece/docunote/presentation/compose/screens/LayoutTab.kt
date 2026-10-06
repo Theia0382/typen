@@ -46,9 +46,9 @@ import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.CoordinateValidator
 import com.starpiece.docunote.domain.layout.model.MarginPreset
 import com.starpiece.docunote.domain.layout.model.PageSizePreset
+import com.starpiece.docunote.presentation.compose.components.OutlinedStateTextField
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 import com.starpiece.docunote.presentation.compose.util.editableFocusClaim
-import com.starpiece.docunote.presentation.compose.components.OutlinedStateTextField
 import com.starpiece.docunote.presentation.compose.util.rememberEditableFocusClaimState
 import java.util.Locale
 import kotlin.math.abs
@@ -678,8 +678,8 @@ private fun MarginPresetDropdown(
  * 변경을 잃는다. 본문의 `committedMargins` 는 이 창 안에서도 직전 commit 결과를 다음 commit
  * 의 읽기 원천으로 넘겨주는 로컬 스냅샷이다.
  *
- * 매 recomposition 마다 무조건 상위 값으로 되쓰면(무조건 `SideEffect`) 4면 텍스트 상태
- * 변경(형제 필드 타이핑)만으로도 스냅샷이 stale 상위로 되돌아가 같은 결함이 재발한다 —
+ * 매 recomposition 마다 무조건 상위 값으로 되쓰면(무조건 `SideEffect`) 상위가 아직 바뀌지 않은
+ * 재구성만으로도 스냅샷이 stale 상위로 되돌아가 같은 결함이 재발한다 —
  * 그래서 `lastUpstream` 과 대조해 상위가 **실제로 바뀐 순간에만** 재동기화한다("상류 변화
  * keying"). 외부 유입(상류 clamp 보정·Undo 등)은 이 재동기화로 스냅샷에 반영된다.
  *
@@ -953,11 +953,11 @@ private fun PageSizeInputFields(
  *
  * # 입력은 정수 mm, 표시는 저장값 실값
  *
- * 입력 필터([MmInputTransformation] — [MM_INTEGER_INPUT])는 정수 문자열(빈 문자열 포함)만 통과시킨다 — 제한은 사용자
- * 입력 채널에만 걸리고, 표시 경로([formatMm])와 파서([parseMmToEmu])는 손대지 않는다. 비정수
- * 저장값(범위 밖 로드 문서의 실치수 · NARROW 12.7mm 같은 비정수 프리셋값 · 본문 하한 접힘값)은
- * 그대로 소수 1자리로 보이고, 무편집 blur 는 commit 의 무편집 gate 가 parse 전에 거르므로
- * 소수 표시값이 반올림·재commit 되는 일이 없다(X-6(D)).
+ * 입력 필터([MmInputTransformation] — [MM_INTEGER_INPUT])는 정수 문자열(빈 문자열 포함)만
+ * 통과시킨다 — 제한은 사용자 입력 채널에만 걸리고, 표시 경로([formatMm])와 파서([parseMmToEmu])는
+ * 손대지 않는다. 비정수 저장값(범위 밖 로드 문서의 실치수 · NARROW 12.7mm 같은 비정수 프리셋값
+ * · 본문 하한 접힘값)은 그대로 소수 1자리로 보이고, 무편집 blur 는 commit 의 무편집 gate 가
+ * parse 전에 거르므로 소수 표시값이 반올림·재commit 되는 일이 없다(X-6(D)).
  *
  * **소수 표시값을 편집하기 시작할 때의 거동** — 필드가 소수 표시값(`"12.7"`)을 보이는 동안의
  * 편집 결과에 소수점이 남아 있으면([MM_FRACTIONAL_INPUT]) 소수점 앞 정수부만 남긴다(편집 전

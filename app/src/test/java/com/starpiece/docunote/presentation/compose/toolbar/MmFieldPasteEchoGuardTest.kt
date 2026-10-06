@@ -51,6 +51,9 @@ import org.robolectric.annotation.Config
  *   함수에 닿는다
  * - IME 편집 명령은 필드 focus 뒤 루트 View 의 `onCreateInputConnection` 으로 얻은 활성 입력 세션에
  *   보낸다(조합 확정 명령 — 실 IME 가 조합 상태를 끝낼 때 보내는 것과 같은 종류)
+ * - IME 명령이 이 필드에 닿는지는 붙여넣기 전에 먼저 확인한다 — 활성 입력 세션이 필드의 전체
+ *   선택을 그대로 읽어야 한다(세션이 필드에 닿지 않으면 IME 명령이 아무것도 바꾸지 못해 되울림
+ *   판정이 공허 통과한다)
  * - 붙여넣기와 IME 명령은 **같은 UI 스레드 차례**에 보낸다 — 사이에 재구성이 끼면 값 문자열 필드
  *   에서도 버퍼가 먼저 재설정돼 되울림이 사라진다(공허 통과). IME 명령이 없는 같은 절차를 대조로
  *   두어, 실패 원인이 되울림임을 분리한다
@@ -89,9 +92,18 @@ class MmFieldPasteEchoGuardTest : BaseTest() {
     private fun text(node: SemanticsNodeInteraction): String? =
         node.fetchSemanticsNode().config.getOrNull(SemanticsProperties.EditableText)?.text
 
-    /** 필드 전체를 선택한 뒤, 같은 UI 스레드 차례에 붙여넣기와(선택적으로) IME 조합 확정 명령을 보낸다. */
+    /**
+     * 필드 전체를 선택한 뒤, 같은 UI 스레드 차례에 붙여넣기와(선택적으로) IME 조합 확정 명령을 보낸다.
+     *
+     * @param selectedBeforePaste 붙여넣기 직전 필드에 보이는 텍스트 — 활성 입력 세션이 읽는 선택과 대조한다.
+     */
     @OptIn(ExperimentalTestApi::class)
-    private fun selectAllThenPaste(node: SemanticsNodeInteraction, clip: String, imeCommandAfterPaste: Boolean) {
+    private fun selectAllThenPaste(
+        node: SemanticsNodeInteraction,
+        selectedBeforePaste: String,
+        clip: String,
+        imeCommandAfterPaste: Boolean,
+    ) {
         node.performTextInputSelection(TextRange(0, text(node)?.length ?: 0))
         composeRule.waitForIdle()
         val hostView = (node.fetchSemanticsNode().root as ViewRootForTest).view
@@ -100,6 +112,9 @@ class MmFieldPasteEchoGuardTest : BaseTest() {
         val inputConnection = hostView.onCreateInputConnection(EditorInfo())
         assertWithMessage("전제 실패 — 필드 focus 뒤 활성 입력 세션의 InputConnection 이 없다")
             .that(inputConnection).isNotNull()
+        val selectedViaSession = composeRule.runOnUiThread { inputConnection!!.getSelectedText(0)?.toString() }
+        assertWithMessage("전제 실패 — 활성 입력 세션이 이 필드의 전체 선택을 읽지 않는다(IME 명령이 필드에 닿지 않는다)")
+            .that(selectedViaSession).isEqualTo(selectedBeforePaste)
         val paste = node.fetchSemanticsNode().config.getOrNull(SemanticsActions.PasteText)?.action
         assertWithMessage("전제 실패 — 필드에 붙여넣기 의미 동작이 없다").that(paste).isNotNull()
         composeRule.runOnUiThread {
@@ -120,7 +135,7 @@ class MmFieldPasteEchoGuardTest : BaseTest() {
         focusLeftField()
         val baseline = committed.size
 
-        selectAllThenPaste(leftField(), clip = "25", imeCommandAfterPaste = true)
+        selectAllThenPaste(leftField(), selectedBeforePaste = "40", clip = "25", imeCommandAfterPaste = true)
 
         assertWithMessage("붙여넣기 뒤 IME 명령이 칸을 붙여넣기 전 값으로 되돌렸다")
             .that(text(leftField())).isEqualTo("25")
@@ -137,7 +152,7 @@ class MmFieldPasteEchoGuardTest : BaseTest() {
         focusLeftField()
         val baseline = committed.size
 
-        selectAllThenPaste(leftField(), clip = "25", imeCommandAfterPaste = false)
+        selectAllThenPaste(leftField(), selectedBeforePaste = "40", clip = "25", imeCommandAfterPaste = false)
 
         assertWithMessage("IME 명령 없는 붙여넣기가 칸에 반영되지 않았다")
             .that(text(leftField())).isEqualTo("25")
@@ -156,7 +171,7 @@ class MmFieldPasteEchoGuardTest : BaseTest() {
         composeRule.waitForIdle()
         val baseline = committed.size
 
-        selectAllThenPaste(leftField(), clip = "25", imeCommandAfterPaste = true)
+        selectAllThenPaste(leftField(), selectedBeforePaste = "3", clip = "25", imeCommandAfterPaste = true)
         leftField().performImeAction()
         composeRule.waitForIdle()
 

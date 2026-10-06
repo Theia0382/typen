@@ -33,7 +33,7 @@ import androidx.compose.ui.test.performTextInput
  * | "PDF로 내보내기" 메뉴 항목 | `text = "PDF로 내보내기"` | LibraryItemCard.kt L290 |
  * | "삭제" 메뉴 항목 | `text = "삭제"` | LibraryItemCard.kt L306 |
  * | RenameDialog 입력 필드 | `text = "새 이름"` (label 매칭) | RenameDialog.kt L73 |
- * | RenameDialog 확인 | `text = "확인"` | RenameDialog.kt L83 |
+ * | RenameDialog 확인 | `text = "확인"` | RenameDialog.kt L84 |
  * | RenameDialog 취소 / DeleteDialog 취소 | `text = "취소"` | Both dialogs |
  * | DeleteConfirmDialog 삭제 | `text = "삭제"` | DeleteConfirmDialog.kt L52 |
  * | AppBar Import | `contentDescription = "가져오기"` | LibraryAppBar.kt |

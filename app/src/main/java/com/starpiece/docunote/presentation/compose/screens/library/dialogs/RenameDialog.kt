@@ -23,7 +23,7 @@ import com.starpiece.docunote.presentation.compose.components.OutlinedStateTextF
  *
  * # 유효성 정책
  *
- * - blank → "확인" 비활성 + supportingText `"이름을 입력해 주세요"`
+ * - blank → "확인" 비활성 + 오류 표시(보조 문구 · 오류 의미 속성 `"이름을 입력해 주세요"`)
  * - `initialName` 과 동일 → "확인" 비활성 (변경 사항 없음 UX 회피)
  * - 그 외 → "확인" 활성
  *

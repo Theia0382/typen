@@ -520,8 +520,8 @@ class LayoutTabPageSizeInputTest : BaseTest() {
     }
 
     /**
-     * `MmTextField` 의 입력 필터(`LayoutTab.kt` `onValueChange` 정규식)가 "abc" 를 애초에
-     * 거부해 `widthText` 상태가 전혀 바뀌지 않는다 — blur 시 표시 텍스트가 committed 값의
+     * `MmTextField` 의 입력 필터(`LayoutTab.kt` `MmInputTransformation`)가 "abc" 를 애초에
+     * 거부해 `widthState` 텍스트가 전혀 바뀌지 않는다 — blur 시 표시 텍스트가 committed 값의
      * 표시 문자열과 그대로 같아 P28 무편집 gate 가 `parseMmToEmu` 호출 전에 되돌아간다.
      * 즉 이 케이스는 `parseMmToEmu` 의 파싱 실패 fallback 축을 재지 **않는다** — 입력 필터와
      * P28 gate 의 조합만 잰다. fallback 축 자체는 아래 빈 문자열 커밋 케이스가 잰다.
