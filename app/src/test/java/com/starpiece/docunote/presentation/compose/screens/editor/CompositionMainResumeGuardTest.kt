@@ -14,6 +14,7 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.model.SaveFailureKind
 import com.starpiece.docunote.domain.library.model.SaveFailureReason
@@ -42,6 +43,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.InputStream
 import java.io.OutputStream
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Editor 진입 호스트가 composition 범위 코루틴에서 메인이 아닌 스레드에서 끝나는 작업을 기다린 뒤,
@@ -70,6 +72,7 @@ import java.io.OutputStream
  * | G3 | 저장 실패 마커 조회(상태 생산 효과) | 제시 가능한 복구 스냅샷 + 느린 저장 실패 저장소(메타와 다른 분류) | 복구 제안 문면에 기록 쪽 분류 문면 |
  * | G4 | 복구 스냅샷 읽기(상태 생산 효과) | G3 입력 + "복구" 선택 + 느린 스냅샷 읽기 | 페이지 썸네일 패널 노드 |
  * | G5 | 표시 이름 수집(흐름 수집) | 진입 완료 뒤 Library 목록 흐름이 IO 스레드에서 바뀐 이름을 낸다 | AppBar 의 바뀐 표시 이름 |
+ * | G6 | 저장 상태 수집(수명 인지 흐름 수집) | 편집 뒤 즉시 저장 — 저장 상태가 저장 잠금 디스패처(IO)에서 바뀐다 | 저장소 저장 호출 0 → 1회 |
  *
  * 오라클은 독립 리터럴 0 이다 — 탐침이 메인이 아닌 스레드에서 기록한 상태 쓰기 0건 · apply 통지 0건.
  * 도달 단언은 대상 경로가 탐침이 켜진 동안 실제로 끝났음을 보인다(경로가 돌지 않으면 기록도 0 이라
@@ -316,20 +319,61 @@ class CompositionMainResumeGuardTest : BaseTest() {
         assertNoOffMainSnapshotActivity(probe, "G5 표시 이름 수집")
     }
 
+    @Test
+    fun `G6 저장 상태 수집 - 저장 잠금 디스패처에서 바뀐 저장 상태는 메인 스레드에서 반영된다`() {
+        PageNavigationGuardHarness.startTestKoin(PageNavigationGuardHarness.buildStaticDocument(1))
+        val item = LibraryItem(
+            id = PageNavigationGuardHarness.ITEM_ID,
+            displayName = INITIAL_DISPLAY_NAME,
+            sourceUri = "/dev/null/composition-main-resume-g6.dnote",
+            createdAt = 0L,
+            modifiedAt = 0L,
+        )
+        val repository = ObservableLibraryRepository(item, MutableStateFlow(listOf(item)))
+        loadKoinModules(module { single<LibraryRepository> { repository } })
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+        // 문서를 바꿔 저장할 내용을 만든다 — 자동 저장 지연(실시간 debounce)은 테스트 looper 가 시간을
+        //   전진시키지 않아 발화하지 않으므로, 저장은 아래 즉시 저장 한 번뿐이다(전제 단언으로 확인).
+        editorViewModel.dispatch(EditorCommand.InsertText(text = "g6"))
+        composeTestRule.waitForIdle()
+        assertWithMessage("전제 — 즉시 저장 전에는 저장소 저장이 없어야 한다(있으면 즉시 저장이 아무것도 하지 않아 공허해진다)")
+            .that(repository.saveCount.get()).isEqualTo(0)
+
+        val probe = OffMainSnapshotProbe.start()
+        try {
+            // 즉시 저장은 저장 잠금 디스패처(IO)에서 저장 상태를 저장 중 → 대기로 바꾼다.
+            runBlocking { editorViewModel.autoSave.flushNow() }
+            composeTestRule.waitForIdle()
+        } finally {
+            probe.close()
+        }
+
+        assertWithMessage("도달 — 즉시 저장이 저장소 저장을 한 번 불러야 한다(저장 상태가 바뀌어야 한다)")
+            .that(repository.saveCount.get()).isEqualTo(1)
+        assertNoOffMainSnapshotActivity(probe, "G6 저장 상태 수집")
+    }
+
     /**
-     * 목록 흐름이 [items] 를 그대로 내는 Library 저장소 — G5 용. 나머지 응답은 하니스의 가짜와 같다(조회는
-     * [item], 쓰기는 성공).
+     * 목록 흐름이 [items] 를 그대로 내는 Library 저장소 — G5 · G6 용. 나머지 응답은 하니스의 가짜와 같다(조회는
+     * [item], 쓰기는 성공). 저장 호출은 [saveCount] 로 센다.
      */
     private class ObservableLibraryRepository(
         private val item: LibraryItem,
         private val items: MutableStateFlow<List<LibraryItem>>,
     ) : LibraryRepository {
+        /** 저장소 저장 호출 횟수 — G6 의 도달 단언용. */
+        val saveCount = AtomicInteger(0)
+
         override fun observeAll(): Flow<List<LibraryItem>> = items
         override suspend fun get(itemId: String): LibraryItem? = item
         override suspend fun createDocument(displayName: String?): LibraryItem = item
         override suspend fun delete(itemId: String): Boolean = true
         override suspend fun rename(itemId: String, newName: String): Boolean = true
-        override suspend fun saveDocument(itemId: String, document: Document) = SaveDocumentOutcome.SAVED
+        override suspend fun saveDocument(itemId: String, document: Document): SaveDocumentOutcome {
+            saveCount.incrementAndGet()
+            return SaveDocumentOutcome.SAVED
+        }
         override suspend fun importFromStream(input: InputStream, displayName: String?): LibraryItem = item
         override suspend fun exportToStream(itemId: String, output: OutputStream): Boolean = true
         override suspend fun exportToPdfStream(itemId: String, output: OutputStream): Boolean = true

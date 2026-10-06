@@ -194,9 +194,15 @@ class CompositionMainResumeSourceGateTest {
             "screens/library/LibraryScreen.kt" to "libraryRepository.delete(",
         )
 
-        /** composition 문맥에서 수집하는, 메인이 아닌 스레드에서 방출될 수 있는 흐름 — 수집 문맥이 메인이어야 한다. */
+        /**
+         * composition 문맥에서 수집하는, 메인이 아닌 스레드에서 방출될 수 있는 흐름 — 수집 문맥이 메인이어야
+         * 한다. 수명 인지 수집(`collectAsStateWithLifecycle`)도 수집 블록을 호출자 문맥에서 돌리므로 같다.
+         */
         val COLLECT_LEDGER = listOf(
             "screens/editor/EditorScreenHost.kt" to "observeAll().collectAsState(",
+            "screens/editor/EditorScreenHost.kt" to "recentColors.collectAsStateWithLifecycle(",
+            "screens/editor/EditorScreenHost.kt" to "savingState.collectAsStateWithLifecycle(",
+            "screens/library/LibraryScreen.kt" to ".collectAsStateWithLifecycle(",
         )
 
         /** [index] 위치를 둘러싼 중괄호 블록 사슬에 `withMainResume {` 블록이 있는가. */
