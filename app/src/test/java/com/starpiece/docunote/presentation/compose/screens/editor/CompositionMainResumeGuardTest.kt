@@ -21,6 +21,7 @@ import com.starpiece.docunote.domain.library.repository.RecoverySnapshotStore
 import com.starpiece.docunote.domain.library.repository.SaveFailureRecord
 import com.starpiece.docunote.domain.library.repository.SaveFailureStore
 import com.starpiece.docunote.presentation.compose.screens.PageThumbnailPanelTestTags
+import com.starpiece.docunote.presentation.compose.screens.layers.LocalUptimeClock
 import com.starpiece.docunote.testing.compose.OffMainSnapshotProbe
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -126,8 +127,9 @@ class CompositionMainResumeGuardTest : BaseTest() {
         }
 
     /**
-     * [PageNavigationGuardHarness.hostEditor] 와 같은 조립으로 호스트를 올리되 편집 화면 진입을 기다리지
-     * 않는다 — 복구 제안 대화상자에서 멈추는 진입(G3 · G4)용.
+     * [PageNavigationGuardHarness.hostEditor] 와 같은 조립(기본 인자 — ViewModel store 주입 · 실패하는
+     * 클립보드 host · 가상 시계 uptime)으로 호스트를 올리되 편집 화면 진입을 기다리지 않는다 — 복구 제안
+     * 대화상자에서 멈추는 진입(G3 · G4)용.
      */
     private fun hostWithoutEditorWait() {
         val store = ViewModelStore()
@@ -140,6 +142,7 @@ class CompositionMainResumeGuardTest : BaseTest() {
                 CompositionLocalProvider(
                     LocalViewModelStoreOwner provides owner,
                     LocalTextClipboardHost provides FailingTextClipboardHost,
+                    LocalUptimeClock provides { composeTestRule.mainClock.currentTime },
                 ) {
                     EditorScreenHost(itemId = PageNavigationGuardHarness.ITEM_ID, onNavigateUp = {})
                 }
