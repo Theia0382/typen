@@ -1699,7 +1699,7 @@ fun EditorScreen(
                     inputMode = inputMode,
                     imeSessionActive = imeSessionActive,
                     renderingPipeline = editorDependencies.renderingPipeline,
-                    // 화면은 상하 산출점을 쓴다(페이지 배열 축 선택은 아직 화면에 결선되지 않았다).
+                    // 화면은 상하 산출점을 쓴다.
                     viewportCalculator = editorDependencies.viewportCalculatorFor(PageFlowAxis.VERTICAL),
                     inputCoordinateResolver = editorDependencies.inputCoordinateResolverFor(PageFlowAxis.VERTICAL),
                     //   EditorCanvas 가 CursorLayer / InkPreviewLayer (ERASER 분기) 의

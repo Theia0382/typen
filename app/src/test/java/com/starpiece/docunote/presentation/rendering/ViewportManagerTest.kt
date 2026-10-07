@@ -921,7 +921,7 @@ class ViewportManagerTest : BaseTest() {
     }
 
     // ==============================
-    // computeFirstPageContentHeightPx Tests (UDQ-1 — 단일 첫 페이지 ≠ cumulative, R3)
+    // computeFitBoxPx 높이 Tests (UDQ-1 — 단일 첫 페이지 ≠ cumulative, R3)
     // ==============================
 
     /**
@@ -929,7 +929,7 @@ class ViewportManagerTest : BaseTest() {
      * 단일 페이지 문서에서는 cumulative 와 동치이나, 의미적으로 1급 분리된 source 임을 봉인한다.
      */
     @Test
-    fun `computeFirstPageContentHeightPx returns first A4 page height in pixels`() {
+    fun `computeFitBoxPx height returns first A4 page height in pixels`() {
         val document = buildSinglePagePortraitA4Document()
         val expectedHeightPx = CoordinateSystem.emuToPixel(10_692_000, CoordinateSystem.DEFAULT_DPI)
 
@@ -946,7 +946,7 @@ class ViewportManagerTest : BaseTest() {
      * cumulative 와 명시적으로 분리된다 (긴 문서 fit 과축소 차단의 keystone).
      */
     @Test
-    fun `computeFirstPageContentHeightPx is single page height not cumulative for multipage`() {
+    fun `computeFitBoxPx height is single page height not cumulative for multipage`() {
         val document = buildTwoPagePortraitA4Document()
         val singlePageHeightPx = CoordinateSystem.emuToPixel(10_692_000, CoordinateSystem.DEFAULT_DPI)
 
@@ -968,7 +968,7 @@ class ViewportManagerTest : BaseTest() {
      * 빈 Document.pages 에 대해 0f 반환 (firstOrNull null-safe 경로).
      */
     @Test
-    fun `computeFirstPageContentHeightPx returns zero for empty pages`() {
+    fun `computeFitBoxPx height returns zero for empty pages`() {
         val emptyDocument = Document(
             id = DocumentId.generate(),
             pages = emptyList(),
@@ -2094,7 +2094,7 @@ class ViewportManagerTest : BaseTest() {
      * 수렴한다(방침 10). 이 leg 와 ④ 가 함께 "구현이 [constrainTransform] 을 실제로 경유하는가"
      * 를 판별한다 — no-op 구현은 raw(0) 를 그대로 반환해 이 leg 에서 GREEN 이 아니다. 1페이지
      * 문서는 cumulative == firstPage 라 리터럴이 D8 이전과 bit-동일하다(우연 — §2.2.4 1페이지
-     * 불변). 오라클을 [computeFirstPageContentHeightPx] 재호출로 만들면 D8 이후 그 호출은
+     * 불변). 오라클을 [ViewportManagerImpl.computeFitBoxPx] 높이 재호출로 만들면 D8 이후 그 호출은
      * 프로덕션 수렴 산식(cumulative 입력)의 replica 가 아니므로 리터럴 단독 단언으로 고정한다.
      */
     @Test

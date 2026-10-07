@@ -1631,8 +1631,8 @@ fun EditorCanvas(
             //   width  = cumulativeContentWidthPx — 전 page 의 max 폭(renderer Spec §11.9.1). 페이지별
             //            폭이 다르면 이 노드는 가장 넓은 page 의 폭을 잰다. centered offsetX 의
             //            contentWidth source 와 동일 (가로 정중앙 cross-check).
-            //   height = firstPageContentHeightPx — computeFirstPageContentHeightPx (= centered
-            //            pageHeightPx 동일 source) (세로 정중앙 cross-check).
+            //   height = firstPageContentHeightPx — computeFitBoxPx 의 높이 (= centered
+            //            fitHeightPx 동일 source) (세로 정중앙 cross-check).
             //
             // 노드 치수는 [ContentCanvasNodeExtentBudget] 으로 절사한 값(nodeContentWidthPx /
             //   nodeFirstPageHeightPx)을 바인딩한다 — 절사 발동 구간에서 "첫 페이지 세로 rect 측정

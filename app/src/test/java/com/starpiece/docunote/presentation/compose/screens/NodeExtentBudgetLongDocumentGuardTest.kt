@@ -148,8 +148,8 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
                 " 못한다(좌표 keystone 회귀)."
         ).that(constrained.offsetY.toDouble()).isGreaterThan(MAX_NODE_EXTENT_PX_LITERAL.toDouble())
 
-        // scrollOffsetY 를 예산 너머(문서 중반부)로 깊이 스크롤한 상태에서 재는다 — 문서 최상단
-        //   (scrollOffsetY=0)에서는 20px 짜리 viewport 가 첫 페이지만 보여줘 pageOriginContentPx.y 가
+        // offsetY 를 예산 너머(문서 중반부)로 깊이 스크롤한 상태에서 재는다 — 문서 최상단
+        //   (offsetY=0)에서는 20px 짜리 viewport 가 첫 페이지만 보여줘 pageOriginContentPx.y 가
         //   0 인 채로 끝나 이 단언이 무의미해진다(측정 전제 파손).
         val deepScrollOffsetY = MAX_NODE_EXTENT_PX_LITERAL + 1_000f
         val pageViewports = viewportManager.getPageViewports(

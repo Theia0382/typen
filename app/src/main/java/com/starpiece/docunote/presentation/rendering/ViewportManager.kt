@@ -29,8 +29,7 @@ import kotlin.math.min
  * 좌우([PageFlowAxis.HORIZONTAL])는 가로로 잇는다. 모든 산출은 축을 **역할**로 나눠 읽는다:
  * page 가 누적되는 **주축**(상하 = Y, 좌우 = X)과 크기가 다른 page 가 문서 최대 크기의 중심축에
  * 가운데 정렬되는 **교차축**(상하 = X, 좌우 = Y). 인스턴스는 불변이며 축 값 외의 상태가 없다 —
- * 화면은 현재 축의 인스턴스를 골라 쓴다. 상하 인스턴스의 모든 결과는 축 도입 이전과 비트 단위로
- * 같다.
+ * 화면은 현재 축의 인스턴스를 골라 쓴다.
  *
  * Responsibilities:
  * - Page-level viewport culling ([getPageViewports])
@@ -233,8 +232,8 @@ class ViewportManagerImpl(
      * - 원점 교차축 성분 = [halfDifferencePx]`(교차축 최대 길이, 그 page 교차축 길이)` — 문서
      *   교차축 최대 길이의 중심축 정렬
      *
-     * 상하([PageFlowAxis.VERTICAL])는 원점 X = `(maxW − w)/2` · 원점 Y = 앞 page 높이 누적으로,
-     * 축 도입 이전과 같은 연산 · 같은 가산 순서다. page-per-origin 객체 할당은 0(120Hz pan 경로
+     * 상하([PageFlowAxis.VERTICAL])는 원점 X = `(maxW − w)/2` · 원점 Y = 앞 page 높이 누적(page
+     * 순서 가산)이다. page-per-origin 객체 할당은 0(120Hz pan 경로
      * 비용 — 가시 page 만 [PageViewport] 를 할당하는 [getPageViewports] 가 그 할당을 진다).
      *
      * `inline` 이므로 [action] 안에서 non-local `return` 이 이 함수를 호출한 바깥 함수를 직접
@@ -451,11 +450,12 @@ class ViewportManagerImpl(
             return transformState
         }
         val shift = halfDifferencePx(computeCrossExtentPx(document, dpi), previousCrossExtentPx)
-        val shifted = if (axis == PageFlowAxis.VERTICAL) {
-            transformState.copy(offsetX = transformState.offsetX + shift)
-        } else {
-            transformState.copy(offsetY = transformState.offsetY + shift)
-        }
+        val mainOffset = axis.main(transformState.offsetX, transformState.offsetY)
+        val crossOffset = axis.cross(transformState.offsetX, transformState.offsetY) + shift
+        val shifted = transformState.copy(
+            offsetX = axis.xOf(main = mainOffset, cross = crossOffset),
+            offsetY = axis.yOf(main = mainOffset, cross = crossOffset)
+        )
         return constrainTransform(
             document = document,
             transformState = shifted,
@@ -718,8 +718,8 @@ class ViewportManagerImpl(
      *    EMU 화 이후 원점 교차축 성분을 감산한다 (convert-then-subtract — 아래 4).
      * 4. [CoordinateSystem.pixelToEMU] 로 page-local pixel -> EMU 환산. 교차축은
      *    `pixelToEMU(unzoomed 교차축) − pixelToEMU(origin 교차축)` ([contentPixelToOwnerPageLocalEMU] 와
-     *    같은 순서라 in-page 교차축 정확 동치). 상하는 주축 = Y · 교차축 = X 로 축 도입 이전과 같은
-     *    순서다.
+     *    같은 순서라 in-page 교차축 정확 동치). 상하는 주축 = Y(px 차 후 EMU 화) · 교차축 = X(EMU 화
+     *    후 차)다.
      * 5. Page width/height 안으로 clamp ([PointEMU.clampTo] — 그리기 어댑터의 owner 사각형
      *    clamp 와 공유하는 산출점).
      *
@@ -1050,7 +1050,7 @@ class ViewportManagerImpl(
      * 3. 교차축: `global = local 교차축 + pixelToEMU(origin 교차축)` — EMU 도메인 가산 한 단계.
      *    주축과 같은 px 왕복 형태를 쓰면 교차축 크기가 같은 문서(원점 교차축 성분이 0)에서도
      *    `pixelToEMU(emuToPixel(x))` 절삭 왕복이 끼어 비트 동일 보존이 깨지므로 교차축은 이 형태를
-     *    쓰지 않는다. 상하는 주축 = Y · 교차축 = X 로 축 도입 이전과 같은 순서다.
+     *    쓰지 않는다. 상하는 주축 = Y(px 왕복) · 교차축 = X(EMU 가산)다.
      *
      * grab 시점 anchor seed 에만 쓰이며 (매 프레임 아님), [pageId] 는 [localPoint] 의 소속 page
      * 여야 한다 — pageId 와 point 는 같은 좌표계 쌍이어야 한다: 선택 element 재-grab(핸들·본체
@@ -1102,9 +1102,8 @@ class ViewportManagerImpl(
      * ([InputCoordinateResolver.pageOriginDeltaEmu]).
      *
      * 환산 순서는 [pageLocalToContentGlobalEMU] 와 같은 역할 기준이다 — 교차축은 각 원점을 EMU 로
-     * 바꾼 뒤 차(EMU 공간 차), 주축은 px 차를 구한 뒤 EMU 로 바꾼다. 상하는 교차축 = X ·
-     * 주축 = Y 로, 조작 중 element 를 다른 page 소유로 옮길 때 입력 계층이 직접 쓰던 두 식
-     * (`pixelToEMU(old.x) − pixelToEMU(new.x)` · `pixelToEMU(old.y − new.y)`)과 비트 동일하다.
+     * 바꾼 뒤 차(EMU 공간 차), 주축은 px 차를 구한 뒤 EMU 로 바꾼다. 상하는
+     * `(pixelToEMU(from.x) − pixelToEMU(to.x), pixelToEMU(from.y − to.y))` 다.
      *
      * @param document 원점 조회 대상 [Document].
      * @param fromPageId 차의 피감수 page.

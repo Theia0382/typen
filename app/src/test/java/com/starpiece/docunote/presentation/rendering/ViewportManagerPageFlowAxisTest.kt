@@ -34,8 +34,14 @@ import org.robolectric.annotation.Config
  * 148×210mm = 1480×2100). 리터럴은 아래 KDoc 의 산식으로 손으로 유도한 값이며 테스트가 산식을
  * 코드로 다시 계산하지 않는다. viewport 는 2000×1500 px(pivot (1000, 750)).
  *
- * 상하 leg 는 축 도입 이전 배치와 같은 값이어야 한다(상하 비트 동일 — 기존 ViewportManager 계열
- * 테스트가 함께 봉인한다).
+ * 상하 leg 는 상하 배치(원점 X = 최대 폭 중심축 정렬, Y = 높이 누적)의 값이다 — 같은 배치를
+ * ViewportManager 계열 테스트가 함께 봉인한다.
+ *
+ * 환산 순서 leg 는 **dpi 280** 을 쓴다 — page px 가 정수가 아니어서(A4 세로 2314.9607 × 3274.0159,
+ * A5 세로 1631.4961 × 2314.9607, B5 세로 1940.1576 × 2755.9055 px) "px 차를 구한 뒤 EMU 화" 와
+ * "각자 EMU 화한 뒤 차" 가 1 EMU 갈린다. 그 leg 의 리터럴은 float32 산술(`emuToPixel` =
+ * `emu · (dpi / 914400)`, `pixelToEMU` = `px · (914400 / dpi)` 를 버림, 원점 = 중심축 반-차 · page 순서
+ * 누적)을 테스트 밖에서 따로 모사해 얻은 값이고, 순서를 바꾼 값을 함께 적어 둔다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33])
@@ -50,6 +56,7 @@ class ViewportManagerPageFlowAxisTest : BaseTest() {
     private val a4Portrait = PageSize(widthEmu = 7_560_000L, heightEmu = 10_692_000L) // 2100×2970 px
     private val a4Landscape = PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L) // 2970×2100 px
     private val a5Portrait = PageSize(widthEmu = 5_328_000L, heightEmu = 7_560_000L) // 1480×2100 px
+    private val b5Portrait = PageSize(widthEmu = 6_336_000L, heightEmu = 9_000_000L) // 176×250 mm
 
     private val identity = { TransformState.IDENTITY }
     private val zeroPivot = { 0f }
@@ -209,8 +216,8 @@ class ViewportManagerPageFlowAxisTest : BaseTest() {
 
     /**
      * 상하 원점 차 page 3 − page 1: 교차축 X = 745·3600 − 435·3600 = 1,116,000 EMU, 주축 Y =
-     * (5070 − 0)·3600 = 18,252,000 EMU — element 재귀속이 직접 쓰던 두 식
-     * (`pixelToEMU(old.x) − pixelToEMU(new.x)` · `pixelToEMU(old.y − new.y)`)과 같은 값.
+     * (5070 − 0)·3600 = 18,252,000 EMU — 상하 원점 차 산식
+     * (`pixelToEMU(from.x) − pixelToEMU(to.x)` · `pixelToEMU(from.y − to.y)`)의 값.
      */
     @Test
     fun vertical_pageOriginDelta_matchesReattributionFormulas() {
@@ -253,7 +260,73 @@ class ViewportManagerPageFlowAxisTest : BaseTest() {
     }
 
     // ==============================
-    // 축 역할 clamp (규칙은 축 도입 이전과 같다)
+    // 환산 순서 (dpi 280 — 순서에 따라 1 EMU 갈리는 fixture)
+    // ==============================
+
+    /**
+     * 상하 원점 차 page 3 − page 2, 문서 [A4 세로, A5 세로, B5 세로] · dpi 280. 원점 page 2 =
+     * (341.7323, 3274.0159) px, page 3 = (187.40155, 5588.9766) px. 교차축 X 는 각자 EMU 화 후 차 —
+     * 611,999 − 1,116,000 = **−504,001**, 주축 Y 는 px 차(2314.9607) 후 EMU 화 — **7,560,000**.
+     * 순서를 바꾸면 (−504,000, 7,559,999) 다.
+     */
+    @Test
+    fun vertical_pageOriginDelta_convertsCrossBeforeAndMainAfterSubtraction() {
+        val doc = buildDocument(a4Portrait, a5Portrait, b5Portrait)
+
+        val delta = vertical.pageOriginDeltaEmu(doc, doc.pages[2].id, doc.pages[1].id, DPI_280)
+
+        assertThat(delta).isEqualTo(PointEMU(-504_001L, 7_560_000L))
+    }
+
+    /**
+     * 좌우 원점 차 page 3 − page 2, 같은 문서 · dpi 280. 원점 page 2 = (2314.9607, 479.5276) px,
+     * page 3 = (3946.4568, 259.05518) px. 주축 X 는 px 차(1631.4961) 후 EMU 화 — **5,328,000**,
+     * 교차축 Y 는 각자 EMU 화 후 차 — 846,000 − 1,566,000 = **−720,000**. 순서를 바꾸면
+     * (5,328,001, −719,999) 다.
+     */
+    @Test
+    fun horizontal_pageOriginDelta_convertsCrossBeforeAndMainAfterSubtraction() {
+        val doc = buildDocument(a4Portrait, a5Portrait, b5Portrait)
+
+        val delta = horizontal.pageOriginDeltaEmu(doc, doc.pages[2].id, doc.pages[1].id, DPI_280)
+
+        assertThat(delta).isEqualTo(PointEMU(5_328_000L, -720_000L))
+    }
+
+    /**
+     * 상하 소속 판정의 환산 순서 — content (900, 6000) 은 page 3(원점 (187.40155, 5588.9766)). 교차축
+     * X = 2,939,143 − 611,999 = **2,327,144**(각자 EMU 화 후 차), 주축 Y = pixelToEMU(411.02344) =
+     * **1,342,285**(px 차 후 EMU 화). 순서를 바꾸면 (2,327,143, 1,342,286) 이다.
+     */
+    @Test
+    fun vertical_contentPixelToPageLocal_convertsCrossBeforeAndMainAfterSubtraction() {
+        val doc = buildDocument(a4Portrait, a5Portrait, b5Portrait)
+
+        val hit = vertical.contentPixelToPageLocalEMU(doc, 900f, 6000f, DPI_280, identity, zeroPivot, zeroPivot)
+
+        assertThat(hit).isNotNull()
+        assertThat(hit!!.pageId).isEqualTo(doc.pages[2].id)
+        assertThat(hit.point).isEqualTo(PointEMU(2_327_144L, 1_342_285L))
+    }
+
+    /**
+     * 좌우 소속 판정의 환산 순서 — content (4003, 500.5) 는 page 3(원점 (3946.4568, 259.05518)). 주축
+     * X = pixelToEMU(56.543213) = **184,653**(px 차 후 EMU 화), 교차축 Y = 1,634,490 − 846,000 =
+     * **788,490**(각자 EMU 화 후 차). 순서를 바꾸면 (184,654, 788,489) 다.
+     */
+    @Test
+    fun horizontal_contentPixelToPageLocal_convertsCrossBeforeAndMainAfterSubtraction() {
+        val doc = buildDocument(a4Portrait, a5Portrait, b5Portrait)
+
+        val hit = horizontal.contentPixelToPageLocalEMU(doc, 4003f, 500.5f, DPI_280, identity, zeroPivot, zeroPivot)
+
+        assertThat(hit).isNotNull()
+        assertThat(hit!!.pageId).isEqualTo(doc.pages[2].id)
+        assertThat(hit.point).isEqualTo(PointEMU(184_653L, 788_490L))
+    }
+
+    // ==============================
+    // 축 역할 clamp
     // ==============================
 
     /**
@@ -319,5 +392,6 @@ class ViewportManagerPageFlowAxisTest : BaseTest() {
 
     private companion object {
         const val TOL = 1e-3f
+        const val DPI_280 = 280f
     }
 }

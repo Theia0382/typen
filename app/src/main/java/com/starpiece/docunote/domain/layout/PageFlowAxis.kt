@@ -12,7 +12,7 @@ package com.starpiece.docunote.domain.layout
  * 문서 모델 · PDF · 썸네일은 축과 무관하다.
  *
  * 성분 선택 함수는 [Float] · [Long] 전용이다 — 120Hz pan 경로의 원점 순회가 부르므로 제네릭
- * 박싱을 두지 않는다.
+ * 박싱을 두지 않는다. 축 분기는 포괄 갈래 없는 `when` 이라 축이 늘면 빠진 갈래가 컴파일 오류가 된다.
  *
  * Domain Layer pure — Android 비의존.
  */
@@ -24,26 +24,50 @@ enum class PageFlowAxis {
     HORIZONTAL;
 
     /** (x, y) 에서 주축 성분 — 상하는 y, 좌우는 x. */
-    fun main(x: Float, y: Float): Float = if (this == VERTICAL) y else x
+    fun main(x: Float, y: Float): Float = when (this) {
+        VERTICAL -> y
+        HORIZONTAL -> x
+    }
 
     /** (x, y) 에서 교차축 성분 — 상하는 x, 좌우는 y. */
-    fun cross(x: Float, y: Float): Float = if (this == VERTICAL) x else y
+    fun cross(x: Float, y: Float): Float = when (this) {
+        VERTICAL -> x
+        HORIZONTAL -> y
+    }
 
     /** (x, y) 에서 주축 성분 (EMU 등 [Long] 값) — 상하는 y, 좌우는 x. */
-    fun main(x: Long, y: Long): Long = if (this == VERTICAL) y else x
+    fun main(x: Long, y: Long): Long = when (this) {
+        VERTICAL -> y
+        HORIZONTAL -> x
+    }
 
     /** (x, y) 에서 교차축 성분 (EMU 등 [Long] 값) — 상하는 x, 좌우는 y. */
-    fun cross(x: Long, y: Long): Long = if (this == VERTICAL) x else y
+    fun cross(x: Long, y: Long): Long = when (this) {
+        VERTICAL -> x
+        HORIZONTAL -> y
+    }
 
     /** 주축 · 교차축 성분에서 x 를 조립한다 — [main] / [cross] 의 역. */
-    fun xOf(main: Float, cross: Float): Float = if (this == VERTICAL) cross else main
+    fun xOf(main: Float, cross: Float): Float = when (this) {
+        VERTICAL -> cross
+        HORIZONTAL -> main
+    }
 
     /** 주축 · 교차축 성분에서 y 를 조립한다 — [main] / [cross] 의 역. */
-    fun yOf(main: Float, cross: Float): Float = if (this == VERTICAL) main else cross
+    fun yOf(main: Float, cross: Float): Float = when (this) {
+        VERTICAL -> main
+        HORIZONTAL -> cross
+    }
 
     /** 주축 · 교차축 성분에서 x 를 조립한다 ([Long]). */
-    fun xOf(main: Long, cross: Long): Long = if (this == VERTICAL) cross else main
+    fun xOf(main: Long, cross: Long): Long = when (this) {
+        VERTICAL -> cross
+        HORIZONTAL -> main
+    }
 
     /** 주축 · 교차축 성분에서 y 를 조립한다 ([Long]). */
-    fun yOf(main: Long, cross: Long): Long = if (this == VERTICAL) main else cross
+    fun yOf(main: Long, cross: Long): Long = when (this) {
+        VERTICAL -> main
+        HORIZONTAL -> cross
+    }
 }
