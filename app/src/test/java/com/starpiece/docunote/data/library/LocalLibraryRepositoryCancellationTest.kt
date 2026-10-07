@@ -14,6 +14,7 @@ import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
 import com.starpiece.docunote.domain.export.PdfExporter
+import com.starpiece.docunote.domain.library.fixtures.InMemoryPageFlowAxisStore
 import com.starpiece.docunote.domain.library.fixtures.InMemoryViewportAnchorStore
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGeneratorImpl
@@ -137,6 +138,7 @@ class LocalLibraryRepositoryCancellationTest : BaseTest() {
             saveFailureStore = NoOpSaveFailureStore,
             recoverySnapshotStore = NoOpRecoverySnapshotStore,
             viewportAnchorStore = InMemoryViewportAnchorStore(),
+            pageFlowAxisStore = InMemoryPageFlowAxisStore(),
         )
     }
 

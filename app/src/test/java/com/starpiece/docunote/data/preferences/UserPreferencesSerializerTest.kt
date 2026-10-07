@@ -30,8 +30,9 @@ class UserPreferencesSerializerTest {
 
         serializer.writeTo(record, output)
 
+        // 기본값 필드도 적힌다(`encodeDefaults`) — 앱 기본 페이지 배열 축의 초기값 "vertical".
         assertThat(output.toString(StandardCharsets.UTF_8.name()))
-            .isEqualTo("{\"recentColors\":[1728156]}")
+            .isEqualTo("{\"recentColors\":[1728156],\"defaultPageFlowAxis\":\"vertical\"}")
         assertThat(serializer.readFrom(ByteArrayInputStream(output.toByteArray())))
             .isEqualTo(record)
     }

@@ -34,7 +34,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.application.autosave.SavingState
+import com.starpiece.docunote.application.library.PageFlowAxisController
 import com.starpiece.docunote.application.library.ViewportAnchorController
+import com.starpiece.docunote.application.preferences.DefaultPageFlowAxisController
 import com.starpiece.docunote.application.preferences.RecentColorController
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.di.EDITOR_SCOPE_QUALIFIER
@@ -47,6 +49,7 @@ import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.exception.failureDiagnosticCode
 import com.starpiece.docunote.domain.export.PdfExporter
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.ViewportAnchor
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.model.SaveFailureReason
@@ -100,6 +103,12 @@ private const val TAG = "EditorScreenHost"
  *   의 초기 배치 목표점으로 하향한다(재열기 위치 복원). 기록은 콘텐츠 캔버스의 이탈 캡처
  *   통지를 항목 id 로 그대로 보유자에 위임한다 — 값·콜백 어느 쪽도 이 호스트가 산출하지
  *   않으며, 문서 편집 명령이 아니라 Undo·자동 저장 dirty 와 무관하다.
+ * - 페이지 넘김 방향(유효 축)을 같은 IO 경로에서 정한다 — 문서별 값([PageFlowAxisController])이 있으면
+ *   그것, 없으면 앱 기본값([DefaultPageFlowAxisController] — 첫 값을 기다려 읽음)이다
+ *   ([resolveEntryPageFlowAxis]). 결과에 실어 캔버스 합성 전에 확정하므로 첫 프레임부터 그 축으로 초기
+ *   배치한다. 편집 콘텐츠가 그 축을 상태로 들고 앱 바 메뉴(방향 전환 · 기본값으로)와 캔버스에 내린다 — 메뉴의
+ *   방향 전환은 상태를 바꾸고 문서별 값으로, "기본값으로" 는 앱 기본값으로 보유자에 저장한다. 어느 쪽도 문서
+ *   편집 명령이 아니다(dispatch · Undo · 자동 저장 dirty 무관).
  *
  * # 저장 실패 복구 게이트
  *
@@ -131,6 +140,8 @@ fun EditorScreenHost(
     val recoverySnapshotStore: RecoverySnapshotStore = remember { koin.get() }
     val saveFailureStore: SaveFailureStore = remember { koin.get() }
     val viewportAnchorController: ViewportAnchorController = remember { koin.get() }
+    val pageFlowAxisController: PageFlowAxisController = remember { koin.get() }
+    val defaultPageFlowAxisController: DefaultPageFlowAxisController = remember { koin.get() }
     val applicationScope: CoroutineScope = remember {
         koin.get(named("applicationScope"))
     }
@@ -161,7 +172,8 @@ fun EditorScreenHost(
                     throw e
                 } catch (e: Throwable) {
                     Log.e(TAG, "Failed to load document: itemId=$itemId", e)
-                    return@withContext LoadResult.Error(e, item = null, recovery = null, anchor = null)
+                    // 항목이 없어 편집 콘텐츠를 합성하지 않는 갈래 — 축은 쓰이지 않는다.
+                    return@withContext LoadResult.Error(e, item = null, recovery = null, anchor = null, pageFlowAxis = PageFlowAxis.VERTICAL)
                 }
                 if (item == null) {
                     // 항목 ID 는 로그에만 남긴다 — 다이얼로그 문면에는 싣지 않는다(내부 식별자).
@@ -172,14 +184,16 @@ fun EditorScreenHost(
                 //   확정한다(재열기 위치 복원). Success/Error 두 결과 모두 싣는다 — 로드 실패 + 복구
                 //   경로에서도 복원을 예외 없이 같은 규칙으로 적용하기 위해서다.
                 val anchor = viewportAnchorController.read(itemId)
+                // 페이지 넘김 방향 — 앵커와 같은 이유로 같은 IO 경로에서 캔버스 합성 전에 확정한다.
+                val pageFlowAxis = resolveEntryPageFlowAxis(itemId, pageFlowAxisController, defaultPageFlowAxisController)
                 try {
                     val document = documentRepository.loadDocument(item.sourceUri)
-                    LoadResult.Success(item, document, recoverySnapshotStore.findProposable(itemId), anchor)
+                    LoadResult.Success(item, document, recoverySnapshotStore.findProposable(itemId), anchor, pageFlowAxis)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Throwable) {
                     Log.e(TAG, "Failed to load document: itemId=$itemId", e)
-                    LoadResult.Error(e, item, recoverySnapshotStore.findProposable(itemId), anchor)
+                    LoadResult.Error(e, item, recoverySnapshotStore.findProposable(itemId), anchor, pageFlowAxis)
                 }
             }
         }
@@ -273,6 +287,7 @@ fun EditorScreenHost(
                                 applicationScope = applicationScope,
                                 viewportAnchorController = viewportAnchorController,
                                 restoreAnchor = state.anchor,
+                                initialPageFlowAxis = state.pageFlowAxis,
                                 onNavigateUp = onNavigateUp,
                                 modifier = modifier,
                             )
@@ -287,6 +302,7 @@ fun EditorScreenHost(
                             applicationScope = applicationScope,
                             viewportAnchorController = viewportAnchorController,
                             restoreAnchor = state.anchor,
+                            initialPageFlowAxis = state.pageFlowAxis,
                             onNavigateUp = onNavigateUp,
                             modifier = modifier,
                         )
@@ -302,6 +318,7 @@ fun EditorScreenHost(
                         applicationScope = applicationScope,
                         viewportAnchorController = viewportAnchorController,
                         restoreAnchor = state.anchor,
+                        initialPageFlowAxis = state.pageFlowAxis,
                         onNavigateUp = onNavigateUp,
                         modifier = modifier,
                     )
@@ -351,6 +368,7 @@ fun EditorScreenHost(
                             applicationScope = applicationScope,
                             viewportAnchorController = viewportAnchorController,
                             restoreAnchor = state.anchor,
+                            initialPageFlowAxis = state.pageFlowAxis,
                             onNavigateUp = onNavigateUp,
                             modifier = modifier,
                         )
@@ -422,6 +440,7 @@ private fun EditorContent(
     applicationScope: CoroutineScope,
     viewportAnchorController: ViewportAnchorController,
     restoreAnchor: ViewportAnchor?,
+    initialPageFlowAxis: PageFlowAxis,
     onNavigateUp: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -437,6 +456,16 @@ private fun EditorContent(
     val recentColorController: RecentColorController = remember { koin.get() }
     //    최근 사용 색은 앱 수명 스코프(IO)에서 갱신되므로 수집 문맥을 메인으로 둔다(ui-assembly Spec UI-INV7).
     val recentColors by recentColorController.recentColors.collectAsStateWithLifecycle(context = Dispatchers.Main.immediate)
+
+    // 1-c. 페이지 넘김 방향 — 유효 축은 이 문서의 상태다(진입 값은 로드 경로가 정한 [initialPageFlowAxis]).
+    //   메뉴의 방향 전환이 상태를 바꾸면 캔버스의 전환 프로토콜이 화면 중앙 지점 · 배율을 유지한 채 배치를 바꾼다.
+    //   앱 기본값은 "기본값으로" 항목의 활성 판정에만 쓰인다 — 최근 사용 색과 같은 앱 수명 보유자 관찰이라 수집
+    //   문맥을 메인으로 둔다(ui-assembly Spec UI-INV7).
+    val pageFlowAxisController: PageFlowAxisController = remember { koin.get() }
+    val defaultPageFlowAxisController: DefaultPageFlowAxisController = remember { koin.get() }
+    var pageFlowAxis by remember(item.id) { mutableStateOf(initialPageFlowAxis) }
+    val defaultPageFlowAxis by defaultPageFlowAxisController.defaultAxis
+        .collectAsStateWithLifecycle(context = Dispatchers.Main.immediate)
 
     // 2. Koin custom scope 생성
     val scopeId = remember(item.id) { "editor-${item.id}" }
@@ -663,6 +692,13 @@ private fun EditorContent(
                         "${sanitizeForFileName(currentDisplayName)}${PdfFormat.EXTENSION_WITH_DOT}",
                     )
                 },
+                pageFlowAxis = pageFlowAxis,
+                defaultPageFlowAxis = defaultPageFlowAxis,
+                onPageFlowAxisSelected = { axis ->
+                    pageFlowAxis = axis
+                    pageFlowAxisController.record(item.id, axis)
+                },
+                onSetPageFlowAxisAsDefault = { defaultPageFlowAxisController.set(pageFlowAxis) },
             )
         },
         snackbarHost = {
@@ -705,6 +741,7 @@ private fun EditorContent(
             //   판정 결과를 항목 id 로 보유자에 위임한다(문서 편집 명령이 아니다).
             initialViewportAnchor = restoreAnchor,
             onViewportAnchorCaptured = { viewportAnchorController.record(item.id, it) },
+            pageFlowAxis = pageFlowAxis,
         )
     }
 }
@@ -716,6 +753,7 @@ private sealed interface LoadResult {
         val document: Document,
         val recovery: RecoverySnapshotMeta?,
         val anchor: ViewportAnchor?,
+        val pageFlowAxis: PageFlowAxis,
     ) : LoadResult
     data object NotFound : LoadResult
     data class Error(
@@ -723,8 +761,19 @@ private sealed interface LoadResult {
         val item: LibraryItem?,
         val recovery: RecoverySnapshotMeta?,
         val anchor: ViewportAnchor?,
+        val pageFlowAxis: PageFlowAxis,
     ) : LoadResult
 }
+
+/**
+ * 편집 진입 시 [itemId] 문서를 열 페이지 넘김 방향 — 문서별 값이 있으면 그것, 없으면 앱 기본값이다. 두 보유자
+ * 모두 실패를 흡수하므로(문서별 → null, 기본값 → 상하) 이 해상은 던지지 않는다(협조적 취소 제외).
+ */
+internal suspend fun resolveEntryPageFlowAxis(
+    itemId: String,
+    pageFlowAxisController: PageFlowAxisController,
+    defaultPageFlowAxisController: DefaultPageFlowAxisController,
+): PageFlowAxis = pageFlowAxisController.read(itemId) ?: defaultPageFlowAxisController.current()
 
 /**
  * 로드 실패 원인을 사용자 표시용 문구로 변환한다 — 로드 실패 다이얼로그와 복구 제안 modal 의 열기 실패

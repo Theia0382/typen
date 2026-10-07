@@ -10,6 +10,7 @@ import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
 import com.starpiece.docunote.domain.export.PdfExporter
+import com.starpiece.docunote.domain.library.fixtures.InMemoryPageFlowAxisStore
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGenerator
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGeneratorImpl
 import com.starpiece.docunote.domain.library.repository.NoOpRecoverySnapshotStore
@@ -146,6 +147,7 @@ class LocalLibraryRepositoryViewportAnchorHookTest : BaseTest() {
             saveFailureStore = NoOpSaveFailureStore,
             recoverySnapshotStore = NoOpRecoverySnapshotStore,
             viewportAnchorStore = viewportAnchorStore,
+            pageFlowAxisStore = InMemoryPageFlowAxisStore(),
         )
     }
 
@@ -214,6 +216,7 @@ class LocalLibraryRepositoryViewportAnchorHookTest : BaseTest() {
             saveFailureStore = NoOpSaveFailureStore,
             recoverySnapshotStore = NoOpRecoverySnapshotStore,
             viewportAnchorStore = viewportAnchorStore,
+            pageFlowAxisStore = InMemoryPageFlowAxisStore(),
         )
         // get() 이 ensureLoaded 를 join 하므로 reconcile(Missing 제거 포함) 완료가 보장된다.
         assertThat(newRepo.get(item.id)).isNull()
@@ -247,6 +250,7 @@ class LocalLibraryRepositoryViewportAnchorHookTest : BaseTest() {
             saveFailureStore = NoOpSaveFailureStore,
             recoverySnapshotStore = NoOpRecoverySnapshotStore,
             viewportAnchorStore = viewportAnchorStore,
+            pageFlowAxisStore = InMemoryPageFlowAxisStore(),
         )
         newRepo.get(liveItem.id)
 
@@ -276,6 +280,7 @@ class LocalLibraryRepositoryViewportAnchorHookTest : BaseTest() {
             saveFailureStore = NoOpSaveFailureStore,
             recoverySnapshotStore = NoOpRecoverySnapshotStore,
             viewportAnchorStore = viewportAnchorStore,
+            pageFlowAxisStore = InMemoryPageFlowAxisStore(),
         )
         // 인덱스에 항목이 하나도 없는 라이브러리 — reconciled.items 가 구조적으로 0개다.
         newRepo.get("아무-id")
@@ -309,6 +314,7 @@ class LocalLibraryRepositoryViewportAnchorHookTest : BaseTest() {
             saveFailureStore = NoOpSaveFailureStore,
             recoverySnapshotStore = NoOpRecoverySnapshotStore,
             viewportAnchorStore = viewportAnchorStore,
+            pageFlowAxisStore = InMemoryPageFlowAxisStore(),
         )
 
         val restored = newRepo.get(item.id)

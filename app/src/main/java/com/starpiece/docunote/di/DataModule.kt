@@ -7,9 +7,11 @@ import com.starpiece.docunote.data.image.MediaBytesStore
 import com.starpiece.docunote.data.library.LocalLibraryRepository
 import com.starpiece.docunote.data.library.MarkerFileSaveFailureStore
 import com.starpiece.docunote.data.library.SidecarRecoverySnapshotStore
+import com.starpiece.docunote.data.library.SidecarPageFlowAxisStore
 import com.starpiece.docunote.data.library.SidecarViewportAnchorStore
 import com.starpiece.docunote.data.library.index.LibraryIndexStore
 import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
+import com.starpiece.docunote.data.preferences.DataStoreDefaultPageFlowAxisRepository
 import com.starpiece.docunote.data.preferences.DataStoreRecentColorRepository
 import com.starpiece.docunote.data.preferences.UserPreferencesRecord
 import com.starpiece.docunote.data.preferences.createUserPreferencesDataStore
@@ -23,9 +25,11 @@ import com.starpiece.docunote.domain.library.naming.DefaultFileNameGenerator
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGeneratorImpl
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.domain.library.repository.NoOpSaveFailureStore
+import com.starpiece.docunote.domain.library.repository.PageFlowAxisStore
 import com.starpiece.docunote.domain.library.repository.RecoverySnapshotStore
 import com.starpiece.docunote.domain.library.repository.SaveFailureStore
 import com.starpiece.docunote.domain.library.repository.ViewportAnchorStore
+import com.starpiece.docunote.domain.preferences.DefaultPageFlowAxisRepository
 import com.starpiece.docunote.domain.preferences.RecentColorRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -398,6 +402,20 @@ val dataModule = module {
  }
 
  /**
+ * PageFlowAxisStore (Singleton) — 사이드카 파일 기반 실 구현.
+ *
+ * `filesDir/library/{itemId}.dnote.pageflow` — [SidecarPageFlowAxisStore] 참조. 항목별 페이지 배열 축(이
+ * 문서만의 방향)만 담는다(문서 본문·wire 무관, 앱 로컬).
+ */
+ single<PageFlowAxisStore> {
+ SidecarPageFlowAxisStore(
+ fileManager = get(),
+ json = get(named("saveFailureJson")),
+ baseDirProvider = { File(get<LocalFileManager>().getDefaultDirectory()) },
+ )
+ }
+
+ /**
  * LibraryRepository (Singleton).
  *
  * # 영속화
@@ -429,6 +447,7 @@ val dataModule = module {
  saveFailureStore = get(),
  recoverySnapshotStore = get(),
  viewportAnchorStore = get(),
+ pageFlowAxisStore = get(),
  )
  }
 
@@ -462,5 +481,15 @@ val dataModule = module {
  */
  single<RecentColorRepository> {
  DataStoreRecentColorRepository(get())
+ }
+
+ /**
+ * DefaultPageFlowAxisRepository (Singleton).
+ *
+ * [com.starpiece.docunote.data.preferences.DataStoreDefaultPageFlowAxisRepository] 가 위 DataStore 위에서
+ * 구현한다(최근 사용 색과 같은 파일의 다른 필드).
+ */
+ single<DefaultPageFlowAxisRepository> {
+ DataStoreDefaultPageFlowAxisRepository(get())
  }
 }

@@ -1,5 +1,6 @@
 package com.starpiece.docunote.data.preferences
 
+import com.starpiece.docunote.data.serializer.PageFlowAxisWire
 import kotlinx.serialization.Serializable
 
 /**
@@ -13,8 +14,11 @@ import kotlinx.serialization.Serializable
  *
  * @property recentColors 최신 사용 우선 RGB 목록(24bit, 알파 없음). 최대 개수는
  * [com.starpiece.docunote.domain.preferences.RecentColorPolicy.CAPACITY] 다.
+ * @property defaultPageFlowAxis 앱 기본 페이지 배열 축의 저장 문자열([PageFlowAxisWire]) — 문서별 값이 없는
+ *   문서를 여는 축. enum 이 아니라 문자열인 이유와 모르는 값의 처분(상하로 읽음)은 [PageFlowAxisWire] 참조.
  */
 @Serializable
 data class UserPreferencesRecord(
     val recentColors: List<Int> = emptyList(),
+    val defaultPageFlowAxis: String = PageFlowAxisWire.VERTICAL,
 )
