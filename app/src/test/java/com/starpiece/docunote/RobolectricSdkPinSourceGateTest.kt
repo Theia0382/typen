@@ -19,7 +19,8 @@ import java.io.File
  *
  * Robolectric 은 패키지 경로의 `robolectric.properties` 도 읽으므로, 애노테이션 밖에서 패키지
  * 단위 고정이 생기지 않게 `src/test/resources` 아래 `robolectric.properties` 가 정확히 1개이고
- * 그 안의 `sdk=` 줄이 정확히 1개인지도 단언한다. 값은 단언하지 않는다 — 값의 정본은 그 파일이다.
+ * 그 안의 `sdk` 키 줄(구분자 `=` · `:` · 공백)이 정확히 1개인지도 단언한다. 값은 단언하지 않는다
+ * — 값의 정본은 그 파일이다.
  *
  * # 판별 방식
  *
@@ -99,16 +100,15 @@ class RobolectricSdkPinSourceGateTest {
             .that(propertyFiles)
             .containsExactly(File(testResourceRoot, PROPERTIES_FILE_NAME).path)
 
-        val sdkLines = File(testResourceRoot, PROPERTIES_FILE_NAME).readLines(Charsets.UTF_8)
-            .map { it.trim() }
-            .filter { it.startsWith("sdk=") || it.startsWith("sdk ") }
+        val sdkLines = sdkKeyLines(File(testResourceRoot, PROPERTIES_FILE_NAME).readLines(Charsets.UTF_8))
         assertWithMessage("$PROPERTIES_FILE_NAME 의 sdk 줄은 정확히 1개여야 한다")
             .that(sdkLines).hasSize(1)
     }
 
     /**
-     * 위조 양성 · 음성 대조 — 파일 스캔이 쓰는 바로 그 [judge] 로 위조 샘플을 판정해 애노테이션
-     * 탐지 · 인자 파싱 · 주석 제거가 실제로 검출력을 가지는지 검증한다.
+     * 위조 양성 · 음성 대조 — 파일 스캔이 쓰는 바로 그 [judge] · [sdkKeyLines] 로 위조 샘플을 판정해
+     * 애노테이션 탐지 · 인자 파싱 · 주석 제거 · 속성 파일의 `sdk` 키 줄 탐지가 실제로 검출력을 가지는지
+     * 검증한다.
      */
     @Test
     fun `판별식이 위조 샘플에 대해 기대대로 판정한다`() {
@@ -134,7 +134,16 @@ class RobolectricSdkPinSourceGateTest {
         )
         // ⑧ FQN 애노테이션 → 고정 1건
         assertPins("@org.robolectric.annotation.Config(sdk = [35])\nclass A", listOf(SdkPin("sdk", "[35]")))
+        // ⑨ 속성 파일의 sdk 키 줄 — 키 · 값 구분자 `=` · `:` · 공백을 모두 sdk 줄로 세고, 주석 줄과
+        //    이름이 sdk 로 시작하는 다른 키는 세지 않는다
+        assertWithMessage("robolectric.properties 의 sdk 키 줄 탐지가 기대와 다르다")
+            .that(sdkKeyLines(listOf("# sdk=30", "! sdk=30", "sdk=34", "  sdk: 35", "sdk 36", "sdkVersion=31")))
+            .containsExactly("sdk=34", "sdk: 35", "sdk 36")
     }
+
+    /** 속성 파일 줄 중 `sdk` 키를 정하는 줄 — Java properties 의 키 · 값 구분자(`=` · `:` · 공백)를 모두 받는다. */
+    private fun sdkKeyLines(lines: List<String>): List<String> =
+        lines.map { it.trim() }.filter { PROPERTIES_SDK_KEY_REGEX.containsMatchIn(it) }
 
     private fun assertPins(source: String, expected: List<SdkPin>, expectedAnnotations: Int = 1) {
         val judgement = judge(source)
@@ -196,6 +205,9 @@ class RobolectricSdkPinSourceGateTest {
         private const val SELF_FILE_NAME = "RobolectricSdkPinSourceGateTest.kt"
 
         private const val PROPERTIES_FILE_NAME = "robolectric.properties"
+
+        /** 줄 앞뒤 공백을 걷은 속성 파일 줄이 `sdk` 키를 정하는지 — 주석 줄(`#` · `!`)은 맞지 않는다. */
+        private val PROPERTIES_SDK_KEY_REGEX = Regex("""^sdk(?:\s*[=:]|\s|$)""")
 
         /** `@Config(` 매치 파일 수가 이 미만이면 우주 정의 붕괴로 본다(vacuous-green 방지 하한). */
         private const val MIN_CONFIG_MATCHED_FILES = 150
