@@ -62,7 +62,7 @@
 | 썸네일 픽셀 — 대상 페이지 · 래스터 DPI · 표면 치수 · 표면 맞춤 · 부호화 형식 | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §6.3 · §12.3 (래스터 DPI 정의 위치 §8.2) — 본 문서는 수명(§6) |
 | PDF 생성 — 격리 렌더 스택 · 페이지 박스 · 생성 시퀀스 · 스레드 · 실패 · 취소 · 자원 | [Export Spec](/Specs/export/docunote-export-spec) §3 · §4 · §5 |
 | Library 화면이 라우트에 붙는 자리 · 외부 열기(ACTION_VIEW) 결선 · 표시 서식 유틸 | [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §5 · §6 · §8 |
-| 문서 로드가 등록하는 이미지 바이트의 수명 | [Image Spec](/Specs/image/docunote-image-spec) §3.1 — Library 의 문서 로드 경로(썸네일 확보 · 이름 변경 · Import 선검증 · PDF 내보내기)도 문서를 로드하면 그 이미지 바이트를 등록한다 |
+| 문서 로드가 읽은 이미지 바이트의 수명 | [Image Spec](/Specs/image/docunote-image-spec) §13 — Library 의 문서 로드 경로(썸네일 확보 · 이름 변경 · Import 선검증 · PDF 내보내기)가 읽은 이미지 바이트는 그 연산이 쥔 문서 값의 이미지 element 에 실려, 연산이 문서 값을 놓으면 함께 도달 불가가 된다(앱 수명 저장소에 남지 않는다) |
 | 뷰포트 앵커 값 타입의 의미 · 화면 이탈 캡처 · 초기 배치 복원 | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §24 — 본 문서는 영속과 앱 수명 보유(§15) |
 | 편집 진입 호스트의 앵커 읽기 · 기록 결선과 구성 변경 재생성의 보장 범위 | [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §9.1 · §9.5 · §3 |
 

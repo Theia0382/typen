@@ -52,7 +52,7 @@
 | 매체 사이 시각 동등성의 보장 메커니즘 | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §7.1 |
 | 래스터 DPI 의 값과 정의 위치 · EMU 변환 상수 | [Overview](/Overview) §5.2 · [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §8.1 · §8.2 · [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.13.6 |
 | 페이지 분할(줄바꿈 · fit · EphemeralPage 생성)과 매체 사이 쪽수 동일 | [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §3.4.2 · §13.5 |
-| 이미지 바이트를 찾지 못한 이미지의 표시 | [Image Spec](/Specs/image/docunote-image-spec) §5.2 |
+| 디코딩에 실패한 이미지의 표시 | [Image Spec](/Specs/image/docunote-image-spec) §5.2 |
 | Editor 진입점의 저장 위치 선택 · 출력 스트림 개폐 · 결과 표출 | [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §9.5 · §18.3 |
 | Library 진입점의 항목 조회 · 문서 로드 · 저장 위치 선택 · 결과 표출 | [Library Spec](/Specs/library/docunote-library-spec) §8.2 · §11.4 |
 

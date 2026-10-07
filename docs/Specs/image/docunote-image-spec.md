@@ -338,7 +338,7 @@ data class ImageCrop(
 
 ### 3.1 앱 수명 바이트 저장소 (폐지) [위임]
 
-앱 수명 단일 미디어 바이트 저장소는 폐지됐다 — 등록만 있고 회수가 없어 한 프로세스에서 거친 모든 문서의 이미지 바이트가 쌓였고, 회수 지점을 붙이면 Undo 복원 · 화면 이탈 뒤 저장 · 저장 뒤 썸네일이 바이트를 잃었다. 바이트는 이미지 element 의 미디어가 가지며, 그 수명은 문서 값의 도달성이다(§13, [ADR-0203](/Decisions/ADR-0203-이미지원본바이트의문서값운반과도달성회수)).
+앱 수명 단일 미디어 바이트 저장소는 폐지됐다 — 앱 수명 동안 이미지 바이트를 붙드는 저장소는 없다. 바이트는 이미지 element 의 미디어가 가지며, 그 수명은 문서 값의 도달성이다(§13). 폐지의 근거는 [ADR-0203](/Decisions/ADR-0203-이미지원본바이트의문서값운반과도달성회수) 이다.
 
 ### 3.2 .dnote media/ 디렉토리 통합 [목표 설계]
 
@@ -355,7 +355,7 @@ data class ImageCrop(
 **Serialize 흐름** (`DnoteDocumentSerializer.serialize`):
 
 1. Document의 모든 `Page.overlays`에서 `ImageElement`를 traversal
-2. 각 element 의 `media` 바이트를 참조 키별로 모은다 — 같은 참조 키의 element 들이 서로 다른 바이트를 가지면 저장을 실패시킨다(§13)
+2. 각 element 의 `media` 바이트를 참조 키별로 모은다 — 같은 참조 키의 element 들이 서로 다른 바이트를 가지면 저장을 실패시킨다([Storage Spec](/Specs/storage/docunote-storage-spec) §8.2)
 3. 모은 바이트를 참조 키 이름의 ZIP `media/` entry로 write — 바이트를 element 가 가지므로 참조 키와 media entry 는 언제나 일치한다
 
 **Deserialize 흐름** (`DnoteDocumentSerializer.deserialize`):
@@ -972,7 +972,7 @@ Canvas 적용 순서 (`CanvasTransformHelper.withElementTransform`):
 ```mermaid
 graph LR
     subgraph "DataModule (single)"
-        DDS["DnoteDocumentSerializer<br/>(json 만 주입)"]
+        DDS["DnoteDocumentSerializer<br/>(무인자 — 기본 JSON 설정, 바이트 출처 주입 없음)"]
     end
 
     subgraph "ViewModelModule (factory / single / scoped)"
@@ -1131,8 +1131,6 @@ graph LR
 
 ---
 
-**문서 종료**
-
 ## 13. 미디어 값과 바이트 수명 [계약]
 
 이미지 원본 바이트는 문서 값을 타고 다닌다 — 이미지 element 가 자기 미디어를 가지며, 바이트의 수명은 그 element 를 쥔 문서 값의 도달성과 같다([ADR-0203](/Decisions/ADR-0203-이미지원본바이트의문서값운반과도달성회수)).
@@ -1171,3 +1169,7 @@ graph LR
 - 쓰기의 바이트 수집 · media 항목 형식은 [Storage Spec](/Specs/storage/docunote-storage-spec) §8 이 소유한다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/ImageMediaSerializer.kt:ImageMediaSerializer` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:documentWriteJson` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:documentReadJson`
+
+---
+
+**문서 종료**

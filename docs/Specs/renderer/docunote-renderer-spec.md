@@ -572,7 +572,7 @@ fun configureLinePaint(lineStyle: LineStyle, strokeWidthMarginPt: Float)
 
 ### 5.4 ImageRenderer [목표 설계]
 
-`ImageElement` 의 시각화. `referenceKey` 로 `.dnote` `media/` 의 이미지 데이터를 조회한 후 디코딩된 Bitmap 을 그리고, `style.border` 가 설정된 경우 테두리를 함께 그립니다.
+`ImageElement` 의 시각화. element 의 미디어(원본 바이트 — [Image Spec](/Specs/image/docunote-image-spec) §13)를 디코딩한 Bitmap 을 그리고, `style.border` 가 설정된 경우 테두리를 함께 그립니다.
 
 ```
 fun render(canvas: Canvas, element: ImageElement, mediaContext: RenderMediaContext)
@@ -1136,7 +1136,7 @@ Stroke / Shape / Image 는 서식 조합의 카디널리티가 낮아 인스턴�
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache`
 
-`ImageElement.referenceKey` 로 디코딩된 Bitmap 을 캐시하는 `ImageBitmapCache` (무인자 생성자). `.dnote` `media/` 의 raw bytes 를 디코딩하는 비용을 element 그릴 때마다 반복 발생하지 않도록 합니다.
+`ImageElement.referenceKey` 로 디코딩된 Bitmap 을 캐시하는 `ImageBitmapCache` (무인자 생성자). element 미디어의 원본 바이트를 디코딩하는 비용을 element 그릴 때마다 반복 발생하지 않도록 합니다.
 
 **바이트 예산 LRU** (항목 수가 아니라 Bitmap 실제 바이트 크기 기준):
 
@@ -1330,7 +1330,7 @@ interface ShapeRenderer {
 }
 
 interface ImageRenderer {
-    /** ImageElement 를 매체에 그린다. referenceKey 로 ImageBitmapCache 조회. */
+    /** ImageElement 를 매체에 그린다. element 의 미디어로 ImageBitmapCache 조회. */
     fun render(canvas: Canvas, element: ImageElement, mediaContext: RenderMediaContext)
 }
 
