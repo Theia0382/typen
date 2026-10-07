@@ -1078,7 +1078,7 @@ ReplaceOverlay (editor-spec §5.5) 가 다루는 element 의 EMU 좌표는 §8.5
 
 ## 9. 캐싱 정책 [계약]
 
-§9.1~§9.3 세 캐시의 전역 무효화 진입점은 `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipelineImpl.kt:invalidateAllCaches` 하나이며(§9.1 · §9.2 는 파이프라인이 보유한 **래스터 풀**의 것), §9.4 baseline 캐시는 LayoutEngine 소유라, 측정 풀의 캐시(§9.2)는 측정 스택 소유라 이 진입점을 공유하지 않습니다. 캐시 인스턴스는 매체 스택마다 각자의 `RenderingPipeline` 이 보유합니다.
+렌더 캐시를 비우는 공개 진입점은 없습니다 — 항목은 각 캐시의 상한(LRU)으로만 밀려나고, 매체 파라미터(래스터 DPI · 폰트 자산 · 측정 정준 DPI) 변경은 캐시 무효화가 아니라 스택 재조립 사건입니다. Paint 풀(§9.1 · §9.2)의 캐시 수명은 풀 인스턴스(소유 스택 — 래스터 풀은 렌더 스택, 측정 풀은 측정 스택)의 수명이고, 비트맵 캐시(§9.3)는 편집 스택에서 앱 수명 단일 인스턴스, PDF · 썸네일 스택에서 호출마다 새 인스턴스입니다. §9.4 baseline 캐시는 LayoutEngine 소유입니다. 렌더 파이프라인은 캐시를 보유하지 않습니다([ADR-0204](/Decisions/ADR-0204-렌더파이프라인전역캐시무효화진입점의폐지)).
 
 ### 9.1 Paint Pool [계약]
 
@@ -1128,7 +1128,7 @@ Stroke / Shape / Image 는 서식 조합의 카디널리티가 낮아 인스턴�
 
 **FontMetric 캐시**: `getFontMetrics(format)` 이 baseline 산출에 쓰이는 `Paint.FontMetrics` 를 캐시합니다. 키에 `fontSize` 가 추가로 들어가는 것은 metric 이 크기 의존이기 때문입니다.
 
-**무효화**: `clearCache()` 가 두 캐시를 함께 evict 합니다 (메모리 압박 / Document 교체 시). `cleanup()` 은 `clearCache()` + 통계 초기화이며 인스턴스 사용 종료 시 호출합니다. DPI 변경 경로는 §9.1 의 "스택 재구성" 을 따르므로 무효화 대상이 아닙니다. 두 캐시는 풀 인스턴스마다 있으므로 래스터 풀의 캐시는 렌더 파이프라인의 전역 무효화 진입점(§9 머리)이 비우고, **측정 풀의 캐시는 측정 스택(LayoutEngine 세대) 수명**과 같아 그 진입점을 공유하지 않습니다 — 측정 정준 DPI 상수 또는 폰트 자산 변경은 무효화가 아니라 스택 재구성 사건입니다.
+**수명**: 두 캐시를 비우는 공개 API 는 없습니다 — 항목은 각 LRU 상한으로만 밀려납니다. 두 캐시는 풀 인스턴스마다 있어 수명이 그 풀과 같습니다: 래스터 풀의 캐시는 렌더 스택, **측정 풀의 캐시는 측정 스택(LayoutEngine 세대)** 의 수명입니다. DPI 변경 경로는 §9.1 의 "스택 재구성" 을 따르고, 측정 정준 DPI 상수 또는 폰트 자산 변경도 무효화가 아니라 스택 재구성 사건입니다(§9 머리).
 
 `FontFamily` 의 정의는 [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) 영역입니다.
 
@@ -1151,13 +1151,12 @@ Stroke / Shape / Image 는 서식 조합의 카디널리티가 낮아 인스턴�
 
 **디스크 cache**: 본 cache 는 메모리 LRU 만. 디스크 cache 는 .dnote `media/` 자체 (디스크 cache 별도 운용 안 함).
 
-**무효화**: `invalidate(referenceKey)` 가 개별 항목을, `clear()` 가 전체를 evict 합니다. 전역 무효화 트리거는 `RenderingPipelineImpl.invalidateAllCaches` (`app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipelineImpl.kt:invalidateAllCaches`) — `PaintPool.clearCache()` 와 함께 `ImageBitmapCache.clear()` 를 호출합니다 (§9.4 와 공유하는 무효화 진입점 아님, 매체 스택마다 각자의 `RenderingPipeline` 인스턴스가 소유).
+**수명**: 비우는 공개 API 는 없습니다 — 항목은 바이트 상한을 넘을 때 LRU 로 밀려나거나, 같은 참조 키를 다른 원본 바이트로 조회할 때 교체됩니다. 인스턴스는 편집 스택에서 앱 수명 단일 인스턴스(DI `single`), PDF · 썸네일 스택에서 호출마다 새 인스턴스입니다(§9 머리).
 
 ```kotlin
 class ImageBitmapCache {
     fun get(media: ImageMedia): Bitmap?
-    fun invalidate(referenceKey: String)
-    fun clear()
+    fun getCacheStatistics(): Map<String, Any>
 }
 ```
 
@@ -1263,9 +1262,6 @@ interface RenderingPipeline {
         mediaContext: RenderMediaContext,
         skipElementIds: Set<ElementId> = emptySet()
     )
-
-    /** Paint pool / Typeface cache / Bitmap cache 전체 무효화. 래스터 DPI 또는 폰트 자산 변경 시 호출 (래스터 풀 한정 — §9 머리). */
-    fun invalidateAllCaches()
 }
 ```
 
@@ -1757,7 +1753,6 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
 | `RenderingPipeline.renderPage(canvas, document, page, mediaContext)` | 매체 무관 단일 Page 렌더 진입점 (§3) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipeline.kt:renderPage` |
 | `RenderingPipeline.renderDocument(document, mediaContext, onPageBegin, onPageEnd)` | Document 전체 페이지 순회 렌더 (PDF Export 등) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipeline.kt:renderDocument` |
 | `RenderingPipeline.renderViewport(canvas, document, viewportPages, mediaContext, skipElementIds)` | 가시 영역 페이지만 렌더 (Screen 매체 최적화, §3.4) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipeline.kt:renderViewport` |
-| `RenderingPipeline.invalidateAllCaches()` | Paint pool / Typeface cache / Bitmap cache 전체 무효화 (§9) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipeline.kt:invalidateAllCaches` |
 | `PageRenderer.render(canvas, document, page, mediaContext, skipElementIds)` | 한 Page 의 합성 (Background → TextFlow → overlays, 내부 위임 인터페이스, §3.3) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/PageRenderer.kt:render` |
 | `TextRenderer.renderParagraph(...)` | Paragraph 의 visibleLines 구간 렌더 (§5.1) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/TextRenderer.kt:renderParagraph` |
 | `StrokeRenderer.render(canvas, element, mediaContext)` | StrokeElement 렌더 (§5.2) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/StrokeRenderer.kt:render` |
@@ -2051,6 +2046,7 @@ currentPage 는 **뷰포트 세로 중앙점을 포함하는 page** 로 정의�
 | [ADR-0173](/Decisions/ADR-0173-색상팔레트스포이드의효과없는문서색과팔레트창안카드) | 색상 팔레트 스포이드 — 효과 없는 문서 색 · 팔레트 창 안 세 번째 카드 · 페이지만 · 끌기와 돋보기 · 고른 뒤 격자 복귀 · 최근 색 기록 | §12.4 전체(효과 없는 문서 그림의 정의 · 캔버스 변환 호출 · 화면 매체 문맥 · 고를 영역 · null 조건)와 §3.4 의 화면 매체 `renderViewport` 소비자 둘, §12.1 의 provider 등록 파라미터, §11.9 소비자 매트릭스의 고를 영역 정변환, §19 "효과 없는 문서 그림" 용어의 근거 — 스포이드가 집는 색을 렌더 파이프라인이 그리는 문서로 정해, 형제 레이어의 화면 효과는 그림에 들지 않고 렌더 경로 안의 페이지 그림자 · 테두리는 든다 |
 | [ADR-0193](/Decisions/ADR-0193-IME조합구간표지의화면전용레이어와caret동형밑줄) | IME 조합 구간 표지의 화면 전용 레이어와 caret 동형 밑줄 | §1.4 의 위임 문구 · §6.1.1 content-anchored sub-Box 레이어 목록에 조합 구간 표지 레이어가 드는 근거, §12.1 의 `composingRange` Inbound 파라미터, §18.1 의 세 번째 소비자(같은 화면 엔진 · 같은 변환 함수), §12.4 · §19 "효과 없는 문서 그림" 의 화면 효과 목록 — 표지는 렌더 파이프라인 진입점을 거치지 않으므로 매체(PDF · 썸네일)에 나타나지 않는다 |
 | [ADR-0203](/Decisions/ADR-0203-이미지원본바이트의문서값운반과도달성회수) | 이미지 원본 바이트의 문서 값 운반과 도달성 회수 | §9.3 이미지 비트맵 캐시가 렌더하는 element 의 미디어로 조회하고 hit 를 원본 바이트 정체성(약한 참조)으로 판정하는 근거 — 렌더 스택에 바이트 출처를 주입하지 않는다 |
+| [ADR-0204](/Decisions/ADR-0204-렌더파이프라인전역캐시무효화진입점의폐지) | 렌더 파이프라인 전역 캐시 무효화 진입점의 폐지 | §9 머리 · §9.2 · §9.3 · §11.1 · §11.10 에 렌더 캐시를 비우는 공개 진입점이 없는 근거 — 매체 파라미터 변경은 스택 재조립으로 흡수되고, 캐시는 상한 LRU 로만 밀려난다 |
 
 ---
 

@@ -764,10 +764,6 @@ Bitmap 디코딩 실패 시 시각적 fallback.
 ```kotlin
 class ImageBitmapCache {
     fun get(media: ImageMedia): Bitmap?
-    fun invalidate(referenceKey: String)
-    fun clear()
-    fun onLowMemory()
-    fun cleanup()
     fun getCacheStatistics(): Map<String, Any>
 }
 ```
@@ -780,6 +776,7 @@ class ImageBitmapCache {
 | 크기 기준 | `Bitmap.allocationByteCount` |
 | LRU 구현 | `android.util.LruCache<String, Entry>` — 열쇠 = 참조 키, 항목 = 비트맵 + 원본 바이트의 약한 참조 |
 | Bitmap Config | `ARGB_8888` (4 bytes/pixel) |
+| 비우는 경로 | 없다 — 공개 API 로 비우지 않는다. 항목은 바이트 상한을 넘을 때 LRU 로 밀려나거나, 같은 참조 키를 다른 원본 바이트로 조회할 때 새 항목으로 교체된다. 그 밖에는 캐시 인스턴스가 사는 동안 비트맵이 남는다 |
 
 **다운샘플링**: `BitmapFactory.Options.inSampleSize` 사용. `ImageViewModel.MAX_RENDER_DIMENSION` (2048) 초과 시 2의 거듭제곱 배율로 축소.
 
@@ -794,9 +791,9 @@ class ImageBitmapCache {
 
 **원본 정체성 확인**: 참조 키는 문서 사이에서 유일하지 않을 수 있다(같은 키에 다른 바이트를 실은 외부 파일). 키만으로 hit 하면 다른 문서의 비트맵을 보여 주므로 원본 바이트의 정체성을 함께 본다. 원본은 약한 참조로만 기억해 캐시가 바이트를 붙들지 않는다 — 캐시가 강하게 쥐는 것은 비트맵뿐이다(상한 50MB).
 
-**캐시 통계**: `getCacheStatistics()`로 size, maxSize, hits, misses, hitRate 조회 가능.
+**캐시 통계**: `getCacheStatistics()` 로 `size`(쥔 비트맵의 바이트 합 — 크기 기준이 `allocationByteCount`) · `maxSize`(바이트 상한) · `hits` · `misses` · `hitRate` 를 조회한다. hit 판정을 관측하는 진단 · 테스트 seam 이다.
 
-**DI 등록**: `single` (process 전역 1 인스턴스). 모든 ImageRenderer가 동일 캐시 공유.
+**인스턴스 수명**: 편집 스택의 이미지 렌더러는 DI `single` 인스턴스 하나를 공유한다(앱 수명). PDF · 썸네일 격리 스택은 호출마다 새 캐시를 만들어 호출과 함께 버린다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache`
 
@@ -1055,6 +1052,7 @@ graph LR
 | [ADR-0169](/Decisions/ADR-0169-리사이즈crop벽따라미끄러짐의축기준1D풀이와튐없음보장) | 직접 — §4.4 "페이지 경계" 항의 꼭짓점 리사이즈 · crop 창 핸들이 벽 쪽으로 미는 성분만 멈추고 벽을 따라 미끄러지는 규칙의 근거([ADR-0167](/Decisions/ADR-0167-리사이즈crop벽따라미끄러짐과허용영역2D투영) 을 대체). 규칙의 정본은 [Editor Spec](/Specs/editor/docunote-editor-spec) §30.3 |
 | [ADR-0171](/Decisions/ADR-0171-crop벽따라미끄러짐의단일규칙적용과원본끝포화의창산식소유) | 직접 — §4.4 "페이지 경계" 항의 crop 창이 리사이즈와 같은 규칙 하나로 풀리고 원본 끝 포화는 crop 창 산식(`ImageCropGeometry.adjustCropRect`)이 맡는 근거 |
 | [ADR-0203](/Decisions/ADR-0203-이미지원본바이트의문서값운반과도달성회수) | 직접 — §13 이미지 원본 바이트를 element 의 미디어로 운반하고 그 수명을 문서 값의 도달성으로 두는 결정, §2.5 · §2.6 · §3.1 의 폐지, §3.2 쓰기의 같은 참조 키 다른 바이트 거부, §5.3 캐시의 원본 정체성 확인, §12.3 배치 취소가 대기 이미지 · 고스트를 놓는 형태의 근거 |
+| [ADR-0204](/Decisions/ADR-0204-렌더파이프라인전역캐시무효화진입점의폐지) | 직접 — §5.3 비트맵 캐시의 공개 표면이 조회 · 통계뿐이고 비우는 API 없이 상한 LRU · 같은 키 다른 원본 교체로만 항목이 바뀌는 근거 |
 | [ADR-0168](/Decisions/ADR-0168-배치판정입력의잉크경계와선폭반영) | 직접 — §2.3 `inkOutsetEmu`(테두리 잉크 돌출량), §4.4 "페이지 경계" 항의 판정 입력(잉크 경계), `updateSelectedImageStyle` · `commitImageCrop` 커밋의 페이지 안 평행 이동 근거 |
 
 ## 11. 관련 코드 위치 [계약]
