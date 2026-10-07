@@ -513,13 +513,16 @@ class ViewportManagerImpl(
 
     /**
      * [base] 의 offset 을 content 점 [contentPointPx] 가 화면 중앙(pivot)에 오는 값으로 바꾼다(배율
-     * 불변). 가로는 `c.x − Px`, 세로는 [TransformState.segmentCenterOffset]`(c.y, 0, viewportH)` —
-     * 목표점 = pivot 이라 배율 항이 소거되는 중앙 배치를 점 하나에 적용한 것이다.
+     * 불변). 두 축 모두 [TransformState.segmentCenterOffset]`(c, 0, 그 축 viewport 길이)` 다 — 목표점 =
+     * pivot 이라 배율 항이 소거되는 중앙 배치를 점 하나(길이 0 구간)에 적용한 것이다.
      */
     private fun placeContentPointAtCenter(base: TransformState, contentPointPx: PointPx, viewportSize: IntSize): TransformState {
-        val pivot = ViewportPivot.center(viewportSize)
         return base.copy(
-            offsetX = contentPointPx.x - pivot.x,
+            offsetX = TransformState.segmentCenterOffset(
+                segmentStartPx = contentPointPx.x,
+                segmentLengthPx = 0f,
+                viewportLengthPx = viewportSize.width.toFloat()
+            ),
             offsetY = TransformState.segmentCenterOffset(
                 segmentStartPx = contentPointPx.y,
                 segmentLengthPx = 0f,

@@ -775,7 +775,9 @@ private sealed interface LoadResult {
 
 /**
  * 편집 진입 시 [itemId] 문서를 열 페이지 넘김 방향 — 문서별 값이 있으면 그것, 없으면 앱 기본값이다. 두 보유자
- * 모두 실패를 흡수하므로(문서별 → null, 기본값 → 상하) 이 해상은 던지지 않는다(협조적 취소 제외).
+ * 모두 실패를 흡수하므로(문서별 → null, 기본값 →
+ * [com.starpiece.docunote.domain.preferences.DefaultPageFlowAxisPolicy.INITIAL]) 이 해상은 던지지 않는다(협조적
+ * 취소 제외).
  */
 internal suspend fun resolveEntryPageFlowAxis(
     itemId: String,

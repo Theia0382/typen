@@ -80,6 +80,7 @@ import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.RectPx
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.SelectionFragment
+import com.starpiece.docunote.domain.preferences.DefaultPageFlowAxisPolicy
 import com.starpiece.docunote.presentation.compose.components.ModeHintBanner
 import com.starpiece.docunote.presentation.compose.screens.layers.ImageLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.ImagePlacementDimLayer
@@ -319,7 +320,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *   캡처 → 새 축 인스턴스의 [ViewportCalculator.computeAxisSwitchTransform]) 적용 축과 변환을 한
  *   snapshot 에서 함께 바꾼다 — "새 축 + 옛 변환" 프레임이 없다. 전환은 문서 편집이 아니며(명령 ·
  *   Undo · 자동 저장 무관) 점프와 같은 사용자 변형 래치를 세운다. 문서가 바뀌면 적용 축은 이 값으로
- *   다시 시작한다. 기본값 상하.
+ *   다시 시작한다. 기본값은 [DefaultPageFlowAxisPolicy.INITIAL].
  * @param positionCalculator [PositionCalculator] 인스턴스. [CursorLayer] 의 caret EMU →
  *   content space pixel 변환 위임의 SSoT 이자, [InkPreviewLayer] 의 ERASER 시각 커서 중심 변환
  *   ([PositionCalculator.documentToScreenPixel]) + 그 커서 반경의 dpi 권위
@@ -476,7 +477,7 @@ fun EditorCanvas(
     viewportCalculatorFor: (PageFlowAxis) -> ViewportCalculator,
     inputCoordinateResolverFor: (PageFlowAxis) -> InputCoordinateResolver,
     positionCalculator: PositionCalculator,
-    pageFlowAxis: PageFlowAxis = PageFlowAxis.VERTICAL,
+    pageFlowAxis: PageFlowAxis = DefaultPageFlowAxisPolicy.INITIAL,
     handwritingViewModel: HandwritingViewModel? = null,
     cursor: Cursor? = null,
     editorViewModel: EditorViewModel? = null,
@@ -971,13 +972,16 @@ fun EditorCanvas(
                         )
                         // 복원 배치 commit 채록 — page# 는 앵커에 저장된 순번을 그대로 남긴다(해상은
                         //   ViewportManagerImpl 한 곳 — 로그를 위해 해상 사본을 만들지 않는다). 이
-                        //   commit 이 곧 복원 배치다(fit-whole 을 먼저 commit 하는 경로가 없다).
+                        //   commit 이 곧 복원 배치다(fit-whole 을 먼저 commit 하는 경로가 없다). 두 축을
+                        //   다 싣는다 — 좌우 배치의 주축은 X 라 세로 성분만으로는 복원을 판정할 수 없다.
+                        //   축은 같은 collect 의 currentViewportCalculator 와 같은 시점 값으로 읽는다.
                         currentRestoreAnchor?.let { anchor ->
                             Log.d(
                                 "EditorCanvas",
                                 "restore anchor page#=${anchor.pageIndex + 1} " +
-                                    "id=${anchor.pageId.raw.take(8)} y=${anchor.point.y} " +
-                                    "fit=${centered.scale} offsetY=${centered.offsetY}"
+                                    "id=${anchor.pageId.raw.take(8)} axis=$currentAppliedAxis " +
+                                    "x=${anchor.point.x} y=${anchor.point.y} " +
+                                    "fit=${centered.scale} offsetX=${centered.offsetX} offsetY=${centered.offsetY}"
                             )
                         }
                     }

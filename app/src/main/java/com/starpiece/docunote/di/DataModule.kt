@@ -81,7 +81,10 @@ import java.io.File
  * ├── DefaultFileNameGenerator
  * ├── PdfExporter (presentationModule 에서 등록)
  * ├── SaveFailureStore (Domain Interface) ← MarkerFileSaveFailureStore
- * └── RecoverySnapshotStore (Domain Interface) ← SidecarRecoverySnapshotStore
+ * ├── RecoverySnapshotStore (Domain Interface) ← SidecarRecoverySnapshotStore
+ * ├── ViewportAnchorStore (Domain Interface) ← SidecarViewportAnchorStore
+ * └── PageFlowAxisStore (Domain Interface) ← SidecarPageFlowAxisStore
+ * (두 사이드카 저장소의 파일 연산은 각자 안에서 만드는 ItemSidecarFiles — DI 대상 아님)
  *
  * RecentColorRepository (Domain Interface)
  * ↑ 구현
@@ -89,6 +92,11 @@ import java.io.File
  * └── DataStore<UserPreferencesRecord>
  * ├── UserPreferencesSerializer ← Json (named "saveFailureJson")
  * └── produceFile: filesDir/datastore/user_preferences.json, scope: applicationScope
+ *
+ * DefaultPageFlowAxisRepository (Domain Interface)
+ * ↑ 구현
+ * DataStoreDefaultPageFlowAxisRepository
+ * └── DataStore<UserPreferencesRecord> (위와 같은 인스턴스 — 같은 파일의 다른 필드)
  * ```
  *
  * # 라이브러리 영속화 의존성
@@ -242,13 +250,14 @@ val dataModule = module {
  * 소형 단일 레코드([com.starpiece.docunote.data.library.MarkerFileSaveFailureStore] 의
  * wire payload)라 prettyPrint 는 불필요.
  *
- * # 소비자 4 종
+ * # 소비자 5 종
  *
  * [com.starpiece.docunote.data.library.MarkerFileSaveFailureStore](마커),
  * [com.starpiece.docunote.data.library.SidecarRecoverySnapshotStore](복구 스냅샷 meta),
  * [com.starpiece.docunote.data.preferences.UserPreferencesSerializer](사용자 설정),
- * [com.starpiece.docunote.data.library.SidecarViewportAnchorStore](뷰포트 앵커) 가
- * 함께 재사용한다 — 네 payload 모두 소형 단일 레코드라는 동일 요구를 가지므로, 요구마다
+ * [com.starpiece.docunote.data.library.SidecarViewportAnchorStore](뷰포트 앵커),
+ * [com.starpiece.docunote.data.library.SidecarPageFlowAxisStore](페이지 배열 축) 가
+ * 함께 재사용한다 — 다섯 payload 모두 소형 단일 레코드라는 동일 요구를 가지므로, 요구마다
  * 별도 Json 을 신설하는 것은 중복이다.
  */
  single<Json>(named("saveFailureJson")) {

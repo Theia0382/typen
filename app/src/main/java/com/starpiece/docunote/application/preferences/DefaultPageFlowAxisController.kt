@@ -2,6 +2,7 @@ package com.starpiece.docunote.application.preferences
 
 import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.layout.PageFlowAxis
+import com.starpiece.docunote.domain.preferences.DefaultPageFlowAxisPolicy
 import com.starpiece.docunote.domain.preferences.DefaultPageFlowAxisRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -35,27 +36,28 @@ class DefaultPageFlowAxisController(
 
     /**
      * 앱 기본 축 관찰값 — 편집 화면 메뉴의 "기본값으로" 항목 활성 판정이 읽는다. 첫 값이 오기 전과 관찰이 I/O
-     * 실패로 끝난 뒤에는 상하다(실패는 로그를 남기고, 그 프로세스 동안 다시 구독하지 않는다).
+     * 실패로 끝난 뒤에는 [DefaultPageFlowAxisPolicy.INITIAL] 이다(실패는 로그를 남기고, 그 프로세스 동안 다시
+     * 구독하지 않는다).
      */
     val defaultAxis: StateFlow<PageFlowAxis> = repository.defaultAxis
         .catch { throwable ->
-            logger.error(LOG_TAG, "기본 페이지 배열 축 관찰 실패 — 상하로 대체", throwable)
-            emit(PageFlowAxis.VERTICAL)
+            logger.error(LOG_TAG, "기본 페이지 배열 축 관찰 실패 — ${DefaultPageFlowAxisPolicy.INITIAL} 로 대체", throwable)
+            emit(DefaultPageFlowAxisPolicy.INITIAL)
         }
-        .stateIn(applicationScope, SharingStarted.Eagerly, PageFlowAxis.VERTICAL)
+        .stateIn(applicationScope, SharingStarted.Eagerly, DefaultPageFlowAxisPolicy.INITIAL)
 
     /**
      * 저장된 앱 기본 축을 읽는다 — 첫 값을 기다린다(편집 진입 경로가 문서별 값이 없는 문서의 축을 정할 때).
-     * 협조적 취소가 아닌 예외로 실패하면 로그를 남기고 상하를 돌려준다 — 기본값 하나를 못 읽어 문서 진입이
-     * 막혀서는 안 된다.
+     * 협조적 취소가 아닌 예외로 실패하면 로그를 남기고 [DefaultPageFlowAxisPolicy.INITIAL] 을 돌려준다 — 기본값
+     * 하나를 못 읽어 문서 진입이 막혀서는 안 된다.
      */
     suspend fun current(): PageFlowAxis = try {
         repository.defaultAxis.first()
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        logger.error(LOG_TAG, "기본 페이지 배열 축 조회 실패 — 상하로 대체", e)
-        PageFlowAxis.VERTICAL
+        logger.error(LOG_TAG, "기본 페이지 배열 축 조회 실패 — ${DefaultPageFlowAxisPolicy.INITIAL} 로 대체", e)
+        DefaultPageFlowAxisPolicy.INITIAL
     }
 
     /**

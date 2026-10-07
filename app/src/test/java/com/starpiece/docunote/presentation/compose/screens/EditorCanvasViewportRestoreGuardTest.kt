@@ -202,6 +202,77 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
             .that(restoreAnchorLogs.all { it.msg.contains("page#=3") }).isTrue()
     }
 
+    /**
+     * 복원 채록은 두 축의 앵커 성분 · 산출 offset 과 적용 축을 함께 싣는다 — 상하 배치. 앵커 X 리터럴 3780000 은
+     * [buildF5AnchorForPageTwo] 의 `PointEMU(3_780_000L, …)` 를 다시 적은 것이다.
+     */
+    @Test
+    fun `상하 배치의 복원 채록은 축과 두 축 성분을 담는다`() {
+        val restoreAnchorLogs = composeAndCollectRestoreLogs(PageFlowAxis.VERTICAL)
+
+        assertWithMessage("restore anchor 채록이 1회 이상이어야 한다").that(restoreAnchorLogs).isNotEmpty()
+        restoreAnchorLogs.forEach { msg ->
+            assertWithMessage("채록에 적용 축이 실려야 한다: $msg").that(msg).contains(" axis=VERTICAL ")
+            assertWithMessage("채록에 앵커 X 가 실려야 한다: $msg").that(msg).contains(" x=3780000 ")
+            assertWithMessage("채록에 앵커 Y 가 실려야 한다: $msg").that(msg).contains(" y=2000000 ")
+            assertWithMessage("채록에 offsetX 가 실려야 한다: $msg").that(msg).contains(" offsetX=")
+            assertWithMessage("채록에 offsetY 가 실려야 한다: $msg").that(msg).contains(" offsetY=")
+        }
+    }
+
+    /** 좌우 배치 — 주축이 X 라 X 성분 없이는 복원을 판정할 수 없다. 적용 축이 좌우로 실린다. */
+    @Test
+    fun `좌우 배치의 복원 채록은 좌우 축과 X 성분을 담는다`() {
+        val restoreAnchorLogs = composeAndCollectRestoreLogs(PageFlowAxis.HORIZONTAL)
+
+        assertWithMessage("restore anchor 채록이 1회 이상이어야 한다").that(restoreAnchorLogs).isNotEmpty()
+        restoreAnchorLogs.forEach { msg ->
+            assertWithMessage("채록에 적용 축이 실려야 한다: $msg").that(msg).contains(" axis=HORIZONTAL ")
+            assertWithMessage("채록에 앵커 X 가 실려야 한다: $msg").that(msg).contains(" x=3780000 ")
+            assertWithMessage("채록에 offsetX 가 실려야 한다: $msg").that(msg).contains(" offsetX=")
+            assertWithMessage("채록이 저장된 순번(page#=3)을 담아야 한다: $msg").that(msg).contains("page#=3")
+        }
+    }
+
+    /** [axis] 배치의 F5 문서를 page[2] 앵커로 열고 `restore anchor ` 채록 문구를 모은다. */
+    private fun composeAndCollectRestoreLogs(axis: PageFlowAxis): List<String> {
+        ShadowLog.clear()
+        val document = buildF5Document()
+        val anchor = buildF5AnchorForPageTwo(document)
+        val viewportManager = ViewportManagerImpl(axis)
+        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
+
+        composeTestRule.setContent {
+            val density = LocalDensity.current
+            Box(
+                modifier = Modifier.requiredSize(
+                    width = with(density) { fullW.toDp() },
+                    height = with(density) { fullH.toDp() }
+                )
+            ) {
+                EditorCanvas(
+                    document = document,
+                    inputMode = InputMode.TextInput,
+                    renderingPipeline = NoOpRenderingPipeline(),
+                    viewportCalculatorFor = { viewportManager },
+                    inputCoordinateResolverFor = { viewportManager },
+                    positionCalculator = positionCalculator,
+                    pageFlowAxis = axis,
+                    restoreAnchor = anchor,
+                    modifier = Modifier.requiredSize(
+                        width = with(density) { fullW.toDp() },
+                        height = with(density) { fullH.toDp() }
+                    )
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        return ShadowLog.getLogsForTag("EditorCanvas")
+            .map { it.msg }
+            .filter { it.startsWith("restore anchor ") }
+    }
+
     /** 대조 — 앵커가 없으면 restore anchor 채록이 0 이고 center basis 채록만 남는다. */
     @Test
     fun `앵커가 없으면 복원 배치 로그가 남지 않는다`() {
