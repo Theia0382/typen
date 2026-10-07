@@ -19,7 +19,7 @@ import org.robolectric.annotation.Config
  * `OpenableOpenDocumentTest` 소관). 이 축의 통과는 우리 production 판별력의 증거가 아니다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class DnoteImportMimeTypesTest : BaseTest() {
 
     @Test

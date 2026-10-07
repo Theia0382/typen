@@ -39,7 +39,7 @@ import org.robolectric.annotation.Config
  * JVM 순수 테스트로는 구성할 수 없어 Robolectric 이 필요하다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class EditorImeEnterRoutingHarnessTest : BaseTest() {
 
     private lateinit var viewModel: EditorViewModel

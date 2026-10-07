@@ -61,14 +61,14 @@ import org.robolectric.annotation.Config
  *
  * # 테스트 환경
  *
- * Robolectric `RobolectricTestRunner` + `@Config(sdk = [33], qualifiers = "w1280dp-h800dp-land")`
+ * Robolectric `RobolectricTestRunner` + `@Config(qualifiers = "w1280dp-h800dp-land")`
  * + Theme [DocunoteTheme]. 노드 조작 전 [performScrollTo] 로 가시화한다 (세로 스크롤 패널).
  *
  * @see InsertTab
  * @see ColorButton
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h800dp-land")
+@Config(manifest = Config.NONE, qualifiers = "w1280dp-h800dp-land")
 class InsertTabSliderCommitTest : BaseTest() {
 
     @get:Rule

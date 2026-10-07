@@ -30,7 +30,7 @@ import org.robolectric.annotation.Config
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Q-1 선행 전제 프로브 — Robolectric(sdk 33) 히트테스트가 material3 재표출 항목의
+ * Q-1 선행 전제 프로브 — Robolectric(전역 SDK) 히트테스트가 material3 재표출 항목의
  * `graphicsLayer` scale(중심 pivot, 0.8→1.0) 역행렬을 실제로 반영해, "정착 action 위치를
  * 겨냥한 고정 좌표 탭이 축소된 신규 항목의 X(dismiss) 로 라우팅되는지" 를 확정한다.
  *
@@ -73,7 +73,7 @@ import java.util.concurrent.atomic.AtomicReference
  * 규명하지 않는다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h1280dp-land")
+@Config(manifest = Config.NONE, qualifiers = "w1280dp-h1280dp-land")
 class SnackbarScaleHitRoutingProbeTest : BaseTest() {
 
     @get:Rule

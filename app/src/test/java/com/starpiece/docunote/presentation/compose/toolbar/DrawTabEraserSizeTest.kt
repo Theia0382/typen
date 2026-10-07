@@ -43,7 +43,7 @@ import org.robolectric.annotation.Config
  * 기대값은 손으로 정한 리터럴이다(지우개 크기 15 → 반경 30pt → 지름 60pt).
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h1280dp-land")
+@Config(manifest = Config.NONE, qualifiers = "w1280dp-h1280dp-land")
 class DrawTabEraserSizeTest : BaseTest() {
 
     @get:Rule

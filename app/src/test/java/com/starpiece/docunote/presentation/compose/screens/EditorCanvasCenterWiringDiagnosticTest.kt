@@ -94,7 +94,7 @@ import org.robolectric.annotation.Config
  * onSizeChanged 측정을 `createComposeRule` 로 구동하여 런타임 발화/적용을 관측한다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class EditorCanvasCenterWiringDiagnosticTest : BaseTest() {
 
     @get:Rule

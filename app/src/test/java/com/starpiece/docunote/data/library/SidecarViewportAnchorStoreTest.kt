@@ -33,7 +33,7 @@ import java.io.File
  * - 사이드카 파일 경로는 `{itemId}.dnote.viewport` 리터럴이다
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class SidecarViewportAnchorStoreTest : BaseTest() {
 
     private lateinit var fileManager: LocalFileManager

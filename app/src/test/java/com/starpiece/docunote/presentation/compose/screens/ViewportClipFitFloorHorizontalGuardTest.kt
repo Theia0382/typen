@@ -109,7 +109,7 @@ import org.robolectric.annotation.Config
  * 결선 명제가 아니다(P6 분리, [assertNoClipOwningAncestors] 참조).
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33], qualifiers = "w1280dp-h1280dp-land-mdpi")
+@Config(qualifiers = "w1280dp-h1280dp-land-mdpi")
 class ViewportClipFitFloorHorizontalGuardTest : BaseTest() {
 
     @get:Rule

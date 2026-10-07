@@ -106,7 +106,7 @@ import com.starpiece.docunote.testImageMedia
  * 주입을 담당한다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class ElementLayerOwnerPageTopRenderTest : BaseTest() {
 
     private val dpi = CoordinateSystem.DEFAULT_DPI

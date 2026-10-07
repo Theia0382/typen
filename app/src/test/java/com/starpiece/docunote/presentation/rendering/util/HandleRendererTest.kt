@@ -36,7 +36,7 @@ import kotlin.math.abs
  * @see HandleRenderer
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class HandleRendererTest : BaseTest() {
 
     private val bounds = RectEMU(0L, 0L, 1_000_000L, 800_000L)

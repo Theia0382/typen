@@ -59,7 +59,7 @@ import org.robolectric.annotation.Config
  * 존재하지 않아 첫 테스트가 실패한다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class EditorCanvasSelectionHighlightGuardTest : BaseTest() {
 
     @get:Rule

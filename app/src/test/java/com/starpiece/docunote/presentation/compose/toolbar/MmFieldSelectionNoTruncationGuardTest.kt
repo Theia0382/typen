@@ -72,7 +72,7 @@ import org.robolectric.annotation.GraphicsMode
  */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h800dp-land")
+@Config(manifest = Config.NONE, qualifiers = "w1280dp-h800dp-land")
 class MmFieldSelectionNoTruncationGuardTest : BaseTest() {
 
     @get:Rule

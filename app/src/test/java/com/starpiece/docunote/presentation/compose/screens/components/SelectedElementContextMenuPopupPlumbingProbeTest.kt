@@ -93,7 +93,7 @@ import org.robolectric.shadows.ShadowWindowManagerImpl
 internal const val POPUP_LAYOUT_VIEW_SIMPLE_NAME = "PopupLayout"
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33], qualifiers = "w1280dp-h1280dp-land-mdpi")
+@Config(qualifiers = "w1280dp-h1280dp-land-mdpi")
 class SelectedElementContextMenuPopupPlumbingProbeTest : BaseTest() {
 
     @get:Rule

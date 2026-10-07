@@ -28,7 +28,7 @@ import org.robolectric.annotation.GraphicsMode
  * 재설정" 계약과 같은 형태).
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LinePaintConfiguratorMiterNativeTest : BaseTest() {
 

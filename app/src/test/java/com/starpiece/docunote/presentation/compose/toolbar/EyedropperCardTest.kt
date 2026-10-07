@@ -58,7 +58,7 @@ import org.robolectric.annotation.GraphicsMode
  * 실기기 항목이다. 여기서는 노드 존재와 콜백만 잰다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h800dp-land-mdpi")
+@Config(manifest = Config.NONE, qualifiers = "w1280dp-h800dp-land-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class EyedropperCardTest : BaseTest() {
 

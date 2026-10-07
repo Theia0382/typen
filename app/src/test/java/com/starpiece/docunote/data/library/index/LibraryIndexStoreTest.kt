@@ -41,7 +41,7 @@ import java.io.File
  * @see LibraryIndexFile
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class LibraryIndexStoreTest : BaseTest() {
 
  private lateinit var fileManager: LocalFileManager

@@ -36,7 +36,7 @@ import org.robolectric.annotation.Config
  * 를 쓴다([TextContextMenuPopupFlagsGuardTest] 동형).
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h1280dp-land-mdpi")
+@Config(manifest = Config.NONE, qualifiers = "w1280dp-h1280dp-land-mdpi")
 class ColorPalettePopupFlagsGuardTest : BaseTest() {
 
     @get:Rule

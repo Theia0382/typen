@@ -38,7 +38,7 @@ import org.robolectric.annotation.Config
  * [LayoutTabTestTags.MARGIN_PRESET_ITEM_NOTICE_PREFIX] 상수를 참조한다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h800dp-land")
+@Config(manifest = Config.NONE, qualifiers = "w1280dp-h800dp-land")
 class LayoutTabDisplayNodeGuardTest : BaseTest() {
 
     @get:Rule

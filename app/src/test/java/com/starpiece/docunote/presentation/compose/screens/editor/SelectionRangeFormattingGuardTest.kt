@@ -54,7 +54,7 @@ import org.robolectric.annotation.Config
  * | G6 · C6 | 커서만 둔 토글의 대기 서식이 다른 위치로 옮겨 가도 누른 필드만 실림 |
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33], qualifiers = "w1280dp-h1280dp-land-mdpi")
+@Config(qualifiers = "w1280dp-h1280dp-land-mdpi")
 class SelectionRangeFormattingGuardTest : BaseTest() {
 
     @get:Rule

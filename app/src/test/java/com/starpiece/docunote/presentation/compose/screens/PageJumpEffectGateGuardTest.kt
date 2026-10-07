@@ -76,7 +76,7 @@ import org.robolectric.annotation.Config
  * @see EditorCanvasStagedMeasurePlacementTest 동일 staged-hosting 기법의 선례
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class PageJumpEffectGateGuardTest : BaseTest() {
 
     @get:Rule

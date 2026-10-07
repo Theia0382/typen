@@ -57,7 +57,7 @@ import org.robolectric.annotation.Config
  * @see TextRenderer
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class TextRendererImplTest : BaseTest() {
 
     private lateinit var paintPool: PaintPool

@@ -109,7 +109,7 @@ import org.robolectric.shadows.ShadowWindowManagerImpl
  * @see SelectedElementContextMenuOriginGuardTest 층1 확정 가드 — 이 파일이 봉인한 seam·전제의 소비자
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class SelectedElementContextMenuSeamAndTransformProbeTest : BaseTest() {
 
     @get:Rule

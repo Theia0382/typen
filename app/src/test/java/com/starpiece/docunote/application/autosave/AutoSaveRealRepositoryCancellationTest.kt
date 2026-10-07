@@ -59,7 +59,7 @@ import java.util.concurrent.atomic.AtomicReference
  * 실 저장소의 예외 변환을 지나지 않는다 — 이 클래스가 그 변환을 낀 경로를 고정한다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class AutoSaveRealRepositoryCancellationTest : BaseTest() {
 
     private lateinit var fileManager: LocalFileManager

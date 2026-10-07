@@ -49,7 +49,7 @@ import org.robolectric.annotation.Config
  * 원인 분리 축이다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33], qualifiers = "w1280dp-h1280dp-land-mdpi")
+@Config(qualifiers = "w1280dp-h1280dp-land-mdpi")
 class WindowInsetsInjectionProbeTest : BaseTest() {
 
     @get:Rule

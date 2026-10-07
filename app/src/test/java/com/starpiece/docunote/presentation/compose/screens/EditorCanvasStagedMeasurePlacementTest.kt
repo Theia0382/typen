@@ -85,7 +85,7 @@ import org.robolectric.annotation.Config
  * @160dpi < viewportW). DEFAULT_DPI = 160.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class EditorCanvasStagedMeasurePlacementTest : BaseTest() {
 
     @get:Rule

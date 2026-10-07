@@ -50,11 +50,11 @@ import org.robolectric.annotation.Config
  *
  * # 테스트 환경
  *
- * `RobolectricTestRunner` + `@Config(manifest = Config.NONE, sdk = [33],
+ * `RobolectricTestRunner` + `@Config(manifest = Config.NONE,
  * qualifiers = "w1280dp-h800dp-land")` — 형제 규약(`LayoutTabPresetDropdownTest`) 동형.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h800dp-land")
+@Config(manifest = Config.NONE, qualifiers = "w1280dp-h800dp-land")
 class LayoutTabContentFloorTest : BaseTest() {
 
     @get:Rule

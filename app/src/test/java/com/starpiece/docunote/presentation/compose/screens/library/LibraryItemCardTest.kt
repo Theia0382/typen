@@ -58,14 +58,14 @@ import java.util.concurrent.atomic.AtomicInteger
  *
  * # 테스트 환경
  *
- * Robolectric `RobolectricTestRunner` + `@Config(sdk = [33])` + Theme [DocunoteTheme].
+ * Robolectric `RobolectricTestRunner` + 전역 SDK(`robolectric.properties`) + Theme [DocunoteTheme].
  * MockK: `ThumbnailCache` stub. `onEnsureThumbnail` 은 카드가 2단 폴백으로 위임하는 콜백이라
  * Repository 를 거치지 않고 시나리오별 람다로 직접 주입한다.
  *
  * @see LibraryItemCard
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class LibraryItemCardTest : BaseTest() {
 
     @get:Rule

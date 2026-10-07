@@ -56,7 +56,7 @@ import org.robolectric.annotation.GraphicsMode
  * 찍는다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33], qualifiers = "w1280dp-h1280dp-land-mdpi")
+@Config(qualifiers = "w1280dp-h1280dp-land-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CrossMediaLayoutChainGuardTest : BaseTest() {
 

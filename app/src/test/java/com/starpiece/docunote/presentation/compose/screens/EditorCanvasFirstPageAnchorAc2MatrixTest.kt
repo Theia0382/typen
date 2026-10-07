@@ -105,7 +105,7 @@ import org.robolectric.annotation.Config
  * landscape viewport (폭 2000 > 높이 1400). DEFAULT_DPI = 160.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class EditorCanvasFirstPageAnchorAc2MatrixTest : BaseTest() {
 
     @get:Rule

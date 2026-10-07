@@ -41,7 +41,7 @@ import java.io.RandomAccessFile
  * 두 표면 모두 상세 표면이라 분류 문면 + 진단 코드를 싣되, 내부 ID · 절대 경로는 없어야 한다(ADR-0189).
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class LoadAndRecoveryFailureMessageGuardTest : BaseTest() {
 
     private lateinit var fileManager: LocalFileManager

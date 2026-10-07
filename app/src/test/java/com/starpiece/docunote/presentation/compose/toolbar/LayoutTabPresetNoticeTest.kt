@@ -37,7 +37,7 @@ import org.robolectric.annotation.Config
  * 일치하는지는 본 파일 T56 이 진다(editor Spec §26.4·§26.8).
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h800dp-land")
+@Config(manifest = Config.NONE, qualifiers = "w1280dp-h800dp-land")
 class LayoutTabPresetNoticeTest : BaseTest() {
 
     @get:Rule

@@ -27,14 +27,14 @@ import org.robolectric.annotation.Config
  *
  * # 환경
  *
- * Robolectric `RobolectricTestRunner` + `@Config(sdk = [33])` — 골격은
+ * Robolectric `RobolectricTestRunner` + 전역 SDK(`robolectric.properties`) — 골격은
  * [com.starpiece.docunote.presentation.compose.screens.library.dialogs.DeleteConfirmDialogTest]
  * 와 동형이다. Theme: [DocunoteTheme].
  *
  * @see DeletePageConfirmDialog
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class DeletePageConfirmDialogTest : BaseTest() {
 
     @get:Rule

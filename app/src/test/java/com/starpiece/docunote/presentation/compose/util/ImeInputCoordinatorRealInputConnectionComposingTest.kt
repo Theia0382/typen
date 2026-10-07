@@ -93,7 +93,7 @@ import org.robolectric.annotation.Config
  * [StubLayoutEngine] 이다 — 이 구간은 텍스트 측정 · 줄바꿈에 의존하지 않는다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class ImeInputCoordinatorRealInputConnectionComposingTest : BaseTest() {
 
     @get:Rule

@@ -70,7 +70,7 @@ import org.robolectric.shadows.ShadowLog
  * @see InitialPlacementBaseDecision
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class InitialPlacementBaseGuardTest : BaseTest() {
 
     @get:Rule

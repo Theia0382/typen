@@ -62,7 +62,7 @@ import org.robolectric.annotation.Config
  *
  *    **계측 지점 — 상태 변이 지점 (draw 지점 아님, 실측 근거)**: 이 카운터는 draw 람다 안이
  *    아니라 `LaunchedEffect` 안 `visible = !visible` 직후(상태 변이 시점)에서 증가한다. 본
- *    project 의 Robolectric Compose 테스트 구성(`Config(manifest = Config.NONE, sdk = [33])`)
+ *    project 의 Robolectric Compose 테스트 구성(`Config(manifest = Config.NONE)`, SDK 는 전역 `robolectric.properties`)
  *    에서는 `Canvas` 의 draw 람다가 `waitForIdle()` 은 물론 `captureToImage()`(2000ms 타임아웃
  *    `ComposeTimeoutException`)로도 전혀 실행되지 않는다(실 rendering surface 부재 — 헤드리스
  *    JVM 제약).
@@ -104,7 +104,7 @@ import org.robolectric.annotation.Config
  * 확인이 유일 판정 근거다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class CursorLayerBlinkRecompositionGuardTest : BaseTest() {
 
     @get:Rule

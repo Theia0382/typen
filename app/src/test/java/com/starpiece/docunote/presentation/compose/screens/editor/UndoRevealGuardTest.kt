@@ -76,7 +76,7 @@ import org.robolectric.shadows.ShadowLog
  * @see PageNavigationGuardHarness
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33], qualifiers = "w1280dp-h1280dp-land-mdpi")
+@Config(qualifiers = "w1280dp-h1280dp-land-mdpi")
 class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
 
     @get:Rule

@@ -33,7 +33,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
-import org.robolectric.annotation.Config
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
@@ -77,7 +76,6 @@ import java.util.concurrent.TimeUnit
  * 않는다(프로덕션 기본값을 잰다). Navigation fade · Activity 재생성 · ANR 판정은 이 계층 밖이다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33])
 class AutoSaveDisposeFlushDeadlockGuardTest : BaseTest() {
 
     private companion object {

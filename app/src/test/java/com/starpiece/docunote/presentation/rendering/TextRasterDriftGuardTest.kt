@@ -56,7 +56,7 @@ import kotlin.math.abs
  * 성립하지 않는다) 라 guard-first 시점에는 관측만 했고, 정준화 뒤 단언으로 승격했다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class TextRasterDriftGuardTest : BaseTest() {
 

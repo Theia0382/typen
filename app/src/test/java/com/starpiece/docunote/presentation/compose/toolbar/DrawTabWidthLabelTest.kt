@@ -23,7 +23,7 @@ import org.robolectric.annotation.Config
  * | G15-4 | 펜 두께 7.9999995 주입 | 라벨 "8pt" (절사 "7pt" 아님) |
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h1280dp-land")
+@Config(manifest = Config.NONE, qualifiers = "w1280dp-h1280dp-land")
 class DrawTabWidthLabelTest : BaseTest() {
 
     @get:Rule

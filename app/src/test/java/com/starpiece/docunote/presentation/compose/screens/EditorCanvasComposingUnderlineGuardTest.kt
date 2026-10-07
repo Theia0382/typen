@@ -72,7 +72,7 @@ import org.robolectric.annotation.Config
  * 실패한다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class EditorCanvasComposingUnderlineGuardTest : BaseTest() {
 
     @get:Rule

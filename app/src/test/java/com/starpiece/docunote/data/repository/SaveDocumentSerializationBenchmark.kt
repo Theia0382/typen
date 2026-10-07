@@ -74,7 +74,7 @@ import java.io.File
  * 1차 근거다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class SaveDocumentSerializationBenchmark : BaseTest() {
 
     private val serializationBudgetMs = 1_500L

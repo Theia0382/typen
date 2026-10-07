@@ -70,7 +70,7 @@ import org.robolectric.annotation.Config
  *    뒤이은 떼기는 확정하지 않는다
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1000dp-h1600dp")
+@Config(manifest = Config.NONE, qualifiers = "w1000dp-h1600dp")
 class PlacementRoutingTest : BaseTest() {
 
     @get:Rule

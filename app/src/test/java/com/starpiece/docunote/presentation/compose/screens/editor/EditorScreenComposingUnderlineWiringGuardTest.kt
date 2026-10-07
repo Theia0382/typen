@@ -48,7 +48,7 @@ import org.robolectric.annotation.Config
  * 단언이 표지 레이어 부재로 실패한다(W-1 ① · W-3 은 통과).
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33], qualifiers = "w1280dp-h1280dp-land-mdpi")
+@Config(qualifiers = "w1280dp-h1280dp-land-mdpi")
 class EditorScreenComposingUnderlineWiringGuardTest : BaseTest() {
 
     @get:Rule

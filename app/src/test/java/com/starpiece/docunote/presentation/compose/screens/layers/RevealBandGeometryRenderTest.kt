@@ -80,7 +80,7 @@ import com.starpiece.docunote.testImageMedia
  * [PositionCalculatorImpl] 로 따로 판별한다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class RevealBandGeometryRenderTest : BaseTest() {
 
     private val dpi = 72f

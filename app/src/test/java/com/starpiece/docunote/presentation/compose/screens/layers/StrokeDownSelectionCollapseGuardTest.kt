@@ -60,7 +60,7 @@ import org.robolectric.annotation.Config
  * called` 로 RED, S4 는 삽입 전후 모두 0 회로 핀(GREEN)이다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1000dp-h1600dp")
+@Config(manifest = Config.NONE, qualifiers = "w1000dp-h1600dp")
 class StrokeDownSelectionCollapseGuardTest : BaseTest() {
 
     @get:Rule

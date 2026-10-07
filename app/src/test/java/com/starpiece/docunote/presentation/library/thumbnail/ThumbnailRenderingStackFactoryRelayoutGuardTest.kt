@@ -44,7 +44,7 @@ import org.robolectric.annotation.GraphicsMode
  * 검사한다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ThumbnailRenderingStackFactoryRelayoutGuardTest : BaseTest() {
 

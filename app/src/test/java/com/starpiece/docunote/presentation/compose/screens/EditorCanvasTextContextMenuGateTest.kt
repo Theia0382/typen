@@ -53,7 +53,7 @@ import org.robolectric.annotation.Config
  * @see com.starpiece.docunote.presentation.compose.screens.components.TextContextMenu
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class EditorCanvasTextContextMenuGateTest : BaseTest() {
 
     @get:Rule

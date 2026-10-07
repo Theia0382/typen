@@ -77,7 +77,7 @@ import java.util.concurrent.TimeUnit
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class ImageViewModelPlacementTest : BaseTest() {
 
     private val a4PageId = PageId.generate()

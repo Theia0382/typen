@@ -48,7 +48,7 @@ import org.robolectric.annotation.Config
  * 선택이 유지된다 — [safeLeg_collapsedCursorMoveKeepsShapeSelected].
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33], qualifiers = "w1280dp-h1280dp-land-mdpi")
+@Config(qualifiers = "w1280dp-h1280dp-land-mdpi")
 class EditorScreenShapeSelectionMirrorEffectGuardTest : BaseTest() {
 
     @get:Rule

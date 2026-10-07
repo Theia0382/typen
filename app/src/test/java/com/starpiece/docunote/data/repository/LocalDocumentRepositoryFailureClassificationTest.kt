@@ -43,7 +43,7 @@ import java.io.OutputStream
  * 으로 감싼다 — 이 방어 갈래만 계약 밖 포트(mockk)로 잰다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class LocalDocumentRepositoryFailureClassificationTest : BaseTest() {
 
     private lateinit var fileManager: LocalFileManager

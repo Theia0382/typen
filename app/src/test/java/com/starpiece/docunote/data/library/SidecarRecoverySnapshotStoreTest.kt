@@ -59,7 +59,7 @@ import com.starpiece.docunote.testImageMedia
  * (ms 해상도 flaky 차단). 조립·경로 헬퍼는 [RecoverySidecarTestFixture] 를 공유한다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class SidecarRecoverySnapshotStoreTest : BaseTest() {
 
     private lateinit var fixture: RecoverySidecarTestFixture

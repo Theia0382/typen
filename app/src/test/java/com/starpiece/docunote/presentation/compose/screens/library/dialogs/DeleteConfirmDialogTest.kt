@@ -26,12 +26,12 @@ import org.robolectric.annotation.Config
  *
  * # 환경
  *
- * Robolectric `RobolectricTestRunner` + `@Config(sdk = [33])`. Theme: [DocunoteTheme].
+ * Robolectric `RobolectricTestRunner` + 전역 SDK(`robolectric.properties`). Theme: [DocunoteTheme].
  *
  * @see DeleteConfirmDialog
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class DeleteConfirmDialogTest : BaseTest() {
 
     @get:Rule

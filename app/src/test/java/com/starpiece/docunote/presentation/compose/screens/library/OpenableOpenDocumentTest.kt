@@ -18,7 +18,7 @@ import org.robolectric.annotation.Config
  * category 를 부여하지 않는다는 단정(`DnoteVendorMimeIntegrationTest`)과는 방향이 다르다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class OpenableOpenDocumentTest : BaseTest() {
 
     @Test

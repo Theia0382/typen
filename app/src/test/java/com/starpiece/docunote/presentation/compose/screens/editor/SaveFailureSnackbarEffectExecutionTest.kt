@@ -58,7 +58,7 @@ import java.util.Collections
  * 잡고, 그 이후의 델타로 판정한다(사전 seed 호출과 섞이지 않도록).
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class SaveFailureSnackbarEffectExecutionTest : BaseTest() {
 
     @get:Rule

@@ -55,7 +55,7 @@ import org.robolectric.annotation.Config
  * 재호출해 기대값을 만들지 않는다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class EditorCanvasViewportAnchorCaptureGuardTest : BaseTest() {
 
     @get:Rule

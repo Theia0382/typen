@@ -103,7 +103,7 @@ import org.robolectric.annotation.Config
  * viewportW). 첫 컴포지션 + onSizeChanged 측정을 [createComposeRule] 로 구동.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class EditorCanvasRealHostingPlacementTest : BaseTest() {
 
     @get:Rule

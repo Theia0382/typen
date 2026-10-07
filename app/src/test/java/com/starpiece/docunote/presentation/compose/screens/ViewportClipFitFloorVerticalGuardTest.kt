@@ -149,7 +149,7 @@ import org.robolectric.annotation.Config
  * (pinch 확대 후 세로 pan 이탈은 이 가드의 관측 대상 밖 — 실기기 확인 소관).
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33], qualifiers = "w1280dp-h1280dp-land-mdpi")
+@Config(qualifiers = "w1280dp-h1280dp-land-mdpi")
 class ViewportClipFitFloorVerticalGuardTest : BaseTest() {
 
     @get:Rule

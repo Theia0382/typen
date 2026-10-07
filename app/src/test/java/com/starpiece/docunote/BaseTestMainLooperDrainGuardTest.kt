@@ -16,7 +16,6 @@ import org.junit.runner.RunWith
 import org.junit.runners.MethodSorters
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
-import org.robolectric.annotation.Config
 
 /**
  * `BaseTest` 의 teardown 이 main Looper 대기 디스패치를 실제로 비우는지를 재는 순서 의존
@@ -69,7 +68,6 @@ import org.robolectric.annotation.Config
  * main Looper 를 돌려 관측 대상이 사라진다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33])
 @FixMethodOrder(MethodSorters.NAME_ASCENDING)
 class BaseTestMainLooperDrainGuardTest : BaseTest() {
 

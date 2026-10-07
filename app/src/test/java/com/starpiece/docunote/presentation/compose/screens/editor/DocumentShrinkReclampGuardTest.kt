@@ -121,7 +121,7 @@ import org.robolectric.annotation.Config
  * 항등이 성립하는 안전망 성격).
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class DocumentShrinkReclampGuardTest : BaseTest() {
 
     @get:Rule

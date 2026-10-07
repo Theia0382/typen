@@ -31,7 +31,7 @@ import org.robolectric.annotation.Config
  * `ON_PAUSE` 에서만 소거 트리거다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class TextSelectionPauseCollapseEffectTest : BaseTest() {
 
     @get:Rule

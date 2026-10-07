@@ -63,7 +63,7 @@ import org.robolectric.annotation.Config
  * @see HexColorField
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h800dp-land")
+@Config(manifest = Config.NONE, qualifiers = "w1280dp-h800dp-land")
 class HsvColorFieldTest : BaseTest() {
 
     @get:Rule

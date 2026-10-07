@@ -92,7 +92,7 @@ import com.starpiece.docunote.testImageMedia
  * 6. 지우개 — 커서를 거두고 라이브 상태를 정리한다(이미 지운 획은 되살리지 않는다)
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1000dp-h1600dp")
+@Config(manifest = Config.NONE, qualifiers = "w1000dp-h1600dp")
 class SystemPointerCancelRoutingTest : BaseTest() {
 
     @get:Rule

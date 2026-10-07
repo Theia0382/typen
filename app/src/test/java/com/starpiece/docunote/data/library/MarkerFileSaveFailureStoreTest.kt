@@ -38,7 +38,7 @@ import java.io.File
  *   ([com.starpiece.docunote.domain.library.repository.SaveFailureStore.get] 예외 계약)
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class MarkerFileSaveFailureStoreTest : BaseTest() {
 
     private lateinit var fileManager: LocalFileManager

@@ -48,7 +48,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
-import org.robolectric.annotation.Config
 
 /**
  * 화면 이탈 flush 와 Library 저장소 잠금 보유자의 교착 가드 — 실제 Android Main looper 위에서 잰다.
@@ -83,7 +82,6 @@ import org.robolectric.annotation.Config
  * 메타데이터를 그대로 쓰므로 두 계열이 겹치면 파일의 표시명이 덮일 수 있다(library Spec §10.2 의 수용 창).
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33])
 class LibraryRepositoryLockMainHolderDeadlockGuardTest : BaseTest() {
 
     private companion object {

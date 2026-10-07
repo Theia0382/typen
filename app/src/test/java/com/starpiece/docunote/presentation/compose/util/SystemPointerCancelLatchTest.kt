@@ -27,7 +27,7 @@ import org.robolectric.annotation.Config
  * 오라클은 각 시점의 판별 결과(참 = 커밋을 건너뜀) 리터럴이다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class SystemPointerCancelLatchTest : BaseTest() {
 
     @get:Rule

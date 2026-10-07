@@ -57,7 +57,7 @@ import org.robolectric.annotation.Config
  *
  * # 테스트 환경
  *
- * Robolectric `RobolectricTestRunner` + `@Config(sdk = [33], qualifiers = "w1280dp-h800dp-land")`
+ * Robolectric `RobolectricTestRunner` + `@Config(qualifiers = "w1280dp-h800dp-land")`
  * + `DocunoteTheme`. 실사용 배치와 동일한 208dp 콘텐츠 폭(240dp 패널 − 2×16dp padding) 으로
  * 단독 호스팅한다(선례 `InsertTabSliderCommitTest.kt:104-110` 의 240dp 전체-패널 호스팅과
  * 달리, 본 컴포넌트는 패널 내부 콘텐츠 폭 자체가 계약이라 208dp 를 직접 부여한다).
@@ -66,7 +66,7 @@ import org.robolectric.annotation.Config
  * @see ColorButton
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h800dp-land")
+@Config(manifest = Config.NONE, qualifiers = "w1280dp-h800dp-land")
 class ColorPaletteSelectorTest : BaseTest() {
 
     @get:Rule

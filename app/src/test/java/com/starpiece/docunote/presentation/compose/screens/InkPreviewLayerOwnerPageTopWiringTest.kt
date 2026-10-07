@@ -90,7 +90,7 @@ import org.robolectric.annotation.Config
  * 구조적으로 실패(RED)한다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class InkPreviewLayerOwnerPageTopWiringTest : BaseTest() {
 
     @get:Rule

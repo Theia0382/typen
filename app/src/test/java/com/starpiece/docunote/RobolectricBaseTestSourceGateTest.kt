@@ -1,6 +1,7 @@
 package com.starpiece.docunote
 
 import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.docunote.testing.stripKotlinComments
 import org.junit.Test
 import java.io.File
 
@@ -44,12 +45,10 @@ import java.io.File
  * 깨지기 때문이다. 대신 러너 어노테이션이 매치된 파일 수가 [MIN_RUNNER_MATCHED_FILES] 미만으로
  * 떨어지면 우주 정의 자체가 무너진 것으로 보고 실패한다(vacuous-green 방지 하한).
  *
- * 매치 전에 주석(`/* … */`·`//`)을 걷어낸다 — [BaseTest] 자신의 KDoc 이 이 상속 규약을
- * 설명하며 `@RunWith(RobolectricTestRunner::class)` 문면을 예시로 그대로 인용하는데, 주석을
- * 걷어내지 않으면 그 문서화 문장이 실제 어노테이션 사용으로 오인되어 [BaseTest] 자신이(그
- * 뒤 처음 나오는 `class` 선언이 자기 자신이라) 상속 위반으로 잘못 잡힌다. 문자열·문자
- * 리터럴은 내용 그대로 둔다 — 리터럴 안의 줄 주석·블록 주석 시작 문자를 주석으로 읽으면
- * 그 뒤의 실제 러너 어노테이션까지 걷혀 위반이 사라진다.
+ * 매치 전에 [stripKotlinComments] 로 주석을 걷어낸다 — [BaseTest] 자신의 KDoc 이 이 상속
+ * 규약을 설명하며 `@RunWith(RobolectricTestRunner::class)` 문면을 예시로 그대로 인용하는데,
+ * 주석을 걷어내지 않으면 그 문서화 문장이 실제 어노테이션 사용으로 오인되어 [BaseTest]
+ * 자신이(그 뒤 처음 나오는 `class` 선언이 자기 자신이라) 상속 위반으로 잘못 잡힌다.
  */
 class RobolectricBaseTestSourceGateTest {
 
@@ -185,7 +184,7 @@ class RobolectricBaseTestSourceGateTest {
      * `BaseTest()` 상위 타입이 없으면 위반으로 적는다.
      */
     private fun judge(source: String): Judgement {
-        val codeText = stripComments(source)
+        val codeText = stripKotlinComments(source)
         val runnerMatches = RUNNER_FAMILY_REGEX.findAll(codeText).toList()
         val violations = mutableListOf<String>()
 
@@ -208,68 +207,6 @@ class RobolectricBaseTestSourceGateTest {
         return Judgement(runnerMatches.size, violations)
     }
 
-    /**
-     * 블록 주석(`/* … */`, 중첩 포함)과 줄 주석(`//`)을 걷어낸다. 문자열 리터럴(`"…"`·
-     * `"""…"""`)과 문자 리터럴(`'…'`)은 내용 그대로 옮긴다 — 그 안의 줄 주석·블록 주석
-     * 시작 문자는 주석 시작이 아니다.
-     */
-    private fun stripComments(source: String): String {
-        val result = StringBuilder(source.length)
-        var i = 0
-        while (i < source.length) {
-            when {
-                source.startsWith(RAW_STRING_QUOTE, i) -> {
-                    val close = source.indexOf(RAW_STRING_QUOTE, i + RAW_STRING_QUOTE.length)
-                    var end = if (close >= 0) close + RAW_STRING_QUOTE.length else source.length
-                    while (end < source.length && source[end] == '"') end++
-                    result.append(source, i, end)
-                    i = end
-                }
-                source[i] == '"' -> {
-                    var j = i + 1
-                    while (j < source.length && source[j] != '"' && source[j] != '\n') {
-                        j += if (source[j] == '\\') 2 else 1
-                    }
-                    val end = minOf(j + 1, source.length)
-                    result.append(source, i, end)
-                    i = end
-                }
-                source[i] == '\'' -> {
-                    val charLiteral = CHAR_LITERAL_REGEX.matchAt(source, i)
-                    val end = if (charLiteral != null) charLiteral.range.last + 1 else i + 1
-                    result.append(source, i, end)
-                    i = end
-                }
-                source.startsWith("/*", i) -> {
-                    var depth = 1
-                    var j = i + 2
-                    while (j < source.length && depth > 0) {
-                        when {
-                            source.startsWith("/*", j) -> { depth++; j += 2 }
-                            source.startsWith("*/", j) -> { depth--; j += 2 }
-                            else -> j++
-                        }
-                    }
-                    i = j
-                }
-                source.startsWith("//", i) -> {
-                    val end = source.indexOf('\n', i)
-                    if (end >= 0) {
-                        result.append('\n')
-                        i = end + 1
-                    } else {
-                        i = source.length
-                    }
-                }
-                else -> {
-                    result.append(source[i])
-                    i++
-                }
-            }
-        }
-        return result.toString()
-    }
-
     private fun assertJudgement(source: String, expectedViolatingClasses: List<String>) {
         val judgement = judge(source)
         assertWithMessage("러너 family 정규식이 위조 샘플의 어노테이션을 정확히 1건 매치해야 한다:\n$source")
@@ -289,8 +226,6 @@ class RobolectricBaseTestSourceGateTest {
         /** 러너 매치 파일 수가 이 미만이면 우주 정의 붕괴로 본다(vacuous-green 방지 하한). */
         private const val MIN_RUNNER_MATCHED_FILES = 200
 
-        private const val RAW_STRING_QUOTE = "\"\"\""
-
         /** 러너 family — `AndroidJUnit4` 도 Robolectric 으로 도는 계열이라 함께 덮는다. */
         private val RUNNER_FAMILY_REGEX = Regex(
             """@RunWith\(\s*(?:[\w.]+\.)?(RobolectricTestRunner|ParameterizedRobolectricTestRunner|AndroidJUnit4)::class\s*\)"""
@@ -304,8 +239,5 @@ class RobolectricBaseTestSourceGateTest {
          * (`EditorBaseTest()`)은 매치하지 않는다.
          */
         private val BASE_TEST_SUPERTYPE_REGEX = Regex("""\b(?:[\w.]+\.)?BaseTest\(\)""")
-
-        /** 문자 리터럴 — `'a'`·`'\''`·`'A'`. */
-        private val CHAR_LITERAL_REGEX = Regex("""'(?:\\u[0-9A-Fa-f]{4}|\\.|[^'\\\n])'""")
     }
 }

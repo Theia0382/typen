@@ -38,7 +38,7 @@ import org.robolectric.annotation.Config
  * 오라클은 전부 수기 산출 독립 리터럴이다(부록 A).
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h800dp-land")
+@Config(manifest = Config.NONE, qualifiers = "w1280dp-h800dp-land")
 class LayoutTabOrientationToggleTest : BaseTest() {
 
     @get:Rule

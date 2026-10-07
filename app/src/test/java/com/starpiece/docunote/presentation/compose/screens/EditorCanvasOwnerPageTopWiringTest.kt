@@ -115,7 +115,7 @@ import com.starpiece.docunote.testImageMedia
  * 성립의 근거가 아니다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
 
     @get:Rule

@@ -50,7 +50,7 @@ import java.io.File
  * 범위 밖이다. 그 관통의 1차 근거는 실기기 검증(Planning M1/M3)이다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class RecoverySnapshotIsolationIntegrationTest : BaseTest() {
 
     private lateinit var fixture: RecoverySidecarTestFixture

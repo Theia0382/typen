@@ -48,7 +48,7 @@ import java.io.File
  * - rename 무간섭(대조): raw `{id}.dnote.viewport` 작성 → `rename(id, ...)` → 파일 존치·바이트 불변
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class LocalLibraryRepositoryViewportAnchorHookTest : BaseTest() {
 
     private lateinit var fileManager: LocalFileManager

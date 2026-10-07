@@ -102,7 +102,7 @@ import org.robolectric.shadows.ShadowWindowManagerImpl
  * @see com.starpiece.docunote.presentation.layout.screenLengthToPageLocalEmu
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33], qualifiers = "w1280dp-h1280dp-land-mdpi")
+@Config(qualifiers = "w1280dp-h1280dp-land-mdpi")
 class TextContextMenuHandleClearanceGuardTest : BaseTest() {
 
     @get:Rule

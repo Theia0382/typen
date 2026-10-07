@@ -73,7 +73,7 @@ import org.robolectric.annotation.Config
  * 가 실패했다(관측: `Verification failed: call 1 of 1: ... was not called`).
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h1280dp-mdpi")
+@Config(manifest = Config.NONE, qualifiers = "w1280dp-h1280dp-mdpi")
 class SelectionHandleDragAdapterTest : BaseTest() {
 
     @get:Rule

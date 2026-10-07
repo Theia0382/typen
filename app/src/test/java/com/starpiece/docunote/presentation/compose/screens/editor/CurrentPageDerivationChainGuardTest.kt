@@ -71,7 +71,7 @@ class CurrentPageDerivationChainGuardTest : BaseTest() {
     // (a) — Selected semantics 전환 (실 EditorScreenHost, 3-페이지)
     // ============================================================
 
-    @Config(sdk = [33], qualifiers = "w1280dp-h1280dp-land-mdpi")
+    @Config(qualifiers = "w1280dp-h1280dp-land-mdpi")
     @Test
     fun `사이드바 클릭 점프가 Selected semantics 를 대상 항목으로 전환한다`() {
         val document = PageNavigationGuardHarness.buildStaticDocument(pageCount = 3)
@@ -141,7 +141,7 @@ class CurrentPageDerivationChainGuardTest : BaseTest() {
      * 짧은 page 가 viewport 절반보다 짧다는 조건(v/2 > 200)은 아래 전제 단언이 실측으로 확인한다 —
      * 끝 page 를 viewport 하변에 붙이는 배치였다면 중앙점이 page2 로 밀려나는 경계 조건이다.
      */
-    @Config(sdk = [33], qualifiers = "w1280dp-h1280dp-land-mdpi")
+    @Config(qualifiers = "w1280dp-h1280dp-land-mdpi")
     @Test
     fun `짧은 마지막 페이지로 점프하면 그 페이지가 세로 중앙에 와 파생 currentPage 가 탭한 페이지로 강조된다`() {
         val shortLastPageHeightPx = 200f
@@ -198,7 +198,7 @@ class CurrentPageDerivationChainGuardTest : BaseTest() {
     // (b) — 자동 스크롤 (실 EditorScreenHost, 12-페이지 — 가시 수용량 초과 fixture)
     // ============================================================
 
-    @Config(sdk = [33], qualifiers = "w1280dp-h1280dp-land-mdpi")
+    @Config(qualifiers = "w1280dp-h1280dp-land-mdpi")
     @Test
     fun `가시 수용량을 초과하는 페이지로 pan 하면 사이드바가 자동 스크롤한다`() {
         val pageCount = 12
@@ -239,7 +239,7 @@ class CurrentPageDerivationChainGuardTest : BaseTest() {
     // (c) — 발화 횟수 (실 프로덕션 EditorCanvas 단독 호스팅, PageJumpEffectGateGuardTest 동형)
     // ============================================================
 
-    @Config(manifest = Config.NONE, sdk = [33], qualifiers = "mdpi")
+    @Config(manifest = Config.NONE, qualifiers = "mdpi")
     @Test
     fun `경계 교차 1회당 onCurrentPageChanged 가 정확히 1회 발화한다`() {
         val document = PageNavigationGuardHarness.buildStaticDocument(pageCount = 4)

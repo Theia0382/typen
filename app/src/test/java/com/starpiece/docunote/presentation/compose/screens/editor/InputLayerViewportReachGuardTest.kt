@@ -60,7 +60,7 @@ import org.robolectric.annotation.Config
  * @see DocumentGrowthPanGuardTest
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33], qualifiers = "w1280dp-h1280dp-land-mdpi")
+@Config(qualifiers = "w1280dp-h1280dp-land-mdpi")
 class InputLayerViewportReachGuardTest : BaseTest() {
 
     @get:Rule

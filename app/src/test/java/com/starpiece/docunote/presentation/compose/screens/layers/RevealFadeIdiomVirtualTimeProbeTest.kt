@@ -56,7 +56,7 @@ import org.robolectric.annotation.Config
  * 3. 총 지속(64ms, probe 전용 값)을 넘는 시점에 루프가 자연 종료된다(완주 플래그 관측).
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class RevealFadeIdiomVirtualTimeProbeTest : BaseTest() {
 
     @get:Rule

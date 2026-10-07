@@ -34,7 +34,7 @@ import org.robolectric.annotation.GraphicsMode
  * 나머지 2값은 전부 [CanonicalDpiAdvanceLiterals.DEVICE] 와 일치한다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CanonicalDpiAdvanceNativeTwinTest : BaseTest() {
 

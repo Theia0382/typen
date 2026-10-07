@@ -10,7 +10,6 @@ import io.mockk.mockk
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 /**
  * [AndroidTextMeasurement] 가 [PaintPoolRole.MEASUREMENT] 풀만 받고, 그 풀의 정준 DPI 로만
@@ -24,7 +23,6 @@ import org.robolectric.annotation.Config
  * 63,500(= 5 × 12,700, 정준 72f 의 emuPerPixel) 이면 그 값이 정준 DPI 에서 나왔다는 뜻이다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33])
 class AndroidTextMeasurementCanonicalDpiTest : BaseTest() {
 
     private fun fontResolver(): FontResolver = mockk<FontResolver>(relaxed = true).apply {

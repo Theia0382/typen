@@ -164,7 +164,7 @@ import kotlinx.coroutines.Dispatchers
  * @see AnchorPositionProviderPlacementGuardTest 층2 — provider 순수 분기 가드(사다리·clamp 정책 전량)
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33], qualifiers = "w1280dp-h1280dp-land-mdpi")
+@Config(qualifiers = "w1280dp-h1280dp-land-mdpi")
 class SelectedElementContextMenuOriginGuardTest : BaseTest() {
 
     @get:Rule

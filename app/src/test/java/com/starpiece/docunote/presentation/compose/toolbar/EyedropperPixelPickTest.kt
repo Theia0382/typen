@@ -22,7 +22,7 @@ import org.robolectric.annotation.GraphicsMode
  * 스텁(항상 null)에서 영역 안 leg 가 실패하고, 영역 밖 leg 는 스텁에서도 통과하는 대조 leg 다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class EyedropperPixelPickTest : BaseTest() {
 
