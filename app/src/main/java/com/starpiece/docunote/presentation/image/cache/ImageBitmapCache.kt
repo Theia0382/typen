@@ -11,12 +11,11 @@ import com.starpiece.docunote.domain.image.model.MediaBytes
 import java.lang.ref.WeakReference
 
 /**
- * referenceKey → Bitmap 디코딩 + LRU 캐시 — Page-First Domain Model
-
+ * 이미지 미디어 → Bitmap 디코딩 + LRU 캐시.
  *
  * # 책임
  *
- * [com.starpiece.docunote.domain.document.model.ImageElement] 의 [referenceKey]
+ * [com.starpiece.docunote.domain.document.model.ImageElement.referenceKey]
  * (`.dnote` media/ 파트 entry key) 를 키로 Bitmap 인스턴스를 LRU 캐시합니다. 동일 이미지의
  * 반복 디코딩을 방지합니다.
  *
@@ -36,7 +35,8 @@ import java.lang.ref.WeakReference
  * - 최대 크기: [MAX_CACHE_SIZE_BYTES] (50MB, Bitmap 바이트 크기 기준).
  * - 최대 렌더링 해상도: [ImageViewModel.MAX_RENDER_DIMENSION] (2048x2048).
  * - 다운샘플링: [BitmapFactory.Options.inSampleSize] 사용.
- * - LRU 정책으로 오래된 Bitmap 자동 제거.
+ * - LRU 정책으로 오래된 Bitmap 자동 제거. 캐시를 비우는 공개 API 는 없다 — 항목은 바이트 상한을 넘을 때
+ *   LRU 로만 밀려나고, 캐시가 쥔 비트맵은 인스턴스 수명 동안 남는다(원본 바이트는 약한 참조라 붙들지 않는다).
  *
  * # 성능 최적화
  *
@@ -154,37 +154,11 @@ class ImageBitmapCache {
     }
 
     /**
-     * 특정 referenceKey 의 캐시 무효화 — 이미지 변경 / 삭제 시 호출.
+     * 캐시 통계 — `size`(항목 수) · `maxSize`(바이트 상한) · `hits` · `misses` · `hitRate`(hits / (hits + misses),
+     * 조회가 없으면 0).
+     *
+     * hit 판정(참조 키 + 원본 바이트 정체성)을 관측하는 진단 · 테스트 seam 이다.
      */
-    fun invalidate(referenceKey: String) {
-        cache.remove(referenceKey)
-        if (BuildConfig.DEBUG) {
-            Log.d(TAG, "invalidate: removed bitmap for referenceKey=$referenceKey")
-        }
-    }
-
-    fun clear() {
-        cache.evictAll()
-        if (BuildConfig.DEBUG) {
-            Log.d(TAG, "clear: all cache cleared")
-        }
-    }
-
-    fun onLowMemory() {
-        val size = cache.size()
-        cache.evictAll()
-        Log.w(TAG, "onLowMemory: cleared $size cached bitmaps")
-    }
-
-    fun cleanup() {
-        clear()
-        cacheHits = 0
-        cacheMisses = 0
-        if (BuildConfig.DEBUG) {
-            Log.d(TAG, "cleanup: resources released")
-        }
-    }
-
     fun getCacheStatistics(): Map<String, Any> {
         val total = cacheHits + cacheMisses
         val hitRate = if (total > 0) cacheHits.toFloat() / total else 0f

@@ -376,10 +376,10 @@ class LayoutEngineImpl(
      * Tier 2 는 본 클래스 자체 캐시 보유 X (spec §12.2). 본 메서드는 Tier 2 evict 호출 안 함 —
      * `ITextMeasurement` 구현체 (`AndroidTextMeasurement` / `PaintPool`) 가 자체 정책으로 evict.
      *
-     * # 호출자 책임 (Tier 2 동기 evict 필요 시)
+     * # Tier 2 의 수명
      *
-     * 호출자가 폰트 자산 또는 측정 정준 DPI 상수 변경으로 Tier 2 도 동기 evict 가 필요한 경우, 본 메서드 호출 직전 또는
-     * 직후에 `textMeasurement.clearCache()` 등 [ITextMeasurement] 측 evict API 별도 호출.
+     * Tier 2(측정 풀의 Typeface · FontMetric LRU)를 비우는 공개 API 는 없다. 그 캐시는 측정 스택(측정 풀 인스턴스)과
+     * 수명이 같아, 폰트 자산 또는 측정 정준 DPI 상수 변경은 측정 스택 재조립으로 흡수된다.
      */
     override fun invalidateAllCaches() {
         lineLayoutCache.clear()

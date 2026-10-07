@@ -477,10 +477,6 @@ private class RecordingRenderingPipeline : RenderingPipeline {
         drawCount++
         lastSkip = skipElementIds
     }
-
-    override fun invalidateAllCaches() {
-        // 캐시를 보유하지 않는다.
-    }
 }
 
 /**

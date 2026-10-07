@@ -39,7 +39,6 @@ import org.robolectric.annotation.Config
  * | **RPI-1** | `renderPage` 위임 | [PageRenderer.render] 1 회 호출 + 인자 정합 |
  * | **RPI-2** | `renderDocument` 페이지 순회 | [PageRenderer.render] N 회 호출 + onPageBegin / onPageEnd 순서 |
  * | **RPI-3** | `renderViewport` 가시 페이지만 | [PageRenderer.render] 가시 페이지 수만큼 호출 |
- * | **RPI-4** | `invalidateAllCaches` no-op | exception 0 + 동작 확인 |
  * | **RPI-5** | `renderDocument` 빈 Document | [PageRenderer.render] 0 회 호출 |
  *
  * # 격리 / 검증 전략
@@ -175,18 +174,6 @@ class RenderingPipelineImplTest : BaseTest() {
             pageRenderer.render(canvas, document, document.pages[1], mediaContext)
             pageRenderer.render(canvas, document, document.pages[0], mediaContext)
         }
-    }
-
-    /**
-     * RPI-4: `invalidateAllCaches` 는 no-op 이며 exception 을 발생시키지
-     * 않는다. PageRenderer 호출도 발생하지 않음.
-     */
-    @Test
-    fun rpi4_invalidateAllCaches_noOp_doesNotThrow() {
-        // exception 없음만 검증 (no-op)
-        pipeline.invalidateAllCaches()
-
-        verify(exactly = 0) { pageRenderer.render(any(), any(), any(), any()) }
     }
 
     /**

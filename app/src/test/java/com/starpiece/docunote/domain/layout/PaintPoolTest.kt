@@ -166,17 +166,6 @@ class PaintPoolTest : BaseTest() {
         assertEquals(4, stats.cacheSize)
     }
 
-    @Test
-    fun `clearCache removes all typefaces`() {
-        val format = TextFormat(fontFamily = FontFamily.SANS_SERIF, bold = true)
-
-        paintPool.acquirePaint(format)
-        assertEquals(1, paintPool.getStatistics().cacheSize)
-
-        paintPool.clearCache()
-        assertEquals(0, paintPool.getStatistics().cacheSize)
-    }
-
     // ==========  신규 시나리오 (PP-NEW-1 ~ 5) ==========
 
     /**

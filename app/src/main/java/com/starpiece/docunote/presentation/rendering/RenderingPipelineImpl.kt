@@ -4,16 +4,14 @@ import android.graphics.Canvas
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.Page
-import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
-import com.starpiece.docunote.presentation.layout.PaintPool
 
 /**
  * [RenderingPipeline] 의 표준 구현체.
  *
  * # 책임 (Renderer spec §11.1)
  *
- * 본 클래스는 [RenderingPipeline] 의 4 메서드 ([renderPage] / [renderDocument] /
- * [renderViewport] / [invalidateAllCaches]) 를 구현하는 표준 진입점이다. 한 [Page] 의
+ * 본 클래스는 [RenderingPipeline] 의 3 메서드 ([renderPage] / [renderDocument] /
+ * [renderViewport]) 를 구현하는 표준 진입점이다. 한 [Page] 의
  * 합성 (Background → TextFlow → overlays) 은 본 클래스가 직접 수행하지 않고
  * [PageRenderer] 로 위임한다 — 책임 분리 (Renderer spec §11.1 / §11.2).
  *
@@ -49,17 +47,7 @@ import com.starpiece.docunote.presentation.layout.PaintPool
  *   미리 적용한 상태. 본 메서드는 가시 페이지 list 를 순회하며 [PageRenderer.render]
  *   를 위임 호출한다.
  *
- * # invalidateAllCaches — 캐시 참조 직접 주입
- *
- * [invalidateAllCaches] 는 constructor injection 으로 주입된 [PaintPool] /
- * [ImageBitmapCache] 의 캐시를 무효화한다. 캐시 참조가 null 이면 해당 캐시 clear 를
- * skip 한다 — 격리된 일회용 스택 (ThumbnailRenderingStackFactory /
- * PdfRenderingStackFactory) 에서는 캐시 무효화가 불필요하므로 null 전달이 자연스럽다.
- *
  * @property pageRenderer 한 [Page] 의 합성을 위임하는 [PageRenderer] 구현체.
- * @property paintPool 래스터 [PaintPool] 캐시 참조 (역할 RASTER — 텍스트 줄바꿈 측정에 쓰이는
- *                     정준 DPI 측정 풀과는 별개 인스턴스). null 이면 [invalidateAllCaches] 시 skip.
- * @property imageBitmapCache [ImageBitmapCache] 참조. null 이면 [invalidateAllCaches] 시 skip.
  *
  * @see RenderingPipeline
  * @see PageRenderer
@@ -67,9 +55,7 @@ import com.starpiece.docunote.presentation.layout.PaintPool
  * @see RenderMediaContext
  */
 class RenderingPipelineImpl(
-    private val pageRenderer: PageRenderer,
-    private val paintPool: PaintPool? = null,
-    private val imageBitmapCache: ImageBitmapCache? = null
+    private val pageRenderer: PageRenderer
 ) : RenderingPipeline {
 
     override fun renderPage(
@@ -115,12 +101,5 @@ class RenderingPipelineImpl(
             pageRenderer.render(canvas, document, viewport.page, mediaContext, skipElementIds)
             canvas.restore()
         }
-    }
-
-    override fun invalidateAllCaches() {
-        // PaintPool.clearCache() — Typeface LRU + FontMetric LRU 전체 무효화.
-        paintPool?.clearCache()
-        // ImageBitmapCache.clear() — referenceKey → Bitmap LRU 전체 무효화.
-        imageBitmapCache?.clear()
     }
 }

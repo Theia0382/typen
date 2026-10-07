@@ -44,6 +44,4 @@ class NoOpRenderingPipeline : RenderingPipeline {
         mediaContext: RenderMediaContext,
         skipElementIds: Set<ElementId>
     ) { /* no-op */ }
-
-    override fun invalidateAllCaches() { /* no-op */ }
 }

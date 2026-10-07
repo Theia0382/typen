@@ -456,34 +456,6 @@ class PaintPool(
             fontMetricCacheHitRate = fontMetricCacheHitRate
         )
     }
-
-    /**
-     * 캐시 초기화
-     *
-     * Typeface 캐시와 FontMetric 캐시를 모두 제거합니다.
-     * 메모리 압박 시 또는 Document 변경 시 호출.
-     */
-    fun clearCache() {
-        typefaceCache.evictAll()
-        fontMetricCache.evictAll()
-    }
-
-    /**
-     * 리소스 정리
-     *
-     * PaintPool 사용 종료 시 호출.
-     * 통계 초기화 및 캐시 제거.
-     */
-    fun cleanup() {
-        clearCache()
-        acquireCount = 0
-        typefaceCacheHits = 0
-        typefaceCacheMisses = 0
-        typefaceCreationCount = 0
-        fontMetricCacheHits = 0
-        fontMetricCacheMisses = 0
-        fontMetricCacheCreations = 0
-    }
 }
 
 /**

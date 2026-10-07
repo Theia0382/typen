@@ -35,7 +35,7 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
  *
  * 본 팩토리는 [RenderingPipeline] interface 를 직접 생성합니다:
  *
- * - [RenderingPipelineImpl] = [RenderingPipeline] 의 표준 구현 (4 진입점).
+ * - [RenderingPipelineImpl] = [RenderingPipeline] 의 표준 구현 (3 진입점).
  * - [DefaultPageRenderer] = [PageRenderer] 의 표준 구현 — 한 [Page] 의 합성 결정론.
  * - 5 sub-renderer (TextRendererImpl / BackgroundRendererImpl / HandwritingRenderer /
  *   ShapeRenderer / ImageRenderer — 모두 sub-renderer interface 정합).
