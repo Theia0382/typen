@@ -776,7 +776,7 @@ class ImageBitmapCache {
 | 크기 기준 | `Bitmap.allocationByteCount` |
 | LRU 구현 | `android.util.LruCache<String, Entry>` — 열쇠 = 참조 키, 항목 = 비트맵 + 원본 바이트의 약한 참조 |
 | Bitmap Config | `ARGB_8888` (4 bytes/pixel) |
-| 비우는 경로 | 없다 — 공개 API 로 비우지 않는다. 항목은 바이트 상한을 넘을 때 LRU 로 밀려나거나, 같은 참조 키를 다른 원본 바이트로 조회할 때 새 항목으로 교체된다. 그 밖에는 캐시 인스턴스가 사는 동안 비트맵이 남는다 |
+| 비우는 경로 | 없다 — 공개 API 로 비우지 않는다. 항목은 바이트 상한을 넘을 때 LRU 로 밀려나거나, 같은 참조 키를 다른 원본 바이트로 조회해 디코딩에 성공할 때 새 항목으로 교체된다(디코딩에 실패하면 앞 항목이 그대로 남는다). 그 밖에는 캐시 인스턴스가 사는 동안 비트맵이 남는다 |
 
 **다운샘플링**: `BitmapFactory.Options.inSampleSize` 사용. `ImageViewModel.MAX_RENDER_DIMENSION` (2048) 초과 시 2의 거듭제곱 배율로 축소.
 
@@ -793,7 +793,7 @@ class ImageBitmapCache {
 
 **캐시 통계**: `getCacheStatistics()` 로 `size`(쥔 비트맵의 바이트 합 — 크기 기준이 `allocationByteCount`) · `maxSize`(바이트 상한) · `hits` · `misses` · `hitRate` 를 조회한다. hit 판정을 관측하는 진단 · 테스트 seam 이다.
 
-**인스턴스 수명**: 편집 스택의 이미지 렌더러는 DI `single` 인스턴스 하나를 공유한다(앱 수명). PDF · 썸네일 격리 스택은 호출마다 새 캐시를 만들어 호출과 함께 버린다.
+**인스턴스 수명**: 편집 스택의 이미지 렌더러는 DI `single` 인스턴스 하나를 공유한다(앱 수명). PDF · 썸네일 격리 스택은 호출마다 새 캐시를 만들어 호출과 함께 버린다. 수명 배치의 정본은 [Foundation Spec](/Specs/foundation/docunote-foundation-spec) §4.1(앱 수명 single) · [Export Spec](/Specs/export/docunote-export-spec) §3 INV-EX1(PDF 호출마다 조립) · [Library Spec](/Specs/library/docunote-library-spec) §6.3(썸네일 호출마다 조립)이다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache`
 
