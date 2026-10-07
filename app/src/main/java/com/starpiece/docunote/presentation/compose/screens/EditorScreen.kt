@@ -447,7 +447,8 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  * @param onViewportAnchorCaptured [EditorCanvas] 로 그대로 중계되는 이탈 캡처 통지 콜백 —
  *   [EditorCanvas] 의 `onViewportAnchorCaptured` 참조. 기본값 없음 — 기록 실행은 호출자가 소유한다.
  * @param pageFlowAxis [EditorCanvas] 로 그대로 중계되는 유효 페이지 배열 축 — [EditorCanvas] 의
- *   `pageFlowAxis` 참조. 값은 호출자가 정하고 이 Composable 은 만들지 않는다. 기본값 상하.
+ *   `pageFlowAxis` 참조. 값은 호출자가 정하고 이 Composable 은 만들지 않는다. 기본값 없음 — 호스트가 진입 경로에서
+ *   정한 유효 축을 빠뜨리면 컴파일이 잡는다.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -467,7 +468,7 @@ fun EditorScreen(
     onRecentColorUsed: (Int) -> Unit,
     initialViewportAnchor: ViewportAnchor?,
     onViewportAnchorCaptured: (ViewportAnchor?) -> Unit,
-    pageFlowAxis: PageFlowAxis = PageFlowAxis.VERTICAL,
+    pageFlowAxis: PageFlowAxis,
 ) {
     // InputMode State Hoisting (Single Source of Truth)
     var inputMode by rememberSaveable(stateSaver = InputModeSaver) {

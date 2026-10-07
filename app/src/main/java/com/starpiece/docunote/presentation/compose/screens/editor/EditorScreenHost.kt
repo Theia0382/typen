@@ -286,6 +286,8 @@ fun EditorScreenHost(
                                 saveFailureStore = saveFailureStore,
                                 applicationScope = applicationScope,
                                 viewportAnchorController = viewportAnchorController,
+                                pageFlowAxisController = pageFlowAxisController,
+                                defaultPageFlowAxisController = defaultPageFlowAxisController,
                                 restoreAnchor = state.anchor,
                                 initialPageFlowAxis = state.pageFlowAxis,
                                 onNavigateUp = onNavigateUp,
@@ -301,6 +303,8 @@ fun EditorScreenHost(
                             saveFailureStore = saveFailureStore,
                             applicationScope = applicationScope,
                             viewportAnchorController = viewportAnchorController,
+                            pageFlowAxisController = pageFlowAxisController,
+                            defaultPageFlowAxisController = defaultPageFlowAxisController,
                             restoreAnchor = state.anchor,
                             initialPageFlowAxis = state.pageFlowAxis,
                             onNavigateUp = onNavigateUp,
@@ -317,6 +321,8 @@ fun EditorScreenHost(
                         saveFailureStore = saveFailureStore,
                         applicationScope = applicationScope,
                         viewportAnchorController = viewportAnchorController,
+                        pageFlowAxisController = pageFlowAxisController,
+                        defaultPageFlowAxisController = defaultPageFlowAxisController,
                         restoreAnchor = state.anchor,
                         initialPageFlowAxis = state.pageFlowAxis,
                         onNavigateUp = onNavigateUp,
@@ -367,6 +373,8 @@ fun EditorScreenHost(
                             saveFailureStore = saveFailureStore,
                             applicationScope = applicationScope,
                             viewportAnchorController = viewportAnchorController,
+                            pageFlowAxisController = pageFlowAxisController,
+                            defaultPageFlowAxisController = defaultPageFlowAxisController,
                             restoreAnchor = state.anchor,
                             initialPageFlowAxis = state.pageFlowAxis,
                             onNavigateUp = onNavigateUp,
@@ -439,6 +447,8 @@ private fun EditorContent(
     saveFailureStore: SaveFailureStore,
     applicationScope: CoroutineScope,
     viewportAnchorController: ViewportAnchorController,
+    pageFlowAxisController: PageFlowAxisController,
+    defaultPageFlowAxisController: DefaultPageFlowAxisController,
     restoreAnchor: ViewportAnchor?,
     initialPageFlowAxis: PageFlowAxis,
     onNavigateUp: () -> Unit,
@@ -460,9 +470,7 @@ private fun EditorContent(
     // 1-c. 페이지 넘김 방향 — 유효 축은 이 문서의 상태다(진입 값은 로드 경로가 정한 [initialPageFlowAxis]).
     //   메뉴의 방향 전환이 상태를 바꾸면 캔버스의 전환 프로토콜이 화면 중앙 지점 · 배율을 유지한 채 배치를 바꾼다.
     //   앱 기본값은 "기본값으로" 항목의 활성 판정에만 쓰인다 — 최근 사용 색과 같은 앱 수명 보유자 관찰이라 수집
-    //   문맥을 메인으로 둔다(ui-assembly Spec UI-INV7).
-    val pageFlowAxisController: PageFlowAxisController = remember { koin.get() }
-    val defaultPageFlowAxisController: DefaultPageFlowAxisController = remember { koin.get() }
+    //   문맥을 메인으로 둔다(ui-assembly Spec UI-INV7). 두 보유자는 호스트가 로드 경로에서 쓴 것과 같은 인스턴스다.
     var pageFlowAxis by remember(item.id) { mutableStateOf(initialPageFlowAxis) }
     val defaultPageFlowAxis by defaultPageFlowAxisController.defaultAxis
         .collectAsStateWithLifecycle(context = Dispatchers.Main.immediate)

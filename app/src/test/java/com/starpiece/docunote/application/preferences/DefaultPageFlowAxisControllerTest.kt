@@ -63,9 +63,11 @@ class DefaultPageFlowAxisControllerTest {
         val logger = CountingLogger()
         val failing = FakeRepository(flow { throw IOException("읽기 실패") })
         val controller = DefaultPageFlowAxisController(failing, scope, logger)
+        // 생성 때 관찰 구독(Eagerly · Unconfined)이 같은 실패를 먼저 한 번 남긴다 — current() 의 로그는 그 뒤 1건이다.
+        val beforeCurrent = logger.errorCount
 
         assertThat(controller.current()).isEqualTo(PageFlowAxis.VERTICAL)
-        assertThat(logger.errorCount).isAtLeast(1)
+        assertThat(logger.errorCount).isEqualTo(beforeCurrent + 1)
         assertThat(escaped).isEmpty()
     }
 

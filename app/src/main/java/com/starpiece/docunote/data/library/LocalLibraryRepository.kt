@@ -18,10 +18,10 @@ import com.starpiece.docunote.domain.export.PdfExporter
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGenerator
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
+import com.starpiece.docunote.domain.library.repository.PageFlowAxisStore
 import com.starpiece.docunote.domain.library.repository.RecoverySnapshotStore
 import com.starpiece.docunote.domain.library.repository.SaveDocumentOutcome
 import com.starpiece.docunote.domain.library.repository.SaveFailureStore
-import com.starpiece.docunote.domain.library.repository.PageFlowAxisStore
 import com.starpiece.docunote.domain.library.repository.ViewportAnchorStore
 import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
 import kotlinx.coroutines.CancellationException
@@ -410,8 +410,8 @@ class LocalLibraryRepository(
  }
  thumbnailCache.remove(itemId)
 
- // 저장 실패 마커 + 복구 스냅샷 + 마지막 뷰포트 앵커 정리 (orphan 방지) — 문서 자체가
- // 사라지므로 세션 밖 표출 대상도, 복원할 위치도 없다.
+ // 저장 실패 마커 + 복구 스냅샷 + 마지막 뷰포트 앵커 + 문서별 페이지 배열 축 정리 (orphan 방지) — 문서
+ // 자체가 사라지므로 세션 밖 표출 대상도, 복원할 위치 · 방향도 없다.
  clearItemSidecars(itemId)
 
  _items.update { list -> list.filterNot { it.id == itemId } }
@@ -934,7 +934,8 @@ class LocalLibraryRepository(
  * "purge → 첫 emit → 생성 launch" 순서를 진입 경로와 무관하게 보장하는 단일 지점이다
  * (근거는 [purgeStaleThumbnailsIfNeeded] KDoc 참조).
  *
- * # 말미 — [RecoverySnapshotStore.purgeOrphans] · [ViewportAnchorStore.purgeOrphans] · [PageFlowAxisStore.purgeOrphans] sweep
+ * # 말미 — [RecoverySnapshotStore.purgeOrphans] · [ViewportAnchorStore.purgeOrphans] ·
+ * [PageFlowAxisStore.purgeOrphans] sweep
  *
  * 생존 항목 id 집합 밖의 복구 스냅샷 · 뷰포트 앵커 · 페이지 배열 축 사이드카를 로드 경로마다 각각 독립
  * try 로 일괄 회수한다 — 항목별 훅([delete], Missing reconcile)이 놓친 잔존물(예: 소거
@@ -944,18 +945,18 @@ class LocalLibraryRepository(
  *
  * 생존 항목이 0개면 세 sweep 을 모두 건너뛴다 — sweep 은 인덱스를 유일 진실로 삼으므로,
  * 인덱스 로드/재구성이 일시적 IO 이상으로 빈 결과를 준 상황에서 그대로 실행하면 실제로는
- * 살아 있는 항목의 복구 스냅샷(최후 방어선)·뷰포트 앵커까지 전량 orphan 으로 오판해
+ * 살아 있는 항목의 복구 스냅샷(최후 방어선)·뷰포트 앵커·페이지 배열 축까지 전량 orphan 으로 오판해
  * 지운다. 최악의 대가는 진짜 orphan 사이드카가 다음 로드까지 한 회차 더 생존하는
  * 것뿐이다.
  *
  * # 수용 잔여 — 진짜로 빈 라이브러리
  *
  * 위 가드의 반대편 잔여로, 라이브러리가 실제로 항목 0개인 상태(전 항목 삭제 등)가
- * 지속되면 두 sweep 은 그 상태가 유지되는 한 다시 돌지 않는다 — orphan 사이드카가 남아
+ * 지속되면 세 sweep 은 그 상태가 유지되는 한 다시 돌지 않는다 — orphan 사이드카가 남아
  * 있어도 회수되지 않고 무기한 잔존한다. 항목별 훅([delete], Missing reconcile)이 놓친
  * orphan 만 이 경로의 대상이므로 실사용 상 발생 빈도는 낮고, 이후 항목이 하나라도
  * 생기면 다음 로드에서 sweep 이 재개돼 그 시점 orphan 은 회수된다. 오판정으로 생존
- * 항목의 최후 방어선·마지막 뷰포트 위치를 지우는 사고를 막는 쪽을 이 잔여보다 우선했다.
+ * 항목의 최후 방어선·마지막 뷰포트 위치·문서별 방향을 지우는 사고를 막는 쪽을 이 잔여보다 우선했다.
  */
  private suspend fun performLoadAndReconcile() {
  purgeStaleThumbnailsIfNeeded()
@@ -1000,8 +1001,8 @@ class LocalLibraryRepository(
 
  /**
  * [itemId] 의 저장 실패 마커([SaveFailureStore]) · 복구 스냅샷([RecoverySnapshotStore]) ·
- * 마지막 뷰포트 앵커([ViewportAnchorStore]) · 문서별 페이지 배열 축([PageFlowAxisStore])을 함께 소거한다 — [delete] 훅과
- * [reconcileWithFileSystem] 의 Missing 제거 항목 훅이 공유하는 헬퍼다. 각 저장소의 실패는
+ * 마지막 뷰포트 앵커([ViewportAnchorStore]) · 문서별 페이지 배열 축([PageFlowAxisStore])을 함께 소거한다 —
+ * [delete] 훅과 [reconcileWithFileSystem] 의 Missing 제거 항목 훅이 공유하는 헬퍼다. 각 저장소의 실패는
  * 개별 흡수한다(editor Spec §12.1 I-3) — 한 저장소의 실패가 다른 저장소의 소거나 호출자의
  * 판정을 막지 않는다.
  *
@@ -1047,7 +1048,7 @@ class LocalLibraryRepository(
  * 양방향 자가 복구.
  *
  * - **Missing**: 인덱스 항목의 sourceUri 파일이 디스크에 없으면 제거 + 저장 실패
- * 마커·복구 스냅샷·마지막 뷰포트 앵커도 함께 정리 ([clearItemSidecars]) — 문서가
+ * 마커·복구 스냅샷·마지막 뷰포트 앵커·문서별 페이지 배열 축도 함께 정리 ([clearItemSidecars]) — 문서가
  * 사라진 이상 그 잔존물도 orphan 이다
  * - **Orphan**: 디스크에 .dnote 가 있으나 인덱스에 없으면 manifest 부분 파싱으로 흡수
  */

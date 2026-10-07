@@ -76,7 +76,11 @@ class EditorPageFlowAxisHostGuardTest : BaseTest() {
         assertThat(contentSize()).isEqualTo(400 to 2700)
     }
 
-    /** 문서별 값이 없으면 앱 기본값(좌우)으로 연다 — 첫 프레임부터 그 축이다(로드 경로에서 확정). */
+    /**
+     * 문서별 값이 없으면 앱 기본값(좌우)으로 연다. 이 단언은 열린 뒤의 축만 잰다 — 상하로 연 뒤 좌우로 전환해도 이
+     * 문서에서는 같은 치수가 되므로, "첫 프레임부터 그 축" 은 이 테스트가 아니라 편집 콘텐츠의 축 상태 초기값이 로드
+     * 결과라는 구조가 보장한다.
+     */
     @Test
     fun entry_noDocumentValue_usesAppDefault() {
         writeDefault("horizontal")

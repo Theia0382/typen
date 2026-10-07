@@ -6,8 +6,8 @@ import com.starpiece.docunote.data.file.LocalFileManager
 import com.starpiece.docunote.data.image.MediaBytesStore
 import com.starpiece.docunote.data.library.LocalLibraryRepository
 import com.starpiece.docunote.data.library.MarkerFileSaveFailureStore
-import com.starpiece.docunote.data.library.SidecarRecoverySnapshotStore
 import com.starpiece.docunote.data.library.SidecarPageFlowAxisStore
+import com.starpiece.docunote.data.library.SidecarRecoverySnapshotStore
 import com.starpiece.docunote.data.library.SidecarViewportAnchorStore
 import com.starpiece.docunote.data.library.index.LibraryIndexStore
 import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
@@ -452,7 +452,7 @@ val dataModule = module {
  }
 
  // ============================================================
- // 사용자 설정 (문서 저장 경계 밖 — 팔레트 최근 사용 색)
+ // 사용자 설정 (문서 저장 경계 밖 — 팔레트 최근 사용 색 · 기본 페이지 배열 축)
  // ============================================================
 
  /**
