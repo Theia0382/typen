@@ -163,7 +163,7 @@ interface InputCoordinateResolver {
      * 변환한다 (inverse).
      *
      * [contentPixelToPageLocalEMU] 와 동일한 [TransformState.screenToContent] pivot 흡수를
-     * 공유하되, **per-page banding (cumulativeTop 감산) 이전 · per-page clamp 이전** 의 단일
+     * 공유하되, **per-page banding (페이지 원점 감산) 이전 · per-page clamp 이전** 의 단일
      * 연속 content 좌표를 [CoordinateSystem.pixelToEMU] 로 EMU 화한다. 반환 [PointEMU] 에는
      * [PageId] 가 없다 — pointer 가 어느 page band 에 있든 좌표공간이 전환되지 않는 연속
      * 좌표이므로 element 이동의 frame-delta / total-delta 를 원점·clamp 왜곡 없이 산출한다.

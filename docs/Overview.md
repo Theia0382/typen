@@ -78,7 +78,7 @@ flowchart LR
 | 타 앱 (ACTION_VIEW) | `.dnote` URI — vendor MIME `application/vnd.docunote.document+zip` + 확장자 폴백. 수용 판정은 SAF 와 동일한 가져오기 형식 검증 | 인바운드 |
 | PDF 뷰어·인쇄 앱 | Export 된 PDF 파일 | 아웃바운드 |
 | 앱 전용 내부 저장소 (`filesDir/library`) | `.dnote` 원본 + 라이브러리 인덱스. 외부 앱·파일 매니저에 노출되지 않는다 | 양방향 |
-| 앱 전용 내부 저장소 (`filesDir/datastore`) | 사용자 설정 파일 하나(`user_preferences.json` — 팔레트 최근 사용 색). 문서와 무관한 앱 전역 값이라 `.dnote` 에 실리지 않고 라이브러리 인덱스의 스캔 대상도 아니다. 클라우드 백업 · 기기 전송에 포함된다 | 양방향 |
+| 앱 전용 내부 저장소 (`filesDir/datastore`) | 사용자 설정 파일 하나(`user_preferences.json` — 팔레트 최근 사용 색 · 앱 기본 페이지 배열 축). 문서와 무관한 앱 전역 값이라 `.dnote` 에 실리지 않고 라이브러리 인덱스의 스캔 대상도 아니다. 클라우드 백업 · 기기 전송에 포함된다 | 양방향 |
 | 캐시 (`cacheDir`) | 썸네일 비트맵 — 소실돼도 재생성 가능한 파생 데이터 | 양방향 |
 | 네트워크 | 없음 | — |
 
@@ -176,8 +176,8 @@ flowchart TB
 ### 4.1 지도를 읽는 법
 
 - **화살표는 실측 import 의존이다.** 코드 저장소의 `import com.starpiece.docunote.*` 를 모듈 단위로 집계해 그렸다. 화살표는 의존이 **있다**는 사실만 뜻하며, 관계의 성격(제공 / 소비 / 준수 등)을 분류하지 않는다.
-- **가독을 위해 모듈 쌍 import 5건 이상만 그린다.** 임계 미만 의존이 25쌍(각 1~4건) 더 있다 — 예: 렌더 파이프라인 → 손글씨·이미지(렌더 위임), Export → 손글씨·도형·이미지, UI 조립 → Export·저장·사용자 설정. 의존 관계의 정본은 코드이며 지도는 조망용 요약이다.
-- **사용자 설정은 화살표가 없다.** 모듈 밖에서 이 모듈을 import 하는 것은 UI 조립(편집 화면 호스트가 최근 사용 색의 앱 수명 보유자를 얻는 1건)과 배선 모듈뿐이고, 이 모듈이 모듈 밖에서 import 하는 것은 로깅 추상뿐이다. 순수 정책 · 저장소 포트(Domain)를 저장소 구현(Data)과 앱 수명 보유자(Application)가 쓰는 관계는 모듈 내부 구조라 그리지 않는다.
+- **가독을 위해 모듈 쌍 import 5건 이상만 그린다.** 임계 미만 의존이 28쌍(각 1~4건) 더 있다 — 예: 렌더 파이프라인 → 손글씨·이미지(렌더 위임), Export → 손글씨·도형·이미지, UI 조립 → Export·저장·사용자 설정. 의존 관계의 정본은 코드이며 지도는 조망용 요약이다.
+- **사용자 설정은 화살표가 없다.** 모듈 밖에서 이 모듈을 import 하는 것은 UI 조립(편집 화면 호스트가 최근 사용 색 · 앱 기본 페이지 배열 축의 앱 수명 보유자를 얻는 2건)과 배선 모듈뿐이고, 이 모듈이 모듈 밖에서 import 하는 것은 로깅 추상과 페이지 배열 축 — Layout 의 축 값 타입(3건) · 저장·직렬화의 축 저장 문자열 사상(2건) — 이며 모두 임계 미만이다. 순수 정책 · 저장소 포트(Domain)를 저장소 구현(Data)과 앱 수명 보유자(Application)가 쓰는 관계는 모듈 내부 구조라 그리지 않는다.
 - **APP → LB 는 자동 저장 오케스트레이션이 만든다.** `application/autosave` 의 `AutoSaveController`/`AutoSaveDeps`/`SavingState` 가 `LibraryRepository`·`SaveFailureStore`·`RecoverySnapshotStore`(저장 실패 시점 편집 스냅샷의 격리 보존 포트)·`LibraryItem`·`SaveFailureReason`(저장 실패 원인 — 분류 · 진단 코드) 을 import 한다(13건).
 - **DI·로깅 기반은 화살표를 그리지 않는다.** 배선 모듈은 거의 모든 모듈을 참조하므로 선을 그리면 지도가 읽히지 않는다.
 - **Layout ↔ Document Model 은 양방향이다.** 문서 모델이 Layout 의 좌표 값 타입과 변형 표현을 쓰고, Layout 이 문서 구조를 읽는다 (좌표 값 타입·변형 표현의 정의 정본은 §4.2 하단 참조 — 각각 Domain Model Spec §3.13 · Shape Spec §2.6).
@@ -201,9 +201,9 @@ flowchart TB
 | Handwriting | 스트로크 모델 · 브러시 종류 · 필압 처리 · 결정론적 path 생성과 렌더 | `domain/handwriting`, `presentation/handwriting` | [Handwriting Spec](/Specs/handwriting/docunote-handwriting-spec) |
 | Shape | 도형 6종 모델 · 스타일(선 · 채우기 · cap / join) · 변형 · 렌더 | `domain/shape`, `presentation/shape` | [Shape Spec](/Specs/shape/docunote-shape-spec) |
 | Image | 이미지 element 모델 · crop · 테두리 · 비트맵 캐시 · 미디어 바이트 저장 | `domain/image`, `presentation/image`, `data/image` | [Image Spec](/Specs/image/docunote-image-spec) |
-| Library | 다중 문서 관리(CRUD · Import / Export) · 자가 복구 인덱스 · 썸네일 생성과 캐시 · 저장 실패 사실 기록(SaveFailureStore) · 저장 실패 시점 편집 스냅샷 격리 보존(RecoverySnapshotStore — 본 `.dnote` 와 분리된 사이드카) · 항목별 마지막 뷰포트 앵커의 앱 로컬 영속(ViewportAnchorStore — 본 `.dnote` 와 분리된 사이드카)과 그 앱 수명 보유(ViewportAnchorController) | `domain/library`, `data/library`, `application/library`, `presentation/library` | [Library Spec](/Specs/library/docunote-library-spec) — 저장 실패 스냅샷 복구 사슬의 재진입 게이트·표출 계약은 [Editor Spec](/Specs/editor/docunote-editor-spec) §21 이, 뷰포트 앵커의 캡처·초기 배치 복원은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §24 가 규정 |
+| Library | 다중 문서 관리(CRUD · Import / Export) · 자가 복구 인덱스 · 썸네일 생성과 캐시 · 저장 실패 사실 기록(SaveFailureStore) · 저장 실패 시점 편집 스냅샷 격리 보존(RecoverySnapshotStore — 본 `.dnote` 와 분리된 사이드카) · 항목별 마지막 뷰포트 앵커의 앱 로컬 영속(ViewportAnchorStore — 본 `.dnote` 와 분리된 사이드카)과 그 앱 수명 보유(ViewportAnchorController) · 항목별 페이지 배열 축(이 문서만의 방향)의 앱 로컬 영속(PageFlowAxisStore — 사이드카)과 그 앱 수명 보유(PageFlowAxisController) | `domain/library`, `data/library`, `application/library`, `presentation/library` | [Library Spec](/Specs/library/docunote-library-spec) — 저장 실패 스냅샷 복구 사슬의 재진입 게이트·표출 계약은 [Editor Spec](/Specs/editor/docunote-editor-spec) §21 이, 뷰포트 앵커의 캡처·초기 배치 복원은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §24 가 규정 |
 | 저장·직렬화 | `.dnote` 컨테이너 읽기 / 쓰기, 원자적 쓰기 · 체크섬, 경로 기반 파일 I/O, 문서 저장소 구현 | `data/serializer`, `data/file`, `data/repository` | [Storage Spec](/Specs/storage/docunote-storage-spec) (문서 저장소 · 파일 연산 · 원자 쓰기 · 직렬화기 구현). wire 형식은 [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) |
-| 사용자 설정 | 문서와 무관하게 앱 재시작을 넘어 유지되는 앱 전역 값의 영속(현재 소비자는 팔레트 최근 사용 색 하나) — 목록 규칙의 순수 정책과 소비자별 저장소 포트, 사용자 설정 파일의 typed DataStore 구현, 관찰 공유 · 기록 수명 · I/O 예외 흡수를 맡는 앱 수명 보유자. 문서 상태가 아니며 편집 명령을 거치지 않는다 | `domain/preferences`, `data/preferences`, `application/preferences` | [사용자 설정 Spec](/Specs/preferences/docunote-preferences-spec) (목록 규칙 · 영속 · 앱 수명 보유자). 팔레트 최근 사용 색의 표시 · 기록 시점 · 공급 경로는 [Editor Spec](/Specs/editor/docunote-editor-spec) §29 가 규정 |
+| 사용자 설정 | 문서와 무관하게 앱 재시작을 넘어 유지되는 앱 전역 값의 영속(팔레트 최근 사용 색 · 문서별 값이 없는 문서를 여는 앱 기본 페이지 배열 축) — 목록 규칙의 순수 정책과 설정별 저장소 포트, 사용자 설정 파일의 typed DataStore 구현, 관찰 공유 · 기록 수명 · I/O 예외 흡수를 맡는 설정별 앱 수명 보유자. 문서 상태가 아니며 편집 명령을 거치지 않는다 | `domain/preferences`, `data/preferences`, `application/preferences` | [사용자 설정 Spec](/Specs/preferences/docunote-preferences-spec) (목록 규칙 · 영속 · 앱 수명 보유자). 팔레트 최근 사용 색의 표시 · 기록 시점 · 공급 경로는 [Editor Spec](/Specs/editor/docunote-editor-spec) §29 가 규정 |
 | DI·로깅 기반 | Koin 모듈 배선과 편집기 스코프, 로깅 추상과 그 Android 구현 | `di`, `domain/common/logging`, `presentation/logging` | [Foundation Spec](/Specs/foundation/docunote-foundation-spec) |
 
 문서 열의 "문서 없음" 은 공백의 명시다 — 공백은 지도에 있어야 발견된다. 그런 모듈의 정본은 코드와 KDoc 뿐이며, Spec 신설은 [Specs 인덱스](/Specs)가 관리한다.

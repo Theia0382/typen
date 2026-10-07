@@ -951,9 +951,9 @@ internal fun textMultiTapUnit(count: Int): TextSelectionUnit = when (count) {
  *
  * 1. page-agnostic 핸들 판정 — content-pixel → page-local EMU 변환(step2) **앞**에서, 선택된 element 의
  *    owner page 기준 unclamped 좌표([resolveSelfHandle])로 [ElementTransformController.findHandleAt]
- *    를 호출한다. owner page 밖(cross-band · 문서 위/아래 밖 / 수평 page-out)으로 돌출한 핸들도
- *    포착한다. 핸들이 잡히면 [HitTarget.Element] (grabbedHandle non-null). shape → image 순서
- *    무영향(전역 단일 선택).
+ *    를 호출한다. owner page 밖(cross-band — owner 의 주축 앞 · 뒤 page · 문서 주축 범위 밖 / 교차축
+ *    page-out)으로 돌출한 핸들도 포착한다. 핸들이 잡히면 [HitTarget.Element] (grabbedHandle non-null).
+ *    shape → image 순서 무영향(전역 단일 선택).
  * 2. content-pixel → page-local EMU 변환. miss(어느 page 도 hit X — 문서 주축 범위 밖) → [HitTarget.Empty].
  * 3. self-body 판정 — 선택된 element 의 재-grab body([resolveSelfBody], handle 과 동일한 owner-local
  *    unclamped 사상). hit → [HitTarget.Element] (grabbedHandle null). page 를 넘어선 돌출부(세로·
@@ -968,9 +968,10 @@ internal fun textMultiTapUnit(count: Int): TextSelectionUnit = when (count) {
  * 6. element miss + 선택 없음 — cursor 배치 가능 영역이므로 [HitTarget.Text].
  *
  * 핸들 판정(step1)을 page-local 변환(step2) 앞으로 둔 이유는, page-local 변환이 page clamp 로 page 밖
- * 좌표를 owner band 안으로 절단해 owner page 위/좌/우로 돌출한 핸들을 miss 시키기 때문이다. owner-page-local
- * unclamped 좌표는 절단 없이 핸들 geometry 와 직접 비교한다. in-page 핸들은 owner-local 이 page-local 과
- * 동치(X 는 정확, Y 는 절삭 순서 차로 수 EMU 이내)이므로 page-local 판정과 (좌표 허용오차 내) 동일하다.
+ * 좌표를 owner band 안으로 절단해 owner page 밖(상하 배열이면 위 · 좌 · 우)으로 돌출한 핸들을 miss 시키기
+ * 때문이다. owner-page-local unclamped 좌표는 절단 없이 핸들 geometry 와 직접 비교한다. in-page 핸들은
+ * owner-local 이 page-local 과 동치(교차축은 정확, 주축은 절삭 순서 차로 수 EMU 이내)이므로 page-local
+ * 판정과 (좌표 허용오차 내) 동일하다.
  *
  * [elementControllers] 가 null(element 조작 미배선)이면 element 판정을 건너뛰고 page hit 여부로만
  * [HitTarget.Text] / [HitTarget.Empty] 를 산출한다.
@@ -1013,8 +1014,8 @@ internal fun resolveHit(
     selectionHandleHitRadiusPx: Float = 0f
 ): HitTarget {
     // 1. page-agnostic 핸들 grab — firstHit null-guard 앞. 선택 element 존재 시 crop/resize/rotation
-    //    핸들을 owner-page-local unclamped 좌표로 판정하므로, owner page 밖(cross-band · 문서 위/아래
-    //    밖 / 수평 page-out)으로 돌출한 핸들도 포착한다(band-search + clamp 를 우회). shape→image 순서는
+    //    핸들을 owner-page-local unclamped 좌표로 판정하므로, owner page 밖(cross-band · 문서 주축 범위
+    //    밖 / 교차축 page-out)으로 돌출한 핸들도 포착한다(band-search + clamp 를 우회). shape→image 순서는
     //    cross-type 단일 선택 불변(전역 최대 1개 선택)으로 결과에 무영향. 핸들 미명중이면 각 controller 가
     //    null 을 반환해 이하 body/first-select/deselect 라우팅으로 정상 fall-through 한다.
     if (elementControllers != null) {
@@ -1205,7 +1206,7 @@ private fun resolveSelectionHandle(
  * 인스턴스)로 식별하고, 좌표는 [InputCoordinateResolver.contentPixelToOwnerPageLocalEMU](clamp
  * 없음)로 그 owner page 기준 unclamped 로 사상한다. 반환값 자체가 이미 `(pageId, point)` 가 같은
  * 좌표계를 공유하는 clean 쌍이므로, 호출부가 이를 그대로 [GrabBase] 로 소비하면 하류 grab
- * seed([InputCoordinateResolver.pageLocalToContentGlobalEMU])가 pageId 앞 누적 높이를 가산할 때
+ * seed([InputCoordinateResolver.pageLocalToContentGlobalEMU])가 pageId 의 페이지 원점을 가산할 때
  * 오차 0 로 정합한다.
  *
  * 선택 element 가 없거나([selectedId] null) owner page 미발견(사상 null)이면 null 을 반환한다. down 이
@@ -1246,11 +1247,11 @@ private fun resolveSelfOwnerLocal(
 /**
  * 선택 element 재-grab 의 page-agnostic 핸들 grab 산출 — 부작용 0 ([HitTarget] 만 산출).
  *
- * [resolveHit] 의 step1(page-local 변환 앞)에서 호출되어, owner page 밖(cross-band 상향/하향 = owner
- * page 위/아래 · 문서 위/아래 밖 / 수평 page-out)으로 돌출한 핸들도 포착한다 — 첫 page 윗변에 붙은
- * element 의 회전 핸들처럼 문서 최상단 위(content Y<0)로 돌출한 핸들도 잡힌다(보이는 선택 chrome 은
- * 조작 가능). owner pageId 는 [ElementTransformController.ephemeralOwnerPageId](render 와 동일 라이브 SSoT
- * 인스턴스)로 식별한다 — 좌표 **사상 대상**([documentProvider])과 **owner 식별원**(controller 라이브
+ * [resolveHit] 의 step1(page-local 변환 앞)에서 호출되어, owner page 밖(cross-band = owner page 의 주축
+ * 앞 · 뒤 page · 문서 주축 범위 밖 / 교차축 page-out)으로 돌출한 핸들도 포착한다 — 상하 배열에서 첫 page
+ * 윗변에 붙은 element 의 회전 핸들처럼 문서 주축 시작 앞(content Y<0)으로 돌출한 핸들도 잡힌다(보이는
+ * 선택 chrome 은 조작 가능). owner pageId 는 [ElementTransformController.ephemeralOwnerPageId](render 와
+ * 동일 라이브 SSoT 인스턴스)로 식별한다 — 좌표 **사상 대상**([documentProvider])과 **owner 식별원**(controller 라이브
  * 소스)이 분리돼 있으며, 이 분리는 provider 승격(ADR-0024) 이후에도 유지된다. 선택 element 의 owner
  * page 기준 [InputCoordinateResolver.contentPixelToOwnerPageLocalEMU](clamp 없음)로 down 을 사상해
  * [ElementTransformController.findHandleAt] 에 넘긴다. `findHandleAt` 이 mode 로 crop / resize /
@@ -1259,8 +1260,8 @@ private fun resolveSelfOwnerLocal(
  * grabBase 는 `(ownerPageId, ownerLocalPoint)` clean owner 쌍이다 — grab seed
  * ([InputCoordinateResolver.pageLocalToContentGlobalEMU], [executeElementGrab])가 pageId 의 page
  * 원점(X·Y)을 가산할 때 pageId 와 point 가 같은 owner 기준이라야 grab pointer 의 참
- * content-global 을 오차 0 로 낳는다. in-page 핸들은 owner-local 이 band-local 과 동치(X 는 정확,
- * Y 는 절삭 순서 차로 수 EMU 이내)이므로 기존 band 쌍 grab 과 (좌표 허용오차 내) 동일하고,
+ * content-global 을 오차 0 로 낳는다. in-page 핸들은 owner-local 이 band-local 과 동치(교차축은 정확,
+ * 주축은 절삭 순서 차로 수 EMU 이내)이므로 기존 band 쌍 grab 과 (좌표 허용오차 내) 동일하고,
  * page-out 에서만 확장된다.
  *
  * 선택 element 가 없거나([selectedId] null) owner page 미발견(사상 null) / 핸들 미명중이면 null 을
@@ -1334,7 +1335,7 @@ private fun resolveSelfHandle(
  * [containsBody] true 이면 baked [ElementTransformController.selectedId] 와
  * [resolveSelfOwnerLocal] 이 산출한 clean owner 쌍으로 [HitTarget.Element] (grabbedHandle=null,
  * body grab)을 산출한다. owner 쌍은 [resolveSelfHandle] 의 handle grab 과 동일한 좌표계이므로,
- * 하류 grab seed([executeElementGrab] 의 `pageLocalToContentGlobalEMU`)가 pageId 앞 누적 높이를
+ * 하류 grab seed([executeElementGrab] 의 `pageLocalToContentGlobalEMU`)가 pageId 의 페이지 원점을
  * 가산할 때 grab pointer 의 참 content-global 과 오차 0 로 정합한다.
  *
  * 선택 element 가 없거나([selectedId] null) [containsBody] false 이면 null 을 반환해 self-hit

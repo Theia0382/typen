@@ -873,7 +873,7 @@ IME 세션 활성 상태는 Editor 화면의 `remember` 불리언이며 쓰는 �
 | 7 | 제스처 | 입력 어댑터의 뷰포트 액션 실행 — pinch · pan · 선택 드래그 가장자리 자동 스크롤 tick([ADR-0117](/Decisions/ADR-0117-텍스트선택드래그의뷰포트가장자리자동스크롤과커서추종정의역분리)) | 현재 변환 | 세운다 |
 
 - 커서 추종의 무동작 규칙(문서당 첫 관측의 arming · 포인터 배치 커서 · 텍스트 입력 모드 한정 · viewport 미측정 · 결과 동일 · 선택 활성 · 선택 드래그 중 · 미처리 되돌림 요청)은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §20 · §23 이 규정한다.
-- 축 전환 추종 억제 표지 — caret 이 첫 페이지가 아니면 커서 추종 키의 주축 원점 성분이 배열마다 달라 방향 전환만으로 키가 바뀐다. 그대로 두면 커서 추종이 caret 쪽으로 뷰포트를 옮겨 "화면 중앙 지점 유지" 를 깨므로, 방향 전환 writer 는 새 축에서의 추종 키를 표지로 남기고, 커서 추종은 같은 키를 관측하면 표지를 소비하고 쓰지 않는다(포인터 배치 마크와 같은 형태). 전환으로 키가 바뀌지 않으면(caret 이 첫 페이지) 표지는 다음 키 변화에서 비교가 어긋나 지워지므로 정당한 다음 추종을 삼키지 않는다.
+- 축 전환 추종 억제 표지 — caret 이 첫 페이지가 아니면 커서 추종 키의 주축 원점 성분이 배열마다 달라 방향 전환만으로 키가 바뀐다. 그대로 두면 커서 추종이 caret 쪽으로 뷰포트를 옮겨 "화면 중앙 지점 유지" 를 깨므로, 방향 전환 writer 는 새 축에서의 추종 키를 표지로 남기고, 커서 추종은 같은 키를 관측하면 표지를 소비하고 쓰지 않는다(포인터 배치 마크와 같은 형태). 전환으로 키가 바뀌지 않으면(caret 이 첫 페이지) 표지는 다음 키 변화에서 비교가 어긋나 지워지므로 정당한 다음 추종을 삼키지 않는다. 규칙의 정본은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §20.1 · §25.4 다.
 - 포인터 배치 마크는 캔버스가 tap 통지와 텍스트 선택 dispatch 완료 콜백을 감싸 기록한다 — 커서가 바뀌었고, tap 이면 히트 실패로 선택을 접은 착지가 아닐 때만 기록한다([ADR-0071](/Decisions/ADR-0071-커서추종스크롤의트리거범위와포인터배치제외) · [ADR-0100](/Decisions/ADR-0100-미해상tap접기착지의추종마크제외와포인터배치정의역한정)).
 - 페이지 점프 요청은 사이드바 항목 tap 과 페이지 이동 키가 만든다. 키 경로는 처리 전 요청이 남아 있으면 그 대상에서 다음 대상을 산출한다 — 연속 키가 같은 대상을 다시 요청하지 않는다.
 
@@ -1084,7 +1084,7 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | 유효 페이지 배열 축 | 이 문서를 보는 페이지 배열 축(상하 · 좌우 — 화면 문구 "페이지 넘김") — 편집 진입 때 문서별 값이 있으면 그것, 없으면 앱 기본값으로 정하고(§9.1), 더보기 메뉴의 방향 선택이 바꾼다. 편집 콘텐츠가 보유한다(§11.1) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:resolveEntryPageFlowAxis` |
 | 적용 페이지 배열 축 | 콘텐츠 캔버스의 렌더 · 입력 · 파생이 지금 쓰는 축 — 문서마다 유효 축으로 시작하고, 유효 축이 바뀌면 방향 전환 writer 가 변환과 함께 바꾼다(§11.2 · §15.2) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:appliedAxis` |
 | 방향 전환 writer | 유효 축이 적용 축과 다를 때 화면 중앙이 가리키던 페이지 지점을 새 배열의 화면 중앙에 두고 배율을 유지하는 변환과 새 적용 축을 함께 쓰는 뷰포트 writer(§15.2) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:computeAxisSwitchTransform` |
-| 축 전환 추종 억제 표지 | 방향 전환만으로 바뀐 커서 추종 키가 추종을 일으키지 않게, 전환 writer 가 남기고 커서 추종이 같은 키를 관측하면 소비하는 일회성 표지(§15.2) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:axisSwitchFollowMark` |
+| 축 전환 추종 억제 표지 | 방향 전환만으로 바뀐 커서 추종 키가 추종을 일으키지 않게, 전환 writer 가 남기고 커서 추종이 같은 키를 관측하면 소비하는 일회성 표지(§15.2 — 정의 정본은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §20.1) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:axisSwitchFollowMark` |
 | 사용자 변형 래치 | 방향 전환 · 페이지 점프 · 커서 추종 · 되돌림 노출 · 제스처 중 하나가 뷰포트를 옮긴 적이 있는지 기록하는 불리언 — 문서가 바뀌면 거짓으로 돌아가고, 참이면 초기 배치가 쓰지 않는다(§15.3) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:userHasTransformed` |
 | 뷰포트 앵커 | 재열기 · 재생성 뷰포트 위치 복원의 저장 단위 — 뷰포트 중앙이 가리키던 페이지 지점(페이지 id · 평탄 순번 · page-local EMU 점, 배율 없음). 본 모듈은 로드 경로에서 읽어 초기 배치 입력으로 하향하고 콘텐츠 캔버스의 이탈 캡처 판정을 보유자 기록으로 결선한다(§9.1 · §9.5). 정의 정본은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §24 | `app/src/main/java/com/starpiece/docunote/domain/layout/ViewportAnchor.kt:ViewportAnchor` |
 

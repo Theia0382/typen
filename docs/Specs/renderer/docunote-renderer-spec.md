@@ -1421,7 +1421,7 @@ PageViewport 의 산출 책임은 외부 (ViewportCalculator — `ViewportManage
 
 화면 측 viewport 산출과 입력 좌표 변환은 **소비자 주 책임 기준**으로 두 interface 로 분리됩니다 (ISP — Interface Segregation Principle). 단일 구현체 `ViewportManagerImpl` 이 두 interface 를 모두 구현합니다.
 
-**축별 인스턴스** — 두 interface 는 각자 `val axis: PageFlowAxis` 를 노출하며, 모든 산출은 그 축의 주축 · 교차축 역할(§25)로 계산됩니다. 축은 메서드 인자가 아니라 구현체의 생성 인자(`ViewportManagerImpl(axis)` — 기본값 없음)이고, 앱 조립층이 축마다 불변 인스턴스 하나를 만들어 인터페이스 타입 접근자 `viewportCalculatorFor(axis)` · `inputCoordinateResolverFor(axis)` 로 내줍니다. 메서드 시그니처는 축과 무관하며, 화면은 적용 축(§25)의 인스턴스를 골라 씁니다 — 방향 전환 writer 만 전환 전 축과 전환 뒤 축의 인스턴스를 함께 씁니다.
+**축별 인스턴스** — 두 interface 는 각자 `val axis: PageFlowAxis` 를 노출하며, 모든 산출은 그 축의 주축 · 교차축 역할(§25)로 계산됩니다. 축은 메서드 인자가 아니라 구현체의 생성 인자(`ViewportManagerImpl(axis)` — 기본값 없음)이고, 편집 스코프의 공유 의존 묶음이 축마다 불변 인스턴스 하나를 만들어 인터페이스 타입 접근자 `viewportCalculatorFor(axis)` · `inputCoordinateResolverFor(axis)` 로 내줍니다. 메서드 시그니처는 축과 무관하며, 화면은 적용 축(§25)의 인스턴스를 골라 씁니다 — 방향 전환 writer 만 전환 전 축과 전환 뒤 축의 인스턴스를 함께 씁니다.
 
 **ISP 분리 근거 — 소비자 매트릭스 (실측)**:
 
@@ -1807,7 +1807,7 @@ data class PageLocalHit(
 
 #### 11.9.4 ViewportManagerImpl (구현체) [목표 설계]
 
-단일 구현체가 `ViewportCalculator` 와 `InputCoordinateResolver` 를 모두 구현합니다. 페이지 배열 축은 **생성 인자**이며 기본값이 없습니다 — 조립층이 축 인자를 빠뜨리면 컴파일이 잡습니다. 인스턴스는 축 값 외의 상태가 없는 불변 · 무상태 산출점이라 축마다 하나를 앱 수명 동안 공유합니다(§25). 페이지 원점의 **유일한 누적 순회** 하나를 내부에 두어 가시 page 산출(`getPageViewports`)·입력 역변환의 page 판정(`contentPixelToPageLocalEMU`)·원점 조회(`pageOriginContentPx`)가 공유하고, 나머지 원점 소비 경로(정변환 두 종 · owner 기준 역변환 · 원점 차 · 페이지 점프 · 커서 추종 · 초기 배치와 방향 전환의 뷰포트 앵커 해상)는 원점 조회를 경유하고, 최근접 해상과 뷰포트 앵커 캡처는 입력 역변환을 경유합니다 — 원점을 누적하는 다른 루프는 없으며 캐시도 두지 않습니다 (DRY / SSoT). 앵커 해상과 정변환 `pageLocalEmuToScreenPx`(`pageId` 키)는 page-local EMU → content px 산출(스칼라 변환 뒤 원점 가산)을 구현체 안의 단일 private 산출점으로 공유해 같은 연산 순서를 냅니다. 문서 교차축 최대 길이는 순회 밖에서 호출당 1 회 산출하고, 원점 교차축 성분과 교차축 최대 길이 변화 시 중심축 이동량(§11.9.1 1 항)은 같은 부호 있는 반-차 식 하나를 공유합니다.
+단일 구현체가 `ViewportCalculator` 와 `InputCoordinateResolver` 를 모두 구현합니다. 페이지 배열 축은 **생성 인자**이며 기본값이 없습니다 — 조립층이 축 인자를 빠뜨리면 컴파일이 잡습니다. 인스턴스는 축 값 외의 상태가 없는 불변 · 무상태 산출점이라 축마다 하나를 편집 스코프의 공유 의존 묶음이 그 스코프 동안 보유합니다(§25). 페이지 원점의 **유일한 누적 순회** 하나를 내부에 두어 가시 page 산출(`getPageViewports`)·입력 역변환의 page 판정(`contentPixelToPageLocalEMU`)·원점 조회(`pageOriginContentPx`)가 공유하고, 나머지 원점 소비 경로(정변환 두 종 · owner 기준 역변환 · 원점 차 · 페이지 점프 · 커서 추종 · 초기 배치와 방향 전환의 뷰포트 앵커 해상)는 원점 조회를 경유하고, 최근접 해상과 뷰포트 앵커 캡처는 입력 역변환을 경유합니다 — 원점을 누적하는 다른 루프는 없으며 캐시도 두지 않습니다 (DRY / SSoT). 앵커 해상과 정변환 `pageLocalEmuToScreenPx`(`pageId` 키)는 page-local EMU → content px 산출(스칼라 변환 뒤 원점 가산)을 구현체 안의 단일 private 산출점으로 공유해 같은 연산 순서를 냅니다. 문서 교차축 최대 길이는 순회 밖에서 호출당 1 회 산출하고, 원점 교차축 성분과 교차축 최대 길이 변화 시 중심축 이동량(§11.9.1 1 항)은 같은 부호 있는 반-차 식 하나를 공유합니다.
 
 ```kotlin
 class ViewportManagerImpl(override val axis: PageFlowAxis) : ViewportCalculator, InputCoordinateResolver {
@@ -2605,7 +2605,7 @@ result  = constrainTransform(document, target, viewportSize, dpi)
 
 - 배율은 앵커와 무관합니다 — 확대 상태에서 캡처한 지점도 fit-whole 배율로 그 지점을 중앙에 두고 돌아옵니다.
 - **주축** — pan 경계(§11.9.1)는 화면 중앙의 content 좌표가 문서 주축 범위 안이면 옮기지 않으므로, 첫 페이지 중앙 목표도 앵커 목표도 clamp 에 걸리지 않고 그대로 착지합니다. 저장값 없는 진입은 첫 page 가 화면 주축 가운데에 놓이고, 첫 페이지 앞머리 · 마지막 페이지 끝 근처 앵커도 그 지점이 정확히 화면 중앙에 옵니다(그 바깥 회색이 화면 절반까지 보일 수 있습니다). 문서 경계(첫 page 앞 · 마지막 page 끝)를 화면 가장자리에 붙이는 배치는 없습니다.
-- **교차축** — fit-whole 배율에서는 문서 교차축 최대 길이가 끝단 여유까지 화면 교차축 안에 들어(`s · W ≤ MARGIN_FACTOR · V` 이므로 `s · W + 2m ≤ V`) 교차축이 clamp 의 중앙 수렴에 흡수됩니다. 앵커의 교차축 성분이 결과에 살아남는 것은 배율이 하한(`TransformState.MIN_SCALE` = 0.25)에 걸려 교차축 pan 이 생기는 경우, 곧 문서 교차축 최대 길이가 viewport 교차축 길이의 약 4배를 넘는 대형 용지뿐입니다.
+- **교차축** — fit-whole 배율에서는 문서 교차축 최대 길이가 끝단 여유까지 화면 교차축 안에 들어(`s · W ≤ MARGIN_FACTOR · V` 이므로 `s · W + 2m ≤ V`) 교차축이 clamp 의 중앙 수렴에 흡수됩니다. 앵커의 교차축 성분이 결과에 살아남는 것은 배율이 하한(`TransformState.MIN_SCALE` = 0.25)에 걸려 교차축 pan 이 생기는 경우, 곧 문서 교차축 최대 길이가 viewport 교차축 길이의 `MARGIN_FACTOR / MIN_SCALE` 배(0.92 / 0.25 = 3.68배)를 넘는 대형 용지뿐입니다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:computeInitialTransform` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt:computeInitialTransform` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt:anchorContentPointPx` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt:ANCHOR_MAIN_AXIS_END_INSET_PX` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:clampTo` · `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:segmentCenterOffset`
 
@@ -2658,7 +2658,7 @@ DEBUG 빌드에서 `EditorCanvas` 태그로 두 로그를 남깁니다 — 실�
 
 ### 25.2 축별 인스턴스 [계약]
 
-축은 메서드 인자가 아니라 산출점 구현체의 **생성 인자**입니다 — `ViewportManagerImpl(axis)` 이며 기본값이 없어, 조립층이 축을 빠뜨리면 컴파일이 잡습니다. 인스턴스는 축 값 외의 상태가 없는 불변 · 무상태 산출점이라, 앱 조립층이 축마다 하나를 만들어 앱 수명 동안 공유하고 인터페이스 타입 접근자 `viewportCalculatorFor(axis): ViewportCalculator` · `inputCoordinateResolverFor(axis): InputCoordinateResolver` 로 내줍니다 — 구체 타입을 내주지 않아 소비자별 ISP 분리(§11.9)가 그대로입니다. 두 interface 는 `val axis` 로 자기 축을 노출하고, 메서드 시그니처는 축과 무관합니다.
+축은 메서드 인자가 아니라 산출점 구현체의 **생성 인자**입니다 — `ViewportManagerImpl(axis)` 이며 기본값이 없어, 조립층이 축을 빠뜨리면 컴파일이 잡습니다. 인스턴스는 축 값 외의 상태가 없는 불변 · 무상태 산출점이라, 편집 스코프의 공유 의존 묶음(`EditorDependencies`)이 축마다 하나를 만들어 그 스코프 동안 보유하고 인터페이스 타입 접근자 `viewportCalculatorFor(axis): ViewportCalculator` · `inputCoordinateResolverFor(axis): InputCoordinateResolver` 로 내줍니다 — 구체 타입을 내주지 않아 소비자별 ISP 분리(§11.9)가 그대로입니다. 두 interface 는 `val axis` 로 자기 축을 노출하고, 메서드 시그니처는 축과 무관합니다.
 
 편집 캔버스는 두 접근자와 호스트가 정한 **유효 축**(`pageFlowAxis`)을 받고, 자신이 소유한 **적용 축** 상태로 두 지역 산출점을 얻어 렌더 · 입력 · 파생에 씁니다. 적용 축은 문서마다 유효 축으로 시작하며(`remember(document.id)`), 유효 축과 다를 수 있는 구간은 전환 writer(§25.4)가 축과 변환을 함께 바꾸기 전까지뿐입니다. 하위 레이어(입력 레이어 · 손글씨 프리뷰 레이어 · 스포이드 그림)는 적용 축의 인스턴스를 그대로 받으며 시그니처가 축을 모릅니다.
 

@@ -731,7 +731,7 @@ fun ShapeLayer(
 )
 ```
 
-`liveShapeOwnerPageOriginContentPx` / `ownerPageOriginContentPx` 는 각각 진행 중 프리뷰 / 선택 핸들의 owner 페이지 원점(content pixel, 가로 · 세로 2 차원 — 가로는 문서 최대 폭 중심축 정렬, 세로는 앞 page 높이 누적)이며, 각 블록은 그 값을 `translate(origin.x, origin.y)` 단일 항으로 주입한다. owner 귀속 판정 · null(owner 미해결) 처리(원점 fallback 금지) · 재정합 규약의 정본은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §18 이다. `shapeEphemeralActive` 는 조작 중(이동 · 리사이즈 · 회전 — 선택 controller mode 의 `isTransforming`) 한정으로 선택 도형 본체를 ephemeral 소스로 함께 그릴지를 게이팅한다.
+`liveShapeOwnerPageOriginContentPx` / `ownerPageOriginContentPx` 는 각각 진행 중 프리뷰 / 선택 핸들의 owner 페이지 원점(content pixel, 가로 · 세로 2 차원 — 주축은 앞 page 주축 길이 누적, 교차축은 문서 최대 교차축 길이 중심축 정렬. 상하 배열이면 가로는 문서 최대 폭 중심축 정렬, 세로는 앞 page 높이 누적)이며, 각 블록은 그 값을 `translate(origin.x, origin.y)` 단일 항으로 주입한다. owner 귀속 판정 · null(owner 미해결) 처리(원점 fallback 금지) · 재정합 규약의 정본은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §18 이다. `shapeEphemeralActive` 는 조작 중(이동 · 리사이즈 · 회전 — 선택 controller mode 의 `isTransforming`) 한정으로 선택 도형 본체를 ephemeral 소스로 함께 그릴지를 게이팅한다.
 
 **Z-Order**: `zIndex(2.5f)` -- InkLayer(Z=2) 위, ImageLayer(Z=2.7) · SelectionLayer(Z=2.8) · CursorLayer(Z=3) 아래.
 

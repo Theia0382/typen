@@ -943,7 +943,7 @@ class ViewportManagerImpl(
      * 변환한다 (inverse).
      *
      * [contentPixelToPageLocalEMU] 와 동일한 [TransformState.screenToContent] pivot 흡수를
-     * 재사용하되, per-page banding (cumulativeTop 감산) 과 page bound clamp 를 적용하지 않고
+     * 재사용하되, per-page banding (페이지 원점 감산) 과 page bound clamp 를 적용하지 않고
      * unzoomed content 좌표를 곧바로 [CoordinateSystem.pixelToEMU] 로 EMU 화한다:
      *
      * 1. [transformStateProvider] invoke -> [TransformState.screenToContent] inverse (pivot 흡수).
