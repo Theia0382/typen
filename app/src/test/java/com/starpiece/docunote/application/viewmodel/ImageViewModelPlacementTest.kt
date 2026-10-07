@@ -140,7 +140,7 @@ class ImageViewModelPlacementTest : BaseTest() {
         val pending = imageViewModel.pendingPlacement.value!!
         assertThat(pending.natural).isEqualTo(RectEMU(0L, 0L, 6_688_183L, 5_016_137L))
         assertThat(pending.mimeType).isEqualTo("image/png")
-        assertThat(store.resolveBytes(pending.referenceKey)).isEqualTo(byteArrayOf(1, 2, 3))
+        assertThat(store.resolveBytes(pending.media.referenceKey)).isEqualTo(byteArrayOf(1, 2, 3))
         assertThat(imageViewModel.insertMode.value).isEqualTo(ImageInsertMode.PLACING)
         assertThat(editorViewModel.documentVersion.value).isEqualTo(0L)
     }
@@ -165,7 +165,7 @@ class ImageViewModelPlacementTest : BaseTest() {
         assertThat(prepared).isFalse()
         assertThat(imageViewModel.pendingPlacement.value).isEqualTo(first)
         assertThat(imageViewModel.insertMode.value).isEqualTo(ImageInsertMode.PLACING)
-        assertThat(store.resolveBytes(first.referenceKey)).isEqualTo(byteArrayOf(1, 2, 3))
+        assertThat(store.resolveBytes(first.media.referenceKey)).isEqualTo(byteArrayOf(1, 2, 3))
     }
 
     @Test
@@ -176,9 +176,9 @@ class ImageViewModelPlacementTest : BaseTest() {
         prepare(readableUri(byteArrayOf(7, 8)))
 
         val second = imageViewModel.pendingPlacement.value!!
-        assertThat(second.referenceKey).isNotEqualTo(first.referenceKey)
-        assertThat(store.resolveBytes(first.referenceKey)).isNull()
-        assertThat(store.resolveBytes(second.referenceKey)).isEqualTo(byteArrayOf(7, 8))
+        assertThat(second.media.referenceKey).isNotEqualTo(first.media.referenceKey)
+        assertThat(store.resolveBytes(first.media.referenceKey)).isNull()
+        assertThat(store.resolveBytes(second.media.referenceKey)).isEqualTo(byteArrayOf(7, 8))
         assertThat(imageViewModel.insertMode.value).isEqualTo(ImageInsertMode.PLACING)
     }
 
@@ -212,7 +212,7 @@ class ImageViewModelPlacementTest : BaseTest() {
     @Test
     fun `확정 - 누른 페이지에 고스트와 같은 사각형으로 들어가고 배치 모드가 끝나며 새 이미지가 선택된다`() {
         prepare(readableUri(byteArrayOf(1, 2, 3)))
-        val referenceKey = imageViewModel.pendingPlacement.value!!.referenceKey
+        val referenceKey = imageViewModel.pendingPlacement.value!!.media.referenceKey
         imageViewModel.updatePlacementGhost(a4PageId, a4Center, layoutEngine)
 
         imageViewModel.commitPlacement(a4PageId, a4Center, layoutEngine)
@@ -276,7 +276,7 @@ class ImageViewModelPlacementTest : BaseTest() {
     @Test
     fun `취소 - 배치 모드를 끝내고 바이트 등록을 철회하며 문서는 바뀌지 않는다`() {
         prepare(readableUri(byteArrayOf(1, 2, 3)))
-        val referenceKey = imageViewModel.pendingPlacement.value!!.referenceKey
+        val referenceKey = imageViewModel.pendingPlacement.value!!.media.referenceKey
         imageViewModel.updatePlacementGhost(a4PageId, a4Center, layoutEngine)
 
         imageViewModel.cancelPlacement()
@@ -291,7 +291,7 @@ class ImageViewModelPlacementTest : BaseTest() {
     @Test
     fun `취소 - ViewModel 이 버려지면 대기 이미지의 등록을 철회한다`() {
         prepare(readableUri(byteArrayOf(1, 2, 3)))
-        val referenceKey = imageViewModel.pendingPlacement.value!!.referenceKey
+        val referenceKey = imageViewModel.pendingPlacement.value!!.media.referenceKey
         val viewModelStore = ViewModelStore()
         viewModelStore.put("image", imageViewModel)
 

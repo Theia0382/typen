@@ -52,6 +52,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.docunote.testImageMedia
 
 /**
  * [DefaultPageRenderer] 단위 테스트.
@@ -1515,7 +1516,7 @@ class DefaultPageRendererTest : BaseTest() {
         id = ElementId(id),
         bounds = bounds,
         zOrder = zOrder,
-        referenceKey = "media/$id.png",
+        media = testImageMedia("media/$id.png"),
         mimeType = "image/png"
     )
 }

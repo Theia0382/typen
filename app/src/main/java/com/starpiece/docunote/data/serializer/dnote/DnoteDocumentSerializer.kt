@@ -20,11 +20,15 @@ import com.starpiece.docunote.domain.exception.SerializationException
 import com.starpiece.docunote.domain.exception.UnsupportedFormatVersionException
 import com.starpiece.docunote.domain.image.ImageByteSink
 import com.starpiece.docunote.domain.image.ImageByteSourceResolver
+import com.starpiece.docunote.domain.image.model.ImageMedia
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.ClassDiscriminatorMode
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromStream
 import kotlinx.serialization.json.encodeToStream
+import kotlinx.serialization.modules.SerializersModule
+import kotlinx.serialization.modules.contextual
+import kotlinx.serialization.modules.plus
 import java.io.BufferedInputStream
 import java.io.ByteArrayInputStream
 import java.io.EOFException
@@ -142,6 +146,12 @@ class DnoteDocumentSerializer(
  // `imageByteSourceResolver: ImageByteSourceResolver = ImageByteSourceResolver.EMPTY`,
  // `imageByteSink: ImageByteSink = ImageByteSink.NOOP` default 가 자동 적용됩니다 (Java/Kotlin
  // 모두 호환). 본 클래스는 [Json] + Image byte resolver / sink 만 주입받습니다.
+
+ /**
+ * `document.json` 쓰기용 Json — [json] 에 [ImageMedia] 쓰기 serializer 를 결선한 것.
+ * 이미지 element 의 미디어를 참조 키 문자열로 쓴다([documentWriteJson]).
+ */
+ private val writeJson: Json = documentWriteJson(json)
 
  /**
  * Document 를 .dnote ZIP 형식으로 [output] 에 직렬화합니다.
@@ -418,14 +428,14 @@ class DnoteDocumentSerializer(
  ?: throw CorruptedContainerException(
  "document.json 항목이 누락되었습니다 (.dnote 컨테이너 손상)"
  )
+ // 5 의 해석이 이미지 element 마다 참조 키의 media 항목 바이트를 붙인다 — 항목이 없으면
+ // CorruptedContainerException (ImageMediaSerializer, 참조 검사).
  // 5′. 겹침 층 관용 정규화 (normalizedStacking — 정규형 입력은 같은 인스턴스)
- val document = parseDocument(documentBytes).normalizedStacking()
+ val document = parseDocument(documentBytes, entries).normalizedStacking()
 
- // 6. 미디어 정합 검증 + byte sink 등록 — ImageElement.referenceKey 가 가리키는 media
- // entry 가 ZIP entries 에 존재하는지 strict 검증 (누락 시 CorruptedContainerException).
- // deserialize 결선: 검증 통과 후 imageByteSink.storeBytes 를
- // 호출하여 후속 렌더링 흐름의 ImageBitmapCache.byteSource lookup path 를
- // 결선한다 (DIP 정합).
+ // 6. byte sink 등록 — 참조 키별 media 항목 바이트를 imageByteSink.storeBytes 로 등록하여
+ // 후속 렌더링 흐름의 ImageBitmapCache.byteSource lookup path 를 결선한다 (DIP 정합).
+ // 참조 누락은 5 가 먼저 거부하므로 이 단계에 도달하지 않는다.
  restoreImages(document, entries)
 
  return document
@@ -605,7 +615,7 @@ class DnoteDocumentSerializer(
  val noCloseZip = NoCloseOutputStream(zip)
  val tee = DigestOutputStream(noCloseZip, digest)
 
- json.encodeToStream(document, tee)
+ writeJson.encodeToStream(document, tee)
  tee.flush()
  zip.closeEntry()
 
@@ -834,9 +844,11 @@ class DnoteDocumentSerializer(
  * @throws DeserializationException 도메인 모델 역직렬화 실패 (알 수 없는 type 등)
  */
  @OptIn(ExperimentalSerializationApi::class)
- private fun parseDocument(bytes: ByteArray): Document {
+ private fun parseDocument(bytes: ByteArray, entries: Map<String, ByteArray>): Document {
+ // 읽기 Json 은 이 컨테이너의 항목 맵을 쥐므로 호출의 지역 값으로만 둔다(ImageMediaSerializer KDoc).
+ val readJson = documentReadJson(json, entries)
  return try {
- json.decodeFromStream<Document>(ByteArrayInputStream(bytes))
+ readJson.decodeFromStream<Document>(ByteArrayInputStream(bytes))
  } catch (e: kotlinx.serialization.SerializationException) {
  // 알 수 없는 type 등 polymorphic 실패는 도메인 역직렬화 실패로 분류.
  throw DeserializationException(
@@ -957,6 +969,36 @@ class DnoteDocumentSerializer(
  classDiscriminator = "type"
  classDiscriminatorMode = ClassDiscriminatorMode.POLYMORPHIC
  }
+
+ /**
+ * [base] 에 [ImageMedia] 의 contextual serializer [media] 를 결선한 Json — 합성 지점 하나.
+ *
+ * [com.starpiece.docunote.domain.document.model.ImageElement.media] 는 contextual 값이라, 이 결선이 없는
+ * Json 은 이미지 element 를 encode · decode 하지 못한다. [base] 의 설정은 그대로 둔다.
+ */
+ private fun composeDocumentJson(base: Json, media: ImageMediaSerializer): Json = Json(from = base) {
+ serializersModule = base.serializersModule + SerializersModule { contextual(ImageMedia::class, media) }
+ }
+
+ /**
+ * `document.json` 쓰기용 Json — 이미지 미디어를 참조 키 문자열로 쓴다.
+ *
+ * @param base 기반 설정 (기본 [createDefaultJson]).
+ */
+ internal fun documentWriteJson(base: Json = createDefaultJson()): Json =
+ composeDocumentJson(base, ImageMediaSerializer.forWrite())
+
+ /**
+ * 한 컨테이너의 `document.json` 읽기용 Json — 참조 키로 [entries] 의 media 항목 바이트를 붙이고, 항목이
+ * 없으면 [CorruptedContainerException] 을 던진다.
+ *
+ * 반환된 Json 은 [entries] 를 쥐므로 읽기 호출의 지역 값으로만 쓴다.
+ *
+ * @param base 기반 설정 (기본 [createDefaultJson]).
+ * @param entries 그 컨테이너의 ZIP 항목 이름 → 바이트.
+ */
+ internal fun documentReadJson(base: Json = createDefaultJson(), entries: Map<String, ByteArray>): Json =
+ composeDocumentJson(base, ImageMediaSerializer.forContainer(entries))
 
  /**
  * mimeType → 파일 확장자 매핑.

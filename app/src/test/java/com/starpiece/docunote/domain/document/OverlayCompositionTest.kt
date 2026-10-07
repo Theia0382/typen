@@ -14,6 +14,7 @@ import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import org.junit.Test
+import com.starpiece.docunote.testImageMedia
 
 /**
  * [List.inCompositionOrder] 단위 테스트 — [PageElement.zOrder] 오름차순, 같은 값은
@@ -43,7 +44,7 @@ class OverlayCompositionTest {
         id = ElementId.generate(),
         bounds = sampleBounds,
         zOrder = zOrder,
-        referenceKey = "media/img-test.png",
+        media = testImageMedia("media/img-test.png"),
         mimeType = "image/png"
     )
 

@@ -54,6 +54,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.starpiece.docunote.testImageMedia
 
 /**
  * 버그 Y 재발방지 가드 — 실 [ViewportManagerImpl] resolver + 실
@@ -517,7 +518,7 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
         id = ElementId.generate(),
         bounds = RectEMU(left, top, right, bottom),
         zOrder = 0,
-        referenceKey = "media/img-${ElementId.generate().raw}.png",
+        media = testImageMedia("media/img-${ElementId.generate().raw}.png"),
         mimeType = "image/png",
         transform = ElementTransform(offsetX = offsetX, offsetY = offsetY)
     )

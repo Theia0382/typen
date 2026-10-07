@@ -34,6 +34,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.docunote.testImageMedia
 
 /**
  * [ElementControllerSet] hit 단일 권위 단위 테스트.
@@ -353,7 +354,7 @@ class ElementControllerSetTest : BaseTest() {
             id = ElementId.generate(),
             bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
             zOrder = zOrder,
-            referenceKey = "media/img-${ElementId.generate().raw}.png",
+            media = testImageMedia("media/img-${ElementId.generate().raw}.png"),
             mimeType = "image/png",
             transform = ElementTransform.IDENTITY
         )

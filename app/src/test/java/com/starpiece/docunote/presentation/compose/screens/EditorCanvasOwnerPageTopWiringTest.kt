@@ -45,6 +45,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.docunote.testImageMedia
 
 /**
  * 배선 봉인 — element 레이어(ShapeLayer/ImageLayer)에 하향할 `ownerPageOriginContentPx` 를 산출하는
@@ -495,7 +496,7 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
             id = ElementId.generate(),
             bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
             zOrder = 0,
-            referenceKey = "media/img-test.png",
+            media = testImageMedia("media/img-test.png"),
             mimeType = "image/png",
             transform = ElementTransform.IDENTITY
         )

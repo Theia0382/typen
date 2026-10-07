@@ -39,6 +39,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.docunote.testImageMedia
 
 /**
  * 스타일 변경 커밋도 잉크 경계를 페이지 안에 두는지 가드한다 — 두께 · 테두리 추가로 잉크가 벽 밖이 되면
@@ -186,7 +187,7 @@ class ElementStyleCommitInkGuardTest : BaseTest() {
         id = ElementId.generate(),
         bounds = RectEMU(left.toLong(), 1_000_000L, right.toLong(), 2_000_000L),
         zOrder = 0,
-        referenceKey = "media/img-fixture.png",
+        media = testImageMedia("media/img-fixture.png"),
         mimeType = "image/png",
         transform = ElementTransform.IDENTITY,
         style = ImageStyle.DEFAULT

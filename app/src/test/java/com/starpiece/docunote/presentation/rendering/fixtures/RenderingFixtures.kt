@@ -45,6 +45,7 @@ import com.starpiece.docunote.presentation.rendering.ResolvedHandleChrome
 import com.starpiece.docunote.presentation.rendering.ShapeRenderer
 import com.starpiece.docunote.presentation.rendering.StrokeRenderer
 import com.starpiece.docunote.presentation.rendering.TextRenderer
+import com.starpiece.docunote.testImageMedia
 
 /**
  * RenderingFixtures.
@@ -312,7 +313,7 @@ object RenderingFixtures {
         id = ElementId.generate(),
         bounds = bounds,
         zOrder = zOrder,
-        referenceKey = "media/img-${ElementId.generate().raw}.png",
+        media = testImageMedia("media/img-${ElementId.generate().raw}.png"),
         mimeType = "image/png"
     )
 

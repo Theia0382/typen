@@ -24,6 +24,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.starpiece.docunote.testImageMedia
 
 /**
  * crop 다중 세션 무드리프트 + within-session 무점프 실 경로 가드 (AC2 제약1·제약3 / R6 / R7) —
@@ -108,7 +109,7 @@ class ImageCropMultiSessionNoDriftTest : BaseTest() {
         id = ElementId("crop-multi"),
         bounds = bounds0,
         zOrder = 0,
-        referenceKey = "media/img-crop-multi.png",
+        media = testImageMedia("media/img-crop-multi.png"),
         mimeType = "image/png",
         transform = transform0,
         style = ImageStyle(border = null, crop = crop0)
@@ -246,7 +247,7 @@ class ImageCropMultiSessionNoDriftTest : BaseTest() {
             id = e1.id,
             bounds = e1.bounds,
             zOrder = e1.zOrder,
-            referenceKey = e1.referenceKey,
+            media = e1.media,
             mimeType = e1.mimeType,
             transform = e1.transform.copy(offsetX = 0L, offsetY = 0L),
             style = e1.style

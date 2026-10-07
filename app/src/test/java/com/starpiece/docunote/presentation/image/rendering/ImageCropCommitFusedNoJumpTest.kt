@@ -46,6 +46,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.starpiece.docunote.testImageMedia
 
 /**
  * crop 커밋 관통 fused end-to-end 무점프 가드 (AC2 제약3, within-session) — `enterCropMode →
@@ -155,7 +156,7 @@ class ImageCropCommitFusedNoJumpTest : BaseTest() {
         id = ElementId("crop-fused"),
         bounds = baseBounds,
         zOrder = 0,
-        referenceKey = "media/img-crop-fused.png",
+        media = testImageMedia("media/img-crop-fused.png"),
         mimeType = "image/png",
         transform = baseTransform,
         style = ImageStyle(border = null, crop = baseCrop)

@@ -23,6 +23,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.starpiece.docunote.testImageMedia
 
 /**
  * 커밋 pivot 규약 실측 (AC2 제약3) — crop 편집 프리뷰([ImageRendererImpl.renderCropPreview])와
@@ -131,7 +132,7 @@ class ImageRendererImplCommitNoJumpTest : BaseTest() {
         id = ElementId(id),
         bounds = bounds,
         zOrder = 0,
-        referenceKey = "media/img-$id.png",
+        media = testImageMedia("media/img-$id.png"),
         mimeType = "image/png",
         transform = transform,
         style = ImageStyle(border = null, crop = crop)

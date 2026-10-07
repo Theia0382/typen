@@ -29,6 +29,7 @@ import com.starpiece.docunote.domain.shape.model.ShapeType
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import com.starpiece.docunote.testImageMedia
 
 /**
  * `.dnote` reader 의 겹침 층 로드 정규화(`normalizedStacking`) 가드.
@@ -54,7 +55,7 @@ class DnoteStackNormalizationGuardTest {
         id = ElementId(idHint),
         bounds = sampleBounds,
         zOrder = zOrder,
-        referenceKey = referenceKey,
+        media = testImageMedia(referenceKey),
         mimeType = "image/png"
     )
 

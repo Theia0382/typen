@@ -19,6 +19,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.starpiece.docunote.testImageMedia
 
 /**
  * [ElementRebuilder] 산술 골든 + 누적 동치 단위 테스트.
@@ -346,7 +347,7 @@ class ElementRebuilderTest : BaseTest() {
             id = ElementId.generate(),
             bounds = bounds,
             zOrder = 0,
-            referenceKey = "media/img-test.png",
+            media = testImageMedia("media/img-test.png"),
             mimeType = "image/png",
             transform = transform,
             style = ImageStyle(crop = crop)
@@ -371,7 +372,7 @@ class ElementRebuilderTest : BaseTest() {
             id = ElementId.generate(),
             bounds = RectEMU(0, 0, 1000, 1000),
             zOrder = 0,
-            referenceKey = "media/img-test.png",
+            media = testImageMedia("media/img-test.png"),
             mimeType = "image/png",
             transform = transform,
             style = ImageStyle.DEFAULT
@@ -397,7 +398,7 @@ class ElementRebuilderTest : BaseTest() {
             id = ElementId.generate(),
             bounds = RectEMU(200, 200, 600, 600),
             zOrder = 0,
-            referenceKey = "media/img-test.png",
+            media = testImageMedia("media/img-test.png"),
             mimeType = "image/png",
             transform = ElementTransform(offsetX = 30, offsetY = -40),
             style = ImageStyle(crop = ImageCrop(0.2f, 0.2f, 0.6f, 0.6f))
@@ -436,7 +437,7 @@ class ElementRebuilderTest : BaseTest() {
         id = ElementId.generate(),
         bounds = RectEMU(0, 0, 1000, 1000),
         zOrder = 0,
-        referenceKey = "media/img-test.png",
+        media = testImageMedia("media/img-test.png"),
         mimeType = "image/png",
         transform = ElementTransform.IDENTITY
     )
@@ -451,7 +452,7 @@ class ElementRebuilderTest : BaseTest() {
         id = ElementId.generate(),
         bounds = RectEMU(0, 0, 1000, 1000),
         zOrder = 0,
-        referenceKey = "media/img-test.png",
+        media = testImageMedia("media/img-test.png"),
         mimeType = "image/png",
         transform = ElementTransform.IDENTITY,
         style = ImageStyle(

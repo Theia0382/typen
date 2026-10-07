@@ -35,6 +35,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import com.starpiece.docunote.testImageMedia
 
 /**
  * [ShapeElement] (PageElement sealed 자식 2/3) + [ImageElement] (PageElement sealed 자식 3/3)
@@ -77,7 +78,22 @@ import java.io.ByteArrayOutputStream
 class ShapeImageElementRoundTripTest {
 
  private val serializer = DnoteDocumentSerializer()
- private val json: Json = DnoteDocumentSerializer.createDefaultJson()
+ /** 프로덕션 `document.json` 쓰기와 같은 [Json] ([DnoteDocumentSerializer.documentWriteJson]). */
+ private val json: Json = DnoteDocumentSerializer.documentWriteJson()
+
+ /**
+ * 프로덕션 `document.json` 읽기와 같은 [Json] — JSON 문자열만으로 이미지 element 를 decode 하는 leg 의 참조
+ * 키마다 media 항목 바이트를 둔 컨테이너로 결선한다([DnoteDocumentSerializer.documentReadJson]). 이미지
+ * element 는 바이트 없이 만들 수 없으므로 decode 에는 컨테이너 항목이 필요하다.
+ */
+ private val readJson: Json = DnoteDocumentSerializer.documentReadJson(
+ entries = listOf(
+ "media/img-test.png",
+ "media/img-malformed-crop.png",
+ "media/img-backward.png",
+ "media/img-forward.png",
+ ).associateWith { byteArrayOf(1, 2, 3, 4) }
+ )
 
  // ============================================================
  // ShapeElement — 5 ShapeType round-trip (LINE / RECTANGLE / ELLIPSE / POLYGON / ARROW)
@@ -229,7 +245,7 @@ class ShapeImageElementRoundTripTest {
  id = ElementId.generate(),
  bounds = RectEMU(left = 0, top = 0, right = 5000, bottom = 4000),
  zOrder = 0, // 정규형(StackingTier.GRAPHICS) — round-trip 이 항등(L-S3-1 성질)
- referenceKey = "media/img-test-uuid-001.png",
+ media = testImageMedia("media/img-test-uuid-001.png"),
  mimeType = "image/png"
  )
 
@@ -253,7 +269,7 @@ class ShapeImageElementRoundTripTest {
  id = ElementId.generate(),
  bounds = RectEMU(left = 100, top = 200, right = 1100, bottom = 800),
  zOrder = 7,
- referenceKey = "media/img-rotated.jpg",
+ media = testImageMedia("media/img-rotated.jpg"),
  mimeType = "image/jpeg",
  transform = customTransform
  )
@@ -273,7 +289,7 @@ class ShapeImageElementRoundTripTest {
  id = ElementId.generate(),
  bounds = RectEMU(left = 0, top = 0, right = 1000, bottom = 1000),
  zOrder = 0,
- referenceKey = "media/img-discriminator.webp",
+ media = testImageMedia("media/img-discriminator.webp"),
  mimeType = "image/webp"
  )
  val output = json.encodeToString(PageElement.serializer(), element)
@@ -299,7 +315,7 @@ class ShapeImageElementRoundTripTest {
  id = ElementId.generate(),
  bounds = RectEMU(left = 100, top = 100, right = 600, bottom = 500),
  zOrder = 1,
- referenceKey = "media/img-mid.png",
+ media = testImageMedia("media/img-mid.png"),
  mimeType = "image/png"
  )
  val shape2 = makeRectShapeElement(
@@ -312,7 +328,7 @@ class ShapeImageElementRoundTripTest {
  id = ElementId.generate(),
  bounds = RectEMU(left = 1000, top = 1000, right = 2000, bottom = 1800),
  zOrder = 3,
- referenceKey = "media/img-top.jpg",
+ media = testImageMedia("media/img-top.jpg"),
  mimeType = "image/jpeg"
  )
 
@@ -385,7 +401,7 @@ class ShapeImageElementRoundTripTest {
  }
  """.trimIndent()
 
- val restored: PageElement = json.decodeFromString(PageElement.serializer(), jsonWithUnknownField)
+ val restored: PageElement = readJson.decodeFromString(PageElement.serializer(), jsonWithUnknownField)
  assertThat(restored).isInstanceOf(ShapeElement::class.java)
 
  val shape = restored as ShapeElement
@@ -413,7 +429,7 @@ class ShapeImageElementRoundTripTest {
  }
  """.trimIndent()
 
- val restored: PageElement = json.decodeFromString(PageElement.serializer(), jsonWithV1Fields)
+ val restored: PageElement = readJson.decodeFromString(PageElement.serializer(), jsonWithV1Fields)
  assertThat(restored).isInstanceOf(ImageElement::class.java)
 
  val image = restored as ImageElement
@@ -431,7 +447,7 @@ class ShapeImageElementRoundTripTest {
  id = ElementId.generate(),
  bounds = RectEMU(left = 0, top = 0, right = 3000, bottom = 2000),
  zOrder = 0, // 정규형(StackingTier.GRAPHICS) — round-trip 이 항등(L-S3-1 성질)
- referenceKey = "media/img-default-style.png",
+ media = testImageMedia("media/img-default-style.png"),
  mimeType = "image/png"
  )
 
@@ -455,7 +471,7 @@ class ShapeImageElementRoundTripTest {
  id = ElementId.generate(),
  bounds = RectEMU(left = 500, top = 500, right = 4500, bottom = 3500),
  zOrder = 0, // 정규형(StackingTier.GRAPHICS) — round-trip 이 항등(L-S3-1 성질)
- referenceKey = "media/img-bordered.png",
+ media = testImageMedia("media/img-bordered.png"),
  mimeType = "image/png",
  style = borderStyle
  )
@@ -480,7 +496,7 @@ class ShapeImageElementRoundTripTest {
  id = ElementId.generate(),
  bounds = RectEMU(left = 0, top = 0, right = 2000, bottom = 1500),
  zOrder = 0,
- referenceKey = "media/img-cropped.webp",
+ media = testImageMedia("media/img-cropped.webp"),
  mimeType = "image/webp",
  style = cropStyle
  )
@@ -509,7 +525,7 @@ class ShapeImageElementRoundTripTest {
  id = ElementId.generate(),
  bounds = RectEMU(left = 91_440, top = 91_440, right = 548_640, bottom = 365_760),
  zOrder = 0,
- referenceKey = "media/img-scaled-cropped.webp",
+ media = testImageMedia("media/img-scaled-cropped.webp"),
  mimeType = "image/webp",
  transform = bakedTransform,
  style = ImageStyle(
@@ -559,7 +575,7 @@ class ShapeImageElementRoundTripTest {
  """.trimIndent()
 
  val restored: PageElement =
- json.decodeFromString(PageElement.serializer(), malformedCropJson)
+ readJson.decodeFromString(PageElement.serializer(), malformedCropJson)
  assertThat(restored).isInstanceOf(ImageElement::class.java)
 
  // 계약 위반 값 (left > right, top / bottom 이 [0, 1] 밖) 이 throw 없이 그대로 흡수된다.
@@ -592,7 +608,7 @@ class ShapeImageElementRoundTripTest {
  }
  """.trimIndent()
 
- val restored: PageElement = json.decodeFromString(PageElement.serializer(), v25StyleAbsentJson)
+ val restored: PageElement = readJson.decodeFromString(PageElement.serializer(), v25StyleAbsentJson)
  assertThat(restored).isInstanceOf(ImageElement::class.java)
 
  val image = restored as ImageElement
@@ -626,7 +642,7 @@ class ShapeImageElementRoundTripTest {
  """.trimIndent()
 
  val restored: PageElement =
- json.decodeFromString(PageElement.serializer(), jsonWithUnknownStyleFields)
+ readJson.decodeFromString(PageElement.serializer(), jsonWithUnknownStyleFields)
  assertThat(restored).isInstanceOf(ImageElement::class.java)
 
  val image = restored as ImageElement
@@ -643,7 +659,7 @@ class ShapeImageElementRoundTripTest {
  id = ElementId.generate(),
  bounds = RectEMU(left = 0, top = 0, right = 1000, bottom = 1000),
  zOrder = 0,
- referenceKey = "media/img-wire-shape.png",
+ media = testImageMedia("media/img-wire-shape.png"),
  mimeType = "image/png"
  )
 

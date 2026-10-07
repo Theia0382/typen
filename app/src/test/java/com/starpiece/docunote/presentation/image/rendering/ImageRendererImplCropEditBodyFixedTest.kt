@@ -24,6 +24,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.starpiece.docunote.testImageMedia
 
 /**
  * 버그 X(본체 정지) 재발방지 가드 (AC2 제약1) — crop 편집-중 프리뷰([ImageRendererImpl.renderCropPreview])
@@ -163,7 +164,7 @@ class ImageRendererImplCropEditBodyFixedTest : BaseTest() {
             id = ElementId("crop-edit"),
             bounds = bounds,
             zOrder = 0,
-            referenceKey = "media/img-crop-edit.png",
+            media = testImageMedia("media/img-crop-edit.png"),
             mimeType = "image/png",
             transform = transform,
             style = ImageStyle(border = null, crop = crop)

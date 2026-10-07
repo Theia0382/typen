@@ -38,6 +38,7 @@ import org.robolectric.annotation.Config
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
+import com.starpiece.docunote.testImageMedia
 
 /**
  * [SidecarRecoverySnapshotStore] 단위 테스트 — 기록 실측 / 세대 대조 / 읽기 처분 / 세대 교체.
@@ -110,7 +111,7 @@ class SidecarRecoverySnapshotStoreTest : BaseTest() {
             id = ElementId.generate(),
             bounds = RectEMU(left = 0, top = 0, right = 5000, bottom = 4000),
             zOrder = 1,
-            referenceKey = referenceKey,
+            media = testImageMedia(referenceKey),
             mimeType = "image/png",
         )
         return wrapInDocument(listOf(image))

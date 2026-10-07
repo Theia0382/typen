@@ -53,6 +53,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
 import java.io.File
+import com.starpiece.docunote.testImageMedia
 
 /**
  * [CanvasThumbnailGenerator] 단위 테스트
@@ -392,7 +393,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
             id = ElementId("image-ctg-mod-1"),
             bounds = RectEMU(left = 812_800, top = 812_800, right = 1_016_000, bottom = 1_016_000),
             zOrder = 2,
-            referenceKey = imageReferenceKey,
+            media = testImageMedia(imageReferenceKey),
             mimeType = "image/png"
         )
         val page = PermanentPage(
@@ -547,7 +548,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
             // 12,700 의 배수 EMU — 72dpi 환산 시 정수 px (200,200)~(300,350).
             bounds = RectEMU(left = 2_540_000, top = 2_540_000, right = 3_810_000, bottom = 4_445_000),
             zOrder = 0,
-            referenceKey = referenceKey,
+            media = testImageMedia(referenceKey),
             mimeType = "image/png",
             style = ImageStyle(crop = ImageCrop(left = 0.25f, top = 0.25f, right = 0.75f, bottom = 0.75f))
         )

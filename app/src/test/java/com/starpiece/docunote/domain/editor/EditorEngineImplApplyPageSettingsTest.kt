@@ -29,6 +29,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.docunote.testImageMedia
 
 /**
  * 단위 테스트 — EditorEngineImpl 의 Editor spec §11.1
@@ -505,7 +506,7 @@ class EditorEngineImplApplyPageSettingsTest {
         id = ElementId.generate(),
         bounds = RectEMU(left, top, right, bottom),
         zOrder = StackingTier.GRAPHICS.zOrder,
-        referenceKey = "media/fixture.png",
+        media = testImageMedia("media/fixture.png"),
         mimeType = "image/png"
     )
 

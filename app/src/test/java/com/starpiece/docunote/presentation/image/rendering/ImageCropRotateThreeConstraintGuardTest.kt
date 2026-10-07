@@ -23,6 +23,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.starpiece.docunote.testImageMedia
 
 /**
  * crop×rotate 세 제약 동시 실 CTM 가드 (AC2) — D3 재설계의 세 제약을 실 [Matrix] 로 각각 측정한다.
@@ -102,7 +103,7 @@ class ImageCropRotateThreeConstraintGuardTest : BaseTest() {
         id = ElementId("crop-3c"),
         bounds = bounds,
         zOrder = 0,
-        referenceKey = "media/img-crop-3c.png",
+        media = testImageMedia("media/img-crop-3c.png"),
         mimeType = "image/png",
         transform = transform,
         style = ImageStyle(border = null, crop = crop)

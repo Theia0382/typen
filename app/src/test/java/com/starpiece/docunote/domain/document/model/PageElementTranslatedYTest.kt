@@ -13,6 +13,7 @@ import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import org.junit.Test
+import com.starpiece.docunote.testImageMedia
 
 /**
  * [PageElement.translatedY] 자체 검증 단위 테스트 (산출).
@@ -234,7 +235,7 @@ class PageElementTranslatedYTest {
             id = originalId,
             bounds = baseBounds,
             zOrder = 2,
-            referenceKey = "media/img-test.png",
+            media = testImageMedia("media/img-test.png"),
             mimeType = "image/png",
             transform = originalTransform
         )
@@ -265,7 +266,7 @@ class PageElementTranslatedYTest {
             id = ElementId.generate(),
             bounds = baseBounds,
             zOrder = 1,
-            referenceKey = "media/img-style.png",
+            media = testImageMedia("media/img-style.png"),
             mimeType = "image/png",
             style = nonDefaultStyle
         )
@@ -283,7 +284,7 @@ class PageElementTranslatedYTest {
             id = ElementId.generate(),
             bounds = RectEMU(left = 100, top = 500, right = 1_000, bottom = 800),
             zOrder = 0,
-            referenceKey = "media/img-x.jpg",
+            media = testImageMedia("media/img-x.jpg"),
             mimeType = "image/jpeg"
         )
 
@@ -299,7 +300,7 @@ class PageElementTranslatedYTest {
             id = ElementId.generate(),
             bounds = baseBounds,
             zOrder = 0,
-            referenceKey = "media/img-y.webp",
+            media = testImageMedia("media/img-y.webp"),
             mimeType = "image/webp"
         )
 
@@ -414,7 +415,7 @@ class PageElementTranslatedYTest {
                 id = ElementId.generate(),
                 bounds = baseBounds,
                 zOrder = 0,
-                referenceKey = "media/img-z.png",
+                media = testImageMedia("media/img-z.png"),
                 mimeType = "image/png"
             )
         )

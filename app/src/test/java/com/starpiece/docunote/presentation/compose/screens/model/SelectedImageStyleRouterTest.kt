@@ -12,6 +12,7 @@ import io.mockk.verify
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import com.starpiece.docunote.testImageMedia
 
 /**
  * insert 탭 Image 스타일 패널 라우팅 / 표시값 derive 순수 helper 단위 테스트.
@@ -43,7 +44,7 @@ class SelectedImageStyleRouterTest : BaseTest() {
         id = ElementId.generate(),
         bounds = RectEMU(left = 0L, top = 0L, right = 1000L, bottom = 1000L),
         zOrder = 0,
-        referenceKey = "img-fixture",
+        media = testImageMedia("img-fixture"),
         mimeType = "image/png",
         style = elementStyle
     )

@@ -31,6 +31,7 @@ import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import org.junit.Test
+import com.starpiece.docunote.testImageMedia
 
 /**
  * [Document.normalizedStacking] / [PermanentPage.normalizedStacking] 단위 테스트 — 이미
@@ -61,7 +62,7 @@ class OverlayStackNormalizationTest {
         id = ElementId(idHint),
         bounds = sampleBounds,
         zOrder = zOrder,
-        referenceKey = "media/img-test.png",
+        media = testImageMedia("media/img-test.png"),
         mimeType = "image/png"
     )
 
@@ -195,7 +196,7 @@ class OverlayStackNormalizationTest {
             id = ElementId("I"),
             bounds = RectEMU(left = 0, top = 0, right = 50_000, bottom = 40_000),
             zOrder = 3,
-            referenceKey = "media/img-keep.jpg",
+            media = testImageMedia("media/img-keep.jpg"),
             mimeType = "image/jpeg",
             transform = ElementTransform(offsetX = -500L, rotation = 90f),
             style = ImageStyle(

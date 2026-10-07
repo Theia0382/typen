@@ -40,6 +40,7 @@ import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import org.junit.Test
+import com.starpiece.docunote.testImageMedia
 
 /**
  *   — `LayoutEngineImpl.hitTestText` + `hitTestOverlay` 단위 테스트.
@@ -192,7 +193,7 @@ class LayoutEngineImplHitTestTest {
         id = id,
         bounds = bounds,
         zOrder = zOrder,
-        referenceKey = "media/test-image",
+        media = testImageMedia("media/test-image"),
         mimeType = "image/png",
         transform = transform
     )

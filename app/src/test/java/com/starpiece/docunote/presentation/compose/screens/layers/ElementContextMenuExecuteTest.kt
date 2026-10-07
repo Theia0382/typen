@@ -42,6 +42,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.docunote.testImageMedia
 
 /**
  * [executeElementContextMenu] body 분기 동형 교정(R-INV) 단위 테스트.
@@ -204,7 +205,7 @@ class ElementContextMenuExecuteTest : BaseTest() {
             id = ElementId.generate(),
             bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
             zOrder = zOrder,
-            referenceKey = "media/img-${ElementId.generate().raw}.png",
+            media = testImageMedia("media/img-${ElementId.generate().raw}.png"),
             mimeType = "image/png",
             transform = ElementTransform.IDENTITY
         )

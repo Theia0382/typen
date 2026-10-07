@@ -22,6 +22,7 @@ import io.mockk.verify
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.starpiece.docunote.testImageMedia
 
 /**
  * [ImageRendererImpl] 사용자 테두리 렌더링 단위 테스트.
@@ -71,7 +72,7 @@ class ImageRendererImplBorderTest : BaseTest() {
         id = ElementId(id),
         bounds = RectEMU(left = 0L, top = 0L, right = 914_400L, bottom = 914_400L),
         zOrder = 0,
-        referenceKey = "media/img-$id.png",
+        media = testImageMedia("media/img-$id.png"),
         mimeType = "image/png",
         style = ImageStyle(border = border)
     )

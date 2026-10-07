@@ -20,7 +20,9 @@ import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.image.ImageByteSink
 import com.starpiece.docunote.domain.image.ImageEngine
 import com.starpiece.docunote.domain.image.ImagePlacement
+import com.starpiece.docunote.domain.image.model.ImageMedia
 import com.starpiece.docunote.domain.image.model.ImageStyle
+import com.starpiece.docunote.domain.image.model.MediaBytes
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.layout.model.PointEMU
@@ -60,15 +62,16 @@ enum class ImageInsertMode {
 /**
  * 배치 모드의 대기 이미지 — 골랐지만 아직 문서에 넣지 않은 이미지.
  *
- * 바이트는 [referenceKey] 로 이미 등록돼 있어 고스트를 문서 밖에서도 같은 렌더러로 그릴 수 있다.
- * 확정되지 않고 끝나면 그 등록을 철회한다([ImageByteSink.discardBytes]).
+ * 원본 바이트는 [media] 가 가진다 — 고스트와 확정 element 가 같은 [media] 를 쓴다. 바이트는 [media] 의
+ * 참조 키로도 등록돼 있어 고스트를 문서 밖에서도 같은 렌더러로 그릴 수 있다. 확정되지 않고 끝나면 그 등록을
+ * 철회한다([ImageByteSink.discardBytes]).
  *
- * @property referenceKey 등록한 바이트의 key (`media/img-{uuid}.{ext}`).
+ * @property media 고른 이미지의 미디어 — 새로 발급한 참조 키(`media/img-{uuid}.{ext}`)와 원본 바이트.
  * @property mimeType MIME 타입.
  * @property natural 원본 크기 원점 사각형 — [ImagePlacement.naturalSize] 를 고른 시점에 한 번 구한 값.
  */
 data class PendingImagePlacement(
-    val referenceKey: String,
+    val media: ImageMedia,
     val mimeType: String,
     val natural: RectEMU
 )
@@ -288,11 +291,12 @@ class ImageViewModel(
                     val natural = ImagePlacement.naturalSize(width, height, dpi)
                     val referenceKey = generateReferenceKey(mimeType)
                     imageByteSink.storeBytes(referenceKey, bytes)
+                    val media = ImageMedia(referenceKey, MediaBytes(bytes))
 
                     val previous = _pendingPlacement.value
-                    _pendingPlacement.value = PendingImagePlacement(referenceKey, mimeType, natural)
+                    _pendingPlacement.value = PendingImagePlacement(media, mimeType, natural)
                     if (previous != null) {
-                        imageByteSink.discardBytes(previous.referenceKey)
+                        imageByteSink.discardBytes(previous.media.referenceKey)
                     }
                     success = true
 
@@ -301,7 +305,7 @@ class ImageViewModel(
                             TAG,
                             "prepareImagePlacement: pending referenceKey=$referenceKey, mime=$mimeType, " +
                                 "size=${width}x${height}, natural=${natural.width}x${natural.height}EMU, " +
-                                "bytes=${bytes.size}B, replaced=${previous?.referenceKey}"
+                                "bytes=${bytes.size}B, replaced=${previous?.media?.referenceKey}"
                         )
                     }
                 } else {
@@ -338,7 +342,7 @@ class ImageViewModel(
 
         val bounds = placementBounds(pending, pageId, center, layoutEngine)
         _placementGhost.value = bounds?.let {
-            PlacementGhost(pageId, imageEngine.buildImage(pending.referenceKey, pending.mimeType, it))
+            PlacementGhost(pageId, imageEngine.buildImage(pending.media, pending.mimeType, it))
         }
     }
 
@@ -371,7 +375,7 @@ class ImageViewModel(
             _placementGhost.value = null
             return
         }
-        val element = imageEngine.buildImage(pending.referenceKey, pending.mimeType, bounds)
+        val element = imageEngine.buildImage(pending.media, pending.mimeType, bounds)
 
         editorViewModel.dispatch(
             EditorCommand.AddOverlay(EditorCommand.AddOverlay.Target.Page(pageId), element)
@@ -384,7 +388,7 @@ class ImageViewModel(
             Log.d(
                 TAG,
                 "commitPlacement: dispatched AddOverlay(target=page ${pageId.raw}, " +
-                    "elementId=${element.id.raw}, referenceKey=${pending.referenceKey}, bounds=$bounds)"
+                    "elementId=${element.id.raw}, referenceKey=${pending.media.referenceKey}, bounds=$bounds)"
             )
         }
 
@@ -405,7 +409,7 @@ class ImageViewModel(
         _placementGhost.value = null
         _insertMode.value = ImageInsertMode.IDLE
         if (pending != null) {
-            imageByteSink.discardBytes(pending.referenceKey)
+            imageByteSink.discardBytes(pending.media.referenceKey)
         }
     }
 
@@ -626,7 +630,7 @@ class ImageViewModel(
             id = element.id,
             bounds = element.bounds,
             zOrder = element.zOrder,
-            referenceKey = element.referenceKey,
+            media = element.media,
             mimeType = element.mimeType,
             transform = element.transform,
             style = style

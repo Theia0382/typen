@@ -35,6 +35,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.docunote.testImageMedia
 
 /**
  * [ImageViewModel] dispatch 정합 단위 테스트 — delete + transform + style path.
@@ -757,7 +758,7 @@ class ImageViewModelTest : BaseTest() {
  id = ElementId.generate(),
  bounds = RectEMU(left = left.toLong(), top = top.toLong(), right = right.toLong(), bottom = bottom.toLong()),
  zOrder = 0,
- referenceKey = "media/img-test.png",
+ media = testImageMedia("media/img-test.png"),
  mimeType = "image/png",
  transform = ElementTransform.IDENTITY
  )

@@ -11,6 +11,7 @@ import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import org.junit.Test
+import com.starpiece.docunote.testImageMedia
 
 /**
  * [translatedIntoPage] 단위 테스트 — 용지 크기·방향 변경으로 새 페이지 사각형 밖에 놓이게 된 element 의
@@ -66,7 +67,7 @@ class PageElementTranslatedIntoPageTest {
             id = ElementId.generate(),
             bounds = RectEMU(1_000_000L, 9_500_000L, 2_000_000L, 10_500_000L),
             zOrder = StackingTier.GRAPHICS.zOrder,
-            referenceKey = "media/fixture.png",
+            media = testImageMedia("media/fixture.png"),
             mimeType = "image/png",
             transform = ElementTransform(scaleX = 2f, scaleY = 2f)
         )
@@ -92,7 +93,7 @@ class PageElementTranslatedIntoPageTest {
             id = ElementId.generate(),
             bounds = RectEMU(1_000_000L, 1_000_000L, 10_560_000L, 2_000_000L),
             zOrder = StackingTier.GRAPHICS.zOrder,
-            referenceKey = "media/fixture.png",
+            media = testImageMedia("media/fixture.png"),
             mimeType = "image/png"
         )
 
@@ -115,7 +116,7 @@ class PageElementTranslatedIntoPageTest {
             id = ElementId.generate(),
             bounds = RectEMU(-1_000_000L, 1_000_000L, 8_560_000L, 2_000_000L),
             zOrder = StackingTier.GRAPHICS.zOrder,
-            referenceKey = "media/fixture.png",
+            media = testImageMedia("media/fixture.png"),
             mimeType = "image/png"
         )
 
