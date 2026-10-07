@@ -104,7 +104,7 @@ class ImageRendererImplBorderTest : BaseTest() {
 
     private fun rendererWithBitmap(bitmap: Bitmap?): ImageRendererImpl {
         val cache = mockk<ImageBitmapCache>()
-        every { cache.get(any(), any()) } returns bitmap
+        every { cache.get(any()) } returns bitmap
         return ImageRendererImpl(imageBitmapCache = cache, dpi = screenDpi)
     }
 

@@ -4,7 +4,6 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.data.file.FileManager
 import com.starpiece.docunote.data.file.LocalFileManager
-import com.starpiece.docunote.data.image.MediaBytesStore
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
@@ -25,6 +24,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.library.model.SaveFailureKind
 import com.starpiece.docunote.domain.library.model.SaveFailureReason
 import com.starpiece.docunote.domain.library.repository.RecoverySnapshotMeta
+import com.starpiece.docunote.domain.image.model.MediaBytes
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -49,7 +49,7 @@ import com.starpiece.docunote.testImageMedia
  *   `deserialize` 로 라운드트립한다 — 이미지 media 포함 동등성까지 포함
  * - **T-AC2-2**: `findProposable` 4 케이스(mtime 동률/후속 갱신/역행/본 파일 부재) +
  *   불완전 쌍(meta 없는 payload / payload 없는 meta)/손상 meta 소거
- * - **T-AC2-3**: `readDocument` 정상 읽기(byte sink 등록 포함) / 손상 payload 소거
+ * - **T-AC2-3**: `readDocument` 정상 읽기(이미지 element 의 바이트 복원 포함) / 손상 payload 소거
  * - **T-AC3-1**: 동일 항목 2 회 `record` → 최신 세대만 남고 그 내용으로 대체
  * - **4 단 커밋 프로토콜**: 2 세대째 기록이 payload write 단계에서 실패하면 2 단(구
  *   meta 선삭제)이 이미 반영돼 meta 가 부재로 남는다 (선삭제 순서 자체의 실측)
@@ -65,7 +65,6 @@ class SidecarRecoverySnapshotStoreTest : BaseTest() {
     private lateinit var fixture: RecoverySidecarTestFixture
     private lateinit var fileManager: LocalFileManager
     private lateinit var json: Json
-    private lateinit var mediaStore: MediaBytesStore
     private lateinit var serializer: DnoteDocumentSerializer
     private lateinit var store: SidecarRecoverySnapshotStore
 
@@ -74,7 +73,6 @@ class SidecarRecoverySnapshotStoreTest : BaseTest() {
         fixture = RecoverySidecarTestFixture()
         fileManager = fixture.fileManager
         json = fixture.json
-        mediaStore = fixture.mediaStore
         serializer = fixture.serializer
         store = fixture.store
     }
@@ -104,14 +102,13 @@ class SidecarRecoverySnapshotStoreTest : BaseTest() {
         main.setLastModified(mtime)
     }
 
-    /** 이미지 1 개를 포함한 최소 유효 [Document] — referenceKey 는 [mediaStore] 에 등록된다. */
+    /** 이미지 1 개를 포함한 최소 유효 [Document] — 이미지 element 가 [bytes] 를 가진다. */
     private fun documentWithImage(referenceKey: String, bytes: ByteArray): Document {
-        mediaStore.storeBytes(referenceKey, bytes)
         val image = ImageElement(
             id = ElementId.generate(),
             bounds = RectEMU(left = 0, top = 0, right = 5000, bottom = 4000),
             zOrder = 1,
-            media = testImageMedia(referenceKey),
+            media = testImageMedia(referenceKey, bytes),
             mimeType = "image/png",
         )
         return wrapInDocument(listOf(image))
@@ -158,8 +155,8 @@ class SidecarRecoverySnapshotStoreTest : BaseTest() {
             val restoredImage = (restored.pages.first() as PermanentPage).overlays.first() as ImageElement
             assertThat(restoredImage.referenceKey).isEqualTo(referenceKey)
             assertThat(restoredImage.mimeType).isEqualTo("image/png")
-            // media 포함 동등성 — 등록된 byte 가 그대로 sink 에 재등록된다.
-            assertThat(mediaStore.resolveBytes(referenceKey)).isEqualTo(bytes)
+            // media 포함 동등성 — 기록한 바이트가 복원된 이미지 element 에 그대로 붙는다.
+            assertThat(restoredImage.media.bytes.contentEquals(MediaBytes(ByteArray(64) { it.toByte() }))).isTrue()
         }
 
     // ========================================
@@ -306,23 +303,20 @@ class SidecarRecoverySnapshotStoreTest : BaseTest() {
     // ========================================
 
     @Test
-    fun `readDocument - 정상 payload 는 Document 를 반환하고 이미지 byte 를 sink 에 재등록한다`() = runTest {
+    fun `readDocument - 정상 payload 는 이미지 바이트를 가진 Document 를 반환한다`() = runTest {
         val itemId = "item-read-ok"
         val referenceKey = "media/img-read-ok.png"
         val bytes = ByteArray(32) { (it * 3).toByte() }
         val document = documentWithImage(referenceKey, bytes)
         store.record(itemId, document, failedAt = 1L, reason = SaveFailureReason(SaveFailureKind.INTERNAL, "boom"))
 
-        // 새 세션을 시뮬레이션 — sink 에 미리 등록된 byte 를 지운다.
-        mediaStore.removeBytes(referenceKey)
-        assertThat(mediaStore.resolveBytes(referenceKey)).isNull()
-
         val restored = store.readDocument(itemId)
 
         assertThat(restored).isNotNull()
         assertThat(restored?.id).isEqualTo(document.id)
-        // deserializeForRecovery 의 media 복원이 byte sink 등록까지 수행한다.
-        assertThat(mediaStore.resolveBytes(referenceKey)).isEqualTo(bytes)
+        // deserializeForRecovery 가 payload 의 media 항목 바이트를 이미지 element 에 붙인다.
+        val restoredImage = (restored!!.pages.first() as PermanentPage).overlays.first() as ImageElement
+        assertThat(restoredImage.media.bytes.contentEquals(MediaBytes(ByteArray(32) { (it * 3).toByte() }))).isTrue()
     }
 
     @Test

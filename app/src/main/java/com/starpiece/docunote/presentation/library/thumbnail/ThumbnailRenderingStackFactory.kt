@@ -1,7 +1,6 @@
 package com.starpiece.docunote.presentation.library.thumbnail
 
 import com.starpiece.docunote.domain.document.model.Document
-import com.starpiece.docunote.domain.image.ImageByteSourceResolver
 import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
@@ -86,17 +85,17 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
  * # 사용 예
  *
  * ```kotlin
- * val factory = ThumbnailRenderingStackFactory(fontResolver, byteSourceResolver)
+ * val factory = ThumbnailRenderingStackFactory(fontResolver)
  * val stack = factory.create(document)
  * // 진입점 — RenderMediaContext 로 매체 차이 표현, 표면-정합 변환은 호출자(CanvasThumbnailGenerator) 책임.
  * // 렌더 대상은 항상 stack.document (create 내부에서 이미 재-layout 됐다).
  * ```
  *
  * @property fontResolver [FontResolver] ([PaintPool] 의존성, 앱 내장 폰트 + fallback chain)
- * @property byteSourceResolver [ImageByteSourceResolver] —
- *   [ImageRendererImpl] 안 [ImageBitmapCache.get] 의 `byteSource` lambda 가 referenceKey → raw byte
- *   → Bitmap 디코딩 path 를 결선. Editor scope 안 wire 된 [MediaBytesStore] singleton 인스턴스를
- *   Thumbnail 격리 스택에서 공유 — placeholder fallback 시 의미 정합.
+ *
+ * 이미지 원본 바이트는 렌더하는 문서의 이미지 element 가 가진다 — [ImageRendererImpl] 이 element 의 미디어를
+ * 호출마다 새로 만드는 [ImageBitmapCache] 로 디코딩한다. 그래서 저장 직후 비동기로 도는 썸네일 생성도 자기가 쥔
+ * 문서 값에서 바이트를 읽는다.
  *
  * @see ThumbnailRenderingStack
  * @see CanvasThumbnailGenerator
@@ -104,7 +103,6 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
  */
 class ThumbnailRenderingStackFactory(
     private val fontResolver: FontResolver,
-    private val byteSourceResolver: ImageByteSourceResolver,
 ) {
 
     companion object {
@@ -152,11 +150,9 @@ class ThumbnailRenderingStackFactory(
         )
 
         // 5 sub-renderer 인스턴스 (interface 정합)
-        // byteSourceResolver 인자 명시 주입 (DI MediaBytesStore singleton) →
-        //   referenceKey → raw byte → Bitmap 디코딩 결선 정합.
         val handwritingRenderer = HandwritingRenderer(targetDPI)
         val shapeRenderer = ShapeRendererImpl(targetDPI)
-        val imageRenderer = ImageRendererImpl(ImageBitmapCache(), targetDPI, byteSourceResolver)
+        val imageRenderer = ImageRendererImpl(ImageBitmapCache(), targetDPI)
         val backgroundRenderer = BackgroundRendererImpl()
 
         // PageRenderer 표준 구현 — 한 Page 의 합성 (Background → TextFlow → overlays).

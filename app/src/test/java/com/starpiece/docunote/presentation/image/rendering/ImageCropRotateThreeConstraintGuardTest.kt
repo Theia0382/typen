@@ -84,7 +84,7 @@ class ImageCropRotateThreeConstraintGuardTest : BaseTest() {
 
     private fun rendererWithBitmap(): ImageRendererImpl {
         val cache = mockk<ImageBitmapCache>()
-        every { cache.get(any(), any()) } returns bitmap()
+        every { cache.get(any()) } returns bitmap()
         return ImageRendererImpl(imageBitmapCache = cache, dpi = dpi)
     }
 

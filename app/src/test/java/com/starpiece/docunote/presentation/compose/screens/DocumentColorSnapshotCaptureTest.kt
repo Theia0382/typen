@@ -16,7 +16,6 @@ import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.document.model.TextFlow
-import com.starpiece.docunote.domain.image.ImageByteSourceResolver
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
@@ -86,7 +85,6 @@ class DocumentColorSnapshotCaptureTest : BaseTest() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         stackFactory = ThumbnailRenderingStackFactory(
             fontResolver = FontResolver(context.assets),
-            byteSourceResolver = ImageByteSourceResolver.EMPTY,
         )
     }
 

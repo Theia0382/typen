@@ -1253,7 +1253,7 @@ fun EditorScreen(
     //
     // [rememberLauncherForActivityResult] +
     //   [ActivityResultContracts.GetContent] 으로 SAF image picker 를 등록한다. URI 결과 시점에
-    //   URI 만 [ImageViewModel.prepareImagePlacement] 로 넘겨 배치 모드를 연다 — 바이트 등록과
+    //   URI 만 [ImageViewModel.prepareImagePlacement] 로 넘겨 배치 모드를 연다 — 미디어 생성과
     //   원본 크기 환산까지만 하고 문서는 바꾸지 않는다. 삽입 대상 페이지·위치는 배치 확정
     //   ([ImageViewModel.commitPlacement])이 받는 페이지·지점이다(공급형 `AddOverlay.Target.Page`).
     //

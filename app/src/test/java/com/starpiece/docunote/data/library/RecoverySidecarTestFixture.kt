@@ -2,7 +2,6 @@ package com.starpiece.docunote.data.library
 
 import androidx.test.core.app.ApplicationProvider
 import com.starpiece.docunote.data.file.LocalFileManager
-import com.starpiece.docunote.data.image.MediaBytesStore
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import kotlinx.serialization.json.Json
 import org.koin.core.context.stopKoin
@@ -15,7 +14,7 @@ import java.io.File
  *
  * # 재사용 범위
  *
- * [SidecarRecoverySnapshotStore] ctor 조립(FileManager/MediaBytesStore/DnoteDocumentSerializer/
+ * [SidecarRecoverySnapshotStore] ctor 조립(FileManager/DnoteDocumentSerializer/
  * Json/baseDirProvider/mainFileNameProvider)과 본 파일·payload·meta 경로 도출만 공유한다.
  * payload/meta 접미사 리터럴(`.dnote.recovery` / `.dnote.recovery-meta`)은
  * [SidecarRecoverySnapshotStore] 의 private 상수를 참조하지 않고 이 클래스가 독립적으로
@@ -30,7 +29,6 @@ import java.io.File
 internal class RecoverySidecarTestFixture {
 
     val fileManager: LocalFileManager
-    val mediaStore: MediaBytesStore
     val serializer: DnoteDocumentSerializer
     val json: Json
     val store: SidecarRecoverySnapshotStore
@@ -44,11 +42,7 @@ internal class RecoverySidecarTestFixture {
 
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         fileManager = LocalFileManager(context)
-        mediaStore = MediaBytesStore()
-        serializer = DnoteDocumentSerializer(
-            imageByteSourceResolver = mediaStore,
-            imageByteSink = mediaStore,
-        )
+        serializer = DnoteDocumentSerializer()
         json = Json {
             prettyPrint = false
             ignoreUnknownKeys = true

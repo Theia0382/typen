@@ -6,7 +6,6 @@ import com.starpiece.docunote.application.library.ViewportAnchorController
 import com.starpiece.docunote.application.preferences.RecentColorController
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
-import com.starpiece.docunote.domain.image.ImageByteSourceResolver
 import com.starpiece.docunote.domain.image.ImageEngine
 import com.starpiece.docunote.domain.image.ImageEngineImpl
 import com.starpiece.docunote.domain.layout.DpiConstants
@@ -324,17 +323,14 @@ val viewModelModule = module {
  * RenderingPipeline에서 완성된 이미지 렌더링에 사용됩니다.
  * 패턴 참조: ShapeRenderer Factory
  *
- * # Image byte source wire
- *
- * [ImageByteSourceResolver] singleton (= [MediaBytesStore]) 을 주입하여 [ImageRenderer]
- * 안 [ImageBitmapCache.get] byteSource lambda 가 referenceKey → raw byte → Bitmap 디코딩
- * path 를 결선합니다.
+ * 이미지 원본 바이트는 렌더하는 이미지 element 가 가진다([ImageBitmapCache.get] 이 element 의 미디어를
+ * 받아 디코딩한다) — 바이트 출처를 주입하지 않는다.
  *
  * @param imageBitmapCache ImageBitmapCache 인스턴스
  * @param dpi DPI 값
  */
  factory { (imageBitmapCache: ImageBitmapCache, dpi: Float) ->
- ImageRendererImpl(imageBitmapCache, dpi, get<ImageByteSourceResolver>())
+ ImageRendererImpl(imageBitmapCache, dpi)
  }
 
  /**
@@ -634,18 +630,15 @@ val viewModelModule = module {
  )
  }
 
- // ImageViewModel — (ImageEngine, EditorViewModel, ContentResolver, dpi, ImageByteSink) 의존.
- // — ImageByteSink singleton 주입으로
- // SAF Content URI 의 raw byte 를 [com.starpiece.docunote.data.image.MediaBytesStore]
- // 에 등록하여 .dnote 저장 시 ZIP `media/` entry 영속화 path 결선.
+ // ImageViewModel — (ImageEngine, EditorViewModel, ContentResolver, dpi) 의존.
+ // SAF Content URI 에서 읽은 원본 바이트는 대기 이미지 · 삽입 element 의 미디어로 문서에 실린다.
  viewModel { (editorViewModel: EditorViewModel, dpi: Float) ->
  val context = androidContext()
  com.starpiece.docunote.application.viewmodel.ImageViewModel(
  imageEngine = get(),
  editorViewModel = editorViewModel,
  contentResolver = context.contentResolver,
- dpi = dpi,
- imageByteSink = get<com.starpiece.docunote.domain.image.ImageByteSink>()
+ dpi = dpi
  )
  }
 

@@ -7,7 +7,6 @@ import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.exception.CorruptedContainerException
-import com.starpiece.docunote.domain.image.ImageByteSourceResolver
 import com.starpiece.docunote.domain.image.model.ImageMedia
 import com.starpiece.docunote.domain.image.model.MediaBytes
 import com.starpiece.docunote.domain.layout.model.RectEMU
@@ -57,14 +56,10 @@ class ImageMediaContainerGuardTest {
  return Document(id = empty.id, pages = listOf(withImage), metadata = empty.metadata)
  }
 
- /** 참조 키 → 바이트를 공급하는 조회기로 만든 직렬화기 — media 항목이 실린 정상 컨테이너를 쓴다. */
- private fun containerOf(document: Document, key: String, bytes: ByteArray): ByteArray {
- val resolver = object : ImageByteSourceResolver {
- override fun resolveBytes(referenceKey: String): ByteArray? =
- if (referenceKey == key) bytes else null
- }
+ /** [document] 의 정상 컨테이너 — 이미지 element 가 가진 바이트가 media 항목으로 실린다. */
+ private fun containerOf(document: Document): ByteArray {
  val output = ByteArrayOutputStream()
- DnoteDocumentSerializer(imageByteSourceResolver = resolver).serialize(document, output)
+ DnoteDocumentSerializer().serialize(document, output)
  return output.toByteArray()
  }
 
@@ -121,7 +116,7 @@ class ImageMediaContainerGuardTest {
  @Test
  fun `G6 media 항목이 없는 컨테이너는 CorruptedContainerException 으로 거부된다`() {
  val key = "media/img-guard.png"
- val container = withoutEntry(containerOf(documentWith(imageElement(key, imageBytes)), key, imageBytes), key)
+ val container = withoutEntry(containerOf(documentWith(imageElement(key, imageBytes))), key)
 
  val thrown = assertThrows(CorruptedContainerException::class.java) {
  DnoteDocumentSerializer().deserialize(ByteArrayInputStream(container))
@@ -133,7 +128,7 @@ class ImageMediaContainerGuardTest {
  @Test
  fun `G6 대조 - media 항목이 있는 컨테이너는 그 바이트를 element 에 붙여 읽는다`() {
  val key = "media/img-guard.png"
- val container = containerOf(documentWith(imageElement(key, imageBytes)), key, imageBytes)
+ val container = containerOf(documentWith(imageElement(key, imageBytes)))
 
  val restored = DnoteDocumentSerializer().deserialize(ByteArrayInputStream(container))
 

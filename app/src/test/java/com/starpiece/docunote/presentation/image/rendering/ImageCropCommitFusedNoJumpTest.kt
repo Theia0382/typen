@@ -195,7 +195,7 @@ class ImageCropCommitFusedNoJumpTest : BaseTest() {
 
     private fun renderer(): ImageRendererImpl {
         val cache = mockk<ImageBitmapCache>()
-        every { cache.get(any(), any()) } returns Bitmap.createBitmap(100, 80, Bitmap.Config.ARGB_8888)
+        every { cache.get(any()) } returns Bitmap.createBitmap(100, 80, Bitmap.Config.ARGB_8888)
         return ImageRendererImpl(imageBitmapCache = cache, dpi = dpi)
     }
 

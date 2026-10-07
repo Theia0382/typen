@@ -6,6 +6,9 @@ import android.util.Log
 import android.util.LruCache
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.application.viewmodel.ImageViewModel
+import com.starpiece.docunote.domain.image.model.ImageMedia
+import com.starpiece.docunote.domain.image.model.MediaBytes
+import java.lang.ref.WeakReference
 
 /**
  * referenceKey → Bitmap 디코딩 + LRU 캐시 — Page-First Domain Model
@@ -19,11 +22,14 @@ import com.starpiece.docunote.application.viewmodel.ImageViewModel
  *
  * # 도메인 모델
  *
- * - [get] (`referenceKey`, byte source provider) 로 Bitmap 을 조회한다.
- * - byte source 는 호출자가 lambda 로 주입한다 (LibraryRepository 가 `.dnote` media/ 파트에서
- *   byte 를 읽어 주입).
+ * - [get] (이미지 element 의 [ImageMedia]) 로 Bitmap 을 조회한다. 캐시 미스 때 그 미디어의 원본
+ *   바이트를 디코딩한다 — 바이트는 렌더하는 문서 값의 이미지 element 가 가진다.
  * - 캐시 키: `String` referenceKey (`media/img-{uuid}.{ext}` 명명 규칙 — `.dnote` 형식 Spec
  *   §6.6.4).
+ * - hit 판정: 참조 키 일치 **그리고** 항목을 디코딩한 원본 바이트가 지금 조회한 미디어의 바이트와 같은
+ *   인스턴스. 참조 키는 문서 사이에서 유일하지 않을 수 있다 — 같은 키에 다른 바이트를 실은 외부 파일을 열면
+ *   키만으로는 다른 문서의 비트맵을 보여 준다. 원본은 약한 참조로만 기억하므로 캐시가 바이트를 붙들지 않는다
+ *   (캐시가 강하게 쥐는 것은 비트맵뿐 — 상한 [MAX_CACHE_SIZE_BYTES]).
  *
  * # 캐시 정책
  *
@@ -54,23 +60,30 @@ class ImageBitmapCache {
     }
 
     /**
-     * Bitmap LRU 캐시 — Key: referenceKey (`.dnote` media/ 파트 entry key) / Value: 디코딩된
-     * Bitmap.
+     * 캐시 항목 — 디코딩된 비트맵과 그 비트맵을 디코딩한 원본 바이트의 약한 참조.
+     *
+     * @property bitmap 디코딩된 Bitmap.
+     * @property source 디코딩한 원본 바이트 — hit 판정의 정체성 확인용. 약한 참조라 캐시가 바이트를 붙들지 않는다.
      */
-    private val cache = object : LruCache<String, Bitmap>(MAX_CACHE_SIZE_BYTES) {
-        override fun sizeOf(key: String, value: Bitmap): Int {
-            return value.allocationByteCount
+    private class Entry(val bitmap: Bitmap, val source: WeakReference<MediaBytes>)
+
+    /**
+     * Bitmap LRU 캐시 — Key: referenceKey (`.dnote` media/ 파트 entry key) / Value: [Entry].
+     */
+    private val cache = object : LruCache<String, Entry>(MAX_CACHE_SIZE_BYTES) {
+        override fun sizeOf(key: String, value: Entry): Int {
+            return value.bitmap.allocationByteCount
         }
 
         override fun entryRemoved(
             evicted: Boolean,
             key: String,
-            oldValue: Bitmap,
-            newValue: Bitmap?
+            oldValue: Entry,
+            newValue: Entry?
         ) {
             if (evicted && BuildConfig.DEBUG) {
                 Log.d(TAG, "entryRemoved: evicted bitmap for referenceKey=$key, " +
-                    "size=${oldValue.allocationByteCount / 1024}KB")
+                    "size=${oldValue.bitmap.allocationByteCount / 1024}KB")
             }
         }
     }
@@ -79,38 +92,33 @@ class ImageBitmapCache {
     private var cacheMisses = 0
 
     /**
-     * referenceKey 의 Bitmap 을 조회하거나 디코딩하여 반환합니다.
+     * [media] 의 Bitmap 을 조회하거나 디코딩하여 반환합니다.
      *
-     * 1. 캐시에서 조회 (referenceKey 기반).
-     * 2. 캐시 미스 시 [byteSource] 호출 → byte[] → Bitmap 디코딩.
+     * 1. 캐시에서 조회 — 참조 키가 같고 그 항목의 원본 바이트가 [media] 의 바이트와 같은 인스턴스일 때만 hit.
+     * 2. 캐시 미스(원본이 다른 항목 포함) 시 [media] 의 원본 바이트를 스트림으로 디코딩.
      * 3. 다운샘플링 적용 ([ImageViewModel.MAX_RENDER_DIMENSION] 초과 시).
      * 4. 캐시에 저장.
      *
-     * # byte source 책임
+     * 원본 바이트는 [MediaBytes] 가 배열을 내보내지 않으므로 [MediaBytes.openStream] 으로 읽는다.
      *
-     * Bitmap byte 는 `.dnote` media/ 파트에서 읽어옵니다. 호출자
-     * (LibraryRepository / ImageRenderer) 가 [byteSource] lambda 로 byte 를 공급하며,
-     * 실제 결선은 DnoteDocumentSerializer / LibraryRepository media/ 경로에서 이루어집니다.
-     *
-     * @param referenceKey [com.starpiece.docunote.domain.document.model.ImageElement.referenceKey]
-     *                     (캐시 키).
-     * @param byteSource Bitmap byte 공급 lambda (캐시 미스 시에만 호출). null 반환 시 디코딩
-     *                   실패로 간주.
+     * @param media 렌더하는 [com.starpiece.docunote.domain.document.model.ImageElement.media]
+     *              (참조 키 = 캐시 키).
      * @return 디코딩된 Bitmap, 디코딩 실패 시 null.
      */
-    fun get(referenceKey: String, byteSource: () -> ByteArray?): Bitmap? {
+    fun get(media: ImageMedia): Bitmap? {
+        val referenceKey = media.referenceKey
         val cached = cache.get(referenceKey)
-        if (cached != null) {
+        if (cached != null && cached.source.get() === media.bytes) {
             cacheHits++
-            return cached
+            return cached.bitmap
         }
 
         cacheMisses++
 
-        val bytes = byteSource()
-        if (bytes == null || bytes.isEmpty()) {
+        val bytes = media.bytes
+        if (bytes.size == 0) {
             if (BuildConfig.DEBUG) {
-                Log.w(TAG, "get: byteSource returned null/empty for referenceKey=$referenceKey")
+                Log.w(TAG, "get: media bytes empty for referenceKey=$referenceKey")
             }
             return null
         }
@@ -122,7 +130,7 @@ class ImageBitmapCache {
                 inSampleSize = sampleSize
                 inPreferredConfig = Bitmap.Config.ARGB_8888
             }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+            bytes.openStream().use { stream -> BitmapFactory.decodeStream(stream, null, options) }
         } catch (e: Exception) {
             Log.e(TAG, "get: Failed to decode bitmap for referenceKey=$referenceKey", e)
             return null
@@ -133,7 +141,7 @@ class ImageBitmapCache {
             return null
         }
 
-        cache.put(referenceKey, bitmap)
+        cache.put(referenceKey, Entry(bitmap, WeakReference(bytes)))
 
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "get: decoded and cached bitmap for referenceKey=$referenceKey, " +
@@ -195,11 +203,11 @@ class ImageBitmapCache {
      * 다운샘플링 비율 계산 — 이미지의 원본 크기가 [ImageViewModel.MAX_RENDER_DIMENSION] 을 초과하는 경우
      * 적절한 inSampleSize 를 계산합니다 (2 의 거듭제곱).
      */
-    private fun calculateInSampleSize(bytes: ByteArray): Int {
+    private fun calculateInSampleSize(bytes: MediaBytes): Int {
         val boundsOptions = BitmapFactory.Options().apply {
             inJustDecodeBounds = true
         }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, boundsOptions)
+        bytes.openStream().use { stream -> BitmapFactory.decodeStream(stream, null, boundsOptions) }
 
         val width = boundsOptions.outWidth
         val height = boundsOptions.outHeight

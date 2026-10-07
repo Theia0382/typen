@@ -94,7 +94,7 @@ class ImageCropMultiSessionNoDriftTest : BaseTest() {
 
     private fun renderer(): ImageRendererImpl {
         val cache = mockk<ImageBitmapCache>()
-        every { cache.get(any(), any()) } returns bitmap()
+        every { cache.get(any()) } returns bitmap()
         return ImageRendererImpl(imageBitmapCache = cache, dpi = dpi)
     }
 

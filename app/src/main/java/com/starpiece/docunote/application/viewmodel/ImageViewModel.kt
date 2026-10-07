@@ -17,7 +17,6 @@ import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.editor.EditorCommand
-import com.starpiece.docunote.domain.image.ImageByteSink
 import com.starpiece.docunote.domain.image.ImageEngine
 import com.starpiece.docunote.domain.image.ImagePlacement
 import com.starpiece.docunote.domain.image.model.ImageMedia
@@ -52,7 +51,7 @@ enum class ImageInsertMode {
     /** 삽입 없음 (조작 상태는 [ElementTransformController.mode] 참조). */
     IDLE,
 
-    /** 고른 이미지를 읽는 중 (URI 로딩 → 원본 크기 환산 → 바이트 등록). 고스트·확정은 무시된다. */
+    /** 고른 이미지를 읽는 중 (URI 로딩 → 원본 크기 환산 → 미디어 생성). 고스트·확정은 무시된다. */
     INSERTING,
 
     /** 배치 모드 — 고른 이미지가 대기 중이고 사용자가 놓을 위치를 누르기를 기다린다. */
@@ -62,9 +61,9 @@ enum class ImageInsertMode {
 /**
  * 배치 모드의 대기 이미지 — 골랐지만 아직 문서에 넣지 않은 이미지.
  *
- * 원본 바이트는 [media] 가 가진다 — 고스트와 확정 element 가 같은 [media] 를 쓴다. 바이트는 [media] 의
- * 참조 키로도 등록돼 있어 고스트를 문서 밖에서도 같은 렌더러로 그릴 수 있다. 확정되지 않고 끝나면 그 등록을
- * 철회한다([ImageByteSink.discardBytes]).
+ * 원본 바이트는 [media] 가 가진다 — 고스트와 확정 element 가 같은 [media] 를 쓰므로 고스트를 문서 밖에서도
+ * 같은 렌더러로 그릴 수 있다. 확정되지 않고 끝나면 대기 이미지와 고스트를 함께 놓아 그 바이트가 어디에서도
+ * 도달 불가능해지게 한다(다음 GC 에서 해제).
  *
  * @property media 고른 이미지의 미디어 — 새로 발급한 참조 키(`media/img-{uuid}.{ext}`)와 원본 바이트.
  * @property mimeType MIME 타입.
@@ -97,10 +96,10 @@ data class PlacementGhost(
  * 보유하고 공통 표면을 forwarding 합니다. ViewModel 잔존 책임은 이미지 *고유* 영역입니다:
  *
  * - **이미지 삽입 (생성)** — 배치 모드로 나뉜다. 준비([prepareImagePlacement] — SAF Content URI
- *   로딩 → 픽셀 크기 추출 → 원본 크기 환산 → referenceKey 발급 → [ImageByteSink] 등록) → 배치
+ *   로딩 → 픽셀 크기 추출 → 원본 크기 환산 → referenceKey 발급 → [ImageMedia] 생성) → 배치
  *   (사용자가 누른 페이지·지점으로 [updatePlacementGhost] 고스트 갱신) → 확정([commitPlacement] —
  *   [ImagePlacement.place] 산출 → [ImageEngine.buildImage] → [EditorCommand.AddOverlay] dispatch →
- *   선택) 또는 취소([cancelPlacement] — 등록 철회).
+ *   선택) 또는 취소([cancelPlacement] — 대기 이미지 · 고스트를 놓는다).
  * - **선택 이미지 스타일 변경** — style 교체 element 산출 + [ElementTransformController.replace]
  *   경유 단일 [EditorCommand.ReplaceOverlay] dispatch ([updateSelectedImageStyle]).
  *
@@ -142,21 +141,7 @@ class ImageViewModel(
     private val imageEngine: ImageEngine,
     private val editorViewModel: EditorViewModel,
     private val contentResolver: ContentResolver,
-    private val dpi: Float,
-    /**
-     * Image byte 등록 sink.
-     *
-     * SAF Content URI 의 raw byte 를 [prepareImagePlacement] 안에서 read 하여 본 sink 에 등록하고,
-     * 확정 없이 끝난 배치의 등록은 [ImageByteSink.discardBytes] 로 철회한다.
-     * 후속 .dnote 저장 시점에 [com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer]
-     * 가 [com.starpiece.docunote.domain.image.ImageByteSourceResolver.resolveBytes] 로 lookup
-     * 하여 ZIP `media/` entry 영속화.
-     *
-     * default 는 [ImageByteSink.NOOP] — wire 누락 시 silent discard (호환 fallback). 정상 wire
-     * 시점에는 [com.starpiece.docunote.data.image.MediaBytesStore] singleton 인스턴스가
-     * DI 로 주입됩니다.
-     */
-    private val imageByteSink: ImageByteSink = ImageByteSink.NOOP
+    private val dpi: Float
 ) : ViewModel() {
 
     companion object {
@@ -250,19 +235,19 @@ class ImageViewModel(
     // ==================== 이미지 삽입 (생성, 고유) ====================
 
     /**
-     * 고른 이미지로 배치 모드에 들어간다 — SAF Content URI 의 바이트·픽셀 크기를 읽어 바이트를 등록하고
+     * 고른 이미지로 배치 모드에 들어간다 — SAF Content URI 의 바이트·픽셀 크기를 읽어 미디어를 만들고
      * 원본 크기를 환산해 [pendingPlacement] 에 둔다. 문서는 바꾸지 않는다.
      *
      * [insertMode] 가 [ImageInsertMode.INSERTING] 이면(이미 읽는 중) 무시한다. 배치 모드 중에 다시
-     * 부르면 새 이미지를 **읽는 데 성공한 뒤에** 대기 이미지를 교체하고 이전 등록을 철회한다 — 새
+     * 부르면 새 이미지를 **읽는 데 성공한 뒤에** 대기 이미지를 교체한다(이전 대기 이미지는 놓는다) — 새
      * 이미지를 읽지 못하면 이전 대기 이미지를 그대로 둔다.
      *
      * 비동기 처리 흐름:
      * 1. insertMode = INSERTING (고스트 해제).
      * 2. Content URI → 바이트 · BitmapFactory inJustDecodeBounds (IO thread).
      * 3. 원본 크기 [ImagePlacement.naturalSize] · referenceKey 발급(`media/img-{uuid}.{ext}` —
-     *    dnote Spec §6.6.4 명명 규칙) · [ImageByteSink.storeBytes] 등록.
-     * 4. [pendingPlacement] 교체 (이전 대기 이미지가 있었으면 그 등록 철회).
+     *    dnote Spec §6.6.4 명명 규칙) · [ImageMedia] 생성.
+     * 4. [pendingPlacement] 교체.
      * 5. insertMode = PLACING (대기 이미지가 없으면 IDLE).
      *
      * @param contentUri SAF 에서 반환된 Content URI.
@@ -287,17 +272,13 @@ class ImageViewModel(
 
                 if (result != null) {
                     val (mimeType, width, height, bytes) = result
-                    // 환산이 실패하면(예외) 바이트를 등록하지 않는다 — 원본 크기를 먼저 구한다.
+                    // 환산이 실패하면(예외) 대기 이미지를 바꾸지 않는다 — 원본 크기를 먼저 구한다.
                     val natural = ImagePlacement.naturalSize(width, height, dpi)
                     val referenceKey = generateReferenceKey(mimeType)
-                    imageByteSink.storeBytes(referenceKey, bytes)
                     val media = ImageMedia(referenceKey, MediaBytes(bytes))
 
                     val previous = _pendingPlacement.value
                     _pendingPlacement.value = PendingImagePlacement(media, mimeType, natural)
-                    if (previous != null) {
-                        imageByteSink.discardBytes(previous.media.referenceKey)
-                    }
                     success = true
 
                     if (BuildConfig.DEBUG) {
@@ -396,26 +377,22 @@ class ImageViewModel(
     }
 
     /**
-     * 배치 모드를 취소한다 — 진행 중인 읽기를 취소하고, 대기 이미지의 바이트 등록을 철회하고
-     * ([ImageByteSink.discardBytes] — 문서에 한 번도 들어가지 않은 등록이다), 고스트를 거둔다. 문서는
-     * 바뀌지 않는다. 대기 이미지도 읽기도 없으면 아무 일도 하지 않는다.
+     * 배치 모드를 취소한다 — 진행 중인 읽기를 취소하고, 대기 이미지와 고스트를 함께 놓는다. 그 이미지의
+     * 바이트는 문서에 한 번도 들어가지 않았으므로 이 두 참조가 마지막이다 — 놓는 즉시 도달 불가능해지고
+     * 다음 GC 에서 해제된다. 문서는 바뀌지 않는다. 대기 이미지도 읽기도 없으면 아무 일도 하지 않는다.
      */
     fun cancelPlacement() {
         loadGeneration++
         loadJob?.cancel()
         loadJob = null
-        val pending = _pendingPlacement.value
         _pendingPlacement.value = null
         _placementGhost.value = null
         _insertMode.value = ImageInsertMode.IDLE
-        if (pending != null) {
-            imageByteSink.discardBytes(pending.media.referenceKey)
-        }
     }
 
     /**
      * 편집 화면을 떠나 ViewModel 이 버려질 때(AppBar 뒤로가기 등 배치 취소 입력을 거치지 않는 이탈) 대기
-     * 이미지의 등록을 철회한다.
+     * 이미지와 고스트를 놓는다.
      */
     override fun onCleared() {
         cancelPlacement()
@@ -649,7 +626,7 @@ class ImageViewModel(
      * SAF Content URI 의 raw byte 를 [contentResolver].`openInputStream`
      * + `readBytes()` 로 한 번에 read 하여:
      *
-     * 1. **byte payload**: [imageByteSink] 등록용 (저장 시 .dnote `media/` ZIP entry 영속화).
+     * 1. **byte payload**: 대기 이미지 · 삽입 element 의 [ImageMedia] 바이트 (저장 시 .dnote `media/` ZIP entry 로 영속화).
      * 2. **metadata**: [BitmapFactory.Options.inJustDecodeBounds] 로 byte 위에 inJustDecode
      *    호출하여 픽셀 크기 추출 ([ImageElement.bounds] 산출용).
      *
@@ -724,7 +701,7 @@ class ImageViewModel(
  * 이미지 메타데이터 + raw byte payload (내부 전용) — Content URI 디코딩 결과.
  *
  * `ImageMetadata` (mime / width / height 만) 를 격상하여 raw byte 까지 함께
- * 반환 — [ImageViewModel.prepareImagePlacement] 가 [ImageByteSink.storeBytes] 로 등록.
+ * 반환 — [ImageViewModel.prepareImagePlacement] 가 [ImageMedia] 로 감싼다.
  *
  * @property mimeType MIME 타입.
  * @property width 픽셀 너비 (다운샘플링 후).

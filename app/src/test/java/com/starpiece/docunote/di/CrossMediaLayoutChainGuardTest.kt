@@ -5,7 +5,6 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.PermanentPage
-import com.starpiece.docunote.domain.image.ImageByteSourceResolver
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.fixtures.assertDisplayConservation
 import com.starpiece.docunote.presentation.export.PdfRenderingStackFactory
@@ -98,12 +97,12 @@ class CrossMediaLayoutChainGuardTest : BaseTest() {
         val screenDigest = LayoutChainDigest.of(screenEngine, screenDeps.document)
 
         // ② PDF — 공개 API (래스터 72).
-        val pdfStack = PdfRenderingStackFactory(fontResolver, ImageByteSourceResolver.EMPTY).create(document)
+        val pdfStack = PdfRenderingStackFactory(fontResolver).create(document)
         val pdfDigest = LayoutChainDigest.of(pdfStack.layoutEngine, pdfStack.document)
 
         // ③ 썸네일 — 공개 API (래스터 72).
         val thumbnailStack =
-            ThumbnailRenderingStackFactory(fontResolver, ImageByteSourceResolver.EMPTY).create(document)
+            ThumbnailRenderingStackFactory(fontResolver).create(document)
         val thumbnailDigest = LayoutChainDigest.of(thumbnailStack.layoutEngine, thumbnailStack.document)
 
         // 세 조립 각각 — 표시 경계 보존(I-LE3) + mid-paragraph overflow 전제.

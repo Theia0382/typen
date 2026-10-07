@@ -17,7 +17,6 @@ import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
-import com.starpiece.docunote.domain.image.ImageByteSourceResolver
 import com.starpiece.docunote.domain.layout.fixtures.assertDisplayConservation
 import com.starpiece.docunote.presentation.layout.FontResolver
 import com.starpiece.docunote.presentation.layout.fixtures.CanonicalDpiStackFixtures
@@ -64,7 +63,6 @@ class PdfRenderingStackFactoryRelayoutGuardTest : BaseTest() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         factory = PdfRenderingStackFactory(
             fontResolver = FontResolver(context.assets),
-            byteSourceResolver = ImageByteSourceResolver.EMPTY,
         )
     }
 
