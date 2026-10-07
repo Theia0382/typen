@@ -270,7 +270,7 @@ interface ViewportCalculator {
      * 끝 ≤ 문서 길이` 이고 출발 중앙보다 그 끝 쪽으로만 움직이기 때문이다(p < 가시 길이/2).
      * **교차축**에서는 문서가 화면에 (여유까지) 들어오는 배율이면 문서 교차축 전체가 여백 밴드 안이라
      * 이동할 일이 없다(교차축 clamp 는 중앙 수렴 상수). 그보다 확대하면 정렬값이 교차축 pan 밴드 안에
-     * 든다 — 끝단 여유([TransformState.CROSS_AXIS_EDGE_MARGIN_FACTOR])와 여백이 같은 화면 폭이라 문서
+     * 든다 — 끝단 여유([TransformState.CROSS_AXIS_EDGE_MARGIN_FACTOR])가 여백 이상의 화면 폭이라 문서
      * 교차축 끝의 사각형도 여백을 남긴 채 정렬된다.
      *
      * @param document 대상 [Document].

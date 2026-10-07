@@ -331,9 +331,9 @@ class ViewportManagerPageFlowAxisTest : BaseTest() {
 
     /**
      * 좌우 A4 세로 3장(content 6300 × 2970), viewport 2000×1500, scale 1: 주축 X 는 화면 중앙이 문서
-     * 안인 [−Px, C − Px] = [−1000, 6300 − 1000 = 5300], 교차축 Y 는 여유 m = 0.04·1500 = 60 으로
-     * 2970 + 2·60 > 1500 이라 pan 경계 [750·0 − 60, 2970 − (1500 − 750·0) + 60] = [−60, 1530] —
-     * 큰 요청 (99999, 99999) 은 (5300, 1530) 으로 접힌다.
+     * 안인 [−Px, C − Px] = [−1000, 6300 − 1000 = 5300], 교차축 Y 는 여유 m = 0.12·1500 = 180 으로
+     * 2970 + 2·180 > 1500 이라 pan 경계 [750·0 − 180, 2970 − (1500 − 750·0) + 180] = [−180, 1650] —
+     * 큰 요청 (99999, 99999) 은 (5300, 1650) 으로 접힌다.
      */
     @Test
     fun horizontal_constrainTransform_mapsRulesToRoles() {
@@ -347,7 +347,7 @@ class ViewportManagerPageFlowAxisTest : BaseTest() {
         )
 
         assertThat(clamped.offsetX).isWithin(TOL).of(5300f)
-        assertThat(clamped.offsetY).isWithin(TOL).of(1530f)
+        assertThat(clamped.offsetY).isWithin(TOL).of(1650f)
     }
 
     /**

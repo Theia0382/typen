@@ -115,15 +115,16 @@ data class TransformState(
         /**
          * pan 경계 교차축 끝단 여유 비율 (Single Source of Truth) — viewport 교차축 길이에 대한 비율.
          *
-         * fit-whole 여백([MARGIN_FACTOR] 이 남기는 한쪽 여백 `(1 − MARGIN_FACTOR) / 2`)에서 파생한다 —
-         * 맞춤 배율에서 page 를 감싸는 여백과 확대 상태에서 교차축 끝까지 밀었을 때 보이는 회색이 같은
-         * 폭이다. 교차축은 `scale · 교차축 길이 + 2 · 여유 ≤ viewport` 이면 중앙에 수렴하므로, 맞춤
-         * 배율 이하에서는 교차축이 움직이지 않는다([clampCrossAxisOffset]). 값이 같은
-         * [FOLLOW_EDGE_INSET_FACTOR](커서 추종의 inset 비율)와는 개념이 달라 공유하지 않는다.
+         * 교차축 끝까지 밀었을 때 문서 변과 화면 변 사이에 보이는 회색의 폭이다 — 펜으로 페이지 가장자리를
+         * 쓰기 편한 자리로 끌어올 수 있게 맞춤 여백([MARGIN_FACTOR] 의 한쪽 4%)보다 넓게 둔 독립 값이다.
+         * 교차축은 `scale · 교차축 길이 + 2 · 여유 ≤ viewport` 이면 중앙에 수렴하고([clampCrossAxisOffset]),
+         * 맞춤 배율에서 문서 교차축이 viewport 의 `1 − 2 · 여유`(76%)를 넘으면 맞춤 상태에서도 교차축으로
+         * 움직인다. 커서 추종의 inset 비율([FOLLOW_EDGE_INSET_FACTOR])과는 개념이 달라 공유하지 않으며, 이
+         * 값이 그 inset 이상이어야 추종 정렬값이 교차축 pan 밴드 안에 든다.
          *
          * @see clampCrossAxisOffset
          */
-        const val CROSS_AXIS_EDGE_MARGIN_FACTOR = (1f - MARGIN_FACTOR) / 2f
+        const val CROSS_AXIS_EDGE_MARGIN_FACTOR = 0.12f
 
         /**
          * fit-whole 초기 scale 산출 (순수 함수).

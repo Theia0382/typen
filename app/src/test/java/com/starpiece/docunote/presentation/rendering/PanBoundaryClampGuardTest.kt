@@ -27,10 +27,10 @@ import org.robolectric.annotation.Config
 /**
  * pan 경계 — 주축은 "화면 중앙의 content 좌표가 문서 주축 범위 `[0, C]` 안"(page 가장자리가 화면
  * 중앙까지 · 배율 무관), 교차축은 `scale · W + 2·m ≤ V` 이면 중앙 수렴, 아니면 끝단에 화면 여유
- * `m = 0.04 · V` 만큼 회색이 보이는 데까지.
+ * `m = 0.12 · V` 만큼 회색이 보이는 데까지.
  *
- * fixture: dpi 254 (1mm = 10 px), viewport 2000×1500 (pivot (1000, 750)), 교차축 여유는 가로 80 px ·
- * 세로 60 px. 리터럴은 각 테스트 KDoc 의 산식으로 손으로 유도했다.
+ * fixture: dpi 254 (1mm = 10 px), viewport 2000×1500 (pivot (1000, 750)), 교차축 여유는 가로 240 px ·
+ * 세로 180 px. 리터럴은 각 테스트 KDoc 의 산식으로 손으로 유도했다.
  *
  * - 대형 페이지 끝단 — 1,500mm 정사각을 최대 줌아웃하고 끝까지 밀었을 때 회색이 보이는지를 주축 ·
  *   교차축 두 가드가 가른다(page 변을 화면 변에 붙이는 경계라면 회색 0 px).
@@ -71,8 +71,8 @@ class PanBoundaryClampGuardTest : BaseTest() {
     }
 
     /**
-     * 교차축 끝단 — 같은 fixture, offsetX 20000 요청 → `15000 − (2000 − 1000·0.75)/0.25 + 80/0.25 = 10320`
-     * (화면 오른쪽에 회색 80 px). 여유 없이 page 변을 화면 변에 붙이는 경계라면 10000(회색 0 px).
+     * 교차축 끝단 — 같은 fixture, offsetX 20000 요청 → `15000 − (2000 − 1000·0.75)/0.25 + 240/0.25 = 10960`
+     * (화면 오른쪽에 회색 240 px). 여유 없이 page 변을 화면 변에 붙이는 경계라면 10000(회색 0 px).
      * 대조 leg: offsetX 5000 은 그대로.
      */
     @Test
@@ -83,42 +83,42 @@ class PanBoundaryClampGuardTest : BaseTest() {
         assertThat(inside.offsetX).isWithin(TOL).of(5000f)
 
         val pushed = vertical.constrainTransform(doc, TransformState(scale = 0.25f, offsetX = 20_000f, offsetY = 5000f), viewportSize, dpi)
-        assertThat(pushed.offsetX).isWithin(TOL).of(10_320f)
+        assertThat(pushed.offsetX).isWithin(TOL).of(10_960f)
     }
 
     /**
-     * 교차축 수렴 경계 — 좌우 A4 세로 5장(교차축 = 높이 2970). 수렴 조건 `s·2970 + 120 ≤ 1500` 의 임계는
-     * s = 0.464646…
-     * - s = 0.46: 어떤 요청이든 (2970 − 1500)/2 = 735
-     * - s = 0.47: 밴드 `[750·0.53/0.47 − 60/0.47, 2970 − (1500 − 750·0.53)/0.47 + 60/0.47]`
-     *   = [718.0851, 751.9149] — 요청 0 → 718.0851, 요청 2000 → 751.9149
-     * 여유 없는 수렴 판정(`s·W < V`)이라면 s = 0.47 에서도 1395.9 < 1500 이라 735 고정이다 — s = 0.47
-     * leg 가 가르는 값이다.
+     * 교차축 수렴 경계 — 좌우 A4 세로 5장(교차축 = 높이 2970). 수렴 조건 `s·2970 + 360 ≤ 1500` 의 임계는
+     * s = 0.383838…
+     * - s = 0.38: 어떤 요청이든 (2970 − 1500)/2 = 735
+     * - s = 0.39: 밴드 `[750·0.61/0.39 − 180/0.39, 2970 − (1500 − 750·0.61)/0.39 + 180/0.39]`
+     *   = [711.5385, 758.4615] — 요청 0 → 711.5385, 요청 2000 → 758.4615
+     * 여유 없는 수렴 판정(`s·W < V`, 1158.3 < 1500)이나 맞춤 여백 파생 여유 4%(`1158.3 + 120 ≤ 1500`)라면 s = 0.39
+     * 에서도 735 고정이다 — s = 0.39 leg 가 가르는 값이다.
      */
     @Test
     fun crossAxisConvergence_boundaryAroundFit() {
         val doc = buildDocument(a4Portrait, a4Portrait, a4Portrait, a4Portrait, a4Portrait)
 
         for (request in listOf(0f, 2000f)) {
-            val converged = horizontal.constrainTransform(doc, TransformState(scale = 0.46f, offsetX = 3000f, offsetY = request), viewportSize, dpi)
+            val converged = horizontal.constrainTransform(doc, TransformState(scale = 0.38f, offsetX = 3000f, offsetY = request), viewportSize, dpi)
             assertThat(converged.offsetY).isWithin(TOL).of(735f)
         }
-        val low = horizontal.constrainTransform(doc, TransformState(scale = 0.47f, offsetX = 3000f, offsetY = 0f), viewportSize, dpi)
-        assertThat(low.offsetY).isWithin(TOL).of(718.0851f)
-        val high = horizontal.constrainTransform(doc, TransformState(scale = 0.47f, offsetX = 3000f, offsetY = 2000f), viewportSize, dpi)
-        assertThat(high.offsetY).isWithin(TOL).of(751.9149f)
+        val low = horizontal.constrainTransform(doc, TransformState(scale = 0.39f, offsetX = 3000f, offsetY = 0f), viewportSize, dpi)
+        assertThat(low.offsetY).isWithin(TOL).of(711.5385f)
+        val high = horizontal.constrainTransform(doc, TransformState(scale = 0.39f, offsetX = 3000f, offsetY = 2000f), viewportSize, dpi)
+        assertThat(high.offsetY).isWithin(TOL).of(758.4615f)
     }
 
     /**
-     * 교차축 수렴 — 상하 거울: A4 세로 1장(교차축 = 폭 2100), 수렴 임계 s ≤ (2000 − 160)/2100 = 0.876…
-     * s = 0.87 에서 요청 −500 · 900 모두 (2100 − 2000)/2 = 50.
+     * 교차축 수렴 — 상하 거울: A4 세로 1장(교차축 = 폭 2100), 수렴 임계 s ≤ (2000 − 480)/2100 = 0.7238…
+     * s = 0.72 에서 요청 −500 · 900 모두 (2100 − 2000)/2 = 50.
      */
     @Test
     fun crossAxisConvergence_verticalMirror() {
         val doc = buildDocument(a4Portrait)
 
         for (request in listOf(-500f, 900f)) {
-            val converged = vertical.constrainTransform(doc, TransformState(scale = 0.87f, offsetX = request, offsetY = 0f), viewportSize, dpi)
+            val converged = vertical.constrainTransform(doc, TransformState(scale = 0.72f, offsetX = request, offsetY = 0f), viewportSize, dpi)
             assertThat(converged.offsetX).isWithin(TOL).of(50f)
         }
     }

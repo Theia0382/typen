@@ -65,11 +65,14 @@ class TransformStateAxisClampTest {
         assertThat(TransformState.clampCrossAxisOffset(-9999f, 1840f, 2000f, 1000f, 1.001f, 80f)).isWithin(TOL).of(-80f - 0.919f)
     }
 
-    /** 교차축 여유 비율은 fit-whole 여백 `(1 − 0.92)/2` 에서 파생한다. */
+    /**
+     * 교차축 여유 비율은 화면 교차축의 12% 인 독립 상수다 — 맞춤 여백(`(1 − 0.92)/2` = 4%)보다 넓고, 커서 추종
+     * inset(4%) 이상이다.
+     */
     @Test
-    fun crossAxisMarginFactor_isDerivedFromFitMargin() {
-        assertThat(TransformState.CROSS_AXIS_EDGE_MARGIN_FACTOR).isWithin(1e-6f).of(0.04f)
-        assertThat(TransformState.CROSS_AXIS_EDGE_MARGIN_FACTOR).isEqualTo((1f - TransformState.MARGIN_FACTOR) / 2f)
+    fun crossAxisMarginFactor_isTwelvePercentAndAtLeastFollowInset() {
+        assertThat(TransformState.CROSS_AXIS_EDGE_MARGIN_FACTOR).isWithin(1e-6f).of(0.12f)
+        assertThat(TransformState.CROSS_AXIS_EDGE_MARGIN_FACTOR).isAtLeast(TransformState.FOLLOW_EDGE_INSET_FACTOR)
     }
 
     private companion object {

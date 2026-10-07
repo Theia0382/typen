@@ -50,7 +50,7 @@ import org.robolectric.RobolectricTestRunner
  *
  * - 주축 Y: `offsetY ∈ [−P, C − P]` (C = 문서 세로 누적 길이 — 화면 중앙의 content 좌표가 문서
  *   안). 배율 무관이고 밴드가 비지 않아 중앙 수렴 갈래가 없다.
- * - 교차축 X: m = [TransformState.CROSS_AXIS_EDGE_MARGIN_FACTOR] · V (≈ 0.04 · V). `s·W + 2m ≤ V`
+ * - 교차축 X: m = [TransformState.CROSS_AXIS_EDGE_MARGIN_FACTOR] · V (0.12 · V). `s·W + 2m ≤ V`
  *   이면 `(W − V)/2` 수렴, 아니면 `offsetX ∈ [P(1−s)/s − m/s, W − (V − P(1−s))/s + m/s]`.
  *
  * 이중 적용 동치 자체는 `once`/`twice` 두 산출물의 [TransformState] 데이터 클래스 구조적 동등성
@@ -60,8 +60,8 @@ import org.robolectric.RobolectricTestRunner
  * # 페이지 치수 — px 정확 EMU 환산
  *
  * `DEFAULT_DPI`(160) 에서 1px = 914_400/160 = 5_715 EMU (정수) 이므로, 모든 fixture 폭·높이를
- * px 정수로 고른다. 여유 비율 상수는 float 로 0.03999999 라 교차축 pan 경계 리터럴은 손계산
- * 정수값과 1e-4 안쪽으로 어긋난다 — `isWithin(0.01)` 이 그 차이를 흡수한다.
+ * px 정수로 고른다. 여유 비율 상수 0.12 는 float 로 정확히 표현되지 않아 교차축 pan 경계 리터럴은
+ * 손계산 정수값과 1e-4 안쪽으로 어긋날 수 있다 — `isWithin(0.01)` 이 그 차이를 흡수한다.
  */
 @RunWith(RobolectricTestRunner::class)
 class ConstrainTransformIdempotencyGuardTest : BaseTest() {
@@ -96,7 +96,7 @@ class ConstrainTransformIdempotencyGuardTest : BaseTest() {
         val viewportSize = IntSize(width = 2000, height = 2000)
         val input = TransformState(scale = 1.0f, offsetX = -100f, offsetY = -100f)
 
-        // X: m=0.04·2000=80, s·W+2m=800+160=960 ≤ 2000 → 중앙 수렴 (800-2000)/2 = -600.
+        // X: m=0.12·2000=240, s·W+2m=800+480=1280 ≤ 2000 → 중앙 수렴 (800-2000)/2 = -600.
         // Y: P=1000, C=300 → [-1000, 300-1000=-700], 입력 -100 > -700 → 상한 -700.
         //    문서가 viewport 보다 짧아도 수렴 갈래 없이 화면 중앙이 문서 끝(300)에 머무는 데서 멈춘다.
         assertRegime(document, viewportSize, input, expectedOffsetX = -600f, expectedOffsetY = -700f, expectedScale = 1.0f)
@@ -108,7 +108,7 @@ class ConstrainTransformIdempotencyGuardTest : BaseTest() {
         val viewportSize = IntSize(width = 2000, height = 800)
         val input = TransformState(scale = 0.5f, offsetX = 50f, offsetY = 50f)
 
-        // X: m=80, s·W+2m=250+160=410 ≤ 2000 → 중앙 수렴 (500-2000)/2 = -750.
+        // X: m=240, s·W+2m=250+480=730 ≤ 2000 → 중앙 수렴 (500-2000)/2 = -750.
         // Y: P=400, C=1200 → [-400, 800], 입력 50 은 밴드 안 → 50 그대로(배율 0.5 와 무관).
         assertRegime(document, viewportSize, input, expectedOffsetX = -750f, expectedOffsetY = 50f, expectedScale = 0.5f)
     }
@@ -119,7 +119,7 @@ class ConstrainTransformIdempotencyGuardTest : BaseTest() {
         val viewportSize = IntSize(width = 2000, height = 800)
         val input = TransformState(scale = 1.0f, offsetX = 50f, offsetY = 9999f)
 
-        // X: m=80, s·W+2m=500+160=660 ≤ 2000 → 중앙 수렴 (500-2000)/2 = -750.
+        // X: m=240, s·W+2m=500+480=980 ≤ 2000 → 중앙 수렴 (500-2000)/2 = -750.
         // Y: P=400, C=2000 → [-400, 2000-400=1600] → excessive offsetY 클램프 1600.
         assertRegime(document, viewportSize, input, expectedOffsetX = -750f, expectedOffsetY = 1600f, expectedScale = 1.0f)
     }
@@ -130,10 +130,10 @@ class ConstrainTransformIdempotencyGuardTest : BaseTest() {
         val viewportSize = IntSize(width = 800, height = 2000)
         val input = TransformState(scale = 1.0f, offsetX = 9999f, offsetY = 50f)
 
-        // X: m=0.04·800=32, s·W+2m=2000+64 > 800 → pan, P=400,
-        //    max = 2000-(800-400·0)/1+32/1 = 1232 → excessive offsetX 클램프 1232.
+        // X: m=0.12·800=96, s·W+2m=2000+192 > 800 → pan, P=400,
+        //    max = 2000-(800-400·0)/1+96/1 = 1296 → excessive offsetX 클램프 1296.
         // Y: P=1000, C=300 → [-1000, -700], 입력 50 → 상한 -700.
-        assertRegime(document, viewportSize, input, expectedOffsetX = 1232f, expectedOffsetY = -700f, expectedScale = 1.0f)
+        assertRegime(document, viewportSize, input, expectedOffsetX = 1296f, expectedOffsetY = -700f, expectedScale = 1.0f)
     }
 
     @Test
@@ -142,11 +142,11 @@ class ConstrainTransformIdempotencyGuardTest : BaseTest() {
         val viewportSize = IntSize(width = 400, height = 800)
         val input = TransformState(scale = 0.5f, offsetX = 9999f, offsetY = 9999f)
 
-        // X: m=0.04·400=16, s·W+2m=500+32=532 > 400 → pan, P=200,
-        //    min=200·0.5/0.5-16/0.5=168, max=1000-(400-200·0.5)/0.5+16/0.5=1000-600+32=432 →
-        //    excessive offsetX 클램프 432.
+        // X: m=0.12·400=48, s·W+2m=500+96=596 > 400 → pan, P=200,
+        //    min=200·0.5/0.5-48/0.5=104, max=1000-(400-200·0.5)/0.5+48/0.5=1000-600+96=496 →
+        //    excessive offsetX 클램프 496.
         // Y: P=400, C=1200 → [-400, 800] → excessive offsetY 클램프 800 (배율 0.5 와 무관).
-        assertRegime(document, viewportSize, input, expectedOffsetX = 432f, expectedOffsetY = 800f, expectedScale = 0.5f)
+        assertRegime(document, viewportSize, input, expectedOffsetX = 496f, expectedOffsetY = 800f, expectedScale = 0.5f)
     }
 
     @Test
@@ -155,9 +155,9 @@ class ConstrainTransformIdempotencyGuardTest : BaseTest() {
         val viewportSize = IntSize(width = 800, height = 800)
         val input = TransformState(scale = 1.0f, offsetX = 9999f, offsetY = 9999f)
 
-        // X: m=32, s·W+2m=2064 > 800 → pan, max=2000-800+32=1232.
+        // X: m=96, s·W+2m=2192 > 800 → pan, max=2000-800+96=1296.
         // Y: P=400, C=2000 → max=2000-400=1600.
-        assertRegime(document, viewportSize, input, expectedOffsetX = 1232f, expectedOffsetY = 1600f, expectedScale = 1.0f)
+        assertRegime(document, viewportSize, input, expectedOffsetX = 1296f, expectedOffsetY = 1600f, expectedScale = 1.0f)
     }
 
     @Test
@@ -167,14 +167,14 @@ class ConstrainTransformIdempotencyGuardTest : BaseTest() {
         val input = TransformState(scale = TransformState.MIN_SCALE, offsetX = 99999f, offsetY = 99999f)
 
         // scale=0.25 는 이미 [MIN_SCALE, MAX_SCALE] 안 — coerceIn 무변경(경계값 통과).
-        // X: m=0.04·1000=40, s·W+2m=1250+80=1330 > 1000 → pan, P=500,
-        //    max=5000-(1000-500·0.75)/0.25+40/0.25=5000-2500+160=2660 → 클램프 2660.
+        // X: m=0.12·1000=120, s·W+2m=1250+240=1490 > 1000 → pan, P=500,
+        //    max=5000-(1000-500·0.75)/0.25+120/0.25=5000-2500+480=2980 → 클램프 2980.
         // Y: P=500, C=5000 → max=5000-500=4500 → 클램프 4500.
         assertRegime(
             document,
             viewportSize,
             input,
-            expectedOffsetX = 2660f,
+            expectedOffsetX = 2980f,
             expectedOffsetY = 4500f,
             expectedScale = TransformState.MIN_SCALE
         )
@@ -187,14 +187,14 @@ class ConstrainTransformIdempotencyGuardTest : BaseTest() {
         val input = TransformState(scale = TransformState.MAX_SCALE, offsetX = 99999f, offsetY = 50f)
 
         // scale=4.0 은 이미 [MIN_SCALE, MAX_SCALE] 안 — coerceIn 무변경(경계값 통과).
-        // X: m=40, s·W+2m=2000+80 > 1000 → pan, P=500,
-        //    max=500-(1000-500·(1-4))/4+40/4=500-625+10=-115 → 클램프 -115.
+        // X: m=120, s·W+2m=2000+240 > 1000 → pan, P=500,
+        //    max=500-(1000-500·(1-4))/4+120/4=500-625+30=-95 → 클램프 -95.
         // Y: P=500, C=500 → [-500, 0], 입력 50 → 상한 0 (배율 4 와 무관).
         assertRegime(
             document,
             viewportSize,
             input,
-            expectedOffsetX = -115f,
+            expectedOffsetX = -95f,
             expectedOffsetY = 0f,
             expectedScale = TransformState.MAX_SCALE
         )
@@ -216,7 +216,7 @@ class ConstrainTransformIdempotencyGuardTest : BaseTest() {
         val viewportSize = IntSize(width = 2000, height = 1000)
         val input = TransformState(scale = 0.25f, offsetX = 0f, offsetY = 999_999f)
 
-        // X: m=80, s·W+2m=330.7+160 ≤ 2000 → 중앙 수렴 (1322.8346-2000)/2 = -338.58267.
+        // X: m=240, s·W+2m=330.7+480 ≤ 2000 → 중앙 수렴 (1322.8346-2000)/2 = -338.58267.
         // Y: P=500 → max = 3741.7322-500 = 3241.7322.
         assertRegime(
             document,
@@ -238,7 +238,7 @@ class ConstrainTransformIdempotencyGuardTest : BaseTest() {
         val viewportSize = IntSize(width = 2000, height = 4000)
         val input = TransformState(scale = 1.0f, offsetX = 0f, offsetY = 999_999f)
 
-        // X: m=80, s·W+2m=1322.8+160 ≤ 2000 → 중앙 수렴 -338.58267.
+        // X: m=240, s·W+2m=1322.8+480 ≤ 2000 → 중앙 수렴 -338.58267.
         // Y: P=2000 → max = 3741.7322-2000 = 1741.7322.
         assertRegime(
             document,

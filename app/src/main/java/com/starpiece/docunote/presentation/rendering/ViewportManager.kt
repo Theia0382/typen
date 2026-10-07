@@ -313,8 +313,8 @@ class ViewportManagerImpl(
      *   화면 중앙까지 온다(화면 절반 여유). 짧은 문서도 주축으로 움직인다.
      * - **교차축** — `scale · 교차축 최대 길이 + 2 · 여유 ≤ viewport` 이면 중앙 수렴, 아니면 끝단에
      *   화면 여유([TransformState.CROSS_AXIS_EDGE_MARGIN_FACTOR] · viewport 교차축 길이)만큼 회색이
-     *   보이는 데까지 pan([TransformState.clampCrossAxisOffset]). 맞춤 배율 이하에서는 교차축이 움직이지
-     *   않는다.
+     *   보이는 데까지 pan([TransformState.clampCrossAxisOffset]). 맞춤 배율에서도 문서 교차축이 여유를 뺀
+     *   화면에 다 들지 않으면 교차축으로 움직인다.
      *
      * 값이 바뀌지 않으면 입력 [TransformState] 인스턴스를 그대로 돌려준다(멱등 — 재-clamp 무write).
      *

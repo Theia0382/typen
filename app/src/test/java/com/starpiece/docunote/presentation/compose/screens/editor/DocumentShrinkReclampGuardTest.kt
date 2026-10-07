@@ -264,8 +264,9 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
         composeTestRule.waitForIdle()
 
         // scale = widthFit = (1000*0.92)/1840 = 0.5 (heightFit=(1200*0.92)/900=1.2267 이 더 커
-        //   폭이 binding). 전제 — 축소 전 offsetX 손계산: m = 0.04·1000 = 40, s·W + 2m =
-        //   920 + 80 = 1000 ≤ 1000 → 중앙 수렴 (1840-1000)/2 = 420. screenX = (0-420)*0.5+500*0.5=40.
+        //   폭이 binding). 전제 — 축소 전 offsetX 손계산: m = 0.12·1000 = 120, s·W + 2m =
+        //   920 + 240 > 1000 → pan 밴드 [500·0.5/0.5 − 120/0.5, 1840 − (1000 − 250)/0.5 + 120/0.5] =
+        //   [260, 580] 안이라 진입 중앙값 (1840-1000)/2 = 420 유지. screenX = (0-420)*0.5+500*0.5=40.
         val scale = 0.5f
         val pivotX = viewportWidthPx / 2f
         val viewportRootX = viewportBoxRoot(composeTestRule).x
@@ -355,7 +356,7 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
         stageHeightDp = 200.dp
         composeTestRule.waitForIdle()
 
-        // 본 단언 — 새 viewport(400x200) 기준: X 는 m = 0.04·400 = 16, s·W + 2m = 300 + 32 ≤ 400
+        // 본 단언 — 새 viewport(400x200) 기준: X 는 m = 0.12·400 = 48, s·W + 2m = 300 + 96 ≤ 400
         //   → 중앙 수렴 (300-400)/2=-50. Y 는 주축 밴드 [−Py, C − Py] = [−100, 900 − 100 = 800] —
         //   이전 offsetY(-150, 1200 높이 기준 첫 page 세로 중앙값)가 새 하한(−100) 아래로 벗어나 −100
         //   으로 clamp. scale=1 이라 pivot 항 0 — screenX=-(-50)=50, screenY=-(-100)=100.

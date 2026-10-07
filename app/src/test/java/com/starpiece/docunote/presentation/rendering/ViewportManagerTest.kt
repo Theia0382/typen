@@ -349,11 +349,11 @@ class ViewportManagerTest : BaseTest() {
     // 상하 배열 — 주축 Y · 교차축 X. P = viewport 축 길이 / 2, s = scale.
     // - 주축 Y: offsetY ∈ [−P, C − P] (C = 문서 세로 누적 길이). 화면 중앙의 content 좌표가 문서
     //   안이며, 배율과 무관하고 밴드가 비지 않아 중앙 수렴 갈래가 없다.
-    // - 교차축 X: m = CROSS_AXIS_EDGE_MARGIN_FACTOR · V (float 0.03999999 · V). s·W + 2m ≤ V 이면
+    // - 교차축 X: m = CROSS_AXIS_EDGE_MARGIN_FACTOR · V (0.12 · V). s·W + 2m ≤ V 이면
     //   (W − V)/2 수렴, 아니면 offsetX ∈ [P(1−s)/s − m/s, W − (V − P(1−s))/s + m/s].
     // A4 @160dpi: W = 1322.8346, H = 1870.8661 (2 page 3741.7322, 3 page 5612.598).
-    // m 이 float 로 0.04 보다 1e-8 작아 교차축 pan 경계 리터럴은 손계산 정수값과 1e-4 안쪽으로
-    // 어긋난다 — 교차축 단언은 0.01 허용 오차로 잰다.
+    // m 이 float 로 0.12 와 정확히 같지 않아 교차축 pan 경계 리터럴은 손계산 값과 1e-4 안쪽으로
+    // 어긋날 수 있다 — 교차축 단언은 0.01 허용 오차로 잰다.
     // ==============================
 
     /**
@@ -361,7 +361,7 @@ class ViewportManagerTest : BaseTest() {
      * 끝단 여유만큼 회색을 남기는 하한으로 clamp 된다.
      *
      * A4 portrait (1322.83 × 1870.87 px @160dpi) vs viewport 1000×800:
-     * - X: m = 0.04·1000 = 40, s·W+2m = 1322.83+80 > 1000 → pan, min = 500·0/1 − 40/1 = −40.
+     * - X: m = 0.12·1000 = 120, s·W+2m = 1322.83+240 > 1000 → pan, min = 500·0/1 − 120/1 = −120.
      * - Y: Py = 400 → min = −400.
      */
     @Test
@@ -381,8 +381,8 @@ class ViewportManagerTest : BaseTest() {
             dpi = CoordinateSystem.DEFAULT_DPI
         )
 
-        // X: min = P(1−s)/s − m/s = 0 − 40 = −40 (page 왼쪽 변 밖으로 화면 40 px 회색).
-        assertThat(kotlin.math.abs(constrained.offsetX - (-40f))).isLessThan(0.01f)
+        // X: min = P(1−s)/s − m/s = 0 − 120 = −120 (page 왼쪽 변 밖으로 화면 120 px 회색).
+        assertThat(kotlin.math.abs(constrained.offsetX - (-120f))).isLessThan(0.01f)
         // Y: min = −Py = −400 (문서 위 끝이 화면 세로 중앙).
         assertThat(constrained.offsetY).isEqualTo(-400f)
     }
@@ -391,7 +391,7 @@ class ViewportManagerTest : BaseTest() {
      * 저배율 (scale = 0.5) — X 는 문서가 여유까지 화면에 들어와 중앙 수렴, Y 는 주축 하한 −Py
      * 로 clamp (배율과 무관).
      *
-     * viewport 1000×800: X: m = 40, s·W+2m = 661.42+80 = 741.42 ≤ 1000 → 중앙 수렴
+     * viewport 1000×800: X: m = 120, s·W+2m = 661.42+240 = 901.42 ≤ 1000 → 중앙 수렴
      * (1322.8346 − 1000)/2 = 161.41733. Y: min = −Py = −400.
      */
     @Test
@@ -421,8 +421,8 @@ class ViewportManagerTest : BaseTest() {
      * 고배율 (scale = 2.0) — X 는 pan 경계의 pivot 항(P·(1−2)/2 = −P/2)에 여유 −m/s 가 더해진 하한,
      * Y 는 배율과 무관한 주축 하한 −Py.
      *
-     * viewport 1000×800: X: m = 40, s·W+2m = 2645.67+80 > 1000 → pan,
-     * min = 500·(1−2)/2 − 40/2 = −250 − 20 = −270. Y: min = −400.
+     * viewport 1000×800: X: m = 120, s·W+2m = 2645.67+240 > 1000 → pan,
+     * min = 500·(1−2)/2 − 120/2 = −250 − 60 = −310. Y: min = −400.
      */
     @Test
     fun `constrainTransform zoomed in clamps X to pivot-aware margin min and Y to main-axis start`() {
@@ -441,7 +441,7 @@ class ViewportManagerTest : BaseTest() {
             dpi = CoordinateSystem.DEFAULT_DPI
         )
 
-        assertThat(kotlin.math.abs(constrained.offsetX - (-270f))).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(constrained.offsetX - (-310f))).isLessThan(0.01f)
         assertThat(constrained.offsetY).isEqualTo(-400f)
     }
 
@@ -449,7 +449,7 @@ class ViewportManagerTest : BaseTest() {
      * maxOffset 산식 검증 (scale = 1.0) — 큰 양수 offset 이 주축은 `C − Py`(문서 아래 끝이 화면
      * 세로 중앙), 교차축은 `W − V + m`(page 오른쪽 변 밖으로 화면 m px 회색)으로 clamp.
      *
-     * maxOffsetX = 1322.8346 − 1000 + 40 = 362.8346, maxOffsetY = 1870.8661 − 400 = 1470.8661.
+     * maxOffsetX = 1322.8346 − 1000 + 120 = 442.8346, maxOffsetY = 1870.8661 − 400 = 1470.8661.
      */
     @Test
     fun `constrainTransform clamps positive offset to main-axis end and cross-axis margin at scale 1`() {
@@ -468,8 +468,8 @@ class ViewportManagerTest : BaseTest() {
             dpi = CoordinateSystem.DEFAULT_DPI
         )
 
-        // X: max = W − (V − P·0)/1 + m/1 = 1322.8346 − 1000 + 40 = 362.8346.
-        assertThat(kotlin.math.abs(constrained.offsetX - 362.8346f)).isLessThan(0.01f)
+        // X: max = W − (V − P·0)/1 + m/1 = 1322.8346 − 1000 + 120 = 442.8346.
+        assertThat(kotlin.math.abs(constrained.offsetX - 442.8346f)).isLessThan(0.01f)
         // Y: max = C − Py = 1870.8661 − 400 = 1470.8661.
         assertThat(kotlin.math.abs(constrained.offsetY - 1470.8661f)).isLessThan(0.01f)
     }
@@ -478,7 +478,7 @@ class ViewportManagerTest : BaseTest() {
      * 문서가 viewport 안에 다 들어오는 축소 배율에서 교차축은 중앙 수렴하지만 주축은 수렴하지 않고
      * 주축 경계 `[−Py, C − Py]` 로 clamp 된다 — 짧은 문서도 주축으로 움직인다.
      *
-     * viewport 2000×1000, scale = 0.5: X: m = 80, s·W+2m = 661.42+160 ≤ 2000 → 중앙 수렴
+     * viewport 2000×1000, scale = 0.5: X: m = 240, s·W+2m = 661.42+480 ≤ 2000 → 중앙 수렴
      * (1322.8346 − 2000)/2 = −338.58267. Y: 큰 양수 → max = C − Py = 1870.8661 − 500 = 1370.8661.
      */
     @Test
@@ -783,7 +783,7 @@ class ViewportManagerTest : BaseTest() {
      * 대조**로 봉인한다 — 향후 어느 한쪽만 바뀌면 이 leg 이 갈라진다(함수 재호출로 기대를 만드는
      * replica 가 아니라, 서로 다른 두 production 진입점의 교차 검증).
      *
-     * 2p A4·vp 2000×1000·s 0.25 — X: m = 80, s·W+2m = 330.7+160 ≤ 2000 → 수렴.
+     * 2p A4·vp 2000×1000·s 0.25 — X: m = 240, s·W+2m = 330.7+480 ≤ 2000 → 수렴.
      * `constrainTransform` 결과 offsetX 는 `segmentCenterOffset(0f, W, 2000f)` 와 같고, 둘 다
      * (1322.8346 − 2000)/2 = −338.58267 이다(리터럴 교차).
      */
@@ -1303,7 +1303,7 @@ class ViewportManagerTest : BaseTest() {
      *
      * 다른 점프 케이스는 전부 `currentTransform.offsetX = 0f` 라, 구현이 offsetX 를 파괴해도
      * (예: 0f 로 재구성) 전건 GREEN 이다. 이 케이스는 clamp 의 X 축이 **중앙 수렴 분기를 타지
-     * 않는** regime 을 고른다 — viewport 2000×1000, scale 2.0 → m = 80, s·W+2m = 2645.67+160 >
+     * 않는** regime 을 고른다 — viewport 2000×1000, scale 2.0 → m = 240, s·W+2m = 2645.67+480 >
      * 2000 이므로 pan 분기로 간다. 손계산: pivotX=1000, min = 1000×(1−2)/2 − 80/2 = −540,
      * max = 1322.83 − (2000 − 1000×(1−2))/2 + 80/2 = −137.17 → 출발 offsetX(−300)는 범위 안이라
      * 그대로 보존돼야 한다.
@@ -1336,7 +1336,7 @@ class ViewportManagerTest : BaseTest() {
      *
      * 최대 폭 W = A4 가로 폭 1870.8661 이라 page 원점 X 는 중심축 정렬로 page 마다 다르다 —
      * page0(A4 세로 1322.8346) 원점 X = (1870.8661 − 1322.8346)/2 = 274.01575.
-     * scale=2·viewport 2000×1000 → X: m = 80, s·W+2m = 3741.7+160 > 2000 → pan,
+     * scale=2·viewport 2000×1000 → X: m = 240, s·W+2m = 3741.7+480 > 2000 → pan,
      * min = 1000·(−1)/2 − 40 = −540, max = 1870.8661 − 1500 + 40 = 410.8661.
      * - 점프(A5 page): 출발 offsetX 10 은 범위 안이라 그대로 10.
      * - 추종(page0 밴드, 사각형 page-local x = 0 → content x 274.01575): 가시 X 시작 =
@@ -1494,8 +1494,8 @@ class ViewportManagerTest : BaseTest() {
      * 교차검증 — clamp 의 교차축 중앙 수렴 갈래가 [TransformState.segmentCenterOffset] 로
      * 위임하므로, 두 production 경로 — 이 위임 함수를 문서 최대 폭 인자로 직접 호출한 값과
      * [constrainTransform] 의 교차축 수렴 산출값 — 을 대조한다. 독립 손계산 리터럴로 replica
-     * 오라클을 배제한다: 단일 A4 dpi160 폭 1322.8346px, viewport 폭 2000(m = 80,
-     * 1322.83 + 160 ≤ 2000 → 수렴) → (1322.8346 − 2000)/2 = **−338.58267**.
+     * 오라클을 배제한다: 단일 A4 dpi160 폭 1322.8346px, viewport 폭 2000(m = 240,
+     * 1322.83 + 480 ≤ 2000 → 수렴) → (1322.8346 − 2000)/2 = **−338.58267**.
      */
     @Test
     fun `segmentCenterOffset at start zero matches constrainTransform cross axis convergence`() {
@@ -1641,7 +1641,7 @@ class ViewportManagerTest : BaseTest() {
      *   안이라 **420** 그대로.
      * - 가로: visibleLeft = (0 − 1000·0.5)/0.5 + 0 = −1000, visibleW 4000, p 160 → inset
      *   `[−840, 2840]` → x 0 은 안이라 정렬 없음(raw offsetX 0 유지). 그러나 clamp 의 교차축이
-     *   m = 80, s·W+2m = 661.42+160 ≤ 2000 → 중앙 수렴이라 **−338.58267** 로 바뀐다.
+     *   m = 240, s·W+2m = 661.42+480 ≤ 2000 → 중앙 수렴이라 **−338.58267** 로 바뀐다.
      *
      * 주축 밴드는 문서 안 사각형의 정렬값을 대개 포함하므로 clamp 경유는 교차축 수렴이 드러낸다 —
      * clamp 를 건너뛴 오구현은 offsetX 0 을 그대로 내 (α) 에서 RED. 대조군
@@ -1839,12 +1839,12 @@ class ViewportManagerTest : BaseTest() {
     /**
      * ⑪ 가로 최소 이동(scale 2 pan regime) — 상하 배열에서도 사각형이 가로 여백 밴드 밖이면
      * offsetX 가 움직인다. 이 fixture·viewport·scale 조합은 clamp 의 X 축이 pan 분기
-     * (m = 80, s·W+2m = 2645.67+160 > 2000)를 타므로 정렬값이 clamp 에 지워지지 않고 드러난다.
+     * (m = 240, s·W+2m = 2645.67+480 > 2000)를 타므로 정렬값이 clamp 에 지워지지 않고 드러난다.
      *
      * 가로: visibleLeft = (0 − 1000·(1−2))/2 + (−300) = 200, visibleW 1000, p = 40 → inset 시작 240
      * → 사각형 x 0 < 240 왼쪽 이탈 → −300 + (0 − 240) = −540. clamp X 범위
-     * [1000·(1−2)/2 − 80/2, 1322.83 − (2000 + 1000)/2 + 80/2] = [−540, −137.17] 의 하한과 같아
-     * 그대로 −540 (page 왼쪽 변 밖으로 화면 80 px — 여백 p 의 화면 폭과 교차축 여유 m 이 같다).
+     * [1000·(1−2)/2 − 240/2, 1322.83 − (2000 + 1000)/2 + 240/2] = [−620, −57.17] 안이라
+     * 그대로 −540 (page 왼쪽 변 밖으로 화면 80 px — 교차축 여유 m(240 px)이 여백 p 의 화면 폭 이상이다).
      * offsetY 는 ② 와 동일 밴드·scale 이라 1160.866 으로 이동한다.
      */
     @Test
@@ -1989,7 +1989,7 @@ class ViewportManagerTest : BaseTest() {
     /**
      * 축소 배율의 무동작 — 2페이지 A4 dpi160·vp 2000×1000·s 0.25 에서
      * `base = constrainTransform(offset (0, 0))` 은 주축 0(밴드 `[−500, 3241.7322]` 안 — 그대로),
-     * 교차축 중앙 수렴 −338.58267(m = 80, s·W+2m = 330.7+160 ≤ 2000) 이다. 밴드 = page0 `[0, 20]`
+     * 교차축 중앙 수렴 −338.58267(m = 240, s·W+2m = 330.7+480 ≤ 2000) 이다. 밴드 = page0 `[0, 20]`
      * (x 0):
      * - 세로: visibleTop = (0 − 500·0.75)/0.25 + 0 = −1500, visibleH 4000, p 160 → inset
      *   `[−1340, 2340]` → 밴드 안.
@@ -2297,15 +2297,15 @@ class ViewportManagerTest : BaseTest() {
     // ==============================
     //
     // 공통 손계산 (viewport 1000×1200, pivotX 500, dpi 160 — 1 px = 5,715 EMU):
-    //   교차축 여유 m = 0.04·1000 = 40. `scale·W + 2m ≤ 1000` 이면 중앙값 (W − 1000)/2 로 수렴,
+    //   교차축 여유 m = 0.12·1000 = 120. `scale·W + 2m ≤ 1000` 이면 중앙값 (W − 1000)/2 로 수렴,
     //   아니면 offsetX 범위 = [500·(1−scale)/scale − m/scale, W − (1000 − 500·(1−scale))/scale + m/scale]
-    //   — scale 0.25 에서 [1500 − 160, W − 2500 + 160] = [1340, W − 2340] (W > 3680),
-    //   scale 1 에서 [−40, W − 960] (W > 920).
+    //   — scale 0.25 에서 [1500 − 480, W − 2500 + 480] = [1020, W − 2020] (W > 3040),
+    //   scale 1 에서 [−120, W − 880] (W > 760).
     //   보정량 = (새 W − 직전 W)/2 를 offsetX 에 먼저 더한 뒤 위 범위로 clamp.
 
     /**
      * 확대 상태(scale 0.25) 에서 최대 폭 6000 → 8000: 옛 중앙값 2500 이 새 중앙값 3500 으로 이동한다.
-     * 보정 없이 clamp 만 하면 2500 이 새 범위 [1340, 5660] 안이라 그대로 남는다(대조).
+     * 보정 없이 clamp 만 하면 2500 이 새 범위 [1020, 5980] 안이라 그대로 남는다(대조).
      */
     @Test
     fun `constrainTransformKeepingCenterAxis moves old center to new center when max width grows while zoomed`() {
@@ -2333,20 +2333,20 @@ class ViewportManagerTest : BaseTest() {
     }
 
     /**
-     * 중앙 수렴 구간(scale 1, W 800 — 800 + 80 ≤ 1000, offsetX −100)에서 pan 구간(W 1400)으로 전이:
-     * 옛 중앙값 −100 이 보정 +300 으로 새 중앙값 200 에 도달한다(범위 [−40, 440] 안). 보정 없이
-     * clamp 만 하면 범위의 하한 −40 에 붙는다(대조).
+     * 중앙 수렴 구간(scale 1, W 700 — 700 + 240 ≤ 1000, offsetX −150)에서 pan 구간(W 1400)으로 전이:
+     * 옛 중앙값 −150 이 보정 +350 으로 새 중앙값 200 에 도달한다(범위 [−120, 520] 안). 보정 없이
+     * clamp 만 하면 범위의 하한 −120 에 붙는다(대조).
      */
     @Test
     fun `constrainTransformKeepingCenterAxis carries center across regime transition when max width grows`() {
         val document = buildDocumentOfSizes(pxPageSize(1_400, 900))
         val viewportSize = IntSize(width = 1000, height = 1200)
-        val input = TransformState(scale = 1f, offsetX = -100f, offsetY = 0f)
+        val input = TransformState(scale = 1f, offsetX = -150f, offsetY = 0f)
 
         val kept = viewportManager.constrainTransformKeepingCenterAxis(
             document = document,
             transformState = input,
-            previousCrossExtentPx = 800f,
+            previousCrossExtentPx = 700f,
             viewportSize = viewportSize,
             dpi = CoordinateSystem.DEFAULT_DPI
         )
@@ -2358,13 +2358,13 @@ class ViewportManagerTest : BaseTest() {
         )
 
         assertThat(kept.offsetX).isWithin(0.01f).of(200f)
-        // 하한 = 500·0/1 − 40/1 = −40.
-        assertThat(clampOnly.offsetX).isWithin(0.01f).of(-40f)
+        // 하한 = 500·0/1 − 120/1 = −120.
+        assertThat(clampOnly.offsetX).isWithin(0.01f).of(-120f)
     }
 
     /**
      * 최대 폭 축소(6000 → 4400, scale 0.25, offsetX 3500): 보정 −800 으로 2700 이 되지만 새 범위
-     * [1340, 4400 − 2340 = 2060] 의 상한 2060 으로 묶인다 — clamp 만 한 결과와 같다(축소로 범위가
+     * [1020, 4400 − 2020 = 2380] 의 상한 2380 으로 묶인다 — clamp 만 한 결과와 같다(축소로 범위가
      * 묶는 위치는 보정 유무와 무관).
      */
     @Test
@@ -2387,9 +2387,9 @@ class ViewportManagerTest : BaseTest() {
             dpi = CoordinateSystem.DEFAULT_DPI
         )
 
-        // 상한 = 4400 − (1000 − 500·0.75)/0.25 + 40/0.25 = 4400 − 2500 + 160 = 2060.
-        assertThat(kept.offsetX).isWithin(0.01f).of(2_060f)
-        assertThat(clampOnly.offsetX).isWithin(0.01f).of(2_060f)
+        // 상한 = 4400 − (1000 − 500·0.75)/0.25 + 120/0.25 = 4400 − 2500 + 480 = 2380.
+        assertThat(kept.offsetX).isWithin(0.01f).of(2_380f)
+        assertThat(clampOnly.offsetX).isWithin(0.01f).of(2_380f)
     }
 
     /**
