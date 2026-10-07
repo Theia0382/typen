@@ -352,7 +352,7 @@ class ViewportManagerPageFlowAxisTest : BaseTest() {
 
     /**
      * 좌우 교차축(Y) 중심축 보존 — 최대 높이가 2100 → 2970 으로 바뀐 확대 상태(scale 1)에서 offsetY 에
-     * (2970 − 2100)/2 = 435 를 더한 뒤 clamp: 요청 offsetY 100 → 535(교차축 밴드 [−60, 1530] 안).
+     * (2970 − 2100)/2 = 435 를 더한 뒤 clamp: 요청 offsetY 100 → 535(교차축 밴드 [−180, 1650] 안).
      * offsetX 는 그대로 500.
      */
     @Test

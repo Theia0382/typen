@@ -941,7 +941,8 @@ class ViewportManagerTest : BaseTest() {
      *
      * 진입 시 첫 페이지 **전체** 가 viewport 정중앙 (가로 + 세로) 에 오도록 fit-whole scale
      * 과 양축 중앙 offset 을 산출한다. landscape viewport (A4 portrait 폭보다 넓음) 에서
-     * 양축 모두 content < (viewport/scale) 이라 X·Y 중앙 수렴 regime 으로 clamp 된다.
+     * X 는 `s·W + 2m = 780.6 + 480 ≤ 2000` 이라 중앙 수렴 갈래, Y 는 주축 밴드 `[−600, C − 600]`
+     * 안이라 진입 중앙값이 그대로 남는다.
      * - scale = fit-whole (binding axis = 세로) < 1.0.
      * - offsetX = (contentW − viewportW)/2 < 0 (가로 중앙, 폭 넓은 viewport).
      * - offsetY = (firstPageHeightPx − viewportH)/2 > 0 (세로 중앙).
@@ -965,9 +966,9 @@ class ViewportManagerTest : BaseTest() {
             dpi = CoordinateSystem.DEFAULT_DPI
         )
 
-        // 가로 중앙 산식: offsetX = (contentW − viewportW)/2 (X 중앙 수렴 regime).
+        // 가로 중앙 산식: offsetX = (contentW − viewportW)/2 (X 중앙 수렴 갈래).
         val expectedOffsetX = (contentWidthPx - viewportSize.width.toFloat()) / 2f
-        // 세로 중앙 산식: offsetY = (firstPageHeightPx − viewportH)/2 (Y 중앙 수렴 regime).
+        // 세로 중앙 산식: offsetY = (firstPageHeightPx − viewportH)/2 (주축 밴드 안 — clamp 항등).
         val expectedOffsetY = (firstPageHeightPx - viewportSize.height.toFloat()) / 2f
         // fit-whole scale: 가로·세로 fit 중 binding axis. landscape A4 에서 세로 지배 < 1.0.
         val expectedScale = TransformState.computeFitScale(
@@ -1068,10 +1069,11 @@ class ViewportManagerTest : BaseTest() {
     /**
      * T10 — 광폭 페이지 (contentW > viewportW, narrow viewport) 양축 중앙 봉인.
      *
-     * narrow viewport (A4 portrait 폭보다 좁음) 에서도 fit-whole scale 하에서는 content 가
-     * viewport-in-content (`viewportW/scale`) 보다 작아 X 중앙 수렴 regime 이 firing 하므로
-     * offsetX 는 `(contentW − viewportW)/2 > 0` 양수가 된다 (가로 중앙). 세로도 첫 페이지
-     * 중앙으로 수렴한다. fit-whole scale 은 양축 fit 중 binding axis (= min(widthFit, heightFit))
+     * narrow viewport (A4 portrait 폭보다 좁음) 에서도 진입 중앙값 offsetX 는
+     * `(contentW − viewportW)/2 > 0` 양수다 (가로 중앙). 폭이 맞춤을 정해 `s·W = 0.92·800 = 736`,
+     * 여유 m = 96 이라 `736 + 192 > 800` → X 는 pan 갈래이고, 진입 중앙값 261.42 는 밴드
+     * `[146.39, 376.45]` 의 중점이라 clamp 항등이다. 세로는 주축 밴드 안이라 첫 페이지 중앙값이
+     * 그대로 남는다. fit-whole scale 은 양축 fit 중 binding axis (= min(widthFit, heightFit))
      * 이며, 이 narrow viewport (800×1200) 에서는 widthFit (0.556) < heightFit (0.590) 이라
      * binding axis = 가로 < 1.0.
      */
@@ -1097,7 +1099,7 @@ class ViewportManagerTest : BaseTest() {
 
         // contentW > viewportW 전제 봉인.
         assertThat(contentWidthPx).isGreaterThan(viewportSize.width.toFloat())
-        // 가로 중앙 산식: offsetX = (contentW − viewportW)/2 > 0 (X 중앙 수렴 regime).
+        // 가로 중앙 산식: offsetX = (contentW − viewportW)/2 > 0 (X pan 밴드의 중점 — clamp 항등).
         val expectedOffsetX = (contentWidthPx - viewportSize.width.toFloat()) / 2f
         assertThat(initial.offsetX).isGreaterThan(0f)
         assertThat(kotlin.math.abs(initial.offsetX - expectedOffsetX)).isLessThan(0.01f)
@@ -1304,8 +1306,8 @@ class ViewportManagerTest : BaseTest() {
      * 다른 점프 케이스는 전부 `currentTransform.offsetX = 0f` 라, 구현이 offsetX 를 파괴해도
      * (예: 0f 로 재구성) 전건 GREEN 이다. 이 케이스는 clamp 의 X 축이 **중앙 수렴 분기를 타지
      * 않는** regime 을 고른다 — viewport 2000×1000, scale 2.0 → m = 240, s·W+2m = 2645.67+480 >
-     * 2000 이므로 pan 분기로 간다. 손계산: pivotX=1000, min = 1000×(1−2)/2 − 80/2 = −540,
-     * max = 1322.83 − (2000 − 1000×(1−2))/2 + 80/2 = −137.17 → 출발 offsetX(−300)는 범위 안이라
+     * 2000 이므로 pan 분기로 간다. 손계산: pivotX=1000, min = 1000×(1−2)/2 − 240/2 = −620,
+     * max = 1322.83 − (2000 − 1000×(1−2))/2 + 240/2 = −57.17 → 출발 offsetX(−300)는 범위 안이라
      * 그대로 보존돼야 한다.
      */
     @Test
@@ -1337,7 +1339,7 @@ class ViewportManagerTest : BaseTest() {
      * 최대 폭 W = A4 가로 폭 1870.8661 이라 page 원점 X 는 중심축 정렬로 page 마다 다르다 —
      * page0(A4 세로 1322.8346) 원점 X = (1870.8661 − 1322.8346)/2 = 274.01575.
      * scale=2·viewport 2000×1000 → X: m = 240, s·W+2m = 3741.7+480 > 2000 → pan,
-     * min = 1000·(−1)/2 − 40 = −540, max = 1870.8661 − 1500 + 40 = 410.8661.
+     * min = 1000·(−1)/2 − 120 = −620, max = 1870.8661 − 1500 + 120 = 490.8661.
      * - 점프(A5 page): 출발 offsetX 10 은 범위 안이라 그대로 10.
      * - 추종(page0 밴드, 사각형 page-local x = 0 → content x 274.01575): 가시 X 시작 =
      *   (0 − 1000·(1−2))/2 + 10 = 510, p = 0.04·1000 = 40 → inset 시작 550 → 왼쪽 이탈 →
@@ -2043,7 +2045,7 @@ class ViewportManagerTest : BaseTest() {
      * - 세로: visible `[500, 3500]`, p 120 → inset `[620, 3380]` → 위 이탈 → 500 + (0 − 620) =
      *   **−120** — 주축 밴드 `[−1500, 1870.866 − 1500 = 370.866]` 안.
      * - 가로: visible `[0, 2000]`, p 80 → x 0 왼쪽 이탈 → raw −80, 그러나 교차축 수렴
-     *   (1322.83 + 160 ≤ 2000) 으로 clamp 가 **−338.58267** 로 바꾼다 — 구현이 [constrainTransform]
+     *   (m = 240, 1322.83 + 480 ≤ 2000) 으로 clamp 가 **−338.58267** 로 바꾼다 — 구현이 [constrainTransform]
      *   을 실제로 경유하는지 판별한다(no-op · clamp 미경유 구현은 각각 0 · −80 을 반환).
      */
     @Test

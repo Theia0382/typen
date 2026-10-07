@@ -2553,7 +2553,7 @@ Undo·Redo 프레임의 뷰포트 배치 권위는 **본 절에 있습니다** �
 `InputCoordinateResolver.captureViewportAnchor(document, transformState, viewportSize, dpi)` 가 앵커의 유일한 산출원입니다(§11.9.2). 이탈 캡처(§24.3)와 방향 전환의 기준점(§25 — 전환 전 축의 산출점으로 캡처)이 같은 함수를 씁니다.
 
 - pivot 은 `ViewportPivot.center(viewportSize)` 입니다 — 렌더 forward 와 같은 pivot(§8.6 INV-D). 이 좌표를 최근접 page 해상 `contentPixelToNearestPageLocalEMU` 에 pointer 좌표로도, center-pivot provider 로도 그대로 넘깁니다 — 화면 중앙 자체를 해상하는 호출이며 새 역변환 산식이 없습니다(입력 역변환 단일 권위).
-- 그래서 캡처 점은 그 해상의 page 사각형 clamp 를 그대로 받습니다 — 화면 중앙이 교차축이 작은 페이지 옆 교차축 회색 여백에 있으면 교차축 성분은 그 페이지의 교차축 경계로 접힙니다. 재열기에서 이 손실은 수용됩니다 — 복원 배율은 fit-whole 이라 교차축이 clamp 의 중앙 수렴에 흡수되므로(§24.4), 드러나는 것은 배율이 하한에 걸려 교차축 pan 이 생기는 대형 용지뿐입니다. 방향 전환에서 접힌 점이 새 축의 주축 끝 변이 되는 경우는 §24.4 의 1 px 안쪽 규칙이 같은 page 에 남깁니다.
+- 그래서 캡처 점은 그 해상의 page 사각형 clamp 를 그대로 받습니다 — 화면 중앙이 교차축이 작은 페이지 옆 교차축 회색 여백에 있으면 교차축 성분은 그 페이지의 교차축 경계로 접힙니다. 재열기에서 이 손실은 수용됩니다 — 복원 배율은 fit-whole 이라 맞춤 교차축 점유가 76% 이하인 화면에서는 교차축이 clamp 의 중앙 수렴에 흡수되고(§24.4), 드러나는 것은 맞춤 배율에서도 교차축 pan 밴드(가운데 ±8% 이내)가 남는 화면과 배율이 하한에 걸려 교차축 pan 이 생기는 대형 용지입니다. 방향 전환에서 접힌 점이 새 축의 주축 끝 변이 되는 경우는 §24.4 의 1 px 안쪽 규칙이 같은 page 에 남깁니다.
 - 화면 중앙이 문서 주축 범위의 끝값(주축 끝까지 민 상태 — page 가장자리가 화면 중앙이고, 반열린 소속 판정의 밖)이거나 float 오차로 범위 밖이면, 최근접 해상이 주축 부호로 첫 · 마지막 page 에 귀속하고 점을 그 page 사각형으로 clamp 합니다 — 주축 pan 경계의 끝에서도 마지막 위치가 기록됩니다([ADR-0201](/Decisions/ADR-0201-pan경계의주축화면중앙과교차축여유중앙수렴) 4항).
 - `pageIndex` 는 hit page 의 `Document.pages` 안 순번입니다 — hit 이 그 순회에서 나오므로 항상 발견됩니다.
 - `null` 갈래는 둘입니다 — viewport 미측정(폭 또는 높이 ≤ 0)과 빈 `Document.pages`.

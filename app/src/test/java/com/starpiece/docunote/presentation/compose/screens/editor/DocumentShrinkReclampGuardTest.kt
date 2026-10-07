@@ -96,11 +96,11 @@ import org.robolectric.annotation.Config
  * # ②-b 의 "regime 전환"에 대한 정확한 서술
  *
  * `TransformState.computeFitScale` 은 폭이 binding 이면 `scale · content = MARGIN_FACTOR · viewport`
- * 로 산출하고, 교차축 끝단 여유 `m = (1 − MARGIN_FACTOR)/2 · viewport` 의 두 배와 합하면 정확히
- * viewport 가 되어(`scale · content + 2m ≤ viewport` 의 경계 — float 상수상 m 이 1e-8 · viewport
- * 작아 수렴 쪽), 자연 fit-center 직후 상태는 X 축이 이미 "중앙 수렴" 분기다 — "폭 축소가 pan-clamp 를
- * center 로 전환시킨다" 는 boolean 분기 전환이 아니라, **중앙 수렴 리터럴 값이 새 폭을 반영해
- * 갱신되는지**가 관측 대상이다(수리 전에는 옛 폭 기준 값에 고착). 관측 자체는 AC2 X leg 문면
+ * (920)로 산출하고, 교차축 끝단 여유 `m = CROSS_AXIS_EDGE_MARGIN_FACTOR · viewport`(120)의 두 배와
+ * 합하면 viewport 를 넘어(`920 + 240 > 1000`) 자연 fit-center 직후 상태는 X 축이 pan 분기다 — 진입
+ * 중앙값 420 은 pan 밴드 `[260, 580]` 의 중점이라 clamp 항등으로 남는다. 폭 축소(200)는 X 를 중앙 수렴
+ * 분기(`100 + 240 ≤ 1000`)로 옮기므로, 관측 대상은 **재-clamp 가 새 폭의 중앙 수렴 리터럴(−400)을
+ * 실제로 써 넣는지**다(수리 전에는 옛 폭 기준 값 420 에 고착). 관측 자체는 AC2 X leg 문면
  * ("폭 축소 시 offsetX 가 새 중앙값으로 이동")과 정합한다.
  *
  * # userHasTransformed 래치
@@ -293,7 +293,7 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
         )
         composeTestRule.waitForIdle()
 
-        // 본 단언 — 새 폭(200) 기준 중앙 수렴: scale 불변(0.5)이라 s·W + 2m = 100 + 80 ≤ 1000
+        // 본 단언 — 새 폭(200) 기준 중앙 수렴: scale 불변(0.5)이라 s·W + 2m = 100 + 240 ≤ 1000
         //   → 중앙 수렴 (200-1000)/2 = -400.
         //   screenX = (0-(-400))*0.5 + 500*0.5 = 450.
         val expectedRootXAfterShrink = viewportRootX +

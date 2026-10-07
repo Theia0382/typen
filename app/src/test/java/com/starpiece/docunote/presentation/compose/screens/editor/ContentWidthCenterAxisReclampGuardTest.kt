@@ -75,11 +75,12 @@ import org.robolectric.annotation.Config
  * 필요하다 — viewport 1000×1200, page0 6000×900px, page1 2000×900px 이면 widthFit =
  * 0.92·1000/6000 ≈ 0.1533 < heightFit(0.92·1200/900 ≈ 1.2267) 이 binding 이고 `MIN_SCALE`(0.25)
  * 로 clamp 된다. 이 scale 에서 `centered` offsetX = (6000−1000)/2 = 2500, `constrainTransform`
- * pan-clamp 범위는 pivotX=500 기준 [1500, 3500] — 2500 은 그 안이라 항등 통과한다(전제).
+ * pan-clamp 범위는 pivotX=500 · 교차축 여유 m = 0.12·1000 = 120 기준
+ * `[1500 − 120/0.25, 6000 − 2500 + 120/0.25]` = [1020, 3980] — 2500 은 그 안이라 항등 통과한다(전제).
  *
- * page0 폭을 8000px 로 넓히면 문서 최대 폭이 8000 이 되어 pan-clamp 상한만 8000−2500=5500 으로
- * 늘어난다(하한은 pivot 항이라 폭과 무관하게 1500 유지). 보정 없이 clamp 만 하면 옛 offsetX(2500)
- * 가 새 범위 [1500, 5500] 안이라 그대로 유지되지만(회귀 — 좁아진 상대 위치로 왼쪽에 치우침), 중심축
+ * page0 폭을 8000px 로 넓히면 문서 최대 폭이 8000 이 되어 pan-clamp 상한만 8000−2500+480=5980 으로
+ * 늘어난다(하한은 pivot 항과 여유 항이라 폭과 무관하게 1020 유지). 보정 없이 clamp 만 하면 옛 offsetX(2500)
+ * 가 새 범위 [1020, 5980] 안이라 그대로 유지되지만(회귀 — 좁아진 상대 위치로 왼쪽에 치우침), 중심축
  * 보정은 반-차 (8000−6000)/2=1000 을 먼저 더해 3500 으로 옮긴 뒤 clamp 한다(여전히 범위 안).
  *
  * CONTENT_ANCHOR 의 `localToRoot` 스크린 X 는 `screenX = -offsetX·scale + pivotX·(1-scale)` 이다
@@ -187,7 +188,7 @@ class ContentWidthCenterAxisReclampGuardTest : BaseTest() {
         assertWithMessage(
             "본 단언 — 최대 폭 확장 후 CONTENT_ANCHOR root X 가 중심축 보정값(offsetX=3500, rootX=" +
                 "$expectedRootXAfterExpand) 으로 이동하지 않았다 (실측=$actualRootXAfterExpand) — " +
-                "중심축 보정 부재 시 옛 offsetX(2500)에 고착된다(새 clamp 범위 [1500, 5500] 안이라 " +
+                "중심축 보정 부재 시 옛 offsetX(2500)에 고착된다(새 clamp 범위 [1020, 5980] 안이라 " +
                 "clamp 만으로는 걸러지지 않는다)."
         ).that(actualRootXAfterExpand.toDouble()).isWithin(1.0).of(expectedRootXAfterExpand.toDouble())
     }
