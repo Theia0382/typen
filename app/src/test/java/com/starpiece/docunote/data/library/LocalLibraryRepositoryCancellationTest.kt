@@ -63,7 +63,7 @@ import java.util.concurrent.atomic.AtomicReference
  * - 내보내기는 취소를 `false` 로 바꾸지 않고 전파한다
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class LocalLibraryRepositoryCancellationTest : BaseTest() {
 
     private lateinit var fileManager: LocalFileManager

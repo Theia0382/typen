@@ -61,7 +61,7 @@ import org.robolectric.annotation.Config
  *
  * # 테스트 환경
  *
- * Robolectric `RobolectricTestRunner` + `@Config(sdk = [33])` + Theme [DocunoteTheme].
+ * Robolectric `RobolectricTestRunner` + 전역 SDK(`robolectric.properties`) + Theme [DocunoteTheme].
  *
  * # SAF / PdfExporter 결선 검증 범위 외
  *
@@ -75,7 +75,7 @@ import org.robolectric.annotation.Config
  * @see EditorAppBar
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class EditorAppBarTest : BaseTest() {
 
     @get:Rule

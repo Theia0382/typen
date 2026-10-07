@@ -143,7 +143,7 @@ private const val ISOLATION_CLIP_PROBE_TAG = "isolation_clip_probe_canvas"
  * (Compose BOM 2024.09.03) 기준이다. 상향 시 재확인이 필요할 수 있다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class CursorLayerIsolationAbsenceGuardTest : BaseTest() {
 
     @get:Rule

@@ -83,7 +83,7 @@ import org.robolectric.annotation.Config
  * | **C-13c** | Ctrl+Shift+A | 소비(true) + dispatch 0(no-op swallow) |
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class HandleEditorPreviewKeyTest : BaseTest() {
 
     /** [handleEditorPreviewKey] 의 5 콜백 호출을 기록하는 spy. */

@@ -64,8 +64,8 @@ import org.robolectric.annotation.Config
  * root LayoutNode 자신은 clip 하지 않는다(`isClipping=false`, 실측). 두 조상 clip 면의 하변이
  * 모두 1280 인 것은 우연이다 — 담지 변은 내부 Surface 의 clip 면이지 root 경계가 아니다.
  *
- * 위 clip 면 수치는 이 클래스의 `@Config` 측정 환경(`w1280dp-h1280dp-land-mdpi`, sdk 33,
- * density 1.0) 기준이다 — bottom inset 이 있는 호스트에서는 두 clip 면의 하변이 갈린다. 축을
+ * 위 clip 면 수치는 이 클래스의 `@Config` 측정 환경(`w1280dp-h1280dp-land-mdpi`, 전역
+ * SDK, density 1.0) 기준이다 — bottom inset 이 있는 호스트에서는 두 clip 면의 하변이 갈린다. 축을
  * 가르는 구조(내부 Surface 가 세로를 선점한다)는 그대로이나 수치는 환경 산물이므로, qualifier
  * 를 바꾸면 clip 면부터 재실측한다.
  *
@@ -91,7 +91,7 @@ import org.robolectric.annotation.Config
  * @see PageNavigationGuardHarness
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33], qualifiers = "w1280dp-h1280dp-land-mdpi")
+@Config(qualifiers = "w1280dp-h1280dp-land-mdpi")
 class ViewportClipEntryVerticalGuardTest : BaseTest() {
 
     @get:Rule

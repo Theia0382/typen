@@ -22,7 +22,7 @@ import org.robolectric.annotation.Config
  * 차례 값이라 숫자 리터럴(ENOSPC = 28)로 만들면 다른 errno 가 된다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class StorageFailuresTest : BaseTest() {
 
     @Test

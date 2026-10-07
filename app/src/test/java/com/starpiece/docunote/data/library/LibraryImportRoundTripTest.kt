@@ -98,7 +98,7 @@ import java.io.File
  * @see com.starpiece.docunote.data.library.LocalLibraryRepository
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class LibraryImportRoundTripTest : BaseTest() {
 
  private lateinit var fileManager: LocalFileManager

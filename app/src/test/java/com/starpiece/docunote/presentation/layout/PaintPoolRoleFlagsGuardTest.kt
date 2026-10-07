@@ -24,7 +24,7 @@ import org.robolectric.annotation.GraphicsMode
  * 이 클래스는 그 환경 함정을 피해 `@GraphicsMode(NATIVE)` 에서만 플래그를 단언한다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PaintPoolRoleFlagsGuardTest : BaseTest() {
 

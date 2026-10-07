@@ -85,7 +85,7 @@ import org.robolectric.annotation.Config
  * @see RenameDialog
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h800dp-land")
+@Config(manifest = Config.NONE, qualifiers = "w1280dp-h800dp-land")
 class LibraryRenameDialogTest : BaseTest() {
 
     @get:Rule

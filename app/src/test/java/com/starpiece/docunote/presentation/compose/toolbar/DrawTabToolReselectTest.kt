@@ -40,7 +40,7 @@ import org.robolectric.annotation.Config
  * 도구 버튼 넷은 각자 클릭을 결선하므로 다시 누르기를 버튼마다 잰다(G7-1 · G7-4 · G7-5 · G7-2).
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h1280dp-land")
+@Config(manifest = Config.NONE, qualifiers = "w1280dp-h1280dp-land")
 class DrawTabToolReselectTest : BaseTest() {
 
     @get:Rule

@@ -74,7 +74,7 @@ import org.robolectric.annotation.Config
  * @see EditorCanvasRealHostingPlacementTest
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33], qualifiers = "mdpi")
+@Config(manifest = Config.NONE, qualifiers = "mdpi")
 class NodeExtentBudgetLargePageGuardTest : BaseTest() {
 
     @get:Rule

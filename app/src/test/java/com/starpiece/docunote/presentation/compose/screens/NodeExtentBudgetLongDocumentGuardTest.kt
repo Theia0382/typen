@@ -90,7 +90,7 @@ import org.robolectric.annotation.Config
  * @see com.starpiece.docunote.testing.compose.assertOnlyClipOwningAncestorIs
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33], qualifiers = "mdpi")
+@Config(manifest = Config.NONE, qualifiers = "mdpi")
 class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
 
     @get:Rule

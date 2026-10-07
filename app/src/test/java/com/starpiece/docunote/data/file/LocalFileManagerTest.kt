@@ -48,7 +48,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * @see FileManager
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class LocalFileManagerTest : BaseTest() {
 
  private lateinit var realContext: Context

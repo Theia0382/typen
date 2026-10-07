@@ -290,6 +290,8 @@ class DecisionIdResidueSourceGateTest {
             "src/main/java/com/starpiece/docunote/domain/preferences/DefaultPageFlowAxisPolicy.kt",
             "src/test/java/com/starpiece/docunote/application/library/LatestValuePersisterTest.kt",
             "src/test/java/com/starpiece/docunote/data/library/ItemSidecarFilesTest.kt",
+            "src/test/java/com/starpiece/docunote/RobolectricSdkPinSourceGateTest.kt",
+            "src/test/java/com/starpiece/docunote/testing/KotlinSourceComments.kt",
         )
 
         private val STRING_LITERAL_REGEX = Regex("\"(?:[^\"\\\\]|\\\\.)*\"")

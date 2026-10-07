@@ -97,7 +97,7 @@ import org.robolectric.annotation.Config
  * @see DocumentShrinkReclampGuardTest
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class ContentWidthCenterAxisReclampGuardTest : BaseTest() {
 
     @get:Rule

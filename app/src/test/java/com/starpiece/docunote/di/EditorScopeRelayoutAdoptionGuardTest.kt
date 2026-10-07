@@ -147,7 +147,7 @@ import java.io.OutputStream
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33], qualifiers = "w1280dp-h1280dp-land-mdpi")
+@Config(qualifiers = "w1280dp-h1280dp-land-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class EditorScopeRelayoutAdoptionGuardTest : BaseTest() {
 

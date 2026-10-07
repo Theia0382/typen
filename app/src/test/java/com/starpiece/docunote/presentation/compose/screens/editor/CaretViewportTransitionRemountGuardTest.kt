@@ -152,7 +152,7 @@ private const val ISOLATION_PROBE_TAG = "caret_transition_isolation_probe_canvas
  * @see PageNavigationGuardHarness
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33], qualifiers = "w1280dp-h1280dp-land-mdpi")
+@Config(qualifiers = "w1280dp-h1280dp-land-mdpi")
 class CaretViewportTransitionRemountGuardTest : BaseTest() {
 
     @get:Rule

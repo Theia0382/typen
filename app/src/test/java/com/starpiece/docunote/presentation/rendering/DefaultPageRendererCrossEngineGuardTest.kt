@@ -43,7 +43,7 @@ import org.robolectric.annotation.Config
  * | XR-2 | 발산 자식의 첫 entry 가 EMPTY 로 스냅된 뒤 후속 문단의 Y == contentArea.top | 신설 규약 — pre-fix 에서도 실패하나(RED) 이 축이 겨냥하는 결함의 표현이 아니라 무관한 사유의 실패라 AC5 RED 증거로 청구하지 않음(XE-1 이 도메인층 증거 담당) |
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class DefaultPageRendererCrossEngineGuardTest : BaseTest() {
 
     private fun newEngine(breaker: ILineBreaker): LayoutEngineImpl = LayoutEngineImpl(

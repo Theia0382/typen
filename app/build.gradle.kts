@@ -59,6 +59,23 @@ android {
                 it.maxParallelForks = project.providers.gradleProperty("docunote.unitTest.maxParallelForks")
                     .map(String::toInt).getOrElse(4)
 
+                // 테스트 JVM 의 JDK — Robolectric 은 테스트 JVM 의 JDK 클래스를 바이트코드로 읽고
+                // 계측하므로, 어느 JDK 로 도느냐에 따라 하네스 호환이 갈린다. 그래서 daemon 이나 셸의
+                // JDK 를 따르지 않고 여기서 고정한다. 기본값의 정본은 이 줄이고, property 로 그 실행
+                // 하나만 다른 JDK 로 돌릴 수 있다(교차 확인 · 다음 JDK 전환 전 점검). 설치된 JDK 만
+                // 탐지하고 자동 내려받기는 두지 않는다 — 맞는 JDK 가 없으면 테스트 전에 빌드가 멈춘다.
+                val unitTestJdk = project.providers.gradleProperty("docunote.unitTest.jdk")
+                    .map(String::toInt).getOrElse(25)
+                it.javaLauncher.set(javaToolchains.launcherFor {
+                    languageVersion.set(JavaLanguageVersion.of(unitTestJdk))
+                })
+                // 그 실행의 테스트 JVM 을 로그에 남긴다 — 결과가 어느 JDK 로 돈 것인지의 증거다.
+                // 태스크 자신의 launcher 만 읽는다(configuration cache 직렬화 제약은 아래 gc 주석과 같다).
+                it.doFirst {
+                    val metadata = (this as Test).javaLauncher.get().metadata
+                    logger.lifecycle("단위 테스트 JVM: ${metadata.javaRuntimeVersion} (${metadata.installationPath})")
+                }
+
                 // Heap Dump 자동 생성 (OOM 발생 시)
                 it.jvmArgs(
                     "-XX:+HeapDumpOnOutOfMemoryError",
@@ -206,7 +223,7 @@ dependencies {
     androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
 
     // Robolectric (빠른 UI 테스트)
-    testImplementation("org.robolectric:robolectric:4.11.1")
+    testImplementation("org.robolectric:robolectric:4.17")
 
     // Assertion Libraries
     testImplementation("com.google.truth:truth:1.1.5")

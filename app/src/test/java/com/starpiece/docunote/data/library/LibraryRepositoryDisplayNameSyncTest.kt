@@ -72,7 +72,7 @@ import java.io.File
  * @see com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
 
  private lateinit var fileManager: LocalFileManager

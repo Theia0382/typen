@@ -52,7 +52,7 @@ import kotlin.math.abs
  * 변환은 서로 다른 진입점이라 **각자 독립 대조**한다(production 사슬 캡처와 상호 비교 금지).
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class PageOriginPlacementGuardTest : BaseTest() {
 
     private val dpi = CoordinateSystem.DEFAULT_DPI // 160f

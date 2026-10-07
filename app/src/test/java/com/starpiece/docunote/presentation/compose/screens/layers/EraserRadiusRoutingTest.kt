@@ -63,7 +63,7 @@ import org.robolectric.annotation.Config
  * | G3-3 | 지우개 크기 10 · 필압 반영 켬 · down 필압 0.5 → move 필압 1.0 | 지우기 반경 프레임 순서대로 152,400 · 254,000 EMU, 커서도 같은 목록 (프레임마다 그 프레임의 필압으로 다시 계산) |
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1000dp-h1600dp")
+@Config(manifest = Config.NONE, qualifiers = "w1000dp-h1600dp")
 class EraserRadiusRoutingTest : BaseTest() {
 
     @get:Rule

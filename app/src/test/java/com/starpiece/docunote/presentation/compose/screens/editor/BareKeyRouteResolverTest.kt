@@ -72,7 +72,7 @@ import org.robolectric.annotation.Config
  * 유지되므로, RED 는 정확히 ASCII 경로에서만 발현되어 한글 조합 회귀와 동형이다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class BareKeyRouteResolverTest : BaseTest() {
 
     /**

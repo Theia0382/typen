@@ -34,7 +34,7 @@ import org.robolectric.annotation.Config
  * (선례 [InsertTabSliderCommitTest]).
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h1280dp-land")
+@Config(manifest = Config.NONE, qualifiers = "w1280dp-h1280dp-land")
 class DrawTabColorMemoryWiringTest : BaseTest() {
 
     @get:Rule

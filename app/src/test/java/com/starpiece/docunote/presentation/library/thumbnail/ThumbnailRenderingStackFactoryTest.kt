@@ -27,14 +27,14 @@ import org.robolectric.annotation.Config
  * # Robolectric 환경
  *
  * - Robolectric `RobolectricTestRunner` 사용 — Android Context 필요 ([FontResolver] assets)
- * - `manifest = Config.NONE`, `sdk = 33` (DevContainer 환경 기준)
+ * - `manifest = Config.NONE`, SDK 는 전역 `robolectric.properties`
  * - 실제 [FontResolver] 사용 ([CanvasThumbnailGeneratorTest] 패턴 — assets 공유)
  *
  * @see ThumbnailRenderingStackFactory
  * @see com.starpiece.docunote.presentation.export.PdfRenderingStackFactoryTest
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class ThumbnailRenderingStackFactoryTest : BaseTest() {
 
     private lateinit var fontResolver: FontResolver

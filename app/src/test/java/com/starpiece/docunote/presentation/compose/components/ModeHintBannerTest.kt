@@ -21,7 +21,7 @@ import org.robolectric.annotation.Config
  * 문구 · 라벨 리터럴은 이 테스트의 지역 값이다 — 배너는 문자열을 해상하지 않고 호출자가 준 값을 그린다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class ModeHintBannerTest : BaseTest() {
 
     @get:Rule

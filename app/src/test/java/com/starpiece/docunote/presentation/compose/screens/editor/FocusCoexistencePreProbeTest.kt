@@ -68,7 +68,7 @@ import org.robolectric.annotation.Config
  * 확인한다(R8 ③ 폴백 불요).
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class FocusCoexistencePreProbeTest : BaseTest() {
 
     @get:Rule

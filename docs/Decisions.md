@@ -508,7 +508,7 @@ Spec 이 있는 모듈은 그 Spec 의 "관련 ADR" 절이 모듈별 결정 목�
 
 ### 테스트 체계
 
-9건 (주 8 · 보조 1)
+11건 (주 10 · 보조 1)
 
 | 번호 | 제목 | 상태 | 결정일 | 소속 |
 |---|---|---|---|---|
@@ -520,6 +520,8 @@ Spec 이 있는 모듈은 그 Spec 의 "관련 ADR" 절이 모듈별 결정 목�
 | [ADR-0176](/Decisions/ADR-0176-chrome디자인정합수단에서HTML디자인프리뷰채널폐지) | chrome 디자인 정합 수단에서 HTML 디자인 프리뷰 채널 폐지 | Accepted | 2026-10-01 | 주 |
 | [ADR-0180](/Decisions/ADR-0180-조합구간Replace축실InputConnection오라클의Robolectric단독배치) | 조합 구간 Replace 축 실 InputConnection 오라클의 Robolectric 단독 배치 | Accepted | 2026-10-02 | 주 |
 | [ADR-0186](/Decisions/ADR-0186-라인커버리지정기측정폐지와계측범위한정) | 라인 커버리지는 정기 측정하지 않는다 | Accepted · 부분 대체 → [ADR-0199](/Decisions/ADR-0199-ADR원장의프로젝트결정한정과작업절차결정분리) | 2026-10-04 | 주 |
+| [ADR-0205](/Decisions/ADR-0205-단위테스트JVM의빌드설정toolchain고정과property교차실행) | 단위 테스트 JVM 은 빌드 설정의 Java toolchain 으로 고정하고 property 로 한 실행만 다른 JDK 로 돌린다 | Accepted | 2026-10-07 | 주 |
+| [ADR-0206](/Decisions/ADR-0206-Robolectric하네스SDK의전역설정단일정본과사유동반개별고정) | Robolectric 하네스 SDK 는 전역 설정 하나가 정본이고 개별 고정은 사유를 단 허용 목록만 둔다 | Accepted | 2026-10-07 | 주 |
 | [ADR-0194](/Decisions/ADR-0194-composition범위코루틴결과의메인스레드반영규약) | composition 범위 코루틴 결과의 메인 스레드 반영 규약 | Accepted | 2026-10-06 | 보조 |
 
 ### 저장소 구성
@@ -740,6 +742,8 @@ Spec 이 있는 모듈은 그 Spec 의 "관련 ADR" 절이 모듈별 결정 목�
 | [ADR-0202](/Decisions/ADR-0202-커서추종과되돌림노출의양축최소이동) | 커서 추종 · 되돌림 노출의 양축 최소 이동 | Accepted | 2026-10-07 | 커서 추종 스크롤, Undo · Redo, 뷰포트 · 화면 배치 | 실질 대안 3(좌우만 양축 / 주축만 / 두 배열 양축) + 사용자 확정 결정 역전([ADR-0145](/Decisions/ADR-0145-폭이다른페이지의가로중심축정렬과페이지원점2D단일권위) 6항 · [ADR-0130](/Decisions/ADR-0130-UndoRedo프레임의뷰포트배치소유를커서추종에서되돌림노출로이전) 의 가로 위치 보존) |
 | [ADR-0203](/Decisions/ADR-0203-이미지원본바이트의문서값운반과도달성회수) | 이미지 원본 바이트의 문서 값 운반과 도달성 회수 | Accepted | 2026-10-07 | 문서 파일 · Library, 도형 · 이미지 조작, 아키텍처 · 기반 기술 | 실질 대안 3개(A 전역 저장소 + 보유자 참조 계수 / B 바이트를 이미지 element 에 싣고 도달성으로 회수 / C 소유 범위별 저장소 인스턴스) + 기각 2(디스크 이전 · 문서 값 수준 미디어 표) + 사용자 확정(게이트 ① D1 = B · C-1) + ADR-0139 1항 한 문장의 부분 대체 + 도메인 모델 · 직렬화 · 렌더 3매체 · 이미지 배치 · Library 를 가로지르는 구조이자 되돌리기 비쌈(element 생성 8곳 · 테스트 106곳 운반) + "왜 이미지 element 가 바이트를 들고 다니나 · 왜 바이트 저장소가 없나" 는 6개월 뒤 다시 물을 결정 |
 | [ADR-0204](/Decisions/ADR-0204-렌더파이프라인전역캐시무효화진입점의폐지) | 렌더 파이프라인 전역 캐시 무효화 진입점의 폐지 | Accepted | 2026-10-07 | 렌더링 층, 아키텍처 · 기반 기술 | 실질 대안 3개(A 이미지 표면만 정리 · 무효화 진입점은 예약 진입점으로 문면 실태화 / B 렌더 파이프라인 무효화 경로 전체 삭제 · 레이아웃 엔진 진입점 유지 / C B + 레이아웃 엔진 진입점 삭제) + 사용자 확정(게이트 ① D2 = B) + Rendering · Image · Layout(Paint 풀) 공개 표면을 함께 바꾸는 모듈 횡단 + "왜 렌더 파이프라인에 캐시 무효화 진입점이 없나 · 왜 비트맵 캐시를 비우는 API 가 없나" 는 6개월 뒤 다시 물을 결정 |
+| [ADR-0205](/Decisions/ADR-0205-단위테스트JVM의빌드설정toolchain고정과property교차실행) | 단위 테스트 JVM 은 빌드 설정의 Java toolchain 으로 고정하고 property 로 한 실행만 다른 JDK 로 돌린다 | Accepted | 2026-10-07 | 테스트 체계 | 실질 대안 4(고정 제거 / 절차 셸 고정 25 / Gradle Daemon JVM criteria 로 빌드 전체 고정 / 테스트 태스크 Java toolchain + property 교차 실행) + 사용자 확정(게이트 ① D1 = D) + 공개 빌드 설정의 프로젝트 결정 + "왜 daemon criteria 가 아니고 테스트 JVM 만인가" 6개월 뒤 질문 |
+| [ADR-0206](/Decisions/ADR-0206-Robolectric하네스SDK의전역설정단일정본과사유동반개별고정) | Robolectric 하네스 SDK 는 전역 설정 하나가 정본이고 개별 고정은 사유를 단 허용 목록만 둔다 | Accepted | 2026-10-07 | 테스트 체계 | 실질 대안 3(현행 33 · 34 혼재 유지 / 전역 34 단일화 / 전역 36 단일화 + `--add-opens`) + 사용자 확정(게이트 ① D2 = B) + Robolectric 테스트 전체에 걸친 횡단 규약 + "왜 targetSdk 36 이 아닌가" 6개월 뒤 질문 |
 
 ## 결번
 

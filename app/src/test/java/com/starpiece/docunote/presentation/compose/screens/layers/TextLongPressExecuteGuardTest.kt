@@ -85,7 +85,7 @@ import org.robolectric.annotation.Config
  * 재실행해 dispatch 0 회 RED 를 실측하고, 복원 후 GREEN 전환을 확인했다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1000dp-h1600dp")
+@Config(manifest = Config.NONE, qualifiers = "w1000dp-h1600dp")
 class TextLongPressExecuteGuardTest : BaseTest() {
 
     @get:Rule

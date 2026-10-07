@@ -82,7 +82,7 @@ import org.robolectric.annotation.Config
  * @see PageNavigationGuardHarness
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33], qualifiers = "mdpi")
+@Config(manifest = Config.NONE, qualifiers = "mdpi")
 class CaretFollowLatchGuardTest : BaseTest() {
 
     @get:Rule

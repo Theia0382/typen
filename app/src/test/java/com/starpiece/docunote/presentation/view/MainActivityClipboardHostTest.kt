@@ -32,7 +32,6 @@ import org.robolectric.shadows.ShadowToast
  * 완결되는 순수 결선이라 onCreate 미호출로 인한 결손이 없다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33])
 class MainActivityClipboardHostTest : BaseTest() {
 
     private fun newActivity(): MainActivity =
@@ -278,7 +277,7 @@ class MainActivityClipboardHostTest : BaseTest() {
     }
 
     // API 33(TIRAMISU) 미만은 시스템 자체 복사/잘라내기 확인 UI 가 없어 앱 Toast 로 대신
-    // 알린다 — 클래스 기본 @Config(sdk = [33]) 를 개별 override 해 그 분기를 실측한다.
+    // 알린다 — 전역 SDK(`robolectric.properties` — API 33 이상)를 개별 override 해 그 분기를 실측한다.
 
     @Test
     @Config(sdk = [32])

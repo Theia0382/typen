@@ -66,7 +66,7 @@ import org.robolectric.annotation.Config
  * (드롭다운 상호작용은 [LayoutTabPresetDropdownTest] 가 별도로 담당).
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h800dp-land")
+@Config(manifest = Config.NONE, qualifiers = "w1280dp-h800dp-land")
 class MarginFocusClaimIntegrationTest : BaseTest() {
 
     // T43(b) 의 Back 닫힘 leg 가 activity.onBackPressedDispatcher 에 닿아야 하므로

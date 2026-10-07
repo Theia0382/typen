@@ -128,7 +128,7 @@ import com.starpiece.docunote.testImageMedia
  * 점 관측이라 화면 전체의 시각 정합 최종 판정은 여전히 실기기 검증이 1차 근거다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CanvasThumbnailGeneratorTest : BaseTest() {
 

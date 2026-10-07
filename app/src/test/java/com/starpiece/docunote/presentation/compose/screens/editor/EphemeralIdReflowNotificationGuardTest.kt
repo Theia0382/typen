@@ -213,7 +213,7 @@ class EphemeralIdReflowNotificationGuardTest : BaseTest() {
         )
     }
 
-    @Config(manifest = Config.NONE, sdk = [33], qualifiers = "mdpi")
+    @Config(manifest = Config.NONE, qualifiers = "mdpi")
     @Test
     fun `InsertText(페이지 불변 reflow) 는 뷰포트 중앙 자식 id 를 안정시켜 추가 통지 0 이어야 한다`() {
         val s = setUpCenteredOnChild()
@@ -237,7 +237,7 @@ class EphemeralIdReflowNotificationGuardTest : BaseTest() {
         ).that(s.recordedPages).isEmpty()
     }
 
-    @Config(manifest = Config.NONE, sdk = [33], qualifiers = "mdpi")
+    @Config(manifest = Config.NONE, qualifiers = "mdpi")
     @Test
     fun `ApplyTextFormat(페이지 불변 reflow) 는 뷰포트 중앙 자식 id 를 안정시켜 추가 통지 0 이어야 한다`() {
         val s = setUpCenteredOnChild()
@@ -261,7 +261,7 @@ class EphemeralIdReflowNotificationGuardTest : BaseTest() {
         ).that(s.recordedPages).isEmpty()
     }
 
-    @Config(manifest = Config.NONE, sdk = [33], qualifiers = "mdpi")
+    @Config(manifest = Config.NONE, qualifiers = "mdpi")
     @Test
     fun `개행(InsertText 개행 경유, 페이지 불변 reflow) 은 뷰포트 중앙 자식 id 를 안정시켜 추가 통지 0 이어야 한다`() {
         val s = setUpCenteredOnChild()
@@ -305,7 +305,7 @@ class EphemeralIdReflowNotificationGuardTest : BaseTest() {
      * 길이가 불변인 reflow 아래 순번 재사용이 적용되면 요청 대상
      * id 가 reflow 후에도 존속해 점프가 정상 성립한다.
      */
-    @Config(manifest = Config.NONE, sdk = [33], qualifiers = "mdpi")
+    @Config(manifest = Config.NONE, qualifiers = "mdpi")
     @Test
     fun `T-P1 - 점프 요청 소비 전 페이지 불변 reflow 가 끼어들어도 점프가 성립해야 한다`() {
         val domainEngine = newDomainEngine()

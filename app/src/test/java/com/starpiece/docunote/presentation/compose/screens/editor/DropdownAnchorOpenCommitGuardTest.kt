@@ -31,7 +31,7 @@ import org.robolectric.annotation.Config
  * 노드여야 한다(중복 focus 부재).
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33], qualifiers = "w1280dp-h1280dp-land-mdpi")
+@Config(qualifiers = "w1280dp-h1280dp-land-mdpi")
 class DropdownAnchorOpenCommitGuardTest : BaseTest() {
 
     @get:Rule

@@ -78,7 +78,7 @@ import org.robolectric.util.ReflectionHelpers
  */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h800dp-land-mdpi")
+@Config(manifest = Config.NONE, qualifiers = "w1280dp-h800dp-land-mdpi")
 class PaletteModalWindowTest : BaseTest() {
 
     @get:Rule

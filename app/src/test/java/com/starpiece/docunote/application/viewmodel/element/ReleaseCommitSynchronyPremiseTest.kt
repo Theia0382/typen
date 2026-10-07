@@ -60,7 +60,7 @@ import org.robolectric.annotation.Config
  * @see ElementTransformController.finishTransform
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class ReleaseCommitSynchronyPremiseTest : BaseTest() {
 
     private lateinit var editorViewModel: EditorViewModel

@@ -36,7 +36,7 @@ import org.robolectric.annotation.Config
  * @see BackgroundRenderer
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class BackgroundRendererImplTest : BaseTest() {
 
     /**

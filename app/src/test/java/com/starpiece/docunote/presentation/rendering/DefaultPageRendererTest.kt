@@ -89,7 +89,7 @@ import com.starpiece.docunote.testImageMedia
  * @see PageRenderer
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class DefaultPageRendererTest : BaseTest() {
 
     private lateinit var layoutEngine: LayoutEngine

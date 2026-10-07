@@ -82,7 +82,7 @@ import org.robolectric.annotation.Config
  * pre-fix 에도 GREEN 인 비회귀 leg 다(오라클 자체를 바꾸지 않는다 — false RED 주장 금지).
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1000dp-h1600dp")
+@Config(manifest = Config.NONE, qualifiers = "w1000dp-h1600dp")
 class DrawPathBandExitGuardTest : BaseTest() {
 
     @get:Rule

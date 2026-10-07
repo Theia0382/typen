@@ -27,7 +27,7 @@ import org.robolectric.annotation.Config
  * - 글자 크기가 `null`(혼합)이면 크기 칸이 빈 칸, 값이 있으면 "N pt"
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h1280dp-land")
+@Config(manifest = Config.NONE, qualifiers = "w1280dp-h1280dp-land")
 class HomeTabFormatToggleTest : BaseTest() {
 
     @get:Rule

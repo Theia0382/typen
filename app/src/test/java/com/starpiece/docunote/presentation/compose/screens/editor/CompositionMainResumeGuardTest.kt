@@ -88,7 +88,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * 가짜는 실 저장소처럼 목록 흐름 값을 IO 스레드에서 바꾼다 — 탐침은 진입이 끝난 뒤 켜므로 지연이 필요 없다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33], qualifiers = "w1280dp-h1280dp-land-mdpi")
+@Config(qualifiers = "w1280dp-h1280dp-land-mdpi")
 class CompositionMainResumeGuardTest : BaseTest() {
 
     @get:Rule

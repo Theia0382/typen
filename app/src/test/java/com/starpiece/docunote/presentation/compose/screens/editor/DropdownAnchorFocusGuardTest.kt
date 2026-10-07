@@ -37,7 +37,7 @@ import org.robolectric.annotation.Config
  * 실측)를 대체·반전한다 — 이 파일이 그 대체 지점이다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class DropdownAnchorFocusGuardTest : BaseTest() {
 
     @get:Rule

@@ -51,7 +51,7 @@ import org.robolectric.annotation.Config
  * 않음을 함께 봉인한다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33], qualifiers = "w1280dp-h1280dp-land-mdpi")
+@Config(qualifiers = "w1280dp-h1280dp-land-mdpi")
 class ImeSessionColorSurfaceGuardTest : BaseTest() {
 
     @get:Rule

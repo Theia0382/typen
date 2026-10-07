@@ -69,7 +69,7 @@ import com.starpiece.docunote.testImageMedia
  * 환산은 Float 곱이라 원점은 0.01 px 허용 오차로 잰다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class EditorCanvasImagePlacementWiringTest : BaseTest() {
 
     @get:Rule

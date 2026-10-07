@@ -34,7 +34,7 @@ import java.io.File
  * (`{itemId}.dnote.pageflow`) · payload 는 제품 상수를 쓰지 않는 리터럴이다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33], qualifiers = "w1280dp-h1280dp-land-mdpi")
+@Config(qualifiers = "w1280dp-h1280dp-land-mdpi")
 class EditorPageFlowAxisHostGuardTest : BaseTest() {
 
     @get:Rule

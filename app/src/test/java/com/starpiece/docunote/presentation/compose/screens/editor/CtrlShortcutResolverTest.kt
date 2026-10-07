@@ -81,7 +81,7 @@ import org.robolectric.annotation.Config
  * | **CS-31** | held Ctrl+A (isRepeat=true) | [CtrlShortcutAction.Consume] (hold 당 단일 실행) |
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class CtrlShortcutResolverTest : BaseTest() {
 
     /** CS-1: Ctrl+Z (transform 비활성) → Undo. */

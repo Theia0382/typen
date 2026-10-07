@@ -40,7 +40,7 @@ import org.robolectric.annotation.Config
  * 좁게 절삭해 폭 오라클(`palettePopup-content`)이 거짓 실패를 낼 수 있다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h800dp-land")
+@Config(manifest = Config.NONE, qualifiers = "w1280dp-h800dp-land")
 class ColorPaletteRecentRowTest : BaseTest() {
 
     @get:Rule

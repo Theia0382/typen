@@ -76,7 +76,7 @@ import org.robolectric.annotation.Config
  * 높이(px)는 약 595px 이므로 y≈800px 주입은 page1 band 에 사상된다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1000dp-h1600dp")
+@Config(manifest = Config.NONE, qualifiers = "w1000dp-h1600dp")
 class ElementCreationAttributionTest : BaseTest() {
 
     @get:Rule

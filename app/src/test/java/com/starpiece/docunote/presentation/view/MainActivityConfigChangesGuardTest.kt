@@ -9,7 +9,6 @@ import com.starpiece.docunote.BaseTest
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 /**
  * [MainActivity] 의 매니페스트 `configChanges` 선언이 시스템에 파싱된 결과를 검증한다.
@@ -22,9 +21,7 @@ import org.robolectric.annotation.Config
  * 여집합 pin(CC-7)은 그 두 비트를 허용 마스크에 넣는다.
  */
 @RunWith(RobolectricTestRunner::class)
-// sdk pin 33: Robolectric 4.11.1 지원 상한 아래 관행 pin(전역 기본 34 를 의도적으로 덮는다).
-// 매니페스트 targetSdk 는 무변경이라 MCC|MNC OR 규칙(targetSdk >= 26)에 영향 없음.
-@Config(sdk = [33])
+// 매니페스트 targetSdk 는 26 이상이라 MCC|MNC OR 규칙(targetSdk >= 26)이 성립한다.
 class MainActivityConfigChangesGuardTest : BaseTest() {
 
     private companion object {

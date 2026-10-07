@@ -106,12 +106,12 @@ import org.robolectric.annotation.Config
  *
  * # 테스트 환경
  *
- * `RobolectricTestRunner` + `@Config(manifest = Config.NONE, sdk = [33],
+ * `RobolectricTestRunner` + `@Config(manifest = Config.NONE,
  * qualifiers = "w1280dp-h800dp-land")` — 형제 규약(`InsertTabSliderCommitTest.kt:62-67`) 동형.
  * [LayoutTab]/[ToolbarPanel] 을 240dp 툴바 폭으로 단독 호스팅한다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h800dp-land")
+@Config(manifest = Config.NONE, qualifiers = "w1280dp-h800dp-land")
 class LayoutTabPresetDropdownTest : BaseTest() {
 
     @get:Rule

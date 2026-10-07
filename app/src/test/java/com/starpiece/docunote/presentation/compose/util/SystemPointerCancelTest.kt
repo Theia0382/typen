@@ -36,7 +36,7 @@ import org.robolectric.annotation.Config
  * 쓰므로, 그 가드들보다 먼저 주입 경로를 확정한다. 대조로 `up()` 은 거짓, 두 포인터 중 하나만 떼면 거짓이다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class SystemPointerCancelTest : BaseTest() {
 
     @get:Rule

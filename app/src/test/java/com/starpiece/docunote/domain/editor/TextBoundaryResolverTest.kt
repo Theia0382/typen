@@ -9,7 +9,8 @@ import org.junit.Test
  *
  * `wordRangeAt` 은 CJK 표의문자(한자·가나)의 사전 분절이 기기 편차 대상이라 오라클 밖이다 —
  * 라틴 단어, 한글 어절, 공백, ASCII/전각 구두점으로 한정한다. `sentenceRangeAt` 리터럴은
- * JDK 21 `RuleBasedBreakIterator` 프로브 실측값이다(Android ICU 는 다를 수 있음 — 실기기 Q).
+ * JDK `RuleBasedBreakIterator` 프로브 실측값이다 — JDK 21 · 25 에서 같은 값이다(Android ICU 는
+ * 다를 수 있음 — 실기기 Q).
  */
 class TextBoundaryResolverTest {
 

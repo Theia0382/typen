@@ -39,7 +39,7 @@ import org.robolectric.shadows.ShadowWindowManagerImpl
  * @see TextContextMenuPopupFlagsGuardTest 텍스트 호출 경로의 동형 가드 (문서화 단언 포함)
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33], qualifiers = "w1280dp-h1280dp-land-mdpi")
+@Config(qualifiers = "w1280dp-h1280dp-land-mdpi")
 class SelectedElementContextMenuPopupFlagsGuardTest : BaseTest() {
 
     @get:Rule

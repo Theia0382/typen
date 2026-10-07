@@ -32,12 +32,12 @@ import org.robolectric.annotation.Config
  *
  * # 환경
  *
- * Robolectric `RobolectricTestRunner` + `@Config(sdk = [33])`. Theme: [DocunoteTheme].
+ * Robolectric `RobolectricTestRunner` + 전역 SDK(`robolectric.properties`). Theme: [DocunoteTheme].
  *
  * @see RenameDialog
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class RenameDialogTest : BaseTest() {
 
     @get:Rule

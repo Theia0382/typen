@@ -66,7 +66,7 @@ import org.junit.runner.RunWith
  * 가 실패했다(`Verification failed: call 1 of 1: ... was not called`) — 실측 후 결선을 복원했다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h1280dp-mdpi")
+@Config(manifest = Config.NONE, qualifiers = "w1280dp-h1280dp-mdpi")
 class TextMultiTapRoutingTest : BaseTest() {
 
     @get:Rule

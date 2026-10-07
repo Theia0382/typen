@@ -73,7 +73,7 @@ import org.robolectric.annotation.GraphicsMode
  * 글리프 래스터 차이를 피하려고 텍스트 없이 도형 · 용지 화소만 단언한다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class DocumentColorSnapshotCaptureTest : BaseTest() {
 

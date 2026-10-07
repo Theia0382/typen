@@ -62,7 +62,7 @@ import org.robolectric.shadows.ShadowWindowManagerImpl
  * @see SelectedElementContextMenuPopupPlumbingProbeTest 경로 B 관측 규약의 출처
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33], qualifiers = "w1280dp-h1280dp-land-mdpi")
+@Config(qualifiers = "w1280dp-h1280dp-land-mdpi")
 class TextContextMenuPopupFlagsGuardTest : BaseTest() {
 
     @get:Rule

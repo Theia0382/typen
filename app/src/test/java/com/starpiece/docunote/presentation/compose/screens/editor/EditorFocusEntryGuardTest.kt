@@ -50,7 +50,7 @@ import org.robolectric.util.ReflectionHelpers
  *   시계가 멈춰 재획득 effect 가 돌지 않으므로 조회가 동기 배정 결과를 그대로 본다
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33], qualifiers = "w1280dp-h1280dp-land-mdpi")
+@Config(qualifiers = "w1280dp-h1280dp-land-mdpi")
 class EditorFocusEntryGuardTest : BaseTest() {
 
     @get:Rule

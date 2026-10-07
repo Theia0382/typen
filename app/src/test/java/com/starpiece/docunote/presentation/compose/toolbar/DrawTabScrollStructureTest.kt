@@ -35,7 +35,7 @@ import kotlin.math.abs
  * 자체의 동작은 Compose foundation 이 보증하므로 재검증 대상이 아니다).
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h1280dp-land")
+@Config(manifest = Config.NONE, qualifiers = "w1280dp-h1280dp-land")
 class DrawTabScrollStructureTest : BaseTest() {
 
     @get:Rule

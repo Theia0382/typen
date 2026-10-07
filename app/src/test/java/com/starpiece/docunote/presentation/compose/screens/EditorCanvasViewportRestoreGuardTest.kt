@@ -66,7 +66,7 @@ import org.robolectric.shadows.ShadowLog
  * graphicsLayer 변환이 선형이라 정확한 화면 위치가 나온다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class EditorCanvasViewportRestoreGuardTest : BaseTest() {
 
     @get:Rule
@@ -389,7 +389,7 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
     // 표시 밀도 무관 — EMU 앵커라 density 가 바뀌어도 같은 배치
     // ============================================================
 
-    @Config(manifest = Config.NONE, sdk = [33], qualifiers = "xhdpi")
+    @Config(manifest = Config.NONE, qualifiers = "xhdpi")
     @Test
     fun `표시 밀도가 바뀌어도 EMU 앵커는 같은 배치로 수렴한다`() {
         val document = buildF5Document()

@@ -23,7 +23,6 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 /**
  * [PaintPool] 단위 테스트 (  갱신).
@@ -43,7 +42,6 @@ import org.robolectric.annotation.Config
  * @see PaintPool.ITALIC_SKEW_X  신규 상수
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33])
 class PaintPoolTest : BaseTest() {
 
     private lateinit var paintPool: PaintPool

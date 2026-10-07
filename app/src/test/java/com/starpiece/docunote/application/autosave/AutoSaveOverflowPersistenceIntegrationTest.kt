@@ -75,7 +75,7 @@ import java.io.File
  *   형태가 달라 false-green 을 재생산한다).
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class AutoSaveOverflowPersistenceIntegrationTest : BaseTest() {
 
     private lateinit var fileManager: LocalFileManager

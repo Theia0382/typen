@@ -23,7 +23,6 @@ import org.koin.core.context.stopKoin
 import org.koin.core.qualifier.named
 import org.koin.dsl.module
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.io.File
 
 /**
@@ -37,7 +36,6 @@ import java.io.File
  * [stopKoin] · [startKoin] 을 두 번 실행해 "세대" 를 재현한다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33])
 class RecentColorDataModuleWiringTest : BaseTest() {
 
     private fun bootWithApplicationScope(scope: CoroutineScope) {

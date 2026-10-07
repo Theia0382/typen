@@ -46,7 +46,7 @@ import org.robolectric.annotation.Config
  * 없는 같은 절차를 대조로 둔다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class RenameDialogPasteEchoGuardTest : BaseTest() {
 
     @get:Rule

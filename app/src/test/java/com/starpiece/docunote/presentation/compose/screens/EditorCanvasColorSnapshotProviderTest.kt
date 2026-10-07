@@ -77,7 +77,7 @@ import org.robolectric.annotation.GraphicsMode
  * (화소는 `DocumentColorSnapshotCaptureTest` 가 실 렌더 스택으로 잰다).
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class EditorCanvasColorSnapshotProviderTest : BaseTest() {
 

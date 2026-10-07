@@ -102,7 +102,7 @@ import org.robolectric.annotation.Config
  * 테스트는 재획득 결선의 **존재 + 초기 focus 회복**(I-1b)과 재요청 idempotency(I-3)를 봉인한다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class EditorImeFocusOwnershipTest : BaseTest() {
 
     @get:Rule

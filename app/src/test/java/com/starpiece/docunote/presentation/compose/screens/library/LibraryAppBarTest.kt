@@ -26,7 +26,7 @@ import org.robolectric.annotation.Config
  *
  * # 테스트 환경
  *
- * Robolectric `RobolectricTestRunner` + `@Config(sdk = [33])` + Theme [DocunoteTheme]
+ * Robolectric `RobolectricTestRunner` + 전역 SDK(`robolectric.properties`) + Theme [DocunoteTheme]
  * (기존 패턴 계승).
  *
  * # ContentDescription 정책
@@ -37,7 +37,7 @@ import org.robolectric.annotation.Config
  * @see LibraryAppBar
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class LibraryAppBarTest : BaseTest() {
 
     @get:Rule

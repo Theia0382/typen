@@ -61,7 +61,7 @@ import java.io.File
  * 미기록" 가드의 대상이다 — fake 로는 관측되지 않는 축이라 본 클래스가 담당한다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class AutoSaveControllerMarkerFileFailureStoreTest : BaseTest() {
 
     private val itemId = "item-marker-integration"

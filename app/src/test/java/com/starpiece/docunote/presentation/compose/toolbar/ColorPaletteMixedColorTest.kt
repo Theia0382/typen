@@ -33,7 +33,7 @@ import org.robolectric.annotation.Config
  * 기대값은 사람이 적은 리터럴이다(색 hex 태그 · HEX 문자열).
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h800dp-land")
+@Config(manifest = Config.NONE, qualifiers = "w1280dp-h800dp-land")
 class ColorPaletteMixedColorTest : BaseTest() {
 
     @get:Rule

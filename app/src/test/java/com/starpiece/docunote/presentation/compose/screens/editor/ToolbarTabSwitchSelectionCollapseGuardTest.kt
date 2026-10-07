@@ -44,7 +44,7 @@ import org.robolectric.annotation.Config
  * 선택을 세운 뒤 "홈" 을 재클릭해도 선택이 유지돼야 한다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33], qualifiers = "w1280dp-h1280dp-land-mdpi")
+@Config(qualifiers = "w1280dp-h1280dp-land-mdpi")
 class ToolbarTabSwitchSelectionCollapseGuardTest : BaseTest() {
 
     @get:Rule

@@ -33,7 +33,7 @@ import org.robolectric.annotation.Config
  * `waitForIdle()` 은 Compose 프레임 유휴만 보고 DataStore 의 IO 코루틴 완료를 기다리지 않는다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33], qualifiers = "w1280dp-h1280dp-land-mdpi")
+@Config(qualifiers = "w1280dp-h1280dp-land-mdpi")
 class RecentColorEndToEndGuardTest : BaseTest() {
 
     @get:Rule

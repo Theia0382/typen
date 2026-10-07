@@ -37,7 +37,7 @@ import org.robolectric.annotation.Config
  * 좌표는 조상 클립을 적용하지 않는 위치로 읽는다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h800dp-land")
+@Config(manifest = Config.NONE, qualifiers = "w1280dp-h800dp-land")
 class OutlinedStateTextFieldGeometryTest : BaseTest() {
 
     @get:Rule

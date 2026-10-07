@@ -113,7 +113,7 @@ import org.robolectric.annotation.Config
  * @see com.starpiece.docunote.presentation.compose.screens.layers.SelectionHandleDragAdapterTest
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h1280dp-mdpi")
+@Config(manifest = Config.NONE, qualifiers = "w1280dp-h1280dp-mdpi")
 class TextSelectionEdgeScrollGuardTest : BaseTest() {
 
     @get:Rule

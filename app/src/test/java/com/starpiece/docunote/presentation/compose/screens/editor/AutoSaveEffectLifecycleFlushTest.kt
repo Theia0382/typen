@@ -60,7 +60,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * 부르는가** 만 본다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class AutoSaveEffectLifecycleFlushTest : BaseTest() {
 
     @get:Rule

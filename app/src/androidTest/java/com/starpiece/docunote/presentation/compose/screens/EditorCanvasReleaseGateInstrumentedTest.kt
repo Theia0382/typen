@@ -99,7 +99,7 @@ import com.starpiece.docunote.testing.testImageMedia
  *    반영한다. 기록형 구현의 초기값은 `null`(미기록 sentinel)이며, 판정 전에 non-null 을
  *    확인해 draw 가 한 번도 안 돈 상태의 "빈 집합 통과"를 차단한다.
  * 8. **호스팅 매체** — 본 가드는 androidTest 로만 둔다. 이 저장소의 Robolectric Compose 구성
- *    (`Config(manifest = Config.NONE, sdk = [33])`)에서는 `Canvas` draw 람다가 `waitForIdle()`
+ *    (`Config(manifest = Config.NONE)`, SDK 는 전역 `robolectric.properties`)에서는 `Canvas` draw 람다가 `waitForIdle()`
  *    로도 `captureToImage()` 로도 실행되지 않는다 — `CursorLayerBlinkRecompositionGuardTest`
  *    클래스 KDoc 이 GraphicsMode LEGACY · NATIVE 두 모드에서 실측한 사실이다. 그 위에서는 기록이
  *    항상 비어 판정 자체가 vacuous 해진다.
