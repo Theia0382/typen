@@ -1136,29 +1136,13 @@ Stroke / Shape / Image 는 서식 조합의 카디널리티가 낮아 인스턴�
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache`
 
-`ImageElement.referenceKey` 로 디코딩된 Bitmap 을 캐시하는 `ImageBitmapCache` (무인자 생성자). element 미디어의 원본 바이트를 디코딩하는 비용을 element 그릴 때마다 반복 발생하지 않도록 합니다.
+`ImageElement.referenceKey` 로 디코딩된 Bitmap 을 캐시하는 `ImageBitmapCache` (무인자 생성자). element 미디어의 원본 바이트를 디코딩하는 비용을 element 그릴 때마다 반복 발생하지 않도록 합니다. 렌더러는 `get(element.media)` 로 비트맵을 얻고(§5.4), 실패하면 null 을 받습니다.
 
-**바이트 예산 LRU** (항목 수가 아니라 Bitmap 실제 바이트 크기 기준):
-
-| 항목 | 값 |
-|------|-----|
-| 최대 크기 | `MAX_CACHE_SIZE_BYTES` = 50MB (`app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:MAX_CACHE_SIZE_BYTES`) |
-| `sizeOf` | `bitmap.allocationByteCount` (`app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:sizeOf`) — 항목별 실 바이트, 고정 항목 수 아님 |
-| 키 | `referenceKey: String` |
-| 값 | 비트맵 + 그 비트맵을 디코딩한 원본 바이트의 약한 참조 |
-
-**바이트는 element 의 미디어에서**: `get(media: ImageMedia)` 는 항목이 있고 그 원본 바이트가 `media.bytes` 와 같은 인스턴스일 때 hit 로 즉시 반환하고, 아니면(miss · 원본이 다른 항목) `media.bytes` 를 스트림으로 디코딩해 저장합니다. 원본 정체성 확인은 참조 키가 문서 사이에서 유일하지 않을 때(같은 키에 다른 바이트를 실은 외부 파일) 다른 문서의 비트맵이 섞이지 않게 하며, 약한 참조라 캐시가 원본 바이트를 붙들지 않습니다 — 정본은 [Image Spec](/Specs/image/docunote-image-spec) §5.3.
+**정본**: 공개 표면 · 바이트 예산 LRU(상한 50MB, 크기 기준 `allocationByteCount`) · `get` 알고리즘 · 원본 정체성 확인 · 항목이 밀려나고 교체되는 경로는 [Image Spec](/Specs/image/docunote-image-spec) §5.3 이 정본입니다. 이 절은 렌더 캐시로서의 자리만 적습니다.
 
 **디스크 cache**: 본 cache 는 메모리 LRU 만. 디스크 cache 는 .dnote `media/` 자체 (디스크 cache 별도 운용 안 함).
 
-**수명**: 비우는 공개 API 는 없습니다. 항목이 밀려나고 교체되는 경로는 [Image Spec](/Specs/image/docunote-image-spec) §5.3 이, 인스턴스 수명은 §9 머리가 적습니다.
-
-```kotlin
-class ImageBitmapCache {
-    fun get(media: ImageMedia): Bitmap?
-    fun getCacheStatistics(): Map<String, Any>
-}
-```
+**수명**: 비우는 공개 API 는 없습니다. 인스턴스 수명은 §9 머리가 적습니다.
 
 ### 9.4 Baseline 캐시 (LayoutEngine 위임) [계약]
 
