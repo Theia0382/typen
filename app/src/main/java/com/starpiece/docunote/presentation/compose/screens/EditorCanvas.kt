@@ -1049,8 +1049,9 @@ fun EditorCanvas(
     //   userHasTransformed 는 읽기만 한다 — 중심축 보존 보정(ContentWidthReclampDecision)의 게이트다.
     //   CenterTrigger/shouldCenter 는 재사용 불가(주축 기하 미보유 + !userHasTransformed 게이트) →
     //   별도 키 effect 로 분리한다(clamp 는 매 발화 무조건, 중심축 보정만 술어로 가른다).
-    //   키 변화로 재시작하는 뷰포트 writer effect 중 첫 선언 — 아래 페이지 점프·추종·되돌림 노출
-    //   effect 는 이 effect 가 먼저 commit 한 변환을 fresh read 하는 순서를 전제한다. 위의
+    //   키 변화로 재시작하는 뷰포트 writer effect 중 방향 전환 writer(바로 위) 다음 선언 — 전환으로 누적
+    //   치수 · 적용 축이 바뀌어 재발화하면 전환 결과를 입력으로 받고(clamp 항등), 아래 페이지 점프·추종·
+    //   되돌림 노출 effect 는 이 effect 가 먼저 commit 한 변환을 fresh read 하는 순서를 전제한다. 위의
     //   초기 center 수집 effect(`LaunchedEffect(Unit)` 의 `CenterTrigger` 수집)는 앞에 선언되지만
     //   이 순서 밖이다.
     LaunchedEffect(cumulativeContentHeightPx, cumulativeContentWidthPx, viewportSize, appliedAxis) {

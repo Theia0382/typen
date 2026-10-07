@@ -232,7 +232,7 @@ private const val TAG = "EditorInputLayer"
  *   종류 무관). default `{ false }` = 배치 입력 0.
  * @param onPlacementGhost 배치 고스트 갱신 콜백 — (고스트 페이지, 그 페이지 기준 page-local 중심점).
  *   누르기가 페이지 사각형 안에서 시작한 gesture 에서만 호출된다(밖 누르기는 그 gesture 전체 무시).
- *   끌기 중 포인터가 문서 위·아래 밖이면 가까운 끝 페이지와 그 페이지 기준 무절단 점(음수 Y 등)을
+ *   끌기 중 포인터가 문서 주축 범위 밖이면 가까운 끝 페이지와 그 페이지 기준 무절단 점(음수 좌표 등)을
  *   넘긴다. default 무동작.
  * @param onPlacementGhostClear 배치 고스트만 거두는 콜백(배치 모드 유지) — 두 번째 손가락 승격·입력
  *   취소·펌프 코루틴 취소 시. default `{}`.
@@ -954,10 +954,10 @@ internal fun textMultiTapUnit(count: Int): TextSelectionUnit = when (count) {
  *    를 호출한다. owner page 밖(cross-band · 문서 위/아래 밖 / 수평 page-out)으로 돌출한 핸들도
  *    포착한다. 핸들이 잡히면 [HitTarget.Element] (grabbedHandle non-null). shape → image 순서
  *    무영향(전역 단일 선택).
- * 2. content-pixel → page-local EMU 변환. miss(어느 page 도 hit X — 문서 위 · 아래 밖) → [HitTarget.Empty].
+ * 2. content-pixel → page-local EMU 변환. miss(어느 page 도 hit X — 문서 주축 범위 밖) → [HitTarget.Empty].
  * 3. self-body 판정 — 선택된 element 의 재-grab body([resolveSelfBody], handle 과 동일한 owner-local
  *    unclamped 사상). hit → [HitTarget.Element] (grabbedHandle null). page 를 넘어선 돌출부(세로·
- *    수평)도 실 기하 안이면 재-grab 된다. 단 문서 위 · 아래 밖 down 은 step2 에서 이미 Empty 라 본체는
+ *    수평)도 실 기하 안이면 재-grab 된다. 단 문서 주축 범위 밖 down 은 step2 에서 이미 Empty 라 본체는
  *    잡히지 않는다 — 문서 밖으로 돌출한 선택 element 는 핸들(step1)만 잡힌다.
  * 4. first-select body 판정 — 미선택 element 첫 tap. [ElementControllerSet.resolve] 의 hit
  *    (단, select 람다 미실행)을 먼저 구하고, hit 을 찾은 경우에 한해 페이지 사각형 안
@@ -1209,7 +1209,7 @@ private fun resolveSelectionHandle(
  * 오차 0 로 정합한다.
  *
  * 선택 element 가 없거나([selectedId] null) owner page 미발견(사상 null)이면 null 을 반환한다. down 이
- * 문서 위 · 아래 밖이어도 owner 기준 좌표를 낸다.
+ * 문서 주축 범위 밖이어도 owner 기준 좌표를 낸다.
  *
  * @param controller owner 식별원([ephemeralOwnerPageId])을 제공하는 선택 SSoT controller (shape 또는 image).
  * @param documentProvider 좌표 사상 대상을 제공하는 lambda. 호출 시점 평가 — leaf 인자
@@ -1318,16 +1318,16 @@ private fun resolveSelfHandle(
  * page-local 절대 EMU — [ElementTransformController.containsBody] 전제)가 항상 같은 원점을
  * 공유한다 — page-keyed lookup 은 수행하지 않는다.
  *
- * **정의역**: 선택 element 가 owner page 위 · 아래로 돌출한 부분(문서 안의 다른 band 에서도 발화 —
- * 세로. 문서 위 · 아래 밖 부분은 [resolveHit] step2 가 먼저 Empty 라 닿지 않는다)뿐 아니라, owner
- * page 폭 좌우로 돌출한 부분(같은 band 라도 발화 — 수평. page-local 변환의 X clamp 로 band-local
+ * **정의역**: 선택 element 가 owner page 의 주축 방향으로 돌출한 부분(문서 안의 다른 band 에서도 발화 —
+ * 상하 모드는 위 · 아래. 문서 주축 범위 밖 부분은 [resolveHit] step2 가 먼저 Empty 라 닿지 않는다)뿐 아니라,
+ * owner page 의 교차축 방향으로 돌출한 부분(같은 band 라도 발화 — 상하 모드는 좌우. page-local 변환의 교차축 clamp 로 band-local
  * 판정은 그 구간에서 절단되지만 owner-local 은 절단되지 않는다)까지 실
  * 기하 안이면 hit 한다. **선택된 element 에 한정**한다 — 미선택 element 의 첫 body-tap
  * 선택(first-select)은 이 함수를 경유하지 않고 [resolveHit] step4 의 page-keyed
  * [ElementControllerSet.resolve] 로 처리된다.
  *
  * [resolveSelfOwnerLocal] 이 null(owner page 미발견)이면 즉시 null 을 반환한다 — production 에서는
- * 도달 불가한 방어 분기다. 본체 판정은 [resolveHit] step2(페이지 hit) 뒤에 있으므로 문서 위 · 아래 밖
+ * 도달 불가한 방어 분기다. 본체 판정은 [resolveHit] step2(페이지 hit) 뒤에 있으므로 문서 주축 범위 밖
  * down 은 여기에 닿지 않는다(step2 가 Empty) — 문서 밖으로 돌출한 선택 element 는 핸들만 잡히고 본체는
  * 잡히지 않는다.
  *
@@ -1622,7 +1622,7 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
  *      gesture 로 시작한다.
  *    - **drag** → [InputCoordinateResolver.contentPixelToOwnerPageLocalEMU](owner=firstHit.pageId)
  *      로 매 프레임 owner-local 로 사상해 절단 없이 continueLiveStroke 한다 — page 밖(음수 포함)
- *      좌표도 그대로 누적된다 — 문서 위 · 아래 밖 프레임도 같다(보이지 않는 구간의 점도 누적해 밖으로
+ *      좌표도 그대로 누적된다 — 문서 주축 범위 밖 프레임도 같다(보이지 않는 구간의 점도 누적해 밖으로
  *      나갔다 들어온 획 모양이 남는다). null(owner page 미발견)인 프레임만 건너뛴다. 표시(렌더
  *      clip)는 committed·프리뷰 모두 owner page 사각형으로 잘린다([InkPreviewLayer] clip).
  *    - **up** → [HandwritingViewModel.endLiveStroke] dispatch (penConfig.penType / color /
@@ -1898,7 +1898,7 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
                     )
                 )
             }
-            // null (owner page 미발견) 인 프레임만 누적 skip — 문서 위 · 아래 밖 프레임도 owner 기준 좌표로
+            // null (owner page 미발견) 인 프레임만 누적 skip — 문서 주축 범위 밖 프레임도 owner 기준 좌표로
             //   누적된다(보이지 않는 구간도 획 모양을 잃지 않는다).
             change.consume()
         }
@@ -2537,7 +2537,7 @@ internal fun isPageLocalOutsideSpan(localEmu: Long, spanEmu: Long): Boolean =
  *    - **drag** → [InputCoordinateResolver.contentPixelToOwnerPageLocalEMU](owner=firstHit.pageId)
  *      로 owner-local 무clamp 사상 뒤 owner page 사각형(`ownerPageRectEmu`)으로 축별
  *      `clampTo` — 이탈한 축만 경계에 고정되고 다른 축은 포인터를 그대로 따른다(in-band 는
- *      항등). [ShapeViewModel.updateDrawing] dispatch. 문서 위 · 아래 밖 프레임도 같은 축별 clamp —
+ *      항등). [ShapeViewModel.updateDrawing] dispatch. 문서 주축 범위 밖 프레임도 같은 축별 clamp —
  *      벗어난 축만 경계에 고정되고 다른 축은 따른다. null(owner page 미발견)인 프레임만 frame skip.
  *    - **up** → [ShapeViewModel.commitShape] dispatch (인자 없음 — target 은 각인된
  *      ownerPageId 만을 소비) + change.consume() + return. ShapeViewModel 본문이 최소 도형 크기
@@ -2725,7 +2725,7 @@ private suspend fun AwaitPointerEventScope.runShapePath(
             if (ownerLocal != null && ownerRect != null) {
                 shapeViewModel.updateDrawing(ownerLocal.clampTo(ownerRect))
             }
-            // null (owner page 미발견) 인 프레임만 frame skip. 문서 위 · 아래 밖 프레임도 위 축별 clamp 를
+            // null (owner page 미발견) 인 프레임만 frame skip. 문서 주축 범위 밖 프레임도 위 축별 clamp 를
             //   거친다 — 벗어난 축만 경계에 머물고 다른 축은 포인터를 따른다.
             change.consume()
         }
@@ -3604,7 +3604,7 @@ internal fun executeElementGrab(
     session.previousHit = grabGlobal
     // 페이지 전환 판정 기준 seed — grab 지점이 놓인 band. owner 밖 band 에서 다시 잡은 선택
     // element(돌출부 재-grab)는 owner 가 아니라 이 band 가 기준이라, 포인터가 경계를 넘기 전에는
-    // 페이지가 바뀌지 않는다. 문서 위 · 아래 밖으로 돌출한 핸들을 잡았으면 가까운 끝 페이지가 seed 다.
+    // 페이지가 바뀌지 않는다. 문서 주축 범위 밖으로 돌출한 핸들을 잡았으면 가까운 끝 페이지가 seed 다.
     session.pointerBandPageId = pointerBandOf(grabGlobal, documentProvider, inputCoordinateResolver, dpi)
     controller.beginTransform()
     // rotation center (owner-local anchor) → content-global : grab base 의 라이브 owner pageId 재사용.
@@ -3693,8 +3693,8 @@ internal fun executeElementContextMenu(
  * CROPPING 중 본체 drag(`grabbedHandle == null`)는 move 분기 앞에서 no-op 로 봉쇄한다 — move 로
  * 새면 mode 가 CROPPING→MOVING 으로 뒤집혀 crop 세션이 오염되기 때문이다.
  *
- * 포인터가 문서 위 · 아래 밖이어도 연속 좌표를 산식에 넘긴다 — 페이지 변의 벽은 산식이 적용해 닿은 축만
- * 멈추고 다른 축은 손가락을 따른다(좌우 벽과 같은 규칙). 변환 결과가 null(빈 pages)이면 조기 종료한다.
+ * 포인터가 문서 주축 범위 밖이어도 연속 좌표를 산식에 넘긴다 — 페이지 변의 벽은 산식이 적용해 닿은 축만
+ * 멈추고 다른 축은 손가락을 따른다(교차축 벽과 같은 규칙). 변환 결과가 null(빈 pages)이면 조기 종료한다.
  */
 internal fun executeElementDrag(
     documentProvider: () -> Document,

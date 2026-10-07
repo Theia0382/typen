@@ -69,7 +69,7 @@ object ImagePlacement {
      * 삽입 사각형 — [natural] 을 [contentArea] 에 맞춰 줄이고(확대 없음), 중심을 [center] 에 둔 뒤
      * [page] 안으로 평행 이동한다(클래스 KDoc).
      *
-     * [center] 는 페이지 밖(음수 포함)이어도 그대로 받는다 — 포인터가 페이지 옆이나 문서 위·아래 밖에
+     * [center] 는 페이지 밖(음수 포함)이어도 그대로 받는다 — 포인터가 페이지 옆(교차축 회색)이나 문서 주축 범위 밖에
      * 있을 때의 중심이 그렇게 온다. 그 경우 벗어난 축만 페이지 변에 붙고 다른 축은 [center] 를 따른다.
      *
      * @param natural [naturalSize] 가 낸 원점 사각형 (`left == top == 0`, 폭·높이 1 이상).

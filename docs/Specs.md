@@ -19,8 +19,8 @@ Status 와 등급 표기는 **다른 축**이다. Status 는 문서가 스스로
 | handwriting | [Handwriting Spec](/Specs/handwriting/docunote-handwriting-spec) | Draft | **도입** (절 55개 전건 표기) |
 | image | [Image Spec](/Specs/image/docunote-image-spec) | Draft | **도입** (절 62개 전건 표기) |
 | layout-engine | [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) | Stable | **도입** (절 87개 전건 표기) |
-| library | [Library Spec](/Specs/library/docunote-library-spec) | Draft | **도입** (절 56개 전건 표기) |
-| preferences | [사용자 설정 Spec](/Specs/preferences/docunote-preferences-spec) | Draft | **도입** (절 20개 전건 표기) |
+| library | [Library Spec](/Specs/library/docunote-library-spec) | Draft | **도입** (절 60개 전건 표기) |
+| preferences | [사용자 설정 Spec](/Specs/preferences/docunote-preferences-spec) | Draft | **도입** (절 21개 전건 표기) |
 | renderer | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) | Draft | **도입** (전건 표기) |
 | shape | [Shape Spec](/Specs/shape/docunote-shape-spec) | Draft | **도입** (절 39개 전건 표기) |
 | storage | [Storage Spec](/Specs/storage/docunote-storage-spec) | Draft | **도입** (절 34개 전건 표기) |

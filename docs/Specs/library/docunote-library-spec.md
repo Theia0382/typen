@@ -6,7 +6,7 @@
 |---|---|
 | Date | 2026-09-27 |
 | Status | Draft |
-| Scope | Library — 다중 문서 관리(생성 · 삭제 · 이름 변경 · 편집 저장 · Import · 내보내기)의 공개 인터페이스와 연산별 실패 계약, 저장소 레이아웃, 인덱스 영속과 자가 복구, 썸네일 수명, Import 게이트의 순서, 저장 실패 산출물 저장소(저장 실패 마커 · 복구 사이드카), 항목별 뷰포트 앵커 저장소와 그 앱 수명 보유자, 동시성과 스레딩, Library 화면의 행동 계약 |
+| Scope | Library — 다중 문서 관리(생성 · 삭제 · 이름 변경 · 편집 저장 · Import · 내보내기)의 공개 인터페이스와 연산별 실패 계약, 저장소 레이아웃, 인덱스 영속과 자가 복구, 썸네일 수명, Import 게이트의 순서, 저장 실패 산출물 저장소(저장 실패 마커 · 복구 사이드카), 항목별 뷰포트 앵커 저장소와 그 앱 수명 보유자, 항목별 페이지 배열 축 저장소와 그 앱 수명 보유자, 동시성과 스레딩, Library 화면의 행동 계약 |
 | Bounded Context | Library (`domain/library` · `data/library` · `application/library` · `presentation/library`) — Library 화면(`presentation/compose/screens/library`)의 행동 계약을 함께 소유하며, 화면이 라우트에 붙는 조립은 UI 조립 모듈이 소유한다 |
 | Related | [Editor Spec](/Specs/editor/docunote-editor-spec), [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec), [Export Spec](/Specs/export/docunote-export-spec), [Renderer Spec](/Specs/renderer/docunote-renderer-spec), [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec), [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec), [Image Spec](/Specs/image/docunote-image-spec), [Storage Spec](/Specs/storage/docunote-storage-spec), [Foundation Spec](/Specs/foundation/docunote-foundation-spec) |
 
@@ -34,13 +34,13 @@
 
 ### 1.1 목적 [계약]
 
-사용자의 문서들을 앱 전용 내부 저장소에 보관하고 목록으로 보여 준다. 새 문서 만들기 · 이름 변경 · 삭제 · 다른 앱의 `.dnote` 가져오기(Import) · 밖으로 내보내기(`.dnote` · PDF)가 모두 이 모듈의 저장소 연산을 지나며, 편집 중인 문서의 본문 저장도 이 모듈의 저장 연산 하나로 들어온다. 목록은 인덱스 파일로 영속하고, 인덱스가 없거나 손상되면 문서 파일에서 스스로 다시 만든다. 카드에 보일 썸네일을 만들어 캐시하고, 자동 저장이 실패했을 때 남기는 두 산출물 — 실패 사실 마커와 실패 시점 편집 스냅샷(복구 사이드카) — 의 저장소를 제공한다. 문서마다 마지막으로 보던 화면 지점(뷰포트 앵커)을 `.dnote` 밖의 앱 로컬 사이드카로 보관하고, 편집 화면이 그 앵커를 읽고 기록하는 앱 수명 보유자를 제공한다(§15).
+사용자의 문서들을 앱 전용 내부 저장소에 보관하고 목록으로 보여 준다. 새 문서 만들기 · 이름 변경 · 삭제 · 다른 앱의 `.dnote` 가져오기(Import) · 밖으로 내보내기(`.dnote` · PDF)가 모두 이 모듈의 저장소 연산을 지나며, 편집 중인 문서의 본문 저장도 이 모듈의 저장 연산 하나로 들어온다. 목록은 인덱스 파일로 영속하고, 인덱스가 없거나 손상되면 문서 파일에서 스스로 다시 만든다. 카드에 보일 썸네일을 만들어 캐시하고, 자동 저장이 실패했을 때 남기는 두 산출물 — 실패 사실 마커와 실패 시점 편집 스냅샷(복구 사이드카) — 의 저장소를 제공한다. 문서마다 마지막으로 보던 화면 지점(뷰포트 앵커)을 `.dnote` 밖의 앱 로컬 사이드카로 보관하고, 편집 화면이 그 앵커를 읽고 기록하는 앱 수명 보유자를 제공한다(§15). 같은 방식으로 문서마다 사용자가 고른 페이지 배열 축(이 문서만의 페이지 넘김 방향 — 상하 또는 좌우)을 `.dnote` 밖의 앱 로컬 사이드카로 보관하고, 그 값을 읽고 기록하는 앱 수명 보유자를 제공한다(§16).
 
 | 층 | 패키지 | 내용 |
 |---|---|---|
-| domain | `domain/library` | 저장소 포트 · 항목 모델 · 저장 결과 · 저장 실패 산출물 포트 2종과 no-op 구현 · 뷰포트 앵커 포트 · 썸네일 생성기 포트 · 기본 표시명 정책. Android 비의존 — 모듈 밖 import 는 문서 모델 · 뷰포트 앵커 값 타입(`domain/layout`) · 코루틴 흐름 · 직렬화 어노테이션 · 표준 입출력 스트림과 파일뿐이다 |
-| data | `data/library` | 저장소 구현 · 인덱스 저장소 · 썸네일 메모리 캐시 · 저장 실패 마커 저장소 · 복구 사이드카 저장소 · 뷰포트 앵커 사이드카 저장소 |
-| application | `application/library` | 뷰포트 앵커의 앱 수명 보유자(영속 대기 맵 · 비동기 영속 · 예외 흡수, §15.3) |
+| domain | `domain/library` | 저장소 포트 · 항목 모델 · 저장 결과 · 저장 실패 산출물 포트 2종과 no-op 구현 · 뷰포트 앵커 포트 · 페이지 배열 축 포트 · 썸네일 생성기 포트 · 기본 표시명 정책. Android 비의존 — 모듈 밖 import 는 문서 모델 · 뷰포트 앵커 값 타입과 페이지 배열 축 값 타입(`domain/layout`) · 코루틴 흐름 · 직렬화 어노테이션 · 표준 입출력 스트림과 파일뿐이다 |
+| data | `data/library` | 저장소 구현 · 인덱스 저장소 · 썸네일 메모리 캐시 · 저장 실패 마커 저장소 · 복구 사이드카 저장소 · 뷰포트 앵커 사이드카 저장소 · 페이지 배열 축 사이드카 저장소 |
+| application | `application/library` | 뷰포트 앵커의 앱 수명 보유자 · 문서별 페이지 배열 축의 앱 수명 보유자(영속 대기 맵 · 비동기 영속 · 예외 흡수, §15.3 · §16.3) |
 | presentation | `presentation/library` | 썸네일 생성기 구현(격리 렌더 스택 조립 · 첫 페이지 렌더 · 부호화) |
 | 화면 | `presentation/compose/screens/library` | Library 화면 — 패키지는 UI 조립 모듈에 있고, 행동 계약은 본 문서 §11 이 소유한다 |
 
@@ -50,7 +50,7 @@
 
 ### 1.2 경계와 범위 밖 [계약]
 
-**본 문서가 소유하는 것**: 저장소 포트와 연산별 실패 계약(§2), 모듈 불변식(§3), 파일 배치(§4), 인덱스 영속과 자가 복구(§5), 썸네일의 생성 · 확보 · 무효화 수명(§6), Import 게이트의 순서 · 예외 · 파일 무접촉(§7), 내보내기의 Library 쪽 절차(§8), 저장 실패 마커 · 복구 사이드카 저장소의 구현 계약(§9), 잠금 · 디스패처 · 취소 처분(§10), Library 화면의 행동 계약(§11), 항목별 뷰포트 앵커의 영속과 앱 수명 보유(§15).
+**본 문서가 소유하는 것**: 저장소 포트와 연산별 실패 계약(§2), 모듈 불변식(§3), 파일 배치(§4), 인덱스 영속과 자가 복구(§5), 썸네일의 생성 · 확보 · 무효화 수명(§6), Import 게이트의 순서 · 예외 · 파일 무접촉(§7), 내보내기의 Library 쪽 절차(§8), 저장 실패 마커 · 복구 사이드카 저장소의 구현 계약(§9), 잠금 · 디스패처 · 취소 처분(§10), Library 화면의 행동 계약(§11), 항목별 뷰포트 앵커의 영속과 앱 수명 보유(§15), 항목별 페이지 배열 축의 영속과 앱 수명 보유(§16).
 
 | 대상 | 정본 |
 |---|---|
@@ -65,6 +65,9 @@
 | 문서 로드가 등록하는 이미지 바이트의 수명 | [Image Spec](/Specs/image/docunote-image-spec) §3.1 — Library 의 문서 로드 경로(썸네일 확보 · 이름 변경 · Import 선검증 · PDF 내보내기)도 문서를 로드하면 그 이미지 바이트를 등록한다 |
 | 뷰포트 앵커 값 타입의 의미 · 화면 이탈 캡처 · 초기 배치 복원 | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §24 — 본 문서는 영속과 앱 수명 보유(§15) |
 | 편집 진입 호스트의 앵커 읽기 · 기록 결선과 구성 변경 재생성의 보장 범위 | [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §9.1 · §9.5 · §3 |
+| 페이지 배열 축의 의미 — 축 값 타입 · 두 축의 배치 기하 · 방향을 바꾸는 순간의 화면 | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) — 본 문서는 문서별 값의 영속과 앱 수명 보유(§16) |
+| 앱 기본 페이지 배열 축(문서별 값이 없는 문서를 여는 축)의 영속 | [사용자 설정 Spec](/Specs/preferences/docunote-preferences-spec) §6.4 |
+| 편집 진입 호스트의 유효 축 해상(문서별 값이 있으면 그것, 없으면 앱 기본값) · 더보기 메뉴의 방향 선택이 문서별 값을 기록하는 결선 | [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §9.1 · §9.5 · §18.1 |
 
 Editor 화면의 PDF 내보내기는 이 모듈을 거치지 않고 편집 중인 메모리 문서를 PDF 출력 포트에 직접 넘긴다([UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §9.5). Library 의 PDF 내보내기(§8.2)는 저장된 파일을 읽어 출력한다.
 
@@ -138,13 +141,14 @@ sequenceDiagram
     participant X as 인덱스 저장소
     participant S as 복구 사이드카 저장소
     participant V as 뷰포트 앵커 저장소
+    participant P as 페이지 배열 축 저장소
     R->>R: 잠금 획득 · 썸네일 렌더 규약 버전 확인 (불일치면 디스크 캐시 전량 폐기)
     R->>X: 인덱스 로드
     X-->>R: 인덱스 또는 없음 (부재 · 손상)
     opt 없음
         R->>X: 라이브러리 디렉터리 스캔 재구성
     end
-    R->>R: reconcile — Missing 제거 (+ 실패 산출물 · 뷰포트 앵커 사이드카 정리) · orphan 흡수
+    R->>R: reconcile — Missing 제거 (+ 실패 산출물 · 뷰포트 앵커 사이드카 · 페이지 배열 축 사이드카 정리) · orphan 흡수
     R->>R: 목록 방출
     opt reconcile 이 바꿨음
         R->>X: 인덱스 저장 (실패는 흡수)
@@ -152,6 +156,7 @@ sequenceDiagram
     opt 생존 항목 1개 이상
         R->>S: 생존 항목 밖 복구 사이드카 일괄 회수 (실패는 흡수)
         R->>V: 생존 항목 밖 뷰포트 앵커 사이드카 일괄 회수 (실패는 흡수 — 앞 회수와 독립)
+        R->>P: 생존 항목 밖 페이지 배열 축 사이드카 일괄 회수 (실패는 흡수 — 앞 두 회수와 독립)
     end
 ```
 
@@ -165,14 +170,14 @@ sequenceDiagram
 
 ### 2.1 Inbound — 제공하는 API [계약]
 
-저장소 포트는 스트림만 받는다 — 문서 선택기 Uri 를 스트림으로 바꾸고 스트림을 닫는 일, 문서 선택기 메타데이터에서 표시명을 뽑는 일은 호출자가 한다. 소비자는 Library 화면(§11), 외부 열기(Import), 편집 진입 호스트(항목 조회 · 목록 흐름 · 복구 제안의 조회 · 읽기 · 폐기 · 마커 조회 · 뷰포트 앵커 보유자의 읽기 · 기록), 자동 저장 컨트롤러(편집 저장 · 마커 · 사이드카의 기록과 소거)다. 뷰포트 앵커 포트의 소비자는 뷰포트 앵커 보유자와 Library 저장소(정리 훅 · 로드 회수)뿐이며, 편집 진입 호스트는 포트가 아니라 보유자를 쓴다.
+저장소 포트는 스트림만 받는다 — 문서 선택기 Uri 를 스트림으로 바꾸고 스트림을 닫는 일, 문서 선택기 메타데이터에서 표시명을 뽑는 일은 호출자가 한다. 소비자는 Library 화면(§11), 외부 열기(Import), 편집 진입 호스트(항목 조회 · 목록 흐름 · 복구 제안의 조회 · 읽기 · 폐기 · 마커 조회 · 뷰포트 앵커 보유자의 읽기 · 기록 · 페이지 배열 축 보유자의 읽기 · 기록), 자동 저장 컨트롤러(편집 저장 · 마커 · 사이드카의 기록과 소거)다. 뷰포트 앵커 포트와 페이지 배열 축 포트의 소비자는 각자의 보유자와 Library 저장소(정리 훅 · 로드 회수)뿐이며, 편집 진입 호스트는 포트가 아니라 보유자를 쓴다.
 
 | API | 계약 요약 | 코드 대응 |
 |---|---|---|
 | `observeAll()` | 항목 목록 흐름 — 구독 즉시 현재 값을 주고, 첫 로드가 끝나기 전에는 빈 목록이다 | `app/src/main/java/com/starpiece/docunote/domain/library/repository/LibraryRepository.kt:observeAll` |
 | `get(itemId)` | 첫 로드를 기다린 뒤 id 로 항목을 찾는다 | `app/src/main/java/com/starpiece/docunote/domain/library/repository/LibraryRepository.kt:get` |
 | `createDocument(displayName)` | 빈 문서를 본문 파일로 쓰고 새 항목을 발급한다(§1.3 ①). 표시명이 없으면 기본 표시명 정책을 쓰고, 있으면 검증 없이 그대로 쓴다 | `app/src/main/java/com/starpiece/docunote/domain/library/repository/LibraryRepository.kt:createDocument` |
-| `delete(itemId)` | 본문 파일 · 썸네일(디스크 · 메모리) · 실패 산출물 · 뷰포트 앵커 사이드카 · 인덱스 항목을 지운다 | `app/src/main/java/com/starpiece/docunote/domain/library/repository/LibraryRepository.kt:delete` |
+| `delete(itemId)` | 본문 파일 · 썸네일(디스크 · 메모리) · 실패 산출물 · 뷰포트 앵커 사이드카 · 페이지 배열 축 사이드카 · 인덱스 항목을 지운다 | `app/src/main/java/com/starpiece/docunote/domain/library/repository/LibraryRepository.kt:delete` |
 | `rename(itemId, newName)` | 본문을 새 표시명으로 다시 쓴 뒤(manifest 표시명 동기화) 항목의 표시명 · 수정 시각 · 크기를 바꾼다. 본문 파일 이름과 경로는 불변이다 | `app/src/main/java/com/starpiece/docunote/domain/library/repository/LibraryRepository.kt:rename` |
 | `saveDocument(itemId, document)` | 편집 저장의 단일 진입 — 자동 · 수동 저장 모두 이 연산을 지난다. 본문을 쓰고 결과를 `SaveDocumentOutcome` 으로 알린다(§1.3 ②) | `app/src/main/java/com/starpiece/docunote/domain/library/repository/LibraryRepository.kt:saveDocument` |
 | `importFromStream(input, displayName)` | 3단 게이트를 통과한 입력만 새 id 로 등재한다(§7) | `app/src/main/java/com/starpiece/docunote/domain/library/repository/LibraryRepository.kt:importFromStream` |
@@ -186,6 +191,8 @@ sequenceDiagram
 | `SaveFailureKind` · `SaveFailureReason` | 저장 실패 원인 — 사용자 문면을 고르는 분류와 진단 코드의 쌍. 저장 시도의 예외를 분류하고(`from`) 대상 부재 상수(`TARGET_ABSENT`)를 둔다. 실패 마커 · 복구 사이드카 · 세션 내 저장 상태가 이 값을 운반하고, 문면은 표시 계층이 만든다(§12 · [ADR-0189](/Decisions/ADR-0189-저장로드실패문면의표면별진단수준과분류운반)) | `app/src/main/java/com/starpiece/docunote/domain/library/model/SaveFailureReason.kt:SaveFailureKind` · `app/src/main/java/com/starpiece/docunote/domain/library/model/SaveFailureReason.kt:SaveFailureReason` |
 | `ViewportAnchorStore` | 항목별 마지막 뷰포트 앵커의 조회 · 기록 · 지움 · 일괄 회수 포트(§15.1) | `app/src/main/java/com/starpiece/docunote/domain/library/repository/ViewportAnchorStore.kt:ViewportAnchorStore` |
 | `ViewportAnchorController` — `record(itemId, anchor)` · `read(itemId)` | 뷰포트 앵커의 앱 수명 보유자 — 기록은 즉시 돌아오고 영속은 앱 수명 스코프에서 비동기로 한다(앵커 없음은 지움). 읽기는 영속이 끝나지 않은 기록을 저장소보다 먼저 본다. 취소 외 예외는 전부 흡수한다(§15.3) | `app/src/main/java/com/starpiece/docunote/application/library/ViewportAnchorController.kt:ViewportAnchorController` · `app/src/main/java/com/starpiece/docunote/application/library/ViewportAnchorController.kt:record` · `app/src/main/java/com/starpiece/docunote/application/library/ViewportAnchorController.kt:read` |
+| `PageFlowAxisStore` | 항목별 페이지 배열 축(이 문서만의 방향)의 조회 · 기록 · 지움 · 일괄 회수 포트(§16.1) | `app/src/main/java/com/starpiece/docunote/domain/library/repository/PageFlowAxisStore.kt:PageFlowAxisStore` |
+| `PageFlowAxisController` — `record(itemId, axis)` · `read(itemId)` | 문서별 페이지 배열 축의 앱 수명 보유자 — 기록은 즉시 돌아오고 영속은 앱 수명 스코프에서 비동기로 한다. 읽기는 영속이 끝나지 않은 기록을 저장소보다 먼저 보고, 값이 없으면 `null`(호출자가 앱 기본값으로 연다). 취소 외 예외는 전부 흡수한다(§16.3) | `app/src/main/java/com/starpiece/docunote/application/library/PageFlowAxisController.kt:PageFlowAxisController` · `app/src/main/java/com/starpiece/docunote/application/library/PageFlowAxisController.kt:record` · `app/src/main/java/com/starpiece/docunote/application/library/PageFlowAxisController.kt:read` |
 | `ThumbnailGenerator.generate(document, outputFile)` | 문서 첫 페이지를 파일로 저장한다. 구현은 호출마다 독립 렌더 스택을 조립하고(Editor 의 렌더 인스턴스를 재사용하지 않는다), 예외를 던지지 않고 성패만 돌려준다 | `app/src/main/java/com/starpiece/docunote/domain/library/thumbnail/ThumbnailGenerator.kt:ThumbnailGenerator` |
 | `DefaultFileNameGenerator` | 기본 표시명 정책 — `새 문서` 가 비어 있으면 그것, 아니면 `새 문서 (n)` 중 n = 2 부터 가장 작은 비어 있는 값 | `app/src/main/java/com/starpiece/docunote/domain/library/naming/DefaultFileNameGenerator.kt:DefaultFileNameGenerator` · `app/src/main/java/com/starpiece/docunote/domain/library/naming/DefaultFileNameGenerator.kt:DefaultFileNameGeneratorImpl` |
 | `LibraryScreen(onOpenEditor)` | Library destination 화면(§11) — 카드 선택과 새 문서 생성이 항목 id 로 Editor 진입 콜백을 부른다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/library/LibraryScreen.kt:LibraryScreen` |
@@ -206,7 +213,9 @@ sequenceDiagram
 | 상태 기반 외곽선 텍스트 필드 `OutlinedStateTextField` — 이름 변경 대화상자 입력(§11.5) | [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §2.1 | `app/src/main/java/com/starpiece/docunote/presentation/compose/components/OutlinedStateTextField.kt:OutlinedStateTextField` |
 | 앱 수명 코루틴 스코프 · 캐시 디렉터리 · 배선 | [Foundation Spec](/Specs/foundation/docunote-foundation-spec) §2.3 · §3 | `app/src/main/java/com/starpiece/docunote/di/DataModule.kt` · `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt` |
 | 뷰포트 앵커 값 타입 `ViewportAnchor` 와 그 구성 값 — 페이지 식별자 `PageId` · page-local 점 `PointEMU` | 값 타입의 의미는 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §24(코드는 Layout 의 `domain/layout`), 구성 값은 [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.12 · §3.13 | `app/src/main/java/com/starpiece/docunote/domain/layout/ViewportAnchor.kt:ViewportAnchor` · `app/src/main/java/com/starpiece/docunote/domain/document/model/Identifiers.kt:PageId` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/PointEMU.kt:PointEMU` |
-| 로깅 포트 `Logger` — 뷰포트 앵커 보유자가 흡수한 예외를 남긴다 | [Foundation Spec](/Specs/foundation/docunote-foundation-spec) §2.1 · §5.1 | `app/src/main/java/com/starpiece/docunote/domain/common/logging/Logger.kt:Logger` |
+| 로깅 포트 `Logger` — 뷰포트 앵커 보유자와 페이지 배열 축 보유자가 흡수한 예외를 남긴다 | [Foundation Spec](/Specs/foundation/docunote-foundation-spec) §2.1 · §5.1 | `app/src/main/java/com/starpiece/docunote/domain/common/logging/Logger.kt:Logger` |
+| 페이지 배열 축 값 타입 `PageFlowAxis`(상하 · 좌우) | Layout(`domain/layout`) — 의미는 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/PageFlowAxis.kt:PageFlowAxis` |
+| 축 저장 문자열 사상 `PageFlowAxisWire` — `encode` · `decode`(모르는 문자열은 값 없음). 사용자 설정의 앱 기본값([사용자 설정 Spec](/Specs/preferences/docunote-preferences-spec) §5.1)과 같은 사상이다 | 저장 · 직렬화(`data/serializer`) — [Overview](/Overview) §4.2 | `app/src/main/java/com/starpiece/docunote/data/serializer/PageFlowAxisWire.kt:PageFlowAxisWire` |
 
 ### 2.3 연산별 실패 계약 [계약]
 
@@ -217,7 +226,7 @@ sequenceDiagram
 | `observeAll` | 목록 흐름 | 없음 | — |
 | `get` | 항목 또는 `null`(없음) | 던지지 않는다 — 취소만 전파 | — |
 | `createDocument` | 새 항목 | 빈 문서 쓰기 실패 → 문서 저장소 예외를 그대로 전파 / 취소 → 빈 문서 쓰기 전이면 전파, 쓰기를 시작했으면 등록 · 인덱스 저장까지 끝낸 뒤 전파(LIB-INV13) | 쓰기 실패 · 쓰기 전 취소면 목록 · 인덱스 무변경, 본문 파일 없음(원자 쓰기는 실패하면 목적지를 만들지 않는다) |
-| `delete` | `true` | 항목 없음 → `false` / 본문 파일이 이미 없음 → 나머지 정리를 계속해 `true`(멱등) / 본문 파일 삭제 실패 → 문서 저장소 예외 전파 / 썸네일 파일 삭제 실패 · 실패 산출물 정리 실패 · 뷰포트 앵커 사이드카 정리 실패 → 흡수 / 취소 → 본문 삭제 전이면 전파, 시작했으면 정리 · 목록 · 인덱스 저장까지 끝낸 뒤 전파(LIB-INV13) | 본문 파일 삭제 실패 · 본문 삭제 전 취소면 썸네일 · 실패 산출물 · 뷰포트 앵커 사이드카 · 목록 · 인덱스 무변경 |
+| `delete` | `true` | 항목 없음 → `false` / 본문 파일이 이미 없음 → 나머지 정리를 계속해 `true`(멱등) / 본문 파일 삭제 실패 → 문서 저장소 예외 전파 / 썸네일 파일 삭제 실패 · 실패 산출물 정리 실패 · 뷰포트 앵커 사이드카 정리 실패 · 페이지 배열 축 사이드카 정리 실패 → 흡수 / 취소 → 본문 삭제 전이면 전파, 시작했으면 정리 · 목록 · 인덱스 저장까지 끝낸 뒤 전파(LIB-INV13) | 본문 파일 삭제 실패 · 본문 삭제 전 취소면 썸네일 · 실패 산출물 · 뷰포트 앵커 사이드카 · 페이지 배열 축 사이드카 · 목록 · 인덱스 무변경 |
 | `rename` | `true` | 비었거나 공백뿐인 이름 → 인자 오류 예외 / 항목 없음 → `false` / 본문 로드 · 재기록 실패 → `false` / 취소 → 본문 로드 중 · 재기록 전이면 전파, 재기록을 시작했으면 목록 · 인덱스 갱신까지 끝낸 뒤 전파(LIB-INV13) | 실패 · 재기록 전 취소면 목록 · 인덱스 무변경 — 재기록 뒤 취소로 manifest 와 목록 · 인덱스의 표시명이 갈리지 않는다 |
 | `saveDocument` | `SAVED` | 항목 없음 → `TARGET_ABSENT`(본문 무기록) / 본문 쓰기 실패 → 문서 저장소 예외 전파 / 취소 → 전파(본문 쓰기 · 교체가 끝난 뒤 관측된 취소도 — 호출자는 "저장하지 않았다" 로 다룬다, [Editor Spec](/Specs/editor/docunote-editor-spec) §12.3) / 뒤이은 썸네일 생성 실패 → 결과에 영향 없음 | 예외 전파 시 썸네일 생성 없음 |
 | `importFromStream` | 새 항목 | 단계별 예외 전파 — §7.3 / 취소 → 내부 복사 전(스테이징 · 형식 검사 · 로드 검증)이면 전파, 복사를 시작했으면 등록 · 인덱스 저장까지 끝낸 뒤 전파(LIB-INV13) | 성공 · 실패 모두 스테이징 파일을 지운다. 입력 스트림은 닫지 않는다 |
@@ -225,7 +234,7 @@ sequenceDiagram
 | `exportToPdfStream` | `true` | 항목 없음 → `false` / 본문 로드 · PDF 출력 단계의 실패 → `false`(예외 비전파) / 취소 → 전파(잠금 대기 · 본문 로드 · 출력의 정지점) | 출력 스트림은 닫지 않는다 |
 | `ensureThumbnail` | 썸네일 파일 절대 경로 | 항목 없음 · 본문 로드 실패 · 생성 실패 → `null` / 취소 → 전파 | 취소돼도 이미 시작된 생성은 앱 수명 스코프에서 계속된다(§10.4) |
 
-저장 실패 산출물 포트 · 뷰포트 앵커 포트와 보유자 · 썸네일 생성기 포트의 예외 계약:
+저장 실패 산출물 포트 · 뷰포트 앵커 포트와 보유자 · 페이지 배열 축 포트와 보유자 · 썸네일 생성기 포트의 예외 계약:
 
 | 포트 연산 | 예외 계약 |
 |---|---|
@@ -236,9 +245,12 @@ sequenceDiagram
 | `ViewportAnchorStore.write` · `clear` · `purgeOrphans` | 던질 수 있다 — 호출자(뷰포트 앵커 보유자 · Library 저장소)가 흡수한다. 현행 구현의 `clear` · `purgeOrphans` 는 삭제 실패를 로그로만 남긴다(§15.2) |
 | `ViewportAnchorStore.read` | 취소 외에는 던지지 않는다 — 부재 · 읽기 실패 · 해석 불가 · 손상은 `null`(앵커 없음). 손상 파일을 지우지 않는다 |
 | `ViewportAnchorController.record` · `read` | 호출자에게 예외를 내지 않는다 — 비동기 영속의 취소 외 실패와 저장소 읽기의 취소 외 실패를 흡수해 로깅 포트에 남기고, 읽기는 `null` 로 강등한다(§15.3). 읽기의 취소는 전파된다 |
+| `PageFlowAxisStore.write` · `clear` · `purgeOrphans` | 던질 수 있다 — 호출자(페이지 배열 축 보유자 · Library 저장소)가 흡수한다. 현행 구현의 `clear` · `purgeOrphans` 는 삭제 실패를 로그로만 남긴다(§16.2) |
+| `PageFlowAxisStore.read` | 취소 외에는 던지지 않는다 — 부재 · 읽기 실패 · 해석 불가 · 손상 · 모르는 축 문자열은 `null`(값 없음 — 앱 기본값으로 연다). 손상 파일을 지우지 않는다 |
+| `PageFlowAxisController.record` · `read` | 호출자에게 예외를 내지 않는다 — 비동기 영속의 취소 외 실패와 저장소 읽기의 취소 외 실패를 흡수해 로깅 포트에 남기고, 읽기는 `null` 로 강등한다(§16.3). 읽기의 취소는 전파된다 |
 | `ThumbnailGenerator.generate` | 취소 외에는 던지지 않는다 — 모든 실패를 `false` 로 돌려준다 |
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:delete` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:rename` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:saveDocument` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:exportToStream` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:exportToPdfStream` · `app/src/test/java/com/starpiece/docunote/data/library/LocalLibraryRepositoryCancellationTest.kt` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:ensureThumbnail` · `app/src/main/java/com/starpiece/docunote/data/library/MarkerFileSaveFailureStore.kt:MarkerFileSaveFailureStore` · `app/src/main/java/com/starpiece/docunote/data/library/SidecarRecoverySnapshotStore.kt:SidecarRecoverySnapshotStore` · `app/src/main/java/com/starpiece/docunote/data/library/SidecarViewportAnchorStore.kt:SidecarViewportAnchorStore` · `app/src/main/java/com/starpiece/docunote/application/library/ViewportAnchorController.kt:ViewportAnchorController` · `app/src/main/java/com/starpiece/docunote/presentation/library/thumbnail/CanvasThumbnailGenerator.kt:generate`
+코드 대응: `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:delete` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:rename` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:saveDocument` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:exportToStream` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:exportToPdfStream` · `app/src/test/java/com/starpiece/docunote/data/library/LocalLibraryRepositoryCancellationTest.kt` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:ensureThumbnail` · `app/src/main/java/com/starpiece/docunote/data/library/MarkerFileSaveFailureStore.kt:MarkerFileSaveFailureStore` · `app/src/main/java/com/starpiece/docunote/data/library/SidecarRecoverySnapshotStore.kt:SidecarRecoverySnapshotStore` · `app/src/main/java/com/starpiece/docunote/data/library/SidecarViewportAnchorStore.kt:SidecarViewportAnchorStore` · `app/src/main/java/com/starpiece/docunote/application/library/ViewportAnchorController.kt:ViewportAnchorController` · `app/src/main/java/com/starpiece/docunote/data/library/SidecarPageFlowAxisStore.kt:SidecarPageFlowAxisStore` · `app/src/main/java/com/starpiece/docunote/application/library/PageFlowAxisController.kt:PageFlowAxisController` · `app/src/main/java/com/starpiece/docunote/presentation/library/thumbnail/CanvasThumbnailGenerator.kt:generate`
 
 ### 2.4 항목 모델 [계약]
 
@@ -273,10 +285,11 @@ sequenceDiagram
 | LIB-INV7 | **썸네일 렌더 규약 버전이 기록된 값과 다르면, 로드 경로의 첫 단계에서 썸네일 디스크 캐시와 메모리 캐시를 전량 비운다**(§6.5) — 목록의 첫 방출과 모든 썸네일 생성보다 먼저다 | `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:purgeStaleThumbnailsIfNeeded` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:THUMBNAIL_RENDER_CONTRACT_VERSION` |
 | LIB-INV8 | **이름 변경은 본문을 먼저 다시 쓰고, 성공해야 항목을 바꾼다.** 새 표시명은 문서 메타데이터에 실려 manifest 표시명으로 동기화되며([.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §5.6.2), 본문 재기록이 실패하면 목록 · 인덱스는 그대로다. 생성도 표시명을 문서 메타데이터에 실어 쓴다 | `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:rename` |
 | LIB-INV9 | **항목이 삭제되거나 Missing 으로 제거되면 그 항목의 저장 실패 마커와 복구 사이드카를 함께 지운다** — 취소에 면역으로 완주하고, 두 소거의 실패는 서로를 막지 않는다. 로드마다 생존 항목 밖의 복구 사이드카를 회수하되 생존 항목이 0개면 건너뛴다(§9.4) | `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:clearItemSidecars` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:performLoadAndReconcile` |
-| LIB-INV10 | **라이브러리 디렉터리에서 `.dnote` 로 끝나는 파일만 문서로 본다**(하위 디렉터리는 보지 않는다). 저장 실패 마커 · 복구 사이드카 · 뷰포트 앵커 사이드카 · 인덱스 파일은 이름이 `.dnote` 로 끝나지 않거나 하위 디렉터리에 있어 스캔 · reconcile 에 잡히지 않는다 | `app/src/main/java/com/starpiece/docunote/data/library/index/LibraryIndexStore.kt:scanDnoteFiles` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:reconcileWithFileSystem` · `app/src/main/java/com/starpiece/docunote/data/library/MarkerFileSaveFailureStore.kt:MARKER_SUFFIX` · `app/src/main/java/com/starpiece/docunote/data/library/SidecarRecoverySnapshotStore.kt:PAYLOAD_SUFFIX` · `app/src/main/java/com/starpiece/docunote/data/library/SidecarViewportAnchorStore.kt:ANCHOR_SUFFIX` |
+| LIB-INV10 | **라이브러리 디렉터리에서 `.dnote` 로 끝나는 파일만 문서로 본다**(하위 디렉터리는 보지 않는다). 저장 실패 마커 · 복구 사이드카 · 뷰포트 앵커 사이드카 · 페이지 배열 축 사이드카 · 인덱스 파일은 이름이 `.dnote` 로 끝나지 않거나 하위 디렉터리에 있어 스캔 · reconcile 에 잡히지 않는다 | `app/src/main/java/com/starpiece/docunote/data/library/index/LibraryIndexStore.kt:scanDnoteFiles` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:reconcileWithFileSystem` · `app/src/main/java/com/starpiece/docunote/data/library/MarkerFileSaveFailureStore.kt:MARKER_SUFFIX` · `app/src/main/java/com/starpiece/docunote/data/library/SidecarRecoverySnapshotStore.kt:PAYLOAD_SUFFIX` · `app/src/main/java/com/starpiece/docunote/data/library/SidecarViewportAnchorStore.kt:ANCHOR_SUFFIX` · `app/src/main/java/com/starpiece/docunote/data/library/SidecarPageFlowAxisStore.kt:PAGE_FLOW_SUFFIX` |
 | LIB-INV11 | **뷰포트 앵커 사이드카는 항목과 수명을 같이한다.** 항목이 삭제되거나 Missing 으로 제거되면 저장 실패 마커 · 복구 사이드카를 지우는 같은 취소 면역 소거 안에서 그 항목의 뷰포트 앵커 사이드카도 지우며, 세 소거의 실패는 서로를 막지 않는다. 로드마다 생존 항목 밖의 앵커 사이드카를 복구 사이드카 회수와 독립으로 회수하고(한쪽 실패가 다른 쪽을 막지 않는다), 생존 항목이 0개면 둘 다 건너뛴다. 이름 변경 · 인덱스 스캔 재구성 · orphan 흡수는 항목 id 를 바꾸지 않으므로 앵커를 유지하고, 생성 · Import 는 새 id 라 앵커가 없다. 앵커 사이드카는 클라우드 백업 · 기기 전송 대상이다(§15.2) | `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:clearItemSidecars` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:performLoadAndReconcile` · `app/src/main/java/com/starpiece/docunote/data/library/SidecarViewportAnchorStore.kt:purgeOrphans` · `app/src/test/java/com/starpiece/docunote/data/library/LocalLibraryRepositoryViewportAnchorHookTest.kt` |
 | LIB-INV12 | **저장소 잠금은 `withRepositoryLock` 으로만 열고, 획득 대기 · 보유 · 해제가 잠금 디스패처(기본 IO) 위에서 일어난다** — 호출자 디스패처와 무관하다. Editor 화면이 사라질 때 화면 이탈 flush 가 Main 을 막고 저장 사슬 끝의 이 잠금(편집 저장의 항목 조회)을 기다리므로([Editor Spec](/Specs/editor/docunote-editor-spec) §12.2), 보유자(Main 에서 불린 생성 · 이름 변경 · 삭제)가 Main 을 요구하면 교착한다. 잠금 본문만 다른 디스패처로 옮기는 형태는 해제와 대기자 재개가 호출자 디스패처에 남아 이 규칙을 지키지 못한다. 자동 저장 잠금의 짝 규칙은 Editor Spec §12.1 `I-EE10` 이다 | `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:withRepositoryLock` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:lockDispatcher` · `app/src/test/java/com/starpiece/docunote/data/library/LibraryRepositoryLockMainHolderDeadlockGuardTest.kt` |
 | LIB-INV13 | **변경 연산(생성 · 이름 변경 · 삭제 · Import)은 첫 영속 쓰기부터 인덱스 저장까지 취소와 무관하게 끝까지 한다.** 첫 영속 쓰기는 생성의 빈 문서 저장 · 이름 변경의 본문 재기록 · 삭제의 본문 삭제 · Import 의 라이브러리 복사다. 그 직전에 이미 요청된 취소를 확인해, 쓰기를 시작하기 전의 취소는 아무것도 쓰지 않고 전파한다. 시작한 뒤의 취소는 목록 갱신 · 실패 산출물 정리(삭제) · 인덱스 저장까지 반영한 뒤 전파한다 — 다시 시도하는 주체가 없는 연산이 본문 파일과 목록 · 인덱스를 어긋난 채 남기지 않게 한다. 앞 단계(잠금 대기 · 본문 로드 · 스테이징 · 형식 검사)는 취소 가능하다. 면역 구간은 저장소 잠금 안에 있고 디스패처를 바꾸지 않는다(LIB-INV12). 편집 저장은 이 규칙 밖이다 — 그 호출자가 같은 내용을 다음 저장에서 다시 쓴다([ADR-0191](/Decisions/ADR-0191-Library변경연산의영속구간취소면역)) | `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:createDocument` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:rename` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:delete` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:importFromStream` · `app/src/test/java/com/starpiece/docunote/data/library/LocalLibraryRepositoryCancellationTest.kt` |
+| LIB-INV14 | **페이지 배열 축 사이드카는 항목과 수명을 같이한다.** 항목이 삭제되거나 Missing 으로 제거되면 저장 실패 마커 · 복구 사이드카 · 뷰포트 앵커 사이드카를 지우는 같은 취소 면역 소거 안에서 그 항목의 페이지 배열 축 사이드카도 지우며, 네 소거의 실패는 서로를 막지 않는다. 로드마다 생존 항목 밖의 축 사이드카를 복구 사이드카 · 뷰포트 앵커 사이드카 회수와 독립으로 회수하고(어느 한쪽 실패가 다른 회수를 막지 않는다), 생존 항목이 0개면 셋 다 건너뛴다. 이름 변경 · 인덱스 스캔 재구성 · orphan 흡수는 항목 id 를 바꾸지 않으므로 축을 유지하고, 생성 · Import 는 새 id 라 문서별 값이 없다 — 앱 기본값으로 열린다. 축 사이드카는 클라우드 백업 · 기기 전송 대상이다(§16.2) | `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:clearItemSidecars` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:performLoadAndReconcile` · `app/src/main/java/com/starpiece/docunote/data/library/SidecarPageFlowAxisStore.kt:purgeOrphans` · `app/src/test/java/com/starpiece/docunote/data/library/LocalLibraryRepositoryPageFlowAxisHookTest.kt` |
 
 ### 3.1 항목 수정 시각의 갱신 사건 [목표 설계]
 
@@ -297,12 +310,13 @@ sequenceDiagram
 | `filesDir/library/{id}.dnote.savefail` | 저장 실패 마커(§9.1) | `app/src/main/java/com/starpiece/docunote/data/library/MarkerFileSaveFailureStore.kt:MARKER_SUFFIX` |
 | `filesDir/library/recovery/{id}.dnote.recovery` · `{id}.dnote.recovery-meta` | 복구 사이드카 payload · meta(§9.2) — 백업 · 기기 전송 제외(§9.4) | `app/src/main/java/com/starpiece/docunote/data/library/SidecarRecoverySnapshotStore.kt:RECOVERY_DIR_NAME` |
 | `filesDir/library/{id}.dnote.viewport` | 뷰포트 앵커 사이드카(§15.2) — 백업 · 기기 전송 포함 | `app/src/main/java/com/starpiece/docunote/data/library/SidecarViewportAnchorStore.kt:ANCHOR_SUFFIX` |
+| `filesDir/library/{id}.dnote.pageflow` | 페이지 배열 축 사이드카(§16.2) — 백업 · 기기 전송 포함 | `app/src/main/java/com/starpiece/docunote/data/library/SidecarPageFlowAxisStore.kt:PAGE_FLOW_SUFFIX` |
 | `cacheDir/library/thumbnails/{id}.webp` | 썸네일 디스크 캐시 | `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:thumbnailDir` |
 | `cacheDir/library/thumbnails/{id}.webp.tmp` | 썸네일 원자 교체 전 스테이징 | `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:thumbnailTmpFileFor` |
 | `cacheDir/library/thumbnails/.render-contract` | 썸네일 렌더 규약 버전 마커(§6.5) | `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:THUMBNAIL_RENDER_CONTRACT_MARKER` |
 | `cacheDir/dnote-import/import-*.dnote` | Import 스테이징 파일(§7.1) — 연산이 끝나면 지운다. 프로세스가 도중에 죽어 남은 파일을 회수하는 절차는 없다 | `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:importTmpDir` |
 
-본문 · 인덱스 · 마커 · 복구 사이드카 · 뷰포트 앵커 사이드카 쓰기는 모두 원자 쓰기(임시 파일에 쓰고 목적지로 교체)를 거친다 — 원자 쓰기의 스테이징 위치 · 절차와 내구성 보장은 [Storage Spec](/Specs/storage/docunote-storage-spec) §6 이 규정한다([ADR-0047](/Decisions/ADR-0047-writeAtomic전역fsync내구성계약)). 썸네일 캐시와 Import 스테이징은 캐시 디렉터리의 파생 · 임시 데이터이며, 썸네일은 사라져도 다시 만든다(§6.4).
+본문 · 인덱스 · 마커 · 복구 사이드카 · 뷰포트 앵커 사이드카 · 페이지 배열 축 사이드카 쓰기는 모두 원자 쓰기(임시 파일에 쓰고 목적지로 교체)를 거친다 — 원자 쓰기의 스테이징 위치 · 절차와 내구성 보장은 [Storage Spec](/Specs/storage/docunote-storage-spec) §6 이 규정한다([ADR-0047](/Decisions/ADR-0047-writeAtomic전역fsync내구성계약)). 썸네일 캐시와 Import 스테이징은 캐시 디렉터리의 파생 · 임시 데이터이며, 썸네일은 사라져도 다시 만든다(§6.4).
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:thumbnailFileFor` · `app/src/main/res/xml/data_extraction_rules.xml`
 
@@ -363,11 +377,11 @@ manifest 해석용 JSON 설정은 미지 키를 무시한다.
 3. reconcile
 4. 목록을 reconcile 결과로 방출
 5. reconcile 이 무엇이든 바꿨으면 인덱스 저장(실패 흡수)
-6. 생존 항목이 1개 이상이면 생존 항목 밖 복구 사이드카와 뷰포트 앵커 사이드카를 각자 독립으로 일괄 회수(§9.4)
+6. 생존 항목이 1개 이상이면 생존 항목 밖 복구 사이드카 · 뷰포트 앵커 사이드카 · 페이지 배열 축 사이드카를 각자 독립으로 일괄 회수(§9.4)
 
 reconcile:
 
-- **Missing** — 인덱스 항목 중 본문 파일 이름(경로가 아니라 이름만 비교한다)이 라이브러리 디렉터리의 `.dnote` 목록에 없는 항목을 제거하고, 제거한 항목마다 실패 산출물과 뷰포트 앵커 사이드카를 지운다(LIB-INV9 · LIB-INV11).
+- **Missing** — 인덱스 항목 중 본문 파일 이름(경로가 아니라 이름만 비교한다)이 라이브러리 디렉터리의 `.dnote` 목록에 없는 항목을 제거하고, 제거한 항목마다 실패 산출물 · 뷰포트 앵커 사이드카 · 페이지 배열 축 사이드카를 지운다(LIB-INV9 · LIB-INV11 · LIB-INV14).
 - **orphan** — 라이브러리 디렉터리의 `.dnote` 중 살아남은 항목의 파일 이름에 없는 파일을 manifest 부분 파싱(§5.3)으로 항목에 더한다. 파싱에 실패한 파일은 목록에 올리지 않고 파일은 그대로 둔다.
 - 살아남은 항목의 필드(시각 · 크기 · 경로)는 고치지 않는다.
 
@@ -581,12 +595,12 @@ Missing 판정이 파일 이름만 보므로, 인덱스에 저장된 절대 경�
 
 | 훅 | 동작 |
 |---|---|
-| 항목 삭제 · Missing 제거 | 마커 해소 → 사이드카 소거 → 뷰포트 앵커 사이드카 소거(§15)를 취소 불가 문맥에서 차례로 수행한다. 각 소거의 실패는 따로 흡수하고(취소 예외는 다시 던진다), 한 소거의 실패가 나머지를 막지 않는다 |
-| 로드 말미 일괄 회수 | 생존 항목 id 집합 밖의 복구 사이드카와 뷰포트 앵커 사이드카를 회수한다 — 두 회수는 따로 흡수해 한쪽 실패가 다른 쪽을 막지 않는다. 생존 항목이 0개면 둘 다 건너뛴다 — 인덱스 로드가 일시적 이상으로 빈 결과를 줬을 때 살아 있는 항목의 사이드카까지 지우는 사고를 막기 위함이며, 그 대가로 라이브러리가 실제로 빈 동안에는 남은 사이드카가 회수되지 않는다. 실패는 흡수하고 다음 로드에서 다시 시도한다 |
+| 항목 삭제 · Missing 제거 | 마커 해소 → 사이드카 소거 → 뷰포트 앵커 사이드카 소거(§15) → 페이지 배열 축 사이드카 소거(§16)를 취소 불가 문맥에서 차례로 수행한다. 각 소거의 실패는 따로 흡수하고(취소 예외는 다시 던진다), 한 소거의 실패가 나머지를 막지 않는다 |
+| 로드 말미 일괄 회수 | 생존 항목 id 집합 밖의 복구 사이드카 · 뷰포트 앵커 사이드카 · 페이지 배열 축 사이드카를 차례로 회수한다 — 세 회수는 따로 흡수해 한 회수의 실패가 다른 회수를 막지 않는다. 생존 항목이 0개면 셋 다 건너뛴다 — 인덱스 로드가 일시적 이상으로 빈 결과를 줬을 때 살아 있는 항목의 사이드카까지 지우는 사고를 막기 위함이며, 그 대가로 라이브러리가 실제로 빈 동안에는 남은 사이드카가 회수되지 않는다. 실패는 흡수하고 다음 로드에서 다시 시도한다 |
 
 처분 지점 전체(저장 성공 · 복구 폐기 · 제시 판정 · 손상 읽기 포함)는 [Editor Spec](/Specs/editor/docunote-editor-spec) §21.5 다.
 
-**백업 제외**: 사이드카 디렉터리(`library/recovery`)는 클라우드 백업과 기기 전송 양쪽에서 제외된다 — 사이드카 디렉터리 이름 상수와 데이터 추출 규칙의 제외 경로는 함께 바뀌어야 한다([ADR-0049](/Decisions/ADR-0049-복구사이드카전용디렉토리와백업제외)). 라이브러리 디렉터리의 나머지(본문 · 인덱스 · 마커 · 뷰포트 앵커 사이드카)는 백업 대상이다.
+**백업 제외**: 사이드카 디렉터리(`library/recovery`)는 클라우드 백업과 기기 전송 양쪽에서 제외된다 — 사이드카 디렉터리 이름 상수와 데이터 추출 규칙의 제외 경로는 함께 바뀌어야 한다([ADR-0049](/Decisions/ADR-0049-복구사이드카전용디렉토리와백업제외)). 라이브러리 디렉터리의 나머지(본문 · 인덱스 · 마커 · 뷰포트 앵커 사이드카 · 페이지 배열 축 사이드카)는 백업 대상이다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:clearItemSidecars` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:performLoadAndReconcile` · `app/src/main/java/com/starpiece/docunote/data/library/SidecarRecoverySnapshotStore.kt:RECOVERY_DIR_NAME` · `app/src/main/res/xml/data_extraction_rules.xml`
 
@@ -627,23 +641,23 @@ Missing 판정이 파일 이름만 보므로, 인덱스에 저장된 절대 경�
 | 작업 | 실행 위치 |
 |---|---|
 | 초기 로드 작업 | 앱 수명 스코프(SupervisorJob · IO 디스패처) |
-| 인덱스 로드 · 스캔 재구성 · manifest 부분 파싱 · 렌더 규약 판정 · 마커 · 복구 사이드카 · 뷰포트 앵커 사이드카 입출력 | IO 로 전환 |
-| 인덱스 · 본문 · 마커 · 복구 사이드카 · 뷰포트 앵커 사이드카 쓰기 | 원자 쓰기가 IO 로 전환 |
-| 뷰포트 앵커 보유자의 영속 시도 | 앱 수명 스코프에서 돈다(§15.3) |
+| 인덱스 로드 · 스캔 재구성 · manifest 부분 파싱 · 렌더 규약 판정 · 마커 · 복구 사이드카 · 뷰포트 앵커 사이드카 · 페이지 배열 축 사이드카 입출력 | IO 로 전환 |
+| 인덱스 · 본문 · 마커 · 복구 사이드카 · 뷰포트 앵커 사이드카 · 페이지 배열 축 사이드카 쓰기 | 원자 쓰기가 IO 로 전환 |
+| 뷰포트 앵커 보유자 · 페이지 배열 축 보유자의 영속 시도 | 앱 수명 스코프에서 돈다(§15.3 · §16.3) |
 | Import 스테이징 생성 · 복사 · magic 게이트, .dnote 내보내기 복사 | IO 로 전환 |
 | 썸네일 생성 작업(원자 교체 포함) | 앱 수명 스코프에서 썸네일 디스패처(기본 Default)로 돈다. 생성기 구현도 Default 로 전환한다. 그 안의 인덱스 갱신은 저장소 잠금 구간이라 잠금 디스패처에서 돈다(아래 행) |
 | 썸네일 확보의 파일 존재 확인 | 확보를 부른 코루틴이 썸네일 디스패처로 전환한다 |
 | 저장소 잠금 구간(획득 대기 · 본문 · 해제) | 잠금 디스패처(기본 IO)로 전환 — 호출자 디스패처와 무관하다(LIB-INV12) |
 | 본문 파일 크기 측정 · 삭제 시 썸네일 파일 삭제 · reconcile 의 디렉터리 열거 | 잠금 안이라 잠금 디스패처에서 돈다 — Library 화면이 생성 · 이름 변경 · 삭제를 Main 에서 불러도 같다(첫 로드를 그 연산이 맡으면 reconcile 도 잠금 디스패처에서 돈다) |
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:initJob` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:thumbnailDispatcher` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:withRepositoryLock` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:lockDispatcher` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:safeLength` · `app/src/main/java/com/starpiece/docunote/presentation/library/thumbnail/CanvasThumbnailGenerator.kt:CanvasThumbnailGenerator` · `app/src/main/java/com/starpiece/docunote/data/library/SidecarViewportAnchorStore.kt:read` · `app/src/main/java/com/starpiece/docunote/application/library/ViewportAnchorController.kt:record`
+코드 대응: `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:initJob` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:thumbnailDispatcher` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:withRepositoryLock` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:lockDispatcher` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:safeLength` · `app/src/main/java/com/starpiece/docunote/presentation/library/thumbnail/CanvasThumbnailGenerator.kt:CanvasThumbnailGenerator` · `app/src/main/java/com/starpiece/docunote/data/library/SidecarViewportAnchorStore.kt:read` · `app/src/main/java/com/starpiece/docunote/application/library/ViewportAnchorController.kt:record` · `app/src/main/java/com/starpiece/docunote/data/library/SidecarPageFlowAxisStore.kt:read` · `app/src/main/java/com/starpiece/docunote/application/library/PageFlowAxisController.kt:record`
 
 ### 10.4 취소의 처분 [계약]
 
 | 처분 | 지점 |
 |---|---|
 | 전파된다 | 변경 연산의 첫 영속 쓰기 전 단계(잠금 대기 · 이름 변경의 본문 로드 · Import 의 스테이징 · 형식 검사 · 로드 검증), 편집 저장, 두 내보내기, 썸네일 확보의 본문 로드, 인덱스 저장 · 렌더 규약 판정 · 사이드카 일괄 회수 · 실패 산출물 소거의 개별 흡수(흡수하는 것은 취소 외 실패뿐이다) |
-| 면역이다 | 변경 연산(생성 · 이름 변경 · 삭제 · Import)의 첫 영속 쓰기부터 인덱스 저장까지(LIB-INV13 — 끝까지 반영한 뒤 전파), 삭제 · Missing 제거의 실패 산출물 · 뷰포트 앵커 사이드카 정리 — 취소 불가 문맥에서 완주한다 |
+| 면역이다 | 변경 연산(생성 · 이름 변경 · 삭제 · Import)의 첫 영속 쓰기부터 인덱스 저장까지(LIB-INV13 — 끝까지 반영한 뒤 전파), 삭제 · Missing 제거의 실패 산출물 · 뷰포트 앵커 사이드카 · 페이지 배열 축 사이드카 정리 — 취소 불가 문맥에서 완주한다 |
 | 닿지 않는다 | 썸네일 생성 — 앱 수명 스코프에서 돌고 렌더 · 부호화에는 정지점이 없다. 확보를 요청한 쪽이 취소되면 기다림만 끊기고 생성은 끝까지 간다 |
 
 문서 저장소는 로드 · 쓰기 도중 관측한 취소를 문서 예외로 바꾸지 않으므로([Storage Spec](/Specs/storage/docunote-storage-spec) INV-ST11), 위 처분은 취소가 문서 저장소 안에서 관측돼도 같다 — 썸네일 확보는 본문 로드 중 취소를 생성 실패(`null`)로 보지 않고 전파한다. 화면이 연산을 부른 코루틴이 취소될 때 면역 구간에 들어선 변경 연산은 결과를 반영한 채 취소를 돌려주므로, 그 화면은 반영된 결과를 실패로 알릴 수 있다(§11.6).
@@ -733,7 +747,7 @@ Library destination 의 행동 계약이다. 화면이 라우트에 붙는 자�
 | 용어 | 정의 (이 컨텍스트에서의 의미) | 코드 대응 |
 |---|---|---|
 | 항목 | 라이브러리에 등재된 문서 하나 — 식별자 · 표시명 · 본문 파일 경로 · 시각 · 크기 · 썸네일 필드(§2.4) | `app/src/main/java/com/starpiece/docunote/domain/library/model/LibraryItem.kt:LibraryItem` |
-| 라이브러리 디렉터리 | 본문 파일 · 인덱스 · 저장 실패 마커 · 뷰포트 앵커 사이드카 · 사이드카 디렉터리를 담는 `filesDir/library`(§4) | `app/src/main/java/com/starpiece/docunote/data/file/LocalFileManager.kt:getDefaultDirectory` |
+| 라이브러리 디렉터리 | 본문 파일 · 인덱스 · 저장 실패 마커 · 뷰포트 앵커 사이드카 · 페이지 배열 축 사이드카 · 사이드카 디렉터리를 담는 `filesDir/library`(§4) | `app/src/main/java/com/starpiece/docunote/data/file/LocalFileManager.kt:getDefaultDirectory` |
 | 인덱스 | 항목 목록의 영속 파일 `library_index.json`(§5) | `app/src/main/java/com/starpiece/docunote/data/library/index/LibraryIndexFile.kt:LibraryIndexFile` |
 | 자가 복구 | 인덱스가 없거나 손상되면 스캔으로 재구성하고, 로드마다 reconcile 로 파일시스템과 맞추는 것(§5) | `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:performLoadAndReconcile` |
 | Missing | 인덱스에는 있으나 본문 파일이 없는 항목 — 로드에서 제거된다(§5.4) | `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:reconcileWithFileSystem` |
@@ -745,11 +759,13 @@ Library destination 의 행동 계약이다. 화면이 라우트에 붙는 자�
 | 실패 분류 | 저장 실패를 사용자 문면 단위로 나눈 값 — 공간 부족 · 쓰기 실패 · 문서 구조 검증 실패 · 앱 내부 오류(직렬화 등 · 문서 예외 밖의 예외) · 대상 부재 · 알 수 없음(분류가 없거나 모르는 이름의 레코드). 저장 시도의 예외 타입으로 정해지며, 영속은 이름으로 한다 — 이름을 바꾸면 기록된 레코드가 "알 수 없음" 으로 읽힌다([ADR-0189](/Decisions/ADR-0189-저장로드실패문면의표면별진단수준과분류운반)) | `app/src/main/java/com/starpiece/docunote/domain/library/model/SaveFailureReason.kt:SaveFailureKind` |
 | 실패 원인 | 실패 분류와 진단 코드([Storage Spec](/Specs/storage/docunote-storage-spec) §4.3)의 쌍 — 예외 메시지를 담지 않는다. 대상 부재는 진단 코드가 없다 | `app/src/main/java/com/starpiece/docunote/domain/library/model/SaveFailureReason.kt:SaveFailureReason` |
 | 세대 대조 | 사이드카 기록 시점과 현재의 본 파일 수정 시각을 비교해 계보를 판정하는 것(§9.3) | `app/src/main/java/com/starpiece/docunote/data/library/SidecarRecoverySnapshotStore.kt:findProposable` |
-| 실패 산출물 | 한 항목의 저장 실패 마커와 복구 사이드카 — 삭제 · Missing 제거에서 뷰포트 앵커 사이드카와 함께 지운다(§9.4) | `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:clearItemSidecars` |
+| 실패 산출물 | 한 항목의 저장 실패 마커와 복구 사이드카 — 삭제 · Missing 제거에서 뷰포트 앵커 사이드카 · 페이지 배열 축 사이드카와 함께 지운다(§9.4) | `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:clearItemSidecars` |
 | Import 스테이징 파일 | Import 입력을 게이트 판정 전에 복사해 두는 캐시 파일(§7.1) | `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:importTmpDir` |
 | 뷰포트 앵커 | 편집 화면 중앙이 가리키던 페이지 지점 — 페이지 id · 그 페이지의 평탄 순번 · page-local EMU 점, 배율 없음. 정의 정본은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §24 이며, 본 모듈은 항목별로 영속하고 보유한다(§15) | `app/src/main/java/com/starpiece/docunote/domain/layout/ViewportAnchor.kt:ViewportAnchor` |
 | 뷰포트 앵커 사이드카 | 한 항목의 마지막 뷰포트 앵커를 담는 앱 로컬 파일 `{id}.dnote.viewport` — 항목당 최대 1개, 문서 본문과 분리(§15.2) | `app/src/main/java/com/starpiece/docunote/data/library/SidecarViewportAnchorStore.kt:SidecarViewportAnchorStore` |
-| 영속 대기 맵 | 뷰포트 앵커 보유자가 영속 시도가 끝나지 않은 항목의 목표(앵커 기록 또는 지움)를 담는 메모리 맵 — 읽기가 저장소보다 먼저 본다(§15.3) | `app/src/main/java/com/starpiece/docunote/application/library/ViewportAnchorController.kt:pending` |
+| 영속 대기 맵 | 뷰포트 앵커 보유자 · 페이지 배열 축 보유자가 각자 영속 시도가 끝나지 않은 항목의 목표(앵커는 기록 또는 지움, 축은 기록)를 담는 메모리 맵 — 읽기가 저장소보다 먼저 본다(§15.3 · §16.3) | `app/src/main/java/com/starpiece/docunote/application/library/ViewportAnchorController.kt:pending` · `app/src/main/java/com/starpiece/docunote/application/library/PageFlowAxisController.kt:pending` |
+| 문서별 페이지 배열 축 | 사용자가 그 문서에서 고른 페이지 배열 축(상하 또는 좌우 — 화면 문구 "페이지 넘김") — 이 문서만의 방향이다. 있으면 편집 진입이 그 축으로 열고, 없으면 앱 기본값([사용자 설정 Spec](/Specs/preferences/docunote-preferences-spec) §6.4)으로 연다. 축의 의미는 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) 이 정의하며, 본 모듈은 항목별로 영속하고 보유한다(§16) | `app/src/main/java/com/starpiece/docunote/domain/library/repository/PageFlowAxisStore.kt:PageFlowAxisStore` |
+| 페이지 배열 축 사이드카 | 한 항목의 문서별 페이지 배열 축을 담는 앱 로컬 파일 `{id}.dnote.pageflow` — 항목당 최대 1개, 문서 본문과 분리(§16.2) | `app/src/main/java/com/starpiece/docunote/data/library/SidecarPageFlowAxisStore.kt:SidecarPageFlowAxisStore` |
 
 ---
 
@@ -767,10 +783,10 @@ Library destination 의 행동 계약이다. 화면이 라우트에 붙는 자�
 | [ADR-0044](/Decisions/ADR-0044-복구전용검증우회read표면격리) | 복구 전용 검증 우회 read 표면의 신설과 단일 지점 격리 | 사이드카 읽기가 그 표면의 유일한 소비자다(§9.2) |
 | [ADR-0045](/Decisions/ADR-0045-복구실행의편집세션주입의미론) | 복구 실행의 편집 세션 주입 의미론 | 제시 전 세대 대조와 산식의 저장소 내부 봉인(§9.3) |
 | [ADR-0046](/Decisions/ADR-0046-복구스냅샷수명정책) | 복구 스냅샷의 수명 정책 | 항목당 1세대 · 보존 기한 없음 · 이벤트 훅 소거(§9.2 · §9.4) |
-| [ADR-0047](/Decisions/ADR-0047-writeAtomic전역fsync내구성계약) | writeAtomic 전역 fsync — 저장 경로의 파일 내구성 계약 | 본문 · 인덱스 · 마커 · 복구 사이드카 · 뷰포트 앵커 사이드카 · Import 복사가 공유하는 원자 쓰기(§4 · §5.1 · §7.1 · §9 · §15.2) |
+| [ADR-0047](/Decisions/ADR-0047-writeAtomic전역fsync내구성계약) | writeAtomic 전역 fsync — 저장 경로의 파일 내구성 계약 | 본문 · 인덱스 · 마커 · 복구 사이드카 · 뷰포트 앵커 사이드카 · 페이지 배열 축 사이드카 · Import 복사가 공유하는 원자 쓰기(§4 · §5.1 · §7.1 · §9 · §15.2 · §16.2) |
 | [ADR-0048](/Decisions/ADR-0048-사용자개시1회수동저장액션도입) | 사용자 개시 1회 수동 저장 액션의 도입 | 수동 저장도 편집 저장의 단일 진입을 지난다(§2.1) |
 | [ADR-0049](/Decisions/ADR-0049-복구사이드카전용디렉토리와백업제외) | 복구 사이드카의 전용 디렉토리 배치와 백업 제외 | 사이드카 디렉터리와 백업 · 기기 전송 제외(§4 · §9.4) |
-| [ADR-0052](/Decisions/ADR-0052-저장경로의취소면역구간) | 저장 경로의 취소 면역 구간 | 삭제 · Missing 의 실패 산출물 · 뷰포트 앵커 사이드카 정리가 같은 규율로 취소에 면역이다(§9.4 · §10.4 · LIB-INV11). 변경 연산의 영속 구간 면역은 이 원칙을 넓힌 ADR-0191 이다 |
+| [ADR-0052](/Decisions/ADR-0052-저장경로의취소면역구간) | 저장 경로의 취소 면역 구간 | 삭제 · Missing 의 실패 산출물 · 뷰포트 앵커 사이드카 · 페이지 배열 축 사이드카 정리가 같은 규율로 취소에 면역이다(§9.4 · §10.4 · LIB-INV11 · LIB-INV14). 변경 연산의 영속 구간 면역은 이 원칙을 넓힌 ADR-0191 이다 |
 | [ADR-0055](/Decisions/ADR-0055-Activity구성변경처리정책과잔여재생성경로보장범위) | Activity 구성 변경 처리 정책과 잔여 재생성 경로의 보장 범위 | Library 화면의 대화상자 대상 · 내보내기 대기 칸 리셋의 수용(§11.6) |
 | [ADR-0123](/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리) | 레이아웃 측정 정준 DPI 72f 채택과 측정·래스터 PaintPool 역할 분리 | 썸네일 격리 스택의 측정 · 래스터 풀 분리(§6.3) |
 | [ADR-0126](/Decisions/ADR-0126-구문서의로드재레이아웃자동흡수와앱내무고지) | 구 문서의 로드 재-layout 자동 흡수와 앱 내 무고지 | Library 는 로드한 문서를 자동으로 다시 저장하지 않는다 — Library 가 로드한 문서로 본문을 다시 쓰는 경로는 사용자가 시작한 이름 변경뿐이다(§2.1 · §6.3) |
@@ -783,6 +799,7 @@ Library destination 의 행동 계약이다. 화면이 라우트에 붙는 자�
 | [ADR-0191](/Decisions/ADR-0191-Library변경연산의영속구간취소면역) | Library 변경 연산의 영속 구간 취소 면역 | 생성 · 이름 변경 · 삭제 · Import 의 첫 영속 쓰기부터 인덱스 저장까지의 취소 면역과 쓰기 전 취소의 무기록(LIB-INV13 · §2.3 · §10.4) |
 | [ADR-0194](/Decisions/ADR-0194-composition범위코루틴결과의메인스레드반영규약) | composition 범위 코루틴 결과의 메인 스레드 반영 규약 | Library 화면 · 카드의 composition 범위 코루틴(목록 수집 · 썸네일 확보 · 생성 · 이름 변경 · 삭제 · Import · 내보내기)이 기다린 결과를 메인 스레드에서 반영한다 — 규칙의 정본은 [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) UI-INV7 이고, 본 문서 §11.2 · §11.3 · §11.4 · §11.6 은 수집 방식 · 연산을 시작하는 스레드와 IO 구간만 적는다 |
 | [ADR-0197](/Decisions/ADR-0197-레거시텍스트필드의상태기반예방전환과붙여넣기되울림종결) | 레거시 텍스트 필드의 상태 기반 예방 전환과 붙여넣기 되울림 종결 | 이름 변경 대화상자 입력의 붙여넣기 비되울림(§11.5) — 입력을 상태 기반 필드로 바꿔 붙여넣기와 IME 명령이 한 상태를 편집하게 한다 |
+| [ADR-0200](/Decisions/ADR-0200-페이지배열축의선택과영속과전환) | 페이지 배열 축(상하 · 좌우)의 선택 · 영속 · 전환 | 문서별 값을 `.dnote` · 인덱스 · 뷰포트 앵커 사이드카가 아니라 Library 가 소유하는 항목별 전용 사이드카에 두고, 앵커 사이드카와 같은 디렉터리 · 원자 쓰기 · 손상 시 값 없음(앱 기본값으로 강등) · 수명 훅을 따르는 결정(LIB-INV14 · §16) |
 
 ---
 
@@ -790,7 +807,7 @@ Library destination 의 행동 계약이다. 화면이 라우트에 붙는 자�
 
 | 목적 | 경로 |
 |---|---|
-| 도메인 포트 · 항목 모델 · 저장 결과 · 저장 실패 산출물 포트 · 실패 원인 · 뷰포트 앵커 포트 | `app/src/main/java/com/starpiece/docunote/domain/library/repository/` · `app/src/main/java/com/starpiece/docunote/domain/library/model/LibraryItem.kt` · `app/src/main/java/com/starpiece/docunote/domain/library/model/SaveFailureReason.kt` |
+| 도메인 포트 · 항목 모델 · 저장 결과 · 저장 실패 산출물 포트 · 실패 원인 · 뷰포트 앵커 포트 · 페이지 배열 축 포트 | `app/src/main/java/com/starpiece/docunote/domain/library/repository/` · `app/src/main/java/com/starpiece/docunote/domain/library/model/LibraryItem.kt` · `app/src/main/java/com/starpiece/docunote/domain/library/model/SaveFailureReason.kt` |
 | 기본 표시명 정책 | `app/src/main/java/com/starpiece/docunote/domain/library/naming/DefaultFileNameGenerator.kt` |
 | 썸네일 생성기 포트 | `app/src/main/java/com/starpiece/docunote/domain/library/thumbnail/ThumbnailGenerator.kt` |
 | 저장소 구현 (CRUD · 로드와 reconcile · 썸네일 수명 · Import · 내보내기) | `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt` |
@@ -798,6 +815,7 @@ Library destination 의 행동 계약이다. 화면이 라우트에 붙는 자�
 | 썸네일 메모리 캐시 | `app/src/main/java/com/starpiece/docunote/data/library/thumbnail/ThumbnailCache.kt` |
 | 저장 실패 마커 · 복구 사이드카 저장소 | `app/src/main/java/com/starpiece/docunote/data/library/MarkerFileSaveFailureStore.kt` · `app/src/main/java/com/starpiece/docunote/data/library/SidecarRecoverySnapshotStore.kt` |
 | 뷰포트 앵커 포트 · 사이드카 저장소 · 앱 수명 보유자 | `app/src/main/java/com/starpiece/docunote/domain/library/repository/ViewportAnchorStore.kt` · `app/src/main/java/com/starpiece/docunote/data/library/SidecarViewportAnchorStore.kt` · `app/src/main/java/com/starpiece/docunote/application/library/ViewportAnchorController.kt` |
+| 페이지 배열 축 포트 · 사이드카 저장소 · 앱 수명 보유자 | `app/src/main/java/com/starpiece/docunote/domain/library/repository/PageFlowAxisStore.kt` · `app/src/main/java/com/starpiece/docunote/data/library/SidecarPageFlowAxisStore.kt` · `app/src/main/java/com/starpiece/docunote/application/library/PageFlowAxisController.kt` |
 | 사이드카 백업 제외 규칙 | `app/src/main/res/xml/data_extraction_rules.xml` |
 | 썸네일 생성기 구현 · 격리 렌더 스택 | `app/src/main/java/com/starpiece/docunote/presentation/library/thumbnail/CanvasThumbnailGenerator.kt` · `app/src/main/java/com/starpiece/docunote/presentation/library/thumbnail/ThumbnailRenderingStackFactory.kt` |
 | Library 화면 (화면 · 카드 · 앱 바 · 빈 상태 · 문서 선택기 계약 · Import MIME 목록) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/library/` |
@@ -848,3 +866,51 @@ Library destination 의 행동 계약이다. 화면이 라우트에 붙는 자�
 - **잔여** — 프로세스가 비정상 종료되면 맵에만 있던 목표는 잃는다. 비동기 쓰기가 직후의 항목 삭제보다 늦게 착지하면 사이드카가 다시 생기지만 다음 로드의 일괄 회수가 거둔다(LIB-INV11) — 항목 id 는 재사용되지 않아 다른 항목을 가리키지 않는다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/application/library/ViewportAnchorController.kt:record` · `app/src/main/java/com/starpiece/docunote/application/library/ViewportAnchorController.kt:read` · `app/src/main/java/com/starpiece/docunote/application/library/ViewportAnchorController.kt:pending` · `app/src/main/java/com/starpiece/docunote/application/library/ViewportAnchorController.kt:mutex` · `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt:viewModelModule` · `app/src/test/java/com/starpiece/docunote/application/library/ViewportAnchorControllerTest.kt`
+
+---
+
+## 16. 항목별 페이지 배열 축 저장소 [계약]
+
+문서마다 사용자가 고른 페이지 배열 축(이 문서만의 페이지 넘김 방향 — 상하 또는 좌우)을 앱 로컬로 영속하는 포트 · 사이드카 구현 · 앱 수명 보유자의 계약이다. 항목별 뷰포트 앵커 저장소(§15)와 같은 부류이며 같은 디렉터리 · 같은 원자 쓰기 · 같은 수명 훅을 따른다. 축 값의 의미와 두 축의 배치는 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) 이, 문서별 값이 없을 때 쓰는 앱 기본값은 [사용자 설정 Spec](/Specs/preferences/docunote-preferences-spec) §6.4 가, 편집 진입 호스트가 유효 축(문서별 값이 있으면 그것, 없으면 앱 기본값)을 정하고 더보기 메뉴의 방향 선택을 기록하는 결선은 [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §9.1 · §9.5 · §18.1 이 규정한다.
+
+축은 문서 내용이 아니라 보는 방식이다 — `.dnote` 에 실리지 않으며 wire 형식 · 자동 저장 변경 판정 · 썸네일 · 항목 수정 시각과 무관하고, 편집 명령 관문과 Undo 이력을 거치지 않는다. 그래서 내보낸 사본 · 가져온 문서 · 다른 기기로 옮긴 `.dnote` 는 문서별 값 없이 받는 쪽 기본값으로 열린다([ADR-0200](/Decisions/ADR-0200-페이지배열축의선택과영속과전환)).
+
+코드 대응(대표 앵커): `app/src/main/java/com/starpiece/docunote/domain/library/repository/PageFlowAxisStore.kt:PageFlowAxisStore` · `app/src/main/java/com/starpiece/docunote/data/library/SidecarPageFlowAxisStore.kt:SidecarPageFlowAxisStore` · `app/src/main/java/com/starpiece/docunote/application/library/PageFlowAxisController.kt:PageFlowAxisController`
+
+### 16.1 포트 [계약]
+
+| 연산 | 계약 |
+|---|---|
+| `read(itemId)` | 그 항목의 문서별 축. 부재 · 읽기 실패 · 해석 불가 · 손상 · 모르는 축 문자열은 `null`(값 없음 — 앱 기본값으로 연다). 취소 외에는 던지지 않는다 — 사이드카 하나가 문서 진입을 막지 않는다 |
+| `write(itemId, axis)` | 그 항목의 축을 최신 1건으로 교체한다 |
+| `clear(itemId)` | 그 항목의 축을 지운다. 멱등이다 |
+| `purgeOrphans(liveItemIds)` | 생존 항목 집합 밖의 축을 일괄 지운다 |
+
+예외 계약은 §2.3 이다 — 읽기는 취소 외에는 던지지 않고, 나머지 셋은 던질 수 있으며 호출자가 흡수한다. 포트는 디스크 저장소 접근만 맡는다 — 진행 중인 기록을 다음 읽기가 먼저 보게 하는 책임은 보유자(§16.3)에 있다. 포트의 소비자는 보유자와 Library 저장소(정리 훅 · 로드 회수 — LIB-INV14)뿐이다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/library/repository/PageFlowAxisStore.kt:read` · `app/src/main/java/com/starpiece/docunote/domain/library/repository/PageFlowAxisStore.kt:write` · `app/src/main/java/com/starpiece/docunote/domain/library/repository/PageFlowAxisStore.kt:clear` · `app/src/main/java/com/starpiece/docunote/domain/library/repository/PageFlowAxisStore.kt:purgeOrphans`
+
+### 16.2 사이드카 파일 [계약]
+
+- 위치 `filesDir/library/{id}.dnote.pageflow` — 본문과 같은 디렉터리지만 이름이 `.dnote` 로 끝나지 않아 인덱스 스캔 재구성 · reconcile 이 문서로 흡수하지 않는다(LIB-INV10). 항목당 파일 하나이며 세대가 없다 — 기록은 교체다.
+- 내용은 필드 하나의 JSON `{"axis":"vertical"}` 또는 `{"axis":"horizontal"}` 이다. 축은 열거형이 아니라 축 저장 문자열로 적는다 — 사용자 설정의 앱 기본값과 같은 사상이며, 더 새로운 앱이 축 값을 더해 쓴 사이드카도 옛 앱에서 손상이 아니라 값 없음으로 읽힌다. JSON 설정은 저장 실패 마커와 같은 것을 쓴다([Foundation Spec](/Specs/foundation/docunote-foundation-spec) §2.3 `saveFailureJson`).
+- 기록은 원자 쓰기이며([Storage Spec](/Specs/storage/docunote-storage-spec) §6.2) 실패하면 던진다.
+- 읽기는 파일이 없으면 `null` 이고, 읽기 · 해석의 어떤 실패도, 해석은 됐으나 모르는 축 문자열도 경고 로그를 남기고 `null` 로 줄인다(취소는 전파). 읽기는 손상 파일을 지우지 않는다 — 그 문서에서 방향을 다시 고르면 기록이 파일을 대체한다.
+- 지움은 파일이 있으면 지우고, 삭제 실패는 로그만 남긴다. 일괄 회수는 라이브러리 디렉터리의 파일 이름에서 접미사를 벗겨 id 를 되살리고 생존 집합 밖의 파일을 지운다(삭제 실패는 로그만). 본문 파일 · 저장 실패 마커 · 뷰포트 앵커 사이드카는 접미사가 달라 건드리지 않는다.
+- 이름 변경은 항목 id 와 본문 경로를 바꾸지 않으므로 사이드카를 건드리지 않는다. 생성 · Import · 외부 열기는 새 id 라 문서별 값이 없다 — 앱 기본값으로 열린다.
+- **백업 포함** — 데이터 추출 규칙의 제외 경로는 복구 사이드카 디렉터리뿐이어서(§9.4), 페이지 배열 축 사이드카는 본문 · 인덱스와 함께 클라우드 백업 · 기기 전송 대상이다. 항목 id 가 보존되므로 복원한 기기에서도 문서별 방향이 그대로 맞는다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/data/library/SidecarPageFlowAxisStore.kt:PAGE_FLOW_SUFFIX` · `app/src/main/java/com/starpiece/docunote/data/library/SidecarPageFlowAxisStore.kt:PageFlowAxisWirePayload` · `app/src/main/java/com/starpiece/docunote/data/library/SidecarPageFlowAxisStore.kt:write` · `app/src/main/java/com/starpiece/docunote/data/library/SidecarPageFlowAxisStore.kt:read` · `app/src/main/java/com/starpiece/docunote/data/library/SidecarPageFlowAxisStore.kt:clear` · `app/src/main/java/com/starpiece/docunote/data/library/SidecarPageFlowAxisStore.kt:purgeOrphans` · `app/src/main/java/com/starpiece/docunote/data/serializer/PageFlowAxisWire.kt:decode` · `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule` · `app/src/main/res/xml/data_extraction_rules.xml` · `app/src/test/java/com/starpiece/docunote/data/library/SidecarPageFlowAxisStoreTest.kt:writeThenRead_roundTripsBothAxesWithLiteralPayload` · `:read_absentCorruptOrUnknownValue_isNull` · `:clear_removesSidecarAndIsIdempotent` · `:purgeOrphans_removesOnlyDeadSidecarsAndLeavesOtherFiles` · `app/src/test/java/com/starpiece/docunote/data/library/LocalLibraryRepositoryPageFlowAxisHookTest.kt`
+
+### 16.3 앱 수명 보유자 [계약]
+
+페이지 배열 축 보유자는 앱 수명 single 이다([Foundation Spec](/Specs/foundation/docunote-foundation-spec) §4.1). 편집 진입 호스트가 문서 로드 경로에서 읽고(값이 없으면 호스트가 앱 기본값으로 연다), 더보기 메뉴에서 방향을 고르면 그 축을 기록한다. 영속 대기 맵의 구조는 뷰포트 앵커 보유자(§15.3)와 같다.
+
+- **기록** `record(itemId, axis)` — 호출 즉시(코루틴 디스패치 전) 그 축을 영속 대기 맵에 적고 돌아온다. 영속은 앱 수명 스코프에 띄운 시도가 하며, 시도는 보유자 하나의 잠금 안에서 **그 시점에 맵이 가진 그 항목의 최신 축**을 읽어 저장소에 쓴다 — 맵에 없으면 앞선 시도가 이미 반영했으므로 아무것도 하지 않는다. 그래서 같은 항목의 기록이 겹쳐도 시도가 끝나는 순서와 무관하게 마지막에 적힌 축이 저장소에 남는다. 지움 목표는 없다 — 문서별 값을 지우는 경로는 Library 저장소의 정리 훅 · 로드 회수(LIB-INV14)뿐이다.
+- **맵에서 빼기** — 시도가 끝나면(성공이든 흡수된 실패든) 그 시도가 읽어 반영한 축이 아직 맵의 최신값일 때만 그 항목을 맵에서 뺀다(비교 후 제거). 그래서 맵은 영속 시도가 끝나지 않은 항목만 담고, 크기는 진행 중인 기록 수를 넘지 않는다([Foundation Spec](/Specs/foundation/docunote-foundation-spec) §4.2).
+- **읽기** `read(itemId)` — 맵에 그 항목이 있으면 그 축을 돌려준다. 없으면 저장소를 읽는다 — 시도가 끝난 뒤에야 맵에서 빠지므로, 맵에 없을 때의 사이드카는 마지막 시도가 이미 반영된 상태다. 그래서 방향을 바꾸고 곧바로 다시 들어오거나 구성 변경으로 재생성돼도 비동기 쓰기의 완료를 기다리지 않고 최신 축을 본다.
+- **예외** — 시도의 취소 외 쓰기 실패와 저장소 읽기의 취소 외 실패는 흡수해 로깅 포트의 `error` 로 남기고, 읽기는 `null`(값 없음 — 앱 기본값으로 연다)로 강등한다. 취소는 흡수하지 않는다. 쓰기가 실패한 축도 시도가 끝나면 맵에서 빠지므로, 화면의 방향은 이미 바뀌었어도 다음 진입은 저장소의 직전 상태로 열릴 수 있다.
+- **편집 명령 밖** — 보유자는 편집 ViewModel 과 편집 명령을 참조하지 않는다. 방향 기록은 Undo 이력과 자동 저장 변경 판정에 들어가지 않는다.
+- **잔여** — 프로세스가 비정상 종료되면 맵에만 있던 축은 잃는다. 비동기 쓰기가 직후의 항목 삭제보다 늦게 착지하면 사이드카가 다시 생기지만 다음 로드의 일괄 회수가 거둔다(LIB-INV14) — 항목 id 는 재사용되지 않아 다른 항목을 가리키지 않는다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/application/library/PageFlowAxisController.kt:record` · `app/src/main/java/com/starpiece/docunote/application/library/PageFlowAxisController.kt:read` · `app/src/main/java/com/starpiece/docunote/application/library/PageFlowAxisController.kt:pending` · `app/src/main/java/com/starpiece/docunote/application/library/PageFlowAxisController.kt:mutex` · `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt:viewModelModule` · `app/src/test/java/com/starpiece/docunote/application/library/PageFlowAxisControllerTest.kt:readBeforePersistSeesPendingValue` · `:laterRecordWinsWhileEarlierWriteIsBlocked` · `:writeFailureIsAbsorbedAndPendingEntryIsDropped` · `:readFailureIsAbsorbedAsNull`

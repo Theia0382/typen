@@ -215,26 +215,26 @@ interface InputCoordinateResolver {
      * # 산식 — 기존 두 변환의 순수 합성 (신규 산식 없음)
      *
      * [contentPixelToContentGlobalEMU] (연속 content-global 공간) 에서 [ownerPageId] 의 원점
-     * ([pageOriginContentPx]) 을 EMU 로 감산한다 (X·Y 모두 convert-then-subtract):
+     * ([pageOriginContentPx]) 을 EMU 로 감산한다 (두 축 모두 convert-then-subtract):
      *
      * ```
      * ownerLocal.x = global.x - pixelToEMU(pageOriginContentPx(ownerPageId).x)
      * ownerLocal.y = global.y - pixelToEMU(pageOriginContentPx(ownerPageId).y)
      * ```
      *
-     * [pageLocalToContentGlobalEMU]([ownerPageId], ownerLocal) 의 역이다 — 그 forward 의 X
-     * (`global.x = ownerLocal.x + pixelToEMU(origin.x)`, EMU 가산 한 단계) 는 정확히, Y (px 누적 뒤
-     * EMU 환산) 는 round-trip 항등 (round 오차 이내) 으로 되돌린다.
+     * [pageLocalToContentGlobalEMU]([ownerPageId], ownerLocal) 의 역이다 — 그 forward 의 교차축
+     * (EMU 가산 한 단계) 은 정확히, 주축 (px 누적 뒤 EMU 환산) 은 round-trip 항등 (round 오차 이내) 으로
+     * 되돌린다(축 역할은 [axis] — 상하 모드는 교차축 X · 주축 Y).
      *
      * # [contentPixelToPageLocalEMU] 와의 in-page 동치
      *
      * pointer 가 [ownerPageId] band 안이면 그쪽 clamp 가 no-op 이라 산출값이
-     * [contentPixelToPageLocalEMU] 의 `point` 와 in-page 동치하다. X 는 두 변환이 같은
-     * convert-then-subtract 순서(`pixelToEMU(unzoomedX) − pixelToEMU(origin.x)`) 를 공유하므로
-     * **정확 등호**다. Y 는 본 합성이 convert-then-subtract (`pixelToEMU(global.y) −
-     * pixelToEMU(pageTopPx)`) 인 반면 page-local 은 subtract-then-convert
-     * (`pixelToEMU(unzoomedY − cumulativeTop)`) 이고, [CoordinateSystem.pixelToEMU] 가
-     * `.toLong()` 절삭이라 두 순서가 절삭 차(float32 정밀도상 pageTop 이 클수록 커지는 수 EMU
+     * [contentPixelToPageLocalEMU] 의 `point` 와 in-page 동치하다. 교차축은 두 변환이 같은
+     * convert-then-subtract 순서(`pixelToEMU(unzoomed) − pixelToEMU(origin)`) 를 공유하므로
+     * **정확 등호**다. 주축은 본 합성이 convert-then-subtract (`pixelToEMU(global) −
+     * pixelToEMU(pageStartPx)`) 인 반면 page-local 은 subtract-then-convert
+     * (`pixelToEMU(unzoomed − cumulativeStart)`) 이고, [CoordinateSystem.pixelToEMU] 가
+     * `.toLong()` 절삭이라 두 순서가 절삭 차(float32 정밀도상 page 주축 시작이 클수록 커지는 수 EMU
      * 규모, 정확 등호 아님)를 낸다. handle radius ≫ 그 차 라 hit 판정에는 무해하다.
      *
      * # null 의미
@@ -276,14 +276,13 @@ interface InputCoordinateResolver {
      * Page-local EMU 좌표를 **content-global unzoomed EMU** [PointEMU] 로 변환한다 (forward).
      *
      * [contentPixelToContentGlobalEMU] 의 좌표공간과 동일한 content-global 목적지로, grab 시점의
-     * anchor (grab point / rotation center) 를 content-global 로 seed 하는 1회성 변환이다.
-     * Y 는 page 앞 누적 높이 ([CoordinateSystem.emuToPixel] 로 환산한 선행 page height 합) 를
-     * pixel 로 가산한 뒤 [CoordinateSystem.pixelToEMU] 로 되돌린다 —
-     * [contentPixelToContentGlobalEMU] inverse 의 cumulativeTop 감산과 동일 누적 순서라 round-trip
-     * 정합한다. X 는 page 원점 X 를 EMU 로 환산한 값을 [localPoint] 에 그대로 가산한다
-     * (`localPoint.x + pixelToEMU(origin.x)`) — Y 와 같은 px 왕복 형태를 쓰면 폭 동일 문서에서도
-     * `pixelToEMU(emuToPixel(x))` 절삭 왕복이 끼어 비트 동일 보존이 깨지므로, X 는 EMU 가산
-     * 한 단계로 절삭 왕복을 피한다.
+     * anchor (grab point / rotation center) 를 content-global 로 seed 하는 1회성 변환이다. 축 역할은
+     * [axis] 다(상하 모드는 주축 Y · 교차축 X). 주축은 page 앞 누적 주축 길이([CoordinateSystem.emuToPixel]
+     * 로 환산한 선행 page 주축 길이 합) 를 pixel 로 가산한 뒤 [CoordinateSystem.pixelToEMU] 로 되돌린다 —
+     * [contentPixelToContentGlobalEMU] inverse 의 누적 감산과 동일 누적 순서라 round-trip 정합한다.
+     * 교차축은 page 원점 교차축 성분을 EMU 로 환산한 값을 [localPoint] 에 그대로 가산한다 — 주축과 같은
+     * px 왕복 형태를 쓰면 교차축 길이가 같은 문서에서도 `pixelToEMU(emuToPixel(v))` 절삭 왕복이 끼어
+     * 비트 동일 보존이 깨지므로, 교차축은 EMU 가산 한 단계로 절삭 왕복을 피한다.
      *
      * # [pageId] 인자 계약
      *
