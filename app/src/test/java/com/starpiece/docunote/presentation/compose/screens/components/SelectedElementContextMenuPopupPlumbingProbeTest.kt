@@ -29,8 +29,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowWindowManagerImpl
 
 /**
- * Popup sub-window 배치가 이 하네스(Robolectric)에서 관측 가능한지를 봉인하는 plumbing 가드
- * (DOCUNOTE-248 Stage 1 프로브 1 승계판).
+ * Popup sub-window 배치가 이 하네스(Robolectric)에서 관측 가능한지를 봉인하는 plumbing 가드.
  *
  * # 무엇을 재는가 — 두 측정 경로의 규약
  *
@@ -40,16 +39,19 @@ import org.robolectric.shadows.ShadowWindowManagerImpl
  * — [org.robolectric.shadows.ShadowWindowManagerImpl.getViews] 로 `PopupLayout` view 를 식별해
  * `layoutParams` 를 직독) 에서 각각 어떻게 나타나는지를 잰다.
  *
- * **실측 규약 (이 환경의 고정 사실)**: 경로 A 는 popup sub-window 의 실제 배치를 전혀 반영하지 않고
- * 상시 `(0, 0)` 을 반환한다 — Robolectric 의 View shadow 가 `WindowManager.addView` 로 등록된
- * sub-window 의 창 오프셋(LayoutParams x/y)을 View 트리의 "screen 위치" 합성에 반영하지 않기
- * 때문이다(진짜 compositor 가 없어 각 window 의 root view 가 자신만의 로컬 `(0,0)` 을 screen origin
- * 으로 취급). 경로 B 는 provider 반환값을 창 params 로 정확히 반영한다. 따라서 좌표를 재는 모든
- * 상위 가드(층1)의 측정 경로는 **경로 B 단독**이다.
+ * **실측 규약 (이 환경의 고정 사실)**: 경로 A 는 경로 B 와 같은 값이다 — 이 하네스(Robolectric 4.17)는
+ * `WindowManager.addView` 로 등록된 sub-window 의 창 오프셋(LayoutParams x/y)을 View 트리의 "screen
+ * 위치" 합성에 반영한다. 관측값: anchor 변주 전 경로 A `(138, 104)` = 경로 B `(138, 104)`, 변주 뒤
+ * 경로 A `(189, 154)` = 경로 B `(189, 154)`. 경로 A 의 값은 하네스가 그 합성을 하는지에 달려 있어
+ * 하네스 구현에 따라 의미가 갈린다 — 합성을 하지 않는 하네스에서는 각 window 의 root view 가 자기
+ * 로컬 `(0,0)` 을 screen origin 으로 삼아 상시 `(0, 0)` 을 반환한다. 경로 B 는 provider 반환값이 창
+ * params 로 채택됐는지를 직접 읽으므로 그 합성 구현에 기대지 않는다. 따라서 좌표를 재는 모든 상위
+ * 가드(층1)의 측정 경로는 **경로 B 단독**이다.
  *
- * 이 파일이 유지하는 임무는 그 규약 자체의 감시다(R6 — Compose BOM 상향 시 plumbing 규약이 조용히
- * 바뀌는 것을 감지): 경로 A 는 여전히 `(0,0)` 불변인가, 경로 B 는 여전히 anchor 변화에 반응하는가,
- * 두 측정이 결정론적인가. **정확한 목적지 값의 오라클은 이 파일이 갖지 않는다** — 층1
+ * 이 파일이 유지하는 임무는 그 규약 자체의 감시다 — Robolectric · Compose BOM 상향으로 하네스의
+ * sub-window 위치 합성 규약이 조용히 바뀌면 이 파일이 RED 가 되어 층1 측정 경로 선택을 다시 보게 한다:
+ * 경로 A 는 여전히 경로 B 와 같은가, 두 경로는 여전히 anchor 변화에 반응하는가, 두 측정이 결정론적인가.
+ * **정확한 목적지 값의 오라클은 이 파일이 갖지 않는다** — 층1
  * ([SelectedElementContextMenuOriginGuardTest], 실 [EditorCanvas] 결선)과 층2
  * ([AnchorPositionProviderPlacementGuardTest], provider 직접 호출 리터럴)가 전담한다.
  *
@@ -98,7 +100,7 @@ class SelectedElementContextMenuPopupPlumbingProbeTest : BaseTest() {
     val composeTestRule = createAndroidComposeRule<ComponentActivity>()
 
     @Test
-    fun `plumbing 규약 — 경로 A 는 (0,0) 불변이고 경로 B 는 anchor 변주에 반응한다`() {
+    fun `plumbing 규약 — 경로 A 는 경로 B 와 같고 둘 다 anchor 변주에 반응한다`() {
         var anchor by mutableStateOf(Offset(37f, 29f))
 
         composeTestRule.setContent {
@@ -182,17 +184,17 @@ class SelectedElementContextMenuPopupPlumbingProbeTest : BaseTest() {
                 " (a1=$a1, a2=$a2, b1=$b1, b2=$b2) — plumbing 전면 불성립"
         ).that(pathAUnchanged && pathBUnchanged).isFalse()
 
-        // 경로 A 규약 — popup 창 배치를 전혀 반영하지 않고 (0,0) 불변이다 (클래스 KDoc "실측 규약").
-        //   이 단언이 깨지는 것은 경로 A 가 갑자기 신뢰 가능해졌다는 뜻이므로 결함이 아니라 규약
-        //   변화 신호이며, 층1 측정 경로 선택(경로 B 단독)을 재검토해야 한다.
+        // 경로 A 규약 — 각 측정 시점에서 경로 B 와 같은 값이다 (클래스 KDoc "실측 규약").
+        //   이 단언이 깨지는 것은 결함이 아니라 하네스의 sub-window 위치 합성 규약이 바뀐 신호이며,
+        //   층1 측정 경로 선택(경로 B 단독)을 다시 보게 한다.
         assertWithMessage(
-            "경로 A 가 (0,0) 이 아니다 — 이 하네스에서 경로 A 가 갑자기 신뢰 가능해졌다는 신호이므로" +
-                " R6(BOM 상향 시 plumbing 규약 변화 감지) 재검토가 필요하다 (a1=$a1, a2=$a2)"
-        ).that(hypot(a1.x.toDouble(), a1.y.toDouble()) < TOLERANCE_PX &&
-            hypot(a2.x.toDouble(), a2.y.toDouble()) < TOLERANCE_PX).isTrue()
+            "경로 A 가 경로 B 와 갈렸다 — 하네스의 sub-window 위치 합성 규약이 바뀐 신호이므로 층1 측정" +
+                " 경로 선택(경로 B 단독)을 재검토하라 (a1=$a1, b1=$b1, a2=$a2, b2=$b2)"
+        ).that(hypot((a1.x - b1.x).toDouble(), (a1.y - b1.y).toDouble()) < TOLERANCE_PX &&
+            hypot((a2.x - b2.x).toDouble(), (a2.y - b2.y).toDouble()) < TOLERANCE_PX).isTrue()
 
-        // 판정 (v) — 동일 입력 재측정 결정론 (비결정 배제). 경로 A 는 항상 (0,0) 을 반환하므로 이
-        // 단언에서는 "재측정 시 동일 상수" 라는 약한 의미로만 성립한다.
+        // 판정 (v) — 동일 입력 재측정 결정론 (비결정 배제). 두 경로 모두 같은 입력에서 같은 값을
+        // 다시 내야 한다.
         val a2Repeat = pathA()
         val b2Repeat = pathB()
         assertWithMessage("판정 (v) FAIL — 경로 A 가 동일 입력에서 비결정이다 (a2=$a2, 재측정=$a2Repeat)")

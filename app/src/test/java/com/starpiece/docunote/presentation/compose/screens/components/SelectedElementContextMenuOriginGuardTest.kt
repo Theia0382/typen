@@ -77,9 +77,12 @@ import kotlinx.coroutines.Dispatchers
 /**
  * DOCUNOTE-248 Stage 4 — 층1 실노드 원점·영역 가드 확정판 + P2("Popup = outer Box 직계") 봉인.
  *
+ * 측정 경로는 `WindowManager.LayoutParams` 직독(경로 B) 단독이다 — semantics `positionOnScreen`
+ * (경로 A)은 그 값이 하네스의 sub-window 위치 합성 구현에 달려 있어 쓰지 않는다(규약 감시는
+ * [SelectedElementContextMenuPopupPlumbingProbeTest]).
+ *
  * Stage 1 프로브 판정은 이렇게 갈렸다: 프로브 1(plumbing)은 **성공**(확정 측정 경로 =
- * `WindowManager.LayoutParams` 직독 — 경로 B 단독, 경로 A 는 이 환경에서 상시 `(0,0)` 이라 채택
- * 불가), 프로브 2 는 **S-a(프로덕션 long-press 실노드 경로) 미실시 · S-b(`EditorCanvas` 직접
+ * `WindowManager.LayoutParams` 직독), 프로브 2 는 **S-a(프로덕션 long-press 실노드 경로) 미실시 · S-b(`EditorCanvas` 직접
  * emit) 성립** 이고 non-identity·`graphicsLayer` 합성 판별도 성립했다(조상 `graphicsLayer` 의
  * translation 이 Popup 의 `anchorBounds` 에 합성됨을 실측). 즉 seam 은 S-b 확정이므로 이 클래스는
  * 폴백 사다리 **2단 처방(합성 부모 실노드 가드)** 을 승계한다 — 실제 `EditorScreenHost` 전체 조립이
