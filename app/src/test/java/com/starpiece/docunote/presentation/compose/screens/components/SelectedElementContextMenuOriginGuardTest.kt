@@ -82,9 +82,10 @@ import kotlinx.coroutines.Dispatchers
  * [SelectedElementContextMenuPopupPlumbingProbeTest]).
  *
  * Stage 1 프로브 판정은 이렇게 갈렸다: 프로브 1(plumbing)은 **성공**(확정 측정 경로 =
- * `WindowManager.LayoutParams` 직독), 프로브 2 는 **S-a(프로덕션 long-press 실노드 경로) 미실시 · S-b(`EditorCanvas` 직접
- * emit) 성립** 이고 non-identity·`graphicsLayer` 합성 판별도 성립했다(조상 `graphicsLayer` 의
- * translation 이 Popup 의 `anchorBounds` 에 합성됨을 실측). 즉 seam 은 S-b 확정이므로 이 클래스는
+ * `WindowManager.LayoutParams` 직독), 프로브 2 는 **S-a(프로덕션 long-press 실노드 경로) 미실시 ·
+ * S-b(`EditorCanvas` 직접 emit) 성립** 이고 non-identity·`graphicsLayer` 합성 판별도
+ * 성립했다(조상 `graphicsLayer` 의 translation 이 Popup 의 `anchorBounds` 에 합성됨을 실측).
+ * 즉 seam 은 S-b 확정이므로 이 클래스는
  * 폴백 사다리 **2단 처방(합성 부모 실노드 가드)** 을 승계한다 — 실제 `EditorScreenHost` 전체 조립이
  * 아니라, 인셋 가드 선례의 캔버스 rect(`(130, 104)`~`(1020, 1250)dp`)를 부모 offset 으로 등가
  * 재현한 하네스 위에서 [EditorCanvas] 를 S-b 로 구동한다. 프로덕션 long-press 경로 자체의 실노드

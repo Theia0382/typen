@@ -78,7 +78,7 @@ import org.robolectric.shadows.ShadowWindowManagerImpl
  * # 측정 의미 경계
  *
  * 경로 B 는 "창 픽셀이 화면 그 자리에 있다" 가 아니라 "프레임워크가 provider 반환값을 창
- * LayoutParams 로 채택했다" 를 잰다 — 실배치(screen 합성 결과)는 AC4 실기기 소관이다.
+ * LayoutParams 로 채택했다" 를 잰다 — 실배치(screen 합성 결과)는 실기기 검증 소관이다.
  *
  * @see SelectedElementContextMenuSeamAndTransformProbeTest 프로브 2 — seam·non-identity·P2 판별
  * @see SelectedElementContextMenuOriginGuardTest 층1 확정 가드 — anchor 값의 정확한 window 좌표 반영
