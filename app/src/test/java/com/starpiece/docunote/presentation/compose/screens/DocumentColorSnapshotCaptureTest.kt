@@ -17,6 +17,7 @@ import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.image.ImageByteSourceResolver
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
@@ -78,7 +79,7 @@ import org.robolectric.annotation.GraphicsMode
 class DocumentColorSnapshotCaptureTest : BaseTest() {
 
     private lateinit var stackFactory: ThumbnailRenderingStackFactory
-    private val viewportManager = ViewportManagerImpl()
+    private val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
     private val mediaContext = RenderMediaContext(target = RenderTarget.Screen, dpi = DPI)
 
     @Before
@@ -209,7 +210,6 @@ class DocumentColorSnapshotCaptureTest : BaseTest() {
         val viewport = IntSize(400, 300)
         val viewportPages = viewportManager.getPageViewports(
             document = stack.document,
-            scrollOffsetY = transform.offsetY,
             transformState = transform,
             viewportSize = viewport,
             dpi = DPI,
@@ -232,7 +232,6 @@ class DocumentColorSnapshotCaptureTest : BaseTest() {
         val viewport = IntSize(400, 300)
         val viewportPages = viewportManager.getPageViewports(
             document = stack.document,
-            scrollOffsetY = 0f,
             transformState = TransformState.IDENTITY,
             viewportSize = viewport,
             dpi = DPI,
@@ -264,7 +263,6 @@ class DocumentColorSnapshotCaptureTest : BaseTest() {
     ): DocumentColorSnapshot? {
         val viewportPages = viewportManager.getPageViewports(
             document = stack.document,
-            scrollOffsetY = transform.offsetY,
             transformState = transform,
             viewportSize = viewport,
             dpi = DPI,

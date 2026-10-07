@@ -24,6 +24,7 @@ import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
@@ -214,7 +215,7 @@ class NodeExtentBudgetLargePageGuardTest : BaseTest() {
 
     /** 실 px 고정 호스트(mdpi — 밀도 1.0 이라 px==dp) — [EditorCanvasRealHostingPlacementTest] 동형. */
     private fun hostLargePage(document: Document, hostWidthPx: Float, hostHeightPx: Float) {
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
         composeTestRule.setContent {
@@ -244,7 +245,7 @@ class NodeExtentBudgetLargePageGuardTest : BaseTest() {
 
     /** dp 지정 호스트(280dpi leg — 밀도 1.75 라 dp×1.75 가 실 px). */
     private fun hostLargePageDp(document: Document, hostSizeDp: Float) {
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
         composeTestRule.setContent {

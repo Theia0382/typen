@@ -25,6 +25,7 @@ import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.HandlePosition
@@ -94,7 +95,7 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
     private lateinit var documentFlow: MutableStateFlow<Document>
 
     /** 실 resolver — stub 아님. 실 band-search + clamp / owner-page-local 사상을 그대로 구동한다. */
-    private val resolver = ViewportManagerImpl()
+    private val resolver = ViewportManagerImpl(PageFlowAxis.VERTICAL)
 
     private val dpi = CoordinateSystem.DEFAULT_DPI // 160
 

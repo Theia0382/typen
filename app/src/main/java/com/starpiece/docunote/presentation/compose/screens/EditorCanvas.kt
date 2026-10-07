@@ -304,14 +304,14 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *   단독 호스팅(테스트 등)에서는 caret 이 오늘과 동일하게 표시되고 모든 tap 이 통상 이동이다.
  * @param renderingPipeline 매체 무관 단일 진입점 ([com.starpiece.docunote.di.EditorDependencies.renderingPipeline]).
  * @param viewportCalculator 가시 영역 산출 + transform clamp + cumulative content size 산출 책임
- *   ([com.starpiece.docunote.di.EditorDependencies.viewportCalculator]). stateless overload
+ *   ([com.starpiece.docunote.di.EditorDependencies.viewportCalculatorFor]). stateless overload
  *   ([ViewportCalculator.getPageViewports] / [ViewportCalculator.constrainTransform] /
  *   [ViewportCalculator.computeCumulativeContentHeightPx] / `computeCumulativeContentWidthPx`)
  *   사용 — Compose unidirectional data flow 정합. [ViewportCalculator.constrainTransform] 은
  *   [EditorInputLayer] 로의 cascading(간접) 뿐 아니라 본 Composable 의 재-clamp write effect 로도
  *   직접 호출된다.
  * @param inputCoordinateResolver content-pixel → page-local EMU 변환 책임
- *   ([com.starpiece.docunote.di.EditorDependencies.inputCoordinateResolver]). stateless overload
+ *   ([com.starpiece.docunote.di.EditorDependencies.inputCoordinateResolverFor]). stateless overload
  *   ([InputCoordinateResolver.contentPixelToPageLocalEMU]) 사용.
  * @param positionCalculator [PositionCalculator] 인스턴스. [CursorLayer] 의 caret EMU →
  *   content space pixel 변환 위임의 SSoT 이자, [InkPreviewLayer] 의 ERASER 시각 커서 중심 변환
@@ -827,14 +827,14 @@ fun EditorCanvas(
     }
 
     // 첫 페이지 content 높이 (세로축 SSoT) — [FIRST_PAGE_ANCHOR] 의 height source.
-    //   [ViewportCalculator.computeFirstPageContentHeightPx] 위임 — [TransformState.centered] 의
-    //   pageHeightPx (= 동일 helper) 와 동일 source 이므로 진입 세로 정중앙 (offsetY) cross-check 가
+    //   [ViewportCalculator.computeFitBoxPx] 의 높이 위임 — [TransformState.centered] 의
+    //   fitHeightPx (= 동일 helper) 와 동일 source 이므로 진입 세로 정중앙 (offsetY) cross-check 가
     //   성립한다. cumulative remember 패턴과 동형 (추가 의존성 0 — viewportCalculator/document/dpi
     //   이미 보유). [cumulativeContentWidthPx] 자체가 문서 최대 페이지 폭(가로 중심축 정렬의 기준
     //   W — 폭이 다른 page 는 그 중심축에 정렬되지 첫 페이지 폭을 따르지 않는다)이라, 별도
     //   산출 없이 그대로 X source 로 쓴다 (centered offsetX 의 contentWidth source 와 동일).
     val firstPageContentHeightPx = remember(document, dpi) {
-        viewportCalculator.computeFirstPageContentHeightPx(document, dpi)
+        viewportCalculator.computeFitBoxPx(document, dpi).second
     }
 
     // 노드 바인딩 전용 파생값 — Compose Constraints 예산 절사. 위 세 원값은 좌표·pan·입력·컬링이
@@ -990,7 +990,7 @@ fun EditorCanvas(
             val kept = currentViewportCalculator.constrainTransformKeepingCenterAxis(
                 document = currentDocument,
                 transformState = transformState,
-                previousContentWidthPx = previous!!.contentWidthPx,
+                previousCrossExtentPx = previous!!.contentWidthPx,
                 viewportSize = viewportSize,
                 dpi = currentDpi
             )
@@ -1012,13 +1012,12 @@ fun EditorCanvas(
         }
     }
 
-    // 가시 [PageViewport] list — `transformState.offsetY` 를 scrollOffsetY 인자로 결선
+    // 가시 [PageViewport] list — culling 의 주축 offset 은 [transformState] 에서 읽는다
     //   (page scroll = TransformState 단독 SSoT). document / transformState / viewportSize
     //   변경 시 재산출.
     val viewportPages = remember(document, transformState, viewportSize, dpi) {
         viewportCalculator.getPageViewports(
             document = document,
-            scrollOffsetY = transformState.offsetY,
             transformState = transformState,
             viewportSize = viewportSize,
             dpi = dpi

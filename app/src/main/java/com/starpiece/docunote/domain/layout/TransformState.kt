@@ -115,15 +115,17 @@ data class TransformState(
         /**
          * fit-whole 초기 scale 산출 (순수 함수).
          *
-         * 첫 페이지 **전체** (가로 + 세로) 가 viewport 안에 들어오는 최대 scale 을
-         * 산출한다. 가로 fit 과 세로 fit 중 더 작은 값 (binding axis) 을 택해 두 축
+         * fit 상자([fitWidthPx] × [fitHeightPx]) **전체** 가 viewport 안에 들어오는 최대 scale 을
+         * 산출한다. fit 상자는 페이지 배열 축([PageFlowAxis])이 정한다 — 상하는 (문서 최대 폭,
+         * 첫 page 높이), 좌우는 (첫 page 폭, 문서 최대 높이)다. 즉 첫 page 의 주축 길이와 문서의
+         * 교차축 최대 길이다. 가로 fit 과 세로 fit 중 더 작은 값 (binding axis) 을 택해 두 축
          * 모두 viewport 를 넘지 않도록 보장하고, [MIN_SCALE]..[MAX_SCALE] 범위로 clamp
          * 하여 [init] 불변식 위반을 차단한다.
          *
          * 산식:
          * ```
-         * widthFit  = (viewportWidthPx  * marginFactor) / contentWidthPx
-         * heightFit = (viewportHeightPx * marginFactor) / pageHeightPx
+         * widthFit  = (viewportWidthPx  * marginFactor) / fitWidthPx
+         * heightFit = (viewportHeightPx * marginFactor) / fitHeightPx
          * raw       = min(widthFit, heightFit)
          * fitScale  = min(raw, DEFAULT_SCALE).coerceIn(MIN_SCALE, MAX_SCALE)
          * ```
@@ -131,9 +133,9 @@ data class TransformState(
          * 소문서 (첫 페이지가 viewport 보다 작아 raw > 1.0) 는 [DEFAULT_SCALE] (1.0) 로
          * 상한을 두어 과확대를 막는다.
          *
-         * [pageHeightPx] 는 반드시 **단일 (첫) 페이지** 높이여야 한다. cumulative 전체
-         * 높이를 전달하면 긴 문서에서 과축소되므로 fit/center 대상은 단일 페이지로
-         * 한정한다 (pan/padding/culling 은 cumulative 높이 사용).
+         * fit 상자의 주축 길이는 반드시 **단일 (첫) 페이지** 의 주축 길이여야 한다. 주축 누적
+         * 길이를 전달하면 긴 문서에서 과축소되므로 fit/center 대상은 단일 페이지로 한정한다
+         * (pan/padding/culling 은 누적 길이 사용).
          *
          * Domain Layer pure — Float 인자만 수용 (Compose / Android Framework 의존 0).
          *
@@ -154,8 +156,8 @@ data class TransformState(
          *
          * @param viewportWidthPx viewport 가로 pixel (> 0, 위반 시 [IllegalArgumentException]).
          * @param viewportHeightPx viewport 세로 pixel (> 0, 위반 시 [IllegalArgumentException]).
-         * @param contentWidthPx cumulative content 가로 pixel (> 0, 위반 시 [IllegalArgumentException]).
-         * @param pageHeightPx 단일 (첫) 페이지 세로 pixel (> 0, 위반 시 [IllegalArgumentException]). cumulative 아님.
+         * @param fitWidthPx fit 상자 가로 pixel (> 0, 위반 시 [IllegalArgumentException]).
+         * @param fitHeightPx fit 상자 세로 pixel (> 0, 위반 시 [IllegalArgumentException]).
          * @param marginFactor 가로·세로 공통 여백 비율 (기본 [MARGIN_FACTOR]).
          * @return [MIN_SCALE]..[MAX_SCALE] 범위로 clamp 된 fit-whole scale.
          * @throws IllegalArgumentException 네 인자 중 하나라도 0 이하면.
@@ -163,58 +165,57 @@ data class TransformState(
         fun computeFitScale(
             viewportWidthPx: Float,
             viewportHeightPx: Float,
-            contentWidthPx: Float,
-            pageHeightPx: Float,
+            fitWidthPx: Float,
+            fitHeightPx: Float,
             marginFactor: Float = MARGIN_FACTOR
         ): Float {
             val raw = PageSurfaceGeometry.computeContainPlacement(
                 surfaceWidthPx = viewportWidthPx,
                 surfaceHeightPx = viewportHeightPx,
-                pageWidthPx = contentWidthPx,
-                pageHeightPx = pageHeightPx,
+                pageWidthPx = fitWidthPx,
+                pageHeightPx = fitHeightPx,
                 marginFactor = marginFactor
             ).scale
             return minOf(raw, DEFAULT_SCALE).coerceIn(MIN_SCALE, MAX_SCALE)
         }
 
         /**
-         * 대상 세로 구간(page 또는 문서 전체 누적 높이)을 viewport 세로 중앙에 배치하는 offsetY 산출 (순수 함수).
+         * 대상 구간(page 또는 문서 전체 누적 길이)을 viewport 의 한 축 중앙에 배치하는 offset 산출 (순수 함수).
          *
-         * center-pivot (`Py = viewportHeightPx/2`) forward 모델
-         * `screen = (c − offset)·scale + Py·(1 − scale)` 에서 대상 구간 중심
-         * (`pageTopPx + pageHeightPx/2`) 이 화면 세로 중앙 (`Py`) 에 오도록 풀면 `Py·(1−scale)`
-         * 항이 양변에서 소거되어 scale 이 결과에 영향을 주지 않는다:
+         * 축 중립 산식이다 — 가로 축에 쓰면 offsetX, 세로 축에 쓰면 offsetY 다. center-pivot
+         * (`P = viewportLengthPx/2`) forward 모델 `screen = (c − offset)·scale + P·(1 − scale)` 에서
+         * 대상 구간 중심(`segmentStartPx + segmentLengthPx/2`) 이 화면 중앙 (`P`) 에 오도록 풀면
+         * `P·(1−scale)` 항이 양변에서 소거되어 scale 이 결과에 영향을 주지 않는다:
          * ```
-         * offsetY = pageTopPx + (pageHeightPx − viewportHeightPx) / 2
+         * offset = segmentStartPx + (segmentLengthPx − viewportLengthPx) / 2
          * ```
-         * 이 소거는 **pivot 이 목표점(화면 세로 중앙)과 일치하는 center-pivot 정책의 귀결**이다 —
+         * 이 소거는 **pivot 이 목표점(화면 중앙)과 일치하는 center-pivot 정책의 귀결**이다 —
          * pivot 정책이 바뀌면 (예: top-pivot) 본 산식도 함께 바뀐다.
          *
-         * [pageTopPx] = 0f 이면 [centered] 의 세로항과 완전 동형이다 — 본 함수는 그 표현의
-         * pageTop 평행이동 일반화이며, [centered] 는 본 함수에 위임한다 (DRY / SSoT).
+         * [segmentStartPx] = 0f 이면 [centered] 의 각 축 항과 완전 동형이다 — [centered] 는 본 함수에
+         * 위임한다 (DRY / SSoT).
          *
-         * 소비자는 세 범주다 — ① 초기 배치: [centered] (pageTop 0f · 첫 페이지 높이 — 첫 페이지
-         * 중앙) 와 `ViewportManagerImpl.computeInitialTransform` 의 뷰포트 앵커 목표점 (pageTop =
-         * 앵커의 content Y · pageHeightPx 0f — 앵커 지점 자체가 목표이므로 구간 높이가 없다)
-         * ② `computePageJumpTransform` (대상 page) ③ `ViewportManagerImpl.constrainTransform` 의
-         * degeneracy 수렴 (pageTop 0f · cumulative 전체 높이). 세 범주는 목표점 = pivot 인 세로 중앙
-         * 배치를 **의도적으로 공유**한다 —
-         * 추종([bringBandIntoViewOffsetY])은 목표점이 가장자리라 이 함수의 소비자가 아니다.
+         * 소비자는 세 범주다 — ① 초기 배치: [centered] (fit 상자 중앙) 와
+         * `ViewportManagerImpl.computeInitialTransform` 의 뷰포트 앵커 목표점 (구간 시작 = 앵커의
+         * content 좌표 · 길이 0f — 앵커 지점 자체가 목표이므로 구간 길이가 없다) ② 페이지 점프
+         * (대상 page) ③ `ViewportManagerImpl.constrainTransform` 의 퇴화 수렴 (문서 전체). 세 범주는
+         * 목표점 = pivot 인 중앙 배치를 **의도적으로 공유**한다 — 추종([bringBandIntoViewOffsetY])은
+         * 목표점이 가장자리라 이 함수의 소비자가 아니다.
          *
          * Domain Layer pure — Float 스칼라만 수용 (Compose / Android Framework 의존 0).
          *
-         * @param pageTopPx 대상 구간의 cumulative content space top Y (pixel, page-first 누적).
-         * @param pageHeightPx 대상 구간 높이 (pixel — 단일 page 또는 문서 전체 cumulative 누적 높이).
-         * @param viewportHeightPx viewport 세로 pixel.
-         * @return 대상 구간을 viewport 세로 중앙에 두는 offsetY (scale 무관).
+         * @param segmentStartPx 대상 구간의 content space 시작 좌표 (pixel).
+         * @param segmentLengthPx 대상 구간 길이 (pixel — 단일 page 또는 문서 전체 누적 길이).
+         * @param viewportLengthPx 같은 축의 viewport 길이 (pixel).
+         * @return 대상 구간을 그 축 viewport 중앙에 두는 offset (scale 무관).
          *
          * @see centered
          */
-        fun pageVerticalCenterOffsetY(
-            pageTopPx: Float,
-            pageHeightPx: Float,
-            viewportHeightPx: Float
-        ): Float = pageTopPx + (pageHeightPx - viewportHeightPx) / 2f
+        fun segmentCenterOffset(
+            segmentStartPx: Float,
+            segmentLengthPx: Float,
+            viewportLengthPx: Float
+        ): Float = segmentStartPx + (segmentLengthPx - viewportLengthPx) / 2f
     }
 
     init {
@@ -365,48 +366,53 @@ data class TransformState(
     /**
      * 가로 + 세로 양축 중앙 정렬 초기 배치 TransformState 산출 (순수 함수).
      *
-     * content 중심이 viewport 중앙 (가로 Px, 세로 Py) 에 오도록 offsetX·offsetY 를
+     * fit 상자 중심이 viewport 중앙 (가로 Px, 세로 Py) 에 오도록 offsetX·offsetY 를
      * 동시에 갱신한다. viewport 중앙 screen pivot forward 모델
      * (`screen = (c − offset)·scale + P·(1 − scale)`) 에서 이 offset 은 scale 무관하게
-     * content 중심을 화면 중앙에 고정한다.
+     * fit 상자 중심을 화면 중앙에 고정한다.
      *
      * 산식:
      * ```
-     * offsetX = (contentWidthPx - viewportWidthPx) / 2
-     * offsetY = (pageHeightPx  - viewportHeightPx) / 2
+     * offsetX = (fitWidthPx  - viewportWidthPx)  / 2
+     * offsetY = (fitHeightPx - viewportHeightPx) / 2
      * ```
      *
-     * [pageHeightPx] 는 세로 중앙 대상인 **단일 (첫) 페이지** 높이다 (cumulative 아님).
-     * 첫 페이지가 viewport 보다 짧으면 offsetY 는 양수가 되어 페이지가 세로 중앙에 온다.
+     * fit 상자는 content 원점 `(0, 0)` 에서 시작하는 [fitWidthPx] × [fitHeightPx] 사각형이다 —
+     * 상하 배치는 (문서 최대 폭, 첫 page 높이), 좌우 배치는 (첫 page 폭, 문서 최대 높이)라 어느
+     * 쪽이든 그 중심이 첫 page 의 중심이다([computeFitScale] 과 같은 상자). 첫 페이지가 viewport
+     * 보다 짧으면 offset 은 양수가 되어 페이지가 가운데에 온다.
      *
-     * 세로항은 [pageVerticalCenterOffsetY] (`pageTopPx = 0f`) 위임이다 — 단일 (첫) 페이지를
-     * 문서 최상단(`pageTop = 0`) 대상으로 세로 중앙에 두는 특수 케이스와 동형이다 (DP9, DRY).
+     * 두 축 항은 [segmentCenterOffset] (`segmentStartPx = 0f`) 위임이다 (DRY).
      *
      * Domain Layer pure — Float 인자만 수용 (Compose IntSize/Offset 의존 0).
      *
      * @param viewportWidthPx viewport 가로 pixel.
      * @param viewportHeightPx viewport 세로 pixel.
-     * @param contentWidthPx cumulative content 가로 pixel.
-     * @param pageHeightPx 단일 (첫) 페이지 세로 pixel (세로 중앙 대상).
+     * @param fitWidthPx fit 상자 가로 pixel.
+     * @param fitHeightPx fit 상자 세로 pixel.
      * @param scale 적용 scale.
      * @return offsetX·offsetY 양축 중앙 + scale 적용한 새 TransformState.
      * @throws IllegalArgumentException scale 이 [MIN_SCALE]..[MAX_SCALE] 범위를 벗어나면
      *   data class init 불변식이 거부한다 (pan/zoom 선례와 동일 계약).
      *
-     * @see pageVerticalCenterOffsetY
+     * @see segmentCenterOffset
      */
     fun centered(
         viewportWidthPx: Float,
         viewportHeightPx: Float,
-        contentWidthPx: Float,
-        pageHeightPx: Float,
+        fitWidthPx: Float,
+        fitHeightPx: Float,
         scale: Float = DEFAULT_SCALE
     ): TransformState {
-        val centeredOffsetX = (contentWidthPx - viewportWidthPx) / 2f
-        val centeredOffsetY = pageVerticalCenterOffsetY(
-            pageTopPx = 0f,
-            pageHeightPx = pageHeightPx,
-            viewportHeightPx = viewportHeightPx
+        val centeredOffsetX = segmentCenterOffset(
+            segmentStartPx = 0f,
+            segmentLengthPx = fitWidthPx,
+            viewportLengthPx = viewportWidthPx
+        )
+        val centeredOffsetY = segmentCenterOffset(
+            segmentStartPx = 0f,
+            segmentLengthPx = fitHeightPx,
+            viewportLengthPx = viewportHeightPx
         )
         return copy(scale = scale, offsetX = centeredOffsetX, offsetY = centeredOffsetY)
     }
@@ -678,7 +684,7 @@ data class TransformState(
      *
      * center-pivot forward 에서 정렬 결과는 `bandTop − p + Py*(1-scale)/scale` /
      * `bandBottom + p − viewportH/scale + Py*(1-scale)/scale` 로 pivot 항이 남는 **scale 의존** 식이다 —
-     * 목표점이 pivot 이라 항이 소거되는 [pageVerticalCenterOffsetY] 와 성질이 다르다.
+     * 목표점이 pivot 이라 항이 소거되는 [segmentCenterOffset] 와 성질이 다르다.
      * 결과는 출발 offsetY 와 무관하다(술어에만 쓰인다). Domain pure — Float 스칼라만.
      *
      * @param bandTopPx content-space 밴드 top (pixel).
@@ -694,7 +700,7 @@ data class TransformState(
      *
      * @see visibleSize
      * @see screenToContent
-     * @see pageVerticalCenterOffsetY
+     * @see segmentCenterOffset
      * @see FOLLOW_EDGE_INSET_FACTOR
      */
     fun bringBandIntoViewOffsetY(

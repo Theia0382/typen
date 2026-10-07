@@ -31,6 +31,7 @@ import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.ViewportAnchor
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
@@ -146,7 +147,7 @@ class InitialPlacementBaseGuardTest : BaseTest() {
         val page2 = document.pages[2] as PermanentPage
         val cursor = Cursor(paragraphId = page2.flow.paragraphs.first().id, charOffset = 0)
         var documentState by mutableStateOf(document)
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
         val hostRootX = AtomicReference(0f)
         val hostRootY = AtomicReference(0f)
@@ -245,7 +246,7 @@ class InitialPlacementBaseGuardTest : BaseTest() {
             Cursor(paragraphId = (document.pages[2] as PermanentPage).flow.paragraphs.first().id, charOffset = 0)
         var documentState by mutableStateOf(firstDocument)
         var cursorState by mutableStateOf(cursorOnPageTwo(firstDocument))
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
         val hostRootX = AtomicReference(0f)
         val hostRootY = AtomicReference(0f)
@@ -322,7 +323,7 @@ class InitialPlacementBaseGuardTest : BaseTest() {
         val anchor = anchorForPageTwo(document)
         val page2 = document.pages[2] as PermanentPage
         var cursorState by mutableStateOf(Cursor(paragraphId = page2.flow.paragraphs.first().id, charOffset = 0))
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
         val hostRootX = AtomicReference(0f)
         val hostRootY = AtomicReference(0f)

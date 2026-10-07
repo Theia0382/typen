@@ -411,8 +411,8 @@ class TransformStateTest : BaseTest() {
         val fitScale = TransformState.computeFitScale(
             viewportWidthPx = 2330f,
             viewportHeightPx = 1494f,
-            contentWidthPx = 2314.96f,
-            pageHeightPx = 3274.02f,
+            fitWidthPx = 2314.96f,
+            fitHeightPx = 3274.02f,
             marginFactor = TransformState.MARGIN_FACTOR
         )
 
@@ -428,8 +428,8 @@ class TransformStateTest : BaseTest() {
         val fitScale = TransformState.computeFitScale(
             viewportWidthPx = 1000f,
             viewportHeightPx = 2000f,
-            contentWidthPx = 4000f,
-            pageHeightPx = 1000f,
+            fitWidthPx = 4000f,
+            fitHeightPx = 1000f,
             marginFactor = TransformState.MARGIN_FACTOR
         )
 
@@ -445,8 +445,8 @@ class TransformStateTest : BaseTest() {
         val fitScale = TransformState.computeFitScale(
             viewportWidthPx = 2000f,
             viewportHeightPx = 1500f,
-            contentWidthPx = 500f,
-            pageHeightPx = 600f,
+            fitWidthPx = 500f,
+            fitHeightPx = 600f,
             marginFactor = TransformState.MARGIN_FACTOR
         )
 
@@ -480,32 +480,32 @@ class TransformStateTest : BaseTest() {
             TransformState.computeFitScale(
                 viewportWidthPx = 0f,
                 viewportHeightPx = 1494f,
-                contentWidthPx = 2314.96f,
-                pageHeightPx = 3274.02f
+                fitWidthPx = 2314.96f,
+                fitHeightPx = 3274.02f
             )
         }
         assertThrows(IllegalArgumentException::class.java) {
             TransformState.computeFitScale(
                 viewportWidthPx = 2330f,
                 viewportHeightPx = 0f,
-                contentWidthPx = 2314.96f,
-                pageHeightPx = 3274.02f
+                fitWidthPx = 2314.96f,
+                fitHeightPx = 3274.02f
             )
         }
         assertThrows(IllegalArgumentException::class.java) {
             TransformState.computeFitScale(
                 viewportWidthPx = 2330f,
                 viewportHeightPx = 1494f,
-                contentWidthPx = 0f,
-                pageHeightPx = 3274.02f
+                fitWidthPx = 0f,
+                fitHeightPx = 3274.02f
             )
         }
         assertThrows(IllegalArgumentException::class.java) {
             TransformState.computeFitScale(
                 viewportWidthPx = 2330f,
                 viewportHeightPx = 1494f,
-                contentWidthPx = 2314.96f,
-                pageHeightPx = -1f
+                fitWidthPx = 2314.96f,
+                fitHeightPx = -1f
             )
         }
     }
@@ -516,14 +516,14 @@ class TransformStateTest : BaseTest() {
         val withDefault = TransformState.computeFitScale(
             viewportWidthPx = 2330f,
             viewportHeightPx = 1494f,
-            contentWidthPx = 2314.96f,
-            pageHeightPx = 3274.02f
+            fitWidthPx = 2314.96f,
+            fitHeightPx = 3274.02f
         )
         val withExplicit = TransformState.computeFitScale(
             viewportWidthPx = 2330f,
             viewportHeightPx = 1494f,
-            contentWidthPx = 2314.96f,
-            pageHeightPx = 3274.02f,
+            fitWidthPx = 2314.96f,
+            fitHeightPx = 3274.02f,
             marginFactor = TransformState.MARGIN_FACTOR
         )
         assertEquals(withExplicit, withDefault, 0.0f)
@@ -543,8 +543,8 @@ class TransformStateTest : BaseTest() {
         val centered = state.centered(
             viewportWidthPx = 2330f,
             viewportHeightPx = 1494f,
-            contentWidthPx = 2314.96f,
-            pageHeightPx = 3274.02f,
+            fitWidthPx = 2314.96f,
+            fitHeightPx = 3274.02f,
             scale = fitScale
         )
 
@@ -559,8 +559,8 @@ class TransformStateTest : BaseTest() {
         val centered = TransformState.IDENTITY.centered(
             viewportWidthPx = 2000f,
             viewportHeightPx = 1500f,
-            contentWidthPx = 1000f,
-            pageHeightPx = 800f,
+            fitWidthPx = 1000f,
+            fitHeightPx = 800f,
             scale = 1.0f
         )
 
@@ -575,8 +575,8 @@ class TransformStateTest : BaseTest() {
         val centered = TransformState.IDENTITY.centered(
             viewportWidthPx = 1000f,
             viewportHeightPx = 800f,
-            contentWidthPx = 1600f,
-            pageHeightPx = 600f,
+            fitWidthPx = 1600f,
+            fitHeightPx = 600f,
             scale = 1.0f
         )
 
@@ -591,8 +591,8 @@ class TransformStateTest : BaseTest() {
         val centered = TransformState.IDENTITY.centered(
             viewportWidthPx = 2000f,
             viewportHeightPx = 1494f,
-            contentWidthPx = 1800f,
-            pageHeightPx = 3274.02f,
+            fitWidthPx = 1800f,
+            fitHeightPx = 3274.02f,
             scale = 0.42f
         )
 
@@ -606,11 +606,11 @@ class TransformStateTest : BaseTest() {
         // T5 — 산식이 scale 인자에 의존하지 않음 (offset 은 scale 무관, scale 만 갱신).
         val a = TransformState.IDENTITY.centered(
             viewportWidthPx = 2000f, viewportHeightPx = 1500f,
-            contentWidthPx = 1000f, pageHeightPx = 800f, scale = 0.25f
+            fitWidthPx = 1000f, fitHeightPx = 800f, scale = 0.25f
         )
         val b = TransformState.IDENTITY.centered(
             viewportWidthPx = 2000f, viewportHeightPx = 1500f,
-            contentWidthPx = 1000f, pageHeightPx = 800f, scale = 4.0f
+            fitWidthPx = 1000f, fitHeightPx = 800f, scale = 4.0f
         )
 
         assertEquals(a.offsetX, b.offsetX, 0.0f)
@@ -625,64 +625,64 @@ class TransformStateTest : BaseTest() {
         val centeredDefault = TransformState.IDENTITY.centered(
             viewportWidthPx = 2000f,
             viewportHeightPx = 1500f,
-            contentWidthPx = 1000f,
-            pageHeightPx = 800f
+            fitWidthPx = 1000f,
+            fitHeightPx = 800f
         )
 
         assertEquals(TransformState.DEFAULT_SCALE, centeredDefault.scale, 0.001f)
     }
 
     // ========================================================================
-    // T8 (DOCUNOTE-228) — pageVerticalCenterOffsetY 리터럴 + centered 위임 등가 (DP9)
+    // T8 (DOCUNOTE-228) — segmentCenterOffset 리터럴 + centered 위임 등가 (DP9)
     //
     // 사본 SSoT 귀속(§2.3.2): domain helper 신설 + centered 세로항 위임 + (clamp 교차검증은
     // ViewportManagerTest 에 위치 — presentation 층 ViewportManagerImpl 의존).
     // ========================================================================
 
     @Test
-    fun `pageVerticalCenterOffsetY computes pageTop plus half height difference`() {
+    fun `segmentCenterOffset computes pageTop plus half height difference`() {
         // 손계산 리터럴 (R8): 500 + (800 - 300)/2 = 500 + 250 = 750.
-        val offsetY = TransformState.pageVerticalCenterOffsetY(
-            pageTopPx = 500f,
-            pageHeightPx = 800f,
-            viewportHeightPx = 300f
+        val offsetY = TransformState.segmentCenterOffset(
+            segmentStartPx = 500f,
+            segmentLengthPx = 800f,
+            viewportLengthPx = 300f
         )
 
         assertEquals(750f, offsetY, 0.001f)
     }
 
     @Test
-    fun `pageVerticalCenterOffsetY seals the JUMP-Y literal (no scale parameter — UDQ-1=A)`() {
+    fun `segmentCenterOffset seals the JUMP-Y literal (no scale parameter — UDQ-1=A)`() {
         // scale 인자 자체가 없다 — center-pivot 소거가 시그니처 수준에서 구조적으로 보장된다
         // (UDQ-1=A, 분기 0). scale 무관성의 **실증**은 ViewportManagerTest ①(같은 page 를
         // scale 0.5/2.0 로 점프해 동일 offsetY 리터럴로 수렴)이 담당한다 — 같은 인자로 같은
         // 순수 함수를 두 번 불러 비교하는 형태는 어떤 구현에서도 참이라 정보를 담지 못한다.
-        val offsetY = TransformState.pageVerticalCenterOffsetY(
-            pageTopPx = 1870.866f,
-            pageHeightPx = 1870.866f,
-            viewportHeightPx = 1000f
+        val offsetY = TransformState.segmentCenterOffset(
+            segmentStartPx = 1870.866f,
+            segmentLengthPx = 1870.866f,
+            viewportLengthPx = 1000f
         )
 
         assertEquals(2306.299f, offsetY, 0.01f)
     }
 
     @Test
-    fun `pageVerticalCenterOffsetY at pageTop zero matches centered vertical term (DP9 equivalence)`() {
-        // DP9 — centered() 는 pageVerticalCenterOffsetY(0f, ...) 위임이다. 두 production 경로를
+    fun `segmentCenterOffset at pageTop zero matches centered vertical term (DP9 equivalence)`() {
+        // DP9 — centered() 는 segmentCenterOffset(0f, ...) 위임이다. 두 production 경로를
         // 직접 대조 (replica 재유도 아님 — 양쪽 다 production 호출).
         val viewportHeightPx = 1494f
         val pageHeightPx = 3274.02f
 
-        val delegated = TransformState.pageVerticalCenterOffsetY(
-            pageTopPx = 0f,
-            pageHeightPx = pageHeightPx,
-            viewportHeightPx = viewportHeightPx
+        val delegated = TransformState.segmentCenterOffset(
+            segmentStartPx = 0f,
+            segmentLengthPx = pageHeightPx,
+            viewportLengthPx = viewportHeightPx
         )
         val centered = TransformState.IDENTITY.centered(
             viewportWidthPx = 2000f,
             viewportHeightPx = viewportHeightPx,
-            contentWidthPx = 1800f,
-            pageHeightPx = pageHeightPx,
+            fitWidthPx = 1800f,
+            fitHeightPx = pageHeightPx,
             scale = 0.42f
         )
 
@@ -744,8 +744,8 @@ class TransformStateTest : BaseTest() {
         val centered = TransformState.IDENTITY.centered(
             viewportWidthPx = viewportW,
             viewportHeightPx = viewportH,
-            contentWidthPx = contentW,
-            pageHeightPx = pageH,
+            fitWidthPx = contentW,
+            fitHeightPx = pageH,
             scale = 0.4198f
         )
         // content 가로 중심 = contentW/2, page 세로 중심 = pageH/2.
@@ -847,8 +847,8 @@ class TransformStateTest : BaseTest() {
         val fitScale = TransformState.computeFitScale(
             viewportWidthPx = viewportW,
             viewportHeightPx = viewportH,
-            contentWidthPx = contentW,
-            pageHeightPx = pageH
+            fitWidthPx = contentW,
+            fitHeightPx = pageH
         )
         // centered() 의 offset 산식은 scale 독립 (centeredOffset = (content − viewport)/2) 이고
         //   직후 fit.copy(scale = scale) 로 scale 만 변주하므로, fitScale 은 fit 진입 상태를 seed 할
@@ -857,8 +857,8 @@ class TransformStateTest : BaseTest() {
         val fit = TransformState.IDENTITY.centered(
             viewportWidthPx = viewportW,
             viewportHeightPx = viewportH,
-            contentWidthPx = contentW,
-            pageHeightPx = pageH,
+            fitWidthPx = contentW,
+            fitHeightPx = pageH,
             scale = fitScale
         )
         // content 가로 중심 = contentW/2, page 세로 중심 = pageH/2.
@@ -898,14 +898,14 @@ class TransformStateTest : BaseTest() {
         val fitScale = TransformState.computeFitScale(
             viewportWidthPx = viewportW,
             viewportHeightPx = viewportH,
-            contentWidthPx = contentW,
-            pageHeightPx = pageH
+            fitWidthPx = contentW,
+            fitHeightPx = pageH
         )
         val fit = TransformState.IDENTITY.centered(
             viewportWidthPx = viewportW,
             viewportHeightPx = viewportH,
-            contentWidthPx = contentW,
-            pageHeightPx = pageH,
+            fitWidthPx = contentW,
+            fitHeightPx = pageH,
             scale = fitScale
         )
         val contentCenterX = contentW / 2f
@@ -966,8 +966,8 @@ class TransformStateTest : BaseTest() {
         val fit = TransformState.IDENTITY.centered(
             viewportWidthPx = viewportW,
             viewportHeightPx = viewportH,
-            contentWidthPx = contentW,
-            pageHeightPx = pageH,
+            fitWidthPx = contentW,
+            fitHeightPx = pageH,
             scale = 1.0f
         )
         val contentCenterX = contentW / 2f

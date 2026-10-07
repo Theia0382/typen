@@ -32,6 +32,7 @@ import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.presentation.compose.toolbar.DocumentColorSnapshot
 import com.starpiece.docunote.presentation.input.InputMode
@@ -90,7 +91,7 @@ class EditorCanvasColorSnapshotProviderTest : BaseTest() {
 
     private fun host(registerCallback: Boolean = true) {
         val document = singleA4Document()
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
         composeTestRule.setContent {
             val density = LocalDensity.current

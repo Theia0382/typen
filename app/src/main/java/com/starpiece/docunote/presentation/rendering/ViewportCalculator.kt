@@ -3,6 +3,7 @@ package com.starpiece.docunote.presentation.rendering
 import androidx.compose.ui.unit.IntSize
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.ViewportAnchor
 import com.starpiece.docunote.domain.layout.model.RectEMU
@@ -15,16 +16,18 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  *
  * # 책임
  *
- * 1. **가시 page 산출** ([getPageViewports]) -- scroll state + [TransformState] + viewport
- *    pixel size 인자 -> 가시 [PageViewport] list 산출.
+ * 0. **페이지 배열 축** ([axis]) -- 이 산출점이 묶인 축(상하 / 좌우). 아래 모든 산출이 이 축의
+ *    주축(page 누적) · 교차축(중심축 정렬) 역할로 계산된다. 화면은 현재 축의 산출점을 고른다.
+ * 1. **가시 page 산출** ([getPageViewports]) -- [TransformState] + viewport pixel size 인자 ->
+ *    가시 [PageViewport] list 산출.
  * 2. **transform boundary clamp** ([constrainTransform]) -- Document content 영역 +
  *    viewport size 기반으로 [TransformState] 의 scale / offset 을 clamp.
- * 3. **cumulative content height 산출** ([computeCumulativeContentHeightPx]) -- 모든 page
- *    height 누적.
- * 4. **cumulative content width 산출** ([computeCumulativeContentWidthPx]) -- 모든 page
- *    max width 산출.
- * 5. **첫 page height 산출** ([computeFirstPageContentHeightPx]) -- fit + 첫 페이지 anchor
- *    대상인 단일 (첫) page height. clamp 의 세로 수렴은 cumulative 를 쓴다.
+ * 3. **content 세로 크기 산출** ([computeCumulativeContentHeightPx]) -- 상하는 page height
+ *    누적, 좌우는 page height 최대.
+ * 4. **content 가로 크기 산출** ([computeCumulativeContentWidthPx]) -- 상하는 page width 최대,
+ *    좌우는 page width 누적.
+ * 5. **fit 상자 산출** ([computeFitBoxPx]) -- fit + 첫 페이지 anchor 대상인 (첫 page 주축 길이 ×
+ *    문서 교차축 최대 길이) 상자. clamp 의 주축 수렴은 누적을 쓴다.
  * 6. **초기 배치 transform 산출** ([computeInitialTransform]) -- fit-whole scale + 목표점(뷰포트
  *    앵커 지점, 앵커가 없으면 첫 페이지 중앙) 배치 + clamp 를 합성한 얇은 위임.
  * 7. **페이지 점프 transform 산출** ([computePageJumpTransform]) -- 대상 page 를 viewport
@@ -32,8 +35,8 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * 8. **밴드 bring-into-view transform 산출** ([computeBringIntoViewTransform]) -- page-local
  *    EMU 밴드를 여백 밴드(상하 [TransformState.FOLLOW_EDGE_INSET_FACTOR] 만큼 들여놓은 가시
  *    영역) 안으로 최소 이동으로 들여오는 transform + clamp 를 합성한 얇은 위임.
- * 9. **중심축 보존 재-clamp** ([constrainTransformKeepingCenterAxis]) -- 문서 최대 폭이 바뀐
- *    확대 상태에서, 옛 최대 폭 기준 offsetX 를 새 최대 폭 중심축으로 이동시키는 보정을 더한 뒤
+ * 9. **중심축 보존 재-clamp** ([constrainTransformKeepingCenterAxis]) -- 문서 교차축 최대 길이가
+ *    바뀐 확대 상태에서, 옛 길이 기준 교차축 offset 을 새 중심축으로 이동시키는 보정을 더한 뒤
  *    [constrainTransform] 으로 clamp 하는 얇은 위임.
  *
  * # ISP 소비자 매트릭스 (수용된 긴장)
@@ -60,13 +63,16 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  */
 interface ViewportCalculator {
 
+    /** 이 산출점이 묶인 페이지 배열 축 — 주축 · 교차축 역할의 기준. */
+    val axis: PageFlowAxis
+
     /**
-     * 가시 영역 안 Page 들을 각 page 의 cumulative content space 원점(가로 문서 최대 폭 중심축
-     * 정렬 · 세로 page top)과 함께 산출한다.
+     * 가시 영역 안 Page 들을 각 page 의 content space 원점(주축 = 앞 page 누적 · 교차축 = 문서
+     * 교차축 최대 길이 중심축 정렬)과 함께 산출한다. culling 은 [transformState] 의 주축 offset 과
+     * 배율로 정한 주축 구간 교차다.
      *
      * @param document 렌더링 대상 [Document].
-     * @param scrollOffsetY viewport 의 content space top Y (pixel).
-     * @param transformState 현재 transform 상태.
+     * @param transformState 현재 transform 상태 — 주축 offset · 배율의 source.
      * @param viewportSize viewport 의 pixel 크기 -- 0 이면 빈 list 반환.
      * @param dpi 매체 dpi (page dimension pixel 환산 + culling 정합 source).
      * @return 가시 영역 안 [PageViewport] list.
@@ -75,7 +81,6 @@ interface ViewportCalculator {
      */
     fun getPageViewports(
         document: Document,
-        scrollOffsetY: Float,
         transformState: TransformState,
         viewportSize: IntSize,
         dpi: Float
@@ -98,52 +103,52 @@ interface ViewportCalculator {
     ): TransformState
 
     /**
-     * Document 의 모든 Page 의 height 를 누적하여 cumulative content height (px) 를 산출한다.
+     * content 공간의 세로 크기 (px) — 상하는 전 page height 의 합(주축 누적), 좌우는 최대(교차축).
      *
      * 반환값은 **원값**이다. 노드 치수 예산 절사는 소비측(EditorCanvas) 의 파생이며 이 값 자체는
      * 절사되지 않는다. (renderer Spec §21 ⑧)
      *
      * @param document 누적 산출 대상 [Document].
      * @param dpi 매체 dpi.
-     * @return cumulative content height (px). 빈 pages 케이스는 0f.
+     * @return content 공간 세로 크기 (px). 빈 pages 케이스는 0f.
      */
     fun computeCumulativeContentHeightPx(document: Document, dpi: Float): Float
 
     /**
-     * Document 의 모든 Page 의 max width 를 산출하여 cumulative content width (px) 를 환산한다.
+     * content 공간의 가로 크기 (px) — 상하는 전 page width 의 최대(교차축), 좌우는 합(주축 누적).
      *
      * 반환값은 **원값**이다. 노드 치수 예산 절사는 소비측(EditorCanvas) 의 파생이며 이 값 자체는
      * 절사되지 않는다. (renderer Spec §21 ⑧)
      *
      * @param document 누적 산출 대상 [Document].
      * @param dpi 매체 dpi.
-     * @return cumulative content width (px). 빈 pages 케이스는 0f.
+     * @return content 공간 가로 크기 (px). 빈 pages 케이스는 0f.
      */
     fun computeCumulativeContentWidthPx(document: Document, dpi: Float): Float
 
     /**
-     * Document 의 **첫 (단일) Page** height (px) 를 산출한다.
+     * 초기 fit 의 대상 상자 `(폭, 높이)` (px) — 주축은 **첫 page** 의 주축 길이, 교차축은 **문서
+     * 교차축 최대 길이**다(상하: 최대 폭 × 첫 page 높이, 좌우: 첫 page 폭 × 최대 높이).
      *
-     * fit-whole 초기 scale + 첫 페이지 anchor 높이의 대상이다. cumulative 전체 높이
-     * ([computeCumulativeContentHeightPx]) 와 의미적으로 구분되는 1급 개념으로,
-     * fit + 첫 페이지 anchor 높이 source 다 — pan/padding/culling 은 물론 clamp 의 세로
-     * 수렴도 cumulative 높이를 사용한다 (긴 문서 과축소 차단). 빈 pages 케이스는 0f.
+     * fit-whole 초기 scale + 첫 페이지 anchor 치수의 대상이다. 누적 크기
+     * ([computeCumulativeContentHeightPx] · [computeCumulativeContentWidthPx]) 와 의미적으로 구분되는
+     * 1급 개념으로 — pan/padding/culling 은 물론 clamp 의 주축 수렴도 누적을 사용한다 (긴 문서
+     * 과축소 차단). 빈 pages 케이스는 `(0f, 0f)`.
      *
      * 반환값은 **원값**이다. 노드 치수 예산 절사는 소비측(EditorCanvas) 의 파생이며 이 값 자체는
      * 절사되지 않는다. (renderer Spec §21 ⑧)
      *
      * @param document 산출 대상 [Document].
      * @param dpi 매체 dpi.
-     * @return 첫 페이지 height (px). 빈 pages 케이스는 0f.
+     * @return fit 상자 `(폭 px, 높이 px)`. 빈 pages 케이스는 `(0f, 0f)`.
      */
-    fun computeFirstPageContentHeightPx(document: Document, dpi: Float): Float
+    fun computeFitBoxPx(document: Document, dpi: Float): Pair<Float, Float>
 
     /**
      * fit-whole 배율 초기 배치 [TransformState] 산출 — 목표점은 뷰포트 앵커 지점, 앵커가
      * 없으면 첫 페이지 중앙이다 (얇은 위임).
      *
-     * contentWidthPx = [computeCumulativeContentWidthPx] (document, dpi),
-     * pageHeightPx = [computeFirstPageContentHeightPx] (document, dpi) 단일 첫 페이지 높이를
+     * fit 상자 = [computeFitBoxPx] (document, dpi) 를
      * 재사용 (DRY / SSoT) 하여 fit-whole 배율과 [TransformState.centered] 양축 중앙 배치를
      * 산출하고, [anchor] 가 있으면 그 배치의 목표점만 앵커 지점으로 바꾼 뒤 [constrainTransform]
      * 정합 (clamp) 을 적용하여 반환한다.
@@ -156,8 +161,8 @@ interface ViewportCalculator {
      * - [anchor] 가 `null` 이면 목표점은 첫 페이지 중앙([TransformState.centered]).
      * - [anchor] 가 있으면 목표점은 해상된 페이지(해상 순서는 아래)의 [ViewportAnchor.point]
      *   (page 경계 밖이면 그 페이지 사각형으로 clamp) — 가로는 `anchorContentX − Px`, 세로는
-     *   [TransformState.pageVerticalCenterOffsetY] (`pageTopPx = anchorContentY,
-     *   pageHeightPx = 0f`) 로 첫 페이지 중앙과 같은 원리(목표점 = pivot) 를 앵커 지점에
+     *   [TransformState.segmentCenterOffset] (`segmentStartPx = anchorContentY,
+     *   segmentLengthPx = 0f`) 로 첫 페이지 중앙과 같은 원리(목표점 = pivot) 를 앵커 지점에
      *   적용한다.
      *
      * 페이지 해상 순서 — ① [anchor].[ViewportAnchor.pageId] 로 [document] 안에서 찾는다.
@@ -168,7 +173,7 @@ interface ViewportCalculator {
      * 그대로 적용되며 예외를 던지지 않는다. 빈 [Document.pages] 는 아래 측정 게이트가
      * [TransformState.IDENTITY] 로 먼저 끝낸다.
      *
-     * [viewportSize][IntSize] 의 width <= 0 또는 height <= 0 또는 contentWidthPx <= 0 이면
+     * [viewportSize][IntSize] 의 width <= 0 또는 height <= 0 또는 fit 상자 폭 <= 0 이면
      * [TransformState.IDENTITY] 를 반환한다 (측정 전 / 퇴화 프레임 / 빈 문서 no-op). 본 메서드는
      * 입력 transform 을 받지 않으므로 no-op 규약을 [constrainTransform] (입력 transform 그대로 반환)
      * 과 달리 IDENTITY 반환으로 표현하며, 측정 차원 가드는 [constrainTransform] 의
@@ -183,7 +188,7 @@ interface ViewportCalculator {
      * @param document 초기 배치 대상 [Document].
      * @param viewportSize viewport 의 pixel 크기 — IME inset 이전 측정 높이(basis, 위 두 공간
      *   규칙 참고). width 또는 height <= 0 이면 [TransformState.IDENTITY] 반환.
-     * @param dpi 매체 dpi (contentWidthPx 환산 + clamp boundary 정합 source).
+     * @param dpi 매체 dpi (fit 상자 환산 + clamp boundary 정합 source).
      * @param anchor 목표점을 대신할 뷰포트 앵커. `null` 이면 첫 페이지 중앙(위 규칙).
      * @return 양축 중앙 또는 앵커 지점 적용 + clamp 통과한 [TransformState].
      *
@@ -200,7 +205,7 @@ interface ViewportCalculator {
     /**
      * 대상 page 를 viewport 세로 중앙에 배치하는 [TransformState] 산출 (얇은 위임).
      *
-     * offsetY = [TransformState.pageVerticalCenterOffsetY] ([targetPageId] 앞 누적 높이,
+     * offsetY = [TransformState.segmentCenterOffset] ([targetPageId] 앞 누적 높이,
      * [targetPageId] page height, viewport height) — scale 이 forward 모델 양변에서 약분되어
      * 결과에 영향을 주지 않는다 (center-pivot 의 귀결, 확대 상태에서도 항상 순수 세로 중앙 —
      * 페이지가 viewport 보다 크면 페이지 중앙부가 보이는 것이 "중앙 배치"의 자연 귀결이며 분기
@@ -225,7 +230,7 @@ interface ViewportCalculator {
      * @return 대상 page 세로 중앙 배치 + clamp 통과한 [TransformState]. (targetPageId 미발견 /
      *   viewportSize 퇴화 시 [currentTransform] 그대로.)
      *
-     * @see TransformState.pageVerticalCenterOffsetY
+     * @see TransformState.segmentCenterOffset
      * @see constrainTransform
      */
     fun computePageJumpTransform(
@@ -258,7 +263,7 @@ interface ViewportCalculator {
      *
      * 그 밖에는 offsetY 만 교체해 [constrainTransform] 을 경유한다 — offsetX·scale 은 보존된다.
      * 정렬 산식은 **scale 의존** 이다(가로 위치 불변 + scale 보존) — center-pivot 목표점이
-     * viewport 0 / height 이라 [TransformState.pageVerticalCenterOffsetY] (목표점 = pivot) 와 달리
+     * viewport 0 / height 이라 [TransformState.segmentCenterOffset] (목표점 = pivot) 와 달리
      * pivot 항이 소거되지 않는다.
      *
      * 정렬 결과와 [constrainTransform] 의 관계는 **3갈래**다(CLAMP-FREE 불변식) — 분기 경계는
@@ -267,7 +272,7 @@ interface ViewportCalculator {
      * viewportHeightPx`(clamp 밴드 공집합과 동치, [constrainTransform] 의 둘째 판별식). ③ **상수 대입**:
      * 이 둘 중 하나라도 참이면(`cumulative < viewportHeightPx` **또는** `scale · cumulative <
      * viewportHeightPx`) [constrainTransform] 이 세로 중앙 수렴 상수
-     * ([TransformState.pageVerticalCenterOffsetY])를 전면 대입한다 — 정렬은 항상 이 흡수를
+     * ([TransformState.segmentCenterOffset])를 전면 대입한다 — 정렬은 항상 이 흡수를
      * 겪는다. 전량 가시 단정은 `scale · cumulative ≤ viewportHeightPx` 구간에 한정된다;
      * `cumulative < viewportHeightPx ∧ scale > viewportHeightPx / cumulative` 구간(raw 갈래인데
      * 확대로 가시 높이가 cumulative 보다 작아진 경우)은 문서 일부가 화면 밖에 남고 정렬도 상수로
@@ -301,11 +306,12 @@ interface ViewportCalculator {
     ): TransformState
 
     /**
-     * 문서 최대 폭이 바뀐 확대 상태에서 가로 중심축을 고정한 채 clamp 를 재적용한다 (얇은 위임).
+     * 문서 교차축 최대 길이가 바뀐 확대 상태에서 교차축 중심축을 고정한 채 clamp 를 재적용한다
+     * (얇은 위임). 상하는 최대 폭 · 가로 중심축, 좌우는 최대 높이 · 세로 중심축이다.
      *
-     * 보정량은 원점 X 산출과 같은 부호 있는 반-차 식(새 최대 폭 − [previousContentWidthPx] 의
-     * 절반)이다 — 폭이 늘면 옛 중심을 새 중심축으로 밀어내고(양수), 폭이 줄면 당긴다(음수).
-     * [transformState] 의 offsetX 에 그 보정을 더한 뒤 [constrainTransform] 을 그대로 통과시켜
+     * 보정량은 원점 교차축 성분 산출과 같은 부호 있는 반-차 식(새 교차축 최대 길이 −
+     * [previousCrossExtentPx] 의 절반)이다 — 길이가 늘면 옛 중심을 새 중심축으로 밀어내고(양수),
+     * 줄면 당긴다(음수). [transformState] 의 교차축 offset 에 그 보정을 더한 뒤 [constrainTransform] 을 그대로 통과시켜
      * clamp 밴드 안으로 접는다 — 보정을 clamp **이전**에 더하므로, clamp 가 새 중앙값으로
      * 수렴하는 구간(문서가 viewport 보다 작은 상태로 전이)에서는 보정값이 clamp 결과에 흡수되어
      * 무관해진다.
@@ -313,12 +319,12 @@ interface ViewportCalculator {
      * 호출 여부(사용자 변형 상태·같은 문서·같은 dpi·폭 변화 게이트)는 호출자([EditorCanvas] 재-clamp
      * effect)가 정한다 — 본 메서드 자신은 무조건 보정을 더한다.
      *
-     * @param document 렌더링 대상 [Document] (새 최대 폭 산출 source).
+     * @param document 렌더링 대상 [Document] (새 교차축 최대 길이 산출 source).
      * @param transformState 보정 + clamp 대상 [TransformState].
-     * @param previousContentWidthPx 보정 직전(폭 변화 이전) 문서 최대 폭 (px).
+     * @param previousCrossExtentPx 보정 직전(길이 변화 이전) 문서 교차축 최대 길이 (px).
      * @param viewportSize viewport pixel 크기 -- 0 이면 [transformState] 를 그대로 반환
      *   ([constrainTransform] no-op 계약과 동형).
-     * @param dpi 매체 dpi (새 최대 폭 환산 + clamp boundary 정합 source).
+     * @param dpi 매체 dpi (새 교차축 최대 길이 환산 + clamp boundary 정합 source).
      * @return 중심축 보정 + clamp 통과한 [TransformState].
      *
      * @see constrainTransform
@@ -326,7 +332,7 @@ interface ViewportCalculator {
     fun constrainTransformKeepingCenterAxis(
         document: Document,
         transformState: TransformState,
-        previousContentWidthPx: Float,
+        previousCrossExtentPx: Float,
         viewportSize: IntSize,
         dpi: Float
     ): TransformState

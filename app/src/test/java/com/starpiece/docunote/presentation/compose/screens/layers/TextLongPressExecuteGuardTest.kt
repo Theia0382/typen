@@ -33,6 +33,7 @@ import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
@@ -406,7 +407,7 @@ class TextLongPressExecuteGuardTest : BaseTest() {
         onSelectionDragActiveChanged: (Boolean) -> Unit = {},
         afterTimeout: (androidx.compose.ui.test.TouchInjectionScope.() -> Unit)? = null
     ) {
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val handwritingViewModel = mockk<HandwritingViewModel>(relaxed = true)
         composeTestRule.setContent {
             val density = LocalDensity.current

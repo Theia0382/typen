@@ -33,6 +33,7 @@ import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.EditorEngineImpl
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
@@ -143,7 +144,7 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
 
         val baseDocument = buildUniformPagesDocument(pageWidthPx, pageHeightPx, count = 3)
         val editorViewModel = newEditorViewModel(baseDocument)
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
 
         var pageJumpRequest by mutableStateOf<PageId?>(null)
         composeTestRule.setContent {
@@ -231,7 +232,7 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
 
         val document = buildSinglePageDocument(wideWidthPx, pageHeightPx)
         val editorViewModel = newEditorViewModel(document)
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
 
         var pageJumpRequest by mutableStateOf<PageId?>(null)
         composeTestRule.setContent {
@@ -313,7 +314,7 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
 
         val document = buildSinglePageDocument(pageWidthPx, pageHeightPx)
         val editorViewModel = newEditorViewModel(document)
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
 
         var pageJumpRequest by mutableStateOf<PageId?>(null)
         var stageWidthDp by mutableStateOf(1200.dp)
@@ -382,7 +383,7 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
 
         val document = buildSinglePageDocument(pageWidthPx, pageHeightPx)
         val editorViewModel = newEditorViewModel(document)
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
 
         composeTestRule.setContent {
             val doc by editorViewModel.document.collectAsState()
@@ -431,7 +432,7 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
 
         val baseDocument = buildUniformPagesDocument(pageWidthPx, pageHeightPx, count = 2)
         val editorViewModel = newEditorViewModel(baseDocument)
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
 
         var pageJumpRequest by mutableStateOf<PageId?>(null)
         composeTestRule.setContent {

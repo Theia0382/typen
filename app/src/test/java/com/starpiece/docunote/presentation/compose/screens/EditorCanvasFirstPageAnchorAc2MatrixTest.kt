@@ -27,6 +27,7 @@ import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.presentation.input.InputMode
@@ -190,7 +191,7 @@ class EditorCanvasFirstPageAnchorAc2MatrixTest : BaseTest() {
     // ======================================================================================
 
     private fun assertEntryCentered(document: Document, label: String, expectVerticalCenter: Boolean) {
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val measured = hostAndMeasureFirstPageAnchor(document, viewportManager)
 
         val entry = viewportManager.computeInitialTransform(
@@ -237,7 +238,7 @@ class EditorCanvasFirstPageAnchorAc2MatrixTest : BaseTest() {
     // ======================================================================================
 
     private fun assertZoomCenterInViewport(document: Document, label: String, targetMin: Boolean) {
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         // 첫 페이지 anchor 의 local span (= 첫 페이지 content 치수) 을 실 production 노드에서 측정.
         //   anchor 는 content origin 에 anchored 되어 있어 local (0,0)~(w,h) = 첫 페이지 (content) rect.
         val measured = hostAndMeasureFirstPageAnchor(document, viewportManager)

@@ -38,6 +38,7 @@ import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.image.model.ImageStyle
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
@@ -472,7 +473,7 @@ class SystemPointerCancelRoutingTest : BaseTest() {
         elementControllers: ElementControllerSet? = null,
         onTapDispatched: () -> Unit = {}
     ) {
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         composeTestRule.setContent {
             val density = LocalDensity.current
             val wDp = with(density) { nodeWidthPx.toDp() }

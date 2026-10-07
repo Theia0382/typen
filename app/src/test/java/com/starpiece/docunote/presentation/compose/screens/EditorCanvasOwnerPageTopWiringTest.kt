@@ -23,6 +23,7 @@ import com.starpiece.docunote.domain.document.model.PageSize
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
@@ -150,7 +151,7 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
         val document = twoPageDocOwnerOnPage1(shape)
         val committedOwner = document.pages[1].id
 
-        val recording = RecordingInputCoordinateResolver(ViewportManagerImpl())
+        val recording = RecordingInputCoordinateResolver(ViewportManagerImpl(PageFlowAxis.VERTICAL))
         val shapeViewModel = mockk<ShapeViewModel>(relaxed = true) {
             every { shapeMode } returns MutableStateFlow(ElementTransformMode.SELECTED)
             every { selectedShapeElement } returns MutableStateFlow(shape)
@@ -169,7 +170,7 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
         val document = twoPageDocOwnerOnPage1(image)
         val committedOwner = document.pages[1].id
 
-        val recording = RecordingInputCoordinateResolver(ViewportManagerImpl())
+        val recording = RecordingInputCoordinateResolver(ViewportManagerImpl(PageFlowAxis.VERTICAL))
         val imageViewModel = mockk<ImageViewModel>(relaxed = true) {
             every { imageMode } returns MutableStateFlow(ElementTransformMode.SELECTED)
             every { selectedImageElement } returns MutableStateFlow(image)
@@ -195,7 +196,7 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
         val committedOwner = document.pages[0].id
         val ephemeralOwner = document.pages[1].id
 
-        val recording = RecordingInputCoordinateResolver(ViewportManagerImpl())
+        val recording = RecordingInputCoordinateResolver(ViewportManagerImpl(PageFlowAxis.VERTICAL))
         val shapeViewModel = mockk<ShapeViewModel>(relaxed = true) {
             every { shapeMode } returns MutableStateFlow(ElementTransformMode.MOVING)
             every { selectedShapeElement } returns MutableStateFlow(shape)
@@ -220,7 +221,7 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
         val committedOwner = document.pages[0].id
         val ephemeralOwner = document.pages[1].id
 
-        val recording = RecordingInputCoordinateResolver(ViewportManagerImpl())
+        val recording = RecordingInputCoordinateResolver(ViewportManagerImpl(PageFlowAxis.VERTICAL))
         val imageViewModel = mockk<ImageViewModel>(relaxed = true) {
             every { imageMode } returns MutableStateFlow(ElementTransformMode.MOVING)
             every { selectedImageElement } returns MutableStateFlow(image)
@@ -261,7 +262,7 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
         val liveShapeOwner = document.pages[1].id
         val liveState = liveShapeAt(liveShapeOwner)
 
-        val recording = RecordingInputCoordinateResolver(ViewportManagerImpl())
+        val recording = RecordingInputCoordinateResolver(ViewportManagerImpl(PageFlowAxis.VERTICAL))
         val shapeViewModel = mockk<ShapeViewModel>(relaxed = true) {
             every { shapeMode } returns MutableStateFlow(ElementTransformMode.IDLE)
             every { selectedShapeElement } returns MutableStateFlow(null)
@@ -292,7 +293,7 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
         val unknownOwner = PageId.generate() // document 에 없는 page — resolver 가 null 반환.
         val liveState = liveShapeAt(unknownOwner)
 
-        val recording = RecordingInputCoordinateResolver(ViewportManagerImpl())
+        val recording = RecordingInputCoordinateResolver(ViewportManagerImpl(PageFlowAxis.VERTICAL))
         val shapeViewModel = mockk<ShapeViewModel>(relaxed = true) {
             every { shapeMode } returns MutableStateFlow(ElementTransformMode.IDLE)
             every { selectedShapeElement } returns MutableStateFlow(null)

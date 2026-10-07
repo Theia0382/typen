@@ -31,6 +31,7 @@ import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.ViewportAnchor
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
@@ -109,7 +110,7 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
     fun `앵커가 주어지면 첫 컴포지션에서 그 페이지 지점이 화면 정중앙에 온다`() {
         val document = buildF5Document()
         val anchor = buildF5AnchorForPageTwo(document)
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
         val hostRootX = AtomicReference(0f)
         val hostRootY = AtomicReference(0f)
@@ -162,7 +163,7 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
         ShadowLog.clear()
         val document = buildF5Document()
         val anchor = buildF5AnchorForPageTwo(document)
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
 
         composeTestRule.setContent {
@@ -206,7 +207,7 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
     fun `앵커가 없으면 복원 배치 로그가 남지 않는다`() {
         ShadowLog.clear()
         val document = buildF5Document()
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
 
         composeTestRule.setContent {
@@ -252,7 +253,7 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
             pageIndex = 0,
             point = PointEMU(25_717_500L, 5_346_000L)
         )
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
         val hostRootX = AtomicReference(0f)
         val hostRootY = AtomicReference(0f)
@@ -302,7 +303,7 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
     fun `표시 밀도가 바뀌어도 EMU 앵커는 같은 배치로 수렴한다`() {
         val document = buildF5Document()
         val anchor = buildF5AnchorForPageTwo(document)
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
         val hostRootX = AtomicReference(0f)
         val hostRootY = AtomicReference(0f)
@@ -351,7 +352,7 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
     fun `viewport 가 재측정되면 같은 앵커가 새 viewport 정중앙으로 재배치된다`() {
         val document = buildF5Document()
         val anchor = buildF5AnchorForPageTwo(document)
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
         val hostRootX = AtomicReference(0f)
         val hostRootY = AtomicReference(0f)
@@ -407,7 +408,7 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
     fun `단계 측정을 거쳐도 앵커 배치는 같은 화면 위치로 수렴한다`() {
         val document = buildF5Document()
         val anchor = buildF5AnchorForPageTwo(document)
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
         val hostRootX = AtomicReference(0f)
         val hostRootY = AtomicReference(0f)
@@ -465,7 +466,7 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
             lineBreaker = MockSingleLineBreaker(singleLineHeight = 50_000L),
             cacheConfig = LayoutCacheConfig.default()
         )
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
         val hostRootX = AtomicReference(0f)
         val hostRootY = AtomicReference(0f)

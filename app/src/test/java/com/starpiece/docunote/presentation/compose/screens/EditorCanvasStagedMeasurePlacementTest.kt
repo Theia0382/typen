@@ -31,6 +31,7 @@ import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
@@ -106,9 +107,9 @@ class EditorCanvasStagedMeasurePlacementTest : BaseTest() {
         viewportHeight: Int
     ): PageMarginsPx {
         val dpi = CoordinateSystem.DEFAULT_DPI
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val contentWidthPx = viewportManager.computeCumulativeContentWidthPx(document, dpi)
-        val firstPageHeightPx = viewportManager.computeFirstPageContentHeightPx(document, dpi)
+        val firstPageHeightPx = viewportManager.computeFitBoxPx(document, dpi).second
         val entry = viewportManager.computeInitialTransform(
             document = document,
             viewportSize = androidx.compose.ui.unit.IntSize(viewportWidth, viewportHeight),
@@ -277,7 +278,7 @@ class EditorCanvasStagedMeasurePlacementTest : BaseTest() {
     fun seq4_document_async_load_swap() {
         val emptyDocument = buildEmptyDocument()
         val loadedDocument = buildSinglePagePortraitA4Document()
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
 
@@ -367,7 +368,7 @@ class EditorCanvasStagedMeasurePlacementTest : BaseTest() {
      */
     private fun runStagedSequence(label: String, stages: List<Pair<Int, Int>>) {
         val document = buildSinglePagePortraitA4Document()
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
 

@@ -28,6 +28,7 @@ import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer
@@ -117,7 +118,7 @@ class InkPreviewLayerOwnerPageTopWiringTest : BaseTest() {
         every { editorViewModel.selection } returns MutableStateFlow(Selection.collapsed(cursor))
         val handwritingViewModel = HandwritingViewModel(editorViewModel)
 
-        val delegate = ViewportManagerImpl()
+        val delegate = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val recording = RecordingInputCoordinateResolver(delegate)
 
         // P1 밴드(P0 높이를 넘어선 content 지점)를 실제 주입 screen 점으로 정변환 — production
@@ -196,7 +197,7 @@ class InkPreviewLayerOwnerPageTopWiringTest : BaseTest() {
         every { editorViewModel.document } returns MutableStateFlow(document).asStateFlow()
         val handwritingViewModel = HandwritingViewModel(editorViewModel)
 
-        val delegate = ViewportManagerImpl()
+        val delegate = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val recording = RecordingInputCoordinateResolver(delegate)
 
         composeTestRule.setContent {

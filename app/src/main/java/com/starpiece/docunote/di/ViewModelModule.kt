@@ -526,9 +526,11 @@ val viewModelModule = module {
  val renderingPipeline: RenderingPipeline = get { parametersOf(pageRenderer, rasterPaintPool, imageBitmapCache) }
 
  // ViewportManagerImpl (ViewportCalculator + InputCoordinateResolver ISP 분리)
- // 단일 인스턴스가 두 interface 를 구현. EditorCanvas 는 ViewportCalculator 에만,
- // EditorInputLayer 는 InputCoordinateResolver 에만 의존 (ISP).
- val viewportManagerImpl = com.starpiece.docunote.presentation.rendering.ViewportManagerImpl()
+ // 페이지 배열 축마다 불변 인스턴스 하나가 두 interface 를 함께 구현. EditorCanvas 는
+ // ViewportCalculator 에만, 입력 계층은 InputCoordinateResolver 에만 의존 (ISP).
+ val viewportManagers = com.starpiece.docunote.domain.layout.PageFlowAxis.entries.associateWith { axis ->
+ com.starpiece.docunote.presentation.rendering.ViewportManagerImpl(axis)
+ }
 
  // textRenderer 는 V2TextRenderer interface 로 받았으나 EditorDependencies 의
  // textRenderer 필드 타입은 표준 구현 [TextRendererImpl] (EditorDependencies
@@ -550,8 +552,8 @@ val viewModelModule = module {
  shapeRenderer = shapeRendererInstance,
  imageRenderer = imageRendererInstance,
  renderingPipeline = renderingPipeline,
- viewportCalculator = viewportManagerImpl,
- inputCoordinateResolver = viewportManagerImpl
+ viewportCalculators = viewportManagers,
+ inputCoordinateResolvers = viewportManagers
  )
  }
 

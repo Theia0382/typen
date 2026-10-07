@@ -24,6 +24,7 @@ import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
@@ -147,7 +148,7 @@ class CaretFollowLatchGuardTest : BaseTest() {
 
         var cursorState by mutableStateOf<Cursor?>(Cursor(paragraphId = page0.flow.paragraphs.first().id, charOffset = 0))
         var boxHeightPx by mutableStateOf(1000f)
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
 
         composeTestRule.setContent {
@@ -209,7 +210,7 @@ class CaretFollowLatchGuardTest : BaseTest() {
 
         var cursorState by mutableStateOf<Cursor?>(Cursor(paragraphId = page0.flow.paragraphs.first().id, charOffset = 0))
         var boxHeightPx by mutableStateOf(1200f)
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
 
         composeTestRule.setContent {
@@ -290,7 +291,7 @@ class CaretFollowLatchGuardTest : BaseTest() {
         // 마운트 시점 0 — 실기기의 "축소와 imeShrinkPx 증분이 같은 프레임에서 함께 반영" 을
         //   재현하려면 마운트는 IME 없는 상태(0)여야 한다. 이후 리사이즈와 함께 270 으로 올린다.
         var imeShrinkPxState by mutableStateOf(0)
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
 
         composeTestRule.setContent {
@@ -342,7 +343,7 @@ class CaretFollowLatchGuardTest : BaseTest() {
 
         val cursorState = Cursor(paragraphId = page0.flow.paragraphs.first().id, charOffset = 0)
         var boxHeightPx by mutableStateOf(1200f)
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
 
         composeTestRule.setContent {
@@ -401,7 +402,7 @@ class CaretFollowLatchGuardTest : BaseTest() {
 
         var cursorState by mutableStateOf<Cursor?>(Cursor(paragraphId = page0.flow.paragraphs.first().id, charOffset = 0))
         var inputModeState by mutableStateOf<InputMode>(InputMode.ShapeDrawing)
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
 
         composeTestRule.setContent {
@@ -485,7 +486,7 @@ class CaretFollowLatchGuardTest : BaseTest() {
         //   구조적 동등성상 mutableStateOf 가 무변경으로 취급) effect 가 전혀 재시작하지 않는다.
         var cursorState by mutableStateOf<Cursor?>(Cursor(paragraphId = page2.flow.paragraphs.first().id, charOffset = 0))
         var pageJumpRequestState by mutableStateOf<PageId?>(null)
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
 
         composeTestRule.setContent {
@@ -558,7 +559,7 @@ class CaretFollowLatchGuardTest : BaseTest() {
         val page2Cursor = Cursor(paragraphId = page2.flow.paragraphs.first().id, charOffset = 0)
 
         var cursorState by mutableStateOf<Cursor?>(page2Cursor)
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
 
         composeTestRule.setContent {
@@ -626,7 +627,7 @@ class CaretFollowLatchGuardTest : BaseTest() {
         val cursor = Cursor(paragraphId = page2.flow.paragraphs.first().id, charOffset = 0)
 
         var documentState by mutableStateOf(document)
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
 
         composeTestRule.setContent {

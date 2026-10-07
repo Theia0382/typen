@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.presentation.compose.screens.EditorCanvas
 import com.starpiece.docunote.presentation.compose.screens.PageThumbnailPanelTestTags
@@ -263,7 +264,7 @@ class CurrentPageDerivationChainGuardTest : BaseTest() {
     fun `경계 교차 1회당 onCurrentPageChanged 가 정확히 1회 발화한다`() {
         val document = PageNavigationGuardHarness.buildStaticDocument(pageCount = 4)
         val pageIds = document.pages.map { it.id }
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
 

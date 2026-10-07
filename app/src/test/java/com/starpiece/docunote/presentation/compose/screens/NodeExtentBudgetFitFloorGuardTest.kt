@@ -29,6 +29,7 @@ import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.presentation.compose.screens.editor.PageNavigationGuardHarness
@@ -173,7 +174,7 @@ class NodeExtentBudgetFitFloorGuardTest : BaseTest() {
     }
 
     /**
-     * 페이지 수 불변 오라클 — fit-floor 는 [TransformState.pageVerticalCenterOffsetY] 가 첫 페이지
+     * 페이지 수 불변 오라클 — fit-floor 는 [TransformState.segmentCenterOffset] 가 첫 페이지
      * 높이([PAGE_HEIGHT_PX], **cumulative 아님**)로 세로 중앙을 잡으므로, N=1 과 N=10 처럼 페이지
      * 수가 달라도 (scale, offsetY) 가 같아야 한다 — cumulative 높이 차이는 오직 pan 밴드 폭(`
      * constrainTransform` 의 `[minOffsetY,maxOffsetY]`)에만 영향을 주고, 이 fixture 는 초기
@@ -190,7 +191,7 @@ class NodeExtentBudgetFitFloorGuardTest : BaseTest() {
         val documentN10 = buildDocument(pageCount = 10)
 
         // 전제 — 순수 도메인 호출로 (scale, offsetY) 가 N=1 과 N=10 에서 같음을 먼저 고정한다.
-        val probeViewportManager = ViewportManagerImpl()
+        val probeViewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val probeViewportSize = IntSize(VIEWPORT_PX.toInt(), VIEWPORT_PX.toInt())
         val transformN1 = probeViewportManager.computeInitialTransform(
             documentN1,
@@ -209,7 +210,7 @@ class NodeExtentBudgetFitFloorGuardTest : BaseTest() {
         ).that(transformN1.scale to transformN1.offsetY).isEqualTo(transformN10.scale to transformN10.offsetY)
 
         val documentState = mutableStateOf(documentN1)
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
 
@@ -273,7 +274,7 @@ class NodeExtentBudgetFitFloorGuardTest : BaseTest() {
     @Test
     fun `동적 전이 leg scale 1에서 MIN_SCALE 로`() {
         val document = buildDocument(pageCount = DYNAMIC_LEG_PAGE_COUNT, pageHeightPx = DYNAMIC_LEG_PAGE_HEIGHT_PX)
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
 
@@ -383,7 +384,7 @@ class NodeExtentBudgetFitFloorGuardTest : BaseTest() {
      * 클래스 KDoc "pre-fix 관측 형태" 의 실측과 동형).
      */
     private fun hostFitFloor(document: Document) {
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
 

@@ -35,6 +35,7 @@ import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.SelectionEdge
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.presentation.compose.screens.model.PageAnchoredPoint
@@ -136,7 +137,7 @@ class SelectionHandleDragAdapterTest : BaseTest() {
         var onTapDispatchedCalls = 0
         var onTextSelectionDispatchedCalls = 0
 
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val handwritingViewModel = mockk<HandwritingViewModel>(relaxed = true)
 
         composeTestRule.setContent {
@@ -221,7 +222,7 @@ class SelectionHandleDragAdapterTest : BaseTest() {
         val dispatched = mutableListOf<EditorCommand>()
         every { editorViewModel.dispatch(any()) } answers { dispatched.add(firstArg()) }
 
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val handwritingViewModel = mockk<HandwritingViewModel>(relaxed = true)
 
         composeTestRule.setContent {
@@ -277,7 +278,7 @@ class SelectionHandleDragAdapterTest : BaseTest() {
         val dispatched = mutableListOf<EditorCommand>()
         every { editorViewModel.dispatch(any()) } answers { dispatched.add(firstArg()) }
 
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val handwritingViewModel = mockk<HandwritingViewModel>(relaxed = true)
 
         composeTestRule.setContent {
@@ -338,7 +339,7 @@ class SelectionHandleDragAdapterTest : BaseTest() {
         every { editorViewModel.dispatch(any()) } answers { dispatched.add(firstArg()) }
         val dragActiveEvents = mutableListOf<Boolean>()
 
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val handwritingViewModel = mockk<HandwritingViewModel>(relaxed = true)
 
         composeTestRule.setContent {
@@ -406,7 +407,7 @@ class SelectionHandleDragAdapterTest : BaseTest() {
         val dragActiveEvents = mutableListOf<Boolean>()
         var imeSessionActive = true
 
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val handwritingViewModel = mockk<HandwritingViewModel>(relaxed = true)
 
         composeTestRule.setContent {
@@ -482,7 +483,7 @@ class SelectionHandleDragAdapterTest : BaseTest() {
         }
         val dragActiveEvents = mutableListOf<Boolean>()
 
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val handwritingViewModel = mockk<HandwritingViewModel>(relaxed = true)
 
         composeTestRule.setContent {
@@ -551,7 +552,7 @@ class SelectionHandleDragAdapterTest : BaseTest() {
         every { editorViewModel.dispatch(any()) } answers { dispatched.add(firstArg()) }
         val dragActiveEvents = mutableListOf<Boolean>()
 
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val handwritingViewModel = mockk<HandwritingViewModel>(relaxed = true)
         val inputModeState = mutableStateOf<InputMode>(InputMode.TextInput)
 

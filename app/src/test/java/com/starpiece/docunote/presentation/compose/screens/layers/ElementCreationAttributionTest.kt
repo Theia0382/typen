@@ -26,6 +26,7 @@ import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.presentation.input.InputMode
@@ -269,7 +270,7 @@ class ElementCreationAttributionTest : BaseTest() {
         every { editorViewModel.selection } returns
             MutableStateFlow(Selection.collapsed(Cursor(firstParagraphId, 0)))
 
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         composeTestRule.setContent {
             val density = LocalDensity.current
             val wDp = with(density) { nodeWidthPx.toDp() }

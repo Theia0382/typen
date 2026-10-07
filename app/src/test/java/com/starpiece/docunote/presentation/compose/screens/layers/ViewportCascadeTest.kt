@@ -3,6 +3,7 @@ package com.starpiece.docunote.presentation.compose.screens.layers
 import androidx.compose.ui.unit.IntSize
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.presentation.gesture.GestureAction
@@ -32,7 +33,7 @@ import org.junit.Test
 class ViewportCascadeTest {
 
     // constrainTransform(viewportSize = Zero) 은 입력 그대로 반환 → cascade 산식만 isolate.
-    private val realCalculator: ViewportCalculator = ViewportManagerImpl()
+    private val realCalculator: ViewportCalculator = ViewportManagerImpl(PageFlowAxis.VERTICAL)
     private val document: Document = Document.createEmpty()
 
     private fun action(

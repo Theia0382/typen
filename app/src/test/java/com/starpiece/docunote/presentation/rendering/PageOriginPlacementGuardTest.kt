@@ -20,6 +20,7 @@ import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.presentation.compose.screens.layers.isPageLocalXOutsidePage
@@ -62,7 +63,7 @@ class PageOriginPlacementGuardTest : BaseTest() {
 
     @Before
     fun setup() {
-        viewportManager = ViewportManagerImpl()
+        viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
     }
 
     // ==============================
@@ -122,7 +123,6 @@ class PageOriginPlacementGuardTest : BaseTest() {
         }
         val viewportPages = viewportManager.getPageViewports(
             document = document,
-            scrollOffsetY = 0f,
             transformState = TransformState.IDENTITY,
             viewportSize = IntSize(4000, 8000),
             dpi = dpi

@@ -32,6 +32,7 @@ import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.EditorEngineImpl
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
@@ -126,7 +127,7 @@ class ContentWidthCenterAxisReclampGuardTest : BaseTest() {
     fun `래치 후 최대 폭이 확장되면 offsetX 가 새 중심값으로 보정된다`() {
         val document = buildTwoPageDocument(wideWidthPx, narrowWidthPx, pageHeightPx)
         val editorViewModel = newEditorViewModel(document)
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
 
         var pageJumpRequest by mutableStateOf<PageId?>(null)
         composeTestRule.setContent {
@@ -203,7 +204,7 @@ class ContentWidthCenterAxisReclampGuardTest : BaseTest() {
     fun `래치 없이 최대 폭이 확장되면 기존 center effect 재-fit 으로 같은 중심값에 도달한다`() {
         val document = buildTwoPageDocument(wideWidthPx, narrowWidthPx, pageHeightPx)
         val editorViewModel = newEditorViewModel(document)
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
 
         composeTestRule.setContent {
             val doc by editorViewModel.document.collectAsState()
@@ -262,7 +263,7 @@ class ContentWidthCenterAxisReclampGuardTest : BaseTest() {
     fun `래치 후 page1 높이만 바뀌면 폭 불변이라 offsetX 는 무변경이다`() {
         val document = buildTwoPageDocument(wideWidthPx, narrowWidthPx, pageHeightPx)
         val editorViewModel = newEditorViewModel(document)
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
 
         var pageJumpRequest by mutableStateOf<PageId?>(null)
         composeTestRule.setContent {
@@ -322,7 +323,7 @@ class ContentWidthCenterAxisReclampGuardTest : BaseTest() {
     fun `래치 후 확장했다가 Undo 하면 대칭 복귀로 옛 중심값으로 돌아온다`() {
         val document = buildTwoPageDocument(wideWidthPx, narrowWidthPx, pageHeightPx)
         val editorViewModel = newEditorViewModel(document)
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
 
         var pageJumpRequest by mutableStateOf<PageId?>(null)
         composeTestRule.setContent {
@@ -402,7 +403,7 @@ class ContentWidthCenterAxisReclampGuardTest : BaseTest() {
         val documentB = buildTwoPageDocument(wideWidthPx, narrowWidthPx, pageHeightPx)
         val editorViewModelA = newEditorViewModel(documentA)
         val editorViewModelB = newEditorViewModel(documentB)
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
 
         var activeViewModel by mutableStateOf(editorViewModelA)
         var pageJumpRequest by mutableStateOf<PageId?>(null)

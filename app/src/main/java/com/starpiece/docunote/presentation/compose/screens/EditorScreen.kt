@@ -96,6 +96,7 @@ import com.starpiece.docunote.domain.editor.TextFormatPatch
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.layout.DpiConstants
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.ViewportAnchor
 import com.starpiece.docunote.domain.layout.model.MarginPreset
 import com.starpiece.docunote.domain.model.FontSizePresets
@@ -1698,8 +1699,9 @@ fun EditorScreen(
                     inputMode = inputMode,
                     imeSessionActive = imeSessionActive,
                     renderingPipeline = editorDependencies.renderingPipeline,
-                    viewportCalculator = editorDependencies.viewportCalculator,
-                    inputCoordinateResolver = editorDependencies.inputCoordinateResolver,
+                    // 화면은 상하 산출점을 쓴다(페이지 배열 축 선택은 아직 화면에 결선되지 않았다).
+                    viewportCalculator = editorDependencies.viewportCalculatorFor(PageFlowAxis.VERTICAL),
+                    inputCoordinateResolver = editorDependencies.inputCoordinateResolverFor(PageFlowAxis.VERTICAL),
                     //   EditorCanvas 가 CursorLayer / InkPreviewLayer (ERASER 분기) 의
                     //   EMU → pixel 변환 SSoT 로 PositionCalculator 에 위임한다.
                     //   editorDependencies.positionCalculator 를 직접 cascading 한다
