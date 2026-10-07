@@ -12,7 +12,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * Viewport 산출 + transform clamp + cumulative content size 산출 interface.
  *
  * [EditorCanvas][com.starpiece.docunote.presentation.compose.screens.EditorCanvas] 를 주 소비자로
- * 하는 9 메서드를 분리한 ISP (Interface Segregation Principle) 정합 interface.
+ * 하는 10 메서드를 분리한 ISP (Interface Segregation Principle) 정합 interface.
  *
  * # 책임
  *
@@ -27,7 +27,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * 4. **content 가로 크기 산출** ([computeCumulativeContentWidthPx]) -- 상하는 page width 최대,
  *    좌우는 page width 누적.
  * 5. **fit 상자 산출** ([computeFitBoxPx]) -- fit + 첫 페이지 anchor 대상인 (첫 page 주축 길이 ×
- *    문서 교차축 최대 길이) 상자. clamp 의 주축 수렴은 누적을 쓴다.
+ *    문서 교차축 최대 길이) 상자. clamp 의 주축 경계는 누적을 쓴다.
  * 6. **초기 배치 transform 산출** ([computeInitialTransform]) -- fit-whole scale + 목표점(뷰포트
  *    앵커 지점, 앵커가 없으면 첫 페이지 중앙) 배치 + clamp 를 합성한 얇은 위임.
  * 7. **페이지 점프 transform 산출** ([computePageJumpTransform]) -- 대상 page 를 viewport
@@ -43,7 +43,8 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  *
  * # ISP 소비자 매트릭스 (수용된 긴장)
  *
- * [EditorCanvas] 는 9 메서드 모두를 소비한다. [constrainTransform] 의 직접 호출자는 셋이다 —
+ * [EditorCanvas] 는 [computeAxisSwitchTransform] 을 뺀 9 메서드를 소비한다. [constrainTransform] 의
+ * 직접 호출자는 셋이다 —
  * [EditorInputLayer]
  * [com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer] (제스처 cascade
  * 경유 — pan/zoom 판정 결과를 clamp), [EditorCanvas] 자신의 재-clamp write effect (문서·viewport
@@ -55,7 +56,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * 그 한 메서드만을 목적으로 본 인터페이스에 의존한다 — content-pixel -> page-local EMU 변환
  * ([InputCoordinateResolver.contentPixelToPageLocalEMU]) 은 별도로 [InputCoordinateResolver] 를
  * 사용하지만, transform clamp 자체는 본 인터페이스가 유일한 공급원이기 때문이다 (ISP 긴장은
- * [EditorInputLayer] 쪽에만 남는다 — [EditorCanvas] 는 9 메서드 전부의 실 소비자). 단일
+ * [EditorInputLayer] 쪽에만 남는다 — [EditorCanvas] 는 그 9 메서드의 실 소비자). 단일
  * [ViewportManagerImpl] 이 두 interface 를 구현하며, 이 긴장은 추가 인터페이스 분할 없이 수용한다
  * (구현체 단일 — LSP 대체 후보 0, 분할 시 DI/배선/fake 3중화 비용이 ISP 순도보다 크다).
  *
@@ -134,7 +135,7 @@ interface ViewportCalculator {
      *
      * fit-whole 초기 scale + 첫 페이지 anchor 치수의 대상이다. 누적 크기
      * ([computeCumulativeContentHeightPx] · [computeCumulativeContentWidthPx]) 와 의미적으로 구분되는
-     * 1급 개념으로 — pan/padding/culling 은 물론 clamp 의 주축 수렴도 누적을 사용한다 (긴 문서
+     * 1급 개념으로 — pan/padding/culling 은 물론 clamp 의 주축 경계도 누적을 사용한다 (긴 문서
      * 과축소 차단). 빈 pages 케이스는 `(0f, 0f)`.
      *
      * 반환값은 **원값**이다. 노드 치수 예산 절사는 소비측(EditorCanvas) 의 파생이며 이 값 자체는
@@ -264,13 +265,14 @@ interface ViewportCalculator {
      * 정렬 산식은 **scale 의존** 이다 — center-pivot 목표점이 여백 밴드의 가장자리라
      * [TransformState.segmentCenterOffset] (목표점 = pivot) 와 달리 pivot 항이 소거되지 않는다.
      *
-     * 정렬 결과와 [constrainTransform] 의 관계: **주축**에서는 정렬값이 언제나 clamp 밴드(화면 중앙이
-     * 문서 주축 범위 안) 안에 든다 — 위 · 왼쪽 정렬의 화면 중앙은 `시작 − p + 가시 길이/2 > 시작 ≥ 0`,
-     * 아래 · 오른쪽 정렬은 `끝 + p − 가시 길이/2 < 끝 ≤ 문서 길이` 이고 출발 중앙보다 끝 쪽으로만
-     * 움직이기 때문이다(p < 가시 길이/2). **교차축**에서는 문서가 화면에 (여유까지) 들어오는 배율이면
-     * 교차축 clamp 가 중앙 수렴 상수를 대입해 정렬값을 덮는다 — 그 배율에서는 문서 교차축 전체가 여백
-     * 밴드 안이라 이동할 일이 없다. 그보다 확대하면 정렬값이 교차축 pan 밴드 안이거나, 문서 교차축 끝
-     * 가까이에서 여유만큼 clamp 에 흡수된다.
+     * 정렬 결과와 [constrainTransform] 의 관계 (출발 변환이 clamp 밴드 안이고 사각형이 문서 안일 때):
+     * **주축**에서는 정렬값이 clamp 밴드(화면 중앙이 문서 주축 범위 안) 안에 든다 — 위 · 왼쪽 정렬의
+     * 화면 중앙은 `시작 − p + 가시 길이/2 > 시작 ≥ 0`, 아래 · 오른쪽 정렬은 `끝 + p − 가시 길이/2 <
+     * 끝 ≤ 문서 길이` 이고 출발 중앙보다 그 끝 쪽으로만 움직이기 때문이다(p < 가시 길이/2).
+     * **교차축**에서는 문서가 화면에 (여유까지) 들어오는 배율이면 문서 교차축 전체가 여백 밴드 안이라
+     * 이동할 일이 없다(교차축 clamp 는 중앙 수렴 상수). 그보다 확대하면 정렬값이 교차축 pan 밴드 안에
+     * 든다 — 끝단 여유([TransformState.CROSS_AXIS_EDGE_MARGIN_FACTOR])와 여백이 같은 화면 폭이라 문서
+     * 교차축 끝의 사각형도 여백을 남긴 채 정렬된다.
      *
      * @param document 대상 [Document].
      * @param pageId 사각형이 속한 [PageId].
@@ -331,7 +333,7 @@ interface ViewportCalculator {
      * [previousCrossExtentPx] 의 절반)이다 — 길이가 늘면 옛 중심을 새 중심축으로 밀어내고(양수),
      * 줄면 당긴다(음수). [transformState] 의 교차축 offset 에 그 보정을 더한 뒤 [constrainTransform] 을 그대로 통과시켜
      * clamp 밴드 안으로 접는다 — 보정을 clamp **이전**에 더하므로, clamp 가 새 중앙값으로
-     * 수렴하는 구간(문서가 viewport 보다 작은 상태로 전이)에서는 보정값이 clamp 결과에 흡수되어
+     * 수렴하는 구간(문서가 끝단 여유까지 viewport 교차축 안에 드는 상태로 전이)에서는 보정값이 clamp 결과에 흡수되어
      * 무관해진다.
      *
      * 호출 여부(사용자 변형 상태·같은 문서·같은 dpi·폭 변화 게이트)는 호출자([EditorCanvas] 재-clamp

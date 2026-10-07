@@ -201,11 +201,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *    결과를 `onViewportTransform` 콜백으로 받아 본 Composable 의 [TransformState] 를 갱신하고
  *    동시에 사용자 조작 가드(`userHasTransformed = true`)를 set 한다(gesture write 단일 합류점 —
  *    이후 split-view 재measure 시 center 재적용 차단). constrainTransform invariant: scale clamp
- *    (MIN_SCALE = 0.25 ~ MAX_SCALE = 4.0) + 축별 pan boundary clamp — 단일 구간이 아니라 축마다
- *    2-regime 분기다: X 축은 `contentWidthPx < visibleWidthPx` 이면 중앙 고정, 아니면 forward
- *    모델 역유도 pan 범위로 clamp. Y 축은 `cumulativeContentHeightPx < viewportHeightPx` (scale
- *    무관 판정)이면 문서 전체 세로 중앙 고정, 아니면 동형 pan 범위로 clamp. 상세 산식은
- *    [com.starpiece.docunote.presentation.rendering.ViewportManagerImpl.constrainTransform] 위임.
+ *    (MIN_SCALE = 0.25 ~ MAX_SCALE = 4.0) + 축별 pan boundary clamp — 축 역할마다 규칙이 다르다:
+ *    주축은 화면 중앙이 문서 주축 범위 안(배율 무관 — page 가장자리가 화면 중앙까지), 교차축은
+ *    문서가 끝단 여유까지 화면에 들면 중앙 고정, 아니면 끝단 여유만큼 회색이 보이는 데까지 pan. 상세
+ *    산식은 [com.starpiece.docunote.presentation.rendering.ViewportManagerImpl.constrainTransform] 위임.
  *    이 gesture cascade 는 [ViewportCalculator.constrainTransform] 의 유일한 호출 경로가 아니다 —
  *    문서·viewport 기하 변화(문서 축소 등) 시 본 Composable 이 별도 재-clamp write effect 로
  *    같은 메서드를 **직접** 호출한다 (clamp 재적용 자체는 사용자 조작 여부와 무관). 예외는 문서
@@ -253,8 +252,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * ([TransformState.MIN_SCALE] = 0.25 ~ [TransformState.MAX_SCALE] = 4.0) 는 [TransformState.init]
  * 강제 + [ViewportCalculator.constrainTransform] 추가 안전망 — [EditorInputLayer] gesture cascade
  * (간접, 위 6항)와 본 Composable 의 재-clamp write effect(직접, 위 6항 참조) 양 경로로 호출된다.
- * pan boundary clamp 은 축별 2-regime 분기다 (visibleSize = [TransformState.visibleSize] =
- * viewportSize / scale) — 상세는 위 6항 참조.
+ * pan boundary clamp 은 축 역할(주축 · 교차축)마다 규칙이 다르다 — 상세는 위 6항 참조.
  *
  * # Acceptance Criteria — gesture 처리 표
  *
@@ -678,7 +676,7 @@ fun EditorCanvas(
     // TransformState — zoom/pan 흡수 SSoT. [TransformState.IDENTITY] 초기. awaitEachGesture
     //   body 의 1-finger Touch panning + 2-finger pinch zoom + pan 의 매 step 직후
     //   viewportCalculator.constrainTransform 로 invariant (scale clamp [MIN_SCALE, MAX_SCALE] +
-    //   축별 2-regime pan boundary clamp — 상세는 클래스 KDoc 6항 참조) 보장.
+    //   축별 pan boundary clamp — 상세는 클래스 KDoc 6항 참조) 보장.
     var transformState by remember { mutableStateOf(TransformState.IDENTITY) }
 
     // viewport pixel size — onSizeChanged 로 갱신 (Compose layout 결정 후, outer Box 의 외곽 size).
@@ -1058,8 +1056,8 @@ fun EditorCanvas(
     //   scale 무관이나, 이 값 자체를 재유도하지 않고 순수 inverse 호출로 얻는다.
     //   포함 판정에 페이지 높이가 불필요한 이유: 가시 페이지는 연속이고 중앙점은 viewport 안이므로
     //   포함 페이지 = "pageOriginContentPx.y ≤ centerY 인 마지막 가시 페이지" 로 닫힌다. 중앙점이 첫
-    //   가시 페이지 top 보다 위인 퇴화(짧은 문서 세로 중앙 수렴 상태)는 `?: first()` 로 첫 가시
-    //   페이지 귀속.
+    //   가시 페이지 top 보다 위인 경우는 `?: first()` 로 첫 가시 페이지 귀속 — pan 경계가 화면 중앙을
+    //   문서 범위 안에 두므로 방어 갈래다.
     val currentVisiblePageId: PageId? = remember(viewportPages, transformState, viewportSize) {
         if (viewportPages.isEmpty()) null
         else {

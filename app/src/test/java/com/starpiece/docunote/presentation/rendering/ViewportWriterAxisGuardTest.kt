@@ -51,22 +51,25 @@ class ViewportWriterAxisGuardTest : BaseTest() {
     /**
      * 이탈 캡처의 문서 끝 — 상하 A4 세로 2장(높이 합 5940), scale 1, offsetY = 5940 − 750 = 5190 이면
      * 화면 중앙 content y = 5940 = 문서 끝값. 캡처는 마지막 page(pageIndex 1)의 끝 변 y = 2970 px =
-     * 10,692,000 EMU. (offsetX 50 → 화면 중앙 x = 1050 px = 3,780,000 EMU.) 소속 판정만 쓰던 캡처는
-     * 반열린 구간 밖이라 null 이었다. 대조 leg: offsetY 5000 → 중앙 5750, page 2 의 y = 2780 px =
-     * 10,008,000 EMU.
+     * 10,692,000 EMU. (offsetX 50 → 화면 중앙 x = 1050 px = 3,780,000 EMU.) 반열린 소속 판정만 쓰는
+     * 캡처라면 문서 끝값이 구간 밖이라 null 이다 — 이 가드가 가르는 값이다. 대조 leg: offsetY 5000 → 중앙
+     * 5750, page 2 의 y = 2780 px = 10,008,000 EMU.
+     *
+     * 이 클래스의 가드는 대조 leg 를 결함 leg 보다 먼저 단언한다 — 결함 leg 가 실패할 때 대조 leg 의
+     * 통과가 같은 실행에서 함께 관측된다.
      */
     @Test
     fun capture_atDocumentEnd_belongsToLastPage() {
         val doc = buildDocument(a4Portrait, a4Portrait)
 
+        val inside = vertical.captureViewportAnchor(doc, TransformState(scale = 1f, offsetX = 50f, offsetY = 5000f), viewportSize, dpi)
+        assertThat(inside!!.pageIndex).isEqualTo(1)
+        assertThat(inside.point.y).isEqualTo(10_008_000L)
+
         val end = vertical.captureViewportAnchor(doc, TransformState(scale = 1f, offsetX = 50f, offsetY = 5190f), viewportSize, dpi)
         assertThat(end).isNotNull()
         assertThat(end!!.pageIndex).isEqualTo(1)
         assertThat(end.point).isEqualTo(PointEMU(3_780_000L, 10_692_000L))
-
-        val inside = vertical.captureViewportAnchor(doc, TransformState(scale = 1f, offsetX = 50f, offsetY = 5000f), viewportSize, dpi)
-        assertThat(inside!!.pageIndex).isEqualTo(1)
-        assertThat(inside.point.y).isEqualTo(10_008_000L)
     }
 
     /**
@@ -74,30 +77,49 @@ class ViewportWriterAxisGuardTest : BaseTest() {
      * x 1900~1902 px · y 100~140 px. 가시 왼쪽 = (0 − 1000·(1 − 2))/2 + 0 = 500, 가시 폭 1000, 여백
      * 0.04·1000 = 40 → 여백 밴드 오른쪽 1460 → offsetX = 0 + (1902 − 1460) = 442. 세로: 가시 위 =
      * (0 − 750·(1 − 2))/2 − 325 = 50, 여백 30 → [80, 770] 안이라 offsetY 불변 −325. 교차축 밴드
-     * [−540, 640] · 주축 밴드 [−750, 2220] 안이라 clamp 항등. 세로만 움직이던 산출은 offsetX 0 을 보존했다.
-     * 대조 leg: caret x 1000~1002 px 는 두 축 모두 여백 밴드 안 — 이동 없음.
+     * [−540, 640] · 주축 밴드 [−750, 2220] 안이라 clamp 항등. 세로 성분만 정렬하고 offsetX 를 보존하는
+     * 산출이라면 offsetX 는 0 그대로다 — 이 가드가 가르는 값이다. 대조 leg: caret x 1000~1002 px 는 두 축
+     * 모두 여백 밴드 안 — 이동 없음(입력 인스턴스 그대로).
      */
     @Test
     fun bringIntoView_movesHorizontallyInVerticalModeWhenZoomed() {
         val doc = buildDocument(a4Portrait)
         val base = TransformState(scale = 2f, offsetX = 0f, offsetY = -325f)
 
+        val still = vertical.computeBringIntoViewTransform(
+            doc, doc.pages[0].id, RectEMU(left = 3_600_000L, top = 360_000L, right = 3_607_200L, bottom = 504_000L), base, viewportSize, dpi
+        )
+        assertThat(still).isSameInstanceAs(base)
+
         val moved = vertical.computeBringIntoViewTransform(
             doc, doc.pages[0].id, RectEMU(left = 6_840_000L, top = 360_000L, right = 6_847_200L, bottom = 504_000L), base, viewportSize, dpi
         )
         assertThat(moved.offsetX).isWithin(TOL).of(442f)
         assertThat(moved.offsetY).isWithin(TOL).of(-325f)
+    }
 
-        val still = vertical.computeBringIntoViewTransform(
-            doc, doc.pages[0].id, RectEMU(left = 3_600_000L, top = 360_000L, right = 3_607_200L, bottom = 504_000L), base, viewportSize, dpi
+    /**
+     * 좌우 모드 주축 추종 — A4 세로 3장(원점 x 0 · 2100 · 4200), scale 1, base (0, 0). page 2 의 caret
+     * page-local x 100~102 px · y 100~140 px → content x 2200~2202. 가시 가로 [0, 2000], 여백 80 → 오른쪽
+     * 여백 경계 1920 → offsetX = 0 + (2202 − 1920) = 282. 세로: 가시 [0, 1500], 여백 60 → [60, 1440] 안이라
+     * offsetY 불변 0. 주축 밴드 [−1000, 5300] · 교차축 밴드 [−60, 1530] 안이라 clamp 항등.
+     */
+    @Test
+    fun bringIntoView_horizontal_followsAlongMainAxis() {
+        val doc = buildDocument(a4Portrait, a4Portrait, a4Portrait)
+        val base = TransformState(scale = 1f, offsetX = 0f, offsetY = 0f)
+
+        val moved = horizontal.computeBringIntoViewTransform(
+            doc, doc.pages[1].id, RectEMU(left = 360_000L, top = 360_000L, right = 367_200L, bottom = 504_000L), base, viewportSize, dpi
         )
-        assertThat(still).isEqualTo(base)
+        assertThat(moved.offsetX).isWithin(TOL).of(282f)
+        assertThat(moved.offsetY).isWithin(TOL).of(0f)
     }
 
     /**
      * 좌우 페이지 점프 — A4 세로 5장, scale 0.25, page 3 점프 → offsetX = 2·2100 + 1050 − 1000 = 4250,
-     * offsetY(교차축)는 보존 735, 화면 중앙의 소속 page = page 3(pageIndex 2). 원점 세로 성분만 쓰던
-     * 점프는 offsetX 를 0 그대로 두었다.
+     * offsetY(교차축)는 보존 735, 화면 중앙의 소속 page = page 3(pageIndex 2). 원점 세로 성분만 쓰는
+     * 점프라면 offsetX 를 움직이지 않는다 — 이 가드가 가르는 값이다.
      */
     @Test
     fun pageJump_horizontal_centersTargetOnMainAxis() {
@@ -153,23 +175,24 @@ class ViewportWriterAxisGuardTest : BaseTest() {
     /**
      * 앵커 주축 끝 1 px 안쪽 — 좌우 A4 세로 5장, 앵커 (pageIndex 2, (7,560,000, 5,346,000) EMU = page 3 의
      * 오른쪽 끝 변). x 를 7,560,000 − 3,600(1 px) = 7,556,400 EMU = 2099 px 로 자른다 → content x =
-     * 4200 + 2099 = 6299, offsetX = 5299, 중앙 소속 page 3(pageIndex 2). 끝 변 그대로면 content 6300 =
-     * page 4 원점이라 page 4 가 되었다. (fit = min(2000·0.92/2100, 1500·0.92/2970) = 0.464646 — 교차축은
-     * 수렴, 주축 밴드 [−1000, 9500] 안.) 대조 leg: x 3,600,000 EMU(1000 px) → offsetX 4200, page 3.
+     * 4200 + 2099 = 6299, offsetX = 5299, 중앙 소속 page 3(pageIndex 2). 끝 변 그대로 두는 해상이라면
+     * content 6300 = page 4 원점이라 offsetX 5300 · page 4 다 — 이 가드가 가르는 값이다. (fit =
+     * min(2000·0.92/2100, 1500·0.92/2970) = 0.464646 — 교차축은 수렴, 주축 밴드 [−1000, 9500] 안.)
+     * 대조 leg: x 3,600,000 EMU(1000 px) → offsetX 4200, page 3.
      */
     @Test
     fun anchor_onMainAxisEndEdge_staysOnItsPage() {
         val doc = buildDocument(a4Portrait, a4Portrait, a4Portrait, a4Portrait, a4Portrait)
 
-        val edge = ViewportAnchor(pageId = doc.pages[2].id, pageIndex = 2, point = PointEMU(7_560_000L, 5_346_000L))
-        val placed = horizontal.computeInitialTransform(doc, viewportSize, dpi, edge)
-        assertThat(placed.offsetX).isWithin(TOL).of(5299f)
-        assertThat(horizontal.captureViewportAnchor(doc, placed, viewportSize, dpi)!!.pageIndex).isEqualTo(2)
-
         val middle = ViewportAnchor(pageId = doc.pages[2].id, pageIndex = 2, point = PointEMU(3_600_000L, 5_346_000L))
         val placedMiddle = horizontal.computeInitialTransform(doc, viewportSize, dpi, middle)
         assertThat(placedMiddle.offsetX).isWithin(TOL).of(4200f)
         assertThat(horizontal.captureViewportAnchor(doc, placedMiddle, viewportSize, dpi)!!.pageIndex).isEqualTo(2)
+
+        val edge = ViewportAnchor(pageId = doc.pages[2].id, pageIndex = 2, point = PointEMU(7_560_000L, 5_346_000L))
+        val placed = horizontal.computeInitialTransform(doc, viewportSize, dpi, edge)
+        assertThat(placed.offsetX).isWithin(TOL).of(5299f)
+        assertThat(horizontal.captureViewportAnchor(doc, placed, viewportSize, dpi)!!.pageIndex).isEqualTo(2)
     }
 
     private fun buildDocument(vararg sizes: PageSize): Document {

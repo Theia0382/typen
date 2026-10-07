@@ -1325,7 +1325,7 @@ class TransformStateTest : BaseTest() {
     }
 
     // ========================================================================
-    // bringRectIntoViewOffset 세로 성분 Tests (DOCUNOTE-252) — 리터럴 E1~E5 는 Planning §2.2
+    // bringRectIntoViewOffset 세로 성분 Tests — 리터럴 E1~E5
     // ========================================================================
 
     @Test
@@ -1544,7 +1544,7 @@ class TransformStateTest : BaseTest() {
     }
 
     // ========================================================================
-    // bringRectIntoViewOffset 세로 성분 여백 밴드 Tests (DOCUNOTE-252 Iter02, D6/D9) — 리터럴 P1~P12 는 Planning §2.7.1
+    // bringRectIntoViewOffset 세로 성분 여백 밴드 Tests — 리터럴 P1~P12
     // ========================================================================
 
     @Test

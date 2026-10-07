@@ -1264,7 +1264,7 @@ class ViewportManagerTest : BaseTest() {
     }
 
     /**
-     * ②-a 첫 page 점프 == computeInitialTransform offsetY (§2.3.4). 두 production 경로
+     * ②-a 첫 page 점프 == computeInitialTransform offsetY. 두 production 경로
      * (computeInitialTransform / computePageJumpTransform)를 직접 대조하는 독립 오라클 —
      * replica 재유도 없음.
      *
@@ -1869,15 +1869,12 @@ class ViewportManagerTest : BaseTest() {
     }
 
     /**
-     * ⑫′ **CLAMP-FREE 불변식 분기 (i) — 항등** — clamp 적법한 출발 offsetY 3종(200 / 중간
-     * 2306.299 / 4400, 전부 주축 범위 `[−500, 5112.598]` 안) × 위·아래 이탈
-     * 각각(6 조합)에서, 밴드가 문서 양끝 여백(p=40) 안쪽에 있어 결과가 손계산 raw 정렬값과
-     * 정확히 일치함을 봉인한다 — 정렬 결과가 clamp 밴드를 물지 않는다(clamp 는 이 6 조합 모두에서
-     * 항등이다). 리터럴은 전부 §2.2.2 FOLLOW-Y′ raw 산식(`bandTop − p` / `bandBottom + p −
-     * viewportH`, scale=1·p=40 이라 pivot 항 0)의 손 유도이며, 검증 대상 함수를 재호출해 만든
-     * 값이 아니다. (a)·(f) 는 여백 반영 후 branch (i) 조건(`bandTop ≥ p ∧ bandBottom ≤
-     * cumulative − p`)을 유지하도록 밴드를 재배치했다 — 원래 fixture([50,70] / [1850,1868])는
-     * 여백 흡수(분기 (ii))로 넘어가 아래 신설 leg 로 옮겼다.
+     * ⑫′ **clamp 항등** — clamp 적법한 출발 offsetY 3종(200 / 중간 2306.299 / 4400, 전부 주축 범위
+     * `[−500, 5112.598]` 안) × 위·아래 이탈 각각(6 조합)에서, 결과가 손계산 정렬값과 정확히 일치함을
+     * 봉인한다 — 정렬 결과가 주축 clamp 밴드를 물지 않는다(clamp 는 이 6 조합 모두에서 항등이다).
+     * 리터럴은 전부 정렬 산식(`bandTop − p` / `bandBottom + p − viewportH`, scale=1·p=40 이라 pivot 항
+     * 0)의 손 유도이며, 검증 대상 함수를 재호출해 만든 값이 아니다. 문서 첫 · 끝 줄 근처 밴드는
+     * 아래 ⑫″ 가 따로 본다.
      */
     @Test
     fun `computeBringIntoViewTransform stays clamp free across legal starts and eviction directions`() {

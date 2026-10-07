@@ -374,7 +374,7 @@ class ViewportClipFitFloorHorizontalGuardTest : BaseTest() {
          * unclipped 좌표를 손으로 계산한 리터럴 — `screenLocal = (content − offset) * scale +
          * pivot * (1 − scale)` 을 [BASE_START_DP]/[BASE_TOP_DP] 로 root 이동한 값이다.
          * offsetX = (contentWidthPx − viewportWidthPx) / 2 = (6000 − 890) / 2 = 2555,
-         * offsetY(degeneracy 수렴) = (pageHeightPx − viewportHeightPx) / 2 = (2000 − 1146) / 2 = 427,
+         * offsetY(centering 보존 — 주축 밴드 [−573, 1427] 안) = (pageHeightPx − viewportHeightPx) / 2 = (2000 − 1146) / 2 = 427,
          * pivot = (viewportWidthPx / 2, viewportHeightPx / 2) = (445, 573), scale = 0.25.
          * left  = 130 + (0 − 2555) * 0.25 + 445 * 0.75 = −175
          * right = 130 + (6000 − 2555) * 0.25 + 445 * 0.75 = 1325

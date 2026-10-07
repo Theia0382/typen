@@ -32,10 +32,12 @@ import org.robolectric.annotation.Config
  * fixture: dpi 254 (1mm = 10 px), viewport 2000×1500 (pivot (1000, 750)), 교차축 여유는 가로 80 px ·
  * 세로 60 px. 리터럴은 각 테스트 KDoc 의 산식으로 손으로 유도했다.
  *
- * - 대형 페이지 끝단(1,500mm 정사각을 최대 줌아웃하고 끝까지 밀어도 회색이 0 px)은 주축 · 교차축
- *   두 가드가 고친다 — 고치기 전 경계는 page 변을 화면 변에 붙였다.
- * - 확대한 짧은 문서(문서 높이 < 화면 높이, 배율 > 1)가 세로로 고정되던 결함은 주축 가드가 고친다.
+ * - 대형 페이지 끝단 — 1,500mm 정사각을 최대 줌아웃하고 끝까지 밀었을 때 회색이 보이는지를 주축 ·
+ *   교차축 두 가드가 가른다(page 변을 화면 변에 붙이는 경계라면 회색 0 px).
+ * - 확대한 짧은 문서(문서 높이 < 화면 높이, 배율 > 1)가 주축으로 움직이는지를 주축 가드가 가른다.
  * - 교차축 수렴 경계(맞춤 배율 근방)는 수렴 · pan 두 갈래 leg 로 봉인한다.
+ * - 각 가드는 대조 leg(두 경계 모두의 안)를 끝단 leg 보다 먼저 단언한다 — 끝단 leg 가 실패할 때 대조
+ *   leg 의 통과가 같은 실행에서 함께 관측된다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33])
@@ -53,34 +55,35 @@ class PanBoundaryClampGuardTest : BaseTest() {
 
     /**
      * 주축 끝단 — 상하, 1,500mm 정사각 1장, 배율 0.25, offsetY 20000 요청 → 15000 − 750 = 14250
-     * (화면 중앙 = 문서 끝, page 아래 변이 화면 중앙). 고치기 전 경계는
-     * `15000 − (1500 − 750·0.75)/0.25 = 11250`(page 변 = 화면 변, 회색 0 px)이었다.
-     * 대조 leg: offsetY 5000 은 두 경계 안이라 그대로.
+     * (화면 중앙 = 문서 끝, page 아래 변이 화면 중앙). page 변을 화면 변에 붙이는 경계라면
+     * `15000 − (1500 − 750·0.75)/0.25 = 11250`(회색 0 px)에서 멈춘다 — 이 가드가 가르는 값이다.
+     * 대조 leg: offsetY 5000 은 두 경계 모두의 안이라 그대로.
      */
     @Test
     fun mainAxisEnd_letsPageEdgeReachScreenCenter() {
         val doc = buildDocument(square1500)
 
-        val pushed = vertical.constrainTransform(doc, TransformState(scale = 0.25f, offsetX = 5000f, offsetY = 20_000f), viewportSize, dpi)
-        assertThat(pushed.offsetY).isWithin(TOL).of(14_250f)
-
         val inside = vertical.constrainTransform(doc, TransformState(scale = 0.25f, offsetX = 5000f, offsetY = 5000f), viewportSize, dpi)
         assertThat(inside.offsetY).isWithin(TOL).of(5000f)
+
+        val pushed = vertical.constrainTransform(doc, TransformState(scale = 0.25f, offsetX = 5000f, offsetY = 20_000f), viewportSize, dpi)
+        assertThat(pushed.offsetY).isWithin(TOL).of(14_250f)
     }
 
     /**
      * 교차축 끝단 — 같은 fixture, offsetX 20000 요청 → `15000 − (2000 − 1000·0.75)/0.25 + 80/0.25 = 10320`
-     * (화면 오른쪽에 회색 80 px). 고치기 전 경계는 10000(회색 0 px). 대조 leg: offsetX 5000 은 그대로.
+     * (화면 오른쪽에 회색 80 px). 여유 없이 page 변을 화면 변에 붙이는 경계라면 10000(회색 0 px).
+     * 대조 leg: offsetX 5000 은 그대로.
      */
     @Test
     fun crossAxisEnd_showsMarginOfGray() {
         val doc = buildDocument(square1500)
 
-        val pushed = vertical.constrainTransform(doc, TransformState(scale = 0.25f, offsetX = 20_000f, offsetY = 5000f), viewportSize, dpi)
-        assertThat(pushed.offsetX).isWithin(TOL).of(10_320f)
-
         val inside = vertical.constrainTransform(doc, TransformState(scale = 0.25f, offsetX = 5000f, offsetY = 5000f), viewportSize, dpi)
         assertThat(inside.offsetX).isWithin(TOL).of(5000f)
+
+        val pushed = vertical.constrainTransform(doc, TransformState(scale = 0.25f, offsetX = 20_000f, offsetY = 5000f), viewportSize, dpi)
+        assertThat(pushed.offsetX).isWithin(TOL).of(10_320f)
     }
 
     /**
@@ -89,7 +92,8 @@ class PanBoundaryClampGuardTest : BaseTest() {
      * - s = 0.46: 어떤 요청이든 (2970 − 1500)/2 = 735
      * - s = 0.47: 밴드 `[750·0.53/0.47 − 60/0.47, 2970 − (1500 − 750·0.53)/0.47 + 60/0.47]`
      *   = [718.0851, 751.9149] — 요청 0 → 718.0851, 요청 2000 → 751.9149
-     * 고치기 전 판정(`s·W < V`)은 s = 0.47 에서 1395.9 < 1500 이라 735 고정이었다.
+     * 여유 없는 수렴 판정(`s·W < V`)이라면 s = 0.47 에서도 1395.9 < 1500 이라 735 고정이다 — s = 0.47
+     * leg 가 가르는 값이다.
      */
     @Test
     fun crossAxisConvergence_boundaryAroundFit() {
@@ -121,18 +125,19 @@ class PanBoundaryClampGuardTest : BaseTest() {
 
     /**
      * 확대한 짧은 문서 — 상하 A5 가로 1장(높이 1480 < 화면 1500), 배율 2: 주축 밴드 [−750, 1480 − 750 = 730]
-     * 안에서 움직인다. offsetY 500 요청 → 500. 고치기 전에는 `C < V` raw 판정으로
-     * (1480 − 1500)/2 = −10 에 고정됐다. 대조 leg: −10 요청은 두 규칙 모두 −10. 추가 leg: 900 → 730.
+     * 안에서 움직인다. offsetY 500 요청 → 500. 배율과 무관한 `C < V` 판정으로 문서 중앙에 고정하는
+     * 규칙이라면 (1480 − 1500)/2 = −10 에서 움직이지 않는다 — 이 가드가 가르는 값이다. 대조 leg: −10
+     * 요청은 두 규칙 모두 −10. 추가 leg: 900 → 730.
      */
     @Test
     fun zoomedShortDocument_pansOnMainAxis() {
         val doc = buildDocument(a5Landscape)
 
-        val moved = vertical.constrainTransform(doc, TransformState(scale = 2f, offsetX = 0f, offsetY = 500f), viewportSize, dpi)
-        assertThat(moved.offsetY).isWithin(TOL).of(500f)
-
         val center = vertical.constrainTransform(doc, TransformState(scale = 2f, offsetX = 0f, offsetY = -10f), viewportSize, dpi)
         assertThat(center.offsetY).isWithin(TOL).of(-10f)
+
+        val moved = vertical.constrainTransform(doc, TransformState(scale = 2f, offsetX = 0f, offsetY = 500f), viewportSize, dpi)
+        assertThat(moved.offsetY).isWithin(TOL).of(500f)
 
         val end = vertical.constrainTransform(doc, TransformState(scale = 2f, offsetX = 0f, offsetY = 900f), viewportSize, dpi)
         assertThat(end.offsetY).isWithin(TOL).of(730f)

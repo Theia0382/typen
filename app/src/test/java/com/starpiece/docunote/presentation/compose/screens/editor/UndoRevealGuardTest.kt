@@ -893,8 +893,10 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
 
         val pageTop = PageNavigationGuardHarness.PAGE_HEIGHT_PX // tallPage 는 2번째 page(index1)
         val pR = 0.04f * viewportRect.height
-        val maxOffsetY = (900f + 2_000f - viewportRect.height).coerceAtLeast(0f)
-        val expectedOffsetYBand = (pageTop + px(bandRect.top) - pR).coerceIn(0f, maxOffsetY)
+        // 주축 pan 밴드 [−viewportHeight/2, cumulative − viewportHeight/2] (cumulative = 900 + 2000).
+        val minOffsetY = panTopOffsetY(viewportRect)
+        val maxOffsetY = 900f + 2_000f - viewportRect.height / 2f
+        val expectedOffsetYBand = (pageTop + px(bandRect.top) - pR).coerceIn(minOffsetY, maxOffsetY)
         val expectedRootYBand = viewportRect.top - expectedOffsetYBand
 
         // 판별력 — caret(p3, 복원 selection 의 focus)기준 착지와 달라야 leg① 이 "배치 권위 =
@@ -903,7 +905,7 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
         val caret = layoutEngine.resolveCaretPosition(
             restoredDocument, restoredCursor.paragraphId, restoredCursor.charOffset, restoredCursor.affinity
         ) ?: error("전제 — caret 해상 실패(cursor=$restoredCursor)")
-        val expectedOffsetYCaret = (pageTop + px(caret.rect.top) - pR).coerceIn(0f, maxOffsetY)
+        val expectedOffsetYCaret = (pageTop + px(caret.rect.top) - pR).coerceIn(minOffsetY, maxOffsetY)
         val expectedRootYCaret = viewportRect.top - expectedOffsetYCaret
         assertWithMessage(
             "전제(판별력) — band 기대 rootY($expectedRootYBand) 와 caret 기대 rootY(" +

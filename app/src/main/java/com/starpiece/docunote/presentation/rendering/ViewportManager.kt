@@ -384,8 +384,8 @@ class ViewportManagerImpl(
      *
      * 보정량은 [halfDifferencePx] (새 교차축 최대 길이, [previousCrossExtentPx]) — [forEachPageOrigin]
      * 의 page 원점 교차축 성분 산출과 같은 식을 공유한다(DRY). [transformState] 의 교차축 offset 에
-     * 그 보정을 더한 뒤 [constrainTransform] 을 그대로 통과시킨다 — 문서가 viewport 보다 작아
-     * clamp 가 새 중앙값을 전면 대입하는 구간에서는 보정값이 그 대입에 흡수되어 무관해진다(옛
+     * 그 보정을 더한 뒤 [constrainTransform] 을 그대로 통과시킨다 — 문서가 끝단 여유까지 viewport
+     * 교차축 안에 들어 clamp 가 새 중앙값을 전면 대입하는 구간에서는 보정값이 그 대입에 흡수되어 무관해진다(옛
      * offset 을 기준 삼지 않으므로).
      *
      * 측정 게이트는 [constrainTransform] 의 (width<=0 || height<=0) 계약과 동일하다 — 본

@@ -98,11 +98,10 @@ import org.robolectric.annotation.Config
  * 1. **fitScale(fit-floor 진입)**: `min(890×0.92/2000, 1146×0.92/6000) = min(0.4094, 0.17572)
  *    = 0.17572 < MIN_SCALE(0.25)` → **0.25 채택**.
  * 2. **진입 centering**: `offsetX = (2000−890)/2 = 555`, `offsetY = (6000−1146)/2 = 2427`.
- * 3. **constrain**: X 는 `contentWidth 2000 < visibleWidth 890/0.25 = 3560` 이라 **중앙 수렴
- *    분기** → 555 유지. Y 는 `cumulativeContentHeightPx`(단일 페이지 fixture 라 [PAGE_HEIGHT_PX]
- *    와 등가) 기준 `coerceIn(2427, minOffsetY=1719, maxOffsetY=3135)` 이고 `min ≤ max` 라
- *    degeneracy guard 미발동 — 2427 **보존**(기제는 진입 centering 보존이지 degeneracy 수렴이
- *    아니다).
+ * 3. **constrain**: X(교차축)는 여유 `m = 0.04 × 890 = 35.6` 으로 `0.25 × 2000 + 2m = 571.2 ≤ 890`
+ *    이라 **중앙 수렴 분기** → 555 유지. Y(주축)는 `cumulativeContentHeightPx`(단일 페이지 fixture 라
+ *    [PAGE_HEIGHT_PX] 와 등가) 기준 밴드 `[−573, 6000 − 573 = 5427]`(화면 세로 중앙이 문서 안 — 배율
+ *    무관) 안이라 2427 **보존**(기제는 진입 centering 보존이다).
  * 4. **forward 모델** `screen = (content − offset) × scale + pivot × (1 − scale) + root 이동`
  *    (pivot = (445, 573)): left `130 + (0−555)×0.25 + 445×0.75 = 325`, right `825`,
  *    top `104 + (0−2427)×0.25 + 573×0.75 = −73`, bottom `104 + (6000−2427)×0.25 + 429.75 =
@@ -112,12 +111,11 @@ import org.robolectric.annotation.Config
  *
  * | 축 | wide fixture (6000×2000, 가로 가드) | tall fixture (2000×6000, 본 클래스) |
  * |----|-------------------------------------|--------------------------------------|
- * | X | `6000 ≥ 3560` → `coerceIn` 분기 (2555 보존) | `2000 < 3560` → 중앙 수렴 분기 (555) |
- * | Y | cumulative 2000 이 밴드 `[1146, 4584)` 안 → degeneracy guard 발동, 427 수렴 | cumulative
- *   6000 이 밴드 밖 → guard 미발동, `coerceIn` 이 centered 2427 보존 |
+ * | X | `1500 + 71.2 > 890` → pan 분기, 밴드 `[1192.6, 3917.4]` 안 (2555 보존) | `500 + 71.2 ≤ 890` → 중앙 수렴 분기 (555) |
+ * | Y | 주축 밴드 `[−573, 1427]` 안 → centered 427 보존 | 주축 밴드 `[−573, 5427]` 안 → centered 2427 보존 |
  *
  * 프로덕션 분기 앵커(설계 근거 — 테스트 코드는 호출하지 않는다): `ViewportManager.kt` 의
- * `constrainTransform`(X 분기·Y clamp·degeneracy guard)·`computeInitialTransform`·
+ * `constrainTransform`(교차축 X 수렴 / pan 분기 · 주축 Y clamp)·`computeInitialTransform`·
  * `computeCumulativeContentHeightPx`(전 페이지 합), `TransformState.kt` 의 `computeFitScale`·
  * `centered`, `PageSurfaceGeometry.kt` 의 widthFit/heightFit min.
  *
@@ -259,24 +257,22 @@ class ViewportClipFitFloorVerticalGuardTest : BaseTest() {
 
         // (e) clamp band 통과 + 단일 페이지(C7-iii) — 동결 사본 산식 + 리터럴 이중 단언 + 단일 페이지.
         val centeredOffsetY = (PAGE_HEIGHT_PX - CANVAS_HEIGHT_DP.value) / 2
-        val minOffsetY = (CANVAS_HEIGHT_DP.value / 2) * (1 - TransformState.MIN_SCALE) / TransformState.MIN_SCALE
-        val maxOffsetY = PAGE_HEIGHT_PX -
-            (CANVAS_HEIGHT_DP.value - (CANVAS_HEIGHT_DP.value / 2) * (1 - TransformState.MIN_SCALE)) /
-            TransformState.MIN_SCALE
+        // 주축(Y) 밴드 `[−Py, C − Py]` — 화면 세로 중앙이 문서 안(배율 무관), C = PAGE_HEIGHT_PX(단일 페이지).
+        val minOffsetY = -(CANVAS_HEIGHT_DP.value / 2)
+        val maxOffsetY = PAGE_HEIGHT_PX - CANVAS_HEIGHT_DP.value / 2
         assertWithMessage(
             "전제 — 동결 사본 centeredOffsetY($centeredOffsetY) 가 손계산 리터럴(2427)과 다르다 — " +
                 "fixture 치수가 편집됐을 가능성"
         ).that(centeredOffsetY.toDouble()).isWithin(0.01).of(2427.0)
         assertWithMessage(
-            "전제 — 동결 사본 minOffsetY($minOffsetY) 가 손계산 리터럴(1719)과 다르다"
-        ).that(minOffsetY.toDouble()).isWithin(0.01).of(1719.0)
+            "전제 — 동결 사본 minOffsetY($minOffsetY) 가 손계산 리터럴(-573)과 다르다"
+        ).that(minOffsetY.toDouble()).isWithin(0.01).of(-573.0)
         assertWithMessage(
-            "전제 — 동결 사본 maxOffsetY($maxOffsetY) 가 손계산 리터럴(3135)과 다르다"
-        ).that(maxOffsetY.toDouble()).isWithin(0.01).of(3135.0)
+            "전제 — 동결 사본 maxOffsetY($maxOffsetY) 가 손계산 리터럴(5427)과 다르다"
+        ).that(maxOffsetY.toDouble()).isWithin(0.01).of(5427.0)
         assertWithMessage(
             "전제 — clamp band 를 벗어났다(minOffsetY=$minOffsetY, centeredOffsetY=$centeredOffsetY," +
-                " maxOffsetY=$maxOffsetY) — degeneracy guard 발동 조건이 되어 진입 centering 이" +
-                " 보존되지 않는다"
+                " maxOffsetY=$maxOffsetY) — clamp 가 진입 centering 을 옮겨 아래 리터럴이 무효다"
         ).that(minOffsetY.toDouble()).isAtMost(centeredOffsetY.toDouble())
         assertWithMessage(
             "전제 — clamp band 를 벗어났다(centeredOffsetY=$centeredOffsetY, maxOffsetY=$maxOffsetY)"
@@ -505,7 +501,7 @@ class ViewportClipFitFloorVerticalGuardTest : BaseTest() {
          * unclipped 좌표를 손으로 계산한 리터럴 — `screenLocal = (content − offset) * scale +
          * pivot * (1 − scale)` 을 [BASE_START_DP]/[BASE_TOP_DP] 로 root 이동한 값이다.
          * offsetX = (contentWidthPx − viewportWidthPx) / 2 = (2000 − 890) / 2 = 555,
-         * offsetY(centering 보존, degeneracy guard 미발동) = (pageHeightPx − viewportHeightPx) / 2
+         * offsetY(centering 보존 — 주축 밴드 [−573, 5427] 안) = (pageHeightPx − viewportHeightPx) / 2
          * = (6000 − 1146) / 2 = 2427, pivot = (viewportWidthPx / 2, viewportHeightPx / 2) =
          * (445, 573), scale = 0.25.
          * left  = 130 + (0 − 555) * 0.25 + 445 * 0.75 = 325

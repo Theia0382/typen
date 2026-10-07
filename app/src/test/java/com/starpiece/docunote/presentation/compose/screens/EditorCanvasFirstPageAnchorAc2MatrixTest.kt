@@ -85,13 +85,10 @@ import org.robolectric.annotation.Config
  *
  * # 판정 이원화
  *
- * - **진입 (centered)**:
- *     - 단일 페이지 (cumulative content 가 viewport 높이 band 안 — 첫 페이지 세로중앙 도달):
- *       첫 페이지 rect 정중앙 ±ε (양축) — AC1.
- *     - 멀티페이지 (cumulative content > viewport — production 이 스크롤 경계 clamp 로 첫 페이지를
- *       상단 고정): 가로 정중앙 ±ε + 첫 페이지가 viewport 안에 보임 (pageTop ≥ 0, 가로 in-viewport) +
- *       viewport 중심점이 첫 페이지 rect 안 (좌상단 박힘 차단) — AC1 의 "첫 페이지가 보인다" 정합.
- *       (긴 문서의 첫 페이지 세로 정중앙은 스크롤 경계와 양립 불가 — production 의 올바른 거동.)
+ * - **진입 (centered)**: 단일 · 멀티페이지 공통으로 첫 페이지 rect 정중앙 ±ε (양축) + 첫 페이지가
+ *   viewport 안에 보임 + viewport 중심점이 첫 페이지 rect 안 — AC1. 진입은 fit 상자(첫 페이지)의
+ *   중앙을 화면 중앙에 두고, 세로(주축) pan 경계는 화면 세로 중앙이 문서 안이기만 하면 되므로 긴
+ *   문서에서도 clamp 가 첫 페이지를 옮기지 않는다.
  * - **MIN_SCALE / MAX_SCALE**: (첫 페이지 rect ∩ viewport 면적 > 0) **AND** (viewport 중심 X 가 첫
  *   페이지 rect 의 X 범위 안) — AC2. 단순 ∩>0 은 페이지가 좌상단으로 상당히 변위해도 1px 만 겹치면
  *   통과하므로, "viewport 중심 X 가 페이지 X 범위 안" bounded 가드로 "좌상단으로 더 박힘" 회귀 방향을
@@ -125,7 +122,7 @@ class EditorCanvasFirstPageAnchorAc2MatrixTest : BaseTest() {
 
     @Test
     fun singleA4_entry_first_page_centered_both_axes() {
-        assertEntryCentered(buildPortraitA4Document(pageCount = 1), "단일 A4", expectVerticalCenter = true)
+        assertEntryCentered(buildPortraitA4Document(pageCount = 1), "단일 A4")
     }
 
     @Test
@@ -151,23 +148,12 @@ class EditorCanvasFirstPageAnchorAc2MatrixTest : BaseTest() {
     // ======================================================================================
 
     @Test
-    fun multiPage_entry_first_page_horizontally_centered_and_visible() {
-        // 긴 문서 — production 이 스크롤 경계 clamp 로 첫 페이지를 상단 고정 → 세로 정중앙 미보장.
-        //   가로 정중앙 + 첫 페이지 visible(pageTop≥0) + viewport 중심점 in page 만 단언
-        //   (세로 정중앙은 스크롤 경계와 양립 불가 — production 의 올바른 거동. AC1 "보인다" 정합).
-        assertEntryCentered(
-            buildPortraitA4Document(pageCount = 3),
-            "멀티페이지(3) — 첫 페이지",
-            expectVerticalCenter = false
-        )
+    fun multiPage_entry_first_page_centered_both_axes() {
+        // 긴 문서 — 세로(주축) pan 경계 `[−viewportHeight/2, cumulative − viewportHeight/2]` 가 진입
+        //   중앙 배치를 옮기지 않으므로 첫 페이지도 양축 정중앙이다.
+        assertEntryCentered(buildPortraitA4Document(pageCount = 3), "멀티페이지(3) — 첫 페이지")
     }
 
-    /**
-     * 취약성 — 3p·MIN_SCALE(0.25)·viewportHeight 1400 는 `scale·cumulative` = 1403.15 로
-     * degeneracy 판정 임계(= viewportHeight)를 3.15px 차로 겨우 벗어난 비-degenerate 경계값
-     * 근접 fixture 다. viewportHeight 나 페이지 수를 조정하면 이 여유가 소거되어 (b) pan 갈래
-     * 대신 degeneracy 갈래(문서 전체 세로 중앙 수렴, D8)로 라우팅될 수 있다.
-     */
     @Test
     fun multiPage_min_scale_first_page_not_disappeared() {
         assertZoomCenterInViewport(
@@ -190,7 +176,7 @@ class EditorCanvasFirstPageAnchorAc2MatrixTest : BaseTest() {
     // 진입 (centered) — 실 production FIRST_PAGE_ANCHOR 노드 localToRoot 양축 정중앙
     // ======================================================================================
 
-    private fun assertEntryCentered(document: Document, label: String, expectVerticalCenter: Boolean) {
+    private fun assertEntryCentered(document: Document, label: String) {
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val measured = hostAndMeasureFirstPageAnchor(document, viewportManager)
 
@@ -210,7 +196,7 @@ class EditorCanvasFirstPageAnchorAc2MatrixTest : BaseTest() {
             viewportCenterX in measured.pageLeft..measured.pageRight &&
                 viewportCenterY in measured.pageTop..measured.pageBottom
 
-        println("=== AC2 매트릭스 — 진입(centered) 봉인: $label (expectVerticalCenter=$expectVerticalCenter) ===")
+        println("=== AC2 매트릭스 — 진입(centered) 봉인: $label ===")
         println("viewport       = ${viewportWidth}x$viewportHeight")
         println("entry transform= scale=${entry.scale} offsetX=${entry.offsetX} offsetY=${entry.offsetY}")
         println("first-page rect X=[${measured.pageLeft}, ${measured.pageRight}] Y=[${measured.pageTop}, ${measured.pageBottom}]")
@@ -226,11 +212,9 @@ class EditorCanvasFirstPageAnchorAc2MatrixTest : BaseTest() {
         assertThat(measured.pageTop).isAtLeast(0f)
         assertThat(viewportCenterInPage).isTrue()
 
-        if (expectVerticalCenter) {
-            // 단일 페이지 — 세로 정중앙 (AC1 세로축, 양축 정중앙).
-            assertThat(measured.pageBottom).isLessThan(viewportHeight.toFloat())
-            assertThat(kotlin.math.abs(topMargin - bottomMargin)).isLessThan(epsilon)
-        }
+        // 세로 정중앙 (AC1 세로축, 양축 정중앙).
+        assertThat(measured.pageBottom).isLessThan(viewportHeight.toFloat())
+        assertThat(kotlin.math.abs(topMargin - bottomMargin)).isLessThan(epsilon)
     }
 
     // ======================================================================================

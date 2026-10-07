@@ -254,8 +254,8 @@ class CaretViewportTransitionRemountGuardTest : BaseTest() {
         assertWithMessage(
             "전제 — page 0 이 최대 pan 에서도 가시 밴드를 완전히 벗어날 수 없다 " +
                 "(cumulative=$cumulativeHeightPx, viewportHeight=${viewportRect.height}, " +
-                "필요 조건: cumulative − viewportHeight >= ${PageNavigationGuardHarness.PAGE_HEIGHT_PX})"
-        ).that((cumulativeHeightPx - viewportRect.height).toDouble())
+                "필요 조건: pan 상한 cumulative − viewportHeight/2 >= ${PageNavigationGuardHarness.PAGE_HEIGHT_PX})"
+        ).that((cumulativeHeightPx - viewportRect.height / 2f).toDouble())
             .isAtLeast(PageNavigationGuardHarness.PAGE_HEIGHT_PX.toDouble())
         PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
         composeTestRule.onNodeWithTag(CursorLayerTestTags.CARET_CANVAS).assertExists()
