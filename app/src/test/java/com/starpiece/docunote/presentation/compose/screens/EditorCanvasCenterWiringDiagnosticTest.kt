@@ -200,7 +200,7 @@ class EditorCanvasCenterWiringDiagnosticTest : BaseTest() {
                     if (CenterTriggerDecision.shouldCenter(
                             viewportWidth = trigger.viewportWidth,
                             viewportHeight = trigger.viewportHeight,
-                            contentWidthPx = trigger.contentWidthPx,
+                            crossExtentPx = trigger.contentWidthPx,
                             userHasTransformed = trigger.userHasTransformed
                         )
                     ) {
@@ -415,7 +415,7 @@ class EditorCanvasCenterWiringDiagnosticTest : BaseTest() {
                         if (CenterTriggerDecision.shouldCenter(
                                 viewportWidth = trigger.viewportWidth,
                                 viewportHeight = trigger.viewportHeight,
-                                contentWidthPx = trigger.contentWidthPx,
+                                crossExtentPx = trigger.contentWidthPx,
                                 userHasTransformed = trigger.userHasTransformed
                             )
                         ) {
@@ -516,7 +516,7 @@ class EditorCanvasCenterWiringDiagnosticTest : BaseTest() {
                         if (CenterTriggerDecision.shouldCenter(
                                 viewportWidth = trigger.viewportWidth,
                                 viewportHeight = trigger.viewportHeight,
-                                contentWidthPx = trigger.contentWidthPx,
+                                crossExtentPx = trigger.contentWidthPx,
                                 userHasTransformed = trigger.userHasTransformed
                             )
                         ) {
@@ -633,7 +633,7 @@ class EditorCanvasCenterWiringDiagnosticTest : BaseTest() {
                         if (CenterTriggerDecision.shouldCenter(
                                 viewportWidth = trigger.viewportWidth,
                                 viewportHeight = trigger.viewportHeight,
-                                contentWidthPx = trigger.contentWidthPx,
+                                crossExtentPx = trigger.contentWidthPx,
                                 userHasTransformed = trigger.userHasTransformed
                             )
                         ) {
@@ -735,7 +735,7 @@ class EditorCanvasCenterWiringDiagnosticTest : BaseTest() {
                         if (CenterTriggerDecision.shouldCenter(
                                 viewportWidth = trigger.viewportWidth,
                                 viewportHeight = trigger.viewportHeight,
-                                contentWidthPx = trigger.contentWidthPx,
+                                crossExtentPx = trigger.contentWidthPx,
                                 userHasTransformed = trigger.userHasTransformed
                             )
                         ) {
@@ -859,7 +859,7 @@ class EditorCanvasCenterWiringDiagnosticTest : BaseTest() {
                         if (CenterTriggerDecision.shouldCenter(
                                 viewportWidth = trigger.viewportWidth,
                                 viewportHeight = trigger.viewportHeight,
-                                contentWidthPx = trigger.contentWidthPx,
+                                crossExtentPx = trigger.contentWidthPx,
                                 userHasTransformed = trigger.userHasTransformed
                             )
                         ) {

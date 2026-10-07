@@ -446,6 +446,8 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  *   호출자([EditorScreenHost])가 로드 경로에서 읽고, 이 Composable 은 값을 만들지 않는다.
  * @param onViewportAnchorCaptured [EditorCanvas] 로 그대로 중계되는 이탈 캡처 통지 콜백 —
  *   [EditorCanvas] 의 `onViewportAnchorCaptured` 참조. 기본값 없음 — 기록 실행은 호출자가 소유한다.
+ * @param pageFlowAxis [EditorCanvas] 로 그대로 중계되는 유효 페이지 배열 축 — [EditorCanvas] 의
+ *   `pageFlowAxis` 참조. 값은 호출자가 정하고 이 Composable 은 만들지 않는다. 기본값 상하.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -465,6 +467,7 @@ fun EditorScreen(
     onRecentColorUsed: (Int) -> Unit,
     initialViewportAnchor: ViewportAnchor?,
     onViewportAnchorCaptured: (ViewportAnchor?) -> Unit,
+    pageFlowAxis: PageFlowAxis = PageFlowAxis.VERTICAL,
 ) {
     // InputMode State Hoisting (Single Source of Truth)
     var inputMode by rememberSaveable(stateSaver = InputModeSaver) {
@@ -1699,9 +1702,10 @@ fun EditorScreen(
                     inputMode = inputMode,
                     imeSessionActive = imeSessionActive,
                     renderingPipeline = editorDependencies.renderingPipeline,
-                    // 화면은 상하 산출점을 쓴다.
-                    viewportCalculator = editorDependencies.viewportCalculatorFor(PageFlowAxis.VERTICAL),
-                    inputCoordinateResolver = editorDependencies.inputCoordinateResolverFor(PageFlowAxis.VERTICAL),
+                    // 축별 산출점 접근자 — EditorCanvas 가 적용 축으로 인스턴스를 고른다.
+                    viewportCalculatorFor = editorDependencies::viewportCalculatorFor,
+                    inputCoordinateResolverFor = editorDependencies::inputCoordinateResolverFor,
+                    pageFlowAxis = pageFlowAxis,
                     //   EditorCanvas 가 CursorLayer / InkPreviewLayer (ERASER 분기) 의
                     //   EMU → pixel 변환 SSoT 로 PositionCalculator 에 위임한다.
                     //   editorDependencies.positionCalculator 를 직접 cascading 한다

@@ -8,6 +8,7 @@ import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
 import com.starpiece.docunote.domain.editor.TextSelectionUnit
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.presentation.compose.screens.editor.PageNavigationGuardHarness
@@ -44,6 +45,7 @@ class SelectWordAtDispatchTest : BaseTest() {
     fun `hit resolved dispatches SelectWordAt with literal pageId and point then returns lastOutcome`() {
         val expectedPoint = PointEMU(123_000L, 456_000L)
         val resolver = mockk<InputCoordinateResolver>()
+        every { resolver.axis } returns PageFlowAxis.VERTICAL
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)
         every { editorViewModel.lastOutcome } returns
             MutableStateFlow<ExecutionOutcome>(ExecutionOutcome.WordSelected).asStateFlow()
@@ -106,6 +108,7 @@ class SelectWordAtDispatchTest : BaseTest() {
     fun `sentence unit dispatches SelectTextUnitAt with sentence literal`() {
         val expectedPoint = PointEMU(123_000L, 456_000L)
         val resolver = mockk<InputCoordinateResolver>()
+        every { resolver.axis } returns PageFlowAxis.VERTICAL
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)
         every { editorViewModel.lastOutcome } returns
             MutableStateFlow<ExecutionOutcome>(ExecutionOutcome.Success).asStateFlow()
@@ -169,6 +172,7 @@ class SelectWordAtDispatchTest : BaseTest() {
     fun `paragraph unit dispatches SelectTextUnitAt with paragraph literal`() {
         val expectedPoint = PointEMU(123_000L, 456_000L)
         val resolver = mockk<InputCoordinateResolver>()
+        every { resolver.axis } returns PageFlowAxis.VERTICAL
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)
         every { editorViewModel.lastOutcome } returns
             MutableStateFlow<ExecutionOutcome>(ExecutionOutcome.Success).asStateFlow()
@@ -231,6 +235,7 @@ class SelectWordAtDispatchTest : BaseTest() {
     @Test
     fun `hit miss dispatches nothing and returns null`() {
         val resolver = mockk<InputCoordinateResolver>()
+        every { resolver.axis } returns PageFlowAxis.VERTICAL
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)
         every {
             resolver.contentPixelToPageLocalEMU(
@@ -270,6 +275,7 @@ class SelectWordAtDispatchTest : BaseTest() {
     @Test
     fun `hit resolved but owner-local X outside page rect dispatches nothing and returns null`() {
         val resolver = mockk<InputCoordinateResolver>()
+        every { resolver.axis } returns PageFlowAxis.VERTICAL
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)
         every {
             resolver.contentPixelToPageLocalEMU(

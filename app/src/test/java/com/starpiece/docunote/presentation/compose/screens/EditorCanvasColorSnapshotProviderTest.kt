@@ -106,8 +106,8 @@ class EditorCanvasColorSnapshotProviderTest : BaseTest() {
                             document = document,
                             inputMode = InputMode.TextInput,
                             renderingPipeline = NoOpRenderingPipeline(),
-                            viewportCalculator = viewportManager,
-                            inputCoordinateResolver = viewportManager,
+                            viewportCalculatorFor = { viewportManager },
+                            inputCoordinateResolverFor = { viewportManager },
                             positionCalculator = positionCalculator,
                             onDocumentColorSnapshotProviderChanged = { notifications += it },
                             modifier = size
@@ -117,8 +117,8 @@ class EditorCanvasColorSnapshotProviderTest : BaseTest() {
                             document = document,
                             inputMode = InputMode.TextInput,
                             renderingPipeline = NoOpRenderingPipeline(),
-                            viewportCalculator = viewportManager,
-                            inputCoordinateResolver = viewportManager,
+                            viewportCalculatorFor = { viewportManager },
+                            inputCoordinateResolverFor = { viewportManager },
                             positionCalculator = positionCalculator,
                             modifier = size
                         )

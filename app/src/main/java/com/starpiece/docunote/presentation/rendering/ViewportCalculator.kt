@@ -43,12 +43,12 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  *
  * # ISP 소비자 매트릭스 (수용된 긴장)
  *
- * [EditorCanvas] 는 [computeAxisSwitchTransform] 을 뺀 9 메서드를 소비한다. [constrainTransform] 의
- * 직접 호출자는 셋이다 —
+ * [EditorCanvas] 는 10 메서드 모두를 소비한다([computeAxisSwitchTransform] 은 방향 전환 writer).
+ * [constrainTransform] 의 직접 호출자는 셋이다 —
  * [EditorInputLayer]
  * [com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer] (제스처 cascade
  * 경유 — pan/zoom 판정 결과를 clamp), [EditorCanvas] 자신의 재-clamp write effect (문서·viewport
- * 기하 변화 시 사용자 조작과 무관하게 clamp 를 재적용 — 단 문서 최대 폭이 바뀐 사용자 변형
+ * 기하 변화 시 사용자 조작과 무관하게 clamp 를 재적용 — 단 문서 교차축 최대 길이가 바뀐 사용자 변형
  * 상태에서는 [constrainTransformKeepingCenterAxis] 가 중심축 보정 뒤 이 메서드를 대신 경유한다),
  * 그리고 [EditorCanvas] 자신의 초기 center
  * write (`LaunchedEffect` 안 [computeInitialTransform] 호출 결과를 유효 viewport 로 한 번 더
@@ -56,7 +56,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * 그 한 메서드만을 목적으로 본 인터페이스에 의존한다 — content-pixel -> page-local EMU 변환
  * ([InputCoordinateResolver.contentPixelToPageLocalEMU]) 은 별도로 [InputCoordinateResolver] 를
  * 사용하지만, transform clamp 자체는 본 인터페이스가 유일한 공급원이기 때문이다 (ISP 긴장은
- * [EditorInputLayer] 쪽에만 남는다 — [EditorCanvas] 는 그 9 메서드의 실 소비자). 단일
+ * [EditorInputLayer] 쪽에만 남는다 — [EditorCanvas] 는 10 메서드 전부의 실 소비자). 단일
  * [ViewportManagerImpl] 이 두 interface 를 구현하며, 이 긴장은 추가 인터페이스 분할 없이 수용한다
  * (구현체 단일 — LSP 대체 후보 0, 분할 시 DI/배선/fake 3중화 비용이 ISP 순도보다 크다).
  *

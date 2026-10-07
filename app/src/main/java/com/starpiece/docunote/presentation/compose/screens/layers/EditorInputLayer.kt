@@ -207,7 +207,7 @@ private const val TAG = "EditorInputLayer"
  *   호출되는 callback(호출자가 IME buffer reset 수행 — 다음 IME diff 가 stale `oldText` 를 기준으로
  *   산출되는 손상을 막는다). hit miss(`PageLocalHit` null, 방어적 guard — 실 경로에서는 도달하지
  *   않는다) 시에는 dispatch 자체가 없으므로 호출되지 않는다. default `{}`.
- * @param onTapOutsidePage 페이지 사각형 밖(문서 세로 extent 밖 또는 페이지 안이나 좌우 회색) tap
+ * @param onTapOutsidePage 페이지 사각형 밖(문서 주축 범위 밖, 또는 주축으로는 페이지 안이나 교차축 회색) tap
  *   시 호출되는 callback(호출자가 IME 세션 비활성화 수행) — [onTapDispatched] 와 상호배타(같은 tap
  *   에서 둘 다 호출되지 않는다). 그리기·지우기 도구의 첫 down 이 페이지 사각형 밖이면(시작 게이트)
  *   그 down 도 아무 것도 시작하지 않고 이 callback 으로 통지된다 — 여백 tap 과 같은 처분. default `{}`.
@@ -292,7 +292,9 @@ fun EditorInputLayer(
             .fillMaxSize()
             // key 불변식 — transformState / transformOriginScreen pivot 은 fresh read lambda 로만 접근(key 미포함).
             // key 에 추가하면 gesture 진행 중 awaitEachGesture coroutine 이 self-cancel 된다.
-            .pointerInput(fingerAsPenEnabled, inputMode, penConfig, elementControllers) {
+            // 페이지 배열 축은 key 다 — 축이 바뀌면 산출점 인스턴스(inputCoordinateResolver · viewportCalculator)가
+            //   바뀌므로 입력 세션을 새 인스턴스로 재시작한다(진행 중 제스처는 inputMode 변경과 같은 처분).
+            .pointerInput(fingerAsPenEnabled, inputMode, penConfig, elementControllers, inputCoordinateResolver.axis) {
                 // touchSlop SSoT — PointerInputScope 가 노출하는 ViewConfiguration.
                 val touchSlop = viewConfiguration.touchSlop
                 val longPressTimeoutMillis = viewConfiguration.longPressTimeoutMillis
@@ -701,7 +703,7 @@ fun EditorInputLayer(
 /**
  * 이미지 배치 고스트 끌기의 점 — 고스트 페이지와 그 페이지 기준 page-local 중심점.
  *
- * [point] 는 페이지 밖일 수 있다(좌우 회색 · 문서 위·아래 밖의 끌기 — 음수 포함). 페이지 안으로 붙이는
+ * [point] 는 페이지 밖일 수 있다(교차축 회색 · 문서 주축 범위 밖의 끌기 — 음수 포함). 페이지 안으로 붙이는
  * 것은 배치 산식(`ImagePlacement.place`)의 몫이다.
  *
  * @property pageId 고스트 페이지.
@@ -784,7 +786,7 @@ internal class PlacementGestureSession(
  * @property previousHit 직전 프레임 content-global unzoomed EMU 좌표 (move / rotate frame-증분 base).
  * @property rotationCenter 회전 중심 content-global unzoomed EMU (handle-rotate frame-증분 각도
  *   산출용, grab 시점 1회 캐시). owner pageId 기준으로 승격한다.
- * @property pointerBandPageId 직전 프레임 포인터가 놓였던 band(세로 누적으로 고른 page) — 이동
+ * @property pointerBandPageId 직전 프레임 포인터가 놓였던 band(주축 누적으로 고른 page) — 이동
  *   중 페이지 전환을 "포인터 band 가 바뀌는 순간" 으로 판정하는 기준. grab 시점의 grab 지점 band 로
  *   seed 한다([reattributeOwnerToPointerBand]).
  */
@@ -1749,7 +1751,7 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
         return
     }
 
-    // 시작 게이트 — first hit 이 성립해도 그 지점이 페이지 사각형 밖(좌우 회색)이면 그리기·
+    // 시작 게이트 — first hit 이 성립해도 그 지점이 페이지 사각형 밖(교차축 회색)이면 그리기·
     //   지우기를 시작하지 않는다. ERASER 분기 진입 앞이므로 지우개도 함께 덮인다(여백 tap
     //   ① 과 같은 처분으로 정렬, onTapOutsidePage 로 IME 세션 종료 통지).
     if (isTapOutsidePageRect(documentProvider, inputCoordinateResolver, firstHit.pageId, firstDown.position.x, firstDown.position.y, dpi, transformStateProvider, transformOriginScreenXProvider, transformOriginScreenYProvider)) {
@@ -2130,8 +2132,8 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
 /**
  * Touch tap 의 content pixel 좌표를 page-local EMU 로 변환하고
  * [EditorCommand.MoveCursor] dispatch + [onTapDispatched] callback 호출의 본문을 분리한다.
- * EditorInputLayer(tap 경로) 가 흡수한다. 페이지 밖 tap — 문서 세로 extent 밖(hit == null) 이거나
- * hit 은 성립하되 페이지 사각형 좌우 밖(editor Spec §18.8·§24.5, [isTapOutsidePageRect]) — 은 [EditorCommand.MoveCursor]
+ * EditorInputLayer(tap 경로) 가 흡수한다. 페이지 밖 tap — 문서 주축 범위 밖(hit == null) 이거나
+ * hit 은 성립하되 페이지 사각형 교차축 밖(editor Spec §18.8·§24.5, [isTapOutsidePageRect]) — 은 [EditorCommand.MoveCursor]
  * 를 dispatch 하지 않는 대신 [EditorViewModel.collapseSelectionIfActive] 를 호출해 비-collapsed
  * 선택과 텍스트 컨텍스트 메뉴 신호를 함께 소거하고 [onTapOutsidePage] 로 통지한다(여백 tap = 소거
  * 트리거). 히트가 성립하고 페이지 사각형 안이나 텍스트로는 해상되지 않는 tap(페이지 안 여백 띠)은
@@ -2169,8 +2171,8 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
  *   자체는 포인터 종류를 구분하지 않는다.
  * @param onTapDispatched [EditorCommand.MoveCursor] dispatch 직후 호출되는 callback. hit miss
  *   (`PageLocalHit` null) 시에는 [EditorCommand.MoveCursor] dispatch 자체가 없으므로 호출되지 않는다.
- * @param onTapOutsidePage 페이지 사각형 밖(문서 세로 extent 밖 — hit miss, 또는 hit 은 성립하되
- *   좌우 회색 — [isTapOutsidePageRect] true) tap 에서 호출되는 callback(호출자가 IME 세션
+ * @param onTapOutsidePage 페이지 사각형 밖(문서 주축 범위 밖 — hit miss, 또는 hit 은 성립하되
+ *   교차축 회색 — [isTapOutsidePageRect] true) tap 에서 호출되는 callback(호출자가 IME 세션
  *   비활성화 수행). [onTapDispatched] 와 상호배타.
  * @param resumesEditing dispatch 되는 [EditorCommand.MoveCursor] 에 그대로 실리는 의도 값 —
  *   caret 이 없는 상태(세션 Inactive)에서의 tap 은 이동이 아니라 배치이므로 true, 통상 이동은
@@ -2203,7 +2205,7 @@ internal fun dispatchTapAtContentPixel(
         transformOriginScreenYProvider = transformOriginScreenYProvider
     )
 
-    // 정합 — 빈 영역 tap (hit == null, 문서 세로 extent 밖) 은 MoveCursor dispatch 0, 대신
+    // 정합 — 빈 영역 tap (hit == null, 문서 주축 범위 밖) 은 MoveCursor dispatch 0, 대신
     // 비-collapsed 선택·텍스트 컨텍스트 메뉴 신호를 조건 없이 소거하고 페이지 밖 통지를 알린다
     // (여백 tap 을 소거 트리거로 결선 — editor Spec §18.8).
     if (hit == null) {
@@ -2218,8 +2220,8 @@ internal fun dispatchTapAtContentPixel(
         return false
     }
 
-    // 페이지 사각형 밖(editor Spec §24.5 ①) — hit 은 성립(문서 세로 extent 안)하되 좌우 회색인 tap. 세로는
-    // hit 성립으로 이미 안이므로 X 만 판정한다.
+    // 페이지 사각형 밖(editor Spec §24.5 ①) — hit 은 성립(문서 주축 범위 안)하되 교차축 회색인 tap. 주축은
+    // hit 성립으로 이미 안이므로 교차축만 판정한다.
     if (isTapOutsidePageRect(documentProvider, inputCoordinateResolver, hit.pageId, contentX, contentY, dpi, transformStateProvider, transformOriginScreenXProvider, transformOriginScreenYProvider)) {
         if (BuildConfig.DEBUG) {
             Log.d(
@@ -2260,7 +2262,7 @@ internal fun dispatchTapAtContentPixel(
  * 이미지 배치 누르기의 시작 점 — 누른 곳이 페이지 사각형 안이면 그 페이지와 page-local 점, 밖이면
  * null(그 gesture 는 배치하지 않는다 — 페이지 밖 누르기 무시).
  *
- * "문서 밖인가" 는 band 판정 [InputCoordinateResolver.contentPixelToPageLocalEMU] 의 null 이, 좌우
+ * "문서 밖인가" 는 band 판정 [InputCoordinateResolver.contentPixelToPageLocalEMU] 의 null 이, 교차축
  * 회색은 [isTapOutsidePageRect] 가 가린다 — 도형 그리기 시작 게이트와 같은 판정이다.
  */
 internal fun resolvePlacementStart(
@@ -2297,12 +2299,12 @@ internal fun resolvePlacementStart(
 }
 
 /**
- * 이미지 배치 끌기의 점 — 포인터가 놓인 세로 band 의 페이지(문서 위·아래 밖이면 가까운 끝 페이지)와 그
+ * 이미지 배치 끌기의 점 — 포인터가 놓인 주축 band 의 페이지(문서 주축 범위 밖이면 가까운 끝 페이지)와 그
  * 페이지 기준 무절단 page-local 점. 빈 문서거나 그 페이지를 찾지 못하면 null(그 프레임을 건너뛴다).
  *
  * 페이지는 element 이동이 쓰는 [pointerBandOf] 로 고른다 — "문서 밖 포인터는 가까운 끝 페이지" 규칙
  * (ADR-0172)을 두 곳에 두지 않는다. 점은 [InputCoordinateResolver.contentPixelToOwnerPageLocalEMU] 로
- * 자르지 않고 낸다 — 좌우 회색이나 문서 밖에서도 벗어난 축만 배치 산식이 페이지 변에 붙이고 다른 축은
+ * 자르지 않고 낸다 — 교차축 회색이나 문서 밖에서도 벗어난 축만 배치 산식이 페이지 변에 붙이고 다른 축은
  * 포인터를 따른다.
  */
 internal fun resolvePlacementMove(
@@ -2339,13 +2341,15 @@ internal fun resolvePlacementMove(
 }
 
 /**
- * hit 이 성립한 지점이 그 페이지 사각형의 좌우 밖인지 — [InputCoordinateResolver.contentPixelToOwnerPageLocalEMU]
- * (clamp 없음)의 X 를 그 페이지 폭과 비교한다. [Document.findPage] 가 null 이면(production 도달
- * 불가 — [pageId] 는 같은 문서에서 나온 hit 의 소속 page 다) false 를 반환한다.
+ * hit 이 성립한 지점이 그 페이지 사각형의 **교차축** 밖인지 — [InputCoordinateResolver.contentPixelToOwnerPageLocalEMU]
+ * (clamp 없음)의 교차축 성분([InputCoordinateResolver.axis] — 상하 = X, 좌우 = Y)을 그 페이지의 교차축
+ * 길이와 비교한다. 주축은 hit 성립(소속 판정)으로 이미 안이다 — 주축 성분까지 비교하면 owner 역변환과
+ * 소속 판정의 환산 순서 차로 page 경계에서 수 EMU 어긋나 경계 탭 판정이 바뀐다. [Document.findPage] 가
+ * null 이면(production 도달 불가 — [pageId] 는 같은 문서에서 나온 hit 의 소속 page 다) false 를 반환한다.
  * [InputCoordinateResolver.contentPixelToOwnerPageLocalEMU] 가 null(빈 pages · owner 미발견)이어도
  * false 를 반환한다 — 호출부는 hit == null 선반환 뒤라 production 에서는 도달하지 않는다.
  *
- * @see isPageLocalXOutsidePage
+ * @see isPageLocalOutsideSpan
  */
 private fun isTapOutsidePageRect(
     documentProvider: () -> Document,
@@ -2358,7 +2362,7 @@ private fun isTapOutsidePageRect(
     transformOriginScreenXProvider: () -> Float,
     transformOriginScreenYProvider: () -> Float
 ): Boolean {
-    val localX = resolver.contentPixelToOwnerPageLocalEMU(
+    val local = resolver.contentPixelToOwnerPageLocalEMU(
         document = documentProvider(),
         contentX = contentX,
         contentY = contentY,
@@ -2367,10 +2371,12 @@ private fun isTapOutsidePageRect(
         transformStateProvider = transformStateProvider,
         transformOriginScreenXProvider = transformOriginScreenXProvider,
         transformOriginScreenYProvider = transformOriginScreenYProvider
-    )?.x ?: return false
-    return isPageLocalXOutsidePage(
-        localXEmu = localX,
-        pageWidthEmu = documentProvider().findPage(pageId)?.pageSettings?.pageSize?.widthEmu ?: return false
+    ) ?: return false
+    val axis = resolver.axis
+    return isPageLocalOutsideSpan(
+        localEmu = axis.cross(local.x, local.y),
+        spanEmu = documentProvider().findPage(pageId)?.pageSettings?.pageSize
+            ?.let { axis.cross(it.widthEmu, it.heightEmu) } ?: return false
     )
 }
 
@@ -2484,12 +2490,12 @@ internal fun dispatchSelectTextAtContentPixel(
 }
 
 /**
- * 페이지 사각형 X 술어 — page-local X 가 `[0, pageWidthEmu]` 밖이면 true. 경계값(`0`·`pageWidthEmu`
- * 자신)은 안. 페이지 원점 X 차감은 [InputCoordinateResolver.contentPixelToOwnerPageLocalEMU] 가
- * 소유한다 — 이 술어는 그 결과를 폭과 비교만 한다.
+ * 페이지 사각형 한 축 술어 — page-local 한 축 성분이 `[0, spanEmu]`(그 축의 페이지 길이) 밖이면 true.
+ * 경계값(`0`·`spanEmu` 자신)은 안. 페이지 원점 차감은 [InputCoordinateResolver.contentPixelToOwnerPageLocalEMU]
+ * 가 소유한다 — 이 술어는 그 결과를 길이와 비교만 한다.
  */
-internal fun isPageLocalXOutsidePage(localXEmu: Long, pageWidthEmu: Long): Boolean =
-    localXEmu < 0L || localXEmu > pageWidthEmu
+internal fun isPageLocalOutsideSpan(localEmu: Long, spanEmu: Long): Boolean =
+    localEmu < 0L || localEmu > spanEmu
 
 /**
  * [InputMode.ShapeDrawing] 입력의 도형 그리기 stroke 본문.
@@ -2624,7 +2630,7 @@ private suspend fun AwaitPointerEventScope.runShapePath(
         return
     }
 
-    // 1.5. 시작 게이트 — first hit 이 성립해도 그 지점이 페이지 사각형 밖(좌우 회색)이면
+    // 1.5. 시작 게이트 — first hit 이 성립해도 그 지점이 페이지 사각형 밖(교차축 회색)이면
     //    도형 그리기를 시작하지 않는다(여백 tap ① 과 같은 처분으로 정렬, onTapOutsidePage
     //    로 IME 세션 종료 통지).
     if (isTapOutsidePageRect(documentProvider, inputCoordinateResolver, firstHit.pageId, firstDown.position.x, firstDown.position.y, dpi, transformStateProvider, transformOriginScreenXProvider, transformOriginScreenYProvider)) {
@@ -3004,7 +3010,7 @@ private fun executeActions(
 
             // ── Image placement (배치 모드 고스트 끌기) ─────────────────────────────────
             is GestureAction.PlacementStart -> {
-                // 누르기 — 페이지 사각형 안이면 세션 활성 + 고스트, 밖(문서 밖 · 좌우 회색)이면 이 gesture
+                // 누르기 — 페이지 사각형 안이면 세션 활성 + 고스트, 밖(문서 밖 · 교차축 회색)이면 이 gesture
                 //   전체 비활성(이후 끌어 들어와도 고스트를 만들지 않는다). down 은 어느 쪽이든 소비한다.
                 val start = resolvePlacementStart(
                     documentProvider = documentProvider,
@@ -3769,7 +3775,7 @@ internal fun executeElementDrag(
 }
 
 /**
- * `ElementDragTo` **move** 분기의 cross-page 동적 재귀속 — **포인터**가 놓인 band(세로 누적으로 고른
+ * `ElementDragTo` **move** 분기의 cross-page 동적 재귀속 — **포인터**가 놓인 band(주축 누적으로 고른
  * page)가 직전 프레임과 달라지는 순간, 그 band 가 현 ephemeral owner 와 다르면
  * [ElementTransformController.rebaseOwner] 로 owner 를 그 band 로 옮긴다. controller 는 effective 위치를
  * 새 owner page-local 로 재기준(transform.offset 누적, base geometry 불변)한 뒤 새 owner 페이지 사각형
@@ -3785,9 +3791,10 @@ internal fun executeElementDrag(
  * 아무 경계도 넘지 않았는데 첫 프레임에 페이지를 옮긴다. band 기준은 [ElementManipulationSession.pointerBandPageId]
  * (grab 시점 grab 지점 band 로 seed)이며 매 프레임 갱신한다.
  *
- * Δ원점의 X 는 다른 원점 소비 경로([InputCoordinateResolver.contentPixelToOwnerPageLocalEMU] /
- * [InputCoordinateResolver.pageLocalToContentGlobalEMU])와 같은 EMU 원점 항(각 원점을 EMU 화한 뒤
- * 감산)이라 px→EMU 절삭 왕복이 끼지 않고, Y 는 px 차를 먼저 구한 뒤 EMU 화한다. session anchor
+ * Δ원점은 [InputCoordinateResolver.pageOriginDeltaEmu] 가 낸다 — 다른 원점 소비 경로
+ * ([InputCoordinateResolver.contentPixelToOwnerPageLocalEMU] / [InputCoordinateResolver.pageLocalToContentGlobalEMU])와
+ * 같은 역할 기준 환산 순서(교차축은 각 원점을 EMU 화한 뒤 감산, 주축은 px 차를 먼저 구한 뒤 EMU 화)라
+ * 입력 계층에 좌표 환산 순서가 없다. session anchor
  * ([ElementManipulationSession.grabHit] / [ElementManipulationSession.previousHit] /
  * [ElementManipulationSession.rotationCenter])는 모두 content-global 이라 owner 재귀속에 불변이다.
  *
@@ -3812,19 +3819,17 @@ private fun reattributeOwnerToPointerBand(
 
     val oldOwner = controller.ephemeralOwnerPageId.value ?: return
     if (newBand == oldOwner) return
-    val old = inputCoordinateResolver.pageOriginContentPx(documentProvider(), oldOwner, dpi) ?: return
-    val new = inputCoordinateResolver.pageOriginContentPx(documentProvider(), newBand, dpi) ?: return
-    val deltaXEmu = CoordinateSystem.pixelToEMU(old.x, dpi) - CoordinateSystem.pixelToEMU(new.x, dpi)
-    val deltaYEmu = CoordinateSystem.pixelToEMU(old.y - new.y, dpi)
-    controller.rebaseOwner(newBand, deltaXEmu, deltaYEmu)
+    val delta = inputCoordinateResolver.pageOriginDeltaEmu(documentProvider(), oldOwner, newBand, dpi) ?: return
+    controller.rebaseOwner(newBand, delta.x, delta.y)
 }
 
 /**
- * content-global EMU 점이 놓인 band(세로 누적으로 고른 page) — [InputCoordinateResolver.contentPixelToPageLocalEMU]
+ * content-global EMU 점이 놓인 band(주축 누적으로 고른 page) — [InputCoordinateResolver.contentPixelToNearestPageLocalEMU]
  * 를 IDENTITY transform 으로 불러(content pixel 이 곧 content-global) 그 `pageId` 를 돌려준다. band 는
- * 세로 위치로만 정해지므로 X 가 좁은 페이지 옆 회색이어도 그 행의 페이지다. 점이 문서 위 · 아래 밖이면
- * 가까운 끝 페이지(첫 page 위 → 첫 page, 마지막 page 아래 → 마지막 page)다 — 이동 중 포인터가 한 프레임에
- * 첫 page band 를 건너뛰어 문서 위로 나가도 포인터가 있는 쪽 페이지로 옮겨 간다. 빈 문서면 null.
+ * 주축 위치로만 정해지므로 교차축이 크기가 작은 페이지 옆 회색이어도 그 줄의 페이지다. 점이 문서 주축 범위
+ * 밖이면 가까운 끝 페이지(주축 시작 앞 → 첫 page, 끝 뒤 → 마지막 page)다 — 이동 중 포인터가 한 프레임에
+ * 첫 page band 를 건너뛰어 문서 밖으로 나가도 포인터가 있는 쪽 페이지로 옮겨 간다. 끝 page 귀속 규칙은
+ * 최근접 해상 한 곳에 있다(뷰포트 이탈 캡처와 공유). 빈 문서면 null.
  */
 private fun pointerBandOf(
     pointGlobal: PointEMU,
@@ -3832,7 +3837,7 @@ private fun pointerBandOf(
     inputCoordinateResolver: InputCoordinateResolver,
     dpi: Float
 ): PageId? =
-    inputCoordinateResolver.contentPixelToPageLocalEMU(
+    inputCoordinateResolver.contentPixelToNearestPageLocalEMU(
         document = documentProvider(),
         contentX = CoordinateSystem.emuToPixel(pointGlobal.x, dpi),
         contentY = CoordinateSystem.emuToPixel(pointGlobal.y, dpi),
@@ -3841,6 +3846,4 @@ private fun pointerBandOf(
         transformOriginScreenXProvider = { 0f },
         transformOriginScreenYProvider = { 0f }
     )?.pageId
-        // band 판정 null = 문서 위 · 아래 밖(또는 빈 문서) — Y 부호로 끝 페이지를 고른다.
-        ?: if (pointGlobal.y < 0L) documentProvider().pages.firstOrNull()?.id else documentProvider().pages.lastOrNull()?.id
 

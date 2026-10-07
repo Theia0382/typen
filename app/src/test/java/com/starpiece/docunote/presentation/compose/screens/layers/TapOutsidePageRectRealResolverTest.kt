@@ -162,11 +162,11 @@ class TapOutsidePageRectRealResolverTest : BaseTest() {
     }
 
     @Test
-    fun `isPageLocalXOutsidePage boundary unit cases`() {
+    fun `isPageLocalOutsideSpan boundary unit cases`() {
         val w = 2_286_000L
-        assertThat(isPageLocalXOutsidePage(-1L, w)).isTrue()
-        assertThat(isPageLocalXOutsidePage(0L, w)).isFalse()
-        assertThat(isPageLocalXOutsidePage(w, w)).isFalse()
-        assertThat(isPageLocalXOutsidePage(w + 1L, w)).isTrue()
+        assertThat(isPageLocalOutsideSpan(-1L, w)).isTrue()
+        assertThat(isPageLocalOutsideSpan(0L, w)).isFalse()
+        assertThat(isPageLocalOutsideSpan(w, w)).isFalse()
+        assertThat(isPageLocalOutsideSpan(w + 1L, w)).isTrue()
     }
 }
