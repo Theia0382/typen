@@ -1575,9 +1575,9 @@ interface ViewportCalculator {
      * 목표점 규칙: 배율은 anchor 유무와 무관하게 항상 fit-whole(TransformState.computeFitScale)
      * 이다. anchor 가 null 이면 목표점은 첫 페이지 중앙(fit 상자 중앙 — TransformState.centered).
      * anchor 가 있으면 해상된 페이지의 anchor.point(페이지 사각형 밖이면 그 사각형으로 clamp, 주축
-     * 성분은 그 page 주축 끝에서 content 1 px 안쪽까지 — §24.4) — 가로는 `앵커 content X − Px`,
-     * 세로는 TransformState.segmentCenterOffset(segmentStartPx = 앵커 content Y, segmentLengthPx
-     * = 0f, viewport 높이) 로 목표점 = pivot 원리를 앵커 지점에 적용한다. 페이지 해상 순서는
+     * 성분은 그 page 주축 끝에서 content 1 px 안쪽까지 — §24.4) — 두 축 모두
+     * TransformState.segmentCenterOffset(segmentStartPx = 앵커의 그 축 content 좌표, segmentLengthPx
+     * = 0f, 그 축 viewport 길이) 로 목표점 = pivot 원리를 앵커 지점에 적용한다. 페이지 해상 순서는
      * ① anchor.pageId ② 없으면 anchor.pageIndex 를 [0, pages.lastIndex] 로 clamp 한 순번이며,
      * 페이지가 하나라도 있는 문서에서 앵커는 언제나 어떤 페이지로 해상된다 — 손상되었거나 다른
      * 문서에서 온 anchor 에도 예외를 던지지 않는다 (§24.4).
@@ -2031,7 +2031,7 @@ mainOffset = segmentStartPx + (segmentLengthPx − viewportLengthPx) / 2      //
 
 상하 모드에서 이 식은 `offsetY = pageTopPx + (pageHeightPx − viewportHeightPx) / 2` (**JUMP-Y** — JUMP-MAIN 의 상하 모드 사례)이고, 좌우 모드에서는 `offsetX = pageLeftPx + (pageWidthPx − viewportWidthPx) / 2` 입니다.
 
-pivot 항은 forward/inverse 양변에서 약분되어 결과에 나타나지 않습니다 (center-pivot 모델의 귀결, §8.6) — 산식은 **scale 무관**이며, 확대 상태를 포함해 항상 순수 주축 중앙을 산출합니다 (분기 없음. 대상 page 가 viewport 보다 큰 확대 상태에서도 페이지 중앙부가 보이는 것이 "중앙 배치"의 자연 귀결입니다). 위임 소비자는 세 범주입니다 — ① 초기 배치 (§11.9.1 `computeInitialTransform`): `TransformState.centered` 양축 중앙 배치의 각 축 항 (`segmentStartPx = 0f` · fit 상자의 그 축 길이 — 첫 페이지 중앙) 과 뷰포트 앵커 · 방향 전환 목표점의 세로 항 (`segmentStartPx` = 앵커 지점의 content Y · `segmentLengthPx = 0f` — 지점 자체가 목표라 구간 길이가 없다, §24.4 · §25. 가로 항 `앵커 content X − Px` 는 같은 식의 X 사례와 값이 같다) ② `computePageJumpTransform` (대상 page) ③ pan 경계의 교차축 중앙 수렴 (`segmentStartPx = 0f` · 문서 교차축 최대 길이, §11.9.1). 세 범주 모두 목표점이 pivot 인 중앙 배치를 공유하므로 이 동일 함수에 위임하여 사본을 두지 않습니다 (DRY).
+pivot 항은 forward/inverse 양변에서 약분되어 결과에 나타나지 않습니다 (center-pivot 모델의 귀결, §8.6) — 산식은 **scale 무관**이며, 확대 상태를 포함해 항상 순수 주축 중앙을 산출합니다 (분기 없음. 대상 page 가 viewport 보다 큰 확대 상태에서도 페이지 중앙부가 보이는 것이 "중앙 배치"의 자연 귀결입니다). 위임 소비자는 세 범주입니다 — ① 초기 배치 (§11.9.1 `computeInitialTransform`): `TransformState.centered` 양축 중앙 배치의 각 축 항 (`segmentStartPx = 0f` · fit 상자의 그 축 길이 — 첫 페이지 중앙) 과 뷰포트 앵커 · 방향 전환 목표점의 두 축 항 (`segmentStartPx` = 그 지점의 그 축 content 좌표 · `segmentLengthPx = 0f` — 지점 자체가 목표라 구간 길이가 없다, §24.4 · §25) ② `computePageJumpTransform` (대상 page) ③ pan 경계의 교차축 중앙 수렴 (`segmentStartPx = 0f` · 문서 교차축 최대 길이, §11.9.1). 세 범주 모두 목표점이 pivot 인 중앙 배치를 공유하므로 이 동일 함수에 위임하여 사본을 두지 않습니다 (DRY).
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:segmentCenterOffset` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:computePageJumpTransform`
 
@@ -2590,7 +2590,7 @@ s       = TransformState.computeFitScale(vw, vh, fw, fh)  // 앵커와 무관 �
 base    = IDENTITY.centered(vw, vh, fw, fh, s)            // 목표점 = fit 상자 중앙 = 첫 페이지 중앙
 c       = 앵커 해상(document, anchor, dpi)                 // 아래 해상 순서 → content px (앵커 없음 · 빈 문서면 없음)
 target  = c 없음 ? base
-                 : base.copy(offsetX = c.x − Px,          // (Px, Py) = ViewportPivot.center(viewportSize)
+                 : base.copy(offsetX = segmentCenterOffset(c.x, 0f, vw),
                              offsetY = segmentCenterOffset(c.y, 0f, vh))
 result  = constrainTransform(document, target, viewportSize, dpi)
 ```
@@ -2599,7 +2599,7 @@ result  = constrainTransform(document, target, viewportSize, dpi)
 
 **주축 끝 1 px 안쪽** (④) — 주축 끝 변의 점은 다음 page 원점과 같은 content 좌표가 되어, 그 점을 화면 중앙에 둔 배치에서 currentPage 판정(§16.2 — page 시작 ≤ 중앙)과 이탈 캡처가 다음 page 를 고릅니다. 이탈 캡처가 교차축 회색 위의 중앙을 page 변으로 접은 점이 방향 전환 뒤 이 주축 끝 변이 되는 경로가 대표입니다. 여유가 1 EMU 가 아니라 content 1 px 인 이유는 float32 content 좌표 해상도입니다 — dpi 254 에서 1 EMU 는 약 0.000278 px 인데 content 4,096 px 이상에서 float32 간격이 0.000488 px 이상이라 원점 가산에서 반올림으로 사라지고, 1 px 는 content 약 100만 px 까지 남습니다. 교차축 성분과 끝 변이 아닌 점은 그대로입니다.
 
-**목표점** — 가로는 `c.x − Px`, 세로는 §16.1 산식에 `segmentStartPx = c.y` · `segmentLengthPx = 0f` 를 넣은 값입니다 — 첫 페이지 중앙과 같은 원리(목표점 = pivot)를 앵커 지점에 적용하며, 새 산식 함수는 없습니다. 결과는 예외 없이 `constrainTransform` 을 지납니다.
+**목표점** — 두 축 모두 §16.1 산식에 `segmentStartPx` = 그 축의 `c` 성분 · `segmentLengthPx = 0f` · 그 축 viewport 길이를 넣은 값입니다 — 첫 페이지 중앙과 같은 원리(목표점 = pivot)를 앵커 지점에 적용하며, 새 산식 함수는 없습니다. 결과는 예외 없이 `constrainTransform` 을 지납니다.
 
 귀결:
 
@@ -2624,7 +2624,7 @@ result  = constrainTransform(document, target, viewportSize, dpi)
 
 DEBUG 빌드에서 `EditorCanvas` 태그로 두 로그를 남깁니다 — 실기기 판정의 근거입니다.
 
-- **복원 배치 commit** — `restore anchor page#=<저장 순번 + 1> id=<페이지 id 앞 8자> y=<point.y EMU> fit=<배율> offsetY=<offsetY>`. 앵커가 있을 때 초기 배치 writer 의 commit 마다 `center basis=` 로그와 짝으로 남습니다. `page#` 는 앵커에 저장된 순번 그대로이며, 로그를 위해 해상 사본을 만들지 않습니다(해상은 §24.4 한 곳).
+- **복원 배치 commit** — `restore anchor page#=<저장 순번 + 1> id=<페이지 id 앞 8자> axis=<VERTICAL|HORIZONTAL> x=<point.x EMU> y=<point.y EMU> fit=<배율> offsetX=<offsetX> offsetY=<offsetY>`. `axis` 는 그 commit 의 적용 축이며, 두 축 성분을 다 싣는 것은 좌우 배치의 주축이 X 라 세로 성분만으로는 복원을 판정할 수 없기 때문입니다. 앵커가 있을 때 초기 배치 writer 의 commit 마다 `center basis=` 로그와 짝으로 남습니다. `page#` 는 앵커에 저장된 순번 그대로이며, 로그를 위해 해상 사본을 만들지 않습니다(해상은 §24.4 한 곳).
 - **이탈 캡처 판정** — `anchor capture decision=<Record|Retain|Clear> trigger=<pause|dispose> page#=<순번 + 1 | ->`. `Record` 는 캡처된 앵커의 순번, `Retain` 은 진입 앵커의 순번(없으면 `-`), `Clear` 는 `-` 입니다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas`
@@ -2682,7 +2682,7 @@ DEBUG 빌드에서 `EditorCanvas` 태그로 두 로그를 남깁니다 — 실�
 | 중심축 보존 재-clamp | 최대 폭 · offsetX | 최대 높이 · offsetY | §11.9.1 |
 | 환산 순서 | 교차축 X = EMU 공간 가감 · 주축 Y = px 공간 누적 뒤 EMU 화 | 교차축 Y = EMU 공간 가감 · 주축 X = px 공간 누적 뒤 EMU 화 | §11.9.2 |
 
-환산 순서까지 역할로 옮기므로 상하 모드의 산식은 X = 교차축 · Y = 주축으로 고정한 산식과 비트 단위로 같습니다 — 축을 역할로 읽는 구조가 상하 모드의 좌표 결과를 바꾸지 않습니다. 초기 배치와 방향 전환의 목표점 산식(`c.x − Px` · `segmentCenterOffset(c.y, 0, viewport 높이)`)은 목표점 = pivot 이라 두 축이 같은 형태이므로 역할 분기가 없습니다.
+환산 순서까지 역할로 옮기므로 상하 모드의 산식은 X = 교차축 · Y = 주축으로 고정한 산식과 비트 단위로 같습니다 — 축을 역할로 읽는 구조가 상하 모드의 좌표 결과를 바꾸지 않습니다. 초기 배치와 방향 전환의 목표점 산식(두 축 모두 `segmentCenterOffset(c 의 그 축 성분, 0, 그 축 viewport 길이)` — §24.4)은 목표점 = pivot 이라 두 축이 같은 식이므로 역할 분기가 없습니다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt:forEachPageOrigin` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt:computeFitBoxPx` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt:constrainTransform` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt:pageLocalToContentGlobalEMU`
 
