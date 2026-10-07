@@ -23,7 +23,7 @@ import org.robolectric.annotation.Config
  * 체크) + "지금 방향을 기본값으로"(지금 방향 ≠ 기본값일 때만 활성). 문구는 리터럴이다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class EditorAppBarPageFlowMenuTest : BaseTest() {
 
     @get:Rule

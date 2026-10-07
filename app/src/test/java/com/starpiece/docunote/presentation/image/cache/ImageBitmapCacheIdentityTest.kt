@@ -22,7 +22,7 @@ import java.io.ByteArrayOutputStream
  * 디코딩하고, 같은 미디어의 재조회는 캐시된 비트맵 인스턴스를 그대로 돌려줌(hit)을 실 디코딩 픽셀로 본다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ImageBitmapCacheIdentityTest : BaseTest() {
 

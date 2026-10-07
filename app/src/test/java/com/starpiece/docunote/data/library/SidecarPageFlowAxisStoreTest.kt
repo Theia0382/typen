@@ -23,7 +23,7 @@ import java.io.File
  * 문자열 상수를 쓰지 않는 독립 오라클).
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class SidecarPageFlowAxisStoreTest : BaseTest() {
 
     private lateinit var store: SidecarPageFlowAxisStore

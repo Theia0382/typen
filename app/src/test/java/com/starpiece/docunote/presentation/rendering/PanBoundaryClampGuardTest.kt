@@ -40,7 +40,7 @@ import org.robolectric.annotation.Config
  *   leg 의 통과가 같은 실행에서 함께 관측된다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class PanBoundaryClampGuardTest : BaseTest() {
 
     private val dpi = 254f

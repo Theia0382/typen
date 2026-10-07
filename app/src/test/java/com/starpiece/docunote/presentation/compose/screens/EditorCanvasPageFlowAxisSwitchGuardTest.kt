@@ -67,7 +67,7 @@ import org.robolectric.annotation.Config
  * draw 단계가 돌지 않아 렌더 파이프라인 기록으로는 프레임을 관측할 수 없다(기록 0건 — 통제 실험).
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class EditorCanvasPageFlowAxisSwitchGuardTest : BaseTest() {
 
     @get:Rule

@@ -44,7 +44,7 @@ import org.robolectric.annotation.Config
  * 누적)을 테스트 밖에서 따로 모사해 얻은 값이고, 순서를 바꾼 값을 함께 적어 둔다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class ViewportManagerPageFlowAxisTest : BaseTest() {
 
     private val dpi = 254f

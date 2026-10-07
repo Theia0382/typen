@@ -21,7 +21,7 @@ import java.io.File
  * 인자를 다시 읽지 않는 독립 오라클).
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class ItemSidecarFilesTest : BaseTest() {
 
     private lateinit var files: ItemSidecarFiles

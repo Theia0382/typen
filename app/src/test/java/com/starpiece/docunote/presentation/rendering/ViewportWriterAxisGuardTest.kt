@@ -37,7 +37,7 @@ import org.robolectric.annotation.Config
  * 산식을 다시 쓰지 않는다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class ViewportWriterAxisGuardTest : BaseTest() {
 
     private val dpi = 254f
