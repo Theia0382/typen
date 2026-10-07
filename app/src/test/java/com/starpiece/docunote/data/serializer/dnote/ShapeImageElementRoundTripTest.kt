@@ -17,9 +17,9 @@ import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
-import com.starpiece.docunote.domain.image.model.MediaBytes
 import com.starpiece.docunote.domain.image.model.ImageCrop
 import com.starpiece.docunote.domain.image.model.ImageStyle
+import com.starpiece.docunote.domain.image.model.MediaBytes
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU

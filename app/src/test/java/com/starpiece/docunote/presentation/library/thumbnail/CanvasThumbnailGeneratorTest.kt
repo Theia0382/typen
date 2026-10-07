@@ -1054,8 +1054,9 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         val blankPixel = bitmap.getPixel(blankSurfaceX, blankSurfaceY)
         bitmap.recycle()
 
-        assertWithMessage("문서 값의 이미지 바이트가 그려진 표본").that(samplePixel).isEqualTo(Color.RED)
+        // 대조 표본을 먼저 단언한다 — 이미지 표본이 실패하는 실행에서도 대조 표본의 통과가 함께 기록된다.
         assertWithMessage("이미지 밖 대조 표본").that(blankPixel).isEqualTo(Color.WHITE)
+        assertWithMessage("문서 값의 이미지 바이트가 그려진 표본").that(samplePixel).isEqualTo(Color.RED)
     }
 
     /**

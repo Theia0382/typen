@@ -34,7 +34,8 @@ import java.util.zip.ZipInputStream
  * 이미지 element 가 자기 미디어([ImageElement.media])를 가지므로, 바이트의 회수 단위는 그 element 를 쥔 문서
  * 값(현재 문서 · Undo/redo 스냅샷 · 진행 중인 저장 · 단발 연산)의 도달성과 같다. 이 클래스는 네 성질을 지킨다.
  *
- * - **G1 단발 연산 회수**: 로드한 문서 값을 놓으면 그 이미지 바이트도 해제된다 — 앱 수명 저장소가 붙들지 않는다.
+ * - **G1 단발 연산 회수**: 로드한 문서 값을 놓으면 그 이미지 바이트도 해제된다 — 읽기 경로(직렬화기 · 읽기 serializer)가
+ *   바이트를 붙들지 않는다.
  * - **G1 편집 이력 보유**: 현재 문서에서 지운 이미지라도 편집 엔진의 Undo 이력이 쥐는 동안은 살아 있고, 엔진을
  *   놓으면 해제된다.
  * - **G2 Undo 복원 저장**: 지운 이미지를 Undo 로 되살린 문서를 저장하면 그 바이트가 media 항목으로 실려 다시 열린다.
@@ -120,7 +121,7 @@ class ImageMediaLifecycleGuardTest {
     fun `G1 로드한 문서 값을 놓으면 그 이미지 바이트가 해제된다`() {
         val reference = loadAndDrop(container())
 
-        assertWithMessage("로드한 문서 값을 놓았는데 이미지 바이트가 해제되지 않았다 — 앱 수명 보유가 남아 있다")
+        assertWithMessage("로드한 문서 값을 놓았는데 이미지 바이트가 해제되지 않았다 — 읽기 경로가 바이트를 붙들고 있다")
             .that(ReachabilityProbe.awaitCollected(reference)).isTrue()
     }
 
