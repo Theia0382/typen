@@ -148,7 +148,7 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
         val pageTop = measureContentPoint(hostRootX.get(), hostRootY.get(), 0f, 0f)
         val anchorPoint = measureContentPoint(hostRootX.get(), hostRootY.get(), 0f, 4091.688539f)
 
-        assertWithMessage("첫 페이지 top 이 앵커 복원 배치(-2116.93)가 아니다 — 앵커를 무시한 fit-whole 이면 top-pin 0.00")
+        assertWithMessage("첫 페이지 top 이 앵커 복원 배치(-2116.93)가 아니다 — 앵커를 무시한 fit-whole 이면 첫 페이지 세로 중앙 배치")
             .that(pageTop.y.toDouble()).isWithin(1.0).of(-2116.93)
         assertWithMessage("앵커 지점이 viewport 세로 정중앙(700.0)에 오지 않는다")
             .that(anchorPoint.y.toDouble()).isWithin(1.0).of(700.0)

@@ -33,9 +33,10 @@ import org.robolectric.annotation.Config
  *
  * `TransformState.pan`(screen delta → content delta, scale 나눗셈) 이 `viewportCalculator
  * .constrainTransform` 을 경유하는 production 산식을 그대로 호출해 기대값을 얻지 않는다.
- * [PageNavigationGuardHarness] 의 fitScale=1.0 전제([PageNavigationGuardHarness.assertFitScaleIsOne])
- * 아래 clamp 최대치는 `cumulativeContentHeightPx − viewportHeightPx` 로 닫힌 형태다(클래스
- * KDoc "페이지 기하" 참조) — 이 클래스는 그 닫힌 형태만 재사용한다.
+ * 주축 clamp 최대치는 `cumulativeContentHeightPx − viewportHeightPx/2`(문서 아래 끝이 화면 세로
+ * 중앙) 로 닫힌 형태이고, [PageNavigationGuardHarness] 의 fitScale=1.0 전제
+ * ([PageNavigationGuardHarness.assertFitScaleIsOne]) 아래 화면 root Y = `viewportTop − offsetY` 다
+ * ([PageNavigationGuardHarness] 클래스 KDoc "페이지 기하" 참조) — 이 클래스는 그 닫힌 형태만 재사용한다.
  *
  * # 터치 hit-test 영역
  *
@@ -44,9 +45,9 @@ import org.robolectric.annotation.Config
  * 별도로 가드한다). 아래 터치는 그 전체 hit-test 영역 안(content 폭 이내)에 놓는다 — 이 클래스의
  * 관심사는 hit-test 영역 자체가 아니라 문서 성장 후 pan 도달 **범위**다.
  *
- * 성장 dispatch(`SplitPageAtCursor`) 는 추종 write 를 **1 회** 유발한다(실측: `editorViewModel
+ * 성장 dispatch(`SplitPageAtCursor`) 는 추종 write 를 **1 회** 유발한다(`editorViewModel
  * .setDocument` 단독으로는 anchor rootY 가 불변이나, 그 뒤 `SplitPageAtCursor` dispatch 프레임에서
- * 실측 rootY 14.0 → -672.71 로 이동) — 대형 up-swipe 최종 pan 은 이 write 의 유무·크기와 무관하게
+ * rootY 가 1 px 넘게 이동한다) — 대형 up-swipe 최종 pan 은 이 write 의 유무·크기와 무관하게
  * 어느 출발점에서도 clamp 상한에 도달하므로 최종 단언은 불변이다. 아래 별도 leg 가 (a) 이 write 가
  * `SplitPageAtCursor` 귀속임(`setDocument` 단독 무변화) (b) 1 회로 정착하고 이후 idle 에서 추가
  * drift 가 없음을 실측으로 봉인한다.
@@ -58,11 +59,10 @@ import org.robolectric.annotation.Config
  * 금지형)로 되돌리면 이 클래스가 RED 로 재현된다. 되돌릴 지점은 그 한 행이며, 파라미터 타입은
  * `() -> Document` 그대로다(값형 전달은 승격 이후 컴파일되지 않는다).
  *
- * 실측 RED: pan 최종 위치가 [expectedRootYPostFix] 대신 **성장 전(2페이지) 한계**
- * (`viewportTop − (2×PAGE_HEIGHT_PX − viewportHeight)`) 에 정확히 멈춘다 — 실측 root Y =
- * **-520.0**, 손계산 성장 전 한계 = **-520.0**(일치 = "임의 위치 정지" 가 아님), 기대(성장 후)
- * root Y = **-1420.0**. 재실측 때도 이 두 값(실측 root Y ↔ RED 시 관측되는 성장 전 한계 root Y)
- * 의 일치를 함께 확인해야 증적이 유효하다 — 실패 메시지가 두 값을 나란히 출력한다.
+ * RED 형상: pan 최종 위치가 성장 후 한계 대신 **성장 전(2페이지) 한계**
+ * (`viewportTop − (2×PAGE_HEIGHT_PX − viewportHeight/2)`) 에 정확히 멈춘다(일치 = "임의 위치 정지"
+ * 가 아님). 재실측 때도 이 두 값(실측 root Y ↔ RED 시 관측되는 성장 전 한계 root Y)의 일치를 함께
+ * 확인해야 증적이 유효하다 — 실패 메시지가 두 값을 나란히 출력한다.
  *
  * # 원인 — pointerInput coroutine 의 지연 기동 + 미재시작 (bytecode 실측)
  *
@@ -160,10 +160,9 @@ class DocumentGrowthPanGuardTest : BaseTest() {
         assertWithMessage(
             "SplitPageAtCursor dispatch 가 추종 write 를 유발하지 않았다 — setDocument 후 anchor rootY=" +
                 "$anchorRootYPostSetDocument, dispatch 후 anchor rootY=$anchorRootYPostSplit. 클래스 KDoc " +
-                "실측(14.0 → -672.71)과 어긋난다. 이 leg 는 AC 자체가 아니라 현재 결선의 실측 봉인이다 " +
-                "— 추종 결선이 의도적으로 바뀌어(예: 추종 키 정제) write 가 더 이상 발생하지 않게 되면, " +
-                "이 leg 와 클래스 KDoc 의 실측값(14.0 → -672.71)을 함께 갱신하라(회귀와 의도된 변경을" +
-                " 구분하기 위함)"
+                "서술(dispatch 프레임에서 1 px 넘게 이동)과 어긋난다. 이 leg 는 AC 자체가 아니라 현재 결선의 " +
+                "실측 봉인이다 — 추종 결선이 의도적으로 바뀌어(예: 추종 키 정제) write 가 더 이상 발생하지 " +
+                "않게 되면, 이 leg 와 클래스 KDoc 서술을 함께 갱신하라(회귀와 의도된 변경을 구분하기 위함)"
         ).that(Math.abs(anchorRootYPostSplit - anchorRootYPostSetDocument).toDouble()).isGreaterThan(1.0)
 
         // 1 회 정착 — 추가 idle 프레임에서 더 이상 drift 하지 않는다(effect 가 반복 재발화하지
@@ -189,11 +188,9 @@ class DocumentGrowthPanGuardTest : BaseTest() {
 
         val cumulativeHeightPxPreGrowth = 2 * PageNavigationGuardHarness.PAGE_HEIGHT_PX
         val cumulativeHeightPxPostGrowth = 3 * PageNavigationGuardHarness.PAGE_HEIGHT_PX
-        // scale=1.0 전제 → clamp maxOffsetY = cumulative − viewportHeight ([0, max] 의 상한).
-        val expectedOffsetYPostFix = (cumulativeHeightPxPostGrowth - viewportRect.height)
-            .coerceAtLeast(0f)
-        val redOffsetYPreFix = (cumulativeHeightPxPreGrowth - viewportRect.height)
-            .coerceAtLeast(0f)
+        // 주축 clamp maxOffsetY = cumulative − viewportHeight/2 ([−viewportHeight/2, max] 의 상한).
+        val expectedOffsetYPostFix = cumulativeHeightPxPostGrowth - viewportRect.height / 2f
+        val redOffsetYPreFix = cumulativeHeightPxPreGrowth - viewportRect.height / 2f
         val expectedRootYPostFix = viewportRect.top - expectedOffsetYPostFix
         val redRootYPreFix = viewportRect.top - redOffsetYPreFix
 

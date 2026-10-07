@@ -36,9 +36,10 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  *    위치([PointPx] — 주축 성분은 앞선 page 들의 주축 길이 누적, 교차축 성분은 문서 교차축 최대
  *    길이 중심축 정렬) 를 산출한다. owner≠band element 의 ephemeral 렌더 레이어(owner 원점 주입)와
  *    입력 레이어 (cross-page 재귀속 band 판정) 가 함께 소비한다. 두 원점의 차는
- *    [pageOriginDeltaEmu] 가 낸다.
+ *    [pageOriginDeltaEmu] 가 낸다. 뷰포트 writer 중 페이지 점프는 원점의 주축 성분만 쓰고(교차축
+ *    위치 보존), 커서 추종 · 되돌림 노출은 2D 원점으로 사각형을 옮겨 양축으로 정렬한다.
  * 4. **뷰포트 앵커 캡처** ([captureViewportAnchor]) — viewport 중앙이 가리키는 문서 지점을
- *    [ViewportAnchor] 로 캡처한다([contentPixelToPageLocalEMU] 를 화면 중앙 pivot 으로
+ *    [ViewportAnchor] 로 캡처한다([contentPixelToNearestPageLocalEMU] 를 화면 중앙 pivot 으로
  *    호출하는 얇은 합성).
  *
  * [pageLocalEmuToScreenPx] 는 page-local EMU anchor 를 viewport-local pixel 로 되돌리는 forward
@@ -131,14 +132,13 @@ interface InputCoordinateResolver {
      *
      * pivot = [ViewportPivot.center][com.starpiece.docunote.presentation.layout.ViewportPivot.center]
      * ([viewportSize]) — 렌더 forward([TransformState.contentToScreen]) 와 동일한 pivot 이다.
-     * 이 pivot 좌표를 그대로 [contentPixelToPageLocalEMU] 에 pointer 좌표(`contentX = pivot.x,
+     * 이 pivot 좌표를 그대로 [contentPixelToNearestPageLocalEMU] 에 pointer 좌표(`contentX = pivot.x,
      * contentY = pivot.y`)로도, transformOrigin provider 로도 넘긴다 — 화면 중앙 자체를
-     * hit-test 하는 것과 같으며 새 역변환 산식은 없다. 따라서 캡처 점도 그 역변환의 page 사각형
-     * clamp 를 그대로 받는다 — 화면 중앙이 좁은 페이지 옆 회색 여백에 있으면 X 는 그 페이지의
-     * 좌·우 경계로 접힌다. 결과 [PageLocalHit] 가 null 이면(빈 [Document.pages], 또는 화면
-     * 중앙이 누적 콘텐츠 세로 범위 밖 — 같은 [viewportSize] 로 clamp 를 거친 변환에서는 생기지
-     * 않는다) 캡처도 null 이다. 그 밖에는 hit page 를 [document] 안 순번으로 찾아
-     * [ViewportAnchor.pageIndex] 로 함께 담는다.
+     * 해상하는 것과 같으며 새 역변환 산식은 없다. 따라서 캡처 점도 그 해상의 page 사각형
+     * clamp 를 그대로 받는다 — 화면 중앙이 크기가 작은 페이지 옆 교차축 회색 여백에 있으면 교차축
+     * 성분은 그 페이지의 경계로 접힌다. 최근접 해상이라 화면 중앙이 문서 주축 범위의 끝값(문서 끝까지
+     * 민 상태 — 반열린 소속 판정의 밖)이나 float 오차로 범위 밖에 놓여도 가까운 끝 page 로 귀속된다.
+     * hit page 를 [document] 안 순번으로 찾아 [ViewportAnchor.pageIndex] 로 함께 담는다.
      *
      * [viewportSize] 의 width 또는 height <= 0(측정 전)이면 pivot 자체가 무의미하므로 null.
      *
@@ -146,10 +146,9 @@ interface InputCoordinateResolver {
      * @param transformState 캡처 시점의 [TransformState](fresh read — 호출자가 보장).
      * @param viewportSize viewport pixel 크기 -- 0 이면 null.
      * @param dpi 매체 dpi.
-     * @return 캡처된 [ViewportAnchor], 또는 null(측정 전 / 빈 [Document.pages] / 화면 중앙이
-     *   누적 콘텐츠 세로 범위 밖).
+     * @return 캡처된 [ViewportAnchor], 또는 null(측정 전 / 빈 [Document.pages]).
      *
-     * @see contentPixelToPageLocalEMU
+     * @see contentPixelToNearestPageLocalEMU
      * @see com.starpiece.docunote.presentation.rendering.ViewportCalculator.computeInitialTransform
      */
     fun captureViewportAnchor(

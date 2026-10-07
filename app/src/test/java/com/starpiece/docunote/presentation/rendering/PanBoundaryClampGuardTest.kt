@@ -1,0 +1,159 @@
+package com.starpiece.docunote.presentation.rendering
+
+import androidx.compose.ui.unit.IntSize
+import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.DocumentId
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageMargins
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.PageSize
+import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.ParagraphFormat
+import com.starpiece.docunote.domain.document.model.ParagraphId
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.TextFlow
+import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
+import com.starpiece.docunote.domain.layout.PageFlowAxis
+import com.starpiece.docunote.domain.layout.TransformState
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * pan 경계 — 주축은 "화면 중앙의 content 좌표가 문서 주축 범위 `[0, C]` 안"(page 가장자리가 화면
+ * 중앙까지 · 배율 무관), 교차축은 `scale · W + 2·m ≤ V` 이면 중앙 수렴, 아니면 끝단에 화면 여유
+ * `m = 0.04 · V` 만큼 회색이 보이는 데까지.
+ *
+ * fixture: dpi 254 (1mm = 10 px), viewport 2000×1500 (pivot (1000, 750)), 교차축 여유는 가로 80 px ·
+ * 세로 60 px. 리터럴은 각 테스트 KDoc 의 산식으로 손으로 유도했다.
+ *
+ * - 대형 페이지 끝단(1,500mm 정사각을 최대 줌아웃하고 끝까지 밀어도 회색이 0 px)은 주축 · 교차축
+ *   두 가드가 고친다 — 고치기 전 경계는 page 변을 화면 변에 붙였다.
+ * - 확대한 짧은 문서(문서 높이 < 화면 높이, 배율 > 1)가 세로로 고정되던 결함은 주축 가드가 고친다.
+ * - 교차축 수렴 경계(맞춤 배율 근방)는 수렴 · pan 두 갈래 leg 로 봉인한다.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(manifest = Config.NONE, sdk = [33])
+class PanBoundaryClampGuardTest : BaseTest() {
+
+    private val dpi = 254f
+    private val viewportSize = IntSize(width = 2000, height = 1500)
+
+    private val vertical = ViewportManagerImpl(PageFlowAxis.VERTICAL)
+    private val horizontal = ViewportManagerImpl(PageFlowAxis.HORIZONTAL)
+
+    private val square1500 = PageSize(widthEmu = 54_000_000L, heightEmu = 54_000_000L) // 15000×15000 px
+    private val a4Portrait = PageSize(widthEmu = 7_560_000L, heightEmu = 10_692_000L) // 2100×2970 px
+    private val a5Landscape = PageSize(widthEmu = 7_560_000L, heightEmu = 5_328_000L) // 2100×1480 px
+
+    /**
+     * 주축 끝단 — 상하, 1,500mm 정사각 1장, 배율 0.25, offsetY 20000 요청 → 15000 − 750 = 14250
+     * (화면 중앙 = 문서 끝, page 아래 변이 화면 중앙). 고치기 전 경계는
+     * `15000 − (1500 − 750·0.75)/0.25 = 11250`(page 변 = 화면 변, 회색 0 px)이었다.
+     * 대조 leg: offsetY 5000 은 두 경계 안이라 그대로.
+     */
+    @Test
+    fun mainAxisEnd_letsPageEdgeReachScreenCenter() {
+        val doc = buildDocument(square1500)
+
+        val pushed = vertical.constrainTransform(doc, TransformState(scale = 0.25f, offsetX = 5000f, offsetY = 20_000f), viewportSize, dpi)
+        assertThat(pushed.offsetY).isWithin(TOL).of(14_250f)
+
+        val inside = vertical.constrainTransform(doc, TransformState(scale = 0.25f, offsetX = 5000f, offsetY = 5000f), viewportSize, dpi)
+        assertThat(inside.offsetY).isWithin(TOL).of(5000f)
+    }
+
+    /**
+     * 교차축 끝단 — 같은 fixture, offsetX 20000 요청 → `15000 − (2000 − 1000·0.75)/0.25 + 80/0.25 = 10320`
+     * (화면 오른쪽에 회색 80 px). 고치기 전 경계는 10000(회색 0 px). 대조 leg: offsetX 5000 은 그대로.
+     */
+    @Test
+    fun crossAxisEnd_showsMarginOfGray() {
+        val doc = buildDocument(square1500)
+
+        val pushed = vertical.constrainTransform(doc, TransformState(scale = 0.25f, offsetX = 20_000f, offsetY = 5000f), viewportSize, dpi)
+        assertThat(pushed.offsetX).isWithin(TOL).of(10_320f)
+
+        val inside = vertical.constrainTransform(doc, TransformState(scale = 0.25f, offsetX = 5000f, offsetY = 5000f), viewportSize, dpi)
+        assertThat(inside.offsetX).isWithin(TOL).of(5000f)
+    }
+
+    /**
+     * 교차축 수렴 경계 — 좌우 A4 세로 5장(교차축 = 높이 2970). 수렴 조건 `s·2970 + 120 ≤ 1500` 의 임계는
+     * s = 0.464646…
+     * - s = 0.46: 어떤 요청이든 (2970 − 1500)/2 = 735
+     * - s = 0.47: 밴드 `[750·0.53/0.47 − 60/0.47, 2970 − (1500 − 750·0.53)/0.47 + 60/0.47]`
+     *   = [718.0851, 751.9149] — 요청 0 → 718.0851, 요청 2000 → 751.9149
+     * 고치기 전 판정(`s·W < V`)은 s = 0.47 에서 1395.9 < 1500 이라 735 고정이었다.
+     */
+    @Test
+    fun crossAxisConvergence_boundaryAroundFit() {
+        val doc = buildDocument(a4Portrait, a4Portrait, a4Portrait, a4Portrait, a4Portrait)
+
+        for (request in listOf(0f, 2000f)) {
+            val converged = horizontal.constrainTransform(doc, TransformState(scale = 0.46f, offsetX = 3000f, offsetY = request), viewportSize, dpi)
+            assertThat(converged.offsetY).isWithin(TOL).of(735f)
+        }
+        val low = horizontal.constrainTransform(doc, TransformState(scale = 0.47f, offsetX = 3000f, offsetY = 0f), viewportSize, dpi)
+        assertThat(low.offsetY).isWithin(TOL).of(718.0851f)
+        val high = horizontal.constrainTransform(doc, TransformState(scale = 0.47f, offsetX = 3000f, offsetY = 2000f), viewportSize, dpi)
+        assertThat(high.offsetY).isWithin(TOL).of(751.9149f)
+    }
+
+    /**
+     * 교차축 수렴 — 상하 거울: A4 세로 1장(교차축 = 폭 2100), 수렴 임계 s ≤ (2000 − 160)/2100 = 0.876…
+     * s = 0.87 에서 요청 −500 · 900 모두 (2100 − 2000)/2 = 50.
+     */
+    @Test
+    fun crossAxisConvergence_verticalMirror() {
+        val doc = buildDocument(a4Portrait)
+
+        for (request in listOf(-500f, 900f)) {
+            val converged = vertical.constrainTransform(doc, TransformState(scale = 0.87f, offsetX = request, offsetY = 0f), viewportSize, dpi)
+            assertThat(converged.offsetX).isWithin(TOL).of(50f)
+        }
+    }
+
+    /**
+     * 확대한 짧은 문서 — 상하 A5 가로 1장(높이 1480 < 화면 1500), 배율 2: 주축 밴드 [−750, 1480 − 750 = 730]
+     * 안에서 움직인다. offsetY 500 요청 → 500. 고치기 전에는 `C < V` raw 판정으로
+     * (1480 − 1500)/2 = −10 에 고정됐다. 대조 leg: −10 요청은 두 규칙 모두 −10. 추가 leg: 900 → 730.
+     */
+    @Test
+    fun zoomedShortDocument_pansOnMainAxis() {
+        val doc = buildDocument(a5Landscape)
+
+        val moved = vertical.constrainTransform(doc, TransformState(scale = 2f, offsetX = 0f, offsetY = 500f), viewportSize, dpi)
+        assertThat(moved.offsetY).isWithin(TOL).of(500f)
+
+        val center = vertical.constrainTransform(doc, TransformState(scale = 2f, offsetX = 0f, offsetY = -10f), viewportSize, dpi)
+        assertThat(center.offsetY).isWithin(TOL).of(-10f)
+
+        val end = vertical.constrainTransform(doc, TransformState(scale = 2f, offsetX = 0f, offsetY = 900f), viewportSize, dpi)
+        assertThat(end.offsetY).isWithin(TOL).of(730f)
+    }
+
+    private fun buildDocument(vararg sizes: PageSize): Document {
+        val pages = sizes.map { size ->
+            val run = Run(id = RunId.generate(), text = "", format = SimpleTextFormat().toTextFormat())
+            val paragraph = Paragraph(id = ParagraphId.generate(), format = ParagraphFormat(), runs = listOf(run))
+            PermanentPage(
+                id = PageId.generate(),
+                pageSettings = PageSettings(pageSize = size, margins = PageMargins.DEFAULT_40MM),
+                overlays = emptyList(),
+                flow = TextFlow(paragraphs = listOf(paragraph)),
+                ephemeralPageIds = emptyList()
+            )
+        }
+        return Document(id = DocumentId.generate(), pages = pages, metadata = null)
+    }
+
+    private companion object {
+        const val TOL = 1e-3f
+    }
+}

@@ -203,15 +203,18 @@ class ViewportRestoreHostGuardTest : BaseTest() {
         val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
         PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
         val measuredTop = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule)
+        val viewportCenterY = (viewportRect.top + viewportRect.bottom) / 2f
 
-        // 오라클 — 5-페이지 문서의 누적 높이가 항상 viewport 보다 길므로(하네스의
-        //   assertFitScaleIsOne 전제 하 viewportHeightPx >= PAGE_HEIGHT_PX/0.92 이고 fit-whole
-        //   목표 offsetY = PAGE_HEIGHT_PX/2 − viewportHeightPx/2 < 0), 기록 없는 진입은 항상
-        //   문서 top 이 화면 top 에 pin 된다(offsetY=0, ADR-0076).
+        // 오라클 — 기록 없는 진입은 fit 상자(첫 page) 중앙을 화면 중앙에 둔다: scale 1 에서
+        //   offsetY = (PAGE_HEIGHT_PX − viewportHeightPx)/2 이고, 이 값은 주축 clamp 밴드
+        //   [−viewportHeightPx/2, 5·PAGE_HEIGHT_PX − viewportHeightPx/2] 안이라 clamp 가 개입하지
+        //   않는다(PAGE_HEIGHT_PX > 0 이면 하한보다 크다). 그래서 첫 page 세로 중심
+        //   (top + PAGE_HEIGHT_PX/2) 이 viewport 세로 중앙에 온다.
+        val firstPageCenterY = measuredTop + PageNavigationGuardHarness.PAGE_HEIGHT_PX / 2f
         assertWithMessage(
-            "기록 없는 항목의 진입이 top-pin(offsetY=0) 이 아니다 — 실측 top=$measuredTop, " +
-                "viewport top=${viewportRect.top}"
-        ).that(abs(measuredTop - viewportRect.top)).isAtMost(1f)
+            "기록 없는 항목의 진입이 첫 page 를 세로 중앙에 두지 않았다 — 실측 top=$measuredTop, " +
+                "첫 page 중심 Y=$firstPageCenterY, viewport 중앙 Y=$viewportCenterY"
+        ).that(abs(firstPageCenterY - viewportCenterY)).isAtMost(1f)
     }
 
     @Test

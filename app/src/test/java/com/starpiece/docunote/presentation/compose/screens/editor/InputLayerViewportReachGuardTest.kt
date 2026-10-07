@@ -40,20 +40,19 @@ import org.robolectric.annotation.Config
  *
  * `content 폭 안 터치의 pan 이 clamp 한계까지 도달한다(대조)` 는 같은 문서·같은 swipe 를 content
  * 폭 안(viewport hit-test 범위 안이자 content hit-test 범위 안)의 한 점에서 수행한다. 이 leg 가
- * pre-fix(치수 modifier 로 hit-test 를 좁히던 이전 결선)에서도 GREEN 일 것이라는 판단은
- * **미실측 추론**이다 — content 안 터치는 결선과 무관하게 pan 을 만들고 clamp 산식
- * (ViewportManager)도 Iteration 2 에서 무변경이라 같은 닫힌 형태에 도달했을 것이기 때문이다
- * (DOCUNOTE-223 Iteration 2 Implementation Finalize §6.6-2). 주 leg 의 Δ=0 이 "pan 자체가
+ * 치수 modifier 로 hit-test 를 좁히는 결선에서도 GREEN 일 것이라는 판단은 **미실측 추론**이다 —
+ * content 안 터치는 결선과 무관하게 pan 을 만들기 때문이다. 주 leg 의 Δ=0 이 "pan 자체가
  * 전혀 발생하지 않음"이 아니라 "hit-test 범위 밖이라 발생하지 않음"임을 이 대조가 귀속한다.
  *
  * # 오라클 — 닫힌 형태 리터럴 ([DocumentGrowthPanGuardTest] 의 닫힌 형태 기대값 블록 형식)
  *
- * [PageNavigationGuardHarness.assertFitScaleIsOne] 전제(fitScale=1.0) 아래
- * `maxOffsetY = cumulativeContentHeightPx − viewportHeightPx`([PageNavigationGuardHarness] 클래스
- * KDoc "페이지 기하" 의 닫힌 형태 재사용 — production `constrainTransform` 재호출로 기대값을
- * 만드는 순변환 재유도가 아니다) 이므로, up-swipe 가 그 한계를 확실히 넘으면(초과폭은 clamp 가
+ * 주축 clamp 상한은 `maxOffsetY = cumulativeContentHeightPx − viewportHeightPx/2`(화면 세로 중앙이
+ * 문서 아래 끝 — [PageNavigationGuardHarness] 클래스 KDoc "페이지 기하" 의 닫힌 형태 재사용,
+ * production `constrainTransform` 재호출로 기대값을 만드는 순변환 재유도가 아니다)이고,
+ * [PageNavigationGuardHarness.assertFitScaleIsOne] 전제(fitScale=1.0) 아래 화면 root Y =
+ * `viewportRect.top − offsetY` 이므로, up-swipe 가 그 한계를 확실히 넘으면(초과폭은 clamp 가
  * 흡수) 최종 `CONTENT_ANCHOR.localToRoot(Offset.Zero).y` 는
- * `viewportRect.top − (cumulativeContentHeightPx − viewportRect.height)` 로 닫힌다. 부호 단언
+ * `viewportRect.top − (cumulativeContentHeightPx − viewportRect.height/2)` 로 닫힌다. 부호 단언
  * (pan 이 위로 이동했다, Δ<0)은 보조로만 둔다 — 주 단언은 도달 **범위**(닫힌 리터럴)다. 두 leg
  * 모두 같은 닫힌 형태에 도달해야 한다(터치 x 는 도달 범위에 관여하지 않는다).
  *
@@ -128,16 +127,16 @@ class InputLayerViewportReachGuardTest : BaseTest() {
 
         val anchorRootYAfterPan = anchorRootY()
 
-        // scale=1.0 전제 → clamp maxOffsetY = cum - viewportHeight (PageNavigationGuardHarness
-        //   클래스 KDoc "페이지 기하" 의 닫힌 형태).
-        val expectedOffsetYPostFix = (cumulativeContentHeightPx - viewportRect.height).coerceAtLeast(0f)
+        // 주축 clamp maxOffsetY = cum − viewportHeight/2 (PageNavigationGuardHarness 클래스 KDoc
+        //   "페이지 기하" 의 닫힌 형태 — 문서 아래 끝이 화면 세로 중앙).
+        val expectedOffsetYPostFix = cumulativeContentHeightPx - viewportRect.height / 2f
         val expectedRootYPostFix = viewportRect.top - expectedOffsetYPostFix
 
         // 주 단언 — EditorInputLayer 가 viewport 전체를 hit-test 하므로 content 폭 밖 터치도 clamp
-        //   한계까지 pan 이 도달한다(클래스 KDoc "결선" 절). 치수 modifier 로 hit-test 를 좁히던
-        //   이전 결선에서는 awaitFirstDown 미해결로 Δ=0 이었다(pre-fix 실측: Stage 15 Worklog §4).
+        //   한계까지 pan 이 도달한다(클래스 KDoc "결선" 절). 치수 modifier 로 hit-test 를 좁히는
+        //   결선에서는 awaitFirstDown 미해결로 Δ=0 이다.
         assertWithMessage(
-            "P37 — touchX=$touchX 터치의 pan 이 새 clamp 한계까지 도달하지 못했다(EditorInputLayer 가 " +
+            "touchX=$touchX 터치의 pan 이 clamp 한계까지 도달하지 못했다(EditorInputLayer 가 " +
                 "여전히 content 폭만 hit-test 한다). pan 전=$anchorRootYBeforePan, pan 후=" +
                 "$anchorRootYAfterPan, 기대(viewport 전체 hit-test 후) root Y=$expectedRootYPostFix"
         ).that(anchorRootYAfterPan.toDouble()).isWithin(1.0).of(expectedRootYPostFix.toDouble())

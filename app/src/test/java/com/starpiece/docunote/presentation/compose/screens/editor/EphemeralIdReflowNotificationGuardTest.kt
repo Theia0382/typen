@@ -56,7 +56,7 @@ import org.robolectric.annotation.Config
  *
  * # 통제 2단 (공허 GREEN 차단)
  *
- * `onCurrentPageChanged` 는 뷰포트 세로 중앙 페이지가 바뀔 때만 발화한다. 초기 top-pin
+ * `onCurrentPageChanged` 는 뷰포트 세로 중앙 페이지가 바뀔 때만 발화한다. 초기 배치
  * 상태에서 중앙점은 **부모 PermanentPage** 에 떨어져(자식으로 아직 이동하지 않음) 통제 없이는
  * "정당 소실 없이도 발화 0" 인 공허 GREEN 이 나온다. [setUpCenteredOnChild] 가 ① 오버플로
  * 자식 형성 ② `pageJumpRequest` 로 자식을 중앙에 올린 뒤 마지막 기록 id 가 부모

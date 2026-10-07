@@ -1429,7 +1429,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
      * - tick 래퍼 부재(`shouldTick` 을 항상 false 로 되돌린 프로브): `edgeScroll` 로그 0 → "tick 이
      *   정확히 10 회" 단언 RED(`expected 10 but was 0`).
      * - write 미도달(`applyViewportAction` 호출만 건너뛴 프로브): tick 은 10 회 돌지만 rootY 가
-     *   64.0 그대로 → 리터럴 단언 RED(`expected -36.0 but was 64.0`). 복원 뒤 GREEN.
+     *   진입 위치 그대로 → "진입 rootY − 100" 리터럴 단언 RED. 복원 뒤 GREEN.
      */
     @Test
     fun `E2E-H4 end handle held in the bottom edge band auto-scrolls the viewport and keeps extending the selection`() {
@@ -1448,9 +1448,12 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
         assertWithMessage(
             "전제 — buildOverflowingDocument 가 오버플로 자식을 만들지 못했다(자식 수=${page0.ephemeralPageIds.size})"
         ).that(page0.ephemeralPageIds).isNotEmpty()
-        val rootYTopPinned = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule)
-        assertWithMessage("전제 — 초기 배치가 top-pinned 이 아니다(rootY=$rootYTopPinned)")
-            .that(rootYTopPinned.toDouble()).isWithin(1.0).of(viewportRect.top.toDouble())
+        // 진입 배치 = 첫 page 세로 중앙: scale 1 에서 offsetY = (900 − viewportH)/2 → rootY = viewportTop − offsetY.
+        val rootYEntry = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule)
+        val expectedEntryRootY =
+            viewportRect.top - (PageNavigationGuardHarness.PAGE_HEIGHT_PX - viewportRect.height) / 2f
+        assertWithMessage("전제 — 초기 배치가 첫 page 세로 중앙이 아니다(rootY=$rootYEntry, 기대=$expectedEntryRootY)")
+            .that(rootYEntry.toDouble()).isWithin(1.0).of(expectedEntryRootY.toDouble())
 
         val startIndex = 2
         val paragraph = page0.flow.paragraphs[startIndex]
@@ -1474,7 +1477,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
         val pageLeftX = PageNavigationGuardHarness.contentAnchorRootX(composeTestRule)
         val endHandleCenter = Offset(
             x = pageLeftX + emuToPx(lastRect.right) + HANDLE_RADIUS_PX,
-            y = rootYTopPinned + emuToPx(lastRect.bottom) + HANDLE_RADIUS_PX
+            y = rootYEntry + emuToPx(lastRect.bottom) + HANDLE_RADIUS_PX
         )
         assertWithMessage("전제 — 핸들 원 중심이 상단 밴드 밖이어야 grab 프레임에서 armed 된다(center.y=${endHandleCenter.y})")
             .that(endHandleCenter.y - viewportRect.top).isGreaterThan(EDGE_BAND_PX)
@@ -1519,8 +1522,8 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
         val rootYAfter = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule)
         assertWithMessage(
             "E2E-H4 — 10 회 tick 뒤 뷰포트가 100px(1250px/s × 8ms × 10) 아래로 pan 돼야 한다. rootY 전=" +
-                "$rootYTopPinned, 후=$rootYAfter"
-        ).that(rootYAfter.toDouble()).isWithin(1.0).of((rootYTopPinned - 100f).toDouble())
+                "$rootYEntry, 후=$rootYAfter"
+        ).that(rootYAfter.toDouble()).isWithin(1.0).of((rootYEntry - 100f).toDouble())
 
         val selection = editorViewModel.selection.value
         val indexAfterTicks = page0.flow.paragraphs.indexOfFirst { it.id == selection.focus.paragraphId }

@@ -66,9 +66,15 @@ class PageMarginBandTapCollapseGuardTest : BaseTest() {
         val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
         val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
         PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
-        assertWithMessage("전제 — 초기 배치가 top-pinned 이 아니다(anchorY=${PageNavigationGuardHarness.contentAnchorRootY(composeTestRule)})")
+        // 초기 배치 = 첫 page 세로 중앙: scale 1 에서 content 원점 root Y = viewportTop + (viewportHeight − 900)/2.
+        val expectedEntryAnchorY =
+            viewportRect.top + (viewportRect.height - PageNavigationGuardHarness.PAGE_HEIGHT_PX) / 2f
+        assertWithMessage(
+            "전제 — 초기 배치가 첫 page 세로 중앙이 아니다(anchorY=" +
+                "${PageNavigationGuardHarness.contentAnchorRootY(composeTestRule)}, 기대=$expectedEntryAnchorY)"
+        )
             .that(PageNavigationGuardHarness.contentAnchorRootY(composeTestRule).toDouble())
-            .isWithin(1.0).of(viewportRect.top.toDouble())
+            .isWithin(1.0).of(expectedEntryAnchorY.toDouble())
 
         val firstParagraphId = (editorViewModel.document.value.pages.first() as PermanentPage)
             .flow.paragraphs.first().id

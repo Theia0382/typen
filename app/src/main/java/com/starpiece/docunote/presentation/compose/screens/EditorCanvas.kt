@@ -1145,7 +1145,8 @@ fun EditorCanvas(
     //   이 마크를 조용히 삼키는 경로와, 마크가 무한 존속해 같은 커서의 정당한 후속 rect 변화까지
     //   억제하는 경로를 모두 피한다) 4: 비-TextInput 모드(발화는 TextInput 한정이나
     //   [caretPosition] 해상 자체는 모드 무관 상시다) 5: viewport 미측정 6: 산출된 target 이 base
-    //   와 동일(여백 밴드 안 · 퇴화 밴드 상수 흡수 · 문서 경계 여백 흡수 — write 0·래치 0.
+    //   와 동일(두 축 모두 여백 밴드 안, 또는 pan 경계가 정렬 목표를 현재 값으로 되돌림 — 예: 교차축 중앙
+    //   수렴 — write 0·래치 0.
     //   동일값에 래치를 세우면 이후 split-view 재measure 의 초기 center 가 영구 소진된다)
     //   7: 선택 활성 프레임(비-collapsed 선택 하이라이트가 보이는 프레임은 caret·선택
     //   하이라이트 동시 표시 차단 게이트로 caret 이 그려지지 않으므로 추종의 시각 목표가 없다. 술어는 `selectionFragments` 다 — caret

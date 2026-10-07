@@ -84,10 +84,9 @@ import org.robolectric.annotation.Config
  * (fit-floor 진입 / 조립 진입)를 가리키는 어휘일 뿐 역할을 가르지 않으므로, 회귀 조사자는 위
  * 목적 절과 이 규약으로 역할을 분해한다.
  *
- * outer Box 의 `.clipToBounds()` 1행을 제거해도 이 클래스의 두 테스트는 GREEN 을 유지한다(실측 —
- * 2 tests / 0 failures, m1 unclipped=(380,64)-(780,2764), m2 unclipped=(380,−678)-(780,2022),
- * clipped(양쪽)=(380,64)-(780,1280), viewportRect=(120,64)-(1040,1280)) — 내부 Surface clip 이
- * 세로를 이미 제한하므로 교집합 등식이 결선과 무관하게 성립한다.
+ * outer Box 의 `.clipToBounds()` 1행을 제거해도 이 클래스의 두 테스트는 GREEN 을 유지한다 — 내부
+ * Surface clip 면의 세로 구간이 viewport 세로 구간(이 측정 환경에서 64..1280)과 같아 세로를 이미
+ * 제한하므로, 교집합 등식이 결선과 무관하게 성립한다.
  *
  * @see PageNavigationGuardHarness
  */
@@ -99,9 +98,10 @@ class ViewportClipEntryVerticalGuardTest : BaseTest() {
     val composeTestRule = createComposeRule()
 
     /**
-     * 진입 상태(추가 조작 0) — 하변 봉인. 표준 3-페이지 fixture 는 누적 높이가 viewport 높이를
-     * 넘고, 진입 offsetY 는 첫 페이지 세로중앙 산출값이 `[0, cumulative-viewport]` 범위로
-     * clamp 되어 0 이 된다 — 상변은 viewport 상변과 경계 일치, 하변만 이탈한다.
+     * 진입 상태(추가 조작 0) — 하변 봉인. 진입은 첫 페이지를 세로 중앙에 둔다 — scale 1 에서
+     * offsetY = (PAGE_HEIGHT_PX − viewportHeight)/2 (주축 clamp 밴드 `[−viewportHeight/2, …]` 안이라
+     * clamp 비개입)이므로 상변은 viewport 상변보다 (viewportHeight − PAGE_HEIGHT_PX)/2 아래(viewport
+     * 안)에 놓이고, 누적 높이(2700)가 그 아래로 viewport 를 넘어 하변만 이탈한다.
      *
      * 클래스 KDoc "세로 축 clipping 조상 — 확정 사실" 참조 — 내부 Surface clip 이 이미 하변을
      * viewportRect 하변으로 제한하므로, 이 테스트가 감시하는 것은 결선 유무가 아니라 과도 절단·
@@ -133,10 +133,17 @@ class ViewportClipEntryVerticalGuardTest : BaseTest() {
         val unclipped = unclippedBoundsInRoot(contentAnchor)
         val clipped = clippedBoundsInRoot(contentAnchor)
 
+        // 첫 페이지 세로 중앙 진입: 상변 = viewportTop + (viewportHeight − PAGE_HEIGHT_PX)/2 (viewport 안).
+        val expectedEntryTop =
+            viewportRect.top + (viewportRect.height - PageNavigationGuardHarness.PAGE_HEIGHT_PX) / 2f
         assertWithMessage(
-            "전제 — 진입 상태의 상변이 viewport 상변과 일치하지 않는다(offsetY=0 미도달). " +
-                "실측 unclippedTop=${unclipped.top}, 기대 viewportRect.top=${viewportRect.top}"
-        ).that(unclipped.top.toDouble()).isWithin(CLIP_EQUATION_TOLERANCE_PX).of(viewportRect.top.toDouble())
+            "전제 — 진입 상태의 상변이 첫 페이지 세로 중앙 배치 위치가 아니다. " +
+                "실측 unclippedTop=${unclipped.top}, 기대=$expectedEntryTop, viewportRect.top=${viewportRect.top}"
+        ).that(unclipped.top.toDouble()).isWithin(CLIP_EQUATION_TOLERANCE_PX).of(expectedEntryTop.toDouble())
+        assertWithMessage(
+            "전제 — 진입 상태의 상변이 viewport 안이 아니다(상변 이탈이면 이 leg 가 하변 단독 봉인이 아니다). " +
+                "실측 unclippedTop=${unclipped.top}, viewportRect.top=${viewportRect.top}"
+        ).that(unclipped.top.toDouble()).isGreaterThan(viewportRect.top.toDouble() + MIN_OVERFLOW_PX)
         assertWithMessage(
             "전제 — 진입 상태의 하변이 viewport 를 벗어나지 못했다(fixture 결함 — 누적 높이 부족). " +
                 "실측 unclippedBottom=${unclipped.bottom}, viewportRect.bottom=${viewportRect.bottom}"

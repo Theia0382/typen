@@ -31,10 +31,12 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * 6. **초기 배치 transform 산출** ([computeInitialTransform]) -- fit-whole scale + 목표점(뷰포트
  *    앵커 지점, 앵커가 없으면 첫 페이지 중앙) 배치 + clamp 를 합성한 얇은 위임.
  * 7. **페이지 점프 transform 산출** ([computePageJumpTransform]) -- 대상 page 를 viewport
- *    세로 중앙에 배치하는 transform + clamp 를 합성한 얇은 위임.
- * 8. **밴드 bring-into-view transform 산출** ([computeBringIntoViewTransform]) -- page-local
- *    EMU 밴드를 여백 밴드(상하 [TransformState.FOLLOW_EDGE_INSET_FACTOR] 만큼 들여놓은 가시
- *    영역) 안으로 최소 이동으로 들여오는 transform + clamp 를 합성한 얇은 위임.
+ *    주축 중앙에 배치하는 transform + clamp 를 합성한 얇은 위임.
+ * 8. **사각형 bring-into-view transform 산출** ([computeBringIntoViewTransform]) -- page-local
+ *    EMU 사각형을 여백 밴드(각 축 양 끝 [TransformState.FOLLOW_EDGE_INSET_FACTOR] 만큼 들여놓은
+ *    가시 영역) 안으로 축별 최소 이동으로 들여오는 transform + clamp 를 합성한 얇은 위임.
+ * 8-b. **축 전환 transform 산출** ([computeAxisSwitchTransform]) -- 전환 직전 화면 중앙 앵커를 이
+ *    축 배치의 화면 중앙에 두고 배율을 유지하는 transform + clamp.
  * 9. **중심축 보존 재-clamp** ([constrainTransformKeepingCenterAxis]) -- 문서 교차축 최대 길이가
  *    바뀐 확대 상태에서, 옛 길이 기준 교차축 offset 을 새 중심축으로 이동시키는 보정을 더한 뒤
  *    [constrainTransform] 으로 clamp 하는 얇은 위임.
@@ -160,7 +162,9 @@ interface ViewportCalculator {
      *
      * - [anchor] 가 `null` 이면 목표점은 첫 페이지 중앙([TransformState.centered]).
      * - [anchor] 가 있으면 목표점은 해상된 페이지(해상 순서는 아래)의 [ViewportAnchor.point]
-     *   (page 경계 밖이면 그 페이지 사각형으로 clamp) — 가로는 `anchorContentX − Px`, 세로는
+     *   (page 경계 밖이면 그 페이지 사각형으로 clamp, 주축 성분은 그 page 주축 끝에서 content 1 px
+     *   안쪽까지 — 끝 변의 점이 다음 page 원점과 같은 좌표가 되어 화면 중앙이 다음 page 소속이 되는
+     *   것을 막는다) — 가로는 `anchorContentX − Px`, 세로는
      *   [TransformState.segmentCenterOffset] (`segmentStartPx = anchorContentY,
      *   segmentLengthPx = 0f`) 로 첫 페이지 중앙과 같은 원리(목표점 = pivot) 를 앵커 지점에
      *   적용한다.
@@ -203,31 +207,28 @@ interface ViewportCalculator {
     ): TransformState
 
     /**
-     * 대상 page 를 viewport 세로 중앙에 배치하는 [TransformState] 산출 (얇은 위임).
+     * 대상 page 를 viewport 의 **주축** 중앙에 배치하는 [TransformState] 산출 (얇은 위임).
      *
-     * offsetY = [TransformState.segmentCenterOffset] ([targetPageId] 앞 누적 높이,
-     * [targetPageId] page height, viewport height) — scale 이 forward 모델 양변에서 약분되어
-     * 결과에 영향을 주지 않는다 (center-pivot 의 귀결, 확대 상태에서도 항상 순수 세로 중앙 —
-     * 페이지가 viewport 보다 크면 페이지 중앙부가 보이는 것이 "중앙 배치"의 자연 귀결이며 분기
-     * 조건은 없다). [currentTransform] 의 offsetX·scale 은 보존한다 (가로 위치 불변 + scale
-     * 보존).
+     * 주축 offset = [TransformState.segmentCenterOffset] (대상 page 원점의 주축 성분, 대상 page 주축
+     * 길이, viewport 주축 길이) — scale 이 forward 모델 양변에서 약분되어 결과에 영향을 주지 않는다
+     * (center-pivot 의 귀결, 확대 상태에서도 항상 순수 주축 중앙 — 페이지가 viewport 보다 크면 페이지
+     * 중앙부가 보이는 것이 "중앙 배치"의 자연 귀결이며 분기 조건은 없다). [currentTransform] 의 교차축
+     * offset · scale 은 보존한다 (교차축 위치 불변 + scale 보존 — 상하는 가로 위치 보존).
      *
      * [viewportSize] 의 width 또는 height <= 0 이면 [currentTransform] 을 그대로 반환한다
      * ([constrainTransform] no-op 계약과 대칭). [targetPageId] 가 [document] 에 없으면
      * [currentTransform] 을 그대로 반환한다 (미발견 no-op).
      *
-     * 최종 결과는 [constrainTransform] 을 경유한다 — 첫/마지막 page 근접 점프는 clamp 로 top-pin
-     * / bottom-pin 될 수 있고, degenerate band (viewport 가 cumulative 보다 훨씬 큰 극단 축소)
-     * 에서는 clamp 자체의 세로 중앙 안전 수렴값(문서 전체 cumulative 기준)으로 떨어질 수 있다 —
-     * 이는 target page 와 무관한 [constrainTransform] 고유 거동이며 본 메서드가 그 계약을 그대로
-     * 상속한다.
+     * 최종 결과는 [constrainTransform] 을 경유한다 — 주축 clamp 는 화면 중앙이 문서 주축 범위 안에
+     * 있기만 하면 되므로 대상 page 중앙(언제나 문서 안)은 clamp 에 걸리지 않고, 첫 · 끝 page 도 정확히
+     * 주축 가운데에 놓인다. 교차축은 보존한 offset 이 그대로 clamp 를 지난다.
      *
      * @param document 대상 [Document].
      * @param targetPageId 점프 대상 [PageId].
-     * @param currentTransform 점프 전 [TransformState] (offsetX·scale 보존 대상).
+     * @param currentTransform 점프 전 [TransformState] (교차축 offset · scale 보존 대상).
      * @param viewportSize viewport pixel 크기 -- 0 이면 [currentTransform] 을 그대로 반환.
      * @param dpi 매체 dpi.
-     * @return 대상 page 세로 중앙 배치 + clamp 통과한 [TransformState]. (targetPageId 미발견 /
+     * @return 대상 page 주축 중앙 배치 + clamp 통과한 [TransformState]. (targetPageId 미발견 /
      *   viewportSize 퇴화 시 [currentTransform] 그대로.)
      *
      * @see TransformState.segmentCenterOffset
@@ -242,58 +243,46 @@ interface ViewportCalculator {
     ): TransformState
 
     /**
-     * page-local EMU 밴드를 여백 밴드([TransformState.FOLLOW_EDGE_INSET_FACTOR] 만큼 상하로
-     * 들여놓은 가시 영역) 안으로 최소 이동으로 들여오는 [TransformState] 산출 (얇은 위임).
+     * page-local EMU 사각형을 여백 밴드([TransformState.FOLLOW_EDGE_INSET_FACTOR] 만큼 각 축 양 끝을
+     * 들여놓은 가시 영역) 안으로 **축별** 최소 이동으로 들여오는 [TransformState] 산출 (얇은 위임) —
+     * 커서 추종과 Undo/Redo 되돌림 노출의 공통 산출점이다. 두 페이지 배열 축 모두 가로 · 세로 양축으로
+     * 움직인다.
      *
-     * pageTop = [pageOriginContentPx][InputCoordinateResolver.pageOriginContentPx] 의 y 성분
-     * (가로 위치 보존 계약이라 y 만 쓴다), 밴드 px = pageTop + `emuLongToPixel(rectPageLocal.top /
-     * bottom, dpi)` (page height 환산과 동일 dpi 권위). [TransformState.bringBandIntoViewOffsetY]
-     * 에 밴드 px + viewport 크기 +
-     * [ViewportPivot.center][com.starpiece.docunote.presentation.layout.ViewportPivot.center]
-     * pivot 을 전달해 offsetY 를 얻고,
-     * [currentTransform] 의 offsetX·scale 은 보존한 뒤 [constrainTransform] 으로 clamp 한다
-     * ([computePageJumpTransform] 과 동형 합성).
+     * 사각형 px = page 원점([pageOriginContentPx][InputCoordinateResolver.pageOriginContentPx] 의 2D 값) +
+     * `emuLongToPixel(rectPageLocal 의 네 변, dpi)` (page 치수 환산과 동일 dpi 권위).
+     * [TransformState.bringRectIntoViewOffset] 에 사각형 px + viewport 크기 +
+     * [ViewportPivot.center][com.starpiece.docunote.presentation.layout.ViewportPivot.center] pivot 을
+     * 전달해 축별 정렬 offset 을 얻고, 이탈한 축의 offset 만 바꾼 뒤(scale 보존) [constrainTransform] 으로
+     * clamp 한다 ([computePageJumpTransform] 과 동형 합성).
      *
      * no-op 은 **3갈래** 다 — ① 퇴화 viewport(미측정, width 또는 height <= 0) ② [pageId] 가
-     * [document] 에 없음(pageTop 산출 불가) ③ [TransformState.bringBandIntoViewOffsetY] 가 null
-     * 반환(밴드가 이미 여백 밴드 안). 세 갈래 모두 write 자체가 없으므로 "모든 write 는
-     * [constrainTransform] 을 경유한다" 계약과 무모순이다. ([computePageJumpTransform] 의 no-op
-     * 은 ①② 2갈래뿐이다 — 그쪽은 "이미 중앙이면 건너뛴다" 갈래가 없어 no-op 이 아닌 전 경로가
-     * 예외 없이 [constrainTransform] 을 지난다. 갈래 수가 다르므로 두 메서드는 대칭이 아니다.)
+     * [document] 에 없음(원점 산출 불가) ③ [TransformState.bringRectIntoViewOffset] 의 두 성분이 모두
+     * null(사각형이 이미 두 축 모두 여백 밴드 안). 세 갈래 모두 write 자체가 없으므로 "모든 write 는
+     * [constrainTransform] 을 경유한다" 계약과 무모순이다. ([computePageJumpTransform] 의 no-op 은
+     * ①② 2갈래뿐이다 — 그쪽은 "이미 중앙이면 건너뛴다" 갈래가 없다.)
      *
-     * 그 밖에는 offsetY 만 교체해 [constrainTransform] 을 경유한다 — offsetX·scale 은 보존된다.
-     * 정렬 산식은 **scale 의존** 이다(가로 위치 불변 + scale 보존) — center-pivot 목표점이
-     * viewport 0 / height 이라 [TransformState.segmentCenterOffset] (목표점 = pivot) 와 달리
-     * pivot 항이 소거되지 않는다.
+     * 정렬 산식은 **scale 의존** 이다 — center-pivot 목표점이 여백 밴드의 가장자리라
+     * [TransformState.segmentCenterOffset] (목표점 = pivot) 와 달리 pivot 항이 소거되지 않는다.
      *
-     * 정렬 결과와 [constrainTransform] 의 관계는 **3갈래**다(CLAMP-FREE 불변식) — 분기 경계는
-     * [constrainTransform] 의 두 순차 판별식으로 정해진다: 먼저 `cumulative < viewportHeightPx`
-     * (raw 갈래, scale 무관, [constrainTransform] 의 첫 판별식), 아니면 `scale · cumulative <
-     * viewportHeightPx`(clamp 밴드 공집합과 동치, [constrainTransform] 의 둘째 판별식). ③ **상수 대입**:
-     * 이 둘 중 하나라도 참이면(`cumulative < viewportHeightPx` **또는** `scale · cumulative <
-     * viewportHeightPx`) [constrainTransform] 이 세로 중앙 수렴 상수
-     * ([TransformState.segmentCenterOffset])를 전면 대입한다 — 정렬은 항상 이 흡수를
-     * 겪는다. 전량 가시 단정은 `scale · cumulative ≤ viewportHeightPx` 구간에 한정된다;
-     * `cumulative < viewportHeightPx ∧ scale > viewportHeightPx / cumulative` 구간(raw 갈래인데
-     * 확대로 가시 높이가 cumulative 보다 작아진 경우)은 문서 일부가 화면 밖에 남고 정렬도 상수로
-     * 고정돼 이동할 수 없는 별개의 미해소 사안이다(ADR-0076). ①·② 는 그 여집합
-     * (`cumulative ≥ viewportHeightPx ∧ scale · cumulative ≥ viewportHeightPx`)에서만 성립한다.
-     * ① **항등**: 그 여집합에서 추가로 밴드가 문서 양끝 여백 안(`bandTop ≥ p ∧ bandBottom ≤
-     * cumulative − p`)이면 정렬값이 clamp 밴드 안에 들어 clamp 가 항등이다. ② **여백 흡수**:
-     * 같은 여집합이나 밴드가 문서 첫/끝 줄에 가까우면 clamp 가 실제로 개입해 여백만 문서 경계에
-     * 흡수되고, caret 은 (축소된 여백 또는 여백 없이) 여전히 가시하며 잘리지 않는다.
+     * 정렬 결과와 [constrainTransform] 의 관계: **주축**에서는 정렬값이 언제나 clamp 밴드(화면 중앙이
+     * 문서 주축 범위 안) 안에 든다 — 위 · 왼쪽 정렬의 화면 중앙은 `시작 − p + 가시 길이/2 > 시작 ≥ 0`,
+     * 아래 · 오른쪽 정렬은 `끝 + p − 가시 길이/2 < 끝 ≤ 문서 길이` 이고 출발 중앙보다 끝 쪽으로만
+     * 움직이기 때문이다(p < 가시 길이/2). **교차축**에서는 문서가 화면에 (여유까지) 들어오는 배율이면
+     * 교차축 clamp 가 중앙 수렴 상수를 대입해 정렬값을 덮는다 — 그 배율에서는 문서 교차축 전체가 여백
+     * 밴드 안이라 이동할 일이 없다. 그보다 확대하면 정렬값이 교차축 pan 밴드 안이거나, 문서 교차축 끝
+     * 가까이에서 여유만큼 clamp 에 흡수된다.
      *
      * @param document 대상 [Document].
-     * @param pageId 밴드가 속한 [PageId].
-     * @param rectPageLocal 밴드 [RectEMU] (owner page-local EMU — top·bottom 만 사용, left·right
-     *   무관).
-     * @param currentTransform bring-into-view 전 [TransformState] (offsetX·scale 보존 대상).
+     * @param pageId 사각형이 속한 [PageId].
+     * @param rectPageLocal 사각형 [RectEMU] (owner page-local EMU — 네 변 모두 사용).
+     * @param currentTransform bring-into-view 전 [TransformState] (scale 보존 대상, 여백 밴드 안인 축의
+     *   offset 도 보존).
      * @param viewportSize viewport pixel 크기 -- 0 이면 [currentTransform] 을 그대로 반환.
-     * @param dpi 매체 dpi (밴드 EMU→px 환산 + clamp boundary 정합 source).
-     * @return 밴드 최소 이동 배치 + clamp 통과한 [TransformState]. (여백 밴드 안 / pageId 미발견 /
-     *   viewportSize 퇴화 시 [currentTransform] 그대로.)
+     * @param dpi 매체 dpi (사각형 EMU→px 환산 + clamp boundary 정합 source).
+     * @return 축별 최소 이동 배치 + clamp 통과한 [TransformState]. (두 축 모두 여백 밴드 안 / pageId
+     *   미발견 / viewportSize 퇴화 시 [currentTransform] 그대로.)
      *
-     * @see TransformState.bringBandIntoViewOffsetY
+     * @see TransformState.bringRectIntoViewOffset
      * @see constrainTransform
      */
     fun computeBringIntoViewTransform(
@@ -301,6 +290,35 @@ interface ViewportCalculator {
         pageId: PageId,
         rectPageLocal: RectEMU,
         currentTransform: TransformState,
+        viewportSize: IntSize,
+        dpi: Float
+    ): TransformState
+
+    /**
+     * 페이지 배열 축을 바꾼 직후의 배치 — [anchor] 지점을 **이 산출점의 축** 배치에서 화면 중앙에 두고
+     * 배율은 [scale] 그대로 쓴다. 호출자는 전환 전 축의 산출점으로 화면 중앙을 캡처한 앵커
+     * ([InputCoordinateResolver.captureViewportAnchor] — 축과 무관한 page-local 값)를 전환 뒤 축의
+     * 산출점에 넘긴다.
+     *
+     * 앵커 해상과 목표점 산식은 [computeInitialTransform] 의 앵커 갈래와 같다(pageId → pageIndex 폴백 →
+     * page 사각형 clamp → 주축 끝 1 px 안쪽 → content px, 목표점 = pivot). 결과는 [constrainTransform] 을
+     * 지난다 — 앵커 지점이 문서 교차축 끝 가까이면 교차축 clamp 가 그 점을 중앙에서 비켜 놓을 수 있다.
+     *
+     * @param document 대상 [Document].
+     * @param anchor 전환 직전 화면 중앙의 [ViewportAnchor].
+     * @param scale 유지할 배율 (`[MIN_SCALE, MAX_SCALE]` 로 자른다).
+     * @param viewportSize viewport pixel 크기 (유효 크기 — 소프트 키보드 반영). width 또는 height <= 0 이면
+     *   [TransformState.IDENTITY].
+     * @param dpi 매체 dpi.
+     * @return 앵커 지점 중앙 + 배율 유지 + clamp 통과한 [TransformState]. 빈 [Document.pages] 이면
+     *   [TransformState.IDENTITY].
+     *
+     * @see computeInitialTransform
+     */
+    fun computeAxisSwitchTransform(
+        document: Document,
+        anchor: ViewportAnchor,
+        scale: Float,
         viewportSize: IntSize,
         dpi: Float
     ): TransformState

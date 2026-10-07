@@ -92,6 +92,12 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
 
     private fun contentAnchorRootY(): Float = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule)
 
+    /**
+     * [panToTop] 이 닿는 offsetY — 주축 하한 `−viewportHeight/2`(문서 위 끝이 화면 세로 중앙, scale 1).
+     * 대형 아래 방향 swipe 의 초과폭은 clamp 가 흡수한다.
+     */
+    private fun panTopOffsetY(viewportRect: Rect): Float = -viewportRect.height / 2f
+
     private fun panToTop(viewportRect: Rect) {
         val touchX = viewportRect.left + PageNavigationGuardHarness.PAGE_WIDTH_PX / 2f
         composeTestRule.onRoot().performTouchInput {
@@ -168,8 +174,9 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
         panToTop(viewportRect)
         val rootYAfterPan = contentAnchorRootY()
         assertWithMessage(
-            "전제 — pan 뒤 offsetY=0(뷰포트 top)이어야 한다(실측=$rootYAfterPan, 기대=${viewportRect.top})"
-        ).that(rootYAfterPan.toDouble()).isWithin(1.0).of(viewportRect.top.toDouble())
+            "전제 — pan 뒤 offsetY=${panTopOffsetY(viewportRect)}(주축 하한 −viewportHeight/2 — 문서 위 끝이 " +
+                "화면 세로 중앙)이어야 한다(실측 rootY=$rootYAfterPan, 기대=${viewportRect.top - panTopOffsetY(viewportRect)})"
+        ).that(rootYAfterPan.toDouble()).isWithin(1.0).of((viewportRect.top - panTopOffsetY(viewportRect)).toDouble())
 
         editorViewModel.undo()
         composeTestRule.waitForIdle()
@@ -179,8 +186,8 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
         val pR = 0.04f * viewportRect.height
         val expectedOffsetY = bandBottomPx - viewportRect.height + pR
         assertWithMessage(
-            "전제(판별력) — 기대 offsetY($expectedOffsetY) 가 1 초과여야 pan 직후(0)와 구분된다"
-        ).that(expectedOffsetY).isGreaterThan(1f)
+            "전제(판별력) — 기대 offsetY($expectedOffsetY) 가 pan 직후(${panTopOffsetY(viewportRect)})보다 1 넘게 커야 구분된다"
+        ).that(expectedOffsetY).isGreaterThan(panTopOffsetY(viewportRect) + 1f)
         val expectedRootY = viewportRect.top - expectedOffsetY
         val actualRootY = contentAnchorRootY()
         assertWithMessage(
@@ -222,7 +229,7 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
         val deltaPx = 300L
         val deltaEmu = deltaPx * PageNavigationGuardHarness.EMU_PER_PX
         assertWithMessage(
-            "전제(판별력) — px(Δ)=${px(deltaEmu)} 가 1 초과여야 pan 직후(0)와 구분된다"
+            "전제(판별력) — px(Δ)=${px(deltaEmu)} 가 1 초과여야 변환 이전 base rect 착지와 구분된다"
         ).that(px(deltaEmu)).isGreaterThan(1f)
 
         editorViewModel.dispatch(
@@ -236,8 +243,9 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
         panToTop(viewportRect)
         val rootYAfterPan = contentAnchorRootY()
         assertWithMessage(
-            "전제 — pan 뒤 offsetY=0(뷰포트 top)이어야 한다(실측=$rootYAfterPan, 기대=${viewportRect.top})"
-        ).that(rootYAfterPan.toDouble()).isWithin(1.0).of(viewportRect.top.toDouble())
+            "전제 — pan 뒤 offsetY=${panTopOffsetY(viewportRect)}(주축 하한 −viewportHeight/2 — 문서 위 끝이 " +
+                "화면 세로 중앙)이어야 한다(실측 rootY=$rootYAfterPan, 기대=${viewportRect.top - panTopOffsetY(viewportRect)})"
+        ).that(rootYAfterPan.toDouble()).isWithin(1.0).of((viewportRect.top - panTopOffsetY(viewportRect)).toDouble())
 
         editorViewModel.undo()
         composeTestRule.waitForIdle()
@@ -247,8 +255,8 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
         val pR = 0.04f * viewportRect.height
         val expectedOffsetY = bandBottomPx - viewportRect.height + pR
         assertWithMessage(
-            "전제(판별력) — 기대 offsetY($expectedOffsetY) 가 1 초과여야 pan 직후(0)와 구분된다"
-        ).that(expectedOffsetY).isGreaterThan(1f)
+            "전제(판별력) — 기대 offsetY($expectedOffsetY) 가 pan 직후(${panTopOffsetY(viewportRect)})보다 1 넘게 커야 구분된다"
+        ).that(expectedOffsetY).isGreaterThan(panTopOffsetY(viewportRect) + 1f)
         val expectedRootY = viewportRect.top - expectedOffsetY
         val actualRootY = contentAnchorRootY()
         assertWithMessage(
@@ -310,8 +318,9 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
         panToTop(viewportRect)
         val rootYAfterPan = contentAnchorRootY()
         assertWithMessage(
-            "전제 — pan 뒤 offsetY=0(뷰포트 top)이어야 한다(실측=$rootYAfterPan, 기대=${viewportRect.top})"
-        ).that(rootYAfterPan.toDouble()).isWithin(1.0).of(viewportRect.top.toDouble())
+            "전제 — pan 뒤 offsetY=${panTopOffsetY(viewportRect)}(주축 하한 −viewportHeight/2 — 문서 위 끝이 " +
+                "화면 세로 중앙)이어야 한다(실측 rootY=$rootYAfterPan, 기대=${viewportRect.top - panTopOffsetY(viewportRect)})"
+        ).that(rootYAfterPan.toDouble()).isWithin(1.0).of((viewportRect.top - panTopOffsetY(viewportRect)).toDouble())
 
         editorViewModel.undo()
         composeTestRule.waitForIdle()
@@ -328,8 +337,8 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
         val pR = 0.04f * viewportRect.height
         val expectedOffsetY = pageTop + px(caret.rect.bottom) - viewportRect.height + pR
         assertWithMessage(
-            "전제(판별력) — 기대 offsetY($expectedOffsetY) 가 1 초과여야 pan 직후(0)와 구분된다"
-        ).that(expectedOffsetY).isGreaterThan(1f)
+            "전제(판별력) — 기대 offsetY($expectedOffsetY) 가 pan 직후(${panTopOffsetY(viewportRect)})보다 1 넘게 커야 구분된다"
+        ).that(expectedOffsetY).isGreaterThan(panTopOffsetY(viewportRect) + 1f)
         val expectedRootY = viewportRect.top - expectedOffsetY
         val actualRootY = contentAnchorRootY()
         assertWithMessage(
@@ -472,12 +481,15 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
         panToTop(viewportRect)
         val rootYAfterPan = contentAnchorRootY()
         assertWithMessage(
-            "전제 — pan 뒤 offsetY=0(뷰포트 top)이어야 한다(실측=$rootYAfterPan, 기대=${viewportRect.top})"
-        ).that(rootYAfterPan.toDouble()).isWithin(1.0).of(viewportRect.top.toDouble())
+            "전제 — pan 뒤 offsetY=${panTopOffsetY(viewportRect)}(주축 하한 −viewportHeight/2 — 문서 위 끝이 " +
+                "화면 세로 중앙)이어야 한다(실측 rootY=$rootYAfterPan, 기대=${viewportRect.top - panTopOffsetY(viewportRect)})"
+        ).that(rootYAfterPan.toDouble()).isWithin(1.0).of((viewportRect.top - panTopOffsetY(viewportRect)).toDouble())
+        // pan 직후 가시 content 세로 구간 = [offsetY, offsetY + V] = [−V/2, V/2], 여백 밴드 하변 =
+        //   −V/2 + V − 0.04·V = 0.46·V.
         assertWithMessage(
             "전제 — pre-fix 자리(page1, bottomPx=$bottomPx)가 여백 밴드 안이어야 write 억제의 " +
-                "근거가 성립한다(상한=${0.96f * viewportRect.height})"
-        ).that(bottomPx.toFloat()).isAtMost(0.96f * viewportRect.height)
+                "근거가 성립한다(상한=${0.46f * viewportRect.height})"
+        ).that(bottomPx.toFloat()).isAtMost(0.46f * viewportRect.height)
 
         editorViewModel.undo()
         composeTestRule.waitForIdle()
@@ -487,8 +499,8 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
         val pR = 0.04f * viewportRect.height
         val expectedOffsetY = bandBottomPx - viewportRect.height + pR
         assertWithMessage(
-            "전제(판별력) — 기대 offsetY($expectedOffsetY) 가 1 초과여야 pan 직후(0)와 구분된다"
-        ).that(expectedOffsetY).isGreaterThan(1f)
+            "전제(판별력) — 기대 offsetY($expectedOffsetY) 가 pan 직후(${panTopOffsetY(viewportRect)})보다 1 넘게 커야 구분된다"
+        ).that(expectedOffsetY).isGreaterThan(panTopOffsetY(viewportRect) + 1f)
         val expectedRootY = viewportRect.top - expectedOffsetY
         val actualRootY = contentAnchorRootY()
         assertWithMessage(
@@ -545,8 +557,9 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
         panToTop(viewportRect)
         val rootYAfterPan = contentAnchorRootY()
         assertWithMessage(
-            "전제 — pan 뒤 offsetY=0(뷰포트 top)이어야 한다(실측=$rootYAfterPan, 기대=${viewportRect.top})"
-        ).that(rootYAfterPan.toDouble()).isWithin(1.0).of(viewportRect.top.toDouble())
+            "전제 — pan 뒤 offsetY=${panTopOffsetY(viewportRect)}(주축 하한 −viewportHeight/2 — 문서 위 끝이 " +
+                "화면 세로 중앙)이어야 한다(실측 rootY=$rootYAfterPan, 기대=${viewportRect.top - panTopOffsetY(viewportRect)})"
+        ).that(rootYAfterPan.toDouble()).isWithin(1.0).of((viewportRect.top - panTopOffsetY(viewportRect)).toDouble())
 
         editorViewModel.redo()
         composeTestRule.waitForIdle()
@@ -556,8 +569,8 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
         val pR = 0.04f * viewportRect.height
         val expectedOffsetY = bandBottomPx - viewportRect.height + pR
         assertWithMessage(
-            "전제(판별력) — 기대 offsetY($expectedOffsetY) 가 1 초과여야 pan 직후(0)와 구분된다"
-        ).that(expectedOffsetY).isGreaterThan(1f)
+            "전제(판별력) — 기대 offsetY($expectedOffsetY) 가 pan 직후(${panTopOffsetY(viewportRect)})보다 1 넘게 커야 구분된다"
+        ).that(expectedOffsetY).isGreaterThan(panTopOffsetY(viewportRect) + 1f)
         val expectedRootY = viewportRect.top - expectedOffsetY
         val actualRootY = contentAnchorRootY()
         assertWithMessage(
@@ -716,8 +729,8 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
         val pR = 0.04f * viewportRect.height
         val expectedOffsetY = pageTop + px(caret.rect.bottom) - viewportRect.height + pR
         assertWithMessage(
-            "전제(판별력) — 기대 offsetY($expectedOffsetY) 가 1 초과여야 pan 직후(0)와 구분된다"
-        ).that(expectedOffsetY).isGreaterThan(1f)
+            "전제(판별력) — 기대 offsetY($expectedOffsetY) 가 pan 직후(${panTopOffsetY(viewportRect)})보다 1 넘게 커야 구분된다"
+        ).that(expectedOffsetY).isGreaterThan(panTopOffsetY(viewportRect) + 1f)
         val expectedRootY = viewportRect.top - expectedOffsetY
         val actualRootY = contentAnchorRootY()
         assertWithMessage(

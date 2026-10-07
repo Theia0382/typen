@@ -1325,16 +1325,16 @@ class TransformStateTest : BaseTest() {
     }
 
     // ========================================================================
-    // bringBandIntoViewOffsetY Tests (DOCUNOTE-252) — 리터럴 E1~E5 는 Planning §2.2
+    // bringRectIntoViewOffset 세로 성분 Tests (DOCUNOTE-252) — 리터럴 E1~E5 는 Planning §2.2
     // ========================================================================
 
     @Test
-    fun `bringBandIntoViewOffsetY returns null when band fully inside visible area (E5)`() {
+    fun `bringRectIntoViewOffset 세로 성분 returns null when band fully inside visible area (E5)`() {
         // Given — s=1, viewportH=1216, Py=608, offsetY=0 → visible [0, 1216], 밴드 [900, 920] 완전 포함
         val state = TransformState(scale = 1f, offsetX = 0f, offsetY = 0f)
 
         // When
-        val result = state.bringBandIntoViewOffsetY(
+        val result = state.bandY(
             bandTopPx = 900f, bandBottomPx = 920f,
             viewportWidthPx = 2000f, viewportHeightPx = 1216f,
             transformOriginX = 1000f, transformOriginY = 608f,
@@ -1346,12 +1346,12 @@ class TransformStateTest : BaseTest() {
     }
 
     @Test
-    fun `bringBandIntoViewOffsetY returns null when band top touches visible top exactly (boundary contact)`() {
+    fun `bringRectIntoViewOffset 세로 성분 returns null when band top touches visible top exactly (boundary contact)`() {
         // Given — visible top == 0 (scale 1, offsetY 0), 밴드 top 이 정확히 접촉
         val state = TransformState(scale = 1f, offsetX = 0f, offsetY = 0f)
 
         // When
-        val result = state.bringBandIntoViewOffsetY(
+        val result = state.bandY(
             bandTopPx = 0f, bandBottomPx = 500f,
             viewportWidthPx = 2000f, viewportHeightPx = 1216f,
             transformOriginX = 1000f, transformOriginY = 608f,
@@ -1363,12 +1363,12 @@ class TransformStateTest : BaseTest() {
     }
 
     @Test
-    fun `bringBandIntoViewOffsetY returns null when band bottom touches visible bottom exactly (boundary contact)`() {
+    fun `bringRectIntoViewOffset 세로 성분 returns null when band bottom touches visible bottom exactly (boundary contact)`() {
         // Given — visible bottom == 1216 (scale 1, offsetY 0), 밴드 bottom 이 정확히 접촉
         val state = TransformState(scale = 1f, offsetX = 0f, offsetY = 0f)
 
         // When
-        val result = state.bringBandIntoViewOffsetY(
+        val result = state.bandY(
             bandTopPx = 700f, bandBottomPx = 1216f,
             viewportWidthPx = 2000f, viewportHeightPx = 1216f,
             transformOriginX = 1000f, transformOriginY = 608f,
@@ -1380,12 +1380,12 @@ class TransformStateTest : BaseTest() {
     }
 
     @Test
-    fun `bringBandIntoViewOffsetY aligns band top to visible top when evicted upward at scale 1 (E1)`() {
+    fun `bringRectIntoViewOffset 세로 성분 aligns band top to visible top when evicted upward at scale 1 (E1)`() {
         // Given — s=1, viewportH=1216, Py=608, offsetY=1484 → visible [1484, 2700], 밴드 [900, 920] 위로 이탈
         val state = TransformState(scale = 1f, offsetX = 0f, offsetY = 1484f)
 
         // When
-        val result = state.bringBandIntoViewOffsetY(
+        val result = state.bandY(
             bandTopPx = 900f, bandBottomPx = 920f,
             viewportWidthPx = 2000f, viewportHeightPx = 1216f,
             transformOriginX = 1000f, transformOriginY = 608f,
@@ -1398,12 +1398,12 @@ class TransformStateTest : BaseTest() {
     }
 
     @Test
-    fun `bringBandIntoViewOffsetY aligns band top to visible top when evicted upward at scale 2 (E4)`() {
+    fun `bringRectIntoViewOffset 세로 성분 aligns band top to visible top when evicted upward at scale 2 (E4)`() {
         // Given — s=2, viewportH=1000, Py=500, offsetY=0 → visible [250, 750], 밴드 [100, 120] 위로 이탈
         val state = TransformState(scale = 2f, offsetX = 0f, offsetY = 0f)
 
         // When
-        val result = state.bringBandIntoViewOffsetY(
+        val result = state.bandY(
             bandTopPx = 100f, bandBottomPx = 120f,
             viewportWidthPx = 2000f, viewportHeightPx = 1000f,
             transformOriginX = 1000f, transformOriginY = 500f,
@@ -1416,12 +1416,12 @@ class TransformStateTest : BaseTest() {
     }
 
     @Test
-    fun `bringBandIntoViewOffsetY aligns band bottom to visible bottom when evicted downward at scale 2 (E2)`() {
+    fun `bringRectIntoViewOffset 세로 성분 aligns band bottom to visible bottom when evicted downward at scale 2 (E2)`() {
         // Given — s=2, viewportH=1000, Py=500, offsetY=0 → visible [250, 750], 밴드 [800, 820] 아래로 이탈
         val state = TransformState(scale = 2f, offsetX = 0f, offsetY = 0f)
 
         // When
-        val result = state.bringBandIntoViewOffsetY(
+        val result = state.bandY(
             bandTopPx = 800f, bandBottomPx = 820f,
             viewportWidthPx = 2000f, viewportHeightPx = 1000f,
             transformOriginX = 1000f, transformOriginY = 500f,
@@ -1434,12 +1434,12 @@ class TransformStateTest : BaseTest() {
     }
 
     @Test
-    fun `bringBandIntoViewOffsetY aligns band bottom to visible bottom when evicted downward at scale 0_5 (E3)`() {
+    fun `bringRectIntoViewOffset 세로 성분 aligns band bottom to visible bottom when evicted downward at scale 0_5 (E3)`() {
         // Given — s=0.5, viewportH=1000, Py=500, offsetY=0 → visible [-500, 1500], 밴드 [1600, 1620] 아래로 이탈
         val state = TransformState(scale = 0.5f, offsetX = 0f, offsetY = 0f)
 
         // When
-        val result = state.bringBandIntoViewOffsetY(
+        val result = state.bandY(
             bandTopPx = 1600f, bandBottomPx = 1620f,
             viewportWidthPx = 2000f, viewportHeightPx = 1000f,
             transformOriginX = 1000f, transformOriginY = 500f,
@@ -1452,13 +1452,13 @@ class TransformStateTest : BaseTest() {
     }
 
     @Test
-    fun `bringBandIntoViewOffsetY prefers top alignment when band exceeds visible height on both edges (viewportH 1000, Py 500, scale 4)`() {
+    fun `bringRectIntoViewOffset 세로 성분 prefers top alignment when band exceeds visible height on both edges (viewportH 1000, Py 500, scale 4)`() {
         // Given — s=4, viewportH=1000, Py=500, offsetY=0 → visibleH=250, visible [375, 625]
         //   밴드 [350, 650] (높이 300 > 가시 높이 250) 은 위·아래 모두 이탈 — top 정렬 우선
         val state = TransformState(scale = 4f, offsetX = 0f, offsetY = 0f)
 
         // When
-        val result = state.bringBandIntoViewOffsetY(
+        val result = state.bandY(
             bandTopPx = 350f, bandBottomPx = 650f,
             viewportWidthPx = 2000f, viewportHeightPx = 1000f,
             transformOriginX = 1000f, transformOriginY = 500f,
@@ -1471,19 +1471,19 @@ class TransformStateTest : BaseTest() {
     }
 
     @Test
-    fun `bringBandIntoViewOffsetY result is independent of starting offsetY (top eviction, scale 1)`() {
+    fun `bringRectIntoViewOffset 세로 성분 result is independent of starting offsetY (top eviction, scale 1)`() {
         // Given — 같은 밴드 [900, 920], 서로 다른 출발 offsetY(둘 다 위로 이탈) → 동일 결과
         val nearState = TransformState(scale = 1f, offsetX = 0f, offsetY = 1484f)
         val farState = TransformState(scale = 1f, offsetX = 0f, offsetY = 3000f)
 
         // When
-        val nearResult = nearState.bringBandIntoViewOffsetY(
+        val nearResult = nearState.bandY(
             bandTopPx = 900f, bandBottomPx = 920f,
             viewportWidthPx = 2000f, viewportHeightPx = 1216f,
             transformOriginX = 1000f, transformOriginY = 608f,
             verticalPaddingFactor = 0f
         )
-        val farResult = farState.bringBandIntoViewOffsetY(
+        val farResult = farState.bandY(
             bandTopPx = 900f, bandBottomPx = 920f,
             viewportWidthPx = 2000f, viewportHeightPx = 1216f,
             transformOriginX = 1000f, transformOriginY = 608f,
@@ -1498,13 +1498,13 @@ class TransformStateTest : BaseTest() {
     }
 
     @Test
-    fun `bringBandIntoViewOffsetY with transformOriginY zero (pivot-naive) makes visibleTop equal offsetY directly`() {
+    fun `bringRectIntoViewOffset 세로 성분 with transformOriginY zero (pivot-naive) makes visibleTop equal offsetY directly`() {
         // Given — transformOriginY=0f ⇒ pivot 항 (1-scale) 소거, visibleTop == offsetY (center-pivot 미적용)
         //   scale=2, offsetY=300 → visibleTop=300, band [100,120] 이 위로 이탈
         val state = TransformState(scale = 2f, offsetX = 0f, offsetY = 300f)
 
         // When
-        val result = state.bringBandIntoViewOffsetY(
+        val result = state.bandY(
             bandTopPx = 100f, bandBottomPx = 120f,
             viewportWidthPx = 2000f, viewportHeightPx = 1000f,
             transformOriginX = 0f, transformOriginY = 0f,
@@ -1517,19 +1517,19 @@ class TransformStateTest : BaseTest() {
     }
 
     @Test
-    fun `bringBandIntoViewOffsetY result is unaffected by viewportWidthPx (E1 조합 재사용, 가로 폭 2배)`() {
+    fun `bringRectIntoViewOffset 세로 성분 result is unaffected by viewportWidthPx (E1 조합 재사용, 가로 폭 2배)`() {
         // Given — 동일 밴드·동일 세로 인자(E1)에서 viewportWidthPx 만 2000 → 4000 으로 바꾼다
         //   visibleSize(width, height).second = height/scale 이라 가로 폭은 세로 결과에 관여하지 않는다
         val state = TransformState(scale = 1f, offsetX = 0f, offsetY = 1484f)
 
         // When
-        val resultNarrow = state.bringBandIntoViewOffsetY(
+        val resultNarrow = state.bandY(
             bandTopPx = 900f, bandBottomPx = 920f,
             viewportWidthPx = 2000f, viewportHeightPx = 1216f,
             transformOriginX = 1000f, transformOriginY = 608f,
             verticalPaddingFactor = 0f
         )
-        val resultWide = state.bringBandIntoViewOffsetY(
+        val resultWide = state.bandY(
             bandTopPx = 900f, bandBottomPx = 920f,
             viewportWidthPx = 4000f, viewportHeightPx = 1216f,
             transformOriginX = 1000f, transformOriginY = 608f,
@@ -1544,7 +1544,7 @@ class TransformStateTest : BaseTest() {
     }
 
     // ========================================================================
-    // bringBandIntoViewOffsetY 여백 밴드 Tests (DOCUNOTE-252 Iter02, D6/D9) — 리터럴 P1~P12 는 Planning §2.7.1
+    // bringRectIntoViewOffset 세로 성분 여백 밴드 Tests (DOCUNOTE-252 Iter02, D6/D9) — 리터럴 P1~P12 는 Planning §2.7.1
     // ========================================================================
 
     @Test
@@ -1556,12 +1556,12 @@ class TransformStateTest : BaseTest() {
         val state = TransformState(scale = 1f, offsetX = 0f, offsetY = 1484f)
 
         // When — 기본 인자 생략 호출 vs verticalPaddingFactor = 0.04f 명시 호출
-        val defaultArgResult = state.bringBandIntoViewOffsetY(
+        val defaultArgResult = state.bandY(
             bandTopPx = 900f, bandBottomPx = 920f,
             viewportWidthPx = 2000f, viewportHeightPx = 1216f,
             transformOriginX = 1000f, transformOriginY = 608f
         )
-        val explicitResult = state.bringBandIntoViewOffsetY(
+        val explicitResult = state.bandY(
             bandTopPx = 900f, bandBottomPx = 920f,
             viewportWidthPx = 2000f, viewportHeightPx = 1216f,
             transformOriginX = 1000f, transformOriginY = 608f,
@@ -1582,7 +1582,7 @@ class TransformStateTest : BaseTest() {
         val state = TransformState(scale = 1f, offsetX = 0f, offsetY = 0f)
 
         // When
-        val result = state.bringBandIntoViewOffsetY(
+        val result = state.bandY(
             bandTopPx = 1160f, bandBottomPx = 1180f,
             viewportWidthPx = 2000f, viewportHeightPx = 1216f,
             transformOriginX = 1000f, transformOriginY = 608f
@@ -1601,7 +1601,7 @@ class TransformStateTest : BaseTest() {
         val state = TransformState(scale = 1f, offsetX = 0f, offsetY = 0f)
 
         // When
-        val result = state.bringBandIntoViewOffsetY(
+        val result = state.bandY(
             bandTopPx = 48f, bandBottomPx = 68f,
             viewportWidthPx = 2000f, viewportHeightPx = 1216f,
             transformOriginX = 1000f, transformOriginY = 608f
@@ -1618,7 +1618,7 @@ class TransformStateTest : BaseTest() {
         val state = TransformState(scale = 1f, offsetX = 0f, offsetY = 0f)
 
         // When
-        val result = state.bringBandIntoViewOffsetY(
+        val result = state.bandY(
             bandTopPx = 900f, bandBottomPx = 920f,
             viewportWidthPx = 2000f, viewportHeightPx = 1216f,
             transformOriginX = 1000f, transformOriginY = 608f
@@ -1635,7 +1635,7 @@ class TransformStateTest : BaseTest() {
         val state = TransformState(scale = 1f, offsetX = 0f, offsetY = 1484f)
 
         // When
-        val result = state.bringBandIntoViewOffsetY(
+        val result = state.bandY(
             bandTopPx = 900f, bandBottomPx = 920f,
             viewportWidthPx = 2000f, viewportHeightPx = 1216f,
             transformOriginX = 1000f, transformOriginY = 608f
@@ -1653,7 +1653,7 @@ class TransformStateTest : BaseTest() {
         val state = TransformState(scale = 2f, offsetX = 0f, offsetY = 0f)
 
         // When
-        val result = state.bringBandIntoViewOffsetY(
+        val result = state.bandY(
             bandTopPx = 100f, bandBottomPx = 120f,
             viewportWidthPx = 2000f, viewportHeightPx = 1000f,
             transformOriginX = 1000f, transformOriginY = 500f
@@ -1671,7 +1671,7 @@ class TransformStateTest : BaseTest() {
         val state = TransformState(scale = 2f, offsetX = 0f, offsetY = 0f)
 
         // When
-        val result = state.bringBandIntoViewOffsetY(
+        val result = state.bandY(
             bandTopPx = 800f, bandBottomPx = 820f,
             viewportWidthPx = 2000f, viewportHeightPx = 1000f,
             transformOriginX = 1000f, transformOriginY = 500f
@@ -1689,7 +1689,7 @@ class TransformStateTest : BaseTest() {
         val state = TransformState(scale = 0.5f, offsetX = 0f, offsetY = 0f)
 
         // When
-        val result = state.bringBandIntoViewOffsetY(
+        val result = state.bandY(
             bandTopPx = 1600f, bandBottomPx = 1620f,
             viewportWidthPx = 2000f, viewportHeightPx = 1000f,
             transformOriginX = 1000f, transformOriginY = 500f
@@ -1707,7 +1707,7 @@ class TransformStateTest : BaseTest() {
         val state = TransformState(scale = 4f, offsetX = 0f, offsetY = 0f)
 
         // When
-        val result = state.bringBandIntoViewOffsetY(
+        val result = state.bandY(
             bandTopPx = 350f, bandBottomPx = 650f,
             viewportWidthPx = 2000f, viewportHeightPx = 1000f,
             transformOriginX = 1000f, transformOriginY = 500f
@@ -1725,7 +1725,7 @@ class TransformStateTest : BaseTest() {
         val state = TransformState(scale = 2f, offsetX = 0f, offsetY = 300f)
 
         // When
-        val result = state.bringBandIntoViewOffsetY(
+        val result = state.bandY(
             bandTopPx = 100f, bandBottomPx = 120f,
             viewportWidthPx = 2000f, viewportHeightPx = 1000f,
             transformOriginX = 0f, transformOriginY = 0f
@@ -1743,7 +1743,7 @@ class TransformStateTest : BaseTest() {
         val state = TransformState(scale = 0.5f, offsetX = 0f, offsetY = 200f)
 
         // When
-        val result = state.bringBandIntoViewOffsetY(
+        val result = state.bandY(
             bandTopPx = 1600f, bandBottomPx = 1620f,
             viewportWidthPx = 2000f, viewportHeightPx = 1000f,
             transformOriginX = 1000f, transformOriginY = 500f
@@ -1760,7 +1760,7 @@ class TransformStateTest : BaseTest() {
 
         // When & Then
         assertThrows(IllegalArgumentException::class.java) {
-            state.bringBandIntoViewOffsetY(
+            state.bandY(
                 bandTopPx = 900f, bandBottomPx = 920f,
                 viewportWidthPx = 2000f, viewportHeightPx = 1216f,
                 transformOriginX = 1000f, transformOriginY = 608f,
@@ -1768,7 +1768,7 @@ class TransformStateTest : BaseTest() {
             )
         }
         assertThrows(IllegalArgumentException::class.java) {
-            state.bringBandIntoViewOffsetY(
+            state.bandY(
                 bandTopPx = 900f, bandBottomPx = 920f,
                 viewportWidthPx = 2000f, viewportHeightPx = 1216f,
                 transformOriginX = 1000f, transformOriginY = 608f,
@@ -1834,4 +1834,29 @@ class TransformStateTest : BaseTest() {
         // Then
         assertEquals(state1.hashCode(), state2.hashCode())
     }
+
+    /**
+     * 세로 정렬 단언용 — [TransformState.bringRectIntoViewOffset] 의 세로 성분. 가로 구간은 offsetX 한
+     * 점(두 축은 독립 산출이라 세로 결과에 영향이 없다).
+     */
+    private fun TransformState.bandY(
+        bandTopPx: Float,
+        bandBottomPx: Float,
+        viewportWidthPx: Float,
+        viewportHeightPx: Float,
+        transformOriginX: Float,
+        transformOriginY: Float,
+        verticalPaddingFactor: Float = TransformState.FOLLOW_EDGE_INSET_FACTOR
+    ): Float? = bringRectIntoViewOffset(
+        rectLeftPx = offsetX,
+        rectTopPx = bandTopPx,
+        rectRightPx = offsetX,
+        rectBottomPx = bandBottomPx,
+        viewportWidthPx = viewportWidthPx,
+        viewportHeightPx = viewportHeightPx,
+        transformOriginX = transformOriginX,
+        transformOriginY = transformOriginY,
+        paddingFactor = verticalPaddingFactor
+    ).second
 }
+

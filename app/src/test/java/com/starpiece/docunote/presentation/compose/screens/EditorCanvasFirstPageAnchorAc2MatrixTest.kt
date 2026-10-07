@@ -99,8 +99,8 @@ import org.robolectric.annotation.Config
  *   viewport) / 페이지 수 (단일 / 멀티) 전 조합에서 production 의 올바른 거동 (가로 단일 컬럼 중앙
  *   정렬) 으로 성립하며, host-frame 회귀 (content 가 좌상단 ≈(−2566·scale, −2269·scale) 로 변위) 시
  *   페이지 X 범위가 통째로 음수로 빠져 viewport 중심 X 가 범위 밖으로 나가 FAIL 한다. 세로축은 production
- *   이 스크롤 상태 (top-pinned / centered / scrolled) 에 따라 첫 페이지를 정당하게 다른 위치에 두므로
- *   (예: 멀티페이지 MIN 은 첫 페이지가 상단), 세로 중심 가드 대신 ∩>0 (비-소실) 로 봉인한다. zoom 으로
+ *   이 스크롤 상태 (진입 중앙 배치 / zoom pivot 이동 / pan) 에 따라 첫 페이지를 정당하게 다른 위치에
+ *   두므로, 세로 중심 가드 대신 ∩>0 (비-소실) 로 봉인한다. zoom 으로
  *   페이지 일부가 viewport 밖으로 나가는 정상 동작은 허용 (진입 ±ε 보다 약한 중간 게이트, AC2 원문 정합).
  *
  * # 환경
@@ -291,7 +291,7 @@ class EditorCanvasFirstPageAnchorAc2MatrixTest : BaseTest() {
         // 조건 2 — 방향성 봉인: viewport 중심 X 가 첫 페이지 rect 의 X 범위 안 (가로 중앙 정합).
         //   페이지가 좌상단 코너로 "더 박히면" 페이지 X 범위가 통째로 음수로 빠져 viewport 중심 X 가
         //   범위 밖으로 나가 FAIL. 세로축은 production 의 스크롤 상태에 따라 첫 페이지 위치가 정당하게
-        //   달라지므로 (top-pinned / centered / scrolled) ∩>0 (비-소실) 로 봉인한다.
+        //   달라지므로 (진입 중앙 배치 / zoom pivot 이동 / pan) ∩>0 (비-소실) 로 봉인한다.
         val viewportCenterX = (vpLeft + vpRight) / 2f
         val viewportCenterXInPage = viewportCenterX in pageLeft..pageRight
 

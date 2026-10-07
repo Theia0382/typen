@@ -330,8 +330,10 @@ class ViewportManagerPageFlowAxisTest : BaseTest() {
     // ==============================
 
     /**
-     * 좌우 A4 세로 3장(content 6300 × 2970), scale 1: 주축 X 는 [0, 6300 − 2000 = 4300], 교차축 Y 는
-     * [0, 2970 − 1500 = 1470] — 큰 요청 (99999, 99999) 은 (4300, 1470) 으로 접힌다.
+     * 좌우 A4 세로 3장(content 6300 × 2970), viewport 2000×1500, scale 1: 주축 X 는 화면 중앙이 문서
+     * 안인 [−Px, C − Px] = [−1000, 6300 − 1000 = 5300], 교차축 Y 는 여유 m = 0.04·1500 = 60 으로
+     * 2970 + 2·60 > 1500 이라 pan 경계 [750·0 − 60, 2970 − (1500 − 750·0) + 60] = [−60, 1530] —
+     * 큰 요청 (99999, 99999) 은 (5300, 1530) 으로 접힌다.
      */
     @Test
     fun horizontal_constrainTransform_mapsRulesToRoles() {
@@ -344,13 +346,13 @@ class ViewportManagerPageFlowAxisTest : BaseTest() {
             dpi
         )
 
-        assertThat(clamped.offsetX).isWithin(TOL).of(4300f)
-        assertThat(clamped.offsetY).isWithin(TOL).of(1470f)
+        assertThat(clamped.offsetX).isWithin(TOL).of(5300f)
+        assertThat(clamped.offsetY).isWithin(TOL).of(1530f)
     }
 
     /**
      * 좌우 교차축(Y) 중심축 보존 — 최대 높이가 2100 → 2970 으로 바뀐 확대 상태(scale 1)에서 offsetY 에
-     * (2970 − 2100)/2 = 435 를 더한 뒤 clamp: 요청 offsetY 100 → 535(교차축 밴드 [0, 1470] 안).
+     * (2970 − 2100)/2 = 435 를 더한 뒤 clamp: 요청 offsetY 100 → 535(교차축 밴드 [−60, 1530] 안).
      * offsetX 는 그대로 500.
      */
     @Test

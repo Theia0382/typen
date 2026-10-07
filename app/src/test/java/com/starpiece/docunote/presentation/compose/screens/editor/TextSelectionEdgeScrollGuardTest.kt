@@ -484,9 +484,9 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
     }
 
     /**
-     * 문서 끝 clamp — pan 이 `maxOffsetY`(cumulativeContentHeightPx − viewportHeightPx = 3000 −
-     * 1200 = 1800, [ViewportManagerImpl.constrainTransform] 의 scale=1 clamp 산식, 이 파일이
-     * 재유도하지 않고 클래스 문서 높이·뷰포트 높이의 뺄셈으로 직접 계산한 값)에 도달하면
+     * 문서 끝 clamp — pan 이 `maxOffsetY`(주축 상한 cumulativeContentHeightPx − viewportHeightPx/2 =
+     * 3000 − 600 = 2400 — 화면 세로 중앙이 문서 끝, [ViewportManagerImpl.constrainTransform] 의
+     * 주축 clamp 산식, 이 파일이 재유도하지 않고 클래스 문서 높이·뷰포트 높이로 직접 계산한 값)에 도달하면
      * 그 값에 고정되고, 그 뒤 tick 은 `onViewportTransform` 을 추가 호출하지 않는다
      * (`applyViewportAction(skipIfUnchanged = true)`).
      */
@@ -505,11 +505,12 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
         composeTestRule.waitForIdle()
 
         composeTestRule.mainClock.autoAdvance = false
-        // 200 회 tick(1600ms) — 10px/tick 무제한 누적이면 2000px, maxOffsetY(1800) 를 넘겨 확실히 clamp.
-        composeTestRule.mainClock.advanceTimeBy(1_600L)
+        // 300 회 tick(2400ms) — 10px/tick 무제한 누적이면 출발 offsetY 0 에서 3000px, maxOffsetY(2400)
+        //   를 넘겨 확실히 clamp.
+        composeTestRule.mainClock.advanceTimeBy(2_400L)
         composeTestRule.waitForIdle()
 
-        val maxOffsetY = 3000f - 1200f
+        val maxOffsetY = 3000f - 1200f / 2f
         assertWithMessage("clamp 도달 뒤 offsetY 가 maxOffsetY(${maxOffsetY}) 여야 한다 — 실측=${probe.state.offsetY}")
             .that(probe.state.offsetY.toDouble()).isWithin(0.01).of(maxOffsetY.toDouble())
         val callsAtClamp = probe.callCount

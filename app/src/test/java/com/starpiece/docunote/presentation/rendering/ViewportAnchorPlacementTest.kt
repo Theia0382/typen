@@ -107,7 +107,11 @@ class ViewportAnchorPlacementTest : BaseTest() {
         assertThat(result.offsetY).isWithin(PX_TOLERANCE).of(7133.420822f)
     }
 
-    /** 앵커 point 가 페이지 높이를 넘으면 그 페이지 사각형으로 clamp 된다. */
+    /**
+     * 앵커 point 가 페이지 높이를 넘으면 그 페이지 사각형으로 clamp 되고, 세로(주축) 성분은 다시
+     * page 높이에서 content 1 px(5,715 EMU @160dpi) 안쪽까지로 잘린다 — 끝 변의 점이 다음 page
+     * 원점과 겹치지 않게 한다.
+     */
     @Test
     fun `computeInitialTransform clamps anchor point exceeding page height`() {
         val document = buildF5Document()
@@ -121,12 +125,18 @@ class ViewportAnchorPlacementTest : BaseTest() {
 
         assertThat(result.scale).isWithin(SCALE_TOLERANCE).of(0.688451f)
         assertThat(result.offsetX).isWithin(PX_TOLERANCE).of(-338.582677f)
-        assertThat(result.offsetY).isWithin(PX_TOLERANCE).of(4912.598425f)
+        // y = min(10,692,000, 10,692,000 − 5,715) = 10,686,285 EMU = 1869.866142 px,
+        // content y = page2 원점 3741.732283 + 1869.866142 = 5611.598425,
+        // offsetY = 5611.598425 − Py 700 = 4911.598425 (주축 밴드 [−700, 9354.330709 − 700] 안).
+        assertThat(result.offsetY).isWithin(PX_TOLERANCE).of(4911.598425f)
     }
 
-    /** 마지막 페이지 하단 근처 앵커는 clamp 밴드 하단(bottom-pin)으로 수렴한다. */
+    /**
+     * 마지막 페이지 하단 근처 앵커도 화면 세로 중앙에 그대로 놓인다 — 주축 clamp 밴드
+     * `[−Py, C − Py]` 는 화면 중앙이 문서 안이기만 하면 되므로 문서 끝 근처 앵커를 끌어올리지 않는다.
+     */
     @Test
-    fun `computeInitialTransform bottom-pins anchor near last page end`() {
+    fun `computeInitialTransform centers anchor near last page end without clamp`() {
         val document = buildF5Document()
         val anchor = ViewportAnchor(
             pageId = document.pages[4].id,
@@ -138,7 +148,10 @@ class ViewportAnchorPlacementTest : BaseTest() {
 
         assertThat(result.scale).isWithin(SCALE_TOLERANCE).of(0.688451f)
         assertThat(result.offsetX).isWithin(PX_TOLERANCE).of(-338.582677f)
-        assertThat(result.offsetY).isWithin(PX_TOLERANCE).of(7637.555632f)
+        // content y = page4 원점 4·1870.866142 = 7483.464567 + 10,000,000/5,715 = 1749.781277
+        //   → 9233.245844, offsetY = 9233.245844 − Py 700 = 8533.245844
+        //   (주축 상한 C − Py = 9354.330709 − 700 = 8654.330709 아래 — clamp 미개입).
+        assertThat(result.offsetY).isWithin(PX_TOLERANCE).of(8533.245844f)
     }
 
     /**
@@ -154,7 +167,9 @@ class ViewportAnchorPlacementTest : BaseTest() {
 
         assertThat(result.scale).isWithin(SCALE_TOLERANCE).of(0.688451f)
         assertThat(result.offsetX).isWithin(PX_TOLERANCE).of(-338.582677f)
-        assertThat(result.offsetY).isWithin(PX_TOLERANCE).of(316.775071f)
+        // fit 상자 중앙 offsetY = (1870.866142 − 1400)/2 = 235.433071 — 주축 밴드
+        // [−700, 8654.330709] 안이라 clamp 미개입(첫 페이지가 세로 가운데).
+        assertThat(result.offsetY).isWithin(PX_TOLERANCE).of(235.433071f)
     }
 
     /** 문서 최대 폭이 viewport 대비 매우 넓어 fit scale 이 하한(0.25)에 걸리는 경우, 가로 앵커가 살아남는다. */
