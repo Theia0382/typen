@@ -908,7 +908,7 @@ JSON 예시 (사각형):
 
 #### 6.6.4 ImageElement [계약]
 
-이미지 element. 이미지 바이너리는 `media/` 파트로 분리되며, 모델은 `referenceKey` 만 보유합니다 (인라인 data 없음). 실 이미지 픽셀 크기는 `referenceKey` 가 가리키는 media 파트에서 디코딩 시점에 결정되며, 모델은 `bounds` (Page-local EMU 시각 크기) 만 보유합니다.
+이미지 element. 이미지 바이너리는 `media/` 파트로 분리되며, wire 의 element 는 참조 문자열 `referenceKey` 만 싣습니다 (인라인 data 없음). 메모리의 모델은 그 자리에 참조 키와 원본 바이트를 함께 가진 미디어 값을 두며, 바이트는 읽을 때 같은 컨테이너의 media 파트에서 붙습니다([Image Spec](/Specs/image/docunote-image-spec) §13). 실 이미지 픽셀 크기는 그 바이트를 디코딩하는 시점에 결정되며, 모델은 `bounds` (Page-local EMU 시각 크기) 만 보유합니다.
 
 ```kotlin
 @Serializable
@@ -917,7 +917,7 @@ class ImageElement(
     override val id: ElementId,
     override val bounds: RectEMU,
     override val zOrder: Int,
-    val referenceKey: String,        // "media/img-{UUID}.{ext}"
+    @SerialName("referenceKey") @Contextual val media: ImageMedia,   // wire: "media/img-{UUID}.{ext}" 문자열
     val mimeType: String,            // "image/png" / "image/jpeg" / "image/webp"
     val transform: ElementTransform = ElementTransform.IDENTITY,
     val style: ImageStyle = ImageStyle.DEFAULT
@@ -1175,7 +1175,7 @@ referenceKey 의 `{ext}`(§7.1)는 이미지를 삽입하는 쪽이 삽입 시�
 | `webp` 를 포함 | `webp` |
 | 그 밖 (`image/png` 포함) | `png` |
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:writeMediaEntries` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:restoreImages` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:generateReferenceKey` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:readBytesAndMetadata`
+코드 대응: `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:writeMediaEntries` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/ImageMediaSerializer.kt:ImageMediaSerializer` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:generateReferenceKey` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:readBytesAndMetadata`
 
 ### 7.3 압축 [목표 설계]
 
@@ -1266,7 +1266,7 @@ reader 는 역직렬화 후 다음 invariant 를 검증해야 합니다 (Domain 
 | **W-7** | `EphemeralPage.flowRange` 의 `(startParaIndex, startCharInPara) <= (endParaIndex, endCharInPara)` 사전적 비교 (Domain I-EP3) | wellformedness 위반 |
 | **W-8** | `EphemeralPage.flowRange` 의 char range 가 부모 `PermanentPage.flow.paragraphs` 안 유효 — `endParaIndex <= flow.paragraphs.size` 이며, `endParaIndex < flow.paragraphs.size` 인 경우 `endCharInPara <= flow.paragraphs[endParaIndex].textLength`, `endParaIndex == flow.paragraphs.size` 인 경우 `endCharInPara == 0`. 동일 패턴 start (Domain I-EP4) | wellformedness 위반 |
 | **W-9** | 자식 EphemeralPage 들의 `flowRange` 가 char-level 순서대로 정렬, 겹침 없음, gap 없음 — 인접 EphemeralPage 의 `(endParaIndex, endCharInPara)` == 다음 EphemeralPage 의 `(startParaIndex, startCharInPara)` (Domain I-PP4) | wellformedness 위반 |
-| **W-10** | 모든 `ImageElement.referenceKey` 마다 그 이름의 ZIP entry 가 존재 — 참조에서 entry 로 가는 방향만 검사하며, 어느 `ImageElement` 도 참조하지 않는 `media/*` entry 는 허용한다(바이트 등록도 하지 않는다) | 누락 시 손상 (`CorruptedContainerException`) |
+| **W-10** | 모든 `ImageElement.referenceKey` 마다 그 이름의 ZIP entry 가 존재 — 참조에서 entry 로 가는 방향만 검사하며, 어느 `ImageElement` 도 참조하지 않는 `media/*` entry 는 허용한다(문서에 실리지도 않는다) | 누락 시 손상 (`CorruptedContainerException`) |
 | **W-11** | manifest.parts 의 `required = true` entry 가 ZIP 에 존재 + SHA-256 일치 | 손상 |
 | **W-12** | 각 Paragraph 인스턴스가 정확히 하나의 TextFlow 의 `paragraphs` 에만 등장 — 객체 동일성 (IdentityHashMap 기반) (Domain I-TF4) | wellformedness 위반 |
 | **W-13** | Document 안 모든 `ParagraphId` 유일 (Domain I-D7) | wellformedness 위반 |
@@ -1356,7 +1356,7 @@ writer 는 직렬화 전 Domain Model invariant (§9.1 의 Domain 항목들) 을
 
 | 메서드 | 시그니처 | 역할 |
 |---|---|---|
-| `serialize` | `fun serialize(document: Document, output: OutputStream)` | §3~§8 이 정의하는 wire 형식으로 `Document` 를 직렬화 — §9.2 의 WR-1 ~ WR-4 · WR-6 · WR-7 을 지킨다. WR-5 는 지켜지지 않을 수 있다: 이미지 바이트 조회가 null 인 referenceKey 는 media entry 없이 계속 쓰므로 참조와 entry 가 어긋난 컨테이너가 나오고, reader 가 그 컨테이너를 W-10 으로 거부한다([Storage Spec](/Specs/storage/docunote-storage-spec) §8.2). WR-8 은 형식 보장 항목이 아니다 |
+| `serialize` | `fun serialize(document: Document, output: OutputStream)` | §3~§8 이 정의하는 wire 형식으로 `Document` 를 직렬화 — §9.2 의 WR-1 ~ WR-7 을 지킨다 — WR-5 는 이미지 element 가 자기 원본 바이트를 가지므로 참조 키마다 media entry 가 쓰여 성립하며, 같은 참조 키에 서로 다른 바이트가 실린 문서는 쓰지 않고 실패한다([Storage Spec](/Specs/storage/docunote-storage-spec) §8.2). WR-8 은 형식 보장 항목이 아니다 |
 | `deserialize` | `fun deserialize(input: InputStream): Document` | wire 형식을 역직렬화 + §8.2 겹침 층 관용 정규화 + §9.1 W-1~W-14 wellformedness 전건 검증(`DocumentValidator.validate` 자동 호출) |
 | `deserializeForRecovery` | `fun deserializeForRecovery(input: InputStream): Document` | §9.3 이 규정하는 복구 전용 read 표면 — 컨테이너 구조 검증(W-1·W-10·W-11)과 §8.2 겹침 층 관용 정규화는 수행하고 Domain Model invariant 검증(W-2~W-9, W-12~W-14)만 생략 |
 | `FormatDetector.detect` | `fun detect(filename: String, input: InputStream): DocumentFormat` | §2.4 식별 정책(확장자 우선 / magic bytes 폴백)의 구현 — 생산 호출자는 없다 |

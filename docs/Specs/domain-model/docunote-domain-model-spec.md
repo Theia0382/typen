@@ -442,14 +442,14 @@ class ShapeElement(
 
 #### 3.9.3 ImageElement [계약]
 
-이미지 element. 이미지 바이너리는 `.dnote` media 파트로 분리되며, 모델은 `referenceKey` 만 보유합니다. 실 이미지 픽셀 크기는 media 파트 디코딩 시점에 결정되며, 모델은 `bounds` (Page-local EMU 시각 크기) 만 보유합니다.
+이미지 element. 모델은 참조 키와 원본 바이트를 함께 가진 미디어 값(`media`)을 보유합니다 — 바이트의 수명은 그 element 를 쥔 문서 값의 도달성과 같습니다([Image Spec](/Specs/image/docunote-image-spec) §13). `.dnote` 에서는 이미지 바이너리가 media 파트로 분리되고 element 는 참조 키 문자열만 싣습니다. 실 이미지 픽셀 크기는 바이트 디코딩 시점에 결정되며, 모델은 `bounds` (Page-local EMU 시각 크기) 만 보유합니다.
 
 ```kotlin
 class ImageElement(
     override val id: ElementId,
     override val bounds: RectEMU,
     override val zOrder: Int,
-    val referenceKey: String,        // .dnote 안 media/ 파트의 entry 이름
+    @SerialName("referenceKey") @Contextual val media: ImageMedia,   // 참조 키 + 원본 바이트 (기본값 없음). wire 는 참조 키 문자열
     val mimeType: String,            // "image/png" / "image/jpeg" / "image/webp"
     val transform: ElementTransform = ElementTransform.IDENTITY,
     val style: ImageStyle = ImageStyle.DEFAULT
@@ -458,7 +458,8 @@ class ImageElement(
 
 | 속성 | 타입 | 의미 |
 |------|------|------|
-| `referenceKey` | `String` | `.dnote` media/ 파트 entry key (예: `media/img-{uuid}.png`) |
+| `media` | `ImageMedia` | 이미지 미디어 — 참조 키(`.dnote` media/ 파트 entry key, 예: `media/img-{uuid}.png`) + 원본 바이트. 기본값 없음 — 바이트 없는 이미지 element 는 만들 수 없다 ([Image Spec](/Specs/image/docunote-image-spec) §13) |
+| `referenceKey` | `String` (계산) | `media.referenceKey` |
 | `mimeType` | `String` | MIME 타입 (`image/png` / `image/jpeg` / `image/webp`) |
 | `transform` | `ElementTransform` | 보조 affine 변환 (Scale → Rotate → Translate). 기본값: `ElementTransform.IDENTITY` |
 | `style` | `ImageStyle` | 이미지 시각 스타일 (테두리 + crop). 기본값: `ImageStyle.DEFAULT` |
@@ -1172,6 +1173,7 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 | [ADR-0162](/Decisions/ADR-0162-도형이미지배치경계의owner페이지사각형한정과포인터기준페이지전환) | 도형·이미지 배치 경계의 owner 페이지 사각형 한정과 포인터 기준 페이지 전환 | §5.2 I-P5(폐기) · I-P6 의 조작 쪽 집행 — 도형·이미지의 배치 경계를 owner 페이지 사각형 안에 두는 규칙의 근거(판정 입력을 표시 rect 로 두던 적용 형태 2항은 ADR-0168 이 부분 대체) |
 | [ADR-0163](/Decisions/ADR-0163-용지변경시도형이미지페이지안밀어넣기와손글씨로드무보정) | 용지 변경 시 도형·이미지 페이지 안 밀어 넣기와 손글씨·로드 무보정 | §5.2 I-P6 의 용지 변경 쪽 집행(`translatedIntoPage`)과, 손글씨 제외 · 로드 무보정(모델이 페이지 밖 좌표를 그대로 표현)의 근거 — I-P4 폐기의 결정 근거 |
 | [ADR-0168](/Decisions/ADR-0168-배치판정입력의잉크경계와선폭반영) | 배치 판정 입력의 잉크 경계와 선 폭 반영 | §3.9 `inkBoundsEmu` 와 §5.2 I-P6(I-P5 폐기)의 근거 — 판정 입력을 표시 rect 에서 잉크 경계로 바꾸고, 표시 rect 와 그 소비자는 그대로 둔 결정 |
+| [ADR-0203](/Decisions/ADR-0203-이미지원본바이트의문서값운반과도달성회수) | 이미지 원본 바이트의 문서 값 운반과 도달성 회수 | `ImageElement` 가 참조 키 문자열 대신 참조 키와 원본 바이트를 함께 가진 미디어 값(`media`, 기본값 없음)을 보유하는 근거 — wire 형상은 참조 키 문자열 그대로다 |
 
 ---
 

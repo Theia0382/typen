@@ -181,7 +181,7 @@ Screen 매체에서는 추가로 Compose `Modifier.graphicsLayer` 가 content px
 | `ShapeType` / `ShapeStyle` | [shape Spec](/Specs/shape/docunote-shape-spec) | `app/src/main/java/com/starpiece/docunote/domain/shape/model/ShapeType.kt:ShapeType` |
 | `LineInkExtent.MITER_LIMIT` (§5.6 — 선 Paint 의 `strokeMiter`. 배치 판정의 선 잉크 돌출 산식과 같은 miter 한도) | [shape Spec](/Specs/shape/docunote-shape-spec) §2.8 | `app/src/main/java/com/starpiece/docunote/domain/shape/model/LineInkExtent.kt:MITER_LIMIT` |
 | `ElementTransform.transformedCorners(bounds)` (§23.4 — 이미지 강조의 회전 사각형 꼭짓점, 둘레 순서) | [shape Spec](/Specs/shape/docunote-shape-spec) §2.6 | `app/src/main/java/com/starpiece/docunote/domain/layout/model/ElementTransform.kt:transformedCorners` |
-| `ImageBitmapCache` / `ImageByteSourceResolver` | [image Spec](/Specs/image/docunote-image-spec) | `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache` |
+| `ImageBitmapCache` / 이미지 미디어 `ImageMedia` | [image Spec](/Specs/image/docunote-image-spec) §5.3 · §13 | `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache` · `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageMedia.kt:ImageMedia` |
 | `LinePaintConfigurator` (본 명세 자체 소유 — §5.6) | 본 명세 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/LinePaintConfigurator.kt:LinePaintConfigurator` |
 | `EditorViewModel.lastOutcome` / `ExecutionOutcome.isMoveCursorCoordinateUnresolvable()` (§20.1 제외 경로 판별 — 탭 dispatch 가 커서를 찍은 지점에 놓았는지) | [Editor Spec](/Specs/editor/docunote-editor-spec) §13.5·§24.5 | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:isMoveCursorCoordinateUnresolvable` |
 | `RevealTarget` / `RevealArea` (되돌림 대상 — §23.2 가 소비하는 산출값) · `EditorViewModel.revealRequest` / `:onRevealHandled` (§23.1 단발 요청 채널의 생산·소진 표면) | [Editor Spec](/Specs/editor/docunote-editor-spec) §10.4·§13.5 | `app/src/main/java/com/starpiece/docunote/domain/editor/RevealTarget.kt:RevealTarget` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:revealRequest` |
@@ -579,7 +579,7 @@ fun render(canvas: Canvas, element: ImageElement, mediaContext: RenderMediaConte
     dstRect.set(   // 풀링 RectF 재사용 — §8.4 스칼라 변환 4회 (CoordinateSystem.emuToPixel, dpi = mediaContext.dpi)
         emuToPixel(element.bounds.left, dpi), emuToPixel(element.bounds.top, dpi),
         emuToPixel(element.bounds.right, dpi), emuToPixel(element.bounds.bottom, dpi))
-    val bitmap = imageBitmapCache.get(element.referenceKey, byteSource)  // ImageBitmapCache, §9.3 — 실패 시 null
+    val bitmap = imageBitmapCache.get(element.media)  // ImageBitmapCache, §9.3 — 원본 바이트는 element 가 가진다, 실패 시 null
     withElementTransform(canvas, element.transform, element.bounds, dpi) {
         if (bitmap != null) {
             canvas.drawBitmap(bitmap, null, dstRect, bitmapPaint)
@@ -603,7 +603,7 @@ fun render(canvas: Canvas, element: ImageElement, mediaContext: RenderMediaConte
 - **placeholder 미적용**: 테두리 drawRect 가 bitmap non-null 분기 내부에만 존재하므로 placeholder (회색 박스 + X 오류 진단 시각) 에는 스타일이 결합하지 않습니다.
 - **매체 동등성**: Editor / PDF / Thumbnail / ephemeral 매체가 동일 본문을 공유하며 래스터 DPI 만 매체별 주입됩니다 (§8.2 래스터 DPI SSoT) — 테두리도 본문 단일성으로 매체 시각 동등이 보장됩니다.
 
-`imageBitmapCache.get(referenceKey, byteSource)` (`ImageBitmapCache.get` — `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache`) 는 §9.3 의 정책을 따릅니다. `referenceKey` 의 의미와 `.dnote` `media/` 디렉터리 구조는 [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) 영역.
+`imageBitmapCache.get(element.media)` (`ImageBitmapCache.get` — `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache`) 는 §9.3 의 정책을 따릅니다. 원본 바이트는 렌더하는 이미지 element 의 미디어가 가집니다([Image Spec](/Specs/image/docunote-image-spec) §13). `referenceKey` 의 의미와 `.dnote` `media/` 디렉터리 구조는 [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) 영역.
 
 `ImageStyle.crop` 은 `src` Rect 부분영역 클립으로 렌더에 적용됩니다 — 계약 정본은 [Image Spec](/Specs/image/docunote-image-spec) §2.4·§5.1.
 
@@ -1145,9 +1145,9 @@ Stroke / Shape / Image 는 서식 조합의 카디널리티가 낮아 인스턴�
 | 최대 크기 | `MAX_CACHE_SIZE_BYTES` = 50MB (`app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:MAX_CACHE_SIZE_BYTES`) |
 | `sizeOf` | `bitmap.allocationByteCount` (`app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:sizeOf`) — 항목별 실 바이트, 고정 항목 수 아님 |
 | 키 | `referenceKey: String` |
-| 값 | `Bitmap` |
+| 값 | 비트맵 + 그 비트맵을 디코딩한 원본 바이트의 약한 참조 |
 
-**byte source 는 호출자 주입**: `get(referenceKey: String, byteSource: () -> ByteArray?)` 가 캐시 hit 시 즉시 반환, miss 시 `byteSource()` 를 호출해 얻은 raw bytes 를 디코딩·저장합니다. byte 공급의 추상은 Domain Layer 의 `ImageByteSourceResolver.resolveBytes` (`app/src/main/java/com/starpiece/docunote/domain/image/ImageByteSourceResolver.kt:ImageByteSourceResolver`) 이며, 구현은 Data Layer 의 `MediaBytesStore` 입니다 (DIP).
+**바이트는 element 의 미디어에서**: `get(media: ImageMedia)` 는 항목이 있고 그 원본 바이트가 `media.bytes` 와 같은 인스턴스일 때 hit 로 즉시 반환하고, 아니면(miss · 원본이 다른 항목) `media.bytes` 를 스트림으로 디코딩해 저장합니다. 원본 정체성 확인은 참조 키가 문서 사이에서 유일하지 않을 때(같은 키에 다른 바이트를 실은 외부 파일) 다른 문서의 비트맵이 섞이지 않게 하며, 약한 참조라 캐시가 원본 바이트를 붙들지 않습니다 — 정본은 [Image Spec](/Specs/image/docunote-image-spec) §5.3.
 
 **디스크 cache**: 본 cache 는 메모리 LRU 만. 디스크 cache 는 .dnote `media/` 자체 (디스크 cache 별도 운용 안 함).
 
@@ -1155,13 +1155,9 @@ Stroke / Shape / Image 는 서식 조합의 카디널리티가 낮아 인스턴�
 
 ```kotlin
 class ImageBitmapCache {
-    fun get(referenceKey: String, byteSource: () -> ByteArray?): Bitmap?
+    fun get(media: ImageMedia): Bitmap?
     fun invalidate(referenceKey: String)
     fun clear()
-}
-
-interface ImageByteSourceResolver {
-    fun resolveBytes(referenceKey: String): ByteArray?
 }
 ```
 
@@ -2054,6 +2050,7 @@ currentPage 는 **뷰포트 세로 중앙점을 포함하는 page** 로 정의�
 | [ADR-0172](/Decisions/ADR-0172-문서위아래밖포인터의연속좌표와선택핸들도달성) | 문서 위·아래 밖 포인터의 연속 좌표와 선택 핸들 도달성 | §11.9.2 "null 계약의 분리" 의 근거 — 연속 역변환 두 개는 문서 밖에서도 좌표를 내고, band 판정 역변환만 문서 밖 null 이다 |
 | [ADR-0173](/Decisions/ADR-0173-색상팔레트스포이드의효과없는문서색과팔레트창안카드) | 색상 팔레트 스포이드 — 효과 없는 문서 색 · 팔레트 창 안 세 번째 카드 · 페이지만 · 끌기와 돋보기 · 고른 뒤 격자 복귀 · 최근 색 기록 | §12.4 전체(효과 없는 문서 그림의 정의 · 캔버스 변환 호출 · 화면 매체 문맥 · 고를 영역 · null 조건)와 §3.4 의 화면 매체 `renderViewport` 소비자 둘, §12.1 의 provider 등록 파라미터, §11.9 소비자 매트릭스의 고를 영역 정변환, §19 "효과 없는 문서 그림" 용어의 근거 — 스포이드가 집는 색을 렌더 파이프라인이 그리는 문서로 정해, 형제 레이어의 화면 효과는 그림에 들지 않고 렌더 경로 안의 페이지 그림자 · 테두리는 든다 |
 | [ADR-0193](/Decisions/ADR-0193-IME조합구간표지의화면전용레이어와caret동형밑줄) | IME 조합 구간 표지의 화면 전용 레이어와 caret 동형 밑줄 | §1.4 의 위임 문구 · §6.1.1 content-anchored sub-Box 레이어 목록에 조합 구간 표지 레이어가 드는 근거, §12.1 의 `composingRange` Inbound 파라미터, §18.1 의 세 번째 소비자(같은 화면 엔진 · 같은 변환 함수), §12.4 · §19 "효과 없는 문서 그림" 의 화면 효과 목록 — 표지는 렌더 파이프라인 진입점을 거치지 않으므로 매체(PDF · 썸네일)에 나타나지 않는다 |
+| [ADR-0203](/Decisions/ADR-0203-이미지원본바이트의문서값운반과도달성회수) | 이미지 원본 바이트의 문서 값 운반과 도달성 회수 | §9.3 이미지 비트맵 캐시가 렌더하는 element 의 미디어로 조회하고 hit 를 원본 바이트 정체성(약한 참조)으로 판정하는 근거 — 렌더 스택에 바이트 출처를 주입하지 않는다 |
 
 ---
 

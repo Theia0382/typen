@@ -6,8 +6,8 @@
 |------|------|
 | Date | 2026-09-02 |
 | Status | Draft |
-| Scope | 이미지 element 모델 · SAF 삽입 · crop · 테두리 스타일 · 비트맵 캐시 · 미디어 바이트 저장 · 렌더링 |
-| Bounded Context | `domain/image`, `presentation/image`, `data/image` |
+| Scope | 이미지 element 모델 · 미디어 값과 바이트 수명 · SAF 삽입 · crop · 테두리 스타일 · 비트맵 캐시 · 렌더링 |
+| Bounded Context | `domain/image`, `presentation/image` |
 | Related | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec), [Shape Spec](/Specs/shape/docunote-shape-spec), [Renderer Spec](/Specs/renderer/docunote-renderer-spec), [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec), [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec), [Editor Spec](/Specs/editor/docunote-editor-spec) |
 
 ---
@@ -36,7 +36,7 @@ Image Module은 Docunote 문서에 이미지를 삽입, 변환(이동/크기 조
 
 - SAF(Storage Access Framework)를 통한 이미지 선택 및 바이너리 로딩
 - 배치 모드 — 고른 이미지를 사용자가 누른 페이지·지점에 넣는다(고스트 미리보기 · 안내 배너 · 페이지 바깥 dim, §12)
-- 이미지 바이너리의 in-memory 저장 (`referenceKey` 기반)
+- 이미지 원본 바이트를 문서 값(이미지 element 의 미디어)으로 운반 — 바이트의 수명은 그것을 가진 문서 값의 도달성과 같다(§13)
 - `ImageElement` (PageElement sealed 자식 3/3) 빌드 및 Document overlay 추가
 - 이미지 선택/이동/크기 조절/회전/crop/삭제 상태 머신 관리 (§4.2) + 순서 조정(겹침 층 안 앞뒤, §4.4)
 - 이미지 테두리 스타일(`ImageStyle.border`) + crop 영역(`ImageStyle.crop`) 편집 및 렌더링
@@ -51,14 +51,9 @@ graph TB
     subgraph "Domain Layer"
         IE[ImageEngine<br/><i>interface</i>]
         IEI[ImageEngineImpl]
-        IBSR[ImageByteSourceResolver<br/><i>interface</i>]
-        IBS[ImageByteSink<br/><i>interface</i>]
+        IM[ImageMedia · MediaBytes<br/><i>미디어 값</i>]
         IP[ImagePlacement<br/><i>object</i>]
         IElem[ImageElement<br/><i>: PageElement</i>]
-    end
-
-    subgraph "Data Layer"
-        MBS[MediaBytesStore<br/><i>ConcurrentHashMap</i>]
     end
 
     subgraph "Application Layer"
@@ -77,18 +72,17 @@ graph TB
     end
 
     IEI -->|implements| IE
-    MBS -->|implements| IBSR
-    MBS -->|implements| IBS
+    IElem -->|has| IM
 
     IVM -->|owns| ETC
     IVM -->|uses, 배치 고스트·확정| IE
     IVM -->|uses, 원본 크기·삽입 사각형| IP
-    IVM -->|writes / discards| IBS
+    IVM -->|creates| IM
     ETC -->|dispatches| EC[EditorCommand.AddOverlay<br/>EditorCommand.RemoveOverlay<br/>EditorCommand.ReplaceOverlay]
     IVM -->|dispatches, 배치 확정 전용| EC
 
     IRI -->|implements| IR
-    IRI -->|reads| IBSR
+    IRI -->|reads element.media| IM
     IRI -->|uses| IBC
     IRI -->|delegates| HR
     IRI -->|uses| CTH
@@ -106,7 +100,6 @@ sequenceDiagram
     participant User as 사용자
     participant SAF as Storage Access Framework
     participant IVM as ImageViewModel
-    participant MBS as MediaBytesStore
     participant IE as ImageEngine
     participant EVM as EditorViewModel
     participant IRI as ImageRendererImpl
@@ -118,31 +111,29 @@ sequenceDiagram
     SAF->>IVM: Content URI 반환 → prepareImagePlacement(uri)
     IVM->>IVM: readBytesAndMetadata(uri)<br/>[IO thread]
     IVM->>IVM: ImagePlacement.naturalSize · generateReferenceKey
-    IVM->>MBS: imageByteSink.storeBytes(referenceKey, bytes)
-    Note over IVM: pendingPlacement 설정 = 배치 모드
+    IVM->>IVM: ImageMedia(referenceKey, MediaBytes(bytes))
+    Note over IVM: pendingPlacement(media) 설정 = 배치 모드
     User->>IVM: 페이지를 누르고 끌기 → updatePlacementGhost(pageId, center)
-    IVM->>IE: buildImage(referenceKey, mime,<br/>ImagePlacement.place(…)) — 고스트
+    IVM->>IE: buildImage(media, mime,<br/>ImagePlacement.place(…)) — 고스트
     User->>IVM: 떼기 → commitPlacement(pageId, center)
     IVM->>IE: buildImage(… 현재 문서로 다시 구한 사각형)
     IVM->>EVM: dispatch(AddOverlay(Target.Page(pageId), element)) → 선택
     User->>IVM: 취소(배너 · Back · Esc · 도구 전환) → cancelPlacement()
-    IVM->>MBS: imageByteSink.discardBytes(referenceKey)
+    Note over IVM: 대기 이미지 · 고스트를 놓는다 → 바이트 도달 불가 (§12.3)
 
     Note over User,Canvas: === 조작(선택/이동/크기/회전/crop) 흐름 ===
     Note over IVM: ElementTransformController 가 단일 소유 (§4.2·§4.4)
 
     Note over User,Canvas: === 렌더링 흐름 ===
     EVM-->>IRI: RenderingPipeline 경유
-    IRI->>IBC: get(referenceKey, byteSource)
-    IBC->>MBS: resolveBytes(referenceKey)<br/>[cache miss 시]
-    MBS-->>IBC: ByteArray
+    IRI->>IBC: get(element.media)
+    Note over IBC: hit = 참조 키 + 원본 바이트 정체성<br/>miss 시 media.bytes 를 스트림 디코딩
     IBC-->>IRI: Bitmap (decoded + cached)
     IRI->>Canvas: drawBitmap (crop non-null 시 src Rect 부분영역 clip)
     IRI->>Canvas: drawRect (테두리 — style.border non-null 시,<br/>drawBitmap 직후. placeholder 경로 미적용)
 
     Note over User,Canvas: === .dnote 저장 흐름 ===
-    EVM-->>MBS: serialize 시 resolveBytes(referenceKey)
-    MBS-->>EVM: ByteArray → ZIP media/ entry
+    Note over EVM: serialize 가 element.media 의 바이트를<br/>참조 키 이름의 ZIP media/ entry 로 쓴다 (§3.2)
 ```
 
 ---
@@ -153,12 +144,12 @@ sequenceDiagram
 
 **패키지**: `app/src/main/java/com/starpiece/docunote/domain/image/`
 
-**책임**: referenceKey + MIME + 삽입 사각형(위치·크기) 입력으로부터 immutable `ImageElement`를 산출하는 builder-only 엔진. 원본 크기 환산과 위치 산출은 하지 않는다 — 배치 산식 `ImagePlacement`(§12.2)의 몫이다. Document mutation 책임은 보유하지 않는다.
+**책임**: 미디어(§13) + MIME + 삽입 사각형(위치·크기) 입력으로부터 immutable `ImageElement`를 산출하는 builder-only 엔진. 원본 크기 환산과 위치 산출은 하지 않는다 — 배치 산식 `ImagePlacement`(§12.2)의 몫이다. Document mutation 책임은 보유하지 않는다.
 
 ```kotlin
 interface ImageEngine {
     fun buildImage(
-        referenceKey: String,
+        media: ImageMedia,
         mimeType: String,
         bounds: RectEMU
     ): ImageElement
@@ -169,7 +160,7 @@ interface ImageEngine {
 
 | 파라미터 | 타입 | 설명 | 제약 |
 |---------|------|------|------|
-| `referenceKey` | `String` | `.dnote` media/ 파트 entry key | `media/img-{uuid}.{ext}` 형식 |
+| `media` | `ImageMedia` | 이미지 미디어 — 참조 키(`.dnote` media/ 파트 entry key) + 원본 바이트 (§13) | 참조 키 `media/img-{uuid}.{ext}` 형식 |
 | `mimeType` | `String` | MIME 타입 | `image/png`, `image/jpeg`, `image/webp` |
 | `bounds` | `RectEMU` | 삽입 사각형 (page-local EMU) | 폭·높이 >= 1 EMU |
 
@@ -208,11 +199,13 @@ class ImageElement(
     override val id: ElementId,
     override val bounds: RectEMU,
     override val zOrder: Int,
-    val referenceKey: String,
+    @SerialName("referenceKey") @Contextual val media: ImageMedia,   // 기본값 없음
     val mimeType: String,
     val transform: ElementTransform = ElementTransform.IDENTITY,
     val style: ImageStyle = ImageStyle.DEFAULT
-) : PageElement
+) : PageElement {
+    val referenceKey: String get() = media.referenceKey
+}
 ```
 
 **프로퍼티**:
@@ -222,7 +215,8 @@ class ImageElement(
 | `id` | `ElementId` | Document 내 유일 식별자 (value class, UUID 기반) |
 | `bounds` | `RectEMU` | Page-local EMU 바운딩 박스 — crop 적용 시 **잘린 부분영역** (crop window) 을 표현 (§2.4) |
 | `zOrder` | `Int` | 도형·이미지 겹침 층 값(0) — 합성 순서의 1차 키 (작을수록 아래). 같은 층 안의 앞뒤는 `Page.overlays` 리스트 순서가 정하며, 이미지는 항상 손글씨(층 1) 아래에 그려진다 ([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.9) |
-| `referenceKey` | `String` | `.dnote` media/ 파트 entry key (`media/img-{uuid}.{ext}`) |
+| `media` | `ImageMedia` | 이미지 미디어 — 참조 키 + 원본 바이트 (§13). 기본값이 없어 생성 지점이 바이트 운반을 빠뜨리면 컴파일되지 않는다. wire 에는 직렬 이름 `referenceKey` 의 참조 키 문자열만 실린다 |
+| `referenceKey` | `String` (계산 프로퍼티) | `media.referenceKey` — `.dnote` media/ 파트 entry key (`media/img-{uuid}.{ext}`) |
 | `mimeType` | `String` | MIME 타입 (`image/png`, `image/jpeg`, `image/webp`) |
 | `transform` | `ElementTransform` | 아핀 변환 (이동/회전/스케일). 기본값: `IDENTITY` |
 | `style` | `ImageStyle` | 이미지 시각 스타일 (테두리 + crop). 기본값: `ImageStyle.DEFAULT` (§2.4) |
@@ -235,10 +229,10 @@ class ImageElement(
 
 **메서드**:
 
-- `translatedY(deltaY: Long): ImageElement` -- Y축 평행 이동된 새 인스턴스 반환. `id`, `zOrder`, `referenceKey`, `mimeType`, `transform`, `style` 모두 보존. LayoutEngine의 Split/Merge 시 overlay 좌표계 변환에 사용.
+- `translatedY(deltaY: Long): ImageElement` -- Y축 평행 이동된 새 인스턴스 반환. `id`, `zOrder`, `media`, `mimeType`, `transform`, `style` 모두 보존. LayoutEngine의 Split/Merge 시 overlay 좌표계 변환에 사용.
 - `translated(deltaX: Long, deltaY: Long): ImageElement` -- 이동량을 `transform` 의 offset 에 더한 새 인스턴스 반환. `bounds` 는 그대로이고(이동은 변환에 누적된다) 나머지 필드도 보존. 기하를 옮기는 `translatedY` 와 달리 이동의 표현이며, 조작 중 이동(`ImageElementRebuilder.rebuildMoved` 가 위임)과 용지 변경의 페이지 안 밀어 넣기(`translatedIntoPage` — Domain Model Spec §5.2 I-P6)가 함께 쓰는 단일 산출점.
 - `inkOutsetEmu(): Long` -- 테두리 잉크가 표시 rect 밖으로 나가는 축 방향 최대 돌출량(EMU) — 잉크 경계(`inkBoundsEmu`, Domain Model Spec §3.9)의 확장 폭. 테두리가 없으면 0. 테두리는 창 사각형에 그려지므로 직각 모서리 · 닫힌 경로로 `LineInkExtent.outsetEmu`([Shape Spec](/Specs/shape/docunote-shape-spec) §2.8)에 위임한다(레거시 배율 `max(|scaleX|, |scaleY|)` 포함).
-- `withZOrder(zOrder: Int): ImageElement` -- 겹침 층 값만 바꾼 인스턴스 반환. 값이 현재와 같으면 같은 인스턴스, 다르면 `zOrder` 외 전 필드(`bounds`, `referenceKey`, `mimeType`, `transform`, `style` — crop · 테두리 포함) 보존. `.dnote` reader 의 겹침 층 로드 정규화 전용 (Domain Model Spec §3.9).
+- `withZOrder(zOrder: Int): ImageElement` -- 겹침 층 값만 바꾼 인스턴스 반환. 값이 현재와 같으면 같은 인스턴스, 다르면 `zOrder` 외 전 필드(`bounds`, `media`, `mimeType`, `transform`, `style` — crop · 테두리 포함) 보존. `.dnote` reader 의 겹침 층 로드 정규화 전용 (Domain Model Spec §3.9).
 
 **immutability**: `class` (not `data class`)로 선언. 모든 프로퍼티 `val`. 변경 시 새 인스턴스 생성 (copy-on-write).
 
@@ -300,76 +294,25 @@ data class ImageCrop(
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageStyle.kt:ImageStyle` · `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageStyle.kt:ImageCrop` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ImageCropGeometry.kt:ImageCropGeometry` · `app/src/main/java/com/starpiece/docunote/presentation/image/rendering/ImageRendererImpl.kt:renderCropPreview` · `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt:adviseImageCrop`
 
-### 2.5 ImageByteSourceResolver (interface) [목표 설계]
+### 2.5 이미지 바이트 조회 포트 (폐지) [위임]
 
-**패키지**: `app/src/main/java/com/starpiece/docunote/domain/image/`
+이미지 바이트 조회 포트는 폐지됐다. 바이트는 이미지 element 의 미디어가 가지며, 저장 · 렌더는 자기가 쥔 문서 값의 element 에서 바이트를 읽는다 — 미디어 값과 바이트 수명은 §13 이 소유한다([ADR-0203](/Decisions/ADR-0203-이미지원본바이트의문서값운반과도달성회수)).
 
-**책임**: `referenceKey` -> raw byte payload (PNG/JPEG/WebP) 의 read-only 조회를 추상화. Domain Layer에 interface만 위치하며 구현은 Data Layer에서 wire (DIP).
+### 2.6 이미지 바이트 등록 포트 (폐지) [위임]
 
-```kotlin
-interface ImageByteSourceResolver {
-    fun resolveBytes(referenceKey: String): ByteArray?
-
-    companion object {
-        val EMPTY: ImageByteSourceResolver  // 항상 null 반환
-    }
-}
-```
-
-**nullable 반환 의미**:
-
-| 호출 시점 | null 반환 시 동작 |
-|----------|------------------|
-| 렌더링 시점 | placeholder 렌더 fallback (회색 배경 + X 표시) |
-| 직렬화 시점 | 해당 image의 media/ entry write skip |
-
-**호출 시점**:
-
-1. `ImageBitmapCache.get`의 `byteSource` lambda -- Bitmap 디코딩 byte 공급
-2. `DnoteDocumentSerializer.serialize` -- `.dnote` ZIP `media/` entry write byte 공급
-
-**`android.*` 의존 0**: `ByteArray` (kotlin/JVM 표준)만 사용. Domain Layer platform-agnostic 정책 준수.
-
-코드 대응: `app/src/main/java/com/starpiece/docunote/domain/image/ImageByteSourceResolver.kt:ImageByteSourceResolver`
-
-### 2.6 ImageByteSink (interface) [목표 설계]
-
-**패키지**: `app/src/main/java/com/starpiece/docunote/domain/image/`
-
-**책임**: `referenceKey` -> raw byte payload write를 추상화. `.dnote` deserialize 시점에 `DnoteDocumentSerializer.deserialize`가 ZIP `media/` entry의 byte를 본 sink로 위임 등록. 등록한 쪽이 그 등록을 문서에 넣지 않고 끝낼 때 거두는 철회(`discardBytes`)도 같은 쓰기 측 연산이라 이 포트가 맡는다.
-
-```kotlin
-interface ImageByteSink {
-    fun storeBytes(referenceKey: String, bytes: ByteArray)
-    fun discardBytes(referenceKey: String)  // 문서에 한 번도 들어가지 않은 key 전용
-
-    companion object {
-        val NOOP: ImageByteSink  // store · discard 호출 silent 무시
-    }
-}
-```
-
-**`discardBytes` 호출 조건**: 문서에 한 번도 들어가지 않은 referenceKey 에만 부른다 — 호출처는 배치 모드의 대기 이미지 철회(배치 취소 · 다른 이미지로의 교체 · 편집 화면 이탈 — §12.3)뿐이다. 문서에 들어간 적이 있는 이미지의 바이트는 철회하지 않는다(삭제 뒤 Undo 복원 · 편집 화면을 떠난 뒤의 저장에서 이미지가 빠진다 — §3.1 "알려진 제약").
-
-**`android.*` 의존 0**: Domain Layer platform-agnostic 정책 준수.
-
-**DIP 구조**: `ImageByteSourceResolver` (read) + `ImageByteSink` (write) 로 read/write 책임을 ISP 분리. 구현체 `MediaBytesStore`가 양쪽 interface를 통합 구현.
-
-코드 대응: `app/src/main/java/com/starpiece/docunote/domain/image/ImageByteSourceResolver.kt:ImageByteSink`
+이미지 바이트 등록 포트는 폐지됐다. 로드는 컨테이너의 media 항목 바이트를 element 의 미디어로 붙이고, 배치 준비는 읽은 바이트로 미디어를 만든다(§13). 배치 취소는 대기 이미지와 고스트를 놓는다(§12.3).
 
 ### 2.7 Inbound — 제공하는 API [계약]
 
-본 모듈이 다른 모듈에 노출하는 공개 표면입니다. §2.1·§2.5·§2.6 의 Domain interface 외에, 다른 계층의 공개 API 는 소유 절로 링크만 흡수합니다 (규율 1 — 절 신설이 아니라 흡수).
+본 모듈이 다른 모듈에 노출하는 공개 표면입니다. §2.1 의 Domain interface 와 §13 의 미디어 값 외에, 다른 계층의 공개 API 는 소유 절로 링크만 흡수합니다 (규율 1 — 절 신설이 아니라 흡수).
 
 | API | 계약 요약 | 코드 대응 |
 |---|---|---|
-| `ImageEngine.buildImage` | referenceKey/MIME/삽입 사각형 → immutable `ImageElement` builder, `zOrder` 는 도형·이미지 겹침 층 값(0) 고정 — 호출자 지정 인자 없음 (§2.1) | `app/src/main/java/com/starpiece/docunote/domain/image/ImageEngine.kt:buildImage` |
+| `ImageEngine.buildImage` | 미디어/MIME/삽입 사각형 → immutable `ImageElement` builder, `zOrder` 는 도형·이미지 겹침 층 값(0) 고정 — 호출자 지정 인자 없음 (§2.1) | `app/src/main/java/com/starpiece/docunote/domain/image/ImageEngine.kt:buildImage` |
 | `ImagePlacement.naturalSize` | 픽셀 크기 · DPI → 원본 크기 원점 사각형(`CoordinateSystem.pixelToEMU`, 축마다 최소 1 EMU) (§12.2) | `app/src/main/java/com/starpiece/docunote/domain/image/ImagePlacement.kt:naturalSize` |
 | `ImagePlacement.place` | 원본 크기 · 중심점 · 페이지 사각형 · 본문 영역 → 삽입 사각형. 맞춤 기준 = 본문 영역 중 페이지 안 부분(페이지와 겹치지 않으면 페이지 전체 — 음수 여백으로 본문이 페이지 밖에 나간 입력도 받는다), 확대 없음, 중심점은 페이지 밖(음수 포함)도 받는다, 결과는 페이지 안 (§12.2) | `app/src/main/java/com/starpiece/docunote/domain/image/ImagePlacement.kt:place` |
-| `ImageByteSourceResolver.resolveBytes` | referenceKey → raw byte read-only 조회 (§2.5) | `app/src/main/java/com/starpiece/docunote/domain/image/ImageByteSourceResolver.kt:resolveBytes` |
-| `ImageByteSink.storeBytes` | referenceKey → raw byte 등록 (§2.6) | `app/src/main/java/com/starpiece/docunote/domain/image/ImageByteSourceResolver.kt:storeBytes` |
-| `ImageByteSink.discardBytes` | 문서에 한 번도 들어가지 않은 등록의 철회 (§2.6) | `app/src/main/java/com/starpiece/docunote/domain/image/ImageByteSourceResolver.kt:discardBytes` |
-| `MediaBytesStore` 공개 API | in-memory byte store (resolveBytes/storeBytes/discardBytes/removeBytes/clear/keys/size) — 공개 메서드 목록은 §3.1 | `app/src/main/java/com/starpiece/docunote/data/image/MediaBytesStore.kt:MediaBytesStore` |
+| `ImageMedia` · `MediaBytes` | 이미지 미디어 값 — 참조 키 + 읽기 전용 원본 바이트(`size` · `openStream` · `writeTo` · `contentEquals`), 정체성 동등 (§13) | `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageMedia.kt:ImageMedia` · `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageMedia.kt:MediaBytes` |
+| `ImageBitmapCache.get(media)` | 미디어 → 디코딩 비트맵. hit = 참조 키 일치 + 원본 바이트 정체성 (§5.3) | `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache` |
 | `ImageRenderer` (render/renderHandles/renderCropPreview) | Page-local 좌표계 이미지 렌더링 — §5.1 이 계약 표 소유. 편집 chrome (핸들 · crop 마커) 의 크기 규격은 호출자가 표시 시점 배율로 역보정해 인자로 넘긴다 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ImageRenderer.kt:ImageRenderer` |
 | `ImageViewModel` 공개 API | 배치 모드(준비·고스트·확정·취소)/선택/변환/crop/스타일 편집/순서 조정 — 공개 메서드 목록은 §4.4 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:ImageViewModel` |
 | `ImageViewModel.transformController` | 입력 레이어의 drag-loop 직접 구동 + `ElementControllerSet` 조립용 controller 노출 (§4.1) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:transformController` |
@@ -393,54 +336,9 @@ interface ImageByteSink {
 
 ## 3. Data Layer [목표 설계]
 
-### 3.1 MediaBytesStore [목표 설계]
+### 3.1 앱 수명 바이트 저장소 (폐지) [위임]
 
-**패키지**: `app/src/main/java/com/starpiece/docunote/data/image/`
-
-**책임**: `referenceKey` -> raw byte payload 매핑의 process-level 단일 in-memory store. `ImageByteSourceResolver`와 `ImageByteSink` 양쪽을 구현.
-
-```kotlin
-class MediaBytesStore : ImageByteSourceResolver, ImageByteSink {
-    private val map: ConcurrentHashMap<String, ByteArray>
-
-    override fun resolveBytes(referenceKey: String): ByteArray?
-    override fun storeBytes(referenceKey: String, bytes: ByteArray)
-    override fun discardBytes(referenceKey: String)  // removeBytes 위임
-    fun removeBytes(referenceKey: String)
-    fun clear()
-    fun keys(): Set<String>
-    fun size(): Int
-}
-```
-
-**공개 API**:
-
-| 메서드 | 책임 | 호출 시점 |
-|--------|------|----------|
-| `resolveBytes` | read-only 조회 (ImageByteSourceResolver) | 렌더링 시 ImageBitmapCache.get / 직렬화 시 DnoteDocumentSerializer.serialize |
-| `storeBytes` | write 등록 (ImageByteSink) | ImageViewModel.prepareImagePlacement / DnoteDocumentSerializer.deserialize |
-| `discardBytes` | 문서에 들어가지 않은 등록의 철회 (ImageByteSink) — `removeBytes` 위임 | ImageViewModel.cancelPlacement(배치 취소 · 편집 화면 이탈) · prepareImagePlacement(다른 이미지로 교체) |
-| `removeBytes` | 단일 key 제거 | ImageViewModel.deleteSelectedImage 등 |
-| `clear` | 전체 제거 | Editor scope close / 다른 문서 진입 시 |
-| `keys` | 등록된 referenceKey read-only snapshot | 직렬화 시점 deterministic traversal |
-| `size` | 매핑 개수 조회 | 단위 테스트 / 메모리 모니터링 |
-
-**Thread safety**: `ConcurrentHashMap` 사용. `ImageViewModel`의 `Dispatchers.IO` byte 추출과 렌더링 thread(Compose Canvas)의 read가 서로 다른 thread에서 동시 진입 가능하므로 필수.
-
-**DI 등록**: `single` (process 전역 1 인스턴스). 동일 인스턴스를 `ImageByteSourceResolver`와 `ImageByteSink` alias로 노출 (DIP).
-
-**`android.*` 의존 0**: `java.util.concurrent.ConcurrentHashMap`만 의존. Data Layer platform-agnostic 구현.
-
-**메모리 정책**: 단순 in-memory store. Document close / 다른 문서 진입 시 명시적 `clear` 호출 필요 (Editor scope close 시점). LRU 제한 / disk cache fallback은 후속 영역.
-
-**알려진 제약**: 위 표의 회수 지점에서 바이트를 지우면 저장 파일이 깨질 수 있다 — 직렬화기는 바이트를 찾지 못한 이미지의 media 항목을 빼고 쓰며, 그렇게 쓰인 파일은 참조 검사에서 거부되어 다시 열리지 않는다([Storage Spec](/Specs/storage/docunote-storage-spec) §8.2 · §8.3).
-
-- **이미지 삭제 시 `removeBytes`**: Undo 는 문서 snapshot 을 복원하므로 삭제된 이미지가 같은 `referenceKey` 로 되살아나지만 바이트는 돌아오지 않는다([Editor Spec](/Specs/editor/docunote-editor-spec) §10.1). 되살린 뒤의 저장이 그 이미지의 media 항목 없이 쓰인다.
-- **편집 스코프를 닫을 때 `clear`**: 스코프가 닫힌 뒤에도 같은 문서의 저장이 앱 수명 스코프에서 이어질 수 있다 — 화면 일시 정지 때 시작한 즉시 저장과 저장 실패 알림의 "지금 저장"이다([UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §9.5). 그 저장이 비워진 저장소를 조회하면 같은 누락이 생긴다.
-
-현행 보유 상태(문서에 들어간 바이트는 회수 호출 없음 — 제거는 배치 철회 `discardBytes` 뿐)는 [Foundation Spec](/Specs/foundation/docunote-foundation-spec) §4.1 이다.
-
-코드 대응: `app/src/main/java/com/starpiece/docunote/data/image/MediaBytesStore.kt:MediaBytesStore`
+앱 수명 단일 미디어 바이트 저장소는 폐지됐다 — 등록만 있고 회수가 없어 한 프로세스에서 거친 모든 문서의 이미지 바이트가 쌓였고, 회수 지점을 붙이면 Undo 복원 · 화면 이탈 뒤 저장 · 저장 뒤 썸네일이 바이트를 잃었다. 바이트는 이미지 element 의 미디어가 가지며, 그 수명은 문서 값의 도달성이다(§13, [ADR-0203](/Decisions/ADR-0203-이미지원본바이트의문서값운반과도달성회수)).
 
 ### 3.2 .dnote media/ 디렉토리 통합 [목표 설계]
 
@@ -457,14 +355,16 @@ class MediaBytesStore : ImageByteSourceResolver, ImageByteSink {
 **Serialize 흐름** (`DnoteDocumentSerializer.serialize`):
 
 1. Document의 모든 `Page.overlays`에서 `ImageElement`를 traversal
-2. 각 `ImageElement.referenceKey`로 `ImageByteSourceResolver.resolveBytes` 호출
-3. 반환된 byte를 ZIP `media/` entry로 write
+2. 각 element 의 `media` 바이트를 참조 키별로 모은다 — 같은 참조 키의 element 들이 서로 다른 바이트를 가지면 저장을 실패시킨다(§13)
+3. 모은 바이트를 참조 키 이름의 ZIP `media/` entry로 write — 바이트를 element 가 가지므로 참조 키와 media entry 는 언제나 일치한다
 
 **Deserialize 흐름** (`DnoteDocumentSerializer.deserialize`):
 
-1. ZIP `media/` entry를 read
-2. 각 entry의 byte를 `ImageByteSink.storeBytes`로 MediaBytesStore에 등록
-3. ImageElement의 referenceKey가 media/ entry key와 매핑
+1. ZIP entry 전부를 read
+2. `document.json` 해석이 이미지 element 마다 참조 키의 media entry 바이트를 미디어로 붙인다 — entry 가 없으면 컨테이너 손상으로 거부(§13)
+3. 같은 참조 키의 element 들은 미디어 인스턴스 하나를 공유한다
+
+정본은 [Storage Spec](/Specs/storage/docunote-storage-spec) §8 이다.
 
 ---
 
@@ -481,8 +381,7 @@ class ImageViewModel(
     private val imageEngine: ImageEngine,
     private val editorViewModel: EditorViewModel,
     private val contentResolver: ContentResolver,
-    private val dpi: Float,
-    private val imageByteSink: ImageByteSink = ImageByteSink.NOOP
+    private val dpi: Float
 ) : ViewModel()
 ```
 
@@ -494,7 +393,6 @@ class ImageViewModel(
 | `editorViewModel` | `EditorViewModel` | EditorCommand dispatch + Document SSoT (controller 생성자로도 전달) |
 | `contentResolver` | `ContentResolver` | SAF Content URI 해석 |
 | `dpi` | `Float` | 화면 DPI (원본 크기 환산용 — `ImagePlacement.naturalSize`) |
-| `imageByteSink` | `ImageByteSink` (interface) | byte 등록 (DIP). 기본값: `NOOP` |
 
 **`LayoutEngine` 은 생성자로 받지 않는다**: 배치 고스트 · 확정이 본문 영역을 구할 `LayoutEngine` 은 호출 인자로 받고 보관하지 않는다 — 편집 스코프의 엔진은 편집 세대마다 새로 만들어지므로(재생성을 넘어 사는 ViewModel 이 붙들면 구세대 엔진이 남는다) 화면이 현 세대 엔진을 호출마다 넘긴다.
 
@@ -521,7 +419,7 @@ stateDiagram-v2
 | 상태 | 설명 |
 |------|------|
 | `IDLE` | 삽입 없음 |
-| `INSERTING` | 고른 이미지를 읽는 중 (URI 로딩 → 원본 크기 환산 → 바이트 등록). 고스트 갱신 · 확정은 무시된다 |
+| `INSERTING` | 고른 이미지를 읽는 중 (URI 로딩 → 원본 크기 환산 → 미디어 생성). 고스트 갱신 · 확정은 무시된다 |
 | `PLACING` | 배치 모드 — 대기 이미지가 있고 사용자가 놓을 위치를 누르기를 기다린다 (§12) |
 
 `ImageViewModel` 이 VM-local `MutableStateFlow(ImageInsertMode.IDLE)` 로 소유한다. 배치 모드의 **권위**는 이 enum 이 아니라 대기 이미지(`pendingPlacement` non-null — §4.3)다(다른 이미지를 다시 읽는 동안 `INSERTING` 이어도 배치 모드는 이어진다).
@@ -565,7 +463,7 @@ stateDiagram-v2
 | StateFlow | 타입 | 소유 | 설명 |
 |-----------|------|------|------|
 | `insertMode` | `StateFlow<ImageInsertMode>` | ImageViewModel (VM-local) | 삽입 상태 (§4.2) |
-| `pendingPlacement` | `StateFlow<PendingImagePlacement?>` | ImageViewModel (VM-local) | 배치 모드의 유일 권위 — 대기 이미지(`referenceKey` · `mimeType` · 원본 크기 `natural`). non-null = 배치 모드. ViewModel 상태라 구성 변경에는 이어지고, 프로세스 종료 뒤에는 새 ViewModel 이 null 로 시작해 저절로 끝난다 (§12) |
+| `pendingPlacement` | `StateFlow<PendingImagePlacement?>` | ImageViewModel (VM-local) | 배치 모드의 유일 권위 — 대기 이미지(미디어 `media` · `mimeType` · 원본 크기 `natural`). non-null = 배치 모드. ViewModel 상태라 구성 변경에는 이어지고, 프로세스 종료 뒤에는 새 ViewModel 이 null 로 시작해 저절로 끝난다 (§12) |
 | `placementGhost` | `StateFlow<PlacementGhost?>` | ImageViewModel (VM-local) | 배치 고스트 — (고스트 페이지, 지금 놓으면 들어갈 문서 밖 임시 `ImageElement`). 페이지를 누르고 있는 동안만 non-null (§12) |
 | `imageMode` | `StateFlow<ElementTransformMode>` | ElementTransformController (forward) | 조작 상태 (§4.2) |
 | `selectedImageId` | `StateFlow<ElementId?>` | ElementTransformController (forward) | 선택된 이미지 ID |
@@ -599,8 +497,8 @@ fun prepareImagePlacement(contentUri: Uri, onComplete: (success: Boolean) -> Uni
    - `contentResolver.openInputStream(uri)` -> `readBytes()` (single-pass)
    - `BitmapFactory.Options.inJustDecodeBounds = true`로 픽셀 크기 추출 (Bitmap 할당 0)
    - `MAX_RENDER_DIMENSION` (2048) 초과 시 비례 축소된 픽셀 크기 보고
-3. 원본 크기 `ImagePlacement.naturalSize(width, height, dpi)` 를 **먼저** 구한다(환산이 실패하면 바이트를 등록하지 않는다) → `generateReferenceKey(mimeType)` → `imageByteSink.storeBytes(referenceKey, bytes)`
-4. `pendingPlacement` 교체 — 이미 대기 이미지가 있었으면 **새 이미지를 읽는 데 성공한 뒤** 교체하고 이전 등록을 `discardBytes` 한다. 새 이미지를 읽지 못하면 이전 대기 이미지를 그대로 둔다
+3. 원본 크기 `ImagePlacement.naturalSize(width, height, dpi)` 를 **먼저** 구한다(환산이 실패하면 대기 이미지를 바꾸지 않는다) → `generateReferenceKey(mimeType)` → `ImageMedia(referenceKey, MediaBytes(bytes))`
+4. `pendingPlacement` 교체 — 이미 대기 이미지가 있었으면 **새 이미지를 읽는 데 성공한 뒤** 교체한다(이전 대기 이미지는 놓인다). 새 이미지를 읽지 못하면 이전 대기 이미지를 그대로 둔다
 5. 마무리 — 자기 읽기 세대가 현재일 때만 `insertMode = PLACING`(대기 이미지가 있으면) 또는 `IDLE`. `onComplete(success)` 는 항상 부른다(`success` 는 3~4 단계 도달 여부 — 추출 실패 · 예외 · 취소면 `false`). 읽기를 시작하거나 취소할 때마다 세대를 올려, 취소된 읽기의 늦은 마무리가 그 뒤 시작한 읽기의 상태를 덮지 않게 한다
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:prepareImagePlacement`
@@ -634,7 +532,7 @@ fun cancelPlacement()
 override fun onCleared()
 ```
 
-- `cancelPlacement` — 읽기 세대를 올리고 진행 중 읽기를 취소, `pendingPlacement` · 고스트 해제, `IDLE`, 대기 이미지가 있었으면 `imageByteSink.discardBytes(referenceKey)`. 문서는 바뀌지 않는다. 대기 이미지도 읽기도 없으면 상태는 그대로다(멱등). 배치 취소 입력의 단일 진입점이다(§12.3)
+- `cancelPlacement` — 읽기 세대를 올리고 진행 중 읽기를 취소, `pendingPlacement` · 고스트 해제(대기 이미지의 바이트를 쥔 마지막 두 참조 — 놓는 즉시 도달 불가), `IDLE`. 문서는 바뀌지 않는다. 대기 이미지도 읽기도 없으면 상태는 그대로다(멱등). 배치 취소 입력의 단일 진입점이다(§12.3)
 - `onCleared` — ViewModel 이 버려질 때(AppBar 뒤로가기 등 배치 취소 입력을 거치지 않는 편집 화면 이탈) `cancelPlacement` 를 부른다
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:cancelPlacement` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:onCleared`
@@ -720,7 +618,7 @@ fun updateSelectedImageStyle(style: ImageStyle)
 
 1. **선두 null-guard**: 선택된 이미지가 없으면 silent no-op.
 2. **내용-동일 dirty-guard**: `element.style == style` (`ImageStyle` data class 구조적 equality) 이면 no-op — 무변경 commit 의 Undo entry 오염 차단.
-3. **전 필드 명시 재생성**: `style` 만 교체한 새 `ImageElement` 산출 (`id`/`bounds`/`zOrder`/`referenceKey`/`mimeType`/`transform` 보존).
+3. **전 필드 명시 재생성**: `style` 만 교체한 새 `ImageElement` 산출 (`id`/`bounds`/`zOrder`/`media`/`mimeType`/`transform` 보존).
 4. **replace 경유 단일 dispatch**: `ElementTransformController.replace` 를 통해 `EditorCommand.ReplaceOverlay` 1회 dispatch — Undo/Redo/autoSave/version 통합 자동 보장 + 선택/핸들 캐시 동기 갱신. `replace` 는 커밋 직전 새 스타일의 잉크 경계를 owner 페이지 안으로 평행 이동한다 — 테두리를 더하거나 두껍게 해 테두리가 벽 밖이 되면 안으로 옮겨지고, 잉크가 이미 밖이던 이미지는 어떤 스타일 변경에서든 들어온다([Editor Spec](/Specs/editor/docunote-editor-spec) §30.6).
 
 **Undo 입도**: commit 1회 = `ReplaceOverlay` 1회 = Undo 1 entry. drag 중간값은 dispatch 되지 않습니다 (chrome 의 commit-시점 단일 emit 과 합산 — [Editor Spec](/Specs/editor/docunote-editor-spec) §11.5).
@@ -791,8 +689,7 @@ interface ImageRenderer {
 ```kotlin
 class ImageRendererImpl(
     private val imageBitmapCache: ImageBitmapCache,
-    private val dpi: Float,
-    private val imageByteSourceResolver: ImageByteSourceResolver = ImageByteSourceResolver.EMPTY
+    private val dpi: Float
 ) : ImageRenderer
 ```
 
@@ -802,14 +699,13 @@ class ImageRendererImpl(
 |------|------|
 | `imageBitmapCache` | Bitmap LRU 캐시 (생성자 주입) |
 | `dpi` | 화면 DPI (EMU -> Pixel 변환용) |
-| `imageByteSourceResolver` | referenceKey -> raw byte 조회 (DIP). 기본값: `EMPTY` |
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/image/rendering/ImageRendererImpl.kt:ImageRendererImpl`
 
 #### 5.2.1 렌더링 알고리즘 (render / renderImageElement) [목표 설계]
 
 1. **좌표 변환**: `CoordinateSystem.emuToPixel`로 `ImageElement.bounds` (RectEMU, Long) -> pixel (Float) 변환
-2. **Bitmap 캐시 조회**: `imageBitmapCache.get(referenceKey, byteSource)`. byteSource lambda가 cache miss 시에만 `imageByteSourceResolver.resolveBytes(referenceKey)` 호출
+2. **Bitmap 캐시 조회**: `imageBitmapCache.get(element.media)` — 원본 바이트는 렌더하는 element 가 가진다. cache miss 시에만 디코딩한다(§5.3)
 3. **Transform 적용**: `CanvasTransformHelper.withElementTransform`으로 `element.transform` Canvas 적용 (pivot = `element.bounds` 중심 — crop 적용 시에도 가시 crop-window 중심이 pivot이라 편집 프리뷰·핸들·hit 판정과 정합)
 4. **crop 클립**: `element.style.crop` non-null 이면 정규화 분율을 소스 픽셀 `Rect` 로 사상(`cropToSrcRect`)해 `drawBitmap` 의 `src` 인자로 넘긴다 — null 이면 `src == null` (전체 소스)
 5. **렌더링**: Bitmap 존재 시 `Canvas.drawBitmap(bitmap, src, dstRect, bitmapPaint)`, null 시 placeholder 렌더링
@@ -863,11 +759,11 @@ Bitmap 디코딩 실패 시 시각적 fallback.
 
 **패키지**: `app/src/main/java/com/starpiece/docunote/presentation/image/cache/`
 
-**책임**: `referenceKey` -> Bitmap 디코딩 + LRU 캐시. 동일 이미지의 반복 디코딩 방지.
+**책임**: 이미지 미디어 -> Bitmap 디코딩 + LRU 캐시. 동일 이미지의 반복 디코딩 방지.
 
 ```kotlin
 class ImageBitmapCache {
-    fun get(referenceKey: String, byteSource: () -> ByteArray?): Bitmap?
+    fun get(media: ImageMedia): Bitmap?
     fun invalidate(referenceKey: String)
     fun clear()
     fun onLowMemory()
@@ -882,19 +778,21 @@ class ImageBitmapCache {
 |------|-----|
 | 최대 크기 | 50MB (`MAX_CACHE_SIZE_BYTES`) |
 | 크기 기준 | `Bitmap.allocationByteCount` |
-| LRU 구현 | `android.util.LruCache<String, Bitmap>` |
+| LRU 구현 | `android.util.LruCache<String, Entry>` — 열쇠 = 참조 키, 항목 = 비트맵 + 원본 바이트의 약한 참조 |
 | Bitmap Config | `ARGB_8888` (4 bytes/pixel) |
 
 **다운샘플링**: `BitmapFactory.Options.inSampleSize` 사용. `ImageViewModel.MAX_RENDER_DIMENSION` (2048) 초과 시 2의 거듭제곱 배율로 축소.
 
 **`get` 알고리즘**:
 
-1. `cache.get(referenceKey)` -- cache hit 시 즉시 반환
-2. Cache miss: `byteSource()` 호출 -> byte 획득
-3. `calculateInSampleSize(bytes)` -- 다운샘플링 비율 계산
-4. `BitmapFactory.decodeByteArray(bytes, options)` -- Bitmap 디코딩
-5. `cache.put(referenceKey, bitmap)` -- 캐시 저장
+1. `cache.get(media.referenceKey)` -- 항목이 있고 그 원본 바이트가 `media.bytes` 와 같은 인스턴스면 hit, 즉시 반환
+2. Cache miss(원본이 다른 항목 · 원본이 이미 해제된 항목 포함): `media.bytes` 를 읽는다
+3. `calculateInSampleSize(bytes)` -- 스트림 `inJustDecodeBounds` 로 다운샘플링 비율 계산
+4. `BitmapFactory.decodeStream(bytes.openStream(), null, options)` -- Bitmap 디코딩
+5. `cache.put(referenceKey, Entry(bitmap, WeakReference(bytes)))` -- 캐시 저장(같은 키의 앞 항목 교체)
 6. Bitmap 반환 (디코딩 실패 시 null)
+
+**원본 정체성 확인**: 참조 키는 문서 사이에서 유일하지 않을 수 있다(같은 키에 다른 바이트를 실은 외부 파일). 키만으로 hit 하면 다른 문서의 비트맵을 보여 주므로 원본 바이트의 정체성을 함께 본다. 원본은 약한 참조로만 기억해 캐시가 바이트를 붙들지 않는다 — 캐시가 강하게 쥐는 것은 비트맵뿐이다(상한 50MB).
 
 **캐시 통계**: `getCacheStatistics()`로 size, maxSize, hits, misses, hitRate 조회 가능.
 
@@ -1074,29 +972,20 @@ Canvas 적용 순서 (`CanvasTransformHelper.withElementTransform`):
 ```mermaid
 graph LR
     subgraph "DataModule (single)"
-        MBS_S["MediaBytesStore<br/>(singleton)"]
-        IBSR_A["ImageByteSourceResolver<br/>(alias → MBS)"]
-        IBS_A["ImageByteSink<br/>(alias → MBS)"]
-        DDS["DnoteDocumentSerializer<br/>(IBSR + IBS 주입)"]
+        DDS["DnoteDocumentSerializer<br/>(json 만 주입)"]
     end
 
     subgraph "ViewModelModule (factory / single / scoped)"
         IE_F["ImageEngine<br/>(factory → ImageEngineImpl)"]
         IBC_S["ImageBitmapCache<br/>(singleton)"]
-        IRI_F["ImageRendererImpl<br/>(factory: IBC + dpi + IBSR)"]
-        IVM_VM["ImageViewModel<br/>(viewModel: IE + EVM + CR + dpi + IBS)"]
+        IRI_F["ImageRendererImpl<br/>(factory: IBC + dpi)"]
+        IVM_VM["ImageViewModel<br/>(viewModel: IE + EVM + CR + dpi)"]
     end
 
     subgraph "EditorDependencies (scoped)"
         ED["EditorDependencies"]
     end
 
-    MBS_S --> IBSR_A
-    MBS_S --> IBS_A
-    IBSR_A --> DDS
-    IBS_A --> DDS
-    IBSR_A --> IRI_F
-    IBS_A --> IVM_VM
     IE_F --> IVM_VM
     IBC_S --> IRI_F
     IRI_F --> ED
@@ -1107,13 +996,10 @@ graph LR
 
 | 클래스 | DI Scope | Module | 비고 |
 |--------|----------|--------|------|
-| `MediaBytesStore` | `single` | DataModule | process 전역 1 인스턴스 |
-| `ImageByteSourceResolver` | `single` (alias) | DataModule | `get<MediaBytesStore>()` 재사용 |
-| `ImageByteSink` | `single` (alias) | DataModule | `get<MediaBytesStore>()` 재사용 |
 | `ImageEngine` | `factory` | ViewModelModule | `ImageEngineImpl()` (stateless, builder-only) |
 | `ImageBitmapCache` | `single` | ViewModelModule | process 전역 1 인스턴스 |
-| `ImageRendererImpl` | `factory` | ViewModelModule | `parametersOf(imageBitmapCache, dpi)` + `get<ImageByteSourceResolver>()` |
-| `ImageViewModel` | `viewModel` | ViewModelModule | `parametersOf(editorViewModel, dpi)` + `get<ImageByteSink>()` |
+| `ImageRendererImpl` | `factory` | ViewModelModule | `parametersOf(imageBitmapCache, dpi)` |
+| `ImageViewModel` | `viewModel` | ViewModelModule | `parametersOf(editorViewModel, dpi)` |
 | `EditorDependencies` | `scoped` | ViewModelModule | `imageEngine`, `imageRenderer` 포함 |
 
 ---
@@ -1135,18 +1021,19 @@ graph LR
 
 | 용어 | 정의 |
 |---|---|
-| referenceKey | `.dnote` media/ 파트 entry key(`media/img-{uuid}.{ext}`) — 이미지 바이너리를 가리키는 참조 문자열 (§3.2) |
+| referenceKey | `.dnote` media/ 파트 entry key(`media/img-{uuid}.{ext}`) — 이미지 미디어의 이름. wire 의 이미지 element 가 싣는 참조 문자열 (§3.2) |
+| 이미지 미디어 | 참조 키와 원본 바이트를 함께 가진 값 — 이미지 element 가 가진다(`ImageMedia` · `MediaBytes`) (§13) |
 | crop 정규화 분율 | 소스 비트맵 픽셀 해상도와 무관한 (0..1) 좌표계로 표현된 crop 영역 — `ImageCrop` (§2.4) |
 | full-source frame (F) | committed crop 상태의 `bounds`(잘린 부분영역)로부터 역산한, 소스 이미지 전체가 놓일 가상 프레임 — crop 재편집 프리뷰의 기준 (§5.1, `ImageCropGeometry.uncrop`) |
 | `ImageInsertMode` | 이미지 *삽입* 라이프사이클 전용 3상태(IDLE/INSERTING/PLACING) — 조작 상태(`ElementTransformMode`)와 분리 보유 (§4.2) |
 | 배치 모드 | 이미지를 고른 뒤 놓을 위치를 누르기를 기다리는 모드 — 권위는 대기 이미지(`pendingPlacement` non-null) (§12) |
-| 대기 이미지 | 골랐지만 아직 문서에 넣지 않은 이미지 — 바이트는 등록돼 있고 원본 크기를 보관한다(`PendingImagePlacement`) (§4.3) |
+| 대기 이미지 | 골랐지만 아직 문서에 넣지 않은 이미지 — 미디어와 원본 크기를 보관한다(`PendingImagePlacement`) (§4.3) |
 | 원본 크기 | 이미지 픽셀 크기를 화면 DPI 로 EMU 환산한 원점 사각형 — `ImagePlacement.naturalSize` (§12.2) |
 | 고스트 | 배치 모드에서 누르고 있는 동안 보이는, 지금 놓으면 들어갈 이미지의 반투명 미리보기 — 확정과 같은 산식으로 만든다(`PlacementGhost`) (§12.4) |
 | `ElementTransformMode` | Image/Shape 공통 조작 상태 머신(IDLE/SELECTED/MOVING/RESIZING/ROTATING/CROPPING) — [Shape Spec](/Specs/shape/docunote-shape-spec) 과 공유. `CROPPING` 은 Image 전용 (§4.2) |
 | owner 페이지 원점 | 선택 element 가 귀속된 page 의 페이지 원점 — 그 page 좌상단의 content-pixel 위치(가로 · 세로 2 차원. 가로는 문서 최대 폭 중심축 정렬이라 최대 폭 page 는 0, 세로는 앞 page 높이 누적) — 계약 정본은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §18 (§5.4) |
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/data/image/MediaBytesStore.kt:MediaBytesStore` · `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageStyle.kt:ImageCrop` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ImageCropGeometry.kt:ImageCropGeometry` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:ImageInsertMode` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformMode.kt:ElementTransformMode` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:PendingImagePlacement` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:PlacementGhost` · `app/src/main/java/com/starpiece/docunote/domain/image/ImagePlacement.kt:naturalSize`
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageMedia.kt:ImageMedia` · `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageStyle.kt:ImageCrop` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ImageCropGeometry.kt:ImageCropGeometry` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:ImageInsertMode` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformMode.kt:ElementTransformMode` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:PendingImagePlacement` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:PlacementGhost` · `app/src/main/java/com/starpiece/docunote/domain/image/ImagePlacement.kt:naturalSize`
 
 ## 10. 관련 ADR [위임]
 
@@ -1167,6 +1054,7 @@ graph LR
 | [ADR-0163](/Decisions/ADR-0163-용지변경시도형이미지페이지안밀어넣기와손글씨로드무보정) | 직접 — §2.3 `translated` 가 용지 변경의 페이지 안 밀어 넣기와 조작 중 이동의 공통 산출점인 근거 |
 | [ADR-0169](/Decisions/ADR-0169-리사이즈crop벽따라미끄러짐의축기준1D풀이와튐없음보장) | 직접 — §4.4 "페이지 경계" 항의 꼭짓점 리사이즈 · crop 창 핸들이 벽 쪽으로 미는 성분만 멈추고 벽을 따라 미끄러지는 규칙의 근거([ADR-0167](/Decisions/ADR-0167-리사이즈crop벽따라미끄러짐과허용영역2D투영) 을 대체). 규칙의 정본은 [Editor Spec](/Specs/editor/docunote-editor-spec) §30.3 |
 | [ADR-0171](/Decisions/ADR-0171-crop벽따라미끄러짐의단일규칙적용과원본끝포화의창산식소유) | 직접 — §4.4 "페이지 경계" 항의 crop 창이 리사이즈와 같은 규칙 하나로 풀리고 원본 끝 포화는 crop 창 산식(`ImageCropGeometry.adjustCropRect`)이 맡는 근거 |
+| [ADR-0203](/Decisions/ADR-0203-이미지원본바이트의문서값운반과도달성회수) | 직접 — §13 이미지 원본 바이트를 element 의 미디어로 운반하고 그 수명을 문서 값의 도달성으로 두는 결정, §2.5 · §2.6 · §3.1 의 폐지, §3.2 쓰기의 같은 참조 키 다른 바이트 거부, §5.3 캐시의 원본 정체성 확인, §12.3 배치 취소가 대기 이미지 · 고스트를 놓는 형태의 근거 |
 | [ADR-0168](/Decisions/ADR-0168-배치판정입력의잉크경계와선폭반영) | 직접 — §2.3 `inkOutsetEmu`(테두리 잉크 돌출량), §4.4 "페이지 경계" 항의 판정 입력(잉크 경계), `updateSelectedImageStyle` · `commitImageCrop` 커밋의 페이지 안 평행 이동 근거 |
 
 ## 11. 관련 코드 위치 [계약]
@@ -1178,8 +1066,8 @@ graph LR
 | `app/src/main/java/com/starpiece/docunote/domain/image/ImagePlacement.kt` | 원본 크기 환산 · 삽입 사각형 배치 산식 (§12.2) |
 | `app/src/main/java/com/starpiece/docunote/domain/document/model/ImageElement.kt` | `PageElement` sealed 자식, immutable element 모델 (§2.3) |
 | `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageStyle.kt` | `ImageStyle` / `ImageCrop` — 테두리 + crop 스타일 모델 (§2.4) |
-| `app/src/main/java/com/starpiece/docunote/domain/image/ImageByteSourceResolver.kt` | `ImageByteSourceResolver`(read, §2.5) / `ImageByteSink`(write, §2.6) — 동일 파일 선언 |
-| `app/src/main/java/com/starpiece/docunote/data/image/MediaBytesStore.kt` | in-memory byte store 구현 (§3.1) |
+| `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageMedia.kt` | 이미지 미디어 값 `ImageMedia` · 읽기 전용 원본 바이트 `MediaBytes` (§13) |
+| `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/ImageMediaSerializer.kt` | 이미지 미디어의 `document.json` 형상(참조 키 문자열) · 읽을 때 컨테이너 media 항목 바이트 부착 (§13) |
 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt` | 배치 모드(준비·고스트·확정·취소) + 스타일 편집 ViewModel + `ImageInsertMode` · `PendingImagePlacement` · `PlacementGhost` (§4.1~§4.4 · §12) |
 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt` | 선택/이동/크기/회전/crop/삭제/순서 조정 공통 조작 SSoT — Shape 와 공유 (§4.2·§4.3·§4.4) |
 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformMode.kt` | 공통 조작 상태 머신 enum (§4.2) |
@@ -1227,10 +1115,10 @@ graph LR
 ### 12.3 취소와 바이트 [계약]
 
 - 배치 취소 입력은 안내 배너의 취소 · Back · Esc(하드웨어 키보드) · 도형 도구 선택 · 펜 설정 변경 · 손가락-펜 전환이다. 모두 `ImageViewModel.cancelPlacement` 한 진입점으로 가며 문서를 바꾸지 않는다. 툴바 탭 전환과 끄는 중 시스템 터치 취소(§12.1 — 고스트만 거둠)는 배치를 취소하지 않는다. Back 은 배치만 취소하고 편집 화면을 떠나지 않는다.
-- 취소 · 다른 이미지로의 교체 · 편집 화면 이탈(ViewModel 폐기)은 대기 이미지의 바이트 등록을 철회한다(`discardBytes` — 문서에 한 번도 들어가지 않은 등록). 확정된 이미지의 바이트는 회수하지 않는다(§3.1).
+- 취소 · 다른 이미지로의 교체 · 편집 화면 이탈(ViewModel 폐기)은 대기 이미지와 고스트를 놓는다 — 문서에 한 번도 들어가지 않은 이미지의 바이트를 쥔 참조는 이 둘뿐이라, 놓는 즉시 도달 불가능해지고 다음 GC 에서 해제된다([ADR-0165](/Decisions/ADR-0165-이미지삽입의탭배치모드와누른페이지대상) 4항의 "즉시 회수" 실현 형태 — [ADR-0203](/Decisions/ADR-0203-이미지원본바이트의문서값운반과도달성회수)). 확정된 이미지의 바이트는 문서 값이 쥔다(§13).
 - 배치 모드에 들어가면 element 선택을 해제하고 텍스트 선택을 접으며, 도형 그리기 모드였으면 텍스트 입력 모드로 되돌린다. 배치 모드가 끝날 때는 아무것도 하지 않는다(확정 직후 선택 보존). 프로세스가 종료되면 배치 모드는 저절로 끝난다(대기 이미지가 ViewModel 상태).
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:cancelPlacement` · `app/src/main/java/com/starpiece/docunote/data/image/MediaBytesStore.kt:discardBytes`
+코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:cancelPlacement`
 
 ### 12.4 배치 모드 시각 요소 [계약]
 
@@ -1244,3 +1132,42 @@ graph LR
 ---
 
 **문서 종료**
+
+## 13. 미디어 값과 바이트 수명 [계약]
+
+이미지 원본 바이트는 문서 값을 타고 다닌다 — 이미지 element 가 자기 미디어를 가지며, 바이트의 수명은 그 element 를 쥔 문서 값의 도달성과 같다([ADR-0203](/Decisions/ADR-0203-이미지원본바이트의문서값운반과도달성회수)).
+
+### 13.1 미디어 값 [계약]
+
+- `ImageMedia(referenceKey, bytes)` — 참조 키(`.dnote` media 항목 이름)와 원본 인코딩 바이트(PNG / JPEG / WebP). `ImageElement.media` 가 이 값을 가지며 기본값이 없다 — 생성 지점이 바이트 운반을 빠뜨리면 컴파일되지 않는다.
+- `MediaBytes` — 읽기 전용 원본 바이트. 생성 때 받은 배열을 복사하지 않고 넘겨받으며(소유권 이전 — 넘긴 쪽은 그 배열을 다시 쓰지 않는다) 배열을 밖으로 내보내지 않는다. 읽기는 `openStream` · `writeTo`, 크기는 `size`, 내용 비교는 `contentEquals` 다.
+- 두 타입 모두 `equals` 를 재정의하지 않는다(정체성). 같은 컨테이너에서 읽은 같은 참조 키의 element 들은 미디어 인스턴스 하나를 공유한다.
+- 미디어를 만드는 곳은 둘이다: 배치 준비(SAF 로 읽은 바이트 + 새로 발급한 참조 키 — §4.4)와 컨테이너 읽기(§13.3).
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageMedia.kt:ImageMedia` · `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageMedia.kt:MediaBytes` · `app/src/main/java/com/starpiece/docunote/domain/document/model/ImageElement.kt:ImageElement`
+
+### 13.2 바이트 수명 = 도달성 [계약]
+
+앱 수명 동안 이미지 바이트를 붙드는 보유자는 없다. 바이트는 아래 가운데 하나라도 그 미디어를 쥔 동안 살아 있고, 아무도 쥐지 않으면 다음 GC 에서 해제된다.
+
+| 보유자 | 범위 |
+|---|---|
+| 현재 문서 | 편집 세션의 문서 값 |
+| Undo/redo 이력 | 편집 엔진의 스냅샷(현재 문서에서 지운 이미지도 Undo 로 되살릴 수 있는 동안) · 되돌림 요청 |
+| 진행 중인 저장 | 자동 저장 · 화면 이탈 뒤 앱 수명 스코프의 저장 · 복구 스냅샷 기록이 쥔 문서 값 |
+| 저장 뒤 썸네일 · Library 단발 연산 | 저장 · Import 뒤 비동기 썸네일 생성, 이름 변경 · PDF 내보내기 · Import 선검증이 쥔 문서 값 |
+| 배치 모드 | 대기 이미지 · 고스트 (§12.3) |
+
+- 비트맵 캐시는 원본 바이트를 약한 참조로만 기억한다(§5.3) — 보유자가 아니다.
+- 그래서 저장 · 렌더는 자기가 쥔 문서 값에서 바이트를 읽고, "저장 시점에 바이트가 없다" 는 상태가 없다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:cancelPlacement`
+
+### 13.3 wire 형상과 직렬화 결선 [계약]
+
+- `ImageElement.media` 는 직렬 이름 `referenceKey` 의 contextual 값이다. 쓰기는 참조 키 문자열만 쓰므로 `document.json` 의 이미지 element 는 참조 키 문자열을 직접 가진 형상과 같다([.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §6.6.4).
+- 읽기는 그 컨테이너의 media 항목에서 참조 키의 바이트를 찾아 미디어를 만든다 — 항목이 없으면 컨테이너 손상(`CorruptedContainerException`)으로 거부한다. 읽기 결선은 그 컨테이너의 항목 맵을 쥐므로 읽기 호출의 지역 값이다.
+- 결선(기본 Json 설정 + 미디어 contextual)은 직렬화기의 합성 지점 하나(`documentWriteJson` · `documentReadJson`)가 만든다. 그 결선이 없는 Json 은 이미지 element 를 encode · decode 하지 못한다.
+- 쓰기의 바이트 수집 · media 항목 형식은 [Storage Spec](/Specs/storage/docunote-storage-spec) §8 이 소유한다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/ImageMediaSerializer.kt:ImageMediaSerializer` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:documentWriteJson` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:documentReadJson`
