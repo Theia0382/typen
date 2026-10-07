@@ -14,7 +14,8 @@ import com.starpiece.docunote.domain.layout.ViewportAnchor
  *
  * 이 포트는 디스크 저장소 접근만 담당한다. 프로세스 생존 중 진행 중인 기록을 다음 조회가
  * 먼저 보게 하는 책임([com.starpiece.docunote.application.library.ViewportAnchorController]
- * 의 영속 대기 맵)은 이 포트의 소비자가 진다 — 포트 자체는 호출 순서·최신성을 보장하지 않는다.
+ * 가 쓰는 [com.starpiece.docunote.application.library.LatestValuePersister] 의 영속 대기 맵)은
+ * 이 포트의 소비자가 진다 — 포트 자체는 호출 순서·최신성을 보장하지 않는다.
  *
  * @see SaveFailureStore [read] / [write] / [clear] 의 예외 계약 비대칭이 그 포트의
  *   [SaveFailureStore.get] / [SaveFailureStore.record] / [SaveFailureStore.clear] 와 동형이다.

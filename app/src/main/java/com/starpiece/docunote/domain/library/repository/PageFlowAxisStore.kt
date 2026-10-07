@@ -12,8 +12,8 @@ import com.starpiece.docunote.domain.layout.PageFlowAxis
  * # 세션 안 최신값과의 관계
  *
  * 이 포트는 디스크 저장소 접근만 담당한다. 진행 중인 기록을 다음 조회가 먼저 보게 하는 책임
- * ([com.starpiece.docunote.application.library.PageFlowAxisController] 의 영속 대기 맵)은 이 포트의 소비자가
- * 진다.
+ * ([com.starpiece.docunote.application.library.PageFlowAxisController] 가 쓰는
+ * [com.starpiece.docunote.application.library.LatestValuePersister] 의 영속 대기 맵)은 이 포트의 소비자가 진다.
  *
  * @see ViewportAnchorStore [read] / [write] / [clear] / [purgeOrphans] 의 예외 계약이 그 포트와 같다.
  */

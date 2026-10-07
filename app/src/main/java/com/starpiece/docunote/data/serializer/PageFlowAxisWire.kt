@@ -8,8 +8,9 @@ import com.starpiece.docunote.domain.layout.PageFlowAxis
  *
  * 저장 형식이 enum 이 아니라 문자열인 이유: 더 새 앱이 축 값을 하나 더 만들어 써도 옛 앱이 그 파일을 열 수
  * 있어야 한다. 모르는 문자열은 [decode] 가 null 로 돌려주고, 호출자가 그것을 "값 없음"(문서별 값 → 앱 기본값,
- * 앱 기본값 → [com.starpiece.docunote.domain.preferences.DefaultPageFlowAxisPolicy.INITIAL])으로 읽는다. enum 직렬화로 두면 모르는 값이 역직렬화 예외가 되고, 사용자 설정 파일은 그
- * 예외를 손상으로 처리(파일 교체)해 같은 파일의 다른 설정(최근 사용 색)까지 잃는다.
+ * 앱 기본값 → [com.starpiece.docunote.domain.preferences.DefaultPageFlowAxisPolicy.INITIAL])으로 읽는다.
+ * enum 직렬화로 두면 모르는 값이 역직렬화 예외가 되고, 사용자 설정 파일은 그 예외를 손상으로 처리(파일 교체)해
+ * 같은 파일의 다른 설정(최근 사용 색)까지 잃는다.
  */
 object PageFlowAxisWire {
 

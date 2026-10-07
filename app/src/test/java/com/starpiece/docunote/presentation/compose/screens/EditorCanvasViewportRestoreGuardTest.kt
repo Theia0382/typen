@@ -205,6 +205,10 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
     /**
      * 복원 채록은 두 축의 앵커 성분 · 산출 offset 과 적용 축을 함께 싣는다 — 상하 배치. 앵커 X 리터럴 3780000 은
      * [buildF5AnchorForPageTwo] 의 `PointEMU(3_780_000L, …)` 를 다시 적은 것이다.
+     *
+     * offset 은 F5 EMU 값에서 손 계산한 독립 리터럴이다(@160dpi, 화면 2000 × 1400 의 중앙 (1000, 700)) — 앵커 X =
+     * 3,780,000 EMU = 661.417323 px(page 가로 중앙, 모든 page 폭이 같아 교차축 원점 0) → offsetX = 661.417323 − 1000
+     * = −338.582677. 앵커 content Y = 4091.688539 px → offsetY = 4091.688539 − 700 = 3391.688539.
      */
     @Test
     fun `상하 배치의 복원 채록은 축과 두 축 성분을 담는다`() {
@@ -215,12 +219,20 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
             assertWithMessage("채록에 적용 축이 실려야 한다: $msg").that(msg).contains(" axis=VERTICAL ")
             assertWithMessage("채록에 앵커 X 가 실려야 한다: $msg").that(msg).contains(" x=3780000 ")
             assertWithMessage("채록에 앵커 Y 가 실려야 한다: $msg").that(msg).contains(" y=2000000 ")
-            assertWithMessage("채록에 offsetX 가 실려야 한다: $msg").that(msg).contains(" offsetX=")
-            assertWithMessage("채록에 offsetY 가 실려야 한다: $msg").that(msg).contains(" offsetY=")
+            assertWithMessage("채록의 offsetX 가 교차축 산출값이어야 한다: $msg")
+                .that(logField(msg, "offsetX")).isWithin(1.0).of(-338.582677)
+            assertWithMessage("채록의 offsetY 가 주축 산출값이어야 한다: $msg")
+                .that(logField(msg, "offsetY")).isWithin(1.0).of(3391.688539)
         }
     }
 
-    /** 좌우 배치 — 주축이 X 라 X 성분 없이는 복원을 판정할 수 없다. 적용 축이 좌우로 실린다. */
+    /**
+     * 좌우 배치 — 주축이 X 라 X 성분 없이는 복원을 판정할 수 없다. 적용 축이 좌우로 실린다.
+     *
+     * offsetX 는 손 계산 독립 리터럴이다 — page[2] 의 주축 원점 X = 앞 두 page 폭 누적 2 × 1322.834646 =
+     * 2645.669291 px, 앵커 content X = 2645.669291 + 661.417323 = 3307.086614 → offsetX = 3307.086614 − 1000 =
+     * 2307.086614(문서 주축 한가운데라 이동 범위 제한에 걸리지 않는다).
+     */
     @Test
     fun `좌우 배치의 복원 채록은 좌우 축과 X 성분을 담는다`() {
         val restoreAnchorLogs = composeAndCollectRestoreLogs(PageFlowAxis.HORIZONTAL)
@@ -229,9 +241,17 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
         restoreAnchorLogs.forEach { msg ->
             assertWithMessage("채록에 적용 축이 실려야 한다: $msg").that(msg).contains(" axis=HORIZONTAL ")
             assertWithMessage("채록에 앵커 X 가 실려야 한다: $msg").that(msg).contains(" x=3780000 ")
-            assertWithMessage("채록에 offsetX 가 실려야 한다: $msg").that(msg).contains(" offsetX=")
+            assertWithMessage("채록의 offsetX 가 주축 산출값이어야 한다: $msg")
+                .that(logField(msg, "offsetX")).isWithin(1.0).of(2307.086614)
             assertWithMessage("채록이 저장된 순번(page#=3)을 담아야 한다: $msg").that(msg).contains("page#=3")
         }
+    }
+
+    /** 채록 [msg] 의 ` [name]=<수>` 필드 값. 필드가 없으면 실패한다. */
+    private fun logField(msg: String, name: String): Double {
+        val match = Regex(" $name=(-?[0-9.]+(?:E-?[0-9]+)?)").find(msg)
+        assertWithMessage("채록에 $name 필드가 실려야 한다: $msg").that(match).isNotNull()
+        return match!!.groupValues[1].toDouble()
     }
 
     /** [axis] 배치의 F5 문서를 page[2] 앵커로 열고 `restore anchor ` 채록 문구를 모은다. */
