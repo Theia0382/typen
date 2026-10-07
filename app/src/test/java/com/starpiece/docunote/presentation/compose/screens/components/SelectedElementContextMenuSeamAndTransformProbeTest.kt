@@ -39,6 +39,7 @@ import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
@@ -156,7 +157,7 @@ class SelectedElementContextMenuSeamAndTransformProbeTest : BaseTest() {
 
         val request = ContextMenuRequest(elementId = shape.id)
 
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
 
@@ -172,8 +173,8 @@ class SelectedElementContextMenuSeamAndTransformProbeTest : BaseTest() {
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
-                    viewportCalculator = viewportManager,
-                    inputCoordinateResolver = viewportManager,
+                    viewportCalculatorFor = { viewportManager },
+                    inputCoordinateResolverFor = { viewportManager },
                     positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = null,
@@ -219,7 +220,7 @@ class SelectedElementContextMenuSeamAndTransformProbeTest : BaseTest() {
      */
     @Test
     fun `진입 fit-whole transform 이 non-identity 다 (scale 또는 병진)`() {
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
         val document = documentWithShape(shapeCoveringPage())
@@ -236,8 +237,8 @@ class SelectedElementContextMenuSeamAndTransformProbeTest : BaseTest() {
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
-                    viewportCalculator = viewportManager,
-                    inputCoordinateResolver = viewportManager,
+                    viewportCalculatorFor = { viewportManager },
+                    inputCoordinateResolverFor = { viewportManager },
                     positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = null,

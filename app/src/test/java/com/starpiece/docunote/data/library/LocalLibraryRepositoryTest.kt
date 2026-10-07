@@ -38,6 +38,7 @@ import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
+import com.starpiece.docunote.domain.library.fixtures.InMemoryPageFlowAxisStore
 import com.starpiece.docunote.domain.library.fixtures.InMemoryViewportAnchorStore
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.model.SaveFailureKind
@@ -291,6 +292,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
  viewportAnchorStore = viewportAnchorStore,
+ pageFlowAxisStore = InMemoryPageFlowAxisStore(),
  thumbnailDispatcher = testDispatcher,
  lockDispatcher = testDispatcher,
  )
@@ -529,6 +531,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  saveFailureStore = mockSaveFailureStore,
  recoverySnapshotStore = mockRecoverySnapshotStore,
  viewportAnchorStore = viewportAnchorStore,
+ pageFlowAxisStore = InMemoryPageFlowAxisStore(),
  thumbnailDispatcher = testDispatcher,
  lockDispatcher = testDispatcher,
  )
@@ -587,6 +590,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  saveFailureStore = mockSaveFailureStore,
  recoverySnapshotStore = mockRecoverySnapshotStore,
  viewportAnchorStore = viewportAnchorStore,
+ pageFlowAxisStore = InMemoryPageFlowAxisStore(),
  )
 
  // get() 이 ensureLoaded 를 join 하므로 reconcile(Missing 제거 포함) 완료가 보장된다.
@@ -639,6 +643,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  saveFailureStore = gatedSaveFailureStore,
  recoverySnapshotStore = recordingRecoveryStore,
  viewportAnchorStore = recordingViewportAnchorStore,
+ pageFlowAxisStore = InMemoryPageFlowAxisStore(),
  thumbnailDispatcher = testDispatcher,
  lockDispatcher = testDispatcher,
  )
@@ -712,6 +717,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
  viewportAnchorStore = viewportAnchorStore,
+ pageFlowAxisStore = InMemoryPageFlowAxisStore(),
  )
  // get() 이 ensureLoaded 를 join 하므로 sweep 완료가 보장된다.
  newRepo.get(liveItem.id)
@@ -755,6 +761,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = mockRecoverySnapshotStore,
  viewportAnchorStore = viewportAnchorStore,
+ pageFlowAxisStore = InMemoryPageFlowAxisStore(),
  thumbnailDispatcher = testDispatcher,
  lockDispatcher = testDispatcher,
  )
@@ -791,6 +798,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
  viewportAnchorStore = viewportAnchorStore,
+ pageFlowAxisStore = InMemoryPageFlowAxisStore(),
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -843,6 +851,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
  viewportAnchorStore = viewportAnchorStore,
+ pageFlowAxisStore = InMemoryPageFlowAxisStore(),
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -981,6 +990,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
  viewportAnchorStore = viewportAnchorStore,
+ pageFlowAxisStore = InMemoryPageFlowAxisStore(),
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -1026,6 +1036,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
  viewportAnchorStore = viewportAnchorStore,
+ pageFlowAxisStore = InMemoryPageFlowAxisStore(),
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -1059,6 +1070,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
  viewportAnchorStore = viewportAnchorStore,
+ pageFlowAxisStore = InMemoryPageFlowAxisStore(),
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -1099,6 +1111,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
  viewportAnchorStore = viewportAnchorStore,
+ pageFlowAxisStore = InMemoryPageFlowAxisStore(),
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -1135,6 +1148,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
  viewportAnchorStore = viewportAnchorStore,
+ pageFlowAxisStore = InMemoryPageFlowAxisStore(),
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -1181,6 +1195,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
  viewportAnchorStore = viewportAnchorStore,
+ pageFlowAxisStore = InMemoryPageFlowAxisStore(),
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -1304,6 +1319,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
  viewportAnchorStore = viewportAnchorStore,
+ pageFlowAxisStore = InMemoryPageFlowAxisStore(),
  indexStore = indexStore,
  applicationScope = applicationScope,
  thumbnailGenerator = slowGenerator,
@@ -1416,6 +1432,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
  viewportAnchorStore = viewportAnchorStore,
+ pageFlowAxisStore = InMemoryPageFlowAxisStore(),
  indexStore = indexStore,
  applicationScope = applicationScope,
  thumbnailGenerator = orderingGenerator,
@@ -1669,6 +1686,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
  viewportAnchorStore = viewportAnchorStore,
+ pageFlowAxisStore = InMemoryPageFlowAxisStore(),
  indexStore = indexStore,
  applicationScope = applicationScope,
  thumbnailGenerator = serializingGenerator,
@@ -1722,6 +1740,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
  viewportAnchorStore = viewportAnchorStore,
+ pageFlowAxisStore = InMemoryPageFlowAxisStore(),
  indexStore = indexStore,
  applicationScope = cancelledScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -1772,6 +1791,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
  viewportAnchorStore = viewportAnchorStore,
+ pageFlowAxisStore = InMemoryPageFlowAxisStore(),
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -1878,6 +1898,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
  viewportAnchorStore = viewportAnchorStore,
+ pageFlowAxisStore = InMemoryPageFlowAxisStore(),
  indexStore = indexStore,
  applicationScope = applicationScope,
  thumbnailGenerator = delayedGenerator,
@@ -1961,6 +1982,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
  viewportAnchorStore = viewportAnchorStore,
+ pageFlowAxisStore = InMemoryPageFlowAxisStore(),
  indexStore = indexStore,
  applicationScope = applicationScope,
  thumbnailGenerator = serializingGenerator,
@@ -2031,6 +2053,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
  viewportAnchorStore = viewportAnchorStore,
+ pageFlowAxisStore = InMemoryPageFlowAxisStore(),
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -2074,6 +2097,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
  viewportAnchorStore = viewportAnchorStore,
+ pageFlowAxisStore = InMemoryPageFlowAxisStore(),
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -2113,6 +2137,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
  viewportAnchorStore = viewportAnchorStore,
+ pageFlowAxisStore = InMemoryPageFlowAxisStore(),
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -2170,6 +2195,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
  viewportAnchorStore = viewportAnchorStore,
+ pageFlowAxisStore = InMemoryPageFlowAxisStore(),
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -2232,6 +2258,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
  viewportAnchorStore = viewportAnchorStore,
+ pageFlowAxisStore = InMemoryPageFlowAxisStore(),
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -2676,6 +2703,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
  viewportAnchorStore = viewportAnchorStore,
+ pageFlowAxisStore = InMemoryPageFlowAxisStore(),
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -2741,6 +2769,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
  viewportAnchorStore = viewportAnchorStore,
+ pageFlowAxisStore = InMemoryPageFlowAxisStore(),
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,

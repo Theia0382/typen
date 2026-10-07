@@ -30,6 +30,7 @@ import com.starpiece.docunote.domain.editor.ExecutionOutcome
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.TextSelectionUnit
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.presentation.compose.screens.model.PageAnchoredPoint
@@ -135,7 +136,7 @@ class TextMultiTapRoutingTest : BaseTest() {
         val dispatched = mutableListOf<EditorCommand>()
         every { editorViewModel.dispatch(any()) } answers { dispatched.add(firstArg()) }
         val handwritingViewModel = mockk<HandwritingViewModel>(relaxed = true)
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val harness = Harness(editorViewModel, dispatched) { null }
 
         composeTestRule.setContent {

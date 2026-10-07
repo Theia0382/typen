@@ -17,6 +17,7 @@ import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import org.junit.Before
@@ -47,7 +48,7 @@ class ViewportManagerPageExtentTest : BaseTest() {
 
     @Before
     fun setup() {
-        viewportManager = ViewportManagerImpl()
+        viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
     }
 
     /**
@@ -66,7 +67,7 @@ class ViewportManagerPageExtentTest : BaseTest() {
         )
 
         val widthPx = viewportManager.computeCumulativeContentWidthPx(document, dpi)
-        val firstPageHeightPx = viewportManager.computeFirstPageContentHeightPx(document, dpi)
+        val firstPageHeightPx = viewportManager.computeFitBoxPx(document, dpi).second
 
         assertThat(widthPx).isWithin(0.01f).of(1360.0f)
         assertThat(firstPageHeightPx).isWithin(0.01f).of(1322.8346f)

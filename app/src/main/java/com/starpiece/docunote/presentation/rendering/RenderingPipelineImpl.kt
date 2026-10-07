@@ -88,7 +88,7 @@ class RenderingPipelineImpl(
         skipElementIds: Set<ElementId>
     ) {
         // 각 page 별로 Canvas.save / Canvas.translate / Canvas.restore 사용 — multi-page
-        // 격자 병진(가로 문서 최대 폭 중심축 정렬 + 세로 advance) 의 SSoT 위임
+        // 격자 병진(주축 advance + 교차축 중심축 정렬) 의 SSoT 위임
         // (PageViewport.pageOriginContentPx). page A 의 translate 가 page B 에 누적되지 않도록
         // save / restore 로 transform 격리한다.
         //

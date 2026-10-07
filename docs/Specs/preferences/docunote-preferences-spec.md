@@ -6,9 +6,9 @@
 |---|---|
 | Date | 2026-09-27 |
 | Status | Draft |
-| Scope | 사용자 설정 — 문서와 무관하게 앱 재시작을 넘어 유지되는 앱 전역 설정의 영속: 최근 사용 색 목록 규칙, 사용자 설정 파일의 형식 · 호환 · 손상 처리 · 쓰기 직렬화, 관찰 공유 · 기록 수명 · 입출력 예외 흡수를 맡는 앱 수명 보유자 |
+| Scope | 사용자 설정 — 문서와 무관하게 앱 재시작을 넘어 유지되는 앱 전역 설정의 영속: 최근 사용 색 목록 규칙, 앱 기본 페이지 배열 축(페이지 넘김 방향)의 저장과 읽기 규칙, 사용자 설정 파일의 형식 · 호환 · 손상 처리 · 쓰기 직렬화, 관찰 공유 · 기록 수명 · 입출력 예외 흡수를 맡는 설정별 앱 수명 보유자 |
 | Bounded Context | 사용자 설정 (`domain/preferences` · `data/preferences` · `application/preferences`) — 표시 · 기록 시점 · 공급 경로는 소비자 쪽 문서가 정본이다(§1.2) |
-| Related | [Editor Spec](/Specs/editor/docunote-editor-spec), [Foundation Spec](/Specs/foundation/docunote-foundation-spec), [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec), [Storage Spec](/Specs/storage/docunote-storage-spec) |
+| Related | [Editor Spec](/Specs/editor/docunote-editor-spec), [Foundation Spec](/Specs/foundation/docunote-foundation-spec), [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec), [Storage Spec](/Specs/storage/docunote-storage-spec), [Library Spec](/Specs/library/docunote-library-spec), [Renderer Spec](/Specs/renderer/docunote-renderer-spec) |
 
 ---
 
@@ -29,19 +29,19 @@
 
 ## 1. Purpose 와 경계 [계약]
 
-코드 대응(대표 앵커 — 목록 정책 · 앱 수명 보유자): `app/src/main/java/com/starpiece/docunote/domain/preferences/RecentColorPolicy.kt:RecentColorPolicy` · `app/src/main/java/com/starpiece/docunote/application/preferences/RecentColorController.kt:RecentColorController`
+코드 대응(대표 앵커 — 목록 정책 · 앱 수명 보유자): `app/src/main/java/com/starpiece/docunote/domain/preferences/RecentColorPolicy.kt:RecentColorPolicy` · `app/src/main/java/com/starpiece/docunote/application/preferences/RecentColorController.kt:RecentColorController` · `app/src/main/java/com/starpiece/docunote/application/preferences/DefaultPageFlowAxisController.kt:DefaultPageFlowAxisController`
 
 ### 1.1 목적 [계약]
 
-문서와 무관하게 앱 재시작을 넘어 유지되는 앱 전역 설정을 영속한다. 현재 소비자는 색상 팔레트의 최근 사용 색 목록 하나다.
+문서와 무관하게 앱 재시작을 넘어 유지되는 앱 전역 설정을 영속한다. 설정은 둘이다 — 색상 팔레트의 최근 사용 색 목록, 그리고 문서별 값이 없는 문서를 열 때 쓰는 앱 기본 페이지 배열 축(편집 화면이 페이지를 잇는 방향 — 상하 또는 좌우. 화면 문구로는 "페이지 넘김" 방향)이다. 두 설정은 같은 사용자 설정 파일의 서로 다른 필드다.
 
-모듈은 세 계층으로 나뉜다. domain 은 목록의 갱신 · 정규화 규칙을 담은 순수 정책과, 소비자가 필요한 연산만 담은 저장소 포트를 둔다. data 는 사용자 설정 파일 하나를 typed DataStore 로 읽고 쓰는 구현 — 레코드 · 직렬화기 · DataStore 생성 · 포트 구현 — 을 둔다. application 은 관찰값을 공유하고 기록을 앱 수명 스코프에서 실행하며 입출력 예외를 흡수하는 앱 수명 보유자를 둔다. 모듈 밖의 소비자는 보유자가 내놓는 목록 값과 기록 진입만 쓴다.
+모듈은 세 계층으로 나뉘고, 설정마다 같은 세 계층의 짝을 둔다. domain 은 소비자가 필요한 연산만 담은 설정별 저장소 포트와, 최근 사용 색 목록의 갱신 · 정규화 규칙을 담은 순수 정책, 앱 기본 페이지 배열 축의 초기값을 정의하는 정책 상수를 둔다. data 는 사용자 설정 파일 하나를 typed DataStore 로 읽고 쓰는 구현 — 레코드 · 직렬화기 · DataStore 생성 · 설정별 포트 구현 — 을 둔다. 두 포트 구현은 같은 DataStore 인스턴스를 쓴다. application 은 관찰값을 공유하고 기록을 앱 수명 스코프에서 실행하며 입출력 예외를 흡수하는 설정별 앱 수명 보유자를 둔다. 모듈 밖의 소비자는 보유자가 내놓는 값과 기록 진입만 쓴다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/domain/preferences/RecentColorPolicy.kt:RecentColorPolicy` · `app/src/main/java/com/starpiece/docunote/domain/preferences/RecentColorRepository.kt:RecentColorRepository` · `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesDataStore.kt:createUserPreferencesDataStore` · `app/src/main/java/com/starpiece/docunote/application/preferences/RecentColorController.kt:RecentColorController`
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/preferences/RecentColorPolicy.kt:RecentColorPolicy` · `app/src/main/java/com/starpiece/docunote/domain/preferences/DefaultPageFlowAxisPolicy.kt:INITIAL` · `app/src/main/java/com/starpiece/docunote/domain/preferences/RecentColorRepository.kt:RecentColorRepository` · `app/src/main/java/com/starpiece/docunote/domain/preferences/DefaultPageFlowAxisRepository.kt:DefaultPageFlowAxisRepository` · `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesDataStore.kt:createUserPreferencesDataStore` · `app/src/main/java/com/starpiece/docunote/application/preferences/RecentColorController.kt:RecentColorController` · `app/src/main/java/com/starpiece/docunote/application/preferences/DefaultPageFlowAxisController.kt:DefaultPageFlowAxisController`
 
 ### 1.2 경계와 범위 밖 [계약]
 
-**본 문서가 소유하는 것**: 모듈의 핵심 규칙(§3), 최근 사용 색 목록 규칙(§4), 사용자 설정 파일의 위치 · 형식 · 호환 · 쓰기 직렬화 · 손상 처리(§5), 앱 수명 보유자의 관찰 공유 · 기록 · 생성 시점과 수명(§6).
+**본 문서가 소유하는 것**: 모듈의 핵심 규칙(§3), 최근 사용 색 목록 규칙(§4), 사용자 설정 파일의 위치 · 형식 · 호환 · 쓰기 직렬화 · 손상 처리(§5), 앱 수명 보유자의 관찰 공유 · 기록 · 생성 시점과 수명(§6), 앱 기본 페이지 배열 축의 저장 · 읽기 규칙과 그 보유자(§3 PREF-INV7 · §5.1 · §6.4).
 
 **다음은 소유 문서로 위임한다.**
 
@@ -53,6 +53,9 @@
 | 목록 값과 기록 콜백이 편집 진입 호스트에서 팔레트까지 오가는 공급 경로 | [Editor Spec](/Specs/editor/docunote-editor-spec) §29.6 · [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §9.5 |
 | 앱 수명 스코프의 성질 · 이름 붙은 한정자 · 정의 종류별 수명 배치 | [Foundation Spec](/Specs/foundation/docunote-foundation-spec) §3 FND-INV5 · §2.3 · §4.1 |
 | 파일 쓰기의 내구 보장 등급 | [Overview](/Overview) §5.5 |
+| 페이지 배열 축의 의미 — 축 값 타입 · 두 축의 배치 기하 · 방향을 바꾸는 순간의 화면 | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) |
+| 문서별 페이지 배열 축(이 문서만의 방향)의 영속과 그 보유자 | [Library Spec](/Specs/library/docunote-library-spec) §16 |
+| 편집 진입 경로의 유효 축 해상(문서별 값이 있으면 그것, 없으면 앱 기본값) · 앱 바 더보기 메뉴의 방향 항목과 "지금 방향을 기본값으로" 항목 | [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §9.1 · §9.5 · §18.1 |
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule` · `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt:viewModelModule`
 
@@ -98,9 +101,28 @@ sequenceDiagram
     R-->>C: 정규화한 목록
 ```
 
-**손상 파일** — 읽은 파일이 디코드되지 않으면 기본 레코드로 교체되고, 관찰값은 빈 목록이 된다. 다음 기록부터 다시 쌓인다(§5.3).
+**손상 파일** — 읽은 파일이 디코드되지 않으면 기본 레코드로 교체되고, 목록 관찰값은 빈 목록, 기본 축은 상하가 된다. 다음 기록부터 다시 쌓인다(§5.3).
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/application/preferences/RecentColorController.kt:recentColors` · `app/src/main/java/com/starpiece/docunote/data/preferences/DataStoreRecentColorRepository.kt:record` · `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesSerializer.kt:readFrom` · `app/src/test/java/com/starpiece/docunote/data/preferences/DataStoreRecentColorRepositoryTest.kt:corruptedFileFallsBackToEmptyListThenAcceptsNewRecord`
+위 두 흐름은 최근 사용 색 보유자의 것이다. 기본 페이지 배열 축 보유자도 관찰 시작 · 기록은 같은 모양이며(기록은 레코드의 축 필드만 바꾸는 갱신 트랜잭션), 여기에 편집 진입 경로가 쓰는 첫 값 대기 조회가 하나 더 있다(§6.4).
+
+**기본 축 조회** — 편집 진입 경로가 문서별 값이 없는 문서를 열 축을 정할 때 부른다. 조회는 포트 흐름의 첫 값을 기다려 돌려주고, 읽기가 실패하면 상하를 돌려준다 — 진입은 막히지 않는다.
+
+```mermaid
+sequenceDiagram
+    participant H as 편집 진입 호스트 (로드 경로)
+    participant C as 기본 축 보유자
+    participant R as 포트 구현
+    participant D as DataStore
+    H->>C: 첫 값 대기 조회
+    C->>R: 축 흐름의 첫 값
+    R->>D: 레코드 흐름 구독
+    D->>D: 파일 읽기 — 파일이 없으면 기본 레코드
+    D-->>R: 레코드
+    R-->>C: 축 (모르는 값 · 없는 필드는 상하)
+    C-->>H: 축 (입출력 실패면 오류 로그를 남기고 상하)
+```
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/application/preferences/RecentColorController.kt:recentColors` · `app/src/main/java/com/starpiece/docunote/data/preferences/DataStoreRecentColorRepository.kt:record` · `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesSerializer.kt:readFrom` · `app/src/test/java/com/starpiece/docunote/data/preferences/DataStoreRecentColorRepositoryTest.kt:corruptedFileFallsBackToEmptyListThenAcceptsNewRecord` · `app/src/main/java/com/starpiece/docunote/application/preferences/DefaultPageFlowAxisController.kt:current` · `app/src/main/java/com/starpiece/docunote/data/preferences/DataStoreDefaultPageFlowAxisRepository.kt:defaultAxis`
 
 ---
 
@@ -117,11 +139,14 @@ sequenceDiagram
 | 앱 수명 보유자 `RecentColorController` — `recentColors` · `record(rgb)` | 목록 값은 상태 흐름(초기값 빈 목록)이고, 기록 진입은 결과를 기다리지 않는다. 어느 쪽도 호출자에게 예외를 내보내지 않는다(§6) | `app/src/main/java/com/starpiece/docunote/application/preferences/RecentColorController.kt:RecentColorController` · `:recentColors` · `:record` |
 | DataStore 생성 `createUserPreferencesDataStore(filesDir, json, scope)` | 사용자 설정 파일(§5.1)을 읽고 쓰는 typed DataStore 를 만든다 — 직렬화기 · 손상 교체 핸들러 · 실행 스코프를 붙인다. Koin 없이 호출할 수 있어 테스트가 임시 디렉터리를 넘겨 쓴다 | `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesDataStore.kt:createUserPreferencesDataStore` |
 | 포트 구현 `DataStoreRecentColorRepository` | typed DataStore 위의 저장소 포트 구현 — 관찰은 레코드의 목록을 정책으로 정규화하고 같은 값의 연속을 거르며, 기록은 DataStore 갱신 트랜잭션 안에서 정책을 호출한다(§5.2) | `app/src/main/java/com/starpiece/docunote/data/preferences/DataStoreRecentColorRepository.kt:DataStoreRecentColorRepository` |
-| 직렬화기 `UserPreferencesSerializer` · 레코드 `UserPreferencesRecord` | 레코드와 UTF-8 JSON 사이를 변환한다. 기본값은 빈 레코드이고, 디코드 실패만 손상으로 던진다(§5.3) | `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesSerializer.kt:UserPreferencesSerializer` · `:defaultValue` · `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesRecord.kt:UserPreferencesRecord` |
+| 직렬화기 `UserPreferencesSerializer` · 레코드 `UserPreferencesRecord` | 레코드와 UTF-8 JSON 사이를 변환한다. 기본값은 기본 레코드(빈 목록 · 기본 축 상하)이고, 디코드 실패만 손상으로 던진다(§5.3) | `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesSerializer.kt:UserPreferencesSerializer` · `:defaultValue` · `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesRecord.kt:UserPreferencesRecord` |
+| 기본 축 저장소 포트 `DefaultPageFlowAxisRepository` — `defaultAxis` · `set(axis)` | 관찰값은 앱 기본 페이지 배열 축이고, 값이 없거나 모르는 값이면 상하다(§3 PREF-INV7). 기록은 그 축으로 바꾼다. 관찰과 기록 모두 입출력 실패로 예외를 던질 수 있으며 그 흡수는 호출자 몫이다 | `app/src/main/java/com/starpiece/docunote/domain/preferences/DefaultPageFlowAxisRepository.kt:DefaultPageFlowAxisRepository` · `:defaultAxis` · `:set` |
+| 기본 축 앱 수명 보유자 `DefaultPageFlowAxisController` — `defaultAxis` · `current()` · `set(axis)` | 관찰값은 상태 흐름(초기값 상하)이고, 첫 값 대기 조회는 저장된 값을 기다려 돌려주며, 기록 진입은 결과를 기다리지 않는다. 셋 다 호출자에게 예외를 내보내지 않는다 — 조회 · 관찰이 실패하면 상하다(§6.4) | `app/src/main/java/com/starpiece/docunote/application/preferences/DefaultPageFlowAxisController.kt:DefaultPageFlowAxisController` · `:defaultAxis` · `:current` · `:set` |
+| 기본 축 포트 구현 `DataStoreDefaultPageFlowAxisRepository` | typed DataStore 위의 기본 축 포트 구현 — 관찰은 레코드의 축 문자열을 축 값으로 사상하고(모르는 값은 상하) 같은 값의 연속을 거르며, 기록은 DataStore 갱신 트랜잭션 안에서 축 필드만 바꾼다(§5.2) | `app/src/main/java/com/starpiece/docunote/data/preferences/DataStoreDefaultPageFlowAxisRepository.kt:DataStoreDefaultPageFlowAxisRepository` |
 
-소비자 — 앱 수명 보유자: 편집 진입 호스트(목록 수집 · 기록 콜백 하향 — [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §9.5). DataStore 생성 · 포트 구현 · 보유자 생성: DI 모듈(§6.3).
+소비자 — 최근 사용 색 보유자: 편집 진입 호스트(목록 수집 · 기록 콜백 하향 — [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §9.5). 기본 축 보유자: 편집 진입 호스트(로드 경로의 첫 값 대기 조회 — [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §9.1, 편집 콘텐츠의 관찰 수집과 메뉴의 기본값 기록 — §9.5 · §18.1). DataStore 생성 · 포트 구현 · 보유자 생성: DI 모듈(§6.3 · §6.4).
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorContent` · `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule` · `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt:viewModelModule`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorContent` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:resolveEntryPageFlowAxis` · `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule` · `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt:viewModelModule`
 
 ### 2.2 Outbound — 의존하는 타 모듈 API [계약]
 
@@ -130,8 +155,10 @@ sequenceDiagram
 | 로깅 포트 `Logger.error` — 보유자가 흡수한 예외를 남긴다 | [Foundation Spec](/Specs/foundation/docunote-foundation-spec) §2.1 · §5.1 | `app/src/main/java/com/starpiece/docunote/domain/common/logging/Logger.kt:Logger` · `:error` |
 | 앱 수명 스코프(한정자 `applicationScope`) — 보유자의 관찰 공유 · 기록과 DataStore 의 실행 스코프. DI 가 인자로 넘긴다 | [Foundation Spec](/Specs/foundation/docunote-foundation-spec) §2.3 · §3 FND-INV5 | `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule` · `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt:viewModelModule` |
 | 공유 Json(한정자 `saveFailureJson`) — 직렬화기가 재사용한다. DI 가 인자로 넘긴다 | [Foundation Spec](/Specs/foundation/docunote-foundation-spec) §2.3 | `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule` |
+| 페이지 배열 축 값 타입 `PageFlowAxis`(상하 · 좌우) — 기본 축 포트 · 포트 구현 · 보유자가 주고받는 값 | Layout(`domain/layout`) — 의미는 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/PageFlowAxis.kt:PageFlowAxis` |
+| 축 저장 문자열 사상 `PageFlowAxisWire` — `encode` · `decode`(모르는 문자열은 값 없음). 앱 기본값과 문서별 사이드카([Library Spec](/Specs/library/docunote-library-spec) §16)가 함께 쓰는 단일 정의처다 | 저장 · 직렬화(`data/serializer`) — [Overview](/Overview) §4.2 | `app/src/main/java/com/starpiece/docunote/data/serializer/PageFlowAxisWire.kt:PageFlowAxisWire` · `:encode` · `:decode` |
 
-앱 코드 가운데 이 모듈이 모듈 밖에서 import 하는 것은 로깅 포트 하나다. 외부 라이브러리로는 AndroidX DataStore 의 core 아티팩트(typed DataStore · 직렬화기 인터페이스 · 손상 교체 핸들러)와 kotlinx 직렬화 JSON 을 쓴다.
+앱 코드 가운데 이 모듈이 모듈 밖에서 import 하는 것은 로깅 포트 · 페이지 배열 축 값 타입 · 축 저장 문자열 사상 셋이다. 외부 라이브러리로는 AndroidX DataStore 의 core 아티팩트(typed DataStore · 직렬화기 인터페이스 · 손상 교체 핸들러)와 kotlinx 직렬화 JSON 을 쓴다.
 
 ---
 
@@ -139,12 +166,13 @@ sequenceDiagram
 
 | ID | 규칙 | 코드 대응 |
 |---|---|---|
-| PREF-INV1 | **사용자 설정은 문서 상태가 아니다.** `.dnote` 에 실리지 않고 문서 저장 영역(`filesDir/library/`) 밖에 있으며, 편집 명령(`EditorCommand`) dispatch 를 거치지 않아 실행 취소 · 자동 저장 dirty 판정과 무관하다. 보유자는 편집 ViewModel(`EditorViewModel`) · 편집 명령을 참조하지 않는다 | `app/src/main/java/com/starpiece/docunote/application/preferences/RecentColorController.kt:RecentColorController` · `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesDataStore.kt:USER_PREFERENCES_RELATIVE_PATH` · `app/src/test/java/com/starpiece/docunote/data/preferences/DataStoreRecentColorRepositoryTest.kt:recordingCreatesUserPreferencesFileWithoutTouchingLibraryDirectory` |
+| PREF-INV1 | **사용자 설정은 문서 상태가 아니다.** `.dnote` 에 실리지 않고 문서 저장 영역(`filesDir/library/`) 밖에 있으며, 편집 명령(`EditorCommand`) dispatch 를 거치지 않아 실행 취소 · 자동 저장 dirty 판정과 무관하다. 앱 기본 페이지 배열 축을 바꿔도 문서는 바뀌지 않는다. 두 보유자는 편집 ViewModel(`EditorViewModel`) · 편집 명령을 참조하지 않는다 | `app/src/main/java/com/starpiece/docunote/application/preferences/RecentColorController.kt:RecentColorController` · `app/src/main/java/com/starpiece/docunote/application/preferences/DefaultPageFlowAxisController.kt:DefaultPageFlowAxisController` · `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesDataStore.kt:USER_PREFERENCES_RELATIVE_PATH` · `app/src/test/java/com/starpiece/docunote/data/preferences/DataStoreRecentColorRepositoryTest.kt:recordingCreatesUserPreferencesFileWithoutTouchingLibraryDirectory` |
 | PREF-INV2 | **목록 규칙의 정의처는 정책 객체 하나다.** 정규화 · 중복 제거 · 최신 우선 · 상한은 정책만 정의한다. 저장소 구현은 DataStore 갱신 트랜잭션 안에서 정책의 기록을 호출하고, 관찰값도 정책의 정규화로 만든다 — 규칙을 다시 정의하지 않는다 | `app/src/main/java/com/starpiece/docunote/domain/preferences/RecentColorPolicy.kt:RecentColorPolicy` · `app/src/main/java/com/starpiece/docunote/data/preferences/DataStoreRecentColorRepository.kt:DataStoreRecentColorRepository` |
-| PREF-INV3 | **사용자 설정 파일 경로의 정의처는 상대 경로 상수 하나이고, 같은 파일에 동시에 활성인 DataStore 인스턴스는 하나다.** 앱에서는 DI single 하나가 그 인스턴스이며, 실행 스코프가 앱 수명 스코프라 그 수명([Foundation Spec](/Specs/foundation/docunote-foundation-spec) §3 FND-INV5)을 따라 프로세스 동안 그대로다. 같은 파일로 새 인스턴스를 만들 때의 조건은 §5.2 | `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesDataStore.kt:USER_PREFERENCES_RELATIVE_PATH` · `:createUserPreferencesDataStore` · `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule` |
+| PREF-INV3 | **사용자 설정 파일 경로의 정의처는 상대 경로 상수 하나이고, 같은 파일에 동시에 활성인 DataStore 인스턴스는 하나다.** 앱에서는 DI single 하나가 그 인스턴스이며(두 설정의 포트 구현이 이 인스턴스를 함께 쓴다), 실행 스코프가 앱 수명 스코프라 그 수명([Foundation Spec](/Specs/foundation/docunote-foundation-spec) §3 FND-INV5)을 따라 프로세스 동안 그대로다. 같은 파일로 새 인스턴스를 만들 때의 조건은 §5.2 | `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesDataStore.kt:USER_PREFERENCES_RELATIVE_PATH` · `:createUserPreferencesDataStore` · `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule` |
 | PREF-INV4 | **디코드 실패만 손상이다.** 빈 파일 · JSON 이 아닌 내용 · 스키마 불일치는 손상으로 보고 기본 레코드(빈 설정)로 교체한다. 그 밖의 입출력 실패는 손상이 아니라 파일 시스템 실패이므로 감싸지 않고 전파한다(§5.3) | `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesSerializer.kt:readFrom` · `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesDataStore.kt:createUserPreferencesDataStore` |
-| PREF-INV5 | **입출력 예외 흡수의 단일 소유자는 앱 수명 보유자다.** 포트와 그 구현은 예외를 흡수하지 않고, 보유자가 관찰과 기록의 예외를 전부 흡수해 오류 로그만 남긴다 — 취소는 흡수하지 않는다. 보유자 밖의 소비자는 예외를 보지 않는다. 흡수는 앱 수명 스코프에 작업을 띄우는 보유자 안에서 끝난다 — 그 스코프에 새는 예외의 귀결은 [Foundation Spec](/Specs/foundation/docunote-foundation-spec) §3 FND-INV5 가 규정한다(§6.1 · §6.2) | `app/src/main/java/com/starpiece/docunote/application/preferences/RecentColorController.kt:recentColors` · `:record` · `app/src/main/java/com/starpiece/docunote/domain/preferences/RecentColorRepository.kt:RecentColorRepository` |
-| PREF-INV6 | **관찰 · 기록 · DataStore 실행은 앱 수명 스코프에서 돈다.** 보유자의 관찰 공유와 기록, DataStore 의 읽기 · 쓰기가 모두 DI 가 넘긴 앱 수명 스코프를 쓰므로 호출자(편집 화면 컴포지션)의 수명보다 오래 산다 — 편집 화면을 여러 번 드나들어도 관찰이 끊기지 않고, 편집 화면이 사라진 뒤에도 진행 중인 기록은 끝까지 간다(§6.3) | `app/src/main/java/com/starpiece/docunote/application/preferences/RecentColorController.kt:recentColors` · `:record` · `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesDataStore.kt:createUserPreferencesDataStore` · `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt:viewModelModule` |
+| PREF-INV5 | **입출력 예외 흡수의 단일 소유자는 설정마다 그 앱 수명 보유자다.** 포트와 그 구현은 예외를 흡수하지 않고, 보유자가 관찰 · 기록 · 조회의 예외를 전부 흡수해 오류 로그만 남긴다 — 취소는 흡수하지 않는다. 보유자 밖의 소비자는 예외를 보지 않는다. 흡수는 앱 수명 스코프에 작업을 띄우는 보유자 안에서 끝난다 — 그 스코프에 새는 예외의 귀결은 [Foundation Spec](/Specs/foundation/docunote-foundation-spec) §3 FND-INV5 가 규정한다(§6.1 · §6.2 · §6.4) | `app/src/main/java/com/starpiece/docunote/application/preferences/RecentColorController.kt:recentColors` · `:record` · `app/src/main/java/com/starpiece/docunote/domain/preferences/RecentColorRepository.kt:RecentColorRepository` · `app/src/main/java/com/starpiece/docunote/application/preferences/DefaultPageFlowAxisController.kt:defaultAxis` · `:current` · `:set` · `app/src/main/java/com/starpiece/docunote/domain/preferences/DefaultPageFlowAxisRepository.kt:DefaultPageFlowAxisRepository` |
+| PREF-INV6 | **관찰 · 기록 · DataStore 실행은 앱 수명 스코프에서 돈다.** 보유자의 관찰 공유와 기록, DataStore 의 읽기 · 쓰기가 모두 DI 가 넘긴 앱 수명 스코프를 쓰므로 호출자(편집 화면 컴포지션)의 수명보다 오래 산다 — 편집 화면을 여러 번 드나들어도 관찰이 끊기지 않고, 편집 화면이 사라진 뒤에도 진행 중인 기록은 끝까지 간다(§6.3). 예외는 기본 축 보유자의 첫 값 대기 조회 하나다 — 결과를 쓰는 쪽이 호출자(편집 진입 로드 경로)이므로 호출자의 코루틴에서 포트 흐름의 첫 값을 기다리고, 호출자가 취소되면 조회도 취소된다(§6.4) | `app/src/main/java/com/starpiece/docunote/application/preferences/RecentColorController.kt:recentColors` · `:record` · `app/src/main/java/com/starpiece/docunote/application/preferences/DefaultPageFlowAxisController.kt:current` · `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesDataStore.kt:createUserPreferencesDataStore` · `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt:viewModelModule` |
+| PREF-INV7 | **앱 기본 페이지 배열 축은 레코드의 문자열 필드로 저장하고, 없는 필드 · 모르는 문자열은 상하로 읽는다.** 문자열 값(`"vertical"` · `"horizontal"`)과 축 값 사이의 사상은 저장 문자열 사상 하나가 정의한다. 열거형 직렬화를 쓰지 않는 것은 모르는 값이 디코드 실패가 되면 손상 교체(§5.3)가 파일 전체를 기본 레코드로 바꿔 같은 파일의 최근 사용 색까지 잃기 때문이다 — 문자열로 두어 더 새로운 앱이 축 값을 더해 쓴 파일도 손상이 아니라 "값 없음"(상하)으로 읽힌다. 기록은 축 필드만 바꾸고 최근 사용 색 목록은 그대로 둔다 | `app/src/main/java/com/starpiece/docunote/domain/preferences/DefaultPageFlowAxisPolicy.kt:INITIAL` · `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesRecord.kt:defaultPageFlowAxis` · `app/src/main/java/com/starpiece/docunote/data/serializer/PageFlowAxisWire.kt:decode` · `app/src/main/java/com/starpiece/docunote/data/preferences/DataStoreDefaultPageFlowAxisRepository.kt:defaultAxis` · `:set` · `app/src/test/java/com/starpiece/docunote/data/preferences/DataStoreDefaultPageFlowAxisRepositoryTest.kt:unknownAxisValue_readsVerticalAndKeepsRecentColors` · `:missingField_readsVerticalAndKeepsRecentColors` · `:setAxis_keepsRecentColors` |
 
 ---
 
@@ -169,25 +197,25 @@ sequenceDiagram
 ### 5.1 파일 · 형식 · 호환 [계약]
 
 - **위치** — `filesDir/datastore/user_preferences.json`. 경로의 정의처는 `filesDir` 기준 상대 경로 상수 하나다. 문서 저장 영역(`filesDir/library/`) 밖이다.
-- **구성** — 설정 항목은 레코드의 필드다. 현재 필드는 최근 사용 색 목록 하나다.
-- **형식** — UTF-8 JSON 객체 하나이며 들여쓰기가 없다. 최근 사용 색 목록은 `recentColors` 키의 정수 RGB 배열(최신 우선)이다. 기본값도 인코딩하므로 빈 목록은 빈 배열로 기록된다.
-- **호환** — 모르는 키는 무시하고 읽는다(더 새로운 앱이 필드를 더해 쓴 파일). 파일에 없는 필드는 레코드의 기본값으로 채운다(더 오래된 앱이 쓴 파일). 파일이 아직 없으면 기본 레코드(빈 목록)를 읽는다.
+- **구성** — 설정 항목은 레코드의 필드다. 현재 필드는 최근 사용 색 목록과 앱 기본 페이지 배열 축 둘이다.
+- **형식** — UTF-8 JSON 객체 하나이며 들여쓰기가 없다. 최근 사용 색 목록은 `recentColors` 키의 정수 RGB 배열(최신 우선)이다. 앱 기본 페이지 배열 축은 `defaultPageFlowAxis` 키의 문자열이며 상하는 `"vertical"`, 좌우는 `"horizontal"` 이다(§3 PREF-INV7). 기본값도 인코딩하므로 빈 목록은 빈 배열로, 기본 축은 `"vertical"` 로 기록된다.
+- **호환** — 모르는 키는 무시하고 읽는다(더 새로운 앱이 필드를 더해 쓴 파일). 파일에 없는 필드는 레코드의 기본값으로 채운다(더 오래된 앱이 쓴 파일 — 축 필드가 없으면 상하). 축 필드의 모르는 문자열은 손상이 아니라 상하로 읽는다(더 새로운 앱이 축 값을 더해 쓴 파일). 파일이 아직 없으면 기본 레코드(빈 목록 · 상하)를 읽는다.
 - **문서와의 관계** — `.dnote` 에 실리지 않으므로 문서와 함께 다른 기기로 옮겨지지 않는다(§3 PREF-INV1).
 - **백업** — 앱의 백업 · 기기 전송 규칙이 제외하는 것은 복구 스냅샷 디렉터리뿐이다. 사용자 설정 파일은 클라우드 백업과 기기 전송에 포함된다.
 - **쓰기 보장** — 파일 쓰기는 문서 쪽 원자 쓰기 함수를 거치지 않고 DataStore 자체 쓰기 경로를 쓴다. 그 내구 보장 등급은 [Overview](/Overview) §5.5 가 규정한다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesDataStore.kt:USER_PREFERENCES_RELATIVE_PATH` · `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesRecord.kt:UserPreferencesRecord` · `:recentColors` · `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesSerializer.kt:writeTo` · `:defaultValue` · `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule` · `app/src/main/res/xml/data_extraction_rules.xml` · `app/src/test/java/com/starpiece/docunote/data/preferences/UserPreferencesSerializerTest.kt:writesCompactJsonAndReadsTheSameRecordBack` · `:readsRecordAndIgnoresUnknownFields`
+코드 대응: `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesDataStore.kt:USER_PREFERENCES_RELATIVE_PATH` · `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesRecord.kt:UserPreferencesRecord` · `:recentColors` · `:defaultPageFlowAxis` · `app/src/main/java/com/starpiece/docunote/data/serializer/PageFlowAxisWire.kt:VERTICAL` · `:HORIZONTAL` · `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesSerializer.kt:writeTo` · `:defaultValue` · `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule` · `app/src/main/res/xml/data_extraction_rules.xml` · `app/src/test/java/com/starpiece/docunote/data/preferences/UserPreferencesSerializerTest.kt:writesCompactJsonAndReadsTheSameRecordBack` · `:readsRecordAndIgnoresUnknownFields` · `app/src/test/java/com/starpiece/docunote/data/preferences/DataStoreDefaultPageFlowAxisRepositoryTest.kt:noFile_readsVertical` · `:setHorizontal_persistsAcrossRestart`
 
 ### 5.2 쓰기와 동시 기록 [계약]
 
-- **트랜잭션** — 기록은 DataStore 갱신 트랜잭션(읽기-수정-쓰기)이다. 트랜잭션 안에서 현재 레코드를 받아 정책으로 새 목록을 만들고, 그 목록으로 바꾼 레코드를 쓴다. 한 인스턴스의 트랜잭션은 직렬화되므로 두 기록이 겹쳐도 둘 다 남는다. 쓴 레코드는 관찰 흐름으로 다시 나온다(§6.1).
+- **트랜잭션** — 기록은 DataStore 갱신 트랜잭션(읽기-수정-쓰기)이다. 최근 사용 색 기록은 트랜잭션 안에서 현재 레코드를 받아 정책으로 새 목록을 만들고, 그 목록으로 바꾼 레코드를 쓴다. 기본 축 기록은 현재 레코드에서 축 필드만 바꾼 레코드를 쓴다. 두 설정의 기록이 같은 인스턴스의 트랜잭션이고 한 인스턴스의 트랜잭션은 직렬화되므로, 기록이 겹쳐도 — 같은 설정끼리든 서로 다른 설정끼리든 — 모두 남고 한쪽이 다른 쪽 필드를 되돌리지 않는다. 쓴 레코드는 관찰 흐름으로 다시 나온다(§6.1 · §6.4).
 - **인스턴스 교체** — 인스턴스는 생성 때 받은 실행 스코프가 취소되어야 파일 연결을 놓는다. 같은 파일로 새 인스턴스를 만들면 앞 인스턴스의 스코프가 취소된 뒤에만 읽고 쓸 수 있고, 그 전의 읽기 · 쓰기는 DataStore 가 상태 예외로 거부한다. 앱에서는 이 교체가 일어나지 않는다(§3 PREF-INV3). DI 컨테이너를 한 프로세스 안에서 다시 시작하는 테스트는 앞 컨테이너의 앱 수명 스코프를 먼저 취소한다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/data/preferences/DataStoreRecentColorRepository.kt:record` · `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesDataStore.kt:createUserPreferencesDataStore` · `app/src/test/java/com/starpiece/docunote/data/preferences/DataStoreRecentColorRepositoryTest.kt:concurrentRecordsBothLandWithoutLoss` · `:libraryThrowsWhenSecondInstanceOpensSameFileWithoutCancellingFirst` · `app/src/test/java/com/starpiece/docunote/di/RecentColorDataModuleWiringTest.kt:secondGenerationReadsDataStoreAfterFirstGenerationScopeCancellation`
+코드 대응: `app/src/main/java/com/starpiece/docunote/data/preferences/DataStoreRecentColorRepository.kt:record` · `app/src/main/java/com/starpiece/docunote/data/preferences/DataStoreDefaultPageFlowAxisRepository.kt:set` · `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesDataStore.kt:createUserPreferencesDataStore` · `app/src/test/java/com/starpiece/docunote/data/preferences/DataStoreRecentColorRepositoryTest.kt:concurrentRecordsBothLandWithoutLoss` · `:libraryThrowsWhenSecondInstanceOpensSameFileWithoutCancellingFirst` · `app/src/test/java/com/starpiece/docunote/di/RecentColorDataModuleWiringTest.kt:secondGenerationReadsDataStoreAfterFirstGenerationScopeCancellation`
 
 ### 5.3 손상과 입출력 실패 [계약]
 
-- **손상** — 읽은 바이트가 비었거나, JSON 으로 해석되지 않거나, 레코드 스키마와 맞지 않으면(예: 목록 자리에 배열이 아닌 값) 직렬화기가 손상 예외로 감싸 던진다. DataStore 는 그것을 손상 교체 핸들러로 넘기고, 핸들러는 파일을 기본 레코드(빈 설정)로 교체한다. 관찰값은 빈 목록이 되고 다음 기록부터 다시 쌓인다. 손상은 호출자에게 예외로 가지 않는다.
+- **손상** — 읽은 바이트가 비었거나, JSON 으로 해석되지 않거나, 레코드 스키마와 맞지 않으면(예: 목록 자리에 배열이 아닌 값) 직렬화기가 손상 예외로 감싸 던진다. DataStore 는 그것을 손상 교체 핸들러로 넘기고, 핸들러는 파일을 기본 레코드(빈 설정)로 교체한다. 목록 관찰값은 빈 목록, 기본 축은 상하가 되고 다음 기록부터 다시 쌓인다. 손상은 호출자에게 예외로 가지 않는다. 축 필드의 모르는 문자열은 디코드가 성공하므로 손상이 아니다(§3 PREF-INV7).
 - **입출력 실패** — 디스크 읽기 · 쓰기 실패처럼 디코드 밖의 예외는 손상으로 감싸지 않고 그대로 전파한다 — 관찰 흐름은 그 예외로 끝나고, 기록은 그 예외를 던진다. 흡수는 보유자가 한다(§6).
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesSerializer.kt:readFrom` · `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesDataStore.kt:createUserPreferencesDataStore` · `app/src/test/java/com/starpiece/docunote/data/preferences/UserPreferencesSerializerTest.kt:throwsCorruptionExceptionOnUnparseableBytes` · `app/src/test/java/com/starpiece/docunote/data/preferences/DataStoreRecentColorRepositoryTest.kt:corruptedFileFallsBackToEmptyListThenAcceptsNewRecord`
@@ -196,9 +224,9 @@ sequenceDiagram
 
 ## 6. 앱 수명 보유자 [계약]
 
-보유자는 저장소 포트 · 앱 수명 스코프 · 로깅 포트를 생성자로 받아, 목록 값(상태 흐름)과 기록 진입 두 가지만 내놓는다.
+앱 수명 보유자는 설정마다 하나다 — 최근 사용 색 보유자(§6.1~§6.3)와 기본 페이지 배열 축 보유자(§6.4). 둘 다 자기 설정의 저장소 포트 · 앱 수명 스코프 · 로깅 포트를 생성자로 받는다. 최근 사용 색 보유자는 목록 값(상태 흐름)과 기록 진입 두 가지만 내놓는다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/application/preferences/RecentColorController.kt:RecentColorController`
+코드 대응: `app/src/main/java/com/starpiece/docunote/application/preferences/RecentColorController.kt:RecentColorController` · `app/src/main/java/com/starpiece/docunote/application/preferences/DefaultPageFlowAxisController.kt:DefaultPageFlowAxisController`
 
 ### 6.1 관찰 공유 [계약]
 
@@ -223,6 +251,20 @@ sequenceDiagram
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt:viewModelModule` · `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorContent` · `app/src/main/java/com/starpiece/docunote/application/preferences/RecentColorController.kt:RecentColorController`
 
+### 6.4 기본 페이지 배열 축 보유자 [계약]
+
+기본 축 보유자는 기본 축 저장소 포트 · 앱 수명 스코프 · 로깅 포트를 생성자로 받아, 관찰값(상태 흐름) · 첫 값 대기 조회 · 기록 진입 세 가지를 내놓는다. 축 값의 읽기 규칙(문자열 저장 · 없는 필드와 모르는 값은 상하)은 포트 구현이 지키고(§3 PREF-INV7), 보유자는 예외 흡수와 실행 위치를 맡는다.
+
+앱 기본 축의 초기값 · 대체값(상하)의 정의처는 domain 의 기본 축 정책 상수 하나다. 레코드 필드의 기본값(그 상수의 저장 문자열) · 포트 구현의 모르는 값 대체 · 보유자의 관찰 초기값과 관찰 · 조회 실패 대체 · 편집 캔버스 축 파라미터의 기본값이 모두 그 상수를 참조하며, 값을 다시 적지 않는다.
+
+- **관찰** — 만들어지는 즉시 포트의 관찰 흐름을 앱 수명 스코프에서 구독해 상태 흐름으로 공유한다. 초기값은 상하이고 같은 값은 다시 흐르지 않는다. 관찰 흐름이 예외로 끝나면 오류 로그를 남기고 상하를 낸 뒤 그 프로세스 동안 다시 구독하지 않는다. 이 값은 편집 화면 더보기 메뉴의 "지금 방향을 기본값으로" 항목의 활성 판정(지금 방향 ≠ 기본값)이 읽는다.
+- **첫 값 대기 조회** `current()` — 포트 흐름의 첫 값을 기다려 돌려준다. 편집 진입 경로가 문서별 값이 없는 문서를 열 축을 정할 때 부른다 — 관찰값의 초기값(상하)이 아니라 저장된 값을 읽기 위해서다. 취소 외 예외로 실패하면 오류 로그를 남기고 상하를 돌려준다 — 기본값 하나를 못 읽어 문서 진입이 막히지 않는다. 취소는 다시 던진다.
+- **기록** `set(axis)` — 앱 수명 스코프에 작업 하나를 띄우고 곧바로 돌아온다. 띄운 작업은 포트의 기록을 호출하고, 취소는 다시 던지며 그 밖의 예외는 흡수해 오류 로그를 남긴다 — 그 기록 1 건만 잃는다.
+- **생성 시점과 수명** — `viewModelModule` 의 single 이며 문서 단위 편집 스코프에 속하지 않는다. 처음 조회될 때, 곧 편집 진입 호스트가 처음 합성되어 로드 경로에 쓸 보유자를 조회할 때 만들어지고 프로세스가 끝날 때까지 산다. 포트 구현은 `dataModule` 의 single 이며 최근 사용 색 포트 구현과 같은 DataStore 인스턴스 위에 있다.
+- 보유자는 편집 ViewModel · 편집 명령을 참조하지 않는다(§3 PREF-INV1). 앱 기본값을 바꿔도 이미 열린 문서의 방향과 문서별 값은 바뀌지 않는다 — 유효 축의 해상은 편집 진입 때 한 번이다([UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §9.1).
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/preferences/DefaultPageFlowAxisPolicy.kt:INITIAL` · `app/src/main/java/com/starpiece/docunote/application/preferences/DefaultPageFlowAxisController.kt:defaultAxis` · `:current` · `:set` · `app/src/main/java/com/starpiece/docunote/data/preferences/DataStoreDefaultPageFlowAxisRepository.kt:DataStoreDefaultPageFlowAxisRepository` · `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt:viewModelModule` · `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule` · `app/src/test/java/com/starpiece/docunote/application/preferences/DefaultPageFlowAxisControllerTest.kt:current_returnsStoredFirstValue` · `:current_readFailureFallsBackToVerticalWithLog` · `:defaultAxis_startsVerticalThenFollowsRepository` · `:set_writesAndAbsorbsFailure`
+
 ---
 
 ## 7. 모듈 용어 [계약]
@@ -232,7 +274,10 @@ sequenceDiagram
 | 사용자 설정 파일 | `filesDir/datastore/user_preferences.json` — 앱 전역 사용자 설정을 담는 UTF-8 JSON 파일 하나. 문서 저장 영역 밖에 있다 | `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesDataStore.kt:USER_PREFERENCES_RELATIVE_PATH` |
 | 사용자 설정 레코드 | 사용자 설정 파일 하나에 대응하는 typed 레코드 — 설정 항목이 그 필드다 | `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesRecord.kt:UserPreferencesRecord` |
 | 최근 사용 색 목록 | 사용자 설정 레코드에 담긴 정수 RGB 배열과 그 관찰값 — 목록 규칙(§4)이 정규화 · 중복 제거 · 최신 우선 · 상한 6 을 보증한다. 무엇이 언제 기록되고 표면마다 어떻게 보이는지는 [Editor Spec](/Specs/editor/docunote-editor-spec) 모듈 용어 표의 "최근 사용 색" 이 정의한다 | `app/src/main/java/com/starpiece/docunote/domain/preferences/RecentColorPolicy.kt:RecentColorPolicy` |
-| 앱 수명 보유자 | 목록 값을 상태 흐름으로 공유하고 기록을 앱 수명 스코프에서 실행하며 관찰 · 기록 예외를 흡수하는, 앱 프로세스당 하나인 객체(§6) | `app/src/main/java/com/starpiece/docunote/application/preferences/RecentColorController.kt:RecentColorController` |
+| 앱 수명 보유자 | 설정 값을 상태 흐름으로 공유하고 기록을 앱 수명 스코프에서 실행하며 관찰 · 기록 · 조회 예외를 흡수하는 객체 — 설정마다 앱 프로세스당 하나다(최근 사용 색 보유자 · 기본 축 보유자, §6) | `app/src/main/java/com/starpiece/docunote/application/preferences/RecentColorController.kt:RecentColorController` · `app/src/main/java/com/starpiece/docunote/application/preferences/DefaultPageFlowAxisController.kt:DefaultPageFlowAxisController` |
+| 앱 기본 페이지 배열 축 | 문서별 값이 없는 문서를 편집 화면이 여는 페이지 배열 축(상하 또는 좌우 — 화면 문구 "페이지 넘김")의 앱 전역 값. 초기값 · 없는 필드 · 모르는 값은 상하다(§3 PREF-INV7). 축의 의미는 [Renderer Spec](/Specs/renderer/docunote-renderer-spec), 문서별 값은 [Library Spec](/Specs/library/docunote-library-spec) §16 이 정의한다 | `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesRecord.kt:defaultPageFlowAxis` |
+| 축 저장 문자열 | 페이지 배열 축의 저장 표현 — 상하 `"vertical"` · 좌우 `"horizontal"`. 모르는 문자열은 값 없음으로 읽는다. 앱 기본값과 문서별 사이드카가 같은 사상을 쓴다 | `app/src/main/java/com/starpiece/docunote/data/serializer/PageFlowAxisWire.kt:PageFlowAxisWire` |
+| 첫 값 대기 조회 | 기본 축 보유자가 관찰 상태 흐름의 초기값이 아니라 저장된 값을 돌려주기 위해 포트 흐름의 첫 값을 기다려 읽는 조회 — 실패하면 상하(§6.4) | `app/src/main/java/com/starpiece/docunote/application/preferences/DefaultPageFlowAxisController.kt:current` |
 | 손상 교체 | 디코드되지 않는 사용자 설정 파일을 기본 레코드(빈 설정)로 바꾸는 처리(§5.3) | `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesDataStore.kt:createUserPreferencesDataStore` |
 
 ---
@@ -244,6 +289,7 @@ sequenceDiagram
 | [ADR-0146](/Decisions/ADR-0146-사용자설정영속계층의typedDataStore채택과문서저장경계밖앱전역설정파일) | 사용자 설정 영속 계층 — typed DataStore 채택과 문서 저장 경계 밖 앱 전역 설정 파일 | 영속 수단 · 파일 위치 · 백업 포함 · 손상 교체 · 앱 수명 스코프 결속 · 예외 흡수의 단일 소유자와 세 계층 배치의 결정 근거(§3 · §5 · §6) |
 | [ADR-0147](/Decisions/ADR-0147-색상팔레트최근사용색의절닫힘기록과앱전역RGB목록) | 색상 팔레트 최근 사용 색 — 커스텀 피커 절이 닫힐 때 최종 색 1건 기록 · 앱 전역 RGB 목록 6개 | 앱 전역 RGB 목록 · 최신 우선 6 개 · 기록이 편집 명령이 아니라는 경계의 결정 근거(§3 PREF-INV1 · §4). 그 결정의 기록 시점과 기록 사건의 정의는 [ADR-0152](/Decisions/ADR-0152-커스텀색편집팝업과팝업닫힘시기록) 가, 기록 대상에 스포이드로 고른 색을 더하는 부분은 [ADR-0173](/Decisions/ADR-0173-색상팔레트스포이드의효과없는문서색과팔레트창안카드) 이 부분 대체하며, 그 계약은 [Editor Spec](/Specs/editor/docunote-editor-spec) §29.3 이 소유한다 |
 | [ADR-0012](/Decisions/ADR-0012-명령dispatchSSoT) | 명령 dispatch SSoT (keystone ②) | 명령 dispatch 는 문서 상태만 다룬다 — 문서 상태가 아닌 사용자 설정 쓰기가 그 밖에 있는 근거(§3 PREF-INV1) |
+| [ADR-0200](/Decisions/ADR-0200-페이지배열축의선택과영속과전환) | 페이지 배열 축(상하 · 좌우)의 선택 · 영속 · 전환 | 앱 기본값 + 문서별 값의 저장 범위, 앱 기본값이 사용자 설정 레코드의 필드이고 모르는 값은 상하로 읽는다는 결정, 초기값 상하, "지금 방향을 기본값으로" 가 편집 명령이 아니라는 경계의 근거(§3 PREF-INV1 · PREF-INV7 · §5.1 · §6.4) |
 
 ---
 
@@ -251,15 +297,16 @@ sequenceDiagram
 
 | 목적 | 경로 |
 |---|---|
-| 목록 정책 | `app/src/main/java/com/starpiece/docunote/domain/preferences/RecentColorPolicy.kt` |
-| 저장소 포트 | `app/src/main/java/com/starpiece/docunote/domain/preferences/RecentColorRepository.kt` |
+| 목록 정책 · 기본 축 초기값 정책 | `app/src/main/java/com/starpiece/docunote/domain/preferences/RecentColorPolicy.kt` · `app/src/main/java/com/starpiece/docunote/domain/preferences/DefaultPageFlowAxisPolicy.kt` |
+| 저장소 포트 (최근 사용 색 · 기본 축) | `app/src/main/java/com/starpiece/docunote/domain/preferences/RecentColorRepository.kt` · `app/src/main/java/com/starpiece/docunote/domain/preferences/DefaultPageFlowAxisRepository.kt` |
 | 사용자 설정 레코드 | `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesRecord.kt` |
+| 축 저장 문자열 사상 | `app/src/main/java/com/starpiece/docunote/data/serializer/PageFlowAxisWire.kt` |
 | 직렬화기 | `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesSerializer.kt` |
 | DataStore 생성 · 파일 경로 상수 | `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesDataStore.kt` |
-| 포트 구현 | `app/src/main/java/com/starpiece/docunote/data/preferences/DataStoreRecentColorRepository.kt` |
-| 앱 수명 보유자 | `app/src/main/java/com/starpiece/docunote/application/preferences/RecentColorController.kt` |
+| 포트 구현 (최근 사용 색 · 기본 축) | `app/src/main/java/com/starpiece/docunote/data/preferences/DataStoreRecentColorRepository.kt` · `app/src/main/java/com/starpiece/docunote/data/preferences/DataStoreDefaultPageFlowAxisRepository.kt` |
+| 앱 수명 보유자 (최근 사용 색 · 기본 축) | `app/src/main/java/com/starpiece/docunote/application/preferences/RecentColorController.kt` · `app/src/main/java/com/starpiece/docunote/application/preferences/DefaultPageFlowAxisController.kt` |
 | DI — DataStore · 포트 구현 결선 | `app/src/main/java/com/starpiece/docunote/di/DataModule.kt` |
 | DI — 보유자 결선 | `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt` |
 | 백업 · 기기 전송 규칙 | `app/src/main/res/xml/data_extraction_rules.xml` |
-| 단위 테스트 — 정책 · 직렬화기 · 포트 구현 · 보유자 | `app/src/test/java/com/starpiece/docunote/domain/preferences/RecentColorPolicyTest.kt` · `app/src/test/java/com/starpiece/docunote/data/preferences/UserPreferencesSerializerTest.kt` · `app/src/test/java/com/starpiece/docunote/data/preferences/DataStoreRecentColorRepositoryTest.kt` · `app/src/test/java/com/starpiece/docunote/application/preferences/RecentColorControllerTest.kt` |
+| 단위 테스트 — 정책 · 직렬화기 · 포트 구현 · 보유자 | `app/src/test/java/com/starpiece/docunote/domain/preferences/RecentColorPolicyTest.kt` · `app/src/test/java/com/starpiece/docunote/data/preferences/UserPreferencesSerializerTest.kt` · `app/src/test/java/com/starpiece/docunote/data/preferences/DataStoreRecentColorRepositoryTest.kt` · `app/src/test/java/com/starpiece/docunote/application/preferences/RecentColorControllerTest.kt` · `app/src/test/java/com/starpiece/docunote/data/preferences/DataStoreDefaultPageFlowAxisRepositoryTest.kt` · `app/src/test/java/com/starpiece/docunote/application/preferences/DefaultPageFlowAxisControllerTest.kt` |
 | 실제 DI 결선 가드 | `app/src/test/java/com/starpiece/docunote/di/RecentColorDataModuleWiringTest.kt` |

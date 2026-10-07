@@ -15,6 +15,7 @@ import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
@@ -54,7 +55,7 @@ class PlacementPointResolutionTest : BaseTest() {
         pages = listOf(page(firstPageId), page(secondPageId)),
         metadata = null
     )
-    private val resolver = ViewportManagerImpl()
+    private val resolver = ViewportManagerImpl(PageFlowAxis.VERTICAL)
 
     // ========================================================================
     // 끌기 — resolvePlacementMove

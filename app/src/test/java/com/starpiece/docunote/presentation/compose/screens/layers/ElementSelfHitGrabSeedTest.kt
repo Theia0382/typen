@@ -19,6 +19,7 @@ import com.starpiece.docunote.domain.document.model.PageSize
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
@@ -96,7 +97,7 @@ class ElementSelfHitGrabSeedTest : BaseTest() {
         editorViewModel = mockk(relaxed = true)
         documentFlow = MutableStateFlow(Document(id = DocumentId.generate(), pages = emptyList(), metadata = null))
         every { editorViewModel.document } returns documentFlow.asStateFlow()
-        viewportManager = ViewportManagerImpl()
+        viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
     }
 
     @After

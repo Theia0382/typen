@@ -11,6 +11,7 @@ import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
 import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
+import com.starpiece.docunote.domain.library.fixtures.InMemoryPageFlowAxisStore
 import com.starpiece.docunote.domain.library.fixtures.InMemoryViewportAnchorStore
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGeneratorImpl
 import com.starpiece.docunote.domain.library.repository.NoOpRecoverySnapshotStore
@@ -170,6 +171,7 @@ class LibraryRepositoryLockMainHolderDeadlockGuardTest : BaseTest() {
             saveFailureStore = NoOpSaveFailureStore,
             recoverySnapshotStore = NoOpRecoverySnapshotStore,
             viewportAnchorStore = InMemoryViewportAnchorStore(),
+            pageFlowAxisStore = InMemoryPageFlowAxisStore(),
         )
     }
 

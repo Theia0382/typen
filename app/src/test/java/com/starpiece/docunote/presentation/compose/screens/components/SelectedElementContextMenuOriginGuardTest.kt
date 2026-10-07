@@ -42,6 +42,7 @@ import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
@@ -172,7 +173,7 @@ class SelectedElementContextMenuOriginGuardTest : BaseTest() {
     @Test
     fun `교차 단언1 — VIEWPORT_BOX 캔버스 rect 가 절대 리터럴과 일치한다`() {
         val document = Document.createEmpty()
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
 
@@ -186,8 +187,8 @@ class SelectedElementContextMenuOriginGuardTest : BaseTest() {
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
-                    viewportCalculator = viewportManager,
-                    inputCoordinateResolver = viewportManager,
+                    viewportCalculatorFor = { viewportManager },
+                    inputCoordinateResolverFor = { viewportManager },
                     positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = null,
@@ -251,7 +252,7 @@ class SelectedElementContextMenuOriginGuardTest : BaseTest() {
             Dispatchers.resetMain()
         }
         val request = ContextMenuRequest(elementId = shape.id)
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
 
@@ -265,8 +266,8 @@ class SelectedElementContextMenuOriginGuardTest : BaseTest() {
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
-                    viewportCalculator = viewportManager,
-                    inputCoordinateResolver = viewportManager,
+                    viewportCalculatorFor = { viewportManager },
+                    inputCoordinateResolverFor = { viewportManager },
                     positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = null,
@@ -500,7 +501,7 @@ class SelectedElementContextMenuOriginGuardTest : BaseTest() {
             Dispatchers.resetMain()
         }
         val request = ContextMenuRequest(elementId = requestElementId)
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
 
@@ -514,8 +515,8 @@ class SelectedElementContextMenuOriginGuardTest : BaseTest() {
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
-                    viewportCalculator = viewportManager,
-                    inputCoordinateResolver = viewportManager,
+                    viewportCalculatorFor = { viewportManager },
+                    inputCoordinateResolverFor = { viewportManager },
                     positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = null,

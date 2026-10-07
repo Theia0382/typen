@@ -103,11 +103,13 @@ import com.starpiece.docunote.testImageMedia
  * 고정한다. `TransformState.computeFitScale` 은 `min(raw, DEFAULT_SCALE=1.0)` 상한을 씌우므로,
  * 실측 viewport 가 두 축 모두에서 `pageExtentPx <= 0.92 * viewportExtentPx` (MARGIN_FACTOR)
  * 를 만족하기만 하면 fitScale 은 항상 정확히 1.0 이다 — 각 테스트가 [assertFitScaleIsOne] 으로
- * 그 전제를 스스로 검증(단언)한다. scale=1.0 이면 center-pivot 보정항 `P·(1−scale)/scale` 이
- * 0 이 되어, [ViewportManager.constrainTransform] 의 pan 경계 산식이
- * `[0, cumulativeContentHeightPx − viewportHeightPx]` 로 단순화된다 — 이 단순화가 본 하네스가
- * 제공하는 모든 손계산 리터럴 산식의 공통 전제다(R8 — 프로덕션 clamp/jump 함수를 호출해
- * 기대값을 산출하지 않는다).
+ * 그 전제를 스스로 검증(단언)한다. scale=1.0 이면 화면 root Y = `viewportTop − offsetY`(center-pivot
+ * 보정항 `P·(1−scale)` 이 0)이고, [ViewportManager.constrainTransform] 의 세로(주축) pan 경계는
+ * 배율과 무관하게 `[−viewportHeightPx/2, cumulativeContentHeightPx − viewportHeightPx/2]`(화면
+ * 세로 중앙이 문서 안)다. 진입 배치는 첫 page 세로 중앙(`offsetY = (PAGE_HEIGHT_PX −
+ * viewportHeightPx)/2`), page 점프는 그 page 세로 중앙(`pageTop + (PAGE_HEIGHT_PX −
+ * viewportHeightPx)/2`)이며 둘 다 이 경계 안이다 — 이 닫힌 형태가 본 하네스가 제공하는 모든 손계산
+ * 리터럴 산식의 공통 전제다(프로덕션 clamp/jump 함수를 호출해 기대값을 산출하지 않는다).
  *
  * # viewport 기하 측정
  *
@@ -352,9 +354,9 @@ internal object PageNavigationGuardHarness {
      * 이다 — T4(성장 페이지 탭 → 커서) 가 [buildGrowableDocument] 를 그대로 쓰면, 신규 page 가
      * page1 자리(뒤쪽)에 생겨 pan 으로만 도달 가능해 T1(pan 도달 범위)의 stale clamp 증상과
      * 뒤섞인다(§2.9 T4 규율 — "T1 오라클이 AC6 오라클을 대표하지 않는다"). page0 을 split 대상으로
-     * 두면 신규 page(`P0B`) 의 content 범위(`[PAGE_HEIGHT_PX, 2×PAGE_HEIGHT_PX)`)가 초기
-     * fit(top-pinned, offsetY=0) 만으로 이미 화면 안에 들어와 — pan 을 전혀 거치지 않고 hit-test
-     * staleness 만 단독으로 관측할 수 있다.
+     * 두면 신규 page(`P0B`) 의 content 범위(`[PAGE_HEIGHT_PX, 2×PAGE_HEIGHT_PX)`)의 위쪽 일부가
+     * 초기 fit 배치(첫 page 세로 중앙)만으로 이미 화면 안에 들어와 — pan 을 전혀 거치지 않고
+     * hit-test staleness 만 단독으로 관측할 수 있다.
      *
      * page1(`plainPage`) 은 성장과 무관한 고정 anchor — growth 이후 cursor 를 그 페이지로
      * 명시 리셋해([Cursor] 재구성), split 이 자동으로 부여하는 cursor(§8.4 step5, `P0B` 로 자동

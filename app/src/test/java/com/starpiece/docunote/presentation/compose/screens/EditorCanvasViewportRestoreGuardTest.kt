@@ -31,6 +31,7 @@ import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.ViewportAnchor
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
@@ -109,7 +110,7 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
     fun `앵커가 주어지면 첫 컴포지션에서 그 페이지 지점이 화면 정중앙에 온다`() {
         val document = buildF5Document()
         val anchor = buildF5AnchorForPageTwo(document)
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
         val hostRootX = AtomicReference(0f)
         val hostRootY = AtomicReference(0f)
@@ -126,8 +127,8 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
-                    viewportCalculator = viewportManager,
-                    inputCoordinateResolver = viewportManager,
+                    viewportCalculatorFor = { viewportManager },
+                    inputCoordinateResolverFor = { viewportManager },
                     positionCalculator = positionCalculator,
                     restoreAnchor = anchor,
                     modifier = Modifier
@@ -147,7 +148,7 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
         val pageTop = measureContentPoint(hostRootX.get(), hostRootY.get(), 0f, 0f)
         val anchorPoint = measureContentPoint(hostRootX.get(), hostRootY.get(), 0f, 4091.688539f)
 
-        assertWithMessage("첫 페이지 top 이 앵커 복원 배치(-2116.93)가 아니다 — 앵커를 무시한 fit-whole 이면 top-pin 0.00")
+        assertWithMessage("첫 페이지 top 이 앵커 복원 배치(-2116.93)가 아니다 — 앵커를 무시한 fit-whole 이면 첫 페이지 세로 중앙 배치")
             .that(pageTop.y.toDouble()).isWithin(1.0).of(-2116.93)
         assertWithMessage("앵커 지점이 viewport 세로 정중앙(700.0)에 오지 않는다")
             .that(anchorPoint.y.toDouble()).isWithin(1.0).of(700.0)
@@ -162,7 +163,7 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
         ShadowLog.clear()
         val document = buildF5Document()
         val anchor = buildF5AnchorForPageTwo(document)
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
 
         composeTestRule.setContent {
@@ -177,8 +178,8 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
-                    viewportCalculator = viewportManager,
-                    inputCoordinateResolver = viewportManager,
+                    viewportCalculatorFor = { viewportManager },
+                    inputCoordinateResolverFor = { viewportManager },
                     positionCalculator = positionCalculator,
                     restoreAnchor = anchor,
                     modifier = Modifier.requiredSize(
@@ -201,12 +202,64 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
             .that(restoreAnchorLogs.all { it.msg.contains("page#=3") }).isTrue()
     }
 
-    /** 대조 — 앵커가 없으면 restore anchor 채록이 0 이고 center basis 채록만 남는다. */
+    /**
+     * 복원 채록은 두 축의 앵커 성분 · 산출 offset 과 적용 축을 함께 싣는다 — 상하 배치. 앵커 X 리터럴 3780000 은
+     * [buildF5AnchorForPageTwo] 의 `PointEMU(3_780_000L, …)` 를 다시 적은 것이다.
+     *
+     * offset 은 F5 EMU 값에서 손 계산한 독립 리터럴이다(@160dpi, 화면 2000 × 1400 의 중앙 (1000, 700)) — 앵커 X =
+     * 3,780,000 EMU = 661.417323 px(page 가로 중앙, 모든 page 폭이 같아 교차축 원점 0) → offsetX = 661.417323 − 1000
+     * = −338.582677. 앵커 content Y = 4091.688539 px → offsetY = 4091.688539 − 700 = 3391.688539.
+     */
     @Test
-    fun `앵커가 없으면 복원 배치 로그가 남지 않는다`() {
+    fun `상하 배치의 복원 채록은 축과 두 축 성분을 담는다`() {
+        val restoreAnchorLogs = composeAndCollectRestoreLogs(PageFlowAxis.VERTICAL)
+
+        assertWithMessage("restore anchor 채록이 1회 이상이어야 한다").that(restoreAnchorLogs).isNotEmpty()
+        restoreAnchorLogs.forEach { msg ->
+            assertWithMessage("채록에 적용 축이 실려야 한다: $msg").that(msg).contains(" axis=VERTICAL ")
+            assertWithMessage("채록에 앵커 X 가 실려야 한다: $msg").that(msg).contains(" x=3780000 ")
+            assertWithMessage("채록에 앵커 Y 가 실려야 한다: $msg").that(msg).contains(" y=2000000 ")
+            assertWithMessage("채록의 offsetX 가 교차축 산출값이어야 한다: $msg")
+                .that(logField(msg, "offsetX")).isWithin(1.0).of(-338.582677)
+            assertWithMessage("채록의 offsetY 가 주축 산출값이어야 한다: $msg")
+                .that(logField(msg, "offsetY")).isWithin(1.0).of(3391.688539)
+        }
+    }
+
+    /**
+     * 좌우 배치 — 주축이 X 라 X 성분 없이는 복원을 판정할 수 없다. 적용 축이 좌우로 실린다.
+     *
+     * offsetX 는 손 계산 독립 리터럴이다 — page[2] 의 주축 원점 X = 앞 두 page 폭 누적 2 × 1322.834646 =
+     * 2645.669291 px, 앵커 content X = 2645.669291 + 661.417323 = 3307.086614 → offsetX = 3307.086614 − 1000 =
+     * 2307.086614(문서 주축 한가운데라 이동 범위 제한에 걸리지 않는다).
+     */
+    @Test
+    fun `좌우 배치의 복원 채록은 좌우 축과 X 성분을 담는다`() {
+        val restoreAnchorLogs = composeAndCollectRestoreLogs(PageFlowAxis.HORIZONTAL)
+
+        assertWithMessage("restore anchor 채록이 1회 이상이어야 한다").that(restoreAnchorLogs).isNotEmpty()
+        restoreAnchorLogs.forEach { msg ->
+            assertWithMessage("채록에 적용 축이 실려야 한다: $msg").that(msg).contains(" axis=HORIZONTAL ")
+            assertWithMessage("채록에 앵커 X 가 실려야 한다: $msg").that(msg).contains(" x=3780000 ")
+            assertWithMessage("채록의 offsetX 가 주축 산출값이어야 한다: $msg")
+                .that(logField(msg, "offsetX")).isWithin(1.0).of(2307.086614)
+            assertWithMessage("채록이 저장된 순번(page#=3)을 담아야 한다: $msg").that(msg).contains("page#=3")
+        }
+    }
+
+    /** 채록 [msg] 의 ` [name]=<수>` 필드 값. 필드가 없으면 실패한다. */
+    private fun logField(msg: String, name: String): Double {
+        val match = Regex(" $name=(-?[0-9.]+(?:E-?[0-9]+)?)").find(msg)
+        assertWithMessage("채록에 $name 필드가 실려야 한다: $msg").that(match).isNotNull()
+        return match!!.groupValues[1].toDouble()
+    }
+
+    /** [axis] 배치의 F5 문서를 page[2] 앵커로 열고 `restore anchor ` 채록 문구를 모은다. */
+    private fun composeAndCollectRestoreLogs(axis: PageFlowAxis): List<String> {
         ShadowLog.clear()
         val document = buildF5Document()
-        val viewportManager = ViewportManagerImpl()
+        val anchor = buildF5AnchorForPageTwo(document)
+        val viewportManager = ViewportManagerImpl(axis)
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
 
         composeTestRule.setContent {
@@ -221,8 +274,47 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
-                    viewportCalculator = viewportManager,
-                    inputCoordinateResolver = viewportManager,
+                    viewportCalculatorFor = { viewportManager },
+                    inputCoordinateResolverFor = { viewportManager },
+                    positionCalculator = positionCalculator,
+                    pageFlowAxis = axis,
+                    restoreAnchor = anchor,
+                    modifier = Modifier.requiredSize(
+                        width = with(density) { fullW.toDp() },
+                        height = with(density) { fullH.toDp() }
+                    )
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        return ShadowLog.getLogsForTag("EditorCanvas")
+            .map { it.msg }
+            .filter { it.startsWith("restore anchor ") }
+    }
+
+    /** 대조 — 앵커가 없으면 restore anchor 채록이 0 이고 center basis 채록만 남는다. */
+    @Test
+    fun `앵커가 없으면 복원 배치 로그가 남지 않는다`() {
+        ShadowLog.clear()
+        val document = buildF5Document()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
+        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
+
+        composeTestRule.setContent {
+            val density = LocalDensity.current
+            Box(
+                modifier = Modifier.requiredSize(
+                    width = with(density) { fullW.toDp() },
+                    height = with(density) { fullH.toDp() }
+                )
+            ) {
+                EditorCanvas(
+                    document = document,
+                    inputMode = InputMode.TextInput,
+                    renderingPipeline = NoOpRenderingPipeline(),
+                    viewportCalculatorFor = { viewportManager },
+                    inputCoordinateResolverFor = { viewportManager },
                     positionCalculator = positionCalculator,
                     modifier = Modifier.requiredSize(
                         width = with(density) { fullW.toDp() },
@@ -252,7 +344,7 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
             pageIndex = 0,
             point = PointEMU(25_717_500L, 5_346_000L)
         )
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
         val hostRootX = AtomicReference(0f)
         val hostRootY = AtomicReference(0f)
@@ -269,8 +361,8 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
-                    viewportCalculator = viewportManager,
-                    inputCoordinateResolver = viewportManager,
+                    viewportCalculatorFor = { viewportManager },
+                    inputCoordinateResolverFor = { viewportManager },
                     positionCalculator = positionCalculator,
                     restoreAnchor = anchor,
                     modifier = Modifier
@@ -302,7 +394,7 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
     fun `표시 밀도가 바뀌어도 EMU 앵커는 같은 배치로 수렴한다`() {
         val document = buildF5Document()
         val anchor = buildF5AnchorForPageTwo(document)
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
         val hostRootX = AtomicReference(0f)
         val hostRootY = AtomicReference(0f)
@@ -319,8 +411,8 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
-                    viewportCalculator = viewportManager,
-                    inputCoordinateResolver = viewportManager,
+                    viewportCalculatorFor = { viewportManager },
+                    inputCoordinateResolverFor = { viewportManager },
                     positionCalculator = positionCalculator,
                     restoreAnchor = anchor,
                     modifier = Modifier
@@ -351,7 +443,7 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
     fun `viewport 가 재측정되면 같은 앵커가 새 viewport 정중앙으로 재배치된다`() {
         val document = buildF5Document()
         val anchor = buildF5AnchorForPageTwo(document)
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
         val hostRootX = AtomicReference(0f)
         val hostRootY = AtomicReference(0f)
@@ -367,8 +459,8 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
-                    viewportCalculator = viewportManager,
-                    inputCoordinateResolver = viewportManager,
+                    viewportCalculatorFor = { viewportManager },
+                    inputCoordinateResolverFor = { viewportManager },
                     positionCalculator = positionCalculator,
                     restoreAnchor = anchor,
                     modifier = Modifier
@@ -407,7 +499,7 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
     fun `단계 측정을 거쳐도 앵커 배치는 같은 화면 위치로 수렴한다`() {
         val document = buildF5Document()
         val anchor = buildF5AnchorForPageTwo(document)
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
         val hostRootX = AtomicReference(0f)
         val hostRootY = AtomicReference(0f)
@@ -423,8 +515,8 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
-                    viewportCalculator = viewportManager,
-                    inputCoordinateResolver = viewportManager,
+                    viewportCalculatorFor = { viewportManager },
+                    inputCoordinateResolverFor = { viewportManager },
                     positionCalculator = positionCalculator,
                     restoreAnchor = anchor,
                     modifier = Modifier
@@ -465,7 +557,7 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
             lineBreaker = MockSingleLineBreaker(singleLineHeight = 50_000L),
             cacheConfig = LayoutCacheConfig.default()
         )
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
         val hostRootX = AtomicReference(0f)
         val hostRootY = AtomicReference(0f)
@@ -482,8 +574,8 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
-                    viewportCalculator = viewportManager,
-                    inputCoordinateResolver = viewportManager,
+                    viewportCalculatorFor = { viewportManager },
+                    inputCoordinateResolverFor = { viewportManager },
                     positionCalculator = positionCalculator,
                     cursor = cursor,
                     layoutEngine = layoutEngine,

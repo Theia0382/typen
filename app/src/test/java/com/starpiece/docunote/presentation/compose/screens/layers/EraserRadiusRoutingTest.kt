@@ -27,6 +27,7 @@ import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
@@ -164,7 +165,7 @@ class EraserRadiusRoutingTest : BaseTest() {
         val firstParagraphId = (document.pages[0] as PermanentPage).flow.paragraphs.first().id
         every { editorVm.selection } returns MutableStateFlow(Selection.collapsed(Cursor(firstParagraphId, 0)))
 
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         var hostView: View? = null
         composeTestRule.setContent {
             hostView = LocalView.current

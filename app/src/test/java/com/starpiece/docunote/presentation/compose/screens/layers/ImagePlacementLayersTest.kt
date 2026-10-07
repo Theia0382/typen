@@ -13,6 +13,7 @@ import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PageSize
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.StackingTier
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.RectEMU
@@ -60,9 +61,8 @@ class ImagePlacementLayersTest : BaseTest() {
             pages = listOf(page(widthEmu = 9_144_000L), page(widthEmu = 4_572_000L)),
             metadata = null
         )
-        val viewportPages = ViewportManagerImpl().getPageViewports(
+        val viewportPages = ViewportManagerImpl(PageFlowAxis.VERTICAL).getPageViewports(
             document = document,
-            scrollOffsetY = 0f,
             transformState = TransformState.IDENTITY,
             viewportSize = IntSize(2_000, 3_000),
             dpi = dpi

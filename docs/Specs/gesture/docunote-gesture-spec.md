@@ -57,7 +57,7 @@
 | 6 | `Cancel` 합성 — 선택 드래그의 미성립 · 외부 소거에서 취소 이벤트를 만든다 | §4.2 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:executeSelectionDragFrame` |
 | 7 | tick 재주입 — 선택 드래그 중 정지한 포인터의 이동 이벤트를 다시 넣는다 | §4.2 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:shouldTick` |
 | 8 | 그리기 경로의 2-finger 처분 — 손글씨 · 지우개 · 도형 경로가 두 번째 포인터를 스스로 처분한다 | §9.1 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:runStrokePath` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:runEraserPath` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:runShapePath` |
-| 9 | 배치 점 해상 — 배치 누르기가 페이지 사각형 안인지(밖이면 그 gesture 전체 무시), 끌기의 고스트 페이지(세로 band · 문서 밖은 가까운 끝 페이지)와 무절단 page-local 점 | §7.1 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:resolvePlacementStart` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:resolvePlacementMove` |
+| 9 | 배치 점 해상 — 배치 누르기가 페이지 사각형 안인지(밖이면 그 gesture 전체 무시), 끌기의 고스트 페이지(주축 band · 문서 밖은 가까운 끝 페이지)와 무절단 page-local 점 | §7.1 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:resolvePlacementStart` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:resolvePlacementMove` |
 | 10 | 시스템 터치 취소 판별 — 모든 포인터가 떨어졌고 그 떨어짐이 이미 소비된 이벤트를 손 뗌보다 먼저 `Cancel` 로 분류하고, 그리기 경로는 같은 판별로 진행 중 그리기를 취소한다 | §4.3 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:classifyGestureEvent` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/SystemPointerCancel.kt:isSystemPointerCancel` |
 
 **위임** — 아래는 본 문서의 범위 밖이며 정본을 따른다.
@@ -292,7 +292,7 @@ hit 는 식별 키와 grab base 만 담는다 — controller · 선택 람다를
 | `Element(elementId, grabbedHandle, grabBase)` | 도형 · 이미지 위. `grabbedHandle` 은 **이미 선택된** element 의 핸들을 잡았을 때만 non-null 이고, 그 밖은 본체 grab 이다. `grabBase` 는 INV-G8 쌍이다 |
 | `Text` | 페이지 hit 성립 · element miss · 선택된 element 없음 — caret 배치가 가능한 곳 |
 | `TextWithElementSelected` | 페이지 hit 성립 · element miss · 선택된 element 있음 — 해제와 텍스트 처분이 함께 필요한 곳 |
-| `Empty` | 페이지 hit 실패(문서 누적 세로 extent 밖 — 선택 element 의 핸들 위는 제외, §5.3 1단계), 또는 초기 2-finger seed |
+| `Empty` | 페이지 hit 실패(문서 주축 범위 밖 — 선택 element 의 핸들 위는 제외, §5.3 1단계), 또는 초기 2-finger seed |
 | `SelectionHandle(edge)` | 텍스트 선택 핸들 위 — 잡은 끝만 싣는다(오프셋은 grab 시점에 새로 구한다) |
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/gesture/HitTarget.kt:Element` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/HitTarget.kt:TextWithElementSelected` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/HitTarget.kt:SelectionHandle` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/HitTarget.kt:Empty`
@@ -301,10 +301,10 @@ hit 는 식별 키와 grab base 만 담는다 — controller · 선택 람다를
 
 어댑터의 hit 해상은 다음 순서로 첫 성립을 택한다. element 판정 단계는 element 조작 controller 가 배선된 경우에만 수행한다.
 
-1. **element 핸들** — 선택된 도형의 핸들, 이어서 선택된 이미지의 핸들(전역 단일 선택이라 두 순서는 결과에 영향이 없다). 판정 좌표는 선택 element 의 owner page 기준 **무절단** page-local 좌표라 owner page 밖으로 돌출한 핸들도 잡힌다([ADR-0122](/Decisions/ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정)) — 문서 위 · 아래 밖(첫 페이지 위 · 마지막 페이지 아래)으로 돌출한 핸들도 포함한다([ADR-0172](/Decisions/ADR-0172-문서위아래밖포인터의연속좌표와선택핸들도달성)). hit 반경과 회전 핸들 오프셋은 화면 dp 규격을 현재 배율로 역보정한 EMU 이고, hit 반경 안 후보 중 핸들 중심까지 거리가 최소인 것을 택하며 동률이면 핸들 집합의 순회 순서가 앞선 쪽을 택한다 — 규격과 겹침 판정의 정본은 [Editor Spec](/Specs/editor/docunote-editor-spec) §27 이다.
+1. **element 핸들** — 선택된 도형의 핸들, 이어서 선택된 이미지의 핸들(전역 단일 선택이라 두 순서는 결과에 영향이 없다). 판정 좌표는 선택 element 의 owner page 기준 **무절단** page-local 좌표라 owner page 밖으로 돌출한 핸들도 잡힌다([ADR-0122](/Decisions/ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정)) — 문서 주축 범위 밖(상하 배열은 첫 페이지 위 · 마지막 페이지 아래, 좌우 배열은 첫 페이지 왼쪽 · 마지막 페이지 오른쪽)으로 돌출한 핸들도 포함한다([ADR-0172](/Decisions/ADR-0172-문서위아래밖포인터의연속좌표와선택핸들도달성)). hit 반경과 회전 핸들 오프셋은 화면 dp 규격을 현재 배율로 역보정한 EMU 이고, hit 반경 안 후보 중 핸들 중심까지 거리가 최소인 것을 택하며 동률이면 핸들 집합의 순회 순서가 앞선 쪽을 택한다 — 규격과 겹침 판정의 정본은 [Editor Spec](/Specs/editor/docunote-editor-spec) §27 이다.
 2. **텍스트 선택 핸들** — 두 핸들의 시각 anchor 를 화면 px 로 정변환해 원 중심을 구하고, down 지점과의 유클리드 거리가 hit 반경(`SelectionHandleMetrics`, 화면 dp 고정) 이내인 후보 중 더 가까운 쪽을 택한다. 동률이면 **끝(End)** 을 택한다. 핸들이 표시되지 않는 상태(선택이 collapsed 이거나 `TextInput` 이 아님)면 건너뛴다.
-3. **페이지 hit** — down 지점을 page-local 로 역변환한다. 실패하면(문서 누적 세로 extent 밖) `Empty`.
-4. **선택 element 본체 재-grab** — 이미 선택된 element 의 본체를 1 과 같은 owner 기준 무절단 좌표로 판정한다. grab base 는 `(owner page, owner-local)` 쌍이다. 3 뒤에 있으므로 문서 위 · 아래 밖 down 은 여기에 닿지 않는다 — 문서 밖에서는 핸들만 잡히고 본체는 잡히지 않는다.
+3. **페이지 hit** — down 지점을 page-local 로 역변환한다. 실패하면(문서 주축 범위 밖 — 페이지가 이어지는 축의 문서 양 끝 바깥) `Empty`. 교차축 회색(작은 페이지 옆)은 hit 이 성립한다 — 그 줄의 페이지다.
+4. **선택 element 본체 재-grab** — 이미 선택된 element 의 본체를 1 과 같은 owner 기준 무절단 좌표로 판정한다. grab base 는 `(owner page, owner-local)` 쌍이다. 3 뒤에 있으므로 문서 주축 범위 밖 down 은 여기에 닿지 않는다 — 문서 밖에서는 핸들만 잡히고 본체는 잡히지 않는다.
 5. **미선택 element 첫 선택** — 페이지 hit 의 page 에서 page-keyed 로 찾되, 찾은 경우에도 down 이 그 페이지 사각형 **안**일 때만 성립한다([ADR-0122](/Decisions/ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정)). 후보 술어와 합성 역순 탐색의 정본은 [Editor Spec](/Specs/editor/docunote-editor-spec) §28.4 다. grab base 는 `(hit 한 page, page-local)` 쌍이다.
 6. **element miss · 선택 존재** — 도형 또는 이미지가 선택돼 있으면 `TextWithElementSelected`.
 7. 그 밖 — `Text`.
@@ -415,7 +415,7 @@ hit 해상은 `tapCount` 와 무관하다 — 다중 tap 의 보호는 hit 단�
 | 액션 | 어댑터의 실행 | 소비 |
 |---|---|---|
 | `ViewportTransform(centroid, factor, panDelta)` | 무게중심을 viewport 중앙 pivot 기준으로 보정한 zoom → `panDelta` 부호 반전 pan → 경계 제한(`constrainTransform`) 결과를 viewport 콜백으로 반영한다([ADR-0013](/Decisions/ADR-0013-ViewportCenterPivot채택)). viewport 계산기가 배선되지 않았거나 viewport 가 아직 측정되지 않았으면 적용하지 않는다 | 적용했을 때만 — 눌린 포인터가 2개 이상인 프레임은 그 프레임의 변화 전부, 그 밖은 해당 변화 |
-| `TextTap(pos)` | `pos` 를 page-local 로 역변환해 `MoveCursor` 를 dispatch 하고 tap 통지를 올린다. 역변환 실패(문서 세로 extent 밖)나 페이지 사각형 밖이면 dispatch 없이 선택을 접고 페이지 밖 통지를 올린다([Editor Spec](/Specs/editor/docunote-editor-spec) §24.5 "여백 tap"). dispatch 했으면 tap 을 기록한다(§10) | 소비 |
+| `TextTap(pos)` | `pos` 를 page-local 로 역변환해 `MoveCursor` 를 dispatch 하고 tap 통지를 올린다. 역변환 실패(문서 주축 범위 밖)나 페이지 사각형 밖(교차축 회색)이면 dispatch 없이 선택을 접고 페이지 밖 통지를 올린다([Editor Spec](/Specs/editor/docunote-editor-spec) §24.5 "여백 tap"). dispatch 했으면 tap 을 기록한다(§10) | 소비 |
 | `TextLongPress(pos)` | dispatch 직전 훅 → 단어 단위 지점 선택(`SelectWordAt`) → 결과가 `WordSelected` 면 끝(End)을 잡은 드래그를 성립시킨다. 역변환 실패 · 페이지 사각형 밖이면 dispatch 하지 않는다 | 소비(down) |
 | `TextMultiTap(pos, count)` | `count` 2 → 문장, 3 이상 → 문단으로 지점 선택(`SelectTextUnitAt`)을 dispatch 한다. dispatch 했으면 tap 을 기록하고, dispatch 가 없으면(역변환 실패 · 페이지 사각형 밖) `TextTap` 과 같은 단일 tap 처분으로 떨어진다(§10) | 소비 |
 | `SelectionHandleGrab(hit)` | 잡은 끝을 focus 로 맞추는 `AlignSelectionFocus` 를 1회 dispatch 하고, 이 gesture 의 down 위치로 잡기 오프셋을 구해 드래그를 성립시킨다 | 소비 |
@@ -429,8 +429,8 @@ hit 해상은 `tapCount` 와 무관하다 — 다중 tap 의 보호는 hit 단�
 | `ElementContextMenu(hit)` | 선택을 선행한 뒤 컨텍스트 메뉴 신호를 올린다(`requestContextMenu`) | 없음 |
 | `ElementDeselect` | element 선택 전부 해제(`deselectAll`) — 커서는 움직이지 않는다 | 없음 |
 | `Deselect` | element 선택 전부 해제 후 up 위치에 `TextTap` 과 같은 처분 | 소비 |
-| `PlacementStart(pos)` | `pos` 가 페이지 사각형 안이면(문서 세로 extent 안 · 좌우 회색 아님 — 도형 그리기 시작 게이트와 같은 판정) 배치 세션을 열고 그 페이지 · page-local 점으로 고스트 콜백을 올린다. 밖이면 이 gesture 전체를 비활성으로 둔다 — 이후 안으로 끌어 들어와도 고스트를 만들지 않고, 떼도 확정하지 않는다(배치 모드는 유지) | 소비 |
-| `PlacementMove(pos)` | 세션이 활성일 때만 — `pos` 의 세로 band 페이지(문서 위 · 아래 밖이면 가까운 끝 페이지 — [ADR-0172](/Decisions/ADR-0172-문서위아래밖포인터의연속좌표와선택핸들도달성), element 이동과 같은 band 판정)와 그 페이지 기준 **무절단** page-local 점으로 고스트 콜백을 올린다. 페이지를 찾지 못한 프레임은 건너뛴다 | 소비 |
+| `PlacementStart(pos)` | `pos` 가 페이지 사각형 안이면(문서 주축 범위 안 · 교차축 회색 아님 — 도형 그리기 시작 게이트와 같은 판정) 배치 세션을 열고 그 페이지 · page-local 점으로 고스트 콜백을 올린다. 밖이면 이 gesture 전체를 비활성으로 둔다 — 이후 안으로 끌어 들어와도 고스트를 만들지 않고, 떼도 확정하지 않는다(배치 모드는 유지) | 소비 |
+| `PlacementMove(pos)` | 세션이 활성일 때만 — `pos` 의 주축 band 페이지(교차축 회색이어도 그 줄의 페이지, 문서 주축 범위 밖이면 가까운 끝 페이지 — `InputCoordinateResolver.contentPixelToNearestPageLocalEMU`, [ADR-0172](/Decisions/ADR-0172-문서위아래밖포인터의연속좌표와선택핸들도달성), element 이동과 같은 band 판정)와 그 페이지 기준 **무절단** page-local 점으로 고스트 콜백을 올린다. 페이지를 찾지 못한 프레임은 건너뛴다 | 소비 |
 | `PlacementEnd` | 세션이 활성이면 마지막 고스트 점으로 확정 콜백을 올린다 — 확정은 떼는 순간의 현재 문서로 다시 구한다([Image Spec](/Specs/image/docunote-image-spec) §12.1) | 소비 |
 | `PlacementCancel` | 세션이 활성이면 고스트만 거둔다 — 배치 모드는 유지된다 | 없음 — 2-finger 승격이면 같은 프레임의 `ViewportTransform` 이 소비하고, 시스템 취소면 떨어짐이 이미 소비돼 있다 |
 | `StrokeStart` · `StrokeMove` · `StrokeEnd` · `StrokeCancel` · `ShapeDrawStart` · `ShapeDrawMove` · `ShapeDrawEnd` · `ShapeDrawCancel` | 실행하지 않는다 — 손글씨 · 지우개 · 도형은 pre-gate 뒤 그리기 경로가 전담하며(§11.1), 이 8종은 production 에서 산출되지 않는다(§6.4) | 없음 |
@@ -505,7 +505,7 @@ hit 해상은 `tapCount` 와 무관하다 — 다중 tap 의 보호는 hit 단�
 
 ### 8.5 조기 종결 뒤 잔여 포인터 [계약]
 
-어댑터가 손가락이 닿아 있는 동안 gesture 를 끝내는 경우 — `Timeout` 이 `Idle` 을 낸 경우(`Empty` · `Element` 컨텍스트 메뉴), §4.2 ⓐ 로 arm 이 내려간 경우, pre-gate 의 무시(§11.1), 그리기 경로의 시작 게이트 미통과(첫 지점이 문서 세로 extent 밖이거나 페이지 사각형 밖 — 게이트의 정본은 [Handwriting Spec](/Specs/handwriting/docunote-handwriting-spec) §4.3 · [Shape Spec](/Specs/shape/docunote-shape-spec) §4.4), 그리기 경로의 2-finger 처분(§9.1) — gesture 처리는 **모든 포인터가 떨어질 때까지** 기다리며, 그동안의 남은 이동과 추가 포인터는 어떤 처리기도 받지 않는다. 편집 캔버스의 포인터 처리기는 이 입력 어댑터 하나다. 따라서 이 구간에서는 pan · pinch 가 일어나지 않는다.
+어댑터가 손가락이 닿아 있는 동안 gesture 를 끝내는 경우 — `Timeout` 이 `Idle` 을 낸 경우(`Empty` · `Element` 컨텍스트 메뉴), §4.2 ⓐ 로 arm 이 내려간 경우, pre-gate 의 무시(§11.1), 그리기 경로의 시작 게이트 미통과(첫 지점이 문서 주축 범위 밖이거나 페이지 사각형 밖 — 게이트의 정본은 [Handwriting Spec](/Specs/handwriting/docunote-handwriting-spec) §4.3 · [Shape Spec](/Specs/shape/docunote-shape-spec) §4.4), 그리기 경로의 2-finger 처분(§9.1) — gesture 처리는 **모든 포인터가 떨어질 때까지** 기다리며, 그동안의 남은 이동과 추가 포인터는 어떤 처리기도 받지 않는다. 편집 캔버스의 포인터 처리기는 이 입력 어댑터 하나다. 따라서 이 구간에서는 pan · pinch 가 일어나지 않는다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:EditorInputLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:runStrokePath` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:runShapePath`
 
@@ -638,6 +638,7 @@ hit 해상은 `tapCount` 와 무관하다 — 다중 tap 의 보호는 hit 단�
 | 어댑터 상주 판정 | 엔진 밖, 입력 어댑터 안에서 내려지는 판정 — §1.2 목록 10항 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:EditorInputLayer` |
 | 배치 세션 | 배치 누르기 한 번의 어댑터 상태 — 누르기가 페이지 안이었는지(활성)와 마지막 고스트 점. 엔진의 배치 액션 4종을 콜백으로 옮긴다(§7.1) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:PlacementGestureSession` |
 | 시스템 터치 취소 | 플랫폼이 진행 중 포인터를 취소한 것 — Compose 가 "모든 포인터가 떨어졌고 그 떨어짐이 이미 소비됨" 이벤트로 합성해 보낸다. 어댑터가 `Cancel` 로 분류해 진행 중 조작을 확정하지 않는다(§4.3). 선택 드래그의 어댑터 생산 `Cancel`(§4.2 ⓐ ⓑ) · 입력 코루틴 취소(§9.1)와 다르다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/util/SystemPointerCancel.kt:isSystemPointerCancel` |
+| 주축 · 교차축 | 페이지 배열 축(상하 · 좌우)에서 페이지가 이어지는 축과 그에 직교하는 축 — 상하 배열은 주축 Y · 교차축 X, 좌우 배열은 그 반대다. **문서 주축 범위 밖**은 페이지 hit 이 실패하는 곳(§5.3 3단계)이고, **교차축 회색**은 hit 은 성립하나 작은 페이지 옆이라 페이지 사각형 밖인 곳이다. **주축 band** 는 주축 위치로만 고른 페이지다(교차축 회색이어도 그 줄의 페이지). 정의 정본: [Overview](/Overview) §5.6 | `app/src/main/java/com/starpiece/docunote/domain/layout/PageFlowAxis.kt:PageFlowAxis` |
 
 ---
 
@@ -667,6 +668,7 @@ hit 해상은 `tapCount` 와 무관하다 — 다중 tap 의 보호는 hit 단�
 | [ADR-0165](/Decisions/ADR-0165-이미지삽입의탭배치모드와누른페이지대상) | 이미지 삽입의 탭 배치 모드와 누른 페이지 대상 | 상태 `ImagePlacing` · 배치 액션 4종 · 컨텍스트 `placementActive`(§5.1 · §6 · §7.1), 배치 모드의 pre-gate 예외(§11.1), 2-finger 승격의 고스트 거두기와 배치 모드 유지(§9.1), 페이지 밖 누르기 무시(§7.1) — 배치 규칙 정본 [Image Spec](/Specs/image/docunote-image-spec) §12 |
 | [ADR-0174](/Decisions/ADR-0174-시스템터치취소의진행조작비확정과소비표지단일판별) | 시스템 터치 취소의 진행 조작 비확정과 소비 표지 단일 판별 | §4.3 사상(시스템 취소 = `Cancel` · 그리기 경로 취소), §4.2 분류 순서와 `Cancel` 생산 3조건, §6.2 · §6.4 도달성, §9.1 취소 문단, §1.2 10항 |
 | [ADR-0149](/Decisions/ADR-0149-제스처판정규칙의제스처Spec소유와어댑터상주판정공시) | 제스처 판정 규칙의 제스처 Spec 소유와 어댑터 상주 판정 공시 | 본 문서의 범위(판정 규칙 · 엔진-어댑터 경계 계약) · 어댑터 상주 판정 목록(§1.2) · 전이표 소유(§6.2) · 도달성 공시(§6.4) |
+| [ADR-0200](/Decisions/ADR-0200-페이지배열축의선택과영속과전환) | 페이지 배열 축(상하 · 좌우)의 선택 · 영속 · 전환 | 페이지 hit 실패 · 페이지 사각형 밖 · 배치 band 가 축 이름이 아니라 주축 · 교차축으로 서술되는 근거(§5.2 `Empty` · §5.3 · §7.1 `TextTap` · `PlacementStart` · `PlacementMove` · §8 그리기 시작 게이트) — 좌우 배열은 상하 배열의 거울이다. 축이 바뀌면 어댑터의 입력 세션이 다시 시작된다(입력 모드 변경과 같은 처분). 엔진 상태 기계 · 액션 어휘는 축을 모른다 |
 
 ---
 

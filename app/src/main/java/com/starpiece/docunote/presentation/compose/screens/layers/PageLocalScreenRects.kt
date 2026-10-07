@@ -15,8 +15,8 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
  * [pageViewports] 안에서 [pageId] 와 일치하는 [PageViewport] 를 찾아, 없으면 결과를 빈 list 로
  * 반환한다(page culling — viewport 밖 page 는 표시하지 않는다). 찾으면 [rects] 각각을
  * [PositionCalculator.documentToScreenRect] 로 변환한 뒤 [PageViewport.pageOriginContentPx] 를
- * 네 변에 가산([RectPx.offset]) 해 cumulative content space 좌표로 맞춘다 — x 는 문서 최대 폭
- * 중심축 정렬(page 내부 좌표인 left/right 도 그만큼 이동), y 는 page top 누적.
+ * 네 변에 가산([RectPx.offset]) 해 cumulative content space 좌표로 맞춘다 — 원점은 주축 누적 ·
+ * 교차축 중심축 정렬이고(page 내부 좌표인 네 변이 모두 그만큼 이동), 축 사상은 원점 산출점의 몫이다.
  *
  * [PositionCalculator.documentToScreenRect] 가 음수 EMU 를 `IllegalArgumentException` 으로 거부하므로
  * [rects] 는 page 안(음수가 아닌 page-local EMU)에 머무는 좌표여야 한다 — 텍스트 선택 · 조합 구간

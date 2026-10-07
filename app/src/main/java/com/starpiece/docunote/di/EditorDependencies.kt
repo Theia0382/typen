@@ -3,6 +3,7 @@ package com.starpiece.docunote.di
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.layout.ITextMeasurement
 import com.starpiece.docunote.domain.layout.LayoutEngine
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.image.ImageEngine
 import com.starpiece.docunote.domain.shape.ShapeEngine
@@ -64,10 +65,12 @@ import com.starpiece.docunote.presentation.rendering.ViewportCalculator
  * @property shapeRenderer 도형 렌더러 ([ShapeRenderer])
  * @property imageRenderer 이미지 렌더러 ([ImageRenderer])
  * @property renderingPipeline [RenderingPipeline] interface — 매체 무관 단일 진입점
- * @property viewportCalculator 가시 영역 산출 + zoom/pan transform clamp + cumulative content
- * size 산출 책임 ([ViewportCalculator] ISP interface). EditorCanvas 가 의존.
- * @property inputCoordinateResolver content-pixel -> page-local EMU 변환 책임
- * ([InputCoordinateResolver] ISP interface). EditorInputLayer 가 의존.
+ * @property viewportCalculators 페이지 배열 축별 가시 영역 산출 + zoom/pan transform clamp +
+ * content size 산출 책임 ([ViewportCalculator] ISP interface) — 축마다 하나. EditorCanvas 가
+ * [viewportCalculatorFor] 로 현재 축의 것을 고른다.
+ * @property inputCoordinateResolvers 페이지 배열 축별 content-pixel -> page-local EMU 변환 책임
+ * ([InputCoordinateResolver] ISP interface) — 축마다 하나. 입력 계층이 [inputCoordinateResolverFor]
+ * 로 현재 축의 것을 받는다.
  */
 data class EditorDependencies(
  val document: Document,
@@ -83,6 +86,12 @@ data class EditorDependencies(
  val shapeRenderer: ShapeRenderer,
  val imageRenderer: ImageRenderer,
  val renderingPipeline: RenderingPipeline,
- val viewportCalculator: ViewportCalculator,
- val inputCoordinateResolver: InputCoordinateResolver
-)
+ val viewportCalculators: Map<PageFlowAxis, ViewportCalculator>,
+ val inputCoordinateResolvers: Map<PageFlowAxis, InputCoordinateResolver>
+) {
+ /** [axis] 의 [ViewportCalculator] — 모든 축이 등록되어 있다(없으면 결선 오류로 즉시 실패). */
+ fun viewportCalculatorFor(axis: PageFlowAxis): ViewportCalculator = viewportCalculators.getValue(axis)
+
+ /** [axis] 의 [InputCoordinateResolver] — 모든 축이 등록되어 있다(없으면 결선 오류로 즉시 실패). */
+ fun inputCoordinateResolverFor(axis: PageFlowAxis): InputCoordinateResolver = inputCoordinateResolvers.getValue(axis)
+}

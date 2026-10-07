@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
@@ -56,7 +57,7 @@ class PromotedPageOriginGuardTest {
             newOverlay = PromotionFixtures.newStrokeOverlay()
         ).document
 
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val actual = viewportManager.pageOriginContentPx(promoted, firstChildId, dpi)
 
         // 리터럴 근거 — promoted(firstChildId) 는 원 시각 슬롯(인덱스 1)을 보존해야 하므로

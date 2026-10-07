@@ -27,6 +27,7 @@ import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
@@ -119,7 +120,7 @@ class EditorCanvasRealHostingPlacementTest : BaseTest() {
     @Test
     fun real_editor_canvas_page_centered_by_real_node_position() {
         val document = buildSinglePagePortraitA4Document()
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
 
@@ -210,8 +211,8 @@ class EditorCanvasRealHostingPlacementTest : BaseTest() {
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
-                    viewportCalculator = viewportManager,
-                    inputCoordinateResolver = viewportManager,
+                    viewportCalculatorFor = { viewportManager },
+                    inputCoordinateResolverFor = { viewportManager },
                     positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = null,
@@ -260,7 +261,7 @@ class EditorCanvasRealHostingPlacementTest : BaseTest() {
     @Test
     fun PROBE_measure_real_content_anchor_bounds() {
         val document = buildSinglePagePortraitA4Document()
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
         val viewportWidth = 2000
@@ -281,8 +282,8 @@ class EditorCanvasRealHostingPlacementTest : BaseTest() {
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
-                    viewportCalculator = viewportManager,
-                    inputCoordinateResolver = viewportManager,
+                    viewportCalculatorFor = { viewportManager },
+                    inputCoordinateResolverFor = { viewportManager },
                     positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = null,

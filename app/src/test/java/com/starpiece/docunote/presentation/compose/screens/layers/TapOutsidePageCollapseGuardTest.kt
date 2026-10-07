@@ -7,6 +7,7 @@ import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.editor.CursorTarget
 import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.presentation.compose.screens.editor.PageNavigationGuardHarness
@@ -40,6 +41,7 @@ class TapOutsidePageCollapseGuardTest : BaseTest() {
     @Test
     fun `hit miss collapses selection and dispatches nothing`() {
         val resolver = mockk<InputCoordinateResolver>()
+        every { resolver.axis } returns PageFlowAxis.VERTICAL
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)
         every {
             resolver.contentPixelToPageLocalEMU(
@@ -82,6 +84,7 @@ class TapOutsidePageCollapseGuardTest : BaseTest() {
     fun `hit resolved dispatches MoveCursor and does not collapse`() {
         val expectedPoint = PointEMU(123_000L, 456_000L)
         val resolver = mockk<InputCoordinateResolver>()
+        every { resolver.axis } returns PageFlowAxis.VERTICAL
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)
         every {
             resolver.contentPixelToPageLocalEMU(
@@ -141,6 +144,7 @@ class TapOutsidePageCollapseGuardTest : BaseTest() {
     @Test
     fun `hit resolved but owner-local X outside page rect collapses and does not dispatch MoveCursor`() {
         val resolver = mockk<InputCoordinateResolver>()
+        every { resolver.axis } returns PageFlowAxis.VERTICAL
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)
         every {
             resolver.contentPixelToPageLocalEMU(
@@ -194,6 +198,7 @@ class TapOutsidePageCollapseGuardTest : BaseTest() {
     @Test
     fun `hit resolved and owner-local X inside page rect dispatches MoveCursor`() {
         val resolver = mockk<InputCoordinateResolver>()
+        every { resolver.axis } returns PageFlowAxis.VERTICAL
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)
         every {
             resolver.contentPixelToPageLocalEMU(

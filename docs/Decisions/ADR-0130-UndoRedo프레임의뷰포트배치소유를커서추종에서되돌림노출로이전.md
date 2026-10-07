@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted |
+| 상태 | Accepted (Decision 의 가로 위치 보존 — [ADR-0202](/Decisions/ADR-0202-커서추종과되돌림노출의양축최소이동) 로 부분 대체 · 배치 소유 이전 · 산식 재사용 · 배율 보존은 유효) |
 | 결정일 | 2026-09-22 |
 | 이슈 | DOCUNOTE-294 |
 | 관련 모듈 | Rendering (Editor 합성층 · 뷰포트 배치), Text Editor (복원 신호), Layout (정렬 산식 소비) |

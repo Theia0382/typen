@@ -9,6 +9,7 @@ import com.starpiece.docunote.domain.editor.CursorTarget
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
 import com.starpiece.docunote.domain.editor.TextSelectionUnit
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.presentation.compose.screens.editor.PageNavigationGuardHarness
@@ -38,7 +39,7 @@ class TapOutsidePageRectRealResolverTest : BaseTest() {
 
     private val dpi = 160f
     private val document: Document = PageNavigationGuardHarness.buildStaticDocument(1)
-    private val resolver = ViewportManagerImpl()
+    private val resolver = ViewportManagerImpl(PageFlowAxis.VERTICAL)
 
     private fun tap(contentX: Float, contentY: Float): TapResult {
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)
@@ -161,11 +162,11 @@ class TapOutsidePageRectRealResolverTest : BaseTest() {
     }
 
     @Test
-    fun `isPageLocalXOutsidePage boundary unit cases`() {
+    fun `isPageLocalOutsideSpan boundary unit cases`() {
         val w = 2_286_000L
-        assertThat(isPageLocalXOutsidePage(-1L, w)).isTrue()
-        assertThat(isPageLocalXOutsidePage(0L, w)).isFalse()
-        assertThat(isPageLocalXOutsidePage(w, w)).isFalse()
-        assertThat(isPageLocalXOutsidePage(w + 1L, w)).isTrue()
+        assertThat(isPageLocalOutsideSpan(-1L, w)).isTrue()
+        assertThat(isPageLocalOutsideSpan(0L, w)).isFalse()
+        assertThat(isPageLocalOutsideSpan(w, w)).isFalse()
+        assertThat(isPageLocalOutsideSpan(w + 1L, w)).isTrue()
     }
 }

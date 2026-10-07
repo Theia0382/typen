@@ -12,6 +12,7 @@ import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
 import com.starpiece.docunote.domain.exception.FileNotFoundException
 import com.starpiece.docunote.domain.export.PdfExporter
+import com.starpiece.docunote.domain.library.fixtures.InMemoryPageFlowAxisStore
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGenerator
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGeneratorImpl
 import com.starpiece.docunote.domain.library.repository.NoOpRecoverySnapshotStore
@@ -186,6 +187,7 @@ class LibraryImportRoundTripTest : BaseTest() {
  saveFailureStore = NoOpSaveFailureStore,
  recoverySnapshotStore = NoOpRecoverySnapshotStore,
  viewportAnchorStore = InMemoryViewportAnchorStore(),
+ pageFlowAxisStore = InMemoryPageFlowAxisStore(),
  )
  }
 
@@ -397,6 +399,7 @@ class LibraryImportRoundTripTest : BaseTest() {
  saveFailureStore = NoOpSaveFailureStore,
  recoverySnapshotStore = NoOpRecoverySnapshotStore,
  viewportAnchorStore = InMemoryViewportAnchorStore(),
+ pageFlowAxisStore = InMemoryPageFlowAxisStore(),
  )
 
  // assert: 동일 id / displayName / sourceUri 복원

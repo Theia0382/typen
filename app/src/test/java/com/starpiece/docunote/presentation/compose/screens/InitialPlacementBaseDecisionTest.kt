@@ -2,6 +2,7 @@ package com.starpiece.docunote.presentation.compose.screens
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.document.model.DocumentId
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import org.junit.Test
 
 /**
@@ -18,12 +19,14 @@ class InitialPlacementBaseDecisionTest {
     private fun trigger(
         viewportWidth: Int = 2000,
         viewportHeight: Int = 1400,
-        contentWidthPx: Float = 1322.834646f,
+        crossExtentPx: Float = 1322.834646f,
+        axis: PageFlowAxis = PageFlowAxis.VERTICAL,
         documentId: DocumentId = DOCUMENT_ID
     ): CenterTrigger = CenterTrigger(
         viewportWidth = viewportWidth,
         viewportHeight = viewportHeight,
-        contentWidthPx = contentWidthPx,
+        crossExtentPx = crossExtentPx,
+        axis = axis,
         userHasTransformed = false,
         documentId = documentId
     )
@@ -75,13 +78,25 @@ class InitialPlacementBaseDecisionTest {
     /** commit 값과 지금 값이 다르면(commit 이후 기준 입력이 바뀌었다) 재산출한다. */
     @Test
     fun `commit 값과 지금 값이 다르면 초기 배치를 재산출한다`() {
-        val committed = trigger(contentWidthPx = 1322.834646f)
-        val current = trigger(contentWidthPx = 999f)
+        val committed = trigger(crossExtentPx = 1322.834646f)
+        val current = trigger(crossExtentPx = 999f)
         assertThat(
             InitialPlacementBaseDecision.usesCurrentTransform(
                 userHasTransformed = false,
                 committed = committed,
                 current = current
+            )
+        ).isFalse()
+    }
+
+    /** 축만 다른 commit(방향 전환 이전 축의 초기 배치)은 지금 트리거와 같지 않다 — 래치 거짓이면 재산출한다. */
+    @Test
+    fun `축이 다른 commit 은 지금 값과 다르다`() {
+        assertThat(
+            InitialPlacementBaseDecision.usesCurrentTransform(
+                userHasTransformed = false,
+                committed = trigger(axis = PageFlowAxis.VERTICAL),
+                current = trigger(axis = PageFlowAxis.HORIZONTAL)
             )
         ).isFalse()
     }

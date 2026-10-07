@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performClick
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.autosave.SavingState
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.library.model.SaveFailureKind
 import com.starpiece.docunote.domain.library.model.SaveFailureReason
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
@@ -99,6 +100,10 @@ class EditorAppBarTest : BaseTest() {
                     saveFailureMessage = null,
                     manualSaveEnabled = false,
                     onManualSave = {},
+                    pageFlowAxis = PageFlowAxis.VERTICAL,
+                    defaultPageFlowAxis = PageFlowAxis.VERTICAL,
+                    onPageFlowAxisSelected = {},
+                    onSetPageFlowAxisAsDefault = {},
                 )
             }
         }
@@ -131,6 +136,10 @@ class EditorAppBarTest : BaseTest() {
                     saveFailureMessage = null,
                     manualSaveEnabled = false,
                     onManualSave = {},
+                    pageFlowAxis = PageFlowAxis.VERTICAL,
+                    defaultPageFlowAxis = PageFlowAxis.VERTICAL,
+                    onPageFlowAxisSelected = {},
+                    onSetPageFlowAxisAsDefault = {},
                 )
             }
         }
@@ -168,6 +177,10 @@ class EditorAppBarTest : BaseTest() {
                     saveFailureMessage = null,
                     manualSaveEnabled = false,
                     onManualSave = {},
+                    pageFlowAxis = PageFlowAxis.VERTICAL,
+                    defaultPageFlowAxis = PageFlowAxis.VERTICAL,
+                    onPageFlowAxisSelected = {},
+                    onSetPageFlowAxisAsDefault = {},
                 )
             }
         }
@@ -199,6 +212,10 @@ class EditorAppBarTest : BaseTest() {
                     saveFailureMessage = null,
                     manualSaveEnabled = false,
                     onManualSave = {},
+                    pageFlowAxis = PageFlowAxis.VERTICAL,
+                    defaultPageFlowAxis = PageFlowAxis.VERTICAL,
+                    onPageFlowAxisSelected = {},
+                    onSetPageFlowAxisAsDefault = {},
                 )
             }
         }
@@ -229,6 +246,10 @@ class EditorAppBarTest : BaseTest() {
                     saveFailureMessage = null,
                     manualSaveEnabled = false,
                     onManualSave = {},
+                    pageFlowAxis = PageFlowAxis.VERTICAL,
+                    defaultPageFlowAxis = PageFlowAxis.VERTICAL,
+                    onPageFlowAxisSelected = {},
+                    onSetPageFlowAxisAsDefault = {},
                 )
             }
         }
@@ -265,6 +286,10 @@ class EditorAppBarTest : BaseTest() {
                     saveFailureMessage = null,
                     manualSaveEnabled = false,
                     onManualSave = {},
+                    pageFlowAxis = PageFlowAxis.VERTICAL,
+                    defaultPageFlowAxis = PageFlowAxis.VERTICAL,
+                    onPageFlowAxisSelected = {},
+                    onSetPageFlowAxisAsDefault = {},
                 )
             }
         }
@@ -302,6 +327,10 @@ class EditorAppBarTest : BaseTest() {
                     saveFailureMessage = null,
                     manualSaveEnabled = false,
                     onManualSave = {},
+                    pageFlowAxis = PageFlowAxis.VERTICAL,
+                    defaultPageFlowAxis = PageFlowAxis.VERTICAL,
+                    onPageFlowAxisSelected = {},
+                    onSetPageFlowAxisAsDefault = {},
                 )
             }
         }
@@ -333,6 +362,10 @@ class EditorAppBarTest : BaseTest() {
                     saveFailureMessage = null,
                     manualSaveEnabled = false,
                     onManualSave = {},
+                    pageFlowAxis = PageFlowAxis.VERTICAL,
+                    defaultPageFlowAxis = PageFlowAxis.VERTICAL,
+                    onPageFlowAxisSelected = {},
+                    onSetPageFlowAxisAsDefault = {},
                 )
             }
         }
@@ -366,6 +399,10 @@ class EditorAppBarTest : BaseTest() {
                     saveFailureMessage = null,
                     manualSaveEnabled = false,
                     onManualSave = {},
+                    pageFlowAxis = PageFlowAxis.VERTICAL,
+                    defaultPageFlowAxis = PageFlowAxis.VERTICAL,
+                    onPageFlowAxisSelected = {},
+                    onSetPageFlowAxisAsDefault = {},
                 )
             }
         }
@@ -397,6 +434,10 @@ class EditorAppBarTest : BaseTest() {
                     saveFailureMessage = null,
                     manualSaveEnabled = false,
                     onManualSave = {},
+                    pageFlowAxis = PageFlowAxis.VERTICAL,
+                    defaultPageFlowAxis = PageFlowAxis.VERTICAL,
+                    onPageFlowAxisSelected = {},
+                    onSetPageFlowAxisAsDefault = {},
                 )
             }
         }
@@ -434,6 +475,10 @@ class EditorAppBarTest : BaseTest() {
                     saveFailureMessage = null,
                     manualSaveEnabled = false,
                     onManualSave = {},
+                    pageFlowAxis = PageFlowAxis.VERTICAL,
+                    defaultPageFlowAxis = PageFlowAxis.VERTICAL,
+                    onPageFlowAxisSelected = {},
+                    onSetPageFlowAxisAsDefault = {},
                 )
             }
         }
@@ -472,6 +517,10 @@ class EditorAppBarTest : BaseTest() {
                     saveFailureMessage = "저장 실패: 디스크 공간 부족.",
                     manualSaveEnabled = false,
                     onManualSave = {},
+                    pageFlowAxis = PageFlowAxis.VERTICAL,
+                    defaultPageFlowAxis = PageFlowAxis.VERTICAL,
+                    onPageFlowAxisSelected = {},
+                    onSetPageFlowAxisAsDefault = {},
                 )
             }
         }
@@ -504,6 +553,10 @@ class EditorAppBarTest : BaseTest() {
                     saveFailureMessage = "저장 실패: 디스크 공간 부족.",
                     manualSaveEnabled = false,
                     onManualSave = {},
+                    pageFlowAxis = PageFlowAxis.VERTICAL,
+                    defaultPageFlowAxis = PageFlowAxis.VERTICAL,
+                    onPageFlowAxisSelected = {},
+                    onSetPageFlowAxisAsDefault = {},
                 )
             }
         }
@@ -540,6 +593,10 @@ class EditorAppBarTest : BaseTest() {
                     saveFailureMessage = "저장 실패: 디스크 공간 부족. 편집 내용은 복구용으로 보존되었습니다.",
                     manualSaveEnabled = true,
                     onManualSave = { manualSaveCount++ },
+                    pageFlowAxis = PageFlowAxis.VERTICAL,
+                    defaultPageFlowAxis = PageFlowAxis.VERTICAL,
+                    onPageFlowAxisSelected = {},
+                    onSetPageFlowAxisAsDefault = {},
                 )
             }
         }
@@ -585,6 +642,10 @@ class EditorAppBarTest : BaseTest() {
                     saveFailureMessage = detailMessage,
                     manualSaveEnabled = true,
                     onManualSave = {},
+                    pageFlowAxis = PageFlowAxis.VERTICAL,
+                    defaultPageFlowAxis = PageFlowAxis.VERTICAL,
+                    onPageFlowAxisSelected = {},
+                    onSetPageFlowAxisAsDefault = {},
                 )
             }
         }
@@ -632,6 +693,10 @@ class EditorAppBarTest : BaseTest() {
                     saveFailureMessage = "저장 실패: 문서가 삭제되어 저장할 수 없습니다.",
                     manualSaveEnabled = false,
                     onManualSave = { manualSaveCount++ },
+                    pageFlowAxis = PageFlowAxis.VERTICAL,
+                    defaultPageFlowAxis = PageFlowAxis.VERTICAL,
+                    onPageFlowAxisSelected = {},
+                    onSetPageFlowAxisAsDefault = {},
                 )
             }
         }
@@ -673,6 +738,10 @@ class EditorAppBarTest : BaseTest() {
                     saveFailureMessage = "저장 실패: 디스크 공간 부족.",
                     manualSaveEnabled = false,
                     onManualSave = {},
+                    pageFlowAxis = PageFlowAxis.VERTICAL,
+                    defaultPageFlowAxis = PageFlowAxis.VERTICAL,
+                    onPageFlowAxisSelected = {},
+                    onSetPageFlowAxisAsDefault = {},
                 )
             }
         }
@@ -725,6 +794,10 @@ class EditorAppBarTest : BaseTest() {
                     saveFailureMessage = (state as? SavingState.Error)?.let { detailMessage },
                     manualSaveEnabled = true,
                     onManualSave = {},
+                    pageFlowAxis = PageFlowAxis.VERTICAL,
+                    defaultPageFlowAxis = PageFlowAxis.VERTICAL,
+                    onPageFlowAxisSelected = {},
+                    onSetPageFlowAxisAsDefault = {},
                 )
             }
         }

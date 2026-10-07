@@ -24,6 +24,7 @@ import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.ElementTransform
@@ -482,9 +483,8 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
         val pipeline = RenderingPipelineImpl(pageRenderer)
         val canvas = mockk<Canvas>(relaxed = true)
         val doc = ownerOnPage2Doc()
-        val viewportPages = ViewportManagerImpl().getPageViewports(
+        val viewportPages = ViewportManagerImpl(PageFlowAxis.VERTICAL).getPageViewports(
             document = doc,
-            scrollOffsetY = 0f,
             transformState = TransformState.IDENTITY,
             viewportSize = IntSize(4000, 8000),
             dpi = dpi
@@ -504,7 +504,7 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
      */
     @Test
     fun viewportManager_pageOriginContentPx_forOwnerP2_matchesIndependentLiteral() {
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val doc = ownerOnPage2Doc()
 
         val origin = viewportManager.pageOriginContentPx(doc, doc.pages[1].id, dpi)

@@ -34,6 +34,7 @@ import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.DpiConstants
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
 import java.util.concurrent.atomic.AtomicInteger
@@ -199,7 +200,7 @@ class EditorCanvasCenterWiringDiagnosticTest : BaseTest() {
                     if (CenterTriggerDecision.shouldCenter(
                             viewportWidth = trigger.viewportWidth,
                             viewportHeight = trigger.viewportHeight,
-                            contentWidthPx = trigger.contentWidthPx,
+                            crossExtentPx = trigger.contentWidthPx,
                             userHasTransformed = trigger.userHasTransformed
                         )
                     ) {
@@ -267,7 +268,7 @@ class EditorCanvasCenterWiringDiagnosticTest : BaseTest() {
     @Test
     fun diagnose_center_wiring_runtime_emission() {
         val document = buildSinglePagePortraitA4Document()
-        val viewportCalculator = ViewportManagerImpl()
+        val viewportCalculator = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val diag = Diagnostics()
 
         // landscape viewport: 폭 2000 > 높이 1200, contentWidth(A4 ~1322px @160dpi) < 2000.
@@ -299,15 +300,15 @@ class EditorCanvasCenterWiringDiagnosticTest : BaseTest() {
         // 기대값 계산 (DEFAULT_DPI = 160).
         val dpi = CoordinateSystem.DEFAULT_DPI
         val contentWidthPx = viewportCalculator.computeCumulativeContentWidthPx(document, dpi)
-        val firstPageHeightPx = viewportCalculator.computeFirstPageContentHeightPx(document, dpi)
+        val firstPageHeightPx = viewportCalculator.computeFitBoxPx(document, dpi).second
         // 가로 중앙 (X 중앙 수렴) — scale 무관. offsetX = (contentW − viewportW)/2 < 0.
         val expectedCenterOffsetX = (contentWidthPx - viewportWidth.toFloat()) / 2f
         // fit-whole scale (binding axis = 세로) < 1.0.
         val expectedScale = TransformState.computeFitScale(
             viewportWidthPx = viewportWidth.toFloat(),
             viewportHeightPx = viewportHeight.toFloat(),
-            contentWidthPx = contentWidthPx,
-            pageHeightPx = firstPageHeightPx
+            fitWidthPx = contentWidthPx,
+            fitHeightPx = firstPageHeightPx
         )
         // graphicsLayer translationX @ fit-whole center = (-offsetX − visibleW) * scale,
         //   visibleW = viewportWidth / scale → (-offsetX * scale − viewportWidth).
@@ -363,7 +364,7 @@ class EditorCanvasCenterWiringDiagnosticTest : BaseTest() {
     @Test
     fun refire_after_gate_release_commits_center() {
         val document = buildSinglePagePortraitA4Document()
-        val viewportCalculator = ViewportManagerImpl()
+        val viewportCalculator = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val diag = Diagnostics()
         // 측정 프레임에 가드를 막는 조건을 강제 주입하는 변형 호스팅.
         var blockGuardOnFirstMeasure = true
@@ -414,7 +415,7 @@ class EditorCanvasCenterWiringDiagnosticTest : BaseTest() {
                         if (CenterTriggerDecision.shouldCenter(
                                 viewportWidth = trigger.viewportWidth,
                                 viewportHeight = trigger.viewportHeight,
-                                contentWidthPx = trigger.contentWidthPx,
+                                crossExtentPx = trigger.contentWidthPx,
                                 userHasTransformed = trigger.userHasTransformed
                             )
                         ) {
@@ -476,7 +477,7 @@ class EditorCanvasCenterWiringDiagnosticTest : BaseTest() {
     @Test
     fun suppressed_after_user_transform_preserves_offset_and_scale() {
         val document = buildSinglePagePortraitA4Document()
-        val viewportCalculator = ViewportManagerImpl()
+        val viewportCalculator = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val diag = Diagnostics()
 
         val viewportWidth = 2000
@@ -515,7 +516,7 @@ class EditorCanvasCenterWiringDiagnosticTest : BaseTest() {
                         if (CenterTriggerDecision.shouldCenter(
                                 viewportWidth = trigger.viewportWidth,
                                 viewportHeight = trigger.viewportHeight,
-                                contentWidthPx = trigger.contentWidthPx,
+                                crossExtentPx = trigger.contentWidthPx,
                                 userHasTransformed = trigger.userHasTransformed
                             )
                         ) {
@@ -591,7 +592,7 @@ class EditorCanvasCenterWiringDiagnosticTest : BaseTest() {
     @Test
     fun height_completion_refires_center_no_identity_consumption() {
         val document = buildSinglePagePortraitA4Document()
-        val viewportCalculator = ViewportManagerImpl()
+        val viewportCalculator = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val diag = Diagnostics()
 
         val viewportWidth = 2000
@@ -632,7 +633,7 @@ class EditorCanvasCenterWiringDiagnosticTest : BaseTest() {
                         if (CenterTriggerDecision.shouldCenter(
                                 viewportWidth = trigger.viewportWidth,
                                 viewportHeight = trigger.viewportHeight,
-                                contentWidthPx = trigger.contentWidthPx,
+                                crossExtentPx = trigger.contentWidthPx,
                                 userHasTransformed = trigger.userHasTransformed
                             )
                         ) {
@@ -687,7 +688,7 @@ class EditorCanvasCenterWiringDiagnosticTest : BaseTest() {
         //   distinctUntilChanged 가 재방출하도록 한다.
         val documentA = buildSinglePagePortraitA4Document()
         val documentB = buildSinglePagePortraitA4Document()
-        val viewportCalculator = ViewportManagerImpl()
+        val viewportCalculator = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val diag = Diagnostics()
 
         val viewportWidth = 2000
@@ -734,7 +735,7 @@ class EditorCanvasCenterWiringDiagnosticTest : BaseTest() {
                         if (CenterTriggerDecision.shouldCenter(
                                 viewportWidth = trigger.viewportWidth,
                                 viewportHeight = trigger.viewportHeight,
-                                contentWidthPx = trigger.contentWidthPx,
+                                crossExtentPx = trigger.contentWidthPx,
                                 userHasTransformed = trigger.userHasTransformed
                             )
                         ) {
@@ -815,7 +816,7 @@ class EditorCanvasCenterWiringDiagnosticTest : BaseTest() {
         val documentV1 = buildSinglePagePortraitA4Document(id = sharedId)
         // 동일 id, 다른 인스턴스(편집 모사).
         val documentV2 = buildSinglePagePortraitA4Document(id = sharedId)
-        val viewportCalculator = ViewportManagerImpl()
+        val viewportCalculator = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val diag = Diagnostics()
 
         val viewportWidth = 2000
@@ -858,7 +859,7 @@ class EditorCanvasCenterWiringDiagnosticTest : BaseTest() {
                         if (CenterTriggerDecision.shouldCenter(
                                 viewportWidth = trigger.viewportWidth,
                                 viewportHeight = trigger.viewportHeight,
-                                contentWidthPx = trigger.contentWidthPx,
+                                crossExtentPx = trigger.contentWidthPx,
                                 userHasTransformed = trigger.userHasTransformed
                             )
                         ) {

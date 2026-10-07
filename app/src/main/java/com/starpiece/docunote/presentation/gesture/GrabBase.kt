@@ -13,9 +13,9 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
  *
  * **pageId 가 필수인 이유**: 어댑터(`EditorInputLayer.executeElementGrab`)가 grab 시점에
  * `(pageId, point)` 를 단일 content-global unzoomed EMU 공간으로 승격
- * (`InputCoordinateResolver.pageLocalToContentGlobalEMU`)하며, 이때 pageId 앞 누적 높이
- * (cumulativeTop)를 가산한다. [PointEMU] 만으로는 어느 page 앞 누적을 가산할지 결정할 수 없어
- * 승격이 성립하지 않는다.
+ * (`InputCoordinateResolver.pageLocalToContentGlobalEMU`)하며, 이때 pageId 의 페이지 원점(앞 page 들의
+ * 주축 길이 누적 · 교차축 중심축 정렬)을 가산한다. [PointEMU] 만으로는 어느 page 의 원점을 가산할지 결정할
+ * 수 없어 승격이 성립하지 않는다.
  *
  * **선택 element 재-grab의 owner 쌍**: 선택 element 재-grab 경로(핸들 `resolveSelfHandle`, 본체
  * `resolveSelfBody`)는 둘 다 `GrabBase(pageId = element owner page, point = owner-local point)`
@@ -23,7 +23,7 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
  * (미선택 element 의 최초 tap)만 `GrabBase(pageId = down 이 hit 한 band, point = band-local point)`
  * (= `firstHit.toGrabBase()`) 로 baking 한다. 어느 경로든 pageId 와 point 는 **같은 좌표계** 라 grab
  * POINT 승격(`pageLocalToContentGlobalEMU`)이 grab pointer 의 참 content-global 과 정합(오차 0)한다.
- * pageId 와 point 를 서로 다른 좌표계에서 섞은 불일치 쌍은 seed 를 두 page top 의 누적 높이 차만큼
+ * pageId 와 point 를 서로 다른 좌표계에서 섞은 불일치 쌍은 seed 를 두 page 의 페이지 원점 차만큼
  * 어긋나게 해 첫 drag 프레임 점프를 유발한다. 어댑터는 grab 앵커(grab point / previous hit)를 grab
  * 시점에 content-global 로 seed 한 뒤 drag frame 마다 content-global 로 산출한 좌표와 차분하므로,
  * page 경계를 넘는 owner≠band 이동에서도 frame-증분 move · 절대 total-delta resize · 각도 rotate 가

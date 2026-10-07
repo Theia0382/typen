@@ -22,6 +22,7 @@ import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.docunote.domain.layout.fixtures.PromotionFixtures
+import com.starpiece.docunote.domain.library.fixtures.InMemoryPageFlowAxisStore
 import com.starpiece.docunote.domain.library.fixtures.InMemoryViewportAnchorStore
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGeneratorImpl
 import com.starpiece.docunote.domain.library.repository.NoOpRecoverySnapshotStore
@@ -138,6 +139,7 @@ class AutoSaveOverflowPersistenceIntegrationTest : BaseTest() {
             // SidecarRecoverySnapshotStoreTest / AutoSaveControllerTest(T-AC1) 가 담당한다.
             recoverySnapshotStore = NoOpRecoverySnapshotStore,
             viewportAnchorStore = InMemoryViewportAnchorStore(),
+            pageFlowAxisStore = InMemoryPageFlowAxisStore(),
         )
     }
 

@@ -323,10 +323,13 @@ class ImeSessionHwKeyGuardTest : BaseTest() {
     }
 
     /**
-     * T10 — 비활성 상태에서 Ctrl+Home(커서 비의존, JumpFirstPage)은 위임(Delegate)되어 page1
-     * (top-pin)로 직접 점프한다(먼저 PageDown 으로 page2 로 옮겨 실제 이동이 일어나는 위치에서
-     * 잰다). 오라클 리터럴은 [KeyboardPageNavigationGuardTest] 의 Ctrl+Home top-pin 산식과
-     * 동형(수기 독립)이며, 비활성 상태이므로 caret 은 뜨지 않는다(caret 세션 게이트).
+     * 비활성 상태에서 Ctrl+Home(커서 비의존, JumpFirstPage)은 위임(Delegate)되어 page1
+     * 로 직접 점프해 그 page 를 세로 중앙에 둔다(먼저 PageDown 으로 page2 로 옮겨 실제 이동이
+     * 일어나는 위치에서 잰다 — page2 에 머물면 root Y 가 PAGE_HEIGHT_PX 만큼 다르다). 오라클
+     * 리터럴은 [KeyboardPageNavigationGuardTest] 의 Ctrl+Home 산식과 동형(수기 독립) —
+     * `offsetY = (PAGE_HEIGHT_PX − viewportHeight)/2`(주축 clamp 밴드 `[−viewportHeight/2, …]`
+     * 안이라 clamp 비접촉), 기대 root Y = `viewportRect.top − offsetY`. 비활성 상태이므로 caret 은
+     * 뜨지 않는다(caret 세션 게이트).
      */
     @Test
     fun inactiveSession_ctrlHomeDelegatesJumpFirstPage() {
@@ -343,14 +346,15 @@ class ImeSessionHwKeyGuardTest : BaseTest() {
         composeTestRule.onRoot().performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.MoveHome) } }
         composeTestRule.waitForIdle()
 
-        val expectedRootYAtTop = viewportRect.top
+        val firstPageJumpOffsetY = (PageNavigationGuardHarness.PAGE_HEIGHT_PX - viewportRect.height) / 2f
+        val expectedRootYAtFirst = viewportRect.top - firstPageJumpOffsetY
         val anchor = composeTestRule
             .onNodeWithTag(EditorCanvasTestTags.CONTENT_ANCHOR)
             .fetchSemanticsNode().layoutInfo.coordinates.localToRoot(Offset.Zero)
         assertWithMessage(
-            "비활성 상태에서 Ctrl+Home 이 page1(top-pin) 로 점프하지 못했다(위임 미작동, T10). " +
-                "실측 root Y=${anchor.y}, 기대 root Y=$expectedRootYAtTop"
-        ).that(anchor.y.toDouble()).isWithin(1.0).of(expectedRootYAtTop.toDouble())
+            "비활성 상태에서 Ctrl+Home 이 page1(세로 중앙) 로 점프하지 못했다(위임 미작동). " +
+                "실측 root Y=${anchor.y}, 기대 root Y=$expectedRootYAtFirst"
+        ).that(anchor.y.toDouble()).isWithin(1.0).of(expectedRootYAtFirst.toDouble())
         assertWithMessage("Ctrl+Home 위임 뒤에도 세션이 비활성인데 caret 이 나타났다(caret 세션 게이트 위반)")
             .that(composeTestRule.onAllNodesWithTag(CursorLayerTestTags.CARET_CANVAS).fetchSemanticsNodes())
             .isEmpty()
@@ -422,10 +426,12 @@ class ImeSessionHwKeyGuardTest : BaseTest() {
     }
 
     /**
-     * T10 — 비활성 상태에서 Ctrl+End(커서 비의존, JumpLastPage)는 위임(Delegate)되어 마지막 페이지
-     * (page3, bottom-pin)로 직접 점프한다. 오라클 리터럴은 [KeyboardPageNavigationGuardTest] 의
-     * Ctrl+End bottom-pin 산식과 동형(수기 독립) — `maxOffsetY = 3×PAGE_HEIGHT_PX − viewportHeight`,
-     * 기대 root Y = `viewportRect.top − maxOffsetY`. 비활성 상태이므로 caret 은 뜨지 않는다.
+     * 비활성 상태에서 Ctrl+End(커서 비의존, JumpLastPage)는 위임(Delegate)되어 마지막 페이지
+     * (page3)로 직접 점프해 그 page 를 세로 중앙에 둔다. 오라클 리터럴은
+     * [KeyboardPageNavigationGuardTest] 의 Ctrl+End 산식과 동형(수기 독립) —
+     * `offsetY = 2×PAGE_HEIGHT_PX + (PAGE_HEIGHT_PX − viewportHeight)/2`(주축 clamp 상한
+     * `3×PAGE_HEIGHT_PX − viewportHeight/2` 아래라 clamp 비접촉), 기대 root Y = `viewportRect.top − offsetY`.
+     * 비활성 상태이므로 caret 은 뜨지 않는다.
      */
     @Test
     fun inactiveSession_ctrlEndDelegatesJumpLastPage() {
@@ -435,9 +441,9 @@ class ImeSessionHwKeyGuardTest : BaseTest() {
 
         val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
         PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
-        val cumulativeHeightPx = 3 * PageNavigationGuardHarness.PAGE_HEIGHT_PX
-        val maxOffsetY = (cumulativeHeightPx - viewportRect.height).coerceAtLeast(0f)
-        val expectedRootYAtBottom = viewportRect.top - maxOffsetY
+        val lastPageJumpOffsetY = 2 * PageNavigationGuardHarness.PAGE_HEIGHT_PX +
+            (PageNavigationGuardHarness.PAGE_HEIGHT_PX - viewportRect.height) / 2f
+        val expectedRootYAtLast = viewportRect.top - lastPageJumpOffsetY
 
         composeTestRule.onRoot().performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.MoveEnd) } }
         composeTestRule.waitForIdle()
@@ -446,9 +452,9 @@ class ImeSessionHwKeyGuardTest : BaseTest() {
             .onNodeWithTag(EditorCanvasTestTags.CONTENT_ANCHOR)
             .fetchSemanticsNode().layoutInfo.coordinates.localToRoot(Offset.Zero)
         assertWithMessage(
-            "비활성 상태에서 Ctrl+End 가 page3(bottom-pin) 로 점프하지 못했다(위임 미작동, T10). " +
-                "실측 root Y=${anchor.y}, 기대 root Y=$expectedRootYAtBottom"
-        ).that(anchor.y.toDouble()).isWithin(1.0).of(expectedRootYAtBottom.toDouble())
+            "비활성 상태에서 Ctrl+End 가 page3(세로 중앙) 로 점프하지 못했다(위임 미작동). " +
+                "실측 root Y=${anchor.y}, 기대 root Y=$expectedRootYAtLast"
+        ).that(anchor.y.toDouble()).isWithin(1.0).of(expectedRootYAtLast.toDouble())
         assertWithMessage("Ctrl+End 위임 뒤에도 세션이 비활성인데 caret 이 나타났다(caret 세션 게이트 위반)")
             .that(composeTestRule.onAllNodesWithTag(CursorLayerTestTags.CARET_CANVAS).fetchSemanticsNodes())
             .isEmpty()

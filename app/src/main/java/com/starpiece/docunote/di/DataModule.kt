@@ -5,10 +5,12 @@ import com.starpiece.docunote.data.file.FileManager
 import com.starpiece.docunote.data.file.LocalFileManager
 import com.starpiece.docunote.data.library.LocalLibraryRepository
 import com.starpiece.docunote.data.library.MarkerFileSaveFailureStore
+import com.starpiece.docunote.data.library.SidecarPageFlowAxisStore
 import com.starpiece.docunote.data.library.SidecarRecoverySnapshotStore
 import com.starpiece.docunote.data.library.SidecarViewportAnchorStore
 import com.starpiece.docunote.data.library.index.LibraryIndexStore
 import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
+import com.starpiece.docunote.data.preferences.DataStoreDefaultPageFlowAxisRepository
 import com.starpiece.docunote.data.preferences.DataStoreRecentColorRepository
 import com.starpiece.docunote.data.preferences.UserPreferencesRecord
 import com.starpiece.docunote.data.preferences.createUserPreferencesDataStore
@@ -20,9 +22,11 @@ import com.starpiece.docunote.domain.library.naming.DefaultFileNameGenerator
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGeneratorImpl
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.domain.library.repository.NoOpSaveFailureStore
+import com.starpiece.docunote.domain.library.repository.PageFlowAxisStore
 import com.starpiece.docunote.domain.library.repository.RecoverySnapshotStore
 import com.starpiece.docunote.domain.library.repository.SaveFailureStore
 import com.starpiece.docunote.domain.library.repository.ViewportAnchorStore
+import com.starpiece.docunote.domain.preferences.DefaultPageFlowAxisRepository
 import com.starpiece.docunote.domain.preferences.RecentColorRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -74,7 +78,10 @@ import java.io.File
  * ├── DefaultFileNameGenerator
  * ├── PdfExporter (presentationModule 에서 등록)
  * ├── SaveFailureStore (Domain Interface) ← MarkerFileSaveFailureStore
- * └── RecoverySnapshotStore (Domain Interface) ← SidecarRecoverySnapshotStore
+ * ├── RecoverySnapshotStore (Domain Interface) ← SidecarRecoverySnapshotStore
+ * ├── ViewportAnchorStore (Domain Interface) ← SidecarViewportAnchorStore
+ * └── PageFlowAxisStore (Domain Interface) ← SidecarPageFlowAxisStore
+ * (두 사이드카 저장소의 파일 연산은 각자 안에서 만드는 ItemSidecarFiles — DI 대상 아님)
  *
  * RecentColorRepository (Domain Interface)
  * ↑ 구현
@@ -82,6 +89,11 @@ import java.io.File
  * └── DataStore<UserPreferencesRecord>
  * ├── UserPreferencesSerializer ← Json (named "saveFailureJson")
  * └── produceFile: filesDir/datastore/user_preferences.json, scope: applicationScope
+ *
+ * DefaultPageFlowAxisRepository (Domain Interface)
+ * ↑ 구현
+ * DataStoreDefaultPageFlowAxisRepository
+ * └── DataStore<UserPreferencesRecord> (위와 같은 인스턴스 — 같은 파일의 다른 필드)
  * ```
  *
  * # 라이브러리 영속화 의존성
@@ -184,13 +196,14 @@ val dataModule = module {
  * 소형 단일 레코드([com.starpiece.docunote.data.library.MarkerFileSaveFailureStore] 의
  * wire payload)라 prettyPrint 는 불필요.
  *
- * # 소비자 4 종
+ * # 소비자 5 종
  *
  * [com.starpiece.docunote.data.library.MarkerFileSaveFailureStore](마커),
  * [com.starpiece.docunote.data.library.SidecarRecoverySnapshotStore](복구 스냅샷 meta),
  * [com.starpiece.docunote.data.preferences.UserPreferencesSerializer](사용자 설정),
- * [com.starpiece.docunote.data.library.SidecarViewportAnchorStore](뷰포트 앵커) 가
- * 함께 재사용한다 — 네 payload 모두 소형 단일 레코드라는 동일 요구를 가지므로, 요구마다
+ * [com.starpiece.docunote.data.library.SidecarViewportAnchorStore](뷰포트 앵커),
+ * [com.starpiece.docunote.data.library.SidecarPageFlowAxisStore](페이지 배열 축) 가
+ * 함께 재사용한다 — 다섯 payload 모두 소형 단일 레코드라는 동일 요구를 가지므로, 요구마다
  * 별도 Json 을 신설하는 것은 중복이다.
  */
  single<Json>(named("saveFailureJson")) {
@@ -344,6 +357,20 @@ val dataModule = module {
  }
 
  /**
+ * PageFlowAxisStore (Singleton) — 사이드카 파일 기반 실 구현.
+ *
+ * `filesDir/library/{itemId}.dnote.pageflow` — [SidecarPageFlowAxisStore] 참조. 항목별 페이지 배열 축(이
+ * 문서만의 방향)만 담는다(문서 본문·wire 무관, 앱 로컬).
+ */
+ single<PageFlowAxisStore> {
+ SidecarPageFlowAxisStore(
+ fileManager = get(),
+ json = get(named("saveFailureJson")),
+ baseDirProvider = { File(get<LocalFileManager>().getDefaultDirectory()) },
+ )
+ }
+
+ /**
  * LibraryRepository (Singleton).
  *
  * # 영속화
@@ -375,11 +402,12 @@ val dataModule = module {
  saveFailureStore = get(),
  recoverySnapshotStore = get(),
  viewportAnchorStore = get(),
+ pageFlowAxisStore = get(),
  )
  }
 
  // ============================================================
- // 사용자 설정 (문서 저장 경계 밖 — 팔레트 최근 사용 색)
+ // 사용자 설정 (문서 저장 경계 밖 — 팔레트 최근 사용 색 · 기본 페이지 배열 축)
  // ============================================================
 
  /**
@@ -408,5 +436,15 @@ val dataModule = module {
  */
  single<RecentColorRepository> {
  DataStoreRecentColorRepository(get())
+ }
+
+ /**
+ * DefaultPageFlowAxisRepository (Singleton).
+ *
+ * [com.starpiece.docunote.data.preferences.DataStoreDefaultPageFlowAxisRepository] 가 위 DataStore 위에서
+ * 구현한다(최근 사용 색과 같은 파일의 다른 필드).
+ */
+ single<DefaultPageFlowAxisRepository> {
+ DataStoreDefaultPageFlowAxisRepository(get())
  }
 }

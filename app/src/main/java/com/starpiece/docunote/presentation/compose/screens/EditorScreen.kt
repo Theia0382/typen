@@ -96,6 +96,7 @@ import com.starpiece.docunote.domain.editor.TextFormatPatch
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.layout.DpiConstants
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.ViewportAnchor
 import com.starpiece.docunote.domain.layout.model.MarginPreset
 import com.starpiece.docunote.domain.model.FontSizePresets
@@ -445,6 +446,9 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  *   호출자([EditorScreenHost])가 로드 경로에서 읽고, 이 Composable 은 값을 만들지 않는다.
  * @param onViewportAnchorCaptured [EditorCanvas] 로 그대로 중계되는 이탈 캡처 통지 콜백 —
  *   [EditorCanvas] 의 `onViewportAnchorCaptured` 참조. 기본값 없음 — 기록 실행은 호출자가 소유한다.
+ * @param pageFlowAxis [EditorCanvas] 로 그대로 중계되는 유효 페이지 배열 축 — [EditorCanvas] 의
+ *   `pageFlowAxis` 참조. 값은 호출자가 정하고 이 Composable 은 만들지 않는다. 기본값 없음 — 호스트가 진입 경로에서
+ *   정한 유효 축을 빠뜨리면 컴파일이 잡는다.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -464,6 +468,7 @@ fun EditorScreen(
     onRecentColorUsed: (Int) -> Unit,
     initialViewportAnchor: ViewportAnchor?,
     onViewportAnchorCaptured: (ViewportAnchor?) -> Unit,
+    pageFlowAxis: PageFlowAxis,
 ) {
     // InputMode State Hoisting (Single Source of Truth)
     var inputMode by rememberSaveable(stateSaver = InputModeSaver) {
@@ -524,7 +529,7 @@ fun EditorScreen(
     // LAYOUT 탭 대상 페이지 설정 — 선택 시작점(선택이 없으면 커서) 소유 PermanentPage
     //   (Ephemeral 소유 시 부모) 의 (ownerPageId, PageSettings) 원자 쌍. EditorViewModel.currentPageSettings 가 SSoT 다
     //   (§2.2). seed 블록·표시·dispatch 결선이 모두 이 값을 원천으로 삼는다.
-    //   currentPageId(뷰포트 세로 중앙 페이지 채널, 아래 var currentPageId 선언)는 이 LAYOUT
+    //   currentPageId(뷰포트 중앙 페이지 채널, 아래 var currentPageId 선언)는 이 LAYOUT
     //   결선과 무관한 별개 개념이다 — 혼용 금지.
     val currentPageSettingsState by editorViewModel.currentPageSettings.collectAsState()
 
@@ -612,7 +617,7 @@ fun EditorScreen(
     //
     //   pageJumpRequest: 사이드바 탭 또는 키보드 페이지 네비게이션이 설정한 단발 요청. null = 요청
     //     없음. EditorCanvas 가 소비 후 onPageJumpHandled 로 null clear 를 위임한다.
-    //   currentPageId: EditorCanvas 내부 단일 지점(뷰포트 세로 중앙점 포함 페이지)에서 파생돼
+    //   currentPageId: EditorCanvas 내부 단일 지점(뷰포트 중앙점 포함 페이지 — 주축 판정)에서 파생돼
     //     onCurrentPageChanged 로 상향 통지되는 값 — currentPage 의 SSoT 는 이 state 하나다.
     // ============================================================================
     var pageJumpRequest by remember { mutableStateOf<PageId?>(null) }
@@ -1698,8 +1703,10 @@ fun EditorScreen(
                     inputMode = inputMode,
                     imeSessionActive = imeSessionActive,
                     renderingPipeline = editorDependencies.renderingPipeline,
-                    viewportCalculator = editorDependencies.viewportCalculator,
-                    inputCoordinateResolver = editorDependencies.inputCoordinateResolver,
+                    // 축별 산출점 접근자 — EditorCanvas 가 적용 축으로 인스턴스를 고른다.
+                    viewportCalculatorFor = editorDependencies::viewportCalculatorFor,
+                    inputCoordinateResolverFor = editorDependencies::inputCoordinateResolverFor,
+                    pageFlowAxis = pageFlowAxis,
                     //   EditorCanvas 가 CursorLayer / InkPreviewLayer (ERASER 분기) 의
                     //   EMU → pixel 변환 SSoT 로 PositionCalculator 에 위임한다.
                     //   editorDependencies.positionCalculator 를 직접 cascading 한다

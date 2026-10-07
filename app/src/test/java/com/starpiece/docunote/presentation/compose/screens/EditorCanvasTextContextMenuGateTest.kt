@@ -27,6 +27,7 @@ import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
 import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.RectEMU
@@ -302,7 +303,7 @@ class EditorCanvasTextContextMenuGateTest : BaseTest() {
         textContextMenuActions: List<TextContextMenuAction>,
         isTextContextMenuActionEnabled: (TextContextMenuAction) -> Boolean = { true }
     ) {
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
         val positionCalculator = PositionCalculatorImpl(screenDensity = 1.0f)
 
@@ -318,8 +319,8 @@ class EditorCanvasTextContextMenuGateTest : BaseTest() {
                     document = document,
                     inputMode = inputMode,
                     renderingPipeline = pipeline,
-                    viewportCalculator = viewportManager,
-                    inputCoordinateResolver = viewportManager,
+                    viewportCalculatorFor = { viewportManager },
+                    inputCoordinateResolverFor = { viewportManager },
                     positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = cursor,

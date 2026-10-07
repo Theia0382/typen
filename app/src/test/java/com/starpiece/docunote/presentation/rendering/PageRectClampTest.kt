@@ -17,6 +17,7 @@ import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
@@ -76,7 +77,7 @@ class PageRectClampTest : BaseTest() {
     @Test
     fun contentPixelToPageLocalEMU_clampsXToZero_whenContentXNegative() {
         val document = buildSinglePageA5Document()
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val identityState = { TransformState.IDENTITY }
         val zeroPivot = { 0f }
 

@@ -29,7 +29,7 @@ import java.io.File
  *   기대지 않도록 같은 디렉터리에서 그리기 구문(`Canvas(`/`DrawScope`/`drawBehind`/`drawWithContent`/
  *   `drawWithCache`)을 가진 파일 집합이 발견 집합과 같은지도 대조한다 — 이름이 `*Layer.kt` 가 아닌
  *   그리기 파일이나 제외한 입력 어댑터가 그리기 시작하면 판정 밖으로 새지 않고 여기서 실패한다.
- * - **F5** — 절사 helper `clampNodeExtentPx(` 호출 3회·상수 `MAX_NODE_EXTENT_PX` 참조 1회가
+ * - **F5** — 절사 helper `clampNodeExtentPx(` 호출 4회·상수 `MAX_NODE_EXTENT_PX` 참조 1회가
  *   `EditorCanvas.kt` 안에만 있고, `.toDp()` 호출은 그 파일 안에서만(8행) 일어나며 그 밖(main)
  *   에는 0행이라는 소유자 pin. 심볼명이 아니라 `32_766` 원값을 그대로 인라인하는 회귀는 예산
  *   상수 선언 파일(`ContentCanvasNodeExtentBudget.kt`) 밖 0행으로 별도 봉인한다 — 이 리터럴
@@ -38,7 +38,7 @@ import java.io.File
  *   `main` 전역에서 정확히 1곳(EditorCanvas)뿐이라는 단일 호출부 pin. 선언 `fun graphicsLayerSpec(`
  *   은 앞에 `.` 이 없어 이 정규식에 걸리지 않는다.
  * - **F7 (역방향 pin, AC-P2 대칭)** — 파생값이 좌표·pan 산식으로 새지 않았음을 F1과 반대 방향으로
- *   확인한다: 노드 바인딩 전용 파생 지역값 3종의 `main` 전역 출현이 `EditorCanvas.kt` 소유로 정확한
+ *   확인한다: 노드 바인딩 전용 파생 지역값 4종의 `main` 전역 출현이 `EditorCanvas.kt` 소유로 정확한
  *   개수(선언 + 코드 바인딩 + KDoc 서술을 모두 포함한 실측 총합)이고, `gfx.padded*` 의 **코드**
  *   출현(주석 제외)이 노드 ① 바인딩 2행 정확이어야 한다.
  * - **F8 (domain 순수성 pin, AC-P3)** — 예산 상수·객체가 `domain` 하위 어디에도 나타나지
@@ -497,7 +497,8 @@ class ContentCanvasNodeExtentResidueGateTest {
 
         // ---- F5 ----
         private val CLAMP_NODE_EXTENT_CALL_REGEX = Regex("""clampNodeExtentPx\(""")
-        private const val EXPECTED_CLAMP_CALLS_IN_EDITOR_CANVAS = 3
+        /** 노드 ② 의 누적 폭 · 높이 2회 + 노드 ③(fit 상자 측정 앵커)의 fit 상자 폭 · 높이 2회 = 4. */
+        private const val EXPECTED_CLAMP_CALLS_IN_EDITOR_CANVAS = 4
         private val MAX_NODE_EXTENT_PX_REGEX = Regex("""MAX_NODE_EXTENT_PX""")
         private const val EXPECTED_BUDGET_CONSTANT_REFS_IN_EDITOR_CANVAS = 1
         private val TO_DP_CALL_REGEX = Regex("""\.toDp\(\)""")
@@ -506,7 +507,7 @@ class ContentCanvasNodeExtentResidueGateTest {
          * `EditorCanvas.kt` 안 `.toDp()` 출현 행 수(2026-09 Stage 18 실측) — 노드 ①
          * (`gfx.paddedWidth/Height.toDp()`) 2행 + ② `.offset` 2행 + ② `.size`
          * (`nodeContentWidthPx/HeightPx.toDp()`) 2행 + ③ `.size`
-         * (`nodeContentWidthPx.toDp()`·`nodeFirstPageHeightPx.toDp()`) 2행 = 8. Stage 16 의 ④
+         * (`nodeFitBoxWidthPx.toDp()`·`nodeFitBoxHeightPx.toDp()`) 2행 = 8. Stage 16 의 ④
          * 제거(2행)와 노드 치수 절사 서술 KDoc 의 코드스팬 재작성(1행, pre-fix `089dc01f~1` 기준
          * `:146`) 이후 값이며, D11=A 이전(pre-fix, `ce5e582c`) 실측은 11행(EditorCanvas) +
          * 1행(`ViewportManager.kt:151`) = 12행이었다.
@@ -529,18 +530,17 @@ class ContentCanvasNodeExtentResidueGateTest {
 
         // ---- F7 ----
         private val NODE_BOUND_DERIVED_NAME_REGEX =
-            Regex("""nodeContentWidthPx|nodeContentHeightPx|nodeFirstPageHeightPx""")
+            Regex("""nodeContentWidthPx|nodeContentHeightPx|nodeFitBoxWidthPx|nodeFitBoxHeightPx""")
 
         /**
-         * `nodeContentWidthPx`/`nodeContentHeightPx`/`nodeFirstPageHeightPx` 의 `app/src/main`
-         * 전역 출현 행 수(2026-09 Stage 18 실측, 전부 `EditorCanvas.kt`) — 선언부 3행 + 노드②·노드③
-         * 바인딩 4행(`nodeContentWidthPx` 가 노드②·노드③ 양쪽에 재사용돼 노드 자체는 2개지만 코드
-         * 행은 4) + KDoc 서술 2행(주석도 포함해서 센다 — 클래스 상단 규율 참고) = 9. Planning 설계가
-         * selection 시점 앞선 "선언 3 + 바인딩 3 = 6" 추정은 실측 전 근사였고, 본 Stage 가 실측으로
-         * 9 를 확정한다(설계 문서가 "개수 리터럴은 Stage 18 이 실측 확정" 으로 명시 위임한 값).
+         * `nodeContentWidthPx`/`nodeContentHeightPx`/`nodeFitBoxWidthPx`/`nodeFitBoxHeightPx` 의
+         * `app/src/main` 전역 출현 행 수(전부 `EditorCanvas.kt`) — 선언부 4행 + 노드②(누적 폭 · 높이) ·
+         * 노드③(fit 상자 폭 · 높이) 바인딩 4행 + 노드③ 절사 서술 KDoc 2행(주석도 포함해서 센다 — 클래스
+         * 상단 규율 참고) = 10. 노드③ 의 폭은 fit 상자 폭이다 — 상하에서는 문서 최대 폭(노드②의 폭과
+         * 같은 값), 좌우에서는 첫 page 폭이라 노드②의 폭을 재사용할 수 없다.
          * 역할명으로만 지목한다 — 구체 행 번호는 리팩터마다 stale 해지므로 담지 않는다.
          */
-        private const val EXPECTED_NODE_BOUND_DERIVED_NAME_HITS = 9
+        private const val EXPECTED_NODE_BOUND_DERIVED_NAME_HITS = 10
 
         private val GFX_PADDED_REGEX = Regex("""gfx\.padded""")
 

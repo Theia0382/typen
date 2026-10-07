@@ -20,9 +20,10 @@ import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.PointEMU
-import com.starpiece.docunote.presentation.compose.screens.layers.isPageLocalXOutsidePage
+import com.starpiece.docunote.presentation.compose.screens.layers.isPageLocalOutsideSpan
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.Before
@@ -62,7 +63,7 @@ class PageOriginPlacementGuardTest : BaseTest() {
 
     @Before
     fun setup() {
-        viewportManager = ViewportManagerImpl()
+        viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
     }
 
     // ==============================
@@ -122,7 +123,6 @@ class PageOriginPlacementGuardTest : BaseTest() {
         }
         val viewportPages = viewportManager.getPageViewports(
             document = document,
-            scrollOffsetY = 0f,
             transformState = TransformState.IDENTITY,
             viewportSize = IntSize(4000, 8000),
             dpi = dpi
@@ -177,7 +177,7 @@ class PageOriginPlacementGuardTest : BaseTest() {
 
     /**
      * [A4 세로(첫 page), A4 가로] owner=page0(A4 세로) — cx 0/100 은 원점 X(1,566,000 EMU)
-     * 감산으로 음수(page 밖)가 되어 RED(cx 100 은 `isPageLocalXOutsidePage` 술어도 true — 좌측 회색이
+     * 감산으로 음수(page 밖)가 되어 RED(cx 100 은 `isPageLocalOutsideSpan` 술어도 true — 좌측 회색이
      * 페이지 밖으로 처분됨), cx 1800 은 중앙 정렬 후에도 page 폭(7,560,000 EMU) 밖이라 그 술어는
      * pre/post 동일(GREEN 인접) — 값 자체(10,287,000 → 8,721,000) 는 원점 감산으로 달라진다.
      */
@@ -212,7 +212,7 @@ class PageOriginPlacementGuardTest : BaseTest() {
         )
         assertThat(hitAtRight).isNotNull()
         assertWithinEmu(hitAtRight!!.x, 8_721_000L)
-        assertThat(isPageLocalXOutsidePage(hitAtRight.x, page0WidthEmu)).isTrue()
+        assertThat(isPageLocalOutsideSpan(hitAtRight.x, page0WidthEmu)).isTrue()
 
         val hitNearLeft = viewportManager.contentPixelToOwnerPageLocalEMU(
             document = document,
@@ -228,7 +228,7 @@ class PageOriginPlacementGuardTest : BaseTest() {
         assertWithinEmu(hitNearLeft!!.x, -994_500L)
         // 좌측 회색(page0 좌단 274.01575px 보다 왼쪽) — 우측 회색(cx 1800)과 대칭으로 페이지 밖 처분.
         //   원점 무지 구현은 571,500(page 안)이라 이 술어가 false 가 된다.
-        assertThat(isPageLocalXOutsidePage(hitNearLeft.x, page0WidthEmu)).isTrue()
+        assertThat(isPageLocalOutsideSpan(hitNearLeft.x, page0WidthEmu)).isTrue()
     }
 
     // ==============================

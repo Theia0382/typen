@@ -172,18 +172,19 @@ fun InkPreviewLayer(
 
     // Step 2 — defensive guards (타입 강제). 두 항을 독립적으로 owner 원점 해석한다 —
     //   한 항의 owner 가 미해결이어도 다른 항은 자기 조건만으로 그려진다. remember key 가 각
-    //   상태 수명 중 불변(ownerPageId)이라 point 갱신마다 재해석하지 않는다.
+    //   상태 수명 중 불변(ownerPageId)이라 point 갱신마다 재해석하지 않는다. 원점은 페이지 배열 축마다
+    //   다르므로(주축 누적 · 교차축 중심축 정렬) 축도 key 다.
     val strokeOwnerId = liveStroke?.ownerPageId
     val strokeOwnerPageOriginContentPx = if (strokeOwnerId != null) {
-        remember(strokeOwnerId, document, dpi) {
+        remember(strokeOwnerId, document, dpi, inputCoordinateResolver.axis) {
             inputCoordinateResolver.pageOriginContentPx(document, strokeOwnerId, dpi)
         }
     } else {
         null
     }
     // owner page 사각형(px) — live 프리뷰가 owner page 밖으로 나간 잉크를 잘라내는 clip 대상.
-    //   원점과 같은 key(ownerId, document, dpi)로 stroke 당 1회만 산출한다. 산출점은 committed
-    //   clip 과 공유하는 toMediaRectF — owner page 가 document 에 없으면 null(그 프레임 skip).
+    //   page-local 사각형이라 축과 무관하다 — key(ownerId, document, dpi)로 stroke 당 1회만 산출한다.
+    //   산출점은 committed clip 과 공유하는 toMediaRectF — owner page 가 document 에 없으면 null(그 프레임 skip).
     val strokeOwnerClipPx = if (strokeOwnerId != null) {
         remember(strokeOwnerId, document, dpi) {
             resolveOwnerPageClipPx(document, strokeOwnerId, dpi)
@@ -194,7 +195,7 @@ fun InkPreviewLayer(
 
     val cursorOwnerId = eraserCursor?.ownerPageId
     val cursorOwnerPageOriginContentPx = if (cursorOwnerId != null) {
-        remember(cursorOwnerId, document, dpi) {
+        remember(cursorOwnerId, document, dpi, inputCoordinateResolver.axis) {
             inputCoordinateResolver.pageOriginContentPx(document, cursorOwnerId, dpi)
         }
     } else {

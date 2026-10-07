@@ -25,6 +25,7 @@ import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PageSize
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.StackingTier
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.RectEMU
@@ -84,7 +85,7 @@ class EditorCanvasImagePlacementWiringTest : BaseTest() {
         val document = twoPageDocument()
         val imageViewModel = imageViewModel(pending = pendingImage(), ghost = null)
 
-        host(document, RecordingInputCoordinateResolver(ViewportManagerImpl()), imageViewModel)
+        host(document, RecordingInputCoordinateResolver(ViewportManagerImpl(PageFlowAxis.VERTICAL)), imageViewModel)
 
         composeTestRule.onNodeWithTag(ModeHintBannerTestTags.BANNER).assertIsDisplayed()
         composeTestRule.onNodeWithTag(ModeHintBannerTestTags.CANCEL).performClick()
@@ -98,7 +99,7 @@ class EditorCanvasImagePlacementWiringTest : BaseTest() {
         val document = twoPageDocument()
         val imageViewModel = imageViewModel(pending = null, ghost = null)
 
-        host(document, RecordingInputCoordinateResolver(ViewportManagerImpl()), imageViewModel)
+        host(document, RecordingInputCoordinateResolver(ViewportManagerImpl(PageFlowAxis.VERTICAL)), imageViewModel)
 
         composeTestRule.onAllNodesWithTag(ModeHintBannerTestTags.BANNER).assertCountEquals(0)
         verify(exactly = 0) { imageViewModel.cancelPlacement() }
@@ -118,7 +119,7 @@ class EditorCanvasImagePlacementWiringTest : BaseTest() {
                 mimeType = "image/png"
             )
         )
-        val recording = RecordingInputCoordinateResolver(ViewportManagerImpl())
+        val recording = RecordingInputCoordinateResolver(ViewportManagerImpl(PageFlowAxis.VERTICAL))
 
         host(document, recording, imageViewModel(pending = pendingImage(), ghost = ghost))
 
@@ -149,8 +150,8 @@ class EditorCanvasImagePlacementWiringTest : BaseTest() {
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
-                    viewportCalculator = recording.delegate,
-                    inputCoordinateResolver = recording,
+                    viewportCalculatorFor = { recording.delegate },
+                    inputCoordinateResolverFor = { recording },
                     positionCalculator = mockk<PositionCalculator>(relaxed = true),
                     imageViewModel = imageViewModel,
                     imageRenderer = mockk<ImageRenderer>(relaxed = true),

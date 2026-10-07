@@ -21,6 +21,7 @@ import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
@@ -62,7 +63,7 @@ class ContentGlobalEmuConversionTest : BaseTest() {
 
     @Before
     fun setup() {
-        viewportManager = ViewportManagerImpl()
+        viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
     }
 
     // ==============================

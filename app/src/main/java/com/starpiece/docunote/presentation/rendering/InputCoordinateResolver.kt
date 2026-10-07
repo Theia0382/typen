@@ -6,6 +6,7 @@ import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.ViewportAnchor
 import com.starpiece.docunote.domain.layout.model.PointEMU
@@ -24,19 +25,21 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  *
  * 1. **page-local EMU** ([contentPixelToPageLocalEMU]) — content-space pixel 을 대상 [PageId]
  *    + page-local [PointEMU] ([PageLocalHit]) 로 환산한다. per-page banding + page bound clamp
- *    적용 (first-select / self-hit / Text / Handwriting 등 page 귀속 hit 소비자용). 문서 세로 누적
- *    extent 밖이면 null — "포인터가 문서 밖인가" 의 판정원이다.
+ *    적용 (first-select / self-hit / Text / Handwriting 등 page 귀속 hit 소비자용). 문서 주축 누적
+ *    extent 밖이면 null — "포인터가 문서 밖인가" 의 판정원이다. 문서 밖을 가장 가까운 끝 page 로
+ *    귀속하는 변형은 [contentPixelToNearestPageLocalEMU] 다.
  * 2. **content-global unzoomed EMU** ([contentPixelToContentGlobalEMU] /
  *    [pageLocalToContentGlobalEMU]) — per-page banding 이전, clamp 이전의 단일 연속 좌표공간
- *    (문서 세로 누적 좌표 — 문서 위 · 아래 밖까지 이어짐) 을 EMU 로 환산한다. page 경계에서 좌표공간이 전환되지 않아
+ *    (문서 주축 누적 좌표 — 문서 주축 범위 밖까지 이어짐) 을 EMU 로 환산한다. page 경계에서 좌표공간이 전환되지 않아
  *    owner≠band element 이동 (frame-delta / total-delta / 각도) 이 원점·clamp 왜곡 없이 정합한다.
  * 3. **page 원점** ([pageOriginContentPx]) — 대상 [PageId] 의 좌상단이 content 공간에서 갖는
- *    위치([PointPx] — x 는 문서 최대 폭 중심축 정렬, y 는 앞선 page 들의 누적 높이) 를 산출한다.
- *    owner≠band element 의 ephemeral 렌더 레이어(owner 원점 주입)와 입력 레이어 (cross-page
- *    재귀속 band 판정) 가 함께 소비한다. 가로 위치를 보존해야 하는 소비자(페이지 점프·커서
- *    추종)는 이 값의 세로 성분(`.y`)만을 취한다.
+ *    위치([PointPx] — 주축 성분은 앞선 page 들의 주축 길이 누적, 교차축 성분은 문서 교차축 최대
+ *    길이 중심축 정렬) 를 산출한다. owner≠band element 의 ephemeral 렌더 레이어(owner 원점 주입)와
+ *    입력 레이어 (cross-page 재귀속 band 판정) 가 함께 소비한다. 두 원점의 차는
+ *    [pageOriginDeltaEmu] 가 낸다. 뷰포트 writer 중 페이지 점프는 원점의 주축 성분만 쓰고(교차축
+ *    위치 보존), 커서 추종 · 되돌림 노출은 2D 원점으로 사각형을 옮겨 양축으로 정렬한다.
  * 4. **뷰포트 앵커 캡처** ([captureViewportAnchor]) — viewport 중앙이 가리키는 문서 지점을
- *    [ViewportAnchor] 로 캡처한다([contentPixelToPageLocalEMU] 를 화면 중앙 pivot 으로
+ *    [ViewportAnchor] 로 캡처한다([contentPixelToNearestPageLocalEMU] 를 화면 중앙 pivot 으로
  *    호출하는 얇은 합성).
  *
  * [pageLocalEmuToScreenPx] 는 page-local EMU anchor 를 viewport-local pixel 로 되돌리는 forward
@@ -63,6 +66,12 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * @see PageLocalHit
  */
 interface InputCoordinateResolver {
+
+    /**
+     * 이 산출점이 묶인 페이지 배열 축 — "어느 page 인가" 는 주축 구간으로, "page 사각형 밖인가" 는
+     * 소비자가 교차축 성분으로 판정한다(주축 성분은 band 가 이미 page 안을 보장한다).
+     */
+    val axis: PageFlowAxis
 
     /**
      * Compose Canvas content-space pixel 좌표를 [PageLocalHit] (대상 [PageId] +
@@ -92,19 +101,44 @@ interface InputCoordinateResolver {
     ): PageLocalHit?
 
     /**
+     * Content-pixel 좌표를 **가장 가까운 page** 의 [PageLocalHit] 로 해상한다.
+     *
+     * 문서 주축 구간 안이면 [contentPixelToPageLocalEMU] 와 같은 결과다. 문서 주축 범위 밖(상하는
+     * 첫 page 위 / 마지막 page 끝 이상)이면 주축 부호로 첫 page(주축 좌표 < 0) 또는 마지막 page(그
+     * 밖)에 귀속하고, 점은 그 page 기준 owner page-local 좌표를 page 사각형으로 clamp 한 값이다.
+     * 문서 주축 끝값 자체(반열린 구간 밖)도 마지막 page 로 귀속된다.
+     *
+     * "포인터가 문서 밖인가" 를 묻는 소비자는 [contentPixelToPageLocalEMU] 의 null 을 쓰고, 문서
+     * 밖이어도 어느 page 에 붙여야 하는 소비자(뷰포트 이탈 캡처 · 조작 중 element 의 band 판정)는
+     * 이 해상을 쓴다 — 끝 page 귀속 규칙이 한 산출점에 있다.
+     *
+     * @return [PageLocalHit], 또는 null(빈 [Document.pages]).
+     *
+     * @see contentPixelToPageLocalEMU
+     */
+    fun contentPixelToNearestPageLocalEMU(
+        document: Document,
+        contentX: Float,
+        contentY: Float,
+        dpi: Float,
+        transformStateProvider: () -> TransformState = { TransformState.IDENTITY },
+        transformOriginScreenXProvider: () -> Float = { 0f },
+        transformOriginScreenYProvider: () -> Float = { 0f }
+    ): PageLocalHit?
+
+    /**
      * viewport 중앙이 가리키는 문서 지점을 [ViewportAnchor] 로 캡처한다(재열기 뷰포트 복원의
      * 저장 단위 — 배율은 담지 않는다).
      *
      * pivot = [ViewportPivot.center][com.starpiece.docunote.presentation.layout.ViewportPivot.center]
      * ([viewportSize]) — 렌더 forward([TransformState.contentToScreen]) 와 동일한 pivot 이다.
-     * 이 pivot 좌표를 그대로 [contentPixelToPageLocalEMU] 에 pointer 좌표(`contentX = pivot.x,
+     * 이 pivot 좌표를 그대로 [contentPixelToNearestPageLocalEMU] 에 pointer 좌표(`contentX = pivot.x,
      * contentY = pivot.y`)로도, transformOrigin provider 로도 넘긴다 — 화면 중앙 자체를
-     * hit-test 하는 것과 같으며 새 역변환 산식은 없다. 따라서 캡처 점도 그 역변환의 page 사각형
-     * clamp 를 그대로 받는다 — 화면 중앙이 좁은 페이지 옆 회색 여백에 있으면 X 는 그 페이지의
-     * 좌·우 경계로 접힌다. 결과 [PageLocalHit] 가 null 이면(빈 [Document.pages], 또는 화면
-     * 중앙이 누적 콘텐츠 세로 범위 밖 — 같은 [viewportSize] 로 clamp 를 거친 변환에서는 생기지
-     * 않는다) 캡처도 null 이다. 그 밖에는 hit page 를 [document] 안 순번으로 찾아
-     * [ViewportAnchor.pageIndex] 로 함께 담는다.
+     * 해상하는 것과 같으며 새 역변환 산식은 없다. 따라서 캡처 점도 그 해상의 page 사각형
+     * clamp 를 그대로 받는다 — 화면 중앙이 크기가 작은 페이지 옆 교차축 회색 여백에 있으면 교차축
+     * 성분은 그 페이지의 경계로 접힌다. 최근접 해상이라 화면 중앙이 문서 주축 범위의 끝값(문서 끝까지
+     * 민 상태 — 반열린 소속 판정의 밖)이나 float 오차로 범위 밖에 놓여도 가까운 끝 page 로 귀속된다.
+     * hit page 를 [document] 안 순번으로 찾아 [ViewportAnchor.pageIndex] 로 함께 담는다.
      *
      * [viewportSize] 의 width 또는 height <= 0(측정 전)이면 pivot 자체가 무의미하므로 null.
      *
@@ -112,10 +146,9 @@ interface InputCoordinateResolver {
      * @param transformState 캡처 시점의 [TransformState](fresh read — 호출자가 보장).
      * @param viewportSize viewport pixel 크기 -- 0 이면 null.
      * @param dpi 매체 dpi.
-     * @return 캡처된 [ViewportAnchor], 또는 null(측정 전 / 빈 [Document.pages] / 화면 중앙이
-     *   누적 콘텐츠 세로 범위 밖).
+     * @return 캡처된 [ViewportAnchor], 또는 null(측정 전 / 빈 [Document.pages]).
      *
-     * @see contentPixelToPageLocalEMU
+     * @see contentPixelToNearestPageLocalEMU
      * @see com.starpiece.docunote.presentation.rendering.ViewportCalculator.computeInitialTransform
      */
     fun captureViewportAnchor(
@@ -130,7 +163,7 @@ interface InputCoordinateResolver {
      * 변환한다 (inverse).
      *
      * [contentPixelToPageLocalEMU] 와 동일한 [TransformState.screenToContent] pivot 흡수를
-     * 공유하되, **per-page banding (cumulativeTop 감산) 이전 · per-page clamp 이전** 의 단일
+     * 공유하되, **per-page banding (페이지 원점 감산) 이전 · per-page clamp 이전** 의 단일
      * 연속 content 좌표를 [CoordinateSystem.pixelToEMU] 로 EMU 화한다. 반환 [PointEMU] 에는
      * [PageId] 가 없다 — pointer 가 어느 page band 에 있든 좌표공간이 전환되지 않는 연속
      * 좌표이므로 element 이동의 frame-delta / total-delta 를 원점·clamp 왜곡 없이 산출한다.
@@ -140,8 +173,8 @@ interface InputCoordinateResolver {
      * - **clamp 없음**: page bound `coerceIn` 을 적용하지 않는다 (X 가 page 폭을 넘어도 raw EMU
      *   유지). page-local 변환의 clamp 절단 왜곡을 제거한다.
      * - **pageId 없음**: per-page banding 을 하지 않으므로 소속 page 를 식별하지 않는다.
-     * - **null 의미**: 빈 pages 만 null 이다. 문서 세로 누적 extent `[0, Σ page height px)` 밖(첫 page 위 /
-     *   마지막 page 아래)도 같은 연속 좌표(음수 Y / 문서 높이 이상 Y)를 낸다 — element 조작은 페이지 변을
+     * - **null 의미**: 빈 pages 만 null 이다. 문서 주축 누적 extent `[0, Σ page 주축 길이 px)` 밖(상하는 첫 page 위 /
+     *   마지막 page 아래)도 같은 연속 좌표(상하는 음수 Y / 문서 높이 이상 Y)를 낸다 — element 조작은 페이지 변을
      *   벽으로 삼아 닿은 축만 멈추므로 문서 밖으로 끌어도 다른 축은 손가락을 따라야 하고, 그 벽은 산식이
      *   적용한다. "포인터가 문서 밖인가" 는 [contentPixelToPageLocalEMU] 의 band null 이 판정한다.
      *
@@ -182,32 +215,32 @@ interface InputCoordinateResolver {
      * # 산식 — 기존 두 변환의 순수 합성 (신규 산식 없음)
      *
      * [contentPixelToContentGlobalEMU] (연속 content-global 공간) 에서 [ownerPageId] 의 원점
-     * ([pageOriginContentPx]) 을 EMU 로 감산한다 (X·Y 모두 convert-then-subtract):
+     * ([pageOriginContentPx]) 을 EMU 로 감산한다 (두 축 모두 convert-then-subtract):
      *
      * ```
      * ownerLocal.x = global.x - pixelToEMU(pageOriginContentPx(ownerPageId).x)
      * ownerLocal.y = global.y - pixelToEMU(pageOriginContentPx(ownerPageId).y)
      * ```
      *
-     * [pageLocalToContentGlobalEMU]([ownerPageId], ownerLocal) 의 역이다 — 그 forward 의 X
-     * (`global.x = ownerLocal.x + pixelToEMU(origin.x)`, EMU 가산 한 단계) 는 정확히, Y (px 누적 뒤
-     * EMU 환산) 는 round-trip 항등 (round 오차 이내) 으로 되돌린다.
+     * [pageLocalToContentGlobalEMU]([ownerPageId], ownerLocal) 의 역이다 — 그 forward 의 교차축
+     * (EMU 가산 한 단계) 은 정확히, 주축 (px 누적 뒤 EMU 환산) 은 round-trip 항등 (round 오차 이내) 으로
+     * 되돌린다(축 역할은 [axis] — 상하 모드는 교차축 X · 주축 Y).
      *
      * # [contentPixelToPageLocalEMU] 와의 in-page 동치
      *
      * pointer 가 [ownerPageId] band 안이면 그쪽 clamp 가 no-op 이라 산출값이
-     * [contentPixelToPageLocalEMU] 의 `point` 와 in-page 동치하다. X 는 두 변환이 같은
-     * convert-then-subtract 순서(`pixelToEMU(unzoomedX) − pixelToEMU(origin.x)`) 를 공유하므로
-     * **정확 등호**다. Y 는 본 합성이 convert-then-subtract (`pixelToEMU(global.y) −
-     * pixelToEMU(pageTopPx)`) 인 반면 page-local 은 subtract-then-convert
-     * (`pixelToEMU(unzoomedY − cumulativeTop)`) 이고, [CoordinateSystem.pixelToEMU] 가
-     * `.toLong()` 절삭이라 두 순서가 절삭 차(float32 정밀도상 pageTop 이 클수록 커지는 수 EMU
+     * [contentPixelToPageLocalEMU] 의 `point` 와 in-page 동치하다. 교차축은 두 변환이 같은
+     * convert-then-subtract 순서(`pixelToEMU(unzoomed) − pixelToEMU(origin)`) 를 공유하므로
+     * **정확 등호**다. 주축은 본 합성이 convert-then-subtract (`pixelToEMU(global) −
+     * pixelToEMU(pageStartPx)`) 인 반면 page-local 은 subtract-then-convert
+     * (`pixelToEMU(unzoomed − cumulativeStart)`) 이고, [CoordinateSystem.pixelToEMU] 가
+     * `.toLong()` 절삭이라 두 순서가 절삭 차(float32 정밀도상 page 주축 시작이 클수록 커지는 수 EMU
      * 규모, 정확 등호 아님)를 낸다. handle radius ≫ 그 차 라 hit 판정에는 무해하다.
      *
      * # null 의미
      *
-     * 빈 pages 이거나 [ownerPageId] 가 [Document.pages] 에 없으면 null. 문서 세로 누적 extent
-     * `[0, Σ page height px)` 밖(첫 page 위 / 마지막 page 아래)도 [contentPixelToContentGlobalEMU] 와 같이
+     * 빈 pages 이거나 [ownerPageId] 가 [Document.pages] 에 없으면 null. 문서 주축 누적 extent
+     * `[0, Σ page 주축 길이 px)` 밖(상하는 첫 page 위 / 마지막 page 아래)도 [contentPixelToContentGlobalEMU] 와 같이
      * 좌표를 낸다 — 선택 element 의 핸들이 문서 밖으로 돌출해도 잡히고, 그리기 drag 가 문서 밖으로
      * 나가도 끝점 · 획이 이어진다.
      *
@@ -243,14 +276,13 @@ interface InputCoordinateResolver {
      * Page-local EMU 좌표를 **content-global unzoomed EMU** [PointEMU] 로 변환한다 (forward).
      *
      * [contentPixelToContentGlobalEMU] 의 좌표공간과 동일한 content-global 목적지로, grab 시점의
-     * anchor (grab point / rotation center) 를 content-global 로 seed 하는 1회성 변환이다.
-     * Y 는 page 앞 누적 높이 ([CoordinateSystem.emuToPixel] 로 환산한 선행 page height 합) 를
-     * pixel 로 가산한 뒤 [CoordinateSystem.pixelToEMU] 로 되돌린다 —
-     * [contentPixelToContentGlobalEMU] inverse 의 cumulativeTop 감산과 동일 누적 순서라 round-trip
-     * 정합한다. X 는 page 원점 X 를 EMU 로 환산한 값을 [localPoint] 에 그대로 가산한다
-     * (`localPoint.x + pixelToEMU(origin.x)`) — Y 와 같은 px 왕복 형태를 쓰면 폭 동일 문서에서도
-     * `pixelToEMU(emuToPixel(x))` 절삭 왕복이 끼어 비트 동일 보존이 깨지므로, X 는 EMU 가산
-     * 한 단계로 절삭 왕복을 피한다.
+     * anchor (grab point / rotation center) 를 content-global 로 seed 하는 1회성 변환이다. 축 역할은
+     * [axis] 다(상하 모드는 주축 Y · 교차축 X). 주축은 page 앞 누적 주축 길이([CoordinateSystem.emuToPixel]
+     * 로 환산한 선행 page 주축 길이 합) 를 pixel 로 가산한 뒤 [CoordinateSystem.pixelToEMU] 로 되돌린다 —
+     * [contentPixelToContentGlobalEMU] inverse 의 누적 감산과 동일 누적 순서라 round-trip 정합한다.
+     * 교차축은 page 원점 교차축 성분을 EMU 로 환산한 값을 [localPoint] 에 그대로 가산한다 — 주축과 같은
+     * px 왕복 형태를 쓰면 교차축 길이가 같은 문서에서도 `pixelToEMU(emuToPixel(v))` 절삭 왕복이 끼어
+     * 비트 동일 보존이 깨지므로, 교차축은 EMU 가산 한 단계로 절삭 왕복을 피한다.
      *
      * # [pageId] 인자 계약
      *
@@ -277,8 +309,9 @@ interface InputCoordinateResolver {
     /**
      * [pageId] page 의 좌상단이 content 좌표에서 갖는 위치(page 원점) 를 반환한다.
      *
-     * x 는 문서 최대 폭 중심축 정렬(`(W − w)/2`, W = 문서 최대 폭, w = [pageId] page 폭), y 는
-     * 앞선 page 들의 누적 height 다 — [ViewportManagerImpl] 내부의 page-local↔content 원점 SSoT
+     * 주축 성분은 앞선 page 들의 주축 길이 누적, 교차축 성분은 문서 교차축 최대 길이 중심축 정렬
+     * (`(L − l)/2`, L = 문서 교차축 최대 길이, l = [pageId] page 의 교차축 길이) 이다 — 상하는 x 가
+     * 최대 폭 중심축 · y 가 누적 height 다. [ViewportManagerImpl] 내부의 page-local↔content 원점 SSoT
      * ([pageLocalToContentGlobalEMU] 와 공유하는 누적 산출점) 를 그대로 위임 노출한다 —
      * ephemeral element 레이어 (ShapeLayer/ImageLayer) 가 owner page 의 원점을 content 공간에서
      * 산출하기 위한 단일 진입점이다. owner page 가 **viewport 밖** (스크롤로 부분 이탈) 이어도
@@ -294,6 +327,24 @@ interface InputCoordinateResolver {
      * @see pageLocalToContentGlobalEMU
      */
     fun pageOriginContentPx(document: Document, pageId: PageId, dpi: Float): PointPx?
+
+    /**
+     * 두 page 원점의 차 `origin(from) − origin(to)` 를 EMU 로 산출한다 — 조작 중 element 를 다른
+     * page 소유로 옮길 때 절대 위치를 보존하는 변형 오프셋 보정량이다.
+     *
+     * 환산 순서는 [pageLocalToContentGlobalEMU] 와 같은 역할 기준이다 — 교차축은 각 원점을 EMU 로
+     * 바꾼 뒤 차, 주축은 px 차를 구한 뒤 EMU 로 바꾼다. 입력 계층은 이 값을 받아 쓰기만 하며 좌표
+     * 환산 순서를 스스로 두지 않는다.
+     *
+     * @param document 원점 조회 대상 [Document].
+     * @param fromPageId 차의 피감수 page.
+     * @param toPageId 차의 감수 page.
+     * @param dpi 매체 dpi.
+     * @return `origin(from) − origin(to)` (EMU), 또는 null(어느 한쪽이 [Document.pages] 에 없음).
+     *
+     * @see pageOriginContentPx
+     */
+    fun pageOriginDeltaEmu(document: Document, fromPageId: PageId, toPageId: PageId, dpi: Float): PointEMU?
 
     /**
      * Page-local EMU anchor 를 viewport-local pixel [Offset] 으로 변환한다 (forward, owner

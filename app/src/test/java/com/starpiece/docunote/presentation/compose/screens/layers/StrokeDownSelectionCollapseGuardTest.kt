@@ -24,6 +24,7 @@ import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
@@ -163,7 +164,7 @@ class StrokeDownSelectionCollapseGuardTest : BaseTest() {
         verifyBlock: (EditorViewModel, HandwritingViewModel) -> Unit
     ) {
         val document = a5PageDoc()
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val handwritingViewModel = mockk<HandwritingViewModel>(relaxed = true)
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)
         // P111 — pre-gate 의 디버그 로그 분기가 이 레이어에 첫 VM selection read 를 만든다.

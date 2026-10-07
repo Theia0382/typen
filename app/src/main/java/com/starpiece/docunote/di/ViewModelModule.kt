@@ -2,7 +2,9 @@ package com.starpiece.docunote.di
 
 import android.content.Context
 import android.view.View
+import com.starpiece.docunote.application.library.PageFlowAxisController
 import com.starpiece.docunote.application.library.ViewportAnchorController
+import com.starpiece.docunote.application.preferences.DefaultPageFlowAxisController
 import com.starpiece.docunote.application.preferences.RecentColorController
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
@@ -116,6 +118,29 @@ val viewModelModule = module {
  */
  single {
  ViewportAnchorController(get(), get(named("applicationScope")), get())
+ }
+
+ /**
+ * DefaultPageFlowAxisController (Singleton)
+ *
+ * 앱 기본 페이지 배열 축의 앱 수명 보유자 — [RecentColorController] 와 같은 이유로 앱 전역 모듈에 둔다.
+ *
+ * @see com.starpiece.docunote.application.preferences.DefaultPageFlowAxisController
+ */
+ single {
+ DefaultPageFlowAxisController(get(), get(named("applicationScope")), get())
+ }
+
+ /**
+ * PageFlowAxisController (Singleton)
+ *
+ * 항목별 페이지 배열 축의 앱 수명 보유자 — [ViewportAnchorController] 와 같은 이유(편집 화면을 나온 뒤에도
+ * 영속 시도가 끝까지 실행되고 다음 재진입이 최신값을 읽는다)로 앱 전역 모듈에 둔다.
+ *
+ * @see com.starpiece.docunote.application.library.PageFlowAxisController
+ */
+ single {
+ PageFlowAxisController(get(), get(named("applicationScope")), get())
  }
 
  // ========================================
@@ -519,9 +544,11 @@ val viewModelModule = module {
  val renderingPipeline: RenderingPipeline = get { parametersOf(pageRenderer) }
 
  // ViewportManagerImpl (ViewportCalculator + InputCoordinateResolver ISP 분리)
- // 단일 인스턴스가 두 interface 를 구현. EditorCanvas 는 ViewportCalculator 에만,
- // EditorInputLayer 는 InputCoordinateResolver 에만 의존 (ISP).
- val viewportManagerImpl = com.starpiece.docunote.presentation.rendering.ViewportManagerImpl()
+ // 페이지 배열 축마다 불변 인스턴스 하나가 두 interface 를 함께 구현. EditorCanvas 는
+ // ViewportCalculator 에만, 입력 계층은 InputCoordinateResolver 에만 의존 (ISP).
+ val viewportManagers = com.starpiece.docunote.domain.layout.PageFlowAxis.entries.associateWith { axis ->
+ com.starpiece.docunote.presentation.rendering.ViewportManagerImpl(axis)
+ }
 
  // textRenderer 는 V2TextRenderer interface 로 받았으나 EditorDependencies 의
  // textRenderer 필드 타입은 표준 구현 [TextRendererImpl] (EditorDependencies
@@ -543,8 +570,8 @@ val viewModelModule = module {
  shapeRenderer = shapeRendererInstance,
  imageRenderer = imageRendererInstance,
  renderingPipeline = renderingPipeline,
- viewportCalculator = viewportManagerImpl,
- inputCoordinateResolver = viewportManagerImpl
+ viewportCalculators = viewportManagers,
+ inputCoordinateResolvers = viewportManagers
  )
  }
 
