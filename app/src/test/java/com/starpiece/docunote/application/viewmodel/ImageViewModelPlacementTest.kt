@@ -6,8 +6,9 @@ import android.net.Uri
 import android.os.Looper
 import androidx.lifecycle.ViewModelStore
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
-import com.starpiece.docunote.data.image.MediaBytesStore
+import com.starpiece.docunote.ReachabilityProbe
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.ImageElement
@@ -25,6 +26,7 @@ import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.DefaultUndoStack
 import com.starpiece.docunote.domain.editor.EditorEngineImpl
 import com.starpiece.docunote.domain.image.ImageEngineImpl
+import com.starpiece.docunote.domain.image.model.MediaBytes
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
@@ -46,6 +48,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.ByteArrayInputStream
+import java.lang.ref.WeakReference
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -55,7 +58,7 @@ import java.util.concurrent.TimeUnit
  * # 결선
  *
  * 실 [EditorViewModel] + 실 [EditorEngineImpl] + 실 [LayoutEngineImpl](측정은 테스트용 fake) + 실
- * [ImageEngineImpl] + 실 [MediaBytesStore] 로 [ImageViewModel] 을 조립한다. 삽입 사각형은 mock 반환값이
+ * [ImageEngineImpl] 로 [ImageViewModel] 을 조립한다. 삽입 사각형은 mock 반환값이
  * 아니라 실 산식이 내고, 확정은 실제로 문서를 바꾸므로 선택·Undo 도 관측된다. SAF 만 경계에서 바꾼다 —
  * [ContentResolver] mock 이 바이트를 주고, [BitmapFactory.decodeByteArray] static mock 이 픽셀 크기
  * (2048 × 1536) 만 채운다.
@@ -82,7 +85,6 @@ class ImageViewModelPlacementTest : BaseTest() {
 
     private lateinit var layoutEngine: LayoutEngineImpl
     private lateinit var editorViewModel: EditorViewModel
-    private lateinit var store: MediaBytesStore
     private lateinit var contentResolver: ContentResolver
     private lateinit var imageViewModel: ImageViewModel
 
@@ -112,14 +114,12 @@ class ImageViewModelPlacementTest : BaseTest() {
             ),
             initialDocument = a4AndA5Document()
         )
-        store = MediaBytesStore()
         contentResolver = mockk(relaxed = true)
         imageViewModel = ImageViewModel(
             imageEngine = ImageEngineImpl(),
             editorViewModel = editorViewModel,
             contentResolver = contentResolver,
-            dpi = 280f,
-            imageByteSink = store
+            dpi = 280f
         )
     }
 
@@ -140,7 +140,7 @@ class ImageViewModelPlacementTest : BaseTest() {
         val pending = imageViewModel.pendingPlacement.value!!
         assertThat(pending.natural).isEqualTo(RectEMU(0L, 0L, 6_688_183L, 5_016_137L))
         assertThat(pending.mimeType).isEqualTo("image/png")
-        assertThat(store.resolveBytes(pending.referenceKey)).isEqualTo(byteArrayOf(1, 2, 3))
+        assertThat(pending.media.bytes.contentEquals(MediaBytes(byteArrayOf(1, 2, 3)))).isTrue()
         assertThat(imageViewModel.insertMode.value).isEqualTo(ImageInsertMode.PLACING)
         assertThat(editorViewModel.documentVersion.value).isEqualTo(0L)
     }
@@ -152,7 +152,7 @@ class ImageViewModelPlacementTest : BaseTest() {
         assertThat(prepared).isFalse()
         assertThat(imageViewModel.pendingPlacement.value).isNull()
         assertThat(imageViewModel.insertMode.value).isEqualTo(ImageInsertMode.IDLE)
-        assertThat(store.size()).isEqualTo(0)
+        assertThat(imageViewModel.placementGhost.value).isNull()
     }
 
     @Test
@@ -165,20 +165,19 @@ class ImageViewModelPlacementTest : BaseTest() {
         assertThat(prepared).isFalse()
         assertThat(imageViewModel.pendingPlacement.value).isEqualTo(first)
         assertThat(imageViewModel.insertMode.value).isEqualTo(ImageInsertMode.PLACING)
-        assertThat(store.resolveBytes(first.referenceKey)).isEqualTo(byteArrayOf(1, 2, 3))
+        assertThat(imageViewModel.pendingPlacement.value!!.media).isSameInstanceAs(first.media)
     }
 
     @Test
-    fun `준비 - 배치 중 다시 고른 이미지를 읽으면 교체하고 이전 등록을 철회한다`() {
+    fun `준비 - 배치 중 다시 고른 이미지를 읽으면 그 이미지로 교체한다`() {
         prepare(readableUri(byteArrayOf(1, 2, 3)))
         val first = imageViewModel.pendingPlacement.value!!
 
         prepare(readableUri(byteArrayOf(7, 8)))
 
         val second = imageViewModel.pendingPlacement.value!!
-        assertThat(second.referenceKey).isNotEqualTo(first.referenceKey)
-        assertThat(store.resolveBytes(first.referenceKey)).isNull()
-        assertThat(store.resolveBytes(second.referenceKey)).isEqualTo(byteArrayOf(7, 8))
+        assertThat(second.media.referenceKey).isNotEqualTo(first.media.referenceKey)
+        assertThat(second.media.bytes.contentEquals(MediaBytes(byteArrayOf(7, 8)))).isTrue()
         assertThat(imageViewModel.insertMode.value).isEqualTo(ImageInsertMode.PLACING)
     }
 
@@ -212,7 +211,8 @@ class ImageViewModelPlacementTest : BaseTest() {
     @Test
     fun `확정 - 누른 페이지에 고스트와 같은 사각형으로 들어가고 배치 모드가 끝나며 새 이미지가 선택된다`() {
         prepare(readableUri(byteArrayOf(1, 2, 3)))
-        val referenceKey = imageViewModel.pendingPlacement.value!!.referenceKey
+        val pendingMedia = imageViewModel.pendingPlacement.value!!.media
+        val referenceKey = pendingMedia.referenceKey
         imageViewModel.updatePlacementGhost(a4PageId, a4Center, layoutEngine)
 
         imageViewModel.commitPlacement(a4PageId, a4Center, layoutEngine)
@@ -220,12 +220,14 @@ class ImageViewModelPlacementTest : BaseTest() {
         val inserted = overlaysOf(a4PageId).single() as ImageElement
         assertThat(inserted.bounds).isEqualTo(RectEMU(1_440_000L, 3_591_001L, 6_120_000L, 7_101_000L))
         assertThat(inserted.referenceKey).isEqualTo(referenceKey)
+        // 고른 바이트가 대기 이미지의 미디어 그대로 문서 element 에 실린다.
+        assertThat(inserted.media).isSameInstanceAs(pendingMedia)
+        assertThat(inserted.media.bytes.contentEquals(MediaBytes(byteArrayOf(1, 2, 3)))).isTrue()
         assertThat(overlaysOf(a5PageId)).isEmpty()
         assertThat(imageViewModel.pendingPlacement.value).isNull()
         assertThat(imageViewModel.placementGhost.value).isNull()
         assertThat(imageViewModel.insertMode.value).isEqualTo(ImageInsertMode.IDLE)
         assertThat(imageViewModel.selectedImageId.value).isEqualTo(inserted.id)
-        assertThat(store.resolveBytes(referenceKey)).isEqualTo(byteArrayOf(1, 2, 3))
     }
 
     @Test
@@ -274,9 +276,8 @@ class ImageViewModelPlacementTest : BaseTest() {
     // ========================================================================
 
     @Test
-    fun `취소 - 배치 모드를 끝내고 바이트 등록을 철회하며 문서는 바뀌지 않는다`() {
+    fun `취소 - 배치 모드를 끝내고 대기 이미지와 고스트를 놓으며 문서는 바뀌지 않는다`() {
         prepare(readableUri(byteArrayOf(1, 2, 3)))
-        val referenceKey = imageViewModel.pendingPlacement.value!!.referenceKey
         imageViewModel.updatePlacementGhost(a4PageId, a4Center, layoutEngine)
 
         imageViewModel.cancelPlacement()
@@ -284,20 +285,47 @@ class ImageViewModelPlacementTest : BaseTest() {
         assertThat(imageViewModel.pendingPlacement.value).isNull()
         assertThat(imageViewModel.placementGhost.value).isNull()
         assertThat(imageViewModel.insertMode.value).isEqualTo(ImageInsertMode.IDLE)
-        assertThat(store.resolveBytes(referenceKey)).isNull()
         assertThat(editorViewModel.documentVersion.value).isEqualTo(0L)
     }
 
-    @Test
-    fun `취소 - ViewModel 이 버려지면 대기 이미지의 등록을 철회한다`() {
+    /** 대기 이미지 · 고스트를 세운 뒤 그 미디어 바이트의 약한 참조만 돌려준다 (강한 참조는 이 함수 밖으로 나가지 않는다). */
+    private fun prepareWithGhostAndReferenceBytes(): WeakReference<MediaBytes> {
         prepare(readableUri(byteArrayOf(1, 2, 3)))
-        val referenceKey = imageViewModel.pendingPlacement.value!!.referenceKey
+        imageViewModel.updatePlacementGhost(a4PageId, a4Center, layoutEngine)
+        assertThat(imageViewModel.placementGhost.value!!.element.media)
+            .isSameInstanceAs(imageViewModel.pendingPlacement.value!!.media)
+        return WeakReference(imageViewModel.pendingPlacement.value!!.media.bytes)
+    }
+
+    @Test
+    fun `G4 취소 - 대기 이미지와 고스트를 놓으면 고른 이미지의 바이트가 해제된다`() {
+        val reference = prepareWithGhostAndReferenceBytes()
+
+        imageViewModel.cancelPlacement()
+
+        assertWithMessage("배치를 취소했는데 고른 이미지의 바이트가 해제되지 않았다 — 문서 밖 보유가 남아 있다")
+            .that(ReachabilityProbe.awaitCollected(reference)).isTrue()
+    }
+
+    @Test
+    fun `G4 대조 - 배치 중에는 고른 이미지의 바이트가 해제되지 않는다`() {
+        val reference = prepareWithGhostAndReferenceBytes()
+
+        assertThat(ReachabilityProbe.awaitCollected(reference)).isFalse()
+    }
+
+    @Test
+    fun `취소 - ViewModel 이 버려지면 대기 이미지와 고스트를 놓는다`() {
+        prepare(readableUri(byteArrayOf(1, 2, 3)))
+        imageViewModel.updatePlacementGhost(a4PageId, a4Center, layoutEngine)
+        assertThat(imageViewModel.placementGhost.value).isNotNull()
         val viewModelStore = ViewModelStore()
         viewModelStore.put("image", imageViewModel)
 
         viewModelStore.clear()
 
-        assertThat(store.resolveBytes(referenceKey)).isNull()
+        assertThat(imageViewModel.pendingPlacement.value).isNull()
+        assertThat(imageViewModel.placementGhost.value).isNull()
     }
 
     @Test
@@ -325,7 +353,7 @@ class ImageViewModelPlacementTest : BaseTest() {
         awaitPrepared(secondDone)
         assertThat(imageViewModel.pendingPlacement.value).isNull()
         assertThat(imageViewModel.insertMode.value).isEqualTo(ImageInsertMode.IDLE)
-        assertThat(store.size()).isEqualTo(0)
+        assertThat(imageViewModel.placementGhost.value).isNull()
     }
 
     // ========================================================================

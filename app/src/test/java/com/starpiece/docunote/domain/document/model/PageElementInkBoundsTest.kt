@@ -13,6 +13,7 @@ import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import org.junit.Test
+import com.starpiece.docunote.testImageMedia
 
 /**
  * [inkBoundsEmu] 단위 테스트 — 표시 rect 를 선 잉크 돌출량만큼 넓힌 배치 판정 경계.
@@ -39,7 +40,7 @@ class PageElementInkBoundsTest {
         id = ElementId.generate(),
         bounds = RectEMU(1_000_000L, 1_000_000L, 2_000_000L, 2_000_000L),
         zOrder = StackingTier.GRAPHICS.zOrder,
-        referenceKey = "media/fixture.png",
+        media = testImageMedia("media/fixture.png"),
         mimeType = "image/png",
         style = style
     )

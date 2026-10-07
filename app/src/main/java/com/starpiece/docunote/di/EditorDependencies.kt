@@ -43,7 +43,7 @@ import com.starpiece.docunote.presentation.rendering.ViewportCalculator
  * ├── ImageEngine ← (Document)
  * ├── HandwritingRenderer ← (dpi) // [StrokeRenderer] interface
  * ├── ShapeRenderer ← (dpi)
- * ├── ImageRenderer ← (ImageBitmapCache, dpi, byteSourceResolver)
+ * ├── ImageRenderer ← (ImageBitmapCache, dpi)
  * └── RenderingPipeline ← (DefaultPageRenderer ← 5 sub-renderer)
  * ```
  *

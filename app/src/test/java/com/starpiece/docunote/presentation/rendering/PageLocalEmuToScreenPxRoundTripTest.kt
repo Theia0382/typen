@@ -30,6 +30,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.starpiece.docunote.testImageMedia
 
 /**
  * TC-2 — `pageLocalEmuToScreenPx`(N3) + `TransformState.contentToScreen` pivot overload(N4)
@@ -379,7 +380,7 @@ class PageLocalEmuToScreenPxRoundTripTest : BaseTest() {
             id = id,
             bounds = RectEMU(0L, 0L, 1_000_000L, 1_000_000L),
             zOrder = 0,
-            referenceKey = "media/img-test.png",
+            media = testImageMedia("media/img-test.png"),
             mimeType = "image/png",
             transform = ElementTransform.IDENTITY
         )

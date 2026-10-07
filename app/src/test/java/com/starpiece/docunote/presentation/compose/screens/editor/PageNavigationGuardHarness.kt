@@ -82,6 +82,7 @@ import org.koin.dsl.module
 import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.io.OutputStream
+import com.starpiece.docunote.testImageMedia
 
 /**
  * DOCUNOTE-228 페이지 네비게이션 가드 공용 하네스 — 실 [EditorScreenHost] 조립 + N-페이지 fixture +
@@ -237,7 +238,7 @@ internal object PageNavigationGuardHarness {
                 bottom = bottomPx * EMU_PER_PX
             ),
             zOrder = 0,
-            referenceKey = "media/ime-session-trigger-guard.png",
+            media = testImageMedia("media/ime-session-trigger-guard.png"),
             mimeType = "image/png"
         )
         val singlePage = PermanentPage(

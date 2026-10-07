@@ -14,6 +14,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
+import com.starpiece.docunote.testImageMedia
 
 /**
  * [ElementTransform.transformedCorners] / [ElementTransform.transformedAabb] /
@@ -163,7 +164,7 @@ class ElementDisplayBoundsTest : BaseTest() {
             id = ElementId.generate(),
             bounds = bounds,
             zOrder = 0,
-            referenceKey = "media/img-test.png",
+            media = testImageMedia("media/img-test.png"),
             mimeType = "image/png",
             transform = transform
         )

@@ -26,6 +26,7 @@ import io.mockk.mockk
 import io.mockk.verify
 import io.mockk.verifyOrder
 import org.junit.Test
+import com.starpiece.docunote.testImageMedia
 
 /**
  * 이미지 배치 모드의 시각 레이어 — dim 구멍 산출([placementDimHoles])과 고스트 그리기 본문([drawPlacementGhost]).
@@ -133,7 +134,7 @@ class ImagePlacementLayersTest : BaseTest() {
         id = ElementId.generate(),
         bounds = bounds,
         zOrder = StackingTier.GRAPHICS.zOrder,
-        referenceKey = "media/img-ghost.png",
+        media = testImageMedia("media/img-ghost.png"),
         mimeType = "image/png"
     )
 }

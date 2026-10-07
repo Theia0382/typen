@@ -44,6 +44,7 @@ import com.starpiece.docunote.domain.layout.model.VisualLineNeighbor
 import com.starpiece.docunote.domain.layout.model.VisualLineBounds
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeType
+import com.starpiece.docunote.testImageMedia
 
 /**
  * EditorEngineImpl 단위 테스트 표준 fixture (A — 별도 파일).
@@ -516,7 +517,7 @@ internal object EditorEngineFixtures {
         id = elementId,
         bounds = bounds,
         zOrder = 0,
-        referenceKey = referenceKey,
+        media = testImageMedia(referenceKey),
         mimeType = "image/png"
     )
 

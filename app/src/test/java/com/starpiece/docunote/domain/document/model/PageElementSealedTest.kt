@@ -8,6 +8,7 @@ import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import org.junit.Test
+import com.starpiece.docunote.testImageMedia
 
 /**
  * [PageElement] sealed interface 분기 covering 단위 테스트.
@@ -70,7 +71,7 @@ class PageElementSealedTest {
             id = ElementId.generate(),
             bounds = nonEmptyBounds,
             zOrder = 0,
-            referenceKey = "media/img-test.png",
+            media = testImageMedia("media/img-test.png"),
             mimeType = "image/png"
         )
         val tag: String = when (element) {

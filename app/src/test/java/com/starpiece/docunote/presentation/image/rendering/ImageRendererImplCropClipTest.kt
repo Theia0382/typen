@@ -24,6 +24,7 @@ import io.mockk.verify
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.starpiece.docunote.testImageMedia
 
 /**
  * [ImageRendererImpl] crop 단일 clip (`drawBitmap` src [Rect]) 단위 테스트 (AC2).
@@ -71,7 +72,7 @@ class ImageRendererImplCropClipTest : BaseTest() {
         // bounds 1 inch (914,400 EMU) — @ 160dpi => full dst RectF(0, 0, 160, 160).
         bounds = RectEMU(left = 0L, top = 0L, right = 914_400L, bottom = 914_400L),
         zOrder = 0,
-        referenceKey = "media/img-$id.png",
+        media = testImageMedia("media/img-$id.png"),
         mimeType = "image/png",
         transform = transform,
         style = ImageStyle(border = border, crop = crop)
@@ -105,7 +106,7 @@ class ImageRendererImplCropClipTest : BaseTest() {
 
     private fun rendererWithBitmap(bitmap: Bitmap?, dpi: Float): ImageRendererImpl {
         val cache = mockk<ImageBitmapCache>()
-        every { cache.get(any(), any()) } returns bitmap
+        every { cache.get(any()) } returns bitmap
         return ImageRendererImpl(imageBitmapCache = cache, dpi = dpi)
     }
 

@@ -60,6 +60,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import kotlin.math.abs
+import com.starpiece.docunote.testImageMedia
 
 /**
  * element 종류별 되돌림 강조 형상의 recording Canvas 가드.
@@ -176,7 +177,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
         id = ElementId.generate(),
         bounds = bounds,
         zOrder = 0,
-        referenceKey = "media/img-test.png",
+        media = testImageMedia("media/img-test.png"),
         mimeType = "image/png",
         transform = transform
     )

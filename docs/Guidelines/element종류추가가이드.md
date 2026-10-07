@@ -36,7 +36,7 @@
 ## 2. 진행 순서 [계약]
 
 1. **프로필 판정** — 새 종류가 어느 프로필에 해당하는지 정한다(§3).
-2. **자식 선언과 컴파일 행** — 새 자식을 선언하고(A1 · A5) 컴파일 오류가 가리키는 지점을 채운다. 오류가 나는 종류 분기의 KDoc · 주석이 이 문서를 가리킨다. main 과 테스트 소스셋 양쪽의 오류를 모두 해소한다(A14). 오류 지점 가운데 B21 · C1 · C2 는 조건 행이다 — 조건에 해당하지 않는 종류는 기존의 "변환 없음" · "미디어 없음" 갈래에 합류한다.
+2. **자식 선언과 컴파일 행** — 새 자식을 선언하고(A1 · A5) 컴파일 오류가 가리키는 지점을 채운다. 오류가 나는 종류 분기의 KDoc · 주석이 이 문서를 가리킨다. main 과 테스트 소스셋 양쪽의 오류를 모두 해소한다(A14). 오류 지점 가운데 B21 · C1 은 조건 행이다 — 조건에 해당하지 않는 종류는 기존의 "변환 없음" · "미디어 없음" 갈래에 합류한다. C2 는 컴파일 오류로 드러나지 않는 조건 행이다(미디어를 가진 종류의 필드 선언).
 3. **단위 테스트** — 컴파일이 통과하면 단위 테스트를 돌린다. 종류 집합 트립와이어(A15)가 이 문서를 가리키며 실패한다. 이제 검출 열이 "컴파일" 이 아닌 행을 해당 프로필마다 전부 확인한다 — 특히 **침묵** 행은 어떤 기제도 대신 확인해 주지 않는다.
 4. **wire 전방 호환 결정과 문서 지점** — A6 의 결정(§4.1)을 내리고, 종류를 열거한 문서 서술을 갱신한다(§7).
 5. **트립와이어 기대값 갱신** — 마지막 단계다. 기대 종류 집합과 wire 이름 맵에 새 종류를 넣는다(A15).
@@ -126,8 +126,8 @@ B4 ~ B20 은 대부분 도형 · 이미지를 나란히 나열하는 코드(쌍 
 
 | ID | 지점 (앵커) | 할 일 · 결정 | 빠뜨리면 (증상) | 검출 | 계약 정본 |
 |---|---|---|---|---|---|
-| C1 | 미디어 바이트 추출(저장) — `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:extractAndReplaceImages` — **조건: 미디어 바이트를 참조하는 종류** | 미디어를 참조하는 종류는 참조 키로 바이트를 모으는 갈래를 쓰고, 참조하지 않는 종류는 기존 빈 갈래에 합류한다 | 갈래가 없으면 빌드되지 않는다. 미디어를 참조하는 종류가 빈 갈래에 합류하면 저장 시 바이트가 컨테이너에 쓰이지 않는다 — 같은 세션에서는 메모리의 바이트로 보이지만, 그 파일을 다시 읽으면(앱 재시작 · 내보낸 파일 · 다른 기기) 로드 시 참조 검사(C2)가 문서를 손상으로 거부한다 | 컴파일(갈래만) | [storage Spec §8.2](/Specs/storage/docunote-storage-spec) |
-| C2 | 미디어 참조 검사와 등록(로드) — `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:restoreImages` — **조건: C1 과 같다** | 참조 키마다 컨테이너에 바이트가 있는지 검사하고 미디어 바이트 저장소에 등록하는 갈래를 쓴다. 참조하지 않는 종류는 기존 빈 갈래에 합류한다 | 갈래가 없으면 빌드되지 않는다. 미디어를 참조하는 종류가 빈 갈래에 합류하면 로드 시 바이트가 등록되지 않아, 문서를 열면 그 element 가 비어 보인다(C1 을 채웠어도) | 컴파일(갈래만) | [storage Spec §8.3](/Specs/storage/docunote-storage-spec) |
+| C1 | 미디어 바이트 추출(저장) — `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:extractAndReplaceImages` — **조건: 미디어 바이트를 참조하는 종류** | 미디어를 참조하는 종류는 element 가 가진 미디어 바이트를 참조 키별로 모으는 갈래를 쓰고, 참조하지 않는 종류는 기존 빈 갈래에 합류한다 | 갈래가 없으면 빌드되지 않는다. 미디어를 참조하는 종류가 빈 갈래에 합류하면 저장 시 바이트가 컨테이너에 쓰이지 않는다 — 같은 세션에서는 메모리의 바이트로 보이지만, 그 파일을 다시 읽으면(앱 재시작 · 내보낸 파일 · 다른 기기) 로드 시 참조 검사(C2)가 문서를 손상으로 거부한다 | 컴파일(갈래만) | [storage Spec §8.2](/Specs/storage/docunote-storage-spec) |
+| C2 | 미디어 값 필드(로드) — `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/ImageMediaSerializer.kt:ImageMediaSerializer` — **조건: C1 과 같다** | 미디어를 가진 종류는 그 필드를 기본값 없는 `ImageMedia` 로, 직렬 이름은 wire 의 참조 키 이름으로 두고 contextual 로 선언한다 — 로드의 바이트 부착과 참조 검사는 결선된 serializer 가 하므로 로드 쪽 종류 분기는 없다 | 미디어 필드를 다른 타입(참조 키 문자열 등)으로 두면 바이트를 문서 값이 갖지 못해 저장 · 렌더가 읽을 바이트가 없다. 기본값을 두면 생성 지점이 운반을 빠뜨려도 빌드된다 | 침묵 (필드 선언) | [storage Spec §8.3](/Specs/storage/docunote-storage-spec) · [image Spec §13](/Specs/image/docunote-image-spec) |
 | C3 | 지우개 대상 — `app/src/main/java/com/starpiece/docunote/application/viewmodel/HandwritingViewModel.kt:eraseStrokeElementsAt` — **조건: 지우개로 지워져야 하는 종류** | 지우개의 후보 수집(현재 손글씨만 거른다)에 새 종류를 넣고 교차 판정을 정한다 | 새 종류가 지우개로 지워지지 않는다 — 지워져야 하는지는 제품 정책의 결정이다 | 침묵 (정책) | [handwriting Spec §4.5](/Specs/handwriting/docunote-handwriting-spec) |
 | C4 | 새 생성 경로 — `app/src/main/java/com/starpiece/docunote/presentation/input/InputMode.kt:displayName` (입력 모드 항목을 더하면 이 분기가 컴파일로 강제된다) · `app/src/main/java/com/starpiece/docunote/presentation/gesture/DefaultGestureEngine.kt:fromIdle` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:EditorInputLayer` (그리기 pre-gate) · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/InsertTab.kt:InsertTab` — **조건: 새 도구 · 제스처로 만드는 종류** | 입력 모드 항목, 엔진의 대기 상태 라우팅, 입력 레이어의 그리기 pre-gate, 툴바의 도구 진입을 더한다 | 새 종류를 만들 수단이 없다. 입력 모드 항목만 더하고 라우팅을 빠뜨리면 그 모드에서도 입력이 기존 경로(손글씨 · 텍스트 · element)로 처리된다 | 산출물 (라우팅은 침묵) | [gesture Spec §11.1](/Specs/gesture/docunote-gesture-spec) |
 

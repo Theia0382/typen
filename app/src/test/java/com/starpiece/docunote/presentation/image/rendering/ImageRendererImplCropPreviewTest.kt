@@ -24,6 +24,7 @@ import io.mockk.verify
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.starpiece.docunote.testImageMedia
 
 /**
  * [ImageRendererImpl.renderCropPreview] 편집-중 프리뷰 단위 테스트 (AC1/AC2 프리뷰).
@@ -88,7 +89,7 @@ class ImageRendererImplCropPreviewTest : BaseTest() {
         id = ElementId("a"),
         bounds = bounds,
         zOrder = 0,
-        referenceKey = "media/img-a.png",
+        media = testImageMedia("media/img-a.png"),
         mimeType = "image/png",
         transform = transform,
         style = ImageStyle(border = null, crop = crop)
@@ -103,7 +104,7 @@ class ImageRendererImplCropPreviewTest : BaseTest() {
 
     private fun rendererWithBitmap(bitmap: Bitmap?, dpi: Float): ImageRendererImpl {
         val cache = mockk<ImageBitmapCache>()
-        every { cache.get(any(), any()) } returns bitmap
+        every { cache.get(any()) } returns bitmap
         return ImageRendererImpl(imageBitmapCache = cache, dpi = dpi)
     }
 
@@ -316,7 +317,7 @@ class ImageRendererImplCropPreviewTest : BaseTest() {
             id = ElementId("a"),
             bounds = bounds,
             zOrder = 0,
-            referenceKey = "media/img-a.png",
+            media = testImageMedia("media/img-a.png"),
             mimeType = "image/png",
             transform = ElementTransform.IDENTITY,
             style = ImageStyle(border = null, crop = null)

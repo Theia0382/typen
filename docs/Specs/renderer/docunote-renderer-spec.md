@@ -181,7 +181,7 @@ Screen 매체에서는 추가로 Compose `Modifier.graphicsLayer` 가 content px
 | `ShapeType` / `ShapeStyle` | [shape Spec](/Specs/shape/docunote-shape-spec) | `app/src/main/java/com/starpiece/docunote/domain/shape/model/ShapeType.kt:ShapeType` |
 | `LineInkExtent.MITER_LIMIT` (§5.6 — 선 Paint 의 `strokeMiter`. 배치 판정의 선 잉크 돌출 산식과 같은 miter 한도) | [shape Spec](/Specs/shape/docunote-shape-spec) §2.8 | `app/src/main/java/com/starpiece/docunote/domain/shape/model/LineInkExtent.kt:MITER_LIMIT` |
 | `ElementTransform.transformedCorners(bounds)` (§23.4 — 이미지 강조의 회전 사각형 꼭짓점, 둘레 순서) | [shape Spec](/Specs/shape/docunote-shape-spec) §2.6 | `app/src/main/java/com/starpiece/docunote/domain/layout/model/ElementTransform.kt:transformedCorners` |
-| `ImageBitmapCache` / `ImageByteSourceResolver` | [image Spec](/Specs/image/docunote-image-spec) | `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache` |
+| `ImageBitmapCache` / 이미지 미디어 `ImageMedia` | [image Spec](/Specs/image/docunote-image-spec) §5.3 · §13 | `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache` · `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageMedia.kt:ImageMedia` |
 | `LinePaintConfigurator` (본 명세 자체 소유 — §5.6) | 본 명세 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/LinePaintConfigurator.kt:LinePaintConfigurator` |
 | `EditorViewModel.lastOutcome` / `ExecutionOutcome.isMoveCursorCoordinateUnresolvable()` (§20.1 제외 경로 판별 — 탭 dispatch 가 커서를 찍은 지점에 놓았는지) | [Editor Spec](/Specs/editor/docunote-editor-spec) §13.5·§24.5 | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:isMoveCursorCoordinateUnresolvable` |
 | `RevealTarget` / `RevealArea` (되돌림 대상 — §23.2 가 소비하는 산출값) · `EditorViewModel.revealRequest` / `:onRevealHandled` (§23.1 단발 요청 채널의 생산·소진 표면) | [Editor Spec](/Specs/editor/docunote-editor-spec) §10.4·§13.5 | `app/src/main/java/com/starpiece/docunote/domain/editor/RevealTarget.kt:RevealTarget` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:revealRequest` |
@@ -572,14 +572,14 @@ fun configureLinePaint(lineStyle: LineStyle, strokeWidthMarginPt: Float)
 
 ### 5.4 ImageRenderer [목표 설계]
 
-`ImageElement` 의 시각화. `referenceKey` 로 `.dnote` `media/` 의 이미지 데이터를 조회한 후 디코딩된 Bitmap 을 그리고, `style.border` 가 설정된 경우 테두리를 함께 그립니다.
+`ImageElement` 의 시각화. element 의 미디어(원본 바이트 — [Image Spec](/Specs/image/docunote-image-spec) §13)를 디코딩한 Bitmap 을 그리고, `style.border` 가 설정된 경우 테두리를 함께 그립니다.
 
 ```
 fun render(canvas: Canvas, element: ImageElement, mediaContext: RenderMediaContext)
     dstRect.set(   // 풀링 RectF 재사용 — §8.4 스칼라 변환 4회 (CoordinateSystem.emuToPixel, dpi = mediaContext.dpi)
         emuToPixel(element.bounds.left, dpi), emuToPixel(element.bounds.top, dpi),
         emuToPixel(element.bounds.right, dpi), emuToPixel(element.bounds.bottom, dpi))
-    val bitmap = imageBitmapCache.get(element.referenceKey, byteSource)  // ImageBitmapCache, §9.3 — 실패 시 null
+    val bitmap = imageBitmapCache.get(element.media)  // ImageBitmapCache, §9.3 — 원본 바이트는 element 가 가진다, 실패 시 null
     withElementTransform(canvas, element.transform, element.bounds, dpi) {
         if (bitmap != null) {
             canvas.drawBitmap(bitmap, null, dstRect, bitmapPaint)
@@ -603,7 +603,7 @@ fun render(canvas: Canvas, element: ImageElement, mediaContext: RenderMediaConte
 - **placeholder 미적용**: 테두리 drawRect 가 bitmap non-null 분기 내부에만 존재하므로 placeholder (회색 박스 + X 오류 진단 시각) 에는 스타일이 결합하지 않습니다.
 - **매체 동등성**: Editor / PDF / Thumbnail / ephemeral 매체가 동일 본문을 공유하며 래스터 DPI 만 매체별 주입됩니다 (§8.2 래스터 DPI SSoT) — 테두리도 본문 단일성으로 매체 시각 동등이 보장됩니다.
 
-`imageBitmapCache.get(referenceKey, byteSource)` (`ImageBitmapCache.get` — `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache`) 는 §9.3 의 정책을 따릅니다. `referenceKey` 의 의미와 `.dnote` `media/` 디렉터리 구조는 [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) 영역.
+`imageBitmapCache.get(element.media)` (`ImageBitmapCache.get` — `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache`) 는 §9.3 의 정책을 따릅니다. 원본 바이트는 렌더하는 이미지 element 의 미디어가 가집니다([Image Spec](/Specs/image/docunote-image-spec) §13). `referenceKey` 의 의미와 `.dnote` `media/` 디렉터리 구조는 [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) 영역.
 
 `ImageStyle.crop` 은 `src` Rect 부분영역 클립으로 렌더에 적용됩니다 — 계약 정본은 [Image Spec](/Specs/image/docunote-image-spec) §2.4·§5.1.
 
@@ -1078,7 +1078,7 @@ ReplaceOverlay (editor-spec §5.5) 가 다루는 element 의 EMU 좌표는 §8.5
 
 ## 9. 캐싱 정책 [계약]
 
-§9.1~§9.3 세 캐시의 전역 무효화 진입점은 `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipelineImpl.kt:invalidateAllCaches` 하나이며(§9.1 · §9.2 는 파이프라인이 보유한 **래스터 풀**의 것), §9.4 baseline 캐시는 LayoutEngine 소유라, 측정 풀의 캐시(§9.2)는 측정 스택 소유라 이 진입점을 공유하지 않습니다. 캐시 인스턴스는 매체 스택마다 각자의 `RenderingPipeline` 이 보유합니다.
+렌더 캐시를 비우는 공개 진입점은 없습니다 — 항목은 각 캐시가 정한 경로(상한 LRU, 비트맵 캐시는 같은 키 다른 원본의 교체도 — [Image Spec](/Specs/image/docunote-image-spec) §5.3)로만 바뀌고, 매체 파라미터(래스터 DPI · 폰트 자산 · 측정 정준 DPI) 변경은 캐시 무효화가 아니라 스택 재조립 사건입니다. Paint 풀(§9.1 · §9.2)의 캐시 수명은 풀 인스턴스(소유 스택 — 래스터 풀은 렌더 스택, 측정 풀은 측정 스택)의 수명이고, 비트맵 캐시(§9.3)는 편집 스택에서 앱 수명 단일 인스턴스, PDF · 썸네일 스택에서 호출마다 새 인스턴스입니다(수명 배치의 정본은 [Foundation Spec](/Specs/foundation/docunote-foundation-spec) §4.1). §9.4 baseline 캐시는 LayoutEngine 소유입니다. 렌더 파이프라인은 캐시를 보유하지 않습니다([ADR-0204](/Decisions/ADR-0204-렌더파이프라인전역캐시무효화진입점의폐지)).
 
 ### 9.1 Paint Pool [계약]
 
@@ -1128,7 +1128,7 @@ Stroke / Shape / Image 는 서식 조합의 카디널리티가 낮아 인스턴�
 
 **FontMetric 캐시**: `getFontMetrics(format)` 이 baseline 산출에 쓰이는 `Paint.FontMetrics` 를 캐시합니다. 키에 `fontSize` 가 추가로 들어가는 것은 metric 이 크기 의존이기 때문입니다.
 
-**무효화**: `clearCache()` 가 두 캐시를 함께 evict 합니다 (메모리 압박 / Document 교체 시). `cleanup()` 은 `clearCache()` + 통계 초기화이며 인스턴스 사용 종료 시 호출합니다. DPI 변경 경로는 §9.1 의 "스택 재구성" 을 따르므로 무효화 대상이 아닙니다. 두 캐시는 풀 인스턴스마다 있으므로 래스터 풀의 캐시는 렌더 파이프라인의 전역 무효화 진입점(§9 머리)이 비우고, **측정 풀의 캐시는 측정 스택(LayoutEngine 세대) 수명**과 같아 그 진입점을 공유하지 않습니다 — 측정 정준 DPI 상수 또는 폰트 자산 변경은 무효화가 아니라 스택 재구성 사건입니다.
+**수명**: 두 캐시를 비우는 공개 API 는 없습니다 — 항목은 각 LRU 상한으로만 밀려납니다. 두 캐시는 풀 인스턴스마다 있어 수명이 그 풀과 같습니다: 래스터 풀의 캐시는 렌더 스택, **측정 풀의 캐시는 측정 스택(LayoutEngine 세대)** 의 수명입니다. DPI 변경 경로는 §9.1 의 "스택 재구성" 을 따르고, 측정 정준 DPI 상수 또는 폰트 자산 변경도 무효화가 아니라 스택 재구성 사건입니다(§9 머리).
 
 `FontFamily` 의 정의는 [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) 영역입니다.
 
@@ -1136,34 +1136,13 @@ Stroke / Shape / Image 는 서식 조합의 카디널리티가 낮아 인스턴�
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache`
 
-`ImageElement.referenceKey` 로 디코딩된 Bitmap 을 캐시하는 `ImageBitmapCache` (무인자 생성자). `.dnote` `media/` 의 raw bytes 를 디코딩하는 비용을 element 그릴 때마다 반복 발생하지 않도록 합니다.
+`ImageElement.referenceKey` 로 디코딩된 Bitmap 을 캐시하는 `ImageBitmapCache` (무인자 생성자). element 미디어의 원본 바이트를 디코딩하는 비용을 element 그릴 때마다 반복 발생하지 않도록 합니다. 렌더러는 `get(element.media)` 로 비트맵을 얻고(§5.4), 실패하면 null 을 받습니다.
 
-**바이트 예산 LRU** (항목 수가 아니라 Bitmap 실제 바이트 크기 기준):
-
-| 항목 | 값 |
-|------|-----|
-| 최대 크기 | `MAX_CACHE_SIZE_BYTES` = 50MB (`app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:MAX_CACHE_SIZE_BYTES`) |
-| `sizeOf` | `bitmap.allocationByteCount` (`app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:sizeOf`) — 항목별 실 바이트, 고정 항목 수 아님 |
-| 키 | `referenceKey: String` |
-| 값 | `Bitmap` |
-
-**byte source 는 호출자 주입**: `get(referenceKey: String, byteSource: () -> ByteArray?)` 가 캐시 hit 시 즉시 반환, miss 시 `byteSource()` 를 호출해 얻은 raw bytes 를 디코딩·저장합니다. byte 공급의 추상은 Domain Layer 의 `ImageByteSourceResolver.resolveBytes` (`app/src/main/java/com/starpiece/docunote/domain/image/ImageByteSourceResolver.kt:ImageByteSourceResolver`) 이며, 구현은 Data Layer 의 `MediaBytesStore` 입니다 (DIP).
+**정본**: 공개 표면 · 바이트 예산 LRU(상한 50MB, 크기 기준 `allocationByteCount`) · `get` 알고리즘 · 원본 정체성 확인 · 항목이 밀려나고 교체되는 경로는 [Image Spec](/Specs/image/docunote-image-spec) §5.3 이 정본입니다. 이 절은 렌더 캐시로서의 자리만 적습니다.
 
 **디스크 cache**: 본 cache 는 메모리 LRU 만. 디스크 cache 는 .dnote `media/` 자체 (디스크 cache 별도 운용 안 함).
 
-**무효화**: `invalidate(referenceKey)` 가 개별 항목을, `clear()` 가 전체를 evict 합니다. 전역 무효화 트리거는 `RenderingPipelineImpl.invalidateAllCaches` (`app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipelineImpl.kt:invalidateAllCaches`) — `PaintPool.clearCache()` 와 함께 `ImageBitmapCache.clear()` 를 호출합니다 (§9.4 와 공유하는 무효화 진입점 아님, 매체 스택마다 각자의 `RenderingPipeline` 인스턴스가 소유).
-
-```kotlin
-class ImageBitmapCache {
-    fun get(referenceKey: String, byteSource: () -> ByteArray?): Bitmap?
-    fun invalidate(referenceKey: String)
-    fun clear()
-}
-
-interface ImageByteSourceResolver {
-    fun resolveBytes(referenceKey: String): ByteArray?
-}
-```
+**수명**: 비우는 공개 API 는 없습니다. 인스턴스 수명은 §9 머리가 적습니다.
 
 ### 9.4 Baseline 캐시 (LayoutEngine 위임) [계약]
 
@@ -1267,9 +1246,6 @@ interface RenderingPipeline {
         mediaContext: RenderMediaContext,
         skipElementIds: Set<ElementId> = emptySet()
     )
-
-    /** Paint pool / Typeface cache / Bitmap cache 전체 무효화. 래스터 DPI 또는 폰트 자산 변경 시 호출 (래스터 풀 한정 — §9 머리). */
-    fun invalidateAllCaches()
 }
 ```
 
@@ -1334,7 +1310,7 @@ interface ShapeRenderer {
 }
 
 interface ImageRenderer {
-    /** ImageElement 를 매체에 그린다. referenceKey 로 ImageBitmapCache 조회. */
+    /** ImageElement 를 매체에 그린다. element 의 미디어로 ImageBitmapCache 조회. */
     fun render(canvas: Canvas, element: ImageElement, mediaContext: RenderMediaContext)
 }
 
@@ -1761,7 +1737,6 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
 | `RenderingPipeline.renderPage(canvas, document, page, mediaContext)` | 매체 무관 단일 Page 렌더 진입점 (§3) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipeline.kt:renderPage` |
 | `RenderingPipeline.renderDocument(document, mediaContext, onPageBegin, onPageEnd)` | Document 전체 페이지 순회 렌더 (PDF Export 등) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipeline.kt:renderDocument` |
 | `RenderingPipeline.renderViewport(canvas, document, viewportPages, mediaContext, skipElementIds)` | 가시 영역 페이지만 렌더 (Screen 매체 최적화, §3.4) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipeline.kt:renderViewport` |
-| `RenderingPipeline.invalidateAllCaches()` | Paint pool / Typeface cache / Bitmap cache 전체 무효화 (§9) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipeline.kt:invalidateAllCaches` |
 | `PageRenderer.render(canvas, document, page, mediaContext, skipElementIds)` | 한 Page 의 합성 (Background → TextFlow → overlays, 내부 위임 인터페이스, §3.3) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/PageRenderer.kt:render` |
 | `TextRenderer.renderParagraph(...)` | Paragraph 의 visibleLines 구간 렌더 (§5.1) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/TextRenderer.kt:renderParagraph` |
 | `StrokeRenderer.render(canvas, element, mediaContext)` | StrokeElement 렌더 (§5.2) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/StrokeRenderer.kt:render` |
@@ -2054,6 +2029,8 @@ currentPage 는 **뷰포트 세로 중앙점을 포함하는 page** 로 정의�
 | [ADR-0172](/Decisions/ADR-0172-문서위아래밖포인터의연속좌표와선택핸들도달성) | 문서 위·아래 밖 포인터의 연속 좌표와 선택 핸들 도달성 | §11.9.2 "null 계약의 분리" 의 근거 — 연속 역변환 두 개는 문서 밖에서도 좌표를 내고, band 판정 역변환만 문서 밖 null 이다 |
 | [ADR-0173](/Decisions/ADR-0173-색상팔레트스포이드의효과없는문서색과팔레트창안카드) | 색상 팔레트 스포이드 — 효과 없는 문서 색 · 팔레트 창 안 세 번째 카드 · 페이지만 · 끌기와 돋보기 · 고른 뒤 격자 복귀 · 최근 색 기록 | §12.4 전체(효과 없는 문서 그림의 정의 · 캔버스 변환 호출 · 화면 매체 문맥 · 고를 영역 · null 조건)와 §3.4 의 화면 매체 `renderViewport` 소비자 둘, §12.1 의 provider 등록 파라미터, §11.9 소비자 매트릭스의 고를 영역 정변환, §19 "효과 없는 문서 그림" 용어의 근거 — 스포이드가 집는 색을 렌더 파이프라인이 그리는 문서로 정해, 형제 레이어의 화면 효과는 그림에 들지 않고 렌더 경로 안의 페이지 그림자 · 테두리는 든다 |
 | [ADR-0193](/Decisions/ADR-0193-IME조합구간표지의화면전용레이어와caret동형밑줄) | IME 조합 구간 표지의 화면 전용 레이어와 caret 동형 밑줄 | §1.4 의 위임 문구 · §6.1.1 content-anchored sub-Box 레이어 목록에 조합 구간 표지 레이어가 드는 근거, §12.1 의 `composingRange` Inbound 파라미터, §18.1 의 세 번째 소비자(같은 화면 엔진 · 같은 변환 함수), §12.4 · §19 "효과 없는 문서 그림" 의 화면 효과 목록 — 표지는 렌더 파이프라인 진입점을 거치지 않으므로 매체(PDF · 썸네일)에 나타나지 않는다 |
+| [ADR-0203](/Decisions/ADR-0203-이미지원본바이트의문서값운반과도달성회수) | 이미지 원본 바이트의 문서 값 운반과 도달성 회수 | §9.3 이미지 비트맵 캐시가 렌더하는 element 의 미디어로 조회하고 hit 를 원본 바이트 정체성(약한 참조)으로 판정하는 근거 — 렌더 스택에 바이트 출처를 주입하지 않는다 |
+| [ADR-0204](/Decisions/ADR-0204-렌더파이프라인전역캐시무효화진입점의폐지) | 렌더 파이프라인 전역 캐시 무효화 진입점의 폐지 | §9 머리 · §9.2 · §9.3 · §11.1 · §11.10 에 렌더 캐시를 비우는 공개 진입점이 없는 근거 — 매체 파라미터 변경은 스택 재조립으로 흡수되고, 캐시 항목은 각 캐시가 정한 경로(상한 LRU · 비트맵 캐시의 같은 키 다른 원본 교체)로만 바뀐다 |
 
 ---
 

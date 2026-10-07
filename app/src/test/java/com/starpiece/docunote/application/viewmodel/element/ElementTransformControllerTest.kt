@@ -41,6 +41,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.docunote.testImageMedia
 
 /**
  * [ElementTransformController] 라이프사이클 단위 테스트 (주로 Shape 인스턴스로 검증).
@@ -1135,7 +1136,7 @@ class ElementTransformControllerTest : BaseTest() {
             id = ElementId.generate(),
             bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
             zOrder = 0,
-            referenceKey = "media/img-fixture.png",
+            media = testImageMedia("media/img-fixture.png"),
             mimeType = "image/png",
             transform = ElementTransform.IDENTITY,
             style = ImageStyle.DEFAULT

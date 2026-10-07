@@ -1,7 +1,6 @@
 package com.starpiece.docunote.di
 
 import com.starpiece.docunote.domain.export.PdfExporter
-import com.starpiece.docunote.domain.image.ImageByteSourceResolver
 import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
 import com.starpiece.docunote.presentation.export.PdfExporterImpl
 import com.starpiece.docunote.presentation.export.PdfRenderingStackFactory
@@ -60,13 +59,12 @@ val presentationModule = module {
  *
  * 의존성:
  * - FontResolver: PaintPool 의존성, 앱 내장 폰트 + fallback chain
- * - ImageByteSourceResolver: ImageRendererImpl
- * 안 referenceKey → raw byte → Bitmap 디코딩 path 결선 (MediaBytesStore singleton)
+ *
+ * 이미지 원본 바이트는 내보내는 문서의 이미지 element 가 가지므로 주입하지 않는다.
  */
  single<PdfRenderingStackFactory> {
  PdfRenderingStackFactory(
  fontResolver = get(), // PaintPool 의존성
- byteSourceResolver = get<ImageByteSourceResolver>(), // MediaBytesStore singleton
  )
  }
 
@@ -116,13 +114,12 @@ val presentationModule = module {
  *
  * 의존성:
  * - FontResolver: PaintPool 의존성, 앱 내장 폰트 + fallback chain
- * - ImageByteSourceResolver: ImageRendererImpl
- * 안 referenceKey → raw byte → Bitmap 디코딩 path 결선 (MediaBytesStore singleton)
+ *
+ * 이미지 원본 바이트는 렌더하는 문서의 이미지 element 가 가지므로 주입하지 않는다.
  */
  single<ThumbnailRenderingStackFactory> {
  ThumbnailRenderingStackFactory(
  fontResolver = get(), // PaintPool 의존성
- byteSourceResolver = get<ImageByteSourceResolver>(), // MediaBytesStore singleton
  )
  }
 

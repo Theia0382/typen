@@ -50,6 +50,7 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import kotlin.math.abs
+import com.starpiece.docunote.testImageMedia
 
 /**
  * 선택 element body self-hit 의 owner-local 재해석 가드 — `resolveHit`/`resolveSelfBody` 를 실
@@ -383,7 +384,7 @@ class ResolveHitSelfBodyOwnerLocalTest : BaseTest() {
             id = ElementId.generate(),
             bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
             zOrder = 0,
-            referenceKey = "media/img-selfbody-ownerlocal-test.png",
+            media = testImageMedia("media/img-selfbody-ownerlocal-test.png"),
             mimeType = "image/png"
         )
 

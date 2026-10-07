@@ -34,7 +34,7 @@ import com.starpiece.docunote.presentation.rendering.RenderingPipeline
  * # 사용 예
  *
  * ```kotlin
- * val factory = PdfRenderingStackFactory(fontResolver, byteSourceResolver)
+ * val factory = PdfRenderingStackFactory(fontResolver)
  * val stack = factory.create(document)
  * // 진입점 — RenderMediaContext 로 매체 차이 표현. 렌더 대상은 항상 stack.document.
  * stack.pipeline.renderDocument(stack.document, mediaContext, onPageBegin, onPageEnd)

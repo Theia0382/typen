@@ -51,6 +51,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.docunote.testImageMedia
 
 /**
  * owner≠band element 이동 정합 통합 가드 — 실 [ViewportManagerImpl] resolver 를
@@ -567,7 +568,7 @@ class ElementDragAlignmentTest : BaseTest() {
             id = ElementId.generate(),
             bounds = RectEMU(1_000_000L, 600_000L, 3_000_000L, 1_100_000L),
             zOrder = 0,
-            referenceKey = "media/img.png",
+            media = testImageMedia("media/img.png"),
             mimeType = "image/png",
             style = ImageStyle(crop = ImageCrop(0f, 0.5f, 1f, 1f))
         )

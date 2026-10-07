@@ -29,7 +29,6 @@ import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
-import com.starpiece.docunote.domain.image.ImageByteSourceResolver
 import com.starpiece.docunote.domain.image.model.ImageCrop
 import com.starpiece.docunote.domain.image.model.ImageStyle
 import com.starpiece.docunote.domain.document.model.PageMargins
@@ -53,6 +52,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
 import java.io.File
+import com.starpiece.docunote.testImageMedia
 
 /**
  * [CanvasThumbnailGenerator] 단위 테스트
@@ -143,11 +143,8 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         // Robolectric 환경에서 실제 FontResolver 사용
         // (isIncludeAndroidResources = true 로 main assets 공유)
         val fontResolver = FontResolver(context.assets)
-        // byteSourceResolver 인자 명시 주입.
-        //   테스트 영역 안 placeholder fallback 영역 안 EMPTY resolver 정합.
         stackFactory = ThumbnailRenderingStackFactory(
             fontResolver = fontResolver,
-            byteSourceResolver = ImageByteSourceResolver.EMPTY,
         )
         generator = CanvasThumbnailGenerator(
             stackFactory = stackFactory,
@@ -357,7 +354,10 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
      * 손글씨 `16..32px` (203_200..406_400 EMU) / 도형 `40..56px` (508_000..711_200 EMU) /
      * 이미지 `64..80px` (812_800..1_016_000 EMU) — 전부 contentArea 좌변(113.3858px) 왼쪽.
      */
-    private fun fourModalityDocument(imageReferenceKey: String): Document {
+    private fun fourModalityDocument(
+        imageReferenceKey: String,
+        imageBytes: ByteArray = byteArrayOf(1, 2, 3, 4),
+    ): Document {
         val paragraph = Paragraph(
             id = ParagraphId.generate(),
             format = ParagraphFormat(),
@@ -392,7 +392,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
             id = ElementId("image-ctg-mod-1"),
             bounds = RectEMU(left = 812_800, top = 812_800, right = 1_016_000, bottom = 1_016_000),
             zOrder = 2,
-            referenceKey = imageReferenceKey,
+            media = testImageMedia(imageReferenceKey, imageBytes),
             mimeType = "image/png"
         )
         val page = PermanentPage(
@@ -404,29 +404,14 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         return Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
     }
 
-    /** [width]×[height] 실 PNG 바이트 (Robolectric native graphics 모드 — 실 Skia 인코딩). */
-    private fun realPngBytes(width: Int, height: Int): ByteArray {
+    /** [width]×[height] [color] 단색 실 PNG 바이트 (Robolectric native graphics 모드 — 실 Skia 인코딩). */
+    private fun realPngBytes(width: Int, height: Int, color: Int = Color.BLUE): ByteArray {
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        bitmap.eraseColor(Color.BLUE)
+        bitmap.eraseColor(color)
         val out = ByteArrayOutputStream()
         bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
         bitmap.recycle()
         return out.toByteArray()
-    }
-
-    /** 모든 referenceKey 에 동일 고정 byte 를 반환하는 resolver fixture. */
-    private fun fixedImageResolver(bytes: ByteArray): ImageByteSourceResolver =
-        object : ImageByteSourceResolver {
-            override fun resolveBytes(referenceKey: String): ByteArray? = bytes
-        }
-
-    /** [byteSourceResolver] 만 교체한 격리 [ThumbnailRenderingStackFactory]. */
-    private fun stackFactoryWithResolver(byteSourceResolver: ImageByteSourceResolver): ThumbnailRenderingStackFactory {
-        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        return ThumbnailRenderingStackFactory(
-            fontResolver = FontResolver(context.assets),
-            byteSourceResolver = byteSourceResolver,
-        )
     }
 
     /**
@@ -441,9 +426,8 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
     @Test
     fun CTG_MOD_1_fourModalities_dispatchWithinExpectedClips() {
         val referenceKey = "media/img-ctg-mod-1.png"
-        val factory = stackFactoryWithResolver(fixedImageResolver(realPngBytes(width = 40, height = 40)))
-        val document = fourModalityDocument(referenceKey)
-        val stack = factory.create(document)
+        val document = fourModalityDocument(referenceKey, realPngBytes(width = 40, height = 40))
+        val stack = stackFactory.create(document)
 
         val textCalls = mutableListOf<RectF>() // (x, x, y, y) 형태로 point 를 RectF 에 재사용
         val pathBoundsList = mutableListOf<RectF>()
@@ -467,7 +451,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
             bitmapDstRects += RectF(thirdArg<RectF>())
         }
 
-        val generatorUnderTest = CanvasThumbnailGenerator(stackFactory = factory, dispatcher = Dispatchers.Unconfined)
+        val generatorUnderTest = CanvasThumbnailGenerator(stackFactory = stackFactory, dispatcher = Dispatchers.Unconfined)
         generatorUnderTest.renderToCanvas(canvas, stack.document, stack)
 
         fun assertWithinClip(rect: RectF, label: String, clip: RectF) {
@@ -540,14 +524,13 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
     @Test
     fun CTG_CROP_1_croppedImage_srcAndDstMatchLiterals() {
         val referenceKey = "media/img-ctg-crop-1.png"
-        val factory = stackFactoryWithResolver(fixedImageResolver(realPngBytes(width = 200, height = 100)))
 
         val imageElement = ImageElement(
             id = ElementId("image-ctg-crop-1"),
             // 12,700 의 배수 EMU — 72dpi 환산 시 정수 px (200,200)~(300,350).
             bounds = RectEMU(left = 2_540_000, top = 2_540_000, right = 3_810_000, bottom = 4_445_000),
             zOrder = 0,
-            referenceKey = referenceKey,
+            media = testImageMedia(referenceKey, realPngBytes(width = 200, height = 100)),
             mimeType = "image/png",
             style = ImageStyle(crop = ImageCrop(left = 0.25f, top = 0.25f, right = 0.75f, bottom = 0.75f))
         )
@@ -558,7 +541,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
             flow = TextFlow(paragraphs = emptyList())
         )
         val document = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
-        val stack = factory.create(document)
+        val stack = stackFactory.create(document)
 
         val srcRects = mutableListOf<Rect?>()
         val dstRects = mutableListOf<RectF>()
@@ -570,7 +553,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
             dstRects += RectF(thirdArg<RectF>())
         }
 
-        val generatorUnderTest = CanvasThumbnailGenerator(stackFactory = factory, dispatcher = Dispatchers.Unconfined)
+        val generatorUnderTest = CanvasThumbnailGenerator(stackFactory = stackFactory, dispatcher = Dispatchers.Unconfined)
         generatorUnderTest.renderToCanvas(canvas, stack.document, stack)
 
         assertThat(srcRects).hasSize(1)
@@ -1026,6 +1009,54 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
 
         assertWithMessage("여백 element 채움 표본").that(samplePixel).isEqualTo(Color.RED)
         assertWithMessage("빈 contentArea 대조 표본").that(blankPixel).isEqualTo(Color.WHITE)
+    }
+
+    /**
+     * G5 (저장 뒤 썸네일): 이미지 바이트가 문서 값에만 있는 문서를 썸네일 스택으로 렌더하면 그 이미지가 실제 픽셀로
+     * 그려진다 — 대체 표시가 아니다.
+     *
+     * 저장 직후의 썸네일 생성은 편집 화면을 떠난 뒤 앱 수명 스코프에서 그 문서 값으로 렌더한다. 바이트를 문서 밖
+     * 저장소에서 찾던 구조에서는 그 저장소를 비운 뒤의 렌더가 이미지 자리를 대체 표시로 그렸다(빈칸 썸네일). 이
+     * 가드는 썸네일 스택이 렌더하는 문서의 이미지 element 에서 바이트를 읽는다는 것을 픽셀로 본다.
+     *
+     * fixture: CTG-VIS-1 과 같은 여백 사각형 자리(page-local EMU 300_000~1_200_000)에 40×40 빨강 단색 PNG 이미지.
+     * 표본 좌표는 CTG-VIS-1 의 표면 환산 리터럴을 그대로 쓴다.
+     */
+    @Test
+    fun CTG_G5_imageBytesOnlyInDocument_renderAsRealPixels() {
+        val image = ImageElement(
+            id = ElementId("image-ctg-g5"),
+            bounds = RectEMU(left = 300_000, top = 300_000, right = 1_200_000, bottom = 1_200_000),
+            zOrder = 0,
+            media = testImageMedia("media/img-ctg-g5.png", realPngBytes(width = 40, height = 40, color = Color.RED)),
+            mimeType = "image/png"
+        )
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = listOf(image),
+            flow = TextFlow(paragraphs = emptyList())
+        )
+        val document = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
+        val stack = stackFactory.create(document)
+
+        val bitmap = Bitmap.createBitmap(400, 560, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val imageCenterPageLocalPx = 59.0551f
+        val sampleSurfaceX = (imageCenterPageLocalPx * 0.665170f + 2.0202f).toInt()
+        val sampleSurfaceY = (imageCenterPageLocalPx * 0.665170f).toInt()
+        val blankSurfaceX = (150f * 0.665170f + 2.0202f).toInt()
+        val blankSurfaceY = (300f * 0.665170f).toInt()
+
+        fitGenerator.renderToCanvas(canvas, stack.document, stack)
+
+        val samplePixel = bitmap.getPixel(sampleSurfaceX, sampleSurfaceY)
+        val blankPixel = bitmap.getPixel(blankSurfaceX, blankSurfaceY)
+        bitmap.recycle()
+
+        // 대조 표본을 먼저 단언한다 — 이미지 표본이 실패하는 실행에서도 대조 표본의 통과가 함께 기록된다.
+        assertWithMessage("이미지 밖 대조 표본").that(blankPixel).isEqualTo(Color.WHITE)
+        assertWithMessage("문서 값의 이미지 바이트가 그려진 표본").that(samplePixel).isEqualTo(Color.RED)
     }
 
     /**

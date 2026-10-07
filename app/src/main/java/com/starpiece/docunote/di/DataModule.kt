@@ -3,7 +3,6 @@ package com.starpiece.docunote.di
 import androidx.datastore.core.DataStore
 import com.starpiece.docunote.data.file.FileManager
 import com.starpiece.docunote.data.file.LocalFileManager
-import com.starpiece.docunote.data.image.MediaBytesStore
 import com.starpiece.docunote.data.library.LocalLibraryRepository
 import com.starpiece.docunote.data.library.MarkerFileSaveFailureStore
 import com.starpiece.docunote.data.library.SidecarRecoverySnapshotStore
@@ -17,8 +16,6 @@ import com.starpiece.docunote.data.repository.LocalDocumentRepository
 import com.starpiece.docunote.data.serializer.DocumentSerializer
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
-import com.starpiece.docunote.domain.image.ImageByteSink
-import com.starpiece.docunote.domain.image.ImageByteSourceResolver
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGenerator
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGeneratorImpl
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
@@ -114,49 +111,6 @@ val dataModule = module {
  single<FileManager> { get<LocalFileManager>() }
 
  /**
- * MediaBytesStore Singleton.
- *
- * # 책임
- *
- * `referenceKey: String` (`.dnote` 형식 Spec §6.6.4) → raw byte payload (PNG / JPEG / WebP) 의
- * process-level 단일 store.
- *
- * # wire site
- *
- * - [com.starpiece.docunote.application.viewmodel.ImageViewModel.prepareImagePlacement] — SAF
- * Content URI 의 byte 를 본 store 에 등록 (저장 시 직렬화 영역에서 lookup). 확정 없이 끝난 배치의
- * 등록은 [ImageByteSink.discardBytes] 로 철회.
- * - [DnoteDocumentSerializer] — serialize 시 [ImageByteSourceResolver.resolveBytes] 로
- * lookup, deserialize 시 [ImageByteSink.storeBytes] 로 등록.
- * - [com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl] — 렌더링 시점
- * [com.starpiece.docunote.presentation.image.cache.ImageBitmapCache.get] 의 byteSource
- * lambda 안에서 [ImageByteSourceResolver.resolveBytes] 호출.
- *
- * # singleton 보장
- *
- * 모든 wire site 가 동일 인스턴스를 참조해야 referenceKey → byte 매핑이 일관 보존됩니다.
- */
- single { MediaBytesStore() }
-
- /**
- * [ImageByteSourceResolver] alias (DIP — Domain interface 의존자용).
- *
- * 동일 [MediaBytesStore] singleton 인스턴스를 [ImageByteSourceResolver] interface 로
- * 노출 — read-only 의존자 (DnoteDocumentSerializer.serialize / ImageRenderer 의 byteSource
- * lambda) 가 본 alias 로 의존.
- */
- single<ImageByteSourceResolver> { get<MediaBytesStore>() }
-
- /**
- * [ImageByteSink] alias (DIP — Domain interface 의존자용).
- *
- * 동일 [MediaBytesStore] singleton 인스턴스를 [ImageByteSink] interface 로 노출 —
- * write 의존자 (DnoteDocumentSerializer.deserialize / ImageViewModel.prepareImagePlacement) 가 본
- * alias 로 의존.
- */
- single<ImageByteSink> { get<MediaBytesStore>() }
-
- /**
  * DnoteDocumentSerializer 구체 타입 (Singleton).
  *
  * [SidecarRecoverySnapshotStore] 가 복구 스냅샷 payload 기록/읽기(`serialize` /
@@ -164,18 +118,10 @@ val dataModule = module {
  * `DocumentSerializer` 표면에 없는 구체 전용 API 입니다. SRP 위반 최소 — 그 저장소는
  * 본질적으로 .dnote 컨테이너 전용 책임이므로 수용 가능.
  *
- * # Image byte wiring
- *
- * Image byte 영역 (resolver / sink) 을 [MediaBytesStore] singleton 으로 wire — `.dnote`
- * serialize 시 [ImageByteSourceResolver.resolveBytes] 로 byte lookup, deserialize 시
- * [ImageByteSink.storeBytes] 로 byte 등록.
+ * 이미지 원본 바이트는 문서의 이미지 element 가 가지므로 직렬화기는 바이트 출처를 주입받지 않는다 —
+ * 저장은 그 문서 값에서 바이트를 읽고, 로드는 컨테이너의 media 항목 바이트를 element 에 붙인다.
  */
- single {
- DnoteDocumentSerializer(
- imageByteSourceResolver = get<ImageByteSourceResolver>(),
- imageByteSink = get<ImageByteSink>()
- )
- }
+ single { DnoteDocumentSerializer() }
 
  /**
  * DocumentSerializer alias (동일 [DnoteDocumentSerializer] 인스턴스).

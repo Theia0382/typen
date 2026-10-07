@@ -20,7 +20,6 @@ import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
-import com.starpiece.docunote.domain.image.ImageByteSourceResolver
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
@@ -29,6 +28,7 @@ import com.starpiece.docunote.domain.shape.model.ShapeType
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import com.starpiece.docunote.testImageMedia
 
 /**
  * `.dnote` reader 의 겹침 층 로드 정규화(`normalizedStacking`) 가드.
@@ -41,12 +41,7 @@ import java.io.ByteArrayOutputStream
 class DnoteStackNormalizationGuardTest {
 
     private val referenceKey = "media/img-normalization-guard.png"
-    private val mediaBytes = mapOf(referenceKey to ByteArray(100) { 0xFF.toByte() })
-    private val serializer = DnoteDocumentSerializer(
-        imageByteSourceResolver = object : ImageByteSourceResolver {
-            override fun resolveBytes(referenceKey: String): ByteArray? = mediaBytes[referenceKey]
-        }
-    )
+    private val serializer = DnoteDocumentSerializer()
 
     private val sampleBounds = RectEMU(left = 0, top = 0, right = 100_000, bottom = 100_000)
 
@@ -54,7 +49,7 @@ class DnoteStackNormalizationGuardTest {
         id = ElementId(idHint),
         bounds = sampleBounds,
         zOrder = zOrder,
-        referenceKey = referenceKey,
+        media = testImageMedia(referenceKey),
         mimeType = "image/png"
     )
 

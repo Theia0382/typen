@@ -6,7 +6,6 @@ import com.starpiece.docunote.application.library.ViewportAnchorController
 import com.starpiece.docunote.application.preferences.RecentColorController
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
-import com.starpiece.docunote.domain.image.ImageByteSourceResolver
 import com.starpiece.docunote.domain.image.ImageEngine
 import com.starpiece.docunote.domain.image.ImageEngineImpl
 import com.starpiece.docunote.domain.layout.DpiConstants
@@ -29,7 +28,7 @@ import com.starpiece.docunote.presentation.layout.FontResolver
 import com.starpiece.docunote.presentation.layout.PaintPool
 import com.starpiece.docunote.presentation.logging.AndroidLogger
 // - [RenderingPipeline] = 매체 무관 단일 진입점 (interface)
-// - [RenderingPipelineImpl] = 표준 구현체 (4 진입점 위임)
+// - [RenderingPipelineImpl] = 표준 구현체 (3 진입점 위임)
 // - [DefaultPageRenderer] = [PageRenderer] 표준 구현 (한 [Page] 의 합성 결정론)
 // - [TextRendererImpl] = paragraph 단위 sub-renderer 표준 구현
 // - [BackgroundRendererImpl] = Plain 흰색 fallback
@@ -309,9 +308,12 @@ val viewModelModule = module {
  /**
  * ImageBitmapCache Singleton
  *
- * Base64 -> Bitmap 디코딩 + LRU 캐시입니다.
- * 모든 ImageRenderer가 동일한 캐시 인스턴스를 공유합니다.
- * Document 변경 시에도 캐시된 Bitmap을 재활용할 수 있습니다.
+ * 이미지 미디어의 인코딩 바이트(PNG / JPEG / WebP) -> Bitmap 디코딩 + LRU 캐시입니다.
+ * 편집 스택의 이미지 렌더러가 이 앱 수명 인스턴스 하나를 공유합니다 — 비우는 경로는 없고 항목은 50MB 상한
+ * LRU 로 밀려나거나 같은 참조 키를 다른 원본 바이트로 다시 디코딩할 때 교체될 뿐입니다. PDF · 썸네일 격리
+ * 스택은 호출마다 새 캐시를 만들어 이 인스턴스를 쓰지 않습니다.
+ * 캐시된 Bitmap 은 같은 원본 바이트 인스턴스를 다시 그릴 때만 재사용됩니다 — 다른 문서를 열면 새 미디어 값이라
+ * 다시 디코딩합니다.
  */
  single {
  ImageBitmapCache()
@@ -324,17 +326,14 @@ val viewModelModule = module {
  * RenderingPipeline에서 완성된 이미지 렌더링에 사용됩니다.
  * 패턴 참조: ShapeRenderer Factory
  *
- * # Image byte source wire
- *
- * [ImageByteSourceResolver] singleton (= [MediaBytesStore]) 을 주입하여 [ImageRenderer]
- * 안 [ImageBitmapCache.get] byteSource lambda 가 referenceKey → raw byte → Bitmap 디코딩
- * path 를 결선합니다.
+ * 이미지 원본 바이트는 렌더하는 이미지 element 가 가진다([ImageBitmapCache.get] 이 element 의 미디어를
+ * 받아 디코딩한다) — 바이트 출처를 주입하지 않는다.
  *
  * @param imageBitmapCache ImageBitmapCache 인스턴스
  * @param dpi DPI 값
  */
  factory { (imageBitmapCache: ImageBitmapCache, dpi: Float) ->
- ImageRendererImpl(imageBitmapCache, dpi, get<ImageByteSourceResolver>())
+ ImageRendererImpl(imageBitmapCache, dpi)
  }
 
  /**
@@ -390,21 +389,16 @@ val viewModelModule = module {
  * 순회 (PDF Export 등)
  * - `renderViewport(canvas, document, viewportPages, mediaContext)` — 가시 페이지만
  * (Screen / Thumbnail 등)
- * - `invalidateAllCaches()` — [PaintPool] + [ImageBitmapCache] 캐시 무효화
  *
  * # 의존성
  *
  * - [PageRenderer] — 한 [com.starpiece.docunote.domain.document.model.Page] 의 합성
  * 결정론 ([DefaultPageRenderer]).
- * - [PaintPool] — Typeface LRU + FontMetric LRU 캐시 (nullable, 격리 스택은 null).
- * - [ImageBitmapCache] — Bitmap LRU 캐시 (nullable, 격리 스택은 null).
  *
  * @param pageRenderer [PageRenderer] 인스턴스
- * @param paintPool [PaintPool] 인스턴스 (nullable)
- * @param imageBitmapCache [ImageBitmapCache] 인스턴스 (nullable)
  */
- factory<RenderingPipeline> { (pageRenderer: PageRenderer, paintPool: PaintPool?, imageBitmapCache: ImageBitmapCache?) ->
- RenderingPipelineImpl(pageRenderer, paintPool, imageBitmapCache)
+ factory<RenderingPipeline> { (pageRenderer: PageRenderer) ->
+ RenderingPipelineImpl(pageRenderer)
  }
 
  // ========================================
@@ -521,9 +515,8 @@ val viewModelModule = module {
  )
  }
 
- // RenderingPipeline (매체 무관 단일 진입점 — 4 메서드)
- // rasterPaintPool + imageBitmapCache 캐시 참조 주입 → invalidateAllCaches 실제 동작.
- val renderingPipeline: RenderingPipeline = get { parametersOf(pageRenderer, rasterPaintPool, imageBitmapCache) }
+ // RenderingPipeline (매체 무관 단일 진입점 — 3 메서드)
+ val renderingPipeline: RenderingPipeline = get { parametersOf(pageRenderer) }
 
  // ViewportManagerImpl (ViewportCalculator + InputCoordinateResolver ISP 분리)
  // 단일 인스턴스가 두 interface 를 구현. EditorCanvas 는 ViewportCalculator 에만,
@@ -634,18 +627,15 @@ val viewModelModule = module {
  )
  }
 
- // ImageViewModel — (ImageEngine, EditorViewModel, ContentResolver, dpi, ImageByteSink) 의존.
- // — ImageByteSink singleton 주입으로
- // SAF Content URI 의 raw byte 를 [com.starpiece.docunote.data.image.MediaBytesStore]
- // 에 등록하여 .dnote 저장 시 ZIP `media/` entry 영속화 path 결선.
+ // ImageViewModel — (ImageEngine, EditorViewModel, ContentResolver, dpi) 의존.
+ // SAF Content URI 에서 읽은 원본 바이트는 대기 이미지 · 삽입 element 의 미디어로 문서에 실린다.
  viewModel { (editorViewModel: EditorViewModel, dpi: Float) ->
  val context = androidContext()
  com.starpiece.docunote.application.viewmodel.ImageViewModel(
  imageEngine = get(),
  editorViewModel = editorViewModel,
  contentResolver = context.contentResolver,
- dpi = dpi,
- imageByteSink = get<com.starpiece.docunote.domain.image.ImageByteSink>()
+ dpi = dpi
  )
  }
 

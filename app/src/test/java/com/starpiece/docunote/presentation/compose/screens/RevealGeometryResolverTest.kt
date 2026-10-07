@@ -42,6 +42,7 @@ import com.starpiece.docunote.domain.shape.model.ShapeType
 import com.starpiece.docunote.presentation.compose.screens.layers.RevealBandShape
 import com.starpiece.docunote.presentation.compose.screens.layers.RevealHighlightBand
 import org.junit.Test
+import com.starpiece.docunote.testImageMedia
 
 /**
  * 단위 테스트 — [resolveRevealGeometry].
@@ -124,7 +125,7 @@ class RevealGeometryResolverTest {
             id = ElementId.generate(),
             bounds = bounds,
             zOrder = 0,
-            referenceKey = "media/img-test.png",
+            media = testImageMedia("media/img-test.png"),
             mimeType = "image/png",
             transform = transform
         )

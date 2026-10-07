@@ -8,7 +8,6 @@ import android.graphics.Rect
 import android.graphics.RectF
 import com.starpiece.docunote.application.viewmodel.element.ImageCropGeometry
 import com.starpiece.docunote.domain.document.model.ImageElement
-import com.starpiece.docunote.domain.image.ImageByteSourceResolver
 import com.starpiece.docunote.domain.image.model.ImageCrop
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.model.HandlePosition
@@ -55,19 +54,7 @@ import kotlin.math.roundToInt
  */
 class ImageRendererImpl(
     private val imageBitmapCache: ImageBitmapCache,
-    private val dpi: Float,
-    /**
-     * Image byte 조회기.
-     *
-     * [renderImageElement] 안 [ImageBitmapCache.get] 의 `byteSource` lambda 가 본 resolver 의
-     * [ImageByteSourceResolver.resolveBytes] 를 호출하여 referenceKey → raw byte → Bitmap 디코딩
-     * path 를 결선합니다 (DIP 정합 — Domain interface 의존).
-     *
-     * default 는 [ImageByteSourceResolver.EMPTY] — 호환 fallback (placeholder 만 표시) 영역.
-     * 정상 wire 시점에는 [com.starpiece.docunote.data.image.MediaBytesStore] singleton 인스턴스가
-     * DI 로 주입됩니다.
-     */
-    private val imageByteSourceResolver: ImageByteSourceResolver = ImageByteSourceResolver.EMPTY
+    private val dpi: Float
 ) : ImageRenderer {
 
     /**
@@ -317,26 +304,19 @@ class ImageRendererImpl(
      * @param element 렌더링할 ImageElement
      */
     /**
-     * bitmap 해석 단일 지점(SSoT) — [element] 의 `referenceKey` 로 [imageBitmapCache] 를 조회하고,
-     * cache miss 시에만 byteSource lambda 가 [imageByteSourceResolver] 로 raw byte 를 lookup 한다
-     * (cache hit 시 resolver 0회 호출). byte null 이면 cache 도 null → placeholder fallback.
+     * bitmap 해석 단일 지점(SSoT) — [element] 의 미디어([ImageElement.media])로 [imageBitmapCache] 를
+     * 조회한다. cache miss 시에만 그 미디어의 원본 바이트를 디코딩한다. 디코딩에 실패하면 null →
+     * placeholder fallback.
      *
      * committed 렌더([renderImageElement])와 crop 편집 프리뷰([renderCropPreview])가 동일 캐시를
      * 공유해 중복 디코딩 0 을 보장하며, bitmap 해석 idiom 이 한 곳에만 존재하도록 한다(DRY/SSoT).
      */
     private fun resolveBitmap(element: ImageElement): Bitmap? =
-        imageBitmapCache.get(element.referenceKey) {
-            imageByteSourceResolver.resolveBytes(element.referenceKey)
-        }
+        imageBitmapCache.get(element.media)
 
     private fun renderImageElement(canvas: Canvas, element: ImageElement) {
-        // [ImageElement] 의 `referenceKey` (`.dnote` 형식 Spec §6.6.4 의 `media/img-{uuid}.{ext}`)
-        //   를 [imageBitmapCache] 에 query — cache miss 시 byteSource lambda 가
-        //   [imageByteSourceResolver] 를 통해 raw byte 를 lookup. byte null 시 placeholder
-        //   fallback (호환 영역).
-        //
-        //   DIP 정합 — Domain Layer 의 [ImageByteSourceResolver] interface 만 의존 (구현체
-        //   [com.starpiece.docunote.data.image.MediaBytesStore] 는 Data Layer SSoT singleton).
+        // [ImageElement] 가 가진 미디어(참조 키 + 원본 바이트)를 [imageBitmapCache] 에 query — cache miss
+        //   시 그 바이트를 디코딩한다. 디코딩 실패 시 placeholder fallback.
 
         // EMU → Pixel 좌표 변환은 RectEMU 와 호환 (필드명 변경 없음).
         //   emuToPixel(Long) 시그니처와 RectEMU(Long) 동형 호출.

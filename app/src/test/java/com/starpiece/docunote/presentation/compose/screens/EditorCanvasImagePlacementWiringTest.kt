@@ -43,6 +43,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.docunote.testImageMedia
 
 /**
  * 편집 캔버스의 이미지 배치 모드 결선 — 실 [EditorCanvas] 호스팅.
@@ -113,7 +114,7 @@ class EditorCanvasImagePlacementWiringTest : BaseTest() {
                 id = ElementId.generate(),
                 bounds = RectEMU(914_400L, 914_400L, 1_828_800L, 1_828_800L),
                 zOrder = StackingTier.GRAPHICS.zOrder,
-                referenceKey = "media/img-pending.png",
+                media = testImageMedia("media/img-pending.png"),
                 mimeType = "image/png"
             )
         )
@@ -173,7 +174,7 @@ class EditorCanvasImagePlacementWiringTest : BaseTest() {
         }
 
     private fun pendingImage() = PendingImagePlacement(
-        referenceKey = "media/img-pending.png",
+        media = testImageMedia("media/img-pending.png"),
         mimeType = "image/png",
         natural = RectEMU(0L, 0L, 914_400L, 914_400L)
     )

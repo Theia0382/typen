@@ -1,7 +1,6 @@
 package com.starpiece.docunote.presentation.export
 
 import com.starpiece.docunote.domain.document.model.Document
-import com.starpiece.docunote.domain.image.ImageByteSourceResolver
 import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
@@ -39,7 +38,7 @@ import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
  * 본 팩토리는 [RenderingPipeline] interface 를 직접 생성합니다:
  *
  * - [RenderingPipelineImpl] = [RenderingPipeline] 의 표준 구현 ([renderPage] / [renderDocument]
- *   / [renderViewport] / [invalidateAllCaches] 4 진입점).
+ *   / [renderViewport] 3 진입점).
  * - [DefaultPageRenderer] = [PageRenderer] 의 표준 구현 — 한 [Page] 의 합성 (Background →
  *   TextFlow → overlays) 결정론.
  * - 5 sub-renderer:
@@ -120,7 +119,7 @@ import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
  * # 사용 예
  *
  * ```kotlin
- * val factory = PdfRenderingStackFactory(fontResolver, byteSourceResolver)
+ * val factory = PdfRenderingStackFactory(fontResolver)
  * val stack = factory.create(document)
  * // 진입점 — RenderMediaContext 로 매체 차이 표현, page-local 좌표 정렬 호출자 책임.
  * // 렌더 대상은 항상 stack.document (create 내부에서 이미 재-layout 됐다).
@@ -132,10 +131,9 @@ import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
  * [DpiConstants.dpiToDensity] SSoT 를 사용합니다.
  *
  * @property fontResolver [FontResolver] ([PaintPool] 의존성, 앱 내장 폰트 + fallback chain)
- * @property byteSourceResolver [ImageByteSourceResolver] —
- *   [ImageRendererImpl] 안 [ImageBitmapCache.get] 의 `byteSource` lambda 가 referenceKey → raw byte
- *   → Bitmap 디코딩 path 를 결선합니다. Editor scope 안 wire 된 [com.starpiece.docunote.data.image.MediaBytesStore]
- *   singleton 인스턴스를 PDF 격리 스택 안에서 공유합니다.
+ *
+ * 이미지 원본 바이트는 내보내는 문서의 이미지 element 가 가진다 — [ImageRendererImpl] 이 element 의 미디어를
+ * 호출마다 새로 만드는 [ImageBitmapCache] 로 디코딩한다.
  *
  * @see PdfRenderingStack
  * @see PdfExporterImpl
@@ -143,7 +141,6 @@ import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
  */
 class PdfRenderingStackFactory(
     private val fontResolver: FontResolver,
-    private val byteSourceResolver: ImageByteSourceResolver,
 ) {
 
     companion object {
@@ -190,11 +187,9 @@ class PdfRenderingStackFactory(
         )
 
         // 5 sub-renderer 인스턴스 (interface 정합)
-        // byteSourceResolver 인자를 명시 주입한다 (DI MediaBytesStore singleton).
-        //   3-인자 호출 path 안 referenceKey → raw byte → Bitmap 디코딩을 결선한다.
         val handwritingRenderer = HandwritingRenderer(targetDPI)
         val shapeRenderer = ShapeRendererImpl(targetDPI)
-        val imageRenderer = ImageRendererImpl(ImageBitmapCache(), targetDPI, byteSourceResolver)
+        val imageRenderer = ImageRendererImpl(ImageBitmapCache(), targetDPI)
         val backgroundRenderer = BackgroundRendererImpl()
 
         // PageRenderer 표준 구현 — 한 Page 의 합성 (Background → TextFlow → overlays).

@@ -52,6 +52,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import com.starpiece.docunote.testing.testImageMedia
 
 /**
  * 놓은 뒤(release/crop 커밋)에도 조작 layer 게이트가 유지되지 않고 합성 순서(committed 문서) 로
@@ -171,7 +172,7 @@ class EditorCanvasReleaseGateInstrumentedTest {
             id = ElementId.generate(),
             bounds = RectEMU(left = 800_000L, top = 800_000L, right = 1_000_000L, bottom = 1_100_000L),
             zOrder = 0,
-            referenceKey = "media/test-image.png",
+            media = testImageMedia("media/test-image.png"),
             mimeType = "image/png"
         )
         editorViewModel.dispatch(
@@ -475,10 +476,6 @@ private class RecordingRenderingPipeline : RenderingPipeline {
     ) {
         drawCount++
         lastSkip = skipElementIds
-    }
-
-    override fun invalidateAllCaches() {
-        // 캐시를 보유하지 않는다.
     }
 }
 

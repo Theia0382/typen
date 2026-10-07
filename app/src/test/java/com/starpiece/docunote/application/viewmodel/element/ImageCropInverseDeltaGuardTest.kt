@@ -30,6 +30,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.docunote.testImageMedia
 
 /**
  * crop delta 역변환 재발방지 가드 (AC3 / AC4) — resize 후 crop(scale≠1) 및 rotate 후 crop(θ≠0)
@@ -208,7 +209,7 @@ class ImageCropInverseDeltaGuardTest : BaseTest() {
         id = ElementId.generate(),
         bounds = RectEMU(200, 200, 600, 600),
         zOrder = 0,
-        referenceKey = "media/img-scaled.png",
+        media = testImageMedia("media/img-scaled.png"),
         mimeType = "image/png",
         transform = ElementTransform(scaleX = scale, scaleY = scale),
         style = ImageStyle(crop = ImageCrop(0.2f, 0.2f, 0.6f, 0.6f))
@@ -218,7 +219,7 @@ class ImageCropInverseDeltaGuardTest : BaseTest() {
         id = ElementId.generate(),
         bounds = RectEMU(200, 200, 600, 600),
         zOrder = 0,
-        referenceKey = "media/img-rot.png",
+        media = testImageMedia("media/img-rot.png"),
         mimeType = "image/png",
         transform = ElementTransform(rotation = rotationDeg),
         style = ImageStyle(crop = ImageCrop(0.2f, 0.2f, 0.6f, 0.6f))
@@ -228,7 +229,7 @@ class ImageCropInverseDeltaGuardTest : BaseTest() {
         id = ElementId.generate(),
         bounds = RectEMU(200, 200, 600, 600),
         zOrder = 0,
-        referenceKey = "media/img-scaled-rot.png",
+        media = testImageMedia("media/img-scaled-rot.png"),
         mimeType = "image/png",
         transform = ElementTransform(rotation = rotationDeg, scaleX = scale, scaleY = scale),
         style = ImageStyle(crop = ImageCrop(0.2f, 0.2f, 0.6f, 0.6f))

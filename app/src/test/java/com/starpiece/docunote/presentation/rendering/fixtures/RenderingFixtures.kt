@@ -45,6 +45,7 @@ import com.starpiece.docunote.presentation.rendering.ResolvedHandleChrome
 import com.starpiece.docunote.presentation.rendering.ShapeRenderer
 import com.starpiece.docunote.presentation.rendering.StrokeRenderer
 import com.starpiece.docunote.presentation.rendering.TextRenderer
+import com.starpiece.docunote.testImageMedia
 
 /**
  * RenderingFixtures.
@@ -312,7 +313,7 @@ object RenderingFixtures {
         id = ElementId.generate(),
         bounds = bounds,
         zOrder = zOrder,
-        referenceKey = "media/img-${ElementId.generate().raw}.png",
+        media = testImageMedia("media/img-${ElementId.generate().raw}.png"),
         mimeType = "image/png"
     )
 
@@ -519,7 +520,7 @@ object RenderingFixtures {
     }
 
     /**
-     * Spy [RenderingPipeline] — 4 진입점 각각 호출 카운트 보존.
+     * Spy [RenderingPipeline] — 3 진입점 각각 호출 카운트 보존.
      */
     class MockRenderingPipeline : RenderingPipeline {
         var renderPageCallCount: Int = 0
@@ -527,8 +528,6 @@ object RenderingFixtures {
         var renderDocumentCallCount: Int = 0
             private set
         var renderViewportCallCount: Int = 0
-            private set
-        var invalidateAllCachesCallCount: Int = 0
             private set
 
         override fun renderPage(
@@ -564,15 +563,10 @@ object RenderingFixtures {
             renderViewportCallCount++
         }
 
-        override fun invalidateAllCaches() {
-            invalidateAllCachesCallCount++
-        }
-
         fun reset() {
             renderPageCallCount = 0
             renderDocumentCallCount = 0
             renderViewportCallCount = 0
-            invalidateAllCachesCallCount = 0
         }
     }
 

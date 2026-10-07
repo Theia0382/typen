@@ -12,6 +12,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.starpiece.docunote.testImageMedia
 
 /**
  * [EditorCommand] sealed interface 의 자식 구성 / data class equality / exhaustive when
@@ -183,7 +184,7 @@ class EditorCommandTest {
         id = elementId,
         bounds = RectEMU(left = 0, top = 0, right = 100, bottom = 100),
         zOrder = 0,
-        referenceKey = "media/test.png",
+        media = testImageMedia("media/test.png"),
         mimeType = "image/png"
     )
 

@@ -33,8 +33,10 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.docunote.testImageMedia
 
 /**
  * [ImageViewModel] dispatch 정합 단위 테스트 — delete + transform + style path.
@@ -338,6 +340,7 @@ class ImageViewModelTest : BaseTest() {
  check(result is ImageElement) { "expected ImageElement but got ${result::class.simpleName}" }
  assertEquals(image.id, result.id)
  assertEquals(image.referenceKey, result.referenceKey)
+ assertSame(image.media, result.media)
  assertEquals(image.mimeType, result.mimeType)
  assertEquals(image.style, result.style)
  assertEquals(RectEMU(0, 0, 1100, 1100), result.bounds)
@@ -682,7 +685,7 @@ class ImageViewModelTest : BaseTest() {
  * 완성 [ImageElement] 의 필드 단위 검증 helper.
  *
  * [ImageElement] 는 data class 가 아니라 reference equality 이므로 구조 비교 불가.
- * id / bounds / zOrder / referenceKey / mimeType 는 [expectedSource] 에서 보존되고,
+ * id / bounds / zOrder / referenceKey / media(같은 인스턴스) / mimeType 는 [expectedSource] 에서 보존되고,
  * transform 은 [expectedTransform] (data class — 구조 동등), style 은 [expectedStyle]
  * (기본 = source 보존, style path 는 교체 값 명시) 로 검증.
  */
@@ -697,6 +700,7 @@ class ImageViewModelTest : BaseTest() {
  assertEquals(expectedSource.bounds, actual.bounds)
  assertEquals(expectedSource.zOrder, actual.zOrder)
  assertEquals(expectedSource.referenceKey, actual.referenceKey)
+ assertSame(expectedSource.media, actual.media)
  assertEquals(expectedSource.mimeType, actual.mimeType)
  assertEquals(expectedTransform, actual.transform)
  assertEquals(expectedStyle, actual.style)
@@ -757,7 +761,7 @@ class ImageViewModelTest : BaseTest() {
  id = ElementId.generate(),
  bounds = RectEMU(left = left.toLong(), top = top.toLong(), right = right.toLong(), bottom = bottom.toLong()),
  zOrder = 0,
- referenceKey = "media/img-test.png",
+ media = testImageMedia("media/img-test.png"),
  mimeType = "image/png",
  transform = ElementTransform.IDENTITY
  )

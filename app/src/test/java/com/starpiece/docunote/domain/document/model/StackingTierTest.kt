@@ -8,6 +8,7 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.ShapeEngineImpl
 import com.starpiece.docunote.domain.shape.model.ShapeType
+import com.starpiece.docunote.testImageMedia
 import org.junit.Test
 
 /**
@@ -36,7 +37,7 @@ class StackingTierTest {
     )
 
     private fun imageElement(): ImageElement = ImageEngineImpl().buildImage(
-        referenceKey = "media/img-test.png",
+        media = testImageMedia("media/img-test.png"),
         mimeType = "image/png",
         bounds = RectEMU(0, 0, 2_286_000, 1_714_500)
     )

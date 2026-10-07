@@ -41,6 +41,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.docunote.testImageMedia
 
 /**
  * [ElementTransformController] crop 편집 API 단위 테스트 ([ImageElement] 인스턴스로 검증 —
@@ -326,7 +327,7 @@ class ElementTransformControllerCropTest : BaseTest() {
             id = ElementId.generate(),
             bounds = RectEMU(0L, 0L, 1_000_000L, 1_000_000L),
             zOrder = 7,
-            referenceKey = "media/img-abc.png",
+            media = testImageMedia("media/img-abc.png"),
             mimeType = "image/png",
             transform = transform,
             style = ImageStyle(border = border)
@@ -343,6 +344,7 @@ class ElementTransformControllerCropTest : BaseTest() {
         assertEquals(image.id, ephemeral.id)
         assertEquals(7, ephemeral.zOrder)
         assertEquals("media/img-abc.png", ephemeral.referenceKey)
+        assertSame(image.media, ephemeral.media)
         assertEquals("image/png", ephemeral.mimeType)
         // transform 선형부(rotation·scale) 보존 — δ baking 은 pivot(가시 crop-window 중심=bounds.center)
         // 이동분을 offset 에만 흡수하므로 선형부는 불변이어야 한다. 본 R1 가드는 crop 이 transform 선형부를
@@ -566,7 +568,7 @@ class ElementTransformControllerCropTest : BaseTest() {
             id = ElementId.generate(),
             bounds = RectEMU(-1_000_000L, 1_000_000L, 8_560_000L, 2_000_000L),
             zOrder = 0,
-            referenceKey = "media/img-wide.png",
+            media = testImageMedia("media/img-wide.png"),
             mimeType = "image/png",
             transform = ElementTransform.IDENTITY,
             style = ImageStyle.DEFAULT
@@ -604,7 +606,7 @@ class ElementTransformControllerCropTest : BaseTest() {
             id = ElementId.generate(),
             bounds = RectEMU(6_060_000L, 1_000_000L, 7_060_000L, 2_000_000L),
             zOrder = 0,
-            referenceKey = "media/img-near-right-edge.png",
+            media = testImageMedia("media/img-near-right-edge.png"),
             mimeType = "image/png",
             transform = ElementTransform.IDENTITY,
             style = ImageStyle(crop = ImageCrop(0f, 0f, 0.5f, 1f))
@@ -642,7 +644,7 @@ class ElementTransformControllerCropTest : BaseTest() {
             id = ElementId.generate(),
             bounds = RectEMU(6_560_000L, 1_000_000L, 7_560_000L, 2_000_000L),
             zOrder = 0,
-            referenceKey = "media/img-right-edge.png",
+            media = testImageMedia("media/img-right-edge.png"),
             mimeType = "image/png",
             transform = ElementTransform.IDENTITY,
             style = ImageStyle(crop = ImageCrop(0f, 0f, 0.5f, 1f))
@@ -653,7 +655,7 @@ class ElementTransformControllerCropTest : BaseTest() {
             id = ElementId.generate(),
             bounds = RectEMU(0L, 0L, 1_000_000L, 1_000_000L),
             zOrder = 0,
-            referenceKey = "media/img-fixture.png",
+            media = testImageMedia("media/img-fixture.png"),
             mimeType = "image/png",
             transform = ElementTransform.IDENTITY,
             style = ImageStyle.DEFAULT
@@ -670,7 +672,7 @@ class ElementTransformControllerCropTest : BaseTest() {
             id = ElementId.generate(),
             bounds = RectEMU(0L, 0L, 200_000L, 200_000L),
             zOrder = 0,
-            referenceKey = "media/img-crop-scaled.png",
+            media = testImageMedia("media/img-crop-scaled.png"),
             mimeType = "image/png",
             transform = ElementTransform(scaleX = 2f, scaleY = 2f),
             style = ImageStyle(crop = ImageCrop(0f, 0f, 0.2f, 0.2f))

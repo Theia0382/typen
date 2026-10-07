@@ -23,6 +23,7 @@ import com.starpiece.docunote.domain.image.model.ImageStyle
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import org.junit.Assert.assertThrows
 import org.junit.Test
+import com.starpiece.docunote.testImageMedia
 
 /**
  * [DocumentValidator] 단위 테스트 — 관계 invariant 17 종 검증 (Domain Model spec).
@@ -1137,7 +1138,7 @@ class DocumentValidatorTest {
             id = elementId,
             bounds = RectEMU(left = 0, top = 0, right = 100, bottom = 100),
             zOrder = 0,
-            referenceKey = "media/test.png",
+            media = testImageMedia("media/test.png"),
             mimeType = "image/png",
             style = if (crop == null) ImageStyle.DEFAULT else ImageStyle(crop = crop)
         )

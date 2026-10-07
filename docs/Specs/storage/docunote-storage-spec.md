@@ -48,7 +48,7 @@
 
 ### 1.2 경계와 범위 밖 [계약]
 
-**본 문서가 소유하는 것**: 문서 저장소와 파일 연산의 공개 계약(§2.1), 원자 쓰기 · 검증 게이트 · 스트림 소유권 · 경로 규칙(§3), 문서 예외의 발생과 매핑(§4), 디스패처 · 취소 관측 · 호출자 직렬화(§5), 원자 쓰기의 절차와 소비자(§6), 로드 파이프라인의 단계와 실패(§7), 이미지 바이트의 조회 · 등록 결선(§8), 입력 크기에 대한 거동(§9).
+**본 문서가 소유하는 것**: 문서 저장소와 파일 연산의 공개 계약(§2.1), 원자 쓰기 · 검증 게이트 · 스트림 소유권 · 경로 규칙(§3), 문서 예외의 발생과 매핑(§4), 디스패처 · 취소 관측 · 호출자 직렬화(§5), 원자 쓰기의 절차와 소비자(§6), 로드 파이프라인의 단계와 실패(§7), 이미지 미디어의 직렬화 결선 · 쓰기 정합 · 읽기 바이트 부착(§8), 입력 크기에 대한 거동(§9).
 
 | 대상 | 정본 |
 |---|---|
@@ -57,7 +57,7 @@
 | 문서 예외 타입의 정의 | Document Model — [Overview](/Overview) §4.2 가 `domain/exception` 을 배정한다. 본 문서는 이 모듈이 언제 어느 예외를 던지는가만 규정한다(§4) |
 | 자동 저장 오케스트레이션 — dirty 판정 · debounce · 저장 직렬화 · 실패 표면화 · 취소된 시도의 처분 | [Editor Spec](/Specs/editor/docunote-editor-spec) §12 · §21 |
 | 라이브러리 인덱스 · 항목 · Import 게이트 · 썸네일 · 저장 실패 마커 · 복구 사이드카 · 내보내기 · 뷰포트 앵커 사이드카 | [Library Spec](/Specs/library/docunote-library-spec) §4 ~ §10 · §15 — 이 모듈의 문서 저장소 · 원자 쓰기 · 직렬화기를 쓴다 |
-| 이미지 바이트 저장소의 보유와 회수 | [Image Spec](/Specs/image/docunote-image-spec) §3.1 — 이 모듈은 조회 · 등록 포트만 쓴다(§8) |
+| 이미지 원본 바이트의 보유와 수명 | [Image Spec](/Specs/image/docunote-image-spec) §13 — 이 모듈은 element 가 가진 바이트를 쓰고, 읽은 바이트를 element 에 붙인다(§8) |
 | 로드한 문서의 재-layout 과 렌더 · install 대상 문서 산출 | [Overview](/Overview) §5.2 (렌더·install 대상 문서 산출 행) |
 | 단일 인스턴스 배선 · 앱 수명 스코프 | [Foundation Spec](/Specs/foundation/docunote-foundation-spec) §4.1 · §3 |
 | 예외를 사용자 문면으로 분류하기 | 호출자 — Import 는 [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §8, Editor 로드 실패는 [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §9.2, 자동 저장 실패는 [Editor Spec](/Specs/editor/docunote-editor-spec) §12.3 |
@@ -77,14 +77,13 @@ sequenceDiagram
     participant V as DocumentValidator
     participant F as LocalFileManager
     participant S as DnoteDocumentSerializer
-    participant B as 이미지 바이트 조회기
     C->>R: saveDocument(document, path)
     R->>R: IO 디스패처로 전환
     R->>V: validate(document) — 위반이면 파일 무접촉으로 InvalidDocumentException
     R->>F: writeAtomic(path, writer)
     F->>F: 목적지 부모 디렉터리 확보 · 임시 파일 발급 (cacheDir/dnote-tmp)
     F->>S: writer(임시 파일 스트림) = serialize(document, 스트림)
-    S->>B: 이미지 참조 키마다 resolveBytes
+    S->>S: 이미지 element 의 미디어 바이트를 참조 키별로 모은다 (같은 키 다른 바이트 → SerializationException)
     S->>S: mimetype → media → document.json → manifest.json 기록
     F->>F: flush · 파일 내용 fsync · 스트림 닫기 (쓰기 · 동기화 실패는 공간 부족 / 입출력 실패로 분류)
     F->>F: moveReplacingAtomically(임시 파일, path) — 목적지 원자 교체
@@ -100,7 +99,6 @@ sequenceDiagram
     participant R as LocalDocumentRepository
     participant F as LocalFileManager
     participant S as DnoteDocumentSerializer
-    participant K as 이미지 바이트 등록기
     participant V as DocumentValidator
     C->>R: loadDocument(path)
     R->>R: IO 디스패처로 전환
@@ -109,8 +107,7 @@ sequenceDiagram
     F->>S: reader(입력 스트림) = deserialize(스트림)
     S->>S: 전 항목을 메모리로 읽기 · 첫 항목 mimetype 확인
     S->>S: manifest 해석 · 형식 버전 · part 체크섬
-    S->>S: document.json 해석 · 겹침 층 정규화
-    S->>K: 참조된 이미지 바이트 storeBytes
+    S->>S: document.json 해석(이미지 element 마다 참조 키의 media 항목 바이트를 미디어로 붙인다) · 겹침 층 정규화
     S->>V: validate — 표준 읽기의 마지막 단계
     S-->>F: 문서
     F-->>R: 문서 (스트림은 파일 연산이 닫는다)
@@ -157,7 +154,7 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule
 | 문서 예외 계층 `DocumentException` 과 하위 9종 | Document Model — [Overview](/Overview) §4.2 | `app/src/main/java/com/starpiece/docunote/domain/exception/DocumentException.kt:DocumentException` · `app/src/main/java/com/starpiece/docunote/domain/exception/DnoteException.kt:InvalidDnoteFormatException` |
 | 겹침 층 로드 정규화 `normalizedStacking` | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.9 — 적용 지점은 [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §8.2 | `app/src/main/java/com/starpiece/docunote/domain/document/OverlayStackNormalization.kt:normalizedStacking` |
 | wire 버전 `DnoteFormatVersion` — 현행 값 `CURRENT` · 호환 판정 `isCompatibleWith` | Document Model — [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §5.7 · §8.3 | `app/src/main/java/com/starpiece/docunote/domain/document/version/DnoteFormatVersion.kt:DnoteFormatVersion` · `app/src/main/java/com/starpiece/docunote/domain/document/version/DnoteFormatVersion.kt:isCompatibleWith` |
-| 이미지 바이트 조회 `ImageByteSourceResolver` · 등록 `ImageByteSink` 와 그 구현 `MediaBytesStore` | [Image Spec](/Specs/image/docunote-image-spec) §2.5 · §2.6 · §3.1 | `app/src/main/java/com/starpiece/docunote/domain/image/ImageByteSourceResolver.kt:ImageByteSourceResolver` · `app/src/main/java/com/starpiece/docunote/domain/image/ImageByteSourceResolver.kt:ImageByteSink` · `app/src/main/java/com/starpiece/docunote/data/image/MediaBytesStore.kt:MediaBytesStore` |
+| 이미지 미디어 값 `ImageMedia` · `MediaBytes` (이미지 element 가 가진 원본 바이트) | [Image Spec](/Specs/image/docunote-image-spec) §13 | `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageMedia.kt:ImageMedia` · `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageMedia.kt:MediaBytes` |
 | wire 형식의 진입 표면 — `serialize` · `deserialize` · `deserializeForRecovery` · 형식 식별 · 형식 상수 · manifest 모델 | [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §13.1 (wire 의미 — 코드는 이 모듈) | `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:DnoteDocumentSerializer` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/FormatDetector.kt:FormatDetector` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteFormat.kt:DnoteFormat` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteManifest.kt:DnoteManifest` |
 | 단일 인스턴스 배선 | [Foundation Spec](/Specs/foundation/docunote-foundation-spec) §4.1 | `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule` |
 
@@ -286,7 +283,7 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule
 | 직렬화 · 역직렬화 · 복구 읽기 · 형식 식별 | 동기 — 부른 스레드에서 끝까지 돈다. 이 모듈 안에서는 원자 쓰기 · 스트림 읽기의 IO 블록 안에서 돈다. Import 의 magic 게이트는 Library 저장소가 IO 로 전환해 부른다 |
 | 원자 교체 | 동기 — 원자 쓰기 안에서는 IO, 썸네일 교체는 썸네일 작업의 디스패처([Library Spec](/Specs/library/docunote-library-spec) §10.3) |
 
-직렬화기는 상태를 갖지 않는다 — 보유하는 것은 JSON 설정과 이미지 바이트 조회 · 등록 포트뿐이며, 앱 수명 단일 인스턴스를 동시 호출이 공유한다.
+직렬화기는 상태를 갖지 않는다 — 보유하는 것은 JSON 설정과 그 설정에 이미지 미디어 쓰기 결선을 더한 쓰기용 JSON 뿐이며, 앱 수명 단일 인스턴스를 동시 호출이 공유한다. 읽기용 JSON 은 컨테이너의 항목 맵을 쥐므로 읽기 호출마다 지역 값으로 만든다(§8.1).
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/data/repository/LocalDocumentRepository.kt:createDocument` · `app/src/main/java/com/starpiece/docunote/data/file/LocalFileManager.kt:writeAtomic` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:createDefaultJson` · `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule`
 
@@ -367,13 +364,13 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule
 | 4 | manifest 항목을 해석한다 | 없음 · 해석 실패 · 모델 검증 실패 → `CorruptedContainerException` |
 | 5 | 형식 버전의 major 를 현행 버전과 비교한다 | 다르면 `UnsupportedFormatVersionException` |
 | 6 | manifest 가 나열한 part 마다 존재와 SHA-256 을 검사한다 — 필수 part 가 없으면 실패, 선택 part 가 없으면 건너뛴다. manifest 에 나열되지 않은 항목은 체크섬을 검사하지 않는다 | `CorruptedContainerException` |
-| 7 | `document.json` 을 문서로 해석하고 겹침 층 관용 정규화를 적용한다 | 항목 없음 → `CorruptedContainerException`. 해석 실패(모르는 다형 판별값 포함) → `DeserializationException`. 모델 생성 시점의 단일 인스턴스 검사 위반 → `DomainInvariantViolation` — 감싸지 않는다 |
-| 8 | 이미지 element 의 참조 키마다 항목이 있는지 검사하고 바이트를 등록한다(§8.3) | 없으면 `CorruptedContainerException` |
+| 7 | `document.json` 을 문서로 해석하고 겹침 층 관용 정규화를 적용한다. 해석이 이미지 element 마다 참조 키의 media 항목 바이트를 미디어로 붙인다(§8.3) | 항목 없음 → `CorruptedContainerException`. 이미지 참조 키의 media 항목 없음 → `CorruptedContainerException`(감싸지 않는다). 해석 실패(모르는 다형 판별값 포함) → `DeserializationException`. 모델 생성 시점의 단일 인스턴스 검사 위반 → `DomainInvariantViolation` — 감싸지 않는다 |
+| 8 | (7 에 통합) 이미지 element 의 참조 키마다 항목이 있는지는 7 의 해석이 검사한다(§8.3) — 별도 단계로 돌지 않는다 | — |
 | 9 | (표준 읽기만) 관계 불변식을 검증한다 | `DomainInvariantViolation` — 감싸지 않는다 |
 | 10 | (파일 연산) 스트림을 닫고 문서를 돌려준다 | 3 ~ 9 에서 난 표준 입출력 예외는 도메인 예외로(§4.2) |
 | 11 | (문서 저장소) 관계 불변식을 한 번 더 검증하고 돌려준다 | `InvalidDocumentException` — 현행 직렬화기에서는 9 가 먼저 실패하므로 도달하지 않는다 |
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:readAllEntries` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:parseManifest` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:verifyVersion` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:verifyChecksums` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:parseDocument` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:restoreImages` · `app/src/main/java/com/starpiece/docunote/data/repository/LocalDocumentRepository.kt:loadDocument`
+코드 대응: `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:readAllEntries` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:parseManifest` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:verifyVersion` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:verifyChecksums` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:parseDocument` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/ImageMediaSerializer.kt:ImageMediaSerializer` · `app/src/main/java/com/starpiece/docunote/data/repository/LocalDocumentRepository.kt:loadDocument`
 
 ### 7.2 표준 읽기와 복구 읽기 [계약]
 
@@ -393,30 +390,31 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule
 
 ## 8. media 바이트 결선 [계약]
 
-코드 대응(대표 앵커 — 직렬화기의 이미지 바이트 포트): `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:DnoteDocumentSerializer` · `app/src/main/java/com/starpiece/docunote/domain/image/ImageByteSourceResolver.kt:ImageByteSourceResolver`
+코드 대응(대표 앵커 — 이미지 미디어의 직렬화 결선): `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:DnoteDocumentSerializer` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/ImageMediaSerializer.kt:ImageMediaSerializer`
 
 ### 8.1 결선 [계약]
 
-직렬화기는 생성 인자로 이미지 바이트 조회기와 등록기를 받는다. 배선은 둘 다 앱 수명 단일 인스턴스인 미디어 바이트 저장소를 넣는다 — 모든 저장이 같은 저장소에서 바이트를 찾고, 모든 로드가 같은 저장소에 바이트를 등록한다. 인자를 주지 않고 만든 직렬화기는 조회가 늘 null 이고 등록이 아무것도 하지 않는다.
+이미지 원본 바이트는 문서의 이미지 element 가 가진다([Image Spec](/Specs/image/docunote-image-spec) §13) — 직렬화기는 바이트 출처를 생성 인자로 받지 않는다(생성 인자는 JSON 설정 하나). `document.json` 의 이미지 미디어는 contextual 값이라, 직렬화기의 합성 지점 하나가 기본 JSON 설정에 미디어 결선을 더한다: 쓰기용(참조 키 문자열만 쓴다)은 인스턴스마다 하나, 읽기용(그 컨테이너의 항목 맵에서 바이트를 찾는다)은 읽기 호출마다 지역 값으로 만든다. 결선이 없는 JSON 은 이미지 element 를 encode · decode 하지 못한다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule` · `app/src/main/java/com/starpiece/docunote/domain/image/ImageByteSourceResolver.kt:EMPTY` · `app/src/main/java/com/starpiece/docunote/domain/image/ImageByteSourceResolver.kt:NOOP`
+코드 대응: `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:documentWriteJson` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:documentReadJson` · `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule`
 
-### 8.2 쓰기 — 바이트 조회와 누락 [계약]
+### 8.2 쓰기 — 바이트 수집과 정합 [계약]
 
-직렬화는 문서의 모든 페이지 overlay 에서 이미지 element 를 페이지 순서 · overlay 순서로 훑어, 참조 키마다 조회기에서 바이트를 찾는다. 같은 참조 키의 element 가 여럿이어도 media 항목은 하나만 쓰며, 그 part 의 type 은 처음 기록된 element 의 mimeType 이다. 바이트는 조회한 그대로 쓰고 part 에 SHA-256 을 적는다(항목 형식은 [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §7).
+직렬화는 문서의 모든 페이지 overlay 에서 이미지 element 를 페이지 순서 · overlay 순서로 훑어, 참조 키마다 element 가 가진 미디어 바이트를 모은다. 같은 참조 키의 element 가 여럿이어도 media 항목은 하나만 쓰며, 그 part 의 type 은 처음 기록된 element 의 mimeType 이다. 바이트는 element 가 가진 그대로 쓰고 part 에 SHA-256 을 적는다(항목 형식은 [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §7). media 항목은 STORED 라 항목을 열기 전에 바이트를 한 번 읽어 CRC32 와 SHA-256 을 함께 구한다.
 
-- **조회가 null 이면 그 참조 키의 media 항목과 part 를 만들지 않고 계속 쓴다** — 예외도 로그도 없다. 그렇게 쓰인 컨테이너는 이 모듈의 reader 가 참조 검사(§7.1 의 8)에서 `CorruptedContainerException` 으로 거부한다. 표준 저장과 복구 사이드카가 같은 직렬화기를 쓰므로 두 쪽에 같은 누락이 실린다. 조회기가 바이트를 잃는 조건(보유 · 회수)은 [Image Spec](/Specs/image/docunote-image-spec) §3.1 이 소유한다.
+- **참조 키와 media 항목은 언제나 일치한다** — 바이트를 element 가 가지므로 바이트 없는 이미지 element 는 만들 수 없다. 그래서 쓰기가 media 항목을 빠뜨리는 경로가 없다([.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) WR-5).
+- **같은 참조 키에 서로 다른 바이트가 실리면 쓰지 않는다** — 바이트가 같은 인스턴스거나 내용이 같으면 첫 항목 하나로 쓰고, 다르면 `SerializationException` 을 던진다(한쪽을 조용히 버리면 그 이미지가 다른 이미지로 바뀐다). 정상 경로에서는 나오지 않는다 — 한 컨테이너에서 읽은 같은 키는 한 인스턴스를 공유하고, 새 이미지의 키는 UUID 로 발급한다. 저장 실패 사슬에서는 내부 실패(`INTERNAL`)로 분류되며, 표준 저장과 복구 사이드카가 같은 직렬화기를 쓰므로 두 쪽이 함께 실패하고 원본 파일은 원자 쓰기로 직전 정상본이 남는다.
 - **mimeType 을 검사하지 않는다** — element 가 가진 값을 그대로 part type 에 쓴다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:extractAndReplaceImages` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:writeMediaEntries`
 
-### 8.3 읽기 — 참조 검사와 등록 [계약]
+### 8.3 읽기 — 참조 검사와 바이트 부착 [계약]
 
-`document.json` 해석과 정규화 뒤, 이미지 element 의 참조 키마다 항목 맵에 바이트가 있어야 한다. 있으면 참조 키마다 한 번 등록기에 넘긴다. 참조되지 않은 media 항목이 있어도 거부하지 않고 등록하지도 않는다.
+`document.json` 해석이 이미지 element 마다 참조 키의 media 항목 바이트를 찾아 그 element 의 미디어로 붙인다. 항목이 없으면 `CorruptedContainerException` 으로 거부한다 — 해석 안에서 던지지만 해석 실패(`DeserializationException`)로 감싸지 않는다. 같은 참조 키는 미디어 인스턴스 하나를 공유한다. 참조되지 않은 media 항목이 있어도 거부하지 않으며 문서에 실리지도 않는다.
 
-등록은 관계 불변식 검증(§7.1 의 9)보다 앞이라, 검증에 실패해 거부되는 문서의 바이트도 등록된다. 표준 · 복구 읽기 모두 등록하므로 문서를 로드하는 모든 호출 — Editor 진입, Library 의 이름 변경 · Import 선검증 · PDF 내보내기 · 썸네일 확보, 복구 읽기 — 이 그 문서의 이미지 바이트를 미디어 바이트 저장소에 올린다. 등록된 바이트의 수명은 [Image Spec](/Specs/image/docunote-image-spec) §3.1 이 소유한다.
+참조 검사는 해석 단계 안이라 겹침 층 정규화(§7.1 의 7)와 관계 불변식 검증(§7.1 의 9)보다 앞이다 — 해석 실패와 참조 누락이 한 파일에 함께 있으면 먼저 만난 쪽이 던져진다(둘 다 열기 거부). 읽은 바이트는 반환된 문서 값이 쥐며, 그 수명은 [Image Spec](/Specs/image/docunote-image-spec) §13.2 가 소유한다 — 로드가 앱 수명 저장소에 바이트를 올리지 않는다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:restoreImages` · `app/src/main/java/com/starpiece/docunote/data/image/MediaBytesStore.kt:storeBytes`
+코드 대응: `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/ImageMediaSerializer.kt:ImageMediaSerializer` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:parseDocument`
 
 ---
 
@@ -471,7 +469,8 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule
 | [ADR-0052](/Decisions/ADR-0052-저장경로의취소면역구간) | 저장 경로의 취소 면역 구간 | 취소된 저장 시도의 처분(§4.4)의 확정 출처 — 문서 저장소가 취소를 문서 예외로 바꾸지 않아 이 결정이 저장소 계층에서 성립한다(INV-ST11 · §4.3) |
 | [ADR-0126](/Decisions/ADR-0126-구문서의로드재레이아웃자동흡수와앱내무고지) | 구 문서의 로드 재-layout 자동 흡수와 앱 내 무고지 | 로드는 파일을 다시 쓰지 않고 저장된 line 경계를 그대로 넘긴다 — 재-layout 은 소비 진입점이 한다(§7.3) |
 | [ADR-0132](/Decisions/ADR-0132-overlay겹침순서의겹침층모델과구문서reader관용정규화) | overlay 겹침 순서의 겹침 층 모델과 구 문서 reader 관용 정규화 | 정규화의 적용 지점이 역직렬화 공통부 한 곳이며 표준 · 복구 읽기가 함께 거치고, 파일에 다시 쓰지 않는다(§7.1 · §7.3) |
-| [ADR-0157](/Decisions/ADR-0157-PageElement종류분기의포괄갈래금지와종류집합트립와이어) | PageElement 종류 분기의 포괄 갈래 금지와 종류 집합 트립와이어 | §8.2 · §8.3 의 이미지 바이트 추출 · 참조 검사가 종류 전체 분기(미디어를 참조하지 않는 종류는 빈 갈래)로 쓰여, 새 종류가 미디어 참조 여부를 정해야 컴파일되는 근거 |
+| [ADR-0157](/Decisions/ADR-0157-PageElement종류분기의포괄갈래금지와종류집합트립와이어) | PageElement 종류 분기의 포괄 갈래 금지와 종류 집합 트립와이어 | §8.2 의 이미지 바이트 수집이 종류 전체 분기(미디어를 참조하지 않는 종류는 빈 갈래)로 쓰여, 새 종류가 미디어 참조 여부를 정해야 컴파일되는 근거 |
+| [ADR-0203](/Decisions/ADR-0203-이미지원본바이트의문서값운반과도달성회수) | 이미지 원본 바이트의 문서 값 운반과 도달성 회수 | 직렬화기가 바이트 출처를 받지 않고 element 의 미디어를 쓰고 읽는 결선(§8.1), 같은 참조 키 다른 바이트 거부(§8.2), 읽기가 앱 수명 저장소에 바이트를 올리지 않는 근거(§8.3) |
 | [ADR-0189](/Decisions/ADR-0189-저장로드실패문면의표면별진단수준과분류운반) | 저장 · 로드 실패 문면의 표면별 진단 수준과 분류 운반 | 사용자 문면은 예외 타입으로 고르고 메시지는 로그에만, 상세 표면의 진단 코드 정의(§4.3) |
 | [ADR-0190](/Decisions/ADR-0190-원자쓰기의공간부족을실제쓰기실패로판별) | 원자 쓰기의 공간 부족을 실제 쓰기 실패로 판별 | 쓰기 · 동기화 실패의 분류와 여유 공간 사후 검사 폐지(INV-ST10 · §4.2 · §6.1) |
 | [ADR-0191](/Decisions/ADR-0191-Library변경연산의영속구간취소면역) | Library 변경 연산의 영속 구간 취소 면역 | 문서 저장소는 취소를 그대로 넘기고, 다시 시도하는 주체가 없는 Library 변경 연산의 면역은 Library 저장소가 소유한다(§4.3) |
@@ -488,7 +487,7 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule
 | 직렬화 포트 · 글꼴 직렬화기(domain 소재) | `app/src/main/java/com/starpiece/docunote/data/serializer/DocumentSerializer.kt` · `app/src/main/java/com/starpiece/docunote/domain/document/model/FontFamilySerializer.kt` |
 | 쓰기 실패 분류 · 진단 코드 | `app/src/main/java/com/starpiece/docunote/data/file/StorageFailures.kt` · `app/src/main/java/com/starpiece/docunote/domain/exception/FailureDiagnostics.kt` |
 | `.dnote` 직렬화기 · 형식 상수 · manifest · part · 형식 식별 | `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/` |
-| 하위 스트림을 닫지 않는 래퍼 · 직렬화 중간 값 | `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/io/` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/internal/ImageData.kt` |
+| 하위 스트림을 닫지 않는 래퍼 · 직렬화 중간 값 · 이미지 미디어 직렬 형상 | `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/io/` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/internal/ImageData.kt` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/ImageMediaSerializer.kt` |
 | 문서 예외 (Document Model 소유 — 이 모듈이 던지는 타입) | `app/src/main/java/com/starpiece/docunote/domain/exception/DocumentException.kt` · `app/src/main/java/com/starpiece/docunote/domain/exception/DnoteException.kt` |
 | 배선 | `app/src/main/java/com/starpiece/docunote/di/DataModule.kt` |
 | 테스트 — 원자 쓰기 · 문서 저장소 · 직렬화기 · 복구 읽기 호출 지점 게이트 | `app/src/test/java/com/starpiece/docunote/data/file/LocalFileManagerTest.kt` · `app/src/test/java/com/starpiece/docunote/data/file/StorageFailuresTest.kt` · `app/src/test/java/com/starpiece/docunote/data/repository/LocalDocumentRepositoryTest.kt` · `app/src/test/java/com/starpiece/docunote/data/repository/LocalDocumentRepositoryFailureClassificationTest.kt` · `app/src/test/java/com/starpiece/docunote/data/serializer/dnote/` · `app/src/test/java/com/starpiece/docunote/data/library/recovery/RecoverySnapshotCallSiteGateTest.kt` |
