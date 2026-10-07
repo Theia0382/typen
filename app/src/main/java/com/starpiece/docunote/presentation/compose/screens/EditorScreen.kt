@@ -528,7 +528,7 @@ fun EditorScreen(
     // LAYOUT 탭 대상 페이지 설정 — 선택 시작점(선택이 없으면 커서) 소유 PermanentPage
     //   (Ephemeral 소유 시 부모) 의 (ownerPageId, PageSettings) 원자 쌍. EditorViewModel.currentPageSettings 가 SSoT 다
     //   (§2.2). seed 블록·표시·dispatch 결선이 모두 이 값을 원천으로 삼는다.
-    //   currentPageId(뷰포트 세로 중앙 페이지 채널, 아래 var currentPageId 선언)는 이 LAYOUT
+    //   currentPageId(뷰포트 중앙 페이지 채널, 아래 var currentPageId 선언)는 이 LAYOUT
     //   결선과 무관한 별개 개념이다 — 혼용 금지.
     val currentPageSettingsState by editorViewModel.currentPageSettings.collectAsState()
 
@@ -616,7 +616,7 @@ fun EditorScreen(
     //
     //   pageJumpRequest: 사이드바 탭 또는 키보드 페이지 네비게이션이 설정한 단발 요청. null = 요청
     //     없음. EditorCanvas 가 소비 후 onPageJumpHandled 로 null clear 를 위임한다.
-    //   currentPageId: EditorCanvas 내부 단일 지점(뷰포트 세로 중앙점 포함 페이지)에서 파생돼
+    //   currentPageId: EditorCanvas 내부 단일 지점(뷰포트 중앙점 포함 페이지 — 주축 판정)에서 파생돼
     //     onCurrentPageChanged 로 상향 통지되는 값 — currentPage 의 SSoT 는 이 state 하나다.
     // ============================================================================
     var pageJumpRequest by remember { mutableStateOf<PageId?>(null) }

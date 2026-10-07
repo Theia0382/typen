@@ -413,8 +413,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * @param onTextSelectionDispatched 같은 dispatch **직후** 호출되는 IME 동기 callback (buffer
  *   reset). default `{}`.
  * @param pageJumpRequest 사이드바 등 외부에서 하향하는 페이지 전환 단발 요청 (null = 요청 없음).
- *   non-null 시 대상 페이지를 viewport 세로 중앙에 배치([ViewportCalculator.computePageJumpTransform])
- *   하고 [onPageJumpHandled] 로 소비를 통지한다 — transform 소유는 본 Composable 이 계속 보유한다
+ *   non-null 시 대상 페이지를 viewport 주축 중앙에 배치하고 교차축 위치 · 배율은 보존한다
+ *   ([ViewportCalculator.computePageJumpTransform]). 그리고 [onPageJumpHandled] 로 소비를 통지한다 — transform 소유는 본 Composable 이 계속 보유한다
  *   (요청 State 하향 + 처리 콜백 상향 프로토콜, [selectedElementContextMenuRequest] 와 동형).
  * @param onPageJumpHandled [pageJumpRequest] 소비 완료 통지 callback. 호출자가 요청 state 를
  *   null 로 clear 하는 데 사용한다. default `{}`.
@@ -722,7 +722,7 @@ fun EditorCanvas(
     //   [viewportSize] 를 그대로 쓴다.
     var centerBasisSize by remember { mutableStateOf(IntSize.Zero) }
 
-    // 사용자 pan/zoom 발생 여부 가드 — 초기 가로 중앙 정렬 1 회 center 와 사용자 조작 보존을 분리.
+    // 사용자 pan/zoom 발생 여부 가드 — 초기 중앙 정렬 1 회 center 와 사용자 조작 보존을 분리.
     //   center write 는 false 일 때만 (미조작), gesture write (onViewportTransform) 는 항상 true 로 set.
     //   center 적용 후 transformState 는 IDENTITY 가 아니므로 isIdentity() 자기판정 불가 → 별도 boolean 필수.
     var userHasTransformed by remember { mutableStateOf(false) }
@@ -887,7 +887,7 @@ fun EditorCanvas(
     //   특히 document swap 시 document 파라미터는 snapshot State 가 아니라 @Composable 인자이므로
     //   snapshotFlow 가 document.id 를 stale 첫 컴포지션 값으로 읽어 swap 재center 가 깨진다.
     //   rememberUpdatedState 로 매 재컴포지션의 최신 스냅샷을 노출하여 long-lived effect 가
-    //   최신 document / dpi / contentWidth / calculator 를 관찰하게 한다 (canonical 패턴).
+    //   최신 document / dpi / 교차축 크기 / 적용 축 / calculator 를 관찰하게 한다 (canonical 패턴).
     //   viewportSize / userHasTransformed 는 true mutableStateOf 이므로 snapshotFlow 가 live read —
     //   별도 wrapping 불필요. (`currentDocument` 홀더는 위에서 선언 — 핸들 anchor provider 도 공유)
     val currentDpi by rememberUpdatedState(dpi)
@@ -904,8 +904,8 @@ fun EditorCanvas(
     val initialPlacementCommit = remember(document.id) { InitialPlacementCommitHolder() }
     val currentInitialPlacementCommit by rememberUpdatedState(initialPlacementCommit)
 
-    // 측정 트리거 + 1 회 가로 중앙 정렬 center (SRP: center 적용 전담).
-    //   snapshotFlow 다값 관찰 — viewportSize.width / viewportSize.height / contentWidth /
+    // 측정 트리거 + 1 회 중앙 정렬 center (SRP: center 적용 전담).
+    //   snapshotFlow 다값 관찰 — viewportSize.width / viewportSize.height / 교차축 크기 / 적용 축 /
     //   userHasTransformed / document.id 중 어느 값이 바뀌어도 cold Flow 가 재방출한다.
     //   단일 키 (viewportSize) 전이는 측정 생명주기에서 1 회만 발생하므로, 그 프레임에서 가드가
     //   1 회라도 차단되면 (예: 측정 프레임의 userHasTransformed=true) 영구 미발화로 좌상단 고착된다.
@@ -1002,8 +1002,8 @@ fun EditorCanvas(
     //   State 가 새로 만들어지므로(`remember(document.id)`) 옛 State 를 붙잡은 채 남지 않게 한다 —
     //   문서 전환 프레임은 적용 축이 이미 유효 축으로 다시 시작해 무동작이다.
     //   캡처가 null(측정 전 · 빈 문서)이면 축만 바꾼다 — 그 상태의 배치는 초기 배치 writer 와 재-clamp
-    //   가 새 축으로 맡는다. 선언 위치는 재-clamp effect 앞이다 — 전환으로 누적 치수가 바뀌어 재발화하는
-    //   재-clamp 는 전환 결과를 입력으로 받고, 그 결과는 이미 clamp 를 지나 항등이다.
+    //   가 새 축으로 맡는다. 선언 위치는 재-clamp effect 앞이다 — 적용 축 키로 재발화하는 재-clamp 는
+    //   전환 결과를 입력으로 받고, 그 결과는 이미 clamp 를 지나 항등이다.
     LaunchedEffect(pageFlowAxis, document.id) {
         val previousAxis = appliedAxis
         val nextAxis = pageFlowAxis
@@ -1041,16 +1041,19 @@ fun EditorCanvas(
     }
 
     // 재-clamp write effect — 문서·viewport 기하 변화 시 transform 을 clamp 밴드 안으로 정정 (renderer Spec §11.9.1).
-    //   키 = clamp 밴드 산출 입력의 완전집합 3개 (cumulative 2산출 + viewportSize 와 1:1).
+    //   키 = clamp 밴드 산출 입력의 완전집합 4개 (cumulative 2산출 + viewportSize + 적용 축과 1:1).
+    //   적용 축이 키인 이유: page 가 한 장이면 두 축의 누적 치수가 같아(상하 (최대 폭, 높이 합) = 좌우
+    //   (폭 합, 최대 높이)) 방향 전환이 누적 치수로는 재발화를 일으키지 않는다 — 그러면 아래 직전 교차축
+    //   크기 보관소가 옛 축 스냅숏으로 남아 다음 교차축 크기 변화의 중심축 보정이 한 번 빠진다.
     //   transformState 는 키가 아니다 — 제스처·center·pageJump write 는 effect 를 재발화시키지 않는다 (120Hz).
     //   userHasTransformed 는 읽기만 한다 — 중심축 보존 보정(ContentWidthReclampDecision)의 게이트다.
-    //   CenterTrigger/shouldCenter 는 재사용 불가(세로 기하 미보유 + !userHasTransformed 게이트) →
+    //   CenterTrigger/shouldCenter 는 재사용 불가(주축 기하 미보유 + !userHasTransformed 게이트) →
     //   별도 키 effect 로 분리한다(clamp 는 매 발화 무조건, 중심축 보정만 술어로 가른다).
     //   키 변화로 재시작하는 뷰포트 writer effect 중 첫 선언 — 아래 페이지 점프·추종·되돌림 노출
-    //   effect 는 이 effect 가 먼저 commit 한 offsetX 를 fresh read 하는 순서를 전제한다. 위의
+    //   effect 는 이 effect 가 먼저 commit 한 변환을 fresh read 하는 순서를 전제한다. 위의
     //   초기 center 수집 effect(`LaunchedEffect(Unit)` 의 `CenterTrigger` 수집)는 앞에 선언되지만
     //   이 순서 밖이다.
-    LaunchedEffect(cumulativeContentHeightPx, cumulativeContentWidthPx, viewportSize) {
+    LaunchedEffect(cumulativeContentHeightPx, cumulativeContentWidthPx, viewportSize, appliedAxis) {
         // 문서 교차축 크기 변화 시 확대 상태의 교차축 중심축을 고정한다 — CenterTrigger 재-fit 과의
         //   이중 적용은 `userHasTransformed=false` 구간을 배제하는 술어가 effect 실행 순서와
         //   무관하게 막는다(그 구간은 CenterTrigger 가 절대값을 쓴다).
@@ -1168,7 +1171,7 @@ fun EditorCanvas(
     //   초기 배치 writer 의 마지막 commit 이 지금 트리거와 여전히 같을 때) 초기 배치를
     //   재산출할지(첫 commit 전, 또는 commit 이후 기준 입력이 바뀌었을 때) 가른다 — center
     //   write 가 아직 진행되지 않은 상태에서 첫 점프가 발생해도(첫 렌더 직후부터 키 입력이
-    //   가능하므로 일어날 수 있다) 초기 가로 중앙 정렬이 소실되지 않는다. 재산출 분기의
+    //   가능하므로 일어날 수 있다) 초기 중앙 정렬이 소실되지 않는다. 재산출 분기의
     //   viewportSize 인자는 [centerBasisSize](IME 이전 측정 크기)다 — center write 가 commit
     //   하는 기준 transform 과 동일 basis 여야 한다.
     LaunchedEffect(pageJumpRequest, viewportSize) {
@@ -1302,11 +1305,13 @@ fun EditorCanvas(
         if (currentSelectionDragActive) return@LaunchedEffect                          // 규칙 8
         if (currentRevealRequest != null) return@LaunchedEffect                        // 규칙 9
         if (BuildConfig.DEBUG) {
-            // scale/vpH 는 실기기 판정(IME 축소 구간에서 배율 불변)의 채록 근거다.
+            // offsetX 는 실기기 판정(두 축 최소 이동)의, scale/vpH 는 실기기 판정(IME 축소 구간에서 배율
+            //   불변)의 채록 근거다. 접두 "follow offsetY " 와 그 뒤 첫 값(기준 offsetY)은 가드가 파싱한다.
             //   scale 은 이 프레임에 commit 되는 target.scale, vpH 는 유효(축소) viewportSize.height.
             Log.d(
                 "EditorCanvas",
-                "follow offsetY ${base.offsetY}→${target.offsetY} key=(page=${key.pageId.raw.take(8)}," +
+                "follow offsetY ${base.offsetY}→${target.offsetY} offsetX ${base.offsetX}→${target.offsetX} " +
+                    "key=(page=${key.pageId.raw.take(8)}," +
                     "rect=${key.rect},pageMain=${key.pageMainOriginPx}) scale=${target.scale} vpH=${viewportSize.height}"
             )
         }
@@ -2368,7 +2373,7 @@ private fun anyTextMenuRectIntersectsViewport(
 }
 
 /**
- * 가로 중앙 정렬 center 발화 트리거 입력 묶음 — snapshotFlow 재방출 동치 비교
+ * 중앙 정렬 center 발화 트리거 입력 묶음 — snapshotFlow 재방출 동치 비교
  * ([distinctUntilChanged]) 단위.
  *
  * 6 필드 모두 center 발화 조건 또는 측정 생명주기에 영향을 주는 입력이다. [viewportWidth]/
@@ -2426,7 +2431,7 @@ private data class CaretFollowKey(
 )
 
 /**
- * 가로 중앙 정렬 center 발화 가드 술어 — Android/Compose 비의존 순수 함수.
+ * 중앙 정렬 center 발화 가드 술어 — Android/Compose 비의존 순수 함수.
  *
  * 가드 정의 SSoT (DRY) 로, center 결선의 collect 본문에서 호출되어 distinctUntilChanged
  * 통과 후 가드 상태를 fresh 평가한다.
@@ -2472,7 +2477,7 @@ internal object CenterTriggerDecision {
  *   보이지 않는 기준값이 되기 때문에, 재산출하지 않는 것이 이 갈래의 목적이다.
  * - 다르면 — 아직 한 번도 commit 되지 않았거나 commit 이후 기준 입력이 바뀌어 writer 가 곧
  *   재commit 할 창이다. 그 writer 가 commit 할 값과 같은 초기 배치를 다시 산출해 기준으로 쓴다
- *   (첫 commit 전에 요청이 와도 초기 가로 중앙 정렬을 잃지 않는다).
+ *   (첫 commit 전에 요청이 와도 초기 중앙 정렬을 잃지 않는다).
  */
 internal object InitialPlacementBaseDecision {
     fun usesCurrentTransform(
@@ -2552,15 +2557,15 @@ internal data class ContentWidthBasis(
 private class ContentWidthBasisHolder(var last: ContentWidthBasis)
 
 /**
- * 최대 폭 변화 시 확대 상태 가로 중심축 고정([constrainTransformKeepingCenterAxis][ViewportCalculator.constrainTransformKeepingCenterAxis])
- * 발화 가드 술어 — Android/Compose 비의존 순수 함수 ([CenterTriggerDecision] 과 동형).
+ * 교차축 최대 길이 변화 시 확대 상태 교차축 중심축 고정
+ * ([constrainTransformKeepingCenterAxis][ViewportCalculator.constrainTransformKeepingCenterAxis]) 발화 가드 술어 — Android/Compose 비의존 순수 함수 ([CenterTriggerDecision] 과 동형).
  */
 internal object ContentWidthReclampDecision {
     /**
      * 사용자 변형 상태(확대/이동 등으로 clamp 가 수동 위치를 보존해야 하는 상태) + 같은 문서 +
      * 같은 dpi + 같은 축 + 교차축 크기 변화 5 조건을 모두 충족할 때만 중심축 보정을 발화한다.
      *
-     * [previous] 가 null(재-clamp effect 최초 발화 — [ContentWidthBasisHolder] 는 항상 현재 폭으로
+     * [previous] 가 null(재-clamp effect 최초 발화 — [ContentWidthBasisHolder] 는 항상 현재 크기로
      * seed 되므로 실제로는 도달하지 않는 방어적 분기)이거나 [userHasTransformed] 가 false(문서
      * 전환 직후·초기 진입 등 CenterTrigger 가 절대값을 쓰는 구간)이면 false — 두 writer 의 발화
      * 조건이 서로 소라 이중 적용이 effect 실행 순서와 무관하게 차단된다. 문서·dpi·축이 다르면(문서
@@ -2592,14 +2597,15 @@ internal object ContentWidthReclampDecision {
 object EditorCanvasTestTags {
     /**
      * content-anchored sub-Box 태그 — graphicsLayer 가 적용된 inner Box 의 자식으로,
-     * `offset(visibleW, visibleH)` 에 의해 origin 이 content origin (= 콘텐츠 열의 좌상단 — 문서
-     * 최대 폭 page 의 좌단 X) 에 정합한다. 따라서 이 노드의 root 기준 left X 는 화면상 콘텐츠 열의
-     * 가로 위치(= 최대 폭 page 의 좌단)와 동일하다 — 가로 중앙 정렬 여부(문서 전체 대칭 vs
-     * 좌상단)를 결정적으로 측정하는 단일 지점.
+     * `offset(visibleW, visibleH)` 에 의해 origin 이 content origin (= 콘텐츠 좌상단 — 주축 시작 ·
+     * 교차축 최대 page 의 교차축 시작) 에 정합한다. 따라서 이 노드의 root 기준 top-left 는 화면상
+     * content 공간 원점의 위치와 동일하다 — 중앙 정렬 여부(문서 전체 대칭 vs 좌상단)와 변환 결과를
+     * 결정적으로 측정하는 단일 지점. 크기는 누적 치수(상하 = (최대 폭, 높이 합), 좌우 = (폭 합, 최대
+     * 높이))라 적용 페이지 배열 축을 드러낸다.
      *
      * 이 노드의 `size` 는 [ContentCanvasNodeExtentBudget] 으로 절사한 값이다 — 절사 발동 구간의
      * `size.width`/`size.height` 는 원값(cumulative content px)이 아니라 예산 상한이며, 화면상
-     * 콘텐츠 열 위치(top-left)만 결정적으로 정합한다.
+     * content 공간 원점 위치(top-left)만 결정적으로 정합한다.
      */
     const val CONTENT_ANCHOR: String = "editor_canvas_content_anchor"
 
@@ -2619,18 +2625,17 @@ object EditorCanvasTestTags {
     const val GRAPHICS_LAYER_BOX: String = "editor_canvas_graphics_layer_box"
 
     /**
-     * 첫 페이지 세로 rect 측정 전용 anchor 태그 (폭은 content canvas 폭) — [CONTENT_ANCHOR]
-     * (content origin) 안 자식으로, span `(0,0)~(cumulativeContentW, firstPageH)` 을 차지한다
-     * (width = cumulative content width — 전 page 의 max 폭, height = 첫 페이지 content height).
-     * origin 이 content origin (= 콘텐츠 열 좌상단 — 최대 폭 page 의 좌단 X · 첫 페이지 top Y) 에
-     * 정합한다. 첫 페이지가 문서 최대 폭 page 면 이 노드의 top-left 와 높이가 곧 첫 페이지의 화면
-     * 위치·높이이지만, 첫 페이지가 더 좁으면 그 페이지 자신의 좌단은 원점 X 만큼 오른쪽이다.
-     * cumulative span (CONTENT_ANCHOR) 으로는 멀티페이지에서 첫
-     * 페이지 세로중앙을 직접 측정할 수 없으므로, 진입 정중앙 및 비-소실 검증의 단일
-     * 측정 지점으로 분리 부착한다.
+     * fit 상자 측정 전용 anchor 태그 — [CONTENT_ANCHOR] (content origin) 안 자식으로, span
+     * `(0,0)~(fitBoxW, fitBoxH)` 을 차지한다. fit 상자는 [ViewportCalculator.computeFitBoxPx] — 상하 =
+     * (문서 최대 폭, 첫 page 높이), 좌우 = (첫 page 폭, 문서 최대 높이) — 이고 진입 fit 배율 · 중앙 배치의
+     * source 와 같다. origin 이 content origin (= 주축 시작 · 교차축 최대 page 의 교차축 시작) 에
+     * 정합한다. 첫 페이지가 교차축 최대 page 면 이 노드의 top-left 와 주축 길이가 곧 첫 페이지의 화면
+     * 위치 · 주축 길이이지만, 첫 페이지가 교차축으로 더 작으면 그 페이지 자신의 교차축 시작은 원점
+     * 교차축 성분만큼 안쪽이다. cumulative span (CONTENT_ANCHOR) 으로는 멀티페이지에서 첫 페이지 주축
+     * 중앙을 직접 측정할 수 없으므로, 진입 정중앙 및 비-소실 검증의 단일 측정 지점으로 분리 부착한다.
      *
      * 이 노드의 `size` 도 [ContentCanvasNodeExtentBudget] 으로 절사한 값이다 — 절사 발동 구간에서
-     * "첫 페이지 세로 rect 측정 앵커" 의 의미는 `min(첫 페이지 높이, 예산)` 으로 한정된다.
+     * 이 앵커의 의미는 `min(fit 상자, 예산)` 으로 한정된다.
      */
     const val FIRST_PAGE_ANCHOR: String = "editor_canvas_first_page_anchor"
 

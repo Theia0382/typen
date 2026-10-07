@@ -183,8 +183,8 @@ fun InkPreviewLayer(
         null
     }
     // owner page 사각형(px) — live 프리뷰가 owner page 밖으로 나간 잉크를 잘라내는 clip 대상.
-    //   page-local 사각형이라 축과 무관하다 — key(ownerId, document, dpi)로 stroke 당 1회만 산출한다. 산출점은 committed
-    //   clip 과 공유하는 toMediaRectF — owner page 가 document 에 없으면 null(그 프레임 skip).
+    //   page-local 사각형이라 축과 무관하다 — key(ownerId, document, dpi)로 stroke 당 1회만 산출한다.
+    //   산출점은 committed clip 과 공유하는 toMediaRectF — owner page 가 document 에 없으면 null(그 프레임 skip).
     val strokeOwnerClipPx = if (strokeOwnerId != null) {
         remember(strokeOwnerId, document, dpi) {
             resolveOwnerPageClipPx(document, strokeOwnerId, dpi)

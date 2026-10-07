@@ -48,7 +48,7 @@ internal fun ImagePlacementDimLayer(
 
 /**
  * dim 레이어의 구멍 — 가시 페이지마다 그 페이지 사각형(content px). 원점은 [PageViewport.pageOriginContentPx]
- * (가로는 문서 최대 폭 중심축 정렬, 세로는 누적)이고 크기는 그 페이지 용지 치수를 [dpi] 로 환산한 값이다.
+ * (주축은 누적, 교차축은 문서 교차축 최대 길이 중심축 정렬)이고 크기는 그 페이지 용지 치수를 [dpi] 로 환산한 값이다.
  *
  * @param viewportPages 가시 페이지와 그 content 원점.
  * @param dpi 화면 dpi.

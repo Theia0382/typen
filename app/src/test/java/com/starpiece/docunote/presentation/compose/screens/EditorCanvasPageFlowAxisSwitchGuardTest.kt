@@ -304,6 +304,65 @@ class EditorCanvasPageFlowAxisSwitchGuardTest : BaseTest() {
         assertThat(after.y.toDouble()).isWithin(TOL).of(56.0)
     }
 
+    /**
+     * 한 장 문서의 전환 뒤 교차축 크기 변화 — A4 세로 1장을 상하로 진입(맞춤 · 중앙: 변환 (W/2 − 1000, H/2 − 700)
+     * = (−338.583, 235.433)), 좌우로 전환(page 1 중앙 앵커 → 같은 변환)한 뒤 page 높이를 2H = 3741.732 px 로
+     * 늘린다. 한 장이면 두 축의 누적 치수가 (W, H) 로 같아 전환이 누적 치수로는 재-clamp 를 재발화시키지 않는다
+     * — 적용 축 키가 재발화시켜 직전 교차축 크기 보관소를 좌우 스냅숏(H)으로 바꿔야, 높이 변화에서 교차축 중심축
+     * 보정이 걸린다: offsetY = 235.433 + (2H − H)/2 = 1170.866(교차축 pan 밴드 [235.43, 2106.30] 안) → content
+     * 원점 화면 y = −1170.866·s + 700·(1 − s) = −588.0. 보관소가 상하 스냅숏(W)으로 남으면 축이 달라 보정 없이
+     * plain clamp — offsetY 235.433 → 화면 y 56.0. 주축(가로)은 page 폭 불변이라 화면 x 544.65 그대로.
+     */
+    @Test
+    fun axisSwitch_singlePage_keepsCrossCenterAxisOnNextExtentChange() {
+        assertCrossCenterAxisKeptAfterSwitch(pageCount = 1)
+    }
+
+    /**
+     * 대조 — 두 장이면 전환이 누적 치수(상하 (W, 2H) → 좌우 (2W, H))를 바꿔 재-clamp 가 재발화한다. 같은 조작
+     * (진입 변환 · 앵커 page 1 중앙 · 높이 2H)에서 같은 값 −588.0 · 544.65 다.
+     */
+    @Test
+    fun axisSwitch_twoPages_keepsCrossCenterAxisOnNextExtentChange() {
+        assertCrossCenterAxisKeptAfterSwitch(pageCount = 2)
+    }
+
+    private fun assertCrossCenterAxisKeptAfterSwitch(pageCount: Int) {
+        val docId = DocumentId.generate()
+        val pageIds = List(pageCount) { PageId.generate() }
+        var doc by mutableStateOf(buildDocument(docId, pageIds, a4))
+        val rootPos = AtomicReference(Offset.Zero)
+        var axis by mutableStateOf(PageFlowAxis.VERTICAL)
+        composeTestRule.setContent {
+            Host {
+                EditorCanvas(
+                    document = doc,
+                    inputMode = InputMode.TextInput,
+                    renderingPipeline = NoOpRenderingPipeline(),
+                    viewportCalculatorFor = { managers.getValue(it) },
+                    inputCoordinateResolverFor = { managers.getValue(it) },
+                    positionCalculator = mockk<PositionCalculator>(relaxed = true),
+                    pageFlowAxis = axis,
+                    modifier = Modifier
+                        .requiredSize(viewportW.dp(), viewportH.dp())
+                        .onGloballyPositioned { rootPos.set(it.positionInRoot()) }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        axis = PageFlowAxis.HORIZONTAL
+        composeTestRule.waitForIdle()
+        val switched = contentOriginOnScreen(rootPos.get())
+        assertThat(switched.x.toDouble()).isWithin(TOL).of(544.6465)   // 338.583·s + 1000·(1 − s)
+        assertThat(switched.y.toDouble()).isWithin(TOL).of(56.0)       // −235.433·s + 700·(1 − s)
+
+        doc = buildDocument(docId, pageIds, PageSize(widthEmu = 7_560_000L, heightEmu = 21_384_000L))
+        composeTestRule.waitForIdle()
+        val after = contentOriginOnScreen(rootPos.get())
+        assertThat(after.x.toDouble()).isWithin(TOL).of(544.6465)
+        assertThat(after.y.toDouble()).isWithin(TOL).of(-588.0)
+    }
+
     @androidx.compose.runtime.Composable
     private fun Host(content: @androidx.compose.runtime.Composable () -> Unit) {
         Box(modifier = Modifier.requiredSize(viewportW.dp(), viewportH.dp())) { content() }
@@ -342,19 +401,23 @@ class EditorCanvasPageFlowAxisSwitchGuardTest : BaseTest() {
 
     private fun paragraphIdOf(page: Page): ParagraphId = (page as PermanentPage).flow.paragraphs.first().id
 
-    private fun buildDocument(pageCount: Int): Document {
-        val pages = List(pageCount) {
+    private fun buildDocument(pageCount: Int): Document =
+        buildDocument(DocumentId.generate(), List(pageCount) { PageId.generate() }, a4)
+
+    /** 문서 id · page id 를 고정한 채 용지 크기만 바꾼 문서를 다시 만들 수 있게 한다(같은 문서의 편집 재방출). */
+    private fun buildDocument(docId: DocumentId, pageIds: List<PageId>, pageSize: PageSize): Document {
+        val pages = pageIds.map { pageId ->
             val run = Run(id = RunId.generate(), text = "", format = SimpleTextFormat().toTextFormat())
             val paragraph = Paragraph(id = ParagraphId.generate(), format = ParagraphFormat(), runs = listOf(run))
             PermanentPage(
-                id = PageId.generate(),
-                pageSettings = PageSettings(pageSize = a4, margins = PageMargins.DEFAULT_40MM),
+                id = pageId,
+                pageSettings = PageSettings(pageSize = pageSize, margins = PageMargins.DEFAULT_40MM),
                 overlays = emptyList(),
                 flow = TextFlow(paragraphs = listOf(paragraph)),
                 ephemeralPageIds = emptyList()
             )
         }
-        return Document(id = DocumentId.generate(), pages = pages, metadata = null)
+        return Document(id = docId, pages = pages, metadata = null)
     }
 
     private companion object {
