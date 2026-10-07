@@ -17,6 +17,7 @@ import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.starpiece.docunote.testImageMedia
@@ -163,6 +164,7 @@ class ElementRebuilderTest : BaseTest() {
         assertEquals(ElementTransform(offsetX = 300, offsetY = -200), moved.transform)
         assertEquals(image.bounds, moved.bounds)
         assertEquals(image.referenceKey, moved.referenceKey)
+        assertSame(image.media, moved.media)
         assertEquals(image.mimeType, moved.mimeType)
     }
 

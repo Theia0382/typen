@@ -79,6 +79,7 @@ class PageElementTranslatedIntoPageTest {
         assertThat(placed.id).isEqualTo(image.id)
         assertThat(placed.bounds).isEqualTo(RectEMU(1_000_000L, 9_500_000L, 2_000_000L, 10_500_000L))
         assertThat(placed.referenceKey).isEqualTo("media/fixture.png")
+        assertThat(placed.media).isSameInstanceAs(image.media)
         assertThat(placed.mimeType).isEqualTo("image/png")
         assertThat(placed.style).isSameInstanceAs(image.style)
     }

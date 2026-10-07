@@ -25,6 +25,7 @@ import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.DefaultUndoStack
 import com.starpiece.docunote.domain.editor.EditorEngineImpl
 import com.starpiece.docunote.domain.image.ImageEngineImpl
+import com.starpiece.docunote.domain.image.model.MediaBytes
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
@@ -212,7 +213,8 @@ class ImageViewModelPlacementTest : BaseTest() {
     @Test
     fun `확정 - 누른 페이지에 고스트와 같은 사각형으로 들어가고 배치 모드가 끝나며 새 이미지가 선택된다`() {
         prepare(readableUri(byteArrayOf(1, 2, 3)))
-        val referenceKey = imageViewModel.pendingPlacement.value!!.media.referenceKey
+        val pendingMedia = imageViewModel.pendingPlacement.value!!.media
+        val referenceKey = pendingMedia.referenceKey
         imageViewModel.updatePlacementGhost(a4PageId, a4Center, layoutEngine)
 
         imageViewModel.commitPlacement(a4PageId, a4Center, layoutEngine)
@@ -220,6 +222,9 @@ class ImageViewModelPlacementTest : BaseTest() {
         val inserted = overlaysOf(a4PageId).single() as ImageElement
         assertThat(inserted.bounds).isEqualTo(RectEMU(1_440_000L, 3_591_001L, 6_120_000L, 7_101_000L))
         assertThat(inserted.referenceKey).isEqualTo(referenceKey)
+        // 고른 바이트가 대기 이미지의 미디어 그대로 문서 element 에 실린다.
+        assertThat(inserted.media).isSameInstanceAs(pendingMedia)
+        assertThat(inserted.media.bytes.contentEquals(MediaBytes(byteArrayOf(1, 2, 3)))).isTrue()
         assertThat(overlaysOf(a5PageId)).isEmpty()
         assertThat(imageViewModel.pendingPlacement.value).isNull()
         assertThat(imageViewModel.placementGhost.value).isNull()

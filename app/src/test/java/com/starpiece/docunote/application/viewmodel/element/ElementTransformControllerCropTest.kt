@@ -344,6 +344,7 @@ class ElementTransformControllerCropTest : BaseTest() {
         assertEquals(image.id, ephemeral.id)
         assertEquals(7, ephemeral.zOrder)
         assertEquals("media/img-abc.png", ephemeral.referenceKey)
+        assertSame(image.media, ephemeral.media)
         assertEquals("image/png", ephemeral.mimeType)
         // transform 선형부(rotation·scale) 보존 — δ baking 은 pivot(가시 crop-window 중심=bounds.center)
         // 이동분을 offset 에만 흡수하므로 선형부는 불변이어야 한다. 본 R1 가드는 crop 이 transform 선형부를

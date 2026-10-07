@@ -230,6 +230,7 @@ class OverlayStackNormalizationTest {
         assertThat(restoredImage.zOrder).isEqualTo(0)
         assertThat(restoredImage.bounds).isEqualTo(RectEMU(left = 0, top = 0, right = 50_000, bottom = 40_000))
         assertThat(restoredImage.referenceKey).isEqualTo("media/img-keep.jpg")
+        assertThat(restoredImage.media).isSameInstanceAs(image.media)
         assertThat(restoredImage.mimeType).isEqualTo("image/jpeg")
         assertThat(restoredImage.transform).isEqualTo(ElementTransform(offsetX = -500L, rotation = 90f))
         assertThat(restoredImage.style).isEqualTo(

@@ -104,7 +104,8 @@ import java.util.zip.ZipOutputStream
  * - 텍스트 흐름 owner: PermanentPage 가 자기 `TextFlow` owner, EphemeralPage 가 viewport.
  * - overlay element: `PageElement` (StrokeElement / ShapeElement / ImageElement 3 종 sealed).
  * - 부모 참조: 단방향 트리 (reflection 기반 부모 참조 복원기 없음).
- * - 이미지 바이너리: `ImageElement.referenceKey: String` (`media/...`), 바이너리는 별도 ZIP entry.
+ * - 이미지 바이너리: `ImageElement.media` — `document.json` 에는 참조 키 문자열(`media/...`)만 쓰고
+ *   바이너리는 별도 ZIP entry ([ImageMediaSerializer]).
  * - id 타입: typed `value class` (5 종 — DocumentId / PageId / ElementId / ParagraphId / RunId).
  * - manifest.displayName: Document.metadata.displayName SSoT.
  *

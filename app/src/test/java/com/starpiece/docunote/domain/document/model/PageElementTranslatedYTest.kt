@@ -249,6 +249,7 @@ class PageElementTranslatedYTest {
         assertThat(translated.id).isEqualTo(originalId)
         assertThat(translated.zOrder).isEqualTo(2)
         assertThat(translated.referenceKey).isEqualTo("media/img-test.png")
+        assertThat(translated.media).isSameInstanceAs(original.media)
         assertThat(translated.mimeType).isEqualTo("image/png")
         assertThat(translated.transform).isEqualTo(originalTransform)
     }
