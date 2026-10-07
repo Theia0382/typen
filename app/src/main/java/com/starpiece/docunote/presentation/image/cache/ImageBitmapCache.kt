@@ -36,7 +36,8 @@ import java.lang.ref.WeakReference
  * - 최대 렌더링 해상도: [ImageViewModel.MAX_RENDER_DIMENSION] (2048x2048).
  * - 다운샘플링: [BitmapFactory.Options.inSampleSize] 사용.
  * - LRU 정책으로 오래된 Bitmap 자동 제거. 캐시를 비우는 공개 API 는 없다 — 항목은 바이트 상한을 넘을 때
- *   LRU 로만 밀려나고, 캐시가 쥔 비트맵은 인스턴스 수명 동안 남는다(원본 바이트는 약한 참조라 붙들지 않는다).
+ *   LRU 로 밀려나거나 같은 참조 키를 다른 원본 바이트로 다시 디코딩할 때 교체될 뿐이고, 그 밖에는 캐시가 쥔
+ *   비트맵이 인스턴스 수명 동안 남는다(원본 바이트는 약한 참조라 붙들지 않는다).
  *
  * # 성능 최적화
  *
@@ -154,8 +155,8 @@ class ImageBitmapCache {
     }
 
     /**
-     * 캐시 통계 — `size`(항목 수) · `maxSize`(바이트 상한) · `hits` · `misses` · `hitRate`(hits / (hits + misses),
-     * 조회가 없으면 0).
+     * 캐시 통계 — `size`(쥔 비트맵의 바이트 합 — 항목 크기가 `allocationByteCount` 라 항목 수가 아니다) ·
+     * `maxSize`(바이트 상한) · `hits` · `misses` · `hitRate`(hits / (hits + misses), 조회가 없으면 0).
      *
      * hit 판정(참조 키 + 원본 바이트 정체성)을 관측하는 진단 · 테스트 seam 이다.
      */
