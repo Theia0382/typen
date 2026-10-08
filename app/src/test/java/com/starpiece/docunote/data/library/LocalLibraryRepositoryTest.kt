@@ -1671,13 +1671,67 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val before = repository.get(item.id)!!.modifiedAt
 
  withContext(Dispatchers.IO) { Thread.sleep(20) }
- val savedAfter = System.currentTimeMillis()
+ val saveStartedAt = System.currentTimeMillis()
  val outcome = repository.saveDocument(item.id, documentWithText("save-1", "LLR-SAVE-1 본문"))
 
  assertThat(outcome).isEqualTo(SaveDocumentOutcome.SAVED)
  val after = repository.get(item.id)!!.modifiedAt
  assertThat(after).isGreaterThan(before)
- assertThat(after).isAtLeast(savedAfter)
+ assertThat(after).isAtLeast(saveStartedAt)
+ }
+
+ /**
+ * LLR-SAVE-9 (봉인): 기기 시계가 항목 생성 시각보다 뒤로 가 있어도 편집 저장은 `SAVED` 로 끝나고 수정 시각을
+ * 생성 시각으로 둔다 — 항목은 수정 시각 ≥ 생성 시각을 요구하므로, 그대로 "지금" 을 쓰면 본문을 쓴 뒤 항목
+ * 반영에서 예외가 나 저장이 매번 실패한다. 생성 시각을 먼 미래(2100-01-01)로 둔 인덱스로 재시작해 만든다.
+ */
+ @Test
+ fun LLR_SAVE_9_clockBehindCreatedAt_savesWithModifiedAtAtCreatedAt() = runTest(testDispatcher) {
+ val futureCreatedAt = 4_102_444_800_000L
+ val item = repository.createDocument(displayName = "LLR-SAVE-9")
+ repository.awaitThumbnailIdle()
+ indexFilePath().writeText(
+ """
+ {
+ "schemaVersion": ${LibraryIndexFile.CURRENT_SCHEMA_VERSION},
+ "items": [
+ {
+ "id": "${item.id}",
+ "displayName": "LLR-SAVE-9",
+ "sourceUri": "${item.sourceUri.replace("\\", "\\\\")}",
+ "createdAt": $futureCreatedAt,
+ "modifiedAt": $futureCreatedAt
+ }
+ ],
+ "modifiedAt": "2026-10-08T00:00:00Z"
+ }
+ """.trimIndent(),
+ Charsets.UTF_8,
+ )
+ val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+ val newRepo = LocalLibraryRepository(
+ fileManager = fileManager,
+ documentRepository = documentRepository,
+ saveFailureStore = saveFailureStore,
+ recoverySnapshotStore = recoverySnapshotStore,
+ viewportAnchorStore = viewportAnchorStore,
+ pageFlowAxisStore = InMemoryPageFlowAxisStore(),
+ indexStore = indexStore,
+ applicationScope = newScope,
+ thumbnailGenerator = thumbnailGenerator,
+ thumbnailCache = thumbnailCache,
+ cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
+ defaultFileNameGenerator = defaultFileNameGenerator,
+ pdfExporter = pdfExporter,
+ )
+ assertThat(newRepo.get(item.id)!!.createdAt).isEqualTo(futureCreatedAt)
+
+ val outcome = newRepo.saveDocument(item.id, documentWithText("save-9", "LLR-SAVE-9 본문"))
+ newRepo.awaitThumbnailIdle()
+
+ assertThat(outcome).isEqualTo(SaveDocumentOutcome.SAVED)
+ assertThat(newRepo.get(item.id)!!.modifiedAt).isEqualTo(futureCreatedAt)
+ newScope.cancel()
  }
 
  /** LLR-SAVE-2 (대조): 저장 도중 삭제된 항목의 저장(`TARGET_ABSENT`)은 다른 항목의 수정 시각을 바꾸지 않는다. */
@@ -2994,7 +3048,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  // Given: createDocument → 정상 인덱스 작성됨
  val item = repository.createDocument(displayName = "T35 legacy")
 
- // 첫 저장소의 썸네일 작업(끝나면 fileSize 를 채워 인덱스를 다시 저장)을 끝까지 기다린 뒤
+ // 첫 저장소의 썸네일 작업(끝나면 fileSize 가 찬 메모리 목록으로 인덱스를 다시 저장)을 끝까지 기다린 뒤
  // 인덱스를 덮어쓴다 — 덮어쓰기 뒤에 끝나면 구 형식 인덱스가 되돌려진다.
  repository.awaitThumbnailIdle()
 

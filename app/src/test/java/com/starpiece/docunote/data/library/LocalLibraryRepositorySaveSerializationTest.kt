@@ -134,7 +134,7 @@ class LocalLibraryRepositorySaveSerializationTest : BaseTest() {
     }
 
     /**
-     * G5: 편집 저장의 본문 쓰기 도중 시작한 삭제는 그 저장이 끝난 뒤에 본문을 지운다 — 삭제한 문서의 본문
+     * 편집 저장의 본문 쓰기 도중 시작한 삭제는 그 저장이 끝난 뒤에 본문을 지운다 — 삭제한 문서의 본문
      * 파일이 남지 않는다(남으면 다음 로드가 orphan 으로 흡수해 삭제한 문서가 목록에 돌아온다).
      */
     @Test
@@ -159,7 +159,7 @@ class LocalLibraryRepositorySaveSerializationTest : BaseTest() {
         assertThat(deletedDuringSave).isFalse()
     }
 
-    /** G5 대조: 겹치지 않는 저장 → 삭제는 본문 파일을 남기지 않는다. */
+    /** 대조: 겹치지 않는 저장 → 삭제는 본문 파일을 남기지 않는다. */
     @Test
     fun deleteAfterEditSave_leavesNoBodyFile() = runBlocking {
         val item = repository.createDocument(displayName = OLD_NAME)
@@ -172,7 +172,7 @@ class LocalLibraryRepositorySaveSerializationTest : BaseTest() {
     }
 
     /**
-     * G6: 편집 저장의 본문 쓰기 도중 시작한 이름 변경은 그 저장이 끝난 뒤의 본문을 읽어 새 이름을 얹는다 —
+     * 편집 저장의 본문 쓰기 도중 시작한 이름 변경은 그 저장이 끝난 뒤의 본문을 읽어 새 이름을 얹는다 —
      * 편집 내용이 이름 변경의 재기록에 덮여 사라지지 않는다.
      *
      * 이름 변경의 재기록(표시명이 새 이름인 문서)은 대역이 편집 저장의 쓰기가 끝날 때까지 붙잡는다 — 직렬화가
@@ -202,7 +202,7 @@ class LocalLibraryRepositorySaveSerializationTest : BaseTest() {
         assertThat(loadedDuringSave).isFalse()
     }
 
-    /** G6 대조: 순차 저장 → 이름 변경은 편집 본문에 새 이름을 얹는다. */
+    /** 대조: 순차 저장 → 이름 변경은 편집 본문에 새 이름을 얹는다. */
     @Test
     fun renameAfterEditSave_keepsEdit() = runBlocking {
         val item = repository.createDocument(displayName = OLD_NAME)

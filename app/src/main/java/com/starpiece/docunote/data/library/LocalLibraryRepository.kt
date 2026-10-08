@@ -126,7 +126,8 @@ import java.util.UUID
  * [LibraryThumbnailLifecycle] 이 소유하고, 본 Repository 는 생성자 안에서 그 부품을 만들어 위임한다.
  * 생성 완료의 항목 반영은 [commitThumbnail] 이 저장소 잠금 안에서 한다.
  *
- * - [saveDocument]: 본문 write 후 [applicationScope] 에서 백그라운드 썸네일 생성 + 인덱스 갱신
+ * - [saveDocument]: 본문 write · 항목 반영 후 [applicationScope] 에서 백그라운드 썸네일 생성 (완료 시
+ * thumbnailUpdatedAt 반영)
  * - `createDocument`: 빈 문서 저장 직후 자체적으로 썸네일 생성 시작 (첫 카드 인상 보장)
  * - `delete`: 디스크 썸네일 (`cacheDir/library/thumbnails/{id}.webp`) + 메모리 캐시 + 썸네일 실패
  * 기억([LibraryThumbnailLifecycle.discard]) + 저장 실패 마커 ([SaveFailureStore.clear]) + 복구 스냅샷 ([RecoverySnapshotStore.clear]) + 마지막
@@ -213,8 +214,8 @@ class LocalLibraryRepository(
  * 저장소 잠금 구간의 유일한 진입 — 획득 대기 · 보유 · 해제를 [lockDispatcher] 위에서 실행한다.
  *
  * Editor 화면이 사라질 때 onDispose 는 Main 을 `runBlocking` 으로 막은 채 저장하고, 그 저장은
- * [saveDocument] 의 항목 조회에서 이 잠금을 기다린다. 잠금을 쥔 연산이 호출자 디스패처(Library
- * 화면은 생성 · 이름 변경 · 삭제를 Main 에서 부른다)에서 잠금을 열면, IO 에서 돌아와 잠금을 놓으려
+ * [saveDocument] 에서 이 잠금을 기다린다(편집 저장은 조회 · 본문 쓰기 · 항목 반영 전체가 잠금 안이다).
+ * 잠금을 쥔 연산이 호출자 디스패처(Library 화면은 생성 · 이름 변경 · 삭제를 Main 에서 부른다)에서 잠금을 열면, IO 에서 돌아와 잠금을 놓으려
  * 할 때 Main 을 요구해 교착한다. 그래서 `withLock` 바깥을 `withContext` 로 감싼다 — 본문만 옮기면
  * 해제와 대기자 재개가 호출자 디스패처에 남는다(library Spec §10.3 · LIB-INV12). 획득 · 해제마다
  * 디버그 로그를 남긴다(화면 이탈 시점에 잠금을 누가 쥐었는지와 보유 시간의 판정 근거).
@@ -520,7 +521,7 @@ class LocalLibraryRepository(
  persistIndex(next, "saveDocument")
  _items.value = next
 
- // (6) 썸네일 재생성 시작 — 본문 write 완료 뒤에만 (본문 영속화 선행 불변식).
+ // (6) 썸네일 재생성 시작 — 본문 write 완료 뒤에만(썸네일 생성 성공 · 실패와 무관하게 본문이 먼저 디스크에 있다).
  thumbnails.launch(itemId, toWrite)
  SaveDocumentOutcome.SAVED
  }
