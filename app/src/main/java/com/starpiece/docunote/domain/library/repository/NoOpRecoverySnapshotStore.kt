@@ -6,7 +6,8 @@ import com.starpiece.docunote.domain.library.model.SaveFailureReason
 /**
  * [RecoverySnapshotStore] 의 no-operation 구현.
  *
- * 스냅샷을 기록하지 않고 조회·읽기는 항상 `null` 을 반환한다. 두 용도로 쓰인다:
+ * 스냅샷을 기록하지 않고 조회·읽기는 항상 `null` 을 반환한다. 비승계 재기록은 옮길 계보가 없으므로
+ * 호출자의 쓰기만 한 번 실행한다. 두 용도로 쓰인다:
  *
  * 1. 저장이 구조적으로 트리거되지 않는 no-op 조합의 협력자
  *    ([com.starpiece.docunote.application.autosave.AutoSaveController.noOp]).

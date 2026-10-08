@@ -35,8 +35,8 @@ import com.starpiece.docunote.domain.library.model.SaveFailureReason
  * # ISP
  *
  * 소비자는 세 갈래 — 저장 흐름 협력자(기록/소거), 재진입 표출 host(조회/읽기/폐기),
- * 라이브러리 정리 흐름(orphan 일괄 소거) — 이지만 전 연산이 "복구 스냅샷 1개의 수명"이라는
- * 단일 응집이라 인터페이스를 분리하지 않는다.
+ * 라이브러리 저장소(항목 정리 소거 · orphan 일괄 소거 · 이름 변경의 비승계 재기록) — 이지만 전 연산이
+ * "복구 스냅샷 1개의 수명"이라는 단일 응집이라 인터페이스를 분리하지 않는다.
  *
  * @see SaveFailureStore
  * @see RecoverySnapshotMeta

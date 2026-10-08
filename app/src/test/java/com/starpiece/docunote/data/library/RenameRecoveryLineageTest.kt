@@ -175,6 +175,9 @@ class RenameRecoveryLineageTest : BaseTest() {
 
         val recovered = checkNotNull(recoveryStore.readDocument(item.id))
         assertThat(recovered.metadata?.displayName).isEqualTo(OLD_NAME)
+        // 성공 저장의 본 파일 수정 시각이 이름 변경 재기록과 같은 밀리초에 들어가면 계보가 우연히 이어져 마지막
+        // 단언이 흔들린다 — 실시간 20ms 를 두어 두 쓰기의 수정 시각을 가른다.
+        Thread.sleep(20)
         assertThat(repository.saveDocument(item.id, recovered)).isEqualTo(SaveDocumentOutcome.SAVED)
 
         val saved = documents.loadDocument(item.sourceUri)
