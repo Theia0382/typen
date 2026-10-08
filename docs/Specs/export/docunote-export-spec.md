@@ -198,7 +198,7 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/PresentationModule.kt:pr
 ### 5.4 자원 [계약]
 
 - **PDF 문서** — `try-finally` 로 성공 · 실패 모두에서 닫는다.
-- **출력 스트림** — 닫지 않는다. 스트림을 연 쪽이 닫는다 — Editor 는 진입 호스트가, Library 는 Library 화면이 문서 생성 선택기의 결과로 스트림을 열어 저장소 구현에 넘긴다. 둘 다 내보내기 출력 열기 함수 `openExportOutputStream`(잘라 내기 모드 `"wt"`, 그 모드를 받지 않는 제공자에서는 빈 대상에 한해 `"w"` — [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §8)로 열고 `use` 블록으로 닫는다 — 모드 `"w"` 는 잘라 내기가 제공자 재량이라 기존 PDF 를 "바꾸기" 한 대상에서 새 PDF 가 기존보다 짧으면 기존 파일의 꼬리가 뒤에 남고, PDF 판독기는 파일 끝의 그 옛 trailer 를 읽는다.
+- **출력 스트림** — 닫지 않는다. 스트림을 연 쪽이 닫는다 — Editor 는 진입 호스트가, Library 는 Library 화면이 문서 생성 선택기의 결과로 스트림을 열어 저장소 구현에 넘긴다. 둘 다 내보내기 출력 열기 함수 `openExportOutputStream`(잘라 내기 모드 `"wt"`, 그 모드를 받지 않는 제공자에서는 빈 대상에 한해 `"w"` — [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §8)로 열고 `use` 블록으로 닫는다 — 잘라 내지 않고 열면 기존 PDF 를 "바꾸기" 한 대상에서 새 PDF 가 기존보다 짧을 때 기존 파일의 꼬리가 뒤에 남고, PDF 판독기는 파일 끝에서 trailer 를 찾으므로 그 옛 trailer 를 읽을 수 있다.
 - **스택** — 호출 지역 값이라 호출이 끝나면 참조가 사라지며, 명시적 해제 연산은 없다. 스택이 노출하는 필드 넷(파이프라인 · LayoutEngine · 위치 계산 · 재-layout 문서) 가운데 포트 구현이 읽는 것은 파이프라인과 재-layout 문서 둘이다 — LayoutEngine · 위치 계산 필드는 생산 코드 소비자가 없고 테스트가 경계 검증에 쓴다.
 - **이미지** — 디코딩된 비트맵은 호출마다 새로 만드는 비트맵 캐시에 담겨 호출과 함께 버려진다. 원본 바이트는 내보내는 문서의 이미지 element 가 가진 미디어에서 읽는다 — 내보내기가 쥔 문서 값이 그 바이트를 쥐며, 수명은 [Image Spec](/Specs/image/docunote-image-spec) §13 소관이다. 디코딩에 실패한 이미지는 실패가 아니라 대체 표시로 그려진다([Image Spec](/Specs/image/docunote-image-spec) §5.2).
 

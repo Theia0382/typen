@@ -453,11 +453,11 @@ chrome 은 SERIF · MONOSPACE 를 조립하지 않는다. 문서 본문의 폰�
 
 | 함수 | 규칙 | 소비처 |
 |---|---|---|
-| `queryDisplayName(resolver, uri)` | 선택기 결과 · 외부 열기 문서의 표시 이름을 확장자를 포함해 돌려준다. 조회 결과 · 행 · 컬럼 · 값이 없거나 비면(공백뿐 포함) `null`, 조회 예외는 흡수해 `null` 이다 | Import 표시명(Library 화면 Import · 외부 열기 — 끝의 `.dnote` 를 대소문자를 가려 떼고 비면 `null` 인 래퍼 `dnoteImportDisplayName`, §6.3), 세 내보내기의 결과 문서 이름 |
+| `queryDisplayName(resolver, uri)` | 선택기 결과 · 외부 열기 문서의 표시 이름을 확장자를 포함해 돌려준다. 조회 결과 · 행 · 컬럼 · 값이 없거나 비면(공백뿐 포함) `null`, 조회 예외는 흡수해 `null` 이다 | Import 표시명 래퍼 `dnoteImportDisplayName`(Library 화면 Import · 외부 열기 — 표시명 규칙은 [Library Spec](/Specs/library/docunote-library-spec) §11.4, 외부 열기는 §6.3), 세 내보내기의 결과 문서 이름 |
 | `openExportOutputStream(resolver, uri)` | 내보내기 출력 대상을 잘라 내기 모드 `"wt"` 로 연다. 제공자가 그 모드를 받지 않으면(파일 없음 · 인자 · 미지원 예외) 대상 크기를 조회해 정확히 0 바이트일 때만 `"w"` 로 다시 열고, 크기를 모르거나 0 이 아니면 원래 예외를 다시 던진다. 그 밖의 예외는 전파한다. 모드 `"w"` 의 잘라 내기는 제공자 재량이라(로컬 저장소 제공자는 잘라 내지 않는다) 사용자가 저장 화면에서 기존 파일을 골라 "바꾸기" 하면 새 내용 뒤에 기존 파일의 꼬리 바이트가 남는다 — 그래서 SAF 출력 스트림은 이 함수로만 연다([ADR-0213](/Decisions/ADR-0213-dnote내보내기선택기요청MIME분리와출력잘라내기모드)) | Library 화면의 `.dnote` · PDF 내보내기, Editor 의 PDF 내보내기(§9.5) |
 | `showExportResultToast(context, notice, failureMessage)` | 내보내기 결과 Toast — 성공이면 결과 안내 문면, 실패(`null`)면 실패 문면. 충돌 안내는 실제 파일 이름이 들어가 길어 긴 Toast, 그 밖에는 짧은 Toast | 세 내보내기 |
 
- · `app/src/main/java/com/starpiece/docunote/presentation/util/ExportResultNotice.kt:exportResultNotice` · `app/src/main/java/com/starpiece/docunote/presentation/util/SafDocuments.kt:queryDisplayName` · `app/src/main/java/com/starpiece/docunote/presentation/util/SafDocuments.kt:openExportOutputStream` · `app/src/main/java/com/starpiece/docunote/presentation/util/ExportResultToast.kt:showExportResultToast`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/util/FileSizeFormatter.kt:formatFileSize` · `app/src/main/java/com/starpiece/docunote/presentation/util/DisplayNameSanitizer.kt:sanitizeForFileName` · `app/src/main/java/com/starpiece/docunote/presentation/util/ImportFailureMessages.kt:importFailureMessage` · `app/src/main/java/com/starpiece/docunote/presentation/util/ClipboardTextNormalizer.kt:normalizeClipboardLineBreaks` · `app/src/main/java/com/starpiece/docunote/domain/exception/DocumentException.kt:DocumentException` · `app/src/main/java/com/starpiece/docunote/presentation/util/ExportResultNotice.kt:exportResultNotice` · `app/src/main/java/com/starpiece/docunote/presentation/util/SafDocuments.kt:queryDisplayName` · `app/src/main/java/com/starpiece/docunote/presentation/util/SafDocuments.kt:openExportOutputStream` · `app/src/main/java/com/starpiece/docunote/presentation/util/ExportResultToast.kt:showExportResultToast`
 
 ---
 
@@ -613,6 +613,7 @@ Editor 화면은 손글씨 · 도형 · 이미지 ViewModel 을 `koinViewModel` 
 | composition 상태(`remember`) | Editor 화면 | 삭제 확인 표시 · 페이지 점프 요청 · 현재 페이지 id · 현재 페이지 번호 캐시 · IME coordinator(조합 버퍼) · IME 필드 focus 여부 · IME 세션 활성 · element 조작 묶음 | 리셋 |
 | 〃 | 편집 진입 호스트 | focus 진입 홀더 — IME focus 요청자 · 편집형 양보 카운터(Editor 화면에 넘겨 함께 쓴다, §13.2) | 리셋 |
 | 〃 | 편집 진입 호스트(편집 콘텐츠) | 유효 페이지 배열 축 — 항목 id 를 키로 로드 결과의 축으로 시작하고, 메뉴의 방향 선택이 바꾼다 | 리셋 — 새 composition 의 로드 경로가 문서별 값 · 앱 기본값으로 같은 축을 다시 정한다(UI-INV5) |
+| 〃 | 편집 진입 호스트(편집 콘텐츠) | PDF 내보내기 대기 칸 — 선택기를 열 때 둔 제안 파일명(§9.5) | 리셋 — 재생성 뒤 도착한 선택기 결과는 이름 충돌 판별 없이 완료 문면으로 알린다 |
 | 〃 | 콘텐츠 캔버스 | 뷰포트 변환 · viewport 크기 · 초기 배치 기준 크기 · 초기 배치 commit 기록 · 사용자 변형 래치 · 커서 추종 arming · 포인터 배치 마크 · 축 전환 추종 억제 표지 · 적용 페이지 배열 축(문서 id 를 키로 유효 축으로 시작 — §15.2 방향 전환 writer 가 바꾼다) · 선택 드래그 진행 · 되돌림 강조 | 리셋 |
 | 〃 | 입력 어댑터 | tap 사슬 — 포인터 입력 코루틴의 지역 상태라 입력 키가 바뀌어도 리셋된다 | 리셋 |
 | Koin 편집 스코프 | 편집 진입 호스트 | 스코프 공유 의존(재-layout 문서 · LayoutEngine · 렌더 스택 · 좌표 해석기 · 렌더러) | 새 스코프 |
