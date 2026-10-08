@@ -87,10 +87,10 @@ class DnoteVendorMimeIntegrationTest {
     fun v4_androidManifestVendorMimeIntentFilterRegistered() {
         // Given
         val viewIntent = Intent(Intent.ACTION_VIEW).apply {
-            type = DnoteFormat.MIME_TYPE
-            addCategory(Intent.CATEGORY_DEFAULT)
+            // type 과 data 는 setDataAndType 으로 함께 넣는다 — setData 는 앞서 넣은 type 을 지우고, setType 은 data 를 지운다
             // content scheme 을 명시적으로 지정 (manifest 의 data scheme 매칭)
-            data = Uri.parse("content://test/example.dnote")
+            setDataAndType(Uri.parse("content://test/example.dnote"), DnoteFormat.MIME_TYPE)
+            addCategory(Intent.CATEGORY_DEFAULT)
         }
 
         // When: PackageManager 로 query
@@ -124,10 +124,13 @@ class DnoteVendorMimeIntegrationTest {
     fun v5_androidManifestPathPatternFallbackRegistered() {
         // Given
         val pathPatternIntent = Intent(Intent.ACTION_VIEW).apply {
+            // type 과 data 는 setDataAndType 으로 함께 넣는다 — setData 는 앞서 넣은 type 을 지우고, setType 은 data 를 지운다
             // generic MIME (vendor MIME 미인식 시뮬레이션)
-            type = "application/octet-stream"
+            setDataAndType(
+                Uri.parse("content://com.example.fileprovider/document/example.dnote"),
+                "application/octet-stream",
+            )
             addCategory(Intent.CATEGORY_DEFAULT)
-            data = Uri.parse("content://com.example.fileprovider/document/example.dnote")
         }
 
         // When
@@ -150,14 +153,15 @@ class DnoteVendorMimeIntegrationTest {
     @Test
     fun v5b_editorActivityHasBothMimeAndPathPatternFilters() {
         val viewIntentVendor = Intent(Intent.ACTION_VIEW).apply {
-            type = DnoteFormat.MIME_TYPE
+            // type 과 data 는 setDataAndType 으로 함께 넣는다 — setData 는 앞서 넣은 type 을 지우고, setType 은 data 를 지운다
+            setDataAndType(Uri.parse("content://test/example.dnote"), DnoteFormat.MIME_TYPE)
             addCategory(Intent.CATEGORY_DEFAULT)
-            data = Uri.parse("content://test/example.dnote")
         }
+        // generic 은 일반 바이너리 MIME 으로 묻는다 — Intent type 이 any-slash-any 면 vendor MIME filter 와도 맞아
+        // 매칭된 filter 가 pathPattern 폴백이라는 단언이 어느 filter 가 뽑히느냐에 달린다
         val viewIntentGeneric = Intent(Intent.ACTION_VIEW).apply {
-            type = "*/*"
+            setDataAndType(Uri.parse("content://test/folder/example.dnote"), "application/octet-stream")
             addCategory(Intent.CATEGORY_DEFAULT)
-            data = Uri.parse("content://test/folder/example.dnote")
         }
 
         // GET_RESOLVED_FILTER 를 사용하여 매칭된 filter 를 함께 가져옴
