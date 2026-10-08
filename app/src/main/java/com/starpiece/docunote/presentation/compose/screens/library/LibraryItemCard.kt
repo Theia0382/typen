@@ -135,7 +135,7 @@ import java.util.Locale
  * @param onRename "이름 변경" 메뉴 콜백 — LibraryScreen 이 [com.starpiece.docunote
  *   .presentation.compose.screens.library.dialogs.RenameDialog] 표시
  * @param onExport "내보내기" 메뉴 콜백 — LibraryScreen 이 SAF CreateDocument launcher
- *   (`application/octet-stream`)를 런칭하여
+ *   ([DNOTE_GENERIC_MIME_TYPE])를 런칭하여
  *   [com.starpiece.docunote.domain.library.repository.LibraryRepository.exportToStream] 호출
  * @param onPdfExport "PDF로 내보내기" 메뉴 콜백 — LibraryScreen 이 SAF
  *   CreateDocument(application/pdf) launcher 를 런칭하여

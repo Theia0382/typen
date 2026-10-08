@@ -108,10 +108,10 @@ class ExportWiringSourceGateTest {
     }
 
     private fun openOutputStreamViolations(path: String, code: String): List<String> =
-        OPEN_OUTPUT_STREAM.findAll(code).map { match -> "$path:${lineOf(code, match.range.first)}" }.toList()
+        OPEN_OUTPUT_STREAM.findAll(code).map { match -> "$path: ${lineTextAt(code, match.range.first)}" }.toList()
 
-    /** 괄호 짝으로 인자 목록을 잘라, 최상위 쉼표가 없는(인자 하나인) `openOutputStream(` 호출의 위치. */
-    private fun singleArgumentCalls(code: String): List<Int> =
+    /** 괄호 짝으로 인자 목록을 잘라, 최상위 쉼표가 없는(인자 하나인) `openOutputStream(` 호출이 있는 코드 줄. */
+    private fun singleArgumentCalls(code: String): List<String> =
         OPEN_OUTPUT_STREAM.findAll(code).filter { match ->
             var depth = 0
             var hasTopLevelComma = false
@@ -125,9 +125,17 @@ class ExportWiringSourceGateTest {
                 i++
             }
             !hasTopLevelComma
-        }.map { lineOf(code, it.range.first) }.toList()
+        }.map { lineTextAt(code, it.range.first) }.toList()
 
-    private fun lineOf(code: String, offset: Int): Int = code.substring(0, offset).count { it == '\n' } + 1
+    /**
+     * [offset] 이 속한 코드 줄의 텍스트(앞뒤 공백 제거). 주석을 걷어낸 텍스트에서는 블록 주석이 줄바꿈째
+     * 사라져 줄 번호가 원본 파일과 어긋나므로, 위반 위치는 줄 번호 대신 그 줄의 코드로 보인다.
+     */
+    private fun lineTextAt(code: String, offset: Int): String {
+        val start = code.lastIndexOf('\n', offset - 1) + 1
+        val end = code.indexOf('\n', offset).let { if (it < 0) code.length else it }
+        return code.substring(start, end).trim()
+    }
 
     private companion object {
         const val SCAN_ROOT = "src/main/java/com/starpiece/docunote"

@@ -19,7 +19,7 @@ import org.junit.Test
  * | T-N6 | `새 문서.dnote` | `새 문서(1).dnote` | null — 공백 없는 꼴 |
  * | T-N7 | `새 문서.dnote` | `새 문서 (0)` · `(01)` · `(x)` + `.dnote` | null |
  * | T-N8 | `a+b (2).pdf` | `a+b (2) (1).pdf` | 실제 이름 — 이름부의 `+` · 괄호는 문자 그대로 |
- * | T-N9 | `a+b (2).pdf` | `aab (2) (1).pdf` | null — `+` 가 수량자로 읽히면 잘못 일치하는 반례 |
+ * | T-N9 | `a+b.pdf` | `aab (1).pdf` | null — `+` 가 수량자로 읽히면 잘못 일치하는 반례 |
  * | T-N10 | `untitled` | `untitled (1)` | 실제 이름 — 확장자 없음 |
  * | T-N11 | `새 문서.dnote` | null | null |
  * | T-N12 | `새 문서.dnote` | `새 문서 (1).DNOTE` | null — 확장자 대소문자 다름 |
@@ -74,7 +74,7 @@ class ExportResultNoticeTest {
 
     @Test
     fun TN9_plusInStemIsNotQuantifier() {
-        assertThat(collisionRenamedName("a+b (2).pdf", "aab (2) (1).pdf")).isNull()
+        assertThat(collisionRenamedName("a+b.pdf", "aab (1).pdf")).isNull()
     }
 
     @Test

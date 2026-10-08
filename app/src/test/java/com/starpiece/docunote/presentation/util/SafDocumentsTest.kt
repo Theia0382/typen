@@ -35,7 +35,7 @@ import java.io.FileNotFoundException
  * | ID | 준비 | 기대 |
  * |---|---|---|
  * | T-O1 | `"wt"` 로 열림 | 그 스트림, `"wt"` 1 회 · `"w"` 0 회 · 모드 없는 오버로드 0 회 |
- * | T-O2 | `"wt"` → `FileNotFoundException`, SIZE 0 | `"w"` 로 다시 연 스트림 |
+ * | T-O2 | `"wt"` → `FileNotFoundException` · `IllegalArgumentException` · `UnsupportedOperationException`, SIZE 0 | `"w"` 로 다시 연 스트림 |
  * | T-O3 | `"wt"` → `IllegalArgumentException`, SIZE 25 | 원래 예외, `"w"` 0 회 |
  * | T-O4 | `"wt"` → `FileNotFoundException`, SIZE 모름(cursor null · 컬럼 없음 · 값 null) | 원래 예외, `"w"` 0 회 |
  * | T-O5 | `"wt"` → `SecurityException` | 그대로 전파, SIZE 조회 0 회 |
@@ -114,12 +114,19 @@ class SafDocumentsTest : BaseTest() {
 
     @Test
     fun TO2_rejectedModeOnEmptyTargetFallsBackToWrite() {
-        val fallback = ByteArrayOutputStream()
-        givenWtThrows(FileNotFoundException("unsupported mode wt"))
-        givenSizeCursor(sizeCursor(0L))
-        every { resolver.openOutputStream(uri, "w") } returns fallback
+        val rejections = listOf(
+            FileNotFoundException("unsupported mode wt"),
+            IllegalArgumentException("unsupported mode wt"),
+            UnsupportedOperationException("unsupported mode wt"),
+        )
+        for (rejected in rejections) {
+            val fallback = ByteArrayOutputStream()
+            givenWtThrows(rejected)
+            givenSizeCursor(sizeCursor(0L))
+            every { resolver.openOutputStream(uri, "w") } returns fallback
 
-        assertThat(openExportOutputStream(resolver, uri)).isSameInstanceAs(fallback)
+            assertThat(openExportOutputStream(resolver, uri)).isSameInstanceAs(fallback)
+        }
     }
 
     @Test
