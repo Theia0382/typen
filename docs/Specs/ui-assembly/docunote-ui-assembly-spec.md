@@ -182,7 +182,8 @@ sequenceDiagram
 | `LocalUptimeClock` | 포인터 이벤트와 같은 시각축의 "지금" 을 읽는 시계 seam — 기본값은 시스템 uptime 시계이고, Compose 테스트 하네스가 가상 시계로 덮는다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/UptimeClock.kt:LocalUptimeClock` |
 | `DocunoteTheme(darkTheme, dynamicColor, content)` | 앱의 Material 테마 — 색 체계 · chrome 타이포그래피 · 모양(§7) | `app/src/main/java/com/starpiece/docunote/presentation/compose/theme/Theme.kt:DocunoteTheme` |
 | 표시 서식 유틸 `formatFileSize` · `sanitizeForFileName` · `importFailureMessage` · `normalizeClipboardLineBreaks` · `exportResultNotice` | 파일 크기 표기 · 저장 제안 파일명 · Import 실패 문면 · 클립보드 개행 정규화 · 내보내기 결과 안내(§8) | `app/src/main/java/com/starpiece/docunote/presentation/util/FileSizeFormatter.kt:formatFileSize` · `app/src/main/java/com/starpiece/docunote/presentation/util/DisplayNameSanitizer.kt:sanitizeForFileName` · `app/src/main/java/com/starpiece/docunote/presentation/util/ImportFailureMessages.kt:importFailureMessage` · `app/src/main/java/com/starpiece/docunote/presentation/util/ClipboardTextNormalizer.kt:normalizeClipboardLineBreaks` · `app/src/main/java/com/starpiece/docunote/presentation/util/ExportResultNotice.kt:exportResultNotice` |
-| SAF 문서 도우미 `queryDisplayName` · `openExportOutputStream` · `showExportResultToast` | 선택기 결과 문서의 표시 이름 조회 · 내보내기 출력 열기(잘라 내기 모드) · 내보내기 결과 Toast(§8) | `app/src/main/java/com/starpiece/docunote/presentation/util/SafDocuments.kt:queryDisplayName` · `app/src/main/java/com/starpiece/docunote/presentation/util/SafDocuments.kt:openExportOutputStream` · `app/src/main/java/com/starpiece/docunote/presentation/util/ExportResultToast.kt:showExportResultToast` |
+| SAF 문서 도우미 `queryDisplayName` · `openExportOutputStream` | 선택기 결과 문서의 표시 이름 조회 · 내보내기 출력 열기(잘라 내기 모드)(§8) | `app/src/main/java/com/starpiece/docunote/presentation/util/SafDocuments.kt:queryDisplayName` · `app/src/main/java/com/starpiece/docunote/presentation/util/SafDocuments.kt:openExportOutputStream` |
+| 내보내기 결과 Toast `showExportResultToast` | 내보내기 결과 알림을 Toast 로 띄운다 — 메인 스레드에서 부른다(§8) | `app/src/main/java/com/starpiece/docunote/presentation/util/ExportResultToast.kt:showExportResultToast` |
 | `OutlinedStateTextField(state, label, modifier, inputTransformation, keyboardOptions, onKeyboardAction, isError, errorMessage, prefix)` | 상태 기반 한 줄 외곽선 텍스트 필드 — 텍스트 상태 객체를 받아 Material 3 외곽선 필드와 같은 외형으로 그리고, 붙여넣기 · IME · 하드웨어 키가 한 상태를 편집해 붙여넣기 직후 IME 편집 명령이 이전 텍스트를 되울리지 않는다. 오류면 `errorMessage` 를 보조 문구 · 오류 의미 속성으로 단다(§21) | `app/src/main/java/com/starpiece/docunote/presentation/compose/components/OutlinedStateTextField.kt:OutlinedStateTextField` |
 
 ### 2.2 Outbound — 의존하는 타 모듈 API [계약]
@@ -449,13 +450,13 @@ chrome 은 SERIF · MONOSPACE 를 조립하지 않는다. 문서 본문의 폰�
 
 `DocumentException` 하위 타입의 분류는 전 하위 타입을 열거하는 분기로 쓰여 있어, 하위 타입이 새로 생기면 분류 누락이 컴파일 오류로 드러난다.
 
-**SAF 문서 도우미** — 같은 패키지에 있지만 순수 함수가 아니라 문서 제공자에 질의하는 함수들이다. 제공자 IPC 를 하므로 호출처가 스레드를 고른다.
+**SAF 문서 도우미와 내보내기 결과 Toast** — 같은 패키지에 있지만 순수 함수가 아니다. SAF 문서 도우미(`queryDisplayName` · `openExportOutputStream`)는 문서 제공자에 질의해 제공자 IPC 를 하므로 호출처가 스레드를 고른다. 내보내기 결과 Toast(`showExportResultToast`)는 Toast 를 띄우므로 메인 스레드에서 부른다.
 
 | 함수 | 규칙 | 소비처 |
 |---|---|---|
 | `queryDisplayName(resolver, uri)` | 선택기 결과 · 외부 열기 문서의 표시 이름을 확장자를 포함해 돌려준다. 조회 결과 · 행 · 컬럼 · 값이 없거나 비면(공백뿐 포함) `null`, 조회 예외는 흡수해 `null` 이다 | Import 표시명 래퍼 `dnoteImportDisplayName`(Library 화면 Import · 외부 열기 — 표시명 규칙은 [Library Spec](/Specs/library/docunote-library-spec) §11.4, 외부 열기는 §6.3), 세 내보내기의 결과 문서 이름 |
 | `openExportOutputStream(resolver, uri)` | 내보내기 출력 대상을 잘라 내기 모드 `"wt"` 로 연다. 제공자가 그 모드를 받지 않으면(파일 없음 · 인자 · 미지원 예외) 대상 크기를 조회해 정확히 0 바이트일 때만 `"w"` 로 다시 열고, 크기를 모르거나 0 이 아니면 원래 예외를 다시 던진다. 그 밖의 예외는 전파한다. 모드 `"w"` 의 잘라 내기는 제공자 재량이라(로컬 저장소 제공자는 잘라 내지 않는다) 사용자가 저장 화면에서 기존 파일을 골라 "바꾸기" 하면 새 내용 뒤에 기존 파일의 꼬리 바이트가 남는다 — 그래서 SAF 출력 스트림은 이 함수로만 연다([ADR-0213](/Decisions/ADR-0213-dnote내보내기선택기요청MIME분리와출력잘라내기모드)) | Library 화면의 `.dnote` · PDF 내보내기, Editor 의 PDF 내보내기(§9.5) |
-| `showExportResultToast(context, notice, failureMessage)` | 내보내기 결과 Toast — 성공이면 결과 안내 문면, 실패(`null`)면 실패 문면. 충돌 안내는 실제 파일 이름이 들어가 길어 긴 Toast, 그 밖에는 짧은 Toast | 세 내보내기 |
+| `showExportResultToast(context, notice, failureMessage)` | 내보내기 결과 Toast(메인 스레드) — 성공이면 결과 안내 문면, 실패(`null`)면 실패 문면. 충돌 안내는 실제 파일 이름이 들어가 길어 긴 Toast, 그 밖에는 짧은 Toast | 세 내보내기 |
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/util/FileSizeFormatter.kt:formatFileSize` · `app/src/main/java/com/starpiece/docunote/presentation/util/DisplayNameSanitizer.kt:sanitizeForFileName` · `app/src/main/java/com/starpiece/docunote/presentation/util/ImportFailureMessages.kt:importFailureMessage` · `app/src/main/java/com/starpiece/docunote/presentation/util/ClipboardTextNormalizer.kt:normalizeClipboardLineBreaks` · `app/src/main/java/com/starpiece/docunote/domain/exception/DocumentException.kt:DocumentException` · `app/src/main/java/com/starpiece/docunote/presentation/util/ExportResultNotice.kt:exportResultNotice` · `app/src/main/java/com/starpiece/docunote/presentation/util/SafDocuments.kt:queryDisplayName` · `app/src/main/java/com/starpiece/docunote/presentation/util/SafDocuments.kt:openExportOutputStream` · `app/src/main/java/com/starpiece/docunote/presentation/util/ExportResultToast.kt:showExportResultToast`
 
@@ -1080,7 +1081,7 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | 편집 진입 호스트 | Editor destination 의 진입 Composable — 항목 id 로 로드하고 복구 게이트를 거쳐 편집 세션을 조립한다(§9) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorScreenHost` |
 | 제공 의무 | 기본값이 즉시 실패인 CompositionLocal seam 을 호스팅하는 자리가 반드시 provide 해야 하는 의무(UI-INV6) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/TextClipboardHost.kt:LocalTextClipboardHost` |
 | chrome 폰트 | 앱 UI 표면의 텍스트에 쓰는 단일 SANS 패밀리 — 문서 본문 폰트와 별개다(§7.2) | `app/src/main/java/com/starpiece/docunote/presentation/compose/theme/DocunoteFontFamily.kt:buildDocunoteSansFontFamily` |
-| 표시 서식 유틸 | 화면 표시 · 파일명 제안 · 알림 문면을 만드는 순수 함수 묶음과, 같은 패키지의 SAF 문서 도우미(§8) | `app/src/main/java/com/starpiece/docunote/presentation/util/` |
+| 표시 서식 유틸 | 화면 표시 · 파일명 제안 · 알림 문면을 만드는 순수 함수 묶음과, 같은 패키지의 SAF 문서 도우미 · 내보내기 결과 Toast(§8) | `app/src/main/java/com/starpiece/docunote/presentation/util/` |
 | 편집 콘텐츠 | 편집 진입 호스트가 로드 분기를 통과한 뒤 합성하는 Composable — 편집 스코프 · 편집 ViewModel · 호스트 효과 · 앱 바 · Editor 화면을 담는다(§9) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorContent` |
 | 진입 게이트 | [Editor Spec](/Specs/editor/docunote-editor-spec) §22 의 "진입 전 게이트" — 본 문서는 그 분기의 합성 위치를 §9.2 로 규정한다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorScreenHost` |
 | 3단 레이아웃 | Editor 화면의 가로 3분할 — 페이지 패널 120 dp · 콘텐츠 캔버스 나머지 폭 · 툴바 패널 240 dp(§10.2) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen` |
@@ -1177,7 +1178,7 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | 매니페스트 (Activity 속성 · intent 필터) | `app/src/main/AndroidManifest.xml` |
 | 내비게이션 호스트 · 라우트 | `app/src/main/java/com/starpiece/docunote/presentation/compose/navigation/AppNavHost.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/navigation/AppRoutes.kt` |
 | 테마 | `app/src/main/java/com/starpiece/docunote/presentation/compose/theme/` |
-| 표시 서식 유틸 · SAF 문서 도우미 | `app/src/main/java/com/starpiece/docunote/presentation/util/` |
+| 표시 서식 유틸 · SAF 문서 도우미 · 내보내기 결과 Toast | `app/src/main/java/com/starpiece/docunote/presentation/util/` |
 | 공통 seam (클립보드 host · 포인터 시각 시계) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/TextClipboardHost.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/UptimeClock.kt` |
 | Editor destination 진입 호스트 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt` |
 | Library destination 화면 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/library/LibraryScreen.kt` |
