@@ -3064,6 +3064,7 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | [ADR-0196](/Decisions/ADR-0196-편집창focus진입의IME기본소유자리다이렉트) | 편집 창 focus 진입의 IME 기본 소유자 리다이렉트 | §18.1 빈 focus 진입 배정(진입 리다이렉트) · §18.3 불변식의 키보드 모드 refocus 구간 성립 · §18.5 진입 판정 · 진입 홀더 행 · §22 "진입 리다이렉트" 의 결정 근거 — 재획득 규약(ADR-0022)을 대체하지 않고 빈 focus 진입에 같은 판정식을 동기로 적용한다 |
 | [ADR-0197](/Decisions/ADR-0197-레거시텍스트필드의상태기반예방전환과붙여넣기되울림종결) | 레거시 텍스트 필드의 상태 기반 예방 전환과 붙여넣기 되울림 종결 | §26.4 "붙여넣기는 되돌아가지 않는다" 의 결정 근거 — mm 필드를 상태 기반 필드로 바꿔 붙여넣기와 IME 명령이 한 상태를 편집하게 한다 |
 | [ADR-0200](/Decisions/ADR-0200-페이지배열축의선택과영속과전환) | 페이지 배열 축(상하 · 좌우)의 선택 · 영속 · 전환 | §18.5 페이지 사각형 한 축 술어 행 · §18.8 · §22 · §24.5 의 페이지 밖 tap(여백 tap ①)이 "문서 주축 범위 밖 · 교차축 회색" 으로, §26.5 · §30.1 · §30.2 · §30.3 의 문서 밖 포인터와 포인터 band 가 주축 기준으로 서술되는 근거 — 좌우 배열은 상하 배열의 거울이다(주축 원점은 앞 페이지 주축 길이의 누적, 교차축 원점은 문서 최대 교차축 길이의 중심축 정렬). §9.4 페이지 전환은 대상 page 를 주축 가운데에 두고 교차축 위치와 배율을 보존한다. 배열 축의 선택 · 저장 · 전환 표면은 본 문서의 영역이 아니다 — 배치 · 좌표 산출의 정본은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec), 편집 진입의 유효 축 해상과 더보기 메뉴는 [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec), 문서별 값은 [Library Spec](/Specs/library/docunote-library-spec), 앱 기본값은 [Preferences Spec](/Specs/preferences/docunote-preferences-spec) 이 소유한다. 방향 전환은 편집 명령이 아니다 — `EditorViewModel.dispatch` · Undo · 자동 저장과 무관하다 |
+| [ADR-0211](/Decisions/ADR-0211-이름변경재기록의복구사이드카계보이월) | 이름 변경 재기록의 복구 사이드카 계보 이월 | §21.4 · §21.4.1 · §21.5 — Library 이름 변경이 미선택 사이드카를 지우지 않는 근거(재기록의 계보 이월)와, 복구 채택 뒤 첫 저장이 항목 표시명을 manifest 에 싣는 근거. 포트 연산의 정본은 [Library Spec](/Specs/library/docunote-library-spec) §9.3 이고, Editor 쪽 소비 계약(§21.2)은 바뀌지 않는다 |
 
 ---
 
@@ -3425,7 +3426,7 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 
 ### 21.2 `RecoverySnapshotStore` 소비 계약 (Editor/UI 조립 측) [계약]
 
-포트 자체(5 연산 — `record` / `findProposable` / `readDocument` / `clear` / `purgeOrphans`)의 시그니처와 예외 계약은 Library 모듈(`app/src/main/java/com/starpiece/docunote/domain/library/repository/RecoverySnapshotStore.kt`)이 소유한다 — 정본은 [Library Spec](/Specs/library/docunote-library-spec) §2.1 · §2.3 이다. 본 절은 그 포트를 소비하는 두 지점의 계약만 규정한다.
+포트 자체(6 연산 — `record` / `findProposable` / `readDocument` / `clear` / `purgeOrphans` / `rewriteMainPreservingLineage`)의 시그니처와 예외 계약은 Library 모듈(`app/src/main/java/com/starpiece/docunote/domain/library/repository/RecoverySnapshotStore.kt`)이 소유한다 — 정본은 [Library Spec](/Specs/library/docunote-library-spec) §2.1 · §2.3 이다. 본 절은 그 포트를 소비하는 두 Editor 지점의 계약만 규정한다. 내용 비승계 재기록(`rewriteMainPreservingLineage`)은 Library 저장소의 이름 변경만 소비하고 Editor 쪽은 쓰지 않는다.
 
 - **`AutoSaveController`**: 생성자에 `recoverySnapshotStore: RecoverySnapshotStore` 를 추가해 협력자가 7 개가 된다. `record` / `clear` 만 소비하며(§21.3), `findProposable` / `readDocument` / `purgeOrphans` 는 소비하지 않는다.
 - **`EditorScreenHost`**(Presentation): `findProposable` / `readDocument` / `clear` 3 연산을 직접 소비한다(§21.4). 이 지점은 `EditorContent`(= `EditorViewModel` 생성) **이전** 시점이라 Application seam 이 존재하지 않는다 — host 가 도메인 포트를 직접 호출하는 것이 **수용 편차**다.
@@ -3489,13 +3490,13 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
   - 스냅샷이 손상되어 `readDocument` 가 `null` 을 반환하면 저장소가 이미 양 파일을 소거한 상태이고, host 는 "복구할 수 없습니다" 표출만 하고 표준 경로(디스크 본 로드 또는 `LoadFailedDialog`)로 폴백한다.
 - **폐기** — `clear(item.id)` 호출(흡수) 후 표준 경로로 진입(`Error` 분기는 `onNavigateUp`).
 
-선택 상태는 `rememberSaveable(key = itemId)` 로 보존된다 — 선택 전 이탈(앱 전환·프로세스 종료)은 `EditorContent` 가 composition 되지 않은 상태이므로 자동 저장이 기동한 적이 없고, 따라서 저장 성공 소거 훅(§21.5)이 발화할 수 없다. 이 렌더 분기 결선(불변식 I-EG2 — §21.4.1)으로 **Editor 쪽 소거 경로는 미선택 사이드카를 지우지 못한다**. 다만 앱 조작 가운데 문서를 남긴 채 미선택 사이드카를 복구 제안 없이 지우는 현행 경로가 Editor 밖에 하나 있다 — Library 의 이름 변경이다. 이름 변경은 본문을 다시 써서 본 파일의 수정 시각을 바꾸므로, 다음 진입의 `findProposable` 이 이를 계보 단절로 판정해 사이드카를 지우고 `null` 을 돌려준다([Library Spec](/Specs/library/docunote-library-spec) §9.3). 그 진입은 복구 제안 modal 없이 표준 경로로 들어가고, 이름 변경은 저장 실패 마커를 지우지 않으므로 편집 화면에 진입하면 재진입 마커 Snackbar(§21.6 ③)는 표출된다 — 실패 사실은 통보되지만 격리 보존했던 편집분은 되찾을 수 없다.
+선택 상태는 `rememberSaveable(key = itemId)` 로 보존된다 — 선택 전 이탈(앱 전환·프로세스 종료)은 `EditorContent` 가 composition 되지 않은 상태이므로 자동 저장이 기동한 적이 없고, 따라서 저장 성공 소거 훅(§21.5)이 발화할 수 없다. 이 렌더 분기 결선(불변식 I-EG2 — §21.4.1)으로 **Editor 쪽 소거 경로는 미선택 사이드카를 지우지 못한다**. Editor 밖에서 본 파일을 다시 쓰는 앱 조작인 Library 의 이름 변경도 미선택 사이드카를 지우지 않는다 — 이름 변경은 본문을 다시 써서 본 파일의 수정 시각을 바꾸지만, 그 재기록을 내용 비승계 재기록으로 써서 사이드카의 계보(세대 대조 기준선)를 이월하므로 다음 진입의 `findProposable` 이 그 사이드카를 계속 제시한다([Library Spec](/Specs/library/docunote-library-spec) §9.3 · LIB-INV16 · [ADR-0211](/Decisions/ADR-0211-이름변경재기록의복구사이드카계보이월)). 복구본은 이름 변경 전 표시명을 싣고 있지만, 복구 뒤 첫 저장은 Library 저장소가 쓰는 문서의 표시명을 항목 표시명으로 맞추므로(Library Spec LIB-INV15) 새 이름이 유지된다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:LoadResult`, `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/RecoveryProposalDialog.kt:RecoveryProposalDialog`.
 
 #### 21.4.1 불변식 I-EG2 — 렌더 분기와 소거 훅의 상호 배제 [목표 설계]
 
-사용자 선택 없이 사이드카가 소멸하는 경로는 없다. 이 성질은 **렌더 분기 사실**에 의존한다 — modal 미선택 상태에서 `EditorContent` 가 composition 되면(결선 실수) 자동 저장이 기동해 소거 훅이 미선택 사이드카를 지울 수 있다. 이 결선을 지키는 것은 `LoadResult.Success(recovery != null)` && 미선택 시 `EditorContent` 가 호출되지 않는다는 사실이며, 값 오라클이 아니라 소스 텍스트(렌더 분기) 게이트로 검증한다.
+사용자 선택 없이 사이드카가 소멸하는 경로는 없다(문서가 남아 있는 한 — 문서 삭제 · Missing 은 §21.5 의 처분 지점이다). Editor 밖의 이름 변경은 계보를 이월해 이 성질을 깨지 않는다(§21.4). Editor 쪽 이 성질은 **렌더 분기 사실**에 의존한다 — modal 미선택 상태에서 `EditorContent` 가 composition 되면(결선 실수) 자동 저장이 기동해 소거 훅이 미선택 사이드카를 지울 수 있다. 이 결선을 지키는 것은 `LoadResult.Success(recovery != null)` && 미선택 시 `EditorContent` 가 호출되지 않는다는 사실이며, 값 오라클이 아니라 소스 텍스트(렌더 분기) 게이트로 검증한다.
 
 ### 21.5 수명 규칙 [계약]
 
@@ -3506,10 +3507,10 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 | 문서 삭제 | `LibraryRepository.delete` | `clear(itemId)` (마커 정리 훅과 나란히) |
 | reconcile Missing | 인덱스 로드 시 | 제거 항목별 `clear(itemId)` |
 | reconcile sweep | `performLoadAndReconcile` 말미 | `purgeOrphans(생존 item id 집합)` — 항목별 훅이 놓친 잔존 사이드카 일괄 회수. **생존 항목이 0 개면 sweep 을 건너뛴다** — sweep 은 인덱스를 유일 진실로 삼으므로, 인덱스 로드·재구성이 일시적 I/O 이상으로 빈 결과를 준 상황에서 그대로 실행하면 실제로는 살아 있는 항목의 사이드카까지 전량 orphan 으로 오판해 지운다. 건너뛴 대가는 진짜 orphan 이 다음 로드까지 한 회차 더 생존하는 것뿐이고, 라이브러리가 실제로 빈 상태로 지속되는 동안 잔존 사이드카가 회수되지 않는 잔여는 수용한다 |
-| 세대 불일치·본 파일 부재 | `findProposable` 내부 | 제시하지 않고 즉시 cull |
+| 세대 불일치·본 파일 부재 | `findProposable` 내부 | 제시하지 않고 즉시 cull — Library 이름 변경의 재기록은 계보를 이월하므로 세대 불일치를 만들지 않는다(Library Spec LIB-INV16) |
 | 손상 payload | `readDocument` 내부 | 제시하지 않고 즉시 cull |
 
-보존 기한(자동 만료)은 없다 — 항목당 최신 1 세대만 유지되고(신규 실패가 구 세대를 원자 교체), 소멸은 위 표의 처분 지점을 통해서만 일어난다. 세대 대조 산식(mtime 기준선)과 파일 배치는 `RecoverySnapshotStore` 구현(Library 모듈)이 소유한다 — 정본은 [Library Spec](/Specs/library/docunote-library-spec) §9.2 · §9.3 이며, 본 파일의 수정 시각을 바꾸는 쓰기(이름 변경 포함)가 세대 불일치로 판정되는 경로는 §21.4 가 적는다.
+보존 기한(자동 만료)은 없다 — 항목당 최신 1 세대만 유지되고(신규 실패가 구 세대를 원자 교체), 소멸은 위 표의 처분 지점을 통해서만 일어난다. 세대 대조 산식(mtime 기준선)과 파일 배치는 `RecoverySnapshotStore` 구현(Library 모듈)이 소유한다 — 정본은 [Library Spec](/Specs/library/docunote-library-spec) §9.2 · §9.3 이며, 이후의 성공 저장 · 시계 역행 · 백업 복원처럼 본 파일의 수정 시각을 바꾸는 쓰기는 세대 불일치로 판정되고, 이름 변경의 재기록은 계보를 이월해 세대 불일치를 만들지 않는다(§21.4).
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/application/autosave/AutoSaveController.kt:AutoSaveController`.
 

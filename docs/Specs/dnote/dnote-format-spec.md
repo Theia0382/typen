@@ -267,6 +267,7 @@ fun serialize(document: Document, output: OutputStream) {
 |---------|------|:---:|
 | **사용자 / Editor / Library UI** | `Document.metadata.displayName` 변경 (rename / 입력 등) | X |
 | **Application Layer (ViewModel / Use Case)** | `Document.metadata` 갱신 후 `DocumentRepository.saveDocument()` 호출 | X |
+| **Library 저장소의 생성 · 이름 변경 · 편집 저장** | 쓰는 문서의 `Document.metadata.displayName` 을 항목 표시명으로 맞춘 뒤 문서 저장소에 넘김 — 편집 저장도 받은 문서의 표시명을 그대로 쓰지 않고 항목 표시명으로 맞춘다([Library Spec](/Specs/library/docunote-library-spec) LIB-INV15) | X |
 | **저장 경로 (Data Layer — `DocumentRepository.saveDocument` → `DnoteDocumentSerializer.serialize`)** | 저장 시점에 SSoT → manifest.json.displayName 자동 추출·기록 (기록 주체는 직렬화기, 트리거는 저장소) | O (유일) |
 | **manifest.json reader (Library 항목 재구성 · 가져오기 — §5.6.5)** | manifest 의 displayName 필드 읽기 (read-only) | X |
 
@@ -285,9 +286,9 @@ fun serialize(document: Document, output: OutputStream) {
 
 `manifest.json` 만 해석하고 `document.json` 디시리얼라이즈를 건너뛰는 부분 파싱은 Library 가 문서 파일에서 항목을 만들 때 씁니다 — 인덱스 스캔 재구성, reconcile 의 orphan 흡수, Import 의 manifest 게이트입니다([Library Spec](/Specs/library/docunote-library-spec) §5.3 · §5.4 · §7.1). Library 그리드는 manifest 를 읽지 않습니다 — 카드는 Library 인덱스의 항목 값을 표시합니다([Library Spec](/Specs/library/docunote-library-spec) §11.2 · §11.3). 현행 부분 파싱은 ZIP 항목을 앞에서부터 차례로 읽으므로, 마지막 항목인 manifest(§3.1)에 닿기 전에 앞선 media · `document.json` 항목의 바이트를 읽어 넘깁니다 — 건너뛰는 것은 `document.json` 의 해석뿐입니다.
 
-`manifest.json.displayName` 이 SSoT 와 어긋나 있으면 이 부분 파싱으로 만든 항목이 어긋난 표시명을 갖습니다 — §5.6.2 의 자동 동기화가 이를 막습니다. 표시명 인자를 받은 Import 는 manifest 표시명 대신 그 인자를 씁니다([Library Spec](/Specs/library/docunote-library-spec) §7.2).
+`manifest.json.displayName` 이 SSoT 와 어긋나 있으면 이 부분 파싱으로 만든 항목이 어긋난 표시명을 갖습니다 — §5.6.2 의 자동 동기화가 이를 막습니다. Import 의 manifest 게이트는 manifest 를 해석만 하고 항목을 만들지 않습니다 — 표시명 인자를 받으면 그 인자를, 없으면 manifest 표시명을 쓰고, manifest 표시명도 비었으면 기본 표시명을 씁니다(스캔 재구성의 "비면 id" 규칙은 Import 에 적용하지 않습니다, [Library Spec](/Specs/library/docunote-library-spec) §7.2).
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/data/library/index/LibraryIndexStore.kt:parseManifestFromDnote` · `app/src/main/java/com/starpiece/docunote/data/library/index/LibraryIndexStore.kt:rebuildFromScan` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:importFromStream` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:observeAll`
+코드 대응: `app/src/main/java/com/starpiece/docunote/data/library/index/LibraryIndexStore.kt:readManifest` · `app/src/main/java/com/starpiece/docunote/data/library/index/LibraryIndexStore.kt:parseManifestFromDnote` · `app/src/main/java/com/starpiece/docunote/data/library/index/LibraryIndexStore.kt:rebuildFromScan` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:importFromStream` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:observeAll`
 
 #### 5.6.6 불일치 발생 시 자가 복구 [목표 설계]
 

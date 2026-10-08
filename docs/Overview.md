@@ -299,7 +299,7 @@ Import 의 선택 게이트와 형식 판정을 분리하는 정책의 근거는
 | Paint 풀 · Typeface LRU | `app/src/main/java/com/starpiece/docunote/presentation/layout/PaintPool.kt:PaintPool` |
 | 이미지 비트맵 캐시 | `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache` |
 | 썸네일 메모리 캐시 (항목별 비트맵 LRU) | `app/src/main/java/com/starpiece/docunote/data/library/thumbnail/ThumbnailCache.kt:ThumbnailCache` |
-| 썸네일 디스크 캐시 (Library 저장소 소유 — 항목별 부호화 파일) | `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:thumbnailDir` |
+| 썸네일 디스크 캐시 (Library 저장소 소유 — 항목별 부호화 파일) | `app/src/main/java/com/starpiece/docunote/data/library/thumbnail/LibraryThumbnailLifecycle.kt:thumbnailDir` |
 | 원자적 파일 이동 (tmp → 최종) | `app/src/main/java/com/starpiece/docunote/data/file/AtomicFileMove.kt:moveReplacingAtomically` |
 | 원자적 쓰기 내구성 (rename 전 파일 fsync) | `app/src/main/java/com/starpiece/docunote/data/file/LocalFileManager.kt:writeAtomic` |
 | 사용자 설정 원자적 쓰기 (DataStore 자체 경로 — scratch 기록 → 파일 fsync → 원자 이동) | `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesDataStore.kt:createUserPreferencesDataStore` |
