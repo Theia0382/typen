@@ -539,7 +539,7 @@ Koin 이 주입하는 것은 위 2개 의존성뿐입니다 — `ShapeViewModel`
 
 전이: `startDrawing()` 이 IDLE → DRAWING, `commitShape()` / `cancelDrawing()` 이 DRAWING → IDLE.
 
-**완결 횟수 — `completedDrawings`**: 도형 그리기 **완결**(손을 떼어 그리기를 마침 — 확정 성공 · 너무 작음 폐기 · 확정 실패 복귀)마다 1 늘고, 취소(`cancelDrawing()` — 손가락으로 그리는 중 시작 창 안의 두 번째 손가락으로 viewport 조작에 양보 · 시스템 터치 취소 · 입력 코루틴 취소)는 늘리지 않는다. 도형 도구의 1회성 무장은 이 증가로만 풀린다([ADR-0210](/Decisions/ADR-0210-도형도구1회성무장의그리기완결소비와취소유지) — 해제 판정 [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §11.1 · 결선 [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §12.4). `ShapeDrawingMode` 의 DRAWING → IDLE 전이는 완결과 취소 모두에서 일어나 둘을 가르지 못하므로 해제 계기가 아니다.
+**완결 횟수 — `completedDrawings`**: 도형 그리기 **완결**(손을 떼어 그리기를 마침 — 확정 성공 · 너무 작음 폐기 · 확정 실패 복귀)마다 1 늘고, 취소(`cancelDrawing()` — 두 번째 손가락(손가락으로 그리는 중이면 시작 창 안일 때만)으로 viewport 조작에 양보 · 시스템 터치 취소 · 입력 코루틴 취소)는 늘리지 않는다. 도형 도구의 1회성 무장은 이 증가로만 풀린다([ADR-0210](/Decisions/ADR-0210-도형도구1회성무장의그리기완결소비와취소유지) — 해제 판정 [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §11.1 · 결선 [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §12.4). `ShapeDrawingMode` 의 DRAWING → IDLE 전이는 완결과 취소 모두에서 일어나 둘을 가르지 못하므로 해제 계기가 아니다.
 
 **조작 상태 — `ElementTransformMode`** (`ElementTransformController` 소유, `shapeMode: StateFlow<ElementTransformMode>` 로 forward — §4.3):
 
@@ -600,7 +600,7 @@ data class LiveShapeState(
    - mode = IDLE, liveShapeState = null, 완결 횟수 +1
    - 너무 작음 폐기 · 확정 중 예외 복귀도 liveShapeState = null · mode = IDLE · 완결 횟수 +1 — 손을 떼어 그리기를 마친 것이다
 
-**cancelDrawing()**: liveShapeState = null, mode = IDLE, 완결 횟수 불변 — 그리지 않은 것이라 도형 도구 무장을 소비하지 않는다. 두 번째 손가락(손가락으로 그리는 중 시작 창 안 — [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §9.2, 제스처 엔진이 낸 도형 취소를 입력 어댑터가 실행. 창이 닫힌 뒤 손가락과 스타일러스로 그리는 동안의 손가락은 도형을 취소하지 않는다) · 시스템 터치 취소 · 입력 코루틴 취소에서 불린다.
+**cancelDrawing()**: liveShapeState = null, mode = IDLE, 완결 횟수 불변 — 그리지 않은 것이라 도형 도구 무장을 소비하지 않는다. 두 번째 손가락(손가락으로 그리는 중이면 시작 창 안일 때만 — [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §9.2, 제스처 엔진이 낸 도형 취소를 입력 어댑터가 실행. 창이 닫힌 뒤 손가락과 스타일러스로 그리는 동안의 손가락은 도형을 취소하지 않는다) · 시스템 터치 취소 · 입력 코루틴 취소에서 불린다.
 
 ### 4.5 도형 선택/편집 [목표 설계]
 

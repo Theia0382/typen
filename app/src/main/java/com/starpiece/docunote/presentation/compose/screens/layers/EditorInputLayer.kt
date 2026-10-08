@@ -113,7 +113,7 @@ private const val TAG = "EditorInputLayer"
  * 그 프레임([DrawPathEnd.YieldToViewport])을 돌려준다 — 본문이 그것으로 엔진 펌프를 열어, 엔진의 2-finger 승격이 그리기 취소와 viewport 변형을 함께 낸다.
  * 두 path 가 시작 게이트 미통과 · hit miss 로 일찍 끝났거나 Mouse / Unknown 포인터를 무시했는데 이 gesture 의 포인터가
  * 남아 있으면, 본문이 잔여 대기([GestureState.Lingering])로 엔진 펌프를 열어 두 번째 손가락을 viewport 조작으로 받는다
- * (한 손가락 잔여 이동은 흡수).
+ * (한 손가락 잔여 이동은 흡수 — 스타일러스 · 지우개 입력이 눌린 동안 닿은 손가락은 세지 않는다).
  *
  * 위 두 path 가 가로채므로, 엔진이 의도를 판정하는 down([GestureState.SingleTouch] 로 들어가는 입력)은
  * **Touch & !fingerAsPenEnabled** 뿐이다. 즉
@@ -428,7 +428,7 @@ fun EditorInputLayer(
                         )
 
                         // 잔여 펌프 — 조기 종결 뒤 이 gesture 의 포인터가 남아 있으면(눌린 Touch 포인터, 또는 Touch 가 아닌 추적
-                        //   포인터가 눌려 있음) 잔여 대기([GestureState.Lingering])로 펌프를 이어, 두 번째 손가락을 viewport 조작으로
+                        //   포인터가 눌려 있음) 잔여 대기([GestureState.Lingering])로 펌프를 이어, 두 번째 손가락(세는 Touch)을 viewport 조작으로
                         //   받고 [panEligible] 이면 한 손가락 잔여 이동도 pan 으로 잇는다. 남은 포인터가 없으면 열지 않는다 — 빈
                         //   펌프는 다음 gesture 의 down 을 삼킨다.
                         suspend fun AwaitPointerEventScope.lingerIfPointersRemain(

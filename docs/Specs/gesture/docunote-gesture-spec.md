@@ -50,7 +50,7 @@
 | # | 판정 | 규정 절 | 코드 대응 |
 |---|---|---|---|
 | 1 | pre-gate — 첫 down 을 지우개 입력(지우개 끝 · 접촉 시작에 측면 버튼을 누른 스타일러스) · 도형 경로 · 손글씨 경로 · 무시로 엔진 호출 전에 가른다 | §11.1 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:EditorInputLayer` |
-| 2 | 첫 프레임 두 손가락 — 첫 프레임에 이미 Touch 포인터가 둘 이상 눌려 있으면 pre-gate 보다 먼저 그 프레임을 엔진 `Idle` 에 `MultiFingerMove` 로 넣는다(정상 입력 스트림에서는 생기지 않는 방어 경로 — §6.4) | §6.4 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:pumpLoop` |
+| 2 | 첫 프레임 두 손가락 — 첫 프레임에 이미 세는 Touch 포인터(§4.2)가 둘 이상이면 pre-gate 보다 먼저 그 프레임을 엔진 `Idle` 에 `MultiFingerMove` 로 넣는다(정상 입력 스트림에서는 생기지 않는 방어 경로 — §6.4) | §6.4 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:pumpLoop` |
 | 3 | hit 해상 — down 지점의 hit 종류와 grab base 를 정한다 | §5.3 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:resolveHit` |
 | 4 | tap 사슬 — 이 down 이 직전 tap 을 잇는지(시간 창 · 거리 · 상한) | §10 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:nextTapCount` |
 | 5 | long-press deadline — 첫 펌프를 deadline 으로 감싸 `Timeout` 을 주입한다 | §8 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:pumpLoop` |
@@ -228,9 +228,9 @@ sequenceDiagram
 | 이벤트 | 필드 | 어댑터의 생산 시점 |
 |---|---|---|
 | `PointerDown` | 위치 · 포인터 종류 · 포인터 id · 필압 | gesture 당 1회 — pre-gate(§11.1)와 hit 굳히기(§5) 뒤, `Idle` 에 넣는다 |
-| `PointerMove` | 위치 · 필압 | 눌린 Touch 포인터가 2개 미만이고 이 gesture 의 포인터가 남은 펌프 프레임(§4.2), 그리고 tick 재주입 |
+| `PointerMove` | 위치 · 필압 | 세는 Touch 포인터가 2개 미만이고 이 gesture 의 포인터가 남은 펌프 프레임(§4.2), 그리고 tick 재주입 |
 | `PointerUp` | 위치 | 이 gesture 의 포인터가 남지 않은 펌프 프레임 — 눌린 Touch 포인터도, 눌린 추적 포인터도 없다(§4.2) |
-| `MultiFingerMove` | 무게중심 · 배율 비 · 이동량 | 눌린 **Touch** 포인터가 2개 이상인 펌프 프레임 — 세 값은 그 프레임의 Touch 포인터만으로 플랫폼 산식으로 구한다 |
+| `MultiFingerMove` | 무게중심 · 배율 비 · 이동량 | 세는 **Touch** 포인터(§4.2 — 추적 포인터가 스타일러스 · 지우개 입력으로 눌린 동안 0)가 2개 이상인 펌프 프레임 — 세 값은 그 프레임의 Touch 포인터만으로 플랫폼 산식으로 구한다 |
 | `Timeout` | 종류(`LONG_PRESS`) · 위치 | long-press deadline 경과(§8.2) — 위치는 down 위치다 |
 | `Cancel` | — | 어댑터 생산 3조건(§4.2) — 시스템 터치 취소 · 선택 드래그 미성립 · 외부 소거 |
 
@@ -339,7 +339,7 @@ hit 해상은 `tapCount` 와 무관하다 — 다중 tap 의 보호는 hit 단�
 | `ElementManipulating` | element 이동 · 크기 조절 · 회전 · 자르기 | 잡은 hit · 현재 위치 |
 | `SelectionDragging` | 텍스트 선택 확장 드래그(핸들 grab · long-press 유지) | 잡은 끝 · 현재 위치 |
 | `ImagePlacing` | 이미지 배치 고스트 끌기(배치 모드의 누르기 — [Image Spec](/Specs/image/docunote-image-spec) §12) | 시작 · 현재 위치 |
-| `Lingering` | 잔여 대기 — gesture 의 의도 조작은 끝났는데 손가락이 아직 닿아 있다(§8.5). 두 번째 손가락은 viewport 승격, 한 손가락 잔여 이동은 pan 대상일 때만 pan | 기준점 · pan 대상 여부 |
+| `Lingering` | 잔여 대기 — gesture 의 의도 조작은 끝났는데 손가락이 아직 닿아 있다(§8.5). 두 손가락(세는 Touch 2개 이상 — §4.2)은 viewport 승격, 한 손가락 잔여 이동은 pan 대상일 때만 pan | 기준점 · pan 대상 여부 |
 
 **진행 상태**는 2-finger 승격 · 취소 때 종료 액션을 요구하는 다섯 — `Handwriting` · `ShapeDrawing` · `ElementManipulating` · `SelectionDragging` · `ImagePlacing` 이다.
 
@@ -362,7 +362,7 @@ hit 해상은 `tapCount` 와 무관하다 — 다중 tap 의 보호는 hit 단�
 | `ImagePlacing` | 유지 | → `ImagePlacing`(같은 시작) `[PlacementMove]` | → `Idle` `[PlacementEnd]` | 유지 | → `ZoomPan` `[PlacementCancel, ViewportTransform]` | → `Idle` `[PlacementCancel]` | Move · Up · MultiFingerMove · Cancel(시스템 취소) |
 | `Lingering` | 유지 | pan 대상 ∧ 기준점에서 slop 초과 → `Panning` `[ViewportTransform(배율 1, 기준점 대비 증분)]` · 그 밖 유지 | → `Idle` `[None]` | 유지 | → `ZoomPan` `[ViewportTransform]` | → `Idle` `[None]` | Move · Up · MultiFingerMove · Cancel(시스템 취소) |
 
-`ZoomPan` 의 `PointerMove` 는 눌린 Touch 포인터가 하나로 줄어든 프레임이다 — 무시되며, 남은 손가락으로 pan 이 이어지지 않는다. 남은 포인터 수가 0 이 되어야(§4.2) `PointerUp` 으로 끝난다.
+`ZoomPan` 의 `PointerMove` 는 세는 Touch 포인터가 2개 미만으로 줄어든 프레임이다 — 무시되며, 남은 손가락으로 pan 이 이어지지 않는다. 남은 포인터 수가 0 이 되어야(§4.2) `PointerUp` 으로 끝난다.
 
 **`Idle` 의 `PointerDown` 6갈래** (첫 매칭 — 2~6 의 상대 순서는 어댑터 pre-gate(§11.1)와 같다):
 
@@ -389,13 +389,13 @@ hit 해상은 `tapCount` 와 무관하다 — 다중 tap 의 보호는 hit 단�
 
 ### 6.3 SingleTouch 의 이탈과 종료 [계약]
 
-`SingleTouch` 는 slop 초과 이동 · deadline · up 중 먼저 온 것 하나로 이탈한다. 이동으로 이탈하면 long-press 는 더 이상 발화하지 않고(§8.1), Timeout 으로 이탈하면 이후 이동은 그 Timeout 이 들어간 상태(`SelectionDragging` · `Lingering`)의 규칙을 따른다. `SingleTouch` 에서 두 번째 포인터가 닿으면 hit 와 무관하게 `ZoomPan` 으로 승격한다.
+`SingleTouch` 는 slop 초과 이동 · deadline · up 중 먼저 온 것 하나로 이탈한다. 이동으로 이탈하면 long-press 는 더 이상 발화하지 않고(§8.1), Timeout 으로 이탈하면 이후 이동은 그 Timeout 이 들어간 상태(`SelectionDragging` · `Lingering`)의 규칙을 따른다. `SingleTouch` 에서 두 번째 손가락이 닿으면(세는 Touch 2개 이상 — §4.2, 닿은 스타일러스는 세지 않는다) hit 와 무관하게 `ZoomPan` 으로 승격한다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/gesture/DefaultGestureEngine.kt:fromSingleTouch` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/PumpDecision.kt:shouldExitPump`
 
 ### 6.4 production 도달성 [계약]
 
-어댑터의 pre-gate(§11.1)가 지우개 입력 · 손글씨 · 도형 입력을 엔진 호출 전에 가로채 그리기 경로로 보내므로, 엔진 표면 중 다음은 production 에서 도달하지 않는다 — 엔진 어휘로만 존재한다. 그리기 경로는 시작 창 안에 닿은 두 번째 손가락(손가락으로 그릴 때)에서만 진행 상태를 엔진에 넘긴다(§9.2).
+어댑터의 pre-gate(§11.1)가 지우개 입력 · 손글씨 · 도형 입력을 엔진 호출 전에 가로채 그리기 경로로 보내므로, 엔진 표면 중 다음은 production 에서 도달하지 않는다 — 엔진 어휘로만 존재한다. 그리기 경로는 두 번째 손가락(손가락으로 그리는 중이면 시작 창 안일 때만)에서만 진행 상태를 엔진에 넘긴다(§9.2).
 
 | 표면 | 도달하지 않는 까닭 |
 |---|---|
@@ -424,7 +424,7 @@ hit 해상은 `tapCount` 와 무관하다 — 다중 tap 의 보호는 hit 단�
 
 | 액션 | 어댑터의 실행 | 소비 |
 |---|---|---|
-| `ViewportTransform(centroid, factor, panDelta)` | 무게중심을 viewport 중앙 pivot 기준으로 보정한 zoom → `panDelta` 부호 반전 pan → 경계 제한(`constrainTransform`) 결과를 viewport 콜백으로 반영한다([ADR-0013](/Decisions/ADR-0013-ViewportCenterPivot채택)). viewport 계산기가 배선되지 않았거나 viewport 가 아직 측정되지 않았으면 적용하지 않는다 | 적용했을 때만 — 눌린 Touch 포인터가 2개 이상인 프레임은 그 프레임의 변화 전부, 그 밖은 해당 변화 |
+| `ViewportTransform(centroid, factor, panDelta)` | 무게중심을 viewport 중앙 pivot 기준으로 보정한 zoom → `panDelta` 부호 반전 pan → 경계 제한(`constrainTransform`) 결과를 viewport 콜백으로 반영한다([ADR-0013](/Decisions/ADR-0013-ViewportCenterPivot채택)). viewport 계산기가 배선되지 않았거나 viewport 가 아직 측정되지 않았으면 적용하지 않는다 | 적용했을 때만 — 세는 Touch 포인터(§4.2)가 2개 이상인 프레임은 그 프레임의 변화 전부, 그 밖은 해당 변화 |
 | `TextTap(pos)` | `pos` 를 page-local 로 역변환해 `MoveCursor` 를 dispatch 하고 tap 통지를 올린다. 역변환 실패(문서 주축 범위 밖)나 페이지 사각형 밖(교차축 회색)이면 dispatch 없이 선택을 접고 페이지 밖 통지를 올린다([Editor Spec](/Specs/editor/docunote-editor-spec) §24.5 "여백 tap"). dispatch 했으면 tap 을 기록한다(§10) | 소비 |
 | `TextLongPress(pos)` | dispatch 직전 훅 → 단어 단위 지점 선택(`SelectWordAt`) → 결과가 `WordSelected` 면 끝(End)을 잡은 드래그를 성립시킨다. 역변환 실패 · 페이지 사각형 밖이면 dispatch 하지 않는다 | 소비(down) |
 | `TextMultiTap(pos, count)` | `count` 2 → 문장, 3 이상 → 문단으로 지점 선택(`SelectTextUnitAt`)을 dispatch 한다. dispatch 했으면 tap 을 기록하고, dispatch 가 없으면(역변환 실패 · 페이지 사각형 밖) `TextTap` 과 같은 단일 tap 처분으로 떨어진다(§10) | 소비 |
@@ -519,7 +519,7 @@ hit 해상은 `tapCount` 와 무관하다 — 다중 tap 의 보호는 hit 단�
 
 ### 8.5 조기 종결 뒤 잔여 포인터 [계약]
 
-gesture 의 의도 조작이 끝났는데 손가락이 아직 닿아 있으면 그 손가락은 **잔여 대기**(`Lingering`)로 이어진다([ADR-0208](/Decisions/ADR-0208-그리기경로와조기종결뒤남은포인터의엔진승격양보)). 두 번째 손가락은 언제나 viewport 조작(pinch · pan)으로 승격하고, 한 손가락 잔여 이동은 **pan 대상**일 때만 기준점에서 slop 을 넘으면 pan 으로 잇는다(그 밖은 흡수). 손을 떼면 아무 일 없이 끝난다 — tap 이 아니다.
+gesture 의 의도 조작이 끝났는데 손가락이 아직 닿아 있으면 그 손가락은 **잔여 대기**(`Lingering`)로 이어진다([ADR-0208](/Decisions/ADR-0208-그리기경로와조기종결뒤남은포인터의엔진승격양보)). 두 손가락(세는 Touch 2개 이상 — §4.2)은 언제나 viewport 조작(pinch · pan)으로 승격하고, 한 손가락 잔여 이동은 **pan 대상**일 때만 기준점에서 slop 을 넘으면 pan 으로 잇는다(그 밖은 흡수). 손을 떼면 아무 일 없이 끝난다 — tap 이 아니다.
 
 | 경우 | 잔여 대기를 여는 쪽 | pan 대상 |
 |---|---|---|
@@ -558,7 +558,7 @@ gesture 의 의도 조작이 끝났는데 손가락이 아직 닿아 있으면 �
 
 **포인터 종류** — 승격은 세는 **Touch** 포인터 수로만 일어난다(§4.2 · [ADR-0207](/Decisions/ADR-0207-다중포인터판정의Touch포인터수기준)). 스타일러스 · 지우개 입력이 눌린 동안은 손가락이 하나든 둘이든 승격하지 않는다 — 스타일러스 조작을 손가락이 빼앗지 않는다. 마우스 추적 중 두 손가락은 승격한다.
 
-**그리기 경로** — 손글씨 · 지우개 · 도형 경로(§11.1)의 두 번째 손가락은 시작 창 안이면 §9.2 의 핸드오프로 이 승격 규칙을 그대로 탄다. 시스템 터치 취소는 그리기 경로가 같은 취소 함수로 스스로 처분한다(§4.3).
+**그리기 경로** — 손글씨 · 지우개 · 도형 경로(§11.1)의 두 번째 손가락은 §9.2 의 핸드오프(손가락으로 그리는 중이면 시작 창 안일 때만)로 이 승격 규칙을 그대로 탄다. 시스템 터치 취소는 그리기 경로가 같은 취소 함수로 스스로 처분한다(§4.3).
 
 **코루틴 취소** — 시스템 터치 취소(§4.3 — 코루틴은 살아 있고 합성 이벤트가 도착한다)와 다르다. 어댑터의 입력 코루틴은 손가락-펜 설정 · 입력 모드 · 펜 설정 · element controller 묶음 · 페이지 배열 축이 바뀌면 다시 시작된다. 이때 진행 중이던 조작은 모두 정리된다 — gesture 정리 구간(§8.1)이 선택 드래그 진행 신호 · 배치 고스트 · element 변형(끌기 전으로 원복)을, 그리기 경로가 자기 정리 구간에서 라이브 획 · 라이브 도형(도형 도구 무장 유지) · 지우개 커서를 거둔다. 그리기 경로의 정리는 손 뗌 · 시스템 취소 · 핸드오프 어느 것으로도 끝나지 않았을 때만 한다 — 핸드오프의 정리는 엔진의 취소 액션 몫이다. tap 사슬은 코루틴과 함께 사라진다.
 
@@ -568,7 +568,7 @@ gesture 의 의도 조작이 끝났는데 손가락이 아직 닿아 있으면 �
 
 손가락으로 그리는 중(손가락-펜 손글씨 · 손가락 지우개 · 손가락 도형) **두 손가락을 거의 함께 대면** — 시작 창 안에 두 번째 손가락이 닿으면 — 진행 중 그리기를 취소하고 **같은 gesture 안에서 viewport 조작(pinch · pan)으로 이어진다** — 선택 드래그 · element 조작의 승격(§9.1)과 같은 거동이다([ADR-0208](/Decisions/ADR-0208-그리기경로와조기종결뒤남은포인터의엔진승격양보)). 손가락을 펜으로 쓰는 설정이나 도형 도구가 켜진 상태에서도 두 손가락으로 화면을 확대 · 이동하는 조작은 사용자가 요구해 확정한 거동이다.
 
-**시작 창** — 첫 손가락이 닿은 순간에는 두 손가락 확대 · 이동인지 그리기인지 알 수 없다(첫 down 프레임은 포인터 하나). 그래서 첫 down 뒤 `DrawingYieldWindow.WINDOW_MILLIS`(100 ms) 이내이고 그리는 손가락이 첫 down 위치에서 touch slop 을 넘지 않은 동안을 "함께 댐" 으로 본다(`DrawingYieldWindow.isOpen` — 경과는 추적 포인터 change 와 첫 down 의 `uptimeMillis` 차, 거리는 유클리드). 그리기 경로는 프레임마다 두 손가락 판정보다 먼저 창을 갱신하고 누적 논리곱으로 붙든다 — 한 번 닫히면 제자리로 돌아와도 다시 열리지 않는다. **창이 닫힌 뒤 닿은 손가락은 세지 않는다** — 그리기는 추적 포인터로 이어지고 viewport 는 움직이지 않는다(그리던 조작을 빼앗지 않는다 — [ADR-0208](/Decisions/ADR-0208-그리기경로와조기종결뒤남은포인터의엔진승격양보) 1항). 무시된 손가락을 댄 채 그리던 손가락을 떼면 그리기가 확정되고, 남은 손가락으로 pan 대상이 아닌 잔여 대기가 열린다(§8.5 e 와 같다). 창은 추적 포인터가 Touch 일 때만 적용한다 — 스타일러스 · 지우개 입력 추적은 손가락을 세지 않아(§4.2) 양보하지 않고, 도형 경로의 마우스 · Unknown 추적은 두 번째 손가락에서 시점과 무관하게 양보한다.
+**시작 창** — 첫 손가락이 닿은 순간에는 두 손가락 확대 · 이동인지 그리기인지 알 수 없다(첫 down 프레임은 포인터 하나). 그래서 첫 down 뒤 `DrawingYieldWindow.WINDOW_MILLIS`(100 ms) 이내이고 그리는 손가락이 첫 down 위치에서 touch slop 을 넘지 않은 동안을 "함께 댐" 으로 본다(`DrawingYieldWindow.isOpen` — 경과는 추적 포인터 change 와 첫 down 의 `uptimeMillis` 차, 거리는 유클리드). 그리기 경로는 프레임마다 두 손가락 판정보다 먼저 창을 갱신하고 누적 논리곱으로 붙든다 — 한 번 닫히면 제자리로 돌아와도 다시 열리지 않는다. **창이 닫힌 뒤 닿은 손가락은 무시한다** — 그리기는 추적 포인터로 이어지고 viewport 는 움직이지 않는다(그리던 조작을 빼앗지 않는다 — [ADR-0208](/Decisions/ADR-0208-그리기경로와조기종결뒤남은포인터의엔진승격양보) 1항). 무시된 손가락을 댄 채 그리던 손가락을 떼면 그리기가 확정되고, 남은 손가락으로 pan 대상이 아닌 잔여 대기가 열린다(§8.5 e 와 같다). 창은 추적 포인터가 Touch 일 때만 적용한다 — 스타일러스 · 지우개 입력 추적은 손가락을 세지 않아(§4.2) 양보하지 않고, 도형 경로의 마우스 · Unknown 추적은 두 번째 손가락에서 시점과 무관하게 양보한다.
 
 **핸드오프** — 그리기 경로는 세는 Touch 포인터가 2개 이상이고 시작 창이 열려 있는(손가락 추적일 때) 프레임에서 그리기를 **스스로 취소하지 않고**, 진행 상태(손글씨 · 지우개는 `Handwriting(추적 포인터 위치, 포인터 종류)`, 도형은 `ShapeDrawing(첫 down 위치, 추적 포인터 위치)`)와 아직 처리하지 않은 그 프레임을 돌려준다. 본문은 그 상태에서 둘째 펌프를 열고 그 프레임부터 분류한다 — `MultiFingerMove` 이므로 엔진의 승격이 `[StrokeCancel 또는 ShapeDrawCancel, ViewportTransform]` 을 내고, 어댑터는 취소 액션을 실제 취소로 실행한 뒤(§7.1) viewport 를 쓴다. 취소의 유일한 계기가 엔진의 액션이고 viewport 쓰기도 엔진 산출이다 — 어댑터의 viewport write 예외는 여전히 §4.2 의 가장자리 스크롤 하나다. 핸드오프와 취소 실행 사이에는 대기 지점이 없어 코루틴 취소가 끼어들지 않는다.
 
@@ -591,7 +591,7 @@ gesture 의 의도 조작이 끝났는데 손가락이 아직 닿아 있으면 �
 - 직전 up 위치와 이 down 위치의 거리가 `DOUBLE_TAP_SLOP_DP`(100 dp — 플랫폼 Compose 설정에 대응 값이 없어 어댑터 상수로 둔다, 화면 px 로 1회 환산)를 넘으면 1.
 - 그 밖이면 `min(누적 + 1, MAX_TAP_COUNT)` — 상한 3 이므로 넷째 이후 tap 도 3 이다.
 
-**사슬 갱신** — gesture 가 끝날 때, 그 gesture 가 **tap 으로 끝났으면** — `TextTap` · `Deselect` 가 `MoveCursor` 를 실제로 dispatch 했거나 `TextMultiTap` 이 지점 선택 명령을 dispatch 했으면 — `TapChain(이 gesture 의 tapCount, up 시각, up 위치)` 로 잇고, 아니면 끊는다. pre-gate 경로(첫 프레임 두 손가락 · 지우개 끝 · 도형 · 손글씨 · 무시)는 down 에서 사슬을 비운 채 끝나므로 끊긴다. 드래그 · pan · zoom · 핸들 grab · long-press · element 조작 · 배치 누르기 · 페이지 밖 tap 도 사슬을 끊는다 — 다음 tap 은 새 사슬 1 부터다.
+**사슬 갱신** — gesture 가 끝날 때, 그 gesture 가 **tap 으로 끝났으면** — `TextTap` · `Deselect` 가 `MoveCursor` 를 실제로 dispatch 했거나 `TextMultiTap` 이 지점 선택 명령을 dispatch 했으면 — `TapChain(이 gesture 의 tapCount, up 시각, up 위치)` 로 잇고, 아니면 끊는다. pre-gate 경로(첫 프레임 두 손가락 · 지우개 입력 · 도형 · 손글씨 · 무시)는 down 에서 사슬을 비운 채 끝나므로 끊긴다. 드래그 · pan · zoom · 핸들 grab · long-press · element 조작 · 배치 누르기 · 페이지 밖 tap 도 사슬을 끊는다 — 다음 tap 은 새 사슬 1 부터다.
 
 **엔진의 몫** — 엔진은 시간을 모른다. 컨텍스트의 `tapCount` 정수만 받아, `SingleTouch` 의 Up 에서 hit 가 `Text` 또는 `SelectionHandle` 이고 `tapCount ≥ 2` 면 `TextMultiTap(위치, tapCount)` 하나를 낸다(§6.2). `TextWithElementSelected` · `Empty` 의 Up 은 `tapCount` 와 무관하게 `Deselect` 다.
 
@@ -621,7 +621,7 @@ gesture 의 의도 조작이 끝났는데 손가락이 아직 닿아 있으면 �
 
 | # | 조건 | 처분 |
 |---|---|---|
-| 1 | 첫 프레임에 이미 눌린 Touch 포인터가 2개 이상(배치 모드 포함) | 그 프레임을 엔진 `Idle` 에 `MultiFingerMove` 로 넣어 `ZoomPan` 으로 — 정상 입력 스트림에서는 생기지 않는 방어 경로(§6.4) |
+| 1 | 첫 프레임에 이미 세는 Touch 포인터(§4.2)가 2개 이상(배치 모드 포함) | 그 프레임을 엔진 `Idle` 에 `MultiFingerMove` 로 넣어 `ZoomPan` 으로 — 정상 입력 스트림에서는 생기지 않는 방어 경로(§6.4) |
 | 2 | 포인터 종류가 `Eraser`(지우개 입력 — 스타일러스 지우개 끝, 또는 접촉 시작에 측면 버튼(`BUTTON_STYLUS_PRIMARY`)을 누른 스타일러스. 첫 down 에서 한 번 해상하고 획 도중 버튼 변화는 보지 않는다) | 텍스트 선택을 접고 지우개 경로 — 펜 설정 · 입력 모드와 무관하게 **지우개 끝 설정**(지금 지우개를 고르면 적용될 크기 · 필압 반영)으로 지운다. 도형 도구가 무장돼 있어도 지우고 무장은 그대로다([ADR-0209](/Decisions/ADR-0209-스타일러스지우개끝의입력모드우선과지우개도구설정)) |
 | 3 | 입력 모드가 `ShapeDrawing` ∧ 도형 ViewModel 배선 | 도형 그리기 경로 — 지우개 입력 외 포인터 종류 무관 |
 | 4 | 포인터 종류가 `Stylus`, 또는 `Touch` ∧ 손가락-펜 설정 | 텍스트 선택을 접고([Editor Spec](/Specs/editor/docunote-editor-spec) §24.5 "잉크 스트로크 시작" 행 — [ADR-0080](/Decisions/ADR-0080-텍스트선택수명의맥락이탈트리거확장)) 손글씨 경로(현재 펜 설정). 펜 설정이 지우개면 지우개 경로 |
@@ -682,7 +682,7 @@ gesture 의 의도 조작이 끝났는데 손가락이 아직 닿아 있으면 �
 | 배치 세션 | 배치 누르기 한 번의 어댑터 상태 — 누르기가 페이지 안이었는지(활성)와 마지막 고스트 점. 엔진의 배치 액션 4종을 콜백으로 옮긴다(§7.1) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:PlacementGestureSession` |
 | 시스템 터치 취소 | 플랫폼이 진행 중 포인터를 취소한 것 — Compose 가 "모든 포인터가 떨어졌고 그 떨어짐이 이미 소비됨" 이벤트로 합성해 보낸다. 어댑터가 `Cancel` 로 분류해 진행 중 조작을 확정하지 않는다(§4.3). 선택 드래그의 어댑터 생산 `Cancel`(§4.2 ⓐ ⓑ) · 입력 코루틴 취소(§9.1)와 다르다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/util/SystemPointerCancel.kt:isSystemPointerCancel` |
 | 주축 · 교차축 | 페이지 배열 축(상하 · 좌우)에서 페이지가 이어지는 축과 그에 직교하는 축 — 상하 배열은 주축 Y · 교차축 X, 좌우 배열은 그 반대다. **문서 주축 범위 밖**은 페이지 hit 이 실패하는 곳(§5.3 3단계)이고, **교차축 회색**은 hit 은 성립하나 작은 페이지 옆이라 페이지 사각형 밖인 곳이다. **주축 band** 는 주축 위치로만 고른 페이지다(교차축 회색이어도 그 줄의 페이지). 정의 정본: [Overview](/Overview) §5.6 | `app/src/main/java/com/starpiece/docunote/domain/layout/PageFlowAxis.kt:PageFlowAxis` |
-| 잔여 대기 | gesture 의 의도 조작이 끝났는데 손가락이 남아 있는 상태 `Lingering` — 두 번째 손가락은 viewport 승격, 한 손가락 잔여 이동은 pan 대상일 때만 pan(§8.5) | `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureState.kt:Lingering` |
+| 잔여 대기 | gesture 의 의도 조작이 끝났는데 손가락이 남아 있는 상태 `Lingering` — 두 손가락(세는 Touch 2개 이상)은 viewport 승격, 한 손가락 잔여 이동은 pan 대상일 때만 pan(§8.5) | `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureState.kt:Lingering` |
 | 추적 포인터 | 이 gesture 의 첫 down 포인터 — 위치 · 필압 · 손 뗌을 이 포인터에서 읽는다(§4.2) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/PointerTally.kt:trackedChange` |
 | 남은 포인터 수 | 눌린 Touch 포인터 수 + 추적 포인터가 비-Touch 로 눌려 있으면 1 — 0 이면 손 뗌, 1 이상이면 잔여 펌프를 열 수 있다(§4.2 · §8.5) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/PointerTally.kt:remainingPointerCount` |
 | 핸드오프 | 그리기 경로가 두 번째 손가락 프레임(손가락으로 그리는 중이면 시작 창 안)에서 진행 상태와 그 프레임을 엔진 펌프에 넘기는 것(§9.2) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:DrawPathEnd` |
