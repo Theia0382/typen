@@ -14,6 +14,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.PointerType
@@ -99,6 +100,10 @@ private const val TAG = "EditorInputLayer"
  * 1. **[InputMode.ShapeDrawing] 모드 & shapeViewModel non-null** → [runShapePath] (PointerType 무관).
  * 2. **Stylus / Eraser / (Touch & fingerAsPenEnabled)** → [runStrokePath] (손글씨).
  *
+ * 첫 프레임에 이미 두 손가락(눌린 Touch 포인터 2개 이상)이면 이 pre-gate 보다 먼저 엔진 펌프로 간다. 두 path 는
+ * 진행 중 두 번째 손가락이 닿으면 그리기를 스스로 취소하지 않고 진행 상태와 그 프레임([DrawPathEnd.YieldToViewport])을
+ * 돌려준다 — 본문이 그것으로 엔진 펌프를 열어, 엔진의 2-finger 승격이 그리기 취소와 viewport 변형을 함께 낸다.
+ *
  * 위 두 path 가 가로채므로, 엔진 펌프에는 **Touch & !fingerAsPenEnabled** 입력만 도달한다. 즉
  * element 조작(tap-select / body-drag / handle-resize / handle-rotate / contextmenu / deselect)과
  * cursor 배치(tap) / long-press 단어 선택(`TextLongPress` → [EditorCommand.SelectWordAt]) /
@@ -126,7 +131,8 @@ private const val TAG = "EditorInputLayer"
  *   과 2-finger pinch zoom + pan 이 모두 이 단일 펌프로 합류한다(viewport 변형 단일 합류 지점). 합성
  *   액션을 [TransformState.zoom] → [TransformState.pan] → [ViewportCalculator.constrainTransform] cascade
  *   로 적용한 뒤 [onViewportTransform] 콜백으로 호출자(EditorCanvas)의 transformState 를 갱신하고 입력을
- *   consume 한다. 초기 동시 2-finger down 도 본 펌프가 직접 [GestureState.ZoomPan] 으로 흡수한다.
+ *   consume 한다. 첫 프레임에 이미 두 손가락(눌린 Touch 포인터 2개 이상)이면 pre-gate 보다 먼저 그 프레임을 엔진
+ *   [GestureState.Idle] 에 넣어 [GestureState.ZoomPan] 으로 승격시킨다(도형 도구 · 손가락-펜 · 배치 모드 무관).
  *
  * # element 조작 라이프사이클
  *
@@ -313,6 +319,15 @@ fun EditorInputLayer(
                 // 더블탭·트리플탭 escalation 의 탭 사슬 — pointerInput 스코프 생존(gesture 간
                 //   공유), key 변경 시 이 코루틴 자체가 재시작되어 자동으로 리셋된다.
                 var tapChain: TapChain? = null
+                // 그리기 취소 실행처 — 그리기 경로가 두 번째 손가락에서 엔진에 넘긴 진행 상태에 엔진이 낸 StrokeCancel ·
+                //   ShapeDrawCancel 을 실제 취소로 잇는다(지우개 커서 포함, 둘 다 멱등).
+                val drawingCancel = DrawingCancelHooks(
+                    onStrokeCancel = {
+                        handwritingViewModel.cancelLiveStroke()
+                        handwritingViewModel.clearEraserCursor()
+                    },
+                    onShapeCancel = { shapeViewModel?.cancelDrawing() }
+                )
 
                 awaitEachGesture {
                     // 텍스트 선택 드래그(핸들 grab·long-press 유지) 실행 캐시 — gesture 당 1개.
@@ -340,7 +355,7 @@ fun EditorInputLayer(
                     //   의미(down 위치)를 갖도록 gesture 당 1회 고정한다([beginSelectionDrag] 참조).
                     textSession.downPx = firstDown.position.toPointPx()
                     // 사슬을 즉시 소비한다(ADR-0116) — 아래 pre-gate 4곳(ShapeDrawing·손글씨·
-                    //   Mouse/Unknown skip·초기 2-finger ZoomPan)은 tap 사슬이 자연 종료되는 지점
+                    //   Mouse/Unknown skip·첫 프레임 두 손가락)은 tap 사슬이 자연 종료되는 지점
                     //   (Idle 조기 반환 또는 pumpLoop 정상 종료 직후)을 거치지 않고
                     //   return@awaitEachGesture 하므로, tapChain 을 그대로
                     //   두면 이 gesture 가 무엇이었든 다음 tap 이 stale chain 을 잇는다. 이 down
@@ -349,11 +364,72 @@ fun EditorInputLayer(
                     val priorChain = tapChain
                     tapChain = null
 
-                    // ── (1) 어댑터 진입 pre-gate (엔진 진입 전 선차단) ─────────────────────
+                    // 펌프 실행 — 이 gesture 의 공통 인자를 묶는다. 첫 프레임 동시 두 손가락 · 그리기 경로 핸드오프 ·
+                    //   long-press 첫 펌프 · 둘째 펌프가 모두 이 함수로 pumpLoop 를 돈다.
+                    suspend fun AwaitPointerEventScope.runPump(
+                        initial: GestureState,
+                        ctx: GestureContext,
+                        session: ElementManipulationSession,
+                        phase: PumpPhase = PumpPhase.SecondUnbounded,
+                        firstEvent: PointerEvent? = null
+                    ): GestureState = pumpLoop(
+                        initial = initial,
+                        engine = engine,
+                        ctx = ctx,
+                        documentProvider = documentProvider,
+                        elementControllers = elementControllers,
+                        editorViewModel = editorViewModel,
+                        inputCoordinateResolver = inputCoordinateResolver,
+                        transformStateProvider = transformStateProvider,
+                        transformOriginScreenXProvider = transformOriginScreenXProvider,
+                        transformOriginScreenYProvider = transformOriginScreenYProvider,
+                        dpi = dpi,
+                        onTapDispatched = onTapDispatched,
+                        onTextSelectionDispatching = onTextSelectionDispatching,
+                        onTextSelectionDispatched = onTextSelectionDispatched,
+                        onViewportTransform = onViewportTransform,
+                        onTapOutsidePage = onTapOutsidePage,
+                        imeSessionActiveProvider = imeSessionActiveProvider,
+                        viewportCalculator = viewportCalculator,
+                        viewportSizeProvider = viewportSizeProvider,
+                        edgeBandPx = edgeBandPx,
+                        density = edgeScrollDensity,
+                        session = session,
+                        textSession = textSession,
+                        placementSession = placementSession,
+                        phase = phase,
+                        trackedId = firstDown.id,
+                        firstEvent = firstEvent,
+                        drawingCancel = drawingCancel
+                    )
+
+                    val pointerKind = firstDown.type.toPointerKind()
+                    // hit 없이 펌프를 여는 경로(첫 프레임 동시 두 손가락 · 그리기 경로 핸드오프)의 컨텍스트.
+                    val bareCtx = GestureContext(
+                        inputMode = inputMode,
+                        pointerKind = pointerKind,
+                        fingerAsPenEnabled = fingerAsPenEnabled,
+                        shapeAvailable = shapeViewModel != null,
+                        hitTarget = HitTarget.Empty,
+                        touchSlop = touchSlop,
+                        placementActive = placementActive
+                    )
+
+                    // ── (1) 첫 프레임 동시 두 손가락 — pre-gate 보다 먼저(도형 도구 · 손가락-펜 · 배치 모드 무관) ──
+                    // 눌린 Touch 포인터가 이미 둘 이상이면 이 down 프레임을 엔진 Idle 에 MultiFingerMove 로 넣는다 —
+                    //   엔진이 ZoomPan 으로 승격하고 viewport 변형을 낸다. 획 · 도형 · element 의 첫 프레임 부작용이 없다.
+                    if (currentEvent.pressedTouchCount() >= 2) {
+                        runPump(GestureState.Idle, bareCtx, ElementManipulationSession(), firstEvent = currentEvent)
+                        return@awaitEachGesture
+                    }
+
+                    // ── (2) 어댑터 진입 pre-gate (엔진 진입 전 선차단) ─────────────────────
+                    // 그리기 경로가 두 번째 손가락으로 끝나면([DrawPathEnd.YieldToViewport]) 그 진행 상태와 프레임을 엔진에
+                    //   넘겨 같은 gesture 를 viewport 조작으로 잇는다 — 엔진이 그리기 취소 액션과 ViewportTransform 을 낸다.
                     // ShapeDrawing 모드 → 도형 그리기 path (PointerType 무관).
                     if (inputMode is InputMode.ShapeDrawing && shapeViewModel != null) {
                         firstDown.consume()
-                        runShapePath(
+                        val end = runShapePath(
                             firstDown = firstDown,
                             documentProvider = documentProvider,
                             shapeViewModel = shapeViewModel,
@@ -364,11 +440,13 @@ fun EditorInputLayer(
                             dpi = dpi,
                             onTapOutsidePage = onTapOutsidePage
                         )
+                        if (end is DrawPathEnd.YieldToViewport) {
+                            runPump(end.seed, bareCtx, ElementManipulationSession(), firstEvent = end.event)
+                        }
                         return@awaitEachGesture
                     }
 
                     // Stylus / Eraser / (Touch & fingerAsPenEnabled) → 손글씨 path.
-                    val pointerKind = firstDown.type.toPointerKind()
                     val isHandwriting = pointerKind == PointerKind.Stylus ||
                         pointerKind == PointerKind.Eraser ||
                         (pointerKind == PointerKind.Touch && fingerAsPenEnabled)
@@ -382,8 +460,9 @@ fun EditorInputLayer(
                         }
                         editorViewModel.collapseSelectionIfActive()
                         firstDown.consume()
-                        runStrokePath(
+                        val end = runStrokePath(
                             firstDown = firstDown,
+                            pointerKind = pointerKind,
                             documentProvider = documentProvider,
                             penConfig = penConfig,
                             handwritingViewModel = handwritingViewModel,
@@ -394,6 +473,9 @@ fun EditorInputLayer(
                             dpi = dpi,
                             onTapOutsidePage = onTapOutsidePage
                         )
+                        if (end is DrawPathEnd.YieldToViewport) {
+                            runPump(end.seed, bareCtx, ElementManipulationSession(), firstEvent = end.event)
+                        }
                         return@awaitEachGesture
                     }
 
@@ -403,46 +485,6 @@ fun EditorInputLayer(
                         if (BuildConfig.DEBUG) {
                             Log.d(TAG, "skip — pointerKind=$pointerKind (무시, 처리기 없음)")
                         }
-                        return@awaitEachGesture
-                    }
-
-                    // ── (2) 초기 동시 2-finger 가드 (stroke/element 부작용 전 → ZoomPan 직행) ──
-                    // 첫 down 시점에 이미 2 finger 이면 down baking / SingleTouch 대기를 건너뛰고
-                    // ZoomPan 펌프로 직행한다 — viewport 변형이 본 단일 레이어로 합류한다.
-                    if (currentEvent.changes.count { it.pressed } >= 2) {
-                        pumpLoop(
-                            initial = GestureState.ZoomPan(firstDown.position.toPointPx()),
-                            engine = engine,
-                            ctx = GestureContext(
-                                inputMode = inputMode,
-                                pointerKind = pointerKind,
-                                fingerAsPenEnabled = fingerAsPenEnabled,
-                                shapeAvailable = shapeViewModel != null,
-                                hitTarget = HitTarget.Empty,
-                                touchSlop = touchSlop
-                            ),
-                            documentProvider = documentProvider,
-                            elementControllers = elementControllers,
-                            editorViewModel = editorViewModel,
-                            inputCoordinateResolver = inputCoordinateResolver,
-                            transformStateProvider = transformStateProvider,
-                            transformOriginScreenXProvider = transformOriginScreenXProvider,
-                            transformOriginScreenYProvider = transformOriginScreenYProvider,
-                            dpi = dpi,
-                            onTapDispatched = onTapDispatched,
-                            onTextSelectionDispatching = onTextSelectionDispatching,
-                            onTextSelectionDispatched = onTextSelectionDispatched,
-                            onViewportTransform = onViewportTransform,
-                            onTapOutsidePage = onTapOutsidePage,
-                            imeSessionActiveProvider = imeSessionActiveProvider,
-                            viewportCalculator = viewportCalculator,
-                            viewportSizeProvider = viewportSizeProvider,
-                            edgeBandPx = edgeBandPx,
-                            density = edgeScrollDensity,
-                            session = ElementManipulationSession(),
-                            textSession = textSession,
-                            placementSession = placementSession
-                        )
                         return@awaitEachGesture
                     }
 
@@ -526,7 +568,8 @@ fun EditorInputLayer(
                         density = edgeScrollDensity,
                         session = elementSession,
                         textSession = textSession,
-                        placementSession = placementSession
+                        placementSession = placementSession,
+                        drawingCancel = drawingCancel
                     )
                     state = downTransition.newState
 
@@ -546,31 +589,10 @@ fun EditorInputLayer(
                     val current = state
                     if (current is GestureState.SingleTouch) {
                         val resolvedState = withTimeoutOrNull(longPressTimeoutMillis) {
-                            pumpLoop(
+                            runPump(
                                 initial = current,
-                                engine = engine,
                                 ctx = ctx,
-                                documentProvider = documentProvider,
-                                elementControllers = elementControllers,
-                                editorViewModel = editorViewModel,
-                                inputCoordinateResolver = inputCoordinateResolver,
-                                transformStateProvider = transformStateProvider,
-                                transformOriginScreenXProvider = transformOriginScreenXProvider,
-                                transformOriginScreenYProvider = transformOriginScreenYProvider,
-                                dpi = dpi,
-                                onTapDispatched = onTapDispatched,
-                                onTextSelectionDispatching = onTextSelectionDispatching,
-                                onTextSelectionDispatched = onTextSelectionDispatched,
-                                onViewportTransform = onViewportTransform,
-                                onTapOutsidePage = onTapOutsidePage,
-                                imeSessionActiveProvider = imeSessionActiveProvider,
-                                viewportCalculator = viewportCalculator,
-                                viewportSizeProvider = viewportSizeProvider,
-                                edgeBandPx = edgeBandPx,
-                                density = edgeScrollDensity,
                                 session = elementSession,
-                                textSession = textSession,
-                                placementSession = placementSession,
                                 phase = PumpPhase.FirstDeadlineBounded
                             )
                         }
@@ -606,7 +628,8 @@ fun EditorInputLayer(
                                 density = edgeScrollDensity,
                                 session = elementSession,
                                 textSession = textSession,
-                                placementSession = placementSession
+                                placementSession = placementSession,
+                                drawingCancel = drawingCancel
                             )
                             val afterTimeout = timeoutTransition.newState
                             // 손을 떼지 않고 이어지는 드래그 게이트 — long-press 유지 드래그로
@@ -648,32 +671,10 @@ fun EditorInputLayer(
                     // 않게 하기 위해서다.
                     if (state !is GestureState.Idle) {
                         try {
-                            pumpLoop(
+                            runPump(
                                 initial = state,
-                                engine = engine,
                                 ctx = ctx,
-                                documentProvider = documentProvider,
-                                elementControllers = elementControllers,
-                                editorViewModel = editorViewModel,
-                                inputCoordinateResolver = inputCoordinateResolver,
-                                transformStateProvider = transformStateProvider,
-                                transformOriginScreenXProvider = transformOriginScreenXProvider,
-                                transformOriginScreenYProvider = transformOriginScreenYProvider,
-                                dpi = dpi,
-                                onTapDispatched = onTapDispatched,
-                                onTextSelectionDispatching = onTextSelectionDispatching,
-                                onTextSelectionDispatched = onTextSelectionDispatched,
-                                onViewportTransform = onViewportTransform,
-                                onTapOutsidePage = onTapOutsidePage,
-                                imeSessionActiveProvider = imeSessionActiveProvider,
-                                viewportCalculator = viewportCalculator,
-                                viewportSizeProvider = viewportSizeProvider,
-                                edgeBandPx = edgeBandPx,
-                                density = edgeScrollDensity,
-                                session = elementSession,
-                                textSession = textSession,
-                                placementSession = placementSession,
-                                phase = PumpPhase.SecondUnbounded
+                                session = elementSession
                             )
                         } finally {
                             endSelectionDrag(textSession)
@@ -790,6 +791,39 @@ internal class PlacementGestureSession(
  *   중 페이지 전환을 "포인터 band 가 바뀌는 순간" 으로 판정하는 기준. grab 시점의 grab 지점 band 로
  *   seed 한다([reattributeOwnerToPointerBand]).
  */
+/**
+ * 그리기 경로([runStrokePath] · [runEraserPath] · [runShapePath])가 끝난 사유.
+ *
+ * - [Finished] — 손 뗌 · 시스템 터치 취소 · 시작 게이트 미통과 · hit miss. 그리기 경로가 할 일을 마쳤다.
+ * - [YieldToViewport] — 눌린 Touch 포인터가 2개 이상인 프레임. 그리기 경로는 진행 중 그리기를 스스로 취소하지 않고
+ *   그 진행 상태([seed])와 아직 처리하지 않은 프레임([event])을 돌려준다. 호출자는 이것으로 엔진 펌프를 연다 — 엔진의
+ *   2-finger 승격이 `[StrokeCancel 또는 ShapeDrawCancel, ViewportTransform]` 을 내고 같은 gesture 가 viewport 조작으로
+ *   이어진다.
+ */
+internal sealed interface DrawPathEnd {
+    data object Finished : DrawPathEnd
+
+    /**
+     * @property seed 엔진에 넘길 그리기 진행 상태 — [GestureState.Handwriting] 또는 [GestureState.ShapeDrawing].
+     * @property event 두 번째 손가락이 처음 보인 프레임. 호출자의 펌프가 기다리지 않고 이 프레임부터 분류한다.
+     */
+    data class YieldToViewport(val seed: GestureState, val event: PointerEvent) : DrawPathEnd
+}
+
+/**
+ * 엔진이 낸 그리기 취소 액션의 실행처 — `StrokeCancel` 은 [onStrokeCancel], `ShapeDrawCancel` 은 [onShapeCancel].
+ *
+ * 그리기 경로 핸드오프에서만 산출된다. 입력 계층이 입력 코루틴 수명에 하나 만들어 모든 펌프와 액션 실행에 넘긴다 —
+ * 기본값이 없어 배선을 빠뜨린 호출부는 컴파일되지 않는다.
+ *
+ * @property onStrokeCancel 진행 획과 지우개 커서를 거둔다.
+ * @property onShapeCancel 진행 도형을 거둔다.
+ */
+internal class DrawingCancelHooks(
+    val onStrokeCancel: () -> Unit,
+    val onShapeCancel: () -> Unit
+)
+
 internal class ElementManipulationSession {
     var activeController: ElementTransformController<*>? = null
     var grabbedHandle: HandlePosition? = null
@@ -1410,18 +1444,29 @@ internal fun shouldTick(
  * 자리에서 확정된다. 이 노드는 hit 경로의 맨 아래(자식 없음)이고 상위 노드에 pointer input 이 없으며 Main
  * pass 에서 받으므로, 실제 손 뗌의 떨어짐을 이 판정보다 먼저 소비하는 노드가 없다 — 그래서 소비 표지로
  * 취소를 가를 수 있다.
+ *
+ * 그 밖은 다중 포인터 셈법(`PointerTally.kt`)으로 가른다 — 눌린 Touch 포인터가 2개 이상이면
+ * [GestureEvent.MultiFingerMove](배율 · 이동 · 중심은 Touch 포인터만으로), 남은 포인터가 0 이면(눌린 Touch 포인터도,
+ * 눌린 추적 포인터도 없다) [GestureEvent.PointerUp], 그 밖은 [GestureEvent.PointerMove]. 위치 · 필압은 추적 포인터
+ * [trackedId] 에서 읽고, 돌려주는 change 도 추적 포인터의 것이다. 스타일러스 · 손바닥처럼 Touch 가 아닌 포인터가 함께
+ * 눌려도 두 손가락으로 세지 않고, 배치 모드의 스타일러스 · 마우스 끌기는 그 포인터가 눌려 있는 동안 손 뗌이 아니다.
  */
-internal fun classifyGestureEvent(awaited: PointerEvent): Pair<PointerInputChange, GestureEvent> {
-    val change = awaited.changes.first()
-    val pressedCount = awaited.changes.count { it.pressed }
+internal fun classifyGestureEvent(
+    awaited: PointerEvent,
+    trackedId: PointerId
+): Pair<PointerInputChange, GestureEvent> {
+    val change = awaited.trackedChange(trackedId)
     val gestureEvent = when {
         awaited.isSystemPointerCancel() -> GestureEvent.Cancel
-        pressedCount == 0 -> GestureEvent.PointerUp(change.position.toPointPx())
-        pressedCount >= 2 -> GestureEvent.MultiFingerMove(
-            centroid = awaited.calculateCentroid(useCurrent = true).toPointPx(),
-            zoomChange = awaited.calculateZoom(),
-            panChange = awaited.calculatePan().toPointPx()
-        )
+        awaited.pressedTouchCount() >= 2 -> {
+            val touches = awaited.touchPointersOnly()
+            GestureEvent.MultiFingerMove(
+                centroid = touches.calculateCentroid(useCurrent = true).toPointPx(),
+                zoomChange = touches.calculateZoom(),
+                panChange = touches.calculatePan().toPointPx()
+            )
+        }
+        awaited.remainingPointerCount(trackedId) == 0 -> GestureEvent.PointerUp(change.position.toPointPx())
         else -> GestureEvent.PointerMove(change.position.toPointPx(), change.pressure)
     }
     return change to gestureEvent
@@ -1473,6 +1518,10 @@ internal fun classifyGestureEvent(awaited: PointerEvent): Pair<PointerInputChang
  *   density.
  * @param phase [PumpPhase.FirstDeadlineBounded] 면 SingleTouch 이탈 즉시 반환(deadline 으로 감쌀 첫 펌프),
  *   [PumpPhase.SecondUnbounded] 면 [GestureState.Idle] 까지 진행(deadline 밖 둘째 펌프).
+ * @param trackedId 이 gesture 의 추적 포인터(첫 down) — 분류가 위치 · 필압 · 손 뗌을 이 포인터에서 읽는다.
+ * @param firstEvent 이미 받은 프레임(그리기 경로 핸드오프 · 첫 프레임 동시 두 손가락). 첫 반복이 새 이벤트를 기다리지
+ *   않고 이 프레임부터 분류한다. null 이면 기다린다.
+ * @param drawingCancel 엔진이 낸 그리기 취소 액션의 실행처([executeActions] 에 넘긴다).
  * @return 종료 시점 상태. [phase] 가 [PumpPhase.FirstDeadlineBounded] 인 첫 펌프가 SingleTouch 에 머문 채
  *   타임아웃되면 호출자([withTimeoutOrNull])가 null 을 받고 long-press 를 발화한다. SingleTouch 이탈로
  *   반환되면 비-Idle 상태이며, 그 외 정상 종료는 [GestureState.Idle] 이다.
@@ -1502,9 +1551,14 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
     session: ElementManipulationSession,
     textSession: TextSelectionGestureSession,
     placementSession: PlacementGestureSession,
-    phase: PumpPhase = PumpPhase.SecondUnbounded
+    phase: PumpPhase = PumpPhase.SecondUnbounded,
+    trackedId: PointerId,
+    firstEvent: PointerEvent? = null,
+    drawingCancel: DrawingCancelHooks
 ): GestureState {
     var state = initial
+    // 이미 받은 프레임 — 그리기 경로 핸드오프 · 첫 프레임 동시 두 손가락이 넘긴다. 첫 반복이 기다리지 않고 분류한다.
+    var pending = firstEvent
     while (true) {
         // ⓐ 외부 소거 관측(값 비교 ∧ collapsed, 또는 세션 비활성) — 직전 프레임의
         //   [executeSelectionDragFrame] 가 이 플래그를 세웠다면, 새 포인터 이벤트를 기다리지
@@ -1523,7 +1577,14 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
         val change: PointerInputChange
         val event: PointerEvent?
         val gestureEvent: GestureEvent
-        if (textSession.aborted) {
+        val pendingEvent = pending
+        if (pendingEvent != null) {
+            pending = null
+            val classified = classifyGestureEvent(pendingEvent, trackedId)
+            change = classified.first
+            event = pendingEvent
+            gestureEvent = classified.second
+        } else if (textSession.aborted) {
             val lastChange = textSession.lastChange
             if (lastChange == null) {
                 textSession.aborted = false
@@ -1544,14 +1605,14 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
                 event = null
                 gestureEvent = GestureEvent.PointerMove(tickPointerPx, tickLastChange.pressure)
             } else {
-                val classified = classifyGestureEvent(awaited)
+                val classified = classifyGestureEvent(awaited, trackedId)
                 change = classified.first
                 event = awaited
                 gestureEvent = classified.second
             }
         } else {
             val awaited = awaitPointerEvent(PointerEventPass.Main)
-            val classified = classifyGestureEvent(awaited)
+            val classified = classifyGestureEvent(awaited, trackedId)
             change = classified.first
             event = awaited
             gestureEvent = classified.second
@@ -1587,6 +1648,7 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
             session = session,
             textSession = textSession,
             placementSession = placementSession,
+            drawingCancel = drawingCancel,
             event = event
         )
         state = transition.newState
@@ -1616,8 +1678,10 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
  * 2. **startLiveStroke** — firstHit.pageId(그린 band) 를 owner 로 각인 + first hit 의 page-local
  *    EMU + pressure 로 [HandwritingViewModel.startLiveStroke] dispatch (owner=band 각인).
  * 3. **drag / up loop** — awaitPointerEvent(Main pass) 추적:
- *    - **2-finger 진입** → [HandwritingViewModel.cancelLiveStroke] + gesture 종료(소비 없이 —
- *      이후 모든 포인터가 떨어질 때까지 남은 입력을 흡수하며 viewport 는 반응하지 않는다).
+ *    - **두 번째 손가락**(눌린 Touch 포인터 2개 이상) → 그리던 획을 여기서 취소하지 않고
+ *      [DrawPathEnd.YieldToViewport] 로 진행 상태([GestureState.Handwriting])와 그 프레임을 돌려준다. 호출자의 엔진
+ *      펌프가 2-finger 승격의 `StrokeCancel` 로 획을 거두고 같은 gesture 를 viewport 조작(pinch · pan)으로 잇는다.
+ *      스타일러스 획 중 손바닥 하나(Touch 1개)는 세지 않는다.
  *    - **시스템 터치 취소**([isSystemPointerCancel] — 손 뗌 판정보다 먼저 본다) →
  *      [HandwritingViewModel.cancelLiveStroke] + gesture 종료. 그리던 획을 버리고, 다음 터치는 새
  *      gesture 로 시작한다.
@@ -1647,9 +1711,8 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
  *    다른 page 면(owner band 이탈 프레임) 지우기·커서 갱신을 모두 건너뛰고(`hit == null` 과 동형
  *    skip) [HandwritingViewModel.clearEraserCursor] 로 커서만 숨긴다(직전 위치 잔상 대신 즉시
  *    숨김 — owner page-local 절대 EMU 계약 준수, 다른 page 의 page-local 좌표를 이 owner 의
- *    원점 위에 얹어 지우거나 그리는 결함 차단). 2-finger 진입 시점은 PEN path 와 동일하게
- *    소비 없이 즉시 gesture 를 끝내고(이후 모든 포인터가 떨어질 때까지 남은 입력을 흡수 — viewport
- *    는 반응하지 않는다), 그 전에 [HandwritingViewModel.clearEraserCursor] 도 호출한다.
+ *    원점 위에 얹어 지우거나 그리는 결함 차단). 두 번째 손가락은 PEN path 와 같이 엔진에 넘긴다 —
+ *    호출자의 펌프가 실행하는 `StrokeCancel` 이 라이브 상태와 지우개 커서를 거둔다.
  * 3. **up frame** — [HandwritingViewModel.cancelLiveStroke] + [HandwritingViewModel.clearEraserCursor]
  *    호출. [HandwritingViewModel.endLiveStroke] / [EditorCommand.AddOverlay] dispatch 0 — ERASER
  *    stroke 자체가 Document 에 추가되지 않음 (라인 지우개 의미 정합).
@@ -1706,9 +1769,12 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
  * @param onTapOutsidePage first hit 이 페이지 사각형 밖(시작 게이트)일 때 호출되는 callback — 호출자가
  *   IME 세션 비활성화를 수행한다(editor Spec §24.5 여백 tap ① 과 같은 처분). ERASER 를 포함한
  *   모든 penType 이 이 게이트를 공유한다.
+ * @param pointerKind 첫 down 의 포인터 종류 — 핸드오프 진행 상태([GestureState.Handwriting])에 싣는다.
+ * @return 끝난 사유 — 두 번째 손가락이면 [DrawPathEnd.YieldToViewport], 그 밖은 [DrawPathEnd.Finished].
  */
 private suspend fun AwaitPointerEventScope.runStrokePath(
     firstDown: androidx.compose.ui.input.pointer.PointerInputChange,
+    pointerKind: PointerKind,
     documentProvider: () -> Document,
     penConfig: PenConfig,
     handwritingViewModel: HandwritingViewModel,
@@ -1718,14 +1784,7 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
     transformOriginScreenYProvider: () -> Float,
     dpi: Float,
     onTapOutsidePage: () -> Unit
-) {
-    // 첫 down 시점에 이미 multi-touch 라면 (e.g., 2 finger 동시 down) 즉시 gesture 를 시작하지
-    // 않고 종료한다(소비 없이 — 뒤이어 모든 포인터가 떨어질 때까지 남은 입력을 흡수).
-    val initialPressedCount = currentEvent.changes.count { it.pressed }
-    if (initialPressedCount >= 2) {
-        return
-    }
-
+): DrawPathEnd {
     // first hit — content-pixel → page-local EMU 변환.
     //   outer pointerInput Layer(이 EditorInputLayer — outer Box 직접 자식) 좌표 = screen space (zoomed)
     //   → InputCoordinateResolver.contentPixelToPageLocalEMU
@@ -1749,7 +1808,7 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
                     "(${firstDown.position.x}, ${firstDown.position.y}) — gesture 종료"
             )
         }
-        return
+        return DrawPathEnd.Finished
     }
 
     // 시작 게이트 — first hit 이 성립해도 그 지점이 페이지 사각형 밖(교차축 회색)이면 그리기·
@@ -1764,7 +1823,7 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
             )
         }
         onTapOutsidePage()
-        return
+        return DrawPathEnd.Finished
     }
 
     // ============================================================================
@@ -1784,7 +1843,7 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
         //   always-on placement 라 그 상태가 그대로 계속 그려지므로(커서 원 잔상), 정상 종료·취소
         //   무관하게 finally 로 커서를 내린다. clearEraserCursor 는 StateFlow 대입뿐이라 취소된
         //   coroutine 안에서도 안전하며, 정상 경로의 중복 호출도 무해하다(idempotent).
-        try {
+        return try {
             runEraserPath(
                 firstDown = firstDown,
                 firstHit = firstHit,
@@ -1795,12 +1854,12 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
                 transformStateProvider = transformStateProvider,
                 transformOriginScreenXProvider = transformOriginScreenXProvider,
                 transformOriginScreenYProvider = transformOriginScreenYProvider,
-                dpi = dpi
+                dpi = dpi,
+                pointerKind = pointerKind
             )
         } finally {
             handwritingViewModel.clearEraserCursor()
         }
-        return
     }
 
     // PEN / PRESSURE_PEN / HIGHLIGHTER path.
@@ -1827,16 +1886,19 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
     // drag / up loop.
     while (true) {
         val event = awaitPointerEvent(PointerEventPass.Main)
-        val pressedCount = event.changes.count { it.pressed }
+        val pressedCount = event.pressedTouchCount()
 
-        // 2-finger 진입 → live stroke cancel + gesture 종료(소비 없이 — 이후 모든 포인터가
-        //   떨어질 때까지 남은 입력을 흡수하며 viewport 는 반응하지 않는다).
+        // 두 번째 손가락(눌린 Touch 포인터 2개 이상) → 그리던 획과 이 프레임을 엔진에 넘긴다. 획은 여기서 취소하지
+        //   않는다 — 엔진의 2-finger 승격이 낸 StrokeCancel 을 호출자의 펌프가 실행하고, 같은 gesture 가 viewport
+        //   조작(pinch · pan)으로 이어진다.
         if (pressedCount >= 2) {
-            handwritingViewModel.cancelLiveStroke()
             if (BuildConfig.DEBUG) {
-                Log.d(TAG, "runStrokePath cancelLiveStroke: 2-finger detected mid-stroke")
+                Log.d(TAG, "runStrokePath yield: 2-finger detected mid-stroke")
             }
-            return
+            return DrawPathEnd.YieldToViewport(
+                seed = GestureState.Handwriting(event.trackedChange(firstDown.id).position.toPointPx(), pointerKind),
+                event = event
+            )
         }
 
         // 시스템 터치 취소 → 그리던 획을 버리고 gesture 종료. 손 뗌 판정(changedToUp — 미소비 떨어짐만 본다)
@@ -1847,11 +1909,11 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
             if (BuildConfig.DEBUG) {
                 Log.d(TAG, "runStrokePath cancelLiveStroke: system pointer cancel")
             }
-            return
+            return DrawPathEnd.Finished
         }
 
-        // 1-finger 만 — change 추적.
-        val change = event.changes.first()
+        // 추적 포인터(첫 down) — 함께 눌린 다른 포인터(손바닥 등)의 위치가 섞이지 않는다.
+        val change = event.trackedChange(firstDown.id)
 
         if (change.changedToUp()) {
             // up — endLiveStroke. target page 는 startLiveStroke 각인값(owner)만을 소비한다 —
@@ -1870,7 +1932,7 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
                 )
             }
             change.consume()
-            return
+            return DrawPathEnd.Finished
         } else {
             // drag — owner(firstHit.pageId) 기준 page-local EMU 로 매 프레임 무clamp 연장 —
             //   band 재해석 없음(ADR-0010). page 밖(음수 포함) 좌표도 절단 없이 그대로 누적되며,
@@ -1934,9 +1996,10 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
  *    인자**로 [HandwritingViewModel.updateEraserCursor] 호출(targetPageId 는 firstHit.pageId
  *    와 항상 같으므로 첫 프레임은 이탈 판정이 없다).
  * 4. **drag / up loop** — awaitPointerEvent(Main pass) 추적:
- *    - **2-finger 진입** → [HandwritingViewModel.cancelLiveStroke] + [HandwritingViewModel.clearEraserCursor]
- *      + gesture 종료(소비 없이 — 이후 모든 포인터가 떨어질 때까지 남은 입력을 흡수하며 viewport 는
- *      반응하지 않는다).
+ *    - **두 번째 손가락**(눌린 Touch 포인터 2개 이상) → [DrawPathEnd.YieldToViewport] 로 진행 상태와 그 프레임을
+ *      돌려준다. 호출자의 엔진 펌프가 `StrokeCancel`([HandwritingViewModel.cancelLiveStroke] +
+ *      [HandwritingViewModel.clearEraserCursor])을 실행하고 같은 gesture 를 viewport 조작으로 잇는다. 이미 지운 획은
+ *      되살리지 않는다.
  *    - **시스템 터치 취소**([isSystemPointerCancel] — 손 뗌 판정보다 먼저 본다) →
  *      [HandwritingViewModel.cancelLiveStroke] + gesture 종료. 커서는 호출부([runStrokePath] ERASER 분기)의
  *      `finally` 가 내리고, 이미 지운 획은 프레임마다 확정된 별개 명령이라 되살리지 않는다.
@@ -1977,6 +2040,8 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
  *   자체가 cascading — [InputCoordinateResolver.contentPixelToPageLocalEMU] 가
  *   [TransformState.screenToContent] inverse pivot 에 직접 공급.
  * @param dpi content space pixel ↔ EMU 변환의 dpi.
+ * @param pointerKind 첫 down 의 포인터 종류 — 핸드오프 진행 상태([GestureState.Handwriting])에 싣는다.
+ * @return 끝난 사유 — 두 번째 손가락이면 [DrawPathEnd.YieldToViewport], 그 밖은 [DrawPathEnd.Finished].
  *
  * @see HandwritingViewModel.eraseStrokeElementsAt
  * @see HandwritingViewModel.cancelLiveStroke
@@ -1994,8 +2059,9 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
     transformStateProvider: () -> TransformState,
     transformOriginScreenXProvider: () -> Float,
     transformOriginScreenYProvider: () -> Float,
-    dpi: Float
-) {
+    dpi: Float,
+    pointerKind: PointerKind
+): DrawPathEnd {
     // 1. targetPageId 결정 — firstHit.pageId(지운 stroke 가 놓인 band). eraser 좌표(firstHit.point)
     //    와 동일 page 를 겨냥해 owner≠band 시 잘못된 page 의 stroke 를 지우는 결함을 소거한다.
     val targetPageId = firstHit.pageId
@@ -2037,19 +2103,19 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
     // 4. drag / up loop — per-frame eraseStrokeElementsAt + up 시점 cancelLiveStroke.
     while (true) {
         val event = awaitPointerEvent(PointerEventPass.Main)
-        val pressedCount = event.changes.count { it.pressed }
+        val pressedCount = event.pressedTouchCount()
 
-        // 2-finger 진입 → cancelLiveStroke + gesture 종료(소비 없이 — 이후 모든 포인터가 떨어질
-        //   때까지 남은 입력을 흡수하며 viewport 는 반응하지 않는다). ERASER path 는 liveStroke
-        //   갱신 0 이나 cancelLiveStroke 호출은 defensive guard 정합 (PEN path 의
-        //   cancelLiveStroke 호출 패턴 보존 — InkPreviewLayer 상태 reset 안전성).
+        // 두 번째 손가락(눌린 Touch 포인터 2개 이상) → 이 프레임을 엔진에 넘긴다(펜 경로와 같다). 엔진의 2-finger
+        //   승격이 낸 StrokeCancel 을 호출자의 펌프가 실행해 라이브 상태와 지우개 커서를 거두고, 같은 gesture 가
+        //   viewport 조작으로 이어진다. 이미 지운 획은 프레임마다 확정된 별개 명령이라 되살리지 않는다.
         if (pressedCount >= 2) {
-            handwritingViewModel.cancelLiveStroke()
-            handwritingViewModel.clearEraserCursor()
             if (BuildConfig.DEBUG) {
-                Log.d(TAG, "runEraserPath cancelLiveStroke: 2-finger detected mid-stroke")
+                Log.d(TAG, "runEraserPath yield: 2-finger detected mid-stroke")
             }
-            return
+            return DrawPathEnd.YieldToViewport(
+                seed = GestureState.Handwriting(event.trackedChange(firstDown.id).position.toPointPx(), pointerKind),
+                event = event
+            )
         }
 
         // 시스템 터치 취소 → 라이브 상태를 정리하고 gesture 종료. 지우개 커서는 이 경로를 감싼 호출부의
@@ -2060,11 +2126,11 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
             if (BuildConfig.DEBUG) {
                 Log.d(TAG, "runEraserPath cancelLiveStroke: system pointer cancel")
             }
-            return
+            return DrawPathEnd.Finished
         }
 
-        // 1-finger 만 — change 추적.
-        val change = event.changes.first()
+        // 추적 포인터(첫 down) — 함께 눌린 다른 포인터(손바닥 등)의 위치가 섞이지 않는다.
+        val change = event.trackedChange(firstDown.id)
 
         if (change.changedToUp()) {
             // up — cancelLiveStroke (정합 — mutation 0) + clearEraserCursor. endLiveStroke /
@@ -2079,7 +2145,7 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
                 )
             }
             change.consume()
-            return
+            return DrawPathEnd.Finished
         } else {
             // drag — per-frame eraseStrokeElementsAt + updateEraserCursor/clearEraserCursor.
             //   drag move 좌표 = screen space (zoomed) → 본문 첫 줄 `transformStateProvider()` /
@@ -2530,8 +2596,9 @@ internal fun isPageLocalOutsideSpan(localEmu: Long, spanEmu: Long): Boolean =
  *    각인하고 [ShapeViewModel.liveShapeState] StateFlow 를 활성화한다(SSoT — ShapeLayer 의
  *    collectAsState 결선 자연 시각화).
  * 4. **drag / up loop** — awaitPointerEvent(Main pass) 추적:
- *    - **2-finger 진입** → [ShapeViewModel.cancelDrawing] + gesture 종료(소비 없이 — 이후 모든
- *      포인터가 떨어질 때까지 남은 입력을 흡수하며 viewport 는 반응하지 않는다).
+ *    - **두 번째 손가락**(눌린 Touch 포인터 2개 이상) → 그리던 도형을 여기서 취소하지 않고
+ *      [DrawPathEnd.YieldToViewport] 로 진행 상태([GestureState.ShapeDrawing])와 그 프레임을 돌려준다. 호출자의 엔진
+ *      펌프가 `ShapeDrawCancel`([ShapeViewModel.cancelDrawing])을 실행하고 같은 gesture 를 viewport 조작으로 잇는다.
  *    - **시스템 터치 취소**([isSystemPointerCancel] — 손 뗌 판정보다 먼저 본다) →
  *      [ShapeViewModel.cancelDrawing] + gesture 종료. 그리던 도형을 버리고, 다음 터치는 새 gesture 로
  *      시작한다.
@@ -2579,6 +2646,7 @@ internal fun isPageLocalOutsideSpan(localEmu: Long, spanEmu: Long): Boolean =
  * @param dpi content space pixel ↔ EMU 변환의 dpi.
  * @param onTapOutsidePage first hit 이 페이지 사각형 밖(시작 게이트)일 때 호출되는 callback — 호출자가
  *   IME 세션 비활성화를 수행한다(editor Spec §24.5 여백 tap ① 과 같은 처분).
+ * @return 끝난 사유 — 두 번째 손가락이면 [DrawPathEnd.YieldToViewport], 그 밖은 [DrawPathEnd.Finished].
  *
  * @see ShapeViewModel.startDrawing
  * @see ShapeViewModel.updateDrawing
@@ -2596,15 +2664,7 @@ private suspend fun AwaitPointerEventScope.runShapePath(
     transformOriginScreenYProvider: () -> Float,
     dpi: Float,
     onTapOutsidePage: () -> Unit
-) {
-    // 첫 down 시점에 이미 multi-touch 라면 (e.g., 2 finger 동시 down) 즉시 gesture 를 시작하지
-    //   않고 종료한다(소비 없이 — 뒤이어 모든 포인터가 떨어질 때까지 남은 입력을 흡수. runStrokePath
-    //   sibling pattern).
-    val initialPressedCount = currentEvent.changes.count { it.pressed }
-    if (initialPressedCount >= 2) {
-        return
-    }
-
+): DrawPathEnd {
     // 1. first hit — content-pixel → page-local EMU 변환.
     //   outer pointerInput Layer(이 EditorInputLayer — outer Box 직접 자식) 좌표 = screen space (zoomed)
     //   → InputCoordinateResolver.contentPixelToPageLocalEMU
@@ -2628,7 +2688,7 @@ private suspend fun AwaitPointerEventScope.runShapePath(
                     "(${firstDown.position.x}, ${firstDown.position.y}) — gesture 종료"
             )
         }
-        return
+        return DrawPathEnd.Finished
     }
 
     // 1.5. 시작 게이트 — first hit 이 성립해도 그 지점이 페이지 사각형 밖(교차축 회색)이면
@@ -2643,7 +2703,7 @@ private suspend fun AwaitPointerEventScope.runShapePath(
             )
         }
         onTapOutsidePage()
-        return
+        return DrawPathEnd.Finished
     }
 
     // 2. owner=band 각인 — firstHit.pageId(도형을 그린 band). geometry 를 표현한 band 가 곧
@@ -2667,16 +2727,22 @@ private suspend fun AwaitPointerEventScope.runShapePath(
     // 4. drag / up loop.
     while (true) {
         val event = awaitPointerEvent(PointerEventPass.Main)
-        val pressedCount = event.changes.count { it.pressed }
+        val pressedCount = event.pressedTouchCount()
 
-        // 2-finger 진입 → cancelDrawing + gesture 종료(소비 없이 — 이후 모든 포인터가 떨어질
-        //   때까지 남은 입력을 흡수하며 viewport 는 반응하지 않는다).
+        // 두 번째 손가락(눌린 Touch 포인터 2개 이상) → 그리던 도형과 이 프레임을 엔진에 넘긴다. 도형은 여기서 취소하지
+        //   않는다 — 엔진의 2-finger 승격이 낸 ShapeDrawCancel 을 호출자의 펌프가 실행하고, 같은 gesture 가 viewport
+        //   조작으로 이어진다.
         if (pressedCount >= 2) {
-            shapeViewModel.cancelDrawing()
             if (BuildConfig.DEBUG) {
-                Log.d(TAG, "runShapePath cancelDrawing: 2-finger detected mid-drawing")
+                Log.d(TAG, "runShapePath yield: 2-finger detected mid-drawing")
             }
-            return
+            return DrawPathEnd.YieldToViewport(
+                seed = GestureState.ShapeDrawing(
+                    startPos = firstDown.position.toPointPx(),
+                    lastPos = event.trackedChange(firstDown.id).position.toPointPx()
+                ),
+                event = event
+            )
         }
 
         // 시스템 터치 취소 → 그리던 도형을 버리고 gesture 종료(손 뗌 판정보다 먼저 — runStrokePath 와 같은 이유).
@@ -2685,11 +2751,11 @@ private suspend fun AwaitPointerEventScope.runShapePath(
             if (BuildConfig.DEBUG) {
                 Log.d(TAG, "runShapePath cancelDrawing: system pointer cancel")
             }
-            return
+            return DrawPathEnd.Finished
         }
 
-        // 1-finger 만 — change 추적.
-        val change = event.changes.first()
+        // 추적 포인터(첫 down) — 함께 눌린 다른 포인터(손바닥 등)의 위치가 섞이지 않는다.
+        val change = event.trackedChange(firstDown.id)
 
         if (change.changedToUp()) {
             // up — commitShape (ShapeViewModel 본문이 최소 도형 크기 검증 + owner 각인값 기준
@@ -2702,7 +2768,7 @@ private suspend fun AwaitPointerEventScope.runShapePath(
                 )
             }
             change.consume()
-            return
+            return DrawPathEnd.Finished
         } else {
             // drag — owner(firstHit.pageId) 기준 page-local EMU 로 무clamp 사상한 뒤 owner page
             //   사각형으로 축별 clampTo — 이탈한 축만 경계에 고정되고 다른 축은 포인터를
@@ -2804,6 +2870,7 @@ private fun executeActions(
     session: ElementManipulationSession,
     textSession: TextSelectionGestureSession,
     placementSession: PlacementGestureSession,
+    drawingCancel: DrawingCancelHooks,
     event: PointerEvent? = null
 ) {
     for (action in actions) {
@@ -2993,17 +3060,22 @@ private fun executeActions(
                 )
             }
 
-            // ── Stroke / Shape — 어댑터 pre-gate 가 전담(엔진 펌프 path 미도달, defensive) ──
+            // ── Stroke / Shape 취소 — 그리기 경로 핸드오프(두 번째 손가락)에서 엔진이 낸다 ──────────
+            // 그리기 경로는 두 번째 손가락 프레임에서 스스로 취소하지 않고 진행 상태와 그 프레임을 엔진에 넘긴다. 엔진의
+            //   2-finger 승격이 [취소, ViewportTransform] 을 내고, 여기서 진행 획 · 지우개 커서 · 라이브 도형을 거둔다.
+            //   consume 0 — 같은 프레임의 ViewportTransform 이 입력을 consume 한다.
+            GestureAction.StrokeCancel -> drawingCancel.onStrokeCancel()
+            GestureAction.ShapeDrawCancel -> drawingCancel.onShapeCancel()
+
+            // ── Stroke / Shape 시작 · 이동 · 끝 — 어댑터 pre-gate 가 전담(엔진 펌프 path 미도달, defensive) ──
             is GestureAction.StrokeStart,
             is GestureAction.StrokeMove,
             GestureAction.StrokeEnd,
-            GestureAction.StrokeCancel,
             is GestureAction.ShapeDrawStart,
             is GestureAction.ShapeDrawMove,
-            GestureAction.ShapeDrawEnd,
-            GestureAction.ShapeDrawCancel -> {
-                // 손글씨 / 도형은 어댑터 진입 pre-gate 가 별 path 로 라우팅하므로 엔진 펌프 path 에서는
-                // 산출되지 않는다(Touch & !fingerAsPenEnabled 만 펌프 진입). defensive no-op.
+            GestureAction.ShapeDrawEnd -> {
+                // 손글씨 / 도형의 그리기 자체는 어댑터 진입 pre-gate 가 별 path 로 처리하므로 엔진 펌프 path 에서는
+                // 산출되지 않는다. defensive no-op.
                 if (BuildConfig.DEBUG) {
                     Log.w(TAG, "executeActions: pre-gate 전담 액션이 엔진 펌프에서 산출됨 — $action")
                 }
@@ -3550,7 +3622,7 @@ private fun executeViewportTransform(
     ) ?: return
 
     // consume — 2-finger 프레임은 모든 change 를, 1-finger 는 단일 change 를 consume(단일 레이어 흡수).
-    if (event != null && event.changes.count { it.pressed } >= 2) {
+    if (event != null && event.pressedTouchCount() >= 2) {
         event.changes.forEach { it.consume() }
     } else {
         change.consume()
