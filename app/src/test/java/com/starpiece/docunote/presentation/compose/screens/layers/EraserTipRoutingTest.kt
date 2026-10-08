@@ -34,6 +34,7 @@ import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
+import io.mockk.clearMocks
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -61,7 +62,7 @@ import org.robolectric.annotation.Config
  * | 테스트 | 입력 | 기대 |
  * |---|---|---|
  * | 펜 도구 + 지우개 끝 | 펜 설정(두께 2), 지우개 끝 설정 크기 10 | 반경 254,000 지우기 · 같은 반경 커서, 획 시작 0 |
- * | 지우개 끝 설정 갱신 | 합성 뒤 지우개 끝 설정만 크기 20 으로 | 반경 508,000 |
+ * | 지우개 끝 설정 갱신 | 크기 10 으로 한 획(입력 코루틴 기동) 뒤 지우개 끝 설정만 크기 20 으로 | 다음 획 반경 508,000 |
  * | 도형 도구 + 지우개 끝 | 도형 도구 무장 | 지우기, 도형 시작 0 |
  * | 배치 모드 + 지우개 끝 (대조) | 배치 모드 | 배치 확정 1, 지우기 0 |
  */
@@ -98,6 +99,10 @@ class EraserTipRoutingTest : BaseTest() {
         val hw = mockk<HandwritingViewModel>(relaxed = true)
         val tip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = 10f))
         host(hw, eraserTip = tip)
+        // 첫 획이 입력 코루틴을 띄운다 — 설정 변경이 이미 돌고 있는 코루틴에 닿아야 신선도를 잰다.
+        eraserStroke()
+        verify(atLeast = 1) { hw.eraseStrokeElementsAt(any(), any(), any(), 254_000L) }
+        clearMocks(hw, answers = false, recordedCalls = true, childMocks = false, verificationMarks = true, exclusionRules = false)
 
         tip.value = PenConfig(penType = PenType.ERASER, baseWidth = 20f)
         composeTestRule.waitForIdle()
@@ -146,14 +151,18 @@ class EraserTipRoutingTest : BaseTest() {
     // helpers
     // ========================================================================
 
-    /** 지우개 끝으로 (100,100) 누름 → (100,150) → 뗌. */
+    /** 지우개 끝으로 (100,100) 누름 → (100,150) → 뗌. 획마다 시각을 뒤로 민다(이벤트 시각이 되돌아가지 않게). */
     private fun eraserStroke() {
-        dispatch(MotionEvent.ACTION_DOWN, 1_016L, 100f, 100f)
-        dispatch(MotionEvent.ACTION_MOVE, 1_032L, 100f, 150f)
-        dispatch(MotionEvent.ACTION_UP, 1_048L, 100f, 150f)
+        val downTime = nextDownTime
+        nextDownTime += 1_000L
+        dispatch(MotionEvent.ACTION_DOWN, downTime, downTime + 16L, 100f, 100f)
+        dispatch(MotionEvent.ACTION_MOVE, downTime, downTime + 32L, 100f, 150f)
+        dispatch(MotionEvent.ACTION_UP, downTime, downTime + 48L, 100f, 150f)
     }
 
-    private fun dispatch(action: Int, eventTime: Long, x: Float, y: Float) {
+    private var nextDownTime = 1_000L
+
+    private fun dispatch(action: Int, downTime: Long, eventTime: Long, x: Float, y: Float) {
         val properties = MotionEvent.PointerProperties().apply {
             id = 0
             toolType = MotionEvent.TOOL_TYPE_ERASER
@@ -165,7 +174,7 @@ class EraserTipRoutingTest : BaseTest() {
             size = 1f
         }
         val event = MotionEvent.obtain(
-            1_000L, eventTime, action, 1, arrayOf(properties), arrayOf(coords),
+            downTime, eventTime, action, 1, arrayOf(properties), arrayOf(coords),
             0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_STYLUS, 0
         )
         composeTestRule.runOnUiThread { hostView.dispatchTouchEvent(event) }

@@ -32,7 +32,7 @@ import com.starpiece.docunote.presentation.input.InputMode
  * pre-gate 가 해당 이벤트를 손글씨·도형 경로로 직접 보내 이 분기 자체가 production 에서 도달되지
  * 않는다.
  *
- * 이미지 배치 모드는 예외다 — 어댑터가 [GestureContext.placementActive] 를 baking 해 손글씨·Mouse
+ * 이미지 배치 모드는 예외다 — 어댑터가 [GestureContext.placementActive] 를 baking 해 지우개 끝·손글씨·Mouse
  * pre-gate 를 건너뛰고 `PointerDown` 을 엔진에 주입하면, [GestureState.Idle] 의 첫 분기가 포인터 종류와
  * 무관하게 [GestureState.ImagePlacing] 을 연다. 배치 끌기를 엔진 상태로 두어 2-finger 승격 규칙을 그대로
  * 쓴다.
@@ -134,7 +134,7 @@ class DefaultGestureEngine : GestureEngine {
      * 6. 그 외(Mouse / Unknown) → [GestureState.Idle] (`None`, 어댑터 skip).
      *
      * 1 은 pre-gate 가 아니라 어댑터가 baking 한 컨텍스트다. 어댑터는 도형 pre-gate 를 이 컨텍스트보다 먼저
-     * 세우므로(손글씨·Mouse pre-gate 만 배치 모드에서 건너뛴다), 도형 모드와 배치 모드가 함께 켜진 down 은
+     * 세우므로(지우개 끝·손글씨·Mouse pre-gate 만 배치 모드에서 건너뛴다), 도형 모드와 배치 모드가 함께 켜진 down 은
      * 엔진에 오지 않고 도형 그리기로 간다.
      *
      * 그 외 이벤트(Move / Up / Timeout)는 down 없는 상태이므로 no-op.

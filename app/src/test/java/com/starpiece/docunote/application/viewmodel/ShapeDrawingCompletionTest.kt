@@ -9,6 +9,7 @@ import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.ShapeElement
+import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
@@ -18,6 +19,7 @@ import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -85,6 +87,8 @@ class ShapeDrawingCompletionTest : BaseTest() {
 
         shapeViewModel.commitShape()
 
+        // 확정 성공 경로를 지났다 — 도형 추가 dispatch 1회(예외 복귀 경로가 아니다).
+        verify(exactly = 1) { editorViewModel.dispatch(match { it is EditorCommand.AddOverlay }) }
         assertThat(shapeViewModel.completedDrawings.value).isEqualTo(1L)
     }
 
@@ -94,6 +98,7 @@ class ShapeDrawingCompletionTest : BaseTest() {
 
         shapeViewModel.commitShape()
 
+        verify(exactly = 0) { editorViewModel.dispatch(match { it is EditorCommand.AddOverlay }) }
         assertThat(shapeViewModel.completedDrawings.value).isEqualTo(1L)
         assertThat(shapeViewModel.liveShapeState.value).isNull()
     }
@@ -106,6 +111,7 @@ class ShapeDrawingCompletionTest : BaseTest() {
 
         shapeViewModel.commitShape()
 
+        verify(exactly = 0) { editorViewModel.dispatch(match { it is EditorCommand.AddOverlay }) }
         assertThat(shapeViewModel.completedDrawings.value).isEqualTo(1L)
         assertThat(shapeViewModel.liveShapeState.value).isNull()
     }
