@@ -274,7 +274,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * | 1-finger tap | Touch | [EditorInputLayer] (TextInput → MoveCursor / element hit → 선택·조작) |
  * | 1-finger tap | Eraser | [EditorInputLayer] 지우개 path (InputMode 무관, pre-gate 선차단) |
  * | 1-finger tap | Stylus | [EditorInputLayer] 손글씨 path (pre-gate 선차단 — 도형 도구 무장 중이면 도형 path) |
- * | 1-pointer 누르기 · 끌기 · 떼기 (이미지 배치 모드) | 무관 | [EditorInputLayer] 배치 고스트 끌기 → 떼면 배치 확정 (지우개 끝 · 손글씨 · Mouse pre-gate 우회 — [ImageViewModel.updatePlacementGhost] · [ImageViewModel.commitPlacement] 에 호출 시점의 편집 세대 layoutEngine 을 넘긴다) |
+ * | 1-pointer 누르기 · 끌기 · 떼기 (이미지 배치 모드) | 무관 | [EditorInputLayer] 배치 고스트 끌기 → 떼면 배치 확정 (지우개 입력 · 손글씨 · Mouse pre-gate 우회 — [ImageViewModel.updatePlacementGhost] · [ImageViewModel.commitPlacement] 에 호출 시점의 편집 세대 layoutEngine 을 넘긴다) |
  *
  * # 좌표 정합 매트릭스
  *

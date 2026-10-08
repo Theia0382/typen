@@ -1764,7 +1764,8 @@ fun EditorScreen(
                     //   penConfig cascading.
                     //   EditorCanvas 가 본 인자를 EditorInputLayer(stroke 경로).penConfig 로 cascading 한다.
                     penConfig = penConfig,
-                    // 스타일러스 지우개 끝의 설정 — 지금 지우개를 고르면 적용될 크기 · 필압 반영(도구별 기억에서).
+                    // 지우개 입력(스타일러스 지우개 끝 · 측면 버튼을 누른 스타일러스)의 설정 — 지금 지우개를 고르면
+                    //   적용될 크기 · 필압 반영(도구별 기억에서).
                     eraserTipConfig = eraserTipConfig(penConfig, penToolMemory),
                     // ====================================================================
                     // ShapeViewModel + ImageViewModel + ShapeRenderer + ImageRenderer cascading.

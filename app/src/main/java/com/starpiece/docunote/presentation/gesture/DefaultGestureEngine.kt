@@ -32,7 +32,7 @@ import com.starpiece.docunote.presentation.input.InputMode
  * pre-gate 가 해당 이벤트를 손글씨·도형 경로로 직접 보내 이 분기 자체가 production 에서 도달되지
  * 않는다.
  *
- * 이미지 배치 모드는 예외다 — 어댑터가 [GestureContext.placementActive] 를 baking 해 지우개 끝·손글씨·Mouse
+ * 이미지 배치 모드는 예외다 — 어댑터가 [GestureContext.placementActive] 를 baking 해 지우개 입력·손글씨·Mouse
  * pre-gate 를 건너뛰고 `PointerDown` 을 엔진에 주입하면, [GestureState.Idle] 의 첫 분기가 포인터 종류와
  * 무관하게 [GestureState.ImagePlacing] 을 연다. 배치 끌기를 엔진 상태로 두어 2-finger 승격 규칙을 그대로
  * 쓴다.
@@ -126,15 +126,15 @@ class DefaultGestureEngine : GestureEngine {
      *
      * [GestureEvent.PointerDown] 만 의미 있는 전이를 만든다(2~6 의 순서 = 어댑터 pre-gate 순서):
      * 1. [GestureContext.placementActive] → [GestureState.ImagePlacing] (`PlacementStart`) — 포인터 종류 무관.
-     * 2. 지우개 입력(Eraser — 지우개 끝 · 측면 버튼을 누른 스타일러스) → [GestureState.Handwriting] (`StrokeStart`) — 입력 모드보다 먼저(도형 도구가
-     *    무장돼 있어도 지운다).
+     * 2. 지우개 입력(Eraser — 지우개 끝 · 측면 버튼을 누른 스타일러스) → [GestureState.Handwriting]
+     *    (`StrokeStart`) — 입력 모드보다 먼저(도형 도구가 무장돼 있어도 지운다).
      * 3. [InputMode.ShapeDrawing] 모드 & `shapeAvailable` → [GestureState.ShapeDrawing] (`ShapeDrawStart`).
      * 4. 손글씨(Stylus / 손가락-펜) → [GestureState.Handwriting] (`StrokeStart`).
      * 5. Touch & !손가락-펜 → [GestureState.SingleTouch] (의도 미확정 대기, 액션 없음).
      * 6. 그 외(Mouse / Unknown) → [GestureState.Idle] (`None`, 어댑터 skip).
      *
      * 1 은 pre-gate 가 아니라 어댑터가 baking 한 컨텍스트다. 어댑터는 도형 pre-gate 를 이 컨텍스트보다 먼저
-     * 세우므로(지우개 끝·손글씨·Mouse pre-gate 만 배치 모드에서 건너뛴다), 도형 모드와 배치 모드가 함께 켜진 down 은
+     * 세우므로(지우개 입력·손글씨·Mouse pre-gate 만 배치 모드에서 건너뛴다), 도형 모드와 배치 모드가 함께 켜진 down 은
      * 엔진에 오지 않고 도형 그리기로 간다.
      *
      * 그 외 이벤트(Move / Up / Timeout)는 down 없는 상태이므로 no-op.
@@ -178,7 +178,7 @@ class DefaultGestureEngine : GestureEngine {
     }
 
     /**
-     * 손글씨 분기 여부 — Stylus, 또는 Touch & 손가락-펜 설정 활성. 지우개 끝(Eraser)은 이보다 앞 갈래가 받는다.
+     * 손글씨 분기 여부 — Stylus, 또는 Touch & 손가락-펜 설정 활성. 지우개 입력(Eraser)은 이보다 앞 갈래가 받는다.
      */
     private fun isHandwriting(kind: PointerKind, fingerAsPenEnabled: Boolean): Boolean =
         kind == PointerKind.Stylus ||

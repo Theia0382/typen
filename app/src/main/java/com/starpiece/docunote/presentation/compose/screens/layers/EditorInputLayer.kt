@@ -101,9 +101,10 @@ private const val TAG = "EditorInputLayer"
  * `Idle` + `PointerDown` 손글씨 / 도형 전이는 이 pre-gate 가 주입하는 첫 이벤트의 전이를 결정론적으로 재평가한 결과와
  * 일치한다.
  *
- * 1. **지우개 입력(Eraser — 스타일러스 지우개 끝, 또는 접촉 시작에 측면 버튼을 누른 스타일러스)** → [runStrokePath] 의 지우개 path — 입력 모드 · 펜 설정보다 먼저, 지우개 크기 ·
- *    필압 반영은 지우개 도구 설정([eraserTipConfig]). 도형 도구가 무장돼 있어도 지우고 무장은 그대로다.
- * 2. **[InputMode.ShapeDrawing] 모드 & shapeViewModel non-null** → [runShapePath] (지우개 끝 외 PointerType 무관).
+ * 1. **지우개 입력(Eraser — 스타일러스 지우개 끝, 또는 접촉 시작에 측면 버튼을 누른 스타일러스)** → [runStrokePath] 의
+ *    지우개 path — 입력 모드 · 펜 설정보다 먼저, 지우개 크기 · 필압 반영은 지우개 도구 설정([eraserTipConfig]). 도형
+ *    도구가 무장돼 있어도 지우고 무장은 그대로다.
+ * 2. **[InputMode.ShapeDrawing] 모드 & shapeViewModel non-null** → [runShapePath] (지우개 입력 외 PointerType 무관).
  * 3. **Stylus / (Touch & fingerAsPenEnabled)** → [runStrokePath] (손글씨, 현재 펜 설정).
  *
  * 첫 프레임에 이미 두 손가락(세는 Touch 포인터 2개 이상 — `PointerTally.kt` `countedTouchCount`)이면 이 pre-gate 보다 먼저
@@ -176,9 +177,10 @@ private const val TAG = "EditorInputLayer"
  * @param fingerAsPenEnabled 손가락을 펜으로 사용하는 설정. `true` 면 Touch 도 손글씨 pre-gate 로 분기.
  * @param penConfig 현재 [PenConfig] (penType / color / baseWidth) — 손글씨 / 지우개 dispatch 의 source.
  *   [pointerInput] key 에 포함되어 변경 시 awaitEachGesture coroutine 이 재진입해 stale capture 를 차단한다.
- * @param eraserTipConfig 스타일러스 지우개 끝의 지우개 설정(`penType` = ERASER — 지금 지우개를 고르면 적용될 크기 ·
- *   필압 반영). 지우개 끝은 [penConfig] · [inputMode] 와 무관하게 이 설정으로 지운다(배치 모드는 예외 — 배치). [pointerInput]
- *   key 가 아니며 down 시점마다 최신값을 읽는다. 기본값이 없다 — 배선 누락이 컴파일에서 드러나게 하기 위해서다.
+ * @param eraserTipConfig 지우개 입력(스타일러스 지우개 끝 · 측면 버튼을 누른 스타일러스)의 지우개 설정(`penType` = ERASER
+ *   — 지금 지우개를 고르면 적용될 크기 · 필압 반영). 지우개 입력은 [penConfig] · [inputMode] 와 무관하게 이 설정으로
+ *   지운다(배치 모드는 예외 — 배치). [pointerInput] key 가 아니며 down 시점마다 최신값을 읽는다. 기본값이 없다 —
+ *   배선 누락이 컴파일에서 드러나게 하기 위해서다.
  * @param handwritingViewModel [HandwritingViewModel] 인스턴스 — [runStrokePath] / [runEraserPath] 의
  *   startLiveStroke / continueLiveStroke / endLiveStroke / cancelLiveStroke / eraseStrokeElementsAt /
  *   updateEraserCursor / clearEraserCursor 진입점.
@@ -247,7 +249,7 @@ private const val TAG = "EditorInputLayer"
  *   startDrawing / updateDrawing / commitShape / cancelDrawing 진입점. nullable + default null —
  *   인자 생략 시 ShapeDrawing pre-gate 진입 0 (defensive guard).
  * @param placementActiveProvider 이미지 배치 모드 여부의 fresh read lambda — down 시점 1회 읽어
- *   [GestureContext.placementActive] 로 baking 한다. true 면 지우개 끝·손글씨·Mouse pre-gate 를 건너뛰고 기존
+ *   [GestureContext.placementActive] 로 baking 한다. true 면 지우개 입력·손글씨·Mouse pre-gate 를 건너뛰고 기존
  *   PointerDown 주입 경로로 엔진에 들어가 배치 고스트 끌기([GestureState.ImagePlacing])를 연다(포인터
  *   종류 무관). default `{ false }` = 배치 입력 0.
  * @param onPlacementGhost 배치 고스트 갱신 콜백 — (고스트 페이지, 그 페이지 기준 page-local 중심점).
@@ -371,13 +373,13 @@ fun EditorInputLayer(
                     // gesture 정리 구간 — 정상 종료든 입력 코루틴 취소(pointerInput key 변경 · composition 이탈)든 이 gesture 의
                     //   진행 조작이 남지 않게 한다. 셋 다 비활성 세션에서는 무동작이라 정상 종료에서 돌아도 거동이 같다.
                     try {
-                        // 이미지 배치 모드 — down 시점 1회 판독. 켜져 있으면 지우개 끝·손글씨·Mouse pre-gate 를 건너뛰고
+                        // 이미지 배치 모드 — down 시점 1회 판독. 켜져 있으면 지우개 입력·손글씨·Mouse pre-gate 를 건너뛰고
                         //   (포인터 종류 무관) 기존 PointerDown 주입 경로로 엔진에 들어간다.
                         val placementActive = placementActiveProvider()
                         // grab 오프셋 기준점 — Timeout 유지 진입과 slop 초과 즉시 이동 진입이 같은
                         //   의미(down 위치)를 갖도록 gesture 당 1회 고정한다([beginSelectionDrag] 참조).
                         textSession.downPx = firstDown.position.toPointPx()
-                        // 사슬을 즉시 소비한다(ADR-0116) — 아래 pre-gate 5곳(지우개 끝·ShapeDrawing·손글씨·
+                        // 사슬을 즉시 소비한다(ADR-0116) — 아래 pre-gate 5곳(지우개 입력·ShapeDrawing·손글씨·
                         //   Mouse/Unknown skip·첫 프레임 두 손가락)은 tap 사슬이 자연 종료되는 지점
                         //   (Idle 조기 반환 또는 pumpLoop 정상 종료 직후)을 거치지 않고
                         //   return@awaitEachGesture 하므로, tapChain 을 그대로
@@ -503,15 +505,15 @@ fun EditorInputLayer(
                             continueAfterDrawing(end)
                         }
 
-                        // 지우개 입력(지우개 끝 · 측면 버튼을 누른 스타일러스) → 지우개 path — 입력 모드 · 펜 설정보다 먼저(도형 도구가 무장돼 있어도 지우고,
-                        //   무장은 그대로 남는다). 지우개 크기 · 필압 반영은 지우개 도구 설정(down 시점의 최신값). 배치 모드는
-                        //   포인터 종류와 무관하게 배치로 처리하므로 건너뛴다.
+                        // 지우개 입력(지우개 끝 · 측면 버튼을 누른 스타일러스) → 지우개 path — 입력 모드 · 펜 설정보다
+                        //   먼저(도형 도구가 무장돼 있어도 지우고, 무장은 그대로 남는다). 지우개 크기 · 필압 반영은 지우개 도구
+                        //   설정(down 시점의 최신값). 배치 모드는 포인터 종류와 무관하게 배치로 처리하므로 건너뛴다.
                         if (pointerKind == PointerKind.Eraser && !placementActive) {
                             runInk(currentEraserTipConfig)
                             return@awaitEachGesture
                         }
 
-                        // ShapeDrawing 모드 → 도형 그리기 path (지우개 끝 외 포인터 종류 무관).
+                        // ShapeDrawing 모드 → 도형 그리기 path (지우개 입력 외 포인터 종류 무관).
                         if (inputMode is InputMode.ShapeDrawing && shapeViewModel != null) {
                             firstDown.consume()
                             val end = runShapePath(
@@ -1789,7 +1791,8 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
  * Stylus / Eraser / Touch + fingerAsPenEnabled 입력의 손글씨 stroke 본문.
  *
  * EditorInputLayer(stroke 경로) 가 손글씨 stroke 본문을 흡수하며, ERASER 는 per-frame
- * eraseStrokeElementsAt 로 결선한다. 스타일러스 지우개 끝은 호출자가 지우개 끝 설정을 [penConfig] 로 넘겨 ERASER 분기로 온다.
+ * eraseStrokeElementsAt 로 결선한다. 지우개 입력(스타일러스 지우개 끝 · 측면 버튼을 누른 스타일러스)은 호출자가 지우개 끝
+ * 설정을 [penConfig] 로 넘겨 ERASER 분기로 온다.
  *
  * # 본문 흡수 path — PEN / PRESSURE_PEN / HIGHLIGHTER
  *
@@ -2727,8 +2730,8 @@ internal fun isPageLocalOutsideSpan(localEmu: Long, spanEmu: Long): Boolean =
  * # 책임
  *
  * 도형 그리기 path 를 결선한다. ShapeDrawing path 는 PointerType
- * 무관 (Stylus / Touch / Mouse 를 받는다 — 배치 모드가 아닌 지우개 끝은 caller 가 먼저 지우개 path 로 보낸다. caller 의
- * ShapeDrawing 분기가 mode-driven
+ * 무관 (Stylus / Touch / Mouse 를 받는다 — 배치 모드가 아닌 지우개 입력(지우개 끝 · 측면 버튼을 누른 스타일러스)은
+ * caller 가 먼저 지우개 path 로 보낸다. caller 의 ShapeDrawing 분기가 mode-driven
  * routing 결정) 으로 (1) drag start [ShapeViewModel.startDrawing] (2) drag move
  * [ShapeViewModel.updateDrawing] (3) drag up [ShapeViewModel.commitShape] path 를 수행한다.
  *
@@ -2781,7 +2784,7 @@ internal fun isPageLocalOutsideSpan(localEmu: Long, spanEmu: Long): Boolean =
  * # PointerType 무관 routing (정합)
  *
  * 본 helper 의 firstDown.type 분기는 시작 창 적용 여부 하나다(Touch 추적만 — 마우스 · Unknown 추적은 두 번째 손가락에서
- * 시점과 무관하게 양보, 스타일러스 추적은 손가락을 세지 않는다). caller 의 ShapeDrawing 분기가 PointerType 무관(지우개 끝 외) 모든
+ * 시점과 무관하게 양보, 스타일러스 추적은 손가락을 세지 않는다). caller 의 ShapeDrawing 분기가 PointerType 무관(지우개 입력 외) 모든
  * 입력을 본 helper 로 routing (mode-driven path — 도형 그리기
  * 시점에 사용자가 손가락 / 스타일러스 / 마우스 모두 사용 가능).
  *
