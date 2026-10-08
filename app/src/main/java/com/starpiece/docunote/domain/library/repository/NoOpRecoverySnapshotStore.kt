@@ -18,6 +18,7 @@ import com.starpiece.docunote.domain.library.model.SaveFailureReason
 object NoOpRecoverySnapshotStore : RecoverySnapshotStore {
     override suspend fun record(itemId: String, document: Document, failedAt: Long, reason: SaveFailureReason) {}
     override suspend fun findProposable(itemId: String): RecoverySnapshotMeta? = null
+    override suspend fun <T> rewriteMainPreservingLineage(itemId: String, write: suspend () -> T): T = write()
     override suspend fun readDocument(itemId: String): Document? = null
     override suspend fun clear(itemId: String) {}
     override suspend fun purgeOrphans(liveItemIds: Set<String>) {}

@@ -9,6 +9,8 @@ import com.starpiece.docunote.domain.library.model.SaveFailureReason
 import com.starpiece.docunote.domain.library.repository.RecoverySnapshotMeta
 import com.starpiece.docunote.domain.library.repository.RecoverySnapshotStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -41,6 +43,24 @@ import java.io.File
  * 보아 소거한다. 본 파일이 아예 없는 경우는 이 비교보다 먼저 판정한다 — 그러지 않으면
  * "기록 당시에도 본 파일이 없었던"(기준선 0) 상태와 "현재도 본 파일이 없는" 상태가 우연히
  * 동률이 되어, 본 파일이 없는데도 사이드카가 제시되는 오판정이 생긴다.
+ *
+ * # 비승계 재기록과 계보 이월
+ *
+ * 이름 변경은 본 파일을 편집 내용과 무관하게 다시 쓴다 — 그 쓰기도 본 파일 mtime 을 바꾸므로, 그대로 두면
+ * [findProposable] 이 계보 단절로 보고 미선택 사이드카를 소거한다. [rewriteMainPreservingLineage] 는 쓰기 직전
+ * mtime 이 meta 기준선과 같을 때(제시 가능한 계보)만 쓰기 뒤 mtime 으로 기준선을 옮긴다. meta 의 나머지
+ * 필드(실패 시각 · 원인)는 그대로 둔다. 기준선이 이미 어긋난 사이드카 · 불완전 쌍 · 해석할 수 없는 meta 는
+ * 옮기지 않는다 — 다음 판정이 지금처럼 소거한다. 쓰기 자체가 실패하면 아무것도 옮기지 않는다.
+ *
+ * # 잠금
+ *
+ * 모든 연산은 이 저장소의 잠금 하나([lock])로 직렬화된다 — 저장 실패 기록([record])이 이월의 "읽기 → 쓰기 →
+ * 기준선 갱신" 사이에 끼어 옛 meta 로 새 meta 를 덮거나, 이월이 기록의 "기준선 캡처 → meta 기록" 사이에 끼어
+ * 옛 기준선의 meta 가 남는 창을 닫는다. 잠금은 IO 전환 **안쪽**에서 연다 — Editor 화면이 사라질 때 Main 을
+ * 막은 채 기다리는 저장 사슬이 [record] 를 지나므로, 획득 대기 · 보유 · 해제가 Main 을 요구하면 교착한다
+ * (library Spec LIB-INV12 와 같은 이유). [rewriteMainPreservingLineage] 는 호출자의 쓰기를 잠금을 쥔 채 실행한다
+ * — 호출자(Library 저장소의 이름 변경)는 자기 저장소 잠금을 먼저 쥐고 이 잠금을 잡으며, 이 잠금을 쥔 채 Library
+ * 저장소 잠금을 요구하는 경로는 없다.
  *
  * # 손상 처분
  *
@@ -95,6 +115,9 @@ class SidecarRecoverySnapshotStore(
         private const val META_SUFFIX = ".dnote.recovery-meta"
     }
 
+    /** 이 저장소의 모든 연산을 직렬화하는 잠금 — 클래스 KDoc "# 잠금". IO 전환 안쪽에서만 연다. */
+    private val lock = Mutex()
+
     private fun recoveryDir(): File = File(baseDirProvider(), RECOVERY_DIR_NAME)
 
     private fun mainFile(itemId: String): File = File(baseDirProvider(), mainFileNameProvider(itemId))
@@ -109,7 +132,7 @@ class SidecarRecoverySnapshotStore(
         failedAt: Long,
         reason: SaveFailureReason,
     ): Unit =
-        withContext(Dispatchers.IO) {
+        withContext(Dispatchers.IO) { lock.withLock {
             val main = mainFile(itemId)
             // 1. 본 파일 현재 mtime 을 기준선으로 캡처 (부재 시 0L).
             val baselineMainMtime = if (main.exists()) main.lastModified() else 0L
@@ -133,13 +156,10 @@ class SidecarRecoverySnapshotStore(
                 diagnostic = reason.diagnostic,
                 baselineMainMtime = baselineMainMtime,
             )
-            val payload = json.encodeToString(RecoverySnapshotWirePayload.serializer(), wire)
-            fileManager.writeAtomic(meta.absolutePath) { output ->
-                output.write(payload.toByteArray(Charsets.UTF_8))
-            }
-        }
+            writeMeta(itemId, wire)
+        } }
 
-    override suspend fun findProposable(itemId: String): RecoverySnapshotMeta? = withContext(Dispatchers.IO) {
+    override suspend fun findProposable(itemId: String): RecoverySnapshotMeta? = withContext(Dispatchers.IO) { lock.withLock {
         val main = mainFile(itemId)
         if (!main.exists()) {
             // 본 파일 부재 — orphan. mtime 비교보다 먼저 판정해야 "기록 시점에도 부재"
@@ -158,8 +178,7 @@ class SidecarRecoverySnapshotStore(
         }
 
         val wire = try {
-            val text = meta.readText(Charsets.UTF_8)
-            json.decodeFromString(RecoverySnapshotWirePayload.serializer(), text)
+            readMeta(meta)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -178,12 +197,49 @@ class SidecarRecoverySnapshotStore(
             // 계보 단절 — 그 사이 다른 저장이 본 파일을 갱신했거나(전진) 시각이
             // 역행했다. 어느 쪽이든 이 사이드카는 더 이상 본 파일의 실패 시점을
             // 대변하지 않으므로 소거한다.
+            Log.d(TAG, "lineage broken, culling: itemId=$itemId")
             deletePayloadAndMeta(itemId)
             null
         }
-    }
+    } }
 
-    override suspend fun readDocument(itemId: String): Document? = withContext(Dispatchers.IO) {
+    override suspend fun <T> rewriteMainPreservingLineage(itemId: String, write: suspend () -> T): T =
+        withContext(Dispatchers.IO) { lock.withLock {
+            val main = mainFile(itemId)
+            // 1. 쓰기 직전 — 제시 가능한 계보(본 파일 · 완전한 쌍 · 해석 가능한 meta · 기준선 = 현재 mtime)면 이월 대상.
+            val carry: RecoverySnapshotWirePayload? = try {
+                val meta = metaFile(itemId)
+                if (main.exists() && meta.exists() && payloadFile(itemId).exists()) {
+                    readMeta(meta).takeIf { it.baselineMainMtime == main.lastModified() }
+                } else {
+                    null
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                // 해석할 수 없는 meta — 옮기지 않는다(다음 판정이 손상으로 소거한다).
+                Log.w(TAG, "Unreadable recovery meta before main rewrite, not carrying: itemId=$itemId", e)
+                null
+            }
+
+            // 2. 호출자의 쓰기 — 예외 · 취소는 그대로 전파하고 아무것도 옮기지 않는다.
+            val result = write()
+
+            // 3. 쓰기 뒤 mtime 으로 기준선을 옮긴다 — 나머지 필드는 그대로. 실패는 흡수한다.
+            if (carry != null) {
+                try {
+                    writeMeta(itemId, carry.copy(baselineMainMtime = main.lastModified()))
+                    Log.d(TAG, "lineage carried: itemId=$itemId")
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    Log.w(TAG, "Failed to carry recovery lineage over main rewrite: itemId=$itemId", e)
+                }
+            }
+            result
+        } }
+
+    override suspend fun readDocument(itemId: String): Document? = withContext(Dispatchers.IO) { lock.withLock {
         try {
             fileManager.readStream(payloadFile(itemId).absolutePath) { input ->
                 serializer.deserializeForRecovery(input)
@@ -199,19 +255,31 @@ class SidecarRecoverySnapshotStore(
             deletePayloadAndMeta(itemId)
             null
         }
-    }
+    } }
 
-    override suspend fun clear(itemId: String): Unit = withContext(Dispatchers.IO) {
+    override suspend fun clear(itemId: String): Unit = withContext(Dispatchers.IO) { lock.withLock {
         deletePayloadAndMeta(itemId)
-    }
+    } }
 
-    override suspend fun purgeOrphans(liveItemIds: Set<String>): Unit = withContext(Dispatchers.IO) {
+    override suspend fun purgeOrphans(liveItemIds: Set<String>): Unit = withContext(Dispatchers.IO) { lock.withLock {
         val files = recoveryDir().listFiles() ?: return@withContext
         val orphanIds = files.asSequence()
             .mapNotNull { extractItemId(it.name) }
             .filter { it !in liveItemIds }
             .toSet()
         orphanIds.forEach { deletePayloadAndMeta(it) }
+    } }
+
+    /** meta 파일을 해석한다 — 읽기 · 해석 실패는 호출자에게 던진다. */
+    private fun readMeta(meta: File): RecoverySnapshotWirePayload =
+        json.decodeFromString(RecoverySnapshotWirePayload.serializer(), meta.readText(Charsets.UTF_8))
+
+    /** [itemId] 의 meta 를 원자 쓰기로 기록한다 — meta 가 있다는 것이 유효한 쌍의 커밋 포인트다. */
+    private suspend fun writeMeta(itemId: String, wire: RecoverySnapshotWirePayload) {
+        val payload = json.encodeToString(RecoverySnapshotWirePayload.serializer(), wire)
+        fileManager.writeAtomic(metaFile(itemId).absolutePath) { output ->
+            output.write(payload.toByteArray(Charsets.UTF_8))
+        }
     }
 
     /** 파일 이름에서 접미사를 벗겨 itemId 를 복원한다 — 어느 접미사도 아니면 `null`. */

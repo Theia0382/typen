@@ -28,6 +28,10 @@ import com.starpiece.docunote.domain.library.model.SaveFailureReason
  * 사라졌으면(계보가 끊겼으면) 제시 대상에서 제외하고 그 사이드카를 스스로 소거한다 —
  * 호출자는 판정 결과(제시 가능 여부)만 받는다.
  *
+ * 다만 본 파일을 **편집 내용과 무관하게** 다시 쓰는 경로(이름 변경)는 [rewriteMainPreservingLineage] 로 쓴다 —
+ * 그 쓰기는 사이드카의 내용을 승계하지 않으므로 계보를 끊지 않고 이월한다. 그러지 않으면 이름 변경 한 번에
+ * 미선택 사이드카가 다음 조회에서 소거된다.
+ *
  * # ISP
  *
  * 소비자는 세 갈래 — 저장 흐름 협력자(기록/소거), 재진입 표출 host(조회/읽기/폐기),
@@ -76,6 +80,26 @@ interface RecoverySnapshotStore {
      * @return 제시 가능하면 [RecoverySnapshotMeta], 아니면 `null`
      */
     suspend fun findProposable(itemId: String): RecoverySnapshotMeta?
+
+    /**
+     * [itemId] 의 본 파일을 내용 승계 없이 다시 쓴다([write]) — 이름 변경처럼 편집 내용과 무관한 재기록.
+     *
+     * 쓰기 직전 본 파일이 사이드카 기록 당시와 같은 상태였으면(제시 가능한 계보), 쓰기 뒤 상태로 그 계보를
+     * 옮긴다 — 다음 [findProposable] 이 그 사이드카를 계속 제시한다. 이미 계보가 끊긴 사이드카 · 사이드카가
+     * 없는 항목은 그대로 둔다(끊긴 사이드카는 다음 판정이 소거한다). 판정 산식은 구현 내부에 봉인된다.
+     *
+     * 구현은 [write] 를 정확히 한 번 부른다 — 부르지 않으면 호출자의 재기록이 조용히 빠진다.
+     *
+     * # 예외 계약
+     *
+     * [write] 의 예외 · 취소는 그대로 전파되며, 그때는 아무것도 옮기지 않는다. 계보 기록 자체의 실패는
+     * 흡수한다 — 재기록 성공을 뒤집지 않는다(옮기지 못한 사이드카는 다음 판정이 계보 단절로 소거한다).
+     *
+     * @param itemId 대상 항목 ID
+     * @param write 본 파일을 다시 쓰는 동작
+     * @return [write] 의 반환값
+     */
+    suspend fun <T> rewriteMainPreservingLineage(itemId: String, write: suspend () -> T): T
 
     /**
      * 사용자가 복구를 선택했을 때 사이드카 문서 본문을 읽는다.

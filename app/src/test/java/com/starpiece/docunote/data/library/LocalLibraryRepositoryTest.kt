@@ -3253,6 +3253,7 @@ private class RecordingRecoverySnapshotStore : RecoverySnapshotStore {
         clearCalls += itemId
     }
 
+    override suspend fun <T> rewriteMainPreservingLineage(itemId: String, write: suspend () -> T): T = write()
     override suspend fun purgeOrphans(liveItemIds: Set<String>) {}
 }
 

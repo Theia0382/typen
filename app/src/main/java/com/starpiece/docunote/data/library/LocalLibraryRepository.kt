@@ -85,7 +85,9 @@ import java.util.UUID
  * # rename 시 manifest 동기화
  *
  * 단순 인덱스 갱신만 하면 자가 복구 시 displayName 손실 → .dnote manifest 도 재직렬화하여
- * 양쪽 SSoT 를 유지합니다
+ * 양쪽 SSoT 를 유지합니다. 이 재기록은 편집 내용을 승계하지 않으므로 복구 사이드카 계보를 이월하는
+ * [RecoverySnapshotStore.rewriteMainPreservingLineage] 로 씁니다 — 저장 실패로 보존한 편집분이 이름 변경
+ * 때문에 지워지지 않습니다.
  *
  * # displayName SSoT 흐름
  *
@@ -163,7 +165,8 @@ import java.util.UUID
  * 를 경유해 [delete] 의 정리 훅 + [reconcileWithFileSystem] 의 Missing 제거 항목 정리 훅이
  * [saveFailureStore] 와 나란히 [RecoverySnapshotStore.clear] 를 호출하고,
  * [performLoadAndReconcile] 이 로드 경로마다 [RecoverySnapshotStore.purgeOrphans] 로 항목별
- * 훅이 놓친 잔존 사이드카를 회수합니다. 기본값이 없다 — 기록/조회의 주 경로는
+ * 훅이 놓친 잔존 사이드카를 회수합니다. [rename] 은 본문 재기록을 [RecoverySnapshotStore.rewriteMainPreservingLineage]
+ * 안에서 해 사이드카 계보를 이월합니다. 기본값이 없다 — 기록/조회의 주 경로는
  * [com.starpiece.docunote.application.autosave.AutoSaveController] 와 재진입 복구 host 다.
  * @property viewportAnchorStore 항목별 마지막 뷰포트 앵커 영속 포트. [clearItemSidecars] 를
  * 경유해 [delete] 의 정리 훅 + [reconcileWithFileSystem] 의 Missing 제거 항목 정리 훅이
@@ -423,10 +426,15 @@ class LocalLibraryRepository(
  // 2. manifest 재기록(첫 영속 쓰기)부터 인덱스 저장까지는 취소 면역으로 완주한다(ADR-0191) — 쓰기
  // 뒤 관측된 취소가 "manifest 는 새 이름, 목록 · 인덱스는 옛 이름" 을 남기지 않게 한다. 그 전에
  // 요청된 취소는 여기서 관측해 아무것도 쓰지 않는다.
+ // 재기록은 편집 내용을 승계하지 않으므로 복구 사이드카의 계보를 이월하는 연산으로 쓴다 — 저장 실패로
+ // 보존한 미저장 편집분이 다음 진입에서 복구 제안 없이 지워지지 않게 한다(ADR-0211). 면역 구간 안이라
+ // 재기록 뒤 취소가 와도 이월이 빠지지 않는다.
  currentCoroutineContext().ensureActive()
  withContext(NonCancellable) {
  try {
+ recoverySnapshotStore.rewriteMainPreservingLineage(itemId) {
  documentRepository.saveDocument(updatedDoc, item.sourceUri)
+ }
  } catch (e: CancellationException) {
  throw e
  } catch (e: Exception) {
