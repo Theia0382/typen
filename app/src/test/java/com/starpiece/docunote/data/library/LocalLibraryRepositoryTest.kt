@@ -2040,9 +2040,14 @@ class LocalLibraryRepositoryTest : BaseTest() {
  }
 
  /**
- * LLR-ET-8: 새 생성 요청(편집 저장)이 기억된 로드 실패를 버린다 — 저장 뒤 디스크 썸네일이 다시
+ * LLR-ET-8: 편집 저장이 띄운 썸네일 생성이 기억된 로드 실패를 버린다 — 저장 뒤 디스크 썸네일이 다시
  * 사라지면 확보가 본문을 다시 로드해 만든다. 디스크 파일을 지워 빠른 경로를 막았으므로, 경로가
  * 돌아오고 로드 횟수가 1 늘어난 것은 기억 해제를 관측한 것이다.
+ *
+ * 해제 지점은 둘이다 — 생성 요청 등록과 생성 성공. 이 테스트는 둘 중 하나라도 남아 있으면 통과한다
+ * (요청 등록 때의 해제는 뒤이은 생성의 성공 · 실패가 기억을 다시 정하므로 따로 관측되지 않는다).
+ * 기억이 아예 없는 저장소에서도 통과하는 대조 leg 로, [LLR_ET_7_ensureThumbnail_remembersLoadFailure_loadsOnce]
+ * 와 짝을 이룬다.
  */
  @Test
  fun LLR_ET_8_saveDocument_clearsRememberedFailure() = runTest(testDispatcher) {
@@ -2067,6 +2072,30 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(path).isNotNull()
  assertThat(File(path!!).exists()).isTrue()
  coVerify(exactly = 2) { documentRepository.loadDocument(any()) }
+ }
+
+ /**
+ * LLR-ET-9: 렌더가 실패한 항목도 그 실패를 기억해, 다음 확보 요청이 본문을 다시 로드 · 렌더하지 않고
+ * 바로 `null` 을 돌려준다 (LLR-ET-7 은 로드 실패 갈래).
+ */
+ @Test
+ fun LLR_ET_9_ensureThumbnail_remembersRenderFailure_rendersOnce() = runTest(testDispatcher) {
+ val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+ val item = repository.createDocument(displayName = "LLR-ET-9 렌더 실패 기억")
+ repository.awaitThumbnailIdle()
+ assertThat(generatedThumbnailFiles).hasSize(1)
+
+ val finalFile = File(context.cacheDir, "library/thumbnails/${item.id}.webp")
+ assertThat(finalFile.delete()).isTrue()
+ thumbnailGenerateResult = false
+
+ val first = repository.ensureThumbnail(item.id)
+ val second = repository.ensureThumbnail(item.id)
+
+ assertThat(first).isNull()
+ assertThat(second).isNull()
+ assertThat(generatedThumbnailFiles).hasSize(2)
+ coVerify(exactly = 1) { documentRepository.loadDocument(any()) }
  }
 
  // ================================================================
@@ -2797,8 +2826,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  // 인덱스를 덮어쓴다 — 덮어쓰기 뒤에 끝나면 구 형식 인덱스가 되돌려진다.
  repository.awaitThumbnailIdle()
 
- // 인덱스 파일을 직접 수동으로 구 schemaVersion 1 (fileSize 부재) 형식으로 변조 — 이제 모델에서 빠진
- // 두 키(thumbnailUri · previewText)를 그대로 둬, 폐기 필드 키가 남은 구 인덱스도 읽히는지 함께 본다.
+ // 인덱스 파일을 직접 수동으로 구 schemaVersion 1 (fileSize 부재) 형식으로 변조 — 모델에 없는 두 키
+ // (thumbnailUri · previewText)를 담아, 모델에 없는 키가 남은 구 인덱스도 읽히는지 함께 본다.
  val indexFile = indexFilePath()
  val legacyJson = """
  {

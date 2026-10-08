@@ -128,8 +128,8 @@ import java.util.UUID
  *
  * - [saveDocument]: 본문 write 후 [applicationScope] 에서 백그라운드 썸네일 생성 + 인덱스 갱신
  * - `createDocument`: 빈 문서 저장 직후 자체적으로 썸네일 생성 시작 (첫 카드 인상 보장)
- * - `delete`: 디스크 썸네일 (`cacheDir/library/thumbnails/{id}.webp`) + 메모리 캐시 + 저장 실패
- * 마커 ([SaveFailureStore.clear]) + 복구 스냅샷 ([RecoverySnapshotStore.clear]) + 마지막
+ * - `delete`: 디스크 썸네일 (`cacheDir/library/thumbnails/{id}.webp`) + 메모리 캐시 + 썸네일 실패
+ * 기억([LibraryThumbnailLifecycle.discard]) + 저장 실패 마커 ([SaveFailureStore.clear]) + 복구 스냅샷 ([RecoverySnapshotStore.clear]) + 마지막
  * 뷰포트 앵커 ([ViewportAnchorStore.clear]) + 문서별 페이지 배열 축 ([PageFlowAxisStore.clear]) 정리
  * ([clearItemSidecars])
  * - 생성 완료 시 [LibraryItem.thumbnailUpdatedAt] 을 갱신하고 [LibraryItem.modifiedAt] 은
@@ -378,7 +378,7 @@ class LocalLibraryRepository(
  Log.w(TAG, "File already deleted: ${item.sourceUri}")
  }
 
- // 썸네일 디스크 + 메모리 캐시 정리 (멱등)
+ // 썸네일 디스크 파일 · 메모리 캐시 · 실패 기억 정리 (멱등)
  thumbnails.discard(itemId)
 
  // 저장 실패 마커 + 복구 스냅샷 + 마지막 뷰포트 앵커 + 문서별 페이지 배열 축 정리 (orphan 방지) — 문서
