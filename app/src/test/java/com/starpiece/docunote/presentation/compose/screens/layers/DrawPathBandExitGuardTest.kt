@@ -364,7 +364,7 @@ class DrawPathBandExitGuardTest : BaseTest() {
         verify(exactly = 0) { hwVm.continueLiveStroke(any()) }
         verify(exactly = 0) { hwVm.endLiveStroke(any(), any(), any()) }
         assertThat(outsideCount).isEqualTo(1)
-        // 손글씨 pre-gate 의 collapseSelectionIfActive(:345) 는 게이트와 무관하게 먼저 발화한다.
+        // 손글씨 pre-gate 의 collapseSelectionIfActive 는 게이트와 무관하게 먼저 발화한다.
         verify(exactly = 1) { editorVm.collapseSelectionIfActive() }
     }
 
@@ -395,7 +395,7 @@ class DrawPathBandExitGuardTest : BaseTest() {
         verify(exactly = 0) { shapeVm.updateDrawing(any()) }
         verify(exactly = 0) { shapeVm.commitShape() }
         assertThat(outsideCount).isEqualTo(1)
-        // ShapeDrawing pre-gate(:317)는 손글씨 pre-gate 앞이라 collapseSelectionIfActive 를 부르지 않는다.
+        // ShapeDrawing pre-gate 는 손글씨 pre-gate 앞이라 collapseSelectionIfActive 를 부르지 않는다.
         verify(exactly = 0) { editorVm.collapseSelectionIfActive() }
     }
 
@@ -426,7 +426,7 @@ class DrawPathBandExitGuardTest : BaseTest() {
         // 게이트가 ERASER 분기(try/finally) 진입 앞이라 finally 의 clearEraserCursor 도 도달하지 않는다.
         verify(exactly = 0) { hwVm.clearEraserCursor() }
         assertThat(outsideCount).isEqualTo(1)
-        // 지우개도 handwriting pre-gate(:345) 를 거치므로 collapseSelectionIfActive 는 1회 발화한다.
+        // 지우개도 handwriting pre-gate 를 거치므로 collapseSelectionIfActive 는 1회 발화한다.
         verify(exactly = 1) { editorVm.collapseSelectionIfActive() }
     }
 
@@ -613,11 +613,11 @@ class DrawPathBandExitGuardTest : BaseTest() {
     }
 
     /**
-     * G16-9 지우개 — 손가락 지우개의 시작 창이 owner band 밖 프레임에서 닫혀도 그 프레임에 미룬 지우기를 재생한다(다음
+     * 지우개 — 손가락 지우개의 시작 창이 owner band 밖 프레임에서 닫혀도 그 프레임에 미룬 지우기를 재생한다(다음
      * band 안 프레임 · 손 뗌까지 미루지 않는다).
      */
     @Test
-    fun `G16-9 finger eraser replays deferred erasing on the band-exit frame that closes the start window`() {
+    fun `finger eraser replays deferred erasing on the band-exit frame that closes the start window`() {
         val document = twoA5PageDoc()
         val ownerPage = document.pages[0].id
 

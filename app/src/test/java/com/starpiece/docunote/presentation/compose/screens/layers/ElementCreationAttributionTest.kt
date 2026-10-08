@@ -50,9 +50,10 @@ import org.robolectric.annotation.Config
  * 실 [EditorInputLayer] pointerInput pump 를 pointer 주입으로 구동해, 생성 helper 가 owner 를
  * 각인/dispatch 하는 pageId 를 관측한다:
  *
- * - **도형**([ShapeViewModel.startDrawing]) — 확정 함수가 page 인자를 받지 않게 된 뒤로 owner 관측 지점이 시작(각인)
- *   시점으로 이동했다 — startDrawing 이 받는 `ownerPageId`.
- * - **손글씨**([HandwritingViewModel.endLiveStroke]) — endLiveStroke 의 `targetPageId`.
+ * - **도형**([ShapeViewModel.startDrawing]) — owner 는 그리기 시작에서 각인된다(확정 함수는 page 인자를 받지
+ *   않는다) — startDrawing 이 받는 `ownerPageId`.
+ * - **손글씨**([HandwritingViewModel.startLiveStroke]) — owner 는 획 시작에서 각인된다(확정 함수는 page 인자를 받지
+ *   않는다) — startLiveStroke 가 받는 `ownerPageId`.
  * - **eraser**([HandwritingViewModel.eraseStrokeElementsAt]) — eraseStrokeElementsAt 의 `pageId`.
  * - **eraser 시각 커서**([HandwritingViewModel.updateEraserCursor]) — 같은 입력 프레임의 지우기 호출과 **같은 인자**
  *   (pageId / center / radius)로 각인되는가(손가락 지우개는 시작 창 동안 지우기를 미뤄 재생하므로 호출 시점은 다를 수
@@ -132,10 +133,10 @@ class ElementCreationAttributionTest : BaseTest() {
             editorViewModel = editorVm
         )
 
-        // startDrawing 은 그린 band(page1) 를 owner 로 정확히 1회 각인한다 (owner=band). 확정 함수가 page
-        //   인자를 받지 않게 된 뒤로 관측 지점이 커밋(commitShape)에서 시작(startDrawing)으로 이동했다 —
-        //   판별 대상은 동일(실 EditorInputLayer pointer pump 가 owner 를 그린 밴드로 판정하는가):
-        //   잘못된 소스(cursor page0) 각인 시 startDrawing(page0, …) 로 관측돼 이 검증이 no-match RED.
+        // startDrawing 은 그린 band(page1) 를 owner 로 정확히 1회 각인한다 (owner=band). 확정 함수(commitShape)는
+        //   page 인자를 받지 않으므로 owner 의 관측 지점은 시작(startDrawing)이다. 판별 대상은 실 EditorInputLayer
+        //   pointer pump 가 owner 를 그린 밴드로 판정하는가 — 잘못된 소스(cursor page0) 각인 시
+        //   startDrawing(page0, …) 로 관측돼 이 검증이 no-match RED.
         verify(exactly = 1) { shapeVm.startDrawing(expectedBand, any()) }
         // commitShape 은 인자 없이 정확히 1회 호출된다 — dispatch target 은 각인된 상태에서만 읽힌다.
         verify(exactly = 1) { shapeVm.commitShape() }
@@ -158,11 +159,10 @@ class ElementCreationAttributionTest : BaseTest() {
             editorViewModel = editorVm
         )
 
-        // startLiveStroke 은 그린 band(page1) 를 owner 로 정확히 1회 각인한다 (owner=band). 확정
-        //   함수가 page 인자를 받지 않게 된 뒤로 관측 지점이 커밋(endLiveStroke)에서 시작(startLiveStroke)으로
-        //   이동했다 — 판별 대상은 동일(실 EditorInputLayer pointer pump 가 owner 를 그린 밴드로
-        //   판정하는가): 잘못된 소스(cursor page0) 각인 시 startLiveStroke(page0, …) 로 관측돼
-        //   이 검증이 no-match RED.
+        // startLiveStroke 은 그린 band(page1) 를 owner 로 정확히 1회 각인한다 (owner=band). 확정 함수(endLiveStroke)는
+        //   page 인자를 받지 않으므로 owner 의 관측 지점은 시작(startLiveStroke)이다. 판별 대상은 실 EditorInputLayer
+        //   pointer pump 가 owner 를 그린 밴드로 판정하는가 — 잘못된 소스(cursor page0) 각인 시
+        //   startLiveStroke(page0, …) 로 관측돼 이 검증이 no-match RED.
         verify(exactly = 1) { hwVm.startLiveStroke(expectedBand, any()) }
         // endLiveStroke 은 인자 없이 정확히 1회 호출된다 — dispatch target 은 각인된 상태에서만
         //   읽힌다.
