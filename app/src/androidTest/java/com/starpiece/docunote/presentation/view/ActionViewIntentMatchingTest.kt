@@ -22,8 +22,7 @@ import org.junit.runner.RunWith
  * any-slash-any MIME + `.dnote` 경로 패턴 폴백 filter. 두 filter 모두 content · file scheme 을 받는다.
  * 한 filter 를 겨냥하는 질의는 다른 filter 가 대신 매칭할 수 없게 구성한다 — 형식 MIME 질의는 경로가
  * `.dnote` 로 끝나지 않게, 폴백 질의는 형식 MIME 이 아닌 MIME 으로 묻는다. 그래야 겨냥한 filter 가
- * 빠졌을 때 테스트가 실패한다. 질의 Intent 는 `setDataAndType` 으로 type 과 data 를 함께 넣는다
- * (`setData` 는 앞서 넣은 type 을 지운다).
+ * 빠졌을 때 테스트가 실패한다. 질의 Intent 는 [viewIntent] 하나로 만든다.
  *
  * # 케이스
  *
@@ -49,13 +48,7 @@ class ActionViewIntentMatchingTest {
      */
     @Test
     fun av1_vendorMime_resolvesToMainActivity() {
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(
-                Uri.parse("content://com.example.test/document/42"),
-                DnoteFormat.MIME_TYPE,
-            )
-            addCategory(Intent.CATEGORY_DEFAULT)
-        }
+        val intent = viewIntent("content://com.example.test/document/42", DnoteFormat.MIME_TYPE)
 
         val resolved = packageManager.queryIntentActivities(intent, 0)
 
@@ -75,13 +68,7 @@ class ActionViewIntentMatchingTest {
      */
     @Test
     fun av2_pathPatternFallback_resolvesToMainActivity() {
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(
-                Uri.parse("content://com.example.test/document/sample.dnote"),
-                "application/zip",
-            )
-            addCategory(Intent.CATEGORY_DEFAULT)
-        }
+        val intent = viewIntent("content://com.example.test/document/sample.dnote", "application/zip")
 
         val resolved = packageManager.queryIntentActivities(intent, 0)
 
@@ -101,13 +88,7 @@ class ActionViewIntentMatchingTest {
      */
     @Test
     fun av3_unrelatedMimeAndUri_doesNotMatchMainActivity() {
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(
-                Uri.parse("content://com.example.test/photos/image.png"),
-                "image/png",
-            )
-            addCategory(Intent.CATEGORY_DEFAULT)
-        }
+        val intent = viewIntent("content://com.example.test/photos/image.png", "image/png")
 
         val resolved = packageManager.queryIntentActivities(intent, 0)
 
@@ -128,14 +109,8 @@ class ActionViewIntentMatchingTest {
      */
     @Test
     fun av10_fileScheme_resolvesToMainActivity() {
-        val vendorIntent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(Uri.parse("file:///sdcard/Download/sample"), DnoteFormat.MIME_TYPE)
-            addCategory(Intent.CATEGORY_DEFAULT)
-        }
-        val fallbackIntent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(Uri.parse("file:///sdcard/Download/sample.dnote"), "application/octet-stream")
-            addCategory(Intent.CATEGORY_DEFAULT)
-        }
+        val vendorIntent = viewIntent("file:///sdcard/Download/sample", DnoteFormat.MIME_TYPE)
+        val fallbackIntent = viewIntent("file:///sdcard/Download/sample.dnote", "application/octet-stream")
 
         val vendorResolved = packageManager.queryIntentActivities(vendorIntent, 0)
         val fallbackResolved = packageManager.queryIntentActivities(fallbackIntent, 0)
@@ -151,4 +126,15 @@ class ActionViewIntentMatchingTest {
             fallbackResolved.any { it.activityInfo.name == expectedActivityName },
         )
     }
+
+    /**
+     * 외부 열기 질의 Intent — `ACTION_VIEW` + `CATEGORY_DEFAULT` 에 data 와 type 을 [Intent.setDataAndType] 으로
+     * 함께 싣는다. `Intent.setData` 는 앞서 넣은 type 을 지우고 `Intent.setType` 은 data 를 지우므로
+     * 둘을 따로 넣으면 한쪽이 빠진 Intent 로 질의하게 된다.
+     */
+    private fun viewIntent(uri: String, mimeType: String): Intent =
+        Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(Uri.parse(uri), mimeType)
+            addCategory(Intent.CATEGORY_DEFAULT)
+        }
 }
