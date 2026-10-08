@@ -47,8 +47,8 @@ import org.robolectric.annotation.Config
 /**
  * 손가락 그리기(손가락-펜 손글씨 · 지우개 · 도형 도구)의 두 번째 손가락 — 시작 창(첫 down 뒤 100 ms 이하 ∧ 그리는 손가락이
  * slop 을 넘지 않음) 안에 닿으면 진행 그리기를 거두고 같은 gesture 를 viewport 확대 · 이동으로 잇는다(그리기 경로가 진행 상태와
- * 그 프레임을 엔진에 넘기고, 엔진의 2-finger 승격이 그리기 취소와 viewport 변형을 함께 낸다). 창이 닫힌 뒤 닿은 손가락은 세지
- * 않아 그리기가 이어진다.
+ * 그 프레임을 엔진에 넘기고, 엔진의 2-finger 승격이 그리기 취소와 viewport 변형을 함께 낸다). 창이 닫힌 뒤 닿은 손가락은 그리기
+ * 경로가 무시해 그리기가 이어진다.
  *
  * # 주입 경로
  *
@@ -185,7 +185,7 @@ class DrawPathTwoFingerYieldTest : BaseTest() {
     }
 
     @Test
-    fun `손가락-펜에서 획을 그린 뒤 닿은 두 번째 손가락은 세지 않고 획이 이어진다`() {
+    fun `손가락-펜에서 획을 그린 뒤 닿은 두 번째 손가락은 무시하고 획이 이어진다`() {
         val hw = mockk<HandwritingViewModel>(relaxed = true)
         val points = mutableListOf<StrokePoint>()
         every { hw.continueLiveStroke(capture(points)) } returns Unit
@@ -200,7 +200,7 @@ class DrawPathTwoFingerYieldTest : BaseTest() {
     }
 
     @Test
-    fun `손가락-펜에서 머문 채 창 시간이 지난 뒤 닿은 두 번째 손가락은 세지 않는다`() {
+    fun `손가락-펜에서 머문 채 창 시간이 지난 뒤 닿은 두 번째 손가락은 무시한다`() {
         val hw = mockk<HandwritingViewModel>(relaxed = true)
         host(InputMode.TextInput, fingerAsPen = true, hw = hw)
 
@@ -241,7 +241,7 @@ class DrawPathTwoFingerYieldTest : BaseTest() {
     }
 
     @Test
-    fun `도형 도구에서 도형을 그린 뒤 닿은 두 번째 손가락은 세지 않고 도형을 확정한다`() {
+    fun `도형 도구에서 도형을 그린 뒤 닿은 두 번째 손가락은 무시하고 도형을 확정한다`() {
         val sv = mockk<ShapeViewModel>(relaxed = true)
         host(InputMode.ShapeDrawing, fingerAsPen = false, sv = sv)
 
@@ -253,7 +253,7 @@ class DrawPathTwoFingerYieldTest : BaseTest() {
     }
 
     @Test
-    fun `손가락-펜 지우개에서 문지른 뒤 닿은 두 번째 손가락은 세지 않고 지우기가 이어진다`() {
+    fun `손가락-펜 지우개에서 문지른 뒤 닿은 두 번째 손가락은 무시하고 지우기가 이어진다`() {
         val hw = mockk<HandwritingViewModel>(relaxed = true)
         host(InputMode.TextInput, fingerAsPen = true, hw = hw, penConfig = PenConfig(penType = PenType.ERASER, baseWidth = 10f))
 

@@ -169,7 +169,7 @@ sequenceDiagram
 | `GestureConflictResolver.resolveConflict(prev)` | 2-finger 승격 직전 상태 → 진행 조작 종료 액션(§9.1) | `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureConflictResolver.kt:resolveConflict` |
 | `InputMode` | 입력 모드 2종 `TextInput` · `ShapeDrawing`(§11.1) | `app/src/main/java/com/starpiece/docunote/presentation/input/InputMode.kt:InputMode` |
 | `ModeSelectionGuard.shouldDeselectOnEnter(mode)` | 진입한 모드가 element 선택을 해제해야 하는가(§11.1) | `app/src/main/java/com/starpiece/docunote/presentation/input/ModeSelectionGuard.kt:shouldDeselectOnEnter` |
-| `DrawingYieldWindow.isOpen(elapsedMillis, downPos, pos, touchSlopPx)` | 손가락 그리기의 시작 창이 열려 있는가 — 첫 down 뒤 `WINDOW_MILLIS`(100 ms) 이내이고 그리는 손가락이 첫 down 위치에서 touch slop 을 넘지 않았을 때(§9.2). 호출자가 프레임마다 누적 논리곱으로 붙든다 | `app/src/main/java/com/starpiece/docunote/presentation/gesture/DrawingYieldWindow.kt:DrawingYieldWindow` |
+| `DrawingYieldWindow.isOpen(elapsedMillis, downPos, pos, touchSlopPx)` | 손가락 그리기의 시작 창이 열려 있는가 — 첫 down 뒤 `WINDOW_MILLIS`(값은 §9.2) 이내이고 그리는 손가락이 첫 down 위치에서 touch slop 을 넘지 않았을 때(§9.2). 호출자가 프레임마다 누적 논리곱으로 붙든다 | `app/src/main/java/com/starpiece/docunote/presentation/gesture/DrawingYieldWindow.kt:DrawingYieldWindow` |
 | `ShapeToolRelease.shouldRelease(previousCompleted, completed, mode)` | 도형 도구의 1회성 무장을 풀어야 하는가 — 그리기 완결 횟수가 늘었고 도형 도구가 무장돼 있을 때만(§11.1) | `app/src/main/java/com/starpiece/docunote/presentation/input/ShapeToolRelease.kt:shouldRelease` |
 | `PointerKind` | 플랫폼 비의존 포인터 종류 `Touch` · `Stylus` · `Eraser` · `Mouse` · `Unknown` — 어댑터가 첫 down 의 플랫폼 포인터 종류와 그 프레임의 버튼 상태로 해상한다(측면 버튼을 누른 스타일러스는 `Eraser`, 그 밖은 1:1) | `app/src/main/java/com/starpiece/docunote/domain/common/input/PointerKind.kt:PointerKind` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/GestureBoundaryConversions.kt:resolveInputPointerKind` |
 
@@ -687,7 +687,7 @@ gesture 의 의도 조작이 끝났는데 손가락이 아직 닿아 있으면 �
 | 남은 포인터 수 | 눌린 Touch 포인터 수 + 추적 포인터가 비-Touch 로 눌려 있으면 1 — 0 이면 손 뗌, 1 이상이면 잔여 펌프를 열 수 있다(§4.2 · §8.5) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/PointerTally.kt:remainingPointerCount` |
 | 핸드오프 | 그리기 경로가 두 번째 손가락 프레임(손가락으로 그리는 중이면 시작 창 안)에서 진행 상태와 그 프레임을 엔진 펌프에 넘기는 것(§9.2) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:DrawPathEnd` |
 | 지우개 끝 설정 | 지우개 입력(스타일러스 지우개 끝 · 측면 버튼을 누른 스타일러스)이 쓰는 지우개 설정 — 지금 지우개를 고르면 적용될 크기 · 필압 반영(§11.1). 산출 · 전달의 정본은 [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §17.3 | `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/PenToolMemory.kt:eraserTipConfig` |
-| 시작 창 | 손가락 그리기에서 두 번째 손가락을 viewport 로 넘기는 구간 — 첫 down 뒤 100 ms 이내 ∧ 그리는 손가락이 touch slop 을 넘지 않음, 한 번 닫히면 다시 열리지 않는다(§9.2) | `app/src/main/java/com/starpiece/docunote/presentation/gesture/DrawingYieldWindow.kt:DrawingYieldWindow` |
+| 시작 창 | 손가락 그리기에서 두 번째 손가락을 viewport 로 넘기는 구간 — 첫 down 뒤 `DrawingYieldWindow.WINDOW_MILLIS` 이내(값은 §9.2) ∧ 그리는 손가락이 touch slop 을 넘지 않음, 한 번 닫히면 다시 열리지 않는다(§9.2) | `app/src/main/java/com/starpiece/docunote/presentation/gesture/DrawingYieldWindow.kt:DrawingYieldWindow` |
 | 지우개 입력 | `PointerKind.Eraser` — 스타일러스 지우개 끝, 또는 접촉 시작에 측면 버튼을 누른 스타일러스(§11.1 pre-gate 2) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/GestureBoundaryConversions.kt:resolveInputPointerKind` |
 | 세는 Touch | 두 손가락 판정이 세는 Touch 포인터 수 — 눌린 Touch 포인터 수, 단 추적 포인터가 스타일러스 · 지우개 입력으로 눌린 동안 0(§4.2) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/PointerTally.kt:countedTouchCount` |
 
