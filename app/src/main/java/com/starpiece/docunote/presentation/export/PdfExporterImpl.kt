@@ -18,7 +18,7 @@ import java.io.OutputStream
  * # OutputStream 추상화
  *
  * 본 구현체는 호출자가 제공한 [OutputStream] 을 직접 수신합니다. SAF [android.net.Uri]
- * 해석과 `ContentResolver.openOutputStream(uri)` 호출은 호출자 (Presentation Layer SAF
+ * 해석과 출력 스트림을 여는 일은 호출자 (Presentation Layer SAF
  * launcher) 의 책임입니다 — Domain Layer 의 Android Framework 의존을 제거하고 SRP 정합성을
  * 강화합니다.
  *

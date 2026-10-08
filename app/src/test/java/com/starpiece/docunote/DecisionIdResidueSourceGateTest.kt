@@ -292,6 +292,16 @@ class DecisionIdResidueSourceGateTest {
             "src/test/java/com/starpiece/docunote/data/library/ItemSidecarFilesTest.kt",
             "src/test/java/com/starpiece/docunote/RobolectricSdkPinSourceGateTest.kt",
             "src/test/java/com/starpiece/docunote/testing/KotlinSourceComments.kt",
+            "src/main/java/com/starpiece/docunote/presentation/util/SafDocuments.kt",
+            "src/main/java/com/starpiece/docunote/presentation/util/ExportResultNotice.kt",
+            "src/main/java/com/starpiece/docunote/presentation/util/ExportResultToast.kt",
+            "src/main/java/com/starpiece/docunote/presentation/compose/screens/library/DnoteImportDisplayName.kt",
+            "src/main/java/com/starpiece/docunote/presentation/compose/screens/library/DnoteGenericMimeType.kt",
+            "src/test/java/com/starpiece/docunote/presentation/util/SafDocumentsTest.kt",
+            "src/test/java/com/starpiece/docunote/presentation/util/ExportResultNoticeTest.kt",
+            "src/test/java/com/starpiece/docunote/presentation/util/ExportWiringSourceGateTest.kt",
+            "src/test/java/com/starpiece/docunote/presentation/compose/screens/library/DnoteImportDisplayNameTest.kt",
+            "src/test/java/com/starpiece/docunote/presentation/compose/screens/library/DnoteGenericMimeTypeTest.kt",
         )
 
         private val STRING_LITERAL_REGEX = Regex("\"(?:[^\"\\\\]|\\\\.)*\"")

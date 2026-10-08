@@ -18,7 +18,7 @@ package com.starpiece.docunote.presentation.util
  * # 위치
  *
  * UI 표시 전용 (도메인 정책 아님) → `presentation/util`. 본 함수는 확장자를 다루지
- * 않는다 — SAF launcher 측에서 `"$sanitized.dnote"` 형태로 합성한다.
+ * 않는다 — SAF launcher 측에서 형식 확장자 상수(`.dnote` · `.pdf`)를 붙여 합성한다.
  *
  * @param name 사용자 displayName 입력
  * @return 파일명 안전 문자열 (확장자 제외). 빈 입력 시 `"untitled"`.

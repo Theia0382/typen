@@ -134,8 +134,9 @@ import java.util.Locale
  * @param onClick 카드 클릭 콜백 — LibraryScreen 이 Editor 진입으로 라우팅
  * @param onRename "이름 변경" 메뉴 콜백 — LibraryScreen 이 [com.starpiece.docunote
  *   .presentation.compose.screens.library.dialogs.RenameDialog] 표시
- * @param onExport "내보내기" 메뉴 콜백 — LibraryScreen 이 SAF CreateDocument launcher 를
- *   런칭하여 [com.starpiece.docunote.domain.library.repository.LibraryRepository.exportToStream] 호출
+ * @param onExport "내보내기" 메뉴 콜백 — LibraryScreen 이 SAF CreateDocument launcher
+ *   (`application/octet-stream`)를 런칭하여
+ *   [com.starpiece.docunote.domain.library.repository.LibraryRepository.exportToStream] 호출
  * @param onPdfExport "PDF로 내보내기" 메뉴 콜백 — LibraryScreen 이 SAF
  *   CreateDocument(application/pdf) launcher 를 런칭하여
  *   [com.starpiece.docunote.domain.library.repository.LibraryRepository.exportToPdfStream] 호출

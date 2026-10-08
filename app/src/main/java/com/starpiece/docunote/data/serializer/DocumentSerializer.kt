@@ -44,7 +44,7 @@ interface DocumentSerializer {
      *
      * 예시:
      * ```kotlin
-     * context.contentResolver.openOutputStream(uri)?.use { output ->
+     * context.contentResolver.openOutputStream(uri, "wt")?.use { output ->
      *     serializer.serialize(document, output)
      * }
      * ```

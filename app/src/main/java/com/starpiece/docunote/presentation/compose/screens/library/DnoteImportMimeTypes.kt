@@ -11,6 +11,6 @@ import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
  */
 internal val DNOTE_IMPORT_MIME_TYPES: List<String> = listOf(
     DnoteFormat.MIME_TYPE,
-    "application/octet-stream",
+    DNOTE_GENERIC_MIME_TYPE,
     "application/zip",
 )

@@ -11,26 +11,30 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
+import com.starpiece.docunote.presentation.compose.screens.library.DNOTE_GENERIC_MIME_TYPE
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * .dnote vendor MIME 통합 테스트 — 실기 검증.
- *
- * Planning Worklog §3.2 (7) 의 3 개 시나리오를 검증합니다 (V-3 은 본 이슈 외 deferred):
+ * .dnote MIME 통합 테스트 — 실기 검증.
  *
  * | ID | 시나리오 |
  * |---|---|
- * | V-1 | SAF [ActivityResultContracts.CreateDocument] 가 vendor MIME 을 Intent 에 적용함 |
+ * | V-1 | `.dnote` 내보내기 선택기 계약이 일반 바이너리 MIME(`application/octet-stream`)을 Intent 에 적용함 |
  * | V-4 | AndroidManifest 의 `intent-filter` (vendor MIME) 가 등록되어 PackageManager 로 query 가능 |
  * | V-5 | AndroidManifest 의 `intent-filter` (pathPattern `*.dnote`) 폴백이 등록됨 |
+ *
+ * 내보내기 선택기는 형식 MIME(vendor MIME)이 아니라 일반 바이너리 MIME 을 요청한다 — 형식 MIME 은 시스템에
+ * 등록돼 있지 않아 문서 제공자가 이름 충돌 번호를 확장자 뒤에 붙인다(`새 문서.dnote (1)`). 외부 열기의
+ * `intent-filter` 는 형식 MIME 을 그대로 쓴다(V-4). 실기기 문서 제공자가 그 MIME 을 어떻게 기록 · 보고하는지는
+ * 이 테스트의 범위 밖이다(실기기 검증 항목).
  *
  * # 환경
  * - **Instrumented test** ([AndroidJUnit4]) — 실제 [PackageManager] 와 SAF Contract 동작 검증
  * - emulator/실기 디바이스에서 실행
- * - V-3 (실기 vendor MIME 호환성) 은 본 이슈 범위 외
  *
  * @see DnoteFormat
+ * @see DNOTE_GENERIC_MIME_TYPE
  * @see ActivityResultContracts.CreateDocument
  */
 @RunWith(AndroidJUnit4::class)
@@ -43,19 +47,19 @@ class DnoteVendorMimeIntegrationTest {
         get() = context.packageName
 
     // ============================================================
-    // V-1: SAF CreateDocument MIME 적용
+    // V-1: .dnote 내보내기 선택기 MIME 적용
     // ============================================================
 
     /**
-     * V-1: [ActivityResultContracts.CreateDocument] 가
-     * vendor MIME (`application/vnd.docunote.document+zip`) 을 Intent 에 설정함을 검증.
+     * V-1: `.dnote` 내보내기 선택기 계약([ActivityResultContracts.CreateDocument])이
+     * 일반 바이너리 MIME (`application/octet-stream`) 을 Intent 에 설정함을 검증.
      *
      * Contract.createIntent() 는 SAF launcher 가 호출하는 것과 동일한 Intent 를 생성합니다.
      */
     @Test
-    fun v1_createDocumentContractAppliesVendorMime() {
+    fun v1_dnoteExportContractAppliesGenericMime() {
         // Given
-        val contract = ActivityResultContracts.CreateDocument(DnoteFormat.MIME_TYPE)
+        val contract = ActivityResultContracts.CreateDocument(DNOTE_GENERIC_MIME_TYPE)
         val suggestedFileName = "test.dnote"
 
         // When
@@ -63,8 +67,8 @@ class DnoteVendorMimeIntegrationTest {
 
         // Then
         assertThat(intent.action).isEqualTo(Intent.ACTION_CREATE_DOCUMENT)
-        // SAF CREATE_DOCUMENT 는 Intent.type 에 vendor MIME 을 설정함
-        assertThat(intent.type).isEqualTo(DnoteFormat.MIME_TYPE)
+        // SAF CREATE_DOCUMENT 는 Intent.type 에 요청 MIME 을 설정함 — 독립 리터럴로 단언
+        assertThat(intent.type).isEqualTo("application/octet-stream")
         assertThat(intent.getStringExtra(Intent.EXTRA_TITLE)).isEqualTo(suggestedFileName)
         // CreateDocument contract 는 category 를 부여하지 않음 (OPENABLE 요구는 ACTION_OPEN_DOCUMENT 계열에만 적용)
         assertThat(intent.categories).isNull()

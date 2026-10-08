@@ -61,9 +61,13 @@ import com.starpiece.docunote.domain.library.repository.SaveFailureStore
 import com.starpiece.docunote.presentation.compose.editor.EditorScreen
 import com.starpiece.docunote.presentation.compose.util.withMainResume
 import com.starpiece.docunote.presentation.export.PdfFormat
+import com.starpiece.docunote.presentation.util.exportResultNotice
 import com.starpiece.docunote.presentation.util.loadFailureReasonText
+import com.starpiece.docunote.presentation.util.openExportOutputStream
+import com.starpiece.docunote.presentation.util.queryDisplayName
 import com.starpiece.docunote.presentation.util.sanitizeForFileName
 import com.starpiece.docunote.presentation.util.saveFailureReasonText
+import com.starpiece.docunote.presentation.util.showExportResultToast
 import com.starpiece.docunote.presentation.util.withDiagnostic
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -628,31 +632,44 @@ private fun EditorContent(
     val canRedo by editorViewModel.canRedo.collectAsStateWithLifecycle()
 
     // 10. PDF Export launcher
+    //   제안 파일 이름을 대기 칸에 두었다가 결과 문서의 실제 이름과 비교해 이름 충돌 안내를 정한다. 콜백 진입
+    //   즉시 비운다(선택을 취소해도 비워진다). 대기 이름이 없으면(재생성 등) 안내 판별 없이 완료 문면을 쓴다.
+    //   출력 대상은 openExportOutputStream(잘라 내기 모드)으로 연다 — 저장 화면에서 기존 PDF 를 골라
+    //   "바꾸기" 하면 그 기존 문서가 대상이 된다.
+    var pendingPdfExportName by remember { mutableStateOf<String?>(null) }
     val pdfExportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument(PdfFormat.MIME_TYPE),
     ) { uri: Uri? ->
+        val suggestedName = pendingPdfExportName
+        pendingPdfExportName = null
         if (uri == null) return@rememberLauncherForActivityResult
         val currentDocument = editorViewModel.document.value
         coroutineScope.launch {
-            val ok = try {
-                val outputStream = context.contentResolver.openOutputStream(uri)
+            val notice = try {
+                val outputStream = openExportOutputStream(context.contentResolver, uri)
                 if (outputStream == null) {
                     Log.w(TAG, "PDF Export failed (Editor): cannot open OutputStream uri=$uri")
-                    false
+                    null
                 } else {
-                    outputStream.use { stream ->
+                    val ok = outputStream.use { stream ->
                         withMainResume { pdfExporter.export(currentDocument, stream) }.isSuccess
+                    }
+                    if (ok) {
+                        // 대기 이름이 없으면 실제 이름을 조회하지 않는다 — 판별할 기준이 없어 완료 문면이 된다
+                        exportResultNotice(
+                            "PDF 내보내기 완료",
+                            suggestedName.orEmpty(),
+                            suggestedName?.let { queryDisplayName(context.contentResolver, uri) },
+                        )
+                    } else {
+                        null
                     }
                 }
             } catch (t: Throwable) {
                 Log.w(TAG, "PDF Export failed (Editor)", t)
-                false
+                null
             }
-            Toast.makeText(
-                context,
-                if (ok) "PDF 내보내기 완료" else "PDF 내보내기 실패",
-                Toast.LENGTH_SHORT,
-            ).show()
+            showExportResultToast(context, notice, failureMessage = "PDF 내보내기 실패")
         }
     }
 
@@ -704,9 +721,9 @@ private fun EditorContent(
                 onRedo = { editorViewModel.redo() },
                 onNavigateUp = onNavigateUp,
                 onPdfExport = {
-                    pdfExportLauncher.launch(
-                        "${sanitizeForFileName(currentDisplayName)}${PdfFormat.EXTENSION_WITH_DOT}",
-                    )
+                    val suggestedName = "${sanitizeForFileName(currentDisplayName)}${PdfFormat.EXTENSION_WITH_DOT}"
+                    pendingPdfExportName = suggestedName
+                    pdfExportLauncher.launch(suggestedName)
                 },
                 pageFlowAxis = pageFlowAxis,
                 defaultPageFlowAxis = defaultPageFlowAxis,
