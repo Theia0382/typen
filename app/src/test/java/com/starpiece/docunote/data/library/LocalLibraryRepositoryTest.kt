@@ -234,7 +234,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  baseDir.mkdirs()
 
  indexStore = LibraryIndexStore(
- context = context,
  fileManager = fileManager,
  json = indexJson,
  manifestJson = manifestJson,
@@ -1051,6 +1050,89 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(restored!!.id).isEqualTo(item.id)
  assertThat(restored.displayName).isEqualTo("T15 복구 대상")
  newScope.cancel()
+ }
+
+ /** 새 저장소로 재시작해 첫 로드까지 끝낸 뒤 돌려준다 — 호출자가 반환된 스코프를 취소한다. */
+ private suspend fun restartRepository(): Pair<LocalLibraryRepository, CoroutineScope> {
+ val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+ val newRepo = LocalLibraryRepository(
+ fileManager = fileManager,
+ documentRepository = documentRepository,
+ saveFailureStore = saveFailureStore,
+ recoverySnapshotStore = recoverySnapshotStore,
+ viewportAnchorStore = viewportAnchorStore,
+ pageFlowAxisStore = InMemoryPageFlowAxisStore(),
+ indexStore = indexStore,
+ applicationScope = newScope,
+ thumbnailGenerator = thumbnailGenerator,
+ thumbnailCache = thumbnailCache,
+ cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
+ defaultFileNameGenerator = defaultFileNameGenerator,
+ pdfExporter = pdfExporter,
+ )
+ newRepo.get("restart-load-barrier") // 첫 로드 완료 대기
+ return newRepo to newScope
+ }
+
+ /**
+ * LLR-LOAD-1: 인덱스에 저장된 본문 절대 경로의 디렉터리가 실제와 달라도(다른 사용자 id 로의 백업 복원 등)
+ * 로드가 경로를 항목 id 에서 다시 파생해 맞춘다 — 그 경로로 본문을 열 수 있다.
+ */
+ @Test
+ fun LLR_LOAD_1_staleSourceUri_rederivedOnLoad() = runTest(testDispatcher) {
+ val item = repository.createDocument(displayName = "LLR-LOAD-1")
+ repository.awaitThumbnailIdle()
+ val stalePath = "/stale/root/${item.id}.dnote"
+ val indexText = indexFilePath().readText(Charsets.UTF_8)
+ assertThat(indexText).contains(item.sourceUri)
+ indexFilePath().writeText(indexText.replace(item.sourceUri, stalePath), Charsets.UTF_8)
+
+ val (newRepo, newScope) = restartRepository()
+ try {
+ val restored = newRepo.get(item.id)
+ assertThat(restored).isNotNull()
+ assertThat(restored!!.sourceUri).isEqualTo(File(fileManager.getDefaultDirectory(), "${item.id}.dnote").absolutePath)
+ File(restored.sourceUri).inputStream().use { input -> dnoteSerializer.deserialize(input) }
+ assertThat(indexFilePath().readText(Charsets.UTF_8)).doesNotContain(stalePath)
+ } finally {
+ newScope.cancel()
+ }
+ }
+
+ /**
+ * LLR-LOAD-2: 인덱스 파일이 없어 스캔으로 재구성한 로드는 그 인덱스를 바로 저장한다 — 다음 기동이 다시
+ * 재구성하지 않는다.
+ */
+ @Test
+ fun LLR_LOAD_2_rebuiltIndex_persistedOnLoad() = runTest(testDispatcher) {
+ val item = repository.createDocument(displayName = "LLR-LOAD-2")
+ repository.awaitThumbnailIdle()
+ assertThat(indexFilePath().delete()).isTrue()
+
+ val (newRepo, newScope) = restartRepository()
+ try {
+ assertThat(newRepo.get(item.id)).isNotNull()
+ assertThat(indexFilePath().exists()).isTrue()
+ assertThat(indexStore.load()?.items?.map { it.id }).containsExactly(item.id)
+ } finally {
+ newScope.cancel()
+ }
+ }
+
+ /** LLR-LOAD-3 (대조): 정상 인덱스의 로드는 인덱스 파일을 다시 쓰지 않는다(경로가 이미 파생 경로와 같다). */
+ @Test
+ fun LLR_LOAD_3_healthyIndex_notRewrittenOnLoad() = runTest(testDispatcher) {
+ val item = repository.createDocument(displayName = "LLR-LOAD-3")
+ repository.awaitThumbnailIdle()
+ val before = indexFilePath().readBytes()
+
+ val (newRepo, newScope) = restartRepository()
+ try {
+ assertThat(newRepo.get(item.id)).isNotNull()
+ assertThat(indexFilePath().readBytes()).isEqualTo(before)
+ } finally {
+ newScope.cancel()
+ }
  }
 
  /** T16: Missing 파일 자동 제거 (인덱스 O, 디스크 X) */
@@ -2691,6 +2773,32 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(item.displayName).isEqualTo("SAF 이름")
  }
 
+ /**
+ * T26c: 인자 표시명이 없고 manifest 표시명도 비었으면 기본 표시명 생성기가 고른 이름을 쓴다 — 스테이징 파일
+ * 이름(`import-…`)이 표시명이 되지 않는다.
+ */
+ @Test
+ fun T26c_importFromStream_blankManifestName_usesDefaultName() = runTest(testDispatcher) {
+ val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+ val externalDir = File(context.cacheDir, "external-test").apply { mkdirs() }
+ val externalFile = File(externalDir, "external-blank-${System.nanoTime()}.dnote")
+ externalFile.outputStream().use { os -> dnoteSerializer.serialize(Document.createEmpty(), os) }
+
+ val item = externalFile.inputStream().use { input -> repository.importFromStream(input, displayName = null) }
+
+ assertThat(item.displayName).isEqualTo("새 문서")
+ }
+
+ /** T26d (대조): 인자 표시명이 없으면 비지 않은 manifest 표시명을 쓴다. */
+ @Test
+ fun T26d_importFromStream_manifestNameUsedWhenArgumentAbsent() = runTest(testDispatcher) {
+ val (externalFile, _) = createExternalDnoteFile("회의록")
+
+ val item = externalFile.inputStream().use { input -> repository.importFromStream(input, displayName = null) }
+
+ assertThat(item.displayName).isEqualTo("회의록")
+ }
+
  /** T27: importFromStream 의 D3 (새 UUID) — 동일 파일 두 번 import 시 별개 항목 */
  @Test
  fun T27_importFromStream_alwaysNewUuid() = runTest(testDispatcher) {
@@ -2724,6 +2832,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val corruptFile = File(corruptDir, "corrupt-${System.nanoTime()}.dnote")
  corruptFile.writeText("not a zip file")
 
+ // 첫 로드를 끝낸 뒤 기준을 잰다 — 인덱스 파일이 없으면 첫 로드가 재구성한 인덱스를 저장한다.
+ repository.get("load-barrier")
  val baseDirCountBefore = File(fileManager.getDefaultDirectory()).listFiles()?.size ?: 0
 
  var thrown: Throwable? = null
@@ -2756,6 +2866,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  @Test
  fun `T-R1 importFromStream missing mimetype entry rejected by magic gate`() = runTest(testDispatcher) {
  val bytes = FormatDetectorTestFixtures.createMissingMimetypeBytes()
+ // 첫 로드를 끝낸 뒤 기준을 잰다 — 인덱스 파일이 없으면 첫 로드가 재구성한 인덱스를 저장한다.
+ repository.get("load-barrier")
  val baseDirCountBefore = File(fileManager.getDefaultDirectory()).listFiles()?.size ?: 0
 
  var thrown: Throwable? = null
@@ -2784,6 +2896,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  fun `T-R2 importFromStream mismatched mimetype with manifest rejected by magic gate`() =
  runTest(testDispatcher) {
  val bytes = createMismatchedMimetypeWithManifestBytes("application/epub+zip")
+ // 첫 로드를 끝낸 뒤 기준을 잰다 — 인덱스 파일이 없으면 첫 로드가 재구성한 인덱스를 저장한다.
+ repository.get("load-barrier")
  val baseDirCountBefore = File(fileManager.getDefaultDirectory()).listFiles()?.size ?: 0
 
  var thrown: Throwable? = null
@@ -2810,6 +2924,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  @Test
  fun `T-R4 importFromStream missing manifest rejected by manifest gate`() = runTest(testDispatcher) {
  val bytes = FormatDetectorTestFixtures.createValidDnoteBytes()
+ // 첫 로드를 끝낸 뒤 기준을 잰다 — 인덱스 파일이 없으면 첫 로드가 재구성한 인덱스를 저장한다.
+ repository.get("load-barrier")
  val baseDirCountBefore = File(fileManager.getDefaultDirectory()).listFiles()?.size ?: 0
 
  var thrown: Throwable? = null
@@ -2844,6 +2960,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  }
 
  val bytes = createDnoteBytesWithDocumentJson("not valid json {")
+ // 첫 로드를 끝낸 뒤 기준을 잰다 — 인덱스 파일이 없으면 첫 로드가 재구성한 인덱스를 저장한다.
+ repository.get("load-barrier")
  val baseDirCountBefore = File(fileManager.getDefaultDirectory()).listFiles()?.size ?: 0
  val context = ApplicationProvider.getApplicationContext<android.content.Context>()
  val tmpDir = File(context.cacheDir, "dnote-import")

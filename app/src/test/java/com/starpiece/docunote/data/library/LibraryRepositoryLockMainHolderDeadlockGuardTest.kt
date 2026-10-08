@@ -142,7 +142,6 @@ class LibraryRepositoryLockMainHolderDeadlockGuardTest : BaseTest() {
             encodeDefaults = true
         }
         val indexStore = LibraryIndexStore(
-            context = context,
             fileManager = fileManager,
             json = json,
             manifestJson = json,

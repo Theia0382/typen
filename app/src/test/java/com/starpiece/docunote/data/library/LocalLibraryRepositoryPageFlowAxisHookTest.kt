@@ -111,7 +111,6 @@ class LocalLibraryRepositoryPageFlowAxisHookTest : BaseTest() {
         baseDir.mkdirs()
 
         indexStore = LibraryIndexStore(
-            context = context,
             fileManager = fileManager,
             json = indexJson,
             manifestJson = manifestJson,

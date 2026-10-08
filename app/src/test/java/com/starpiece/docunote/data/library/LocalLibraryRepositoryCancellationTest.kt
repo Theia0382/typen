@@ -104,7 +104,6 @@ class LocalLibraryRepositoryCancellationTest : BaseTest() {
             encodeDefaults = true
         }
         indexStore = LibraryIndexStore(
-            context = context,
             fileManager = HookedFileManager(fileManager, beforeWrite = beforeIndexWrite),
             json = json,
             manifestJson = json,

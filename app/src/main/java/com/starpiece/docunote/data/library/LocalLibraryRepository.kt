@@ -78,9 +78,10 @@ import java.util.UUID
  *
  * 1. `indexStore.load()` → null 시 `indexStore.rebuildFromScan()` (자가 복구)
  * 2. [reconcileWithFileSystem] :
- * - **Missing**: 인덱스에는 있으나 디스크 파일 부재 → 인덱스에서 제거 (로그)
+ * - **Missing**: 인덱스에는 있으나 디스크에 `{id}.dnote` 부재 → 인덱스에서 제거 (로그)
  * - **Orphan**: 디스크에는 있으나 인덱스에 없는 .dnote → manifest 부분 파싱으로 흡수
- * 3. 변경이 있으면 `indexStore.save(reconciled)` 로 즉시 영속화
+ * - 생존 항목의 `sourceUri` 는 id 에서 다시 파생한 경로로 맞춘다(저장된 절대 경로가 달라도 치유)
+ * 3. 인덱스가 스캔 재구성에서 왔거나 reconcile 이 무엇이든 바꿨으면 `indexStore.save(reconciled)` 로 즉시 영속화
  *
  * # rename 시 manifest 동기화
  *
@@ -683,10 +684,13 @@ class LocalLibraryRepository(
  */
  private suspend fun performLoadAndReconcile() {
  thumbnails.purgeStaleIfNeeded()
- val loaded = indexStore.load() ?: indexStore.rebuildFromScan()
+ val stored = indexStore.load()
+ val loaded = stored ?: indexStore.rebuildFromScan()
  val reconciled = reconcileWithFileSystem(loaded)
  _items.value = reconciled.items
- if (reconciled != loaded) {
+ // 재구성한 인덱스는 reconcile 이 바꾼 것이 없어도 저장한다 — 저장하지 않으면 인덱스 파일이 없는(또는
+ // 손상돼 백업으로 옮겨진) 상태가 이어져 기동마다 모든 .dnote 를 다시 읽는다.
+ if (stored == null || reconciled != loaded) {
  try {
  indexStore.save(reconciled)
  } catch (e: CancellationException) {
@@ -768,9 +772,13 @@ class LocalLibraryRepository(
  }
 
  /**
- * 양방향 자가 복구.
+ * 양방향 자가 복구 + 경로 재파생.
  *
- * - **Missing**: 인덱스 항목의 sourceUri 파일이 디스크에 없으면 제거 + 저장 실패
+ * 본문 파일 이름은 항목 id 에서 파생된다(`{id}.dnote`, LIB-INV1). Missing · orphan 판정은 이 파생 이름으로
+ * 하고, 생존 항목의 `sourceUri` 는 생성 · Import 와 같은 파생 경로로 맞춘다 — 인덱스에 저장된 절대 경로의
+ * 디렉터리 부분이 실제와 달라져도(다른 사용자 id 로의 백업 복원 등) 항목을 열 수 있게 치유한다.
+ *
+ * - **Missing**: 인덱스 항목의 본문 파일(`{id}.dnote`)이 디스크에 없으면 제거 + 저장 실패
  * 마커·복구 스냅샷·마지막 뷰포트 앵커·문서별 페이지 배열 축도 함께 정리 ([clearItemSidecars]) — 문서가
  * 사라진 이상 그 잔존물도 orphan 이다
  * - **Orphan**: 디스크에 .dnote 가 있으나 인덱스에 없으면 manifest 부분 파싱으로 흡수
@@ -783,14 +791,23 @@ class LocalLibraryRepository(
  ?: emptyList()
  val diskFileNames: Set<String> = diskFiles.map { it.name }.toSet()
 
- // (1) Missing 제거
- val survived: List<LibraryItem> = loaded.items.filter { item ->
- val fileName = File(item.sourceUri).name
- val exists = fileName in diskFileNames
+ // (1) Missing 제거 — 파일 이름은 항목 id 에서 파생한다.
+ val survivedAsStored: List<LibraryItem> = loaded.items.filter { item ->
+ val exists = fileManager.generateLibraryFileName(item.id) in diskFileNames
  if (!exists) {
  Log.w(TAG, "Missing file removed from index: ${item.sourceUri}")
  }
  exists
+ }
+ // 생존 항목의 경로를 파생 경로로 맞춘다 — 같으면 원 항목 그대로(변경 판정에 걸리지 않게).
+ val survived: List<LibraryItem> = survivedAsStored.map { item ->
+ val derived = fileManager.getAbsolutePath(fileManager.generateLibraryFileName(item.id))
+ if (item.sourceUri == derived) {
+ item
+ } else {
+ Log.i(TAG, "Index path re-derived: id=${item.id}")
+ item.copy(sourceUri = derived)
+ }
  }
  val survivedIds: Set<String> = survived.map { it.id }.toSet()
  loaded.items.asSequence()
@@ -799,7 +816,7 @@ class LocalLibraryRepository(
  .forEach { clearItemSidecars(it) }
 
  // (2) Orphan 흡수
- val indexedFileNames: Set<String> = survived.map { File(it.sourceUri).name }.toSet()
+ val indexedFileNames: Set<String> = survived.map { fileManager.generateLibraryFileName(it.id) }.toSet()
  val orphans: List<LibraryItem> = diskFiles
  .filter { it.name !in indexedFileNames }
  .mapNotNull { file ->
@@ -812,7 +829,7 @@ class LocalLibraryRepository(
  }
  }
 
- if (loaded.items.size == survived.size && orphans.isEmpty()) {
+ if (loaded.items.size == survived.size && orphans.isEmpty() && survived == survivedAsStored) {
  // 변경 없음 — 동일 인스턴스 반환 (`loaded != reconciled` 비교 회피)
  return loaded
  }
@@ -896,8 +913,8 @@ class LocalLibraryRepository(
  * 1. [input] → tmp 파일 byte stream 복사 (cacheDir/dnote-import)
  * 2. magic bytes 게이트 — tmp 파일을 재개방해 [FormatDetector.detectByMagic] 으로 검증
  * (tmp 파일명이 항상 `.dnote` 라 확장자 fast-path 를 우회하는 magic-only 직호출)
- * 3. manifest 게이트 — `indexStore.parseManifestFromDnote(tmpFile)` 로 manifest 부분
- * 파싱 + 무결성 검증
+ * 3. manifest 게이트 — `indexStore.readManifest(tmpFile)` 로 manifest 부분 파싱 + 무결성 검증
+ * (manifest 항목 부재 · 해석 실패만 거부 — manifest 시각은 Import 가 쓰지 않으므로 항목 제약 검사를 하지 않는다)
  * 4. 본문 선검증 — `documentRepository.loadDocument(tmpFile.absolutePath)` 로 tmp 경로를
  * 역직렬화해 baseDir 복사 이전에 손상 여부를 확정 (반환 Document 는 8 단계 썸네일
  * 생성에 재사용 — loadDocument 재호출 없음)
@@ -914,7 +931,8 @@ class LocalLibraryRepository(
  * # displayName 우선순위
  *
  * - [displayName] non-null → 그 값 사용 (호출자가 SAF 메타데이터에서 추출)
- * - null → manifest.displayName 폴백 (.dnote 자체 메타데이터)
+ * - null → manifest.displayName 폴백 (.dnote 자체 메타데이터) — 비었거나 공백뿐이면 기본 표시명 생성기
+ * ([defaultFileNameGenerator])가 기존 표시명과 겹치지 않게 고른 이름. 스테이징 파일 이름은 쓰지 않는다
  *
  * # 자원 관리
  *
@@ -959,7 +977,7 @@ class LocalLibraryRepository(
  }
 
  // 3. manifest 부분 파싱 (무결성 검증)
- val parsedItem = indexStore.parseManifestFromDnote(tmpFile)
+ val manifest = indexStore.readManifest(tmpFile)
  ?: throw CorruptedContainerException(
  "manifest.json 항목이 누락되었거나 손상되었습니다 (.dnote 컨테이너 손상)"
  )
@@ -986,8 +1004,10 @@ class LocalLibraryRepository(
  }
 
  // 7. fileSize 측정 + LibraryItem 발급
- // displayName 우선순위: 호출자가 전달한 값 > manifest.displayName 폴백
- val effectiveDisplayName = displayName ?: parsedItem.displayName
+ // displayName 우선순위: 호출자가 전달한 값 > manifest.displayName > 기본 표시명
+ val effectiveDisplayName = displayName
+ ?: manifest.displayName.takeIf { it.isNotBlank() }
+ ?: defaultFileNameGenerator.generateDefault(_items.value.map { it.displayName })
  val fileSize = File(sourceUri).safeLength()
  val imported = LibraryItem(
  id = newId,

@@ -1,6 +1,5 @@
 package com.starpiece.docunote.data.library.index
 
-import android.content.Context
 import android.util.Log
 import com.starpiece.docunote.data.file.FileManager
 import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
@@ -25,7 +24,7 @@ import java.util.zip.ZipInputStream
  *
  * # 위치
  *
- * - 인덱스 파일: `context.filesDir/library/library_index.json`
+ * - 인덱스 파일: 라이브러리 디렉토리(`baseDirProvider()` — 운영 결선은 `filesDir/library`)의 `library_index.json`
  * - 라이브러리 .dnote: 앱 전용 내부 baseDir (LocalFileManager 의 `getDefaultDirectory()`)
  *
  * # Atomic Write
@@ -57,17 +56,15 @@ import java.util.zip.ZipInputStream
  * 본 스토어는 Mutex 를 보유하지 않습니다. 호출자 ([com.starpiece.docunote.data.library.LocalLibraryRepository])
  * 가 자체 Mutex 로 직렬화합니다 (단일 사용자 가정).
  *
- * @param context Application Context (filesDir 접근용)
  * @param fileManager Atomic write 위임 ([FileManager.writeAtomic])
  * @param json prettyPrint = true 인덱스 전용 Json
  * @param manifestJson ignoreUnknownKeys = true .dnote manifest 부분 파싱용 Json (1.0/1.1 양립)
- * @param baseDirProvider 라이브러리 .dnote 디렉토리 제공자 (테스트 주입성)
+ * @param baseDirProvider 라이브러리 디렉토리 제공자 — `.dnote` 스캔과 인덱스 파일 위치가 함께 쓰는 단일 경로 (테스트 주입성)
  *
  * @see LibraryIndexFile
  * @see com.starpiece.docunote.data.library.LocalLibraryRepository
  */
 class LibraryIndexStore(
- private val context: Context,
  private val fileManager: FileManager,
  private val json: Json,
  private val manifestJson: Json,
@@ -76,9 +73,6 @@ class LibraryIndexStore(
 
  companion object {
  private const val TAG = "LibraryIndexStore"
-
- /** 인덱스 파일 디렉토리 이름 (filesDir 내). */
- private const val INDEX_DIR_NAME = "library"
 
  /** 인덱스 파일 이름. */
  private const val INDEX_FILE_NAME = "library_index.json"
@@ -90,11 +84,11 @@ class LibraryIndexStore(
  /**
  * 인덱스 파일 절대 경로.
  *
- * `context.filesDir/library/library_index.json`.
+ * 라이브러리 디렉토리([baseDirProvider])의 `library_index.json` — 본문 `.dnote` 와 같은 디렉토리다.
  * 디렉토리는 `save()` 호출 시 [FileManager.writeAtomic] 가 자동 생성합니다.
  */
  private val indexPath: String
- get() = File(File(context.filesDir, INDEX_DIR_NAME), INDEX_FILE_NAME).absolutePath
+ get() = File(baseDirProvider(), INDEX_FILE_NAME).absolutePath
 
  /**
  * 인덱스 파일을 읽어 [LibraryIndexFile] 로 역직렬화합니다.
@@ -203,17 +197,37 @@ class LibraryIndexStore(
  * @return 복원된 [LibraryItem] 또는 손상/검증 실패 시 `null`
  */
  suspend fun parseManifestFromDnote(file: File): LibraryItem? = withContext(Dispatchers.IO) {
+ val manifest = readManifest(file) ?: return@withContext null
+ try {
+ buildLibraryItem(file, manifest)
+ } catch (e: IllegalArgumentException) {
+ // LibraryItem.init require 실패 (예: manifest 시각이 음수 epoch)
+ Log.w(TAG, "Invalid manifest in ${file.name}: ${e.message}")
+ null
+ }
+ }
+
+ /**
+ * 단일 `.dnote` 파일의 manifest.json 항목을 부분 파싱합니다 — manifest 앞의 항목은 읽어 넘기고 해석하지
+ * 않습니다(클래스 KDoc "# manifest 부분 파싱").
+ *
+ * [parseManifestFromDnote] 가 이 결과로 [LibraryItem] 을 만들고, Import 게이트는 manifest 표시명을 그대로
+ * 쓰기 위해 이 결과를 직접 씁니다(빈 표시명을 파일 이름으로 바꾸지 않는다).
+ *
+ * @param file `.dnote` 파일 (확장자 보장 안 됨, 호출자 책임)
+ * @return 해석한 [DnoteManifest], manifest 항목이 없거나 ZIP · JSON · I/O 실패 · [DnoteManifest] 제약 위반이면 `null`
+ */
+ suspend fun readManifest(file: File): DnoteManifest? = withContext(Dispatchers.IO) {
  try {
  ZipInputStream(file.inputStream()).use { zip ->
  var entry = zip.nextEntry
  while (entry != null) {
  if (entry.name == DnoteFormat.MANIFEST_ENTRY_NAME) {
  val bytes = zip.readBytes()
- val manifest = manifestJson.decodeFromString(
+ return@use manifestJson.decodeFromString(
  DnoteManifest.serializer(),
  bytes.decodeToString()
  )
- return@use buildLibraryItem(file, manifest)
  }
  zip.closeEntry()
  entry = zip.nextEntry
@@ -224,7 +238,7 @@ class LibraryIndexStore(
  Log.w(TAG, "Failed to parse manifest from ${file.name}: ${e.message}")
  null
  } catch (e: IllegalArgumentException) {
- // DnoteManifest.init require / LibraryItem.init require 실패
+ // DnoteManifest.init require 실패
  Log.w(TAG, "Invalid manifest in ${file.name}: ${e.message}")
  null
  } catch (e: java.util.zip.ZipException) {

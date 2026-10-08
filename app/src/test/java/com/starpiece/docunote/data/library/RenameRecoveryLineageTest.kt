@@ -105,7 +105,6 @@ class RenameRecoveryLineageTest : BaseTest() {
             fileManager = fileManager,
             documentRepository = documents,
             indexStore = LibraryIndexStore(
-                context = context,
                 fileManager = fileManager,
                 json = json,
                 manifestJson = json,
