@@ -69,6 +69,7 @@ import org.robolectric.annotation.Config
  * | 도형 도구 + 측면 버튼 스타일러스 | 도형 도구 무장 | 지우기, 도형 시작 · 취소 0 |
  * | 측면 버튼 없는 스타일러스 (대조) | `buttonState = 0` | 획 시작 1, 지우기 0 |
  * | 배치 모드 + 측면 버튼 스타일러스 (대조) | 배치 모드 | 배치 확정 1, 지우기 0 |
+ * | 지우개 끝 · 측면 버튼 스타일러스 · 스타일러스 + 지우개 도구 — down 만 (대조) | 각 입력의 ACTION_DOWN 만 | down 직후 (1,270,000, 1,270,000) 에서 반경 254,000 지우기 정확히 1 회 — 손가락 지우개만 시작 창 동안 지우기를 미룬다 |
  * | 마우스 좌클릭 (대조) | `TOOL_TYPE_MOUSE` + `BUTTON_PRIMARY` | 지우기 0 · 획 시작 0 (마우스는 처리하지 않는다) |
  */
 @RunWith(RobolectricTestRunner::class)
@@ -220,9 +221,53 @@ class EraserTipRoutingTest : BaseTest() {
         verify(exactly = 0) { hw.startLiveStroke(any(), any()) }
     }
 
+    @Test
+    fun `대조 - 지우개 끝은 첫 down 프레임에서 바로 지운다`() {
+        val hw = mockk<HandwritingViewModel>(relaxed = true)
+        host(hw, eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = 10f)))
+
+        downThenFinish(tool = MotionEvent.TOOL_TYPE_ERASER, buttonState = 0) {
+            verify(exactly = 1) { hw.eraseStrokeElementsAt(any(), 1_270_000L, 1_270_000L, 254_000L) }
+        }
+    }
+
+    @Test
+    fun `대조 - 측면 버튼을 누른 스타일러스는 첫 down 프레임에서 바로 지운다`() {
+        val hw = mockk<HandwritingViewModel>(relaxed = true)
+        host(hw, eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = 10f)))
+
+        downThenFinish(tool = MotionEvent.TOOL_TYPE_STYLUS, buttonState = MotionEvent.BUTTON_STYLUS_PRIMARY) {
+            verify(exactly = 1) { hw.eraseStrokeElementsAt(any(), 1_270_000L, 1_270_000L, 254_000L) }
+        }
+    }
+
+    @Test
+    fun `대조 - 지우개 도구를 고른 스타일러스는 첫 down 프레임에서 바로 지운다`() {
+        val hw = mockk<HandwritingViewModel>(relaxed = true)
+        host(
+            hw,
+            eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = 10f)),
+            penConfig = PenConfig(penType = PenType.ERASER, baseWidth = 10f)
+        )
+
+        downThenFinish(tool = MotionEvent.TOOL_TYPE_STYLUS, buttonState = 0) {
+            verify(exactly = 1) { hw.eraseStrokeElementsAt(any(), 1_270_000L, 1_270_000L, 254_000L) }
+        }
+    }
+
     // ========================================================================
     // helpers
     // ========================================================================
+
+    /** [tool] 로 (100,100) ACTION_DOWN 만 보낸 뒤 [afterDown] 으로 단언하고, 이동 · 손 뗌으로 gesture 를 끝낸다. */
+    private fun downThenFinish(tool: Int, buttonState: Int, afterDown: () -> Unit) {
+        val downTime = nextDownTime
+        nextDownTime += 1_000L
+        dispatch(MotionEvent.ACTION_DOWN, downTime, downTime + 16L, 100f, 100f, tool, buttonState, InputDevice.SOURCE_STYLUS)
+        afterDown()
+        dispatch(MotionEvent.ACTION_MOVE, downTime, downTime + 32L, 100f, 150f, tool, buttonState, InputDevice.SOURCE_STYLUS)
+        dispatch(MotionEvent.ACTION_UP, downTime, downTime + 48L, 100f, 150f, tool, 0, InputDevice.SOURCE_STYLUS)
+    }
 
     /**
      * [tool] 포인터로 (100,100) 누름 → (100,150) → 뗌 — 누름 · 이동은 [buttonState] 를 싣고 뗌은 0. 기본은 지우개 끝. 획마다
@@ -275,6 +320,7 @@ class EraserTipRoutingTest : BaseTest() {
         hw: HandwritingViewModel,
         eraserTip: MutableState<PenConfig>,
         inputMode: InputMode = InputMode.TextInput,
+        penConfig: PenConfig = pen,
         sv: ShapeViewModel? = null,
         placementActive: Boolean = false,
         onCommit: (PageId, PointEMU) -> Unit = { _, _ -> }
@@ -302,7 +348,7 @@ class EraserTipRoutingTest : BaseTest() {
                     documentProvider = { document },
                     inputMode = inputMode,
                     fingerAsPenEnabled = false,
-                    penConfig = pen,
+                    penConfig = penConfig,
                     eraserTipConfig = eraserTip.value,
                     handwritingViewModel = hw,
                     editorViewModel = editorViewModel,

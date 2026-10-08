@@ -132,10 +132,11 @@ class StrokeDownSelectionCollapseGuardTest : BaseTest() {
             downY = insideY
         ) { editorViewModel, handwritingViewModel ->
             verify(exactly = 1) { editorViewModel.collapseSelectionIfActive() }
-            // ERASER 갈래 도달 증거 — startLiveStroke 는 미도달(0 회), 대신 first-frame
-            //   eraseStrokeElementsAt 이 발화한다(runEraserPath 도달 판별).
+            // ERASER 갈래 도달 증거 — startLiveStroke 는 미도달(0 회), 대신 first-frame 지우개 커서가 발화한다
+            //   (runEraserPath 도달 판별). 손가락 지우개는 시작 창 동안 지우기를 미루므로 down 만으로는 아직 지우지 않는다.
             verify(exactly = 0) { handwritingViewModel.startLiveStroke(any(), any()) }
-            verify(exactly = 1) { handwritingViewModel.eraseStrokeElementsAt(any(), any(), any(), any()) }
+            verify(exactly = 1) { handwritingViewModel.updateEraserCursor(any(), any(), any()) }
+            verify(exactly = 0) { handwritingViewModel.eraseStrokeElementsAt(any(), any(), any(), any()) }
         }
     }
 

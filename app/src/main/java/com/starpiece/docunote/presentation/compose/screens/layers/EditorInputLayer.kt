@@ -868,17 +868,18 @@ internal sealed interface DrawPathEnd {
  * 그리기 경로의 시작 창 latch — 손가락으로 그릴 때([applies]) 프레임마다 [DrawingYieldWindow.isOpen] 을 누적 논리곱으로 붙들어,
  * 한 번 닫히면 그 gesture 에서 다시 열리지 않게 한다. 추적 포인터가 Touch 가 아니면(스타일러스 · 지우개 입력 · 마우스 · Unknown)
  * 열린 채다(스타일러스 · 지우개 입력은 두 손가락 판정이 손가락을 세지 않고, 도형 경로의 마우스 · Unknown 은 두 손가락에서 시점과
- * 무관하게 양보한다).
+ * 무관하게 양보한다). 손가락 지우개는 이 창이 열려 있는 동안 지우기를 미룬다([runEraserPath]).
  *
- * @param firstDown 그리기를 시작한 첫 down — 경과 시간 · 이동의 기준
+ * @param firstDown 그리기를 시작한 첫 down — 경과 시간 · 이동의 기준이고, 그 포인터 종류가 [applies] 를 정한다
  * @param touchSlop touch slop(화면 px)
- * @param applies 창을 적용할지 — 추적 포인터가 Touch 일 때
  */
 private class DrawingStartWindow(
     private val firstDown: PointerInputChange,
-    private val touchSlop: Float,
-    private val applies: Boolean
+    private val touchSlop: Float
 ) {
+    /** 창을 적용하는지 — 추적 포인터(첫 down)가 손가락(Touch)일 때. 창 적용 판정은 이 술어 하나다. */
+    val applies: Boolean = firstDown.type == PointerType.Touch
+
     private val downPos = firstDown.position.toPointPx()
     private var open = true
     private var ignoredLogged = false
@@ -1828,15 +1829,15 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
  * 로 routing 한다. ERASER path 의 본문은 PEN / PRESSURE_PEN / HIGHLIGHTER path 와 완전히 분리되며
  * ([HandwritingViewModel.liveStroke] mutation 0 정합) 다음 동작을 수행한다:
  *
- * 1. **first frame eraseStrokeElementsAt + updateEraserCursor** — firstHit 의 page-local EMU
- *    좌표 + 반경([EraserSize.radiusEmu] — 아래 "반경 산출") 으로
- *    [HandwritingViewModel.eraseStrokeElementsAt] 호출 직후, **같은 인자**로
- *    [HandwritingViewModel.updateEraserCursor] 를 호출해 시각 커서를 실제 지우기 호출과 완전
- *    동치로 각인한다. targetPageId 는 firstHit.pageId(지운 지점의 band) — eraser 좌표와 동일
- *    page 를 겨냥한다.
+ * 1. **first frame 지우기 + updateEraserCursor** — firstHit 의 page-local EMU 좌표 + 반경([EraserSize.radiusEmu] —
+ *    아래 "반경 산출") 을 **같은 입력 프레임의 인자**로 [HandwritingViewModel.eraseStrokeElementsAt] 과
+ *    [HandwritingViewModel.updateEraserCursor] 에 넘겨 시각 커서를 실제 지우기와 완전 동치로 각인한다. 손가락 지우개는 시작
+ *    창([DrawingYieldWindow])이 열려 있는 동안 지우기를 쌓아 두고 커서만 갱신한다 — 창이 닫히는 첫 프레임 · 창이 열린 채
+ *    손 뗌에서 입력 순서대로 지우고, 창 안 두 번째 손가락 · 시스템 터치 취소 · 입력 코루틴 취소에서는 버린다. 스타일러스 ·
+ *    지우개 입력은 즉시 지운다. targetPageId 는 firstHit.pageId(지운 지점의 band) — eraser 좌표와 동일 page 를 겨냥한다.
  * 2. **drag loop** — awaitPointerEvent(Main pass) 추적. hit 이 targetPageId 와 같은 page 인
- *    프레임에만 [HandwritingViewModel.eraseStrokeElementsAt] 호출 (per-frame line-circle
- *    hit-test) 직후 **같은 인자**로 [HandwritingViewModel.updateEraserCursor] 를 짝지어 호출한다.
+ *    프레임에만 [HandwritingViewModel.eraseStrokeElementsAt](per-frame line-circle hit-test — 손가락 지우개의 시작 창
+ *    동안은 쌓기)과 [HandwritingViewModel.updateEraserCursor] 를 같은 입력 프레임의 인자로 짝지어 호출한다.
  *    다른 page 면(owner band 이탈 프레임) 지우기·커서 갱신을 모두 건너뛰고(`hit == null` 과 동형
  *    skip) [HandwritingViewModel.clearEraserCursor] 로 커서만 숨긴다(직전 위치 잔상 대신 즉시
  *    숨김 — owner page-local 절대 EMU 계약 준수, 다른 page 의 page-local 좌표를 이 owner 의
@@ -1847,7 +1848,7 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
  *    stroke 자체가 Document 에 추가되지 않음 (라인 지우개 의미 정합).
  * 4. **시스템 터치 취소 프레임**([isSystemPointerCancel]) — [HandwritingViewModel.cancelLiveStroke] 후
  *    gesture 종료. 커서는 ERASER 분기를 감싼 `finally` 의 [HandwritingViewModel.clearEraserCursor] 가
- *    내리고, 이미 지운 획은 프레임마다 확정된 별개 명령이라 되살리지 않는다.
+ *    내린다. 쌓아 둔 지우기는 버리고, 창이 닫힌 뒤 이미 지운 획은 프레임마다 확정된 별개 명령이라 되살리지 않는다.
  *
  * **반경 산출**: [EraserSize.radiusEmu]`(penConfig.baseWidth, 필압?)` — 지우개 크기 값(pt)에서 반경을 내는
  * 산식은 [EraserSize] 하나다. 필압 반영([PenConfig.eraserPressureEnabled])이 꺼져 있으면 필압을 넘기지 않아
@@ -1963,8 +1964,8 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
     //   per-frame eraseStrokeElementsAt + updateEraserCursor/clearEraserCursor 결선
     //
     // ERASER path 는 startLiveStroke / continueLiveStroke / endLiveStroke / AddOverlay
-    // dispatch 0 (mutation 0 정합) — 같은 owner band 프레임마다 eraseStrokeElementsAt +
-    // updateEraserCursor 쌍 / 이탈 프레임·up·2-finger 는 clearEraserCursor 만 수행(이탈 프레임은
+    // dispatch 0 (mutation 0 정합) — 같은 owner band 프레임마다 eraseStrokeElementsAt(손가락 지우개의 시작 창 동안은
+    // 쌓았다가 재생) + updateEraserCursor 쌍 / 이탈 프레임·up·2-finger 는 clearEraserCursor 만 수행(이탈 프레임은
     // 지우기도 건너뛴다). liveStroke state 는 `null` 보존(진행 중 stroke 없음), eraserCursor
     // state 는 시각 피드백을 위해 갱신된다.
     // ============================================================================
@@ -2020,7 +2021,7 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
     // 손 뗌 · 시스템 터치 취소 · 두 번째 손가락 핸드오프 어느 것으로도 끝나지 않고 루프를 벗어나면(입력 코루틴 취소 —
     //   pointerInput key 변경 · composition 이탈) 그리던 획을 거둔다.
     var settled = false
-    val startWindow = DrawingStartWindow(firstDown, touchSlop, applies = firstDown.type == PointerType.Touch)
+    val startWindow = DrawingStartWindow(firstDown, touchSlop)
     try {
         while (true) {
             val event = awaitPointerEvent(PointerEventPass.Main)
@@ -2142,21 +2143,25 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
  *    결함을 소거한다.
  * 2. **반경 산출** — 지역 함수 `radiusFor(pressure)` = [EraserSize.radiusEmu]`(penConfig.baseWidth,
  *    필압 반영이 켜져 있으면 pressure, 아니면 null)`. 프레임마다 한 번 부르고 그 값을 지우기·커서 둘 다에 넘긴다.
- * 3. **first frame eraseStrokeElementsAt + updateEraserCursor** — firstHit 의 page-local EMU
- *    좌표 + `radiusFor(firstDown.pressure)` 로 [HandwritingViewModel.eraseStrokeElementsAt] 호출 직후, **같은
- *    인자**로 [HandwritingViewModel.updateEraserCursor] 호출(targetPageId 는 firstHit.pageId
- *    와 항상 같으므로 첫 프레임은 이탈 판정이 없다).
+ * 3. **first frame 지우기 + updateEraserCursor** — firstHit 의 page-local EMU 좌표 + `radiusFor(firstDown.pressure)` 를
+ *    같은 입력 프레임의 인자로 지우기와 커서에 넘긴다(targetPageId 는 firstHit.pageId 와 항상 같으므로 첫 프레임은 이탈
+ *    판정이 없다). **손가락 지우개의 지연** — 추적 포인터가 손가락이면(시작 창 적용 — [DrawingStartWindow.applies]) 시작
+ *    창이 열려 있는 동안 (중심 · 반경)을 입력 순서대로 쌓기만 하고 커서는 갱신한다. 창이 닫히는 첫 프레임(이 프레임의
+ *    hit 와 무관) · 창이 열린 채 손 뗌에서 쌓인 순서대로 지운다(재생). 창 안 두 번째 손가락 · 시스템 터치 취소(재생보다
+ *    먼저 본다 — 취소 프레임에서 창이 닫혀도 버린다) · 입력 코루틴 취소에서는 버린다 — 두 손가락을 함께 대면 아무것도
+ *    지우지 않는다. 스타일러스 · 지우개 입력은 첫 프레임부터 즉시 지운다.
  * 4. **drag / up loop** — awaitPointerEvent(Main pass) 추적:
- *    - **두 번째 손가락**(세는 Touch 포인터 2개 이상 — 손가락으로 지우는 중이면 시작 창 안일 때만) →
- *      [DrawPathEnd.YieldToViewport] 로 진행 상태와 그 프레임을 돌려준다. 창이 닫혔으면 그 손가락을 무시하고 계속 지운다. 호출자의 엔진 펌프가 `StrokeCancel`([HandwritingViewModel.cancelLiveStroke] +
- *      [HandwritingViewModel.clearEraserCursor])을 실행하고 같은 gesture 를 viewport 조작으로 잇는다. 이미 지운 획은
- *      되살리지 않는다.
+ *    - **두 번째 손가락**(세는 Touch 포인터 2개 이상 — 손가락으로 지우는 중이면 시작 창 안일 때만) → 쌓아 둔 지우기를
+ *      버리고 [DrawPathEnd.YieldToViewport] 로 진행 상태와 그 프레임을 돌려준다. 창이 닫혔으면 그 손가락을 무시하고 계속
+ *      지운다. 호출자의 엔진 펌프가 `StrokeCancel`([HandwritingViewModel.cancelLiveStroke] +
+ *      [HandwritingViewModel.clearEraserCursor])을 실행하고 같은 gesture 를 viewport 조작으로 잇는다.
  *    - **시스템 터치 취소**([isSystemPointerCancel] — 손 뗌 판정보다 먼저 본다) →
- *      [HandwritingViewModel.cancelLiveStroke] + gesture 종료. 커서는 호출부([runStrokePath] ERASER 분기)의
- *      `finally` 가 내리고, 이미 지운 획은 프레임마다 확정된 별개 명령이라 되살리지 않는다.
- *    - **drag, hit.pageId == targetPageId** → 매 frame `radiusFor(change.pressure)` 를 한 번 계산해
- *      [HandwritingViewModel.eraseStrokeElementsAt] 호출 직후 **같은 인자**로
- *      [HandwritingViewModel.updateEraserCursor] 호출.
+ *      쌓아 둔 지우기를 버리고 [HandwritingViewModel.cancelLiveStroke] + gesture 종료. 커서는 호출부([runStrokePath]
+ *      ERASER 분기)의 `finally` 가 내리고, 창이 닫힌 뒤 이미 지운 획은 프레임마다 확정된 별개 명령이라 되살리지 않는다.
+ *    - **시작 창이 닫힌 첫 프레임** → 쌓아 둔 지우기를 입력 순서대로 재생(이 프레임의 hit 와 무관), 이후 즉시 지우기.
+ *    - **drag, hit.pageId == targetPageId** → 매 frame `radiusFor(change.pressure)` 를 한 번 계산해 같은 입력 프레임의
+ *      인자로 [HandwritingViewModel.eraseStrokeElementsAt](시작 창 동안은 쌓기)과 [HandwritingViewModel.updateEraserCursor]
+ *      호출.
  *    - **drag, hit.pageId != targetPageId** (owner band 이탈 프레임) → 지우기·커서 갱신을 모두
  *      건너뛴다(`hit == null` 과 동형 skip — 대상 page 고정 정책은 in-band 프레임에만 적용).
  *      시각 커서만 [HandwritingViewModel.clearEraserCursor] 로 즉시 숨긴다 — 다른 page 의
@@ -2165,8 +2170,8 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
  *      숨김을 택한다.
  *    - **hit == null** (영역 밖) 인 경우 frame skip(지우기·커서 모두 갱신 없음, 직전 상태 보존
  *      — viewport 밖으로 나갔다 다시 들어올 때 자연스러운 path 재개).
- *    - **up** → [HandwritingViewModel.cancelLiveStroke] + [HandwritingViewModel.clearEraserCursor]
- *      호출 + change.consume() + return.
+ *    - **up** → (창이 열린 채면 쌓아 둔 지우기 재생 뒤) [HandwritingViewModel.cancelLiveStroke] +
+ *      [HandwritingViewModel.clearEraserCursor] 호출 + change.consume() + return.
  *
  * @param firstDown 첫 down [androidx.compose.ui.input.pointer.PointerInputChange] (caller 가
  *   consume 처리).
@@ -2226,18 +2231,47 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
         EraserSize.radiusEmu(penConfig.baseWidth, pressure.takeIf { penConfig.eraserPressureEnabled })
     val firstRadiusEmu = radiusFor(firstDown.pressure)
 
-    // 3. first frame eraseStrokeElementsAt — firstHit 의 page-local EMU 좌표 사용.
-    // PointEMU.x/y (Long EMU) / EraserSize.radiusEmu (Long EMU 반환)
-    //   → eraseStrokeElementsAt(eraserCenterX: Long, eraserCenterY: Long, eraserRadius: Long)
-    //   직접 정합 — narrow conversion 0.
-    handwritingViewModel.eraseStrokeElementsAt(
-        pageId = targetPageId,
-        eraserCenterX = firstHit.point.x,
-        eraserCenterY = firstHit.point.y,
-        eraserRadius = firstRadiusEmu
-    )
-    // 시각 커서 각인 — eraseStrokeElementsAt 과 같은 인자(targetPageId/firstHit.point/
-    //   firstRadiusEmu) 로 호출해 시각=히트 동일 값 소비를 보장한다.
+    // 시작 창 — 손가락 지우개(창 적용)는 창이 열려 있는 동안 지우지 않고 (중심 · 반경)을 입력 순서대로 쌓는다. 창이 닫히는
+    //   첫 프레임 · 창이 열린 채 손 뗌에서 쌓인 순서대로 지우고(재생), 창 안 두 번째 손가락 · 시스템 터치 취소에서는 버린다.
+    //   입력 코루틴 취소에서는 지역 버퍼라 함께 사라진다(지우지 않음). 스타일러스 · 지우개 입력은 즉시 지운다.
+    val startWindow = DrawingStartWindow(firstDown, touchSlop)
+    var deferring = startWindow.applies
+    val deferred = mutableListOf<Pair<PointEMU, Long>>()
+
+    fun eraseAt(center: PointEMU, radiusEmu: Long) {
+        // PointEMU.x/y (Long EMU) / EraserSize.radiusEmu (Long EMU) → eraseStrokeElementsAt 직접 정합 — narrow conversion 0.
+        handwritingViewModel.eraseStrokeElementsAt(
+            pageId = targetPageId,
+            eraserCenterX = center.x,
+            eraserCenterY = center.y,
+            eraserRadius = radiusEmu
+        )
+    }
+
+    fun flushDeferred(reason: String) {
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "runEraserPath deferred flush n=${deferred.size} ($reason) ${startWindow.describe()}")
+        }
+        deferred.forEach { (center, radiusEmu) -> eraseAt(center, radiusEmu) }
+        deferred.clear()
+        deferring = false
+    }
+
+    fun discardDeferred(reason: String) {
+        if (deferring && BuildConfig.DEBUG) {
+            Log.d(TAG, "runEraserPath deferred discarded n=${deferred.size} ($reason)")
+        }
+        deferred.clear()
+        deferring = false
+    }
+
+    // 3. first frame — firstHit 의 page-local EMU 좌표. 손가락 지우개는 쌓고, 그 밖은 즉시 지운다. 시각 커서는 둘 다 같은
+    //   입력 프레임의 인자(targetPageId/firstHit.point/firstRadiusEmu)로 각인한다 — 시각=히트 동일 값 소비.
+    if (deferring) {
+        deferred += firstHit.point to firstRadiusEmu
+    } else {
+        eraseAt(firstHit.point, firstRadiusEmu)
+    }
     handwritingViewModel.updateEraserCursor(
         ownerPageId = targetPageId,
         center = firstHit.point,
@@ -2250,25 +2284,25 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
             "runEraserPath first frame: targetPageId=${targetPageId.raw}, " +
                 "pageLocalEMU=(${firstHit.point.x}, ${firstHit.point.y}), " +
                 "radiusEmu=$firstRadiusEmu, pressure=${firstDown.pressure}, " +
-                "pressureEnabled=${penConfig.eraserPressureEnabled}"
+                "pressureEnabled=${penConfig.eraserPressureEnabled}, deferred=$deferring"
         )
     }
 
-    // 4. drag / up loop — per-frame eraseStrokeElementsAt + up 시점 cancelLiveStroke.
-    val startWindow = DrawingStartWindow(firstDown, touchSlop, applies = firstDown.type == PointerType.Touch)
+    // 4. drag / up loop — per-frame 지우기(창 동안은 쌓기) + up 시점 cancelLiveStroke.
     while (true) {
         val event = awaitPointerEvent(PointerEventPass.Main)
         val windowOpen = startWindow.observe(event.trackedChange(firstDown.id))
         val pressedCount = event.countedTouchCount(firstDown.id)
 
-        // 두 번째 손가락(세는 Touch 포인터 2개 이상) → 시작 창 안이면 이 프레임을 엔진에 넘긴다(펜 경로와 같다). 엔진의
-        //   2-finger 승격이 낸 StrokeCancel 을 호출자의 펌프가 실행해 라이브 상태와 지우개 커서를 거두고, 같은 gesture 가
-        //   viewport 조작으로 이어진다. 이미 지운 획은 프레임마다 확정된 별개 명령이라 되살리지 않는다. 창이 닫혔으면 그
-        //   손가락을 무시하고 계속 지운다.
+        // 두 번째 손가락(세는 Touch 포인터 2개 이상) → 시작 창 안이면 쌓아 둔 지우기를 버리고 이 프레임을 엔진에 넘긴다(펜
+        //   경로와 같다) — 손가락 지우개는 아무것도 지우지 않았다. 엔진의 2-finger 승격이 낸 StrokeCancel 을 호출자의 펌프가
+        //   실행해 라이브 상태와 지우개 커서를 거두고, 같은 gesture 가 viewport 조작으로 이어진다. 창이 닫혔으면 그 손가락을
+        //   무시하고 계속 지운다(창이 닫힐 때 쌓인 것은 아래에서 재생된다).
         if (pressedCount >= 2 && !windowOpen) {
             startWindow.noteIgnored("runEraserPath")
         }
         if (pressedCount >= 2 && windowOpen) {
+            discardDeferred("yield")
             if (BuildConfig.DEBUG) {
                 Log.d(TAG, "runEraserPath yield: 2-finger detected mid-stroke ${startWindow.describe()}")
             }
@@ -2278,10 +2312,11 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
             )
         }
 
-        // 시스템 터치 취소 → 라이브 상태를 정리하고 gesture 종료. 지우개 커서는 이 경로를 감싼 호출부의
-        //   finally 가 내린다. 이미 지운 획은 프레임마다 확정된 별개 명령이라 되살리지 않는다(두 번째 손가락
-        //   처분과 같다).
+        // 시스템 터치 취소 → 쌓아 둔 지우기를 버리고(진행 조작 비확정) 라이브 상태를 정리한 뒤 gesture 종료. 재생보다 먼저
+        //   본다 — 취소 프레임에서 창이 닫혀도 버린다. 지우개 커서는 이 경로를 감싼 호출부의 finally 가 내린다. 창이 닫힌 뒤
+        //   이미 지운 획은 프레임마다 확정된 별개 명령이라 되살리지 않는다.
         if (event.isSystemPointerCancel()) {
+            discardDeferred("system cancel")
             handwritingViewModel.cancelLiveStroke()
             if (BuildConfig.DEBUG) {
                 Log.d(TAG, "runEraserPath cancelLiveStroke: system pointer cancel")
@@ -2289,10 +2324,19 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
             return DrawPathEnd.Finished
         }
 
+        // 시작 창이 닫힌 첫 프레임 — 쌓아 둔 지우기를 입력 순서대로 재생한다(이 프레임의 hit 와 무관). 이후는 즉시 지운다.
+        if (deferring && !windowOpen) {
+            flushDeferred("window closed")
+        }
+
         // 추적 포인터(첫 down) — 함께 눌린 다른 포인터(손바닥 등)의 위치가 섞이지 않는다.
         val change = event.trackedChange(firstDown.id)
 
         if (change.changedToUp()) {
+            // 창이 열린 채 손 뗌(짧은 문지르기 · 탭) — 쌓아 둔 지우기를 재생한다.
+            if (deferring) {
+                flushDeferred("up")
+            }
             // up — cancelLiveStroke (정합 — mutation 0) + clearEraserCursor. endLiveStroke /
             //   AddOverlay dispatch 0 — ERASER stroke 자체는 Document 에 추가 안 됨.
             handwritingViewModel.cancelLiveStroke()
@@ -2324,16 +2368,13 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
             if (hit != null) {
                 if (hit.pageId == targetPageId) {
                     val frameRadiusEmu = radiusFor(change.pressure)
-                    // 지운 지점과 owner band 가 같은 프레임 — PointEMU.x/y (Long EMU) /
-                    //   EraserSize.radiusEmu (Long EMU 반환) → eraseStrokeElementsAt(eraserCenterX: Long,
-                    //   eraserCenterY: Long, eraserRadius: Long) 직접 정합(narrow conversion 0),
-                    //   커서를 같은 인자로 갱신(시각=히트 동일 값 소비).
-                    handwritingViewModel.eraseStrokeElementsAt(
-                        pageId = targetPageId,
-                        eraserCenterX = hit.point.x,
-                        eraserCenterY = hit.point.y,
-                        eraserRadius = frameRadiusEmu
-                    )
+                    // 지운 지점과 owner band 가 같은 프레임 — 손가락 지우개의 시작 창 동안은 쌓고, 그 밖은 즉시 지운다.
+                    //   커서는 같은 입력 프레임의 인자로 갱신(시각=히트 동일 값 소비).
+                    if (deferring) {
+                        deferred += hit.point to frameRadiusEmu
+                    } else {
+                        eraseAt(hit.point, frameRadiusEmu)
+                    }
                     handwritingViewModel.updateEraserCursor(
                         ownerPageId = targetPageId,
                         center = hit.point,
@@ -2896,7 +2937,7 @@ private suspend fun AwaitPointerEventScope.runShapePath(
     // 손 뗌 · 시스템 터치 취소 · 두 번째 손가락 핸드오프 어느 것으로도 끝나지 않고 루프를 벗어나면(입력 코루틴 취소 —
     //   pointerInput key 변경 · composition 이탈) 그리던 도형을 거둔다(취소 — 도형 도구 무장 유지).
     var settled = false
-    val startWindow = DrawingStartWindow(firstDown, touchSlop, applies = firstDown.type == PointerType.Touch)
+    val startWindow = DrawingStartWindow(firstDown, touchSlop)
     try {
         while (true) {
             val event = awaitPointerEvent(PointerEventPass.Main)

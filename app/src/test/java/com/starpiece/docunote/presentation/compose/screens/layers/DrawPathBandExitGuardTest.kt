@@ -64,7 +64,8 @@ import org.robolectric.annotation.Config
  * - **문서 위 · 아래 밖**(G16-6 · 7 · 8) — owner 기준 사상은 첫 page 위 · 마지막 page 아래에서도 좌표를
  *   내므로 손글씨는 그 점을 누적하고 도형은 같은 축별 clamp 를 받는다(아래 → 아랫변, 위 → 윗변).
  *   지우개는 band 판정(page-local 역변환)을 쓰므로 문서 밖 프레임은 지우기 · 커서 갱신을 건너뛰고
- *   커서를 숨기지 않는다. 아래 leg 는 노드 안의 문서 아래 띠를, 위 leg 는 표시를 200 px 내린 transform
+ *   커서를 숨기지 않는다. 손가락 지우개는 시작 창 동안 지우기를 미뤘다가 창이 닫히는 첫 프레임(그 프레임이 문서 밖 ·
+ *   band 밖이어도)에 재생한다. 아래 leg 는 노드 안의 문서 아래 띠를, 위 leg 는 표시를 200 px 내린 transform
  *   으로 만든 노드 안의 문서 위 띠를 쓴다.
  *
  * # 주입 경로
@@ -569,8 +570,9 @@ class DrawPathBandExitGuardTest : BaseTest() {
     }
 
     /**
-     * G16-8 지우개(봉인) — 마지막 페이지에서 시작한 지우개가 문서 아래 띠로 나간 프레임에서는 지우기 · 커서
-     * 갱신을 하지 않고 커서도 숨기지 않는다(band 판정 무변경). 지우기는 시작 · 재진입 두 번뿐이다.
+     * G16-8 지우개(봉인) — 마지막 페이지에서 시작한 지우개가 문서 아래 띠로 나간 프레임에서는 그 점을 지우지 않고 커서
+     * 갱신도 숨김도 하지 않는다(band 판정 무변경). 지우기는 시작 점 · 재진입 점 두 번뿐이다 — 손가락 지우개는 시작 점을
+     * 시작 창 동안 미뤘다가 창이 닫히는 문서 밖 프레임에서 재생한다.
      */
     @Test
     fun `G16-8 eraser drag below the last page skips erasing and keeps the cursor`() {
@@ -601,10 +603,50 @@ class DrawPathBandExitGuardTest : BaseTest() {
         }
 
         verify(exactly = 2) { hwVm.eraseStrokeElementsAt(ownerPage, any(), any(), any()) }
-        // 시작(down) · 재진입 두 번만 지우고 커서를 갱신한다 — 그 사이(문서 밖 프레임)에 커서를 숨기지 않는다.
-        //   숨김은 up 뒤에만 온다.
+        // 시작 점(800 px — page1 윗변 7,560,000 EMU 기준 2,600,000) · 재진입 점(1000 px — 5,140,000) 두 점만 지운다.
+        verify(exactly = 1) { hwVm.eraseStrokeElementsAt(ownerPage, any(), match { it in 2_599_999L..2_600_001L }, any()) }
+        verify(exactly = 1) { hwVm.eraseStrokeElementsAt(ownerPage, any(), match { it in 5_139_999L..5_140_001L }, any()) }
+        // 첫 프레임은 커서만(시작 창 동안 지우기 미룸) → 문서 밖 프레임에서 창이 닫혀 시작 점 재생 → 재진입 지우기 · 커서.
+        //   그 사이(문서 밖 프레임)에 커서를 숨기지 않는다 — 숨김은 up 뒤에만 온다.
         assertThat(events.takeWhile { it != "clear" })
-            .containsExactly("erase", "cursor", "erase", "cursor").inOrder()
+            .containsExactly("cursor", "erase", "erase", "cursor").inOrder()
+    }
+
+    /**
+     * G16-9 지우개 — 손가락 지우개의 시작 창이 owner band 밖 프레임에서 닫혀도 그 프레임에 미룬 지우기를 재생한다(다음
+     * band 안 프레임 · 손 뗌까지 미루지 않는다).
+     */
+    @Test
+    fun `G16-9 finger eraser replays deferred erasing on the band-exit frame that closes the start window`() {
+        val document = twoA5PageDoc()
+        val ownerPage = document.pages[0].id
+
+        val hwVm = mockk<HandwritingViewModel>(relaxed = true)
+        val editorVm = mockk<EditorViewModel>(relaxed = true)
+
+        val events = mutableListOf<String>()
+        every { hwVm.eraseStrokeElementsAt(any(), any(), any(), any()) } answers { events += "erase"; Unit }
+        every { hwVm.updateEraserCursor(any(), any(), any()) } answers { events += "cursor"; Unit }
+        every { hwVm.clearEraserCursor() } answers { events += "clear"; Unit }
+
+        hostAndDrag(
+            document = document,
+            inputMode = InputMode.ShapeDrawing,
+            penConfig = PenConfig(penType = PenType.ERASER),
+            shapeViewModel = null,
+            handwritingViewModel = hwVm,
+            editorViewModel = editorVm
+        ) {
+            down(Offset(downX, downY))
+            moveTo(Offset(downX, exitY))
+            up()
+        }
+
+        // 시작 점(300 px — page0 3,810,000 EMU) 하나만 지운다. page1 band 의 점은 지우지 않는다.
+        verify(exactly = 1) { hwVm.eraseStrokeElementsAt(any(), any(), any(), any()) }
+        verify(exactly = 1) { hwVm.eraseStrokeElementsAt(ownerPage, any(), 3_810_000L, any()) }
+        // 첫 프레임 커서 → band 밖 프레임에서 창이 닫혀 재생 → 같은 프레임의 band 이탈 숨김.
+        assertThat(events.takeWhile { it != "clear" }).containsExactly("cursor", "erase").inOrder()
     }
 
     // ============================================================

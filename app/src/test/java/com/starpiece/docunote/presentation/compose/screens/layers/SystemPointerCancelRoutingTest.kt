@@ -89,7 +89,9 @@ import com.starpiece.docunote.testImageMedia
  *    누름 취소: 선택 유지. 대조: 각각 떼면 기존 처분
  * 4. 손글씨 — 그리던 획을 버리고(확정 없음), 이어진 tap 이 새 획으로 시작한다 / 대조: 떼면 확정
  * 5. 도형 그리기 — 그리던 도형을 버리고, 이어진 tap 이 새 도형으로 시작한다 / 대조: 떼면 확정
- * 6. 지우개 — 커서를 거두고 라이브 상태를 정리한다(이미 지운 획은 되살리지 않는다)
+ * 6. 지우개 — 커서를 거두고 라이브 상태를 정리한다(이미 지운 획은 되살리지 않는다). 첫 down 점은 시작 창이 닫히는 첫 이동에서
+ *    재생된다. 시작 창 안(이동 ≤ slop)에서 취소되면 미룬 지우기를 버려 아무것도 지우지 않는다 — 취소 프레임에서 창이 시간으로
+ *    닫혀도 버린다(취소 판정이 재생보다 먼저)
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, qualifiers = "w1000dp-h1600dp")
@@ -355,7 +357,7 @@ class SystemPointerCancelRoutingTest : BaseTest() {
         hostDrawing(penConfig = PenConfig(penType = PenType.ERASER), handwritingViewModel = hw)
 
         touch { down(Offset(300f, 300f)); moveTo(Offset(300f, 350f)); moveTo(Offset(300f, 400f)) }
-        // 취소 전 — 지우기가 진행 중이다(첫 프레임 + 이동 두 번).
+        // 취소 전 — 지우기가 진행 중이다(첫 이동에서 창이 닫히며 첫 down 점 재생 + 이동 두 번).
         verify(exactly = 3) { hw.eraseStrokeElementsAt(pageId, any(), any(), any()) }
         verify(exactly = 0) { hw.clearEraserCursor() }
 
@@ -365,6 +367,37 @@ class SystemPointerCancelRoutingTest : BaseTest() {
         verify(exactly = 1) { hw.cancelLiveStroke() }
         // 이미 지운 획은 되살리지 않는다 — 취소 뒤 지우기 호출이 늘지도 않는다.
         verify(exactly = 3) { hw.eraseStrokeElementsAt(pageId, any(), any(), any()) }
+    }
+
+    @Test
+    fun `지우개로 시작 창 안에서 문지르다 시스템 취소 - 미룬 지우기를 버려 아무것도 지우지 않는다`() {
+        val hw = mockk<HandwritingViewModel>(relaxed = true)
+        hostDrawing(penConfig = PenConfig(penType = PenType.ERASER), handwritingViewModel = hw)
+
+        touch { down(Offset(300f, 300f)); moveTo(Offset(300f, 302f)) }
+        // 지우개 경로에 닿았고(커서), 시작 창 안이라 아직 지우지 않았다.
+        verify(atLeast = 1) { hw.updateEraserCursor(any(), any(), any()) }
+        verify(exactly = 0) { hw.eraseStrokeElementsAt(any(), any(), any(), any()) }
+
+        touch { cancel() }
+
+        verify(exactly = 0) { hw.eraseStrokeElementsAt(any(), any(), any(), any()) }
+        verify(exactly = 1) { hw.clearEraserCursor() }
+        verify(exactly = 1) { hw.cancelLiveStroke() }
+    }
+
+    @Test
+    fun `지우개로 문지르다 시작 창이 닫히는 프레임에 시스템 취소 - 재생하지 않고 버린다`() {
+        val hw = mockk<HandwritingViewModel>(relaxed = true)
+        hostDrawing(penConfig = PenConfig(penType = PenType.ERASER), handwritingViewModel = hw)
+
+        // 취소 프레임은 경과 150 ms 라 시간으로 창이 닫히는 프레임이다 — 취소 판정이 재생보다 먼저라 버린다.
+        touch { down(Offset(300f, 300f)); moveTo(Offset(300f, 302f)); advanceEventTime(150L); cancel() }
+
+        verify(atLeast = 1) { hw.updateEraserCursor(any(), any(), any()) }
+        verify(exactly = 0) { hw.eraseStrokeElementsAt(any(), any(), any(), any()) }
+        verify(exactly = 1) { hw.clearEraserCursor() }
+        verify(exactly = 1) { hw.cancelLiveStroke() }
     }
 
     // ========================================================================

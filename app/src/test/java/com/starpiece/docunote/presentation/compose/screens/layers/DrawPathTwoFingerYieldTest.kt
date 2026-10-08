@@ -32,6 +32,7 @@ import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
 import io.mockk.every
@@ -67,7 +68,7 @@ import org.robolectric.annotation.Config
  * |---|---|
  * | 텍스트 모드 (대조) | 누적 배율 3.0612245 |
  * | 손가락-펜 | 누적 배율 3.0612245, 진행 획 취소 1 · 확정 0 |
- * | 손가락-펜 + 지우개 도구 | 변형 콜백, 라이브 상태 · 지우개 커서 정리 |
+ * | 손가락-펜 + 지우개 도구 | 변형 콜백, 라이브 상태 · 지우개 커서 정리, 지우기 0(시작 창 동안 미룬 지우기를 버림) |
  * | 도형 도구 | 변형 콜백, 진행 도형 취소 1 · 확정 0 |
  * | 손가락-펜 / 도형 도구 · 이동 없이 연달아 닿은 두 손가락 | 변형 콜백, 그리기 확정 0 |
  *
@@ -82,6 +83,14 @@ import org.robolectric.annotation.Config
  * | 손가락-펜 · 20 px 나갔다 제자리로 온 뒤 두 번째 손가락 | 창 시간 안 · 거리 0, 그러나 한 번 slop 을 넘음 | 획 취소 0 · 확정 1, 변형 0 (창은 다시 열리지 않는다) |
  * | 도형 도구 · 100 px 그린 뒤 두 번째 손가락 | 같은 입력 | 도형 취소 0 · 확정 1, 변형 0 |
  * | 손가락-펜 지우개 · 100 px 문지른 뒤 두 번째 손가락 | 같은 입력 | 합류 뒤 점에서 지우기, 변형 0 |
+ *
+ * 손가락 지우개의 지우기 지연 — 시작 창 동안 지우기를 쌓았다가 창이 닫히는 첫 프레임 · 창이 열린 채 손 뗌에서 입력 순서대로 지운다.
+ * 커서(C) · 지우기(E) · 숨김(clear) 호출을 한 목록에 y 인자와 함께 기록해 순서로 잰다.
+ *
+ * | 테스트 | 입력 | 기대(첫 clear 앞) |
+ * |---|---|---|
+ * | 창 안 탭 | down (250,300) → up | [C:3,810,000, E:3,810,000] — 손 뗌에서 재생 |
+ * | 창이 이동으로 닫힘 | down (250,300) → (250,302) → (250,400) → up | [C:3,810,000, C:3,835,400, E:3,810,000, E:3,835,400, E:5,080,000, C:5,080,000] |
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, qualifiers = "w1000dp-h1600dp")
@@ -133,6 +142,47 @@ class DrawPathTwoFingerYieldTest : BaseTest() {
         verify(atLeast = 1) { hw.clearEraserCursor() }
         verify(atLeast = 1) { hw.cancelLiveStroke() }
         verify(exactly = 0) { hw.startLiveStroke(any(), any()) }
+        // 지우개 경로에 닿았고(커서), 시작 창 안 두 번째 손가락이라 미룬 지우기를 버려 아무것도 지우지 않는다.
+        verify(atLeast = 1) { hw.updateEraserCursor(any(), any(), any()) }
+        verify(exactly = 0) { hw.eraseStrokeElementsAt(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `손가락-펜 지우개로 시작 창 안에서 톡 치면 손을 뗄 때 그 자리를 지운다`() {
+        val hw = mockk<HandwritingViewModel>(relaxed = true)
+        val events = recordEraser(hw)
+        host(InputMode.TextInput, fingerAsPen = true, hw = hw, penConfig = PenConfig(penType = PenType.ERASER, baseWidth = 10f))
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput {
+            down(0, Offset(250f, 300f))
+            up(0)
+        }
+        composeTestRule.waitForIdle()
+
+        verify(exactly = 1) { hw.eraseStrokeElementsAt(any(), 3_175_000L, 3_810_000L, any()) }
+        verify(exactly = 1) { hw.eraseStrokeElementsAt(any(), any(), any(), any()) }
+        assertThat(events.takeWhile { it != "clear" }).containsExactly("C:3810000", "E:3810000").inOrder()
+    }
+
+    @Test
+    fun `손가락-펜 지우개는 시작 창이 닫히는 첫 프레임에 미룬 지우기를 입력 순서대로 재생한다`() {
+        val hw = mockk<HandwritingViewModel>(relaxed = true)
+        val events = recordEraser(hw)
+        host(InputMode.TextInput, fingerAsPen = true, hw = hw, penConfig = PenConfig(penType = PenType.ERASER, baseWidth = 10f))
+        assertWithMessage("전제 — 2 px 이동은 slop 안 · 100 px 이동은 slop 밖이어야 한다").that(touchSlop).isGreaterThan(2f)
+        assertThat(touchSlop).isLessThan(100f)
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput {
+            down(0, Offset(250f, 300f))
+            moveTo(0, Offset(250f, 302f))
+            moveTo(0, Offset(250f, 400f))
+            up(0)
+        }
+        composeTestRule.waitForIdle()
+
+        assertThat(events.takeWhile { it != "clear" }).containsExactly(
+            "C:3810000", "C:3835400", "E:3810000", "E:3835400", "E:5080000", "C:5080000"
+        ).inOrder()
     }
 
     @Test
@@ -267,6 +317,15 @@ class DrawPathTwoFingerYieldTest : BaseTest() {
     // ========================================================================
     // helpers
     // ========================================================================
+
+    /** 지우기(E) · 커서(C) · 숨김(clear) 호출을 y 인자(EMU)와 함께 한 목록에 기록한다. */
+    private fun recordEraser(hw: HandwritingViewModel): MutableList<String> {
+        val events = mutableListOf<String>()
+        every { hw.eraseStrokeElementsAt(any(), any(), any(), any()) } answers { events += "E:${thirdArg<Long>()}"; Unit }
+        every { hw.updateEraserCursor(any(), any(), any()) } answers { events += "C:${secondArg<PointEMU>().y}"; Unit }
+        every { hw.clearEraserCursor() } answers { events += "clear"; Unit }
+        return events
+    }
 
     /** 첫 손가락으로 100 px 그린 뒤(slop 초과 — 창 닫힘) 두 번째 손가락을 대고, 첫 손가락을 (250, 500) 까지 더 끈다. */
     private fun afterWindowByMove() {
