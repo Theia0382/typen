@@ -539,6 +539,8 @@ Koin 이 주입하는 것은 위 2개 의존성뿐입니다 — `ShapeViewModel`
 
 전이: `startDrawing()` 이 IDLE → DRAWING, `commitShape()` / `cancelDrawing()` 이 DRAWING → IDLE.
 
+**완결 횟수 — `completedDrawings`**: 도형 그리기 **완결**(손을 떼어 그리기를 마침 — 확정 성공 · 너무 작음 폐기 · 확정 실패 복귀)마다 1 늘고, 취소(`cancelDrawing()` — 두 번째 손가락으로 viewport 조작에 양보 · 시스템 터치 취소 · 입력 코루틴 취소)는 늘리지 않는다. 도형 도구의 1회성 무장은 이 증가로만 풀린다([ADR-0210](/Decisions/ADR-0210-도형도구1회성무장의그리기완결소비와취소유지) — 해제 판정 [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §11.1 · 결선 [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §12.4). `ShapeDrawingMode` 의 DRAWING → IDLE 전이는 완결과 취소 모두에서 일어나 둘을 가르지 못하므로 해제 계기가 아니다.
+
 **조작 상태 — `ElementTransformMode`** (`ElementTransformController` 소유, `shapeMode: StateFlow<ElementTransformMode>` 로 forward — §4.3):
 
 | 값 | 설명 |
@@ -558,6 +560,7 @@ Koin 이 주입하는 것은 위 2개 의존성뿐입니다 — `ShapeViewModel`
 | StateFlow | 타입 | 초기값 | 소유 | 설명 |
 |-----------|------|--------|------|------|
 | `drawingMode` | `ShapeDrawingMode` | `IDLE` | VM-local | 도형 *생성* 상태 (§4.2) |
+| `completedDrawings` | `Long` | `0` | VM-local | 도형 그리기 완결 횟수 — 완결에서만 증가, 취소는 불변 (§4.2) |
 | `selectedShapeType` | `ShapeType` | `RECTANGLE` | VM-local | 선택된 도형 타입 (그리기용) |
 | `currentStyle` | `ShapeStyle` | `ShapeStyle.DEFAULT` | VM-local | 현재 적용 스타일 |
 | `liveShapeState` | `LiveShapeState?` | `null` | VM-local | 실시간 프리뷰 상태 |
@@ -594,9 +597,10 @@ data class LiveShapeState(
    - 최소 크기 검증 (`start.distanceTo(end) < MIN_SHAPE_SIZE_EMU` → 91440 EMU, 약 1mm)
    - `shapeEngine.buildShape()` 호출 — 만든 도형의 잉크 경계가 owner 페이지 밖이면(시작점이 벽에서 돌출량 거리 안에서 시작) 페이지 안으로 평행 이동한다(`translatedIntoPage`, 이미 안이면 같은 인스턴스). 페이지 폭 전체에 걸친 두꺼운 도형은 잉크가 페이지보다 커 덮기 규칙이 적용되어 한쪽 선 바깥이 잘릴 수 있다
    - `editorViewModel.dispatch(EditorCommand.AddOverlay(EditorCommand.AddOverlay.Target.Page(live.ownerPageId), element))` 실행 — dispatch target 은 `LiveShapeState.ownerPageId`(그리기 시작 시점 각인값) 하나만 소비한다(호출자가 산출 책임을 지는 공급형, editor Spec §5.2)
-   - mode = IDLE, liveShapeState = null
+   - mode = IDLE, liveShapeState = null, 완결 횟수 +1
+   - 너무 작음 폐기 · 확정 중 예외 복귀도 liveShapeState = null · mode = IDLE · 완결 횟수 +1 — 손을 떼어 그리기를 마친 것이다
 
-**cancelDrawing()**: liveShapeState = null, mode = IDLE (예외 발생 시 안전 복귀).
+**cancelDrawing()**: liveShapeState = null, mode = IDLE, 완결 횟수 불변 — 그리지 않은 것이라 도형 도구 무장을 소비하지 않는다. 두 번째 손가락([Gesture Spec](/Specs/gesture/docunote-gesture-spec) §9.2 — 제스처 엔진이 낸 도형 취소를 입력 어댑터가 실행) · 시스템 터치 취소 · 입력 코루틴 취소에서 불린다.
 
 ### 4.5 도형 선택/편집 [목표 설계]
 
@@ -922,6 +926,8 @@ class EditorDependencies(
 | [ADR-0200](/Decisions/ADR-0200-페이지배열축의선택과영속과전환) | 페이지 배열 축(상하 · 좌우)의 선택 · 영속 · 전환 | §4.3 `shapeEphemeralOwnerPageId` 의 포인터 band 가 주축 기준이고 §4.4 `updateDrawing` 의 문서 밖이 문서 주축 범위 밖인 근거 — 좌우 배열은 상하 배열의 거울이다. 도형 모델 · 렌더 · 축별 clamp 산식은 축과 무관하다 |
 
 그리기 drag 의 owner 기준 clamp 와 시작 정의역은 ADR-0127 이, 선택 chrome 의 화면 dp 규격은 ADR-0128 이, 도형의 겹침 층 배정과 층 안 순서 조정은 ADR-0132 가, 첫 선택 hit 의 합성 역순과 후보 한정은 ADR-0133 이, 변환 꼭짓점 산식의 단일 소유와 되돌림 강조의 도형 renderer 재사용은 ADR-0139 가, `render` 의 선 폭 여유 입력은 ADR-0141 이, 조작 중 표시의 owner 페이지 원점 2 차원 주입과 재귀속의 원점 차(가로 · 세로) 누적은 ADR-0145 가, 도형의 페이지 경계(이동 · 놓는 순간 평행 이동 · 포인터 기준 페이지 전환)는 ADR-0162 가, 리사이즈 핸들의 벽 따라 미끄러짐은 ADR-0169 가, 다각형 리사이즈의 거울상 뒤집힘은 ADR-0170 이, 판정 입력의 잉크 경계 · 돌출량 산식 · 그리기와 스타일 변경 커밋의 잉크 집행은 ADR-0168 이, 용지 변경의 밀어 넣기와 `translated` 는 ADR-0163 이 규정한다. 문서 밖 그리기 끝점의 축별 clamp 는 ADR-0172 가, 포인터 band 와 문서 밖이 페이지 배열 축의 주축 기준이라는 점은 ADR-0200 이 규정한다. 그 밖에 Shape 모듈을 직접 규정하는 ADR 은 없다.
+| [ADR-0208](/Decisions/ADR-0208-그리기경로와조기종결뒤남은포인터의엔진승격양보) | 그리기 경로와 조기 종결 뒤 남은 포인터의 엔진 승격 양보 | §4.4 `cancelDrawing` 의 두 번째 손가락 계기 — 제스처 엔진이 낸 도형 취소, 같은 gesture 가 viewport 조작으로 이어진다 |
+| [ADR-0210](/Decisions/ADR-0210-도형도구1회성무장의그리기완결소비와취소유지) | 도형 도구 1회성 무장의 그리기 완결 소비와 취소 유지 | §4.2 완결 횟수 `completedDrawings` · §4.3 StateFlow · §4.4 완결 / 취소의 구별 |
 
 ---
 

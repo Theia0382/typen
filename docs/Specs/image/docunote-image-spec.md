@@ -1094,7 +1094,7 @@ graph LR
 - **대상 페이지 = 떼는 순간 고스트가 놓인 페이지**다. 고스트의 페이지는 포인터가 놓인 주축 band(페이지가 이어지는 축의 위치로 고른 페이지 — 주축 · 교차축은 [Overview](/Overview) §5.6)로 정하므로 끌면서 다른 페이지로 옮길 수 있고, 작은 페이지 옆 교차축 회색으로 끌어도 그 줄의 페이지다. 끌다가 문서 주축 범위 밖으로 나가면 가까운 끝 페이지(주축 시작 앞 → 첫 페이지, 끝 뒤 → 마지막 페이지 — 상하 배열이면 첫 페이지 위 · 마지막 페이지 아래)로 이어지고 벗어난 축만 페이지 변에 붙는다([ADR-0172](/Decisions/ADR-0172-문서위아래밖포인터의연속좌표와선택핸들도달성) — element 조작과 같은 규칙). 대상은 `AddOverlay.Target.Page` 로 넘어간다([Editor Spec](/Specs/editor/docunote-editor-spec) §5.2).
 - **페이지 밖 누르기는 무시**한다 — 문서 밖이나 페이지 옆 교차축 회색에서 누른 gesture 는 고스트를 만들지 않으며, 안으로 끌어 들어와도 그 gesture 는 배치하지 않는다(떼고 다시 누른다). 배치 모드는 유지된다.
 - **확정은 떼는 순간의 현재 문서로 다시 구한다** — 대상 페이지가 그사이 사라졌으면 확정하지 않고 모드를 유지한다. 확정은 `AddOverlay` 한 번(Undo 1 단위)이고, 삽입 직후 새 이미지를 선택한다.
-- 포인터 종류(손가락 · 스타일러스 · 마우스)와 손글씨 도구 선택 여부에 관계없이 누른 곳에 배치한다. 배치 모드 중에도 두 손가락으로 pan · zoom 할 수 있다 — 끄는 중 두 번째 손가락이 닿으면 고스트만 거두고 viewport 변형으로 넘어간다(배치 모드 유지 — [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §9).
+- 포인터 종류(손가락 · 스타일러스 · 지우개 끝 · 마우스)와 손글씨 도구 선택 여부에 관계없이 누른 곳에 배치한다. 배치 모드 중에도 두 손가락으로 pan · zoom 할 수 있다 — 끄는 중 두 번째 손가락이 닿으면 고스트만 거두고 viewport 변형으로 넘어간다(배치 모드 유지 — [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §9). 두 손가락은 눌린 손가락 수로 센다 — 스타일러스 · 마우스로 끄는 중 손가락 하나가 닿으면 끌기가 이어지고, 손가락 둘이면 viewport 로 넘어간다([ADR-0207](/Decisions/ADR-0207-다중포인터판정의Touch포인터수기준)).
 - **끄는 중 시스템 터치 취소**(HOME · 최근 앱 · 시스템 제스처 · 손바닥 거부 등)는 확정이 아니다 — 고스트만 거두고 배치 모드는 유지되며, 다시 누르면 배치한다([ADR-0174](/Decisions/ADR-0174-시스템터치취소의진행조작비확정과소비표지단일판별) · [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §4.3). 떼어야 확정이다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:commitPlacement` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:resolvePlacementStart` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:resolvePlacementMove`
@@ -1126,6 +1126,7 @@ graph LR
 - 레이어 배치(z 순서 · 마운트 조건 · 결선)의 정본은 [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §14 다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/components/ModeHintBanner.kt:ModeHintBanner` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImagePlacementGhostLayer.kt:drawPlacementGhost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImagePlacementDimLayer.kt:placementDimHoles`
+| [ADR-0207](/Decisions/ADR-0207-다중포인터판정의Touch포인터수기준) | 다중 포인터 판정의 Touch 포인터 수 기준 | §12 배치 끌기 중 두 번째 손가락 — 손가락 수로 센다(스타일러스 · 마우스 끌기 중 손가락 하나는 끌기 유지) |
 
 ---
 
