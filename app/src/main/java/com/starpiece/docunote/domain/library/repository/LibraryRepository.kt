@@ -116,7 +116,7 @@ interface LibraryRepository {
      * 2. 항목의 `sourceUri` 로
      *    [com.starpiece.docunote.domain.document.repository.DocumentRepository.saveDocument] 위임
      *    ([com.starpiece.docunote.domain.document.validator] 검증 + atomic write 내부 봉인 — SHA-256/atomic 보존)
-     * 3. 백그라운드 썸네일 재생성 + 인덱스 `thumbnailUri` / `fileSize` 갱신
+     * 3. 백그라운드 썸네일 재생성 + 인덱스 `thumbnailUpdatedAt` / `fileSize` 갱신
      *
      * 본문 write (await) 가 백그라운드 썸네일/인덱스 갱신보다 선행 완료되므로, 썸네일 생성
      * 성공/실패와 무관하게 본문은 디스크에 영속화된다.
@@ -291,12 +291,10 @@ interface LibraryRepository {
      * 있으면 그 완료를 기다린 뒤 판정한다 (단일-flight — 동일 항목에 대한 중복 렌더를 만들지
      * 않는다).
      *
-     * # 경로 규약 ([LibraryItem.thumbnailUri] 와 다름 — 의도적)
+     * # 경로 규약
      *
-     * 본 반환값은 **절대 경로**다. 인덱스 필드 [LibraryItem.thumbnailUri] 는 `cacheDir/library/`
-     * 기준 **상대 경로** 정책이며, 두 규약은 소비 방식이 다르다 — 인덱스는 캐시 루트 이동에
-     * 견디기 위해 상대 경로를 쓰고, 본 API 는 호출자가 곧바로 `BitmapFactory.decodeFile` 에
-     * 넘기는 1회성 소비라 절대 경로를 쓴다. 호출자는 반환된 경로를 저장하지 않는다.
+     * 본 반환값은 **절대 경로**다 — 호출자가 곧바로 `BitmapFactory.decodeFile` 에 넘기는 1회성
+     * 소비다. 썸네일 경로는 항목 필드로 영속하지 않으며, 호출자도 반환된 경로를 저장하지 않는다.
      *
      * # stream 이 아니라 경로를 반환하는 근거
      *

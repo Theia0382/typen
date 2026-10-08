@@ -16,7 +16,8 @@ import kotlinx.serialization.Serializable
  *
  * # `@Serializable`
  *
- * `library_index.json` 직렬화에 사용된다.
+ * `library_index.json` 직렬화에 사용된다. 구 인덱스에 남아 있는 폐기 필드 키(썸네일 상대 경로 ·
+ * 미리보기 텍스트)는 인덱스 JSON 이 미지 키를 무시하므로 그대로 읽힌다.
  *
  * @property id UUID 영속 식별자 (NavGraph route 키, 사용자 이름 변경/SAF URI 변경에 영향 없음)
  * @property displayName 사용자 표시 이름
@@ -24,13 +25,6 @@ import kotlinx.serialization.Serializable
  * @property createdAt 생성 시각 (epochMillis, [System.currentTimeMillis] 기반)
  * @property modifiedAt 마지막 수정 시각 (epochMillis, createDocument/rename/importFromStream
  *   시 갱신 — saveDocument 경로는 보존한다. 참고: Library Spec §3.1)
- * @property thumbnailUri 썸네일 **상대 경로** (예: `thumbnails/{id}.webp`). `cacheDir/library/` 기준.
- *   `null` 은 "썸네일 미생성/실패" 의미. 이 필드는 쓰기 전용이다 — Library UI 는 이 값을 읽지
- *   않고, [id] 로 메모리 캐시를 조회한 뒤 없으면
- *   [com.starpiece.docunote.domain.library.repository.LibraryRepository.ensureThumbnail] 이
- *   돌려준 경로에서 디코드한다.
- * @property previewText 미리보기 텍스트. 앱 코드 어디에서도 값을 채우거나 읽지 않는 미사용
- *   필드다(인덱스 직렬화 스키마에만 남아 있다)
  * @property fileSize `.dnote` 파일의 바이트 단위 크기.
  *   `null` = 미측정 (구 인덱스 schemaVersion 1 호환 — `default = null` 로 forward-compat 보장).
  *   Library UI 카드의 메타 영역 표시용. 음수일 수 없습니다 (`require(fileSize >= 0L)`).
@@ -39,6 +33,9 @@ import kotlinx.serialization.Serializable
  *   `null` = 썸네일 미생성 (구 인덱스 호환 — `default = null` 로 forward-compat 보장, schemaVersion
  *   불변). [modifiedAt] 과 분리된 축이다 — 썸네일 갱신은 문서 편집이 아니므로 [modifiedAt] 정렬
  *   의미론에 영향을 주지 않으며, 카드 표시 계층이 이 필드 변화만으로 캐시 재조회를 트리거한다.
+ *   썸네일 파일 경로는 필드로 두지 않는다 — 카드는 [id] 로 메모리 캐시를 조회한 뒤 없으면
+ *   [com.starpiece.docunote.domain.library.repository.LibraryRepository.ensureThumbnail] 이 돌려준
+ *   경로에서 디코드한다.
  *
  * @see com.starpiece.docunote.domain.library.repository.LibraryRepository
  */
@@ -49,8 +46,6 @@ data class LibraryItem(
     val sourceUri: String,
     val createdAt: Long,
     val modifiedAt: Long,
-    val thumbnailUri: String? = null,
-    val previewText: String? = null,
     val fileSize: Long? = null,
     val thumbnailUpdatedAt: Long? = null,
 ) {

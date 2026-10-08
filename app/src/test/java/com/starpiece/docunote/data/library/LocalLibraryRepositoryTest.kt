@@ -416,8 +416,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(item.createdAt).isAtLeast(0L)
  assertThat(item.modifiedAt).isEqualTo(item.createdAt)
  // createDocument 반환 시점에는 썸네일 미생성 (async launch)
- assertThat(item.thumbnailUri).isNull()
- assertThat(item.previewText).isNull()
+ assertThat(item.thumbnailUpdatedAt).isNull()
 
  // 디스크 파일 존재
  assertThat(File(item.sourceUri).exists()).isTrue()
@@ -1214,9 +1213,9 @@ class LocalLibraryRepositoryTest : BaseTest() {
  // 썸네일 통합 검증 (T21~T25)
  // ================================================================
 
- /** T21: createDocument 후 백그라운드 썸네일 생성 → eventually thumbnailUri 갱신 */
+ /** T21: createDocument 후 백그라운드 썸네일 생성 → eventually thumbnailUpdatedAt 갱신 */
  @Test
- fun T21_createDocument_eventuallySetsThumbnailUri() = runTest(testDispatcher) {
+ fun T21_createDocument_eventuallySetsThumbnailUpdatedAt() = runTest(testDispatcher) {
  val item = repository.createDocument(displayName = "T21 썸네일")
 
  // 백그라운드 생성 Job 완료 대기 — polling 이 아니라 실완료 join.
@@ -1224,7 +1223,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  val updated = repository.get(item.id)
  assertThat(updated).isNotNull()
- assertThat(updated!!.thumbnailUri).isEqualTo("thumbnails/${item.id}.webp")
+ assertThat(updated!!.thumbnailUpdatedAt).isNotNull()
 
  // 디스크 썸네일 파일 존재 (cacheDir/library/thumbnails/{id}.webp)
  val context = ApplicationProvider.getApplicationContext<android.content.Context>()
@@ -1233,7 +1232,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  }
 
  /**
-  * T22: saveDocument → thumbnailUri 갱신 + 인덱스 영속화 (썸네일/인덱스 갱신 흐름 보존).
+  * T22: saveDocument → thumbnailUpdatedAt 갱신 + 인덱스 영속화 (썸네일/인덱스 갱신 흐름 보존).
   *
   * create → [LocalLibraryRepository.awaitThumbnailIdle] → save → 재차 idle 대기 →
   * 조회/인덱스 실내용 단언. `awaitThumbnailIdle` 이 join 하는 Job 완료는 `indexStore.save`
@@ -1249,16 +1248,17 @@ class LocalLibraryRepositoryTest : BaseTest() {
  repository.saveDocument(item.id, newDoc)
  repository.awaitThumbnailIdle()
 
- // saveDocument 가 2회차 생성을 실제로 트리거했는지 — 아래 thumbnailUri 단언은
+ // saveDocument 가 2회차 생성을 실제로 트리거했는지 — 아래 thumbnailUpdatedAt 단언은
  // createDocument 단계만으로도 성립하므로 이 횟수 단언이 판별력을 담당한다.
  assertThat(generatedThumbnailFiles).hasSize(2)
 
  val updated = repository.get(item.id)
- assertThat(updated!!.thumbnailUri).isEqualTo("thumbnails/${item.id}.webp")
+ val updatedAt = updated!!.thumbnailUpdatedAt
+ assertThat(updatedAt).isNotNull()
 
- // 인덱스 파일에도 thumbnailUri 영속화 (idempotent — 같은 경로)
+ // 인덱스 파일에도 썸네일 완료 시각 영속화
  val indexText = indexFilePath().readText(Charsets.UTF_8)
- assertThat(indexText).contains("thumbnails/${item.id}.webp")
+ assertThat(indexText).contains("\"thumbnailUpdatedAt\": $updatedAt")
  }
 
  /** T23: delete 시 썸네일 파일 + 메모리 캐시 정리 */
@@ -1283,9 +1283,9 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(thumbnailCache.get(item.id)).isNull()
  }
 
- /** T24: 생성 실패 시 thumbnailUri null 유지 (lazy fallback) */
+ /** T24: 생성 실패 시 thumbnailUpdatedAt null 유지 (lazy fallback) */
  @Test
- fun T24_generationFailure_keepsThumbnailUriNull() = runTest(testDispatcher) {
+ fun T24_generationFailure_keepsThumbnailUpdatedAtNull() = runTest(testDispatcher) {
  thumbnailGenerateResult = false // fake 가 false 반환
 
  val item = repository.createDocument(displayName = "T24 실패")
@@ -1294,7 +1294,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  val stored = repository.get(item.id)
  assertThat(stored).isNotNull()
- assertThat(stored!!.thumbnailUri).isNull() // 실패 시 null 유지
+ assertThat(stored!!.thumbnailUpdatedAt).isNull() // 실패 시 null 유지
  }
 
  /** T25: 생성 도중 delete race → orphan 썸네일 파일 정리 */
@@ -1409,7 +1409,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  /**
  * S5-2 (AC4-a / R5): 본문 write(`documentRepository.saveDocument`) 가
- * 썸네일 생성(`launchThumbnailGeneration` → fake generator)보다 **선행** 호출됨을 고정.
+ * 썸네일 생성(썸네일 생성 시작 → fake generator)보다 **선행** 호출됨을 고정.
  * 본문 영속화 선행 불변식 — 순서가 뒤집히면 RED.
  */
  @Test
@@ -1559,7 +1559,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  /**
  * S5-5 (AC3): `saveDocument` 의 본문 write 가 기존 썸네일 / 인덱스 갱신 흐름을 깨지 않음.
- * fire-and-forget `launchThumbnailGeneration` 완료를 실완료 join idle barrier 로 명시 대기.
+ * fire-and-forget 썸네일 생성 완료를 실완료 join idle barrier 로 명시 대기.
  */
  @Test
  fun S5_5_saveDocument_thumbnailAndIndexRegressionZero() = runTest(testDispatcher) {
@@ -1575,16 +1575,16 @@ class LocalLibraryRepositoryTest : BaseTest() {
  // saveDocument 가 재생성을 실제로 트리거했는지 (판별력 확보)
  assertThat(generatedThumbnailFiles).hasSize(genCountBefore + 1)
 
- // thumbnailUri 인덱스 갱신 보존
+ // 썸네일 완료 시각 인덱스 갱신 보존
  val updated = repository.get(item.id)
- assertThat(updated!!.thumbnailUri).isEqualTo("thumbnails/${item.id}.webp")
+ assertThat(updated!!.thumbnailUpdatedAt).isNotNull()
 
  // 인덱스 파일 fileSize 갱신 보존 (본문 write 후 재측정 > 0)
  assertThat(updated.fileSize).isNotNull()
  assertThat(updated.fileSize!!).isGreaterThan(0L)
 
  val indexText = indexFilePath().readText(Charsets.UTF_8)
- assertThat(indexText).contains("thumbnails/${item.id}.webp")
+ assertThat(indexText).contains("\"thumbnailUpdatedAt\": ${updated.thumbnailUpdatedAt}")
  }
 
  // ================================================================
@@ -1616,7 +1616,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  // 실 시간 경계를 확보한다 (runTest 가상 시계에서 delay 는 즉시 소진되므로 실 sleep).
  withContext(Dispatchers.IO) { Thread.sleep(20) }
 
- // 재생성 트리거 (saveDocument → launchThumbnailGeneration 2회차)
+ // 재생성 트리거 (saveDocument → 썸네일 생성 2회차)
  repository.saveDocument(item.id, Document.createEmpty())
  repository.awaitThumbnailIdle()
 
@@ -1721,7 +1721,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  /**
  * LLR-S3-1b (R4 — CHM 재진입 회귀 가드): 이미 취소된 [CoroutineScope] 에서
  * [LocalLibraryRepository.createDocument] 를 호출해도 (내부적으로
- * `launchThumbnailGeneration` 이 즉시 취소 완료 Job 을 반환) 예외 없이 정상 반환된다.
+ * 썸네일 생성 시작이 즉시 취소 완료 Job 을 반환) 예외 없이 정상 반환된다.
  *
  * 완료 핸들러를 `ConcurrentHashMap.compute` 매핑 함수 **안**에서 등록하면, 이미 취소된
  * scope 의 `launch` 가 즉시 완료 Job 을 반환할 때 핸들러가 그 자리에서 동기 실행되어
@@ -1908,7 +1908,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  pdfExporter = pdfExporter,
  )
 
- // createDocument 는 launchThumbnailGeneration 을 fire-and-forget 으로 launch 만 하고
+ // createDocument 는 썸네일 생성을 fire-and-forget 으로 launch 만 하고
  // 반환하므로, 이 시점에는 generate() 가 delay(50) 안에서 진행 중일 가능성이 높다 —
  // ensureThumbnail 이 그 진행 중 Job 에 합류해야 한다.
  val item = delayedRepo.createDocument(displayName = "LLR-ET-4 진행중 합류")
@@ -2010,6 +2010,63 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(finalFile.exists()).isTrue()
  assertThat(finalFile.readBytes()).isEqualTo(byteArrayOf(0x52, 0x49, 0x46, 0x46))
  assertThat(File(context.cacheDir, "library/thumbnails/${item.id}.webp.tmp").exists()).isFalse()
+ }
+
+ /**
+ * LLR-ET-7: 본문 로드가 실패한 항목은 그 실패를 기억해, 다음 확보 요청이 본문을 다시 로드하지 않고
+ * 바로 `null` 을 돌려준다 — Library 그리드가 화면 밖 카드를 버렸다 다시 합성할 때마다 손상 문서를
+ * 전체 로드하지 않게 한다.
+ *
+ * 생성 단계의 썸네일 생성은 성공해야 한다 — 생성 때 렌더가 실패하면 그 실패도 기억돼 첫 확보부터
+ * 로드를 하지 않으므로 "로드 1회" 오라클이 성립하지 않는다.
+ */
+ @Test
+ fun LLR_ET_7_ensureThumbnail_remembersLoadFailure_loadsOnce() = runTest(testDispatcher) {
+ val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+ val item = repository.createDocument(displayName = "LLR-ET-7 실패 기억")
+ repository.awaitThumbnailIdle()
+
+ val finalFile = File(context.cacheDir, "library/thumbnails/${item.id}.webp")
+ assertThat(finalFile.delete()).isTrue()
+ coEvery { documentRepository.loadDocument(any()) } throws
+ FileNotFoundException("simulated load failure for remembered-failure guard")
+
+ val first = repository.ensureThumbnail(item.id)
+ val second = repository.ensureThumbnail(item.id)
+
+ assertThat(first).isNull()
+ assertThat(second).isNull()
+ coVerify(exactly = 1) { documentRepository.loadDocument(any()) }
+ }
+
+ /**
+ * LLR-ET-8: 새 생성 요청(편집 저장)이 기억된 로드 실패를 버린다 — 저장 뒤 디스크 썸네일이 다시
+ * 사라지면 확보가 본문을 다시 로드해 만든다. 디스크 파일을 지워 빠른 경로를 막았으므로, 경로가
+ * 돌아오고 로드 횟수가 1 늘어난 것은 기억 해제를 관측한 것이다.
+ */
+ @Test
+ fun LLR_ET_8_saveDocument_clearsRememberedFailure() = runTest(testDispatcher) {
+ val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+ val item = repository.createDocument(displayName = "LLR-ET-8 기억 해제")
+ repository.awaitThumbnailIdle()
+
+ val finalFile = File(context.cacheDir, "library/thumbnails/${item.id}.webp")
+ assertThat(finalFile.delete()).isTrue()
+ coEvery { documentRepository.loadDocument(any()) } throws
+ FileNotFoundException("simulated load failure before save")
+ assertThat(repository.ensureThumbnail(item.id)).isNull()
+ coVerify(exactly = 1) { documentRepository.loadDocument(any()) }
+
+ coEvery { documentRepository.loadDocument(any()) } returns Document.createEmpty()
+ repository.saveDocument(item.id, Document.createEmpty())
+ repository.awaitThumbnailIdle()
+ assertThat(finalFile.delete()).isTrue()
+
+ val path = repository.ensureThumbnail(item.id)
+
+ assertThat(path).isNotNull()
+ assertThat(File(path!!).exists()).isTrue()
+ coVerify(exactly = 2) { documentRepository.loadDocument(any()) }
  }
 
  // ================================================================
@@ -2740,7 +2797,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  // 인덱스를 덮어쓴다 — 덮어쓰기 뒤에 끝나면 구 형식 인덱스가 되돌려진다.
  repository.awaitThumbnailIdle()
 
- // 인덱스 파일을 직접 수동으로 구 schemaVersion 1 (fileSize 부재) 형식으로 변조
+ // 인덱스 파일을 직접 수동으로 구 schemaVersion 1 (fileSize 부재) 형식으로 변조 — 이제 모델에서 빠진
+ // 두 키(thumbnailUri · previewText)를 그대로 둬, 폐기 필드 키가 남은 구 인덱스도 읽히는지 함께 본다.
  val indexFile = indexFilePath()
  val legacyJson = """
  {
