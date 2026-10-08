@@ -532,7 +532,7 @@ gesture 의 의도 조작이 끝났는데 손가락이 아직 닿아 있으면 �
 
 어댑터가 여는 경우(c · d · e · g)는 **남은 포인터 수**(§4.2 — 눌린 Touch 포인터 수 + 추적 포인터가 비-Touch 로 눌려 있으면 1)가 1 이상일 때만 연다 — 포인터 없이 잔여 펌프를 열면 다음 gesture 의 down 을 그 펌프가 삼킨다. 그래서 d 의 마우스가 눌린 채 손가락 둘이 닿으면 pinch 가 된다. e 의 스타일러스가 눌린 동안 닿은 손가락은 세지 않아(§4.2) pinch 가 되지 않고, 스타일러스를 뗀 뒤 남은 손가락은 다시 센다. 기준점은 a · b · c 가 down 위치, d · e 가 첫 down 위치, g 가 추적 포인터의 마지막 위치다. 잔여 펌프는 엔진 상태를 어댑터가 정해 펌프를 시작하는 지점이다(§1.2 11항).
 
-그리기 경로가 손 뗌으로 끝난 뒤에는 추적 포인터가 떨어져 있어 남은 포인터 수가 남은 Touch 수다 — 스타일러스 획 중 손바닥을 댄 채 스타일러스를 먼저 떼면 어댑터는 그 손바닥으로 e 와 같은 잔여 대기를 연다(한 손가락 이동 흡수 · 두 번째 Touch 는 pinch). 다만 손바닥이 index 0 을 잇는 다음 프레임에서 입력 장치 전환 취소(§4.3)가 이 잔여 대기를 끝낸다. 그리기 경로의 두 번째 손가락은 잔여 대기가 아니라 핸드오프다(§9.2).
+그리기 경로가 손 뗌으로 끝난 뒤에는 추적 포인터가 떨어져 있어 남은 포인터 수가 남은 Touch 수다 — 스타일러스 획 중 손바닥을 댄 채 스타일러스를 먼저 떼면 어댑터는 그 손바닥으로 e 와 같은 잔여 대기를 연다(한 손가락 이동 흡수 · 두 번째 Touch 는 pinch). 다만 손바닥이 index 0 을 잇는 다음 프레임에서 입력 장치 전환 취소(§4.3)가 이 잔여 대기를 끝낸다. 그리기 경로의 두 번째 손가락은 잔여 대기가 아니라 핸드오프다 — 손가락으로 그리는 중이면 시작 창 안일 때만이고, 창이 닫힌 뒤 닿은 손가락은 무시되어 그리던 손가락을 뗄 때 위의 잔여 대기(pan 대상 아님)로 이어진다(§9.2).
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:EditorInputLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/PointerTally.kt:remainingPointerCount` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureState.kt:Lingering` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/DefaultGestureEngine.kt:fromLingering` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/DefaultGestureEngine.kt:fromSingleTouch`
 

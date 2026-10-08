@@ -269,8 +269,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * | 1-finger drag | Touch | [EditorInputLayer] → `ViewportTransform`(factor=1f) → onViewportTransform |
  * | 1-finger drag | Eraser (지우개 끝 · 측면 버튼을 누른 스타일러스) | [EditorInputLayer] 지우개 path (pre-gate 선차단 — InputMode · 현재 도구 무관, 지우개 도구 설정) |
  * | 1-finger drag | Stylus | [EditorInputLayer] 손글씨 path (pre-gate 선차단 — 도형 도구 무장 중이면 도형 path) |
- * | 2-finger pinch | 무관 | [EditorInputLayer] → `ViewportTransform`(zoom + pan) → onViewportTransform |
- * | 2-finger drag | 무관 | [EditorInputLayer] → `ViewportTransform`(pan) → onViewportTransform |
+ * | 2-finger pinch | 세는 Touch 둘(스타일러스 · 지우개 입력이 눌린 동안은 제외, 손가락 그리기 중이면 시작 창 안) | [EditorInputLayer] → `ViewportTransform`(zoom + pan) → onViewportTransform |
+ * | 2-finger drag | 세는 Touch 둘(위와 같음) | [EditorInputLayer] → `ViewportTransform`(pan) → onViewportTransform |
  * | 1-finger tap | Touch | [EditorInputLayer] (TextInput → MoveCursor / element hit → 선택·조작) |
  * | 1-finger tap | Eraser | [EditorInputLayer] 지우개 path (InputMode 무관, pre-gate 선차단) |
  * | 1-finger tap | Stylus | [EditorInputLayer] 손글씨 path (pre-gate 선차단 — 도형 도구 무장 중이면 도형 path) |

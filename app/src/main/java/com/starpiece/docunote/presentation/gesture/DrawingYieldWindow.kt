@@ -17,7 +17,7 @@ internal fun movedBeyondSlop(pos: PointPx, anchor: PointPx, touchSlopPx: Float):
  * 첫 손가락이 닿은 순간에는 두 손가락 확대 · 이동인지 그리기인지 알 수 없다(첫 down 프레임은 포인터 하나다). 그래서 첫 down 뒤
  * [WINDOW_MILLIS] 이내이고 그 손가락이 첫 down 위치에서 slop 을 넘지 않은 동안을 "두 손가락을 함께 댐" 으로 본다 — 이 창 안에
  * 닿은 두 번째 손가락만 그리기를 거두고 viewport 조작으로 이어진다. 창이 닫힌 뒤 닿은 손가락은 그리던 조작을 빼앗지 않도록
- * 세지 않는다.
+ * 그리기 경로가 무시한다(두 손가락 판정의 셈에는 들지만 양보하지 않는다).
  *
  * 창은 한 번 닫히면 그 gesture 에서 다시 열리지 않는다 — 호출자가 프레임마다 [isOpen] 을 누적 논리곱으로 붙든다(slop 을 넘었다가
  * 제자리로 돌아와도 닫힌 채다).

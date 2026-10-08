@@ -879,6 +879,7 @@ private class DrawingStartWindow(
     private val touchSlop: Float,
     private val applies: Boolean
 ) {
+    private val downPos = firstDown.position.toPointPx()
     private var open = true
     private var ignoredLogged = false
     private var elapsedMillis = 0L
@@ -886,7 +887,6 @@ private class DrawingStartWindow(
 
     /** [tracked](추적 포인터의 이 프레임 change)로 창을 갱신하고 열려 있는지 돌려준다. 두 손가락 판정보다 먼저 부른다. */
     fun observe(tracked: PointerInputChange): Boolean {
-        val downPos = firstDown.position.toPointPx()
         val pos = tracked.position.toPointPx()
         elapsedMillis = tracked.uptimeMillis - firstDown.uptimeMillis
         movedPx = pos.distanceTo(downPos)
