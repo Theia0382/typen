@@ -412,9 +412,9 @@ class HandwritingViewModel(
 
 시작 정의역: 페이지 사각형 안 down 만 — 밖 down 은 [Editor Spec](/Specs/editor/docunote-editor-spec) §24.5 여백 tap ① 처분이며 live stroke 는 시작되지 않는다.
 
-취소 정의역: 두 번째 손가락(눌린 손가락 2개 이상 — 제스처 엔진의 승격이 낸 획 취소, [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §9.2) · 시스템 터치 취소(§4.3) · 입력 코루틴 취소(그리던 중 입력 어댑터의 포인터 입력이 다시 시작됨 — 어댑터가 `finally` 에서 `cancelLiveStroke` 를 부른다)는 모두 `cancelLiveStroke` 로 진행 획을 버린다.
+취소 정의역: 두 번째 손가락(손가락으로 그리는 중 시작 창 — 첫 down 뒤 100 ms 이내 · 그리는 손가락이 touch slop 이내 — 안에 닿은 두 번째 손가락. 제스처 엔진의 승격이 낸 획 취소, [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §9.2. 창이 닫힌 뒤 닿은 손가락과 스타일러스 · 지우개 입력으로 그리는 동안 닿은 손가락은 획을 취소하지 않는다) · 시스템 터치 취소(§4.3) · 입력 코루틴 취소(그리던 중 입력 어댑터의 포인터 입력이 다시 시작됨 — 어댑터가 `finally` 에서 `cancelLiveStroke` 를 부른다)는 모두 `cancelLiveStroke` 로 진행 획을 버린다.
 
-지우개 진입: ERASER drag 는 현재 펜 설정이 ERASER 일 때와, 스타일러스 **지우개 끝**으로 시작할 때 일어난다. 지우개 끝은 현재 펜 설정 · 입력 모드와 무관하게 **지우개 끝 설정** — 지금 지우개를 고르면 적용될 설정(크기는 펜 종류별 두께 기억의 지우개 크기, 필압 반영은 `eraserPressureEnabled`) — 으로 지운다([ADR-0209](/Decisions/ADR-0209-스타일러스지우개끝의입력모드우선과지우개도구설정) · 라우팅 정본 [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §11.1).
+지우개 진입: ERASER drag 는 현재 펜 설정이 ERASER 일 때와, **지우개 입력**(스타일러스 지우개 끝, 또는 접촉 시작에 측면 버튼을 누른 스타일러스)으로 시작할 때 일어난다. 지우개 입력은 현재 펜 설정 · 입력 모드와 무관하게 **지우개 끝 설정** — 지금 지우개를 고르면 적용될 설정(크기는 펜 종류별 두께 기억의 지우개 크기, 필압 반영은 `eraserPressureEnabled`) — 으로 지운다([ADR-0209](/Decisions/ADR-0209-스타일러스지우개끝의입력모드우선과지우개도구설정) · 라우팅 정본 [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §11.1).
 
 ```kotlin
 data class LiveStrokeState(
@@ -905,8 +905,8 @@ graph TD
 | [ADR-0172](/Decisions/ADR-0172-문서위아래밖포인터의연속좌표와선택핸들도달성) | 문서 위·아래 밖 포인터의 연속 좌표와 선택 핸들 도달성 | §4.3 LiveStrokeState 의 문서 밖 프레임 누적 — [ADR-0127](/Decisions/ADR-0127-그리기drag의owner기준연속사상과페이지사각형시작게이트) 1항 부분 대체 |
 | [ADR-0200](/Decisions/ADR-0200-페이지배열축의선택과영속과전환) | 페이지 배열 축(상하 · 좌우)의 선택 · 영속 · 전환 | §4.3 의 문서 밖이 문서 주축 범위 밖이고, §5.5 의 owner 페이지 원점이 배열마다 주축 누적 · 교차축 중심축 정렬로 산출되는 근거 — 좌우 배열은 상하 배열의 거울이다. 브러시 · `StrokeElement` · 시작 게이트 · band 구속은 축과 무관하다 |
 | [ADR-0177](/Decisions/ADR-0177-지우개크기조절의지름라벨필압스위치와잉크가장자리히트) | 지우개 크기 조절 — 펜 두께와 같은 눈금 · 원 지름 라벨 · 필압 반영 스위치(기본 끔) · 잉크 가장자리 히트 | §2.3 · §2.4 의 지우개 크기 값 · `eraserPressureEnabled`, §2.10 `EraserSize` 산식, §4.3 커서 반경 산출원, §4.5 잉크 가장자리 판정(`StrokeInkExtent`)의 결정 근거 |
-| [ADR-0208](/Decisions/ADR-0208-그리기경로와조기종결뒤남은포인터의엔진승격양보) | 그리기 경로와 조기 종결 뒤 남은 포인터의 엔진 승격 양보 | §4.3 의 두 번째 손가락 처분 — 진행 획 · 지우개 커서는 제스처 엔진이 낸 취소로 거두고 같은 gesture 가 viewport 조작으로 이어진다 |
-| [ADR-0209](/Decisions/ADR-0209-스타일러스지우개끝의입력모드우선과지우개도구설정) | 스타일러스 지우개 끝의 입력 모드 우선과 지우개 도구 설정 | §4.3 지우개 진입 — 지우개 끝은 펜 설정 · 입력 모드와 무관하게 지우개 끝 설정(§2.4 `eraserPressureEnabled` · 지우개 크기 기억)으로 지운다 |
+| [ADR-0208](/Decisions/ADR-0208-그리기경로와조기종결뒤남은포인터의엔진승격양보) | 그리기 경로와 조기 종결 뒤 남은 포인터의 엔진 승격 양보 | §4.3 의 두 번째 손가락 처분 — 진행 획 · 지우개 커서는 제스처 엔진이 낸 취소로 거두고 같은 gesture 가 viewport 조작으로 이어진다 — 두 번째 손가락은 손가락으로 그리는 중 시작 창 안에서만 획을 거두고, 창이 닫힌 뒤에는 무시된다 |
+| [ADR-0209](/Decisions/ADR-0209-스타일러스지우개끝의입력모드우선과지우개도구설정) | 스타일러스 지우개 끝의 입력 모드 우선과 지우개 도구 설정 | §4.3 지우개 진입 — 지우개 끝은 펜 설정 · 입력 모드와 무관하게 지우개 끝 설정(§2.4 `eraserPressureEnabled` · 지우개 크기 기억)으로 지운다 — 접촉 시작에 측면 버튼을 누른 스타일러스도 지우개 입력이다 |
 
 ---
 
