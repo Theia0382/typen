@@ -2,6 +2,7 @@ package com.starpiece.docunote.presentation.gesture
 
 import com.starpiece.docunote.domain.common.input.PointerKind
 import com.starpiece.docunote.domain.editor.SelectionEdge
+import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.presentation.input.InputMode
 
 /**
@@ -237,8 +238,7 @@ class DefaultGestureEngine : GestureEngine {
         }
 
         is GestureEvent.PointerMove -> {
-            val movedBeyondSlop = event.pos.distanceTo(prev.downPos) > ctx.touchSlop
-            if (!movedBeyondSlop) {
+            if (!movedBeyondSlop(event.pos, prev.downPos, ctx)) {
                 noOp(prev)
             } else when (val hit = ctx.hitTarget) {
                 is HitTarget.Element ->
@@ -257,16 +257,7 @@ class DefaultGestureEngine : GestureEngine {
                 // hit=Text/Empty/TextWithElementSelected & Touch → 1-finger pan.
                 // ViewportTransform 의 panDelta = 직전(down) 대비 현 프레임 증분.
                 is HitTarget.Text, is HitTarget.Empty, is HitTarget.TextWithElementSelected ->
-                    GestureTransition(
-                        GestureState.Panning(event.pos),
-                        listOf(
-                            GestureAction.ViewportTransform(
-                                centroid = event.pos,
-                                factor = 1f,
-                                panDelta = event.pos - prev.downPos
-                            )
-                        )
-                    )
+                    beginPan(anchor = prev.downPos, pos = event.pos)
             }
         }
 
@@ -487,7 +478,7 @@ class DefaultGestureEngine : GestureEngine {
      *
      * - [GestureEvent.PointerMove] — [GestureState.Lingering.panEligible] 이고 기준점에서 slop 을 넘으면
      *   [GestureState.Panning] (`ViewportTransform`, factor=1f, panDelta=기준점 대비 증분 — [GestureState.SingleTouch] 의
-     *   pan 진입과 같은 산식). 그 밖은 잔류(`None`).
+     *   pan 진입과 같은 [beginPan]). 그 밖은 잔류(`None`).
      * - [GestureEvent.PointerUp] → [GestureState.Idle] (`None` — tap 이 아니다).
      * - 그 외(PointerDown / Timeout)는 잔류(`None`).
      *
@@ -500,17 +491,8 @@ class DefaultGestureEngine : GestureEngine {
         ctx: GestureContext
     ): GestureTransition = when (event) {
         is GestureEvent.PointerMove ->
-            if (prev.panEligible && event.pos.distanceTo(prev.anchorPos) > ctx.touchSlop) {
-                GestureTransition(
-                    GestureState.Panning(event.pos),
-                    listOf(
-                        GestureAction.ViewportTransform(
-                            centroid = event.pos,
-                            factor = 1f,
-                            panDelta = event.pos - prev.anchorPos
-                        )
-                    )
-                )
+            if (prev.panEligible && movedBeyondSlop(event.pos, prev.anchorPos, ctx)) {
+                beginPan(anchor = prev.anchorPos, pos = event.pos)
             } else {
                 noOp(prev)
             }
@@ -521,6 +503,20 @@ class DefaultGestureEngine : GestureEngine {
     }
 
     // ── 헬퍼 ─────────────────────────────────────────────────────────────────────
+
+    /** [pos] 가 [anchor] 에서 slop([GestureContext.touchSlop])을 넘었는지 — 의도 미확정 대기 · 잔여 대기의 이동 판정. */
+    private fun movedBeyondSlop(pos: PointPx, anchor: PointPx, ctx: GestureContext): Boolean =
+        pos.distanceTo(anchor) > ctx.touchSlop
+
+    /**
+     * 한 손가락 pan 진입 — [GestureState.Panning] 으로 가며 `ViewportTransform`(factor=1f, panDelta = [anchor] 대비
+     * [pos] 의 증분)을 낸다. 의도 미확정 대기와 잔여 대기의 pan 진입이 함께 쓴다.
+     */
+    private fun beginPan(anchor: PointPx, pos: PointPx): GestureTransition =
+        GestureTransition(
+            GestureState.Panning(pos),
+            listOf(GestureAction.ViewportTransform(centroid = pos, factor = 1f, panDelta = pos - anchor))
+        )
 
     /** 상태 유지 + [GestureAction.None] 산출(no-op). */
     private fun noOp(state: GestureState): GestureTransition =

@@ -205,6 +205,8 @@ class ResidualPointerRoutingTest : BaseTest() {
             down(0, Offset(300f, 300f))
             moveBy(0, Offset(30f, 0f))
         }
+        // 전제 — 끝 핸들을 잡아 선택 드래그가 시작됐다(잡은 끝 정렬 1회).
+        assertThat(dispatched.count { it is EditorCommand.AlignSelectionFocus }).isEqualTo(1)
         // 세션 비활성 — 다음 이동에서 드래그가 끊긴다(외부 소거).
         imeSessionActive = false
         touch { moveBy(0, Offset(10f, 0f)) }

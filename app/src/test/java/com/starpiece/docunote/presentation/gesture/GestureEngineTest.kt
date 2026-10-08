@@ -15,7 +15,7 @@ import org.junit.Test
 /**
  * [DefaultGestureEngine] 의 순수 FSM 전이 단위 테스트.
  *
- * 9 상태 × 6 이벤트 = 54 셀 전이 매트릭스를 빠짐없이 덮고(상태별 그룹), 분기 조건이 있는 셀
+ * 10 상태 × 6 이벤트 = 60 셀 전이 매트릭스를 빠짐없이 덮고(상태별 그룹), 분기 조건이 있는 셀
  * (`SingleTouch` 의 hit / pointerKind / inputMode / fingerAsPen / tapCount)은 전수 검증한다. 또한
  * 참조 투명성(동일 입력 → 동일 출력)을 property 로 검증한다.
  *
@@ -820,7 +820,7 @@ class GestureEngineTest : BaseTest() {
     // ════════════════════════════════════════════════════════════════════════════
 
     @Test
-    fun `process is referentially transparent across all 54 cells`() {
+    fun `process is referentially transparent across all 60 cells`() {
         val states = listOf(
             GestureState.Idle,
             singleTouch,
@@ -830,7 +830,9 @@ class GestureEngineTest : BaseTest() {
             shapeDrawing,
             elementManipulating,
             selectionDragging,
-            imagePlacing
+            imagePlacing,
+            lingeringPan,
+            lingeringHold
         )
         val events = listOf(
             down(p10, PointerKind.Touch),
@@ -866,7 +868,7 @@ class GestureEngineTest : BaseTest() {
 
     @Test
     fun `every transition yields at least one action`() {
-        // 54 셀 + 분기 전수에서 actions 가 비지 않음(항상 None 이상) — 어댑터 라우팅 누락 방지.
+        // 60 셀 + 분기 전수에서 actions 가 비지 않음(항상 None 이상) — 어댑터 라우팅 누락 방지.
         val states = listOf(
             GestureState.Idle,
             singleTouch,
@@ -876,7 +878,9 @@ class GestureEngineTest : BaseTest() {
             shapeDrawing,
             elementManipulating,
             selectionDragging,
-            imagePlacing
+            imagePlacing,
+            lingeringPan,
+            lingeringHold
         )
         val events = listOf(down(p10), move(pFar), up(p10), timeout(), multi(), GestureEvent.Cancel)
         val contexts = listOf(ctx(hitTarget = elementHit()), ctx(placementActive = true))
@@ -1026,7 +1030,9 @@ class GestureEngineTest : BaseTest() {
         assertThat(vt.factor).isEqualTo(1f)
     }
 
-    // ── Lingering (잔여 대기) ────────────────────────────────────────────────────
+    // ════════════════════════════════════════════════════════════════════════════
+    //  상태 10 — Lingering 잔여 대기 (× 6 이벤트)
+    // ════════════════════════════════════════════════════════════════════════════
 
     private val lingeringPan = GestureState.Lingering(p0, panEligible = true)
     private val lingeringHold = GestureState.Lingering(p0, panEligible = false)

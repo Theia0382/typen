@@ -103,8 +103,12 @@ private const val TAG = "EditorInputLayer"
  * 첫 프레임에 이미 두 손가락(눌린 Touch 포인터 2개 이상)이면 이 pre-gate 보다 먼저 엔진 펌프로 간다. 두 path 는
  * 진행 중 두 번째 손가락이 닿으면 그리기를 스스로 취소하지 않고 진행 상태와 그 프레임([DrawPathEnd.YieldToViewport])을
  * 돌려준다 — 본문이 그것으로 엔진 펌프를 열어, 엔진의 2-finger 승격이 그리기 취소와 viewport 변형을 함께 낸다.
+ * 두 path 가 시작 게이트 미통과 · hit miss 로 일찍 끝났거나 Mouse / Unknown 포인터를 무시했는데 이 gesture 의 포인터가
+ * 남아 있으면, 본문이 잔여 대기([GestureState.Lingering])로 엔진 펌프를 열어 두 번째 손가락을 viewport 조작으로 받는다
+ * (한 손가락 잔여 이동은 흡수).
  *
- * 위 두 path 가 가로채므로, 엔진 펌프에는 **Touch & !fingerAsPenEnabled** 입력만 도달한다. 즉
+ * 위 두 path 가 가로채므로, 엔진이 의도를 판정하는 down([GestureState.SingleTouch] 로 들어가는 입력)은
+ * **Touch & !fingerAsPenEnabled** 뿐이다. 즉
  * element 조작(tap-select / body-drag / handle-resize / handle-rotate / contextmenu / deselect)과
  * cursor 배치(tap) / long-press 단어 선택(`TextLongPress` → [EditorCommand.SelectWordAt]) /
  * 1-finger pan 판정만 엔진이 담당한다. element 위에 Stylus 가 내려오면 손글씨 pre-gate 가 우선하므로
@@ -365,7 +369,7 @@ fun EditorInputLayer(
                     tapChain = null
 
                     // 펌프 실행 — 이 gesture 의 공통 인자를 묶는다. 첫 프레임 동시 두 손가락 · 그리기 경로 핸드오프 ·
-                    //   long-press 첫 펌프 · 둘째 펌프가 모두 이 함수로 pumpLoop 를 돈다.
+                    //   long-press 첫 펌프 · 둘째 펌프 · 잔여 펌프가 모두 이 함수로 pumpLoop 를 돈다.
                     suspend fun AwaitPointerEventScope.runPump(
                         initial: GestureState,
                         ctx: GestureContext,
@@ -418,7 +422,8 @@ fun EditorInputLayer(
                     }
 
                     val pointerKind = firstDown.type.toPointerKind()
-                    // hit 없이 펌프를 여는 경로(첫 프레임 동시 두 손가락 · 그리기 경로 핸드오프)의 컨텍스트.
+                    // hit 없이 펌프를 여는 경로(첫 프레임 동시 두 손가락 · 그리기 경로 핸드오프 · 그리기 경로와 무시한
+                    //   포인터 뒤의 잔여 펌프)의 컨텍스트.
                     val bareCtx = GestureContext(
                         inputMode = inputMode,
                         pointerKind = pointerKind,
@@ -2980,7 +2985,7 @@ private fun executeActions(
                 // long-press 보조 액션 — 해제만. 커서 이동은 동반하지 않는다(Deselect 와 구분).
                 // VM hook 경유(deselectAll) — raw controller.deselect() 직접 호출 금지(crop 커밋·스타일 복원 누락).
                 elementControllers?.deselectAll()
-                // consume 0 — Timeout 경로의 change 는 down 이며 제스처가 이미 종료(TextLongPress·ElementContextMenu 와 동형).
+                // consume 0 — Timeout 경로의 change 는 이미 받은 down 이다(TextLongPress·ElementContextMenu 와 동형).
             }
 
             is GestureAction.Deselect -> {
