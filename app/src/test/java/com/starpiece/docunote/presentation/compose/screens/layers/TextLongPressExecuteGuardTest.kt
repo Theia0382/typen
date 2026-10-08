@@ -63,11 +63,11 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * `TextLongPress` 어댑터 결선(G-LP1) — 실 [EditorInputLayer] pointerInput pump 를
+ * `TextLongPress` 어댑터 결선 — 실 [EditorInputLayer] pointerInput pump 를
  * long-press timeout 까지 가상시간으로 흘려, 트리거 → `SelectWordAt` dispatch → IME 동기 콜백
- * 순서를 관측한다. element 선택 중 본문 long-press(A1/A2, D18)는 [ElementControllerSet] 을
- * 실제 [ElementTransformController] 로 주입해 element 해제 → 단어 선택 순서 종단(page 안, A1)과
- * 무동작 대조군(page 밖, A2)을 함께 종단 검증한다.
+ * 순서를 관측한다. element 선택 중 본문 long-press(page 안이면 element 를 해제하고 그 자리의 단어를 선택한다)는
+ * [ElementControllerSet] 을 실제 [ElementTransformController] 로 주입해 element 해제 → 단어 선택 순서(page 안)와
+ * 무동작 대조군(page 밖)을 함께 종단 검증한다.
  *
  * # 하네스 성립 근거
  *
@@ -92,7 +92,7 @@ class TextLongPressExecuteGuardTest : BaseTest() {
     @get:Rule
     val composeTestRule = createComposeRule()
 
-    // A1/A2 의 ElementTransformController stateIn 용 — select/deselect 는 MutableStateFlow 동기
+    // element 선택 중 long-press 두 테스트의 ElementTransformController stateIn 용 — select/deselect 는 MutableStateFlow 동기
     // 대입이라 이 스코프의 dispatcher 선택은 결과에 영향 없다(Unconfined 로 충분).
     private val controllerScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
 
@@ -135,7 +135,7 @@ class TextLongPressExecuteGuardTest : BaseTest() {
     }
 
     /**
-     * A1/A2 용 — bounds 는 self-hit/handle miss 성립에 유효하다(down 점(3_810_000 EMU)에서
+     * element 선택 중 long-press 두 테스트용 — bounds 는 self-hit/handle miss 성립에 유효하다(down 점(3_810_000 EMU)에서
      * 충분히 떨어진 값을 쓴다). hitTestOverlay 가 미스텁 null 이라 무관해지는 것은 step4(first-select)
      * 하나뿐이다.
      */
@@ -287,12 +287,11 @@ class TextLongPressExecuteGuardTest : BaseTest() {
     }
 
     /**
-     * Planning §2.13.1 의 비-collapsed selection 단언은 relaxed mock EditorViewModel 하네스에서
-     * dispatch 가 selection 을 바꾸지 않아 관측 불가(vacuous)이므로 생략한다. 대체 봉인은
-     * M32-d′·M37 실기기.
+     * 단어가 선택됐다는(선택이 접히지 않았다는) 단언은 relaxed mock EditorViewModel 하네스에서 dispatch 가 selection 을
+     * 바꾸지 않아 관측 불가(vacuous)이므로 생략한다 — 실기기 검증 몫이다.
      */
     @Test
-    fun `long-press inside a page with selected element deselects then dispatches SelectWordAt in order (A1, D18)`() {
+    fun `long-press inside a page with selected element deselects then dispatches SelectWordAt in order`() {
         val shape = shapeAt(0, 0, 100_000, 100_000)
         val document = a5PageDoc(overlays = listOf(shape))
         val expectedPageId = document.pages.first().id
@@ -344,8 +343,7 @@ class TextLongPressExecuteGuardTest : BaseTest() {
             )
         }
         // ElementDeselect 분기가 Deselect(=deselectAll + dispatchTapAtContentPixel) 로
-        // 라우팅되지 않음을 봉인. P17-① 되접힘 부재는 EditorScreen 소관이라 이 하네스 밖
-        // (구조 논증 §2.4 + M32-d′).
+        // 라우팅되지 않음을 봉인. 단어 선택 뒤 선택이 다시 접히지 않는지는 EditorScreen 소관이라 이 하네스 밖이다.
         verify(exactly = 0) { editorViewModel.collapseSelectionIfActive() }
         assertThat(sc.selectedId.value).isNull()
         assertThat(onTapDispatchedCalls).isEqualTo(0)
@@ -353,7 +351,7 @@ class TextLongPressExecuteGuardTest : BaseTest() {
     }
 
     @Test
-    fun `long-press outside any page with selected element neither deselects nor dispatches (A2, D18 대조군)`() {
+    fun `long-press outside any page with selected element neither deselects nor dispatches`() {
         val shape = shapeAt(0, 0, 100_000, 100_000)
         val document = a5PageDoc(overlays = listOf(shape))
 
@@ -377,7 +375,7 @@ class TextLongPressExecuteGuardTest : BaseTest() {
             onDeselectImage = { deselectImageCalls++; ic.deselect() }
         )
 
-        // page 밖(outsideY) — resolveHit step2 page miss 이므로 D18 대상 아님(M9′ 자동 짝).
+        // page 밖(outsideY) — resolveHit step2 page miss 이므로 element 해제 · 단어 선택 대상이 아니다.
         hostAndLongPress(
             document = document,
             editorViewModel = editorViewModel,
