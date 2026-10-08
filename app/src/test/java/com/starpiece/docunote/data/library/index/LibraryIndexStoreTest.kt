@@ -23,7 +23,7 @@ import java.io.File
 /**
  * [LibraryIndexStore] 단위 테스트
  *
- * # Planning §3.1 시나리오 매핑
+ * # 시나리오
  *
  * - **S1**: save → load 라운드트립 (schemaVersion + items + modifiedAt 보존)
  * - **S2**: load (파일 없음, 첫 실행) → null
@@ -31,6 +31,7 @@ import java.io.File
  * - **S4**: save (atomic write 검증) → indexPath 존재 + tmp 누락
  * - **S5**: rebuildFromScan → .dnote 파일들에서 LibraryItem 복구 (displayName 포함)
  * - **S6**: schemaVersion mismatch (forward incompat) → 손상 처리와 동일 (백업 + null)
+ * - **S7**: 인덱스 파일 위치 = `baseDirProvider` 디렉토리 (`.dnote` 스캔과 같은 경로)
  *
  * # Mock 전략
  *
@@ -79,7 +80,6 @@ class LibraryIndexStoreTest : BaseTest() {
  baseDir.mkdirs()
 
  indexStore = LibraryIndexStore(
- context = context,
  fileManager = fileManager,
  json = indexJson,
  manifestJson = manifestJson,
@@ -420,5 +420,37 @@ class LibraryIndexStoreTest : BaseTest() {
  // 그리고 인덱스 재구성이 사이드카를 소거하지도 않는다.
  assertThat(File(recoveryDir, "$orphanId.dnote.recovery").exists()).isTrue()
  assertThat(File(recoveryDir, "$orphanId.dnote.recovery-meta").exists()).isTrue()
+ }
+
+ // ============================================================
+ // S7: 인덱스 파일 위치 — baseDirProvider 디렉토리
+ // ============================================================
+
+ /**
+ * 인덱스 파일은 `baseDirProvider` 가 주는 디렉토리에 놓인다 — 앱 파일 디렉토리의 `library` 를 따로 조립하지
+ * 않는다. 다른 테스트는 제공자가 `filesDir/library` 를 돌려 두 경로가 겹치므로, 겹치지 않는 디렉토리를
+ * 주입해 경로가 제공자 하나에서 온다는 것을 가른다.
+ */
+ @Test
+ fun `S7 - index file lives in baseDirProvider directory`() = runTest {
+ val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+ val altBaseDir = File(context.cacheDir, "index-alt-base-${System.nanoTime()}").apply { mkdirs() }
+ try {
+ val altStore = LibraryIndexStore(
+ fileManager = fileManager,
+ json = indexJson,
+ manifestJson = Json { ignoreUnknownKeys = true },
+ baseDirProvider = { altBaseDir }
+ )
+ val item = makeItem(id = "550e8400-e29b-41d4-a716-446655440400", displayName = "다른 위치")
+
+ altStore.save(LibraryIndexFile(items = listOf(item)))
+
+ assertThat(File(altBaseDir, "library_index.json").isFile).isTrue()
+ assertThat(indexFile().exists()).isFalse()
+ assertThat(altStore.load()?.items?.map { it.id }).containsExactly(item.id)
+ } finally {
+ altBaseDir.deleteRecursively()
+ }
  }
 }

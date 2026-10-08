@@ -1187,6 +1187,7 @@ private class FakeRecoverySnapshotStore : RecoverySnapshotStore {
         clearThrows?.let { throw it }
     }
 
+    override suspend fun <T> rewriteMainPreservingLineage(itemId: String, write: suspend () -> T): T = write()
     override suspend fun purgeOrphans(liveItemIds: Set<String>) {}
 }
 

@@ -136,6 +136,7 @@ class CompositionMainResumeGuardTest : BaseTest() {
                 document
             }
             override suspend fun clear(itemId: String) = Unit
+            override suspend fun <T> rewriteMainPreservingLineage(itemId: String, write: suspend () -> T): T = write()
             override suspend fun purgeOrphans(liveItemIds: Set<String>) = Unit
         }
 

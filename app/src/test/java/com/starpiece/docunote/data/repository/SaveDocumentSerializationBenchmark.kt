@@ -152,7 +152,6 @@ class SaveDocumentSerializationBenchmark : BaseTest() {
         val baseDir = File(fileManager.getDefaultDirectory()).also { it.mkdirs() }
         val json = Json { prettyPrint = true; ignoreUnknownKeys = true; encodeDefaults = true }
         val indexStore = LibraryIndexStore(
-            context = context,
             fileManager = fileManager,
             json = json,
             manifestJson = Json { ignoreUnknownKeys = true; encodeDefaults = true },

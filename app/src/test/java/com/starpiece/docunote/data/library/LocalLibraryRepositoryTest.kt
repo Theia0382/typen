@@ -234,7 +234,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  baseDir.mkdirs()
 
  indexStore = LibraryIndexStore(
- context = context,
  fileManager = fileManager,
  json = indexJson,
  manifestJson = manifestJson,
@@ -416,8 +415,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(item.createdAt).isAtLeast(0L)
  assertThat(item.modifiedAt).isEqualTo(item.createdAt)
  // createDocument 반환 시점에는 썸네일 미생성 (async launch)
- assertThat(item.thumbnailUri).isNull()
- assertThat(item.previewText).isNull()
+ assertThat(item.thumbnailUpdatedAt).isNull()
 
  // 디스크 파일 존재
  assertThat(File(item.sourceUri).exists()).isTrue()
@@ -1054,6 +1052,89 @@ class LocalLibraryRepositoryTest : BaseTest() {
  newScope.cancel()
  }
 
+ /** 새 저장소로 재시작해 첫 로드까지 끝낸 뒤 돌려준다 — 호출자가 반환된 스코프를 취소한다. */
+ private suspend fun restartRepository(): Pair<LocalLibraryRepository, CoroutineScope> {
+ val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+ val newRepo = LocalLibraryRepository(
+ fileManager = fileManager,
+ documentRepository = documentRepository,
+ saveFailureStore = saveFailureStore,
+ recoverySnapshotStore = recoverySnapshotStore,
+ viewportAnchorStore = viewportAnchorStore,
+ pageFlowAxisStore = InMemoryPageFlowAxisStore(),
+ indexStore = indexStore,
+ applicationScope = newScope,
+ thumbnailGenerator = thumbnailGenerator,
+ thumbnailCache = thumbnailCache,
+ cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
+ defaultFileNameGenerator = defaultFileNameGenerator,
+ pdfExporter = pdfExporter,
+ )
+ newRepo.get("restart-load-barrier") // 첫 로드 완료 대기
+ return newRepo to newScope
+ }
+
+ /**
+ * LLR-LOAD-1: 인덱스에 저장된 본문 절대 경로의 디렉터리가 실제와 달라도(다른 사용자 id 로의 백업 복원 등)
+ * 로드가 경로를 항목 id 에서 다시 파생해 맞춘다 — 그 경로로 본문을 열 수 있다.
+ */
+ @Test
+ fun LLR_LOAD_1_staleSourceUri_rederivedOnLoad() = runTest(testDispatcher) {
+ val item = repository.createDocument(displayName = "LLR-LOAD-1")
+ repository.awaitThumbnailIdle()
+ val stalePath = "/stale/root/${item.id}.dnote"
+ val indexText = indexFilePath().readText(Charsets.UTF_8)
+ assertThat(indexText).contains(item.sourceUri)
+ indexFilePath().writeText(indexText.replace(item.sourceUri, stalePath), Charsets.UTF_8)
+
+ val (newRepo, newScope) = restartRepository()
+ try {
+ val restored = newRepo.get(item.id)
+ assertThat(restored).isNotNull()
+ assertThat(restored!!.sourceUri).isEqualTo(File(fileManager.getDefaultDirectory(), "${item.id}.dnote").absolutePath)
+ File(restored.sourceUri).inputStream().use { input -> dnoteSerializer.deserialize(input) }
+ assertThat(indexFilePath().readText(Charsets.UTF_8)).doesNotContain(stalePath)
+ } finally {
+ newScope.cancel()
+ }
+ }
+
+ /**
+ * LLR-LOAD-2: 인덱스 파일이 없어 스캔으로 재구성한 로드는 그 인덱스를 바로 저장한다 — 다음 기동이 다시
+ * 재구성하지 않는다.
+ */
+ @Test
+ fun LLR_LOAD_2_rebuiltIndex_persistedOnLoad() = runTest(testDispatcher) {
+ val item = repository.createDocument(displayName = "LLR-LOAD-2")
+ repository.awaitThumbnailIdle()
+ assertThat(indexFilePath().delete()).isTrue()
+
+ val (newRepo, newScope) = restartRepository()
+ try {
+ assertThat(newRepo.get(item.id)).isNotNull()
+ assertThat(indexFilePath().exists()).isTrue()
+ assertThat(indexStore.load()?.items?.map { it.id }).containsExactly(item.id)
+ } finally {
+ newScope.cancel()
+ }
+ }
+
+ /** LLR-LOAD-3 (대조): 정상 인덱스의 로드는 인덱스 파일을 다시 쓰지 않는다(경로가 이미 파생 경로와 같다). */
+ @Test
+ fun LLR_LOAD_3_healthyIndex_notRewrittenOnLoad() = runTest(testDispatcher) {
+ val item = repository.createDocument(displayName = "LLR-LOAD-3")
+ repository.awaitThumbnailIdle()
+ val before = indexFilePath().readBytes()
+
+ val (newRepo, newScope) = restartRepository()
+ try {
+ assertThat(newRepo.get(item.id)).isNotNull()
+ assertThat(indexFilePath().readBytes()).isEqualTo(before)
+ } finally {
+ newScope.cancel()
+ }
+ }
+
  /** T16: Missing 파일 자동 제거 (인덱스 O, 디스크 X) */
  @Test
  fun T16_missingFile_removedFromIndex() = runTest(testDispatcher) {
@@ -1214,9 +1295,9 @@ class LocalLibraryRepositoryTest : BaseTest() {
  // 썸네일 통합 검증 (T21~T25)
  // ================================================================
 
- /** T21: createDocument 후 백그라운드 썸네일 생성 → eventually thumbnailUri 갱신 */
+ /** T21: createDocument 후 백그라운드 썸네일 생성 → eventually thumbnailUpdatedAt 갱신 */
  @Test
- fun T21_createDocument_eventuallySetsThumbnailUri() = runTest(testDispatcher) {
+ fun T21_createDocument_eventuallySetsThumbnailUpdatedAt() = runTest(testDispatcher) {
  val item = repository.createDocument(displayName = "T21 썸네일")
 
  // 백그라운드 생성 Job 완료 대기 — polling 이 아니라 실완료 join.
@@ -1224,7 +1305,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  val updated = repository.get(item.id)
  assertThat(updated).isNotNull()
- assertThat(updated!!.thumbnailUri).isEqualTo("thumbnails/${item.id}.webp")
+ assertThat(updated!!.thumbnailUpdatedAt).isNotNull()
 
  // 디스크 썸네일 파일 존재 (cacheDir/library/thumbnails/{id}.webp)
  val context = ApplicationProvider.getApplicationContext<android.content.Context>()
@@ -1233,7 +1314,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  }
 
  /**
-  * T22: saveDocument → thumbnailUri 갱신 + 인덱스 영속화 (썸네일/인덱스 갱신 흐름 보존).
+  * T22: saveDocument → thumbnailUpdatedAt 갱신 + 인덱스 영속화 (썸네일/인덱스 갱신 흐름 보존).
   *
   * create → [LocalLibraryRepository.awaitThumbnailIdle] → save → 재차 idle 대기 →
   * 조회/인덱스 실내용 단언. `awaitThumbnailIdle` 이 join 하는 Job 완료는 `indexStore.save`
@@ -1249,16 +1330,17 @@ class LocalLibraryRepositoryTest : BaseTest() {
  repository.saveDocument(item.id, newDoc)
  repository.awaitThumbnailIdle()
 
- // saveDocument 가 2회차 생성을 실제로 트리거했는지 — 아래 thumbnailUri 단언은
+ // saveDocument 가 2회차 생성을 실제로 트리거했는지 — 아래 thumbnailUpdatedAt 단언은
  // createDocument 단계만으로도 성립하므로 이 횟수 단언이 판별력을 담당한다.
  assertThat(generatedThumbnailFiles).hasSize(2)
 
  val updated = repository.get(item.id)
- assertThat(updated!!.thumbnailUri).isEqualTo("thumbnails/${item.id}.webp")
+ val updatedAt = updated!!.thumbnailUpdatedAt
+ assertThat(updatedAt).isNotNull()
 
- // 인덱스 파일에도 thumbnailUri 영속화 (idempotent — 같은 경로)
+ // 인덱스 파일에도 썸네일 완료 시각 영속화
  val indexText = indexFilePath().readText(Charsets.UTF_8)
- assertThat(indexText).contains("thumbnails/${item.id}.webp")
+ assertThat(indexText).contains("\"thumbnailUpdatedAt\": $updatedAt")
  }
 
  /** T23: delete 시 썸네일 파일 + 메모리 캐시 정리 */
@@ -1283,9 +1365,9 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(thumbnailCache.get(item.id)).isNull()
  }
 
- /** T24: 생성 실패 시 thumbnailUri null 유지 (lazy fallback) */
+ /** T24: 생성 실패 시 thumbnailUpdatedAt null 유지 (lazy fallback) */
  @Test
- fun T24_generationFailure_keepsThumbnailUriNull() = runTest(testDispatcher) {
+ fun T24_generationFailure_keepsThumbnailUpdatedAtNull() = runTest(testDispatcher) {
  thumbnailGenerateResult = false // fake 가 false 반환
 
  val item = repository.createDocument(displayName = "T24 실패")
@@ -1294,7 +1376,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  val stored = repository.get(item.id)
  assertThat(stored).isNotNull()
- assertThat(stored!!.thumbnailUri).isNull() // 실패 시 null 유지
+ assertThat(stored!!.thumbnailUpdatedAt).isNull() // 실패 시 null 유지
  }
 
  /** T25: 생성 도중 delete race → orphan 썸네일 파일 정리 */
@@ -1403,13 +1485,18 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(outcome).isEqualTo(SaveDocumentOutcome.SAVED)
  // 본문 write 위임 — createDocument(빈 문서) 1회 + saveDocument 1회 = sourceUri 로 2회
  coVerify(exactly = 2) { documentRepository.saveDocument(any(), eq(item.sourceUri)) }
- // saveDocument 호출 시 전달 Document 인스턴스가 정확히 위임됨
- coVerify(exactly = 1) { documentRepository.saveDocument(eq(newDoc), eq(item.sourceUri)) }
+ // saveDocument 호출 시 전달 Document 의 본문이 그대로 위임됨 — 표시명은 항목 표시명으로 맞춰 쓴다
+ coVerify(exactly = 1) {
+ documentRepository.saveDocument(
+ match { it.id == newDoc.id && it.pages === newDoc.pages && it.metadata?.displayName == "S5-1 위임" },
+ eq(item.sourceUri),
+ )
+ }
  }
 
  /**
  * S5-2 (AC4-a / R5): 본문 write(`documentRepository.saveDocument`) 가
- * 썸네일 생성(`launchThumbnailGeneration` → fake generator)보다 **선행** 호출됨을 고정.
+ * 썸네일 생성(썸네일 생성 시작 → fake generator)보다 **선행** 호출됨을 고정.
  * 본문 영속화 선행 불변식 — 순서가 뒤집히면 RED.
  */
  @Test
@@ -1559,7 +1646,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  /**
  * S5-5 (AC3): `saveDocument` 의 본문 write 가 기존 썸네일 / 인덱스 갱신 흐름을 깨지 않음.
- * fire-and-forget `launchThumbnailGeneration` 완료를 실완료 join idle barrier 로 명시 대기.
+ * fire-and-forget 썸네일 생성 완료를 실완료 join idle barrier 로 명시 대기.
  */
  @Test
  fun S5_5_saveDocument_thumbnailAndIndexRegressionZero() = runTest(testDispatcher) {
@@ -1575,16 +1662,16 @@ class LocalLibraryRepositoryTest : BaseTest() {
  // saveDocument 가 재생성을 실제로 트리거했는지 (판별력 확보)
  assertThat(generatedThumbnailFiles).hasSize(genCountBefore + 1)
 
- // thumbnailUri 인덱스 갱신 보존
+ // 썸네일 완료 시각 인덱스 갱신 보존
  val updated = repository.get(item.id)
- assertThat(updated!!.thumbnailUri).isEqualTo("thumbnails/${item.id}.webp")
+ assertThat(updated!!.thumbnailUpdatedAt).isNotNull()
 
  // 인덱스 파일 fileSize 갱신 보존 (본문 write 후 재측정 > 0)
  assertThat(updated.fileSize).isNotNull()
  assertThat(updated.fileSize!!).isGreaterThan(0L)
 
  val indexText = indexFilePath().readText(Charsets.UTF_8)
- assertThat(indexText).contains("thumbnails/${item.id}.webp")
+ assertThat(indexText).contains("\"thumbnailUpdatedAt\": ${updated.thumbnailUpdatedAt}")
  }
 
  // ================================================================
@@ -1616,7 +1703,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  // 실 시간 경계를 확보한다 (runTest 가상 시계에서 delay 는 즉시 소진되므로 실 sleep).
  withContext(Dispatchers.IO) { Thread.sleep(20) }
 
- // 재생성 트리거 (saveDocument → launchThumbnailGeneration 2회차)
+ // 재생성 트리거 (saveDocument → 썸네일 생성 2회차)
  repository.saveDocument(item.id, Document.createEmpty())
  repository.awaitThumbnailIdle()
 
@@ -1627,27 +1714,248 @@ class LocalLibraryRepositoryTest : BaseTest() {
  }
 
  /**
- * LLR-S2-1 (S2): 재생성 완료 후 [LibraryItem.modifiedAt] 이 재생성 이전 값과 동일하다
- * (보존). 썸네일 갱신은 문서 편집이 아니므로 그리드 정렬 키를 밀어올리지 않는다.
+ * LLR-S2-1 (S2): 썸네일 재생성 완료만으로는 [LibraryItem.modifiedAt] 이 바뀌지 않는다(보존) — 썸네일 갱신은
+ * 문서 편집이 아니므로 그리드 정렬 키를 밀어올리지 않는다. 재생성은 편집 저장이 아니라 "디스크 썸네일 삭제 →
+ * 확보 요청" 으로 일으킨다(편집 저장은 수정 시각을 올린다 — LLR-SAVE-1).
  *
- * [LocalLibraryRepository.awaitThumbnailIdle] 로 생성 완료를 정확히 대기한다 —
- * `Dispatchers.IO` 로 전환한 실 `Thread.sleep` 을 두 생성 사이에 끼워 넣는다.
- * `runTest` 의 가상 시계 위에서 `kotlinx.coroutines.delay` 는 즉시 소진되어 실제 밀리초
- * 경계를 보장하지 못하기 때문이다(현행 `maxOf(current.modifiedAt, System.currentTimeMillis())`
- * 버그는 두 생성이 같은 밀리초에 들어가면 false-green 이 난다).
+ * [LocalLibraryRepository.awaitThumbnailIdle] 로 생성 완료를 정확히 대기한다 — `Dispatchers.IO` 로 전환한 실
+ * `Thread.sleep` 을 재생성 앞뒤에 끼워 넣는다. `runTest` 의 가상 시계 위에서 `kotlinx.coroutines.delay` 는 즉시
+ * 소진되어 실제 밀리초 경계를 보장하지 못하고, 같은 밀리초에 끝나면 수정 시각을 덮어쓰는 결함도 값이 같아
+ * 보여 false-green 이 난다.
  */
  @Test
  fun LLR_S2_1_regeneration_preservesModifiedAt() = runTest(testDispatcher) {
+ val context = ApplicationProvider.getApplicationContext<android.content.Context>()
  val item = repository.createDocument(displayName = "LLR-S2-1")
  repository.awaitThumbnailIdle()
- val beforeModifiedAt = repository.get(item.id)!!.modifiedAt
+ val before = repository.get(item.id)!!
 
  withContext(Dispatchers.IO) { Thread.sleep(20) }
+ assertThat(File(context.cacheDir, "library/thumbnails/${item.id}.webp").delete()).isTrue()
+ assertThat(repository.ensureThumbnail(item.id)).isNotNull()
+ repository.awaitThumbnailIdle()
+ withContext(Dispatchers.IO) { Thread.sleep(20) }
+
+ val after = repository.get(item.id)!!
+ // 재생성이 실제로 반영됐는지(판별력) — 완료 시각은 바뀌고 수정 시각은 그대로다.
+ assertThat(after.thumbnailUpdatedAt).isNotEqualTo(before.thumbnailUpdatedAt)
+ assertThat(after.modifiedAt).isEqualTo(before.modifiedAt)
+ }
+
+ /**
+ * LLR-SAVE-1: 편집 저장이 `SAVED` 로 끝나면 항목 수정 시각이 저장 시각으로 올라간다(ADR-0150) — 카드
+ * 수정일과 "최근 수정 우선" 정렬이 편집을 반영한다. 저장 직전에 잰 현재 시각 이상이어야 한다.
+ */
+ @Test
+ fun LLR_SAVE_1_saveDocument_advancesModifiedAt() = runTest(testDispatcher) {
+ val item = repository.createDocument(displayName = "LLR-SAVE-1")
+ repository.awaitThumbnailIdle()
+ val before = repository.get(item.id)!!.modifiedAt
+
+ withContext(Dispatchers.IO) { Thread.sleep(20) }
+ val saveStartedAt = System.currentTimeMillis()
+ val outcome = repository.saveDocument(item.id, documentWithText("save-1", "LLR-SAVE-1 본문"))
+
+ assertThat(outcome).isEqualTo(SaveDocumentOutcome.SAVED)
+ val after = repository.get(item.id)!!.modifiedAt
+ assertThat(after).isGreaterThan(before)
+ assertThat(after).isAtLeast(saveStartedAt)
+ }
+
+ /**
+ * LLR-SAVE-9 (봉인): 기기 시계가 항목 생성 시각보다 뒤로 가 있어도 편집 저장은 `SAVED` 로 끝나고 수정 시각을
+ * 생성 시각으로 둔다 — 항목은 수정 시각 ≥ 생성 시각을 요구하므로, 그대로 "지금" 을 쓰면 본문을 쓴 뒤 항목
+ * 반영에서 예외가 나 저장이 매번 실패한다. 생성 시각을 먼 미래(2100-01-01)로 둔 인덱스로 재시작해 만든다.
+ */
+ @Test
+ fun LLR_SAVE_9_clockBehindCreatedAt_savesWithModifiedAtAtCreatedAt() = runTest(testDispatcher) {
+ val futureCreatedAt = 4_102_444_800_000L
+ val item = repository.createDocument(displayName = "LLR-SAVE-9")
+ repository.awaitThumbnailIdle()
+ indexFilePath().writeText(
+ """
+ {
+ "schemaVersion": ${LibraryIndexFile.CURRENT_SCHEMA_VERSION},
+ "items": [
+ {
+ "id": "${item.id}",
+ "displayName": "LLR-SAVE-9",
+ "sourceUri": "${item.sourceUri.replace("\\", "\\\\")}",
+ "createdAt": $futureCreatedAt,
+ "modifiedAt": $futureCreatedAt
+ }
+ ],
+ "modifiedAt": "2026-10-08T00:00:00Z"
+ }
+ """.trimIndent(),
+ Charsets.UTF_8,
+ )
+ val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+ val newRepo = LocalLibraryRepository(
+ fileManager = fileManager,
+ documentRepository = documentRepository,
+ saveFailureStore = saveFailureStore,
+ recoverySnapshotStore = recoverySnapshotStore,
+ viewportAnchorStore = viewportAnchorStore,
+ pageFlowAxisStore = InMemoryPageFlowAxisStore(),
+ indexStore = indexStore,
+ applicationScope = newScope,
+ thumbnailGenerator = thumbnailGenerator,
+ thumbnailCache = thumbnailCache,
+ cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
+ defaultFileNameGenerator = defaultFileNameGenerator,
+ pdfExporter = pdfExporter,
+ )
+ assertThat(newRepo.get(item.id)!!.createdAt).isEqualTo(futureCreatedAt)
+
+ val outcome = newRepo.saveDocument(item.id, documentWithText("save-9", "LLR-SAVE-9 본문"))
+ newRepo.awaitThumbnailIdle()
+
+ assertThat(outcome).isEqualTo(SaveDocumentOutcome.SAVED)
+ assertThat(newRepo.get(item.id)!!.modifiedAt).isEqualTo(futureCreatedAt)
+ newScope.cancel()
+ }
+
+ /** LLR-SAVE-2 (대조): 저장 도중 삭제된 항목의 저장(`TARGET_ABSENT`)은 다른 항목의 수정 시각을 바꾸지 않는다. */
+ @Test
+ fun LLR_SAVE_2_targetAbsent_leavesOtherItemsModifiedAt() = runTest(testDispatcher) {
+ val removed = repository.createDocument(displayName = "LLR-SAVE-2 삭제")
+ val kept = repository.createDocument(displayName = "LLR-SAVE-2 유지")
+ repository.awaitThumbnailIdle()
+ repository.delete(removed.id)
+ val keptBefore = repository.get(kept.id)!!.modifiedAt
+
+ withContext(Dispatchers.IO) { Thread.sleep(20) }
+ val outcome = repository.saveDocument(removed.id, Document.createEmpty())
+
+ assertThat(outcome).isEqualTo(SaveDocumentOutcome.TARGET_ABSENT)
+ assertThat(repository.get(removed.id)).isNull()
+ assertThat(repository.get(kept.id)!!.modifiedAt).isEqualTo(keptBefore)
+ }
+
+ /** LLR-SAVE-3 (봉인): 본문 쓰기가 예외로 끝나면 예외가 전파되고 항목 수정 시각은 그대로다. */
+ @Test
+ fun LLR_SAVE_3_writeFailure_propagatesAndKeepsModifiedAt() = runTest(testDispatcher) {
+ val item = repository.createDocument(displayName = "LLR-SAVE-3")
+ repository.awaitThumbnailIdle()
+ val before = repository.get(item.id)!!.modifiedAt
+ coEvery { documentRepository.saveDocument(any(), eq(item.sourceUri)) } throws
+ java.io.IOException("simulated write failure")
+
+ withContext(Dispatchers.IO) { Thread.sleep(20) }
+ val thrown = try {
  repository.saveDocument(item.id, Document.createEmpty())
+ null
+ } catch (e: java.io.IOException) {
+ e
+ }
+
+ assertThat(thrown).isNotNull()
+ assertThat(repository.get(item.id)!!.modifiedAt).isEqualTo(before)
+ }
+
+ /**
+ * LLR-SAVE-4 (봉인): 본문을 쓴 뒤 취소가 관측되면 취소가 전파되고 항목 수정 시각은 그대로다 — 편집 저장은
+ * 취소 면역 밖이고 호출자가 다음 저장에서 다시 쓴다.
+ */
+ @Test
+ fun LLR_SAVE_4_cancelAfterWrite_propagatesAndKeepsModifiedAt() = runTest(testDispatcher) {
+ val item = repository.createDocument(displayName = "LLR-SAVE-4")
+ repository.awaitThumbnailIdle()
+ val before = repository.get(item.id)!!.modifiedAt
+ coEvery { documentRepository.saveDocument(any(), eq(item.sourceUri)) } answers {
+ File(secondArg<String>()).outputStream().use { os -> dnoteSerializer.serialize(firstArg(), os) }
+ throw kotlinx.coroutines.CancellationException("simulated cancel after write")
+ }
+
+ withContext(Dispatchers.IO) { Thread.sleep(20) }
+ val thrown = try {
+ repository.saveDocument(item.id, Document.createEmpty())
+ null
+ } catch (e: kotlinx.coroutines.CancellationException) {
+ e
+ }
+
+ assertThat(thrown).isNotNull()
+ assertThat(repository.get(item.id)!!.modifiedAt).isEqualTo(before)
+ }
+
+ /**
+ * LLR-SAVE-5: 편집 저장은 반환 시점에 본문 크기를 항목에 반영한다 — 썸네일 생성이 실패해도 크기가 맞다
+ * (크기는 본문을 쓴 연산이 재고, 썸네일 완료는 재지 않는다).
+ */
+ @Test
+ fun LLR_SAVE_5_saveDocument_reflectsFileSizeWithoutThumbnail() = runTest(testDispatcher) {
+ thumbnailGenerateResult = false
+ val item = repository.createDocument(displayName = "LLR-SAVE-5")
+ repository.awaitThumbnailIdle()
+ val createdSize = repository.get(item.id)!!.fileSize
+
+ repository.saveDocument(item.id, documentWithText("save-5", "크기 반영 ".repeat(400)))
+
+ val expected = File(item.sourceUri).length()
+ assertThat(expected).isNotEqualTo(createdSize)
+ assertThat(repository.get(item.id)!!.fileSize).isEqualTo(expected)
+ }
+
+ /** LLR-SAVE-6 (대조): 썸네일 생성이 성공하는 경우도 저장 뒤 크기는 본문 파일 길이와 같다. */
+ @Test
+ fun LLR_SAVE_6_saveDocument_fileSizeWithThumbnail() = runTest(testDispatcher) {
+ val item = repository.createDocument(displayName = "LLR-SAVE-6")
  repository.awaitThumbnailIdle()
 
- val afterModifiedAt = repository.get(item.id)!!.modifiedAt
- assertThat(afterModifiedAt).isEqualTo(beforeModifiedAt)
+ repository.saveDocument(item.id, documentWithText("save-6", "크기 반영 ".repeat(400)))
+ repository.awaitThumbnailIdle()
+
+ assertThat(repository.get(item.id)!!.fileSize).isEqualTo(File(item.sourceUri).length())
+ }
+
+ /**
+ * LLR-SAVE-7: 편집 저장은 쓰는 문서의 표시명을 항목 표시명으로 맞춘다 — manifest 표시명이 인덱스 표시명과 같게
+ * 유지된다(복구본처럼 옛 표시명을 실은 문서를 저장해도). manifest 는 ZIP 에서 직접 읽는다 —
+ * `LibraryIndexStore.parseManifestFromDnote` 는 빈 표시명을 id 로 바꿔 `""` 를 가린다.
+ */
+ @Test
+ fun LLR_SAVE_7_saveDocument_writesItemDisplayNameToManifest() = runTest(testDispatcher) {
+ val item = repository.createDocument(displayName = "새 이름")
+ repository.awaitThumbnailIdle()
+ val base = documentWithText("save-7", "표시명 맞춤")
+
+ repository.saveDocument(item.id, Document(base.id, base.pages, DocumentMetadata(displayName = "옛 이름")))
+ assertThat(manifestDisplayName(File(item.sourceUri))).isEqualTo("새 이름")
+
+ repository.saveDocument(item.id, Document(base.id, base.pages, metadata = null))
+ assertThat(manifestDisplayName(File(item.sourceUri))).isEqualTo("새 이름")
+ }
+
+ /** LLR-SAVE-8 (대조): 표시명이 이미 항목 표시명과 같은 문서를 저장하면 manifest 표시명도 그 값이다. */
+ @Test
+ fun LLR_SAVE_8_saveDocument_sameDisplayNameKept() = runTest(testDispatcher) {
+ val item = repository.createDocument(displayName = "새 이름")
+ repository.awaitThumbnailIdle()
+ val base = documentWithText("save-8", "같은 표시명")
+
+ repository.saveDocument(item.id, Document(base.id, base.pages, DocumentMetadata(displayName = "새 이름")))
+
+ assertThat(manifestDisplayName(File(item.sourceUri))).isEqualTo("새 이름")
+ }
+
+ /** 본문 파일 ZIP 의 manifest 항목을 직접 해석해 표시명을 돌려준다(빈 표시명도 그대로). */
+ private fun manifestDisplayName(file: File): String {
+ val manifestJson = Json { ignoreUnknownKeys = true }
+ java.util.zip.ZipInputStream(file.inputStream()).use { zip ->
+ var entry = zip.nextEntry
+ while (entry != null) {
+ if (entry.name == DnoteFormat.MANIFEST_ENTRY_NAME) {
+ return manifestJson.decodeFromString(
+ com.starpiece.docunote.data.serializer.dnote.DnoteManifest.serializer(),
+ zip.readBytes().decodeToString(),
+ ).displayName
+ }
+ entry = zip.nextEntry
+ }
+ }
+ error("manifest.json 항목이 없다: ${file.name}")
  }
 
  /**
@@ -1721,7 +2029,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  /**
  * LLR-S3-1b (R4 — CHM 재진입 회귀 가드): 이미 취소된 [CoroutineScope] 에서
  * [LocalLibraryRepository.createDocument] 를 호출해도 (내부적으로
- * `launchThumbnailGeneration` 이 즉시 취소 완료 Job 을 반환) 예외 없이 정상 반환된다.
+ * 썸네일 생성 시작이 즉시 취소 완료 Job 을 반환) 예외 없이 정상 반환된다.
  *
  * 완료 핸들러를 `ConcurrentHashMap.compute` 매핑 함수 **안**에서 등록하면, 이미 취소된
  * scope 의 `launch` 가 즉시 완료 Job 을 반환할 때 핸들러가 그 자리에서 동기 실행되어
@@ -1908,7 +2216,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  pdfExporter = pdfExporter,
  )
 
- // createDocument 는 launchThumbnailGeneration 을 fire-and-forget 으로 launch 만 하고
+ // createDocument 는 썸네일 생성을 fire-and-forget 으로 launch 만 하고
  // 반환하므로, 이 시점에는 generate() 가 delay(50) 안에서 진행 중일 가능성이 높다 —
  // ensureThumbnail 이 그 진행 중 Job 에 합류해야 한다.
  val item = delayedRepo.createDocument(displayName = "LLR-ET-4 진행중 합류")
@@ -2010,6 +2318,92 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(finalFile.exists()).isTrue()
  assertThat(finalFile.readBytes()).isEqualTo(byteArrayOf(0x52, 0x49, 0x46, 0x46))
  assertThat(File(context.cacheDir, "library/thumbnails/${item.id}.webp.tmp").exists()).isFalse()
+ }
+
+ /**
+ * LLR-ET-7: 본문 로드가 실패한 항목은 그 실패를 기억해, 다음 확보 요청이 본문을 다시 로드하지 않고
+ * 바로 `null` 을 돌려준다 — Library 그리드가 화면 밖 카드를 버렸다 다시 합성할 때마다 손상 문서를
+ * 전체 로드하지 않게 한다.
+ *
+ * 생성 단계의 썸네일 생성은 성공해야 한다 — 생성 때 렌더가 실패하면 그 실패도 기억돼 첫 확보부터
+ * 로드를 하지 않으므로 "로드 1회" 오라클이 성립하지 않는다.
+ */
+ @Test
+ fun LLR_ET_7_ensureThumbnail_remembersLoadFailure_loadsOnce() = runTest(testDispatcher) {
+ val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+ val item = repository.createDocument(displayName = "LLR-ET-7 실패 기억")
+ repository.awaitThumbnailIdle()
+
+ val finalFile = File(context.cacheDir, "library/thumbnails/${item.id}.webp")
+ assertThat(finalFile.delete()).isTrue()
+ coEvery { documentRepository.loadDocument(any()) } throws
+ FileNotFoundException("simulated load failure for remembered-failure guard")
+
+ val first = repository.ensureThumbnail(item.id)
+ val second = repository.ensureThumbnail(item.id)
+
+ assertThat(first).isNull()
+ assertThat(second).isNull()
+ coVerify(exactly = 1) { documentRepository.loadDocument(any()) }
+ }
+
+ /**
+ * LLR-ET-8: 편집 저장이 띄운 썸네일 생성이 기억된 로드 실패를 버린다 — 저장 뒤 디스크 썸네일이 다시
+ * 사라지면 확보가 본문을 다시 로드해 만든다. 디스크 파일을 지워 빠른 경로를 막았으므로, 경로가
+ * 돌아오고 로드 횟수가 1 늘어난 것은 기억 해제를 관측한 것이다.
+ *
+ * 해제 지점은 둘이다 — 생성 요청 등록과 생성 성공. 이 테스트는 둘 중 하나라도 남아 있으면 통과한다
+ * (요청 등록 때의 해제는 뒤이은 생성의 성공 · 실패가 기억을 다시 정하므로 따로 관측되지 않는다).
+ * 기억이 아예 없는 저장소에서도 통과하는 대조 leg 로, [LLR_ET_7_ensureThumbnail_remembersLoadFailure_loadsOnce]
+ * 와 짝을 이룬다.
+ */
+ @Test
+ fun LLR_ET_8_saveDocument_clearsRememberedFailure() = runTest(testDispatcher) {
+ val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+ val item = repository.createDocument(displayName = "LLR-ET-8 기억 해제")
+ repository.awaitThumbnailIdle()
+
+ val finalFile = File(context.cacheDir, "library/thumbnails/${item.id}.webp")
+ assertThat(finalFile.delete()).isTrue()
+ coEvery { documentRepository.loadDocument(any()) } throws
+ FileNotFoundException("simulated load failure before save")
+ assertThat(repository.ensureThumbnail(item.id)).isNull()
+ coVerify(exactly = 1) { documentRepository.loadDocument(any()) }
+
+ coEvery { documentRepository.loadDocument(any()) } returns Document.createEmpty()
+ repository.saveDocument(item.id, Document.createEmpty())
+ repository.awaitThumbnailIdle()
+ assertThat(finalFile.delete()).isTrue()
+
+ val path = repository.ensureThumbnail(item.id)
+
+ assertThat(path).isNotNull()
+ assertThat(File(path!!).exists()).isTrue()
+ coVerify(exactly = 2) { documentRepository.loadDocument(any()) }
+ }
+
+ /**
+ * LLR-ET-9: 렌더가 실패한 항목도 그 실패를 기억해, 다음 확보 요청이 본문을 다시 로드 · 렌더하지 않고
+ * 바로 `null` 을 돌려준다 (LLR-ET-7 은 로드 실패 갈래).
+ */
+ @Test
+ fun LLR_ET_9_ensureThumbnail_remembersRenderFailure_rendersOnce() = runTest(testDispatcher) {
+ val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+ val item = repository.createDocument(displayName = "LLR-ET-9 렌더 실패 기억")
+ repository.awaitThumbnailIdle()
+ assertThat(generatedThumbnailFiles).hasSize(1)
+
+ val finalFile = File(context.cacheDir, "library/thumbnails/${item.id}.webp")
+ assertThat(finalFile.delete()).isTrue()
+ thumbnailGenerateResult = false
+
+ val first = repository.ensureThumbnail(item.id)
+ val second = repository.ensureThumbnail(item.id)
+
+ assertThat(first).isNull()
+ assertThat(second).isNull()
+ assertThat(generatedThumbnailFiles).hasSize(2)
+ coVerify(exactly = 1) { documentRepository.loadDocument(any()) }
  }
 
  // ================================================================
@@ -2379,6 +2773,32 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(item.displayName).isEqualTo("SAF 이름")
  }
 
+ /**
+ * T26c: 인자 표시명이 없고 manifest 표시명도 비었으면 기본 표시명 생성기가 고른 이름을 쓴다 — 스테이징 파일
+ * 이름(`import-…`)이 표시명이 되지 않는다.
+ */
+ @Test
+ fun T26c_importFromStream_blankManifestName_usesDefaultName() = runTest(testDispatcher) {
+ val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+ val externalDir = File(context.cacheDir, "external-test").apply { mkdirs() }
+ val externalFile = File(externalDir, "external-blank-${System.nanoTime()}.dnote")
+ externalFile.outputStream().use { os -> dnoteSerializer.serialize(Document.createEmpty(), os) }
+
+ val item = externalFile.inputStream().use { input -> repository.importFromStream(input, displayName = null) }
+
+ assertThat(item.displayName).isEqualTo("새 문서")
+ }
+
+ /** T26d (대조): 인자 표시명이 없으면 비지 않은 manifest 표시명을 쓴다. */
+ @Test
+ fun T26d_importFromStream_manifestNameUsedWhenArgumentAbsent() = runTest(testDispatcher) {
+ val (externalFile, _) = createExternalDnoteFile("회의록")
+
+ val item = externalFile.inputStream().use { input -> repository.importFromStream(input, displayName = null) }
+
+ assertThat(item.displayName).isEqualTo("회의록")
+ }
+
  /** T27: importFromStream 의 D3 (새 UUID) — 동일 파일 두 번 import 시 별개 항목 */
  @Test
  fun T27_importFromStream_alwaysNewUuid() = runTest(testDispatcher) {
@@ -2412,6 +2832,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val corruptFile = File(corruptDir, "corrupt-${System.nanoTime()}.dnote")
  corruptFile.writeText("not a zip file")
 
+ // 첫 로드를 끝낸 뒤 기준을 잰다 — 인덱스 파일이 없으면 첫 로드가 재구성한 인덱스를 저장한다.
+ repository.get("load-barrier")
  val baseDirCountBefore = File(fileManager.getDefaultDirectory()).listFiles()?.size ?: 0
 
  var thrown: Throwable? = null
@@ -2444,6 +2866,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  @Test
  fun `T-R1 importFromStream missing mimetype entry rejected by magic gate`() = runTest(testDispatcher) {
  val bytes = FormatDetectorTestFixtures.createMissingMimetypeBytes()
+ // 첫 로드를 끝낸 뒤 기준을 잰다 — 인덱스 파일이 없으면 첫 로드가 재구성한 인덱스를 저장한다.
+ repository.get("load-barrier")
  val baseDirCountBefore = File(fileManager.getDefaultDirectory()).listFiles()?.size ?: 0
 
  var thrown: Throwable? = null
@@ -2472,6 +2896,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  fun `T-R2 importFromStream mismatched mimetype with manifest rejected by magic gate`() =
  runTest(testDispatcher) {
  val bytes = createMismatchedMimetypeWithManifestBytes("application/epub+zip")
+ // 첫 로드를 끝낸 뒤 기준을 잰다 — 인덱스 파일이 없으면 첫 로드가 재구성한 인덱스를 저장한다.
+ repository.get("load-barrier")
  val baseDirCountBefore = File(fileManager.getDefaultDirectory()).listFiles()?.size ?: 0
 
  var thrown: Throwable? = null
@@ -2498,6 +2924,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  @Test
  fun `T-R4 importFromStream missing manifest rejected by manifest gate`() = runTest(testDispatcher) {
  val bytes = FormatDetectorTestFixtures.createValidDnoteBytes()
+ // 첫 로드를 끝낸 뒤 기준을 잰다 — 인덱스 파일이 없으면 첫 로드가 재구성한 인덱스를 저장한다.
+ repository.get("load-barrier")
  val baseDirCountBefore = File(fileManager.getDefaultDirectory()).listFiles()?.size ?: 0
 
  var thrown: Throwable? = null
@@ -2532,6 +2960,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  }
 
  val bytes = createDnoteBytesWithDocumentJson("not valid json {")
+ // 첫 로드를 끝낸 뒤 기준을 잰다 — 인덱스 파일이 없으면 첫 로드가 재구성한 인덱스를 저장한다.
+ repository.get("load-barrier")
  val baseDirCountBefore = File(fileManager.getDefaultDirectory()).listFiles()?.size ?: 0
  val context = ApplicationProvider.getApplicationContext<android.content.Context>()
  val tmpDir = File(context.cacheDir, "dnote-import")
@@ -2726,7 +3156,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  *
  * 인덱스를 구 형식으로 덮어쓰기 전에 첫 저장소([repository])가 `createDocument` 에서 띄운
  * 썸네일 작업을 [LocalLibraryRepository.awaitThumbnailIdle] 로 끝까지 기다린다. 그 작업은
- * 끝날 때 fileSize 를 다시 재어 인덱스를 저장하므로, 덮어쓰기 뒤에 끝나면 구 형식 인덱스를
+ * 끝날 때 메모리 목록(fileSize 가 찬 항목) 스냅샷으로 인덱스를 저장하므로, 덮어쓰기 뒤에 끝나면 구 형식 인덱스를
  * fileSize 가 찬 인덱스로 되돌린다 — 새 저장소의 로드(실 IO 스레드)가 그 저장보다 늦으면
  * fileSize null 단언이 부하에 따라 실패한다. 대기 뒤 첫 저장소에는 인덱스를 쓰는 작업이 남지
  * 않는다(init 로드는 이미 끝났고 이후 첫 저장소에 mutation 을 부르지 않는다).
@@ -2736,11 +3166,12 @@ class LocalLibraryRepositoryTest : BaseTest() {
  // Given: createDocument → 정상 인덱스 작성됨
  val item = repository.createDocument(displayName = "T35 legacy")
 
- // 첫 저장소의 썸네일 작업(끝나면 fileSize 를 채워 인덱스를 다시 저장)을 끝까지 기다린 뒤
+ // 첫 저장소의 썸네일 작업(끝나면 fileSize 가 찬 메모리 목록으로 인덱스를 다시 저장)을 끝까지 기다린 뒤
  // 인덱스를 덮어쓴다 — 덮어쓰기 뒤에 끝나면 구 형식 인덱스가 되돌려진다.
  repository.awaitThumbnailIdle()
 
- // 인덱스 파일을 직접 수동으로 구 schemaVersion 1 (fileSize 부재) 형식으로 변조
+ // 인덱스 파일을 직접 수동으로 구 schemaVersion 1 (fileSize 부재) 형식으로 변조 — 모델에 없는 두 키
+ // (thumbnailUri · previewText)를 담아, 모델에 없는 키가 남은 구 인덱스도 읽히는지 함께 본다.
  val indexFile = indexFilePath()
  val legacyJson = """
  {
@@ -2940,6 +3371,7 @@ private class RecordingRecoverySnapshotStore : RecoverySnapshotStore {
         clearCalls += itemId
     }
 
+    override suspend fun <T> rewriteMainPreservingLineage(itemId: String, write: suspend () -> T): T = write()
     override suspend fun purgeOrphans(liveItemIds: Set<String>) {}
 }
 

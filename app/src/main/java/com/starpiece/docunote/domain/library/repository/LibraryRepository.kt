@@ -107,23 +107,24 @@ interface LibraryRepository {
     suspend fun rename(itemId: String, newName: String): Boolean
 
     /**
-     * Editor 흐름의 자동/수동 저장 직후 호출 — 문서 본문을 `.dnote` 에 영속화하고,
-     * 이어서 썸네일을 재생성하고 인덱스를 갱신한다.
+     * Editor 흐름의 자동/수동 저장 직후 호출 — 문서 본문을 `.dnote` 에 영속화하고 항목 수정 시각 ·
+     * 크기를 반영한 뒤, 썸네일 재생성을 시작한다.
      *
      * # 동작
      *
-     * 1. [itemId] 로 인덱스 항목 조회 (부재 시 본문 write 생략 — race 방지, [SaveDocumentOutcome.TARGET_ABSENT] 반환)
-     * 2. 항목의 `sourceUri` 로
+     * 1. [itemId] 로 인덱스 항목 조회 (부재 시 본문 write 생략 — 저장 도중 삭제된 항목, [SaveDocumentOutcome.TARGET_ABSENT] 반환)
+     * 2. 쓰는 문서의 표시명을 항목 표시명으로 맞춘 뒤(manifest 표시명 = 항목 표시명) 항목의 `sourceUri` 로
      *    [com.starpiece.docunote.domain.document.repository.DocumentRepository.saveDocument] 위임
      *    ([com.starpiece.docunote.domain.document.validator] 검증 + atomic write 내부 봉인 — SHA-256/atomic 보존)
-     * 3. 백그라운드 썸네일 재생성 + 인덱스 `thumbnailUri` / `fileSize` 갱신
+     * 3. 항목 `modifiedAt`(그 시각, `createdAt` 이상) · `fileSize` 를 갱신하고 인덱스를 저장
+     * 4. 백그라운드 썸네일 재생성 시작 — 완료되면 인덱스 `thumbnailUpdatedAt` 만 갱신
      *
-     * 본문 write (await) 가 백그라운드 썸네일/인덱스 갱신보다 선행 완료되므로, 썸네일 생성
+     * 1~3 은 저장소의 다른 변경 연산(생성 · 삭제 · 이름 변경 · Import)과 직렬화된다 — 같은 항목의 본문을
+     * 쓰는 연산이 겹치지 않는다. 본문 write (await) 가 썸네일 생성 시작보다 선행 완료되므로, 썸네일 생성
      * 성공/실패와 무관하게 본문은 디스크에 영속화된다.
      *
-     * `modifiedAt` 은 본 경로에서 갱신되지 않는다 — [createDocument] / [rename] /
-     * [importFromStream] 시점 값을 그대로 보존한다(정렬 키가 문서 편집이 아니라 그
-     * 세 이벤트만 반영한다는 뜻이다). 저장에서도 갱신하는 편이 목표 설계다(참고: Library Spec §3.1).
+     * `modifiedAt` 은 [SaveDocumentOutcome.SAVED] 로 끝날 때만 갱신한다 — 예외 · 취소 ·
+     * [SaveDocumentOutcome.TARGET_ABSENT] 이면 바꾸지 않는다(ADR-0150 · Library Spec §3.1).
      *
      * Editor save 경로의 단일 진입점이다.
      *
@@ -157,13 +158,14 @@ interface LibraryRepository {
      * 7. fileSize 측정 + 인덱스 추가
      * 8. 백그라운드 썸네일 생성 트리거
      *
-     * 2~4 단계(거부 게이트)는 모두 6 단계(atomic 복사) 이전에 위치한다 — 거부 시 내부
-     * baseDir 에 파일이 생성되지 않는다.
+     * 2~4 단계(거부 게이트)는 모두 6 단계(atomic 복사) 이전에 위치한다 — 거부된 Import 는 내부
+     * baseDir 에 아무것도 쓰지 않는다.
      *
      * # displayName 우선순위
      *
      * - [displayName] 이 non-null 이면 그 값을 사용 (SAF 메타데이터 반영)
-     * - null 이면 manifest.json 의 `displayName` 사용 (.dnote 자체 메타데이터 폴백)
+     * - null 이면 manifest.json 의 `displayName` 사용 (.dnote 자체 메타데이터 폴백) — 그것도 비었거나
+     *   공백뿐이면 기존 표시명과 겹치지 않는 기본 표시명
      *
      * # 자원 관리
      *
@@ -192,7 +194,7 @@ interface LibraryRepository {
      *   [com.starpiece.docunote.domain.exception.InsufficientStorageException])
      *
      * @param input 외부 .dnote 의 [InputStream] (호출자 close 책임)
-     * @param displayName SAF 메타데이터에서 추출한 표시 이름 (null 시 manifest.displayName 사용)
+     * @param displayName SAF 메타데이터에서 추출한 표시 이름 (null 시 위 "# displayName 우선순위")
      * @return Import 된 [LibraryItem] (id 발급 완료, 내부 파일 존재 보장, fileSize 채워짐)
      * @throws com.starpiece.docunote.domain.exception.InvalidDnoteFormatException
      *   .dnote 형식이 아님 (magic bytes 검증 실패)
@@ -291,12 +293,10 @@ interface LibraryRepository {
      * 있으면 그 완료를 기다린 뒤 판정한다 (단일-flight — 동일 항목에 대한 중복 렌더를 만들지
      * 않는다).
      *
-     * # 경로 규약 ([LibraryItem.thumbnailUri] 와 다름 — 의도적)
+     * # 경로 규약
      *
-     * 본 반환값은 **절대 경로**다. 인덱스 필드 [LibraryItem.thumbnailUri] 는 `cacheDir/library/`
-     * 기준 **상대 경로** 정책이며, 두 규약은 소비 방식이 다르다 — 인덱스는 캐시 루트 이동에
-     * 견디기 위해 상대 경로를 쓰고, 본 API 는 호출자가 곧바로 `BitmapFactory.decodeFile` 에
-     * 넘기는 1회성 소비라 절대 경로를 쓴다. 호출자는 반환된 경로를 저장하지 않는다.
+     * 본 반환값은 **절대 경로**다 — 호출자가 곧바로 `BitmapFactory.decodeFile` 에 넘기는 1회성
+     * 소비다. 썸네일 경로는 항목 필드로 영속하지 않으며, 호출자도 반환된 경로를 저장하지 않는다.
      *
      * # stream 이 아니라 경로를 반환하는 근거
      *

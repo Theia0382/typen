@@ -21,8 +21,8 @@ import kotlinx.serialization.Serializable
  * "sourceUri": "/.../{uuid}.dnote",
  * "createdAt": 1735380000000,
  * "modifiedAt": 1735386000000,
- * "thumbnailUri": null,
- * "previewText": null
+ * "fileSize": 2048,
+ * "thumbnailUpdatedAt": null
  * }
  * ],
  * "modifiedAt": "2026-04-28T12:00:00Z"

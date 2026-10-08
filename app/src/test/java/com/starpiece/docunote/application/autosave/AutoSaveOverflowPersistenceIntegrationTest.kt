@@ -104,7 +104,6 @@ class AutoSaveOverflowPersistenceIntegrationTest : BaseTest() {
         }
         val baseDir = File(fileManager.getDefaultDirectory()).apply { mkdirs() }
         val indexStore = LibraryIndexStore(
-            context = context,
             fileManager = fileManager,
             json = json,
             manifestJson = json,

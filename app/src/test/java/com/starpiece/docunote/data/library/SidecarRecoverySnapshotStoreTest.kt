@@ -25,7 +25,13 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.library.model.SaveFailureKind
 import com.starpiece.docunote.domain.library.model.SaveFailureReason
 import com.starpiece.docunote.domain.library.repository.RecoverySnapshotMeta
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -446,4 +452,133 @@ class SidecarRecoverySnapshotStoreTest : BaseTest() {
         assertThat(payloadFile(itemId).exists()).isFalse()
         assertThat(metaFile(itemId).exists()).isFalse()
     }
+
+    // -----------------------------------------------------------------
+    // 비승계 재기록과 계보 이월 (rewriteMainPreservingLineage)
+    // -----------------------------------------------------------------
+
+    private val lineageReason = SaveFailureReason(SaveFailureKind.INTERNAL, "lineage")
+
+    /** 본 파일을 다른 내용으로 다시 쓰고 [mtime] 을 준다 — 이름 변경의 재기록 자리. */
+    private fun rewriteMain(itemId: String, mtime: Long) {
+        val main = mainFile(itemId)
+        main.writeText("rewritten-main-content")
+        main.setLastModified(mtime)
+    }
+
+    @Test
+    fun `rewriteMainPreservingLineage - 기준선이 같은 사이드카는 재기록 뒤에도 제시된다`() = runTest {
+        val itemId = "item-lineage-carry"
+        touchMainFile(itemId, mtime = 1_000_000L)
+        store.record(itemId, Document.createEmpty(), failedAt = 555L, reason = lineageReason)
+        var writes = 0
+
+        val result = store.rewriteMainPreservingLineage(itemId) {
+            writes++
+            rewriteMain(itemId, mtime = 2_000_000L)
+            "written"
+        }
+
+        assertThat(result).isEqualTo("written")
+        assertThat(writes).isEqualTo(1)
+        assertThat(store.findProposable(itemId)).isEqualTo(RecoverySnapshotMeta(failedAt = 555L, reason = lineageReason))
+    }
+
+    @Test
+    fun `rewriteMainPreservingLineage - 이미 계보가 끊긴 사이드카는 옮기지 않아 다음 판정이 소거한다`() = runTest {
+        val itemId = "item-lineage-broken"
+        touchMainFile(itemId, mtime = 1_000_000L)
+        store.record(itemId, Document.createEmpty(), failedAt = 555L, reason = lineageReason)
+        mainFile(itemId).setLastModified(1_500_000L)
+
+        store.rewriteMainPreservingLineage(itemId) { rewriteMain(itemId, mtime = 2_000_000L) }
+
+        assertThat(store.findProposable(itemId)).isNull()
+        assertThat(metaFile(itemId).exists()).isFalse()
+    }
+
+    @Test
+    fun `rewriteMainPreservingLineage - 쓰기가 실패하면 예외를 전파하고 기준선을 옮기지 않는다`() = runTest {
+        val itemId = "item-lineage-write-fails"
+        touchMainFile(itemId, mtime = 1_000_000L)
+        store.record(itemId, Document.createEmpty(), failedAt = 555L, reason = lineageReason)
+
+        val thrown = try {
+            store.rewriteMainPreservingLineage(itemId) {
+                rewriteMain(itemId, mtime = 2_000_000L)
+                throw java.io.IOException("simulated rewrite failure")
+            }
+            null
+        } catch (e: java.io.IOException) {
+            e
+        }
+
+        assertThat(thrown).isNotNull()
+        assertThat(store.findProposable(itemId)).isNull()
+    }
+
+    @Test
+    fun `rewriteMainPreservingLineage - 사이드카가 없으면 쓰기만 한다`() = runTest {
+        val itemId = "item-lineage-none"
+        touchMainFile(itemId, mtime = 1_000_000L)
+
+        val result = store.rewriteMainPreservingLineage(itemId) {
+            rewriteMain(itemId, mtime = 2_000_000L)
+            7
+        }
+
+        assertThat(result).isEqualTo(7)
+        assertThat(mainFile(itemId).lastModified()).isEqualTo(2_000_000L)
+        assertThat(metaFile(itemId).exists()).isFalse()
+    }
+
+    /**
+     * 이월이 본 파일을 다시 쓰는 사이에 시작한 저장 실패 기록은 이월이 끝난 뒤에 기록된다 — 이월이 쓰기 전에 읽은
+     * 옛 meta 로 새 기록을 덮지 않는다. 기록이 짧은 관측 창 안에 끝나는지(직렬화가 없으면 끝난다)를 함께 남기고,
+     * 게이트를 푼 뒤 최종 제시 메타를 단언한다.
+     */
+    @Test
+    fun `rewriteMainPreservingLineage - 재기록 도중 시작한 기록은 이월 뒤에 기록된다`() = runBlocking {
+        val itemId = "item-lineage-serialized"
+        touchMainFile(itemId, mtime = 1_000_000L)
+        store.record(itemId, Document.createEmpty(), failedAt = 1_000L, reason = lineageReason)
+        val writeStarted = CompletableDeferred<Unit>()
+        val gate = CompletableDeferred<Unit>()
+
+        val rewrite = async(Dispatchers.Default) {
+            store.rewriteMainPreservingLineage(itemId) {
+                writeStarted.complete(Unit)
+                gate.await()
+                rewriteMain(itemId, mtime = 3_000_000L)
+            }
+        }
+        withTimeout(10_000L) { writeStarted.await() }
+        val second = async(Dispatchers.Default) {
+            store.record(itemId, Document.createEmpty(), failedAt = 2_000L, reason = lineageReason)
+        }
+        val recordedDuringRewrite = withTimeoutOrNull(1_000L) { second.await() } != null
+
+        gate.complete(Unit)
+        withTimeout(10_000L) {
+            rewrite.await()
+            second.await()
+        }
+
+        assertThat(store.findProposable(itemId)?.failedAt).isEqualTo(2_000L)
+        assertThat(recordedDuringRewrite).isFalse()
+    }
+
+    /** 대조: 겹치지 않는 두 기록 뒤의 이월은 최신 기록을 그대로 옮긴다. */
+    @Test
+    fun `rewriteMainPreservingLineage - 겹치지 않으면 최신 기록이 옮겨진다`() = runTest {
+        val itemId = "item-lineage-sequential"
+        touchMainFile(itemId, mtime = 1_000_000L)
+        store.record(itemId, Document.createEmpty(), failedAt = 1_000L, reason = lineageReason)
+        store.record(itemId, Document.createEmpty(), failedAt = 2_000L, reason = lineageReason)
+
+        store.rewriteMainPreservingLineage(itemId) { rewriteMain(itemId, mtime = 3_000_000L) }
+
+        assertThat(store.findProposable(itemId)?.failedAt).isEqualTo(2_000L)
+    }
+
 }

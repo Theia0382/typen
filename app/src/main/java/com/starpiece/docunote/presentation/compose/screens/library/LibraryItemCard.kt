@@ -106,7 +106,7 @@ import java.util.Locale
  *
  * # 중요 규약 (SSoT 보존)
  *
- * - 디코드 성공 시 [thumbnailCache] 만 갱신. [LibraryItem.thumbnailUri] 인덱스는 mutate 하지 않음.
+ * - 디코드 성공 시 [thumbnailCache] 만 갱신. 항목 · 인덱스는 mutate 하지 않음.
  * - [BitmapFactory.decodeFile] 는 항상 [Dispatchers.IO] 에서 실행.
  * - 확보 · 디코드 결과의 반영(캐시 넣기 · 표시 값)은 메인 스레드에서 한다 — 확보와 디코드를
  *   `withMainResume` 안에서 기다려 돌려받는다(ui-assembly Spec UI-INV7).
@@ -117,8 +117,8 @@ import java.util.Locale
  * # `produceState` key 구성
  *
  * `key1 = item.id, key2 = item.thumbnailUpdatedAt` — 재생성이 완료되어 `thumbnailUpdatedAt` 이
- * 갱신되면 producer 가 자동 재실행된다. `thumbnailUri` 는 key 에 넣지 않는다 — [LibraryRepository
- * .ensureThumbnail] 이 경로 자체를 반환하므로 재실행 트리거가 될 필요가 없다.
+ * 갱신되면 producer 가 자동 재실행된다. 썸네일 경로는 [LibraryRepository.ensureThumbnail] 이
+ * 반환하므로 key 가 될 필요가 없다.
  *
  * `produceState` 의 `value` 는 key 가 바뀌어도 보존되므로(내부 `remember` 에 key 가 없다),
  * producer 는 재실행될 때마다 메모리 LRU 를 **다시 읽어** 현재 세대 값으로 맞춘다. 캐시가

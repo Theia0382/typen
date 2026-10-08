@@ -67,7 +67,6 @@ import java.io.File
  * ├── LocalFileManager (구체)
  * ├── DocumentRepository
  * ├── LibraryIndexStore
- * │ ├── Context
  * │ ├── FileManager
  * │ ├── Json (named "libraryIndexJson", prettyPrint=true)
  * │ ├── Json (named "dnoteManifestJson", ignoreUnknownKeys=true)
@@ -249,11 +248,11 @@ val dataModule = module {
  * LibraryIndexStore (Singleton).
  *
  * `library_index.json` 영속화 + .dnote 스캔 자가 복구 책임.
- * baseDirProvider 는 [LocalFileManager.getDefaultDirectory] 를 lazy 호출 (테스트 주입성).
+ * baseDirProvider 는 [LocalFileManager.getDefaultDirectory] 를 lazy 호출 (테스트 주입성) — `.dnote` 스캔과
+ * 인덱스 파일 위치가 이 경로 하나를 쓴다.
  */
  single<LibraryIndexStore> {
  LibraryIndexStore(
- context = androidContext(),
  fileManager = get(),
  json = get(named("libraryIndexJson")),
  manifestJson = get(named("dnoteManifestJson")),

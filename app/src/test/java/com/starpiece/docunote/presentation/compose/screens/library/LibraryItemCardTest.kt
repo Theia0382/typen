@@ -82,7 +82,6 @@ class LibraryItemCardTest : BaseTest() {
         sourceUri = "/tmp/test/item-1.dnote",
         createdAt = 1_700_000_000_000L,
         modifiedAt = 1_700_000_000_500L,
-        thumbnailUri = null,
     )
 
     @Before
