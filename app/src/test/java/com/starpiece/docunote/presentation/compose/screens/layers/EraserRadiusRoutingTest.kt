@@ -178,6 +178,7 @@ class EraserRadiusRoutingTest : BaseTest() {
                     inputMode = InputMode.TextInput,
                     fingerAsPenEnabled = false,
                     penConfig = penConfig,
+                    eraserTipConfig = PenConfig(penType = PenType.ERASER),
                     handwritingViewModel = hwVm,
                     editorViewModel = editorVm,
                     inputCoordinateResolver = viewportManager,

@@ -485,6 +485,7 @@ class SystemPointerCancelRoutingTest : BaseTest() {
                     inputMode = inputMode,
                     fingerAsPenEnabled = fingerAsPenEnabled,
                     penConfig = penConfig,
+                    eraserTipConfig = PenConfig(penType = PenType.ERASER),
                     handwritingViewModel = handwritingViewModel,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = viewportManager,

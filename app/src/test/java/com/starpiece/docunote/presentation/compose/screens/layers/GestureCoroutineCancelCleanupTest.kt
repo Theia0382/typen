@@ -1,0 +1,272 @@
+package com.starpiece.docunote.presentation.compose.screens.layers
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.TouchInjectionScope
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
+import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.application.viewmodel.EditorViewModel
+import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
+import com.starpiece.docunote.application.viewmodel.ShapeViewModel
+import com.starpiece.docunote.application.viewmodel.element.ElementControllerSet
+import com.starpiece.docunote.application.viewmodel.element.ElementTransformController
+import com.starpiece.docunote.application.viewmodel.element.ElementTransformMode
+import com.starpiece.docunote.application.viewmodel.element.ImageElementRebuilder
+import com.starpiece.docunote.application.viewmodel.element.ShapeElementRebuilder
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.DocumentId
+import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.ImageElement
+import com.starpiece.docunote.domain.document.model.Page
+import com.starpiece.docunote.domain.document.model.PageElement
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageMargins
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.PageSize
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.ShapeElement
+import com.starpiece.docunote.domain.editor.Cursor
+import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.domain.editor.Selection
+import com.starpiece.docunote.domain.handwriting.model.PenConfig
+import com.starpiece.docunote.domain.handwriting.model.PenType
+import com.starpiece.docunote.domain.layout.PageFlowAxis
+import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.domain.layout.model.ElementTransform
+import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.shape.model.ShapeGeometry
+import com.starpiece.docunote.domain.shape.model.ShapeStyle
+import com.starpiece.docunote.domain.shape.model.ShapeType
+import com.starpiece.docunote.presentation.input.InputMode
+import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.verify
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import org.junit.After
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * 입력 코루틴 취소 정리 — 제스처 도중 `pointerInput` key(여기서는 펜 설정)가 바뀌어 입력 코루틴이 다시 시작되면, 진행 중이던
+ * 획 · 도형 · element 변형이 남지 않는다. 정리는 진행 중인 것만 되돌리며 손을 떼어 확정한 결과는 건드리지 않는다.
+ *
+ * # 주입 경로
+ *
+ * 실 [EditorInputLayer] 를 600 × 1200 px 노드에 호스팅하고 Compose 테스트 주입기로 누른 채 끈 뒤, 펜 설정 상태를 바꿔 key 를
+ * 바꾼다. 문서는 A5 한 장(여백 0), dpi 72 — 1 px = 12,700 EMU. 도형은 px (100,100)~(200,200), 80 px 끌기 = offsetX
+ * 1,016,000 EMU.
+ *
+ * | 테스트 | 기대 |
+ * |---|---|
+ * | 손가락-펜 획 도중 key 변경 | 획 취소 1 · 확정 0 |
+ * | 도형 그리기 도중 key 변경 | 도형 취소 1 · 확정 0 |
+ * | element 본체 끌기 도중 key 변경 | 기하가 끌기 전(IDENTITY), mode SELECTED, 확정 dispatch 0 |
+ * | element 본체 끌어 손을 뗌 (대조) | 확정 dispatch 1, 기하는 끈 위치로 남는다(정리 구간이 되돌리지 않는다) |
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(manifest = Config.NONE, qualifiers = "w1000dp-h1600dp")
+class GestureCoroutineCancelCleanupTest : BaseTest() {
+
+    @get:Rule
+    val composeTestRule = createComposeRule()
+
+    private val controllerScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+
+    @After
+    fun tearDownScope() {
+        controllerScope.cancel()
+    }
+
+    private val dpi = 72f
+    private val tag = "inputLayer"
+    private val nodeWidthPx = 600f
+    private val nodeHeightPx = 1200f
+    private val pageId = PageId.generate()
+    private val penA = PenConfig(penType = PenType.PEN, baseWidth = 2f)
+    private val penB = PenConfig(penType = PenType.PEN, baseWidth = 3f)
+
+    private val shape = ShapeElement(
+        id = ElementId.generate(),
+        bounds = RectEMU(1_270_000L, 1_270_000L, 2_540_000L, 2_540_000L),
+        zOrder = 0,
+        shapeType = ShapeType.RECTANGLE,
+        geometry = ShapeGeometry(vertices = listOf(PointEMU(1_270_000L, 1_270_000L), PointEMU(2_540_000L, 2_540_000L))),
+        style = ShapeStyle.DEFAULT,
+        transform = ElementTransform.IDENTITY
+    )
+
+    @Test
+    fun `손가락-펜 획 도중 입력 코루틴이 다시 시작되면 그리던 획을 거둔다`() {
+        val hw = mockk<HandwritingViewModel>(relaxed = true)
+        val pen = mutableStateOf(penA)
+        compose(document(), pen, fingerAsPen = true, hw = hw)
+
+        touch { down(Offset(200f, 200f)); moveTo(Offset(200f, 260f)) }
+        verify(exactly = 1) { hw.startLiveStroke(any(), any()) }
+        pen.value = penB
+        composeTestRule.waitForIdle()
+        touch { up() }
+
+        verify(exactly = 1) { hw.cancelLiveStroke() }
+        verify(exactly = 0) { hw.endLiveStroke(any(), any(), any()) }
+    }
+
+    @Test
+    fun `도형 그리기 도중 입력 코루틴이 다시 시작되면 그리던 도형을 거둔다`() {
+        val sv = mockk<ShapeViewModel>(relaxed = true)
+        val pen = mutableStateOf(penA)
+        compose(document(), pen, inputMode = InputMode.ShapeDrawing, sv = sv)
+
+        touch { down(Offset(200f, 200f)); moveTo(Offset(260f, 260f)) }
+        verify(exactly = 1) { sv.startDrawing(any(), any()) }
+        pen.value = penB
+        composeTestRule.waitForIdle()
+        touch { up() }
+
+        verify(exactly = 1) { sv.cancelDrawing() }
+        verify(exactly = 0) { sv.commitShape() }
+    }
+
+    @Test
+    fun `element 끌기 도중 입력 코루틴이 다시 시작되면 기하를 끌기 전으로 되돌린다`() {
+        val pen = mutableStateOf(penA)
+        val h = elementHarness(pen)
+
+        touch { down(Offset(150f, 150f)); moveTo(Offset(190f, 150f)); moveTo(Offset(230f, 150f)) }
+        assertThat(h.shapes.mode.value).isEqualTo(ElementTransformMode.MOVING)
+        assertThat(h.shapes.selectedElement.value?.transform).isEqualTo(ElementTransform(offsetX = 1_016_000L))
+        pen.value = penB
+        composeTestRule.waitForIdle()
+        touch { up() }
+
+        assertThat(h.shapes.selectedElement.value?.transform).isEqualTo(ElementTransform.IDENTITY)
+        assertThat(h.shapes.mode.value).isEqualTo(ElementTransformMode.SELECTED)
+        assertThat(h.overlayCommits).isEmpty()
+    }
+
+    @Test
+    fun `대조 - element 를 끌어 손을 떼면 확정하고 정리 구간이 되돌리지 않는다`() {
+        val h = elementHarness(mutableStateOf(penA))
+
+        touch { down(Offset(150f, 150f)); moveTo(Offset(190f, 150f)); moveTo(Offset(230f, 150f)); up() }
+
+        assertThat(h.overlayCommits).hasSize(1)
+        assertThat(h.shapes.selectedElement.value?.transform).isEqualTo(ElementTransform(offsetX = 1_016_000L))
+    }
+
+    // ========================================================================
+    // helpers
+    // ========================================================================
+
+    private class ElementHarness(
+        val shapes: ElementTransformController<ShapeElement>,
+        val overlayCommits: List<EditorCommand>
+    )
+
+    private fun touch(block: TouchInjectionScope.() -> Unit) {
+        composeTestRule.onNodeWithTag(tag).performTouchInput(block)
+        composeTestRule.waitForIdle()
+    }
+
+    private fun document(overlays: List<PageElement> = emptyList()): Document {
+        val base = Document.createEmpty().pages.first() as PermanentPage
+        val page = PermanentPage(
+            id = pageId,
+            pageSettings = PageSettings(
+                pageSize = PageSize.A5,
+                margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+            ),
+            overlays = overlays,
+            flow = base.flow,
+            ephemeralPageIds = emptyList()
+        )
+        return Document(id = DocumentId.generate(), pages = listOf<Page>(page), metadata = null)
+    }
+
+    private fun elementHarness(pen: MutableState<PenConfig>): ElementHarness {
+        val document = document(listOf(shape))
+        val editorViewModel = editorViewModel(document)
+        val commits = mutableListOf<EditorCommand>()
+        every { editorViewModel.dispatch(any()) } answers {
+            val command = firstArg<EditorCommand>()
+            if (command is EditorCommand.ReplaceOverlay || command is EditorCommand.RelocateOverlay) commits += command
+        }
+        val shapes = ElementTransformController(editorViewModel, ShapeElementRebuilder(), ShapeElement::class, controllerScope)
+        val images = ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, controllerScope)
+        val controllers = ElementControllerSet(
+            shapes,
+            images,
+            hitTestOverlay = { _, point, isCandidate ->
+                listOf<PageElement>(shape).lastOrNull { element ->
+                    isCandidate(element) &&
+                        point.x in element.bounds.left..element.bounds.right &&
+                        point.y in element.bounds.top..element.bounds.bottom
+                }
+            }
+        )
+        compose(document, pen, editorViewModel = editorViewModel, elementControllers = controllers)
+        return ElementHarness(shapes, commits)
+    }
+
+    private fun editorViewModel(document: Document): EditorViewModel {
+        val editorViewModel = mockk<EditorViewModel>(relaxed = true)
+        every { editorViewModel.document } returns MutableStateFlow(document).asStateFlow()
+        val firstParagraphId = (document.pages[0] as PermanentPage).flow.paragraphs.first().id
+        every { editorViewModel.selection } returns MutableStateFlow(Selection.collapsed(Cursor(firstParagraphId, 0)))
+        return editorViewModel
+    }
+
+    private fun compose(
+        document: Document,
+        pen: MutableState<PenConfig>,
+        inputMode: InputMode = InputMode.TextInput,
+        fingerAsPen: Boolean = false,
+        hw: HandwritingViewModel = mockk(relaxed = true),
+        sv: ShapeViewModel? = null,
+        editorViewModel: EditorViewModel = editorViewModel(document),
+        elementControllers: ElementControllerSet? = null
+    ) {
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
+        composeTestRule.setContent {
+            val density = LocalDensity.current
+            Box(Modifier.size(with(density) { nodeWidthPx.toDp() }, with(density) { nodeHeightPx.toDp() })) {
+                EditorInputLayer(
+                    documentProvider = { document },
+                    inputMode = inputMode,
+                    fingerAsPenEnabled = fingerAsPen,
+                    penConfig = pen.value,
+                    eraserTipConfig = PenConfig(penType = PenType.ERASER),
+                    handwritingViewModel = hw,
+                    editorViewModel = editorViewModel,
+                    inputCoordinateResolver = viewportManager,
+                    transformStateProvider = { TransformState.IDENTITY },
+                    dpi = dpi,
+                    tickClock = { composeTestRule.mainClock.currentTime },
+                    shapeViewModel = sv,
+                    elementControllers = elementControllers,
+                    modifier = Modifier.testTag(tag)
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+    }
+}

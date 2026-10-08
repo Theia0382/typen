@@ -44,6 +44,7 @@ import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
+import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.ElementTransform
@@ -360,6 +361,7 @@ class ResidualPointerRoutingTest : BaseTest() {
                     inputMode = InputMode.TextInput,
                     fingerAsPenEnabled = fingerAsPen,
                     penConfig = PenConfig(),
+                    eraserTipConfig = PenConfig(penType = PenType.ERASER),
                     handwritingViewModel = hw,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = viewportManager,

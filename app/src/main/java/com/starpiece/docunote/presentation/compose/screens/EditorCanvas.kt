@@ -66,6 +66,7 @@ import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.isMoveCursorCoordinateUnresolvable
 import com.starpiece.docunote.domain.editor.orderSelectionByDocumentPosition
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
+import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.layout.LayoutEngine
@@ -354,6 +355,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *   처리 분기에 cascading. default `false`.
  * @param penConfig 현재 [PenConfig] (PenType + 색상 + baseWidth). [EditorInputLayer] 의
  *   stroke dispatch + [InkPreviewLayer] 의 시각화에 cascading. default [PenConfig.default].
+ * @param eraserTipConfig 스타일러스 지우개 끝의 지우개 설정(지금 지우개를 고르면 적용될 크기 · 필압 반영) —
+ *   [EditorInputLayer] 로 내려간다. default 는 기본 지우개 설정(입력 계층을 띄우지 않는 미리보기 · 테스트 호스트용).
  * @param shapeViewModel [ShapeViewModel] 인스턴스. [ShapeLayer] (Z=2.5) placement 인자.
  *   nullable + default null — null 시 [ShapeLayer] 진입 0.
  * @param imageViewModel [ImageViewModel] 인스턴스. [ImageLayer] (Z=2.7) placement 인자이자 이미지 배치
@@ -486,6 +489,7 @@ fun EditorCanvas(
     onTapOutsidePage: () -> Unit = {},
     fingerAsPenEnabled: Boolean = false,
     penConfig: PenConfig = PenConfig.default(),
+    eraserTipConfig: PenConfig = PenConfig.default().withPenType(PenType.ERASER),
     shapeViewModel: ShapeViewModel? = null,
     imageViewModel: ImageViewModel? = null,
     elementControllers: ElementControllerSet? = null,
@@ -2046,6 +2050,7 @@ fun EditorCanvas(
                 inputMode = inputMode,
                 fingerAsPenEnabled = fingerAsPenEnabled,
                 penConfig = penConfig,
+                eraserTipConfig = eraserTipConfig,
                 handwritingViewModel = handwritingViewModel,
                 editorViewModel = editorViewModel,
                 inputCoordinateResolver = inputCoordinateResolver,

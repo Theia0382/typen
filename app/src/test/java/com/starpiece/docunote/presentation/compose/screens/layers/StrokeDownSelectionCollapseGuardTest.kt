@@ -182,6 +182,7 @@ class StrokeDownSelectionCollapseGuardTest : BaseTest() {
                     inputMode = InputMode.TextInput,
                     fingerAsPenEnabled = fingerAsPenEnabled,
                     penConfig = penConfig,
+                    eraserTipConfig = PenConfig(penType = PenType.ERASER),
                     handwritingViewModel = handwritingViewModel,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = viewportManager,

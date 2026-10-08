@@ -723,6 +723,7 @@ class DrawPathBandExitGuardTest : BaseTest() {
                     inputMode = inputMode,
                     fingerAsPenEnabled = true,
                     penConfig = penConfig,
+                    eraserTipConfig = PenConfig(penType = PenType.ERASER),
                     handwritingViewModel = handwritingViewModel,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = viewportManager,

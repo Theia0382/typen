@@ -283,6 +283,7 @@ class PlacementRoutingTest : BaseTest() {
                     inputMode = InputMode.TextInput,
                     fingerAsPenEnabled = fingerAsPenEnabled.value,
                     penConfig = PenConfig(penType = PenType.PEN),
+                    eraserTipConfig = PenConfig(penType = PenType.ERASER),
                     handwritingViewModel = handwritingViewModel,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = viewportManager,

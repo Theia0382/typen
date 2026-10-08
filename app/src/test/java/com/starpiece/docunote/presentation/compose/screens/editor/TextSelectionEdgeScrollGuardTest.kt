@@ -46,6 +46,7 @@ import com.starpiece.docunote.domain.editor.ExecutionOutcome
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.SelectionEdge
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
+import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.ElementTransform
@@ -230,6 +231,7 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
                     inputMode = InputMode.TextInput,
                     fingerAsPenEnabled = false,
                     penConfig = PenConfig(),
+                    eraserTipConfig = PenConfig(penType = PenType.ERASER),
                     handwritingViewModel = handwritingViewModel,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = viewportManager,
@@ -633,6 +635,7 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
                     inputMode = InputMode.TextInput,
                     fingerAsPenEnabled = false,
                     penConfig = PenConfig(),
+                    eraserTipConfig = PenConfig(penType = PenType.ERASER),
                     handwritingViewModel = handwritingViewModel,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = viewportManager,
@@ -819,6 +822,7 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
                     inputMode = InputMode.TextInput,
                     fingerAsPenEnabled = false,
                     penConfig = PenConfig(),
+                    eraserTipConfig = PenConfig(penType = PenType.ERASER),
                     handwritingViewModel = handwritingViewModel,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = viewportManager,

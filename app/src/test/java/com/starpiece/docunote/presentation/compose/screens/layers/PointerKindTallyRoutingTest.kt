@@ -292,6 +292,7 @@ class PointerKindTallyRoutingTest : BaseTest() {
                     inputMode = inputMode,
                     fingerAsPenEnabled = fingerAsPen,
                     penConfig = PenConfig(penType = PenType.PEN),
+                    eraserTipConfig = PenConfig(penType = PenType.ERASER),
                     handwritingViewModel = hw,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = viewportManager,
