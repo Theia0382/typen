@@ -18,7 +18,8 @@ object GestureConflictResolver {
      * - [GestureState.SelectionDragging] → `SelectionDragEnd` (원복 없음 — release 와 공용)
      * - [GestureState.ImagePlacing] → `PlacementCancel` (고스트만 거둠 — 배치 모드는 유지)
      * - [GestureState.Panning] → empty (1-finger pan → 2-finger 는 viewport 연속, cancel 불요)
-     * - [GestureState.Idle] / [GestureState.SingleTouch] / [GestureState.ZoomPan] → empty (진행 제스처 없음)
+     * - [GestureState.Idle] / [GestureState.SingleTouch] / [GestureState.ZoomPan] / [GestureState.Lingering] → empty
+     *   (진행 제스처 없음)
      *
      * 포괄 갈래 없이 상태를 전수 나열한다 — 새 상태가 추가되면 그 상태의 종료 처분을 정하지 않는 한
      * 컴파일이 실패한다.
@@ -35,6 +36,7 @@ object GestureConflictResolver {
         is GestureState.Panning -> emptyList()
         is GestureState.Idle,
         is GestureState.SingleTouch,
-        is GestureState.ZoomPan -> emptyList()
+        is GestureState.ZoomPan,
+        is GestureState.Lingering -> emptyList()
     }
 }

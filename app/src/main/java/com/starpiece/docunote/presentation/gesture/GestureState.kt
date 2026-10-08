@@ -5,10 +5,10 @@ import com.starpiece.docunote.domain.editor.SelectionEdge
 import com.starpiece.docunote.domain.layout.model.PointPx
 
 /**
- * 통합 제스처 엔진의 유한 상태 기계(FSM) 상태 — 9개 arm.
+ * 통합 제스처 엔진의 유한 상태 기계(FSM) 상태 — 10개 arm.
  *
  * Idle / SingleTouch / Panning / ZoomPan / Handwriting / ShapeDrawing / ElementManipulating /
- * SelectionDragging / ImagePlacing.
+ * SelectionDragging / ImagePlacing / Lingering.
  *
  * 진행 좌표는 화면 px([PointPx]) 로 표현하고, element grab base 만 page-local EMU([GrabBase]) 로
  * 표현한다 — 이 단위 비대칭은 의도적이다(진행 좌표는 zoom 무관 화면 물리 거리, base 는 문서 좌표계).
@@ -115,5 +115,22 @@ sealed interface GestureState {
     data class ImagePlacing(
         val startPos: PointPx,
         val currentPos: PointPx
+    ) : GestureState
+
+    /**
+     * 잔여 대기 — gesture 의 의도 조작은 끝났는데 손가락이 아직 닿아 있다.
+     *
+     * long-press 가 빈 곳에서 끝났거나(아무것도 남기지 않음) element 컨텍스트 메뉴를 띄운 뒤, 또는 어댑터가 조작을 일찍
+     * 끝낸 뒤(선택 드래그 미성립 · 외부 소거, 그리기 시작 게이트 미통과, 무시한 포인터) 남은 포인터를 받는다. 두 번째
+     * 손가락은 다른 상태처럼 viewport 조작으로 승격한다. 한 손가락 잔여 이동은 [panEligible] 일 때만 [anchorPos] 에서
+     * slop 을 넘으면 pan 으로 이어지고, 아니면 흡수한다. 손을 떼면 아무 일 없이 [Idle] 로 끝난다(tap 이 아니다).
+     *
+     * @property anchorPos 잔여 이동의 slop 기준점 (화면 px)
+     * @property panEligible 한 손가락 잔여 이동을 pan 으로 이을지 — long-press 가 아무것도 남기지 않은 경우(빈 곳 ·
+     *   단어 미성립)만 true
+     */
+    data class Lingering(
+        val anchorPos: PointPx,
+        val panEligible: Boolean
     ) : GestureState
 }

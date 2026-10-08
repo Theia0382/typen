@@ -403,6 +403,20 @@ fun EditorInputLayer(
                         drawingCancel = drawingCancel
                     )
 
+                    // 잔여 펌프 — 조기 종결 뒤 이 gesture 의 포인터가 남아 있으면(눌린 Touch 포인터, 또는 Touch 가 아닌 추적
+                    //   포인터가 눌려 있음) 잔여 대기([GestureState.Lingering])로 펌프를 이어, 두 번째 손가락을 viewport 조작으로
+                    //   받고 [panEligible] 이면 한 손가락 잔여 이동도 pan 으로 잇는다. 남은 포인터가 없으면 열지 않는다 — 빈
+                    //   펌프는 다음 gesture 의 down 을 삼킨다.
+                    suspend fun AwaitPointerEventScope.lingerIfPointersRemain(
+                        anchor: PointPx,
+                        panEligible: Boolean,
+                        ctx: GestureContext
+                    ) {
+                        if (currentEvent.remainingPointerCount(firstDown.id) >= 1) {
+                            runPump(GestureState.Lingering(anchor, panEligible), ctx, ElementManipulationSession())
+                        }
+                    }
+
                     val pointerKind = firstDown.type.toPointerKind()
                     // hit 없이 펌프를 여는 경로(첫 프레임 동시 두 손가락 · 그리기 경로 핸드오프)의 컨텍스트.
                     val bareCtx = GestureContext(
@@ -442,6 +456,9 @@ fun EditorInputLayer(
                         )
                         if (end is DrawPathEnd.YieldToViewport) {
                             runPump(end.seed, bareCtx, ElementManipulationSession(), firstEvent = end.event)
+                        } else {
+                            // 그리기 경로가 일찍 끝났는데(시작 게이트 미통과 · hit miss) 손가락이 남아 있으면 잔여 펌프.
+                            lingerIfPointersRemain(firstDown.position.toPointPx(), panEligible = false, ctx = bareCtx)
                         }
                         return@awaitEachGesture
                     }
@@ -475,6 +492,9 @@ fun EditorInputLayer(
                         )
                         if (end is DrawPathEnd.YieldToViewport) {
                             runPump(end.seed, bareCtx, ElementManipulationSession(), firstEvent = end.event)
+                        } else {
+                            // 그리기 경로가 일찍 끝났는데(시작 게이트 미통과 · hit miss) 손가락이 남아 있으면 잔여 펌프.
+                            lingerIfPointersRemain(firstDown.position.toPointPx(), panEligible = false, ctx = bareCtx)
                         }
                         return@awaitEachGesture
                     }
@@ -485,6 +505,8 @@ fun EditorInputLayer(
                         if (BuildConfig.DEBUG) {
                             Log.d(TAG, "skip — pointerKind=$pointerKind (무시, 처리기 없음)")
                         }
+                        // 무시한 포인터가 눌린 채 두 번째 손가락이 닿으면 viewport 조작으로 받는다(잔여 펌프).
+                        lingerIfPointersRemain(firstDown.position.toPointPx(), panEligible = false, ctx = bareCtx)
                         return@awaitEachGesture
                     }
 
@@ -596,6 +618,8 @@ fun EditorInputLayer(
                                 phase = PumpPhase.FirstDeadlineBounded
                             )
                         }
+                        // long-press 유지 arm 이 성립하지 않아 Cancel 로 내린 경우(단어 미성립 · 미해상 · 잡기 기준점 부재).
+                        var armCancelled = false
                         state = if (resolvedState == null) {
                             // deadline 경과 = long-press. 첫 펌프가 SingleTouch 이탈 즉시 반환하므로,
                             // null(타임아웃)은 펌프가 SingleTouch 에 머문 채 deadline 을 넘긴 경우로만 도달한다.
@@ -637,12 +661,14 @@ fun EditorInputLayer(
                             // 공통). `beginSelectionDrag` 가 실제로 성립(dragActive=true)했을 때만
                             // arm 이 이어지고, 미성립(`WordSelected` 아님 · anchor provider null)은
                             // 어댑터가 `GestureEvent.Cancel` 을 주입해 엔진을 Idle 로 내린다(엔진
-                            // 상태를 직접 override 하지 않는다 — 상태 writer 는 이벤트 주입뿐이다).
+                            // 상태를 직접 override 하지 않는다 — 상태 writer 는 이벤트 주입뿐이다). Idle 로 내린
+                            // 뒤 손가락이 남아 있으면 이어서 잔여 펌프를 연다(아래 Idle 갈래).
                             // 이 갈래의 Cancel 이 내는 `[SelectionDragEnd]` 는 `dragActive` 가 이미
                             // false 라 `endSelectionDrag` 에서 구조적으로 no-op 이므로, 별도
                             // `executeActions` 호출 없이 상태만 취한다 — `executeActions(` 호출부
                             // 3 유지(소스 게이트).
                             if (afterTimeout is GestureState.SelectionDragging && !textSession.dragActive) {
+                                armCancelled = true
                                 engine.process(afterTimeout, GestureEvent.Cancel, ctx).newState
                             } else {
                                 afterTimeout
@@ -656,6 +682,11 @@ fun EditorInputLayer(
                             //   정리된 경우 등) 사슬을 끊는다.
                             tapChain = textSession.tapNote?.let {
                                 TapChain(ctx.tapCount, it.uptimeMillis, it.pos)
+                            }
+                            // arm 이 성립하지 않았는데 손가락이 남아 있으면 — long-press 가 아무것도 남기지 않았으므로 잔여
+                            //   이동은 pan, 두 번째 손가락은 pinch 로 잇는다.
+                            if (armCancelled) {
+                                lingerIfPointersRemain(current.downPos, panEligible = true, ctx = ctx)
                             }
                             return@awaitEachGesture
                         }
@@ -685,6 +716,13 @@ fun EditorInputLayer(
                                 placementSession.onGhostClear()
                             }
                         }
+                        // 둘째 펌프가 손 뗌 없이 Idle 로 끝났는데(선택 드래그 외부 소거) 손가락이 남아 있으면 잔여 펌프 — 남은
+                        //   한 손가락 이동은 흡수하고 두 번째 손가락은 pinch 로 잇는다.
+                        lingerIfPointersRemain(
+                            currentEvent.trackedChange(firstDown.id).position.toPointPx(),
+                            panEligible = false,
+                            ctx = ctx
+                        )
                     }
                     // 더블탭·트리플탭 escalation — (5) 를 거치지 않고(SingleTouch 를 즉시 이탈)
                     //   (6) 으로 온 gesture(drag/pan/zoom/handle grab 등)도 같은 기준으로 사슬을

@@ -60,6 +60,7 @@ import org.robolectric.annotation.Config
  * | 손가락 이동 + 스타일러스 합류 | 텍스트 모드 한 손가락 pan 중 스타일러스가 닿아 손가락과의 거리를 바꾸며 움직인다 | 배율 1 유지, 스타일러스 합류 뒤 손가락 이동에도 pan 콜백 |
  * | 스타일러스 + 두 손가락 | 스타일러스 획 중 손가락 둘이 닿아 벌어진다 | 획 취소 1 · 확정 0, 누적 배율 3 (손가락 둘만으로 — (450 − 150) ÷ (350 − 250)) |
  * | 첫 프레임 두 손가락 (손가락-펜 · 도형 도구) | 입력 계층이 처음 받는 프레임에 손가락 둘이 이미 눌려 있다 | viewport 변형, 그리기 시작 0 |
+ * | 스타일러스로 회색을 누른 채 두 손가락 | 페이지 밖 회색에서 스타일러스가 눌린 채(그리기 시작 게이트 미통과) 손가락 둘이 벌어진다 | viewport 변형 — Touch 가 아닌 추적 포인터만 눌린 잔여 대기의 대표 |
  *
  * 마지막 행의 입력은 `ACTION_DOWN` 없이 `ACTION_POINTER_DOWN`(포인터 둘)로 시작하는 합성 스트림이다 — `ACTION_DOWN` 은 포인터
  * 하나만 싣고 Compose 는 MotionEvent 하나를 포인터 이벤트 하나로 옮기므로, 정상 스트림에서는 입력 계층의 첫 프레임에 두 포인터가
@@ -152,6 +153,28 @@ class PointerKindTallyRoutingTest : BaseTest() {
 
         verify(exactly = 0) { sv.startDrawing(any(), any()) }
         assertWithMessage("첫 프레임 두 손가락이 viewport 로 가지 않았다").that(transforms).isNotEmpty()
+    }
+
+    @Test
+    fun `스타일러스로 페이지 밖 회색을 누른 채 닿은 두 손가락은 viewport 로 잇는다`() {
+        val hw = mockk<HandwritingViewModel>(relaxed = true)
+        host(hw, fingerAsPen = false)
+
+        val stylus = Pointer(id = 0, tool = MotionEvent.TOOL_TYPE_STYLUS)
+        val f1 = Pointer(id = 1, tool = MotionEvent.TOOL_TYPE_FINGER)
+        val f2 = Pointer(id = 2, tool = MotionEvent.TOOL_TYPE_FINGER)
+        // 페이지(A5 폭 약 420 px) 오른쪽 회색 — 그리기 시작 게이트가 획을 시작하지 않는다.
+        down(stylus at (500f to 300f))
+        pointerDown(listOf(stylus at (500f to 300f), f1 at (250f to 300f)), actionIndex = 1)
+        pointerDown(listOf(stylus at (500f to 300f), f1 at (250f to 300f), f2 at (350f to 300f)), actionIndex = 2)
+        move(listOf(stylus at (500f to 300f), f1 at (200f to 300f), f2 at (400f to 300f)))
+        move(listOf(stylus at (500f to 300f), f1 at (150f to 300f), f2 at (450f to 300f)))
+        pointerUp(listOf(stylus at (500f to 300f), f1 at (150f to 300f), f2 at (450f to 300f)), actionIndex = 2)
+        pointerUp(listOf(stylus at (500f to 300f), f1 at (150f to 300f)), actionIndex = 1)
+        up(stylus at (500f to 300f))
+
+        verify(exactly = 0) { hw.startLiveStroke(any(), any()) }
+        assertWithMessage("회색을 누른 스타일러스 옆 두 손가락이 viewport 로 이어지지 않았다").that(transforms).isNotEmpty()
     }
 
     @Test

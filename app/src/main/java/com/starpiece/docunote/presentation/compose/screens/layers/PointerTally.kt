@@ -13,8 +13,8 @@ import androidx.compose.ui.input.pointer.PointerType
 // - 포인터가 남아 있는지는 "눌린 Touch 포인터 수 + 추적 포인터가 비-Touch 로 눌려 있으면 1" 이다. 배치 모드의 스타일러스 ·
 //   마우스 끌기처럼 추적 포인터가 Touch 가 아닌 gesture 도 그 포인터가 눌려 있는 동안은 끝나지 않는다.
 //
-// 다중 포인터를 읽는 판정 지점(펌프 프레임 분류 · 그리기 경로 진행 중 판정 · 첫 프레임 동시 두 손가락 · viewport 변형 소비)은
-// 이 파일의 함수만 부른다.
+// 다중 포인터를 읽는 판정 지점(펌프 프레임 분류 · 그리기 경로 진행 중 판정 · 첫 프레임 동시 두 손가락 · viewport 변형 소비 ·
+// 조기 종결 뒤 잔여 펌프를 열지의 판정)은 이 파일의 함수만 부른다.
 
 /** 눌린 Touch 포인터 수. */
 internal fun PointerEvent.pressedTouchCount(): Int =

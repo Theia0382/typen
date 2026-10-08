@@ -59,7 +59,7 @@ class RouteTransitionTest : BaseTest() {
         touchSlop = 8f
     )
 
-    /** 9 arm 전수 — 우선순위 불변식을 상태 무관하게 순회 검증하기 위한 대표 인스턴스. */
+    /** 10 arm 전수 — 우선순위 불변식을 상태 무관하게 순회 검증하기 위한 대표 인스턴스. */
     private val allStates: List<GestureState> = listOf(
         GestureState.Idle,
         GestureState.SingleTouch(p0, PointerKind.Touch, 1L),
@@ -69,7 +69,8 @@ class RouteTransitionTest : BaseTest() {
         GestureState.ShapeDrawing(p0, p0),
         GestureState.ElementManipulating(elementHit(), p0),
         GestureState.SelectionDragging(SelectionEdge.End, p0),
-        GestureState.ImagePlacing(p0, p0)
+        GestureState.ImagePlacing(p0, p0),
+        GestureState.Lingering(p0, panEligible = true)
     )
 
     private val multi = GestureEvent.MultiFingerMove(
@@ -81,7 +82,7 @@ class RouteTransitionTest : BaseTest() {
     // ── 불변식 1: 2-finger 승격 최우선 (모든 상태) ──────────────────────────────────
 
     @Test
-    fun `MultiFingerMove promotes to ZoomPan from every one of the nine states`() {
+    fun `MultiFingerMove promotes to ZoomPan from every one of the ten states`() {
         for (state in allStates) {
             val t = engine.process(state, multi, ctx())
             assertThat(t.newState).isInstanceOf(GestureState.ZoomPan::class.java)
@@ -105,7 +106,7 @@ class RouteTransitionTest : BaseTest() {
     // ── 불변식 2: 시스템 취소 차순위 (모든 상태) ────────────────────────────────────
 
     @Test
-    fun `Cancel returns to Idle from every one of the nine states`() {
+    fun `Cancel returns to Idle from every one of the ten states`() {
         for (state in allStates) {
             val t = engine.process(state, GestureEvent.Cancel, ctx())
             assertThat(t.newState).isEqualTo(GestureState.Idle)

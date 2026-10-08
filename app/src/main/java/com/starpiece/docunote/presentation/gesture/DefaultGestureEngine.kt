@@ -7,7 +7,7 @@ import com.starpiece.docunote.presentation.input.InputMode
 /**
  * 통합 순수 제스처 엔진의 기본 구현.
  *
- * [process] 는 9-arm FSM([GestureState]) × 입력 이벤트([GestureEvent]) 전이를 exhaustive 하게
+ * [process] 는 10-arm FSM([GestureState]) × 입력 이벤트([GestureEvent]) 전이를 exhaustive 하게
  * 판정한다. 부작용은 전혀 없다 — consume / timer / dispatch / `TransformState` 변이를 수행하지
  * 않으며, androidx 타입을 import 하지 않는다(순수성 게이트). 동일한 `(prev, event, ctx)` 입력은
  * 항상 동일한 [GestureTransition] 을 반환한다(참조 투명성).
@@ -64,6 +64,7 @@ class DefaultGestureEngine : GestureEngine {
             is GestureState.ElementManipulating -> fromElementManipulating(prev, event)
             is GestureState.SelectionDragging -> fromSelectionDragging(prev, event)
             is GestureState.ImagePlacing -> fromImagePlacing(prev, event)
+            is GestureState.Lingering -> fromLingering(prev, event, ctx)
         }
     }
 
@@ -96,7 +97,7 @@ class DefaultGestureEngine : GestureEngine {
      *
      * 진행 제스처의 취소 액션(`StrokeCancel` / `ShapeDrawCancel` / `ElementCancel` / `SelectionDragEnd` /
      * `PlacementCancel`)을
-     * 산출하며, 진행 제스처가 없으면 [GestureAction.None] 을 산출한다.
+     * 산출하며, 진행 제스처가 없으면(잔여 대기 [GestureState.Lingering] 포함) [GestureAction.None] 을 산출한다.
      *
      * 포괄 갈래 없이 상태를 전수 나열한다 — 새 상태가 추가되면 그 상태의 취소 처분을 정하지 않는 한
      * 컴파일이 실패한다.
@@ -111,7 +112,8 @@ class DefaultGestureEngine : GestureEngine {
             is GestureState.Idle,
             is GestureState.SingleTouch,
             is GestureState.Panning,
-            is GestureState.ZoomPan -> GestureAction.None
+            is GestureState.ZoomPan,
+            is GestureState.Lingering -> GestureAction.None
         }
         return GestureTransition(GestureState.Idle, listOf(action))
     }
@@ -121,12 +123,14 @@ class DefaultGestureEngine : GestureEngine {
     /**
      * [GestureState.Idle] 전이.
      *
-     * [GestureEvent.PointerDown] 만 의미 있는 전이를 만든다(2~5 의 순서 = 어댑터 pre-gate 순서):
+     * [GestureEvent.PointerDown] 만 의미 있는 전이를 만든다(2~6 의 순서 = 어댑터 pre-gate 순서):
      * 1. [GestureContext.placementActive] → [GestureState.ImagePlacing] (`PlacementStart`) — 포인터 종류 무관.
-     * 2. [InputMode.ShapeDrawing] 모드 & `shapeAvailable` → [GestureState.ShapeDrawing] (`ShapeDrawStart`).
-     * 3. 손글씨(Stylus / Eraser / 손가락-펜) → [GestureState.Handwriting] (`StrokeStart`).
-     * 4. Touch & !손가락-펜 → [GestureState.SingleTouch] (의도 미확정 대기, 액션 없음).
-     * 5. 그 외(Mouse / Unknown) → [GestureState.Idle] (`None`, 어댑터 skip).
+     * 2. 스타일러스 지우개 끝(Eraser) → [GestureState.Handwriting] (`StrokeStart`) — 입력 모드보다 먼저(도형 도구가
+     *    무장돼 있어도 지운다).
+     * 3. [InputMode.ShapeDrawing] 모드 & `shapeAvailable` → [GestureState.ShapeDrawing] (`ShapeDrawStart`).
+     * 4. 손글씨(Stylus / 손가락-펜) → [GestureState.Handwriting] (`StrokeStart`).
+     * 5. Touch & !손가락-펜 → [GestureState.SingleTouch] (의도 미확정 대기, 액션 없음).
+     * 6. 그 외(Mouse / Unknown) → [GestureState.Idle] (`None`, 어댑터 skip).
      *
      * 1 은 pre-gate 가 아니라 어댑터가 baking 한 컨텍스트다. 어댑터는 도형 pre-gate 를 이 컨텍스트보다 먼저
      * 세우므로(손글씨·Mouse pre-gate 만 배치 모드에서 건너뛴다), 도형 모드와 배치 모드가 함께 켜진 down 은
@@ -143,6 +147,12 @@ class DefaultGestureEngine : GestureEngine {
                 GestureTransition(
                     GestureState.ImagePlacing(event.pos, event.pos),
                     listOf(GestureAction.PlacementStart(event.pos))
+                )
+
+            event.pointerKind == PointerKind.Eraser ->
+                GestureTransition(
+                    GestureState.Handwriting(event.pos, event.pointerKind),
+                    listOf(GestureAction.StrokeStart(event.pos, event.pressure))
                 )
 
             ctx.inputMode is InputMode.ShapeDrawing && ctx.shapeAvailable ->
@@ -179,12 +189,13 @@ class DefaultGestureEngine : GestureEngine {
     /**
      * [GestureState.SingleTouch] 전이 — 의도 미확정 대기에서 후속 의도 확정.
      *
-     * - [GestureEvent.Timeout] (LONG_PRESS): hit 별 분기 — Element → `ElementContextMenu`
-     *   ([GestureState.Idle] 로 종료), Text → [GestureState.SelectionDragging](End, downPos) 진입 +
+     * - [GestureEvent.Timeout] (LONG_PRESS): hit 별 분기 — Element → `ElementContextMenu` + 잔여 대기
+     *   [GestureState.Lingering](downPos, pan 아님), Text → [GestureState.SelectionDragging](End, downPos) 진입 +
      *   `TextLongPress`(잡은 채 대기 — 느리게 손을 뗀 뒤 드래그로 확장하는 조작이 죽지 않는다),
      *   TextWithElementSelected → 같은 arm 진입 + `[ElementDeselect, TextLongPress]`(해제 뒤 텍스트
      *   처분 — 순서 유의미), SelectionHandle → 같은 arm(hit.edge) 진입 + `SelectionHandleGrab`
-     *   (핸들 위에서 느리게 눌러도 잡은 채 대기), Empty → `None`([GestureState.Idle] 잔류).
+     *   (핸들 위에서 느리게 눌러도 잡은 채 대기), Empty → `None` + 잔여 대기 [GestureState.Lingering](downPos, pan) —
+     *   손을 떼지 않고 끌면 pan, 두 번째 손가락이면 pinch.
      * - [GestureEvent.PointerMove] slop 초과: hit 별 분기 — Element → [GestureState.ElementManipulating]
      *   (`ElementGrab` + `ElementDragTo`), SelectionHandle → [GestureState.SelectionDragging](hit.edge)
      *   (`SelectionHandleGrab` + `SelectionDragTo` — element 원형과 동형, tapCount 무관),
@@ -202,7 +213,10 @@ class DefaultGestureEngine : GestureEngine {
     ): GestureTransition = when (event) {
         is GestureEvent.Timeout -> when (val hit = ctx.hitTarget) {
             is HitTarget.Element ->
-                GestureTransition(GestureState.Idle, listOf(GestureAction.ElementContextMenu(hit)))
+                GestureTransition(
+                    GestureState.Lingering(prev.downPos, panEligible = false),
+                    listOf(GestureAction.ElementContextMenu(hit))
+                )
             is HitTarget.Text ->
                 GestureTransition(
                     GestureState.SelectionDragging(SelectionEdge.End, prev.downPos),
@@ -219,7 +233,7 @@ class DefaultGestureEngine : GestureEngine {
                     listOf(GestureAction.SelectionHandleGrab(hit))
                 )
             is HitTarget.Empty ->
-                noOp(GestureState.Idle)
+                noOp(GestureState.Lingering(prev.downPos, panEligible = true))
         }
 
         is GestureEvent.PointerMove -> {
@@ -462,6 +476,46 @@ class DefaultGestureEngine : GestureEngine {
 
         is GestureEvent.PointerUp ->
             GestureTransition(GestureState.Idle, listOf(GestureAction.PlacementEnd))
+
+        else -> noOp(prev)
+    }
+
+    // ── Lingering ────────────────────────────────────────────────────────────────
+
+    /**
+     * [GestureState.Lingering] 전이 — 의도 조작이 끝난 뒤 남은 포인터.
+     *
+     * - [GestureEvent.PointerMove] — [GestureState.Lingering.panEligible] 이고 기준점에서 slop 을 넘으면
+     *   [GestureState.Panning] (`ViewportTransform`, factor=1f, panDelta=기준점 대비 증분 — [GestureState.SingleTouch] 의
+     *   pan 진입과 같은 산식). 그 밖은 잔류(`None`).
+     * - [GestureEvent.PointerUp] → [GestureState.Idle] (`None` — tap 이 아니다).
+     * - 그 외(PointerDown / Timeout)는 잔류(`None`).
+     *
+     * [GestureEvent.MultiFingerMove] / [GestureEvent.Cancel] 은 `process()` 상단에서 선처리된다 — 두 번째 손가락은
+     * viewport 승격, 취소는 [GestureState.Idle].
+     */
+    private fun fromLingering(
+        prev: GestureState.Lingering,
+        event: GestureEvent,
+        ctx: GestureContext
+    ): GestureTransition = when (event) {
+        is GestureEvent.PointerMove ->
+            if (prev.panEligible && event.pos.distanceTo(prev.anchorPos) > ctx.touchSlop) {
+                GestureTransition(
+                    GestureState.Panning(event.pos),
+                    listOf(
+                        GestureAction.ViewportTransform(
+                            centroid = event.pos,
+                            factor = 1f,
+                            panDelta = event.pos - prev.anchorPos
+                        )
+                    )
+                )
+            } else {
+                noOp(prev)
+            }
+
+        is GestureEvent.PointerUp -> noOp(GestureState.Idle)
 
         else -> noOp(prev)
     }
