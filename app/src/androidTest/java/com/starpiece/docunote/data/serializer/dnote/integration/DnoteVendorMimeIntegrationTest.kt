@@ -22,7 +22,8 @@ import org.junit.runner.RunWith
  * |---|---|
  * | V-1 | `.dnote` 내보내기 선택기 계약이 일반 바이너리 MIME(`application/octet-stream`)을 Intent 에 적용함 |
  * | V-4 | AndroidManifest 의 `intent-filter` (vendor MIME) 가 등록되어 PackageManager 로 query 가능 |
- * | V-5 | AndroidManifest 의 `intent-filter` (pathPattern `*.dnote`) 폴백이 등록됨 |
+ * | V-5 | AndroidManifest 의 `intent-filter` (pathPattern `*.dnote`) 폴백이 등록됨 — `.dnote` 가 아닌 경로는 맞지 않음 |
+ * | V-5b | 두 질의가 각각 형식 MIME filter · pathPattern 폴백 filter 로 해석됨 |
  *
  * 내보내기 선택기는 형식 MIME(vendor MIME)이 아니라 일반 바이너리 MIME 을 요청한다 — 형식 MIME 은 시스템에
  * 등록돼 있지 않아 문서 제공자가 이름 충돌 번호를 확장자 뒤에 붙인다(`새 문서.dnote (1)`). 외부 열기의
@@ -82,20 +83,17 @@ class DnoteVendorMimeIntegrationTest {
      * V-4: AndroidManifest 의 vendor MIME intent-filter 가 등록되어
      * `Intent.ACTION_VIEW` + vendor MIME 으로 [PackageManager] 가 MainActivity 를 매칭함을 검증.
      *
+     * 경로는 `.dnote` 로 끝나지 않는 content URI 다 — `.dnote` 경로면 pathPattern 폴백 filter(MIME any-slash-any)도
+     * vendor MIME 을 받아 매칭하므로, vendor MIME filter 가 빠져도 통과해 버린다.
      */
     @Test
     fun v4_androidManifestVendorMimeIntentFilterRegistered() {
         // Given
-        val viewIntent = Intent(Intent.ACTION_VIEW).apply {
-            // type 과 data 는 setDataAndType 으로 함께 넣는다 — setData 는 앞서 넣은 type 을 지우고, setType 은 data 를 지운다
-            // content scheme 을 명시적으로 지정 (manifest 의 data scheme 매칭)
-            setDataAndType(Uri.parse("content://test/example.dnote"), DnoteFormat.MIME_TYPE)
-            addCategory(Intent.CATEGORY_DEFAULT)
-        }
+        val vendorIntent = viewIntent("content://test/document/42", DnoteFormat.MIME_TYPE)
 
         // When: PackageManager 로 query
         val resolveInfos: List<ResolveInfo> =
-            context.packageManager.queryIntentActivities(viewIntent, 0)
+            context.packageManager.queryIntentActivities(vendorIntent, 0)
 
         // Then: 본 앱 패키지가 매칭에 포함됨
         val ourMatch = resolveInfos.firstOrNull {
@@ -113,8 +111,8 @@ class DnoteVendorMimeIntegrationTest {
 
     /**
      * V-5: AndroidManifest 의 pathPattern (`*.dnote`) 폴백 intent-filter 가 등록되어
-     * vendor MIME 을 인식 못하는 file manager 가 wildcard MIME (any-slash-any) 로 query 해도
-     * 매칭됨을 검증합니다.
+     * vendor MIME 을 인식 못하는 file manager 가 일반 바이너리 MIME (`application/octet-stream`) 으로 query 해도
+     * 매칭되고, 같은 MIME 의 `.dnote` 가 아닌 경로는 매칭되지 않음을 검증합니다.
      *
      * 시나리오: 일부 파일 매니저는 .dnote 파일에 대해 generic MIME
      * (예: `application/octet-stream`) 만 부여하고 ACTION_VIEW 를 발사. manifest 의 pathPattern
@@ -122,20 +120,22 @@ class DnoteVendorMimeIntegrationTest {
      */
     @Test
     fun v5_androidManifestPathPatternFallbackRegistered() {
-        // Given
-        val pathPatternIntent = Intent(Intent.ACTION_VIEW).apply {
-            // type 과 data 는 setDataAndType 으로 함께 넣는다 — setData 는 앞서 넣은 type 을 지우고, setType 은 data 를 지운다
-            // generic MIME (vendor MIME 미인식 시뮬레이션)
-            setDataAndType(
-                Uri.parse("content://com.example.fileprovider/document/example.dnote"),
-                "application/octet-stream",
-            )
-            addCategory(Intent.CATEGORY_DEFAULT)
-        }
+        // Given: generic MIME (vendor MIME 미인식 시뮬레이션)
+        val pathPatternIntent = viewIntent(
+            "content://com.example.fileprovider/document/example.dnote",
+            "application/octet-stream",
+        )
+        // 대조: 같은 MIME · 같은 경로에 확장자만 `.dnote` 가 아님
+        val otherExtensionIntent = viewIntent(
+            "content://com.example.fileprovider/document/example.txt",
+            "application/octet-stream",
+        )
 
         // When
         val resolveInfos: List<ResolveInfo> =
             context.packageManager.queryIntentActivities(pathPatternIntent, 0)
+        val otherExtensionResolveInfos: List<ResolveInfo> =
+            context.packageManager.queryIntentActivities(otherExtensionIntent, 0)
 
         // Then: 본 앱 패키지가 매칭에 포함됨 (pathPattern `.*\.dnote` 매칭)
         val ourMatch = resolveInfos.firstOrNull {
@@ -143,26 +143,23 @@ class DnoteVendorMimeIntegrationTest {
         }
         assertThat(ourMatch).isNotNull()
         assertThat(ourMatch!!.activityInfo.name).endsWith("MainActivity")
+        // 대조: `.dnote` 가 아닌 경로에는 본 앱이 매칭되지 않음 (폴백 filter 가 모든 파일을 받지 않음)
+        assertThat(otherExtensionResolveInfos.map { it.activityInfo?.packageName })
+            .doesNotContain(targetPackageName)
     }
 
     /**
      * V-5 보강: PackageManager 의 ResolveInfo.filter 메타데이터로
      * MainActivity 가 mimeType + pathPattern 양쪽 intent-filter 를 모두 보유함을 검증합니다.
      *
+     * 두 질의는 각각 한 filter 만 맞도록 고른다 — vendor 질의는 `.dnote` 가 아닌 경로(폴백 filter 불일치),
+     * generic 질의는 일반 바이너리 MIME(vendor MIME filter 불일치). 두 filter 가 함께 맞는 질의면 매칭된 filter 가
+     * 어느 쪽인지 [PackageManager] 의 선택에 달린다.
      */
     @Test
-    fun v5b_editorActivityHasBothMimeAndPathPatternFilters() {
-        val viewIntentVendor = Intent(Intent.ACTION_VIEW).apply {
-            // type 과 data 는 setDataAndType 으로 함께 넣는다 — setData 는 앞서 넣은 type 을 지우고, setType 은 data 를 지운다
-            setDataAndType(Uri.parse("content://test/example.dnote"), DnoteFormat.MIME_TYPE)
-            addCategory(Intent.CATEGORY_DEFAULT)
-        }
-        // generic 은 일반 바이너리 MIME 으로 묻는다 — Intent type 이 any-slash-any 면 vendor MIME filter 와도 맞아
-        // 매칭된 filter 가 pathPattern 폴백이라는 단언이 어느 filter 가 뽑히느냐에 달린다
-        val viewIntentGeneric = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(Uri.parse("content://test/folder/example.dnote"), "application/octet-stream")
-            addCategory(Intent.CATEGORY_DEFAULT)
-        }
+    fun v5b_mainActivityHasBothMimeAndPathPatternFilters() {
+        val viewIntentVendor = viewIntent("content://test/document/42", DnoteFormat.MIME_TYPE)
+        val viewIntentGeneric = viewIntent("content://test/folder/example.dnote", "application/octet-stream")
 
         // GET_RESOLVED_FILTER 를 사용하여 매칭된 filter 를 함께 가져옴
         @Suppress("DEPRECATION")
@@ -182,10 +179,12 @@ class DnoteVendorMimeIntegrationTest {
         assertThat(vendorMatch).isNotNull()
         assertThat(genericMatch).isNotNull()
 
-        // vendor 매칭은 vendor MIME 을 보유한 filter 여야 함
+        // vendor 매칭은 vendor MIME 을 보유하고 경로 조건이 없는 filter 여야 함
+        // (hasDataType 은 any-slash-any filter 에서도 참이라 경로 조건 부재를 함께 본다)
         val vendorFilter: IntentFilter = vendorMatch!!.filter
             ?: error("vendor match must have IntentFilter")
-        assertThat(vendorFilter.hasDataType(DnoteFormat.MIME_TYPE)).isTrue()
+        assertThat(vendorFilter.hasDataType("application/vnd.docunote.document+zip")).isTrue()
+        assertThat(vendorFilter.countDataPaths()).isEqualTo(0)
 
         // generic 매칭은 pathPattern (`.*\.dnote`) 폴백 filter 여야 함
         val genericFilter: IntentFilter = genericMatch!!.filter
@@ -193,4 +192,15 @@ class DnoteVendorMimeIntegrationTest {
         // pathPattern 보유 여부: countDataPaths > 0 임을 검증
         assertThat(genericFilter.countDataPaths()).isGreaterThan(0)
     }
+
+    /**
+     * 외부 열기 질의 Intent — `ACTION_VIEW` + `CATEGORY_DEFAULT` 에 data 와 type 을 [Intent.setDataAndType] 으로
+     * 함께 싣는다. `Intent.setData` 는 앞서 넣은 type 을 지우고 `Intent.setType` 은 data 를 지우므로
+     * 둘을 따로 넣으면 한쪽이 빠진 Intent 로 질의하게 된다.
+     */
+    private fun viewIntent(uri: String, mimeType: String): Intent =
+        Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(Uri.parse(uri), mimeType)
+            addCategory(Intent.CATEGORY_DEFAULT)
+        }
 }
