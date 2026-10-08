@@ -592,7 +592,7 @@ Editor 화면은 손글씨 · 도형 · 이미지 ViewModel 을 `koinViewModel` 
 | 보유 형태 | 보유자 | 상태 | Activity 재생성 |
 |---|---|---|---|
 | 편집 ViewModel 상태 흐름 | 편집 ViewModel | Editor 화면이 구독 — 문서 · 커서 · 선택 · 최근 명령 결과 · 대기 서식 · 현재 페이지 설정 · 페이지 삭제 가능 · 현재 페이지 비어 있음 · 삭제 대상 페이지 번호 · 되돌림 노출 요청 · 텍스트 메뉴 신호 / 호스트가 구독 — 저장 상태 · 되돌리기 · 다시 실행 가용 | 보존 |
-| 보조 ViewModel 상태 흐름 | 손글씨 · 도형 · 이미지 ViewModel | Editor 화면이 구독 — 도형 도구 · 다음 그리기 스타일 · 선택 도형 · 그리기 수명 · 조작 mode · 메뉴 신호 · 순서 조정 활성 집합 · 선택 id · 선택 이미지 · 라이브 획 · 지우개 커서 · 대기 이미지(배치 모드) / 콘텐츠 캔버스가 구독 — 조작 mode · 선택 element · 조작 중 owner · 도형 그리기 미리보기 · 대기 이미지 · 배치 고스트 / 잉크 미리보기 레이어가 구독 — 라이브 획 · 지우개 커서 | 보존 |
+| 보조 ViewModel 상태 흐름 | 손글씨 · 도형 · 이미지 ViewModel | Editor 화면이 구독 — 도형 도구 · 다음 그리기 스타일 · 선택 도형 · 그리기 완결 횟수 · 조작 mode · 메뉴 신호 · 순서 조정 활성 집합 · 선택 id · 선택 이미지 · 라이브 획 · 지우개 커서 · 대기 이미지(배치 모드) / 콘텐츠 캔버스가 구독 — 조작 mode · 선택 element · 조작 중 owner · 도형 그리기 미리보기 · 대기 이미지 · 배치 고스트 / 잉크 미리보기 레이어가 구독 — 라이브 획 · 지우개 커서 | 보존 |
 | 앱 수명 보유자 상태 흐름 | 최근 사용 색 보유자 | 호스트가 구독 — 최근 사용 색 목록 | 보존(앱 수명 single) |
 | 〃 | 앱 기본 페이지 배열 축 보유자 | 호스트(편집 콘텐츠)가 구독 — 앱 기본 페이지 배열 축(더보기 메뉴 "지금 방향을 기본값으로" 의 활성 판정) | 보존(앱 수명 single · 사용자 설정 파일) |
 | 앱 수명 보유자 영속 대기 칸 | 뷰포트 앵커 보유자 | 호스트가 로드 경로에서 읽고 이탈 통지로 기록 — 영속이 아직 끝나지 않은 항목별 뷰포트 앵커(끝난 값은 Library 사이드카에 있다) | 보존(앱 수명 single · 사이드카) |
@@ -617,7 +617,7 @@ Editor 화면은 손글씨 · 도형 · 이미지 ViewModel 을 `koinViewModel` 
 ### 11.2 하향과 상향 [계약]
 
 - 상태는 Editor 화면이 구독해 값으로 내려 보내고, 사용자 입력은 콜백으로 올라온다. 툴바 탭 · 페이지 패널 · 대화상자 · 메뉴 Composable 은 ViewModel 을 받지 않는다. ViewModel 을 직접 받는 하위는 셋이다 — 콘텐츠 캔버스(편집 · 손글씨 · 도형 · 이미지 ViewModel — 콜백 시점 최신값 읽기와 하위 레이어 결선), 잉크 미리보기 레이어(손글씨 ViewModel — 라이브 획 · 지우개 커서를 레이어 안에서 구독), 입력 어댑터(편집 · 손글씨 · 도형 ViewModel — 액션 실행).
-- 장수명 효과와 포인터 입력 코루틴이 읽는 값(문서 · 커서 · 입력 모드 · 선택 fragment · IME 세션 활성 · 되돌림 요청 · LayoutEngine 등)은 `rememberUpdatedState` 홀더를 거쳐 읽는다. 입력 어댑터에 넘기는 문서도 이 홀더를 역참조하는 provider 다([ADR-0024](/Decisions/ADR-0024-gesture경로document신선도의provider승격)). 뷰포트 변환 · viewport 크기 · 변환 원점도 입력 어댑터에는 provider 로 넘기고 포인터 입력 키에 넣지 않는다 — 키가 바뀌면 진행 중 gesture 가 재시작된다.
+- 장수명 효과와 포인터 입력 코루틴이 읽는 값(문서 · 커서 · 입력 모드 · 선택 fragment · IME 세션 활성 · 되돌림 요청 · LayoutEngine · 지우개 끝 설정 등)은 `rememberUpdatedState` 홀더를 거쳐 읽는다. 입력 어댑터에 넘기는 문서도 이 홀더를 역참조하는 provider 다([ADR-0024](/Decisions/ADR-0024-gesture경로document신선도의provider승격)). 뷰포트 변환 · viewport 크기 · 변환 원점도 입력 어댑터에는 provider 로 넘기고 포인터 입력 키에 넣지 않는다 — 키가 바뀌면 진행 중 gesture 가 재시작된다.
 - 이미지 배치 모드의 입력 결선은 Editor 화면의 인자 하향이 아니라 콘텐츠 캔버스 안에서 이뤄진다 — 캔버스가 받은 이미지 ViewModel 과 LayoutEngine 홀더로 입력 어댑터에 배치 모드 provider 와 배치 콜백 3종(고스트 · 고스트 거두기 · 확정)을 넘긴다. provider 는 대기 이미지를 호출 시점에 읽고, 고스트 · 확정 콜백은 LayoutEngine 홀더를 호출 시점에 읽어 현 편집 세대 엔진을 이미지 ViewModel 에 인자로 넘긴다 — 포인터 입력 코루틴은 콜백을 시작 시점 값으로 잡으므로 람다 캡처로는 세대가 바뀐 엔진을 받지 못한다. 이미지 ViewModel 은 엔진을 보관하지 않는다([Image Spec](/Specs/image/docunote-image-spec) §4.1).
 - 요청 채널은 "요청 state 하향 + 처리 콜백 상향" 이다. 페이지 점프 요청은 Editor 화면이 소유하고 처리 통지를 받아 비운다. 되돌림 노출 요청은 편집 ViewModel 이 소유하고 처리 통지를 ViewModel 메서드로 넘겨 비운다. 현재 페이지는 콘텐츠 캔버스가 파생해 올려 보낸다(§15.4). 채널 프로토콜은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §16.3 · §23.1 이 규정한다.
 
@@ -700,7 +700,7 @@ Editor 화면은 손글씨 · 도형 · 이미지 ViewModel 을 `koinViewModel` 
 
 선택 접기는 편집 ViewModel `collapseSelectionIfActive`(caret 메뉴 신호를 지우고, 선택이 비어 있지 않으면 `CollapseSelection` 을 dispatch)이고, element 선택 해제는 element 조작 묶음의 `deselectAll` 이다. 해제는 편집 dispatch 를 내지 않으므로 두 방향의 효과가 서로를 되먹이지 않는다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:collapseSelectionIfActive` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementControllerSet.kt:deselectAll` · `app/src/main/java/com/starpiece/docunote/presentation/input/ModeSelectionGuard.kt:shouldDeselectOnEnter`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:collapseSelectionIfActive` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementControllerSet.kt:deselectAll` · `app/src/main/java/com/starpiece/docunote/presentation/input/ModeSelectionGuard.kt:shouldDeselectOnEnter` · `app/src/main/java/com/starpiece/docunote/presentation/input/ShapeToolRelease.kt:shouldRelease`
 
 ---
 
@@ -981,7 +981,7 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | 표시 페이지 설정 | 편집 ViewModel | 선택 시작점(선택이 없으면 커서) 소유 영구 페이지의 (owner 페이지 id, 페이지 설정) 쌍을 구독해 LAYOUT 탭에 넘긴다 |
 | 입력 모드 · 손가락 펜 · 펜 설정 · 펜 종류별 색 · 두께 기억 | Editor 화면 `rememberSaveable` | 펜 설정 변경은 펜 종류별 색 · 두께 기억과 함께 한 번에 해상한다 — 같은 도구 안 변경은 그 도구의 색(지우개 제외) · 두께를 기록하고, 도구 전환은 그 도구의 기억된 색 · 두께를 적용한다(기억은 바꾸지 않음). 지우개 크기는 지우개를 고르지 않은 동안에도 기억에서 읽힌다 — Editor 화면이 그 값과 필압 반영으로 **지우개 끝 설정**(지금 지우개를 고르면 적용될 설정 — 도구 전환 해상 재사용)을 내 편집 캔버스를 거쳐 입력 어댑터에 넘긴다. 입력 어댑터는 포인터 입력 키가 아닌 최신값으로 down 마다 읽는다([ADR-0209](/Decisions/ADR-0209-스타일러스지우개끝의입력모드우선과지우개도구설정)) |
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:shouldReseedMarginPreset` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ToolbarPanel.kt:ToolbarPanel` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:currentPageSettings` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/PenToolMemory.kt:resolvePenConfigChange` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/PenToolMemory.kt:PenToolMemory`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:shouldReseedMarginPreset` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ToolbarPanel.kt:ToolbarPanel` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:currentPageSettings` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/PenToolMemory.kt:resolvePenConfigChange` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/PenToolMemory.kt:PenToolMemory` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/PenToolMemory.kt:eraserTipConfig`
 
 ---
 

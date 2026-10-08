@@ -195,6 +195,7 @@ sequenceDiagram
 | `TransformState` · `ViewportCalculator.constrainTransform` (viewport 변환 · 경계 제한) | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §8.6 · §11.9.1 | `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:TransformState` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:constrainTransform` |
 | `HandwritingViewModel` (라이브 스트로크 · 지우개) | [Handwriting Spec](/Specs/handwriting/docunote-handwriting-spec) §4.3 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/HandwritingViewModel.kt:HandwritingViewModel` |
 | `ShapeViewModel` (도형 그리기) | [Shape Spec](/Specs/shape/docunote-shape-spec) §4.4 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/ShapeViewModel.kt:ShapeViewModel` |
+| 지우개 끝 설정 (지우개 끝이 쓰는 지우개 설정 — Editor 화면이 산출해 넘긴다) | [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §17.3 | `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/PenToolMemory.kt:eraserTipConfig` |
 | 배치 모드 provider · 배치 콜백 3종(고스트 · 고스트 거두기 · 확정 — 이미지 ViewModel 의 배치 API 로 결선) | [Image Spec](/Specs/image/docunote-image-spec) §4.4 · §12 · 결선 [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §11.2 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:PlacementGestureSession` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:updatePlacementGhost` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:commitPlacement` |
 
 ---
@@ -257,7 +258,7 @@ sequenceDiagram
 
 - **엔진 경로**: 분류(§4.2)가 손 뗌보다 먼저 `Cancel` 을 낸다 — 엔진의 취소 전이(§9.1)가 처분한다: `SingleTouch` 는 `[None]`(tap · 선택 · 해제 · 다중 tap 없음), `ElementManipulating` 은 `ElementCancel`(변형 원복 — 끌기로 처음 선택된 element 는 선택이 남는다, crop 세션이면 그 핸들 끌기만 원복하고 세션 유지), `SelectionDragging` 은 `SelectionDragEnd`(확장분 유지 — [ADR-0114](/Decisions/ADR-0114-텍스트선택핸들드래그확장모델과드래그중메뉴프레임게이트)), `ImagePlacing` 은 `PlacementCancel`(고스트만 거둠 — 배치 모드 유지), `Panning` · `ZoomPan` 은 종료.
 - **그리기 경로**(§11.1): 손 뗌 판정(`changedToUp` — 미소비 떨어짐만 본다)보다 먼저 같은 판별을 본다 — 손글씨는 라이브 획 취소, 도형은 라이브 도형 취소(도형 도구 무장은 유지 — §11.1), 지우개는 라이브 상태 취소(커서는 경로를 감싼 호출부가 내린다, 이미 지운 획은 프레임마다 확정된 별개 명령이라 되살리지 않는다). 소비 없이 gesture 를 끝내므로 다음 터치는 새 gesture 로 시작한다.
-- **입력 장치 전환**: 먼저 닿은 포인터(MotionEvent 포인터 index 0)의 도구 종류나 입력 소스가 직전 이벤트와 달라지면 Compose 가 진행 gesture 를 취소한다 — 같은 시스템 취소 사상으로 처분된다. 그래서 먼저 닿은 포인터보다 앞에 다른 종류의 포인터가 오는 입력은 어댑터에 도착하지 않는다.
+- **입력 장치 전환**: 포인터가 눌린 동안 MotionEvent 포인터 index 0 의 도구 종류나 입력 소스가 직전 이벤트와 달라지면 Compose 가 진행 gesture 를 취소한다 — 같은 시스템 취소 사상(모든 포인터가 떨어졌고 그 떨어짐이 이미 소비된 합성 이벤트)으로 처분된다. 먼저 닿은 포인터가 떨어져 종류가 다른 포인터가 index 0 을 이으면 그 프레임에서 이 취소가 일어난다(예: 스타일러스 획 중 손바닥을 댄 채 스타일러스를 먼저 뗌).
 - **디버그 앵커**: 엔진 경로는 실 이벤트가 `Cancel` 로 분류된 프레임에 `classify system cancel state=<상태>`, 그리기 경로는 `… system pointer cancel` 을 남긴다.
 - 판별식은 `isSystemPointerCancel` 하나다 — 같은 판별을 색 편집 팝업의 HSV 면 · 팔레트 창 바깥 탭 · 스포이드 카드의 고르기 떼기 · 값 조절 슬라이더 래치도 쓴다([Editor Spec](/Specs/editor/docunote-editor-spec) §18.9 · §29.3).
 
@@ -530,7 +531,7 @@ gesture 의 의도 조작이 끝났는데 손가락이 아직 닿아 있으면 �
 
 어댑터가 여는 경우(c · d · e · g)는 **남은 포인터 수**(§4.2 — 눌린 Touch 포인터 수 + 추적 포인터가 비-Touch 로 눌려 있으면 1)가 1 이상일 때만 연다 — 포인터 없이 잔여 펌프를 열면 다음 gesture 의 down 을 그 펌프가 삼킨다. 그래서 d 의 마우스 · e 의 스타일러스처럼 Touch 가 아닌 추적 포인터가 눌린 채 손가락 둘이 닿아도 pinch 가 된다. 기준점은 a · b · c 가 down 위치, d · e 가 첫 down 위치, g 가 추적 포인터의 마지막 위치다. 잔여 펌프는 엔진 상태를 어댑터가 정해 펌프를 시작하는 지점이다(§1.2 11항).
 
-그리기 경로가 손 뗌으로 끝난 뒤에는 추적 포인터가 떨어져 있어 남은 포인터 수가 남은 Touch 수다 — 스타일러스 획 중 손바닥을 댄 채 스타일러스를 먼저 떼면 그 손바닥이 e 와 같이 잔여 대기로 이어진다(한 손가락 이동 흡수 · 두 번째 Touch 는 pinch). 그리기 경로의 두 번째 손가락은 잔여 대기가 아니라 핸드오프다(§9.2).
+그리기 경로가 손 뗌으로 끝난 뒤에는 추적 포인터가 떨어져 있어 남은 포인터 수가 남은 Touch 수다 — 스타일러스 획 중 손바닥을 댄 채 스타일러스를 먼저 떼면 어댑터는 그 손바닥으로 e 와 같은 잔여 대기를 연다(한 손가락 이동 흡수 · 두 번째 Touch 는 pinch). 다만 손바닥이 index 0 을 잇는 다음 프레임에서 입력 장치 전환 취소(§4.3)가 이 잔여 대기를 끝낸다. 그리기 경로의 두 번째 손가락은 잔여 대기가 아니라 핸드오프다(§9.2).
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:EditorInputLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/PointerTally.kt:remainingPointerCount` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureState.kt:Lingering` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/DefaultGestureEngine.kt:fromLingering` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/DefaultGestureEngine.kt:fromSingleTouch`
 
@@ -630,7 +631,7 @@ gesture 의 의도 조작이 끝났는데 손가락이 아직 닿아 있으면 �
 
 **Touch 전용** — 스타일러스 · 지우개 끝 포인터는 pre-gate 2 · 4(도형 도구면 3)에서 그리기 경로로 가므로 엔진의 의도 판정에 닿지 않는다(배치 모드는 예외 — 위). 텍스트 선택 핸들 grab · element 선택 · 조작 · pan · long-press 는 손가락 조작 표면이다.
 
-**마우스의 현행** — 마우스 포인터(키보드 커버 터치패드 포함)는 pre-gate 5 에서 처리하지 않는다 — 캔버스 위 클릭 · 끌기로 caret 을 놓거나 화면을 옮길 수 없다(버튼을 누른 채 두 손가락이 닿으면 pinch — §8.5 d). 배치 모드에서는 무시되지 않고 클릭한 곳에 이미지를 배치한다. 지원은 §16 [목표 설계]다.
+**마우스의 현행** — 마우스 포인터(키보드 커버 터치패드 포함)는 pre-gate 5 에서 처리하지 않는다 — 캔버스 위 클릭 · 끌기로 caret 을 놓거나 화면을 옮길 수 없다(버튼을 누른 채 두 손가락이 닿으면 pinch — §8.5 d). 도형 도구가 무장돼 있으면 3 에서 도형을 그린다. 배치 모드에서는 무시되지 않고 클릭한 곳에 이미지를 배치한다. 지원은 §16 [목표 설계]다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/input/InputMode.kt:TextInput` · `app/src/main/java/com/starpiece/docunote/presentation/input/InputMode.kt:ShapeDrawing` · `app/src/main/java/com/starpiece/docunote/presentation/input/ModeSelectionGuard.kt:shouldDeselectOnEnter` · `app/src/main/java/com/starpiece/docunote/presentation/input/ShapeToolRelease.kt:shouldRelease` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/PenToolMemory.kt:eraserTipConfig` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:InputModeSaver` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:EditorInputLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:runStrokePath` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/GestureBoundaryConversions.kt:toPointerKind`
 
@@ -638,11 +639,11 @@ gesture 의 의도 조작이 끝났는데 손가락이 아직 닿아 있으면 �
 
 | 포인터 | 처분 |
 |---|---|
-| 손가락(Touch) | 손가락-펜 꺼짐이면 엔진의 의도 판정(tap · long-press · pan · element 조작 · 선택 드래그), 켬이면 손글씨. 두 손가락 판정에서 세는 유일한 종류다(§4.2) |
+| 손가락(Touch) | 손가락-펜 꺼짐이면 엔진의 의도 판정(tap · long-press · pan · element 조작 · 선택 드래그), 켬이면 손글씨 — 도형 도구 무장이면 손가락-펜과 무관하게 도형. 두 손가락 판정에서 세는 유일한 종류다(§4.2) |
 | 손바닥 | 플랫폼은 손바닥을 Touch 로 보낸다(기기의 손바닥 거부가 걸러내지 못했을 때). 스타일러스 획 중 손바닥 하나는 세지 않아 획이 이어지고 위치에도 섞이지 않는다 — 손바닥이 둘이면 두 손가락으로 센다 |
 | 스타일러스 펜 끝(Stylus) | 손글씨(도형 도구 무장이면 도형). 손가락 조작 중 닿아도 두 손가락으로 세지 않는다 |
 | 스타일러스 지우개 끝(Eraser) | 펜 설정 · 입력 모드와 무관하게 지우개 끝 설정으로 지운다(§11.1 pre-gate 2). 배치 모드에서만 다른 포인터처럼 배치한다 |
-| 마우스 · 키보드 커버 터치패드(Mouse) | 현행 처리하지 않는다(§11.1 pre-gate 5 · 배치 모드는 배치). 지원은 §16 [목표 설계] |
+| 마우스 · 키보드 커버 터치패드(Mouse) | 현행 처리하지 않는다(§11.1 pre-gate 5 · 도형 도구 무장이면 도형 · 배치 모드는 배치). 지원은 §16 [목표 설계] |
 | 그 밖(Unknown) | 마우스와 같다 |
 
 확정 근거: 지우개 끝이 달린 스타일러스와 키보드 커버 터치패드를 지원 대상 입력 장치로 둔다는 사용자 확정 결정 · 두 손가락 판정은 Touch 수로만 한다는 결정([ADR-0207](/Decisions/ADR-0207-다중포인터판정의Touch포인터수기준)) · 지우개 끝은 입력 모드보다 먼저라는 결정([ADR-0209](/Decisions/ADR-0209-스타일러스지우개끝의입력모드우선과지우개도구설정)).
@@ -681,7 +682,7 @@ gesture 의 의도 조작이 끝났는데 손가락이 아직 닿아 있으면 �
 | 추적 포인터 | 이 gesture 의 첫 down 포인터 — 위치 · 필압 · 손 뗌을 이 포인터에서 읽는다(§4.2) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/PointerTally.kt:trackedChange` |
 | 남은 포인터 수 | 눌린 Touch 포인터 수 + 추적 포인터가 비-Touch 로 눌려 있으면 1 — 0 이면 손 뗌, 1 이상이면 잔여 펌프를 열 수 있다(§4.2 · §8.5) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/PointerTally.kt:remainingPointerCount` |
 | 핸드오프 | 그리기 경로가 두 번째 손가락 프레임에서 진행 상태와 그 프레임을 엔진 펌프에 넘기는 것(§9.2) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:DrawPathEnd` |
-| 지우개 끝 설정 | 스타일러스 지우개 끝이 쓰는 지우개 설정 — 지금 지우개를 고르면 적용될 크기 · 필압 반영(§11.1) | `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/PenToolMemory.kt:eraserTipConfig` |
+| 지우개 끝 설정 | 스타일러스 지우개 끝이 쓰는 지우개 설정 — 지금 지우개를 고르면 적용될 크기 · 필압 반영(§11.1). 산출 · 전달의 정본은 [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §17.3 | `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/PenToolMemory.kt:eraserTipConfig` |
 
 ---
 
@@ -734,7 +735,6 @@ gesture 의 의도 조작이 끝났는데 손가락이 아직 닿아 있으면 �
 | 시스템 터치 취소 판별(화면 공용) | `app/src/main/java/com/starpiece/docunote/presentation/compose/util/SystemPointerCancel.kt` |
 | 입력 어댑터(펌프 · pre-gate · hit 해상 · tap 사슬 · 배치 점 해상 · 액션 실행 · 핸드오프 · 잔여 펌프 · gesture 정리 구간) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt` |
 | 다중 포인터 셈법 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/PointerTally.kt` |
-| 지우개 끝 설정 | `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/PenToolMemory.kt` |
 
 ---
 
