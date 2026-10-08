@@ -267,7 +267,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * | gesture | PointerType | 처리 |
  * |---------|-------------|------|
  * | 1-finger drag | Touch | [EditorInputLayer] → `ViewportTransform`(factor=1f) → onViewportTransform |
- * | 1-finger drag | Eraser | [EditorInputLayer] 지우개 path (pre-gate 선차단 — InputMode · 현재 도구 무관, 지우개 도구 설정) |
+ * | 1-finger drag | Eraser (지우개 끝 · 측면 버튼을 누른 스타일러스) | [EditorInputLayer] 지우개 path (pre-gate 선차단 — InputMode · 현재 도구 무관, 지우개 도구 설정) |
  * | 1-finger drag | Stylus | [EditorInputLayer] 손글씨 path (pre-gate 선차단 — 도형 도구 무장 중이면 도형 path) |
  * | 2-finger pinch | 무관 | [EditorInputLayer] → `ViewportTransform`(zoom + pan) → onViewportTransform |
  * | 2-finger drag | 무관 | [EditorInputLayer] → `ViewportTransform`(pan) → onViewportTransform |
@@ -357,7 +357,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *   처리 분기에 cascading. default `false`.
  * @param penConfig 현재 [PenConfig] (PenType + 색상 + baseWidth). [EditorInputLayer] 의
  *   stroke dispatch + [InkPreviewLayer] 의 시각화에 cascading. default [PenConfig.default].
- * @param eraserTipConfig 스타일러스 지우개 끝의 지우개 설정(지금 지우개를 고르면 적용될 크기 · 필압 반영) —
+ * @param eraserTipConfig 지우개 입력(스타일러스 지우개 끝 · 측면 버튼을 누른 스타일러스)의 지우개 설정(지금 지우개를 고르면 적용될 크기 · 필압 반영) —
  *   [EditorInputLayer] 로 내려간다. default 는 기본 지우개 설정(입력 계층을 띄우지 않는 미리보기 · 테스트 호스트용).
  * @param shapeViewModel [ShapeViewModel] 인스턴스. [ShapeLayer] (Z=2.5) placement 인자.
  *   nullable + default null — null 시 [ShapeLayer] 진입 0.

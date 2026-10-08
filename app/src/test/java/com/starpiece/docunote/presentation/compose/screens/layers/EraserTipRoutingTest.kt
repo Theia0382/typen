@@ -46,8 +46,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * 스타일러스 지우개 끝 — 현재 펜 설정 · 입력 모드와 무관하게 지우개 도구 설정으로 지운다. 이미지 배치 모드에서는 다른 포인터처럼
- * 배치한다.
+ * 지우개 입력(스타일러스 지우개 끝, 또는 접촉 시작에 측면 버튼을 누른 스타일러스) — 현재 펜 설정 · 입력 모드와 무관하게 지우개
+ * 도구 설정으로 지운다. 이미지 배치 모드에서는 다른 포인터처럼 배치한다.
  *
  * # 주입 경로
  *
@@ -65,6 +65,11 @@ import org.robolectric.annotation.Config
  * | 지우개 끝 설정 갱신 | 크기 10 으로 한 획(입력 코루틴 기동) 뒤 지우개 끝 설정만 크기 20 으로 | 다음 획 반경 508,000 |
  * | 도형 도구 + 지우개 끝 | 도형 도구 무장 | 지우기, 도형 시작 0 |
  * | 배치 모드 + 지우개 끝 (대조) | 배치 모드 | 배치 확정 1, 지우기 0 |
+ * | 펜 도구 + 측면 버튼 스타일러스 | `TOOL_TYPE_STYLUS` + `buttonState = BUTTON_STYLUS_PRIMARY` | 반경 254,000 지우기, 획 시작 0 |
+ * | 도형 도구 + 측면 버튼 스타일러스 | 도형 도구 무장 | 지우기, 도형 시작 · 취소 0 |
+ * | 측면 버튼 없는 스타일러스 (대조) | `buttonState = 0` | 획 시작 1, 지우기 0 |
+ * | 배치 모드 + 측면 버튼 스타일러스 (대조) | 배치 모드 | 배치 확정 1, 지우기 0 |
+ * | 마우스 좌클릭 (대조) | `TOOL_TYPE_MOUSE` + `BUTTON_PRIMARY` | 지우기 0 · 획 시작 0 (마우스는 처리하지 않는다) |
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, qualifiers = "w1000dp-h1600dp")
@@ -147,25 +152,109 @@ class EraserTipRoutingTest : BaseTest() {
         verify(exactly = 0) { hw.eraseStrokeElementsAt(any(), any(), any(), any()) }
     }
 
+    @Test
+    fun `펜 도구에서 측면 버튼을 누른 스타일러스는 지우개 도구 크기로 지우고 획을 그리지 않는다`() {
+        val hw = mockk<HandwritingViewModel>(relaxed = true)
+        host(hw, eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = 10f)))
+
+        eraserStroke(tool = MotionEvent.TOOL_TYPE_STYLUS, buttonState = MotionEvent.BUTTON_STYLUS_PRIMARY)
+
+        verify(atLeast = 1) { hw.eraseStrokeElementsAt(any(), any(), any(), 254_000L) }
+        verify(exactly = 0) { hw.startLiveStroke(any(), any()) }
+    }
+
+    @Test
+    fun `도형 도구가 무장돼 있어도 측면 버튼을 누른 스타일러스는 지우고 도형을 시작하지 않는다`() {
+        val hw = mockk<HandwritingViewModel>(relaxed = true)
+        val sv = mockk<ShapeViewModel>(relaxed = true)
+        host(
+            hw,
+            eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = 10f)),
+            inputMode = InputMode.ShapeDrawing,
+            sv = sv
+        )
+
+        eraserStroke(tool = MotionEvent.TOOL_TYPE_STYLUS, buttonState = MotionEvent.BUTTON_STYLUS_PRIMARY)
+
+        verify(atLeast = 1) { hw.eraseStrokeElementsAt(any(), any(), any(), 254_000L) }
+        verify(exactly = 0) { sv.startDrawing(any(), any()) }
+        verify(exactly = 0) { sv.cancelDrawing() }
+    }
+
+    @Test
+    fun `대조 - 측면 버튼 없는 스타일러스는 손글씨를 그린다`() {
+        val hw = mockk<HandwritingViewModel>(relaxed = true)
+        host(hw, eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = 10f)))
+
+        eraserStroke(tool = MotionEvent.TOOL_TYPE_STYLUS, buttonState = 0)
+
+        verify(exactly = 1) { hw.startLiveStroke(any(), any()) }
+        verify(exactly = 0) { hw.eraseStrokeElementsAt(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `대조 - 배치 모드에서 측면 버튼을 누른 스타일러스는 배치한다`() {
+        val hw = mockk<HandwritingViewModel>(relaxed = true)
+        val commits = mutableListOf<Pair<PageId, PointEMU>>()
+        host(
+            hw,
+            eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = 10f)),
+            placementActive = true,
+            onCommit = { pageId, point -> commits += pageId to point }
+        )
+
+        eraserStroke(tool = MotionEvent.TOOL_TYPE_STYLUS, buttonState = MotionEvent.BUTTON_STYLUS_PRIMARY)
+
+        assertThat(commits).hasSize(1)
+        verify(exactly = 0) { hw.eraseStrokeElementsAt(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `대조 - 마우스 좌클릭은 지우개 입력이 아니다`() {
+        val hw = mockk<HandwritingViewModel>(relaxed = true)
+        host(hw, eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = 10f)))
+
+        eraserStroke(tool = MotionEvent.TOOL_TYPE_MOUSE, buttonState = MotionEvent.BUTTON_PRIMARY, source = InputDevice.SOURCE_MOUSE)
+
+        verify(exactly = 0) { hw.eraseStrokeElementsAt(any(), any(), any(), any()) }
+        verify(exactly = 0) { hw.startLiveStroke(any(), any()) }
+    }
+
     // ========================================================================
     // helpers
     // ========================================================================
 
-    /** 지우개 끝으로 (100,100) 누름 → (100,150) → 뗌. 획마다 시각을 뒤로 민다(이벤트 시각이 되돌아가지 않게). */
-    private fun eraserStroke() {
+    /**
+     * [tool] 포인터로 (100,100) 누름 → (100,150) → 뗌 — 누름 · 이동은 [buttonState] 를 싣고 뗌은 0. 기본은 지우개 끝. 획마다
+     * 시각을 뒤로 민다(이벤트 시각이 되돌아가지 않게).
+     */
+    private fun eraserStroke(
+        tool: Int = MotionEvent.TOOL_TYPE_ERASER,
+        buttonState: Int = 0,
+        source: Int = InputDevice.SOURCE_STYLUS
+    ) {
         val downTime = nextDownTime
         nextDownTime += 1_000L
-        dispatch(MotionEvent.ACTION_DOWN, downTime, downTime + 16L, 100f, 100f)
-        dispatch(MotionEvent.ACTION_MOVE, downTime, downTime + 32L, 100f, 150f)
-        dispatch(MotionEvent.ACTION_UP, downTime, downTime + 48L, 100f, 150f)
+        dispatch(MotionEvent.ACTION_DOWN, downTime, downTime + 16L, 100f, 100f, tool, buttonState, source)
+        dispatch(MotionEvent.ACTION_MOVE, downTime, downTime + 32L, 100f, 150f, tool, buttonState, source)
+        dispatch(MotionEvent.ACTION_UP, downTime, downTime + 48L, 100f, 150f, tool, 0, source)
     }
 
     private var nextDownTime = 1_000L
 
-    private fun dispatch(action: Int, downTime: Long, eventTime: Long, x: Float, y: Float) {
+    private fun dispatch(
+        action: Int,
+        downTime: Long,
+        eventTime: Long,
+        x: Float,
+        y: Float,
+        tool: Int,
+        buttonState: Int,
+        source: Int
+    ) {
         val properties = MotionEvent.PointerProperties().apply {
             id = 0
-            toolType = MotionEvent.TOOL_TYPE_ERASER
+            toolType = tool
         }
         val coords = MotionEvent.PointerCoords().apply {
             this.x = x
@@ -175,7 +264,7 @@ class EraserTipRoutingTest : BaseTest() {
         }
         val event = MotionEvent.obtain(
             downTime, eventTime, action, 1, arrayOf(properties), arrayOf(coords),
-            0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_STYLUS, 0
+            0, buttonState, 1f, 1f, 0, 0, source, 0
         )
         composeTestRule.runOnUiThread { hostView.dispatchTouchEvent(event) }
         event.recycle()

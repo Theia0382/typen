@@ -101,7 +101,7 @@ private const val TAG = "EditorInputLayer"
  * `Idle` + `PointerDown` 손글씨 / 도형 전이는 이 pre-gate 가 주입하는 첫 이벤트의 전이를 결정론적으로 재평가한 결과와
  * 일치한다.
  *
- * 1. **스타일러스 지우개 끝(Eraser)** → [runStrokePath] 의 지우개 path — 입력 모드 · 펜 설정보다 먼저, 지우개 크기 ·
+ * 1. **지우개 입력(Eraser — 스타일러스 지우개 끝, 또는 접촉 시작에 측면 버튼을 누른 스타일러스)** → [runStrokePath] 의 지우개 path — 입력 모드 · 펜 설정보다 먼저, 지우개 크기 ·
  *    필압 반영은 지우개 도구 설정([eraserTipConfig]). 도형 도구가 무장돼 있어도 지우고 무장은 그대로다.
  * 2. **[InputMode.ShapeDrawing] 모드 & shapeViewModel non-null** → [runShapePath] (지우개 끝 외 PointerType 무관).
  * 3. **Stylus / (Touch & fingerAsPenEnabled)** → [runStrokePath] (손글씨, 현재 펜 설정).
@@ -439,7 +439,8 @@ fun EditorInputLayer(
                             }
                         }
 
-                        val pointerKind = firstDown.type.toPointerKind()
+                        // 첫 down 의 포인터 종류 — 측면 버튼을 누른 채 닿은 스타일러스는 지우개 입력(Eraser)이다.
+                        val pointerKind = resolveInputPointerKind(firstDown.type, currentEvent.buttons)
                         // hit 없이 펌프를 여는 경로(첫 프레임 동시 두 손가락 · 그리기 경로 핸드오프 · 그리기 경로와 무시한
                         //   포인터 뒤의 잔여 펌프)의 컨텍스트.
                         val bareCtx = GestureContext(
@@ -479,6 +480,7 @@ fun EditorInputLayer(
                                 Log.d(
                                     TAG,
                                     "selLifecycle trigger=stroke inputMode=${inputMode.displayName()} pointerKind=$pointerKind " +
+                                        "sideButton=${pointerKind == PointerKind.Eraser && firstDown.type == PointerType.Stylus} " +
                                         "penType=${inkConfig.penType} collapsedBefore=${editorViewModel.selection.value.isCollapsed}"
                                 )
                             }
@@ -501,7 +503,7 @@ fun EditorInputLayer(
                             continueAfterDrawing(end)
                         }
 
-                        // 스타일러스 지우개 끝 → 지우개 path — 입력 모드 · 펜 설정보다 먼저(도형 도구가 무장돼 있어도 지우고,
+                        // 지우개 입력(지우개 끝 · 측면 버튼을 누른 스타일러스) → 지우개 path — 입력 모드 · 펜 설정보다 먼저(도형 도구가 무장돼 있어도 지우고,
                         //   무장은 그대로 남는다). 지우개 크기 · 필압 반영은 지우개 도구 설정(down 시점의 최신값). 배치 모드는
                         //   포인터 종류와 무관하게 배치로 처리하므로 건너뛴다.
                         if (pointerKind == PointerKind.Eraser && !placementActive) {

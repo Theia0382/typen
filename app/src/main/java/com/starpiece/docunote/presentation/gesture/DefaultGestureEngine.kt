@@ -126,7 +126,7 @@ class DefaultGestureEngine : GestureEngine {
      *
      * [GestureEvent.PointerDown] 만 의미 있는 전이를 만든다(2~6 의 순서 = 어댑터 pre-gate 순서):
      * 1. [GestureContext.placementActive] → [GestureState.ImagePlacing] (`PlacementStart`) — 포인터 종류 무관.
-     * 2. 스타일러스 지우개 끝(Eraser) → [GestureState.Handwriting] (`StrokeStart`) — 입력 모드보다 먼저(도형 도구가
+     * 2. 지우개 입력(Eraser — 지우개 끝 · 측면 버튼을 누른 스타일러스) → [GestureState.Handwriting] (`StrokeStart`) — 입력 모드보다 먼저(도형 도구가
      *    무장돼 있어도 지운다).
      * 3. [InputMode.ShapeDrawing] 모드 & `shapeAvailable` → [GestureState.ShapeDrawing] (`ShapeDrawStart`).
      * 4. 손글씨(Stylus / 손가락-펜) → [GestureState.Handwriting] (`StrokeStart`).

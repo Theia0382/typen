@@ -86,7 +86,7 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  *
  * | 입력 | 처리 |
  * |------|------|
- * | Eraser (스타일러스 지우개 끝) | InputMode · 현재 도구 무관 — EditorInputLayer(stroke 경로)의 지우개 path, 지우개 도구의 크기 · 필압 반영 (이미지 배치 모드에서는 배치) |
+ * | Eraser (스타일러스 지우개 끝 · 접촉 시작에 측면 버튼을 누른 스타일러스) | InputMode · 현재 도구 무관 — EditorInputLayer(stroke 경로)의 지우개 path, 지우개 도구의 크기 · 필압 반영 (이미지 배치 모드에서는 배치) |
  * | Stylus | fingerAsPenEnabled 무관 — 도형 도구 무장 중이면 도형 경로, 아니면 EditorInputLayer(stroke 경로) |
  * | Touch + Switch ON | fingerAsPenEnabled = true → EditorInputLayer(stroke 경로) 처리 (Finger as Pen) |
  * | Touch + Switch OFF + InputMode.TextInput | fingerAsPenEnabled = false → EditorInputLayer(tap 경로) 위임 |
