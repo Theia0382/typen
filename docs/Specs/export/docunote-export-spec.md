@@ -183,7 +183,7 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/PresentationModule.kt:pr
 
 본문 전체가 `runCatching` 안에 있다. 취소가 아닌 실패 — 빈 문서 거부, 재-layout · 렌더 중 예외(렌더 파이프라인의 `RenderingException` 포함), `writeTo` 의 I/O 예외, JVM `Error` 까지 — 는 전부 `Result.failure(원인)` 으로 돌아오고 호출자에게 던져지지 않는다. 포트 구현은 실패를 로그로 남기지 않는다(성공 시 페이지 수만 디버그 로그) — 실패 기록과 사용자 표출은 진입점이 한다.
 
-**실패 뒤 출력 스트림의 상태**: 스택 조립 · 재-layout · 페이지 렌더 단계의 실패는 출력 스트림에 아무것도 쓰지 않은 채 끝난다(§4 5단계 이전). `writeTo` 도중의 실패는 스트림에 일부를 쓴 채 끝날 수 있다. 포트는 스트림 너머의 대상 파일을 알지 못하므로 정리하지 않으며, 두 진입점도 실패 시 문서 생성 선택기가 만든 대상 파일을 지우지 않는다 — 빈 파일이나 부분 파일이 사용자가 고른 위치에 남는다.
+**실패 뒤 출력 스트림의 상태**: 스택 조립 · 재-layout · 페이지 렌더 단계의 실패는 출력 스트림에 아무것도 쓰지 않은 채 끝난다(§4 5단계 이전). `writeTo` 도중의 실패는 스트림에 일부를 쓴 채 끝날 수 있다. 포트는 스트림 너머의 대상 파일을 알지 못하므로 정리하지 않으며, 두 진입점도 실패 시 문서 생성 선택기가 돌려준 대상 파일을 지우지 않는다 — 빈 파일이나 부분 파일이 사용자가 고른 위치에 남는다. 대상은 선택기가 새로 만든 문서이거나, 사용자가 저장 화면에서 기존 PDF 를 골라 "바꾸기" 한 그 기존 문서다. 두 진입점은 대상을 잘라 내기 모드로 열므로(§5.4) 기존 문서가 대상이면 실패 시 그 이전 내용을 잃는다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/export/PdfExporterImpl.kt:export` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingException.kt:RenderingException` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:exportToPdfStream`
 
@@ -198,11 +198,11 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/PresentationModule.kt:pr
 ### 5.4 자원 [계약]
 
 - **PDF 문서** — `try-finally` 로 성공 · 실패 모두에서 닫는다.
-- **출력 스트림** — 닫지 않는다. 스트림을 연 쪽이 닫는다 — Editor 는 진입 호스트가, Library 는 Library 화면이 문서 생성 선택기의 결과로 스트림을 열어 저장소 구현에 넘기며, 둘 다 `use` 블록으로 연다.
+- **출력 스트림** — 닫지 않는다. 스트림을 연 쪽이 닫는다 — Editor 는 진입 호스트가, Library 는 Library 화면이 문서 생성 선택기의 결과로 스트림을 열어 저장소 구현에 넘긴다. 둘 다 내보내기 출력 열기 함수 `openExportOutputStream`(잘라 내기 모드 `"wt"`, 그 모드를 받지 않는 제공자에서는 빈 대상에 한해 `"w"` — [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §8)로 열고 `use` 블록으로 닫는다 — 잘라 내지 않고 열면 기존 PDF 를 "바꾸기" 한 대상에서 새 PDF 가 기존보다 짧을 때 기존 파일의 꼬리가 뒤에 남고, PDF 판독기는 파일 끝에서 trailer 를 찾으므로 그 옛 trailer 를 읽을 수 있다.
 - **스택** — 호출 지역 값이라 호출이 끝나면 참조가 사라지며, 명시적 해제 연산은 없다. 스택이 노출하는 필드 넷(파이프라인 · LayoutEngine · 위치 계산 · 재-layout 문서) 가운데 포트 구현이 읽는 것은 파이프라인과 재-layout 문서 둘이다 — LayoutEngine · 위치 계산 필드는 생산 코드 소비자가 없고 테스트가 경계 검증에 쓴다.
 - **이미지** — 디코딩된 비트맵은 호출마다 새로 만드는 비트맵 캐시에 담겨 호출과 함께 버려진다. 원본 바이트는 내보내는 문서의 이미지 element 가 가진 미디어에서 읽는다 — 내보내기가 쥔 문서 값이 그 바이트를 쥐며, 수명은 [Image Spec](/Specs/image/docunote-image-spec) §13 소관이다. 디코딩에 실패한 이미지는 실패가 아니라 대체 표시로 그려진다([Image Spec](/Specs/image/docunote-image-spec) §5.2).
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/export/PdfRenderingStack.kt:PdfRenderingStack` · `app/src/main/java/com/starpiece/docunote/presentation/export/PdfRenderingStack.kt:pipeline` · `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache` · `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageMedia.kt:ImageMedia`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/util/SafDocuments.kt:openExportOutputStream` · `app/src/main/java/com/starpiece/docunote/presentation/export/PdfRenderingStack.kt:PdfRenderingStack` · `app/src/main/java/com/starpiece/docunote/presentation/export/PdfRenderingStack.kt:pipeline` · `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache` · `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageMedia.kt:ImageMedia`
 
 ---
 
@@ -230,6 +230,7 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/PresentationModule.kt:pr
 | [ADR-0038](/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅) | 표시 경계의 자기정합 — 매체·로드 진입점의 재-layout 채택과 소비측 경계 스냅 | 렌더 대상 = 스택이 재-layout 한 문서, 재-layout 을 렌더러 조립보다 앞에 두는 조립 순서(§3 INV-EX2 · §4 3단계) |
 | [ADR-0123](/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리) | 레이아웃 측정 정준 DPI 72f 채택과 측정·래스터 PaintPool 역할 분리 | PDF 래스터 DPI 와 측정 정준 DPI 가 값만 같은 별개 권위인 근거(§3 INV-EX3), PDF 쪽수와 편집기 쪽수가 같아지는 귀결(§4) |
 | [ADR-0203](/Decisions/ADR-0203-이미지원본바이트의문서값운반과도달성회수) | 이미지 원본 바이트의 문서 값 운반과 도달성 회수 | 내보내기 호출 사이에 공유되는 것이 폰트 해석기 하나뿐이고(§3 INV-EX1), PDF 렌더 스택이 내보내는 문서의 이미지 element 미디어에서 바이트를 읽는 근거 |
+| [ADR-0213](/Decisions/ADR-0213-dnote내보내기선택기요청MIME분리와출력잘라내기모드) | `.dnote` 내보내기 선택기의 요청 MIME 분리와 내보내기 출력의 잘라 내기 모드 | 두 PDF 진입점이 출력 대상을 잘라 내기 모드로 여는 근거와, 기존 PDF 를 "바꾸기" 한 대상의 실패 귀결(§5.2 · §5.4) |
 
 ---
 

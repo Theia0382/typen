@@ -15,7 +15,7 @@ import java.io.OutputStream
  * # Domain Layer 순수성
  *
  * 본 인터페이스는 `android.*` 패키지 의존이 없습니다. SAF [android.net.Uri] 해석과
- * `ContentResolver.openOutputStream(uri)` 호출은 호출자 (Repository) 의 책임으로
+ * 출력 스트림을 여는 일은 호출자 (Presentation 의 SAF 결선) 의 책임으로
  * 분리되어, Domain Layer 가 Android Framework 에 의존하지 않습니다 — KMP (Kotlin
  * Multiplatform) 전환 시 `java.io.OutputStream` 은 JVM 호환 기본 추상화입니다.
  *
@@ -66,7 +66,9 @@ import java.io.OutputStream
  *
  * ```kotlin
  * val pdfExporter: PdfExporter = ... // DI 주입
- * contentResolver.openOutputStream(outputUri)?.use { stream ->
+ * // 사용자가 기존 파일을 골라 덮어쓸 수 있으므로 잘라 내기 모드("wt")로 연다 — "w" 는 제공자에 따라
+ * // 잘라 내지 않아 기존 파일의 꼬리 바이트가 남는다
+ * contentResolver.openOutputStream(outputUri, "wt")?.use { stream ->
  *     val result = pdfExporter.export(document, stream)
  *     if (result.isSuccess) {
  *         Toast.makeText(context, "PDF 내보내기 완료", Toast.LENGTH_SHORT).show()

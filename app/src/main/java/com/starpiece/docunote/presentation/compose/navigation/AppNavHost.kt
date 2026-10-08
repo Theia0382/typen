@@ -1,9 +1,6 @@
 package com.starpiece.docunote.presentation.compose.navigation
 
-import android.content.ContentResolver
 import android.content.Intent
-import android.net.Uri
-import android.provider.OpenableColumns
 import android.util.Log
 import android.widget.Toast
 import androidx.compose.runtime.Composable
@@ -20,10 +17,10 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.starpiece.docunote.BuildConfig
-import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.presentation.compose.screens.editor.EditorScreenHost
 import com.starpiece.docunote.presentation.compose.screens.library.LibraryScreen
+import com.starpiece.docunote.presentation.compose.screens.library.dnoteImportDisplayName
 import com.starpiece.docunote.presentation.compose.util.withMainResume
 import com.starpiece.docunote.presentation.util.importFailureMessage
 import kotlinx.coroutines.Dispatchers
@@ -61,7 +58,7 @@ import org.koin.core.context.GlobalContext
  *
  * Domain Layer 순수성을 위해 [LibraryRepository.importFromStream] 은 [java.io.InputStream]
  * 만 수신한다. 따라서 ContentResolver.openInputStream 호출 + use 블록 close 책임이 본 NavHost 에
- * 있으며, SAF 메타데이터에서 displayName 추출 ([extractDisplayNameFromUri]) 도 호출자 책임이다.
+ * 있으며, SAF 메타데이터에서 displayName 추출 ([dnoteImportDisplayName]) 도 호출자 책임이다.
  *
  * ## ACTION_VIEW 흐름
  *
@@ -119,7 +116,7 @@ fun AppNavHost(
         }
         val resolver = context.contentResolver
         try {
-            val safDisplayName = extractDisplayNameFromUri(resolver, uri)
+            val safDisplayName = dnoteImportDisplayName(resolver, uri)
             val item = withMainResume {
                 withContext(Dispatchers.IO) {
                     val input = resolver.openInputStream(uri)
@@ -188,50 +185,3 @@ fun AppNavHost(
 }
 
 private const val TAG = "AppNavHost"
-
-/**
- * SAF [Uri] 메타데이터에서 표시 이름 ([OpenableColumns.DISPLAY_NAME]) 을 추출합니다.
- *
- * [com.starpiece.docunote.presentation.compose.screens.library.extractDisplayNameFromUri]
- * 와 동일한 정책 — Domain Layer 순수성 유지를 위해 호출 사이트별로 동일 패턴을 적용합니다.
- *
- * # 폴백 정책
- *
- * - cursor query 실패 / DISPLAY_NAME 컬럼 부재 / 빈 값 → `null` 반환
- * - `null` 반환 시 [com.starpiece.docunote.domain.library.repository.LibraryRepository
- *   .importFromStream] 가 자기 표시명 폴백(그 KDoc "# displayName 우선순위")을 사용
- * - `.dnote` 확장자가 포함된 경우 제거
- *
- * # 예외 정책
- *
- * 본 함수는 예외를 전파하지 않습니다 — 메타데이터 추출 실패는 manifest 폴백이 정상 흐름.
- *
- * @param resolver [ContentResolver] (`context.contentResolver`)
- * @param uri ACTION_VIEW intent 의 data URI
- * @return SAF 표시 이름 (`.dnote` 확장자 제거됨), 추출 실패 시 `null`
- */
-private fun extractDisplayNameFromUri(resolver: ContentResolver, uri: Uri): String? {
-    return try {
-        resolver.query(
-            uri,
-            arrayOf(OpenableColumns.DISPLAY_NAME),
-            null,
-            null,
-            null,
-        )?.use { cursor ->
-            if (cursor.moveToFirst()) {
-                val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                if (idx >= 0) {
-                    val raw = cursor.getString(idx)
-                    raw?.takeIf { it.isNotBlank() }
-                        ?.removeSuffix(DnoteFormat.EXTENSION_WITH_DOT)
-                        ?.takeIf { it.isNotBlank() }
-                } else null
-            } else null
-        }
-    } catch (e: Exception) {
-        // SecurityException / IllegalArgumentException 등 — manifest 폴백으로 처리
-        Log.w(TAG, "Failed to extract displayName from URI: $uri", e)
-        null
-    }
-}
