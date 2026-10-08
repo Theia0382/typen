@@ -58,7 +58,7 @@ import org.robolectric.annotation.Config
  * |---|---|---|
  * | 스타일러스 + 손바닥 | 스타일러스 획 중 손가락 하나가 닿아 머문다 | 획이 끝까지 그려져 확정, 취소 0, 점 좌표는 스타일러스 것 |
  * | 손가락 이동 + 스타일러스 합류 | 텍스트 모드 한 손가락 pan 중 스타일러스가 닿아 손가락과의 거리를 바꾸며 움직인다 | 배율 1 유지, 스타일러스 합류 뒤 손가락 이동에도 pan 콜백 |
- * | 스타일러스 + 두 손가락 | 스타일러스 획 중 손가락 둘이 닿아 벌어진다 | 획 취소 1 · 확정 0, viewport 변형 |
+ * | 스타일러스 + 두 손가락 | 스타일러스 획 중 손가락 둘이 닿아 벌어진다 | 획 취소 1 · 확정 0, 누적 배율 3 (손가락 둘만으로 — (450 − 150) ÷ (350 − 250)) |
  * | 첫 프레임 두 손가락 (손가락-펜 · 도형 도구) | 입력 계층이 처음 받는 프레임에 손가락 둘이 이미 눌려 있다 | viewport 변형, 그리기 시작 0 |
  *
  * 마지막 행의 입력은 `ACTION_DOWN` 없이 `ACTION_POINTER_DOWN`(포인터 둘)로 시작하는 합성 스트림이다 — `ACTION_DOWN` 은 포인터
@@ -126,7 +126,10 @@ class PointerKindTallyRoutingTest : BaseTest() {
         verify(exactly = 1) { hw.cancelLiveStroke() }
         verify(exactly = 0) { hw.endLiveStroke(any(), any(), any()) }
         assertWithMessage("두 손가락 뒤 viewport 가 움직이지 않았다").that(transforms).isNotEmpty()
-        assertThat(transforms.last().scale).isGreaterThan(1.0f)
+        // 누적 배율 = 손가락 둘의 마지막 거리 ÷ 둘째 손가락이 닿은 프레임의 거리 = (450 − 150) ÷ (350 − 250) = 3.
+        //   눌린 스타일러스까지 배율 산출에 넣으면 이 값이 아니다(Touch 포인터만으로 배율을 낸다).
+        assertWithMessage("배율은 손가락 둘만으로 내야 한다 — 스타일러스가 섞였다")
+            .that(transforms.last().scale.toDouble()).isWithin(1e-4).of(STYLUS_HELD_PINCH_SCALE)
     }
 
     @Test
@@ -284,5 +287,10 @@ class PointerKindTallyRoutingTest : BaseTest() {
             }
         }
         composeTestRule.waitForIdle()
+    }
+
+    private companion object {
+        /** (450 − 150) ÷ (350 − 250) = 300 ÷ 100. */
+        const val STYLUS_HELD_PINCH_SCALE = 3.0
     }
 }

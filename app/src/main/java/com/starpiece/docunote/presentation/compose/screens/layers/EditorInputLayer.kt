@@ -772,26 +772,6 @@ internal class PlacementGestureSession(
 }
 
 /**
- * element 조작 실행 상태 holder — 어댑터-local drag-loop 가드.
- *
- * 순수 엔진은 grab 신호([GestureAction.ElementGrab] / [GestureAction.ElementDragTo] /
- * [GestureAction.ElementRelease] / [GestureAction.ElementCancel])만 산출하고, element 의 move /
- * resize / rotate 산식은 [ElementTransformController] 가 담당한다. 그 산식이 필요로 하는 실행 캐시
- * (활성 controller / grab base / 직전 hit / 회전 중심 / 잡은 핸들)를 본 holder 가 보유한다 — 어댑터는
- * [GestureState.ElementManipulating] 의 상태 타입만 판독하고, grab base 등 payload 는 본 holder 가
- * 원천이다.
- *
- * @property activeController 조작 라이프사이클을 구동할 controller (ElementGrab 시 resolve 로 획득).
- * @property grabbedHandle null = body grab(move), non-null = handle grab(resize / rotate).
- * @property grabHit grab 시점 content-global unzoomed EMU 좌표 (resize total-delta base).
- * @property previousHit 직전 프레임 content-global unzoomed EMU 좌표 (move / rotate frame-증분 base).
- * @property rotationCenter 회전 중심 content-global unzoomed EMU (handle-rotate frame-증분 각도
- *   산출용, grab 시점 1회 캐시). owner pageId 기준으로 승격한다.
- * @property pointerBandPageId 직전 프레임 포인터가 놓였던 band(주축 누적으로 고른 page) — 이동
- *   중 페이지 전환을 "포인터 band 가 바뀌는 순간" 으로 판정하는 기준. grab 시점의 grab 지점 band 로
- *   seed 한다([reattributeOwnerToPointerBand]).
- */
-/**
  * 그리기 경로([runStrokePath] · [runEraserPath] · [runShapePath])가 끝난 사유.
  *
  * - [Finished] — 손 뗌 · 시스템 터치 취소 · 시작 게이트 미통과 · hit miss. 그리기 경로가 할 일을 마쳤다.
@@ -824,6 +804,26 @@ internal class DrawingCancelHooks(
     val onShapeCancel: () -> Unit
 )
 
+/**
+ * element 조작 실행 상태 holder — 어댑터-local drag-loop 가드.
+ *
+ * 순수 엔진은 grab 신호([GestureAction.ElementGrab] / [GestureAction.ElementDragTo] /
+ * [GestureAction.ElementRelease] / [GestureAction.ElementCancel])만 산출하고, element 의 move /
+ * resize / rotate 산식은 [ElementTransformController] 가 담당한다. 그 산식이 필요로 하는 실행 캐시
+ * (활성 controller / grab base / 직전 hit / 회전 중심 / 잡은 핸들)를 본 holder 가 보유한다 — 어댑터는
+ * [GestureState.ElementManipulating] 의 상태 타입만 판독하고, grab base 등 payload 는 본 holder 가
+ * 원천이다.
+ *
+ * @property activeController 조작 라이프사이클을 구동할 controller (ElementGrab 시 resolve 로 획득).
+ * @property grabbedHandle null = body grab(move), non-null = handle grab(resize / rotate).
+ * @property grabHit grab 시점 content-global unzoomed EMU 좌표 (resize total-delta base).
+ * @property previousHit 직전 프레임 content-global unzoomed EMU 좌표 (move / rotate frame-증분 base).
+ * @property rotationCenter 회전 중심 content-global unzoomed EMU (handle-rotate frame-증분 각도
+ *   산출용, grab 시점 1회 캐시). owner pageId 기준으로 승격한다.
+ * @property pointerBandPageId 직전 프레임 포인터가 놓였던 band(주축 누적으로 고른 page) — 이동
+ *   중 페이지 전환을 "포인터 band 가 바뀌는 순간" 으로 판정하는 기준. grab 시점의 grab 지점 band 로
+ *   seed 한다([reattributeOwnerToPointerBand]).
+ */
 internal class ElementManipulationSession {
     var activeController: ElementTransformController<*>? = null
     var grabbedHandle: HandlePosition? = null
@@ -1476,16 +1476,16 @@ internal fun classifyGestureEvent(
  * 단일 입력 펌프 — `awaitPointerEvent` → [GestureEvent] 생성 → [GestureEngine.process] →
  * [executeActions] → 상태 갱신. [GestureState.Idle] 도달 시 종료.
  *
- * 좌표 변환(Compose `Offset` → [PointPx])과 손가락 개수 분기(`pressedCount`)는 어댑터 디테일이다.
- * 입력 어휘 [GestureEvent.MultiFingerMove] 자체는 손가락 수로 명명되지만, 엔진이 산출하는
+ * 좌표 변환(Compose `Offset` → [PointPx])과 손가락 개수 분기(다중 포인터 셈법 `PointerTally.kt`)는 어댑터
+ * 디테일이다. 입력 어휘 [GestureEvent.MultiFingerMove] 자체는 손가락 수로 명명되지만, 엔진이 산출하는
  * `ViewportTransform` 은 배율·이동·중심만 담아 몇 손가락에서 왔는지를 싣지 않는다 — 출력에서만
- * 입력-소스 중립이 성립한다. 2-finger 프레임은
- * [calculateZoom] / [calculatePan] / [calculateCentroid] 로 배율·이동·중심을 산출해
+ * 입력-소스 중립이 성립한다. 눌린 Touch 포인터가 2개 이상인 프레임은 Touch 포인터만으로
+ * [calculateZoom] / [calculatePan] / [calculateCentroid] 를 불러 배율·이동·중심을 산출해
  * [GestureEvent.MultiFingerMove] 로 주입한다 — 엔진의 [GestureState.ZoomPan] 전이가 합성
  * `ViewportTransform` 을 산출하고, [executeActions] 가 cascade + 콜백 + consume 으로 실행한다(viewport
- * 변형 단일 합류). [GestureState.ZoomPan] 에서 조기 종료하지 않는다 — 포인터 1개가 남으면
- * [classifyGestureEvent] 가 [GestureEvent.PointerMove] 로 분류해 무시되고, 모든 포인터가 떨어져야
- * [GestureEvent.PointerUp] 이 들어와 엔진이 [GestureState.Idle] 로 종료한다.
+ * 변형 단일 합류). [GestureState.ZoomPan] 에서 조기 종료하지 않는다 — 눌린 Touch 포인터가 1개로 줄면
+ * [classifyGestureEvent] 가 [GestureEvent.PointerMove] 로 분류해 무시되고, 남은 포인터가 0 이 되어야(눌린 Touch
+ * 포인터도, 눌린 추적 포인터도 없다) [GestureEvent.PointerUp] 이 들어와 엔진이 [GestureState.Idle] 로 종료한다.
  *
  * # long-press deadline 생명주기 — [phase]
  *
@@ -1502,11 +1502,12 @@ internal fun classifyGestureEvent(
  *
  * # 가장자리 자동 스크롤 tick
  *
- * 루프 상단은 세 갈래다 — ⓐ [TextSelectionGestureSession.aborted] 관측(합성 [GestureEvent.Cancel]
+ * 루프 상단은 — 이미 받은 프레임([firstEvent])이 있으면 첫 반복이 기다리지 않고 그것을 ⓒ 와 같이 분류한 뒤 —
+ * 세 갈래다 — ⓐ [TextSelectionGestureSession.aborted] 관측(합성 [GestureEvent.Cancel]
  * 주입) ⓑ [shouldTick] 성립 시 [TextSelectionEdgeScroll.TICK_MS] 로 실 이벤트를 race 시켜, 그
  * 시간 안에 오면 ⓒ 와 동일 분류([classifyGestureEvent]), 오지 않으면(tick) 직전 포인터 위치로
  * 합성한 [GestureEvent.PointerMove] 를 재주입한다(엔진이 [GestureAction.SelectionDragTo] 를
- * 산출 — 어댑터는 이벤트만 주입하고 액션을 합성하지 않는다) ⓒ 그 외 정상 대기. 세 갈래 모두
+ * 산출 — 어댑터는 이벤트만 주입하고 액션을 합성하지 않는다) ⓒ 그 외 정상 대기. 이미 받은 프레임과 세 갈래 모두
  * 같은 [executeActions] 호출 1곳으로 합류한다. [TextSelectionEdgeScroll.TICK_MS] 는 **웨이크업
  * 상한**일 뿐 tick 프레임의 Δt 가 아니다 — Δt 는 [TextSelectionGestureSession.tickClock] 이 준
  * 실 시각과 직전 스텝 시각의 차(실 경과)이며, 타임아웃 만료 뒤 메인 스레드 재개가 늦어진 만큼도
