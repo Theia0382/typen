@@ -1178,7 +1178,7 @@ internal fun resolveHit(
         // 역보정한다(screenLengthToPageLocalEmu = px/scale 를 EMU 화). 저배율(scale<1)에서 EMU
         // 반경이 커지고 고배율(scale>1)에서 작아져, 화면에서는 항상 같은 크기로 보이고 잡힌다.
         // 고배율에서의 하한(coerceAtLeast)은 두지 않는다 — 화면 상수 계약상 고배율일수록 화면
-        // 크기를 유지하려면 EMU 반경이 작아지는 것이 옳다(C-2). scale 단일 출처는
+        // 크기를 유지하려면 EMU 반경이 작아지는 것이 옳다. scale 단일 출처는
         // transformStateProvider(SSoT). 좌표계 무관 — page-agnostic 확장에도 불변.
         val scale = transformStateProvider().scale
         val handleRadiusEmu = screenLengthToPageLocalEmu(elementHandleHitRadiusPx, scale, dpi).toInt()

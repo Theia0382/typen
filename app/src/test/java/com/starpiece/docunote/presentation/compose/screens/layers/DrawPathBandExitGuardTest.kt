@@ -50,15 +50,15 @@ import org.robolectric.annotation.Config
  *
  * # 규칙 요지
  *
- * - **손글씨**(D4=A) — drag 가 owner band(첫 hit page)를 벗어나도 매 프레임
+ * - **손글씨** — drag 가 owner band(첫 hit page)를 벗어나도 매 프레임
  *   `contentPixelToOwnerPageLocalEMU(owner = firstHit.pageId)` 로 무clamp 연장한다. page 밖
  *   (음수 포함) 좌표가 그대로 누적되며, 표시(렌더 clip)만 owner page 사각형으로 잘린다 — 이 클래스는
  *   좌표 누적만 본다.
- * - **도형**(D5=A) — 같은 사상 뒤 owner page 사각형으로 축별 clamp 한다(이탈한 축만 경계에 고정,
+ * - **도형** — 같은 사상 뒤 owner page 사각형으로 축별 clamp 한다(이탈한 축만 경계에 고정,
  *   다른 축은 포인터를 그대로 따른다). in-band 프레임은 기존 band-local clamp 와 값 동치다.
- * - **지우개**(P8) — 앞선 결정(ADR-0121) 그대로다: owner band 이탈 프레임은 지우기·커서 갱신을
+ * - **지우개** — ADR-0121 그대로다: owner band 이탈 프레임은 지우기·커서 갱신을
  *   건너뛰고 커서만 숨긴다. 대상 page 는 첫 hit band 로 고정. 이 leg(X3)는 값 오라클을 바꾸지 않는다.
- * - **시작 게이트**(D7=A) — 그리기·지우기의 시작은 페이지 사각형 안 down 에서만 일어난다. first hit
+ * - **시작 게이트** — 그리기·지우기의 시작은 페이지 사각형 안 down 에서만 일어난다. first hit
  *   직후 그 지점이 페이지 사각형 밖이면(`isTapOutsidePageRect`) 아무 것도 시작하지 않고
  *   [EditorInputLayer]의 `onTapOutsidePage` 를 호출한 뒤 종료한다(여백 tap ① 과 같은 처분).
  * - **문서 위 · 아래 밖**(G16-6 · 7 · 8) — owner 기준 사상은 첫 page 위 · 마지막 page 아래에서도 좌표를
@@ -222,7 +222,7 @@ class DrawPathBandExitGuardTest : BaseTest() {
     }
 
     // ============================================================
-    // X3 — 지우개: 이탈 프레임 skip 비회귀(ADR-0121 3항 유지, P8).
+    // X3 — 지우개: 이탈 프레임 skip 비회귀(ADR-0121 3항 유지).
     // ============================================================
 
     @Test

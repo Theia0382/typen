@@ -50,7 +50,7 @@ import org.robolectric.annotation.Config
  * 실 [EditorInputLayer] pointerInput pump 를 pointer 주입으로 구동해, 생성 helper 가 owner 를
  * 각인/dispatch 하는 pageId 를 관측한다:
  *
- * - **도형**([ShapeViewModel.startDrawing]) — 인자 제거(P2) 이후 owner 관측 지점이 시작(각인)
+ * - **도형**([ShapeViewModel.startDrawing]) — 확정 함수가 page 인자를 받지 않게 된 뒤로 owner 관측 지점이 시작(각인)
  *   시점으로 이동했다 — startDrawing 이 받는 `ownerPageId`.
  * - **손글씨**([HandwritingViewModel.endLiveStroke]) — endLiveStroke 의 `targetPageId`.
  * - **eraser**([HandwritingViewModel.eraseStrokeElementsAt]) — eraseStrokeElementsAt 의 `pageId`.
@@ -132,8 +132,8 @@ class ElementCreationAttributionTest : BaseTest() {
             editorViewModel = editorVm
         )
 
-        // startDrawing 은 그린 band(page1) 를 owner 로 정확히 1회 각인한다 (owner=band). P2(인자
-        //   제거) 이후 관측 지점이 커밋(commitShape)에서 시작(startDrawing)으로 이동했다 —
+        // startDrawing 은 그린 band(page1) 를 owner 로 정확히 1회 각인한다 (owner=band). 확정 함수가 page
+        //   인자를 받지 않게 된 뒤로 관측 지점이 커밋(commitShape)에서 시작(startDrawing)으로 이동했다 —
         //   판별 대상은 동일(실 EditorInputLayer pointer pump 가 owner 를 그린 밴드로 판정하는가):
         //   잘못된 소스(cursor page0) 각인 시 startDrawing(page0, …) 로 관측돼 이 검증이 no-match RED.
         verify(exactly = 1) { shapeVm.startDrawing(expectedBand, any()) }
@@ -158,8 +158,8 @@ class ElementCreationAttributionTest : BaseTest() {
             editorViewModel = editorVm
         )
 
-        // startLiveStroke 은 그린 band(page1) 를 owner 로 정확히 1회 각인한다 (owner=band). P2
-        //   (인자 제거) 이후 관측 지점이 커밋(endLiveStroke)에서 시작(startLiveStroke)으로
+        // startLiveStroke 은 그린 band(page1) 를 owner 로 정확히 1회 각인한다 (owner=band). 확정
+        //   함수가 page 인자를 받지 않게 된 뒤로 관측 지점이 커밋(endLiveStroke)에서 시작(startLiveStroke)으로
         //   이동했다 — 판별 대상은 동일(실 EditorInputLayer pointer pump 가 owner 를 그린 밴드로
         //   판정하는가): 잘못된 소스(cursor page0) 각인 시 startLiveStroke(page0, …) 로 관측돼
         //   이 검증이 no-match RED.

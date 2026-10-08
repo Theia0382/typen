@@ -39,12 +39,12 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * D19/D23=A — 손글씨 pre-gate 소거 가드 (S1~S4).
+ * 손글씨 pre-gate 소거 가드 (S1~S4) — 펜 down 은 무엇을 그리기 전에 텍스트 선택을 접는다.
  *
  * `EditorInputLayer` 의 손글씨 판정(`isHandwriting`) 직후, 엔진 진입([GestureEngine.process])
  * 이전의 pre-gate 가 `editorViewModel.collapseSelectionIfActive()` 를 무조건 1회 부르는지를
  * 실 [EditorInputLayer] pointerInput pump 로 관측한다. 이 pre-gate 는 page hit·ERASER 판정보다
- * 앞이라 page 밖 펜 down·지우개 drag 시작까지 D23=A 범위를 1행으로 덮는다.
+ * 앞이라 page 밖 펜 down·지우개 drag 시작까지 선택 접기 범위를 1행으로 덮는다.
  *
  * S1~S3 세 건 모두 `PointerKind.Touch`(finger-as-pen, `fingerAsPenEnabled = true`) 갈래다 —
  * Compose 테스트 pointer 주입은 `PointerType.Stylus`/`Eraser` 를 만들 수단이 없어(R55) 그
@@ -168,7 +168,7 @@ class StrokeDownSelectionCollapseGuardTest : BaseTest() {
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val handwritingViewModel = mockk<HandwritingViewModel>(relaxed = true)
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)
-        // P111 — pre-gate 의 디버그 로그 분기가 이 레이어에 첫 VM selection read 를 만든다.
+        // pre-gate 의 디버그 로그 분기가 이 레이어에 첫 VM selection read 를 만든다.
         val firstParagraphId = (document.pages[0] as PermanentPage).flow.paragraphs.first().id
         every { editorViewModel.selection } returns
             MutableStateFlow(Selection.collapsed(Cursor(firstParagraphId, 0)))
