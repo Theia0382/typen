@@ -47,8 +47,8 @@ import org.robolectric.annotation.Config
  * 앞이라 page 밖 펜 down·지우개 drag 시작까지 선택 접기 범위를 1행으로 덮는다.
  *
  * S1~S3 세 건 모두 `PointerKind.Touch`(finger-as-pen, `fingerAsPenEnabled = true`) 갈래다 —
- * Compose 테스트 pointer 주입은 `PointerType.Stylus`/`Eraser` 를 만들 수단이 없어(R55) 그
- * 두 실제 pointerKind 갈래는 자동 분모 밖이며 실기기 확인(M11-b′·M39-c)으로 넘긴다. S4 는
+ * Compose 테스트 pointer 주입은 `PointerType.Stylus`/`Eraser` 를 만들 수단이 없어 그
+ * 두 실제 pointerKind 갈래는 자동 분모 밖이며 실기기 확인으로 넘긴다. S4 는
  * `fingerAsPenEnabled = false` 인 순수 tap 갈래가 이 pre-gate 를 타지 않음을 보이는 대조군이다
  * (아무 down 에나 부르지 않는다).
  *

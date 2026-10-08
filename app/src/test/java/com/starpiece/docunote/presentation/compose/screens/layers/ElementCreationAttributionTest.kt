@@ -45,7 +45,7 @@ import org.robolectric.annotation.Config
  * element 생성/삭제 attribution 가드 — element 생성(도형·손글씨) / eraser 삭제의 owner page 귀속이
  * **그린 band**(firstHit.pageId) 와 일치함을 봉인한다.
  *
- * # 검증 축 (AC1)
+ * # 검증 축
  *
  * 실 [EditorInputLayer] pointerInput pump 를 pointer 주입으로 구동해, 생성 helper 가 owner 를
  * 각인/dispatch 하는 pageId 를 관측한다:
@@ -265,8 +265,8 @@ class ElementCreationAttributionTest : BaseTest() {
         handwritingViewModel: HandwritingViewModel,
         editorViewModel: EditorViewModel
     ) {
-        // P111 — EditorInputLayer 손글씨 pre-gate(:267 부근)가 이 레이어에 첫 VM selection
-        //   read 를 만든다(D19/D23=A, S36). relaxed mock 은 StateFlow<Selection> 반환을
+        // EditorInputLayer 손글씨 pre-gate 의 디버그 로그 분기가 이 레이어에 첫 VM selection
+        //   read 를 만든다. relaxed mock 은 StateFlow<Selection> 반환을
         //   스스로 유도하지 못하므로 여기서 명시 스텁한다.
         val firstParagraphId = (document.pages[0] as PermanentPage).flow.paragraphs.first().id
         every { editorViewModel.selection } returns

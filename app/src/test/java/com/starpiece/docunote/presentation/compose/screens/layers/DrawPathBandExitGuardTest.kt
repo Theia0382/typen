@@ -302,7 +302,7 @@ class DrawPathBandExitGuardTest : BaseTest() {
     }
 
     // ============================================================
-    // X5 — 손글씨 수평: page-out 무clamp 연장(C5).
+    // X5 — 손글씨 수평: page-out 무clamp 연장.
     // ============================================================
 
     @Test
@@ -335,7 +335,7 @@ class DrawPathBandExitGuardTest : BaseTest() {
     }
 
     // ============================================================
-    // X6a/b/c — 시작 게이트: 페이지 사각형 밖 down 은 아무 것도 시작하지 않는다(D7=A·P14).
+    // X6a/b/c — 시작 게이트: 페이지 사각형 밖 down 은 아무 것도 시작하지 않는다.
     // ============================================================
 
     @Test
@@ -746,7 +746,7 @@ class DrawPathBandExitGuardTest : BaseTest() {
         transformState: TransformState = TransformState.IDENTITY,
         touch: TouchInjectionScope.() -> Unit
     ) {
-        // P111 — EditorInputLayer 손글씨 pre-gate 가 이 레이어에 첫 VM selection read 를
+        // EditorInputLayer 손글씨 pre-gate 가 이 레이어에 첫 VM selection read 를
         //   만든다. relaxed mock 은 StateFlow<Selection> 반환을 스스로 유도하지 못하므로 여기서
         //   명시 스텁한다.
         val firstParagraphId = (document.pages[0] as PermanentPage).flow.paragraphs.first().id
