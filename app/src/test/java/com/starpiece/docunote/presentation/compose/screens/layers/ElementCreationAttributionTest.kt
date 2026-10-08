@@ -164,8 +164,8 @@ class ElementCreationAttributionTest : BaseTest() {
         //   pointer pump 가 owner 를 그린 밴드로 판정하는가 — 잘못된 소스(cursor page0) 각인 시
         //   startLiveStroke(page0, …) 로 관측돼 이 검증이 no-match RED.
         verify(exactly = 1) { hwVm.startLiveStroke(expectedBand, any()) }
-        // endLiveStroke 은 인자 없이 정확히 1회 호출된다 — dispatch target 은 각인된 상태에서만
-        //   읽힌다.
+        // endLiveStroke 은 page 인자 없이(penType · color · baseWidth 만) 정확히 1회 호출된다 — dispatch
+        //   target 은 각인된 상태에서만 읽힌다.
         verify(exactly = 1) { hwVm.endLiveStroke(any(), any(), any()) }
     }
 
@@ -187,7 +187,7 @@ class ElementCreationAttributionTest : BaseTest() {
         )
 
         // eraseStrokeElementsAt 은 그린 band(page1) pageId 로 (첫 프레임 포함) 호출된다.
-        //   pre-fix 는 cursor page(page0) 로 호출되어 이 검증이 no-match RED.
+        //   잘못된 소스(cursor page0)로 귀속하면 eraseStrokeElementsAt(page0, …) 로 관측돼 이 검증이 no-match RED.
         verify(atLeast = 1) { hwVm.eraseStrokeElementsAt(expectedBand, any(), any(), any()) }
     }
 

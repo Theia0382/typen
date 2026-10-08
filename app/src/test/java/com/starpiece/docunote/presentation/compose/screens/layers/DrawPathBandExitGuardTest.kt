@@ -55,12 +55,12 @@ import org.robolectric.annotation.Config
  *   (음수 포함) 좌표가 그대로 누적되며, 표시(렌더 clip)만 owner page 사각형으로 잘린다 — 이 클래스는
  *   좌표 누적만 본다.
  * - **도형** — 같은 사상 뒤 owner page 사각형으로 축별 clamp 한다(이탈한 축만 경계에 고정,
- *   다른 축은 포인터를 그대로 따른다). in-band 프레임은 기존 band-local clamp 와 값 동치다.
+ *   다른 축은 포인터를 그대로 따른다). in-band 프레임은 band-local clamp 와 값이 같다.
  * - **지우개** — ADR-0121 그대로다: owner band 이탈 프레임은 지우기·커서 갱신을
- *   건너뛰고 커서만 숨긴다. 대상 page 는 첫 hit band 로 고정. 이 leg(X3)는 값 오라클을 바꾸지 않는다.
+ *   건너뛰고 커서만 숨긴다. 대상 page 는 첫 hit band 로 고정(X3).
  * - **시작 게이트** — 그리기·지우기의 시작은 페이지 사각형 안 down 에서만 일어난다. first hit
  *   직후 그 지점이 페이지 사각형 밖이면(`isTapOutsidePageRect`) 아무 것도 시작하지 않고
- *   [EditorInputLayer]의 `onTapOutsidePage` 를 호출한 뒤 종료한다(여백 tap ① 과 같은 처분).
+ *   [EditorInputLayer]의 `onTapOutsidePage` 를 호출한 뒤 종료한다(editor Spec §24.5 여백 tap ① 과 같은 처분).
  * - **문서 위 · 아래 밖**(G16-6 · 7 · 8) — owner 기준 사상은 첫 page 위 · 마지막 page 아래에서도 좌표를
  *   내므로 손글씨는 그 점을 누적하고 도형은 같은 축별 clamp 를 받는다(아래 → 아랫변, 위 → 윗변).
  *   지우개는 band 판정(page-local 역변환)을 쓰므로 문서 밖 프레임은 지우기 · 커서 갱신을 건너뛰고
@@ -72,15 +72,15 @@ import org.robolectric.annotation.Config
  *
  * 실 [EditorInputLayer] 를 600×1200 px 노드에 호스팅하고 실 [ViewportManagerImpl] 을 resolver 로
  * 결합한다. dpi=72 에서 1 px = 12,700 EMU 정확이므로 각 leg 의 기대 좌표는 전부 이 테스트가 배치한
- * 독립 리터럴이다(순변환 재유도 아님 — Planning §2.5 원장 리터럴을 그대로 쓴다). A5 page 는
+ * 독립 리터럴이다(순변환 재유도 아님). A5 page 는
  * `W_A5 = 5,328,000` · `H_A5 = 7,560,000` EMU.
  *
  * # oracle
  *
- * 캡처된 좌표 sequence 와 시작/종료/취소 호출 횟수로 판별한다. X1·X2·X5·X6a~c·X7·X8 은 수정 전
- * 코드 `5a1ab2b7`(band 이탈 skip + 시작 게이트 부재)에서 pre-fix RED 를 낸다 — 그 코드에 이 테스트를
- * 얹어 `--tests DrawPathBandExitGuardTest` 로 실행한 출력으로 확인한다. X3(지우개)·X4(도형 in-band 수평)는
- * pre-fix 에도 GREEN 인 비회귀 leg 다(오라클 자체를 바꾸지 않는다 — false RED 주장 금지).
+ * 캡처된 좌표 sequence 와 시작/종료/취소 호출 횟수로 판별한다. X1·X2·X5·X6a~c·X7·X8 은 그리기 drag 를
+ * owner 기준 연속 사상 대신 band 에 구속(이탈 프레임 skip · band-local clamp)하거나 시작 게이트가 없는
+ * 구현에서 실패하는 판별 leg 다. X3(지우개)·X4(도형 in-band 수평)는 그런 구현에서도 통과하는 비회귀
+ * leg 다 — 지우개의 band 이탈 skip 과 in-band 축별 clamp 가 함께 지켜지는지를 본다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, qualifiers = "w1000dp-h1600dp")
@@ -275,7 +275,7 @@ class DrawPathBandExitGuardTest : BaseTest() {
     // ============================================================
 
     @Test
-    fun `X4 shape drag in-band horizontal clamp is unchanged`() {
+    fun `X4 shape drag clamps x to the owner rect right edge within the band`() {
         val document = twoA5PageDoc()
 
         val shapeVm = mockk<ShapeViewModel>(relaxed = true)
