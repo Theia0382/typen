@@ -45,10 +45,11 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * 손가락 그리기(손가락-펜 손글씨 · 지우개 · 도형 도구)의 두 번째 손가락 — 시작 창(첫 down 뒤 100 ms 이하 ∧ 그리는 손가락이
- * slop 을 넘지 않음) 안에 닿으면 진행 그리기를 거두고 같은 gesture 를 viewport 확대 · 이동으로 잇는다(그리기 경로가 진행 상태와
- * 그 프레임을 엔진에 넘기고, 엔진의 2-finger 승격이 그리기 취소와 viewport 변형을 함께 낸다). 창이 닫힌 뒤 닿은 손가락은 그리기
- * 경로가 무시해 그리기가 이어진다.
+ * 손가락 그리기(손가락-펜 손글씨 · 지우개 · 도형 도구)의 두 번째 손가락 — 시작 창(첫 down 뒤
+ * [com.starpiece.docunote.presentation.gesture.DrawingYieldWindow.WINDOW_MILLIS] 이하 ∧ 그리는 손가락이 slop 을 넘지 않음) 안에
+ * 닿으면 진행 그리기를 거두고 같은 gesture 를 viewport 확대 · 이동으로 잇는다(그리기 경로가 진행 상태와 그 프레임을 엔진에 넘기고,
+ * 엔진의 2-finger 승격이 그리기 취소와 viewport 변형을 함께 낸다). 창이 닫힌 뒤 닿은 손가락은 그리기 경로가 무시해 그리기가
+ * 이어진다.
  *
  * # 주입 경로
  *
