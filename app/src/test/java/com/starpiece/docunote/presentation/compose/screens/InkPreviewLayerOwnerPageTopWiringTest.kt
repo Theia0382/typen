@@ -62,8 +62,7 @@ import org.robolectric.annotation.Config
  *   반환값) 쌍을 캡처한다.
  * - **실 pointer pump**: 실 [HandwritingViewModel] + 실 `EditorInputLayer`(EditorCanvas 내부 배선)
  *   를 캐럿(첫 page)과 다른 band(두 번째 page)에 down→move 주입으로 구동한다 —
- *   [ElementCreationAttributionTest] 가 이미 pre-fix 코드로 "owner = 그린 밴드" 계약을 동일
- *   방식으로 표현함을 Planning 이 실측 확인했다.
+ *   [ElementCreationAttributionTest] 가 같은 방식(실 pointer pump 주입)으로 "owner = 그린 밴드" 계약을 관측한다.
  * - **code-produced 단언만**: 캡처된 call 중 두 번째 page(그린 band) 로의 호출 존재 + 첫 page(캐럿)
  *   로의 호출 부재를 단언한다 — fixture 상수 간 비교(항진)는 쓰지 않는다.
  *

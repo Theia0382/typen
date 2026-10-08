@@ -29,7 +29,7 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * [HandwritingViewModel] 손글씨 생성(creation) owner SSoT 단위 가드 — D3/P2 봉인.
+ * [HandwritingViewModel] 손글씨 생성(creation) owner SSoT 단위 가드 — 획 시작이 각인한 owner 가 확정 dispatch 의 대상이다.
  *
  * # 검증 축
  *
@@ -37,7 +37,7 @@ import org.junit.Test
  * [HandwritingViewModel.endLiveStroke] 의 [EditorCommand.AddOverlay] dispatch target 으로 흐름을
  * 봉인한다. [com.starpiece.docunote.presentation.compose.screens.layers.ElementCreationAttributionTest]
  * 가 실 `EditorInputLayer` pointer pump 로 "owner=band 각인" 원천을 봉인하는 것과 달리, 본 test 는
- * 그 관측 지점 이동(§2.10.5)으로 벌어지는 seam — "각인된 상태 owner 가 커밋 dispatch 까지 실제로
+ * owner 를 시작에서 각인하고 확정에서는 page 인자를 받지 않는 구조가 만드는 seam — "각인된 상태 owner 가 커밋 dispatch 까지 실제로
  * 흐르는가" — 을 ViewModel 단위로 봉인한다. [ShapeViewModelCommitOwnerTest] 의 도형 축 대칭.
  *
  * 같은 ViewModel 이 보유한 두 번째 진행 중 상태 — ERASER 시각 커서([EraserCursorState]) — 의 상태
