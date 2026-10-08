@@ -57,7 +57,7 @@ import org.robolectric.annotation.Config
  * - **eraser 시각 커서**([HandwritingViewModel.updateEraserCursor]) — 같은 입력 프레임의 지우기 호출과 **같은 인자**
  *   (pageId / center / radius)로 각인되는가(손가락 지우개는 시작 창 동안 지우기를 미뤄 재생하므로 호출 시점은 다를 수
  *   있어도 인자 짝은 같다) + up 프레임의
- *   [HandwritingViewModel.clearEraserCursor]. 시각=히트 동일 값 소비(UDQ-1=A)가 코드 인접성이
+ *   [HandwritingViewModel.clearEraserCursor]. 시각=히트 동일 값 소비가 코드 인접성이
  *   아니라 관측으로 봉인된다.
  *
  * # oracle 원칙 (독립 리터럴 + 판별 속성)
@@ -192,7 +192,7 @@ class ElementCreationAttributionTest : BaseTest() {
     }
 
     /**
-     * UDQ-1=A 의 핵심 주장(**시각=히트 동일 값 소비**)을 각인 사슬에서 봉인한다 — draw 본체
+     * 지우개 시각 커서의 핵심 주장(**시각=히트 동일 값 소비**)을 각인 사슬에서 봉인한다 — draw 본체
      * ([drawEraserCursorContent]) 가 받은 값을 옳게 그리는가는 별개 축이며, 여기서는 그 값이
      * `eraseStrokeElementsAt` 에 넘어간 값과 **같은 인자**로 각인되는지를 실 pointer pump 로
      * 관측한다. 산식 이중화 0 이라는 주장이 코드 인접성이라는 사람 규율에만 의존하지 않게 한다.
