@@ -188,7 +188,7 @@ class HandwritingViewModelLiveStrokeTest : BaseTest() {
     }
 
     // ========================================
-    // ERASER 시각 커서 상태 전이 (UDQ-1 축의 ViewModel 단위 seam)
+    // ERASER 시각 커서 상태 전이 (시각 커서가 실제 지우기와 같은 값을 쓰는 계약의 ViewModel 단위 seam)
     // ========================================
 
     /**

@@ -462,7 +462,7 @@ class GestureEngineTest : BaseTest() {
     }
 
     @Test
-    fun `SingleTouch + PointerUp on TextWithElementSelected deselects (D18 transition 18 preserved)`() {
+    fun `SingleTouch + PointerUp on TextWithElementSelected deselects`() {
         val t = engine.process(singleTouch, up(p0), ctx(hitTarget = HitTarget.TextWithElementSelected))
 
         assertThat(t.newState).isEqualTo(GestureState.Idle)

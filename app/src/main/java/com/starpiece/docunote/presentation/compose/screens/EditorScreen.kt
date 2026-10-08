@@ -528,8 +528,8 @@ fun EditorScreen(
     val document by editorViewModel.document.collectAsState()
 
     // LAYOUT 탭 대상 페이지 설정 — 선택 시작점(선택이 없으면 커서) 소유 PermanentPage
-    //   (Ephemeral 소유 시 부모) 의 (ownerPageId, PageSettings) 원자 쌍. EditorViewModel.currentPageSettings 가 SSoT 다
-    //   (§2.2). seed 블록·표시·dispatch 결선이 모두 이 값을 원천으로 삼는다.
+    //   (Ephemeral 소유 시 부모) 의 (ownerPageId, PageSettings) 원자 쌍. EditorViewModel.currentPageSettings 가 SSoT 다.
+    //   seed 블록·표시·dispatch 결선이 모두 이 값을 원천으로 삼는다.
     //   currentPageId(뷰포트 중앙 페이지 채널, 아래 var currentPageId 선언)는 이 LAYOUT
     //   결선과 무관한 별개 개념이다 — 혼용 금지.
     val currentPageSettingsState by editorViewModel.currentPageSettings.collectAsState()
@@ -632,7 +632,7 @@ fun EditorScreen(
 
     // 1-based 평탄 인덱스 ↔ PageId 사상 — 코드베이스 유일 위치(프로덕션 호출자 1곳). EphemeralPage
     //   포함 평탄 인덱스는 문서 성장으로 재배열될 수 있으나, 채널 어휘 자체는 PageId 로 고정돼
-    //   있어(§2.4.1) 이 사상은 패널 표시(1-based 번호)를 위한 최종 변환 지점일 뿐이다.
+    //   있어 이 사상은 패널 표시(1-based 번호)를 위한 최종 변환 지점일 뿐이다.
     //
     //   판정·보유 갱신은 CurrentPageIndexMapping.kt 로 추출돼 있다(renderer Spec §16.5):
     //   - currentPageId 미상향(최초 진입) → 1 (정당 초기값)
@@ -643,7 +643,7 @@ fun EditorScreen(
     //
     //   캐시 인스턴스는 remember(document.id) 로 컴포지션과 동기 리셋된다 — 문서 전환 첫 컴포지션에서
     //   구 currentPageId 가 새 문서에 미발견이어도 lastValidIndex 가 아직 0(미보유)이라 "미상향 → 1"
-    //   정당 초기값으로 떨어진다(§2.3.2 ⓑ). 위 LaunchedEffect(document.id) 의 currentPageId = null
+    //   정당 초기값으로 떨어진다. 위 LaunchedEffect(document.id) 의 currentPageId = null
     //   리셋은 채널 위생으로 별도 유지한다.
     //
     //   navigatePage 의 기준점 폴백(아래)도 이 값을 그대로 쓰므로, 소실 직후 키보드 페이지
@@ -660,7 +660,7 @@ fun EditorScreen(
     //   pending-aware 기준 인덱스 — in-flight [pageJumpRequest] 가 있으면 그 대상에서 다음을
     //   산출한다. currentPageIndex 는 [EditorCanvas 파생 → 상향 통지 → 이 state 재구성] 왕복 후에야
     //   갱신되므로, 왕복 전 도착한 두 번째 키 이벤트가 같은 대상을 재계산해 페이지 전진이 조용히
-    //   정지하는 경로(§2.4.1 "동일값 재설정 = no-op")가 열린다(bare PageUp/PageDown 은 연속 전진이
+    //   정지하는 경로(같은 값을 다시 설정하면 아무 일도 일어나지 않는다)가 열린다(bare PageUp/PageDown 은 연속 전진이
     //   의도라 isRepeat 게이트를 두지 않는다). in-flight PageId 를 기준 삼으면 왕복 지연과
     //   무관하게 대상이 순차 전진한다.
     //

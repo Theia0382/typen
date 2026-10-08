@@ -317,7 +317,7 @@ class InkPreviewLayerOwnerPageTopWiringTest : BaseTest() {
         composeTestRule.onNodeWithTag(tag).assertDoesNotExist()
     }
 
-    // ==================== resolveOwnerPageClipPx (Y2, ADR-0127 P9) ====================
+    // ==================== resolveOwnerPageClipPx (Y2, ADR-0127) ====================
 
     /**
      * [resolveOwnerPageClipPx] 가 **owner 의** page 사각형을 고르는지(혼합 용지 — band 가 아닌
@@ -353,7 +353,7 @@ class InkPreviewLayerOwnerPageTopWiringTest : BaseTest() {
         assertThat(clip.bottom).isWithin(0.001f).of(841.8898f)
     }
 
-    /** owner page 가 [document] 에 없으면 `null` — 호출자([InkPreviewLayer])의 skip 계약(P3). */
+    /** owner page 가 [document] 에 없으면 `null` — 호출자([InkPreviewLayer])는 그 프레임 그리기를 건너뛴다. */
     @Test
     fun resolveOwnerPageClipPx_forUnknownPageId_returnsNull() {
         val document = mixedA4A5Doc()
