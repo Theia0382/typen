@@ -485,7 +485,7 @@ internal fun LibraryScreenContent(
  *
  * - cursor query 실패 / DISPLAY_NAME 컬럼 부재 / 빈 값 → `null` 반환
  * - `null` 반환 시 [com.starpiece.docunote.domain.library.repository.LibraryRepository
- *   .importFromStream] 가 manifest.displayName 폴백을 사용 (.dnote 자체 메타데이터)
+ *   .importFromStream] 가 자기 표시명 폴백(그 KDoc "# displayName 우선순위")을 사용
  * - `.dnote` 확장자가 포함된 경우 제거 (SAF 가 일반적으로 확장자 포함 반환)
  *
  * # 예외 정책

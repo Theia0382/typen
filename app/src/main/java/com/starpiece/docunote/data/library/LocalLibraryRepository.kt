@@ -305,7 +305,7 @@ class LocalLibraryRepository(
  val now = System.currentTimeMillis()
  // 기본 표시명은 DefaultFileNameGenerator 에 위임
  val name = displayName
- ?: defaultFileNameGenerator.generateDefault(_items.value.map { it.displayName })
+ ?: nextDefaultDisplayName()
 
  // 1-arg API 사용. metadata 사전 갱신 후
  // documentRepository.saveDocument 위임 (DocumentValidator + atomic write 통합).
@@ -840,6 +840,13 @@ class LocalLibraryRepository(
  )
  }
 
+ /**
+ * 현재 목록의 표시명과 겹치지 않는 기본 표시명 — 생성과 Import 표시명 폴백이 함께 쓴다.
+ * 목록을 읽으므로 저장소 잠금([withRepositoryLock]) 안에서 부른다.
+ */
+ private fun nextDefaultDisplayName(): String =
+ defaultFileNameGenerator.generateDefault(_items.value.map { it.displayName })
+
  /** [items] 를 [LibraryIndexFile] 로 스냅샷. */
  private fun indexFileOf(items: List<LibraryItem>): LibraryIndexFile = LibraryIndexFile(
  schemaVersion = LibraryIndexFile.CURRENT_SCHEMA_VERSION,
@@ -925,8 +932,10 @@ class LocalLibraryRepository(
  * 성공에 영향 없음)
  * 9. tmp 파일 삭제 (finally — 거부 경로 포함)
  *
- * 2~4 단계(거부 게이트)는 모두 6 단계(`writeAtomic`) 이전에 위치합니다 — 거부 시
- * `filesDir/library` 에 파일이 생성되지 않습니다.
+ * 2~4 단계(거부 게이트)는 모두 6 단계(`writeAtomic`) 이전에 위치합니다 — 거부된 Import 는
+ * `filesDir/library` 에 아무것도 쓰지 않습니다. 이 호출이 저장소의 첫 로드를 맡았다면(진입 직후
+ * [ensureLoadedInternal]) 그 로드가 인덱스를 저장할 수는 있다 — 어느 연산이 첫 로드를 맡아도 일어나는
+ * 로드의 쓰기이지 Import 의 쓰기가 아니다.
  *
  * # displayName 우선순위
  *
@@ -984,7 +993,7 @@ class LocalLibraryRepository(
 
  // 4. 본문 선검증 — baseDir 복사(6 단계) 이전에 tmp 경로를 직접 역직렬화한다.
  // 실패 시 도메인 DocumentException 하위 타입이 그대로 전파되며, 이 예외를
- // swallow 하지 않는다 — writeAtomic 이전 거부이므로 filesDir/library 무접촉이 보장된다.
+ // swallow 하지 않는다 — writeAtomic 이전 거부이므로 Import 는 filesDir/library 에 쓰지 않는다.
  val doc = documentRepository.loadDocument(tmpFile.absolutePath)
 
  // 5. 새 UUID 발급 + 내부 baseDir 경로 결정
@@ -1007,7 +1016,7 @@ class LocalLibraryRepository(
  // displayName 우선순위: 호출자가 전달한 값 > manifest.displayName > 기본 표시명
  val effectiveDisplayName = displayName
  ?: manifest.displayName.takeIf { it.isNotBlank() }
- ?: defaultFileNameGenerator.generateDefault(_items.value.map { it.displayName })
+ ?: nextDefaultDisplayName()
  val fileSize = File(sourceUri).safeLength()
  val imported = LibraryItem(
  id = newId,

@@ -158,13 +158,14 @@ interface LibraryRepository {
      * 7. fileSize 측정 + 인덱스 추가
      * 8. 백그라운드 썸네일 생성 트리거
      *
-     * 2~4 단계(거부 게이트)는 모두 6 단계(atomic 복사) 이전에 위치한다 — 거부 시 내부
-     * baseDir 에 파일이 생성되지 않는다.
+     * 2~4 단계(거부 게이트)는 모두 6 단계(atomic 복사) 이전에 위치한다 — 거부된 Import 는 내부
+     * baseDir 에 아무것도 쓰지 않는다.
      *
      * # displayName 우선순위
      *
      * - [displayName] 이 non-null 이면 그 값을 사용 (SAF 메타데이터 반영)
-     * - null 이면 manifest.json 의 `displayName` 사용 (.dnote 자체 메타데이터 폴백)
+     * - null 이면 manifest.json 의 `displayName` 사용 (.dnote 자체 메타데이터 폴백) — 그것도 비었거나
+     *   공백뿐이면 기존 표시명과 겹치지 않는 기본 표시명
      *
      * # 자원 관리
      *
@@ -193,7 +194,7 @@ interface LibraryRepository {
      *   [com.starpiece.docunote.domain.exception.InsufficientStorageException])
      *
      * @param input 외부 .dnote 의 [InputStream] (호출자 close 책임)
-     * @param displayName SAF 메타데이터에서 추출한 표시 이름 (null 시 manifest.displayName 사용)
+     * @param displayName SAF 메타데이터에서 추출한 표시 이름 (null 시 위 "# displayName 우선순위")
      * @return Import 된 [LibraryItem] (id 발급 완료, 내부 파일 존재 보장, fileSize 채워짐)
      * @throws com.starpiece.docunote.domain.exception.InvalidDnoteFormatException
      *   .dnote 형식이 아님 (magic bytes 검증 실패)

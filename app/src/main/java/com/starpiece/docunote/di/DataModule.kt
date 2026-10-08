@@ -67,7 +67,6 @@ import java.io.File
  * ├── LocalFileManager (구체)
  * ├── DocumentRepository
  * ├── LibraryIndexStore
- * │ ├── Context
  * │ ├── FileManager
  * │ ├── Json (named "libraryIndexJson", prettyPrint=true)
  * │ ├── Json (named "dnoteManifestJson", ignoreUnknownKeys=true)
