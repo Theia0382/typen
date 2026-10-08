@@ -453,8 +453,8 @@ fun EditorInputLayer(
                         )
 
                         // ── (1) 첫 프레임 동시 두 손가락 — pre-gate 보다 먼저(도형 도구 · 손가락-펜 · 배치 모드 무관) ──
-                        // 눌린 Touch 포인터가 이미 둘 이상이면 이 down 프레임을 엔진 Idle 에 MultiFingerMove 로 넣는다 —
-                        //   엔진이 ZoomPan 으로 승격하고 viewport 변형을 낸다. 획 · 도형 · element 의 첫 프레임 부작용이 없다.
+                        // 세는 Touch 포인터(`PointerTally.kt` `countedTouchCount`)가 이미 둘 이상이면 이 down 프레임을
+                        //   엔진 Idle 에 MultiFingerMove 로 넣는다 — 엔진이 ZoomPan 으로 승격하고 viewport 변형을 낸다. 획 · 도형 · element 의 첫 프레임 부작용이 없다.
                         if (currentEvent.countedTouchCount(firstDown.id) >= 2) {
                             runPump(GestureState.Idle, bareCtx, firstEvent = currentEvent)
                             return@awaitEachGesture
@@ -862,8 +862,9 @@ internal sealed interface DrawPathEnd {
 
 /**
  * 그리기 경로의 시작 창 latch — 손가락으로 그릴 때([applies]) 프레임마다 [DrawingYieldWindow.isOpen] 을 누적 논리곱으로 붙들어,
- * 한 번 닫히면 그 gesture 에서 다시 열리지 않게 한다. 스타일러스 · 마우스 추적이면 열린 채다(스타일러스 · 지우개 입력은 두 손가락
- * 판정이 손가락을 세지 않고, 도형 경로의 마우스 · Unknown 은 두 손가락에서 지금처럼 양보한다).
+ * 한 번 닫히면 그 gesture 에서 다시 열리지 않게 한다. 추적 포인터가 Touch 가 아니면(스타일러스 · 지우개 입력 · 마우스 · Unknown)
+ * 열린 채다(스타일러스 · 지우개 입력은 두 손가락 판정이 손가락을 세지 않고, 도형 경로의 마우스 · Unknown 은 두 손가락에서 시점과
+ * 무관하게 양보한다).
  *
  * @param firstDown 그리기를 시작한 첫 down — 경과 시간 · 이동의 기준
  * @param touchSlop touch slop(화면 px)
@@ -1893,7 +1894,9 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
  *   IME 세션 비활성화를 수행한다(editor Spec §24.5 여백 tap ① 과 같은 처분). ERASER 를 포함한
  *   모든 penType 이 이 게이트를 공유한다.
  * @param pointerKind 첫 down 의 포인터 종류 — 핸드오프 진행 상태([GestureState.Handwriting])에 싣는다.
- * @return 끝난 사유 — 두 번째 손가락이면 [DrawPathEnd.YieldToViewport], 그 밖은 [DrawPathEnd.Finished].
+ * @param touchSlop touch slop(화면 px) — 손가락으로 그릴 때 시작 창([DrawingYieldWindow])의 이동 한도.
+ * @return 끝난 사유 — 시작 창 안에 닿은 두 번째 손가락(세는 Touch 포인터 2개 이상)이면 [DrawPathEnd.YieldToViewport],
+ *   그 밖은 [DrawPathEnd.Finished].
  */
 private suspend fun AwaitPointerEventScope.runStrokePath(
     firstDown: androidx.compose.ui.input.pointer.PointerInputChange,
@@ -2184,7 +2187,9 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
  *   [TransformState.screenToContent] inverse pivot 에 직접 공급.
  * @param dpi content space pixel ↔ EMU 변환의 dpi.
  * @param pointerKind 첫 down 의 포인터 종류 — 핸드오프 진행 상태([GestureState.Handwriting])에 싣는다.
- * @return 끝난 사유 — 두 번째 손가락이면 [DrawPathEnd.YieldToViewport], 그 밖은 [DrawPathEnd.Finished].
+ * @param touchSlop touch slop(화면 px) — 손가락으로 그릴 때 시작 창([DrawingYieldWindow])의 이동 한도.
+ * @return 끝난 사유 — 시작 창 안에 닿은 두 번째 손가락(세는 Touch 포인터 2개 이상)이면 [DrawPathEnd.YieldToViewport],
+ *   그 밖은 [DrawPathEnd.Finished].
  *
  * @see HandwritingViewModel.eraseStrokeElementsAt
  * @see HandwritingViewModel.cancelLiveStroke
@@ -2773,7 +2778,8 @@ internal fun isPageLocalOutsideSpan(localEmu: Long, spanEmu: Long): Boolean =
  *
  * # PointerType 무관 routing (정합)
  *
- * 본 helper 는 firstDown.type 별 분기 0 — caller 의 ShapeDrawing 분기가 PointerType 무관(지우개 끝 외) 모든
+ * 본 helper 의 firstDown.type 분기는 시작 창 적용 여부 하나다(Touch 추적만 — 마우스 · Unknown 추적은 두 번째 손가락에서
+ * 시점과 무관하게 양보, 스타일러스 추적은 손가락을 세지 않는다). caller 의 ShapeDrawing 분기가 PointerType 무관(지우개 끝 외) 모든
  * 입력을 본 helper 로 routing (mode-driven path — 도형 그리기
  * 시점에 사용자가 손가락 / 스타일러스 / 마우스 모두 사용 가능).
  *
@@ -2800,7 +2806,9 @@ internal fun isPageLocalOutsideSpan(localEmu: Long, spanEmu: Long): Boolean =
  * @param dpi content space pixel ↔ EMU 변환의 dpi.
  * @param onTapOutsidePage first hit 이 페이지 사각형 밖(시작 게이트)일 때 호출되는 callback — 호출자가
  *   IME 세션 비활성화를 수행한다(editor Spec §24.5 여백 tap ① 과 같은 처분).
- * @return 끝난 사유 — 두 번째 손가락이면 [DrawPathEnd.YieldToViewport], 그 밖은 [DrawPathEnd.Finished].
+ * @param touchSlop touch slop(화면 px) — 손가락으로 그릴 때 시작 창([DrawingYieldWindow])의 이동 한도.
+ * @return 끝난 사유 — 시작 창 안에 닿은 두 번째 손가락(세는 Touch 포인터 2개 이상)이면 [DrawPathEnd.YieldToViewport],
+ *   그 밖은 [DrawPathEnd.Finished].
  *
  * @see ShapeViewModel.startDrawing
  * @see ShapeViewModel.updateDrawing
@@ -3017,6 +3025,8 @@ private fun ownerPageRectEmu(documentProvider: () -> Document, pageId: PageId): 
  * @param event 현재 프레임의 [PointerEvent] (2-finger `ViewportTransform` consume 시 모든 change 를
  *   consume 하는 source). down 주입 / long-press timeout 경로처럼 단일 프레임이 없을 때는 null —
  *   이 경우 `ViewportTransform` consume 은 [change] 단일로 처리한다. default null.
+ * @param trackedId 이 gesture 의 추적 포인터(첫 down) — `ViewportTransform` consume 의 두 손가락 판정
+ *   (`countedTouchCount`)이 그 종류를 본다. [change] 의 id 로 대신하지 않는다(프레임에 추적 포인터가 없으면 첫 change 다).
  */
 private fun executeActions(
     actions: List<GestureAction>,

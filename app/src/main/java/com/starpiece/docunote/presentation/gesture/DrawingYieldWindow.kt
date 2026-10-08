@@ -5,8 +5,8 @@ import com.starpiece.docunote.domain.layout.model.PointPx
 /**
  * [pos] 가 [anchor] 에서 slop([touchSlopPx])을 넘었는지 — 유클리드 거리가 slop 보다 크면 넘었다(거리 = slop 은 넘지 않음).
  *
- * 제스처 판정의 "움직였다" 규칙은 이 함수 하나다 — 엔진의 의도 미확정 대기 · 잔여 대기 이동 판정과 그리기 경로의 시작 창이
- * 함께 부른다.
+ * 첫 down(또는 잔여 대기 기준점)에서 touch slop 을 넘어 움직였는지의 규칙은 이 함수 하나다 — 엔진의 의도 미확정 대기 · 잔여
+ * 대기 이동 판정과 그리기 경로의 시작 창이 함께 부른다.
  */
 internal fun movedBeyondSlop(pos: PointPx, anchor: PointPx, touchSlopPx: Float): Boolean =
     pos.distanceTo(anchor) > touchSlopPx
