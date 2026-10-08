@@ -237,7 +237,7 @@ class DefaultGestureEngine : GestureEngine {
         }
 
         is GestureEvent.PointerMove -> {
-            if (!movedBeyondSlop(event.pos, prev.downPos, ctx)) {
+            if (!movedBeyondSlop(event.pos, prev.downPos, ctx.touchSlop)) {
                 noOp(prev)
             } else when (val hit = ctx.hitTarget) {
                 is HitTarget.Element ->
@@ -490,7 +490,7 @@ class DefaultGestureEngine : GestureEngine {
         ctx: GestureContext
     ): GestureTransition = when (event) {
         is GestureEvent.PointerMove ->
-            if (prev.panEligible && movedBeyondSlop(event.pos, prev.anchorPos, ctx)) {
+            if (prev.panEligible && movedBeyondSlop(event.pos, prev.anchorPos, ctx.touchSlop)) {
                 beginPan(anchor = prev.anchorPos, pos = event.pos)
             } else {
                 noOp(prev)
@@ -502,10 +502,6 @@ class DefaultGestureEngine : GestureEngine {
     }
 
     // ── 헬퍼 ─────────────────────────────────────────────────────────────────────
-
-    /** [pos] 가 [anchor] 에서 slop([GestureContext.touchSlop])을 넘었는지 — 의도 미확정 대기 · 잔여 대기의 이동 판정. */
-    private fun movedBeyondSlop(pos: PointPx, anchor: PointPx, ctx: GestureContext): Boolean =
-        pos.distanceTo(anchor) > ctx.touchSlop
 
     /**
      * 한 손가락 pan 진입 — [GestureState.Panning] 으로 가며 `ViewportTransform`(factor=1f, panDelta = [anchor] 대비

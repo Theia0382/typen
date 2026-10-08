@@ -74,6 +74,8 @@ import org.robolectric.annotation.Config
  *    뒤이은 떼기는 확정하지 않는다
  * 7. 배치 모드 — 스타일러스로 눌러 끌어도 끄는 동안은 손 뗌이 아니다(눌린 Touch 포인터가 없어도 추적 포인터가 눌려
  *    있다) — 끌어 뗀 곳에 확정. 마우스(5)와 같은 기대를 Compose 주입기가 만들지 못하는 스타일러스 도구 종류로 잰다
+ * 8. 배치 모드 — 스타일러스로 끄는 중 손가락 둘이 닿아도 세지 않는다(스타일러스가 눌린 동안 손가락은 그 조작을 빼앗지
+ *    않는다) — 고스트를 거두지 않고 스타일러스를 뗀 곳에 확정. 7 과 같은 확정 점이 대조다
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, qualifiers = "w1000dp-h1600dp")
@@ -197,6 +199,29 @@ class PlacementRoutingTest : BaseTest() {
     }
 
     @Test
+    fun `배치 모드 - 스타일러스로 끄는 중 닿은 손가락 둘은 세지 않고 스타일러스를 뗀 곳에 확정한다`() {
+        compose(placementActive = true)
+        composeTestRule.waitForIdle()
+
+        val pen = Pointer(id = 0, tool = MotionEvent.TOOL_TYPE_STYLUS)
+        val f1 = Pointer(id = 1, tool = MotionEvent.TOOL_TYPE_FINGER)
+        val f2 = Pointer(id = 2, tool = MotionEvent.TOOL_TYPE_FINGER)
+        multi(MotionEvent.ACTION_DOWN, 1_016L, listOf(pen at (100f to 300f)))
+        multi(MotionEvent.ACTION_MOVE, 1_032L, listOf(pen at (100f to 500f)))
+        multi(pointerDown(1), 1_048L, listOf(pen at (100f to 500f), f1 at (250f to 300f)))
+        multi(pointerDown(2), 1_064L, listOf(pen at (100f to 500f), f1 at (250f to 300f), f2 at (350f to 300f)))
+        multi(MotionEvent.ACTION_MOVE, 1_080L, listOf(pen at (100f to 600f), f1 at (200f to 300f), f2 at (400f to 300f)))
+        multi(pointerUp(2), 1_096L, listOf(pen at (100f to 600f), f1 at (200f to 300f), f2 at (400f to 300f)))
+        multi(pointerUp(1), 1_112L, listOf(pen at (100f to 600f), f1 at (200f to 300f)))
+        multi(MotionEvent.ACTION_MOVE, 1_128L, listOf(pen at (100f to 800f)))
+        multi(MotionEvent.ACTION_UP, 1_144L, listOf(pen at (100f to 800f)))
+
+        assertThat(ghostClears).isEqualTo(0)
+        // 스타일러스를 뗀 점 (100, 800) px — 둘째 페이지(y 720 부터) 안 (100, 80) px = (1,270,000, 1,016,000) EMU.
+        assertThat(commits).containsExactly(secondPageId to PointEMU(1_270_000L, 1_016_000L))
+    }
+
+    @Test
     fun `배치 모드 - 끄는 중 입력 계층이 다시 시작되면 고스트를 거두고 떼도 확정하지 않는다`() {
         val fingerAsPen = mutableStateOf(true)
         compose(placementActive = true, fingerAsPenEnabled = fingerAsPen)
@@ -315,6 +340,41 @@ class PlacementRoutingTest : BaseTest() {
         val event = MotionEvent.obtain(
             1_000L, eventTime, action, 1, arrayOf(properties), arrayOf(coords),
             0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_STYLUS, 0
+        )
+        composeTestRule.runOnUiThread { hostView.dispatchTouchEvent(event) }
+        event.recycle()
+        composeTestRule.waitForIdle()
+    }
+
+    private data class Pointer(val id: Int, val tool: Int)
+
+    private data class Placed(val pointer: Pointer, val x: Float, val y: Float)
+
+    private infix fun Pointer.at(xy: Pair<Float, Float>) = Placed(this, xy.first, xy.second)
+
+    private fun pointerDown(index: Int) = MotionEvent.ACTION_POINTER_DOWN or (index shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
+
+    private fun pointerUp(index: Int) = MotionEvent.ACTION_POINTER_UP or (index shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
+
+    /** 여러 도구 종류의 포인터를 한 [MotionEvent] 에 실어 dispatch 한다 — 스타일러스는 index 0 을 유지한다. */
+    private fun multi(action: Int, eventTime: Long, ps: List<Placed>) {
+        val properties = ps.map { p ->
+            MotionEvent.PointerProperties().apply {
+                id = p.pointer.id
+                toolType = p.pointer.tool
+            }
+        }.toTypedArray()
+        val coords = ps.map { p ->
+            MotionEvent.PointerCoords().apply {
+                x = p.x
+                y = p.y
+                pressure = 0.5f
+                size = 1f
+            }
+        }.toTypedArray()
+        val event = MotionEvent.obtain(
+            1_000L, eventTime, action, ps.size, properties, coords,
+            0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN or InputDevice.SOURCE_STYLUS, 0
         )
         composeTestRule.runOnUiThread { hostView.dispatchTouchEvent(event) }
         event.recycle()

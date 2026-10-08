@@ -58,6 +58,7 @@ import com.starpiece.docunote.presentation.compose.screens.model.SelectionHandle
 import com.starpiece.docunote.presentation.compose.screens.model.selectionHandleCircleCenter
 import com.starpiece.docunote.presentation.compose.util.isSystemPointerCancel
 import com.starpiece.docunote.presentation.gesture.DefaultGestureEngine
+import com.starpiece.docunote.presentation.gesture.DrawingYieldWindow
 import com.starpiece.docunote.presentation.gesture.GestureAction
 import com.starpiece.docunote.presentation.gesture.GestureContext
 import com.starpiece.docunote.presentation.gesture.GestureEngine
@@ -105,9 +106,10 @@ private const val TAG = "EditorInputLayer"
  * 2. **[InputMode.ShapeDrawing] 모드 & shapeViewModel non-null** → [runShapePath] (지우개 끝 외 PointerType 무관).
  * 3. **Stylus / (Touch & fingerAsPenEnabled)** → [runStrokePath] (손글씨, 현재 펜 설정).
  *
- * 첫 프레임에 이미 두 손가락(눌린 Touch 포인터 2개 이상)이면 이 pre-gate 보다 먼저 엔진 펌프로 간다. 두 path 는
- * 진행 중 두 번째 손가락이 닿으면 그리기를 스스로 취소하지 않고 진행 상태와 그 프레임([DrawPathEnd.YieldToViewport])을
- * 돌려준다 — 본문이 그것으로 엔진 펌프를 열어, 엔진의 2-finger 승격이 그리기 취소와 viewport 변형을 함께 낸다.
+ * 첫 프레임에 이미 두 손가락(세는 Touch 포인터 2개 이상 — `PointerTally.kt` `countedTouchCount`)이면 이 pre-gate 보다 먼저
+ * 엔진 펌프로 간다. 두 path 는 진행 중 두 번째 손가락이 닿으면 — 손가락으로 그리는 중이면 시작 창([DrawingYieldWindow]) 안일
+ * 때만, 스타일러스 · 지우개 입력으로 그리는 중이면 손가락을 세지 않아 양보하지 않는다 — 그리기를 스스로 취소하지 않고 진행 상태와
+ * 그 프레임([DrawPathEnd.YieldToViewport])을 돌려준다 — 본문이 그것으로 엔진 펌프를 열어, 엔진의 2-finger 승격이 그리기 취소와 viewport 변형을 함께 낸다.
  * 두 path 가 시작 게이트 미통과 · hit miss 로 일찍 끝났거나 Mouse / Unknown 포인터를 무시했는데 이 gesture 의 포인터가
  * 남아 있으면, 본문이 잔여 대기([GestureState.Lingering])로 엔진 펌프를 열어 두 번째 손가락을 viewport 조작으로 받는다
  * (한 손가락 잔여 이동은 흡수).
@@ -140,7 +142,7 @@ private const val TAG = "EditorInputLayer"
  *   과 2-finger pinch zoom + pan 이 모두 이 단일 펌프로 합류한다(viewport 변형 단일 합류 지점). 합성
  *   액션을 [TransformState.zoom] → [TransformState.pan] → [ViewportCalculator.constrainTransform] cascade
  *   로 적용한 뒤 [onViewportTransform] 콜백으로 호출자(EditorCanvas)의 transformState 를 갱신하고 입력을
- *   consume 한다. 첫 프레임에 이미 두 손가락(눌린 Touch 포인터 2개 이상)이면 pre-gate 보다 먼저 그 프레임을 엔진
+ *   consume 한다. 첫 프레임에 이미 두 손가락(세는 Touch 포인터 2개 이상)이면 pre-gate 보다 먼저 그 프레임을 엔진
  *   [GestureState.Idle] 에 넣어 [GestureState.ZoomPan] 으로 승격시킨다(도형 도구 · 손가락-펜 · 배치 모드 무관).
  *
  * # element 조작 라이프사이클
@@ -453,7 +455,7 @@ fun EditorInputLayer(
                         // ── (1) 첫 프레임 동시 두 손가락 — pre-gate 보다 먼저(도형 도구 · 손가락-펜 · 배치 모드 무관) ──
                         // 눌린 Touch 포인터가 이미 둘 이상이면 이 down 프레임을 엔진 Idle 에 MultiFingerMove 로 넣는다 —
                         //   엔진이 ZoomPan 으로 승격하고 viewport 변형을 낸다. 획 · 도형 · element 의 첫 프레임 부작용이 없다.
-                        if (currentEvent.pressedTouchCount() >= 2) {
+                        if (currentEvent.countedTouchCount(firstDown.id) >= 2) {
                             runPump(GestureState.Idle, bareCtx, firstEvent = currentEvent)
                             return@awaitEachGesture
                         }
@@ -493,6 +495,7 @@ fun EditorInputLayer(
                                 transformOriginScreenXProvider = transformOriginScreenXProvider,
                                 transformOriginScreenYProvider = transformOriginScreenYProvider,
                                 dpi = dpi,
+                                touchSlop = touchSlop,
                                 onTapOutsidePage = onTapOutsidePage
                             )
                             continueAfterDrawing(end)
@@ -518,6 +521,7 @@ fun EditorInputLayer(
                                 transformOriginScreenXProvider = transformOriginScreenXProvider,
                                 transformOriginScreenYProvider = transformOriginScreenYProvider,
                                 dpi = dpi,
+                                touchSlop = touchSlop,
                                 onTapOutsidePage = onTapOutsidePage
                             )
                             continueAfterDrawing(end)
@@ -621,7 +625,8 @@ fun EditorInputLayer(
                             session = elementSession,
                             textSession = textSession,
                             placementSession = placementSession,
-                            drawingCancel = drawingCancel
+                            drawingCancel = drawingCancel,
+                            trackedId = firstDown.id
                         )
                         state = downTransition.newState
 
@@ -682,7 +687,8 @@ fun EditorInputLayer(
                                     session = elementSession,
                                     textSession = textSession,
                                     placementSession = placementSession,
-                                    drawingCancel = drawingCancel
+                                    drawingCancel = drawingCancel,
+                                    trackedId = firstDown.id
                                 )
                                 val afterTimeout = timeoutTransition.newState
                                 // 손을 떼지 않고 이어지는 드래그 게이트 — long-press 유지 드래그로
@@ -838,7 +844,8 @@ internal class PlacementGestureSession(
  * 그리기 경로([runStrokePath] · [runEraserPath] · [runShapePath])가 끝난 사유.
  *
  * - [Finished] — 손 뗌 · 시스템 터치 취소 · 시작 게이트 미통과 · hit miss. 그리기 경로가 할 일을 마쳤다.
- * - [YieldToViewport] — 눌린 Touch 포인터가 2개 이상인 프레임. 그리기 경로는 진행 중 그리기를 스스로 취소하지 않고
+ * - [YieldToViewport] — 세는 Touch 포인터(`PointerTally.kt` `countedTouchCount`)가 2개 이상인 프레임 — 손가락으로
+ *   그리는 중이면 시작 창([DrawingYieldWindow]) 안일 때만. 그리기 경로는 진행 중 그리기를 스스로 취소하지 않고
  *   그 진행 상태([seed])와 아직 처리하지 않은 프레임([event])을 돌려준다. 호출자는 이것으로 엔진 펌프를 연다 — 엔진의
  *   2-finger 승격이 `[StrokeCancel 또는 ShapeDrawCancel, ViewportTransform]` 을 내고 같은 gesture 가 viewport 조작으로
  *   이어진다.
@@ -851,6 +858,51 @@ internal sealed interface DrawPathEnd {
      * @property event 두 번째 손가락이 처음 보인 프레임. 호출자의 펌프가 기다리지 않고 이 프레임부터 분류한다.
      */
     data class YieldToViewport(val seed: GestureState, val event: PointerEvent) : DrawPathEnd
+}
+
+/**
+ * 그리기 경로의 시작 창 latch — 손가락으로 그릴 때([applies]) 프레임마다 [DrawingYieldWindow.isOpen] 을 누적 논리곱으로 붙들어,
+ * 한 번 닫히면 그 gesture 에서 다시 열리지 않게 한다. 스타일러스 · 마우스 추적이면 열린 채다(스타일러스 · 지우개 입력은 두 손가락
+ * 판정이 손가락을 세지 않고, 도형 경로의 마우스 · Unknown 은 두 손가락에서 지금처럼 양보한다).
+ *
+ * @param firstDown 그리기를 시작한 첫 down — 경과 시간 · 이동의 기준
+ * @param touchSlop touch slop(화면 px)
+ * @param applies 창을 적용할지 — 추적 포인터가 Touch 일 때
+ */
+private class DrawingStartWindow(
+    private val firstDown: PointerInputChange,
+    private val touchSlop: Float,
+    private val applies: Boolean
+) {
+    private var open = true
+    private var ignoredLogged = false
+    private var elapsedMillis = 0L
+    private var movedPx = 0f
+
+    /** [tracked](추적 포인터의 이 프레임 change)로 창을 갱신하고 열려 있는지 돌려준다. 두 손가락 판정보다 먼저 부른다. */
+    fun observe(tracked: PointerInputChange): Boolean {
+        val downPos = firstDown.position.toPointPx()
+        val pos = tracked.position.toPointPx()
+        elapsedMillis = tracked.uptimeMillis - firstDown.uptimeMillis
+        movedPx = pos.distanceTo(downPos)
+        if (applies) {
+            open = open && DrawingYieldWindow.isOpen(elapsedMillis, downPos, pos, touchSlop)
+        }
+        return open
+    }
+
+    /** 디버그 로그용 — 마지막 [observe] 프레임의 경과 시간 · 첫 down 위치 대비 거리. */
+    fun describe(): String = "elapsed=$elapsedMillis moved=$movedPx"
+
+    /** 창이 닫혀 두 번째 손가락을 무시한 첫 프레임에 한 번 로그를 남긴다. */
+    fun noteIgnored(path: String) {
+        if (!ignoredLogged) {
+            ignoredLogged = true
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "$path 2-finger ignored: start window closed ${describe()}")
+            }
+        }
+    }
 }
 
 /**
@@ -1508,11 +1560,14 @@ internal fun shouldTick(
  * pass 에서 받으므로, 실제 손 뗌의 떨어짐을 이 판정보다 먼저 소비하는 노드가 없다 — 그래서 소비 표지로
  * 취소를 가를 수 있다.
  *
- * 그 밖은 다중 포인터 셈법(`PointerTally.kt`)으로 가른다 — 눌린 Touch 포인터가 2개 이상이면
+ * 그 밖은 다중 포인터 셈법(`PointerTally.kt`)으로 가른다 — 세는 Touch 포인터([countedTouchCount] — 추적 포인터가
+ * 스타일러스 · 지우개 입력으로 눌린 동안은 0)가 2개 이상이면
  * [GestureEvent.MultiFingerMove](배율 · 이동 · 중심은 Touch 포인터만으로), 남은 포인터가 0 이면(눌린 Touch 포인터도,
  * 눌린 추적 포인터도 없다) [GestureEvent.PointerUp], 그 밖은 [GestureEvent.PointerMove]. 위치 · 필압은 추적 포인터
- * [trackedId] 에서 읽고, 돌려주는 change 도 추적 포인터의 것이다. 스타일러스 · 손바닥처럼 Touch 가 아닌 포인터가 함께
- * 눌려도 두 손가락으로 세지 않고, 배치 모드의 스타일러스 · 마우스 끌기는 그 포인터가 눌려 있는 동안 손 뗌이 아니다.
+ * [trackedId] 에서 읽고, 돌려주는 change 도 추적 포인터의 것이다. 손가락 조작 중 닿은 스타일러스는 Touch 가 아니라 세지
+ * 않고, 스타일러스 · 지우개 입력이 추적이면 그것이 눌린 동안 닿은 손가락도 세지 않는다(배치 모드 스타일러스 끌기 · 그리기 시작
+ * 게이트를 못 넘은 스타일러스의 잔여 대기 포함 — 마우스 추적 중 손가락은 센다). 배치 모드의 스타일러스 · 마우스 끌기는 그
+ * 포인터가 눌려 있는 동안 손 뗌이 아니다.
  */
 internal fun classifyGestureEvent(
     awaited: PointerEvent,
@@ -1521,7 +1576,7 @@ internal fun classifyGestureEvent(
     val change = awaited.trackedChange(trackedId)
     val gestureEvent = when {
         awaited.isSystemPointerCancel() -> GestureEvent.Cancel
-        awaited.pressedTouchCount() >= 2 -> {
+        awaited.countedTouchCount(trackedId) >= 2 -> {
             val touches = awaited.touchPointersOnly()
             GestureEvent.MultiFingerMove(
                 centroid = touches.calculateCentroid(useCurrent = true).toPointPx(),
@@ -1542,11 +1597,11 @@ internal fun classifyGestureEvent(
  * 좌표 변환(Compose `Offset` → [PointPx])과 손가락 개수 분기(다중 포인터 셈법 `PointerTally.kt`)는 어댑터
  * 디테일이다. 입력 어휘 [GestureEvent.MultiFingerMove] 자체는 손가락 수로 명명되지만, 엔진이 산출하는
  * `ViewportTransform` 은 배율·이동·중심만 담아 몇 손가락에서 왔는지를 싣지 않는다 — 출력에서만
- * 입력-소스 중립이 성립한다. 눌린 Touch 포인터가 2개 이상인 프레임은 Touch 포인터만으로
+ * 입력-소스 중립이 성립한다. 세는 Touch 포인터가 2개 이상인 프레임은 Touch 포인터만으로
  * [calculateZoom] / [calculatePan] / [calculateCentroid] 를 불러 배율·이동·중심을 산출해
  * [GestureEvent.MultiFingerMove] 로 주입한다 — 엔진의 [GestureState.ZoomPan] 전이가 합성
  * `ViewportTransform` 을 산출하고, [executeActions] 가 cascade + 콜백 + consume 으로 실행한다(viewport
- * 변형 단일 합류). [GestureState.ZoomPan] 에서 조기 종료하지 않는다 — 눌린 Touch 포인터가 1개로 줄면
+ * 변형 단일 합류). [GestureState.ZoomPan] 에서 조기 종료하지 않는다 — 세는 Touch 포인터가 1개 이하로 줄면
  * [classifyGestureEvent] 가 [GestureEvent.PointerMove] 로 분류해 무시되고, 남은 포인터가 0 이 되어야(눌린 Touch
  * 포인터도, 눌린 추적 포인터도 없다) [GestureEvent.PointerUp] 이 들어와 엔진이 [GestureState.Idle] 로 종료한다.
  *
@@ -1713,6 +1768,7 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
             textSession = textSession,
             placementSession = placementSession,
             drawingCancel = drawingCancel,
+            trackedId = trackedId,
             event = event
         )
         state = transition.newState
@@ -1742,10 +1798,11 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
  * 2. **startLiveStroke** — firstHit.pageId(그린 band) 를 owner 로 각인 + first hit 의 page-local
  *    EMU + pressure 로 [HandwritingViewModel.startLiveStroke] dispatch (owner=band 각인).
  * 3. **drag / up loop** — awaitPointerEvent(Main pass) 추적:
- *    - **두 번째 손가락**(눌린 Touch 포인터 2개 이상) → 그리던 획을 여기서 취소하지 않고
- *      [DrawPathEnd.YieldToViewport] 로 진행 상태([GestureState.Handwriting])와 그 프레임을 돌려준다. 호출자의 엔진
- *      펌프가 2-finger 승격의 `StrokeCancel` 로 획을 거두고 같은 gesture 를 viewport 조작(pinch · pan)으로 잇는다.
- *      스타일러스 획 중 손바닥 하나(Touch 1개)는 세지 않는다.
+ *    - **두 번째 손가락**(세는 Touch 포인터 2개 이상) — 손가락으로 그리는 중이면 시작 창([DrawingYieldWindow]) 안일 때만
+ *      그리던 획을 여기서 취소하지 않고 [DrawPathEnd.YieldToViewport] 로 진행 상태([GestureState.Handwriting])와 그
+ *      프레임을 돌려준다. 호출자의 엔진 펌프가 2-finger 승격의 `StrokeCancel` 로 획을 거두고 같은 gesture 를 viewport
+ *      조작(pinch · pan)으로 잇는다. 창이 닫혔으면 그 손가락을 무시하고 획을 이어 그린다. 스타일러스 · 지우개 입력으로
+ *      그리는 중에는 손가락을 세지 않는다(손바닥 · 손가락 둘 모두).
  *    - **시스템 터치 취소**([isSystemPointerCancel] — 손 뗌 판정보다 먼저 본다) →
  *      [HandwritingViewModel.cancelLiveStroke] + gesture 종료. 그리던 획을 버리고, 다음 터치는 새
  *      gesture 로 시작한다.
@@ -1849,6 +1906,7 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
     transformOriginScreenXProvider: () -> Float,
     transformOriginScreenYProvider: () -> Float,
     dpi: Float,
+    touchSlop: Float,
     onTapOutsidePage: () -> Unit
 ): DrawPathEnd {
     // first hit — content-pixel → page-local EMU 변환.
@@ -1921,7 +1979,8 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
                 transformOriginScreenXProvider = transformOriginScreenXProvider,
                 transformOriginScreenYProvider = transformOriginScreenYProvider,
                 dpi = dpi,
-                pointerKind = pointerKind
+                pointerKind = pointerKind,
+                touchSlop = touchSlop
             )
         } finally {
             handwritingViewModel.clearEraserCursor()
@@ -1953,17 +2012,23 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
     // 손 뗌 · 시스템 터치 취소 · 두 번째 손가락 핸드오프 어느 것으로도 끝나지 않고 루프를 벗어나면(입력 코루틴 취소 —
     //   pointerInput key 변경 · composition 이탈) 그리던 획을 거둔다.
     var settled = false
+    val startWindow = DrawingStartWindow(firstDown, touchSlop, applies = firstDown.type == PointerType.Touch)
     try {
         while (true) {
             val event = awaitPointerEvent(PointerEventPass.Main)
-            val pressedCount = event.pressedTouchCount()
+            val windowOpen = startWindow.observe(event.trackedChange(firstDown.id))
+            val pressedCount = event.countedTouchCount(firstDown.id)
 
-            // 두 번째 손가락(눌린 Touch 포인터 2개 이상) → 그리던 획과 이 프레임을 엔진에 넘긴다. 획은 여기서 취소하지
-            //   않는다 — 엔진의 2-finger 승격이 낸 StrokeCancel 을 호출자의 펌프가 실행하고, 같은 gesture 가 viewport
-            //   조작(pinch · pan)으로 이어진다.
-            if (pressedCount >= 2) {
+            // 두 번째 손가락(세는 Touch 포인터 2개 이상 — 스타일러스 · 지우개 입력 추적이면 0) → 시작 창 안이면 그리던 획과
+            //   이 프레임을 엔진에 넘긴다. 획은 여기서 취소하지 않는다 — 엔진의 2-finger 승격이 낸 StrokeCancel 을 호출자의
+            //   펌프가 실행하고, 같은 gesture 가 viewport 조작(pinch · pan)으로 이어진다. 창이 닫혔으면 그 손가락을 무시하고
+            //   이 프레임을 그리기 프레임으로 처리한다 — 그리던 획을 빼앗지 않는다.
+            if (pressedCount >= 2 && !windowOpen) {
+                startWindow.noteIgnored("runStrokePath")
+            }
+            if (pressedCount >= 2 && windowOpen) {
                 if (BuildConfig.DEBUG) {
-                    Log.d(TAG, "runStrokePath yield: 2-finger detected mid-stroke")
+                    Log.d(TAG, "runStrokePath yield: 2-finger detected mid-stroke ${startWindow.describe()}")
                 }
                 settled = true
                 return DrawPathEnd.YieldToViewport(
@@ -2074,8 +2139,8 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
  *    인자**로 [HandwritingViewModel.updateEraserCursor] 호출(targetPageId 는 firstHit.pageId
  *    와 항상 같으므로 첫 프레임은 이탈 판정이 없다).
  * 4. **drag / up loop** — awaitPointerEvent(Main pass) 추적:
- *    - **두 번째 손가락**(눌린 Touch 포인터 2개 이상) → [DrawPathEnd.YieldToViewport] 로 진행 상태와 그 프레임을
- *      돌려준다. 호출자의 엔진 펌프가 `StrokeCancel`([HandwritingViewModel.cancelLiveStroke] +
+ *    - **두 번째 손가락**(세는 Touch 포인터 2개 이상 — 손가락으로 지우는 중이면 시작 창 안일 때만) →
+ *      [DrawPathEnd.YieldToViewport] 로 진행 상태와 그 프레임을 돌려준다. 창이 닫혔으면 그 손가락을 무시하고 계속 지운다. 호출자의 엔진 펌프가 `StrokeCancel`([HandwritingViewModel.cancelLiveStroke] +
  *      [HandwritingViewModel.clearEraserCursor])을 실행하고 같은 gesture 를 viewport 조작으로 잇는다. 이미 지운 획은
  *      되살리지 않는다.
  *    - **시스템 터치 취소**([isSystemPointerCancel] — 손 뗌 판정보다 먼저 본다) →
@@ -2138,7 +2203,8 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
     transformOriginScreenXProvider: () -> Float,
     transformOriginScreenYProvider: () -> Float,
     dpi: Float,
-    pointerKind: PointerKind
+    pointerKind: PointerKind,
+    touchSlop: Float
 ): DrawPathEnd {
     // 1. targetPageId 결정 — firstHit.pageId(지운 stroke 가 놓인 band). eraser 좌표(firstHit.point)
     //    와 동일 page 를 겨냥해 owner≠band 시 잘못된 page 의 stroke 를 지우는 결함을 소거한다.
@@ -2179,16 +2245,22 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
     }
 
     // 4. drag / up loop — per-frame eraseStrokeElementsAt + up 시점 cancelLiveStroke.
+    val startWindow = DrawingStartWindow(firstDown, touchSlop, applies = firstDown.type == PointerType.Touch)
     while (true) {
         val event = awaitPointerEvent(PointerEventPass.Main)
-        val pressedCount = event.pressedTouchCount()
+        val windowOpen = startWindow.observe(event.trackedChange(firstDown.id))
+        val pressedCount = event.countedTouchCount(firstDown.id)
 
-        // 두 번째 손가락(눌린 Touch 포인터 2개 이상) → 이 프레임을 엔진에 넘긴다(펜 경로와 같다). 엔진의 2-finger
-        //   승격이 낸 StrokeCancel 을 호출자의 펌프가 실행해 라이브 상태와 지우개 커서를 거두고, 같은 gesture 가
-        //   viewport 조작으로 이어진다. 이미 지운 획은 프레임마다 확정된 별개 명령이라 되살리지 않는다.
-        if (pressedCount >= 2) {
+        // 두 번째 손가락(세는 Touch 포인터 2개 이상) → 시작 창 안이면 이 프레임을 엔진에 넘긴다(펜 경로와 같다). 엔진의
+        //   2-finger 승격이 낸 StrokeCancel 을 호출자의 펌프가 실행해 라이브 상태와 지우개 커서를 거두고, 같은 gesture 가
+        //   viewport 조작으로 이어진다. 이미 지운 획은 프레임마다 확정된 별개 명령이라 되살리지 않는다. 창이 닫혔으면 그
+        //   손가락을 무시하고 계속 지운다.
+        if (pressedCount >= 2 && !windowOpen) {
+            startWindow.noteIgnored("runEraserPath")
+        }
+        if (pressedCount >= 2 && windowOpen) {
             if (BuildConfig.DEBUG) {
-                Log.d(TAG, "runEraserPath yield: 2-finger detected mid-stroke")
+                Log.d(TAG, "runEraserPath yield: 2-finger detected mid-stroke ${startWindow.describe()}")
             }
             return DrawPathEnd.YieldToViewport(
                 seed = GestureState.Handwriting(event.trackedChange(firstDown.id).position.toPointPx(), pointerKind),
@@ -2675,7 +2747,8 @@ internal fun isPageLocalOutsideSpan(localEmu: Long, spanEmu: Long): Boolean =
  *    각인하고 [ShapeViewModel.liveShapeState] StateFlow 를 활성화한다(SSoT — ShapeLayer 의
  *    collectAsState 결선 자연 시각화).
  * 4. **drag / up loop** — awaitPointerEvent(Main pass) 추적:
- *    - **두 번째 손가락**(눌린 Touch 포인터 2개 이상) → 그리던 도형을 여기서 취소하지 않고
+ *    - **두 번째 손가락**(세는 Touch 포인터 2개 이상 — 손가락으로 그리는 중이면 시작 창 안일 때만, 창이 닫혔으면 무시하고
+ *      계속 그린다) → 그리던 도형을 여기서 취소하지 않고
  *      [DrawPathEnd.YieldToViewport] 로 진행 상태([GestureState.ShapeDrawing])와 그 프레임을 돌려준다. 호출자의 엔진
  *      펌프가 `ShapeDrawCancel`([ShapeViewModel.cancelDrawing])을 실행하고 같은 gesture 를 viewport 조작으로 잇는다.
  *    - **시스템 터치 취소**([isSystemPointerCancel] — 손 뗌 판정보다 먼저 본다) →
@@ -2744,6 +2817,7 @@ private suspend fun AwaitPointerEventScope.runShapePath(
     transformOriginScreenXProvider: () -> Float,
     transformOriginScreenYProvider: () -> Float,
     dpi: Float,
+    touchSlop: Float,
     onTapOutsidePage: () -> Unit
 ): DrawPathEnd {
     // 1. first hit — content-pixel → page-local EMU 변환.
@@ -2809,17 +2883,23 @@ private suspend fun AwaitPointerEventScope.runShapePath(
     // 손 뗌 · 시스템 터치 취소 · 두 번째 손가락 핸드오프 어느 것으로도 끝나지 않고 루프를 벗어나면(입력 코루틴 취소 —
     //   pointerInput key 변경 · composition 이탈) 그리던 도형을 거둔다(취소 — 도형 도구 무장 유지).
     var settled = false
+    val startWindow = DrawingStartWindow(firstDown, touchSlop, applies = firstDown.type == PointerType.Touch)
     try {
         while (true) {
             val event = awaitPointerEvent(PointerEventPass.Main)
-            val pressedCount = event.pressedTouchCount()
+            val windowOpen = startWindow.observe(event.trackedChange(firstDown.id))
+            val pressedCount = event.countedTouchCount(firstDown.id)
 
-            // 두 번째 손가락(눌린 Touch 포인터 2개 이상) → 그리던 도형과 이 프레임을 엔진에 넘긴다. 도형은 여기서 취소하지
-            //   않는다 — 엔진의 2-finger 승격이 낸 ShapeDrawCancel 을 호출자의 펌프가 실행하고, 같은 gesture 가 viewport
-            //   조작으로 이어진다.
-            if (pressedCount >= 2) {
+            // 두 번째 손가락(세는 Touch 포인터 2개 이상) → 시작 창 안이면 그리던 도형과 이 프레임을 엔진에 넘긴다. 도형은
+            //   여기서 취소하지 않는다 — 엔진의 2-finger 승격이 낸 ShapeDrawCancel 을 호출자의 펌프가 실행하고, 같은 gesture 가
+            //   viewport 조작으로 이어진다. 창이 닫혔으면 그 손가락을 무시하고 계속 그린다(손가락이 추적일 때만 창이 닫힌다 —
+            //   마우스 · Unknown 추적은 지금처럼 양보).
+            if (pressedCount >= 2 && !windowOpen) {
+                startWindow.noteIgnored("runShapePath")
+            }
+            if (pressedCount >= 2 && windowOpen) {
                 if (BuildConfig.DEBUG) {
-                    Log.d(TAG, "runShapePath yield: 2-finger detected mid-drawing")
+                    Log.d(TAG, "runShapePath yield: 2-finger detected mid-drawing ${startWindow.describe()}")
                 }
                 settled = true
                 return DrawPathEnd.YieldToViewport(
@@ -2964,6 +3044,7 @@ private fun executeActions(
     textSession: TextSelectionGestureSession,
     placementSession: PlacementGestureSession,
     drawingCancel: DrawingCancelHooks,
+    trackedId: PointerId,
     event: PointerEvent? = null
 ) {
     for (action in actions) {
@@ -3144,6 +3225,7 @@ private fun executeActions(
                     action = action,
                     change = change,
                     event = event,
+                    trackedId = trackedId,
                     documentProvider = documentProvider,
                     transformStateProvider = transformStateProvider,
                     onViewportTransform = onViewportTransform,
@@ -3696,6 +3778,7 @@ private fun executeViewportTransform(
     action: GestureAction.ViewportTransform,
     change: PointerInputChange,
     event: PointerEvent?,
+    trackedId: PointerId,
     documentProvider: () -> Document,
     transformStateProvider: () -> TransformState,
     onViewportTransform: (TransformState) -> Unit,
@@ -3715,7 +3798,7 @@ private fun executeViewportTransform(
     ) ?: return
 
     // consume — 2-finger 프레임은 모든 change 를, 1-finger 는 단일 change 를 consume(단일 레이어 흡수).
-    if (event != null && event.pressedTouchCount() >= 2) {
+    if (event != null && event.countedTouchCount(trackedId) >= 2) {
         event.changes.forEach { it.consume() }
     } else {
         change.consume()

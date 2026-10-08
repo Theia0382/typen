@@ -45,7 +45,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * 다중 포인터 셈법 — 두 손가락 판정은 눌린 Touch 포인터 수로만 하고, 위치는 첫 down 포인터(추적 포인터)에서 읽는다.
+ * 다중 포인터 셈법 — 두 손가락 판정은 세는 Touch 포인터 수로 하고(추적 포인터가 스타일러스 · 지우개 입력으로 눌린 동안은 0),
+ * 위치는 첫 down 포인터(추적 포인터)에서 읽는다.
  *
  * # 주입 경로
  *
@@ -58,8 +59,10 @@ import org.robolectric.annotation.Config
  * |---|---|---|
  * | 스타일러스 + 손바닥 | 스타일러스 획 중 손가락 하나가 닿아 머문다 | 획이 끝까지 그려져 확정, 취소 0, 점 좌표는 스타일러스 것 |
  * | 손가락 이동 + 스타일러스 합류 | 텍스트 모드 한 손가락 pan 중 스타일러스가 닿아 손가락과의 거리를 바꾸며 움직인다 | 배율 1 유지, 스타일러스 합류 뒤 손가락 이동에도 pan 콜백 |
- * | 스타일러스 + 두 손가락 | 스타일러스 획 중 손가락 둘이 닿아 벌어진다 | 획 취소 1 · 확정 0, 누적 배율 3 (손가락 둘만으로 — (450 − 150) ÷ (350 − 250)) |
- * | 스타일러스로 회색을 누른 채 두 손가락 | 페이지 밖 회색에서 스타일러스가 눌린 채(그리기 시작 게이트 미통과) 손가락 둘이 벌어진다 | viewport 변형 — Touch 가 아닌 추적 포인터만 눌린 잔여 대기의 대표 |
+ * | 스타일러스 + 두 손가락 | 스타일러스 획 중 손가락 둘이 닿아 벌어진다 | 손가락을 세지 않는다 — 획 취소 0 · 확정 1, viewport 변형 0, 점 x 는 스타일러스 것 |
+ * | 지우개 끝 + 두 손가락 | 지우개 끝으로 지우는 중 손가락 둘 | 손가락을 세지 않는다 — 합류 뒤 지우개 끝 점 (100, 200) px 에서 지우기, viewport 변형 0 |
+ * | 도형 도구 + 스타일러스 + 두 손가락 | 스타일러스로 도형을 긋는 중 손가락 둘 | 도형 취소 0 · 확정 1, viewport 변형 0 |
+ * | 스타일러스로 회색을 누른 채 두 손가락 | 페이지 밖 회색에서 스타일러스가 눌린 채(그리기 시작 게이트 미통과) 손가락 둘이 벌어진다 | viewport 변형 0 — 스타일러스가 눌린 동안은 진행 조작이 없어도 손가락을 세지 않는다 |
  * | 첫 프레임 두 손가락 (손가락-펜 · 도형 도구) | 입력 계층이 처음 받는 프레임에 손가락 둘이 이미 눌려 있다 | viewport 변형, 그리기 시작 0 |
  *
  * 마지막 행의 입력은 `ACTION_DOWN` 없이 `ACTION_POINTER_DOWN`(포인터 둘)로 시작하는 합성 스트림이다 — `ACTION_DOWN` 은 포인터
@@ -107,8 +110,10 @@ class PointerKindTallyRoutingTest : BaseTest() {
     }
 
     @Test
-    fun `스타일러스 획 중 두 손가락은 획을 거두고 viewport 로 잇는다`() {
+    fun `스타일러스 획 중 두 손가락은 세지 않고 획이 이어진다`() {
         val hw = mockk<HandwritingViewModel>(relaxed = true)
+        val points = mutableListOf<StrokePoint>()
+        every { hw.continueLiveStroke(capture(points)) } returns Unit
         host(hw, fingerAsPen = false)
 
         val stylus = Pointer(id = 0, tool = MotionEvent.TOOL_TYPE_STYLUS)
@@ -118,19 +123,63 @@ class PointerKindTallyRoutingTest : BaseTest() {
         move(listOf(stylus at (100f to 120f)))
         pointerDown(listOf(stylus at (100f to 120f), f1 at (250f to 300f)), actionIndex = 1)
         pointerDown(listOf(stylus at (100f to 120f), f1 at (250f to 300f), f2 at (350f to 300f)), actionIndex = 2)
-        move(listOf(stylus at (100f to 120f), f1 at (200f to 300f), f2 at (400f to 300f)))
-        move(listOf(stylus at (100f to 120f), f1 at (150f to 300f), f2 at (450f to 300f)))
-        pointerUp(listOf(stylus at (100f to 120f), f1 at (150f to 300f), f2 at (450f to 300f)), actionIndex = 2)
-        pointerUp(listOf(stylus at (100f to 120f), f1 at (150f to 300f)), actionIndex = 1)
-        up(stylus at (100f to 120f))
+        move(listOf(stylus at (100f to 150f), f1 at (200f to 300f), f2 at (400f to 300f)))
+        move(listOf(stylus at (100f to 200f), f1 at (150f to 300f), f2 at (450f to 300f)))
+        pointerUp(listOf(stylus at (100f to 200f), f1 at (150f to 300f), f2 at (450f to 300f)), actionIndex = 2)
+        pointerUp(listOf(stylus at (100f to 200f), f1 at (150f to 300f)), actionIndex = 1)
+        up(stylus at (100f to 200f))
 
-        verify(exactly = 1) { hw.cancelLiveStroke() }
-        verify(exactly = 0) { hw.endLiveStroke(any(), any(), any()) }
-        assertWithMessage("두 손가락 뒤 viewport 가 움직이지 않았다").that(transforms).isNotEmpty()
-        // 누적 배율 = 손가락 둘의 마지막 거리 ÷ 둘째 손가락이 닿은 프레임의 거리 = (450 − 150) ÷ (350 − 250) = 3.
-        //   눌린 스타일러스까지 배율 산출에 넣으면 이 값이 아니다(Touch 포인터만으로 배율을 낸다).
-        assertWithMessage("배율은 손가락 둘만으로 내야 한다 — 스타일러스가 섞였다")
-            .that(transforms.last().scale.toDouble()).isWithin(1e-4).of(STYLUS_HELD_PINCH_SCALE)
+        verify(exactly = 0) { hw.cancelLiveStroke() }
+        verify(exactly = 1) { hw.endLiveStroke(any(), any(), any()) }
+        assertWithMessage("스타일러스가 눌린 동안 손가락 둘이 viewport 를 움직였다").that(transforms).isEmpty()
+        assertWithMessage("획 점이 스타일러스 x(100 px = 1,270,000 EMU)만 가져야 한다 — 손가락 위치가 섞였다")
+            .that(points.map { it.x }.distinct()).containsExactly(1_270_000L)
+        // 손가락 합류 뒤 스타일러스 점 — y 150 · 200 px = 1,905,000 · 2,540,000 EMU.
+        assertThat(points.map { it.y }).containsAtLeast(1_905_000L, 2_540_000L).inOrder()
+    }
+
+    @Test
+    fun `지우개 끝으로 지우는 중 두 손가락은 세지 않고 지우기가 이어진다`() {
+        val hw = mockk<HandwritingViewModel>(relaxed = true)
+        host(hw, fingerAsPen = false)
+
+        val eraser = Pointer(id = 0, tool = MotionEvent.TOOL_TYPE_ERASER)
+        val f1 = Pointer(id = 1, tool = MotionEvent.TOOL_TYPE_FINGER)
+        val f2 = Pointer(id = 2, tool = MotionEvent.TOOL_TYPE_FINGER)
+        down(eraser at (100f to 100f))
+        move(listOf(eraser at (100f to 120f)))
+        pointerDown(listOf(eraser at (100f to 120f), f1 at (250f to 300f)), actionIndex = 1)
+        pointerDown(listOf(eraser at (100f to 120f), f1 at (250f to 300f), f2 at (350f to 300f)), actionIndex = 2)
+        move(listOf(eraser at (100f to 200f), f1 at (200f to 300f), f2 at (400f to 300f)))
+        pointerUp(listOf(eraser at (100f to 200f), f1 at (200f to 300f), f2 at (400f to 300f)), actionIndex = 2)
+        pointerUp(listOf(eraser at (100f to 200f), f1 at (200f to 300f)), actionIndex = 1)
+        up(eraser at (100f to 200f))
+
+        // 손가락 합류 뒤 지우개 끝 점 (100, 200) px = (1,270,000, 2,540,000) EMU 에서 지운다.
+        verify(atLeast = 1) { hw.eraseStrokeElementsAt(any(), 1_270_000L, 2_540_000L, any()) }
+        assertWithMessage("지우개 끝이 눌린 동안 손가락 둘이 viewport 를 움직였다").that(transforms).isEmpty()
+    }
+
+    @Test
+    fun `도형 도구에서 스타일러스로 긋는 중 두 손가락은 세지 않고 도형을 확정한다`() {
+        val sv = mockk<ShapeViewModel>(relaxed = true)
+        host(mockk(relaxed = true), fingerAsPen = false, inputMode = InputMode.ShapeDrawing, sv = sv)
+
+        val stylus = Pointer(id = 0, tool = MotionEvent.TOOL_TYPE_STYLUS)
+        val f1 = Pointer(id = 1, tool = MotionEvent.TOOL_TYPE_FINGER)
+        val f2 = Pointer(id = 2, tool = MotionEvent.TOOL_TYPE_FINGER)
+        down(stylus at (100f to 100f))
+        move(listOf(stylus at (100f to 150f)))
+        pointerDown(listOf(stylus at (100f to 150f), f1 at (250f to 300f)), actionIndex = 1)
+        pointerDown(listOf(stylus at (100f to 150f), f1 at (250f to 300f), f2 at (350f to 300f)), actionIndex = 2)
+        move(listOf(stylus at (100f to 200f), f1 at (200f to 300f), f2 at (400f to 300f)))
+        pointerUp(listOf(stylus at (100f to 200f), f1 at (200f to 300f), f2 at (400f to 300f)), actionIndex = 2)
+        pointerUp(listOf(stylus at (100f to 200f), f1 at (200f to 300f)), actionIndex = 1)
+        up(stylus at (100f to 200f))
+
+        verify(exactly = 0) { sv.cancelDrawing() }
+        verify(exactly = 1) { sv.commitShape() }
+        assertWithMessage("스타일러스가 눌린 동안 손가락 둘이 viewport 를 움직였다").that(transforms).isEmpty()
     }
 
     @Test
@@ -156,7 +205,7 @@ class PointerKindTallyRoutingTest : BaseTest() {
     }
 
     @Test
-    fun `스타일러스로 페이지 밖 회색을 누른 채 닿은 두 손가락은 viewport 로 잇는다`() {
+    fun `스타일러스로 페이지 밖 회색을 누른 채 닿은 두 손가락은 viewport 로 잇지 않는다`() {
         val hw = mockk<HandwritingViewModel>(relaxed = true)
         host(hw, fingerAsPen = false)
 
@@ -174,7 +223,7 @@ class PointerKindTallyRoutingTest : BaseTest() {
         up(stylus at (500f to 300f))
 
         verify(exactly = 0) { hw.startLiveStroke(any(), any()) }
-        assertWithMessage("회색을 누른 스타일러스 옆 두 손가락이 viewport 로 이어지지 않았다").that(transforms).isNotEmpty()
+        assertWithMessage("스타일러스가 눌린 동안 손가락 둘이 viewport 를 움직였다").that(transforms).isEmpty()
     }
 
     @Test
@@ -311,10 +360,5 @@ class PointerKindTallyRoutingTest : BaseTest() {
             }
         }
         composeTestRule.waitForIdle()
-    }
-
-    private companion object {
-        /** (450 − 150) ÷ (350 − 250) = 300 ÷ 100. */
-        const val STYLUS_HELD_PINCH_SCALE = 3.0
     }
 }

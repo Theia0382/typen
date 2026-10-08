@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -28,6 +29,7 @@ import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
+import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.presentation.input.InputMode
@@ -43,9 +45,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * 그리기 경로(손가락-펜 손글씨 · 지우개 · 도형 도구)에서 두 번째 손가락이 진행 그리기를 거두고 같은 gesture 를
- * viewport 확대 · 이동으로 잇는다 — 그리기 경로가 진행 상태와 그 프레임을 엔진에 넘기고, 엔진의 2-finger 승격이 그리기
- * 취소와 viewport 변형을 함께 낸다.
+ * 손가락 그리기(손가락-펜 손글씨 · 지우개 · 도형 도구)의 두 번째 손가락 — 시작 창(첫 down 뒤 100 ms 이하 ∧ 그리는 손가락이
+ * slop 을 넘지 않음) 안에 닿으면 진행 그리기를 거두고 같은 gesture 를 viewport 확대 · 이동으로 잇는다(그리기 경로가 진행 상태와
+ * 그 프레임을 엔진에 넘기고, 엔진의 2-finger 승격이 그리기 취소와 viewport 변형을 함께 낸다). 창이 닫힌 뒤 닿은 손가락은 세지
+ * 않아 그리기가 이어진다.
  *
  * # 주입 경로
  *
@@ -66,6 +69,17 @@ import org.robolectric.annotation.Config
  * | 손가락-펜 + 지우개 도구 | 변형 콜백, 라이브 상태 · 지우개 커서 정리 |
  * | 도형 도구 | 변형 콜백, 진행 도형 취소 1 · 확정 0 |
  * | 손가락-펜 / 도형 도구 · 이동 없이 연달아 닿은 두 손가락 | 변형 콜백, 그리기 확정 0 |
+ *
+ * 위 행은 모두 시작 창 안이다(`pinch()` 의 둘째 손가락은 경과 16 ms · 이동 2 px, 연달아 닿은 두 손가락은 경과 16 ms · 이동 0).
+ * 아래 행은 창 밖이다 — 1 px = 12,700 EMU 라 (250, 500) px 는 (3,175,000, 6,350,000) EMU.
+ *
+ * | 테스트 | 입력 | 기대 |
+ * |---|---|---|
+ * | 손가락-펜 · 100 px 그린 뒤 두 번째 손가락 | 이동이 slop 을 넘은 뒤 | 획 취소 0 · 확정 1, 변형 0, 합류 뒤 점 (3,175,000, 6,350,000) |
+ * | 손가락-펜 · 150 ms 머문 뒤 두 번째 손가락 | 이동 없이 시간만 창 밖 | 획 취소 0 · 확정 1, 변형 0 |
+ * | 손가락-펜 · 20 px 나갔다 제자리로 온 뒤 두 번째 손가락 | 창 시간 안 · 거리 0, 그러나 한 번 slop 을 넘음 | 획 취소 0 · 확정 1, 변형 0 (창은 다시 열리지 않는다) |
+ * | 도형 도구 · 100 px 그린 뒤 두 번째 손가락 | 같은 입력 | 도형 취소 0 · 확정 1, 변형 0 |
+ * | 손가락-펜 지우개 · 100 px 문지른 뒤 두 번째 손가락 | 같은 입력 | 합류 뒤 점에서 지우기, 변형 0 |
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, qualifiers = "w1000dp-h1600dp")
@@ -169,9 +183,104 @@ class DrawPathTwoFingerYieldTest : BaseTest() {
         verify(exactly = 0) { sv.commitShape() }
     }
 
+    @Test
+    fun `손가락-펜에서 획을 그린 뒤 닿은 두 번째 손가락은 세지 않고 획이 이어진다`() {
+        val hw = mockk<HandwritingViewModel>(relaxed = true)
+        val points = mutableListOf<StrokePoint>()
+        every { hw.continueLiveStroke(capture(points)) } returns Unit
+        host(InputMode.TextInput, fingerAsPen = true, hw = hw)
+
+        afterWindowByMove()
+
+        verify(exactly = 0) { hw.cancelLiveStroke() }
+        verify(exactly = 1) { hw.endLiveStroke(any(), any(), any()) }
+        assertWithMessage("창이 닫힌 뒤 두 번째 손가락이 viewport 를 움직였다").that(transforms).isEmpty()
+        assertThat(points.map { it.x to it.y }).contains(3_175_000L to 6_350_000L)
+    }
+
+    @Test
+    fun `손가락-펜에서 머문 채 창 시간이 지난 뒤 닿은 두 번째 손가락은 세지 않는다`() {
+        val hw = mockk<HandwritingViewModel>(relaxed = true)
+        host(InputMode.TextInput, fingerAsPen = true, hw = hw)
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput {
+            down(0, Offset(250f, 300f))
+            advanceEventTime(150L)
+            down(1, Offset(350f, 300f))
+            moveTo(0, Offset(250f, 320f))
+            up(1)
+            up(0)
+        }
+        composeTestRule.waitForIdle()
+
+        verify(exactly = 0) { hw.cancelLiveStroke() }
+        verify(exactly = 1) { hw.endLiveStroke(any(), any(), any()) }
+        assertWithMessage("창 시간이 지난 뒤 두 번째 손가락이 viewport 를 움직였다").that(transforms).isEmpty()
+    }
+
+    @Test
+    fun `손가락-펜에서 한 번 닫힌 창은 제자리로 돌아와도 다시 열리지 않는다`() {
+        val hw = mockk<HandwritingViewModel>(relaxed = true)
+        host(InputMode.TextInput, fingerAsPen = true, hw = hw)
+        assertWithMessage("전제 — 20 px 이동이 slop 을 넘어야 한다").that(touchSlop).isLessThan(20f)
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput {
+            down(0, Offset(250f, 300f))
+            moveTo(0, Offset(250f, 320f))
+            moveTo(0, Offset(250f, 300f))
+            down(1, Offset(350f, 300f))
+            up(1)
+            up(0)
+        }
+        composeTestRule.waitForIdle()
+
+        verify(exactly = 0) { hw.cancelLiveStroke() }
+        verify(exactly = 1) { hw.endLiveStroke(any(), any(), any()) }
+        assertWithMessage("한 번 닫힌 창이 다시 열려 두 번째 손가락이 viewport 를 움직였다").that(transforms).isEmpty()
+    }
+
+    @Test
+    fun `도형 도구에서 도형을 그린 뒤 닿은 두 번째 손가락은 세지 않고 도형을 확정한다`() {
+        val sv = mockk<ShapeViewModel>(relaxed = true)
+        host(InputMode.ShapeDrawing, fingerAsPen = false, sv = sv)
+
+        afterWindowByMove()
+
+        verify(exactly = 0) { sv.cancelDrawing() }
+        verify(exactly = 1) { sv.commitShape() }
+        assertWithMessage("창이 닫힌 뒤 두 번째 손가락이 viewport 를 움직였다").that(transforms).isEmpty()
+    }
+
+    @Test
+    fun `손가락-펜 지우개에서 문지른 뒤 닿은 두 번째 손가락은 세지 않고 지우기가 이어진다`() {
+        val hw = mockk<HandwritingViewModel>(relaxed = true)
+        host(InputMode.TextInput, fingerAsPen = true, hw = hw, penConfig = PenConfig(penType = PenType.ERASER, baseWidth = 10f))
+
+        afterWindowByMove()
+
+        verify(atLeast = 1) { hw.eraseStrokeElementsAt(any(), 3_175_000L, 6_350_000L, any()) }
+        assertWithMessage("창이 닫힌 뒤 두 번째 손가락이 viewport 를 움직였다").that(transforms).isEmpty()
+    }
+
     // ========================================================================
     // helpers
     // ========================================================================
+
+    /** 첫 손가락으로 100 px 그린 뒤(slop 초과 — 창 닫힘) 두 번째 손가락을 대고, 첫 손가락을 (250, 500) 까지 더 끈다. */
+    private fun afterWindowByMove() {
+        composeTestRule.onNodeWithTag(tag).performTouchInput {
+            down(0, Offset(250f, 300f))
+            moveTo(0, Offset(250f, 400f))
+            down(1, Offset(350f, 300f))
+            moveTo(0, Offset(250f, 500f))
+            moveTo(1, Offset(450f, 300f))
+            up(1)
+            up(0)
+        }
+        composeTestRule.waitForIdle()
+    }
+
+    private var touchSlop = 0f
 
     private fun pinch() {
         composeTestRule.onNodeWithTag(tag).performTouchInput {
@@ -215,6 +324,7 @@ class DrawPathTwoFingerYieldTest : BaseTest() {
         every { editorViewModel.document } returns MutableStateFlow(document)
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         composeTestRule.setContent {
+            touchSlop = LocalViewConfiguration.current.touchSlop
             val density = LocalDensity.current
             Box(Modifier.size(with(density) { nodeWidthPx.toDp() }, with(density) { nodeHeightPx.toDp() })) {
                 EditorInputLayer(
