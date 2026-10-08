@@ -155,7 +155,9 @@ class RouteTransitionTest : BaseTest() {
             GestureState.Idle,
             GestureState.SingleTouch(p0, PointerKind.Touch, 1L),
             GestureState.Panning(p0),
-            GestureState.ZoomPan(p0)
+            GestureState.ZoomPan(p0),
+            GestureState.Lingering(p0, panEligible = true),
+            GestureState.Lingering(p0, panEligible = false)
         )
         for (state in nonProgress) {
             val actions = engine.process(state, multi, ctx()).actions
