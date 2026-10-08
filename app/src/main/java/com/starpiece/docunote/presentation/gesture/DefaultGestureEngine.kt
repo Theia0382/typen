@@ -75,7 +75,7 @@ class DefaultGestureEngine : GestureEngine {
      * 2-finger 승격 — 진행 제스처를 [GestureConflictResolver] 로 종료한 뒤 viewport 변형으로 연속.
      *
      * 산출 액션은 `[종료 액션*, ViewportTransform]` 순서다(종료가 viewport 보다 먼저). 진행 제스처가
-     * 없으면(`Idle` / `SingleTouch` / `Panning` / `ZoomPan`) 종료 액션 없이 viewport 변형만 산출한다.
+     * 없으면(`Idle` / `SingleTouch` / `Panning` / `ZoomPan` / `Lingering`) 종료 액션 없이 viewport 변형만 산출한다.
      */
     private fun promoteToZoomPan(
         prev: GestureState,
@@ -178,11 +178,10 @@ class DefaultGestureEngine : GestureEngine {
     }
 
     /**
-     * 손글씨 분기 여부 — Stylus / Eraser, 또는 Touch & 손가락-펜 설정 활성.
+     * 손글씨 분기 여부 — Stylus, 또는 Touch & 손가락-펜 설정 활성. 지우개 끝(Eraser)은 이보다 앞 갈래가 받는다.
      */
     private fun isHandwriting(kind: PointerKind, fingerAsPenEnabled: Boolean): Boolean =
         kind == PointerKind.Stylus ||
-            kind == PointerKind.Eraser ||
             (kind == PointerKind.Touch && fingerAsPenEnabled)
 
     // ── SingleTouch ──────────────────────────────────────────────────────────────

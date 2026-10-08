@@ -78,6 +78,7 @@ import org.robolectric.annotation.Config
  * | 테스트 | 기대 |
  * |---|---|
  * | 손가락-펜 획 도중 key 변경 | 획 취소 1 · 확정 0 |
+ * | 손가락-펜 지우개 끌기 도중 key 변경 | 그 전까지 커서 내림 0, 뒤에 커서 내림 · 획 시작 0 |
  * | 도형 그리기 도중 key 변경 | 도형 취소 1 · 확정 0 |
  * | element 본체 끌기 도중 key 변경 | 기하가 끌기 전(IDENTITY), mode SELECTED, 확정 dispatch 0 |
  * | element 본체 끌어 손을 뗌 (대조) | 확정 dispatch 1, 기하는 끈 위치로 남는다(정리 구간이 되돌리지 않는다) |
@@ -128,6 +129,25 @@ class GestureCoroutineCancelCleanupTest : BaseTest() {
 
         verify(exactly = 1) { hw.cancelLiveStroke() }
         verify(exactly = 0) { hw.endLiveStroke(any(), any(), any()) }
+    }
+
+    @Test
+    fun `손가락-펜 지우개 끌기 도중 입력 코루틴이 다시 시작되면 지우개 커서를 내린다`() {
+        val hw = mockk<HandwritingViewModel>(relaxed = true)
+        val pen = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = 10f))
+        compose(document(), pen, fingerAsPen = true, hw = hw)
+
+        touch { down(Offset(200f, 200f)); moveTo(Offset(200f, 260f)) }
+        // 끌기 중(페이지 안 · 손 뗌 전)에는 커서를 올리기만 하고 내리지 않는다.
+        verify(atLeast = 1) { hw.updateEraserCursor(any(), any(), any()) }
+        verify(exactly = 0) { hw.clearEraserCursor() }
+        pen.value = PenConfig(penType = PenType.ERASER, baseWidth = 20f)
+        composeTestRule.waitForIdle()
+
+        // 손을 떼기 전 — 내림은 입력 코루틴 취소에서만 올 수 있다.
+        verify(atLeast = 1) { hw.clearEraserCursor() }
+        verify(exactly = 0) { hw.startLiveStroke(any(), any()) }
+        touch { up() }
     }
 
     @Test

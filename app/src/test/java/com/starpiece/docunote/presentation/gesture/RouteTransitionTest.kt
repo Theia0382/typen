@@ -26,7 +26,7 @@ import org.junit.Test
  *    매칭되어 [GestureState.Idle] 로 복귀한다.
  * 3. **충돌 종료 → viewport 순서** — 진행 제스처가 있는 상태에서 2-finger 승격 시 종료 액션이
  *    `ViewportTransform` 보다 앞선다.
- * 4. **Idle PointerDown 분기 순서 = 어댑터 pre-gate 순서** — ShapeDrawing > 손글씨 > SingleTouch.
+ * 4. **Idle PointerDown 분기 순서 = 어댑터 pre-gate 순서** — 지우개 끝 > ShapeDrawing > 손글씨 > SingleTouch.
  * 5. **초기 동시 2-finger** — 첫 프레임이 2-finger 이면 부작용 없이 곧장 ZoomPan 승격.
  *
  * 엔진은 순수 함수이므로 Robolectric / mock 이 불필요하다.
@@ -165,6 +165,22 @@ class RouteTransitionTest : BaseTest() {
     }
 
     // ── 불변식 4: Idle PointerDown 분기 순서 = 어댑터 pre-gate 순서 ──────────────────
+
+    @Test
+    fun `Idle down with eraser tip wins over ShapeDrawing mode (first match)`() {
+        // 도형 도구가 무장돼 있어도 지우개 끝은 도형보다 먼저 매칭되어 손글씨(지우기) 상태로 간다.
+        val t = engine.process(
+            GestureState.Idle,
+            GestureEvent.PointerDown(p0, PointerKind.Eraser, 1L, 0.5f),
+            ctx(
+                inputMode = InputMode.ShapeDrawing,
+                fingerAsPenEnabled = false,
+                shapeAvailable = true
+            )
+        )
+        assertThat(t.newState).isEqualTo(GestureState.Handwriting(p0, PointerKind.Eraser))
+        assertThat(t.actions.single()).isInstanceOf(GestureAction.StrokeStart::class.java)
+    }
 
     @Test
     fun `Idle down with ShapeDrawing mode wins over handwriting and single-touch (first match)`() {
