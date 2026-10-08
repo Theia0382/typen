@@ -68,9 +68,10 @@ import org.robolectric.annotation.Config
  *
  * # 터치 좌표 산출 (테스트 setup 전용 — SUT 오라클과 무관)
  *
- * EditorCanvas 는 LaunchedEffect(Unit) 에서 `viewportCalculator.computeInitialTransform(document,
- * viewportSize, dpi)` 로 초기 [com.starpiece.docunote.domain.layout.TransformState] 를 산출한다
- * (`EditorCanvas.kt` :506-510). 본 테스트는 **동일 [ViewportManagerImpl] 인스턴스**로 동일 인자를
+ * EditorCanvas 는 center 트리거 effect(`LaunchedEffect(Unit)` 의 `snapshotFlow` 수집)에서
+ * `viewportCalculator.computeInitialTransform(document, viewportSize, dpi, anchor)` 로 초기
+ * [com.starpiece.docunote.domain.layout.TransformState] 를 산출한다(복원 앵커가 없으면 `anchor` 는
+ * `null`). 본 테스트는 **동일 [ViewportManagerImpl] 인스턴스**로 동일 인자를
  * 미리 호출해 그 결과를 재현하고, [com.starpiece.docunote.domain.layout.TransformState.contentToScreen]
  * (production forward 함수, pivot = [ViewportPivot.center] — EditorCanvas 의
  * `transformOriginScreenXProvider`/`YProvider` 와 동일 SSoT)으로 "두 번째 page 밴드 안 content 점"을
@@ -81,7 +82,7 @@ import org.robolectric.annotation.Config
  * # pre-fix RED
  *
  * pre-fix [presentation.compose.screens.layers.InkPreviewLayer] 는 `pageViewports.firstOrNull
- * { it.page.id == targetPageId }` (targetPageId = 당시 Cursor 가 보유하던 pageId 필드) 로
+ * { it.page.id == targetPageId }` (targetPageId = 캐럿이 놓인 page 의 id) 로
  * owner 를 결정하며
  * [InputCoordinateResolver.pageOriginContentPx] 를 전혀 호출하지 않는다. shape/imageViewModel 을
  * null 로 두면 EditorCanvas 의 다른 `pageOriginContentPx` 호출 경로(선택 도형/이미지 owner 항)도
@@ -120,7 +121,7 @@ class InkPreviewLayerOwnerPageTopWiringTest : BaseTest() {
         val delegate = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val recording = RecordingInputCoordinateResolver(delegate)
 
-        // P1 밴드(P0 높이를 넘어선 content 지점)를 실제 주입 screen 점으로 정변환 — production
+        // 두 번째 page 밴드(첫 page 높이를 넘어선 content 지점)를 실제 주입 screen 점으로 정변환 — production
         //   forward 함수 재사용(테스트 setup, 오라클 아님. KDoc 참조).
         val viewportSize = IntSize(viewportWidthPx, viewportHeightPx)
         val transformState = delegate.computeInitialTransform(document, viewportSize, dpi)

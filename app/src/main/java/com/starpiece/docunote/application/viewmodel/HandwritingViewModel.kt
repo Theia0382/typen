@@ -299,7 +299,7 @@ class HandwritingViewModel(
      *
      * # RemoveOverlay dispatch 정합 (multi loop)
      *
-     * 본 메서드는 [EditorViewModel.setDocument] 직접 우회 path 를 폐기하고, 교차한 각
+     * 본 메서드는 [EditorViewModel.setDocument] 를 직접 부르지 않고, 교차한 각
      * [StrokeElement] 에 대해 [EditorCommand.RemoveOverlay] 를 *개별* dispatch 합니다
      * (multi dispatch loop). 단일 사용자 gesture 가 여러 stroke 를 동시
      * 제거하더라도 각 stroke 가 단일 Undo entry 로 등록되어 fine-grained undo 가 가능

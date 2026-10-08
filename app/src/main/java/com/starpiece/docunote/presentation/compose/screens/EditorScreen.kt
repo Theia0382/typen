@@ -1800,7 +1800,7 @@ fun EditorScreen(
                     //   EditorCanvas 가 화면 layoutEngine 으로 fragment 기하를 질의하고
                     //   anchor 산출 + Popup 표시를 담당한다(신호 재-collect 0). 렌더 게이트
                     //   값([renderedTextContextMenuRequest], gated)을 전달한다 — element 메뉴와의
-                    //   표출 상호배제(§24.4 게이트 6번)가 이 인자 하나로 EditorCanvas 에 반영된다.
+                    //   표출 상호배제(editor Spec §24.4 게이트 6번)가 이 인자 하나로 EditorCanvas 에 반영된다.
                     selection = selection,
                     composingRange = composingRange,
                     textContextMenuRequest = renderedTextContextMenuRequest,

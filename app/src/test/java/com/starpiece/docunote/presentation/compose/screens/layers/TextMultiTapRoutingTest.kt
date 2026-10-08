@@ -346,7 +346,7 @@ class TextMultiTapRoutingTest : BaseTest() {
      * 확인돼 있어 [StrokeDownSelectionCollapseGuardTest] 가 이미 채택한 대체 수단 판단을
      * 그대로 따른다)가
      * 벌어지면 그 gesture 는 pre-gate (2)의 Mouse/Unknown skip 으로 즉시
-     * `return@awaitEachGesture` 해 tap 사슬의 자연 종료 지점(tapNote 갱신, :566·:617)을 거치지
+     * `return@awaitEachGesture` 해 tap 사슬의 자연 종료 지점(`EditorInputLayer` 가 tap 으로 끝난 gesture 의 `tapNote` 를 기록하는 곳)을 거치지
      * 않는다. `awaitFirstDown` 직후 사슬을 소비하지 않으면 이 gesture 가 무엇을 했든 stale
      * chain 이 살아남아, 뒤이은 단일 tap 이 부당하게 tapCount 2(`SelectTextUnitAt`)로
      * escalate 한다.

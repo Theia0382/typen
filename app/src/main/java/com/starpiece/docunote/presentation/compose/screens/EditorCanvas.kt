@@ -1608,7 +1608,7 @@ fun EditorCanvas(
                 // 가 viewport 로 잘려 1 viewport 시각 여유(visible underdraw 차단)가 깨진다.
                 // 단 절사 발동 구간에서는 이 cover 논거가 노드 extent 예산으로 한정된다(renderer Spec §21 ⑧)
                 // — 노드 치수는 래스터 절단면이 아니므로(clip 소유는 VIEWPORT_BOX 단독, ADR-0026) 시각
-                // 여유의 실효는 실기기 X-2·X-4 가 1차 근거다.
+                // 여유의 실효는 실기기 관측이 1차 근거다.
                 .wrapContentSize(align = Alignment.TopStart, unbounded = true)
                 .requiredSize(
                     width = with(density) { gfx.paddedWidth.toDp() },

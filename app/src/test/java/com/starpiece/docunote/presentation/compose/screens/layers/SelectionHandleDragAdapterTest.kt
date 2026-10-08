@@ -192,7 +192,7 @@ class SelectionHandleDragAdapterTest : BaseTest() {
         assertThat(dispatched).contains(
             EditorCommand.ExtendSelection(CursorTarget.Coordinate(pageId, grabFrameTarget))
         )
-        // focusRef 그대로(280,290)로 스냅하는 옛 동작이 아님을 명시로 배제한다.
+        // focusRef 그대로(280,290)로 스냅하는 구현이 아님을 명시로 배제한다.
         val focusRefSnapTarget = PointEMU(pxToEmu(280f), pxToEmu(290f))
         assertThat(dispatched).doesNotContain(
             EditorCommand.ExtendSelection(CursorTarget.Coordinate(pageId, focusRefSnapTarget))
