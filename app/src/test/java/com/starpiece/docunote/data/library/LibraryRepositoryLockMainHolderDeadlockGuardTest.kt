@@ -78,8 +78,8 @@ import org.robolectric.Shadows.shadowOf
  * # 전제
  *
  * Robolectric 기본 PAUSED looper 에서 테스트 스레드가 Main looper 스레드다. 저장소에는 잠금 디스패처를
- * 넘기지 않는다(프로덕션 기본값을 잰다). 표시명은 항목 색인으로 단언한다 — 편집 저장은 받은 문서의
- * 메타데이터를 그대로 쓰므로 두 계열이 겹치면 파일의 표시명이 덮일 수 있다(library Spec §10.2 의 수용 창).
+ * 넘기지 않는다(프로덕션 기본값을 잰다). 표시명은 항목 색인으로 단언한다 — 판정 대상은 잠금 교착 여부이고,
+ * 파일의 manifest 표시명은 이 테스트가 관측하는 성질이 아니다.
  */
 @RunWith(RobolectricTestRunner::class)
 class LibraryRepositoryLockMainHolderDeadlockGuardTest : BaseTest() {
@@ -229,7 +229,9 @@ class LibraryRepositoryLockMainHolderDeadlockGuardTest : BaseTest() {
         assertEquals("[$leg] 항목 표시명", NEW_NAME, runBlocking { repository.get(itemId) }?.displayName)
         assertEquals("[$leg] 본문 쓰기 횟수 — 이름 변경 1 + 저장 1", 2, savedBodies.size)
         assertEquals("[$leg] 첫 본문 쓰기는 이름 변경", NEW_NAME, savedBodies[0].displayName)
-        assertSame("[$leg] 둘째 본문 쓰기는 저장한 문서", saved, savedBodies[1].document)
+        // 편집 저장은 쓰는 문서의 표시명을 항목 표시명으로 맞춘다 — 본문(페이지)은 저장한 문서 그대로다.
+        assertSame("[$leg] 둘째 본문 쓰기는 저장한 문서의 본문", saved.pages, savedBodies[1].document.pages)
+        assertEquals("[$leg] 둘째 본문 쓰기의 표시명은 항목 표시명", NEW_NAME, savedBodies[1].displayName)
     }
 
     @Test

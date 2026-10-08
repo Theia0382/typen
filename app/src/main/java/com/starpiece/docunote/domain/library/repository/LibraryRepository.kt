@@ -107,23 +107,24 @@ interface LibraryRepository {
     suspend fun rename(itemId: String, newName: String): Boolean
 
     /**
-     * Editor 흐름의 자동/수동 저장 직후 호출 — 문서 본문을 `.dnote` 에 영속화하고,
-     * 이어서 썸네일을 재생성하고 인덱스를 갱신한다.
+     * Editor 흐름의 자동/수동 저장 직후 호출 — 문서 본문을 `.dnote` 에 영속화하고 항목 수정 시각 ·
+     * 크기를 반영한 뒤, 썸네일 재생성을 시작한다.
      *
      * # 동작
      *
-     * 1. [itemId] 로 인덱스 항목 조회 (부재 시 본문 write 생략 — race 방지, [SaveDocumentOutcome.TARGET_ABSENT] 반환)
-     * 2. 항목의 `sourceUri` 로
+     * 1. [itemId] 로 인덱스 항목 조회 (부재 시 본문 write 생략 — 저장 도중 삭제된 항목, [SaveDocumentOutcome.TARGET_ABSENT] 반환)
+     * 2. 쓰는 문서의 표시명을 항목 표시명으로 맞춘 뒤(manifest 표시명 = 항목 표시명) 항목의 `sourceUri` 로
      *    [com.starpiece.docunote.domain.document.repository.DocumentRepository.saveDocument] 위임
      *    ([com.starpiece.docunote.domain.document.validator] 검증 + atomic write 내부 봉인 — SHA-256/atomic 보존)
-     * 3. 백그라운드 썸네일 재생성 + 인덱스 `thumbnailUpdatedAt` / `fileSize` 갱신
+     * 3. 항목 `modifiedAt`(그 시각, `createdAt` 이상) · `fileSize` 를 갱신하고 인덱스를 저장
+     * 4. 백그라운드 썸네일 재생성 시작 — 완료되면 인덱스 `thumbnailUpdatedAt` 만 갱신
      *
-     * 본문 write (await) 가 백그라운드 썸네일/인덱스 갱신보다 선행 완료되므로, 썸네일 생성
+     * 1~3 은 저장소의 다른 변경 연산(생성 · 삭제 · 이름 변경 · Import)과 직렬화된다 — 같은 항목의 본문을
+     * 쓰는 연산이 겹치지 않는다. 본문 write (await) 가 썸네일 생성 시작보다 선행 완료되므로, 썸네일 생성
      * 성공/실패와 무관하게 본문은 디스크에 영속화된다.
      *
-     * `modifiedAt` 은 본 경로에서 갱신되지 않는다 — [createDocument] / [rename] /
-     * [importFromStream] 시점 값을 그대로 보존한다(정렬 키가 문서 편집이 아니라 그
-     * 세 이벤트만 반영한다는 뜻이다). 저장에서도 갱신하는 편이 목표 설계다(참고: Library Spec §3.1).
+     * `modifiedAt` 은 [SaveDocumentOutcome.SAVED] 로 끝날 때만 갱신한다 — 예외 · 취소 ·
+     * [SaveDocumentOutcome.TARGET_ABSENT] 이면 바꾸지 않는다(ADR-0150 · Library Spec §3.1).
      *
      * Editor save 경로의 단일 진입점이다.
      *

@@ -1403,8 +1403,13 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(outcome).isEqualTo(SaveDocumentOutcome.SAVED)
  // 본문 write 위임 — createDocument(빈 문서) 1회 + saveDocument 1회 = sourceUri 로 2회
  coVerify(exactly = 2) { documentRepository.saveDocument(any(), eq(item.sourceUri)) }
- // saveDocument 호출 시 전달 Document 인스턴스가 정확히 위임됨
- coVerify(exactly = 1) { documentRepository.saveDocument(eq(newDoc), eq(item.sourceUri)) }
+ // saveDocument 호출 시 전달 Document 의 본문이 그대로 위임됨 — 표시명은 항목 표시명으로 맞춰 쓴다
+ coVerify(exactly = 1) {
+ documentRepository.saveDocument(
+ match { it.id == newDoc.id && it.pages === newDoc.pages && it.metadata?.displayName == "S5-1 위임" },
+ eq(item.sourceUri),
+ )
+ }
  }
 
  /**
@@ -1627,27 +1632,194 @@ class LocalLibraryRepositoryTest : BaseTest() {
  }
 
  /**
- * LLR-S2-1 (S2): 재생성 완료 후 [LibraryItem.modifiedAt] 이 재생성 이전 값과 동일하다
- * (보존). 썸네일 갱신은 문서 편집이 아니므로 그리드 정렬 키를 밀어올리지 않는다.
+ * LLR-S2-1 (S2): 썸네일 재생성 완료만으로는 [LibraryItem.modifiedAt] 이 바뀌지 않는다(보존) — 썸네일 갱신은
+ * 문서 편집이 아니므로 그리드 정렬 키를 밀어올리지 않는다. 재생성은 편집 저장이 아니라 "디스크 썸네일 삭제 →
+ * 확보 요청" 으로 일으킨다(편집 저장은 수정 시각을 올린다 — LLR-SAVE-1).
  *
- * [LocalLibraryRepository.awaitThumbnailIdle] 로 생성 완료를 정확히 대기한다 —
- * `Dispatchers.IO` 로 전환한 실 `Thread.sleep` 을 두 생성 사이에 끼워 넣는다.
- * `runTest` 의 가상 시계 위에서 `kotlinx.coroutines.delay` 는 즉시 소진되어 실제 밀리초
- * 경계를 보장하지 못하기 때문이다(현행 `maxOf(current.modifiedAt, System.currentTimeMillis())`
- * 버그는 두 생성이 같은 밀리초에 들어가면 false-green 이 난다).
+ * [LocalLibraryRepository.awaitThumbnailIdle] 로 생성 완료를 정확히 대기한다 — `Dispatchers.IO` 로 전환한 실
+ * `Thread.sleep` 을 재생성 앞뒤에 끼워 넣는다. `runTest` 의 가상 시계 위에서 `kotlinx.coroutines.delay` 는 즉시
+ * 소진되어 실제 밀리초 경계를 보장하지 못하고, 같은 밀리초에 끝나면 수정 시각을 덮어쓰는 결함도 값이 같아
+ * 보여 false-green 이 난다.
  */
  @Test
  fun LLR_S2_1_regeneration_preservesModifiedAt() = runTest(testDispatcher) {
+ val context = ApplicationProvider.getApplicationContext<android.content.Context>()
  val item = repository.createDocument(displayName = "LLR-S2-1")
  repository.awaitThumbnailIdle()
- val beforeModifiedAt = repository.get(item.id)!!.modifiedAt
+ val before = repository.get(item.id)!!
 
  withContext(Dispatchers.IO) { Thread.sleep(20) }
+ assertThat(File(context.cacheDir, "library/thumbnails/${item.id}.webp").delete()).isTrue()
+ assertThat(repository.ensureThumbnail(item.id)).isNotNull()
+ repository.awaitThumbnailIdle()
+ withContext(Dispatchers.IO) { Thread.sleep(20) }
+
+ val after = repository.get(item.id)!!
+ // 재생성이 실제로 반영됐는지(판별력) — 완료 시각은 바뀌고 수정 시각은 그대로다.
+ assertThat(after.thumbnailUpdatedAt).isNotEqualTo(before.thumbnailUpdatedAt)
+ assertThat(after.modifiedAt).isEqualTo(before.modifiedAt)
+ }
+
+ /**
+ * LLR-SAVE-1: 편집 저장이 `SAVED` 로 끝나면 항목 수정 시각이 저장 시각으로 올라간다(ADR-0150) — 카드
+ * 수정일과 "최근 수정 우선" 정렬이 편집을 반영한다. 저장 직전에 잰 현재 시각 이상이어야 한다.
+ */
+ @Test
+ fun LLR_SAVE_1_saveDocument_advancesModifiedAt() = runTest(testDispatcher) {
+ val item = repository.createDocument(displayName = "LLR-SAVE-1")
+ repository.awaitThumbnailIdle()
+ val before = repository.get(item.id)!!.modifiedAt
+
+ withContext(Dispatchers.IO) { Thread.sleep(20) }
+ val savedAfter = System.currentTimeMillis()
+ val outcome = repository.saveDocument(item.id, documentWithText("save-1", "LLR-SAVE-1 본문"))
+
+ assertThat(outcome).isEqualTo(SaveDocumentOutcome.SAVED)
+ val after = repository.get(item.id)!!.modifiedAt
+ assertThat(after).isGreaterThan(before)
+ assertThat(after).isAtLeast(savedAfter)
+ }
+
+ /** LLR-SAVE-2 (대조): 저장 도중 삭제된 항목의 저장(`TARGET_ABSENT`)은 다른 항목의 수정 시각을 바꾸지 않는다. */
+ @Test
+ fun LLR_SAVE_2_targetAbsent_leavesOtherItemsModifiedAt() = runTest(testDispatcher) {
+ val removed = repository.createDocument(displayName = "LLR-SAVE-2 삭제")
+ val kept = repository.createDocument(displayName = "LLR-SAVE-2 유지")
+ repository.awaitThumbnailIdle()
+ repository.delete(removed.id)
+ val keptBefore = repository.get(kept.id)!!.modifiedAt
+
+ withContext(Dispatchers.IO) { Thread.sleep(20) }
+ val outcome = repository.saveDocument(removed.id, Document.createEmpty())
+
+ assertThat(outcome).isEqualTo(SaveDocumentOutcome.TARGET_ABSENT)
+ assertThat(repository.get(removed.id)).isNull()
+ assertThat(repository.get(kept.id)!!.modifiedAt).isEqualTo(keptBefore)
+ }
+
+ /** LLR-SAVE-3 (봉인): 본문 쓰기가 예외로 끝나면 예외가 전파되고 항목 수정 시각은 그대로다. */
+ @Test
+ fun LLR_SAVE_3_writeFailure_propagatesAndKeepsModifiedAt() = runTest(testDispatcher) {
+ val item = repository.createDocument(displayName = "LLR-SAVE-3")
+ repository.awaitThumbnailIdle()
+ val before = repository.get(item.id)!!.modifiedAt
+ coEvery { documentRepository.saveDocument(any(), eq(item.sourceUri)) } throws
+ java.io.IOException("simulated write failure")
+
+ withContext(Dispatchers.IO) { Thread.sleep(20) }
+ val thrown = try {
  repository.saveDocument(item.id, Document.createEmpty())
+ null
+ } catch (e: java.io.IOException) {
+ e
+ }
+
+ assertThat(thrown).isNotNull()
+ assertThat(repository.get(item.id)!!.modifiedAt).isEqualTo(before)
+ }
+
+ /**
+ * LLR-SAVE-4 (봉인): 본문을 쓴 뒤 취소가 관측되면 취소가 전파되고 항목 수정 시각은 그대로다 — 편집 저장은
+ * 취소 면역 밖이고 호출자가 다음 저장에서 다시 쓴다.
+ */
+ @Test
+ fun LLR_SAVE_4_cancelAfterWrite_propagatesAndKeepsModifiedAt() = runTest(testDispatcher) {
+ val item = repository.createDocument(displayName = "LLR-SAVE-4")
+ repository.awaitThumbnailIdle()
+ val before = repository.get(item.id)!!.modifiedAt
+ coEvery { documentRepository.saveDocument(any(), eq(item.sourceUri)) } answers {
+ File(secondArg<String>()).outputStream().use { os -> dnoteSerializer.serialize(firstArg(), os) }
+ throw kotlinx.coroutines.CancellationException("simulated cancel after write")
+ }
+
+ withContext(Dispatchers.IO) { Thread.sleep(20) }
+ val thrown = try {
+ repository.saveDocument(item.id, Document.createEmpty())
+ null
+ } catch (e: kotlinx.coroutines.CancellationException) {
+ e
+ }
+
+ assertThat(thrown).isNotNull()
+ assertThat(repository.get(item.id)!!.modifiedAt).isEqualTo(before)
+ }
+
+ /**
+ * LLR-SAVE-5: 편집 저장은 반환 시점에 본문 크기를 항목에 반영한다 — 썸네일 생성이 실패해도 크기가 맞다
+ * (크기는 본문을 쓴 연산이 재고, 썸네일 완료는 재지 않는다).
+ */
+ @Test
+ fun LLR_SAVE_5_saveDocument_reflectsFileSizeWithoutThumbnail() = runTest(testDispatcher) {
+ thumbnailGenerateResult = false
+ val item = repository.createDocument(displayName = "LLR-SAVE-5")
+ repository.awaitThumbnailIdle()
+ val createdSize = repository.get(item.id)!!.fileSize
+
+ repository.saveDocument(item.id, documentWithText("save-5", "크기 반영 ".repeat(400)))
+
+ val expected = File(item.sourceUri).length()
+ assertThat(expected).isNotEqualTo(createdSize)
+ assertThat(repository.get(item.id)!!.fileSize).isEqualTo(expected)
+ }
+
+ /** LLR-SAVE-6 (대조): 썸네일 생성이 성공하는 경우도 저장 뒤 크기는 본문 파일 길이와 같다. */
+ @Test
+ fun LLR_SAVE_6_saveDocument_fileSizeWithThumbnail() = runTest(testDispatcher) {
+ val item = repository.createDocument(displayName = "LLR-SAVE-6")
  repository.awaitThumbnailIdle()
 
- val afterModifiedAt = repository.get(item.id)!!.modifiedAt
- assertThat(afterModifiedAt).isEqualTo(beforeModifiedAt)
+ repository.saveDocument(item.id, documentWithText("save-6", "크기 반영 ".repeat(400)))
+ repository.awaitThumbnailIdle()
+
+ assertThat(repository.get(item.id)!!.fileSize).isEqualTo(File(item.sourceUri).length())
+ }
+
+ /**
+ * LLR-SAVE-7: 편집 저장은 쓰는 문서의 표시명을 항목 표시명으로 맞춘다 — manifest 표시명이 인덱스 표시명과 같게
+ * 유지된다(복구본처럼 옛 표시명을 실은 문서를 저장해도). manifest 는 ZIP 에서 직접 읽는다 —
+ * `LibraryIndexStore.parseManifestFromDnote` 는 빈 표시명을 id 로 바꿔 `""` 를 가린다.
+ */
+ @Test
+ fun LLR_SAVE_7_saveDocument_writesItemDisplayNameToManifest() = runTest(testDispatcher) {
+ val item = repository.createDocument(displayName = "새 이름")
+ repository.awaitThumbnailIdle()
+ val base = documentWithText("save-7", "표시명 맞춤")
+
+ repository.saveDocument(item.id, Document(base.id, base.pages, DocumentMetadata(displayName = "옛 이름")))
+ assertThat(manifestDisplayName(File(item.sourceUri))).isEqualTo("새 이름")
+
+ repository.saveDocument(item.id, Document(base.id, base.pages, metadata = null))
+ assertThat(manifestDisplayName(File(item.sourceUri))).isEqualTo("새 이름")
+ }
+
+ /** LLR-SAVE-8 (대조): 표시명이 이미 항목 표시명과 같은 문서를 저장하면 manifest 표시명도 그 값이다. */
+ @Test
+ fun LLR_SAVE_8_saveDocument_sameDisplayNameKept() = runTest(testDispatcher) {
+ val item = repository.createDocument(displayName = "새 이름")
+ repository.awaitThumbnailIdle()
+ val base = documentWithText("save-8", "같은 표시명")
+
+ repository.saveDocument(item.id, Document(base.id, base.pages, DocumentMetadata(displayName = "새 이름")))
+
+ assertThat(manifestDisplayName(File(item.sourceUri))).isEqualTo("새 이름")
+ }
+
+ /** 본문 파일 ZIP 의 manifest 항목을 직접 해석해 표시명을 돌려준다(빈 표시명도 그대로). */
+ private fun manifestDisplayName(file: File): String {
+ val manifestJson = Json { ignoreUnknownKeys = true }
+ java.util.zip.ZipInputStream(file.inputStream()).use { zip ->
+ var entry = zip.nextEntry
+ while (entry != null) {
+ if (entry.name == DnoteFormat.MANIFEST_ENTRY_NAME) {
+ return manifestJson.decodeFromString(
+ com.starpiece.docunote.data.serializer.dnote.DnoteManifest.serializer(),
+ zip.readBytes().decodeToString(),
+ ).displayName
+ }
+ entry = zip.nextEntry
+ }
+ }
+ error("manifest.json 항목이 없다: ${file.name}")
  }
 
  /**
@@ -2812,7 +2984,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  *
  * 인덱스를 구 형식으로 덮어쓰기 전에 첫 저장소([repository])가 `createDocument` 에서 띄운
  * 썸네일 작업을 [LocalLibraryRepository.awaitThumbnailIdle] 로 끝까지 기다린다. 그 작업은
- * 끝날 때 fileSize 를 다시 재어 인덱스를 저장하므로, 덮어쓰기 뒤에 끝나면 구 형식 인덱스를
+ * 끝날 때 메모리 목록(fileSize 가 찬 항목) 스냅샷으로 인덱스를 저장하므로, 덮어쓰기 뒤에 끝나면 구 형식 인덱스를
  * fileSize 가 찬 인덱스로 되돌린다 — 새 저장소의 로드(실 IO 스레드)가 그 저장보다 늦으면
  * fileSize null 단언이 부하에 따라 실패한다. 대기 뒤 첫 저장소에는 인덱스를 쓰는 작업이 남지
  * 않는다(init 로드는 이미 끝났고 이후 첫 저장소에 mutation 을 부르지 않는다).

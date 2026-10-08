@@ -68,6 +68,8 @@ import com.starpiece.docunote.presentation.util.withDiagnostic
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.androidx.compose.koinViewModel
@@ -550,10 +552,16 @@ private fun EditorContent(
     // 7-b. 앱 전환(ON_PAUSE) 시 활성 텍스트 selection 소거 어댑터
     TextSelectionPauseCollapseEffect(editorViewModel = editorViewModel)
 
-    // 8. AppBar displayName 실시간 반영
+    // 8. AppBar displayName 실시간 반영 — 자기 항목의 표시명만 수집한다. 목록의 다른 변화(편집 저장의 수정
+    //    시각 · 썸네일 완료 시각)는 표시명이 같아 방출되지 않으므로 이 호스트를 재구성하지 않는다.
     //    저장소 목록은 IO 에서 갱신되므로 수집 문맥을 메인으로 둔다(ui-assembly Spec UI-INV7).
-    val items by libraryRepository.observeAll().collectAsState(initial = emptyList(), context = Dispatchers.Main.immediate)
-    val currentDisplayName = items.firstOrNull { it.id == item.id }?.displayName ?: item.displayName
+    val displayNameFlow = remember(item.id) {
+        libraryRepository.observeAll()
+            .map { list -> list.firstOrNull { it.id == item.id }?.displayName }
+            .distinctUntilChanged()
+    }
+    val observedDisplayName by displayNameFlow.collectAsState(initial = null, context = Dispatchers.Main.immediate)
+    val currentDisplayName = observedDisplayName ?: item.displayName
 
     // 9-1. 저장 상태 — AutoSaveController.savingState 하향 (AppBar Idle/Saving/Error 표시 SSoT)
     //    저장 상태는 저장 잠금 디스패처(IO)에서 바뀌므로 수집 문맥을 메인으로 둔다(ui-assembly Spec UI-INV7).

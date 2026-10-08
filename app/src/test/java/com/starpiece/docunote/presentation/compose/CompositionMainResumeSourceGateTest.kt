@@ -201,7 +201,7 @@ class CompositionMainResumeSourceGateTest {
          * 한다. 수명 인지 수집(`collectAsStateWithLifecycle`)도 수집 블록을 호출자 문맥에서 돌리므로 같다.
          */
         val COLLECT_LEDGER = listOf(
-            "screens/editor/EditorScreenHost.kt" to "observeAll().collectAsState(",
+            "screens/editor/EditorScreenHost.kt" to "displayNameFlow.collectAsState(",
             "screens/editor/EditorScreenHost.kt" to "recentColors.collectAsStateWithLifecycle(",
             "screens/editor/EditorScreenHost.kt" to "savingState.collectAsStateWithLifecycle(",
             "screens/library/LibraryScreen.kt" to ".collectAsStateWithLifecycle(",

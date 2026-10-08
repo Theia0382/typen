@@ -68,12 +68,11 @@ import java.util.UUID
  *
  * # 동시성
  *
- * `createDocument` / `delete` / `rename` / `importFromStream` 은 연산 전체를 저장소 잠금([withRepositoryLock])
- * 안에서 수행해 서로 직렬화합니다. `exportToStream` / `exportToPdfStream` 은 인덱스 조회만
- * mutex 안에서 하고, 바이트 복사·PDF 변환은 mutex 밖에서 합니다. [saveDocument] 는 존재
- * 확인만 mutex 안에서 하고 본문 write 는 mutex 밖에서 수행합니다 — 상세는 [saveDocument]
- * KDoc "body write 의 mutex 배치" 절을 참고하십시오. 이 배치는 동시 편집자가 없는 단일
- * 사용자 가정에 기대며, mutex 밖 구간과 겹치는 창은 그 절이 적습니다.
+ * `createDocument` / `delete` / `rename` / `importFromStream` / [saveDocument] 는 연산 전체(편집 저장은
+ * 조회 · 본문 쓰기 · 항목 반영)를 저장소 잠금([withRepositoryLock]) 안에서 수행해 서로 직렬화합니다 —
+ * 같은 항목의 본문을 쓰는 연산이 겹치지 않습니다(상세는 [saveDocument] KDoc "다른 변경 연산과의 직렬화").
+ * `exportToStream` / `exportToPdfStream` 은 인덱스 조회만 잠금 안에서 하고, 바이트 복사·PDF 변환은
+ * 잠금 밖에서 합니다.
  *
  * # 자가 복구 알고리즘
  *
@@ -91,7 +90,8 @@ import java.util.UUID
  * # displayName SSoT 흐름
  *
  * displayName SSoT 는 `Document.metadata.displayName` 으로 봉인되어 있습니다.
- * 본 Repository 의 [createDocument] / [rename] 은 다음 1-arg 흐름을 따릅니다:
+ * 본 Repository 의 [createDocument] / [rename] 은 다음 1-arg 흐름을 따릅니다([saveDocument] 는 1 단계에서
+ * 표시명만 항목 표시명으로 맞춘다 — 수정 시각 등 나머지 메타데이터는 받은 그대로):
  *
  * 1. `Document.metadata` 를 `DocumentMetadata(displayName = name, modifiedAt = Instant.now())` 로 사전 갱신
  * - [Document] 가 `class` (data class 미사용, domain model invariant 보호) 이므로
@@ -101,8 +101,8 @@ import java.util.UUID
  * - `LocalDocumentRepository.saveDocument` 가 [com.starpiece.docunote.domain.document.validation.DocumentValidator] 검증 + atomic write 수행.
  * - serialize 내부에서 `document.metadata?.displayName` 을 자동 추출하여 `manifest.displayName` 영속화.
  *
- * 이 흐름은 Editor 흐름과
- * Library 흐름이 동일한 SSoT 동기화 규약을 따릅니다.
+ * 이 흐름으로 Editor 흐름과 Library 흐름이 동일한 SSoT 동기화 규약을 따릅니다 — 본문을 쓰는 세 경로
+ * (생성 · 이름 변경 · 편집 저장)가 모두 항목 표시명을 manifest 에 싣는다.
  *
  * # LibraryIndex 동기화 호출 위치 매트릭스
  *
@@ -115,7 +115,7 @@ import java.util.UUID
  * | [createDocument] (내부 자체 호출) | 빈 문서 첫 카드 인상 | 썸네일 비동기 생성 → 인덱스 thumbnailUpdatedAt 갱신 |
  * | [rename] (인덱스 즉시 갱신, 썸네일 미트리거) | rename 시점 | LibraryIndex.displayName / modifiedAt / fileSize 즉시 갱신 |
  * | `importFromStream` (내부 자체 호출) | Import 완료 직후 | 새 항목 인덱스 추가 + 썸네일 비동기 생성 |
- * | Editor 흐름 ([saveDocument], `AutoSaveController` 의 자동 저장 호출) | 자동/수동 저장 | 본문 .dnote write → 썸네일 비동기 재생성 → 인덱스 thumbnailUpdatedAt / fileSize 갱신 (modifiedAt 은 보존) |
+ * | Editor 흐름 ([saveDocument], `AutoSaveController` 의 자동 저장 호출) | 자동/수동 저장 | 본문 .dnote write → LibraryIndex.modifiedAt / fileSize 즉시 갱신 → 썸네일 비동기 재생성 → 인덱스 thumbnailUpdatedAt 갱신 |
  *
  * 이 매트릭스로 LibraryIndex 동기화 누락 (Library 그리드 stale 표시) 을 방지합니다 —
  * 위 표의 경로들에서 LibraryIndex 가 .dnote 와 동기화됩니다.
@@ -341,15 +341,7 @@ class LocalLibraryRepository(
  fileSize = fileSize,
  )
  _items.update { it + created }
- try {
- indexStore.save(currentIndexFile())
- } catch (e: CancellationException) {
- throw e
- } catch (e: Exception) {
- // 인덱스 영속화 실패는 로그만 — _items 는 SSoT 유지, 디스크 .dnote 도 정상 작성됨.
- // 다음 mutation 시 다시 save 시도되거나, 재시작 시 자가 복구로 흡수됨.
- Log.e(TAG, "Failed to persist library index after createDocument", e)
- }
+ persistIndex(_items.value, "createDocument")
  created
  }
  Log.d(TAG, "Created LibraryItem: id=$id, sourceUri=$sourceUri")
@@ -386,13 +378,7 @@ class LocalLibraryRepository(
  clearItemSidecars(itemId)
 
  _items.update { list -> list.filterNot { it.id == itemId } }
- try {
- indexStore.save(currentIndexFile())
- } catch (e: CancellationException) {
- throw e
- } catch (e: Exception) {
- Log.e(TAG, "Failed to persist library index after delete", e)
- }
+ persistIndex(_items.value, "delete")
  }
  Log.d(TAG, "Deleted LibraryItem: id=$itemId")
  true
@@ -455,13 +441,7 @@ class LocalLibraryRepository(
  fileSize = File(item.sourceUri).safeLength(),
  )
  _items.update { list -> list.map { if (it.id == itemId) updated else it } }
- try {
- indexStore.save(currentIndexFile())
- } catch (e: CancellationException) {
- throw e
- } catch (e: Exception) {
- Log.e(TAG, "Failed to persist library index after rename", e)
- }
+ persistIndex(_items.value, "rename")
  Log.d(TAG, "Renamed LibraryItem: id=$itemId, newName=$newName")
  true
  }
@@ -470,69 +450,80 @@ class LocalLibraryRepository(
  /**
  * Editor 흐름 (자동 / 수동 저장) 의 본문 영속화 진입점
  *
- * # 동작 (write -> 썸네일 -> 인덱스 순차 위임)
+ * # 동작 — 조회 · 본문 쓰기 · 항목 반영을 저장소 잠금 한 구간에서
  *
- * 1. [ensureLoaded] 로 init 완료 보장 (mutex 외부 진입)
- * 2. [_items] 에서 [itemId] 존재 확인 + 스냅샷 (mutex 직렬화). 저장 도중 [delete] 된
- *    항목은 본문 write 를 생략하고 [SaveDocumentOutcome.TARGET_ABSENT] 를 반환한다
- *    (race 방지).
- * 3. `documentRepository.saveDocument(document, item.sourceUri)` 로 본문 .dnote write
- *    (suspend, 동기 await). atomic write + SHA-256 + 검증은
- *    `LocalDocumentRepository.saveDocument` 내부에 봉인되어 있으므로 재구현 없이 위임 (SSoT).
- * 4. 썸네일 생성 시작([LibraryThumbnailLifecycle.launch])으로 썸네일 재생성 + 인덱스
- *    (thumbnailUpdatedAt / fileSize) 갱신. `modifiedAt` 은 보존한다 — 썸네일 갱신은
- *    문서 편집이 아니므로 그리드 정렬 키를 밀어올리지 않는다.
+ * 1. [ensureLoaded] 로 init 완료 보장 (잠금 밖 진입)
+ * 2. 저장소 잠금([withRepositoryLock]) 안에서 [_items] 의 [itemId] 를 찾는다. 없으면(저장 도중
+ *    [delete] 됨) 본문 write 를 생략하고 [SaveDocumentOutcome.TARGET_ABSENT] 를 반환한다.
+ * 3. 쓰는 문서의 `metadata.displayName` 을 항목 표시명으로 맞춘다([withDisplayName]) — manifest 표시명이
+ *    인덱스 표시명과 같게 유지된다. 세션의 문서 객체는 바꾸지 않는다(호출자가 다음 저장에도 같은 문서를
+ *    넘기고 이 단계가 다시 맞춘다).
+ * 4. `documentRepository.saveDocument(…, item.sourceUri)` 로 본문 .dnote write (suspend, 동기 await).
+ *    atomic write + SHA-256 + 검증은 `LocalDocumentRepository.saveDocument` 내부에 봉인되어 있으므로
+ *    재구현 없이 위임 (SSoT). 예외 · 취소는 그대로 전파한다.
+ * 5. 항목 수정 시각 `max(지금, createdAt)` 과 본문 크기를 담은 목록 스냅샷으로 인덱스를 저장하고(실패는
+ *    흡수, 취소는 전파), 그 뒤에 목록을 공개한다.
+ * 6. 썸네일 생성을 시작하고([LibraryThumbnailLifecycle.launch] — 기다리지 않음) `SAVED` 를 반환한다.
+ *    썸네일 완료는 썸네일 완료 시각만 반영하고 수정 시각은 바꾸지 않는다([commitThumbnail]).
  *
- * # body write 의 mutex 배치
+ * `SAVED` 는 본문 쓰기와 항목 반영이 모두 끝났다는 뜻이다(ADR-0150 · ADR-0212).
  *
- * 본문 write 는 본 Repository 의 [mutex] 밖에서 수행한다. write 는 atomic (tmp->최종) 이고
- * `sourceUri` 등 인덱스 키를 변경하지 않으므로, 존재 확인 스냅샷 (2단계) 만 [mutex] 로
- * 보호한다. 썸네일 완료 반영([commitThumbnail])의 mutex 재확인이 정리하는 것은 그 사이 생성된
- * 썸네일 파일 하나뿐이다 — 존재 확인과 본문 write 사이에 [delete] 가 끼면 write 가 삭제된
- * `.dnote` 파일을 다시 만들고, 인덱스에 없는 그 파일은 다음 로드의 [reconcileWithFileSystem]
- * 이 orphan 으로 흡수해 삭제한 항목이 목록에 되돌아온다. 이 창은 이 재확인으로 닫히지 않는다.
- * [rename] 과 겹치는 창은 아래 문단이 적는다.
+ * # 반영 순서 — 인덱스 저장 뒤 목록 공개
  *
- * 동일 항목의 동시 저장 자체는 본 Repository 가 아니라 **호출자**가 막는다 — 자동 저장
- * 경로의 호출자([com.starpiece.docunote.application.autosave.AutoSaveController] 의 내부
- * mutex)가 그 경로 안의 직렬화(debounce 루프 / `ON_PAUSE` flush / `onDispose` flush 3
- * 진입점)를 보장한다. Library 측 [createDocument] / [rename] 은 본 Repository 자체의 [mutex] 안에서
- * 수행되므로 자기 자신은 안전하지만, **두 계열(자동 저장 경로 ↔ Library create/rename) 사이의
- * 직렬화는 보장되지 않는다** — 동일 항목에 대한 자동 저장 write 진행 중 Library 화면에서의
- * rename write-back 이 겹치는 극소 창은 관찰 항목으로 남아 있다 — 동시 편집자가 없다는
- * 단일 사용자 가정 위에서 허용된 잔여 창이다.
+ * 편집 저장은 취소 면역 밖이다(취소되면 호출자가 같은 내용을 다음 저장에서 다시 쓴다 — ADR-0191). 다른
+ * 변경 연산처럼 목록을 먼저 바꾸면, 인덱스 저장 도중 관측된 취소가 "목록은 갱신 · 결과는 취소" 를
+ * 남긴다(ADR-0150 은 취소되면 갱신하지 않는다). 그래서 인덱스를 먼저 저장하고 목록을 공개한다. 인덱스
+ * 원자 교체가 끝난 뒤 복귀에서 취소가 관측되면 인덱스 파일에만 새 값이 남는다 — 본문이 이미 새 내용이라
+ * 사실과 어긋나지 않고, 호출자가 다음 저장에서 목록 · 인덱스를 다시 맞춘다. 인덱스 저장 **실패**(취소
+ * 아님)는 흡수하고 목록을 공개한다 — 목록이 진실이다.
  *
- * @return 본문 write 수행 여부를 나타내는 [SaveDocumentOutcome]
+ * # 다른 변경 연산과의 직렬화
  *
- * # 본문 영속화 선행 불변식
+ * 본문 쓰기가 저장소 잠금 안이므로 [delete] · [rename] 과 같은 항목에서 겹치지 않는다 — 삭제가 조회와
+ * 본문 쓰기 사이에 끼어 삭제한 본문을 다시 만들거나, 이름 변경이 구 본문을 읽고 편집 저장을 덮는 창이
+ * 없다. 대가로 편집 저장이 본문을 쓰는 동안 다른 항목의 Library 연산 · 썸네일 완료 반영이 기다린다
+ * (동시에 열린 문서는 하나다). 같은 항목의 편집 저장끼리는 호출자([com.starpiece.docunote.application.autosave.AutoSaveController]
+ * 의 저장 잠금)가 직렬화한다.
  *
- * 본문 write (await) 가 썸네일 생성 시작([LibraryThumbnailLifecycle.launch], fire-and-forget) 보다 선행 완료된다.
- * 따라서 썸네일 생성 성공/실패와 무관하게 본문은 디스크에 영속화된다. `onDispose` flush
- * (`runBlocking`) 는 본문 write 까지 동기 보장하며, 썸네일/인덱스 갱신은 dispose 후
- * best-effort 이고 인덱스 stale 는 다음 [observeAll] emit / 재시작 자가 복구가 흡수한다.
+ * Editor 화면이 사라질 때 onDispose flush 는 Main 을 막은 채 이 저장을 기다린다 — 기다리는 구간은 조회 ·
+ * 본문 쓰기 · 인덱스 쓰기 전체다. 잠금은 [withRepositoryLock] 으로만 열어 획득 · 해제가 Main 을 요구하지
+ * 않는다(library Spec LIB-INV12).
+ *
+ * @return 본문 write · 항목 반영 수행 여부를 나타내는 [SaveDocumentOutcome]
  */
  override suspend fun saveDocument(itemId: String, document: Document): SaveDocumentOutcome {
- // (1) init 완료 보장 (mutex 외부 진입 - ensureLoaded 패턴)
+ // (1) init 완료 보장 (잠금 밖 진입 - ensureLoaded 패턴)
  ensureLoaded()
 
- // (2) 존재 확인 + 스냅샷 (mutex 직렬화). 저장 도중 delete 된 항목은 본문 write 를
- // 생략하고 TARGET_ABSENT 를 반환한다 (race 방지 — 호출자가 이 반환값으로 구분한다).
- val item = withRepositoryLock("saveDocument") { _items.value.firstOrNull { it.id == itemId } }
+ return withRepositoryLock("saveDocument") {
+ // (2) 존재 확인. 저장 도중 delete 된 항목은 본문 write 를 생략하고 TARGET_ABSENT 를 반환한다
+ // (호출자가 이 반환값으로 구분한다).
+ val item = _items.value.firstOrNull { it.id == itemId }
  if (item == null) {
  Log.d(TAG, "saveDocument: itemId=$itemId already removed, skip")
- return SaveDocumentOutcome.TARGET_ABSENT
+ return@withRepositoryLock SaveDocumentOutcome.TARGET_ABSENT
  }
 
- // (3) 본문 write - atomic / SHA-256 / 검증은 LocalDocumentRepository.saveDocument 내부에
- // 봉인되어 있으므로 재구현하지 않고 위임. suspend (내부 withContext(Dispatchers.IO)) 로
- // 동기 await 되어 본문 영속화가 (4) 보다 선행 완료됨을 보장.
- documentRepository.saveDocument(document, item.sourceUri)
+ // (3) manifest 표시명이 인덱스 표시명과 같게 쓴다 — 저장 대상 문서만 바꾼다.
+ val toWrite = document.withDisplayName(item.displayName)
 
- // (4) 썸네일 재생성 + 인덱스 (thumbnailUpdatedAt / fileSize) 갱신.
- // modifiedAt 은 보존한다.
- // 본문 write(await) 완료 후에만 호출 - 본문 영속화 선행 불변식.
- thumbnails.launch(itemId, document)
- return SaveDocumentOutcome.SAVED
+ // (4) 본문 write - atomic / SHA-256 / 검증은 LocalDocumentRepository.saveDocument 내부에
+ // 봉인되어 있으므로 재구현하지 않고 위임. 예외 · 취소는 그대로 전파한다.
+ documentRepository.saveDocument(toWrite, item.sourceUri)
+
+ // (5) 항목 반영 — 인덱스 저장 뒤에 목록 공개(취소가 목록만 갱신된 상태를 남기지 않게).
+ val updated = item.copy(
+ modifiedAt = maxOf(System.currentTimeMillis(), item.createdAt),
+ fileSize = File(item.sourceUri).safeLength(),
+ )
+ val next = _items.value.map { if (it.id == itemId) updated else it }
+ persistIndex(next, "saveDocument")
+ _items.value = next
+
+ // (6) 썸네일 재생성 시작 — 본문 write 완료 뒤에만 (본문 영속화 선행 불변식).
+ thumbnails.launch(itemId, toWrite)
+ SaveDocumentOutcome.SAVED
+ }
  }
 
  /**
@@ -598,21 +589,13 @@ class LocalLibraryRepository(
  withRepositoryLock("thumbnail") {
  val current = _items.value.firstOrNull { it.id == itemId }
  ?: return@withRepositoryLock false
- // 썸네일 갱신 시점에도 fileSize 재측정 (.dnote 파일이 외부에서
- // 수정된 경우 — 예: 저장 후 saveDocument 경로 — 동기화).
- // modifiedAt 은 보존한다 — 썸네일 갱신은 문서 편집이 아니다.
+ // 썸네일 완료 시각만 쓴다 — 수정 시각은 보존하고(썸네일 갱신은 문서 편집이 아니다) 크기는
+ // 본문을 쓴 연산(생성 · Import · 이름 변경 · 편집 저장)이 이미 반영했다.
  val updated = current.copy(
  thumbnailUpdatedAt = System.currentTimeMillis(), // 재생성 staleness 무효화 (2)
- fileSize = File(current.sourceUri).safeLength(),
  )
  _items.update { list -> list.map { if (it.id == itemId) updated else it } }
- try {
- indexStore.save(currentIndexFile())
- } catch (e: CancellationException) {
- throw e
- } catch (e: Exception) {
- Log.e(TAG, "Failed to persist library index after thumbnail generation", e)
- }
+ persistIndex(_items.value, "thumbnail generation")
  Log.d(TAG, "Thumbnail registered: itemId=$itemId")
  true
  }
@@ -831,12 +814,44 @@ class LocalLibraryRepository(
  )
  }
 
- /** 현재 _items 를 [LibraryIndexFile] 로 스냅샷. */
- private fun currentIndexFile(): LibraryIndexFile = LibraryIndexFile(
+ /** [items] 를 [LibraryIndexFile] 로 스냅샷. */
+ private fun indexFileOf(items: List<LibraryItem>): LibraryIndexFile = LibraryIndexFile(
  schemaVersion = LibraryIndexFile.CURRENT_SCHEMA_VERSION,
- items = _items.value,
+ items = items,
  modifiedAt = nowIsoUtc()
  )
+
+ /**
+ * [items] 스냅샷으로 인덱스를 저장한다 — 변경 연산 · 편집 저장 · 썸네일 완료 반영이 공유하는 처분.
+ *
+ * 취소는 다시 던지고, 그 밖의 실패는 로그만 남긴다 — 메모리 목록이 진실이고(library Spec LIB-INV2) 본문
+ * 파일은 이미 정상 작성됐으므로, 다음 인덱스 저장이 다시 쓰거나 재시작의 자가 복구가 흡수한다.
+ *
+ * @param items 저장할 항목 목록
+ * @param op 실패 로그의 연산 이름
+ */
+ private suspend fun persistIndex(items: List<LibraryItem>, op: String) {
+ try {
+ indexStore.save(indexFileOf(items))
+ } catch (e: CancellationException) {
+ throw e
+ } catch (e: Exception) {
+ Log.e(TAG, "Failed to persist library index after $op", e)
+ }
+ }
+
+ /**
+ * 표시명이 [name] 인 같은 문서를 돌려준다 — 이미 같으면 원 객체 그대로. [Document] 는 data class 가
+ * 아니므로 id · 페이지를 보존한 새 인스턴스를 만들고 메타데이터만 바꾼다(이름 변경과 같은 조립).
+ */
+ private fun Document.withDisplayName(name: String): Document {
+ if (metadata?.displayName == name) return this
+ return Document(
+ id = id,
+ pages = pages,
+ metadata = metadata?.copy(displayName = name) ?: DocumentMetadata(displayName = name),
+ )
+ }
 
  /**
  * 파일 크기를 안전하게 측정합니다
@@ -847,7 +862,7 @@ class LocalLibraryRepository(
  *
  * # 사용처
  *
- * createDocument / rename / importFromStream / 썸네일 완료 반영([commitThumbnail])의 인덱스 갱신 직전.
+ * createDocument / rename / importFromStream / saveDocument 의 인덱스 갱신 직전.
  */
  private fun File.safeLength(): Long? = try {
  if (exists() && isFile) length() else null
@@ -975,13 +990,7 @@ class LocalLibraryRepository(
  )
 
  _items.update { it + imported }
- try {
- indexStore.save(currentIndexFile())
- } catch (e: CancellationException) {
- throw e
- } catch (e: Exception) {
- Log.e(TAG, "Failed to persist library index after import", e)
- }
+ persistIndex(_items.value, "import")
  imported
  }
  Log.d(TAG, "Imported LibraryItem: id=$newId, sourceUri=$sourceUri")

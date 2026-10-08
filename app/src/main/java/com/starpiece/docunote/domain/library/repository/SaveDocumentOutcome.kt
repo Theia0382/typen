@@ -9,7 +9,7 @@ package com.starpiece.docunote.domain.library.repository
  */
 enum class SaveDocumentOutcome {
 
-    /** 본문 write 가 실제로 수행되어 디스크에 영속화됨. */
+    /** 본문 write 가 실제로 수행되어 디스크에 영속화되고, 항목 수정 시각 · 크기 반영까지 끝남. */
     SAVED,
 
     /**

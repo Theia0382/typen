@@ -165,7 +165,7 @@ class AutoSaveRealRepositoryCancellationTest : BaseTest() {
     fun loopSaveCancelledDuringWrite_recordsNoFailure() = runBlocking {
         val item = libraryRepository.createDocument(displayName = "before-cancel")
         val documentVersion = MutableStateFlow(0L)
-        val controller = controllerFor(item, documentVersion, EDITED_NAME)
+        val controller = controllerFor(item, documentVersion)
 
         hookArmed.set(true)
         val loop = controller.start(loopScope)
@@ -177,8 +177,8 @@ class AutoSaveRealRepositoryCancellationTest : BaseTest() {
         // 전제 — 취소가 저장 안(직렬화 직후)에서 요청됐고, 쓰기는 끝까지 돌아 본 파일을 교체했다.
         // 이 전제가 없으면 취소가 debounce 대기 등 저장 밖에 착지해도 마커가 없어 공허 통과한다.
         assertThat(hookedSerializeCalls.get()).isEqualTo(1)
-        assertThat(plainDocumentRepository.loadDocument(item.sourceUri).metadata?.displayName)
-            .isEqualTo(EDITED_NAME)
+        assertThat(plainDocumentRepository.loadDocument(item.sourceUri).metadata?.createdAt)
+            .isEqualTo(EDITED_MARKER)
 
         assertThat(saveFailureStore.get(item.id)).isNull()
         assertThat(recoveryFilesFor(item.id)).isEmpty()
@@ -190,7 +190,7 @@ class AutoSaveRealRepositoryCancellationTest : BaseTest() {
     fun saveWithoutCancellation_succeedsWithoutFailureRecord() = runBlocking {
         val item = libraryRepository.createDocument(displayName = "before-save")
         val documentVersion = MutableStateFlow(0L)
-        val controller = controllerFor(item, documentVersion, EDITED_NAME)
+        val controller = controllerFor(item, documentVersion)
 
         hookArmed.set(true)
         documentVersion.value = 1L
@@ -198,26 +198,30 @@ class AutoSaveRealRepositoryCancellationTest : BaseTest() {
         libraryRepository.awaitThumbnailIdle()
 
         assertThat(hookedSerializeCalls.get()).isEqualTo(1)
-        assertThat(plainDocumentRepository.loadDocument(item.sourceUri).metadata?.displayName)
-            .isEqualTo(EDITED_NAME)
+        assertThat(plainDocumentRepository.loadDocument(item.sourceUri).metadata?.createdAt)
+            .isEqualTo(EDITED_MARKER)
         assertThat(saveFailureStore.get(item.id)).isNull()
         assertThat(recoveryFilesFor(item.id)).isEmpty()
         assertThat(controller.savingState.value).isEqualTo(SavingState.Idle)
     }
 
+    /**
+     * 편집 문서를 돌려주는 자동 저장 컨트롤러 — 편집 문서의 메타데이터 생성 시각이 [EDITED_MARKER] 라, 본 파일에서
+     * 그 값을 읽으면 이 저장이 본 파일을 교체했다는 증거가 된다(표시명은 저장소가 항목 표시명으로 맞춰 쓰므로
+     * 표지가 되지 못한다).
+     */
     private fun controllerFor(
         item: LibraryItem,
         documentVersion: MutableStateFlow<Long>,
-        displayName: String,
     ): AutoSaveController {
         val base = Document.createEmpty()
         val edited = Document(
             id = base.id,
             pages = base.pages,
             metadata = DocumentMetadata(
-                displayName = displayName,
-                createdAt = Instant.now(),
-                modifiedAt = Instant.now(),
+                displayName = item.displayName,
+                createdAt = EDITED_MARKER,
+                modifiedAt = EDITED_MARKER,
             ),
         )
         return AutoSaveController(
@@ -235,7 +239,8 @@ class AutoSaveRealRepositoryCancellationTest : BaseTest() {
         File(baseDir, "recovery").listFiles()?.filter { it.name.startsWith(itemId) }.orEmpty()
 
     private companion object {
-        const val EDITED_NAME = "after-edit"
+        /** 편집 문서의 메타데이터 시각 표지 — 생성 시각(지금)과 겹치지 않는 고정값. */
+        val EDITED_MARKER: Instant = Instant.parse("2001-02-03T04:05:06Z")
 
         /** debounce(2 초) 뒤 저장 1회 + 여유 — 루프가 끝나지 않으면 이 시간에 실패한다. */
         const val LOOP_TIMEOUT_MS = 20_000L

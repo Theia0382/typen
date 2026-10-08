@@ -23,12 +23,14 @@ import kotlinx.serialization.Serializable
  * @property displayName 사용자 표시 이름
  * @property sourceUri .dnote 파일 절대 경로 (내부 baseDir 기준, 향후 SAF URI 수용 가능)
  * @property createdAt 생성 시각 (epochMillis, [System.currentTimeMillis] 기반)
- * @property modifiedAt 마지막 수정 시각 (epochMillis, createDocument/rename/importFromStream
- *   시 갱신 — saveDocument 경로는 보존한다. 참고: Library Spec §3.1)
+ * @property modifiedAt 항목 수정 시각 (epochMillis) — 편집 저장 성공(`SAVED`) · createDocument · importFromStream ·
+ *   rename 에서 갱신하고, 썸네일 재생성 완료 · 저장 실패 · 취소 · `TARGET_ABSENT` 에서는 바꾸지 않는다
+ *   (ADR-0150). 카드 수정일 표기와 "최근 수정 우선" 정렬의 키다.
  * @property fileSize `.dnote` 파일의 바이트 단위 크기.
  *   `null` = 미측정 (구 인덱스 schemaVersion 1 호환 — `default = null` 로 forward-compat 보장).
  *   Library UI 카드의 메타 영역 표시용. 음수일 수 없습니다 (`require(fileSize >= 0L)`).
- *   갱신 시점: createDocument / saveDocument / rename / importFromStream / 자가 복구 (orphan 흡수).
+ *   갱신 시점: createDocument / saveDocument / rename / importFromStream / 자가 복구 (orphan 흡수) — 본문을
+ *   쓴 연산이 그 자리에서 잰다(썸네일 완료는 재지 않는다).
  * @property thumbnailUpdatedAt 썸네일 (재)생성 완료 시각 (epochMillis).
  *   `null` = 썸네일 미생성 (구 인덱스 호환 — `default = null` 로 forward-compat 보장, schemaVersion
  *   불변). [modifiedAt] 과 분리된 축이다 — 썸네일 갱신은 문서 편집이 아니므로 [modifiedAt] 정렬
