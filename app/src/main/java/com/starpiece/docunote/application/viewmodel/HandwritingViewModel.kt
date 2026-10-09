@@ -140,6 +140,25 @@ class HandwritingViewModel(
     private val _eraserCursor = MutableStateFlow<EraserCursorState?>(null)
     val eraserCursor: StateFlow<EraserCursorState?> = _eraserCursor.asStateFlow()
 
+    private val _strokeReleases = MutableStateFlow(0L)
+    /**
+     * 획 **놓음** 횟수 — 진행 중 획이 확정([endLiveStroke] — 점이 모자라 폐기돼도 포함)되거나 취소([cancelLiveStroke])될 때마다
+     * 1 늘어난다. 진행 중 획이 없으면 늘지 않는다. 판정이 그리기가 아니라고 정해 거둔 획([withdrawLiveStroke])은 늘리지 않는다.
+     *
+     * Editor 화면이 이 값의 증가를 관찰해 IME 세션을 끈다(펜 스트로크 놓음). [liveStroke] 의 non-null → null 전이는 놓음과
+     * 거둠을 가르지 못하고, 한 프레임 안에 시작 · 확정된 획의 전이를 composition 이 보지 못할 수 있어 이 횟수를 따로 둔다.
+     */
+    val strokeReleases: StateFlow<Long> = _strokeReleases.asStateFlow()
+
+    private val _eraserReleases = MutableStateFlow(0L)
+    /**
+     * 지우개 커서 **소멸** 횟수 — 보이던 커서가 [clearEraserCursor] 로 사라질 때마다(손 뗌 · 취소 · owner band 이탈 프레임) 1
+     * 늘어난다. 커서가 없으면 늘지 않는다. 판정이 지우기가 아니라고 정해 거둔 커서([withdrawEraserCursor])는 늘리지 않는다.
+     *
+     * Editor 화면이 이 값의 증가를 관찰해 IME 세션을 끈다(지우개 커서 소멸).
+     */
+    val eraserReleases: StateFlow<Long> = _eraserReleases.asStateFlow()
+
     /**
      * Document 의 모든 [StrokeElement] 집계 (UI 렌더링 source).
      *
@@ -213,8 +232,9 @@ class HandwritingViewModel(
         val state = _liveStroke.value ?: return null
         val points = state.points
         if (points.size < MIN_VALID_POINT_COUNT) {
-            // 무효 stroke (탭 / 매우 짧은 stroke) — 폐기.
+            // 무효 stroke (탭 / 매우 짧은 stroke) — 폐기. 손을 뗀 획이므로 놓음으로 센다.
             _liveStroke.value = null
+            _strokeReleases.value += 1
             if (BuildConfig.DEBUG) {
                 Log.d(TAG, "endLiveStroke: discarded (point count=${points.size})")
             }
@@ -228,6 +248,7 @@ class HandwritingViewModel(
 
         // Reset live preview state.
         _liveStroke.value = null
+        _strokeReleases.value += 1
 
         if (BuildConfig.DEBUG) {
             Log.d(
@@ -240,12 +261,28 @@ class HandwritingViewModel(
     }
 
     /**
-     * 진행 중 stroke 취소 — UI 펜 입력 (touch cancel) 진입점.
+     * 진행 중 stroke 취소 — UI 펜 입력 (touch cancel) 진입점. 진행 중 획이 있었으면 [strokeReleases] 를 1 늘린다.
      */
     fun cancelLiveStroke() {
+        if (_liveStroke.value != null) {
+            _strokeReleases.value += 1
+        }
         _liveStroke.value = null
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "cancelLiveStroke")
+        }
+    }
+
+    /**
+     * 진행 중 stroke 거둠 — 손가락 펜 켬의 손가락 판정이 tap · long-press 로 나 그리던 점을 지울 때의 진입점.
+     *
+     * 문서에 아무것도 더하지 않고 [liveStroke] 만 비운다. 그리기가 아니었으므로 놓음이 아니다 — [strokeReleases] 를 늘리지
+     * 않아 IME 세션을 끄지 않는다(같은 gesture 의 tap · long-press 가 세션을 켠다).
+     */
+    fun withdrawLiveStroke() {
+        _liveStroke.value = null
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "withdrawLiveStroke")
         }
     }
 
@@ -274,12 +311,27 @@ class HandwritingViewModel(
      * 지워지는 대상이 있는 위치" 라는 커서의 시각=히트 정합 주장을 오히려 훼손하기 때문이다.
      */
     fun clearEraserCursor() {
-        // 상태 전이 시에만 로그 — 이미 null 인 상태에서의 중복 호출(이탈 프레임 연속·finally
-        //   defensive 호출 등)은 로그 소음이라 대입은 무조건 유지하되 로그만 전이 조건을 건다.
-        if (BuildConfig.DEBUG && _eraserCursor.value != null) {
-            Log.d(TAG, "clearEraserCursor")
+        // 상태 전이 시에만 로그 · 소멸 횟수 — 이미 null 인 상태에서의 중복 호출(이탈 프레임 연속·finally
+        //   defensive 호출 등)은 소멸이 아니다. 대입은 무조건 유지한다.
+        if (_eraserCursor.value != null) {
+            _eraserReleases.value += 1
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "clearEraserCursor")
+            }
         }
         _eraserCursor.value = null
+    }
+
+    /**
+     * ERASER 시각 커서 거둠 — 손가락 펜 켬의 손가락 지우개 판정이 tap · long-press 로 나 커서를 내릴 때의 진입점.
+     *
+     * 지우기가 아니었으므로 소멸이 아니다 — [eraserReleases] 를 늘리지 않아 IME 세션을 끄지 않는다.
+     */
+    fun withdrawEraserCursor() {
+        _eraserCursor.value = null
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "withdrawEraserCursor")
+        }
     }
 
     /**

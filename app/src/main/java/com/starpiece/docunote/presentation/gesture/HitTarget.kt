@@ -13,7 +13,7 @@ import com.starpiece.docunote.domain.layout.model.HandlePosition
  *
  * [Element.grabbedHandle] 이 null 이 아닌 값은 **선택된 element 의 핸들 grab** 일 때만 가능하다.
  * 핸들 판정은 현재 선택된 element 가 있을 때만 핸들을 반환하므로, 미선택 element 위 down 은
- * 항상 [Element.grabbedHandle] = null (body grab) 이다.
+ * 항상 [Element.grabbedHandle] = null (body grab) 이다. 선택 여부는 [Element.selected] 가 싣는다.
  */
 sealed interface HitTarget {
 
@@ -24,12 +24,21 @@ sealed interface HitTarget {
      * @property grabbedHandle null = body grab, non-null = (선택된 element 의) handle grab
      * @property grabBase down 시점 page-local 좌표 (PageId + PointEMU — pageId 와 point 는 같은
      *   좌표계 쌍이다: 선택 element 재-grab(핸들·본체 공통)은 owner 쌍, first-select 는 band 쌍)
+     * @property selected hit 된 element 가 이미 선택돼 있었는지 — 선택된 element 의 핸들 · 본체면 `true`, 미선택 element 의
+     *   첫 선택이면 `false`. 기본값은 핸들 여부다(핸들은 선택된 element 에만 있다). 손가락 펜 켬의 손가락이 판정 없이
+     *   엔진 경로로 가는지([FingerPenTouch.routesToEngine])를 가른다 — 엔진의 의도 판정은 이 값을 읽지 않는다.
+     * @throws IllegalArgumentException 핸들 grab 인데 [selected] 가 `false` 일 때
      */
     data class Element(
         val elementId: ElementId,
         val grabbedHandle: HandlePosition?,
-        val grabBase: GrabBase
-    ) : HitTarget
+        val grabBase: GrabBase,
+        val selected: Boolean = grabbedHandle != null
+    ) : HitTarget {
+        init {
+            require(grabbedHandle == null || selected) { "핸들 grab 은 선택된 element 에만 있다" }
+        }
+    }
 
     /** 텍스트 영역(cursor 배치 가능) 위 hit. */
     data object Text : HitTarget

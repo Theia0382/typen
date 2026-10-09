@@ -1503,7 +1503,7 @@ private fun resolveSelfHandle(
  *   인자 위치에서만 `documentProvider()` 로 역참조하고 지역 고정하지 않는다.
  * @param downPosition down content-pixel 좌표.
  * @param inputCoordinateResolver owner-page-local unclamped 좌표 사상.
- * @return self-hit [HitTarget.Element], 미발화 시 null.
+ * @return self-hit [HitTarget.Element] (`selected = true` — 이미 선택된 element 의 본체), 미발화 시 null.
  */
 private fun resolveSelfBody(
     controller: ElementTransformController<*>,
@@ -1527,7 +1527,7 @@ private fun resolveSelfBody(
         dpi = dpi
     ) ?: return null
     if (!controller.containsBody(base.point)) return null
-    return HitTarget.Element(selectedId, null, base)
+    return HitTarget.Element(selectedId, null, base, selected = true)
 }
 
 /**

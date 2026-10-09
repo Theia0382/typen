@@ -129,8 +129,9 @@ class DefaultGestureEngine : GestureEngine {
      * 2. 지우개 입력(Eraser — 지우개 끝 · 측면 버튼을 누른 스타일러스) → [GestureState.Handwriting]
      *    (`StrokeStart`) — 입력 모드보다 먼저(도형 도구가 무장돼 있어도 지운다).
      * 3. [InputMode.ShapeDrawing] 모드 & `shapeAvailable` → [GestureState.ShapeDrawing] (`ShapeDrawStart`).
-     * 4. 손글씨(Stylus / 손가락-펜) → [GestureState.Handwriting] (`StrokeStart`).
-     * 5. Touch & !손가락-펜 → [GestureState.SingleTouch] (의도 미확정 대기, 액션 없음).
+     * 4. 손글씨(Stylus / 손가락-펜 — 손가락-펜 손가락은 hit 가 직행 대상이 아닐 때) → [GestureState.Handwriting] (`StrokeStart`).
+     * 5. Touch & (!손가락-펜, 또는 손가락-펜이고 hit 가 직행 대상 — 텍스트 선택 핸들 · 선택된 element,
+     *    [FingerPenTouch.routesToEngine]) → [GestureState.SingleTouch] (의도 미확정 대기, 액션 없음).
      * 6. 그 외(Mouse / Unknown) → [GestureState.Idle] (`None`, 어댑터 skip).
      *
      * 1 은 pre-gate 가 아니라 어댑터가 baking 한 컨텍스트다. 어댑터는 도형 pre-gate 를 이 컨텍스트보다 먼저
@@ -162,7 +163,7 @@ class DefaultGestureEngine : GestureEngine {
                     listOf(GestureAction.ShapeDrawStart(event.pos))
                 )
 
-            isHandwriting(event.pointerKind, ctx.fingerAsPenEnabled) ->
+            isHandwriting(event.pointerKind, ctx.fingerAsPenEnabled, ctx.hitTarget) ->
                 GestureTransition(
                     GestureState.Handwriting(event.pos, event.pointerKind),
                     listOf(GestureAction.StrokeStart(event.pos, event.pressure))
@@ -178,11 +179,13 @@ class DefaultGestureEngine : GestureEngine {
     }
 
     /**
-     * 손글씨 분기 여부 — Stylus, 또는 Touch & 손가락-펜 설정 활성. 지우개 입력(Eraser)은 이보다 앞 갈래가 받는다.
+     * 손글씨 분기 여부 — Stylus, 또는 Touch & 손가락-펜 설정 활성 & hit 가 직행 대상이 아님. 손가락-펜 손가락이 텍스트 선택
+     * 핸들 · 선택된 element 위에 내려오면 어댑터가 판정 없이 엔진 경로로 보내므로([FingerPenTouch.routesToEngine]) 이 down 은
+     * 손글씨가 아니라 의도 미확정 대기다. 지우개 입력(Eraser)은 이보다 앞 갈래가 받는다.
      */
-    private fun isHandwriting(kind: PointerKind, fingerAsPenEnabled: Boolean): Boolean =
+    private fun isHandwriting(kind: PointerKind, fingerAsPenEnabled: Boolean, hit: HitTarget): Boolean =
         kind == PointerKind.Stylus ||
-            (kind == PointerKind.Touch && fingerAsPenEnabled)
+            (kind == PointerKind.Touch && fingerAsPenEnabled && !FingerPenTouch.routesToEngine(hit))
 
     // ── SingleTouch ──────────────────────────────────────────────────────────────
 
