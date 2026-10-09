@@ -62,16 +62,16 @@ import org.robolectric.annotation.Config
  *   반환값) 쌍을 캡처한다.
  * - **실 pointer pump**: 실 [HandwritingViewModel] + 실 `EditorInputLayer`(EditorCanvas 내부 배선)
  *   를 캐럿(첫 page)과 다른 band(두 번째 page)에 down→move 주입으로 구동한다 —
- *   [ElementCreationAttributionTest] 가 이미 pre-fix 코드로 "owner = 그린 밴드" 계약을 동일
- *   방식으로 표현함을 Planning 이 실측 확인했다.
+ *   [ElementCreationAttributionTest] 가 같은 방식(실 pointer pump 주입)으로 "owner = 그린 밴드" 계약을 관측한다.
  * - **code-produced 단언만**: 캡처된 call 중 두 번째 page(그린 band) 로의 호출 존재 + 첫 page(캐럿)
  *   로의 호출 부재를 단언한다 — fixture 상수 간 비교(항진)는 쓰지 않는다.
  *
  * # 터치 좌표 산출 (테스트 setup 전용 — SUT 오라클과 무관)
  *
- * EditorCanvas 는 LaunchedEffect(Unit) 에서 `viewportCalculator.computeInitialTransform(document,
- * viewportSize, dpi)` 로 초기 [com.starpiece.docunote.domain.layout.TransformState] 를 산출한다
- * (`EditorCanvas.kt` :506-510). 본 테스트는 **동일 [ViewportManagerImpl] 인스턴스**로 동일 인자를
+ * EditorCanvas 는 center 트리거 effect(`LaunchedEffect(Unit)` 의 `snapshotFlow` 수집)에서
+ * `viewportCalculator.computeInitialTransform(document, viewportSize, dpi, anchor)` 로 초기
+ * [com.starpiece.docunote.domain.layout.TransformState] 를 산출한다(복원 앵커가 없으면 `anchor` 는
+ * `null`). 본 테스트는 **동일 [ViewportManagerImpl] 인스턴스**로 동일 인자를
  * 미리 호출해 그 결과를 재현하고, [com.starpiece.docunote.domain.layout.TransformState.contentToScreen]
  * (production forward 함수, pivot = [ViewportPivot.center] — EditorCanvas 의
  * `transformOriginScreenXProvider`/`YProvider` 와 동일 SSoT)으로 "두 번째 page 밴드 안 content 점"을
@@ -82,7 +82,7 @@ import org.robolectric.annotation.Config
  * # pre-fix RED
  *
  * pre-fix [presentation.compose.screens.layers.InkPreviewLayer] 는 `pageViewports.firstOrNull
- * { it.page.id == targetPageId }` (targetPageId = 당시 Cursor 가 보유하던 pageId 필드) 로
+ * { it.page.id == targetPageId }` (targetPageId = 캐럿이 놓인 page 의 id) 로
  * owner 를 결정하며
  * [InputCoordinateResolver.pageOriginContentPx] 를 전혀 호출하지 않는다. shape/imageViewModel 을
  * null 로 두면 EditorCanvas 의 다른 `pageOriginContentPx` 호출 경로(선택 도형/이미지 owner 항)도
@@ -121,7 +121,7 @@ class InkPreviewLayerOwnerPageTopWiringTest : BaseTest() {
         val delegate = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val recording = RecordingInputCoordinateResolver(delegate)
 
-        // P1 밴드(P0 높이를 넘어선 content 지점)를 실제 주입 screen 점으로 정변환 — production
+        // 두 번째 page 밴드(첫 page 높이를 넘어선 content 지점)를 실제 주입 screen 점으로 정변환 — production
         //   forward 함수 재사용(테스트 setup, 오라클 아님. KDoc 참조).
         val viewportSize = IntSize(viewportWidthPx, viewportHeightPx)
         val transformState = delegate.computeInitialTransform(document, viewportSize, dpi)
@@ -318,7 +318,7 @@ class InkPreviewLayerOwnerPageTopWiringTest : BaseTest() {
         composeTestRule.onNodeWithTag(tag).assertDoesNotExist()
     }
 
-    // ==================== resolveOwnerPageClipPx (Y2, ADR-0127 P9) ====================
+    // ==================== resolveOwnerPageClipPx (Y2, ADR-0127) ====================
 
     /**
      * [resolveOwnerPageClipPx] 가 **owner 의** page 사각형을 고르는지(혼합 용지 — band 가 아닌
@@ -354,7 +354,7 @@ class InkPreviewLayerOwnerPageTopWiringTest : BaseTest() {
         assertThat(clip.bottom).isWithin(0.001f).of(841.8898f)
     }
 
-    /** owner page 가 [document] 에 없으면 `null` — 호출자([InkPreviewLayer])의 skip 계약(P3). */
+    /** owner page 가 [document] 에 없으면 `null` — 호출자([InkPreviewLayer])는 그 프레임 그리기를 건너뛴다. */
     @Test
     fun resolveOwnerPageClipPx_forUnknownPageId_returnsNull() {
         val document = mixedA4A5Doc()

@@ -50,36 +50,37 @@ import org.robolectric.annotation.Config
  *
  * # 규칙 요지
  *
- * - **손글씨**(D4=A) — drag 가 owner band(첫 hit page)를 벗어나도 매 프레임
+ * - **손글씨** — drag 가 owner band(첫 hit page)를 벗어나도 매 프레임
  *   `contentPixelToOwnerPageLocalEMU(owner = firstHit.pageId)` 로 무clamp 연장한다. page 밖
  *   (음수 포함) 좌표가 그대로 누적되며, 표시(렌더 clip)만 owner page 사각형으로 잘린다 — 이 클래스는
  *   좌표 누적만 본다.
- * - **도형**(D5=A) — 같은 사상 뒤 owner page 사각형으로 축별 clamp 한다(이탈한 축만 경계에 고정,
- *   다른 축은 포인터를 그대로 따른다). in-band 프레임은 기존 band-local clamp 와 값 동치다.
- * - **지우개**(P8) — 앞선 결정(ADR-0121) 그대로다: owner band 이탈 프레임은 지우기·커서 갱신을
- *   건너뛰고 커서만 숨긴다. 대상 page 는 첫 hit band 로 고정. 이 leg(X3)는 값 오라클을 바꾸지 않는다.
- * - **시작 게이트**(D7=A) — 그리기·지우기의 시작은 페이지 사각형 안 down 에서만 일어난다. first hit
+ * - **도형** — 같은 사상 뒤 owner page 사각형으로 축별 clamp 한다(이탈한 축만 경계에 고정,
+ *   다른 축은 포인터를 그대로 따른다). in-band 프레임은 band-local clamp 와 값이 같다.
+ * - **지우개** — ADR-0121 그대로다: owner band 이탈 프레임은 지우기·커서 갱신을
+ *   건너뛰고 커서만 숨긴다. 대상 page 는 첫 hit band 로 고정(X3).
+ * - **시작 게이트** — 그리기·지우기의 시작은 페이지 사각형 안 down 에서만 일어난다. first hit
  *   직후 그 지점이 페이지 사각형 밖이면(`isTapOutsidePageRect`) 아무 것도 시작하지 않고
- *   [EditorInputLayer]의 `onTapOutsidePage` 를 호출한 뒤 종료한다(여백 tap ① 과 같은 처분).
+ *   [EditorInputLayer]의 `onTapOutsidePage` 를 호출한 뒤 종료한다(editor Spec §24.5 여백 tap ① 과 같은 처분).
  * - **문서 위 · 아래 밖**(G16-6 · 7 · 8) — owner 기준 사상은 첫 page 위 · 마지막 page 아래에서도 좌표를
  *   내므로 손글씨는 그 점을 누적하고 도형은 같은 축별 clamp 를 받는다(아래 → 아랫변, 위 → 윗변).
  *   지우개는 band 판정(page-local 역변환)을 쓰므로 문서 밖 프레임은 지우기 · 커서 갱신을 건너뛰고
- *   커서를 숨기지 않는다. 아래 leg 는 노드 안의 문서 아래 띠를, 위 leg 는 표시를 200 px 내린 transform
+ *   커서를 숨기지 않는다. 손가락 지우개는 시작 창 동안 지우기를 미뤘다가 창이 닫히는 첫 프레임(그 프레임이 문서 밖 ·
+ *   band 밖이어도)에 재생한다. 아래 leg 는 노드 안의 문서 아래 띠를, 위 leg 는 표시를 200 px 내린 transform
  *   으로 만든 노드 안의 문서 위 띠를 쓴다.
  *
  * # 주입 경로
  *
  * 실 [EditorInputLayer] 를 600×1200 px 노드에 호스팅하고 실 [ViewportManagerImpl] 을 resolver 로
  * 결합한다. dpi=72 에서 1 px = 12,700 EMU 정확이므로 각 leg 의 기대 좌표는 전부 이 테스트가 배치한
- * 독립 리터럴이다(순변환 재유도 아님 — Planning §2.5 원장 리터럴을 그대로 쓴다). A5 page 는
+ * 독립 리터럴이다(순변환 재유도 아님). A5 page 는
  * `W_A5 = 5,328,000` · `H_A5 = 7,560,000` EMU.
  *
  * # oracle
  *
- * 캡처된 좌표 sequence 와 시작/종료/취소 호출 횟수로 판별한다. X1·X2·X5·X6a~c·X7·X8 은 수정 전
- * 코드 `5a1ab2b7`(band 이탈 skip + 시작 게이트 부재)에서 pre-fix RED 를 낸다 — 그 코드에 이 테스트를
- * 얹어 `--tests DrawPathBandExitGuardTest` 로 실행한 출력으로 확인한다. X3(지우개)·X4(도형 in-band 수평)는
- * pre-fix 에도 GREEN 인 비회귀 leg 다(오라클 자체를 바꾸지 않는다 — false RED 주장 금지).
+ * 캡처된 좌표 sequence 와 시작/종료/취소 호출 횟수로 판별한다. X1·X2·X5·X6a~c·X7·X8 은 그리기 drag 를
+ * owner 기준 연속 사상 대신 band 에 구속(이탈 프레임 skip · band-local clamp)하거나 시작 게이트가 없는
+ * 구현에서 실패하는 판별 leg 다. X3(지우개)·X4(도형 in-band 수평)는 그런 구현에서도 통과하는 비회귀
+ * leg 다 — 지우개의 band 이탈 skip 과 in-band 축별 clamp 가 함께 지켜지는지를 본다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, qualifiers = "w1000dp-h1600dp")
@@ -221,7 +222,7 @@ class DrawPathBandExitGuardTest : BaseTest() {
     }
 
     // ============================================================
-    // X3 — 지우개: 이탈 프레임 skip 비회귀(ADR-0121 3항 유지, P8).
+    // X3 — 지우개: 이탈 프레임 skip 비회귀(ADR-0121 3항 유지).
     // ============================================================
 
     @Test
@@ -274,7 +275,7 @@ class DrawPathBandExitGuardTest : BaseTest() {
     // ============================================================
 
     @Test
-    fun `X4 shape drag in-band horizontal clamp is unchanged`() {
+    fun `X4 shape drag clamps x to the owner rect right edge within the band`() {
         val document = twoA5PageDoc()
 
         val shapeVm = mockk<ShapeViewModel>(relaxed = true)
@@ -301,7 +302,7 @@ class DrawPathBandExitGuardTest : BaseTest() {
     }
 
     // ============================================================
-    // X5 — 손글씨 수평: page-out 무clamp 연장(C5).
+    // X5 — 손글씨 수평: page-out 무clamp 연장.
     // ============================================================
 
     @Test
@@ -334,7 +335,7 @@ class DrawPathBandExitGuardTest : BaseTest() {
     }
 
     // ============================================================
-    // X6a/b/c — 시작 게이트: 페이지 사각형 밖 down 은 아무 것도 시작하지 않는다(D7=A·P14).
+    // X6a/b/c — 시작 게이트: 페이지 사각형 밖 down 은 아무 것도 시작하지 않는다.
     // ============================================================
 
     @Test
@@ -363,7 +364,7 @@ class DrawPathBandExitGuardTest : BaseTest() {
         verify(exactly = 0) { hwVm.continueLiveStroke(any()) }
         verify(exactly = 0) { hwVm.endLiveStroke(any(), any(), any()) }
         assertThat(outsideCount).isEqualTo(1)
-        // 손글씨 pre-gate 의 collapseSelectionIfActive(:345) 는 게이트와 무관하게 먼저 발화한다.
+        // 손글씨 pre-gate 의 collapseSelectionIfActive 는 게이트와 무관하게 먼저 발화한다.
         verify(exactly = 1) { editorVm.collapseSelectionIfActive() }
     }
 
@@ -394,7 +395,7 @@ class DrawPathBandExitGuardTest : BaseTest() {
         verify(exactly = 0) { shapeVm.updateDrawing(any()) }
         verify(exactly = 0) { shapeVm.commitShape() }
         assertThat(outsideCount).isEqualTo(1)
-        // ShapeDrawing pre-gate(:317)는 손글씨 pre-gate 앞이라 collapseSelectionIfActive 를 부르지 않는다.
+        // ShapeDrawing pre-gate 는 손글씨 pre-gate 앞이라 collapseSelectionIfActive 를 부르지 않는다.
         verify(exactly = 0) { editorVm.collapseSelectionIfActive() }
     }
 
@@ -425,7 +426,7 @@ class DrawPathBandExitGuardTest : BaseTest() {
         // 게이트가 ERASER 분기(try/finally) 진입 앞이라 finally 의 clearEraserCursor 도 도달하지 않는다.
         verify(exactly = 0) { hwVm.clearEraserCursor() }
         assertThat(outsideCount).isEqualTo(1)
-        // 지우개도 handwriting pre-gate(:345) 를 거치므로 collapseSelectionIfActive 는 1회 발화한다.
+        // 지우개도 handwriting pre-gate 를 거치므로 collapseSelectionIfActive 는 1회 발화한다.
         verify(exactly = 1) { editorVm.collapseSelectionIfActive() }
     }
 
@@ -569,8 +570,9 @@ class DrawPathBandExitGuardTest : BaseTest() {
     }
 
     /**
-     * G16-8 지우개(봉인) — 마지막 페이지에서 시작한 지우개가 문서 아래 띠로 나간 프레임에서는 지우기 · 커서
-     * 갱신을 하지 않고 커서도 숨기지 않는다(band 판정 무변경). 지우기는 시작 · 재진입 두 번뿐이다.
+     * G16-8 지우개(봉인) — 마지막 페이지에서 시작한 지우개가 문서 아래 띠로 나간 프레임에서는 그 점을 지우지 않고 커서
+     * 갱신도 숨김도 하지 않는다(band 판정 무변경). 지우기는 시작 점 · 재진입 점 두 번뿐이다 — 손가락 지우개는 시작 점을
+     * 시작 창 동안 미뤘다가 창이 닫히는 문서 밖 프레임에서 재생한다.
      */
     @Test
     fun `G16-8 eraser drag below the last page skips erasing and keeps the cursor`() {
@@ -601,10 +603,50 @@ class DrawPathBandExitGuardTest : BaseTest() {
         }
 
         verify(exactly = 2) { hwVm.eraseStrokeElementsAt(ownerPage, any(), any(), any()) }
-        // 시작(down) · 재진입 두 번만 지우고 커서를 갱신한다 — 그 사이(문서 밖 프레임)에 커서를 숨기지 않는다.
-        //   숨김은 up 뒤에만 온다.
+        // 시작 점(800 px — page1 윗변 7,560,000 EMU 기준 2,600,000) · 재진입 점(1000 px — 5,140,000) 두 점만 지운다.
+        verify(exactly = 1) { hwVm.eraseStrokeElementsAt(ownerPage, any(), match { it in 2_599_999L..2_600_001L }, any()) }
+        verify(exactly = 1) { hwVm.eraseStrokeElementsAt(ownerPage, any(), match { it in 5_139_999L..5_140_001L }, any()) }
+        // 첫 프레임은 커서만(시작 창 동안 지우기 미룸) → 문서 밖 프레임에서 창이 닫혀 시작 점 재생 → 재진입 지우기 · 커서.
+        //   그 사이(문서 밖 프레임)에 커서를 숨기지 않는다 — 숨김은 up 뒤에만 온다.
         assertThat(events.takeWhile { it != "clear" })
-            .containsExactly("erase", "cursor", "erase", "cursor").inOrder()
+            .containsExactly("cursor", "erase", "erase", "cursor").inOrder()
+    }
+
+    /**
+     * 지우개 — 손가락 지우개의 시작 창이 owner band 밖 프레임에서 닫혀도 그 프레임에 미룬 지우기를 재생한다(다음
+     * band 안 프레임 · 손 뗌까지 미루지 않는다).
+     */
+    @Test
+    fun `finger eraser replays deferred erasing on the band-exit frame that closes the start window`() {
+        val document = twoA5PageDoc()
+        val ownerPage = document.pages[0].id
+
+        val hwVm = mockk<HandwritingViewModel>(relaxed = true)
+        val editorVm = mockk<EditorViewModel>(relaxed = true)
+
+        val events = mutableListOf<String>()
+        every { hwVm.eraseStrokeElementsAt(any(), any(), any(), any()) } answers { events += "erase"; Unit }
+        every { hwVm.updateEraserCursor(any(), any(), any()) } answers { events += "cursor"; Unit }
+        every { hwVm.clearEraserCursor() } answers { events += "clear"; Unit }
+
+        hostAndDrag(
+            document = document,
+            inputMode = InputMode.ShapeDrawing,
+            penConfig = PenConfig(penType = PenType.ERASER),
+            shapeViewModel = null,
+            handwritingViewModel = hwVm,
+            editorViewModel = editorVm
+        ) {
+            down(Offset(downX, downY))
+            moveTo(Offset(downX, exitY))
+            up()
+        }
+
+        // 시작 점(300 px — page0 3,810,000 EMU) 하나만 지운다. page1 band 의 점은 지우지 않는다.
+        verify(exactly = 1) { hwVm.eraseStrokeElementsAt(any(), any(), any(), any()) }
+        verify(exactly = 1) { hwVm.eraseStrokeElementsAt(ownerPage, any(), 3_810_000L, any()) }
+        // 첫 프레임 커서 → band 밖 프레임에서 창이 닫혀 재생 → 같은 프레임의 band 이탈 숨김.
+        assertThat(events.takeWhile { it != "clear" }).containsExactly("cursor", "erase").inOrder()
     }
 
     // ============================================================
@@ -704,7 +746,7 @@ class DrawPathBandExitGuardTest : BaseTest() {
         transformState: TransformState = TransformState.IDENTITY,
         touch: TouchInjectionScope.() -> Unit
     ) {
-        // P111 — EditorInputLayer 손글씨 pre-gate 가 이 레이어에 첫 VM selection read 를
+        // EditorInputLayer 손글씨 pre-gate 가 이 레이어에 첫 VM selection read 를
         //   만든다. relaxed mock 은 StateFlow<Selection> 반환을 스스로 유도하지 못하므로 여기서
         //   명시 스텁한다.
         val firstParagraphId = (document.pages[0] as PermanentPage).flow.paragraphs.first().id
@@ -723,6 +765,7 @@ class DrawPathBandExitGuardTest : BaseTest() {
                     inputMode = inputMode,
                     fingerAsPenEnabled = true,
                     penConfig = penConfig,
+                    eraserTipConfig = PenConfig(penType = PenType.ERASER),
                     handwritingViewModel = handwritingViewModel,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = viewportManager,

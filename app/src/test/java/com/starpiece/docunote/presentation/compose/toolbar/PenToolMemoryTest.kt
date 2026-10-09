@@ -315,4 +315,33 @@ class PenToolMemoryTest : BaseTest() {
         assertEquals(10f, restored?.highlighterWidth)
         assertEquals(15f, restored?.eraserWidth)
     }
+
+    // ── 지우개 끝 설정 ───────────────────────────────────────────────────────────
+
+    @Test
+    fun `지우개 끝 설정 - 지금 도구가 지우개면 그 설정 그대로`() {
+        val current = PenConfig(penType = PenType.ERASER, baseWidth = 12f, eraserPressureEnabled = true)
+
+        assertEquals(current, eraserTipConfig(current, PenToolMemory.default().copy(eraserWidth = 30f)))
+    }
+
+    @Test
+    fun `지우개 끝 설정 - 펜을 고른 동안은 기억한 지우개 크기와 필압 반영 스위치를 쓴다`() {
+        val current = PenConfig(penType = PenType.PEN, baseWidth = 2f, eraserPressureEnabled = true)
+
+        val tip = eraserTipConfig(current, PenToolMemory.default().copy(eraserWidth = 10f))
+
+        assertEquals(PenType.ERASER, tip.penType)
+        assertEquals(10f, tip.baseWidth)
+        assertEquals(true, tip.eraserPressureEnabled)
+    }
+
+    @Test
+    fun `지우개 끝 설정 - 지우개를 한 번도 조절하지 않았으면 지우개 기본 크기 15`() {
+        val tip = eraserTipConfig(PenConfig(penType = PenType.HIGHLIGHTER, baseWidth = 10f), PenToolMemory.default())
+
+        assertEquals(PenType.ERASER, tip.penType)
+        assertEquals(15f, tip.baseWidth)
+        assertEquals(false, tip.eraserPressureEnabled)
+    }
 }

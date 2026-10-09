@@ -54,7 +54,6 @@ import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
 import com.starpiece.docunote.application.viewmodel.ImageViewModel
-import com.starpiece.docunote.application.viewmodel.ShapeDrawingMode
 import com.starpiece.docunote.application.viewmodel.ShapeViewModel
 import com.starpiece.docunote.application.viewmodel.element.ElementControllerSet
 import com.starpiece.docunote.application.viewmodel.text.TextContextMenuRequest
@@ -113,6 +112,7 @@ import com.starpiece.docunote.presentation.compose.screens.resolveRenderedTextCo
 import com.starpiece.docunote.presentation.compose.screens.resolveTextContextMenuActions
 import com.starpiece.docunote.presentation.compose.toolbar.DocumentColorSnapshot
 import com.starpiece.docunote.presentation.compose.toolbar.PenToolMemory
+import com.starpiece.docunote.presentation.compose.toolbar.eraserTipConfig
 import com.starpiece.docunote.presentation.compose.toolbar.ToolbarPanel
 import com.starpiece.docunote.presentation.compose.toolbar.detectMarginPreset
 import com.starpiece.docunote.presentation.compose.toolbar.resolvePenConfigChange
@@ -122,6 +122,7 @@ import com.starpiece.docunote.presentation.compose.util.IME_PRECEDING_TEXT_WINDO
 import com.starpiece.docunote.presentation.compose.util.applyToolbarTextFormat
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.input.ModeSelectionGuard
+import com.starpiece.docunote.presentation.input.ShapeToolRelease
 import kotlinx.coroutines.flow.distinctUntilChanged
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -527,8 +528,8 @@ fun EditorScreen(
     val document by editorViewModel.document.collectAsState()
 
     // LAYOUT 탭 대상 페이지 설정 — 선택 시작점(선택이 없으면 커서) 소유 PermanentPage
-    //   (Ephemeral 소유 시 부모) 의 (ownerPageId, PageSettings) 원자 쌍. EditorViewModel.currentPageSettings 가 SSoT 다
-    //   (§2.2). seed 블록·표시·dispatch 결선이 모두 이 값을 원천으로 삼는다.
+    //   (Ephemeral 소유 시 부모) 의 (ownerPageId, PageSettings) 원자 쌍. EditorViewModel.currentPageSettings 가 SSoT 다.
+    //   seed 블록·표시·dispatch 결선이 모두 이 값을 원천으로 삼는다.
     //   currentPageId(뷰포트 중앙 페이지 채널, 아래 var currentPageId 선언)는 이 LAYOUT
     //   결선과 무관한 별개 개념이다 — 혼용 금지.
     val currentPageSettingsState by editorViewModel.currentPageSettings.collectAsState()
@@ -631,7 +632,7 @@ fun EditorScreen(
 
     // 1-based 평탄 인덱스 ↔ PageId 사상 — 코드베이스 유일 위치(프로덕션 호출자 1곳). EphemeralPage
     //   포함 평탄 인덱스는 문서 성장으로 재배열될 수 있으나, 채널 어휘 자체는 PageId 로 고정돼
-    //   있어(§2.4.1) 이 사상은 패널 표시(1-based 번호)를 위한 최종 변환 지점일 뿐이다.
+    //   있어 이 사상은 패널 표시(1-based 번호)를 위한 최종 변환 지점일 뿐이다.
     //
     //   판정·보유 갱신은 CurrentPageIndexMapping.kt 로 추출돼 있다(renderer Spec §16.5):
     //   - currentPageId 미상향(최초 진입) → 1 (정당 초기값)
@@ -642,7 +643,7 @@ fun EditorScreen(
     //
     //   캐시 인스턴스는 remember(document.id) 로 컴포지션과 동기 리셋된다 — 문서 전환 첫 컴포지션에서
     //   구 currentPageId 가 새 문서에 미발견이어도 lastValidIndex 가 아직 0(미보유)이라 "미상향 → 1"
-    //   정당 초기값으로 떨어진다(§2.3.2 ⓑ). 위 LaunchedEffect(document.id) 의 currentPageId = null
+    //   정당 초기값으로 떨어진다. 위 LaunchedEffect(document.id) 의 currentPageId = null
     //   리셋은 채널 위생으로 별도 유지한다.
     //
     //   navigatePage 의 기준점 폴백(아래)도 이 값을 그대로 쓰므로, 소실 직후 키보드 페이지
@@ -659,7 +660,7 @@ fun EditorScreen(
     //   pending-aware 기준 인덱스 — in-flight [pageJumpRequest] 가 있으면 그 대상에서 다음을
     //   산출한다. currentPageIndex 는 [EditorCanvas 파생 → 상향 통지 → 이 state 재구성] 왕복 후에야
     //   갱신되므로, 왕복 전 도착한 두 번째 키 이벤트가 같은 대상을 재계산해 페이지 전진이 조용히
-    //   정지하는 경로(§2.4.1 "동일값 재설정 = no-op")가 열린다(bare PageUp/PageDown 은 연속 전진이
+    //   정지하는 경로(같은 값을 다시 설정하면 아무 일도 일어나지 않는다)가 열린다(bare PageUp/PageDown 은 연속 전진이
     //   의도라 isRepeat 게이트를 두지 않는다). in-flight PageId 를 기준 삼으면 왕복 지연과
     //   무관하게 대상이 순차 전진한다.
     //
@@ -777,36 +778,29 @@ fun EditorScreen(
     val panelShapeType = resolvePanelShapeType(selectedShapeElement, selectedShapeType)
 
     // ============================================================================
-    // 도형 그리기 1회 종료 시 자동 모드 해제.
+    // 도형 그리기 1회 완결 시 자동 모드 해제.
     //
-    // [ShapeViewModel.drawingMode] 는 그리기 라이프사이클 SSoT 다. 그리기 제스처 1회가 끝나면
-    // (유효 도형 commit 성공 또는 too-small 폐기) 항상 DRAWING → IDLE 로 전이한다. 이 전이를
-    // 관찰해 InputMode SSoT 를 [InputMode.TextInput] 으로 되돌려, 사용자가 도형 하나를 그린 뒤
-    // 곧바로 텍스트 편집/도형 선택으로 복귀할 수 있게 한다.
-    //
-    // ## 전이 가드 (직전값 DRAWING && 현재값 IDLE)
-    // drawingMode 는 시작 시 IDLE 이므로 "현재값 == IDLE" 단순 판정은 그리기 시작 전부터 매 프레임
-    // 발화한다. 직전값을 [remember] 로 기억해 *전이* 만 트리거 — IDLE 고정 상태의 재발화를 차단한다.
-    // commit 성공·too-small 폐기 모두 DRAWING → IDLE 이므로 본 전이가 두 종료 경로를 균일 포괄한다.
+    // 도형 도구는 도형 하나를 그리면 풀려 텍스트 입력으로 돌아간다 — 사용자가 도형 하나를 그린 뒤 곧바로
+    // 텍스트 편집/도형 선택으로 복귀할 수 있게 한다. 풀리는 계기는 그리기 완결(유효 도형 확정 · 너무 작음 폐기 ·
+    // 확정 실패 복귀)뿐이고, 취소(두 번째 손가락으로 viewport 조작에 양보 · 시스템 터치 취소 · 입력 코루틴 취소)는
+    // 무장을 소비하지 않는다. [ShapeViewModel.completedDrawings] 가 완결에서만 늘므로 그 증가를 관찰한다 — 판정은
+    // [ShapeToolRelease.shouldRelease] (직전 관찰값 대비 증가 ∧ 도형 도구 무장 중).
     //
     // ## 모드 가드 (inputMode is ShapeDrawing)
-    // 전이 시점에 사용자가 이미 다른 모드로 빠져나갔다면(경쟁) InputMode 를 덮어쓰지 않는다.
+    // 완결 시점에 사용자가 이미 다른 모드로 빠져나갔다면(경쟁) InputMode 를 덮어쓰지 않는다.
     //
     // ## ModeSelectionGuard 와의 책임 분리
     // 해제 후 inputMode = TextInput 이 되면 위쪽 LaunchedEffect(inputMode) 의
     // ModeSelectionGuard.shouldDeselectOnEnter(TextInput) 는 false → 방금 그린 도형 선택이 보존된다.
     // 본 effect 는 종료 트리거, 가드는 진입 모드 판정으로 책임이 분리되어 충돌하지 않는다.
     // ============================================================================
-    val drawingMode by shapeViewModel.drawingMode.collectAsState()
-    val prevDrawingMode = remember { mutableStateOf(drawingMode) }
-    LaunchedEffect(drawingMode) {
-        if (prevDrawingMode.value == ShapeDrawingMode.DRAWING &&
-            drawingMode == ShapeDrawingMode.IDLE &&
-            inputMode is InputMode.ShapeDrawing
-        ) {
+    val completedDrawings by shapeViewModel.completedDrawings.collectAsState()
+    val prevCompletedDrawings = remember { mutableStateOf(completedDrawings) }
+    LaunchedEffect(completedDrawings) {
+        if (ShapeToolRelease.shouldRelease(prevCompletedDrawings.value, completedDrawings, inputMode)) {
             inputMode = InputMode.TextInput
         }
-        prevDrawingMode.value = drawingMode
+        prevCompletedDrawings.value = completedDrawings
     }
 
     val imageViewModel: ImageViewModel = koinViewModel(
@@ -1770,6 +1764,9 @@ fun EditorScreen(
                     //   penConfig cascading.
                     //   EditorCanvas 가 본 인자를 EditorInputLayer(stroke 경로).penConfig 로 cascading 한다.
                     penConfig = penConfig,
+                    // 지우개 입력(스타일러스 지우개 끝 · 측면 버튼을 누른 스타일러스)의 설정 — 지금 지우개를 고르면
+                    //   적용될 크기 · 필압 반영(도구별 기억에서).
+                    eraserTipConfig = eraserTipConfig(penConfig, penToolMemory),
                     // ====================================================================
                     // ShapeViewModel + ImageViewModel + ShapeRenderer + ImageRenderer cascading.
                     //
@@ -1803,7 +1800,7 @@ fun EditorScreen(
                     //   EditorCanvas 가 화면 layoutEngine 으로 fragment 기하를 질의하고
                     //   anchor 산출 + Popup 표시를 담당한다(신호 재-collect 0). 렌더 게이트
                     //   값([renderedTextContextMenuRequest], gated)을 전달한다 — element 메뉴와의
-                    //   표출 상호배제(§24.4 게이트 6번)가 이 인자 하나로 EditorCanvas 에 반영된다.
+                    //   표출 상호배제(editor Spec §24.4 게이트 6번)가 이 인자 하나로 EditorCanvas 에 반영된다.
                     selection = selection,
                     composingRange = composingRange,
                     textContextMenuRequest = renderedTextContextMenuRequest,

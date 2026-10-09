@@ -35,6 +35,7 @@ import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.SelectionEdge
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
+import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.PointEMU
@@ -150,6 +151,7 @@ class SelectionHandleDragAdapterTest : BaseTest() {
                     inputMode = InputMode.TextInput,
                     fingerAsPenEnabled = false,
                     penConfig = PenConfig(),
+                    eraserTipConfig = PenConfig(penType = PenType.ERASER),
                     handwritingViewModel = handwritingViewModel,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = viewportManager,
@@ -190,7 +192,7 @@ class SelectionHandleDragAdapterTest : BaseTest() {
         assertThat(dispatched).contains(
             EditorCommand.ExtendSelection(CursorTarget.Coordinate(pageId, grabFrameTarget))
         )
-        // focusRef 그대로(280,290)로 스냅하는 옛 동작이 아님을 명시로 배제한다.
+        // focusRef 그대로(280,290)로 스냅하는 구현이 아님을 명시로 배제한다.
         val focusRefSnapTarget = PointEMU(pxToEmu(280f), pxToEmu(290f))
         assertThat(dispatched).doesNotContain(
             EditorCommand.ExtendSelection(CursorTarget.Coordinate(pageId, focusRefSnapTarget))
@@ -235,6 +237,7 @@ class SelectionHandleDragAdapterTest : BaseTest() {
                     inputMode = InputMode.TextInput,
                     fingerAsPenEnabled = false,
                     penConfig = PenConfig(),
+                    eraserTipConfig = PenConfig(penType = PenType.ERASER),
                     handwritingViewModel = handwritingViewModel,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = viewportManager,
@@ -291,6 +294,7 @@ class SelectionHandleDragAdapterTest : BaseTest() {
                     inputMode = InputMode.TextInput,
                     fingerAsPenEnabled = false,
                     penConfig = PenConfig(),
+                    eraserTipConfig = PenConfig(penType = PenType.ERASER),
                     handwritingViewModel = handwritingViewModel,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = viewportManager,
@@ -352,6 +356,7 @@ class SelectionHandleDragAdapterTest : BaseTest() {
                     inputMode = InputMode.TextInput,
                     fingerAsPenEnabled = false,
                     penConfig = PenConfig(),
+                    eraserTipConfig = PenConfig(penType = PenType.ERASER),
                     handwritingViewModel = handwritingViewModel,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = viewportManager,
@@ -420,6 +425,7 @@ class SelectionHandleDragAdapterTest : BaseTest() {
                     inputMode = InputMode.TextInput,
                     fingerAsPenEnabled = false,
                     penConfig = PenConfig(),
+                    eraserTipConfig = PenConfig(penType = PenType.ERASER),
                     handwritingViewModel = handwritingViewModel,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = viewportManager,
@@ -496,6 +502,7 @@ class SelectionHandleDragAdapterTest : BaseTest() {
                     inputMode = InputMode.TextInput,
                     fingerAsPenEnabled = false,
                     penConfig = PenConfig(),
+                    eraserTipConfig = PenConfig(penType = PenType.ERASER),
                     handwritingViewModel = handwritingViewModel,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = viewportManager,
@@ -566,6 +573,7 @@ class SelectionHandleDragAdapterTest : BaseTest() {
                     inputMode = inputModeState.value,
                     fingerAsPenEnabled = false,
                     penConfig = PenConfig(),
+                    eraserTipConfig = PenConfig(penType = PenType.ERASER),
                     handwritingViewModel = handwritingViewModel,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = viewportManager,

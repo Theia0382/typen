@@ -181,6 +181,16 @@ class ShapeViewModel(
     /** 도형 *생성* (draw-drag) 상태 — 조작 상태는 [shapeMode] 참조. */
     val drawingMode: StateFlow<ShapeDrawingMode> = _drawingMode.asStateFlow()
 
+    private val _completedDrawings = MutableStateFlow(0L)
+    /**
+     * 도형 그리기 **완결** 횟수 — 손을 떼어 그리기를 마칠 때마다(확정 · 너무 작음 폐기 · 확정 실패 복귀) 1 늘어난다.
+     * 취소([cancelDrawing] — 두 번째 손가락 · 시스템 터치 취소 · 입력 코루틴 취소)는 늘리지 않는다.
+     *
+     * 도형 도구의 1회성 무장은 이 값이 늘 때만 풀린다(Editor 화면이 관찰한다) — 취소는 그리지 않은 것이라 무장을 소비하지
+     * 않는다. [drawingMode] 의 DRAWING → IDLE 전이는 완결과 취소 모두에서 일어나 둘을 가르지 못한다.
+     */
+    val completedDrawings: StateFlow<Long> = _completedDrawings.asStateFlow()
+
     private val _selectedShapeType = MutableStateFlow(ShapeType.RECTANGLE)
     val selectedShapeType: StateFlow<ShapeType> = _selectedShapeType.asStateFlow()
 
@@ -281,7 +291,7 @@ class ShapeViewModel(
                     if (BuildConfig.DEBUG) {
                         Log.d(TAG, "commitShape: shape too small, discarding")
                     }
-                    cancelDrawing()
+                    discardDrawing()
                     return@launch
                 }
 
@@ -310,13 +320,14 @@ class ShapeViewModel(
                     )
                 }
 
-                // 상태 초기화.
+                // 상태 초기화 — 그리기 완결.
                 _liveShapeState.value = null
                 _drawingMode.value = ShapeDrawingMode.IDLE
+                _completedDrawings.value += 1
 
             } catch (e: Exception) {
                 Log.e(TAG, "commitShape failed", e)
-                cancelDrawing()
+                discardDrawing()
             }
         }
     }
@@ -326,13 +337,28 @@ class ShapeViewModel(
         editorViewModel.document.value.findPage(ownerPageId)?.pageSettings?.pageSize?.toRectEMU()
 
     /**
-     * 도형 그리기 취소 — DRAWING → IDLE.
+     * 도형 그리기 취소 — DRAWING → IDLE. 그리지 않은 것이라 [completedDrawings] 를 늘리지 않는다(도형 도구 무장 유지).
+     *
+     * 두 번째 손가락으로 viewport 조작에 양보할 때, 시스템이 터치를 취소할 때, 그리는 중 입력 코루틴이 취소될 때 부른다.
      */
     fun cancelDrawing() {
         _liveShapeState.value = null
         _drawingMode.value = ShapeDrawingMode.IDLE
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "cancelDrawing")
+        }
+    }
+
+    /**
+     * 손을 떼어 마친 그리기를 도형 없이 끝낸다 — 너무 작음 폐기 · 확정 실패 복귀. DRAWING → IDLE 이고 그리기 완결이므로
+     * [completedDrawings] 를 늘린다(도형 도구 무장 소비).
+     */
+    private fun discardDrawing() {
+        _liveShapeState.value = null
+        _drawingMode.value = ShapeDrawingMode.IDLE
+        _completedDrawings.value += 1
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "discardDrawing")
         }
     }
 

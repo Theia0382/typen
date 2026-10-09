@@ -66,6 +66,7 @@ import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.isMoveCursorCoordinateUnresolvable
 import com.starpiece.docunote.domain.editor.orderSelectionByDocumentPosition
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
+import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.layout.LayoutEngine
@@ -265,13 +266,15 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *
  * | gesture | PointerType | 처리 |
  * |---------|-------------|------|
- * | 1-finger drag | Touch | [EditorInputLayer] → `ViewportTransform`(factor=1f) → onViewportTransform |
- * | 1-finger drag | Stylus / Eraser | [EditorInputLayer] 손글씨 path (pre-gate 선차단) |
- * | 2-finger pinch | 무관 | [EditorInputLayer] → `ViewportTransform`(zoom + pan) → onViewportTransform |
- * | 2-finger drag | 무관 | [EditorInputLayer] → `ViewportTransform`(pan) → onViewportTransform |
- * | 1-finger tap | Touch | [EditorInputLayer] (TextInput → MoveCursor / element hit → 선택·조작) |
- * | 1-finger tap | Stylus / Eraser | [EditorInputLayer] 손글씨 path (InputMode 무관, pre-gate 선차단) |
- * | 1-pointer 누르기 · 끌기 · 떼기 (이미지 배치 모드) | 무관 | [EditorInputLayer] 배치 고스트 끌기 → 떼면 배치 확정 (손글씨 · Mouse pre-gate 우회 — [ImageViewModel.updatePlacementGhost] · [ImageViewModel.commitPlacement] 에 호출 시점의 편집 세대 layoutEngine 을 넘긴다) |
+ * | 1-finger drag | Touch | [EditorInputLayer] → `ViewportTransform`(factor=1f) → onViewportTransform (pre-gate 선차단 — 도형 도구 무장 중이면 도형 path, 손가락-펜 켬이면 손글씨 path) |
+ * | 1-finger drag | Eraser (지우개 끝 · 측면 버튼을 누른 스타일러스) | [EditorInputLayer] 지우개 path (pre-gate 선차단 — InputMode · 현재 도구 무관, 지우개 도구 설정) |
+ * | 1-finger drag | Stylus | [EditorInputLayer] 손글씨 path (pre-gate 선차단 — 도형 도구 무장 중이면 도형 path) |
+ * | 2-finger pinch | 세는 Touch 둘(스타일러스 · 지우개 입력이 눌린 동안은 제외, 손가락 그리기 중이면 시작 창 안) | [EditorInputLayer] → `ViewportTransform`(zoom + pan) → onViewportTransform |
+ * | 2-finger drag | 세는 Touch 둘(위와 같음) | [EditorInputLayer] → `ViewportTransform`(pan) → onViewportTransform |
+ * | 1-finger tap | Touch | [EditorInputLayer] (TextInput → MoveCursor / element hit → 선택·조작 — pre-gate 선차단: 도형 도구 무장 중이면 도형 path, 손가락-펜 켬이면 손글씨 path) |
+ * | 1-finger tap | Eraser | [EditorInputLayer] 지우개 path (InputMode 무관, pre-gate 선차단) |
+ * | 1-finger tap | Stylus | [EditorInputLayer] 손글씨 path (pre-gate 선차단 — 도형 도구 무장 중이면 도형 path) |
+ * | 1-pointer 누르기 · 끌기 · 떼기 (이미지 배치 모드) | 무관 | [EditorInputLayer] 배치 고스트 끌기 → 떼면 배치 확정 (지우개 입력 · 손글씨 · Mouse pre-gate 우회 — [ImageViewModel.updatePlacementGhost] · [ImageViewModel.commitPlacement] 에 호출 시점의 편집 세대 layoutEngine 을 넘긴다) |
  *
  * # 좌표 정합 매트릭스
  *
@@ -354,6 +357,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *   처리 분기에 cascading. default `false`.
  * @param penConfig 현재 [PenConfig] (PenType + 색상 + baseWidth). [EditorInputLayer] 의
  *   stroke dispatch + [InkPreviewLayer] 의 시각화에 cascading. default [PenConfig.default].
+ * @param eraserTipConfig 지우개 입력(스타일러스 지우개 끝 · 측면 버튼을 누른 스타일러스)의 지우개 설정(지금 지우개를 고르면 적용될 크기 · 필압 반영) —
+ *   [EditorInputLayer] 로 내려간다. default 는 기본 지우개 설정(입력 계층을 띄우지 않는 미리보기 · 테스트 호스트용).
  * @param shapeViewModel [ShapeViewModel] 인스턴스. [ShapeLayer] (Z=2.5) placement 인자.
  *   nullable + default null — null 시 [ShapeLayer] 진입 0.
  * @param imageViewModel [ImageViewModel] 인스턴스. [ImageLayer] (Z=2.7) placement 인자이자 이미지 배치
@@ -486,6 +491,7 @@ fun EditorCanvas(
     onTapOutsidePage: () -> Unit = {},
     fingerAsPenEnabled: Boolean = false,
     penConfig: PenConfig = PenConfig.default(),
+    eraserTipConfig: PenConfig = PenConfig.default().withPenType(PenType.ERASER),
     shapeViewModel: ShapeViewModel? = null,
     imageViewModel: ImageViewModel? = null,
     elementControllers: ElementControllerSet? = null,
@@ -1602,7 +1608,7 @@ fun EditorCanvas(
                 // 가 viewport 로 잘려 1 viewport 시각 여유(visible underdraw 차단)가 깨진다.
                 // 단 절사 발동 구간에서는 이 cover 논거가 노드 extent 예산으로 한정된다(renderer Spec §21 ⑧)
                 // — 노드 치수는 래스터 절단면이 아니므로(clip 소유는 VIEWPORT_BOX 단독, ADR-0026) 시각
-                // 여유의 실효는 실기기 X-2·X-4 가 1차 근거다.
+                // 여유의 실효는 실기기 관측이 1차 근거다.
                 .wrapContentSize(align = Alignment.TopStart, unbounded = true)
                 .requiredSize(
                     width = with(density) { gfx.paddedWidth.toDp() },
@@ -2046,6 +2052,7 @@ fun EditorCanvas(
                 inputMode = inputMode,
                 fingerAsPenEnabled = fingerAsPenEnabled,
                 penConfig = penConfig,
+                eraserTipConfig = eraserTipConfig,
                 handwritingViewModel = handwritingViewModel,
                 editorViewModel = editorViewModel,
                 inputCoordinateResolver = inputCoordinateResolver,

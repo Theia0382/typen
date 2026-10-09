@@ -120,3 +120,21 @@ internal fun resolvePenConfigChange(
     val withColor = if (rememberedColor != null) incoming.withColor(rememberedColor) else incoming
     return withColor.withWidth(memory.widthFor(incoming.penType)) to memory
 }
+
+/**
+ * 지우개 입력(스타일러스 지우개 끝 · 측면 버튼을 누른 스타일러스)이 쓸 설정 — 지금 지우개 도구를 고르면 적용될 설정이다.
+ *
+ * 지금 도구가 지우개면 [current] 그대로다. 아니면 도구 전환 해상([resolvePenConfigChange])으로 지우개를 고른 결과를 낸다 —
+ * 지우개 크기는 이 기억의 지우개 크기([PenToolMemory.widthFor]), 필압 반영([PenConfig.eraserPressureEnabled])은 도구와
+ * 무관하게 유지되는 값 그대로다. 지우개 입력은 펜 설정 · 입력 모드와 무관하게 이 설정으로 지운다.
+ *
+ * @param current 지금 도구의 설정
+ * @param memory 도구별 마지막 색 · 두께 기억
+ * @return 지우개 설정(`penType` 은 ERASER)
+ */
+internal fun eraserTipConfig(current: PenConfig, memory: PenToolMemory): PenConfig =
+    if (current.penType == PenType.ERASER) {
+        current
+    } else {
+        resolvePenConfigChange(current, current.withPenType(PenType.ERASER), memory).first
+    }

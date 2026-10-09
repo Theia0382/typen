@@ -252,9 +252,10 @@ class HandwritingViewModel(
     /**
      * ERASER 시각 커서 갱신 — UI ERASER drag (first frame / drag frame) 진입점.
      *
-     * caller([EditorInputLayer])는 [eraseStrokeElementsAt] 호출 직후 **같은 인자**로 본 메서드를
+     * caller([EditorInputLayer])는 같은 입력 프레임의 [eraseStrokeElementsAt] 과 **같은 인자**로 본 메서드를
      * 호출해 시각 커서가 실제 지우기 호출과 좌표·페이지·반경까지 완전 동치가 되도록 한다(SSoT —
-     * [EraserCursorState] KDoc 참조). drag 가 owner band 를 벗어난 프레임(다른 page 를 hit)에서는
+     * [EraserCursorState] KDoc 참조). 손가락 지우개는 시작 창 동안 지우기를 미루므로 그동안은 커서가 지우기보다 먼저
+     * 불리고, 지우기는 창이 닫히거나 손을 뗄 때 같은 인자로 재생된다. drag 가 owner band 를 벗어난 프레임(다른 page 를 hit)에서는
      * caller 가 본 메서드 대신 [clearEraserCursor] 를 호출한다.
      *
      * @param ownerPageId ERASER drag 를 시작한 owner page(그린 밴드) — drag 내내 고정값.
@@ -298,7 +299,7 @@ class HandwritingViewModel(
      *
      * # RemoveOverlay dispatch 정합 (multi loop)
      *
-     * 본 메서드는 [EditorViewModel.setDocument] 직접 우회 path 를 폐기하고, 교차한 각
+     * 본 메서드는 [EditorViewModel.setDocument] 를 직접 부르지 않고, 교차한 각
      * [StrokeElement] 에 대해 [EditorCommand.RemoveOverlay] 를 *개별* dispatch 합니다
      * (multi dispatch loop). 단일 사용자 gesture 가 여러 stroke 를 동시
      * 제거하더라도 각 stroke 가 단일 Undo entry 로 등록되어 fine-grained undo 가 가능
