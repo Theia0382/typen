@@ -301,37 +301,41 @@ class ShapeLayerTest {
      * 6가지 ShapeType 각각에 대한 liveShape 프리뷰가 크래시 없이 렌더링
      *
      * Given: 각 ShapeType의 LiveShapeState
-     * When: ShapeLayer에 순차적으로 전달
-     * Then: 모든 타입에서 크래시 없이 표시됨
+     * When: ShapeLayer에 순차적으로 전달 — 한 composition 에서 도형 종류 상태를 바꿔 다시 그린다(테스트 규칙은 한 테스트에서
+     *   setContent 를 한 번만 허용한다)
+     * Then: 모든 타입에서 크래시 없이 표시됨 — 컨테이너 태그가 종류를 담으므로 그 종류로 다시 그려졌음도 함께 확인된다
      */
     @Test
     fun shapeLayer_allShapeTypes_renderWithoutCrash() {
         val renderer = createTestRenderer()
+        val current = mutableStateOf(ShapeType.entries.first())
+
+        composeTestRule.setContent {
+            val type = current.value
+            Box(modifier = Modifier.fillMaxSize().testTag("container_${type.name}")) {
+                ShapeLayer(
+                    liveShapeState = LiveShapeState(
+                        shapeType = type,
+                        start = PointEMU(100000, 100000),
+                        end = PointEMU(400000, 400000),
+                        style = ShapeStyle.DEFAULT,
+                        ownerPageId = PageId.generate()
+                    ),
+                    liveShapeOwnerPageOriginContentPx = PointPx.ORIGIN,
+                    selectedShapeElement = null,
+                    shapeEphemeralActive = false,
+                    ownerPageOriginContentPx = PointPx.ORIGIN,
+                    mediaContext = testMediaContext(),
+                    shapeRenderer = renderer,
+                    transformState = TransformState.IDENTITY,
+                    scaleProvider = { 1f },
+                    modifier = Modifier.testTag("shapeLayer_${type.name}")
+                )
+            }
+        }
 
         for (type in ShapeType.entries) {
-            composeTestRule.setContent {
-                Box(modifier = Modifier.fillMaxSize().testTag("container_${type.name}")) {
-                    ShapeLayer(
-                        liveShapeState = LiveShapeState(
-                            shapeType = type,
-                            start = PointEMU(100000, 100000),
-                            end = PointEMU(400000, 400000),
-                            style = ShapeStyle.DEFAULT,
-                            ownerPageId = PageId.generate()
-                        ),
-                        liveShapeOwnerPageOriginContentPx = PointPx.ORIGIN,
-                        selectedShapeElement = null,
-                        shapeEphemeralActive = false,
-                        ownerPageOriginContentPx = PointPx.ORIGIN,
-                        mediaContext = testMediaContext(),
-                        shapeRenderer = renderer,
-                        transformState = TransformState.IDENTITY,
-                        scaleProvider = { 1f },
-                        modifier = Modifier.testTag("shapeLayer_${type.name}")
-                    )
-                }
-            }
-
+            composeTestRule.runOnIdle { current.value = type }
             composeTestRule.onNodeWithTag("container_${type.name}").assertIsDisplayed()
         }
     }
