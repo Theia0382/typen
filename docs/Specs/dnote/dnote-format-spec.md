@@ -51,7 +51,7 @@
 - **Forward compatibility**: `Json.ignoreUnknownKeys = true` 로 미지정 필드 무시 → 미래 minor 추가 안전 흡수
 - **신뢰성**: 파일 쓰기의 원자성 · 내구성은 형식이 아니라 쓰는 쪽이 정한다 — 앱 저장소 안의 `.dnote` 쓰기는 원자 교체와 파일 내용 fsync 를 거치고, 사용자가 고른 외부 위치로의 내보내기는 원자적이지 않다([Storage Spec](/Specs/storage/docunote-storage-spec) §3 · §6)
 - **자기 식별**: EPUB 방식 magic bytes (mimetype entry 0)
-- **도메인 모델 1:1 직렬화**: `document.json` 은 Domain Model 의 직렬화 형식. 논리 변환 없음 (sealed class discriminator + value class inline + EMU 좌표 그대로) — 구세대 키와 겹침 층 값의 reader 관용 정규화는 이 원칙의 예외이며 §8.2 가 규정한다
+- **도메인 모델 1:1 직렬화**: `document.json` 은 Domain Model 의 직렬화 형식. 논리 변환 없음 (sealed class discriminator + value class inline + EMU 좌표 그대로) — 구세대 키와 겹침 층 값의 reader 관용 정규화는 이 원칙의 예외이며 §8.2 가 규정한다. 획 · 이미지 element 는 모델이 원본 대신 원본 키 · LOD 를 가지므로(원본은 본문 저장소 — [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12) overlay 직렬화기가 원본을 찾아 아래 wire 형상으로 옮긴다 — wire 는 그대로다(§6.6)
 - **Permanent-scoped TextFlow 영속화**: 텍스트 흐름은 PermanentPage 단위로 nested 직렬화. EphemeralPage 는 자기 흐름을 보유하지 않고 `flowRange` 만 직렬화 (표시 시 그대로 소비되는 값이 아니라 로드 후 재-layout 으로 대체되는 파생 힌트 — §6.4)
 
 ### 1.4 단위 / 좌표 [목표 설계]
@@ -697,13 +697,13 @@ JSON:
 
 #### 6.6.1 Polymorphic Discriminator 정책 [계약]
 
-`PageElement` 는 `sealed interface` 이며, `Page.overlays` 안에서 polymorphic JSON array 로 직렬화됩니다. discriminator 정책은 `Page` 와 동일한 `"type"` 키를 공유합니다.
+`PageElement` 는 `sealed interface` 이며, `Page.overlays` 안에서 JSON 객체 array 로 직렬화됩니다. 판별 키는 `Page` 와 동일한 `"type"`(문서 JSON 의 `classDiscriminator`)을 공유하며 객체 맨 앞에 옵니다. `PageElement` 는 kotlinx 생성 직렬화기를 쓰지 않는다 — overlay 직렬화기(`OverlayWireSerializer`, `Page.overlays` 의 contextual 결선)가 갈래 이름을 앞에 두고 갈래 필드를 이어 쓰며, 읽을 때 `"type"` 으로 갈래를 고른다(모르는 갈래 · `"type"` 없음은 실패, 갈래 객체의 모르는 키는 무시 — 결선의 정본은 [Storage Spec](/Specs/storage/docunote-storage-spec) §8.1).
 
-| Kotlin 클래스 | `@SerialName` discriminator | JSON `"type"` 값 |
+| Kotlin 클래스 | 갈래 이름을 쓰는 곳 | JSON `"type"` 값 |
 |---|---|---|
-| `StrokeElement` | `@SerialName("stroke")` | `"stroke"` |
-| `ShapeElement` | `@SerialName("shape")` | `"shape"` |
-| `ImageElement` | `@SerialName("image")` | `"image"` |
+| `StrokeElement` | overlay 직렬화기 | `"stroke"` |
+| `ShapeElement` | overlay 직렬화기 (`@SerialName("shape")` 는 같은 값을 적어 둔 것) | `"shape"` |
+| `ImageElement` | overlay 직렬화기 | `"image"` |
 
 공통 필드:
 
@@ -717,31 +717,31 @@ sealed interface PageElement {
 
 | 필드 | 타입 | 필수 | 비고 |
 |------|------|:---:|------|
-| `type` | string | O | discriminator |
+| `type` | string | O | 갈래 이름 — 객체 맨 앞 |
 | `id` | string | O | `ElementId.raw` |
 | `bounds` | object | O | §6.10 (RectEMU) |
 | `zOrder` | integer | O | 같은 Page overlay 안 렌더 순서 (작을수록 아래). 같은 값끼리는 `overlays` 배열 순서가 렌더 순서다 (앞 원소가 아래) |
 
 **`zOrder` writer 정책 — 겹침 층 값**: writer 는 `zOrder` 에 element 종류가 속한 겹침 층 값만 기록합니다 — `"shape"` · `"image"` 는 `0`(도형·이미지 층), `"stroke"` 는 `1`(손글씨 층) ([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.9 · I-PE3). 같은 층 안의 앞뒤는 `overlays` 배열 순서로 표현하며(I-PE4), 층 값을 지킨 파일의 렌더 순서는 위 표의 규정("`zOrder` 오름차순, 같은 값은 배열 순서") 그대로입니다. reader 는 값 범위를 강제하지 않습니다 — 층 값을 어긴 파일(모든 element 를 `0` 으로 쓴 구 writer 의 파일 포함)은 로드 시 겹침 층 관용 정규화로 흡수하며, 층 안의 앞뒤는 파일의 렌더 순서를 보존하되 손글씨는 도형·이미지 위로 옵니다 (§8.2).
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:PageElement` · `app/src/main/java/com/starpiece/docunote/domain/document/model/StackingTier.kt:StackingTier`
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:PageElement` · `app/src/main/java/com/starpiece/docunote/domain/document/model/StackingTier.kt:StackingTier` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/OverlayWireSerializer.kt:OverlayWireSerializer`
 
 #### 6.6.2 StrokeElement [계약]
 
-손글씨 스트로크 element. 결정론적 Brush 기반 벡터 데이터를 인라인 직렬화합니다.
+손글씨 스트로크 element. 결정론적 Brush 기반 벡터 데이터를 인라인 직렬화합니다. 모델의 `StrokeElement` 는 점 대신 원본 키 · LOD 를 가지며 점(원본)은 원점(`bounds` 좌상단) 기준 상대 EMU 로 본문 저장소에 있다 — writer 는 원본의 상대 점에 원점을 `Long` 으로 더한 **page-local 절대 EMU** 를 쓰고, reader 는 절대 점에서 원점을 빼 원본으로 고정하고 LOD 를 만든다. 아래 형상(`StrokeWire`)이 wire 그대로다.
 
 ```kotlin
+// wire 형상 (overlay 직렬화기 내부)
 @Serializable
-@SerialName("stroke")
-class StrokeElement(
-    override val id: ElementId,
-    override val bounds: RectEMU,
-    override val zOrder: Int,
+class StrokeWire(
+    val id: ElementId,
+    val bounds: RectEMU,
+    val zOrder: Int,
     val penType: PenType,
     val color: Int,             // ARGB
     val baseWidth: Float,       // points
-    val points: List<StrokePoint>
-) : PageElement
+    val points: List<StrokePoint>   // page-local 절대 EMU
+)
 
 @Serializable
 data class StrokePoint(
@@ -780,9 +780,11 @@ JSON:
 
 `StrokePoint.timestamp` 는 생성자 기본값(`System.currentTimeMillis()`)을 가지므로 JSON 에 키가 없어도 reader 가 기본값으로 흡수합니다 — 나머지 3 필드(`x` / `y` / `pressure`)는 기본값이 없어 키 부재 시 역직렬화가 실패합니다. writer 는 `encodeDefaults = true`(§8.2) 로 4 필드를 항상 명시 기록합니다.
 
-`BrushProfile` 은 `PenType` 으로부터 결정론적으로 도출 가능한 SSoT 이므로 직렬화에 포함하지 않습니다 — reader 가 `PenType` 만 읽고 BrushProfile 을 복원합니다.
+`BrushProfile` 은 `PenType` 으로부터 결정론적으로 도출 가능한 SSoT 이므로 직렬화에 포함하지 않습니다 — reader 가 `PenType` 만 읽고 BrushProfile 을 복원합니다. LOD 도 wire 에 싣지 않습니다 — reader 가 점에서 만든다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/model/StrokeElement.kt:StrokeElement` · `app/src/main/java/com/starpiece/docunote/domain/handwriting/model/StrokePoint.kt:StrokePoint` · `app/src/main/java/com/starpiece/docunote/domain/handwriting/model/PenType.kt:PenType`
+**점 범위 (reader)**: 점에서 원점을 뺀 상대 좌표가 `Long` 을 넘거나, LOD 좌표(`Int`)에 담을 수 없으면 손상 문서로 거부합니다(`DeserializationException`) — 잘라서 모양을 바꾸지 않는다. `bounds` 는 점의 최소 · 최대이므로 정상 파일의 상대 좌표는 0 이상이고 획 폭 · 높이 이하다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/model/StrokeElement.kt:StrokeElement` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/OverlayWireSerializer.kt:StrokeWire` · `app/src/main/java/com/starpiece/docunote/domain/handwriting/model/StrokePoint.kt:StrokePoint` · `app/src/main/java/com/starpiece/docunote/domain/handwriting/model/PenType.kt:PenType`
 
 #### 6.6.3 ShapeElement [계약]
 
@@ -909,20 +911,20 @@ JSON 예시 (사각형):
 
 #### 6.6.4 ImageElement [계약]
 
-이미지 element. 이미지 바이너리는 `media/` 파트로 분리되며, wire 의 element 는 참조 문자열 `referenceKey` 만 싣습니다 (인라인 data 없음). 메모리의 모델은 그 자리에 참조 키와 원본 바이트를 함께 가진 미디어 값을 두며, 바이트는 읽을 때 같은 컨테이너의 media 파트에서 붙습니다([Image Spec](/Specs/image/docunote-image-spec) §13). 실 이미지 픽셀 크기는 그 바이트를 디코딩하는 시점에 결정되며, 모델은 `bounds` (Page-local EMU 시각 크기) 만 보유합니다.
+이미지 element. 이미지 바이너리는 `media/` 파트로 분리되며, wire 의 element 는 참조 문자열 `referenceKey` 만 싣습니다 (인라인 data 없음). 메모리의 모델은 그 자리에 원본 키(`raw` = 참조 문자열)와 LOD 를 두며, 원본 바이트는 읽을 때 같은 컨테이너의 media 파트에서 그 읽기의 본문 저장소에 고정됩니다([Image Spec](/Specs/image/docunote-image-spec) §13). LOD 는 wire 에 싣지 않고 reader 가 만든다. 실 이미지 픽셀 크기는 그 바이트를 디코딩하는 시점에 결정되며, 모델은 `bounds` (Page-local EMU 시각 크기) 만 보유합니다.
 
 ```kotlin
+// wire 형상 (overlay 직렬화기 내부) — 모델 ImageElement 의 body.raw 가 referenceKey
 @Serializable
-@SerialName("image")
-class ImageElement(
-    override val id: ElementId,
-    override val bounds: RectEMU,
-    override val zOrder: Int,
-    @SerialName("referenceKey") @Contextual val media: ImageMedia,   // wire: "media/img-{UUID}.{ext}" 문자열
+class ImageWire(
+    val id: ElementId,
+    val bounds: RectEMU,
+    val zOrder: Int,
+    val referenceKey: String,        // "media/img-{UUID}.{ext}"
     val mimeType: String,            // "image/png" / "image/jpeg" / "image/webp"
     val transform: ElementTransform = ElementTransform.IDENTITY,
     val style: ImageStyle = ImageStyle.DEFAULT
-) : PageElement
+)
 
 @Serializable
 data class ImageStyle(
@@ -1176,7 +1178,7 @@ referenceKey 의 `{ext}`(§7.1)는 이미지를 삽입하는 쪽이 삽입 시�
 | `webp` 를 포함 | `webp` |
 | 그 밖 (`image/png` 포함) | `png` |
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:writeMediaEntries` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/ImageMediaSerializer.kt:ImageMediaSerializer` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:generateReferenceKey` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:readBytesAndMetadata`
+코드 대응: `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:writeMediaEntries` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/OverlayWireSerializer.kt:ImageWire` · `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyKey.kt:newMedia` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:readBytesAndMetadata`
 
 ### 7.3 압축 [목표 설계]
 
@@ -1287,7 +1289,7 @@ writer 는 직렬화 시 다음을 보장해야 합니다.
 | **WR-2** | manifest `formatVersion = "2.7"`, `format = "dnote"` 주입 |
 | **WR-3** | 모든 sealed class polymorphism 에 `classDiscriminator = "type"` 적용 |
 | **WR-4** | `encodeDefaults = true` 로 default 값도 명시 인코딩 |
-| **WR-5** | `ImageElement.referenceKey` 와 `media/*` entry name 정확 일치 |
+| **WR-5** | 이미지 element 의 `referenceKey`(모델 원본 키의 `raw`) 와 `media/*` entry name 정확 일치 |
 | **WR-6** | manifest.parts 의 모든 `document.json` / `media/*` entry 에 SHA-256 명시 |
 | **WR-7** | ZIP entry 순서 (mimetype → media/* → document.json → manifest.json) 준수 |
 | **WR-8** | 형식 보장 항목이 아니다 — 형식은 파일 쓰기의 원자성 · 내구성을 규정하지 않는다. 앱 저장소 안의 `.dnote` 쓰기는 저장·직렬화 모듈의 원자 쓰기가 맡고([Storage Spec](/Specs/storage/docunote-storage-spec) §3 · §6), 사용자가 고른 외부 위치로의 `.dnote` 내보내기는 원자적이지 않다([Storage Spec](/Specs/storage/docunote-storage-spec) §3 INV-ST7) |
@@ -1357,9 +1359,9 @@ writer 는 직렬화 전 Domain Model invariant (§9.1 의 Domain 항목들) 을
 
 | 메서드 | 시그니처 | 역할 |
 |---|---|---|
-| `serialize` | `fun serialize(document: Document, output: OutputStream)` | §3~§8 이 정의하는 wire 형식으로 `Document` 를 직렬화 — §9.2 의 WR-1 ~ WR-7 을 지킨다 — WR-5 는 이미지 element 가 자기 원본 바이트를 가지므로 참조 키마다 media entry 가 쓰여 성립하며, 같은 참조 키에 서로 다른 바이트가 실린 문서는 쓰지 않고 실패한다([Storage Spec](/Specs/storage/docunote-storage-spec) §8.2). WR-8 은 형식 보장 항목이 아니다 |
-| `deserialize` | `fun deserialize(input: InputStream): Document` | wire 형식을 역직렬화 + §8.2 겹침 층 관용 정규화 + §9.1 W-1~W-14 wellformedness 전건 검증(`DocumentValidator.validate` 자동 호출) |
-| `deserializeForRecovery` | `fun deserializeForRecovery(input: InputStream): Document` | §9.3 이 규정하는 복구 전용 read 표면 — 컨테이너 구조 검증(W-1·W-10·W-11)과 §8.2 겹침 층 관용 정규화는 수행하고 Domain Model invariant 검증(W-2~W-9, W-12~W-14)만 생략 |
+| `serialize` | `fun serialize(document: Document, bodies: BodyLookup, output: OutputStream)` | §3~§8 이 정의하는 wire 형식으로 `Document` 를 직렬화 — 획 점 · 이미지 바이트는 `bodies`(그 문서의 원본 조회)에서 찾는다. §9.2 의 WR-1 ~ WR-7 을 지킨다 — WR-5 는 이미지 element 마다 원본을 찾아 참조 키마다 media entry 를 쓰고 원본이 없으면 실패하므로 성립하며, 같은 참조 키에 서로 다른 바이트가 실린 문서는 쓰지 않고 실패한다([Storage Spec](/Specs/storage/docunote-storage-spec) §8.2). WR-8 은 형식 보장 항목이 아니다 |
+| `deserialize` | `fun deserialize(input: InputStream): OpenedDocument` | wire 형식을 역직렬화(새 본문 저장소에 원본을 고정하고 LOD 를 만든다 — 반환은 문서와 그 저장소의 한 쌍) + §8.2 겹침 층 관용 정규화 + §9.1 W-1~W-14 wellformedness 전건 검증(`DocumentValidator.validate` 자동 호출) |
+| `deserializeForRecovery` | `fun deserializeForRecovery(input: InputStream): OpenedDocument` | §9.3 이 규정하는 복구 전용 read 표면 — 컨테이너 구조 검증(W-1·W-10·W-11)과 §8.2 겹침 층 관용 정규화는 수행하고 Domain Model invariant 검증(W-2~W-9, W-12~W-14)만 생략 |
 | `FormatDetector.detect` | `fun detect(filename: String, input: InputStream): DocumentFormat` | §2.4 식별 정책(확장자 우선 / magic bytes 폴백)의 구현 — 생산 호출자는 없다 |
 | `FormatDetector.detectByMagic` | `internal fun detectByMagic(input: InputStream): DocumentFormat` | §2.3 magic bytes 검사(ZIP 로컬 헤더 · 첫 entry 이름 · 내용 — 첫 entry 의 STORED 여부는 검사하지 않는다). 실패는 `InvalidDnoteFormatException`. Import 게이트가 파일 이름을 믿지 않고 직접 부르는 식별 진입점이다 |
 | `DnoteFormat.CURRENT_FORMAT_VERSION` | `val CURRENT_FORMAT_VERSION: DnoteFormatVersion` | writer 가 주입하는 현행 wire 버전 (§5.7·§8.3 의 SSoT — 현재 `"2.7"`) |
@@ -1387,8 +1389,8 @@ writer 는 직렬화 전 Domain Model invariant (§9.1 의 Domain 항목들) 을
 |---|---|---|
 | part | manifest.json 의 `parts` 배열 항목 1개 — ZIP entry(`document.json` 또는 `media/*`) 의 이름·타입·필수 여부·체크섬을 담는 메타데이터 (§5.4) | `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnotePartEntry.kt:DnotePartEntry` |
 | manifest | `.dnote` ZIP 의 마지막 entry(`manifest.json`) — 형식 식별자·버전·displayName 캐시·parts 인덱스를 담는 최상위 스키마 (§5) | `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteManifest.kt:DnoteManifest` |
-| discriminator | sealed 다형 직렬화의 JSON 판별 키 — 본 명세 전 sealed 계층에서 공통으로 `"type"` (§8.1) | `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:createDefaultJson` |
-| referenceKey | `ImageElement` 가 자신이 참조하는 `media/*` entry 이름을 가리키는 식별자 — ZIP entry name 과 정확히 일치해야 함 (§7.1, W-10) | `app/src/main/java/com/starpiece/docunote/domain/document/model/ImageElement.kt:referenceKey` |
+| discriminator | sealed 다형 직렬화의 JSON 판별 키 — 본 명세 전 sealed 계층에서 공통으로 `"type"`(overlay 갈래 이름도 같은 키를 읽어 쓴다) (§8.1) | `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:createDefaultJson` |
+| referenceKey | `ImageElement` 가 자신이 참조하는 `media/*` entry 이름을 가리키는 식별자(모델의 원본 키 `raw`) — ZIP entry name 과 정확히 일치해야 함 (§7.1, W-10) | `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/OverlayWireSerializer.kt:ImageWire` |
 | Loose Major 호환 | `manifest.formatVersion` 의 major 값만 일치하면 minor 차이는 `ignoreUnknownKeys` 로 안전 흡수하는 호환성 정책 (§1.2·§5.7·§8.3, W-1) | `app/src/main/java/com/starpiece/docunote/domain/document/version/DnoteFormatVersion.kt:isCompatibleWith` |
 | wellformedness | 역직렬화된 `Document` 가 만족해야 하는 관계 invariant 전체 — reader 가 `DocumentValidator.validate` 로 검증하는 대상 (§9.1) | `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt:validate` |
 

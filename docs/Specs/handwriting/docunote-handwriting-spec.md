@@ -88,11 +88,12 @@ flowchart TD
     Preview --> BPB1["BrushPathBuilder → StrokePathGenerator"]
     BPB1 --> Draw1["Canvas.drawPath<br/>(Compose Canvas)"]
 
-    VM -->|endLiveStroke| Factory["StrokeElement.create()"]
-    Factory --> Dispatch["EditorCommand.AddOverlay dispatch"]
+    VM -->|endLiveStroke| Factory["StrokeElement.create() → NewStroke(element, 원본)"]
+    Factory --> Pin["원본을 편집 화면 본문 저장소에 고정"]
+    Pin --> Dispatch["EditorCommand.AddOverlay dispatch"]
     Dispatch --> Overlays["Page.overlays<br/>(영구 저장)"]
     Overlays --> HR["HandwritingRenderer.render<br/>(영구 렌더링)"]
-    HR --> BPB2["BrushPathBuilder → StrokePathGenerator"]
+    HR -->|"원본(없으면 화면만 LOD) 점 열"| BPB2["BrushPathBuilder → StrokePathGenerator"]
     BPB2 --> Draw2["Canvas.drawPath"]
 ```
 
@@ -107,8 +108,6 @@ flowchart TD
 **패키지**: `app/src/main/java/com/starpiece/docunote/domain/document/model/`
 
 ```kotlin
-@Serializable
-@SerialName("stroke")
 class StrokeElement(
     override val id: ElementId,
     override val bounds: RectEMU,
@@ -116,9 +115,14 @@ class StrokeElement(
     val penType: PenType,
     val color: Int,          // ARGB
     val baseWidth: Float,    // Points 단위
-    val points: List<StrokePoint>
-) : PageElement
+    val body: StrokeBodyKey, // 원본 키 — 점 목록(StrokeBody)은 본문 저장소가 쥔다
+    val lod: StrokeLod       // LOD — 원본이 메모리에 없을 때 화면 · 지우개가 쓴다
+) : PageElement {
+    val origin: PointEMU     // bounds 좌상단 — 원본 · LOD 점은 이 원점 기준 상대 EMU
+}
 ```
+
+element 형태(머리 · 원본 키 · LOD)의 정본은 [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.9.1 · §12 다. kotlinx 직렬화 어노테이션이 없다 — wire 2.7(점은 page-local 절대 EMU)은 Data 의 overlay 직렬화기가 쓰고 읽는다([Storage Spec](/Specs/storage/docunote-storage-spec) §8.1).
 
 **invariant**:
 
@@ -130,20 +134,21 @@ class StrokeElement(
 
 ```kotlin
 StrokeElement.create(
-    points: List<StrokePoint>,
+    points: List<StrokePoint>,   // page-local 절대 EMU
     penType: PenType,
     color: Int,
     baseWidth: Float
-): StrokeElement
+): NewStroke                     // (element, 원본) — 호출자가 원본을 element.body 키로 고정한 뒤 문서에 넣는다
 ```
 
 - `ElementId.generate()`로 신규 ID 발급
 - `zOrder` = 손글씨 겹침 층 값(`StackingTier.HANDWRITING`, 1) — 호출자가 지정하는 인자는 없다. 손글씨는 항상 도형·이미지(겹침 층 0) 위에 그려진다 ([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.9)
 - bounds 산출: 포인트의 min/max + 단일 점/정지 stroke 시 `RectEMU.EPSILON` padding 적용
+- 원본 = 점 − bounds 좌상단(`StrokeBody.fromAbsolute`), 원본 키 = `BodyKeys.newStroke()`, LOD = `LodFactory.strokeLod(원본)` — 원본이 생기는 순간 LOD 를 만든다([ADR-0220](/Decisions/ADR-0220-LOD는원본이생기는순간만든다))
 
-**translatedY(deltaY: Long)**: Page 분할(Split)/결합(Merge) 시 Y 좌표 평행 이동. bounds의 top/bottom과 모든 StrokePoint의 y를 deltaY만큼 이동한 새 인스턴스 반환.
+**translatedY(deltaY: Long)**: Page 분할(Split)/결합(Merge) 시 Y 좌표 평행 이동. bounds 의 top/bottom 만 deltaY 만큼 이동한 새 인스턴스 반환 — 점은 원점 기준 상대 좌표라 원점이 함께 옮겨지므로 원본 키 · LOD 를 그대로 넘긴다(점 복사 없음).
 
-**withZOrder(zOrder: Int)**: 겹침 층 값만 바꾼 인스턴스 반환 — 값이 현재와 같으면 같은 인스턴스, 다르면 `points` 리스트 참조를 그대로 옮긴(복제하지 않은) 새 인스턴스. `.dnote` reader 의 겹침 층 로드 정규화 전용이다 (Domain Model Spec §3.9).
+**withZOrder(zOrder: Int)**: 겹침 층 값만 바꾼 인스턴스 반환 — 값이 현재와 같으면 같은 인스턴스, 다르면 원본 키 · LOD 참조를 그대로 옮긴 새 인스턴스. `.dnote` reader 의 겹침 층 로드 정규화 전용이다 (Domain Model Spec §3.9).
 
 ### 2.2 StrokePoint [목표 설계]
 
@@ -270,9 +275,9 @@ YELLOW / GREEN / PINK / ORANGE / BLUE / PURPLE - 모두 alpha 0x80 (128).
 
 | 타입 / 메서드 | 시그니처 | 역할 |
 |---|---|---|
-| `StrokeElement.create` | `fun create(points: List<StrokePoint>, penType: PenType, color: Int, baseWidth: Float): StrokeElement` | point 리스트로부터 immutable `StrokeElement` 산출 — bounds 자동 계산 + I-PE1 invariant 보장 + 손글씨 겹침 층 값(1) 배정 (§2.1) |
+| `StrokeElement.create` | `fun create(points: List<StrokePoint>, penType: PenType, color: Int, baseWidth: Float): NewStroke` | 절대 point 리스트로부터 immutable `StrokeElement` 와 그 원본 산출 — bounds 자동 계산 + I-PE1 invariant 보장 + 손글씨 겹침 층 값(1) 배정 + 원본 키 발급 · LOD 생성 (§2.1) |
 | `StrokeElement.translatedY` | `fun translatedY(deltaY: Long): StrokeElement` | Page Split / Merge 시 Y 평행 이동된 새 인스턴스 반환 (`PageElement` 공통 계약 override, §2.1) |
-| `StrokeElement.withZOrder` | `fun withZOrder(zOrder: Int): StrokeElement` | 겹침 층 값만 바꾼 인스턴스 반환 — 같은 값이면 같은 인스턴스, `points` 참조 공유 (`PageElement` 공통 계약 override, §2.1) |
+| `StrokeElement.withZOrder` | `fun withZOrder(zOrder: Int): StrokeElement` | 겹침 층 값만 바꾼 인스턴스 반환 — 같은 값이면 같은 인스턴스, 원본 키 · LOD 참조 공유 (`PageElement` 공통 계약 override, §2.1) |
 | `PenType` (enum) | `getDefaultWidth()` / `getDefaultMinWidth()` / `getDefaultMaxWidth()` / `supportsVariableWidth()` / `isEraser()` | 펜 타입별 기본값 SSoT — `PenConfig` factory 등이 참조 (§2.3) |
 | `PenConfig` companion | `default()` / `highlighter(color)` / `pressurePen(color)` / `eraser()` | 펜 설정 프리셋 팩토리 (§2.4) |
 | `PenConfig.eraserPressureEnabled` | `val eraserPressureEnabled: Boolean`(기본 `false`) | 지우개 반경에 필압을 반영하는지 — 입력 어댑터가 읽어 `EraserSize.radiusEmu` 에 필압을 넘길지 정하고, DRAW 탭 스위치가 바꾼다. `withPenType` · `withColor` · `withWidth` 가 `copy` 라 도구를 바꿔도 유지된다 (§2.4 · §2.10) |
@@ -292,6 +297,7 @@ YELLOW / GREEN / PINK / ORANGE / BLUE / PURPLE - 모두 alpha 0x80 (128).
 |---|---|---|
 | `PageElement`(sealed interface) / `ElementId` | Domain Model (`domain/document/model`) | `StrokeElement` 가 구현하는 sealed 부모 계약 + 식별자 타입 (§2.1) |
 | `StackingTier` | Domain Model (`domain/document/model`) | `StrokeElement.create` 가 배정하는 손글씨 겹침 층 값의 단일 권위 (§2.1) |
+| `StrokeBodyKey` · `BodyKeys.newStroke` · `StrokeBody` · `StrokeLod` · `LodFactory` · `StrokePoints` / `StrokePointSource` · `BodyLookup` / `BodyPinning` | Domain Model (`domain/document/body` — [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12) | 획 원본 키 · 원본 · LOD · 그릴 점 열 · 원본 조회 / 고정 — 획 확정(고정) · 렌더 · 지우개(조회)가 소비 (§2.1 · §4.3 · §4.5 · §5) |
 | `RectEMU` | Layout (`domain/layout/model`) | `StrokeElement.bounds` 타입 — `EPSILON` padding 상수 소비 (§2.1) |
 | `CoordinateSystem.emuToPixel` / `pointToPixel` | Layout (`domain/layout`) | EMU → pixel / pt → pixel 변환 SSoT — `StrokePathGenerator`·`BrushPathBuilder` 가 소비 (§5.3·§5.4) |
 | `CoordinateSystem.pointToEMU` | Layout (`domain/layout`) | pt → EMU 변환 SSoT — `EraserSize`(지우개 반경)·`StrokeInkExtent`(잉크 반폭)가 소비 (§2.10·§4.5) |
@@ -429,7 +435,7 @@ data class LiveStrokeState(
 ```
 startLiveStroke(ownerPageId, point) → _liveStroke = LiveStrokeState(ownerPageId, [point])
 continueLiveStroke(point)           → _liveStroke = _liveStroke?.copy(points = points + point) (start 없으면 no-op — points 는 LiveStrokePoints, 아래)
-endLiveStroke(...)                  → StrokeElement.create(points 의 정확한 크기 복사본) + AddOverlay dispatch + reset(_liveStroke = null) + strokeReleases += 1
+endLiveStroke(...)                  → StrokeElement.create(points 의 정확한 크기 복사본) → 원본을 editorViewModel.bodyPinning 에 고정 → AddOverlay dispatch + reset(_liveStroke = null) + strokeReleases += 1
                                       (점이 2 미만이면 dispatch 없이 reset + strokeReleases += 1)
 cancelLiveStroke()                  → 진행 획이 있었으면 strokeReleases += 1, _liveStroke = null
 withdrawLiveStroke()                → _liveStroke = null (strokeReleases 불변 — 거둠)
@@ -489,7 +495,7 @@ withdrawEraserCursor()                             → _eraserCursor = null (era
 2-단계 교차 감지:
 
 1. **Bounding Box 빠른 필터링**: StrokeElement 의 `bounds` 는 점 좌표 범위라 잉크 두께가 없으므로, 지우개 영역(정사각형 AABB)을 `eraserRadius + 그 획의 잉크 반폭 상한`(`StrokeInkExtent.maxHalfWidthEmu` — 필압 1.0 기준)만큼 잡아 bounds 와 교차하는지 확인
-2. **선분-원 정밀 검사**: 각 stroke 의 연속 StrokePoint 쌍을 선분으로 간주하고, 판정 반경 = `eraserRadius + 그 선분 양끝 점의 잉크 반폭 중 큰 값` 인 원과의 교차를 이차방정식으로 판별 — 굵기가 점마다 다른 압력 펜 획에서 선분 안쪽 반폭은 양끝 사이 값이므로 큰 쪽을 쓰면 잉크보다 넓게 잡는 쪽이다
+2. **선분-원 정밀 검사**: 각 stroke 의 점 열(원본이 편집 화면 본문 저장소에 있으면 원본, 없으면 그 획의 LOD — Epic 결정 D9 · [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12.3 — 점 열은 page-local 절대 EMU) 의 연속 점 쌍을 선분으로 간주하고, 판정 반경 = `eraserRadius + 그 선분 양끝 점의 잉크 반폭 중 큰 값` 인 원과의 교차를 이차방정식으로 판별 — 굵기가 점마다 다른 압력 펜 획에서 선분 안쪽 반폭은 양끝 사이 값이므로 큰 쪽을 쓰면 잉크보다 넓게 잡는 쪽이다
 
 선분은 점 사이 직선이고 렌더는 Catmull-Rom 곡선이며, 획 끝 캡은 반폭보다 조금 더 나간다 — 판정은 이 근사 안에서 보이는 잉크를 따른다.
 
@@ -528,6 +534,7 @@ interface StrokeRenderer {
 - Page-local 좌표계 안에서 단일 StrokeElement를 렌더링하는 sub-renderer interface
 - 호출자(DefaultPageRenderer)가 canvas를 page-local 좌표계로 정렬한 상태에서 호출
 - 매체(Editor/Thumbnail/PDF) 시각 동등성 보장: `RenderMediaContext`의 target/dpi/colorSpaceHint 차이는 구현체가 흡수
+- 점은 `RenderMediaContext.bodies`(원본 조회)에서 element 의 원본 키로 찾는다 — 없으면 화면만 LOD, PDF · 썸네일은 실패([Renderer Spec](/Specs/renderer/docunote-renderer-spec) §26)
 
 ### 5.2 HandwritingRenderer [목표 설계]
 
@@ -541,10 +548,11 @@ class HandwritingRenderer(private val dpi: Float) : StrokeRenderer
 
 **렌더링 파이프라인** (render 메서드):
 
-1. `BrushPathBuilder.buildPath(element, strokePathGenerator, reusablePath)` — PenType 분기 Path 산출
-2. StrokeElement → `PenConfig` 변환
-3. `BrushPathBuilder.configureLivePaint(paint, penConfig, mediaContext.dpi)` — Paint 설정
-4. `canvas.drawPath(path, paint)`
+1. `strokePointsToDraw(element, mediaContext.bodies, mediaContext.target.allowsLod)` — 그릴 점 열(원본 · LOD). 점 0 개면 그리지 않는다
+2. `BrushPathBuilder.buildPath(points, element.penType, element.baseWidth, strokePathGenerator, reusablePath)` — PenType 분기 Path 산출
+3. StrokeElement → `PenConfig` 변환
+4. `BrushPathBuilder.configureLivePaint(paint, penConfig, mediaContext.dpi)` — Paint 설정
+5. `canvas.drawPath(path, paint)`
 
 **성능 최적화**:
 
@@ -563,6 +571,8 @@ StrokePoint 리스트를 Android Path로 변환합니다. 두 가지 Path 생성
 ```kotlin
 class StrokePathGenerator(private val dpi: Float)
 ```
+
+입력은 그릴 점 열(`StrokePointSource` — 원본 · LOD · 진행 중 획 어느 것이든 page-local 절대 EMU 를 낸다) + `penType` + `baseWidth` 다 — element 를 받지 않는다. 점 열의 절대 EMU 는 원점과 상대 좌표를 `Long` 으로 한 번 더한 값이고, 생성기는 그 값에 `emuToPixel` 을 한 번 부른다([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12.2 I-SP1).
 
 #### 5.3.1 Center Path (`generateCenterPath`) [목표 설계]
 
@@ -645,13 +655,13 @@ cubicTo(CP1, CP2, to)
 internal object BrushPathBuilder
 ```
 
-#### 5.4.1 buildLiveStrokeElement [목표 설계]
+#### 5.4.1 buildLiveStrokeElement (폐지) [위임]
 
-`List<StrokePoint>` + PenConfig → 임시 `StrokeElement` 산출 (시각화 전용). `StrokeElement.create()` factory에 위임합니다. 매 frame 신규 산출 (캐시 없음, KISS).
+진행 중 획을 임시 `StrokeElement` 로 만드는 함수는 폐지됐다 — 진행 중 획은 element · 원본 키 · LOD 를 만들지 않고 절대 점 그대로의 점 열(`StrokePoints.ofAbsolute`)로 `buildPath` 에 넘긴다(§5.5).
 
 #### 5.4.2 buildPath [목표 설계]
 
-`StrokeElement` → `Path` 산출 (PenType 분기):
+점 열 + `penType` + `baseWidth` → `Path` 산출 (PenType 분기):
 
 | PenType | Path 생성기 | Paint Style |
 |---------|------------|-------------|
@@ -699,7 +709,7 @@ fun InkPreviewLayer(
 1. `liveStroke` / `eraserCursor` StateFlow 독립 구독 (`collectAsStateWithLifecycle`) — 두 상태는 수명이 독립이다(ERASER 는 `liveStroke` 를 갱신하지 않는다).
 2. 각 상태의 `ownerPageId` 를 `inputCoordinateResolver.pageOriginContentPx` 로 owner 페이지 원점(content px, 가로·세로 2 차원)에 해석해 미해결 시 그 프레임을 skip 한다 — 계약 정본은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §18.1(본 레이어는 그 소비자다). 폭이 다른 page 는 Editor 화면에서 문서 최대 폭 중심축에 가로 중앙 정렬되므로 원점의 가로 성분이 0 이 아닐 수 있고, 아래 두 시각화는 원점의 두 성분을 함께 적용한다.
 3. PenType 분기 시각화:
-   - **PEN / PRESSURE_PEN / HIGHLIGHTER**: `BrushPathBuilder.buildLiveStrokeElement` → `buildPath` → `configureLivePaint` → `drawIntoCanvas` → `save` → `translate(origin.x, origin.y)`(owner 페이지 원점 — `ownerPageOriginContentPx`) → `clipRect(owner page 사각형)` → `nativeCanvas.drawPath` → `restore`. clip rect 는 owner page 의 `PageSize.toRectEMU()` 를 `RectEMU.toMediaRectF(dpi)` 로 환산한 값이며 stroke 당 1회 산출한다 — owner page 를 문서에서 찾지 못하면 그 프레임을 skip 한다(기본 사각형 fallback 없음). `points` 가 페이지 사각형 밖으로 나가도(§4.3) 프리뷰는 committed stroke 와 같은 사각형으로 잘린다.
+   - **PEN / PRESSURE_PEN / HIGHLIGHTER**: `StrokePoints.ofAbsolute(liveStroke.points)` → `buildPath` → `configureLivePaint` → `drawIntoCanvas` → `save` → `translate(origin.x, origin.y)`(owner 페이지 원점 — `ownerPageOriginContentPx`) → `clipRect(owner page 사각형)` → `nativeCanvas.drawPath` → `restore`. clip rect 는 owner page 의 `PageSize.toRectEMU()` 를 `RectEMU.toMediaRectF(dpi)` 로 환산한 값이며 stroke 당 1회 산출한다 — owner page 를 문서에서 찾지 못하면 그 프레임을 skip 한다(기본 사각형 fallback 없음). `points` 가 페이지 사각형 밖으로 나가도(§4.3) 프리뷰는 committed stroke 와 같은 사각형으로 잘린다.
    - **ERASER 커서**: `positionCalculator.documentToScreenPixel` 결과에 owner 페이지 원점의 가로·세로 성분을 각각 더해 중심을, `CoordinateSystem.emuToPixel(radiusEmu, positionCalculator.getDPI())` 로 지우개 반경(지우기 호출이 받는 바로 그 값)을 그대로 환산해 `drawCircle` (EraserCursorDefaults SSoT — 시각 원과 지우기 호출의 반경이 동일 값 소비로 일치, 획마다의 잉크 반폭 여유는 §4.5 판정 안)
 
 **좌표 변환 경로**:
@@ -741,7 +751,7 @@ ERASER cursor **스타일** 정책 SSoT.
 
 | 측면 | 실시간 | 영구 | 동등성 |
 |------|--------|------|--------|
-| Path 산출 | BrushPathBuilder.buildPath | BrushPathBuilder.buildPath | 동등 |
+| Path 산출 | BrushPathBuilder.buildPath(절대 점 열) | BrushPathBuilder.buildPath(원본 점 열 — 원점 + 상대) | 동등 (같은 절대 EMU) |
 | Paint Style | BrushPathBuilder.configureLivePaint | BrushPathBuilder.configureLivePaint | 동등 |
 | strokeCap/Join | ROUND/ROUND | ROUND/ROUND | 동등 |
 | strokeWidth | calculateWidth(pressure=0f) → pointToPixel | 동일 | 동등 |
@@ -757,7 +767,8 @@ ERASER cursor **스타일** 정책 SSoT.
 
 | 단위 | 용도 | 영역 |
 |------|------|------|
-| Page-local EMU (Long) | 도메인 모델 저장 / 직렬화 | StrokePoint.x, StrokePoint.y |
+| Page-local EMU (Long) | 진행 중 획 / 직렬화(wire) / 그릴 점 열 | `LiveStrokeState.points` 의 StrokePoint, wire 의 점, `StrokePointSource.xEmu` · `yEmu` |
+| element-local 상대 EMU (Long) | 획 원본 · LOD 저장 — 원점(`bounds` 좌상단) 기준 | `StrokeBody.points` 의 StrokePoint, `StrokeLod` 좌표(`Int`) |
 | Points (Float) | 펜 굵기 | PenConfig.baseWidth, DeterministicBrush 출력 |
 | Pixel (Float) | 화면 렌더링 | StrokePathGenerator 내부 |
 
@@ -794,7 +805,8 @@ emu = CoordinateSystem.pixelToEMU(pixel: Float, dpi: Float)
 
 | 변환 path | 주체 | 비고 |
 |-----------|------|------|
-| StrokePoint EMU → Path pixel (PEN/HIGHLIGHTER/PRESSURE_PEN) | StrokePathGenerator | CoordinateSystem.emuToPixel SSoT 활용 |
+| 원본 · LOD 상대 EMU → page-local 절대 EMU | `StrokePoints`(점 열) | 원점 + 상대를 `Long` 한 번 더하기 (I-SP1) |
+| 점 열 절대 EMU → Path pixel (PEN/HIGHLIGHTER/PRESSURE_PEN) | StrokePathGenerator | CoordinateSystem.emuToPixel SSoT 활용 |
 | 커서 중심 EMU → Content pixel (ERASER cursor) | PositionCalculator.documentToScreenPixel + owner 페이지 원점(`pageOriginContentPx`) 가로·세로 가산 | 내부적으로 CoordinateSystem.emuToPixel 호출 |
 | 커서 반경 EMU → pixel (ERASER cursor) | CoordinateSystem.emuToPixel with `PositionCalculator.getDPI` | 중심과 **같은 dpi 권위**를 소비해야 커서 원 = 실제 지워지는 범위가 성립 |
 | baseWidth Points → pixel (선 굵기) | BrushPathBuilder.configureLivePaint | CoordinateSystem.pointToPixel SSoT 활용 |
@@ -887,6 +899,7 @@ graph TD
 | `BrushProfile` | PenType 별 결정론적 렌더링 파라미터 값 타입(`minWidthFactor`/`maxWidthFactor`/`widthMultiplier`/`alpha`/`usePressure`) — `DeterministicBrush` 가 캐시하는 SSoT (§2.5·§3) |
 | tangent-continuous cap | 외곽선 끝에서 접선 방향을 따라가는 `cubicTo` 캡(`k = distance * 0.75`) — variable-width outline path 양 끝의 G1 연속(접선 연속)을 보장한다 (§5.3.4) |
 | 지우개 크기 | 지우개를 고른 동안의 `PenConfig.baseWidth` 값(pt). 반경 = 크기 값 × 2, 지름 = 반경 × 2 — 기본 15 → 반경 30pt · 지름 60pt. DRAW 탭 라벨은 지름을 보인다 (§2.3·§2.10) |
+| 획 원본 · 획 LOD | 획의 점 목록(`StrokeBody` — 원점 기준 상대 EMU, 본문 저장소가 원본 키로 쥔다)과 그로부터 만든 솎은 정수 점 열(`StrokeLod` — element 가 가진다). 정본은 [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12 (§2.1) |
 | 잉크 반폭 | 획 중심선에서 보이는 잉크 가장자리까지의 거리 — 렌더 굵기 산식(`DeterministicBrush.calculateWidth`)의 절반, 점마다 필압으로 다르다(압력 펜) (§4.5) |
 
 컨텍스트 횡단 용어(결정론적 브러시 등)의 정의는 [Overview](/Overview) §5.6 이 소유하며 여기서 중복 정의하지 않는다 — 본 표는 모듈 고유 용어만 싣는다.
@@ -912,6 +925,10 @@ graph TD
 | [ADR-0208](/Decisions/ADR-0208-그리기경로와조기종결뒤남은포인터의엔진승격양보) | 그리기 경로와 조기 종결 뒤 남은 포인터의 엔진 승격 양보 | §4.3 의 두 번째 손가락 처분 — 진행 획 · 지우개 커서는 제스처 엔진이 낸 취소로 버리고 같은 gesture 가 viewport 조작으로 이어진다 — 두 번째 손가락은 손가락으로 그리는 중 시작 창 안에서만 획을 취소하고, 창이 닫힌 뒤에는 무시된다 — 손가락 지우개는 지우기를 미뤄 창 안 두 번째 손가락이면 아무것도 지우지 않는다(미룬 지우기의 재생 시점 — 창 닫힘이 아니라 손가락 펜 판정 — 은 [ADR-0214](/Decisions/ADR-0214-손가락펜손가락의시간거리의도판정) 로 부분 대체) |
 | [ADR-0209](/Decisions/ADR-0209-스타일러스지우개끝의입력모드우선과지우개도구설정) | 스타일러스 지우개 끝의 입력 모드 우선과 지우개 도구 설정 | §4.3 지우개 진입 — 지우개 끝은 펜 설정 · 입력 모드와 무관하게 지우개 끝 설정(§2.4 `eraserPressureEnabled` · 지우개 크기 기억)으로 지운다 — 접촉 시작에 측면 버튼을 누른 스타일러스도 지우개 입력이다 |
 | [ADR-0214](/Decisions/ADR-0214-손가락펜손가락의시간거리의도판정) | 손가락 펜 손가락의 시간 · 거리 의도 판정 | §4.3 의 거둠 정의역 · 놓음과 거둠(놓음 횟수 · 소멸 횟수와 거둠 API) · 손가락 지우개 지우기 지연의 끝(판정) · 점 확정의 손 뗌 점 추가, §2.8 Inbound — 판정 규칙 정본 [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §17 |
+| [ADR-0215](/Decisions/ADR-0215-문서원본의문서값밖보유와페이지단위컨테이너형식30) | 문서 원본의 문서 값 밖 보유와 페이지 단위 컨테이너 형식 3.0 | §2.1 `StrokeElement` 가 점 대신 원본 키 · LOD 를 갖고 점(원본)은 본문 저장소가 쥐는 형태의 근거 |
+| [ADR-0216](/Decisions/ADR-0216-획LOD의element별벡터형태) | 획 LOD 의 element 별 벡터 형태 | §2.1 · §4.5 · §5 의 획 LOD(솎은 정수 상대 점 · 필압 단계)가 지우개 판정 · 화면 렌더의 대체 점 열이 되는 근거 |
+| [ADR-0220](/Decisions/ADR-0220-LOD는원본이생기는순간만든다) | LOD 는 원본이 생기는 순간 만든다 | §2.1 `StrokeElement.create`(획 확정)가 LOD 를 함께 만드는 근거 |
+| [ADR-0221](/Decisions/ADR-0221-원본조회는렌더매체문맥이운반한다) | 원본 조회는 렌더 매체 문맥이 운반한다 | §5.1 · §5.2 렌더러가 점을 `RenderMediaContext.bodies` 에서 찾는 근거 |
 
 ---
 
@@ -921,6 +938,8 @@ graph TD
 |---|---|
 | `app/src/main/java/com/starpiece/docunote/domain/document/model/StrokeElement.kt` | `PageElement` sealed 자식 — 손글씨 스트로크 element (§2.1) |
 | `app/src/main/java/com/starpiece/docunote/domain/handwriting/model/StrokePoint.kt` | 필압 포함 스트로크 점 (§2.2) |
+| `app/src/main/java/com/starpiece/docunote/domain/document/body/` | 획 원본 키 · 원본 · LOD · 그릴 점 열 · 원본 조회 / 고정 포트 (정본 [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12) |
+| `app/src/main/java/com/starpiece/docunote/presentation/rendering/BodyResolution.kt` | 그릴 점 열 해석(원본 → LOD) — 렌더러 · 되돌림 강조 공유 (§5.2) |
 | `app/src/main/java/com/starpiece/docunote/domain/handwriting/model/PenType.kt` | 펜 타입 enum + 기본값 SSoT 메서드 (§2.3) |
 | `app/src/main/java/com/starpiece/docunote/domain/handwriting/model/PenConfig.kt` | 사용자 펜 설정 (§2.4) |
 | `app/src/main/java/com/starpiece/docunote/domain/handwriting/model/BrushProfile.kt` | PenType별 결정론적 렌더링 파라미터 (§2.5) |

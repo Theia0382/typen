@@ -251,7 +251,7 @@ Editor (Domain Layer) 는 `EditorCommand` sealed interface 만 수신하며, IME
 
 ### 2.4 자동 저장 위임 (auto-save) [계약]
 
-Editor 자신은 파일 I/O 를 수행하지 않습니다 — 저장은 `EditorViewModel.autoSave`(`AutoSaveController`, §12.1)가 소유하고, 본문 영속화는 `LibraryRepository.saveDocument(itemId, document)`(`app/src/main/java/com/starpiece/docunote/domain/library/repository/LibraryRepository.kt:saveDocument`)로 위임합니다. `AutoSaveController` 의 협력자 묶음은 `AutoSaveDeps`(`app/src/main/java/com/starpiece/docunote/application/autosave/AutoSaveDeps.kt:AutoSaveDeps`)로 조립되며, Editor(Domain Layer)는 이 위임 관계를 알 뿐 저장 I/O 자체 (atomic write, SHA-256 체크섬, `.dnote` 직렬화 — Document Management Module 영역) 를 수행하지 않습니다.
+Editor 자신은 파일 I/O 를 수행하지 않습니다 — 저장은 `EditorViewModel.autoSave`(`AutoSaveController`, §12.1)가 소유하고, 본문 영속화는 `LibraryRepository.saveDocument(itemId, document, bodies)`(`app/src/main/java/com/starpiece/docunote/domain/library/repository/LibraryRepository.kt:saveDocument` — `bodies` 는 ViewModel 의 원본 조회, §11.2)로 위임합니다. `AutoSaveController` 의 협력자 묶음은 `AutoSaveDeps`(`app/src/main/java/com/starpiece/docunote/application/autosave/AutoSaveDeps.kt:AutoSaveDeps`)로 조립되며, Editor(Domain Layer)는 이 위임 관계를 알 뿐 저장 I/O 자체 (atomic write, SHA-256 체크섬, `.dnote` 직렬화 — Document Management Module 영역) 를 수행하지 않습니다.
 
 자동 저장의 트리거·스케줄·debounce 계약은 §12.1 이 소유하며, 본 절은 위임 대상만 지정합니다.
 
@@ -270,7 +270,7 @@ Editor 자신은 파일 I/O 를 수행하지 않습니다 — 저장은 `EditorV
 | `PageElement.translatedIntoPage(page)` — 용지 변경 명령이 새 치수 밖에 놓이게 된 도형·이미지를 페이지 안으로 옮기는 데 쓴다(§8.6.1 · §26.5 · §30.5) · `PageElement.inkBoundsEmu()` — 배치 판정 입력(잉크 경계, §30) | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §5.2 I-P6 · §10.1 | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:translatedIntoPage` · `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:inkBoundsEmu` |
 | `ElementPagePlacement.translationInto(visible, page)` · `.overflowNotIncreased(candidate, reference, page)` · `.wallSlideDelta(dx, dy, reference, page, boundsAt, previous)` — 선택 element 조작이 잉크 경계를 owner 페이지 안으로 들이고(이동 · 페이지 전환 · 커밋 · 스타일 변경 커밋) 리사이즈 · crop 핸들을 페이지 변에 닿아 벽을 따라 미끄러지게 하는 판정에 쓴다(§30.1 ~ §30.4 · §30.6) | [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §19 | `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:translationInto` · `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:overflowNotIncreased` · `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:wallSlideDelta` |
 | `AutoSaveDeps` (자동 저장 협력자 묶음 — `LibraryRepository.saveDocument`/`RecoverySnapshotStore`/`SaveFailureStore` 포함) | [Library Spec](/Specs/library/docunote-library-spec) §2.1 | `app/src/main/java/com/starpiece/docunote/application/autosave/AutoSaveDeps.kt:AutoSaveDeps` |
-| `LibraryRepository.saveDocument(itemId, document)` | [Library Spec](/Specs/library/docunote-library-spec) §2.1 · §2.3 | `app/src/main/java/com/starpiece/docunote/domain/library/repository/LibraryRepository.kt:saveDocument` |
+| `LibraryRepository.saveDocument(itemId, document, bodies)` | [Library Spec](/Specs/library/docunote-library-spec) §2.1 · §2.3 | `app/src/main/java/com/starpiece/docunote/domain/library/repository/LibraryRepository.kt:saveDocument` |
 | `RecoverySnapshotStore` (저장 실패 스냅샷 격리 보존 포트) | [Library Spec](/Specs/library/docunote-library-spec) §2.3 · §9.2 · §9.3 | `app/src/main/java/com/starpiece/docunote/domain/library/repository/RecoverySnapshotStore.kt:RecoverySnapshotStore` |
 | `SaveFailureStore` (저장 실패 사실 영속 기록 포트) | [Library Spec](/Specs/library/docunote-library-spec) §2.3 · §9.1 | `app/src/main/java/com/starpiece/docunote/domain/library/repository/SaveFailureStore.kt:SaveFailureStore` |
 | `SaveFailureReason` (저장 실패 원인 — 분류와 진단 코드. 저장 예외는 `from` 으로, 대상 부재는 `TARGET_ABSENT` 로 만들어 `SavingState.Error` · 마커 · 사이드카 meta 에 같은 값을 싣는다 — §12.3 · §21.3) | [Library Spec](/Specs/library/docunote-library-spec) §2.1 · §12 | `app/src/main/java/com/starpiece/docunote/domain/library/model/SaveFailureReason.kt:SaveFailureReason` |
@@ -2220,11 +2220,11 @@ enum class MoveGranularity { Character, Word, Line, Paragraph, Page }
 
 `EditorViewModel` 이 `StateFlow<Document>` 를 보유하고 EditorCommand dispatch 결과가 새 Document 인스턴스이면 그 인스턴스로 갱신합니다. 추가로 **`documentVersion: StateFlow<Long>`** 을 별도 `MutableStateFlow<Long>` 으로 보유하여 Document 인스턴스가 바뀌는 지점에서만 1 증가시킵니다 — dispatch 결과가 직전과 다른 인스턴스일 때(cursor · selection 만 바꾼 명령에서는 불변)와 외부 설치의 공통 위임 대상 `setDocument` 호출 때입니다. 이 값은 자동 저장의 dirty 판정과 IME 관측의 기대 상태가 기준으로 삼는 단조 신호이며, Compose 재구성은 이 값이 아니라 문서 · 커서 · 선택 상태 흐름이 일으킵니다(§11.3).
 
-**외부 install 진입점은 세 종류입니다.** 첫째는 `installDocument(sourceKey, document, cursor, selection): Boolean` — 같은 `sourceKey` 로의 재호출은 no-op 이며(멱등 가드), 상이한 `sourceKey` 일 때만 `setDocument` 로 위임한 뒤 자동 저장의 dirty 를 초기화합니다. 이 가드가 없으면 Activity 재생성(시스템 글꼴 크기·언어 변경 등 매니페스트 configChanges 에 선언되지 않은 구성 변경)으로 host composition 이 재구성될 때, ViewModelStore 에서 생존한 ViewModel 의 미저장 편집분이 디스크에서 다시 읽은 구 상태로 덮어써집니다. `sourceKey` 는 이 ViewModel 이 결속된 저장 대상 `itemId` 와 동일해야 합니다 (ViewModel 은 NavBackStackEntry 당 1 문서 결속).
+**외부 install 진입점은 세 종류입니다.** 첫째는 `installDocument(sourceKey, document, bodies, cursor, selection): Boolean` — 같은 `sourceKey` 로의 재호출은 no-op 이며(멱등 가드), 상이한 `sourceKey` 일 때만 설치 저장소를 `bodies`(그 문서와 한 쌍인 본문 저장소)로 바꾸고 `setDocument` 로 위임한 뒤 자동 저장의 dirty 를 초기화합니다. 이 가드가 없으면 Activity 재생성(시스템 글꼴 크기·언어 변경 등 매니페스트 configChanges 에 선언되지 않은 구성 변경)으로 host composition 이 재구성될 때, ViewModelStore 에서 생존한 ViewModel 의 미저장 편집분이 디스크에서 다시 읽은 구 상태로 덮어써집니다. `sourceKey` 는 이 ViewModel 이 결속된 저장 대상 `itemId` 와 동일해야 합니다 (ViewModel 은 NavBackStackEntry 당 1 문서 결속).
 
 둘째는 `adoptRelayout(document: Document, layoutEngine: LayoutEngine)` — Activity 재생성 등으로 신규 조립된 LayoutEngine 이 **VM 의 현재 문서**(디스크가 아니라 `document.value`, 세션 편집분을 포함)를 재-layout 한 산출을 채택합니다([ADR-0038](/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅)). `setDocument` 위임에 앞서 편집 엔진의 `LayoutEngine` 참조를 그 엔진으로 재바인딩해([ADR-0066](/Decisions/ADR-0066-편집엔진LayoutEngine참조의재생성시재바인딩)) 편집·질의·렌더가 한 세대를 공유하며, `isCurrentPageContentEmpty` 의 caret 질의가 설치 도중 실행되더라도 신문서 × 구엔진 조합을 보지 않습니다. 디스크 재독이 아니므로 `installDocument` 의 `sourceKey` 멱등 가드를 우회하지 않고 별도 진입로로 존재하며, cursor 는 그대로 유지된 채 `setDocument` 로 위임합니다 — cursor 는 페이지 정체를 보유하지 않고(§3.1, [ADR-0037](/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약)) `layoutDocument` 가 문단·Run 을 보존하므로 `paragraphId` 는 불변입니다. selection 은 그 cursor 로 collapse 됩니다. 두 진입점 모두 `setDocument` 로 위임하는 것은 같지만, `installDocument` 는 성공 시 `markInstalled` 로 dirty 를 초기화하는 반면 `adoptRelayout` 은 `markInstalled` 를 호출하지 않아 dirty 가 유지됩니다 — 재-layout 이 정규화한 내용이 다음 저장에 자연히 영속되도록 하기 위함입니다.
 
-셋째는 `installRecoveredDocument(sourceKey, document, cursor, selection): Boolean` — 저장 실패 복구 스냅샷을 편집 세션에 주입하는 진입로입니다(§21.4). 두 축이 각각 앞의 둘과 갈라집니다. **멱등 가드 축은 `installDocument` 와 공유**합니다 — 같은 `installedSourceKey` 를 판별에 쓰므로, Activity 재생성으로 재호출돼도 세션 편집분이 스냅샷 당시 구 상태로 되감기지 않습니다(가드 발동 시 호출자는 `adoptRelayout` 폴백). **dirty 축은 `adoptRelayout` 과 동일**합니다 — `markInstalled` 를 호출하지 않아 `setDocument` 가 올린 `documentVersion` 증가가 그대로 dirty 로 남고, 표준 자동 저장이 복구본을 본 파일에 영속화합니다. 복구 스냅샷은 디스크 본 파일에 존재하지 않는 문서라 "로드본 = 저장된 상태" 전제가 성립하지 않기 때문입니다. cursor 는 복구본과 화면 직전 상태의 문단 집합이 다를 수 있어 호출자가 새로 산출해 전달합니다.
+셋째는 `installRecoveredDocument(sourceKey, document, bodies, cursor, selection): Boolean` — 저장 실패 복구 스냅샷(과 그 본문 저장소)을 편집 세션에 주입하는 진입로입니다(§21.4). 두 축이 각각 앞의 둘과 갈라집니다. **멱등 가드 축은 `installDocument` 와 공유**합니다 — 같은 `installedSourceKey` 를 판별에 쓰므로, Activity 재생성으로 재호출돼도 세션 편집분이 스냅샷 당시 구 상태로 되감기지 않습니다(가드 발동 시 호출자는 `adoptRelayout` 폴백). **dirty 축은 `adoptRelayout` 과 동일**합니다 — `markInstalled` 를 호출하지 않아 `setDocument` 가 올린 `documentVersion` 증가가 그대로 dirty 로 남고, 표준 자동 저장이 복구본을 본 파일에 영속화합니다. 복구 스냅샷은 디스크 본 파일에 존재하지 않는 문서라 "로드본 = 저장된 상태" 전제가 성립하지 않기 때문입니다. cursor 는 복구본과 화면 직전 상태의 문단 집합이 다를 수 있어 호출자가 새로 산출해 전달합니다.
 
 세 진입점의 공통 위임 대상인 `setDocument` 는 주입된 selection 에서 텍스트 컨텍스트 메뉴 신호를 재파생하고 `Caret` 1 회성 신호를 소거합니다 — 문서 교체로 stale 해진 신호가 새 문서로 넘어가지 않습니다 (파생 규칙은 §24.4, 소거 트리거 전량은 §24.5).
 
@@ -2232,8 +2232,14 @@ enum class MoveGranularity { Character, Word, Line, Paragraph, Page }
 class EditorViewModel(
     private val editorEngine: EditorEngine,
     initialDocument: Document,
+    initialBodies: BodyStore = MemoryBodyStore(),
     autoSaveDeps: AutoSaveDeps? = null
 ) : ViewModel() {
+
+    // 현재 문서의 원본 조회 · 고정 — 지금 설치된 저장소로 위임하는 고정 인스턴스(설치 · 복구 설치가 저장소를 바꾼다).
+    // 렌더 문맥 · 지우개 · 자동 저장 · Editor PDF · 획 확정 · 이미지 배치 준비가 이 인스턴스를 쥔다.
+    val bodies: BodyLookup
+    val bodyPinning: BodyPinning
 
     // 자동 저장 재료가 주입되지 않으면 구조적 no-op controller — 저장 호출 0 / 상태 항상 Idle
     // (§12.1). 주입되면 dirty 판정 · debounce · flush 를 이 controller 가 소유한다.
@@ -2509,6 +2515,7 @@ class AutoSaveController(
     private val itemId: String,
     private val documentVersion: StateFlow<Long>,
     private val currentDocument: () -> Document,
+    private val bodies: BodyLookup,                 // 저장 · 복구 스냅샷 기록이 원본을 찾는 곳 (ViewModel 의 위임 조회)
     private val libraryRepository: LibraryRepository,
     private val saveFailureStore: SaveFailureStore,
     private val recoverySnapshotStore: RecoverySnapshotStore,   // §21.2
@@ -2531,7 +2538,7 @@ class AutoSaveController(
 
 **두 축의 분리 (재진입 경계 ↔ 기록 memo)**: 실패는 성질이 다른 두 상태로 기억됩니다. `lastFailedVersion` 은 위 루프 재진입 경계이며 **기록 성패와 무관하게** 항상 갱신됩니다(폭주 차단의 유일한 방벽이므로 비워둘 수 없습니다). `recordedFailureVersion` 은 `SaveFailureStore.record` 가 **성공한** version 만 기억하는 기록 memo 이며, 기록 자체가 실패한 version 은 미기록으로 남아 같은 version 의 후속 `flushNow()` 가 재기록을 시도합니다. 두 축을 하나로 합치면 기록 실패가 "처리됨" 으로 소진되어 세션 밖 표출을 영구히 잃습니다.
 
-**ViewModel 배선**: `EditorViewModel(editorEngine, initialDocument, autoSaveDeps: AutoSaveDeps? = null)` — `autoSaveDeps` 가 `null` 이면 `AutoSaveController.noOp()` 로 대체되어 접근 계약이 항상 성립합니다(기존 생성자 직접 호출부는 무변경). 프로덕션 배선은 Koin `viewModel` factory 가 실 `AutoSaveDeps` 를 전달하고, `EditorScreenHost` 가 `koinViewModel(parameters = { parametersOf(editorDeps, item.id) })` 로 조립합니다.
+**ViewModel 배선**: `EditorViewModel(editorEngine, initialDocument, initialBodies, autoSaveDeps: AutoSaveDeps? = null)` — `autoSaveDeps` 가 `null` 이면 `AutoSaveController.noOp()` 로 대체되어 접근 계약이 항상 성립합니다. 자동 저장은 ViewModel 의 원본 조회(`bodies`)를 받아, 설치 저장소가 바뀌어도 지금 문서의 원본으로 저장합니다([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12.4). 프로덕션 배선은 Koin `viewModel` factory 가 실 `AutoSaveDeps` 를 전달하고, `EditorScreenHost` 가 `koinViewModel(parameters = { parametersOf(editorDeps, item.id, opened.bodies) })` 로 조립합니다.
 
 **저장 경로 불변식 등재** — 저장·기록 사슬의 다른 절(§12.2 / §12.3 / §21.3 / §21.5 / §21.6)과 [Library Spec](/Specs/library/docunote-library-spec) `LIB-INV12` 가 인용하는 세 불변식의 정의처입니다.
 
@@ -3074,6 +3081,7 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | [ADR-0212](/Decisions/ADR-0212-편집저장의저장소잠금편입과항목반영) | 편집 저장의 저장소 잠금 편입과 항목 반영 | §12.2 — 화면 이탈 flush 가 기다리는 Library 저장소 잠금 구간이 편집 저장 전체(항목 조회 · 본문 쓰기 · 인덱스 저장)인 근거. 잠금의 실행 위치 규칙(ADR-0188 · `I-EE10`)은 바뀌지 않는다. 편집 저장의 잠금 범위 · 항목 반영 · 취소 처분의 정본은 [Library Spec](/Specs/library/docunote-library-spec) LIB-INV15 · §10.2 다 |
 | [ADR-0214](/Decisions/ADR-0214-손가락펜손가락의시간거리의도판정) | 손가락 펜 손가락의 시간 · 거리 의도 판정 | §18.8 손글씨 · 지우개 비활성 행의 놓음 · 소멸 계기(판정으로 거둔 획 · 커서 제외 — ADR-0105 부분 대체)와 §24.5 잉크 스트로크 시작 행의 직행 예외 — 판정 규칙 정본 [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §17 |
 | [ADR-0218](/Decisions/ADR-0218-Undo이력원본의메모리보유와Undo깊이상한) | Undo 이력 원본의 메모리 보유와 Undo 깊이 상한 | §10.5 깊이 상한(`I-EE14`)의 결정 근거 — 이력이 쥔 옛 원본은 메모리에 두고 항목 수에 상한을 둔다. 값의 정본은 Undo 스택 상수 하나다 |
+| [ADR-0221](/Decisions/ADR-0221-원본조회는렌더매체문맥이운반한다) | 원본 조회는 렌더 매체 문맥이 운반한다 | §11.2 의 `installDocument` · `installRecoveredDocument` 가 문서와 함께 본문 저장소를 받고, ViewModel 이 지금 설치된 저장소로 위임하는 고정 인스턴스(`bodies` · `bodyPinning`)를 내놓으며, §12.1 자동 저장이 그 인스턴스로 원본을 찾는 근거 |
 
 ---
 
@@ -3495,7 +3503,7 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 선택 결과:
 
 - **복구** — `readDocument(item.id)` 로 읽은 문서로 `EditorContent(recoveredEntry = true)` 진입. 이 문서는 `deserializeForRecovery` 를 경유해 도메인 검증(`DocumentValidator.validate`)을 **생략**한 상태로 도착하지만, `EditorContent` 의 표준 재-layout 경로(로드본과 동일)를 그대로 타므로 표시 경계류 위반은 재-layout 이 자연 정규화한다(`Specs/domain-model/docunote-domain-model-spec` 의 검증 invariant 는 재저장 시 표준 게이트에서 다시 확인된다).
-  - 진입 효과가 `EditorViewModel.installRecoveredDocument(sourceKey, document, cursor, selection)` 을 호출한다 — `installDocument` 와 동일한 멱등 가드(`installedSourceKey`)를 공유해 재호출(Activity 재생성 등)이 세션 편집분을 되감지 않게 하되, **`markInstalled()` 를 호출하지 않는다**. 그 결과 복구본은 `documentVersion` 증가가 그대로 dirty 로 반영되어 표준 자동 저장이 본 파일에 영속화한다(§12.1 dirty 판정 재사용 — 별도 저장 경로 없음).
+  - 진입 효과가 `EditorViewModel.installRecoveredDocument(sourceKey, document, bodies, cursor, selection)` 을 호출한다 — `installDocument` 와 동일한 멱등 가드(`installedSourceKey`)를 공유해 재호출(Activity 재생성 등)이 세션 편집분을 되감지 않게 하되, **`markInstalled()` 를 호출하지 않는다**. 그 결과 복구본은 `documentVersion` 증가가 그대로 dirty 로 반영되어 표준 자동 저장이 본 파일에 영속화한다(§12.1 dirty 판정 재사용 — 별도 저장 경로 없음).
   - 스냅샷이 손상되어 `readDocument` 가 `null` 을 반환하면 저장소가 이미 양 파일을 소거한 상태이고, host 는 "복구할 수 없습니다" 표출만 하고 표준 경로(디스크 본 로드 또는 `LoadFailedDialog`)로 폴백한다.
 - **폐기** — `clear(item.id)` 호출(흡수) 후 표준 경로로 진입(`Error` 분기는 `onNavigateUp`).
 
