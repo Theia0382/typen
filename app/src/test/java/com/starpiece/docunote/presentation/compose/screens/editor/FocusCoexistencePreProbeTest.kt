@@ -27,15 +27,10 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyPress
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
-import com.starpiece.docunote.domain.document.model.PageSettings
-import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
-import com.starpiece.docunote.presentation.compose.toolbar.LayoutTab
-import com.starpiece.docunote.presentation.compose.toolbar.LayoutTabTestTags
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -62,14 +57,8 @@ import org.robolectric.annotation.Config
  * focus 를 유지하지 못한다. 이는 [EditorImeFocusOwnershipTest] 의 C-1 pre-fix RED 성립 조건이
  * 이 매체에서 실제로 재현됨을 확인한다.
  *
- * # PP-3 — 드롭다운 앵커(readOnly + `PrimaryNotEditable`)의 focusable 인스턴스화 여부
- *
- * **실측: GREEN(포커스 가능).** [LayoutTab] 의 용지 크기 드롭다운 앵커
- * (`LayoutTabTestTags.PAGE_SIZE_ANCHOR`)를 클릭하면 `assertIsFocused()` 가 성립한다 — 앵커는
- * `readOnly=true` + `menuAnchor(MenuAnchorType.PrimaryNotEditable)` 이지만 Material3 내부적으로
- * focus target 을 갖는다(OQ-5 해소). UDQ-1=B(권장안) 채택으로 이 실측은 D1 판정 축(claim 기반) 을
- * 게이트하지 않는다 — 앵커는 claim 을 걸지 않으므로 오늘과 동일하게 즉시 회수된다(C-3, §2.1.7
- * 설계 비게이트). 결과는 실기기 B-6 기대 기술의 참조 자료로만 쓴다.
+ * # PP-3 — 드롭다운 앵커 focus 실측은 [DropdownAnchorFocusGuardTest] 로 이관되었다(앵커가 클릭
+ * 뒤에도 focus 를 갖지 않도록 차단한 뒤의 기대 반전 — 앵커는 더 이상 focus 를 얻지 않는다).
  *
  * # PP-5 — `performKeyPress` 가 focused 자손 보유 상태에서 조상 `onPreviewKeyEvent` 를 관통하는가
  *
@@ -79,7 +68,7 @@ import org.robolectric.annotation.Config
  * 확인한다(R8 ③ 폴백 불요).
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class FocusCoexistencePreProbeTest : BaseTest() {
 
     @get:Rule
@@ -154,37 +143,6 @@ class FocusCoexistencePreProbeTest : BaseTest() {
         // 탈취 재현 — victim 이 focus 를 유지하지 못하고 IME 필드가 되빼앗는다.
         composeRule.onNodeWithTag("pp2_ime").assertIsFocused()
         composeRule.onNodeWithTag("pp2_victim").assertIsNotFocused()
-    }
-
-    // ================================================================================
-    // PP-3
-    // ================================================================================
-
-    @Test
-    fun pp3_pageSizeDropdownAnchor_isFocusableOnClick() {
-        composeRule.setContent {
-            DocunoteTheme {
-                LayoutTab(
-                    currentPageSettings = PageSettings(),
-                    onPageSettingsChanged = {},
-                    onMarginPresetSelected = {},
-                    onFocusClaimChanged = {},
-                    modifier = Modifier.width(240.dp)
-                )
-            }
-        }
-        composeRule.waitForIdle()
-
-        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ANCHOR)
-            .performScrollTo()
-            .assertIsNotFocused()
-
-        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ANCHOR)
-            .performScrollTo()
-            .performClick()
-        composeRule.waitForIdle()
-
-        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ANCHOR).assertIsFocused()
     }
 
     // ================================================================================

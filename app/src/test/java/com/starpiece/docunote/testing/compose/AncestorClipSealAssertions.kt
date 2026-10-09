@@ -21,6 +21,9 @@ private const val CLIP_TRUE_TOSTRING_FALLBACK = ", clip=true"
  * 관측 기록(두 목록이 모두 비어 있는 원소)도 정상적인 값이다.
  *
  * @property depth 대상 노드로부터의 조상 거리 — 직계 부모가 0 이고 root 방향으로 1씩 증가한다.
+ * @property semanticsId 이 조상 노드의 [androidx.compose.ui.layout.LayoutInfo.getSemanticsId] —
+ *   [assertOnlyClipOwningAncestorIs] 가 특정 태그 노드의 semanticsId 와 값으로 대조해 "그 노드가
+ *   clip 을 소유한 유일한 조상인가" 를 판별하는 키다.
  * @property nodeDescription 실패 메시지에 싣는 노드 서술(depth·semanticsId·modifier 원소 이름 목록).
  * @property clipOwningElements 그 노드에서 clip 을 표명한 것으로 판별된 원소들의 서술. 비어 있지
  *   않으면 봉인 위반이다.
@@ -29,6 +32,7 @@ private const val CLIP_TRUE_TOSTRING_FALLBACK = ", clip=true"
  */
 data class AncestorClipObservation(
     val depth: Int,
+    val semanticsId: Int,
     val nodeDescription: String,
     val clipOwningElements: List<String>,
     val indeterminateElements: List<String>
@@ -78,6 +82,7 @@ fun collectAncestorClipObservations(node: SemanticsNode): List<AncestorClipObser
         }
         observations += AncestorClipObservation(
             depth = depth,
+            semanticsId = currentInfo.semanticsId,
             nodeDescription = "depth=$depth semanticsId=${currentInfo.semanticsId} 원소=$elementNames",
             clipOwningElements = clipOwning,
             indeterminateElements = indeterminate
@@ -200,6 +205,73 @@ fun assertNoClipOwningAncestors(nodeLabel: String, node: SemanticsNode) {
         "$nodeLabel 의 조상 clip 봉인이 깨졌다 — ${dispositions.joinToString(" / ")}" +
             "\n조상 체인(depth 순, root 방향):\n$chain"
     ).that(violating).isEmpty()
+}
+
+/**
+ * 대상 [node] 의 조상 clip 소유 집합이 정확히 `{`[allowedTagNode]`}` 하나여야 한다는 등호 단언
+ * (포함형 배격) — [assertNoClipOwningAncestors] 의 "조상 clip 소유 0" 명제를 "조상 clip 소유는
+ * 정확히 이 한 노드뿐" 으로 일반화한 자매 단언이다.
+ *
+ * 콘텐츠 캔버스 노드 extent 예산 절사 발동 구간에서, 절사 자체가 새로운 clip 조상을 만들지 않고
+ * (`wrapContentSize`/`requiredSize`/`size` 는 clip 을 표명하지 않는 layout 전용 원소다) 여전히
+ * viewport clip(`VIEWPORT_BOX`, `clipToBounds()`) 만이 대상 노드 콘텐츠를 자를 수 있다는 것을
+ * 봉인한다 — 절사가 clip 소유 구조를 조용히 바꾸면(예: 절사 구현이 실수로 또 다른 조상에
+ * `clipToBounds()`를 얹으면) 이 등호가 즉시 깨진다.
+ *
+ * [allowedTagNode] 의 판별 키는 값(clip 표명)이 아니라 신원(`semanticsId`)이다 —
+ * [collectAncestorClipObservations] 가 순회하는 조상 [LayoutInfo][androidx.compose.ui.layout.LayoutInfo]
+ * 체인 원소는 testTag 문자열을 직접 노출하지 않으므로(`getModifierInfo()` 는 modifier 원소만
+ * 나열한다), 호출부가 `composeTestRule.onNodeWithTag(...).fetchSemanticsNode()` 로 미리 얻은
+ * [allowedTagNode] 의 [SemanticsNode.getLayoutInfo] `.semanticsId` 를 신원 앵커로 받는다 —
+ * 같은 [LayoutNode][androidx.compose.ui.node.LayoutNode] 를 가리키는 두 [SemanticsNode] 인스턴스
+ * (조상 순회로 얻은 것과 `onNodeWithTag` 로 얻은 것)는 같은 semanticsId 를 낸다.
+ *
+ * @param nodeLabel 실패 메시지에 싣는 대상 [node] 서술(예: "CONTENT_ANCHOR").
+ * @param node 조상 clip 소유 집합을 검사할 대상 노드.
+ * @param allowedTagLabel 실패 메시지에 싣는 [allowedTagNode] 서술(예: "VIEWPORT_BOX").
+ * @param allowedTagNode clip 을 소유해도 되는 유일한 조상 노드(그 자신을 조회한 [SemanticsNode]).
+ */
+fun assertOnlyClipOwningAncestorIs(
+    nodeLabel: String,
+    node: SemanticsNode,
+    allowedTagLabel: String,
+    allowedTagNode: SemanticsNode
+) {
+    val allowedSemanticsId = allowedTagNode.layoutInfo.semanticsId
+    val observations = collectAncestorClipObservations(node)
+    assertWithMessage(
+        "$nodeLabel 의 조상 관측 창이 비어 있다(조상 0) — 위반 목록도 항상 비어 봉인 단언이" +
+            " 공허하게 통과한다. 대상 노드가 root 로 바뀌었거나 태그가 다른 노드를 가리킬 수 있다."
+    ).that(observations).isNotEmpty()
+
+    val indeterminate = observations.filter { it.indeterminateElements.isNotEmpty() }
+    val chain = observations.joinToString(separator = "\n") { observation ->
+        buildString {
+            append("  ").append(observation.nodeDescription)
+            if (observation.clipOwningElements.isNotEmpty()) {
+                append(" clip표명=").append(observation.clipOwningElements)
+            }
+            if (observation.indeterminateElements.isNotEmpty()) {
+                append(" 판정불능=").append(observation.indeterminateElements)
+            }
+        }
+    }
+    assertWithMessage(
+        "$nodeLabel 의 조상에 판정 불능(람다형 graphicsLayer) 원소가 있다 — clip 표명 불가시라" +
+            " 아래 등호 단언이 신뢰할 수 없다. 조상 체인 검토 후 처분하라.\n조상 체인(depth 순, root" +
+            " 방향):\n$chain"
+    ).that(indeterminate).isEmpty()
+
+    val owningIds = observations
+        .filter { it.clipOwningElements.isNotEmpty() }
+        .map { it.semanticsId }
+        .toSet()
+    assertWithMessage(
+        "$nodeLabel 의 조상 clip 소유 집합이 {$allowedTagLabel} 정확히 하나가 아니다 — " +
+            "실측 소유 집합(semanticsId)=$owningIds, 기대={$allowedSemanticsId}($allowedTagLabel)." +
+            " 포함형(⊂)이 아니라 등호를 요구한다 — 절사 도입이 새 clip 조상을 만들었거나," +
+            " $allowedTagLabel 자신의 clip 결선이 소실됐을 수 있다.\n조상 체인(depth 순, root 방향):\n$chain"
+    ).that(owningIds).isEqualTo(setOf(allowedSemanticsId))
 }
 
 private enum class ClipClassification { CLIP_OWNING, INDETERMINATE, INERT }

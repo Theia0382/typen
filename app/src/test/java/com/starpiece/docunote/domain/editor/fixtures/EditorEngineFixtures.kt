@@ -11,6 +11,7 @@ import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.PageSize
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.ParagraphFormat
 import com.starpiece.docunote.domain.document.model.ParagraphId
@@ -30,6 +31,7 @@ import com.starpiece.docunote.domain.layout.exception.MergeFailureException
 import com.starpiece.docunote.domain.layout.exception.PromotionFailureException
 import com.starpiece.docunote.domain.layout.exception.SplitFailureException
 import com.starpiece.docunote.domain.layout.model.CaretPosition
+import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import com.starpiece.docunote.domain.layout.model.PageBoundaryMetric
 import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
 import com.starpiece.docunote.domain.layout.model.PointEMU
@@ -37,8 +39,12 @@ import com.starpiece.docunote.domain.layout.model.PromotionResult
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.SelectionFragment
 import com.starpiece.docunote.domain.layout.model.TextHitResult
+import com.starpiece.docunote.domain.layout.model.VerticalDirection
+import com.starpiece.docunote.domain.layout.model.VisualLineNeighbor
+import com.starpiece.docunote.domain.layout.model.VisualLineBounds
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeType
+import com.starpiece.docunote.testImageMedia
 
 /**
  * EditorEngineImpl 단위 테스트 표준 fixture (A — 별도 파일).
@@ -511,9 +517,170 @@ internal object EditorEngineFixtures {
         id = elementId,
         bounds = bounds,
         zOrder = 0,
-        referenceKey = referenceKey,
+        media = testImageMedia(referenceKey),
         mimeType = "image/png"
     )
+
+    // =============================================================
+    // 참고: editor Spec §6 — 흐름(PermanentPage) 여러 개에 걸친 시나리오 fixture
+    // =============================================================
+
+    /**
+     * [flows] 개수만큼 PermanentPage 를 만들고, 각 PermanentPage 의 흐름에 그 원소(문단 텍스트
+     * 목록, 문단마다 Run 1개)를 싣는다 — 빈 [List] 는 문단 0개(빈 흐름) PermanentPage 가 된다.
+     *
+     * 흐름 횡단 선택·편집(문단 index 가 owner 마다 0 부터 다시 시작하는 시나리오) 검증용 —
+     * [twoPermanentPagesDocument] 의 일반화판(PermanentPage 개수·문단 개수 임의).
+     *
+     * PageSettings·overlay 는 전부 기본값이다 — flow 마다 다른 PageSettings/overlay 가 필요한
+     * 시나리오는 이 결과의 해당 PermanentPage 를 직접 교체해 구성한다.
+     *
+     * @param flows PermanentPage 마다 하나씩, 그 흐름 문단들의 plain text.
+     */
+    fun multiFlowDocument(vararg flows: List<String>): DocumentBuilderResult {
+        val permanentPageIds = mutableListOf<PageId>()
+        val paragraphIds = mutableListOf<ParagraphIdAlias>()
+        val runIds = mutableListOf<RunId>()
+
+        val pages = flows.map { paragraphTexts ->
+            val paragraphs = paragraphTexts.map { text ->
+                val runId = RunId.generate()
+                val paragraphId = ParagraphId.generate()
+                runIds += runId
+                paragraphIds += paragraphId
+                Paragraph(
+                    id = paragraphId,
+                    format = ParagraphFormat(),
+                    runs = listOf(Run(id = runId, text = text, format = TextFormat()))
+                )
+            }
+            val pageId = PageId.generate()
+            permanentPageIds += pageId
+            PermanentPage(
+                id = pageId,
+                pageSettings = defaultPageSettings(),
+                overlays = emptyList(),
+                flow = TextFlow(paragraphs = paragraphs),
+                ephemeralPageIds = emptyList()
+            )
+        }
+
+        val document = Document(id = DocumentId.generate(), pages = pages, metadata = null)
+        return DocumentBuilderResult(
+            document = document,
+            permanentPageIds = permanentPageIds,
+            paragraphIds = paragraphIds,
+            runIds = runIds
+        )
+    }
+
+    /**
+     * 흐름 횡단 선택·편집 표준 시나리오(F3) — 흐름 4개: A `["Hello","Alpha"]` · M
+     * `["Mid1","Mid2"]`(overlay 1개 + PageSettings A5) · E `[]`(빈 흐름) · B
+     * `["World","Beta"]`.
+     *
+     * M 의 overlay·PageSettings 는 [multiFlowDocument] 의 가변 인자로 표현할 수 없어, 그 결과의
+     * M(두 번째 PermanentPage)만 이 함수가 직접 교체해 싣는다 — 나머지 3개 흐름·문단·Run 은
+     * [multiFlowDocument] 그대로다.
+     */
+    fun crossFlowF3Document(): DocumentBuilderResult {
+        val base = multiFlowDocument(
+            listOf("Hello", "Alpha"),
+            listOf("Mid1", "Mid2"),
+            emptyList(),
+            listOf("World", "Beta")
+        )
+        val originalMiddle = base.document.pages[1] as PermanentPage
+        val updatedMiddle = PermanentPage(
+            id = originalMiddle.id,
+            pageSettings = PageSettings(pageSize = PageSize.A5),
+            overlays = listOf(newStrokeOverlay()),
+            flow = originalMiddle.flow,
+            ephemeralPageIds = originalMiddle.ephemeralPageIds
+        )
+        val updatedPages = base.document.pages.toMutableList().also { it[1] = updatedMiddle }
+        val document = Document(
+            id = base.document.id,
+            pages = updatedPages,
+            metadata = base.document.metadata
+        )
+        return DocumentBuilderResult(
+            document = document,
+            permanentPageIds = base.permanentPageIds,
+            paragraphIds = base.paragraphIds,
+            runIds = base.runIds
+        )
+    }
+
+    /**
+     * 전체 선택이 걸친 시각 페이지 전 구간으로 확장되는지(ADR-0136) 검증용 페이지
+     * fixture(F3p) — 흐름 A·B 2 개. A 는 자식 [EphemeralPage] 를 가져 시각 페이지 3 장을
+     * 만든다.
+     *
+     * 흐름 A: 문단 `["Hello","Alpha"]`, 자식 `flowRange` = `(1,0)~(2,0)`("Alpha" 표시) — 시각
+     * 페이지 PA 는 `(A0,0)~(A0,5)`, EA 는 `(A1,0)~(A1,5)` 를 담는다. 흐름 B: 문단
+     * `["World","Beta"]`, 자식 없음 — 시각 페이지 PB 는 `(B0,0)~(B1,4)` 전체를 담는다.
+     *
+     * [DocumentBuilderResult.paragraphIds] 순서는 `[A0,A1,B0,B1]`. [DocumentBuilderResult.permanentPageIds]
+     * 는 `[A,B]`(PermanentPage 2 개뿐) — EphemeralPage EA 의 id 는 `document.pages` 를
+     * `EphemeralPage` 로 필터링해 구한다.
+     */
+    fun crossFlowF3pDocument(): DocumentBuilderResult {
+        val flowAId = PageId.generate()
+        val flowBId = PageId.generate()
+        val childId = PageId.generate()
+
+        val a0Id = ParagraphId.generate()
+        val a1Id = ParagraphId.generate()
+        val b0Id = ParagraphId.generate()
+        val b1Id = ParagraphId.generate()
+        val runA0 = RunId.generate()
+        val runA1 = RunId.generate()
+        val runB0 = RunId.generate()
+        val runB1 = RunId.generate()
+
+        val flowA = PermanentPage(
+            id = flowAId,
+            pageSettings = defaultPageSettings(),
+            overlays = emptyList(),
+            flow = TextFlow(
+                paragraphs = listOf(
+                    Paragraph(id = a0Id, format = ParagraphFormat(), runs = listOf(Run(id = runA0, text = "Hello", format = TextFormat()))),
+                    Paragraph(id = a1Id, format = ParagraphFormat(), runs = listOf(Run(id = runA1, text = "Alpha", format = TextFormat())))
+                )
+            ),
+            ephemeralPageIds = listOf(childId)
+        )
+        val child = EphemeralPage(
+            id = childId,
+            pageSettings = defaultPageSettings(),
+            overlays = emptyList(),
+            flowRange = FlowRange(startParaIndex = 1, startCharInPara = 0, endParaIndex = 2, endCharInPara = 0)
+        )
+        val flowB = PermanentPage(
+            id = flowBId,
+            pageSettings = defaultPageSettings(),
+            overlays = emptyList(),
+            flow = TextFlow(
+                paragraphs = listOf(
+                    Paragraph(id = b0Id, format = ParagraphFormat(), runs = listOf(Run(id = runB0, text = "World", format = TextFormat()))),
+                    Paragraph(id = b1Id, format = ParagraphFormat(), runs = listOf(Run(id = runB1, text = "Beta", format = TextFormat())))
+                )
+            ),
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(flowA, child, flowB),
+            metadata = null
+        )
+        return DocumentBuilderResult(
+            document = document,
+            permanentPageIds = listOf(flowAId, flowBId),
+            paragraphIds = listOf(a0Id, a1Id, b0Id, b1Id),
+            runIds = listOf(runA0, runA1, runB0, runB1)
+        )
+    }
 }
 
 /**
@@ -598,7 +765,20 @@ internal class StubLayoutEngine : LayoutEngine {
      * `resolveCaretPosition` 호출 기록 — 단위 테스트가 verify 시 사용 (
      * AC4 검증 영역). identifier-based lookup (paragraphId / charOffset) 의 호출 인자 검증.
      */
-    val resolveCaretPositionCalls: MutableList<ResolveCaretPositionCall> = mutableListOf()
+    val resolveCaretPositionCalls: MutableList<ParagraphOffsetCall> = mutableListOf()
+
+    /**
+     * `locateVisualLine` 호출 기록 — 단위 테스트가 verify 시 사용. 본 stub 은 실 line layout 을
+     * 보유하지 않아 항상 null 을 반환하므로, stub 위에서는 수직 이동·bare Home/End 가 NoOp 으로
+     * 강등된다 — 호출이 실제로 일어났는지의 검증에 이 기록을 쓴다.
+     */
+    val locateVisualLineCalls: MutableList<ParagraphOffsetCall> = mutableListOf()
+
+    /**
+     * `resolveVerticalNeighbor` 호출 기록 — 단위 테스트가 verify 시 사용. 본 stub 은 항상 null 을
+     * 반환한다 ([locateVisualLineCalls] 와 같은 강등 사유).
+     */
+    val resolveVerticalNeighborCalls: MutableList<ResolveVerticalNeighborCall> = mutableListOf()
 
     /**
      * `resolveSelectionBounds` 호출 기록 — 단위 테스트가 verify 시 사용 (
@@ -619,6 +799,16 @@ internal class StubLayoutEngine : LayoutEngine {
      * 또는 내용 동등성을 검증할 때 사용.
      */
     val layoutDocumentCalls: MutableList<Document> = mutableListOf()
+
+    /**
+     * `layoutDocument` 반환값을 가로채는 훅 — 기본값은 항등(`{ it }`)이라 기존 소비자는
+     * 입력 그대로 되돌려받는 현행 거동을 그대로 유지한다.
+     *
+     * `undo`/`redo` 의 `revealTarget` 산출이 재계산 전 snapshot 문서를 diff 의 `after`
+     * 로 쓰는지, 재계산 후 문서를 쓰는지는 일반 fixture 로 구별되지 않는다(두 경우 diff 결과가
+     * 같다) — 이 훅에 항등이 아닌 변환을 주입해 두 구현을 실제로 갈라 보이게 한다.
+     */
+    var layoutDocumentTransform: (Document) -> Document = { it }
 
     /**
      * `split` 호출 기록 — 단위 테스트가 verify 시 사용 (§8.4
@@ -738,14 +928,37 @@ internal class StubLayoutEngine : LayoutEngine {
     )
 
     /**
-     * `resolveCaretPosition` 한 번의 호출 정보 — 영역 (AC4 검증).
+     * (paragraphId, charOffset, affinity) 3 필드 호출 정보 — [resolveCaretPositionCalls] (AC4
+     * 검증) 와 [locateVisualLineCalls] 가 공유하는 중립 기록 타입이다.
      *
      * @property paragraphId 호출 시점의 paragraphId 인자 (identifier-based lookup SSoT).
      * @property charOffset 호출 시점의 charOffset 인자.
+     * @property affinity 호출 시점의 affinity 인자. 기본값 [CursorAffinity.Downstream] — 축을
+     *   보지 않는 기존 단언을 호환 유지한다. 기본값을 쓰는 단언은 축을 전혀 검증하지 않으므로,
+     *   축 자체는 affinity 를 **명시**하는 단언(`EditorEngineImplSelectPageTextTest` 의 3 leg)
+     *   만이 검증한다.
      */
-    data class ResolveCaretPositionCall(
+    data class ParagraphOffsetCall(
         val paragraphId: ParagraphIdAlias,
-        val charOffset: Int
+        val charOffset: Int,
+        val affinity: CursorAffinity = CursorAffinity.Downstream
+    )
+
+    /**
+     * `resolveVerticalNeighbor` 한 번의 호출 정보.
+     *
+     * @property paragraphId 호출 시점의 paragraphId 인자.
+     * @property charOffset 호출 시점의 charOffset 인자.
+     * @property affinity 호출 시점의 affinity 인자. 기본값 [CursorAffinity.Downstream].
+     * @property direction 호출 시점의 direction 인자.
+     * @property goalXInContent 호출 시점의 goalXInContent 인자.
+     */
+    data class ResolveVerticalNeighborCall(
+        val paragraphId: ParagraphIdAlias,
+        val charOffset: Int,
+        val direction: VerticalDirection,
+        val goalXInContent: Long,
+        val affinity: CursorAffinity = CursorAffinity.Downstream
     )
 
     /**
@@ -806,7 +1019,7 @@ internal class StubLayoutEngine : LayoutEngine {
 
     override fun layoutDocument(document: Document): Document {
         layoutDocumentCalls.add(document)
-        return document
+        return layoutDocumentTransform(document)
     }
 
     override fun applyTextFlowChange(
@@ -1130,10 +1343,11 @@ internal class StubLayoutEngine : LayoutEngine {
     override fun resolveCaretPosition(
         document: Document,
         paragraphId: ParagraphIdAlias,
-        charOffset: Int
+        charOffset: Int,
+        affinity: CursorAffinity
     ): CaretPosition? {
         resolveCaretPositionCalls.add(
-            ResolveCaretPositionCall(paragraphId = paragraphId, charOffset = charOffset)
+            ParagraphOffsetCall(paragraphId = paragraphId, charOffset = charOffset, affinity = affinity)
         )
         return stubCaretPosition
     }
@@ -1187,8 +1401,54 @@ internal class StubLayoutEngine : LayoutEngine {
     override fun hitTestOverlay(
         document: Document,
         pageId: PageId,
-        pointPageLocal: PointEMU
+        pointPageLocal: PointEMU,
+        isCandidate: (PageElement) -> Boolean
     ): PageElement? = null
+
+    /**
+     * 호출 인자를 기록하고 항상 null 을 반환한다.
+     *
+     * # 단순화 정책
+     *
+     * 본 stub 은 실 line layout 을 보유하지 않아 시각 라인을 해상할 수 없습니다. 단위 테스트는
+     * 이 stub 위에서 수직 이동·bare Home/End 가 [locateVisualLine] null 로 인해 NoOp 으로
+     * 강등되는 것을 검증하는 용도로 씁니다 — [locateVisualLineCalls] 로 호출 발생 자체를
+     * 확인합니다.
+     */
+    override fun locateVisualLine(
+        document: Document,
+        paragraphId: ParagraphIdAlias,
+        charOffset: Int,
+        affinity: CursorAffinity
+    ): VisualLineBounds? {
+        locateVisualLineCalls.add(
+            ParagraphOffsetCall(paragraphId = paragraphId, charOffset = charOffset, affinity = affinity)
+        )
+        return null
+    }
+
+    /**
+     * 호출 인자를 기록하고 항상 null 을 반환한다 ([locateVisualLine] 와 같은 단순화 정책).
+     */
+    override fun resolveVerticalNeighbor(
+        document: Document,
+        paragraphId: ParagraphIdAlias,
+        charOffset: Int,
+        affinity: CursorAffinity,
+        direction: VerticalDirection,
+        goalXInContent: Long
+    ): VisualLineNeighbor? {
+        resolveVerticalNeighborCalls.add(
+            ResolveVerticalNeighborCall(
+                paragraphId = paragraphId,
+                charOffset = charOffset,
+                direction = direction,
+                goalXInContent = goalXInContent,
+                affinity = affinity
+            )
+        )
+        return null
+    }
 }
 
 /**

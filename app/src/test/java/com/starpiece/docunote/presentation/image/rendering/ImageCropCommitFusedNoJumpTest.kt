@@ -26,6 +26,7 @@ import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
 import com.starpiece.docunote.presentation.rendering.ColorSpaceHint
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderTarget
+import com.starpiece.docunote.presentation.rendering.ResolvedCropChrome
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -45,6 +46,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.starpiece.docunote.testImageMedia
 
 /**
  * crop 커밋 관통 fused end-to-end 무점프 가드 (AC2 제약3, within-session) — `enterCropMode →
@@ -100,6 +102,9 @@ class ImageCropCommitFusedNoJumpTest : BaseTest() {
 
     private val dpi = 160f
 
+    /** 본 파일의 오라클(커밋 융합 무점프)과 무관한 임의 crop chrome 리터럴 — 신설 필수 인자 배선만 확인. */
+    private val cropChrome = ResolvedCropChrome(outlineStrokeWidthPx = 1.5f, markLengthPx = 16f, markThicknessPx = 3f)
+
     /** off-center crop — F.center ≠ bounds.center. */
     private val baseCrop = ImageCrop(0.1f, 0.1f, 0.6f, 0.6f)
 
@@ -151,7 +156,7 @@ class ImageCropCommitFusedNoJumpTest : BaseTest() {
         id = ElementId("crop-fused"),
         bounds = baseBounds,
         zOrder = 0,
-        referenceKey = "media/img-crop-fused.png",
+        media = testImageMedia("media/img-crop-fused.png"),
         mimeType = "image/png",
         transform = baseTransform,
         style = ImageStyle(border = null, crop = baseCrop)
@@ -190,7 +195,7 @@ class ImageCropCommitFusedNoJumpTest : BaseTest() {
 
     private fun renderer(): ImageRendererImpl {
         val cache = mockk<ImageBitmapCache>()
-        every { cache.get(any(), any()) } returns Bitmap.createBitmap(100, 80, Bitmap.Config.ARGB_8888)
+        every { cache.get(any()) } returns Bitmap.createBitmap(100, 80, Bitmap.Config.ARGB_8888)
         return ImageRendererImpl(imageBitmapCache = cache, dpi = dpi)
     }
 
@@ -223,7 +228,7 @@ class ImageCropCommitFusedNoJumpTest : BaseTest() {
 
     /** full-source frame F pixel 코너를 [el] 의 편집 프리뷰 CTM 으로 사상한 화면 좌표. */
     private fun previewBody(el: ImageElement): FloatArray {
-        val ctm = captureCtm { c -> renderer().renderCropPreview(c, el, mediaContext()) }
+        val ctm = captureCtm { c -> renderer().renderCropPreview(c, el, mediaContext(), cropChrome) }
         return fCornersPixel.copyOf().also { ctm.toMatrix().mapPoints(it) }
     }
 

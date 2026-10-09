@@ -33,30 +33,6 @@ internal object CoordinateValidator {
     // ========================================================================
 
     /**
-     * 화면 좌표 최대값 (픽셀)
-     *
-     * 일반적인 태블릿 해상도 범위를 초과하는 비정상적으로 큰 값을 방지합니다.
-     *
-     * **근거**:
-     * - 일반 태블릿: 1920×1200 ~ 3840×2160
-     * - 극단적 케이스: 5K 디스플레이 5120×2880
-     * - 안전 마진: 10,000 픽셀은 충분한 여유를 제공
-     *
-     * **의미**: 10,000 픽셀을 초과하는 좌표는 비정상적인 값으로 간주합니다.
-     *
-     * **사용 예**:
-     * ```kotlin
-     * // DEBUG 빌드에서만 이 값으로 범위 검증 수행
-     * if (BuildConfig.DEBUG) {
-     *     require(screenX <= MAX_SCREEN_DIMENSION) { "..." }
-     * }
-     * ```
-     *
-     * @see requireValidPixelCoordinate
-     */
-    const val MAX_SCREEN_DIMENSION: Float = 10_000f
-
-    /**
      * EMU 좌표 최대값
      *
      * 문서 좌표계에서 허용하는 최대 EMU 값입니다.
@@ -64,7 +40,7 @@ internal object CoordinateValidator {
      * **계산 근거**:
      * - A4 용지: 21cm × 29.7cm = 7,560,000 × 10,692,000 EMU
      * - 4K 태블릿 (3840×2160 @ 320 DPI): 약 6,858,000 × 3,858,000 EMU
-     * - 안전 최대값: 100,000,000 EMU (약 27.8cm)
+     * - 안전 최대값: 100,000,000 EMU (약 277.8cm, 2,777.8mm)
      *
      * **의미**: 문서 좌표는 0 이상, 100,000,000 이하여야 합니다.
      *
@@ -121,25 +97,19 @@ internal object CoordinateValidator {
      * 픽셀 좌표 검증
      *
      * 화면 픽셀 좌표가 유효한지 검증합니다.
-     * NaN, Infinite, 비정상적으로 큰 값을 거부합니다.
+     * NaN 과 Infinite 를 거부합니다. 값의 크기 상한은 두지 않습니다.
      *
      * **검증 항목**:
      * - ✅ NaN 거부 (항상)
      * - ✅ Infinite 거부 (항상)
-     * - ✅ MAX_SCREEN_DIMENSION 초과 거부 (DEBUG 빌드만)
-     *
-     * **빌드 타입별 차별화**:
-     * - DEBUG: 완전한 검증 (NaN, Infinite, 범위 모두 체크)
-     * - RELEASE: 핵심 검증만 (크래시 유발 요소만 체크)
      *
      * **성능 노트**: Inline 함수로 구현하여 호출 오버헤드가 없습니다.
      * 렌더링 루프에서 매 프레임 수백 번 호출되므로 성능 최적화가 중요합니다.
      *
      * @param value 검증할 픽셀 좌표 (단위 = 픽셀)
      * @param name 파라미터 이름 (에러 메시지용)
-     * @throws IllegalArgumentException value가 NaN, Infinite이거나 (DEBUG 빌드에서) MAX_SCREEN_DIMENSION을 초과하는 경우
+     * @throws IllegalArgumentException value가 NaN 또는 Infinite인 경우
      *
-     * @see MAX_SCREEN_DIMENSION
      * @see requireValidEMU
      * @see requireValidDPI
      *
@@ -158,13 +128,6 @@ internal object CoordinateValidator {
         }
         require(!value.isInfinite()) {
             "$name must not be Infinite: $value"
-        }
-
-        // DEBUG 빌드에서만 최대값 검증 (RELEASE는 크래시 방지만)
-        if (BuildConfig.DEBUG) {
-            require(value <= MAX_SCREEN_DIMENSION) {
-                "$name exceeds maximum screen dimension ($MAX_SCREEN_DIMENSION): $value"
-            }
         }
     }
 

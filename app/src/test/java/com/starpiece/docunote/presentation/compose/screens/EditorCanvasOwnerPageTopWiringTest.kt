@@ -23,9 +23,11 @@ import com.starpiece.docunote.domain.document.model.PageSize
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
@@ -44,11 +46,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.docunote.testImageMedia
 
 /**
- * N-1 봉인 — element 레이어(ShapeLayer/ImageLayer)에 하향할 `ownerPageTopContentPx` 를 산출하는
+ * 배선 봉인 — element 레이어(ShapeLayer/ImageLayer)에 하향할 `ownerPageOriginContentPx` 를 산출하는
  * **실 [EditorCanvas] remember-블록** 을 실 호스팅으로 구동해, 그 블록이 owner 를 해석하고
- * [InputCoordinateResolver.pageTopContentPx] 로 pageTop 을 산출하는 경로를 봉인한다.
+ * [InputCoordinateResolver.pageOriginContentPx] 로 원점을 산출하는 경로를 봉인한다.
  *
  * remember-블록의 owner 해석은 두 분기다:
  * `effectiveOwnerPageId = ephemeralOwnerPageId ?: selectedElement?.let { findOwnerPageId(it) }`.
@@ -62,8 +65,8 @@ import org.robolectric.annotation.Config
  * # 무엇을 봉인하는가 (기존 가드와의 차이)
  *
  * [com.starpiece.docunote.presentation.compose.screens.layers.ElementLayerOwnerPageTopRenderTest]
- * 는 `drawShapeLayerContent` / `drawImageLayerContent` 에 `ownerPageTopContentPx` 를 **직접
- * 주입** 해 draw translate 를 검증한다 — remember-블록(effective owner 해석 → pageTopContentPx
+ * 는 `drawShapeLayerContent` / `drawImageLayerContent` 에 `ownerPageOriginContentPx` 를 **직접
+ * 주입** 해 draw translate 를 검증한다 — remember-블록(effective owner 해석 → pageOriginContentPx
  * 산출)을 **우회** 한다. 같은 파일의 배선 가드는 resolver 를 **고립** 호출한다.
  * [EditorCanvasRealHostingPlacementTest] 는 shape/imageViewModel·renderer 를 전부 null 로 두어
  * element 레이어를 **미구동** 한다.
@@ -75,7 +78,7 @@ import org.robolectric.annotation.Config
  * # 관측 범위 (무엇을 관측하고, 무엇을 하류 가드가 봉인하는가)
  *
  * 본 테스트가 단언하는 것은 remember-블록이 산출해 파라미터에 대입하는 값의 **원천** — resolver
- * 호출 (pageId, 반환값) 이다. 이 원천 → `ownerPageTopContentPx =` 변수 결선 → ShapeLayer/ImageLayer
+ * 호출 (pageId, 반환값) 이다. 이 원천 → `ownerPageOriginContentPx =` 변수 결선 → ShapeLayer/ImageLayer
  * 파라미터 → draw translate 의 **하류 seam** 은
  * [com.starpiece.docunote.presentation.compose.screens.layers.ElementLayerOwnerPageTopRenderTest]
  * (param→draw translate) 와 [EditorCanvasRealHostingPlacementTest] (레이어 배치) 가 각각 봉인한다.
@@ -84,33 +87,35 @@ import org.robolectric.annotation.Config
  * # 오라클 설계 (Compose oracle 원칙)
  *
  * - **실 산출 경로 구동(직접 주입 우회 금지)**: [RecordingInputCoordinateResolver] 로 실
- *   [ViewportManagerImpl] 을 감싸 EditorCanvas 가 실제 호출한 [pageTopContentPx] 의 (pageId,
- *   반환값) 를 캡처한다. 테스트가 translate 를 스스로 넣지 않는다 — code-under-test 가 산출한
- *   값을 캡처한다.
- * - **독립 리터럴**: 기대 pageTop 을 owner(P1) 앞 첫 page(A4) 높이로부터
- *   [CoordinateSystem.emuToPixel] **단일 변환** 으로 산출한 [ownerP1TopPx] 로 고정한다 — 누적
- *   loop 재유도 없음, resolver 재호출로 기대값 유도 없음.
+ *   [ViewportManagerImpl] 을 감싸 EditorCanvas 가 실제 호출한 [InputCoordinateResolver.pageOriginContentPx]
+ *   의 (pageId, 반환값) 를 캡처한다. 테스트가 translate 를 스스로 넣지 않는다 — code-under-test
+ *   가 산출한 값을 캡처한다.
+ * - **독립 리터럴**: 기대 원점을 owner(두 번째 page) 앞 첫 page(A4) 높이·문서 최대 폭(A4)·owner
+ *   page 폭(A5) 로부터 [CoordinateSystem.emuToPixel] **단일 변환** 으로 산출한 [ownerP1OriginPx]
+ *   로 고정한다 — 누적 loop 재유도 없음, resolver 재호출로 기대값 유도 없음.
  * - **code-produced 단언만**: (1) 캡처된 call 이 기대 owner page 로 존재하고 (2) 그 반환값이
- *   [ownerP1TopPx] (비-0) 임을 단언한다 — 첫-page fallback(pageTop=0) 배제. ephemeral 분기는
- *   committed owner page 로의 호출이 **없음** 을 함께 단언해 좌항 우선(override precedence)을 봉인한다.
- *   fixture 상수 간 비교(항진) 는 쓰지 않는다.
+ *   [ownerP1OriginPx] (비-`PointPx.ORIGIN`) 임을 단언한다 — 첫-page fallback(원점=0,0) 배제.
+ *   ephemeral 분기는 committed owner page 로의 호출이 **없음** 을 함께 단언해 좌항 우선(override
+ *   precedence)을 봉인한다. fixture 상수 간 비교(항진) 는 쓰지 않는다.
  *
  * # pre-fix RED
  *
- * owner pageTop 주입 이전에는 EditorCanvas 에 이 remember-블록이 없어 resolver 가 선택
+ * owner 원점 주입 이전에는 EditorCanvas 에 이 remember-블록이 없어 resolver 가 선택
  * element / ephemeral override 의 owner 로 호출되지 않았다(주입값 0 / 미결선). 그 상태에서는
- * 캡처가 0 건이므로 "owner 로 [ownerP1TopPx] 호출" 단언이 구조적으로 실패(RED)한다.
+ * 캡처가 0 건이므로 "owner 로 [ownerP1OriginPx] 호출" 단언이 구조적으로 실패(RED)한다.
  *
  * # 환경
  *
- * landscape viewport + A4(P0)·A5(P1) 2-page 문서. 기대 pageTop 은 owner page 앞선 page 들의
- * **전체 page 높이**([PageSize.heightEmu]) 누적을 content pixel 로 변환한 값이며 페이지 마진과
- * 무관하다([ViewportManagerImpl] 이 여백을 빼지 않고 page 높이를 누적하기 때문). P1 앞엔 A4 한
- * 장뿐이므로 [ownerP1TopPx] = `emuToPixel(A4.heightEmu, dpi)` 단일 변환으로 리터럴이 성립한다.
- * 마진 0 fixture 는 배선 가드 fixture 와의 동형 유지를 위한 것이지 리터럴 성립의 근거가 아니다.
+ * landscape viewport + A4(첫 page)·A5(두 번째 page) 2-page 문서. 기대 원점 Y 는 owner page 앞선
+ * page 들의 **전체 page 높이**([PageSize.heightEmu]) 누적을 content pixel 로 변환한 값이며 페이지
+ * 마진과 무관하다([ViewportManagerImpl] 이 여백을 빼지 않고 page 높이를 누적하기 때문). 기대 원점
+ * X 는 문서 최대 폭(A4) 중심축 정렬 반-차([CoordinateSystem.emuToPixel] 로 두 폭을 독립 변환한
+ * 값의 차의 절반)다. 두 번째 page 앞엔 A4 한 장뿐이므로 [ownerP1OriginPx] 는 단일 변환·단일 반-차로
+ * 리터럴이 성립한다. 마진 0 fixture 는 배선 가드 fixture 와의 동형 유지를 위한 것이지 리터럴
+ * 성립의 근거가 아니다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
 
     @get:Rule
@@ -119,12 +124,22 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
     private val dpi = CoordinateSystem.DEFAULT_DPI
 
     /**
-     * owner(P1) pageTop 독립 리터럴 = 앞선 첫 page(A4) 높이의 content pixel. 누적 loop 재유도
-     * 없이 단일 page 높이 변환([CoordinateSystem.emuToPixel])으로 산출한다. Robolectric 기본
-     * density(1.0) → EditorCanvas 내부 dpi = 160 = [CoordinateSystem.DEFAULT_DPI] 이므로
+     * owner(두 번째 page) 원점 Y 독립 리터럴 = 앞선 첫 page(A4) 높이의 content pixel. 누적 loop
+     * 재유도 없이 단일 page 높이 변환([CoordinateSystem.emuToPixel])으로 산출한다. Robolectric
+     * 기본 density(1.0) → EditorCanvas 내부 dpi = 160 = [CoordinateSystem.DEFAULT_DPI] 이므로
      * production 이 산출하는 반환값과 동일 좌표계다.
      */
     private val ownerP1TopPx = CoordinateSystem.emuToPixel(PageSize.A4.heightEmu, dpi)
+
+    /**
+     * owner(두 번째 page, A5) 원점 X 독립 리터럴 — [A4, A5] fixture(둘 다 세로) 의 문서 최대 폭
+     * (A4) 중심축 정렬. 손 산출(160dpi): A4 폭 1322.8346px, A5 폭 932.28345px,
+     * (1322.8346 − 932.28345) / 2 = 195.27557px.
+     */
+    private val ownerP1LeftPx = 195.27557f
+
+    /** owner(두 번째 page) 의 원점([ownerP1LeftPx], [ownerP1TopPx]) — 배선 가드 공통 리터럴. */
+    private val ownerP1OriginPx = PointPx(ownerP1LeftPx, ownerP1TopPx)
 
     private val viewportWidth = 2000
     private val viewportHeight = 1400
@@ -137,7 +152,7 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
         val document = twoPageDocOwnerOnPage1(shape)
         val committedOwner = document.pages[1].id
 
-        val recording = RecordingInputCoordinateResolver(ViewportManagerImpl())
+        val recording = RecordingInputCoordinateResolver(ViewportManagerImpl(PageFlowAxis.VERTICAL))
         val shapeViewModel = mockk<ShapeViewModel>(relaxed = true) {
             every { shapeMode } returns MutableStateFlow(ElementTransformMode.SELECTED)
             every { selectedShapeElement } returns MutableStateFlow(shape)
@@ -147,7 +162,7 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
 
         hostShapeLayer(document, recording, shapeViewModel)
 
-        assertResolverOwnerCall(recording, expectedOwnerId = committedOwner, expectedTopPx = ownerP1TopPx)
+        assertResolverOwnerCall(recording, expectedOwnerId = committedOwner, expectedOriginPx = ownerP1OriginPx)
     }
 
     @Test
@@ -156,16 +171,19 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
         val document = twoPageDocOwnerOnPage1(image)
         val committedOwner = document.pages[1].id
 
-        val recording = RecordingInputCoordinateResolver(ViewportManagerImpl())
+        val recording = RecordingInputCoordinateResolver(ViewportManagerImpl(PageFlowAxis.VERTICAL))
         val imageViewModel = mockk<ImageViewModel>(relaxed = true) {
             every { imageMode } returns MutableStateFlow(ElementTransformMode.SELECTED)
             every { selectedImageElement } returns MutableStateFlow(image)
             every { imageEphemeralOwnerPageId } returns MutableStateFlow<PageId?>(null)
+            // 배치 모드 아님 — relaxed mock 은 StateFlow 값의 타입을 만들지 못하므로 명시한다.
+            every { pendingPlacement } returns MutableStateFlow(null)
+            every { placementGhost } returns MutableStateFlow(null)
         }
 
         hostImageLayer(document, recording, imageViewModel)
 
-        assertResolverOwnerCall(recording, expectedOwnerId = committedOwner, expectedTopPx = ownerP1TopPx)
+        assertResolverOwnerCall(recording, expectedOwnerId = committedOwner, expectedOriginPx = ownerP1OriginPx)
     }
 
     // ==================== ephemeral 분기 (`?:` 좌항 — override precedence) ====================
@@ -179,7 +197,7 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
         val committedOwner = document.pages[0].id
         val ephemeralOwner = document.pages[1].id
 
-        val recording = RecordingInputCoordinateResolver(ViewportManagerImpl())
+        val recording = RecordingInputCoordinateResolver(ViewportManagerImpl(PageFlowAxis.VERTICAL))
         val shapeViewModel = mockk<ShapeViewModel>(relaxed = true) {
             every { shapeMode } returns MutableStateFlow(ElementTransformMode.MOVING)
             every { selectedShapeElement } returns MutableStateFlow(shape)
@@ -192,7 +210,7 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
         assertResolverOwnerCall(
             recording,
             expectedOwnerId = ephemeralOwner,
-            expectedTopPx = ownerP1TopPx,
+            expectedOriginPx = ownerP1OriginPx,
             forbiddenOwnerId = committedOwner
         )
     }
@@ -204,11 +222,14 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
         val committedOwner = document.pages[0].id
         val ephemeralOwner = document.pages[1].id
 
-        val recording = RecordingInputCoordinateResolver(ViewportManagerImpl())
+        val recording = RecordingInputCoordinateResolver(ViewportManagerImpl(PageFlowAxis.VERTICAL))
         val imageViewModel = mockk<ImageViewModel>(relaxed = true) {
             every { imageMode } returns MutableStateFlow(ElementTransformMode.MOVING)
             every { selectedImageElement } returns MutableStateFlow(image)
             every { imageEphemeralOwnerPageId } returns MutableStateFlow<PageId?>(ephemeralOwner)
+            // 배치 모드 아님 — relaxed mock 은 StateFlow 값의 타입을 만들지 못하므로 명시한다.
+            every { pendingPlacement } returns MutableStateFlow(null)
+            every { placementGhost } returns MutableStateFlow(null)
         }
 
         hostImageLayer(document, recording, imageViewModel)
@@ -216,7 +237,7 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
         assertResolverOwnerCall(
             recording,
             expectedOwnerId = ephemeralOwner,
-            expectedTopPx = ownerP1TopPx,
+            expectedOriginPx = ownerP1OriginPx,
             forbiddenOwnerId = committedOwner
         )
     }
@@ -224,9 +245,9 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
     // ==================== liveShape 배선 (D4 — 원천 관측 + skip 정합) ====================
 
     /**
-     * liveShape 프리뷰의 owner pageTop 산출점([EditorCanvas] 의 liveShape remember-블록)이
+     * liveShape 프리뷰의 owner 원점 산출점([EditorCanvas] 의 liveShape remember-블록)이
      * [LiveShapeState.ownerPageId](그리기 시작 시점 각인값)로 resolver 를 호출함을 봉인한다 —
-     * 선택 도형 owner 항([shapeOwnerPageTopContentPx])과 별도 산출점(P4)임을 배선 차원에서
+     * 선택 도형 owner 항([shapeOwnerPageOriginContentPx])과 별도 산출점임을 배선 차원에서
      * 교차 확인한다(선택 element 는 없음 — liveShape 단독 경로).
      *
      * 관측면은 **배선(원천) 축**이다 — 이 Robolectric 호스팅에서는 Compose draw 단계가 구동되지
@@ -242,7 +263,7 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
         val liveShapeOwner = document.pages[1].id
         val liveState = liveShapeAt(liveShapeOwner)
 
-        val recording = RecordingInputCoordinateResolver(ViewportManagerImpl())
+        val recording = RecordingInputCoordinateResolver(ViewportManagerImpl(PageFlowAxis.VERTICAL))
         val shapeViewModel = mockk<ShapeViewModel>(relaxed = true) {
             every { shapeMode } returns MutableStateFlow(ElementTransformMode.IDLE)
             every { selectedShapeElement } returns MutableStateFlow(null)
@@ -252,28 +273,28 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
 
         hostShapeLayer(document, recording, shapeViewModel)
 
-        assertResolverOwnerCall(recording, expectedOwnerId = liveShapeOwner, expectedTopPx = ownerP1TopPx)
+        assertResolverOwnerCall(recording, expectedOwnerId = liveShapeOwner, expectedOriginPx = ownerP1OriginPx)
     }
 
     /**
-     * P3 skip 정합(배선 축) — [LiveShapeState.ownerPageId] 가 document 에 없는 page 를 가리키면
-     * EditorCanvas 의 liveShape remember-블록이 산출하는 pageTop 이 **`null` 로 전파**되어
-     * [ShapeLayer] 의 liveShape 진입 조건(`pageTop != null`)이 성립하지 않는다.
+     * skip 정합(배선 축) — [LiveShapeState.ownerPageId] 가 document 에 없는 page 를 가리키면
+     * EditorCanvas 의 liveShape remember-블록이 산출하는 원점이 **`null` 로 전파**되어
+     * [ShapeLayer] 의 liveShape 진입 조건(`origin != null`)이 성립하지 않는다.
      *
      * 오라클은 그 **null 전파 자체**다 — resolver 가 그 owner 로 호출됐고(해석은 시도됨) 반환이
      * `null` 임을 캡처로 단언한다. `renderLiveShape` 호출 0 을 오라클로 쓰지 않는 이유는 위
      * 양성 케이스 KDoc 과 같다(이 하네스는 draw 단계를 구동하지 않아 `exactly = 0` 이 항진이다 —
      * vacuous 오라클 차단). 진입 조건이 실제로 skip 되는지는
      * [com.starpiece.docunote.presentation.compose.screens.layers.ElementLayerOwnerPageTopRenderTest]
-     * 의 `shapeLayer_liveShapeOwnerPageTopNull_skipsPreview` 가 실 draw 함수 구동으로 봉인한다.
+     * 의 `shapeLayer_liveShapeOwnerOriginNull_skipsPreview` 가 실 draw 함수 구동으로 봉인한다.
      */
     @Test
-    fun editorCanvas_liveShapeOwnerPageTopNull_propagatesNullToLayer() {
+    fun editorCanvas_liveShapeOwnerOriginNull_propagatesNullToLayer() {
         val document = twoPageDocNoOverlays()
         val unknownOwner = PageId.generate() // document 에 없는 page — resolver 가 null 반환.
         val liveState = liveShapeAt(unknownOwner)
 
-        val recording = RecordingInputCoordinateResolver(ViewportManagerImpl())
+        val recording = RecordingInputCoordinateResolver(ViewportManagerImpl(PageFlowAxis.VERTICAL))
         val shapeViewModel = mockk<ShapeViewModel>(relaxed = true) {
             every { shapeMode } returns MutableStateFlow(ElementTransformMode.IDLE)
             every { selectedShapeElement } returns MutableStateFlow(null)
@@ -283,7 +304,7 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
 
         hostShapeLayer(document, recording, shapeViewModel)
 
-        val ownerCall = recording.pageTopCalls.firstOrNull { it.pageId == unknownOwner }
+        val ownerCall = recording.originCalls.firstOrNull { it.pageId == unknownOwner }
         assertThat(ownerCall).isNotNull()
         assertThat(ownerCall!!.result).isNull()
     }
@@ -315,8 +336,8 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
-                    viewportCalculator = recording.delegate,
-                    inputCoordinateResolver = recording,
+                    viewportCalculatorFor = { recording.delegate },
+                    inputCoordinateResolverFor = { recording },
                     positionCalculator = mockk<PositionCalculator>(relaxed = true),
                     shapeViewModel = shapeViewModel,
                     shapeRenderer = shapeRenderer,
@@ -349,8 +370,8 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
-                    viewportCalculator = recording.delegate,
-                    inputCoordinateResolver = recording,
+                    viewportCalculatorFor = { recording.delegate },
+                    inputCoordinateResolverFor = { recording },
                     positionCalculator = mockk<PositionCalculator>(relaxed = true),
                     imageViewModel = imageViewModel,
                     imageRenderer = mockk<ImageRenderer>(relaxed = true),
@@ -365,43 +386,44 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
     }
 
     /**
-     * EditorCanvas 가 실제로 호출한 [InputCoordinateResolver.pageTopContentPx] 캡처가
-     * [expectedOwnerId] page 로 [expectedTopPx] 를 산출했음을 봉인한다(레이어 주입값의 원천).
+     * EditorCanvas 가 실제로 호출한 [InputCoordinateResolver.pageOriginContentPx] 캡처가
+     * [expectedOwnerId] page 로 [expectedOriginPx] 를 산출했음을 봉인한다(레이어 주입값의 원천).
      *
      * - [expectedOwnerId] 로의 호출이 존재(remember-블록이 그 owner 를 해석)한다.
-     * - 그 반환값이 독립 리터럴 [expectedTopPx](비-0)와 일치 — 올바른 좌표계/누적이며 첫-page
-     *   fallback(pageTop=0)이 아니다.
+     * - 그 반환값이 독립 리터럴 [expectedOriginPx](비-`PointPx.ORIGIN`)와 일치 — 올바른 좌표계/
+     *   누적이며 첫-page fallback(원점=0,0)이 아니다.
      * - [forbiddenOwnerId] 지정 시(ephemeral 분기) 그 page 로의 호출이 **없음** 을 단언해
      *   좌항(ephemeralOwnerPageId) 이 우항(committed findOwnerPageId) 을 앞섬을 봉인한다.
      */
     private fun assertResolverOwnerCall(
         recording: RecordingInputCoordinateResolver,
         expectedOwnerId: PageId,
-        expectedTopPx: Float,
+        expectedOriginPx: PointPx,
         forbiddenOwnerId: PageId? = null
     ) {
-        val ownerCall = recording.pageTopCalls.firstOrNull { it.pageId == expectedOwnerId }
+        val ownerCall = recording.originCalls.firstOrNull { it.pageId == expectedOwnerId }
         assertThat(ownerCall).isNotNull()
-        assertThat(ownerCall!!.result).isEqualTo(expectedTopPx)
+        assertThat(ownerCall!!.result).isEqualTo(expectedOriginPx)
         if (forbiddenOwnerId != null) {
-            assertThat(recording.pageTopCalls.any { it.pageId == forbiddenOwnerId }).isFalse()
+            assertThat(recording.originCalls.any { it.pageId == forbiddenOwnerId }).isFalse()
         }
     }
 
     // ==================== 지원 타입 / fixture ====================
 
-    /** 실 [ViewportManagerImpl] 을 감싸 [pageTopContentPx] 호출을 캡처하는 데코레이터(실 산출 위임). */
+    /** 실 [ViewportManagerImpl] 을 감싸 [InputCoordinateResolver.pageOriginContentPx] 호출을 캡처하는
+     *  데코레이터(실 산출 위임). */
     private class RecordingInputCoordinateResolver(
         val delegate: ViewportManagerImpl
     ) : InputCoordinateResolver by delegate {
 
-        data class PageTopCall(val pageId: PageId, val result: Float?)
+        data class OriginCall(val pageId: PageId, val result: PointPx?)
 
-        val pageTopCalls = mutableListOf<PageTopCall>()
+        val originCalls = mutableListOf<OriginCall>()
 
-        override fun pageTopContentPx(document: Document, pageId: PageId, dpi: Float): Float? {
-            val result = delegate.pageTopContentPx(document, pageId, dpi)
-            pageTopCalls.add(PageTopCall(pageId, result))
+        override fun pageOriginContentPx(document: Document, pageId: PageId, dpi: Float): PointPx? {
+            val result = delegate.pageOriginContentPx(document, pageId, dpi)
+            originCalls.add(OriginCall(pageId, result))
             return result
         }
     }
@@ -475,7 +497,7 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
             id = ElementId.generate(),
             bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
             zOrder = 0,
-            referenceKey = "media/img-test.png",
+            media = testImageMedia("media/img-test.png"),
             mimeType = "image/png",
             transform = ElementTransform.IDENTITY
         )

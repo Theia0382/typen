@@ -15,6 +15,7 @@ import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
 import com.starpiece.docunote.presentation.rendering.ColorSpaceHint
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderTarget
+import com.starpiece.docunote.presentation.rendering.ResolvedCropChrome
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.Assert.assertEquals
@@ -22,6 +23,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.starpiece.docunote.testImageMedia
 
 /**
  * 커밋 pivot 규약 실측 (AC2 제약3) — crop 편집 프리뷰([ImageRendererImpl.renderCropPreview])와
@@ -80,6 +82,9 @@ class ImageRendererImplCommitNoJumpTest : BaseTest() {
 
     private val dpi = 160f
 
+    /** 본 파일의 오라클(pivot 정합)과 무관한 임의 crop chrome 리터럴 — 신설 필수 인자 배선만 확인. */
+    private val cropChrome = ResolvedCropChrome(outlineStrokeWidthPx = 1.5f, markLengthPx = 16f, markThicknessPx = 3f)
+
     /** off-center crop (cw = ch = 0.4, 정중앙 아님). */
     private val crop = ImageCrop(left = 0.1f, top = 0.2f, right = 0.5f, bottom = 0.6f)
 
@@ -107,7 +112,7 @@ class ImageRendererImplCommitNoJumpTest : BaseTest() {
 
     private fun rendererWithBitmap(bitmap: Bitmap?): ImageRendererImpl {
         val cache = mockk<ImageBitmapCache>()
-        every { cache.get(any(), any()) } returns bitmap
+        every { cache.get(any()) } returns bitmap
         return ImageRendererImpl(imageBitmapCache = cache, dpi = dpi)
     }
 
@@ -127,7 +132,7 @@ class ImageRendererImplCommitNoJumpTest : BaseTest() {
         id = ElementId(id),
         bounds = bounds,
         zOrder = 0,
-        referenceKey = "media/img-$id.png",
+        media = testImageMedia("media/img-$id.png"),
         mimeType = "image/png",
         transform = transform,
         style = ImageStyle(border = null, crop = crop)
@@ -196,7 +201,7 @@ class ImageRendererImplCommitNoJumpTest : BaseTest() {
         val renderer = rendererWithBitmap(bitmap())
         val el = element()
 
-        val previewCtm = captureCtm { c -> renderer.renderCropPreview(c, el, mediaContext()) }
+        val previewCtm = captureCtm { c -> renderer.renderCropPreview(c, el, mediaContext(), cropChrome) }
         val committedCtm = captureCtm { c -> renderer.render(c, el, mediaContext()) }
 
         // 주 teeth — 두 경로 pivot 모두 bounds 중심(= (48,64)) 절대 리터럴. 기각된 구 F 중심(80,80) 회귀 시 RED.
@@ -235,7 +240,7 @@ class ImageRendererImplCommitNoJumpTest : BaseTest() {
         // 프리뷰가 포착한 translate/rotate/scale 인자(회전각·배율은 pivot 무관, offset 0)를 사용해,
         // pivot 만 다른 두 실 Matrix 를 손구성한다 — bounds 중심(새 규약) vs F 중심(구 규약).
         // production 이 현재 어느 pivot 을 쓰든 무관한 자기완결 픽스처-민감도 검정(양성대조 = 항상 GREEN).
-        val previewCtm = captureCtm { c -> renderer.renderCropPreview(c, el, mediaContext()) }
+        val previewCtm = captureCtm { c -> renderer.renderCropPreview(c, el, mediaContext(), cropChrome) }
 
         val boundsCenter = Matrix().apply {
             setTranslate(previewCtm.tx!!, previewCtm.ty!!)
@@ -273,7 +278,7 @@ class ImageRendererImplCommitNoJumpTest : BaseTest() {
         val fullBounds = RectEMU(left = 0L, top = 0L, right = 914_400L, bottom = 914_400L)
         val el = element(crop = null, bounds = fullBounds)
 
-        val previewCtm = captureCtm { c -> renderer.renderCropPreview(c, el, mediaContext()) }
+        val previewCtm = captureCtm { c -> renderer.renderCropPreview(c, el, mediaContext(), cropChrome) }
         val committedCtm = captureCtm { c -> renderer.render(c, el, mediaContext()) }
 
         // crop=null → pivot == bounds 중심 (80,80) — 비-crop 무회귀.

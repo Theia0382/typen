@@ -15,7 +15,7 @@ import org.junit.Test
  * # legacy → mapping
  *
  * legacy Selection 의 `Single` (단일 Paragraph + startOffset / endOffset) / `Multi` (paragraphs
- * list + startOffset / endOffset) sealed 구조는 현재 폐기되었습니다 (Editor spec v0.3
+ * list + startOffset / endOffset) sealed 구조는 현재 폐기되었습니다 (Editor spec
  * §3.2). Selection 은 단순 두 [Cursor] (anchor / focus) 쌍 immutable
  * data class 입니다.
  *

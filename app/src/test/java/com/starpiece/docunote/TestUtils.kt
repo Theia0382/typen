@@ -34,8 +34,8 @@ import org.junit.Assert.fail
  *
  * ## 모델 비종속 helper
  *
- * [createMockTextMeasurement], [assertWithinTolerance], [FloatAssertion],
- * [pointToEMU], [emuToPixel].
+ * [createMockTextMeasurement], [createFormatSensitiveMockTextMeasurement],
+ * [assertWithinTolerance], [FloatAssertion], [pointToEMU], [emuToPixel].
  */
 
 /**
@@ -51,7 +51,7 @@ import org.junit.Assert.fail
  * 사용 예:
  * ```kotlin
  * val textMeasurement = createMockTextMeasurement()
- * val calculator = PositionCalculatorImpl(document, screenDensity, textMeasurement, logger)
+ * val lineBreaker: ILineBreaker = AndroidLineBreaker(textMeasurement)
  * ```
  *
  * 커스터마이징:
@@ -99,6 +99,61 @@ fun createMockTextMeasurement(): ITextMeasurement {
         }
     }
 }
+
+/**
+ * 폭 측정이 [TextFormat.fontSize] 에 비례하는 Mock [ITextMeasurement].
+ *
+ * [createMockTextMeasurement] 은 `measureTextWidth`/`breakText` 가 글자당 고정 100,000 EMU를
+ * 반환해 fontSize 변경이 줄바꿈에 아무 영향을 주지 않는다 — 문단에 fontSize 를 적용해 char/line
+ * 이 실제로 줄어드는(또는 늘어나는) 시나리오는 그 mock 으로 재현할 수 없다. 본 함수는
+ * `measureTextWidth`/`breakText` 두 메서드만 `format.fontSize` 에 비례하도록 바꾼 변형이다 —
+ * 그 외 [ITextMeasurement.getTextHeight]/[ITextMeasurement.getBaselineOffset] 은
+ * [createMockTextMeasurement] 과 동일하게 fontSize 기반(변경 없음).
+ *
+ * 글자당 폭 = `fontSize(half-point) * 4,000L` EMU. 기본 fontSize(22, 11pt)에서 88,000
+ * EMU/자 — [createMockTextMeasurement] 의 100,000 EMU/자와 비슷한 규모를 유지해 기존
+ * 픽스처의 폭 감각을 벗어나지 않는다.
+ *
+ * 사용 예:
+ * ```kotlin
+ * val textMeasurement = createFormatSensitiveMockTextMeasurement()
+ * val lineBreaker: ILineBreaker = AndroidLineBreaker(textMeasurement)
+ * // 같은 문단이라도 fontSize 를 올리면 breakText 가 더 적은 문자만 반환한다.
+ * ```
+ */
+fun createFormatSensitiveMockTextMeasurement(): ITextMeasurement {
+    return createMockTextMeasurement().apply {
+        // 글자당 폭: fontSize(half-point) * 4,000L EMU 로 덮어쓴다 — getTextHeight /
+        // getBaselineOffset 은 기저 mock 을 그대로 상속해 SSoT 를 유지한다.
+        every { measureTextWidth(any(), any<String>()) } answers {
+            val format = it.invocation.args[0] as TextFormat
+            val text = it.invocation.args[1] as String
+            text.length * format.fontSize.toLong() * FORMAT_SENSITIVE_CHAR_WIDTH_EMU_PER_HALF_POINT
+        }
+
+        // 부분 텍스트 측정: 문자 개수 * 글자당 폭(fontSize 비례).
+        every { measureTextWidth(any(), any<String>(), any(), any()) } answers {
+            val format = it.invocation.args[0] as TextFormat
+            val start = it.invocation.args[2] as Int
+            val end = it.invocation.args[3] as Int
+            (end - start) * format.fontSize.toLong() * FORMAT_SENSITIVE_CHAR_WIDTH_EMU_PER_HALF_POINT
+        }
+
+        // breakText: EMU 기반 maxWidth / 글자당 폭(fontSize 비례).
+        every { breakText(any(), any(), any(), any(), any()) } answers {
+            val format = it.invocation.args[0] as TextFormat
+            val start = it.invocation.args[2] as Int
+            val end = it.invocation.args[3] as Int
+            val maxWidthEmu = it.invocation.args[4] as Long
+            val charWidthEmu = format.fontSize.toLong() * FORMAT_SENSITIVE_CHAR_WIDTH_EMU_PER_HALF_POINT
+            val availableChars = (maxWidthEmu / charWidthEmu).toInt()
+            minOf(availableChars, end - start)
+        }
+    }
+}
+
+/** [createFormatSensitiveMockTextMeasurement] 글자당 폭 산식의 비례 상수 (EMU / half-point). */
+private const val FORMAT_SENSITIVE_CHAR_WIDTH_EMU_PER_HALF_POINT = 4_000L
 
 /**
  * Float 값 허용 오차 검증 헬퍼

@@ -46,10 +46,10 @@ import org.robolectric.annotation.Config
  * Robolectric Compose 환경에서 자연스럽게 자동화되지 않는다. 본 Tier 2 테스트는 다음 접근을 채택:
  *
  * - **AppBar Import 클릭** → `onImport` 콜백 트리거까지 Tier 2 검증 (LS-7 보강)
- * - **Repository.importFromUri** 의 결과 emit (StateFlow update) → 카드 갱신 라운드트립 검증
+ * - **Repository.importFromStream** 의 결과 emit (StateFlow update) → 카드 갱신 라운드트립 검증
  *   — 사용자가 SAF UI 결과로 새 항목이 추가되는 흐름을 fake Repository 에서 시뮬레이션
  *
- * SAF Picker UI 자체의 자동 조작은 Manual S-LIB-IMPORT-1 으로 분리.
+ * SAF Picker UI 자체의 자동 조작은 실 디바이스 수동 확인으로 분리.
  *
  * # Test Double 전략 (D5)
  *
@@ -66,19 +66,20 @@ import org.robolectric.annotation.Config
  * | ID | 메서드 | 시나리오 |
  * |---|---|---|
  * | A | `LIB-INT-IMPORT-1-COMPOSE-A app bar import click invokes on import` | Import 버튼 → onImport 콜백 트리거 |
- * | B | `LIB-INT-IMPORT-1-COMPOSE-B post import card appears in grid` | Repository.importFromUri 성공 emit → 카드 표시 |
- * | C | `LIB-INT-IMPORT-1-COMPOSE-C import failure does not add card` | Repository.importFromUri 실패 → 카드 추가 없음 |
+ * | B | `LIB-INT-IMPORT-1-COMPOSE-B post import card appears in grid` | Repository.importFromStream 성공 emit → 카드 표시 |
+ * | C | `LIB-INT-IMPORT-1-COMPOSE-C import failure does not add card` | Repository.importFromStream 실패 → 카드 추가 없음 |
  *
  * **Planning §3.8.2 와의 대응**:
  * - A ← `import_iconClick_invokesOnImportCallback`
  * - B ← `import_postImport_cardAppearsInGrid`
- * - C ← `import_failure_toastShown` 의 변형 — Toast 검증은 Robolectric 한계 (Tier 3/Manual) 로
- *   "카드가 추가되지 않음" 으로 대체. UI side effect (Toast) 는 LibraryScreen 책임 (Tier 3 영역).
+ * - C ← `import_failure_toastShown` 의 변형 — Toast 는 `ShadowToast` 로 관측 가능하나 본 가드의
+ *   범위 밖이라 "카드가 추가되지 않음" 으로 대체. UI side effect (Toast) 는 LibraryScreen 책임
+ *   (Tier 3 영역).
  *
  * @see LibraryScreenContent
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h800dp-land")
+@Config(manifest = Config.NONE, qualifiers = "w1280dp-h800dp-land")
 class LibraryImportFlowTest : BaseTest() {
 
     @get:Rule
@@ -138,11 +139,11 @@ class LibraryImportFlowTest : BaseTest() {
     }
 
     /**
-     * LIB-INT-IMPORT-1-COMPOSE-B: Repository.importFromUri 성공 emit → 카드 표시 (Empty → Card 1).
+     * LIB-INT-IMPORT-1-COMPOSE-B: Repository.importFromStream 성공 emit → 카드 표시 (Empty → Card 1).
      *
      * # 검증 범위
      *
-     * SAF UI 결과 (Uri) 가 [LibraryRepository.importFromUri] 로 위임되어 신규 [LibraryItem]
+     * SAF UI 결과 (Uri) 가 [LibraryRepository.importFromStream] 로 위임되어 신규 [LibraryItem]
      * 이 emit 되는 흐름을 fake Repository 의 `simulateImportSuccess` 로 모방한다.
      * Compose 의 `collectAsState` 가 자동 recomposition 을 트리거하여 빈 상태 → 카드 1개로
      * 전환되는지 검증.
@@ -179,11 +180,11 @@ class LibraryImportFlowTest : BaseTest() {
     }
 
     /**
-     * LIB-INT-IMPORT-1-COMPOSE-C: Repository.importFromUri 실패 → 카드 추가 없음 + 빈 상태 유지.
+     * LIB-INT-IMPORT-1-COMPOSE-C: Repository.importFromStream 실패 → 카드 추가 없음 + 빈 상태 유지.
      *
      * # 검증 범위
      *
-     * Toast 검증 (Robolectric 한계) 은 본 영역 외. Repository 실패 케이스에서 카드 목록이
+     * Toast 는 `ShadowToast` 로 관측 가능하나 본 영역 외. Repository 실패 케이스에서 카드 목록이
      * 변동되지 않음을 확인하여 [LibraryRepository] 의 atomic 의미를 통합 환경에서 검증.
      */
     @Test
@@ -221,7 +222,8 @@ class LibraryImportFlowTest : BaseTest() {
      * [LibraryScreen] 의 Import 결선 패턴을 재현하는 테스트 wrapper Composable.
      *
      * Production [LibraryScreen] 은 SAF launcher 결과를 받아 `coroutineScope.launch {
-     * libraryRepository.importFromUri(uri) }` 를 수행한다. 본 wrapper 는 SAF 단계를 우회하고,
+     * resolver.openInputStream(uri)?.use { libraryRepository.importFromStream(it) } }` 를
+     * 수행한다. 본 wrapper 는 SAF 단계를 우회하고,
      * Test 가 [InMemoryLibraryRepositoryFake.simulateImportSuccess] / `simulateImportFailure` 로
      * Repository 결과를 직접 시뮬레이션한다.
      *
@@ -273,8 +275,8 @@ class LibraryImportFlowTest : BaseTest() {
      *
      * # 책임
      *
-     * - `simulateImportSuccess(item)` — Repository.importFromUri 성공 흐름 모방 (item emit)
-     * - `simulateImportFailure()` — Repository.importFromUri 실패 흐름 모방 (count 만 증가, items 변동 없음)
+     * - `simulateImportSuccess(item)` — Repository.importFromStream 성공 흐름 모방 (item emit)
+     * - `simulateImportFailure()` — Repository.importFromStream 실패 흐름 모방 (count 만 증가, items 변동 없음)
      * - 호출 이력 추적 — 검증용
      */
     private class InMemoryLibraryRepositoryFake(initial: List<LibraryItem>) {
@@ -290,7 +292,7 @@ class LibraryImportFlowTest : BaseTest() {
         fun snapshot(): List<LibraryItem> = _items.value
 
         /**
-         * SAF launcher 결과 → [LibraryRepository.importFromUri] 성공 흐름 시뮬레이션.
+         * SAF launcher 결과 → [LibraryRepository.importFromStream] 성공 흐름 시뮬레이션.
          *
          * 신규 [LibraryItem] 을 emit 하여 Compose recomposition 을 트리거한다.
          */
@@ -300,24 +302,13 @@ class LibraryImportFlowTest : BaseTest() {
         }
 
         /**
-         * SAF launcher 결과 → [LibraryRepository.importFromUri] 실패 흐름 시뮬레이션.
+         * SAF launcher 결과 → [LibraryRepository.importFromStream] 실패 흐름 시뮬레이션.
          *
          * 카드 목록은 변동 없이 실패 카운트만 증가 (atomic 의미 보존).
          */
         fun simulateImportFailure() {
             importFailureCount += 1
             // items state 변동 없음
-        }
-
-        /**
-         * (참고) production [LocalLibraryRepository.importFromUri] 의 mutex 직렬화 의미를 보존하기 위한
-         * 내부 구현 — 본 테스트에서는 외부 simulate 메서드를 사용하므로 호출되지 않으나,
-         * 후속 Stage 에서 Repository 직접 호출 시나리오 시 사용 가능.
-         */
-        @Suppress("unused")
-        suspend fun importFromUri(simulatedItem: LibraryItem): LibraryItem = mutex.withLock {
-            _items.update { list -> list + simulatedItem }
-            simulatedItem
         }
 
         @Suppress("unused")

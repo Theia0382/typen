@@ -3,23 +3,17 @@ package com.starpiece.docunote.presentation.compose.util
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
-import com.starpiece.docunote.domain.document.model.Document
-import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.DefaultUndoStack
-import com.starpiece.docunote.domain.editor.DocumentSnapshot
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.EditorEngine
 import com.starpiece.docunote.domain.editor.EditorEngineImpl
-import com.starpiece.docunote.domain.editor.EditorResult
-import com.starpiece.docunote.domain.editor.Selection
+import com.starpiece.docunote.domain.editor.fixtures.CountingUndoGroupEditorEngine
 import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
 import com.starpiece.docunote.domain.layout.model.CaretPosition
-import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
-import com.starpiece.docunote.domain.layout.model.SelectionFragment
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -47,10 +41,10 @@ import org.junit.Test
  * (eager) 완료되어, 프로덕션의 `Main.immediate` 동기 완료(coordinator 의 통지가 후속 dispatch 에
  * 선행하는 순서)를 재현한다.
  *
- * `beginUndoGroup`/`commitUndoGroup` 발화 횟수는 [CountingUndoGroupEditorEngine](실
- * [EditorEngineImpl] 을 감싸는 delegating counting decorator — 모든 호출을 실 impl 로 위임하고
- * 두 메서드만 카운트)로 관측한다. 위임 spy 이므로 실 산출 경로이며 카운터 재구현(replica)이
- * 아니다.
+ * `beginUndoGroup`/`commitUndoGroup` 발화 횟수는
+ * [CountingUndoGroupEditorEngine][com.starpiece.docunote.domain.editor.fixtures.CountingUndoGroupEditorEngine]
+ * (실 impl 을 감싸는 delegating counting decorator, 본 파일 포함 3파일이 공유)로 관측한다.
+ * 위임 spy 이므로 실 산출 경로이며 카운터 재구현(replica)이 아니다.
  *
  * # 시나리오 근거
  *
@@ -61,8 +55,8 @@ import org.junit.Test
  * 내부적으로 `updateBuffer` 를 경유해 composition 전이 시 [EditorEngine.commitUndoGroup] 을
  * 발화시키는 동작을 검증한다. RED-6 은 방향키 finalize 가 매번 group 을 폐쇄하므로 여러 조합
  * 세션에 걸쳐 group 이 누적되지 않아, 단일 Undo 가 직전 세션만 되돌리는 동작을 검증한다. RED-5
- * 는 Enter(Handle) 직후 `resetBuffer` 로 buffer 가 재정합되어 문단 경계를 넘는 병합이 발생하지
- * 않음을 검증한다.
+ * 는 Enter(Handle) 직후 `resetBuffer` 가 세운 기대 에코 토큰이, 늦게 도착하는 IME 배치 flush
+ * 값을 dispatch 없이 흡수해 문단 경계를 넘는 병합이 발생하지 않음을 검증한다.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ImeInputCoordinatorTest {
@@ -70,10 +64,12 @@ class ImeInputCoordinatorTest {
     private lateinit var countingEngine: CountingUndoGroupEditorEngine
     private lateinit var viewModel: EditorViewModel
     private lateinit var coordinator: ImeInputCoordinator
+    private val dispatched = mutableListOf<EditorCommand>()
 
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
+        dispatched.clear()
 
         val built = EditorEngineFixtures.singleParagraphDocument("")
         val stubLayoutEngine = StubLayoutEngine().apply {
@@ -95,8 +91,9 @@ class ImeInputCoordinatorTest {
         viewModel = EditorViewModel(editorEngine = countingEngine, initialDocument = built.document)
 
         coordinator = ImeInputCoordinator(
-            dispatch = viewModel::dispatch,
+            dispatch = { command -> dispatched += command; viewModel.dispatch(command) },
             notifyComposing = viewModel::notifyComposingStateChanged,
+            observeModel = viewModel.imeModelObserver(),
         )
     }
 
@@ -174,16 +171,30 @@ class ImeInputCoordinatorTest {
                 TextFieldValue(text = "가강가나다", composition = TextRange(1, 2))
             )
 
-            // buffer 좌표(index 1)에서 "강"→"다" Replace 산출(동일 fixture) — 이제 문서 커서는
-            // 위 삽입 뒤로 멀리 이동해 있어, removedCount=1 삭제가 확정 '강' 과 무관한 위치에 적용된다.
+            // buffer 좌표(index 1)에서 "강"→"다" 로 보이는 이 값은 이제 (a) 규칙상 suffixLength=3
+            // 인 MID_BUFFER_EDIT 이다 — 소유자가 바뀌었다: buffer 재정합의 "커서 근방 삭제" 가
+            // 아니라, 판정 자체가 버퍼 끝이 아닌 편집을 거부해 확정 텍스트 비침범을 보증한다
+            // (P14 — 그래도 사용자 관측 결과는 "확정 텍스트 무침범" 으로 동일하다).
+            val dispatchedBeforeLastValue = dispatched.size
             coordinator.onImeValueChange(
                 TextFieldValue(text = "가다가나다", composition = TextRange(1, 2))
             )
 
-            assertTrue(
-                "확정된 '강' 은 침범(삭제)되지 않아야 한다 — buffer 재정합으로 removedCount 가 " +
-                    "확정 텍스트 위치와 무관한 커서 근방에만 적용된다",
-                documentText().contains("강")
+            assertEquals(
+                "MID_BUFFER_EDIT 로 거부된 값은 dispatch 를 유발하지 않아야 한다 — 확정 텍스트 " +
+                    "비침범의 소유자가 buffer 재정합에서 건전성 판정으로 이동했다",
+                dispatchedBeforeLastValue,
+                dispatched.size
+            )
+            assertEquals(
+                "거부된 값은 문서를 바꾸지 않아야 한다(확정된 '강' 포함 전체 텍스트 불변)",
+                "가강가강가나다",
+                documentText()
+            )
+            assertEquals(
+                "거부 뒤 buffer 는 재동기로 빈 상태여야 한다",
+                "",
+                coordinator.bufferValue.text
             )
         }
 
@@ -271,24 +282,24 @@ class ImeInputCoordinatorTest {
         }
 
     // ========================================
-    // RED-5 — 문단 경계 재정합 (미확증 가설, S3)
+    // RED-5 — 문단 경계 재정합 + 늦은 배치 flush 에코 억제
     // ========================================
 
     /**
-     * 문단 내 조합 중 Enter(Handle, 새 문단 생성) 직후 `resetBuffer` 로 buffer 가 재정합되므로,
-     * 이후 재편입이 이전 문단을 침범하는 `Replace`(문단 경계를 넘는 DeleteBackward) 를 산출하지
-     * 않아 문단 병합이 발생하지 않는다. Investigation 은 이 시퀀스를 실기기로 확증하지 않았다
-     * (미확증 가설, S3) — 최종 판정은 실기기 manual 로 확정한다.
+     * 문단 내 조합 중 Enter(Handle, 새 문단 생성) 직후 `finalizeComposingIfActive` 가 text 를
+     * 보존한 채 조합을 닫아 staging 을 세우고, `resetBuffer` 가 그 staging 을 기대 에코로
+     * 무장한다. IME 의 배치 flush 가 늦게 도착해 직전에 닫힌 텍스트 전량이 composition 없이
+     * 그대로 재도착해도, 기대 에코 판정이 그 값을 dispatch·버퍼 대입 없이 흡수하므로 문단 병합이
+     * 발생하지 않는다.
      */
     @Test
-    fun `RED-5 (가설) — Enter 후 resetBuffer 로 buffer 가 재정합되어 문단 병합이 발생하지 않는다`() =
+    fun `RED-5 — Enter 뒤 늦은 배치 flush 에코가 억제되어 문단 병합이 발생하지 않는다`() =
         runTest {
-            coordinator.onImeValueChange(TextFieldValue(text = "XY", composition = null))
-            coordinator.onImeValueChange(TextFieldValue(text = "XYZ", composition = TextRange(2, 3)))
+            coordinator.onImeValueChange(TextFieldValue(text = "XYZ", composition = TextRange(0, 3)))
             assertEquals("XYZ", documentText())
 
-            // Enter — composing commit guard 가 finalize(commit 통지) 후 Handle 이 문단을 분리하고
-            // dispatch 직후 resetBuffer() 를 호출한다(EditorScreen 의 Handle 분기 배선 반영).
+            // Enter — composing commit guard 가 finalize(text 보존 close → staging) 후 Handle 이
+            // 문단을 분리하고 dispatch 직후 resetBuffer() 를 호출한다(무장: expectedEcho="XYZ").
             coordinator.finalizeComposingIfActive()
             viewModel.dispatch(EditorCommand.InsertParagraphBreak)
             coordinator.resetBuffer()
@@ -296,18 +307,24 @@ class ImeInputCoordinatorTest {
             assertEquals(2, paragraphTexts().size)
             assertEquals("XYZ", paragraphTexts()[0])
             assertEquals("", paragraphTexts()[1])
+            val secondParagraphId = (viewModel.document.value.pages.first() as PermanentPage)
+                .flow.paragraphs[1].id
+            assertEquals(Cursor(secondParagraphId, 0), viewModel.cursor.value)
 
-            // buffer 가 재정합(빈 상태)되어 있으므로 새 편입은 새 문단 안에서의 순수 삽입으로
-            // 산출되고, 이전 문단("XYZ")을 참조한 Replace 는 산출되지 않는다. fixture 리터럴은
-            // Stage 1 에서 pre-fix RED(merged=[XYZW])로 실관측된 것과 동일하다(guard-first 정합).
-            coordinator.onImeValueChange(TextFieldValue(text = "XYW", composition = TextRange(2, 3)))
+            // IME 배치 flush 가 늦게 도착 — 직전 finalize 가 닫은 텍스트 전량이 composition 없이
+            // 첫 값으로 도착한다. 기대 에코 토큰이 무장돼 있으므로 흡수(SuppressEcho)된다.
+            coordinator.onImeValueChange(TextFieldValue(text = "XYZ", composition = null))
 
-            val paragraphs = paragraphTexts()
-            val merged = paragraphs.size == 1
-            assertFalse(
-                "새 문단이 이전 문단과 병합되지 않아야 한다 — merged=$merged, " +
-                    "paragraphs=$paragraphs",
-                merged
+            assertEquals(
+                "늦은 에코는 억제되어 문단이 병합되지 않아야 한다",
+                listOf("XYZ", ""),
+                paragraphTexts()
+            )
+            assertEquals(Cursor(secondParagraphId, 0), viewModel.cursor.value)
+            assertEquals(
+                "억제된 값은 buffer 대입을 일으키지 않아 buffer 가 빈 상태를 유지해야 한다",
+                "",
+                coordinator.bufferValue.text
             )
         }
 
@@ -325,68 +342,4 @@ class ImeInputCoordinatorTest {
             .flow.paragraphs
             .map { paragraph -> paragraph.runs.joinToString("") { it.text } }
 
-    /**
-     * 실 [EditorEngineImpl] 을 감싸는 delegating counting decorator — 모든 호출을 실 impl 로
-     * 위임하고 [beginUndoGroup]/[commitUndoGroup] 발화 횟수만 관측한다. begin/commit 계측을
-     * 재구현(replica)하지 않고 실 산출 경로를 그대로 통과시킨다.
-     */
-    private class CountingUndoGroupEditorEngine(private val delegate: EditorEngine) : EditorEngine {
-
-        var beginCount: Int = 0
-            private set
-
-        var commitCount: Int = 0
-            private set
-
-        override fun execute(
-            document: Document,
-            cursor: Cursor,
-            selection: Selection,
-            command: EditorCommand
-        ): EditorResult = delegate.execute(document, cursor, selection, command)
-
-        override fun undo(
-            currentDocument: Document,
-            currentCursor: Cursor,
-            currentSelection: Selection
-        ): EditorResult = delegate.undo(currentDocument, currentCursor, currentSelection)
-
-        override fun redo(
-            currentDocument: Document,
-            currentCursor: Cursor,
-            currentSelection: Selection
-        ): EditorResult = delegate.redo(currentDocument, currentCursor, currentSelection)
-
-        override fun queryCaretScreenPosition(document: Document, cursor: Cursor): CaretPosition? =
-            delegate.queryCaretScreenPosition(document, cursor)
-
-        override fun querySelectionBounds(
-            document: Document,
-            selection: Selection
-        ): List<SelectionFragment> = delegate.querySelectionBounds(document, selection)
-
-        override fun resolveCursorAtPoint(
-            document: Document,
-            pageId: PageId,
-            pointPageLocal: PointEMU
-        ): Cursor? = delegate.resolveCursorAtPoint(document, pageId, pointPageLocal)
-
-        override fun beginUndoGroup() {
-            beginCount++
-            delegate.beginUndoGroup()
-        }
-
-        override fun commitUndoGroup() {
-            commitCount++
-            delegate.commitUndoGroup()
-        }
-
-        override fun cancelUndoGroup(): DocumentSnapshot? = delegate.cancelUndoGroup()
-
-        override val isUndoGroupActive: Boolean get() = delegate.isUndoGroupActive
-
-        override val canUndo: Boolean get() = delegate.canUndo
-
-        override val canRedo: Boolean get() = delegate.canRedo
-    }
 }

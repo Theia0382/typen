@@ -50,6 +50,25 @@ fun Document.findPage(pageId: PageId): Page? =
     pages.firstOrNull { it.id == pageId }
 
 /**
+ * [pageId] 의 1-based 평탄 페이지 번호 사상 산식 — [List] 수신자 형이 이 계산의 유일한
+ * 소유자다. `EphemeralPage` 포함 순서상 위치 + 1이며, 없으면 `null`(엄격 — clamp·직전값
+ * 대체 없음).
+ *
+ * `internal` 인 이유: 산식 자체는 이 파일 밖에서 재구현되어서는 안 되지만(DRY), 공개
+ * 진입점은 [Document.pageNumberOf] 하나로 좁힌다. 같은 Gradle 모듈(`app`) 안의
+ * `computeCurrentPageIndex`(presentation) 가 이 함수로 위임한다.
+ */
+internal fun List<Page>.pageNumberOf(pageId: PageId): Int? =
+    indexOfFirst { it.id == pageId }.takeIf { it >= 0 }?.plus(1)
+
+/**
+ * [pageId] 의 1-based 평탄 페이지 번호 — [Document.pages] 순서(EphemeralPage 포함)에서의
+ * 위치 + 1. Document 에 없으면 `null`(엄격 — clamp·직전값 대체 없음). 페이지 삭제 확인
+ * 문면과 페이지 패널 번호가 같은 순번을 쓴다(참고: editor Spec §8.7.7).
+ */
+fun Document.pageNumberOf(pageId: PageId): Int? = pages.pageNumberOf(pageId)
+
+/**
  * Document 안 [pageId] 의 부모 [PermanentPage] 를 조회한다.
  *
  * # 동작
@@ -159,9 +178,9 @@ fun Document.findOwnerPageId(elementId: ElementId): PageId? =
  * §8.5) 의 앞쪽 대상 조회 SSoT. 명령 dispatch 가 [pageId] 로 [findOwningPermanentPage] 의
  * owner PermanentPage id 를 전달해 그 앞의 병합 anchor 를 구한다.
  *
- * 프로덕션 소비자는 현재 없다 — `EditorCommand.MergeAdjacentPages` 를 발행하는 UI 진입점이
- * 없어 도메인 계약과 테스트만 본 함수를 호출한다. 명령 계약 자체는 존치되므로 본 함수도
- * 함께 존치하며, 처분은 도메인 정리 후속 이슈에서 일괄 검토한다.
+ * 실제 소비자: Left 방향 커서 흐름 횡단(editor Spec §23.3) 뿐이다.
+ * `MergeAdjacentPages` anchor 해상(editor Spec §8.5)은 의도된 용도이나, 그 명령을 발행하는
+ * UI 진입점이 없어 그 경로로 이 함수에 닿는 호출은 아직 없다.
  *
  * # 알고리즘
  *
@@ -188,11 +207,68 @@ fun Document.findPreviousPermanentPage(pageId: PageId): PermanentPage? {
 }
 
 /**
+ * [pageId] 뒤에 위치한 가장 가까운 [PermanentPage] 를 조회한다 — [findPreviousPermanentPage] 의
+ * 거울상.
+ *
+ * # 용도
+ *
+ * "다음 페이지와 합치기"(editor Spec §8.5)의 뒤쪽 대상 조회, 그리고 커서 Right 방향 흐름
+ * 횡단(editor Spec §23.3)의 다음 문단 탐색 SSoT.
+ *
+ * # 알고리즘
+ *
+ * [Document.pages] 순서에서 [pageId] 의 index 를 찾고, 그 뒤 구간(`(index, size)`) 을
+ * [PermanentPage] 로 필터링한 첫 원소를 반환한다. `Document.pages` 사이에 [EphemeralPage] 가
+ * 끼어 있어도(정상 상태) 반환값은 항상 인접 PermanentPage 다.
+ *
+ * @param pageId 기준 [PermanentPage] 의 [PageId].
+ * @return [pageId] 바로 뒤의 [PermanentPage], 없으면 `null` ([pageId] 가 Document 의 마지막
+ *   [PermanentPage] 이거나 Document 안에 없는 경우).
+ */
+fun Document.findNextPermanentPage(pageId: PageId): PermanentPage? {
+    val index = pages.indexOfFirst { it.id == pageId }
+    if (index < 0) return null
+    return pages.subList(index + 1, pages.size).filterIsInstance<PermanentPage>().firstOrNull()
+}
+
+/**
+ * [pageId] 앞에서 `flow.paragraphs` 가 비어 있지 않은 첫 [PermanentPage] 를 찾는다 —
+ * [findPreviousPermanentPage] 를 반복 적용해 빈 flow [PermanentPage] (`TextFlow` 는 빈 리스트를
+ * 허용한다)를 건너뛴다. 커서 Left 방향 흐름 횡단(editor Spec §23.3) 의 전용 helper.
+ *
+ * @param pageId 탐색 기준 [PermanentPage] 의 [PageId].
+ * @return 빈 flow 를 모두 건너뛴 뒤 만나는 첫 [PermanentPage], 없으면 `null`.
+ */
+fun Document.findPreviousNonEmptyFlowPermanentPage(pageId: PageId): PermanentPage? {
+    var candidate = findPreviousPermanentPage(pageId)
+    while (candidate != null && candidate.flow.paragraphs.isEmpty()) {
+        candidate = findPreviousPermanentPage(candidate.id)
+    }
+    return candidate
+}
+
+/**
+ * [pageId] 뒤에서 `flow.paragraphs` 가 비어 있지 않은 첫 [PermanentPage] 를 찾는다 —
+ * [findPreviousNonEmptyFlowPermanentPage] 의 거울상. 커서 Right 방향 흐름 횡단(editor Spec
+ * §23.3) 의 전용 helper.
+ *
+ * @param pageId 탐색 기준 [PermanentPage] 의 [PageId].
+ * @return 빈 flow 를 모두 건너뛴 뒤 만나는 첫 [PermanentPage], 없으면 `null`.
+ */
+fun Document.findNextNonEmptyFlowPermanentPage(pageId: PageId): PermanentPage? {
+    var candidate = findNextPermanentPage(pageId)
+    while (candidate != null && candidate.flow.paragraphs.isEmpty()) {
+        candidate = findNextPermanentPage(candidate.id)
+    }
+    return candidate
+}
+
+/**
  * `EditorCommand.DeletePage` 로 삭제 가능한 상태인지 검사한다.
  *
  * # 술어 정의의 소유자
  *
- * 삭제 시 Document 가 완전히 비게 되는 것(D1(d) — 마지막 남은 page 삭제 차단)의 술어 정의는
+ * 삭제 시 Document 가 완전히 비게 되는 것(마지막 남은 page 삭제 차단)의 술어 정의는
  * 본 함수가 단일 소유한다. `EditorEngineImpl.executeDeletePage` 의 도메인 NoOp 가드와
  * `EditorViewModel` 의 버튼 enabled 파생 [kotlinx.coroutines.flow.StateFlow] 가 모두 본 함수를
  * 호출한다 — `pages.size > 1` 을 각 레이어에 리터럴로 복제하지 않는다 (이중 방어는 유지하되
@@ -230,15 +306,16 @@ fun Document.canDeletePage(): Boolean = pages.size > 1
  *   자식 [EphemeralPage] 를 보유한 [PermanentPage] 는 통상 Auto-Creation 불변식(첫 자식
  *   `flowRange.start` 가 `(0,0)` 초과)상 자기 fit 구간이 비어있지 않으므로, 이 정의가
  *   "무자식 빈 페이지만 무마찰 즉시 삭제" 와 자연히 일치한다 — 자식 보유 여부를 별도 검사하지
- *   않는다. 이 전제는 **퇴화 구성**(`contentArea.height` 가 첫 line 의 `lineHeight` 보다 작은
- *   미지원 구성 — layout-engine Spec §3.4 "알려진 한계 — 퇴화 구성") 에서는 성립하지 않는다:
- *   그 구성에서는 부모가 한 줄도 표시하지 못해 첫 자식 `flowRange.start` 가 `(0, 0)` 이 된다.
- *   본 함수의 판정 규칙 자체는 이 예외와 무관하게 텍스트 길이만으로 그대로 적용된다 — 퇴화
- *   구성의 자식 보유 [PermanentPage] 도 텍스트가 비어 있으면 true 를 반환할 수 있다.
+ *   않는다. **퇴화 구성**(`contentArea.height` 가 첫 line 의 `lineHeight` 보다 작은 구성 —
+ *   layout-engine Spec §3.4 "퇴화 구성 — 강제 1줄 배치") 에서도 이 전제는 유지된다: 강제
+ *   1줄 배치로 부모가 최소 한 줄을 항상 표시하므로 fit 구간이 비지 않고, 첫 자식
+ *   `flowRange.start` 는 `(0, 0)` 을 초과한다. 이 전제가 깨지려면 진행 없는 line(`endCharOffset`
+ *   이 시작 char 와 같은 line)을 내는 결함 `ILineBreaker` 구현이 필요하고, 그 경우는 I-LE1 이
+ *   차단한다. 본 함수의 판정 규칙 자체는 텍스트 길이만으로 그대로 적용된다.
  * - [pageId] 가 Document 에 없으면 **false** — 파괴 연산 UX 안전망의 보수적 기본값이다.
  *
- * @param pageId 판정 대상 페이지 (커서의 **표시 페이지** — `DeletePage` 의 대상 해상과 동일
- *   권위를 쓴다, ADR-0031).
+ * @param pageId 판정 대상 페이지 (선택 인지 표시 페이지 — 페이지 삭제의 대상 해상과 같은 질의
+ *   `EditorEngine.resolveDisplayPageId` 가 산출한다, ADR-0093).
  * @return 파괴될 콘텐츠가 없으면 true.
  */
 fun Document.isPageContentEmpty(pageId: PageId): Boolean =

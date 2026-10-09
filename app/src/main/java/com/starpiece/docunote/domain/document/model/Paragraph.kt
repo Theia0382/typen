@@ -29,7 +29,7 @@ import kotlinx.serialization.Serializable
  *   시점), 본 클래스 단독으로는 추가 검증 불필요.
  * - **I-D7** ([ParagraphId] Document 안 유일): 모든 [PermanentPage.flow] 의
  *   [TextFlow.paragraphs] 안 [ParagraphId] 가 Document 차원에서 유일해야 합니다
- *   (spec v0.4 §5.1). 본 클래스 단독으로는 검증 불가 — `DocumentValidator` 가 Document
+ *   (spec §5.1). 본 클래스 단독으로는 검증 불가 — `DocumentValidator` 가 Document
  *   level 에서 검증합니다 (PageId / ElementId 와 동일한 Document-level 유일성 패턴, I-D6 와
  *   일관). textLength 도출 (`runs.sumOf { it.text.length }`) 은 [FlowRange] 의
  *   char-level 상한 (I-EP4) 검증 시 사용됩니다.
@@ -47,7 +47,7 @@ import kotlinx.serialization.Serializable
  * @see Run
  * @see ParagraphFormat
  * @see TextFlow
- * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec-v0.4">Domain Model spec v0.4 §3.7 / §5.6</a>
+ * @see <a href="/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.7 / §5.6</a>
  */
 @Serializable
 class Paragraph(
@@ -73,7 +73,7 @@ class Paragraph(
 /**
  * Paragraph 의 textLength — `runs[i].text` 의 길이 합 (`runs.sumOf { it.text.length }`).
  *
- * Domain Model spec v0.4 §3.7 의 정의에 따라 paragraph 안 char offset 의 자연 상한입니다.
+ * Domain Model spec §3.7 의 정의에 따라 paragraph 안 char offset 의 자연 상한입니다.
  * [FlowRange.startCharInPara] / [FlowRange.endCharInPara] 의 char-level 상한 검증
  * (I-EP4) 에 사용됩니다 (`DocumentValidator.validatePermanentPageRelations`).
  *
@@ -86,6 +86,6 @@ class Paragraph(
  * `kotlin.collections.sumOf` 만 사용 — `android.*` / `androidx.*` 의존 0.
  *
  * @see FlowRange
- * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec-v0.4">Domain Model spec v0.4 §3.7 / §5.4</a>
+ * @see <a href="/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.7 / §5.4</a>
  */
 internal fun Paragraph.textLength(): Int = runs.sumOf { it.text.length }

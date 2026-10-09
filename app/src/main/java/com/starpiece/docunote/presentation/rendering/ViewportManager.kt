@@ -5,10 +5,15 @@ import androidx.compose.ui.unit.IntSize
 import com.starpiece.docunote.domain.document.findOwnerPageId
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.domain.layout.ViewportAnchor
 import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.PointPx
+import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.layout.ViewportPivot
 import kotlin.math.max
 import kotlin.math.min
@@ -17,6 +22,14 @@ import kotlin.math.min
  * Viewport Manager
  *
  * Stateless viewport resolution / coordinate conversion utility for page-first document model.
+ *
+ * # 페이지 배열 축
+ *
+ * 인스턴스는 생성 인자 [axis] 하나에 묶인다 — 상하([PageFlowAxis.VERTICAL])는 page 를 세로로,
+ * 좌우([PageFlowAxis.HORIZONTAL])는 가로로 잇는다. 모든 산출은 축을 **역할**로 나눠 읽는다:
+ * page 가 누적되는 **주축**(상하 = Y, 좌우 = X)과 크기가 다른 page 가 문서 최대 크기의 중심축에
+ * 가운데 정렬되는 **교차축**(상하 = X, 좌우 = Y). 인스턴스는 불변이며 축 값 외의 상태가 없다 —
+ * 화면은 현재 축의 인스턴스를 골라 쓴다.
  *
  * Responsibilities:
  * - Page-level viewport culling ([getPageViewports])
@@ -37,7 +50,9 @@ import kotlin.math.min
  * @see ViewportCalculator
  * @see InputCoordinateResolver
  */
-class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
+class ViewportManagerImpl(
+    override val axis: PageFlowAxis
+) : ViewportCalculator, InputCoordinateResolver {
 
     // ==============================
     // Page-First Viewport Resolution
@@ -46,36 +61,33 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
     /**
      * 가시 영역 안 [Page][com.starpiece.docunote.domain.document.model.Page] 들을 산출한다.
      *
-     * 본 메서드는 [Document.pages] 를 평탄 (flat) sequence 로 순회하며 cumulative top Y
-     * (페이지 간 vertical advance) 를 누적한다. 각 Page 의 높이는
-     * `pageSettings.pageSize.heightEmu / EMU_PER_INCH * dpi` 로 산출한다 (content pixel
-     * 단위). viewport 화면 top / bottom edge 에 대응하는 content Y range 와 각 페이지의
-     * cumulative content range 의 교차를 계산하여:
+     * 본 메서드는 [Document.pages] 를 평탄 (flat) sequence 로 순회하며([forEachPageOrigin]) 각
+     * page 의 **주축** 구간(원점의 주축 성분부터 그 page 의 주축 길이만큼 — 상하는 세로, 좌우는
+     * 가로)을 viewport 의 주축 content 구간과 교차시킨다:
      *
      * 1. **viewport 외 page** -> 결과 list 미포함 (page-level culling).
-     * 2. **viewport 안 page** -> [PageViewport] 생성 (page + pageTopContentPx).
+     * 2. **viewport 안 page** -> [PageViewport] 생성 (page + pageOriginContentPx).
      *
-     * viewport content range (center-pivot 정합): viewport 중앙 screen pivot
-     * `Py = viewportSize.height / 2` 기준 forward `screenY = (c − offsetY)·scale + Py·(1 − scale)`
-     * 의 inverse 로 화면 top edge (screenY = 0) / bottom edge (screenY = viewportH) 의 content Y
-     * 를 산출한다:
+     * viewport 주축 content 구간 (center-pivot 정합): viewport 중앙 screen pivot 의 주축 성분
+     * `P` 기준 forward `screen = (c − offset)·scale + P·(1 − scale)` 의 inverse 로 화면 시작 변
+     * (screen = 0) / 끝 변 (screen = viewport 주축 길이) 의 content 좌표를 산출한다:
      * ```
-     * viewportTopContent    = offsetY − Py·(1 − scale)/scale
-     * viewportBottomContent  = offsetY + (viewportH − Py·(1 − scale))/scale
+     * viewportStartContent = offset − P·(1 − scale)/scale
+     * viewportEndContent   = viewportStartContent + visible 주축 길이
      * ```
-     * range 폭은 [TransformState.visibleSize] (= viewportSize.height / scale) 단일 산출점을 경유하여
-     * zoom-aware (scale > 1 작아짐 — 확대 영역만
-     * culling, scale < 1 커짐 — 축소 영역 모두 culling). scale = 1.0 시 pivot 항 0 → top = offsetY
-     * 표준 range. center-pivot fit 진입 (offsetY 양수 + scale < 1) 에서도 화면에 보이는 첫 페이지
-     * 상단을 정확히 포함한다.
+     * (offset 은 [transformState] 의 주축 성분 — 상하는 offsetY, 좌우는 offsetX.) 구간 폭은
+     * [TransformState.visibleSize] (= viewport / scale) 단일 산출점을 경유하여 zoom-aware 다
+     * (scale > 1 작아짐 — 확대 영역만 culling, scale < 1 커짐 — 축소 영역 모두 culling). scale = 1.0
+     * 시 pivot 항 0 → start = offset 표준 구간. center-pivot fit 진입 (offset 양수 + scale < 1) 에서도
+     * 화면에 보이는 첫 페이지 시작 변을 정확히 포함한다.
      *
-     * X 축 정책: culling 판정은 Y 축 밴드 교차만 사용한다 — page 는 X 축 전체 폭에서 균일하게
-     * 존재하므로 X 축 pivot 보정은 culling 에 불필요하다.
+     * 교차축 정책: culling 판정은 주축 구간 교차만 사용한다 — 각 page 는 [forEachPageOrigin] 이
+     * 산출하는 자기 원점의 교차축 성분(문서 교차축 최대 길이의 중심축 정렬)에서 자기 교차축 길이만큼
+     * 존재하므로, 가시 여부 자체는 주축 구간 교차만으로 결정되고 교차축 pivot 보정은 culling 에
+     * 불필요하다. 산출된 [PageViewport.pageOriginContentPx] 는 X·Y 를 함께 운반한다.
      *
      * @param document 렌더링 대상 [Document].
-     * @param scrollOffsetY viewport 의 content space top Y (pixel). 호출자는
-     *   [TransformState.offsetY] 를 직접 전달한다.
-     * @param transformState 현재 transform 상태.
+     * @param transformState 현재 transform 상태 — 주축 offset 과 배율의 source.
      * @param viewportSize viewport 의 pixel 크기 (Compose [IntSize]) — 0 이면 빈 list 반환.
      * @param dpi 매체 dpi (page dimension pixel 환산 + culling 정합 source).
      * @return 가시 영역 안 [PageViewport] list.
@@ -85,7 +97,6 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
      */
     override fun getPageViewports(
         document: Document,
-        scrollOffsetY: Float,
         transformState: TransformState,
         viewportSize: IntSize,
         dpi: Float
@@ -96,158 +107,222 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
 
         val clampedScale = transformState.scale.coerceIn(TransformState.MIN_SCALE, TransformState.MAX_SCALE)
 
-        // viewport 중앙 screen pivot (Py) 정합 culling — 화면 top / bottom edge 의 content Y.
-        //   forward `screenY = (c − offsetY)·scale + Py·(1 − scale)` 의 inverse 와 동일 모델로,
-        //   화면 edge 에 대응하는 content Y 를 산출한다 (pivot 항 = Py·(1 − scale)/scale).
-        //   scale = 1.0 시 pivot 항 0 → `[offsetY, offsetY + viewportH]` 표준 range.
+        // viewport 중앙 screen pivot (P) 정합 culling — 화면 시작 / 끝 변의 주축 content 좌표.
+        //   forward `screen = (c − offset)·scale + P·(1 − scale)` 의 inverse 와 동일 모델로,
+        //   화면 변에 대응하는 content 좌표를 산출한다 (pivot 항 = P·(1 − scale)/scale).
+        //   scale = 1.0 시 pivot 항 0 → `[offset, offset + viewport]` 표준 구간.
         //   본 inverse 는 TransformState.screenToContent 와 항등 — 산식 층위 회귀 가드는
-        //   TransformStateTest(:707-755)·TransformStateRoundTripPropertyTest 가 도메인 층에서 봉인한다.
-        //   X 축은 culling 대상 아님 (Y 축 밴드 교차만 판정).
-        //   Py = ViewportPivot.center(viewportSize).y (단일 SSoT).
-        val pivotY = ViewportPivot.center(viewportSize).y
-        val pivotShiftContent = pivotY * (1f - clampedScale) / clampedScale
-        // 가시 영역 content 높이 = [TransformState.visibleSize] (viewport / scale) 단일 산출점 소비
+        //   TransformStateTest·TransformStateRoundTripPropertyTest 가 도메인 층에서 봉인한다.
+        //   교차축은 culling 대상 아님 (주축 구간 교차만 판정).
+        //   P = ViewportPivot.center(viewportSize) 의 주축 성분 (단일 SSoT).
+        val pivot = ViewportPivot.center(viewportSize)
+        val pivotMain = axis.main(pivot.x, pivot.y)
+        val pivotShiftContent = pivotMain * (1f - clampedScale) / clampedScale
+        // 가시 영역 content 치수 = [TransformState.visibleSize] (viewport / scale) 단일 산출점 소비
         //   (INV-C). IntSize → Float unwrap 은 presentation 잔류 (Domain 순수성, DIP).
-        val viewportContentHeight = transformState.visibleSize(
+        val (visibleWidth, visibleHeight) = transformState.visibleSize(
             viewportSize.width.toFloat(),
             viewportSize.height.toFloat()
-        ).second
+        )
+        val viewportMainLength = axis.main(visibleWidth, visibleHeight)
 
-        val viewportTopContent = scrollOffsetY - pivotShiftContent
-        val viewportBottomContent = viewportTopContent + viewportContentHeight
+        val viewportStartContent = axis.main(transformState.offsetX, transformState.offsetY) - pivotShiftContent
+        val viewportEndContent = viewportStartContent + viewportMainLength
 
-        var cumulativeTop = 0f
         val result = mutableListOf<PageViewport>()
 
-        for (page in document.pages) {
-            val pageHeightEmu = page.pageSettings.pageSize.heightEmu
-            val pageHeightPixel = emuLongToPixel(pageHeightEmu, dpi)
-            val pageTop = cumulativeTop
-            val pageBottom = cumulativeTop + pageHeightPixel
+        forEachPageOrigin(document, dpi) { page, originXPx, originYPx, widthPx, heightPx ->
+            val pageStart = axis.main(originXPx, originYPx)
+            val pageEnd = pageStart + axis.main(widthPx, heightPx)
 
-            val intersectionTopPixel = max(viewportTopContent, pageTop)
-            val intersectionBottomPixel = min(viewportBottomContent, pageBottom)
+            val intersectionStart = max(viewportStartContent, pageStart)
+            val intersectionEnd = min(viewportEndContent, pageEnd)
 
-            if (intersectionTopPixel < intersectionBottomPixel) {
+            if (intersectionStart < intersectionEnd) {
                 result.add(
                     PageViewport(
                         page = page,
-                        pageTopContentPx = pageTop
+                        pageOriginContentPx = PointPx(originXPx, originYPx)
                     )
                 )
             }
-
-            cumulativeTop = pageBottom
         }
 
         return result
     }
 
     /**
-     * Document 의 모든 Page 의 height 를 누적하여 cumulative content space 의 content height
-     * 를 산출한다.
+     * content 공간의 세로 크기를 산출한다 — 상하는 전 page 높이의 **합**(주축 누적), 좌우는 전
+     * page 높이의 **최대**(교차축 중심축 정렬의 기준).
      *
-     * EditorCanvas 의 Box 안 Canvas 가 `.height(cumulativeContentHeightPx.toDp())` 로 본
-     * 산출 결과를 명시 — Box (viewport) 와 Canvas (content) 의 size 가 분리된다.
+     * 반환값은 **원값**이다. 노드 치수 예산 절사는 소비측(EditorCanvas) 의 파생이며 이 값 자체는
+     * 절사되지 않는다. (renderer Spec §21 ⑧)
      *
-     * 결과는 px ([Float], [dpi] 기준). `getPageViewports` 본문 안 cumulative top 산출과
-     * 동일 누적 정책 (DRY / SSoT 정합).
+     * 결과는 px ([Float], [dpi] 기준). [forEachPageOrigin] 의 누적 · 최대 정책과 같은 정책이다
+     * (DRY / SSoT — [computeMainExtentPx] · [computeCrossExtentPx] 공유).
      *
-     * @param document 누적 산출 대상 [Document].
+     * @param document 산출 대상 [Document].
      * @param dpi 매체 dpi.
-     * @return cumulative content space 의 content height (px). 빈 pages 케이스는 0f.
+     * @return content 공간 세로 크기 (px). 빈 pages 케이스는 0f.
      *
-     * @see PageViewport.pageTopContentPx
+     * @see PageViewport.pageOriginContentPx
      */
-    override fun computeCumulativeContentHeightPx(document: Document, dpi: Float): Float {
-        var accumulatedY = 0f
-        for (page in document.pages) {
-            val pageHeightEmu = page.pageSettings.pageSize.heightEmu
-            accumulatedY += emuLongToPixel(pageHeightEmu, dpi)
-        }
-        return accumulatedY
-    }
+    override fun computeCumulativeContentHeightPx(document: Document, dpi: Float): Float =
+        axis.yOf(main = computeMainExtentPx(document, dpi), cross = computeCrossExtentPx(document, dpi))
 
     /**
-     * Document 의 모든 Page 의 max width 를 산출하여 cumulative content space 의 content width
-     * 를 환산한다.
+     * content 공간의 가로 크기를 산출한다 — 상하는 전 page 폭의 **최대**(교차축 중심축 정렬의
+     * 기준), 좌우는 전 page 폭의 **합**(주축 누적).
      *
-     * Vertical scrolling 모델에서 모든 페이지가 동일한 X 영역을 공유하므로 가장 넓은 페이지가
-     * canvas width 를 결정한다 (max 정책). Height 는 sum 정책 ([computeCumulativeContentHeightPx]).
+     * 반환값은 **원값**이다. 노드 치수 예산 절사는 소비측(EditorCanvas) 의 파생이며 이 값 자체는
+     * 절사되지 않는다. (renderer Spec §21 ⑧)
      *
-     * @param document 누적 산출 대상 [Document].
+     * @param document 산출 대상 [Document].
      * @param dpi 매체 dpi.
-     * @return cumulative content space 의 content width (px). 빈 pages 케이스는 0f.
+     * @return content 공간 가로 크기 (px). 빈 pages 케이스는 0f.
      *
      * @see computeCumulativeContentHeightPx
      * @see contentPixelToPageLocalEMU
      */
-    override fun computeCumulativeContentWidthPx(document: Document, dpi: Float): Float {
-        return document.pages.maxOfOrNull { page ->
-            emuLongToPixel(page.pageSettings.pageSize.widthEmu, dpi)
-        } ?: 0f
+    override fun computeCumulativeContentWidthPx(document: Document, dpi: Float): Float =
+        axis.xOf(main = computeMainExtentPx(document, dpi), cross = computeCrossExtentPx(document, dpi))
+
+    /**
+     * 주축 누적 길이 — 전 page 주축 길이의 합(page 순서대로 더한다 — [forEachPageOrigin] 의 원점
+     * 누적과 같은 가산 순서).
+     */
+    private fun computeMainExtentPx(document: Document, dpi: Float): Float {
+        var accumulated = 0f
+        for (page in document.pages) {
+            accumulated += axis.main(pageWidthPx(page, dpi), pageHeightPx(page, dpi))
+        }
+        return accumulated
+    }
+
+    /** 교차축 최대 길이 — 전 page 교차축 길이의 최대. 빈 pages 는 0f. */
+    private fun computeCrossExtentPx(document: Document, dpi: Float): Float =
+        document.pages.maxOfOrNull { page -> axis.cross(pageWidthPx(page, dpi), pageHeightPx(page, dpi)) } ?: 0f
+
+    private fun pageWidthPx(page: Page, dpi: Float): Float = emuLongToPixel(page.pageSettings.pageSize.widthEmu, dpi)
+
+    private fun pageHeightPx(page: Page, dpi: Float): Float = emuLongToPixel(page.pageSettings.pageSize.heightEmu, dpi)
+
+    /**
+     * 문서 교차축 최대 길이 중심축 정렬의 단일 산식(부호 있는 반-차) — 두 길이가 같으면 정확히
+     * `0f` 다([minuendPx]·[subtrahendPx] 가 같은 [emuLongToPixel] 호출 결과일 때 — 차를 먼저 구하는
+     * 형태라 `W/2 − w/2` 두 스칼라를 따로 절반내는 형태와 달리 절삭 차가 끼지 않는다).
+     * [forEachPageOrigin] 의 page 원점 교차축 성분 산출과 [constrainTransformKeepingCenterAxis] 의
+     * 교차축 최대 길이 변화 시 중심축 이동량 산출이 이 식 하나를 공유한다(DRY).
+     *
+     * @param minuendPx 피감수(px) — 원점 산출에서는 문서 교차축 최대 길이.
+     * @param subtrahendPx 감수(px) — 원점 산출에서는 대상 page 의 교차축 길이.
+     * @return `(minuendPx − subtrahendPx) / 2`.
+     */
+    private fun halfDifferencePx(minuendPx: Float, subtrahendPx: Float): Float =
+        (minuendPx - subtrahendPx) / 2f
+
+    /**
+     * 페이지 원점의 유일한 누적 순회 — [getPageViewports] · [contentPixelToPageLocalEMU] (주축 구간
+     * 판정) · [pageOriginContentPx] 셋이 공유하는 단일 산출점이다(DRY/SSoT — page-local↔content
+     * 원점 seam 3곳을 별개 loop 로 복제하지 않는다).
+     *
+     * 문서 교차축 최대 길이([computeCrossExtentPx])를 순회 밖에서 1회 산출한 뒤, 각 page 를
+     * 순서대로 훑으며 [action] 에 그 page 의 원점 X · Y 와 폭 · 높이를 스칼라 그대로 넘긴다:
+     * - 원점 주축 성분 = 앞선 page 들의 주축 길이 누적
+     * - 원점 교차축 성분 = [halfDifferencePx]`(교차축 최대 길이, 그 page 교차축 길이)` — 문서
+     *   교차축 최대 길이의 중심축 정렬
+     *
+     * 상하([PageFlowAxis.VERTICAL])는 원점 X = `(maxW − w)/2` · 원점 Y = 앞 page 높이 누적(page
+     * 순서 가산)이다. page-per-origin 객체 할당은 0(120Hz pan 경로
+     * 비용 — 가시 page 만 [PageViewport] 를 할당하는 [getPageViewports] 가 그 할당을 진다).
+     *
+     * `inline` 이므로 [action] 안에서 non-local `return` 이 이 함수를 호출한 바깥 함수를 직접
+     * 반환시킨다 — [pageOriginContentPx] 의 id 일치 조기 반환, [contentPixelToPageLocalEMU] 의
+     * 주축 구간 소속 조기 반환이 이 관용구를 쓴다.
+     *
+     * @param document 순회 대상 [Document].
+     * @param dpi 매체 dpi.
+     * @param action page 마다 호출되는 콜백 — (page, 원점 X px, 원점 Y px, page 폭 px, page 높이 px).
+     */
+    private inline fun forEachPageOrigin(
+        document: Document,
+        dpi: Float,
+        action: (page: Page, originXPx: Float, originYPx: Float, widthPx: Float, heightPx: Float) -> Unit
+    ) {
+        val crossExtentPx = computeCrossExtentPx(document, dpi)
+        var cumulativeMain = 0f
+        for (page in document.pages) {
+            val widthPx = pageWidthPx(page, dpi)
+            val heightPx = pageHeightPx(page, dpi)
+            val originCross = halfDifferencePx(crossExtentPx, axis.cross(widthPx, heightPx))
+            action(
+                page,
+                axis.xOf(main = cumulativeMain, cross = originCross),
+                axis.yOf(main = cumulativeMain, cross = originCross),
+                widthPx,
+                heightPx
+            )
+            cumulativeMain += axis.main(widthPx, heightPx)
+        }
     }
 
     /**
-     * Document 의 **첫 (단일) Page** height (px) 를 산출한다.
+     * 초기 fit 의 대상 상자 `(폭, 높이)` (px) 를 산출한다 — content 원점에서 시작하는 사각형으로,
+     * 주축 길이는 **첫 page** 의 주축 길이, 교차축 길이는 **문서 교차축 최대 길이**다.
      *
-     * fit-whole 초기 scale + 세로 중앙 offset 의 대상 높이다. cumulative 전체 높이
-     * ([computeCumulativeContentHeightPx]) 와 분리된 1급 개념으로, fit/center 는 단일
-     * 첫 페이지 높이를, pan/padding/culling 은 cumulative 높이를 사용한다 (긴 문서
-     * 과축소 차단).
+     * - 상하: (문서 최대 폭, 첫 page 높이)
+     * - 좌우: (첫 page 폭, 문서 최대 높이)
      *
-     * Orientation convention 은 ViewportManager 전 메서드와 동일 (non-swap) — Portrait-base
-     * `pageSize.heightEmu` 를 직접 사용하여 [computeCumulativeContentWidthPx] / culling 의
-     * 좌표 기준과 일치시킨다.
+     * fit-whole 초기 scale([TransformState.computeFitScale])과 중앙 배치([TransformState.centered])가
+     * 같은 상자를 쓴다 — 상자의 중심이 곧 첫 page 의 중심이다(교차축은 중심축 정렬이라 첫 page
+     * 중심이 문서 교차축 중심과 같다). 주축 누적 전체를 쓰지 않는 이유는 긴 문서에서 과축소되기
+     * 때문이다 — pan / padding / culling 은 누적 크기를 쓴다.
+     *
+     * `pageSize` 는 실효 치수(가로 page 는 width > height 로 저장) 원값이다 — 별도 방향 개념이
+     * 없으므로 ViewportManager 전 메서드가 이 값을 그대로 소비한다.
+     *
+     * 반환값은 **원값**이다. 노드 치수 예산 절사는 소비측(EditorCanvas) 의 파생이며 이 값 자체는
+     * 절사되지 않는다. (renderer Spec §21 ⑧)
      *
      * @param document 산출 대상 [Document].
      * @param dpi 매체 dpi.
-     * @return 첫 페이지 height (px). 빈 pages 케이스는 0f.
+     * @return fit 상자 `(폭 px, 높이 px)`. 빈 pages 케이스는 `(0f, 0f)`.
      *
      * @see computeCumulativeContentHeightPx
      */
-    override fun computeFirstPageContentHeightPx(document: Document, dpi: Float): Float {
-        return document.pages.firstOrNull()
-            ?.let { emuLongToPixel(it.pageSettings.pageSize.heightEmu, dpi) }
-            ?: 0f
+    override fun computeFitBoxPx(document: Document, dpi: Float): Pair<Float, Float> {
+        val firstPage = document.pages.firstOrNull() ?: return Pair(0f, 0f)
+        val firstMain = axis.main(pageWidthPx(firstPage, dpi), pageHeightPx(firstPage, dpi))
+        val crossExtent = computeCrossExtentPx(document, dpi)
+        return Pair(
+            axis.xOf(main = firstMain, cross = crossExtent),
+            axis.yOf(main = firstMain, cross = crossExtent)
+        )
     }
 
     /**
-     * [Document] / [TransformState] / [IntSize] 기반 transform clamp (양축 중앙 수렴 +
-     * 저배율 pan 경계).
+     * [Document] / [TransformState] / [IntSize] 기반 transform clamp — 배율을 `[MIN_SCALE, MAX_SCALE]`
+     * 로 자르고 offset 을 축 역할(주축 · 교차축 — [PageFlowAxis]) 마다 다른 규칙으로 clamp 한다. 상하는
+     * 주축 = Y · 교차축 = X, 좌우는 주축 = X · 교차축 = Y 다.
      *
-     * viewport 중앙 screen pivot forward 모델
-     * (`screen = (c − offset)·scale + P·(1 − scale)`, `Px = viewportW/2`, `Py = viewportH/2`)
-     * 와 정합하도록 offset (content-px) 을 양축 각각 다음 두 regime 으로 clamp 한다.
+     * viewport 중앙 screen pivot forward 모델 (`screen = (c − offset)·scale + P·(1 − scale)`,
+     * `Px = viewportW/2`, `Py = viewportH/2`) 위에서:
      *
-     * **(a) content < viewport — 중앙 수렴:**
-     * content 가 viewport 보다 작으면 content 중심을 화면 중앙 (Px, Py) 에 고정한다.
-     * - X: `contentWidthPixel < visibleWidthPx` → `offsetX = (contentWidthPixel − viewportW) / 2`
-     * - Y: `cumulativeContentHeightPx < viewportH` → `offsetY = (firstPageHeightPx − viewportH) / 2`
+     * - **주축** — 화면 중앙의 content 좌표가 문서 주축 범위 `[0, 주축 누적 길이]` 안
+     *   ([TransformState.clampMainAxisOffset]). 배율과 무관하고 밴드가 비지 않으며, page 가장자리가
+     *   화면 중앙까지 온다(화면 절반 여유). 짧은 문서도 주축으로 움직인다.
+     * - **교차축** — `scale · 교차축 최대 길이 + 2 · 여유 ≤ viewport` 이면 중앙 수렴, 아니면 끝단에
+     *   화면 여유([TransformState.CROSS_AXIS_EDGE_MARGIN_FACTOR] · viewport 교차축 길이)만큼 회색이
+     *   보이는 데까지 pan([TransformState.clampCrossAxisOffset]). 맞춤 배율에서도 문서 교차축이 여유를 뺀
+     *   화면에 다 들지 않으면 교차축으로 움직인다.
      *
-     * **★Y 축 판정 임계값 = raw viewportH (scale 무관):** 중앙 수렴 **판정 (조건) 기준** 은
-     * cumulative 전체 높이 vs raw viewportH (scale-독립 — 누적이 viewportH 보다 크면 항상 (b)
-     * pan regime, 멀티페이지 세로 스크롤 무차단), **수렴 (값) 대상** 은 단일 (첫) 페이지 높이
-     * (진입 fit-whole 에서 첫 페이지를 세로 중앙에 둠) 다. (b) regime 에서 `viewportH ≤
-     * cumulative < viewportH/scale` (scale<1) 인 degenerate band 는 maxOffsetY < minOffsetY 가
-     * 되므로 세로 중앙으로 안전 수렴시킨다. X 축은 vertical-scroll 모델에서 단일 = cumulative
-     * width (max 단일값) 라 분기 불필요 (`visibleWidthPx` 비교 유지).
+     * 값이 바뀌지 않으면 입력 [TransformState] 인스턴스를 그대로 돌려준다(멱등 — 재-clamp 무write).
      *
-     * **(b) content ≥ viewport — pan 경계 (forward 모델 역유도):**
-     * content 의 양 끝 edge 가 viewport 양 끝 edge 를 넘어 스크롤되지 않도록 pivot 항을 반영한
-     * pan boundary 를 산출한다 (저배율에서 content 가 화면 밖으로 collapse 하지 않음).
-     * scale = 1.0 시점에 pivot 항 (`P·(1−scale)`) 이 0 이 되어 `[0, content − viewport]`
-     * 표준 스크롤 범위로 수렴한다.
-     * - top/left edge (c = 0) 가 화면 0 정지: `offset = P·(1 − scale) / scale`
-     * - bottom/right edge (c = content) 가 화면 viewport 정지:
-     *   `offset = contentPixel − (viewport − P·(1 − scale)) / scale`
-     *   (Y 의 content-bottom 은 cumulative 전체 높이 기준)
-     *
-     * @param document 렌더링 대상 [Document] (cumulative / 첫 페이지 content height 산출 source).
+     * @param document 렌더링 대상 [Document] (누적 · 교차축 최대 길이 산출 source).
      * @param transformState clamp 대상 [TransformState].
      * @param viewportSize viewport pixel 크기 — 0 이면 [transformState] 를 그대로 반환.
      * @param dpi 매체 dpi (content 영역 pixel 환산 + pan boundary 정합 source).
-     * @return scale clamp + 양축 중앙 수렴/pan 경계 적용한 [TransformState].
+     * @return scale clamp + 축별 offset clamp 를 적용한 [TransformState].
      */
     override fun constrainTransform(
         document: Document,
@@ -259,10 +334,6 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
             return transformState
         }
 
-        val cumulativeContentHeightPx = computeCumulativeContentHeightPx(document, dpi)
-        val firstPageContentHeightPx = computeFirstPageContentHeightPx(document, dpi)
-        val contentWidthPixel = computeCumulativeContentWidthPx(document, dpi)
-
         val clampedScale = transformState.scale.coerceIn(
             TransformState.MIN_SCALE,
             TransformState.MAX_SCALE
@@ -272,44 +343,29 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
         } else {
             transformState
         }
-        val scale = rescaled.scale
 
         val viewportWidthPx = viewportSize.width.toFloat()
         val viewportHeightPx = viewportSize.height.toFloat()
-        // 가시 영역 content 치수 = [TransformState.visibleSize] (viewport / scale) 단일 산출점 소비
-        //   (INV-C). clamp 된 [rescaled] 의 scale 을 권위로 양축 동시 산출하며, IntSize →
-        //   Float unwrap 은 presentation 잔류 (Domain 순수성, DIP).
-        val (visibleWidthPx, visibleHeightPx) = rescaled.visibleSize(viewportWidthPx, viewportHeightPx)
-        // (Px, Py) = ViewportPivot.center(viewportSize) 직접 소비 (단일 SSoT) — 사전 추출 local /2f 우회 제거.
+        // (Px, Py) = ViewportPivot.center(viewportSize) 직접 소비 (단일 SSoT).
         val pivotCenter = ViewportPivot.center(viewportSize)
-        val pivotX = pivotCenter.x
-        val pivotY = pivotCenter.y
 
-        // X 축: content < viewport 중앙 수렴, 아니면 forward 모델 pan 경계.
-        val constrainedOffsetX = if (contentWidthPixel < visibleWidthPx) {
-            (contentWidthPixel - viewportWidthPx) / 2f
-        } else {
-            val minOffsetX = pivotX * (1f - scale) / scale
-            val maxOffsetX = contentWidthPixel - (viewportWidthPx - pivotX * (1f - scale)) / scale
-            rescaled.offsetX.coerceIn(minOffsetX, maxOffsetX)
-        }
+        val constrainedMain = TransformState.clampMainAxisOffset(
+            offsetPx = axis.main(rescaled.offsetX, rescaled.offsetY),
+            contentLengthPx = computeMainExtentPx(document, dpi),
+            pivotPx = axis.main(pivotCenter.x, pivotCenter.y)
+        )
+        val crossViewportPx = axis.cross(viewportWidthPx, viewportHeightPx)
+        val constrainedCross = TransformState.clampCrossAxisOffset(
+            offsetPx = axis.cross(rescaled.offsetX, rescaled.offsetY),
+            contentLengthPx = computeCrossExtentPx(document, dpi),
+            viewportLengthPx = crossViewportPx,
+            pivotPx = axis.cross(pivotCenter.x, pivotCenter.y),
+            scale = rescaled.scale,
+            marginPx = TransformState.CROSS_AXIS_EDGE_MARGIN_FACTOR * crossViewportPx
+        )
 
-        // Y 축: 판정은 cumulative vs raw viewportHeightPx (scale 무관 — 멀티페이지 스크롤 무차단),
-        // 수렴 값은 단일 첫 페이지 (세로 중앙).
-        val verticalCenterOffsetY = (firstPageContentHeightPx - viewportHeightPx) / 2f
-        val constrainedOffsetY = if (cumulativeContentHeightPx < viewportHeightPx) {
-            verticalCenterOffsetY
-        } else {
-            val minOffsetY = pivotY * (1f - scale) / scale
-            val maxOffsetY = cumulativeContentHeightPx - (viewportHeightPx - pivotY * (1f - scale)) / scale
-            // degeneracy guard: band `viewportHeightPx ≤ cumulative < viewportHeightPx/scale`
-            // (scale<1) 에서 maxOffsetY < minOffsetY (coerceIn 인자 역순) → 세로 중앙으로 안전 수렴.
-            if (minOffsetY > maxOffsetY) {
-                verticalCenterOffsetY
-            } else {
-                rescaled.offsetY.coerceIn(minOffsetY, maxOffsetY)
-            }
-        }
+        val constrainedOffsetX = axis.xOf(main = constrainedMain, cross = constrainedCross)
+        val constrainedOffsetY = axis.yOf(main = constrainedMain, cross = constrainedCross)
 
         return if (
             constrainedOffsetX != rescaled.offsetX ||
@@ -322,67 +378,268 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
     }
 
     /**
-     * 첫 페이지 전체가 viewport 정중앙에 보이는 초기 배치 [TransformState] 산출 (얇은 위임).
+     * 문서 교차축 최대 길이가 바뀐 확대 상태에서 교차축 중심축을 고정한 채 clamp 를 재적용한다
+     * (얇은 위임, [ViewportCalculator.constrainTransformKeepingCenterAxis]). 상하는 문서 최대 폭 ·
+     * 가로 중심축, 좌우는 문서 최대 높이 · 세로 중심축이다.
      *
-     * contentWidthPx = [computeCumulativeContentWidthPx] (document, dpi),
-     * pageHeightPx = [computeFirstPageContentHeightPx] (document, dpi) 단일 첫 페이지 높이를
-     * 재사용 (DRY / SSoT) 하여 (1) [TransformState.computeFitScale] 로 첫 페이지 전체가
+     * 보정량은 [halfDifferencePx] (새 교차축 최대 길이, [previousCrossExtentPx]) — [forEachPageOrigin]
+     * 의 page 원점 교차축 성분 산출과 같은 식을 공유한다(DRY). [transformState] 의 교차축 offset 에
+     * 그 보정을 더한 뒤 [constrainTransform] 을 그대로 통과시킨다 — 문서가 끝단 여유까지 viewport
+     * 교차축 안에 들어 clamp 가 새 중앙값을 전면 대입하는 구간에서는 보정값이 그 대입에 흡수되어 무관해진다(옛
+     * offset 을 기준 삼지 않으므로).
+     *
+     * 측정 게이트는 [constrainTransform] 의 (width<=0 || height<=0) 계약과 동일하다 — 본
+     * 메서드가 그 계약을 상속한다.
+     *
+     * @see ViewportCalculator.constrainTransformKeepingCenterAxis
+     */
+    override fun constrainTransformKeepingCenterAxis(
+        document: Document,
+        transformState: TransformState,
+        previousCrossExtentPx: Float,
+        viewportSize: IntSize,
+        dpi: Float
+    ): TransformState {
+        if (viewportSize.width <= 0 || viewportSize.height <= 0) {
+            return transformState
+        }
+        val shift = halfDifferencePx(computeCrossExtentPx(document, dpi), previousCrossExtentPx)
+        val mainOffset = axis.main(transformState.offsetX, transformState.offsetY)
+        val crossOffset = axis.cross(transformState.offsetX, transformState.offsetY) + shift
+        val shifted = transformState.copy(
+            offsetX = axis.xOf(main = mainOffset, cross = crossOffset),
+            offsetY = axis.yOf(main = mainOffset, cross = crossOffset)
+        )
+        return constrainTransform(
+            document = document,
+            transformState = shifted,
+            viewportSize = viewportSize,
+            dpi = dpi
+        )
+    }
+
+    /**
+     * fit-whole 배율 초기 배치 [TransformState] 산출 — 목표점은 뷰포트 앵커 지점, 앵커가
+     * 없으면 첫 페이지 중앙 (얇은 위임, [ViewportCalculator.computeInitialTransform]).
+     *
+     * fit 상자 = [computeFitBoxPx] (document, dpi) — 첫 page 의 주축 길이 × 문서 교차축 최대 길이
+     * — 를 재사용 (DRY / SSoT) 하여 (1) [TransformState.computeFitScale] 로 그 상자 전체가
      * 가로·세로 모두 viewport 안에 들어오는 fit-whole scale 을 산출하고, (2) 그 scale 로
-     * [TransformState.centered] 양축 중앙 배치에 위임한 뒤 (3) [constrainTransform]
-     * 정합 (clamp) 을 적용하여 반환한다. pageHeightPx 는 fit scale 과 세로 중앙 offset
-     * 양쪽에서 동일 단일 페이지 높이를 공유한다 (SSoT).
+     * [TransformState.centered] 양축 중앙 배치(상자 중심 = 첫 page 중심)에 위임한 뒤, (3) [anchor]
+     * 가 있으면 그 배치의 offsetX·offsetY 만 [anchorContentPointPx] 가 해상한 앵커 지점을 pivot 에
+     * 두는 값으로 바꾸고(scale 불변), (4) [constrainTransform] 정합 (clamp) 을 적용하여 반환한다.
+     * fit 상자는 fit scale 과 중앙 offset 양쪽에서 같은 값을 공유한다 (SSoT).
      *
-     * [viewportSize][IntSize] 의 width <= 0 또는 height <= 0 또는 contentWidthPx <= 0 이면
+     * [viewportSize][IntSize] 의 width <= 0 또는 height <= 0 또는 fit 상자 폭 <= 0 이면
      * [TransformState.IDENTITY] 를 반환한다 (측정 전 / 퇴화 프레임 / 빈 문서 no-op). 측정 차원
      * 가드는 [constrainTransform] 의 (width <= 0 || height <= 0) 계약과 대칭이다 — 퇴화 측정
-     * 프레임에서 비-clamp transform 누출을 차단한다. 게이트 통과 후 pageHeightPx 는 항상 > 0
+     * 프레임에서 비-clamp transform 누출을 차단한다. 게이트 통과 후 fit 상자의 두 변은 항상 > 0
      * (pages 비어있지 않음) 이므로 [computeFitScale] 의 나눗셈은 안전하다.
      *
+     * **두 공간 규칙**: 본 메서드에 전달되는 [viewportSize] 의 세로 성분은 소프트 키보드
+     * (IME) inset 이 반영되기 이전의 측정 높이(basis)다 — 키보드 표출로 실제 가시 영역이
+     * 줄어도 이 기준 높이는 불변이므로 fit scale·중앙 배치가 표출 여부와 무관하게 고정된다.
+     * 나머지 모든 viewport 소비처(재-clamp / 컬링 / 현재 page 파생 / 추종 여백 분모 / pivot)는
+     * 축소된 유효 높이를 그대로 쓴다 — 두 공간이 이 인자 하나의 경계에서만 갈린다.
+     *
      * @param document 초기 배치 대상 [Document].
-     * @param viewportSize viewport pixel 크기 — width 또는 height <= 0 이면 [TransformState.IDENTITY] 반환.
-     * @param dpi 매체 dpi (contentWidthPx / pageHeightPx 환산 + clamp boundary 정합 source).
-     * @return fit-whole scale + 양축 중앙 적용 + clamp 통과한 [TransformState].
+     * @param viewportSize viewport pixel 크기 — IME inset 이전 측정 높이(basis, 위 두 공간
+     *   규칙 참고). width 또는 height <= 0 이면 [TransformState.IDENTITY] 반환.
+     * @param dpi 매체 dpi (fit 상자 환산 + clamp boundary 정합 source).
+     * @param anchor 목표점을 대신할 뷰포트 앵커. `null` 또는 미해상 시 첫 페이지 중앙.
+     * @return fit-whole scale + (양축 중앙 또는 앵커 지점) 적용 + clamp 통과한 [TransformState].
      *
      * @see TransformState.computeFitScale
      * @see TransformState.centered
      * @see constrainTransform
+     * @see anchorContentPointPx
      */
     override fun computeInitialTransform(
         document: Document,
         viewportSize: IntSize,
-        dpi: Float
+        dpi: Float,
+        anchor: ViewportAnchor?
     ): TransformState {
         if (viewportSize.width <= 0 || viewportSize.height <= 0) return TransformState.IDENTITY
-        val contentWidthPx = computeCumulativeContentWidthPx(document, dpi)
-        if (contentWidthPx <= 0f) return TransformState.IDENTITY
+        val (fitWidthPx, fitHeightPx) = computeFitBoxPx(document, dpi)
+        if (fitWidthPx <= 0f) return TransformState.IDENTITY
         val viewportWidthPx = viewportSize.width.toFloat()
         val viewportHeightPx = viewportSize.height.toFloat()
-        val pageHeightPx = computeFirstPageContentHeightPx(document, dpi)
         val fitScale = TransformState.computeFitScale(
             viewportWidthPx = viewportWidthPx,
             viewportHeightPx = viewportHeightPx,
-            contentWidthPx = contentWidthPx,
-            pageHeightPx = pageHeightPx
+            fitWidthPx = fitWidthPx,
+            fitHeightPx = fitHeightPx
         )
         val centered = TransformState.IDENTITY.centered(
             viewportWidthPx = viewportWidthPx,
             viewportHeightPx = viewportHeightPx,
-            contentWidthPx = contentWidthPx,
-            pageHeightPx = pageHeightPx,
+            fitWidthPx = fitWidthPx,
+            fitHeightPx = fitHeightPx,
             scale = fitScale
         )
-        return constrainTransform(document, centered, viewportSize, dpi)
+        val target = anchor
+            ?.let { anchorContentPointPx(document, it, dpi) }
+            ?.let { anchorContentPx -> placeContentPointAtCenter(centered, anchorContentPx, viewportSize) }
+            ?: centered
+        return constrainTransform(document, target, viewportSize, dpi)
     }
 
     /**
-     * 대상 page 를 viewport 세로 중앙에 배치하는 [TransformState] 산출 (얇은 위임).
+     * 방향을 바꾼 뒤의 배치 — [anchor] 지점을 이 산출점의 축 배치에서 화면 중앙에 두고 배율은
+     * [scale] 그대로 쓴다 (얇은 위임, [ViewportCalculator.computeAxisSwitchTransform]).
      *
-     * pageTop = [pageTopContentPx] ([targetPageId] 앞 누적 높이, [cumulativeTopPxBefore] SSoT
-     * 재사용 -- 신규 누적 loop 없음), pageHeightPx = [targetPageId] 의
-     * `pageSettings.pageSize.heightEmu` 를 [emuLongToPixel] 환산한 값이다. 두 값을
-     * [TransformState.pageVerticalCenterOffsetY] 에 전달해 offsetY 를 얻고, [currentTransform]
-     * 의 offsetX·scale 은 보존한 뒤 [constrainTransform] 으로 clamp 한다
-     * ([computeInitialTransform] 의 "도메인 산식 위임 + constrainTransform 정합" 과 동형).
+     * 앵커 해상([anchorContentPointPx])과 목표점 산식([placeContentPointAtCenter])은
+     * [computeInitialTransform] 의 앵커 갈래와 같은 함수다 — 다른 점은 배율이 fit-whole 이 아니라
+     * 전환 직전 배율이라는 것뿐이다. 결과는 [constrainTransform] 을 지난다.
+     *
+     * [viewportSize] 의 width 또는 height <= 0(측정 전), 또는 빈 [Document.pages] 이면
+     * [TransformState.IDENTITY].
+     *
+     * @see ViewportCalculator.computeAxisSwitchTransform
+     */
+    override fun computeAxisSwitchTransform(
+        document: Document,
+        anchor: ViewportAnchor,
+        scale: Float,
+        viewportSize: IntSize,
+        dpi: Float
+    ): TransformState {
+        if (viewportSize.width <= 0 || viewportSize.height <= 0) return TransformState.IDENTITY
+        val anchorContentPx = anchorContentPointPx(document, anchor, dpi) ?: return TransformState.IDENTITY
+        val base = TransformState(scale = scale.coerceIn(TransformState.MIN_SCALE, TransformState.MAX_SCALE))
+        return constrainTransform(document, placeContentPointAtCenter(base, anchorContentPx, viewportSize), viewportSize, dpi)
+    }
+
+    /**
+     * [base] 의 offset 을 content 점 [contentPointPx] 가 화면 중앙(pivot)에 오는 값으로 바꾼다(배율
+     * 불변). 두 축 모두 [TransformState.segmentCenterOffset]`(c, 0, 그 축 viewport 길이)` 다 — 목표점 =
+     * pivot 이라 배율 항이 소거되는 중앙 배치를 점 하나(길이 0 구간)에 적용한 것이다.
+     */
+    private fun placeContentPointAtCenter(base: TransformState, contentPointPx: PointPx, viewportSize: IntSize): TransformState {
+        return base.copy(
+            offsetX = TransformState.segmentCenterOffset(
+                segmentStartPx = contentPointPx.x,
+                segmentLengthPx = 0f,
+                viewportLengthPx = viewportSize.width.toFloat()
+            ),
+            offsetY = TransformState.segmentCenterOffset(
+                segmentStartPx = contentPointPx.y,
+                segmentLengthPx = 0f,
+                viewportLengthPx = viewportSize.height.toFloat()
+            )
+        )
+    }
+
+    /**
+     * [anchor] 가 가리키는 페이지 지점을 content pixel 좌표로 해상한다
+     * ([computeInitialTransform] 의 앵커 목표점 · [computeAxisSwitchTransform] 산출 전용).
+     *
+     * 페이지 해상 순서 — ① [anchor].[ViewportAnchor.pageId] 로 [document] 안에서 찾는다.
+     * ② 없으면 [anchor].[ViewportAnchor.pageIndex] 를 `[0, document.pages.lastIndex]` 로
+     * clamp 해 그 순번의 페이지를 쓴다. [document] 의 [Document.pages] 가 비어 있으면 null
+     * (해상 대상 자체가 없음).
+     *
+     * 해상된 페이지 위에서 [anchor].[ViewportAnchor.point] 를 그 페이지 사각형으로
+     * [clampTo] 한 뒤(페이지 밖 저장값 방어), **주축 성분만** 그 page 주축 길이에서 content 1 px
+     * ([ANCHOR_MAIN_AXIS_END_INSET_PX] 의 EMU 환산) 안쪽까지로 다시 자른다. 그 다음
+     * [pageLocalToContentPx] 로 content pixel 화한다 — [pageLocalEmuToScreenPx] 의 page-local →
+     * content 원점 가산 산식을 그대로 공유한다(DRY).
+     *
+     * 주축 끝 1 px 안쪽인 이유: 주축 끝 변의 점은 다음 page 원점과 같은 content 좌표가 되어, 그
+     * 점을 화면 중앙에 둔 배치에서 현재 페이지(중앙점을 포함하는 page — page 시작 ≤ 중앙 판정)와 이탈
+     * 캡처가 다음 page 를 고른다. 이탈 캡처가 교차축 회색 위의 중앙을 page 변으로 접은 점이 축을 바꾼
+     * 뒤 이 주축 끝 변이 되는 경로가 대표다. 1 EMU 가 아니라 1 px 인 이유는 float32 content 좌표
+     * 해상도다 — dpi 254 에서 1 EMU 는 0.000278 px 인데 content 4,096 px 이상에서 float32 간격이
+     * 0.000488 px 이상이라 원점 가산에서 반올림으로 사라진다. 1 px 는 content 약 100만 px 까지 남는다.
+     *
+     * @param document 해상 대상 [Document].
+     * @param anchor 해상할 [ViewportAnchor].
+     * @param dpi 매체 dpi.
+     * @return 해상된 content pixel [PointPx], 또는 null(빈 [Document.pages]).
+     *
+     * @see pageLocalToContentPx
+     * @see PointEMU.clampTo
+     */
+    private fun anchorContentPointPx(document: Document, anchor: ViewportAnchor, dpi: Float): PointPx? {
+        if (document.pages.isEmpty()) return null
+        val page = document.pages.firstOrNull { it.id == anchor.pageId }
+            ?: document.pages[anchor.pageIndex.coerceIn(0, document.pages.lastIndex)]
+        val pageSize = page.pageSettings.pageSize
+        val clampedPoint = anchor.point.clampTo(pageSize.toRectEMU())
+        val mainLengthEmu = axis.main(pageSize.widthEmu, pageSize.heightEmu)
+        val endInsetEmu = CoordinateSystem.pixelToEMU(ANCHOR_MAIN_AXIS_END_INSET_PX, dpi)
+        val main = axis.main(clampedPoint.x, clampedPoint.y).coerceAtMost((mainLengthEmu - endInsetEmu).coerceAtLeast(0L))
+        val cross = axis.cross(clampedPoint.x, clampedPoint.y)
+        val insetPoint = PointEMU(axis.xOf(main = main, cross = cross), axis.yOf(main = main, cross = cross))
+        return pageLocalToContentPx(document, page.id, insetPoint, dpi)
+    }
+
+    /**
+     * page-local EMU 좌표를 [pageId] 원점 가산으로 content pixel 화한다 —
+     * [pageLocalEmuToScreenPx] (pageId 키 overload) 의 1~2 단계(page-local EMU → page-local
+     * pixel → [pageOriginContentPx] 가산)를 추출한 단일 산출점이다. [anchorContentPointPx] 와
+     * [pageLocalEmuToScreenPx] 가 이 산출점을 공유해 같은 연산 순서(비트 동일)를 낸다(DRY).
+     *
+     * @param document 원점 조회 대상 [Document].
+     * @param pageId [point] 가 속한 page 의 [PageId].
+     * @param point page-local EMU 좌표.
+     * @param dpi 매체 dpi.
+     * @return content pixel [PointPx], 또는 null([pageId] 가 [Document.pages] 에 없음).
+     *
+     * @see pageOriginContentPx
+     */
+    private fun pageLocalToContentPx(document: Document, pageId: PageId, point: PointEMU, dpi: Float): PointPx? {
+        val localPixelX = CoordinateSystem.emuToPixel(point.x, dpi)
+        val localPixelY = CoordinateSystem.emuToPixel(point.y, dpi)
+        val origin = pageOriginContentPx(document, pageId, dpi) ?: return null
+        return PointPx(localPixelX + origin.x, localPixelY + origin.y)
+    }
+
+    /**
+     * viewport 중앙이 가리키는 문서 지점을 [ViewportAnchor] 로 캡처한다 (얇은 위임,
+     * [InputCoordinateResolver.captureViewportAnchor]).
+     *
+     * pivot = [ViewportPivot.center] ([viewportSize]) 을 pointer 좌표로도 transformOrigin
+     * provider 로도 그대로 [contentPixelToNearestPageLocalEMU] 에 넘긴다 — 화면 중앙 자체를
+     * 해상하는 호출이다. 최근접 해상이라 화면 중앙이 문서 주축 범위의 끝값(문서 끝까지 민 상태 —
+     * 반열린 소속 판정의 밖)이나 float 오차로 범위 밖에 놓여도 가까운 끝 page 로 귀속된다. null 은
+     * 빈 [Document.pages] 뿐이다. hit page 를 [document] 안 순번으로 찾아 [ViewportAnchor.pageIndex]
+     * 로 함께 담는다 (hit 은 [Document.pages] 에서 나오므로 순번은 항상 발견된다).
+     *
+     * [viewportSize] 의 width 또는 height <= 0(측정 전)이면 null.
+     */
+    override fun captureViewportAnchor(
+        document: Document,
+        transformState: TransformState,
+        viewportSize: IntSize,
+        dpi: Float
+    ): ViewportAnchor? {
+        if (viewportSize.width <= 0 || viewportSize.height <= 0) return null
+        val pivot = ViewportPivot.center(viewportSize)
+        val hit = contentPixelToNearestPageLocalEMU(
+            document = document,
+            contentX = pivot.x,
+            contentY = pivot.y,
+            dpi = dpi,
+            transformStateProvider = { transformState },
+            transformOriginScreenXProvider = { pivot.x },
+            transformOriginScreenYProvider = { pivot.y }
+        ) ?: return null
+        val pageIndex = document.pages.indexOfFirst { it.id == hit.pageId }
+        return ViewportAnchor(pageId = hit.pageId, pageIndex = pageIndex, point = hit.point)
+    }
+
+    /**
+     * 대상 page 를 viewport 의 **주축** 중앙에 배치하는 [TransformState] 산출 (얇은 위임).
+     *
+     * 주축 구간 = [pageOriginContentPx] 의 주축 성분([forEachPageOrigin] SSoT 재사용 — 신규 누적 loop
+     * 없음)부터 [targetPageId] 의 주축 길이만큼이다. 이 구간을 [TransformState.segmentCenterOffset] 에
+     * 넘겨 주축 offset 을 얻고, [currentTransform] 의 교차축 offset · scale 은 보존한 뒤
+     * [constrainTransform] 으로 clamp 한다([computeInitialTransform] 의 "도메인 산식 위임 +
+     * constrainTransform 정합" 과 동형). 교차축 보존은 교차축 위치 보존 계약(크기가 다른 page 로
+     * 점프해도 화면 교차축 위치는 바뀌지 않는다)의 귀결이다 — 상하는 가로 위치 보존이다. 주축
+     * clamp 는 화면 중앙이 문서 안에 있기만 하면 되므로 첫 · 끝 page 도 정확히 가운데에 놓인다.
      *
      * @see ViewportCalculator.computePageJumpTransform
      */
@@ -394,18 +651,62 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
         dpi: Float
     ): TransformState {
         if (viewportSize.width <= 0 || viewportSize.height <= 0) return currentTransform
-        val pageTop = pageTopContentPx(document, targetPageId, dpi) ?: return currentTransform
-        // firstOrNull + no-op — 미발견 처분을 pageTopContentPx 의 null 계약과 같은 형태로 맞춘다.
+        val origin = pageOriginContentPx(document, targetPageId, dpi) ?: return currentTransform
+        // firstOrNull + no-op — 미발견 처분을 pageOriginContentPx 의 null 계약과 같은 형태로 맞춘다.
         //   first{} 였다면 그 계약이 바뀌는 순간 no-op 이 NoSuchElementException 으로 전이된다.
         val targetPage = document.pages.firstOrNull { it.id == targetPageId } ?: return currentTransform
-        val pageHeightPx = emuLongToPixel(targetPage.pageSettings.pageSize.heightEmu, dpi)
-        val viewportHeightPx = viewportSize.height.toFloat()
+        val mainOffset = TransformState.segmentCenterOffset(
+            segmentStartPx = axis.main(origin.x, origin.y),
+            segmentLengthPx = axis.main(pageWidthPx(targetPage, dpi), pageHeightPx(targetPage, dpi)),
+            viewportLengthPx = axis.main(viewportSize.width.toFloat(), viewportSize.height.toFloat())
+        )
+        val crossOffset = axis.cross(currentTransform.offsetX, currentTransform.offsetY)
         val target = currentTransform.copy(
-            offsetY = TransformState.pageVerticalCenterOffsetY(
-                pageTopPx = pageTop,
-                pageHeightPx = pageHeightPx,
-                viewportHeightPx = viewportHeightPx
-            )
+            offsetX = axis.xOf(main = mainOffset, cross = crossOffset),
+            offsetY = axis.yOf(main = mainOffset, cross = crossOffset)
+        )
+        return constrainTransform(document, target, viewportSize, dpi)
+    }
+
+    /**
+     * page-local EMU 사각형을 여백 밴드([TransformState.FOLLOW_EDGE_INSET_FACTOR] 만큼 각 축 양 끝을
+     * 들여놓은 가시 영역) 안으로 축별 최소 이동으로 들여오는 [TransformState] 산출 (얇은 위임).
+     *
+     * 사각형 px = page 원점([pageOriginContentPx] 의 2D 값 — [forEachPageOrigin] SSoT 재사용) +
+     * [emuLongToPixel] (rectPageLocal 의 네 변, dpi) (page 치수 환산과 동일 dpi 권위). 이를
+     * [TransformState.bringRectIntoViewOffset] 에 viewport 크기 + [ViewportPivot.center] pivot 과 함께
+     * 넘겨 축별 정렬 offset 을 얻는다. 두 축 모두 이미 여백 밴드 안이면 [currentTransform] 그대로,
+     * 아니면 이탈한 축만 바꾸고 scale 은 보존한 뒤 [constrainTransform] 으로 clamp 한다
+     * ([computePageJumpTransform] 과 동형 합성). 커서 추종과 Undo/Redo 되돌림 노출이 이 산출 하나를
+     * 쓰며, 두 페이지 배열 축 모두 양축으로 움직인다.
+     *
+     * @see ViewportCalculator.computeBringIntoViewTransform
+     */
+    override fun computeBringIntoViewTransform(
+        document: Document,
+        pageId: PageId,
+        rectPageLocal: RectEMU,
+        currentTransform: TransformState,
+        viewportSize: IntSize,
+        dpi: Float
+    ): TransformState {
+        if (viewportSize.width <= 0 || viewportSize.height <= 0) return currentTransform
+        val origin = pageOriginContentPx(document, pageId, dpi) ?: return currentTransform
+        val pivot = ViewportPivot.center(viewportSize)
+        val (targetOffsetX, targetOffsetY) = currentTransform.bringRectIntoViewOffset(
+            rectLeftPx = origin.x + emuLongToPixel(rectPageLocal.left, dpi),
+            rectTopPx = origin.y + emuLongToPixel(rectPageLocal.top, dpi),
+            rectRightPx = origin.x + emuLongToPixel(rectPageLocal.right, dpi),
+            rectBottomPx = origin.y + emuLongToPixel(rectPageLocal.bottom, dpi),
+            viewportWidthPx = viewportSize.width.toFloat(),
+            viewportHeightPx = viewportSize.height.toFloat(),
+            transformOriginX = pivot.x,
+            transformOriginY = pivot.y
+        )
+        if (targetOffsetX == null && targetOffsetY == null) return currentTransform
+        val target = currentTransform.copy(
+            offsetX = targetOffsetX ?: currentTransform.offsetX,
+            offsetY = targetOffsetY ?: currentTransform.offsetY
         )
         return constrainTransform(document, target, viewportSize, dpi)
     }
@@ -421,10 +722,16 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
      * 변환 흐름:
      * 1. [transformStateProvider] invoke -> [TransformState.screenToContent] inverse 로
      *    screen space -> content space 환산.
-     * 2. 누적 page top 산출로 hit page 검색.
-     * 3. Page-local pixel 좌표 산출 (page top 평행 이동).
-     * 4. [CoordinateSystem.pixelToEMU] 로 page-local pixel -> EMU 환산.
-     * 5. Page width/height 안으로 clamp.
+     * 2. [forEachPageOrigin] 순회로 hit page 검색(주축 구간 소속 판정 — page 는 교차축에서 자기
+     *    원점부터 자기 교차축 길이만큼 존재하므로 culling·band 판정은 주축만으로 충분하다).
+     * 3. Page-local 주축 pixel 좌표 산출 (원점 주축 성분 평행 이동 — subtract-then-convert). 교차축은
+     *    EMU 화 이후 원점 교차축 성분을 감산한다 (convert-then-subtract — 아래 4).
+     * 4. [CoordinateSystem.pixelToEMU] 로 page-local pixel -> EMU 환산. 교차축은
+     *    `pixelToEMU(unzoomed 교차축) − pixelToEMU(origin 교차축)` ([contentPixelToOwnerPageLocalEMU] 와
+     *    같은 순서라 in-page 교차축 정확 동치). 상하는 주축 = Y(px 차 후 EMU 화) · 교차축 = X(EMU 화
+     *    후 차)다.
+     * 5. Page width/height 안으로 clamp ([PointEMU.clampTo] — 그리기 어댑터의 owner 사각형
+     *    clamp 와 공유하는 산출점).
      *
      * @param document 대상 [Document].
      * @param contentX pointer event X 좌표 (px, screen space).
@@ -468,34 +775,92 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
             transformOriginY
         )
 
-        var cumulativeTop = 0f
-        for (page in document.pages) {
-            val pageHeightPixel = emuLongToPixel(page.pageSettings.pageSize.heightEmu, dpi)
-            val pageBottom = cumulativeTop + pageHeightPixel
+        val unzoomedMain = axis.main(unzoomedX, unzoomedY)
+        val unzoomedCross = axis.cross(unzoomedX, unzoomedY)
 
-            if (unzoomedY >= cumulativeTop && unzoomedY < pageBottom) {
-                val localPixelX = unzoomedX
-                val localPixelY = unzoomedY - cumulativeTop
+        forEachPageOrigin(document, dpi) { page, originXPx, originYPx, widthPx, heightPx ->
+            val pageStart = axis.main(originXPx, originYPx)
+            val pageEnd = pageStart + axis.main(widthPx, heightPx)
 
-                val rawEmuX = CoordinateSystem.pixelToEMU(localPixelX, dpi)
-                val rawEmuY = CoordinateSystem.pixelToEMU(localPixelY, dpi)
+            if (unzoomedMain >= pageStart && unzoomedMain < pageEnd) {
+                val localMainPx = unzoomedMain - pageStart
 
-                val pageWidthEmu = page.pageSettings.pageSize.widthEmu
-                val pageHeightEmu = page.pageSettings.pageSize.heightEmu
+                val rawEmuMain = CoordinateSystem.pixelToEMU(localMainPx, dpi)
+                val rawEmuCross = CoordinateSystem.pixelToEMU(unzoomedCross, dpi) -
+                    CoordinateSystem.pixelToEMU(axis.cross(originXPx, originYPx), dpi)
 
-                val clampedX = rawEmuX.coerceIn(0L, pageWidthEmu)
-                val clampedY = rawEmuY.coerceIn(0L, pageHeightEmu)
+                val clamped = PointEMU(
+                    axis.xOf(main = rawEmuMain, cross = rawEmuCross),
+                    axis.yOf(main = rawEmuMain, cross = rawEmuCross)
+                ).clampTo(page.pageSettings.pageSize.toRectEMU())
 
                 return PageLocalHit(
                     pageId = page.id,
-                    point = PointEMU(clampedX, clampedY)
+                    point = clamped
                 )
             }
-
-            cumulativeTop = pageBottom
         }
 
         return null
+    }
+
+    /**
+     * Content-pixel 좌표를 **가장 가까운 page** 의 [PageLocalHit] 로 해상한다 — 주축 구간 안이면
+     * [contentPixelToPageLocalEMU] 와 같고, 문서 주축 범위 밖이면 주축 부호로 첫/끝 page 에 귀속한다
+     * ([InputCoordinateResolver.contentPixelToNearestPageLocalEMU]).
+     *
+     * 1. [contentPixelToPageLocalEMU] 가 hit 을 내면 그대로 반환한다(같은 산출 · 같은 clamp).
+     * 2. null 이면 같은 [TransformState.screenToContent] inverse 로 content 좌표를 구해, 주축 성분이
+     *    `0` 미만이면 첫 page, 그 밖(문서 주축 끝 이상)이면 마지막 page 를 고른다.
+     * 3. 그 page 기준 owner page-local 좌표([contentPixelToOwnerPageLocalEMU] — clamp 없음)를 그
+     *    page 사각형으로 [PointEMU.clampTo] 한다.
+     *
+     * 빈 [Document.pages] 만 null 이다.
+     *
+     * @see InputCoordinateResolver.contentPixelToNearestPageLocalEMU
+     */
+    override fun contentPixelToNearestPageLocalEMU(
+        document: Document,
+        contentX: Float,
+        contentY: Float,
+        dpi: Float,
+        transformStateProvider: () -> TransformState,
+        transformOriginScreenXProvider: () -> Float,
+        transformOriginScreenYProvider: () -> Float
+    ): PageLocalHit? {
+        contentPixelToPageLocalEMU(
+            document,
+            contentX,
+            contentY,
+            dpi,
+            transformStateProvider,
+            transformOriginScreenXProvider,
+            transformOriginScreenYProvider
+        )?.let { return it }
+        if (document.pages.isEmpty()) return null
+
+        val (unzoomedX, unzoomedY) = transformStateProvider().screenToContent(
+            contentX,
+            contentY,
+            transformOriginScreenXProvider(),
+            transformOriginScreenYProvider()
+        )
+        // 주축 구간 판정 null = 문서 주축 범위 밖 — 주축 부호로 끝 page 를 고른다.
+        val endPage = if (axis.main(unzoomedX, unzoomedY) < 0f) document.pages.first() else document.pages.last()
+        val local = contentPixelToOwnerPageLocalEMU(
+            document,
+            contentX,
+            contentY,
+            endPage.id,
+            dpi,
+            transformStateProvider,
+            transformOriginScreenXProvider,
+            transformOriginScreenYProvider
+        ) ?: return null
+        return PageLocalHit(
+            pageId = endPage.id,
+            point = local.clampTo(endPage.pageSettings.pageSize.toRectEMU())
+        )
     }
 
     /**
@@ -503,14 +868,9 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
      * 정의는 [InputCoordinateResolver] 계약 KDoc "좌표 공간 용어" 절, 정의역 계약은
      * [InputCoordinateResolver.pageLocalEmuToScreenPx] KDoc "clamp 미적용" 절 참조).
      *
-     * [contentPixelToPageLocalEMU] 의 단계별 정확한 역이다. 단계 대응:
-     * - `screenToContent` ↔ [TransformState.contentToScreen] (pivot-aware)
-     * - cumulativeTop 차감 ↔ 가산
-     * - `pixelToEMU` ↔ [CoordinateSystem.emuToPixel]
-     *
-     * forward 는 clamp 없는 순수 아핀이다 — 정의역이 owner page 경계 내부로 제한되지 않으므로
-     * page 밖 anchor(음수 / page 폭·높이 초과)도 절단 없이 변환한다. inverse 의 page bound clamp
-     * 와 비대칭이다. pivot 은 inverse 와 동일 provider 값을 공유한다 (round-trip 전제).
+     * anchor 소유 page 를 lookup(`document.findOwnerPageId`)한 뒤 pageId 키
+     * overload([InputCoordinateResolver.pageLocalEmuToScreenPx] 의 PageId 인자 버전)에
+     * 위임한다 — 신규 산식 없이 owner lookup 한 단계만 앞에 둔다.
      *
      * @see InputCoordinateResolver.pageLocalEmuToScreenPx
      */
@@ -523,24 +883,50 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
         transformOriginScreenXProvider: () -> Float,
         transformOriginScreenYProvider: () -> Float
     ): Offset? {
+        val ownerPageId = document.findOwnerPageId(elementId) ?: return null
+        return pageLocalEmuToScreenPx(
+            document,
+            ownerPageId,
+            anchor,
+            dpi,
+            transformStateProvider,
+            transformOriginScreenXProvider,
+            transformOriginScreenYProvider
+        )
+    }
+
+    /**
+     * Page-local EMU anchor -> viewport-local pixel [Offset] (forward, [pageId] 키 overload —
+     * [contentPixelToPageLocalEMU] 의 단계별 정확한 역이다). 단계 대응:
+     * - `screenToContent` ↔ [TransformState.contentToScreen] (pivot-aware)
+     * - 원점(X·Y) 차감 ↔ 가산 (X 는 px 도메인 가산 — `contentX = localPixelX + origin.x`, Y 와
+     *   같은 형태)
+     * - `pixelToEMU` ↔ [CoordinateSystem.emuToPixel]
+     *
+     * forward 는 clamp 없는 순수 아핀이다 — 정의역이 [pageId] page 경계 내부로 제한되지 않으므로
+     * page 밖 anchor(음수 / page 폭·높이 초과)도 절단 없이 변환한다. inverse 의 page bound clamp
+     * 와 비대칭이다. pivot 은 inverse 와 동일 provider 값을 공유한다 (round-trip 전제).
+     *
+     * @see InputCoordinateResolver.pageLocalEmuToScreenPx
+     */
+    override fun pageLocalEmuToScreenPx(
+        document: Document,
+        pageId: PageId,
+        anchor: PointEMU,
+        dpi: Float,
+        transformStateProvider: () -> TransformState,
+        transformOriginScreenXProvider: () -> Float,
+        transformOriginScreenYProvider: () -> Float
+    ): Offset? {
         if (document.pages.isEmpty()) return null
 
-        // 1. anchor 소유 page 식별 (신호에 pageId 부재 -> owner lookup 으로 보완).
-        val ownerPageId = document.findOwnerPageId(elementId) ?: return null
+        // 1~2. page-local EMU -> page-local content pixel -> pageId 원점(X·Y) 가산.
+        //    anchorContentPointPx 와 공유하는 단일 산출점 (DRY — 같은 연산 순서, 비트 동일).
+        val contentPoint = pageLocalToContentPx(document, pageId, anchor, dpi) ?: return null
+        val contentX = contentPoint.x
+        val contentY = contentPoint.y
 
-        // 2. page-local EMU -> page-local content pixel.
-        val localPixelX = CoordinateSystem.emuToPixel(anchor.x, dpi)
-        val localPixelY = CoordinateSystem.emuToPixel(anchor.y, dpi)
-
-        // 3. owner page 앞 누적 높이 가산 (X 축 offset 없음 — inverse :445 와 대칭).
-        //    누적 산식은 [cumulativeTopPxBefore] SSoT 에 위임한다 (산식 복제 0). owner 가
-        //    document.pages 에 없으면(방어적 — findOwnerPageId 결과라 통상 도달 불가) null.
-        val cumulativeTop = cumulativeTopPxBefore(document, ownerPageId, dpi) ?: return null
-
-        val contentX = localPixelX
-        val contentY = localPixelY + cumulativeTop
-
-        // 4. pivot-aware forward (inverse 와 동일 pivot 공유 -> round-trip 정합).
+        // 3. pivot-aware forward (inverse 와 동일 pivot 공유 -> round-trip 정합).
         val transformState = transformStateProvider()
         val transformOriginX = transformOriginScreenXProvider()
         val transformOriginY = transformOriginScreenYProvider()
@@ -560,15 +946,16 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
      * 변환한다 (inverse).
      *
      * [contentPixelToPageLocalEMU] 와 동일한 [TransformState.screenToContent] pivot 흡수를
-     * 재사용하되, per-page banding (cumulativeTop 감산) 과 page bound clamp 를 적용하지 않고
+     * 재사용하되, per-page banding (페이지 원점 감산) 과 page bound clamp 를 적용하지 않고
      * unzoomed content 좌표를 곧바로 [CoordinateSystem.pixelToEMU] 로 EMU 화한다:
      *
      * 1. [transformStateProvider] invoke -> [TransformState.screenToContent] inverse (pivot 흡수).
-     * 2. 문서 세로 누적 extent `[0, Σ page height px)` 밖이면 null (viewport-out 보존).
-     * 3. [CoordinateSystem.pixelToEMU] 로 unzoomed content pixel -> content-global EMU (X·Y 모두).
+     * 2. [CoordinateSystem.pixelToEMU] 로 unzoomed content pixel -> content-global EMU (X·Y 모두).
      *
      * page 경계에서 좌표공간이 전환되지 않는 단일 연속 좌표이므로 owner≠band element 이동의
-     * frame-delta / total-delta 를 원점·clamp 왜곡 없이 산출한다.
+     * frame-delta / total-delta 를 원점·clamp 왜곡 없이 산출한다. 문서 주축 범위 밖(상하는 첫 page 위 /
+     * 마지막 page 아래)도 같은 연속 좌표(음수 Y / 문서 높이 이상 Y)를 낸다 — 계약은
+     * [InputCoordinateResolver.contentPixelToContentGlobalEMU] "null 의미".
      *
      * @param document 대상 [Document]. 빈 pages 는 null.
      * @param contentX pointer event X 좌표 (px, screen space).
@@ -580,7 +967,7 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
      *   pixels (Px = viewportWidth / 2). [contentPixelToPageLocalEMU] 와 동일 pivot 공유.
      * @param transformOriginScreenYProvider graphicsLayer transformOrigin Y pivot in screen
      *   pixels (Py = viewportHeight / 2). [contentPixelToPageLocalEMU] 와 동일 pivot 공유.
-     * @return content-global unzoomed [PointEMU], 또는 null (빈 pages / 누적 세로 extent 밖).
+     * @return content-global unzoomed [PointEMU], 또는 null (빈 pages).
      *
      * @see contentPixelToPageLocalEMU
      * @see pageLocalToContentGlobalEMU
@@ -611,13 +998,8 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
             transformOriginY
         )
 
-        // viewport-out 보존: 누적 세로 extent [0, Σ page height px) 밖이면 null.
-        //   contentPixelToPageLocalEMU 의 per-page band 미소속 null 과 동일 의미 (마지막 page
-        //   아래 / 첫 page 위 drag 는 이동 정지). computeCumulativeContentHeightPx 단일 산출점 재사용.
-        val cumulativeContentHeightPx = computeCumulativeContentHeightPx(document, dpi)
-        if (unzoomedY < 0f || unzoomedY >= cumulativeContentHeightPx) return null
-
-        // per-page banding / clamp 미적용 — unzoomed content pixel 을 곧바로 EMU 화.
+        // per-page banding / clamp 미적용 — unzoomed content pixel 을 곧바로 EMU 화. 문서 주축 누적
+        //   extent 밖도 그대로 잇는다(문서 밖 판정은 contentPixelToPageLocalEMU 의 band null 이 맡는다).
         val globalX = CoordinateSystem.pixelToEMU(unzoomedX, dpi)
         val globalY = CoordinateSystem.pixelToEMU(unzoomedY, dpi)
 
@@ -627,11 +1009,11 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
     /**
      * Content-space pixel -> [ownerPageId] 기준 page-local unclamped EMU (inverse).
      *
-     * [contentPixelToContentGlobalEMU] (연속 content-global 공간) 에서 [ownerPageId] 의 세로 원점
-     * ([pageTopContentPx]) 을 EMU 로 감산하는 순수 합성이다 (신규 산식 없음). band-search·clamp
-     * 미적용이라 owner page 밖 (음수 / page 초과) 좌표도 절단 없이 산출한다.
-     * [pageLocalToContentGlobalEMU]([ownerPageId], ...) 의 역이며, [contentPixelToContentGlobalEMU]
-     * 와 대칭으로 세로 extent 밖 / [ownerPageId] 미발견 시 null.
+     * [contentPixelToContentGlobalEMU] (연속 content-global 공간) 에서 [ownerPageId] 의 원점
+     * ([pageOriginContentPx]) 을 EMU 로 감산하는 순수 합성이다 (신규 산식 없음, X·Y 모두
+     * convert-then-subtract). band-search·clamp 미적용이라 owner page 밖 (음수 / page 초과)
+     * 좌표도 절단 없이 산출한다. [pageLocalToContentGlobalEMU]([ownerPageId], ...) 의 역이며,
+     * 문서 주축 범위 밖(상하는 위 · 아래 밖)도 좌표를 낸다. null 은 빈 pages / [ownerPageId] 미발견뿐이다.
      *
      * @see InputCoordinateResolver.contentPixelToOwnerPageLocalEMU
      */
@@ -645,7 +1027,7 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
         transformOriginScreenXProvider: () -> Float,
         transformOriginScreenYProvider: () -> Float
     ): PointEMU? {
-        // 연속 content-global (clamp 없음). 세로 extent 밖이면 null — drag 좌표와 대칭.
+        // 연속 content-global (clamp 없음 · 문서 주축 범위 밖 포함). 빈 pages 면 null.
         val global = contentPixelToContentGlobalEMU(
             document,
             contentX,
@@ -656,28 +1038,33 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
             transformOriginScreenYProvider
         ) ?: return null
 
-        // owner page 세로 원점 (pageTop). ownerPageId 가 document.pages 에 없으면 null.
-        val pageTopPx = pageTopContentPx(document, ownerPageId, dpi) ?: return null
-        val pageTopEmu = CoordinateSystem.pixelToEMU(pageTopPx, dpi)
+        // owner page 원점. ownerPageId 가 document.pages 에 없으면 null.
+        val origin = pageOriginContentPx(document, ownerPageId, dpi) ?: return null
+        val originXEmu = CoordinateSystem.pixelToEMU(origin.x, dpi)
+        val originYEmu = CoordinateSystem.pixelToEMU(origin.y, dpi)
 
-        // X 는 전 page 동일 origin -> 그대로. Y 만 owner 세로 원점 감산 (band-search·clamp 우회).
-        return PointEMU(global.x, global.y - pageTopEmu)
+        // X·Y 모두 owner 원점 감산 (band-search·clamp 우회) — 두 성분 모두 convert-then-subtract
+        // 순서다(X 성분은 [contentPixelToPageLocalEMU] 와 같은 순서).
+        return PointEMU(global.x - originXEmu, global.y - originYEmu)
     }
 
     /**
      * Page-local EMU 좌표를 content-global unzoomed EMU [PointEMU] 로 변환한다 (forward).
      *
-     * [pageLocalEmuToScreenPx] 와 동일한 [cumulativeTopPxBefore] SSoT 로 [pageId] 앞선 page 들의
-     * height 를 pixel 로 누적 가산한 뒤, [contentPixelToContentGlobalEMU] inverse 의 EMU 화
-     * 지점 (screen 변환 직전) 까지만 되돌린다:
+     * [pageLocalEmuToScreenPx] 와 동일한 [pageOriginContentPx] SSoT 로 [pageId] 의 원점을 얻어,
+     * [contentPixelToContentGlobalEMU] inverse 의 EMU 화 지점 (screen 변환 직전) 까지만 되돌린다:
      *
-     * 1. [pageId] 앞 누적 높이 `cumulativeTop = Σ(선행 page heightEmu -> pixel)` ([cumulativeTopPxBefore]).
-     * 2. `contentY = emuToPixel(localPoint.y) + cumulativeTop` (X 축 offset 없음).
-     * 3. [CoordinateSystem.pixelToEMU] 로 content-global EMU 환산 (X 는 page-local 그대로).
+     * 1. [pageId] 의 원점 `origin = pageOriginContentPx(pageId)`.
+     * 2. 주축: `content = emuToPixel(local 주축) + origin 주축` 을 [CoordinateSystem.pixelToEMU] 로
+     *    content-global EMU 환산 — inverse 와 동일 px 누적 순서라 round-trip 정합한다.
+     * 3. 교차축: `global = local 교차축 + pixelToEMU(origin 교차축)` — EMU 도메인 가산 한 단계.
+     *    주축과 같은 px 왕복 형태를 쓰면 교차축 크기가 같은 문서(원점 교차축 성분이 0)에서도
+     *    `pixelToEMU(emuToPixel(x))` 절삭 왕복이 끼어 비트 동일 보존이 깨지므로 교차축은 이 형태를
+     *    쓰지 않는다. 상하는 주축 = Y(px 왕복) · 교차축 = X(EMU 가산)다.
      *
-     * inverse 와 동일 픽셀 누적 순서라 round-trip 정합한다. grab 시점 anchor seed 에만 쓰이며
-     * (매 프레임 아님), [pageId] 는 [localPoint] 의 소속 page 여야 한다 (grab point = band pageId,
-     * rotation center = owner pageId).
+     * grab 시점 anchor seed 에만 쓰이며 (매 프레임 아님), [pageId] 는 [localPoint] 의 소속 page
+     * 여야 한다 — pageId 와 point 는 같은 좌표계 쌍이어야 한다: 선택 element 재-grab(핸들·본체
+     * 공통)은 owner 쌍, first-select 는 band 쌍.
      *
      * 반환형은 non-nullable 계약이다. [pageId] 가 [Document.pages] 에 없으면 조용한 phantom 좌표
      * 대신 [IllegalArgumentException] 으로 fail-fast 한다 (precondition 위반 즉시 노출). sibling
@@ -693,7 +1080,7 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
      *
      * @see contentPixelToContentGlobalEMU
      * @see pageLocalEmuToScreenPx
-     * @see cumulativeTopPxBefore
+     * @see pageOriginContentPx
      * @see CoordinateSystem.emuToPixel
      */
     override fun pageLocalToContentGlobalEMU(
@@ -702,50 +1089,87 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
         localPoint: PointEMU,
         dpi: Float
     ): PointEMU {
-        // pageId 앞 누적 높이 (inverse screenToContent 단계의 cumulativeTop 과 동일 누적 순서, SSoT).
-        val cumulativeTop = requireNotNull(cumulativeTopPxBefore(document, pageId, dpi)) {
+        // pageId 원점 (inverse screenToContent 단계의 원점 감산과 동일 산출점, SSoT).
+        val origin = requireNotNull(pageOriginContentPx(document, pageId, dpi)) {
             "pageLocalToContentGlobalEMU: pageId $pageId not in document.pages"
         }
 
-        val localPixelY = CoordinateSystem.emuToPixel(localPoint.y, dpi)
-        val contentY = localPixelY + cumulativeTop
-        val globalY = CoordinateSystem.pixelToEMU(contentY, dpi)
+        val localMainPx = CoordinateSystem.emuToPixel(axis.main(localPoint.x, localPoint.y), dpi)
+        val contentMain = localMainPx + axis.main(origin.x, origin.y)
+        val globalMain = CoordinateSystem.pixelToEMU(contentMain, dpi)
 
-        // X 축 offset 0 — 모든 page 가 동일 X origin 을 공유하므로 page-local X == content-global X.
-        return PointEMU(localPoint.x, globalY)
-    }
-
-    override fun pageTopContentPx(document: Document, pageId: PageId, dpi: Float): Float? {
-        // page-local↔content 세로 원점 offset SSoT 위임 — 신규 누적 loop 도입 0 (DRY).
-        return cumulativeTopPxBefore(document, pageId, dpi)
+        // 교차축은 EMU 도메인 가산 — 교차축 크기 동일 문서에서 px 왕복 절삭 없이 비트 동일 보존.
+        val originCrossEmu = CoordinateSystem.pixelToEMU(axis.cross(origin.x, origin.y), dpi)
+        val globalCross = axis.cross(localPoint.x, localPoint.y) + originCrossEmu
+        return PointEMU(
+            axis.xOf(main = globalMain, cross = globalCross),
+            axis.yOf(main = globalMain, cross = globalCross)
+        )
     }
 
     /**
-     * [pageId] 앞선 page 들의 height 를 content pixel 로 누적한 값 (cumulativeTop-before-page).
+     * 두 page 원점의 차 `from − to` 를 EMU 로 산출한다
+     * ([InputCoordinateResolver.pageOriginDeltaEmu]).
      *
-     * page-local ↔ content 좌표 forward 변환의 세로 원점 offset 단일 산출점 (SSoT) —
-     * [pageLocalEmuToScreenPx] · [pageLocalToContentGlobalEMU] · [pageTopContentPx] 가 공유하여
-     * 누적 loop 를 복제하지 않는다 (DRY). [pageId] 가 [Document.pages] 에 없으면 null (미발견 신호 — 호출자가 계약에 맞게
-     * null 반환 또는 fail-fast 로 처리). per-page band membership 판정을 겸하는
-     * [contentPixelToPageLocalEMU] 의 band-search 는 별개 관심사라 통합 대상이 아니다.
+     * 환산 순서는 [pageLocalToContentGlobalEMU] 와 같은 역할 기준이다 — 교차축은 각 원점을 EMU 로
+     * 바꾼 뒤 차(EMU 공간 차), 주축은 px 차를 구한 뒤 EMU 로 바꾼다. 상하는
+     * `(pixelToEMU(from.x) − pixelToEMU(to.x), pixelToEMU(from.y − to.y))` 다.
+     *
+     * @param document 원점 조회 대상 [Document].
+     * @param fromPageId 차의 피감수 page.
+     * @param toPageId 차의 감수 page.
+     * @param dpi 매체 dpi.
+     * @return `origin(from) − origin(to)` (EMU), 또는 null(어느 한쪽 page 미발견).
      */
-    private fun cumulativeTopPxBefore(document: Document, pageId: PageId, dpi: Float): Float? {
-        var cumulativeTop = 0f
-        for (page in document.pages) {
-            if (page.id == pageId) return cumulativeTop
-            cumulativeTop += emuLongToPixel(page.pageSettings.pageSize.heightEmu, dpi)
+    override fun pageOriginDeltaEmu(document: Document, fromPageId: PageId, toPageId: PageId, dpi: Float): PointEMU? {
+        val from = pageOriginContentPx(document, fromPageId, dpi) ?: return null
+        val to = pageOriginContentPx(document, toPageId, dpi) ?: return null
+        val deltaCross = CoordinateSystem.pixelToEMU(axis.cross(from.x, from.y), dpi) -
+            CoordinateSystem.pixelToEMU(axis.cross(to.x, to.y), dpi)
+        val deltaMain = CoordinateSystem.pixelToEMU(axis.main(from.x, from.y) - axis.main(to.x, to.y), dpi)
+        return PointEMU(
+            axis.xOf(main = deltaMain, cross = deltaCross),
+            axis.yOf(main = deltaMain, cross = deltaCross)
+        )
+    }
+
+    /**
+     * [pageId] 의 page 원점(page-local `(0, 0)` 이 content 좌표에서 갖는 위치) 을 반환한다.
+     *
+     * [forEachPageOrigin] 의 유일한 누적 순회를 위임 노출한다 — 주축 성분은 [pageId] 앞선 page
+     * 들의 주축 길이 누적, 교차축 성분은 문서 교차축 최대 길이 중심축 정렬이다(상하: x 중심축 ·
+     * y 누적). [getPageViewports] · [pageLocalEmuToScreenPx] ·
+     * [pageLocalToContentGlobalEMU] · [contentPixelToOwnerPageLocalEMU] 가 이 값을 공유한다
+     * (DRY — 누적 loop 를 복제하지 않는다). [pageId] 가 [Document.pages] 에 없으면 null.
+     *
+     * `inline` [forEachPageOrigin] 위에서 id 일치 시 non-local `return` 한다 — 별도 결과 변수 없이
+     * 첫 일치에서 즉시 반환.
+     */
+    override fun pageOriginContentPx(document: Document, pageId: PageId, dpi: Float): PointPx? {
+        forEachPageOrigin(document, dpi) { page, originXPx, originYPx, _, _ ->
+            if (page.id == pageId) return PointPx(originXPx, originYPx)
         }
         return null
     }
 
     /**
-     * EMU [Long] -> content space pixel 변환 helper (page height/width 산출 전용).
+     * EMU [Long] -> content space pixel 변환 helper (page 치수 + page-local 밴드 EMU 환산 공용).
      *
-     * [CoordinateSystem.emuToPixel] 에 위임한다. 호출 site 가독성 (page dimension 변환 의도
-     * 명시) 을 위해 보존.
+     * [CoordinateSystem.emuToPixel] 에 위임한다. 호출 site 가독성 (dimension/band 변환 의도
+     * 명시) 을 위해 보존 — page height/width 산출([computeCumulativeContentHeightPx] 등)과
+     * [computeBringIntoViewTransform] 의 밴드 EMU 환산이 동일 dpi 권위로 이 helper 하나를
+     * 공유한다.
      */
     private fun emuLongToPixel(emuLong: Long, dpi: Float): Float {
         return CoordinateSystem.emuToPixel(emuLong, dpi)
+    }
+
+    private companion object {
+        /**
+         * 앵커 해상에서 주축 끝 변의 점을 그 page 안에 남기는 안쪽 여유 (content px) —
+         * [anchorContentPointPx] 가 이 값을 dpi 로 EMU 환산해 주축 성분 상한에서 뺀다.
+         */
+        const val ANCHOR_MAIN_AXIS_END_INSET_PX = 1f
     }
 }
 

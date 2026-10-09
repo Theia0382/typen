@@ -10,7 +10,7 @@ import org.junit.Test
 /**
  * [PermanentPage] init 블록 invariant 단위 테스트.
  *
- * spec v0.2 §5.1 / §5.2 의 단일 인스턴스 invariant 가 init 시점에 강제됨을 검증:
+ * spec §5.1 / §5.2 의 단일 인스턴스 invariant 가 init 시점에 강제됨을 검증:
  * - **I-D5** (`ephemeralPageIds` 안 [PageId] 중복 없음)
  * - **I-P3** (`overlays` 의 [ElementId] 유일)
  *

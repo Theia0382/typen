@@ -78,7 +78,8 @@ class TwoPhasePumpTest : BaseTest() {
      */
     private fun runWithPredicate(
         tokens: List<PumpToken>,
-        exitPredicate: (GestureState, PumpPhase) -> Boolean
+        exitPredicate: (GestureState, PumpPhase) -> Boolean,
+        context: GestureContext = ctx
     ): Pair<TwoPhasePumpResult, List<PumpPhase>> {
         val queue = ArrayDeque(tokens)
         val queriedPhases = mutableListOf<PumpPhase>()
@@ -89,7 +90,7 @@ class TwoPhasePumpTest : BaseTest() {
         val result = runBlocking {
             simulateTwoPhasePump(
                 engine = engine,
-                ctx = ctx,
+                ctx = context,
                 initial = initial,
                 awaitGestureEvent = {
                     val token = queue.removeFirstOrNull()
@@ -208,6 +209,44 @@ class TwoPhasePumpTest : BaseTest() {
 
         // 분기 1 RED 와 대칭 — 종결 상태 자체는 Idle 로 동일하고, 차이는 오직 deadline 생명주기(phase 궤적).
         // 결함 술어 하에서도 후속 Deadline 은 ZoomPan(비-SingleTouch) guard 로 long-press 미발화.
+        assertThat(result.finalState).isEqualTo(GestureState.Idle)
+    }
+
+    // ── 분기 3: SingleTouch(hit=Text) Deadline → SelectionDragging 인계 ─────────────
+
+    /**
+     * SingleTouch(hit=Text) 에서 wall-clock deadline 경과 → [GestureState.SelectionDragging] 진입
+     * (비-Idle) 후 PointerMove·PointerUp 으로 드래그가 이어지는 시나리오 — long-press 유지 드래그가
+     * 첫 펌프 deadline 해제 없이도(둘째 펌프 인계) 정상 진행됨을 실증한다.
+     *
+     * Fix: Timeout 즉시 [PumpPhase.SecondUnbounded] 인계, 이후 Move/Up 이 SelectionDragging 을
+     * 정상 종결(`SelectionDragEnd`)한다.
+     */
+    private val textLongPressDragTokens: List<PumpToken> = listOf(
+        // wall-clock deadline 경과 — SingleTouch(hit=Text) → SelectionDragging(End) + [TextLongPress]
+        PumpToken.Deadline,
+        // 잡은 채 드래그 이동
+        PumpToken.Event(GestureEvent.PointerMove(PointPx(1_000f, 1_000f), pressure = 0.5f)),
+        // 손을 뗌 → 드래그 종료
+        PumpToken.Event(GestureEvent.PointerUp(PointPx(1_000f, 1_000f)))
+    )
+
+    @Test
+    fun `text long-press deadline hands off to SecondUnbounded and drags to SelectionDragEnd (GREEN)`() {
+        val textCtx = ctx.copy(hitTarget = HitTarget.Text)
+        val (result, phases) = runWithPredicate(
+            textLongPressDragTokens,
+            ::shouldExitPump,
+            context = textCtx
+        )
+
+        // Timeout 이탈 즉시 둘째 펌프로 인계(deadline 해제) — SelectionDragging 은 SingleTouch 가 아니다.
+        assertThat(phases).contains(PumpPhase.SecondUnbounded)
+        assertThat(result.emittedActions).containsExactly(
+            listOf(GestureAction.TextLongPress(downPos)),
+            listOf(GestureAction.SelectionDragTo(PointPx(1_000f, 1_000f))),
+            listOf(GestureAction.SelectionDragEnd)
+        ).inOrder()
         assertThat(result.finalState).isEqualTo(GestureState.Idle)
     }
 }

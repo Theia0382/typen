@@ -26,7 +26,7 @@ import org.junit.Test
  * | D-S2 | 자식(EphemeralPage) 걸침 — `startCharInPara > 0` |
  * | D-S3 | 문단 경계 정렬 오버플로(regime 2) — 부모 entries 에 over-fit 문단 부재 |
  * | D-S4 | chain 중간 자식 — start·endChar 양측 절단 |
- * | D-S5 | 경계 케이스 5종 — orphan / page 미발견 / 빈 fit / `lines.isEmpty()` / segments 0 단일 빈 line |
+ * | D-S5 | 경계 케이스 5종 — orphan / page 미발견 / 퇴화 구성 강제 1줄 배치 / `lines.isEmpty()` / segments 0 단일 빈 line |
  * | D-S6 | spacing 가산 위치 (자식 fixture, `spaceBefore`/`spaceAfter` > 0) |
  * | D-S7 | 부모(PermanentPage) 걸침 + `spaceBefore` > 0 — 부모 fit regime 오라클 |
  * | D-S8 | 전제 불변식 — `totalHeight == lines.sumOf { it.lineHeight }` |
@@ -219,9 +219,13 @@ class LayoutEngineImplPageTextSliceTest {
         assertThat(engine.computePageTextSlice(doc, PageId.generate())).isNull()
     }
 
-    /** D-S5c — 빈 fit(`computeFitRange` → `(0, 0)`, contentArea.height < 첫 line 높이) → entries 빈 list. */
+    /**
+     * D-S5c — 퇴화 구성(contentArea.height(30,000) < 첫 line 높이(50,000)) → `computeFitRange`
+     * 가 첫 line 을 강제로 배치해 `(1, 0)` (paragraph 전체 fit) 을 산출하므로, entries 는
+     * 그 강제 line 1개를 담은 단일 entry (layout-engine Spec §3.4 "퇴화 구성 — 강제 1줄 배치").
+     */
     @Test
-    fun `D-S5c empty fit yields empty entries`() {
+    fun `D-S5c 퇴화 구성 — 강제 1줄 배치가 entries 1개(가시 line 1개)를 낳는다`() {
         val breaker = RegistryLineBreaker()
         val para = LayoutEngineV2Fixtures.paragraph(text = "Hello")
         breaker.register(para, segmentedLineLayout(para, listOf(50_000L)))
@@ -233,7 +237,11 @@ class LayoutEngineImplPageTextSliceTest {
         val slice = engine.computePageTextSlice(doc, page.id)
 
         assertThat(slice).isNotNull()
-        assertThat(slice!!.entries).isEmpty()
+        assertThat(slice!!.entries).hasSize(1)
+        val entry = slice.entries.single()
+        assertThat(entry.paraIndex).isEqualTo(0)
+        assertThat(entry.visibleLines).isEqualTo(0..0)
+        assertThat(entry.partialHeight).isEqualTo(50_000L)
     }
 
     /**

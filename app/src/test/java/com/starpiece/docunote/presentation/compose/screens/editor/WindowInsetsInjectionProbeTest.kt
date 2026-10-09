@@ -2,8 +2,13 @@ package com.starpiece.docunote.presentation.compose.screens.editor
 
 import android.content.Context
 import android.view.View
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.material3.Scaffold
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
@@ -44,7 +49,7 @@ import org.robolectric.annotation.Config
  * 원인 분리 축이다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33], qualifiers = "w1280dp-h1280dp-land-mdpi")
+@Config(qualifiers = "w1280dp-h1280dp-land-mdpi")
 class WindowInsetsInjectionProbeTest : BaseTest() {
 
     @get:Rule
@@ -56,6 +61,10 @@ class WindowInsetsInjectionProbeTest : BaseTest() {
             .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 40, 0, 0))
             .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(10, 0, 20, 30))
             .build()
+
+    /** 주입 ime 인셋 — bottom=300px, visible=true (키보드 표출 프레임 시뮬레이션). */
+    private fun buildInjectedImeInsets(): WindowInsetsCompat =
+        PageNavigationGuardHarness.imeInsets(bottomPx = 300)
 
     @Test
     fun `밀도 전제 — mdpi qualifiers 는 density 1_0 을 만든다`() {
@@ -100,5 +109,81 @@ class WindowInsetsInjectionProbeTest : BaseTest() {
         assertWithMessage(
             "주입 bottom(30px) 이 Scaffold paddingValues.calculateBottomPadding() 에 반영되지 않았다"
         ).that(latestPadding.calculateBottomPadding()).isEqualTo(30.dp)
+    }
+
+    /**
+     * `EditorScreenHost` 의 D10 결선은 `WindowInsets.ime` 를 직접 읽어 `union` 하므로, 그 상류인
+     * `WindowInsets.ime` 자체가 Robolectric 환경에서 주입에 반응하는지를 [Scaffold]
+     * `paddingValues` 를 거치지 않고 직접 격리해 잰다 — bare `Scaffold {}` 는 기본 insets 가
+     * systemBars 라 ime 주입에 위음성이므로 이 leg 에는 채택하지 않는다.
+     */
+    @Test
+    fun `주입된 ime 인셋이 WindowInsets_ime 에 직접 반영된다`() {
+        lateinit var capturedView: View
+        var observedImeBottomPx = -1
+
+        composeTestRule.setContent {
+            capturedView = LocalView.current
+            observedImeBottomPx = WindowInsets.ime.getBottom(LocalDensity.current)
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.runOnUiThread {
+            ViewCompat.dispatchApplyWindowInsets(capturedView, buildInjectedImeInsets())
+        }
+        composeTestRule.waitForIdle()
+
+        assertWithMessage(
+            "주입 ime bottom(300px) 이 WindowInsets.ime.getBottom() 에 반영되지 않았다 " +
+                "— ime 인셋 주입 경로가 이 하네스에서 성립하지 않는다"
+        ).that(observedImeBottomPx).isEqualTo(300)
+    }
+
+    /**
+     * 소프트 키보드 하강 시작 에지 관측(`InsetsListener.onApplyWindowInsets` 가 `prepared`/`runningAnimation`
+     * 분기 이전에 무조건 부르는 `WindowInsetsHolder.updateImeAnimationTarget`)이 이 하네스에서
+     * 실행 증거로 성립하는지를 격리해 잰다 — composition 에서 `imeAnimationTarget` 값을 직접
+     * 읽는 이 형상은 composition 에서 인셋 값을 읽지 않는 프로덕션 규율의 예외이며, 이 프로브에
+     * 한정된다.
+     *
+     * RED 면 이 자기진단이 하네스 한계를 뜻하므로, 하강 에지 본가드([ImeSessionKeyboardDismissGuardTest])는
+     * JVM 포기 대상으로 좁아지고 실기기 판정면 단독으로 넘어간다.
+     */
+    @OptIn(ExperimentalLayoutApi::class)
+    @Test
+    fun `주입된 ime 인셋이 WindowInsets_imeAnimationTarget 에 반영된다`() {
+        lateinit var capturedView: View
+        var observedTargetBottomPx = -1
+
+        composeTestRule.setContent {
+            capturedView = LocalView.current
+            observedTargetBottomPx = WindowInsets.imeAnimationTarget.getBottom(LocalDensity.current)
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.runOnUiThread {
+            ViewCompat.dispatchApplyWindowInsets(
+                capturedView,
+                PageNavigationGuardHarness.imeInsets(bottomPx = 300),
+            )
+        }
+        composeTestRule.waitForIdle()
+
+        assertWithMessage(
+            "주입 ime bottom(300px) 이 WindowInsets.imeAnimationTarget.getBottom() 에 반영되지 " +
+                "않았다 — 하네스 한계(하강 에지 본가드는 JVM 포기 대상으로 좁아진다)"
+        ).that(observedTargetBottomPx).isEqualTo(300)
+
+        composeTestRule.runOnUiThread {
+            ViewCompat.dispatchApplyWindowInsets(
+                capturedView,
+                PageNavigationGuardHarness.imeInsets(bottomPx = 0, plantImeAtZero = true),
+            )
+        }
+        composeTestRule.waitForIdle()
+
+        assertWithMessage(
+            "0 명시 재주입이 WindowInsets.imeAnimationTarget.getBottom() 을 0 으로 되돌리지 않았다"
+        ).that(observedTargetBottomPx).isEqualTo(0)
     }
 }

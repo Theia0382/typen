@@ -18,8 +18,8 @@ import com.starpiece.docunote.domain.layout.exception.PromotionFailureException
  *   재매핑되어야 유효합니다 ([EditorEngineImpl] 의 `remapCursorAfterPromotion` 이 수행).
  *
  * @see EditorCommand.AddOverlay
- * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor spec §5</a>
- * @see <a href="/Docs/Specs/layout-engine/docunote-layout-engine-spec">LayoutEngine spec §7.2</a>
+ * @see <a href="/Specs/editor/docunote-editor-spec">Editor spec §5</a>
+ * @see <a href="/Specs/layout-engine/docunote-layout-engine-spec">LayoutEngine spec §7.2</a>
  */
 sealed interface OverlayAddResult {
 

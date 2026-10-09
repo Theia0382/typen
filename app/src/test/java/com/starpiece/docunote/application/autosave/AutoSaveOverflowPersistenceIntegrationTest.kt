@@ -22,7 +22,10 @@ import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.docunote.domain.layout.fixtures.PromotionFixtures
+import com.starpiece.docunote.domain.library.fixtures.InMemoryPageFlowAxisStore
+import com.starpiece.docunote.domain.library.fixtures.InMemoryViewportAnchorStore
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGeneratorImpl
+import com.starpiece.docunote.domain.library.repository.NoOpRecoverySnapshotStore
 import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
 import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
@@ -72,7 +75,7 @@ import java.io.File
  *   형태가 달라 false-green 을 재생산한다).
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class AutoSaveOverflowPersistenceIntegrationTest : BaseTest() {
 
     private lateinit var fileManager: LocalFileManager
@@ -101,7 +104,6 @@ class AutoSaveOverflowPersistenceIntegrationTest : BaseTest() {
         }
         val baseDir = File(fileManager.getDefaultDirectory()).apply { mkdirs() }
         val indexStore = LibraryIndexStore(
-            context = context,
             fileManager = fileManager,
             json = json,
             manifestJson = json,
@@ -117,7 +119,6 @@ class AutoSaveOverflowPersistenceIntegrationTest : BaseTest() {
         libraryRepository = LocalLibraryRepository(
             fileManager = fileManager,
             documentRepository = documentRepository,
-            dnoteSerializer = dnoteSerializer,
             indexStore = indexStore,
             applicationScope = applicationScope,
             // 썸네일은 본 가드의 관측 대상이 아니다 — 렌더 없이 성공만 보고하는 대역.
@@ -133,6 +134,11 @@ class AutoSaveOverflowPersistenceIntegrationTest : BaseTest() {
             defaultFileNameGenerator = DefaultFileNameGeneratorImpl(),
             pdfExporter = mockk<PdfExporter>(relaxed = true),
             saveFailureStore = saveFailureStore,
+            // 본 가드의 관측 대상은 저장 경로의 디스크 왕복이다 — 복구 스냅샷 기록 경로는
+            // SidecarRecoverySnapshotStoreTest / AutoSaveControllerTest(T-AC1) 가 담당한다.
+            recoverySnapshotStore = NoOpRecoverySnapshotStore,
+            viewportAnchorStore = InMemoryViewportAnchorStore(),
+            pageFlowAxisStore = InMemoryPageFlowAxisStore(),
         )
     }
 
@@ -186,6 +192,9 @@ class AutoSaveOverflowPersistenceIntegrationTest : BaseTest() {
             currentDocument = { promotedDoc },
             libraryRepository = libraryRepository,
             saveFailureStore = saveFailureStore,
+            // 본 가드의 관측 대상은 저장 경로의 디스크 왕복이다 — 복구 스냅샷 기록 경로는
+            // SidecarRecoverySnapshotStoreTest / AutoSaveControllerTest(T-AC1) 가 담당한다.
+            recoverySnapshotStore = NoOpRecoverySnapshotStore,
             logger = NoOpLogger,
         )
 

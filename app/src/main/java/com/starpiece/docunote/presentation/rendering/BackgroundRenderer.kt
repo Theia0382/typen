@@ -7,7 +7,7 @@ import com.starpiece.docunote.domain.document.model.PageSettings
 /**
  * 페이지 배경 sub-renderer interface.
  *
- * # 책임 (Renderer spec v0.11 §11.3)
+ * # 책임 (Renderer spec §11.3)
  *
  * Page-First Domain Model 의 [PageSettings] 를 입력으로 받아 단일 페이지의 배경 (그림자,
  * 흰색 용지, 테두리 등) 을 page-local 좌표계 안에서 단일 책임으로 렌더링한다.
@@ -36,7 +36,7 @@ import com.starpiece.docunote.domain.document.model.PageSettings
  *
  * # 도메인 명명 — `BackgroundRenderer`
  *
- * 약식 식별자 사용 금지. Renderer spec v0.11 §11.3 의 도메인 명명 강제.
+ * 약식 식별자 사용 금지. Renderer spec §11.3 의 도메인 명명 강제.
  *
  * @see TextRenderer
  * @see StrokeRenderer
@@ -54,7 +54,7 @@ interface BackgroundRenderer {
      * 구성은 호출자 책임이다.
      *
      * @param canvas 렌더링 대상 [Canvas]. 호출자가 page-local 좌표계로 정렬해야 한다.
-     * @param pageSettings 페이지 설정 ([PageSettings]) — pageSize / margins / orientation 정보.
+     * @param pageSettings 페이지 설정 ([PageSettings]) — pageSize / margins 정보.
      * @param mediaContext 매체 (Editor / Thumbnail / PDF) 별 DPI / 색상 공간 / target context.
      */
     fun render(canvas: Canvas, pageSettings: PageSettings, mediaContext: RenderMediaContext)

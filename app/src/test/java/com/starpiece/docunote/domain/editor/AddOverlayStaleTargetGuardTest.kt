@@ -34,9 +34,11 @@ import org.junit.Test
  * - **leg D**: PermanentPage 전무 문서(EphemeralPage 1장) → NoOp + document 무변동 + warning 0 회.
  * - **leg D2**: `pages` 자체가 빈 문서 → 동일 NoOp 계약 (삭제된 presentation
  *   `resolveTargetPageIdForOverlay` 의 "empty document resolves to null" 계약 승계).
+ * - **leg E**: 대조 — 유효한 PermanentPage pageId → 재해석 없이 그대로 그 페이지에 귀속(사다리
+ *   미경유 — warning 0 회). 커서가 다른 페이지에 있어도 명령 인자가 권위다.
  *
  * @see EditorEngineImpl.executeAddOverlay
- * @see <a href="/Docs/Decisions/ADR-0031-커서식별자계약과소비시점재해석">ADR-0031</a>
+ * @see <a href="/Decisions/ADR-0031-커서식별자계약과소비시점재해석">ADR-0031</a>
  */
 class AddOverlayStaleTargetGuardTest {
 
@@ -223,6 +225,34 @@ class AddOverlayStaleTargetGuardTest {
         assertSame("document must be the same instance (no mutation)", document, result.document)
         assertSame(cursor, result.cursor)
         assertSame(selection, result.selection)
+        assertEquals(0, logger.warnings.size)
+    }
+
+    @Test
+    fun `leg E - valid PermanentPage targetPageId is accepted as-is even when the cursor is on another page`() {
+        val builder = EditorEngineFixtures.twoPermanentPagesDocument("Page1Text", "Page2Text")
+        val page1Id = builder.permanentPageIds[0]
+        val page2Id = builder.permanentPageIds[1]
+        val cursor = Cursor(paragraphId = builder.paragraphIds[1], charOffset = 0)
+        val selection = Selection.collapsed(cursor)
+        val newOverlay = EditorEngineFixtures.newImageOverlay()
+        val logger = RecordingLogger()
+        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = logger)
+
+        val result = engine.execute(
+            document = builder.document,
+            cursor = cursor,
+            selection = selection,
+            command = EditorCommand.AddOverlay(
+                target = EditorCommand.AddOverlay.Target.Page(page1Id),
+                element = newOverlay
+            )
+        )
+
+        val page1After = result.document.pages.first { it.id == page1Id } as PermanentPage
+        assertTrue("element must be added to the commanded page1", page1After.overlays.contains(newOverlay))
+        val page2After = result.document.pages.first { it.id == page2Id } as PermanentPage
+        assertTrue("cursor-owned page2 must be untouched", page2After.overlays.isEmpty())
         assertEquals(0, logger.warnings.size)
     }
 }

@@ -18,6 +18,7 @@ import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.layout.model.PointPx
 import io.mockk.mockk
 import io.mockk.verify
 import io.mockk.verifyOrder
@@ -38,7 +39,6 @@ import org.robolectric.annotation.Config
  * | **RPI-1** | `renderPage` 위임 | [PageRenderer.render] 1 회 호출 + 인자 정합 |
  * | **RPI-2** | `renderDocument` 페이지 순회 | [PageRenderer.render] N 회 호출 + onPageBegin / onPageEnd 순서 |
  * | **RPI-3** | `renderViewport` 가시 페이지만 | [PageRenderer.render] 가시 페이지 수만큼 호출 |
- * | **RPI-4** | `invalidateAllCaches` no-op | exception 0 + 동작 확인 |
  * | **RPI-5** | `renderDocument` 빈 Document | [PageRenderer.render] 0 회 호출 |
  *
  * # 격리 / 검증 전략
@@ -51,7 +51,7 @@ import org.robolectric.annotation.Config
  * @see PageRenderer
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class RenderingPipelineImplTest : BaseTest() {
 
     private lateinit var pageRenderer: PageRenderer
@@ -137,7 +137,7 @@ class RenderingPipelineImplTest : BaseTest() {
         val mediaContext = makeMediaContext()
         val canvas = mockk<Canvas>(relaxed = true)
         val viewportPages = listOf(
-            PageViewport(page = document.pages[1], pageTopContentPx = 0f)
+            PageViewport(page = document.pages[1], pageOriginContentPx = PointPx(0f, 0f))
         )
 
         pipeline.renderViewport(canvas, document, viewportPages, mediaContext)
@@ -164,8 +164,8 @@ class RenderingPipelineImplTest : BaseTest() {
         val mediaContext = makeMediaContext()
         val canvas = mockk<Canvas>(relaxed = true)
         val viewportPages = listOf(
-            PageViewport(page = document.pages[1], pageTopContentPx = 0f),
-            PageViewport(page = document.pages[0], pageTopContentPx = 1872f)
+            PageViewport(page = document.pages[1], pageOriginContentPx = PointPx(0f, 0f)),
+            PageViewport(page = document.pages[0], pageOriginContentPx = PointPx(0f, 1872f))
         )  // 역순 가시
 
         pipeline.renderViewport(canvas, document, viewportPages, mediaContext)
@@ -174,18 +174,6 @@ class RenderingPipelineImplTest : BaseTest() {
             pageRenderer.render(canvas, document, document.pages[1], mediaContext)
             pageRenderer.render(canvas, document, document.pages[0], mediaContext)
         }
-    }
-
-    /**
-     * RPI-4: `invalidateAllCaches` 는 no-op 이며 exception 을 발생시키지
-     * 않는다. PageRenderer 호출도 발생하지 않음.
-     */
-    @Test
-    fun rpi4_invalidateAllCaches_noOp_doesNotThrow() {
-        // exception 없음만 검증 (no-op)
-        pipeline.invalidateAllCaches()
-
-        verify(exactly = 0) { pageRenderer.render(any(), any(), any(), any()) }
     }
 
     /**
@@ -235,14 +223,12 @@ class RenderingPipelineImplTest : BaseTest() {
 
     /**
      * RPI-7: `renderViewport` 는 각 [PageViewport] 별로
-     * `canvas.save() / canvas.translate(0f, pageTopContentPx) / pageRenderer.render(...) /
+     * `canvas.save() / canvas.translate(o.x, o.y) / pageRenderer.render(...) /
      * canvas.restore()` 의 순서를 결정론적으로 호출한다.
      *
-     * 
-     *
-     * R2 회귀 복구 검증 — multi-page vertical advance 의 SSoT 위임. page A 의 translate 가
-     * page B 에 누적되지 않도록 save / restore 격리 + 각 page 의 pageTopContentPx 가 그대로
-     * canvas.translate 인자로 전달됨을 봉인한다.
+     * 회귀 복구 검증 — multi-page 격자 병진의 SSoT 위임. page A 의 translate 가
+     * page B 에 누적되지 않도록 save / restore 격리 + 각 page 의 pageOriginContentPx 가 그대로
+     * canvas.translate 인자(x·y 모두)로 전달됨을 봉인한다.
      */
     @Test
     fun rpi7_renderViewport_invokesCanvasSaveTranslateRestore_perPage() {
@@ -252,11 +238,11 @@ class RenderingPipelineImplTest : BaseTest() {
         val viewportPages = listOf(
             PageViewport(
                 page = document.pages[0],
-                pageTopContentPx = 0f
+                pageOriginContentPx = PointPx(0f, 0f)
             ),
             PageViewport(
                 page = document.pages[1],
-                pageTopContentPx = 1872f
+                pageOriginContentPx = PointPx(0f, 1872f)
             )
         )
 
@@ -281,6 +267,24 @@ class RenderingPipelineImplTest : BaseTest() {
     }
 
     /**
+     * RPI-7b: `renderViewport` 는 `canvas.translate` 에 [PageViewport.pageOriginContentPx] 의
+     * x·y 를 각각 넘긴다(축 뒤바뀜 판별 — x·y 에 서로 다른 값을 넣어 인자 순서 정합을 봉인).
+     */
+    @Test
+    fun rpi7b_renderViewport_translatesByOriginXAndY() {
+        val document = buildTwoPagePermanentDocument()
+        val mediaContext = makeMediaContext()
+        val canvas = mockk<Canvas>(relaxed = true)
+        val viewportPages = listOf(
+            PageViewport(page = document.pages[0], pageOriginContentPx = PointPx(37f, 500f))
+        )
+
+        pipeline.renderViewport(canvas, document, viewportPages, mediaContext)
+
+        verify(exactly = 1) { canvas.translate(37f, 500f) }
+    }
+
+    /**
      * RPI-8: `renderViewport` 는 전달받은 `skipElementIds` 를 각 [PageViewport] 의
      * [PageRenderer.render] 위임에 그대로 전파한다 (Screen 매체 ephemeral-body skip 인프라).
      */
@@ -293,7 +297,7 @@ class RenderingPipelineImplTest : BaseTest() {
             com.starpiece.docunote.domain.document.model.ElementId("ephemeral-1")
         )
         val viewportPages = listOf(
-            PageViewport(page = document.pages[0], pageTopContentPx = 0f)
+            PageViewport(page = document.pages[0], pageOriginContentPx = PointPx(0f, 0f))
         )
 
         pipeline.renderViewport(canvas, document, viewportPages, mediaContext, skipIds)

@@ -286,6 +286,25 @@ data class RectEMU(
         )
     }
 
+    /**
+     * 두 영역을 모두 포함하는 최소 bounding rect 계산
+     *
+     * 두 영역이 교차하지 않아도 항상 유효한 결과를 반환한다(빈 영역 폴백 없음) — [intersect] 와
+     * 달리 합집합은 두 rect 의 최소/최대 좌표를 그대로 묶으면 항상 두 영역을 포함하는 사각형이
+     * 성립하기 때문이다.
+     *
+     * @param other 다른 영역
+     * @return 두 영역을 모두 포함하는 최소 bounding rect
+     */
+    fun union(other: RectEMU): RectEMU {
+        return RectEMU(
+            left = minOf(left, other.left),
+            top = minOf(top, other.top),
+            right = maxOf(right, other.right),
+            bottom = maxOf(bottom, other.bottom)
+        )
+    }
+
     companion object {
         /**
          * EMU 좌표 비교 시 사용하는 허용 오차 (1 EMU = 1/914400 inch, 시각적 영향 0).

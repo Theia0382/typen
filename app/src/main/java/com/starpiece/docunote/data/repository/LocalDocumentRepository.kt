@@ -12,6 +12,7 @@ import com.starpiece.docunote.domain.exception.InsufficientStorageException
 import com.starpiece.docunote.domain.exception.InvalidDocumentException
 import com.starpiece.docunote.domain.exception.IOException
 import com.starpiece.docunote.domain.exception.SerializationException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -21,29 +22,21 @@ import kotlinx.coroutines.withContext
  * Android 로컬 파일 시스템을 사용한 문서 저장소 구현입니다.
  * FileManager의 Stream API를 직접 사용하여 ByteArray 중간 적재 없이 atomic write/read를 수행합니다.
  *
- * # MVP 기능
- * - JSON 기반 단순 구현
- * - 메모리 내 단일 문서 관리
- * - 기본 CRUD 연산
+ * # 책임
+ * - `.dnote` 컨테이너(ZIP) 대상 CRUD 연산 (createDocument / loadDocument / saveDocument /
+ *   deleteDocument)
+ * - 상태를 보유하지 않는다 — 호출마다 독립된 파일 I/O 만 수행한다. 여러 문서 목록 관리는
+ *   [com.starpiece.docunote.domain.library.repository.LibraryRepository] 가 이 위에서 제공한다
  *
  * # Stream API 직접 사용 + Atomic Write
  *
- * - 에서 도입한 ByteArrayInputStream/OutputStream 임시 어댑터 4곳을 모두 제거
  * - FileManager.writeAtomic / readStream 콜백 API 직접 호출
  * - 효과:
  * - Atomic write 자동 적용 (사용자 데이터 보호)
- * - ByteArray 중간 단계 제거 → 메모리 효과 회복 (큰 .dnote 파일 안전)
- *
- * # 추가
- * - .docx 형식 지원
- * - 문서 캐싱 (메모리 최적화)
- * - 자동 저장 (Auto-save)
- * - 문서 목록 관리
- *
- * # 추가
- * - 여러 문서 동시 관리
- * - 버전 히스토리
- * - 클라우드 동기화
+ * - 본 계층은 ByteArray 중간 버퍼를 두지 않는다 — 다만 그 안에서 호출되는
+ *   [com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer] 는 ZIP entry 마다
+ *   바이트를 메모리에 전량 읽으므로, 이 계층의 제거만으로 큰 `.dnote` 파일이 메모리에
+ *   안전한 것은 아니다
  *
  * @param fileManager 파일 시스템 관리자 (Stream API)
  * @param serializer 문서 직렬화기
@@ -61,7 +54,7 @@ class LocalDocumentRepository(
  *
  * 생성된 구조:
  * - Document (id: auto-generated)
- * └── Section (id: auto-generated, pageSettings: A4 기본값)
+ * └── Page (id: auto-generated, pageSettings: A4 기본값)
  * └── Paragraph (id: auto-generated, format: 기본값)
  * └── Run (id: auto-generated, text: "", format: 기본값)
  *
@@ -131,6 +124,8 @@ class LocalDocumentRepository(
  throw e
  } catch (e: IOException) {
  throw e
+ } catch (e: CancellationException) {
+ throw e
  } catch (e: Exception) {
  throw DeserializationException("Failed to deserialize document: $path", e)
  }
@@ -148,6 +143,8 @@ class LocalDocumentRepository(
  // 4. 반환
  document
 
+ } catch (e: CancellationException) {
+ throw e
  } catch (e: Exception) {
  // 예외 타입별 처리
  when (e) {
@@ -181,9 +178,9 @@ class LocalDocumentRepository(
  * @param document 저장할 Document 객체
  * @param path 저장 경로 (절대 경로)
  * @throws InvalidDocumentException 문서 검증 실패 (관계 invariant 위반)
- * @throws SerializationException 직렬화 실패
- * @throws InsufficientStorageException 저장 공간 부족
- * @throws IOException 파일 쓰기 실패
+ * @throws SerializationException 직렬화기 자신의 직렬화 실패, 그리고 그 밖의 런타임 예외
+ * @throws InsufficientStorageException 쓰기 · 동기화가 공간 부족으로 실패 (원자 쓰기가 판별 — ADR-0190)
+ * @throws IOException 그 밖의 파일 쓰기 · 동기화 · 이동 실패
  */
  override suspend fun saveDocument(document: Document, path: String) {
  return withContext(Dispatchers.IO) {
@@ -211,10 +208,18 @@ class LocalDocumentRepository(
  throw e
  } catch (e: IOException) {
  throw e
+ } catch (e: java.io.IOException) {
+ // 원자 쓰기 포트는 쓰기 · 동기화 실패를 도메인 예외로 분류해 내보낸다(ADR-0190) —
+ // 이 갈래는 그 계약 밖의 포트 구현에 대한 방어다. 입출력 실패는 직렬화 오류가 아니다.
+ throw IOException("Failed to write document: $path", e)
+ } catch (e: CancellationException) {
+ throw e
  } catch (e: Exception) {
  throw SerializationException("Failed to serialize document: ${document.id}", e)
  }
 
+ } catch (e: CancellationException) {
+ throw e
  } catch (e: Exception) {
  // 예외 타입별 처리
  when (e) {
@@ -251,6 +256,8 @@ class LocalDocumentRepository(
  // 파일 삭제
  fileManager.deleteFile(path)
 
+ } catch (e: CancellationException) {
+ throw e
  } catch (e: Exception) {
  // 예외 타입별 처리
  when (e) {
@@ -260,17 +267,5 @@ class LocalDocumentRepository(
  }
  }
  }
- }
-
- /**
- * 문서 존재 여부 확인 (추가 유틸리티).
- *
- * 지정된 경로에 문서 파일이 존재하는지 확인합니다.
- *
- * @param path 확인할 파일 경로
- * @return 파일이 존재하면 true
- */
- suspend fun documentExists(path: String): Boolean {
- return fileManager.fileExists(path)
  }
 }

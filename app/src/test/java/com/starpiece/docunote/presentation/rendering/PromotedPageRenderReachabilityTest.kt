@@ -49,7 +49,7 @@ import org.robolectric.annotation.Config
  * 봉인하므로 중복이다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class PromotedPageRenderReachabilityTest : BaseTest() {
 
     private lateinit var layoutEngine: LayoutEngine

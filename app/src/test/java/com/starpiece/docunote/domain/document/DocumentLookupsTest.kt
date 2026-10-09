@@ -34,6 +34,8 @@ import org.junit.Test
  * - [findParagraph] : happy / not-found
  * - [findOwningPermanentPage] : happy (index 정확성) / not-found
  * - [findOwnerPageId] : overlay 소유 page / 다중 page 중 정확한 owner / not-found / EphemeralPage 무매칭
+ * - [findNextNonEmptyFlowPermanentPage] / [findPreviousNonEmptyFlowPermanentPage] : 연속된 빈 flow
+ *   PermanentPage 2 장 건너뛰기 (양방향)
  *
  * 픽스처 전략: 도메인 인스턴스 직접 생성 (별도 fixture 빌더 도입 없음 — lookup extension
  * 의 단순 동작 검증 영역). overlay 검증은 [ShapeElement] 를 사용한다 (도메인 [PageElement]
@@ -118,6 +120,36 @@ class DocumentLookupsTest {
         val result = document.findPage(PageId("page-not-in-document"))
 
         assertThat(result).isNull()
+    }
+
+    // === pageNumberOf ===
+
+    @Test
+    fun `pageNumberOf - 첫 페이지는 1`() {
+        assertThat(document.pageNumberOf(firstPermanentPage.id)).isEqualTo(1)
+    }
+
+    @Test
+    fun `pageNumberOf - 중간 EphemeralPage 는 평탄 순서로 2`() {
+        assertThat(document.pageNumberOf(ephemeralPageId)).isEqualTo(2)
+    }
+
+    @Test
+    fun `pageNumberOf - 마지막 페이지는 pages 크기`() {
+        assertThat(document.pageNumberOf(secondPermanentPage.id)).isEqualTo(3)
+    }
+
+    @Test
+    fun `pageNumberOf - Document 안에 없는 PageId 면 null 반환`() {
+        assertThat(document.pageNumberOf(PageId("page-not-in-document"))).isNull()
+    }
+
+    @Test
+    fun `pageNumberOf - internal List 수신자 helper 와 공개 확장이 같은 값을 산출`() {
+        // 같은 Gradle 모듈(app) 테스트 소스셋이라 internal helper 에 직접 접근 가능 — 산식이
+        // 실제로 한 곳(List<Page>.pageNumberOf)에 있음을 등가로 확인(replica 아님).
+        assertThat(document.pages.pageNumberOf(ephemeralPageId))
+            .isEqualTo(document.pageNumberOf(ephemeralPageId))
     }
 
     // === findParentPermanentPage ===
@@ -219,6 +251,104 @@ class DocumentLookupsTest {
         val result = document.findOwningPermanentPage(ParagraphId("paragraph-not-in-document"))
 
         assertThat(result).isNull()
+    }
+
+    // === findNextPermanentPage / findPreviousPermanentPage ===
+
+    @Test
+    fun `findNextPermanentPage - EphemeralPage 개재 시에도 인접 PermanentPage 반환`() {
+        val result = document.findNextPermanentPage(firstPermanentPage.id)
+
+        assertThat(result).isSameInstanceAs(secondPermanentPage)
+    }
+
+    @Test
+    fun `findNextPermanentPage - 마지막 PermanentPage 면 null 반환`() {
+        val result = document.findNextPermanentPage(secondPermanentPage.id)
+
+        assertThat(result).isNull()
+    }
+
+    @Test
+    fun `findNextPermanentPage - Document 안에 없는 PageId 면 null 반환`() {
+        val result = document.findNextPermanentPage(PageId("page-not-in-document"))
+
+        assertThat(result).isNull()
+    }
+
+    @Test
+    fun `findPreviousPermanentPage - EphemeralPage 개재 시에도 인접 PermanentPage 반환`() {
+        val result = document.findPreviousPermanentPage(secondPermanentPage.id)
+
+        assertThat(result).isSameInstanceAs(firstPermanentPage)
+    }
+
+    @Test
+    fun `findPreviousPermanentPage - 첫 PermanentPage 면 null 반환`() {
+        val result = document.findPreviousPermanentPage(firstPermanentPage.id)
+
+        assertThat(result).isNull()
+    }
+
+    @Test
+    fun `findPreviousPermanentPage - Document 안에 없는 PageId 면 null 반환`() {
+        val result = document.findPreviousPermanentPage(PageId("page-not-in-document"))
+
+        assertThat(result).isNull()
+    }
+
+    // === findNextNonEmptyFlowPermanentPage / findPreviousNonEmptyFlowPermanentPage ===
+
+    private val nonEmptyPageBeforeGap = PermanentPage(
+        id = PageId("page-permanent-before-gap"),
+        pageSettings = PageSettings.DEFAULT,
+        overlays = emptyList(),
+        flow = TextFlow(paragraphs = listOf(paragraphAlpha)),
+        ephemeralPageIds = emptyList()
+    )
+
+    private val emptyFlowPageOne = PermanentPage(
+        id = PageId("page-permanent-empty-1"),
+        pageSettings = PageSettings.DEFAULT,
+        overlays = emptyList(),
+        flow = TextFlow(paragraphs = emptyList()),
+        ephemeralPageIds = emptyList()
+    )
+
+    private val emptyFlowPageTwo = PermanentPage(
+        id = PageId("page-permanent-empty-2"),
+        pageSettings = PageSettings.DEFAULT,
+        overlays = emptyList(),
+        flow = TextFlow(paragraphs = emptyList()),
+        ephemeralPageIds = emptyList()
+    )
+
+    private val nonEmptyPageAfterGap = PermanentPage(
+        id = PageId("page-permanent-after-gap"),
+        pageSettings = PageSettings.DEFAULT,
+        overlays = emptyList(),
+        flow = TextFlow(paragraphs = listOf(paragraphCharlie)),
+        ephemeralPageIds = emptyList()
+    )
+
+    private val documentWithConsecutiveEmptyFlowPages = Document(
+        id = DocumentId("doc-empty-flow-skip"),
+        pages = listOf(nonEmptyPageBeforeGap, emptyFlowPageOne, emptyFlowPageTwo, nonEmptyPageAfterGap),
+        metadata = null
+    )
+
+    @Test
+    fun `findNextNonEmptyFlowPermanentPage - 연속된 빈 flow PermanentPage 2 장을 건너뛴다`() {
+        val result = documentWithConsecutiveEmptyFlowPages.findNextNonEmptyFlowPermanentPage(nonEmptyPageBeforeGap.id)
+
+        assertThat(result).isSameInstanceAs(nonEmptyPageAfterGap)
+    }
+
+    @Test
+    fun `findPreviousNonEmptyFlowPermanentPage - 연속된 빈 flow PermanentPage 2 장을 건너뛴다`() {
+        val result = documentWithConsecutiveEmptyFlowPages.findPreviousNonEmptyFlowPermanentPage(nonEmptyPageAfterGap.id)
+
+        assertThat(result).isSameInstanceAs(nonEmptyPageBeforeGap)
     }
 
     // === canDeletePage (T19 경계) ===

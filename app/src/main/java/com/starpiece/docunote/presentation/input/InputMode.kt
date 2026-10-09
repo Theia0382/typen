@@ -12,11 +12,16 @@ package com.starpiece.docunote.presentation.input
  *
  * **Design Rationale**:
  * - InputMode는 순수한 UI state (비즈니스 로직 아님)
- * - Configuration change 시 복원 필요 (화면 회전)
+ * - Activity 재생성 시 복원 필요 (시스템 글꼴 크기 · 언어 · 야간 모드 · density 변경 등 — 회전 ·
+ *   하드웨어 키보드 연결 · 키보드 숨김 · navigation 축은 Activity 가 자체 처리해 재생성하지 않는다,
+ *   ui-assembly Spec §4.3)
  * - ViewModel에 저장 시 불필요한 복잡도 증가
  * - Compose State Hoisting 패턴 준수
  *
  * ## Usage Example
+ *
+ * 아래 예시는 축약형이다 — 현행 필수 파라미터 `onFocusClaimChanged` / `onTabSelected` 를
+ * 싣지 않는다.
  *
  * ```kotlin
  * @Composable
@@ -28,29 +33,23 @@ package com.starpiece.docunote.presentation.input
  *
  *     // State를 자식에 전달
  *     EditorCanvas(inputMode = inputMode)
- *     ToolbarPanel(
- *         currentInputMode = inputMode,
- *         onInputModeChanged = { mode -> inputMode = mode }  // Callback으로 업데이트
- *     )
+ *     ToolbarPanel(currentInputMode = inputMode)
  * }
  * ```
  *
  * ## Lifecycle
  *
- * TextInput, HandwritingInput, ShapeDrawing 세 모드로 구성됩니다. element(도형/이미지) 선택·조작은
- * 별도 모드가 아니라 [TextInput] 모드에서 hit 우선(hit-first) 판정으로 흡수합니다 — Touch 가
- * element 위에 내려오면 제스처 엔진이 선택·이동·크기 조절·회전·context menu 신호로 라우팅합니다.
+ * TextInput, ShapeDrawing 두 모드로 구성됩니다. element(도형/이미지) 선택·조작은 별도 모드가
+ * 아니라 [TextInput] 모드에서 hit 우선(hit-first) 판정으로 흡수합니다 — Touch 가 element 위에
+ * 내려오면 제스처 엔진이 선택·이동·크기 조절·회전·context menu 신호로 라우팅합니다.
  *
- * @see com.starpiece.docunote.ui.editor.EditorScreen State Hoisting 구현
- * @see com.starpiece.docunote.ui.editor.EditorCanvas inputMode 파라미터 사용
- * @see com.starpiece.docunote.ui.toolbar.ToolbarPanel currentInputMode 파라미터 사용
+ * @see com.starpiece.docunote.presentation.compose.editor.EditorScreen State Hoisting 구현
+ * @see com.starpiece.docunote.presentation.compose.screens.EditorCanvas inputMode 파라미터 사용
+ * @see com.starpiece.docunote.presentation.compose.toolbar.ToolbarPanel currentInputMode 파라미터 사용
  */
 sealed class InputMode {
     /** 텍스트 입력 모드 (키보드, 선택, 편집) */
     object TextInput : InputMode()
-
-    /** 손글씨 입력 모드 (스타일러스 펜 드로잉) */
-    object HandwritingInput : InputMode()
 
     /** 도형 그리기 모드 (직선, 다각형, 화살표 등) */
     object ShapeDrawing : InputMode()
@@ -62,7 +61,6 @@ sealed class InputMode {
      */
     fun displayName(): String = when (this) {
         TextInput -> "텍스트 입력"
-        HandwritingInput -> "손글씨"
         ShapeDrawing -> "도형 그리기"
     }
 }

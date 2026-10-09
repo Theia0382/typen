@@ -7,10 +7,12 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  *
  * 매체 차이는 본 데이터 클래스로만 표현 — 캔버스 좌표 변환 트릭 사용 안 함.
  *
- * Renderer spec v0.11 §3.2 / §11.4 정합.
+ * Renderer spec §3.2 / §11.4 정합.
  *
  * @property target 매체 종류 (Screen / Pdf / Thumbnail)
- * @property dpi 매체의 dot-per-inch. EMU → 매체 단위 변환의 유일한 스칼라.
+ * @property dpi 매체의 dot-per-inch. EMU → 매체 단위 **래스터** 변환의 유일한 스칼라 — 텍스트
+ *                줄바꿈 측정 격자는 이 값과 무관하게 [com.starpiece.docunote.presentation.layout.CanonicalLayoutDpi]
+ *                로 고정된다.
  * @property dirtyRect 변경된 Page-local 영역 (EMU). null 이면 전체 재렌더. 부분 재렌더 시 sub-renderer 가 자기 bounds ∩ dirtyRect 만 그림.
  * @property reservedColor PDF / Thumbnail 등 색공간 hint (sRGB 가정 시 default).
  */

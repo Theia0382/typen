@@ -49,8 +49,16 @@ interface ShapeRenderer {
      * @param canvas 렌더링 대상 [Canvas]. 호출자가 page-local 좌표계로 정렬해야 한다.
      * @param element 렌더링할 [ShapeElement]. shape kind / vertex / 색상 / stroke style 정보를 담는다.
      * @param mediaContext 매체 (Editor / Thumbnail / PDF) 별 DPI / 색상 공간 / target context.
+     * @param strokeWidthMarginPt 선(외곽선·화살촉)의 **두께에만** 더하는 여유(pt, 총 폭 가산 — 편측은
+     *   절반). 경로 형상·화살촉 길이·dash 간격 같은 선 폭 종속 기하는 [element] 의 원본
+     *   `style.lineStyle.width` 기준으로 산출되며 이 값의 영향을 받지 않는다. 음수는 거부한다.
      */
-    fun render(canvas: Canvas, element: ShapeElement, mediaContext: RenderMediaContext)
+    fun render(
+        canvas: Canvas,
+        element: ShapeElement,
+        mediaContext: RenderMediaContext,
+        strokeWidthMarginPt: Float = 0f
+    )
 
     /**
      * 도형 그리기 중인 실시간 프리뷰를 렌더링한다.
@@ -59,7 +67,7 @@ interface ShapeRenderer {
      * 프리뷰 시 채우기 투명도가 50% 감소한다.
      *
      * 호출 계약은 [render] 와 동형이다 — 호출자는 본 메서드 호출 전 [canvas] 를 **그리기를 시작한
-     * owner page** 의 page-local 좌표계로 정렬해 두어야 한다(`translate(0f, ownerPageTop)`).
+     * owner page** 의 page-local 좌표계로 정렬해 두어야 한다(`translate(origin.x, origin.y)`).
      * [start] / [end] 는 그 owner page-local 절대 EMU 이며, owner 는
      * [com.starpiece.docunote.application.viewmodel.LiveShapeState.ownerPageId] 가 각인한 값이다.
      *
@@ -82,12 +90,15 @@ interface ShapeRenderer {
      * 선택된 도형의 편집 핸들 (리사이즈 + 회전) 을 렌더링한다.
      *
      * 핸들 위치는 [ShapeElement.bounds] 기반으로 산출되며, 흰색 채우기 + 파란색 테두리의
-     * 원으로 표시된다.
+     * 원으로 표시된다. 시각 크기(반지름·테두리 두께·회전 오프셋)는 [chrome] 이 호출부의 화면
+     * dp 규격을 표시 시점 배율로 역보정해 넘긴 값을 그대로 쓴다 — 배율(zoom)이 몇이든 화면에서
+     * 항상 같은 크기로 보인다.
      *
      * @param canvas Android Canvas (nativeCanvas)
      * @param element 선택된 [ShapeElement]
+     * @param chrome 표시 시점 배율로 역보정된 핸들·테두리 시각 규격.
      */
-    fun renderHandles(canvas: Canvas, element: ShapeElement)
+    fun renderHandles(canvas: Canvas, element: ShapeElement, chrome: ResolvedHandleChrome)
 
     /**
      * 지정 [id] 의 도형 Path 캐시 항목을 능동 무효화한다.

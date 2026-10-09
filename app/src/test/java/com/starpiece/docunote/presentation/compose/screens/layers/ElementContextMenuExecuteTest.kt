@@ -42,6 +42,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.docunote.testImageMedia
 
 /**
  * [executeElementContextMenu] body 분기 동형 교정(R-INV) 단위 테스트.
@@ -108,8 +109,11 @@ class ElementContextMenuExecuteTest : BaseTest() {
         // 실제로 구동하도록 한다 (사전 선택 없으면 ic.selectedId 가 처음부터 null 이라
         // assertNull(ic.selectedId.value) 가 항진(vacuous) — deselect 경로 미관측).
         ic.select(otherImage.id)
+        // 사전 선택된 image 에 먼저 context menu 신호를 세운다 — cross-type deselect 가 반대
+        // type 의 신호까지 실제로 지우는지(P81 순서 불변식)를 이 신호로 재측정한다.
+        ic.requestContextMenu(otherImage.id)
         // 미선택 shape — resolve 가 element FIND → first-select 선행.
-        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> shape })
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> shape })
 
         executeElementContextMenu(bodyHit(shape.id), set)
 
@@ -117,7 +121,9 @@ class ElementContextMenuExecuteTest : BaseTest() {
         assertEquals(shape.id, sc.selectedId.value)
         // cross-type deselect 1회: 사전 선택된 image 선택이 실제로 해제됨 (active assertion).
         assertNull(ic.selectedId.value)
-        // requestContextMenu 발화 — 신호는 대상 element id 만 싣는다.
+        // P81 순서 불변식 — 반대 type(image) 신호는 deselect() 와 함께 소거된다.
+        assertNull(ic.contextMenuRequest.value)
+        // requestContextMenu 발화 — 신호는 대상 element id 만 싣는다(대상 신호는 생존).
         val request = sc.contextMenuRequest.value
         assertNotNull(request)
         assertEquals(shape.id, request!!.elementId)
@@ -142,7 +148,7 @@ class ElementContextMenuExecuteTest : BaseTest() {
         sc.select(shape.id)
         val originalSelectedId = sc.selectedId.value
         // 오류성 resolve().select() 가 발생하면 selectedId 가 foreign.id 로 뒤집히도록 배선.
-        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> foreign })
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> foreign })
 
         executeElementContextMenu(bodyHit(shape.id), set)
 
@@ -166,7 +172,7 @@ class ElementContextMenuExecuteTest : BaseTest() {
         sc.select(shape.id)
         val originalSelectedId = sc.selectedId.value
         // handle 직접 매핑이면 resolve 자체가 호출되지 않아야 함 — 호출 시 error.
-        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> error("handle long-press 는 resolve 미호출") })
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> error("handle long-press 는 resolve 미호출") })
 
         executeElementContextMenu(handleHit(shape.id), set)
 
@@ -199,7 +205,7 @@ class ElementContextMenuExecuteTest : BaseTest() {
             id = ElementId.generate(),
             bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
             zOrder = zOrder,
-            referenceKey = "media/img-${ElementId.generate().raw}.png",
+            media = testImageMedia("media/img-${ElementId.generate().raw}.png"),
             mimeType = "image/png",
             transform = ElementTransform.IDENTITY
         )

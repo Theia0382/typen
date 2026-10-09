@@ -36,7 +36,7 @@ import java.io.File
  * 라이프사이클 변동 (recreate) 후에도 보존되는지를 검증한다.
  *
  * - **시나리오 #4 (ACTION_VIEW)**: 외부 .dnote → MainActivity ACTION_VIEW → AppNavHost
- *   LaunchedEffect → `LibraryRepository.importFromUri` → `navController.navigate(editor/{id})`
+ *   LaunchedEffect → `LibraryRepository.importFromStream` → `navController.navigate(editor/{id})`
  * - **시나리오 #1 (Library 라운드트립)**: import 후 Library Repository 에 새 itemId 존재 +
  *   sourceUri 디스크 실재
  * - **시나리오 #5 (라이프사이클)**: ACTION_VIEW 진입 → `scenario.recreate()` → Library 항목
@@ -106,15 +106,16 @@ import java.io.File
  * # AppNavHost 흐름 인용 (production 코드)
  *
  * ```
- * // AppNavHost.kt L101~135
  * LaunchedEffect(viewIntent) {
  *     val intent = viewIntent ?: return@LaunchedEffect
  *     val uri = intent.data ?: ...
  *     try {
- *         val item = libraryRepository.importFromUri(uri)  // (a) Library +1
+ *         val item = resolver.openInputStream(uri).use { stream ->
+ *             libraryRepository.importFromStream(stream, safDisplayName)  // (a) Library +1
+ *         }
  *         navController.navigate(AppRoutes.editor(item.id))  // (b) editor 진입
  *     } catch (t: Throwable) {
- *         // (c) Toast + library 잔존
+ *         // (c) Toast(importFailureMessage(t)) + library 잔존
  *     } finally {
  *         onViewIntentConsumed()  // (d) MainActivity.pendingViewIntent.value = null
  *     }
@@ -143,16 +144,16 @@ import java.io.File
  * 초기 구현은 `File(newItem.sourceUri).length() > 0` 직접 stat 검증을 채택했으나, **단독 실행
  * 3/3 PASS** 와 **Tier 3 회귀 (82개 testcase) 에서 length=0 으로 FAIL** 가 발생했다. 원인 분석:
  *
- * - LocalLibraryRepository 의 `ensureLoadedInternal` 은 `if (!initialized)` 가드로 한 번만
- *   인덱스 reload 를 수행한다 (LocalLibraryRepository L384~389).
+ * - `LocalLibraryRepository.ensureLoadedInternal` 은 `if (!initialized)` 가드로 한 번만
+ *   인덱스 reload 를 수행한다.
  * - `MainActivityTestHelper.clearLibraryDir()` 가 setup 에서 baseDir 자체를 삭제해도, 이미
  *   `initialized = true` 인 Repository 는 in-memory `_items` 캐시 상태 그대로 유지한다.
  * - 회귀 실행 시 다른 테스트 (LibraryNewDocumentE2ETest 등) 의 cleanup 후속 atomic write
  *   rename 이 본 testcase 의 sourceUri 와 race 가능 → 일시적 length=0 관찰.
  * - 단독 실행에서는 race 가 일어나지 않아 PASS — 회귀 환경 전용 노이즈.
  *
- * 회피: `LibraryItem.fileSize` 는 importFromUri 가 atomic write **직후** Repository 가 캡처한
- * 값 (L547 ~ 556) — 이는 race 가 끝난 시점의 단일 측정값으로 Repository 의 SSoT 일관성을 보장한다.
+ * 회피: `LibraryItem.fileSize` 는 importFromStream 이 atomic write **직후** Repository 가 캡처한
+ * 값 (fileSize 측정 단계) — 이는 race 가 끝난 시점의 단일 측정값으로 Repository 의 SSoT 일관성을 보장한다.
  * Repository 영속성 검증 본질은 "byte 가 정상 전달되어 fileSize > 0 으로 측정됐는가" 이지
  * "현재 시점의 디스크 파일이 길이 > 0 인가" 가 아니므로, fileSize 채택이 더 정확한 회귀 가드다.
  *
@@ -195,7 +196,7 @@ class ActionViewEditorIntegrationTest {
     // ─────────────────────────────────────────────────────────────
 
     /**
-     * AV-EDITOR-1-A: ACTION_VIEW intent → AppNavHost LaunchedEffect → importFromUri 성공 →
+     * AV-EDITOR-1-A: ACTION_VIEW intent → AppNavHost LaunchedEffect → importFromStream 성공 →
      * 신규 LibraryItem (id / sourceUri / displayName) 의 Repository 영속성 검증 (D3 #4+#1).
      *
      * # 검증 흐름
@@ -251,7 +252,7 @@ class ActionViewEditorIntegrationTest {
             // (5) import 완료 대기
             val achieved = waitForItemCount(expectedAfterImport, timeoutMs = 5_000L)
             assertTrue(
-                "AV-EDITOR-1-A: importFromUri 후 count = $expectedAfterImport " +
+                "AV-EDITOR-1-A: importFromStream 후 count = $expectedAfterImport " +
                     "(current=${currentItemCount()}, baseline=$baselineCount)",
                 achieved,
             )
@@ -262,7 +263,7 @@ class ActionViewEditorIntegrationTest {
                 ?: error("AV-EDITOR-1-A: import 후 source 와 다른 새 itemId 가 발급되지 않음")
             helper.trackInstalledItemId(newItem.id)
 
-            // 새 itemId 가 source 와 다름 (importFromUri 가 새 UUID 발급 — Library Module 보안 정책)
+            // 새 itemId 가 source 와 다름 (importFromStream 이 새 UUID 발급 — Library Module 보안 정책)
             assertNotEquals(
                 "AV-EDITOR-1-A: import 결과 itemId 는 source itemId 와 달라야 함 " +
                     "(새 UUID 발급)",
@@ -287,17 +288,17 @@ class ActionViewEditorIntegrationTest {
             // 한 단계 deep 보강.
             // LibraryItem.fileSize 는 Long? (LibraryItem.kt L47) — null 은 측정 미수행 (legacy
             // 인덱스 호환), 측정된 경우 >= 0 (LibraryItem.kt L57~58).
-            // import 흐름 (LocalLibraryRepository L547~556) 은 항상 `safeLength()` 로 측정한 값을
+            // import 흐름 (importFromStream 의 fileSize 측정 단계) 은 항상 `safeLength()` 로 측정한 값을
             // 채워 넣으므로 본 테스트에서는 non-null + > 0 을 기대한다.
             val newFileSize = newItem.fileSize
             assertNotNull(
                 "AV-EDITOR-1-A: import 결과 fileSize 가 측정되어야 함 " +
-                    "(LocalLibraryRepository.kt L547~556 흐름)",
+                    "(importFromStream 의 fileSize 측정 단계)",
                 newFileSize,
             )
             assertTrue(
                 "AV-EDITOR-1-A: import 결과 fileSize > 0 " +
-                    "(LocalLibraryRepository.kt L547~556 의 safeLength() 측정값, " +
+                    "(importFromStream 의 fileSize 측정 단계에서 safeLength() 로 측정한 값, " +
                     "fileSize=$newFileSize)",
                 newFileSize!! > 0L,
             )
@@ -438,7 +439,7 @@ class ActionViewEditorIntegrationTest {
             // strict equality 가 아닌 delta 허용: recreate 시 LibraryScreen 의 LaunchedEffect 가
             // 재구성되며 인덱스 atomic write rewrite 가 발생하여 fileSize 가 byte 수준 변동 가능
             // (modifiedAt 변동 메커니즘 — 관찰값 ~1 byte).
-            // Library Module HLD §6.4 의 fileSize 본질은 "byte 가 정상 전달되어 측정 가능한가" 이므로
+            // fileSize 본질은 "byte 가 정상 전달되어 측정 가능한가" 이므로
             // 본 케이스는 (a) non-null + (b) 양수 + (c) 변동이 ±1 KB 이내 인지를 검증한다.
             val reloadedFileSize = reloaded.fileSize
             assertNotNull(
@@ -485,7 +486,7 @@ class ActionViewEditorIntegrationTest {
      */
     @Test
     fun avEditor1C_corruptActionViewThenRecreate_preservesLibraryWithoutImport() = runBlocking {
-        // (1) 손상된 fixture (ZIP 헤더 없음 → manifest 부분 파싱 실패)
+        // (1) 손상된 fixture (ZIP 헤더 없음 → magic 게이트에서 NOT_A_ZIP 거부)
         val corruptFile = helper.createTempFixture(
             name = "av-editor-1-c-corrupt.dnote",
             bytes = byteArrayOf(0x00, 0x01, 0x02, 0x03, 0x99.toByte(), 0xFF.toByte()),

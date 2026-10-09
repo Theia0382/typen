@@ -19,7 +19,7 @@ import org.robolectric.annotation.Config
  * - **TC-4**: clear 동작
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class ThumbnailCacheTest : BaseTest() {
 
  private fun makeBitmap(): Bitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)

@@ -12,29 +12,24 @@ import java.io.OutputStream
  * 파일 읽기/쓰기/삭제 등 기본적인 파일 시스템 작업을 추상화합니다.
  * **Platform-agnostic interface** — Android Framework 의존성 없음
  *
- * # Hybrid SafFileBridge
+ * # Path 전용 포트
  *
- * 본 interface 는 **로컬 파일 path 기반** Stream API 만 제공합니다.
- * SAF Uri 처리는 [SafFileBridge] 가 위임받아 처리하며, atomic write 정책의 봉인은
- * 그대로 보존됩니다 ([SafFileBridge] 내부에서 [LocalFileManager] 의 internal tmp
- * 헬퍼를 활용).
+ * 본 interface 는 **로컬 파일 path 기반** Stream API 만 제공합니다. SAF Uri ↔
+ * 스트림 변환은 호출자(Presentation Layer 의 SAF launcher)가 맡습니다 — Import 와
+ * `.dnote` · PDF 내보내기는 호출자가 연 스트림을 Library 가 받아 처리합니다.
  *
- * 책임 분리:
- * - **FileManager**: Path 기반 atomic write/read (Platform-agnostic)
- * - **[SafFileBridge]**: SAF Uri 처리 (Android Framework 의존 — Data Layer 어댑터)
- *
- * 인터페이스는 Path 기반 API 만 노출하여 순수성을 유지하며 (Uri 오버로드 없음),
- * SAF Uri 처리 책임은 [SafFileBridge] 가 전담합니다 (atomic 정책 봉인 보존).
+ * 인터페이스는 Path 기반 API 만 노출하여 순수성을 유지합니다 (Uri 오버로드 없음).
  *
  * # Atomic Write 정책 (모든 쓰기에 자동 적용) — path 목적지 원자화
  *
  * 모든 쓰기(`writeAtomic`)는 다음 절차를 따릅니다:
  * 1) `cacheDir/dnote-tmp/{uuid}.tmp`에 사용자 콜백을 통해 직렬화 결과 작성
- * 2) `Files.move(tmp, target, REPLACE_EXISTING, ATOMIC_MOVE)` 로 목적지를 원자 교체
+ * 2) 작성된 tmp 파일 내용을 fsync 로 디스크에 내구성 확정 (rename 이전)
+ * 3) `Files.move(tmp, target, REPLACE_EXISTING, ATOMIC_MOVE)` 로 목적지를 원자 교체
  * (rename — 지원되지 않는 파일시스템에서는 `REPLACE_EXISTING` 단독 move 로 폴백)
- * 3) move 가 성공하면 tmp 는 목적지로 옮겨져 남지 않는다. 실패(writer 예외 / 디스크
- * 부족 / move 실패) 시 tmp 파일을 best-effort 로 삭제하고(삭제 실패는 로그만), target 은
- * 어느 시점에도 변경되지 않는다
+ * 4) move 가 성공하면 tmp 는 목적지로 옮겨져 남지 않는다. 실패(writer 예외 / 디스크
+ * 부족 / move 실패 / fsync 실패) 시 tmp 파일을 best-effort 로 삭제하고(삭제 실패는
+ * 로그만), target 은 어느 시점에도 변경되지 않는다
  *
  * 목적지가 rename 으로 원자 교체되므로, 읽기 측(reader)은 어느 시점에도 빈 파일이나
  * 부분적으로 쓰인 파일을 보지 않습니다 — 구 값 전체 또는 신 값 전체만 관측됩니다.
@@ -45,13 +40,14 @@ import java.io.OutputStream
  *
  * 이 정책은 인터페이스 계약에 봉인되어 호출자가 우회할 수 없습니다.
  *
- * # SAF Uri 흐름과의 정책 차이 (더 이상 동일하지 않음)
+ * # 내구성 계약 (fsync — 파일 내용 한정)
  *
- * [SafFileBridge] 는 tmp 스테이징 절차(1)는 동일하게 재사용하지만, 목적지 교체
- * 단계는 **동일 atomic 정책을 위임받지 않습니다** — `ContentResolver` 스트림
- * 제약으로 목적지 원자 교체가 불가능해 tmp 작성 + 스트리밍 복사까지만 보장합니다
- * (usableSpace 사전 체크도 부재). 두 흐름의 정책 차이는 [SafFileBridge] KDoc 을
- * 참조하십시오.
+ * 2단계의 fsync 가 확정하는 대상은 tmp 파일의 **내용**뿐이며, 목적지 디렉터리
+ * 엔트리(rename 결과) 자체의 sync 는 수행하지 않습니다 — 디렉터리 엔트리 durability
+ * 는 이 계약의 목표 밖입니다(과잉 주장 방지). fsync 실패(`SyncFailedException`)는
+ * 쓰기 단계의 다른 표준 입출력 실패와 같은 분류를 탑니다 — 공간 부족으로 판별되면
+ * [InsufficientStorageException], 그 밖이면 도메인 [IOException] 입니다(`writeAtomic` 의
+ * "실패 시 동작"). fsync 전용 분기는 없습니다.
  *
  * # 콜백 패턴 채택 근거
  *
@@ -68,15 +64,15 @@ import java.io.OutputStream
  * - [LocalFileManager]: Android 로컬 파일 시스템 기반 구현 (MVP)
  *
  * @see com.starpiece.docunote.data.file.LocalFileManager
- * @see com.starpiece.docunote.data.file.SafFileBridge
  */
 interface FileManager {
 
  /**
  * Atomic write — 로컬 파일 path 기반.
  *
- * cache 디렉토리에 tmp 파일을 작성한 후 목적지 path로 원자 교체(rename)합니다.
- * writer 콜백 내에서 발생한 예외는 사용자 path를 변경하지 않습니다.
+ * cache 디렉토리에 tmp 파일을 작성하고 내용을 fsync 로 내구성 확정한 뒤 목적지 path로
+ * 원자 교체(rename)합니다. writer 콜백 내에서 발생한 예외는 사용자 path를 변경하지
+ * 않습니다.
  *
  * # 자원 관리 책임
  *
@@ -85,18 +81,25 @@ interface FileManager {
  *
  * # 실패 시 동작
  *
- * - writer 콜백 예외 → tmp 파일 best-effort 삭제, target 미변경
- * - 디스크 부족 (tmp 작성 또는 이동 단계) → tmp best-effort 삭제, target 미변경
- * - 이동(move) 실패 → tmp best-effort 삭제, target 미변경
+ * - writer 콜백이 던진 문서 예외 · 런타임 예외 → 그대로 전파, tmp best-effort 삭제,
+ * target 미변경
+ * - tmp 열기 · 쓰기 · 동기화(fsync) 단계의 표준 입출력 실패 → 공간 부족으로 판별되면
+ * [InsufficientStorageException], 그 밖이면 도메인 [IOException] (둘 다 원인 보존), tmp
+ * best-effort 삭제, target 미변경. 여유 공간을 미리 조회하지 않는다 — 공간이 충분한
+ * 쓰기는 공간 부족으로 실패하지 않는다(ADR-0190)
+ * - 이동(move) 실패 → 도메인 [IOException], tmp best-effort 삭제, target 미변경
  *
  * tmp 삭제는 best-effort 다 — 삭제 자체가 실패해도 로그만 남기고 전파하지 않는다
  * (실패 경로에 새 throw 를 만들지 않는다).
  *
+ * fsync 가 보장하는 것은 tmp **파일 내용**의 디스크 확정뿐이며, 목적지 디렉터리
+ * 엔트리(rename 결과) 의 sync 는 하지 않습니다 (클래스 KDoc "내구성 계약" 참조).
+ *
  * @param path 저장 경로 (절대 경로)
  * @param writer OutputStream에 데이터를 작성하는 콜백.
  * 콜백 종료 시 OutputStream은 자동으로 close됩니다 (호출자는 close 불필요).
- * @throws InsufficientStorageException tmp 작성 또는 이동(move) 단계에서 디스크 부족
- * @throws IOException 파일 쓰기 실패
+ * @throws InsufficientStorageException tmp 쓰기 · 동기화가 공간 부족으로 실패했을 때
+ * @throws IOException 그 밖의 tmp 쓰기 · 동기화 실패, 부모 디렉터리 생성 실패, 이동 실패
  *
  * 예시:
  * ```kotlin

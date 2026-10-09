@@ -31,6 +31,7 @@ import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
@@ -84,7 +85,7 @@ import org.robolectric.annotation.Config
  * @160dpi < viewportW). DEFAULT_DPI = 160.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class EditorCanvasStagedMeasurePlacementTest : BaseTest() {
 
     @get:Rule
@@ -106,9 +107,9 @@ class EditorCanvasStagedMeasurePlacementTest : BaseTest() {
         viewportHeight: Int
     ): PageMarginsPx {
         val dpi = CoordinateSystem.DEFAULT_DPI
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val contentWidthPx = viewportManager.computeCumulativeContentWidthPx(document, dpi)
-        val firstPageHeightPx = viewportManager.computeFirstPageContentHeightPx(document, dpi)
+        val firstPageHeightPx = viewportManager.computeFitBoxPx(document, dpi).second
         val entry = viewportManager.computeInitialTransform(
             document = document,
             viewportSize = androidx.compose.ui.unit.IntSize(viewportWidth, viewportHeight),
@@ -277,7 +278,7 @@ class EditorCanvasStagedMeasurePlacementTest : BaseTest() {
     fun seq4_document_async_load_swap() {
         val emptyDocument = buildEmptyDocument()
         val loadedDocument = buildSinglePagePortraitA4Document()
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
 
@@ -294,8 +295,8 @@ class EditorCanvasStagedMeasurePlacementTest : BaseTest() {
                     document = currentDoc,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
-                    viewportCalculator = viewportManager,
-                    inputCoordinateResolver = viewportManager,
+                    viewportCalculatorFor = { viewportManager },
+                    inputCoordinateResolverFor = { viewportManager },
                     positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = null,
@@ -367,7 +368,7 @@ class EditorCanvasStagedMeasurePlacementTest : BaseTest() {
      */
     private fun runStagedSequence(label: String, stages: List<Pair<Int, Int>>) {
         val document = buildSinglePagePortraitA4Document()
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
 
@@ -390,8 +391,8 @@ class EditorCanvasStagedMeasurePlacementTest : BaseTest() {
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
-                    viewportCalculator = viewportManager,
-                    inputCoordinateResolver = viewportManager,
+                    viewportCalculatorFor = { viewportManager },
+                    inputCoordinateResolverFor = { viewportManager },
                     positionCalculator = positionCalculator,
                     // 모든 ViewModel/Renderer = null → 시각 Layer / EditorInputLayer 진입 0 (DI 불요).
                     handwritingViewModel = null,

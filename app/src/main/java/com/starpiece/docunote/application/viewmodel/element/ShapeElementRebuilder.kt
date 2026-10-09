@@ -22,19 +22,8 @@ import com.starpiece.docunote.domain.shape.model.ShapeType
  */
 class ShapeElementRebuilder : ElementRebuilder<ShapeElement> {
 
-    override fun rebuildMoved(element: ShapeElement, deltaX: Long, deltaY: Long): ShapeElement {
-        val moveTransform = ElementTransform(offsetX = deltaX, offsetY = deltaY)
-        val combined = element.transform.combine(moveTransform)
-        return ShapeElement(
-            id = element.id,
-            bounds = element.bounds,
-            zOrder = element.zOrder,
-            shapeType = element.shapeType,
-            geometry = element.geometry,
-            style = element.style,
-            transform = combined
-        )
-    }
+    override fun rebuildMoved(element: ShapeElement, deltaX: Long, deltaY: Long): ShapeElement =
+        element.translated(deltaX, deltaY)
 
     override fun rebuildResized(
         grabSnapshot: ShapeElement,
@@ -218,7 +207,7 @@ class ShapeElementRebuilder : ElementRebuilder<ShapeElement> {
     }
 
     /**
-     * POLYGON 전용 리사이즈 — bounds 비율 기반 정점 재배치.
+     * POLYGON 전용 리사이즈 — bounds 비율 기반 정점 재배치. 끄는 변이 맞은편 변을 넘으면 정점이 거울상으로 뒤집힌다.
      */
     private fun resizePolygonGeometry(
         shape: ShapeElement,
@@ -248,9 +237,10 @@ class ShapeElementRebuilder : ElementRebuilder<ShapeElement> {
             else -> return shape.geometry
         }
 
+        // 끄는 변이 맞은편 변을 넘으면 폭·높이가 음수가 되어 비율 사상이 정점을 거울상으로 뒤집는다 — 사각형·타원과 같이
+        // 뒤집힌 모양으로 이어 간다(0 을 지나는 프레임은 한 줄로 납작해진 모양).
         val newW = (newRight - newLeft).toDouble()
         val newH = (newBottom - newTop).toDouble()
-        if (newW <= 0 || newH <= 0) return shape.geometry
 
         val newVertices = shape.geometry.vertices.map { v ->
             val ratioX = (v.x - oldBounds.left).toDouble() / oldW

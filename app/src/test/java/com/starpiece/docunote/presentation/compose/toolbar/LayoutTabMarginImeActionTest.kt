@@ -51,7 +51,7 @@ import org.robolectric.annotation.Config
  *
  * # 면 수 — 좌측 1면
  *
- * Enter 결선은 `MarginTextField` 내부의 `keyboardOptions`/`keyboardActions` 인자로 4면이
+ * Enter 결선은 `MmTextField` 내부의 `keyboardOptions`/`keyboardActions` 인자로 4면이
  * 한 몸을 공유한다 — claim 콜백(호출부 4곳의 개별 인자)처럼 면별 누락이 실재할 수 있는
  * 구조가 아니므로, "네 면 중 하나만 배선됐다" 가설이 구조적으로 성립하지 않는다. 4면
  * 복제(`MarginFocusClaimIntegrationTest` C-5c~C-5e 선례)는 그 가설이 실재하는 claim 배관에
@@ -59,11 +59,11 @@ import org.robolectric.annotation.Config
  *
  * # 테스트 환경
  *
- * `RobolectricTestRunner` + `@Config(manifest = Config.NONE, sdk = [33],
+ * `RobolectricTestRunner` + `@Config(manifest = Config.NONE,
  * qualifiers = "w1280dp-h800dp-land")` — [LayoutTabMarginCommitTest] 동형.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h800dp-land")
+@Config(manifest = Config.NONE, qualifiers = "w1280dp-h800dp-land")
 class LayoutTabMarginImeActionTest : BaseTest() {
 
     @get:Rule
@@ -97,7 +97,7 @@ class LayoutTabMarginImeActionTest : BaseTest() {
      * 도달함을 먼저 확인해 둔다. 이 컨트롤이 GREEN 인 위에서만 "Enter RED = 결선 부재" 로
      * 판정할 수 있다(C-8 절차 동형 — mm 필드 내장 KeyMapping 이 Backspace 로 텍스트를
      * 편집함을 직접 관측). 입력값은 **숫자**("12")를 쓴다 — mm 필드는
-     * `KeyboardType.Decimal` 전용 필터(`^\d*\.?\d*$`)로 비숫자 입력을 거부하므로(C-8 의
+     * 정수 전용 필터(`^[0-9]*$`)로 비숫자 입력을 거부하므로(C-8 의
      * "ab"→"a" 는 필터 없는 범용 필드 대상이라 이 필드에는 적용되지 않는다), "12"→DEL→"1"
      * 로 대체한다.
      */

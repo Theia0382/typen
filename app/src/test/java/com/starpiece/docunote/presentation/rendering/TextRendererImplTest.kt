@@ -16,6 +16,7 @@ import com.starpiece.docunote.domain.layout.model.LineSegment
 import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.presentation.layout.PaintPool
+import com.starpiece.docunote.presentation.layout.PaintPoolRole
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
@@ -56,7 +57,7 @@ import org.robolectric.annotation.Config
  * @see TextRenderer
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class TextRendererImplTest : BaseTest() {
 
     private lateinit var paintPool: PaintPool
@@ -67,6 +68,7 @@ class TextRendererImplTest : BaseTest() {
     fun setUp() {
         paintPool = mockk(relaxed = true)
         stubPaint = mockk(relaxed = true)
+        every { paintPool.role } returns PaintPoolRole.RASTER
         every { paintPool.acquirePaint(any()) } returns stubPaint
         renderer = TextRendererImpl(paintPool = paintPool)
     }

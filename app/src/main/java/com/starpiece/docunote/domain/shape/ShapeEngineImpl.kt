@@ -2,6 +2,7 @@ package com.starpiece.docunote.domain.shape
 
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.ShapeElement
+import com.starpiece.docunote.domain.document.model.StackingTier
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
@@ -42,8 +43,7 @@ class ShapeEngineImpl : ShapeEngine {
         type: ShapeType,
         startEMU: PointEMU,
         endEMU: PointEMU,
-        style: ShapeStyle,
-        zOrder: Int
+        style: ShapeStyle
     ): ShapeElement {
         // 1. Geometry 산출 (ShapeType.createGeometry 활용).
         val geometry = type.createGeometry(startEMU, endEMU)
@@ -54,11 +54,11 @@ class ShapeEngineImpl : ShapeEngine {
         // 3. I-PE1 invariant 보장: width / height > 0 (단일 점 / 정지 도형 padding).
         val bounds = rawBounds.ensurePositive()
 
-        // 4. immutable ShapeElement 산출 (ElementId 신규 발급).
+        // 4. immutable ShapeElement 산출 (ElementId 신규 발급, 도형·이미지 겹침 층 배정).
         return ShapeElement(
             id = ElementId.generate(),
             bounds = bounds,
-            zOrder = zOrder,
+            zOrder = StackingTier.GRAPHICS.zOrder,
             shapeType = type,
             geometry = geometry,
             style = style

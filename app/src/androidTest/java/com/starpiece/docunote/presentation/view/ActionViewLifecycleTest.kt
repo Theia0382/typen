@@ -136,7 +136,7 @@ class ActionViewLifecycleTest {
     /**
      * AV-8: 앱 미실행 상태에서 ACTION_VIEW 진입 → onCreate(savedInstanceState=null) 가드 통과 →
      * `extractViewIntent` → `pendingViewIntent.value = intent` → AppNavHost LaunchedEffect →
-     * importFromUri.
+     * importFromStream.
      *
      * 검증: count + 1 (import 결과). cold start 자체는 ActivityScenario.launch(intent) 패턴으로 흉내.
      *

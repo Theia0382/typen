@@ -17,8 +17,10 @@ import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.starpiece.docunote.testImageMedia
 
 /**
  * [ElementRebuilder] 산술 골든 + 누적 동치 단위 테스트.
@@ -106,6 +108,32 @@ class ElementRebuilderTest : BaseTest() {
     }
 
     @Test
+    fun `Shape rebuildResized — POLYGON 은 맞은편 변을 넘으면 거울상으로 뒤집힌다`() {
+        val polygon = trianglePolygon()
+        val flipped = shapeRebuilder.rebuildResized(polygon, HandlePosition.BOTTOM_RIGHT, -1500, 0)
+
+        // 오른변 1000 → −500 (폭 −500): x 비율 0 · 1 · 0.5 → 0 · −500 · −250, y 불변.
+        assertEquals(
+            listOf(PointEMU(0, 0), PointEMU(-500, 0), PointEMU(-250, 1000)),
+            flipped.geometry.vertices
+        )
+        assertEquals(RectEMU(-500, 0, 0, 1000), flipped.bounds)
+    }
+
+    @Test
+    fun `Shape rebuildResized — POLYGON 높이가 정확히 0 인 프레임은 한 줄로 납작해진다`() {
+        val polygon = trianglePolygon()
+        val flat = shapeRebuilder.rebuildResized(polygon, HandlePosition.BOTTOM_RIGHT, 0, -1000)
+
+        // 아랫변 1000 → 0 (높이 0): 정점 y 전부 0. bounds 는 양수 폭·높이 불변식을 위해 1 EMU 로 편다.
+        assertEquals(
+            listOf(PointEMU(0, 0), PointEMU(1000, 0), PointEMU(500, 0)),
+            flat.geometry.vertices
+        )
+        assertEquals(RectEMU(0, 0, 1000, 1), flat.bounds)
+    }
+
+    @Test
     fun `Shape rebuildResized — 회전 element 회전보정 적용`() {
         val rotated = squareShape().let {
             ShapeElement(
@@ -136,6 +164,7 @@ class ElementRebuilderTest : BaseTest() {
         assertEquals(ElementTransform(offsetX = 300, offsetY = -200), moved.transform)
         assertEquals(image.bounds, moved.bounds)
         assertEquals(image.referenceKey, moved.referenceKey)
+        assertSame(image.media, moved.media)
         assertEquals(image.mimeType, moved.mimeType)
     }
 
@@ -320,7 +349,7 @@ class ElementRebuilderTest : BaseTest() {
             id = ElementId.generate(),
             bounds = bounds,
             zOrder = 0,
-            referenceKey = "media/img-test.png",
+            media = testImageMedia("media/img-test.png"),
             mimeType = "image/png",
             transform = transform,
             style = ImageStyle(crop = crop)
@@ -345,7 +374,7 @@ class ElementRebuilderTest : BaseTest() {
             id = ElementId.generate(),
             bounds = RectEMU(0, 0, 1000, 1000),
             zOrder = 0,
-            referenceKey = "media/img-test.png",
+            media = testImageMedia("media/img-test.png"),
             mimeType = "image/png",
             transform = transform,
             style = ImageStyle.DEFAULT
@@ -371,7 +400,7 @@ class ElementRebuilderTest : BaseTest() {
             id = ElementId.generate(),
             bounds = RectEMU(200, 200, 600, 600),
             zOrder = 0,
-            referenceKey = "media/img-test.png",
+            media = testImageMedia("media/img-test.png"),
             mimeType = "image/png",
             transform = ElementTransform(offsetX = 30, offsetY = -40),
             style = ImageStyle(crop = ImageCrop(0.2f, 0.2f, 0.6f, 0.6f))
@@ -410,7 +439,7 @@ class ElementRebuilderTest : BaseTest() {
         id = ElementId.generate(),
         bounds = RectEMU(0, 0, 1000, 1000),
         zOrder = 0,
-        referenceKey = "media/img-test.png",
+        media = testImageMedia("media/img-test.png"),
         mimeType = "image/png",
         transform = ElementTransform.IDENTITY
     )
@@ -425,7 +454,7 @@ class ElementRebuilderTest : BaseTest() {
         id = ElementId.generate(),
         bounds = RectEMU(0, 0, 1000, 1000),
         zOrder = 0,
-        referenceKey = "media/img-test.png",
+        media = testImageMedia("media/img-test.png"),
         mimeType = "image/png",
         transform = ElementTransform.IDENTITY,
         style = ImageStyle(

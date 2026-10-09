@@ -1,7 +1,9 @@
 package com.starpiece.docunote.presentation.compose.screens.layers
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.isPrimaryPressed
 import com.starpiece.docunote.domain.common.input.PointerKind
 import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.presentation.gesture.GrabBase
@@ -34,6 +36,21 @@ fun PointerType.toPointerKind(): PointerKind = when (this) {
     PointerType.Mouse -> PointerKind.Mouse
     else -> PointerKind.Unknown
 }
+
+/**
+ * 첫 down 의 입력 포인터 종류 해상 — 플랫폼 포인터 종류와 그 프레임의 버튼 상태로 [PointerKind] 를 정한다.
+ *
+ * 측면 버튼(`BUTTON_STYLUS_PRIMARY`)을 누른 채 닿은 스타일러스는 [PointerKind.Eraser](지우개 입력)다 — 지우개 끝과 같이
+ * 지운다. 그 밖은 [toPointerKind] 의 1:1 변환이다. Compose `isPrimaryPressed` 는 마우스 좌클릭(`BUTTON_PRIMARY`)도 참이라
+ * 스타일러스일 때만 측면 버튼으로 읽는다. 둘째 버튼(`BUTTON_STYLUS_SECONDARY`)은 보지 않는다. 획 도중 버튼 변화는 다루지
+ * 않는다 — 첫 down 한 번만 해상한다.
+ *
+ * @param type 첫 down 의 플랫폼 포인터 종류
+ * @param buttons 첫 down 프레임의 버튼 상태
+ * @return 엔진 · pre-gate 가 쓰는 포인터 종류
+ */
+fun resolveInputPointerKind(type: PointerType, buttons: PointerButtons): PointerKind =
+    if (type == PointerType.Stylus && buttons.isPrimaryPressed) PointerKind.Eraser else type.toPointerKind()
 
 /**
  * presentation [PageLocalHit] → 엔진-local [GrabBase] 분해 변환.

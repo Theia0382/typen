@@ -23,12 +23,13 @@ import com.starpiece.docunote.domain.document.model.PageId
  *   해당 paragraph 안 line break boundary 의 paragraph-안 char offset (exclusive,
  *   `LineInfo.endCharOffset` 직접 사용)
  *
- * # 무효화 정책 (spec §12.4)
+ * # 무효화 정책 (spec §3.4.2 규칙 3 / §12.4)
  *
- * - PermanentPage 의 `flow` 변경 (Paragraph 추가/삭제/수정) → 해당 PageId entry evict
- * - PermanentPage 의 `pageSettings` 변경 → 해당 PageId entry evict
- * - 자식 EphemeralPage chain 변경 (Auto-Creation/Disposal) → 해당 PageId entry evict
- * - `invalidateAllCaches()` → 전체 evict
+ * 캐시 정합은 조회 시 산출 원본 자기 검증(`PageBoundaryCache.getFresh` — 산출 원본 `TextFlow`
+ * identity + `contentArea` 동등 대조)이 보장한다. PermanentPage 의 `flow` 변경(Paragraph
+ * 추가/삭제/수정)이나 `pageSettings` 변경은 그 자체로 자기 검증을 stale 로 만들어 다음 조회에서
+ * 동기 재산출을 유발하므로 명시 무효화가 정합의 필요조건이 아니다. `invalidateAllCaches()` /
+ * PageId 단위 `invalidateForPages` 는 그 재산출 시점을 앞당기는 **선택적 조기 evict** 다.
  *
  * @property contentArea Page 의 텍스트 영역 (Page-local EMU, margins 적용 후) — spec §3.1
  * @property lastFitParaIndex spec §3.4 의 `computeFitRange(P)` 결과 — fit 영역의 마지막 paragraph index
@@ -48,7 +49,7 @@ import com.starpiece.docunote.domain.document.model.PageId
  *
  * @see com.starpiece.docunote.domain.layout.LayoutEngine
  * @see com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
- * @see <a href="/Docs/Specs/layout-engine/docunote-layout-engine-spec">LayoutEngine spec §3.4 / §12.3</a>
+ * @see <a href="/Specs/layout-engine/docunote-layout-engine-spec">LayoutEngine spec §3.4 / §12.3</a>
  */
 data class PageBoundaryMetric(
     val pageId: PageId,

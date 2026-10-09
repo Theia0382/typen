@@ -1,24 +1,12 @@
 package com.starpiece.docunote.domain.layout
 
-import com.starpiece.docunote.domain.document.model.Orientation
-import com.starpiece.docunote.domain.document.model.PageSettings
-import com.starpiece.docunote.domain.document.model.PageSize
-
 /**
- * 페이지 표면 기하 SSoT — orientation-aware extent 와 표면 contain 배치 산식의 단일 정의 위치.
+ * 페이지 표면 contain 배치 산식 SSoT.
  *
- * 현 적용 범위는 배경 렌더와 Library 썸네일 fit 이다. Editor 의 `ViewportManager` 와 PDF 표면은
- * orientation 을 swap 하지 않는(non-swap) extent 규약을 유지하며, 전 파이프라인 extent 정합은
- * 별도 이슈 `DOCUNOTE-223` 이 다룬다.
- *
- * # 책임
- *
- * 본 object 는 두 순수 함수를 제공한다:
- *
- * 1. [orientedPageSize] — [Orientation] 을 반영한 페이지 extent 산출 (Portrait 항등 /
- *    Landscape width·height swap).
- * 2. [computeContainPlacement] — 임의 표면(surface) 에 페이지를 contain 방식(전체 포함)으로
- *    중앙 배치하는 scale·offset 산출.
+ * 페이지 표면 extent 는 [com.starpiece.docunote.domain.document.model.PageSettings.pageSize]
+ * 실효 치수 하나이며 방향 개념이 없다 — 전 매체(Screen·PDF·Thumbnail)가 같은 값을 그대로
+ * 소비한다. 본 object 는 그 extent 를 임의 표면(surface) 위에 contain 방식(전체 포함)으로
+ * 중앙 배치하는 scale·offset 산식([computeContainPlacement]) 하나만 소유한다.
  *
  * # 무-clamp 사유
  *
@@ -40,31 +28,11 @@ import com.starpiece.docunote.domain.document.model.PageSize
  *
  * # Domain Layer 순수성
  *
- * `android.*` / `androidx.*` 의존 0. Float 스칼라 + 기존 [PageSize] 재사용만 다룬다.
+ * `android.*` / `androidx.*` 의존 0. Float 스칼라만 다룬다.
  *
  * @see TransformState.computeFitScale
  */
 object PageSurfaceGeometry {
-
-    /**
-     * [Orientation] 을 반영한 페이지 extent (EMU).
-     *
-     * [PageSettings.orientation] 이 [Orientation.Portrait] 면 [PageSettings.pageSize] 를
-     * 그대로 반환하고, [Orientation.Landscape] 면 width·height 를 swap 한 [PageSize] 를
-     * 반환한다.
-     *
-     * @param pageSettings orientation·pageSize 를 보유한 페이지 설정.
-     * @return orientation 이 반영된 [PageSize] (widthEmu/heightEmu).
-     */
-    fun orientedPageSize(pageSettings: PageSettings): PageSize {
-        return when (pageSettings.orientation) {
-            Orientation.Portrait -> pageSettings.pageSize
-            Orientation.Landscape -> PageSize(
-                widthEmu = pageSettings.pageSize.heightEmu,
-                heightEmu = pageSettings.pageSize.widthEmu
-            )
-        }
-    }
 
     /**
      * 표면(surface) 에 페이지를 contain 방식(전체 포함)으로 중앙 배치하는 변환을 산출한다.

@@ -18,28 +18,30 @@ import java.io.OutputStream
  * # OutputStream 추상화
  *
  * 본 구현체는 호출자가 제공한 [OutputStream] 을 직접 수신합니다. SAF [android.net.Uri]
- * 해석과 `ContentResolver.openOutputStream(uri)` 호출은 호출자 (Presentation Layer SAF
+ * 해석과 출력 스트림을 여는 일은 호출자 (Presentation Layer SAF
  * launcher) 의 책임입니다 — Domain Layer 의 Android Framework 의존을 제거하고 SRP 정합성을
  * 강화합니다.
  *
- * # [RenderingPipeline.renderDocument] 진입점
+ * # [com.starpiece.docunote.presentation.rendering.RenderingPipeline.renderDocument] 진입점
  *
  * 본 구현체는
  * [com.starpiece.docunote.presentation.rendering.RenderingPipeline.renderDocument] 진입점을
  * 사용합니다. `onPageBegin` 콜백이 매 페이지 [PdfDocument.startPage]
- * 를 호출하여 새 [Canvas] 를 반환하고, `onPageEnd` 콜백이 [PdfDocument.finishPage] 호출.
+ * 를 호출하여 새 [android.graphics.Canvas] 를 반환하고, `onPageEnd` 콜백이
+ * [PdfDocument.finishPage] 호출.
  *
  * ## 매체 차이 — [RenderMediaContext]
  *
  * Editor / Thumbnail / PDF 매체 차이는 [RenderMediaContext] 만으로 표현됩니다:
- * - `target = `[RenderTarget.PDF]` — PDF 매체 식별
+ * - `target = `[RenderTarget.Pdf]` — PDF 매체 식별
  * - `dpi = 72f` — PDF 표준 (1 point = 1/72 inch)
- * - `colorSpaceHint = `[ColorSpaceHint.SRGB]
+ * - `reservedColor = `[ColorSpaceHint.SRGB]
  * - `dirtyRect = null` — PDF Export 는 전체 페이지 출력
  *
  * # 격리 보장
  *
- * 호출 시마다 [pdfRenderingStackFactory] 가 격리된 [RenderingPipeline] 그래프를
+ * 호출 시마다 [pdfRenderingStackFactory] 가 격리된
+ * [com.starpiece.docunote.presentation.rendering.RenderingPipeline] 그래프를
  * 생성합니다. Editor 의 활성 RenderingPipeline 인스턴스는 절대 재사용하지 않으며,
  * viewport / scale 상태 오염을 회피합니다.
  *
@@ -133,7 +135,9 @@ class PdfExporterImpl(
                 //    산출을 실어 반환한다 — 렌더 대상은 항상 stack.document (표시 경계 자기정합).
                 val stack = pdfRenderingStackFactory.create(document = document)
 
-                // 2. 진입점 — RenderMediaContext 로 매체 차이 표현
+                // 2. 진입점 — RenderMediaContext 로 매체 차이 표현. dpi 는 래스터(EMU→pt) 변환
+                //    전용 — 텍스트 줄바꿈은 위 stack 생성 시 정준 DPI 측정 풀로 이미 재-layout
+                //    되어 stack.document 에 반영돼 있으므로 이 dpi 값과 무관하다.
                 val mediaContext = RenderMediaContext(
                     target = RenderTarget.Pdf,
                     dpi = PdfRenderingStackFactory.PDF_DPI,
@@ -184,16 +188,17 @@ class PdfExporterImpl(
 /**
  * PDF 페이지 박스 크기 (pt) — 페이지별 [Page.pageSettings] 의 `pageSize` 기준.
  *
- * `widthEmu`/`heightEmu` 원값을 쓴다 — orientation swap 은 본 축의 범위 밖이다. 그 결과
- * Landscape 페이지에서는 페이지 박스(원값)와 배경([com.starpiece.docunote.presentation.rendering.BackgroundRendererImpl] 이
- * [com.starpiece.docunote.domain.layout.PageSurfaceGeometry.orientedPageSize] 로
- * swap 한 값)이 어긋난 상태가 유지된다.
+ * `widthEmu`/`heightEmu` 는 실효 치수 원값이다 — 방향은 이 값의 대소
+ * ([com.starpiece.docunote.domain.document.model.PageSize.isWide]) 로 파생될 뿐 별도
+ * swap 이 없다. 페이지 박스·배경([com.starpiece.docunote.presentation.rendering.BackgroundRendererImpl])·
+ * element clip 이 전부 같은 `pageSize` 원값을 소비해 정합한다.
  * [com.starpiece.docunote.domain.document.model.EphemeralPage] 의 `pageSettings` 는 부모
  * [com.starpiece.docunote.domain.document.model.PermanentPage] 의 사본(I-EP2)이라 자연
  * 정합된다.
  *
  * `widthEmu`/`heightEmu` 는 `Long` 이라 [PdfFormat.emuToPoint] 호출(`emu: Int`) 시 `Int` 축소
- * 변환이 일어난다 (기존 동작 승계).
+ * 변환이 일어난다 — 용지 치수 상한(1,500 mm = 54,000,000 EMU)이 `Int` 범위 안이라 값은
+ * 잘리지 않는다.
  *
  * @param page 크기 산출 대상 페이지
  * @return `(widthPt, heightPt)` — [PdfFormat.emuToPoint] 의 Int 버림 나눗셈 결과

@@ -1,4 +1,3 @@
-!.*
 *.iml
 .gradle
 /.kotlin
@@ -14,3 +13,8 @@ local.properties
 /CLAUDE.md
 /Tests
 /.vscode
+__pycache__/
+/.mcp.json
+/.envrc
+/.worktrees/
+/.devcontainer/

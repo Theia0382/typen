@@ -1,8 +1,26 @@
 package com.starpiece.docunote.domain.editor
 
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.DocumentId
+import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.ParagraphFormat
+import com.starpiece.docunote.domain.document.model.ParagraphId
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.document.model.TextAlignment
+import com.starpiece.docunote.domain.document.model.TextFlow
+import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
+import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.shape.model.ShapeGeometry
+import com.starpiece.docunote.domain.shape.model.ShapeStyle
+import com.starpiece.docunote.domain.shape.model.ShapeType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -19,6 +37,8 @@ import org.junit.Test
  * - **DeleteBackward** (bufferable=true): 연속 push 가 debounce 되어 단일 Undo entry 로 묶임.
  * - **ApplyTextFormat** (bufferable=false): 연속 push 가 debounce 되지 않아 각각 별도 entry.
  * - **InsertParagraphBreak** (bufferable=false): debounce chain 을 끊고 별도 entry 생성.
+ * - **ReplaceOverlay** (bufferable=false): 같은 element 에 연속 착지해도 각각 별도 entry(HEX
+ *   즉시 commit 의 실제 시나리오 — 선택 도형에 연속 색 착지).
  * - **혼합 시나리오**: InsertText 연속 후 ApplyTextFormat 이 debounce chain 을 끊는지 검증.
  *
  * [DefaultUndoStack] 에 `bufferWindowMs = 800L` + mutable [timeProvider] 를 주입하여
@@ -166,6 +186,104 @@ class EditorEngineImplBufferableTest {
     }
 
     // =================================================================================
+    // ReplaceOverlay 연속 (bufferable=false) — 같은 element 착지가 이어져도 별도 Undo entry
+    // =================================================================================
+
+    /**
+     * T42(b) — INSERT 선택 도형에 HEX 로 색을 연속 착지하는 실 시나리오
+     * ([com.starpiece.docunote.application.viewmodel.ShapeViewModel.updateSelectedStyle] →
+     * [com.starpiece.docunote.application.viewmodel.element.ElementTransformController.replace]
+     * 의 같은 선택 element 연속 착지)를 도메인 층에서 직접 pin 한다. `ReplaceOverlay` 는
+     * bufferable=false 이므로 buffer window 안에서 연속해도 debounce 로 묶이지 않고, 착지값
+     * 하나마다 별도 Undo entry 가 생겨 Undo 1 회에 직전 착지값으로, 2 회에 원래 색으로 각각
+     * 복귀한다 — group·debounce 를 신설해 여러 착지를 하나로 묶지 않고, 이 쪼개짐을 그대로
+     * 둔다(주 표면인 HOME 텍스트 색은 collapsed selection 에서 NoOp 처리돼 Undo entry 자체가
+     * 생기지 않으므로 실사용 영향은 INSERT 선택 도형 한정이다).
+     */
+    @Test
+    fun `같은 element에 연속 ReplaceOverlay하면 각 착지값이 별도 Undo entry가 된다`() {
+        val pageId = PageId.generate()
+        val paragraphId = ParagraphId.generate()
+        val elementId = ElementId.generate()
+        val bounds = RectEMU(left = 100, top = 100, right = 300, bottom = 300)
+        val geometry = ShapeGeometry(
+            vertices = listOf(
+                PointEMU(x = bounds.left, y = bounds.top),
+                PointEMU(x = bounds.right, y = bounds.bottom)
+            )
+        )
+        val originalColor = ShapeStyle.DEFAULT.lineStyle.color
+        val originalShape = ShapeElement(
+            id = elementId,
+            bounds = bounds,
+            zOrder = 0,
+            shapeType = ShapeType.RECTANGLE,
+            geometry = geometry
+        )
+        val paragraph = Paragraph(
+            id = paragraphId,
+            format = ParagraphFormat(),
+            runs = listOf(Run(id = RunId.generate(), text = "Hello", format = TextFormat()))
+        )
+        val permanentPage = PermanentPage(
+            id = pageId,
+            pageSettings = EditorEngineFixtures.defaultPageSettings(),
+            overlays = listOf(originalShape),
+            flow = TextFlow(paragraphs = listOf(paragraph)),
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(id = DocumentId.generate(), pages = listOf(permanentPage), metadata = null)
+        val cursor0 = Cursor(paragraphId = paragraphId, charOffset = 0)
+        val selection0 = Selection.collapsed(cursor0)
+
+        val colorA = 0xFF1976D2.toInt()
+        val colorB = 0xFFEF5350.toInt()
+        fun shapeWithColor(color: Int) = ShapeElement(
+            id = elementId, bounds = bounds, zOrder = 0,
+            shapeType = ShapeType.RECTANGLE, geometry = geometry,
+            style = ShapeStyle.DEFAULT.withLineColor(color)
+        )
+        fun colorOf(doc: Document): Int =
+            (doc.pages.first() as PermanentPage).overlays
+                .filterIsInstance<ShapeElement>().first { it.id == elementId }.style.lineStyle.color
+
+        // 1st ReplaceOverlay (원색 → A) at t=1000.
+        currentTimeMs = 1000L
+        val afterA = engine.execute(
+            document, cursor0, selection0,
+            EditorCommand.ReplaceOverlay(pageId = pageId, element = shapeWithColor(colorA))
+        )
+        assertEquals(ExecutionOutcome.Success, afterA.outcome)
+        assertEquals(colorA, colorOf(afterA.document))
+
+        // 2nd ReplaceOverlay (A → B) at t=1100 (+100ms < 800ms window) — bufferable=false.
+        currentTimeMs = 1100L
+        val afterB = engine.execute(
+            afterA.document, afterA.cursor, afterA.selection,
+            EditorCommand.ReplaceOverlay(pageId = pageId, element = shapeWithColor(colorB))
+        )
+        assertEquals(ExecutionOutcome.Success, afterB.outcome)
+        assertEquals(colorB, colorOf(afterB.document))
+
+        // Undo 1 — B → A.
+        val afterUndo1 = engine.execute(afterB.document, afterB.cursor, afterB.selection, EditorCommand.Undo)
+        assertEquals("First Undo should restore the previously landed color (B -> A)", colorA, colorOf(afterUndo1.document))
+
+        // Undo 2 — A → 원색.
+        val afterUndo2 = engine.execute(
+            afterUndo1.document, afterUndo1.cursor, afterUndo1.selection, EditorCommand.Undo
+        )
+        assertSame(
+            "Second Undo should restore the original document instance (A -> original color)",
+            document,
+            afterUndo2.document
+        )
+        assertEquals(originalColor, colorOf(afterUndo2.document))
+
+        assertFalse("No more Undo entries after two undos", undoStack.canUndo)
+    }
+
+    // =================================================================================
     // ApplyParagraphFormat (bufferable=false) — 별도 Undo entry, debounce chain 중단
     // =================================================================================
 
@@ -303,5 +421,80 @@ class EditorEngineImplBufferableTest {
         )
 
         assertFalse("No more Undo entries", undoStack.canUndo)
+    }
+
+    // =================================================================================
+    // SelectWordAt / CollapseSelection (bufferable=false, 방어적 — 실제로는 도달 불가)
+    // =================================================================================
+
+    @Test
+    fun `isBufferable returns false for SelectWordAt`() {
+        val method = EditorEngineImpl::class.java.declaredMethods.single { it.name == "isBufferable" }
+        method.isAccessible = true
+        val command = EditorCommand.SelectWordAt(PageId.generate(), PointEMU(0, 0))
+
+        val result = method.invoke(engine, command) as Boolean
+
+        assertFalse("SelectWordAt must not be debounce-buffered", result)
+    }
+
+    @Test
+    fun `isBufferable returns false for CollapseSelection`() {
+        val method = EditorEngineImpl::class.java.declaredMethods.single { it.name == "isBufferable" }
+        method.isAccessible = true
+
+        val result = method.invoke(engine, EditorCommand.CollapseSelection) as Boolean
+
+        assertFalse("CollapseSelection must not be debounce-buffered", result)
+    }
+
+    @Test
+    fun `isBufferable returns false for DeleteSelection`() {
+        val method = EditorEngineImpl::class.java.declaredMethods.single { it.name == "isBufferable" }
+        method.isAccessible = true
+
+        val result = method.invoke(engine, EditorCommand.DeleteSelection) as Boolean
+
+        assertFalse("DeleteSelection must not be debounce-buffered", result)
+    }
+
+    @Test
+    fun `isBufferable returns false for SelectPageText`() {
+        val method = EditorEngineImpl::class.java.declaredMethods.single { it.name == "isBufferable" }
+        method.isAccessible = true
+
+        val result = method.invoke(engine, EditorCommand.SelectPageText) as Boolean
+
+        assertFalse("SelectPageText must not be debounce-buffered", result)
+    }
+
+    // =================================================================================
+    // AlignSelectionFocus (bufferable=false, 방어적 — 실제로는 도달 불가)
+    // =================================================================================
+
+    @Test
+    fun `isBufferable returns false for AlignSelectionFocus`() {
+        val method = EditorEngineImpl::class.java.declaredMethods.single { it.name == "isBufferable" }
+        method.isAccessible = true
+        val command = EditorCommand.AlignSelectionFocus(SelectionEdge.Start)
+
+        val result = method.invoke(engine, command) as Boolean
+
+        assertFalse("AlignSelectionFocus must not be debounce-buffered", result)
+    }
+
+    // =================================================================================
+    // SelectTextUnitAt (bufferable=false, 방어적 — 실제로는 도달 불가) — G10
+    // =================================================================================
+
+    @Test
+    fun `isBufferable returns false for SelectTextUnitAt`() {
+        val method = EditorEngineImpl::class.java.declaredMethods.single { it.name == "isBufferable" }
+        method.isAccessible = true
+        val command = EditorCommand.SelectTextUnitAt(PageId.generate(), PointEMU(0, 0), TextSelectionUnit.Sentence)
+
+        val result = method.invoke(engine, command) as Boolean
+
+        assertFalse("SelectTextUnitAt must not be debounce-buffered", result)
     }
 }

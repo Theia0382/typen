@@ -1,0 +1,162 @@
+package com.starpiece.docunote.presentation.util
+
+import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.domain.document.version.DnoteFormatVersion
+import com.starpiece.docunote.domain.exception.CorruptedContainerException
+import com.starpiece.docunote.domain.exception.DeserializationException
+import com.starpiece.docunote.domain.exception.DocumentException
+import com.starpiece.docunote.domain.exception.FileNotFoundException as DomainFileNotFoundException
+import com.starpiece.docunote.domain.exception.IOException as DomainIOException
+import com.starpiece.docunote.domain.exception.InsufficientStorageException
+import com.starpiece.docunote.domain.exception.InvalidDnoteFormatException
+import com.starpiece.docunote.domain.exception.InvalidDocumentException
+import com.starpiece.docunote.domain.exception.SerializationException
+import com.starpiece.docunote.domain.exception.UnsupportedFormatVersionException
+import org.junit.Test
+import java.io.FileNotFoundException as JavaFileNotFoundException
+import java.io.IOException as JavaIOException
+
+private const val FORMAT_REJECTED = "Import 실패: 이 형식은 가져올 수 없습니다 (.dnote 파일이 아님)"
+private const val NON_FORMAT_FAILURE =
+    "Import 실패: 파일을 열 수 없습니다. 기기에 내려받은 후 다시 시도해 주세요"
+private const val CORRUPTED_OR_INCOMPATIBLE = "Import 실패: 손상되었거나 호환되지 않는 .dnote 파일입니다"
+
+/**
+ * [importFailureMessage] 단위 테스트.
+ *
+ * 예외 타입 전건([DocumentException] sealed 하위 9종 + `java.io` 계열 2종 + 일반
+ * [RuntimeException])을 입력해 기대 문면과 **독립 리터럴**로 비교한다. 도메인
+ * `IOException`/`FileNotFoundException` 과 `java.io` 동명 타입은 FQN import alias 로
+ * 구분해 각각 별도 케이스로 검증한다.
+ */
+class ImportFailureMessagesTest {
+
+    // ① 형식 거부 — InvalidDnoteFormatException × Reason 4종
+
+    @Test
+    fun invalidDnoteFormatException_notAZip_mapsToFormatRejectedMessage() {
+        val cause = InvalidDnoteFormatException(InvalidDnoteFormatException.Reason.NOT_A_ZIP)
+        assertThat(importFailureMessage(cause)).isEqualTo(FORMAT_REJECTED)
+    }
+
+    @Test
+    fun invalidDnoteFormatException_emptyFile_mapsToFormatRejectedMessage() {
+        val cause = InvalidDnoteFormatException(InvalidDnoteFormatException.Reason.EMPTY_FILE)
+        assertThat(importFailureMessage(cause)).isEqualTo(FORMAT_REJECTED)
+    }
+
+    @Test
+    fun invalidDnoteFormatException_missingMimetypeEntry_mapsToFormatRejectedMessage() {
+        val cause =
+            InvalidDnoteFormatException(InvalidDnoteFormatException.Reason.MISSING_MIMETYPE_ENTRY)
+        assertThat(importFailureMessage(cause)).isEqualTo(FORMAT_REJECTED)
+    }
+
+    @Test
+    fun invalidDnoteFormatException_mimetypeContentMismatch_mapsToFormatRejectedMessage() {
+        val cause =
+            InvalidDnoteFormatException(InvalidDnoteFormatException.Reason.MIMETYPE_CONTENT_MISMATCH)
+        assertThat(importFailureMessage(cause)).isEqualTo(FORMAT_REJECTED)
+    }
+
+    // ② 비형식 실패 — domain.exception 3종
+
+    @Test
+    fun domainIOException_mapsToNonFormatFailureMessage() {
+        val cause = DomainIOException("disk error")
+        assertThat(importFailureMessage(cause)).isEqualTo(NON_FORMAT_FAILURE)
+    }
+
+    @Test
+    fun domainFileNotFoundException_mapsToNonFormatFailureMessage() {
+        val cause = DomainFileNotFoundException("not found")
+        assertThat(importFailureMessage(cause)).isEqualTo(NON_FORMAT_FAILURE)
+    }
+
+    @Test
+    fun insufficientStorageException_mapsToNonFormatFailureMessage() {
+        val cause = InsufficientStorageException("no space")
+        assertThat(importFailureMessage(cause)).isEqualTo(NON_FORMAT_FAILURE)
+    }
+
+    // ③ 손상/비호환 — 잔여 DocumentException 5종
+
+    @Test
+    fun corruptedContainerException_mapsToCorruptedOrIncompatibleMessage() {
+        val cause = CorruptedContainerException("missing part")
+        assertThat(importFailureMessage(cause)).isEqualTo(CORRUPTED_OR_INCOMPATIBLE)
+    }
+
+    @Test
+    fun deserializationException_mapsToCorruptedOrIncompatibleMessage() {
+        val cause = DeserializationException("bad json")
+        assertThat(importFailureMessage(cause)).isEqualTo(CORRUPTED_OR_INCOMPATIBLE)
+    }
+
+    @Test
+    fun invalidDocumentException_mapsToCorruptedOrIncompatibleMessage() {
+        val cause = InvalidDocumentException("invalid structure")
+        assertThat(importFailureMessage(cause)).isEqualTo(CORRUPTED_OR_INCOMPATIBLE)
+    }
+
+    @Test
+    fun unsupportedFormatVersionException_mapsToCorruptedOrIncompatibleMessage() {
+        val cause = UnsupportedFormatVersionException(
+            requiredMajor = 2,
+            actualVersion = DnoteFormatVersion(major = 3, minor = 0),
+        )
+        assertThat(importFailureMessage(cause)).isEqualTo(CORRUPTED_OR_INCOMPATIBLE)
+    }
+
+    @Test
+    fun serializationException_mapsToCorruptedOrIncompatibleMessage() {
+        val cause = SerializationException("cannot serialize")
+        assertThat(importFailureMessage(cause)).isEqualTo(CORRUPTED_OR_INCOMPATIBLE)
+    }
+
+    // ④ else 폴백 — DocumentException 계열 밖 (java.io FQN 구분 + 일반 RuntimeException)
+
+    @Test
+    fun javaIoIOException_mapsToNonFormatFailureMessage() {
+        val cause = JavaIOException("stream closed")
+        assertThat(importFailureMessage(cause)).isEqualTo(NON_FORMAT_FAILURE)
+    }
+
+    @Test
+    fun javaIoFileNotFoundException_mapsToNonFormatFailureMessage() {
+        val cause = JavaFileNotFoundException("no such file")
+        assertThat(importFailureMessage(cause)).isEqualTo(NON_FORMAT_FAILURE)
+    }
+
+    @Test
+    fun genericRuntimeException_mapsToNonFormatFailureMessage() {
+        val cause = RuntimeException("unexpected")
+        assertThat(importFailureMessage(cause)).isEqualTo(NON_FORMAT_FAILURE)
+    }
+
+    // 전건 사상 단정 — DocumentException 하위 9종 전부가 3종 리터럴 중 하나로 사상됨
+    //
+    // 전건 고정의 실 가드는 production 의 DocumentException exhaustive when
+    // (ImportFailureMessages.kt, 컴파일 시점 — 하위 타입 추가 시 분기 누락이 컴파일 에러로
+    // 드러난다)이며, 이 테스트는 사상 결과가 알려진 3종 문면 안에 드는지만 고정한다.
+
+    @Test
+    fun allDocumentExceptionSubtypes_mapToOneOfTheThreeKnownMessages() {
+        val knownMessages = setOf(FORMAT_REJECTED, NON_FORMAT_FAILURE, CORRUPTED_OR_INCOMPATIBLE)
+        val allSubtypes: List<DocumentException> = listOf(
+            InvalidDnoteFormatException(InvalidDnoteFormatException.Reason.NOT_A_ZIP),
+            CorruptedContainerException("missing part"),
+            UnsupportedFormatVersionException(2, DnoteFormatVersion(3, 0)),
+            DomainFileNotFoundException("not found"),
+            DomainIOException("disk error"),
+            InsufficientStorageException("no space"),
+            InvalidDocumentException("invalid structure"),
+            SerializationException("cannot serialize"),
+            DeserializationException("bad json"),
+        )
+
+        allSubtypes.forEach { cause ->
+            assertThat(importFailureMessage(cause)).isIn(knownMessages)
+        }
+    }
+}

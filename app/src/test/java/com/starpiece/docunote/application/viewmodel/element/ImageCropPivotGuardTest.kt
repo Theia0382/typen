@@ -11,6 +11,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
+import com.starpiece.docunote.testImageMedia
 
 /**
  * crop 이미지 pivot 통일 재발방지 가드 (AC2 — 제약2·hit) — crop 이미지의 회전 pivot 과 hit 역변환
@@ -49,7 +50,7 @@ class ImageCropPivotGuardTest : BaseTest() {
             id = ElementId.generate(),
             bounds = RectEMU(200, 200, 600, 600),
             zOrder = 0,
-            referenceKey = "media/img-test.png",
+            media = testImageMedia("media/img-test.png"),
             mimeType = "image/png",
             transform = ElementTransform(offsetX = 30, offsetY = -40),
             style = ImageStyle(crop = ImageCrop(0.2f, 0.2f, 0.6f, 0.6f))
@@ -72,7 +73,7 @@ class ImageCropPivotGuardTest : BaseTest() {
             id = ElementId.generate(),
             bounds = bounds,
             zOrder = 0,
-            referenceKey = "media/img-test.png",
+            media = testImageMedia("media/img-test.png"),
             mimeType = "image/png",
             transform = transform,
             style = ImageStyle(crop = ImageCrop(0.2f, 0.2f, 0.6f, 0.6f))

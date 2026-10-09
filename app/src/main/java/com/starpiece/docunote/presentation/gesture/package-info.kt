@@ -11,7 +11,5 @@
  *
  * 패키지의 유일한 presentation 의존은 동위 계층인 `presentation/input` 의
  * `InputMode` 하나다.
- *
- * 구체 타입은 후속 단계에서 추가된다.
  */
 package com.starpiece.docunote.presentation.gesture

@@ -41,7 +41,7 @@ import org.robolectric.annotation.Config
  * @see InsertTab
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h800dp-land")
+@Config(manifest = Config.NONE, qualifiers = "w1280dp-h800dp-land")
 class InsertTabPageManagementButtonsTest : BaseTest() {
 
     @get:Rule
@@ -63,6 +63,7 @@ class InsertTabPageManagementButtonsTest : BaseTest() {
                     onPageInsertRequested = onPageInsertRequested,
                     onPageDeleteRequested = onPageDeleteRequested,
                     canDeleteCurrentPage = canDeleteCurrentPage,
+                    onFocusClaimChanged = {},
                     modifier = Modifier.width(240.dp)
                 )
             }

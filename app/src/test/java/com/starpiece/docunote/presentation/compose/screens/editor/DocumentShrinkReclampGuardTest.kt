@@ -33,6 +33,7 @@ import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.EditorEngineImpl
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
@@ -61,7 +62,7 @@ import org.robolectric.annotation.Config
  * 조립도 아니다. `editorViewModel` 만 non-null(실물)로 두고 `handwritingViewModel`/`cursor` 는
  * null 로 둔다 — `EditorCanvas` 의 [EditorInputLayer][com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer]
  * 호스팅 게이트가 3-파라미터(`handwritingViewModel`/`cursor`/`editorViewModel`) 동시 non-null
- * 이므로(`EditorCanvas.kt:1079`), `cursor = null` 만으로 그 Layer 가 미호스팅되어
+ * 이므로(`EditorCanvas.kt:1203`), `cursor = null` 만으로 그 Layer 가 미호스팅되어
  * [DocumentGrowthPanGuardTest] 가 규율한 `pointerInput` 지연 기동·미재시작 제약(4-key stale
  * closure)을 원천 회피한다 — 이 가드는 gesture 를 전혀 쓰지 않고 `editorViewModel.dispatch(...)`
  * 직접 호출로만 구동한다.
@@ -75,9 +76,10 @@ import org.robolectric.annotation.Config
  *    [EditorCommand.InsertNewPageAfter] 를 dispatch 한다 — 그 결과 cursor 가 새 페이지의 첫
  *    문단으로 자동 이동한다([EditorEngineImpl] 의 private `executeInsertNewPageAfter` 가 새
  *    첫 문단 id 로 `Cursor` 를 조립해 `EditorResult` 에 싣는다). `pageJumpRequest` 는 viewport
- *    만 옮길 뿐 커서는 옮기지 않는다(`EditorScreen.kt:1109`).
+ *    만 옮길 뿐 커서는 옮기지 않는다(`EditorScreen.kt:1229-1230` — `pageJumpRequest` 하향 +
+ *    `onPageJumpHandled` 리셋 콜백).
  * 2. **`document` 재투입 결선.** `EditorCanvas` 는 `document` 를 평범한 파라미터로 받으므로
- *    (`EditorCanvas.kt:312`), `editorViewModel.document` 를 `collectAsState()` 로
+ *    (`EditorCanvas.kt:317`), `editorViewModel.document` 를 `collectAsState()` 로
  *    `EditorCanvas(document = …)` 에 직접 결선한다 — 결선 없이는 dispatch 결과가 컴포지션에
  *    반영되지 않아 "기하 변화 없음" 이라는 무의미한 이유로 가드가 항상 GREEN 이 된다.
  *
@@ -93,19 +95,21 @@ import org.robolectric.annotation.Config
  *
  * # ②-b 의 "regime 전환"에 대한 정확한 서술
  *
- * `TransformState.computeFitScale` 은 페이지가 viewport 보다 넓을 때 라도 `MARGIN_FACTOR`(<1)
- * 여유를 두고 scale 을 산출하므로(대수적으로 `content < viewport/scale` 이 두 축 모두에서 항상
- * 성립), 자연 fit-center 직후 상태는 X 축이 이미 "중앙 수렴" 분기다 — "폭 축소가 pan-clamp 를
- * center 로 전환시킨다" 는 boolean 분기 전환이 아니라, **중앙 수렴 리터럴 값이 새 폭을 반영해
- * 갱신되는지**가 관측 대상이다(수리 전에는 옛 폭 기준 값에 고착). 관측 자체는 AC2 X leg 문면
+ * `TransformState.computeFitScale` 은 폭이 binding 이면 `scale · content = MARGIN_FACTOR · viewport`
+ * (920)로 산출하고, 교차축 끝단 여유 `m = CROSS_AXIS_EDGE_MARGIN_FACTOR · viewport`(120)의 두 배와
+ * 합하면 viewport 를 넘어(`920 + 240 > 1000`) 자연 fit-center 직후 상태는 X 축이 pan 분기다 — 진입
+ * 중앙값 420 은 pan 밴드 `[260, 580]` 의 중점이라 clamp 항등으로 남는다. 폭 축소(200)는 X 를 중앙 수렴
+ * 분기(`100 + 240 ≤ 1000`)로 옮기므로, 관측 대상은 **재-clamp 가 새 폭의 중앙 수렴 리터럴(−400)을
+ * 실제로 써 넣는지**다(수리 전에는 옛 폭 기준 값 420 에 고착). 관측 자체는 AC2 X leg 문면
  * ("폭 축소 시 offsetX 가 새 중앙값으로 이동")과 정합한다.
  *
  * # userHasTransformed 래치
  *
- * 기존 center effect(`EditorCanvas.kt:493-526`)는 `contentWidthPx`/`viewportSize` 변화에도
+ * 기존 center effect(`EditorCanvas.kt:566-599`)는 `contentWidthPx`/`viewportSize` 변화에도
  * 재발화한다(`!userHasTransformed` 게이트). 이 가드가 검증 대상으로 삼는 것은 그 기존 effect 가
  * 아니라 신설 재-clamp effect 이므로, 각 leg 는 `pageJumpRequest` 로 1 회 점프해
- * `userHasTransformed = true` 를 래치(`EditorCanvas.kt:618`)한 뒤에만 폭·viewport 변경을
+ * `userHasTransformed = true` 를 래치(`EditorCanvas.kt:691` — `pageJumpRequest` 를 소비하는
+ * `LaunchedEffect(pageJumpRequest, viewportSize)` 안의 방침 6 래치)한 뒤에만 폭·viewport 변경을
  * dispatch 한다 — 래치 없이 변경하면 기존 center effect 가 재발화해 재-clamp effect 유무와
  * 무관하게 항상 올바른 값이 나와(vacuous) 가드가 무의미해진다.
  *
@@ -117,7 +121,7 @@ import org.robolectric.annotation.Config
  * 항등이 성립하는 안전망 성격).
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class DocumentShrinkReclampGuardTest : BaseTest() {
 
     @get:Rule
@@ -141,7 +145,7 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
 
         val baseDocument = buildUniformPagesDocument(pageWidthPx, pageHeightPx, count = 3)
         val editorViewModel = newEditorViewModel(baseDocument)
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
 
         var pageJumpRequest by mutableStateOf<PageId?>(null)
         composeTestRule.setContent {
@@ -151,8 +155,8 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
                     document = doc,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
-                    viewportCalculator = viewportManager,
-                    inputCoordinateResolver = viewportManager,
+                    viewportCalculatorFor = { viewportManager },
+                    inputCoordinateResolverFor = { viewportManager },
                     positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = null,
@@ -200,10 +204,12 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
         ).that(sizeBeforeDelete.height - sizeAfterDelete.height).isEqualTo(pageHeightPx)
 
         // 본 단언 — CONTENT_ANCHOR 의 localToRoot Y 가 새 clamp 밴드의 maxOffsetY 리터럴을 반영한다.
-        //   scale=1.0(fitScale, viewport 가 첫 페이지보다 충분히 커 raw fit ≥ 1) 이므로 pivot 항 0 —
-        //   maxOffsetY = cumulative(2700) - viewportH(1200) = 1500.
+        //   scale=1.0(fitScale, viewport 가 첫 페이지보다 충분히 커 raw fit ≥ 1) 이므로 pivot 항 0.
+        //   삭제 전 말미(index 3) 점프 offsetY = 2700 + (900 − 1200)/2 = 2550 (4 page 밴드
+        //   [−600, 3600 − 600 = 3000] 안). 삭제 후 주축 밴드 [−600, 2700 − 600 = 2100] 의 상한을 넘어
+        //   maxOffsetY = cumulative(2700) − viewportH/2(600) = 2100 으로 재-clamp 된다.
         val cumulativeAfterDeletePx = 3 * pageHeightPx.toFloat()
-        val expectedOffsetYPostFix = cumulativeAfterDeletePx - viewportHeightPx
+        val expectedOffsetYPostFix = cumulativeAfterDeletePx - viewportHeightPx / 2f
         val viewportRootY = viewportBoxRoot(composeTestRule).y
         val expectedRootY = viewportRootY - expectedOffsetYPostFix
         val actualRootY = contentAnchorRoot(composeTestRule).y
@@ -229,7 +235,7 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
 
         val document = buildSinglePageDocument(wideWidthPx, pageHeightPx)
         val editorViewModel = newEditorViewModel(document)
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
 
         var pageJumpRequest by mutableStateOf<PageId?>(null)
         composeTestRule.setContent {
@@ -239,8 +245,8 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
                     document = doc,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
-                    viewportCalculator = viewportManager,
-                    inputCoordinateResolver = viewportManager,
+                    viewportCalculatorFor = { viewportManager },
+                    inputCoordinateResolverFor = { viewportManager },
                     positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = null,
@@ -258,8 +264,9 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
         composeTestRule.waitForIdle()
 
         // scale = widthFit = (1000*0.92)/1840 = 0.5 (heightFit=(1200*0.92)/900=1.2267 이 더 커
-        //   폭이 binding). 전제 — 축소 전 offsetX 손계산: visibleWidthPx = 1000/0.5 = 2000,
-        //   content(1840) < 2000 → 중앙 수렴 (1840-1000)/2 = 420. screenX = (0-420)*0.5+500*0.5=40.
+        //   폭이 binding). 전제 — 축소 전 offsetX 손계산: m = 0.12·1000 = 120, s·W + 2m =
+        //   920 + 240 > 1000 → pan 밴드 [500·0.5/0.5 − 120/0.5, 1840 − (1000 − 250)/0.5 + 120/0.5] =
+        //   [260, 580] 안이라 진입 중앙값 (1840-1000)/2 = 420 유지. screenX = (0-420)*0.5+500*0.5=40.
         val scale = 0.5f
         val pivotX = viewportWidthPx / 2f
         val viewportRootX = viewportBoxRoot(composeTestRule).x
@@ -286,8 +293,8 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
         )
         composeTestRule.waitForIdle()
 
-        // 본 단언 — 새 폭(200) 기준 중앙 수렴: visibleWidthPx 는 scale 불변(0.5)이라 여전히
-        //   2000, content(200) < 2000 → 중앙 수렴 (200-1000)/2 = -400.
+        // 본 단언 — 새 폭(200) 기준 중앙 수렴: scale 불변(0.5)이라 s·W + 2m = 100 + 240 ≤ 1000
+        //   → 중앙 수렴 (200-1000)/2 = -400.
         //   screenX = (0-(-400))*0.5 + 500*0.5 = 450.
         val expectedRootXAfterShrink = viewportRootX +
             (0f - (-400f)) * scale + pivotX * (1f - scale)
@@ -311,7 +318,7 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
 
         val document = buildSinglePageDocument(pageWidthPx, pageHeightPx)
         val editorViewModel = newEditorViewModel(document)
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
 
         var pageJumpRequest by mutableStateOf<PageId?>(null)
         var stageWidthDp by mutableStateOf(1200.dp)
@@ -323,8 +330,8 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
                     document = doc,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
-                    viewportCalculator = viewportManager,
-                    inputCoordinateResolver = viewportManager,
+                    viewportCalculatorFor = { viewportManager },
+                    inputCoordinateResolverFor = { viewportManager },
                     positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = null,
@@ -341,20 +348,21 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
         pageJumpRequest = document.pages.first().id
         composeTestRule.waitForIdle()
 
-        // 컨테이너 축소 — (1200,1200) → (400,400). scale 은 1.0 로 고정(재-clamp 는 scale 을
-        //   재적합하지 않는다 — 오프셋만 clamp).
+        // 컨테이너 축소 — (1200,1200) → (400,200). scale 은 1.0 로 고정(재-clamp 는 scale 을
+        //   재적합하지 않는다 — 오프셋만 clamp). 높이를 200 으로 줄이는 이유: 주축 하한 −Py 가
+        //   이전 offsetY(−150) 위로 올라와야 Y 도 재-clamp 를 요구한다(높이 400 이면 하한 −200 이라
+        //   −150 이 그대로 유효해 Y leg 가 재-clamp 유무를 가르지 못한다).
         stageWidthDp = 400.dp
-        stageHeightDp = 400.dp
+        stageHeightDp = 200.dp
         composeTestRule.waitForIdle()
 
-        // 본 단언 — 새 viewport(400x400) 기준: X 는 content(300)<visibleW(400/1) → 중앙 수렴
-        //   (300-400)/2=-50. Y 는 cumulative(900) ≥ viewportH(400, raw) → pan-clamp,
-        //   pivotY=200, minOffsetY=200*(1-1)/1=0, maxOffsetY=900-(400-0)/1=500 — 이전 offsetY(-150,
-        //   1200 높이 기준 center 값)가 새 하한(0) 아래로 벗어나 0 으로 clamp. scale=1 이라 pivot
-        //   항 0 — screenX=-(-50)=50, screenY=-(0)=0.
+        // 본 단언 — 새 viewport(400x200) 기준: X 는 m = 0.12·400 = 48, s·W + 2m = 300 + 96 ≤ 400
+        //   → 중앙 수렴 (300-400)/2=-50. Y 는 주축 밴드 [−Py, C − Py] = [−100, 900 − 100 = 800] —
+        //   이전 offsetY(-150, 1200 높이 기준 첫 page 세로 중앙값)가 새 하한(−100) 아래로 벗어나 −100
+        //   으로 clamp. scale=1 이라 pivot 항 0 — screenX=-(-50)=50, screenY=-(-100)=100.
         val viewportRoot = viewportBoxRoot(composeTestRule)
         val expectedRootX = viewportRoot.x + 50f
-        val expectedRootY = viewportRoot.y + 0f
+        val expectedRootY = viewportRoot.y + 100f
         val actualRoot = contentAnchorRoot(composeTestRule)
 
         assertWithMessage(
@@ -362,9 +370,9 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
                 "되지 않았다 (기대=$expectedRootX, 실측=${actualRoot.x})"
         ).that(actualRoot.x.toDouble()).isWithin(1.0).of(expectedRootX.toDouble())
         assertWithMessage(
-            "본 단언(Y) — viewport 축소 후 CONTENT_ANCHOR root Y 가 새 clamp 하한(0) 으로 " +
+            "본 단언(Y) — viewport 축소 후 CONTENT_ANCHOR root Y 가 새 clamp 하한(-100) 으로 " +
                 "재-clamp 되지 않았다 (기대=$expectedRootY, 실측=${actualRoot.y}) — 재-clamp effect " +
-                "부재 시 옛(1200 높이 기준) center 오프셋(-150, 새 [0,500] 밴드 밖)에 고착된다."
+                "부재 시 옛(1200 높이 기준) center 오프셋(-150, 새 [-100,800] 밴드 밖)에 고착된다."
         ).that(actualRoot.y.toDouble()).isWithin(1.0).of(expectedRootY.toDouble())
     }
 
@@ -380,7 +388,7 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
 
         val document = buildSinglePageDocument(pageWidthPx, pageHeightPx)
         val editorViewModel = newEditorViewModel(document)
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
 
         composeTestRule.setContent {
             val doc by editorViewModel.document.collectAsState()
@@ -389,8 +397,8 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
                     document = doc,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
-                    viewportCalculator = viewportManager,
-                    inputCoordinateResolver = viewportManager,
+                    viewportCalculatorFor = { viewportManager },
+                    inputCoordinateResolverFor = { viewportManager },
                     positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = null,
@@ -402,7 +410,8 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
         composeTestRule.waitForIdle()
 
         // 정사각 300x300 페이지, 정사각 1200x1200 viewport → scale=1.0(fitScale, raw fit ≥ 1),
-        //   양축 모두 content < viewport → 중앙 수렴 (300-1200)/2 = -450, screenX=screenY=450.
+        //   첫 page 중앙 배치 (300-1200)/2 = -450 — X 는 교차축 수렴(300 + 2·48 ≤ 1200), Y 는 주축
+        //   밴드 [−600, 300 − 600 = −300] 안이라 그대로. screenX=screenY=450.
         val viewportRoot = viewportBoxRoot(composeTestRule)
         val expectedRootX = viewportRoot.x + 450f
         val expectedRootY = viewportRoot.y + 450f
@@ -429,7 +438,7 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
 
         val baseDocument = buildUniformPagesDocument(pageWidthPx, pageHeightPx, count = 2)
         val editorViewModel = newEditorViewModel(baseDocument)
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
 
         var pageJumpRequest by mutableStateOf<PageId?>(null)
         composeTestRule.setContent {
@@ -439,8 +448,8 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
                     document = doc,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
-                    viewportCalculator = viewportManager,
-                    inputCoordinateResolver = viewportManager,
+                    viewportCalculatorFor = { viewportManager },
+                    inputCoordinateResolverFor = { viewportManager },
                     positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = null,
@@ -457,24 +466,24 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
         pageJumpRequest = baseDocument.pages.first().id
         composeTestRule.waitForIdle()
 
-        // 성장 전 — cumulative(1800) ≥ viewportH(1200) → pan-clamp, minOffsetY=0,
-        //   maxOffsetY=1800-1200=600. center 목표(-150) 가 하한 아래라 0 으로 clamp(top-pinned).
-        //   X 는 content(300)<viewport(1200) → 중앙 수렴 -450.
+        // 성장 전 — 주축 밴드 [−Py, C − Py] = [−600, 1800 − 600 = 1200]. 첫 page 세로 중앙 목표
+        //   (900 − 1200)/2 = −150 이 밴드 안이라 그대로 −150 → screenY = 150.
+        //   X 는 m = 48, 300 + 96 ≤ 1200 → 중앙 수렴 -450.
         val viewportRoot = viewportBoxRoot(composeTestRule)
         val expectedRootXBeforeGrowth = viewportRoot.x + 450f
-        val expectedRootYBeforeGrowth = viewportRoot.y + 0f
+        val expectedRootYBeforeGrowth = viewportRoot.y + 150f
         val rootBeforeGrowth = contentAnchorRoot(composeTestRule)
         assertWithMessage(
             "전제 — 성장 전 CONTENT_ANCHOR root X 가 손계산(450) 과 다르다 (실측=" +
                 "${rootBeforeGrowth.x})"
         ).that(rootBeforeGrowth.x.toDouble()).isWithin(1.0).of(expectedRootXBeforeGrowth.toDouble())
         assertWithMessage(
-            "전제 — 성장 전 CONTENT_ANCHOR root Y 가 top-pin(0) 과 다르다 (실측=" +
+            "전제 — 성장 전 CONTENT_ANCHOR root Y 가 첫 page 세로 중앙(150) 과 다르다 (실측=" +
                 "${rootBeforeGrowth.y})"
         ).that(rootBeforeGrowth.y.toDouble()).isWithin(1.0).of(expectedRootYBeforeGrowth.toDouble())
 
-        // 성장 — 3번째 PermanentPage 추가(cumulative 2700). 새 maxOffsetY=1500 ≥ 현재 offsetY(0)
-        //   → clamp 항등. contentWidth 는 무변(동일 폭 페이지 삽입) → X 도 항등.
+        // 성장 — 3번째 PermanentPage 추가(cumulative 2700). 새 밴드 [−600, 2100] 안에 현재
+        //   offsetY(−150) → clamp 항등. contentWidth 는 무변(동일 폭 페이지 삽입) → X 도 항등.
         editorViewModel.dispatch(EditorCommand.InsertNewPageAfter(baseDocument.pages.last().id))
         composeTestRule.waitForIdle()
         val grownDocument = editorViewModel.document.value
@@ -490,7 +499,7 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
                 "움직였다."
         ).that(rootAfterGrowth.x.toDouble()).isWithin(1.0).of(expectedRootXBeforeGrowth.toDouble())
         assertWithMessage(
-            "본 단언(Y) — 문서 성장 후 CONTENT_ANCHOR root Y 가 무변경(0) 이 아니다 (실측=" +
+            "본 단언(Y) — 문서 성장 후 CONTENT_ANCHOR root Y 가 무변경(150) 이 아니다 (실측=" +
                 "${rootAfterGrowth.y}) — 재-clamp effect 가 유효 범위 안 transform 을 불필요하게 " +
                 "움직였다."
         ).that(rootAfterGrowth.y.toDouble()).isWithin(1.0).of(expectedRootYBeforeGrowth.toDouble())

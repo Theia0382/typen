@@ -7,10 +7,12 @@ import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.layout.exception.MergeFailureException
 import com.starpiece.docunote.domain.layout.exception.PromotionFailureException
 import com.starpiece.docunote.domain.layout.exception.SplitFailureException
 import com.starpiece.docunote.domain.layout.model.CaretPosition
+import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import com.starpiece.docunote.domain.layout.model.PageBoundaryMetric
 import com.starpiece.docunote.domain.layout.model.PageTextSlice
 import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
@@ -19,14 +21,18 @@ import com.starpiece.docunote.domain.layout.model.PromotionResult
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.SelectionFragment
 import com.starpiece.docunote.domain.layout.model.TextHitResult
+import com.starpiece.docunote.domain.layout.model.VerticalDirection
+import com.starpiece.docunote.domain.layout.model.VisualLineNeighbor
+import com.starpiece.docunote.domain.layout.model.VisualLineBounds
 
 /**
  * Page-First Domain Model 의 LayoutEngine 인터페이스.
  *
  * # 책임
  *
- * 본 인터페이스는 LayoutEngine Spec §13.1 의 14 메서드(책임 H 의 페이지 표시 슬라이스 질의
- * [computePageTextSlice] 포함)를 정의한다. 책임 영역 매트릭스 (spec §1.2):
+ * 본 인터페이스는 layout-engine Spec §13.1 의 17 메서드(책임 H 의 페이지 표시 슬라이스 질의
+ * [computePageTextSlice] 와 run 폭 측정 질의 [measureRunsWidth] 포함)를 정의한다. 책임 영역
+ * 매트릭스 (layout-engine Spec §1.2):
  *
  * | 책임 | 영역 | 노출 |
  * |---|---|---|
@@ -37,21 +43,23 @@ import com.starpiece.docunote.domain.layout.model.TextHitResult
  * | E | 격상 (Promotion — §7) | 시그니처 + default body |
  * | F | 페이지 나누기 (Split — §8) | 시그니처 + default body |
  * | G | 페이지 합치기 (Merge — §9) | 시그니처 + default body |
- * | H | cursor / selection / Hit Test / 페이지 표시 슬라이스 query (§10 / §11 / §13.5) | 시그니처 + default body |
+ * | H | cursor / selection / Hit Test / 페이지 표시 슬라이스 / run 폭 측정 query (참고: layout-engine Spec §10 / §11 / §13.5) | 시그니처 + default body (시각 라인 질의 2종은 완전 본문) |
  * | J | PermanentPage 별 흐름 격리 (I-FP5 — §6.4) | 구현 |
  * | K | 3-tier 캐시 (§12) | 구현 |
  *
  * # 시그니처 노출 정책
  *
- * [LayoutEngineImpl] 가 완전한 본문을 보유하는 5 메서드 (책임 A/B/C/D/J/K):
+ * [LayoutEngineImpl] 가 완전한 본문을 보유하는 7 메서드 (책임 A/B/C/D/H/J/K):
  *   - [layoutDocument]
  *   - [applyTextFlowChange]
  *   - [computeContentArea]
  *   - [getLineLayout]
+ *   - [locateVisualLine]
+ *   - [resolveVerticalNeighbor]
  *   - [invalidateAllCaches]
  *
- * 책임 E/F/G/H 의 9 메서드는 interface default body 를 노출하며 [LayoutEngineImpl] 가 완전한
- * 본문 override 를 보유한다. default body 의 fallback 정책은 null / emptyList / error 다:
+ * 책임 E/F/G/H 의 10 메서드는 interface default body 를 노출하며 [LayoutEngineImpl] 가 완전한
+ * 본문 override 를 보유한다. default body 의 fallback 정책은 null / emptyList / error / 0 이다:
  *   - [promote] (default body — `error` throw)
  *   - [split] (default body — `error` throw)
  *   - [merge] (default body — `error` throw)
@@ -61,8 +69,9 @@ import com.starpiece.docunote.domain.layout.model.TextHitResult
  *   - [hitTestText] (default body — `null`)
  *   - [hitTestOverlay] (default body — `null`)
  *   - [computePageTextSlice] (default body — `null`)
+ *   - [measureRunsWidth] (default body — `0L`)
  *
- * 본 9 메서드의 default body 정책 상세는 아래 "후속 기여 영역" 헤더 KDoc 참조.
+ * 본 10 메서드의 default body 정책 상세는 아래 "후속 기여 영역" 헤더 KDoc 참조.
  *
  * # Domain Layer 순수성
  *
@@ -70,16 +79,17 @@ import com.starpiece.docunote.domain.layout.model.TextHitResult
  * / `RectEMU` / `PointEMU` / `ParagraphLineLayout` / `CaretPosition` / `SelectionFragment` /
  * `TextHitResult` / `PageBoundaryMetric` / `LayoutCacheConfig` / `PageTextSlice` /
  * `ParagraphSliceEntry` / `PromotionFailureException` / `SplitFailureException` /
- * `MergeFailureException`) 은 Domain Layer 위치 — `android.*` / `androidx.*` 의존 0.
+ * `MergeFailureException` / `VerticalDirection` / `VisualLineBounds` / `VisualLineNeighbor` / `Run`)
+ * 은 Domain Layer 위치 — `android.*` / `androidx.*` 의존 0.
  *
  * @see com.starpiece.docunote.domain.layout.LayoutEngineImpl
  * @see com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
  * @see com.starpiece.docunote.domain.layout.model.PageBoundaryMetric
- * @see <a href="/Docs/Specs/layout-engine/docunote-layout-engine-spec">LayoutEngine Spec §13.1</a>
+ * @see <a href="/Specs/layout-engine/docunote-layout-engine-spec">LayoutEngine Spec §13.1</a>
  */
 interface LayoutEngine {
 
-    // ==================== 구현 영역 (책임 A/B/C/D/J/K) ====================
+    // ==================== 구현 영역 (책임 A/B/C/D/H(시각 라인 질의)/J/K) ====================
 
     /**
      * 문서 전체의 layout 을 계산하고 (필요 시) EphemeralPage 자동 생성/소멸을 수행한 결과 [Document] 반환.
@@ -116,9 +126,10 @@ interface LayoutEngine {
      * @param changedPermanentPageIds reflow 대상 PermanentPage 식별자 set
      * @param invalidatedParagraphIds Tier 1 lineLayout 캐시 무효화 대상 paragraph 식별자 set
      *                                (default: empty — 무효화 없음. [LayoutEngineImpl] 은 이
-     *                                set 이 비어있으면 Tier 1 evict 를 0 회 수행하므로, 내용이
-     *                                바뀐 paragraph 를 호출자가 명시해야 그 paragraph 의 stale
-     *                                [ParagraphLineLayout] 이 캐시에서 제거된다)
+     *                                set 이 비어있으면 Tier 1 evict 를 0 회 수행한다. `LineLayoutCache.Key`
+     *                                의 `contentHash` 가 콘텐츠 변경을 자동으로 반영해 무효화
+     *                                없이도 (거의 항상) miss 로 재계산되므로, 이 인자는 stale
+     *                                entry 의 eager evict — LRU 위생 목적이다)
      * @return reflow 후 갱신된 [Document] (immutable copy-on-write)
      */
     fun applyTextFlowChange(
@@ -158,19 +169,98 @@ interface LayoutEngine {
     ): ParagraphLineLayout?
 
     /**
+     * (paragraphId, charOffset) 이 놓인 시각 라인 (wrap 라인) 의 사실 — 시작 offset · 그 라인 위 마지막 caret offset ·
+     * contentArea-local caret X ([xInContent][VisualLineBounds.xInContent] 좌표계 성립 전제는
+     * [VisualLineBounds] 참조). 표시 페이지 정체는 싣지 않는다 (§10.1 이 권위). 경계 offset (비말단
+     * 라인의 endCharOffset) 의 귀속은 [affinity] 가 정한다 — [CursorAffinity.Downstream] 이면
+     * [ParagraphLineLayout.findLineIndexForOffset] 과 같이 다음 라인, [CursorAffinity.Upstream]
+     * 이고 그 경계가 유효하면 그 앞 라인([ParagraphLineLayout.upstreamLineIndexOrNull]).
+     *
+     * @param document 입력 Document (paragraphId 검색용)
+     * @param paragraphId 조회 대상 paragraph 식별자
+     * @param charOffset paragraph 안 0-based char offset
+     * @param affinity [charOffset] 의 시각 축 — wrap 경계에서 앞 줄(Upstream) / 다음 줄(Downstream)
+     *        중 어느 줄을 겨냥하는지. 기본값 없음 — 호출부의 명시 배선을 컴파일이
+     *        강제한다.
+     * @return [VisualLineBounds], 또는 null — 문단이 Document 안에 없거나, charOffset 이 속한 라인
+     *         격자가 비어 lineIndex 가 [ParagraphLineLayout.lines] 밖인 경우 (방어 경로 — 현행
+     *         [ILineBreaker] 는 빈 문단에도 1행을 내므로 production 도달 불가)
+     */
+    fun locateVisualLine(
+        document: Document,
+        paragraphId: ParagraphId,
+        charOffset: Int,
+        affinity: CursorAffinity
+    ): VisualLineBounds?
+
+    /**
+     * (paragraphId, charOffset) 이 놓인 시각 라인의 위/아래 인접 시각 라인을 찾아 goalXInContent 를 그 라인의
+     * charOffset 으로 역매핑한다. 후보는 표시 슬라이스 ([computePageTextSlice]) 의 non-EMPTY entry 의
+     * `visibleLines` 이며, 현재 표시 페이지 안에서 찾지 못하면 `Document.pages` 순서로 표시 페이지를 ±1
+     * 전진한다 — 부모↔자식 EphemeralPage 경계와 PermanentPage (흐름) 경계를 모두 넘는다. 문서 끝까지
+     * 후보가 없을 때만 null (그 방향으로 시각 라인 없음).
+     *
+     * goalXInContent 는 contentArea-local EMU 이며 페이지가 바뀌어도 그대로 적용된다 (좌표계 성립
+     * 전제는 [VisualLineBounds] 참조). 산출
+     * charOffset 은 `[lineStartCharOffset, lineEndCaretOffset]` 안이다 — goalXInContent 가 대상
+     * 라인 width 이상이면 `lineEndCaretOffset`(말단·비말단을 가리지 않는 그 라인의
+     * `endCharOffset` 그대로 — I-EE8), 아니면 [hitTestText] 와 같은 X→offset 산식 (floor). 착지
+     * 커서의 [CursorAffinity] 는 그 (line, offset) 쌍을 [ParagraphLineLayout.affinityForLine] 으로
+     * 재압축한 값이다. 산출 offset 이 후보 라인의 표시 페이지로
+     * 귀속되지 않으면([resolveCaretPosition] 의 문단 위치 해상이 다른 표시 페이지를 고르는 교차
+     * 세대 이음매 형상) 같은 라인 안에서 그 페이지의 raw 귀속 구간과의 교집합 중 가장 가까운
+     * offset 으로 보정하고 그 (line, 보정된 offset) 쌍으로 affinity 를 다시 압축한다 — 착지
+     * 라인은 바뀌지 않고 X 만 이동하며, goal X 는 입력값 그대로 보존된다.
+     *
+     * 입력 문단이 Document 안에 없거나, 입력 커서가 놓인 표시 페이지의 슬라이스에서 그 문단 entry 가
+     * 없거나 EMPTY 이면 [resolveCaretPosition] 과 같은 불변식 위반이므로 fail-loud
+     * ([IllegalStateException]) — 이 질의의 null 은 "문서 끝" 한 가지 뜻만 가진다.
+     *
+     * **산출 커서의 표시 페이지 정합**: 산출 커서는 **같은 [LayoutEngine] 인스턴스**(같은 line
+     * 격자)의 [resolveCaretPosition] 이 고르는 표시 페이지와 정합한다 — 후보 라인이 발견된 표시
+     * 페이지와 산출 offset 의 귀속 페이지가 같음을 질의 안에서 재확인하고, 어긋나면 위 보정으로
+     * 맞춘다. 이 보장은 후보 라인의 char 구간과 그 표시 페이지의 귀속 구간이 겹치는 형상(경계
+     * 스냅이 EMPTY entry 를 만드는 교차 세대 축)에서 성립하며, 한 line 이 두 페이지에 중복/결락
+     * 배정되는 격자 발산(dup/loss)은 범위 밖이다 — 그 축에서는 보정 없이 역매핑값을 그대로
+     * 돌려주고 크래시는 없다. 다른 인스턴스가 같은 커서를 해상할 때 고르는 표시 페이지는 이
+     * 보장의 범위 밖이다.
+     *
+     * @param document 입력 Document
+     * @param paragraphId 현재 커서가 놓인 paragraph 식별자
+     * @param charOffset paragraph 안 0-based char offset (현재 커서 위치)
+     * @param affinity [charOffset] 의 시각 축 — 기점 라인 해상에 쓰인다. 기본값 없음 —
+     *        호출부의 명시 배선을 컴파일이 강제한다.
+     * @param direction 탐색 방향
+     * @param goalXInContent 보존할 목표 X 좌표 (contentArea-local EMU)
+     * @return [VisualLineNeighbor], 또는 null (그 방향으로 더 이상 시각 라인이 없음 — 문서 끝)
+     * @throws IllegalStateException 입력 (document, paragraphId, charOffset) 이 표시 슬라이스
+     *         불변식을 위반한 경우 (문단 미발견 / entry 부재 / EMPTY), 또는 질의 안에서 얻은
+     *         표시 페이지 식별자가 `document.pages` 에서 사라진 내부 모순
+     */
+    fun resolveVerticalNeighbor(
+        document: Document,
+        paragraphId: ParagraphId,
+        charOffset: Int,
+        affinity: CursorAffinity,
+        direction: VerticalDirection,
+        goalXInContent: Long
+    ): VisualLineNeighbor?
+
+    /**
      * 캐시 전체 무효화 (Tier 1 + Tier 3).
      *
-     * 호출 시점: ITextMeasurement 구현 변경 / 폰트 변경 / 글로벌 lineSpacing 정책 변경.
+     * 호출 시점: ITextMeasurement 구현 변경 / 측정 정준 DPI 상수 또는 폰트 자산 변경 /
+     * 글로벌 lineSpacing 정책 변경.
      */
     fun invalidateAllCaches()
 
     // ==================== 후속 기여 영역 (책임 E/F/G/H — default body) ====================
     //
-    // 본 영역의 9 메서드는 interface 의 default body 로 노출되며, [LayoutEngineImpl] 가 완전한
+    // 본 영역의 10 메서드는 interface 의 default body 로 노출되며, [LayoutEngineImpl] 가 완전한
     // 본문 override 를 보유합니다. default body 의 정책:
     //
     // 1. **runtime 진입 0 보존** — 모든 production 호출 site 는 [LayoutEngineImpl] 의 override
-    //    본문으로 진입합니다 (9 메서드 모두 [LayoutEngineImpl] 가 완전한 본문 override 보유).
+    //    본문으로 진입합니다 (10 메서드 모두 [LayoutEngineImpl] 가 완전한 본문 override 보유).
     //    본 default body 는 다음 시나리오에서만 진입 가능:
     //    - test stub 이 LayoutEngine 을 직접 구현하면서 의도적으로 일부 메서드를 override 하지
     //      않은 경우 (e.g. EditorEngineFixtures.kt 의 [internal class StubLayoutEngine])
@@ -181,16 +271,21 @@ interface LayoutEngine {
     //      `hitTestText` / `hitTestOverlay` / `computePageTextSlice` (빈 영역 hit = null —
     //      `computePageTextSlice` 의 null 은 Page 미발견 / EphemeralPage orphan 에 한정된다.
     //      `hitTestText` production
-    //      override 는 정상 경로에서 contentArea 안이면 라인 아래 clamp 로 non-null 을
-    //      반환하므로, 그 override 의 null 은 contentArea 밖(margin) / Page 미발견 /
-    //      EphemeralPage orphan / 빈 슬라이스(contentArea 높이 < 첫 line 높이)에 한정된다.
-    //      default body 는 언제나 null 이다. 상세는 [LayoutEngineImpl.hitTestText]
+    //      override 는 정상 경로에서 적중 게이트(contentArea 또는 텍스트 extent ∩ page
+    //      bounds) 안이면 라인 아래 clamp 로 non-null 을 반환하므로, 그 override 의
+    //      null 은 적중 게이트 밖(텍스트 extent 밖 여백) / Page 미발견 / EphemeralPage
+    //      orphan / 빈 슬라이스(슬라이스에 비-EMPTY entry 없음)에 한정된다. default body
+    //      는 언제나 null 이다. 상세는 [LayoutEngineImpl.hitTestText]
     //      KDoc "라인 아래 clamp" 참조).
     //    - **List return → emptyList()** : `resolveSelectionBounds` (selection 활성 케이스의 단순
     //      합리적 무흠집 default — caller 는 emptyList 를 "selection 안 hit fragment 0" 으로 해석).
     //    - **non-null Document / PromotionResult return → `error()` throw** : `promote`
     //      (PromotionResult 반환) / `split` / `merge` (Document 반환) — mutation operation 의
     //      silent no-op 회피 (caller 가 "atomic transaction 성공" 으로 오인 차단).
+    //    - **Long 측정 질의 → 0** : `measureRunsWidth` (빈 입력·미구현 모두 0 — caller 는 0 을
+    //      "측정 불가/빈 텍스트" 로 해석한다. 0 은 빈 텍스트의 실제 측정값과 구별되지 않으므로,
+    //      본 default body 를 실측정 없이 그대로 두는 구현은 "측정 안 됨"과 "빈 텍스트"를
+    //      혼동시킨다 — 진짜 구현은 반드시 override 해야 한다).
     //
     // 3. 본 default body 정책으로 인해 어떤 호출 site 도 NotImplementedError 를 throw 하지
     //    않으며, tap → cursor placement chain 의 진입 조건을 보장합니다.
@@ -301,12 +396,15 @@ interface LayoutEngine {
      * 본 default body 는 null 반환 (위 정책 #2 — nullable query 의 합리적 무흠집 default —
      * caller 는 null 을 "caret 위치 매핑 불가" 로 해석).
      *
+     * @param affinity [charOffset] 의 시각 축 — wrap·페이지 fit 경계에서 앞/다음 라인 중 어느
+     *        쪽을 겨냥하는지. 기본값 없음 — 호출부의 명시 배선을 컴파일이 강제한다.
      * @return caret 의 화면 좌표 [CaretPosition], 또는 null (default body / paragraph 미발견).
      */
     fun resolveCaretPosition(
         document: Document,
         paragraphId: ParagraphId,
-        charOffset: Int
+        charOffset: Int,
+        affinity: CursorAffinity
     ): CaretPosition? = null
 
     /**
@@ -344,16 +442,17 @@ interface LayoutEngine {
      * # override 정합
      *
      * - [LayoutEngineImpl.hitTestText] : production 본문 (PermanentPage / EphemeralPage 분기 +
-     *   contentArea bounds 검사 + paragraph 순회 + line / segment / charOffset 산출 + contentArea
-     *   안 miss 시 마지막 표시 line 으로의 Y clamp — 상세는 그 KDoc "라인 아래 clamp" 참조).
+     *   적중 게이트 검사(contentArea 또는 텍스트 extent ∩ page bounds) + paragraph
+     *   순회 + line / segment / charOffset 산출 + 게이트 안 miss 시 마지막 표시 line 으로의
+     *   Y clamp — 상세는 그 KDoc "라인 아래 clamp" 참조).
      * - [com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement] / [com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker]
      *   기반 Domain 단위 테스트 (`LayoutEngineImplHitTestTest.kt`) 가 본문 정합 검증.
      *
      * @return hit 한 텍스트 위치의 [TextHitResult], 또는 null (default body / Page 미발견 /
-     *         contentArea 밖 / EphemeralPage orphan / 빈 슬라이스 — contentArea 높이가 첫 line
-     *         높이보다 작은 경우). contentArea 안이고 표시 line 이 하나라도 있으면, production
-     *         override 는 어떤 paragraph line 에도 hit 하지 못해도 마지막 표시 line 으로 clamp 해
-     *         non-null 을 반환한다.
+     *         적중 게이트 밖(텍스트 extent 밖 여백) / EphemeralPage orphan / 빈 슬라이스(슬라이스에
+     *         비-EMPTY entry 없음)인 경우. 게이트 안이고 표시 line 이
+     *         하나라도 있으면, production override 는 어떤 paragraph line 에도 hit 하지
+     *         못해도 마지막 표시 line 으로 clamp 해 non-null 을 반환한다.
      */
     fun hitTestText(
         document: Document,
@@ -375,18 +474,19 @@ interface LayoutEngine {
      * 본 default body 는 null 반환 (위 정책 #2 — H 계열 nullable query 의 합리적 무흠집
      * default — caller 는 null 을 "슬라이스 산출 불가" 로 해석).
      *
-     * # 경계 스냅 — 소비 격자 자기정합
+     * # 경계 스냅 — fit 생산과 슬라이스 소비가 같은 함수로 스냅한다
      *
      * fit 경계·`flowRange` 의 char 위치는 **이 엔진의 line 격자와 다른 격자**(다른
-     * [ILineBreaker] 인스턴스, 또는 wire 로부터 복원된 문서)가 산출했을 수 있다. 본 질의는
-     * 그 char 경계를 그대로 line 포함 검사에 쓰지 않고, 이 엔진의 line 경계로 **정규화(스냅)**
-     * 한다(`ParagraphLineLayout.findLineBoundaryIndex` — [LayoutEngineImpl] 의
-     * `buildParagraphSliceEntries` 가 적용). 그 결과 이 격자의 어떤 line 도 완결하지 못하는
-     * char 경계는 그 문단의 표시 구간을 빈 것으로 만들 수 있다 —
-     * [ParagraphSliceEntry.visibleLines] 가 [IntRange.EMPTY] 인 entry 참조. 이 정규화가
-     * "이 Page 가 표시하는 line" 을 항상 **이 엔진 자신의 격자 안에서만** 서로소·완비로
-     * 정의한다 — 입력 경계가 이 격자와 다른 격자에서 왔더라도, 그 격자가 어떻게 분할했는지와
-     * 무관하게 이 질의의 답은 자기 자신과만 정합한다.
+     * [ILineBreaker] 인스턴스, 또는 wire 로부터 복원된 문서)가 산출했을 수 있다. fit 을
+     * 생산하는 쪽([LayoutEngineImpl] 의 `computeFitRangeForViewport` — viewport 시작 문단의
+     * 시작 line)과 표시 슬라이스를 소비하는 쪽(`buildParagraphSliceEntries`)은 **같은 함수**
+     * `ParagraphLineLayout.findLineBoundaryIndex` 로 char 경계를 이 엔진의 line 경계로
+     * **정규화(스냅)** 한다. 그 결과 이 격자의 어떤 line 도 완결하지 못하는 char 경계는 그
+     * 문단의 표시 구간을 빈 것으로 만들 수 있다 — [ParagraphSliceEntry.visibleLines] 가
+     * [IntRange.EMPTY] 인 entry 참조. 이 정규화가 "이 Page 가 표시하는 line" 을 항상
+     * **이 엔진 자신의 격자 안에서만** 서로소·완비로 정의한다 — 입력 경계가 이 격자와 다른
+     * 격자에서 왔더라도, 그 격자가 어떻게 분할했는지와 무관하게 이 질의의 답은 자기 자신과만
+     * 정합한다.
      *
      * # Tier 3 유발 (성능 계약) 과 warm 의 출처
      *
@@ -410,20 +510,50 @@ interface LayoutEngine {
     /**
      * overlay (PageElement) hit test — spec §11.2.
      *
-     * Page-local EMU 좌표가 자유 배치 element ([PageElement]) 에 hit 했는지 검사 + 가장 위
-     * (zOrder 최대) element 반환. 본문은 [LayoutEngineImpl] 가 보유.
+     * Page-local EMU 좌표가 자유 배치 element ([PageElement]) 에 hit 했는지 검사 + 합성 순서
+     * 최상위 후보 element 반환. 후보는 [isCandidate] 가 참인 element 로 한정된다 — 합성 순서
+     * 자체가 높아도 [isCandidate] 가 거짓이면 그 아래 후보를 계속 찾는다. 본문은
+     * [LayoutEngineImpl] 가 보유.
+     *
+     * # 후보 술어에 기본값을 두지 않는 이유
+     *
+     * `{ true }` 가 조용히 기본으로 들어가면, 겹침 층이 더 높은 element(예: 손글씨)가 그 아래
+     * 모든 후보의 첫 선택을 가려도 caller 가 이를 알아채지 못한다. 호출부는 자신이 다룰 수
+     * 있는 element 종류를 [isCandidate] 로 명시해야 한다.
      *
      * # default body fallback
      *
      * 본 default body 는 null 반환 (위 정책 #2 — nullable query 의 합리적 무흠집 default —
      * caller 는 null 을 "어떤 element 에도 hit 없음" 으로 해석).
      *
-     * @return hit 한 [PageElement] (zOrder 가장 큰 것), 또는 null (default body / Page 미발견 /
-     *         어떤 element 의 bounds 에도 hit 안 함).
+     * @param isCandidate 선택 가능 여부 판정 — 참인 element 만 hit 후보로 삼는다.
+     * @return hit 한 [PageElement] (합성 순서 최상위 후보), 또는 null (default body / Page
+     *         미발견 / 어떤 후보의 bounds 에도 hit 안 함).
      */
     fun hitTestOverlay(
         document: Document,
         pageId: PageId,
-        pointPageLocal: PointEMU
+        pointPageLocal: PointEMU,
+        isCandidate: (PageElement) -> Boolean
     ): PageElement? = null
+
+    /**
+     * run 열의 advance 폭 합(EMU) — 되돌림(Undo/Redo) 대상이 0 자로 붕괴해 표시 fragment 가 없을 때
+     * (예: 빈 문단에 쓴 글자를 도로 지우는 되돌림) 사라진 텍스트의 폭으로 강조 밴드 폭을 매기는
+     * 측정 질의. 본문은 [LayoutEngineImpl] 가 보유.
+     *
+     * 측정 격자는 이 엔진 자신의 [com.starpiece.docunote.domain.layout.ITextMeasurement] 권위
+     * (측정 정준 DPI 72)다. 줄바꿈·wrap 을 고려하지 않는 **단순 합** — 여러 줄로 나뉘었을 원문의
+     * 실제 표시 폭보다 클 수 있으므로, 호출측이 본문 폭 상한으로 clamp 하는 것을 전제한다.
+     *
+     * # default body fallback
+     *
+     * 본 default body 는 `0L` 반환 (위 정책 #2 — Long 측정 질의의 합리적 무흠집 default).
+     * **`0L` 은 빈 텍스트(runs 가 전부 빈 문자열)의 실제 측정값과 구별되지 않는다** — 호출측이
+     * "측정 안 됨"과 "빈 텍스트"를 이 반환값만으로 가르려 하면 안 된다.
+     *
+     * @param runs 폭을 잴 [Run] 열 (문서 순서).
+     * @return `runs` 전체의 advance 폭 합(EMU), 또는 `0L`(default body — 빈 `runs`도 `0L`).
+     */
+    fun measureRunsWidth(runs: List<Run>): Long = 0L
 }

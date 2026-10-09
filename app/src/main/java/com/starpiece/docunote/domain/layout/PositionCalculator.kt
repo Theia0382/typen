@@ -16,7 +16,7 @@ import com.starpiece.docunote.domain.layout.model.*
  *
  * 사용 예
  * ```kotlin
- * val calculator = PositionCalculatorImpl(document, screenDensity, textMeasurement, logger)
+ * val calculator = PositionCalculatorImpl(screenDensity)
  *
  * // Presentation: 문서 EMU 좌표를 화면 픽셀 좌표로 변환해 렌더러에 전달
  * val screenPoint = calculator.documentToScreenPixel(emuX, emuY)
@@ -51,6 +51,9 @@ interface PositionCalculator {
      * 본 값은 구현체에 따라 캐시될 수 있습니다. 일반적으로 구현체 생성 이후 자동
      * 갱신되지 않을 수 있으니, 동적 DPI 가 필요한 경우 호출자가 명시적으로 재조회해야
      * 합니다.
+     *
+     * 본 DPI 는 EMU ↔ 픽셀의 **래스터** 변환에만 쓰인다 — 텍스트 줄바꿈 측정은 이 값과
+     * 무관하게 정준 DPI(`CanonicalLayoutDpi.DPI`, 72f 고정)를 쓰는 별도 측정 풀이 담당한다.
      *
      * @return 화면 DPI (일반적으로 72~800 범위)
      *

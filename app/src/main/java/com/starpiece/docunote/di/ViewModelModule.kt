@@ -2,9 +2,12 @@ package com.starpiece.docunote.di
 
 import android.content.Context
 import android.view.View
+import com.starpiece.docunote.application.library.PageFlowAxisController
+import com.starpiece.docunote.application.library.ViewportAnchorController
+import com.starpiece.docunote.application.preferences.DefaultPageFlowAxisController
+import com.starpiece.docunote.application.preferences.RecentColorController
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
-import com.starpiece.docunote.domain.image.ImageByteSourceResolver
 import com.starpiece.docunote.domain.image.ImageEngine
 import com.starpiece.docunote.domain.image.ImageEngineImpl
 import com.starpiece.docunote.domain.layout.DpiConstants
@@ -27,7 +30,7 @@ import com.starpiece.docunote.presentation.layout.FontResolver
 import com.starpiece.docunote.presentation.layout.PaintPool
 import com.starpiece.docunote.presentation.logging.AndroidLogger
 // - [RenderingPipeline] = 매체 무관 단일 진입점 (interface)
-// - [RenderingPipelineImpl] = 표준 구현체 (4 진입점 위임)
+// - [RenderingPipelineImpl] = 표준 구현체 (3 진입점 위임)
 // - [DefaultPageRenderer] = [PageRenderer] 표준 구현 (한 [Page] 의 합성 결정론)
 // - [TextRendererImpl] = paragraph 단위 sub-renderer 표준 구현
 // - [BackgroundRendererImpl] = Plain 흰색 fallback
@@ -47,6 +50,7 @@ import com.starpiece.docunote.application.autosave.AutoSaveDeps
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
+import com.starpiece.docunote.domain.library.repository.RecoverySnapshotStore
 import com.starpiece.docunote.domain.library.repository.SaveFailureStore
 import com.starpiece.docunote.domain.editor.CursorPolicy
 import com.starpiece.docunote.domain.editor.DefaultUndoStack
@@ -56,7 +60,19 @@ import com.starpiece.docunote.domain.editor.UndoStack
 import org.koin.android.ext.koin.androidContext
 import org.koin.androidx.viewmodel.dsl.viewModel
 import org.koin.core.parameter.parametersOf
+import org.koin.core.qualifier.Qualifier
+import org.koin.core.qualifier.named
 import org.koin.dsl.module
+
+/**
+ * 측정 전용 [PaintPool] ([PaintPoolRole.MEASUREMENT]) 의 Koin qualifier — 정준 DPI 고정.
+ */
+private val MEASUREMENT_PAINT_POOL: Qualifier = named("measurementPaintPool")
+
+/**
+ * 래스터 전용 [PaintPool] ([PaintPoolRole.RASTER]) 의 Koin qualifier — 매체 DPI 를 받는다.
+ */
+private val RASTER_PAINT_POOL: Qualifier = named("rasterPaintPool")
 
 /**
  * ViewModel Layer 의존성 모듈
@@ -71,21 +87,61 @@ import org.koin.dsl.module
  * 의존성 그래프:
  * ```
  * EditorViewModel ← (EditorEngine, initialDocument)
- * EditorEngine ← (LayoutEngine, UndoStack, CursorPolicy)
- * EditorDependencies (scoped) ← Document → 12개 하위 의존성 묶음
- * ```
- *
- * 사용 예시:
- * ```kotlin
- * // Activity에서 ViewModel 주입
- * class EditorActivity : ComponentActivity() {
- * private val editorViewModel: EditorViewModel by viewModel {
- * parametersOf(Document.createEmpty(), placeholderView)
- * }
- * }
+ * EditorEngine ← (LayoutEngine, UndoStack)
+ * EditorDependencies (scoped) ← Document → 하위 의존성 묶음
  * ```
  */
 val viewModelModule = module {
+
+ /**
+ * RecentColorController (Singleton)
+ *
+ * 최근 사용 색 목록의 앱 수명 보유자. 문서 단위 [EditorScope] 가 아니라 이 앱 전역
+ * 모듈에 등록해, Editor 화면을 여러 번 드나들어도 관찰 흐름이 끊기지 않고 화면이 사라진 뒤에도
+ * 진행 중인 기록이 `applicationScope` 에서 끝까지 실행된다.
+ *
+ * @see com.starpiece.docunote.application.preferences.RecentColorController
+ */
+ single {
+ RecentColorController(get(), get(named("applicationScope")), get())
+ }
+
+ /**
+ * ViewportAnchorController (Singleton)
+ *
+ * 항목별 마지막 뷰포트 앵커의 앱 수명 보유자. 문서 단위 [EDITOR_SCOPE_QUALIFIER] 가 아니라
+ * 이 앱 전역 모듈에 등록해, 편집 화면을 나온 뒤에도 진행 중인 영속 시도가
+ * `applicationScope` 에서 끝까지 실행되고, 다음 재진입의 로드 경로가 그 최신값을 곧바로
+ * 읽는다.
+ *
+ * @see com.starpiece.docunote.application.library.ViewportAnchorController
+ */
+ single {
+ ViewportAnchorController(get(), get(named("applicationScope")), get())
+ }
+
+ /**
+ * DefaultPageFlowAxisController (Singleton)
+ *
+ * 앱 기본 페이지 배열 축의 앱 수명 보유자 — [RecentColorController] 와 같은 이유로 앱 전역 모듈에 둔다.
+ *
+ * @see com.starpiece.docunote.application.preferences.DefaultPageFlowAxisController
+ */
+ single {
+ DefaultPageFlowAxisController(get(), get(named("applicationScope")), get())
+ }
+
+ /**
+ * PageFlowAxisController (Singleton)
+ *
+ * 항목별 페이지 배열 축의 앱 수명 보유자 — [ViewportAnchorController] 와 같은 이유(편집 화면을 나온 뒤에도
+ * 영속 시도가 끝까지 실행되고 다음 재진입이 최신값을 읽는다)로 앱 전역 모듈에 둔다.
+ *
+ * @see com.starpiece.docunote.application.library.PageFlowAxisController
+ */
+ single {
+ PageFlowAxisController(get(), get(named("applicationScope")), get())
+ }
 
  // ========================================
  // Factory Definitions (Document-dependent)
@@ -109,19 +165,29 @@ val viewModelModule = module {
  }
 
  /**
- * PaintPool Factory
+ * 측정 전용 PaintPool Factory ([MEASUREMENT_PAINT_POOL])
  *
- * DPI를 기반으로 Paint 객체들을 관리합니다.
+ * DPI 는 항상 정준값([CanonicalLayoutDpi.DPI]) — 매체 DPI 를 받지 않는다.
  * Document와 독립적이지만, 매번 새로 생성해야 합니다.
  *
  * FontResolver 의존성 주입:
  * - 모든 Typeface 로딩이 FontResolver 를 통해 일원화
  * - 앱 내장 폰트 + fallback chain 적용된 Typeface 획득
- *
- * @param dpi DPI 값 (DpiConstants.densityToDpi(screenDensity))
  */
- factory { (dpi: Float) ->
- PaintPool(dpi, get<FontResolver>())
+ factory(MEASUREMENT_PAINT_POOL) {
+ PaintPool.measurement(get<FontResolver>())
+ }
+
+ /**
+ * 래스터 전용 PaintPool Factory ([RASTER_PAINT_POOL])
+ *
+ * 매체 DPI 를 기반으로 Paint 객체들을 관리합니다.
+ * Document와 독립적이지만, 매번 새로 생성해야 합니다.
+ *
+ * @param dpi 매체 DPI 값 (DpiConstants.densityToDpi(screenDensity) / PDF·썸네일 targetDPI)
+ */
+ factory(RASTER_PAINT_POOL) { (dpi: Float) ->
+ PaintPool.raster(dpi, get<FontResolver>())
  }
 
  /**
@@ -134,10 +200,9 @@ val viewModelModule = module {
  *
  * `renderParagraph(canvas, paragraph, lineLayout, visibleLines, paragraphTopPageLocal, mediaContext)`
  * — paragraph-level entry point. multi-line / segment 단위 알고리즘 응집 .
- * dpi 인자는 더 이상 ctor 에 직접 주입되지 않고 [RenderMediaContext.dpi] 로 매체별
- * 흡수됩니다.
+ * dpi 는 ctor 인자가 아니라 [RenderMediaContext.dpi] 로 매체별로 받습니다.
  *
- * @param paintPool PaintPool 인스턴스
+ * @param paintPool 래스터 풀 인스턴스 ([RASTER_PAINT_POOL])
  */
  factory<V2TextRenderer> { (paintPool: PaintPool) ->
  TextRendererImpl(paintPool)
@@ -160,13 +225,12 @@ val viewModelModule = module {
  * AndroidTextMeasurement Factory
  *
  * 텍스트 측정을 담당합니다.
- * 내부에서 pixel 측정 후 EMU 변환을 수행하므로 DPI 주입이 필요합니다.
+ * DPI 는 [paintPool] 의 정준 DPI 에서만 읽으므로 별도 DPI 주입이 필요 없습니다.
  *
- * @param paintPool PaintPool 인스턴스
- * @param dpi DPI 값 (pixel → EMU 변환용)
+ * @param paintPool 측정 전용 PaintPool 인스턴스 ([MEASUREMENT_PAINT_POOL])
  */
- factory { (paintPool: PaintPool, dpi: Float) ->
- AndroidTextMeasurement(paintPool, dpi)
+ factory { (paintPool: PaintPool) ->
+ AndroidTextMeasurement(paintPool)
  }
 
  /**
@@ -174,16 +238,11 @@ val viewModelModule = module {
  *
  * 좌표 변환을 담당합니다.
  *
- * @param document Document 인스턴스
  * @param screenDensity 화면 밀도
- * @param textMeasurement 텍스트 측정기
  */
- factory<PositionCalculator> { (document: Document, screenDensity: Float, textMeasurement: AndroidTextMeasurement) ->
+ factory<PositionCalculator> { (screenDensity: Float) ->
  PositionCalculatorImpl(
- document = document,
- screenDensity = screenDensity,
- textMeasurement = textMeasurement,
- logger = get() // Logger from DomainModule
+ screenDensity = screenDensity
  )
  }
 
@@ -196,7 +255,7 @@ val viewModelModule = module {
  *
  * @param textMeasurement ITextMeasurement 인스턴스
  */
- factory<ILineBreaker> { (textMeasurement: AndroidTextMeasurement) ->
+ factory<ILineBreaker> { (textMeasurement: ITextMeasurement) ->
  AndroidLineBreaker(textMeasurement)
  }
 
@@ -204,17 +263,18 @@ val viewModelModule = module {
  * LayoutEngine Factory
  *
  * 레이아웃 계산을 담당합니다.
- * DPI 의존 제거 — ITextMeasurement 가 EMU 반환하므로 LayoutEngineImpl 에 DPI 불필요.
+ * DPI 비의존 — ITextMeasurement 가 EMU 를 반환하므로 LayoutEngineImpl 은 DPI 를 받지 않습니다.
  *
  * @param textMeasurement ITextMeasurement 인스턴스 (Domain interface)
  * @param lineBreaker ILineBreaker 인스턴스
  */
  factory<LayoutEngine> { (textMeasurement: ITextMeasurement, lineBreaker: ILineBreaker) ->
- // LayoutEngineImpl 시그니처 = (textMeasurement, lineBreaker, cacheConfig).
- // cacheConfig 는 spec v0.3 §13.2 default (Tier 1: 2,000 / Tier 2: 200 정보적 / Tier 3: 500).
+ // LayoutEngineImpl 시그니처 = (textMeasurement, lineBreaker, cacheConfig, logger).
+ // cacheConfig 는 layout-engine Spec §13.2 default (Tier 1: 2,000 / Tier 2: 200 정보적 / Tier 3: 500).
  LayoutEngineImpl(
  textMeasurement = textMeasurement,
- lineBreaker = lineBreaker
+ lineBreaker = lineBreaker,
+ logger = get<Logger>()
  )
  }
 
@@ -273,9 +333,12 @@ val viewModelModule = module {
  /**
  * ImageBitmapCache Singleton
  *
- * Base64 -> Bitmap 디코딩 + LRU 캐시입니다.
- * 모든 ImageRenderer가 동일한 캐시 인스턴스를 공유합니다.
- * Document 변경 시에도 캐시된 Bitmap을 재활용할 수 있습니다.
+ * 이미지 미디어의 인코딩 바이트(PNG / JPEG / WebP) -> Bitmap 디코딩 + LRU 캐시입니다.
+ * 편집 스택의 이미지 렌더러가 이 앱 수명 인스턴스 하나를 공유합니다 — 비우는 경로는 없고 항목은 50MB 상한
+ * LRU 로 밀려나거나 같은 참조 키를 다른 원본 바이트로 다시 디코딩할 때 교체될 뿐입니다. PDF · 썸네일 격리
+ * 스택은 호출마다 새 캐시를 만들어 이 인스턴스를 쓰지 않습니다.
+ * 캐시된 Bitmap 은 같은 원본 바이트 인스턴스를 다시 그릴 때만 재사용됩니다 — 다른 문서를 열면 새 미디어 값이라
+ * 다시 디코딩합니다.
  */
  single {
  ImageBitmapCache()
@@ -288,17 +351,14 @@ val viewModelModule = module {
  * RenderingPipeline에서 완성된 이미지 렌더링에 사용됩니다.
  * 패턴 참조: ShapeRenderer Factory
  *
- * # Image byte source wire
- *
- * [ImageByteSourceResolver] singleton (= [MediaBytesStore]) 을 주입하여 [ImageRenderer]
- * 안 [ImageBitmapCache.get] byteSource lambda 가 referenceKey → raw byte → Bitmap 디코딩
- * path 를 결선합니다.
+ * 이미지 원본 바이트는 렌더하는 이미지 element 가 가진다([ImageBitmapCache.get] 이 element 의 미디어를
+ * 받아 디코딩한다) — 바이트 출처를 주입하지 않는다.
  *
  * @param imageBitmapCache ImageBitmapCache 인스턴스
  * @param dpi DPI 값
  */
  factory { (imageBitmapCache: ImageBitmapCache, dpi: Float) ->
- ImageRendererImpl(imageBitmapCache, dpi, get<ImageByteSourceResolver>())
+ ImageRendererImpl(imageBitmapCache, dpi)
  }
 
  /**
@@ -354,21 +414,16 @@ val viewModelModule = module {
  * 순회 (PDF Export 등)
  * - `renderViewport(canvas, document, viewportPages, mediaContext)` — 가시 페이지만
  * (Screen / Thumbnail 등)
- * - `invalidateAllCaches()` — [PaintPool] + [ImageBitmapCache] 캐시 무효화
  *
  * # 의존성
  *
  * - [PageRenderer] — 한 [com.starpiece.docunote.domain.document.model.Page] 의 합성
  * 결정론 ([DefaultPageRenderer]).
- * - [PaintPool] — Typeface LRU + FontMetric LRU 캐시 (nullable, 격리 스택은 null).
- * - [ImageBitmapCache] — Bitmap LRU 캐시 (nullable, 격리 스택은 null).
  *
  * @param pageRenderer [PageRenderer] 인스턴스
- * @param paintPool [PaintPool] 인스턴스 (nullable)
- * @param imageBitmapCache [ImageBitmapCache] 인스턴스 (nullable)
  */
- factory<RenderingPipeline> { (pageRenderer: PageRenderer, paintPool: PaintPool?, imageBitmapCache: ImageBitmapCache?) ->
- RenderingPipelineImpl(pageRenderer, paintPool, imageBitmapCache)
+ factory<RenderingPipeline> { (pageRenderer: PageRenderer) ->
+ RenderingPipelineImpl(pageRenderer)
  }
 
  // ========================================
@@ -378,13 +433,13 @@ val viewModelModule = module {
  /**
  * EditorEngine Factory
  *
- * Editor v0.3 의 [EditorCommand] dispatch 진입점 [EditorEngine] 표준 구현체
+ * Editor Spec 의 [EditorCommand] dispatch 진입점 [EditorEngine] 표준 구현체
  * [EditorEngineImpl] 을 등록합니다.
  *
  * # 의존성
  * - [LayoutEngine] — reflow / 격상 / Split / Merge / EphemeralPage 자동 생성·소멸 책임 위임
- * - [UndoStack] — Undo / Redo snapshot LIFO 보관소 (default [DefaultUndoStack])
- * - [CursorPolicy] — buffering window / cross-PermanentPage selection 허용 여부
+ * - [UndoStack] — Undo / Redo snapshot LIFO 보관소 (default [DefaultUndoStack], buffering
+ *   window 는 [CursorPolicy.insertBufferWindowMs] 로 구성)
  * - [Logger] — stale 명령 인자 pageId 가 폴백 경로로 흡수될 때의 관측 채널 (root Koin 의
  *   [Logger] 바인딩 재사용)
  *
@@ -401,7 +456,6 @@ val viewModelModule = module {
  EditorEngineImpl(
  layoutEngine = layoutEngine,
  undoStack = DefaultUndoStack(bufferWindowMs = policy.insertBufferWindowMs),
- cursorPolicy = policy,
  logger = get()
  )
  }
@@ -414,21 +468,18 @@ val viewModelModule = module {
  /**
  * EditorDependencies Editor Scope
  *
- * Editor destination 라이프사이클에 묶이는 scoped 인스턴스를 정의합니다.
- *
- * # 도입 배경
- *
- * 다중 문서 패러다임 도입에 따라, EditorDependencies가 단일 Document에 묶여 있던
- * 기존 factory 정의를 Koin custom scope로 이전합니다. NavGraph의 `editor/{itemId}`
- * destination 진입 시 새 scope가 생성되며, popBackStack 시 EditorScreenHost의
- * `DisposableEffect.onDispose`에서 명시적으로 close됩니다.
+ * 편집 콘텐츠 composition 수명의 Koin custom scope 에 묶이는 scoped 인스턴스를 정의합니다.
+ * EditorScreenHost 가 편집 콘텐츠를 합성할 때 `editor-{itemId}` 스코프를 얻고(없으면 생성),
+ * composition 을 떠날 때 — popBackStack 과 Activity 재생성 모두 — `DisposableEffect.onDispose`
+ * 에서 close 합니다 (foundation Spec §3 FND-INV3).
  *
  * # scoped vs factory 정책
  *
  * - **scoped**: EditorDependencies — scope close에 묶이는 SSoT
- * - **factory (변경 없음)**: 12개 하위 의존성 (PaintPool, TextRenderer, ...) —
+ * - **factory**: 하위 의존성 (PaintPool, TextRenderer, ...) —
  * scope 내부에서 한 번씩 호출되어 scoped EditorDependencies가 캡슐화하므로
- * 결과적으로 EditorDependencies와 운명을 같이함 (ImageBitmapCache는 single 유지)
+ * 결과적으로 EditorDependencies와 운명을 같이함 (ImageBitmapCache 는 앱 수명 single 이라
+ * 스코프와 무관하게 공유)
  *
  * # ViewModel 정책
  *
@@ -440,25 +491,31 @@ val viewModelModule = module {
  /**
  * EditorDependencies (scoped)
  *
- * Document를 parametersOf로 전달받아 12개 의존성 그래프를 구축합니다.
- * scope close 시 EditorDependencies 참조가 끊어지면 12개 객체도 GC 대상이 됩니다.
+ * Document를 parametersOf로 전달받아 의존성 그래프를 구축합니다.
+ * scope close 는 EditorDependencies 의 참조만 끊습니다. layoutEngine 은 EditorViewModel 이
+ * 보유한 EditorEngine 이 참조로 붙드는 협력자입니다 — Activity 재생성으로 신규 scope 가
+ * 조립되면 EditorScreenHost 의 install 결선이 EditorViewModel.adoptRelayout 을 호출해 그
+ * 참조를 이 신규 scope 의 layoutEngine 으로 재바인딩합니다(EditorEngine.rebindLayoutEngine).
+ * 구세대 layoutEngine 은 재바인딩 이후 어느 보유자도 없어 회수 대상입니다 — 편집·질의·렌더는
+ * 한 세대를 공유합니다.
  *
  * @param document Document 인스턴스
  */
  scoped { (document: Document) ->
  val context = androidContext()
  val screenDensity = context.resources.displayMetrics.density
- // DpiConstants.densityToDpi SSoT 위임
+ // DpiConstants.densityToDpi SSoT 위임 — 래스터(화면) DPI. 측정은 정준 DPI 로 독립.
  val dpi = DpiConstants.densityToDpi(screenDensity)
- // 의존성 생성 (명확한 순서)
- val paintPool: PaintPool = get { parametersOf(dpi) }
- val textMeasurement: AndroidTextMeasurement = get { parametersOf(paintPool, dpi) }
- val textRenderer: V2TextRenderer = get { parametersOf(paintPool) }
+ // 의존성 생성 (명확한 순서) — 측정 풀(정준 72f)과 래스터 풀(화면 dpi)을 분리한다.
+ val measurementPaintPool: PaintPool = get(MEASUREMENT_PAINT_POOL)
+ val rasterPaintPool: PaintPool = get(RASTER_PAINT_POOL) { parametersOf(dpi) }
+ val textMeasurement: AndroidTextMeasurement = get { parametersOf(measurementPaintPool) }
+ val textRenderer: V2TextRenderer = get { parametersOf(rasterPaintPool) }
  val lineBreaker: ILineBreaker = get { parametersOf(textMeasurement) }
  val layoutEngine: LayoutEngine = get { parametersOf(textMeasurement, lineBreaker) }
- // 재-layout 채택 — 이 scope 의 문서 SSoT 는 laid-out 산출이다 (기존 호출-후-폐기 계산 제거).
+ // 재-layout 채택 — 이 scope 의 문서 SSoT 는 laid-out 산출이다.
  val laidOutDocument = layoutEngine.layoutDocument(document)
- val positionCalculator: PositionCalculator = get { parametersOf(laidOutDocument, screenDensity, textMeasurement) }
+ val positionCalculator: PositionCalculator = get { parametersOf(screenDensity) }
  // [ShapeEngine] / [ImageEngine] — builder-only 책임
  // (Document mutation 은 EditorEngine.execute 4-step transaction 흡수).
  val shapeEngine: ShapeEngine = get()
@@ -483,14 +540,15 @@ val viewModelModule = module {
  )
  }
 
- // RenderingPipeline (매체 무관 단일 진입점 — 4 메서드)
- // paintPool + imageBitmapCache 캐시 참조 주입 → invalidateAllCaches 실제 동작.
- val renderingPipeline: RenderingPipeline = get { parametersOf(pageRenderer, paintPool, imageBitmapCache) }
+ // RenderingPipeline (매체 무관 단일 진입점 — 3 메서드)
+ val renderingPipeline: RenderingPipeline = get { parametersOf(pageRenderer) }
 
  // ViewportManagerImpl (ViewportCalculator + InputCoordinateResolver ISP 분리)
- // 단일 인스턴스가 두 interface 를 구현. EditorCanvas 는 ViewportCalculator 에만,
- // EditorInputLayer 는 InputCoordinateResolver 에만 의존 (ISP).
- val viewportManagerImpl = com.starpiece.docunote.presentation.rendering.ViewportManagerImpl()
+ // 페이지 배열 축마다 불변 인스턴스 하나가 두 interface 를 함께 구현. EditorCanvas 는
+ // ViewportCalculator 에만, 입력 계층은 InputCoordinateResolver 에만 의존 (ISP).
+ val viewportManagers = com.starpiece.docunote.domain.layout.PageFlowAxis.entries.associateWith { axis ->
+ com.starpiece.docunote.presentation.rendering.ViewportManagerImpl(axis)
+ }
 
  // textRenderer 는 V2TextRenderer interface 로 받았으나 EditorDependencies 의
  // textRenderer 필드 타입은 표준 구현 [TextRendererImpl] (EditorDependencies
@@ -500,7 +558,8 @@ val viewModelModule = module {
 
  EditorDependencies(
  document = laidOutDocument,
- paintPool = paintPool,
+ measurementPaintPool = measurementPaintPool,
+ rasterPaintPool = rasterPaintPool,
  textMeasurement = textMeasurement,
  textRenderer = textRendererImpl,
  positionCalculator = positionCalculator,
@@ -511,8 +570,8 @@ val viewModelModule = module {
  shapeRenderer = shapeRendererInstance,
  imageRenderer = imageRendererInstance,
  renderingPipeline = renderingPipeline,
- viewportCalculator = viewportManagerImpl,
- inputCoordinateResolver = viewportManagerImpl
+ viewportCalculators = viewportManagers,
+ inputCoordinateResolvers = viewportManagers
  )
  }
 
@@ -525,18 +584,20 @@ val viewModelModule = module {
  /**
  * EditorViewModel (viewModel scope, EditorDependencies 기반).
  *
- * Editor v0.3 spec §11.2 의 단일 ViewModel — [EditorCommand] dispatch 의 단일 진입점.
+ * 편집 명령([EditorCommand]) dispatch 의 단일 진입점.
  *
  * 텍스트 편집 / 커서 / 단락 / 텍스트 입력 / 레이아웃 책임을 단일 [EditorCommand] dispatch 로 통합한다.
  *
  * # 의존성
  *
  * - [EditorEngine] — `factory<EditorEngine>` 가 [EditorDependencies.layoutEngine] 으로 생성한
- * 인스턴스. UndoStack / CursorPolicy 는 [EditorEngineImpl] default 사용.
+ * 인스턴스. UndoStack 은 buffering window([CursorPolicy.insertBufferWindowMs])를 적용해
+ * `factory<EditorEngine>` 이 구성한다.
  * - initialDocument — [EditorDependencies.document] (Editor 진입 시 로드본을 scope 엔진
  * 격자로 재-layout 한 산출).
- * - [AutoSaveDeps] — `libraryRepository`/`saveFailureStore`/`logger` 는 root Koin 의
- * app singleton, `itemId` 는 호출 site([EditorScreenHost])가 `parametersOf` 로 명시 전달.
+ * - [AutoSaveDeps] — `libraryRepository`/`saveFailureStore`/`recoverySnapshotStore`/`logger` 는
+ * root Koin 의 app singleton, `itemId` 는 호출 site([EditorScreenHost])가 `parametersOf` 로
+ * 명시 전달.
  *
  * @param deps [EditorDependencies] 인스턴스 (Editor scope 의 SSoT 의존성 묶음).
  * @param itemId 저장 대상 [com.starpiece.docunote.domain.library.model.LibraryItem.id]
@@ -550,6 +611,7 @@ val viewModelModule = module {
  itemId = itemId,
  libraryRepository = get<LibraryRepository>(),
  saveFailureStore = get<SaveFailureStore>(),
+ recoverySnapshotStore = get<RecoverySnapshotStore>(),
  logger = get<Logger>(),
  ),
  logger = get<Logger>(),
@@ -568,7 +630,7 @@ val viewModelModule = module {
  /**
  * HandwritingViewModel factory 등록
  *
- * # 책임 (InkInputLayer 본문 결선)
+ * # 책임 (EditorInputLayer(stroke 경로) 본문 결선)
  *
  * [com.starpiece.docunote.application.viewmodel.HandwritingViewModel]
  * (`EditorViewModel.dispatch(EditorCommand.AddOverlay)` 로 통합) 의 factory 등록.
@@ -578,7 +640,9 @@ val viewModelModule = module {
  * # 의존성
  *
  * - [EditorViewModel] — `parametersOf(editorViewModel)` 으로 호출 site (EditorScreen) 가
- * 명시 전달. EditorScope 의 koinViewModel 로 산출된 동일 인스턴스가 cascading 된다.
+ * 명시 전달. [EditorViewModel] 은 NavBackStackEntry 의 ViewModelStore 로 산출된 동일
+ * 인스턴스가 cascading 된다 — 편집 스코프는 편집 콘텐츠 composition 수명이다
+ * (foundation Spec §3 FND-INV3).
  * HandwritingViewModel 은 EditorViewModel.dispatch / document StateFlow / cursor StateFlow
  * 를 단일 의존으로 사용한다 (별도 LayoutEngine 의존 없음).
  *
@@ -590,18 +654,15 @@ val viewModelModule = module {
  )
  }
 
- // ImageViewModel — (ImageEngine, EditorViewModel, ContentResolver, dpi, ImageByteSink) 의존.
- // — ImageByteSink singleton 주입으로
- // SAF Content URI 의 raw byte 를 [com.starpiece.docunote.data.image.MediaBytesStore]
- // 에 등록하여 .dnote 저장 시 ZIP `media/` entry 영속화 path 결선.
+ // ImageViewModel — (ImageEngine, EditorViewModel, ContentResolver, dpi) 의존.
+ // SAF Content URI 에서 읽은 원본 바이트는 대기 이미지 · 삽입 element 의 미디어로 문서에 실린다.
  viewModel { (editorViewModel: EditorViewModel, dpi: Float) ->
  val context = androidContext()
  com.starpiece.docunote.application.viewmodel.ImageViewModel(
  imageEngine = get(),
  editorViewModel = editorViewModel,
  contentResolver = context.contentResolver,
- dpi = dpi,
- imageByteSink = get<com.starpiece.docunote.domain.image.ImageByteSink>()
+ dpi = dpi
  )
  }
 

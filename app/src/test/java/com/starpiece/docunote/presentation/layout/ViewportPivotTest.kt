@@ -5,6 +5,7 @@ import androidx.compose.ui.unit.IntSize
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.presentation.compose.screens.ContentCanvasNodeExtentBudget
 import org.junit.Test
 
 /**
@@ -72,7 +73,8 @@ class ViewportPivotTest : BaseTest() {
                     viewportWidthPx = viewportSize.width.toFloat(),
                     viewportHeightPx = viewportSize.height.toFloat(),
                     cumulativeContentWidthPx = 2314.96f,
-                    cumulativeContentHeightPx = 3274.02f
+                    cumulativeContentHeightPx = 3274.02f,
+                    maxNodeExtentPx = ContentCanvasNodeExtentBudget.MAX_NODE_EXTENT_PX
                 )
             // graphicsLayerSpec originScreen == ViewportPivot.center (forward/pivot SSoT 동치).
             assertThat(spec.originScreenX).isEqualTo(pivot.x)
@@ -98,7 +100,8 @@ class ViewportPivotTest : BaseTest() {
                 viewportWidthPx = viewportSize.width.toFloat(),
                 viewportHeightPx = viewportSize.height.toFloat(),
                 cumulativeContentWidthPx = cumulativeW,
-                cumulativeContentHeightPx = cumulativeH
+                cumulativeContentHeightPx = cumulativeH,
+                maxNodeExtentPx = ContentCanvasNodeExtentBudget.MAX_NODE_EXTENT_PX
             )
 
         val pivot = ViewportPivot.center(viewportSize)

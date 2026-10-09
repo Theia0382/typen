@@ -7,6 +7,7 @@ import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.presentation.rendering.ResolvedHandleChrome
 
 /**
  * 선택된 요소의 편집 핸들 렌더링 공유 유틸리티
@@ -21,8 +22,8 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * 핸들 시각적 표현:
  * - 선택 영역 테두리: bounds 4변 파란색 실선 ([boundsBorderPaint])
  * - 흰색 채우기 원 ([handleFillPaint]) + 파란색 테두리 원 ([handlePaint])
- * - 반경: [HANDLE_RADIUS_PX] (8px)
- * - 테두리 두께: [HANDLE_STROKE_WIDTH_PX] (2px)
+ * - 반지름·테두리 두께는 화면 dp 규격이다 — 호출부가 표시 시점 배율로 역보정해 [renderHandles]
+ *   의 `chrome` 인자로 매 호출 주입한다(zoom 무관 화면 상수 크기).
  *
  * 렌더링 흐름:
  * 1. [CanvasTransformHelper.withElementTransform]으로 요소의 transform 적용
@@ -34,16 +35,18 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * 회전된 요소의 테두리 사각형도 핸들과 함께 자동으로 회전 정합됩니다.
  *
  * Paint 풀링:
- * - [handlePaint], [handleFillPaint]를 인스턴스 필드로 유지하여 GC 압력을 제거합니다.
- * - 고정 스타일이므로 매 호출마다 재설정할 필요가 없습니다.
+ * - [handlePaint], [handleFillPaint], [boundsBorderPaint] 를 인스턴스 필드로 유지하여 GC 압력을
+ *   제거합니다.
+ * - 색·style 은 고정이라 매 호출마다 재설정할 필요가 없지만, 두께는 화면 상수라 [renderHandles]
+ *   호출마다 주입된 `chrome` 값으로 재설정합니다(zoom 무관 화면 크기 유지).
  *
  * 사용 예시:
  * ```kotlin
  * // ShapeRenderer 또는 ImageRenderer에서
  * private val handleRenderer = HandleRenderer()
  *
- * fun renderHandles(canvas: Canvas, element: ShapeElement) {
- *     handleRenderer.renderHandles(canvas, element.bounds, element.transform, dpi)
+ * fun renderHandles(canvas: Canvas, element: ShapeElement, chrome: ResolvedHandleChrome) {
+ *     handleRenderer.renderHandles(canvas, element.bounds, element.transform, dpi, chrome)
  * }
  * ```
  *
@@ -52,28 +55,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  */
 class HandleRenderer {
 
-    companion object {
-        /**
-         * 편집 핸들 반경 (픽셀)
-         *
-         * 선택된 요소의 크기 조절 핸들 시각적 크기입니다.
-         */
-        const val HANDLE_RADIUS_PX = 8f
-
-        /**
-         * 편집 핸들 테두리 두께 (픽셀)
-         */
-        private const val HANDLE_STROKE_WIDTH_PX = 2f
-
-        /**
-         * 선택 영역 테두리 선 두께 (픽셀)
-         *
-         * 핸들 테두리보다 얇게 하여 핸들 원이 시각적으로 강조되도록 합니다.
-         */
-        private const val BOUNDS_BORDER_STROKE_WIDTH_PX = 1.5f
-    }
-
-    // ========== Paint 풀링 (고정 스타일, GC 압력 제거) ==========
+    // ========== Paint 풀링 (색·style 고정, 두께는 매 호출 주입값으로 재설정, GC 압력 제거) ==========
 
     /**
      * 편집 핸들 테두리 Paint (파란색 원)
@@ -84,7 +66,6 @@ class HandleRenderer {
         isAntiAlias = true
         color = Color.BLUE
         style = Paint.Style.STROKE
-        strokeWidth = HANDLE_STROKE_WIDTH_PX
     }
 
     /**
@@ -108,7 +89,6 @@ class HandleRenderer {
         isAntiAlias = true
         color = Color.BLUE
         style = Paint.Style.STROKE
-        strokeWidth = BOUNDS_BORDER_STROKE_WIDTH_PX
     }
 
     // ========== 공개 API ==========
@@ -154,6 +134,7 @@ class HandleRenderer {
      *   9 핸들 위치·transform pivot 의 단일 기준.
      * @param transform 요소 transform — element 의 `transform` 필드 직접 전달
      * @param dpi 화면 DPI (EMU → Pixel 변환용)
+     * @param chrome 호출부가 화면 dp 규격을 표시 시점 배율로 역보정해 넘기는 시각 규격.
      *
      * @see HandlePosition.boundsHandlePositions
      * @see com.starpiece.docunote.domain.document.model.ShapeElement
@@ -163,8 +144,13 @@ class HandleRenderer {
         canvas: Canvas,
         bounds: RectEMU,
         transform: ElementTransform,
-        dpi: Float
+        dpi: Float,
+        chrome: ResolvedHandleChrome
     ) {
+        // 두께는 화면 상수라 호출마다 주입값으로 재설정한다(색·style 은 필드 초기화 시점 고정).
+        handlePaint.strokeWidth = chrome.handleStrokeWidthPx
+        boundsBorderPaint.strokeWidth = chrome.boundsBorderStrokeWidthPx
+
         CanvasTransformHelper.withElementTransform(
             canvas = canvas,
             transform = transform,
@@ -179,17 +165,17 @@ class HandleRenderer {
             val borderBottom = CoordinateSystem.emuToPixel(bounds.bottom, dpi)
             canvas.drawRect(borderLeft, borderTop, borderRight, borderBottom, boundsBorderPaint)
 
-            // 8 ResizeHandle + 1 RotationHandle
-            val handles = HandlePosition.boundsHandlePositions(bounds)
+            // 8 ResizeHandle + 1 RotationHandle — 회전 오프셋도 화면 상수(chrome) 를 그대로 쓴다.
+            val handles = HandlePosition.boundsHandlePositions(bounds, chrome.rotationHandleOffsetEmu)
             for ((_, point) in handles) {
                 // emuToPixel(Long) 시그니처와 PointEMU(Long) 동형 호출.
                 val px = CoordinateSystem.emuToPixel(point.x, dpi)
                 val py = CoordinateSystem.emuToPixel(point.y, dpi)
 
                 // 흰색 채우기 원 (배경)
-                canvas.drawCircle(px, py, HANDLE_RADIUS_PX, handleFillPaint)
+                canvas.drawCircle(px, py, chrome.handleRadiusPx, handleFillPaint)
                 // 파란색 테두리 원 (전경)
-                canvas.drawCircle(px, py, HANDLE_RADIUS_PX, handlePaint)
+                canvas.drawCircle(px, py, chrome.handleRadiusPx, handlePaint)
             }
         }
     }

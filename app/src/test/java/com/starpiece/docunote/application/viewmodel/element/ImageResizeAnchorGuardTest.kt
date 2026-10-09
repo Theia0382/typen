@@ -14,6 +14,7 @@ import com.starpiece.docunote.domain.shape.model.ShapeType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.starpiece.docunote.testImageMedia
 
 /**
  * 이미지 resize anchor 가드 (AC1) — 이미지 리사이즈가 **반대편 고정 · 변=1축 · 꼭짓점=종횡비 유지**
@@ -201,7 +202,7 @@ class ImageResizeAnchorGuardTest : BaseTest() {
             id = ElementId.generate(),
             bounds = RectEMU(0, 0, 2000, 1000),
             zOrder = 0,
-            referenceKey = "media/img-rot.png",
+            media = testImageMedia("media/img-rot.png"),
             mimeType = "image/png",
             transform = ElementTransform(rotation = 30f)
         )
@@ -320,7 +321,7 @@ class ImageResizeAnchorGuardTest : BaseTest() {
             id = ElementId.generate(),
             bounds = RectEMU(0, 0, 1000, 1000),
             zOrder = 0,
-            referenceKey = "media/img-rot-scale.png",
+            media = testImageMedia("media/img-rot-scale.png"),
             mimeType = "image/png",
             transform = ElementTransform(rotation = 90f, scaleX = 2f, scaleY = 2f)
         )
@@ -345,7 +346,7 @@ class ImageResizeAnchorGuardTest : BaseTest() {
         id = ElementId.generate(),
         bounds = RectEMU(0, 0, 1000, 1000),
         zOrder = 0,
-        referenceKey = "media/img-scaled.png",
+        media = testImageMedia("media/img-scaled.png"),
         mimeType = "image/png",
         transform = ElementTransform(scaleX = scale, scaleY = scale)
     )
@@ -354,7 +355,7 @@ class ImageResizeAnchorGuardTest : BaseTest() {
         id = ElementId.generate(),
         bounds = RectEMU(0, 0, 1000, 1000),
         zOrder = 0,
-        referenceKey = "media/img-test.png",
+        media = testImageMedia("media/img-test.png"),
         mimeType = "image/png",
         transform = ElementTransform.IDENTITY
     )
@@ -364,7 +365,7 @@ class ImageResizeAnchorGuardTest : BaseTest() {
         id = ElementId.generate(),
         bounds = RectEMU(0, 0, 2000, 1000),
         zOrder = 0,
-        referenceKey = "media/img-rect.png",
+        media = testImageMedia("media/img-rect.png"),
         mimeType = "image/png",
         transform = ElementTransform.IDENTITY
     )

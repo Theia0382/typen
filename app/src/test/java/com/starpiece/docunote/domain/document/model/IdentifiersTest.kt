@@ -7,7 +7,7 @@ import org.junit.Test
 /**
  * domain model 식별자 5 종 단위 테스트.
  *
- * spec v0.2 §3.12 의 5 종 typed value class 에 대한 round-trip 검증:
+ * spec §3.12 의 5 종 typed value class 에 대한 round-trip 검증:
  * - [DocumentId] / [PageId] / [ElementId] / [ParagraphId] / [RunId]
  *
  * 검증 항목:

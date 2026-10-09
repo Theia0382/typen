@@ -8,11 +8,12 @@ import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import org.junit.Test
+import com.starpiece.docunote.testImageMedia
 
 /**
  * [PageElement] sealed interface 분기 covering 단위 테스트.
  *
- * spec v0.2 §3.9 의 sealed 분기 (StrokeElement / ShapeElement / ImageElement) 가 컴파일
+ * spec §3.9 의 sealed 분기 (StrokeElement / ShapeElement / ImageElement) 가 컴파일
  * 타임에 exhaustive 함을 검증합니다.
  *
  * Domain Layer 순수성: `android.*` / `androidx.*` 의존 0. (단, ShapeGeometry 의 자식
@@ -70,7 +71,7 @@ class PageElementSealedTest {
             id = ElementId.generate(),
             bounds = nonEmptyBounds,
             zOrder = 0,
-            referenceKey = "media/img-test.png",
+            media = testImageMedia("media/img-test.png"),
             mimeType = "image/png"
         )
         val tag: String = when (element) {

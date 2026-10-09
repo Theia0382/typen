@@ -2,8 +2,8 @@ package com.starpiece.docunote.domain.editor.integration
 
 import com.starpiece.docunote.domain.document.findParagraph
 import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.Cursor
-import com.starpiece.docunote.domain.editor.CursorPolicy
 import com.starpiece.docunote.domain.editor.DefaultUndoStack
 import com.starpiece.docunote.domain.editor.DocumentSnapshot
 import com.starpiece.docunote.domain.editor.EditorCommand
@@ -73,8 +73,7 @@ class EditorEngineIntegrationTest {
         undoStack = DefaultUndoStack(bufferWindowMs = 0L)
         editorEngine = EditorEngineImpl(
             layoutEngine = stubLayoutEngine,
-            undoStack = undoStack,
-            cursorPolicy = CursorPolicy.default()
+            undoStack = undoStack
         )
     }
 
@@ -92,8 +91,9 @@ class EditorEngineIntegrationTest {
      * - InsertText 후 Document 인스턴스가 새 인스턴스 (immutable copy) 임을 referential
      *   inequality (`!==`) 로 검증.
      * - UndoStack 에 1 entry push 됨 (`canUndo == true`, `canRedo == false`).
-     * - Undo 후 layoutDocument 호출 1 회 (전체 재계산 위임 — Editor spec v0.3 §10).
-     * - cursor / selection 도 dispatch 직전 상태로 복원.
+     * - Undo 후 layoutDocument 호출 1 회 (전체 재계산 위임 — Editor spec §10).
+     * - cursor 는 dispatch 직전 상태로 복원, selection 은 그 cursor 에서 collapsed 로
+     *   복원 (dispatch 직전 selection 이 이미 collapsed 였으므로 값은 동일).
      */
     @Test
     fun `Scenario 1 — InsertText then Undo restores Document via UndoStack snapshot`() {
@@ -129,13 +129,15 @@ class EditorEngineIntegrationTest {
             command = EditorCommand.Undo
         )
 
-        // Assert — dispatch 직전 (InsertText 직전) 상태로 복원.
+        // Assert — cursor 는 dispatch 직전 (InsertText 직전) 상태로 복원, selection 은 그
+        // cursor 에서 collapsed 로 복원 (dispatch 직전 selection 이 이미 collapsed 였으므로
+        // 값은 동일).
         assertEquals(ExecutionOutcome.Success, afterUndo.outcome)
         assertEquals(initialCursor, afterUndo.cursor)
         assertEquals(initialSelection, afterUndo.selection)
         // layoutDocument 가 Undo path 에서 정확히 1 회 호출 (spec §10 전체 재계산 위임).
         assertEquals(
-            "Undo must invoke layoutDocument exactly once (Editor spec v0.3 §10)",
+            "Undo must invoke layoutDocument exactly once (Editor spec §10)",
             1,
             stubLayoutEngine.layoutDocumentCalls.size
         )
@@ -436,7 +438,7 @@ class EditorEngineIntegrationTest {
      *
      * # SSoT 식별자 lookup
      *
-     * Editor Spec §6.1: cursor 는 (paragraphId, charOffset) 2-tuple 이며 paragraphId 가 유일
+     * Editor Spec §6.1(참고): cursor 의 논리 위치는 (paragraphId, charOffset) 이며 paragraphId 가 유일
      * SSoT 식별자입니다. paragraph 인스턴스가 reflow 로 다른 PermanentPage 로 이동해도
      * paragraphId 가 보존되므로 cursor 안정 추적이 가능합니다 — 페이지 정체는 소비 시점에
      * 산출합니다(ADR-0031, ADR-0037).
@@ -512,7 +514,7 @@ class EditorEngineIntegrationTest {
      *
      * composing 시작 직전의 DocumentSnapshot 을 보존한 뒤:
      * 1. InsertText("ㄱ") dispatch (composing 시작 — 자모 입력).
-     * 2. DeleteBackward + InsertText("가") dispatch (composing 갱신 — 자모 조합 변경).
+     * 2. ReplaceTextBeforeCursor(1, "가") dispatch (composing 갱신 — 자모 조합 변경, 커서 앞 대체).
      * 3. RollbackToSnapshot dispatch (composing 취소 — 시작 시점 snapshot 복원).
      *
      * # 검증 영역
@@ -554,9 +556,8 @@ class EditorEngineIntegrationTest {
         // composing 시작 후 Document 가 변경되어야 함.
         assertNotSame(composingStartSnapshot.document, currentDocument)
 
-        // Act 2 — composing 갱신: "ㄱ" → "가" (직전 buffer 삭제 + 새 buffer 삽입).
-        dispatch(EditorCommand.DeleteBackward)
-        dispatch(EditorCommand.InsertText("가"))
+        // Act 2 — composing 갱신: "ㄱ" → "가" (커서 앞 1자 대체).
+        dispatch(EditorCommand.ReplaceTextBeforeCursor(removedCount = 1, text = "가", overrideFormat = null))
 
         // Act 3 — composing 취소: RollbackToSnapshot 으로 시작 시점 복원.
         dispatch(EditorCommand.RollbackToSnapshot(composingStartSnapshot))
@@ -719,7 +720,8 @@ class EditorEngineIntegrationTest {
      * # 검증 영역
      *
      * - Document.pages 가 1 개 → 2 개 (anchor 직후에 새 PermanentPage 삽입).
-     * - 새 PermanentPage 의 첫 paragraph 는 빈 runs (`runs.isEmpty()`).
+     * - 새 PermanentPage 의 첫 paragraph 는 zero-length carrier Run 1 개(cursor 문단의 F
+     *   승계 — anchor 위치가 아니라 cursor 문단이 승계 원천).
      * - cursor 가 새 PermanentPage 의 첫 paragraph 의 charOffset 0 으로 이동.
      * - selection 도 새 cursor 위치로 collapse.
      * - ExecutionOutcome.Success.
@@ -742,7 +744,10 @@ class EditorEngineIntegrationTest {
         val permanentPages = result.document.pages.filterIsInstance<PermanentPage>()
         assertEquals(2, permanentPages.size)
 
-        // 새 PermanentPage (anchor 다음 위치) 의 첫 paragraph 는 빈 runs.
+        // 새 PermanentPage (anchor 다음 위치) 의 첫 paragraph 는 cursor 문단의 F 를 승계한
+        // zero-length carrier Run 1 개 — 여기서는 cursor 문단이 anchor 페이지 자신의
+        // 유일 문단(fixture 상 anchor owner == cursor owner)이라 F == 그 문단 첫 Run 의
+        // format(TextFormat() plain) 이다.
         val newPermanentPage = permanentPages[1]
         assertNotEquals(
             "New PermanentPage must have different PageId from anchor",
@@ -751,9 +756,19 @@ class EditorEngineIntegrationTest {
         )
         assertEquals(1, newPermanentPage.flow.paragraphs.size)
         val newFirstParagraph = newPermanentPage.flow.paragraphs.first()
-        assertTrue(
-            "New PermanentPage first paragraph must have empty runs",
-            newFirstParagraph.runs.isEmpty()
+        assertEquals(
+            "New PermanentPage first paragraph must hold a single zero-length carrier",
+            1,
+            newFirstParagraph.runs.size
+        )
+        assertEquals("", newFirstParagraph.runs.single().text)
+        // 이 오라클은 폴백(TextFormat.DOCUMENT_DEFAULT) 구분만 담당한다 — 승계 원천이
+        // anchor 가 아니라 cursor 문단임을 판별하는 오라클 강도는
+        // EditorEngineImplFormatInheritanceTest 의 G12(CUSTOM_A/CUSTOM_B) 가 소유한다.
+        assertEquals(
+            "New paragraph's carrier format must equal the cursor paragraph's F literal",
+            TextFormat(),
+            newFirstParagraph.runs.single().format
         )
 
         // cursor 가 새 PermanentPage 의 첫 paragraph 의 charOffset 0 으로 이동.

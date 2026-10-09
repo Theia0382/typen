@@ -9,6 +9,7 @@ import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.ParagraphFormat
 import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.cache.LineLayoutCache
@@ -24,7 +25,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
 import org.junit.Test
 
 /**
- * LayoutEngineImpl 책임 K (3-tier LRU 캐시 — spec v0.3 §12 / §13.2) 단위 테스트.
+ * LayoutEngineImpl 책임 K (3-tier LRU 캐시 — spec §12 / §13.2) 단위 테스트.
  *
  * # 검증 매트릭스
  *
@@ -66,7 +67,7 @@ class LayoutEngineImplCacheTest {
     // ============================================================
 
     @Test
-    fun `LayoutCacheConfig default values match spec v0_3 section 13_2`() {
+    fun `LayoutCacheConfig default values match spec section 13_2`() {
         val config = LayoutCacheConfig.default()
 
         assertThat(config.maxLineLayoutEntries).isEqualTo(2_000)
@@ -243,6 +244,10 @@ class LayoutEngineImplCacheTest {
             paragraphTopOffsets = emptyList()
         )
 
+    /** [PageBoundaryCache.put] 의 산출 원본 인자용 — 이 파일의 LRU/무효화 시나리오는 원본
+     * identity 자체를 검사 대상으로 삼지 않으므로 매번 새 빈 [TextFlow] 로 충분하다. */
+    private fun flow(): TextFlow = TextFlow(paragraphs = emptyList())
+
     @Test
     fun `PageBoundaryCache LRU evicts oldest when capacity exceeded`() {
         val cache = PageBoundaryCache(maxEntries = 2)
@@ -250,9 +255,9 @@ class LayoutEngineImplCacheTest {
         val p2 = PageId.generate()
         val p3 = PageId.generate()
 
-        cache.put(p1, metric(p1))
-        cache.put(p2, metric(p2))
-        cache.put(p3, metric(p3))  // capacity 초과 → p1 evict
+        cache.put(p1, metric(p1), flow())
+        cache.put(p2, metric(p2), flow())
+        cache.put(p3, metric(p3), flow())  // capacity 초과 → p1 evict
 
         assertThat(cache.get(p1)).isNull()
         assertThat(cache.get(p2)).isNotNull()
@@ -265,7 +270,7 @@ class LayoutEngineImplCacheTest {
         val cache = PageBoundaryCache(maxEntries = 10)
         val pageId = PageId.generate()
         val m = metric(pageId)
-        cache.put(pageId, m)
+        cache.put(pageId, m, flow())
 
         assertThat(cache.get(pageId)).isSameInstanceAs(m)
     }
@@ -283,9 +288,9 @@ class LayoutEngineImplCacheTest {
         val p1 = PageId.generate()
         val p2 = PageId.generate()
         val p3 = PageId.generate()
-        cache.put(p1, metric(p1))
-        cache.put(p2, metric(p2))
-        cache.put(p3, metric(p3))
+        cache.put(p1, metric(p1), flow())
+        cache.put(p2, metric(p2), flow())
+        cache.put(p3, metric(p3), flow())
 
         cache.invalidateForPages(setOf(p1, p3))
 
@@ -298,7 +303,7 @@ class LayoutEngineImplCacheTest {
     fun `PageBoundaryCache invalidateForPages empty set is no-op`() {
         val cache = PageBoundaryCache(maxEntries = 10)
         val p1 = PageId.generate()
-        cache.put(p1, metric(p1))
+        cache.put(p1, metric(p1), flow())
 
         cache.invalidateForPages(emptySet())
 
@@ -310,8 +315,8 @@ class LayoutEngineImplCacheTest {
         val cache = PageBoundaryCache(maxEntries = 10)
         val p1 = PageId.generate()
         val p2 = PageId.generate()
-        cache.put(p1, metric(p1))
-        cache.put(p2, metric(p2))
+        cache.put(p1, metric(p1), flow())
+        cache.put(p2, metric(p2), flow())
 
         cache.clear()
 

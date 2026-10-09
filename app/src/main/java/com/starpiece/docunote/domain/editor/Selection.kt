@@ -3,20 +3,20 @@ package com.starpiece.docunote.domain.editor
 /**
  * Editor 의 현재 selection 영역.
  *
- * Editor spec v0.3 §3.2:
+ * Editor spec §3.2:
  * selection 은 두 [Cursor] (anchor / focus) 로 표현됩니다.
  * - [anchor] 는 selection 의 시작점 — 사용자 입력으로 selection 이 시작된 위치.
  * - [focus] 는 selection 의 끝점 — drag / Shift+방향키로 이동되는 활성 끝점.
  *
  * **isCollapsed 정의**:
- * `anchor.paragraphId == focus.paragraphId && anchor.charOffset == focus.charOffset` 이면 true
- * (이때 selection 은 단순 cursor 와 동치 — 시각적 selection rectangle 면적 0).
+ * [Cursor.samePositionAs] 로 `anchor` 와 `focus` 의 논리 위치가 같으면 true(affinity 무감 —
+ * 이때 selection 은 단순 cursor 와 동치 — 시각적 selection rectangle 면적 0).
  *
  * **start / end 의미**:
  * paragraph 순서 / charOffset 순서로 앞서는 쪽이 [start], 뒤서는 쪽이 [end] 입니다.
  * 동일 paragraph 안 비교는 [start] / [end] 메서드가 직접 처리하지만, cross-paragraph
  * 비교는 Document 안 paragraph 순서 정보가 필요하므로 호출자 책임으로 위임됩니다
- * (Editor spec v0.3 §3.2 의 `start(document)` / `end(document)` 외부 helper 참조).
+ * (Editor spec §3.2 의 `start(document)` / `end(document)` 외부 helper 참조).
  *
  * 본 entity 의 [start] / [end] 메서드는 동일 paragraph 안 charOffset 비교만 안전 수행하며,
  * cross-paragraph 의 경우 anchor / focus 그대로 반환합니다 (호출자가 [Document] 인자를 받는
@@ -25,7 +25,7 @@ package com.starpiece.docunote.domain.editor
  * @property anchor selection 의 시작점 [Cursor].
  * @property focus selection 의 끝점 [Cursor].
  *
- * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.3">Editor spec v0.3 §3.2</a>
+ * @see <a href="/Specs/editor/docunote-editor-spec">Editor spec §3.2</a>
  */
 data class Selection(
     val anchor: Cursor,
@@ -34,11 +34,12 @@ data class Selection(
     /**
      * selection 이 단순 cursor 와 동치인지 여부.
      *
-     * `anchor.paragraphId == focus.paragraphId && anchor.charOffset == focus.charOffset` 이면 true.
-     * 이때 시각적 selection rectangle 면적은 0 입니다.
+     * [Cursor.samePositionAs] 로 판정 — affinity 가 달라도(예: 같은 offset 을 upstream/
+     * downstream 두 방향에서 도달) 논리 위치가 같으면 true. 이때 시각적 selection rectangle
+     * 면적은 0 입니다.
      */
     val isCollapsed: Boolean
-        get() = anchor.paragraphId == focus.paragraphId && anchor.charOffset == focus.charOffset
+        get() = anchor.samePositionAs(focus)
 
     /**
      * 동일 paragraph 안 charOffset 순서로 앞서는 [Cursor] 반환.

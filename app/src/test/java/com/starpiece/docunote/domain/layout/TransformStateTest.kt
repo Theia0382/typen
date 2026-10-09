@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.layout
 
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.presentation.compose.screens.ContentCanvasNodeExtentBudget
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -410,8 +411,8 @@ class TransformStateTest : BaseTest() {
         val fitScale = TransformState.computeFitScale(
             viewportWidthPx = 2330f,
             viewportHeightPx = 1494f,
-            contentWidthPx = 2314.96f,
-            pageHeightPx = 3274.02f,
+            fitWidthPx = 2314.96f,
+            fitHeightPx = 3274.02f,
             marginFactor = TransformState.MARGIN_FACTOR
         )
 
@@ -427,8 +428,8 @@ class TransformStateTest : BaseTest() {
         val fitScale = TransformState.computeFitScale(
             viewportWidthPx = 1000f,
             viewportHeightPx = 2000f,
-            contentWidthPx = 4000f,
-            pageHeightPx = 1000f,
+            fitWidthPx = 4000f,
+            fitHeightPx = 1000f,
             marginFactor = TransformState.MARGIN_FACTOR
         )
 
@@ -444,8 +445,8 @@ class TransformStateTest : BaseTest() {
         val fitScale = TransformState.computeFitScale(
             viewportWidthPx = 2000f,
             viewportHeightPx = 1500f,
-            contentWidthPx = 500f,
-            pageHeightPx = 600f,
+            fitWidthPx = 500f,
+            fitHeightPx = 600f,
             marginFactor = TransformState.MARGIN_FACTOR
         )
 
@@ -479,32 +480,32 @@ class TransformStateTest : BaseTest() {
             TransformState.computeFitScale(
                 viewportWidthPx = 0f,
                 viewportHeightPx = 1494f,
-                contentWidthPx = 2314.96f,
-                pageHeightPx = 3274.02f
+                fitWidthPx = 2314.96f,
+                fitHeightPx = 3274.02f
             )
         }
         assertThrows(IllegalArgumentException::class.java) {
             TransformState.computeFitScale(
                 viewportWidthPx = 2330f,
                 viewportHeightPx = 0f,
-                contentWidthPx = 2314.96f,
-                pageHeightPx = 3274.02f
+                fitWidthPx = 2314.96f,
+                fitHeightPx = 3274.02f
             )
         }
         assertThrows(IllegalArgumentException::class.java) {
             TransformState.computeFitScale(
                 viewportWidthPx = 2330f,
                 viewportHeightPx = 1494f,
-                contentWidthPx = 0f,
-                pageHeightPx = 3274.02f
+                fitWidthPx = 0f,
+                fitHeightPx = 3274.02f
             )
         }
         assertThrows(IllegalArgumentException::class.java) {
             TransformState.computeFitScale(
                 viewportWidthPx = 2330f,
                 viewportHeightPx = 1494f,
-                contentWidthPx = 2314.96f,
-                pageHeightPx = -1f
+                fitWidthPx = 2314.96f,
+                fitHeightPx = -1f
             )
         }
     }
@@ -515,14 +516,14 @@ class TransformStateTest : BaseTest() {
         val withDefault = TransformState.computeFitScale(
             viewportWidthPx = 2330f,
             viewportHeightPx = 1494f,
-            contentWidthPx = 2314.96f,
-            pageHeightPx = 3274.02f
+            fitWidthPx = 2314.96f,
+            fitHeightPx = 3274.02f
         )
         val withExplicit = TransformState.computeFitScale(
             viewportWidthPx = 2330f,
             viewportHeightPx = 1494f,
-            contentWidthPx = 2314.96f,
-            pageHeightPx = 3274.02f,
+            fitWidthPx = 2314.96f,
+            fitHeightPx = 3274.02f,
             marginFactor = TransformState.MARGIN_FACTOR
         )
         assertEquals(withExplicit, withDefault, 0.0f)
@@ -542,8 +543,8 @@ class TransformStateTest : BaseTest() {
         val centered = state.centered(
             viewportWidthPx = 2330f,
             viewportHeightPx = 1494f,
-            contentWidthPx = 2314.96f,
-            pageHeightPx = 3274.02f,
+            fitWidthPx = 2314.96f,
+            fitHeightPx = 3274.02f,
             scale = fitScale
         )
 
@@ -558,8 +559,8 @@ class TransformStateTest : BaseTest() {
         val centered = TransformState.IDENTITY.centered(
             viewportWidthPx = 2000f,
             viewportHeightPx = 1500f,
-            contentWidthPx = 1000f,
-            pageHeightPx = 800f,
+            fitWidthPx = 1000f,
+            fitHeightPx = 800f,
             scale = 1.0f
         )
 
@@ -574,8 +575,8 @@ class TransformStateTest : BaseTest() {
         val centered = TransformState.IDENTITY.centered(
             viewportWidthPx = 1000f,
             viewportHeightPx = 800f,
-            contentWidthPx = 1600f,
-            pageHeightPx = 600f,
+            fitWidthPx = 1600f,
+            fitHeightPx = 600f,
             scale = 1.0f
         )
 
@@ -590,8 +591,8 @@ class TransformStateTest : BaseTest() {
         val centered = TransformState.IDENTITY.centered(
             viewportWidthPx = 2000f,
             viewportHeightPx = 1494f,
-            contentWidthPx = 1800f,
-            pageHeightPx = 3274.02f,
+            fitWidthPx = 1800f,
+            fitHeightPx = 3274.02f,
             scale = 0.42f
         )
 
@@ -605,11 +606,11 @@ class TransformStateTest : BaseTest() {
         // T5 — 산식이 scale 인자에 의존하지 않음 (offset 은 scale 무관, scale 만 갱신).
         val a = TransformState.IDENTITY.centered(
             viewportWidthPx = 2000f, viewportHeightPx = 1500f,
-            contentWidthPx = 1000f, pageHeightPx = 800f, scale = 0.25f
+            fitWidthPx = 1000f, fitHeightPx = 800f, scale = 0.25f
         )
         val b = TransformState.IDENTITY.centered(
             viewportWidthPx = 2000f, viewportHeightPx = 1500f,
-            contentWidthPx = 1000f, pageHeightPx = 800f, scale = 4.0f
+            fitWidthPx = 1000f, fitHeightPx = 800f, scale = 4.0f
         )
 
         assertEquals(a.offsetX, b.offsetX, 0.0f)
@@ -624,64 +625,64 @@ class TransformStateTest : BaseTest() {
         val centeredDefault = TransformState.IDENTITY.centered(
             viewportWidthPx = 2000f,
             viewportHeightPx = 1500f,
-            contentWidthPx = 1000f,
-            pageHeightPx = 800f
+            fitWidthPx = 1000f,
+            fitHeightPx = 800f
         )
 
         assertEquals(TransformState.DEFAULT_SCALE, centeredDefault.scale, 0.001f)
     }
 
     // ========================================================================
-    // T8 (DOCUNOTE-228) — pageVerticalCenterOffsetY 리터럴 + centered 위임 등가 (DP9)
+    // T8 (DOCUNOTE-228) — segmentCenterOffset 리터럴 + centered 위임 등가 (DP9)
     //
     // 사본 SSoT 귀속(§2.3.2): domain helper 신설 + centered 세로항 위임 + (clamp 교차검증은
     // ViewportManagerTest 에 위치 — presentation 층 ViewportManagerImpl 의존).
     // ========================================================================
 
     @Test
-    fun `pageVerticalCenterOffsetY computes pageTop plus half height difference`() {
+    fun `segmentCenterOffset computes pageTop plus half height difference`() {
         // 손계산 리터럴 (R8): 500 + (800 - 300)/2 = 500 + 250 = 750.
-        val offsetY = TransformState.pageVerticalCenterOffsetY(
-            pageTopPx = 500f,
-            pageHeightPx = 800f,
-            viewportHeightPx = 300f
+        val offsetY = TransformState.segmentCenterOffset(
+            segmentStartPx = 500f,
+            segmentLengthPx = 800f,
+            viewportLengthPx = 300f
         )
 
         assertEquals(750f, offsetY, 0.001f)
     }
 
     @Test
-    fun `pageVerticalCenterOffsetY seals the JUMP-Y literal (no scale parameter — UDQ-1=A)`() {
+    fun `segmentCenterOffset seals the JUMP-Y literal (no scale parameter — UDQ-1=A)`() {
         // scale 인자 자체가 없다 — center-pivot 소거가 시그니처 수준에서 구조적으로 보장된다
         // (UDQ-1=A, 분기 0). scale 무관성의 **실증**은 ViewportManagerTest ①(같은 page 를
         // scale 0.5/2.0 로 점프해 동일 offsetY 리터럴로 수렴)이 담당한다 — 같은 인자로 같은
         // 순수 함수를 두 번 불러 비교하는 형태는 어떤 구현에서도 참이라 정보를 담지 못한다.
-        val offsetY = TransformState.pageVerticalCenterOffsetY(
-            pageTopPx = 1870.866f,
-            pageHeightPx = 1870.866f,
-            viewportHeightPx = 1000f
+        val offsetY = TransformState.segmentCenterOffset(
+            segmentStartPx = 1870.866f,
+            segmentLengthPx = 1870.866f,
+            viewportLengthPx = 1000f
         )
 
         assertEquals(2306.299f, offsetY, 0.01f)
     }
 
     @Test
-    fun `pageVerticalCenterOffsetY at pageTop zero matches centered vertical term (DP9 equivalence)`() {
-        // DP9 — centered() 는 pageVerticalCenterOffsetY(0f, ...) 위임이다. 두 production 경로를
+    fun `segmentCenterOffset at pageTop zero matches centered vertical term (DP9 equivalence)`() {
+        // DP9 — centered() 는 segmentCenterOffset(0f, ...) 위임이다. 두 production 경로를
         // 직접 대조 (replica 재유도 아님 — 양쪽 다 production 호출).
         val viewportHeightPx = 1494f
         val pageHeightPx = 3274.02f
 
-        val delegated = TransformState.pageVerticalCenterOffsetY(
-            pageTopPx = 0f,
-            pageHeightPx = pageHeightPx,
-            viewportHeightPx = viewportHeightPx
+        val delegated = TransformState.segmentCenterOffset(
+            segmentStartPx = 0f,
+            segmentLengthPx = pageHeightPx,
+            viewportLengthPx = viewportHeightPx
         )
         val centered = TransformState.IDENTITY.centered(
             viewportWidthPx = 2000f,
             viewportHeightPx = viewportHeightPx,
-            contentWidthPx = 1800f,
-            pageHeightPx = pageHeightPx,
+            fitWidthPx = 1800f,
+            fitHeightPx = pageHeightPx,
             scale = 0.42f
         )
 
@@ -743,8 +744,8 @@ class TransformStateTest : BaseTest() {
         val centered = TransformState.IDENTITY.centered(
             viewportWidthPx = viewportW,
             viewportHeightPx = viewportH,
-            contentWidthPx = contentW,
-            pageHeightPx = pageH,
+            fitWidthPx = contentW,
+            fitHeightPx = pageH,
             scale = 0.4198f
         )
         // content 가로 중심 = contentW/2, page 세로 중심 = pageH/2.
@@ -846,8 +847,8 @@ class TransformStateTest : BaseTest() {
         val fitScale = TransformState.computeFitScale(
             viewportWidthPx = viewportW,
             viewportHeightPx = viewportH,
-            contentWidthPx = contentW,
-            pageHeightPx = pageH
+            fitWidthPx = contentW,
+            fitHeightPx = pageH
         )
         // centered() 의 offset 산식은 scale 독립 (centeredOffset = (content − viewport)/2) 이고
         //   직후 fit.copy(scale = scale) 로 scale 만 변주하므로, fitScale 은 fit 진입 상태를 seed 할
@@ -856,8 +857,8 @@ class TransformStateTest : BaseTest() {
         val fit = TransformState.IDENTITY.centered(
             viewportWidthPx = viewportW,
             viewportHeightPx = viewportH,
-            contentWidthPx = contentW,
-            pageHeightPx = pageH,
+            fitWidthPx = contentW,
+            fitHeightPx = pageH,
             scale = fitScale
         )
         // content 가로 중심 = contentW/2, page 세로 중심 = pageH/2.
@@ -897,14 +898,14 @@ class TransformStateTest : BaseTest() {
         val fitScale = TransformState.computeFitScale(
             viewportWidthPx = viewportW,
             viewportHeightPx = viewportH,
-            contentWidthPx = contentW,
-            pageHeightPx = pageH
+            fitWidthPx = contentW,
+            fitHeightPx = pageH
         )
         val fit = TransformState.IDENTITY.centered(
             viewportWidthPx = viewportW,
             viewportHeightPx = viewportH,
-            contentWidthPx = contentW,
-            pageHeightPx = pageH,
+            fitWidthPx = contentW,
+            fitHeightPx = pageH,
             scale = fitScale
         )
         val contentCenterX = contentW / 2f
@@ -965,8 +966,8 @@ class TransformStateTest : BaseTest() {
         val fit = TransformState.IDENTITY.centered(
             viewportWidthPx = viewportW,
             viewportHeightPx = viewportH,
-            contentWidthPx = contentW,
-            pageHeightPx = pageH,
+            fitWidthPx = contentW,
+            fitHeightPx = pageH,
             scale = 1.0f
         )
         val contentCenterX = contentW / 2f
@@ -1042,7 +1043,8 @@ class TransformStateTest : BaseTest() {
                 viewportWidthPx = viewportW,
                 viewportHeightPx = viewportH,
                 cumulativeContentWidthPx = cumulativeW,
-                cumulativeContentHeightPx = cumulativeH
+                cumulativeContentHeightPx = cumulativeH,
+                maxNodeExtentPx = ContentCanvasNodeExtentBudget.MAX_NODE_EXTENT_PX
             )
 
             assertEquals(
@@ -1098,7 +1100,8 @@ class TransformStateTest : BaseTest() {
                 viewportWidthPx = viewportW,
                 viewportHeightPx = viewportH,
                 cumulativeContentWidthPx = cumulativeW,
-                cumulativeContentHeightPx = cumulativeH
+                cumulativeContentHeightPx = cumulativeH,
+                maxNodeExtentPx = ContentCanvasNodeExtentBudget.MAX_NODE_EXTENT_PX
             )
             // content origin 의 layer-local 위치 = (visibleW, visibleH) = viewport/scale.
             val visibleW = viewportW / scale
@@ -1150,7 +1153,8 @@ class TransformStateTest : BaseTest() {
                 viewportWidthPx = viewportW,
                 viewportHeightPx = viewportH,
                 cumulativeContentWidthPx = cumulativeW,
-                cumulativeContentHeightPx = cumulativeH
+                cumulativeContentHeightPx = cumulativeH,
+                maxNodeExtentPx = ContentCanvasNodeExtentBudget.MAX_NODE_EXTENT_PX
             )
 
         // 독립 산출 기대값 (production 호출과 동일 식이 아닌 분리 계산).
@@ -1321,6 +1325,459 @@ class TransformStateTest : BaseTest() {
     }
 
     // ========================================================================
+    // bringRectIntoViewOffset 세로 성분 Tests — 리터럴 E1~E5
+    // ========================================================================
+
+    @Test
+    fun `bringRectIntoViewOffset 세로 성분 returns null when band fully inside visible area (E5)`() {
+        // Given — s=1, viewportH=1216, Py=608, offsetY=0 → visible [0, 1216], 밴드 [900, 920] 완전 포함
+        val state = TransformState(scale = 1f, offsetX = 0f, offsetY = 0f)
+
+        // When
+        val result = state.bandY(
+            bandTopPx = 900f, bandBottomPx = 920f,
+            viewportWidthPx = 2000f, viewportHeightPx = 1216f,
+            transformOriginX = 1000f, transformOriginY = 608f,
+            verticalPaddingFactor = 0f
+        )
+
+        // Then
+        assertNull(result)
+    }
+
+    @Test
+    fun `bringRectIntoViewOffset 세로 성분 returns null when band top touches visible top exactly (boundary contact)`() {
+        // Given — visible top == 0 (scale 1, offsetY 0), 밴드 top 이 정확히 접촉
+        val state = TransformState(scale = 1f, offsetX = 0f, offsetY = 0f)
+
+        // When
+        val result = state.bandY(
+            bandTopPx = 0f, bandBottomPx = 500f,
+            viewportWidthPx = 2000f, viewportHeightPx = 1216f,
+            transformOriginX = 1000f, transformOriginY = 608f,
+            verticalPaddingFactor = 0f
+        )
+
+        // Then — 경계 등호는 "안" (1px 이라도 잘려야 "밖")
+        assertNull(result)
+    }
+
+    @Test
+    fun `bringRectIntoViewOffset 세로 성분 returns null when band bottom touches visible bottom exactly (boundary contact)`() {
+        // Given — visible bottom == 1216 (scale 1, offsetY 0), 밴드 bottom 이 정확히 접촉
+        val state = TransformState(scale = 1f, offsetX = 0f, offsetY = 0f)
+
+        // When
+        val result = state.bandY(
+            bandTopPx = 700f, bandBottomPx = 1216f,
+            viewportWidthPx = 2000f, viewportHeightPx = 1216f,
+            transformOriginX = 1000f, transformOriginY = 608f,
+            verticalPaddingFactor = 0f
+        )
+
+        // Then
+        assertNull(result)
+    }
+
+    @Test
+    fun `bringRectIntoViewOffset 세로 성분 aligns band top to visible top when evicted upward at scale 1 (E1)`() {
+        // Given — s=1, viewportH=1216, Py=608, offsetY=1484 → visible [1484, 2700], 밴드 [900, 920] 위로 이탈
+        val state = TransformState(scale = 1f, offsetX = 0f, offsetY = 1484f)
+
+        // When
+        val result = state.bandY(
+            bandTopPx = 900f, bandBottomPx = 920f,
+            viewportWidthPx = 2000f, viewportHeightPx = 1216f,
+            transformOriginX = 1000f, transformOriginY = 608f,
+            verticalPaddingFactor = 0f
+        )
+
+        // Then
+        assertNotNull(result)
+        assertEquals(900f, result!!, 0.01f)
+    }
+
+    @Test
+    fun `bringRectIntoViewOffset 세로 성분 aligns band top to visible top when evicted upward at scale 2 (E4)`() {
+        // Given — s=2, viewportH=1000, Py=500, offsetY=0 → visible [250, 750], 밴드 [100, 120] 위로 이탈
+        val state = TransformState(scale = 2f, offsetX = 0f, offsetY = 0f)
+
+        // When
+        val result = state.bandY(
+            bandTopPx = 100f, bandBottomPx = 120f,
+            viewportWidthPx = 2000f, viewportHeightPx = 1000f,
+            transformOriginX = 1000f, transformOriginY = 500f,
+            verticalPaddingFactor = 0f
+        )
+
+        // Then — clamp 밖 (minOffsetY = Py*(1-s)/s = -250) 이지만 순수 함수는 clamp 이전 raw 값을 반환한다
+        assertNotNull(result)
+        assertEquals(-150f, result!!, 0.01f)
+    }
+
+    @Test
+    fun `bringRectIntoViewOffset 세로 성분 aligns band bottom to visible bottom when evicted downward at scale 2 (E2)`() {
+        // Given — s=2, viewportH=1000, Py=500, offsetY=0 → visible [250, 750], 밴드 [800, 820] 아래로 이탈
+        val state = TransformState(scale = 2f, offsetX = 0f, offsetY = 0f)
+
+        // When
+        val result = state.bandY(
+            bandTopPx = 800f, bandBottomPx = 820f,
+            viewportWidthPx = 2000f, viewportHeightPx = 1000f,
+            transformOriginX = 1000f, transformOriginY = 500f,
+            verticalPaddingFactor = 0f
+        )
+
+        // Then
+        assertNotNull(result)
+        assertEquals(70f, result!!, 0.01f)
+    }
+
+    @Test
+    fun `bringRectIntoViewOffset 세로 성분 aligns band bottom to visible bottom when evicted downward at scale 0_5 (E3)`() {
+        // Given — s=0.5, viewportH=1000, Py=500, offsetY=0 → visible [-500, 1500], 밴드 [1600, 1620] 아래로 이탈
+        val state = TransformState(scale = 0.5f, offsetX = 0f, offsetY = 0f)
+
+        // When
+        val result = state.bandY(
+            bandTopPx = 1600f, bandBottomPx = 1620f,
+            viewportWidthPx = 2000f, viewportHeightPx = 1000f,
+            transformOriginX = 1000f, transformOriginY = 500f,
+            verticalPaddingFactor = 0f
+        )
+
+        // Then
+        assertNotNull(result)
+        assertEquals(120f, result!!, 0.01f)
+    }
+
+    @Test
+    fun `bringRectIntoViewOffset 세로 성분 prefers top alignment when band exceeds visible height on both edges (viewportH 1000, Py 500, scale 4)`() {
+        // Given — s=4, viewportH=1000, Py=500, offsetY=0 → visibleH=250, visible [375, 625]
+        //   밴드 [350, 650] (높이 300 > 가시 높이 250) 은 위·아래 모두 이탈 — top 정렬 우선
+        val state = TransformState(scale = 4f, offsetX = 0f, offsetY = 0f)
+
+        // When
+        val result = state.bandY(
+            bandTopPx = 350f, bandBottomPx = 650f,
+            viewportWidthPx = 2000f, viewportHeightPx = 1000f,
+            transformOriginX = 1000f, transformOriginY = 500f,
+            verticalPaddingFactor = 0f
+        )
+
+        // Then — bandTop + Py*(1-scale)/scale = 350 + 500*(-3)/4 = -25 (top 정렬, bottom 정렬은 무시)
+        assertNotNull(result)
+        assertEquals(-25f, result!!, 0.01f)
+    }
+
+    @Test
+    fun `bringRectIntoViewOffset 세로 성분 result is independent of starting offsetY (top eviction, scale 1)`() {
+        // Given — 같은 밴드 [900, 920], 서로 다른 출발 offsetY(둘 다 위로 이탈) → 동일 결과
+        val nearState = TransformState(scale = 1f, offsetX = 0f, offsetY = 1484f)
+        val farState = TransformState(scale = 1f, offsetX = 0f, offsetY = 3000f)
+
+        // When
+        val nearResult = nearState.bandY(
+            bandTopPx = 900f, bandBottomPx = 920f,
+            viewportWidthPx = 2000f, viewportHeightPx = 1216f,
+            transformOriginX = 1000f, transformOriginY = 608f,
+            verticalPaddingFactor = 0f
+        )
+        val farResult = farState.bandY(
+            bandTopPx = 900f, bandBottomPx = 920f,
+            viewportWidthPx = 2000f, viewportHeightPx = 1216f,
+            transformOriginX = 1000f, transformOriginY = 608f,
+            verticalPaddingFactor = 0f
+        )
+
+        // Then — 둘 다 위로 이탈이며 출발 offsetY 와 무관하게 동일한 정렬 offsetY(= 900) 를 낸다
+        assertNotNull(nearResult)
+        assertNotNull(farResult)
+        assertEquals(nearResult!!, farResult!!, 0.01f)
+        assertEquals(900f, nearResult, 0.01f)
+    }
+
+    @Test
+    fun `bringRectIntoViewOffset 세로 성분 with transformOriginY zero (pivot-naive) makes visibleTop equal offsetY directly`() {
+        // Given — transformOriginY=0f ⇒ pivot 항 (1-scale) 소거, visibleTop == offsetY (center-pivot 미적용)
+        //   scale=2, offsetY=300 → visibleTop=300, band [100,120] 이 위로 이탈
+        val state = TransformState(scale = 2f, offsetX = 0f, offsetY = 300f)
+
+        // When
+        val result = state.bandY(
+            bandTopPx = 100f, bandBottomPx = 120f,
+            viewportWidthPx = 2000f, viewportHeightPx = 1000f,
+            transformOriginX = 0f, transformOriginY = 0f,
+            verticalPaddingFactor = 0f
+        )
+
+        // Then — pivot-naive 이므로 result = offsetY + (bandTop - visibleTop) = 300 + (100-300) = bandTopPx 그대로
+        assertNotNull(result)
+        assertEquals(100f, result!!, 0.01f)
+    }
+
+    @Test
+    fun `bringRectIntoViewOffset 세로 성분 result is unaffected by viewportWidthPx (E1 조합 재사용, 가로 폭 2배)`() {
+        // Given — 동일 밴드·동일 세로 인자(E1)에서 viewportWidthPx 만 2000 → 4000 으로 바꾼다
+        //   visibleSize(width, height).second = height/scale 이라 가로 폭은 세로 결과에 관여하지 않는다
+        val state = TransformState(scale = 1f, offsetX = 0f, offsetY = 1484f)
+
+        // When
+        val resultNarrow = state.bandY(
+            bandTopPx = 900f, bandBottomPx = 920f,
+            viewportWidthPx = 2000f, viewportHeightPx = 1216f,
+            transformOriginX = 1000f, transformOriginY = 608f,
+            verticalPaddingFactor = 0f
+        )
+        val resultWide = state.bandY(
+            bandTopPx = 900f, bandBottomPx = 920f,
+            viewportWidthPx = 4000f, viewportHeightPx = 1216f,
+            transformOriginX = 1000f, transformOriginY = 608f,
+            verticalPaddingFactor = 0f
+        )
+
+        // Then
+        assertNotNull(resultNarrow)
+        assertNotNull(resultWide)
+        assertEquals(resultNarrow!!, resultWide!!, 0.01f)
+        assertEquals(900f, resultNarrow, 0.01f)
+    }
+
+    // ========================================================================
+    // bringRectIntoViewOffset 세로 성분 여백 밴드 Tests — 리터럴 P1~P12
+    // ========================================================================
+
+    @Test
+    fun `P1 FOLLOW_EDGE_INSET_FACTOR default argument consumes the SSoT constant (E1)`() {
+        // Given — 전제: 상수 봉인
+        assertEquals(0.04f, TransformState.FOLLOW_EDGE_INSET_FACTOR, 0.0001f)
+
+        // Given — E1: s=1, viewportH=1216, Py=608, offsetY=1484, 밴드 [900, 920]
+        val state = TransformState(scale = 1f, offsetX = 0f, offsetY = 1484f)
+
+        // When — 기본 인자 생략 호출 vs verticalPaddingFactor = 0.04f 명시 호출
+        val defaultArgResult = state.bandY(
+            bandTopPx = 900f, bandBottomPx = 920f,
+            viewportWidthPx = 2000f, viewportHeightPx = 1216f,
+            transformOriginX = 1000f, transformOriginY = 608f
+        )
+        val explicitResult = state.bandY(
+            bandTopPx = 900f, bandBottomPx = 920f,
+            viewportWidthPx = 2000f, viewportHeightPx = 1216f,
+            transformOriginX = 1000f, transformOriginY = 608f,
+            verticalPaddingFactor = 0.04f
+        )
+
+        // Then — 기본 인자가 상수를 실제로 소비한다
+        assertNotNull(defaultArgResult)
+        assertNotNull(explicitResult)
+        assertEquals(851.36f, defaultArgResult!!, 0.01f)
+        assertEquals(defaultArgResult, explicitResult!!, 0.01f)
+    }
+
+    @Test
+    fun `P2 bottom margin predicate evicts band that raw edge would call fully visible (D9=A)`() {
+        // Given — s=1, viewportH=1216, Py=608, offsetY=0 → visible [0, 1216], 여백 밴드 [48.64, 1167.36]
+        //   밴드 [1160, 1180] 은 raw visible(1216) 안이지만 여백 밴드 밖(D9=A) — 현행(무여백)은 null 을 반환한다
+        val state = TransformState(scale = 1f, offsetX = 0f, offsetY = 0f)
+
+        // When
+        val result = state.bandY(
+            bandTopPx = 1160f, bandBottomPx = 1180f,
+            viewportWidthPx = 2000f, viewportHeightPx = 1216f,
+            transformOriginX = 1000f, transformOriginY = 608f
+        )
+
+        // Then
+        assertNotNull(result)
+        assertEquals(12.64f, result!!, 0.01f)
+    }
+
+    @Test
+    fun `P3 top margin predicate evicts band that raw edge would call fully visible`() {
+        // Given — P2 와 같은 fixture, 밴드 [48, 68] (여백 밴드 top 48.64 밖, raw visible top 0 안)
+        //   f=0.05 당시 fixture [60, 80] 은 f=0.04 여백 top(48.64) 아래로 들어가 판별력을 잃는다
+        //   (60 < 48.64 가 거짓이 되어 null 반환) — 여백 top 바로 안쪽 [48, 68] 으로 재배치했다
+        val state = TransformState(scale = 1f, offsetX = 0f, offsetY = 0f)
+
+        // When
+        val result = state.bandY(
+            bandTopPx = 48f, bandBottomPx = 68f,
+            viewportWidthPx = 2000f, viewportHeightPx = 1216f,
+            transformOriginX = 1000f, transformOriginY = 608f
+        )
+
+        // Then
+        assertNotNull(result)
+        assertEquals(-0.64f, result!!, 0.01f)
+    }
+
+    @Test
+    fun `P4 band inside margin band still returns null (E5, default argument)`() {
+        // Given — E5: s=1, viewportH=1216, Py=608, offsetY=0, 밴드 [900, 920] — 여백 밴드 [48.64, 1167.36] 안
+        val state = TransformState(scale = 1f, offsetX = 0f, offsetY = 0f)
+
+        // When
+        val result = state.bandY(
+            bandTopPx = 900f, bandBottomPx = 920f,
+            viewportWidthPx = 2000f, viewportHeightPx = 1216f,
+            transformOriginX = 1000f, transformOriginY = 608f
+        )
+
+        // Then
+        assertNull(result)
+    }
+
+    @Test
+    fun `P5 up eviction at scale 1 aligns to margin band top, not raw edge (E1)`() {
+        // Given — E1: s=1, viewportH=1216, Py=608, offsetY=1484, 밴드 [900, 920] 위로 이탈
+        //   raw edge(현행) 는 900 을 반환하지만 여백 밴드 정렬은 851.36
+        val state = TransformState(scale = 1f, offsetX = 0f, offsetY = 1484f)
+
+        // When
+        val result = state.bandY(
+            bandTopPx = 900f, bandBottomPx = 920f,
+            viewportWidthPx = 2000f, viewportHeightPx = 1216f,
+            transformOriginX = 1000f, transformOriginY = 608f
+        )
+
+        // Then
+        assertNotNull(result)
+        assertEquals(851.36f, result!!, 0.01f)
+    }
+
+    @Test
+    fun `P6 up eviction at scale 2 uses content-px padding (p = f times viewportH over scale, E4)`() {
+        // Given — E4: s=2, viewportH=1000, Py=500, offsetY=0 → visibleH 500, p = 0.04*500 = 20 (content px)
+        //   밴드 [100, 120] 위로 이탈 — p 를 f*viewportH(스크린 px, 40)로 오해석하면 -190 이 된다
+        val state = TransformState(scale = 2f, offsetX = 0f, offsetY = 0f)
+
+        // When
+        val result = state.bandY(
+            bandTopPx = 100f, bandBottomPx = 120f,
+            viewportWidthPx = 2000f, viewportHeightPx = 1000f,
+            transformOriginX = 1000f, transformOriginY = 500f
+        )
+
+        // Then
+        assertNotNull(result)
+        assertEquals(-170f, result!!, 0.01f)
+    }
+
+    @Test
+    fun `P7 down eviction at scale 2 uses content-px padding (E2)`() {
+        // Given — E2: s=2, viewportH=1000, Py=500, offsetY=0 → visibleH 500, p = 20 (content px)
+        //   밴드 [800, 820] 아래로 이탈
+        val state = TransformState(scale = 2f, offsetX = 0f, offsetY = 0f)
+
+        // When
+        val result = state.bandY(
+            bandTopPx = 800f, bandBottomPx = 820f,
+            viewportWidthPx = 2000f, viewportHeightPx = 1000f,
+            transformOriginX = 1000f, transformOriginY = 500f
+        )
+
+        // Then
+        assertNotNull(result)
+        assertEquals(90f, result!!, 0.01f)
+    }
+
+    @Test
+    fun `P8 down eviction at scale 0_5 uses content-px padding (E3)`() {
+        // Given — E3: s=0.5, viewportH=1000, Py=500, offsetY=0 → visibleH 2000, p = 0.04*2000 = 80 (content px)
+        //   밴드 [1600, 1620] 아래로 이탈 — p 를 f*viewportH(스크린 px, 40)로 오해석하면 160 이 된다
+        val state = TransformState(scale = 0.5f, offsetX = 0f, offsetY = 0f)
+
+        // When
+        val result = state.bandY(
+            bandTopPx = 1600f, bandBottomPx = 1620f,
+            viewportWidthPx = 2000f, viewportHeightPx = 1000f,
+            transformOriginX = 1000f, transformOriginY = 500f
+        )
+
+        // Then
+        assertNotNull(result)
+        assertEquals(200f, result!!, 0.01f)
+    }
+
+    @Test
+    fun `P9 top alignment preferred when band exceeds margin band height on both edges (scale 4)`() {
+        // Given — s=4, viewportH=1000, Py=500, offsetY=0 → visible [375, 625], p = 0.04*250 = 10
+        //   여백 밴드 [385, 615], 밴드 [350, 650] 은 위·아래 모두 이탈 — top 정렬 우선
+        val state = TransformState(scale = 4f, offsetX = 0f, offsetY = 0f)
+
+        // When
+        val result = state.bandY(
+            bandTopPx = 350f, bandBottomPx = 650f,
+            viewportWidthPx = 2000f, viewportHeightPx = 1000f,
+            transformOriginX = 1000f, transformOriginY = 500f
+        )
+
+        // Then
+        assertNotNull(result)
+        assertEquals(-35f, result!!, 0.01f)
+    }
+
+    @Test
+    fun `P10 pivot-naive margin band alignment (transformOriginY zero, scale 2)`() {
+        // Given — transformOriginY=0f ⇒ pivot 항 소거, visibleTop == offsetY(300) 직접
+        //   visibleH 500, p = 0.04*500 = 20 → 여백 밴드 [320, 720], 밴드 [100, 120] 위로 이탈
+        val state = TransformState(scale = 2f, offsetX = 0f, offsetY = 300f)
+
+        // When
+        val result = state.bandY(
+            bandTopPx = 100f, bandBottomPx = 120f,
+            viewportWidthPx = 2000f, viewportHeightPx = 1000f,
+            transformOriginX = 0f, transformOriginY = 0f
+        )
+
+        // Then
+        assertNotNull(result)
+        assertEquals(80f, result!!, 0.01f)
+    }
+
+    @Test
+    fun `P11 idempotent — re-aligned band exactly touches margin band boundary (null, strict inequality, E3 offsetY 200)`() {
+        // Given — P8 결과(200)를 offsetY 로 재투입 → visibleTop -300, visibleH 2000, p 80
+        //   여백 밴드 [-220, 1620], 밴드 [1600, 1620] 은 경계 등호 접촉 — strict 부등호 규약상 "안"
+        val state = TransformState(scale = 0.5f, offsetX = 0f, offsetY = 200f)
+
+        // When
+        val result = state.bandY(
+            bandTopPx = 1600f, bandBottomPx = 1620f,
+            viewportWidthPx = 2000f, viewportHeightPx = 1000f,
+            transformOriginX = 1000f, transformOriginY = 500f
+        )
+
+        // Then
+        assertNull(result)
+    }
+
+    @Test
+    fun `P12 verticalPaddingFactor outside 0 inclusive to 0_5 exclusive throws`() {
+        // Given — E5 fixture 재사용, factor 만 범위 밖으로
+        val state = TransformState(scale = 1f, offsetX = 0f, offsetY = 0f)
+
+        // When & Then
+        assertThrows(IllegalArgumentException::class.java) {
+            state.bandY(
+                bandTopPx = 900f, bandBottomPx = 920f,
+                viewportWidthPx = 2000f, viewportHeightPx = 1216f,
+                transformOriginX = 1000f, transformOriginY = 608f,
+                verticalPaddingFactor = 0.5f
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            state.bandY(
+                bandTopPx = 900f, bandBottomPx = 920f,
+                viewportWidthPx = 2000f, viewportHeightPx = 1216f,
+                transformOriginX = 1000f, transformOriginY = 608f,
+                verticalPaddingFactor = -0.01f
+            )
+        }
+    }
+
+    // ========================================================================
     // Constants Tests
     // ========================================================================
 
@@ -1377,4 +1834,29 @@ class TransformStateTest : BaseTest() {
         // Then
         assertEquals(state1.hashCode(), state2.hashCode())
     }
+
+    /**
+     * 세로 정렬 단언용 — [TransformState.bringRectIntoViewOffset] 의 세로 성분. 가로 구간은 offsetX 한
+     * 점(두 축은 독립 산출이라 세로 결과에 영향이 없다).
+     */
+    private fun TransformState.bandY(
+        bandTopPx: Float,
+        bandBottomPx: Float,
+        viewportWidthPx: Float,
+        viewportHeightPx: Float,
+        transformOriginX: Float,
+        transformOriginY: Float,
+        verticalPaddingFactor: Float = TransformState.FOLLOW_EDGE_INSET_FACTOR
+    ): Float? = bringRectIntoViewOffset(
+        rectLeftPx = offsetX,
+        rectTopPx = bandTopPx,
+        rectRightPx = offsetX,
+        rectBottomPx = bandBottomPx,
+        viewportWidthPx = viewportWidthPx,
+        viewportHeightPx = viewportHeightPx,
+        transformOriginX = transformOriginX,
+        transformOriginY = transformOriginY,
+        paddingFactor = verticalPaddingFactor
+    ).second
 }
+

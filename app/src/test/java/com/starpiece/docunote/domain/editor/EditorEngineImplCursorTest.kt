@@ -17,7 +17,7 @@ import org.junit.Test
 
 /**
  * 단위 테스트 — EditorEngineImpl 의 §6 cursor / selection 위치 보존
- * + §4.6 MoveCursor / ExtendSelection + §3.3 / §10 / §11 query 메서드 위임.
+ * + §11.1 MoveCursor / ExtendSelection + §3.3 / §10 / §11 query 메서드 위임.
  *
  * # 검증 영역 (AC4 핵심 — identifier-based lookup)
  *
@@ -28,7 +28,8 @@ import org.junit.Test
  * - **resolveCursorAtPoint** — LayoutEngine.hitTestText 호출 + null 처리 + Cursor 매핑.
  * - **MoveCursor** — Coordinate / Direction (Character Left / Right / DocumentStart / DocumentEnd
  *   / ParagraphStart / ParagraphEnd) 단위 이동.
- * - **ExtendSelection** — anchor 보존 / focus 이동 / cross-PermanentPage clamp (§6.3).
+ * - **ExtendSelection** — anchor 보존 / focus 이동, PermanentPage 경계를 넘어도 clamp 없이
+ *   `Success` (ADR-0134).
  *
  * # AC4 핵심 — identifier-based lookup
  *
@@ -433,10 +434,14 @@ class EditorEngineImplCursorTest {
     }
 
     /**
-     * MoveCursor (Direction Up — 본 Stage 영역 외) → null → NoOp outcome.
+     * MoveCursor (Direction Up) — [StubLayoutEngine.locateVisualLine] 이 시각 라인을 해상하지
+     * 못하면(null 고정 반환) `resolveVerticalCursor` 가 그 즉시 NoOp 으로 강등된다. stub 위에서는
+     * Up/Down 성공 경로를 증명할 수 없다는 사실 자체를 [locateVisualLineCalls] 호출 발생으로
+     * 확인한다 — 성공 경로 가드는 실 `LayoutEngineImpl` 통합 테스트
+     * (`EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest`) 가 담당한다.
      */
     @Test
-    fun `moveCursor with Direction Up returns NoOp outcome (not yet supported)`() {
+    fun `moveCursor with Direction Up degrades to NoOp when LayoutEngine cannot locate the visual line (stub null)`() {
         val builder = EditorEngineFixtures.singleParagraphDocument("Hello")
         val cursor = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 3)
         val selection = Selection.collapsed(cursor)
@@ -454,14 +459,15 @@ class EditorEngineImplCursorTest {
         )
 
         assertTrue(
-            "Outcome must be NoOp for unsupported direction (향후 보강 영역)",
+            "Outcome must be NoOp when LayoutEngine.locateVisualLine cannot resolve the current position",
             result.outcome is ExecutionOutcome.NoOp
         )
         assertEquals(cursor, result.cursor)
+        assertEquals(1, stubLayoutEngine.locateVisualLineCalls.size)
     }
 
     // =================================================================================
-    // ExtendSelection — anchor 보존 / focus 이동 / cross-PermanentPage clamp (§6.3)
+    // ExtendSelection — anchor 보존 / focus 이동, 흐름 횡단 확장 (ADR-0134)
     // =================================================================================
 
     /**
@@ -502,11 +508,11 @@ class EditorEngineImplCursorTest {
     }
 
     /**
-     * AC4 정합 — ExtendSelection 이 cross-PermanentPage 로 확장될 때 §6.3 clamp 정책 적용 +
-     * SelectionClamped outcome 반환.
+     * ExtendSelection 이 PermanentPage 경계를 넘어 확장될 때 clamp 없이 `Success` +
+     * focus 가 실제 hit 지점(page2)으로 이동한다(ADR-0134).
      */
     @Test
-    fun `extendSelection with cross-PermanentPage focus clamps to anchor owner permanent page`() {
+    fun `extendSelection with cross-PermanentPage focus extends into the hit page without clamping`() {
         val builder = EditorEngineFixtures.twoPermanentPagesDocument("Page1Text", "Page2Text")
         // anchor 는 page1 의 paragraph, focus 는 page1 안에서 시작.
         val anchor = Cursor(
@@ -518,7 +524,7 @@ class EditorEngineImplCursorTest {
             charOffset = 5
         )
         val selection = Selection(anchor = anchor, focus = initialFocus)
-        // tentative target 은 page2 의 paragraph (cross-PermanentPage) — Coordinate 로 시뮬레이션.
+        // target 은 page2 의 paragraph (cross-PermanentPage) — Coordinate 로 시뮬레이션.
         stubLayoutEngine.stubTextHitResult = TextHitResult(
             paragraphId = builder.paragraphIds[1],
             paragraphIndex = 0,
@@ -539,19 +545,12 @@ class EditorEngineImplCursorTest {
             )
         )
 
-        assertTrue(
-            "Outcome must be SelectionClamped for cross-PermanentPage focus",
-            result.outcome is ExecutionOutcome.SelectionClamped
-        )
+        assertEquals(ExecutionOutcome.Success, result.outcome)
         // anchor 보존.
         assertEquals(anchor, result.selection.anchor)
-        // focus clamp — anchor 의 owner PermanentPage (page1) 의 마지막 paragraph 의 끝
-        // (page1 의 paragraph 0 의 charOffset == "Page1Text".length == 9). page2 가 anchor 보다
-        // 뒤이므로 clamp 는 anchor owner 의 끝으로.
-        // paragraphId 단언이 clamp 대상 paragraph(page1 의 유일 paragraph)를 유일 확정하므로
-        // pageId 에코 단언은 중복 — Cursor 는 페이지 정체를 보유하지 않는다(ADR-0037).
-        assertEquals(builder.paragraphIds[0], result.selection.focus.paragraphId)
-        assertEquals(9, result.selection.focus.charOffset)
+        // focus 는 clamp 없이 hit 결과(page2 의 paragraph, charOffset 3) 그대로.
+        assertEquals(builder.paragraphIds[1], result.selection.focus.paragraphId)
+        assertEquals(3, result.selection.focus.charOffset)
     }
 
     /**

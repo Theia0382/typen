@@ -29,7 +29,7 @@ package com.starpiece.docunote.domain.layout.cache
  *
  * - Document.pages 변경 → 변경된 PageId entry 만 evict (Tier 3)
  * - PermanentPage.flow 변경 → 영향 paragraphId entry evict (Tier 1) + PageId entry evict (Tier 3)
- * - 폰트 / TextMeasurement 구현 변경 → `invalidateAllCaches()` 전체 evict
+ * - 폰트 자산 또는 측정 정준 DPI 상수 / TextMeasurement 구현 변경 → `invalidateAllCaches()` 전체 evict
  *
  * @property maxLineLayoutEntries Tier 1 LRU entry 최대 수
  * @property maxBaselineEntries Tier 2 명목 한도 (실제 eviction 은 PaintPool 위임)
@@ -37,7 +37,7 @@ package com.starpiece.docunote.domain.layout.cache
  *
  * @see com.starpiece.docunote.domain.layout.LayoutEngine
  * @see com.starpiece.docunote.domain.layout.model.PageBoundaryMetric
- * @see <a href="/Docs/Specs/layout-engine/docunote-layout-engine-spec">LayoutEngine spec §12 / §13.2</a>
+ * @see <a href="/Specs/layout-engine/docunote-layout-engine-spec">LayoutEngine spec §12 / §13.2</a>
  */
 data class LayoutCacheConfig(
     val maxLineLayoutEntries: Int,

@@ -29,7 +29,7 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * [HandwritingViewModel] 손글씨 생성(creation) owner SSoT 단위 가드 — D3/P2 봉인.
+ * [HandwritingViewModel] 손글씨 생성(creation) owner SSoT 단위 가드 — 획 시작이 각인한 owner 가 확정 dispatch 의 대상이다.
  *
  * # 검증 축
  *
@@ -37,7 +37,7 @@ import org.junit.Test
  * [HandwritingViewModel.endLiveStroke] 의 [EditorCommand.AddOverlay] dispatch target 으로 흐름을
  * 봉인한다. [com.starpiece.docunote.presentation.compose.screens.layers.ElementCreationAttributionTest]
  * 가 실 `EditorInputLayer` pointer pump 로 "owner=band 각인" 원천을 봉인하는 것과 달리, 본 test 는
- * 그 관측 지점 이동(§2.10.5)으로 벌어지는 seam — "각인된 상태 owner 가 커밋 dispatch 까지 실제로
+ * owner 를 시작에서 각인하고 확정에서는 page 인자를 받지 않는 구조가 만드는 seam — "각인된 상태 owner 가 커밋 dispatch 까지 실제로
  * 흐르는가" — 을 ViewModel 단위로 봉인한다. [ShapeViewModelCommitOwnerTest] 의 도형 축 대칭.
  *
  * 같은 ViewModel 이 보유한 두 번째 진행 중 상태 — ERASER 시각 커서([EraserCursorState]) — 의 상태
@@ -188,7 +188,7 @@ class HandwritingViewModelLiveStrokeTest : BaseTest() {
     }
 
     // ========================================
-    // ERASER 시각 커서 상태 전이 (UDQ-1 축의 ViewModel 단위 seam)
+    // ERASER 시각 커서 상태 전이 (시각 커서가 실제 지우기와 같은 값을 쓰는 계약의 ViewModel 단위 seam)
     // ========================================
 
     /**
@@ -252,6 +252,77 @@ class HandwritingViewModelLiveStrokeTest : BaseTest() {
 
         assertNull(handwritingViewModel.liveStroke.value)
         assertNotNull(handwritingViewModel.eraserCursor.value)
+    }
+
+    // ========================================
+    // 놓음 횟수 · 거둠 — IME 세션 비활성 계기의 원천
+    // ========================================
+
+    // 획 놓음(strokeReleases)은 진행 중 획의 확정(폐기 포함) · 취소에서만 1 늘고, 판정이 그리기가 아니라고 정해 거둔 획은
+    //   늘리지 않는다. 지우개 커서 소멸(eraserReleases)은 보이던 커서가 사라질 때만 늘고 거둔 커서는 늘리지 않는다.
+
+    @Test
+    fun `획을 확정하면 놓음이 1 늘어난다`() {
+        handwritingViewModel.startLiveStroke(pageId, strokePoint(0L, 0L))
+        handwritingViewModel.continueLiveStroke(strokePoint(10L, 10L))
+
+        handwritingViewModel.endLiveStroke(PenType.PEN, color = 0, baseWidth = 2f)
+
+        assertEquals(1L, handwritingViewModel.strokeReleases.value)
+    }
+
+    @Test
+    fun `점이 모자라 폐기된 획도 놓음이 1 늘어난다`() {
+        handwritingViewModel.startLiveStroke(pageId, strokePoint(0L, 0L))
+
+        handwritingViewModel.endLiveStroke(PenType.PEN, color = 0, baseWidth = 2f)
+
+        assertEquals(1L, handwritingViewModel.strokeReleases.value)
+    }
+
+    @Test
+    fun `진행 중 획을 취소하면 놓음이 1 늘고 진행 중 획이 없으면 늘지 않는다`() {
+        handwritingViewModel.startLiveStroke(pageId, strokePoint(0L, 0L))
+        handwritingViewModel.cancelLiveStroke()
+        assertEquals(1L, handwritingViewModel.strokeReleases.value)
+
+        handwritingViewModel.cancelLiveStroke()
+        handwritingViewModel.endLiveStroke(PenType.PEN, color = 0, baseWidth = 2f)
+
+        assertEquals(1L, handwritingViewModel.strokeReleases.value)
+    }
+
+    @Test
+    fun `거둔 획은 놓음이 아니고 문서에 아무것도 더하지 않는다`() {
+        handwritingViewModel.startLiveStroke(pageId, strokePoint(0L, 0L))
+        handwritingViewModel.continueLiveStroke(strokePoint(10L, 10L))
+
+        handwritingViewModel.withdrawLiveStroke()
+
+        assertNull(handwritingViewModel.liveStroke.value)
+        assertEquals(0L, handwritingViewModel.strokeReleases.value)
+        verify(exactly = 0) { editorViewModel.dispatch(any()) }
+    }
+
+    @Test
+    fun `보이던 지우개 커서가 사라지면 소멸이 1 늘고 없던 커서를 지우면 늘지 않는다`() {
+        handwritingViewModel.updateEraserCursor(pageId, PointEMU(0L, 0L), 101_600L)
+        handwritingViewModel.clearEraserCursor()
+        assertEquals(1L, handwritingViewModel.eraserReleases.value)
+
+        handwritingViewModel.clearEraserCursor()
+
+        assertEquals(1L, handwritingViewModel.eraserReleases.value)
+    }
+
+    @Test
+    fun `거둔 지우개 커서는 소멸이 아니다`() {
+        handwritingViewModel.updateEraserCursor(pageId, PointEMU(0L, 0L), 101_600L)
+
+        handwritingViewModel.withdrawEraserCursor()
+
+        assertNull(handwritingViewModel.eraserCursor.value)
+        assertEquals(0L, handwritingViewModel.eraserReleases.value)
     }
 
     // ========================================

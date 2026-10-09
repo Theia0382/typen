@@ -15,10 +15,10 @@ import java.util.UUID
  * 외부 입력 (`.dnote` / Import) 으로 들어오는 raw 값은 형식 검증 없이 primary constructor
  * 로 그대로 wrap 됩니다. 충돌 검출은 Document level invariant (I-D6 등) 에서 보장됩니다.
  *
- * 순서는 Domain Model spec v0.2 §3.12 의 정의 순서를 따릅니다:
+ * 순서는 Domain Model spec §3.12 의 정의 순서를 따릅니다:
  * Document → Page → Element → Paragraph → Run.
  *
- * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2">Domain Model spec v0.2 §3.12</a>
+ * @see <a href="/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.12</a>
  */
 
 /**
@@ -67,7 +67,7 @@ value class ElementId(val raw: String) {
 /**
  * 단락 (Paragraph) 식별자.
  *
- * 유일 범위: TextFlow 안 (I-TF3).
+ * 유일 범위: Document 안 (I-D7). 좁은 범위 TextFlow 안 (I-TF3) 은 `TextFlow.init` 이 별도로 강제한다.
  */
 @JvmInline
 @Serializable
@@ -81,7 +81,7 @@ value class ParagraphId(val raw: String) {
 /**
  * Run 식별자.
  *
- * 유일 범위: Paragraph 안 (I-PA2).
+ * 유일 범위: Document 안 (I-D8). 좁은 범위 Paragraph 안 (I-PA2) 은 `Paragraph.init` 이 별도로 강제한다.
  */
 @JvmInline
 @Serializable

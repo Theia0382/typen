@@ -1,0 +1,1174 @@
+# Docunote Image Spec
+
+## 메타데이터
+
+| 항목 | 내용 |
+|------|------|
+| Date | 2026-09-02 |
+| Status | Draft |
+| Scope | 이미지 element 모델 · 미디어 값과 바이트 수명 · SAF 삽입 · crop · 테두리 스타일 · 비트맵 캐시 · 렌더링 |
+| Bounded Context | `domain/image`, `presentation/image` |
+| Related | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec), [Shape Spec](/Specs/shape/docunote-shape-spec), [Renderer Spec](/Specs/renderer/docunote-renderer-spec), [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec), [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec), [Editor Spec](/Specs/editor/docunote-editor-spec) |
+
+---
+
+## 0. 표기 규약
+
+- 본 문서의 의사코드·타입 표기는 추상 표기이며, 실제 Kotlin 시그니처·문법을 전제하지 않는다. 실 시그니처의 정본은 각 절의 코드 대응 앵커가 가리키는 코드다.
+- 모든 절 제목에는 등급을 표기한다. 무표기 절은 금지된다.
+  - **[계약]** — 코드와의 일치가 실측 검증된 규범. 코드 대응 앵커 필수. 문서-코드 게이트의 강제 검사 대상이며, 구현·재구현의 근거로 인용할 수 있다.
+  - **[목표 설계]** — 설계 의도. 코드와 일치하지 않을 수 있으며, 구현 근거로 인용해서는 안 된다.
+  - **[위임]** — 정본을 타 문서로 넘기거나 참조 목록만 담는 절. 자체 규범을 갖지 않는다.
+- 절 번호는 개정 간 안정 유지한다. 재배열·번호 재사용 금지, 신설 절은 말미 추가. (코드 KDoc 의 무버전 인용 "Image Spec §N" 이 성립하기 위한 전제)
+- 모델 계층의 invariant ID (`I-PE1` 등) 는 [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) 이 정의하며 본 문서는 인용만 한다.
+- 타 모듈의 책임을 서술하지 않는다. 책임 분배의 정본은 [Overview](/Overview) 의 모듈 지도이며, 본 문서는 자기 모듈의 의존 관계를 §2.8 Outbound 로만 표현한다.
+- 코드 대응 앵커는 심볼 기반 (`{경로.kt:심볼}`) 으로 적고 라인 번호는 적지 않는다. 경로는 코드 저장소 루트 기준이다 (`app/src/main/java/com/starpiece/docunote/…`).
+
+---
+
+## 1. Overview [목표 설계]
+
+### 1.1 Module 책임 [목표 설계]
+
+Image Module은 Docunote 문서에 이미지를 삽입, 변환(이동/크기 조절/회전/crop), 삭제, 렌더링하는 기능을 제공한다.
+
+**핵심 책임**:
+
+- SAF(Storage Access Framework)를 통한 이미지 선택 및 바이너리 로딩
+- 배치 모드 — 고른 이미지를 사용자가 누른 페이지·지점에 넣는다(고스트 미리보기 · 안내 배너 · 페이지 바깥 dim, §12)
+- 이미지 원본 바이트를 문서 값(이미지 element 의 미디어)으로 운반 — 바이트의 수명은 그것을 가진 문서 값의 도달성과 같다(§13)
+- `ImageElement` (PageElement sealed 자식 3/3) 빌드 및 Document overlay 추가
+- 이미지 선택/이동/크기 조절/회전/crop/삭제 상태 머신 관리 (§4.2) + 순서 조정(겹침 층 안 앞뒤, §4.4)
+- 이미지 테두리 스타일(`ImageStyle.border`) + crop 영역(`ImageStyle.crop`) 편집 및 렌더링
+- Bitmap 디코딩 + LRU 캐시 기반 렌더링
+- 편집 핸들 (8 ResizeHandle + 1 RotationHandle, crop 모드에서는 crop 조정 핸들) 렌더링
+- `.dnote` media/ 파트 통합 (serialize/deserialize)
+
+### 1.2 아키텍처 개요 [목표 설계]
+
+```mermaid
+graph TB
+    subgraph "Domain Layer"
+        IE[ImageEngine<br/><i>interface</i>]
+        IEI[ImageEngineImpl]
+        IM[ImageMedia · MediaBytes<br/><i>미디어 값</i>]
+        IP[ImagePlacement<br/><i>object</i>]
+        IElem[ImageElement<br/><i>: PageElement</i>]
+    end
+
+    subgraph "Application Layer"
+        IVM[ImageViewModel<br/><i>: ViewModel</i>]
+        ETC[ElementTransformController&lt;ImageElement&gt;]
+    end
+
+    subgraph "Presentation Layer"
+        IR[ImageRenderer<br/><i>interface</i>]
+        IRI[ImageRendererImpl]
+        IBC[ImageBitmapCache<br/><i>LRU 50MB</i>]
+        IL[ImageLayer<br/><i>@Composable</i>]
+        HR[HandleRenderer<br/><i>공유 유틸리티</i>]
+        CTH[CanvasTransformHelper<br/><i>object</i>]
+        LPC[LinePaintConfigurator<br/><i>object</i>]
+    end
+
+    IEI -->|implements| IE
+    IElem -->|has| IM
+
+    IVM -->|owns| ETC
+    IVM -->|uses, 배치 고스트·확정| IE
+    IVM -->|uses, 원본 크기·삽입 사각형| IP
+    IVM -->|creates| IM
+    ETC -->|dispatches| EC[EditorCommand.AddOverlay<br/>EditorCommand.RemoveOverlay<br/>EditorCommand.ReplaceOverlay]
+    IVM -->|dispatches, 배치 확정 전용| EC
+
+    IRI -->|implements| IR
+    IRI -->|reads element.media| IM
+    IRI -->|uses| IBC
+    IRI -->|delegates| HR
+    IRI -->|uses| CTH
+    IRI -->|delegates| LPC
+
+    IL -->|calls| IR
+
+    IEI -->|creates| IElem
+```
+
+### 1.3 데이터 흐름 [목표 설계]
+
+```mermaid
+sequenceDiagram
+    participant User as 사용자
+    participant SAF as Storage Access Framework
+    participant IVM as ImageViewModel
+    participant IE as ImageEngine
+    participant EVM as EditorViewModel
+    participant IRI as ImageRendererImpl
+    participant IBC as ImageBitmapCache
+    participant Canvas as Canvas
+
+    Note over User,Canvas: === 이미지 삽입 흐름 (배치 모드, §12) ===
+    User->>SAF: 이미지 선택
+    SAF->>IVM: Content URI 반환 → prepareImagePlacement(uri)
+    IVM->>IVM: readBytesAndMetadata(uri)<br/>[IO thread]
+    IVM->>IVM: ImagePlacement.naturalSize · generateReferenceKey
+    IVM->>IVM: ImageMedia(referenceKey, MediaBytes(bytes))
+    Note over IVM: pendingPlacement(media) 설정 = 배치 모드
+    User->>IVM: 페이지를 누르고 끌기 → updatePlacementGhost(pageId, center)
+    IVM->>IE: buildImage(media, mime,<br/>ImagePlacement.place(…)) — 고스트
+    User->>IVM: 떼기 → commitPlacement(pageId, center)
+    IVM->>IE: buildImage(… 현재 문서로 다시 구한 사각형)
+    IVM->>EVM: dispatch(AddOverlay(Target.Page(pageId), element)) → 선택
+    User->>IVM: 취소(배너 · Back · Esc · 도구 전환) → cancelPlacement()
+    Note over IVM: 대기 이미지 · 고스트를 놓는다 → 바이트 도달 불가 (§12.3)
+
+    Note over User,Canvas: === 조작(선택/이동/크기/회전/crop) 흐름 ===
+    Note over IVM: ElementTransformController 가 단일 소유 (§4.2·§4.4)
+
+    Note over User,Canvas: === 렌더링 흐름 ===
+    EVM-->>IRI: RenderingPipeline 경유
+    IRI->>IBC: get(element.media)
+    Note over IBC: hit = 참조 키 + 원본 바이트 정체성<br/>miss 시 media.bytes 를 스트림 디코딩
+    IBC-->>IRI: Bitmap (decoded + cached)
+    IRI->>Canvas: drawBitmap (crop non-null 시 src Rect 부분영역 clip)
+    IRI->>Canvas: drawRect (테두리 — style.border non-null 시,<br/>drawBitmap 직후. placeholder 경로 미적용)
+
+    Note over User,Canvas: === .dnote 저장 흐름 ===
+    Note over EVM: serialize 가 element.media 의 바이트를<br/>참조 키 이름의 ZIP media/ entry 로 쓴다 (§3.2)
+```
+
+---
+
+## 2. Domain Layer [목표 설계]
+
+### 2.1 ImageEngine (interface) [목표 설계]
+
+**패키지**: `app/src/main/java/com/starpiece/docunote/domain/image/`
+
+**책임**: 미디어(§13) + MIME + 삽입 사각형(위치·크기) 입력으로부터 immutable `ImageElement`를 산출하는 builder-only 엔진. 원본 크기 환산과 위치 산출은 하지 않는다 — 배치 산식 `ImagePlacement`(§12.2)의 몫이다. Document mutation 책임은 보유하지 않는다.
+
+```kotlin
+interface ImageEngine {
+    fun buildImage(
+        media: ImageMedia,
+        mimeType: String,
+        bounds: RectEMU
+    ): ImageElement
+}
+```
+
+**파라미터**:
+
+| 파라미터 | 타입 | 설명 | 제약 |
+|---------|------|------|------|
+| `media` | `ImageMedia` | 이미지 미디어 — 참조 키(`.dnote` media/ 파트 entry key) + 원본 바이트 (§13) | 참조 키 `media/img-{uuid}.{ext}` 형식 |
+| `mimeType` | `String` | MIME 타입 | `image/png`, `image/jpeg`, `image/webp` |
+| `bounds` | `RectEMU` | 삽입 사각형 (page-local EMU) | 폭·높이 >= 1 EMU |
+
+**반환**: 새 `ElementId`가 발급된 immutable `ImageElement`. `zOrder` 는 builder 가 도형·이미지 겹침 층 값(`StackingTier.GRAPHICS`, 0)으로 고정 배정하며, 호출자가 `zOrder` 를 지정하는 인자는 없다 — 층을 깨는 값을 넣을 통로를 두지 않는다. 층 값의 권위와 합성 순서 규칙은 [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.9 가 소유한다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/image/ImageEngine.kt:ImageEngine`
+
+### 2.2 ImageEngineImpl [목표 설계]
+
+**패키지**: `app/src/main/java/com/starpiece/docunote/domain/image/`
+
+`ImageEngine` 의 표준 구현.
+
+**bounds**: 받은 `bounds` 를 그대로 element 의 bounds 로 쓴다 — 원본 크기 환산은 `ImagePlacement.naturalSize`, 위치·맞춤은 `ImagePlacement.place` 가 맡는다(§12.2).
+
+- `ElementId.generate()`로 UUID 기반 식별자 자동 발급
+- `zOrder = StackingTier.GRAPHICS.zOrder` (도형·이미지 겹침 층 값 0) 고정 배정
+- invariant I-PE1 은 입력 검증으로 보장: `bounds.width >= 1 && bounds.height >= 1`
+
+**입력 검증**: `require`로 폭이나 높이가 1 EMU 미만인 bounds 를 즉시 throw (`IllegalArgumentException`).
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/image/ImageEngineImpl.kt:ImageEngineImpl`
+
+### 2.3 ImageElement [목표 설계]
+
+**패키지**: `app/src/main/java/com/starpiece/docunote/domain/document/model/`
+
+**sealed 분기**: `PageElement` (sealed interface) 의 자식 3/3.
+
+**직렬화**: `@Serializable`, `@SerialName("image")` (PageElement sealed polymorphism discriminator).
+
+```kotlin
+@Serializable
+@SerialName("image")
+class ImageElement(
+    override val id: ElementId,
+    override val bounds: RectEMU,
+    override val zOrder: Int,
+    @SerialName("referenceKey") @Contextual val media: ImageMedia,   // 기본값 없음
+    val mimeType: String,
+    val transform: ElementTransform = ElementTransform.IDENTITY,
+    val style: ImageStyle = ImageStyle.DEFAULT
+) : PageElement {
+    val referenceKey: String get() = media.referenceKey
+}
+```
+
+**프로퍼티**:
+
+| 프로퍼티 | 타입 | 설명 |
+|---------|------|------|
+| `id` | `ElementId` | Document 내 유일 식별자 (value class, UUID 기반) |
+| `bounds` | `RectEMU` | Page-local EMU 바운딩 박스 — crop 적용 시 **잘린 부분영역** (crop window) 을 표현 (§2.4) |
+| `zOrder` | `Int` | 도형·이미지 겹침 층 값(0) — 합성 순서의 1차 키 (작을수록 아래). 같은 층 안의 앞뒤는 `Page.overlays` 리스트 순서가 정하며, 이미지는 항상 손글씨(층 1) 아래에 그려진다 ([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.9) |
+| `media` | `ImageMedia` | 이미지 미디어 — 참조 키 + 원본 바이트 (§13). 기본값이 없어 생성 지점이 바이트 운반을 빠뜨리면 컴파일되지 않는다. wire 에는 직렬 이름 `referenceKey` 의 참조 키 문자열만 실린다 |
+| `referenceKey` | `String` (계산 프로퍼티) | `media.referenceKey` — `.dnote` media/ 파트 entry key (`media/img-{uuid}.{ext}`) |
+| `mimeType` | `String` | MIME 타입 (`image/png`, `image/jpeg`, `image/webp`) |
+| `transform` | `ElementTransform` | 아핀 변환 (이동/회전/스케일). 기본값: `IDENTITY` |
+| `style` | `ImageStyle` | 이미지 시각 스타일 (테두리 + crop). 기본값: `ImageStyle.DEFAULT` (§2.4) |
+
+**invariant**:
+
+| ID | 규칙 | 검증 위치 |
+|----|------|----------|
+| I-PE1 | `bounds.width > 0 && bounds.height > 0` | `init` 블록. 위반 시 `DomainInvariantViolation` throw |
+
+**메서드**:
+
+- `translatedY(deltaY: Long): ImageElement` -- Y축 평행 이동된 새 인스턴스 반환. `id`, `zOrder`, `media`, `mimeType`, `transform`, `style` 모두 보존. LayoutEngine의 Split/Merge 시 overlay 좌표계 변환에 사용.
+- `translated(deltaX: Long, deltaY: Long): ImageElement` -- 이동량을 `transform` 의 offset 에 더한 새 인스턴스 반환. `bounds` 는 그대로이고(이동은 변환에 누적된다) 나머지 필드도 보존. 기하를 옮기는 `translatedY` 와 달리 이동의 표현이며, 조작 중 이동(`ImageElementRebuilder.rebuildMoved` 가 위임)과 용지 변경의 페이지 안 밀어 넣기(`translatedIntoPage` — Domain Model Spec §5.2 I-P6)가 함께 쓰는 단일 산출점.
+- `inkOutsetEmu(): Long` -- 테두리 잉크가 표시 rect 밖으로 나가는 축 방향 최대 돌출량(EMU) — 잉크 경계(`inkBoundsEmu`, Domain Model Spec §3.9)의 확장 폭. 테두리가 없으면 0. 테두리는 창 사각형에 그려지므로 직각 모서리 · 닫힌 경로로 `LineInkExtent.outsetEmu`([Shape Spec](/Specs/shape/docunote-shape-spec) §2.8)에 위임한다(레거시 배율 `max(|scaleX|, |scaleY|)` 포함).
+- `withZOrder(zOrder: Int): ImageElement` -- 겹침 층 값만 바꾼 인스턴스 반환. 값이 현재와 같으면 같은 인스턴스, 다르면 `zOrder` 외 전 필드(`bounds`, `media`, `mimeType`, `transform`, `style` — crop · 테두리 포함) 보존. `.dnote` reader 의 겹침 층 로드 정규화 전용 (Domain Model Spec §3.9).
+
+**immutability**: `class` (not `data class`)로 선언. 모든 프로퍼티 `val`. 변경 시 새 인스턴스 생성 (copy-on-write).
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/model/ImageElement.kt:ImageElement`
+
+### 2.4 ImageStyle / ImageCrop [계약]
+
+**패키지**: `app/src/main/java/com/starpiece/docunote/domain/image/model/` (Android 비의존 — Domain Layer)
+
+**책임**: 이미지 시각 스타일 (영구 테두리 + crop 영역). 불변 데이터 + with* builder.
+
+```kotlin
+@Serializable
+data class ImageStyle(
+    val border: LineStyle? = null,
+    val crop: ImageCrop? = null
+) {
+    fun withBorder(border: LineStyle?): ImageStyle
+    fun withBorderColor(color: Int): ImageStyle
+    fun withBorderWidth(width: Float): ImageStyle
+    fun withBorderDash(pattern: LineDash): ImageStyle
+    fun withCrop(crop: ImageCrop?): ImageStyle
+
+    companion object {
+        val DEFAULT = ImageStyle()   // 테두리 없음, crop 없음
+    }
+}
+
+@Serializable
+data class ImageCrop(
+    val left: Float = 0f,
+    val top: Float = 0f,
+    val right: Float = 1f,
+    val bottom: Float = 1f
+)
+```
+
+**프로퍼티**:
+
+| 프로퍼티 | 타입 | 설명 |
+|---------|------|------|
+| `border` | `LineStyle?` | 영구 테두리 선 스타일. `null` = 테두리 없음 (기본). `domain/shape/model` 의 `LineStyle` 재사용 — color(ARGB Int) / width(Points) / dashPattern / capStyle / joinStyle ([Shape Spec](/Specs/shape/docunote-shape-spec) 참조) |
+| `crop` | `ImageCrop?` | 소스 이미지 crop 영역 — 렌더링(알고리즘 상세 §5.2.1)·crop 편집 UI(§4.2·§5.1)·비-throw advisory 검증(`DocumentValidator.adviseImageCrop`) 전부 적용됨. `null` = crop 없음 (기본) |
+
+**with* builder 계약**: `withBorderColor` / `withBorderWidth` / `withBorderDash` 는 테두리 없음 (`border == null`) 상태에서 기본 `LineStyle` 로 활성 후 해당 속성을 적용합니다. `withBorder(null)` 이 테두리 해제입니다. `withCrop` 은 `crop` 만 교체하며 `border` 는 `copy()` 로 보존합니다.
+
+**ImageCrop 의미론**: 정규화 분율 (0.0 ~ 1.0) 좌표 — 소스 비트맵 픽셀 해상도와 무관하게 crop 영역을 표현 (전체 이미지 = `(0, 0, 1, 1)`). transform (스케일/회전) 과 직교. 의미 계약 (적용 시점 기준): `0.0 <= left < right <= 1.0`, `0.0 <= top < bottom <= 1.0`.
+
+**계약 강제 정책**: `ImageCrop` 의 `init` 은 계약을 검증하지 않는다 (non-throwing) — 계약 범위 밖 malformed 값도 그대로 흡수하여, 구버전/외부 `.dnote` 역직렬화 시 로드 실패 없이 forward 호환(Loose)을 보존한다. 계약 clamp / 정규화 / fold 는 생산자(Application — `ImageCropGeometry`, §4.2) 책임이며, 로드된 값의 계약 위반 진단은 `DocumentValidator.adviseImageCrop` 이 비-throw advisory 로만 보고한다(throw 없음).
+
+**crop 이 wire·렌더링·편집에서 실제로 소비되는 경로**:
+
+| 소비 지점 | 동작 |
+|---|---|
+| 렌더링 (committed) | `ImageRendererImpl.render` 가 `style.crop` 을 소스 픽셀 `Rect` 로 사상해 `drawBitmap` 의 `src` 인자로 부분영역만 그린다 (렌더 계약은 §5.1, 알고리즘 상세 §5.2.1) |
+| 렌더링 (편집-중 프리뷰) | `ImageRendererImpl.renderCropPreview` 가 `ImageCropGeometry.uncrop` 으로 full-source frame 을 역산해 전체 소스 + dim overlay + crop 창을 그린다 (§5.1) |
+| 편집 | `ElementTransformController.enterCropMode` / `.crop` / `.commitCrop` / `.cancelCrop` 이 crop 세션 상태 전이 + 커밋 시 `ImageCropGeometry` 산식으로 `bounds`/`style.crop` 을 갱신한다 (§4.2·§4.4). crop 창을 넓히는 핸들은 창의 잉크 경계가 owner 페이지 변에 닿으면 벽을 따라 미끄러지고, 줄인 창이 페이지 밖에 남으면 세션 커밋이 페이지 안으로 평행 이동한다([Editor Spec](/Specs/editor/docunote-editor-spec) §30.3 · §30.4) |
+| 모델 builder | `ImageStyle.withCrop` |
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageStyle.kt:ImageStyle` · `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageStyle.kt:ImageCrop` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ImageCropGeometry.kt:ImageCropGeometry` · `app/src/main/java/com/starpiece/docunote/presentation/image/rendering/ImageRendererImpl.kt:renderCropPreview` · `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt:adviseImageCrop`
+
+### 2.5 이미지 바이트 조회 포트 (폐지) [위임]
+
+이미지 바이트 조회 포트는 폐지됐다. 바이트는 이미지 element 의 미디어가 가지며, 저장 · 렌더는 자기가 쥔 문서 값의 element 에서 바이트를 읽는다 — 미디어 값과 바이트 수명은 §13 이 소유한다([ADR-0203](/Decisions/ADR-0203-이미지원본바이트의문서값운반과도달성회수)).
+
+### 2.6 이미지 바이트 등록 포트 (폐지) [위임]
+
+이미지 바이트 등록 포트는 폐지됐다. 로드는 컨테이너의 media 항목 바이트를 element 의 미디어로 붙이고, 배치 준비는 읽은 바이트로 미디어를 만든다(§13). 배치 취소는 대기 이미지와 고스트를 놓는다(§12.3).
+
+### 2.7 Inbound — 제공하는 API [계약]
+
+본 모듈이 다른 모듈에 노출하는 공개 표면입니다. §2.1 의 Domain interface 와 §13 의 미디어 값 외에, 다른 계층의 공개 API 는 소유 절로 링크만 흡수합니다 (규율 1 — 절 신설이 아니라 흡수).
+
+| API | 계약 요약 | 코드 대응 |
+|---|---|---|
+| `ImageEngine.buildImage` | 미디어/MIME/삽입 사각형 → immutable `ImageElement` builder, `zOrder` 는 도형·이미지 겹침 층 값(0) 고정 — 호출자 지정 인자 없음 (§2.1) | `app/src/main/java/com/starpiece/docunote/domain/image/ImageEngine.kt:buildImage` |
+| `ImagePlacement.naturalSize` | 픽셀 크기 · DPI → 원본 크기 원점 사각형(`CoordinateSystem.pixelToEMU`, 축마다 최소 1 EMU) (§12.2) | `app/src/main/java/com/starpiece/docunote/domain/image/ImagePlacement.kt:naturalSize` |
+| `ImagePlacement.place` | 원본 크기 · 중심점 · 페이지 사각형 · 본문 영역 → 삽입 사각형. 맞춤 기준 = 본문 영역 중 페이지 안 부분(페이지와 겹치지 않으면 페이지 전체 — 음수 여백으로 본문이 페이지 밖에 나간 입력도 받는다), 확대 없음, 중심점은 페이지 밖(음수 포함)도 받는다, 결과는 페이지 안 (§12.2) | `app/src/main/java/com/starpiece/docunote/domain/image/ImagePlacement.kt:place` |
+| `ImageMedia` · `MediaBytes` | 이미지 미디어 값 — 참조 키 + 읽기 전용 원본 바이트(`size` · `openStream` · `writeTo` · `contentEquals`), 정체성 동등 (§13) | `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageMedia.kt:ImageMedia` · `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageMedia.kt:MediaBytes` |
+| `ImageBitmapCache.get(media)` | 미디어 → 디코딩 비트맵. hit = 참조 키 일치 + 원본 바이트 정체성 (§5.3) | `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache` |
+| `ImageRenderer` (render/renderHandles/renderCropPreview) | Page-local 좌표계 이미지 렌더링 — §5.1 이 계약 표 소유. 편집 chrome (핸들 · crop 마커) 의 크기 규격은 호출자가 표시 시점 배율로 역보정해 인자로 넘긴다 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ImageRenderer.kt:ImageRenderer` |
+| `ImageViewModel` 공개 API | 배치 모드(준비·고스트·확정·취소)/선택/변환/crop/스타일 편집/순서 조정 — 공개 메서드 목록은 §4.4 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:ImageViewModel` |
+| `ImageViewModel.transformController` | 입력 레이어의 drag-loop 직접 구동 + `ElementControllerSet` 조립용 controller 노출 (§4.1) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:transformController` |
+
+### 2.8 Outbound — 의존하는 타 모듈 API [계약]
+
+| 의존 API | 소유 | 코드 대응 |
+|---|---|---|
+| `CoordinateSystem.pixelToEMU` / `.emuToPixel` / `.pointToPixel` | [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem` |
+| `RectEMU` / `ElementTransform` / `HandlePosition` | [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) · 핸들 hit 반경 · 회전 오프셋 · 겹침 판정 계약은 [Editor Spec](/Specs/editor/docunote-editor-spec) §27 | `app/src/main/java/com/starpiece/docunote/domain/layout/model/RectEMU.kt:RectEMU` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/HandlePosition.kt:HandlePosition` |
+| `PageElement` / `ImageElement` / `ElementId` / `DomainInvariantViolation` | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:PageElement` |
+| `StackingTier` (이미지가 배정받는 겹침 층 값의 단일 권위) · `OverlayReorder` (순서 연산 종류) | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.9 | `app/src/main/java/com/starpiece/docunote/domain/document/model/StackingTier.kt:StackingTier` · `app/src/main/java/com/starpiece/docunote/domain/document/OverlayReorder.kt:OverlayReorder` |
+| `LineStyle` / `LineDash` (`ImageStyle.border` 재사용) | [Shape Spec](/Specs/shape/docunote-shape-spec) | `app/src/main/java/com/starpiece/docunote/domain/shape/model/ShapeStyle.kt:LineStyle` |
+| `EditorCommand.AddOverlay` / `.RemoveOverlay` / `.ReplaceOverlay` / `.ReorderOverlay`, dispatch 계약 | [Overview](/Overview) §5.4 · [Editor Spec](/Specs/editor/docunote-editor-spec) §11 · §28 | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:EditorCommand` |
+| `LayoutEngine.computeContentArea` (배치 고스트 · 확정의 맞춤 기준 본문 영역 — 호출 인자로 받은 현 편집 세대 엔진) | [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:computeContentArea` |
+| `ElementPagePlacement.translationInto` (삽입 사각형을 페이지 안으로 넣는 최소 평행 이동 — 새 이미지는 테두리·회전·crop 이 없어 bounds 가 곧 잉크 경계) | [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §19.1 | `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:translationInto` |
+| `LayoutEngine.hitTestOverlay(document, pageId, pointPageLocal, isCandidate)` (첫 선택 hit — 합성 순서의 역순에서 후보 술어를 만족하는 첫 element. 후보 술어는 기본값 없는 필수 인자, §4.4 hit test) | [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §11.2 | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestOverlay` |
+| `ElementTransformController` / `ElementControllerSet` (공통 조작 SSoT — Shape 와 공유) | [Overview](/Overview) §5.4 (문서 없음, 코드가 정본) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:ElementTransformController` |
+
+---
+
+## 3. Data Layer [목표 설계]
+
+### 3.1 앱 수명 바이트 저장소 (폐지) [위임]
+
+앱 수명 단일 미디어 바이트 저장소는 폐지됐다 — 앱 수명 동안 이미지 바이트를 붙드는 저장소는 없다. 바이트는 이미지 element 의 미디어가 가지며, 그 수명은 문서 값의 도달성이다(§13). 폐지의 근거는 [ADR-0203](/Decisions/ADR-0203-이미지원본바이트의문서값운반과도달성회수) 이다.
+
+### 3.2 .dnote media/ 디렉토리 통합 [목표 설계]
+
+`.dnote` ZIP 컨테이너 안 `media/` 디렉토리에 이미지 바이너리가 저장된다.
+
+**referenceKey 명명 규칙**: `media/img-{uuid}.{ext}` ([.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §6.6.4)
+
+| ext | MIME |
+|-----|------|
+| `png` | `image/png` |
+| `jpg` | `image/jpeg` |
+| `webp` | `image/webp` |
+
+**Serialize 흐름** (`DnoteDocumentSerializer.serialize`):
+
+1. Document의 모든 `Page.overlays`에서 `ImageElement`를 traversal
+2. 각 element 의 `media` 바이트를 참조 키별로 모은다 — 같은 참조 키의 element 들이 서로 다른 바이트를 가지면 저장을 실패시킨다([Storage Spec](/Specs/storage/docunote-storage-spec) §8.2)
+3. 모은 바이트를 참조 키 이름의 ZIP `media/` entry로 write — 바이트를 element 가 가지므로 참조 키와 media entry 는 언제나 일치한다
+
+**Deserialize 흐름** (`DnoteDocumentSerializer.deserialize`):
+
+1. ZIP entry 전부를 read
+2. `document.json` 해석이 이미지 element 마다 참조 키의 media entry 바이트를 미디어로 붙인다 — entry 가 없으면 컨테이너 손상으로 거부(§13)
+3. 같은 참조 키의 element 들은 미디어 인스턴스 하나를 공유한다
+
+정본은 [Storage Spec](/Specs/storage/docunote-storage-spec) §8 이다.
+
+---
+
+## 4. Application Layer [목표 설계]
+
+### 4.1 ImageViewModel [목표 설계]
+
+**패키지**: `app/src/main/java/com/starpiece/docunote/application/viewmodel/`
+
+**책임 분리**: 공통 조작(선택/이동/크기 조절/회전/crop/삭제/순서 조정 + dispatch 환류 + 선택 상태)은 `ElementTransformController<ImageElement>` 가 단일 소유(SSoT)하며, `ImageViewModel` 은 controller 를 멤버로 보유하고 공통 표면을 forwarding 한다. ViewModel 잔존 책임은 이미지 *고유* 영역이다 — 이미지 삽입(생성)과 선택 이미지 스타일 변경.
+
+```kotlin
+class ImageViewModel(
+    private val imageEngine: ImageEngine,
+    private val editorViewModel: EditorViewModel,
+    private val contentResolver: ContentResolver,
+    private val dpi: Float
+) : ViewModel()
+```
+
+**의존성**:
+
+| 의존 | 타입 | 역할 |
+|------|------|------|
+| `imageEngine` | `ImageEngine` (interface) | ImageElement 빌드 (DIP) — 배치 고스트 · 확정 |
+| `editorViewModel` | `EditorViewModel` | EditorCommand dispatch + Document SSoT (controller 생성자로도 전달) |
+| `contentResolver` | `ContentResolver` | SAF Content URI 해석 |
+| `dpi` | `Float` | 화면 DPI (원본 크기 환산용 — `ImagePlacement.naturalSize`) |
+
+**`LayoutEngine` 은 생성자로 받지 않는다**: 배치 고스트 · 확정이 본문 영역을 구할 `LayoutEngine` 은 호출 인자로 받고 보관하지 않는다 — 편집 스코프의 엔진은 편집 세대마다 새로 만들어지므로(재생성을 넘어 사는 ViewModel 이 붙들면 구세대 엔진이 남는다) 화면이 현 세대 엔진을 호출마다 넘긴다.
+
+**controller 멤버**: 생성자 스코프 안에서 `ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, viewModelScope)` 를 VM-local 로 생성해 보유한다 (Koin 배선 무변경).
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:ImageViewModel`
+
+### 4.2 상태 머신 [계약]
+
+이미지의 상태는 **두 독립 축**으로 구성된다 — 삽입(생성) 상태와 조작(선택 이후) 상태는 서로 다른 라이프사이클이라 단일 enum 으로 묶지 않는다.
+
+**`ImageInsertMode` — 삽입 라이프사이클**:
+
+```mermaid
+stateDiagram-v2
+    [*] --> IDLE
+    IDLE --> INSERTING: prepareImagePlacement()
+    INSERTING --> PLACING: 읽기 성공 · 다시 고른 이미지 읽기 실패(이전 대기 이미지 유지)
+    INSERTING --> IDLE: 읽기 실패(대기 이미지 없음) · cancelPlacement()
+    PLACING --> INSERTING: 다른 이미지 다시 고름
+    PLACING --> IDLE: commitPlacement() · cancelPlacement()
+```
+
+| 상태 | 설명 |
+|------|------|
+| `IDLE` | 삽입 없음 |
+| `INSERTING` | 고른 이미지를 읽는 중 (URI 로딩 → 원본 크기 환산 → 미디어 생성). 고스트 갱신 · 확정은 무시된다 |
+| `PLACING` | 배치 모드 — 대기 이미지가 있고 사용자가 놓을 위치를 누르기를 기다린다 (§12) |
+
+`ImageViewModel` 이 VM-local `MutableStateFlow(ImageInsertMode.IDLE)` 로 소유한다. 배치 모드의 **권위**는 이 enum 이 아니라 대기 이미지(`pendingPlacement` non-null — §4.3)다(다른 이미지를 다시 읽는 동안 `INSERTING` 이어도 배치 모드는 이어진다).
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:ImageInsertMode`
+
+**`ElementTransformMode` — 조작(선택 이후) 라이프사이클**:
+
+Image/Shape 공통 조작 상태 머신 — `application/viewmodel/element` 소속 단일 enum ([Shape Spec](/Specs/shape/docunote-shape-spec) 과 공유). Image 는 `CROPPING` 상태를 실사용하는 유일한 소비자다 (Shape 는 이 variant 로 전이하지 않는다).
+
+```mermaid
+stateDiagram-v2
+    [*] --> IDLE
+    IDLE --> SELECTED: select()
+    SELECTED --> IDLE: deselect() / delete()
+    SELECTED --> MOVING: move() 진행
+    SELECTED --> RESIZING: resize() 진행
+    SELECTED --> ROTATING: rotate() 진행
+    SELECTED --> CROPPING: enterCropMode()
+    MOVING --> SELECTED: finishTransform() / cancelTransform()
+    RESIZING --> SELECTED: finishTransform() / cancelTransform()
+    ROTATING --> SELECTED: finishTransform() / cancelTransform()
+    CROPPING --> SELECTED: commitCrop() / cancelCrop()
+```
+
+| 상태 | 설명 |
+|------|------|
+| `IDLE` | 초기 상태, element 조작 없음 |
+| `SELECTED` | element 선택됨 (핸들 표시) |
+| `MOVING` | 선택된 element 이동 중 (drag) |
+| `RESIZING` | 선택된 element 크기 조절 중 (handle drag) |
+| `ROTATING` | 선택된 element 회전 중 (rotation handle drag) |
+| `CROPPING` | 선택된 Image 를 crop 편집 중 (crop 핸들 drag + 편집-중 프리뷰) — Image 전용 |
+
+`isTransforming` — MOVING/RESIZING/ROTATING/CROPPING 이면 true 인 미커밋 ephemeral 판정 단일 술어. `ElementTransformController` 가 `mode: StateFlow<ElementTransformMode>` 로 소유한다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformMode.kt:ElementTransformMode`
+
+### 4.3 StateFlow 노출 [계약]
+
+| StateFlow | 타입 | 소유 | 설명 |
+|-----------|------|------|------|
+| `insertMode` | `StateFlow<ImageInsertMode>` | ImageViewModel (VM-local) | 삽입 상태 (§4.2) |
+| `pendingPlacement` | `StateFlow<PendingImagePlacement?>` | ImageViewModel (VM-local) | 배치 모드의 유일 권위 — 대기 이미지(미디어 `media` · `mimeType` · 원본 크기 `natural`). non-null = 배치 모드. ViewModel 상태라 구성 변경에는 이어지고, 프로세스 종료 뒤에는 새 ViewModel 이 null 로 시작해 저절로 끝난다 (§12) |
+| `placementGhost` | `StateFlow<PlacementGhost?>` | ImageViewModel (VM-local) | 배치 고스트 — (고스트 페이지, 지금 놓으면 들어갈 문서 밖 임시 `ImageElement`). 페이지를 누르고 있는 동안만 non-null (§12) |
+| `imageMode` | `StateFlow<ElementTransformMode>` | ElementTransformController (forward) | 조작 상태 (§4.2) |
+| `selectedImageId` | `StateFlow<ElementId?>` | ElementTransformController (forward) | 선택된 이미지 ID |
+| `selectedImageElement` | `StateFlow<ImageElement?>` | ElementTransformController (forward) | 선택된 이미지 element (핸들 SSoT) |
+| `imageEnabledReorders` | `StateFlow<Set<OverlayReorder>?>` | ElementTransformController (`enabledReorders` forward) | 선택 이미지가 겹침 층 안에서 지금 받을 수 있는 순서 연산 집합 — 선택 없음 `null`, 조작 중(이동 · 크기 조절 · 회전 · crop 세션 전체) 빈 집합, 그 밖은 `Document.enabledReorders` 결과. 순서 조정 진입점의 표시 · 활성 판정 source (§4.4 `reorderSelectedImage`) |
+| `imageEphemeralOwnerPageId` | `StateFlow<PageId?>` | ElementTransformController (forward) | 선택 이미지의 ephemeral owner PageId — cross-page 재귀속 override 채널. 이동 중 **포인터**가 놓인 주축 band(페이지가 이어지는 축의 위치로 고른 page)가 바뀌는 순간 이 값이 그 page 로 바뀐다. 두 page 원점의 차(가로 · 세로 — `InputCoordinateResolver.pageOriginDeltaEmu`)를 변형 오프셋에 누적해 좌표계를 옮긴 뒤 이미지를 새 page 사각형 안으로 들인다(전환 순간 한 번 움직인다 — [Editor Spec](/Specs/editor/docunote-editor-spec) §30.2). 놓은 뒤에는 튀지 않는다 |
+| `contextMenuRequest` | `StateFlow<ContextMenuRequest?>` | ElementTransformController (forward) | longpress context menu 요청 신호 |
+
+`imageEnabledReorders` 는 controller 가 `editorViewModel.document` · 선택 id · 조작 mode 세 흐름을 결합해 파생하며(`SharingStarted.Eagerly` + `stateIn`), 활성 판정 자체는 순서 명령의 무동작 조건과 같은 domain 술어(`Document.enabledReorders` — [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.9)에 위임한다. ViewModel 은 자체 선택/조작 MutableStateFlow 를 보유하지 않는다 (이중 소유 차단) — 삽입 쪽 `insertMode` · `pendingPlacement` · `placementGhost` 만 VM-local 이다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:ImageViewModel` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:ElementTransformController` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:enabledReorders`
+
+### 4.4 공개 API [계약]
+
+**변형 dispatch 규범**: 이동/크기 조절/회전/crop 커밋 등 모든 element 변형은 `ElementTransformController` 의 begin → op → finish 라이프사이클을 거쳐 단일 `EditorCommand.ReplaceOverlay` dispatch 로 정합된다. dispatch 자체의 규범(4-step atomic transaction, Undo/Redo/autoSave/version 통합)은 [Overview](/Overview) §5.4 · [Editor Spec](/Specs/editor/docunote-editor-spec) §11 이 소유하며, 본 절은 재선언하지 않는다.
+
+코드 대응(대표 앵커 — 하위 절 공개 API 의 소유 ViewModel): `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:ImageViewModel`.
+
+#### prepareImagePlacement [계약]
+
+```kotlin
+fun prepareImagePlacement(contentUri: Uri, onComplete: (success: Boolean) -> Unit = {})
+```
+
+피커가 돌려준 이미지로 배치 모드에 들어간다 — 문서는 바꾸지 않는다. `insertMode` 가 `INSERTING` 이면(이미 읽는 중) 무시한다.
+
+**비동기 처리 흐름** (viewModelScope.launch):
+
+1. `insertMode = INSERTING`, 고스트 해제
+2. Content URI -> `readBytesAndMetadata(uri)` [Dispatchers.IO]
+   - `contentResolver.openInputStream(uri)` -> `readBytes()` (single-pass)
+   - `BitmapFactory.Options.inJustDecodeBounds = true`로 픽셀 크기 추출 (Bitmap 할당 0)
+   - `MAX_RENDER_DIMENSION` (2048) 초과 시 비례 축소된 픽셀 크기 보고
+3. 원본 크기 `ImagePlacement.naturalSize(width, height, dpi)` 를 **먼저** 구한다(환산이 실패하면 대기 이미지를 바꾸지 않는다) → `generateReferenceKey(mimeType)` → `ImageMedia(referenceKey, MediaBytes(bytes))`
+4. `pendingPlacement` 교체 — 이미 대기 이미지가 있었으면 **새 이미지를 읽는 데 성공한 뒤** 교체한다(이전 대기 이미지는 놓인다). 새 이미지를 읽지 못하면 이전 대기 이미지를 그대로 둔다
+5. 마무리 — 자기 읽기 세대가 현재일 때만 `insertMode = PLACING`(대기 이미지가 있으면) 또는 `IDLE`. `onComplete(success)` 는 항상 부른다(`success` 는 3~4 단계 도달 여부 — 추출 실패 · 예외 · 취소면 `false`). 읽기를 시작하거나 취소할 때마다 세대를 올려, 취소된 읽기의 늦은 마무리가 그 뒤 시작한 읽기의 상태를 덮지 않게 한다
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:prepareImagePlacement`
+
+#### updatePlacementGhost / clearPlacementGhost [계약]
+
+```kotlin
+fun updatePlacementGhost(pageId: PageId, center: PointEMU, layoutEngine: LayoutEngine)
+fun clearPlacementGhost()
+```
+
+- `updatePlacementGhost` — `PLACING` 이 아니면 무시. 현재 문서에서 `pageId` 페이지를 찾아 삽입 사각형(§12.2)을 구하고 `buildImage` 임시 인스턴스를 고스트로 둔다(갱신마다 새 id). 페이지가 없으면 고스트를 거둔다. `center` 는 그 페이지 기준 page-local 점이며 페이지 밖(음수 포함)이어도 된다
+- `clearPlacementGhost` — 고스트만 거둔다(배치 모드 유지 — 두 번째 손가락 · 입력 코루틴 취소)
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:updatePlacementGhost` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:clearPlacementGhost`
+
+#### commitPlacement [계약]
+
+```kotlin
+fun commitPlacement(pageId: PageId, center: PointEMU, layoutEngine: LayoutEngine)
+```
+
+`PLACING` 이 아니면 무시. **떼는 순간의 현재 문서로** 대상 페이지와 사각형을 다시 구해(끄는 도중 Undo 등으로 문서가 바뀌어도 고스트와 결과가 어긋나지 않는다) `buildImage` → `editorViewModel.dispatch(EditorCommand.AddOverlay(EditorCommand.AddOverlay.Target.Page(pageId), element))`(Undo 1 단위) → `pendingPlacement` · 고스트 해제, `IDLE` → `controller.select(element.id)`(삽입 직후 선택). 입력 콜백(main)에서 불리고 dispatch 는 반환 전에 결과를 반영하므로([Editor Spec](/Specs/editor/docunote-editor-spec) §11.6 `I-EE9`) 선택이 새 이미지를 찾는다. `pageId` 페이지가 현재 문서에 없으면 확정하지 않고 고스트만 거둔다(배치 모드 유지). 삽입 대상 페이지는 호출자가 공급한다 — ViewModel 은 커서에서 대상을 해상하지 않는다([ADR-0165](/Decisions/ADR-0165-이미지삽입의탭배치모드와누른페이지대상)).
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:commitPlacement`
+
+#### cancelPlacement / onCleared [계약]
+
+```kotlin
+fun cancelPlacement()
+override fun onCleared()
+```
+
+- `cancelPlacement` — 읽기 세대를 올리고 진행 중 읽기를 취소, `pendingPlacement` · 고스트 해제(대기 이미지의 바이트를 쥔 마지막 두 참조 — 놓는 즉시 도달 불가), `IDLE`. 문서는 바뀌지 않는다. 대기 이미지도 읽기도 없으면 상태는 그대로다(멱등). 배치 취소 입력의 단일 진입점이다(§12.3)
+- `onCleared` — ViewModel 이 버려질 때(AppBar 뒤로가기 등 배치 취소 입력을 거치지 않는 편집 화면 이탈) `cancelPlacement` 를 부른다
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:cancelPlacement` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:onCleared`
+
+#### selectImage / deselectImage [계약]
+
+```kotlin
+fun selectImage(imageId: ElementId)
+fun deselectImage()
+```
+
+`ElementTransformController.select` / `.deselect` 의 thin forward. crop 편집 중(CROPPING) 이 시점에 진입하면 `ElementTransformController.commitCrop` 을 선행 호출해 진행 중 crop 세션을 단일 ReplaceOverlay 로 커밋한 뒤 선택을 전환/해제한다 (crop 종료 트리거 — '타 element select'·'deselect'). CROPPING 이 아니면 `commitCrop` 은 no-op.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:selectImage` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:deselectImage`
+
+#### deleteSelectedImage [계약]
+
+```kotlin
+fun deleteSelectedImage()
+```
+
+`ElementTransformController.delete` 위임 — 단일 `EditorCommand.RemoveOverlay` dispatch + deselect.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:deleteSelectedImage`
+
+#### reorderSelectedImage [계약]
+
+```kotlin
+fun reorderSelectedImage(reorder: OverlayReorder)
+```
+
+`ElementTransformController.reorder` 위임 — 선택이 없거나 조작 중(crop 세션 포함)이면 no-op, 그 밖에는 선택 이미지의 owner page 를 해상해 단일 `EditorCommand.ReorderOverlay` 를 dispatch 한다. 이미지는 도형·이미지 겹침 층 안에서만 움직이며(손글씨 위로 올라가지 않는다), 선택은 id 로 유지된다. 활성 여부는 `imageEnabledReorders`(§4.3)가 알린다. 명령의 연산 정의 · 무동작 조건 · Undo 입도와 진입 표면(INSERT 탭 순서 섹션 · 컨텍스트 메뉴)의 계약은 [Editor Spec](/Specs/editor/docunote-editor-spec) §28 이 소유한다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:reorderSelectedImage`
+
+#### dismissContextMenu [계약]
+
+```kotlin
+fun dismissContextMenu()
+```
+
+`ElementTransformController.dismissContextMenu` 위임 (`contextMenuRequest` 를 null 로 set).
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:dismissContextMenu`
+
+#### moveSelectedImage / resizeSelectedImage / rotateSelectedImage [계약]
+
+```kotlin
+fun moveSelectedImage(deltaX: Long, deltaY: Long)
+fun resizeSelectedImage(handle: HandlePosition, deltaX: Long, deltaY: Long)
+fun rotateSelectedImage(angleDelta: Float)
+```
+
+toolbar / 비-drag 단일 호출용 — `beginTransform()` → op → `finishTransform()` 을 한 번에 수행해 단일 `ReplaceOverlay` dispatch 로 정합한다 (drag-loop 의 프레임별 ephemeral 갱신은 입력 레이어가 controller 를 직접 구동). resize 는 grab 스냅샷 기반 반대편 정점 고정 + 회전 이미지 로컬 역회전 + 회전보정으로 bounds 를 재산출한다 (scale identity 유지). `move` 의 산술은 domain `ImageElement.translated`(§2.3)에 위임한다.
+
+**페이지 경계**: 판정은 잉크 경계(테두리 잉크 돌출량을 더한 경계 — 테두리가 없으면 표시 rect)로 한다 — 벽에 닿은 테두리가 잘리지 않는다. 이동은 잉크가 owner 페이지 변에 닿은 축에서 멈추고(페이지보다 큰 축은 페이지를 덮는 범위), 꼭짓점 리사이즈 · 회전 이미지 리사이즈 · crop 창 핸들은 변에 닿으면 벽 쪽으로 미는 손가락 성분만 멈추고 다른 성분은 손가락을 따라 벽을 따라 미끄러지며(종횡비를 지키는 꼭짓점은 회전이 없어도 변 앞에서 멈추지 않는다 · crop 창은 변이 원본 끝에 닿으면 그 변이 멈추고, 원본 끝과 벽에 함께 걸리면 창이 그대로 멈춘다), 회전은 놓는 순간 페이지 안으로 평행 이동한다. 규칙과 집행의 정본은 [Editor Spec](/Specs/editor/docunote-editor-spec) §30, 판정 산식은 `ElementPagePlacement`([LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §19)다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:moveSelectedImage` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:resizeSelectedImage` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:rotateSelectedImage`
+
+#### beginImageCrop / commitImageCrop / cancelImageCrop [계약]
+
+crop 세션 API 3종 — `ElementTransformController` 의 crop 세션 라이프사이클 forward.
+
+```kotlin
+fun beginImageCrop()
+fun commitImageCrop()
+fun cancelImageCrop()
+```
+
+- `beginImageCrop` — `ElementTransformController.enterCropMode` forward. 선택 이미지를 `CROPPING` 으로 전환 (dispatch 0). 진입 후 crop 핸들 drag 는 입력 레이어가 controller 를 프레임별로 직접 구동(`controller.crop`)하며, 세션 커밋은 `commitImageCrop` 이 단독 담당한다.
+- `commitImageCrop` — `ElementTransformController.commitCrop` forward. **패널 crop 토글 off** 트리거가 호출한다 (deselect/타 element select 트리거는 `selectImage`/`deselectImage` 가 직접 선행 호출하므로 본 메서드를 경유하지 않는다). 세션 내 변경이 있으면 단일 `ReplaceOverlay` 로 커밋하고 `SELECTED` 로 복귀 — 다중 핸들 drag 세션이 단일 Undo entry 로 통합된다. 커밋할 창의 잉크 경계가 owner 페이지 밖에 남아 있으면(페이지보다 넓은 이미지를 줄인 경우) 페이지 안으로 평행 이동해 커밋한다(`ElementTransformController.replace` 가 집행). CROPPING 이 아니면 no-op.
+- `cancelImageCrop` — `ElementTransformController.cancelCrop` forward. 진입 시점 상태로 ephemeral 을 원복하고 `SELECTED` 로 복귀 (dispatch 0). crop 핸들 drag 도중의 mid-drag 취소(세션 유지)와 달리 세션 전체를 취소한다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:beginImageCrop` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:commitImageCrop` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:cancelImageCrop`
+
+#### updateSelectedImageStyle [계약]
+
+```kotlin
+fun updateSelectedImageStyle(style: ImageStyle)
+```
+
+선택된 이미지의 `style` 을 교체합니다 (테두리/crop 패널 편집 commit 진입점).
+
+1. **선두 null-guard**: 선택된 이미지가 없으면 silent no-op.
+2. **내용-동일 dirty-guard**: `element.style == style` (`ImageStyle` data class 구조적 equality) 이면 no-op — 무변경 commit 의 Undo entry 오염 차단.
+3. **전 필드 명시 재생성**: `style` 만 교체한 새 `ImageElement` 산출 (`id`/`bounds`/`zOrder`/`media`/`mimeType`/`transform` 보존).
+4. **replace 경유 단일 dispatch**: `ElementTransformController.replace` 를 통해 `EditorCommand.ReplaceOverlay` 1회 dispatch — Undo/Redo/autoSave/version 통합 자동 보장 + 선택/핸들 캐시 동기 갱신. `replace` 는 커밋 직전 새 스타일의 잉크 경계를 owner 페이지 안으로 평행 이동한다 — 테두리를 더하거나 두껍게 해 테두리가 벽 밖이 되면 안으로 옮겨지고, 잉크가 이미 밖이던 이미지는 어떤 스타일 변경에서든 들어온다([Editor Spec](/Specs/editor/docunote-editor-spec) §30.6).
+
+**Undo 입도**: commit 1회 = `ReplaceOverlay` 1회 = Undo 1 entry. drag 중간값은 dispatch 되지 않습니다 (chrome 의 commit-시점 단일 emit 과 합산 — [Editor Spec](/Specs/editor/docunote-editor-spec) §11.5).
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:updateSelectedImageStyle`
+
+#### hit test [계약]
+
+이미지 element 의 hit test 는 ViewModel 공개 API 가 아니다 — Presentation 합성 site 가 `LayoutEngine.hitTestOverlay(document, pageId, pointPageLocal, isCandidate)` (합성 순서의 역순에서 후보 술어를 만족하는 첫 element 1개 판정) 를 `ElementControllerSet.resolve` 로 감싸 Shape/Image 공용으로 소비한다 (§2.8 Outbound). `resolve` 는 후보 술어로 "조작 controller 를 가진 종류"(도형 · 이미지)를 넘기므로, 손글씨 획이 위 층에서 이미지를 덮고 있어도 첫 tap · long-press 는 그 아래 이미지를 잡는다. 같은 겹침 층에서 겹친 지점은 시각상 위(나중에 그려진) element 가 잡힌다. `ImageViewModel` 자체는 hit test 메서드를 노출하지 않는다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:ImageViewModel` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:ElementTransformController` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementControllerSet.kt:resolve`
+
+### 4.5 Private Helpers [목표 설계]
+
+이미지 삽입 고유 helper 만 ViewModel 이 보유한다 — 공통 조작(선택/이동/크기/회전/crop/삭제)의 helper 는 전부 `ElementTransformController`/`ImageElementRebuilder`/`ImageCropGeometry` 로 이관됐다.
+
+| 헬퍼 | 역할 |
+|------|------|
+| `readBytesAndMetadata(uri)` | SAF URI -> MIME + 픽셀 크기 + raw bytes 추출 [IO thread] |
+| `generateReferenceKey(mimeType)` | `media/img-{uuid}.{ext}` 명명 규칙 발급 |
+| `placementBounds(pending, pageId, center, layoutEngine)` | 현재 문서의 `pageId` 페이지에 대기 이미지를 `center` 중심으로 놓을 사각형(`ImagePlacement.place`) — 없는 페이지면 null. 고스트와 확정이 같은 이 함수를 부른다 |
+
+### 4.6 SSoT 상수 [목표 설계]
+
+| 상수 | 값 | 설명 |
+|------|-----|------|
+| `MAX_RENDER_DIMENSION` | 2048 | 다운샘플링 최대 dimension. ImageBitmapCache + prepareImagePlacement 양쪽에서 참조 |
+
+---
+
+## 5. Presentation Layer [목표 설계]
+
+### 5.1 ImageRenderer (interface) [계약]
+
+**패키지**: `app/src/main/java/com/starpiece/docunote/presentation/rendering/`
+
+**책임**: Page-local 좌표계에서 `ImageElement` 단일 인스턴스를 렌더링. 좌표 변환, Bitmap 캐싱/디코딩, 텍스트/손글씨/도형/배경 렌더링은 책임 외 (SRP).
+
+```kotlin
+interface ImageRenderer {
+    fun render(canvas: Canvas, element: ImageElement, mediaContext: RenderMediaContext)
+    fun renderHandles(canvas: Canvas, element: ImageElement, chrome: ResolvedHandleChrome)
+    fun renderCropPreview(
+        canvas: Canvas,
+        element: ImageElement,
+        mediaContext: RenderMediaContext,
+        cropChrome: ResolvedCropChrome
+    )
+}
+```
+
+| 메서드 | 책임 |
+|--------|------|
+| `render` | committed `ImageElement` 렌더링 (Bitmap 디코딩 + Transform 적용 + `style.crop` 부분영역 clip + placeholder fallback) |
+| `renderHandles` | 선택된 이미지의 편집 핸들 렌더링 (8 ResizeHandle + 1 RotationHandle). 크기 규격 (핸들 반지름 · 핸들 테두리 두께 · 선택 테두리 두께 · 회전 핸들 오프셋) 은 호출자가 넘기는 `chrome` 이 전부 정한다 |
+| `renderCropPreview` | crop 편집-중 프리뷰 렌더링 — `render` 와 divergent 한 편집 전용 경로: full-source frame `F` 를 `bounds`+`style.crop` 으로부터 역산(`ImageCropGeometry.uncrop`)해 전체 소스 + crop 창 밖 dim overlay + crop 창 outline + crop 조정 핸들을 그린다. `render`/`renderHandles` 의 committed draw 경로는 변경하지 않는다(SRP). crop 외곽선 두께와 모서리 마크의 길이 · 두께는 호출자가 넘기는 `cropChrome` 이 정한다 |
+
+**매체 시각 동등성**: Editor / Thumbnail / PDF 매체 모두 동일 `ImageElement` 입력에 대해 시각 동등 결과 보장.
+
+**chrome 주입 계약**: `chrome` / `cropChrome` 은 화면 dp 규격을 표시 시점 viewport 배율로 이미 나눈 값이다 — 그려지는 길이는 content px 이고 회전 핸들 오프셋만 page-local EMU 다. 두 메서드는 배율을 인자로 받지 않으며, 그려진 chrome 은 배율이 몇이든 화면에서 같은 크기다. 규격의 단일 원천과 배율 역보정 산식은 [Editor Spec](/Specs/editor/docunote-editor-spec) §27 이 소유한다. 두 메서드의 호출자는 편집 화면 레이어뿐이며 PDF · 썸네일 렌더 경로는 호출하지 않는다 — 선택 chrome 과 crop 마커는 매체 출력물에 나타나지 않는다. 매체 시각 동등성은 `render` 가 그리는 committed 본체의 성질이며 편집 chrome 은 그 대상이 아니다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/ImageRenderer.kt:ImageRenderer` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ElementChrome.kt:ResolvedHandleChrome` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ElementChrome.kt:ResolvedCropChrome`
+
+### 5.2 ImageRendererImpl [목표 설계]
+
+**패키지**: `app/src/main/java/com/starpiece/docunote/presentation/image/rendering/`
+
+```kotlin
+class ImageRendererImpl(
+    private val imageBitmapCache: ImageBitmapCache,
+    private val dpi: Float
+) : ImageRenderer
+```
+
+**의존성**:
+
+| 의존 | 역할 |
+|------|------|
+| `imageBitmapCache` | Bitmap LRU 캐시 (생성자 주입) |
+| `dpi` | 화면 DPI (EMU -> Pixel 변환용) |
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/image/rendering/ImageRendererImpl.kt:ImageRendererImpl`
+
+#### 5.2.1 렌더링 알고리즘 (render / renderImageElement) [목표 설계]
+
+1. **좌표 변환**: `CoordinateSystem.emuToPixel`로 `ImageElement.bounds` (RectEMU, Long) -> pixel (Float) 변환
+2. **Bitmap 캐시 조회**: `imageBitmapCache.get(element.media)` — 원본 바이트는 렌더하는 element 가 가진다. cache miss 시에만 디코딩한다(§5.3)
+3. **Transform 적용**: `CanvasTransformHelper.withElementTransform`으로 `element.transform` Canvas 적용 (pivot = `element.bounds` 중심 — crop 적용 시에도 가시 crop-window 중심이 pivot이라 편집 프리뷰·핸들·hit 판정과 정합)
+4. **crop 클립**: `element.style.crop` non-null 이면 정규화 분율을 소스 픽셀 `Rect` 로 사상(`cropToSrcRect`)해 `drawBitmap` 의 `src` 인자로 넘긴다 — null 이면 `src == null` (전체 소스)
+5. **렌더링**: Bitmap 존재 시 `Canvas.drawBitmap(bitmap, src, dstRect, bitmapPaint)`, null 시 placeholder 렌더링
+6. **테두리** (`style.border` non-null 시, bitmap non-null 분기 한정): `drawBitmap` 직후 `LinePaintConfigurator.configure(borderPaint, border, dpi)` -> `Canvas.drawRect(dstRect, borderPaint)`
+   - `withElementTransform` 블록 내부 — 회전된 이미지의 테두리가 자동 회전 정합
+   - 두께는 Points -> `CoordinateSystem.pointToPixel` (생성자 주입 `dpi`) 변환 — `LinePaintConfigurator` 가 단일 변환 지점 (§5.5). Editor / PDF / Thumbnail / ephemeral 매체가 동일 본문을 공유 (DPI 만 매체별 주입)
+   - `STROKE` `drawRect` 는 stroke 중심 정렬 — Shape 외곽선 / HandleRenderer 와 동일 거동
+
+#### 5.2.2 Placeholder 렌더링 [목표 설계]
+
+Bitmap 디코딩 실패 시 시각적 fallback.
+
+**스타일 미적용 정책**: placeholder 경로에는 `style.border` 를 적용하지 않습니다 — 테두리 drawRect 가 bitmap non-null 분기 내부에만 존재합니다. placeholder 의 오류 진단 시각 (회색 박스 + X) 이 사용자 스타일과 결합하지 않습니다.
+
+| 요소 | 설명 |
+|------|------|
+| 배경 | 밝은 회색 (`#F0F0F0`) 채우기 |
+| 테두리 | 회색 (`#CCCCCC`) stroke (2px) |
+| X 표시 | 대각선 2개 (회색, 2px) |
+
+**SSoT 상수** (companion object):
+
+| 상수 | 값 | 설명 |
+|------|-----|------|
+| `PLACEHOLDER_FILL_COLOR_HEX` | `#F0F0F0` | placeholder 채우기 색상 |
+| `PLACEHOLDER_STROKE_COLOR_HEX` | `#CCCCCC` | placeholder 테두리/X 색상 |
+| `PLACEHOLDER_STROKE_WIDTH_PX` | `2f` | placeholder stroke 두께 (px) |
+
+#### 5.2.3 편집 핸들 렌더링 (renderHandles) [목표 설계]
+
+`HandleRenderer`에 위임. `HandleRenderer.renderHandles(canvas, bounds, transform, dpi, chrome)` 호출 — 받은 `chrome` 을 그대로 통과시키고 자체 가공하지 않는다.
+
+**핸들 구성**: 8 ResizeHandle + 1 RotationHandle (`HandlePosition.boundsHandlePositions(bounds, chrome.rotationHandleOffsetEmu)` SSoT — 회전 핸들 오프셋도 `chrome` 이 실어 온다).
+
+**핸들 시각**: 흰색 채우기 원 (배경) + 파란색 테두리 원 (전경). 색은 `HandleRenderer` 가 고정하고, 반지름 (8 dp) · 테두리 두께 (2 dp) · 선택 bounding box 테두리 두께 (1.5 dp) 는 화면 dp 규격을 배율 역보정한 `chrome` 값이다 — 배율이 몇이든 화면 크기가 같다. 규격 정본은 [Editor Spec](/Specs/editor/docunote-editor-spec) §27.
+
+**Shape/Image 통합 SSoT**: ShapeRendererImpl과 동일 HandleRenderer 위임 path를 통해 동일 핸들 시각 보장. 두 렌더러가 받는 `chrome` 도 같은 dp 원천에서 해상되므로 크기까지 동일하다.
+
+#### 5.2.4 Paint 풀링 (GC 압력 제거) [목표 설계]
+
+| Paint | 용도 |
+|-------|------|
+| `bitmapPaint` | `Canvas.drawBitmap` (antiAlias + filterBitmap) |
+| `placeholderFillPaint` | placeholder 배경 채우기 |
+| `placeholderStrokePaint` | placeholder 테두리/X 표시 |
+| `borderPaint` | 사용자 테두리 (`style.border`) drawRect. `STROKE` + antiAlias 고정 초기화, 가변 속성 (color / strokeWidth / cap / join / pathEffect) 은 `LinePaintConfigurator.configure` 가 매 호출 전부 재설정 — element 간 속성 누수 없음 |
+
+재사용 `RectF` (`dstRect`) -- 매 렌더링 호출마다 새 인스턴스 생성 방지.
+
+### 5.3 ImageBitmapCache [목표 설계]
+
+**패키지**: `app/src/main/java/com/starpiece/docunote/presentation/image/cache/`
+
+**책임**: 이미지 미디어 -> Bitmap 디코딩 + LRU 캐시. 동일 이미지의 반복 디코딩 방지.
+
+```kotlin
+class ImageBitmapCache {
+    fun get(media: ImageMedia): Bitmap?
+    fun getCacheStatistics(): Map<String, Any>
+}
+```
+
+**캐시 정책**:
+
+| 항목 | 값 |
+|------|-----|
+| 최대 크기 | 50MB (`MAX_CACHE_SIZE_BYTES`) |
+| 크기 기준 | `Bitmap.allocationByteCount` |
+| LRU 구현 | `android.util.LruCache<String, Entry>` — 열쇠 = 참조 키, 항목 = 비트맵 + 원본 바이트의 약한 참조 |
+| Bitmap Config | `ARGB_8888` (4 bytes/pixel) |
+| 비우는 경로 | 없다 — 공개 API 로 비우지 않는다. 항목은 바이트 상한을 넘을 때 LRU 로 밀려나거나, 같은 참조 키를 다른 원본 바이트로 조회해 디코딩에 성공할 때 새 항목으로 교체된다(디코딩에 실패하면 앞 항목이 그대로 남는다). 그 밖에는 캐시 인스턴스가 사는 동안 비트맵이 남는다 |
+
+**다운샘플링**: `BitmapFactory.Options.inSampleSize` 사용. `ImageViewModel.MAX_RENDER_DIMENSION` (2048) 초과 시 2의 거듭제곱 배율로 축소.
+
+**`get` 알고리즘**:
+
+1. `cache.get(media.referenceKey)` -- 항목이 있고 그 원본 바이트가 `media.bytes` 와 같은 인스턴스면 hit, 즉시 반환
+2. Cache miss(원본이 다른 항목 · 원본이 이미 해제된 항목 포함): `media.bytes` 를 읽는다
+3. `calculateInSampleSize(bytes)` -- 스트림 `inJustDecodeBounds` 로 다운샘플링 비율 계산
+4. `BitmapFactory.decodeStream(bytes.openStream(), null, options)` -- Bitmap 디코딩
+5. `cache.put(referenceKey, Entry(bitmap, WeakReference(bytes)))` -- 캐시 저장(같은 키의 앞 항목 교체)
+6. Bitmap 반환 (디코딩 실패 시 null)
+
+**원본 정체성 확인**: 참조 키는 문서 사이에서 유일하지 않을 수 있다(같은 키에 다른 바이트를 실은 외부 파일). 키만으로 hit 하면 다른 문서의 비트맵을 보여 주므로 원본 바이트의 정체성을 함께 본다. 원본은 약한 참조로만 기억해 캐시가 바이트를 붙들지 않는다 — 캐시가 강하게 쥐는 것은 비트맵뿐이다(상한 50MB).
+
+**캐시 통계**: `getCacheStatistics()` 로 `size`(쥔 비트맵의 바이트 합 — 크기 기준이 `allocationByteCount`) · `maxSize`(바이트 상한) · `hits` · `misses` · `hitRate` 를 조회한다. hit 판정을 관측하는 진단 · 테스트 seam 이다.
+
+**인스턴스 수명**: 편집 스택의 이미지 렌더러는 DI `single` 인스턴스 하나를 공유한다(앱 수명). PDF · 썸네일 격리 스택은 호출마다 새 캐시를 만들어 호출과 함께 버린다. 수명 배치의 정본은 [Foundation Spec](/Specs/foundation/docunote-foundation-spec) §4.1(앱 수명 single) · [Export Spec](/Specs/export/docunote-export-spec) §3 INV-EX1(PDF 호출마다 조립) · [Library Spec](/Specs/library/docunote-library-spec) §6.3(썸네일 호출마다 조립)이다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache`
+
+### 5.4 ImageLayer (Composable) [목표 설계]
+
+**패키지**: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/`
+
+**Z-Index**: 2.7f (ShapeLayer Z=2.5 위, SelectionLayer Z=2.8 · CursorLayer Z=3 아래).
+
+**책임 (SRP)**: 선택된 이미지의 선택 영역 테두리 + 편집 핸들(및 조작 중 본체 / crop 편집 프리뷰) 렌더링을 담당. 완성된 이미지 렌더링은 RenderingPipeline 경로에서 처리.
+
+```kotlin
+@Composable
+fun ImageLayer(
+    selectedImageElement: ImageElement?,
+    imageEphemeralActive: Boolean,
+    ownerPageOriginContentPx: PointPx?,
+    mediaContext: RenderMediaContext,
+    imageRenderer: ImageRenderer,
+    transformState: TransformState = TransformState.IDENTITY,
+    cropPreviewActive: Boolean = false,
+    scaleProvider: () -> Float,
+    modifier: Modifier = Modifier
+)
+```
+
+**파라미터**:
+
+| 파라미터 | 설명 |
+|---------|------|
+| `selectedImageElement` | 선택된 이미지 (null이면 렌더링 스킵) |
+| `imageEphemeralActive` | 조작 중(이동 · 리사이즈 · 회전 · crop 세션 — `isTransforming`) 한정으로 선택 이미지 본체를 ephemeral 소스로 함께 그릴지 게이팅 |
+| `ownerPageOriginContentPx` | 선택 이미지 owner page 의 페이지 원점(content pixel, 가로 · 세로 2 차원 — 주축은 앞 page 주축 길이 누적, 교차축은 문서 최대 교차축 길이 중심축 정렬. 상하 배열이면 가로는 문서 최대 폭 중심축 정렬, 세로는 앞 page 높이 누적). 계약 정본은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §18 |
+| `mediaContext` | 매체(Editor / Thumbnail / PDF) 별 DPI / 색상 공간 context |
+| `imageRenderer` | 이미지 렌더러 (EditorDependencies에서 주입) |
+| `transformState` | 줌/패닝 변환 상태 (Content -> Screen 변환). IDENTITY 바인딩 |
+| `cropPreviewActive` | crop 편집 중 — committed·resize-핸들 경로 대신 편집 전용 프리뷰(full source + dim + crop 창 outline + crop 핸들)를 그린다 |
+| `scaleProvider` | 표시 시점 viewport 배율을 **draw 시점에** 읽는 lambda (기본값 없음). Canvas draw 블록이 보유한 `Density` 와 함께 읽어 핸들 chrome · crop chrome 을 해상한다 — 배율을 Composable 인자로 직접 읽으면 zoom 프레임마다 recomposition 이 발생하므로 read 지점을 draw 로 미룬다. `transformState` 와 역할이 다르다: 그 인자는 이 Layer 자신의 Canvas 변환을 끄기 위한 IDENTITY 고정이고, 배율값은 오직 chrome 크기 역보정에만 쓰인다. 기본값을 두면 배선 누락이 컴파일을 통과해 핸들이 다시 배율에 비례해 확대되므로 필수 인자다 (규격 정본은 [Editor Spec](/Specs/editor/docunote-editor-spec) §27) |
+
+**렌더링 흐름**:
+
+1. `selectedImageElement != null` **&&** `ownerPageOriginContentPx != null` 일 때만 Canvas 렌더링 실행
+2. `CanvasTransformHelper.withViewportTransform(canvas, transformState)` 적용
+3. `canvas.translate(ownerPageOriginContentPx.x, ownerPageOriginContentPx.y)` 로 owner 페이지 원점 주입 — 가로 · 세로 단일 항 (블록 내부 save/restore 로 격리)
+4. `imageRenderer.renderHandles(...)` (및 게이팅에 따라 본체 / crop 프리뷰) 호출
+
+**owner 페이지 원점 계약**: 정본은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §18 (진행 중 프리뷰 렌더의 owner 귀속과 원점 주입) — `ownerPageOriginContentPx` 가 `null`(owner 미해결)이면 그 프레임의 블록 자체가 진입하지 않으며 원점 fallback(0 대입)은 두지 않는다는 계약을 포함한다.
+
+**Compose 최적화**:
+
+- 진입 조건 미충족 시 Canvas 그리기 연산 스킵
+- Paint 풀링 (ImageRendererImpl 내부)
+- 파라미터 변경 시에만 recomposition
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImageLayer.kt:ImageLayer`
+
+### 5.5 공유 유틸리티 [목표 설계]
+
+#### CanvasTransformHelper [목표 설계]
+
+**패키지**: `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/`
+
+`object`로 선언. 두 가지 transform 유틸리티 제공:
+
+| 메서드 | 용도 |
+|--------|------|
+| `withElementTransform` | ElementTransform (이동/회전/스케일)을 Canvas에 적용. identity 시 save/restore 스킵 |
+| `withViewportTransform` | TransformState (줌/패닝)을 Canvas에 적용. identity 시 save/restore 스킵 |
+
+Shape/Image 모듈이 공유.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/CanvasTransformHelper.kt:CanvasTransformHelper`
+
+#### HandleRenderer [목표 설계]
+
+**패키지**: `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/`
+
+**책임**: 선택된 요소의 편집 핸들을 동일 스타일로 렌더링하는 공유 유틸리티 (DRY).
+
+```kotlin
+class HandleRenderer {
+    fun renderHandles(
+        canvas: Canvas,
+        bounds: RectEMU,
+        transform: ElementTransform,
+        dpi: Float,
+        chrome: ResolvedHandleChrome
+    )
+    fun cleanup()
+}
+```
+
+**핸들 시각 규격의 소유**: 색만 이 클래스가 고정하고, 크기는 전부 `chrome` 이 실어 온다 — 이 클래스는 크기 상수를 보유하지 않는다.
+
+| 항목 | 값 | 소유 |
+|------|-----|------|
+| 채우기 | 흰색 (`Color.WHITE`) | `HandleRenderer` 필드 고정 |
+| 테두리 색 | 파란색 (`Color.BLUE`) | `HandleRenderer` 필드 고정 |
+| 핸들 원 반지름 | 8 dp | 화면 dp 규격 — `chrome.handleRadiusPx` (배율 역보정된 content px) |
+| 핸들 원 테두리 두께 | 2 dp | 화면 dp 규격 — `chrome.handleStrokeWidthPx` |
+| 선택 bounding box 테두리 두께 | 1.5 dp | 화면 dp 규격 — `chrome.boundsBorderStrokeWidthPx` |
+| 회전 핸들 오프셋 | 40 dp | 화면 dp 규격 — `chrome.rotationHandleOffsetEmu` (page-local EMU 로 환산된 좌표) |
+
+dp 규격의 단일 원천과 배율 역보정 산식은 [Editor Spec](/Specs/editor/docunote-editor-spec) §27 이 소유한다. Paint 풀링으로 GC 압력을 제거하되, 두께 2 종은 색·style 과 달리 매 호출 `chrome` 값으로 재설정한다 (화면 상수라 호출마다 값이 다를 수 있다). ShapeRendererImpl + ImageRendererImpl이 동일 인스턴스 패턴으로 사용.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/HandleRenderer.kt:HandleRenderer`
+
+#### LinePaintConfigurator [목표 설계]
+
+**패키지**: `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/`
+
+**책임**: `LineStyle` -> `Paint` 변환 SSoT — Shape 외곽선 (ShapeRendererImpl 위임) 과 Image 테두리 (ImageRendererImpl `borderPaint`) 가 동일 `LineStyle` 입력에 대해 동일 Paint 구성을 얻습니다.
+
+```kotlin
+object LinePaintConfigurator {
+    fun configure(paint: Paint, lineStyle: LineStyle, dpi: Float)
+    fun dashIntervals(dashPattern: LineDash, strokeWidthPx: Float): FloatArray?
+}
+```
+
+`paint.style` / `paint.isAntiAlias` 는 설정하지 않습니다 (호출측 소유 — 풀링 Paint 가 STROKE + antiAlias 고정 초기화). 변환 규약 (color / pt -> px 두께 / cap·join 매핑 / dash 산식) 의 단일 정의는 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §5.6 입니다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/LinePaintConfigurator.kt:LinePaintConfigurator`
+
+---
+
+## 6. 좌표계 및 단위 체계 [목표 설계]
+
+### 6.1 Page-local EMU bounds [목표 설계]
+
+모든 `ImageElement.bounds`는 owner page 의 Page-local EMU 좌표계로 표현된다 ([ADR-0010](/Decisions/ADR-0010-element좌표owner페이지로컬EMU)). Page 좌상단이 `(0, 0)`. crop 적용 시 `bounds` 는 잘린 부분영역(crop window)을 표현한다 (§2.4).
+
+- `RectEMU` 의 좌표 타입: `Long` (A0 페이지 + multi-page 누적 안전)
+- EMU 변환 SSoT: `CoordinateSystem.EMU_PER_INCH = 914,400` (ISO/IEC 29500)
+- pixel -> EMU: `CoordinateSystem.pixelToEMU(pixel: Float, dpi: Float): Long`
+- EMU -> pixel: `CoordinateSystem.emuToPixel(emu: Long, dpi: Float): Float`
+
+### 6.2 Bitmap 스케일링 [목표 설계]
+
+**MAX_RENDER_DIMENSION SSoT**: `ImageViewModel.MAX_RENDER_DIMENSION = 2048`
+
+이미지 원본 크기가 2048px 초과 시 두 곳에서 동일 상수를 참조하여 일관된 다운샘플링 적용:
+
+| 적용 위치 | 동작 |
+|----------|------|
+| `ImageViewModel.readBytesAndMetadata` | 삽입 시점: 비례 축소된 픽셀 크기로 EMU bounds 산출 |
+| `ImageBitmapCache.calculateInSampleSize` | 렌더링 시점: `inSampleSize` (2의 거듭제곱)으로 Bitmap 다운샘플링 |
+
+### 6.3 ElementTransform 적용 순서 [목표 설계]
+
+`ElementTransform` (Scale -> Rotate -> Translate):
+
+| 프로퍼티 | 타입 | 설명 |
+|---------|------|------|
+| `offsetX` | `Long` | X 이동량 (EMU) |
+| `offsetY` | `Long` | Y 이동량 (EMU) |
+| `rotation` | `Float` | 회전 각도 (도 단위, 시계 방향) |
+| `scaleX` | `Float` | X 스케일 (1.0 = 원본) |
+| `scaleY` | `Float` | Y 스케일 (1.0 = 원본) |
+
+Canvas 적용 순서 (`CanvasTransformHelper.withElementTransform`):
+
+1. `canvas.translate(offsetX, offsetY)` -- EMU -> pixel 변환 후
+2. `canvas.rotate(rotation, pivotX, pivotY)` -- pivot = bounds 중심
+3. `canvas.scale(scaleX, scaleY, pivotX, pivotY)` -- pivot = bounds 중심
+
+`combine` 연산: 이동량 합산, 회전 합산, 스케일 곱산.
+
+---
+
+## 7. DI Configuration [목표 설계]
+
+```mermaid
+graph LR
+    subgraph "DataModule (single)"
+        DDS["DnoteDocumentSerializer<br/>(무인자 — 기본 JSON 설정, 바이트 출처 주입 없음)"]
+    end
+
+    subgraph "ViewModelModule (factory / single / scoped)"
+        IE_F["ImageEngine<br/>(factory → ImageEngineImpl)"]
+        IBC_S["ImageBitmapCache<br/>(singleton)"]
+        IRI_F["ImageRendererImpl<br/>(factory: IBC + dpi)"]
+        IVM_VM["ImageViewModel<br/>(viewModel: IE + EVM + CR + dpi)"]
+    end
+
+    subgraph "EditorDependencies (scoped)"
+        ED["EditorDependencies"]
+    end
+
+    IE_F --> IVM_VM
+    IBC_S --> IRI_F
+    IRI_F --> ED
+    IE_F --> ED
+```
+
+**등록 상세**:
+
+| 클래스 | DI Scope | Module | 비고 |
+|--------|----------|--------|------|
+| `ImageEngine` | `factory` | ViewModelModule | `ImageEngineImpl()` (stateless, builder-only) |
+| `ImageBitmapCache` | `single` | ViewModelModule | process 전역 1 인스턴스 |
+| `ImageRendererImpl` | `factory` | ViewModelModule | `parametersOf(imageBitmapCache, dpi)` |
+| `ImageViewModel` | `viewModel` | ViewModelModule | `parametersOf(editorViewModel, dpi)` |
+| `EditorDependencies` | `scoped` | ViewModelModule | `imageEngine`, `imageRenderer` 포함 |
+
+---
+
+## 8. 관련 Spec [위임]
+
+| Spec | 관련 영역 |
+|------|----------|
+| [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) | PageElement sealed hierarchy, ImageElement / ImageStyle / ImageCrop 정의 (§3.9.3 / §5.8), 겹침 층 · 합성 순서 · 순서 연산 (§3.9) |
+| [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) | media/ 파트 구조, referenceKey 명명 규칙, ImageElement style wire 형상 (§6.6.4) |
+| [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) | Split/Merge 시 overlay translatedY 사용, hitTestOverlay |
+| [Renderer Spec](/Specs/renderer/docunote-renderer-spec) | ImageRenderer sub-renderer 정의, 테두리 시각화, LinePaintConfigurator 공유 유틸, owner 페이지 원점 계약 (§18) |
+| [Shape Spec](/Specs/shape/docunote-shape-spec) | LineStyle / LineDash 타입 정의 (ImageStyle.border 재사용), ElementTransformMode 공유 |
+| [Editor Spec](/Specs/editor/docunote-editor-spec) | 명령 dispatch 계약 (§11), Image 선택 중 insert 탭 스타일 라우팅 (§11.5), element 순서 조정 (§28) |
+
+---
+
+## 9. 모듈 용어 [계약]
+
+| 용어 | 정의 |
+|---|---|
+| referenceKey | `.dnote` media/ 파트 entry key(`media/img-{uuid}.{ext}`) — 이미지 미디어의 이름. wire 의 이미지 element 가 싣는 참조 문자열 (§3.2) |
+| 이미지 미디어 | 참조 키와 원본 바이트를 함께 가진 값 — 이미지 element 가 가진다(`ImageMedia` · `MediaBytes`) (§13) |
+| crop 정규화 분율 | 소스 비트맵 픽셀 해상도와 무관한 (0..1) 좌표계로 표현된 crop 영역 — `ImageCrop` (§2.4) |
+| full-source frame (F) | committed crop 상태의 `bounds`(잘린 부분영역)로부터 역산한, 소스 이미지 전체가 놓일 가상 프레임 — crop 재편집 프리뷰의 기준 (§5.1, `ImageCropGeometry.uncrop`) |
+| `ImageInsertMode` | 이미지 *삽입* 라이프사이클 전용 3상태(IDLE/INSERTING/PLACING) — 조작 상태(`ElementTransformMode`)와 분리 보유 (§4.2) |
+| 배치 모드 | 이미지를 고른 뒤 놓을 위치를 누르기를 기다리는 모드 — 권위는 대기 이미지(`pendingPlacement` non-null) (§12) |
+| 대기 이미지 | 골랐지만 아직 문서에 넣지 않은 이미지 — 미디어와 원본 크기를 보관한다(`PendingImagePlacement`) (§4.3) |
+| 원본 크기 | 이미지 픽셀 크기를 화면 DPI 로 EMU 환산한 원점 사각형 — `ImagePlacement.naturalSize` (§12.2) |
+| 고스트 | 배치 모드에서 누르고 있는 동안 보이는, 지금 놓으면 들어갈 이미지의 반투명 미리보기 — 확정과 같은 산식으로 만든다(`PlacementGhost`) (§12.4) |
+| `ElementTransformMode` | Image/Shape 공통 조작 상태 머신(IDLE/SELECTED/MOVING/RESIZING/ROTATING/CROPPING) — [Shape Spec](/Specs/shape/docunote-shape-spec) 과 공유. `CROPPING` 은 Image 전용 (§4.2) |
+| owner 페이지 원점 | 선택 element 가 귀속된 page 의 페이지 원점 — 그 page 좌상단의 content-pixel 위치(가로 · 세로 2 차원. 주축은 앞 page 주축 길이 누적, 교차축은 문서 최대 교차축 길이 중심축 정렬이라 교차축이 가장 긴 page 는 0 — 상하 배열이면 가로가 최대 폭 중심축 정렬, 세로가 앞 page 높이 누적) — 계약 정본은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §18 (§5.4) |
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageMedia.kt:ImageMedia` · `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageStyle.kt:ImageCrop` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ImageCropGeometry.kt:ImageCropGeometry` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:ImageInsertMode` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformMode.kt:ElementTransformMode` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:PendingImagePlacement` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:PlacementGhost` · `app/src/main/java/com/starpiece/docunote/domain/image/ImagePlacement.kt:naturalSize`
+
+## 10. 관련 ADR [위임]
+
+| ADR | 관계 |
+|---|---|
+| [ADR-0010](/Decisions/ADR-0010-element좌표owner페이지로컬EMU) | 직접 — `ImageElement.bounds` 가 owner PermanentPage 의 page-local EMU 좌표계를 사용하는 근거 (§6.1) |
+| [ADR-0037](/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약) | 부분 대체됨 — 이 결정의 이미지 삽입 적용분(삽입 대상을 dispatch 시점에 커서 표시 페이지로 도메인이 해상)은 [ADR-0165](/Decisions/ADR-0165-이미지삽입의탭배치모드와누른페이지대상) 가 대체한다. 삽입 대상은 사용자가 누른 페이지이며 커서에서 해상하지 않는다(§12.1) |
+| [ADR-0165](/Decisions/ADR-0165-이미지삽입의탭배치모드와누른페이지대상) | 직접 — §12 배치 모드(누른 곳에 넣기 · 고스트 · 안내 배너 · 페이지 바깥 dim · 페이지 밖 누르기 무시 · 삽입 직후 선택), §4.2 · §4.3 배치 모드 상태의 ViewModel 소유, §4.4 배치 API, 삽입 대상을 호출자가 공급하는 계약의 근거. 5항 중 스타일러스 · 지우개 입력으로 끄는 경우의 두 번째 손가락 처분은 [ADR-0207](/Decisions/ADR-0207-다중포인터판정의Touch포인터수기준) 로 부분 대체 |
+| [ADR-0166](/Decisions/ADR-0166-이미지기본크기의본문영역맞춤축소) | 직접 — §12.2 원본 크기가 본문 영역보다 크면 비율을 유지해 줄이고 작으면 그대로 두는 맞춤 규칙의 근거 |
+| [ADR-0172](/Decisions/ADR-0172-문서위아래밖포인터의연속좌표와선택핸들도달성) | 적용 — §12.1 고스트 끌기가 문서 밖(문서 주축 범위 밖)에서 가까운 끝 페이지로 이어지고 벗어난 축만 페이지 변에 붙는 규칙의 근거(element 조작과 같은 규칙) |
+| [ADR-0174](/Decisions/ADR-0174-시스템터치취소의진행조작비확정과소비표지단일판별) | 적용 — §12.1 배치 끌기 중 시스템 터치 취소가 확정이 아니라 고스트만 거두는 처분(배치 모드 유지)의 근거 |
+| [ADR-0207](/Decisions/ADR-0207-다중포인터판정의Touch포인터수기준) | 적용 · 부분 대체 — §12.1 배치 끌기 중 두 손가락 판정이 세는 손가락(Touch) 수의 근거: 마우스로 끄는 중 손가락 하나는 끌기를 끊지 않고, 스타일러스 · 지우개 입력으로 끄는 동안은 손가락을 세지 않는다. [ADR-0165](/Decisions/ADR-0165-이미지삽입의탭배치모드와누른페이지대상) 5항(끄는 중 두 번째 손가락 처분)의 스타일러스 · 지우개 입력 끌기 부분을 부분 대체 |
+| [ADR-0070](/Decisions/ADR-0070-선택하이라이트렌더의전용레이어귀속과화면엔진세대결속) | 간접 — 텍스트 선택 하이라이트 레이어에 배정된 Z 슬롯(`SelectionLayer` Z=2.8)이 §5.4 ImageLayer 의 Z-Index 행에 반영되는 근거. `ImageLayer` 자체의 Z 값(2.7f)·책임·좌표 계약은 이 결정으로 바뀌지 않는다 |
+| [ADR-0128](/Decisions/ADR-0128-element선택chrome의화면dp고정과핸들겹침최근접판정) | 직접 — §5.1 두 메서드의 chrome 인자, §5.2.3 핸들 시각의 dp 규격, §5.4 `scaleProvider` 필수 인자, §5.5 `HandleRenderer` 의 크기 상수 소멸의 결정 근거. 이미지 선택 chrome 과 crop 마커의 크기 규격이 content px 상수에서 화면 dp 원천으로 옮겨졌고, 핸들 겹침 판정이 최근접으로 바뀌었다. 규격 정본은 [Editor Spec](/Specs/editor/docunote-editor-spec) §27 이며 [ADR-0114](/Decisions/ADR-0114-텍스트선택핸들드래그확장모델과드래그중메뉴프레임게이트) 의 **부분 확장** (대체 아님) 이다. `ImageElement` 모델 · 좌표 계약 · crop 산식은 이 결정으로 바뀌지 않는다 |
+| [ADR-0132](/Decisions/ADR-0132-overlay겹침순서의겹침층모델과구문서reader관용정규화) | 직접 — §2.1 · §2.2 의 `buildImage` 가 `zOrder` 를 도형·이미지 겹침 층 값으로 고정 배정하고 `zOrder` 인자를 두지 않는 근거, §2.3 의 `zOrder` 의미와 `withZOrder`, §4.4 `reorderSelectedImage` 가 이미지를 도형·이미지 층 안에서만 옮기는 근거 — 이미지는 손글씨 위로 올라가지 않는다. 조작 중(이동 · crop 세션 등)에는 선택 이미지 본체를 §5.4 `ImageLayer` 가 합성 캔버스 위 layer 에 그리므로 그동안만 손글씨 위로 보이고 조작을 마치면 손글씨 아래로 돌아가는데, 합성 분할을 두지 않고 이 표시를 받아들인 것도 이 결정의 귀결이다. `ImageElement` 의 필드 · 좌표 계약 · crop 산식 · wire 형상은 이 결정으로 바뀌지 않는다 |
+| [ADR-0133](/Decisions/ADR-0133-첫선택hit의합성역순과선택가능후보한정) | 직접 — §4.4 hit test 의 계약: `hitTestOverlay` 가 합성 순서의 역순으로 훑고, `ElementControllerSet.resolve` 가 "조작 controller 를 가진 종류" 를 기본값 없는 후보 술어로 넘겨 손글씨가 그 아래 이미지의 첫 선택을 가리지 않는다는 규정의 결정 근거. 이미 선택된 element 의 재-grab 우선([ADR-0122](/Decisions/ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정))은 이 결정으로 바뀌지 않는다 |
+| [ADR-0145](/Decisions/ADR-0145-폭이다른페이지의가로중심축정렬과페이지원점2D단일권위) | 직접 — §5.4 `ImageLayer` 가 owner 페이지 원점을 가로 · 세로 2 차원 값 하나(`ownerPageOriginContentPx`)로 받아 단일 `translate` 로 주입하는 근거와, §4.3 `imageEphemeralOwnerPageId` 의 cross-page 재귀속이 두 page 원점의 가로 · 세로 차를 함께 누적해 좌표계를 옮기는 근거(재귀속의 판정 기준과 전환 뒤 절대 위치 보존은 [ADR-0162](/Decisions/ADR-0162-도형이미지배치경계의owner페이지사각형한정과포인터기준페이지전환) 가 부분 대체) — 폭이 다른 page 는 Editor 화면에서 문서 최대 폭 중심축에 가로 중앙 정렬되므로 원점의 가로 성분이 0 이 아닐 수 있다. 이 결정은 상하 배열의 규칙이고, 좌우 배열은 그 거울(최대 높이 중심축 세로 정렬 — 원점의 세로 성분이 0 이 아닐 수 있다)이라 두 성분을 함께 쓰는 위 두 근거가 배열과 무관하게 성립한다([ADR-0200](/Decisions/ADR-0200-페이지배열축의선택과영속과전환)). 원점의 산출 규약과 배치 기하의 정본은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §18 · §21 이다. `ImageElement.bounds` 의 owner page-local 절대 EMU 좌표계([ADR-0010](/Decisions/ADR-0010-element좌표owner페이지로컬EMU)) · crop 산식 · 매체(PDF · 썸네일) 출력 · wire 형상은 이 결정으로 바뀌지 않는다 |
+| [ADR-0162](/Decisions/ADR-0162-도형이미지배치경계의owner페이지사각형한정과포인터기준페이지전환) | 직접 — §4.4 "페이지 경계" 항 · `commitImageCrop` 의 커밋 평행 이동 · §2.4 편집 행의 crop 창 정지와 §4.3 `imageEphemeralOwnerPageId` 의 포인터 기준 재귀속 · 새 page 안 clamp 의 근거. 규칙의 정본은 [Editor Spec](/Specs/editor/docunote-editor-spec) §30 |
+| [ADR-0163](/Decisions/ADR-0163-용지변경시도형이미지페이지안밀어넣기와손글씨로드무보정) | 직접 — §2.3 `translated` 가 용지 변경의 페이지 안 밀어 넣기와 조작 중 이동의 공통 산출점인 근거 |
+| [ADR-0169](/Decisions/ADR-0169-리사이즈crop벽따라미끄러짐의축기준1D풀이와튐없음보장) | 직접 — §4.4 "페이지 경계" 항의 꼭짓점 리사이즈 · crop 창 핸들이 벽 쪽으로 미는 성분만 멈추고 벽을 따라 미끄러지는 규칙의 근거([ADR-0167](/Decisions/ADR-0167-리사이즈crop벽따라미끄러짐과허용영역2D투영) 을 대체). 규칙의 정본은 [Editor Spec](/Specs/editor/docunote-editor-spec) §30.3 |
+| [ADR-0171](/Decisions/ADR-0171-crop벽따라미끄러짐의단일규칙적용과원본끝포화의창산식소유) | 직접 — §4.4 "페이지 경계" 항의 crop 창이 리사이즈와 같은 규칙 하나로 풀리고 원본 끝 포화는 crop 창 산식(`ImageCropGeometry.adjustCropRect`)이 맡는 근거 |
+| [ADR-0203](/Decisions/ADR-0203-이미지원본바이트의문서값운반과도달성회수) | 직접 — §13 이미지 원본 바이트를 element 의 미디어로 운반하고 그 수명을 문서 값의 도달성으로 두는 결정, §2.5 · §2.6 · §3.1 의 폐지, §3.2 쓰기의 같은 참조 키 다른 바이트 거부, §5.3 캐시의 원본 정체성 확인, §12.3 배치 취소가 대기 이미지 · 고스트를 놓는 형태의 근거 |
+| [ADR-0204](/Decisions/ADR-0204-렌더파이프라인전역캐시무효화진입점의폐지) | 직접 — §5.3 비트맵 캐시의 공개 표면이 조회 · 통계뿐이고 비우는 API 없이 상한 LRU · 같은 키 다른 원본 교체로만 항목이 바뀌는 근거 |
+| [ADR-0168](/Decisions/ADR-0168-배치판정입력의잉크경계와선폭반영) | 직접 — §2.3 `inkOutsetEmu`(테두리 잉크 돌출량), §4.4 "페이지 경계" 항의 판정 입력(잉크 경계), `updateSelectedImageStyle` · `commitImageCrop` 커밋의 페이지 안 평행 이동 근거 |
+
+## 11. 관련 코드 위치 [계약]
+
+| 코드 위치 | 역할 |
+|---|---|
+| `app/src/main/java/com/starpiece/docunote/domain/image/ImageEngine.kt` | 이미지 빌더 엔진 interface (§2.1) |
+| `app/src/main/java/com/starpiece/docunote/domain/image/ImageEngineImpl.kt` | `ImageEngine` 표준 구현 (§2.2) |
+| `app/src/main/java/com/starpiece/docunote/domain/image/ImagePlacement.kt` | 원본 크기 환산 · 삽입 사각형 배치 산식 (§12.2) |
+| `app/src/main/java/com/starpiece/docunote/domain/document/model/ImageElement.kt` | `PageElement` sealed 자식, immutable element 모델 (§2.3) |
+| `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageStyle.kt` | `ImageStyle` / `ImageCrop` — 테두리 + crop 스타일 모델 (§2.4) |
+| `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageMedia.kt` | 이미지 미디어 값 `ImageMedia` · 읽기 전용 원본 바이트 `MediaBytes` (§13) |
+| `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/ImageMediaSerializer.kt` | 이미지 미디어의 `document.json` 형상(참조 키 문자열) · 읽을 때 컨테이너 media 항목 바이트 부착 (§13) |
+| `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt` | 배치 모드(준비·고스트·확정·취소) + 스타일 편집 ViewModel + `ImageInsertMode` · `PendingImagePlacement` · `PlacementGhost` (§4.1~§4.4 · §12) |
+| `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt` | 선택/이동/크기/회전/crop/삭제/순서 조정 공통 조작 SSoT — Shape 와 공유 (§4.2·§4.3·§4.4) |
+| `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformMode.kt` | 공통 조작 상태 머신 enum (§4.2) |
+| `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ImageElementRebuilder.kt` | Image 전용 변형 geometry 재구성 |
+| `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ImageCropGeometry.kt` | crop geometry 산식 SSoT (§2.4) |
+| `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementControllerSet.kt` | Shape/Image 공용 hit test 합성 (`resolve`, §4.4) |
+| `app/src/main/java/com/starpiece/docunote/presentation/rendering/ImageRenderer.kt` | 이미지 sub-renderer interface (§5.1) |
+| `app/src/main/java/com/starpiece/docunote/presentation/image/rendering/ImageRendererImpl.kt` | `ImageRenderer` 표준 구현 — render/renderHandles/renderCropPreview (§5.2) |
+| `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt` | Bitmap LRU 캐시 (§5.3) |
+| `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImageLayer.kt` | 선택 이미지 핸들/프리뷰 Composable (§5.4) |
+| `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImagePlacementGhostLayer.kt` | 배치 고스트 레이어 — 반투명 오프스크린 안 `ImageRenderer.render` (§12.4) |
+| `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImagePlacementDimLayer.kt` | 페이지 바깥 dim 레이어 · dim 구멍 산출 (§12.4) |
+| `app/src/main/java/com/starpiece/docunote/presentation/compose/components/ModeHintBanner.kt` | 배치 모드 안내 배너 — 일시 모드 공용 배너(색상 팔레트 스포이드와 공유)에 배치 문구를 넘긴다 (§12.4) |
+| `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/CanvasTransformHelper.kt` | Element/Viewport transform 공유 유틸 (§5.5) |
+| `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/HandleRenderer.kt` | 편집 핸들 공유 렌더러 — 색만 보유하고 크기는 주입받는다 (§5.5) |
+| `app/src/main/java/com/starpiece/docunote/presentation/rendering/ElementChrome.kt` | 배율 역보정이 끝난 핸들 · crop chrome 값 타입 (§5.1) |
+| `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/ElementHandleMetrics.kt` | element 선택 chrome 의 화면 dp SSoT 와 배율 역보정 해상 함수 — 규격 정본은 [Editor Spec](/Specs/editor/docunote-editor-spec) §27 |
+| `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/LinePaintConfigurator.kt` | `LineStyle` → `Paint` 변환 SSoT (§5.5) |
+
+## 12. 삽입 배치 규칙 [계약]
+
+이미지 삽입은 **배치 모드**를 거친다 — 사용자가 이미지를 먼저 고르고, 놓을 위치를 나중에 누른다([ADR-0165](/Decisions/ADR-0165-이미지삽입의탭배치모드와누른페이지대상)). 배치 모드의 권위는 대기 이미지(`ImageViewModel.pendingPlacement` non-null)다.
+
+### 12.1 대상 페이지와 확정 [계약]
+
+- **대상 페이지 = 떼는 순간 고스트가 놓인 페이지**다. 고스트의 페이지는 포인터가 놓인 주축 band(페이지가 이어지는 축의 위치로 고른 페이지 — 주축 · 교차축은 [Overview](/Overview) §5.6)로 정하므로 끌면서 다른 페이지로 옮길 수 있고, 작은 페이지 옆 교차축 회색으로 끌어도 그 줄의 페이지다. 끌다가 문서 주축 범위 밖으로 나가면 가까운 끝 페이지(주축 시작 앞 → 첫 페이지, 끝 뒤 → 마지막 페이지 — 상하 배열이면 첫 페이지 위 · 마지막 페이지 아래)로 이어지고 벗어난 축만 페이지 변에 붙는다([ADR-0172](/Decisions/ADR-0172-문서위아래밖포인터의연속좌표와선택핸들도달성) — element 조작과 같은 규칙). 대상은 `AddOverlay.Target.Page` 로 넘어간다([Editor Spec](/Specs/editor/docunote-editor-spec) §5.2).
+- **페이지 밖 누르기는 무시**한다 — 문서 밖이나 페이지 옆 교차축 회색에서 누른 gesture 는 고스트를 만들지 않으며, 안으로 끌어 들어와도 그 gesture 는 배치하지 않는다(떼고 다시 누른다). 배치 모드는 유지된다.
+- **확정은 떼는 순간의 현재 문서로 다시 구한다** — 대상 페이지가 그사이 사라졌으면 확정하지 않고 모드를 유지한다. 확정은 `AddOverlay` 한 번(Undo 1 단위)이고, 삽입 직후 새 이미지를 선택한다.
+- 포인터 종류(손가락 · 스타일러스 · 지우개 입력 · 마우스)와 손글씨 도구 선택 여부에 관계없이 누른 곳에 배치한다. 배치 모드 중에도 두 손가락으로 pan · zoom 할 수 있다 — 손가락 · 마우스로 끄는 중 두 번째 손가락이 닿으면 고스트만 거두고 viewport 변형으로 넘어간다(배치 모드 유지 — [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §9). 마우스로 끄는 중에는 손가락 하나는 끌기를 끊지 않고 손가락 둘이면 viewport 로 넘어간다. 스타일러스 · 지우개 입력으로 끄는 동안 닿은 손가락은 하나든 둘이든 세지 않는다 — 끌기가 이어져 스타일러스를 뗀 곳에 배치된다([ADR-0207](/Decisions/ADR-0207-다중포인터판정의Touch포인터수기준) — ADR-0165 5항의 이 부분을 부분 대체).
+- **끄는 중 시스템 터치 취소**(HOME · 최근 앱 · 시스템 제스처 · 손바닥 거부 등)는 확정이 아니다 — 고스트만 거두고 배치 모드는 유지되며, 다시 누르면 배치한다([ADR-0174](/Decisions/ADR-0174-시스템터치취소의진행조작비확정과소비표지단일판별) · [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §4.3). 떼어야 확정이다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:commitPlacement` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:resolvePlacementStart` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:resolvePlacementMove`
+
+### 12.2 삽입 사각형 산식 [계약]
+
+삽입 사각형은 `ImagePlacement.place` 하나로 만든다 — 고스트와 확정이 같은 함수 · 같은 입력을 쓰므로 미리보기와 삽입 결과가 어긋나지 않는다.
+
+1. **원본 크기** — `naturalSize`: 이미지 픽셀 크기를 화면 DPI 로 `CoordinateSystem.pixelToEMU`(Float 곱 뒤 버림) 환산한 원점 사각형, 축마다 최소 1 EMU. 이미지를 고른 시점에 한 번 구해 대기 이미지에 보관한다.
+2. **본문 맞춤** — 원본 크기가 맞춤 기준보다 크면 비율을 유지해 줄이고(교차곱으로 제한 축을 골라 그 축을 경계에 정확히 맞추고, 다른 축은 같은 비율로 버림 · 최소 1), 작으면 그대로 둔다(확대하지 않는다 — [ADR-0166](/Decisions/ADR-0166-이미지기본크기의본문영역맞춤축소)). 맞춤 기준은 **대상 페이지 본문 영역 중 페이지 안 부분**이다 — 여백은 합만 페이지보다 작으면 되고 한 변이 음수일 수 있어(그런 여백을 담은 파일) 본문 영역이 페이지 밖으로 나갈 수 있다. 본문 영역이 페이지와 겹치지 않으면 페이지 전체를 기준으로 삼는다.
+3. **중심 배치** — 사각형의 중심을 누른(끈) 점에 둔다(정수 나눗셈). 중심점은 페이지 밖(음수 포함)이어도 받는다.
+4. **페이지 안으로** — 사각형이 페이지를 벗어나면 `ElementPagePlacement.translationInto`([LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §19.1)만큼 평행 이동한다. 벗어난 축만 움직이고 다른 축은 중심점을 따른다. 맞춤 뒤 사각형은 맞춤 기준(페이지 안)보다 크지 않으므로 **삽입 사각형은 항상 페이지 안에 온전히 들어간다**(여백 위도 허용 — 경계는 페이지 사각형이다). 새 이미지는 테두리 · 회전 · crop 이 없어 사각형이 곧 잉크 경계다. 이 규칙은 도형·이미지의 잉크 경계가 페이지 안이라는 불변식([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §5.2 `I-P6`)의 집행 경로 하나다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/image/ImagePlacement.kt:ImagePlacement`
+
+### 12.3 취소와 바이트 [계약]
+
+- 배치 취소 입력은 안내 배너의 취소 · Back · Esc(하드웨어 키보드) · 도형 도구 선택 · 펜 설정 변경 · 손가락-펜 전환이다. 모두 `ImageViewModel.cancelPlacement` 한 진입점으로 가며 문서를 바꾸지 않는다. 툴바 탭 전환과 끄는 중 시스템 터치 취소(§12.1 — 고스트만 거둠)는 배치를 취소하지 않는다. Back 은 배치만 취소하고 편집 화면을 떠나지 않는다.
+- 취소 · 다른 이미지로의 교체 · 편집 화면 이탈(ViewModel 폐기)은 대기 이미지와 고스트를 놓는다 — 문서에 한 번도 들어가지 않은 이미지의 바이트를 쥔 참조는 이 둘뿐이라, 놓는 즉시 도달 불가능해지고 다음 GC 에서 해제된다([ADR-0165](/Decisions/ADR-0165-이미지삽입의탭배치모드와누른페이지대상) 4항의 "즉시 회수" 실현 형태 — [ADR-0203](/Decisions/ADR-0203-이미지원본바이트의문서값운반과도달성회수)). 확정된 이미지의 바이트는 문서 값이 쥔다(§13).
+- 배치 모드에 들어가면 element 선택을 해제하고 텍스트 선택을 접으며, 도형 그리기 모드였으면 텍스트 입력 모드로 되돌린다. 배치 모드가 끝날 때는 아무것도 하지 않는다(확정 직후 선택 보존). 프로세스가 종료되면 배치 모드는 저절로 끝난다(대기 이미지가 ViewModel 상태).
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:cancelPlacement`
+
+### 12.4 배치 모드 시각 요소 [계약]
+
+- **안내 배너** — 편집 캔버스 상단 중앙, 내용 크기. 문구 "이미지를 넣을 위치를 누르세요" + 취소 버튼. 배치 모드인 동안만 뜬다. 일시 모드 공용 배너(색상 팔레트 스포이드와 같은 컴포저블)에 배치 문구 · 취소 라벨을 넘겨 그린다.
+- **고스트** — 누르고 있는 동안 고스트 페이지 위에, committed 이미지와 같은 이미지 렌더러로 그리되 고스트 사각형 범위의 반투명(0.5) 오프스크린 안에서 그린다. 고스트 element 는 갱신마다 새 id 라 id 를 key 로 쓰지 않는다.
+- **페이지 바깥 dim** — scrim 0.2. 이미지를 놓을 수 없는 곳(교차축이 작은 페이지 옆 회색 · 문서 교차축 바깥 · 문서 주축 범위 밖)을 어둡게 하고, 가시 페이지 사각형 **전체**(여백 포함 — 여백에도 놓을 수 있다)를 뚫는다. 바깥 사각형은 문서 누적 치수 + viewport 여유에서 직접 잡는다(콘텐츠 노드 치수 예산과 무관 — 긴 문서의 주축 끝까지 덮는다).
+- 레이어 배치(z 순서 · 마운트 조건 · 결선)의 정본은 [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §14 다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/components/ModeHintBanner.kt:ModeHintBanner` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImagePlacementGhostLayer.kt:drawPlacementGhost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImagePlacementDimLayer.kt:placementDimHoles`
+
+---
+
+## 13. 미디어 값과 바이트 수명 [계약]
+
+이미지 원본 바이트는 문서 값을 타고 다닌다 — 이미지 element 가 자기 미디어를 가지며, 바이트의 수명은 그 element 를 쥔 문서 값의 도달성과 같다([ADR-0203](/Decisions/ADR-0203-이미지원본바이트의문서값운반과도달성회수)).
+
+### 13.1 미디어 값 [계약]
+
+- `ImageMedia(referenceKey, bytes)` — 참조 키(`.dnote` media 항목 이름)와 원본 인코딩 바이트(PNG / JPEG / WebP). `ImageElement.media` 가 이 값을 가지며 기본값이 없다 — 생성 지점이 바이트 운반을 빠뜨리면 컴파일되지 않는다.
+- `MediaBytes` — 읽기 전용 원본 바이트. 생성 때 받은 배열을 복사하지 않고 넘겨받으며(소유권 이전 — 넘긴 쪽은 그 배열을 다시 쓰지 않는다) 배열을 밖으로 내보내지 않는다. 읽기는 `openStream` · `writeTo`, 크기는 `size`, 내용 비교는 `contentEquals` 다.
+- 두 타입 모두 `equals` 를 재정의하지 않는다(정체성). 같은 컨테이너에서 읽은 같은 참조 키의 element 들은 미디어 인스턴스 하나를 공유한다.
+- 미디어를 만드는 곳은 둘이다: 배치 준비(SAF 로 읽은 바이트 + 새로 발급한 참조 키 — §4.4)와 컨테이너 읽기(§13.3).
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageMedia.kt:ImageMedia` · `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageMedia.kt:MediaBytes` · `app/src/main/java/com/starpiece/docunote/domain/document/model/ImageElement.kt:ImageElement`
+
+### 13.2 바이트 수명 = 도달성 [계약]
+
+앱 수명 동안 이미지 바이트를 붙드는 보유자는 없다. 바이트는 아래 가운데 하나라도 그 미디어를 쥔 동안 살아 있고, 아무도 쥐지 않으면 다음 GC 에서 해제된다.
+
+| 보유자 | 범위 |
+|---|---|
+| 현재 문서 | 편집 세션의 문서 값 |
+| Undo/redo 이력 | 편집 엔진의 스냅샷(현재 문서에서 지운 이미지도 Undo 로 되살릴 수 있는 동안) · 되돌림 요청 |
+| 진행 중인 저장 | 자동 저장 · 화면 이탈 뒤 앱 수명 스코프의 저장 · 복구 스냅샷 기록이 쥔 문서 값 |
+| 저장 뒤 썸네일 · Library 단발 연산 | 저장 · Import 뒤 비동기 썸네일 생성, 이름 변경 · PDF 내보내기 · Import 선검증이 쥔 문서 값 |
+| 배치 모드 | 대기 이미지 · 고스트 (§12.3) |
+
+- 비트맵 캐시는 원본 바이트를 약한 참조로만 기억한다(§5.3) — 보유자가 아니다.
+- 그래서 저장 · 렌더는 자기가 쥔 문서 값에서 바이트를 읽고, "저장 시점에 바이트가 없다" 는 상태가 없다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:cancelPlacement`
+
+### 13.3 wire 형상과 직렬화 결선 [계약]
+
+- `ImageElement.media` 는 직렬 이름 `referenceKey` 의 contextual 값이다. 쓰기는 참조 키 문자열만 쓰므로 `document.json` 의 이미지 element 는 참조 키 문자열을 직접 가진 형상과 같다([.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §6.6.4).
+- 읽기는 그 컨테이너의 media 항목에서 참조 키의 바이트를 찾아 미디어를 만든다 — 항목이 없으면 컨테이너 손상(`CorruptedContainerException`)으로 거부한다. 읽기 결선은 그 컨테이너의 항목 맵을 쥐므로 읽기 호출의 지역 값이다.
+- 결선(기본 Json 설정 + 미디어 contextual)은 직렬화기의 합성 지점 하나(`documentWriteJson` · `documentReadJson`)가 만든다. 그 결선이 없는 Json 은 이미지 element 를 encode · decode 하지 못한다.
+- 쓰기의 바이트 수집 · media 항목 형식은 [Storage Spec](/Specs/storage/docunote-storage-spec) §8 이 소유한다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/ImageMediaSerializer.kt:ImageMediaSerializer` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:documentWriteJson` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:documentReadJson`
+
+---
+
+**문서 종료**

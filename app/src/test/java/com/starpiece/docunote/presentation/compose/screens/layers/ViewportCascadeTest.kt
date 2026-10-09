@@ -3,6 +3,7 @@ package com.starpiece.docunote.presentation.compose.screens.layers
 import androidx.compose.ui.unit.IntSize
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.presentation.gesture.GestureAction
@@ -32,7 +33,7 @@ import org.junit.Test
 class ViewportCascadeTest {
 
     // constrainTransform(viewportSize = Zero) 은 입력 그대로 반환 → cascade 산식만 isolate.
-    private val realCalculator: ViewportCalculator = ViewportManagerImpl()
+    private val realCalculator: ViewportCalculator = ViewportManagerImpl(PageFlowAxis.VERTICAL)
     private val document: Document = Document.createEmpty()
 
     private fun action(
@@ -231,5 +232,47 @@ class ViewportCascadeTest {
         assertEquals(base.scale, result.scale, 1e-4f)
         assertEquals(base.offsetX, result.offsetX, 1e-4f)
         assertEquals(base.offsetY, result.offsetY, 1e-4f)
+    }
+
+    /**
+     * edge scroll 부호 문서화(회귀 대조, RED 없음) — `TextSelectionEdgeScroll.edgePanDelta` 가
+     * 낳는 `panDelta.y` 음수(아래쪽 가장자리 체류)가 이 기존 cascade 를 거치면 `offsetY` 증가로
+     * 뒤집힘을 고정한다. `panY=−10`, scale=1 → `offsetY = -panY/scale = +10`(손계산).
+     */
+    @Test
+    fun `edge scroll pan sign — negative panY increases offsetY at scale 1`() {
+        val base = TransformState.IDENTITY
+
+        val result = viewportCascade(
+            base = base,
+            action = action(factor = 1f, panX = 0f, panY = -10f),
+            documentProvider = { document },
+            viewportSize = IntSize.Zero,
+            viewportCalculator = realCalculator,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertEquals(10f, result.offsetY, 1e-4f)
+    }
+
+    /**
+     * 같은 부호 문서화 — scale=2 시 content px 이동은 screen px 의 절반(`+5`)이다(손계산,
+     * `-panY/scale`).
+     */
+    @Test
+    fun `edge scroll pan sign — negative panY increases offsetY by half at scale 2`() {
+        val base = TransformState(scale = 2f)
+
+        val result = viewportCascade(
+            base = base,
+            action = action(factor = 1f, panX = 0f, panY = -10f),
+            documentProvider = { document },
+            viewportSize = IntSize.Zero,
+            viewportCalculator = realCalculator,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertEquals(2f, result.scale, 1e-4f)
+        assertEquals(5f, result.offsetY, 1e-4f)
     }
 }

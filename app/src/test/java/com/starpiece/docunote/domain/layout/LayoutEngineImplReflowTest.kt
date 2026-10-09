@@ -10,7 +10,7 @@ import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import org.junit.Test
 
 /**
- * LayoutEngineImpl 책임 D (Reflow — spec v0.3 §6) 단위 테스트.
+ * LayoutEngineImpl 책임 D (Reflow — spec §6) 단위 테스트.
  *
  * # 검증 매트릭스
  *

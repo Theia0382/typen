@@ -27,6 +27,7 @@ import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
@@ -92,7 +93,9 @@ import org.robolectric.annotation.Config
  * 의 content origin 위치에 놓이고 `.size(cumulativeW, cumulativeH)` 로 content 영역 크기를
  * 가진다. 즉 그 노드의 root top-left = 첫 페이지 (content (0,0)) 의 화면 위치, bottom-right =
  * (content (cumW, cumH)) 의 화면 위치다. `localToRoot` 가 graphicsLayer transform 까지 합성하므로
- * 이 측정은 실제 화면에 칠해지는 첫 페이지 사각형과 동일하다.
+ * 이 측정은 실제 화면에 칠해지는 첫 페이지 사각형과 동일하다. content origin 은 콘텐츠 열 좌상단
+ * (문서 최대 폭 page 의 좌단 X · 첫 페이지 top Y)이라, 첫 페이지가 최대 폭보다 좁은 문서에서는 첫
+ * 페이지 좌단이 원점 X 만큼 오른쪽으로 갈린다 — 본 파일은 아래 환경의 단일 A4 문서라 둘이 일치한다.
  *
  * # 환경
  *
@@ -100,7 +103,7 @@ import org.robolectric.annotation.Config
  * viewportW). 첫 컴포지션 + onSizeChanged 측정을 [createComposeRule] 로 구동.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class EditorCanvasRealHostingPlacementTest : BaseTest() {
 
     @get:Rule
@@ -117,7 +120,7 @@ class EditorCanvasRealHostingPlacementTest : BaseTest() {
     @Test
     fun real_editor_canvas_page_centered_by_real_node_position() {
         val document = buildSinglePagePortraitA4Document()
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
 
@@ -208,8 +211,8 @@ class EditorCanvasRealHostingPlacementTest : BaseTest() {
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
-                    viewportCalculator = viewportManager,
-                    inputCoordinateResolver = viewportManager,
+                    viewportCalculatorFor = { viewportManager },
+                    inputCoordinateResolverFor = { viewportManager },
                     positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = null,
@@ -258,7 +261,7 @@ class EditorCanvasRealHostingPlacementTest : BaseTest() {
     @Test
     fun PROBE_measure_real_content_anchor_bounds() {
         val document = buildSinglePagePortraitA4Document()
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
         val viewportWidth = 2000
@@ -279,8 +282,8 @@ class EditorCanvasRealHostingPlacementTest : BaseTest() {
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
-                    viewportCalculator = viewportManager,
-                    inputCoordinateResolver = viewportManager,
+                    viewportCalculatorFor = { viewportManager },
+                    inputCoordinateResolverFor = { viewportManager },
                     positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = null,

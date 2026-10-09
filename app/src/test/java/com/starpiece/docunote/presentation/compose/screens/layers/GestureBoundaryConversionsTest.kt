@@ -1,6 +1,8 @@
 package com.starpiece.docunote.presentation.compose.screens.layers
 
+import android.view.MotionEvent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerType
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
@@ -18,6 +20,7 @@ import org.junit.Test
  * 테스트 범위:
  * - `Offset → PointPx` 좌표 보존
  * - `PointerType → PointerKind` 5-arm 1:1 매핑
+ * - 첫 down 입력 포인터 종류 해상 — 측면 버튼(`BUTTON_STYLUS_PRIMARY`)을 누른 스타일러스만 지우개 입력
  * - `PageLocalHit → GrabBase` 동등 분해
  */
 class GestureBoundaryConversionsTest : BaseTest() {
@@ -61,6 +64,43 @@ class GestureBoundaryConversionsTest : BaseTest() {
     @Test
     fun `toPointerKind maps Unknown to Unknown`() {
         assertThat(PointerType.Unknown.toPointerKind()).isEqualTo(PointerKind.Unknown)
+    }
+
+    // ── 첫 down 입력 포인터 종류 해상 ───────────────────────────────────────
+
+    @Test
+    fun `resolveInputPointerKind - 버튼 없는 스타일러스는 스타일러스`() {
+        assertThat(resolveInputPointerKind(PointerType.Stylus, PointerButtons(0))).isEqualTo(PointerKind.Stylus)
+    }
+
+    @Test
+    fun `resolveInputPointerKind - 측면 버튼을 누른 스타일러스는 지우개 입력`() {
+        assertThat(resolveInputPointerKind(PointerType.Stylus, PointerButtons(MotionEvent.BUTTON_STYLUS_PRIMARY)))
+            .isEqualTo(PointerKind.Eraser)
+    }
+
+    @Test
+    fun `resolveInputPointerKind - 둘째 버튼을 누른 스타일러스는 스타일러스`() {
+        assertThat(resolveInputPointerKind(PointerType.Stylus, PointerButtons(MotionEvent.BUTTON_STYLUS_SECONDARY)))
+            .isEqualTo(PointerKind.Stylus)
+    }
+
+    @Test
+    fun `resolveInputPointerKind - 마우스 좌클릭은 마우스`() {
+        assertThat(resolveInputPointerKind(PointerType.Mouse, PointerButtons(MotionEvent.BUTTON_PRIMARY)))
+            .isEqualTo(PointerKind.Mouse)
+    }
+
+    @Test
+    fun `resolveInputPointerKind - 손가락은 버튼 상태와 무관하게 손가락`() {
+        assertThat(resolveInputPointerKind(PointerType.Touch, PointerButtons(MotionEvent.BUTTON_STYLUS_PRIMARY)))
+            .isEqualTo(PointerKind.Touch)
+        assertThat(resolveInputPointerKind(PointerType.Touch, PointerButtons(0))).isEqualTo(PointerKind.Touch)
+    }
+
+    @Test
+    fun `resolveInputPointerKind - 지우개 끝은 지우개 입력`() {
+        assertThat(resolveInputPointerKind(PointerType.Eraser, PointerButtons(0))).isEqualTo(PointerKind.Eraser)
     }
 
     // ── PageLocalHit → GrabBase ─────────────────────────────────────────────

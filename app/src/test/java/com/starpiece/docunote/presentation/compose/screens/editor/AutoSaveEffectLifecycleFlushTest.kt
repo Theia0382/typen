@@ -15,7 +15,9 @@ import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
+import com.starpiece.docunote.domain.library.repository.NoOpRecoverySnapshotStore
 import com.starpiece.docunote.domain.library.repository.NoOpSaveFailureStore
+import com.starpiece.docunote.domain.library.repository.SaveDocumentOutcome
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
@@ -58,7 +60,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * 부르는가** 만 본다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class AutoSaveEffectLifecycleFlushTest : BaseTest() {
 
     @get:Rule
@@ -79,7 +81,10 @@ class AutoSaveEffectLifecycleFlushTest : BaseTest() {
         currentDocument = { Document.createEmpty() },
         libraryRepository = repository,
         saveFailureStore = NoOpSaveFailureStore,
+        recoverySnapshotStore = NoOpRecoverySnapshotStore,
         logger = NoOpLogger,
+        // ON_PAUSE 경로의 즉시 실행(Unconfined)을 잠금 구간까지 이어 간다 — waitForIdle 직후 시도 횟수를 잰다.
+        lockDispatcher = Dispatchers.Unconfined,
     )
 
     private val editorViewModel: EditorViewModel = mockk(relaxed = true) {
@@ -177,7 +182,7 @@ private class FlushCountingLibraryRepository : LibraryRepository {
     val saveAttempts = AtomicInteger(0)
     val savedItemIds: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
 
-    override suspend fun saveDocument(itemId: String, document: Document) {
+    override suspend fun saveDocument(itemId: String, document: Document): SaveDocumentOutcome {
         saveAttempts.incrementAndGet()
         if (!savedItemIds.contains(itemId)) savedItemIds += itemId
         throw java.io.IOException("고정 실패 — flush 시도 계수용 대역")

@@ -6,7 +6,7 @@ package com.starpiece.docunote.domain.exception
  * 문서 관리와 관련된 모든 예외의 최상위 클래스입니다.
  * sealed class를 사용하여 타입 안전성을 보장합니다.
  *
- * 현재 예외 타입:
+ * 이 파일이 정의하는 예외 타입 6종:
  * - FileNotFoundException: 파일을 찾을 수 없음
  * - IOException: 파일 I/O 오류
  * - InsufficientStorageException: 저장 공간 부족
@@ -14,9 +14,11 @@ package com.starpiece.docunote.domain.exception
  * - SerializationException: 직렬화 오류
  * - DeserializationException: 역직렬화 오류
  *
- * 향후 추가 예정:
- * - VersionConflictException: 버전 충돌
- * - PermissionDeniedException: 권한 거부
+ * 이 클래스는 `sealed` 이지만 같은 패키지의 다른 파일에서도 직접 상속할 수 있다 — 같은
+ * `domain.exception` 패키지의 `DnoteException.kt` 가 `.dnote` 컨테이너 형식 위반을 다루는
+ * `InvalidDnoteFormatException` / `CorruptedContainerException` /
+ * `UnsupportedFormatVersionException` 3종을 이 클래스의 하위 타입으로 더 정의한다 — 전체
+ * 하위 타입은 9종이다.
  *
  * @param message 예외 메시지
  * @param cause 원인 예외 (nullable)
@@ -67,17 +69,21 @@ class IOException(
 /**
  * 저장 공간 부족
  *
- * 파일을 저장할 디스크 공간이 부족할 때 발생합니다.
+ * 파일을 쓰는 도중 디스크 공간이 모자라 쓰기 · 동기화가 실패했을 때 발생합니다.
+ * 여유 공간을 미리 조회해 내는 예외가 아니라, 실제 쓰기 실패를 공간 부족으로 판별한
+ * 결과입니다(ADR-0190) — 그래서 공간이 충분한 쓰기는 이 예외로 실패하지 않습니다.
  *
  * 처리 방법:
- * - UI에 "저장 공간이 부족합니다" 경고 표시
- * - 필요한 공간과 사용 가능한 공간 정보 제공
- * - 저장 위치 변경 옵션 제공
+ * - UI에 "저장 공간이 부족합니다" 메시지 표시
  * - 불필요한 파일 삭제 유도
  *
- * @param message 예외 메시지 (필요/사용 가능 공간 정보 포함 권장)
+ * @param message 예외 메시지 (개발자 진단용)
+ * @param cause 공간 부족으로 판별된 원래 입출력 예외
  */
-class InsufficientStorageException(message: String) : DocumentException(message)
+class InsufficientStorageException(
+    message: String,
+    cause: Throwable? = null
+) : DocumentException(message, cause)
 
 /**
  * 잘못된 문서 형식

@@ -64,12 +64,7 @@ import java.io.File
  * 텍스트 mutation 자동화는 production 의 `findEditorDocumentManager` / `findNavController`
  * helper 부재로 본 Stage 에서 직접 수행하기 어렵다 (Planning §3.2.4 위험). 대신 본 클래스는
  * `LibraryRepository.rename()` 로 modifiedAt mutation 을 흉내내고, recreate 전후 Repository
- * 상태가 일관된지 검증한다 (정량적 onDispose flush 검증은 Manual S-LIB-AUTOSAVE-2 로 분담).
- *
- * # 빌드 차단 사항
- *
- * 8 개 사전 무관 androidTest 파일 (`*.kt.disabled` 확장자) 격리 완료 후
- * `assembleDebugAndroidTest` 빌드 가능. 본 파일은 사전 격리 완료 후 추가됨.
+ * 상태가 일관된지 검증한다 (정량적 onDispose flush 검증은 실 디바이스 수동 확인이 필요하다).
  *
  * @see com.starpiece.docunote.testing.MainActivityTestHelper
  * @see ActionViewLifecycleTest
@@ -189,7 +184,8 @@ class LibraryLifecycleTest {
      * 본 케이스는 LibraryRepository 자체의 상태 영속성 (rename → 인덱스 atomic write) 을
      * 통한 동등 회귀 가드로 대체한다.
      *
-     * 정량적 AutoSaveEffect(AutoSaveController) onDispose 검증은 Manual S-LIB-AUTOSAVE-2 (실 디바이스 + Editor 입력) 로 분담.
+     * 정량적 AutoSaveEffect(AutoSaveController) onDispose 검증(빠른 뒤로가기 + ANR 없음)은
+     * 실 디바이스 + Editor 입력으로 별도 확인이 필요하다.
      *
      * 검증 포인트:
      * - (a) 초기 modifiedAt 캡처
@@ -271,7 +267,7 @@ class LibraryLifecycleTest {
      * LIB-INT-LIFECYCLE-1-C: 문서 A/B 생성 → A rename → B rename → A 재 rename →
      * recreate → 모두 최종 상태 보존.
      *
-     * Repository Mutex 직렬화 (Library Module HLD §10.2) 와 recreate 후 영속성 둘 다 검증.
+     * Repository Mutex 직렬화와 recreate 후 영속성 둘 다 검증.
      *
      * 검증 포인트:
      * - (a) 문서 A, B 둘 다 생성 + 초기 displayName 확인
@@ -357,7 +353,7 @@ class LibraryLifecycleTest {
      * LIB-INT-LIFECYCLE-1-D: 문서 3개 (A, B, C) 생성 → MainActivity launch → recreate →
      * 모든 itemId 보존 + 정렬 순서 일관성 검증.
      *
-     * Library 의 정렬 정책 (modifiedAt DESC, Library Module HLD §6.4) 가 recreate 후에도
+     * Library 의 정렬 정책 (modifiedAt DESC) 가 recreate 후에도
      * 일관되게 유지되는지 검증.
      */
     @Test

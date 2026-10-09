@@ -5,6 +5,7 @@ import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.common.input.PointerKind
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.editor.SelectionEdge
 import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.PointEMU
@@ -50,6 +51,21 @@ class GestureCatalogTest : BaseTest() {
         assertThat(HitTarget.Text).isSameInstanceAs(HitTarget.Text)
     }
 
+    @Test
+    fun `HitTarget SelectionHandle is structurally equal by edge`() {
+        assertThat(HitTarget.SelectionHandle(SelectionEdge.Start))
+            .isEqualTo(HitTarget.SelectionHandle(SelectionEdge.Start))
+        assertThat(HitTarget.SelectionHandle(SelectionEdge.Start))
+            .isNotEqualTo(HitTarget.SelectionHandle(SelectionEdge.End))
+    }
+
+    @Test
+    fun `HitTarget TextWithElementSelected is a distinct singleton`() {
+        assertThat(HitTarget.TextWithElementSelected).isNotSameInstanceAs(HitTarget.Text)
+        assertThat(HitTarget.TextWithElementSelected).isNotSameInstanceAs(HitTarget.Empty)
+        assertThat(HitTarget.TextWithElementSelected).isSameInstanceAs(HitTarget.TextWithElementSelected)
+    }
+
     // ── GrabBase 동등성 ─────────────────────────────────────────────────────
 
     @Test
@@ -91,6 +107,15 @@ class GestureCatalogTest : BaseTest() {
 
         assertThat(actions).containsExactly(GestureAction.ElementCancel)
         assertThat(actions).doesNotContain(GestureAction.ElementRelease)
+    }
+
+    @Test
+    fun `conflict resolver maps SelectionDragging to SelectionDragEnd`() {
+        val actions = GestureConflictResolver.resolveConflict(
+            GestureState.SelectionDragging(SelectionEdge.End, PointPx(3f, 3f))
+        )
+
+        assertThat(actions).containsExactly(GestureAction.SelectionDragEnd)
     }
 
     @Test
@@ -151,6 +176,11 @@ class GestureCatalogTest : BaseTest() {
     @Test
     fun `element release and cancel are distinct singletons`() {
         assertThat(GestureAction.ElementRelease).isNotSameInstanceAs(GestureAction.ElementCancel)
+    }
+
+    @Test
+    fun `Deselect and ElementDeselect are distinct singletons`() {
+        assertThat(GestureAction.Deselect).isNotSameInstanceAs(GestureAction.ElementDeselect)
     }
 
     // ── GestureEvent / GestureContext 골격 ───────────────────────────────────

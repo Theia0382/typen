@@ -24,7 +24,7 @@ import java.util.zip.ZipOutputStream
  *
  * # 검증 정책 (Loose, Major 일치 — D10)
  *
- * .dnote spec v2.3 §8.2~§8.3 의 호환성 정책을 봉인합니다 (
+ * .dnote 형식 Spec §8.2~§8.3 의 호환성 정책을 봉인합니다 (
  * 에서 reader CURRENT 2.1 → 2.3 minor bump — Loose Major 정책 동일):
  *
  * - reader v2.3 + file v1.x (major = 1) → [UnsupportedFormatVersionException]
@@ -260,11 +260,11 @@ class SchemaVersionLooseTest {
  // ============================================================
 
  @Test
- fun `DnoteFormatVersion_CURRENT 가 v2_6 임을 확인 (회귀 가드)`() {
+ fun `DnoteFormatVersion_CURRENT 가 v2_7 임을 확인 (회귀 가드)`() {
  // 본 테스트의 매트릭스는 reader = v2.x 가정 위에서 설계됨 (Loose Major 정책 — minor
  // 변동은 본 매트릭스 영향 없음). 매트릭스 자체는 minor 무관 (v2.x reader 가 v1.x /
  // v3.x 거부 + v2.x loose 흡수) 이므로 minor bump 마다 매트릭스 재설계 불필요.
  // 단, 회귀 가드 값은 CURRENT 와 정합 유지.
- assertThat(DnoteFormatVersion.CURRENT).isEqualTo(DnoteFormatVersion(2, 6))
+ assertThat(DnoteFormatVersion.CURRENT).isEqualTo(DnoteFormatVersion(2, 7))
  }
 }

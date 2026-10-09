@@ -15,6 +15,7 @@ import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.docunote.domain.layout.fixtures.MockMultiLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
+import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import org.junit.Test
 
 /**
@@ -105,7 +106,8 @@ class SplitPageChildFlowRangeGuardTest {
         val resolvedPageId = layoutEngine.resolveCaretPosition(
             document = overflowed,
             paragraphId = p1.id,
-            charOffset = 2
+            charOffset = 2,
+            affinity = CursorAffinity.Downstream
         )?.pageId
         assertWithMessage("전제 — P1 끝(charOffset=2) 은 straddle 로 자식 페이지에 표시돼야 한다")
             .that(resolvedPageId).isNotEqualTo(parent.id)

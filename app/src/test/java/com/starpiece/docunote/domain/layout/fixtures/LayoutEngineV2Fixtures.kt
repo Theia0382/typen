@@ -20,6 +20,8 @@ import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.layout.ILineBreaker
 import com.starpiece.docunote.domain.layout.ITextMeasurement
+import com.starpiece.docunote.domain.layout.LayoutEngineImpl
+import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.model.LineInfo
 import com.starpiece.docunote.domain.layout.model.LineSegment
 import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
@@ -171,7 +173,7 @@ internal object LayoutEngineV2Fixtures {
      * `LayoutEngineImplEphemeralIdStabilityTest`(leg a·b·c·f-3) /
      * `PromotedPageRenderReachabilityTest` / `LayoutEngineImplPromoteSlotPreservationTest`
      * (leg A·B) / `EditorEngineAddOverlayImagePromotionSlotTest` /
-     * `PromotedDocumentReadingOrderParityTest` / `PromotedPageTopContentPxGuardTest` 가 모두 이
+     * `PromotedDocumentReadingOrderParityTest` / `PromotedPageOriginGuardTest` 가 모두 이
      * 함수를 경유한다 (복제 재생성 방지). 같은 파일의 leg d(15 paragraph)는 [overflowDocument15]
      * 소관, leg e(6 paragraph + 명시 빈 range 자식)는 별도 구성이라 본 함수 소관이 아니다.
      *
@@ -272,6 +274,29 @@ internal object LayoutEngineV2Fixtures {
     }
 
     /**
+     * 단일 paragraph(50 자, 5 line × [MockMultiLineBreaker] 로 구동 시)가 페이지 높이
+     * (100,000 EMU, 2 line/page)를 초과해 char-level [FlowRange] 로 분할되는 문서 — parent
+     * fit 경계(char 20)가 문단 중간에서 끝나는 조합. `EditorEngineImplRealLayoutEngineDeletePageIntegrationTest`
+     * 의 T18 케이스① fixture 와 동형이며, `EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest`
+     * 도 같은 구성을 공유한다.
+     *
+     * @param text 50 자 단일 paragraph 텍스트 — 5 line × 10 char 격자 전제를 [require] 로
+     *        구조적으로 고정한다. 기본값(`"0123456789".repeat(5)`)은 두 자식([20,40)·[40,50))
+     *        삭제 잔여가 우연히 같은 30 자 문자열이 되므로, 그 둘을 텍스트로 구분해야 하는
+     *        호출자는 블록별로 구분되는 값을 직접 넘긴다.
+     * @return 미분산 상태의 [Document] (단일 [PermanentPage])와 그 유일한 [Paragraph]. 자식
+     *         chain 형성은 호출자가 `LayoutEngineImpl.layoutDocument` 등으로 구동해야
+     *         관측된다.
+     */
+    fun midParagraphBoundaryDocument(text: String = "0123456789".repeat(5)): Pair<Document, Paragraph> {
+        require(text.length == 50) { "midParagraphBoundaryDocument: text must be 50 chars (5 line x 10 char grid), was ${text.length}" }
+        val settings = smallPageSettings(heightEmu = 100_000L)
+        val paragraph = paragraph(text = text)
+        val page = permanentPage(pageSettings = settings, paragraphs = listOf(paragraph))
+        return document(pages = listOf(page)) to paragraph
+    }
+
+    /**
      * [document] 안 [pageId] 의 [PermanentPage] 를 [overlays] 로 재구성한 사본 반환 — 그 외
      * 무변경.
      *
@@ -309,7 +334,192 @@ internal object LayoutEngineV2Fixtures {
             metadata = document.metadata
         )
     }
+
+    /**
+     * 이음매 경계 EMPTY entry 교차 격자 3-페이지 chain — parent + middleChild + lastChild.
+     *
+     * 엔진 A(생산 격자)로 [LayoutEngineImpl.layoutDocument] 를 구동해 `p0`(3-line 균등) ·
+     * `p1`(3-line 균등) · `p2`(`[4,3,2]`, 이음매 char 7) 3-paragraph 문서를 오버플로시켜
+     * parent + middleChild + lastChild 를 만들고, 조회용 [CrossGridEmptyEntryChain.engineB] 는
+     * `p2` 를 단일 9자 line 으로 등록한 별도 breaker 로 구성한다 — middleChild 의 char 구간
+     * `[0,7)` 이 B 의 유일한 line(`[0,9)`) 을 하나도 완결시키지 못해 middleChild 의 `p2` entry 가
+     * B 관점에서 EMPTY(`visibleLines.isEmpty()`) 가 되는 형상. `LayoutEngineImplVerticalNeighborTest`
+     * `h` 와 `LayoutEngineImplCrossEngineVerticalMoveGuardTest` AC3(b) 가 이 조립을 공유한다
+     * (복제 재생성 방지).
+     *
+     * @param p2LayoutUnderB `p2` 를 B 관점 격자에 등록할 [ParagraphLineLayout] (default: 단일
+     *        9자 line — A 의 `[4,3,2]` 와 발산하는 현행 형상)
+     * @param trailingPageParagraphTexts 비어있지 않으면 chain 뒤에 각 텍스트를 단일 line 으로
+     *        가진 [PermanentPage] 1개를 추가한다 (breakerA·breakerB 양쪽에 등록)
+     * @param breakerBDecorator `engineB` 의 [ILineBreaker] 를 감싼다 (기본값 항등)
+     * @return chain 조립 결과 — [CrossGridEmptyEntryChain.engineA] 는 `p2` 를 `[4,3,2]` 격자로
+     *         등록해 [document] 를 각인한 warm 엔진, [CrossGridEmptyEntryChain.engineB] 는 발산
+     *         격자로 조회하는 냉 엔진, [CrossGridEmptyEntryChain.middleChild] /
+     *         [CrossGridEmptyEntryChain.lastChild] 는 그 위에서 관측된 자식 [EphemeralPage] 2개,
+     *         [CrossGridEmptyEntryChain.trailingPage] 는 [trailingPageParagraphTexts] 가 비어있지
+     *         않을 때만 채워지는 후속 [PermanentPage].
+     */
+    fun crossGridEmptyEntryChain(
+        p2LayoutUnderB: (Paragraph) -> ParagraphLineLayout = { segmentedLineLayout(it, listOf(50_000L)) },
+        trailingPageParagraphTexts: List<String> = emptyList(),
+        breakerBDecorator: (ILineBreaker) -> ILineBreaker = { it }
+    ): CrossGridEmptyEntryChain {
+        val chainHeight = 220_000L
+        fun threeLineUniform(p: Paragraph) = segmentedLineLayout(p, List(3) { 50_000L })
+
+        val breakerA = RegistryLineBreaker()
+        val p0 = paragraph(text = "AAABBBCCC")
+        val p1 = paragraph(text = "DDDEEEFFF")
+        val p2 = paragraph(text = "GGGHHHIII")
+        breakerA.register(p0, threeLineUniform(p0))
+        breakerA.register(p1, threeLineUniform(p1))
+        breakerA.register(p2, segmentedLineLayout(p2, List(3) { 50_000L }, charSplits = listOf(4, 3, 2)))
+        val page = permanentPage(
+            pageSettings = smallPageSettings(heightEmu = chainHeight),
+            paragraphs = listOf(p0, p1, p2)
+        )
+
+        val breakerB = RegistryLineBreaker()
+        breakerB.register(p0, threeLineUniform(p0))
+        breakerB.register(p1, threeLineUniform(p1))
+        breakerB.register(p2, p2LayoutUnderB(p2)) // 단일 9자 line(default) — A 의 [4,3,2] 와 발산
+
+        val trailingParagraphs = trailingPageParagraphTexts.map { paragraph(text = it) }
+        trailingParagraphs.forEach { tp ->
+            val singleLine = segmentedLineLayout(tp, listOf(50_000L))
+            breakerA.register(tp, singleLine)
+            breakerB.register(tp, singleLine)
+        }
+        val trailingPage = if (trailingParagraphs.isNotEmpty()) {
+            permanentPage(pageSettings = smallPageSettings(heightEmu = chainHeight), paragraphs = trailingParagraphs)
+        } else {
+            null
+        }
+        val pages = if (trailingPage != null) listOf(page, trailingPage) else listOf(page)
+
+        val engineA = LayoutEngineImpl(
+            textMeasurement = MockTextMeasurement(),
+            lineBreaker = breakerA,
+            cacheConfig = LayoutCacheConfig.default()
+        )
+        val laidOut = engineA.layoutDocument(document(pages = pages))
+        val parent = laidOut.pages.first { it.id == page.id } as PermanentPage
+        require(parent.ephemeralPageIds.size == 2) {
+            "fixture precondition: expected 2 ephemeral children, got ${parent.ephemeralPageIds.size}"
+        }
+        val middleChild = laidOut.pages.first { it.id == parent.ephemeralPageIds[0] } as EphemeralPage
+        val lastChild = laidOut.pages.first { it.id == parent.ephemeralPageIds[1] } as EphemeralPage
+        val laidOutTrailingPage = trailingPage?.let { tp -> laidOut.pages.first { it.id == tp.id } as PermanentPage }
+
+        val engineB = LayoutEngineImpl(
+            textMeasurement = MockTextMeasurement(),
+            lineBreaker = breakerBDecorator(breakerB),
+            cacheConfig = LayoutCacheConfig.default()
+        )
+
+        return CrossGridEmptyEntryChain(
+            document = laidOut,
+            engineA = engineA,
+            engineB = engineB,
+            middleChild = middleChild,
+            lastChild = lastChild,
+            p0 = p0,
+            p1 = p1,
+            p2 = p2,
+            trailingPage = laidOutTrailingPage
+        )
+    }
+
+    /**
+     * 11자 문단("ABCDEFGHIJK", `[4,4,3]` 분할) + `heightEmu 120,000` 오버플로 — 부모
+     * [PermanentPage] + 단일 자식 [EphemeralPage] 를 형성하는 조립. `LayoutEngineImplVerticalNeighborTest`
+     * ⓖ(오버플로 착지)와 `LayoutEngineImplVerticalNeighborCostGuardTest`(a)(정상 형상 비용
+     * 가드)가 이 조립을 공유한다 (복제 재생성 방지).
+     *
+     * @param breakerDecorator 조립에 쓰이는 [ILineBreaker] 를 감싼다 (기본값 항등) — 호출 횟수
+     *        계측이 필요하면 [CountingLineBreaker] 로 감싸 캡처한다.
+     * @return laid-out [Document] · 그 위에서 구동한 [engine] · 부모 [PermanentPage] · 단일 자식
+     *         [EphemeralPage] · 대상 [Paragraph] 를 담은 조립 결과.
+     */
+    fun elevenCharOverflowChain(
+        breakerDecorator: (ILineBreaker) -> ILineBreaker = { it }
+    ): ElevenCharOverflowChain {
+        val delegate = RegistryLineBreaker()
+        val para = paragraph(text = "ABCDEFGHIJK")
+        delegate.register(para, segmentedLineLayout(para, List(3) { 50_000L }, charSplits = listOf(4, 4, 3)))
+        val page = permanentPage(
+            pageSettings = PageSettings(
+                pageSize = PageSize(widthEmu = 400_000L, heightEmu = 120_000L),
+                margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+            ),
+            paragraphs = listOf(para)
+        )
+        val engine = LayoutEngineImpl(
+            textMeasurement = MockTextMeasurement(),
+            lineBreaker = breakerDecorator(delegate),
+            cacheConfig = LayoutCacheConfig.default()
+        )
+        val laidOut = engine.layoutDocument(document(pages = listOf(page)))
+        val parent = laidOut.pages.first { it.id == page.id } as PermanentPage
+        require(parent.ephemeralPageIds.size == 1) {
+            "fixture precondition: expected 1 ephemeral child, got ${parent.ephemeralPageIds.size}"
+        }
+        val child = laidOut.pages.first { it.id == parent.ephemeralPageIds[0] } as EphemeralPage
+        return ElevenCharOverflowChain(
+            document = laidOut,
+            engine = engine,
+            parent = parent,
+            child = child,
+            paragraph = para
+        )
+    }
 }
+
+/**
+ * [LayoutEngineV2Fixtures.crossGridEmptyEntryChain] 의 조립 결과.
+ *
+ * @property document 오버플로가 이미 반영된 [Document] (parent + middleChild + lastChild, 필요 시
+ *           [trailingPage] 포함).
+ * @property engineA `p2` 를 `[4,3,2]` 격자로 등록해 [document] 를 각인한 warm 엔진 — line layout 이
+ *           이미 캐시돼 있어 조회해도 새로 산출하지 않는다.
+ * @property engineB `p2` 를 발산 격자로 등록한 조회용 냉 엔진 (`p2LayoutUnderB`·`breakerBDecorator`
+ *           반영).
+ * @property middleChild 이음매 경계 char 7 이전 자식 [EphemeralPage] — `p2` entry 가 [engineB]
+ *           관점에서 EMPTY(default 격자 한정 — 다른 `p2LayoutUnderB` 로는 달라질 수 있다).
+ * @property lastChild 이음매 경계 char 7 이후 자식 [EphemeralPage] — `p2` entry 가 [engineB]
+ *           관점에서 non-EMPTY(default 격자 한정).
+ * @property trailingPage `trailingPageParagraphTexts` 가 비어있지 않을 때만 채워지는 chain 뒤
+ *           [PermanentPage], 그 외 null.
+ */
+internal data class CrossGridEmptyEntryChain(
+    val document: Document,
+    val engineA: LayoutEngineImpl,
+    val engineB: LayoutEngineImpl,
+    val middleChild: EphemeralPage,
+    val lastChild: EphemeralPage,
+    val p0: Paragraph,
+    val p1: Paragraph,
+    val p2: Paragraph,
+    val trailingPage: PermanentPage? = null
+)
+
+/**
+ * [LayoutEngineV2Fixtures.elevenCharOverflowChain] 의 조립 결과.
+ *
+ * @property document 오버플로가 이미 반영된 [Document] (부모 [PermanentPage] + 단일 자식
+ *           [EphemeralPage]).
+ * @property engine [document] 를 구동한 [LayoutEngineImpl] (`breakerDecorator` 반영).
+ * @property parent 부모 [PermanentPage].
+ * @property child 단일 자식 [EphemeralPage].
+ * @property paragraph 11자 대상 [Paragraph].
+ */
+internal data class ElevenCharOverflowChain(
+    val document: Document,
+    val engine: LayoutEngineImpl,
+    val parent: PermanentPage,
+    val child: EphemeralPage,
+    val paragraph: Paragraph
+)
 
 // =============================================================
 // Mock ILineBreaker — fixed line height + segments per paragraph
@@ -426,6 +636,53 @@ internal class MockMultiLineBreaker(
 }
 
 /**
+ * 단위 테스트용 Mock [ILineBreaker] — line 마다 서로 다른 `width` 를 [widths] 리터럴 그대로
+ * 부여한다.
+ *
+ * # [MockMultiLineBreaker] 와의 차이
+ *
+ * [MockMultiLineBreaker] 는 모든 line 이 같은 폭(`charsPerLine × 1,000`)이라, "가시 line
+ * 최댓값" 과 "문단 전체 line 최댓값"이 항상 같아 두 산식을 가르는 시나리오를 표현할 수 없다.
+ * 본 mock 은 [widths] 를 그대로 각 line 의 `width` 로 실어 폭이 서로 다른 다줄 문단을 만든다
+ * — `contentWidthEmu` 는 (다른 mock 과 동일하게) 무시한다.
+ *
+ * `endCharOffset` 은 `index + 1`(줄마다 1 씩 증가하는 경계) 로 두어 `findLineBoundaryIndex`
+ * 가 line 을 구분할 수 있게만 한다 — 실 char 길이와는 무관한 테스트 전용 값이다.
+ *
+ * @param widths line 별 width(EMU), 순서대로 `lines[0].width`, `lines[1].width`, ...
+ * @param lineHeight 전 line 공통 높이(EMU, 기본 50,000)
+ */
+internal class MockVaryingLineWidthBreaker(
+    private val widths: List<Long>,
+    private val lineHeight: Long = 50_000L
+) : ILineBreaker {
+    init {
+        require(widths.isNotEmpty()) { "widths must not be empty" }
+    }
+
+    override fun calculateLineLayout(
+        paragraph: Paragraph,
+        contentWidthEmu: Long
+    ): ParagraphLineLayout {
+        val lines = widths.mapIndexed { index, width ->
+            LineInfo(
+                lineIndex = index,
+                segments = emptyList(),
+                lineHeight = lineHeight,
+                baselineOffset = (lineHeight * 0.8).toLong(),
+                width = width,
+                endCharOffset = index + 1
+            )
+        }
+        return ParagraphLineLayout(
+            paragraphId = paragraph.id.raw,
+            lines = lines,
+            totalHeight = lineHeight * widths.size
+        )
+    }
+}
+
+/**
  * 단위 테스트용 Mock [ILineBreaker] — 기록 호출 count 보유 (cache hit 검증용).
  *
  * # 동작
@@ -470,7 +727,9 @@ internal class CountingLineBreaker(
  * - [measureTextWidth] → text.length × 1,000L (1 char = 1,000 EMU)
  * - [getTextHeight] → 50,000L (50,000 EMU)
  * - [getBaselineOffset] → 40,000L (40,000 EMU)
- * - [breakText] → 인자 (start..end) 의 길이만큼 그대로 반환 (줄 바꿈 없음)
+ * - [breakText] → 폭 인지 — `min(end - start, floor(maxWidthEmu / 1,000))` (1 char = 1,000 EMU,
+ *   `maxWidthEmu <= 0` 이면 0). `measureTextWidth` / [segmentedLineLayout] 의 widthEMU 산식과
+ *   동일한 W = 1,000 EMU 라 X → offset 역매핑 오라클이 성립한다.
  *
  * # Domain Layer 순수성
  *
@@ -480,7 +739,8 @@ internal class CountingLineBreaker(
  *
  * 본 mock 은 LayoutEngine 단위 테스트용 — `lineBreaker` 가 `textMeasurement` 를
  * 호출하지 않는 단순 시나리오에서만 사용 (대부분의 LayoutEngineImpl 단위 테스트는
- * `lineBreaker` 결과 자체에 의존하므로 textMeasurement 는 실 호출 없음).
+ * `lineBreaker` 결과 자체에 의존하므로 textMeasurement 는 실 호출 없음). `breakText` 는
+ * 폭 인지이므로 X → offset 역매핑을 검증하는 시나리오에서는 실 호출해도 오라클이 성립한다.
  */
 internal class MockTextMeasurement : ITextMeasurement {
     override fun measureTextWidth(
@@ -505,7 +765,7 @@ internal class MockTextMeasurement : ITextMeasurement {
         start: Int,
         end: Int,
         maxWidthEmu: Long
-    ): Int = end - start
+    ): Int = minOf(end - start, (maxWidthEmu / 1_000L).toInt().coerceAtLeast(0))
 }
 
 /**
@@ -620,3 +880,21 @@ internal fun segmentedLineLayout(
         totalHeight = lineHeights.sum()
     )
 }
+
+/**
+ * 이 [ParagraphLineLayout] 의 line `0..uptoLineInclusive` 까지 `segments` 문자수
+ * (`endOffset - startOffset`) 누적 합.
+ *
+ * `endCharOffset == 이 함수의 반환값`(전제: [LineInfo.endCharOffset] 이 그 line 까지 segment
+ * 문자수 누적과 같다)을 검증하는 오라클 helper — [segmentedLineLayout] 픽스처의 자기검증
+ * ([com.starpiece.docunote.domain.layout.model.ParagraphLineLayoutLineBoundsTest])과 실
+ * [com.starpiece.docunote.presentation.layout.AndroidLineBreaker] 산출에 대한 증명
+ * ([com.starpiece.docunote.presentation.layout.AndroidLineBreakerEndCharOffsetPremiseTest])
+ * 양쪽이 공유한다 — Σ 정의가 두 곳에서 갈리면 같은 전제를 서로 다른 산식으로 재는 결과가 된다.
+ *
+ * @param uptoLineInclusive 누적 상한 line index (포함)
+ * @return `0..uptoLineInclusive` line 의 segments 문자수 합
+ */
+internal fun ParagraphLineLayout.cumulativeSegmentChars(uptoLineInclusive: Int): Int =
+    lines.subList(0, uptoLineInclusive + 1)
+        .sumOf { line -> line.segments.sumOf { it.endOffset - it.startOffset } }

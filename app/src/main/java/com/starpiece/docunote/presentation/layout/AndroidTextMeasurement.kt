@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.layout
 
+import android.graphics.Paint
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.ITextMeasurement
@@ -11,39 +12,56 @@ import kotlin.math.abs
  * Clean Architecture:
  * - Presentation Layer (Android Framework 의존성 허용)
  * - ITextMeasurement 인터페이스 구현
- * - Domain Layer의 PositionCalculator에 주입
+ * - Domain Layer의 ILineBreaker / LayoutEngine 에 주입
  *
  * 책임:
  * - android.graphics.Paint를 사용한 실제 텍스트 측정
- * - PaintPool을 통한 Paint 재사용으로 성능 최적화
+ * - [paintPool] 을 통한 Paint 재사용으로 성능 최적화
  * - 내부 Paint 측정 결과를 CoordinateSystem을 통해 EMU (Long) 로 변환하여 반환
  *
- * 순환 의존성 제거:
- * - DPI 값을 직접 주입받음 (PositionCalculator 의존성 제거)
- * - 명확한 의존성 그래프: dpi → paintPool → textMeasurement → positionCalculator
+ * # 정준 측정 DPI
+ *
+ * [paintPool] 은 항상 [PaintPoolRole.MEASUREMENT] 역할이어야 한다 — [init] 이 이를 강제한다.
+ * DPI 는 [paintPool]`.dpi`(항상 [CanonicalLayoutDpi.DPI])에서만 읽으며, 매체 DPI (화면
+ * densityDpi / PDF·썸네일 targetDPI) 는 이 클래스에 들어오지 않는다. 매체 DPI 는 래스터 풀·
+ * [com.starpiece.docunote.presentation.rendering.TextRendererImpl] 이 별도로 소비한다.
  *
  * 사용 예:
  * ```kotlin
- * val dpi = DpiConstants.densityToDpi(screenDensity)
- * val paintPool = PaintPool(dpi, fontResolver)
- * val textMeasurement: ITextMeasurement = AndroidTextMeasurement(paintPool, dpi)
- * val positionCalculator = PositionCalculatorImpl(document, screenDensity, textMeasurement, logger)
+ * val paintPool = PaintPool.measurement(fontResolver)
+ * val textMeasurement: ITextMeasurement = AndroidTextMeasurement(paintPool)
+ * val lineBreaker: ILineBreaker = AndroidLineBreaker(textMeasurement)
  * ```
  *
- * @property paintPool Paint 객체 풀
- * @property dpi 매체 DPI (화면 densityDpi / PDF·썸네일 targetDPI = 72f). Paint 측정값 → EMU 변환에 사용
+ * @property paintPool 측정 전용 Paint 객체 풀 ([PaintPoolRole.MEASUREMENT])
  * @see ITextMeasurement
  * @see PaintPool
  */
 class AndroidTextMeasurement(
-    private val paintPool: PaintPool,
-    private val dpi: Float
+    private val paintPool: PaintPool
 ) : ITextMeasurement {
+
+    init {
+        require(paintPool.role == PaintPoolRole.MEASUREMENT) {
+            "AndroidTextMeasurement requires a MEASUREMENT pool, got ${paintPool.role}"
+        }
+    }
+
+    /** 정준 측정 DPI — [paintPool] 에서만 읽는다. */
+    private val dpi: Float = paintPool.dpi
+
+    /**
+     * `measureText` 의 Java 층 `Math.ceil` 올림을 피하고 [android.graphics.Paint.getRunAdvance]
+     * 의 서브픽셀 advance 를 그대로 쓴다. 컨텍스트는 `[start, end)` 세그먼트 — 커닝은 세그먼트
+     * 안에서만 반영되고 세그먼트 경계는 넘지 않는다(현행과 동일).
+     */
+    private fun runAdvance(paint: Paint, text: String, start: Int, end: Int): Float =
+        paint.getRunAdvance(text, start, end, start, end, /* isRtl = */ false, end)
 
     override fun measureTextWidth(format: TextFormat, text: String): Long {
         if (text.isEmpty()) return 0L
         val paint = paintPool.acquirePaint(format)
-        val widthPixel = paint.measureText(text)
+        val widthPixel = runAdvance(paint, text, 0, text.length)
         val widthEmu = CoordinateSystem.pixelToEMU(widthPixel, dpi)
 
         return widthEmu
@@ -58,7 +76,7 @@ class AndroidTextMeasurement(
     override fun measureTextWidth(format: TextFormat, text: String, start: Int, end: Int): Long {
         if (text.isEmpty() || start >= end) return 0L
         val paint = paintPool.acquirePaint(format)
-        val widthPixel = paint.measureText(text, start, end)
+        val widthPixel = runAdvance(paint, text, start, end)
         val widthEmu = CoordinateSystem.pixelToEMU(widthPixel, dpi)
 
         return widthEmu

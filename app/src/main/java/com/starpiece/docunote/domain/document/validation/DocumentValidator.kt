@@ -15,9 +15,9 @@ import com.starpiece.docunote.domain.document.model.textLength
 import com.starpiece.docunote.domain.image.model.ImageCrop
 
 /**
- * Document level 관계 invariant 외부 검증기 — Page-First Domain Model v0.4.
+ * Document level 관계 invariant 외부 검증기 — Page-First Domain Model.
  *
- * Page-First Domain Model v0.4 의 invariant 검증은 두 layer 로 분배됩니다:
+ * Page-First Domain Model 의 invariant 검증은 두 layer 로 분배됩니다:
  *
  * 1. **단일 인스턴스 invariant** (12 종): 각 모델 클래스의 `init` 블록에서 검증
  *    (예: I-EP1, I-EP3, I-PE1, I-TF3, I-PA2, I-D5, I-P3, I-P2 등)
@@ -48,8 +48,8 @@ import com.starpiece.docunote.domain.image.model.ImageCrop
  * 5. I-PP2 — PermanentPage.ephemeralPageIds 의 PageId 가 Document.pages 안 EphemeralPage 인스턴스에 대응
  * 6. I-D5 — PermanentPage.ephemeralPageIds 안 PageId 중복 없음 (init 시점에도 검증되지만 관계 차원 재확인)
  * 7. I-EP2 — EphemeralPage.pageSettings = 부모 PermanentPage.pageSettings (값 동등)
- * 8. I-EP4 — EphemeralPage.flowRange 의 char range 가 부모 paragraphs 안 유효 (char-level — v0.4)
- * 9. I-PP4 — 같은 PermanentPage 의 자식 EphemeralPage 들의 flowRange 가 char-level 순서대로 정렬, gap / 겹침 없음 (v0.4)
+ * 8. I-EP4 — EphemeralPage.flowRange 의 char range 가 부모 paragraphs 안 유효 (char-level)
+ * 9. I-PP4 — 같은 PermanentPage 의 자식 EphemeralPage 들의 flowRange 가 char-level 순서대로 정렬, gap / 겹침 없음
  * 10. I-PP3 — PermanentPage 가 직접 표시하는 선두 구간 ∪ 자식 EphemeralPage flowRange 가
  *     parent flow 전체를 cover (마지막 자식 end 검사 — 첫 자식 start 유효 구간은 I-EP3/I-EP4/I-PP4
  *     결합이 함의하므로 별도 검사 없음, 상세는 [validatePermanentPageRelations] KDoc)
@@ -70,10 +70,14 @@ import com.starpiece.docunote.domain.image.model.ImageCrop
  * # 본 클래스 영역 외
  *
  * - I-D1 (`pages` 비어있을 수 있음): 검증 0 또는 단순 — `Document.pages` 가 nullable
- *   아닌 [List] 이므로 컴파일 타임 보장. 빈 List 도 허용 (spec v0.4 §5.1 I-D1).
+ *   아닌 [List] 이므로 컴파일 타임 보장. 빈 List 도 허용 (spec §5.1 I-D1).
  * - I-PP1 (`flow` not-null): 컴파일 타임 강제 ([PermanentPage.flow] 가 nullable 아님).
  * - I-FP1~5 (격상 algorithm): 144-D 책임.
- * - I-PE2 (`zOrder` 모델 비강제): 모델 차원 강제 0 (spec v0.4 §5.8 명시).
+ * - I-PE3 (`zOrder` writer 정책 — reader 비강제): writer 는
+ *   `zOrder == StackingTier.of(element).zOrder` 로 기록하나, 모델 차원 강제는 0 —
+ *   `.dnote` reader 가 로드 시 관용 정규화한다(domain-model Spec §5.8 명시).
+ * - I-PE4 (합성 순서 = 리스트 순서): 같은 겹침 층 안 순서는 `overlays` 리스트 순서 —
+ *   모델 차원 강제 0 (domain-model Spec §5.8 명시).
  *
  * # Domain Layer 순수성
  *
@@ -82,7 +86,7 @@ import com.starpiece.docunote.domain.image.model.ImageCrop
  *
  * @see Document
  * @see DomainInvariantViolation
- * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec">Domain Model Spec §5</a>
+ * @see <a href="/Specs/domain-model/docunote-domain-model-spec">Domain Model Spec §5</a>
  */
 object DocumentValidator {
 
@@ -223,7 +227,7 @@ object DocumentValidator {
 
     /**
      * I-D7: Document 안 모든 [ParagraphId] 가 유일 (모든 [PermanentPage.flow] 의
-     * [TextFlow.paragraphs] 합집합 차원, spec v0.4 §5.1).
+     * [TextFlow.paragraphs] 합집합 차원, spec §5.1).
      *
      * UUID v4 발급 시점 자연 만족이지만, 외부 입력 (`.dnote` / Import) 수용 케이스를 위해
      * 명시 검증합니다 (PageId / ElementId 와 동일한 Document-level 유일성 패턴, I-D6 와 일관).
@@ -249,7 +253,7 @@ object DocumentValidator {
 
     /**
      * I-D8: Document 안 모든 [RunId] 가 유일 (모든 [Paragraph.runs] 합집합 차원,
-     * spec v0.4 §5.1).
+     * spec §5.1).
      *
      * UUID v4 발급 시점 자연 만족이지만, 외부 입력 (`.dnote` / Import) 수용 케이스를 위해
      * 명시 검증합니다 (ParagraphId / PageId / ElementId 와 동일한 Document-level 유일성
@@ -345,7 +349,7 @@ object DocumentValidator {
             val parentParagraphs = page.flow.paragraphs
             val parentParagraphsSize = parentParagraphs.size
 
-            // I-EP4: 각 자식의 flowRange 의 char range 가 부모 paragraphs 안 유효 (char-level — v0.4 §5.4)
+            // I-EP4: 각 자식의 flowRange 의 char range 가 부모 paragraphs 안 유효 (char-level — Domain Model Spec §5.4)
             // - endParaIndex <= parentParagraphsSize
             // - endParaIndex < parentParagraphsSize 인 경우 endCharInPara <= paragraphs[endParaIndex].textLength
             // - endParaIndex == parentParagraphsSize 인 경우 endCharInPara == 0
@@ -438,7 +442,7 @@ object DocumentValidator {
                 }
             }
 
-            // I-PP4: 자식 flowRange 들이 char-level 순서대로 정렬, gap / 겹침 없음 (v0.4 §5.3)
+            // I-PP4: 자식 flowRange 들이 char-level 순서대로 정렬, gap / 겹침 없음 (Domain Model Spec §5.3)
             // 인접 EphemeralPage 의 (endParaIndex, endCharInPara) == 다음 EphemeralPage 의
             // (startParaIndex, startCharInPara). 사전적 비교 기반.
             for (i in 1 until children.size) {
@@ -603,7 +607,7 @@ object DocumentValidator {
 
     /**
      * I-TF4: 각 [Paragraph] 인스턴스가 정확히 1 개의 [TextFlow.paragraphs] 안에만 등장
-     * (spec v0.4 §5.5).
+     * (spec §5.5).
      *
      * 인스턴스 identity (`===`) 기반 검증 — [java.util.IdentityHashMap] 으로 Paragraph 객체
      * 동일성 (`==` 의 referential equality) 만 비교. 동일 [ParagraphId] 인 다른 인스턴스는

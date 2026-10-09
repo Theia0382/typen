@@ -9,6 +9,7 @@ import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.displayBoundsEmu
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.image.model.ImageCrop
 import com.starpiece.docunote.domain.image.model.ImageStyle
@@ -19,6 +20,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.model.LineStyle
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -35,9 +37,11 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.docunote.testImageMedia
 
 /**
  * [ElementTransformController] crop 편집 API 단위 테스트 ([ImageElement] 인스턴스로 검증 —
@@ -323,7 +327,7 @@ class ElementTransformControllerCropTest : BaseTest() {
             id = ElementId.generate(),
             bounds = RectEMU(0L, 0L, 1_000_000L, 1_000_000L),
             zOrder = 7,
-            referenceKey = "media/img-abc.png",
+            media = testImageMedia("media/img-abc.png"),
             mimeType = "image/png",
             transform = transform,
             style = ImageStyle(border = border)
@@ -340,6 +344,7 @@ class ElementTransformControllerCropTest : BaseTest() {
         assertEquals(image.id, ephemeral.id)
         assertEquals(7, ephemeral.zOrder)
         assertEquals("media/img-abc.png", ephemeral.referenceKey)
+        assertSame(image.media, ephemeral.media)
         assertEquals("image/png", ephemeral.mimeType)
         // transform 선형부(rotation·scale) 보존 — δ baking 은 pivot(가시 crop-window 중심=bounds.center)
         // 이동분을 offset 에만 흡수하므로 선형부는 불변이어야 한다. 본 R1 가드는 crop 이 transform 선형부를
@@ -374,11 +379,11 @@ class ElementTransformControllerCropTest : BaseTest() {
         // 우하단 좌표 — CROPPING 에서는 CROP_BOTTOM_RIGHT 반환.
         assertEquals(
             HandlePosition.CROP_BOTTOM_RIGHT,
-            controller.findHandleAt(PointEMU(1_000_000L, 1_000_000L))
+            controller.findHandleAt(PointEMU(1_000_000L, 1_000_000L), hitRadiusEmu = 137_160, rotationHandleOffsetEmu = 228_600L)
         )
-        // 회전 핸들 좌표(bounds 상단 위) — crop 맵에 rotation 없음 → null.
-        val rotationY = 0L - HandlePosition.ROTATION_HANDLE_OFFSET
-        assertNull(controller.findHandleAt(PointEMU(500_000L, rotationY)))
+        // 회전 핸들 좌표(bounds 상단 위, 손계산 리터럴) — crop 맵에 rotation 없음 → null.
+        val rotationY = -228_600L
+        assertNull(controller.findHandleAt(PointEMU(500_000L, rotationY), hitRadiusEmu = 137_160, rotationHandleOffsetEmu = 228_600L))
     }
 
     @Test
@@ -391,7 +396,7 @@ class ElementTransformControllerCropTest : BaseTest() {
         // 동일 좌표가 SELECTED 에서는 resize BOTTOM_RIGHT 반환.
         assertEquals(
             HandlePosition.BOTTOM_RIGHT,
-            controller.findHandleAt(PointEMU(1_000_000L, 1_000_000L))
+            controller.findHandleAt(PointEMU(1_000_000L, 1_000_000L), hitRadiusEmu = 137_160, rotationHandleOffsetEmu = 228_600L)
         )
     }
 
@@ -414,9 +419,33 @@ class ElementTransformControllerCropTest : BaseTest() {
         controller.select(image.id)
         controller.enterCropMode()
 
+        // 반경 1 EMU 는 의도한 선택이다 — 이 leg 의 검증 축은 **pivot** 이고, 반경을 production 값
+        //   (24dp = 137,160 @ dpi 160)으로 키우면 pivot 이 137,160 EMU 어긋나도 통과하는 느슨한
+        //   오라클이 된다. 겹침(최근접) 축은 바로 아래 leg 과 HandlePositionNearestHitTest 가 소유한다.
         assertEquals(
             HandlePosition.CROP_BOTTOM_RIGHT,
-            controller.findHandleAt(PointEMU(300_000L, 300_000L))
+            controller.findHandleAt(PointEMU(300_000L, 300_000L), hitRadiusEmu = 1, rotationHandleOffsetEmu = 228_600L)
+        )
+    }
+
+    @Test
+    fun `findHandleAt — CROPPING 겹침은 최근접 판정(D2 = A) — 24 dp 반경 주입 시 첫 매치가 아닌 최근접 반환`() = runTest {
+        // croppedScaledImage: crop window(bounds)=(0,0)-(200000,200000), bounds 중심 pivot·scale2 역변환.
+        // 화면점 (300000,300000) → local (200000,200000) = crop 코너(BOTTOM_RIGHT local) 정합.
+        // radius=137,160(24dp @ dpi 160, D1=A 예정값)로 확대하면 반경 내 후보가 3개로 늘어난다:
+        //   CROP_BOTTOM_RIGHT 거리 0 / CROP_MIDDLE_RIGHT 거리 100,000 / CROP_BOTTOM_CENTER 거리 100,000
+        //   (그 밖 TOP_RIGHT·BOTTOM_LEFT 200,000, TOP_CENTER·MIDDLE_LEFT 223,607, TOP_LEFT 282,843 는 밖).
+        // 순회 순서(TOP_LEFT..MIDDLE_RIGHT..BOTTOM_RIGHT)상 첫 매치는 5번째인 CROP_MIDDLE_RIGHT 이지만,
+        // 최근접은 거리 0 인 CROP_BOTTOM_RIGHT 다 — 겹침 최근접(D2 = A) 판정의 영구 오라클.
+        val image = croppedScaledImage()
+        documentFlow.value = documentWithOverlays(listOf(image))
+        val controller = newController(backgroundScope)
+        controller.select(image.id)
+        controller.enterCropMode()
+
+        assertEquals(
+            HandlePosition.CROP_BOTTOM_RIGHT,
+            controller.findHandleAt(PointEMU(300_000L, 300_000L), hitRadiusEmu = 137_160, rotationHandleOffsetEmu = 228_600L)
         )
     }
 
@@ -433,15 +462,16 @@ class ElementTransformControllerCropTest : BaseTest() {
         val controller = newController(backgroundScope)
         controller.select(image.id)  // SELECTED (CROPPING 아님).
 
+        // 반경 1 EMU 는 의도한 선택이다 — pivot 정밀 오라클(사유는 CROPPING leg 주석과 동일).
         assertEquals(
             HandlePosition.BOTTOM_RIGHT,
-            controller.findHandleAt(PointEMU(300_000L, 300_000L))
+            controller.findHandleAt(PointEMU(300_000L, 300_000L), hitRadiusEmu = 1, rotationHandleOffsetEmu = 228_600L)
         )
         // 구 F 중심 pivot 화면점(-100000)은 uniform bounds 중심 전이 후 BOTTOM_RIGHT 에 더 이상 hit
         // 하지 않는다(bounds 중심 역변환 시 local (0,0) → TOP_LEFT — 변화 입증).
         assertNotEquals(
             HandlePosition.BOTTOM_RIGHT,
-            controller.findHandleAt(PointEMU(-100_000L, -100_000L))
+            controller.findHandleAt(PointEMU(-100_000L, -100_000L), hitRadiusEmu = 137_160, rotationHandleOffsetEmu = 228_600L)
         )
     }
 
@@ -482,15 +512,150 @@ class ElementTransformControllerCropTest : BaseTest() {
     }
 
     // ========================================
+    // crop 창 — owner 페이지 변에서 멈춤
+    // ========================================
+
+    /**
+     * A4 세로 오른쪽 변(7,560,000)에 붙은 crop 이미지 — 창 (6,560,000, 1,000,000)-(7,560,000, 2,000,000),
+     * crop (0, 0, 0.5, 1) → 원본 frame (6,560,000..8,560,000). CROP_MIDDLE_RIGHT 를 +500,000 밖으로 끌면
+     * 무clamp 면 창 right 8,060,000 (page 밖), 경계에서 멈추면 7,560,000.
+     */
+    @Test
+    fun `crop — 창을 page 밖으로 넓히는 핸들은 page 변에서 멈춘다`() = runTest {
+        val image = rightEdgeCroppedImage()
+        documentFlow.value = documentWithOverlays(listOf(image))
+        val controller = newController(backgroundScope)
+        controller.select(image.id)
+        controller.enterCropMode()
+        controller.beginTransform()
+
+        controller.crop(
+            HandlePosition.CROP_MIDDLE_RIGHT,
+            PointEMU(7_560_000L, 1_500_000L),
+            PointEMU(8_060_000L, 1_500_000L)
+        )
+
+        assertEquals(7_560_000L, controller.selectedElement.value!!.bounds.right)
+    }
+
+    @Test
+    fun `crop — 창을 좁히는 방향은 그대로 따른다`() = runTest {
+        val image = rightEdgeCroppedImage()
+        documentFlow.value = documentWithOverlays(listOf(image))
+        val controller = newController(backgroundScope)
+        controller.select(image.id)
+        controller.enterCropMode()
+        controller.beginTransform()
+
+        controller.crop(
+            HandlePosition.CROP_MIDDLE_RIGHT,
+            PointEMU(7_560_000L, 1_500_000L),
+            PointEMU(7_360_000L, 1_500_000L)
+        )
+
+        assertEquals(7_360_000L, controller.selectedElement.value!!.bounds.right)
+    }
+
+    /**
+     * 페이지보다 넓은 이미지 (−1,000,000, 1,000,000)-(8,560,000, 2,000,000) — 양쪽으로 1,000,000 씩 넘친다.
+     * CROP_MIDDLE_RIGHT 를 x = −500,000 까지 끌어 창을 (−1,000,000..−500,000) 으로 줄이면(초과량이 늘지
+     * 않아 허용) 창 전체가 page 왼쪽 밖이다. commitCrop 은 그 창을 page 안으로 평행 이동해 커밋한다 —
+     * 가시 left 0 · right 500,000. 평행 이동이 없으면 완전 이탈한 창이 커밋된다(보이지 않는 이미지).
+     */
+    @Test
+    fun `commitCrop — 줄인 창이 page 밖에 남으면 page 안으로 평행 이동해 커밋한다`() = runTest {
+        val image = ImageElement(
+            id = ElementId.generate(),
+            bounds = RectEMU(-1_000_000L, 1_000_000L, 8_560_000L, 2_000_000L),
+            zOrder = 0,
+            media = testImageMedia("media/img-wide.png"),
+            mimeType = "image/png",
+            transform = ElementTransform.IDENTITY,
+            style = ImageStyle.DEFAULT
+        )
+        documentFlow.value = documentWithOverlays(listOf(image))
+        val controller = newController(backgroundScope)
+        controller.select(image.id)
+        controller.enterCropMode()
+        controller.beginTransform()
+        controller.crop(
+            HandlePosition.CROP_MIDDLE_RIGHT,
+            PointEMU(8_560_000L, 1_500_000L),
+            PointEMU(-500_000L, 1_500_000L)
+        )
+        controller.finishTransform()
+        val captured = slot<EditorCommand.ReplaceOverlay>()
+        every { editorViewModel.dispatch(capture(captured)) } returns Unit
+
+        controller.commitCrop()
+
+        assertEquals(
+            RectEMU(0L, 1_000_000L, 500_000L, 2_000_000L),
+            captured.captured.element.displayBoundsEmu()
+        )
+    }
+
+    /**
+     * 위 커밋 가드의 대조 leg — 창 (6,060,000, 1,000,000)-(7,060,000, 2,000,000), crop (0, 0, 0.5, 1)
+     * → 원본 frame (6,060,000..8,060,000). CROP_MIDDLE_RIGHT +1,000,000 은 page 변 7,560,000 에서 멈추고,
+     * 그 창은 page 안이라 커밋 평행 이동량 0 — 조작 중 인스턴스를 그대로 커밋한다.
+     */
+    @Test
+    fun `commitCrop — page 변에서 멈춘 창은 옮기지 않고 조작 중 인스턴스 그대로 커밋한다`() = runTest {
+        val image = ImageElement(
+            id = ElementId.generate(),
+            bounds = RectEMU(6_060_000L, 1_000_000L, 7_060_000L, 2_000_000L),
+            zOrder = 0,
+            media = testImageMedia("media/img-near-right-edge.png"),
+            mimeType = "image/png",
+            transform = ElementTransform.IDENTITY,
+            style = ImageStyle(crop = ImageCrop(0f, 0f, 0.5f, 1f))
+        )
+        documentFlow.value = documentWithOverlays(listOf(image))
+        val controller = newController(backgroundScope)
+        controller.select(image.id)
+        controller.enterCropMode()
+        controller.beginTransform()
+        controller.crop(
+            HandlePosition.CROP_MIDDLE_RIGHT,
+            PointEMU(7_060_000L, 1_500_000L),
+            PointEMU(8_060_000L, 1_500_000L)
+        )
+        controller.finishTransform()
+        val ephemeral = controller.selectedElement.value
+        val captured = slot<EditorCommand.ReplaceOverlay>()
+        every { editorViewModel.dispatch(capture(captured)) } returns Unit
+
+        controller.commitCrop()
+
+        assertSame(ephemeral, captured.captured.element)
+        assertEquals(
+            RectEMU(6_060_000L, 1_000_000L, 7_560_000L, 2_000_000L),
+            captured.captured.element.displayBoundsEmu()
+        )
+    }
+
+    // ========================================
     // Fixture helpers
     // ========================================
+
+    private fun rightEdgeCroppedImage(): ImageElement =
+        ImageElement(
+            id = ElementId.generate(),
+            bounds = RectEMU(6_560_000L, 1_000_000L, 7_560_000L, 2_000_000L),
+            zOrder = 0,
+            media = testImageMedia("media/img-right-edge.png"),
+            mimeType = "image/png",
+            transform = ElementTransform.IDENTITY,
+            style = ImageStyle(crop = ImageCrop(0f, 0f, 0.5f, 1f))
+        )
 
     private fun imageElement(): ImageElement =
         ImageElement(
             id = ElementId.generate(),
             bounds = RectEMU(0L, 0L, 1_000_000L, 1_000_000L),
             zOrder = 0,
-            referenceKey = "media/img-fixture.png",
+            media = testImageMedia("media/img-fixture.png"),
             mimeType = "image/png",
             transform = ElementTransform.IDENTITY,
             style = ImageStyle.DEFAULT
@@ -507,7 +672,7 @@ class ElementTransformControllerCropTest : BaseTest() {
             id = ElementId.generate(),
             bounds = RectEMU(0L, 0L, 200_000L, 200_000L),
             zOrder = 0,
-            referenceKey = "media/img-crop-scaled.png",
+            media = testImageMedia("media/img-crop-scaled.png"),
             mimeType = "image/png",
             transform = ElementTransform(scaleX = 2f, scaleY = 2f),
             style = ImageStyle(crop = ImageCrop(0f, 0f, 0.2f, 0.2f))

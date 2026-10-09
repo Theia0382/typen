@@ -40,19 +40,22 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderTarget
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
+import com.starpiece.docunote.presentation.rendering.ResolvedCropChrome
+import com.starpiece.docunote.presentation.rendering.ResolvedHandleChrome
 import com.starpiece.docunote.presentation.rendering.ShapeRenderer
 import com.starpiece.docunote.presentation.rendering.StrokeRenderer
 import com.starpiece.docunote.presentation.rendering.TextRenderer
+import com.starpiece.docunote.testImageMedia
 
 /**
  * RenderingFixtures.
  *
- * # 책임 (UDQ-4 = A 정합)
+ * # 책임
  *
  * 본 파일은 [presentation/rendering/integration/] 영역의 통합 테스트가 사용할 fixture
  * (Mock sub-renderer / MockLayoutEngine / Document fixture builder) 를 단일 위치에 응집합니다.
  * `LayoutEngineV2Fixtures` 패턴과 동일한 위치 정책 (presentation Layer) 을
- * 따릅니다 — UDQ-4 = A 결정 정합.
+ * 따릅니다.
  *
  * 순수 no-op 대역은 이 파일 소관이 아닙니다 — 동거 파일
  * [com.starpiece.docunote.presentation.rendering.fixtures.NoOpRenderingPipeline] 이
@@ -69,7 +72,7 @@ import com.starpiece.docunote.presentation.rendering.TextRenderer
  *
  * # 도메인 명명
  *
- * 약식 식별자 (`F`, `Fixture`) 사용 금지. Spec v0.1 §11 의 도메인 명명 강제.
+ * 약식 식별자 (`F`, `Fixture`) 사용 금지. Spec §11 의 도메인 명명 강제.
  *
  * @see com.starpiece.docunote.presentation.rendering.integration.RenderingPipelineIntegrationTest
  */
@@ -198,7 +201,7 @@ object RenderingFixtures {
      * @param parentOverlays 부모 페이지 overlays
      * @param ephemeralPageId 생성할 EphemeralPage 의 ID (orphan 시나리오에서 부모와 unlink 가능)
      * @param parentLinksEphemeral 부모 PermanentPage.ephemeralPageIds 에 본 EphemeralPage 를 link 할지 여부.
-     *                             false 면 orphan 시나리오 (UDQ-3 = C 검증용).
+     *                             false 면 orphan 시나리오 (부모가 링크하지 않는 EphemeralPage 검증용).
      * @return PermanentPage + EphemeralPage 2 페이지 [Document]
      */
     fun buildPermanentPlusEphemeralDocument(
@@ -310,7 +313,7 @@ object RenderingFixtures {
         id = ElementId.generate(),
         bounds = bounds,
         zOrder = zOrder,
-        referenceKey = "media/img-${ElementId.generate().raw}.png",
+        media = testImageMedia("media/img-${ElementId.generate().raw}.png"),
         mimeType = "image/png"
     )
 
@@ -393,7 +396,8 @@ object RenderingFixtures {
         override fun render(
             canvas: Canvas,
             element: ShapeElement,
-            mediaContext: RenderMediaContext
+            mediaContext: RenderMediaContext,
+            strokeWidthMarginPt: Float
         ) {
             callCount++
             callHistory.add(element)
@@ -409,7 +413,7 @@ object RenderingFixtures {
             // no-op for testing
         }
 
-        override fun renderHandles(canvas: Canvas, element: ShapeElement) {
+        override fun renderHandles(canvas: Canvas, element: ShapeElement, chrome: ResolvedHandleChrome) {
             // no-op for testing
         }
 
@@ -441,14 +445,15 @@ object RenderingFixtures {
             callHistory.add(element)
         }
 
-        override fun renderHandles(canvas: Canvas, element: ImageElement) {
+        override fun renderHandles(canvas: Canvas, element: ImageElement, chrome: ResolvedHandleChrome) {
             // no-op for testing
         }
 
         override fun renderCropPreview(
             canvas: Canvas,
             element: ImageElement,
-            mediaContext: RenderMediaContext
+            mediaContext: RenderMediaContext,
+            cropChrome: ResolvedCropChrome
         ) {
             // no-op for testing
         }
@@ -515,7 +520,7 @@ object RenderingFixtures {
     }
 
     /**
-     * Spy [RenderingPipeline] — 4 진입점 각각 호출 카운트 보존.
+     * Spy [RenderingPipeline] — 3 진입점 각각 호출 카운트 보존.
      */
     class MockRenderingPipeline : RenderingPipeline {
         var renderPageCallCount: Int = 0
@@ -523,8 +528,6 @@ object RenderingFixtures {
         var renderDocumentCallCount: Int = 0
             private set
         var renderViewportCallCount: Int = 0
-            private set
-        var invalidateAllCachesCallCount: Int = 0
             private set
 
         override fun renderPage(
@@ -560,15 +563,10 @@ object RenderingFixtures {
             renderViewportCallCount++
         }
 
-        override fun invalidateAllCaches() {
-            invalidateAllCachesCallCount++
-        }
-
         fun reset() {
             renderPageCallCount = 0
             renderDocumentCallCount = 0
             renderViewportCallCount = 0
-            invalidateAllCachesCallCount = 0
         }
     }
 

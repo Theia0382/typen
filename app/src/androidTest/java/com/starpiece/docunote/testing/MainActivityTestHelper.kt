@@ -55,16 +55,6 @@ import java.io.File
  *     }
  * }
  * ```
- *
- * # Tier 3 빌드 차단 사항
- *
- * 본 파일은 androidTest source set 에 위치하므로 `assembleDebugAndroidTest` 컴파일 대상이다.
- * 현재 8 개 사전 무관 파일의 컴파일 에러로 androidTest 가 빌드되지
- * 않으므로, 본 helper 의 컴파일 검증은 진입 직전에 수행
- * (사전 무관 파일 `.disabled` 격리 — 사용자 결정 옵션 A 적용 후).
- *
- * 본 helper 는 Tier 1/2 범위만 컴파일 검증하며, 본 androidTest helper 는 시그니처/내용만 작성하여
- * 직접적 재사용을 가능하게 한다.
  */
 class MainActivityTestHelper(
     private val context: Context = InstrumentationRegistry.getInstrumentation().targetContext,
@@ -110,13 +100,9 @@ class MainActivityTestHelper(
      */
     fun clearLibraryDir() {
         val libraryDir = File(context.filesDir, "library")
+        // 인덱스 파일(library_index.json)도 이 디렉터리 안에 있어 함께 지워진다.
         if (libraryDir.exists()) {
             libraryDir.deleteRecursively()
-        }
-        // 인덱스 파일도 함께 정리 (LibraryIndexStore 정책 — index 자체는 baseDir 외부에 위치할 수도)
-        val indexFile = File(context.filesDir, "library_index.json")
-        if (indexFile.exists()) {
-            indexFile.delete()
         }
     }
 

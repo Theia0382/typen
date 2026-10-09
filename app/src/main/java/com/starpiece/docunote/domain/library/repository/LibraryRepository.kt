@@ -20,17 +20,25 @@ import java.io.OutputStream
  * (Presentation Layer 의 SAF launcher) 가 부담한다 — PdfExporter 패턴 일관.
  *
  * 이를 통해 Domain Layer 는 Platform-agnostic 으로 유지되며 (KMP 친화), Android Uri 의존성은
- * Data Layer 어댑터 ([com.starpiece.docunote.data.file.SafFileBridge]) 또는 호출 사이트
- * (LibraryScreen / AppNavHost) 에만 한정된다.
+ * 호출 사이트 (LibraryScreen / AppNavHost) 에만 한정된다.
  *
  * # Threading
  *
  * 모든 변경 메서드는 `suspend`로 정의되며, 구현체는 [kotlinx.coroutines.sync.Mutex]로 직렬화한다.
- * 단일 사용자 가정 (Library Module HLD §10.2).
+ * 단일 사용자 가정.
+ *
+ * # 취소
+ *
+ * 연산은 코루틴 취소를 실패 값(`false` · `null`)이나 문서 예외로 바꾸지 않고 `CancellationException`
+ * 으로 전파한다. 변경 연산([createDocument] · [delete] · [rename] · [importFromStream])은 첫 영속 쓰기
+ * (본문 파일 저장 · 삭제 · 복사)부터 인덱스 저장까지를 취소와 무관하게 끝까지 하고, 취소는 그 뒤에
+ * 전파한다 — 본문 파일 · 목록 · 인덱스가 서로 어긋난 채 남지 않는다. 첫 영속 쓰기 전에 요청된 취소는
+ * 아무것도 쓰지 않고 전파한다(ADR-0191).
  *
  * # 라이프사이클
  *
- * - 인메모리 [kotlinx.coroutines.flow.MutableStateFlow] 기반 (앱 재시작 시 손실)
+ * 구현체는 `library_index.json` 으로 영속화한다 — [kotlinx.coroutines.flow.MutableStateFlow]
+ * 는 그 인덱스를 올린 인메모리 캐시이며, 앱 재시작 시 그 파일에서 다시 로드한다.
  *
  * @see LibraryItem
  * @see com.starpiece.docunote.domain.document.repository.DocumentRepository
@@ -42,7 +50,7 @@ interface LibraryRepository {
      *
      * Compose의 `collectAsState()`로 자연스럽게 구독 가능하다.
      *
-     * - 인메모리 `MutableStateFlow` 기반
+     * - `library_index.json` 에서 로드한 [kotlinx.coroutines.flow.MutableStateFlow] 기반
      *
      * @return 항목 목록을 emit하는 hot flow (구독 즉시 현재 값 emit)
      */
@@ -64,7 +72,9 @@ interface LibraryRepository {
      * 빈 `.dnote` 파일을 즉시 디스크에 작성하고 [LibraryItem]을 발급한다.
      * 호출 측은 반환된 `item.id`로 즉시 `editor/{itemId}`에 navigate할 수 있다.
      *
-     * @param displayName 사용자 표시 이름. `null`이면 파일명에서 파생 (예: `docunote_20260428_115602`).
+     * @param displayName 사용자 표시 이름. `null`이면 기존 표시명과 겹치지 않는 기본 표시명
+     *   (`새 문서`, 겹치면 `새 문서 (2)` · `새 문서 (3)` …)을
+     *   [com.starpiece.docunote.domain.library.naming.DefaultFileNameGenerator] 가 만든다.
      * @return 생성된 [LibraryItem] (id 발급 완료, sourceUri에 빈 파일 존재 보장)
      * @throws com.starpiece.docunote.domain.exception.DocumentException 파일 쓰기 실패 등
      */
@@ -73,7 +83,8 @@ interface LibraryRepository {
     /**
      * 항목을 삭제한다.
      *
-     * - `.dnote` 파일 + 인덱스 항목만 제거
+     * - `.dnote` 파일 + 인덱스 항목을 제거하고, 이어서 디스크·메모리 썸네일과 저장 실패
+     *   마커·복구 스냅샷 사이드카도 함께 정리한다
      *
      * 멱등성: 파일이 이미 디스크에서 사라진 경우에도 인덱스만 정리하고 `true`를 반환한다.
      * 인덱스에서도 항목을 찾지 못한 경우에만 `false`를 반환한다.
@@ -90,31 +101,43 @@ interface LibraryRepository {
      *
      * @param itemId 변경할 항목 ID
      * @param newName 새 표시 이름 (공백 허용 X)
-     * @return 변경 성공 시 `true`, 항목이 없으면 `false`
+     * @return 변경 성공 시 `true`, 항목이 없거나 본문 로드 · 재기록이 실패하면 `false`. 취소는
+     *   `false` 가 아니라 `CancellationException` 으로 전파한다(클래스 KDoc "취소")
      */
     suspend fun rename(itemId: String, newName: String): Boolean
 
     /**
-     * Editor 흐름의 자동/수동 저장 직후 호출 — 문서 본문을 `.dnote` 에 영속화하고,
-     * 이어서 썸네일을 재생성하고 인덱스를 갱신한다.
+     * Editor 흐름의 자동/수동 저장 직후 호출 — 문서 본문을 `.dnote` 에 영속화하고 항목 수정 시각 ·
+     * 크기를 반영한 뒤, 썸네일 재생성을 시작한다.
      *
      * # 동작
      *
-     * 1. [itemId] 로 인덱스 항목 조회 (부재 시 no-op — race 방지)
-     * 2. 항목의 `sourceUri` 로
+     * 1. [itemId] 로 인덱스 항목 조회 (부재 시 본문 write 생략 — 저장 도중 삭제된 항목, [SaveDocumentOutcome.TARGET_ABSENT] 반환)
+     * 2. 쓰는 문서의 표시명을 항목 표시명으로 맞춘 뒤(manifest 표시명 = 항목 표시명) 항목의 `sourceUri` 로
      *    [com.starpiece.docunote.domain.document.repository.DocumentRepository.saveDocument] 위임
      *    ([com.starpiece.docunote.domain.document.validator] 검증 + atomic write 내부 봉인 — SHA-256/atomic 보존)
-     * 3. 백그라운드 썸네일 재생성 + 인덱스 `thumbnailUri` / `fileSize` / `modifiedAt` 갱신
+     * 3. 항목 `modifiedAt`(그 시각, `createdAt` 이상) · `fileSize` 를 갱신하고 인덱스를 저장
+     * 4. 백그라운드 썸네일 재생성 시작 — 완료되면 인덱스 `thumbnailUpdatedAt` 만 갱신
      *
-     * 본문 write (await) 가 백그라운드 썸네일/인덱스 갱신보다 선행 완료되므로, 썸네일 생성
+     * 1~3 은 저장소의 다른 변경 연산(생성 · 삭제 · 이름 변경 · Import)과 직렬화된다 — 같은 항목의 본문을
+     * 쓰는 연산이 겹치지 않는다. 본문 write (await) 가 썸네일 생성 시작보다 선행 완료되므로, 썸네일 생성
      * 성공/실패와 무관하게 본문은 디스크에 영속화된다.
+     *
+     * `modifiedAt` 은 [SaveDocumentOutcome.SAVED] 로 끝날 때만 갱신한다 — 예외 · 취소 ·
+     * [SaveDocumentOutcome.TARGET_ABSENT] 이면 바꾸지 않는다(ADR-0150 · Library Spec §3.1).
      *
      * Editor save 경로의 단일 진입점이다.
      *
-     * @param itemId 저장 대상 항목 ID (인덱스에 존재해야 함, 없으면 no-op)
+     * 예외 없는 정상 복귀가 곧 본문 write 수행을 뜻하지 않는다 — 반환값
+     * [SaveDocumentOutcome] 이 실제로 write 가 이루어졌는지([SaveDocumentOutcome.SAVED])
+     * 대상 부재로 건너뛰었는지([SaveDocumentOutcome.TARGET_ABSENT])를 호출자에게 구분해
+     * 전달한다.
+     *
+     * @param itemId 저장 대상 항목 ID
      * @param document 저장할 [Document] 인스턴스 (전체 본문)
+     * @return 본문 write 수행 여부를 나타내는 [SaveDocumentOutcome]
      */
-    suspend fun saveDocument(itemId: String, document: Document)
+    suspend fun saveDocument(itemId: String, document: Document): SaveDocumentOutcome
 
     /**
      * 외부 [InputStream] 의 `.dnote` 데이터를 라이브러리에 Import 합니다.
@@ -127,16 +150,22 @@ interface LibraryRepository {
      * # 동작
      *
      * 1. [input] 을 cacheDir 의 tmp 파일로 byte stream 복사
-     * 2. tmp 의 .dnote 무결성 검증 (manifest 부분 파싱)
-     * 3. 새 UUID 발급 (항상 새 ID, 기존 manifest id 무시)
-     * 4. 내부 baseDir 의 `{newId}.dnote` 로 atomic byte stream 복사
-     * 5. fileSize 측정 + 인덱스 추가
-     * 6. 백그라운드 썸네일 생성 트리거
+     * 2. magic bytes 게이트 — tmp 파일이 `.dnote` 컨테이너 형식인지 검증
+     * 3. manifest 게이트 — manifest.json 부분 파싱 + 무결성 검증
+     * 4. 본문 선검증 — tmp 경로의 document.json 을 역직렬화해 baseDir 복사 이전에 손상 여부를 확정
+     * 5. 새 UUID 발급 (항상 새 ID, 기존 manifest id 무시)
+     * 6. 내부 baseDir 의 `{newId}.dnote` 로 atomic byte stream 복사
+     * 7. fileSize 측정 + 인덱스 추가
+     * 8. 백그라운드 썸네일 생성 트리거
+     *
+     * 2~4 단계(거부 게이트)는 모두 6 단계(atomic 복사) 이전에 위치한다 — 거부된 Import 는 내부
+     * baseDir 에 아무것도 쓰지 않는다.
      *
      * # displayName 우선순위
      *
      * - [displayName] 이 non-null 이면 그 값을 사용 (SAF 메타데이터 반영)
-     * - null 이면 manifest.json 의 `displayName` 사용 (.dnote 자체 메타데이터 폴백)
+     * - null 이면 manifest.json 의 `displayName` 사용 (.dnote 자체 메타데이터 폴백) — 그것도 비었거나
+     *   공백뿐이면 기존 표시명과 겹치지 않는 기본 표시명
      *
      * # 자원 관리
      *
@@ -146,17 +175,38 @@ interface LibraryRepository {
      * # 외부 URI 권한
      *
      * `takePersistableUriPermission` 미사용 — 본 메서드는 콘텐츠를 내부로 복사하는 패턴이므로
-     * SAF transient 권한 (Activity 결과 시점에서 단발 read) 으로 충분합니다 (HLD §6.1).
+     * SAF transient 권한 (Activity 결과 시점에서 단발 read) 으로 충분합니다.
      *
      * # 예외 정책
      *
-     * - 손상된 .dnote / manifest 부재 → [IllegalArgumentException]
-     * - I/O 실패 → [com.starpiece.docunote.domain.exception.IOException] 또는 그 하위 타입
+     * - .dnote 형식이 아님 (magic bytes 검증 실패) →
+     *   [com.starpiece.docunote.domain.exception.InvalidDnoteFormatException]
+     * - manifest.json 누락 / 파싱 실패 →
+     *   [com.starpiece.docunote.domain.exception.CorruptedContainerException]
+     * - 본문 선검증(문서 저장소 로드) 실패 → 로드 예외 그대로. 현행 로드는 형식 버전 비호환 ·
+     *   본문 단계의 컨테이너 손상 · 문서 검증 위반을
+     *   [com.starpiece.docunote.domain.exception.DeserializationException] 으로 감싸 원인
+     *   사슬에 담는다 — [com.starpiece.docunote.domain.exception.UnsupportedFormatVersionException]
+     *   · [com.starpiece.docunote.domain.exception.InvalidDocumentException] 이 이 메서드에서
+     *   직접 던져지지 않는다
+     * - I/O 실패 → 스테이징 복사 · 형식 검사 단계는 `java.io.IOException`, 라이브러리 원자 복사 단계는
+     *   [com.starpiece.docunote.domain.exception.IOException] (공간 부족으로 판별되면
+     *   [com.starpiece.docunote.domain.exception.InsufficientStorageException])
      *
      * @param input 외부 .dnote 의 [InputStream] (호출자 close 책임)
-     * @param displayName SAF 메타데이터에서 추출한 표시 이름 (null 시 manifest.displayName 사용)
+     * @param displayName SAF 메타데이터에서 추출한 표시 이름 (null 시 위 "# displayName 우선순위")
      * @return Import 된 [LibraryItem] (id 발급 완료, 내부 파일 존재 보장, fileSize 채워짐)
-     * @throws IllegalArgumentException 손상된 .dnote / manifest 부재
+     * @throws com.starpiece.docunote.domain.exception.InvalidDnoteFormatException
+     *   .dnote 형식이 아님 (magic bytes 검증 실패)
+     * @throws com.starpiece.docunote.domain.exception.CorruptedContainerException
+     *   manifest.json 누락 또는 손상
+     * @throws com.starpiece.docunote.domain.exception.DeserializationException
+     *   본문 선검증 실패 — 역직렬화 실패, 형식 버전(manifest `formatVersion`) Major 불일치,
+     *   본문 단계의 컨테이너 손상, 문서 검증 위반을 모두 이 예외의 원인 사슬로 전달한다
+     * @throws java.io.IOException 스테이징 복사 · 형식 검사 단계의 I/O 실패
+     * @throws com.starpiece.docunote.domain.exception.IOException 라이브러리 원자 복사 단계의 I/O 실패
+     * @throws com.starpiece.docunote.domain.exception.InsufficientStorageException 라이브러리 원자
+     *   복사가 저장 공간 부족으로 실패
      */
     suspend fun importFromStream(input: InputStream, displayName: String? = null): LibraryItem
 
@@ -177,19 +227,22 @@ interface LibraryRepository {
      * 호출자가 [output] 의 close 책임을 가집니다 (use 블록 권장). 본 메서드는 [java.io.OutputStream.flush]
      * 까지 호출한 뒤 반환합니다 — 호출자의 use 블록이 close 시점에 SAF flush 를 보장합니다.
      *
-     * # Atomic Write
+     * # 비원자 복사
      *
-     * 외부 OutputStream 의 atomic 의미는 SAF 레이어 (CreateDocument 결과 Uri) 가 보장합니다 —
-     * 본 메서드는 단순 byte copy 로 충분합니다 (PdfExporter 패턴 일관).
+     * 본 메서드는 단순 byte copy 다 — 목적지 [OutputStream] 에 대한 원자적 교체를 제공하지
+     * 않는다. 복사 도중 실패하면 SAF 대상 파일에 부분 내용이 남을 수 있고, 본 메서드는 그
+     * 대상 파일을 정리하지 않는다.
      *
      * # 예외 정책
      *
-     * 본 메서드는 예외를 전파하지 않습니다. 실패 시 false 를 반환하며 호출자 (UI) 가 Toast 등으로
-     * 안내합니다. 상세 원인은 Logcat 의 stack trace 로 확인 가능합니다.
+     * 본 메서드는 실패를 예외로 전파하지 않습니다. 실패 시 false 를 반환하며 호출자 (UI) 가 Toast 등으로
+     * 안내합니다. 상세 원인은 Logcat 의 stack trace 로 확인 가능합니다. 취소는 실패가 아니라
+     * `CancellationException` 으로 전파합니다(클래스 KDoc "취소").
      *
      * @param itemId Export 대상 항목 ID
      * @param output 외부 .dnote 의 [OutputStream] (호출자 close 책임)
-     * @return 성공 시 `true`, 실패 (항목 부재 / I/O 실패) 시 `false`
+     * @return 성공 시 `true`, 실패 (항목 부재 / I/O 실패) 시 `false`. 취소는 `false` 가 아니라
+     *   `CancellationException` 으로 전파한다
      */
     suspend fun exportToStream(itemId: String, output: OutputStream): Boolean
 
@@ -205,7 +258,7 @@ interface LibraryRepository {
      * 1. itemId 로 인덱스 조회 + .dnote → [com.starpiece.docunote.domain.document.model.Document]
      *    deserialize ([com.starpiece.docunote.domain.document.repository.DocumentRepository.loadDocument])
      * 2. [com.starpiece.docunote.domain.export.PdfExporter.export] 위임 (벡터 PDF 출력)
-     * 3. 성공 시 `true`, 실패 시 `false` (예외 미전파)
+     * 3. 성공 시 `true`, 실패 시 `false` (실패는 예외로 전파하지 않는다 — 취소는 전파)
      *
      * # [exportToStream] (.dnote) 와의 차이
      *
@@ -219,16 +272,18 @@ interface LibraryRepository {
      * # 외부 URI 권한
      *
      * `takePersistableUriPermission` 미사용 — Activity 결과 시점 단발 write SAF transient
-     * 권한으로 충분합니다 (HLD §6.1).
+     * 권한으로 충분합니다.
      *
      * # 예외 정책
      *
-     * 본 메서드는 예외를 전파하지 않습니다. 실패 (항목 부재 / .dnote 손상 / PDF 변환 실패 /
-     * I/O 실패) 시 false 반환 — 호출자 (UI) 가 Toast 등으로 안내합니다.
+     * 본 메서드는 실패를 예외로 전파하지 않습니다. 실패 (항목 부재 / .dnote 손상 / PDF 변환 실패 /
+     * I/O 실패) 시 false 반환 — 호출자 (UI) 가 Toast 등으로 안내합니다. 취소는 실패가 아니라
+     * `CancellationException` 으로 전파합니다(클래스 KDoc "취소").
      *
      * @param itemId Export 대상 항목 ID
      * @param output 외부 PDF 의 [OutputStream] (호출자 close 책임)
-     * @return 성공 시 `true`, 실패 시 `false`
+     * @return 성공 시 `true`, 실패 시 `false`. 취소는 `false` 가 아니라 `CancellationException` 으로
+     *   전파한다
      */
     suspend fun exportToPdfStream(itemId: String, output: OutputStream): Boolean
 
@@ -238,12 +293,10 @@ interface LibraryRepository {
      * 있으면 그 완료를 기다린 뒤 판정한다 (단일-flight — 동일 항목에 대한 중복 렌더를 만들지
      * 않는다).
      *
-     * # 경로 규약 ([LibraryItem.thumbnailUri] 와 다름 — 의도적)
+     * # 경로 규약
      *
-     * 본 반환값은 **절대 경로**다. 인덱스 필드 [LibraryItem.thumbnailUri] 는 `cacheDir/library/`
-     * 기준 **상대 경로** 정책이며, 두 규약은 소비 방식이 다르다 — 인덱스는 캐시 루트 이동에
-     * 견디기 위해 상대 경로를 쓰고, 본 API 는 호출자가 곧바로 `BitmapFactory.decodeFile` 에
-     * 넘기는 1회성 소비라 절대 경로를 쓴다. 호출자는 반환된 경로를 저장하지 않는다.
+     * 본 반환값은 **절대 경로**다 — 호출자가 곧바로 `BitmapFactory.decodeFile` 에 넘기는 1회성
+     * 소비다. 썸네일 경로는 항목 필드로 영속하지 않으며, 호출자도 반환된 경로를 저장하지 않는다.
      *
      * # stream 이 아니라 경로를 반환하는 근거
      *

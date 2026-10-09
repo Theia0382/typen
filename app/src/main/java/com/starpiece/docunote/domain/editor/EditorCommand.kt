@@ -1,15 +1,17 @@
 package com.starpiece.docunote.domain.editor
 
+import com.starpiece.docunote.domain.document.OverlayReorder
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.layout.model.PointEMU
 
 /**
  * 사용자 액션을 표현하는 sealed interface — Editor 현재 single dispatch 진입점.
  *
- * **단일 dispatch 정책** — Editor spec v0.3 §10.1:
+ * **단일 dispatch 정책** — Editor spec §10.1:
  * 모든 사용자 액션은 [EditorCommand] sealed interface 의 자식으로 표현되며, ViewModel 이
  * Presentation 입력을 [EditorCommand] 로 변환한 뒤 `EditorEngine.execute(command)` 단일
  * 메서드에 dispatch 합니다. 각 [EditorCommand] dispatch 는 다음 4 단계의 단일 transaction
@@ -19,7 +21,7 @@ import com.starpiece.docunote.domain.document.model.TextFormat
  * 3. cursor / selection state 갱신 (재매핑).
  * 4. UndoStack snapshot 추가 (Undo/Redo/RollbackToSnapshot 제외).
  *
- * **Undo/Redo/Rollback 분리** — Editor spec v0.3 §11:
+ * **Undo/Redo/Rollback 분리** — Editor spec §11:
  * [Undo] / [Redo] / [RollbackToSnapshot] 는 다른 [EditorCommand] 와 동일한 sealed interface
  * 안 자식으로 표현되지만, EditorEngine 안에서 UndoStack snapshot 을 추가하지 않습니다.
  * - [Undo]: UndoStack 의 직전 snapshot 으로 rollback (RedoStack 에 현재 push).
@@ -29,12 +31,12 @@ import com.starpiece.docunote.domain.document.model.TextFormat
  *
  * **invariant**:
  * - I-FP5 (PermanentPage 첫 char Backspace no-op): [DeleteBackward] 의 영향 범위는 cursor 의
- *   owner PermanentPage 안으로 한정 (Editor spec v0.3 §4.2).
+ *   owner PermanentPage 안으로 한정 (Editor spec §4.2).
  * - I-FP3 (격상 시 PageId 승계): [AddOverlay] 가 EphemeralPage 를 PermanentPage 로 격상시킬
- *   때 PageId 가 보존됨 (Editor spec v0.3 §5).
+ *   때 PageId 가 보존됨 (Editor spec §5).
  *
  * @see EditorResult
- * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.3">Editor spec v0.3 §10.1 / §11</a>
+ * @see <a href="/Specs/editor/docunote-editor-spec">Editor spec §10.1 / §11</a>
  */
 sealed interface EditorCommand {
 
@@ -51,7 +53,10 @@ sealed interface EditorCommand {
      * 설정합니다. [overrideFormat] 이 null 이면 기존 동작 (cursor 위치 Run.format 사용) 과
      * 동일합니다.
      *
-     * Editor spec v0.3 §4.1.
+     * 비-collapsed selection 이면 `execute` 의 공통 프롤로그가 범위를 먼저 삭제한 뒤 본
+     * 동작을 잇습니다(editor Spec §4.1.4 · §4.2.4).
+     *
+     * Editor spec §4.1.
      *
      * @property text 삽입할 문자열. 빈 문자열이면 no-op.
      * @property overrideFormat 삽입 시 사용할 명시적 [TextFormat]. null 이면 cursor 위치
@@ -64,13 +69,44 @@ sealed interface EditorCommand {
     ) : EditorCommand
 
     /**
+     * 커서 바로 앞 [removedCount] 자를 [text] 로 대체 — IME 조합 갱신(자모 → 음절, 자동 수정 등
+     * 버퍼 끝 치환)의 단일 명령.
+     *
+     * 대체 범위는 커서 문단 안, 커서 바로 앞 [removedCount] 자다. 엔진은 그 범위를 선택으로 보고
+     * 선택 위 입력 대체 경로를 그대로 탄다 — 지우기 **전** 범위 첫 글자의 서식을 잡아 두고, 범위를
+     * 지운 뒤 `overrideFormat ?: 그 서식` 으로 [text] 를 넣는다(editor Spec §4.1.4). 그래서 조합 중인
+     * 글자가 다음 갱신으로 바뀌어도 그 글자의 서식이 새 글자로 이어진다. 결과 커서는 대체 텍스트
+     * 끝이며 선택은 collapsed 다.
+     *
+     * 사전조건: 선택이 collapsed · `removedCount >= 1` · [text] 비어 있지 않음 · `removedCount <=
+     * cursor.charOffset`. 하나라도 어기면 모델을 바꾸지 않고 `NoOp` 이다.
+     *
+     * Undo: 연속 입력 묶음 대상이다([InsertText] · [DeleteBackward] 와 같음).
+     *
+     * @property removedCount 커서 앞에서 지울 글자 수.
+     * @property text 넣을 문자열.
+     * @property overrideFormat 넣을 서식. `null` 이면 대체 범위 첫 글자 서식을 잇는다. 대기 서식
+     *           (선택 없이 켠 서식)을 소비할 때 ViewModel 이 그 서식 위에 대기 서식을 얹어 채운다.
+     *           기본값을 두지 않는다 — 명령을 다시 만드는 쪽이 이 값을 빠뜨리고도 컴파일되는
+     *           형상을 막는다.
+     */
+    data class ReplaceTextBeforeCursor(
+        val removedCount: Int,
+        val text: String,
+        val overrideFormat: TextFormat?
+    ) : EditorCommand
+
+    /**
      * Backspace — cursor 직전 char 삭제.
      *
      * 영향 범위는 cursor 의 owner PermanentPage 안으로 한정됩니다 (I-FP5 강제). 영향 범위
      * 결정은 [BackspaceImpact] sealed interface 로 표현되며, [BackspaceImpact.NoOp] 케이스
      * (PermanentPage 첫 char) 에서는 모델 변경이 발생하지 않습니다.
      *
-     * Editor spec v0.3 §4.2.
+     * 비-collapsed selection 이면 `execute` 의 공통 프롤로그가 범위를 먼저 삭제한 뒤 본
+     * 동작을 잇습니다(editor Spec §4.1.4 · §4.2.4).
+     *
+     * Editor spec §4.2.
      */
     data object DeleteBackward : EditorCommand
 
@@ -81,7 +117,10 @@ sealed interface EditorCommand {
      * 처리하며, 영향 범위는 owner PermanentPage 안으로 한정됩니다. 마지막 paragraph 의
      * 마지막 char 에서 Delete 는 no-op 입니다.
      *
-     * Editor spec v0.3 §4.2.
+     * 비-collapsed selection 이면 `execute` 의 공통 프롤로그가 범위를 먼저 삭제한 뒤 본
+     * 동작을 잇습니다(editor Spec §4.1.4 · §4.2.4).
+     *
+     * Editor spec §4.2.
      */
     data object DeleteForward : EditorCommand
 
@@ -92,7 +131,10 @@ sealed interface EditorCommand {
      * 가 발급된 paragraph 가 다음 위치에 삽입됩니다. cursor 는 새 paragraph 의 charOffset == 0
      * 으로 이동합니다.
      *
-     * Editor spec v0.3 §4.3.
+     * 비-collapsed selection 이면 `execute` 의 공통 프롤로그가 범위를 먼저 삭제한 뒤 본
+     * 동작을 잇습니다(editor Spec §4.1.4 · §4.2.4).
+     *
+     * Editor spec §4.3.
      */
     data object InsertParagraphBreak : EditorCommand
 
@@ -103,11 +145,31 @@ sealed interface EditorCommand {
      * 위치에서 split / merge 됩니다 (Run.format 변경 시 분할, 인접 Run 의 format 이 정확히
      * 동일하면 텍스트 concat + 단일 Run 으로 병합).
      *
-     * Editor spec v0.3 §4.4.
+     * Editor spec §4.3.2.
      *
      * @property patch 적용할 [TextFormatPatch] (nullable field 만 변경).
      */
     data class ApplyTextFormat(val patch: TextFormatPatch) : EditorCommand
+
+    /**
+     * 커서 바로 앞 [length] 자에 [patch] 적용 — 커서 · 선택은 그대로 둔다.
+     *
+     * 조합 중(IME 가 아직 확정하지 않은 글자가 있는 상태)에 툴바 서식을 바꿀 때, 그 조합 중인
+     * 글자를 선택된 텍스트처럼 다뤄 서식을 곧바로 입히는 명령이다(editor Spec §4.3.3.5). 범위
+     * 서식 적용과 같은 실행(Run 분할 · 병합 · reflow)을 하고, 텍스트는 바꾸지 않는다. 대기 서식은
+     * 설정하지도 지우지도 않는다.
+     *
+     * 사전조건: 선택이 collapsed · `1 <= length <= cursor.charOffset`. 어기면 `NoOp` 이다.
+     *
+     * Undo: 별도 entry([ApplyTextFormat] 과 같음). 조합 중에는 조합 Undo group 에 함께 묶인다.
+     *
+     * @property length 커서 앞에서 서식을 입힐 글자 수.
+     * @property patch 적용할 [TextFormatPatch] (nullable field 만 변경).
+     */
+    data class ApplyTextFormatToPrecedingText(
+        val length: Int,
+        val patch: TextFormatPatch
+    ) : EditorCommand
 
     /**
      * ParagraphFormat 적용 — cursor 또는 selection 의 owner paragraph 들에 적용.
@@ -115,7 +177,7 @@ sealed interface EditorCommand {
      * [ParagraphFormatPatch] 의 nullable field 만 변경되며, paragraph 단위로 paragraph.format
      * 만 교체됩니다. Run 분할 / 병합은 발생하지 않습니다.
      *
-     * Editor spec v0.3 §4.5.
+     * Editor spec §4.3.1.
      *
      * @property patch 적용할 [ParagraphFormatPatch] (nullable field 만 변경).
      */
@@ -124,13 +186,19 @@ sealed interface EditorCommand {
     /**
      * cursor 이동 — selection 비활성 (anchor == focus).
      *
-     * [target] 으로 cursor 를 이동시키고 selection 을 collapse 합니다.
+     * [target] 으로 cursor 를 이동시키고 selection 을 collapse 합니다. target 이 미해상이면
+     * [CursorTarget.Coordinate] 갈래는 활성 selection 을 Document 순서 시작점으로 접고 cursor
+     * 도 그 지점으로 옮기며, [CursorTarget.Direction] 갈래는 cursor 를 무변동으로 둡니다.
      *
-     * Editor spec v0.3 §4.6.
+     * Editor spec §11.1.
      *
      * @property target cursor 이동 목표 [CursorTarget].
+     * @property resumesEditing 편집 세션이 없는 상태에서 편집을 시작하려고 놓는 배치(true) /
+     *   편집 중의 이동(false) — 호출자가 판정해 싣는 의도 값. 엔진의 cursor 배치 산식은 두 경우
+     *   같다 — 이 값은 서식 적용 의도(pendingFormat)의 해제 정책(참고: Editor spec §4.3.3.3)만 읽는다.
+     *   순수 Kotlin (Android · 세션 개념 비의존).
      */
-    data class MoveCursor(val target: CursorTarget) : EditorCommand
+    data class MoveCursor(val target: CursorTarget, val resumesEditing: Boolean = false) : EditorCommand
 
     /**
      * selection 확장 — anchor 보존 + focus 이동.
@@ -138,11 +206,116 @@ sealed interface EditorCommand {
      * Shift+드래그 / Shift+방향키 시나리오. anchor 는 그대로 두고 focus 만 [target] 으로
      * 이동시킵니다. selection 이 collapsed 상태였다면 anchor 는 직전 cursor 위치로 고정됩니다.
      *
-     * Editor spec v0.3 §4.6.
+     * Editor spec §11.1.
      *
      * @property target focus 이동 목표 [CursorTarget].
      */
     data class ExtendSelection(val target: CursorTarget) : EditorCommand
+
+    /**
+     * 지점 기반 단어 선택 — long-press.
+     *
+     * [pointPageLocal] 이 가리키는 글자가 속한 단어의 경계를 산출해 selection 을 그 단어
+     * 범위로 설정합니다. 단어가 없으면(공백 · 구두점 · 빈 문단 · 본문 밖) cursor 만 그
+     * 지점에 배치하고 selection 은 collapse 됩니다.
+     *
+     * [pageId] + page-local EMU 만 싣습니다 (화면 좌표 → page-local 변환은 presentation
+     * 어댑터 책임).
+     *
+     * editor Spec §24.1.
+     *
+     * @property pageId 히트 테스트 대상 [PageId].
+     * @property pointPageLocal 히트 지점의 page-local EMU 좌표.
+     */
+    data class SelectWordAt(val pageId: PageId, val pointPageLocal: PointEMU) : EditorCommand
+
+    /**
+     * 지점 기반 텍스트 단위 선택 — 더블탭(문장) · 트리플탭(문단) escalation.
+     *
+     * [pointPageLocal] 이 가리키는 글자가 속한 [unit] 범위(문장 / 문단, `Word` 는
+     * `SelectWordAt` 어휘와 결과 동등)의 경계를 산출해 selection 을 그 범위로 설정합니다.
+     * 그 지점에 [unit] 범위가 없으면(공백 · 구두점 · 빈 문단 · 글자 box 밖) cursor 만 그
+     * 지점에 배치하고 selection 은 collapse 됩니다.
+     *
+     * [pageId] + page-local EMU 만 싣습니다 (화면 좌표 → page-local 변환은 presentation
+     * 어댑터 책임).
+     *
+     * editor Spec §24.10 / §24.1(단어 공용 게이트), ADR-0116.
+     *
+     * @property pageId 히트 테스트 대상 [PageId].
+     * @property pointPageLocal 히트 지점의 page-local EMU 좌표.
+     * @property unit 산출할 범위 단위.
+     */
+    data class SelectTextUnitAt(
+        val pageId: PageId,
+        val pointPageLocal: PointEMU,
+        val unit: TextSelectionUnit
+    ) : EditorCommand
+
+    /**
+     * selection 의 anchor / focus 역할을 정렬 — 잡은 끝을 focus 로 만든다.
+     *
+     * 핸들 드래그가 "잡은 끝을 계속 움직인다"를 표현하려면 `ExtendSelection` 이 옮기는
+     * focus 가 잡은 끝과 같아야 한다. [edge] 가 가리키는 Document 순서 끝(정렬 결과 —
+     * `orderSelectionByDocumentPosition`)이 이미 focus 면 아무 일도 하지 않고, 아니면
+     * anchor 와 focus 를 맞바꾼다 — 각 `Cursor` 인스턴스(affinity 포함)를 그대로 교환할
+     * 뿐 재계산하지 않는다.
+     *
+     * Document 는 변경되지 않는다. cursor 는 새 focus 위치로 갱신된다.
+     *
+     * **NoOp 갈래**: selection 이 collapsed 이면(교환할 두 끝이 없음)
+     * `"AlignSelectionFocus selection collapsed"`, [edge] 가 가리키는 끝이 이미 focus 이면
+     * `"AlignSelectionFocus already focus"` 사유의 [ExecutionOutcome.NoOp] 을 반환하고
+     * selection / cursor 를 입력 그대로 보존한다.
+     *
+     * Undo 에 기록되지 않는다(selection 만 변경, Document 무변동).
+     *
+     * editor Spec §24.9.
+     *
+     * @property edge 잡은 끝의 Document 순서 위치(시작 / 끝).
+     */
+    data class AlignSelectionFocus(val edge: SelectionEdge) : EditorCommand
+
+    /**
+     * selection 을 Document 순서 시작점(`PageTextSelection.anchorPoint` — 페이지 삭제·전체
+     * 선택과 같은 기준점)으로 collapse 하고 cursor 도 그 지점에 둔다 — Document 무변동.
+     *
+     * element 선택 전이·InputMode 전환 시 활성 텍스트 selection 을 걷어내는 chrome 발 소거
+     * 트리거의 단일 진입점입니다.
+     *
+     * editor Spec §24.5.
+     */
+    data object CollapseSelection : EditorCommand
+
+    /**
+     * 현재 selection 범위 삭제 — Document 갱신 + reflow.
+     *
+     * collapsed selection 이면 no-op. anchor / focus 를 Document 순서로 정렬한 뒤 그 범위의
+     * 텍스트를 삭제하고, 커서는 범위 시작 위치(= 접합점)로 이동해 collapse 됩니다. 선택이
+     * 여러 흐름(PermanentPage)에 걸쳐 있으면 흐름별 구간으로 나뉘어 각자 독립적으로
+     * 지워지고, 흐름끼리는 잇지 않고 페이지 구조를 그대로 보존합니다.
+     *
+     * 비-collapsed selection 위 [InsertText] / [DeleteBackward] / [DeleteForward] /
+     * [InsertParagraphBreak] dispatch 시 `execute` 의 공통 프롤로그가 본 명령과 동등한 삭제를
+     * 먼저 수행한 뒤 본 동작을 잇습니다 (editor Spec §4.1.4 · §4.2.4).
+     *
+     * editor Spec §4.2.4.
+     */
+    data object DeleteSelection : EditorCommand
+
+    /**
+     * 전체 선택 — 무인자.
+     *
+     * 선택이 텍스트를 걸친 시각 페이지가 2장 이상이면 대상은 그 전 구간(첫 걸친 페이지의
+     * 시작 ~ 마지막 걸친 페이지의 끝, 흐름 무관)이고, 그렇지 않으면(collapsed 포함) 선택
+     * 시작점(collapsed 면 커서)의 표시 페이지 텍스트 전체입니다. 성공 시 selection 은 그
+     * 범위(문단 break 는 범위 밖)로 설정되고 커서는 범위 끝(focus)에 놓입니다. 대상 범위에
+     * 선택할 텍스트가 없거나 이미 전부 선택돼 있으면 no-op(document / cursor / selection 모두
+     * 입력 그대로 보존).
+     *
+     * editor Spec §24.8.
+     */
+    data object SelectPageText : EditorCommand
 
     /**
      * overlay 추가 — EphemeralPage 격상 트리거 가능.
@@ -151,11 +324,11 @@ sealed interface EditorCommand {
      * PermanentPage 로의 격상 atomic transaction 이 발생하며 PageId 가 승계됩니다 (I-FP3).
      * 결과는 [OverlayAddResult] 로 [EditorResult.outcome] 안에서 전달됩니다.
      *
-     * [target] 이 가리키는 Page 가 Document 안에 없으면(공급형 dangling 또는 해상형 해상
-     * 실패) 도메인 안 폴백 사다리(`resolveOverlayFallbackPage`)가 대체 [PermanentPage] 를
-     * 찾아 결과를 보존 귀속합니다 — 사용자 입력을 무음 폐기하지 않습니다.
+     * [target] 이 가리키는 Page 가 Document 안에 없으면(dangling) 도메인 안 폴백
+     * 사다리(`resolveOverlayFallbackPage`)가 대체 [PermanentPage] 를 찾아 결과를 보존
+     * 귀속합니다 — 사용자 입력을 무음 폐기하지 않습니다.
      *
-     * @see <a href="/Docs/Specs/editor/docunote-editor-spec">editor Spec §5</a>
+     * @see <a href="/Specs/editor/docunote-editor-spec">editor Spec §5</a>
      * @property target overlay 추가 대상의 산출 권위 ([Target] 참조).
      * @property element 추가할 [PageElement] (StrokeElement / ShapeElement / ImageElement).
      */
@@ -163,19 +336,17 @@ sealed interface EditorCommand {
         /**
          * overlay 추가 대상의 산출 권위.
          *
-         * - [Page] — 공급형: 명령 인자 권위. 호출자가 산출 책임을 진다 (손글씨·도형의 밴드
-         *   각인 ownerPageId). Document 안에 없으면(dangling) 도메인 폴백 사다리가 발동한다.
-         * - [CaretDisplayPage] — 해상형: dispatch 시점에 도메인이 커서 표시 페이지 권위
-         *   (`LayoutEngine.resolveCaretPosition`) 로 해상한다. 경계 offset
-         *   (`charOffset == lastFitCharInPara`) 은 자식 밴드로 결정론 수렴한다. 해상이
-         *   실패해도(퇴화 contentArea 등) 같은 폴백 사다리로 합류해 보존 귀속한다.
+         * - [Page] — 공급형: 명령 인자 권위. 호출자가 산출 책임을 진다 (손글씨·도형이 그려진
+         *   밴드의 ownerPageId, 이미지는 배치 모드에서 사용자가 누른 페이지). Document 안에
+         *   없으면(dangling) 도메인 폴백 사다리가 발동한다.
+         *
+         * 갈래가 하나지만 sealed 로 둔다 — 대상 산출 권위가 타입으로 드러나고, 산출 방식이 다른
+         * 갈래가 생기면 [EditorEngineImpl][com.starpiece.docunote.domain.editor.EditorEngineImpl]
+         * 의 대상 분기가 컴파일 오류로 처분을 요구한다(ADR-0165).
          */
         sealed interface Target {
             /** 공급형 — 명령 인자로 넘어온 [pageId] 가 권위. */
             data class Page(val pageId: PageId) : Target
-
-            /** 해상형 — dispatch 시점 커서 표시 페이지 권위로 도메인이 해상. */
-            data object CaretDisplayPage : Target
         }
     }
 
@@ -186,7 +357,7 @@ sealed interface EditorCommand {
      * 제거합니다. EphemeralPage 가 대상이거나 elementId 가 존재하지 않으면 NoOp 로 처리되며
      * Document 는 무변동입니다.
      *
-     * **격상 트리거 0** — Editor spec v0.6 §5.4:
+     * **격상 트리거 0** — Editor spec §5.4:
      * [AddOverlay] 와 비대칭적으로 본 command 는 EphemeralPage → PermanentPage 격상 트리거를
      * 갖지 않습니다. 제거는 단일 effect 이며 PermanentPage 단방향 모델에서 자연 정합입니다.
      *
@@ -208,7 +379,7 @@ sealed interface EditorCommand {
      *
      * @property pageId 제거 대상 PermanentPage 의 [PageId]. EphemeralPage 입력은 NoOp.
      * @property elementId 제거 대상 element 의 [ElementId].
-     * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.6">Editor spec v0.6 §5.4</a>
+     * @see <a href="/Specs/editor/docunote-editor-spec">Editor spec §5.4</a>
      */
     data class RemoveOverlay(val pageId: PageId, val elementId: ElementId) : EditorCommand
 
@@ -249,7 +420,7 @@ sealed interface EditorCommand {
      *
      * @property pageId 교체 대상 PermanentPage 의 [PageId]. EphemeralPage 입력은 NoOp.
      * @property element 교체할 완성된 [PageElement]. `element.id` 로 기존 element 를 식별합니다.
-     * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.13">Editor spec v0.13 §5.5</a>
+     * @see <a href="/Specs/editor/docunote-editor-spec">Editor spec §5.5</a>
      */
     data class ReplaceOverlay(val pageId: PageId, val element: PageElement) : EditorCommand
 
@@ -308,11 +479,55 @@ sealed interface EditorCommand {
     ) : EditorCommand
 
     /**
+     * overlay 순서 조정 — 겹침 층 안에서 element 하나를 [reorder] 만큼 옮긴다.
+     *
+     * [pageId] 의 PermanentPage 의 `overlays` 에서 [elementId] 를 [reorder]
+     * ([com.starpiece.docunote.domain.document.OverlayReorder]) 로 옮긴 결과를
+     * `overlays.reordered(elementId, reorder)`(`domain/document/OverlayReorder.kt`)로 구한다.
+     * 대상의 겹침 층([com.starpiece.docunote.domain.document.model.StackingTier])은 바뀌지
+     * 않는다 — 이동은 같은 겹침 층을 공유하는 이웃 범위로 한정된다.
+     *
+     * **이웃은 execute 시점 문서에서 해상된다** — 이 명령은 대상 id 와 연산만 싣는 의미 연산이고,
+     * 이웃 스냅샷은 싣지 않는다.
+     *
+     * **outcome** — `EditorResult.outcome`:
+     * - [ExecutionOutcome.Success] — 정상 이동 path (mutation 발생). `flow` / `pageSettings`
+     *   는 인스턴스 보존, cursor / selection 은 전달값 그대로 보존.
+     * - [ExecutionOutcome.NoOp] — Page not found / EphemeralPage 입력 (I-EP1 자명 만족) /
+     *   `overlays.reordered(...)` 가 `null`(대상 부재 또는 이웃 부분열의 끝에 있어 그
+     *   방향으로 더 옮길 곳이 없음) 인 경우. [ReplaceOverlay] 와 동형으로 신규 sealed
+     *   wrapper 신설 0 (YAGNI).
+     *
+     * **reflow 0**: overlays 순서 조정은 텍스트 흐름과 무관하므로 LayoutEngine reflow 호출이
+     * 불필요하며, cursor / selection 은 그대로 보존됩니다.
+     *
+     * **격상 0**: 대상은 이미 overlays 를 가진 PermanentPage 뿐이라 EphemeralPage 격상 트리거가
+     * 없다 — [AddOverlay] / [RelocateOverlay] 의 EphemeralPage 대상 격상 갈래와 달리 outcome 은
+     * [ExecutionOutcome.OverlayAdded] 가 되지 않는다.
+     *
+     * **Undo**: Success 1회 = Undo entry 1개. debounce buffer 대상이 아니다 — 같은 대상에 연속
+     * dispatch 해도 명령마다 별도 entry 로 쌓인다. NoOp 은 entry 를 만들지 않는다.
+     *
+     * **invariant**:
+     * - I-EP1 (EphemeralPage.overlays.isEmpty) — EphemeralPage 입력 시 NoOp, overlays 변동 0.
+     * - I-P3 (PermanentPage.overlays 안 ElementId 유일) — 원소 재배열만 수행, 추가/제거 0.
+     *
+     * @property pageId 조정 대상 PermanentPage 의 [PageId]. EphemeralPage 입력은 NoOp.
+     * @property elementId 이동 대상 element 의 [ElementId].
+     * @property reorder 적용할 순서 연산.
+     */
+    data class ReorderOverlay(
+        val pageId: PageId,
+        val elementId: ElementId,
+        val reorder: OverlayReorder
+    ) : EditorCommand
+
+    /**
      * 새 페이지 추가 — anchor 페이지 다음 위치에 빈 PermanentPage 삽입.
      *
      * [anchorPageId] 가 가리키는 PermanentPage 의 다음 위치에 빈 PermanentPage 가 삽입됩니다.
      * EphemeralPage 가 anchor 인 경우 anchor 의 부모 PermanentPage 다음 위치에 삽입됩니다
-     * (Editor spec v0.3 §5.4).
+     * (Editor spec §5.4).
      *
      * @property anchorPageId 새 PermanentPage 가 삽입될 anchor [PageId].
      */
@@ -321,10 +536,10 @@ sealed interface EditorCommand {
     /**
      * 페이지 나누기 — cursor 위치에서 PermanentPage 를 두 PermanentPage 로 분할.
      *
-     * Editor spec v0.4 §8.4. cursor 가 EphemeralPage 안이면 부모 PermanentPage 로 자동 resolve
+     * Editor spec §8.4. cursor 가 EphemeralPage 안이면 부모 PermanentPage 로 자동 resolve
      * 됩니다. paragraph 중간 cursor 면 paragraph split 선행 후 LayoutEngine.split 호출.
      * 분할 후 cursor 는 새 PermanentPage 의 첫 paragraph 의 charOffset 0 으로 이동합니다.
-     * selection 활성 시 해제 (cross-PermanentPage 차단 정합).
+     * selection 활성 시 새 cursor 하나로 접힙니다.
      *
      * **invariant**:
      * - I-FP1 (PermanentPage 단조 증가): 새 PermanentPage 의 PageId 는 단조증가.
@@ -337,7 +552,7 @@ sealed interface EditorCommand {
     /**
      * 페이지 합치기 — 인접한 두 PermanentPage 결합.
      *
-     * Editor spec v0.4 §8.5. 사용자 명시 인자로 anchor / merged 두 PermanentPage 를 받습니다.
+     * Editor spec §8.5. 사용자 명시 인자로 anchor / merged 두 PermanentPage 를 받습니다.
      * [anchorPermanentPageId] 의 PermanentPage 는 결합 후에도 정체성 / pageSettings 가
      * 보존되며, [mergedPermanentPageId] 의 PermanentPage 는 anchor 에 흡수되어 Document 에서
      * 제거됩니다.
@@ -360,12 +575,12 @@ sealed interface EditorCommand {
     ) : EditorCommand
 
     /**
-     * 페이지 삭제 — 커서가 위치한 표시 페이지를 파괴적으로 삭제.
+     * 페이지 삭제 — 선택 인지 표시 페이지를 파괴적으로 삭제 (참고: editor Spec §8.7).
      *
-     * editor Spec §8.7. 무인자 command — 대상은 dispatch 시점의 `cursor` 로부터
-     * `LayoutEngine.resolveCaretPosition` 이 산출하는 **표시 페이지**로 확정된다
-     * ([com.starpiece.docunote.domain.document.findOwningPermanentPage] 로의 owner 정규화 폴백은 없음). 대상 타입에 따라 거동이
-     * 갈린다:
+     * 무인자 command — 대상은 dispatch 시점의 선택 인지 표시 페이지다: collapsed selection
+     * 이면 커서, 아니면 선택 시작점(Document 순서 시작점) 을 `EditorEngine.resolveDisplayPageId` 가
+     * 해상한다 ([com.starpiece.docunote.domain.document.findOwningPermanentPage] 로의 owner
+     * 정규화 폴백은 없음, 참고: editor Spec §8.7). 대상 타입에 따라 거동이 갈린다:
      *
      * - 대상이 [com.starpiece.docunote.domain.document.model.PermanentPage] 이고 자식
      *   [com.starpiece.docunote.domain.document.model.EphemeralPage] 를 보유하면, 첫 자식을
@@ -383,17 +598,18 @@ sealed interface EditorCommand {
      * 실패 시 [EditorResult.outcome] 은 [ExecutionOutcome.DeletePageFailed]
      * (Document / cursor / selection 무변동).
      *
-     * @see <a href="/Docs/Specs/editor/docunote-editor-spec">editor Spec §8.7</a>
+     * @see <a href="/Specs/editor/docunote-editor-spec">editor Spec §8.7</a>
      */
     data object DeletePage : EditorCommand
 
     /**
      * Undo — UndoStack 의 직전 snapshot 으로 rollback.
      *
-     * 현재 [DocumentSnapshot] 을 RedoStack 에 push 하고, UndoStack 의 직전 snapshot 으로 모델 /
-     * cursor / selection 을 복원합니다. UndoStack 이 비어 있으면 no-op.
+     * 현재 [DocumentSnapshot] 을 RedoStack 에 push 하고, UndoStack 의 직전 snapshot 으로 document 와
+     * cursor 를 복원하며, selection 은 그 cursor 에서 collapsed 로 돌립니다. UndoStack 이 비어 있으면
+     * no-op.
      *
-     * Editor spec v0.3 §11: 본 command 는 UndoStack 에 새 snapshot 을 추가
+     * Editor spec §11: 본 command 는 UndoStack 에 새 snapshot 을 추가
      * 하지 않습니다.
      */
     data object Undo : EditorCommand
@@ -401,10 +617,11 @@ sealed interface EditorCommand {
     /**
      * Redo — RedoStack 의 직전 snapshot 으로 forward.
      *
-     * 현재 [DocumentSnapshot] 을 UndoStack 에 push 하고, RedoStack 의 직전 snapshot 으로 모델 /
-     * cursor / selection 을 복원합니다. RedoStack 이 비어 있으면 no-op.
+     * 현재 [DocumentSnapshot] 을 UndoStack 에 push 하고, RedoStack 의 직전 snapshot 으로 document 와
+     * cursor 를 복원하며, selection 은 그 cursor 에서 collapsed 로 돌립니다. RedoStack 이 비어 있으면
+     * no-op.
      *
-     * Editor spec v0.3 §11: 본 command 는 UndoStack 에 새 snapshot 을 추가
+     * Editor spec §11: 본 command 는 UndoStack 에 새 snapshot 을 추가
      * 하지 않습니다.
      */
     data object Redo : EditorCommand
@@ -414,7 +631,8 @@ sealed interface EditorCommand {
      * reflow.
      *
      * editor Spec §11.1 의 single dispatch 진입점 정합. EditorViewModel 의 페이지 설정 적용
-     * 헬퍼가 커서 소유 PermanentPage 를 해상해 본 command 로 dispatch 합니다.
+     * 헬퍼가 선택 시작점(선택이 없으면 커서) 소유 PermanentPage 를 해상해 본 command 로
+     * dispatch 합니다.
      *
      * **처리 (executeApplyPageSettings)**:
      * 1. [pageId] 의 [com.starpiece.docunote.domain.document.model.Page] 검색
@@ -426,8 +644,11 @@ sealed interface EditorCommand {
      *    invariant 에 의해 자식 EphemeralPage 의 pageSettings 변경은 반드시 부모 PermanentPage
      *    PageId 입력으로만 수행 가능).
      * 3. 대상 [com.starpiece.docunote.domain.document.model.PermanentPage] 의 pageSettings 를
-     *    [pageSettings] 로 교체 (immutable copy-on-write — flow / overlays / ephemeralPageIds
-     *    보존).
+     *    [pageSettings] 로 교체 (immutable copy-on-write — flow / ephemeralPageIds 보존). overlays 는
+     *    새 페이지 사각형 기준으로 [com.starpiece.docunote.domain.document.model.translatedIntoPage] 를
+     *    적용한다 — 새 치수에서 페이지 밖에 놓이게 된 도형·이미지는 같은 명령 안에서 페이지 안으로
+     *    평행 이동하고(되돌리면 용지와 위치가 함께 돌아온다), 손글씨와 이미 안에 있는 element 는 같은
+     *    인스턴스로 남는다.
      * 4. [com.starpiece.docunote.domain.layout.LayoutEngine.applyTextFlowChange] 호출 —
      *    `changedPermanentPageIds = setOf(pageId)` (변경 PermanentPage 만
      *    reflow, 다른 PermanentPage 의 흐름 격리 — I-FP5 정합).
@@ -439,7 +660,7 @@ sealed interface EditorCommand {
      *   TextFlow + 자식 EphemeralPage chain) 으로 한정. 다른 PermanentPage 영향 0.
      *
      * @property pageId 적용 대상 PermanentPage 의 [PageId]. EphemeralPage 입력은 NoOp 로 처리.
-     * @property pageSettings 적용할 [PageSettings] (pageSize / margins / orientation).
+     * @property pageSettings 적용할 [PageSettings] (pageSize / margins).
      */
     data class ApplyPageSettings(
         val pageId: PageId,
@@ -454,7 +675,7 @@ sealed interface EditorCommand {
      * ViewModel 이 직전 commit 시점의 [DocumentSnapshot] 을 보유하다 본 command 로 dispatch
      * 합니다.
      *
-     * Editor spec v0.3 §11.4: 본 command 는 UndoStack 에 새 snapshot 을 추가
+     * editor Spec §11.1: 본 command 는 UndoStack 에 새 snapshot 을 추가
      * 하지 않습니다.
      *
      * @property snapshot 복원 대상 [DocumentSnapshot].

@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
 import com.starpiece.docunote.domain.library.model.LibraryItem
+import com.starpiece.docunote.presentation.compose.util.withMainResume
 import com.starpiece.docunote.presentation.util.formatFileSize
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -56,7 +57,7 @@ import java.util.Locale
  * - 단일 [LibraryItem] 을 5:7 비율 카드로 표시 (썸네일 + displayName + fileSize + modifiedAt)
  * - 썸네일 2단 폴백 흐름 수행 (메모리 LRU → [onEnsureThumbnail] 위임)
  * - 카드 클릭 시 [onClick] 콜백 호출 — Editor 진입은 호출자(LibraryScreen)가 라우팅
- * - 우하단 ⋮ IconButton + [DropdownMenu] 로 항목별 액션 (이름 변경 / 내보내기 / 삭제) 노출
+ * - 우하단 ⋮ IconButton + [DropdownMenu] 로 항목별 액션 (이름 변경 / 내보내기 / PDF로 내보내기 / 삭제) 노출
  *
  * # 카드 구조
  *
@@ -105,17 +106,19 @@ import java.util.Locale
  *
  * # 중요 규약 (SSoT 보존)
  *
- * - 디코드 성공 시 [thumbnailCache] 만 갱신. [LibraryItem.thumbnailUri] 인덱스는 mutate 하지 않음.
+ * - 디코드 성공 시 [thumbnailCache] 만 갱신. 항목 · 인덱스는 mutate 하지 않음.
  * - [BitmapFactory.decodeFile] 는 항상 [Dispatchers.IO] 에서 실행.
+ * - 확보 · 디코드 결과의 반영(캐시 넣기 · 표시 값)은 메인 스레드에서 한다 — 확보와 디코드를
+ *   `withMainResume` 안에서 기다려 돌려받는다(ui-assembly Spec UI-INV7).
  * - 실패 시 `value = null` 유지 → 무한 루프 방지.
- * - 디스크 경로 지식·문서 로드·생성기 호출은 전부 [onEnsureThumbnail] 뒤로 회수되어, 카드가
+ * - 디스크 경로 지식·문서 로드·생성기 호출은 전부 [onEnsureThumbnail] 뒤(Repository)에 있어, 카드가
  *   두 번째 writer 가 되지 않는다 (단일 writer = Repository).
  *
  * # `produceState` key 구성
  *
  * `key1 = item.id, key2 = item.thumbnailUpdatedAt` — 재생성이 완료되어 `thumbnailUpdatedAt` 이
- * 갱신되면 producer 가 자동 재실행된다. (기존 `thumbnailUri` 는 [LibraryRepository
- * .ensureThumbnail] 이 경로 자체를 반환하므로 재실행 트리거로 더 이상 쓰이지 않는다.)
+ * 갱신되면 producer 가 자동 재실행된다. 썸네일 경로는 [LibraryRepository.ensureThumbnail] 이
+ * 반환하므로 key 가 될 필요가 없다.
  *
  * `produceState` 의 `value` 는 key 가 바뀌어도 보존되므로(내부 `remember` 에 key 가 없다),
  * producer 는 재실행될 때마다 메모리 LRU 를 **다시 읽어** 현재 세대 값으로 맞춘다. 캐시가
@@ -127,12 +130,13 @@ import java.util.Locale
  * @param thumbnailCache 메모리 LRU 캐시 (DI by LibraryScreen)
  * @param onEnsureThumbnail `id` → 썸네일 절대 경로(또는 `null`) 콜백. LibraryScreen 이
  *   [com.starpiece.docunote.domain.library.repository.LibraryRepository.ensureThumbnail] 을
- *   닫아 전달한다 (S3 단일 writer — 카드는 Repository 표면을 직접 쥐지 않는다)
+ *   닫아 전달한다 (단일 writer — 카드는 Repository 표면을 직접 쥐지 않는다)
  * @param onClick 카드 클릭 콜백 — LibraryScreen 이 Editor 진입으로 라우팅
  * @param onRename "이름 변경" 메뉴 콜백 — LibraryScreen 이 [com.starpiece.docunote
  *   .presentation.compose.screens.library.dialogs.RenameDialog] 표시
- * @param onExport "내보내기" 메뉴 콜백 — LibraryScreen 이 SAF CreateDocument launcher 를
- *   런칭하여 [com.starpiece.docunote.domain.library.repository.LibraryRepository.exportToStream] 호출
+ * @param onExport "내보내기" 메뉴 콜백 — LibraryScreen 이 SAF CreateDocument launcher
+ *   ([DNOTE_GENERIC_MIME_TYPE])를 런칭하여
+ *   [com.starpiece.docunote.domain.library.repository.LibraryRepository.exportToStream] 호출
  * @param onPdfExport "PDF로 내보내기" 메뉴 콜백 — LibraryScreen 이 SAF
  *   CreateDocument(application/pdf) launcher 를 런칭하여
  *   [com.starpiece.docunote.domain.library.repository.LibraryRepository.exportToPdfStream] 호출
@@ -173,10 +177,12 @@ fun LibraryItemCard(
         // 즉시 걷어낸다. 남겨두면 stale 썸네일이 그대로 표시된다.
         value = null
 
-        // Step 2: Repository 단일 writer 위임 — 경로 지식·문서 로드·생성기 호출 전부 회수
-        val path = onEnsureThumbnail(item.id)
-        val decoded = path?.let {
-            withContext(Dispatchers.IO) { BitmapFactory.decodeFile(it) }
+        // Step 2: Repository 단일 writer 위임 — 경로 지식·문서 로드·생성기 호출은 전부 Repository 몫
+        // 확보 · 디코드는 메인이 아닌 스레드에서 끝난다 — 결과는 메인에서 돌려받아 반영한다(ui-assembly Spec UI-INV7)
+        val decoded = withMainResume {
+            onEnsureThumbnail(item.id)?.let { path ->
+                withContext(Dispatchers.IO) { BitmapFactory.decodeFile(path) }
+            }
         }
         if (decoded != null) {
             thumbnailCache.put(item.id, decoded)

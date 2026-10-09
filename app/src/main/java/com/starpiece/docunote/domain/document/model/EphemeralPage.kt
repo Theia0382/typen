@@ -28,7 +28,7 @@ import kotlinx.serialization.Serializable
  * - **I-EP4** (char-level 상한): `flowRange.endParaIndex <= 부모 paragraphs.size` 이며,
  *   `endParaIndex < paragraphs.size` 인 경우 `endCharInPara <= paragraphs[endParaIndex].textLength`,
  *   `endParaIndex == paragraphs.size` 인 경우 `endCharInPara == 0`. 동일 패턴이 start
- *   에도 적용됩니다 (spec v0.4 §5.4). 본 클래스 단독으로 상한 검증 불가 ([flowRange] 자체는
+ *   에도 적용됩니다 (spec §5.4). 본 클래스 단독으로 상한 검증 불가 ([flowRange] 자체는
  *   사전적 비교 I-EP3 만 검증). 부모 reference 가 있어야 가능 →
  *   [com.starpiece.docunote.domain.document.validation.DocumentValidator] 책임.
  *
@@ -49,7 +49,7 @@ import kotlinx.serialization.Serializable
  *   위해 명시적으로 검증합니다 (다중 위반 시 first-fail 정책 — I-EP1 이 먼저 throw 됨).
  * - **I-EP3** ([flowRange] 의 char-level 사전적 비교 — `(startParaIndex, startCharInPara) <=
  *   (endParaIndex, endCharInPara)` + 4 필드 non-negative): [FlowRange.init] 에서 자체 검증.
- * - **I-P4** (`overlays` bounds 페이지 영역 교차): I-EP1 만족 시 자명 만족 (overlays 가
+ * - **I-P6** (도형·이미지의 잉크 경계가 페이지 사각형 안): I-EP1 만족 시 자명 만족 (overlays 가
  *   비어있으므로). 별도 검증 0.
  *
  * # Domain Layer 순수성
@@ -70,18 +70,27 @@ import kotlinx.serialization.Serializable
  *                     측정 산출물이며, 표시 경계의 정본이 아니다. PDF·썸네일 export 와 화면
  *                     로드 진입점은 소비 시점에 자기 엔진으로 재-layout 한 산출을 렌더·install
  *                     대상으로 채택하므로 그 경로에서 이 필드는 대체되는 파생 힌트로만 쓰인다.
- *                     소비 엔진이 다른 격자로 이 값을 그대로 해석해야 하는 경로(예: 오래된
- *                     자식 chain 을 그대로 들고 있는 상태)에서는
+ *                     이 값을 만든 fit 생산측(`computeFitRangeForViewport`)과 이를 읽는 표시
+ *                     슬라이스 소비측은 같은 함수
  *                     [com.starpiece.docunote.domain.layout.model.ParagraphLineLayout.findLineBoundaryIndex]
- *                     가 소비 격자의 line 경계로 스냅한다. wire 직렬화·`DnoteFormatVersion` 은
- *                     이 지위 변경과 무관하게 그대로다.
+ *                     로 char 경계를 line 경계에 스냅한다 — 다른 격자로 이 값을 그대로 해석해야
+ *                     하는 경로(예: 오래된 자식 chain 을 그대로 들고 있는 상태)에서도 소비측은
+ *                     이 함수로 소비 격자의 line 경계에 스냅한다. wire 직렬화·`DnoteFormatVersion`
+ *                     은 이 지위 변경과 무관하게 그대로다.
+ *
+ *                     **정준 DPI 도입 이후 격자 구분**: 정준 앱(측정 정준 DPI 상수로 layout 을
+ *                     산출하는 앱 버전)이 만든 문서는 화면·PDF·썸네일 세 엔진이 같은 측정 격자를
+ *                     쓰므로 이 값이 가리키는 line 경계가 전 엔진 공통이다. 반면 그 이전 앱
+ *                     버전(엔진마다 다른 density 기반 DPI 로 측정)이 만든 문서는 이 값이 그
+ *                     구 엔진 고유의 외래 격자일 수 있어, 위에서 말한 재-layout·스냅 경로가
+ *                     여전히 필요하다.
  *
  * @see Page
  * @see PermanentPage
  * @see TextFlow
  * @see FlowRange
  * @see PageSettings
- * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec">Domain Model Spec §3.4 / §5.4</a>
+ * @see <a href="/Specs/domain-model/docunote-domain-model-spec">Domain Model Spec §3.4 / §5.4</a>
  */
 @Serializable
 @SerialName("ephemeral")

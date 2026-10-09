@@ -8,7 +8,7 @@ import org.junit.Test
 /**
  * [Paragraph] init 블록 invariant 단위 테스트.
  *
- * spec v0.2 §5.6 의 단일 인스턴스 invariant 가 init 시점에 강제됨을 검증:
+ * spec §5.6 의 단일 인스턴스 invariant 가 init 시점에 강제됨을 검증:
  * - **I-PA2** (`runs` 안 [RunId] 유일)
  *
  * Domain Layer 순수성: `android.*` / `androidx.*` 의존 0.

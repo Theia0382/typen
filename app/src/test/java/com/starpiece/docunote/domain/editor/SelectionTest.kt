@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.editor
 
 import com.starpiece.docunote.domain.document.model.ParagraphId
+import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import org.junit.Test
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -9,7 +10,7 @@ import org.junit.Assert.assertTrue
 /**
  * [Selection] 의 isCollapsed / start / end / collapsed factory 단위 테스트.
  *
- * Editor v0.3 spec §3.2 의 정책을 검증합니다.
+ * Editor spec §3.2 의 정책을 검증합니다.
  */
 class SelectionTest {
 
@@ -28,6 +29,14 @@ class SelectionTest {
         val anchor = Cursor(paragraphIdAlpha, charOffset = 5)
         val focus = Cursor(paragraphIdAlpha, charOffset = 10)
         assertFalse(Selection(anchor, focus).isCollapsed)
+    }
+
+    /** [Cursor.samePositionAs] 로 접으므로 affinity 만 다른 anchor/focus 는 여전히 collapsed. */
+    @Test
+    fun `isCollapsed is true when anchor and focus share the same logical position but differ only in affinity`() {
+        val anchor = Cursor(paragraphIdAlpha, charOffset = 5, affinity = CursorAffinity.Upstream)
+        val focus = Cursor(paragraphIdAlpha, charOffset = 5, affinity = CursorAffinity.Downstream)
+        assertTrue(Selection(anchor, focus).isCollapsed)
     }
 
     @Test

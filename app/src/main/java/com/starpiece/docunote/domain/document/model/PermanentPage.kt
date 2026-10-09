@@ -41,8 +41,13 @@ import kotlinx.serialization.Serializable
  *   [DomainInvariantViolation] (`invariantId = "I-P3"`) throw.
  * - **I-PP1** (`flow` 항상 존재): nullable 아닌 [TextFlow] 타입으로 컴파일 시점 보장
  *   (별도 init 검증 0).
- * - **I-P4** (`overlays` bounds 가 페이지 영역과 교차): 현재 *교차 검증 미적용*
- *   ([com.starpiece.docunote.domain.document.validation.DocumentValidator] 책임).
+ * - **I-P6** (도형·이미지의 잉크 경계([inkBoundsEmu] — 표시 rect 를 선 잉크 돌출만큼 넓힌 경계)는
+ *   페이지 사각형 안 — 페이지보다 큰 축은 페이지를 덮음):
+ *   모델 검증이 아니라 UI 발행 경계에서 집행한다 — 조작 커밋과 스타일 변경 커밋
+ *   (`ElementTransformController`), 도형 그리기 확정(`ShapeViewModel`), 용지 변경 명령([translatedIntoPage]),
+ *   이미지 삽입 배치 확정(`ImageViewModel` — `ImagePlacement`)이 페이지 안으로 들인다. 생성자·로드는
+ *   보정·검증하지 않는다.
+ *   손글씨는 페이지와 부분 교차를 허용하며 용지 변경으로 완전히 밖에 놓일 수 있다.
  *
  * # Domain Layer 순수성
  *
@@ -62,7 +67,7 @@ import kotlinx.serialization.Serializable
  * @see EphemeralPage
  * @see TextFlow
  * @see PageSettings
- * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2">Domain Model spec v0.2 §3.3 / §5.3</a>
+ * @see <a href="/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.3 / §5.3</a>
  */
 @Serializable
 @SerialName("permanent")

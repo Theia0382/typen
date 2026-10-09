@@ -20,7 +20,7 @@ import android.util.LruCache
  * # 라이프사이클
  *
  * - 메모리 캐시 인터페이스만 제공 (구독자 없음)
- * - ViewModel 이 디스크 → [put] → UI [get] 흐름 wire
+ * - `LibraryItemCard` Composable 이 디스크 → [put] → [get] 흐름을 직접 wire
  * - [com.starpiece.docunote.data.library.LocalLibraryRepository.delete]: 삭제 시 [remove] 호출
  *
  * # Threading

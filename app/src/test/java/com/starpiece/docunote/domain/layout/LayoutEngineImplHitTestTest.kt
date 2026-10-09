@@ -25,9 +25,14 @@ import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
+import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.docunote.domain.layout.fixtures.MockMultiLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
+import com.starpiece.docunote.domain.layout.fixtures.MockVaryingLineWidthBreaker
+import com.starpiece.docunote.domain.layout.fixtures.RegistryLineBreaker
+import com.starpiece.docunote.domain.layout.fixtures.segmentedLineLayout
+import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
@@ -35,6 +40,7 @@ import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import org.junit.Test
+import com.starpiece.docunote.testImageMedia
 
 /**
  *   — `LayoutEngineImpl.hitTestText` + `hitTestOverlay` 단위 테스트.
@@ -47,7 +53,7 @@ import org.junit.Test
  * | C2 | EphemeralPage 텍스트 hit (char-level slice 안 hit) | entry.paraIndex 보정 + viewport 범위 |
  * | C3 | paragraph 한 페이지 초과 (PermanentPage fit 영역 마지막 line hit) | lastFitCharInPara > 0 viewport |
  * | C4 | overlay zOrder 역순 hit ( 정합) | 큰 zOrder element 우선 반환 |
- * | C5 | contentArea 밖 hit (margins 안) → null | bounds 외부 단순 reject |
+ * | C5 | 텍스트 extent 밖 여백 → null | bounds 외부 단순 reject |
  * | C6 | EphemeralPage overlay 항상 null (I-EP1) | EphemeralPage 분기 즉시 null |
  * | C7 | 빈 paragraph hit ( 정합 — charOffset = 0) | segments 0 인 단일 빈 line 처리 |
  *
@@ -59,6 +65,15 @@ import org.junit.Test
  * | C9 | hitTestText — Page 미발견 (잘못된 PageId) → null | Pre-condition 위반 |
  * | C10 | hitTestText — EphemeralPage orphan (부모 검색 실패) → null | findParentPermanentPage null |
  * | C11 | hitTestOverlay — 단일 element bounds.contains 검사 정합 | 단순 hit 검증 |
+ * | C16 | 적중 게이트 세로 확장 — contentArea 밖(강제 1줄이 넘친 세로 여백)이 텍스트 extent
+ *       안이면 non-null(D18=B) | `contentArea ∪ (extent ∩ pageBounds)` y 성분 |
+ * | C17 | 적중 게이트 가로 확장 — contentArea 밖(강제 1문자가 넘친 가로 여백)이 텍스트 extent
+ *       안이면 non-null, page 밖이면 null | 동상 x 성분 + `∩ pageBounds` |
+ * | C18 | x 성분 = 가시 line 최댓값이 아니라 **문단 전체** `maxLineWidth`(P95) | 폭 가변 mock
+ *       (`MockVaryingLineWidthBreaker`) 반증 |
+ * | C19 | y 성분 top = `contentArea.top + min(topYInContent)`(P93, F10 음수 `spaceBefore`) |
+ *       `contentArea.top` 만 쓰면 null 이 될 지점에서 non-null 반증 + 2문단(둘째 entry 가
+ *       더 위) leg 로 "entry 전수 min" 과 "첫 entry 값" 을 구별 |
  *
  * # Domain Layer 순수성
  *
@@ -69,7 +84,8 @@ import org.junit.Test
  * `MockSingleLineBreaker` 가 paragraph 의 첫 Run 만 단일 segment 로 표현 (start=0, end=text.length,
  * widthEMU = textLength * 1,000). 본 테스트는 모든 paragraph 에 첫 Run 의 단일 segment 만
  * 가정 — Run 다수 시 LineSegment 표현이 mock 의 한계로 단순화됨. char 단위 정밀도 검증은
- * MockTextMeasurement.breakText (`end - start` 그대로 반환) 의 단순 모델에 의존.
+ * MockTextMeasurement.breakText (`min(end - start, floor(maxWidthEmu / 1,000))`, 1 char =
+ * 1,000 EMU) 의 폭 인지 모델에 의존.
  */
 class LayoutEngineImplHitTestTest {
 
@@ -177,7 +193,7 @@ class LayoutEngineImplHitTestTest {
         id = id,
         bounds = bounds,
         zOrder = zOrder,
-        referenceKey = "media/test-image",
+        media = testImageMedia("media/test-image"),
         mimeType = "image/png",
         transform = transform
     )
@@ -224,9 +240,8 @@ class LayoutEngineImplHitTestTest {
         )
 
         // hit position: paragraph 1 ("World") 의 line 0 — Y = 50,000 + 25,000 = 75,000 EMU.
-        // X = 2,500 EMU (2 char 위치 — MockTextMeasurement.breakText 가 segment-local
-        // length 그대로 반환하므로 charOffsetInSegment 결정은 maxWidthPixel 변환 결과의
-        // segment.length clamping 정합).
+        // X = 2,500 EMU (2 char 위치 — breakText 가 floor(xInSeg / 1,000) = 2 를 반환하고
+        // segment.length(5) 로 clamp 되지 않는다).
         val hitPoint = PointEMU(x = 2_500, y = 75_000)
         val result = engine.hitTestText(document, page.id, hitPoint)
 
@@ -351,14 +366,14 @@ class LayoutEngineImplHitTestTest {
 
         // hit position: 모든 overlay 의 sharedBounds 안.
         val hitPoint = PointEMU(x = 300, y = 300)
-        val result = engine.hitTestOverlay(document, page.id, hitPoint)
+        val result = engine.hitTestOverlay(document, page.id, hitPoint) { true }
 
         assertThat(result).isNotNull()
         assertThat(result).isSameInstanceAs(overlayHigh)  // : zOrder 가장 큰 element
     }
 
     // =============================================================
-    // C5 — contentArea 밖 hit (margins 안) → null
+    // C5 — 텍스트 extent 밖 여백 → null(두 지점은 contentArea 밖이자 extent(폭 5,000) 밖)
     // =============================================================
 
     @Test
@@ -379,15 +394,259 @@ class LayoutEngineImplHitTestTest {
             metadata = null
         )
 
-        // hit position: top margin 안 (Y = 500,000 < margins.top = 1,000,000) → contentArea 밖.
+        // hit position: top margin 안 (Y = 500,000 < margins.top = 1,000,000) →
+        // contentArea 밖이자 텍스트 extent(폭 5,000) 밖 → null.
         val hitPointInTopMargin = PointEMU(x = 2_000_000, y = 500_000)
         val resultInTopMargin = engine.hitTestText(document, page.id, hitPointInTopMargin)
         assertThat(resultInTopMargin).isNull()
 
-        // hit position: left margin 안 (X = 500,000 < margins.left = 1,000,000) → contentArea 밖.
+        // hit position: left margin 안 (X = 500,000 < margins.left = 1,000,000) →
+        // contentArea 밖이자 텍스트 extent(폭 5,000) 밖 → null.
         val hitPointInLeftMargin = PointEMU(x = 500_000, y = 2_000_000)
         val resultInLeftMargin = engine.hitTestText(document, page.id, hitPointInLeftMargin)
         assertThat(resultInLeftMargin).isNull()
+    }
+
+    // =============================================================
+    // C16 — 적중 게이트 세로 확장 (D18=B, T53)
+    // =============================================================
+
+    /**
+     * T53 — 세로 게이트: contentArea 높이(30,000)가 강제 1줄의 line 높이(50,000)보다 작아
+     * 텍스트가 contentArea 아래로 넘친 페이지에서, 넘친 지점(텍스트 extent 안)은 non-null,
+     * 텍스트 폭 밖 여백 띠와 상 여백은 여전히 null 이다.
+     *
+     * contentArea = (1,000,000, 1,000,000, 10,000,000, 1,030,000) — "Hello"(5자,
+     * `MockSingleLineBreaker` 1자=1,000 EMU)의 line 폭 5,000. extent = y [1,000,000, 1,050,000)
+     * × x [1,000,000, 1,005,000).
+     *
+     * # pre-fix RED (첫 leg) / 대조 GREEN (나머지 두 leg — contentArea 게이트만으로도 이미 null)
+     */
+    @Test
+    fun `hitTestText gate extends vertically past contentArea within text extent`() {
+        val engine = newEngine()
+        val paragraph = paragraphWith("Hello")
+        val pageSettings = PageSettings(
+            pageSize = PageSize(widthEmu = 10_000_000L, heightEmu = 1_070_000L),
+            margins = PageMargins(top = 1_000_000L, right = 0L, bottom = 40_000L, left = 1_000_000L)
+        )
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = pageSettings,
+            overlays = emptyList(),
+            flow = TextFlow(listOf(paragraph)),
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
+
+        // 대조(GREEN) — contentArea 게이트만으로도 이미 null 인 두 지점을 먼저 확인한다.
+        val aboveText = engine.hitTestText(document, page.id, PointEMU(x = 2_000_000, y = 500_000))
+        assertThat(aboveText).isNull()
+        val besideText = engine.hitTestText(document, page.id, PointEMU(x = 1_500_000, y = 1_040_000))
+        assertThat(besideText).isNull()
+
+        // 행동(RED) — contentArea 밖(y=1,040,000 > contentArea.bottom=1,030,000)이지만
+        // 텍스트 extent 안(y < 1,050,000)이라 non-null 이어야 한다.
+        val belowContentAreaWithinExtent = engine.hitTestText(document, page.id, PointEMU(x = 1_002_500, y = 1_040_000))
+        assertThat(belowContentAreaWithinExtent).isNotNull()
+        assertThat(belowContentAreaWithinExtent!!.lineIndex).isEqualTo(0)
+        assertThat(belowContentAreaWithinExtent.charOffset).isEqualTo(2)
+    }
+
+    // =============================================================
+    // C17 — 적중 게이트 가로 확장 (D18=B, T54)
+    // =============================================================
+
+    /**
+     * T54 — 가로 게이트: `MockSingleLineBreaker` 는 `contentWidthEmu` 를 무시하고 텍스트
+     * 길이만으로 line 폭을 내므로, contentWidth(2,000)보다 넓은 "Hello"(폭 5,000)가 강제
+     * 1문자와 대칭인 가로 초과를 만든다. contentArea 밖(텍스트 폭 안)은 non-null, page 자체
+     * 밖(`∩ pageBounds`)은 여전히 null.
+     *
+     * page 1,003,000×10,000,000 · contentArea (1,000,000, 0, 1,002,000, 10,000,000) ·
+     * extent x [1,000,000, 1,005,000).
+     *
+     * # pre-fix RED (첫 leg) / 대조 GREEN (page 밖 leg — pageBounds 교집합이 이미 걸러낸다)
+     */
+    @Test
+    fun `hitTestText gate extends horizontally past contentArea but stays within page bounds`() {
+        val engine = newEngine()
+        val paragraph = paragraphWith("Hello")
+        val pageSettings = PageSettings(
+            pageSize = PageSize(widthEmu = 1_003_000L, heightEmu = 10_000_000L),
+            margins = PageMargins(top = 0L, right = 1_000L, bottom = 0L, left = 1_000_000L)
+        )
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = pageSettings,
+            overlays = emptyList(),
+            flow = TextFlow(listOf(paragraph)),
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
+
+        // 대조(GREEN) — extent 안이어도 page 자체 밖(x=1,003,500 > pageSize.widthEmu=1,003,000)
+        // 이면 `∩ pageBounds` 가 걸러 null 이다. RED leg 보다 먼저 확인해 같은 실행에서
+        // 통과를 직접 관측한다(Truth 는 첫 실패에서 메서드를 중단한다).
+        val outsidePageBounds = engine.hitTestText(document, page.id, PointEMU(x = 1_003_500, y = 25_000))
+        assertThat(outsidePageBounds).isNull()
+
+        // 행동(RED) — contentArea 밖(x=1,002,500 > contentArea.right=1,002,000)이지만 텍스트
+        // extent 안(x < 1,005,000)이라 non-null 이어야 한다.
+        val withinExtentPastContentArea = engine.hitTestText(document, page.id, PointEMU(x = 1_002_500, y = 25_000))
+        assertThat(withinExtentPastContentArea).isNotNull()
+        assertThat(withinExtentPastContentArea!!.charOffset).isEqualTo(2)
+    }
+
+    // =============================================================
+    // C18 — x 성분은 문단 전체 maxLineWidth (P95 반증, T66)
+    // =============================================================
+
+    /**
+     * T66 — P95 가 고른 분기(가시 line 최댓값이 아니라 **문단 전체** `maxLineWidth`)의 반증
+     * leg. 2줄 문단(폭 2,000 / 8,000)에서 이 페이지에는 line 0(폭 2,000)만 가시(contentArea
+     * 높이가 line 1개만 담는다) — line 1(폭 8,000)은 이 문단의 [ParagraphLineLayout] 안에는
+     * 있지만 이 페이지의 slice entry 에는 없다. `contentArea.left + 5,000`(가시 line 우단
+     * 2,000 과 문단 전체 maxLineWidth 8,000 사이) 지점은 문단 전체 maxLineWidth 구현이면
+     * non-null, 가시 line 최댓값 구현이면 null — 두 분기를 가르는 유일한 지점이다.
+     *
+     * [MockVaryingLineWidthBreaker] — 기존 `MockMultiLineBreaker`(전 line 동일 폭)로는 이
+     * 판별 구성을 표현할 수 없어 신설한 테스트 전용 mock (T66 전용 — 프로덕션 신설 심볼 0).
+     *
+     * # pre-fix RED (판별 지점) / 대조 GREEN (문단 전체 maxLineWidth 자체도 넘는 지점은 여전히 null)
+     */
+    @Test
+    fun `hitTestText x extent uses whole-paragraph maxLineWidth not visible line width`() {
+        val engine = LayoutEngineImpl(
+            textMeasurement = MockTextMeasurement(),
+            lineBreaker = MockVaryingLineWidthBreaker(widths = listOf(2_000L, 8_000L)),
+            cacheConfig = LayoutCacheConfig.default()
+        )
+        val paragraph = paragraphWith("AB")
+        val pageSettings = PageSettings(
+            pageSize = PageSize(widthEmu = 1_010_000L, heightEmu = 60_000L),
+            margins = PageMargins(top = 0L, right = 8_000L, bottom = 0L, left = 1_000_000L)
+        )
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = pageSettings,
+            overlays = emptyList(),
+            flow = TextFlow(listOf(paragraph)),
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
+
+        // 대조(GREEN) — 문단 전체 maxLineWidth(8,000) 자체도 넘는 지점은 여전히 null. RED leg
+        // 보다 먼저 확인해 같은 실행에서 통과를 직접 관측한다.
+        val beyondMaxWidth = engine.hitTestText(document, page.id, PointEMU(x = 1_008_000, y = 25_000))
+        assertThat(beyondMaxWidth).isNull()
+
+        // 행동(RED) — 가시 line(폭 2,000) 밖이지만 문단 전체 maxLineWidth(8,000) 안.
+        val betweenVisibleAndMaxWidth = engine.hitTestText(document, page.id, PointEMU(x = 1_005_000, y = 25_000))
+        assertThat(betweenVisibleAndMaxWidth).isNotNull()
+    }
+
+    // =============================================================
+    // C19 — y 성분 top = contentArea.top + min(topYInContent) (P93 반증, T67)
+    // =============================================================
+
+    /**
+     * T67 — P93 가 고른 `top = contentArea.top + min(topYInContent)`(F10, 로드 전용 음수
+     * `spaceBefore`)의 반증 leg. `ParagraphFormat.spaceBefore` 에 init 검증이 없어 첫
+     * 문단의 `topYInContent` 가 음수인 구성이 가능하다 — 그 줄이 실제로 그려지는(상 여백
+     * 안) y 지점은 non-null 이어야 하고, `min()` 을 지우고 `contentArea.top` 만 쓰면 null 이
+     * 되어 이 leg 로 판별된다. 그 줄보다 더 위(음의 topYInContent 조차 미달)는 여전히 null.
+     *
+     * spaceBefore = -20,000 → topYInContent = -20,000, partialHeight = 50,000(line 높이) —
+     * extent.top = contentArea.top(1,000,000) + (-20,000) = 980,000, extent.bottom = 1,030,000.
+     *
+     * # pre-fix RED (판별 지점) / 대조 GREEN (그 위쪽은 여전히 null)
+     */
+    @Test
+    fun `hitTestText y extent top uses minimum topYInContent for negative spaceBefore`() {
+        val engine = newEngine()
+        val paragraph = Paragraph(
+            id = ParagraphId.generate(),
+            format = ParagraphFormat(spaceBefore = -20_000L),
+            runs = listOf(runWith("Hello"))
+        )
+        val pageSettings = PageSettings(
+            pageSize = PageSize(widthEmu = 10_000_000L, heightEmu = 10_000_000L),
+            margins = PageMargins(top = 1_000_000L, right = 0L, bottom = 0L, left = 1_000_000L)
+        )
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = pageSettings,
+            overlays = emptyList(),
+            flow = TextFlow(listOf(paragraph)),
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
+
+        // 대조(GREEN) — extent.top(980,000) 보다도 위는 여전히 null. RED leg 보다 먼저
+        // 확인해 같은 실행에서 통과를 직접 관측한다.
+        val aboveNegativeExtent = engine.hitTestText(document, page.id, PointEMU(x = 1_002_500, y = 970_000))
+        assertThat(aboveNegativeExtent).isNull()
+
+        // 행동(RED) — 상 여백 안(y=990,000 < contentArea.top=1,000,000)이지만 음의
+        // topYInContent 가 만든 extent 안(y >= 980,000)이라 non-null 이어야 한다.
+        val withinNegativeExtent = engine.hitTestText(document, page.id, PointEMU(x = 1_002_500, y = 990_000))
+        assertThat(withinNegativeExtent).isNotNull()
+    }
+
+    /**
+     * T67 2문단 leg — 위 단일 entry leg 는 "entry 전수 min" 과 "첫 entry 값" 을 구별하지
+     * 못한다(entry 가 하나뿐이라 둘이 같은 값). 이 leg 는 **둘째 문단의 `topYInContent` 가
+     * 첫 문단보다 더 작은(더 위인)** 2문단 구성으로 그 둘을 가른다.
+     *
+     * 문단1: spaceBefore = -20,000 → topYInContent = -20,000, partialHeight = 50,000(1줄).
+     * 문단2: spaceBefore = -100,000 → 진입 시 누적 = (-20,000 + 50,000 + 0) - 100,000 =
+     * -70,000 = topYInContent, partialHeight = 50,000.
+     *
+     * entry 전수 min(-70,000) vs 첫 entry 값(-20,000) → extent.top 이 각각
+     * contentArea.top(1,000,000) + (-70,000) = 930,000 / + (-20,000) = 980,000 로 갈린다.
+     * y=950,000 은 이 둘 사이 지점 — entry 전수 min 구현이면 extent 안(non-null), 첫 entry
+     * 값 구현이면 extent 밖(null)이라 이 지점이 판별점이다.
+     *
+     * # pre-fix RED (판별 지점, helper 를 첫 entry 값으로 바꾸면 null 로 뒤집힘) / 대조 GREEN
+     * (두 해석 모두의 top 보다 위인 y=920,000 은 여전히 null)
+     */
+    @Test
+    fun `hitTestText y extent top uses minimum across all entries not first entry value`() {
+        val engine = newEngine()
+        val firstParagraph = Paragraph(
+            id = ParagraphId.generate(),
+            format = ParagraphFormat(spaceBefore = -20_000L),
+            runs = listOf(runWith("Hello"))
+        )
+        val secondParagraph = Paragraph(
+            id = ParagraphId.generate(),
+            format = ParagraphFormat(spaceBefore = -100_000L),
+            runs = listOf(runWith("World"))
+        )
+        val pageSettings = PageSettings(
+            pageSize = PageSize(widthEmu = 10_000_000L, heightEmu = 10_000_000L),
+            margins = PageMargins(top = 1_000_000L, right = 0L, bottom = 0L, left = 1_000_000L)
+        )
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = pageSettings,
+            overlays = emptyList(),
+            flow = TextFlow(listOf(firstParagraph, secondParagraph)),
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
+
+        // 대조(GREEN) — 두 해석의 top(930,000 / 980,000) 보다도 위는 여전히 null. RED leg
+        // 보다 먼저 확인해 같은 실행에서 통과를 직접 관측한다.
+        val aboveBothExtents = engine.hitTestText(document, page.id, PointEMU(x = 1_002_500, y = 920_000))
+        assertThat(aboveBothExtents).isNull()
+
+        // 행동(RED, 판별 지점) — 둘째 entry 의 topYInContent(-70,000)까지 min 을 잡으면
+        // extent.top = 930,000 이라 y=950,000 은 extent 안(non-null). helper 가 첫 entry
+        // 값(-20,000, extent.top = 980,000)만 쓰면 y=950,000 은 extent 밖(null)이 된다.
+        val betweenFirstEntryTopAndAllEntryMin = engine.hitTestText(document, page.id, PointEMU(x = 1_002_500, y = 950_000))
+        assertThat(betweenFirstEntryTopAndAllEntryMin).isNotNull()
     }
 
     // =============================================================
@@ -428,7 +687,7 @@ class LayoutEngineImplHitTestTest {
 
         // 어떤 위치에 hit 해도 EphemeralPage 는 null 반환 (overlays 미보유).
         val hitPoint = PointEMU(x = 100, y = 100)
-        val result = engine.hitTestOverlay(document, ephemeralId, hitPoint)
+        val result = engine.hitTestOverlay(document, ephemeralId, hitPoint) { true }
         assertThat(result).isNull()
     }
 
@@ -489,7 +748,7 @@ class LayoutEngineImplHitTestTest {
 
         // hit position: overlay bounds 밖.
         val hitPoint = PointEMU(x = 500, y = 500)
-        val result = engine.hitTestOverlay(document, page.id, hitPoint)
+        val result = engine.hitTestOverlay(document, page.id, hitPoint) { true }
         assertThat(result).isNull()
     }
 
@@ -581,7 +840,7 @@ class LayoutEngineImplHitTestTest {
 
         // hit position: overlay bounds 안.
         val hitPoint = PointEMU(x = 300, y = 300)
-        val result = engine.hitTestOverlay(document, page.id, hitPoint)
+        val result = engine.hitTestOverlay(document, page.id, hitPoint) { true }
         assertThat(result).isSameInstanceAs(overlay)
     }
 
@@ -607,7 +866,7 @@ class LayoutEngineImplHitTestTest {
 
         val nonExistentPageId = PageId.generate()
         val hitPoint = PointEMU(x = 150, y = 150)
-        val result = engine.hitTestOverlay(document, nonExistentPageId, hitPoint)
+        val result = engine.hitTestOverlay(document, nonExistentPageId, hitPoint) { true }
         assertThat(result).isNull()
     }
 
@@ -639,33 +898,33 @@ class LayoutEngineImplHitTestTest {
 
         // When: right 경계 좌표 hit
         val rightEdgeHit = PointEMU(x = 400L, y = 300L)
-        val resultRight = engine.hitTestOverlay(document, page.id, rightEdgeHit)
+        val resultRight = engine.hitTestOverlay(document, page.id, rightEdgeHit) { true }
 
         // Then: 제외 (반열림 right open) — null
         assertThat(resultRight).isNull()
 
         // When: bottom 경계 좌표 hit
         val bottomEdgeHit = PointEMU(x = 300L, y = 400L)
-        val resultBottom = engine.hitTestOverlay(document, page.id, bottomEdgeHit)
+        val resultBottom = engine.hitTestOverlay(document, page.id, bottomEdgeHit) { true }
 
         // Then: 제외 (반열림 bottom open) — null
         assertThat(resultBottom).isNull()
 
         // When: 우하단 꼭지점 (right + bottom)
         val cornerHit = PointEMU(x = 400L, y = 400L)
-        val resultCorner = engine.hitTestOverlay(document, page.id, cornerHit)
+        val resultCorner = engine.hitTestOverlay(document, page.id, cornerHit) { true }
 
         // Then: 제외 — null
         assertThat(resultCorner).isNull()
 
         // Sanity check: 내부 점 → hit
         val insideHit = PointEMU(x = 300L, y = 300L)
-        val resultInside = engine.hitTestOverlay(document, page.id, insideHit)
+        val resultInside = engine.hitTestOverlay(document, page.id, insideHit) { true }
         assertThat(resultInside).isSameInstanceAs(overlay)
 
         // Sanity check: left / top 경계 (closed) → hit
         val leftTopEdgeHit = PointEMU(x = 200L, y = 200L)
-        val resultLeftTop = engine.hitTestOverlay(document, page.id, leftTopEdgeHit)
+        val resultLeftTop = engine.hitTestOverlay(document, page.id, leftTopEdgeHit) { true }
         assertThat(resultLeftTop).isSameInstanceAs(overlay)
     }
 
@@ -698,17 +957,17 @@ class LayoutEngineImplHitTestTest {
 
         // When: 공유 경계 좌표 (x=400) hit
         val sharedEdgeHit = PointEMU(x = 400L, y = 200L)
-        val result = engine.hitTestOverlay(document, page.id, sharedEdgeHit)
+        val result = engine.hitTestOverlay(document, page.id, sharedEdgeHit) { true }
 
         // Then: B 만 hit (A 의 right 경계 제외 + B 의 left 경계 포함)
         assertThat(result).isSameInstanceAs(overlayB)
 
         // Sanity check: A 내부 (x=300) → A hit
-        val resultA = engine.hitTestOverlay(document, page.id, PointEMU(x = 300L, y = 200L))
+        val resultA = engine.hitTestOverlay(document, page.id, PointEMU(x = 300L, y = 200L)) { true }
         assertThat(resultA).isSameInstanceAs(overlayA)
 
         // Sanity check: B 내부 (x=500) → B hit
-        val resultB = engine.hitTestOverlay(document, page.id, PointEMU(x = 500L, y = 200L))
+        val resultB = engine.hitTestOverlay(document, page.id, PointEMU(x = 500L, y = 200L)) { true }
         assertThat(resultB).isSameInstanceAs(overlayB)
     }
 
@@ -734,14 +993,14 @@ class LayoutEngineImplHitTestTest {
 
         // 가시 위치 중심 = (400000, 200000) — raw bounds (X: 100000~300000) 밖.
         val visibleHit = PointEMU(x = 400000L, y = 200000L)
-        val result = engine.hitTestOverlay(document, pageId, visibleHit)
+        val result = engine.hitTestOverlay(document, pageId, visibleHit) { true }
 
         // translate 역변환 후 (200000, 200000) → raw bounds 안 → hit.
         assertThat(result).isSameInstanceAs(shape)
 
         // 회귀 가드: 원래 raw bounds 중심 (200000, 200000) 은 더 이상 가시 위치 아님 → miss.
         val rawCenterHit = PointEMU(x = 200000L, y = 200000L)
-        assertThat(engine.hitTestOverlay(document, pageId, rawCenterHit)).isNull()
+        assertThat(engine.hitTestOverlay(document, pageId, rawCenterHit) { true }).isNull()
     }
 
     @Test
@@ -760,7 +1019,7 @@ class LayoutEngineImplHitTestTest {
         // raw-inside (200000, 110000) 을 중심 (200000, 200000) 기준 90°(시계) 회전하면
         //   x = -(110000-200000) + 200000 = 290000,  y = (200000-200000) + 200000 = 200000.
         val visible = PointEMU(290000L, 200000L)
-        val result = engine.hitTestOverlay(document, pageId, visible)
+        val result = engine.hitTestOverlay(document, pageId, visible) { true }
 
         // 역회전 환원 후 raw bounds 안 → hit (회전 사각형 가시 위치 정확 hit).
         assertThat(result).isSameInstanceAs(shape)
@@ -771,7 +1030,7 @@ class LayoutEngineImplHitTestTest {
         // 동일 가시점이 IDENTITY shape(미회전)에서는 hitTestOverlay miss 임을 강하게 가드.
         val identityShape = newShapeOverlay(bounds = baseBounds, transform = ElementTransform())
         val (identityDoc, identityPage) = documentWithOverlay(identityShape)
-        assertThat(engine.hitTestOverlay(identityDoc, identityPage, visible)).isNull()
+        assertThat(engine.hitTestOverlay(identityDoc, identityPage, visible) { true }).isNull()
     }
 
     @Test
@@ -788,7 +1047,7 @@ class LayoutEngineImplHitTestTest {
         // 가시 위치: 중심 (200000) 기준 2배 확대된 가장자리 근처 (130000) — raw bounds (150000~250000) 밖.
         // (130000 - 200000)/2 + 200000 = 165000 → raw bounds 안.
         val enlargedHit = PointEMU(x = 130000L, y = 200000L)
-        val result = engine.hitTestOverlay(document, pageId, enlargedHit)
+        val result = engine.hitTestOverlay(document, pageId, enlargedHit) { true }
 
         // scale 역수 분기 단독 (rotate/move 와 독립 경로) → hit.
         assertThat(result).isSameInstanceAs(shape)
@@ -809,10 +1068,10 @@ class LayoutEngineImplHitTestTest {
 
         // IDENTITY → inverseApplyWithBounds 가 point 그대로 반환 → raw contains 와 비트 동치 (회귀 0).
         val insideHit = PointEMU(x = 200000L, y = 200000L)
-        assertThat(engine.hitTestOverlay(document, pageId, insideHit)).isSameInstanceAs(shape)
+        assertThat(engine.hitTestOverlay(document, pageId, insideHit) { true }).isSameInstanceAs(shape)
 
         val outsideHit = PointEMU(x = 50000L, y = 50000L)
-        assertThat(engine.hitTestOverlay(document, pageId, outsideHit)).isNull()
+        assertThat(engine.hitTestOverlay(document, pageId, outsideHit) { true }).isNull()
     }
 
     // =============================================================
@@ -833,7 +1092,7 @@ class LayoutEngineImplHitTestTest {
 
         // offsetY = +200000 → 가시 위치 중심 (200000, 400000) — raw bounds (Y: 100000~300000) 밖.
         val visibleHit = PointEMU(x = 200000L, y = 400000L)
-        val result = engine.hitTestOverlay(document, pageId, visibleHit)
+        val result = engine.hitTestOverlay(document, pageId, visibleHit) { true }
 
         // ImageElement translate 역변환 후 raw bounds 안 → hit.
         assertThat(result).isSameInstanceAs(image)
@@ -853,7 +1112,7 @@ class LayoutEngineImplHitTestTest {
         // 가시 위치 X: 중심 200000 기준 2배 → (130000 - 200000)/2 + 200000 = 165000 (raw 안).
         // raw bounds (X: 150000~250000) 밖인 130000 이 scale 역수 분기 단독으로 hit.
         val resizedHit = PointEMU(x = 130000L, y = 200000L)
-        val result = engine.hitTestOverlay(document, pageId, resizedHit)
+        val result = engine.hitTestOverlay(document, pageId, resizedHit) { true }
 
         assertThat(result).isSameInstanceAs(image)
         assertThat(baseBounds.contains(130000L, 200000L)).isFalse()
@@ -895,5 +1154,161 @@ class LayoutEngineImplHitTestTest {
         assertThat(result).isNotNull()
         assertThat(result!!.paragraphIndex).isEqualTo(0)
         assertThat(result.lineIndex).isEqualTo(0)
+    }
+
+    // =============================================================
+    // G14 — hitTestText 생산 규칙: X 초과 arm 만 Upstream 을 싣는다
+    // =============================================================
+
+    /**
+     * 실 [hitTestInLineLayout] 의 X 초과 arm(`locateXInLine` fallthrough — 마지막 segment 의
+     * 끝으로 clamp)이 낸 offset 만 그 라인의 upstream 경계와 일치해 [CursorAffinity.Upstream]
+     * 을 싣는다는 생산 규칙 자체를 겨눈다 — stub 이 주입한 값을 그대로 읽는 전파 가드(G9)와
+     * 역할이 분리된다.
+     *
+     * 4/4/3 분할("ABCDEFGHIJK" 11자), `MockTextMeasurement`(1자 = 1,000 EMU), margins 0 →
+     * line 0 폭 4,000 EMU. line 0 오른쪽 여백(x = 6,000 > 4,000)을 탭하면 charOffset == 4(현행
+     * 커밋 거동, 비말단 line 0 의 `endCharOffset`) **그리고** affinity == Upstream(신설,
+     * `affinityForLine(0, 4) == Upstream`).
+     */
+    @Test
+    fun `hitTestText X-exceeding a non-terminal line's width compresses to Upstream affinity`() {
+        val breaker = RegistryLineBreaker()
+        val paragraph = LayoutEngineV2Fixtures.paragraph(text = "ABCDEFGHIJK")
+        breaker.register(paragraph, segmentedLineLayout(paragraph, List(3) { 50_000L }, charSplits = listOf(4, 4, 3)))
+        val page = LayoutEngineV2Fixtures.permanentPage(
+            pageSettings = LayoutEngineV2Fixtures.smallPageSettings(widthEmu = 400_000L, heightEmu = 200_000L),
+            paragraphs = listOf(paragraph)
+        )
+        val document = LayoutEngineV2Fixtures.document(pages = listOf(page))
+        val engine = LayoutEngineImpl(
+            textMeasurement = MockTextMeasurement(),
+            lineBreaker = breaker,
+            cacheConfig = LayoutCacheConfig.default()
+        )
+
+        // ⑴ 행동 — line 0(폭 4,000) 오른쪽 여백을 탭.
+        val exceedingLine0 = engine.hitTestText(document, page.id, PointEMU(x = 6_000L, y = 25_000L))
+        assertThat(exceedingLine0).isNotNull()
+        assertThat(exceedingLine0!!.charOffset).isEqualTo(4)
+        assertThat(exceedingLine0.affinity).isEqualTo(CursorAffinity.Upstream)
+
+        // ⑵ 대조 — line 0 내부(x = 1,500)는 upstream 경계가 아니다.
+        val insideLine0 = engine.hitTestText(document, page.id, PointEMU(x = 1_500L, y = 25_000L))
+        assertThat(insideLine0).isNotNull()
+        assertThat(insideLine0!!.charOffset).isEqualTo(1)
+        assertThat(insideLine0.affinity).isEqualTo(CursorAffinity.Downstream)
+
+        // ⑶ 대조 — 말단 line 2 여백(x = 6,000 > 3,000)은 정규화가 기각한다(offset 11 은 문단
+        // 끝 — 다음 줄이 없다).
+        val exceedingTerminalLine2 = engine.hitTestText(document, page.id, PointEMU(x = 6_000L, y = 125_000L))
+        assertThat(exceedingTerminalLine2).isNotNull()
+        assertThat(exceedingTerminalLine2!!.charOffset).isEqualTo(11)
+        assertThat(exceedingTerminalLine2.affinity).isEqualTo(CursorAffinity.Downstream)
+    }
+
+    /**
+     * 부모 PermanentPage 의 마지막 가시 줄 leg — "AAAABBBB"(4 줄 × 2자)를 2줄만 fit 하는 페이지에
+     * 놓으면 `lastFitCharInPara = 4` 이고, 그 줄(line 1)의 오른쪽 여백(x = 6,000 > 2,000)을 탭하면
+     * charOffset == 4 이고 affinity == Upstream 이다.
+     *
+     * **판별 범위의 한정**: 이 leg 이 재는 것은 "그 자리에서도 wrap 규칙이 그대로 적용된다" 까지다
+     * — 이 문서에는 자식 EphemeralPage 가 없어 fit 제약은 기대값에 하중을 주지 않는다(높이를 키워
+     * fit 경계를 없애도 같은 y 가 같은 line 1 로 사상돼 결과가 같다). 페이지 경계의 **귀속**(어느
+     * 페이지의 줄 끝인가)은 `LayoutEngineImplCursorSliceConsumptionTest` 가, 자식 이음매의 탭 유래
+     * 산출은 바로 아래 자식 EphemeralPage leg 이 각각 덮는다.
+     */
+    @Test
+    fun `hitTestText X-exceeding the parent's last fit line at a page fit boundary also compresses to Upstream`() {
+        val breaker = RegistryLineBreaker()
+        val paragraph = LayoutEngineV2Fixtures.paragraph(text = "AAAABBBB")
+        breaker.register(paragraph, segmentedLineLayout(paragraph, listOf(50_000L, 50_000L, 50_000L, 50_000L)))
+        val page = LayoutEngineV2Fixtures.permanentPage(
+            pageSettings = LayoutEngineV2Fixtures.smallPageSettings(widthEmu = 10_000L, heightEmu = 100_000L),
+            paragraphs = listOf(paragraph)
+        )
+        val document = LayoutEngineV2Fixtures.document(pages = listOf(page))
+        val engine = LayoutEngineImpl(
+            textMeasurement = MockTextMeasurement(),
+            lineBreaker = breaker,
+            cacheConfig = LayoutCacheConfig.default()
+        )
+
+        val exceedingLastFitLine = engine.hitTestText(document, page.id, PointEMU(x = 6_000L, y = 75_000L))
+
+        assertThat(exceedingLastFitLine).isNotNull()
+        assertThat(exceedingLastFitLine!!.charOffset).isEqualTo(4)
+        assertThat(exceedingLastFitLine.affinity).isEqualTo(CursorAffinity.Upstream)
+    }
+
+    /**
+     * 자식 EphemeralPage 이음매 leg — 앞 자식의 마지막 가시 줄 오른쪽 여백을 탭했을 때 산출
+     * `TextHitResult` 가 그 줄 끝 offset 과 [CursorAffinity.Upstream] 을 함께 낸다(ADR-0107).
+     *
+     * 픽스처는 캐스케이딩 정합을 그대로 지킨다 — "AAAABBBBCCCCDDDDEEEEFFFF"(24자, 6 줄 × 4자,
+     * 줄 높이 50,000), 전 페이지 높이 100,000 이라 페이지마다 정확히 2 줄이 들어간다. 부모는
+     * line 0~1(char `[0, 8)`), 앞 자식(middleChild)이 line 2~3(char `[8, 16)`), 뒤 자식
+     * (lastChild)이 line 4~5(char `[16, 24)`)를 담는다. 각 줄 폭은 4,000 EMU 이고 페이지 폭은
+     * 10,000 EMU 라 줄 오른쪽에 여백이 있다.
+     *
+     * 이 leg 은 손조립 커서가 아니라 **탭 좌표**에서 출발한다 — 앞 자식의 마지막 가시 줄(line 3,
+     * 자기 viewport y `[50,000, 100,000)`) 오른쪽 여백(x = 6,000 > 4,000)을 탭하면 이음매 offset
+     * 16 과 Upstream 이 함께 나온다.
+     */
+    @Test
+    fun `hitTestText X-exceeding the preceding child's last visible line at a child seam compresses to Upstream`() {
+        val breaker = RegistryLineBreaker()
+        val paragraph = LayoutEngineV2Fixtures.paragraph(text = "AAAABBBBCCCCDDDDEEEEFFFF")
+        breaker.register(
+            paragraph,
+            segmentedLineLayout(paragraph, List(6) { 50_000L }, charSplits = listOf(4, 4, 4, 4, 4, 4))
+        )
+        val settings = LayoutEngineV2Fixtures.smallPageSettings(widthEmu = 10_000L, heightEmu = 100_000L)
+        val middleChildId = PageId.generate()
+        val lastChildId = PageId.generate()
+        val parentPermanent = LayoutEngineV2Fixtures.permanentPage(
+            pageSettings = settings,
+            paragraphs = listOf(paragraph),
+            ephemeralPageIds = listOf(middleChildId, lastChildId)
+        )
+        val middleChild = EphemeralPage(
+            id = middleChildId,
+            pageSettings = settings,
+            overlays = emptyList(),
+            flowRange = FlowRange(startParaIndex = 0, startCharInPara = 8, endParaIndex = 0, endCharInPara = 16)
+        )
+        val lastChild = EphemeralPage(
+            id = lastChildId,
+            pageSettings = settings,
+            overlays = emptyList(),
+            flowRange = FlowRange(startParaIndex = 0, startCharInPara = 16, endParaIndex = 0, endCharInPara = 24)
+        )
+        val document = LayoutEngineV2Fixtures.document(
+            pages = listOf(parentPermanent, middleChild, lastChild)
+        )
+        val engine = LayoutEngineImpl(
+            textMeasurement = MockTextMeasurement(),
+            lineBreaker = breaker,
+            cacheConfig = LayoutCacheConfig.default()
+        )
+
+        // ⑴ 행동 — 앞 자식의 마지막 가시 줄(line 3) 오른쪽 여백.
+        val seamMargin = engine.hitTestText(document, middleChildId, PointEMU(x = 6_000L, y = 75_000L))
+        assertThat(seamMargin).isNotNull()
+        assertThat(seamMargin!!.lineIndex).isEqualTo(3)
+        assertThat(seamMargin.charOffset).isEqualTo(16)
+        assertThat(seamMargin.affinity).isEqualTo(CursorAffinity.Upstream)
+
+        // ⑵ 대조 — 같은 줄 내부(x = 1,500)는 경계가 아니다(line 3 은 char [12, 16)).
+        val insideSeamLine = engine.hitTestText(document, middleChildId, PointEMU(x = 1_500L, y = 75_000L))
+        assertThat(insideSeamLine).isNotNull()
+        assertThat(insideSeamLine!!.charOffset).isEqualTo(13)
+        assertThat(insideSeamLine.affinity).isEqualTo(CursorAffinity.Downstream)
+
+        // ⑶ 대조 — 뒤 자식의 말단 줄(line 5) 여백은 문단 끝이라 정규화가 기각한다.
+        val lastChildMargin = engine.hitTestText(document, lastChildId, PointEMU(x = 6_000L, y = 75_000L))
+        assertThat(lastChildMargin).isNotNull()
+        assertThat(lastChildMargin!!.charOffset).isEqualTo(24)
+        assertThat(lastChildMargin.affinity).isEqualTo(CursorAffinity.Downstream)
     }
 }

@@ -21,9 +21,9 @@ import com.starpiece.docunote.domain.document.model.TextFormat
  *
  * 사용 예:
  * ```kotlin
- * // Presentation Layer에서 주입
- * val textMeasurement: ITextMeasurement = AndroidTextMeasurement(paintPool, dpi)
- * val positionCalculator = PositionCalculatorImpl(document, screenDensity, textMeasurement, logger)
+ * // Presentation Layer에서 주입 — 측정 전용 풀(정준 DPI)만 받는다
+ * val textMeasurement: ITextMeasurement = AndroidTextMeasurement(paintPool)
+ * val lineBreaker: ILineBreaker = AndroidLineBreaker(textMeasurement)
  *
  * // Domain Layer에서 사용
  * val width = textMeasurement.measureTextWidth(run.format, run.text)   // EMU
@@ -32,7 +32,7 @@ import com.starpiece.docunote.domain.document.model.TextFormat
  * ```
  *
  * @see com.starpiece.docunote.presentation.layout.AndroidTextMeasurement
- * @see PositionCalculator
+ * @see ILineBreaker
  */
 interface ITextMeasurement {
 

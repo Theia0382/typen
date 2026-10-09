@@ -26,6 +26,7 @@ import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
@@ -79,7 +80,7 @@ import org.robolectric.annotation.Config
  * landscape viewport (폭 2000 > 높이 1400) + portrait A4 단일 문서. DEFAULT_DPI = 160.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class EditorCanvasLayoutPlacementSealTest : BaseTest() {
 
     @get:Rule
@@ -108,7 +109,7 @@ class EditorCanvasLayoutPlacementSealTest : BaseTest() {
     @Test
     fun graphics_layer_box_layout_placement_is_pinned_to_viewport_origin() {
         val document = buildSinglePagePortraitA4Document()
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
 
@@ -181,8 +182,8 @@ class EditorCanvasLayoutPlacementSealTest : BaseTest() {
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
-                    viewportCalculator = viewportManager,
-                    inputCoordinateResolver = viewportManager,
+                    viewportCalculatorFor = { viewportManager },
+                    inputCoordinateResolverFor = { viewportManager },
                     positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = null,

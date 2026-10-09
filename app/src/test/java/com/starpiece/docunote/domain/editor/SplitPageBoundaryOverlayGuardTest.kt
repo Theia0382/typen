@@ -18,6 +18,7 @@ import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.docunote.domain.layout.fixtures.MockMultiLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
+import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import org.junit.Test
 
@@ -49,7 +50,7 @@ import org.junit.Test
  * 공통 조립은 [MockTextMeasurement] + `smallPageSettings` 기반 — `androidx.*` / `android.*`
  * 의존 0.
  *
- * @see <a href="/Docs/Decisions/ADR-0033-분할overlay분배의분할선과좌표계규약">ADR-0033</a>
+ * @see <a href="/Decisions/ADR-0033-분할overlay분배의분할선과좌표계규약">ADR-0033</a>
  */
 class SplitPageBoundaryOverlayGuardTest {
 
@@ -372,7 +373,8 @@ class SplitPageBoundaryOverlayGuardTest {
         val resolvedPageId = layoutEngine.resolveCaretPosition(
             document = overflowed,
             paragraphId = fixture.p1Id,
-            charOffset = 2
+            charOffset = 2,
+            affinity = CursorAffinity.Downstream
         )?.pageId
         assertWithMessage("전제 — P1 끝(charOffset=2) 은 straddle 로 자식 페이지에 표시돼야 한다")
             .that(resolvedPageId).isNotEqualTo(fixture.parentPageId)
@@ -499,7 +501,8 @@ class SplitPageBoundaryOverlayGuardTest {
         val resolvedAtEnd = layoutEngine.resolveCaretPosition(
             document = fixture.document,
             paragraphId = fixture.p1Id,
-            charOffset = 2
+            charOffset = 2,
+            affinity = CursorAffinity.Downstream
         )?.pageId
         assertWithMessage("전제 — 자식 부재로 (P1,len=2) 질의는 null 이어야 한다(방침 ⓒ 폴백 유발)")
             .that(resolvedAtEnd).isNull()

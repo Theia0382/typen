@@ -13,11 +13,12 @@ import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import org.junit.Test
+import com.starpiece.docunote.testImageMedia
 
 /**
  * [PageElement.translatedY] 자체 검증 단위 테스트 (산출).
  *
- * Spec v0.3 §8.3 Step 4 (Split overlay 분배 — `translatedY(-splitLineY)`) / §9.3 Step 4
+ * Spec §8.3 Step 4 (Split overlay 분배 — `translatedY(-splitLineY)`) / §9.3 Step 4
  * (Merge overlay 결합 — `translatedY(deltaY)`) 의 좌표 변환 contract 를 자식 3 종에 대해
  * exhaustive 하게 검증합니다.
  *
@@ -234,7 +235,7 @@ class PageElementTranslatedYTest {
             id = originalId,
             bounds = baseBounds,
             zOrder = 2,
-            referenceKey = "media/img-test.png",
+            media = testImageMedia("media/img-test.png"),
             mimeType = "image/png",
             transform = originalTransform
         )
@@ -248,6 +249,7 @@ class PageElementTranslatedYTest {
         assertThat(translated.id).isEqualTo(originalId)
         assertThat(translated.zOrder).isEqualTo(2)
         assertThat(translated.referenceKey).isEqualTo("media/img-test.png")
+        assertThat(translated.media).isSameInstanceAs(original.media)
         assertThat(translated.mimeType).isEqualTo("image/png")
         assertThat(translated.transform).isEqualTo(originalTransform)
     }
@@ -265,7 +267,7 @@ class PageElementTranslatedYTest {
             id = ElementId.generate(),
             bounds = baseBounds,
             zOrder = 1,
-            referenceKey = "media/img-style.png",
+            media = testImageMedia("media/img-style.png"),
             mimeType = "image/png",
             style = nonDefaultStyle
         )
@@ -283,7 +285,7 @@ class PageElementTranslatedYTest {
             id = ElementId.generate(),
             bounds = RectEMU(left = 100, top = 500, right = 1_000, bottom = 800),
             zOrder = 0,
-            referenceKey = "media/img-x.jpg",
+            media = testImageMedia("media/img-x.jpg"),
             mimeType = "image/jpeg"
         )
 
@@ -299,7 +301,7 @@ class PageElementTranslatedYTest {
             id = ElementId.generate(),
             bounds = baseBounds,
             zOrder = 0,
-            referenceKey = "media/img-y.webp",
+            media = testImageMedia("media/img-y.webp"),
             mimeType = "image/webp"
         )
 
@@ -414,7 +416,7 @@ class PageElementTranslatedYTest {
                 id = ElementId.generate(),
                 bounds = baseBounds,
                 zOrder = 0,
-                referenceKey = "media/img-z.png",
+                media = testImageMedia("media/img-z.png"),
                 mimeType = "image/png"
             )
         )

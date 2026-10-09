@@ -4,9 +4,9 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
-import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
+import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.Paragraph
@@ -17,8 +17,10 @@ import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
-import com.starpiece.docunote.domain.image.ImageByteSourceResolver
+import com.starpiece.docunote.domain.layout.fixtures.assertDisplayConservation
 import com.starpiece.docunote.presentation.layout.FontResolver
+import com.starpiece.docunote.presentation.layout.fixtures.CanonicalDpiStackFixtures
+import com.starpiece.docunote.presentation.layout.fixtures.LayoutChainDigest
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -40,12 +42,17 @@ import org.robolectric.annotation.GraphicsMode
  * # 쪽수 오라클의 성격
  *
  * ⑶ 의 쪽수 하한(`>= 2`)은 측정 정밀도가 아니라 **단조성**에만 의존한다 — 어떤 개연적 실
- * 측정에서도 명백히 2페이지를 넘는 문단 수([PARAGRAPH_COUNT])를 잡는다. 리터럴 쪽수 고정은
- * 하지 않는다(정준 DPI 미도입 상태에서 기기 간 줄바꿈이 달라질 수 있다는 전제 — Iter02
- * Investigation D3).
+ * 측정에서도 명백히 2페이지를 넘는 문단 수([PARAGRAPH_COUNT])를 잡는다. 쪽수 리터럴 고정
+ * 대신 정준 측정 dpi 아래 두 상이 DPI 엔진의 layoutDocument chain 동등을 `LayoutChainDigest`
+ * 로 봉인한다(XP-1c — Planning §2.5 G2, [AC1]).
+ *
+ * ⑷ 는 선행 단언 두 종(문단당 `lines.size >= 2` · 첫 자식 `startCharInPara > 0`)으로
+ * 픽스처가 mid-paragraph 페이지 걸침을 실제로 만들었는지를 확인한 뒤,
+ * [assertDisplayConservation] 으로 표시 경계 보존(I-LE3 — 서로소·합집합·이음매 연속)을
+ * 검사한다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PdfRenderingStackFactoryRelayoutGuardTest : BaseTest() {
 
@@ -55,22 +62,25 @@ class PdfRenderingStackFactoryRelayoutGuardTest : BaseTest() {
     fun setup() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         factory = PdfRenderingStackFactory(
-            logger = NoOpLogger,
             fontResolver = FontResolver(context.assets),
-            byteSourceResolver = ImageByteSourceResolver.EMPTY,
         )
     }
 
-    /** 저장 chain = EphemeralPage 0건인 과소 chain 문서 — 한 PermanentPage 안 다량의 문단. */
+    /** 저장 chain = EphemeralPage 0건인 과소 chain 문서 — 한 PermanentPage 안 다량의 문단.
+     * 문단마다 `i % 3` 으로 길이를 가변화(반복 2~4회)해 문단당 2~4 line 을 만들고, 페이지
+     * 경계가 문단 경계와 주기적으로 맞아떨어지지 않게 해 mid-paragraph 페이지 걸침을
+     * 결정론적으로 유도한다. */
     private fun underProvisionedDocument(paragraphCount: Int = PARAGRAPH_COUNT): Document {
         val paragraphs = (0 until paragraphCount).map { i ->
+            val unit = "문단 $i 오버플로우 검증용 고정 길이 텍스트 내용입니다"
+            val repeatCount = (i % 3) + 2
             Paragraph(
                 id = ParagraphId.generate(),
                 format = ParagraphFormat(),
                 runs = listOf(
                     Run(
                         id = RunId.generate(),
-                        text = "문단 $i 오버플로우 검증용 고정 길이 텍스트 내용입니다",
+                        text = unit.repeat(repeatCount),
                         format = TextFormat()
                     )
                 )
@@ -104,29 +114,9 @@ class PdfRenderingStackFactoryRelayoutGuardTest : BaseTest() {
         // ⑶ stack.document.pages.size >= 2 — 자기 격자 재-layout 이 실제로 overflow 를 냈다.
         assertThat(stack.document.pages.size).isAtLeast(2)
 
-        // ⑷ 스택 엔진 질의로 전역 분할 불변식 (서로소+합집합) — cold 자기 격자가 모든 line 을
-        //    정확히 한 페이지에만 배정하고, 전 line 을 빠짐없이 커버한다.
+        // 선행 단언 — 문단당 line.size >= 2 (가변 길이 픽스처가 실제로 다중 line 을 만들었는지).
         val contentArea = stack.layoutEngine.computeContentArea(outputParent.pageSettings)
         val contentWidthEmu = contentArea.right - contentArea.left
-        val allPageIds = listOf(outputParent.id) + outputParent.ephemeralPageIds
-        val coveredLines = mutableMapOf<Int, MutableSet<Int>>()
-
-        for (pageId in allPageIds) {
-            val slice = stack.layoutEngine.computePageTextSlice(stack.document, pageId)
-            assertWithMessage("page=$pageId 의 computePageTextSlice 가 null 을 반환했다")
-                .that(slice).isNotNull()
-            for (entry in slice!!.entries) {
-                if (entry.visibleLines.isEmpty()) continue
-                val covered = coveredLines.getOrPut(entry.paraIndex) { mutableSetOf() }
-                for (lineIndex in entry.visibleLines) {
-                    assertWithMessage(
-                        "paraIndex=${entry.paraIndex} line=$lineIndex 이 두 페이지 이상에 " +
-                            "중복 배정됐다 — 전역 분할이 서로소가 아니다"
-                    ).that(covered.add(lineIndex)).isTrue()
-                }
-            }
-        }
-
         outputParent.flow.paragraphs.forEachIndexed { paraIndex, paragraph ->
             val lineLayout = stack.layoutEngine.getLineLayout(
                 document = stack.document,
@@ -135,16 +125,58 @@ class PdfRenderingStackFactoryRelayoutGuardTest : BaseTest() {
             )
             assertWithMessage("paraIndex=$paraIndex 의 line layout 이 null 을 반환했다")
                 .that(lineLayout).isNotNull()
-            val expected = (0 until lineLayout!!.lines.size).toSet()
             assertWithMessage(
-                "paraIndex=$paraIndex 의 line 배정이 전 페이지 union 과 불일치한다 — 결락 또는 " +
-                    "중복이 있다 (expected=$expected, covered=${coveredLines[paraIndex]})"
-            ).that(coveredLines[paraIndex] ?: emptySet<Int>()).isEqualTo(expected)
+                "paraIndex=$paraIndex 가 최소 2 line 이어야 mid-paragraph 페이지 걸침을 " +
+                    "결정론적으로 유도한다(실제 ${lineLayout!!.lines.size})"
+            ).that(lineLayout.lines.size).isAtLeast(2)
         }
+
+        // 선행 단언 — 첫 자식 EphemeralPage 의 시작점이 문단 경계가 아니라 문단 중간이다.
+        val firstChildId = outputParent.ephemeralPageIds.first()
+        val firstChild = stack.document.pages.first { it.id == firstChildId } as EphemeralPage
+        assertWithMessage(
+            "첫 자식 EphemeralPage($firstChildId) 의 시작점이 문단 경계에 정렬돼 mid-paragraph " +
+                "걸침을 검증하지 못한다(startCharInPara=${firstChild.flowRange.startCharInPara})"
+        ).that(firstChild.flowRange.startCharInPara).isGreaterThan(0)
+
+        // ⑷ 표시 경계 보존(I-LE3) — 서로소 + 합집합 + 부모↔첫 자식 이음매 연속.
+        assertDisplayConservation(stack.layoutEngine, stack.document, outputParent)
+    }
+
+    /**
+     * [AC1] 화면 chain 축 (XP-1c — Planning §2.5 G2) — [PdfRenderingStackFactory.create] 의
+     * chain 이 화면 scope 의 측정 축을 미러링한 [CanonicalDpiStackFixtures.screenLikeChain] 과
+     * 같은 line 경계를 내는지 검사한다.
+     *
+     * [CanonicalDpiStackFixtures.canonicalDpiDocument] 는 단독 글리프('1'·'J'·'가') 문단이
+     * Iter02 Investigation §3.1 실측(72↔160: '1' 61/62 · 'J' 66/68 · '가' 36/37)으로 72↔160
+     * 사이 발산이 확정된 픽스처라 [underProvisionedDocument] 대신 이 픽스처를 쓴다(관측
+     * 불확실성 없이 바로 채택).
+     *
+     * 정준 DPI 도입 전에는 화면 미러 chain 이 래스터 160 으로 측정해 이 단언이 RED 였다
+     * (guard-first 관측). 측정 풀이 정준 72 로 고정된 지금 [CanonicalDpiStackFixtures.screenLikeChain]
+     * 은 래스터 DPI 를 받지 않으므로, 이 가드는 팩토리 공개 API 조립이 화면 미러 조립과 같은
+     * 측정 경로를 공유함을 봉인한다. 래스터 160 실 Koin scope 와 팩토리 72 를 맞세우는 교차
+     * 매체 대조는 [com.starpiece.docunote.di.CrossMediaLayoutChainGuardTest] 가 진다.
+     */
+    @Test
+    fun XP1c_screenLikeChainMatchesPdfChain() {
+        val document = CanonicalDpiStackFixtures.canonicalDpiDocument()
+        val stack = factory.create(document)
+        val pdfDigest = LayoutChainDigest.of(stack.layoutEngine, stack.document)
+
+        val screenLike = CanonicalDpiStackFixtures.screenLikeChain(document)
+        assertWithMessage(
+            "화면 미러 chain(측정 정준 72)이 PDF chain 과 같은 line 경계를 내야 한다. " +
+                "첫 불일치: ${screenLike.firstDifference(pdfDigest)}"
+        ).that(screenLike).isEqualTo(pdfDigest)
     }
 
     private companion object {
-        /** 46 line/page 개연 추정치의 3배 이상 — 어떤 실 측정에서도 2페이지를 넘는다. */
+        /**
+         * 문단당 2~4 line(`unit.repeat((i % 3) + 2)`) × 150 문단 ≈ 450 line — 46 line/page
+         * 개연 추정치로 10페이지 안팎이라 어떤 실 측정에서도 2페이지를 넘는다.
+         */
         private const val PARAGRAPH_COUNT = 150
     }
 }

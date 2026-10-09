@@ -4,7 +4,6 @@ import com.starpiece.docunote.domain.document.findOwningPermanentPage
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.Cursor
-import com.starpiece.docunote.domain.editor.CursorPolicy
 import com.starpiece.docunote.domain.editor.DefaultUndoStack
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.EditorEngineImpl
@@ -60,8 +59,7 @@ class CollapsedFormatPendingIntegrationTest {
         undoStack = DefaultUndoStack()
         editorEngine = EditorEngineImpl(
             layoutEngine = stubLayoutEngine,
-            undoStack = undoStack,
-            cursorPolicy = CursorPolicy.default()
+            undoStack = undoStack
         )
     }
 
@@ -465,21 +463,26 @@ class CollapsedFormatPendingIntegrationTest {
     }
 
     // =================================================================================
-    // 보강: overrideFormat + line break 포함 텍스트 (UDQ-2 = A 정합)
+    // 보강: overrideFormat + line break 포함 텍스트 (분리 지점 carrier 승계)
     // =================================================================================
 
     /**
-     * overrideFormat + line break 포함 텍스트 — 첫 segment 에만 overrideFormat 적용 (UDQ-2 = A).
+     * overrideFormat + line break 포함 텍스트 — override 는 삽입 시작점에만 적용되고, break 이후
+     * segment 의 서식은 분리 지점의 문자 서식 carrier 승계가 결정한다.
      *
      * # 시나리오
      *
      * 1. "Hello" paragraph + cursor at offset 5.
      * 2. InsertText("AB\nCD", overrideFormat=TextFormat(bold=true)) dispatch.
-     * 3. UDQ-2 = A: "AB" 는 bold, "CD" 는 기존 format (default).
+     * 3. "AB" 는 override 로 bold. break 의 분리 지점(직전 Run = "AB")이 bold 이므로 carrier 도
+     *    bold 로 시드되어 "CD" 가 그 carrier 에 착지 — "CD" 도 bold.
      * 4. paragraph 분할 발생: paragraph 1 = "HelloAB", paragraph 2 = "CD".
+     *
+     * @see com.starpiece.docunote.domain.document.model.Run
+     * @see <a href="/Decisions/ADR-0041-빈문단문자서식carrier불변식">ADR-0041</a>
      */
     @Test
-    fun `overrideFormat + line break — 첫 segment 에만 overrideFormat 적용 (UDQ-2 = A)`() {
+    fun `overrideFormat + line break — override 는 첫 segment 에 적용되고 break 는 그 서식을 carrier 로 승계한다`() {
         val builder = EditorEngineFixtures.singleParagraphDocument("Hello")
         val cursor = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 5)
 
@@ -520,12 +523,12 @@ class CollapsedFormatPendingIntegrationTest {
         assertNotNull("Run containing 'AB' must exist in paragraph 1", abRun)
         assertTrue("'AB' must be bold (overrideFormat applied to first segment)", abRun!!.format.bold)
 
-        // paragraph 2: "CD" (default format — overrideFormat 미적용)
+        // paragraph 2: "CD" — carrier 승계로 bold (분리 지점의 직전 Run "AB" 가 bold).
         val para2 = ownerPage.flow.paragraphs[1]
         val para2Text = para2.runs.joinToString("") { it.text }
         assertEquals("CD", para2Text)
-        assertFalse(
-            "'CD' must NOT be bold (overrideFormat not propagated to second segment, UDQ-2=A)",
+        assertTrue(
+            "'CD' must be bold (break carrier inherits the split point's active format)",
             para2.runs.first().format.bold
         )
     }

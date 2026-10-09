@@ -11,12 +11,16 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
+import com.starpiece.docunote.testing.compose.OffMainSnapshotProbe
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -47,19 +51,21 @@ import java.util.concurrent.atomic.AtomicInteger
  * | **LIC-PDF2** | "PDF로 내보내기" 클릭 | onPdfExport 1회, 다른 콜백 0회 |
  * | **LIC-13** | 표시 중 비트맵 + `thumbnailUpdatedAt` 변경 | 재확보 + **재-decode** 로 표시 비트맵 교체 (S1 요인 2) |
  * | **LIC-14** | 캐시 miss + `onEnsureThumbnail` null | placeholder 유지, 호출 1회 (재시도 루프 없음) |
+ * | **LIC-15** | 캐시 miss + 확보 · 디코드가 메인이 아닌 스레드에서 끝남 | 표시 비트맵 · 캐시 기록이 메인 스레드에서 반영(off-main 상태 쓰기 · apply 통지 0건) |
+ * | **LIC-16** | 메모리 캐시 hit (LIC-15 의 대조) | off-main 상태 쓰기 · apply 통지 0건, 확보 0회 |
  *
  * LIC-2/3 (Bitmap shadow) 기존 정책 유지.
  *
  * # 테스트 환경
  *
- * Robolectric `RobolectricTestRunner` + `@Config(sdk = [33])` + Theme [DocunoteTheme].
+ * Robolectric `RobolectricTestRunner` + 전역 SDK(`robolectric.properties`) + Theme [DocunoteTheme].
  * MockK: `ThumbnailCache` stub. `onEnsureThumbnail` 은 카드가 2단 폴백으로 위임하는 콜백이라
  * Repository 를 거치지 않고 시나리오별 람다로 직접 주입한다.
  *
  * @see LibraryItemCard
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class LibraryItemCardTest : BaseTest() {
 
     @get:Rule
@@ -76,7 +82,6 @@ class LibraryItemCardTest : BaseTest() {
         sourceUri = "/tmp/test/item-1.dnote",
         createdAt = 1_700_000_000_000L,
         modifiedAt = 1_700_000_000_500L,
-        thumbnailUri = null,
     )
 
     @Before
@@ -212,8 +217,8 @@ class LibraryItemCardTest : BaseTest() {
     @Test
     fun LIC13_thumbnailUpdatedAtChangeRefetchesAndReplacesBitmap() {
         every { thumbnailCache.get(sampleItem.id) } returns null
-        // 디코드는 Dispatchers.IO 에서 일어나 Compose idling 밖이다 — 다른 스레드에서
-        // 기록되므로 동기화 리스트를 쓰고, 관측은 waitUntil 로 대기한다.
+        // 디코드는 Dispatchers.IO 에서 일어나 Compose idling 밖이다 — 캐시 기록은 결과를 메인에서
+        // 돌려받은 뒤라 메인 스레드지만, 관측 목록은 동기화 리스트로 두고 관측은 awaitUntil 로 대기한다.
         val decodedAndCached: MutableList<Bitmap> =
             java.util.Collections.synchronizedList(mutableListOf())
         every { thumbnailCache.put(any(), capture(decodedAndCached)) } returns Unit
@@ -307,6 +312,114 @@ class LibraryItemCardTest : BaseTest() {
             .assertCountEquals(0)
     }
 
+    /**
+     * LIC-15: 캐시 miss 에서 썸네일 확보 · 디코드가 메인이 아닌 스레드에서 끝나도, 그 결과(메모리 캐시
+     * 기록 · 표시 비트맵)는 메인 스레드에서 반영된다(ui-assembly Spec UI-INV7).
+     *
+     * 확보 콜백은 실 저장소와 같은 스레드 형태(IO 에서 끝남)에 [SLOW_COMPLETION_MS] 지연을 더한다 —
+     * 완료가 테스트 프레임 처리 구간과 겹쳐 메인으로 미뤄지는 경우를 피해, 완료가 늘 IO 스레드에서
+     * 재개를 일으키게 하는 장치다(지연 값은 오라클이 아니다). 오라클은 [OffMainSnapshotProbe] 의 기록
+     * 0건이고, 디코드된 비트맵이 캐시에 들어가고 카드 이미지 노드가 보일 때까지 탐침을 켜 두어
+     * 결과 반영이 관측 구간 안에서 끝났음을 확인한다(공허한 GREEN 방지).
+     */
+    @Test
+    fun LIC15_offMainThumbnailResultIsAppliedOnMainThread() {
+        every { thumbnailCache.get(sampleItem.id) } returns null
+        val decodedAndCached: MutableList<Bitmap> =
+            java.util.Collections.synchronizedList(mutableListOf())
+        every { thumbnailCache.put(any(), capture(decodedAndCached)) } returns Unit
+
+        val path = writeThumbnailFile("lic15.png")
+        val onEnsureThumbnail: suspend (String) -> String? = {
+            withContext(Dispatchers.IO) {
+                Thread.sleep(SLOW_COMPLETION_MS)
+                path
+            }
+        }
+
+        val probe = OffMainSnapshotProbe.start()
+        try {
+            composeTestRule.setContent {
+                DocunoteTheme {
+                    LibraryItemCard(
+                        item = sampleItem,
+                        thumbnailCache = thumbnailCache,
+                        onEnsureThumbnail = onEnsureThumbnail,
+                        onClick = {},
+                        onRename = {},
+                        onExport = {},
+                        onPdfExport = {},
+                        onDelete = {},
+                    )
+                }
+            }
+            awaitDecodes(decodedAndCached, expected = 1)
+            awaitUntil {
+                composeTestRule.onAllNodesWithContentDescription(sampleItem.displayName)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+        } finally {
+            probe.close()
+        }
+
+        assertThat(decodedAndCached).hasSize(1)
+        composeTestRule
+            .onAllNodesWithContentDescription(sampleItem.displayName)
+            .assertCountEquals(1)
+        assertWithMessage(
+            "썸네일 결과가 메인이 아닌 스레드에서 상태에 쓰였다: ${probe.offMainWrites}"
+        ).that(probe.offMainWrites).isEmpty()
+        assertWithMessage(
+            "메인이 아닌 스레드에서 snapshot apply 통지가 나갔다: ${probe.offMainApplies}"
+        ).that(probe.offMainApplies).isEmpty()
+    }
+
+    /**
+     * LIC-16 (LIC-15 의 대조): 메모리 캐시 hit 이면 producer 가 캐시 값을 메인에서 쓰고 끝나 메인이
+     * 아닌 스레드의 완료가 없다 — 같은 탐침이 이 경로를 결함으로 세지 않음을 보인다(수정 전 코드에서도
+     * GREEN 이어야 한다).
+     */
+    @Test
+    fun LIC16_memoryCacheHitLeavesNoOffMainSnapshotActivity() {
+        val cachedBitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+        every { thumbnailCache.get(sampleItem.id) } returns cachedBitmap
+        val ensureCallCount = AtomicInteger(0)
+        val onEnsureThumbnail: suspend (String) -> String? = {
+            ensureCallCount.incrementAndGet()
+            null
+        }
+
+        val probe = OffMainSnapshotProbe.start()
+        try {
+            composeTestRule.setContent {
+                DocunoteTheme {
+                    LibraryItemCard(
+                        item = sampleItem,
+                        thumbnailCache = thumbnailCache,
+                        onEnsureThumbnail = onEnsureThumbnail,
+                        onClick = {},
+                        onRename = {},
+                        onExport = {},
+                        onPdfExport = {},
+                        onDelete = {},
+                    )
+                }
+            }
+            composeTestRule.waitForIdle()
+        } finally {
+            probe.close()
+        }
+
+        composeTestRule
+            .onAllNodesWithContentDescription(sampleItem.displayName)
+            .assertCountEquals(1)
+        assertThat(ensureCallCount.get()).isEqualTo(0)
+        assertWithMessage("캐시 hit 경로에서 off-main 상태 쓰기가 기록됐다: ${probe.offMainWrites}")
+            .that(probe.offMainWrites).isEmpty()
+        assertWithMessage("캐시 hit 경로에서 off-main apply 통지가 기록됐다: ${probe.offMainApplies}")
+            .that(probe.offMainApplies).isEmpty()
+    }
+
     /** [awaitUntil] 로 누적 디코드 횟수가 [expected] 에 도달할 때까지 대기한다. */
     private fun awaitDecodes(decoded: List<Bitmap>, expected: Int) {
         awaitUntil { decoded.size >= expected }
@@ -339,6 +452,9 @@ class LibraryItemCardTest : BaseTest() {
 
         /** 폴링 간격 — IO 스레드에 실제 진행 시간을 준다. */
         const val POLL_INTERVAL_MS = 10L
+
+        /** LIC-15 확보 콜백의 완료 지연 — 완료를 테스트 프레임 처리 구간 밖으로 보내는 장치(오라클 아님). */
+        const val SLOW_COMPLETION_MS = 300L
     }
 
     /**

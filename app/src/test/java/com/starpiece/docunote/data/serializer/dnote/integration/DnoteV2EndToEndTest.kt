@@ -26,12 +26,11 @@ import java.util.zip.ZipInputStream
 /**
  * .dnote end-to-end 통합 테스트
  *
- *
  * # 본 테스트의 위치 (폐기 통합 테스트의 등가물)
  *
- * 에서 legacy 통합 테스트 16 파일이 폐기되었습니다 (DnoteEndToEndTest /
- * DnoteLargeDocumentTest / DnoteAtomicWriteIntegrationTest 등). 본 은 그 중
- * v0.x 시점에 *필수* 인 통합 시나리오만 등가로 신규 작성합니다 (YAGNI 적용 —
+ * legacy 통합 테스트 16 파일이 폐기되었습니다 (DnoteEndToEndTest /
+ * DnoteLargeDocumentTest / DnoteAtomicWriteIntegrationTest 등). 본 테스트는 그 중
+ * 현재 *필수* 인 통합 시나리오만 등가로 신규 작성합니다 (YAGNI 적용 —
  * Performance / Large doc 은 후속 이슈 영역).
  *
  * # 검증 매트릭스
@@ -43,15 +42,15 @@ import java.util.zip.ZipInputStream
  * | SHA-256 누적 일치 (writer ↔ reader) | manifest.parts.checksum = 실 SHA-256 (atomic write integrity) | #5 |
  * | 동일 Document 여러 번 serialize 시 일관성 | document.json 의 SHA-256 일치 (deterministic encode) | #5 |
  *
- * # 비검증 영역 (다른 영역)
+ * # 비검증 영역
  *
- * - sealed Page / PageElement wire format — 영역
- * - Identifier inline — 영역
- * - DocumentMetadata Instant — 영역
- * - displayName SSoT — + [com.starpiece.docunote.data.serializer.dnote.DnoteV2DisplayNameSyncTest] 영역
- * - schemaVersion Loose / forward compat / DocumentValidator 자동 호출 — 영역
+ * - sealed Page / PageElement wire format — 다른 테스트 영역
+ * - Identifier inline — 다른 테스트 영역
+ * - DocumentMetadata Instant — 다른 테스트 영역
+ * - displayName SSoT — [com.starpiece.docunote.data.serializer.dnote.DnoteV2DisplayNameSyncTest] 영역
+ * - schemaVersion Loose / forward compat / DocumentValidator 자동 호출 — 다른 테스트 영역
  * - 4 round-trip 시나리오 (createEmpty / Ephemeral / overlays / 다중 PermanentPage) — [com.starpiece.docunote.data.serializer.dnote.DnoteV2RoundtripTest] 영역
- * - Performance / Large doc / Atomic Write 외부 file system — 후속 이슈 (폐기 영역)
+ * - Performance / Large doc / Atomic Write 외부 file system — 본 테스트 범위 밖 (폐기된 legacy 통합 테스트가 다루던 영역)
  *
  * # 정책
  *

@@ -9,11 +9,14 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
@@ -34,26 +37,27 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * [ColorPaletteSelector] 인라인 계약분 (Stage 3) + 팝업 계약분(Stage 4 확장 — 그리드·
- * 프리셋 탭 commit/dismiss). 커스텀 피커(Hue/SV/HEX) 자체 계약은 [HsvColorFieldTest] 가
- * 별도로 담당한다.
+ * [ColorPaletteSelector] 인라인 계약 + 그리드 카드 계약(그리드·프리셋 탭 commit/dismiss) +
+ * 커스텀 색 편집 카드([CustomColorPickerPopup]) 열기/닫기·커밋·모달 창 claim 계약. 커스텀 피커
+ * 필드(Hue/SV/HEX) 자체 계약은 [HsvColorFieldTest] 가 별도로 담당한다.
  *
  * 계약 항목: 4슬롯 48dp bounds · `Arrangement.SpaceEvenly` · `presetIndices` 3색 선택
  * (기본 `[0,1,2]`, HOME `[0,4,8]`) · 선택 `==` 판정 · 태그 체계([SwatchTagScheme] 슬롯·시각
  * 접두 쌍 + `paletteTrigger-`/`paletteTriggerVisual-`) · 시각 원 36dp bounds · CD 이름 ·
- * 프리셋 서로소 · 팝업 open/dismiss · 그리드 노드 수·**전건** 48dp 슬롯 · 프리셋 탭
- * commit+dismiss · 커스텀 커밋의 `customAlpha` 합성(P12)과 팝업 유지 · 체크 tint 합성 판정.
+ * 프리셋 서로소 · 모달 창 열기/닫기(카드 밖 탭) · 그리드 노드 수·**전건** 48dp 슬롯 · 프리셋 탭
+ * commit+dismiss · 체크 tint 합성 판정 · 편집 카드 열기/닫기(기본 접힘) · 두 카드 240dp 폭과
+ * 편집 카드 내부 216dp 채움 · HEX 커밋의 `customAlpha` 합성과 카드 유지 · 창 claim 이벤트 발화
+ * 순서.
  *
- * # guard-first RED (Stage 3 Step1 / Stage 4 Step1)
+ * # guard-first RED
  *
  * [ColorPaletteSelector] 가 빈 스텁(아무 노드도 emit 하지 않음)인 시점에 본 스위트를 실행하면
  * `onNodeWithTag(...).assertExists()`/`getBoundsInRoot()` 전건이 노드 부재로 **단언 실패**
- * (RED) 한다 — 컴파일은 성공한다(스텁 시그니처가 이미 최종 계약과 동일하므로). Stage 4 확장분은
- * [ColorPalettePopup] 이 빈 스텁인 시점에 동일하게 단언 실패로 RED 를 관측한다.
+ * (RED) 한다 — 컴파일은 성공한다(스텁 시그니처가 이미 최종 계약과 동일하므로).
  *
  * # 테스트 환경
  *
- * Robolectric `RobolectricTestRunner` + `@Config(sdk = [33], qualifiers = "w1280dp-h800dp-land")`
+ * Robolectric `RobolectricTestRunner` + `@Config(qualifiers = "w1280dp-h800dp-land")`
  * + `DocunoteTheme`. 실사용 배치와 동일한 208dp 콘텐츠 폭(240dp 패널 − 2×16dp padding) 으로
  * 단독 호스팅한다(선례 `InsertTabSliderCommitTest.kt:104-110` 의 240dp 전체-패널 호스팅과
  * 달리, 본 컴포넌트는 패널 내부 콘텐츠 폭 자체가 계약이라 208dp 를 직접 부여한다).
@@ -62,7 +66,7 @@ import org.robolectric.annotation.Config
  * @see ColorButton
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h800dp-land")
+@Config(manifest = Config.NONE, qualifiers = "w1280dp-h800dp-land")
 class ColorPaletteSelectorTest : BaseTest() {
 
     @get:Rule
@@ -74,6 +78,7 @@ class ColorPaletteSelectorTest : BaseTest() {
         surfaceTag: String = "penColor",
         presetIndices: List<Int> = listOf(0, 1, 2),
         onColorSelected: (Int) -> Unit = {},
+        onFocusClaimChanged: (Boolean) -> Unit = {},
     ) {
         composeRule.setContent {
             DocunoteTheme {
@@ -83,6 +88,7 @@ class ColorPaletteSelectorTest : BaseTest() {
                     onColorSelected = onColorSelected,
                     surfaceTag = surfaceTag,
                     presetIndices = presetIndices,
+                    onFocusClaimChanged = onFocusClaimChanged,
                     modifier = Modifier.width(208.dp)
                 )
             }
@@ -183,7 +189,7 @@ class ColorPaletteSelectorTest : BaseTest() {
      *
      * 슬롯 노드가 `selectable`(mergeDescendants=true) 이라 병합 트리에서는 자식의 고유
      * testTag 가 부모 testTag 에 흡수돼 조회되지 않는다 — `useUnmergedTree = true` 로
-     * 조회한다 (선례 `ChromeFontScaleLineCountProbeTest.kt:96`).
+     * 조회한다.
      *
      * 조회 색을 **현재색(BLACK)** 으로 잡는다 — 트리거가 현재색 원을 함께 그리므로, 트리거
      * 시각 원이 색-파생 태그를 쓰면 이 조회가 2노드로 파손된다. 트리거는 표면 단위 의미
@@ -301,18 +307,23 @@ class ColorPaletteSelectorTest : BaseTest() {
         composeRule.onAllNodes(paletteGridNodesMatcher()).assertCountEquals(PenColors.ALL.size)
     }
 
-    /** 트리거 재클릭(토글)은 열린 팝업을 닫는다 — `expanded` 내부 상태 왕복. */
+    /**
+     * 카드 밖(scrim) 한 점을 실 터치로 누르면 그리드 팝업이 닫히고 창도 사라진다 — 열린 동안
+     * 트리거는 scrim 아래라 실기기에서 도달할 수 없으므로, 트리거 재클릭이 아니라 카드 밖 탭으로
+     * 닫는다.
+     */
     @Test
-    fun `트리거 재클릭은 팝업을 닫는다`() {
+    fun `카드 밖 탭은 그리드 팝업을 닫는다`() {
         setSelector(palette = PenColors.ALL, currentColor = PenColors.BLACK, surfaceTag = "penColor")
 
         composeRule.onNodeWithTag("paletteTrigger-penColor").performClick()
         composeRule.waitForIdle()
         composeRule.onAllNodes(paletteGridNodesMatcher()).assertCountEquals(PenColors.ALL.size)
 
-        composeRule.onNodeWithTag("paletteTrigger-penColor").performClick()
+        composeRule.tapPaletteScrimOutsideCard()
         composeRule.waitForIdle()
         composeRule.onAllNodes(paletteGridNodesMatcher()).assertCountEquals(0)
+        composeRule.onAllNodes(isRoot()).assertCountEquals(1)
     }
 
     /**
@@ -393,16 +404,19 @@ class ColorPaletteSelectorTest : BaseTest() {
         composeRule.onAllNodes(paletteGridNodesMatcher()).assertCountEquals(0)
     }
 
+    // ===== 커스텀 색 편집 카드(모달 창) 계약 =====
+
     /**
-     * 커스텀 피커 커밋은 `(customAlpha shl 24) or rgb` 로 합성한다 (P12) — HIGHLIGHTER 표면의
-     * `customAlpha = 0x80` 이 산출 RGB 에 실제로 얹히는지 확인한다.
+     * "사용자 지정…" 탭은 그리드를 닫고 같은 창 안에 편집 카드를 연다(창 추가·제거 없는 카드
+     * 교체). 표출 직후에는 창 루트가 focus 를 갖고 색상 코드 필드는 자동 focus 되지 않는다.
+     * 카드의 HEX 필드 커밋은 `(customAlpha shl 24) or rgb` 로 합성하며(HIGHLIGHTER
+     * 표면의 `customAlpha = 0x80` 이 산출 RGB 에 실제로 얹히는지 확인한다), 커밋 뒤에도 카드는
+     * 유지된다(연속 미세조정 허용).
      *
      * HEX 경로를 오라클로 쓴다 — 제스처 좌표 사상을 거치지 않아 입력 RGB 가 결정론적이다.
-     * 아울러 커스텀 커밋은 팝업을 닫지 않는다(연속 미세조정 허용 — 그리드 탭의 1탭 커밋+dismiss
-     * 와 갈리는 지점)는 반대 명제도 같은 시나리오에서 봉인한다.
      */
     @Test
-    fun `커스텀 피커 커밋은 customAlpha를 합성하고 팝업을 유지한다`() {
+    fun `사용자 지정 탭은 그리드를 닫고 편집 카드를 열며 HEX 커밋은 customAlpha를 합성하고 카드를 유지한다`() {
         var committed: Int? = null
         composeRule.setContent {
             DocunoteTheme {
@@ -420,6 +434,13 @@ class ColorPaletteSelectorTest : BaseTest() {
 
         composeRule.onNodeWithTag("paletteTrigger-penColor").performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("palettePicker-custom").performClick()
+        composeRule.waitForIdle()
+
+        // 그리드가 닫혔다 — 그리드 노드 0, 편집 카드가 떴다.
+        composeRule.onAllNodes(paletteGridNodesMatcher()).assertCountEquals(0)
+        composeRule.onNodeWithTag("palettePicker-editor").assertExists()
+        composeRule.onNodeWithTag("palettePicker-hex").assertIsNotFocused()
 
         composeRule.onNodeWithTag("palettePicker-hex").performTextClearance()
         composeRule.onNodeWithTag("palettePicker-hex").performTextInput("1976D2")
@@ -427,7 +448,98 @@ class ColorPaletteSelectorTest : BaseTest() {
         composeRule.waitForIdle()
 
         assertThat(committed).isEqualTo(0x801976D2.toInt())
-        // 팝업 유지 — 그리드 노드가 그대로 살아 있다.
-        composeRule.onAllNodes(paletteGridNodesMatcher()).assertCountEquals(PenColors.ALL.size)
+        // 카드 유지 — HEX 필드가 그대로 살아 있다.
+        composeRule.onNodeWithTag("palettePicker-hex").assertExists()
+    }
+
+    /** 커스텀 색 편집 카드는 기본 접힘이다 — 평상시 패널에 아무 변화가 없다. */
+    @Test
+    fun `커스텀 색 편집 카드는 기본 접힘이다`() {
+        setSelector()
+
+        composeRule.onNodeWithTag("palettePicker-hex").assertDoesNotExist()
+        composeRule.onNodeWithTag("palettePicker-preview").assertDoesNotExist()
+    }
+
+    /** 카드 헤더의 닫기 버튼(X)은 편집 카드와 창을 함께 닫는다. */
+    @Test
+    fun `카드 헤더의 닫기 버튼은 편집 카드와 창을 닫는다`() {
+        setSelector()
+
+        composeRule.onNodeWithTag("paletteTrigger-penColor").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("palettePicker-custom").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("palettePicker-editor").assertExists()
+
+        composeRule.onNodeWithContentDescription("사용자 지정 색 닫기").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("palettePicker-editor").assertDoesNotExist()
+        composeRule.onNodeWithTag("palettePicker-hex").assertDoesNotExist()
+        composeRule.onAllNodes(isRoot()).assertCountEquals(1)
+    }
+
+    /**
+     * 두 카드는 같은 창 안 같은 자리에서 같은 폭이다 — 그리드 카드와 편집 카드의 외곽은 모두
+     * 240dp 이고, 편집 카드 안의 색 고르기 면 · Hue 슬라이더 · 색상 코드 필드는 카드 안쪽 여백
+     * (좌우 12dp)을 뺀 콘텐츠 폭 216dp 를 채운다. 창 골격은 카드를 폭 제약 없이 재므로, 카드가
+     * 폭을 스스로 정하지 않으면 폭을 채우는 요소들이 제 최소 폭으로 오그라든다(면과 슬라이더가
+     * 사실상 보이지 않는다).
+     */
+    @Test
+    fun `편집 카드는 그리드 카드와 같은 240dp 폭이고 면과 슬라이더와 색상 코드가 216dp를 채운다`() {
+        setSelector()
+
+        composeRule.onNodeWithTag("paletteTrigger-penColor").performClick()
+        composeRule.waitForIdle()
+        assertWithMessage("그리드 카드 외곽 폭")
+            .that(composeRule.onNodeWithTag("paletteModal-card").getBoundsInRoot().widthDp())
+            .isWithin(0.02f).of(240.0f)
+
+        composeRule.onNodeWithTag("palettePicker-custom").performClick()
+        composeRule.waitForIdle()
+        assertWithMessage("편집 카드 외곽 폭")
+            .that(composeRule.onNodeWithTag("paletteModal-card").getBoundsInRoot().widthDp())
+            .isWithin(0.02f).of(240.0f)
+        // 측정 폭(레이아웃 노드 크기)으로 잰다 — Hue 슬라이더의 의미 노드 경계는 최소 터치 영역만큼
+        // 좌우로 넓게 보고돼 레이아웃 폭과 다르다.
+        listOf("palettePicker-sv", "palettePicker-hue", "palettePicker-hex").forEach { tag ->
+            val node = composeRule.onNodeWithTag(tag).fetchSemanticsNode()
+            val measuredWidthDp = node.layoutInfo.coordinates.size.width / node.layoutInfo.density.density
+            assertWithMessage("$tag 측정 폭").that(measuredWidthDp).isWithin(0.02f).of(216.0f)
+        }
+    }
+
+    /**
+     * 트리거부터 닫기까지 컴포지션 수명 양보(claim) 이벤트가 열린 동안 한 번만 발화한다 —
+     * 그리드 → 편집 카드 교체, HEX 필드의 focus 획득·상실은 모두 같은 창의 수명 안이라 새
+     * claim 이벤트를 내지 않고, 창이 닫힐 때만 `false` 가 온다.
+     */
+    @Test
+    fun `트리거부터 닫기까지 창 claim 이벤트가 열린 동안 한 번만 발화한다`() {
+        val claimEvents = mutableListOf<Boolean>()
+        setSelector(onFocusClaimChanged = { claimEvents += it })
+
+        composeRule.onNodeWithTag("paletteTrigger-penColor").performClick()
+        composeRule.waitForIdle()
+        assertThat(claimEvents).isEqualTo(listOf(true))
+
+        composeRule.onNodeWithTag("palettePicker-custom").performClick()
+        composeRule.waitForIdle()
+        assertThat(claimEvents).isEqualTo(listOf(true))
+
+        composeRule.onNodeWithTag("palettePicker-hex").performClick()
+        composeRule.waitForIdle()
+        assertThat(claimEvents).isEqualTo(listOf(true))
+
+        composeRule.onNodeWithTag("palettePicker-hex").performTextInput("000000")
+        composeRule.onNodeWithTag("palettePicker-hex").performImeAction()
+        composeRule.waitForIdle()
+        assertThat(claimEvents).isEqualTo(listOf(true))
+
+        composeRule.onNodeWithContentDescription("사용자 지정 색 닫기").performClick()
+        composeRule.waitForIdle()
+        assertThat(claimEvents).isEqualTo(listOf(true, false))
     }
 }

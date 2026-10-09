@@ -3,7 +3,7 @@ package com.starpiece.docunote.domain.layout.model
 import com.starpiece.docunote.domain.document.model.PageId
 
 /**
- * Selection 영역 단편 — LayoutEngine spec v0.3 §10.2 의 `resolveSelectionBounds` 결과 element.
+ * Selection 영역 단편 — LayoutEngine spec §10.2 의 `resolveSelectionBounds` 결과 element.
  *
  * 한 Page 안에서 selection 의 시각적 영역들을 표현한다. selection 이 여러 Page 에 걸친 경우
  * `resolveSelectionBounds` 가 Page 별로 [SelectionFragment] 1 개씩 반환한다.

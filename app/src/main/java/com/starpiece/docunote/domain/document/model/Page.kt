@@ -15,14 +15,13 @@ import kotlinx.serialization.Serializable
  * # 격상 (Ephemeral → Permanent) 시 PageId 승계 정책
  *
  * 사용자 액션 (예: 페이지 손글씨 추가, 도형 삽입) 으로 EphemeralPage 가 PermanentPage 로
- * 격상될 때, **PageId 는 그대로 승계** 됩니다 (I-FP3, spec v0.2 §5). 인스턴스 자체는 새 [PermanentPage] 로
+ * 격상될 때, **PageId 는 그대로 승계** 됩니다 (I-FP3, spec §5). 인스턴스 자체는 새 [PermanentPage] 로
  * 교체되지만 [id] 는 동일하므로, 외부 참조 (커서 / 선택 / Overlay 캐시 등) 의 PageId 기반
  * 안정성이 보장됩니다. 격상 알고리즘 자체의 본문 구현은 144-D (LayoutEngine) 책임.
  *
  * # 설계
  *
- * - Page 자식은 PermanentPage / EphemeralPage 2 종만 허용됩니다
- *   (TextBoxElement / MathFormulaElement 없음).
+ * - Page 자식은 PermanentPage / EphemeralPage 2 종만 허용됩니다.
  * - Page 는 invariant 가 강한 entity sealed 로 `class` 계층을 사용합니다 (자식들도 `class`).
  * - 단일 인스턴스 invariant 는 자식의 `init` 블록에서, 관계 invariant (I-D / I-PP /
  *   I-EP2 / I-EP4 / I-TF1) 는 `DocumentValidator` 가 검증합니다.
@@ -47,7 +46,7 @@ import kotlinx.serialization.Serializable
  * @see EphemeralPage
  * @see PageElement
  * @see PageSettings
- * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2">Domain Model spec v0.2 §3.2 / §5.2</a>
+ * @see <a href="/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.2 / §5.2</a>
  */
 @Serializable
 sealed class Page {

@@ -8,13 +8,14 @@ import android.graphics.Rect
 import android.graphics.RectF
 import com.starpiece.docunote.application.viewmodel.element.ImageCropGeometry
 import com.starpiece.docunote.domain.document.model.ImageElement
-import com.starpiece.docunote.domain.image.ImageByteSourceResolver
 import com.starpiece.docunote.domain.image.model.ImageCrop
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
+import com.starpiece.docunote.presentation.rendering.ResolvedCropChrome
+import com.starpiece.docunote.presentation.rendering.ResolvedHandleChrome
 import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
 import com.starpiece.docunote.presentation.rendering.util.HandleRenderer
 import com.starpiece.docunote.presentation.rendering.util.LinePaintConfigurator
@@ -53,25 +54,13 @@ import kotlin.math.roundToInt
  */
 class ImageRendererImpl(
     private val imageBitmapCache: ImageBitmapCache,
-    private val dpi: Float,
-    /**
-     * Image byte 조회기.
-     *
-     * [renderImageElement] 안 [ImageBitmapCache.get] 의 `byteSource` lambda 가 본 resolver 의
-     * [ImageByteSourceResolver.resolveBytes] 를 호출하여 referenceKey → raw byte → Bitmap 디코딩
-     * path 를 결선합니다 (DIP 정합 — Domain interface 의존).
-     *
-     * default 는 [ImageByteSourceResolver.EMPTY] — 호환 fallback (placeholder 만 표시) 영역.
-     * 정상 wire 시점에는 [com.starpiece.docunote.data.image.MediaBytesStore] singleton 인스턴스가
-     * DI 로 주입됩니다.
-     */
-    private val imageByteSourceResolver: ImageByteSourceResolver = ImageByteSourceResolver.EMPTY
+    private val dpi: Float
 ) : ImageRenderer {
 
     /**
      * [ImageRenderer] interface method.
      *
-     * # 책임 (Renderer spec v0.11 §11.3)
+     * # 책임 (Renderer spec §11.3)
      *
      * Page-First Domain Model 의 [ImageElement] 를 page-local 좌표계 안에서 단일 책임으로
      * 렌더링한다. 호출자 ([com.starpiece.docunote.presentation.rendering.DefaultPageRenderer])
@@ -82,7 +71,7 @@ class ImageRendererImpl(
      * 본 메서드는 기존 [renderImageElement] 의 알고리즘 (Bitmap 디코딩 + Transform 적용 +
      * placeholder fallback) 을 그대로 위임 호출한다.
      *
-     * # mediaContext 흡수 (Renderer spec v0.11 §3.2 / §11.4)
+     * # mediaContext 흡수 (Renderer spec §3.2 / §11.4)
      *
      * 본 클래스의 `dpi` 필드 (생성자 주입) 와 [RenderMediaContext.dpi] 가
      * 동일함을 가정한다. DI Module 에서 매체별 DPI 가 정확히 주입되도록 wire 한다.
@@ -167,7 +156,9 @@ class ImageRendererImpl(
         //
         // [renderCropPreview] 가 그리는 dim overlay / crop 창 outline / crop 조정 핸들의
         // 시각 표현을 단일 진실 공급원으로 응집한다. 편집 전용 경로이므로 committed 렌더
-        // (Editor / PDF / Thumbnail) 에는 영향이 없다.
+        // (Editor / PDF / Thumbnail) 에는 영향이 없다. outline 두께·마커 길이·두께는 화면
+        // 상수(dp)라 색·형태만 여기 두고, 수치는 [ResolvedCropChrome] 이 표시 시점 배율로
+        // 역보정해 매 호출 주입한다.
         // ─────────────────────────────────────────────────────────────────────
 
         /**
@@ -183,25 +174,10 @@ class ImageRendererImpl(
         const val CROP_OUTLINE_COLOR_ARGB = 0xFFFFFFFF.toInt()
 
         /**
-         * crop 창 outline stroke 두께 (px).
-         */
-        const val CROP_OUTLINE_STROKE_WIDTH_PX = 1.5f
-
-        /**
          * crop 조정 핸들 색상 (ARGB) — 검정 마커. resize 핸들(흰 채우기 + 파란 테두리 원)과
          * 시각을 구분한다 (Word 식 코너/변 마커).
          */
         const val CROP_HANDLE_COLOR_ARGB = 0xFF000000.toInt()
-
-        /**
-         * crop 조정 핸들 마커 길이 (px) — 코너 L 자 / 변 바의 길이.
-         */
-        const val CROP_HANDLE_MARK_LENGTH_PX = 16f
-
-        /**
-         * crop 조정 핸들 마커 두께 (px).
-         */
-        const val CROP_HANDLE_MARK_THICKNESS_PX = 3f
     }
 
     // ========== Paint 풀링 (GC 압력 제거) ==========
@@ -283,13 +259,13 @@ class ImageRendererImpl(
     }
 
     /**
-     * crop 창 outline Paint (재사용) — 흰색 실선 사각형.
+     * crop 창 outline Paint (재사용) — 흰색 실선 사각형. 두께는 화면 상수라
+     * [renderCropPreview] 호출마다 주입된 `cropChrome` 값으로 재설정한다.
      */
     private val cropOutlinePaint = Paint().apply {
         isAntiAlias = true
         color = CROP_OUTLINE_COLOR_ARGB
         style = Paint.Style.STROKE
-        strokeWidth = CROP_OUTLINE_STROKE_WIDTH_PX
     }
 
     /**
@@ -328,26 +304,19 @@ class ImageRendererImpl(
      * @param element 렌더링할 ImageElement
      */
     /**
-     * bitmap 해석 단일 지점(SSoT) — [element] 의 `referenceKey` 로 [imageBitmapCache] 를 조회하고,
-     * cache miss 시에만 byteSource lambda 가 [imageByteSourceResolver] 로 raw byte 를 lookup 한다
-     * (cache hit 시 resolver 0회 호출). byte null 이면 cache 도 null → placeholder fallback.
+     * bitmap 해석 단일 지점(SSoT) — [element] 의 미디어([ImageElement.media])로 [imageBitmapCache] 를
+     * 조회한다. cache miss 시에만 그 미디어의 원본 바이트를 디코딩한다. 디코딩에 실패하면 null →
+     * placeholder fallback.
      *
      * committed 렌더([renderImageElement])와 crop 편집 프리뷰([renderCropPreview])가 동일 캐시를
      * 공유해 중복 디코딩 0 을 보장하며, bitmap 해석 idiom 이 한 곳에만 존재하도록 한다(DRY/SSoT).
      */
     private fun resolveBitmap(element: ImageElement): Bitmap? =
-        imageBitmapCache.get(element.referenceKey) {
-            imageByteSourceResolver.resolveBytes(element.referenceKey)
-        }
+        imageBitmapCache.get(element.media)
 
     private fun renderImageElement(canvas: Canvas, element: ImageElement) {
-        // [ImageElement] 의 `referenceKey` (`.dnote` v2.7 §6.6.4 의 `media/img-{uuid}.{ext}`)
-        //   를 [imageBitmapCache] 에 query — cache miss 시 byteSource lambda 가
-        //   [imageByteSourceResolver] 를 통해 raw byte 를 lookup. byte null 시 placeholder
-        //   fallback (호환 영역).
-        //
-        //   DIP 정합 — Domain Layer 의 [ImageByteSourceResolver] interface 만 의존 (구현체
-        //   [com.starpiece.docunote.data.image.MediaBytesStore] 는 Data Layer SSoT singleton).
+        // [ImageElement] 가 가진 미디어(참조 키 + 원본 바이트)를 [imageBitmapCache] 에 query — cache miss
+        //   시 그 바이트를 디코딩한다. 디코딩 실패 시 placeholder fallback.
 
         // EMU → Pixel 좌표 변환은 RectEMU 와 호환 (필드명 변경 없음).
         //   emuToPixel(Long) 시그니처와 RectEMU(Long) 동형 호출.
@@ -423,11 +392,12 @@ class ImageRendererImpl(
      *
      * @param canvas Android Canvas (nativeCanvas)
      * @param element 선택된 [ImageElement]
+     * @param chrome 표시 시점 배율로 역보정된 핸들·테두리 시각 규격.
      *
      * @see HandleRenderer.renderHandles
      * @see com.starpiece.docunote.domain.layout.model.HandlePosition.boundsHandlePositions
      */
-    override fun renderHandles(canvas: Canvas, element: ImageElement) {
+    override fun renderHandles(canvas: Canvas, element: ImageElement, chrome: ResolvedHandleChrome) {
         // 핸들 위치·선택 테두리·transform pivot 모두 가시 crop-window 중심(element.bounds) 기준이다 —
         // committed 본체 렌더([renderImageElement])와 동일 pivot 이라 본체·핸들이 정합한다. crop==null
         // 이면 bounds 가 곧 full frame 이라 무-crop 무회귀.
@@ -435,7 +405,8 @@ class ImageRendererImpl(
             canvas = canvas,
             bounds = element.bounds,
             transform = element.transform,
-            dpi = dpi
+            dpi = dpi,
+            chrome = chrome
         )
     }
 
@@ -464,12 +435,17 @@ class ImageRendererImpl(
      * @param mediaContext 매체 target context. EMU→Pixel 변환의 실제 DPI 원천은 생성자 주입
      *                     `this.dpi`(committed `render()` 와 동일 규약: `this.dpi == mediaContext.dpi`
      *                     가정, DPI SSoT)이며 본 파라미터를 직접 참조하지 않는다.
+     * @param cropChrome 표시 시점 배율로 역보정된 crop outline·조정 핸들 마커의 시각 규격.
      */
     override fun renderCropPreview(
         canvas: Canvas,
         element: ImageElement,
-        mediaContext: RenderMediaContext
+        mediaContext: RenderMediaContext,
+        cropChrome: ResolvedCropChrome
     ) {
+        // outline 두께는 화면 상수라 호출마다 주입값으로 재설정한다(색·style 은 필드 초기화 시점 고정).
+        cropOutlinePaint.strokeWidth = cropChrome.outlineStrokeWidthPx
+
         // full-source frame F 역산 — committed bounds + crop 분율 → 소스 전체 가상 프레임.
         val frame = ImageCropGeometry.uncrop(element.bounds, element.style.crop)
 
@@ -511,7 +487,7 @@ class ImageRendererImpl(
             // crop 창 outline.
             canvas.drawRect(cLeft, cTop, cRight, cBottom, cropOutlinePaint)
             // crop 조정 핸들 (Word 식 코너/변 마커).
-            drawCropHandles(canvas, element.bounds)
+            drawCropHandles(canvas, element.bounds, cropChrome)
         }
     }
 
@@ -537,11 +513,13 @@ class ImageRendererImpl(
      *
      * 코너(부호 둘 다 non-zero)는 두 변 방향 안쪽으로 뻗는 L 자, 변 중앙은 해당 변에 정렬된 단일
      * bar 로 그려 resize 핸들(흰 채우기 + 파란 테두리 원)과 시각을 구분한다 (Word 식 마커).
+     *
+     * @param cropChrome 표시 시점 배율로 역보정된 마커 길이·두께 시각 규격.
      */
-    private fun drawCropHandles(canvas: Canvas, cropRect: RectEMU) {
+    private fun drawCropHandles(canvas: Canvas, cropRect: RectEMU, cropChrome: ResolvedCropChrome) {
         val handles = HandlePosition.cropHandlePositions(cropRect)
-        val half = CROP_HANDLE_MARK_THICKNESS_PX / 2f
-        val len = CROP_HANDLE_MARK_LENGTH_PX
+        val half = cropChrome.markThicknessPx / 2f
+        val len = cropChrome.markLengthPx
         for ((handle, point) in handles) {
             val px = CoordinateSystem.emuToPixel(point.x, dpi)
             val py = CoordinateSystem.emuToPixel(point.y, dpi)

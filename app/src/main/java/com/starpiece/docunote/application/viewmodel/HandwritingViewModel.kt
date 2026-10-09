@@ -9,6 +9,7 @@ import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.StrokeElement
 import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.domain.handwriting.brush.StrokeInkExtent
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.model.PointEMU
@@ -27,11 +28,14 @@ import kotlin.math.sqrt
  *
  * [ownerPageId] 는 [HandwritingViewModel.startLiveStroke] 시점의 first-hit band(펜이 닿은 page)로
  * 1회 각인되며, 진행 중 프리뷰([com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer])
- * 의 owner pageTop 해석과 종료 커밋([HandwritingViewModel.endLiveStroke] 의
+ * 의 owner 페이지 원점 해석과 종료 커밋([HandwritingViewModel.endLiveStroke] 의
  * [EditorCommand.AddOverlay] target)이 모두 이 단일 값을 소비한다(owner=band 각인 SSoT).
  *
  * @property ownerPageId stroke 를 그리기 시작한 owner page(그린 밴드).
- * @property points page-local EMU 좌표 + 필압 정보가 담긴 누적 [StrokePoint] list.
+ * @property points page-local EMU 좌표 + 필압 정보가 담긴 누적 [StrokePoint] list. 전부
+ *   [ownerPageId] 기준 연속 사상이다 — 호출자([com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer])
+ *   가 owner band 를 벗어난 프레임도 무clamp 로 그대로 넘긴다(페이지 밖·음수 좌표 허용). 첫 점은
+ *   페이지 사각형 안(시작 게이트)이고, 표시는 committed·프리뷰 모두 owner page 사각형으로 잘린다.
  */
 data class LiveStrokeState(
     val ownerPageId: PageId,
@@ -43,10 +47,11 @@ data class LiveStrokeState(
  *
  * [radiusEmu] 는 [HandwritingViewModel.eraseStrokeElementsAt] 에 그대로 전달되는 바로 그 값이다 —
  * 시각 원과 실제 지워지는 범위가 산식 공유가 아니라 **동일 값 소비**로 일치하도록 보장한다(SSoT,
- * 산식 이중화 0). [ownerPageId] 는 ERASER drag 를 시작한 first-hit band 로 고정되며, drag 가 그
+ * 산식 이중화 0). 이 값은 지우개 원 자체의 반경이다 — 지우기는 이 원이 획의 보이는 잉크에 닿는지를 보며, 획
+ * 잉크 반폭만큼의 여유는 판정이 획마다 안에서 더한다. [ownerPageId] 는 ERASER drag 를 시작한 first-hit band 로 고정되며, drag 가 그
  * band 를 벗어난 프레임에서는 이 상태가 갱신되지 않고 [HandwritingViewModel.clearEraserCursor]
  * 로 숨겨진다 (owner page-local 절대 EMU 계약 준수 — 다른 page 의 page-local 좌표를 이 owner 의
- * pageTop 위에 얹어 그리면 커서가 이전 page 상단으로 튄다).
+ * 원점 위에 얹어 그리면 커서가 이전 page 상단으로 튄다).
  *
  * @property ownerPageId ERASER drag 를 시작한 owner page(그린 밴드).
  * @property center 지우개 중심(owner page-local EMU).
@@ -89,7 +94,7 @@ data class EraserCursorState(
  * 사용자 펜 입력 중 [liveStroke] 에 owner page(그린 밴드)와 point list 가 [LiveStrokeState] 로
  * 원자 결합되어 누적됩니다. owner 는 [startLiveStroke] 시점의 first-hit band 로 1회 각인되며,
  * 진행 중 프리뷰([com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer])
- * 의 owner pageTop 해석과 종료 커밋([endLiveStroke] 의 [EditorCommand.AddOverlay] target)이
+ * 의 owner 페이지 원점 해석과 종료 커밋([endLiveStroke] 의 [EditorCommand.AddOverlay] target)이
  * 모두 이 단일 상태를 소비합니다(owner=band 각인 SSoT). endStroke 시점에 누적된 point list 가
  * 즉시 새 [StrokeElement] 로 packing 되어 [EditorCommand.AddOverlay] 로 dispatch 되며,
  * [liveStroke] 는 `null` 로 reset 됩니다 — Builder 패턴 회피 + Compose State 친화적 흐름.
@@ -134,6 +139,25 @@ class HandwritingViewModel(
      */
     private val _eraserCursor = MutableStateFlow<EraserCursorState?>(null)
     val eraserCursor: StateFlow<EraserCursorState?> = _eraserCursor.asStateFlow()
+
+    private val _strokeReleases = MutableStateFlow(0L)
+    /**
+     * 획 **놓음** 횟수 — 진행 중 획이 확정([endLiveStroke] — 점이 모자라 폐기돼도 포함)되거나 취소([cancelLiveStroke])될 때마다
+     * 1 늘어난다. 진행 중 획이 없으면 늘지 않는다. 판정이 그리기가 아니라고 정해 거둔 획([withdrawLiveStroke])은 늘리지 않는다.
+     *
+     * Editor 화면이 이 값의 증가를 관찰해 IME 세션을 끈다(펜 스트로크 놓음). [liveStroke] 의 non-null → null 전이는 놓음과
+     * 거둠을 가르지 못하고, 한 프레임 안에 시작 · 확정된 획의 전이를 composition 이 보지 못할 수 있어 이 횟수를 따로 둔다.
+     */
+    val strokeReleases: StateFlow<Long> = _strokeReleases.asStateFlow()
+
+    private val _eraserReleases = MutableStateFlow(0L)
+    /**
+     * 지우개 커서 **소멸** 횟수 — 보이던 커서가 [clearEraserCursor] 로 사라질 때마다(손 뗌 · 취소 · owner band 이탈 프레임) 1
+     * 늘어난다. 커서가 없으면 늘지 않는다. 판정이 지우기가 아니라고 정해 거둔 커서([withdrawEraserCursor])는 늘리지 않는다.
+     *
+     * Editor 화면이 이 값의 증가를 관찰해 IME 세션을 끈다(지우개 커서 소멸).
+     */
+    val eraserReleases: StateFlow<Long> = _eraserReleases.asStateFlow()
 
     /**
      * Document 의 모든 [StrokeElement] 집계 (UI 렌더링 source).
@@ -194,6 +218,8 @@ class HandwritingViewModel(
      * 가 `null` 로 reset 됩니다. 호출자가 별도 pageId 를 전달하지 않으므로 각인된 상태와 어긋나는
      * 제3의 owner 표면이 타입 수준에서 성립하지 않습니다.
      *
+     * 진행 중 stroke 가 있었으면 최소 point 수 미만으로 폐기돼도 [strokeReleases] 를 1 늘린다(손을 뗀 획이다).
+     *
      * @param penType 펜 종류 (StrokeElement.penType 으로 사용).
      * @param color 펜 색상 (ARGB Int).
      * @param baseWidth 펜 기본 굵기 (Points 단위).
@@ -208,8 +234,9 @@ class HandwritingViewModel(
         val state = _liveStroke.value ?: return null
         val points = state.points
         if (points.size < MIN_VALID_POINT_COUNT) {
-            // 무효 stroke (탭 / 매우 짧은 stroke) — 폐기.
+            // 무효 stroke (탭 / 매우 짧은 stroke) — 폐기. 손을 뗀 획이므로 놓음으로 센다.
             _liveStroke.value = null
+            _strokeReleases.value += 1
             if (BuildConfig.DEBUG) {
                 Log.d(TAG, "endLiveStroke: discarded (point count=${points.size})")
             }
@@ -223,6 +250,7 @@ class HandwritingViewModel(
 
         // Reset live preview state.
         _liveStroke.value = null
+        _strokeReleases.value += 1
 
         if (BuildConfig.DEBUG) {
             Log.d(
@@ -235,9 +263,12 @@ class HandwritingViewModel(
     }
 
     /**
-     * 진행 중 stroke 취소 — UI 펜 입력 (touch cancel) 진입점.
+     * 진행 중 stroke 취소 — UI 펜 입력 (touch cancel) 진입점. 진행 중 획이 있었으면 [strokeReleases] 를 1 늘린다.
      */
     fun cancelLiveStroke() {
+        if (_liveStroke.value != null) {
+            _strokeReleases.value += 1
+        }
         _liveStroke.value = null
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "cancelLiveStroke")
@@ -245,11 +276,26 @@ class HandwritingViewModel(
     }
 
     /**
+     * 진행 중 stroke 거둠 — 손가락 펜 켬의 손가락 판정이 tap · long-press 로 나 그리던 점을 지울 때의 진입점.
+     *
+     * 문서에 아무것도 더하지 않고 [liveStroke] 만 비운다. 그리기가 아니었으므로 놓음이 아니다 — [strokeReleases] 를 늘리지
+     * 않아 IME 세션을 끄지 않는다(같은 gesture 의 tap · long-press 가 세션을 켠다).
+     */
+    fun withdrawLiveStroke() {
+        _liveStroke.value = null
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "withdrawLiveStroke")
+        }
+    }
+
+    /**
      * ERASER 시각 커서 갱신 — UI ERASER drag (first frame / drag frame) 진입점.
      *
-     * caller([EditorInputLayer])는 [eraseStrokeElementsAt] 호출 직후 **같은 인자**로 본 메서드를
+     * caller([EditorInputLayer])는 같은 입력 프레임의 [eraseStrokeElementsAt] 과 **같은 인자**로 본 메서드를
      * 호출해 시각 커서가 실제 지우기 호출과 좌표·페이지·반경까지 완전 동치가 되도록 한다(SSoT —
-     * [EraserCursorState] KDoc 참조). drag 가 owner band 를 벗어난 프레임(다른 page 를 hit)에서는
+     * [EraserCursorState] KDoc 참조). 손가락 지우개(손가락 펜 켬)는 판정(잉크 · 점 · tap · long-press)이 나기 전까지 지우기를
+     * 미루므로 그동안은 커서가 지우기보다 먼저 불리고, 지우기는 판정이 잉크 · 점으로 날 때 같은 인자로 재생된다(tap · long-press 면
+     * 버리고 커서를 [withdrawEraserCursor] 로 거둔다). drag 가 owner band 를 벗어난 프레임(다른 page 를 hit)에서는
      * caller 가 본 메서드 대신 [clearEraserCursor] 를 호출한다.
      *
      * @param ownerPageId ERASER drag 를 시작한 owner page(그린 밴드) — drag 내내 고정값.
@@ -266,11 +312,30 @@ class HandwritingViewModel(
      *
      * band 이탈 프레임에서 직전 유효 위치를 보존하지 않고 즉시 숨기는 이유: 정지한 잔상이 "실제
      * 지워지는 대상이 있는 위치" 라는 커서의 시각=히트 정합 주장을 오히려 훼손하기 때문이다.
+     *
+     * 보이던 커서를 숨겼으면 [eraserReleases] 를 1 늘린다 — 커서가 없을 때의 호출은 소멸이 아니다.
      */
     fun clearEraserCursor() {
+        // 상태 전이 시에만 로그 · 소멸 횟수 — 이미 null 인 상태에서의 중복 호출(이탈 프레임 연속·finally
+        //   defensive 호출 등)은 소멸이 아니다. 대입은 무조건 유지한다.
+        if (_eraserCursor.value != null) {
+            _eraserReleases.value += 1
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "clearEraserCursor")
+            }
+        }
+        _eraserCursor.value = null
+    }
+
+    /**
+     * ERASER 시각 커서 거둠 — 손가락 펜 켬의 손가락 지우개 판정이 tap · long-press 로 나 커서를 내릴 때의 진입점.
+     *
+     * 지우기가 아니었으므로 소멸이 아니다 — [eraserReleases] 를 늘리지 않아 IME 세션을 끄지 않는다.
+     */
+    fun withdrawEraserCursor() {
         _eraserCursor.value = null
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "clearEraserCursor")
+            Log.d(TAG, "withdrawEraserCursor")
         }
     }
 
@@ -279,18 +344,24 @@ class HandwritingViewModel(
      *
      * # 알고리즘
      *
-     * 1. **Bounding Box 빠른 필터링**: 지우개 영역과 교차하는 [StrokeElement] 사전 필터.
-     * 2. **선분-원 정밀 검사**: 각 stroke 의 선분과 지우개 원 교차 확인.
+     * 지우개 원이 획의 **보이는 잉크**에 닿으면 그 획을 지운다 — 중심선이 아니라 잉크 가장자리가 기준이다.
+     * 잉크 반폭은 렌더와 같은 굵기 산식에서 온다([StrokeInkExtent]).
+     *
+     * 1. **Bounding Box 빠른 필터링**: 지우개 영역을 그 획의 잉크 반폭 상한만큼 넓혀 [StrokeElement] 를 사전 필터.
+     * 2. **선분-원 정밀 검사**: 각 선분마다 판정 반경 = 지우개 반경 + 그 선분 양끝 잉크 반폭 중 큰 값으로 교차 확인.
      * 3. 교차하는 [StrokeElement] 삭제 (해당 [Page.overlays] 에서 제거).
+     *
+     * [eraserRadius] 는 지우개 원 자체의 반경이다(시각 커서가 그리는 원과 같은 값). 잉크 반폭 여유는 획마다
+     * 이 함수 안에서 더하므로 호출자는 지우개 반경만 넘긴다.
      *
      * # RemoveOverlay dispatch 정합 (multi loop)
      *
-     * 본 메서드는 [EditorViewModel.setDocument] 직접 우회 path 를 폐기하고, 교차한 각
+     * 본 메서드는 [EditorViewModel.setDocument] 를 직접 부르지 않고, 교차한 각
      * [StrokeElement] 에 대해 [EditorCommand.RemoveOverlay] 를 *개별* dispatch 합니다
      * (multi dispatch loop). 단일 사용자 gesture 가 여러 stroke 를 동시
      * 제거하더라도 각 stroke 가 단일 Undo entry 로 등록되어 fine-grained undo 가 가능
      * 합니다. 모든 mutation 은 EditorEngine 의 4-step atomic transaction 을 거치며 Undo /
-     * Redo / autoSave / version 통합이 자동 보장됩니다 (Editor spec v0.6 §5.4 dispatch 정책).
+     * Redo / autoSave / version 통합이 자동 보장됩니다 (Editor spec §5.4 dispatch 정책).
      *
      * @param pageId 대상 [Page.id].
      * @param eraserCenterX 지우개 중심 X 좌표 (Page-local EMU).
@@ -381,7 +452,9 @@ class HandwritingViewModel(
     ): StrokeElement = StrokeElement.create(points, penType, color, baseWidth)
 
     /**
-     * [StrokeElement] 가 지우개 범위와 교차하는지 확인합니다 (2-단계 교차 감지).
+     * [StrokeElement] 의 보이는 잉크가 지우개 원과 닿는지 확인합니다 (2-단계 교차 감지).
+     *
+     * `bounds` 는 점 좌표의 범위라 잉크 두께가 없다 — 사전 필터는 지우개 쪽을 잉크 반폭 상한만큼 넓혀 맞춘다.
      */
     private fun intersectsWithEraser(
         element: StrokeElement,
@@ -389,13 +462,14 @@ class HandwritingViewModel(
         centerY: Long,
         radius: Long
     ): Boolean {
-        // 1. Bounding Box 빠른 필터링.
+        // 1. Bounding Box 빠른 필터링 — 지우개 반경 + 잉크 반폭 상한.
         val bounds = element.bounds
+        val reach = radius + StrokeInkExtent.maxHalfWidthEmu(element.penType, element.baseWidth)
         val eraserBounds = RectEMU(
-            left = centerX - radius,
-            top = centerY - radius,
-            right = centerX + radius,
-            bottom = centerY + radius
+            left = centerX - reach,
+            top = centerY - reach,
+            right = centerX + reach,
+            bottom = centerY + reach
         )
 
         if (!bounds.intersects(eraserBounds)) {
@@ -407,7 +481,10 @@ class HandwritingViewModel(
     }
 
     /**
-     * [StrokeElement] 가 지우개 원과 교차하는지 확인합니다.
+     * [StrokeElement] 의 선분 중 하나라도 보이는 잉크가 지우개 원과 닿는지 확인합니다.
+     *
+     * 선분마다 판정 반경 = [radius] + 양끝 점 잉크 반폭 중 큰 값. 굵기가 점마다 다른 압력 펜 획에서 선분 안쪽
+     * 반폭은 양끝 사이 값이므로 큰 쪽을 쓰면 잉크보다 넓게 잡는 쪽이다.
      */
     private fun strokeIntersectsCircle(
         element: StrokeElement,
@@ -421,12 +498,16 @@ class HandwritingViewModel(
         for (i in 0 until points.size - 1) {
             val p1 = points[i]
             val p2 = points[i + 1]
+            val inkHalfWidth = maxOf(
+                StrokeInkExtent.halfWidthEmu(element.penType, element.baseWidth, p1.pressure),
+                StrokeInkExtent.halfWidthEmu(element.penType, element.baseWidth, p2.pressure)
+            )
 
             if (segmentIntersectsCircle(
                     p1.x, p1.y,
                     p2.x, p2.y,
                     centerX, centerY,
-                    radius
+                    radius + inkHalfWidth
                 )
             ) {
                 return true

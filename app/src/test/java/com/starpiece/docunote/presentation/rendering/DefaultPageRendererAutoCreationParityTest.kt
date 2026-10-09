@@ -20,6 +20,7 @@ import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.docunote.domain.layout.fixtures.RegistryLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.segmentedLineLayout
+import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import com.starpiece.docunote.domain.layout.model.LineInfo
 import com.starpiece.docunote.domain.layout.model.PageTextSlice
 import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
@@ -80,7 +81,7 @@ import org.robolectric.annotation.Config
  * @see DefaultPageRendererTest
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class DefaultPageRendererAutoCreationParityTest : BaseTest() {
 
     private lateinit var layoutEngine: LayoutEngine
@@ -558,7 +559,9 @@ class DefaultPageRendererAutoCreationParityTest : BaseTest() {
         val canvas = mockk<Canvas>(relaxed = true)
         val fixture = straddleTwoParagraphFixture()
 
-        val caret = fixture.engine.resolveCaretPosition(fixture.document, fixture.p1.id, charOffset = 3)
+        val caret = fixture.engine.resolveCaretPosition(
+            fixture.document, fixture.p1.id, charOffset = 3, affinity = CursorAffinity.Downstream
+        )
         assertThat(caret).isNotNull()
         assertThat(caret!!.pageId).isEqualTo(fixture.child.id)
         assertThat(caret.rect.top).isEqualTo(0L)
@@ -592,7 +595,9 @@ class DefaultPageRendererAutoCreationParityTest : BaseTest() {
         val spaceBefore = 10_000L
         val fixture = straddleTwoParagraphFixture(p1Format = ParagraphFormat(spaceBefore = spaceBefore))
 
-        val caret = fixture.engine.resolveCaretPosition(fixture.document, fixture.p1.id, charOffset = 3)
+        val caret = fixture.engine.resolveCaretPosition(
+            fixture.document, fixture.p1.id, charOffset = 3, affinity = CursorAffinity.Downstream
+        )
         assertThat(caret).isNotNull()
         assertThat(caret!!.pageId).isEqualTo(fixture.child.id)
         // 독립 리터럴 — contentArea.top(0) + spaceBefore.

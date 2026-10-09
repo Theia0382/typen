@@ -5,6 +5,7 @@ import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.common.input.PointerKind
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.editor.SelectionEdge
 import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.presentation.input.InputMode
@@ -13,7 +14,7 @@ import org.junit.Test
 /**
  * [DefaultGestureEngine] 의 **라우팅 우선순위 불변식** 회귀 게이트.
  *
- * `GestureEngineTest` 가 7 상태 × 6 이벤트 = 42 셀의 개별 전이를 그룹별로 덮는다면, 본 테스트는
+ * `GestureEngineTest` 가 10 상태 × 6 이벤트 = 60 셀의 개별 전이를 그룹별로 덮는다면, 본 테스트는
  * `process()` 의 **분기 우선순위 자체**(어느 규칙이 어느 규칙보다 먼저 매칭되는가)를 상태 전수
  * 순회로 고정한다. 이 우선순위가 깨지면 진행 제스처가 2-finger / 시스템 취소에 선점되지 못해
  * stroke / shape / element 조작이 viewport 변형과 충돌하는 회귀가 발생한다.
@@ -25,7 +26,7 @@ import org.junit.Test
  *    매칭되어 [GestureState.Idle] 로 복귀한다.
  * 3. **충돌 종료 → viewport 순서** — 진행 제스처가 있는 상태에서 2-finger 승격 시 종료 액션이
  *    `ViewportTransform` 보다 앞선다.
- * 4. **Idle PointerDown 분기 순서 = 어댑터 pre-gate 순서** — ShapeDrawing > 손글씨 > SingleTouch.
+ * 4. **Idle PointerDown 분기 순서 = 어댑터 pre-gate 순서** — 지우개 끝 > ShapeDrawing > 손글씨 > SingleTouch.
  * 5. **초기 동시 2-finger** — 첫 프레임이 2-finger 이면 부작용 없이 곧장 ZoomPan 승격.
  *
  * 엔진은 순수 함수이므로 Robolectric / mock 이 불필요하다.
@@ -58,7 +59,7 @@ class RouteTransitionTest : BaseTest() {
         touchSlop = 8f
     )
 
-    /** 7 arm 전수 — 우선순위 불변식을 상태 무관하게 순회 검증하기 위한 대표 인스턴스. */
+    /** 10 arm 전수 — 우선순위 불변식을 상태 무관하게 순회 검증하기 위한 대표 인스턴스. */
     private val allStates: List<GestureState> = listOf(
         GestureState.Idle,
         GestureState.SingleTouch(p0, PointerKind.Touch, 1L),
@@ -66,7 +67,10 @@ class RouteTransitionTest : BaseTest() {
         GestureState.ZoomPan(p0),
         GestureState.Handwriting(p0, PointerKind.Stylus),
         GestureState.ShapeDrawing(p0, p0),
-        GestureState.ElementManipulating(elementHit(), p0)
+        GestureState.ElementManipulating(elementHit(), p0),
+        GestureState.SelectionDragging(SelectionEdge.End, p0),
+        GestureState.ImagePlacing(p0, p0),
+        GestureState.Lingering(p0, panEligible = true)
     )
 
     private val multi = GestureEvent.MultiFingerMove(
@@ -78,7 +82,7 @@ class RouteTransitionTest : BaseTest() {
     // ── 불변식 1: 2-finger 승격 최우선 (모든 상태) ──────────────────────────────────
 
     @Test
-    fun `MultiFingerMove promotes to ZoomPan from every one of the seven states`() {
+    fun `MultiFingerMove promotes to ZoomPan from every one of the ten states`() {
         for (state in allStates) {
             val t = engine.process(state, multi, ctx())
             assertThat(t.newState).isInstanceOf(GestureState.ZoomPan::class.java)
@@ -102,7 +106,7 @@ class RouteTransitionTest : BaseTest() {
     // ── 불변식 2: 시스템 취소 차순위 (모든 상태) ────────────────────────────────────
 
     @Test
-    fun `Cancel returns to Idle from every one of the seven states`() {
+    fun `Cancel returns to Idle from every one of the ten states`() {
         for (state in allStates) {
             val t = engine.process(state, GestureEvent.Cancel, ctx())
             assertThat(t.newState).isEqualTo(GestureState.Idle)
@@ -118,6 +122,8 @@ class RouteTransitionTest : BaseTest() {
                 is GestureState.Handwriting -> GestureAction.StrokeCancel
                 is GestureState.ShapeDrawing -> GestureAction.ShapeDrawCancel
                 is GestureState.ElementManipulating -> GestureAction.ElementCancel
+                is GestureState.SelectionDragging -> GestureAction.SelectionDragEnd
+                is GestureState.ImagePlacing -> GestureAction.PlacementCancel
                 else -> GestureAction.None
             }
             assertThat(actions.single()).isEqualTo(expected)
@@ -131,7 +137,9 @@ class RouteTransitionTest : BaseTest() {
         val expectedHead = mapOf(
             GestureState.Handwriting(p0, PointerKind.Stylus) to GestureAction.StrokeCancel,
             GestureState.ShapeDrawing(p0, p0) to GestureAction.ShapeDrawCancel,
-            GestureState.ElementManipulating(elementHit(), p0) to GestureAction.ElementCancel
+            GestureState.ElementManipulating(elementHit(), p0) to GestureAction.ElementCancel,
+            GestureState.SelectionDragging(SelectionEdge.End, p0) to GestureAction.SelectionDragEnd,
+            GestureState.ImagePlacing(p0, p0) to GestureAction.PlacementCancel
         )
         for ((state, head) in expectedHead) {
             val actions = engine.process(state, multi, ctx()).actions
@@ -147,7 +155,9 @@ class RouteTransitionTest : BaseTest() {
             GestureState.Idle,
             GestureState.SingleTouch(p0, PointerKind.Touch, 1L),
             GestureState.Panning(p0),
-            GestureState.ZoomPan(p0)
+            GestureState.ZoomPan(p0),
+            GestureState.Lingering(p0, panEligible = true),
+            GestureState.Lingering(p0, panEligible = false)
         )
         for (state in nonProgress) {
             val actions = engine.process(state, multi, ctx()).actions
@@ -157,6 +167,22 @@ class RouteTransitionTest : BaseTest() {
     }
 
     // ── 불변식 4: Idle PointerDown 분기 순서 = 어댑터 pre-gate 순서 ──────────────────
+
+    @Test
+    fun `Idle down with eraser tip wins over ShapeDrawing mode (first match)`() {
+        // 도형 도구가 무장돼 있어도 지우개 끝은 도형보다 먼저 매칭되어 손글씨(지우기) 상태로 간다.
+        val t = engine.process(
+            GestureState.Idle,
+            GestureEvent.PointerDown(p0, PointerKind.Eraser, 1L, 0.5f),
+            ctx(
+                inputMode = InputMode.ShapeDrawing,
+                fingerAsPenEnabled = false,
+                shapeAvailable = true
+            )
+        )
+        assertThat(t.newState).isEqualTo(GestureState.Handwriting(p0, PointerKind.Eraser))
+        assertThat(t.actions.single()).isInstanceOf(GestureAction.StrokeStart::class.java)
+    }
 
     @Test
     fun `Idle down with ShapeDrawing mode wins over handwriting and single-touch (first match)`() {

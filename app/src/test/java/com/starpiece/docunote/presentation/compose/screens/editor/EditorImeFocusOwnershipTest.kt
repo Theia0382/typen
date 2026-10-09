@@ -43,7 +43,7 @@ import com.starpiece.docunote.presentation.compose.editor.ImeFocusReclaimEffect
 import com.starpiece.docunote.presentation.compose.editor.PageNavRequest
 import com.starpiece.docunote.presentation.compose.editor.handleEditorPreviewKey
 import com.starpiece.docunote.presentation.compose.editor.isEditableFieldFocused
-import com.starpiece.docunote.presentation.compose.editor.rememberEditableFocusClaimState
+import com.starpiece.docunote.presentation.compose.util.rememberEditableFocusClaimState
 import com.starpiece.docunote.testing.compose.keyDown
 import org.junit.Rule
 import org.junit.Test
@@ -83,9 +83,11 @@ import org.robolectric.annotation.Config
  *
  * # 자동 게이트 범위와 한계
  *
- * 본 테스트는 production `EditorScreen`([ImeFocusReclaimEffect]·[rememberEditableFocusClaimState]
- * host + `LaunchedEffect(Unit)` first-composition 요청 + `.onFocusChanged` → imeHasFocus →
- * 조건부 재획득) focus 배선을 손으로 재선언한 **구조 미러**이지 실 `EditorScreen` 노드가 아니다.
+ * 본 테스트는 production `EditorScreen`([ImeFocusReclaimEffect] + 편집형 양보 카운터 — 실 화면은
+ * 호스트의 진입 홀더가 만든 인스턴스를 받고, 이 미러는 [rememberEditableFocusClaimState] 로 만든다 —
+ * + `LaunchedEffect(Unit)` first-composition 요청 + `.onFocusChanged` → imeHasFocus → 조건부
+ * 재획득) focus 배선을 손으로 재선언한 **구조 미러**이지 실 `EditorScreen` 노드가 아니다. 호스트의
+ * 빈 focus 진입 리다이렉트는 이 미러에 없다 — 실 호스트는 `EditorFocusEntryGuardTest` 가 판정한다.
  * 재획득 결선·판정 함수 자체는 production 심볼을 그대로 host 하므로 판정 로직의 replica
  * drift 는 없으나, production `EditorScreen` 트리 자체의 구조 배선(Row 가 실제로 focus 에
  * 미참여하는지 등)은 본 미러가 포착하지 못하고, 실기기 manual(M-4) + 자매
@@ -100,7 +102,7 @@ import org.robolectric.annotation.Config
  * 테스트는 재획득 결선의 **존재 + 초기 focus 회복**(I-1b)과 재요청 idempotency(I-3)를 봉인한다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class EditorImeFocusOwnershipTest : BaseTest() {
 
     @get:Rule
@@ -264,7 +266,7 @@ class EditorImeFocusOwnershipTest : BaseTest() {
      * 재획득 결선은 production [ImeFocusReclaimEffect]·[rememberEditableFocusClaimState] 를
      * 그대로 host 한다(결선 재선언 0). victim 의 `onFocusChanged` 는 claim SSoT
      * (`EditableFocusClaimState.onClaimChanged`)를 **직접** 호출한다 — 최소 동거 트리(1차
-     * 하네스, P30)는 claim 생산자(`MarginTextField`→…→`EditorScreen` 4홉 배관)의 실 배선과
+     * 하네스, P30)는 claim 생산자(`MmTextField`→…→`EditorScreen` 4홉 배관)의 실 배선과
      * 무관하게 재획득 판정 로직 자체를 검증하는 것이 목적이므로, production 4홉 배관을 통하지
      * 않고 claim SSoT 를 직접 조작한다 — 4홉 배관 자체의 무단선은 2차 통합 하네스
      * (`MarginFocusClaimIntegrationTest`, C-5/C-5b)가 별도로 검증한다.
@@ -323,6 +325,7 @@ class EditorImeFocusOwnershipTest : BaseTest() {
                             onFinalizeComposing = previewKeyEffects::onFinalizeComposing,
                             onResetBuffer = previewKeyEffects::onResetBuffer,
                             onPageNavigate = previewKeyEffects::onPageNavigate,
+                            onClipboardAction = {},
                         )
                     }
             ) {

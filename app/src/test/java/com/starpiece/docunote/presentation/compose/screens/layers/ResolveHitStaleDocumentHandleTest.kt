@@ -25,6 +25,7 @@ import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.HandlePosition
@@ -57,6 +58,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.starpiece.docunote.testImageMedia
 
 /**
  * in-page 핸들 grab 회귀(캡처-이후-삽입 element)의 재발방지 가드 — gesture 클로저에 캡처된
@@ -106,7 +108,7 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
     private lateinit var documentFlow: MutableStateFlow<Document>
 
     /** 실 resolver — stub 아님. 실 band-search / owner-page-local 사상을 그대로 구동한다. */
-    private val resolver = ViewportManagerImpl()
+    private val resolver = ViewportManagerImpl(PageFlowAxis.VERTICAL)
 
     private val dpi = CoordinateSystem.DEFAULT_DPI // 160
 
@@ -163,8 +165,8 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
         val image = imageAt(2_000_000, 2_000_000, 4_000_000, 4_000_000)
         selectImageLive(image)
 
-        // ROTATION owner-local = (centerX 3M, top 2M − 180000) = (3M, 1_820_000) — in-page.
-        val down = downAtOwnerVisual(3_000_000L, 1_820_000L)
+        // ROTATION owner-local = (centerX 3M, top 2M − 228,600(40dp, scale 1·dpi 160)) = (3M, 1_771_400) — in-page.
+        val down = downAtOwnerVisual(3_000_000L, 1_771_400L)
         assertPreconditions(imageCtl, image.id)
         val result = resolveStale(down, controllerSet())
 
@@ -202,7 +204,7 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
         val shape = shapeAt(2_000_000, 2_000_000, 4_000_000, 4_000_000)
         selectShapeLive(shape)
 
-        val down = downAtOwnerVisual(3_000_000L, 1_820_000L)
+        val down = downAtOwnerVisual(3_000_000L, 1_771_400L)
         assertPreconditions(shapeCtl, shape.id)
         val result = resolveStale(down, controllerSet())
 
@@ -225,7 +227,7 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
         val hit = HitTarget.Element(
             elementId = image.id,
             grabbedHandle = HandlePosition.ROTATION,
-            grabBase = GrabBase(ownerPageId, PointEMU(3_000_000L, 1_820_000L))
+            grabBase = GrabBase(ownerPageId, PointEMU(3_000_000L, 1_771_400L))
         )
         // rawRotationCenter(라이브 selectedElement 기준) — controller.rotationCenter() 는 stale document
         // 와 무관하게 non-null.
@@ -254,7 +256,7 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
         val hit = HitTarget.Element(
             elementId = shape.id,
             grabbedHandle = HandlePosition.ROTATION,
-            grabBase = GrabBase(ownerPageId, PointEMU(3_000_000L, 1_820_000L))
+            grabBase = GrabBase(ownerPageId, PointEMU(3_000_000L, 1_771_400L))
         )
         val rawCenter = requireNotNull(shapeCtl.rotationCenter())
 
@@ -288,7 +290,9 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
         transformStateProvider = { TransformState.IDENTITY },
         transformOriginScreenXProvider = { 0f },
         transformOriginScreenYProvider = { 0f },
-        dpi = dpi
+        dpi = dpi,
+        elementHandleHitRadiusPx = 24f,
+        elementRotationHandleOffsetPx = 40f
     )
 
     /** vacuous RED 배제 — gate 호출 직전 선택 상태 + ephemeral owner seed 를 확인한다. */
@@ -330,7 +334,7 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
     }
 
     private fun controllerSet(): ElementControllerSet =
-        ElementControllerSet(shapeCtl, imageCtl, hitTestOverlay = { _, _ -> null })
+        ElementControllerSet(shapeCtl, imageCtl, hitTestOverlay = { _, _, _ -> null })
 
     /** live D1 — owner page(P2)에 element 존재. */
     private fun liveDoc(ownerElement: PageElement): Document = Document(
@@ -385,7 +389,7 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
         id = ElementId.generate(),
         bounds = RectEMU(left, top, right, bottom),
         zOrder = 0,
-        referenceKey = "media/img-${ElementId.generate().raw}.png",
+        media = testImageMedia("media/img-${ElementId.generate().raw}.png"),
         mimeType = "image/png",
         transform = ElementTransform(offsetX = 0L, offsetY = 0L)
     )

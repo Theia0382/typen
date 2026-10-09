@@ -12,8 +12,12 @@ import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
 import com.starpiece.docunote.domain.exception.FileNotFoundException
 import com.starpiece.docunote.domain.export.PdfExporter
+import com.starpiece.docunote.domain.library.fixtures.InMemoryPageFlowAxisStore
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGenerator
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGeneratorImpl
+import com.starpiece.docunote.domain.library.repository.NoOpRecoverySnapshotStore
+import com.starpiece.docunote.domain.library.fixtures.InMemoryViewportAnchorStore
+import com.starpiece.docunote.domain.library.repository.NoOpSaveFailureStore
 import com.starpiece.docunote.testing.DnoteFixtureFactory
 import com.starpiece.docunote.testing.FakeThumbnailGenerator
 import io.mockk.coEvery
@@ -40,12 +44,10 @@ import java.io.File
  * # 출처
  *
  * - Planning Worklog §3.2.1 LIB-INT-IMPORT-1 Tier 1 명세
- * ([/Worklogs/202604/30/165935--design-architect-Library통합UI테스트Planning](
- * /Worklogs/202604/30/165935--design-architect-Library통합UI테스트Planning))
+ * ([DOCUNOTE-141 Library 통합 UI 테스트 Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-141))
  * - Planning §3.8.1 LIB-INT-IMPORT-1 (Tier 1) testcase 표
  * - Worklog §2.1 helper 카탈로그
- * ([/Worklogs/202604/30/173422--android-developer-Stage2-테스트인프라](
- * /Worklogs/202604/30/173422--android-developer-Stage2-테스트인프라))
+ * ([DOCUNOTE-141 Stage 2 테스트 인프라](https://starpiecenet.atlassian.net/browse/DOCUNOTE-141))
  *
  * # 검증 범위
  *
@@ -54,11 +56,11 @@ import java.io.File
  * cacheDir 의 임시 파일에 .dnote 바이트를 작성한 뒤 `file.inputStream()` use 블록으로 InputStream
  * 을 노출하여 Stream API 자연 처리 경로를 활용한다 (LocalLibraryRepositoryTest.T26~T28 패턴 인용).
  *
- * # (D1) 변경
+ * # InputStream 기반 API
  *
- * Domain Layer 순수성 회복으로 [LocalLibraryRepository.importFromUri] 가
- * [LocalLibraryRepository.importFromStream] 으로 대체되었다 — Android Uri 의존 제거.
- * `Uri.fromFile()` 패턴은 더 이상 필요 없으며, file 의 inputStream() 을 use 블록으로 직접 활용한다.
+ * Domain Layer 는 Android `Uri` 에 의존하지 않는다 — [LocalLibraryRepository.importFromStream]
+ * 은 [java.io.InputStream] 만 수신하므로 `Uri.fromFile()` 패턴은 필요 없으며, file 의
+ * inputStream() 을 use 블록으로 직접 활용한다.
  *
  * # Tier
  *
@@ -96,7 +98,7 @@ import java.io.File
  * @see com.starpiece.docunote.data.library.LocalLibraryRepository
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class LibraryImportRoundTripTest : BaseTest() {
 
  private lateinit var fileManager: LocalFileManager
@@ -125,8 +127,6 @@ class LibraryImportRoundTripTest : BaseTest() {
  }
 
  fileManager = LocalFileManager(context)
- // safFileBridge 제거 — 1차 (D1) 후 LocalLibraryRepository
- // 에서 사용 0건의 데드 의존이었음. 본 테스트는 path 모드만 사용.
  dnoteSerializer = DnoteDocumentSerializer()
  documentRepository = mockk(relaxed = true)
 
@@ -157,7 +157,6 @@ class LibraryImportRoundTripTest : BaseTest() {
  baseDir.mkdirs()
 
  indexStore = LibraryIndexStore(
- context = context,
  fileManager = fileManager,
  json = indexJson,
  manifestJson = manifestJson,
@@ -177,7 +176,6 @@ class LibraryImportRoundTripTest : BaseTest() {
  repository = LocalLibraryRepository(
  fileManager = fileManager,
  documentRepository = documentRepository,
- dnoteSerializer = dnoteSerializer,
  indexStore = indexStore,
  applicationScope = applicationScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -185,6 +183,10 @@ class LibraryImportRoundTripTest : BaseTest() {
  cacheDir = context.cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
+ saveFailureStore = NoOpSaveFailureStore,
+ recoverySnapshotStore = NoOpRecoverySnapshotStore,
+ viewportAnchorStore = InMemoryViewportAnchorStore(),
+ pageFlowAxisStore = InMemoryPageFlowAxisStore(),
  )
  }
 
@@ -231,8 +233,7 @@ class LibraryImportRoundTripTest : BaseTest() {
  * **LIB-INT-IMPORT-1-A**: valid .dnote 를 import 하면 새 UUID / 보존된 displayName /
  * 내부 baseDir 의 sourceUri / 측정된 fileSize 를 가진 LibraryItem 이 생성된다.
  *
- * : importFromUri → importFromStream 시그니처 변경.
- * 호출자가 file.inputStream() use 블록으로 InputStream 보유.
+ * 호출자가 file.inputStream() use 블록으로 확보한 InputStream 을 importFromStream 에 전달한다.
  */
  @Test
  fun `LIB-INT-IMPORT-1-A basic import roundtrip preserves displayName and creates fresh item`() = runTest {
@@ -387,7 +388,6 @@ class LibraryImportRoundTripTest : BaseTest() {
  val newRepository = LocalLibraryRepository(
  fileManager = fileManager,
  documentRepository = documentRepository,
- dnoteSerializer = dnoteSerializer,
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = FakeThumbnailGenerator(),
@@ -395,6 +395,10 @@ class LibraryImportRoundTripTest : BaseTest() {
  cacheDir = context.cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
+ saveFailureStore = NoOpSaveFailureStore,
+ recoverySnapshotStore = NoOpRecoverySnapshotStore,
+ viewportAnchorStore = InMemoryViewportAnchorStore(),
+ pageFlowAxisStore = InMemoryPageFlowAxisStore(),
  )
 
  // assert: 동일 id / displayName / sourceUri 복원
@@ -416,8 +420,9 @@ class LibraryImportRoundTripTest : BaseTest() {
  // ════════════════════════════════════════════════════════════════
 
  /**
- * **LIB-INT-IMPORT-1-E**: 손상된 byte 시퀀스를 import 하면 [IllegalArgumentException] 또는
- * I/O 계열 예외가 전파되며, 인덱스에 변동이 없다. (LocalLibraryRepository.importFromStream
+ * **LIB-INT-IMPORT-1-E**: 손상된 byte 시퀀스를 import 하면 magic 게이트가
+ * [com.starpiece.docunote.domain.exception.InvalidDnoteFormatException] 또는 I/O 계열
+ * 예외를 던지며, 인덱스에 변동이 없다. (LocalLibraryRepository.importFromStream
  * + LocalLibraryRepositoryTest.T28 패턴 인용)
  */
  @Test
@@ -449,7 +454,7 @@ class LibraryImportRoundTripTest : BaseTest() {
  thrown = e
  }
 
- // assert: 예외가 발생함 (IllegalArgumentException 또는 I/O 계열)
+ // assert: 예외가 발생함 (InvalidDnoteFormatException 또는 I/O 계열)
  assertThat(thrown).isNotNull()
 
  // assert: 라이브러리 상태 무변경 — baseline 만 존재

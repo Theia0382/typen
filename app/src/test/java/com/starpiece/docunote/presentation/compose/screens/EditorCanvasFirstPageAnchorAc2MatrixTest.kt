@@ -27,6 +27,7 @@ import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.presentation.input.InputMode
@@ -51,8 +52,9 @@ import org.robolectric.annotation.Config
  *
  * # 측정 source — 실 production [EditorCanvasTestTags.FIRST_PAGE_ANCHOR] 노드
  *
- * 첫 페이지 anchor 는 [EditorCanvasTestTags.CONTENT_ANCHOR] (content origin = 첫 페이지 좌상단)
- * 안 자식으로, span `(0,0)~(firstPageW, firstPageH)` 을 차지한다. 따라서 이 노드의 root-space rect
+ * 첫 페이지 anchor 는 [EditorCanvasTestTags.CONTENT_ANCHOR] (content origin = 콘텐츠 열 좌상단 —
+ * 본 파일 전 fixture 가 단일 A4 폭이라 첫 페이지 좌상단과 일치) 안 자식으로, span
+ * `(0,0)~(firstPageW, firstPageH)` 을 차지한다. 따라서 이 노드의 root-space rect
  * 가 곧 첫 페이지의 화면 rect 다 (좌표 변환 0). cumulative span (CONTENT_ANCHOR) 으로는 멀티페이지
  * 에서 첫 페이지 세로중앙을 직접 측정할 수 없으므로 (cumulative bottom 이 첫 페이지 bottom 이 아님),
  * 첫 페이지 전용 anchor 를 분리 부착해 측정한다.
@@ -83,13 +85,10 @@ import org.robolectric.annotation.Config
  *
  * # 판정 이원화
  *
- * - **진입 (centered)**:
- *     - 단일 페이지 (cumulative content 가 viewport 높이 band 안 — 첫 페이지 세로중앙 도달):
- *       첫 페이지 rect 정중앙 ±ε (양축) — AC1.
- *     - 멀티페이지 (cumulative content > viewport — production 이 스크롤 경계 clamp 로 첫 페이지를
- *       상단 고정): 가로 정중앙 ±ε + 첫 페이지가 viewport 안에 보임 (pageTop ≥ 0, 가로 in-viewport) +
- *       viewport 중심점이 첫 페이지 rect 안 (좌상단 박힘 차단) — AC1 의 "첫 페이지가 보인다" 정합.
- *       (긴 문서의 첫 페이지 세로 정중앙은 스크롤 경계와 양립 불가 — production 의 올바른 거동.)
+ * - **진입 (centered)**: 단일 · 멀티페이지 공통으로 첫 페이지 rect 정중앙 ±ε (양축) + 첫 페이지가
+ *   viewport 안에 보임 + viewport 중심점이 첫 페이지 rect 안 — AC1. 진입은 fit 상자(첫 페이지)의
+ *   중앙을 화면 중앙에 두고, 세로(주축) pan 경계는 화면 세로 중앙이 문서 안이기만 하면 되므로 긴
+ *   문서에서도 clamp 가 첫 페이지를 옮기지 않는다.
  * - **MIN_SCALE / MAX_SCALE**: (첫 페이지 rect ∩ viewport 면적 > 0) **AND** (viewport 중심 X 가 첫
  *   페이지 rect 의 X 범위 안) — AC2. 단순 ∩>0 은 페이지가 좌상단으로 상당히 변위해도 1px 만 겹치면
  *   통과하므로, "viewport 중심 X 가 페이지 X 범위 안" bounded 가드로 "좌상단으로 더 박힘" 회귀 방향을
@@ -97,8 +96,8 @@ import org.robolectric.annotation.Config
  *   viewport) / 페이지 수 (단일 / 멀티) 전 조합에서 production 의 올바른 거동 (가로 단일 컬럼 중앙
  *   정렬) 으로 성립하며, host-frame 회귀 (content 가 좌상단 ≈(−2566·scale, −2269·scale) 로 변위) 시
  *   페이지 X 범위가 통째로 음수로 빠져 viewport 중심 X 가 범위 밖으로 나가 FAIL 한다. 세로축은 production
- *   이 스크롤 상태 (top-pinned / centered / scrolled) 에 따라 첫 페이지를 정당하게 다른 위치에 두므로
- *   (예: 멀티페이지 MIN 은 첫 페이지가 상단), 세로 중심 가드 대신 ∩>0 (비-소실) 로 봉인한다. zoom 으로
+ *   이 스크롤 상태 (진입 중앙 배치 / zoom pivot 이동 / pan) 에 따라 첫 페이지를 정당하게 다른 위치에
+ *   두므로, 세로 중심 가드 대신 ∩>0 (비-소실) 로 봉인한다. zoom 으로
  *   페이지 일부가 viewport 밖으로 나가는 정상 동작은 허용 (진입 ±ε 보다 약한 중간 게이트, AC2 원문 정합).
  *
  * # 환경
@@ -106,7 +105,7 @@ import org.robolectric.annotation.Config
  * landscape viewport (폭 2000 > 높이 1400). DEFAULT_DPI = 160.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class EditorCanvasFirstPageAnchorAc2MatrixTest : BaseTest() {
 
     @get:Rule
@@ -123,7 +122,7 @@ class EditorCanvasFirstPageAnchorAc2MatrixTest : BaseTest() {
 
     @Test
     fun singleA4_entry_first_page_centered_both_axes() {
-        assertEntryCentered(buildPortraitA4Document(pageCount = 1), "단일 A4", expectVerticalCenter = true)
+        assertEntryCentered(buildPortraitA4Document(pageCount = 1), "단일 A4")
     }
 
     @Test
@@ -149,15 +148,10 @@ class EditorCanvasFirstPageAnchorAc2MatrixTest : BaseTest() {
     // ======================================================================================
 
     @Test
-    fun multiPage_entry_first_page_horizontally_centered_and_visible() {
-        // 긴 문서 — production 이 스크롤 경계 clamp 로 첫 페이지를 상단 고정 → 세로 정중앙 미보장.
-        //   가로 정중앙 + 첫 페이지 visible(pageTop≥0) + viewport 중심점 in page 만 단언
-        //   (세로 정중앙은 스크롤 경계와 양립 불가 — production 의 올바른 거동. AC1 "보인다" 정합).
-        assertEntryCentered(
-            buildPortraitA4Document(pageCount = 3),
-            "멀티페이지(3) — 첫 페이지",
-            expectVerticalCenter = false
-        )
+    fun multiPage_entry_first_page_centered_both_axes() {
+        // 긴 문서 — 세로(주축) pan 경계 `[−viewportHeight/2, cumulative − viewportHeight/2]` 가 진입
+        //   중앙 배치를 옮기지 않으므로 첫 페이지도 양축 정중앙이다.
+        assertEntryCentered(buildPortraitA4Document(pageCount = 3), "멀티페이지(3) — 첫 페이지")
     }
 
     @Test
@@ -182,8 +176,8 @@ class EditorCanvasFirstPageAnchorAc2MatrixTest : BaseTest() {
     // 진입 (centered) — 실 production FIRST_PAGE_ANCHOR 노드 localToRoot 양축 정중앙
     // ======================================================================================
 
-    private fun assertEntryCentered(document: Document, label: String, expectVerticalCenter: Boolean) {
-        val viewportManager = ViewportManagerImpl()
+    private fun assertEntryCentered(document: Document, label: String) {
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val measured = hostAndMeasureFirstPageAnchor(document, viewportManager)
 
         val entry = viewportManager.computeInitialTransform(
@@ -202,7 +196,7 @@ class EditorCanvasFirstPageAnchorAc2MatrixTest : BaseTest() {
             viewportCenterX in measured.pageLeft..measured.pageRight &&
                 viewportCenterY in measured.pageTop..measured.pageBottom
 
-        println("=== AC2 매트릭스 — 진입(centered) 봉인: $label (expectVerticalCenter=$expectVerticalCenter) ===")
+        println("=== AC2 매트릭스 — 진입(centered) 봉인: $label ===")
         println("viewport       = ${viewportWidth}x$viewportHeight")
         println("entry transform= scale=${entry.scale} offsetX=${entry.offsetX} offsetY=${entry.offsetY}")
         println("first-page rect X=[${measured.pageLeft}, ${measured.pageRight}] Y=[${measured.pageTop}, ${measured.pageBottom}]")
@@ -218,11 +212,9 @@ class EditorCanvasFirstPageAnchorAc2MatrixTest : BaseTest() {
         assertThat(measured.pageTop).isAtLeast(0f)
         assertThat(viewportCenterInPage).isTrue()
 
-        if (expectVerticalCenter) {
-            // 단일 페이지 — 세로 정중앙 (AC1 세로축, 양축 정중앙).
-            assertThat(measured.pageBottom).isLessThan(viewportHeight.toFloat())
-            assertThat(kotlin.math.abs(topMargin - bottomMargin)).isLessThan(epsilon)
-        }
+        // 세로 정중앙 (AC1 세로축, 양축 정중앙).
+        assertThat(measured.pageBottom).isLessThan(viewportHeight.toFloat())
+        assertThat(kotlin.math.abs(topMargin - bottomMargin)).isLessThan(epsilon)
     }
 
     // ======================================================================================
@@ -230,7 +222,7 @@ class EditorCanvasFirstPageAnchorAc2MatrixTest : BaseTest() {
     // ======================================================================================
 
     private fun assertZoomCenterInViewport(document: Document, label: String, targetMin: Boolean) {
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         // 첫 페이지 anchor 의 local span (= 첫 페이지 content 치수) 을 실 production 노드에서 측정.
         //   anchor 는 content origin 에 anchored 되어 있어 local (0,0)~(w,h) = 첫 페이지 (content) rect.
         val measured = hostAndMeasureFirstPageAnchor(document, viewportManager)
@@ -283,7 +275,7 @@ class EditorCanvasFirstPageAnchorAc2MatrixTest : BaseTest() {
         // 조건 2 — 방향성 봉인: viewport 중심 X 가 첫 페이지 rect 의 X 범위 안 (가로 중앙 정합).
         //   페이지가 좌상단 코너로 "더 박히면" 페이지 X 범위가 통째로 음수로 빠져 viewport 중심 X 가
         //   범위 밖으로 나가 FAIL. 세로축은 production 의 스크롤 상태에 따라 첫 페이지 위치가 정당하게
-        //   달라지므로 (top-pinned / centered / scrolled) ∩>0 (비-소실) 로 봉인한다.
+        //   달라지므로 (진입 중앙 배치 / zoom pivot 이동 / pan) ∩>0 (비-소실) 로 봉인한다.
         val viewportCenterX = (vpLeft + vpRight) / 2f
         val viewportCenterXInPage = viewportCenterX in pageLeft..pageRight
 
@@ -352,8 +344,8 @@ class EditorCanvasFirstPageAnchorAc2MatrixTest : BaseTest() {
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
-                    viewportCalculator = viewportManager,
-                    inputCoordinateResolver = viewportManager,
+                    viewportCalculatorFor = { viewportManager },
+                    inputCoordinateResolverFor = { viewportManager },
                     positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = null,

@@ -12,7 +12,7 @@ package com.starpiece.docunote.domain.layout.exception
  * - [MergeFailureException] → Merge 실패
  *
  * @see com.starpiece.docunote.domain.layout.LayoutEngine
- * @see <a href="/Docs/Specs/layout-engine/docunote-layout-engine-spec">LayoutEngine spec §7 / §8 / §9</a>
+ * @see <a href="/Specs/layout-engine/docunote-layout-engine-spec">LayoutEngine spec §7 / §8 / §9</a>
  */
 
 /**

@@ -24,14 +24,19 @@ import androidx.compose.material.icons.filled.Circle
 import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.CropSquare
 import androidx.compose.material.icons.filled.DeleteForever
+import androidx.compose.material.icons.filled.FlipToBack
+import androidx.compose.material.icons.filled.FlipToFront
 import androidx.compose.material.icons.filled.HorizontalRule
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PostAdd
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
@@ -48,9 +53,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.starpiece.docunote.R
+import com.starpiece.docunote.domain.document.OverlayReorder
 import com.starpiece.docunote.domain.image.model.ImageStyle
 import com.starpiece.docunote.domain.shape.model.FillType
 import com.starpiece.docunote.domain.shape.model.LineDash
@@ -58,6 +66,7 @@ import com.starpiece.docunote.domain.shape.model.LineStyle
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
+import com.starpiece.docunote.presentation.compose.util.rememberSystemPointerCancelLatch
 import com.starpiece.docunote.presentation.input.InputMode
 
 /**
@@ -71,9 +80,15 @@ import com.starpiece.docunote.presentation.input.InputMode
  * - Section 2: 선 색상 (ColorPaletteSelector — 인라인 프리셋 3색 + 팝업 트리거,
  *   LINE_PALETTE 전체 5색은 팝업 그리드)
  * - Section 3: 선 두께 Slider (1~10pt) — drag 중 emit 없이 로컬 표시만 갱신하고
- *   pointer-up(onValueChangeFinished) 시점에 onShapeStyleChanged 를 1회 emit
+ *   pointer-up(onValueChangeFinished) 시점에 onShapeStyleChanged 를 1회 emit (시스템 터치
+ *   취소로 끝난 drag 는 emit 0 — 끌기 전 두께로 돌아온다)
  * - Section 4: 선 패턴 (SegmentedButton 4개: 실선/파선/점선/혼합)
  * - Section 5: 채우기 (닫힌 도형만: on/off + ColorPaletteSelector — FILL_PALETTE)
+ *
+ * Section 1 다음, Section 2(또는 Image 테두리 섹션) 앞에는 겹침 층 순서 조정 섹션이 도형·이미지
+ * 선택 공통 위치로 놓입니다 — `enabledReorders` 가 `null`(무선택)이면 섹션 자체가 렌더되지
+ * 않고, non-null 이면 라벨 없는 아이콘 버튼 4개(맨 앞으로/앞으로/뒤로/맨 뒤로)가 한 줄로
+ * 노출됩니다.
  *
  * 도형 타입 선택 시 자동으로 ShapeDrawing 모드로 전환됩니다 (별도 모드 Switch 불필요).
  *
@@ -84,7 +99,7 @@ import com.starpiece.docunote.presentation.input.InputMode
  * 대상의 스타일을 보여준다" 단일 멘탈 모델. 새 페이지 삽입 / 페이지 삭제 / 이미지 삽입
  * 버튼 / Section 1 도형 타입 grid 는 스타일 편집과 직교한 액션·도구 진입이므로 잔존합니다.
  * Image 선택 중 grid 탭 시 ShapeDrawing 진입 → element 선택 해제(ModeSelectionGuard)
- * → 패널 Shape 모드 자연 복귀 — 기존 불변에 의존하며 신규 게이트 코드가 없습니다.
+ * → 패널 Shape 모드 자연 복귀 — 모드 전이 불변에 기대며 이 전환을 위한 별도 게이트 코드는 없습니다.
  * 모든 Image 테두리 컨트롤의 emit base 는 항상 selectedImageStyle (표시 = base
  * 동일-source) 이며 onImageStyleChanged 단일 콜백 + with* builder 패턴을 따릅니다.
  * 테두리 섹션 아래에는 crop 편집 진입/종료를 토글하는 '자르기' 버튼이 위치합니다
@@ -98,7 +113,7 @@ import com.starpiece.docunote.presentation.input.InputMode
  * - 채우기 섹션: ShapeType.isClosed == true인 경우에만 표시 (RECTANGLE, ELLIPSE, POLYGON, TEXT_BOX)
  * - 채우기 색상: FillType.SOLID 선택 시에만 표시
  *
- * @param currentInputMode 현재 입력 모드 (TextInput/HandwritingInput/ShapeDrawing)
+ * @param currentInputMode 현재 입력 모드 (TextInput/ShapeDrawing)
  * @param selectedShapeType effective 도형 타입 — 도형 선택 중이면 선택 element 의
  *   shapeType, 비선택이면 다음-그리기 도구 타입 (도형 타입 grid selected 강조 비교 —
  *   ShapeDrawing 모드 1차 게이트 하 — 와 채우기 섹션 노출 조건 isClosed 판정에 사용)
@@ -116,12 +131,29 @@ import com.starpiece.docunote.presentation.input.InputMode
  * @param onEnterCrop crop 편집 진입 콜백 (crop 토글 off→on)
  * @param onCommitCrop crop 편집 종료·커밋 콜백 (crop 토글 on→off)
  * @param onImageInsertRequested 이미지 삽입 요청 콜백 (SAF 갤러리 열기)
- * @param onPageInsertRequested 새 페이지 삽입 요청 콜백 (커서 소유 PermanentPage 뒤에 삽입)
- * @param onPageDeleteRequested 페이지 삭제 요청 콜백 (커서의 표시 페이지 파괴적 삭제) — [canDeleteCurrentPage]
+ * @param onPageInsertRequested 새 페이지 삽입 요청 콜백 (선택 시작점, 선택이 없으면 커서 소유
+ *   PermanentPage 뒤에 삽입)
+ * @param onPageDeleteRequested 페이지 삭제 요청 콜백 (선택 인지 표시 페이지 파괴적 삭제 — 참고: editor Spec §8.7.1) — [canDeleteCurrentPage]
  *   가 false 면 버튼이 비활성화되어 클릭이 발화하지 않는다. 파괴될 콘텐츠 유무에 따른 확인
  *   다이얼로그 게이팅은 호출자(EditorScreen) 책임이다 — 본 콜백은 항상 삭제 트리거 자체다
  * @param canDeleteCurrentPage 페이지 삭제 버튼 활성 여부 — 문서에 2개 이상의 page 가 남아있는지
  *   (VM 파생 상태, `DocumentLookups.canDeletePage()` 위임)
+ * @param enabledReorders 선택 도형/이미지가 겹침 층 안에서 지금 받을 수 있는 [OverlayReorder]
+ *   집합 — `null` 이면 "순서" 섹션 자체가 노출되지 않는다(선택 인지 섹션의 선례, 이미지 테두리
+ *   섹션과 같은 형태). non-null 이면 각 방향 버튼의 `enabled` 는 그 [OverlayReorder] 의
+ *   [Set.contains] 여부다(crop 세션 중에는 호출부가 빈 집합을 내려보내 전 버튼 비활성).
+ * @param onReorder 순서 조정 버튼 tap 콜백 — 선택된 [OverlayReorder] 전달
+ * @param onFocusClaimChanged 색상 팔레트 모달 창이 열린 동안의 양보(claim) 신호 — 필수
+ *   파라미터(기본값 없음, editor Spec §18.2 [계약]). [ToolbarPanel] 이 그대로 중계한다.
+ * @param recentColors 앱 전역 최근 사용 색 목록 (RGB, 최신 우선) — 선 색상·채우기 색상·
+ *   [ImageBorderSection] 테두리 색상 [ColorPaletteSelector] 로 그대로 관통한다. 기본값
+ *   (`emptyList()`)은 이 탭을 단독 호스팅하는 계약 테스트가 배선 없이도 동작하게 한다
+ * @param onRecentColorUsed 최근 행 탭 또는 커스텀 색 편집 팝업 닫힘 시 기록할 RGB 콜백 — 위
+ *   [ColorPaletteSelector] 3곳으로 그대로 관통한다. 기본값(`{}`)은 단독 호스팅 계약 테스트가
+ *   배선 없이도 동작하게 한다
+ * @param documentColorSnapshotProvider 색상 팔레트 스포이드용 효과 없는 문서 그림 provider —
+ *   편집 화면이 편집 캔버스에서 받아 내린 것을 팔레트까지 그대로 관통한다. null 이면 팔레트에
+ *   "스포이드" 항목이 뜨지 않는다
  * @param modifier Modifier
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -141,6 +173,12 @@ fun InsertTab(
     onPageInsertRequested: () -> Unit = {},
     onPageDeleteRequested: () -> Unit = {},
     canDeleteCurrentPage: Boolean = false,
+    enabledReorders: Set<OverlayReorder>? = null,
+    onReorder: (OverlayReorder) -> Unit = {},
+    onFocusClaimChanged: (Boolean) -> Unit,
+    recentColors: List<Int> = emptyList(),
+    onRecentColorUsed: (Int) -> Unit = {},
+    documentColorSnapshotProvider: (() -> DocumentColorSnapshot?)? = null,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -156,7 +194,7 @@ fun InsertTab(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        // ===== 새 페이지 삽입 (D4=B) — 항상 활성, 대상 해상 부담 없음 =====
+        // ===== 새 페이지 삽입 — 항상 활성, 대상 해상 부담 없음 =====
         OutlinedButton(
             onClick = onPageInsertRequested,
             modifier = Modifier.fillMaxWidth()
@@ -170,7 +208,7 @@ fun InsertTab(
             Text("새 페이지 삽입")
         }
 
-        // ===== 페이지 삭제 (D1=B — 파괴적 삭제, 확인 다이얼로그 게이팅은 호출자 책임) =====
+        // ===== 페이지 삭제 (파괴적 삭제, 확인 다이얼로그 게이팅은 호출자 책임) =====
         OutlinedButton(
             onClick = onPageDeleteRequested,
             enabled = canDeleteCurrentPage,
@@ -241,11 +279,58 @@ fun InsertTab(
 
         Spacer(modifier = Modifier.height(8.dp))
 
+        // ===== 겹침 층 순서 조정 섹션 (순서 조정의 주 진입점 — 도형·이미지 선택 시에만 노출) =====
+        // 도형·이미지 선택 공통 위치 — 도형 타입 grid 다음, 선택 스타일 블록(이미지 테두리 /
+        // 도형 스타일) 앞. enabledReorders 가 null 이면(무선택) 이 섹션 자체가 렌더되지 않는다.
+        if (enabledReorders != null) {
+            HorizontalDivider()
+
+            Text(
+                text = stringResource(id = R.string.insert_section_order),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                OverlayReorderButton(
+                    icon = Icons.Filled.FlipToFront,
+                    contentDescription = stringResource(id = R.string.menu_bring_to_front),
+                    enabled = OverlayReorder.TO_FRONT in enabledReorders,
+                    onClick = { onReorder(OverlayReorder.TO_FRONT) }
+                )
+                OverlayReorderButton(
+                    icon = Icons.Filled.KeyboardArrowUp,
+                    contentDescription = stringResource(id = R.string.menu_bring_forward),
+                    enabled = OverlayReorder.FORWARD in enabledReorders,
+                    onClick = { onReorder(OverlayReorder.FORWARD) }
+                )
+                OverlayReorderButton(
+                    icon = Icons.Filled.KeyboardArrowDown,
+                    contentDescription = stringResource(id = R.string.menu_send_backward),
+                    enabled = OverlayReorder.BACKWARD in enabledReorders,
+                    onClick = { onReorder(OverlayReorder.BACKWARD) }
+                )
+                OverlayReorderButton(
+                    icon = Icons.Filled.FlipToBack,
+                    contentDescription = stringResource(id = R.string.menu_send_to_back),
+                    enabled = OverlayReorder.TO_BACK in enabledReorders,
+                    onClick = { onReorder(OverlayReorder.TO_BACK) }
+                )
+            }
+        }
+
         if (selectedImageStyle != null) {
             // ===== Image 테두리 섹션 (Image 선택 중 — Shape 스타일 그룹 대체) =====
             ImageBorderSection(
                 selectedImageStyle = selectedImageStyle,
-                onImageStyleChanged = onImageStyleChanged
+                onImageStyleChanged = onImageStyleChanged,
+                onFocusClaimChanged = onFocusClaimChanged,
+                recentColors = recentColors,
+                onRecentColorUsed = onRecentColorUsed,
+                documentColorSnapshotProvider = documentColorSnapshotProvider,
             )
 
             // ===== 자르기 (crop) 토글 =====
@@ -287,11 +372,15 @@ fun InsertTab(
                     onShapeStyleChanged(currentShapeStyle.withLineColor(color))
                 },
                 surfaceTag = "lineColor",
+                onFocusClaimChanged = onFocusClaimChanged,
+                recentColors = recentColors,
+                onRecentColorUsed = onRecentColorUsed,
+                documentColorSnapshotProvider = documentColorSnapshotProvider,
             )
 
             // ===== Section 3: 선 두께 Slider — drag-로컬 state, commit-시점 emit =====
             // drag 중에는 emit 0 (thumb/pt 라벨만 로컬 갱신), onValueChangeFinished(pointer-up)
-            // 에서 onShapeStyleChanged 를 정확히 1회 emit 한다 — drag 1회 = 명령 1회.
+            // 에서 onShapeStyleChanged 를 정확히 1회 emit 한다 — 손을 떼어 끝난 drag 1회 = 명령 1회.
             // 이산 조작(선 색/패턴/채우기)은 현행대로 매 변경 즉시 1 emit.
             //   currentShapeStyle 을 remember key 로 사용: 외부 base 가 바뀌면(선택 해제/전환,
             //   외부 스타일 변경) 진행 중 drag 를 자동 폐기한다 — commit↔deselect race 가드 (stale
@@ -304,6 +393,9 @@ fun InsertTab(
             //   drag state 도 함께 소멸한다 — 전환 시 잔존 drag 없음.
             var draggingWidth by remember(currentShapeStyle) { mutableStateOf<Float?>(null) }
             val displayedWidth = draggingWidth ?: currentShapeStyle.lineStyle.width
+            // 시스템 터치 취소로 끝난 끌기는 커밋하지 않는다 — Slider 는 취소에서도 onValueChangeFinished 를
+            //   부르므로 바깥 래치가 취소를 먼저 관찰한다.
+            val widthCancelLatch = rememberSystemPointerCancelLatch()
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -316,7 +408,7 @@ fun InsertTab(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "${displayedWidth.toInt()}pt",  // drag 중 실시간 시각 피드백
+                    text = widthLabel(displayedWidth),  // drag 중 실시간 시각 피드백
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -326,14 +418,16 @@ fun InsertTab(
                 value = displayedWidth,
                 onValueChange = { newWidth -> draggingWidth = newWidth },  // 로컬만 — emit 0
                 onValueChangeFinished = {
-                    draggingWidth?.let { width ->
-                        onShapeStyleChanged(currentShapeStyle.withLineWidth(width))  // commit 1회
+                    if (!widthCancelLatch.takeCancelled()) {
+                        draggingWidth?.let { width ->
+                            onShapeStyleChanged(currentShapeStyle.withLineWidth(snappedWidth(width)))  // commit 1회
+                        }
                     }
-                    draggingWidth = null
+                    draggingWidth = null  // 시스템 취소면 커밋 없이 끌기 전 두께로
                 },
                 valueRange = 1f..10f,
                 steps = 8,  // 1, 2, 3, ..., 9, 10 (8개 중간점)
-                modifier = Modifier.fillMaxWidth()
+                modifier = widthCancelLatch.modifier.fillMaxWidth()
             )
 
             // ===== Section 4: 선 패턴 (SegmentedButton) =====
@@ -411,6 +505,10 @@ fun InsertTab(
                             onShapeStyleChanged(currentShapeStyle.withFillColor(color))
                         },
                         surfaceTag = "fillColor",
+                        onFocusClaimChanged = onFocusClaimChanged,
+                        recentColors = recentColors,
+                        onRecentColorUsed = onRecentColorUsed,
+                        documentColorSnapshotProvider = documentColorSnapshotProvider,
                     )
                 }
             }
@@ -434,6 +532,7 @@ fun InsertTab(
  *   테두리 색상 UI 는 alpha 채널을 노출하지 않습니다 (반투명 border 파일은
  *   렌더러가 color 를 그대로 적용하므로 정상 표시).
  * - **두께 Slider**: drag 중 emit 0 (로컬 표시만), onValueChangeFinished 시점 1회 commit.
+ *   시스템 터치 취소로 끝난 drag 는 commit 없이 끌기 전 두께로 돌아온다.
  *   `remember(selectedImageStyle)` key 로 외부 base 변경 시 진행 중 drag 자동 폐기
  *   (stale drag 의 late commit 드롭). 선택 해제로 섹션이 composition 에서 떠나면
  *   drag state 도 함께 소멸합니다.
@@ -443,12 +542,25 @@ fun InsertTab(
  *
  * @param selectedImageStyle 선택 Image 의 스타일 (표시값 + with* builder base)
  * @param onImageStyleChanged Image 스타일 변경 콜백
+ * @param onFocusClaimChanged 테두리 색상 팔레트 모달 창이 열린 동안의 양보(claim) 신호 —
+ *   [InsertTab] 파라미터 단순 중계
+ * @param recentColors 앱 전역 최근 사용 색 목록 (RGB, 최신 우선) — 테두리 색상
+ *   [ColorPaletteSelector] 로 그대로 관통한다. [InsertTab] 파라미터 단순 중계
+ * @param onRecentColorUsed 최근 행 탭 또는 커스텀 색 편집 팝업 닫힘 시 기록할 RGB 콜백 —
+ *   [InsertTab] 파라미터 단순 중계
+ * @param documentColorSnapshotProvider 색상 팔레트 스포이드용 효과 없는 문서 그림 provider —
+ *   편집 화면이 편집 캔버스에서 받아 내린 것을 팔레트까지 그대로 관통한다. null 이면 팔레트에
+ *   "스포이드" 항목이 뜨지 않는다
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ImageBorderSection(
     selectedImageStyle: ImageStyle,
-    onImageStyleChanged: (ImageStyle) -> Unit
+    onImageStyleChanged: (ImageStyle) -> Unit,
+    onFocusClaimChanged: (Boolean) -> Unit,
+    recentColors: List<Int>,
+    onRecentColorUsed: (Int) -> Unit,
+    documentColorSnapshotProvider: (() -> DocumentColorSnapshot?)?,
 ) {
     // ===== 테두리 토글 (없음 / 있음) =====
     Text(
@@ -501,14 +613,20 @@ private fun ImageBorderSection(
                 onImageStyleChanged(selectedImageStyle.withBorderColor(color))
             },
             surfaceTag = "imageBorderColor",
+            onFocusClaimChanged = onFocusClaimChanged,
+            recentColors = recentColors,
+            onRecentColorUsed = onRecentColorUsed,
+            documentColorSnapshotProvider = documentColorSnapshotProvider,
         )
 
         // ===== 테두리 두께 Slider — drag-로컬 state, commit-시점 emit =====
-        // Shape 선 두께 Slider 와 동형: drag 중 emit 0, onValueChangeFinished 1회 commit.
+        // Shape 선 두께 Slider 와 동형: drag 중 emit 0, 손을 떼어 끝난 drag 의 onValueChangeFinished 에서 1회 commit.
         //   selectedImageStyle 을 remember key 로 사용 — 외부 base 변경(선택 해제/전환,
         //   외부 스타일 변경 — ImageStyle data class equality 기준) 시 진행 중 drag 자동 폐기.
         var draggingBorderWidth by remember(selectedImageStyle) { mutableStateOf<Float?>(null) }
         val displayedBorderWidth = draggingBorderWidth ?: borderLine.width
+        // 시스템 터치 취소로 끝난 끌기는 커밋하지 않는다(선 두께 Slider 와 같은 래치).
+        val borderWidthCancelLatch = rememberSystemPointerCancelLatch()
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -521,7 +639,7 @@ private fun ImageBorderSection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                text = "${displayedBorderWidth.toInt()}pt",  // drag 중 실시간 시각 피드백
+                text = widthLabel(displayedBorderWidth),  // drag 중 실시간 시각 피드백
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -531,14 +649,16 @@ private fun ImageBorderSection(
             value = displayedBorderWidth,
             onValueChange = { newWidth -> draggingBorderWidth = newWidth },  // 로컬만 — emit 0
             onValueChangeFinished = {
-                draggingBorderWidth?.let { width ->
-                    onImageStyleChanged(selectedImageStyle.withBorderWidth(width))  // commit 1회
+                if (!borderWidthCancelLatch.takeCancelled()) {
+                    draggingBorderWidth?.let { width ->
+                        onImageStyleChanged(selectedImageStyle.withBorderWidth(snappedWidth(width)))  // commit 1회
+                    }
                 }
-                draggingBorderWidth = null
+                draggingBorderWidth = null  // 시스템 취소면 커밋 없이 끌기 전 두께로
             },
             valueRange = 1f..10f,
             steps = 8,  // 1, 2, 3, ..., 9, 10 (8개 중간점)
-            modifier = Modifier.fillMaxWidth()
+            modifier = borderWidthCancelLatch.modifier.fillMaxWidth()
         )
 
         // ===== 테두리 패턴 (SegmentedButton) =====
@@ -570,6 +690,30 @@ private fun ImageBorderSection(
                 }
             }
         }
+    }
+}
+
+/**
+ * 겹침 층 순서 조정 버튼 — 라벨 없는 아이콘 버튼(48dp), [contentDescription] 이 접근성 라벨을
+ * 대신한다. [InsertTab] "순서" 섹션 내부 전용.
+ *
+ * @param enabled false 면 흐리게 표시되고 tap 이 무시된다([IconButton] 의 `enabled` 가 클릭
+ *   처리를 차단). 대상이 그 방향으로 더 옮길 곳이 없으면(겹침 층 경계) 호출부가 `false` 를
+ *   내려보낸다.
+ */
+@Composable
+private fun OverlayReorderButton(
+    icon: ImageVector,
+    contentDescription: String,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    IconButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.size(48.dp)
+    ) {
+        Icon(imageVector = icon, contentDescription = contentDescription)
     }
 }
 
@@ -723,7 +867,8 @@ fun InsertTabRectanglePreview() {
             selectedShapeType = ShapeType.RECTANGLE,
             currentShapeStyle = ShapeStyle.DEFAULT,
             onShapeTypeChanged = {},
-            onShapeStyleChanged = {}
+            onShapeStyleChanged = {},
+            onFocusClaimChanged = {}
         )
     }
 }
@@ -743,7 +888,8 @@ fun InsertTabLinePreview() {
             selectedShapeType = ShapeType.LINE,
             currentShapeStyle = ShapeStyle.DEFAULT.withLineColor(ShapeColors.BLUE).withLineWidth(3f),
             onShapeTypeChanged = {},
-            onShapeStyleChanged = {}
+            onShapeStyleChanged = {},
+            onFocusClaimChanged = {}
         )
     }
 }
@@ -767,7 +913,8 @@ fun InsertTabEllipseFillPreview() {
                 .withDashPattern(LineDash.DASH)
                 .withFillColor(0xFFFFCDD2.toInt()),  // 연한 빨강
             onShapeTypeChanged = {},
-            onShapeStyleChanged = {}
+            onShapeStyleChanged = {},
+            onFocusClaimChanged = {}
         )
     }
 }
@@ -790,7 +937,8 @@ fun InsertTabArrowDashPreview() {
                 .withLineWidth(5f)
                 .withDashPattern(LineDash.DASH_DOT),
             onShapeTypeChanged = {},
-            onShapeStyleChanged = {}
+            onShapeStyleChanged = {},
+            onFocusClaimChanged = {}
         )
     }
 }
@@ -808,7 +956,8 @@ fun InsertTabDarkPreview() {
             selectedShapeType = ShapeType.POLYGON,
             currentShapeStyle = ShapeStyle.DEFAULT.withLineColor(ShapeColors.ORANGE).withLineWidth(6f),
             onShapeTypeChanged = {},
-            onShapeStyleChanged = {}
+            onShapeStyleChanged = {},
+            onFocusClaimChanged = {}
         )
     }
 }
@@ -829,7 +978,8 @@ fun InsertTabTextBoxFillPreview() {
                 .withLineWidth(2f)
                 .withFillColor(0xFFFFFFFF.toInt()),  // 흰색
             onShapeTypeChanged = {},
-            onShapeStyleChanged = {}
+            onShapeStyleChanged = {},
+            onFocusClaimChanged = {}
         )
     }
 }
@@ -859,7 +1009,8 @@ fun InsertTabImageSelectedPreview() {
                     dashPattern = LineDash.DASH
                 )
             ),
-            onImageStyleChanged = {}
+            onImageStyleChanged = {},
+            onFocusClaimChanged = {}
         )
     }
 }

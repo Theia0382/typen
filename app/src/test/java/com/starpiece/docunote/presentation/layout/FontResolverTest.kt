@@ -10,7 +10,6 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 /**
  * [FontResolver] 단위 테스트.
@@ -30,7 +29,7 @@ import org.robolectric.annotation.Config
  *
  * # Robolectric 환경 제약 (중요)
  *
- * - `@Config(sdk = [33])` — `CustomFallbackBuilder` (API 29+) 사용 가능.
+ * - 전역 SDK(`robolectric.properties`) — `CustomFallbackBuilder` (API 29+) 사용 가능.
  * - `isIncludeAndroidResources = true` (build.gradle.kts) → main assets 공유, 실제 폰트 파일 로드.
  * - **`Typeface.weight` / `Typeface.isItalic` 는 Robolectric shadow 가 부정확** — 모두 0/false 반환.
  *   → 이들 속성 검증은 [FontResolverInstrumentedTest] (실 디바이스) 에 위임 (UDQ-5).
@@ -41,7 +40,6 @@ import org.robolectric.annotation.Config
  * @see FontResolverInstrumentedTest 실 디바이스 weight/isItalic 검증 위임
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33])
 class FontResolverTest : BaseTest() {
 
     private lateinit var fontResolver: FontResolver

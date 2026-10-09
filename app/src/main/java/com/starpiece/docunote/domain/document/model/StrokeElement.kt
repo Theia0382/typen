@@ -26,7 +26,7 @@ import kotlinx.serialization.Serializable
  *
  * @property id element 식별자 ([ElementId], Document 안 유일)
  * @property bounds Page-local EMU 바운딩 박스
- * @property zOrder 같은 Page overlay 안 렌더 순서 (작을수록 아래)
+ * @property zOrder 겹침 층 값(합성 1차 키, [StackingTier] 배정 — 작을수록 아래)
  * @property penType 펜 타입 (PEN / PRESSURE_PEN / HIGHLIGHTER / ERASER)
  * @property color 펜 색상 (ARGB Int)
  * @property baseWidth 펜 기본 굵기 (Points 단위, [PenType.getDefaultWidth] 등 참고)
@@ -35,7 +35,7 @@ import kotlinx.serialization.Serializable
  * @see PageElement
  * @see PenType
  * @see StrokePoint
- * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2">Domain Model spec v0.2 §3.9.1 / §5.8</a>
+ * @see <a href="/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.9.1 / §5.8</a>
  */
 @Serializable
 @SerialName("stroke")
@@ -97,14 +97,29 @@ class StrokeElement(
         )
     }
 
-    companion object {
+    /**
+     * 겹침 층 값만 바꾼 [StrokeElement] 반환 ([PageElement.withZOrder] override).
+     *
+     * [zOrder] 가 현재 값과 같으면 this 를 반환한다. 아니면 [id] / [bounds] / [penType] /
+     * [color] / [baseWidth] 를 보존하고 [points] 는 리스트 **참조를 그대로** 옮긴다.
+     *
+     * @param zOrder 새로 배정할 겹침 층 값.
+     * @return [zOrder] 를 가진 [StrokeElement] (값이 같으면 this).
+     */
+    override fun withZOrder(zOrder: Int): StrokeElement {
+        if (zOrder == this.zOrder) return this
+        return StrokeElement(
+            id = id,
+            bounds = bounds,
+            zOrder = zOrder,
+            penType = penType,
+            color = color,
+            baseWidth = baseWidth,
+            points = points
+        )
+    }
 
-        /**
-         * 신규 [StrokeElement] 의 default zOrder.
-         *
-         * 같은 Page 안 overlay 렌더 순서 기본값. 모든 StrokeElement 산출 site 의 SSoT.
-         */
-        const val DEFAULT_Z_ORDER = 0
+    companion object {
 
         /**
          * [StrokePoint] list + 펜 속성으로부터 immutable [StrokeElement] 를 산출하는 factory.
@@ -115,7 +130,8 @@ class StrokeElement(
          * 의 경우 [RectEMU.EPSILON] 만큼의 padding 을 자동 적용하여 I-PE1 (width > 0 && height > 0)
          * invariant 를 보장합니다.
          *
-         * [ElementId.generate] 로 신규 ID 발급, [DEFAULT_Z_ORDER] 로 zOrder 설정.
+         * [ElementId.generate] 로 신규 ID 발급, [StackingTier.HANDWRITING] 의 zOrder 값으로
+         * 손글씨 겹침 층에 배정한다.
          *
          * @param points 스트로크 점 sequence (page-local EMU 좌표 + 필압). 비어있으면 안 됩니다.
          * @param penType 펜 타입 ([PenType]).
@@ -155,7 +171,7 @@ class StrokeElement(
             return StrokeElement(
                 id = ElementId.generate(),
                 bounds = bounds,
-                zOrder = DEFAULT_Z_ORDER,
+                zOrder = StackingTier.HANDWRITING.zOrder,
                 penType = penType,
                 color = color,
                 baseWidth = baseWidth,

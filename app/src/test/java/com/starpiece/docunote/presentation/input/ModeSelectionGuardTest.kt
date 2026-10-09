@@ -10,9 +10,9 @@ import org.junit.Test
  * # 검증 영역
  *
  * - **TextInput 진입 시 선택 보존**: element 선택·조작이 일어나는 모드이므로 해제하지 않음.
- * - **비-TextInput 진입 시 해제**: HandwritingInput / ShapeDrawing 은 element 선택을 다루지
- *   않으므로 stale 선택 누수를 막기 위해 해제 대상.
- * - **전수 정합**: [InputMode] sealed 3-arm 전체에 대해 정책이 일관.
+ * - **비-TextInput 진입 시 해제**: ShapeDrawing 은 element 선택을 다루지 않으므로 stale 선택
+ *   누수를 막기 위해 해제 대상.
+ * - **전수 정합**: [InputMode] sealed 2-arm 전체에 대해 정책이 일관.
  */
 class ModeSelectionGuardTest {
 
@@ -25,14 +25,6 @@ class ModeSelectionGuardTest {
     }
 
     @Test
-    fun `HandwritingInput 진입은 stale 선택을 해제한다 (해제 true)`() {
-        assertTrue(
-            "HandwritingInput 은 element 선택을 다루지 않으므로 해제 대상이다",
-            ModeSelectionGuard.shouldDeselectOnEnter(InputMode.HandwritingInput)
-        )
-    }
-
-    @Test
     fun `ShapeDrawing 진입은 stale 선택을 해제한다 (해제 true)`() {
         assertTrue(
             "ShapeDrawing 은 element 선택을 다루지 않으므로 해제 대상이다",
@@ -41,11 +33,10 @@ class ModeSelectionGuardTest {
     }
 
     @Test
-    fun `정확히 TextInput 만 선택을 보존한다 (3-arm 전수)`() {
+    fun `정확히 TextInput 만 선택을 보존한다 (2-arm 전수)`() {
         // TextInput 만 false, 나머지 전부 true 인지 전수 확인.
         val modes = listOf(
             InputMode.TextInput,
-            InputMode.HandwritingInput,
             InputMode.ShapeDrawing
         )
         val preserved = modes.filterNot { ModeSelectionGuard.shouldDeselectOnEnter(it) }

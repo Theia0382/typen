@@ -13,7 +13,7 @@ import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import org.junit.Test
 
 /**
- * LayoutEngineImpl 책임 A (Layout 계산 — spec v0.3 §3) 단위 테스트.
+ * LayoutEngineImpl 책임 A (Layout 계산 — spec §3) 단위 테스트.
  *
  * # 검증 매트릭스
  *

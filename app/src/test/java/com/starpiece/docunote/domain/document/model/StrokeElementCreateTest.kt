@@ -15,7 +15,7 @@ import org.junit.Test
  * - bounds 산출 정확성 (min/max 기반)
  * - 단일 점 / 수평선 / 수직선 EPSILON padding (I-PE1 invariant)
  * - 빈 points → IllegalArgumentException
- * - DEFAULT_Z_ORDER / ElementId 자동 발급
+ * - 손글씨 겹침 층(zOrder) 배정 / ElementId 자동 발급
  *
  * Domain Layer 순수성: `android.*` / `androidx.*` 의존 0.
  */
@@ -85,7 +85,7 @@ class StrokeElementCreateTest {
     }
 
     @Test
-    fun `create assigns DEFAULT_Z_ORDER`() {
+    fun `create assigns handwriting tier zOrder`() {
         val points = listOf(point(0, 0), point(100_000, 100_000))
 
         val element = StrokeElement.create(
@@ -95,7 +95,8 @@ class StrokeElementCreateTest {
             baseWidth = 2.0f
         )
 
-        assertThat(element.zOrder).isEqualTo(StrokeElement.DEFAULT_Z_ORDER)
+        // 손글씨 겹침 층 값 — 도형·이미지(0) 보다 위(1). 독립 리터럴(StackingTier 재유도 금지).
+        assertThat(element.zOrder).isEqualTo(1)
     }
 
     @Test

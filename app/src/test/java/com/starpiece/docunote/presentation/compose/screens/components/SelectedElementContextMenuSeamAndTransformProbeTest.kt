@@ -39,6 +39,7 @@ import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
@@ -108,7 +109,7 @@ import org.robolectric.shadows.ShadowWindowManagerImpl
  * @see SelectedElementContextMenuOriginGuardTest 층1 확정 가드 — 이 파일이 봉인한 seam·전제의 소비자
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class SelectedElementContextMenuSeamAndTransformProbeTest : BaseTest() {
 
     @get:Rule
@@ -139,7 +140,6 @@ class SelectedElementContextMenuSeamAndTransformProbeTest : BaseTest() {
         val document = documentWithShape(shape)
         val documentFlow = MutableStateFlow(document)
         every { editorViewModel.document } returns documentFlow.asStateFlow()
-        every { editorViewModel.documentVersion } returns MutableStateFlow(0L).asStateFlow()
 
         // ShapeViewModel.viewModelScope 는 Dispatchers.Main 이 설정돼 있어야 한다(AndroidX
         // ViewModel 표준 요구) — 이 테스트 메서드 범위로만 국소 설정하고 종료 시 원복한다.
@@ -157,7 +157,7 @@ class SelectedElementContextMenuSeamAndTransformProbeTest : BaseTest() {
 
         val request = ContextMenuRequest(elementId = shape.id)
 
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
 
@@ -173,8 +173,8 @@ class SelectedElementContextMenuSeamAndTransformProbeTest : BaseTest() {
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
-                    viewportCalculator = viewportManager,
-                    inputCoordinateResolver = viewportManager,
+                    viewportCalculatorFor = { viewportManager },
+                    inputCoordinateResolverFor = { viewportManager },
                     positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = null,
@@ -220,7 +220,7 @@ class SelectedElementContextMenuSeamAndTransformProbeTest : BaseTest() {
      */
     @Test
     fun `진입 fit-whole transform 이 non-identity 다 (scale 또는 병진)`() {
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
         val document = documentWithShape(shapeCoveringPage())
@@ -237,8 +237,8 @@ class SelectedElementContextMenuSeamAndTransformProbeTest : BaseTest() {
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
-                    viewportCalculator = viewportManager,
-                    inputCoordinateResolver = viewportManager,
+                    viewportCalculatorFor = { viewportManager },
+                    inputCoordinateResolverFor = { viewportManager },
                     positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = null,

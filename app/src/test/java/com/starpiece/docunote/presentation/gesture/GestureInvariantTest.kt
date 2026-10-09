@@ -5,24 +5,30 @@ import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.common.input.PointerKind
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.editor.SelectionEdge
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.presentation.input.InputMode
 import org.junit.Test
 
 /**
- * [DefaultGestureEngine] 7-arm FSM 의 **구조 불변식** 유한 전수 순회 게이트.
+ * [DefaultGestureEngine] 10-arm FSM 의 **구조 불변식** 유한 전수 순회 게이트.
  *
- * 7 상태(arm) × 6 이벤트 = 42 셀 전수를 oracle 로 순회하며, 개별 route 전이 결과가 아니라
+ * 10 상태(arm) × 6 이벤트 = 60 셀 전수를 oracle 로 순회하며, 개별 route 전이 결과가 아니라
  * `process()` 전체에 걸친 구조 불변식만 단언한다. `RouteTransitionTest`(route 전이 I3/I4)·
  * `GestureEngineTest`(per-cell 전이)와 셀 단언이 겹치지 않도록, 본 파일은 아래 미swept 불변식만
  * 고정한다:
  *
- * - **I1**(전역 closure): 42 셀 모두 예외 없이 non-null [GestureTransition] 을 반환한다.
+ * - **I1**(전역 closure): 60 셀 모두 예외 없이 non-null [GestureTransition] 을 반환한다.
  * - **I2**(미정의 입력 보존): 각 arm 의 `else→noOp` 가 흡수하는 미정의 이벤트 셀은 `prev` 를
  *   유지하고 `[None]` 만 산출한다.
- * - **I5**(terminal action ⟹ Idle, 단방향): terminal 액션 11개 중 하나라도 산출하는 셀은
- *   `newState is Idle` 이다. 역방향(Idle ⟹ terminal)은 단언하지 않는다.
+ * - **I5**(terminal action ⟹ Idle, 단방향 — gesture Spec INV-G9): terminal 액션 13개 중 하나라도 산출하는 셀은
+ *   `newState is Idle` 이다. 역방향(Idle ⟹ terminal)은 단언하지 않는다. long-press 유지 드래그
+ *   진입(`TextLongPress`)과 element 선택 해제만(`ElementDeselect`)은 이제 [GestureState.SelectionDragging]
+ *   진입 신호이므로 terminal 집합에서 빠지고, 그 대신 선택 드래그 종료(`SelectionDragEnd`)와
+ *   다중 탭 확장(`TextMultiTap`)이 들어온다. 배치 확정(`PlacementEnd`)과 배치 고스트 취소
+ *   (`PlacementCancel`)가 더해지고, element 컨텍스트 메뉴(`ElementContextMenu`)는 잔여 대기
+ *   [GestureState.Lingering] 진입 신호라 빠져 13개다.
  * - **I6**(MultiFingerMove 최우선): 모든 arm 에서 [GestureEvent.MultiFingerMove] ⟹
  *   `newState is ZoomPan` 이고 액션 말미가 [GestureAction.ViewportTransform].
  * - **I7-승격**(Cancel 전역): 모든 arm 에서 [GestureEvent.Cancel] ⟹ `newState is Idle`.
@@ -55,7 +61,7 @@ class GestureInvariantTest : BaseTest() {
         touchSlop = 8f
     )
 
-    // ── 7 arm 전수 (대표 인스턴스) ─────────────────────────────────────────────────
+    // ── 10 arm 전수 (대표 인스턴스) ────────────────────────────────────────────────
 
     private val allStates: List<GestureState> = listOf(
         GestureState.Idle,
@@ -64,7 +70,10 @@ class GestureInvariantTest : BaseTest() {
         GestureState.ZoomPan(p0),
         GestureState.Handwriting(p0, PointerKind.Stylus),
         GestureState.ShapeDrawing(p0, p0),
-        GestureState.ElementManipulating(elementHit(), p0)
+        GestureState.ElementManipulating(elementHit(), p0),
+        GestureState.SelectionDragging(SelectionEdge.End, p0),
+        GestureState.ImagePlacing(p0, p0),
+        GestureState.Lingering(p0, panEligible = true)
     )
 
     // ── 6 event 전수 ──────────────────────────────────────────────────────────────
@@ -89,25 +98,33 @@ class GestureInvariantTest : BaseTest() {
     )
 
     /**
-     * I5 terminal 액션 집합 — 11개 전체 열거(부분집합 임의 선택에 의한 약화 차단).
+     * I5 terminal 액션 집합 — 13개 전체 열거(부분집합 임의 선택에 의한 약화 차단).
      *
      * 산출 시 즉시 [GestureState.Idle] 로 종결해야 하는 액션:
-     * ElementContextMenu / TextLongPress(SingleTouch Timeout) · ElementTap / TextTap / Deselect
-     * (SingleTouch Up) · StrokeEnd(Handwriting Up) · ShapeDrawEnd(ShapeDrawing Up) ·
-     * ElementRelease(ElementManipulating Up) · StrokeCancel / ShapeDrawCancel / ElementCancel(Cancel).
+     * ElementTap / TextTap / Deselect(SingleTouch Up) · StrokeEnd(Handwriting Up) ·
+     * ShapeDrawEnd(ShapeDrawing Up) · ElementRelease(ElementManipulating Up) · SelectionDragEnd
+     * (SelectionDragging Up · Cancel · 2-finger 승격) · TextMultiTap(SingleTouch/SelectionHandle
+     * tapCount≥2 Up) · StrokeCancel / ShapeDrawCancel / ElementCancel(Cancel) · PlacementEnd
+     * (ImagePlacing Up) · PlacementCancel(ImagePlacing Cancel).
+     *
+     * `TextLongPress`·`ElementDeselect` 는 이제 [GestureState.SelectionDragging] **진입** 신호라
+     * terminal 집합에서 빠진다. `ElementContextMenu` 는 잔여 대기 [GestureState.Lingering] 진입 신호라
+     * 빠진다(메뉴를 띄운 손가락이 남아 있다 — 두 번째 손가락은 pinch).
      */
     private fun isTerminalAction(action: GestureAction): Boolean = when (action) {
-        is GestureAction.ElementContextMenu,
-        is GestureAction.TextLongPress,
         is GestureAction.ElementTap,
         is GestureAction.TextTap,
         is GestureAction.Deselect,
         is GestureAction.StrokeEnd,
         is GestureAction.ShapeDrawEnd,
         is GestureAction.ElementRelease,
+        is GestureAction.SelectionDragEnd,
+        is GestureAction.TextMultiTap,
         is GestureAction.StrokeCancel,
         is GestureAction.ShapeDrawCancel,
-        is GestureAction.ElementCancel -> true
+        is GestureAction.ElementCancel,
+        is GestureAction.PlacementEnd,
+        is GestureAction.PlacementCancel -> true
         else -> false
     }
 
@@ -120,9 +137,10 @@ class GestureInvariantTest : BaseTest() {
      *
      * - Idle: 그 외 이벤트(Move/Up/Timeout)는 `noOp(Idle)`. prev==Idle 이므로 `newState==prev` 동치.
      * - SingleTouch: PointerDown 만 `else→noOp(prev)`.
-     * - Panning / ZoomPan / Handwriting / ShapeDrawing / ElementManipulating:
+     * - Panning / ZoomPan / Handwriting / ShapeDrawing / ElementManipulating / SelectionDragging / ImagePlacing:
      *   PointerDown / Timeout 이 `else→noOp(prev)`(ZoomPan 은 PointerMove 도 `else`이나 slop 초과
      *   여부와 무관하게 ZoomPan arm 은 PointerMove 를 처리하지 않으므로 포함).
+     * - Lingering: PointerDown / Timeout 이 `else→noOp(prev)`. pan 대상이 아니면 slop 초과 PointerMove 도 잔류.
      */
     private fun undefinedEvents(state: GestureState): List<GestureEvent> = when (state) {
         is GestureState.Idle -> listOf(pointerMove, pointerUp, timeout)
@@ -132,16 +150,20 @@ class GestureInvariantTest : BaseTest() {
         is GestureState.Handwriting -> listOf(pointerDown, timeout)
         is GestureState.ShapeDrawing -> listOf(pointerDown, timeout)
         is GestureState.ElementManipulating -> listOf(pointerDown, timeout)
+        is GestureState.SelectionDragging -> listOf(pointerDown, timeout)
+        is GestureState.ImagePlacing -> listOf(pointerDown, timeout)
+        is GestureState.Lingering ->
+            if (state.panEligible) listOf(pointerDown, timeout) else listOf(pointerDown, pointerMove, timeout)
     }
 
-    // ── I1: 전역 closure (42 셀 전수) ──────────────────────────────────────────────
+    // ── I1: 전역 closure (60 셀 전수) ──────────────────────────────────────────────
 
     @Test
     fun `I1 every state-event cell yields a non-null transition without throwing`() {
         for (state in allStates) {
             for (event in allEvents) {
                 val transition = engine.process(state, event, ctx())
-                // 42 셀 순회가 예외 없이 완주하는 것 자체가 closure 증명.
+                // 60 셀 순회가 예외 없이 완주하는 것 자체가 closure 증명.
                 assertThat(transition).isNotNull()
                 assertThat(transition.actions).isNotEmpty()
             }
@@ -165,12 +187,14 @@ class GestureInvariantTest : BaseTest() {
 
     @Test
     fun `I5 any cell emitting a terminal action ends in Idle`() {
-        // hit 별 분기를 모두 covers 하도록 Element / Text / Empty hit 으로 각 셀을 순회한다.
+        // hit 별 분기를 모두 covers 하도록 Element / Text / TextWithElementSelected / Empty /
+        // SelectionHandle hit 으로 각 셀을 순회한다.
         val hits = listOf(HitTarget.Element(
             elementId = ElementId("el-1"),
             grabbedHandle = null,
             grabBase = GrabBase(PageId("p-1"), PointEMU(1_000L, 2_000L))
-        ), HitTarget.Text, HitTarget.Empty)
+        ), HitTarget.Text, HitTarget.TextWithElementSelected, HitTarget.Empty,
+            HitTarget.SelectionHandle(SelectionEdge.Start))
         // MultiFingerMove 는 진행 제스처 종료 액션(StrokeCancel/ShapeDrawCancel/ElementCancel)을
         // ViewportTransform 앞에 prepend 하면서 ZoomPan 으로 승격한다 — 이 conflict-prepend 는 I6
         // 소관이며 I5 의 terminal⟹Idle 단방향 범위가 아니다(셀 미침범, 재단언 금지 경계). 따라서
@@ -215,12 +239,14 @@ class GestureInvariantTest : BaseTest() {
     @Test
     fun `I8 non-noOp cells never carry None as an action element`() {
         val noOp = listOf(GestureAction.None)
-        // hit 별 분기를 모두 covers (Element/Text/Empty) 하여 액션 산출 셀 전부를 검사.
+        // hit 별 분기를 모두 covers (Element/Text/TextWithElementSelected/Empty/SelectionHandle) 하여
+        // 액션 산출 셀 전부를 검사.
         val hits = listOf(HitTarget.Element(
             elementId = ElementId("el-1"),
             grabbedHandle = null,
             grabBase = GrabBase(PageId("p-1"), PointEMU(1_000L, 2_000L))
-        ), HitTarget.Text, HitTarget.Empty)
+        ), HitTarget.Text, HitTarget.TextWithElementSelected, HitTarget.Empty,
+            HitTarget.SelectionHandle(SelectionEdge.Start))
         for (state in allStates) {
             for (event in allEvents) {
                 for (hit in hits) {

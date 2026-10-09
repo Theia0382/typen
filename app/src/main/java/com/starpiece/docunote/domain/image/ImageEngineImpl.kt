@@ -2,7 +2,8 @@ package com.starpiece.docunote.domain.image
 
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.ImageElement
-import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.document.model.StackingTier
+import com.starpiece.docunote.domain.image.model.ImageMedia
 import com.starpiece.docunote.domain.layout.model.RectEMU
 
 /**
@@ -10,16 +11,17 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  *
  * # 책임 (builder-only)
  *
- * referenceKey + MIME + 픽셀 크기 + DPI 입력으로부터 immutable [ImageElement] (PageElement
+ * 미디어 + MIME + 삽입 사각형 입력으로부터 immutable [ImageElement] (PageElement
  * sealed 자식 3/3) 를 산출합니다. Document mutation 책임은 보유하지 않습니다 —
  * Page.overlays 추가는 호출자 (ImageViewModel) 가
  * [com.starpiece.docunote.domain.editor.EditorCommand.AddOverlay] 로 dispatch 합니다.
  *
  * # 도메인 모델
  *
- * - 이미지 바이너리는 [ImageElement.referenceKey] (`.dnote` media/ 파트 entry key) 로 참조한다.
- * - 본 builder 는 픽셀 크기 + DPI 를 받아 EMU 변환된 bounds 만 산출한다 (실 이미지 크기는
- *   referenceKey 가 가리키는 media 파트 디코딩 단계에서 결정).
+ * - 이미지 원본 바이트는 [ImageElement.media] 가 가진다 (wire 에는 `.dnote` media/ 파트 entry key 만 실린다).
+ * - 본 builder 는 받은 삽입 사각형을 bounds 로 쓸 뿐 크기 환산·위치 산출을 하지 않는다 — 원본 크기
+ *   환산과 삽입 위치는 [ImagePlacement] 가 정한다 (실 이미지 픽셀은 [ImageElement.media] 의 바이트
+ *   디코딩 단계에서 결정).
  * - Page.overlays 추가는 호출자 dispatch 책임이다 (Document / Paragraph 인자 의존 없음).
  * - 모든 조회 / 변경은 호출자 (ViewModel) 가 [com.starpiece.docunote.domain.document.model.Document]
  *   / [com.starpiece.docunote.domain.document.model.Page] immutable copy-on-write 로 직접
@@ -28,33 +30,18 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
 class ImageEngineImpl : ImageEngine {
 
     override fun buildImage(
-        referenceKey: String,
+        media: ImageMedia,
         mimeType: String,
-        widthPixels: Int,
-        heightPixels: Int,
-        dpi: Float,
-        zOrder: Int
+        bounds: RectEMU
     ): ImageElement {
-        require(widthPixels >= 1) { "widthPixels must be >= 1 (got $widthPixels)" }
-        require(heightPixels >= 1) { "heightPixels must be >= 1 (got $heightPixels)" }
-        require(dpi > 0f) { "dpi must be > 0 (got $dpi)" }
-
-        // CoordinateSystem.pixelToEMU SSoT 위임 — inline 산식 제거 (DRY).
-        val widthEMU = CoordinateSystem.pixelToEMU(widthPixels.toFloat(), dpi).coerceAtLeast(1L)
-        val heightEMU = CoordinateSystem.pixelToEMU(heightPixels.toFloat(), dpi).coerceAtLeast(1L)
-
-        val bounds = RectEMU(
-            left = 0L,
-            top = 0L,
-            right = widthEMU,
-            bottom = heightEMU
-        )
+        require(bounds.width >= 1L) { "bounds width must be >= 1 EMU (got $bounds)" }
+        require(bounds.height >= 1L) { "bounds height must be >= 1 EMU (got $bounds)" }
 
         return ImageElement(
             id = ElementId.generate(),
             bounds = bounds,
-            zOrder = zOrder,
-            referenceKey = referenceKey,
+            zOrder = StackingTier.GRAPHICS.zOrder,
+            media = media,
             mimeType = mimeType
         )
     }

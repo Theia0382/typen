@@ -69,7 +69,7 @@ import org.robolectric.annotation.Config
  * **Planning §3.8.4 와의 차이**:
  * - `delete_dialogDismiss_preservesItem` 은 시스템 백 누름 흐름이 Robolectric 환경에서 신뢰
  *   가능한 자동화가 어려워 (R3 — Compose dispose timing 비결정성), `dialog displays target
- *   display name` 으로 대체. 백 누름 검증은 Manual S-LIB-DELETE-1 보강 으로 이관.
+ *   display name` 으로 대체. 백 누름 검증은 실 디바이스 수동 확인이 별도로 필요하다.
  * - `delete_multipleItems_correctOneRemoved` 와 `delete_happyPath_removesCard` 는 동일 의미
  *   (다중 항목 중 1개 삭제 — A 케이스에 통합).
  *
@@ -77,7 +77,7 @@ import org.robolectric.annotation.Config
  * @see DeleteConfirmDialog
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h800dp-land")
+@Config(manifest = Config.NONE, qualifiers = "w1280dp-h800dp-land")
 class LibraryDeleteDialogTest : BaseTest() {
 
     @get:Rule

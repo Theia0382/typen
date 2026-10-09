@@ -5,11 +5,12 @@ import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import org.junit.Assert.assertThrows
 import org.junit.Test
+import com.starpiece.docunote.testImageMedia
 
 /**
  * [ImageElement] init 블록 invariant 단위 테스트.
  *
- * spec v0.2 §5.8 의 단일 인스턴스 invariant 가 init 시점에 강제됨을 검증:
+ * spec §5.8 의 단일 인스턴스 invariant 가 init 시점에 강제됨을 검증:
  * - **I-PE1** (`bounds.width > 0 && bounds.height > 0`)
  *
  * Domain Layer 순수성: `android.*` / `androidx.*` 의존 0.
@@ -20,7 +21,7 @@ class ImageElementInitTest {
         id = ElementId.generate(),
         bounds = bounds,
         zOrder = 0,
-        referenceKey = "media/img-test.png",
+        media = testImageMedia("media/img-test.png"),
         mimeType = "image/png"
     )
 

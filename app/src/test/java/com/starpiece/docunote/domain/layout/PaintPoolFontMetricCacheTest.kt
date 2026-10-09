@@ -10,6 +10,7 @@ import com.starpiece.docunote.presentation.layout.CachedFontMetrics
 import com.starpiece.docunote.presentation.layout.FontMetricKey
 import com.starpiece.docunote.presentation.layout.FontResolver
 import com.starpiece.docunote.presentation.layout.PaintPool
+import com.starpiece.docunote.presentation.layout.PaintPoolRole
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.Assert.assertEquals
@@ -44,7 +45,7 @@ class PaintPoolFontMetricCacheTest : BaseTest() {
         }
         val screenDensity = 1.0f
         val dpi = CoordinateSystem.DEFAULT_DPI * screenDensity
-        paintPool = PaintPool(dpi, fontResolver, maxPoolSize = 5, maxTypefaceCache = 10, maxFontMetricCache = 50)
+        paintPool = PaintPool(PaintPoolRole.RASTER, dpi, fontResolver, maxPoolSize = 5, maxTypefaceCache = 10, maxFontMetricCache = 50)
     }
 
     // ===== Section 1: FontMetricKey Tests =====
@@ -351,26 +352,6 @@ class PaintPoolFontMetricCacheTest : BaseTest() {
         assertEquals(9, stats.fontMetricCacheHits)
         assertEquals(1, stats.fontMetricCacheCreations)
         assertEquals(0.9f, stats.fontMetricCacheHitRate, 0.001f)
-    }
-
-    @Test
-    fun `clearCache removes fontMetric cache`() {
-        val format = TextFormat(
-            fontFamily = FontFamily.SANS_SERIF,
-            fontSize = 28,
-            bold = true
-        )
-
-        paintPool.getFontMetrics(format)
-        assertEquals(1, paintPool.getStatistics().fontMetricCacheSize)
-
-        paintPool.clearCache()
-        assertEquals(0, paintPool.getStatistics().fontMetricCacheSize)
-
-        // 캐시 제거 후 다시 호출하면 미스
-        paintPool.getFontMetrics(format)
-        val stats = paintPool.getStatistics()
-        assertEquals(2, stats.fontMetricCacheMisses)  // 첫 번째 + 캐시 제거 후
     }
 
     // ===== Section 5: Integration Tests =====

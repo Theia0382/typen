@@ -8,6 +8,7 @@ import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.PageSurfaceGeometry
+import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
 import com.starpiece.docunote.presentation.rendering.ColorSpaceHint
 import com.starpiece.docunote.presentation.rendering.PageViewport
@@ -108,12 +109,12 @@ class CanvasThumbnailGenerator(
      *
      * 파이프라인([com.starpiece.docunote.presentation.rendering.RenderingPipelineImpl])은
      * page-local px 만 그리므로, [width]×[height]
-     * 표면에 페이지를 맞춰 넣는 책임은 호출자인 본 seam 이 진다. [PageSurfaceGeometry] 두
-     * 함수만으로 산출한다 — 생성기 자신은 EMU→px·fit·중앙 정렬 산술을 갖지 않는다:
+     * 표면에 페이지를 맞춰 넣는 책임은 호출자인 본 seam 이 진다. 생성기 자신은 EMU→px·fit·
+     * 중앙 정렬 산술을 갖지 않는다:
      *
-     * 1. [PageSurfaceGeometry.orientedPageSize] —
-     *    [com.starpiece.docunote.domain.document.model.PageSettings.orientation] 이 반영된
-     *    페이지 extent(EMU). Landscape 문서는 width·height 가 swap 된 값이 쓰인다.
+     * 1. [com.starpiece.docunote.domain.document.model.PageSettings.pageSize] — 첫 페이지의
+     *    실효 치수(EMU). 방향 개념이 없다 — 가로 문서는 이미 `widthEmu > heightEmu` 로
+     *    저장돼 있다.
      * 2. [CoordinateSystem.emuToPixel] — 위 extent 를 [stack] 의 DPI 로 px 환산.
      * 3. [PageSurfaceGeometry.computeContainPlacement] — `marginFactor = 1f`(edge-to-edge)
      *    로 표면 전체에 페이지를 무-clamp contain 배치.
@@ -121,11 +122,9 @@ class CanvasThumbnailGenerator(
      *    적용한 뒤 파이프라인을 호출 — 이 두 호출로 이후 모든 page-local draw 가 표면 좌표로
      *    사상된다. `save`/`restore` 로 변환을 격리해 호출자 Canvas 상태를 보존한다.
      *
-     * contentArea(텍스트 줄바꿈 폭 등)는 [PageSurfaceGeometry.orientedPageSize] 를 소비하지
-     * 않고 여전히 [com.starpiece.docunote.domain.document.model.PageSettings.pageSize]
-     * 원본(Portrait 기준)으로 산출된다 — Landscape 문서에서는 배경(oriented)과
-     * contentArea(비-oriented)가 서로 다른 extent 를 쓰는 상태가 남는다. 본 seam 은 이
-     * 불일치를 해소하지 않는다 — 전 파이프라인 orientation 정합은 `DOCUNOTE-223` 이 다룬다.
+     * contentArea(텍스트 줄바꿈 폭 등)도 같은
+     * [com.starpiece.docunote.domain.document.model.PageSettings.pageSize] 실효 치수로
+     * 산출되므로, fit 의 입력과 contentArea·element clip 은 같은 extent 다.
      *
      * # seam 역할
      *
@@ -150,6 +149,8 @@ class CanvasThumbnailGenerator(
         // canvas 는 page-local origin (0, 0) 으로 시작 — 첫 페이지의 좌상단이 canvas 좌상단.
         val firstPage: Page? = document.pages.firstOrNull()
         if (firstPage != null) {
+            // 래스터(EMU→px) 변환 전용 dpi — 텍스트 줄바꿈은 stack 생성 시 정준 DPI 측정
+            // 풀로 이미 재-layout 되어 있으므로 이 값과 무관하다.
             val dpi = stack.positionCalculator.getDPI()
             val mediaContext = RenderMediaContext(
                 target = RenderTarget.Thumbnail,
@@ -158,9 +159,9 @@ class CanvasThumbnailGenerator(
                 dirtyRect = null
             )
 
-            val oriented = PageSurfaceGeometry.orientedPageSize(firstPage.pageSettings)
-            val pageWidthPx = CoordinateSystem.emuToPixel(oriented.widthEmu, dpi)
-            val pageHeightPx = CoordinateSystem.emuToPixel(oriented.heightEmu, dpi)
+            val pageSize = firstPage.pageSettings.pageSize
+            val pageWidthPx = CoordinateSystem.emuToPixel(pageSize.widthEmu, dpi)
+            val pageHeightPx = CoordinateSystem.emuToPixel(pageSize.heightEmu, dpi)
             val placement = PageSurfaceGeometry.computeContainPlacement(
                 surfaceWidthPx = width.toFloat(),
                 surfaceHeightPx = height.toFloat(),
@@ -179,7 +180,7 @@ class CanvasThumbnailGenerator(
                     viewportPages = listOf(
                         PageViewport(
                             page = firstPage,
-                            pageTopContentPx = 0f
+                            pageOriginContentPx = PointPx.ORIGIN
                         )
                     ),
                     mediaContext = mediaContext

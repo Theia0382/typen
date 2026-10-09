@@ -15,6 +15,7 @@ import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderTarget
+import com.starpiece.docunote.presentation.rendering.ResolvedHandleChrome
 import com.starpiece.docunote.presentation.shape.fixtures.makeShapeElement
 import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
 import org.junit.After
@@ -462,8 +463,19 @@ class ShapeRenderingTest {
             style = ShapeStyle.DEFAULT.withLineColor(Color.BLACK)
         )
 
-        // When
-        renderer.renderHandles(canvas, shapeElement)
+        // When — 화면 dp 규격을 표시 시점 배율(scale 1)로 역보정한 chrome 명시 주입(Planning §3.3 Stage 3
+        //   지시). 반지름·테두리 두께는 구 하드코딩 상수와 동값(8f/2f/1.5f), 회전 오프셋은 40dp @
+        //   dpi160(신 화면 상수) — 본 테스트는 좌상단 코너 핸들만 검사해 오프셋 변경과 무관하다.
+        renderer.renderHandles(
+            canvas,
+            shapeElement,
+            ResolvedHandleChrome(
+                handleRadiusPx = 8f,
+                handleStrokeWidthPx = 2f,
+                boundsBorderStrokeWidthPx = 1.5f,
+                rotationHandleOffsetEmu = 228_600L
+            )
+        )
 
         // Then: 좌상단 핸들 위치에 파란색 픽셀 존재
         // 핸들 위치: (200000, 200000) EMU -> pixel

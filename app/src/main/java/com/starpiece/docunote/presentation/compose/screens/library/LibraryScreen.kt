@@ -1,8 +1,6 @@
 package com.starpiece.docunote.presentation.compose.screens.library
 
-import android.content.ContentResolver
 import android.net.Uri
-import android.provider.OpenableColumns
 import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -36,7 +34,13 @@ import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.presentation.compose.screens.library.dialogs.DeleteConfirmDialog
 import com.starpiece.docunote.presentation.compose.screens.library.dialogs.RenameDialog
+import com.starpiece.docunote.presentation.compose.util.withMainResume
 import com.starpiece.docunote.presentation.export.PdfFormat
+import com.starpiece.docunote.presentation.util.exportResultNotice
+import com.starpiece.docunote.presentation.util.importFailureMessage
+import com.starpiece.docunote.presentation.util.openExportOutputStream
+import com.starpiece.docunote.presentation.util.queryDisplayName
+import com.starpiece.docunote.presentation.util.showExportResultToast
 import com.starpiece.docunote.presentation.util.sanitizeForFileName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -58,10 +62,10 @@ private const val TAG = "LibraryScreen"
  * # 액션 결선
  *
  * - **AppBar Import** ([Icons.Outlined.FileDownload]) 클릭 → SAF
- *   [ActivityResultContracts.OpenDocument] launcher → [LibraryRepository.importFromStream]
+ *   [OpenableOpenDocument] launcher → [LibraryRepository.importFromStream]
  * - **카드 ⋮ → "이름 변경"** → [RenameDialog] → [LibraryRepository.rename]
  * - **카드 ⋮ → "내보내기"** → SAF [ActivityResultContracts.CreateDocument] launcher
- *   (vendor MIME) → [LibraryRepository.exportToStream]
+ *   ([DNOTE_GENERIC_MIME_TYPE]) → [LibraryRepository.exportToStream]
  * - **카드 ⋮ → "삭제"** → [DeleteConfirmDialog] → [LibraryRepository.delete]
  *
  * # PDF Export 결선
@@ -69,27 +73,38 @@ private const val TAG = "LibraryScreen"
  * - **카드 ⋮ → "PDF로 내보내기"** → SAF
  *   [ActivityResultContracts.CreateDocument] launcher (`application/pdf`) →
  *   [LibraryRepository.exportToPdfStream]
- * - 성공 시 "PDF 내보내기 완료" / 실패 시 "PDF 내보내기 실패" Toast.
+ * - 성공 시 "PDF 내보내기 완료"(이름 충돌로 번호가 붙었으면 충돌 안내) / 실패 시 "PDF 내보내기 실패" Toast.
  *
  * # ContentResolver 책임 이관
  *
  * Domain Layer 순수성 회복을 위해 [LibraryRepository] interface 가 [java.io.InputStream] /
  * [java.io.OutputStream] 만 수신하도록 정제됨에 따라, SAF Uri ↔ stream 변환
- * (`context.contentResolver.openInputStream` / `openOutputStream` + `use` 블록) 책임은
+ * (`context.contentResolver.openInputStream` / [openExportOutputStream] + `use` 블록) 책임은
  * 본 호출 사이트로 이관되었습니다. SAF 메타데이터에서 `displayName` 추출
- * ([extractDisplayNameFromUri]) 도 호출자 책임입니다 — PdfExporter 패턴 일관.
+ * ([dnoteImportDisplayName]) 도 호출자 책임입니다 — PdfExporter 패턴 일관.
  *
  * # SAF launcher 2종
  *
- * - **Import**: [ActivityResultContracts.OpenDocument] — 사용자 선택 URI 로 부터 byte stream
- *   복사 (transient 권한). MIME 필터 = vendor MIME ([DnoteFormat.MIME_TYPE]).
- * - **Export**: [ActivityResultContracts.CreateDocument] — vendor MIME 으로 새 파일 생성.
- *   suggestedName 은 `sanitizeForFileName(item.displayName).dnote`.
+ * - **Import**: [OpenableOpenDocument] (`ActivityResultContracts.OpenDocument` 서브클래스,
+ *   `Intent.CATEGORY_OPENABLE` 부여 — byte stream 으로 열 수 없는 가상(클라우드 전용) 문서는
+ *   picker 에서 배제된다) — 사용자 선택 URI 로 부터 byte stream 복사 (transient 권한). 적용
+ *   MIME allowlist = [DNOTE_IMPORT_MIME_TYPES] (3종) (vendor MIME + `application/octet-stream`
+ *   + `application/zip`) — SAF 제공자가 vendor MIME 을 보고하지 않는 경우의 picker 비활성을
+ *   완화하는 안내일 뿐, 최종 판정은 [LibraryRepository.importFromStream] 사후 검증이 담당한다.
+ * - **Export**: [ActivityResultContracts.CreateDocument] — 요청 MIME 은 [DNOTE_GENERIC_MIME_TYPE]
+ *   (`application/octet-stream`)다. 형식 MIME 을 요청하면 문서 제공자가 이름 충돌 번호를 확장자 뒤에 붙여
+ *   (`새 문서.dnote (1)`) 확장자가 깨지고, 저장 화면이 기존 `.dnote` 파일을 골라 덮어쓰지 못한다(ADR-0213).
+ *   suggestedName 은 `sanitizeForFileName(item.displayName)` + `.dnote`. 출력 대상은
+ *   [openExportOutputStream] 으로 잘라 내며 연다 — 사용자가 저장 화면에서 기존 파일을 골라 "바꾸기" 하면
+ *   그 기존 문서가 대상이 된다.
  *
  * # Toast 안내
  *
- * 실패는 모두 Toast 로 단일 패턴. Import 실패는 일반 메시지 ("Import 실패:
- * 손상된 .dnote 파일") — 상세 원인은 Logcat 으로 확인.
+ * 실패는 모두 Toast 로 단일 패턴. 두 내보내기의 성공 문면은 [exportResultNotice] 가 정한다 — 결과 문서의
+ * 실제 이름([queryDisplayName])이 제안 이름에 이름 충돌 번호가 붙은 꼴(`새 문서 (1).dnote`)이면 "같은 이름의
+ * 파일이 있어 '{실제 이름}'(으)로 저장했습니다"(긴 Toast), 아니면 완료 문면이다. Import 실패 문면은 [importFailureMessage] 가
+ * 예외 타입별로 형식 거부 / 비형식 실패 / 손상·비호환 3종으로 분류해 생성한다 —
+ * 상세 원인은 Logcat 으로 확인.
  *
  * # Dialog 상태 관리
  *
@@ -98,9 +113,9 @@ private const val TAG = "LibraryScreen"
  *
  * # Export pending state
  *
- * `pendingExportItemId` 는 SAF launcher 의 콜백 시점에 어떤 항목이 export 대상인지 추적하기 위한
- * pendant. launcher.launch() 시점에 set, 콜백 진입 즉시 clear (idempotent). 사용자가 SAF UI 를
- * 취소해도 pending 이 정확히 정리됨.
+ * `pendingExport` · `pendingPdfExport` 는 SAF launcher 의 콜백 시점에 어떤 항목을 어떤 제안 이름으로
+ * 내보내는지 추적하는 대기 칸([PendingExport]). launcher.launch() 시점에 set, 콜백 진입 즉시 clear
+ * (idempotent). 사용자가 SAF UI 를 취소해도 pending 이 정확히 정리됨.
  *
  * # DI 주입 (Koin GlobalContext)
  *
@@ -139,9 +154,10 @@ fun LibraryScreen(
     val onEnsureThumbnail: suspend (String) -> String? =
         remember(libraryRepository) { libraryRepository::ensureThumbnail }
 
-    // observeAll() Flow → State (lifecycle-aware)
+    // observeAll() Flow → State (lifecycle-aware). 목록은 저장소 잠금 디스패처(IO)에서 갱신되므로 수집 문맥을
+    // 메인으로 둔다(ui-assembly Spec UI-INV7 — 수명 인지 수집도 수집 블록은 호출자 문맥에서 돈다).
     val items by libraryRepository.observeAll()
-        .collectAsStateWithLifecycle(initialValue = emptyList())
+        .collectAsStateWithLifecycle(initialValue = emptyList(), context = Dispatchers.Main.immediate)
 
     // 정렬 — 최근 수정 우선, items 참조 변경 시에만 재계산
     val sortedItems = remember(items) {
@@ -152,29 +168,31 @@ fun LibraryScreen(
     var renameTarget by remember { mutableStateOf<LibraryItem?>(null) }
     var deleteTarget by remember { mutableStateOf<LibraryItem?>(null) }
 
-    // Export pending state — SAF launcher 콜백 시점에 어떤 항목이 export 대상인지 추적
-    var pendingExportItemId by remember { mutableStateOf<String?>(null) }
+    // Export pending state — SAF launcher 콜백 시점에 어떤 항목을 어떤 제안 이름으로 내보내는지 추적
+    var pendingExport by remember { mutableStateOf<PendingExport?>(null) }
 
     // PDF Export pending state (.dnote pending 과 분리하여 동시 진행 안전)
-    var pendingPdfExportItemId by remember { mutableStateOf<String?>(null) }
+    var pendingPdfExport by remember { mutableStateOf<PendingExport?>(null) }
 
-    // Import launcher (SAF OpenDocument, vendor MIME 필터)
+    // Import launcher (SAF OpenableOpenDocument, DNOTE_IMPORT_MIME_TYPES allowlist)
     // ContentResolver.openInputStream + use 블록 책임은 호출자.
     // SAF 메타데이터에서 displayName 추출하여 Repository 에 전달.
     val importLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument(),
+        contract = OpenableOpenDocument(),
     ) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult // 사용자 취소
         val resolver = context.contentResolver
         coroutineScope.launch {
             try {
                 // SAF 메타데이터에서 displayName 추출 (manifest.displayName 폴백 가능)
-                val safDisplayName = extractDisplayNameFromUri(resolver, uri)
-                val item = withContext(Dispatchers.IO) {
-                    val input = resolver.openInputStream(uri)
-                        ?: throw java.io.IOException("Cannot open input stream for URI: $uri")
-                    input.use { stream ->
-                        libraryRepository.importFromStream(stream, safDisplayName)
+                val safDisplayName = dnoteImportDisplayName(resolver, uri)
+                val item = withMainResume {
+                    withContext(Dispatchers.IO) {
+                        val input = resolver.openInputStream(uri)
+                            ?: throw java.io.IOException("Cannot open input stream for URI: $uri")
+                        input.use { stream ->
+                            libraryRepository.importFromStream(stream, safDisplayName)
+                        }
                     }
                 }
                 if (BuildConfig.DEBUG) {
@@ -185,79 +203,89 @@ fun LibraryScreen(
                     "Import 완료: ${item.displayName}",
                     Toast.LENGTH_SHORT,
                 ).show()
+            } catch (c: kotlinx.coroutines.CancellationException) {
+                throw c
             } catch (t: Throwable) {
                 Log.w(TAG, "Import failed", t)
-                // 일반 메시지 — 상세 원인은 Logcat
+                // 예외 타입별 분류 문면 — 상세 원인은 Logcat
                 Toast.makeText(
                     context,
-                    "Import 실패: 손상된 .dnote 파일",
+                    importFailureMessage(t),
                     Toast.LENGTH_SHORT,
                 ).show()
             }
         }
     }
 
-    // Export launcher (SAF CreateDocument, vendor MIME 만 발급)
-    // ContentResolver.openOutputStream + use 블록 책임은 호출자.
+    // Export launcher (SAF CreateDocument, 일반 바이너리 MIME — 형식 MIME 을 요청하면 제공자가 이름 충돌 번호를
+    // 확장자 뒤에 붙인다. DNOTE_GENERIC_MIME_TYPE KDoc)
+    // 출력 스트림은 openExportOutputStream(잘라 내기 모드)으로 열고 use 블록으로 닫는다.
     val exportLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument(DnoteFormat.MIME_TYPE),
+        contract = ActivityResultContracts.CreateDocument(DNOTE_GENERIC_MIME_TYPE),
     ) { uri: Uri? ->
         // pending 정리는 idempotent — 사용자 취소 시에도 안전
-        val itemId = pendingExportItemId
-        pendingExportItemId = null
-        if (uri == null || itemId == null) return@rememberLauncherForActivityResult
+        val pending = pendingExport
+        pendingExport = null
+        if (uri == null || pending == null) return@rememberLauncherForActivityResult
         val resolver = context.contentResolver
         coroutineScope.launch {
-            val ok = try {
-                withContext(Dispatchers.IO) {
-                    val output = resolver.openOutputStream(uri)
-                        ?: throw java.io.IOException("Cannot open output stream for URI: $uri")
-                    output.use { stream ->
-                        libraryRepository.exportToStream(itemId, stream)
+            val notice = try {
+                withMainResume {
+                    withContext(Dispatchers.IO) {
+                        val output = openExportOutputStream(resolver, uri)
+                            ?: throw java.io.IOException("Cannot open output stream for URI: $uri")
+                        val ok = output.use { stream ->
+                            libraryRepository.exportToStream(pending.itemId, stream)
+                        }
+                        // 실제 저장 이름은 스트림을 닫은 뒤 조회한다 — 이름 충돌로 번호가 붙었으면 안내한다
+                        if (ok) {
+                            exportResultNotice("내보내기 완료", pending.suggestedName, queryDisplayName(resolver, uri))
+                        } else {
+                            null
+                        }
                     }
                 }
             } catch (t: Throwable) {
-                // exportToStream 은 false 만 반환하지만 ContentResolver 단계 예외 catch
+                // exportToStream 은 실패를 false 로 반환하고 취소는 그대로 전파한다 — 여기서는 ContentResolver
+                // 단계 예외와 함께 화면 scope 가 취소될 때의 취소도 잡아 실패로 표시한다
                 Log.w(TAG, "Export failed (exception)", t)
-                false
+                null
             }
-            Toast.makeText(
-                context,
-                if (ok) "내보내기 완료" else "내보내기 실패",
-                Toast.LENGTH_SHORT,
-            ).show()
+            showExportResultToast(context, notice, failureMessage = "내보내기 실패")
         }
     }
 
     // PDF Export launcher (SAF CreateDocument, application/pdf MIME)
     //
-    // .dnote launcher 와 동일 패턴 (pending state idempotent 정리, Toast 안내).
-    // ContentResolver.openOutputStream + use 블록 책임은 호출자.
+    // .dnote launcher 와 동일 패턴 (pending state idempotent 정리, 잘라 내기 모드 출력, 결과 안내 Toast).
     val pdfExportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument(PdfFormat.MIME_TYPE),
     ) { uri: Uri? ->
-        val itemId = pendingPdfExportItemId
-        pendingPdfExportItemId = null
-        if (uri == null || itemId == null) return@rememberLauncherForActivityResult
+        val pending = pendingPdfExport
+        pendingPdfExport = null
+        if (uri == null || pending == null) return@rememberLauncherForActivityResult
         val resolver = context.contentResolver
         coroutineScope.launch {
-            val ok = try {
-                withContext(Dispatchers.IO) {
-                    val output = resolver.openOutputStream(uri)
-                        ?: throw java.io.IOException("Cannot open output stream for URI: $uri")
-                    output.use { stream ->
-                        libraryRepository.exportToPdfStream(itemId, stream)
+            val notice = try {
+                withMainResume {
+                    withContext(Dispatchers.IO) {
+                        val output = openExportOutputStream(resolver, uri)
+                            ?: throw java.io.IOException("Cannot open output stream for URI: $uri")
+                        val ok = output.use { stream ->
+                            libraryRepository.exportToPdfStream(pending.itemId, stream)
+                        }
+                        if (ok) {
+                            exportResultNotice("PDF 내보내기 완료", pending.suggestedName, queryDisplayName(resolver, uri))
+                        } else {
+                            null
+                        }
                     }
                 }
             } catch (t: Throwable) {
                 Log.w(TAG, "PDF Export failed (exception)", t)
-                false
+                null
             }
-            Toast.makeText(
-                context,
-                if (ok) "PDF 내보내기 완료" else "PDF 내보내기 실패",
-                Toast.LENGTH_SHORT,
-            ).show()
+            showExportResultToast(context, notice, failureMessage = "PDF 내보내기 실패")
         }
     }
 
@@ -268,7 +296,7 @@ fun LibraryScreen(
             // createDocument() 인자 생략 → 기본 displayName 자동 발급 (DefaultFileNameGenerator)
             coroutineScope.launch {
                 try {
-                    val item = libraryRepository.createDocument()
+                    val item = withMainResume { libraryRepository.createDocument() }
                     if (BuildConfig.DEBUG) {
                         Log.d(
                             TAG,
@@ -287,21 +315,21 @@ fun LibraryScreen(
             }
         },
         onImport = {
-            // OpenDocument 의 input = MIME types 배열. vendor MIME only.
-            importLauncher.launch(arrayOf(DnoteFormat.MIME_TYPE))
+            // OpenDocument 의 input = MIME types 배열. allowlist 는 DNOTE_IMPORT_MIME_TYPES SSoT.
+            importLauncher.launch(DNOTE_IMPORT_MIME_TYPES.toTypedArray())
         },
         onRename = { item -> renameTarget = item },
         onExport = { item ->
-            pendingExportItemId = item.id
-            // suggestedName: sanitize(displayName).dnote
-            exportLauncher.launch("${sanitizeForFileName(item.displayName)}.dnote")
+            // suggestedName: sanitize(displayName).dnote — 결과 안내가 같은 이름과 실제 저장 이름을 비교한다
+            val suggestedName = "${sanitizeForFileName(item.displayName)}${DnoteFormat.EXTENSION_WITH_DOT}"
+            pendingExport = PendingExport(item.id, suggestedName)
+            exportLauncher.launch(suggestedName)
         },
         onPdfExport = { item ->
             // suggestedName: sanitize(displayName).pdf
-            pendingPdfExportItemId = item.id
-            pdfExportLauncher.launch(
-                "${sanitizeForFileName(item.displayName)}${PdfFormat.EXTENSION_WITH_DOT}",
-            )
+            val suggestedName = "${sanitizeForFileName(item.displayName)}${PdfFormat.EXTENSION_WITH_DOT}"
+            pendingPdfExport = PendingExport(item.id, suggestedName)
+            pdfExportLauncher.launch(suggestedName)
         },
         onDelete = { item -> deleteTarget = item },
         thumbnailCache = thumbnailCache,
@@ -316,7 +344,7 @@ fun LibraryScreen(
             onConfirm = { newName ->
                 coroutineScope.launch {
                     val ok = try {
-                        libraryRepository.rename(target.id, newName)
+                        withMainResume { libraryRepository.rename(target.id, newName) }
                     } catch (t: Throwable) {
                         Log.w(TAG, "Rename failed (exception)", t)
                         false
@@ -342,7 +370,7 @@ fun LibraryScreen(
             onConfirm = {
                 coroutineScope.launch {
                     val ok = try {
-                        libraryRepository.delete(target.id)
+                        withMainResume { libraryRepository.delete(target.id) }
                     } catch (t: Throwable) {
                         Log.w(TAG, "Delete failed (exception)", t)
                         false
@@ -455,53 +483,7 @@ internal fun LibraryScreenContent(
 }
 
 /**
- * SAF [Uri] 메타데이터에서 표시 이름 ([OpenableColumns.DISPLAY_NAME]) 을 추출합니다.
- *
- * # 책임
- *
- * SAF launcher 결과 Uri 는 일반적으로 `content://...` 스킴을 가지며, ContentResolver 의
- * cursor query 로 사용자 가시 파일명을 얻을 수 있습니다. 본 함수는 `LibraryRepository
- * .importFromStream` 호출 직전 메타데이터를 추출하여 `displayName` 인자로 전달하기
- * 위한 호출자 책임을 담당합니다 (Domain Layer 순수성 보존).
- *
- * # 폴백 정책
- *
- * - cursor query 실패 / DISPLAY_NAME 컬럼 부재 / 빈 값 → `null` 반환
- * - `null` 반환 시 [com.starpiece.docunote.domain.library.repository.LibraryRepository
- *   .importFromStream] 가 manifest.displayName 폴백을 사용 (.dnote 자체 메타데이터)
- * - `.dnote` 확장자가 포함된 경우 제거 (SAF 가 일반적으로 확장자 포함 반환)
- *
- * # 예외 정책
- *
- * 본 함수는 예외를 전파하지 않습니다 — 메타데이터 추출 실패는 manifest 폴백이 정상 흐름이므로
- * 일반 호출 사이트에서 try/catch 가 필요 없습니다.
- *
- * @param resolver [android.content.ContentResolver] (`context.contentResolver`)
- * @param uri SAF [androidx.activity.result.contract.ActivityResultContracts.OpenDocument] 결과 URI
- * @return SAF 표시 이름 (`.dnote` 확장자 제거됨), 추출 실패 시 `null`
+ * 내보내기 선택기를 연 항목과 선택기에 넘긴 제안 파일 이름 — 선택기 결과가 올 때 내보낼 항목을 찾고, 실제 저장
+ * 이름과 비교해 이름 충돌 안내를 정한다([exportResultNotice]).
  */
-private fun extractDisplayNameFromUri(resolver: ContentResolver, uri: Uri): String? {
-    return try {
-        resolver.query(
-            uri,
-            arrayOf(OpenableColumns.DISPLAY_NAME),
-            null,
-            null,
-            null,
-        )?.use { cursor ->
-            if (cursor.moveToFirst()) {
-                val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                if (idx >= 0) {
-                    val raw = cursor.getString(idx)
-                    raw?.takeIf { it.isNotBlank() }
-                        ?.removeSuffix(DnoteFormat.EXTENSION_WITH_DOT)
-                        ?.takeIf { it.isNotBlank() }
-                } else null
-            } else null
-        }
-    } catch (e: Exception) {
-        // SecurityException / IllegalArgumentException 등 — manifest 폴백으로 처리
-        Log.w(TAG, "Failed to extract displayName from URI: $uri", e)
-        null
-    }
-}
+private data class PendingExport(val itemId: String, val suggestedName: String)

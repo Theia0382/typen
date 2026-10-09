@@ -188,11 +188,20 @@ class EditorEngineImplComposingGroupTest {
                 selection: Selection
             ) = emptyList<com.starpiece.docunote.domain.layout.model.SelectionFragment>()
 
+            override fun extractSelectedText(
+                document: com.starpiece.docunote.domain.document.model.Document,
+                selection: Selection
+            ) = ""
+
             override fun resolveCursorAtPoint(
                 document: com.starpiece.docunote.domain.document.model.Document,
                 pageId: com.starpiece.docunote.domain.document.model.PageId,
                 pointPageLocal: com.starpiece.docunote.domain.layout.model.PointEMU
             ) = null
+
+            override fun rebindLayoutEngine(
+                layoutEngine: com.starpiece.docunote.domain.layout.LayoutEngine
+            ) = throw NotImplementedError("Not used in this test")
         }
 
         // default methods — no exception, expected return values.

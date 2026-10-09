@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasContentDescription
@@ -17,10 +18,12 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.image.model.ImageStyle
 import com.starpiece.docunote.domain.shape.model.FillStyle
 import com.starpiece.docunote.domain.shape.model.LineStyle
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
@@ -39,6 +42,7 @@ import org.robolectric.annotation.Config
  * | ID | 시나리오 | oracle |
  * |----|---------|--------|
  * | T-D4-1 | 정상 drag 1회 (swipe) | `onShapeStyleChanged` 정확히 1회 (release 시점) — drag-중 emit 0 |
+ * | T-SC-1 | drag 중 시스템 터치 취소 | emit 0 · 표시값(진행 semantics) 3 — 끌기 전 두께 |
  * | T-D4-2 | drag 중 외부 base 교체(내용 상이) → 추가 move 없이 up | emit 0 — stale drag 드롭 |
  * | T-D4-5 | drag 중 외부 base 교체 → 추가 move → up | emit 정확히 1, 캡처값 == 새 base 기준 독립 리터럴 (구 base 비혼입) |
  * | T-A1-3 | element style 주입 후 선 색 버튼 실 노드 click | 캡처값 == 주입 base 의 색만 교체된 독립 리터럴 (다음-그리기 값 비혼입) |
@@ -46,6 +50,10 @@ import org.robolectric.annotation.Config
  * | T-D2-2 | `selectedShapeType = RECTANGLE` 주입 | 채우기 섹션 노드 존재 |
  * | T-D2-3 | TextInput + 임의 `selectedShapeType` 주입 | 도형 타입 grid 범위 isSelected 노드 0 (InputMode 게이트, steady-state) |
  * | T-D2-3 양성 컨트롤 | ShapeDrawing + RECTANGLE 주입 | isSelected ∧ contentDescription("사각형") 노드 정확히 1 — T-D2-3 absence oracle 의 matcher 도달성 고정 |
+ * | G15-1 | 선 두께 저장값 7.9999995 주입 | 라벨 "8pt" (절사 "7pt" 아님) |
+ * | G15-2 | 이미지 테두리 두께 저장값 7.9999995 주입 | 라벨 "8pt" |
+ * | G15-3 | 선 두께 Slider `SetProgress(7f)` | 커밋 두께 == 7.0f 정확히 (Slider 눈금 보간 오차 비혼입) |
+ * | G15-3b | 이미지 테두리 두께 Slider `SetProgress(7f)` | 커밋 테두리 두께 == 7.0f 정확히 |
  *
  * 모든 oracle 은 실 노드 semantics 측정이다 — Slider 는 `SetProgress` 액션 보유 노드로,
  * 색 버튼은 `colorButton-{ARGB hex}` testTag + selected semantics 로 식별한다.
@@ -53,14 +61,14 @@ import org.robolectric.annotation.Config
  *
  * # 테스트 환경
  *
- * Robolectric `RobolectricTestRunner` + `@Config(sdk = [33], qualifiers = "w1280dp-h800dp-land")`
+ * Robolectric `RobolectricTestRunner` + `@Config(qualifiers = "w1280dp-h800dp-land")`
  * + Theme [DocunoteTheme]. 노드 조작 전 [performScrollTo] 로 가시화한다 (세로 스크롤 패널).
  *
  * @see InsertTab
  * @see ColorButton
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h800dp-land")
+@Config(manifest = Config.NONE, qualifiers = "w1280dp-h800dp-land")
 class InsertTabSliderCommitTest : BaseTest() {
 
     @get:Rule
@@ -104,6 +112,7 @@ class InsertTabSliderCommitTest : BaseTest() {
                     currentShapeStyle = styleProvider(),
                     onShapeTypeChanged = {},
                     onShapeStyleChanged = onStyleChanged,
+                    onFocusClaimChanged = {},
                     modifier = Modifier.width(240.dp)
                 )
             }
@@ -136,6 +145,35 @@ class InsertTabSliderCommitTest : BaseTest() {
 
         assertThat(emitted).hasSize(1)
     }
+
+    /**
+     * 선 두께 슬라이더를 끄는 도중 시스템이 터치를 취소하면 커밋하지 않고, 표시값은 끌기 전 두께(base 3pt)로
+     * 돌아온다 — 선택 element 의 스타일을 시스템 취소가 바꾸지 않는다.
+     */
+    @Test
+    fun `drag cancelled by the system commits nothing and restores the pre-drag width`() {
+        val emitted = mutableListOf<ShapeStyle>()
+        setInsertTab(styleProvider = { elementBase }) { emitted += it }
+
+        sliderNode().performScrollTo().performTouchInput {
+            down(center)
+            moveBy(Offset(width / 4f, 0f))
+            moveBy(Offset(width / 4f, 0f))
+        }
+        composeRule.waitForIdle()
+        // 취소 전 — 표시값이 끈 두께로 바뀌어 있다.
+        assertThat(sliderProgress()).isNotEqualTo(3f)
+
+        sliderNode().performTouchInput { cancel() }
+        composeRule.waitForIdle()
+
+        assertThat(emitted).isEmpty()
+        assertThat(sliderProgress()).isEqualTo(3f)
+    }
+
+    /** 두께 슬라이더의 현재 표시값(진행 semantics). */
+    private fun sliderProgress(): Float =
+        sliderNode().fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
 
     /**
      * T-D4-2 — drag 중 외부에서 currentShapeStyle 이 내용 상이 값으로 교체되면
@@ -276,5 +314,91 @@ class InsertTabSliderCommitTest : BaseTest() {
 
         composeRule.onAllNodes(isSelected() and hasContentDescription("사각형"))
             .assertCountEquals(1)
+    }
+
+    /**
+     * G15-1 — 저장값이 7.9999995 인 선 두께는 라벨이 반올림 정수 "8pt" 다(정수 절사로 "7pt" 가 되지 않는다).
+     */
+    @Test
+    fun `line width label rounds a near-integer stored width`() {
+        val nearEight = ShapeStyle(
+            lineStyle = LineStyle(color = 0xFFD32F2F.toInt(), width = 7.9999995f),
+            fillStyle = FillStyle()
+        )
+        setInsertTab(styleProvider = { nearEight }) {}
+
+        composeRule.onNodeWithText("8pt").assertExists()
+    }
+
+    /**
+     * G15-2 — 저장값이 7.9999995 인 이미지 테두리 두께도 라벨이 "8pt" 다.
+     */
+    @Test
+    fun `border width label rounds a near-integer stored width`() {
+        composeRule.setContent {
+            DocunoteTheme {
+                InsertTab(
+                    currentInputMode = InputMode.TextInput,
+                    selectedShapeType = ShapeType.LINE,
+                    currentShapeStyle = ShapeStyle.DEFAULT,
+                    onShapeTypeChanged = {},
+                    onShapeStyleChanged = {},
+                    selectedImageStyle = ImageStyle(
+                        border = LineStyle(color = 0xFFD32F2F.toInt(), width = 7.9999995f)
+                    ),
+                    onFocusClaimChanged = {},
+                    modifier = Modifier.width(240.dp)
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("8pt").assertExists()
+    }
+
+    /**
+     * G15-3 — Slider 를 7 눈금에 놓으면 커밋 두께가 정확히 7.0 이다(눈금 보간의 float 오차가 저장값에 섞이지 않는다).
+     */
+    @Test
+    fun `line width commit is an exact integer`() {
+        val emitted = mutableListOf<ShapeStyle>()
+        setInsertTab(styleProvider = { elementBase }) { emitted += it }
+
+        sliderNode().performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(7f) }
+        composeRule.waitForIdle()
+
+        val expected = ShapeStyle(
+            lineStyle = LineStyle(color = 0xFFD32F2F.toInt(), width = 7f),
+            fillStyle = FillStyle()
+        )
+        assertThat(emitted).containsExactly(expected)
+    }
+
+    /**
+     * G15-3b — 이미지 테두리 두께 Slider 를 7 눈금에 놓아도 커밋 두께가 정확히 7.0 이다(선 두께와 같은 1..10 · 8 눈금 Slider —
+     * 7 눈금의 보간 값은 7.0000005).
+     */
+    @Test
+    fun `border width commit is an exact integer`() {
+        val emitted = mutableListOf<ImageStyle>()
+        composeRule.setContent {
+            DocunoteTheme {
+                InsertTab(
+                    currentInputMode = InputMode.TextInput,
+                    selectedShapeType = ShapeType.LINE,
+                    currentShapeStyle = ShapeStyle.DEFAULT,
+                    onShapeTypeChanged = {},
+                    onShapeStyleChanged = {},
+                    selectedImageStyle = ImageStyle(border = LineStyle(color = 0xFFD32F2F.toInt(), width = 3f)),
+                    onImageStyleChanged = { emitted += it },
+                    onFocusClaimChanged = {},
+                    modifier = Modifier.width(240.dp)
+                )
+            }
+        }
+
+        sliderNode().performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(7f) }
+        composeRule.waitForIdle()
+
+        assertThat(emitted).containsExactly(ImageStyle(border = LineStyle(color = 0xFFD32F2F.toInt(), width = 7f)))
     }
 }

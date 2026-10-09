@@ -27,6 +27,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -34,10 +38,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.BuildConfig
+import com.starpiece.docunote.domain.handwriting.model.EraserSize
 import com.starpiece.docunote.domain.handwriting.model.HighlighterColors
 import com.starpiece.docunote.domain.handwriting.model.PenColors
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
+import com.starpiece.docunote.presentation.compose.util.SystemPointerCancelLatch
+import com.starpiece.docunote.presentation.compose.util.rememberSystemPointerCancelLatch
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 
@@ -48,15 +55,25 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  * - 손글씨 입력 모드 (Finger as Pen) Switch — fingerAsPenEnabled 토글
  * - 펜 타입 선택 (PEN, PRESSURE_PEN, HIGHLIGHTER, ERASER)
  * - 색상 선택 (일반 펜 5색 / 형광펜 6색, 지우개 제외)
- * - 두께 조절 (Slider, 1pt ~ 20pt, 지우개 제외 - 고정 굵기)
+ * - 두께 조절 (Slider, 1pt ~ 20pt) — 지우개는 같은 슬라이더로 크기를 조절하고 라벨은 지우개 원의 지름
+ *   ([EraserSize.diameterPt] — 크기 15 → "60pt", 4pt 간격 4~80pt)
+ * - 지우개 필압 반영 스위치 (지우개 선택 시만 — [PenConfig.eraserPressureEnabled])
  * - Stylus-only 모드 토글 (UI만, 기능 미구현)
  *
  * ## UI 섹션:
  * - Section 0: 손글씨 입력 모드 (fingerAsPenEnabled) Switch
- * - Section 1: 펜 타입 선택 (4개 버튼)
+ * - Section 1: 펜 타입 선택 (4개 버튼 — 이미 고른 도구를 다시 누르면 현재 설정 그대로, 두께 · 크기 유지)
  * - Section 2: 색상 선택 (지우개 선택 시 숨김)
- * - Section 3: 두께 조절 (지우개 선택 시 숨김)
+ * - Section 3: 두께(펜 3종) / 크기(지우개) 조절 + 지우개 필압 반영 스위치
  * - Section 4: Stylus-only 모드 토글 (UI만, 기능 미구현)
+ *
+ * ## Section 3 슬라이더 반영 시점
+ *
+ * 끄는 동안에는 thumb 와 숫자 라벨만 손가락을 실시간으로 따라가고(로컬 값), 손을 뗄 때 [onPenConfigChanged] 를 한 번
+ * 부른다. 시스템이 터치를 끊어 끝난 끌기(HOME · 손바닥 거부 등)는 반영하지 않고 슬라이더와 라벨이 끌기 전 값으로
+ * 돌아간다 — Slider 는 취소에서도 끝 콜백을 부르므로 바깥 [SystemPointerCancelLatch] 가 취소를 가른다. 펜 설정 변경은
+ * 이미지 배치 모드를 끝내므로(편집 화면 결선) 배치 모드 중 슬라이더를 끌면 손을 뗄 때 배치 모드가 끝나고, 시스템
+ * 취소로 끝난 끌기는 배치 모드를 끝내지 않는다. 키보드 · 접근성 조작(포인터 없는 끝)은 그대로 반영된다.
  *
  * ## Recomposition 최적화:
  * - ToolbarPanel에서 currentInputMode 직접 수신 (타입 안전성)
@@ -69,28 +86,36 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  *
  * | 입력 | 처리 |
  * |------|------|
- * | Stylus / Eraser | InputMode / fingerAsPenEnabled 무관 — InkInputLayer 항상 처리 |
- * | Touch + Switch ON | fingerAsPenEnabled = true → InkInputLayer 처리 (Finger as Pen) |
- * | Touch + Switch OFF + InputMode.TextInput | fingerAsPenEnabled = false → TapToMoveCursorLayer 위임 |
+ * | Eraser (스타일러스 지우개 끝 · 접촉 시작에 측면 버튼을 누른 스타일러스) | InputMode · 현재 도구 무관 — EditorInputLayer(stroke 경로)의 지우개 path, 지우개 도구의 크기 · 필압 반영 (이미지 배치 모드에서는 배치) |
+ * | Stylus | fingerAsPenEnabled 무관 — 도형 도구 무장 중이면 도형 경로, 아니면 EditorInputLayer(stroke 경로) |
+ * | Touch + Switch ON | fingerAsPenEnabled = true → EditorInputLayer(stroke 경로) 처리 (Finger as Pen). 단 slop 이내 150 ms 이하 tap · 기기 long-press 시간 정지는 그리던 것을 거두고 tap 경로의 tap · long-press 로, 텍스트 선택 핸들 · 선택된 element 위 down 은 바로 tap 경로로 간다(EditorInputLayer 의 손가락 펜 판정) |
+ * | Touch + Switch OFF + InputMode.TextInput | fingerAsPenEnabled = false → EditorInputLayer(tap 경로) 위임 |
  *
  * [InputMode] 자체는 이 Switch 의 영향을 받지 않는다. [InsertTab] / 기타 영역의
- * [currentInputMode] 활용 path 도 영향이 없다 — `onInputModeChanged` callback 은 Section 0
- * Switch 가 호출하지 않으나, ToolbarPanel cascading 정합 및 향후 InputMode toggle UI 재신설
- * 가능성을 위해 시그니처를 보존한다.
+ * [currentInputMode] 활용 path 도 영향이 없다.
  *
- * @param currentInputMode 현재 입력 모드 (TextInput/HandwritingInput/ShapeDrawing) — Section 0
- *   Switch UI 에는 미반영 (Switch 는 [fingerAsPenEnabled] 와 결선). [InsertTab] 등 타 영역에서의
- *   활용을 위해 시그니처 보존.
+ * @param currentInputMode 현재 입력 모드 (TextInput/ShapeDrawing) — Section 0 Switch UI 에는
+ *   미반영 (Switch 는 [fingerAsPenEnabled] 와 결선). [InsertTab] 등 타 영역에서의 활용을 위해
+ *   시그니처 보존.
  * @param currentPenConfig 현재 펜 설정 (PenType, 색상, 두께 표시용)
  * @param fingerAsPenEnabled Section 0 Switch 의 toggle state 표시용 —
  *   `true` 시 Switch checked. [com.starpiece.docunote.presentation.compose.editor.EditorScreen]
  *   의 rememberSaveable state 가 SSoT.
- * @param onInputModeChanged 입력 모드 변경 콜백 — Section 0 Switch 는 호출하지 않음 (Switch 는
- *   [onFingerAsPenEnabledChanged] 와 결선). ToolbarPanel cascading 정합을 위해 시그니처 보존.
  * @param onPenConfigChanged 펜 설정 변경 콜백
  * @param onFingerAsPenEnabledChanged Section 0 Switch 의 toggle 시 호출. 호출자
  *   ([com.starpiece.docunote.presentation.compose.editor.EditorScreen]) 가 rememberSaveable
  *   state 갱신을 책임진다.
+ * @param onFocusClaimChanged 색상 팔레트 모달 창이 열린 동안의 양보(claim) 신호 — 필수
+ *   파라미터(기본값 없음, editor Spec §18.2 [계약]). [ToolbarPanel] 이 그대로 중계한다.
+ * @param recentColors 앱 전역 최근 사용 색 목록 (RGB, 최신 우선) — [ColorPaletteSelector] 로
+ *   그대로 관통한다. 기본값(`emptyList()`)은 이 탭을 단독 호스팅하는 계약 테스트가 배선 없이도
+ *   동작하게 한다
+ * @param onRecentColorUsed 최근 행 탭 또는 커스텀 색 편집 팝업 닫힘 시 기록할 RGB 콜백 —
+ *   [ColorPaletteSelector] 로 그대로 관통한다. 기본값(`{}`)은 단독 호스팅 계약 테스트가 배선
+ *   없이도 동작하게 한다
+ * @param documentColorSnapshotProvider 색상 팔레트 스포이드용 효과 없는 문서 그림 provider —
+ *   편집 화면이 편집 캔버스에서 받아 내린 것을 팔레트까지 그대로 관통한다. null 이면 팔레트에
+ *   "스포이드" 항목이 뜨지 않는다
  * @param modifier Modifier
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -99,15 +124,14 @@ fun DrawTab(
     currentInputMode: InputMode,
     currentPenConfig: PenConfig,
     fingerAsPenEnabled: Boolean,
-    onInputModeChanged: (InputMode) -> Unit,
     onPenConfigChanged: (PenConfig) -> Unit,
     onFingerAsPenEnabledChanged: (Boolean) -> Unit,
+    onFocusClaimChanged: (Boolean) -> Unit,
+    recentColors: List<Int> = emptyList(),
+    onRecentColorUsed: (Int) -> Unit = {},
+    documentColorSnapshotProvider: (() -> DocumentColorSnapshot?)? = null,
     modifier: Modifier = Modifier
 ) {
-    // onInputModeChanged 시그니처 보존: Section 0 Switch 는 이 콜백을 호출하지 않으나
-    // ToolbarPanel cascading 정합을 위해 보존 — UnusedParameter warning 회피.
-    @Suppress("UNUSED_EXPRESSION")
-    onInputModeChanged
     // currentInputMode 시그니처 보존: Section 0 Switch UI 의 value binding 이
     // fingerAsPenEnabled 와 결선되어 이 인자는 이 Composable 안에서 직접 사용되지 않는다.
     // ToolbarPanel cascading 정합 + InsertTab / 기타 영역의 활용 path 정합을 위해 보존.
@@ -173,6 +197,15 @@ fun DrawTab(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
+        // 도구 버튼 — 이미 고른 도구를 다시 누르면 현재 설정을 그대로 올린다(두께 · 지우개 크기가 기본값으로 돌아가지
+        //   않는다). 콜백은 그대로 올라가므로 펜 설정 변경에 걸린 효과(이미지 배치 모드 종료 등)는 다시 누르기에도 일어난다.
+        //   다른 도구를 누르면 그 도구로 전환하고, 그 도구의 기억된 색 · 두께는 편집 화면의 도구별 기억이 채운다.
+        fun selectTool(type: PenType) {
+            onPenConfigChanged(
+                if (currentPenConfig.penType == type) currentPenConfig else currentPenConfig.withPenType(type)
+            )
+        }
+
         SingleChoiceSegmentedButtonRow(
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -181,9 +214,7 @@ fun DrawTab(
             val penSelected = currentPenConfig.penType == PenType.PEN
             SegmentedButton(
                 selected = penSelected,
-                onClick = {
-                    onPenConfigChanged(currentPenConfig.withPenType(PenType.PEN))
-                },
+                onClick = { selectTool(PenType.PEN) },
                 shape = SegmentedButtonDefaults.itemShape(index = 0, count = 4),
                 icon = { PenTypeSegmentedIcon(Icons.Default.Create, "일반 펜") },
                 label = { PenTypeSegmentedLabelHeightKeepAlive() }
@@ -193,9 +224,7 @@ fun DrawTab(
             val pressurePenSelected = currentPenConfig.penType == PenType.PRESSURE_PEN
             SegmentedButton(
                 selected = pressurePenSelected,
-                onClick = {
-                    onPenConfigChanged(currentPenConfig.withPenType(PenType.PRESSURE_PEN))
-                },
+                onClick = { selectTool(PenType.PRESSURE_PEN) },
                 shape = SegmentedButtonDefaults.itemShape(index = 1, count = 4),
                 icon = { PenTypeSegmentedIcon(Icons.Default.Brush, "압력 펜") },
                 label = { PenTypeSegmentedLabelHeightKeepAlive() }
@@ -205,9 +234,7 @@ fun DrawTab(
             val highlighterSelected = currentPenConfig.penType == PenType.HIGHLIGHTER
             SegmentedButton(
                 selected = highlighterSelected,
-                onClick = {
-                    onPenConfigChanged(currentPenConfig.withPenType(PenType.HIGHLIGHTER))
-                },
+                onClick = { selectTool(PenType.HIGHLIGHTER) },
                 shape = SegmentedButtonDefaults.itemShape(index = 2, count = 4),
                 icon = { PenTypeSegmentedIcon(InkHighlighterIcon, "형광펜") },
                 label = { PenTypeSegmentedLabelHeightKeepAlive() }
@@ -217,9 +244,7 @@ fun DrawTab(
             val eraserSelected = currentPenConfig.penType == PenType.ERASER
             SegmentedButton(
                 selected = eraserSelected,
-                onClick = {
-                    onPenConfigChanged(currentPenConfig.withPenType(PenType.ERASER))
-                },
+                onClick = { selectTool(PenType.ERASER) },
                 shape = SegmentedButtonDefaults.itemShape(index = 3, count = 4),
                 icon = { PenTypeSegmentedIcon(InkEraserIcon, "지우개") },
                 label = { PenTypeSegmentedLabelHeightKeepAlive() }
@@ -234,7 +259,7 @@ fun DrawTab(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            // 조건부 팔레트 선택 + 커스텀 알파 — 호출부 잔류 게이트 (D8=C, §2.3.2)
+            // 조건부 팔레트 선택 + 커스텀 알파 — 호출부 잔류 게이트
             val colorPalette = when (currentPenConfig.penType) {
                 PenType.HIGHLIGHTER -> HighlighterColors.ALL
                 else -> PenColors.ALL  // PEN, PRESSURE_PEN
@@ -249,37 +274,92 @@ fun DrawTab(
                 },
                 surfaceTag = "penColor",
                 customAlpha = customAlpha,
+                onFocusClaimChanged = onFocusClaimChanged,
+                recentColors = recentColors,
+                onRecentColorUsed = onRecentColorUsed,
+                documentColorSnapshotProvider = documentColorSnapshotProvider,
             )
         }
 
-        // ===== Section 3: 두께 조절 (지우개 제외) =====
-        if (currentPenConfig.penType != PenType.ERASER) {
+        // ===== Section 3: 두께(펜 3종) / 크기(지우개) 조절 =====
+        // 끄는 동안 thumb · 라벨만 로컬 값으로 따라가고 손을 뗄 때 한 번 반영한다. 시스템 터치 취소로 끝난 끌기는
+        //   반영하지 않고 끌기 전 값으로 돌아간다 — Slider 는 취소에서도 onValueChangeFinished 를 부르므로 바깥 래치가
+        //   취소를 먼저 관찰한다. 도구나 저장값이 바뀌면(remember key) 진행 중 로컬 값을 버린다.
+        val isEraser = currentPenConfig.penType == PenType.ERASER
+        var draggingWidth by remember(currentPenConfig.penType, currentPenConfig.baseWidth) {
+            mutableStateOf<Float?>(null)
+        }
+        val displayedWidth = draggingWidth ?: currentPenConfig.baseWidth
+        val widthCancelLatch = rememberSystemPointerCancelLatch()
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = if (isEraser) "크기" else "두께",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                // 지우개는 지우개 원의 지름(크기 값의 4배 — 산식은 EraserSize), 펜은 두께 값 그대로.
+                text = widthLabel(
+                    if (isEraser) EraserSize.diameterPt(snappedWidth(displayedWidth)) else displayedWidth
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        Slider(
+            value = displayedWidth,
+            onValueChange = { newWidth -> draggingWidth = newWidth },  // 로컬만 — 반영 0
+            onValueChangeFinished = {
+                if (!widthCancelLatch.takeCancelled()) {
+                    draggingWidth?.let { width ->
+                        onPenConfigChanged(currentPenConfig.withWidth(snappedWidth(width)))  // 반영 1회
+                    }
+                }
+                draggingWidth = null  // 시스템 취소면 반영 없이 끌기 전 값으로
+            },
+            valueRange = 1f..20f,
+            steps = 18,  // 1, 2, 3, ..., 19, 20 (18개 중간점)
+            modifier = widthCancelLatch.modifier.fillMaxWidth()
+        )
+
+        // 지우개 필압 반영 — 켜면 지우개 반경이 그 순간의 필압으로 정해진다(가볍게 대면 작게).
+        if (isEraser) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .toggleable(
+                        value = currentPenConfig.eraserPressureEnabled,
+                        role = Role.Switch,
+                        onValueChange = { enabled ->
+                            onPenConfigChanged(currentPenConfig.copy(eraserPressureEnabled = enabled))
+                        }
+                    )
+                    .padding(vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "두께",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = "${currentPenConfig.baseWidth.toInt()}pt",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "필압 반영",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text(
+                        text = "누르는 힘에 따라 지우개 크기가 달라짐",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = currentPenConfig.eraserPressureEnabled,
+                    onCheckedChange = null  // Row의 toggleable이 제어
                 )
             }
-
-            Slider(
-                value = currentPenConfig.baseWidth,
-                onValueChange = { newWidth ->
-                    onPenConfigChanged(currentPenConfig.withWidth(newWidth))
-                },
-                valueRange = 1f..20f,
-                steps = 18,  // 1, 2, 3, ..., 19, 20 (19개 중간점)
-                modifier = Modifier.fillMaxWidth()
-            )
         }
 
         // ===== Section 4: Stylus-only 모드 (UI만, 기능 미구현) =====
@@ -318,7 +398,7 @@ fun DrawTab(
  * 이 헬퍼 경유 여부와 무관하다 — [PenTypeSegmentedLabelHeightKeepAlive] 참고).
  *
  * 귀결: 이 탭의 펜 타입 세그먼트는 선택돼도 헬퍼의 기본 활성 콘텐츠(`Icons.Filled.Check`)로
- * 교체되지 않는다 — 선택 상태에서도 도구 정체가 유지된다(D4=A). Check 글리프를 렌더하는
+ * 교체되지 않는다 — 선택 상태에서도 도구 정체가 유지된다. Check 글리프를 렌더하는
  * 지점은 `icon` 인자를 생략해 material3 기본값을 그대로 소비하는 `InsertTab.kt` 의
  * `SegmentedButton` 들이다.
  *
@@ -398,7 +478,7 @@ private fun PenTypeSegmentedLabelHeightKeepAlive() {
 // ===== Previews =====
 
 /**
- * Preview 1: PEN 모드 (검정, 2pt) - HandwritingInput 모드
+ * Preview 1: PEN 모드 (검정, 2pt)
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Preview(showBackground = true, widthDp = 320, heightDp = 640)
@@ -406,12 +486,12 @@ private fun PenTypeSegmentedLabelHeightKeepAlive() {
 fun DrawTabPenPreview() {
     DocunoteTheme {
         DrawTab(
-            currentInputMode = InputMode.HandwritingInput,
+            currentInputMode = InputMode.TextInput,
             currentPenConfig = PenConfig.default(),  // PEN 타입
             fingerAsPenEnabled = true,
-            onInputModeChanged = {},
             onPenConfigChanged = {},
-            onFingerAsPenEnabledChanged = {}
+            onFingerAsPenEnabledChanged = {},
+            onFocusClaimChanged = {}
         )
     }
 }
@@ -428,15 +508,15 @@ fun DrawTabPressurePenPreview() {
             currentInputMode = InputMode.TextInput,
             currentPenConfig = PenConfig.pressurePen(color = PenColors.RED).withWidth(5f),
             fingerAsPenEnabled = false,
-            onInputModeChanged = {},
             onPenConfigChanged = {},
-            onFingerAsPenEnabledChanged = {}
+            onFingerAsPenEnabledChanged = {},
+            onFocusClaimChanged = {}
         )
     }
 }
 
 /**
- * Preview 3: HIGHLIGHTER 모드 (노랑, 10pt) - HandwritingInput 모드
+ * Preview 3: HIGHLIGHTER 모드 (노랑, 10pt)
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Preview(showBackground = true, widthDp = 320, heightDp = 640)
@@ -444,18 +524,18 @@ fun DrawTabPressurePenPreview() {
 fun DrawTabHighlighterPreview() {
     DocunoteTheme {
         DrawTab(
-            currentInputMode = InputMode.HandwritingInput,
+            currentInputMode = InputMode.TextInput,
             currentPenConfig = PenConfig.highlighter(HighlighterColors.YELLOW),
             fingerAsPenEnabled = true,
-            onInputModeChanged = {},
             onPenConfigChanged = {},
-            onFingerAsPenEnabledChanged = {}
+            onFingerAsPenEnabledChanged = {},
+            onFocusClaimChanged = {}
         )
     }
 }
 
 /**
- * Preview 4: HIGHLIGHTER 모드 (초록, 12pt) - Dark Theme - HandwritingInput 모드
+ * Preview 4: HIGHLIGHTER 모드 (초록, 12pt) - Dark Theme
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Preview(showBackground = true, widthDp = 320, heightDp = 640)
@@ -463,18 +543,18 @@ fun DrawTabHighlighterPreview() {
 fun DrawTabDarkPreview() {
     DocunoteTheme(darkTheme = true) {
         DrawTab(
-            currentInputMode = InputMode.HandwritingInput,
+            currentInputMode = InputMode.TextInput,
             currentPenConfig = PenConfig.highlighter(HighlighterColors.GREEN).withWidth(12f),
             fingerAsPenEnabled = true,
-            onInputModeChanged = {},
             onPenConfigChanged = {},
-            onFingerAsPenEnabledChanged = {}
+            onFingerAsPenEnabledChanged = {},
+            onFocusClaimChanged = {}
         )
     }
 }
 
 /**
- * Preview 5: PEN 모드 (파랑, 3pt) - HandwritingInput 모드
+ * Preview 5: PEN 모드 (파랑, 3pt)
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Preview(showBackground = true, widthDp = 320, heightDp = 640)
@@ -482,20 +562,21 @@ fun DrawTabDarkPreview() {
 fun DrawTabBluePreview() {
     DocunoteTheme {
         DrawTab(
-            currentInputMode = InputMode.HandwritingInput,
+            currentInputMode = InputMode.TextInput,
             currentPenConfig = PenConfig.default().withColor(PenColors.BLUE).withWidth(3f),
             fingerAsPenEnabled = true,
-            onInputModeChanged = {},
             onPenConfigChanged = {},
-            onFingerAsPenEnabledChanged = {}
+            onFingerAsPenEnabledChanged = {},
+            onFocusClaimChanged = {}
         )
     }
 }
 
 /**
- * Preview 6: ERASER 모드 - HandwritingInput 모드
+ * Preview 6: ERASER 모드
  *
- * 지우개 선택 시 색상 팔레트와 두께 조절이 숨겨집니다.
+ * 지우개 선택 시 색상 팔레트가 숨겨지고, Section 3 이 크기 슬라이더(라벨 "크기 60pt" — 원의 지름)와 필압 반영
+ * 스위치(꺼짐)를 보입니다.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Preview(showBackground = true, widthDp = 320, heightDp = 640)
@@ -503,12 +584,12 @@ fun DrawTabBluePreview() {
 fun DrawTabEraserPreview() {
     DocunoteTheme {
         DrawTab(
-            currentInputMode = InputMode.HandwritingInput,
+            currentInputMode = InputMode.TextInput,
             currentPenConfig = PenConfig.eraser(),
             fingerAsPenEnabled = true,
-            onInputModeChanged = {},
             onPenConfigChanged = {},
-            onFingerAsPenEnabledChanged = {}
+            onFingerAsPenEnabledChanged = {},
+            onFocusClaimChanged = {}
         )
     }
 }
@@ -522,12 +603,12 @@ fun DrawTabEraserPreview() {
 fun DrawTabEraserDarkPreview() {
     DocunoteTheme(darkTheme = true) {
         DrawTab(
-            currentInputMode = InputMode.HandwritingInput,
+            currentInputMode = InputMode.TextInput,
             currentPenConfig = PenConfig.eraser(),
             fingerAsPenEnabled = true,
-            onInputModeChanged = {},
             onPenConfigChanged = {},
-            onFingerAsPenEnabledChanged = {}
+            onFingerAsPenEnabledChanged = {},
+            onFocusClaimChanged = {}
         )
     }
 }

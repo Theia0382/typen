@@ -45,7 +45,7 @@ import org.robolectric.annotation.Config
  * 3. 토글 이후에도 `waitForIdle()` 은 정상 반환한다(무한 루프가 idle 판정을 영구히 깨지 않음).
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class BlinkIdiomVirtualTimeProbeTest : BaseTest() {
 
     @get:Rule

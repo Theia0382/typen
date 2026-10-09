@@ -20,12 +20,14 @@ import com.starpiece.docunote.domain.document.model.Document
  *
  * @property document snapshot 시점의 [Document].
  * @property cursor snapshot 시점의 [Cursor].
- * @property selection snapshot 시점의 [Selection].
+ * @property selection snapshot 시점의 [Selection]. undo/redo 소비자는 이 필드를 읽지 않는다
+ *   ([EditorCommand.RollbackToSnapshot] 만 읽는다) — undo/redo 는 복원한 cursor 에서 collapsed
+ *   된 selection 을 반환한다.
  *
  * @see EditorCommand.Undo
  * @see EditorCommand.Redo
  * @see EditorCommand.RollbackToSnapshot
- * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor Spec §11</a>
+ * @see <a href="/Specs/editor/docunote-editor-spec">Editor Spec §11</a>
  */
 data class DocumentSnapshot(
     val document: Document,

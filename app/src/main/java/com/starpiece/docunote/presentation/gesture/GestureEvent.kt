@@ -72,7 +72,13 @@ sealed interface GestureEvent {
         val pos: PointPx
     ) : GestureEvent
 
-    /** 시스템 취소(입력 무효화). */
+    /**
+     * 진행 중 제스처를 확정하지 않고 끝내라는 취소 신호 — 어댑터가 만든다.
+     *
+     * 어댑터는 세 경우에 이 이벤트를 만든다: 시스템 터치 취소(모든 포인터가 떨어졌고 그 떨어짐이 이미
+     * 소비된 채 도착한 이벤트 — 펌프 분류가 손 뗌보다 먼저 가른다), 선택 드래그 미성립, 드래그 진행 중 외부
+     * 소거 관측. 엔진은 어느 경우인지 모르고 같은 취소 전이를 낸다(gesture Spec §4.2 · §4.3).
+     */
     data object Cancel : GestureEvent
 }
 

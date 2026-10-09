@@ -12,12 +12,13 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.starpiece.docunote.testImageMedia
 
 /**
  * [EditorCommand] sealed interface 의 자식 구성 / data class equality / exhaustive when
  * 구조 검증 단위 테스트.
  *
- * Editor v0.4 spec §11.1 / §13.1 의 정책을 검증합니다 (Split / Merge
+ * Editor spec §11.1 / §13.1 의 정책을 검증합니다 (Split / Merge
  * command 자식 + outcome 변형 추가).
  */
 class EditorCommandTest {
@@ -101,22 +102,31 @@ class EditorCommandTest {
     }
 
     @Test
-    fun `sealed interface exhaustive when covers all 20 commands`() {
+    fun `sealed interface exhaustive when covers all 29 commands`() {
         // Compile-time exhaustive when 검증 — 누락된 분기가 있으면 컴파일 실패.
         val sampleCommand: EditorCommand = EditorCommand.SplitPageAtCursor
         val branchName: String = when (sampleCommand) {
             is EditorCommand.InsertText -> "InsertText"
+            is EditorCommand.ReplaceTextBeforeCursor -> "ReplaceTextBeforeCursor"
             is EditorCommand.DeleteBackward -> "DeleteBackward"
             is EditorCommand.DeleteForward -> "DeleteForward"
             is EditorCommand.InsertParagraphBreak -> "InsertParagraphBreak"
             is EditorCommand.ApplyTextFormat -> "ApplyTextFormat"
+            is EditorCommand.ApplyTextFormatToPrecedingText -> "ApplyTextFormatToPrecedingText"
             is EditorCommand.ApplyParagraphFormat -> "ApplyParagraphFormat"
             is EditorCommand.MoveCursor -> "MoveCursor"
             is EditorCommand.ExtendSelection -> "ExtendSelection"
+            is EditorCommand.SelectWordAt -> "SelectWordAt"
+            is EditorCommand.SelectTextUnitAt -> "SelectTextUnitAt"
+            is EditorCommand.AlignSelectionFocus -> "AlignSelectionFocus"
+            is EditorCommand.CollapseSelection -> "CollapseSelection"
+            is EditorCommand.DeleteSelection -> "DeleteSelection"
+            is EditorCommand.SelectPageText -> "SelectPageText"
             is EditorCommand.AddOverlay -> "AddOverlay"
             is EditorCommand.RemoveOverlay -> "RemoveOverlay"
             is EditorCommand.ReplaceOverlay -> "ReplaceOverlay"
             is EditorCommand.RelocateOverlay -> "RelocateOverlay"
+            is EditorCommand.ReorderOverlay -> "ReorderOverlay"
             is EditorCommand.InsertNewPageAfter -> "InsertNewPageAfter"
             is EditorCommand.SplitPageAtCursor -> "SplitPageAtCursor"
             is EditorCommand.MergeAdjacentPages -> "MergeAdjacentPages"
@@ -127,6 +137,20 @@ class EditorCommandTest {
             is EditorCommand.RollbackToSnapshot -> "RollbackToSnapshot"
         }
         assertEquals("SplitPageAtCursor", branchName)
+    }
+
+    @Test
+    fun `DeleteSelection is a data object singleton`() {
+        val a = EditorCommand.DeleteSelection
+        val b = EditorCommand.DeleteSelection
+        assertTrue(a === b)
+    }
+
+    @Test
+    fun `SelectPageText is a data object singleton`() {
+        val a = EditorCommand.SelectPageText
+        val b = EditorCommand.SelectPageText
+        assertTrue(a === b)
     }
 
     // ---------------------------------------------------------------------------------
@@ -160,7 +184,7 @@ class EditorCommandTest {
         id = elementId,
         bounds = RectEMU(left = 0, top = 0, right = 100, bottom = 100),
         zOrder = 0,
-        referenceKey = "media/test.png",
+        media = testImageMedia("media/test.png"),
         mimeType = "image/png"
     )
 
@@ -187,7 +211,7 @@ class EditorCommandTest {
     }
 
     @Test
-    fun `ExecutionOutcome sealed interface exhaustive when covers all 9 variants`() {
+    fun `ExecutionOutcome sealed interface exhaustive when covers all 12 variants`() {
         // Compile-time exhaustive when 검증 — 누락된 분기가 있으면 컴파일 실패.
         val sampleOutcome: ExecutionOutcome = ExecutionOutcome.SplitFailed(
             SplitFailureException("sample")
@@ -197,11 +221,14 @@ class EditorCommandTest {
             is ExecutionOutcome.OverlayAdded -> "OverlayAdded"
             is ExecutionOutcome.PromotionFailed -> "PromotionFailed"
             is ExecutionOutcome.BackspaceNoOp -> "BackspaceNoOp"
-            is ExecutionOutcome.SelectionClamped -> "SelectionClamped"
             is ExecutionOutcome.NoOp -> "NoOp"
             is ExecutionOutcome.SplitFailed -> "SplitFailed"
             is ExecutionOutcome.MergeFailed -> "MergeFailed"
             is ExecutionOutcome.DeletePageFailed -> "DeletePageFailed"
+            is ExecutionOutcome.WordSelected -> "WordSelected"
+            is ExecutionOutcome.WordAbsentCaretPlaced -> "WordAbsentCaretPlaced"
+            is ExecutionOutcome.TextUnitSelected -> "TextUnitSelected"
+            is ExecutionOutcome.TextUnitAbsentCaretPlaced -> "TextUnitAbsentCaretPlaced"
         }
         assertEquals("SplitFailed", branchName)
     }

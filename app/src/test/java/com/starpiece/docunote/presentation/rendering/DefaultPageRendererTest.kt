@@ -6,6 +6,7 @@ import android.graphics.Rect
 import android.graphics.RectF
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.document.inCompositionOrder
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.ElementId
@@ -15,7 +16,9 @@ import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageMargins
 import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.PageSize
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.ParagraphFormat
 import com.starpiece.docunote.domain.document.model.ParagraphId
@@ -49,11 +52,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.docunote.testImageMedia
 
 /**
  * [DefaultPageRenderer] 단위 테스트.
  *
- * # 검증 매트릭스 (DPR-1 ~ DPR-12)
+ * # 검증 매트릭스 (DPR-1 ~ DPR-13)
  *
  * | ID | 시나리오 | 검증 |
  * |:-:|---|---|
@@ -71,6 +75,7 @@ import org.robolectric.annotation.Config
  * | **DPR-10** | dirtyRect culling — overlay 미교차 skip | StrokeRenderer 호출 수 |
  * | **DPR-11** | Background fallback 호출 (Plain — UDQ-2) | BackgroundRenderer.render 호출 |
  * | **DPR-12** | LineLayout cache miss → entry skip (호출자 책임 정책) | TextRenderer 호출 0 |
+ * | **DPR-13** | 합성 순서(`inCompositionOrder`) 가 겹침 층 교차(도형·이미지 층 < 손글씨 층)로 그려진다 | 3 sub-renderer 교차 verifyOrder |
  *
  * # 격리 / 검증 전략
  *
@@ -84,7 +89,7 @@ import org.robolectric.annotation.Config
  * @see PageRenderer
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class DefaultPageRendererTest : BaseTest() {
 
     private lateinit var layoutEngine: LayoutEngine
@@ -593,13 +598,20 @@ class DefaultPageRendererTest : BaseTest() {
     }
 
     /**
-     * DPR-CLIP-1: PermanentPage 의 clip 은 텍스트(contentArea) → element(page bounds) 순
-     * 정확히 2블록이다 — extent 리터럴 + 순서 4성질(P13) 을 모두 단언한다.
+     * DPR-CLIP-1: PermanentPage 의 clip 은 텍스트 → element 순 정확히 2블록이며, 두 블록 모두
+     * page bounds 로 clip 한다(D17=A) — extent 리터럴 + 순서 4성질(P13) 을 모두 단언한다.
+     *
+     * # extent 로는 2블록을 판별할 수 없다
+     *
+     * 텍스트 clip 이 page bounds 로 넓어진 뒤로는 `clipRects[0] == clipRects[1]` 이다 — 두
+     * 블록을 한 블록으로 접는 회귀도 이 extent 단언만으로는 잡히지 않는다. `hasSize(2)` +
+     * 순서 4성질(비중첩 / 배경이 첫 clip 보다 앞 / 텍스트가 첫 블록 안 / overlay 가 둘째
+     * 블록 안)이 2블록 구조의 유일한 판별자다.
      *
      * # pre-fix RED
      *
-     * 216 이전 코드는 clipRect 를 contentArea 1 회만 호출한다 — `hasSize(2)` 가 실패하고
-     * 순서 성질 ①③ 도 둘째 clip 부재로 성립하지 않는다.
+     * Stage 35 이전에는 텍스트 clip 이 contentArea(113.3858,113.3858,481.8898,728.5039)
+     * 였고, 그 상태에서 이 단언(page bounds 리터럴)은 RED 였다.
      */
     @Test
     fun dprClip1_permanentPage_twoBlockClipSequence_matchesLiteralsAndOrder() {
@@ -621,13 +633,13 @@ class DefaultPageRendererTest : BaseTest() {
 
         pageRenderer.render(canvas, document, page, mediaContext)
 
-        // (a) extent — [0] 텍스트(contentArea) / [1] element(page bounds, A4 non-swap).
+        // (a) extent — [0] 텍스트 / [1] element, 둘 다 page bounds(A4 실효 치수 원값, D17=A).
         assertThat(log.clipRects).hasSize(2)
         val textClip = log.clipRects[0]
-        assertThat(textClip.left).isWithin(0.01f).of(113.3858f)
-        assertThat(textClip.top).isWithin(0.01f).of(113.3858f)
-        assertThat(textClip.right).isWithin(0.01f).of(481.8898f)
-        assertThat(textClip.bottom).isWithin(0.01f).of(728.5039f)
+        assertThat(textClip.left).isWithin(0.01f).of(0f)
+        assertThat(textClip.top).isWithin(0.01f).of(0f)
+        assertThat(textClip.right).isWithin(0.01f).of(595.2756f)
+        assertThat(textClip.bottom).isWithin(0.01f).of(841.8898f)
         val elementClip = log.clipRects[1]
         assertThat(elementClip.left).isWithin(0.01f).of(0f)
         assertThat(elementClip.top).isWithin(0.01f).of(0f)
@@ -642,13 +654,116 @@ class DefaultPageRendererTest : BaseTest() {
     }
 
     /**
+     * T26 — wide A4 페이지에서도 DPR-CLIP-1 과 동일한 2블록 clip 순서·extent 가 유지됨을
+     * 이종 폭 리터럴로 봉인한다(회귀 가드). element clip(page bounds) 은
+     * [DefaultPageRenderer] 가 `page.pageSettings.pageSize.toRectEMU()` 를 직접 읽으므로
+     * (`:147` — layoutEngine 비경유) wide 치수가 별도 stub 없이 그대로 반영된다. 텍스트
+     * clip 도 page bounds(`:147` 값 재소비)이며, contentArea stub 은
+     * [LayoutEngine.computeContentArea] 위임이고 `renderTextFlow` 의 배치 입력용으로만 이
+     * 페이지 인스턴스에 등록한다(`setUp` 의 `any()` 기본 stub 은 다른 케이스에 그대로
+     * 유지 — 공유 필드 오염 금지, T13 규율과 동형).
+     *
+     * 리터럴(손 산출, 72dpi ÷12,700): pageBounds = (0,0,10,692,000,7,560,000) → clip
+     * (0, 0, 841.8898, 595.2756) — 텍스트·element 두 블록 모두 이 값(D17=A, contentArea 는
+     * 더 이상 clip extent 가 아니다).
+     */
+    @Test
+    fun dprClip1_wideA4PermanentPage_twoBlockClipSequence_matchesWideLiterals() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val paragraphId = ParagraphId.generate()
+        val strokeElement = makeStrokeElement(id = "stroke-clip-wide", zOrder = 0)
+        val widePageSettings = PageSettings(pageSize = PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L))
+        val wideContentArea = RectEMU(left = 1_440_000L, top = 1_440_000L, right = 9_252_000L, bottom = 6_120_000L)
+        every { layoutEngine.computeContentArea(widePageSettings) } returns wideContentArea
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = widePageSettings,
+            overlays = listOf(strokeElement),
+            flow = TextFlow(paragraphs = listOf(makeParagraph(paragraphId, "hello")))
+        )
+        val document = Document(DocumentId.generate(), listOf(page), null)
+        stubLineLayout(paragraphId, totalHeight = 360_000)
+        stubSlice(page, page, listOf(entry(0, paragraphId, 0..0, topYInContent = 0L, partialHeight = 360_000L)))
+        val mediaContext = makeMediaContext(dpi = 72f)
+        val log = attachClipEventLog(canvas)
+
+        pageRenderer.render(canvas, document, page, mediaContext)
+
+        assertThat(log.clipRects).hasSize(2)
+        val textClip = log.clipRects[0]
+        assertThat(textClip.left).isWithin(0.01f).of(0f)
+        assertThat(textClip.top).isWithin(0.01f).of(0f)
+        assertThat(textClip.right).isWithin(0.01f).of(841.8898f)
+        assertThat(textClip.bottom).isWithin(0.01f).of(595.2756f)
+        val elementClip = log.clipRects[1]
+        assertThat(elementClip.left).isWithin(0.01f).of(0f)
+        assertThat(elementClip.top).isWithin(0.01f).of(0f)
+        assertThat(elementClip.right).isWithin(0.01f).of(841.8898f)
+        assertThat(elementClip.bottom).isWithin(0.01f).of(595.2756f)
+
+        assertNonNestedClipBlocks(log.events)
+        assertBackgroundBeforeFirstClip(log.events)
+        assertTextWithinFirstBlock(log.events)
+        assertOverlayWithinSecondBlock(log.events, "stroke")
+    }
+
+    /**
+     * T39 ⓑ — 정사각(7,200,000×7,200,000) 페이지에서도 2블록 clip 순서·extent 가 유지된다.
+     * `isWide == false`(w == h 는 wide 아님, P14) 이지만 clip 산식은 방향 파생과 무관하게
+     * `pageSize` 원값만 본다 — 양축 동일 리터럴이 그 증거다.
+     *
+     * 리터럴(손 산출, 72dpi ÷12,700): pageBounds = (0,0,7,200,000,7,200,000) → clip
+     * (0, 0, 566.9291, 566.9291) — 텍스트·element 두 블록 모두 이 값(D17=A).
+     */
+    @Test
+    fun dprClip1_squarePermanentPage_twoBlockClipSequence_matchesSquareLiterals() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val paragraphId = ParagraphId.generate()
+        val strokeElement = makeStrokeElement(id = "stroke-clip-square", zOrder = 0)
+        val squarePageSettings = PageSettings(pageSize = PageSize(widthEmu = 7_200_000L, heightEmu = 7_200_000L))
+        val squareContentArea = RectEMU(left = 1_440_000L, top = 1_440_000L, right = 5_760_000L, bottom = 5_760_000L)
+        every { layoutEngine.computeContentArea(squarePageSettings) } returns squareContentArea
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = squarePageSettings,
+            overlays = listOf(strokeElement),
+            flow = TextFlow(paragraphs = listOf(makeParagraph(paragraphId, "hello")))
+        )
+        val document = Document(DocumentId.generate(), listOf(page), null)
+        stubLineLayout(paragraphId, totalHeight = 360_000)
+        stubSlice(page, page, listOf(entry(0, paragraphId, 0..0, topYInContent = 0L, partialHeight = 360_000L)))
+        val mediaContext = makeMediaContext(dpi = 72f)
+        val log = attachClipEventLog(canvas)
+
+        pageRenderer.render(canvas, document, page, mediaContext)
+
+        assertThat(log.clipRects).hasSize(2)
+        val textClip = log.clipRects[0]
+        assertThat(textClip.left).isWithin(0.01f).of(0f)
+        assertThat(textClip.top).isWithin(0.01f).of(0f)
+        assertThat(textClip.right).isWithin(0.01f).of(566.9291f)
+        assertThat(textClip.bottom).isWithin(0.01f).of(566.9291f)
+        val elementClip = log.clipRects[1]
+        assertThat(elementClip.left).isWithin(0.01f).of(0f)
+        assertThat(elementClip.top).isWithin(0.01f).of(0f)
+        assertThat(elementClip.right).isWithin(0.01f).of(566.9291f)
+        assertThat(elementClip.bottom).isWithin(0.01f).of(566.9291f)
+
+        assertNonNestedClipBlocks(log.events)
+        assertBackgroundBeforeFirstClip(log.events)
+        assertTextWithinFirstBlock(log.events)
+        assertOverlayWithinSecondBlock(log.events, "stroke")
+    }
+
+    /**
      * DPR-CLIP-2: 경계를 가로지르는 paragraph (`endCharInPara > 0` EphemeralPage 슬라이스,
-     * dpr4b 와 동일 fixture) 에서도 텍스트는 여전히 블록 1(contentArea) 안에서 그려진다
-     * (AC2 — 텍스트 비회귀).
+     * dpr4b 와 동일 fixture) 에서도 텍스트는 여전히 블록 1(첫 clip) 안에서 그려진다
+     * (AC2 — 텍스트 비회귀) — 첫 clip 자체는 page bounds 로 넓어졌다(D17=A).
      *
      * # pre-fix RED
      *
-     * `hasSize(2)` 가 216 이전 1 회로 실패한다.
+     * Stage 35 이전에는 첫 clip 이 contentArea(113.3858,113.3858,481.8898,728.5039) 였고,
+     * 그 상태에서 이 단언(page bounds 리터럴)은 RED 였다.
      */
     @Test
     fun dprClip2_boundaryCrossingParagraph_textStaysWithinBlockOne() {
@@ -692,10 +807,10 @@ class DefaultPageRendererTest : BaseTest() {
 
         assertThat(log.clipRects).hasSize(2)
         val textClip = log.clipRects[0]
-        assertThat(textClip.left).isWithin(0.01f).of(113.3858f)
-        assertThat(textClip.top).isWithin(0.01f).of(113.3858f)
-        assertThat(textClip.right).isWithin(0.01f).of(481.8898f)
-        assertThat(textClip.bottom).isWithin(0.01f).of(728.5039f)
+        assertThat(textClip.left).isWithin(0.01f).of(0f)
+        assertThat(textClip.top).isWithin(0.01f).of(0f)
+        assertThat(textClip.right).isWithin(0.01f).of(595.2756f)
+        assertThat(textClip.bottom).isWithin(0.01f).of(841.8898f)
 
         assertTextWithinFirstBlock(log.events)
     }
@@ -750,6 +865,151 @@ class DefaultPageRendererTest : BaseTest() {
         assertThat(elementClip.bottom).isWithin(0.01f).of(841.8898f)
         assertNonNestedClipBlocks(log.events)
         assertBackgroundBeforeFirstClip(log.events)
+    }
+
+    // ==================== T50/T51 — 강제 1줄·1문자 가시성 (D17=A) ====================
+
+    /**
+     * T50 — X-4′ 세로 가시성: contentArea 높이(720,000 EMU)가 강제 1줄의 총높이
+     * (1,324,051 EMU ≈ 1.448em)조차 담지 못하는 A5 가로 페이지에서, 강제 배치된 그 줄이
+     * clip 밖(margin 안)으로 잘리지 않고 page bounds 까지 보인다(D17=A). 1,324,051 은
+     * stub 주입 리터럴 — 실 metric(1.448em) 확정은 실기기 R-1 (F).
+     *
+     * 관계 단언의 한 변은 리터럴이 아니라 [textRenderer.renderParagraph] 가 실제로 받는
+     * `paragraphTopPageLocal`(프로덕션 산출)을 capture 해 잡는다 — clip.bottom 리터럴과
+     * 배치 리터럴을 각각 손 산출해 우연히 맞아떨어지는 false-green 을 막는다. `captured.y`
+     * 자체도 함께 pin 해, 배치 산식(`contentArea.top + entry.topYInContent`)이 회귀해도
+     * RED 가 되게 한다.
+     *
+     * # 이 가드가 잡는 결함 양식
+     *
+     * 텍스트 clip 이 contentArea 기준이면 clip.bottom = 306.1417px < 353.7048px(강제 줄의
+     * 실제 하단, `(3,168,000+1,324,051)/12,700`)이 되어 줄이 clip 밖으로 잘린다.
+     */
+    @Test
+    fun dpr50_forcedSingleLine_verticalOverflow_visibleWithinPageBoundsClip() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val paragraphId = ParagraphId.generate()
+        val pageSettings = PageSettings(
+            pageSize = PageSize(widthEmu = 7_560_000L, heightEmu = 5_328_000L),
+            margins = PageMargins(left = 1_440_000L, top = 3_168_000L, right = 1_440_000L, bottom = 1_440_000L)
+        )
+        // setUp() 의 기본 stub 은 pageSettings 무관 A4 contentArea 를 반환한다 — 이 페이지
+        // 전용 contentArea 로 override 한다(선례: dprClip1_wideA4/square 테스트).
+        val contentArea = RectEMU(left = 1_440_000L, top = 3_168_000L, right = 6_120_000L, bottom = 3_888_000L)
+        every { layoutEngine.computeContentArea(pageSettings) } returns contentArea
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = pageSettings,
+            overlays = emptyList(),
+            flow = TextFlow(paragraphs = listOf(makeParagraph(paragraphId, "Hello")))
+        )
+        val document = Document(DocumentId.generate(), listOf(page), null)
+        stubLineLayout(paragraphId, totalHeight = 1_324_051L)
+        stubSlice(page, page, listOf(entry(0, paragraphId, 0..0, topYInContent = 0L, partialHeight = 1_324_051L)))
+        val mediaContext = makeMediaContext(dpi = 72f)
+        val log = attachClipEventLog(canvas)
+
+        pageRenderer.render(canvas, document, page, mediaContext)
+
+        // (a) clip extent — 텍스트 블록도 page bounds (D17=A).
+        assertThat(log.clipRects).hasSize(2)
+        val textClip = log.clipRects[0]
+
+        // (b) 관계 — 강제 줄의 실제 배치(프로덕션 캡처) 하단이 clip 안에 든다. 리터럴
+        // 단언보다 먼저 확인해 Truth fail-fast 로 가려지지 않게 한다.
+        val topSlots = mutableListOf<PointEMU>()
+        verify(exactly = 1) {
+            textRenderer.renderParagraph(
+                canvas = canvas,
+                paragraph = any(),
+                lineLayout = any(),
+                visibleLines = any(),
+                paragraphTopPageLocal = capture(topSlots),
+                mediaContext = mediaContext
+            )
+        }
+        assertThat(topSlots).hasSize(1)
+        assertThat(topSlots[0].y).isEqualTo(3_168_000L)
+        val forcedLineBottomPx = (topSlots[0].y + 1_324_051L) / 12_700f
+        assertThat(forcedLineBottomPx).isAtMost(textClip.bottom)
+
+        // (a 계속) clip 리터럴.
+        assertThat(textClip.left).isWithin(0.01f).of(0f)
+        assertThat(textClip.top).isWithin(0.01f).of(0f)
+        assertThat(textClip.right).isWithin(0.01f).of(595.2756f)
+        assertThat(textClip.bottom).isWithin(0.01f).of(419.5276f)
+    }
+
+    /**
+     * T51 — 가로 가시성: `contentWidthEmu`(720,000 EMU)보다 넓은 강제 1문자 line(width
+     * 841,248 EMU — 72pt 한글 1자 폭 리터럴)이 clip 밖(margin 안)으로 잘리지 않고 page
+     * bounds 까지 보인다(D17=A). 841,248 은 stub 주입 리터럴 — 실 metric 확정은 실기기
+     * R-1 (F).
+     *
+     * [stubLineLayoutWithWidth] 로 줄의 `width` 를 직접 지정한다 — [stubLineLayout] 은
+     * `width = 0L` 로 고정되어 가로 가시성을 표현할 수 없다(R64). 관계 단언은 T50 과
+     * 동형으로 `paragraphTopPageLocal.x`(프로덕션 캡처) + line width 를 clip.right 와
+     * 비교한다.
+     *
+     * # 이 가드가 잡는 결함 양식
+     *
+     * 텍스트 clip 이 contentArea 기준이면 clip.right = 214.1732px < 223.7203px(강제 줄의
+     * 실제 우단, `(2,000,000+841,248)/12,700`)이 되어 줄이 clip 밖으로 잘린다.
+     */
+    @Test
+    fun dpr51_forcedSingleCharacter_horizontalOverflow_visibleWithinPageBoundsClip() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val paragraphId = ParagraphId.generate()
+        val pageSettings = PageSettings(
+            pageSize = PageSize(widthEmu = 3_600_000L, heightEmu = 3_600_000L),
+            margins = PageMargins(left = 2_000_000L, top = 1_440_000L, right = 880_000L, bottom = 1_440_000L)
+        )
+        // setUp() 의 기본 stub 은 pageSettings 무관 A4 contentArea 를 반환한다 — 이 페이지
+        // 전용 contentArea 로 override 한다(선례: dprClip1_wideA4/square 테스트).
+        val contentArea = RectEMU(left = 2_000_000L, top = 1_440_000L, right = 2_720_000L, bottom = 2_160_000L)
+        every { layoutEngine.computeContentArea(pageSettings) } returns contentArea
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = pageSettings,
+            overlays = emptyList(),
+            flow = TextFlow(paragraphs = listOf(makeParagraph(paragraphId, "A")))
+        )
+        val document = Document(DocumentId.generate(), listOf(page), null)
+        stubLineLayoutWithWidth(paragraphId, totalHeight = 360_000L, width = 841_248L)
+        stubSlice(page, page, listOf(entry(0, paragraphId, 0..0, topYInContent = 0L, partialHeight = 360_000L)))
+        val mediaContext = makeMediaContext(dpi = 72f)
+        val log = attachClipEventLog(canvas)
+
+        pageRenderer.render(canvas, document, page, mediaContext)
+
+        // (a) clip extent — 텍스트 블록도 page bounds (D17=A).
+        assertThat(log.clipRects).hasSize(2)
+        val textClip = log.clipRects[0]
+
+        // (b) 관계 — 강제 1문자 line 의 실제 배치(프로덕션 캡처) 우단이 clip 안에 든다.
+        // 리터럴 단언보다 먼저 확인해 Truth fail-fast 로 가려지지 않게 한다.
+        val topSlots = mutableListOf<PointEMU>()
+        verify(exactly = 1) {
+            textRenderer.renderParagraph(
+                canvas = canvas,
+                paragraph = any(),
+                lineLayout = any(),
+                visibleLines = any(),
+                paragraphTopPageLocal = capture(topSlots),
+                mediaContext = mediaContext
+            )
+        }
+        assertThat(topSlots).hasSize(1)
+        assertThat(topSlots[0].x).isEqualTo(2_000_000L)
+        val forcedLineRightPx = (topSlots[0].x + 841_248L) / 12_700f
+        assertThat(forcedLineRightPx).isAtMost(textClip.right)
+
+        // (a 계속) clip 리터럴.
+        assertThat(textClip.left).isWithin(0.01f).of(0f)
+        assertThat(textClip.top).isWithin(0.01f).of(0f)
+        assertThat(textClip.right).isWithin(0.01f).of(283.4646f)
+        assertThat(textClip.bottom).isWithin(0.01f).of(283.4646f)
     }
 
     /**
@@ -1079,6 +1339,38 @@ class DefaultPageRendererTest : BaseTest() {
     }
 
     /**
+     * DPR-13: `renderOverlays` 가 [inCompositionOrder] 를 소비해 겹침 층 교차(도형·이미지 층
+     * zOrder=0 < 손글씨 층 zOrder=1) 순으로 sub-renderer 를 호출한다. 입력 list [S, K, I, K2]
+     * (같은 층 안 순서는 list 순서 보존) → 합성 순서 [S, I, K, K2].
+     */
+    @Test
+    fun dpr13_overlays_renderedInCompositionOrder_acrossStackingTiers() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val s = makeShapeElement(id = "s", zOrder = 0)
+        val k = makeStrokeElement(id = "k", zOrder = 1)
+        val i = makeImageElement(id = "i", zOrder = 0)
+        val k2 = makeStrokeElement(id = "k2", zOrder = 1)
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = listOf(s, k, i, k2),
+            flow = TextFlow(paragraphs = emptyList())
+        )
+        val document = Document(DocumentId.generate(), listOf(page), null)
+        stubSlice(page, page, emptyList())
+        val mediaContext = makeMediaContext()
+
+        pageRenderer.render(canvas, document, page, mediaContext)
+
+        verifyOrder {
+            shapeRenderer.render(canvas, s, mediaContext)
+            imageRenderer.render(canvas, i, mediaContext)
+            strokeRenderer.render(canvas, k, mediaContext)
+            strokeRenderer.render(canvas, k2, mediaContext)
+        }
+    }
+
+    /**
      * DPR-추가: [EphemeralPage] 는 [Page.overlays] 가 항상 빈 리스트 (I-EP1) 이므로
      * overlays 단계는 자연 skip (StrokeRenderer / ShapeRenderer / ImageRenderer 호출 0).
      */
@@ -1159,6 +1451,28 @@ class DefaultPageRendererTest : BaseTest() {
         lineLayoutRegistry[paragraphId.raw] = lineLayout
     }
 
+    /**
+     * [stubLineLayout] 과 동형이나 line 의 `width`(가로 폭)를 임의 리터럴로 지정한다 —
+     * [stubLineLayout] 은 `width = 0L` 로 고정되어 있어 가로 가시성 가드(clip.right 대비
+     * 줄 우단)를 표현할 수 없다.
+     */
+    private fun stubLineLayoutWithWidth(paragraphId: ParagraphId, totalHeight: Long, width: Long) {
+        val singleLine = LineInfo(
+            lineIndex = 0,
+            segments = emptyList(),
+            lineHeight = totalHeight,
+            baselineOffset = (totalHeight * 0.8).toLong(),
+            width = width,
+            endCharOffset = 0
+        )
+        val lineLayout = ParagraphLineLayout(
+            paragraphId = paragraphId.raw,
+            lines = listOf(singleLine),
+            totalHeight = totalHeight
+        )
+        lineLayoutRegistry[paragraphId.raw] = lineLayout
+    }
+
     private fun makeStrokeElement(
         id: String,
         zOrder: Int,
@@ -1202,7 +1516,7 @@ class DefaultPageRendererTest : BaseTest() {
         id = ElementId(id),
         bounds = bounds,
         zOrder = zOrder,
-        referenceKey = "media/$id.png",
+        media = testImageMedia("media/$id.png"),
         mimeType = "image/png"
     )
 }

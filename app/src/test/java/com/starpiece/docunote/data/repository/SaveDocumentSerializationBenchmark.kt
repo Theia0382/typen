@@ -1,6 +1,7 @@
 package com.starpiece.docunote.data.repository
 
 import androidx.test.core.app.ApplicationProvider
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.data.file.LocalFileManager
 import com.starpiece.docunote.data.library.LocalLibraryRepository
 import com.starpiece.docunote.data.library.index.LibraryIndexStore
@@ -19,8 +20,12 @@ import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.export.PdfExporter
+import com.starpiece.docunote.domain.library.fixtures.InMemoryPageFlowAxisStore
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGeneratorImpl
+import com.starpiece.docunote.domain.library.repository.NoOpRecoverySnapshotStore
+import com.starpiece.docunote.domain.library.fixtures.InMemoryViewportAnchorStore
+import com.starpiece.docunote.domain.library.repository.NoOpSaveFailureStore
 import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -57,18 +62,29 @@ import java.io.File
  * 두 Step 모두 tail(max) 기준 어서션으로 회귀를 가드한다 — median 기준은 tail spike(예산 위반)를
  * 통과시킬 수 있으므로 budget/ANR 가드는 max 기준이 타당하다. JUnit `assertTrue` 는 `-ea` 플래그와
  * 무관하게 무조건 평가되므로, 예산 위반 시 fail-loud 가 실제로 동작한다.
+ *
+ * # 한계 — fsync(D7=B) 비용은 이 벤치가 재지 못한다
+ *
+ * `LocalFileManager.writeAtomic` 이 rename 전 `os.fd.sync()` 로 tmp 파일 내용을 디스크에
+ * 내구성 확정하는데(D7=B), 여기서 사용하는 Robolectric 환경의 `filesDir`/`cacheDir` 는
+ * (에뮬레이터·실기기와 달리) 임시 파일시스템 위에 있어 물리 디스크로의 flush 비용을 재현하지
+ * 않는다 — 즉 이 벤치의 GREEN 은 fsync 를 포함한 저장 예산(<1.5초 / ANR 5초) 충족의 근거가
+ * **아니다**(false-green — Planning §3 R1/R9). 회귀 감지 하한(직렬화 로직 자체의 성능 퇴화)으로는
+ * 계속 유효하므로 존치하며, fsync 를 포함한 실측 예산 판정은 실기기 검증(Planning §4.2 M7)이
+ * 1차 근거다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
-class SaveDocumentSerializationBenchmark {
+@Config(manifest = Config.NONE)
+class SaveDocumentSerializationBenchmark : BaseTest() {
 
     private val serializationBudgetMs = 1_500L
     private val flushBudgetMs = 5_000L
 
     @Before
     fun setUp() {
-        // 실 Application onCreate 가 startKoin 을 호출하므로, 동일 JVM fork 안
-        // 선행 테스트가 남긴 Koin 상태와 충돌(KoinAppAlreadyStarted)을 방어한다.
+        // 실 Application(DocunoteApplication) 의 onCreate 가 이 메서드보다 먼저 startKoin 을
+        // 호출한다. 이 벤치는 Koin 없이 저장소를 직접 조립하므로 그 Koin 을 여기서 닫고 측정한다
+        // (테스트 뒤 Koin 정지는 BaseTest teardown 이 맡는다).
         stopKoin()
     }
 
@@ -136,7 +152,6 @@ class SaveDocumentSerializationBenchmark {
         val baseDir = File(fileManager.getDefaultDirectory()).also { it.mkdirs() }
         val json = Json { prettyPrint = true; ignoreUnknownKeys = true; encodeDefaults = true }
         val indexStore = LibraryIndexStore(
-            context = context,
             fileManager = fileManager,
             json = json,
             manifestJson = Json { ignoreUnknownKeys = true; encodeDefaults = true },
@@ -169,7 +184,6 @@ class SaveDocumentSerializationBenchmark {
         val repo = LocalLibraryRepository(
             fileManager = fileManager,
             documentRepository = documentRepository,
-            dnoteSerializer = DnoteDocumentSerializer(),
             indexStore = indexStore,
             applicationScope = scope,
             thumbnailGenerator = thumbnailGenerator,
@@ -177,6 +191,10 @@ class SaveDocumentSerializationBenchmark {
             cacheDir = context.cacheDir,
             defaultFileNameGenerator = DefaultFileNameGeneratorImpl(),
             pdfExporter = mock<PdfExporter>(),
+            saveFailureStore = NoOpSaveFailureStore,
+            recoverySnapshotStore = NoOpRecoverySnapshotStore,
+            viewportAnchorStore = InMemoryViewportAnchorStore(),
+            pageFlowAxisStore = InMemoryPageFlowAxisStore(),
         )
         return Triple(repo, itemId, scope)
     }

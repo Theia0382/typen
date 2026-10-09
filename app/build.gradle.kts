@@ -47,25 +47,58 @@ android {
             isIncludeAndroidResources = true
             isReturnDefaultValues = true  // Mock android.util.Log for unit tests
             all {
-                // ===== P0 조치: Best Practice 적용 =====
-                it.maxHeapSize = "2048m"  // 1GB → 2GB (OOM 방지)
+                it.maxHeapSize = "2048m"  // OOM 방지
                 it.jvmArgs("-XX:MaxMetaspaceSize=512m")
-                // it.forkEvery = 100  // 제거됨: BaseTest + P2/P3 최적화로 불필요
 
-                // ===== P1 조치: 진단 설정 =====
+                // 클래스마다 새 테스트 JVM — Robolectric 샌드박스·androidx 정적 상태가 클래스
+                // 경계를 넘지 않게 한다. 오염 진단 전용 단일 JVM 은 forkEvery=0 과
+                // maxParallelForks=1 을 함께 준다(forkEvery=0 만 주면 병렬 수만큼의 JVM 이 클래스를
+                // 나눠 돈다). 병렬 수는 병렬 세션 시 property 로 낮춘다. 기본값의 정본은 이 두 줄이다.
+                it.forkEvery = project.providers.gradleProperty("docunote.unitTest.forkEvery")
+                    .map(String::toLong).getOrElse(1L)
+                it.maxParallelForks = project.providers.gradleProperty("docunote.unitTest.maxParallelForks")
+                    .map(String::toInt).getOrElse(4)
+
+                // 테스트 JVM 의 JDK — Robolectric 은 테스트 JVM 의 JDK 클래스를 바이트코드로 읽고
+                // 계측하므로, 어느 JDK 로 도느냐에 따라 하네스 호환이 갈린다. 그래서 daemon 이나 셸의
+                // JDK 를 따르지 않고 여기서 고정한다. 기본값의 정본은 이 줄이고, property 로 그 실행
+                // 하나만 다른 JDK 로 돌릴 수 있다(교차 확인 · 다음 JDK 전환 전 점검). 설치된 JDK 만
+                // 탐지하고 자동 내려받기는 두지 않는다 — 맞는 JDK 가 없으면 테스트 전에 빌드가 멈춘다.
+                val unitTestJdk = project.providers.gradleProperty("docunote.unitTest.jdk")
+                    .map(String::toInt).getOrElse(25)
+                it.javaLauncher.set(javaToolchains.launcherFor {
+                    languageVersion.set(JavaLanguageVersion.of(unitTestJdk))
+                })
+                // 그 실행의 테스트 JVM 을 로그에 남긴다 — 결과가 어느 JDK 로 돈 것인지의 증거다.
+                // 태스크 자신의 launcher 만 읽는다(configuration cache 직렬화 제약은 아래 gc 주석과 같다).
+                it.doFirst {
+                    val metadata = (this as Test).javaLauncher.get().metadata
+                    logger.lifecycle("단위 테스트 JVM: ${metadata.javaRuntimeVersion} (${metadata.installationPath})")
+                }
+
                 // Heap Dump 자동 생성 (OOM 발생 시)
                 it.jvmArgs(
                     "-XX:+HeapDumpOnOutOfMemoryError",
                     "-XX:HeapDumpPath=${project.buildDir}/test-results/heap-dumps/java_pid%p.hprof"
                 )
 
-                // GC 로깅 활성화 (Java 9+ 형식)
+                // GC 로깅 — fork(워커)마다 별도 파일로 분리한다(그 실행의 워커 수 = 이 디렉터리의
+                // 파일 수). 디렉터리는 실행 시작 시 비우고 새로 만들어 이전 실행분이 누적되지 않는다.
+                // doFirst 클로저는 구성 시점에 계산한 File 만 캡처한다 (project 캡처는
+                // configuration cache 직렬화를 깨뜨린다).
+                val gcLogDir = project.layout.buildDirectory.dir("test-results/gc").get().asFile
+                it.doFirst {
+                    gcLogDir.deleteRecursively()
+                    gcLogDir.mkdirs()
+                }
                 it.jvmArgs(
-                    "-Xlog:gc*:file=${project.buildDir}/test-results/gc.log:time,level,tags"
+                    "-Xlog:gc*:file=${gcLogDir}/gc-%p.log:time,level,tags"
                 )
 
-                // Jacoco 설정
+                // Jacoco 설정 — 계측은 앱 패키지로 한정한다. 리포트(jacocoTestReport)가 앱 클래스만
+                // 대상으로 하므로 라이브러리 · Robolectric 클래스 계측은 쓰이지 않는 비용이다
                 it.configure<JacocoTaskExtension> {
+                    includes = listOf("com.starpiece.docunote.*")
                     isIncludeNoLocationClasses = true
                     excludes = listOf("jdk.internal.*")
                 }
@@ -105,36 +138,6 @@ tasks.register<JacocoReport>("jacocoTestReport") {
     executionData.setFrom(fileTree(project.layout.buildDirectory.get()) {
         include("jacoco/testDebugUnitTest.exec")
     })
-}
-
-// ChromeFontScaleHarnessSourceDriftGateTest(app/src/test)는 androidTest 소스셋의 하니스
-// 파일 텍스트를 File.readText() 로 직접 읽어 파싱한다. androidTest 소스셋은 이 unit test task 의
-// 컴파일 classpath 밖이라 Gradle 이 기본 변경 감지 입력에 그 파일을 포함하지 않는다 — 하니스
-// 파일만 바뀌고 다른 입력이 그대로면 이 task 가 UP-TO-DATE 로 스킵돼, 게이트가 최신 하니스 소스를
-// 재검사하지 않는 stale-pass 채널이 생긴다. 그 디렉터리 전체를 명시 입력으로 배선해 이 채널을
-// 닫는다(향후 같은 패키지에 파일이 추가돼도 자동으로 포함된다).
-// design-preview 채널의 게이트(DesignPreviewDocMetaResidueGateTest 등)도 같은 이유로
-// `docs/design-preview/`(리포지토리 루트, 이 모듈 밖) 파일을 File.readText() 로 직접 읽는다 —
-// 컴파일 classpath 밖이라 그 디렉터리만 바뀌면 동일한 stale-pass 채널이 생긴다. 같은 방식으로
-// 명시 입력을 배선해 닫는다.
-afterEvaluate {
-    tasks.named<Test>("testDebugUnitTest") {
-        inputs.dir(layout.projectDirectory.dir("src/androidTest/java/com/starpiece/docunote/presentation/compose/preview"))
-            .withPropertyName("chromeFontScalePreviewAndroidTestSources")
-            .withPathSensitivity(PathSensitivity.RELATIVE)
-        inputs.dir(layout.projectDirectory.dir("../docs/design-preview"))
-            .withPropertyName("designPreviewDocsChannel")
-            .withPathSensitivity(PathSensitivity.RELATIVE)
-    }
-}
-
-// 통합 커버리지 측정 태스크: 테스트 실행 + 리포트 생성
-tasks.register("testDebugUnitTestCoverage") {
-    group = "verification"
-    description = "Run unit tests and generate Jacoco coverage report"
-
-    dependsOn("testDebugUnitTest")
-    finalizedBy("jacocoTestReport")
 }
 
 dependencies {
@@ -190,6 +193,9 @@ dependencies {
     // Serialization
     implementation(libs.kotlinx.serialization.json)
 
+    // DataStore (typed — 사용자 설정 영속화)
+    implementation(libs.androidx.datastore.core)
+
     // Koin DI
     implementation(libs.koin.android)
     implementation(libs.koin.androidx.compose)
@@ -217,10 +223,7 @@ dependencies {
     androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
 
     // Robolectric (빠른 UI 테스트)
-    testImplementation("org.robolectric:robolectric:4.11.1")
-
-    // 결정론 기하 엔진 spike — JVM 내 ES5 산술 실행기(디자인 프리뷰 채널 전용, 프로덕션 미의존)
-    testImplementation("org.mozilla:rhino:1.8.0")
+    testImplementation("org.robolectric:robolectric:4.17")
 
     // Assertion Libraries
     testImplementation("com.google.truth:truth:1.1.5")

@@ -17,12 +17,14 @@ import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
 import com.starpiece.docunote.presentation.rendering.ColorSpaceHint
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderTarget
+import com.starpiece.docunote.presentation.rendering.ResolvedCropChrome
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.starpiece.docunote.testImageMedia
 
 /**
  * [ImageRendererImpl.renderCropPreview] 편집-중 프리뷰 단위 테스트 (AC1/AC2 프리뷰).
@@ -68,6 +70,11 @@ class ImageRendererImplCropPreviewTest : BaseTest() {
     /** 독립 손계산 리터럴 — crop window pixel. */
     private val expectedCropWindowPixel = RectF(40f, 40f, 120f, 120f)
 
+    /** 구 하드코딩 상수(CROP_OUTLINE_STROKE_WIDTH_PX=1.5 / CROP_HANDLE_MARK_LENGTH_PX=16 /
+     * CROP_HANDLE_MARK_THICKNESS_PX=3)와 동값인 chrome — 이 값 자체가 검증 대상이 아닌 leg 는
+     * 규격 수치가 화면 dp 전환 전과 동일하게 유지됨을 확인한다(G10 의 인접 안전 대조). */
+    private val legacyCropChrome = ResolvedCropChrome(outlineStrokeWidthPx = 1.5f, markLengthPx = 16f, markThicknessPx = 3f)
+
     /** 독립 손계산 리터럴 — dim band 4개 (F ∖ cropRect). */
     private val expectedDimBands = setOf(
         RectF(0f, 0f, 160f, 40f),    // top
@@ -82,7 +89,7 @@ class ImageRendererImplCropPreviewTest : BaseTest() {
         id = ElementId("a"),
         bounds = bounds,
         zOrder = 0,
-        referenceKey = "media/img-a.png",
+        media = testImageMedia("media/img-a.png"),
         mimeType = "image/png",
         transform = transform,
         style = ImageStyle(border = null, crop = crop)
@@ -97,7 +104,7 @@ class ImageRendererImplCropPreviewTest : BaseTest() {
 
     private fun rendererWithBitmap(bitmap: Bitmap?, dpi: Float): ImageRendererImpl {
         val cache = mockk<ImageBitmapCache>()
-        every { cache.get(any(), any()) } returns bitmap
+        every { cache.get(any()) } returns bitmap
         return ImageRendererImpl(imageBitmapCache = cache, dpi = dpi)
     }
 
@@ -124,6 +131,22 @@ class ImageRendererImplCropPreviewTest : BaseTest() {
         }
     }
 
+    /**
+     * [recordFloatRects] 와 같되 Paint 의 `strokeWidth` 까지 기록한다 — 두께는 그리기 인자가 아니라
+     * Paint 필드 대입이라 rect·색만 보는 leg 은 두께 퇴화를 통과시킨다(G10 보완 leg 전용).
+     */
+    private fun recordFloatRectsWithStroke(
+        sink: MutableList<Triple<RectF, Int, Float>>
+    ): (Canvas) -> Unit = { canvas ->
+        every {
+            canvas.drawRect(any<Float>(), any<Float>(), any<Float>(), any<Float>(), any<Paint>())
+        } answers {
+            val r = RectF(firstArg<Float>(), secondArg<Float>(), thirdArg<Float>(), arg<Float>(3))
+            val paint = arg<Paint>(4)
+            sink += Triple(r, paint.color, paint.strokeWidth)
+        }
+    }
+
     // ─────────────────────────────────────────────────────────────────────────
     // ICP-1 — full bitmap 이 리터럴 F rect 에 src==null 로 그려진다 (full source, committed clip 미사용)
     // ─────────────────────────────────────────────────────────────────────────
@@ -136,7 +159,7 @@ class ImageRendererImplCropPreviewTest : BaseTest() {
         val canvas = mockk<Canvas>(relaxed = true)
         recordBitmap(srcRects, dstRects)(canvas)
 
-        renderer.renderCropPreview(canvas, previewElement(), mediaContext(160f))
+        renderer.renderCropPreview(canvas, previewElement(), mediaContext(160f), legacyCropChrome)
 
         assertThat(srcRects).hasSize(1)
         // full source — committed crop src Rect 미사용.
@@ -157,7 +180,7 @@ class ImageRendererImplCropPreviewTest : BaseTest() {
         val canvas = mockk<Canvas>(relaxed = true)
         recordFloatRects(floatRects)(canvas)
 
-        renderer.renderCropPreview(canvas, previewElement(), mediaContext(160f))
+        renderer.renderCropPreview(canvas, previewElement(), mediaContext(160f), legacyCropChrome)
 
         val dimBands = floatRects
             .filter { it.second == ImageRendererImpl.CROP_DIM_COLOR_ARGB }
@@ -178,7 +201,7 @@ class ImageRendererImplCropPreviewTest : BaseTest() {
         val canvas = mockk<Canvas>(relaxed = true)
         recordFloatRects(floatRects)(canvas)
 
-        renderer.renderCropPreview(canvas, previewElement(), mediaContext(160f))
+        renderer.renderCropPreview(canvas, previewElement(), mediaContext(160f), legacyCropChrome)
 
         val outlines = floatRects
             .filter { it.second == ImageRendererImpl.CROP_OUTLINE_COLOR_ARGB }
@@ -200,7 +223,7 @@ class ImageRendererImplCropPreviewTest : BaseTest() {
         recordBitmap(srcRects, dstRects)(canvas)
 
         val transform = ElementTransform(rotation = 30f, scaleX = 1.2f, scaleY = 0.8f)
-        renderer.renderCropPreview(canvas, previewElement(transform = transform), mediaContext(160f))
+        renderer.renderCropPreview(canvas, previewElement(transform = transform), mediaContext(160f), legacyCropChrome)
 
         // dst F 는 pixel 공간 리터럴 — transform 은 Canvas matrix 로 별도 적용되어 dst 는 불변.
         assertThat(dstRects).hasSize(1)
@@ -222,7 +245,7 @@ class ImageRendererImplCropPreviewTest : BaseTest() {
         val canvas = mockk<Canvas>(relaxed = true)
         recordBitmap(srcRects, dstRects)(canvas)
 
-        renderer.renderCropPreview(canvas, previewElement(), mediaContext(160f))
+        renderer.renderCropPreview(canvas, previewElement(), mediaContext(160f), legacyCropChrome)
 
         assertThat(dstRects).isEmpty()
         verify(exactly = 0) { canvas.drawBitmap(any<Bitmap>(), any<Rect>(), any<RectF>(), any<Paint>()) }
@@ -265,7 +288,7 @@ class ImageRendererImplCropPreviewTest : BaseTest() {
         val canvas = mockk<Canvas>(relaxed = true)
         recordFloatRects(floatRects)(canvas)
 
-        renderer.renderCropPreview(canvas, previewElement(), mediaContext(160f))
+        renderer.renderCropPreview(canvas, previewElement(), mediaContext(160f), legacyCropChrome)
 
         val handleMarks = floatRects
             .filter { it.second == ImageRendererImpl.CROP_HANDLE_COLOR_ARGB }
@@ -294,12 +317,12 @@ class ImageRendererImplCropPreviewTest : BaseTest() {
             id = ElementId("a"),
             bounds = bounds,
             zOrder = 0,
-            referenceKey = "media/img-a.png",
+            media = testImageMedia("media/img-a.png"),
             mimeType = "image/png",
             transform = ElementTransform.IDENTITY,
             style = ImageStyle(border = null, crop = null)
         )
-        renderer.renderCropPreview(canvas, nullCropElement, mediaContext(160f))
+        renderer.renderCropPreview(canvas, nullCropElement, mediaContext(160f), legacyCropChrome)
 
         // full source dst == bounds pixel (F==bounds), src null.
         assertThat(dstRects).hasSize(1)
@@ -312,5 +335,80 @@ class ImageRendererImplCropPreviewTest : BaseTest() {
         val outlines = floatRects.filter { it.second == ImageRendererImpl.CROP_OUTLINE_COLOR_ARGB }
         assertThat(outlines).hasSize(1)
         assertThat(outlines[0].first).isEqualTo(expectedCropWindowPixel)
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // G10 — 신설 chrome 규격 주입 시 crop 핸들 마커가 그 규격으로 그려진다 (AC1)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /**
+     * 주입된 [ResolvedCropChrome] (outline 0.5 / 마크 길이 7 / 두께 1) 이 crop 조정 핸들 마커
+     * 12 rect 에 그대로 반영된다 — half = markThicknessPx/2 = 0.5, len = markLengthPx = 7 로 crop
+     * window pixel (40,40,120,120) 기준 손계산한 독립 리터럴이며 [ICP-6] 의 구 규격(half 1.5 · len
+     * 16) 산식과 같은 형태로 재산출했다(production drawCropHandles 산식 재유도 replica 금지).
+     */
+    private val expectedCropHandleMarksNewChrome = setOf(
+        // TOP_LEFT (40,40) — L: 오른쪽·아래로.
+        RectF(40f, 39.5f, 47f, 40.5f), RectF(39.5f, 40f, 40.5f, 47f),
+        // TOP_RIGHT (120,40) — L: 왼쪽·아래로.
+        RectF(113f, 39.5f, 120f, 40.5f), RectF(119.5f, 40f, 120.5f, 47f),
+        // BOTTOM_LEFT (40,120) — L: 오른쪽·위로.
+        RectF(40f, 119.5f, 47f, 120.5f), RectF(39.5f, 113f, 40.5f, 120f),
+        // BOTTOM_RIGHT (120,120) — L: 왼쪽·위로.
+        RectF(113f, 119.5f, 120f, 120.5f), RectF(119.5f, 113f, 120.5f, 120f),
+        // TOP_CENTER (80,40) — 수평 bar.
+        RectF(76.5f, 39.5f, 83.5f, 40.5f),
+        // BOTTOM_CENTER (80,120) — 수평 bar.
+        RectF(76.5f, 119.5f, 83.5f, 120.5f),
+        // MIDDLE_LEFT (40,80) — 수직 bar.
+        RectF(39.5f, 76.5f, 40.5f, 83.5f),
+        // MIDDLE_RIGHT (120,80) — 수직 bar.
+        RectF(119.5f, 76.5f, 120.5f, 83.5f)
+    )
+
+    @Test
+    fun `G10 — 신설 chrome 규격 주입 시 crop 조정 핸들이 그 규격의 마커 rect 로 그려진다`() {
+        val renderer = rendererWithBitmap(bitmap(), dpi = 160f)
+        val floatRects = mutableListOf<Pair<RectF, Int>>()
+        val canvas = mockk<Canvas>(relaxed = true)
+        recordFloatRects(floatRects)(canvas)
+        val chrome = ResolvedCropChrome(outlineStrokeWidthPx = 0.5f, markLengthPx = 7f, markThicknessPx = 1f)
+
+        renderer.renderCropPreview(canvas, previewElement(), mediaContext(160f), chrome)
+
+        val handleMarks = floatRects
+            .filter { it.second == ImageRendererImpl.CROP_HANDLE_COLOR_ARGB }
+            .map { it.first }
+            .toSet()
+        // 12 rect (코너 4×2 L + 변 중앙 4 bar) == 주입된 chrome 규격의 독립 리터럴 집합.
+        assertThat(handleMarks).isEqualTo(expectedCropHandleMarksNewChrome)
+    }
+
+    /**
+     * 주입된 [ResolvedCropChrome] 의 `outlineStrokeWidthPx` 가 crop 창 outline Paint 에 반영된다(AC1).
+     *
+     * outline 은 crop window rect 에 그려지므로 **rect 기하가 두께에 의존하지 않는다** — 위 G10 leg 과
+     * [ICP-3] 은 rect·색만 보기 때문에, `cropOutlinePaint.strokeWidth = cropChrome.outlineStrokeWidthPx`
+     * 대입이 사라져 Paint 기본값 `0f`(hairline)로 퇴화해도 전부 GREEN 이다. 이 leg 은 그 대입을 실제
+     * 그리기가 받은 Paint 로 직접 대조해 zoom 무관 화면 두께 계약을 봉인한다.
+     *
+     * 마커 두께(`markThicknessPx`)는 rect 기하(half = 두께/2)로 드러나 G10 이 이미 잡으므로 여기서는
+     * outline 축만 본다 — 두 값을 서로 다르게(0.5 / 1) 주입해 교차 대입도 RED 로 만든다.
+     */
+    @Test
+    fun `G10b — 주입된 chrome 의 crop outline 두께가 실제 outline Paint 에 반영된다`() {
+        val renderer = rendererWithBitmap(bitmap(), dpi = 160f)
+        val records = mutableListOf<Triple<RectF, Int, Float>>()
+        val canvas = mockk<Canvas>(relaxed = true)
+        recordFloatRectsWithStroke(records)(canvas)
+        val chrome = ResolvedCropChrome(outlineStrokeWidthPx = 0.5f, markLengthPx = 7f, markThicknessPx = 1f)
+
+        renderer.renderCropPreview(canvas, previewElement(), mediaContext(160f), chrome)
+
+        val outlines = records.filter { it.second == ImageRendererImpl.CROP_OUTLINE_COLOR_ARGB }
+        assertThat(outlines).hasSize(1)
+        // rect 는 crop window 리터럴 그대로(두께 무관), 두께만 주입값을 따른다.
+        assertThat(outlines[0].first).isEqualTo(expectedCropWindowPixel)
+        assertThat(outlines[0].third).isEqualTo(0.5f)
     }
 }

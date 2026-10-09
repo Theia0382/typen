@@ -25,6 +25,7 @@ import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.HandlePosition
@@ -54,6 +55,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.starpiece.docunote.testImageMedia
 
 /**
  * 버그 Y 재발방지 가드 — 실 [ViewportManagerImpl] resolver + 실
@@ -72,9 +74,9 @@ import org.robolectric.RobolectricTestRunner
  *   - **(b) 수평 page-out**: 핸들이 owner page 좌/우 경계 밖(X-clamp 영역). page-local X-clamp 가
  *     핸들을 miss 하나 owner-local X 는 clamp 없이 포착한다.
  *   - **image + shape 대칭 (AC5)**: `shapeController` / `imageController` 양쪽에서 동형 포착.
- * - **negative (대칭 null)**: 문서 세로 extent 밖(첫 page 위 / 마지막 page 아래) down 은 grab·drag
- *   대칭 null 이라 pre/post 모두 [HitTarget.Empty] (null→null — positive RED→GREEN 불가). 문서
- *   내부 band 경계 밖(cross-band)만 확장 대상이고 문서 extent 밖은 확장하지 않는다.
+ * - **문서 세로 범위 밖**: 선택 element 의 핸들이 첫 page 위 · 마지막 page 아래로 돌출하면 그 핸들은
+ *   잡힌다 — owner-page-local 사상이 문서 밖에서도 좌표를 낸다. 핸들 반경 밖 빈 곳과 문서 밖 본체는
+ *   [HitTarget.Empty] 다(본체 재-grab 은 페이지 hit 뒤라 문서 밖에서 닿지 않는다).
  * - **in-page 동치 (AC5)**: owner band 안 핸들은 owner-local 이 page-local 과 ≤1 EMU 이내 동치라
  *   기존 경로와 (좌표 허용오차 내) 동일한 grabBase 를 산출한다(strict equality 금지).
  *
@@ -94,7 +96,7 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
     private lateinit var documentFlow: MutableStateFlow<Document>
 
     /** 실 resolver — stub 아님. 실 band-search + clamp / owner-page-local 사상을 그대로 구동한다. */
-    private val resolver = ViewportManagerImpl()
+    private val resolver = ViewportManagerImpl(PageFlowAxis.VERTICAL)
 
     private val dpi = CoordinateSystem.DEFAULT_DPI // 160
 
@@ -146,8 +148,9 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
         val (doc, _, p2) = twoPageDoc(image)
         selectImage(image.id, doc)
 
-        // ROTATION 시각 = (centerX 3M, top 2M − 180000) + offset(0,−3M) = (3M, −1_180_000). Y<0.
-        val down = downAtOwnerVisual(visualLocalXEmu = 3_000_000L, visualLocalYEmu = -1_180_000L)
+        // ROTATION 시각 = (centerX 3M, top 2M − 228,600(40dp, scale 1·dpi 160)) + offset(0,−3M)
+        //   = (3M, −1_228_600). Y<0.
+        val down = downAtOwnerVisual(visualLocalXEmu = 3_000_000L, visualLocalYEmu = -1_228_600L)
         val result = resolve(down, imageSelected(doc))
 
         val element = assertElement(result, image.id)
@@ -218,7 +221,9 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
         val (doc, _, p2) = twoPageDoc(shape)
         selectShape(shape.id, doc)
 
-        val down = downAtOwnerVisual(visualLocalXEmu = 3_000_000L, visualLocalYEmu = -1_180_000L)
+        // ROTATION 시각 = (centerX 3M, top 2M − 228,600(40dp, scale 1·dpi 160)) + offset(0,−3M)
+        //   = (3M, −1_228_600).
+        val down = downAtOwnerVisual(visualLocalXEmu = 3_000_000L, visualLocalYEmu = -1_228_600L)
         val result = resolve(down, shapeSelected(doc))
 
         val element = assertElement(result, shape.id)
@@ -289,32 +294,95 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
     }
 
     // ========================================
-    // negative (대칭 null) — 문서 extent 밖은 pre/post 모두 Empty
+    // 문서 세로 범위 밖 — 선택 element 의 핸들은 잡히고, 빈 곳 · 본체는 Empty
+    // ========================================
+
+    /**
+     * 첫 페이지(owner) 윗변에 붙은 도형 (2,000,000, 0)-(4,000,000, 2,000,000) 의 회전 핸들은 윗변 중점 위
+     * 40 px = 228,600 EMU — (3,000,000, −228,600), 문서 밖이다. 그 위 down (525, −40) px 은 회전 핸들을
+     * 잡는다(owner = 첫 페이지). 1 px = 5,715 EMU.
+     */
+    @Test
+    fun `resolveHit — 첫 페이지 위로 돌출한 회전 핸들 down → Element(ROTATION, 첫 페이지) (G16-9a)`() = runTest {
+        val shape = shapeAt(2_000_000, 0, 4_000_000, 2_000_000)
+        val (doc, p1, _) = twoPageDocOwnerFirst(shape)
+        selectShape(shape.id, doc)
+
+        val element = assertElement(resolve(PointPx(525f, -40f), shapeSelected(doc)), shape.id)
+        assertEquals(HandlePosition.ROTATION, element.grabbedHandle)
+        assertEquals(p1, element.grabBase.pageId)
+    }
+
+    /** 같은 도형의 윗변 중점 핸들 (3,000,000, 0) 바로 위 down (525, −10) px → Element(TOP_CENTER) (G16-9a). */
+    @Test
+    fun `resolveHit — 첫 페이지 위 윗변 핸들 down → Element(TOP_CENTER, 첫 페이지) (G16-9a)`() = runTest {
+        val shape = shapeAt(2_000_000, 0, 4_000_000, 2_000_000)
+        val (doc, p1, _) = twoPageDocOwnerFirst(shape)
+        selectShape(shape.id, doc)
+
+        val element = assertElement(resolve(PointPx(525f, -10f), shapeSelected(doc)), shape.id)
+        assertEquals(HandlePosition.TOP_CENTER, element.grabbedHandle)
+        assertEquals(p1, element.grabBase.pageId)
+    }
+
+    /**
+     * 마지막 페이지(owner) 아랫변에 붙은 이미지 (2,000,000, 3,715,000)-(4,000,000, 5,715,000) — 아랫변 중점
+     * (3,000,000, 5,715,000) 은 content y 2,000 px(문서 끝). 그 아래 down (525, 2010) px → Element(BOTTOM_CENTER,
+     * 마지막 페이지) (G16-9b).
+     */
+    @Test
+    fun `resolveHit — 마지막 페이지 아래 아랫변 핸들 down → Element(BOTTOM_CENTER, 마지막 페이지) (G16-9b)`() = runTest {
+        val image = imageAt(2_000_000, 3_715_000, 4_000_000, 5_715_000)
+        val (doc, _, p2) = twoPageDoc(image)
+        selectImage(image.id, doc)
+
+        val element = assertElement(resolve(PointPx(525f, 2010f), imageSelected(doc)), image.id)
+        assertEquals(HandlePosition.BOTTOM_CENTER, element.grabbedHandle)
+        assertEquals(p2, element.grabBase.pageId)
+    }
+
+    /**
+     * 본체 제외(봉인) — 첫 페이지 도형을 offsetY −1,000,000 으로 문서 위에 걸치게 두고 선택한 뒤 문서 밖 본체
+     * (3,000,000, −500,000) = (525, −87.5) px down → Empty. 가까운 핸들(윗변 중점 −175 px · 좌우 변 중점
+     * x 350 · 700 px)은 반경 24 px 밖이고, 본체 재-grab 은 문서 밖에서 페이지 hit 가 먼저 실패해 닿지 않는다.
+     */
+    @Test
+    fun `resolveHit — 문서 밖 본체 down → Empty (본체 제외, G16-9 봉인)`() = runTest {
+        val shape = shapeAt(2_000_000, 0, 4_000_000, 2_000_000, offsetY = -1_000_000L)
+        val (doc, _, _) = twoPageDocOwnerFirst(shape)
+        selectShape(shape.id, doc)
+
+        assertEquals(HitTarget.Empty, resolve(PointPx(525f, -87.5f), shapeSelected(doc)))
+    }
+
+    // ========================================
+    // 문서 밖 빈 곳 — 핸들 반경 밖 down 은 Empty
     // ========================================
 
     @Test
-    fun `resolveHit — extent 위(첫 page 상단 위) image 핸들 down → Empty (대칭 null, TC-ExtentOut-Above)`() = runTest {
+    fun `resolveHit — 첫 page 위 빈 곳(핸들 반경 밖) down → Empty (TC-ExtentOut-Above)`() = runTest {
         val image = imageAt(2_000_000, 0, 4_000_000, 2_000_000, offsetY = -3_000_000L)
         val (doc, _, _) = twoPageDoc(image)
         selectImage(image.id, doc)
 
-        // 첫 page 최상단 위 (content Y < 0) — 세로 extent 밖 → grab·drag 대칭 null.
+        // 첫 page 최상단 위 (content Y < 0). 이미지는 둘째 page 소유라 핸들이 content Y ≥ 2,715,000 EMU 로
+        //   문서 안에 있어, 이 down 은 어느 핸들 반경(24 px = 137,160 EMU) 안에도 들지 않는다.
         val down = PointPx(200f, -100f)
         assertEquals(HitTarget.Empty, resolve(down, imageSelected(doc)))
     }
 
     @Test
-    fun `resolveHit — extent 아래(마지막 page 하단 아래) image 핸들 down → Empty (대칭 null, TC-ExtentOut-Below)`() = runTest {
+    fun `resolveHit — 마지막 page 아래 빈 곳(핸들 반경 밖) down → Empty (TC-ExtentOut-Below)`() = runTest {
         val image = imageAt(2_000_000, 2_000_000, 4_000_000, 4_000_000)
         val (doc, _, _) = twoPageDoc(image)
         selectImage(image.id, doc)
 
-        val down = PointPx(200f, totalHeightPx + 100f) // 누적 extent 아래
+        val down = PointPx(200f, totalHeightPx + 100f) // 누적 extent 아래 — 아랫변 핸들(y 4,000,000 EMU)에서 먼 곳
         assertEquals(HitTarget.Empty, resolve(down, imageSelected(doc)))
     }
 
     @Test
-    fun `resolveHit — extent 위 shape 핸들 down → Empty (대칭 null, AC5, TC-ExtentOut-Shape)`() = runTest {
+    fun `resolveHit — 첫 page 위 빈 곳 shape 선택 down → Empty (TC-ExtentOut-Shape)`() = runTest {
         val shape = shapeAt(2_000_000, 0, 4_000_000, 2_000_000, offsetY = -3_000_000L)
         val (doc, _, _) = twoPageDoc(shape)
         selectShape(shape.id, doc)
@@ -342,7 +410,9 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
         transformStateProvider = { TransformState.IDENTITY },
         transformOriginScreenXProvider = { 0f },
         transformOriginScreenYProvider = { 0f },
-        dpi = dpi
+        dpi = dpi,
+        elementHandleHitRadiusPx = 24f,
+        elementRotationHandleOffsetPx = 40f
     )
 
     private fun assertElement(result: HitTarget, expectedId: ElementId): HitTarget.Element {
@@ -389,7 +459,7 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
     }
 
     private fun controllerSet(): ElementControllerSet =
-        ElementControllerSet(shapeCtl, imageCtl, hitTestOverlay = { _, _ -> null })
+        ElementControllerSet(shapeCtl, imageCtl, hitTestOverlay = { _, _, _ -> null })
 
     private fun imageSelected(doc: Document): ElementControllerSet = controllerSet()
 
@@ -398,6 +468,14 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
     private fun twoPageDoc(ownerElement: PageElement): Triple<Document, PageId, PageId> {
         val p1 = bigPage(emptyList())
         val p2 = bigPage(listOf(ownerElement))
+        val doc = Document(id = Document.createEmpty().id, pages = listOf<Page>(p1, p2), metadata = null)
+        return Triple(doc, p1.id, p2.id)
+    }
+
+    /** owner 를 첫 page 에 둔 두 page 문서. */
+    private fun twoPageDocOwnerFirst(ownerElement: PageElement): Triple<Document, PageId, PageId> {
+        val p1 = bigPage(listOf(ownerElement))
+        val p2 = bigPage(emptyList())
         val doc = Document(id = Document.createEmpty().id, pages = listOf<Page>(p1, p2), metadata = null)
         return Triple(doc, p1.id, p2.id)
     }
@@ -441,7 +519,7 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
         id = ElementId.generate(),
         bounds = RectEMU(left, top, right, bottom),
         zOrder = 0,
-        referenceKey = "media/img-${ElementId.generate().raw}.png",
+        media = testImageMedia("media/img-${ElementId.generate().raw}.png"),
         mimeType = "image/png",
         transform = ElementTransform(offsetX = offsetX, offsetY = offsetY)
     )

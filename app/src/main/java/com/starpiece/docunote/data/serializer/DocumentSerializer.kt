@@ -11,14 +11,14 @@ import java.io.OutputStream
  * Document 직렬화/역직렬화 인터페이스
  *
  * Document 객체와 파일 형식 간의 변환을 추상화합니다.
- * 모든 직렬화는 Stream API를 통해 이루어지며, 큰 미디어가 포함된 문서도
- * 메모리에 전체를 로드하지 않고 점진적으로 처리할 수 있습니다.
+ * 본 인터페이스는 Stream API 로 표현되지만, 현재 유일한 구현체
+ * ([com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer])는 ZIP entry 마다
+ * 바이트를 메모리에 전량 읽어 처리한다 — 점진적(streaming) 처리는 아니다.
  *
  * 구현체:
- * - DnoteDocumentSerializer: .dnote 형식 (Docunote 독자 ZIP 컨테이너, 기본 직렬화기)
+ * - DnoteDocumentSerializer: .dnote 형식 (Docunote 독자 ZIP 컨테이너, 유일한 구현체)
  *
- * 향후 추가 예정:
- * - DocxDocumentSerializer: .docx 형식 (ISO/IEC 29500 호환)
+ * `.docx` 등 다른 형식은 지원하지 않는다 (ADR-0004 — 자체 `.dnote` 포맷 채택).
  *
  * 자원 관리 계약:
  * - 본 인터페이스의 어떤 메서드도 전달받은 [InputStream]/[OutputStream]을 close 하지 않습니다.
@@ -35,7 +35,7 @@ interface DocumentSerializer {
      * Document를 OutputStream으로 직렬화합니다.
      *
      * Document 객체를 파일 형식에 맞춰 [output] 스트림에 기록합니다.
-     * 실제 인코딩 형식(JSON / .dnote / .docx)은 구현체가 결정합니다.
+     * 실제 인코딩 형식은 구현체가 결정합니다(현재 유일한 구현체는 `.dnote`).
      *
      * 자원 관리:
      * - 이 메서드는 [output] 스트림을 close 하지 않습니다.
@@ -44,7 +44,7 @@ interface DocumentSerializer {
      *
      * 예시:
      * ```kotlin
-     * context.contentResolver.openOutputStream(uri)?.use { output ->
+     * context.contentResolver.openOutputStream(uri, "wt")?.use { output ->
      *     serializer.serialize(document, output)
      * }
      * ```

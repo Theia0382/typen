@@ -23,11 +23,10 @@ import org.robolectric.annotation.Config
  *
  * # 테스트 환경
  *
- * - **Robolectric**: `RobolectricTestRunner` + `@Config(sdk = [33])` — JVM 단위 테스트로 빠르게
- *   실행 가능. Compose Test 가 androidTest 가 아닌 test/ 에서 동작하는 것은 본 프로젝트
- *   `build.gradle.kts` 에서 `testImplementation("androidx.compose.ui:ui-test-junit4")` 가
- *   명시되어 있고, Robolectric 4.11.1 이 함께 활성화되어 있어 가능 (BackgroundRendererTest
- *   등 기존 패턴 참조).
+ * - **Robolectric**: `RobolectricTestRunner` + 전역 SDK(`robolectric.properties`) — JVM 단위
+ *   테스트로 빠르게 실행 가능. Compose Test 가 androidTest 가 아닌 test/ 에서 동작하는 것은 본
+ *   프로젝트 `build.gradle.kts` 에서 `testImplementation("androidx.compose.ui:ui-test-junit4")` 와
+ *   Robolectric 이 함께 선언되어 있어 가능하다.
  *
  * - **Theme 래핑**: [DocunoteTheme] 으로 감싸 `MaterialTheme.colorScheme` /
  *   `MaterialTheme.typography` 가 정상 해석되도록 한다.
@@ -40,7 +39,7 @@ import org.robolectric.annotation.Config
  * @see LibraryEmptyState
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class LibraryEmptyStateTest : BaseTest() {
 
     @get:Rule

@@ -3,6 +3,11 @@ package com.starpiece.docunote.domain.editor
 import com.starpiece.docunote.domain.document.findOwningPermanentPage
 import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
+import com.starpiece.docunote.domain.layout.model.CaretPosition
+import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.layout.model.SelectionFragment
+import com.starpiece.docunote.domain.layout.model.TextHitResult
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -78,7 +83,7 @@ class EditorEngineImplUndoRedoTest {
         // Document 는 InsertText 직전의 인스턴스 (StubLayoutEngine.layoutDocument 는 입력 그대로 반환).
         assertSame("Undo should restore previous document instance", initialDocument, afterUndo.document)
         assertEquals("Undo should restore previous cursor", initialCursor, afterUndo.cursor)
-        assertEquals("Undo should restore previous selection", initialSelection, afterUndo.selection)
+        assertEquals("Undo should collapse selection at restored cursor", initialSelection, afterUndo.selection)
     }
 
     @Test
@@ -114,20 +119,20 @@ class EditorEngineImplUndoRedoTest {
     // =================================================================================
 
     /**
-     * Editor spec v0.6 §10 — ESC-1 옵션 B 정합 후 Redo round-trip 검증.
+     * Editor spec §10.3 — 외부 state 주입 정합 후 Redo round-trip 검증.
      *
-     * v0.6 path (옵션 B — currentSnapshot 외부 주입):
+     * 외부 state 주입 path (Editor spec §10.3 — currentSnapshot 주입):
      *  - InsertText("Y") → undoStack.push(snapshot("X")) — mutation 직전 state
      *  - Undo → undoStack.pop(= snapshot("X")) + redoStack.push(currentSnapshot("XY")) — mutation 직후 state
      *  - Redo → redoStack.pop(= snapshot("XY")) + undoStack.push(currentSnapshot("X"))
      *
      * 본 test 의 reference equality (`assertSame`) 는 [StubLayoutEngine.layoutDocument] 가
-     * 입력 Document 를 그대로 반환 (identity passthrough) 하므로 옵션 B path 에서도 유효.
+     * 입력 Document 를 그대로 반환 (identity passthrough) 하므로 외부 state 주입 path 에서도 유효.
      * [EditorEngineImpl.redo] 는 `layoutEngine.layoutDocument(snapshot.document)` 호출 후
      * 결과를 [EditorResult.document] 로 반환하며, snapshot.document 는 Undo 시점에 redoStack
      * 으로 push 된 currentSnapshot 의 document (= [documentAfterInsert]) 와 동일 reference.
      *
-     * Editor spec v0.6 §10.3 의 "Redo 정합 검증" 표 (a)~(d) 의 round-trip 항등성을 단위 test
+     * Editor spec §10.3 의 "Redo 정합 검증" 표 (a)~(d) 의 round-trip 항등성을 단위 test
      * 차원에서 확인.
      */
     @Test
@@ -238,6 +243,29 @@ class EditorEngineImplUndoRedoTest {
         )
 
         assertFalse("MoveCursor should not push to UndoStack", undoStack.canUndo)
+    }
+
+    /**
+     * `shouldRecordUndo` 의 exempt 명시 arm(참고: editor Spec §10.1) — 성공해도 push 0. Document 무변동인데 undo
+     * entry 가 생기는 결함(참고: editor Spec §10.2.2 — 선택 소거가 되돌리기 entry 를 만드는 결함)을 봉인한다.
+     */
+    @Test
+    fun `SelectPageText should not push to UndoStack even on Success`() {
+        val builder = EditorEngineFixtures.singlePagePhraseDocument(
+            paragraphTexts = listOf("Hello", "World")
+        )
+        stubLayoutEngine.stubCaretPosition = CaretPosition(
+            pageId = builder.permanentPageIds.first(),
+            rect = RectEMU(0, 0, 0, 0),
+            baselineOffsetEmu = 0L
+        )
+        val cursor0 = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 2)
+        val selection0 = Selection.collapsed(cursor0)
+
+        val result = engine.execute(builder.document, cursor0, selection0, EditorCommand.SelectPageText)
+
+        assertEquals(ExecutionOutcome.Success, result.outcome)
+        assertFalse("SelectPageText should not push to UndoStack", undoStack.canUndo)
     }
 
     @Test
@@ -397,5 +425,56 @@ class EditorEngineImplUndoRedoTest {
         val undoneParagraph = afterUndo.document.findOwningPermanentPage(builder.paragraphIds[0])
             ?.first?.flow?.paragraphs?.first { it.id == builder.paragraphIds[0] }!!
         assertEquals("Hello", undoneParagraph.runs.joinToString("") { it.text })
+    }
+
+    // =================================================================================
+    // AlignSelectionFocus 는 push 0 (selection 만 변경, Document 무변동 — 참고: editor Spec §10)
+    // =================================================================================
+
+    @Test
+    fun `AlignSelectionFocus should not push to UndoStack (no mutation)`() {
+        val builder = EditorEngineFixtures.singlePagePhraseDocument(
+            paragraphTexts = listOf("Hello", "World")
+        )
+        val anchor = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 1)
+        val focus = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 1, charOffset = 3)
+        val selection = Selection(anchor = anchor, focus = focus)
+
+        engine.execute(
+            builder.document, focus, selection,
+            EditorCommand.AlignSelectionFocus(SelectionEdge.Start)
+        )
+
+        assertFalse("AlignSelectionFocus should not push to UndoStack", undoStack.canUndo)
+    }
+
+    // =================================================================================
+    // SelectTextUnitAt 은 push 0 (selection 만 변경, Document 무변동 — 참고: editor Spec §10) — G10
+    // =================================================================================
+
+    @Test
+    fun `SelectTextUnitAt should not push to UndoStack (no mutation)`() {
+        val builder = EditorEngineFixtures.singleParagraphDocument("Hello World")
+        val pageId = builder.permanentPageIds[0]
+        val paragraphId = builder.paragraphIds[0]
+        val cursor0 = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 0)
+        val selection0 = Selection.collapsed(cursor0)
+        stubLayoutEngine.stubTextHitResult = TextHitResult(
+            paragraphId = paragraphId,
+            paragraphIndex = 0,
+            lineIndex = 0,
+            segmentIndex = 0,
+            charOffset = 0
+        )
+        val glyphRect = RectEMU(left = 0, top = 0, right = 100, bottom = 100)
+        stubLayoutEngine.stubSelectionBounds = listOf(SelectionFragment(pageId, listOf(glyphRect)))
+
+        val result = engine.execute(
+            builder.document, cursor0, selection0,
+            EditorCommand.SelectTextUnitAt(pageId, PointEMU(0, 0), TextSelectionUnit.Sentence)
+        )
+
+        assertEquals(ExecutionOutcome.TextUnitSelected(TextSelectionUnit.Sentence), result.outcome)
+        assertFalse("SelectTextUnitAt should not push to UndoStack", undoStack.canUndo)
     }
 }

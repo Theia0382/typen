@@ -18,6 +18,7 @@ import com.starpiece.docunote.domain.editor.EditorEngineImpl
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.TextFormatPatch
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
@@ -55,7 +56,7 @@ import org.robolectric.annotation.Config
  *
  * # 통제 2단 (공허 GREEN 차단)
  *
- * `onCurrentPageChanged` 는 뷰포트 세로 중앙 페이지가 바뀔 때만 발화한다. 초기 top-pin
+ * `onCurrentPageChanged` 는 뷰포트 세로 중앙 페이지가 바뀔 때만 발화한다. 초기 배치
  * 상태에서 중앙점은 **부모 PermanentPage** 에 떨어져(자식으로 아직 이동하지 않음) 통제 없이는
  * "정당 소실 없이도 발화 0" 인 공허 GREEN 이 나온다. [setUpCenteredOnChild] 가 ① 오버플로
  * 자식 형성 ② `pageJumpRequest` 로 자식을 중앙에 올린 뒤 마지막 기록 id 가 부모
@@ -133,7 +134,7 @@ class EphemeralIdReflowNotificationGuardTest : BaseTest() {
         onPageJumpHandled: () -> Unit,
         onCurrentPageChanged: (PageId) -> Unit
     ) {
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
 
@@ -143,8 +144,8 @@ class EphemeralIdReflowNotificationGuardTest : BaseTest() {
                     document = documentProvider(),
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
-                    viewportCalculator = viewportManager,
-                    inputCoordinateResolver = viewportManager,
+                    viewportCalculatorFor = { viewportManager },
+                    inputCoordinateResolverFor = { viewportManager },
                     positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = null,
@@ -212,7 +213,7 @@ class EphemeralIdReflowNotificationGuardTest : BaseTest() {
         )
     }
 
-    @Config(manifest = Config.NONE, sdk = [33], qualifiers = "mdpi")
+    @Config(manifest = Config.NONE, qualifiers = "mdpi")
     @Test
     fun `InsertText(페이지 불변 reflow) 는 뷰포트 중앙 자식 id 를 안정시켜 추가 통지 0 이어야 한다`() {
         val s = setUpCenteredOnChild()
@@ -236,7 +237,7 @@ class EphemeralIdReflowNotificationGuardTest : BaseTest() {
         ).that(s.recordedPages).isEmpty()
     }
 
-    @Config(manifest = Config.NONE, sdk = [33], qualifiers = "mdpi")
+    @Config(manifest = Config.NONE, qualifiers = "mdpi")
     @Test
     fun `ApplyTextFormat(페이지 불변 reflow) 는 뷰포트 중앙 자식 id 를 안정시켜 추가 통지 0 이어야 한다`() {
         val s = setUpCenteredOnChild()
@@ -260,7 +261,7 @@ class EphemeralIdReflowNotificationGuardTest : BaseTest() {
         ).that(s.recordedPages).isEmpty()
     }
 
-    @Config(manifest = Config.NONE, sdk = [33], qualifiers = "mdpi")
+    @Config(manifest = Config.NONE, qualifiers = "mdpi")
     @Test
     fun `개행(InsertText 개행 경유, 페이지 불변 reflow) 은 뷰포트 중앙 자식 id 를 안정시켜 추가 통지 0 이어야 한다`() {
         val s = setUpCenteredOnChild()
@@ -300,11 +301,11 @@ class EphemeralIdReflowNotificationGuardTest : BaseTest() {
      *
      * pre-fix(자식 id 전량 재발급): reflow 후 문서에 요청 대상 id 가 더 이상 존재하지 않아
      * [com.starpiece.docunote.presentation.rendering.ViewportManager.computePageJumpTransform]
-     * 의 `pageTopContentPx` 조회가 미발견으로 no-op 되어(`ViewportManager.kt:397`) 점프가
-     * 조용히 소실된다. 자식 chain 길이가 불변인 reflow 아래 순번 재사용이 적용되면 요청 대상
+     * 의 `pageOriginContentPx` 조회가 미발견으로 no-op 되어 점프가 조용히 소실된다. 자식 chain
+     * 길이가 불변인 reflow 아래 순번 재사용이 적용되면 요청 대상
      * id 가 reflow 후에도 존속해 점프가 정상 성립한다.
      */
-    @Config(manifest = Config.NONE, sdk = [33], qualifiers = "mdpi")
+    @Config(manifest = Config.NONE, qualifiers = "mdpi")
     @Test
     fun `T-P1 - 점프 요청 소비 전 페이지 불변 reflow 가 끼어들어도 점프가 성립해야 한다`() {
         val domainEngine = newDomainEngine()

@@ -1,9 +1,8 @@
 package com.starpiece.docunote.application.viewmodel
 
 import android.content.ContentResolver
-import android.graphics.BitmapFactory
-import android.net.Uri
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.document.OverlayReorder
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.ImageElement
@@ -21,9 +20,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.model.LineStyle
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.mockkStatic
 import io.mockk.slot
-import io.mockk.unmockkStatic
 import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -33,15 +30,13 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
-import java.io.ByteArrayInputStream
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertSame
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.docunote.testImageMedia
 
 /**
  * [ImageViewModel] dispatch 정합 단위 테스트 — delete + transform + style path.
@@ -64,7 +59,7 @@ import org.junit.Test
  * - [ContentResolver] / [ImageEngine] 도 mockk(relaxed = true) — delete / transform
  * path 는 두 의존성을 호출하지 않음 (insert path 만 사용).
  * - `editorViewModel.document` StateFlow 는 [MutableStateFlow] backed 로 stub —
- * [ImageViewModel] init 시점의 `stateIn` eager subscription 정합 (`allImageElements`).
+ * [ImageViewModel] init 시점의 `stateIn` eager subscription 정합 (`imageEnabledReorders`).
  *
  * # 검증 시나리오 매트릭스
  *
@@ -92,6 +87,10 @@ import org.junit.Test
  * 13. **선택 영역 없음** — selectImage 호출 0 → updateSelectedImageStyle → dispatch 0 + 예외 0
  * (선두 null-guard silent no-op).
  *
+ * ## 순서 조정 forward (ReorderOverlay)
+ * 14. **forward** — imageEnabledReorders 가 controller 활성 집합을 그대로 노출(무선택 null ·
+ * 선택 후 집합), reorderSelectedImage → 단일 ReorderOverlay dispatch.
+ *
  * # 비검증 영역 (책임 분리)
  *
  * - **`executeReplaceOverlay` / `executeRemoveOverlay` outcome** (EphemeralPage NoOp /
@@ -99,11 +98,9 @@ import org.junit.Test
  * dispatch 정확성만 검증.
  * - **transform 제스처 입력 배선 / drag 중 비동기 누적 race** — transform 메서드 직접 호출
  * (제스처 미경유) 로 검증하며, 입력 배선 + 누적 정책은 입력 영역.
- * - **`insertImage` 의 SAF byte 파이프라인** — Content URI → InputStream → media/ sink 등록의
- *   IO 세부는 별도 영역. `insertImage` 가 dispatch 하는 [EditorCommand.AddOverlay] 의
- *   `target` 이 `Target.CaretDisplayPage`(해상형) 인지는 아래 ①-d 구동기 불변 leg 가
- *   검증한다 — 실 해상 결과(표시 권위 pageId 산출)는 도메인 가드
- *   [com.starpiece.docunote.domain.editor.AddOverlayCaretDisplayTargetGuardTest] 가 대조한다.
+ * - **이미지 삽입(배치 모드)** — 준비 · 고스트 · 확정 · 취소는 실 [EditorViewModel] · 실 엔진으로
+ *   결선한 [ImageViewModelPlacementTest] 가 검증한다(이 클래스는 [EditorViewModel] · [ImageEngine] 이
+ *   mock 이라 삽입 결과를 관측하지 못한다).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ImageViewModelTest : BaseTest() {
@@ -150,7 +147,7 @@ class ImageViewModelTest : BaseTest() {
  * **R10 primary 2/3 검증** — 선택된 image 의 deleteSelectedImage → 단일 RemoveOverlay dispatch.
  *
  * `editorViewModel.dispatch(EditorCommand.RemoveOverlay(ownerPageId, imageId))` 단일 dispatch
- * — Editor spec v0.6 §5.4 dispatch 정책 + §11.1 ESC-1 undo/redo 자연 통합.
+ * — Editor spec §5.4 dispatch 정책 + §11.1 undo/redo 자연 통합.
  */
  @Test
  fun `deleteSelectedImage — 선택된 image 는 단일 RemoveOverlay dispatch`() = runTest {
@@ -302,7 +299,7 @@ class ImageViewModelTest : BaseTest() {
  assertEquals(pageId, captured.captured.pageId)
  assertImageElementEquals(
  expectedSource = image,
- expectedTransform = image.transform.combine(ElementTransform(offsetX = 300, offsetY = -200)),
+ expectedTransform = image.transform.combine(ElementTransform(offsetX = 300, offsetY = 0)), // 위쪽 변 clamp: top −200 → 0 (닿은 축만 멈춤)
  actual = captured.captured.element
  )
  // setDocument 직접 우회 path 폐기 — 호출 0.
@@ -343,6 +340,7 @@ class ImageViewModelTest : BaseTest() {
  check(result is ImageElement) { "expected ImageElement but got ${result::class.simpleName}" }
  assertEquals(image.id, result.id)
  assertEquals(image.referenceKey, result.referenceKey)
+ assertSame(image.media, result.media)
  assertEquals(image.mimeType, result.mimeType)
  assertEquals(image.style, result.style)
  assertEquals(RectEMU(0, 0, 1100, 1100), result.bounds)
@@ -379,7 +377,7 @@ class ImageViewModelTest : BaseTest() {
  assertEquals(pageId, captured.captured.pageId)
  assertImageElementEquals(
  expectedSource = image,
- expectedTransform = image.transform.combine(ElementTransform(rotation = 45f)),
+ expectedTransform = image.transform.combine(ElementTransform(offsetX = 207, offsetY = 207, rotation = 45f)), // 놓는 순간 page 안으로: 가시 (−207, −207)-(1207, 1207) → (0, 0) (회전은 놓는 순간 page 안으로)
  actual = captured.captured.element
  )
  }
@@ -442,8 +440,8 @@ class ImageViewModelTest : BaseTest() {
  /**
  * transform 직후 selectedImageElement (핸들 SSoT) 가 완성 element 로 동기 갱신.
  *
- * dispatch 의 document StateFlow 갱신은 coroutine 으로 뒤따르나, 핸들 캐시는 dispatch
- * 직후 동기 갱신되어 핸들 렌더링 즉시 정합.
+ * 핸들 캐시는 dispatch 와 같은 호출 안에서 완성 element 로 갱신된다(이 테스트는
+ * EditorViewModel 을 격리하므로 document 반영은 보지 않는다).
  */
  @Test
  fun `transform — 핸들 캐시(selectedImageElement) 가 완성 element 로 동기 갱신`() = runTest {
@@ -460,7 +458,7 @@ class ImageViewModelTest : BaseTest() {
  assertNotNull(cached)
  assertImageElementEquals(
  expectedSource = image,
- expectedTransform = image.transform.combine(ElementTransform(offsetX = 300, offsetY = -200)),
+ expectedTransform = image.transform.combine(ElementTransform(offsetX = 300, offsetY = 0)), // 위쪽 변 clamp: top −200 → 0 (닿은 축만 멈춤)
  actual = cached!!
  )
  }
@@ -480,7 +478,8 @@ class ImageViewModelTest : BaseTest() {
  @Test
  fun `updateSelectedImageStyle — style 교체 element 로 단일 ReplaceOverlay dispatch + 핸들 캐시 동기 갱신`() = runTest {
  // Arrange — single page + single image overlay (DEFAULT style).
- val image = imageElementAt(left = 0, top = 0, right = 1000, bottom = 1000)
+ // 벽과 무관한 스타일 교체 검증 — 새 8pt 선의 잉크(돌출 50,800)가 페이지 안에 들도록 모서리에서 띄운 fixture.
+ val image = imageElementAt(left = 1_000_000, top = 1_000_000, right = 1_001_000, bottom = 1_001_000)
  documentFlow.value = documentWithOverlays(listOf(image))
  imageViewModel.selectImage(image.id)
 
@@ -686,7 +685,7 @@ class ImageViewModelTest : BaseTest() {
  * 완성 [ImageElement] 의 필드 단위 검증 helper.
  *
  * [ImageElement] 는 data class 가 아니라 reference equality 이므로 구조 비교 불가.
- * id / bounds / zOrder / referenceKey / mimeType 는 [expectedSource] 에서 보존되고,
+ * id / bounds / zOrder / referenceKey / media(같은 인스턴스) / mimeType 는 [expectedSource] 에서 보존되고,
  * transform 은 [expectedTransform] (data class — 구조 동등), style 은 [expectedStyle]
  * (기본 = source 보존, style path 는 교체 값 명시) 로 검증.
  */
@@ -701,74 +700,40 @@ class ImageViewModelTest : BaseTest() {
  assertEquals(expectedSource.bounds, actual.bounds)
  assertEquals(expectedSource.zOrder, actual.zOrder)
  assertEquals(expectedSource.referenceKey, actual.referenceKey)
+ assertSame(expectedSource.media, actual.media)
  assertEquals(expectedSource.mimeType, actual.mimeType)
  assertEquals(expectedTransform, actual.transform)
  assertEquals(expectedStyle, actual.style)
  }
 
  // ========================================
- // ①-d 구동기 불변 leg — insertImage 가 dispatch 하는 target 은 CaretDisplayPage
+ // 순서 조정 forward (ReorderOverlay)
  // ========================================
 
  /**
- * **①-d 구동기 불변 leg** — 신 D3=B2 의 실 수리 사슬(`EditorScreen` → [ImageViewModel] →
- * `dispatch`)을 구동기 교체 없이 그대로 재는 leg. `insertImage` 가 dispatch 하는
- * [EditorCommand.AddOverlay] 의 `target` 이 `Target.CaretDisplayPage` (해상형) 임을
- * 단언한다 — ViewModel 은 pageId 를 넘기지 않고, 산출 권위 표지만 dispatch 인자로
- * 전달한다. 그 표지가 실제로 올바른 pageId 로 해상되는지는 도메인 가드
- * ([com.starpiece.docunote.domain.editor.AddOverlayCaretDisplayTargetGuardTest])
- * 가 대조한다 — 이 test 는 `editorViewModel` 이 mockk 라 실 해상을 수행하지 않는다.
- *
- * `BitmapFactory.decodeByteArray` 는 [mockkStatic] 로 치환해 `Options.outWidth`/
- * `outHeight` 만 채워 넣는다(실 픽셀 디코딩은 이 test 의 관심사가 아니다). `insertImage` 의
- * 성공 콜백을 [CountDownLatch] 로 대기해, `Dispatchers.IO` 로의 진짜 스레드 홉이 있어도
- * dispatch 가 관측 가능한 시점까지 결정론적으로 블록한다.
+ * [ImageViewModel.imageEnabledReorders] 는 controller 활성 집합의 read-only forward 이고,
+ * [ImageViewModel.reorderSelectedImage] 는 controller `reorder` 의 thin forward 로 단일
+ * [EditorCommand.ReorderOverlay] 를 발행한다.
  */
  @Test
- fun `insertImage — dispatch 되는 AddOverlay 의 target 은 CaretDisplayPage (구동기 불변 leg)`() {
- // Arrange — SAF read 성공 경로.
- val uri = mockk<Uri>(relaxed = true)
- val rawBytes = byteArrayOf(1, 2, 3, 4)
- every { contentResolver.getType(uri) } returns "image/png"
- every { contentResolver.openInputStream(uri) } returns ByteArrayInputStream(rawBytes)
+ fun `reorderSelectedImage — imageEnabledReorders forward + 단일 ReorderOverlay dispatch`() = runTest {
+ // Arrange — 같은 겹침 층 [I1, I2], I1 선택.
+ val i1 = imageElementAt(left = 0, top = 0, right = 1000, bottom = 1000)
+ val i2 = imageElementAt(left = 0, top = 0, right = 1000, bottom = 1000)
+ documentFlow.value = documentWithOverlays(listOf(i1, i2))
+ assertEquals(null, imageViewModel.imageEnabledReorders.value)
+ imageViewModel.selectImage(i1.id)
+ assertEquals(setOf(OverlayReorder.TO_FRONT, OverlayReorder.FORWARD), imageViewModel.imageEnabledReorders.value)
 
- mockkStatic(BitmapFactory::class)
- every {
- BitmapFactory.decodeByteArray(any(), any(), any(), any())
- } answers {
- val options = arg<BitmapFactory.Options>(3)
- options.outWidth = 800
- options.outHeight = 600
- null
- }
-
- val builtElement = imageElementAt(left = 0, top = 0, right = 800, bottom = 600)
- every {
- imageEngine.buildImage(any(), any(), any(), any(), any(), any())
- } returns builtElement
-
- val captured = slot<EditorCommand.AddOverlay>()
- every { editorViewModel.dispatch(capture(captured)) } returns Unit
-
- val latch = CountDownLatch(1)
-
- try {
  // Act
- imageViewModel.insertImage(uri) { latch.countDown() }
- assertTrue(
- "insertImage 콜백이 시간 내 완료돼야 함",
- latch.await(5, TimeUnit.SECONDS)
- )
+ imageViewModel.reorderSelectedImage(OverlayReorder.FORWARD)
 
- // Assert — ViewModel 은 pageId 를 넘기지 않고 dispatch 시점 도메인 해상 표지만 전달.
- verify(exactly = 1) { editorViewModel.dispatch(any<EditorCommand.AddOverlay>()) }
- assertEquals(
- EditorCommand.AddOverlay.Target.CaretDisplayPage,
- captured.captured.target
- )
- assertEquals(builtElement, captured.captured.element)
- } finally {
- unmockkStatic(BitmapFactory::class)
+ // Assert — owner pageId + i1.id + FORWARD 로 단일 ReorderOverlay dispatch.
+ verify(exactly = 1) {
+ editorViewModel.dispatch(EditorCommand.ReorderOverlay(pageId, i1.id, OverlayReorder.FORWARD))
+ }
+ verify(exactly = 1) {
+ editorViewModel.dispatch(any<EditorCommand.ReorderOverlay>())
  }
  }
 
@@ -796,7 +761,7 @@ class ImageViewModelTest : BaseTest() {
  id = ElementId.generate(),
  bounds = RectEMU(left = left.toLong(), top = top.toLong(), right = right.toLong(), bottom = bottom.toLong()),
  zOrder = 0,
- referenceKey = "media/img-test.png",
+ media = testImageMedia("media/img-test.png"),
  mimeType = "image/png",
  transform = ElementTransform.IDENTITY
  )

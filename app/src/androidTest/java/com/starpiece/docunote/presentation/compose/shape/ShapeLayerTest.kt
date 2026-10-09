@@ -2,11 +2,14 @@ package com.starpiece.docunote.presentation.compose.shape
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -21,6 +24,7 @@ import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
@@ -92,13 +96,14 @@ class ShapeLayerTest {
             Box(modifier = Modifier.fillMaxSize().testTag("container")) {
                 ShapeLayer(
                     liveShapeState = null,
-                    liveShapeOwnerPageTopContentPx = null,
+                    liveShapeOwnerPageOriginContentPx = null,
                     selectedShapeElement = null,
                     shapeEphemeralActive = false,
-                    ownerPageTopContentPx = 0f,
+                    ownerPageOriginContentPx = PointPx.ORIGIN,
                     mediaContext = testMediaContext(),
                     shapeRenderer = renderer,
                     transformState = TransformState.IDENTITY,
+                    scaleProvider = { 1f },
                     modifier = Modifier.testTag("shapeLayer")
                 )
             }
@@ -133,13 +138,14 @@ class ShapeLayerTest {
             Box(modifier = Modifier.fillMaxSize().testTag("container")) {
                 ShapeLayer(
                     liveShapeState = liveState,
-                    liveShapeOwnerPageTopContentPx = 0f,
+                    liveShapeOwnerPageOriginContentPx = PointPx.ORIGIN,
                     selectedShapeElement = null,
                     shapeEphemeralActive = false,
-                    ownerPageTopContentPx = 0f,
+                    ownerPageOriginContentPx = PointPx.ORIGIN,
                     mediaContext = testMediaContext(),
                     shapeRenderer = renderer,
                     transformState = TransformState.IDENTITY,
+                    scaleProvider = { 1f },
                     modifier = Modifier.testTag("shapeLayer")
                 )
             }
@@ -172,13 +178,14 @@ class ShapeLayerTest {
             Box(modifier = Modifier.fillMaxSize().testTag("container")) {
                 ShapeLayer(
                     liveShapeState = null,
-                    liveShapeOwnerPageTopContentPx = null,
+                    liveShapeOwnerPageOriginContentPx = null,
                     selectedShapeElement = selectedShape,
                     shapeEphemeralActive = false,
-                    ownerPageTopContentPx = 0f,
+                    ownerPageOriginContentPx = PointPx.ORIGIN,
                     mediaContext = testMediaContext(),
                     shapeRenderer = renderer,
                     transformState = TransformState.IDENTITY,
+                    scaleProvider = { 1f },
                     modifier = Modifier.testTag("shapeLayer")
                 )
             }
@@ -220,13 +227,14 @@ class ShapeLayerTest {
             Box(modifier = Modifier.fillMaxSize().testTag("container")) {
                 ShapeLayer(
                     liveShapeState = liveState,
-                    liveShapeOwnerPageTopContentPx = 0f,
+                    liveShapeOwnerPageOriginContentPx = PointPx.ORIGIN,
                     selectedShapeElement = selectedShape,
                     shapeEphemeralActive = false,
-                    ownerPageTopContentPx = 0f,
+                    ownerPageOriginContentPx = PointPx.ORIGIN,
                     mediaContext = testMediaContext(),
                     shapeRenderer = renderer,
                     transformState = TransformState.IDENTITY,
+                    scaleProvider = { 1f },
                     modifier = Modifier.testTag("shapeLayer")
                 )
             }
@@ -268,13 +276,14 @@ class ShapeLayerTest {
             Box(modifier = Modifier.fillMaxSize().testTag("container")) {
                 ShapeLayer(
                     liveShapeState = liveState,
-                    liveShapeOwnerPageTopContentPx = 0f,
+                    liveShapeOwnerPageOriginContentPx = PointPx.ORIGIN,
                     selectedShapeElement = null,
                     shapeEphemeralActive = false,
-                    ownerPageTopContentPx = 0f,
+                    ownerPageOriginContentPx = PointPx.ORIGIN,
                     mediaContext = testMediaContext(),
                     shapeRenderer = renderer,
                     transformState = transformState,
+                    scaleProvider = { 1f },
                     modifier = Modifier.testTag("shapeLayer")
                 )
             }
@@ -309,13 +318,14 @@ class ShapeLayerTest {
                             style = ShapeStyle.DEFAULT,
                             ownerPageId = PageId.generate()
                         ),
-                        liveShapeOwnerPageTopContentPx = 0f,
+                        liveShapeOwnerPageOriginContentPx = PointPx.ORIGIN,
                         selectedShapeElement = null,
                         shapeEphemeralActive = false,
-                        ownerPageTopContentPx = 0f,
+                        ownerPageOriginContentPx = PointPx.ORIGIN,
                         mediaContext = testMediaContext(),
                         shapeRenderer = renderer,
                         transformState = TransformState.IDENTITY,
+                        scaleProvider = { 1f },
                         modifier = Modifier.testTag("shapeLayer_${type.name}")
                     )
                 }
@@ -349,13 +359,14 @@ class ShapeLayerTest {
             Box(modifier = Modifier.fillMaxSize().testTag("container")) {
                 ShapeLayer(
                     liveShapeState = null,
-                    liveShapeOwnerPageTopContentPx = null,
+                    liveShapeOwnerPageOriginContentPx = null,
                     selectedShapeElement = lineShape,
                     shapeEphemeralActive = false,
-                    ownerPageTopContentPx = 0f,
+                    ownerPageOriginContentPx = PointPx.ORIGIN,
                     mediaContext = testMediaContext(),
                     shapeRenderer = renderer,
                     transformState = TransformState.IDENTITY,
+                    scaleProvider = { 1f },
                     modifier = Modifier.testTag("shapeLayer")
                 )
             }
@@ -426,10 +437,14 @@ class ShapeLayerTest {
      * 회색을 흡수하기 위해 0.35 임계를 둔다.
      *
      * 측정 전제(모두 [fixedDpi]=320f 고정에 의존):
-     * - render(본체) 후 renderHandles(선택 테두리 파랑 1.5px·핸들)가 후행 드로우되지만, 본체 검정
-     *   strokeWidth(2pt≈8.9px @320dpi)가 파랑 테두리(고정 1.5px·비-스케일)보다 충분히 넓어 perimeter
-     *   양측에 검정이 잔존한다 → 외곽 near-black bbox 가 본체 extent 로 보존된다(dpi 가 낮아져 본체
-     *   strokeWidth 가 1.5px 이하로 좁아지면 파랑이 본체를 덮어 false-RED 가 될 수 있음 — 320dpi 에서 안전).
+     * - render(본체) 후 renderHandles(선택 테두리 파랑·핸들)가 후행 드로우되지만, 본체 검정
+     *   strokeWidth(2pt≈8.9px @320dpi)가 파랑 테두리보다 충분히 넓어 perimeter 양측에 검정이
+     *   잔존한다 → 외곽 near-black bbox 가 본체 extent 로 보존된다. 선택 테두리는 화면 dp 규격
+     *   (1.5dp)을 호출부의 `Density`(zoom 무관 화면 상수)로 역보정한 px 라 실제 디바이스 밀도에
+     *   따라 달라지므로, 이 파일의 두 리사이즈 추종 테스트는 `LocalDensity` 를 `Density(2f)` 로
+     *   명시 고정해(→ 테두리 3px) 이 전제를 디바이스 무관 결정론으로 만든다(3px < 8.9px, 안전).
+     *   (파란 테두리는 어차피 순수 파랑(blue≈1.0)이라 near-black 판정에서 항상 배제되지만, 경계
+     *   안티에일리어싱 회색 오염을 줄이기 위해 테두리를 얇게 유지한다).
      * - 캡처 surface 는 fillMaxSize container 라 측정 가능 영역이 surface 폭에 의존한다. 호출부가 기대
      *   extent + 여유 이상의 폭을 사전 확인한 뒤 bbox 를 측정한다(타깃 10인치 landscape tablet 에서 여유).
      */
@@ -497,20 +512,26 @@ class ShapeLayerTest {
         val id = ElementId.generate()
 
         // 작은 도형(0.5 inch = 457_200 EMU = 160 px)으로 컴포지션 시작 → Path 캐시 적재.
+        // LocalDensity 를 Density(2f) 로 명시 고정 — 선택 테두리(화면 dp 규격)의 px 폭이 실제
+        // 디바이스 밀도가 아닌 결정론적 값(3px)이 되어, 본체 strokeWidth(≈8.9px)와의 폭 비교
+        // 전제(bodyPixelBounds KDoc)가 디바이스 무관으로 성립한다.
         val selected = mutableStateOf(squareAt(id, 457_200L))
         composeTestRule.setContent {
-            Box(modifier = Modifier.fillMaxSize().testTag("container")) {
-                ShapeLayer(
-                    liveShapeState = null,
-                    liveShapeOwnerPageTopContentPx = null,
-                    selectedShapeElement = selected.value,
-                    shapeEphemeralActive = true,
-                    ownerPageTopContentPx = 0f,
-                    mediaContext = media,
-                    shapeRenderer = renderer,
-                    transformState = TransformState.IDENTITY,
-                    modifier = Modifier.testTag("shapeLayer")
-                )
+            CompositionLocalProvider(LocalDensity provides Density(2f)) {
+                Box(modifier = Modifier.fillMaxSize().testTag("container")) {
+                    ShapeLayer(
+                        liveShapeState = null,
+                        liveShapeOwnerPageOriginContentPx = null,
+                        selectedShapeElement = selected.value,
+                        shapeEphemeralActive = true,
+                        ownerPageOriginContentPx = PointPx.ORIGIN,
+                        mediaContext = media,
+                        shapeRenderer = renderer,
+                        transformState = TransformState.IDENTITY,
+                        scaleProvider = { 1f },
+                        modifier = Modifier.testTag("shapeLayer")
+                    )
+                }
             }
         }
         composeTestRule.waitForIdle()
@@ -555,21 +576,25 @@ class ShapeLayerTest {
         val media = fixedMediaContext()
         val id = ElementId.generate()
 
-        // 1 inch = 914_400 EMU = 320 px 로 컴포지션 시작.
+        // 1 inch = 914_400 EMU = 320 px 로 컴포지션 시작. LocalDensity 명시 고정 근거는
+        // [shapeLayer_ephemeralBody_followsGeometryResize_largerExtent] 의 동일 주석 참조.
         val selected = mutableStateOf(squareAt(id, 914_400L))
         composeTestRule.setContent {
-            Box(modifier = Modifier.fillMaxSize().testTag("container")) {
-                ShapeLayer(
-                    liveShapeState = null,
-                    liveShapeOwnerPageTopContentPx = null,
-                    selectedShapeElement = selected.value,
-                    shapeEphemeralActive = true,
-                    ownerPageTopContentPx = 0f,
-                    mediaContext = media,
-                    shapeRenderer = renderer,
-                    transformState = TransformState.IDENTITY,
-                    modifier = Modifier.testTag("shapeLayer")
-                )
+            CompositionLocalProvider(LocalDensity provides Density(2f)) {
+                Box(modifier = Modifier.fillMaxSize().testTag("container")) {
+                    ShapeLayer(
+                        liveShapeState = null,
+                        liveShapeOwnerPageOriginContentPx = null,
+                        selectedShapeElement = selected.value,
+                        shapeEphemeralActive = true,
+                        ownerPageOriginContentPx = PointPx.ORIGIN,
+                        mediaContext = media,
+                        shapeRenderer = renderer,
+                        transformState = TransformState.IDENTITY,
+                        scaleProvider = { 1f },
+                        modifier = Modifier.testTag("shapeLayer")
+                    )
+                }
             }
         }
         composeTestRule.waitForIdle()

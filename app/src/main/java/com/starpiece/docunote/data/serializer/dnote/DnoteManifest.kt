@@ -6,14 +6,14 @@ import kotlinx.serialization.Serializable
 /**
  * .dnote 파일의 manifest.json 전체 스키마.
  *
- * .dnote ZIP 컨테이너 내 두 번째 entry로 저장되며, 파일의 메타데이터와
+ * .dnote ZIP 컨테이너 내 마지막 entry로 저장되며, 파일의 메타데이터와
  * part 목록(무결성 검증 정보 포함)을 담습니다.
  *
- * JSON 예시 (formatVersion 2.6):
+ * JSON 예시 (formatVersion 2.7):
  * ```json
  * {
  * "format": "dnote",
- * "formatVersion": "2.6",
+ * "formatVersion": "2.7",
  * "appVersion": "0.1.0",
  * "displayName": "회의록 2026-04-28",
  * "createdAt": "2026-04-26T12:34:56Z",
@@ -35,9 +35,9 @@ import kotlinx.serialization.Serializable
  * 라이브러리 항목의 사용자 표시 이름을 manifest 에 영속화합니다.
  * 인덱스 손상 시 자가 복구 (.dnote 스캔 + manifest 부분 파싱)로 복원하기 위함.
  *
- * - 기본값 `""` → 1.0 파일 로드 시 (필드 없음) `ignoreUnknownKeys=true` 와 결합되어 안전
+ * - 기본값 `""` → 이 필드가 없는 구세대 파일 로드 시 `ignoreUnknownKeys=true` 와 결합되어 안전
  * - 빈 문자열은 "displayName 미설정" 시그널 → 자가 복구 시 fileName(UUID) 등으로 fallback
- * - Loose 호환성 (Major 일치) 정책에 따라 1.0 ↔ 1.1 양방향 forward compat 보장
+ * - Loose 호환성 (Major 버전 일치) 정책에 따라 Minor 버전 간 양방향 forward compat 보장
  *
  * # 검증 (모델 단계)
  * - `format` 필드는 [DnoteFormat.FORMAT_IDENTIFIER] 와 정확히 일치해야 함

@@ -4,18 +4,16 @@ import android.graphics.Canvas
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.Page
-import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
-import com.starpiece.docunote.presentation.layout.PaintPool
 
 /**
  * [RenderingPipeline] 의 표준 구현체.
  *
- * # 책임 (Renderer spec v0.11 §11.1)
+ * # 책임 (Renderer spec §11.1)
  *
- * 본 클래스는 [RenderingPipeline] 의 4 메서드 ([renderPage] / [renderDocument] /
- * [renderViewport] / [invalidateAllCaches]) 를 구현하는 표준 진입점이다. 한 [Page] 의
+ * 본 클래스는 [RenderingPipeline] 의 3 메서드 ([renderPage] / [renderDocument] /
+ * [renderViewport]) 를 구현하는 표준 진입점이다. 한 [Page] 의
  * 합성 (Background → TextFlow → overlays) 은 본 클래스가 직접 수행하지 않고
- * [PageRenderer] 로 위임한다 — 책임 분리 (Renderer spec v0.11 §11.1 / §11.2).
+ * [PageRenderer] 로 위임한다 — 책임 분리 (Renderer spec §11.1 / §11.2).
  *
  * # 매체 무관 단일 진입점
  *
@@ -23,7 +21,7 @@ import com.starpiece.docunote.presentation.layout.PaintPool
  * 호출자 (ViewModel / [com.starpiece.docunote.domain.export.PdfExporter] /
  * [com.starpiece.docunote.presentation.library.thumbnail.CanvasThumbnailGenerator]) 는
  * 본 클래스를 동일하게 호출하며, DPI / 색상 공간 / target context 차이는 mediaContext 가
- * 강제한다. 캔버스 좌표 변환 트릭 사용 안 함 (Renderer spec v0.11 §3.2) — 이는 본 클래스
+ * 강제한다. 캔버스 좌표 변환 트릭 사용 안 함 (Renderer spec §3.2) — 이는 본 클래스
  * **내부**에서 EMU→px 변환을 `canvas.scale` 로 대체하지 않는다는 뜻이다(변환은 항상
  * [DefaultPageRenderer] 의 스칼라 산식으로 수행). 호출자가 좌표 계약(위 "좌표 계약" 절 —
  * 좌표계 정렬은 호출자 책임)에 따라 페이지 원점을 옮기거나(위 `renderViewport` 의 page
@@ -36,7 +34,7 @@ import com.starpiece.docunote.presentation.layout.PaintPool
  *
  * `PermanentPage` / `EphemeralPage` sealed match 후 각 분기의 합성 정책은 [PageRenderer]
  * 가 담당한다. 본 클래스는 Page 의 종류를 직접 알지 않고 단순 위임만 수행한다 (책임 분리
- * — Renderer spec v0.11 §11.2).
+ * — Renderer spec §11.2).
  *
  * # 좌표 계약
  *
@@ -49,16 +47,7 @@ import com.starpiece.docunote.presentation.layout.PaintPool
  *   미리 적용한 상태. 본 메서드는 가시 페이지 list 를 순회하며 [PageRenderer.render]
  *   를 위임 호출한다.
  *
- * # invalidateAllCaches — 캐시 참조 직접 주입
- *
- * [invalidateAllCaches] 는 constructor injection 으로 주입된 [PaintPool] /
- * [ImageBitmapCache] 의 캐시를 무효화한다. 캐시 참조가 null 이면 해당 캐시 clear 를
- * skip 한다 — 격리된 일회용 스택 (ThumbnailRenderingStackFactory /
- * PdfRenderingStackFactory) 에서는 캐시 무효화가 불필요하므로 null 전달이 자연스럽다.
- *
  * @property pageRenderer 한 [Page] 의 합성을 위임하는 [PageRenderer] 구현체.
- * @property paintPool [PaintPool] 캐시 참조. null 이면 [invalidateAllCaches] 시 skip.
- * @property imageBitmapCache [ImageBitmapCache] 참조. null 이면 [invalidateAllCaches] 시 skip.
  *
  * @see RenderingPipeline
  * @see PageRenderer
@@ -66,9 +55,7 @@ import com.starpiece.docunote.presentation.layout.PaintPool
  * @see RenderMediaContext
  */
 class RenderingPipelineImpl(
-    private val pageRenderer: PageRenderer,
-    private val paintPool: PaintPool? = null,
-    private val imageBitmapCache: ImageBitmapCache? = null
+    private val pageRenderer: PageRenderer
 ) : RenderingPipeline {
 
     override fun renderPage(
@@ -101,23 +88,18 @@ class RenderingPipelineImpl(
         skipElementIds: Set<ElementId>
     ) {
         // 각 page 별로 Canvas.save / Canvas.translate / Canvas.restore 사용 — multi-page
-        // vertical advance 의 SSoT 위임 (PageViewport.pageTopContentPx). page A 의 translate
-        // 가 page B 에 누적되지 않도록 save / restore 로 transform 격리한다.
+        // 격자 병진(주축 advance + 교차축 중심축 정렬) 의 SSoT 위임
+        // (PageViewport.pageOriginContentPx). page A 의 translate 가 page B 에 누적되지 않도록
+        // save / restore 로 transform 격리한다.
         //
         // skipElementIds 는 Screen 매체 전용 — renderPage / renderDocument (PDF / Thumbnail)
         // 경로는 본 인자를 미전달하므로 매체 무관성이 보존된다 (default emptySet).
         viewportPages.forEach { viewport ->
+            val origin = viewport.pageOriginContentPx
             canvas.save()
-            canvas.translate(0f, viewport.pageTopContentPx)
+            canvas.translate(origin.x, origin.y)
             pageRenderer.render(canvas, document, viewport.page, mediaContext, skipElementIds)
             canvas.restore()
         }
-    }
-
-    override fun invalidateAllCaches() {
-        // PaintPool.clearCache() — Typeface LRU + FontMetric LRU 전체 무효화.
-        paintPool?.clearCache()
-        // ImageBitmapCache.clear() — referenceKey → Bitmap LRU 전체 무효화.
-        imageBitmapCache?.clear()
     }
 }

@@ -22,8 +22,11 @@ import com.starpiece.docunote.domain.document.model.PageMargins
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PageSize
 import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.editor.Cursor
+import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.presentation.input.InputMode
@@ -31,6 +34,7 @@ import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -41,18 +45,20 @@ import org.robolectric.annotation.Config
  * element 생성/삭제 attribution 가드 — element 생성(도형·손글씨) / eraser 삭제의 owner page 귀속이
  * **그린 band**(firstHit.pageId) 와 일치함을 봉인한다.
  *
- * # 검증 축 (AC1)
+ * # 검증 축
  *
  * 실 [EditorInputLayer] pointerInput pump 를 pointer 주입으로 구동해, 생성 helper 가 owner 를
  * 각인/dispatch 하는 pageId 를 관측한다:
  *
- * - **도형**([ShapeViewModel.startDrawing]) — 인자 제거(P2) 이후 owner 관측 지점이 시작(각인)
- *   시점으로 이동했다 — startDrawing 이 받는 `ownerPageId`.
- * - **손글씨**([HandwritingViewModel.endLiveStroke]) — endLiveStroke 의 `targetPageId`.
+ * - **도형**([ShapeViewModel.startDrawing]) — owner 는 그리기 시작에서 각인된다(확정 함수는 page 인자를 받지
+ *   않는다) — startDrawing 이 받는 `ownerPageId`.
+ * - **손글씨**([HandwritingViewModel.startLiveStroke]) — owner 는 획 시작에서 각인된다(확정 함수는 page 인자를 받지
+ *   않는다) — startLiveStroke 가 받는 `ownerPageId`.
  * - **eraser**([HandwritingViewModel.eraseStrokeElementsAt]) — eraseStrokeElementsAt 의 `pageId`.
- * - **eraser 시각 커서**([HandwritingViewModel.updateEraserCursor]) — 지우기 호출과 **같은 인자**
- *   (pageId / center / radius)로 각인되는가 + up 프레임의
- *   [HandwritingViewModel.clearEraserCursor]. 시각=히트 동일 값 소비(UDQ-1=A)가 코드 인접성이
+ * - **eraser 시각 커서**([HandwritingViewModel.updateEraserCursor]) — 같은 입력 프레임의 지우기 호출과 **같은 인자**
+ *   (pageId / center / radius)로 각인되는가(손가락 지우개는 손가락 판정이 잉크로 날 때까지 지우기를 미뤄 재생하므로 호출
+ *   시점은 다를 수 있어도 인자 짝은 같다) + up 프레임의
+ *   [HandwritingViewModel.clearEraserCursor]. 시각=히트 동일 값 소비가 코드 인접성이
  *   아니라 관측으로 봉인된다.
  *
  * # oracle 원칙 (독립 리터럴 + 판별 속성)
@@ -69,10 +75,11 @@ import org.robolectric.annotation.Config
  *
  * IDENTITY transform (scale=1) → content pixel == content 좌표. 노드 크기를 [LocalDensity] 로
  * px 고정해 density 무관하게 주입 좌표가 정확히 content px 가 되도록 한다. dpi=72 에서 A5 page0
- * 높이(px)는 약 595px 이므로 y≈800px 주입은 page1 band 에 사상된다.
+ * 높이(px)는 약 595px 이므로 y≈800px 주입은 page1 band 에 사상된다. 손가락 펜 켬의 손가락은 slop 이내 짧은 끌기를 tap 으로
+ * 판정하므로(잉크를 거둔다) 주입 끌기는 slop 을 넘는 (40, 40) px 다 — 끝점 (340, 840) 도 page1 band 안이다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1000dp-h1600dp")
+@Config(manifest = Config.NONE, qualifiers = "w1000dp-h1600dp")
 class ElementCreationAttributionTest : BaseTest() {
 
     @get:Rule
@@ -127,10 +134,10 @@ class ElementCreationAttributionTest : BaseTest() {
             editorViewModel = editorVm
         )
 
-        // startDrawing 은 그린 band(page1) 를 owner 로 정확히 1회 각인한다 (owner=band). P2(인자
-        //   제거) 이후 관측 지점이 커밋(commitShape)에서 시작(startDrawing)으로 이동했다 —
-        //   판별 대상은 동일(실 EditorInputLayer pointer pump 가 owner 를 그린 밴드로 판정하는가):
-        //   잘못된 소스(cursor page0) 각인 시 startDrawing(page0, …) 로 관측돼 이 검증이 no-match RED.
+        // startDrawing 은 그린 band(page1) 를 owner 로 정확히 1회 각인한다 (owner=band). 확정 함수(commitShape)는
+        //   page 인자를 받지 않으므로 owner 의 관측 지점은 시작(startDrawing)이다. 판별 대상은 실 EditorInputLayer
+        //   pointer pump 가 owner 를 그린 밴드로 판정하는가 — 잘못된 소스(cursor page0) 각인 시
+        //   startDrawing(page0, …) 로 관측돼 이 검증이 no-match RED.
         verify(exactly = 1) { shapeVm.startDrawing(expectedBand, any()) }
         // commitShape 은 인자 없이 정확히 1회 호출된다 — dispatch target 은 각인된 상태에서만 읽힌다.
         verify(exactly = 1) { shapeVm.commitShape() }
@@ -146,21 +153,20 @@ class ElementCreationAttributionTest : BaseTest() {
 
         hostAndDrag(
             document = document,
-            inputMode = InputMode.HandwritingInput,
+            inputMode = InputMode.ShapeDrawing,
             penConfig = PenConfig(penType = PenType.PEN),
             shapeViewModel = null,
             handwritingViewModel = hwVm,
             editorViewModel = editorVm
         )
 
-        // startLiveStroke 은 그린 band(page1) 를 owner 로 정확히 1회 각인한다 (owner=band). P2
-        //   (인자 제거) 이후 관측 지점이 커밋(endLiveStroke)에서 시작(startLiveStroke)으로
-        //   이동했다 — 판별 대상은 동일(실 EditorInputLayer pointer pump 가 owner 를 그린 밴드로
-        //   판정하는가): 잘못된 소스(cursor page0) 각인 시 startLiveStroke(page0, …) 로 관측돼
-        //   이 검증이 no-match RED.
+        // startLiveStroke 은 그린 band(page1) 를 owner 로 정확히 1회 각인한다 (owner=band). 확정 함수(endLiveStroke)는
+        //   page 인자를 받지 않으므로 owner 의 관측 지점은 시작(startLiveStroke)이다. 판별 대상은 실 EditorInputLayer
+        //   pointer pump 가 owner 를 그린 밴드로 판정하는가 — 잘못된 소스(cursor page0) 각인 시
+        //   startLiveStroke(page0, …) 로 관측돼 이 검증이 no-match RED.
         verify(exactly = 1) { hwVm.startLiveStroke(expectedBand, any()) }
-        // endLiveStroke 은 인자 없이 정확히 1회 호출된다 — dispatch target 은 각인된 상태에서만
-        //   읽힌다.
+        // endLiveStroke 은 page 인자 없이(penType · color · baseWidth 만) 정확히 1회 호출된다 — dispatch
+        //   target 은 각인된 상태에서만 읽힌다.
         verify(exactly = 1) { hwVm.endLiveStroke(any(), any(), any()) }
     }
 
@@ -174,7 +180,7 @@ class ElementCreationAttributionTest : BaseTest() {
 
         hostAndDrag(
             document = document,
-            inputMode = InputMode.HandwritingInput,
+            inputMode = InputMode.ShapeDrawing,
             penConfig = PenConfig(penType = PenType.ERASER),
             shapeViewModel = null,
             handwritingViewModel = hwVm,
@@ -182,12 +188,12 @@ class ElementCreationAttributionTest : BaseTest() {
         )
 
         // eraseStrokeElementsAt 은 그린 band(page1) pageId 로 (첫 프레임 포함) 호출된다.
-        //   pre-fix 는 cursor page(page0) 로 호출되어 이 검증이 no-match RED.
+        //   잘못된 소스(cursor page0)로 귀속하면 eraseStrokeElementsAt(page0, …) 로 관측돼 이 검증이 no-match RED.
         verify(atLeast = 1) { hwVm.eraseStrokeElementsAt(expectedBand, any(), any(), any()) }
     }
 
     /**
-     * UDQ-1=A 의 핵심 주장(**시각=히트 동일 값 소비**)을 각인 사슬에서 봉인한다 — draw 본체
+     * 지우개 시각 커서의 핵심 주장(**시각=히트 동일 값 소비**)을 각인 사슬에서 봉인한다 — draw 본체
      * ([drawEraserCursorContent]) 가 받은 값을 옳게 그리는가는 별개 축이며, 여기서는 그 값이
      * `eraseStrokeElementsAt` 에 넘어간 값과 **같은 인자**로 각인되는지를 실 pointer pump 로
      * 관측한다. 산식 이중화 0 이라는 주장이 코드 인접성이라는 사람 규율에만 의존하지 않게 한다.
@@ -221,7 +227,7 @@ class ElementCreationAttributionTest : BaseTest() {
 
         hostAndDrag(
             document = document,
-            inputMode = InputMode.HandwritingInput,
+            inputMode = InputMode.ShapeDrawing,
             penConfig = PenConfig(penType = PenType.ERASER),
             shapeViewModel = null,
             handwritingViewModel = hwVm,
@@ -236,7 +242,8 @@ class ElementCreationAttributionTest : BaseTest() {
         verify(exactly = eraseX.size) { hwVm.eraseStrokeElementsAt(expectedBand, any(), any(), any()) }
         verify(exactly = cursorCenters.size) { hwVm.updateEraserCursor(expectedBand, any(), any()) }
 
-        // 좌표·반경 축 — 두 호출이 같은 프레임마다 짝지어 일어나고 인자가 완전 동치.
+        // 좌표·반경 축 — 두 호출이 같은 입력 프레임의 인자로 짝지어 일어나고 인자가 완전 동치(손가락 지우개는 손가락
+        //   판정이 잉크로 날 때까지 지우기를 미뤄 재생하지만 재생 순서가 입력 순서라 i 번째 짝이 그대로 맞는다).
         //   본 하네스의 주입(down→move→up)은 밴드를 이탈하지 않으므로 1:1 이다.
         cursorCenters.indices.forEach { i ->
             assertThat(cursorCenters[i].x).isEqualTo(eraseX[i])
@@ -259,7 +266,14 @@ class ElementCreationAttributionTest : BaseTest() {
         handwritingViewModel: HandwritingViewModel,
         editorViewModel: EditorViewModel
     ) {
-        val viewportManager = ViewportManagerImpl()
+        // EditorInputLayer 손글씨 pre-gate 의 디버그 로그 분기가 이 레이어에 첫 VM selection
+        //   read 를 만든다. relaxed mock 은 StateFlow<Selection> 반환을
+        //   스스로 유도하지 못하므로 여기서 명시 스텁한다.
+        val firstParagraphId = (document.pages[0] as PermanentPage).flow.paragraphs.first().id
+        every { editorViewModel.selection } returns
+            MutableStateFlow(Selection.collapsed(Cursor(firstParagraphId, 0)))
+
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         composeTestRule.setContent {
             val density = LocalDensity.current
             val wDp = with(density) { nodeWidthPx.toDp() }
@@ -271,11 +285,13 @@ class ElementCreationAttributionTest : BaseTest() {
                     inputMode = inputMode,
                     fingerAsPenEnabled = true,
                     penConfig = penConfig,
+                    eraserTipConfig = PenConfig(penType = PenType.ERASER),
                     handwritingViewModel = handwritingViewModel,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = viewportManager,
                     transformStateProvider = { TransformState.IDENTITY },
                     dpi = dpi,
+                    tickClock = { composeTestRule.mainClock.currentTime },
                     shapeViewModel = shapeViewModel,
                     modifier = Modifier.testTag(tag)
                 )
@@ -284,7 +300,7 @@ class ElementCreationAttributionTest : BaseTest() {
 
         composeTestRule.onNodeWithTag(tag).performTouchInput {
             down(Offset(downX, downY))
-            moveBy(Offset(10f, 10f))
+            moveBy(Offset(40f, 40f))
             up()
         }
         composeTestRule.waitForIdle()

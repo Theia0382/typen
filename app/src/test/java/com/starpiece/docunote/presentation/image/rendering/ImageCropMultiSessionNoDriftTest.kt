@@ -16,6 +16,7 @@ import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
 import com.starpiece.docunote.presentation.rendering.ColorSpaceHint
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderTarget
+import com.starpiece.docunote.presentation.rendering.ResolvedCropChrome
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.Assert.assertEquals
@@ -23,6 +24,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.starpiece.docunote.testImageMedia
 
 /**
  * crop 다중 세션 무드리프트 + within-session 무점프 실 경로 가드 (AC2 제약1·제약3 / R6 / R7) —
@@ -58,6 +60,9 @@ class ImageCropMultiSessionNoDriftTest : BaseTest() {
 
     private val dpi = 160f
 
+    /** 본 파일의 오라클(다중 세션 무드리프트)과 무관한 임의 crop chrome 리터럴 — 신설 필수 인자 배선만 확인. */
+    private val cropChrome = ResolvedCropChrome(outlineStrokeWidthPx = 1.5f, markLengthPx = 16f, markThicknessPx = 3f)
+
     /** 비-항등 선형부 — legacy scale≠1 × θ≠0 (삼중결합 R7). */
     private val transform0 = ElementTransform(rotation = 30f, scaleX = 1.3f, scaleY = 0.7f)
 
@@ -89,7 +94,7 @@ class ImageCropMultiSessionNoDriftTest : BaseTest() {
 
     private fun renderer(): ImageRendererImpl {
         val cache = mockk<ImageBitmapCache>()
-        every { cache.get(any(), any()) } returns bitmap()
+        every { cache.get(any()) } returns bitmap()
         return ImageRendererImpl(imageBitmapCache = cache, dpi = dpi)
     }
 
@@ -104,7 +109,7 @@ class ImageCropMultiSessionNoDriftTest : BaseTest() {
         id = ElementId("crop-multi"),
         bounds = bounds0,
         zOrder = 0,
-        referenceKey = "media/img-crop-multi.png",
+        media = testImageMedia("media/img-crop-multi.png"),
         mimeType = "image/png",
         transform = transform0,
         style = ImageStyle(border = null, crop = crop0)
@@ -148,7 +153,7 @@ class ImageCropMultiSessionNoDriftTest : BaseTest() {
     }
 
     private fun previewBody(el: ImageElement): FloatArray {
-        val ctm = capture { c -> renderer().renderCropPreview(c, el, mediaContext()) }
+        val ctm = capture { c -> renderer().renderCropPreview(c, el, mediaContext(), cropChrome) }
         return fCornersPixel.copyOf().also { ctm.toMatrix().mapPoints(it) }
     }
 
@@ -242,7 +247,7 @@ class ImageCropMultiSessionNoDriftTest : BaseTest() {
             id = e1.id,
             bounds = e1.bounds,
             zOrder = e1.zOrder,
-            referenceKey = e1.referenceKey,
+            media = e1.media,
             mimeType = e1.mimeType,
             transform = e1.transform.copy(offsetX = 0L, offsetY = 0L),
             style = e1.style

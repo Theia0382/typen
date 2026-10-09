@@ -24,7 +24,7 @@ import org.robolectric.annotation.Config
  *
  * | ID | 시나리오 | 검증 |
  * |---|---|---|
- * | RD-1 | 초기 표시 | initialName 이 OutlinedTextField value, "확인" 비활성 (변경 없음) |
+ * | RD-1 | 초기 표시 | initialName 이 이름 칸 텍스트, "확인" 비활성 (변경 없음) |
  * | RD-2 | 동일 이름 입력 유지 | "확인" 비활성 |
  * | RD-3 | 빈 문자열 입력 | "확인" 비활성 + supportingText "이름을 입력해 주세요" |
  * | RD-4 | 새 이름 입력 → "확인" | onConfirm("새 이름") 1회 |
@@ -32,12 +32,12 @@ import org.robolectric.annotation.Config
  *
  * # 환경
  *
- * Robolectric `RobolectricTestRunner` + `@Config(sdk = [33])`. Theme: [DocunoteTheme].
+ * Robolectric `RobolectricTestRunner` + 전역 SDK(`robolectric.properties`). Theme: [DocunoteTheme].
  *
  * @see RenameDialog
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class RenameDialogTest : BaseTest() {
 
     @get:Rule
@@ -60,7 +60,7 @@ class RenameDialogTest : BaseTest() {
 
         composeTestRule.waitForIdle()
 
-        // initialName 이 OutlinedTextField value 로 표시
+        // initialName 이 이름 칸 텍스트로 표시
         composeTestRule
             .onNodeWithText("기존 이름")
             .assertIsDisplayed()

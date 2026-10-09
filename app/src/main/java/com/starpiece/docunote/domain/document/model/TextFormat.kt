@@ -1,5 +1,6 @@
 package com.starpiece.docunote.domain.document.model
 
+import com.starpiece.docunote.domain.model.FontSizePresets
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -31,7 +32,7 @@ import kotlinx.serialization.Serializable
  */
 @Serializable
 data class TextFormat(
-    @Serializable(with = com.starpiece.docunote.data.serializer.FontFamilySerializer::class)
+    @Serializable(with = FontFamilySerializer::class)
     val fontFamily: FontFamily = FontFamily.SANS_SERIF,
     val fontSize: Int = 22, // Half-points: 22 = 11pt
     val bold: Boolean = false,
@@ -52,6 +53,11 @@ data class TextFormat(
     }
 
     companion object {
+        /**
+         * 문서 기본 문자 서식 SSoT — 12pt (FontSizePresets.DEFAULT). bare TextFormat() 폴백 금지.
+         */
+        val DOCUMENT_DEFAULT: TextFormat = TextFormat(fontSize = FontSizePresets.toHalfPoints(FontSizePresets.DEFAULT))
+
         /**
          * 포인트 단위 폰트 크기로 TextFormat 생성
          *
@@ -85,8 +91,8 @@ data class TextFormat(
  * @property rightIndent 오른쪽 들여쓰기 (EMU 단위)
  * @property firstLineIndent 첫 줄 들여쓰기 (EMU 단위, 음수 가능)
  * @property lineSpacing 줄 간격 배수 (1.0 = 100%, 1.5 = 150%)
- * @property spaceBefore 단락 앞 간격 (EMU 단위, 0 이상). spec v0.3 section 3.3 paraHeightTotal 산출에 사용.
- * @property spaceAfter 단락 뒤 간격 (EMU 단위, 0 이상). spec v0.3 section 3.3 paraHeightTotal 산출에 사용.
+ * @property spaceBefore 단락 앞 간격 (EMU 단위, 0 이상). spec section 3.3 paraHeightTotal 산출에 사용.
+ * @property spaceAfter 단락 뒤 간격 (EMU 단위, 0 이상). spec section 3.3 paraHeightTotal 산출에 사용.
  *
  * @see <a href="https://docs.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.paragraphproperties">Office Open XML w:pPr</a>
  */
@@ -134,4 +140,4 @@ enum class TextAlignment {
     JUSTIFY
 }
 
-// PageSettings / PageSize / PageMargins / Orientation 은 동일 패키지의 PageSettings.kt 에 정의됩니다.
+// PageSettings / PageSize / PageMargins 는 동일 패키지의 PageSettings.kt 에 정의됩니다.

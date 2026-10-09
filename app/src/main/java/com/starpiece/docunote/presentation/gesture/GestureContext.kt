@@ -12,10 +12,14 @@ import com.starpiece.docunote.presentation.input.InputMode
  *
  * @property inputMode 현재 입력 모드 (presentation/input — 엔진과 동위)
  * @property pointerKind 첫 포인터 종류
- * @property fingerAsPenEnabled 손가락을 펜으로 사용하는 설정 활성 여부
+ * @property fingerAsPenEnabled 손가락을 펜으로 사용하는 설정 활성 여부 — 켜져 있으면 Touch 의 `Idle` down 은 손글씨다. 단
+ *   [hitTarget] 이 텍스트 선택 핸들 · 선택된 element 이면([FingerPenTouch.routesToEngine]) 의도 미확정 대기다
  * @property shapeAvailable 도형 그리기 가능 여부 (어댑터 shapeViewModel != null baking)
  * @property hitTarget down 시점 hit 판정 결과 (grab base 전용 page-local 좌표 포함)
  * @property touchSlop 이동 판정 임계 (화면 px 물리 거리)
+ * @property tapCount 이 down 이 속한 tap 사슬의 누적 탭 횟수 (어댑터 baking, 기본 1)
+ * @property placementActive 이미지 배치 모드 여부 (어댑터 baking, 기본 false) — true 면 down 이 포인터
+ *   종류와 무관하게 배치 고스트 끌기([GestureState.ImagePlacing])를 시작한다
  */
 data class GestureContext(
     val inputMode: InputMode,
@@ -23,5 +27,7 @@ data class GestureContext(
     val fingerAsPenEnabled: Boolean,
     val shapeAvailable: Boolean,
     val hitTarget: HitTarget,
-    val touchSlop: Float
+    val touchSlop: Float,
+    val tapCount: Int = 1,
+    val placementActive: Boolean = false
 )

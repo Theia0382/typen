@@ -8,7 +8,7 @@ import com.starpiece.docunote.domain.document.model.Page
 /**
  * Renderer Pipeline public API.
  *
- * # 책임 (Renderer spec v0.11 §11.1)
+ * # 책임 (Renderer spec §11.1)
  *
  * ViewModel / [com.starpiece.docunote.domain.export.PdfExporter] /
  * [com.starpiece.docunote.presentation.library.thumbnail.CanvasThumbnailGenerator] 가
@@ -17,7 +17,6 @@ import com.starpiece.docunote.domain.document.model.Page
  * - 단일 [Page] 렌더링 ([renderPage]) — `PermanentPage` / `EphemeralPage` 분기 결정
  * - 전체 [Document] 의 평탄 페이지 sequence 순회 ([renderDocument]) — PDF Export 등 전체 출력 매체
  * - 가시 영역 (viewport) 안 페이지만 렌더링 ([renderViewport]) — Screen 매체 최적화 진입점
- * - Paint pool / Typeface cache / Bitmap cache 무효화 ([invalidateAllCaches]) — DPI / 폰트 변경 시
  *
  * 본 interface 는 다음을 명시적으로 책임지지 않는다 (책임 분리):
  *
@@ -27,7 +26,7 @@ import com.starpiece.docunote.domain.document.model.Page
  *   [ImageRenderer] / [BackgroundRenderer] 책임
  * - 줄 바꿈 / 페이지 분리 — [com.starpiece.docunote.domain.layout.LayoutEngine] 책임
  *
- * # 합성 순서 (Renderer spec v0.11 §11.1)
+ * # 합성 순서 (Renderer spec §11.1)
  *
  * [renderPage] 는 `PermanentPage` / `EphemeralPage` 분기 후 다음 결정론적 합성 순서를 강제한다:
  *
@@ -46,7 +45,7 @@ import com.starpiece.docunote.domain.document.model.Page
  *
  * # 도메인 명명 — `RenderingPipeline`
  *
- * 약식 식별자 (`RP`, `Pipeline`) 사용 금지. Renderer spec v0.11 §11.1 의 도메인 명명 강제.
+ * 약식 식별자 (`RP`, `Pipeline`) 사용 금지. Renderer spec §11.1 의 도메인 명명 강제.
  *
  * @see PageRenderer
  * @see RenderMediaContext
@@ -127,8 +126,8 @@ interface RenderingPipeline {
      * 로부터 산출한 가시 [PageViewport] list 다 — 본 interface 는 가시성 산출을 책임지지
      * 않는다.
      *
-     * 각 [PageViewport] 는 [Page] 와 cumulative content space 의 page top Y
-     * ([PageViewport.pageTopContentPx]) 를 결합한다.
+     * 각 [PageViewport] 는 [Page] 와 cumulative content space 의 page 원점
+     * ([PageViewport.pageOriginContentPx]) 를 결합한다.
      *
      * # 좌표 계약
      *
@@ -155,20 +154,4 @@ interface RenderingPipeline {
         mediaContext: RenderMediaContext,
         skipElementIds: Set<ElementId> = emptySet()
     )
-
-    /**
-     * Paint pool / Typeface cache / Bitmap cache 전체를 무효화한다.
-     *
-     * DPI / 폰트 / 색상 공간 등 매체 파라미터가 변경된 경우 호출한다. 본 메서드는 캐시만
-     * 비우며, 다음 [renderPage] / [renderDocument] / [renderViewport] 호출 시 lazy 재생성
-     * 된다.
-     *
-     * # 호출 시점
-     *
-     * - DPI 변경 (예: 디스플레이 변경, PDF Export 진입)
-     * - Typeface 변경 (예: 사용자 폰트 추가, FontResolver 재초기화)
-     * - 색상 공간 변경 (예: WIDE_GAMUT ↔ SRGB 전환)
-     * - 메모리 압박 시 명시적 cleanup
-     */
-    fun invalidateAllCaches()
 }

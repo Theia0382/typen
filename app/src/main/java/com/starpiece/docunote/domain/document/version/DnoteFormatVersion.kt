@@ -127,8 +127,15 @@ data class DnoteFormatVersion(
          *   정상 로드되며 (backward), v2.5 reader 는 `ignoreUnknownKeys=true` 로
          *   미지 키 style 을 안전하게 흡수 (forward). 2.0 / 2.1 / 2.3 / 2.4 / 2.5 / 2.6
          *   은 같은 Major 이므로 Loose 호환 (forward / backward).
+         * - **v2.7**: `PageSettings.orientation` 필드·`Orientation` enum 제거 —
+         *   `pageSize` 가 실효 치수(wide 페이지는 width > height 로 저장). reader 는 구
+         *   `orientation` 키를 읽어 `"Landscape"` 이고 아직 wide 가 아닌 pageSize 를
+         *   transposed + margins clamp 로 정규화(매 로드, 멱등). v2.6 이하 reader 는
+         *   키 부재를 기본값으로 읽어 같은 실효 치수를 그대로 그린다(forward).
+         *   2.0 / 2.1 / 2.3 / 2.4 / 2.5 / 2.6 / 2.7 은 같은 Major 이므로 Loose 호환
+         *   (forward / backward).
          */
-        val CURRENT: DnoteFormatVersion = DnoteFormatVersion(2, 6)
+        val CURRENT: DnoteFormatVersion = DnoteFormatVersion(2, 7)
 
         /**
          * "Major.Minor" 형식 정규식.

@@ -29,12 +29,10 @@ import java.io.File
  * - 직렬화 결과의 바이트는 호출자가 자유롭게 (a) tempDir 의 파일에 쓰거나, (b) [java.net.URI] 로 노출하거나,
  *   (c) `Uri.fromFile()` 로 ACTION_VIEW intent 에 첨부하는 등 사용처에 맞춰 재사용한다.
  *
- * 
- *
  * 본 helper 의 모델 구성 DSL 은 [Document] / [PermanentPage] / [TextFlow] / [Paragraph] /
  * [Run] 시그니처에 맞게 재작성되었습니다:
  *
- * | DSL | legacy 구조 | 구조 |
+ * | DSL | legacy 구조 | 현행 구조 |
  * |-----|---------|---------|
  * | DocumentBuilder | `Document().addSection(*)` | `Document(id, pages, metadata)` immutable |
  * | SectionBuilder | (있음) — Section 자체 폐기 | **폐기** — PermanentPageBuilder + TextFlowBuilder |
@@ -43,9 +41,9 @@ import java.io.File
  * | ParagraphBuilder | `Paragraph().addElement(Run)` | `Paragraph(id, format, runs)` immutable |
  *
  * `createMinimalDnote` / `createDnoteWithText` / `createDnoteWithMultipleParagraphs` 의 외부
- * 시그니처는 변경되지 않으며, helper 호출처는 자동 흡수 영역에 속합니다 (R7).
+ * 시그니처는 변경되지 않으며, helper 호출처는 자동 흡수 영역에 속합니다.
  *
- * # DnoteDocumentSerializer 호출 정책 (D1)
+ * # DnoteDocumentSerializer 호출 정책
  *
  * `DnoteDocumentSerializer.serialize(document, out, displayName)` 호출 자체는 legacy 시그니처를
  * 그대로 유지합니다. 본 production serializer 의 모델 호환은 자식 이슈 (144-B) 책임 영역
@@ -240,8 +238,7 @@ object DnoteFixtureFactory {
         /**
          * 신설 DSL — 단일 PermanentPage 를 누적합니다.
          *
-         * legacy `section { ... }` 를 대체합니다. v0.x 단일 permanent flow 모델에서는
-         * 통상 1 개만 호출됩니다.
+         * Permanent-scoped TextFlow 모델이므로 픽스처는 통상 1 개만 호출합니다.
          */
         fun permanentPage(block: PermanentPageBuilder.() -> Unit) {
             val builder = PermanentPageBuilder()

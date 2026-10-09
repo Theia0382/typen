@@ -71,7 +71,8 @@ class EphemeralIdCursorAbsorptionTest {
         val displayAfterInsert = engine.resolveCaretPosition(
             document = result.document,
             paragraphId = result.cursor.paragraphId,
-            charOffset = result.cursor.charOffset
+            charOffset = result.cursor.charOffset,
+            affinity = result.cursor.affinity
         )
         assertWithMessage(
             "전제 — InsertText 이후에도 cursor 의 표시 페이지는 각인한 자식(lastChildId) 이어야 " +

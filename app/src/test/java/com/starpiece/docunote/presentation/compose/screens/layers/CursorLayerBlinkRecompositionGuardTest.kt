@@ -17,18 +17,15 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.createMockTextMeasurement
 import com.starpiece.docunote.createSimpleDocument
-import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.editor.Cursor
-import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
 import com.starpiece.docunote.domain.layout.model.CaretPosition
+import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.RectPx
 import com.starpiece.docunote.presentation.rendering.PageViewport
-import io.mockk.every
-import io.mockk.mockk
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.delay
 import org.junit.Rule
@@ -44,7 +41,7 @@ import org.robolectric.annotation.Config
  * # 계측점 — `positionCalculator.documentToScreenRect`
  *
  * [CursorLayer] 는 caret 의 화면 좌표를 **`remember` 밖(composition-phase)에서 수행되는 유일한
- * `positionCalculator.documentToScreenRect` 호출**(Step 3 — 두 early-return 통과 직후)로
+ * `positionCalculator.documentToScreenRect` 호출**(Step 3 — page culling early-return 통과 직후)로
  * 산출한다 — 이 호출은 caret Canvas 배치 전 composable 본문 실행마다 정확히 1 회 일어나므로,
  * 그 호출 수가 CursorLayer recomposition 수와 등가다. 본 가드는 [PositionCalculator] 를 실
  * [PositionCalculatorImpl] 에 위임하는 counting wrapper 로 감싸 이 등가성을 관측한다(값 왜곡
@@ -65,7 +62,7 @@ import org.robolectric.annotation.Config
  *
  *    **계측 지점 — 상태 변이 지점 (draw 지점 아님, 실측 근거)**: 이 카운터는 draw 람다 안이
  *    아니라 `LaunchedEffect` 안 `visible = !visible` 직후(상태 변이 시점)에서 증가한다. 본
- *    project 의 Robolectric Compose 테스트 구성(`Config(manifest = Config.NONE, sdk = [33])`)
+ *    project 의 Robolectric Compose 테스트 구성(`Config(manifest = Config.NONE)`, SDK 는 전역 `robolectric.properties`)
  *    에서는 `Canvas` 의 draw 람다가 `waitForIdle()` 은 물론 `captureToImage()`(2000ms 타임아웃
  *    `ComposeTimeoutException`)로도 전혀 실행되지 않는다(실 rendering surface 부재 — 헤드리스
  *    JVM 제약).
@@ -88,15 +85,14 @@ import org.robolectric.annotation.Config
  * # fixture 성격 — 프로덕션 무변경 (P6)
  *
  * CursorLayer 를 (full-mount 가 아닌) 직접 호스팅한다 — 형제 Layer 의 recomposition 이
- * 계측점을 오염시키지 않도록 격리한다. `layoutEngine` 은 `mockk(relaxed = true)` +
- * `resolveCaretPosition` 만 스텁하는 조립 수단을 쓴다([CursorLayerIsolationAbsenceGuardTest] 와
- * 동일 수단 — 조립 방식 분열 금지). 토글 실발생 대조 노드는 파일 로컬 private composable
+ * 계측점을 오염시키지 않도록 격리한다. `caretPosition` 은 CursorLayer 의 hoist 인자로 직접
+ * 조립해 넘긴다([CursorLayerIsolationAbsenceGuardTest] 와 동일 수단 — 조립 방식 분열 금지).
+ * 토글 실발생 대조 노드는 파일 로컬 private composable
  * (`BlinkIdiomReplica`)로 분리해 자체 restart group 을 갖게 한다 — 그 노드의 상태 read 가
  * 루트 restart group 을 재구성시켜 계측점을 오염시킬 여지를 구조적으로 없앤다.
  *
- * fixture 자가 단언은 [CursorLayerTestTags.CARET_CANVAS] 노드의 `assertExists()` 다 — 두
- * early-return(caretPosition null / page culling)을 통과해 caret Canvas 가 실제 배치됐음을
- * 계측 단언과 분리해 확인한다.
+ * fixture 자가 단언은 [CursorLayerTestTags.CARET_CANVAS] 노드의 `assertExists()` 다 — page
+ * culling early-return 을 통과해 caret Canvas 가 실제 배치됐음을 계측 단언과 분리해 확인한다.
  *
  * # 봉인 범위 — recomposition 성질 한정
  *
@@ -108,7 +104,7 @@ import org.robolectric.annotation.Config
  * 확인이 유일 판정 근거다.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class CursorLayerBlinkRecompositionGuardTest : BaseTest() {
 
     @get:Rule
@@ -149,20 +145,13 @@ class CursorLayerBlinkRecompositionGuardTest : BaseTest() {
             rect = RectEMU(left = 0L, top = 0L, right = 100_000L, bottom = 200_000L),
             baselineOffsetEmu = 160_000L
         )
-        val layoutEngine = mockk<LayoutEngine>(relaxed = true)
-        every {
-            layoutEngine.resolveCaretPosition(document = any(), paragraphId = any(), charOffset = any())
-        } returns caretPosition
 
         val realPositionCalculator = PositionCalculatorImpl(
-            document = document,
-            screenDensity = 1f,
-            textMeasurement = createMockTextMeasurement(),
-            logger = NoOpLogger
+            screenDensity = 1f
         )
         val countingPositionCalculator = CountingPositionCalculator(realPositionCalculator)
 
-        val pageViewports = listOf(PageViewport(page = page, pageTopContentPx = 0f))
+        val pageViewports = listOf(PageViewport(page = page, pageOriginContentPx = PointPx.ORIGIN))
 
         val cursorState = mutableStateOf(cursorA)
         val toggleCount = AtomicInteger(0)
@@ -170,10 +159,8 @@ class CursorLayerBlinkRecompositionGuardTest : BaseTest() {
         composeTestRule.setContent {
             CursorLayer(
                 cursor = cursorState.value,
-                document = document,
-                layoutEngine = layoutEngine,
+                caretPosition = caretPosition,
                 pageViewports = pageViewports,
-                dpi = 160f,
                 positionCalculator = countingPositionCalculator
             )
 
@@ -184,7 +171,7 @@ class CursorLayerBlinkRecompositionGuardTest : BaseTest() {
         }
         composeTestRule.waitForIdle()
 
-        // fixture 자가 단언 — 두 early-return 을 통과해 caret Canvas 가 실제 배치됐다
+        // fixture 자가 단언 — page culling early-return 을 통과해 caret Canvas 가 실제 배치됐다
         // (계측 단언과 분리 배치 — 엉뚱한 이유의 RED 를 유효 RED 로 계상하지 않는다).
         composeTestRule.onNodeWithTag(CursorLayerTestTags.CARET_CANVAS).assertExists()
 

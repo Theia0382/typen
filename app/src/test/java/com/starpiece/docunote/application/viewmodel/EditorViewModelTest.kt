@@ -10,6 +10,7 @@ import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.FlowRange
+import com.starpiece.docunote.domain.document.model.FontFamily
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.Paragraph
@@ -21,10 +22,12 @@ import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
+import com.starpiece.docunote.domain.library.repository.NoOpRecoverySnapshotStore
 import com.starpiece.docunote.domain.library.repository.NoOpSaveFailureStore
+import com.starpiece.docunote.domain.layout.LayoutEngine
+import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
-import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
@@ -50,9 +53,11 @@ import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.DocumentSnapshot
 import io.mockk.coVerify
 import io.mockk.every
+import io.mockk.justRun
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
+import io.mockk.verifyOrder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -75,7 +80,7 @@ import org.junit.Test
  *
  * # 테스트 범위
  *
- * Editor v0.3 spec §11.2 의 EditorViewModel 책임:
+ * Editor spec §11.2 의 EditorViewModel 책임:
  * 1. [EditorCommand] dispatch → [EditorEngine.execute] 위임
  * 2. 5 [StateFlow] 갱신 (document / cursor / selection / documentVersion / lastOutcome)
  * 3. UDQ-6 = C: documentVersion 증가 정책 (Document 인스턴스 변경 시만)
@@ -92,6 +97,7 @@ import org.junit.Test
 class EditorViewModelTest {
 
  private lateinit var editorEngine: EditorEngine
+ private lateinit var layoutEngine: LayoutEngine
  private lateinit var initialDocument: Document
  private lateinit var initialCursor: Cursor
  private lateinit var initialSelection: Selection
@@ -109,10 +115,14 @@ class EditorViewModelTest {
  // (EditorViewModelUndoAvailabilityTest) 소관 — 본 stub 은 정적 false 기본값일 뿐이다.
  every { editorEngine.canUndo } returns false
  every { editorEngine.canRedo } returns false
+ // adoptRelayout(document, layoutEngine) 의 재바인딩 호출 — Unit 반환이라 relaxed=false
+ // mock 도 무동작으로 받아들이지만, justRun 으로 명시해 verifyOrder(T-12d) 대상임을 드러낸다.
+ justRun { editorEngine.rebindLayoutEngine(any()) }
+ layoutEngine = mockk()
  // isCurrentPageContentEmpty(D1/D2 파생 상태) 초기화가 VM 생성 시점에 동기 호출 —
- // relaxed=false mock 에 기본 stub 을 둔다. queryCaretScreenPosition 결과가 필요한
+ // relaxed=false mock 에 기본 stub 을 둔다. resolveDisplayPageId 결과가 필요한
  // 개별 테스트(T23)는 이 stub 을 override 한다.
- every { editorEngine.queryCaretScreenPosition(any(), any()) } returns null
+ every { editorEngine.resolveDisplayPageId(any(), any(), any()) } returns null
  initialDocument = Document.createEmpty()
 
  val firstPage = initialDocument.pages.first() as PermanentPage
@@ -238,21 +248,19 @@ class EditorViewModelTest {
  }
 
  // ========================================
- // ReplaceOverlay → documentVersion (element 조작 release 의 awaitingCommit 신호원)
+ // ReplaceOverlay → documentVersion (Document 인스턴스 변경 신호)
  // ========================================
 
  /**
  * element 본체 이동/리사이즈/회전 release 의 finishTransform 은 변환이 발생한 경우
- * ReplaceOverlay(ownerPageId, element) 를 단일 dispatch 한다. 그 dispatch 가 Document
- * 인스턴스를 교체(Success)하면 본 ViewModel 이 documentVersion 을 1 증가시켜야 한다 —
- * 이 증가가 rememberAwaitingCommit 의 documentVersion > releaseSnapshot 종료 조건
- * (commit 반영 검출) 의 유일한 신호원이다. 따라서 본 테스트는 "조작 release → commit 반영"
- * 의 ViewModel 측 hinge(ReplaceOverlay 가 documentVersion 을 실제로 올린다)를 봉인한다.
+ * ReplaceOverlay(ownerPageId, element) 를 단일 dispatch 한다. Document 인스턴스가 바뀔
+ * 때만 documentVersion 이 1 오른다 — 자동 저장 dirty 판정 · IME 모델 관측이 이 증가를
+ * 신호로 쓴다.
  *
  * 엔진은 mock 으로 격리하고 기대값은 독립 리터럴(0 → 1)로 둔다 — 산식 재유도 아님.
  */
  @Test
- fun `dispatch ReplaceOverlay — Document 인스턴스 변경 시 documentVersion 증가 (awaitingCommit 신호원)`() = runTest {
+ fun `dispatch ReplaceOverlay — Document 인스턴스 변경 시 documentVersion 증가`() = runTest {
  val replaced = overlayShape()
  val movedDocument = Document.createEmpty()
  val command = EditorCommand.ReplaceOverlay(
@@ -274,7 +282,7 @@ class EditorViewModelTest {
 
  viewModel.dispatch(command)
 
- // commit 반영 — documentVersion 0 → 1 (awaitingCommit 종료 신호).
+ // Document 인스턴스 변경 — documentVersion 0 → 1.
  assertSame(movedDocument, viewModel.document.value)
  assertEquals(1L, viewModel.documentVersion.value)
  verify(exactly = 1) { editorEngine.execute(any(), any(), any(), command) }
@@ -282,9 +290,8 @@ class EditorViewModelTest {
 
  /**
  * finishTransform 의 owner-null no-op 경로(또는 내용 동일 ReplaceOverlay)는 Document
- * 인스턴스를 바꾸지 않는다(dispatch 0 또는 instance-identical 결과). 이때 documentVersion 은
- * 증가하지 않아야 한다 — rememberAwaitingCommit 은 이 경우 (a) version 증가가 아닌 (b) mode
- * StateFlow 전이로 게이팅을 회수하므로, ViewModel 이 version 을 올리지 않는 것이 정합의 전제다.
+ * 인스턴스를 바꾸지 않는다(dispatch 0 또는 instance-identical 결과). Document 인스턴스가
+ * 그대로이므로 documentVersion 은 증가하지 않는다.
  * 본 테스트는 instance-identical 결과에서 documentVersion 불변을 봉인한다(독립 리터럴 0).
  */
  @Test
@@ -305,7 +312,7 @@ class EditorViewModelTest {
 
  viewModel.dispatch(command)
 
- // Document 인스턴스 동일 → documentVersion 불변(awaitingCommit 은 mode 전이로 회수).
+ // Document 인스턴스 동일 → documentVersion 불변.
  assertSame(initialDocument, viewModel.document.value)
  assertEquals(0L, viewModel.documentVersion.value)
  }
@@ -459,6 +466,10 @@ class EditorViewModelTest {
  assertFalse(reinstalled)
  assertSame("no-op 은 편집된 문서를 보존해야 한다", editedDocument, viewModel.document.value)
  assertEquals("no-op 은 documentVersion 을 증가시키지 않아야 한다", 2L, viewModel.documentVersion.value)
+ // P60 — installDocument 는 재바인딩하지 않는다(재바인딩은 adoptRelayout 전용). setUp 의
+ // justRun 이 모든 호출을 무동작으로 받아들이므로 이 부정 계약은 verify(exactly=0) 없이는
+ // 값으로 고정되지 않는다.
+ verify(exactly = 0) { editorEngine.rebindLayoutEngine(any()) }
  }
 
  @Test
@@ -497,6 +508,7 @@ class EditorViewModelTest {
  itemId = "item-with-autosave",
  libraryRepository = libraryRepository,
  saveFailureStore = NoOpSaveFailureStore,
+ recoverySnapshotStore = NoOpRecoverySnapshotStore,
  logger = NoOpLogger,
  ),
  )
@@ -517,6 +529,133 @@ class EditorViewModelTest {
  vmWithAutoSave.autoSave.flushNow()
 
  coVerify(exactly = 0) { libraryRepository.saveDocument(any(), any()) }
+ }
+
+ // ========================================
+ // installRecoveredDocument — 복구 스냅샷 주입 (dirty 유지 + installDocument 와 멱등 가드 공유)
+ // ========================================
+
+ @Test
+ fun `installRecoveredDocument — 주입 후 dirty 유지 — flushNow 시 실제 저장 발생`() = runTest {
+ val libraryRepository = mockk<LibraryRepository>(relaxed = true)
+ val vmWithAutoSave = EditorViewModel(
+ editorEngine = editorEngine,
+ initialDocument = initialDocument,
+ autoSaveDeps = AutoSaveDeps(
+ itemId = "item-with-autosave",
+ libraryRepository = libraryRepository,
+ saveFailureStore = NoOpSaveFailureStore,
+ recoverySnapshotStore = NoOpRecoverySnapshotStore,
+ logger = NoOpLogger,
+ ),
+ )
+
+ val recoveredDocument = Document.createEmpty()
+ val recoveredCursor = run {
+ val firstPage = recoveredDocument.pages.first() as PermanentPage
+ val firstParagraph = firstPage.flow.paragraphs.first()
+ Cursor(firstParagraph.id, 0)
+ }
+ val recoveredSelection = Selection.collapsed(recoveredCursor)
+
+ val installed = vmWithAutoSave.installRecoveredDocument(
+ "item-with-autosave", recoveredDocument, recoveredCursor, recoveredSelection
+ )
+
+ assertTrue(installed)
+ assertSame(recoveredDocument, vmWithAutoSave.document.value)
+ assertEquals(1L, vmWithAutoSave.documentVersion.value)
+
+ // markInstalled() 미호출 — savedVersion 이 documentVersion 을 따라가지 않아 dirty 로 남는다.
+ // `T9 installDocument — markInstalled 후 dirty=false — 로드 직후 불필요 저장 0` 과 대칭인
+ // 반대편 축이다 — 이 상태에서 flushNow (즉시 저장 시도)는 실제 저장을 발생시켜야 한다.
+ // 복구 주입이 clean 판정돼 자동 저장 대상에서 탈락하는 회귀(복구본 재유실)를 이 오라클이 잡는다.
+ vmWithAutoSave.autoSave.flushNow()
+
+ coVerify(exactly = 1) { libraryRepository.saveDocument(any(), any()) }
+ }
+
+ @Test
+ fun `installRecoveredDocument — 동일 sourceKey 재호출은 no-op — 문서·documentVersion 무변경`() = runTest {
+ val recoveredDocument = Document.createEmpty()
+ val recoveredCursor = run {
+ val firstPage = recoveredDocument.pages.first() as PermanentPage
+ val firstParagraph = firstPage.flow.paragraphs.first()
+ Cursor(firstParagraph.id, 0)
+ }
+ val recoveredSelection = Selection.collapsed(recoveredCursor)
+
+ val installed = viewModel.installRecoveredDocument(
+ "source-A", recoveredDocument, recoveredCursor, recoveredSelection
+ )
+ assertTrue(installed)
+ assertSame(recoveredDocument, viewModel.document.value)
+ assertEquals(1L, viewModel.documentVersion.value)
+
+ // Activity 재생성 재현 — 같은 sourceKey 로 재호출해도 세션 상태(문서·documentVersion)를
+ // 되감지 않아야 한다 — installDocument 와 동일한 되감기 차단 축을 공유한다.
+ val anotherRecoveredDocument = Document.createEmpty()
+ val reinstalled = viewModel.installRecoveredDocument(
+ "source-A", anotherRecoveredDocument, recoveredCursor, recoveredSelection
+ )
+
+ assertFalse(reinstalled)
+ assertSame("no-op 은 기존 설치 문서를 보존해야 한다", recoveredDocument, viewModel.document.value)
+ assertEquals("no-op 은 documentVersion 을 증가시키지 않아야 한다", 1L, viewModel.documentVersion.value)
+ // P60 — installRecoveredDocument 도 재바인딩하지 않는다(재바인딩은 adoptRelayout 전용).
+ // setUp 의 justRun 이 모든 호출을 무동작으로 받아들이므로 이 부정 계약은
+ // verify(exactly=0) 없이는 값으로 고정되지 않는다.
+ verify(exactly = 0) { editorEngine.rebindLayoutEngine(any()) }
+ }
+
+ @Test
+ fun `installRecoveredDocument 후 installDocument 동일 sourceKey 는 no-op — 세션 복구본이 표준 로드로 덮이지 않는다`() = runTest {
+ val recoveredDocument = Document.createEmpty()
+ val recoveredCursor = run {
+ val firstPage = recoveredDocument.pages.first() as PermanentPage
+ val firstParagraph = firstPage.flow.paragraphs.first()
+ Cursor(firstParagraph.id, 0)
+ }
+ val recoveredSelection = Selection.collapsed(recoveredCursor)
+
+ val installed = viewModel.installRecoveredDocument(
+ "item", recoveredDocument, recoveredCursor, recoveredSelection
+ )
+ assertTrue(installed)
+ assertSame(recoveredDocument, viewModel.document.value)
+ assertEquals(1L, viewModel.documentVersion.value)
+
+ // Activity 재생성 재현 — host 가 표준 경로로 디스크 구 상태를 재주입한다. 두 진입로가
+ // installedSourceKey 를 공유하지 않으면(전용 키 필드 회귀) 이 재주입이 통과해 세션 복구본이
+ // 디스크본으로 덮인다(R7/R12 유실).
+ val diskDocument = Document.createEmpty()
+ val reinstalled = viewModel.installDocument("item", diskDocument, recoveredCursor, recoveredSelection)
+
+ assertFalse("복구 진입로와 표준 진입로는 동일 멱등 가드를 공유해야 한다", reinstalled)
+ assertSame("no-op 은 세션 복구본을 보존해야 한다", recoveredDocument, viewModel.document.value)
+ assertEquals("no-op 은 documentVersion 을 증가시키지 않아야 한다", 1L, viewModel.documentVersion.value)
+ }
+
+ @Test
+ fun `installDocument 후 installRecoveredDocument 동일 sourceKey 는 no-op — 역방향 교차 진입로`() = runTest {
+ val docA = Document.createEmpty()
+ val cursorA = run {
+ val firstPage = docA.pages.first() as PermanentPage
+ val firstParagraph = firstPage.flow.paragraphs.first()
+ Cursor(firstParagraph.id, 0)
+ }
+ val selectionA = Selection.collapsed(cursorA)
+
+ assertTrue(viewModel.installDocument("item", docA, cursorA, selectionA))
+ assertSame(docA, viewModel.document.value)
+ assertEquals(1L, viewModel.documentVersion.value)
+
+ val recoveredDocument = Document.createEmpty()
+ val reinstalled = viewModel.installRecoveredDocument("item", recoveredDocument, cursorA, selectionA)
+
+ assertFalse("역방향도 동일 멱등 가드를 공유해야 한다", reinstalled)
+ assertSame("no-op 은 기존 설치 문서를 보존해야 한다", docA, viewModel.document.value)
+ assertEquals("no-op 은 documentVersion 을 증가시키지 않아야 한다", 1L, viewModel.documentVersion.value)
  }
 
  // ========================================
@@ -548,7 +687,7 @@ class EditorViewModelTest {
  // (density 재생성이 chain 을 바꾸지 않는 규모).
  val relaidDocument = Document(id = oldDocument.id, pages = listOf(permanentPage), metadata = null)
 
- viewModel.adoptRelayout(relaidDocument)
+ viewModel.adoptRelayout(relaidDocument, layoutEngine)
 
  // ⑴ document.value 교체 + documentVersion 증가 (dirty 전이)
  assertSame(relaidDocument, viewModel.document.value)
@@ -603,7 +742,7 @@ class EditorViewModelTest {
  )
  val relaidDocument = Document(id = oldDocument.id, pages = listOf(relaidPermanentPage), metadata = null)
 
- viewModel.adoptRelayout(relaidDocument)
+ viewModel.adoptRelayout(relaidDocument, layoutEngine)
 
  // ⑴ 신규 문서에 vanishedEphemeralId 가 실제로 없음을 먼저 봉인한다 — 이게 깨지면
  // 아래 불변 단언이 "형상이 안 바뀐" 케이스를 재확인하는 공허한 가드로 전락한다.
@@ -624,6 +763,7 @@ class EditorViewModelTest {
  itemId = "item-with-autosave",
  libraryRepository = libraryRepository,
  saveFailureStore = NoOpSaveFailureStore,
+ recoverySnapshotStore = NoOpRecoverySnapshotStore,
  logger = NoOpLogger,
  ),
  )
@@ -641,11 +781,44 @@ class EditorViewModelTest {
  // T9(:491-520) 과 대칭인 반대편 축: markInstalled() 가 잘못 추가되는 회귀(정규화 chain 이
  // 영영 미영속되는 실패 모드)를 이 오라클이 잡는다.
  val relaidDocument = Document(id = loadedDocument.id, pages = loadedDocument.pages, metadata = null)
- vmWithAutoSave.adoptRelayout(relaidDocument)
+ vmWithAutoSave.adoptRelayout(relaidDocument, layoutEngine)
 
  vmWithAutoSave.autoSave.flushNow()
 
  coVerify(exactly = 1) { libraryRepository.saveDocument(any(), any()) }
+ }
+
+ @Test
+ fun `T-12d adoptRelayout — rebindLayoutEngine 이 setDocument 안 canUndo sampling 보다 먼저 호출된다`() = runTest {
+ val paragraph = Paragraph(
+ id = ParagraphId.generate(),
+ format = ParagraphFormat(),
+ runs = listOf(Run(id = RunId.generate(), text = "Order", format = TextFormat()))
+ )
+ val permanentPage = PermanentPage(
+ id = PageId.generate(),
+ pageSettings = PageSettings.DEFAULT,
+ overlays = emptyList(),
+ flow = TextFlow(paragraphs = listOf(paragraph)),
+ ephemeralPageIds = emptyList()
+ )
+ val relaidDocument = Document(id = DocumentId.generate(), pages = listOf(permanentPage), metadata = null)
+
+ viewModel.adoptRelayout(relaidDocument, layoutEngine)
+
+ // 순서 구조(P46) — rebindLayoutEngine 호출이 setDocument 내부의 canUndo sampling 보다
+ // 먼저 관측된다. rebindLayoutEngine 이 뒤로 밀리면 setDocument 가 촉발하는
+ // isCurrentPageContentEmpty combine 재개(Main.immediate) 가 구세대 편집 엔진 ×
+ // 신세대 각인 문서를 한 번 보는 창이 생긴다.
+ // _document.value 대입과의 선후(combine 재개 트리거 자체와의 관계)는 이 값 오라클이 아니라
+ // adoptRelayout 본문 배치(T-12e ⑵ 소스 게이트)가 소유한다.
+ verifyOrder {
+ editorEngine.rebindLayoutEngine(layoutEngine)
+ editorEngine.canUndo
+ }
+ assertSame(relaidDocument, viewModel.document.value)
+ assertEquals(1L, viewModel.documentVersion.value)
+ assertEquals(initialCursor, viewModel.cursor.value)
  }
 
  // ========================================
@@ -1118,6 +1291,268 @@ class EditorViewModelTest {
  verify(exactly = 1) {
  editorEngine.execute(any(), any(), any(), commandWithOverride)
  }
+ }
+
+ /**
+ * T47(a): resumesEditing=true 인 [EditorCommand.MoveCursor] 는 pendingFormat 을 해제하지
+ * 않는다 — caret 없는 상태의 tap 은 이동이 아니라 배치다(참고: Editor spec §4.3.3.3). 기본값
+ * (`resumesEditing = false`)의 해제 대조는 T-V4(`MoveCursor(target)` → pending null)가 그대로
+ * 담당한다 — 대조 leg 를 신설하지 않고 인용한다.
+ */
+ @Test
+ fun `T47(a) resumesEditing이 true인 MoveCursor는 pendingFormat을 보존한다`() = runTest {
+ val patch = TextFormatPatch(bold = true)
+
+ every { editorEngine.execute(any(), any(), any(), any<EditorCommand.ApplyTextFormat>()) } returns
+ EditorResult(
+ document = initialDocument,
+ cursor = initialCursor,
+ selection = initialSelection,
+ outcome = ExecutionOutcome.NoOp("ApplyTextFormat with collapsed selection (cursor.format pending)")
+ )
+ viewModel.dispatch(EditorCommand.ApplyTextFormat(patch))
+ assertNotNull(viewModel.pendingFormat.value)
+
+ val resumeCommand = EditorCommand.MoveCursor(
+ CursorTarget.Direction(MoveDirection.Right, MoveGranularity.Character),
+ resumesEditing = true
+ )
+ every { editorEngine.execute(any(), any(), any(), resumeCommand) } returns
+ EditorResult(
+ document = initialDocument,
+ cursor = initialCursor.copy(charOffset = 1),
+ selection = Selection.collapsed(initialCursor.copy(charOffset = 1)),
+ outcome = ExecutionOutcome.Success
+ )
+
+ viewModel.dispatch(resumeCommand)
+
+ assertNotNull(viewModel.pendingFormat.value)
+ assertEquals(patch, viewModel.pendingFormat.value)
+ }
+
+ /**
+ * T47(c): [injectGoalX] 는 `command.copy(target = …)` 형이라 [EditorCommand.MoveCursor] 의
+ * `resumesEditing` 필드를 유실하지 않는다 — 재구성 형(`EditorCommand.MoveCursor(it.copy(…))`)은
+ * 명령 필드가 늘 때마다 유실 경로를 만든다(순수 함수 단위 검증, mock 불요).
+ */
+ @Test
+ fun `T47(c) injectGoalX는 MoveCursor의 resumesEditing 필드를 유실하지 않는다`() {
+ val command = EditorCommand.MoveCursor(
+ CursorTarget.Direction(MoveDirection.Up, MoveGranularity.Line),
+ resumesEditing = true
+ )
+
+ val result = injectGoalX(command, 42L)
+
+ assertTrue("Expected MoveCursor, got $result", result is EditorCommand.MoveCursor)
+ val moveResult = result as EditorCommand.MoveCursor
+ assertEquals(true, moveResult.resumesEditing)
+ assertEquals(42L, (moveResult.target as CursorTarget.Direction).goalXInContent)
+ }
+
+ /** T47(c) — [EditorCommand.ExtendSelection] 동형. */
+ @Test
+ fun `T47(c) injectGoalX는 ExtendSelection에도 copy 형으로 동형 적용된다`() {
+ val command = EditorCommand.ExtendSelection(
+ CursorTarget.Direction(MoveDirection.Up, MoveGranularity.Line)
+ )
+
+ val result = injectGoalX(command, 42L)
+
+ assertTrue("Expected ExtendSelection, got $result", result is EditorCommand.ExtendSelection)
+ val extendResult = result as EditorCommand.ExtendSelection
+ assertEquals(42L, (extendResult.target as CursorTarget.Direction).goalXInContent)
+ }
+
+ // ========================================
+ // pendingFormat — Enter 생존 (T-V13 ~ T-V15)
+ //
+ // DOCUNOTE-230 D2=B: shouldClearPendingFormat 의 해제 목록에서 InsertParagraphBreak 을
+ // 제외해, collapsed 토글 의도가 Enter(같은 flow 안의 문단 분할 — 문맥 이탈이 아님, ADR-0042)를
+ // 넘어 overlay 로 생존한다. MoveCursor 등 문맥 이탈 command 의 해제는 그대로 유지한다.
+ // ========================================
+
+ /**
+ * T-V13: collapsed ApplyTextFormat(bold) → InsertParagraphBreak → pendingFormat non-null 유지.
+ */
+ @Test
+ fun `T-V13 collapsed ApplyTextFormat → InsertParagraphBreak — pendingFormat non-null 유지`() = runTest {
+ val patch = TextFormatPatch(bold = true)
+
+ every { editorEngine.execute(any(), any(), any(), any<EditorCommand.ApplyTextFormat>()) } returns
+ EditorResult(
+ document = initialDocument,
+ cursor = initialCursor,
+ selection = initialSelection,
+ outcome = ExecutionOutcome.NoOp("ApplyTextFormat with collapsed selection (cursor.format pending)")
+ )
+ viewModel.dispatch(EditorCommand.ApplyTextFormat(patch))
+ assertNotNull(viewModel.pendingFormat.value)
+
+ val cursorAfterEnter = initialCursor.copy(charOffset = 0)
+ every { editorEngine.execute(any(), any(), any(), EditorCommand.InsertParagraphBreak) } returns
+ EditorResult(
+ document = initialDocument,
+ cursor = cursorAfterEnter,
+ selection = Selection.collapsed(cursorAfterEnter),
+ outcome = ExecutionOutcome.Success
+ )
+
+ viewModel.dispatch(EditorCommand.InsertParagraphBreak)
+
+ assertEquals(
+ "Enter 는 같은 flow 안의 문단 분할 — 문맥 이탈이 아니므로 pendingFormat 이 생존해야 한다 (D2=B)",
+ patch,
+ viewModel.pendingFormat.value
+ )
+ }
+
+ /**
+ * T-V14: 위 연장 — 이후 InsertText 시 dispatch 된 [EditorCommand.InsertText.overrideFormat] 을
+ * capture 하여 전 필드 리터럴로 단정.
+ *
+ * "새 Run 이 bold" 만 단정하면 carrier 승계가 전혀 없어도 성립할 수 있으므로 (base 가
+ * 폴백값이어도 patch 의 bold=true 는 overlay 된다), 초기 문서의 직전 Run 을 비기본값
+ * (fontFamily=SERIF, fontSize=96 half-points, color 비검정)으로 두고 bold 만 토글해 patch
+ * overlay 의 **base 승계**를 관측한다 — overrideFormat 전체가 "직전 Run 리터럴 + bold=true"
+ * 와 정확히 일치해야 한다.
+ */
+ @Test
+ fun `T-V14 collapsed ApplyTextFormat → InsertParagraphBreak → InsertText — overrideFormat base 승계 리터럴`() = runTest {
+ val patch = TextFormatPatch(bold = true)
+ val precedingFormat = TextFormat(
+ fontFamily = FontFamily.SERIF,
+ fontSize = 96,
+ bold = false,
+ italic = false,
+ underline = false,
+ strikethrough = false,
+ color = 0xFF224466.toInt()
+ )
+
+ every { editorEngine.execute(any(), any(), any(), any<EditorCommand.ApplyTextFormat>()) } returns
+ EditorResult(
+ document = initialDocument,
+ cursor = initialCursor,
+ selection = initialSelection,
+ outcome = ExecutionOutcome.NoOp("ApplyTextFormat with collapsed selection (cursor.format pending)")
+ )
+ viewModel.dispatch(EditorCommand.ApplyTextFormat(patch))
+ assertNotNull(viewModel.pendingFormat.value)
+
+ // Enter 이후 상태 — zero-length carrier Run 을 보유한 새 문단으로 착지 (실 Enter 직후의
+ // 실제 형상 — D1 이 시드하는 carrier 는 항상 빈 Run 이고 커서는 그 문단 offset 0 에 있다.
+ // 도메인 carrier 산출 자체의 검증은
+ // [com.starpiece.docunote.domain.editor.EditorEngineImplFormatInheritanceTest] /
+ // EditorViewModelRealEngineFormatInheritanceTest 소관 — 본 파일은 mockk 로 엔진을
+ // 격리하므로 그 산출물 형상을 결과로 주입해 VM 의 consumePendingFormat base 승계
+ // 로직만 관측한다).
+ val paragraphId = ParagraphId("t-v14-carrier-paragraph")
+ val runId = RunId("t-v14-carrier-run")
+ val carrierParagraph = Paragraph(
+ id = paragraphId,
+ format = ParagraphFormat(),
+ runs = listOf(Run(id = runId, text = "", format = precedingFormat))
+ )
+ val page = PermanentPage(
+ id = PageId("t-v14-page"),
+ pageSettings = PageSettings(),
+ overlays = emptyList(),
+ flow = TextFlow(paragraphs = listOf(carrierParagraph)),
+ ephemeralPageIds = emptyList()
+ )
+ val documentAfterEnter = Document(
+ id = DocumentId.generate(),
+ pages = listOf(page),
+ metadata = null
+ )
+ val cursorAfterEnter = Cursor(paragraphId, 0)
+
+ every { editorEngine.execute(any(), any(), any(), EditorCommand.InsertParagraphBreak) } returns
+ EditorResult(
+ document = documentAfterEnter,
+ cursor = cursorAfterEnter,
+ selection = Selection.collapsed(cursorAfterEnter),
+ outcome = ExecutionOutcome.Success
+ )
+ viewModel.dispatch(EditorCommand.InsertParagraphBreak)
+
+ val commandSlot = slot<EditorCommand>()
+ every { editorEngine.execute(any(), any(), any(), capture(commandSlot)) } returns
+ EditorResult(
+ document = documentAfterEnter,
+ cursor = cursorAfterEnter.copy(charOffset = 1),
+ selection = Selection.collapsed(cursorAfterEnter.copy(charOffset = 1)),
+ outcome = ExecutionOutcome.Success
+ )
+
+ viewModel.dispatch(EditorCommand.InsertText("x"))
+
+ val capturedCommand = commandSlot.captured
+ assert(capturedCommand is EditorCommand.InsertText) {
+ "Expected InsertText, got $capturedCommand"
+ }
+ val insertCommand = capturedCommand as EditorCommand.InsertText
+ val expectedOverride = precedingFormat.copy(bold = true)
+ assertEquals(
+ "overrideFormat 은 직전 Run 서식 base 위에 bold patch 를 overlay 한 전체 리터럴과 일치해야 한다",
+ expectedOverride,
+ insertCommand.overrideFormat
+ )
+ }
+
+ /**
+ * T-V15: ApplyTextFormat → InsertParagraphBreak → MoveCursor → pendingFormat null.
+ *
+ * Enter 생존이 sticky 화하지 않음을 봉인 (D2 경계) — 문맥 이탈 command(MoveCursor)의 해제
+ * 정책은 InsertParagraphBreak 제외와 무관하게 그대로 유지된다.
+ */
+ @Test
+ fun `T-V15 ApplyTextFormat → InsertParagraphBreak → MoveCursor — pendingFormat null (D2 경계)`() = runTest {
+ val patch = TextFormatPatch(bold = true)
+
+ every { editorEngine.execute(any(), any(), any(), any<EditorCommand.ApplyTextFormat>()) } returns
+ EditorResult(
+ document = initialDocument,
+ cursor = initialCursor,
+ selection = initialSelection,
+ outcome = ExecutionOutcome.NoOp("ApplyTextFormat with collapsed selection (cursor.format pending)")
+ )
+ viewModel.dispatch(EditorCommand.ApplyTextFormat(patch))
+ assertNotNull(viewModel.pendingFormat.value)
+
+ val cursorAfterEnter = initialCursor.copy(charOffset = 0)
+ every { editorEngine.execute(any(), any(), any(), EditorCommand.InsertParagraphBreak) } returns
+ EditorResult(
+ document = initialDocument,
+ cursor = cursorAfterEnter,
+ selection = Selection.collapsed(cursorAfterEnter),
+ outcome = ExecutionOutcome.Success
+ )
+ viewModel.dispatch(EditorCommand.InsertParagraphBreak)
+
+ assertNotNull(
+ "Enter 는 pendingFormat 을 해제하지 않는다 (D2=B)",
+ viewModel.pendingFormat.value
+ )
+
+ val moveCommand = EditorCommand.MoveCursor(
+ CursorTarget.Direction(MoveDirection.Right, MoveGranularity.Character)
+ )
+ every { editorEngine.execute(any(), any(), any(), moveCommand) } returns
+ EditorResult(
+ document = initialDocument,
+ cursor = cursorAfterEnter.copy(charOffset = 1),
+ selection = Selection.collapsed(cursorAfterEnter.copy(charOffset = 1)),
+ outcome = ExecutionOutcome.Success
+ )
+ viewModel.dispatch(moveCommand)
+
+ assertNull(
+ "MoveCursor 는 문맥 이탈 — pendingFormat 해제 정책이 그대로 유지되어야 한다 (D2 경계)",
+ viewModel.pendingFormat.value
+ )
  }
 
  // ========================================
@@ -1760,7 +2195,7 @@ class EditorViewModelTest {
  }
 
  // ========================================
- // T25 — MoveCursor(Coordinate) unresolvable NoOp 채록 (UDQ-3=A)
+ // T25 — MoveCursor(Coordinate) unresolvable NoOp 채록
  // ========================================
 
  /**
@@ -1796,12 +2231,16 @@ class EditorViewModelTest {
 
  /**
  * 판별력 가드 — [MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON] 과 다른 reason 의 NoOp(방향키
- * 미지원 조합 / 빈 UndoStack 등 고빈도 케이스)은 채록되지 않는다. 이 가드가 없으면 "NoOp 이면
- * 무조건 채록" 으로 조기 판별이 무너져도 위 양성 테스트만으로는 드러나지 않는다 — UDQ-3=A 가
- * "Coordinate 한 갈래만" 으로 좁힌 이유(고빈도 노이즈 배제) 자체를 검증한다.
+ * Direction 갈래의 target-unresolvable / 빈 UndoStack 등 고빈도 케이스)은 채록되지 않는다.
+ * 판별 축은 조립하는 명령 자체가 아니라 `reason` 문자열이다 — 아래 조립하는 `Direction(Up,
+ * Line)` 명령 자체는 지원되는 조합이고, mock 이 돌려주는 `reason` 을
+ * [MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON] 등으로 바꿔 넣어 "Coordinate 갈래가 아닌 reason 은
+ * 채록되지 않는다" 만을 겨눈다. 이 가드가 없으면 "NoOp 이면 무조건 채록" 으로 조기 판별이
+ * 무너져도 위 양성 테스트만으로는 드러나지 않는다 — [logMoveCursorCoordinateUnresolvableIfAny]
+ * 가 Coordinate 한 갈래만으로 좁힌 이유(고빈도 노이즈 배제) 자체를 검증한다.
  */
  @Test
- fun `T25 로깅 — MoveCursor Direction 미지원 등 다른 reason NoOp 은 미채록`() = runTest {
+ fun `T25 로깅 — Coordinate 갈래가 아닌 다른 reason 의 NoOp 은 미채록`() = runTest {
  val loggerMock = mockk<Logger>(relaxed = true)
  val vm = EditorViewModel(
  editorEngine = editorEngine,
@@ -1866,9 +2305,9 @@ class EditorViewModelTest {
  }
 
  /**
- * [EditorViewModel.isCurrentPageContentEmpty] — UDQ-2=C 확인 다이얼로그 게이팅 상태.
+ * [EditorViewModel.isCurrentPageContentEmpty] — 페이지 삭제 확인 다이얼로그 게이팅 상태.
  *
- * VM 의 몫은 **표시 페이지 해상**([EditorEngine.queryCaretScreenPosition])과 도메인 술어
+ * VM 의 몫은 **선택 인지 표시 페이지 해상**([EditorEngine.resolveDisplayPageId])과 도메인 술어
  * [com.starpiece.docunote.domain.document.isPageContentEmpty] 위임뿐이므로, 본 가드는 그
  * 배선(해상 성공 → 도메인 판정 반영 / 해상 실패 → 보수적 false)을 봉인한다. 판정 규칙
  * 자체의 갈래(빈 PermanentPage / overlay 보유 / EphemeralPage / 미존재)는
@@ -1895,7 +2334,7 @@ class EditorViewModelTest {
  )
 
  // 표시 페이지 = 빈 PermanentPage → true (다이얼로그 없이 즉시 삭제).
- every { editorEngine.queryCaretScreenPosition(any(), any()) } returns caretPositionOn(emptyPage.id)
+ every { editorEngine.resolveDisplayPageId(any(), any(), any()) } returns emptyPage.id
  viewModel.setDocument(doc, emptyPageCursor, Selection.collapsed(emptyPageCursor))
  assertTrue(
  "빈 PermanentPage 가 표시 페이지면 파괴될 콘텐츠가 없다",
@@ -1907,12 +2346,126 @@ class EditorViewModelTest {
  paragraphId = textPage.flow.paragraphs.first().id,
  charOffset = 0
  )
- every { editorEngine.queryCaretScreenPosition(any(), any()) } returns caretPositionOn(textPage.id)
+ every { editorEngine.resolveDisplayPageId(any(), any(), any()) } returns textPage.id
  viewModel.setDocument(doc, textPageCursor, Selection.collapsed(textPageCursor))
  assertFalse(
  "텍스트를 보유한 표시 페이지는 확인 다이얼로그 대상",
  viewModel.isCurrentPageContentEmpty.value
  )
+ }
+
+ /**
+ * [EditorViewModel.isCurrentPageContentEmpty] — 비-collapsed 선택에서는 [selection] 이
+ * [EditorEngine.resolveDisplayPageId] 의 실 인자로 전달됨을 검증한다(참고: editor Spec §11.2 — 게이팅이 커서
+ * 단독이 아니라 selection 을 함께 합성한다).
+ */
+ @Test
+ fun `isCurrentPageContentEmpty — 비-collapsed 선택이면 resolveDisplayPageId 에 selection 도 전달한다`() =
+ runTest {
+ val emptyPage = buildPermanentPage("")
+ val textPage = buildPermanentPage("hello")
+ val doc = Document(
+ id = DocumentId.generate(),
+ pages = listOf(emptyPage, textPage),
+ metadata = null
+ )
+ val anchorCursor = Cursor(paragraphId = emptyPage.flow.paragraphs.first().id, charOffset = 0)
+ val focusCursor = Cursor(paragraphId = textPage.flow.paragraphs.first().id, charOffset = 0)
+ val nonCollapsedSelection = Selection(anchor = anchorCursor, focus = focusCursor)
+
+ every {
+ editorEngine.resolveDisplayPageId(doc, focusCursor, nonCollapsedSelection)
+ } returns emptyPage.id
+
+ viewModel.setDocument(doc, focusCursor, nonCollapsedSelection)
+
+ assertTrue(
+ "anchor(정렬 start) 표시 페이지가 빈 페이지면 focus 커서가 다른 페이지여도 콘텐츠 없음",
+ viewModel.isCurrentPageContentEmpty.value
+ )
+ verify { editorEngine.resolveDisplayPageId(doc, focusCursor, nonCollapsedSelection) }
+ }
+
+ /**
+ * [EditorViewModel.deleteTargetPageNumber] — [EditorEngine.resolveDisplayPageId] 가 산출한
+ * PageId 가 Document 안에 있으면 1-based 평탄 번호로 사상됨을 검증한다.
+ */
+ @Test
+ fun `deleteTargetPageNumber — 표시 페이지 id 를 1-based 평탄 번호로 사상한다`() = runTest {
+ val firstPage = buildPermanentPage("first")
+ val secondPage = buildPermanentPage("second")
+ val doc = Document(
+ id = DocumentId.generate(),
+ pages = listOf(firstPage, secondPage),
+ metadata = null
+ )
+ val cursor = Cursor(paragraphId = secondPage.flow.paragraphs.first().id, charOffset = 0)
+
+ every { editorEngine.resolveDisplayPageId(any(), any(), any()) } returns secondPage.id
+ viewModel.setDocument(doc, cursor, Selection.collapsed(cursor))
+
+ assertEquals(2, viewModel.deleteTargetPageNumber.value)
+ }
+
+ /**
+ * [EditorViewModel.deleteTargetPageNumber] — 해상된 PageId 가 Document 에 없으면 (전이 창
+ * 등 이상 경로) `null` 로 낙하한다.
+ */
+ @Test
+ fun `deleteTargetPageNumber — 해상된 PageId 가 Document 에 없으면 null`() = runTest {
+ val page = buildPermanentPage("only")
+ val doc = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
+ val cursor = Cursor(paragraphId = page.flow.paragraphs.first().id, charOffset = 0)
+
+ every { editorEngine.resolveDisplayPageId(any(), any(), any()) } returns PageId.generate()
+ viewModel.setDocument(doc, cursor, Selection.collapsed(cursor))
+
+ assertNull(viewModel.deleteTargetPageNumber.value)
+ }
+
+ /**
+ * [EditorViewModel.deleteTargetPageNumber] — [EditorEngine.resolveDisplayPageId] 해상 자체가
+ * `null` 이면(orphan 등) 번호도 `null` — 화면은 번호 없는 문면으로 낙하한다.
+ */
+ @Test
+ fun `deleteTargetPageNumber — resolveDisplayPageId 가 null 이면 null`() = runTest {
+ val page = buildPermanentPage("solo")
+ val doc = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
+ val cursor = Cursor(paragraphId = page.flow.paragraphs.first().id, charOffset = 0)
+
+ every { editorEngine.resolveDisplayPageId(any(), any(), any()) } returns null
+ viewModel.setDocument(doc, cursor, Selection.collapsed(cursor))
+
+ assertNull(viewModel.deleteTargetPageNumber.value)
+ }
+
+ /**
+ * [EditorViewModel.deleteTargetPageNumber] — [isCurrentPageContentEmpty] 와 같은 해상
+ * 질의를 재사용함을, 비-collapsed selection 전달 인자로 검증한다([isCurrentPageContentEmpty]
+ * 의 selection 전달 테스트와 동형).
+ */
+ @Test
+ fun `deleteTargetPageNumber — 비-collapsed 선택이면 resolveDisplayPageId 에 selection 도 전달한다`() =
+ runTest {
+ val firstPage = buildPermanentPage("first")
+ val secondPage = buildPermanentPage("second")
+ val doc = Document(
+ id = DocumentId.generate(),
+ pages = listOf(firstPage, secondPage),
+ metadata = null
+ )
+ val anchorCursor = Cursor(paragraphId = firstPage.flow.paragraphs.first().id, charOffset = 0)
+ val focusCursor = Cursor(paragraphId = secondPage.flow.paragraphs.first().id, charOffset = 0)
+ val nonCollapsedSelection = Selection(anchor = anchorCursor, focus = focusCursor)
+
+ every {
+ editorEngine.resolveDisplayPageId(doc, focusCursor, nonCollapsedSelection)
+ } returns firstPage.id
+
+ viewModel.setDocument(doc, focusCursor, nonCollapsedSelection)
+
+ assertEquals(1, viewModel.deleteTargetPageNumber.value)
+ verify { editorEngine.resolveDisplayPageId(doc, focusCursor, nonCollapsedSelection) }
  }
 
  /**
@@ -1938,8 +2491,9 @@ class EditorViewModelTest {
  }
 
  /**
- * [EditorViewModel.insertNewPageAfterCurrentPage] — 커서 소유 [PermanentPage] 를 anchor 로
- * [EditorCommand.InsertNewPageAfter] 를 dispatch 하는 것과 동치임을 검증한다 (D4=B).
+ * [EditorViewModel.insertNewPageAfterCurrentPage] — 선택이 없을 때 커서 소유 [PermanentPage] 를
+ * anchor 로 [EditorCommand.InsertNewPageAfter] 를 dispatch 하는 것과 동치임을 검증한다(선택 중
+ * 대상은 선택 시작점 소유 페이지 — `EditorViewModelCurrentPageSettingsTest` T-3).
  */
  @Test
  fun `insertNewPageAfterCurrentPage — 커서 소유 PermanentPage 를 anchor 로 InsertNewPageAfter dispatch 와 동치`() =
@@ -1961,20 +2515,136 @@ class EditorViewModelTest {
  }
  }
 
+ // ========================================
+ // verticalGoal 슬롯 — affinity 만 바뀐 이동도 슬롯을 무효화한다
+ // ========================================
+
+ /**
+ * `verticalGoal` 슬롯의 유효성 판정(`it.cursor == _cursor.value`)은 [Cursor] 의
+ * data class 자동 `equals` 를 그대로 쓴다 — 코드 변경이 없다. [Cursor.affinity] 가 그
+ * `equals` 의 비교 필드 중 하나이므로, offset·paragraphId 가 완전히 같아도 affinity 만
+ * 달라지면 슬롯이 무효화되어야 한다. 이 원자적 사실 자체는 [CursorTest] 의 `equals` 순수
+ * 단위 가드가, ViewModel 관통 시의 실제 착지 offset 변화는
+ * [EditorViewModelVerticalGoalIntegrationTest] 의 Down·Down·Up·Up 라운드트립이 이미
+ * 실측했다 — 본 테스트는 그 사실이 이 ViewModel 의 `verticalGoal` 슬롯 비교식을 통과하는
+ * 지점을 mockk 로 화이트박스 대조하는 2-leg 로 좁힌다.
+ *
+ * - Leg 1(생존): 첫 Down 결과 cursor 의 affinity(Upstream)를 그대로 유지한 채 둘째 Down 을
+ *   dispatch 하면(완전 동일 [Cursor]) 슬롯의 goal X 가 주입된다.
+ * - Leg 2(무효화): offset·paragraphId 는 그대로이고 affinity 만 Downstream 으로 바뀐 결과
+ *   (goalXInContent 없는 방향 dispatch — Phase 5 규약상 null 결과는 슬롯 자체를 건드리지
+ *   않는다)가 끼어든 뒤의 셋째 Down 은 `_cursor.value` 가 슬롯의 cursor 와 affinity 만
+ *   달라 값 불일치이므로 goalXInContent 가 미주입(null)으로 전달된다.
+ */
+ @Test
+ fun `verticalGoal 슬롯 — affinity 만 다른 cursor 는 값 불일치로 무효화되고 완전 동일 cursor 는 생존한다`() =
+ runTest {
+ fun carriesGoalX(expected: Long?): (EditorCommand) -> Boolean = { command ->
+ command is EditorCommand.MoveCursor &&
+ command.target is CursorTarget.Direction &&
+ (command.target as CursorTarget.Direction).goalXInContent == expected
+ }
+
+ val afterFirstDown = initialCursor.copy(charOffset = 5, affinity = CursorAffinity.Upstream)
+ every {
+ editorEngine.execute(initialDocument, initialCursor, initialSelection, match(carriesGoalX(null)))
+ } returns EditorResult(
+ document = initialDocument,
+ cursor = afterFirstDown,
+ selection = Selection.collapsed(afterFirstDown),
+ outcome = ExecutionOutcome.Success,
+ goalXInContent = 10_000L
+ )
+ viewModel.dispatch(
+ EditorCommand.MoveCursor(CursorTarget.Direction(MoveDirection.Down, MoveGranularity.Line))
+ )
+ assertEquals(afterFirstDown, viewModel.cursor.value)
+
+ // Leg 1(생존) — _cursor.value 가 슬롯의 cursor(afterFirstDown, affinity=Upstream) 와
+ // 완전 동일하므로 다음 Down 은 저장된 goal X 10_000L 을 주입받는다.
+ val afterSecondDown = afterFirstDown.copy(charOffset = 9, affinity = CursorAffinity.Upstream)
+ every {
+ editorEngine.execute(
+ initialDocument,
+ afterFirstDown,
+ Selection.collapsed(afterFirstDown),
+ match(carriesGoalX(10_000L))
+ )
+ } returns EditorResult(
+ document = initialDocument,
+ cursor = afterSecondDown,
+ selection = Selection.collapsed(afterSecondDown),
+ outcome = ExecutionOutcome.Success,
+ goalXInContent = 20_000L
+ )
+ viewModel.dispatch(
+ EditorCommand.MoveCursor(CursorTarget.Direction(MoveDirection.Down, MoveGranularity.Line))
+ )
+ verify(exactly = 1) {
+ editorEngine.execute(
+ initialDocument,
+ afterFirstDown,
+ Selection.collapsed(afterFirstDown),
+ match(carriesGoalX(10_000L))
+ )
+ }
+ assertEquals(afterSecondDown, viewModel.cursor.value)
+
+ // Leg 2(무효화) — offset·paragraphId 는 afterSecondDown 과 동일하되 affinity 만
+ // Downstream 으로 뒤집힌 cursor 를 돌리는 비수직 dispatch(Right — goalXInContent 기본
+ // null 결과라 슬롯 자체는 그대로 남는다).
+ val affinityFlippedCursor = afterSecondDown.copy(affinity = CursorAffinity.Downstream)
+ val rightCommand = EditorCommand.MoveCursor(
+ CursorTarget.Direction(MoveDirection.Right, MoveGranularity.Character)
+ )
+ every {
+ editorEngine.execute(initialDocument, afterSecondDown, Selection.collapsed(afterSecondDown), rightCommand)
+ } returns EditorResult(
+ document = initialDocument,
+ cursor = affinityFlippedCursor,
+ selection = Selection.collapsed(affinityFlippedCursor),
+ outcome = ExecutionOutcome.Success
+ // goalXInContent 기본 null — Right 는 수직 이동이 아니다.
+ )
+ viewModel.dispatch(rightCommand)
+ assertEquals(affinityFlippedCursor, viewModel.cursor.value)
+
+ // 슬롯은 여전히 (initialDocument, afterSecondDown[affinity=Upstream], 20_000L) 인데
+ // _cursor.value 는 affinityFlippedCursor[affinity=Downstream] — 값 불일치로 무효화되어
+ // 다음 Down 은 goalXInContent null 로 전달된다.
+ val afterThirdDown = affinityFlippedCursor.copy(charOffset = 13)
+ every {
+ editorEngine.execute(
+ initialDocument,
+ affinityFlippedCursor,
+ Selection.collapsed(affinityFlippedCursor),
+ match(carriesGoalX(null))
+ )
+ } returns EditorResult(
+ document = initialDocument,
+ cursor = afterThirdDown,
+ selection = Selection.collapsed(afterThirdDown),
+ outcome = ExecutionOutcome.Success,
+ goalXInContent = 30_000L
+ )
+ viewModel.dispatch(
+ EditorCommand.MoveCursor(CursorTarget.Direction(MoveDirection.Down, MoveGranularity.Line))
+ )
+ verify(exactly = 1) {
+ editorEngine.execute(
+ initialDocument,
+ affinityFlippedCursor,
+ Selection.collapsed(affinityFlippedCursor),
+ match(carriesGoalX(null))
+ )
+ }
+ assertEquals(afterThirdDown, viewModel.cursor.value)
+ }
+
  /**
  * 단일 Paragraph 시퀀스(각 [text] 가 1 개 Run 인 Paragraph)를 보유한 [PermanentPage] fixture.
  * [ephemeralPageIds] 를 명시할 수 있어 owner-자식 관계를 갖는 페이지 구성에 재사용된다.
  */
- /**
- * [EditorEngine.queryCaretScreenPosition] stub 용 최소 [CaretPosition] — 판정에 쓰이는 것은
- * [CaretPosition.pageId] 뿐이라 rect / baseline 은 임의 유효값이다.
- */
- private fun caretPositionOn(pageId: PageId): CaretPosition = CaretPosition(
- pageId = pageId,
- rect = RectEMU(0L, 0L, 100L, 100L),
- baselineOffsetEmu = 80L
- )
-
  private fun buildPermanentPage(
  vararg texts: String,
  ephemeralPageIds: List<PageId> = emptyList()

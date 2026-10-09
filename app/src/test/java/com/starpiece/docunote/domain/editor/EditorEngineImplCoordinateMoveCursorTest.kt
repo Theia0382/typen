@@ -3,9 +3,11 @@ package com.starpiece.docunote.domain.editor
 import com.starpiece.docunote.domain.document.findOwningPermanentPage
 import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
+import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.TextHitResult
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertSame
@@ -21,7 +23,7 @@ import org.junit.Test
  * 본 테스트는 **R-CRIT 차단 해제** 와 **Application Layer 의 cursor placement
  * chain 정합** 을 단위 검증합니다. 기존 [EditorEngineImplCursorTest] 가 cursor 이동의 다양한
  * Direction / Granularity 조합을 검증하는 반면, 본 테스트는 **`MoveCursor(CursorTarget.Coordinate)`
- * 단일 path 의 정합** 에 집중하여 (tap → cursor placement chain — TapToMoveCursorLayer
+ * 단일 path 의 정합** 에 집중하여 (tap → cursor placement chain — `EditorInputLayer`(tap 경로)
  * + CursorLayer) 의 진입 조건의 단위 검증을 보강합니다.
  *
  * # Application chain 의 단계
@@ -29,7 +31,7 @@ import org.junit.Test
  * `EditorCommand.MoveCursor(CursorTarget.Coordinate(pageId, pointPageLocal))` 의 처리 흐름:
  *
  * 1. [EditorEngineImpl.execute] — single dispatch 진입 (D3 = A 정합).
- * 2. `executeMoveCursor` (private) — [EditorEngineImpl] 의 §4.6 본문 dispatch.
+ * 2. `executeMoveCursor` (private) — [EditorEngineImpl] 의 §11.1 본문 dispatch.
  * 3. `resolveCursorTarget` (private) — [CursorTarget] sealed when 분기.
  * 4. `resolveCursorAtPoint` (public) — [LayoutEngine.hitTestText] 위임 + Cursor 매핑.
  * 5. [LayoutEngine.hitTestText] — Page-local EMU → (paragraphId, charOffset) 매핑.
@@ -108,7 +110,7 @@ class EditorEngineImplCoordinateMoveCursorTest {
         // A1.1 — outcome = Success
         assertEquals(ExecutionOutcome.Success, result.outcome)
 
-        // A1.2 — Cursor 매핑 정합 (Cursor 는 paragraphId / charOffset 2-tuple — 페이지 정체
+        // A1.2 — Cursor 매핑 정합 (Cursor 의 논리 위치는 paragraphId / charOffset — 페이지 정체
         // 무보유. targetPageId 는 hitTestText 호출 인자 정합으로 A3 이 별도 검증한다).
         assertEquals(builder.paragraphIds.first(), result.cursor.paragraphId)
         assertEquals(7, result.cursor.charOffset)
@@ -123,6 +125,43 @@ class EditorEngineImplCoordinateMoveCursorTest {
 
         // A1.4 — Document 무변동 (referential identity)
         assertSame(builder.document, result.document)
+    }
+
+    // =================================================================================
+    // A1b (G9) — hit 의 Upstream affinity 가 결과 Cursor 로 그대로 전파된다 (stub 전파 가드 —
+    // 생산 규칙(X 초과 arm 이 실제로 Upstream 을 싣는지)은 실엔진 가드(G14, Stage 3)가 잰다.
+    // =================================================================================
+
+    @Test
+    fun `MoveCursor with Coordinate target propagates the hit's Upstream affinity to the resulting Cursor`() {
+        val builder = EditorEngineFixtures.singleParagraphDocument("Hello World")
+        val originalCursor = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 0)
+        val originalSelection = Selection.collapsed(originalCursor)
+        val targetPageId = builder.permanentPageIds.first()
+
+        stubLayoutEngine.stubTextHitResult = TextHitResult(
+            paragraphId = builder.paragraphIds.first(),
+            paragraphIndex = 0,
+            lineIndex = 0,
+            segmentIndex = 0,
+            charOffset = 4,
+            affinity = CursorAffinity.Upstream
+        )
+
+        val result = engine.execute(
+            document = builder.document,
+            cursor = originalCursor,
+            selection = originalSelection,
+            command = EditorCommand.MoveCursor(
+                target = CursorTarget.Coordinate(pageId = targetPageId, pointPageLocal = PointEMU(x = 100, y = 100))
+            )
+        )
+
+        assertEquals(Cursor(builder.paragraphIds.first(), 4, CursorAffinity.Upstream), result.cursor)
+        assertEquals(
+            Cursor(builder.paragraphIds.first(), 4, CursorAffinity.Upstream),
+            engine.resolveCursorAtPoint(builder.document, targetPageId, PointEMU(x = 100, y = 100))
+        )
     }
 
     // =================================================================================
@@ -530,5 +569,155 @@ class EditorEngineImplCoordinateMoveCursorTest {
 
         // A9.4 — outcome 은 NoOp
         assertTrue(result.outcome is ExecutionOutcome.NoOp)
+    }
+
+    // =================================================================================
+    // A10 — null hitTestText + 비-collapsed selection(forward, 단일 paragraph) →
+    // 그 selection 을 Document 순서 시작점으로 접는다(anchor 가 이미 시작점).
+    // =================================================================================
+
+    @Test
+    fun `MoveCursor with Coordinate target on unresolved hit collapses forward selection to its Document order start`() {
+        val builder = EditorEngineFixtures.singleParagraphDocument("Hello World")
+        val anchor = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 2)
+        val focus = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 8)
+        val originalSelection = Selection(anchor = anchor, focus = focus)
+
+        // hitTestText null 시뮬레이션 — 히트는 성립했으나 텍스트로 해상되지 않은 tap.
+        stubLayoutEngine.stubTextHitResult = null
+
+        val result = engine.execute(
+            document = builder.document,
+            cursor = focus,
+            selection = originalSelection,
+            command = EditorCommand.MoveCursor(
+                target = CursorTarget.Coordinate(
+                    pageId = builder.permanentPageIds.first(),
+                    pointPageLocal = PointEMU(x = 999_999, y = 999_999)
+                )
+            )
+        )
+
+        // A10.1 — cursor 가 selection 의 Document 순서 시작점(anchor)으로 착지한다.
+        assertEquals(anchor, result.cursor)
+
+        // A10.2 — selection 도 그 지점으로 collapse.
+        assertTrue(result.selection.isCollapsed)
+        assertEquals(anchor, result.selection.anchor)
+        assertEquals(anchor, result.selection.focus)
+
+        // A10.3 — Document 무변동 (referential identity).
+        assertSame(builder.document, result.document)
+
+        // A10.4 — outcome 은 Coordinate 갈래 전용 reason 의 NoOp(관측 채록 보존) — 술어로 판별.
+        assertTrue(result.outcome.isMoveCursorCoordinateUnresolvable())
+    }
+
+    // =================================================================================
+    // A11 — null hitTestText + 비-collapsed selection(forward, cross-paragraph) →
+    // 같은 착지 산식(anchor 가 앞선 paragraph 라 Document 순서 시작점).
+    // =================================================================================
+
+    @Test
+    fun `MoveCursor with Coordinate target on unresolved hit collapses cross-paragraph forward selection to its Document order start`() {
+        val builder = EditorEngineFixtures.singlePagePhraseDocument(listOf("가나다", "라마바"))
+        val anchor = Cursor(paragraphId = builder.paragraphIds[0], charOffset = 1)
+        val focus = Cursor(paragraphId = builder.paragraphIds[1], charOffset = 2)
+        val originalSelection = Selection(anchor = anchor, focus = focus)
+
+        stubLayoutEngine.stubTextHitResult = null
+
+        val result = engine.execute(
+            document = builder.document,
+            cursor = focus,
+            selection = originalSelection,
+            command = EditorCommand.MoveCursor(
+                target = CursorTarget.Coordinate(
+                    pageId = builder.permanentPageIds.first(),
+                    pointPageLocal = PointEMU(x = 999_999, y = 999_999)
+                )
+            )
+        )
+
+        assertEquals(anchor, result.cursor)
+        assertTrue(result.selection.isCollapsed)
+        assertEquals(anchor, result.selection.anchor)
+        assertSame(builder.document, result.document)
+        assertEquals(
+            MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON,
+            (result.outcome as ExecutionOutcome.NoOp).reason
+        )
+    }
+
+    // =================================================================================
+    // A12 — null hitTestText + 비-collapsed selection(backward, 단일 paragraph) →
+    // cursor 가 이미 Document 순서 시작점(=focus)이라 착지 전후 무변동(회귀 대조군, RED 아님).
+    // =================================================================================
+
+    @Test
+    fun `MoveCursor with Coordinate target on unresolved hit leaves cursor unchanged when it already sits at the Document order start`() {
+        val builder = EditorEngineFixtures.singleParagraphDocument("Hello World")
+        val anchor = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 8)
+        val focus = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 2)
+        val originalSelection = Selection(anchor = anchor, focus = focus)
+
+        stubLayoutEngine.stubTextHitResult = null
+
+        val result = engine.execute(
+            document = builder.document,
+            cursor = focus,
+            selection = originalSelection,
+            command = EditorCommand.MoveCursor(
+                target = CursorTarget.Coordinate(
+                    pageId = builder.permanentPageIds.first(),
+                    pointPageLocal = PointEMU(x = 999_999, y = 999_999)
+                )
+            )
+        )
+
+        assertEquals(focus, result.cursor)
+        assertTrue(result.selection.isCollapsed)
+        assertEquals(focus, result.selection.anchor)
+        assertSame(builder.document, result.document)
+        assertEquals(
+            MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON,
+            (result.outcome as ExecutionOutcome.NoOp).reason
+        )
+    }
+
+    // =================================================================================
+    // A13 — Direction 갈래의 미해상은 Coordinate 갈래와 다른 reason 을 유지하고(범위 대조군),
+    // cursor 는 무변동이다 — 위임 분기는 target 이 Coordinate 인 경우로 좁혀야 한다.
+    // =================================================================================
+
+    @Test
+    fun `MoveCursor with Direction target at document end returns target-unresolvable NoOp not the Coordinate reason`() {
+        val builder = EditorEngineFixtures.singleParagraphDocument("Hello")
+        val anchor = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 2)
+        val focus = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 5)
+        val originalSelection = Selection(anchor = anchor, focus = focus)
+
+        val result = engine.execute(
+            document = builder.document,
+            cursor = focus,
+            selection = originalSelection,
+            command = EditorCommand.MoveCursor(
+                target = CursorTarget.Direction(
+                    direction = MoveDirection.Right,
+                    granularity = MoveGranularity.Character
+                )
+            )
+        )
+
+        assertEquals(
+            MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON,
+            (result.outcome as ExecutionOutcome.NoOp).reason
+        )
+        // 위임 분기는 target 이 Coordinate 인 경우로 좁혀야 한다 — Direction 미해상은 이 술어가
+        // false 라야 한다.
+        assertFalse(result.outcome.isMoveCursorCoordinateUnresolvable())
+        assertEquals(focus, result.cursor)
+        assertTrue(result.selection.isCollapsed)
+        assertEquals(focus, result.selection.anchor)
     }
 }

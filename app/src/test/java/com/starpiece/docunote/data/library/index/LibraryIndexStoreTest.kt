@@ -23,7 +23,7 @@ import java.io.File
 /**
  * [LibraryIndexStore] 단위 테스트
  *
- * # Planning §3.1 시나리오 매핑
+ * # 시나리오
  *
  * - **S1**: save → load 라운드트립 (schemaVersion + items + modifiedAt 보존)
  * - **S2**: load (파일 없음, 첫 실행) → null
@@ -31,6 +31,7 @@ import java.io.File
  * - **S4**: save (atomic write 검증) → indexPath 존재 + tmp 누락
  * - **S5**: rebuildFromScan → .dnote 파일들에서 LibraryItem 복구 (displayName 포함)
  * - **S6**: schemaVersion mismatch (forward incompat) → 손상 처리와 동일 (백업 + null)
+ * - **S7**: 인덱스 파일 위치 = `baseDirProvider` 디렉토리 (`.dnote` 스캔과 같은 경로)
  *
  * # Mock 전략
  *
@@ -41,7 +42,7 @@ import java.io.File
  * @see LibraryIndexFile
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class LibraryIndexStoreTest : BaseTest() {
 
  private lateinit var fileManager: LocalFileManager
@@ -79,7 +80,6 @@ class LibraryIndexStoreTest : BaseTest() {
  baseDir.mkdirs()
 
  indexStore = LibraryIndexStore(
- context = context,
  fileManager = fileManager,
  json = indexJson,
  manifestJson = manifestJson,
@@ -215,6 +215,40 @@ class LibraryIndexStoreTest : BaseTest() {
  ?.filter { it.name.startsWith("library_index.json.corrupted-") }
  assertThat(backups).isNotNull()
  assertThat(backups!!).isNotEmpty()
+ }
+
+ /**
+ * T-AC3-3 (P7): 손상 인덱스 백업은 항상 최신 1개만 보존된다 — 새 백업 생성 시 기존
+ * 백업을 먼저 삭제한다. 반복 손상(예: 재기동마다 손상 인덱스가 다시 쓰이는 상황)에도
+ * `.corrupted-*` 파일이 무기한 누적되지 않는다.
+ */
+ @Test
+ fun `S3b - repeated corruption keeps only the latest corrupted backup`() = runTest {
+ val target = indexFile()
+ target.parentFile?.mkdirs()
+
+ // 1차 손상 → 백업 1개 생성
+ target.writeText("{ this-is-not-valid-json (1)", Charsets.UTF_8)
+ assertThat(indexStore.load()).isNull()
+ val backupsAfterFirst = target.parentFile?.listFiles()
+ ?.filter { it.name.startsWith("library_index.json.corrupted-") }
+ assertThat(backupsAfterFirst).isNotNull()
+ assertThat(backupsAfterFirst!!).hasSize(1)
+ val firstBackupName = backupsAfterFirst.first().name
+
+ // 파일명이 epochMillis 접미사이므로 동일 ms 충돌을 피해 두 번째 손상을 분리한다.
+ Thread.sleep(5)
+
+ // 2차 손상 (target 은 1차 load() 의 rename 으로 사라졌으므로 재작성) →
+ // 기존 백업이 삭제되고 새 백업 1개만 남는다.
+ target.writeText("{ this-is-not-valid-json (2)", Charsets.UTF_8)
+ assertThat(indexStore.load()).isNull()
+
+ val backupsAfterSecond = target.parentFile?.listFiles()
+ ?.filter { it.name.startsWith("library_index.json.corrupted-") }
+ assertThat(backupsAfterSecond).isNotNull()
+ assertThat(backupsAfterSecond!!).hasSize(1)
+ assertThat(backupsAfterSecond.first().name).isNotEqualTo(firstBackupName)
  }
 
  // ============================================================
@@ -356,5 +390,67 @@ class LibraryIndexStoreTest : BaseTest() {
  assertThat(rebuilt.items[0].id).isEqualTo(validId)
  // 그리고 인덱스 재구성이 마커를 소거하지도 않는다 (세션 밖 표출 대상 보존).
  assertThat(markerFile.exists()).isTrue()
+ }
+
+ // ============================================================
+ // T-AC4-2: rebuildFromScan + 복구 스냅샷 사이드카 디렉토리 비오염
+ // (com.starpiece.docunote.data.library.SidecarRecoverySnapshotStore 의
+ // `recovery/` 전용 하위 디렉토리가 스캔 대상에서 자연히 제외되는지)
+ // ============================================================
+
+ @Test
+ fun `rebuildFromScan does not pick up recovery sidecar directory`() = runTest {
+ // Given: 정상 .dnote 1개 + 동일 baseDir 하위 recovery/ 에 사이드카 payload+meta
+ val validId = "550e8400-e29b-41d4-a716-446655440300"
+ writeDnoteFile(validId, "정상 문서")
+
+ val orphanId = "550e8400-e29b-41d4-a716-446655440301"
+ val recoveryDir = File(baseDir, "recovery").apply { mkdirs() }
+ File(recoveryDir, "$orphanId.dnote.recovery").writeText("not-a-real-container", Charsets.UTF_8)
+ File(recoveryDir, "$orphanId.dnote.recovery-meta")
+ .writeText("""{"failedAt":1,"reason":"disk full","baselineMainMtime":0}""", Charsets.UTF_8)
+
+ // When
+ val rebuilt = indexStore.rebuildFromScan()
+
+ // Then: 정상 .dnote 1개만 복구 — 하위 디렉토리(recovery/)와 그 안 파일이
+ // listFiles() 비재귀 + it.isFile 필터로 자연 제외되어 스캔이 오염되지 않는다.
+ assertThat(rebuilt.items).hasSize(1)
+ assertThat(rebuilt.items[0].id).isEqualTo(validId)
+ // 그리고 인덱스 재구성이 사이드카를 소거하지도 않는다.
+ assertThat(File(recoveryDir, "$orphanId.dnote.recovery").exists()).isTrue()
+ assertThat(File(recoveryDir, "$orphanId.dnote.recovery-meta").exists()).isTrue()
+ }
+
+ // ============================================================
+ // S7: 인덱스 파일 위치 — baseDirProvider 디렉토리
+ // ============================================================
+
+ /**
+ * 인덱스 파일은 `baseDirProvider` 가 주는 디렉토리에 놓인다 — 앱 파일 디렉토리의 `library` 를 따로 조립하지
+ * 않는다. 다른 테스트는 제공자가 `filesDir/library` 를 돌려 두 경로가 겹치므로, 겹치지 않는 디렉토리를
+ * 주입해 경로가 제공자 하나에서 온다는 것을 가른다.
+ */
+ @Test
+ fun `S7 - index file lives in baseDirProvider directory`() = runTest {
+ val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+ val altBaseDir = File(context.cacheDir, "index-alt-base-${System.nanoTime()}").apply { mkdirs() }
+ try {
+ val altStore = LibraryIndexStore(
+ fileManager = fileManager,
+ json = indexJson,
+ manifestJson = Json { ignoreUnknownKeys = true },
+ baseDirProvider = { altBaseDir }
+ )
+ val item = makeItem(id = "550e8400-e29b-41d4-a716-446655440400", displayName = "다른 위치")
+
+ altStore.save(LibraryIndexFile(items = listOf(item)))
+
+ assertThat(File(altBaseDir, "library_index.json").isFile).isTrue()
+ assertThat(indexFile().exists()).isFalse()
+ assertThat(altStore.load()?.items?.map { it.id }).containsExactly(item.id)
+ } finally {
+ altBaseDir.deleteRecursively()
+ }
  }
 }

@@ -71,8 +71,10 @@ private const val ISOLATION_PROBE_TAG = "caret_transition_isolation_probe_canvas
  * full-mount(실 `LayoutEngine` + 실 Koin 그래프)에서 caret 노드가 emit 되는 관측은 저장소 어디에도
  * 없었다(caret 은 이전까지 `mockk<LayoutEngine>` 직접 호스팅으로만 조립됐다). 실
  * `resolveCaretPosition` 이 null 을 반환하면 [com.starpiece.docunote.presentation.compose.screens
- * .layers.CursorLayer] 의 early-return 으로 노드 자체가 없어 이 레그의 조립 자체가 불성립한다 —
- * 이 레그를 전이 단언과 분리해, 조립 실패가 전이 단언 설계와 뒤섞이지 않게 한다. **실패 시 단언을
+ * .EditorCanvas] 의 caller-side 게이트(`cursor != null && caretPosition != null`)가
+ * [com.starpiece.docunote.presentation.compose.screens.layers.CursorLayer] 호출 자체를 막아 노드
+ * 자체가 없어 이 레그의 조립 자체가 불성립한다 — 이 레그를 전이 단언과 분리해, 조립 실패가 전이
+ * 단언 설계와 뒤섞이지 않게 한다. **실패 시 단언을
  * 약화해 GREEN 을 만들지 않는다** — 실패하면 그대로 실패로 표면화하고 caret 조립 성립 조건을 별도
  * 확인한다.
  *
@@ -150,7 +152,7 @@ private const val ISOLATION_PROBE_TAG = "caret_transition_isolation_probe_canvas
  * @see PageNavigationGuardHarness
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33], qualifiers = "w1280dp-h1280dp-land-mdpi")
+@Config(qualifiers = "w1280dp-h1280dp-land-mdpi")
 class CaretViewportTransitionRemountGuardTest : BaseTest() {
 
     @get:Rule
@@ -162,6 +164,11 @@ class CaretViewportTransitionRemountGuardTest : BaseTest() {
         PageNavigationGuardHarness.startTestKoin(document)
 
         PageNavigationGuardHarness.hostEditor(composeTestRule)
+
+        // IME 세션 프렐류드(editor Spec §18.8) — 진입 직후 세션이 비활성이면 caret 이
+        //   렌더되지 않는다. 페이지 안 실 tap 으로 활성화해 본 가드의 관측 대상(caret 노드
+        //   재등장)을 세션 축과 분리한다.
+        PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
 
         composeTestRule.onNodeWithTag(CursorLayerTestTags.CARET_CANVAS).assertExists()
 
@@ -223,6 +230,11 @@ class CaretViewportTransitionRemountGuardTest : BaseTest() {
 
         PageNavigationGuardHarness.hostEditor(composeTestRule)
 
+        // IME 세션 프렐류드(editor Spec §18.8) — 진입 직후 세션이 비활성이면 caret 이
+        //   렌더되지 않는다. 페이지 안 실 tap 으로 활성화해 본 가드의 관측 대상(culling 에 의한
+        //   caret 이탈·재등장)을 세션 축과 분리한다.
+        PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
+
         // 준비 pan — pointerInput coroutine 을 gesture 로 가동한다
         //   (DocumentGrowthPanGuardTest KDoc "첫 pan 이 필수인 이유" 동형 규약 — 작은 이동으로 충분).
         run {
@@ -242,8 +254,8 @@ class CaretViewportTransitionRemountGuardTest : BaseTest() {
         assertWithMessage(
             "전제 — page 0 이 최대 pan 에서도 가시 밴드를 완전히 벗어날 수 없다 " +
                 "(cumulative=$cumulativeHeightPx, viewportHeight=${viewportRect.height}, " +
-                "필요 조건: cumulative − viewportHeight >= ${PageNavigationGuardHarness.PAGE_HEIGHT_PX})"
-        ).that((cumulativeHeightPx - viewportRect.height).toDouble())
+                "필요 조건: pan 상한 cumulative − viewportHeight/2 >= ${PageNavigationGuardHarness.PAGE_HEIGHT_PX})"
+        ).that((cumulativeHeightPx - viewportRect.height / 2f).toDouble())
             .isAtLeast(PageNavigationGuardHarness.PAGE_HEIGHT_PX.toDouble())
         PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
         composeTestRule.onNodeWithTag(CursorLayerTestTags.CARET_CANVAS).assertExists()

@@ -49,7 +49,7 @@ import org.junit.Test
  *   통합 테스트 영역).
  *
  * @see EditorEngineImpl
- * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.4">Editor spec v0.4 §8.5</a>
+ * @see <a href="/Specs/editor/docunote-editor-spec">Editor spec §8.5</a>
  */
 class EditorEngineImplMergeAdjacentPagesTest {
 
@@ -414,12 +414,12 @@ class EditorEngineImplMergeAdjacentPagesTest {
     }
 
     // =================================================================================
-    // M-8 — selection 해제 (Selection.collapsed(newCursor) — D3 = A)
+    // M-8 — selection 해제 (Selection.collapsed(newCursor))
     // =================================================================================
 
     /**
      * MergeAdjacentPages 성공 후 selection 은 새 cursor 위치로 collapsed 되어야 한다
-     * (D3 = A 정합, cross-PermanentPage 차단 — §6.3 / §8.5).
+     * (참고: editor Spec §8.5).
      */
     @Test
     fun `mergeAdjacentPages success should collapse selection to new cursor`() {
@@ -454,7 +454,7 @@ class EditorEngineImplMergeAdjacentPagesTest {
         assertEquals(ExecutionOutcome.Success, result.outcome)
         // selection 해제 — collapsed(newCursor).
         assertTrue(
-            "Selection must be collapsed after merge (cross-PermanentPage 차단 정합)",
+            "Selection must be collapsed after merge (참고: editor Spec §8.5)",
             result.selection.isCollapsed
         )
         assertEquals(result.cursor, result.selection.anchor)

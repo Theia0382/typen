@@ -21,6 +21,7 @@ import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
@@ -30,6 +31,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.starpiece.docunote.testImageMedia
 
 /**
  * `contentPixelToContentGlobalEMU`(inverse) + `pageLocalToContentGlobalEMU`(forward) —
@@ -43,7 +45,7 @@ import org.robolectric.RobolectricTestRunner
  *   (`contentPixelToContentGlobalEMU`) 와 동일 content-global EMU 를 복원 (cumulativeTop 대칭).
  * - **clamp 미적용**: page 폭을 넘는 X 가 `pageWidthEmu` 로 절단되지 않고 raw EMU 유지
  *   (page-local 변환의 clamp 와 대비).
- * - **null 경계**: 빈 pages / 누적 세로 extent 밖(위·아래) 은 null (viewport-out 보존, UDQ-3=A).
+ * - **null 경계**: 빈 pages 만 null. 문서 위 · 아래 밖도 연속 좌표(음수 Y · 문서 높이 이상 Y)다.
  *
  * **replica 금지**: 합성 forward 산식(cumulativeTop + pivot 산술)을 테스트에서 재유도하지 않는다.
  * 역함수 합성 round-trip · 구조적 대비(new vs 기존 page-local) · 원자 [CoordinateSystem] oracle
@@ -61,7 +63,7 @@ class ContentGlobalEmuConversionTest : BaseTest() {
 
     @Before
     fun setup() {
-        viewportManager = ViewportManagerImpl()
+        viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
     }
 
     // ==============================
@@ -258,7 +260,7 @@ class ContentGlobalEmuConversionTest : BaseTest() {
     }
 
     // ==============================
-    // null 경계 — viewport-out 보존 (UDQ-3=A)
+    // null 경계 — 빈 문서뿐, 문서 세로 범위 밖은 연속 좌표
     // ==============================
 
     /** 빈 Document.pages → null. */
@@ -280,25 +282,27 @@ class ContentGlobalEmuConversionTest : BaseTest() {
         assertThat(result).isNull()
     }
 
-    /** 누적 세로 extent 아래(마지막 page 밑) → null. */
+    /**
+     * 누적 세로 extent 아래(마지막 page 밑)도 연속 좌표다 — A4 + A5 문서 높이 18,252,000 EMU(≈ 3,193.7 px)
+     * 아래 (100, 3300) px → (571,500, 18,859,500). 1 px = 5,715 EMU(160 dpi).
+     */
     @Test
-    fun `contentPixelToContentGlobalEMU returns null below cumulative extent`() {
+    fun `contentPixelToContentGlobalEMU continues below cumulative extent`() {
         val document = twoPageDocument(PageSize.A4, PageSize.A5)
-        val extentPx = viewportManager.computeCumulativeContentHeightPx(document, dpi)
 
-        val result = globalAt(document, 100f, extentPx + 100f)
+        val result = globalAt(document, 100f, 3300f)
 
-        assertThat(result).isNull()
+        assertThat(result).isEqualTo(PointEMU(571_500L, 18_859_500L))
     }
 
-    /** 누적 세로 extent 위(첫 page 상단 위) → null. */
+    /** 누적 세로 extent 위(첫 page 상단 위)도 연속 좌표다 — (100, −100) px → (571,500, −571,500). */
     @Test
-    fun `contentPixelToContentGlobalEMU returns null above cumulative extent`() {
+    fun `contentPixelToContentGlobalEMU continues above cumulative extent`() {
         val document = twoPageDocument(PageSize.A4, PageSize.A5)
 
         val result = globalAt(document, 100f, -100f)
 
-        assertThat(result).isNull()
+        assertThat(result).isEqualTo(PointEMU(571_500L, -571_500L))
     }
 
     // ==============================
@@ -352,7 +356,7 @@ class ContentGlobalEmuConversionTest : BaseTest() {
             id = id,
             bounds = RectEMU(0L, 0L, 1_000_000L, 1_000_000L),
             zOrder = 0,
-            referenceKey = "media/img-test.png",
+            media = testImageMedia("media/img-test.png"),
             mimeType = "image/png",
             transform = ElementTransform.IDENTITY
         )

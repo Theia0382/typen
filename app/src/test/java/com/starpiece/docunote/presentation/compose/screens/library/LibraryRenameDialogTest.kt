@@ -85,7 +85,7 @@ import org.robolectric.annotation.Config
  * @see RenameDialog
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h800dp-land")
+@Config(manifest = Config.NONE, qualifiers = "w1280dp-h800dp-land")
 class LibraryRenameDialogTest : BaseTest() {
 
     @get:Rule
@@ -243,7 +243,7 @@ class LibraryRenameDialogTest : BaseTest() {
             .clickCardMenu("원본 이름")
             .clickRenameMenuItem()
 
-        // 초기 상태: TextField value = "원본 이름" (initialName 그대로) → 확인 비활성
+        // 초기 상태: 이름 칸 텍스트 = "원본 이름" (initialName 그대로) → 확인 비활성
         composeTestRule.onNodeWithText("확인").assertIsNotEnabled()
 
         // Repository 호출 0건
@@ -320,7 +320,8 @@ class LibraryRenameDialogTest : BaseTest() {
      * }
      * ```
      *
-     * Toast 결선은 본 Tier 2 영역 외 (Robolectric Toast 검증 한계 — Tier 3/Manual).
+     * Toast 결선은 본 Tier 2 영역 외 — Toast 는 `ShadowToast` 로 관측 가능하나 본 가드의 범위
+     * 밖이다.
      */
     @Composable
     private fun RenameTestHost(

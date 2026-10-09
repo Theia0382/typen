@@ -8,13 +8,18 @@ import com.starpiece.docunote.application.viewmodel.element.ContextMenuRequest
 import com.starpiece.docunote.application.viewmodel.element.ElementTransformController
 import com.starpiece.docunote.application.viewmodel.element.ElementTransformMode
 import com.starpiece.docunote.application.viewmodel.element.ShapeElementRebuilder
+import com.starpiece.docunote.domain.document.OverlayReorder
+import com.starpiece.docunote.domain.document.findPage
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.ShapeElement
+import com.starpiece.docunote.domain.document.model.translatedIntoPage
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.ShapeEngine
+import com.starpiece.docunote.domain.shape.model.LineInkExtent
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,10 +47,15 @@ enum class ShapeDrawingMode {
  *
  * @property shapeType 그리기 중인 도형 타입
  * @property start 시작점 (EMU, 그리기 시작한 owner page 의 page-local 절대 좌표)
- * @property end 현재 끝점 (EMU, 최신 Touch Move 위치 — 동일 owner page-local 좌표계)
+ * @property end 현재 끝점 (EMU, owner page-local 좌표계). 호출자
+ *   ([com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer])가 owner-local
+ *   무clamp 사상 뒤 owner page 사각형으로 축별 clamp 한 값을 넘기고, [ShapeViewModel.updateDrawing] 이
+ *   그 값을 다시 선 잉크 돌출량만큼 안쪽 사각형으로 축별 clamp 한다 — 이탈한 축만 경계에 고정되고
+ *   다른 축은 포인터를 그대로 따른다(잉크 안쪽 사각형 안은 항등 — 페이지 안이어도 벽에서 돌출량 거리
+ *   안이면 멈춘다). 그래서 그리는 도형의 선이 페이지 변에서 잘리지 않는다.
  * @property style 적용할 도형 스타일
  * @property ownerPageId 도형을 그리기 시작한 owner page(그린 밴드) — [ShapeViewModel.startDrawing]
- *   시점의 first-hit band 로 1회 각인되며, 진행 중 프리뷰([ShapeLayer])의 owner pageTop 해석과 종료
+ *   시점의 first-hit band 로 1회 각인되며, 진행 중 프리뷰([ShapeLayer])의 owner 페이지 원점 해석과 종료
  *   커밋([ShapeViewModel.commitShape] 의 [com.starpiece.docunote.domain.editor.EditorCommand.AddOverlay]
  *   target)이 모두 이 단일 값을 소비한다(owner=band 각인 SSoT).
  */
@@ -62,7 +72,7 @@ data class LiveShapeState(
  *
  * # 책임 분리
  *
- * 공통 조작(선택 / 이동 / 크기 조절 / 회전 / 삭제 + dispatch 환류 + 선택 상태)은
+ * 공통 조작(선택 / 이동 / 크기 조절 / 회전 / 삭제 / 순서 조정 + dispatch 환류 + 선택 상태)은
  * [ElementTransformController] 가 단일 소유(SSoT)하며, 본 ViewModel 은 controller 를 멤버로
  * 보유하고 공통 표면을 forwarding 합니다. ViewModel 잔존 책임은 도형 *고유* 영역입니다:
  *
@@ -75,8 +85,8 @@ data class LiveShapeState(
  *
  * # 상태 소유권
  *
- * 선택 상태([selectedShapeId] / [selectedShapeElement]) · 조작 mode([shapeMode]) · element 집계
- * ([allShapeElements]) · context menu 신호([contextMenuRequest]) 는 [ElementTransformController]
+ * 선택 상태([selectedShapeId] / [selectedShapeElement]) · 조작 mode([shapeMode]) · 겹침 층 순서
+ * 활성 집합([shapeEnabledReorders]) · context menu 신호([contextMenuRequest]) 는 [ElementTransformController]
  * 가 소유하고 ViewModel 은 read-only forward 합니다. ViewModel 은 자체 선택 / 조작 MutableStateFlow
  * 를 보유하지 않습니다 (이중 소유 차단).
  *
@@ -89,6 +99,8 @@ data class LiveShapeState(
  *   [ElementTransformController.beginTransform] → 변환 → [ElementTransformController.finishTransform]
  *   라이프사이클을 한 번에 수행하여 단일 [EditorCommand.ReplaceOverlay] dispatch 로 정합됩니다
  *   (drag-loop 의 프레임별 ephemeral 갱신은 입력 레이어가 controller 를 직접 호출).
+ * - 순서 조정 ([reorderSelectedShape]) 은 [ElementTransformController.reorder] 의 thin forward 로, 단일
+ *   [EditorCommand.ReorderOverlay] dispatch 로 정합됩니다.
  *
  * @property shapeEngine 도형 빌더 엔진 (DIP — interface 의존, builder-only 책임).
  * @property editorViewModel [EditorCommand] dispatch + [Document] 상태 SSoT.
@@ -108,7 +120,7 @@ class ShapeViewModel(
 
         /**
          * 최소 도형 크기 (EMU). 이 크기 미만의 도형은 의도하지 않은 탭으로 간주하고 무시
-         * 합니다. 91440 EMU = 약 1mm.
+         * 합니다. 91,440 EMU = 0.1 inch = 약 2.54mm (914,400 EMU = 1 inch).
          */
         private const val MIN_SHAPE_SIZE_EMU = 91440.0
     }
@@ -140,21 +152,27 @@ class ShapeViewModel(
     /** 선택된 도형 element (핸들 SSoT, 없으면 null) — controller 소유. */
     val selectedShapeElement: StateFlow<ShapeElement?> = controller.selectedElement
 
-    /** Document 의 모든 [ShapeElement] 집계 (UI 렌더링 source) — controller 소유. */
-    val allShapeElements: StateFlow<List<ShapeElement>> = controller.allElements
-
     /** 공통 조작 상태 머신 (IDLE / SELECTED / MOVING / RESIZING / ROTATING) — controller 소유. */
     val shapeMode: StateFlow<ElementTransformMode> = controller.mode
 
     /**
+     * 선택 도형이 겹침 층 안에서 지금 받을 수 있는 [OverlayReorder] 집합 (없으면 `null`) —
+     * controller 소유. INSERT 탭 순서 섹션 · 컨텍스트 메뉴 순서 4항목의 활성 판정에 쓴다.
+     */
+    val shapeEnabledReorders: StateFlow<Set<OverlayReorder>?> = controller.enabledReorders
+
+    /**
      * 선택 도형의 ephemeral owner [PageId] (없으면 null) — controller 소유.
      *
-     * cross-page 재귀속 override 채널로, ephemeral 렌더 레이어가 owner page 의 pageTop 주입에
+     * cross-page 재귀속 override 채널로, ephemeral 렌더 레이어가 owner page 의 원점 주입에
      * 사용한다. idle fallback 은 소비자가 `?: document.findOwnerPageId(id)` 로 결합한다.
      */
     val shapeEphemeralOwnerPageId: StateFlow<PageId?> = controller.ephemeralOwnerPageId
 
-    /** longpress context menu 요청 신호 (소비는 E4 영역) — controller 소유. */
+    /**
+     * longpress context menu 요청 신호 — controller 소유. 소비는 Editor 화면이다(EditorScreen 이
+     * 수집해 액션 hub 로 잇고, EditorCanvas 가 메뉴를 표시한다).
+     */
     val contextMenuRequest: StateFlow<ContextMenuRequest?> = controller.contextMenuRequest
 
     // ==================== 생성(그리기) 상태 (VM-local) ====================
@@ -162,6 +180,16 @@ class ShapeViewModel(
     private val _drawingMode = MutableStateFlow(ShapeDrawingMode.IDLE)
     /** 도형 *생성* (draw-drag) 상태 — 조작 상태는 [shapeMode] 참조. */
     val drawingMode: StateFlow<ShapeDrawingMode> = _drawingMode.asStateFlow()
+
+    private val _completedDrawings = MutableStateFlow(0L)
+    /**
+     * 도형 그리기 **완결** 횟수 — 손을 떼어 그리기를 마칠 때마다(확정 · 너무 작음 폐기 · 확정 실패 복귀) 1 늘어난다.
+     * 취소([cancelDrawing] — 두 번째 손가락 · 시스템 터치 취소 · 입력 코루틴 취소)는 늘리지 않는다.
+     *
+     * 도형 도구의 1회성 무장은 이 값이 늘 때만 풀린다(Editor 화면이 관찰한다) — 취소는 그리지 않은 것이라 무장을 소비하지
+     * 않는다. [drawingMode] 의 DRAWING → IDLE 전이는 완결과 취소 모두에서 일어나 둘을 가르지 못한다.
+     */
+    val completedDrawings: StateFlow<Long> = _completedDrawings.asStateFlow()
 
     private val _selectedShapeType = MutableStateFlow(ShapeType.RECTANGLE)
     val selectedShapeType: StateFlow<ShapeType> = _selectedShapeType.asStateFlow()
@@ -214,10 +242,30 @@ class ShapeViewModel(
 
     /**
      * 도형 그리기 업데이트 (Touch Move) — DRAWING 모드 에서만 동작.
+     *
+     * 끝점을 owner 페이지 사각형에서 선 잉크 돌출량([LineInkExtent.shapeOutsetEmu] — 그리는 도형의 종류 ·
+     * 스타일 · 기하)만큼 안쪽 사각형으로 축별 clamp 한다 — 그리는 도형의 선이 페이지 변에서 잘리지 않는다.
+     * 페이지를 찾지 못하면 받은 값 그대로다. 다각형의 모서리 각은 clamp 전 끝점의 기하로 재므로, clamp 로
+     * 각이 바뀌어 남는 몇 EMU 초과는 확정([commitShape])의 평행 이동이 들인다.
      */
     fun updateDrawing(currentEMU: PointEMU) {
         val current = _liveShapeState.value ?: return
-        _liveShapeState.value = current.copy(end = currentEMU)
+        val page = ownerPageRect(current.ownerPageId)
+        val end = if (page == null) {
+            currentEMU
+        } else {
+            val outset = LineInkExtent.shapeOutsetEmu(
+                shapeType = current.shapeType,
+                vertices = current.shapeType.createGeometry(current.start, currentEMU).vertices,
+                line = current.style.lineStyle,
+                scale = 1f
+            )
+            PointEMU(
+                x = currentEMU.x.coerceIn(page.left + outset, maxOf(page.left + outset, page.right - outset)),
+                y = currentEMU.y.coerceIn(page.top + outset, maxOf(page.top + outset, page.bottom - outset))
+            )
+        }
+        _liveShapeState.value = current.copy(end = end)
     }
 
     /**
@@ -228,6 +276,10 @@ class ShapeViewModel(
      * dispatch target 은 [LiveShapeState.ownerPageId](그리기 시작 시점 각인값)만을 소비한다 —
      * 호출자가 별도 pageId 를 전달하지 않으므로, 각인된 상태와 어긋나는 제3의 owner 표면이
      * 타입 수준에서 성립하지 않는다.
+     *
+     * 확정한 도형의 잉크 경계가 owner 페이지 밖이면(시작점이 선 잉크 돌출량 안쪽에서 시작) 페이지 안으로
+     * 평행 이동해 커밋한다([translatedIntoPage]) — 이미 안이면 같은 인스턴스다. 페이지를 찾지 못하면 옮기지
+     * 않는다.
      */
     fun commitShape() {
         viewModelScope.launch {
@@ -239,17 +291,21 @@ class ShapeViewModel(
                     if (BuildConfig.DEBUG) {
                         Log.d(TAG, "commitShape: shape too small, discarding")
                     }
-                    cancelDrawing()
+                    discardDrawing()
                     return@launch
                 }
 
-                // ShapeEngine builder 로 immutable ShapeElement 산출.
-                val element = shapeEngine.buildShape(
+                // ShapeEngine builder 로 immutable ShapeElement 산출. 시작점이 선 잉크 돌출량 안쪽에서
+                // 시작했으면 잉크가 페이지 밖이다 — 확정 시 페이지 안으로 평행 이동한다.
+                val built = shapeEngine.buildShape(
                     type = live.shapeType,
                     startEMU = live.start,
                     endEMU = live.end,
                     style = live.style
                 )
+                val element = ownerPageRect(live.ownerPageId)
+                    ?.let { page -> built.translatedIntoPage(page) as ShapeElement }
+                    ?: built
 
                 // EditorCommand.AddOverlay dispatch — Page.overlays 추가 + 격상 atomic transaction.
                 editorViewModel.dispatch(
@@ -264,25 +320,45 @@ class ShapeViewModel(
                     )
                 }
 
-                // 상태 초기화.
+                // 상태 초기화 — 그리기 완결.
                 _liveShapeState.value = null
                 _drawingMode.value = ShapeDrawingMode.IDLE
+                _completedDrawings.value += 1
 
             } catch (e: Exception) {
                 Log.e(TAG, "commitShape failed", e)
-                cancelDrawing()
+                discardDrawing()
             }
         }
     }
 
+    /** owner 페이지 사각형 (page-local EMU) — 문서에 없으면 null. */
+    private fun ownerPageRect(ownerPageId: PageId): RectEMU? =
+        editorViewModel.document.value.findPage(ownerPageId)?.pageSettings?.pageSize?.toRectEMU()
+
     /**
-     * 도형 그리기 취소 — DRAWING → IDLE.
+     * 도형 그리기 취소 — DRAWING → IDLE. 그리지 않은 것이라 [completedDrawings] 를 늘리지 않는다(도형 도구 무장 유지).
+     *
+     * 두 번째 손가락으로 viewport 조작에 양보할 때, 시스템이 터치를 취소할 때, 그리는 중 입력 코루틴이 취소될 때 부른다.
      */
     fun cancelDrawing() {
         _liveShapeState.value = null
         _drawingMode.value = ShapeDrawingMode.IDLE
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "cancelDrawing")
+        }
+    }
+
+    /**
+     * 손을 떼어 마친 그리기를 도형 없이 끝낸다 — 너무 작음 폐기 · 확정 실패 복귀. DRAWING → IDLE 이고 그리기 완결이므로
+     * [completedDrawings] 를 늘린다(도형 도구 무장 소비).
+     */
+    private fun discardDrawing() {
+        _liveShapeState.value = null
+        _drawingMode.value = ShapeDrawingMode.IDLE
+        _completedDrawings.value += 1
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "discardDrawing")
         }
     }
 
@@ -330,6 +406,17 @@ class ShapeViewModel(
         controller.delete()
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "deleteSelectedShape")
+        }
+    }
+
+    /**
+     * 선택된 도형을 겹침 층 안에서 [reorder] 방향으로 옮긴다 — [ElementTransformController.reorder]
+     * 위임 (단일 ReorderOverlay dispatch).
+     */
+    fun reorderSelectedShape(reorder: OverlayReorder) {
+        controller.reorder(reorder)
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "reorderSelectedShape: $reorder")
         }
     }
 
@@ -403,8 +490,7 @@ class ShapeViewModel(
      * 선택된 도형 크기 조절 — 단발 변환 (begin → resize → finish) 으로 단일 ReplaceOverlay dispatch.
      *
      * grab 스냅샷은 [ElementTransformController.beginTransform] 이 선택 element 로 보관하므로,
-     * 단발 호출의 [deltaX] / [deltaY] 가 grab-base total-delta 로 적용됩니다 (기존 단일 호출 거동
-     * 동치).
+     * 단발 호출의 [deltaX] / [deltaY] 가 grab-base total-delta 로 한 번 적용됩니다.
      */
     fun resizeSelectedShape(handle: HandlePosition, deltaX: Long, deltaY: Long) {
         controller.beginTransform()

@@ -3,9 +3,7 @@ package com.starpiece.docunote.presentation.library.thumbnail
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
-import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.model.Document
-import com.starpiece.docunote.domain.image.ImageByteSourceResolver
 import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
 import com.starpiece.docunote.presentation.layout.FontResolver
 import org.junit.Before
@@ -29,14 +27,14 @@ import org.robolectric.annotation.Config
  * # Robolectric 환경
  *
  * - Robolectric `RobolectricTestRunner` 사용 — Android Context 필요 ([FontResolver] assets)
- * - `manifest = Config.NONE`, `sdk = 33` (DevContainer 환경 기준)
+ * - `manifest = Config.NONE`, SDK 는 전역 `robolectric.properties`
  * - 실제 [FontResolver] 사용 ([CanvasThumbnailGeneratorTest] 패턴 — assets 공유)
  *
  * @see ThumbnailRenderingStackFactory
  * @see com.starpiece.docunote.presentation.export.PdfRenderingStackFactoryTest
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class ThumbnailRenderingStackFactoryTest : BaseTest() {
 
     private lateinit var fontResolver: FontResolver
@@ -49,11 +47,7 @@ class ThumbnailRenderingStackFactoryTest : BaseTest() {
         // (isIncludeAndroidResources = true 로 main assets 공유, 폰트 6개 로드 가능)
         fontResolver = FontResolver(context.assets)
         factory = ThumbnailRenderingStackFactory(
-            logger = NoOpLogger,
             fontResolver = fontResolver,
-            // byteSourceResolver 인자 명시 주입.
-            //   테스트 영역 안 placeholder fallback 영역 안 EMPTY resolver 정합.
-            byteSourceResolver = ImageByteSourceResolver.EMPTY,
         )
     }
 

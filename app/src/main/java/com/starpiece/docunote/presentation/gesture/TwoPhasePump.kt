@@ -3,9 +3,9 @@ package com.starpiece.docunote.presentation.gesture
 /**
  * 시뮬레이터 입력 토큰 — 합성 완료된 [GestureEvent] 또는 어댑터 wall-clock deadline 경과 신호.
  *
- * 어댑터(`EditorInputLayer`)의 `classifyPumpEvent` 가 Compose 포인터를 [GestureEvent] 로 합성하는
- * 단계는 androidx 확장(`calculateCentroid`/`Zoom`/`Pan`/`toPointPx`) 혼재로 본 추출 범위 밖이다 —
- * 시뮬레이터는 *합성 완료된* 토큰을 받아 2-펌프 인계만 순수 결정한다.
+ * 어댑터(`EditorInputLayer`)의 `classifyGestureEvent` 가 Compose 포인터를 [GestureEvent] 로 합성하는
+ * 단계는 androidx 확장(`calculateCentroid`/`Zoom`/`Pan`/`toPointPx`) 혼재로 이 순수 시뮬레이터에
+ * 옮길 수 없다 — 시뮬레이터는 *합성 완료된* 토큰을 받아 2-펌프 인계만 순수 결정한다.
  */
 sealed interface PumpToken {
 
@@ -28,7 +28,7 @@ data class TwoPhasePumpResult(
 )
 
 /**
- * 어댑터 종료조건([shouldExitPump])의 순수 SSoT 이자 AC1 입증용 2-펌프 순수 모델 — wall-clock 없이
+ * 어댑터 2-펌프 인계의 순수 모델 — 종료조건 [shouldExitPump] 를 어댑터와 공유하며, wall-clock 없이
  * 토큰 시퀀스로 2-펌프 인계를 결정한다.
  *
  * 부작용(`awaitPointerEvent` / `executeActions(consume)`)은 본 함수에 포함하지 않는다 — 토큰 공급과
@@ -37,13 +37,13 @@ data class TwoPhasePumpResult(
  * 어휘만 사용하므로 androidx 누수가 없다(어댑터의 `awaitPointerEvent` 호출은 [awaitGestureEvent]
  * 람다 *내부* 에 잔류한다).
  *
- * 본 함수는 AC1(long-press deadline 결함/Fix 구별)의 순수 SSoT 로, 토큰 시퀀스를 받아 2-펌프 인계를
- * 부작용 없이 시뮬레이트한다. 어댑터(`EditorInputLayer`)의 step5/step6 제어흐름은 어댑터에 잔류한다 —
- * Compose `AwaitPointerEventScope.awaitPointerEvent` 호출이 `@RestrictsSuspension` 수신자에 묶여
+ * 본 함수는 토큰 시퀀스를 받아 2-펌프 인계를 부작용 없이 시뮬레이트한다. 어댑터
+ * (`EditorInputLayer`)의 실제 펌프 루프 제어흐름은 어댑터에 잔류한다 — Compose
+ * `AwaitPointerEventScope.awaitPointerEvent` 호출이 `@RestrictsSuspension` 수신자에 묶여
  * androidx-free suspend 콜백 경계로 분리할 수 없기 때문이다(suspend 경계 미달). 따라서 어댑터-시뮬레이터
- * 공유 표면은 종료조건 [shouldExitPump] 단일이며, AC1 두 핸드오프 분기(PointerMove-drag / MultiFingerMove)는
- * 토큰 시퀀스 차이로만 구별된다 — 시뮬레이터는 `engine.process` 일반 dispatch 로 분기-무관 처리하고
- * 분기 전수는 `TwoPhasePumpTest` 책임이다.
+ * 공유 표면은 종료조건 [shouldExitPump] 단일이며, 첫 펌프에서 둘째 펌프로의 두 핸드오프 분기
+ * (PointerMove-drag / MultiFingerMove)는 토큰 시퀀스 차이로만 구별된다 — 시뮬레이터는
+ * `engine.process` 일반 dispatch 로 분기-무관 처리하고 분기 전수는 `TwoPhasePumpTest` 책임이다.
  *
  * @param engine 순수 엔진(SAM).
  * @param ctx down 시점 baking 컨텍스트.
@@ -52,7 +52,7 @@ data class TwoPhasePumpResult(
  *   경과(어댑터 `withTimeoutOrNull` null 분기)로 해석해 [PumpToken.Deadline] 으로 처리한다.
  * @param applyActions 산출 액션을 즉시 적용하는 효과 콜백(어댑터 `executeActions(consume)` 잔류).
  * @param exitPredicate 종료판정 주입. 기본값은 종료조건 SSoT [shouldExitPump] — 프로덕션은 기본값만
- *   사용(동작 무변경). AC1 결함 RED 는 test source 에서 결함 술어를 주입해 모델링한다.
+ *   사용(동작 무변경). test source 는 결함 술어를 주입해 결함 재현을 모델링한다.
  * @return 종결 상태 + 액션 trace.
  */
 suspend fun simulateTwoPhasePump(

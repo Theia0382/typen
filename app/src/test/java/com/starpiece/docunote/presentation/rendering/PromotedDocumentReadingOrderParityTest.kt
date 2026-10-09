@@ -49,7 +49,7 @@ import org.robolectric.annotation.Config
  * @see DefaultPageRendererAutoCreationParityTest
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class PromotedDocumentReadingOrderParityTest : BaseTest() {
 
     private lateinit var layoutEngine: LayoutEngine

@@ -30,7 +30,7 @@ import org.junit.Test
  * | `fromMargins_unmatched_returnsCustom` | 매칭 없을 때 CUSTOM 반환 | fromMargins 폴백 |
  *
  * @see MarginPreset
- * @see <a href="/Worklogs/202605/19/170724--design-architect-동의어좌표타입통합-Planning">Planning §2.2 / §5.2 R5</a>
+ * @see <a href="https://starpiecenet.atlassian.net/browse/DOCUNOTE-162">DOCUNOTE-162 동의어 좌표 타입 통합 Planning §2.2 / §5.2 R5</a>
  */
 class MarginPresetTest {
 
@@ -124,6 +124,22 @@ class MarginPresetTest {
             top = 1,
             right = 2,
             bottom = 3
+        )
+        assertThat(preset).isEqualTo(MarginPreset.CUSTOM)
+    }
+
+    /**
+     * [Int.MAX_VALUE] 를 넘는 `left` 를 `Int` 로 좁히면 하위 32비트가 [MarginPreset.NORMAL]
+     * 의 `1_440_000` 과 우연히 일치해 CUSTOM 이 아닌 NORMAL 로 오라벨된다 — `Long` 오버로드가
+     * 좁히지 않고 직접 비교함을 이 leg 이 pin 한다.
+     */
+    @Test
+    fun `fromMargins Long overload returns CUSTOM when left exceeds Int range without narrowing collision`() {
+        val preset = MarginPreset.fromMargins(
+            left = 1_440_000L + 4_294_967_296L,
+            top = 1_440_000L,
+            right = 1_440_000L,
+            bottom = 1_440_000L
         )
         assertThat(preset).isEqualTo(MarginPreset.CUSTOM)
     }

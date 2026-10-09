@@ -28,8 +28,10 @@ import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.presentation.compose.screens.editor.PageNavigationGuardHarness
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
 import com.starpiece.docunote.presentation.rendering.fixtures.NoOpRenderingPipeline
@@ -91,7 +93,7 @@ import org.robolectric.annotation.Config
  *
  * # 재현 절차 (A·B 공통 — 공용 추출·봉인 부착 완료 후 새 스택 앵커로 재실측)
  *
- * `main:EditorCanvas.kt:621` 의 `.clipToBounds()` 1행을 제거 → 이 클래스를 재실행 → 두 테스트가
+ * `main:EditorCanvas.kt:772` 의 `.clipToBounds()` 1행을 제거 → 이 클래스를 재실행 → 두 테스트가
  * 모두 FAIL 해야 한다. 실측 FAIL 형태: A 는 담지 변만 어긋난다(`clipped.left = -175.0`(기대
  * 130.0) / `clipped.right = 1325.0`(기대 1020.0), top·bottom 은 어긋난 변 목록에 없음 — 음성
  * 대조 유지) — 실패 스택 앵커는 오라클 공용 정의처 `ViewportClipGuardAssertionsKt`
@@ -107,7 +109,7 @@ import org.robolectric.annotation.Config
  * 결선 명제가 아니다(P6 분리, [assertNoClipOwningAncestors] 참조).
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33], qualifiers = "w1280dp-h1280dp-land-mdpi")
+@Config(qualifiers = "w1280dp-h1280dp-land-mdpi")
 class ViewportClipFitFloorHorizontalGuardTest : BaseTest() {
 
     @get:Rule
@@ -115,7 +117,7 @@ class ViewportClipFitFloorHorizontalGuardTest : BaseTest() {
 
     private fun hostFixture() {
         val document = wideFixtureDocument()
-        val viewportManager = ViewportManagerImpl()
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
 
@@ -129,8 +131,8 @@ class ViewportClipFitFloorHorizontalGuardTest : BaseTest() {
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
-                    viewportCalculator = viewportManager,
-                    inputCoordinateResolver = viewportManager,
+                    viewportCalculatorFor = { viewportManager },
+                    inputCoordinateResolverFor = { viewportManager },
                     positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = null,
@@ -361,10 +363,9 @@ class ViewportClipFitFloorHorizontalGuardTest : BaseTest() {
          */
         private const val PAGE_HEIGHT_PX = 2000f
 
-        /** dpi=160(mdpi, density=1.0) 기준 1px = 914_400/160 EMU. */
-        private const val EMU_PER_PX = 5_715L
-        private const val PAGE_WIDTH_EMU = PAGE_WIDTH_PX.toLong() * EMU_PER_PX
-        private const val PAGE_HEIGHT_EMU = PAGE_HEIGHT_PX.toLong() * EMU_PER_PX
+        /** dpi=160(mdpi, density=1.0) 기준 1px = 914_400/160 EMU([PageNavigationGuardHarness.EMU_PER_PX] 참조). */
+        private const val PAGE_WIDTH_EMU = PAGE_WIDTH_PX.toLong() * PageNavigationGuardHarness.EMU_PER_PX
+        private const val PAGE_HEIGHT_EMU = PAGE_HEIGHT_PX.toLong() * PageNavigationGuardHarness.EMU_PER_PX
 
         private const val MIN_OVERFLOW_PX = 5.0
 
@@ -373,7 +374,7 @@ class ViewportClipFitFloorHorizontalGuardTest : BaseTest() {
          * unclipped 좌표를 손으로 계산한 리터럴 — `screenLocal = (content − offset) * scale +
          * pivot * (1 − scale)` 을 [BASE_START_DP]/[BASE_TOP_DP] 로 root 이동한 값이다.
          * offsetX = (contentWidthPx − viewportWidthPx) / 2 = (6000 − 890) / 2 = 2555,
-         * offsetY(degeneracy 수렴) = (pageHeightPx − viewportHeightPx) / 2 = (2000 − 1146) / 2 = 427,
+         * offsetY(centering 보존 — 주축 밴드 [−573, 1427] 안) = (pageHeightPx − viewportHeightPx) / 2 = (2000 − 1146) / 2 = 427,
          * pivot = (viewportWidthPx / 2, viewportHeightPx / 2) = (445, 573), scale = 0.25.
          * left  = 130 + (0 − 2555) * 0.25 + 445 * 0.75 = −175
          * right = 130 + (6000 − 2555) * 0.25 + 445 * 0.75 = 1325

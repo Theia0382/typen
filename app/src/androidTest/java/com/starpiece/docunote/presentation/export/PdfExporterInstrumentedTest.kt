@@ -10,11 +10,9 @@ import androidx.test.filters.LargeTest
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.FontFamily
-import com.starpiece.docunote.domain.image.ImageByteSourceResolver
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.ParagraphFormat
 import com.starpiece.docunote.domain.document.model.ParagraphId
@@ -92,10 +90,7 @@ class PdfExporterInstrumentedTest {
         context = InstrumentationRegistry.getInstrumentation().targetContext
         fontResolver = FontResolver(context.assets)
         factory = PdfRenderingStackFactory(
-            logger = NoOpLogger,
             fontResolver = fontResolver,
-            // byteSourceResolver: Instrumented 테스트에서는 이미지 미사용 — EMPTY resolver 주입.
-            byteSourceResolver = ImageByteSourceResolver.EMPTY,
         )
         // Context ctor 인자 제거 (factory 에 위임)
         exporter = PdfExporterImpl(

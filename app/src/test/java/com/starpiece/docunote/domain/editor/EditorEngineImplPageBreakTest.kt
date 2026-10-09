@@ -166,7 +166,13 @@ class EditorEngineImplPageBreakTest {
     }
 
     @Test
-    fun `insertNewPageAfter should create new PermanentPage with single empty paragraph`() {
+    fun `insertNewPageAfter should seed new paragraph's carrier with cursor paragraph's format`() {
+        // 승계 원천은 anchorPageId 가 아니라 cursor 문단의 F — 본 fixture 는 cursor
+        // (paragraphIds[0], parent 자신의 첫 문단) 와 anchor(parentPermanentPageId) 가 같은
+        // 페이지를 가리키므로, 기대 리터럴의 원천이 cursor 문단(run0 = TextFormat() plain)
+        // 임을 여기서도 명시한다 (anchor 와 cursor owner 가 갈리는 형상은
+        // `insertNewPageAfter EphemeralPage child should still insert after parent's chain`
+        // 에서 확인 — 그 테스트는 이 서식 승계 문면을 단정하지 않는다).
         val scenario = EditorEngineFixtures.parentWithEphemeralChildrenScenario(ephemeralChildCount = 0)
         val cursor = Cursor(
             paragraphId = scenario.paragraphIds[0],
@@ -188,9 +194,19 @@ class EditorEngineImplPageBreakTest {
             newPermanentPage.flow.paragraphs.size
         )
         val newFirstParagraph = newPermanentPage.flow.paragraphs.single()
-        assertTrue(
-            "New paragraph must have empty runs (no text)",
-            newFirstParagraph.runs.isEmpty()
+        assertEquals(
+            "New paragraph must hold a single zero-length carrier",
+            1,
+            newFirstParagraph.runs.size
+        )
+        assertEquals("", newFirstParagraph.runs.single().text)
+        // 이 오라클은 폴백(TextFormat.DOCUMENT_DEFAULT) 구분만 담당한다 — 승계 원천이
+        // anchor 가 아니라 cursor 문단임을 판별하는 오라클 강도는
+        // EditorEngineImplFormatInheritanceTest 의 G12(CUSTOM_A/CUSTOM_B) 가 소유한다.
+        assertEquals(
+            "New paragraph's carrier format must equal the cursor paragraph's F literal",
+            TextFormat(),
+            newFirstParagraph.runs.single().format
         )
         assertTrue(
             "New PermanentPage's overlays must be empty",
@@ -292,7 +308,7 @@ class EditorEngineImplPageBreakTest {
     }
 
     @Test
-    fun `insertParagraphBreak at paragraph start should yield empty leftPart and full rightPart`() {
+    fun `insertParagraphBreak at paragraph start should seed a zero-length carrier on the empty leftPart`() {
         val builder = EditorEngineFixtures.singleParagraphDocument("Hello")
         val originalParagraphId = builder.paragraphIds[0]
         val cursor = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 0)
@@ -312,14 +328,24 @@ class EditorEngineImplPageBreakTest {
 
         val leftPart = paragraphs[0]
         assertEquals(originalParagraphId, leftPart.id)
-        assertTrue("leftPart.runs must be empty (charOffset == 0)", leftPart.runs.isEmpty())
+        assertEquals(
+            "leftPart.runs must hold a single zero-length carrier (charOffset == 0)",
+            1,
+            leftPart.runs.size
+        )
+        assertEquals("", leftPart.runs.single().text)
+        assertEquals(
+            "leftPart carrier format must equal the original first Run literal",
+            TextFormat(),
+            leftPart.runs.single().format
+        )
 
         val rightPart = paragraphs[1]
         assertEquals("Hello", rightPart.runs.joinToString("") { it.text })
     }
 
     @Test
-    fun `insertParagraphBreak at paragraph end should yield full leftPart and empty rightPart`() {
+    fun `insertParagraphBreak at paragraph end should seed a zero-length carrier on the empty rightPart`() {
         val builder = EditorEngineFixtures.singleParagraphDocument("Hello")
         val originalParagraphId = builder.paragraphIds[0]
         val cursor = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 5)
@@ -341,15 +367,25 @@ class EditorEngineImplPageBreakTest {
         assertEquals("Hello", leftPart.runs.joinToString("") { it.text })
 
         val rightPart = paragraphs[1]
-        assertTrue(
-            "rightPart.runs must be empty (charOffset == paragraphLength)",
-            rightPart.runs.isEmpty()
+        assertEquals(
+            "rightPart.runs must hold a single zero-length carrier (charOffset == paragraphLength)",
+            1,
+            rightPart.runs.size
+        )
+        assertEquals("", rightPart.runs.single().text)
+        assertEquals(
+            "rightPart carrier format must equal the original last Run literal",
+            TextFormat(),
+            rightPart.runs.single().format
         )
     }
 
     @Test
-    fun `insertParagraphBreak at run boundary should preserve run ids without new RunId`() {
-        // Run 1 = "Hello", Run 2 = "World" — boundary 는 charOffset 5 (Run 1 끝 == Run 2 시작).
+    fun `insertParagraphBreak at run boundary should preserve run ids and seed a leading carrier when formats differ`() {
+        // Run 1 = "Hello"(plain), Run 2 = "World"(bold) — boundary 는 charOffset 5
+        // (Run 1 끝 == Run 2 시작). 좌우 format 이 다른 Run 경계 중간 Enter (AC1 viii) — split
+        // 자체는 Run.id 를 보존하지만, rightPart 선두 format(bold) 이 분리 지점의 승계 서식
+        // (직전 Run "Hello" 의 plain) 과 달라 조건부 carrier 가 앞에 시드된다.
         val builder = EditorEngineFixtures.multiRunParagraphForSplit(
             runs = listOf(
                 "Hello" to TextFormat(),
@@ -375,13 +411,18 @@ class EditorEngineImplPageBreakTest {
 
         val leftPart = paragraphs[0]
         val rightPart = paragraphs[1]
-        // Run 경계 split — Run.id 보존, 새 RunId 발급 0.
+        // leftPart — split 이 Run.id 보존, 새 RunId 발급 0.
         assertEquals(1, leftPart.runs.size)
         assertEquals(originalRun0Id, leftPart.runs.single().id)
         assertEquals("Hello", leftPart.runs.single().text)
-        assertEquals(1, rightPart.runs.size)
-        assertEquals(originalRun1Id, rightPart.runs.single().id)
-        assertEquals("World", rightPart.runs.single().text)
+        // rightPart — 선두에 조건부 carrier(직전 Run "Hello" 의 plain 서식) + 원본 "World" Run
+        // (id 보존, bold 무변경).
+        assertEquals(2, rightPart.runs.size)
+        assertEquals("", rightPart.runs[0].text)
+        assertEquals(TextFormat(), rightPart.runs[0].format)
+        assertEquals(originalRun1Id, rightPart.runs[1].id)
+        assertEquals("World", rightPart.runs[1].text)
+        assertEquals(TextFormat(bold = true), rightPart.runs[1].format)
     }
 
     @Test

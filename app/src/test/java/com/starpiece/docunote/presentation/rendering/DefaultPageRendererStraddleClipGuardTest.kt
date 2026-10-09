@@ -63,7 +63,7 @@ import org.robolectric.annotation.Config
  * @see DefaultPageRendererTest
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE)
 class DefaultPageRendererStraddleClipGuardTest : BaseTest() {
 
     private lateinit var layoutEngine: LayoutEngine

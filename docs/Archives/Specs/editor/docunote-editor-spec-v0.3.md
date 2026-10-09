@@ -1,0 +1,1460 @@
+# Docunote Editor Specification v0.3
+
+## 메타데이터
+
+| 항목 | 내용 |
+|------|------|
+| Version | 0.3 |
+| Date | 2026-05-03 |
+| Status | Stable |
+| Editor | design-architect (Claude) |
+| Scope | Editor 동적 동작 (사용자 입력 → 모델 변경 / 격상 트리거 / 페이지 나누기·합치기 / cursor·selection 보존 / IME / Undo·Redo / ViewModel 통합) |
+| Related Specs | [Domain Model v0.4](/Specs/domain-model/docunote-domain-model-spec-v0.4), [LayoutEngine v0.3](/Specs/layout-engine/docunote-layout-engine-spec-v0.3) |
+
+---
+
+## 1. Overview
+
+### 1.1 목적
+
+Docunote 의 **Editor 동적 동작**을 정의합니다. 본 명세는 [Domain Model v0.4](/Specs/domain-model/docunote-domain-model-spec-v0.4) 의 정적 구조와 [LayoutEngine v0.3](/Specs/layout-engine/docunote-layout-engine-spec-v0.3) 의 알고리즘 위에서 Editor 가 책임지는 동작 — 사용자 입력 → 모델 변경 명령 변환, 격상 (Promotion) 트리거 detection, Backspace 영향 범위 강제, cursor / selection 위치 보존, IME 처리, Undo / Redo, ViewModel 통합 — 을 다룹니다.
+
+본 명세는 Editor 의 책임 / 호출 프로토콜 / 인터페이스 시그니처에 한정합니다. 다음은 별도 명세 영역입니다 (§15 참조).
+
+- Domain Model 정적 구조 (클래스 / invariant) — [Domain Model v0.4](/Specs/domain-model/docunote-domain-model-spec-v0.4)
+- LayoutEngine 동적 알고리즘 (Layout / Reflow / Promotion atomicity / Hit Test / 캐싱) — [LayoutEngine v0.3](/Specs/layout-engine/docunote-layout-engine-spec-v0.3)
+- RenderingPipeline 합성 알고리즘
+- `.dnote` 직렬화 형식
+- Library Module / Document Management Module
+- 테스트 전략
+
+### 1.2 책임 범위
+
+Editor 는 Domain Model 의 정적 구조 위에서 LayoutEngine 의 알고리즘을 호출하며 다음 동적 동작을 책임집니다.
+
+| 책임 | 설명 |
+|------|------|
+| **A. 사용자 입력 → 모델 변경 명령** | Insert / Delete / Backspace / Format 등을 모델 변경으로 변환 후 LayoutEngine reflow 호출 |
+| **B. 격상 (Promotion) 트리거 detection** | EphemeralPage 의 overlays 추가 이벤트를 catch 하여 LayoutEngine.promote 호출 |
+| **C. Backspace 영향 범위 강제** | PermanentPage 사이의 흐름 격리 (I-FP5) 를 입력 시점에 강제 — cross-PermanentPage Backspace 차단 |
+| **D. cursor / selection 위치 보존** | (PageId, ParagraphId, charOffset) 식별자 기반 추적, reflow / 격상 후 자동 갱신 |
+| **E. 외부 Reference 갱신** | Document immutable copy 시 ViewModel state 갱신, PageId / ParagraphId 기반 lookup 으로 외부 참조 안정성 보장 |
+| **F. IME 처리** | 한글 composing buffer 관리, commit / cancel 처리, 하드웨어 키보드 입력 처리 |
+| **G. Undo / Redo** | Document snapshot 기반 stack 관리, debounce 단위로 buffering, LayoutEngine.layoutDocument 협력 |
+| **H. Auto-save 협력** | 모델 변경 이벤트 발화 (Channel.CONFLATED + debounce 2 초), onPause / onDispose flush — 실제 I/O 는 DocumentRepository 위임 |
+
+### 1.3 핵심 설계 원칙
+
+- **모델 변경은 LayoutEngine 위임**: Editor 는 사용자 의도를 모델 변경으로 변환한 후 LayoutEngine 의 reflow / promote API 를 호출. line break, EphemeralPage 자동 생성·소멸, cascading reflow 등 알고리즘은 Editor 가 직접 구현하지 않음.
+- **사용자 의도 표현 = EditorCommand sealed interface**: 모든 사용자 액션은 `EditorCommand` 의 변형으로 표현. ViewModel 이 Presentation 입력을 EditorCommand 로 변환하여 Editor 에게 dispatch.
+- **PermanentPage 사이의 흐름 격리 강제**: cross-PermanentPage 텍스트 흐름 합치기는 v0.1 미도입 (YAGNI). PermanentPage 의 첫 char 에서 Backspace 는 no-op.
+- **identifier-based reference**: 외부 컴포넌트는 Page / Paragraph 인스턴스를 직접 보유하지 않고 PageId / ParagraphId 만 보유. Document.findPage(PageId) / findParagraph(ParagraphId) 로 매번 lookup. 격상 시 인스턴스 교체에도 외부 참조 무영향.
+- **Domain Layer 순수성**: Editor 인터페이스 + 구현체 모두 Domain Layer 위치. `android.view.KeyEvent` / `android.view.inputmethod.InputMethodManager` 등 플랫폼 타입에 의존하지 않음. IME / 하드웨어 키보드 통합은 `IInputMethodHandler` 인터페이스로 위임 (Presentation Layer 가 구현).
+- **immutable Document**: 모델 변경은 새 Document 인스턴스로 표현 (Kotlin data class copy 패턴). ViewModel 이 `StateFlow<Document>` 를 새 인스턴스로 갱신 → Compose recomposition.
+- **단일 사용자 액션 = 단일 transaction**: 한 EditorCommand dispatch 는 (모델 변경 + LayoutEngine 호출 + state 갱신 + Undo snapshot 기록) 의 단일 transaction. 부분 적용 발생 시 LayoutEngine 의 PromotionFailureException 처리 정책에 따름.
+
+### 1.4 관련 명세
+
+본 명세는 다음 두 spec 의 정의를 1차 참조합니다. 본 명세 안에서 두 spec 의 정의를 재명세하지 않으며, 시그니처만 사용합니다.
+
+- [Domain Model v0.4](/Specs/domain-model/docunote-domain-model-spec-v0.4) — `Document`, `Page` (sealed: `PermanentPage` / `EphemeralPage`), `TextFlow`, `FlowRange`, `Paragraph`, `Run`, `PageElement`, 식별자 (`PageId` / `ParagraphId` / `RunId` / `ElementId`), invariant (I-D / I-P / I-PP / I-EP / I-TF / I-PA / I-R / I-PE / I-FP) 정의
+- [LayoutEngine v0.3](/Specs/layout-engine/docunote-layout-engine-spec-v0.3) — `LayoutEngine` 인터페이스 (`layoutDocument`, `applyTextFlowChange`, `promote`, `resolveCaretPosition`, `resolveSelectionBounds`, `hitTestText`, `hitTestOverlay`, `getLineLayout`, `computeContentArea`, `invalidateAllCaches`), `CaretPosition`, `SelectionFragment`, `TextHitResult`, `PromotionFailureException` 정의
+
+---
+
+## 2. 의존 인터페이스
+
+### 2.1 Domain Model 입력
+
+Editor 는 [Domain Model v0.4](/Specs/domain-model/docunote-domain-model-spec-v0.4) 의 다음 클래스를 입력 / 출력으로 다룹니다.
+
+- `Document` — 모든 Editor 명령의 입력 + 출력
+- `Page` (sealed: `PermanentPage` / `EphemeralPage`)
+- `Paragraph` / `Run` / `ParagraphFormat` / `TextFormat`
+- `PageElement` (sealed: `StrokeElement` / `ShapeElement` / `ImageElement`)
+- 식별자: `PageId` / `ParagraphId` / `RunId` / `ElementId`
+
+Editor 는 모델 mutation 결과를 새 `Document` 인스턴스로 반환합니다 (immutable copy 패턴).
+
+### 2.2 LayoutEngine 호출
+
+Editor 는 [LayoutEngine v0.3](/Specs/layout-engine/docunote-layout-engine-spec-v0.3) 의 다음 API 만 호출합니다.
+
+| API | 호출 시점 |
+|-----|----------|
+| `applyTextFlowChange(document, changedPermanentPageIds, invalidatedParagraphIds)` | Insert / Delete / Format 등 paragraph 변경 후 |
+| `promote(document, ephemeralPageId, newOverlay)` | EphemeralPage 에 비텍스트 overlay 추가 시점 |
+| `split(document, permanentPageId, splitParaIndex, splitOriginPageId, cursorCharOffset)` | 페이지 나누기 (§8.4) — cursor 위치에서 PermanentPage 분할 |
+| `merge(document, paId, pbId)` | 페이지 합치기 (§8.5) — 인접 두 PermanentPage 결합 |
+| `resolveCaretPosition(document, paragraphId, charOffset)` | cursor 화면 좌표 조회 (caret rendering / scroll-to-cursor) |
+| `resolveSelectionBounds(document, ...)` | selection 영역 화면 좌표 조회 (selection rendering) |
+| `queryCursorPageLocalPosition(document, cursor)` | cursor 의 Page-local Y 좌표 조회 (페이지 나누기 분할선 산출) |
+| `hitTestText(document, pageId, pointPageLocal)` | 사용자 좌표 → (paragraphId, charOffset) 매핑 (탭 / 클릭으로 cursor 이동) |
+| `hitTestOverlay(document, pageId, pointPageLocal)` | 사용자 좌표 → overlay element 매핑 (element 선택) |
+| `layoutDocument(document)` | Undo / Redo 적용 후 전체 재계산 |
+| `invalidateAllCaches()` | 폰트 / DPI 변경 시 |
+
+LayoutEngine 의 알고리즘 (line break / EphemeralPage 자동 생성·소멸 / cascading reflow / 격상 6-step atomicity) 은 본 명세에서 재명세하지 않습니다. [LayoutEngine v0.3 §3 ~ §10](/Specs/layout-engine/docunote-layout-engine-spec-v0.3) 참조.
+
+### 2.3 IInputMethodHandler (IME abstraction, Presentation Layer 구현)
+
+Editor 는 IME (Input Method Editor) 처리를 `IInputMethodHandler` 인터페이스로 위임합니다. Domain Layer 에 정의, Presentation Layer 가 Android `InputConnection` 기반으로 구현 (`AndroidInputMethodHandler`).
+
+```kotlin
+interface IInputMethodHandler {
+
+    /** composing 시작. 한글 IME 가 첫 자모를 입력할 때 호출. */
+    fun beginComposing(initialText: String)
+
+    /** composing 중 (사용자가 자모 추가). composing buffer 갱신. */
+    fun updateComposing(composingText: String)
+
+    /** composing 확정. 최종 텍스트가 모델에 commit. */
+    fun commitComposing(finalText: String)
+
+    /** composing 취소. composing buffer 폐기. */
+    fun cancelComposing()
+
+    /** 직접 입력 (영문 / 숫자 / 특수문자 / 하드웨어 키보드 키). */
+    fun commitText(text: String)
+
+    /** 현재 composing 중인 텍스트 (없으면 빈 문자열). */
+    val composingText: String
+
+    /** composing 활성 여부. */
+    val isComposing: Boolean
+}
+```
+
+Editor 는 `IInputMethodHandler` 를 통해 IME 상태를 받고, 그에 따라 모델 변경 명령을 생성합니다. Android `KeyEvent` / `InputConnection` 에 직접 의존하지 않습니다.
+
+### 2.4 DocumentRepository (auto-save)
+
+Editor 는 모델 변경 이벤트를 발화하며, 실제 파일 I/O 는 `DocumentRepository` 가 담당합니다. Editor 는 다음 한 줄짜리 위임만 수행합니다.
+
+```kotlin
+interface DocumentRepository {
+    /** 현재 Document 를 영속화. debounce + onPause / onDispose flush 정책은 호출자 책임. */
+    suspend fun save(document: Document)
+}
+```
+
+DocumentRepository 의 구체적 동작 (Channel.CONFLATED + debounce 2 초, atomic write, SHA-256 체크섬, `.dnote` 직렬화) 은 Document Management Module 영역이며 본 명세 범위 외입니다.
+
+---
+
+## 3. cursor / selection 모델
+
+### 3.1 cursor 표현 (PageId, ParagraphId, charOffset)
+
+cursor 는 **paragraph 안 charOffset** 으로 식별됩니다. PageId 는 cursor 의 화면 위치 매핑용으로만 보유합니다.
+
+`Cursor` 는 `data class` 로 표현하며 `init` 블록에서 invariant 를 검증합니다 (`charOffset >= 0`). 비동등 paragraph 길이 검증은 모델 변경 시점에 호출자 책임 (Editor 의 `relocateCursor` / `resolveCaretPosition` 호출 결과로 갱신).
+
+```kotlin
+data class Cursor(
+    val pageId: PageId,           // 표시되는 Page (PermanentPage 또는 EphemeralPage)
+    val paragraphId: ParagraphId, // SSoT 식별자 — reflow / 격상 시 보존
+    val charOffset: Int           // paragraph 안 char 인덱스 (0-based, run 경계 무관)
+) {
+    init {
+        require(charOffset >= 0) { "charOffset must be non-negative, was $charOffset" }
+    }
+}
+```
+
+| 필드 | 의미 | 보존 정책 |
+|------|------|----------|
+| `pageId` | 화면 매핑용 (caret rendering 의 어느 Page 안에 그릴지) | reflow / 격상 시 LayoutEngine 으로 재매핑 (§6.1, §6.2) |
+| `paragraphId` | SSoT 식별자 — paragraph 인스턴스 자체는 reflow / 격상에서 이동만 되고 인스턴스 동일성 유지 | reflow / 격상 후에도 그대로 유효 |
+| `charOffset` | paragraph 안 0-based char 인덱스. paragraph 의 모든 Run.text 를 concat 한 문자열의 인덱스. Run 경계 무관 | reflow 영향 0 (paragraph 내부 char 자체는 reflow 가 변경하지 않음) |
+
+**핵심 보존 원칙**: ParagraphId 는 reflow / 격상에서 보존됩니다. paragraph 인스턴스 자체가 다른 EphemeralPage / PermanentPage 로 "이동" 되더라도 ParagraphId 동일성은 유지됩니다 ([Domain Model §3.7](/Specs/domain-model/docunote-domain-model-spec-v0.4), [LayoutEngine §10.2](/Specs/layout-engine/docunote-layout-engine-spec-v0.3)). Editor 는 cursor 를 ParagraphId 로 추적하면 reflow 영향을 자연스럽게 흡수할 수 있습니다.
+
+### 3.2 selection 표현 (anchor + focus)
+
+selection 은 **anchor (시작점) + focus (끝점)** 의 두 cursor 로 표현됩니다. `Selection` 은 `data class` 로 표현하며 `init` 블록에서 invariant 를 검증합니다 (anchor / focus 가 같은 PermanentPage 안 — §6.3 의 cross-PermanentPage 차단 정합).
+
+```kotlin
+data class Selection(
+    val anchor: Cursor,
+    val focus: Cursor
+) {
+    init {
+        // anchor / focus 가 같은 PermanentPage 안 검증은 호출 컨텍스트 (Document 가 필요) 의 책임 —
+        // §6.3 의 isWithinSinglePermanentPage(document) extension 으로 검증
+    }
+
+    /** anchor.paragraphId == focus.paragraphId && anchor.charOffset == focus.charOffset */
+    val isCollapsed: Boolean
+        get() = anchor.paragraphId == focus.paragraphId && anchor.charOffset == focus.charOffset
+
+    /** anchor 와 focus 중 paragraph 순서 / charOffset 순서로 앞서는 cursor */
+    fun start(document: Document): Cursor
+
+    /** anchor 와 focus 중 paragraph 순서 / charOffset 순서로 뒤서는 cursor */
+    fun end(document: Document): Cursor
+}
+```
+
+`start` / `end` 는 paragraph 순서 lookup 이 필요하므로 `Document` 인자를 받는 메서드로 표현합니다. paragraph 순서는 `Document.findOwningPermanentPage(paragraphId)?.first.flow.paragraphs` 안 인덱스로 결정.
+
+isCollapsed selection 은 단순 cursor 와 동치 (시각적으로 selection rectangle 0). LayoutEngine.resolveSelectionBounds 호출 시 빈 list 반환.
+
+**cross-PermanentPage selection 차단**: §6.3 에서 정의.
+
+### 3.3 LayoutEngine.queryCursorScreenPosition
+
+cursor 의 화면 좌표는 LayoutEngine 의 `resolveCaretPosition` 으로 조회합니다.
+
+```kotlin
+fun queryCursorScreenPosition(
+    layoutEngine: LayoutEngine,
+    document: Document,
+    cursor: Cursor
+): CaretPosition? = layoutEngine.resolveCaretPosition(
+    document, cursor.paragraphId, cursor.charOffset)
+```
+
+반환된 `CaretPosition.pageId` 가 `cursor.pageId` 와 다르면 cursor 의 PageId 를 갱신해야 함을 의미합니다 (§6.1). Editor 는 이 갱신을 reflow / 격상 직후에 수행합니다.
+
+---
+
+## 4. 사용자 입력 → 모델 변경 명령
+
+### 4.1 Insert (텍스트 삽입)
+
+#### 4.1.1 입력
+
+cursor 위치 `(pageId, paragraphId, charOffset)` 와 삽입할 문자열 `text`.
+
+#### 4.1.2 알고리즘
+
+**의사코드**:
+
+```
+fun insertText(
+    document: Document, cursor: Cursor, text: String
+): Pair<Document, Cursor>
+    //  1. paragraphId 가 속한 PermanentPage 찾기 (parent identification)
+    val (parentPermanent, paraIndex) =
+        document.findOwningPermanentPage(cursor.paragraphId)
+            ?: error("Cursor's paragraph not found")
+
+    val paragraph = parentPermanent.flow.paragraphs[paraIndex]
+
+    //  2. paragraph 의 Run 컬렉션에 text 삽입 (charOffset 위치)
+    val updatedParagraph = insertIntoParagraph(paragraph, cursor.charOffset, text)
+
+    //  3. parentPermanent 의 flow.paragraphs[paraIndex] 교체
+    val updatedFlow = parentPermanent.flow.copy(
+        paragraphs = parentPermanent.flow.paragraphs.toMutableList()
+            .apply { set(paraIndex, updatedParagraph) })
+    val updatedPermanent = parentPermanent.copy(flow = updatedFlow)
+    val updatedDocument = document.replacePage(parentPermanent.id, updatedPermanent)
+
+    //  4. LayoutEngine reflow 호출 — 자동 EphemeralPage 생성 cascading
+    val reflowedDocument = layoutEngine.applyTextFlowChange(
+        document = updatedDocument,
+        changedPermanentPageIds = setOf(parentPermanent.id),
+        invalidatedParagraphIds = setOf(cursor.paragraphId))
+
+    //  5. cursor 위치 갱신 (charOffset += text.length, PageId 는 §6.1 로 재매핑)
+    val newCursor = relocateCursor(
+        reflowedDocument,
+        cursor.copy(charOffset = cursor.charOffset + text.length))
+
+    return reflowedDocument to newCursor
+```
+
+`insertIntoParagraph` 는 paragraph 의 Run 컬렉션 안에서 charOffset 이 속한 Run 을 찾아 그 Run.text 안에 문자열을 삽입합니다 (Run.format 보존). charOffset 이 정확히 Run 경계라면 인접 Run 중 cursor 의 format 정책에 따라 결정 (cursor.format == 직전 Run.format 이면 직전 Run 에 append, 아니면 새 Run 분할).
+
+#### 4.1.3 LayoutEngine 호출
+
+`layoutEngine.applyTextFlowChange(document, {parentPermanent.id}, {cursor.paragraphId})` — 변경된 paragraph 만 line layout 재계산, parentPermanent 의 cascading reflow 수행. 다른 PermanentPage 영향 0.
+
+### 4.2 Delete / Backspace
+
+#### 4.2.1 영향 범위 결정 알고리즘
+
+Backspace 의 영향 범위는 **cursor 가 속한 PermanentPage 의 흐름 (자기 + 자식 EphemeralPage 들의 viewport)** 으로 한정됩니다.
+
+**의사코드**:
+
+```
+fun resolveBackspaceImpactRange(
+    document: Document, cursor: Cursor
+): BackspaceImpact
+    //  1. cursor 의 paragraphId 가 속한 PermanentPage 찾기
+    val (parentPermanent, paraIndex) =
+        document.findOwningPermanentPage(cursor.paragraphId)
+            ?: return BackspaceImpact.None
+
+    val paragraph = parentPermanent.flow.paragraphs[paraIndex]
+
+    //  2. cursor 가 paragraph 의 첫 char 이 아니면 paragraph 안 char 삭제 (단순 케이스)
+    if cursor.charOffset > 0
+        return BackspaceImpact.WithinParagraph(parentPermanent.id, cursor.paragraphId)
+
+    //  3. cursor 가 paragraph 의 첫 char 이면 paragraph 경계 처리 분기
+
+    //   3-a. 영향 범위 = parentPermanent 의 흐름. parentPermanent 안 직전 paragraph 식별
+    if paraIndex > 0
+        val prevParagraph = parentPermanent.flow.paragraphs[paraIndex - 1]
+        return BackspaceImpact.MergeWithPreviousParagraph(
+            parentPermanent.id, prevParagraph.id, cursor.paragraphId)
+
+    //   3-b. cursor 가 parentPermanent 의 첫 paragraph 의 첫 char
+    //         = PermanentPage 의 흐름 시작. cross-PermanentPage 차단 (I-FP5).
+    return BackspaceImpact.NoOp  // PermanentPage 의 첫 char 에서 Backspace 는 no-op
+```
+
+`document.findOwningPermanentPage(paragraphId)` 는 paragraph 가 어느 PermanentPage 의 `flow.paragraphs` 에 있는지 반환합니다. cursor 가 EphemeralPage 안에 표시되더라도 paragraph 의 owner 는 항상 해당 EphemeralPage 의 부모 PermanentPage 입니다 (EphemeralPage 는 viewport, paragraph 인스턴스는 parent.flow 에 보유 — [Domain Model §3.4](/Specs/domain-model/docunote-domain-model-spec-v0.4)).
+
+```kotlin
+sealed interface BackspaceImpact {
+    /** Backspace 가 paragraph 안 char 만 삭제 (paragraph 자체는 보존). */
+    data class WithinParagraph(val pageId: PageId, val paragraphId: ParagraphId) : BackspaceImpact
+
+    /** Backspace 가 paragraph 경계 — 직전 paragraph 의 마지막 char 삭제 (paragraph 병합). */
+    data class MergeWithPreviousParagraph(
+        val pageId: PageId,
+        val previousParagraphId: ParagraphId,
+        val currentParagraphId: ParagraphId
+    ) : BackspaceImpact
+
+    /** Backspace 가 PermanentPage 의 첫 char — no-op (I-FP5 강제). */
+    data object NoOp : BackspaceImpact
+
+    /** cursor 가 유효 paragraph 에 매핑되지 않음 (illegal state). */
+    data object None : BackspaceImpact
+}
+```
+
+#### 4.2.2 PermanentPage 첫 char 정책 (no-op)
+
+`BackspaceImpact.NoOp` 케이스는 cursor 가 PermanentPage 의 첫 paragraph 의 charOffset == 0 인 상태입니다. 이 위치에서 Backspace 는 모델 변경을 발생시키지 않습니다 (cursor / Document 모두 무변동).
+
+이 정책은 [Domain Model invariant I-FP5](/Specs/domain-model/docunote-domain-model-spec-v0.4) (PermanentPage 들 간 흐름 격리) 를 입력 시점에 강제하기 위함입니다. PermanentPage 흐름 합치기는 §8.5 의 명시 사용자 액션으로만 발생하며, **Backspace 는 합치기를 트리거하지 않습니다** — 입력 키와 흐름 구조 변경 액션의 책임을 분리하여 두 PermanentPage 의 격리를 입력 path 에서 정적 보장합니다.
+
+#### 4.2.3 cross-PermanentPage 차단
+
+§4.2.1 의 알고리즘이 영향 범위를 cursor 의 owner PermanentPage 로 제한하므로, Backspace 의 결과 mutation 은 항상 owner PermanentPage 의 `flow.paragraphs` 에만 발생합니다. 다른 PermanentPage 의 `flow.paragraphs` 는 절대 변경되지 않습니다.
+
+**의사코드 (Delete / Backspace 통합 처리)**:
+
+```
+fun deleteBackward(
+    document: Document, cursor: Cursor
+): Pair<Document, Cursor>
+    val impact = resolveBackspaceImpactRange(document, cursor)
+
+    when impact
+        is BackspaceImpact.WithinParagraph ->
+            //  paragraph 안 charOffset - 1 위치의 char 삭제
+            val paragraph = document.findParagraph(impact.paragraphId)!!
+            val updatedParagraph = removeCharAt(paragraph, cursor.charOffset - 1)
+            val updatedDocument = document.replaceParagraphInPermanent(
+                impact.pageId, impact.paragraphId, updatedParagraph)
+            val reflowed = layoutEngine.applyTextFlowChange(
+                updatedDocument,
+                changedPermanentPageIds = setOf(impact.pageId),
+                invalidatedParagraphIds = setOf(impact.paragraphId))
+            val newCursor = relocateCursor(reflowed,
+                cursor.copy(charOffset = cursor.charOffset - 1))
+            return reflowed to newCursor
+
+        is BackspaceImpact.MergeWithPreviousParagraph ->
+            //  현 paragraph 와 직전 paragraph 병합 (직전 paragraph 끝에 현 paragraph append)
+            val mergedParagraph = mergeParagraphs(
+                document.findParagraph(impact.previousParagraphId)!!,
+                document.findParagraph(impact.currentParagraphId)!!)
+            val updatedDocument = document.replaceParagraphInPermanent(
+                impact.pageId, impact.previousParagraphId, mergedParagraph
+            ).removeParagraphFromPermanent(impact.pageId, impact.currentParagraphId)
+            val reflowed = layoutEngine.applyTextFlowChange(
+                updatedDocument,
+                changedPermanentPageIds = setOf(impact.pageId),
+                invalidatedParagraphIds = setOf(impact.previousParagraphId))
+
+            //   cursor 를 병합 지점으로 이동 (이전 paragraph 끝 = 현 paragraph 시작 위치)
+            val previousLength = lengthOfParagraph(
+                document.findParagraph(impact.previousParagraphId)!!)
+            val newCursor = relocateCursor(reflowed,
+                Cursor(impact.pageId, impact.previousParagraphId, previousLength))
+            return reflowed to newCursor
+
+        is BackspaceImpact.NoOp ->
+            return document to cursor  // 무변동
+
+        is BackspaceImpact.None ->
+            error("Cursor not mapped to valid paragraph")
+```
+
+`Delete` 키 (정방향 삭제) 는 대칭적으로 `cursor.charOffset == paragraph.length` 분기로 처리하며, 영향 범위 결정 알고리즘은 동일하게 owner PermanentPage 안으로 한정됩니다 (마지막 paragraph 의 마지막 char 에서 Delete 는 no-op).
+
+### 4.3 Format (서식 적용)
+
+#### 4.3.1 Run 분할 / 병합
+
+selection 범위에 `TextFormat` 또는 `ParagraphFormat` 을 적용합니다. selection 이 Run 경계를 가로지르면 Run 분할이 발생하며, 인접 Run 의 format 이 동일해지면 Run 병합이 발생합니다.
+
+**의사코드**:
+
+```
+fun applyTextFormat(
+    document: Document, selection: Selection, formatPatch: TextFormatPatch
+): Pair<Document, Selection>
+    //  1. selection 이 cross-PermanentPage 인지 검증 (§6.3)
+    require(selection.isWithinSinglePermanentPage(document)) {
+        "Cross-PermanentPage selection not supported (v0.1)" }
+
+    val (parentPermanent, _) =
+        document.findOwningPermanentPage(selection.start.paragraphId)!!
+
+    //  2. selection 이 걸치는 paragraph 들 식별
+    val paragraphIds = collectParagraphsInRange(parentPermanent.flow,
+        selection.start.paragraphId, selection.start.charOffset,
+        selection.end.paragraphId,   selection.end.charOffset)
+
+    //  3. 각 paragraph 의 Run 컬렉션을 selection 범위에 맞춰 분할 + format 적용
+    val updatedParagraphs = paragraphIds.map { paraId ->
+        val paragraph = document.findParagraph(paraId)!!
+        val (segStartOffset, segEndOffset) = clipSelectionToParagraph(
+            selection, paragraph, paragraphIds, paraId)
+        val splitParagraph = splitRunsAtOffsets(paragraph, segStartOffset, segEndOffset)
+        val formattedParagraph = applyFormatToRunRange(
+            splitParagraph, segStartOffset, segEndOffset, formatPatch)
+        mergeAdjacentRunsWithSameFormat(formattedParagraph)
+    }
+
+    //  4. parentPermanent 의 flow.paragraphs 에 updated paragraphs 반영
+    val updatedFlow = replaceParagraphsInFlow(parentPermanent.flow, updatedParagraphs)
+    val updatedPermanent = parentPermanent.copy(flow = updatedFlow)
+    val updatedDocument = document.replacePage(parentPermanent.id, updatedPermanent)
+
+    //  5. LayoutEngine reflow — format 변경은 line layout / page boundary 에 영향 가능
+    val reflowed = layoutEngine.applyTextFlowChange(
+        updatedDocument,
+        changedPermanentPageIds = setOf(parentPermanent.id),
+        invalidatedParagraphIds = paragraphIds.toSet())
+
+    //  6. selection 의 PageId / charOffset 재매핑 (§6.1)
+    val newSelection = relocateSelection(reflowed, selection)
+    return reflowed to newSelection
+```
+
+`splitRunsAtOffsets` 는 paragraph 의 Run 들을 charOffset 위치에서 분할 (Run.text 와 Run.format 만 갈라짐, RunId 는 분할된 두 조각 중 한쪽이 승계 + 새 RunId 발급). `mergeAdjacentRunsWithSameFormat` 는 인접 Run 의 format 이 정확히 동일하면 텍스트 concat + 단일 Run 으로 병합.
+
+ParagraphFormat 적용 (alignment / lineSpacing / firstLineIndent 등) 은 paragraph 단위로 paragraph.format 만 교체하며 Run 분할 / 병합은 발생하지 않습니다.
+
+---
+
+## 5. 격상 (Promotion) 트리거
+
+### 5.1 트리거 조건 (overlay 추가 이벤트)
+
+EphemeralPage `E` 의 `overlays` 에 비텍스트 `PageElement` (`StrokeElement` / `ShapeElement` / `ImageElement`) 가 추가되려는 시점에 격상 트리거가 발동합니다. Editor 가 이 이벤트를 catch 하여 LayoutEngine.promote 를 호출합니다.
+
+[Domain Model invariant I-EP1](/Specs/domain-model/docunote-domain-model-spec-v0.4) 은 EphemeralPage 의 `overlays.isEmpty()` 를 강제하므로, Editor 는 EphemeralPage 의 overlays 에 element 를 직접 추가할 수 없습니다. 추가 의도가 발생하면 반드시 격상 transaction 으로 변환됩니다.
+
+### 5.2 LayoutEngine.promote 호출
+
+**의사코드**:
+
+```
+fun addOverlay(
+    document: Document, pageId: PageId, newOverlay: PageElement
+): Pair<Document, OverlayAddResult>
+    val page = document.findPage(pageId) ?: error("Page not found")
+
+    when page
+        is PermanentPage ->
+            //   PermanentPage 는 단순 overlay 추가 (격상 없음)
+            val updatedOverlays = page.overlays + newOverlay
+            val updatedPage = page.copy(overlays = updatedOverlays)
+            val updatedDocument = document.replacePage(pageId, updatedPage)
+            //  LayoutEngine reflow 불필요 (overlays 는 흐름과 무관)
+            return updatedDocument to OverlayAddResult.AddedToPermanent
+
+        is EphemeralPage ->
+            //  격상 트리거 발동 — LayoutEngine.promote 호출 (atomic)
+            val promoted: Document = try
+                layoutEngine.promote(document, pageId, newOverlay)
+            catch (e: PromotionFailureException)
+                return document to OverlayAddResult.PromotionFailed(e)
+
+            return promoted to OverlayAddResult.PromotedAndAdded(promotedPageId = pageId)
+```
+
+```kotlin
+sealed interface OverlayAddResult {
+    /** PermanentPage 에 단순 추가 (격상 없음). */
+    data object AddedToPermanent : OverlayAddResult
+
+    /** EphemeralPage 격상 후 새 PermanentPage 에 추가. promotedPageId 는 PageId 승계로 동일. */
+    data class PromotedAndAdded(val promotedPageId: PageId) : OverlayAddResult
+
+    /** 격상 atomic transaction 실패 — Document 무변동. */
+    data class PromotionFailed(val cause: PromotionFailureException) : OverlayAddResult
+}
+```
+
+격상의 6-step atomic transaction 알고리즘은 [LayoutEngine v0.3 §7.2](/Specs/layout-engine/docunote-layout-engine-spec-v0.3) 가 정의하며 본 명세에서 재명세하지 않습니다. Editor 는 호출 결과로 새 Document 인스턴스를 받거나 `PromotionFailureException` 을 처리합니다.
+
+**EditorResult 와의 결합**: `EditorEngine.execute` 가 `EditorCommand.AddOverlay` 를 처리한 결과는 `EditorResult.outcome` 의 `ExecutionOutcome.OverlayAdded(result: OverlayAddResult)` 로 ViewModel 에 보고됩니다 (§13.1). ViewModel 은 이 outcome 을 통해 격상 발생 / 실패 케이스에 대한 UI side effect (예: 격상 실패 시 toast / snackbar) 를 결정합니다.
+
+### 5.3 인스턴스 교체 후처리 (currentPageId / cursor / selection 갱신)
+
+격상 후 EphemeralPage 인스턴스 `E` 가 PermanentPage 인스턴스 `E'` 로 교체됩니다. PageId 는 승계되므로 (`E.id == E'.id`, [LayoutEngine §7.2 invariant I-FP3](/Specs/layout-engine/docunote-layout-engine-spec-v0.3)) 외부 PageId 참조는 그대로 유효합니다.
+
+**Editor 의 후처리 책임**:
+
+| 항목 | 처리 |
+|------|------|
+| `currentPageId` (ViewModel state) | E.id 를 보유 중이면 그대로 유효 (PageId 승계). 갱신 불필요 |
+| `cursor.pageId` | E.id 였다면 그대로 유효 + (필요 시) §6.2 의 재매핑으로 검증 |
+| `cursor.paragraphId` | paragraph 인스턴스 자체는 이동만 되고 ParagraphId 동일성 유지 ([LayoutEngine §10.2](/Specs/layout-engine/docunote-layout-engine-spec-v0.3)). 그대로 유효 |
+| `cursor.charOffset` | paragraph 안 charOffset 은 격상에서 변동 0. 그대로 유효 |
+| `selection.anchor` / `selection.focus` | 동일 처리 (PageId 승계 + ParagraphId 보존 + charOffset 보존) |
+| `Document` ViewModel state | 새 Document 인스턴스로 교체 (StateFlow.update). Compose recomposition 트리거 |
+
+**의사코드 (격상 후 cursor 갱신)**:
+
+```
+fun postPromote(
+    promotedDocument: Document,
+    previousCursor: Cursor,
+    previousSelection: Selection
+): Pair<Cursor, Selection>
+    //  PageId 는 승계 — paragraphId 만 검증하면 됨
+    val newCursor = relocateCursor(promotedDocument, previousCursor)
+    val newSelection = relocateSelection(promotedDocument, previousSelection)
+    return newCursor to newSelection
+```
+
+`relocateCursor` 는 §6.2 의 알고리즘으로 cursor.pageId 를 갱신합니다 (paragraphId 가 reflow / 격상으로 다른 페이지에 표시될 수 있으므로).
+
+---
+
+## 6. cursor / selection 위치 보존
+
+### 6.1 Reflow 후 cursor 갱신 (ParagraphId → PageId 재매핑)
+
+reflow 는 paragraph 인스턴스 자체를 이동시키지 않지만, paragraph 가 표시되는 Page (PermanentPage 직접 영역 또는 자식 EphemeralPage 의 viewport) 가 바뀔 수 있습니다. cursor.pageId 는 화면 매핑용이므로 reflow 후 갱신이 필요합니다.
+
+**의사코드 (relocateCursor)**:
+
+```
+fun relocateCursor(
+    document: Document, previousCursor: Cursor
+): Cursor
+    //  paragraphId 는 reflow 에서 보존 — 그대로 활용
+    val caretPosition = layoutEngine.resolveCaretPosition(
+        document, previousCursor.paragraphId, previousCursor.charOffset)
+
+    if caretPosition == null
+        //  paragraph 가 모델에서 제거된 경우 (예: 빈 paragraph 가 Backspace 로 흡수) —
+        //   호출자가 별도 정책으로 cursor 재배치 (예: 직전 paragraph 의 끝)
+        error("Paragraph $paragraphId removed from document; cursor relocation policy required")
+
+    return previousCursor.copy(pageId = caretPosition.pageId)
+```
+
+`LayoutEngine.resolveCaretPosition` 이 `CaretPosition.pageId` 를 반환하므로 ([LayoutEngine §10.1](/Specs/layout-engine/docunote-layout-engine-spec-v0.3)) cursor 의 PageId 는 매번 LayoutEngine 의 권위 응답으로 갱신됩니다. Editor 는 그 외의 paragraph→Page 매핑 로직을 직접 구현하지 않습니다.
+
+### 6.2 격상 후 cursor 보존 (PageId 승계 + ParagraphId 보존)
+
+격상은 PageId 를 승계하므로 (E.id == E'.id), cursor 의 PageId 가 E.id 였다면 격상 후에도 그 PageId 는 유효한 PermanentPage E' 를 가리킵니다.
+
+격상 시 paragraph 들이 부모 PermanentPage P 의 `flow.paragraphs` 에서 새 PermanentPage E' 의 `flow.paragraphs` 로 이동합니다 ([LayoutEngine §7.2 Step 1, 5](/Specs/layout-engine/docunote-layout-engine-spec-v0.3)). cursor.paragraphId 가 이 이동 대상 paragraph 라면 cursor 의 owner PermanentPage 가 P → E' 로 바뀐 셈입니다. cursor.pageId 는 이미 E.id (= E'.id) 였으므로 그대로 유효합니다.
+
+cursor.paragraphId 가 P 에 잔존하는 paragraph 라면 cursor.pageId 는 여전히 P.id 또는 P 의 자식 EphemeralPage id 였을 텐데, P 의 자식 EphemeralPage 들도 격상 시 일부가 E' 의 자식으로 이동할 수 있습니다 ([LayoutEngine §7.2 Step 2, 4](/Specs/layout-engine/docunote-layout-engine-spec-v0.3)). 이 경우 cursor.pageId 는 반드시 §6.1 의 relocateCursor 로 재매핑해야 합니다.
+
+**일반화**: 격상 후에는 항상 §6.1 의 relocateCursor 를 호출합니다. PageId 승계 케이스에서도 호출 비용은 LayoutEngine.resolveCaretPosition 한 번이며 멱등합니다.
+
+### 6.3 cross-PermanentPage selection 차단
+
+selection 의 anchor.paragraphId 와 focus.paragraphId 가 서로 다른 PermanentPage 에 owned 되는 경우 (cross-PermanentPage selection) 는 v0.1 에서 차단합니다 (YAGNI).
+
+**검증 알고리즘**:
+
+```
+fun Selection.isWithinSinglePermanentPage(document: Document): Boolean
+    val anchorOwner = document.findOwningPermanentPage(anchor.paragraphId)?.first
+    val focusOwner  = document.findOwningPermanentPage(focus.paragraphId)?.first
+    return anchorOwner != null && anchorOwner.id == focusOwner?.id
+```
+
+cross-PermanentPage selection 시도 시 Editor 의 정책:
+
+| 시도 | 정책 |
+|------|------|
+| 키보드 Shift + 화살표 / Shift + 클릭으로 cross-PermanentPage 확장 | selection 확장 거부 — 같은 PermanentPage 안 boundary 까지로 clamp |
+| 마우스 / 터치 드래그로 cross-PermanentPage 확장 | selection focus 를 같은 PermanentPage 안 boundary 까지로 clamp |
+| Format / Delete 적용 시 cross-PermanentPage selection 입력 | `IllegalArgumentException` (호출자가 §6.3 의 invariant 검증 의무) |
+
+---
+
+## 7. 외부 Reference 갱신 정책
+
+### 7.1 PageId-based lookup
+
+ViewModel / 외부 컴포넌트가 Page 인스턴스를 직접 보유하면 격상 시 stale reference 문제가 발생합니다 (E 인스턴스가 E' 인스턴스로 교체됨). 이를 회피하기 위해 **외부 컴포넌트는 PageId 만 보유**하고, 매번 `Document.findPage(PageId)` 로 인스턴스를 lookup 합니다.
+
+**DocumentLookups (top-level extension SSoT)**: Document v2 의 lookup helper 는 `domain/document/DocumentLookups.kt` 에 top-level extension 으로 단일 정의됩니다. `Document` data class 의 본문에는 lookup 로직을 두지 않으며, 모든 호출자 (Editor / LayoutEngine / ViewModel / Renderer) 는 동일 SSoT 의 함수를 호출합니다.
+
+```kotlin
+// domain/document/DocumentLookups.kt — top-level extension SSoT
+fun Document.findPage(pageId: PageId): Page?
+fun Document.requirePage(pageId: PageId): Page  // null 시 throw
+fun Document.findParentPermanentPage(pageId: PageId): PermanentPage?
+//  반환: pageId 가 EphemeralPage 인 경우 그 부모 PermanentPage. PermanentPage 인 경우 자기 자신
+```
+
+격상 시 PageId 가 승계되므로 (I-FP3) 외부 PageId 보유는 격상 후에도 유효합니다.
+
+### 7.2 ParagraphId-based lookup
+
+cursor / selection 이 보유하는 ParagraphId 도 동일 원칙. paragraph 인스턴스는 reflow / 격상 양쪽에서 인스턴스 자체는 보존되며 (Domain Model 의 paragraph 는 동일 인스턴스로 다른 PermanentPage / EphemeralPage 에 표시), ParagraphId 는 그 인스턴스 식별의 SSoT 입니다.
+
+```kotlin
+// domain/document/DocumentLookups.kt — top-level extension SSoT (계속)
+fun Document.findParagraph(paragraphId: ParagraphId): Paragraph?
+fun Document.findOwningPermanentPage(paragraphId: ParagraphId): Pair<PermanentPage, Int>?
+//  반환: (paragraph 의 owner PermanentPage, paragraph 의 owner.flow.paragraphs 안 인덱스)
+```
+
+`findOwningPermanentPage` 는 cursor 의 영향 범위 결정 / paragraph 변경 시 owner page 식별에 사용됩니다 (§4 의 모든 명령에서 호출).
+
+### 7.3 Document immutable copy 정책
+
+Document 자체는 매 변경마다 새 인스턴스로 표현됩니다 (Kotlin `data class` copy 패턴 — 깊은 구조적 동치 + 변경된 부분 트리만 새 인스턴스).
+
+**ViewModel state 갱신 패턴**:
+
+```kotlin
+class EditorViewModel(
+    private val editorEngine: EditorEngine
+) : ViewModel() {
+
+    private val _document = MutableStateFlow<Document>(Document.empty())
+    val document: StateFlow<Document> = _document.asStateFlow()
+
+    fun dispatch(command: EditorCommand) {
+        val current = _document.value
+        val result = editorEngine.execute(current, command, currentCursor, currentSelection)
+        _document.value = result.document  // 새 인스턴스 → Compose recomposition
+        currentCursor = result.cursor
+        currentSelection = result.selection
+        // Auto-save trigger (debounce) — §12
+        autoSaveScheduler.schedule(result.document)
+    }
+}
+```
+
+`StateFlow.value =` 새 인스턴스 할당이 Compose 의 `collectAsStateWithLifecycle` 로 자동 recomposition 트리거. 외부 컴포넌트가 보유한 PageId / ParagraphId 는 새 Document 인스턴스에서도 동일 lookup 결과를 반환합니다.
+
+페이지 나누기 (§8.4) / 페이지 합치기 (§8.5) 도 동일 immutable copy 패턴으로 새 Document 인스턴스를 반환합니다. 분할 / 합치기 결과의 PageId 변경 (페이지 나누기의 새 P' 발급 / 페이지 합치기의 Pb 제거) 는 외부 PageId 보유자가 `Document.findPage(PageId)` 로 다시 lookup 함으로써 자연스럽게 흡수됩니다 — 분할 후 P 를 보유하던 reference 는 그대로 P 를 가리키고, 합치기 후 Pb 를 보유하던 reference 만 null 이 되어 갱신 책임을 reference 보유자에게 위임 (Library 그리드 / 외부 ViewModel 등은 Document 변경 이벤트마다 lookup 을 재수행하므로 무영향).
+
+---
+
+## 8. 사용자 UI 액션
+
+### 8.1 새 페이지 추가
+
+사용자 의도: "현재 페이지 다음에 새 빈 페이지 삽입".
+
+#### 8.1.1 알고리즘
+
+**의사코드**:
+
+```
+fun insertNewPageAfter(
+    document: Document, anchorPageId: PageId
+): Pair<Document, Cursor>
+    val anchorPage = document.requirePage(anchorPageId)
+
+    //  새 페이지의 PageSettings 결정 — anchorPage 의 PageSettings 사본 (또는 디폴트)
+    val newPageSettings = anchorPage.pageSettings
+
+    //  새 PermanentPage 생성 (빈 흐름)
+    val firstParagraph = Paragraph(
+        id = ParagraphId.generate(),
+        format = ParagraphFormat.default(),
+        runs = emptyList())
+    val newPermanent = PermanentPage(
+        id = PageId.generate(),
+        pageSettings = newPageSettings,
+        flow = TextFlow(listOf(firstParagraph)),
+        ephemeralPageIds = emptyList(),
+        overlays = emptyList())
+
+    //  Document.pages 에서 anchorPage 의 자식 chain 직후 위치에 삽입
+    //   (anchorPage 가 PermanentPage 면 자기 자식 EphemeralPage 들 다음,
+    //   anchorPage 가 EphemeralPage 면 부모 PermanentPage 의 모든 자식 다음)
+    val anchorOwner = if anchorPage is PermanentPage anchorPage
+                      else document.findParentPermanentPage(anchorPageId)!!
+    val insertIndex = computeInsertIndexAfter(document, anchorOwner)
+    val updatedDocument = document.insertPageAt(insertIndex, newPermanent)
+
+    //  LayoutEngine reflow — 새 페이지는 빈 흐름이므로 자체 boundary 만족.
+    //  다른 페이지는 영향 없으므로 changedPermanentPageIds 에 새 페이지만 포함
+    val reflowed = layoutEngine.applyTextFlowChange(
+        updatedDocument,
+        changedPermanentPageIds = setOf(newPermanent.id))
+
+    //  cursor 를 새 페이지의 첫 paragraph 의 charOffset 0 으로 이동
+    val newCursor = Cursor(newPermanent.id, firstParagraph.id, charOffset = 0)
+    return reflowed to newCursor
+```
+
+`computeInsertIndexAfter(document, P)` 는 `Document.pages` 안에서 P 와 P 의 모든 자식 EphemeralPage 다음 위치를 반환합니다 (I-D4: PermanentPage 직후에 자식 EphemeralPage 들이 sequence 순서로 연속 배치 — [Domain Model §3.1, I-D4](/Specs/domain-model/docunote-domain-model-spec-v0.4)).
+
+#### 8.1.2 cursor 이동 정책
+
+새 페이지 추가 후 cursor 를 새 페이지의 첫 paragraph 의 charOffset 0 으로 이동합니다. 사용자가 새 페이지 추가 액션을 호출했다는 것은 즉시 새 페이지에서 입력하려는 의도로 해석합니다.
+
+### 8.2 글쓰기 (Insert delegate)
+
+§4.1 의 insertText 와 동일. 사용자의 키 입력 / IME commit 이 §9 의 IME 처리를 거쳐 최종적으로 `EditorCommand.InsertText` 로 dispatch 됩니다.
+
+### 8.3 그리기 / 도형 / 이미지 삽입 (격상 트리거 가능)
+
+사용자 의도: 현재 페이지에 비텍스트 PageElement 추가.
+
+#### 8.3.1 알고리즘
+
+§5.2 의 `addOverlay` 호출. EphemeralPage 면 격상 트리거 발동, PermanentPage 면 단순 추가.
+
+#### 8.3.2 LayoutEngine reflow 호출 여부
+
+| 케이스 | LayoutEngine 호출 |
+|--------|-------------------|
+| PermanentPage 에 overlay 추가 (단순 케이스) | 호출 불필요 (overlays 는 텍스트 흐름과 무관, paragraph layout 영향 0) |
+| EphemeralPage 에 overlay 추가 (격상 케이스) | `LayoutEngine.promote(...)` 가 6-step transaction + 후속 cascading reflow 까지 처리 ([LayoutEngine §7.3](/Specs/layout-engine/docunote-layout-engine-spec-v0.3)). Editor 는 별도 reflow 호출 불필요 |
+
+격상 후 cursor / selection 갱신은 §5.3 + §6.2 로 수행합니다.
+
+### 8.4 페이지 나누기 (Page Split)
+
+사용자 의도: cursor 위치에서 한 PermanentPage 의 텍스트 흐름을 두 개의 PermanentPage 로 분할.
+
+트리거: 명시 사용자 액션 (메뉴 / 단축키 / 툴바 버튼). Backspace / Delete 등 입력 키는 이 액션을 트리거하지 않습니다.
+
+#### 8.4.1 알고리즘
+
+**의사코드**:
+
+```
+fun splitPageAtCursor(
+    document: Document, cursor: Cursor
+): Pair<Document, Cursor>
+    //  1. cursor 가 속한 PermanentPage P 식별
+    //   cursor.pageId 가 EphemeralPage 인 경우 부모 PermanentPage 로 resolve
+    val cursorPage = document.requirePage(cursor.pageId)
+    val P: PermanentPage = when cursorPage
+        is PermanentPage -> cursorPage
+        is EphemeralPage -> document.findParentPermanentPage(cursorPage.id)!!
+
+    //  2. paragraph 경계 정렬 (charOffset 이 paragraph 끝이 아니면 paragraph split 선행)
+    val paragraph = document.findParagraph(cursor.paragraphId)!!
+    val paragraphLength = lengthOfParagraph(paragraph)
+    val splitParaIndex: Int
+    val cursorParaIndexInP = P.flow.paragraphs.indexOfFirst { it.id == cursor.paragraphId }
+    require(cursorParaIndexInP >= 0)
+
+    if cursor.charOffset == paragraphLength
+        // paragraph 끝 — 분할은 cursor 의 paragraph 다음 paragraph 부터
+        splitParaIndex = cursorParaIndexInP + 1
+    elif cursor.charOffset == 0
+        // paragraph 시작 — 분할은 cursor 의 paragraph 부터
+        splitParaIndex = cursorParaIndexInP
+    else
+        // paragraph 중간 — paragraph 자체를 두 paragraph 로 split
+        // (Run 분할 + 새 ParagraphId 발급 — ParagraphFormat 은 양쪽 동일)
+        val (leftPart, rightPart) = splitParagraphAtOffset(paragraph, cursor.charOffset)
+        // leftPart.id = cursor.paragraphId 승계, rightPart.id = ParagraphId.generate()
+        document = document.replaceParagraphInPermanent(P.id, paragraph.id, leftPart)
+            .insertParagraphAfter(P.id, leftPart.id, rightPart)
+        splitParaIndex = cursorParaIndexInP + 1
+
+    //  3. LayoutEngine.split 위임 (overlay 분배 / 자식 Ephemeral 분배 / 새 PermanentPage 생성 / cascading reflow)
+    val newDocument = layoutEngine.split(document, P.id, splitParaIndex, cursor.pageId, cursor.charOffset)
+
+    //  4. cursor 이동 — 새 P' 의 첫 paragraph 의 charOffset 0
+    val pPrime = findSplitTargetPermanent(newDocument, P.id, splitParaIndex)
+    val firstParaInPPrime = pPrime.flow.paragraphs.first()
+    val newCursor = Cursor(pPrime.id, firstParaInPPrime.id, charOffset = 0)
+    return newDocument to newCursor
+```
+
+#### 8.4.2 모델 변경 요약
+
+페이지 나누기 결과로 다음 mutation 이 발생합니다.
+
+| 대상 | 변경 |
+|------|------|
+| `P.flow.paragraphs` | `[0 .. splitParaIndex - 1]` 만 잔존 (전반부) |
+| `P.ephemeralPageIds` | 분할 인덱스 이전의 자식만 잔존 |
+| `P.overlays` | 분할선 위 (또는 분할선 교차 시 center 가 위) overlay 만 잔존 |
+| 새 `P'` (PermanentPage) | `id = PageId.generate()`, `flow = TextFlow([splitParaIndex .. end])`, `pageSettings = P.pageSettings` 사본, `overlays = ` 분할선 아래 overlay (Y 좌표 평행 이동), `ephemeralPageIds = ` (cascading reflow 결과) |
+| `Document.pages` | `P` 의 마지막 자식 다음 위치에 `P'` 삽입 (P' 자기 자식 ephemeral 들도 sequence 포함) |
+
+**overlay 재배치 정책** (분할선 = cursor 의 화면 Y 좌표, Page-local EMU):
+
+- `bounds.bottom <= 분할선 Y` → P 에 잔존 (좌표 변경 없음)
+- `bounds.top >= 분할선 Y` → P' 로 이동 (Y 좌표 평행 이동: `bounds.y -= 분할선 Y`)
+- 분할선과 교차 → `bounds.center.y` 기준 (center 가 분할선 위면 P 잔존, 아래면 P' 이동) — 이는 기본 정책으로, 정밀 케이스 (예: 큰 도형 / 손글씨 stroke) 의 사용자 선택 옵션은 향후 보강 영역입니다.
+
+분할 알고리즘 자체는 LayoutEngine 의 책임입니다. 본 spec 의 §8.4.1 의사코드는 Editor 가 LayoutEngine.split 을 호출하는 흐름만 정의하며, 좌표 분배 / 자식 재인덱싱 / cascading reflow 등의 구체 알고리즘은 [LayoutEngine §8](/Specs/layout-engine/docunote-layout-engine-spec-v0.3) 에 위임합니다.
+
+#### 8.4.3 cursor 이동 정책
+
+페이지 나누기 후 cursor 는 새 PermanentPage P' 의 첫 paragraph 의 charOffset 0 으로 이동합니다 — 사용자가 분할을 호출한 의도가 분할 후 후반부에서 입력을 이어가려는 것으로 해석합니다.
+
+selection 이 활성 상태였다면 분할 후 selection 은 해제됩니다 (cross-PermanentPage selection 차단 — §6.3 와 일관).
+
+#### 8.4.4 invariant 보장
+
+페이지 나누기 후 결과 Document 는 다음 invariant 를 모두 만족합니다 ([Domain Model §5](/Specs/domain-model/docunote-domain-model-spec-v0.4)).
+
+| Invariant | 보장 방식 |
+|-----------|----------|
+| **I-D2** (`pages.first()` 는 PermanentPage) | 분할은 PermanentPage 를 또 다른 PermanentPage 로 나누므로 자명 |
+| **I-D3** (모든 EphemeralPage 는 정확히 1 개의 부모) | 분할 시 P 의 자식 EphemeralPage 들이 P 또는 P' 중 하나로 정확히 분배 |
+| **I-D4** (`Document.pages` 순서 = `ephemeralPageIds` 순서) | LayoutEngine 이 cascading reflow 후 sequence 일관 보장 |
+| **I-PP4** (자식 flowRange 정렬 / 겹침 / gap 없음) | 자식 분배 + cascading reflow 가 정렬·연속 보장 |
+| **I-FP5** (PermanentPage 사이의 흐름 격리) | P 와 P' 의 paragraph 인스턴스가 분리되어 보유 (SSoT) |
+
+### 8.5 페이지 합치기 (Page Merge)
+
+사용자 의도: 인접한 두 PermanentPage 의 텍스트 흐름을 하나로 결합.
+
+트리거: 명시 사용자 액션 (페이지 사이 "합치기" 버튼). Backspace 는 이 액션을 트리거하지 않습니다 — §4.2.2 의 PermanentPage 첫 char Backspace no-op 정책과 결합하여 PermanentPage 사이의 흐름 합치기는 명시 액션으로만 발생합니다.
+
+#### 8.5.1 알고리즘
+
+**의사코드**:
+
+```
+fun mergePages(
+    document: Document, paId: PageId, pbId: PageId
+): Pair<Document, Cursor>
+    //  1. 인접성 검증 — Pa 가 앞, Pb 가 뒤. Pb 는 Pa 의 자식 chain 직후에 위치한 PermanentPage
+    val Pa = document.requirePage(paId) as? PermanentPage
+        ?: error("Page $paId is not PermanentPage")
+    val Pb = document.requirePage(pbId) as? PermanentPage
+        ?: error("Page $pbId is not PermanentPage")
+    require(isAdjacent(document, Pa, Pb)) {
+        "Pages $paId and $pbId are not adjacent in Document.pages" }
+
+    //  2. cursor 가 Pb 안인지 식별 (selection 활성 시 선두 위치 기준)
+    val cursorWasInPb = isPageWithinPermanent(currentCursor.pageId, document, Pb)
+    val savedCursorParaId = currentCursor.paragraphId
+    val savedCursorOffset = currentCursor.charOffset
+
+    //  3. LayoutEngine.merge 위임 (paragraph 결합 / overlay 평행 이동 / cascading reflow)
+    val newDocument = layoutEngine.merge(document, Pa.id, Pb.id)
+
+    //  4. cursor 갱신
+    //   cursor 가 Pa 안이었으면 그대로 (Pa 는 그대로 PermanentPage, paragraphId 보존)
+    //   cursor 가 Pb 안이었으면 합쳐진 Pa 안으로 추적 (paragraphId 보존이 키 — Pb 의 paragraph 들이
+    //    Pa.flow.paragraphs 끝에 append 되었으므로 paragraphId 만 같으면 자동 추적)
+    val newCursor = relocateCursor(newDocument,
+        Cursor(pageId = Pa.id, paragraphId = savedCursorParaId, charOffset = savedCursorOffset))
+    return newDocument to newCursor
+```
+
+#### 8.5.2 모델 변경 요약
+
+페이지 합치기 결과로 다음 mutation 이 발생합니다.
+
+| 대상 | 변경 |
+|------|------|
+| `Pa.flow.paragraphs` | `Pa.flow.paragraphs ++ Pb.flow.paragraphs` 로 결합 |
+| `Pa.ephemeralPageIds` | `Pa.ephemeralPageIds ++ Pb.ephemeralPageIds` 로 결합 (Pb 의 자식들이 Pa 자식으로 합류) |
+| `Pa.overlays` | `Pa.overlays ++ Pb.overlays.translatedY(평행 이동)` 로 결합 (Pb 의 overlay 들은 Pa 좌표계로 평행 이동) |
+| `Pa.pageSettings` | 그대로 유지 (Pb.pageSettings 는 유실 — §8.5.4) |
+| `Pb` | `Document.pages` 에서 제거 |
+| (Pb 의 자식 EphemeralPage 들) | Pa 의 자식 chain 끝에 자연 합류 (cascading reflow 가 boundary 검증) |
+
+**overlay 평행 이동 거리**: `Pb` 의 overlays 가 `Pa` 좌표계 안에서 위치해야 하는 Y 거리 = `Pa.contentArea.bottom + (Pa 의 자식 EphemeralPage 들의 누적 height)`. 정확한 계산은 LayoutEngine 의 cumulative height query 가 수행합니다.
+
+합치기 알고리즘 자체는 LayoutEngine 의 책임입니다. 본 spec 의 §8.5.1 의사코드는 Editor 가 LayoutEngine.merge 를 호출하는 흐름만 정의하며, paragraph 결합 / overlay 평행 이동 / cascading reflow 등 구체 알고리즘은 [LayoutEngine §9](/Specs/layout-engine/docunote-layout-engine-spec-v0.3) 에 위임합니다.
+
+#### 8.5.3 cursor 이동 정책
+
+cursor 가 합치기 전 Pa 안이었다면 그대로 유지됩니다 (paragraphId 가 보존되며 Pa 안에서 paragraph 위치 변경 없음).
+
+cursor 가 합치기 전 Pb 안이었다면, Pb 의 paragraph 들이 Pa.flow.paragraphs 끝에 append 되므로 paragraphId 추적만으로 cursor 가 자동으로 합쳐진 Pa 안의 같은 paragraph / charOffset 으로 재배치됩니다 (§7.2 의 ParagraphId-based lookup). cursor.pageId 만 Pb.id → Pa.id 로 갱신.
+
+selection 이 활성 상태였다면 합치기 후 selection 은 해제됩니다 (selection 이 양쪽 페이지에 걸쳤다면 cross-PermanentPage selection 자체가 v0.x 미지원이므로 사실상 현재 페이지 안에서만 가능했고, 합치기 후 단일 PermanentPage 안 selection 은 의미적으로 재구성하지 않고 해제하는 것이 안전).
+
+#### 8.5.4 PageSettings 충돌 정책
+
+Pa 와 Pb 의 PageSettings 가 다를 경우 **Pa 의 PageSettings 가 우선**되며 Pb 의 PageSettings 는 합치기 결과에서 유실됩니다. 이는 사용자 의도가 "Pa 에 Pb 의 흐름을 합친다" 이므로, 합쳐진 페이지가 Pa 의 시각 정체성을 유지하는 것이 자연스러운 해석입니다.
+
+#### 8.5.5 invariant 보장
+
+페이지 합치기 후 결과 Document 는 다음 invariant 를 모두 만족합니다.
+
+| Invariant | 보장 방식 |
+|-----------|----------|
+| **I-D2** (`pages.first()` 는 PermanentPage) | Pa 가 PermanentPage 로서 잔존, Pb 만 제거 |
+| **I-D3** (모든 EphemeralPage 는 정확히 1 개의 부모) | Pb 의 자식들이 정확히 Pa 의 자식으로 합류 |
+| **I-D4** (`Document.pages` 순서 = `ephemeralPageIds` 순서) | LayoutEngine cascading reflow 가 보장 |
+| **I-PP3 / I-PP4** (자식 viewport coverage / 정렬) | cascading reflow 가 결합 후 paragraph sequence 의 boundary 검증 + ephemeral 자동 생성·소멸로 만족 |
+| **I-FP5** (PermanentPage 사이의 흐름 격리) | 합치기는 두 PermanentPage 흐름을 하나로 통합하므로 결과 = 단일 PermanentPage 흐름 → 격리 트리비얼 (다른 PermanentPage 와의 격리는 그대로 보존) |
+
+---
+
+## 9. IME 처리
+
+### 9.1 한글 composing
+
+한글 IME 는 자모 단위 composing buffer 를 보유합니다. 사용자가 자모를 입력하면 buffer 가 갱신되며, commit 시점에 (사용자가 다음 char 입력 / 명시적 commit / focus 이동 등) buffer 의 텍스트가 최종 char 로 확정됩니다.
+
+#### 9.1.1 composing 단계 처리
+
+| 단계 | IInputMethodHandler 호출 | Editor 동작 |
+|------|--------------------------|-------------|
+| **시작** | `beginComposing(initialText)` | composing buffer 시작. cursor 위치 (paragraphId, charOffset) 를 anchor 로 고정. 시작 시점의 `DocumentSnapshot` 을 composing-cancel rollback target 으로 보존. 모델에 새 `RunId` 의 Run 으로 buffer 텍스트 삽입 (단순화 정책 §9.1.2). |
+| **갱신** | `updateComposing(composingText)` | composing buffer 의 텍스트 갱신. **매 갱신마다 새 RunId 발급** — 직전 composing Run 을 제거하고 새 RunId 의 Run 으로 교체 (Run 인스턴스 share 0). LayoutEngine reflow 호출 (라이브 미리보기). |
+| **확정** | `commitComposing(finalText)` | composing buffer 의 텍스트가 최종 Run.text 로 확정. 모델의 직전 composing Run 을 제거하고 finalText 의 새 Run (또 새 RunId) 으로 교체. Run 분할 / 병합 정책 §4.3.1 적용. LayoutEngine reflow + Undo snapshot 기록 (§10.2). |
+| **취소** | `cancelComposing()` | composing buffer 의 텍스트 제거. composing 시작 시점에 보존한 `DocumentSnapshot` 으로 명시적 rollback — `EditorCommand.RollbackToSnapshot(snapshot)` dispatch. |
+
+#### 9.1.2 composing preview 의 모델 표현 (단순화 정책)
+
+본 명세는 **composing preview 도 일반 Run.text 로 처리** 하는 단순화 정책을 채택합니다.
+
+- composing 시작 시점에 paragraph 의 cursor 위치에 새 RunId 의 Run (텍스트 = initialText) 을 삽입 (§4.1 의 insertText 와 동일 path).
+- composing 갱신 시점마다 직전 composing Run 을 제거하고 새 RunId 의 Run 으로 교체. **Run 인스턴스 share 0 — 매 갱신마다 새 RunId 발급** (`RunId.generate()`). 이는 Compose recomposition 의 안정 추적과 LayoutEngine 의 paragraph 캐시 무효화 정합을 보장합니다.
+- commit 시점에는 직전 composing Run 을 제거하고 finalText 의 새 RunId Run 으로 최종 교체. Undo snapshot 기록.
+- cancel 시점에는 composing 시작 시점의 `DocumentSnapshot` 으로 명시적 rollback (`EditorCommand.RollbackToSnapshot`). 이 EditorCommand 는 Undo stack 외부에서 동작하며 (Undo entry 추가하지 않음) `LayoutEngine.layoutDocument` 를 호출하여 전체 재계산.
+
+이 단순화 정책의 trade-off 는 §9.4 (Open Issue) 에 메모합니다.
+
+### 9.2 commit / cancel
+
+#### 9.2.1 commit 동작
+
+```
+fun onCommitComposing(
+    document: Document, cursor: Cursor, finalText: String
+): Pair<Document, Cursor>
+    //  단순화 정책 (§9.1.2) 하에서는 모델 변경 없음
+    //  (composing 갱신 단계에서 이미 최종 text 가 모델에 반영되어 있음).
+    //   Undo snapshot 만 기록 — composing 시작 ~ commit 사이를 단일 Undo 단위로 묶음
+    undoStack.commitComposingUnit(document, cursor)
+    return document to cursor
+```
+
+#### 9.2.2 cancel 동작
+
+cancel 은 `EditorCommand.RollbackToSnapshot(snapshot)` dispatch 로 표현됩니다 (§11.1). `IInputMethodHandler` 의 `cancelComposing` callback 이 ViewModel 의 dispatch 경로를 통해 명시적 rollback EditorCommand 를 발행합니다 (Domain Layer 순수성 + 호출 경로 명시 정합).
+
+```
+fun onRollbackToSnapshot(
+    document: Document,         // 호출 시점 current (사용 안 됨 — snapshot 으로 교체)
+    snapshot: DocumentSnapshot
+): EditorResult
+    //  composing 시작 시점 snapshot 으로 rollback (UndoStack 외부 — Undo entry 추가 0)
+    val recalculated = layoutEngine.layoutDocument(snapshot.document)
+    undoStack.cancelComposingUnit()  //  composing buffering 폐기
+    return EditorResult(
+        document  = recalculated,
+        cursor    = snapshot.cursor,
+        selection = snapshot.selection,
+        outcome   = ExecutionOutcome.Success)
+```
+
+Editor 가 보유한 `composingStartSnapshot` (composing 시작 시점에 보존) 은 IInputMethodHandler 구현체 (`AndroidInputMethodHandler`) 가 보관하며, cancel 시점에 dispatch 인자로 전달.
+
+### 9.3 하드웨어 키보드
+
+하드웨어 키보드 (블루투스 키보드 / 키보드 커버) 의 키 이벤트는 IME 의 `commitText` 직접 호출 path 로 전달됩니다 (composing 없음).
+
+| 키 | 처리 |
+|----|------|
+| 영문 / 숫자 / 특수문자 | `IInputMethodHandler.commitText(char)` → `EditorCommand.InsertText` → §4.1 |
+| Backspace | `EditorCommand.DeleteBackward` → §4.2 |
+| Delete | `EditorCommand.DeleteForward` → §4.2 (대칭 처리) |
+| Enter | `EditorCommand.InsertParagraphBreak` (paragraph 분할) — §4.1 의 변형 |
+| 화살표 | `EditorCommand.MoveCursor(direction)` — cursor 이동 (모델 변경 없음, LayoutEngine.resolveCaretPosition 으로 다음 위치 계산) |
+| Shift + 화살표 | selection 확장 — §6.3 의 cross-PermanentPage 차단 적용 |
+| Tab / Shift+Tab | indent / outdent (paragraph format 변경 — §4.3) |
+| Ctrl+B / Ctrl+I / Ctrl+U | TextFormat 토글 (§4.3) |
+| Ctrl+Z / Ctrl+Y | Undo / Redo (§10) |
+| Ctrl+A | selection = 현재 PermanentPage 의 흐름 전체 (cross-PermanentPage 확장 안 함, §6.3) |
+
+한글 입력은 시스템 IME 가 capture 하여 §9.1 의 composing path 로 전달합니다. 하드웨어 키보드의 한영 전환 키 (Han/Eng) 는 시스템 IME 가 처리하며 Editor 는 직접 관여하지 않습니다.
+
+### 9.4 Open Issue
+
+§9.1.2 의 단순화 정책 (composing preview 를 일반 Run.text 로 처리) 은 일부 IME 의 composing preview 표현이 표준 Android `InputConnection` 흐름과 어긋나는 알려진 케이스에서 모델 - IME state desync 가 발생할 수 있습니다. 본 spec 은 표준 IME 흐름만 명세하며, 비표준 IME 의 edge case 처리는 향후 보강 영역입니다.
+
+---
+
+## 10. Undo / Redo
+
+### 10.1 UndoStack 구조 (snapshot 기반)
+
+Editor 는 Document snapshot 을 stack 으로 보관합니다. 각 snapshot 은 (Document 인스턴스, Cursor, Selection) 의 triple.
+
+```kotlin
+data class DocumentSnapshot(
+    val document: Document,
+    val cursor: Cursor,
+    val selection: Selection
+)
+
+interface UndoStack {
+    fun push(snapshot: DocumentSnapshot)
+    fun undo(): DocumentSnapshot?           //  pop + RedoStack.push
+    fun redo(): DocumentSnapshot?           //  RedoStack.pop + UndoStack.push
+    fun beginComposingUnit(initial: DocumentSnapshot)  //  IME composing 시작
+    fun commitComposingUnit(final: DocumentSnapshot)   //  IME composing commit (단일 entry)
+    fun cancelComposingUnit()                          //  IME composing cancel (rollback)
+    fun clear()
+}
+```
+
+`UndoStack` 의 표준 구현은 LIFO (Last-In-First-Out) Deque 두 개 (undo / redo). undo 시 redo 로 이동, redo 시 undo 로 이동, 새 push 시 redo 비우기.
+
+snapshot 은 Document 가 immutable 이므로 reference 보유만으로 충분합니다 (얕은 복제). 메모리 사용량은 변경된 부분 트리만 새 인스턴스를 보유하는 Kotlin `data class` 의 구조적 공유로 최적화됩니다.
+
+### 10.2 Undo 단위 / debounce policy
+
+#### 10.2.1 단일 사용자 액션 단위
+
+각 EditorCommand dispatch 가 1 개 Undo entry. 다음 명령들이 단일 entry 로 push 됩니다.
+
+| 명령 | Undo entry 단위 |
+|------|----------------|
+| `InsertText(text)` (영문 / 숫자 / 특수문자 단일 char) | 단일 char 마다 별도 entry — **단, §10.2.2 의 debounce 로 buffering** |
+| `InsertText(...)` (IME commit, 멀티 char) | 단일 commit = 단일 entry (composing buffer 의 시작 ~ commit) |
+| `DeleteBackward / DeleteForward` | 단일 char 삭제마다 별도 entry — debounce buffering |
+| `Format(...)` | 단일 entry |
+| `addOverlay(...)` (격상 포함) | 단일 entry |
+| `InsertNewPageAfter(...)` | 단일 entry |
+| `InsertParagraphBreak` (Enter) | 단일 entry |
+
+#### 10.2.2 연속 입력 buffering (debounce)
+
+연속 텍스트 입력은 debounce 정책으로 단일 Undo entry 로 묶습니다.
+
+```
+fun pushInsertEntry(snapshot: DocumentSnapshot)
+    val now = currentTimeMillis()
+    val last = undoStack.peek()
+    if last != null
+        and last.kind == UndoEntryKind.Insert
+        and now - last.timestamp < INSERT_BUFFER_WINDOW_MS  //  예: 800 ms
+        //  buffering — last entry 의 final snapshot 만 갱신, push 안 함
+        undoStack.replaceTop(snapshot)
+    else
+        undoStack.push(snapshot)
+```
+
+`INSERT_BUFFER_WINDOW_MS` 의 권장 값: 500 ~ 1000 ms (튜닝 영역). Delete 도 동일 정책 적용 (`DELETE_BUFFER_WINDOW_MS`).
+
+Format / overlay 추가 / 페이지 추가 / 격상은 buffering 적용하지 않습니다 — 항상 별도 entry.
+
+#### 10.2.3 IME composing 단위
+
+§9.1 의 IME composing 은 `beginComposingUnit` ~ `commitComposingUnit` 사이를 **단일 Undo entry** 로 묶습니다. composing 중간 상태는 push 되지 않습니다 (사용자가 자모 하나씩 입력할 때마다 Undo 가 한 단계 뒤로 가는 것은 의도와 어긋남).
+
+`cancelComposingUnit` 은 entry push 자체를 취소하며, 이미 변경된 모델은 §9.2.2 의 snapshot rollback 으로 복원합니다.
+
+### 10.3 LayoutEngine.recalculateAll 협력
+
+Undo / Redo 는 임의의 시점 snapshot 으로 jump 하는 동작입니다. 정상 reflow 의 incremental cascading 으로는 임의 jump 를 표현할 수 없으므로, Undo / Redo 적용 시에는 **전체 재계산** 을 호출합니다.
+
+```
+fun applyUndo(): Pair<Document, Cursor>
+    val snapshot = undoStack.undo() ?: return currentDocument to currentCursor
+    val recalculated = layoutEngine.layoutDocument(snapshot.document)
+    return recalculated to snapshot.cursor
+
+fun applyRedo(): Pair<Document, Cursor>
+    val snapshot = undoStack.redo() ?: return currentDocument to currentCursor
+    val recalculated = layoutEngine.layoutDocument(snapshot.document)
+    return recalculated to snapshot.cursor
+```
+
+`LayoutEngine.layoutDocument` 는 [LayoutEngine §13.1](/Specs/layout-engine/docunote-layout-engine-spec-v0.3) 의 정의에 따라 문서 전체를 재계산하며 캐시도 무효화 후 재구성합니다.
+
+snapshot 의 selection 도 동일하게 복원 (`Document` 안 ParagraphId 가 보존되므로 selection 의 anchor / focus 는 유효).
+
+---
+
+## 11. ViewModel 통합
+
+### 11.1 EditorCommand pattern
+
+모든 사용자 액션은 `EditorCommand` sealed interface 의 변형으로 표현됩니다.
+
+```kotlin
+sealed interface EditorCommand {
+
+    /** 텍스트 삽입. cursor 위치에 text 삽입. */
+    data class InsertText(val text: String) : EditorCommand
+
+    /** Backspace — cursor 직전 char 삭제. */
+    data object DeleteBackward : EditorCommand
+
+    /** Delete — cursor 직후 char 삭제. */
+    data object DeleteForward : EditorCommand
+
+    /** paragraph 분할 (Enter). cursor 위치에서 paragraph 둘로 나누기. */
+    data object InsertParagraphBreak : EditorCommand
+
+    /** TextFormat 적용 (selection 범위에). */
+    data class ApplyTextFormat(val patch: TextFormatPatch) : EditorCommand
+
+    /** ParagraphFormat 적용 (cursor 또는 selection 의 owner paragraph 들에). */
+    data class ApplyParagraphFormat(val patch: ParagraphFormatPatch) : EditorCommand
+
+    /** cursor 이동. selection 비활성. */
+    data class MoveCursor(val target: CursorTarget) : EditorCommand
+
+    /** selection 확장. */
+    data class ExtendSelection(val target: CursorTarget) : EditorCommand
+
+    /** overlay 추가 (격상 트리거 가능). */
+    data class AddOverlay(val pageId: PageId, val element: PageElement) : EditorCommand
+
+    /** 새 페이지 추가 (anchor 페이지 다음). */
+    data class InsertNewPageAfter(val anchorPageId: PageId) : EditorCommand
+
+    /** 페이지 나누기 — cursor 위치에서 PermanentPage 분할 (§8.4). */
+    data object SplitPageAtCursor : EditorCommand
+
+    /** 페이지 합치기 — 인접한 두 PermanentPage 결합 (§8.5). */
+    data class MergePages(val paId: PageId, val pbId: PageId) : EditorCommand
+
+    /** Undo. */
+    data object Undo : EditorCommand
+
+    /** Redo. */
+    data object Redo : EditorCommand
+
+    /**
+     * IME composing cancel path 의 명시적 rollback.
+     * composing 시작 시점에 보존한 DocumentSnapshot 으로 rollback (Undo stack 외부 — Undo entry 추가 0).
+     * AndroidInputMethodHandler 의 cancelComposing 콜백이 ViewModel.dispatch 경로로 발행.
+     */
+    data class RollbackToSnapshot(val snapshot: DocumentSnapshot) : EditorCommand
+}
+
+sealed interface CursorTarget {
+    data class Coordinate(val pageId: PageId, val pointPageLocal: PointEMU) : CursorTarget
+    data class Direction(val direction: Direction, val granularity: Granularity) : CursorTarget
+}
+
+enum class Direction { Up, Down, Left, Right, LineStart, LineEnd, ParagraphStart, ParagraphEnd, DocumentStart, DocumentEnd }
+enum class Granularity { Character, Word, Line, Paragraph, Page }
+```
+
+`TextFormatPatch` / `ParagraphFormatPatch` 는 nullable field 들로 구성된 partial format diff (예: `bold = true, color = null, fontSize = 14` — 명시된 field 만 변경).
+
+### 11.2 StateFlow<Document> 갱신
+
+`EditorViewModel` 이 `StateFlow<Document>` 를 보유하고 EditorCommand dispatch 마다 새 Document 인스턴스로 갱신합니다. 추가로 **`documentVersion: StateFlow<Long>`** 을 별도 `MutableStateFlow<Long>` 으로 보유하여 dispatch 마다 ++ 증가시킵니다. 이는 Document 의 structural equality 가 동일한 (parts copy with same content) 케이스에서도 Compose recomposition / Auto-save 트리거를 강제하기 위한 결정적 신호입니다.
+
+```kotlin
+class EditorViewModel(
+    private val editorEngine: EditorEngine,
+    private val autoSaveScheduler: AutoSaveScheduler
+) : ViewModel() {
+
+    private val _document        = MutableStateFlow<Document>(Document.empty())
+    private val _cursor          = MutableStateFlow<Cursor>(Cursor.atOrigin())
+    private val _selection       = MutableStateFlow<Selection>(Selection.collapsed(Cursor.atOrigin()))
+    private val _documentVersion = MutableStateFlow<Long>(0L)
+    private val _lastOutcome     = MutableStateFlow<ExecutionOutcome>(ExecutionOutcome.Success)
+
+    val document:        StateFlow<Document>          = _document.asStateFlow()
+    val cursor:          StateFlow<Cursor>            = _cursor.asStateFlow()
+    val selection:       StateFlow<Selection>         = _selection.asStateFlow()
+    val documentVersion: StateFlow<Long>              = _documentVersion.asStateFlow()
+    val lastOutcome:     StateFlow<ExecutionOutcome>  = _lastOutcome.asStateFlow()
+
+    fun dispatch(command: EditorCommand) {
+        viewModelScope.launch {
+            val result: EditorResult = editorEngine.execute(
+                document  = _document.value,
+                cursor    = _cursor.value,
+                selection = _selection.value,
+                command   = command)
+            _document.value        = result.document
+            _cursor.value          = result.cursor
+            _selection.value       = result.selection
+            _documentVersion.value = _documentVersion.value + 1   //  Compose recomposition 강제 트리거
+            _lastOutcome.value     = result.outcome               //  UI side effect (예: PromotionFailed → snackbar)
+            autoSaveScheduler.schedule(result.document)           //  §12
+        }
+    }
+}
+```
+
+`viewModelScope.launch` 는 코루틴 안에서 EditorEngine 호출을 실행합니다. EditorEngine 의 호출은 일반적으로 동기 (LayoutEngine 호출 포함) 이지만 ViewModel 이 코루틴 컨텍스트에서 dispatch 하면 향후 비동기 reflow 로의 전환 여지를 보존합니다.
+
+`documentVersion` 은 `Document` 의 structural equality 가 Compose recomposition 을 trigger 하지 않을 수 있는 케이스 (예: 동일 parts 의 copy) 대응입니다. AutoSaveScheduler / RenderingPipeline 등 외부 구독자는 `documentVersion` 의 단조증가를 trigger signal 로 사용할 수 있습니다.
+
+`lastOutcome` 은 dispatch 마다의 outcome (예: 격상 성공 / 실패 / Backspace no-op) 을 Compose UI 가 구독하여 side effect (snackbar / toast 등) 를 제어합니다.
+
+### 11.3 Compose recomposition 트리거
+
+`StateFlow.value =` 새 인스턴스 할당이 Compose 의 `collectAsStateWithLifecycle` 또는 `collectAsState` 로 자동 recomposition 트리거.
+
+Compose Canvas (EditorCanvas) 는 `document` / `cursor` / `selection` 세 StateFlow 를 구독하며, 변경 시 RenderingPipeline 을 통해 다시 그립니다 (RenderingPipeline 의 합성 알고리즘은 본 명세 범위 외).
+
+---
+
+## 12. Auto-save 협력
+
+### 12.1 변경 이벤트 발화 (debounce)
+
+Document 변경 시 Editor 는 auto-save scheduler 에게 이벤트를 발화합니다. scheduler 는 Channel.CONFLATED + debounce 2 초로 변경 burst 를 흡수합니다.
+
+```kotlin
+class AutoSaveScheduler(
+    private val repository: DocumentRepository,
+    private val coroutineScope: CoroutineScope
+) {
+    private val channel = Channel<Document>(Channel.CONFLATED)
+
+    init {
+        coroutineScope.launch {
+            channel.consumeAsFlow()
+                .debounce(2_000)  //  2 초
+                .collectLatest { document -> repository.save(document) }
+        }
+    }
+
+    fun schedule(document: Document) {
+        channel.trySend(document)
+    }
+
+    suspend fun flush() {
+        // onPause / onDispose 에서 즉시 flush — channel 의 latest 를 동기 save
+        ...
+    }
+}
+```
+
+`Channel.CONFLATED` 는 buffer 크기 1 + 새 send 가 이전 send 를 덮어쓰는 정책. 연속 변경의 마지막 상태만 collect 됩니다. `debounce(2_000)` 은 2 초 동안 추가 변경 없을 때까지 collect 를 지연.
+
+### 12.2 onPause / onDispose flush
+
+Activity onPause 또는 ViewModel onDispose 시점에 즉시 flush.
+
+```kotlin
+class EditorViewModel(...) : ViewModel() {
+
+    override fun onCleared() {
+        super.onCleared()
+        runBlocking { autoSaveScheduler.flush() }
+    }
+}
+```
+
+Activity 의 onPause hook (Compose 는 `DisposableEffect` 또는 Lifecycle observer) 에서도 flush 호출. flush 의 구체적 atomic write / SHA-256 체크섬은 DocumentRepository 의 책임이며 본 명세 범위 외입니다.
+
+---
+
+## 13. 인터페이스 (Kotlin 시그니처)
+
+### 13.1 EditorEngine interface
+
+Editor 의 public API. ViewModel 이 호출하는 진입점.
+
+```kotlin
+interface EditorEngine {
+
+    /**
+     * EditorCommand 를 실행하여 모델 / cursor / selection 을 변경한 결과 반환.
+     * 단일 사용자 액션 = 단일 transaction.
+     */
+    fun execute(
+        document:  Document,
+        cursor:    Cursor,
+        selection: Selection,
+        command:   EditorCommand
+    ): EditorResult
+
+    /** Undo 적용. */
+    fun undo(currentDocument: Document, currentCursor: Cursor, currentSelection: Selection): EditorResult
+
+    /** Redo 적용. */
+    fun redo(currentDocument: Document, currentCursor: Cursor, currentSelection: Selection): EditorResult
+
+    /**
+     * cursor 의 화면 좌표 query. ViewModel / Renderer 가 caret 위치 산출 시 호출.
+     */
+    fun queryCaretScreenPosition(document: Document, cursor: Cursor): CaretPosition?
+
+    /**
+     * selection 의 화면 좌표 list query. ViewModel / Renderer 가 selection rendering 시 호출.
+     */
+    fun querySelectionBounds(document: Document, selection: Selection): List<SelectionFragment>
+
+    /**
+     * 사용자 좌표 → cursor 매핑 (탭 / 클릭으로 cursor 이동).
+     * @return 매핑 가능하면 새 Cursor, 아니면 null
+     */
+    fun resolveCursorAtPoint(
+        document: Document,
+        pageId: PageId,
+        pointPageLocal: PointEMU
+    ): Cursor?
+}
+
+/**
+ * EditorEngine.execute 의 결과.
+ * outcome 은 dispatch 의 부수 효과 (격상 성공 / 실패 / Backspace no-op 등) 를
+ * ViewModel 에 보고하기 위한 명시적 신호.
+ */
+data class EditorResult(
+    val document:  Document,
+    val cursor:    Cursor,
+    val selection: Selection,
+    val outcome:   ExecutionOutcome
+)
+
+/**
+ * dispatch 결과의 부수 효과 분류. ViewModel 은 outcome 을 구독하여 UI side effect 를 제어.
+ */
+sealed interface ExecutionOutcome {
+    /** 일반 성공 (Insert / Delete / Format / MoveCursor 등 — 별도 보고 사항 없음). */
+    data object Success : ExecutionOutcome
+
+    /** AddOverlay 처리 결과 — OverlayAddResult (PermanentPage 단순 추가 / 격상 후 추가 / 격상 실패). */
+    data class OverlayAdded(val result: OverlayAddResult) : ExecutionOutcome
+
+    /** 격상 atomic transaction 실패 (Document 무변동) — UI 가 격상 실패 안내. */
+    data class PromotionFailed(val cause: PromotionFailureException) : ExecutionOutcome
+
+    /** PermanentPage 의 첫 char 에서 Backspace — no-op (cross-PermanentPage 차단 §4.2.3). */
+    data class BackspaceNoOp(val reason: String) : ExecutionOutcome
+
+    /** cross-PermanentPage selection 시도 — clamp 또는 거부. */
+    data class SelectionClamped(val reason: String) : ExecutionOutcome
+}
+```
+
+### 13.2 EditorCommand sealed interface
+
+§11.1 참조.
+
+### 13.3 IInputMethodHandler interface
+
+§2.3 참조. Domain Layer 에 정의, Presentation Layer 가 `AndroidInputMethodHandler` 로 구현.
+
+### 13.4 EditorEngineImpl (Domain Layer 위치)
+
+EditorEngine 의 표준 구현체. Domain Layer 에 위치하며 `android.*` 등 플랫폼 타입에 의존하지 않습니다.
+
+```kotlin
+class EditorEngineImpl(
+    private val layoutEngine: LayoutEngine,
+    private val undoStack: UndoStack,
+    private val cursorPolicy: CursorPolicy = CursorPolicy.default()
+) : EditorEngine {
+    // §4 ~ §10 의 알고리즘 구현
+    // 모든 mutation 결과는 새 Document / Cursor / Selection 인스턴스로 반환
+}
+
+/** Undo buffering window 등 정책 설정. */
+data class CursorPolicy(
+    val insertBufferWindowMs: Long,
+    val deleteBufferWindowMs: Long,
+    val crossPermanentSelectionAllowed: Boolean  //  v0.1: false
+) {
+    companion object {
+        fun default(): CursorPolicy = CursorPolicy(
+            insertBufferWindowMs           = 800,
+            deleteBufferWindowMs           = 400,
+            crossPermanentSelectionAllowed = false)
+    }
+}
+```
+
+---
+
+## 14. 책임 분배 (모델 / LayoutEngine / Editor / Renderer / ViewModel)
+
+본 명세는 Editor 의 동적 동작만 다룹니다. 모델 / LayoutEngine / Renderer / ViewModel 의 책임 경계는 다음과 같습니다.
+
+| 책임 | 모델 | LayoutEngine | Editor | Renderer | ViewModel |
+|------|:----:|:------------:|:------:|:--------:|:---------:|
+| 정적 클래스 구조 / invariant | O | - | - | - | - |
+| layout 계산 / 자동 EphemeralPage 생성·소멸 / cascading reflow | - | O | - | - | - |
+| 격상 (Promotion) atomic transaction (6-step) | - | O | - | - | - |
+| 페이지 나누기 / 합치기 atomic transaction | - | O | - | - | - |
+| Hit test 1차 매핑 | - | O | - | - | - |
+| 사용자 입력 → 모델 변경 명령 변환 (EditorCommand dispatch) | - | - | O | - | O (Presentation 입력 → EditorCommand 변환) |
+| 격상 트리거 detection (overlays 추가 시점) | - | - | O | - | - |
+| 페이지 나누기 / 합치기 사용자 액션 dispatch | - | - | O | - | O (UI 버튼 → EditorCommand) |
+| Backspace 영향 범위 강제 (PermanentPage 격리) | - | - | O | - | - |
+| cursor / selection 상태 보유 | - | - | - | - | O (StateFlow) |
+| cursor / selection 위치 보존 알고리즘 | - | - | O | - | - |
+| cursor / selection 좌표 query | - | O (API 제공) | O (호출) | O (caret rendering) | - |
+| IME 통합 (composing buffer / commit / cancel) | - | - | O | - | - |
+| Undo / Redo stack 관리 | - | - | O | - | - |
+| Auto-save 트리거 (변경 이벤트 발화) | - | - | O (이벤트) | - | O (scheduler) |
+| Auto-save 실제 I/O | - | - | - | - | (Document Management Module) |
+| EMU → pixel 변환 | - | - | - | O | - |
+| paragraph + overlays 화면 합성 (zOrder) | - | - | - | O | - |
+| Compose recomposition | - | - | - | O | O (StateFlow 구독) |
+
+---
+
+## 15. 본 명세의 범위
+
+본 문서는 **Editor 의 동적 동작과 인터페이스 시그니처**만 명세합니다. 다음은 별도 명세 영역입니다.
+
+- **Domain Model 정적 구조**: 클래스 / 식별자 / 좌표 타입 / invariant — [Domain Model v0.4](/Specs/domain-model/docunote-domain-model-spec-v0.4)
+- **LayoutEngine 동적 알고리즘**: layout 계산 / 자동 EphemeralPage 생성·소멸 / cascading reflow / 격상 atomicity / hit test / 캐싱 — [LayoutEngine v0.3](/Specs/layout-engine/docunote-layout-engine-spec-v0.3)
+- **RenderingPipeline 합성 알고리즘 명세**: PermanentPage.flow + EphemeralPage.flowRange 결합 렌더링 / overlays zOrder 합성 / EMU → pixel 변환
+- **`.dnote` schema 직렬화 형식 명세**
+- **Document Management Module 명세**: DocumentRepository 구현 / atomic write / SHA-256 체크섬
+- **Library Module 명세**: 다중 문서 관리 / 인덱스 / 썸네일
+- **Navigation / Entry Module 명세**: ACTION_VIEW intent 처리 / Library ↔ Editor 라우팅
+- **테스트 전략 명세**: invariant 정적 검증 / EditorCommand 단위 테스트 / 격상 트리거 detection 테스트 / IME composing 시나리오 테스트
+- **클립보드 / 드래그 앤 드롭** (v0.x 미도입)
+- **페이지 나누기 시 overlay 분할선 교차 케이스 정밀 옵션** (큰 도형 / 손글씨 stroke 의 사용자 선택 — §8.4.2 의 center 기반 기본 정책 외 옵션)
+- **비표준 IME 의 composing preview edge case 처리**
+
+---
+
+## 16. 참고
+
+### 16.1 관련 코드 위치
+
+| 모듈 | 절대 경로 |
+|------|-----------|
+| Editor 인터페이스 | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt` |
+| Editor 구현체 | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt` |
+| EditorCommand sealed interface | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/domain/editor/command/EditorCommand.kt` |
+| Cursor / Selection 모델 | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/domain/editor/model/` |
+| EditorResult / ExecutionOutcome | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/domain/editor/model/EditorResult.kt` |
+| BackspaceImpact / OverlayAddResult | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/domain/editor/model/` |
+| TextFormatPatch / ParagraphFormatPatch | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/domain/document/model/` |
+| DocumentLookups (top-level extension SSoT) | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/domain/document/DocumentLookups.kt` |
+| IInputMethodHandler interface | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/domain/editor/IInputMethodHandler.kt` |
+| AndroidInputMethodHandler 구현 | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/presentation/input/AndroidInputMethodHandler.kt` |
+| UndoStack interface / DefaultUndoStack | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/domain/editor/undo/` |
+| EditorViewModel | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt` |
+| AutoSaveScheduler | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/application/manager/AutoSaveScheduler.kt` |
+
+### 16.2 관련 명세
+
+- [Domain Model Specification v0.4](/Specs/domain-model/docunote-domain-model-spec-v0.4) — Page / PermanentPage / EphemeralPage / TextFlow / FlowRange / Paragraph / Run / PageElement / 식별자 / invariant
+- [LayoutEngine Specification v0.3](/Specs/layout-engine/docunote-layout-engine-spec-v0.3) — LayoutEngine 인터페이스 / Layout 계산 / 자동 EphemeralPage 생성·소멸 / Reflow / Promotion atomic transaction / Hit Test / 캐싱
+
+---
+
+**문서 종료**
