@@ -255,6 +255,77 @@ class HandwritingViewModelLiveStrokeTest : BaseTest() {
     }
 
     // ========================================
+    // 놓음 횟수 · 거둠 — IME 세션 비활성 계기의 원천
+    // ========================================
+
+    // 획 놓음(strokeReleases)은 진행 중 획의 확정(폐기 포함) · 취소에서만 1 늘고, 판정이 그리기가 아니라고 정해 거둔 획은
+    //   늘리지 않는다. 지우개 커서 소멸(eraserReleases)은 보이던 커서가 사라질 때만 늘고 거둔 커서는 늘리지 않는다.
+
+    @Test
+    fun `획을 확정하면 놓음이 1 늘어난다`() {
+        handwritingViewModel.startLiveStroke(pageId, strokePoint(0L, 0L))
+        handwritingViewModel.continueLiveStroke(strokePoint(10L, 10L))
+
+        handwritingViewModel.endLiveStroke(PenType.PEN, color = 0, baseWidth = 2f)
+
+        assertEquals(1L, handwritingViewModel.strokeReleases.value)
+    }
+
+    @Test
+    fun `점이 모자라 폐기된 획도 놓음이 1 늘어난다`() {
+        handwritingViewModel.startLiveStroke(pageId, strokePoint(0L, 0L))
+
+        handwritingViewModel.endLiveStroke(PenType.PEN, color = 0, baseWidth = 2f)
+
+        assertEquals(1L, handwritingViewModel.strokeReleases.value)
+    }
+
+    @Test
+    fun `진행 중 획을 취소하면 놓음이 1 늘고 진행 중 획이 없으면 늘지 않는다`() {
+        handwritingViewModel.startLiveStroke(pageId, strokePoint(0L, 0L))
+        handwritingViewModel.cancelLiveStroke()
+        assertEquals(1L, handwritingViewModel.strokeReleases.value)
+
+        handwritingViewModel.cancelLiveStroke()
+        handwritingViewModel.endLiveStroke(PenType.PEN, color = 0, baseWidth = 2f)
+
+        assertEquals(1L, handwritingViewModel.strokeReleases.value)
+    }
+
+    @Test
+    fun `거둔 획은 놓음이 아니고 문서에 아무것도 더하지 않는다`() {
+        handwritingViewModel.startLiveStroke(pageId, strokePoint(0L, 0L))
+        handwritingViewModel.continueLiveStroke(strokePoint(10L, 10L))
+
+        handwritingViewModel.withdrawLiveStroke()
+
+        assertNull(handwritingViewModel.liveStroke.value)
+        assertEquals(0L, handwritingViewModel.strokeReleases.value)
+        verify(exactly = 0) { editorViewModel.dispatch(any()) }
+    }
+
+    @Test
+    fun `보이던 지우개 커서가 사라지면 소멸이 1 늘고 없던 커서를 지우면 늘지 않는다`() {
+        handwritingViewModel.updateEraserCursor(pageId, PointEMU(0L, 0L), 101_600L)
+        handwritingViewModel.clearEraserCursor()
+        assertEquals(1L, handwritingViewModel.eraserReleases.value)
+
+        handwritingViewModel.clearEraserCursor()
+
+        assertEquals(1L, handwritingViewModel.eraserReleases.value)
+    }
+
+    @Test
+    fun `거둔 지우개 커서는 소멸이 아니다`() {
+        handwritingViewModel.updateEraserCursor(pageId, PointEMU(0L, 0L), 101_600L)
+
+        handwritingViewModel.withdrawEraserCursor()
+
+        assertNull(handwritingViewModel.eraserCursor.value)
+        assertEquals(0L, handwritingViewModel.eraserReleases.value)
+    }
+
+    // ========================================
     // Fixture helpers
     // ========================================
 

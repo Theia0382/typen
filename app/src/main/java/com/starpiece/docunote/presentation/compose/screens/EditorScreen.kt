@@ -492,6 +492,8 @@ fun EditorScreen(
     // ## 초기값 = false
     // 첫 실행 시 손가락은 cursor placement (EditorInputLayer(tap 경로)) 위임이 default 다.
     // Stylus 입력은 fingerAsPenEnabled 무관 항상 EditorInputLayer(stroke 경로) 처리.
+    // 켜져 있어도 손가락의 짧은 tap · 정지 long-press · 텍스트 선택 핸들 · 선택된 element 조작은 손가락 조작으로
+    //   돌아간다(EditorInputLayer 의 손가락 펜 판정 — FingerPenTouch).
     // ============================================================================
     var fingerAsPenEnabled by rememberSaveable { mutableStateOf(false) }
 
@@ -1463,30 +1465,29 @@ fun EditorScreen(
         }
     }
 
-    //   손글씨·지우개(커서 소멸 시점) — 두 흐름은 수명이 독립이라 effect 를 흐름별로 하나씩 둔다. 각
-    //   prev 는 non-null→null 전이만 잡는다(down/up 이 한 프레임에 처리되는 스트로크는 중간
-    //   프레임이 없어 이 전이가 소실될 수 있다 — 다음 스트로크에서 회복). 지우개는 eraserCursor
-    //   가 release/cancel 외에 owner band 이탈 프레임에도 null 이 되므로, 그 전이 시점은
-    //   엄밀히는 "커서 소멸" 이다(band 복귀 뒤 재소멸 시 재전이는 멱등).
-    val liveStroke by handwritingViewModel.liveStroke.collectAsState()
-    val eraserCursor by handwritingViewModel.eraserCursor.collectAsState()
+    //   손글씨(획 놓음)·지우개(커서 소멸) — 두 흐름은 수명이 독립이라 effect 를 흐름별로 하나씩 둔다.
+    //   HandwritingViewModel 의 놓음 횟수(strokeReleases · eraserReleases)가 직전 관찰값보다 늘면 끈다 —
+    //   첫 composition 의 값은 기준점이라 발화하지 않는다. 획은 확정(점이 모자라 폐기돼도)·취소, 지우개는 손 뗌·
+    //   취소·owner band 이탈 프레임에서 늘고(band 복귀 뒤 재소멸 시 다시 늘어 재발화는 멱등), 한 프레임 안에 시작·
+    //   확정된 획도 놓치지 않는다. 손가락 펜 켬의 손가락 판정이 tap·long-press 로 나 거둔 획·커서는 놓음이 아니라
+    //   늘지 않는다 — 같은 gesture 의 tap·long-press 가 켠 세션과 만든 선택을 이 effect 가 다시 거두지 않는다.
+    val strokeReleases by handwritingViewModel.strokeReleases.collectAsState()
+    val eraserReleases by handwritingViewModel.eraserReleases.collectAsState()
 
-    val liveStrokeActive = liveStroke != null
-    val prevLiveStrokeActive = remember { mutableStateOf(false) }
-    LaunchedEffect(liveStrokeActive) {
-        if (prevLiveStrokeActive.value && !liveStrokeActive) {
+    val prevStrokeReleases = remember { mutableStateOf(strokeReleases) }
+    LaunchedEffect(strokeReleases) {
+        if (strokeReleases > prevStrokeReleases.value) {
             deactivateImeSession(ImeSessionTrigger.STROKE_RELEASE)
         }
-        prevLiveStrokeActive.value = liveStrokeActive
+        prevStrokeReleases.value = strokeReleases
     }
 
-    val eraserCursorActive = eraserCursor != null
-    val prevEraserCursorActive = remember { mutableStateOf(false) }
-    LaunchedEffect(eraserCursorActive) {
-        if (prevEraserCursorActive.value && !eraserCursorActive) {
+    val prevEraserReleases = remember { mutableStateOf(eraserReleases) }
+    LaunchedEffect(eraserReleases) {
+        if (eraserReleases > prevEraserReleases.value) {
             deactivateImeSession(ImeSessionTrigger.ERASER_RELEASE)
         }
-        prevEraserCursorActive.value = eraserCursorActive
+        prevEraserReleases.value = eraserReleases
     }
 
     //   소프트 키보드 하강 시작 에지(editor Spec §18.8) — 입력 의도가 없어졌다는 신호이므로
@@ -1759,7 +1760,9 @@ fun EditorScreen(
                     //   fingerAsPenEnabled cascading.
                     //   EditorCanvas 가 본 인자를 EditorInputLayer(stroke 경로).fingerAsPenEnabled 로
                     //   cascading 한다 — Touch + fingerAsPenEnabled = false + InputMode.TextInput 시
-                    //   EditorInputLayer(stroke 경로) skip → EditorInputLayer(tap 경로) 위임.
+                    //   EditorInputLayer(stroke 경로) skip → EditorInputLayer(tap 경로) 위임. true 면 손가락은
+                    //   잉크이되 짧은 tap · 정지 long-press 는 판정 뒤 tap 경로로, 텍스트 선택 핸들 · 선택된
+                    //   element 위 down 은 바로 tap 경로로 간다.
                     fingerAsPenEnabled = fingerAsPenEnabled,
                     //   penConfig cascading.
                     //   EditorCanvas 가 본 인자를 EditorInputLayer(stroke 경로).penConfig 로 cascading 한다.

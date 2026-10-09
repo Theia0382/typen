@@ -56,8 +56,8 @@ import org.robolectric.annotation.Config
  *   않는다) — startLiveStroke 가 받는 `ownerPageId`.
  * - **eraser**([HandwritingViewModel.eraseStrokeElementsAt]) — eraseStrokeElementsAt 의 `pageId`.
  * - **eraser 시각 커서**([HandwritingViewModel.updateEraserCursor]) — 같은 입력 프레임의 지우기 호출과 **같은 인자**
- *   (pageId / center / radius)로 각인되는가(손가락 지우개는 시작 창 동안 지우기를 미뤄 재생하므로 호출 시점은 다를 수
- *   있어도 인자 짝은 같다) + up 프레임의
+ *   (pageId / center / radius)로 각인되는가(손가락 지우개는 손가락 판정이 잉크로 날 때까지 지우기를 미뤄 재생하므로 호출
+ *   시점은 다를 수 있어도 인자 짝은 같다) + up 프레임의
  *   [HandwritingViewModel.clearEraserCursor]. 시각=히트 동일 값 소비가 코드 인접성이
  *   아니라 관측으로 봉인된다.
  *
@@ -75,7 +75,8 @@ import org.robolectric.annotation.Config
  *
  * IDENTITY transform (scale=1) → content pixel == content 좌표. 노드 크기를 [LocalDensity] 로
  * px 고정해 density 무관하게 주입 좌표가 정확히 content px 가 되도록 한다. dpi=72 에서 A5 page0
- * 높이(px)는 약 595px 이므로 y≈800px 주입은 page1 band 에 사상된다.
+ * 높이(px)는 약 595px 이므로 y≈800px 주입은 page1 band 에 사상된다. 손가락 펜 켬의 손가락은 slop 이내 짧은 끌기를 tap 으로
+ * 판정하므로(잉크를 거둔다) 주입 끌기는 slop 을 넘는 (40, 40) px 다 — 끝점 (340, 840) 도 page1 band 안이다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, qualifiers = "w1000dp-h1600dp")
@@ -241,8 +242,8 @@ class ElementCreationAttributionTest : BaseTest() {
         verify(exactly = eraseX.size) { hwVm.eraseStrokeElementsAt(expectedBand, any(), any(), any()) }
         verify(exactly = cursorCenters.size) { hwVm.updateEraserCursor(expectedBand, any(), any()) }
 
-        // 좌표·반경 축 — 두 호출이 같은 입력 프레임의 인자로 짝지어 일어나고 인자가 완전 동치(손가락 지우개는 시작 창
-        //   동안 지우기를 미뤄 재생하지만 재생 순서가 입력 순서라 i 번째 짝이 그대로 맞는다).
+        // 좌표·반경 축 — 두 호출이 같은 입력 프레임의 인자로 짝지어 일어나고 인자가 완전 동치(손가락 지우개는 손가락
+        //   판정이 잉크로 날 때까지 지우기를 미뤄 재생하지만 재생 순서가 입력 순서라 i 번째 짝이 그대로 맞는다).
         //   본 하네스의 주입(down→move→up)은 밴드를 이탈하지 않으므로 1:1 이다.
         cursorCenters.indices.forEach { i ->
             assertThat(cursorCenters[i].x).isEqualTo(eraseX[i])
@@ -299,7 +300,7 @@ class ElementCreationAttributionTest : BaseTest() {
 
         composeTestRule.onNodeWithTag(tag).performTouchInput {
             down(Offset(downX, downY))
-            moveBy(Offset(10f, 10f))
+            moveBy(Offset(40f, 40f))
             up()
         }
         composeTestRule.waitForIdle()

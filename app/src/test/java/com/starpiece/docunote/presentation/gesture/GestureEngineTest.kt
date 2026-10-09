@@ -34,11 +34,13 @@ class GestureEngineTest : BaseTest() {
 
     private fun elementHit(
         id: String = "el-1",
-        handle: HandlePosition? = null
+        handle: HandlePosition? = null,
+        selected: Boolean = handle != null
     ): HitTarget.Element = HitTarget.Element(
         elementId = ElementId(id),
         grabbedHandle = handle,
-        grabBase = GrabBase(PageId("p-1"), PointEMU(1_000L, 2_000L))
+        grabBase = GrabBase(PageId("p-1"), PointEMU(1_000L, 2_000L)),
+        selected = selected
     )
 
     private fun ctx(
@@ -174,6 +176,89 @@ class GestureEngineTest : BaseTest() {
         )
 
         assertThat(t.newState).isEqualTo(GestureState.Handwriting(p10, PointerKind.Touch))
+        assertThat(t.actions).containsExactly(GestureAction.StrokeStart(p10, 0.5f))
+    }
+
+    // 손가락 펜 손가락의 직행 hit(텍스트 선택 핸들 · 선택된 element 의 핸들 · 본체)는 손글씨가 아니라 의도 미확정 대기다 —
+    //   어댑터가 이 hit 로 엔진에 down 을 넣는다. 그 밖의 hit(텍스트 · 미선택 element)는 손글씨 그대로다.
+
+    @Test
+    fun `손가락 펜 Touch 가 선택된 element 본체에 내려오면 SingleTouch 로 대기한다`() {
+        val t = engine.process(
+            GestureState.Idle,
+            down(p10, PointerKind.Touch, id = 4L),
+            ctx(pointerKind = PointerKind.Touch, fingerAsPenEnabled = true, hitTarget = elementHit(selected = true))
+        )
+
+        assertThat(t.newState).isEqualTo(GestureState.SingleTouch(p10, PointerKind.Touch, 4L))
+        assertThat(t.actions).containsExactly(GestureAction.None)
+    }
+
+    @Test
+    fun `손가락 펜 Touch 가 선택된 element 핸들에 내려오면 SingleTouch 로 대기한다`() {
+        val t = engine.process(
+            GestureState.Idle,
+            down(p10, PointerKind.Touch, id = 4L),
+            ctx(
+                pointerKind = PointerKind.Touch,
+                fingerAsPenEnabled = true,
+                hitTarget = elementHit(handle = HandlePosition.TOP_LEFT)
+            )
+        )
+
+        assertThat(t.newState).isEqualTo(GestureState.SingleTouch(p10, PointerKind.Touch, 4L))
+        assertThat(t.actions).containsExactly(GestureAction.None)
+    }
+
+    @Test
+    fun `손가락 펜 Touch 가 텍스트 선택 핸들에 내려오면 SingleTouch 로 대기한다`() {
+        val t = engine.process(
+            GestureState.Idle,
+            down(p10, PointerKind.Touch, id = 4L),
+            ctx(
+                pointerKind = PointerKind.Touch,
+                fingerAsPenEnabled = true,
+                hitTarget = HitTarget.SelectionHandle(SelectionEdge.Start)
+            )
+        )
+
+        assertThat(t.newState).isEqualTo(GestureState.SingleTouch(p10, PointerKind.Touch, 4L))
+        assertThat(t.actions).containsExactly(GestureAction.None)
+    }
+
+    @Test
+    fun `손가락 펜 Touch 가 미선택 element 본체에 내려오면 손글씨다`() {
+        val t = engine.process(
+            GestureState.Idle,
+            down(p10, PointerKind.Touch),
+            ctx(pointerKind = PointerKind.Touch, fingerAsPenEnabled = true, hitTarget = elementHit(selected = false))
+        )
+
+        assertThat(t.newState).isEqualTo(GestureState.Handwriting(p10, PointerKind.Touch))
+        assertThat(t.actions).containsExactly(GestureAction.StrokeStart(p10, 0.5f))
+    }
+
+    @Test
+    fun `손가락 펜 Touch 가 텍스트에 내려오면 손글씨다`() {
+        val t = engine.process(
+            GestureState.Idle,
+            down(p10, PointerKind.Touch),
+            ctx(pointerKind = PointerKind.Touch, fingerAsPenEnabled = true, hitTarget = HitTarget.Text)
+        )
+
+        assertThat(t.newState).isEqualTo(GestureState.Handwriting(p10, PointerKind.Touch))
+        assertThat(t.actions).containsExactly(GestureAction.StrokeStart(p10, 0.5f))
+    }
+
+    @Test
+    fun `Stylus 가 선택된 element 본체에 내려와도 손글씨다`() {
+        val t = engine.process(
+            GestureState.Idle,
+            down(p10, PointerKind.Stylus),
+            ctx(pointerKind = PointerKind.Stylus, hitTarget = elementHit(selected = true))
+        )
+
+        assertThat(t.newState).isEqualTo(GestureState.Handwriting(p10, PointerKind.Stylus))
         assertThat(t.actions).containsExactly(GestureAction.StrokeStart(p10, 0.5f))
     }
 

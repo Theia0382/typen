@@ -17,7 +17,9 @@ import org.junit.Test
  * element 조작 6 제스처(tap-select / body-drag-move / handle-resize / handle-rotate /
  * contextmenu / deselect)는 [PointerKind.Touch] 에서만 발동한다. element hit 위에 Stylus /
  * Eraser 가 내려오면 PointerKind 선차단(Stylus → Handwriting 우선)에 의해 손글씨로 라우팅되어
- * element 조작 path 에 진입조차 못 한다(Stylus 선차단의 자연 귀결).
+ * element 조작 path 에 진입조차 못 한다(Stylus 선차단의 자연 귀결). 손가락 펜 켬의 Touch 는 미선택
+ * element 위 down 이면 손글씨이고, 선택된 element(핸들 · 본체) 위 down 은 손가락 펜 꺼짐 Touch 처럼
+ * 의도 미확정 대기로 간다([FingerPenTouch.routesToEngine]).
  *
  * 본 테스트는 [DefaultGestureEngine] 이 그 불변식을 PointerKind 축에서 지키는지 — element hit
  * 가 있어도 Stylus/Eraser 는 [GestureState.Handwriting] 으로 가고 [GestureAction.ElementGrab]
@@ -70,7 +72,7 @@ class ElementTouchOnlyRegressionTest {
 
     @Test
     fun `Touch finger-as-pen down on element routes to Handwriting not element manipulation`() {
-        // fingerAsPen 활성 Touch 는 손글씨로 선차단 — element 조작 불가.
+        // fingerAsPen 활성 Touch 가 미선택 element 위에 내려오면 손글씨로 선차단 — 그림 위 주석.
         val t = engine.process(
             GestureState.Idle,
             GestureEvent.PointerDown(downPos, PointerKind.Touch, 1L, 0.6f),

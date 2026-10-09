@@ -30,7 +30,10 @@ import com.starpiece.docunote.presentation.input.InputMode
  * pre-gate 가 담당한다(엔진 `process` 호출 전). 따라서 [GestureState.Idle] + [GestureEvent.PointerDown]
  * 의 손글씨 / 도형 분기는 pre-gate 가 그 모드의 첫 이벤트를 주입한 상황을 기술한 것이며, 실제로는
  * pre-gate 가 해당 이벤트를 손글씨·도형 경로로 직접 보내 이 분기 자체가 production 에서 도달되지
- * 않는다.
+ * 않는다. 손가락-펜 손가락은 예외가 하나 있다 — down 의 hit 가 텍스트 선택 핸들 · 선택된 element 이면
+ * ([FingerPenTouch.routesToEngine]) 어댑터가 손글씨 pre-gate 를 건너뛰고 `PointerDown` 을 엔진에 주입하며,
+ * [GestureState.Idle] 의 손글씨 분기가 그 hit 를 빼므로 이 down 은 손가락-펜 꺼짐 Touch 처럼
+ * [GestureState.SingleTouch] 로 간다(이 분기의 조건 판정은 production 경로다).
  *
  * 이미지 배치 모드는 예외다 — 어댑터가 [GestureContext.placementActive] 를 baking 해 지우개 입력·손글씨·Mouse
  * pre-gate 를 건너뛰고 `PointerDown` 을 엔진에 주입하면, [GestureState.Idle] 의 첫 분기가 포인터 종류와
@@ -129,8 +132,9 @@ class DefaultGestureEngine : GestureEngine {
      * 2. 지우개 입력(Eraser — 지우개 끝 · 측면 버튼을 누른 스타일러스) → [GestureState.Handwriting]
      *    (`StrokeStart`) — 입력 모드보다 먼저(도형 도구가 무장돼 있어도 지운다).
      * 3. [InputMode.ShapeDrawing] 모드 & `shapeAvailable` → [GestureState.ShapeDrawing] (`ShapeDrawStart`).
-     * 4. 손글씨(Stylus / 손가락-펜) → [GestureState.Handwriting] (`StrokeStart`).
-     * 5. Touch & !손가락-펜 → [GestureState.SingleTouch] (의도 미확정 대기, 액션 없음).
+     * 4. 손글씨(Stylus / 손가락-펜 — 손가락-펜 손가락은 hit 가 직행 대상이 아닐 때) → [GestureState.Handwriting] (`StrokeStart`).
+     * 5. Touch & (!손가락-펜, 또는 손가락-펜이고 hit 가 직행 대상 — 텍스트 선택 핸들 · 선택된 element,
+     *    [FingerPenTouch.routesToEngine]) → [GestureState.SingleTouch] (의도 미확정 대기, 액션 없음).
      * 6. 그 외(Mouse / Unknown) → [GestureState.Idle] (`None`, 어댑터 skip).
      *
      * 1 은 pre-gate 가 아니라 어댑터가 baking 한 컨텍스트다. 어댑터는 도형 pre-gate 를 이 컨텍스트보다 먼저
@@ -162,7 +166,7 @@ class DefaultGestureEngine : GestureEngine {
                     listOf(GestureAction.ShapeDrawStart(event.pos))
                 )
 
-            isHandwriting(event.pointerKind, ctx.fingerAsPenEnabled) ->
+            isHandwriting(event.pointerKind, ctx.fingerAsPenEnabled, ctx.hitTarget) ->
                 GestureTransition(
                     GestureState.Handwriting(event.pos, event.pointerKind),
                     listOf(GestureAction.StrokeStart(event.pos, event.pressure))
@@ -178,11 +182,13 @@ class DefaultGestureEngine : GestureEngine {
     }
 
     /**
-     * 손글씨 분기 여부 — Stylus, 또는 Touch & 손가락-펜 설정 활성. 지우개 입력(Eraser)은 이보다 앞 갈래가 받는다.
+     * 손글씨 분기 여부 — Stylus, 또는 Touch & 손가락-펜 설정 활성 & hit 가 직행 대상이 아님. 손가락-펜 손가락이 텍스트 선택
+     * 핸들 · 선택된 element 위에 내려오면 어댑터가 판정 없이 엔진 경로로 보내므로([FingerPenTouch.routesToEngine]) 이 down 은
+     * 손글씨가 아니라 의도 미확정 대기다. 지우개 입력(Eraser)은 이보다 앞 갈래가 받는다.
      */
-    private fun isHandwriting(kind: PointerKind, fingerAsPenEnabled: Boolean): Boolean =
+    private fun isHandwriting(kind: PointerKind, fingerAsPenEnabled: Boolean, hit: HitTarget): Boolean =
         kind == PointerKind.Stylus ||
-            (kind == PointerKind.Touch && fingerAsPenEnabled)
+            (kind == PointerKind.Touch && fingerAsPenEnabled && !FingerPenTouch.routesToEngine(hit))
 
     // ── SingleTouch ──────────────────────────────────────────────────────────────
 

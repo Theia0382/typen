@@ -40,6 +40,9 @@ import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
 import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.MoveGranularity
+import com.starpiece.docunote.domain.handwriting.model.PenType
+import com.starpiece.docunote.domain.handwriting.model.StrokePoint
+import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.presentation.compose.screens.components.TextContextMenuTestTags
 import com.starpiece.docunote.presentation.compose.screens.layers.CursorLayerTestTags
 import com.starpiece.docunote.presentation.compose.screens.layers.SelectionLayerTestTags
@@ -316,6 +319,74 @@ class ImeSessionTriggerGuardTest : BaseTest() {
         composeTestRule.waitForIdle()
 
         assertSessionInactive("T15d — 지우개 release 직후 세션이 비활성이어야 한다(ERASER_RELEASE)")
+    }
+
+    // ================================================================================
+    // T15(h) — 거둔 획 · 커서는 놓음이 아니다 / 한 프레임 안에 놓인 획도 놓음이다
+    //   손가락 펜 켬의 손가락 판정이 tap · long-press 로 나 그리던 것을 거두면(withdraw) 세션과 선택은 그대로다 — 같은
+    //   gesture 의 tap · long-press 가 켠 세션 · 만든 선택을 비활성 effect 가 다시 거두지 않는다. 놓음(end · cancel ·
+    //   clear)은 composition 이 그 사이를 보지 못해도(시작과 놓음이 한 프레임) 세션을 끈다.
+    // ================================================================================
+
+    @Test
+    fun `T15h withdrawn stroke and eraser cursor keep session and selection, same-frame release still deactivates`() {
+        val document = PageNavigationGuardHarness.buildStaticDocument(1)
+        PageNavigationGuardHarness.startTestKoin(document)
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val handwritingViewModel = resolveHandwritingViewModel(store)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+        val pageId = document.pages.first().id
+        PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
+        composeTestRule.runOnIdle { extendSelectionByWord(editorViewModel) }
+        composeTestRule.waitForIdle()
+        assertSessionActive("사전조건(T15h) — 프렐류드 뒤 세션이 활성이어야 한다")
+        assertWithMessage("사전조건(T15h) — 선택이 펼쳐져 있어야 한다")
+            .that(editorViewModel.selection.value.isCollapsed).isFalse()
+
+        // 획 거둠 — 진행 중 획이 composition 에 보인 뒤 거둔다.
+        composeTestRule.runOnIdle { handwritingViewModel.startLiveStroke(pageId, StrokePoint(1_000L, 1_000L, 1f)) }
+        composeTestRule.waitForIdle()
+        composeTestRule.runOnIdle { handwritingViewModel.withdrawLiveStroke() }
+        composeTestRule.waitForIdle()
+        assertSessionActive("T15h — 거둔 획은 놓음이 아니어서 세션이 활성으로 남아야 한다")
+        assertWithMessage("T15h — 거둔 획은 선택을 접지 않아야 한다")
+            .that(editorViewModel.selection.value.isCollapsed).isFalse()
+
+        // 지우개 커서 거둠.
+        composeTestRule.runOnIdle { handwritingViewModel.updateEraserCursor(pageId, PointEMU(1_000L, 1_000L), 101_600L) }
+        composeTestRule.waitForIdle()
+        composeTestRule.runOnIdle { handwritingViewModel.withdrawEraserCursor() }
+        composeTestRule.waitForIdle()
+        assertSessionActive("T15h — 거둔 지우개 커서는 소멸이 아니어서 세션이 활성으로 남아야 한다")
+        assertWithMessage("T15h — 거둔 지우개 커서는 선택을 접지 않아야 한다")
+            .that(editorViewModel.selection.value.isCollapsed).isFalse()
+
+        // 대조 — 시작과 손 뗌이 한 프레임(사이에 composition 없음)인 점 하나짜리 획(펜 점찍기 — 점이 모자라 폐기)도 놓음이다.
+        composeTestRule.runOnIdle {
+            handwritingViewModel.startLiveStroke(pageId, StrokePoint(1_000L, 1_000L, 1f))
+            handwritingViewModel.endLiveStroke(PenType.PEN, color = 0, baseWidth = 2f)
+        }
+        composeTestRule.waitForIdle()
+        assertSessionInactive("T15h — 한 프레임 안에 시작 · 손 뗌된 점 하나짜리 획도 놓음이라 세션이 비활성이어야 한다(STROKE_RELEASE)")
+    }
+
+    @Test
+    fun `T15i same-frame eraser cursor show and clear deactivates session (ERASER_RELEASE)`() {
+        val document = PageNavigationGuardHarness.buildStaticDocument(1)
+        PageNavigationGuardHarness.startTestKoin(document)
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val handwritingViewModel = resolveHandwritingViewModel(store)
+        val pageId = document.pages.first().id
+        PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
+        assertSessionActive("사전조건(T15i) — 프렐류드 뒤 세션이 활성이어야 한다")
+
+        composeTestRule.runOnIdle {
+            handwritingViewModel.updateEraserCursor(pageId, PointEMU(1_000L, 1_000L), 101_600L)
+            handwritingViewModel.clearEraserCursor()
+        }
+        composeTestRule.waitForIdle()
+
+        assertSessionInactive("T15i — 한 프레임 안에 보였다 사라진 지우개 커서도 소멸이라 세션이 비활성이어야 한다(ERASER_RELEASE)")
     }
 
     // ================================================================================

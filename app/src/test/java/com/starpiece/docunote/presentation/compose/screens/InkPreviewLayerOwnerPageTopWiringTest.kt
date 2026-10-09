@@ -163,9 +163,10 @@ class InkPreviewLayerOwnerPageTopWiringTest : BaseTest() {
         }
         composeTestRule.waitForIdle()
 
+        // 끌기는 touch slop 을 넘는다 — 손가락 펜 켬의 손가락은 slop 이내 짧은 끌기를 tap 으로 판정해 획을 거둔다.
         composeTestRule.onNodeWithTag(EditorCanvasTestTags.VIEWPORT_BOX).performTouchInput {
             down(Offset(screenX, screenY))
-            moveBy(Offset(5f, 5f))
+            moveBy(Offset(40f, 40f))
             up()
         }
         composeTestRule.waitForIdle()

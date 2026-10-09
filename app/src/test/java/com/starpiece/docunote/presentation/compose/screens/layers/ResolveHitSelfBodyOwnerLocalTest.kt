@@ -78,6 +78,8 @@ import com.starpiece.docunote.testImageMedia
  *   봉인 — 그 우발 도달은 X 절단 grabBase 의 결함 경로였다).
  * - A8~A11 — 대조군(비회귀): in-page 본체·in-page 미선택 first-select(band 쌍 정확 등호)·미선택
  *   돌출부의 page-keyed 유지·돌출부 안 핸들 우선.
+ * - 선택 여부(`HitTarget.Element.selected`) — 이미 선택된 element 의 본체(A8)·핸들(A11)은 `true`, 미선택 element 의 첫
+ *   선택(A9)은 `false` 다. 손가락 펜 켬의 손가락이 판정 없이 엔진 경로로 가는지를 이 값이 가른다.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ResolveHitSelfBodyOwnerLocalTest : BaseTest() {
@@ -244,6 +246,7 @@ class ResolveHitSelfBodyOwnerLocalTest : BaseTest() {
         val element = result as HitTarget.Element
         assertThat(element.elementId).isEqualTo(shape.id)
         assertThat(element.grabbedHandle).isNull()
+        assertThat(element.selected).isTrue()
         assertThat(element.grabBase.pageId).isEqualTo(p1)
         assertPointWithin(PointEMU(2_000_250, 1_714_500), element.grabBase.point, tolerance = 2)
     }
@@ -259,7 +262,7 @@ class ResolveHitSelfBodyOwnerLocalTest : BaseTest() {
         val result = resolveDown(document, PointPx(350f, 300f), set)
 
         assertThat(result).isEqualTo(
-            HitTarget.Element(shape.id, null, GrabBase(p1, PointEMU(2_000_250, 1_714_500)))
+            HitTarget.Element(shape.id, null, GrabBase(p1, PointEMU(2_000_250, 1_714_500)), selected = false)
         )
     }
 
@@ -290,6 +293,7 @@ class ResolveHitSelfBodyOwnerLocalTest : BaseTest() {
         val element = result as HitTarget.Element
         assertThat(element.elementId).isEqualTo(shape.id)
         assertThat(element.grabbedHandle).isEqualTo(HandlePosition.BOTTOM_CENTER)
+        assertThat(element.selected).isTrue()
         assertThat(element.grabBase.pageId).isEqualTo(p1)
     }
 

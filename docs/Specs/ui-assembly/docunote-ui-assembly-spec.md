@@ -231,7 +231,7 @@ sequenceDiagram
 | UI-INV6 | **CompositionLocal seam 의 기본값.** 호스팅하는 자리가 구현을 provide 해야 하는 seam(`LocalTextClipboardHost`)은 기본값이 즉시 실패다 — provide 없이 편집 화면을 조립하면 조용한 무동작 대신 composition 시점에 실패한다([ADR-0074](/Decisions/ADR-0074-텍스트클립보드host결선의CompositionLocalseam채택)). 프로덕션 값이 하나로 정해진 seam(`LocalUptimeClock` — 시스템 uptime 시계)은 그 값을 기본값으로 두고 테스트 하네스만 덮는다. 두 seam 모두 세션 중 값이 바뀌지 않아 static CompositionLocal 이다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/TextClipboardHost.kt:LocalTextClipboardHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/UptimeClock.kt:LocalUptimeClock` |
 | UI-INV7 | **composition 범위 코루틴이 메인이 아닌 스레드에서 끝나는 작업을 기다리면, 그 결과는 메인 스레드에서 상태에 반영한다.** composition 범위 코루틴은 상태 생산 효과 · 효과 · 화면 코루틴 스코프에서 시작한 코루틴이다. 메인이 아닌 스레드에서 끝나는 작업에는 화면이 직접 연 IO 구간뿐 아니라, 안에서 스레드를 바꾸는 포트 호출(저장소 · 출력 포트 · 썸네일 확보)도 든다. 결과를 받는 코드 형태는 공용 함수 `withMainResume` 하나다 — 그 블록 안에서 기다리고 블록 뒤에서 반영한다. 메인이 아닌 스레드에서 값을 내는 흐름은 수집 문맥을 메인으로 두고 모은다 — 수명 인지 수집도 수집 블록은 호출자 문맥에서 돌므로 같은 규칙을 따른다. 재개 스레드는 그 코루틴 문맥의 디스패처가 정하므로, 이 규칙은 문맥의 디스패처와 무관하게 코드로 성립시킨다([ADR-0194](/Decisions/ADR-0194-composition범위코루틴결과의메인스레드반영규약)) | `app/src/main/java/com/starpiece/docunote/presentation/compose/util/MainResume.kt:withMainResume` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorScreenHost` · `app/src/test/java/com/starpiece/docunote/presentation/compose/CompositionMainResumeSourceGateTest.kt` |
 
-**프레임 단위 상태의 구독 위치 — 현행.** 프레임마다 새 값이 나오는 상태(획 점 · element 드래그 · 도형 미리보기 · 뷰포트 변환)의 구독 위치는 일정하지 않다. 잉크 미리보기 레이어는 라이브 획 · 지우개 커서를 레이어 안에서 구독한다. 반면 Editor 화면 루트는 라이브 획 · 지우개 커서(둘 다 존재 여부만 쓴다)와 선택 도형 · 이미지 element(드래그 프레임마다 새 값)를 본문에서 읽고, 콘텐츠 캔버스 본문은 도형 미리보기 상태 · 선택 element · 뷰포트 변환을 본문에서 읽는다 — 값이 바뀌는 프레임마다 그 본문이 재구성 대상이 된다. 재구성 비용은 측정되지 않았다. 목표는 §3.1 이다.
+**프레임 단위 상태의 구독 위치 — 현행.** 프레임마다 새 값이 나오는 상태(획 점 · element 드래그 · 도형 미리보기 · 뷰포트 변환)의 구독 위치는 일정하지 않다. 잉크 미리보기 레이어는 라이브 획 · 지우개 커서를 레이어 안에서 구독한다. 반면 Editor 화면 루트는 선택 도형 · 이미지 element(드래그 프레임마다 새 값)를 본문에서 읽고(IME 세션 계기로는 라이브 획 · 지우개 커서가 아니라 획마다 한 번 바뀌는 놓음 · 소멸 횟수를 읽는다 — §13.3), 콘텐츠 캔버스 본문은 도형 미리보기 상태 · 선택 element · 뷰포트 변환을 본문에서 읽는다 — 값이 바뀌는 프레임마다 그 본문이 재구성 대상이 된다. 재구성 비용은 측정되지 않았다. 목표는 §3.1 이다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/InkPreviewLayer.kt:InkPreviewLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas`
 
@@ -603,7 +603,7 @@ Editor 화면은 손글씨 · 도형 · 이미지 ViewModel 을 `koinViewModel` 
 | 보유 형태 | 보유자 | 상태 | Activity 재생성 |
 |---|---|---|---|
 | 편집 ViewModel 상태 흐름 | 편집 ViewModel | Editor 화면이 구독 — 문서 · 커서 · 선택 · 최근 명령 결과 · 대기 서식 · 현재 페이지 설정 · 페이지 삭제 가능 · 현재 페이지 비어 있음 · 삭제 대상 페이지 번호 · 되돌림 노출 요청 · 텍스트 메뉴 신호 / 호스트가 구독 — 저장 상태 · 되돌리기 · 다시 실행 가용 | 보존 |
-| 보조 ViewModel 상태 흐름 | 손글씨 · 도형 · 이미지 ViewModel | Editor 화면이 구독 — 도형 도구 · 다음 그리기 스타일 · 선택 도형 · 그리기 완결 횟수 · 조작 mode · 메뉴 신호 · 순서 조정 활성 집합 · 선택 id · 선택 이미지 · 라이브 획 · 지우개 커서 · 대기 이미지(배치 모드) / 콘텐츠 캔버스가 구독 — 조작 mode · 선택 element · 조작 중 owner · 도형 그리기 미리보기 · 대기 이미지 · 배치 고스트 / 잉크 미리보기 레이어가 구독 — 라이브 획 · 지우개 커서 | 보존 |
+| 보조 ViewModel 상태 흐름 | 손글씨 · 도형 · 이미지 ViewModel | Editor 화면이 구독 — 도형 도구 · 다음 그리기 스타일 · 선택 도형 · 그리기 완결 횟수 · 조작 mode · 메뉴 신호 · 순서 조정 활성 집합 · 선택 id · 선택 이미지 · 획 놓음 횟수 · 지우개 커서 소멸 횟수 · 대기 이미지(배치 모드) / 콘텐츠 캔버스가 구독 — 조작 mode · 선택 element · 조작 중 owner · 도형 그리기 미리보기 · 대기 이미지 · 배치 고스트 / 잉크 미리보기 레이어가 구독 — 라이브 획 · 지우개 커서 | 보존 |
 | 앱 수명 보유자 상태 흐름 | 최근 사용 색 보유자 | 호스트가 구독 — 최근 사용 색 목록 | 보존(앱 수명 single) |
 | 〃 | 앱 기본 페이지 배열 축 보유자 | 호스트(편집 콘텐츠)가 구독 — 앱 기본 페이지 배열 축(더보기 메뉴 "지금 방향을 기본값으로" 의 활성 판정) | 보존(앱 수명 single · 사용자 설정 파일) |
 | 앱 수명 보유자 영속 대기 칸 | 뷰포트 앵커 보유자 | 호스트가 로드 경로에서 읽고 이탈 통지로 기록 — 영속이 아직 끝나지 않은 항목별 뷰포트 앵커(끝난 값은 Library 사이드카에 있다) | 보존(앱 수명 single · 사이드카) |
@@ -756,7 +756,7 @@ IME 세션 활성 상태는 Editor 화면의 `remember` 불리언이며 쓰는 �
 | 도형 도구 선택 | 비활성 | 도형 도구 허브(§12.2) |
 | 페이지 밖 tap | 비활성 | 캔버스의 페이지 밖 tap 콜백 |
 | element 선택 · 조작 release | 비활성 | (선택 있음 · 조작 없음) 관측 효과 |
-| 손글씨 스트로크 · 지우개(2종) | 비활성 | 라이브 획 · 지우개 커서의 있음 → 없음 전이를 각각 관측하는 효과 — Editor 화면이 두 상태를 구독한다(§3 현행 문단) |
+| 손글씨 스트로크 · 지우개(2종) | 비활성 | 손글씨 ViewModel 의 획 놓음 횟수 · 지우개 커서 소멸 횟수가 직전 관측값보다 느는 것을 각각 관측하는 효과 — 첫 composition 의 값은 기준점이라 발화하지 않는다. 판정으로 거둔 획 · 커서는 횟수를 늘리지 않는다(세는 규칙은 [Handwriting Spec](/Specs/handwriting/docunote-handwriting-spec) §4.3) |
 | 소프트 키보드 하강 | 비활성 | IME 인셋 애니메이션 목표값 관측 효과 — 인셋 값은 snapshot 흐름 안에서만 읽어 인셋 프레임마다 재구성하지 않는다 |
 | 편집형 양보 획득 | 비활성 | 양보 카운터 관측 효과 — 카운터가 0 으로 돌아왔을 때 세션이 비활성이면 선택을 접는다 |
 | 앱 전환 | 비활성 | 수명주기 `ON_PAUSE` 관측 |
@@ -1138,7 +1138,7 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | [ADR-0099](/Decisions/ADR-0099-콘텐츠캔버스노드extent예산절사채택) | 콘텐츠 캔버스 노드 extent 의 플랫폼 예산 절사 채택 | 노드 치수 절사와 원값의 분리(§14.1) |
 | [ADR-0100](/Decisions/ADR-0100-미해상tap접기착지의추종마크제외와포인터배치정의역한정) | 미해상 tap 접기 착지의 추종 마크 제외 | 포인터 배치 마크의 제외 조건(§15.2) |
 | [ADR-0104](/Decisions/ADR-0104-Dpad클래스키보드navigation축자체처리와관측축선언경계적용) | D-pad 클래스 하드웨어 키보드의 navigation 축 자체 처리 | 구성 변경 선언의 navigation 축(§4.3) |
-| [ADR-0105](/Decisions/ADR-0105-IME세션활성축도입과focus유지세션토글HW무판독페이지밖tap종료) | IME 세션 활성 축 도입 | IME 세션 상태와 트리거 결선(§13.3). 비활성 전이 · 비트리거 두 항은 [ADR-0109](/Decisions/ADR-0109-소프트키보드하강의세션즉시종료와서식표면IME중립화) 가 부분 대체해 소프트 키보드 하강 · 앱 전환 · 편집형 필드 진입을 비활성 전이에 더했고(§13.3 트리거 표의 소프트 키보드 하강 · 편집형 양보 획득 · 앱 전환 행), 비활성 전이 항에 색상 팔레트 모달 창 열림을 더하는 부분은 [ADR-0153](/Decisions/ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회) 이 부분 대체 |
+| [ADR-0105](/Decisions/ADR-0105-IME세션활성축도입과focus유지세션토글HW무판독페이지밖tap종료) | IME 세션 활성 축 도입 | IME 세션 상태와 트리거 결선(§13.3). 비활성 전이 · 비트리거 두 항은 [ADR-0109](/Decisions/ADR-0109-소프트키보드하강의세션즉시종료와서식표면IME중립화) 가 부분 대체해 소프트 키보드 하강 · 앱 전환 · 편집형 필드 진입을 비활성 전이에 더했고(§13.3 트리거 표의 소프트 키보드 하강 · 편집형 양보 획득 · 앱 전환 행), 비활성 전이 항에 색상 팔레트 모달 창 열림을 더하는 부분은 [ADR-0153](/Decisions/ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회) 이 부분 대체, 펜 스트로크 · 지우개 커서 계기에서 판정으로 거둔 획 · 커서를 빼는 부분은 [ADR-0214](/Decisions/ADR-0214-손가락펜손가락의시간거리의도판정) 가 부분 대체 |
 | [ADR-0115](/Decisions/ADR-0115-비collapsed텍스트선택성립시element선택대칭해제) | 비어 있지 않은 텍스트 선택이 성립하면 요소 선택을 해제하는 대칭 규칙 | 선택 수명 결선(§12.4) |
 | [ADR-0117](/Decisions/ADR-0117-텍스트선택드래그의뷰포트가장자리자동스크롤과커서추종정의역분리) | 텍스트 선택 드래그의 뷰포트 가장자리 자동 스크롤 | 제스처 writer 의 tick(§15.2) |
 | [ADR-0118](/Decisions/ADR-0118-IME세션활성전이의지연focus요청과편집재개tap의서식의도보존) | IME 세션 활성 전이의 지연 focus 요청과 편집 재개 tap 의 서식 의도 보존 | 활성 전이 뒤 focus 요청(§13.2) |
@@ -1169,6 +1169,7 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | [ADR-0209](/Decisions/ADR-0209-스타일러스지우개끝의입력모드우선과지우개도구설정) | 스타일러스 지우개 끝의 입력 모드 우선과 지우개 도구 설정 | 지우개 끝 설정의 산출 · 전달(§17.3 상태 소유 행) |
 | [ADR-0210](/Decisions/ADR-0210-도형도구1회성무장의그리기완결소비와취소유지) | 도형 도구 1회성 무장의 그리기 완결 소비와 취소 유지 | §12.4 도형 도구 해제 행 — 완결 횟수 증가 관찰 |
 | [ADR-0213](/Decisions/ADR-0213-dnote내보내기선택기요청MIME분리와출력잘라내기모드) | `.dnote` 내보내기 선택기의 요청 MIME 분리와 내보내기 출력의 잘라 내기 모드 | SAF 출력 스트림을 잘라 내기 모드로 여는 출력 열기 함수와 그 빈 대상 한정 폴백(§8), Editor 의 PDF 내보내기 결선(§9.5) |
+| [ADR-0214](/Decisions/ADR-0214-손가락펜손가락의시간거리의도판정) | 손가락 펜 손가락의 시간 · 거리 의도 판정 | §13.3 손글씨 스트로크 · 지우개 행 — 라이브 획 · 지우개 커서의 있음 → 없음 전이가 아니라 손글씨 ViewModel 의 놓음 · 소멸 횟수 증가를 관측하는 결선(판정으로 거둔 획 · 커서는 세지 않는다). 판정 규칙 정본 [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §17, 세션 규칙 정본 [Editor Spec](/Specs/editor/docunote-editor-spec) §18.8 |
 
 ---
 
