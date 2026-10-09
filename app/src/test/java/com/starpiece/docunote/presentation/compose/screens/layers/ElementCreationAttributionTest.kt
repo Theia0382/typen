@@ -242,7 +242,7 @@ class ElementCreationAttributionTest : BaseTest() {
         verify(exactly = eraseX.size) { hwVm.eraseStrokeElementsAt(expectedBand, any(), any(), any()) }
         verify(exactly = cursorCenters.size) { hwVm.updateEraserCursor(expectedBand, any(), any()) }
 
-        // 좌표·반경 축 — 두 호출이 같은 입력 프레임의 인자로 짝지어 일어나고 인자가 완전 동치(손가락 지우개는 시작 창
+        // 좌표·반경 축 — 두 호출이 같은 입력 프레임의 인자로 짝지어 일어나고 인자가 완전 동치(손가락 지우개는 손가락
         //   판정이 잉크로 날 때까지 지우기를 미뤄 재생하지만 재생 순서가 입력 순서라 i 번째 짝이 그대로 맞는다).
         //   본 하네스의 주입(down→move→up)은 밴드를 이탈하지 않으므로 1:1 이다.
         cursorCenters.indices.forEach { i ->

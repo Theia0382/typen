@@ -266,12 +266,12 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *
  * | gesture | PointerType | 처리 |
  * |---------|-------------|------|
- * | 1-finger drag | Touch | [EditorInputLayer] → `ViewportTransform`(factor=1f) → onViewportTransform (pre-gate 선차단 — 도형 도구 무장 중이면 도형 path, 손가락-펜 켬이면 손글씨 path) |
+ * | 1-finger drag | Touch | [EditorInputLayer] → `ViewportTransform`(factor=1f) → onViewportTransform (pre-gate 선차단 — 도형 도구 무장 중이면 도형 path, 손가락-펜 켬이면 손글씨 path. 손가락-펜 켬이라도 텍스트 선택 핸들 · 선택된 element 위 down 은 그 조작) |
  * | 1-finger drag | Eraser (지우개 끝 · 측면 버튼을 누른 스타일러스) | [EditorInputLayer] 지우개 path (pre-gate 선차단 — InputMode · 현재 도구 무관, 지우개 도구 설정) |
  * | 1-finger drag | Stylus | [EditorInputLayer] 손글씨 path (pre-gate 선차단 — 도형 도구 무장 중이면 도형 path) |
  * | 2-finger pinch | 세는 Touch 둘(스타일러스 · 지우개 입력이 눌린 동안은 제외, 손가락 그리기 중이면 시작 창 안) | [EditorInputLayer] → `ViewportTransform`(zoom + pan) → onViewportTransform |
  * | 2-finger drag | 세는 Touch 둘(위와 같음) | [EditorInputLayer] → `ViewportTransform`(pan) → onViewportTransform |
- * | 1-finger tap | Touch | [EditorInputLayer] (TextInput → MoveCursor / element hit → 선택·조작 — pre-gate 선차단: 도형 도구 무장 중이면 도형 path, 손가락-펜 켬이면 손글씨 path) |
+ * | 1-finger tap | Touch | [EditorInputLayer] (TextInput → MoveCursor / element hit → 선택·조작 — pre-gate 선차단: 도형 도구 무장 중이면 도형 path. 손가락-펜 켬이면 손글씨 path 가 slop 이내 150 ms 이하 tap 을 판정해 잉크를 거두고 이 처리로 넘긴다) |
  * | 1-finger tap | Eraser | [EditorInputLayer] 지우개 path (InputMode 무관, pre-gate 선차단) |
  * | 1-finger tap | Stylus | [EditorInputLayer] 손글씨 path (pre-gate 선차단 — 도형 도구 무장 중이면 도형 path) |
  * | 1-pointer 누르기 · 끌기 · 떼기 (이미지 배치 모드) | 무관 | [EditorInputLayer] 배치 고스트 끌기 → 떼면 배치 확정 (지우개 입력 · 손글씨 · Mouse pre-gate 우회 — [ImageViewModel.updatePlacementGhost] · [ImageViewModel.commitPlacement] 에 호출 시점의 편집 세대 layoutEngine 을 넘긴다) |

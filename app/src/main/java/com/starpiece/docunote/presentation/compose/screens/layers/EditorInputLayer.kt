@@ -126,7 +126,8 @@ private const val TAG = "EditorInputLayer"
  * **Touch & !fingerAsPenEnabled**, 손가락 펜 켬 Touch 의 직행 hit, 그리고 손가락 펜 판정이 tap · long-press 로 넘긴 gesture
  * 뿐이다. 즉 element 조작(tap-select / body-drag / handle-resize / handle-rotate / contextmenu / deselect)과
  * cursor 배치(tap) / long-press 단어 선택(`TextLongPress` → [EditorCommand.SelectWordAt]) /
- * 1-finger pan 판정만 엔진이 담당한다(손가락 펜 켬에서는 이동이 잉크라 1-finger pan 이 없다). element 위에 Stylus 가
+ * 1-finger pan 판정만 엔진이 담당한다(손가락 펜 켬에서는 이동이 잉크라 1-finger 이동을 pan 으로 판정하지 않는다 — long-press
+ * 가 아무것도 남기지 않은 뒤 손가락이 남아 있을 때의 잔여 이동만 엔진 규칙대로 pan 이다). element 위에 Stylus 가
  * 내려오면 손글씨 pre-gate 가 우선하므로 element 조작은 Touch 전용이다.
  *
  * # 엔진 펌프 (Touch & !fingerAsPenEnabled · 손가락 펜 직행 · 판정 뒤 넘기기)
@@ -393,7 +394,9 @@ fun EditorInputLayer(
                         //   return@awaitEachGesture 하므로, tapChain 을 그대로
                         //   두면 이 gesture 가 무엇이었든 다음 tap 이 stale chain 을 잇는다. 이 down
                         //   이 실제로 tapCount 판정에 쓰일지는 priorChain 을 nextTapCount 에 넘겨
-                        //   판정한다 — 두 손가락·stroke·도형 등 tap 아닌 종결은 모두 사슬을 끊는다.
+                        //   판정한다 — 두 손가락·stroke·도형 등 tap 아닌 종결은 모두 사슬을 끊는다. 손가락 펜 판정이
+                        //   tap · long-press 로 엔진에 넘긴 gesture 는 손글씨 pre-gate 안에서도 엔진 경로와 같은 마무리
+                        //   (finishGesture)로 사슬을 갱신한다.
                         val priorChain = tapChain
                         tapChain = null
 
@@ -1968,7 +1971,8 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
  *    stroke 자체가 Document 에 추가되지 않음 (라인 지우개 의미 정합).
  * 4. **시스템 터치 취소 프레임**([isSystemPointerCancel]) — [HandwritingViewModel.cancelLiveStroke] 후
  *    gesture 종료. 커서는 ERASER 분기를 감싼 `finally` 의 [HandwritingViewModel.clearEraserCursor] 가
- *    내린다. 쌓아 둔 지우기는 버리고, 창이 닫힌 뒤 이미 지운 획은 프레임마다 확정된 별개 명령이라 되살리지 않는다.
+ *    내린다. 쌓아 둔 지우기는 버리고, 이미 지운 획(스타일러스 · 지우개 입력의 즉시 지우기, 손가락 지우개는 판정이 잉크로 난
+ *    뒤의 지우기)은 프레임마다 확정된 별개 명령이라 되살리지 않는다.
  *
  * **반경 산출**: [EraserSize.radiusEmu]`(penConfig.baseWidth, 필압?)` — 지우개 크기 값(pt)에서 반경을 내는
  * 산식은 [EraserSize] 하나다. 필압 반영([PenConfig.eraserPressureEnabled])이 꺼져 있으면 필압을 넘기지 않아
@@ -2318,12 +2322,13 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
  *      [HandwritingViewModel.clearEraserCursor])을 실행하고 같은 gesture 를 viewport 조작으로 잇는다.
  *    - **시스템 터치 취소**([isSystemPointerCancel] — 손 뗌 판정보다 먼저 본다) →
  *      쌓아 둔 지우기를 버리고 [HandwritingViewModel.cancelLiveStroke] + gesture 종료. 커서는 호출부([runStrokePath]
- *      ERASER 분기)의 `finally` 가 내리고, 창이 닫힌 뒤 이미 지운 획은 프레임마다 확정된 별개 명령이라 되살리지 않는다.
+ *      ERASER 분기)의 `finally` 가 내리고, 이미 지운 획(손가락 지우개는 판정이 잉크로 난 뒤의 지우기)은 프레임마다 확정된
+ *      별개 명령이라 되살리지 않는다.
  *    - **손가락 펜 판정** — 잉크면 쌓아 둔 지우기를 입력 순서대로 재생(이 프레임의 hit 와 무관)하고 이후 즉시 지운다. tap ·
  *      long-press 면 버리고 커서를 거둔 뒤 [DrawPathEnd.Tap](손 뗌 프레임, 소비하지 않음) · [DrawPathEnd.LongPress].
  *    - **drag, hit.pageId == targetPageId** → 매 frame `radiusFor(change.pressure)` 를 한 번 계산해 같은 입력 프레임의
- *      인자로 [HandwritingViewModel.eraseStrokeElementsAt](시작 창 동안은 쌓기)과 [HandwritingViewModel.updateEraserCursor]
- *      호출.
+ *      인자로 [HandwritingViewModel.eraseStrokeElementsAt](손가락 지우개의 판정 대기 동안은 쌓기)과
+ *      [HandwritingViewModel.updateEraserCursor] 호출.
  *    - **drag, hit.pageId != targetPageId** (owner band 이탈 프레임) → 지우기·커서 갱신을 모두
  *      건너뛴다(`hit == null` 과 동형 skip — 대상 page 고정 정책은 in-band 프레임에만 적용).
  *      시각 커서만 [HandwritingViewModel.clearEraserCursor] 로 즉시 숨긴다 — 다른 page 의
@@ -2492,8 +2497,8 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
         }
 
         // 시스템 터치 취소 → 쌓아 둔 지우기를 버리고(진행 조작 비확정) 라이브 상태를 정리한 뒤 gesture 종료. 재생보다 먼저
-        //   본다 — 취소 프레임에서 창이 닫혀도 버린다. 지우개 커서는 이 경로를 감싼 호출부의 finally 가 내린다. 창이 닫힌 뒤
-        //   이미 지운 획은 프레임마다 확정된 별개 명령이라 되살리지 않는다.
+        //   본다 — 취소 프레임이 판정을 잉크로 낼 만큼 움직였어도 버린다. 지우개 커서는 이 경로를 감싼 호출부의 finally 가
+        //   내린다. 이미 지운 획(손가락 지우개는 판정이 잉크로 난 뒤의 지우기)은 프레임마다 확정된 별개 명령이라 되살리지 않는다.
         if (event.isSystemPointerCancel()) {
             discardDeferred("system cancel")
             handwritingViewModel.cancelLiveStroke()

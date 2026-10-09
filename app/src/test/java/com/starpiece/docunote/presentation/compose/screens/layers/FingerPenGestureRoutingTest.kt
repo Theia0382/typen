@@ -32,6 +32,7 @@ import com.starpiece.docunote.domain.document.model.PageSize
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.editor.Cursor
+import com.starpiece.docunote.domain.editor.CursorTarget
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
 import com.starpiece.docunote.domain.editor.Selection
@@ -85,6 +86,8 @@ import org.robolectric.annotation.Config
  * | 텍스트 위 down → 90 ms → up | `MoveCursor` 1, 획 시작 1 · 거둠 1 · 확정 0 |
  * | 위 tap 두 번(같은 자리, 사슬 창 안) | 둘째 tap 이 `SelectTextUnitAt` 1 |
  * | down → long-press 시간 정지 | `SelectWordAt` 1, 거둠 1 · 확정 0 |
+ * | 위 long-press(단어 선택 성립) 뒤 손을 떼지 않고 (300,300) → (310,300) | `ExtendSelection` 1 — 목표 (210,300) px
+ *   = (2,667,000, 3,810,000) EMU (끝 focusRef (200,300) px, 잡은 오프셋 (100,0) px) |
  * | down → 100 · 200 · 300 ms 에 1 px 떨림 → 첫 down 기준 long-press 시간 | 300 ms 프레임 뒤 `SelectWordAt` 0, deadline 에서 1 |
  * | down → 200 ms → up (실 HandwritingViewModel) | `AddOverlay` 1 — 정지 중 프레임 없이도 점이 남는다 |
  * | down → slop 밖 100 px 이동 → up (실 HandwritingViewModel) | `AddOverlay` 1 (대조) |
@@ -170,6 +173,41 @@ class FingerPenGestureRoutingTest : BaseTest() {
 
         composeTestRule.onNodeWithTag(tag).performTouchInput { up(0) }
         composeTestRule.waitForIdle()
+    }
+
+    @Test
+    fun `손가락 펜 long-press 로 단어를 고른 뒤 손을 떼지 않고 끌면 선택을 늘린다`() {
+        val document = a5Document()
+        val pageId = document.pages.first().id
+        val editorViewModel = editorViewModelFor(document)
+        every { editorViewModel.lastOutcome } returns
+            MutableStateFlow<ExecutionOutcome>(ExecutionOutcome.WordSelected).asStateFlow()
+        // 끝 focusRef 를 (200,300) px 에 둔다 — 핸들 원은 down 지점(300,300)에서 100 px 떨어져 hit 는 텍스트다.
+        val focusRef = PageAnchoredPoint(pageId, PointEMU(2_540_000L, 3_810_000L))
+        val fixture = host(
+            fingerAsPen = true,
+            document = document,
+            editorViewModel = editorViewModel,
+            selectionHandleAnchors = SelectionHandleAnchors(focusRef, focusRef, focusRef, focusRef)
+        )
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput { down(0, Offset(300f, 300f)) }
+        composeTestRule.mainClock.advanceTimeBy(longPressMillis + 50L)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag(tag).performTouchInput {
+            moveTo(0, Offset(310f, 300f))
+            up(0)
+        }
+        composeTestRule.waitForIdle()
+
+        verify(exactly = 1) { editorViewModel.dispatch(match { it is EditorCommand.SelectWordAt }) }
+        verify(exactly = 1) {
+            editorViewModel.dispatch(
+                EditorCommand.ExtendSelection(CursorTarget.Coordinate(pageId, PointEMU(2_667_000L, 3_810_000L)))
+            )
+        }
+        verify(exactly = 1) { fixture.hw.withdrawLiveStroke() }
+        verify(exactly = 0) { fixture.hw.endLiveStroke(any(), any(), any()) }
     }
 
     @Test
