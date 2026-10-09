@@ -17,8 +17,10 @@ import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.domain.image.ImageDownscale
 import com.starpiece.docunote.domain.image.ImageEngine
 import com.starpiece.docunote.domain.image.ImagePlacement
+import com.starpiece.docunote.domain.image.PixelSize
 import com.starpiece.docunote.domain.image.model.ImageMedia
 import com.starpiece.docunote.domain.image.model.ImageStyle
 import com.starpiece.docunote.domain.image.model.MediaBytes
@@ -146,9 +148,6 @@ class ImageViewModel(
 
     companion object {
         private const val TAG = "ImageViewModel"
-
-        /** 다운샘플링 최대 dimension (LRU 캐시 정합 — Bitmap 크기 상한). */
-        internal const val MAX_RENDER_DIMENSION = 2048
     }
 
     // ==================== 공통 조작 controller (VM-local 생성, Koin 무변경) ====================
@@ -658,25 +657,18 @@ class ImageViewModel(
             }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, boundsOptions)
 
-            var width = boundsOptions.outWidth
-            var height = boundsOptions.outHeight
+            val width = boundsOptions.outWidth
+            val height = boundsOptions.outHeight
             if (width <= 0 || height <= 0) {
                 Log.e(TAG, "Invalid image dimensions: ${width}x${height} for URI: $uri")
                 return null
             }
 
-            // MAX_RENDER_DIMENSION 초과 시 비례 축소된 픽셀 크기 보고 (실제 디코딩 단계에서
-            // inSampleSize 로 축소되므로 element 의 시각 크기도 축소된 dimension 기준).
-            if (width > MAX_RENDER_DIMENSION || height > MAX_RENDER_DIMENSION) {
-                val scale = minOf(
-                    MAX_RENDER_DIMENSION.toFloat() / width,
-                    MAX_RENDER_DIMENSION.toFloat() / height
-                )
-                width = (width * scale).toInt().coerceAtLeast(1)
-                height = (height * scale).toInt().coerceAtLeast(1)
-            }
+            // 긴 변 상한을 넘으면 줄인 픽셀 크기를 보고한다 — 비트맵 디코드도 같은 산식(ImageDownscale)으로 같은
+            // 목표 크기를 만들므로, element 의 원본 크기와 디코드한 비트맵의 픽셀 크기가 같다.
+            val target = ImageDownscale.targetSize(PixelSize(width, height))
 
-            return ImageMetadataAndBytes(mimeType, width, height, bytes)
+            return ImageMetadataAndBytes(mimeType, target.width, target.height, bytes)
         } catch (e: Exception) {
             Log.e(TAG, "Failed to read bytes/metadata from URI: $uri", e)
             return null

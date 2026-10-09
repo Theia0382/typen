@@ -145,6 +145,24 @@ class ImageViewModelPlacementTest : BaseTest() {
         assertThat(editorViewModel.documentVersion.value).isEqualTo(0L)
     }
 
+    /**
+     * 긴 변이 상한(2048 px)을 넘는 이미지는 긴 변을 2048 로 줄인 픽셀 크기로 원본 크기를 정한다 — 4100 × 3000 px 는
+     * 2048 × 1498 px(축척 2048 / 4100 의 Float 곱 뒤 버림), @ 280 dpi 로 6,688,183 × 4,892,040 EMU.
+     */
+    @Test
+    fun `준비 - 긴 변이 상한을 넘는 이미지는 줄인 픽셀 크기로 원본 크기를 정한다`() {
+        every { BitmapFactory.decodeByteArray(any(), any(), any(), any()) } answers {
+            val options = arg<BitmapFactory.Options>(3)
+            options.outWidth = 4100
+            options.outHeight = 3000
+            null
+        }
+
+        prepare(readableUri(byteArrayOf(1, 2, 3)))
+
+        assertThat(imageViewModel.pendingPlacement.value!!.natural).isEqualTo(RectEMU(0L, 0L, 6_688_183L, 4_892_040L))
+    }
+
     @Test
     fun `준비 - 읽지 못하면 배치 모드에 들어가지 않는다`() {
         val prepared = prepare(unreadableUri())

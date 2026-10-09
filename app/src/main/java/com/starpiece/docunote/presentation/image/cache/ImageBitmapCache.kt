@@ -5,7 +5,8 @@ import android.graphics.BitmapFactory
 import android.util.Log
 import android.util.LruCache
 import com.starpiece.docunote.BuildConfig
-import com.starpiece.docunote.application.viewmodel.ImageViewModel
+import com.starpiece.docunote.domain.image.ImageDownscale
+import com.starpiece.docunote.domain.image.PixelSize
 import com.starpiece.docunote.domain.image.model.ImageMedia
 import com.starpiece.docunote.domain.image.model.MediaBytes
 import java.lang.ref.WeakReference
@@ -33,8 +34,9 @@ import java.lang.ref.WeakReference
  * # 캐시 정책
  *
  * - 최대 크기: [MAX_CACHE_SIZE_BYTES] (50MB, Bitmap 바이트 크기 기준).
- * - 최대 렌더링 해상도: [ImageViewModel.MAX_RENDER_DIMENSION] (2048x2048).
- * - 다운샘플링: [BitmapFactory.Options.inSampleSize] 사용.
+ * - 디코드 크기: 원본의 긴 변이 상한([ImageDownscale.MAX_DIMENSION])을 넘으면 [ImageDownscale.targetSize] 의 목표 크기
+ *   — 삽입 배치 크기와 같은 산식이다. [BitmapFactory.Options.inSampleSize] 표본([ImageDownscale.sampleSize])으로 먼저
+ *   읽은 뒤 목표 크기로 정확히 줄인다.
  * - LRU 정책으로 오래된 Bitmap 자동 제거. 캐시를 비우는 공개 API 는 없다 — 항목은 바이트 상한을 넘을 때
  *   LRU 로 밀려나거나 같은 참조 키를 다른 원본 바이트로 다시 디코딩할 때 교체될 뿐이고, 그 밖에는 캐시가 쥔
  *   비트맵이 인스턴스 수명 동안 남는다(원본 바이트는 약한 참조라 붙들지 않는다).
@@ -96,11 +98,13 @@ class ImageBitmapCache {
      * [media] 의 Bitmap 을 조회하거나 디코딩하여 반환합니다.
      *
      * 1. 캐시에서 조회 — 참조 키가 같고 그 항목의 원본 바이트가 [media] 의 바이트와 같은 인스턴스일 때만 hit.
-     * 2. 캐시 미스(원본이 다른 항목 포함) 시 [media] 의 원본 바이트를 스트림으로 디코딩.
-     * 3. 다운샘플링 적용 ([ImageViewModel.MAX_RENDER_DIMENSION] 초과 시).
+     * 2. 캐시 미스(원본이 다른 항목 포함) 시 원본 크기를 읽고 목표 크기 · 표본 배율을 정한다([ImageDownscale]).
+     *    원본 크기를 읽지 못하면 표본 1 · 축소 없이 디코딩한다.
+     * 3. 표본 배율로 디코딩한 뒤 목표 크기와 다르면 목표 크기로 정확히 줄인다.
      * 4. 캐시에 저장.
      *
-     * 원본 바이트는 [MediaBytes] 가 배열을 내보내지 않으므로 [MediaBytes.openStream] 으로 읽는다.
+     * 원본 바이트는 [MediaBytes] 가 배열을 내보내지 않으므로 [MediaBytes.openStream] 으로 읽는다. 디코드 · 축소가 메모리
+     * 부족([OutOfMemoryError])으로 끝나도 디코딩 실패와 같이 `null` 을 돌려준다(렌더러가 대체 표시를 그린다).
      *
      * @param media 렌더하는 [com.starpiece.docunote.domain.document.model.ImageElement.media]
      *              (참조 키 = 캐시 키).
@@ -124,21 +128,30 @@ class ImageBitmapCache {
             return null
         }
 
-        val sampleSize = calculateInSampleSize(bytes)
+        val source = readSourceSize(bytes)
+        val target = source?.let { ImageDownscale.targetSize(it) }
+        val sampleSize = if (source != null && target != null) ImageDownscale.sampleSize(source, target) else 1
 
+        var decoded: Bitmap? = null
         val bitmap = try {
             val options = BitmapFactory.Options().apply {
                 inSampleSize = sampleSize
                 inPreferredConfig = Bitmap.Config.ARGB_8888
             }
-            bytes.openStream().use { stream -> BitmapFactory.decodeStream(stream, null, options) }
-        } catch (e: Exception) {
-            Log.e(TAG, "get: Failed to decode bitmap for referenceKey=$referenceKey", e)
+            decoded = bytes.openStream().use { stream -> BitmapFactory.decodeStream(stream, null, options) }
+            if (decoded == null) {
+                Log.w(TAG, "get: BitmapFactory returned null for referenceKey=$referenceKey")
+                return null
+            }
+            scaleToTarget(decoded, target)
+        } catch (e: OutOfMemoryError) {
+            // 축소 단계에서 났으면 이미 디코딩한 표본 비트맵을 놓는다.
+            decoded?.recycle()
+            Log.e(TAG, "get: Out of memory decoding bitmap for referenceKey=$referenceKey", e)
             return null
-        }
-
-        if (bitmap == null) {
-            Log.w(TAG, "get: BitmapFactory returned null for referenceKey=$referenceKey")
+        } catch (e: Exception) {
+            decoded?.recycle()
+            Log.e(TAG, "get: Failed to decode bitmap for referenceKey=$referenceKey", e)
             return null
         }
 
@@ -146,8 +159,10 @@ class ImageBitmapCache {
 
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "get: decoded and cached bitmap for referenceKey=$referenceKey, " +
-                "size=${bitmap.width}x${bitmap.height}, " +
+                "source=${source?.width}x${source?.height}, " +
+                "target=${target?.width}x${target?.height}, " +
                 "sampleSize=$sampleSize, " +
+                "size=${bitmap.width}x${bitmap.height}, " +
                 "bytes=${bitmap.allocationByteCount / 1024}KB")
         }
 
@@ -174,11 +189,8 @@ class ImageBitmapCache {
 
     // ========== Private 헬퍼 ==========
 
-    /**
-     * 다운샘플링 비율 계산 — 이미지의 원본 크기가 [ImageViewModel.MAX_RENDER_DIMENSION] 을 초과하는 경우
-     * 적절한 inSampleSize 를 계산합니다 (2 의 거듭제곱).
-     */
-    private fun calculateInSampleSize(bytes: MediaBytes): Int {
+    /** 원본 픽셀 크기 — bounds 만 디코딩한다. 크기를 읽지 못하면 `null`. */
+    private fun readSourceSize(bytes: MediaBytes): PixelSize? {
         val boundsOptions = BitmapFactory.Options().apply {
             inJustDecodeBounds = true
         }
@@ -186,24 +198,23 @@ class ImageBitmapCache {
 
         val width = boundsOptions.outWidth
         val height = boundsOptions.outHeight
+        return if (width > 0 && height > 0) PixelSize(width, height) else null
+    }
 
-        if (width <= 0 || height <= 0) {
-            return 1
+    /**
+     * [decoded] 를 [target] 크기로 정확히 줄인다. [target] 이 없거나 이미 같은 크기면 [decoded] 그대로.
+     *
+     * [Bitmap.createScaledBitmap] 은 요청 크기가 원본과 같으면 원본 인스턴스를 돌려주므로, 다른 인스턴스가 나왔을 때만
+     * 표본 비트맵을 놓는다 — 같은 인스턴스를 놓으면 캐시에 넣을 비트맵을 해제하게 된다.
+     */
+    private fun scaleToTarget(decoded: Bitmap, target: PixelSize?): Bitmap {
+        if (target == null || (decoded.width == target.width && decoded.height == target.height)) {
+            return decoded
         }
-
-        val maxDim = ImageViewModel.MAX_RENDER_DIMENSION
-        var inSampleSize = 1
-
-        if (width > maxDim || height > maxDim) {
-            val halfWidth = width / 2
-            val halfHeight = height / 2
-
-            while ((halfWidth / inSampleSize) >= maxDim ||
-                   (halfHeight / inSampleSize) >= maxDim) {
-                inSampleSize *= 2
-            }
+        val scaled = Bitmap.createScaledBitmap(decoded, target.width, target.height, true)
+        if (scaled !== decoded) {
+            decoded.recycle()
         }
-
-        return inSampleSize
+        return scaled
     }
 }
