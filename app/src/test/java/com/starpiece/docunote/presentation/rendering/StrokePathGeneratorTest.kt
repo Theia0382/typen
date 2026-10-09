@@ -66,15 +66,14 @@ class StrokePathGeneratorTest : BaseTest() {
     // ================================================================
 
     /**
-     * 테스트용 Stroke 생성 헬퍼
+     * 테스트용 획 element 생성 헬퍼 — 점은 `testStroke` 가 테스트 공용 본문 저장소에 원본으로 고정한다.
      *
-     * @param points StrokePoint 리스트
+     * @param points StrokePoint 리스트 (page-local 절대 EMU)
      * @param penType 펜 타입 (기본: PRESSURE_PEN)
      * @param baseWidth 기본 선 굵기 (기본: 2.0pt)
      * @param color 색상 (기본: 검정)
-     * @return 구성된 Stroke
+     * @return 구성된 [StrokeElement]
      */
-    // 정합: Stroke 클래스 폐기 — StrokeElement 가 points inline 보유
     private fun createStroke(
         points: List<StrokePoint>,
         penType: PenType = PenType.PRESSURE_PEN,

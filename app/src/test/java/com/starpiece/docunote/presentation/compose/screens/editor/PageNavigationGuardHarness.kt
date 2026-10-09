@@ -227,8 +227,8 @@ internal object PageNavigationGuardHarness {
 
     /**
      * [buildStaticDocumentWithShape] 의 image 갈래 — 같은 기하(좌 100px·상 200px, 150×150px)에
-     * [ImageElement] 1 개를 둔다. `referenceKey` 의 바이트는 어디에도 등록하지 않으므로 렌더는
-     * placeholder 로 떨어지지만, 선택·grab 히트테스트는 `bounds` 만 보므로 element 트리거 가드의
+     * [ImageElement] 1 개를 둔다. 원본은 디코딩되지 않는 테스트 바이트(`testMedia` 기본값)이고 LOD 는
+     * `Undecodable` 이라 렌더는 placeholder 로 떨어지지만, 선택·grab 히트테스트는 `bounds` 만 보므로 element 트리거 가드의
      * image 갈래(`selectedImageId` 기반 release 관측)를 실호스팅으로 재는 데 충분하다.
      */
     fun buildStaticDocumentWithImage(): ImageFixture {

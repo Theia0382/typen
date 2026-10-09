@@ -39,6 +39,8 @@ import org.junit.Test
 import com.starpiece.docunote.testMedia
 import com.starpiece.docunote.testImage
 import com.starpiece.docunote.TestImageLodEncoder
+import com.starpiece.docunote.domain.document.body.ImageLod
+import com.starpiece.docunote.domain.image.model.MediaBytes
 
 /**
  * [ImageViewModel] dispatch 정합 단위 테스트 — delete + transform + style path.
@@ -750,6 +752,9 @@ class ImageViewModelTest : BaseTest() {
  *
  * I-PE1 invariant (bounds.width > 0 && bounds.height > 0) 만족을 위해 right > left,
  * bottom > top 을 호출자가 보장해야 합니다.
+ *
+ * LOD 는 element 마다 새 [ImageLod.Encoded] 인스턴스다 — 단일 인스턴스인 [ImageLod.Undecodable] 이면 재생성이 LOD 를
+ * 버리고 `Undecodable` 로 바꿔도 [assertImageElementEquals] 의 LOD 동일성 단언이 통과한다.
  */
  private fun imageElementAt(
  left: Int,
@@ -767,7 +772,8 @@ class ImageViewModelTest : BaseTest() {
  zOrder = 0,
  media = testMedia("media/img-test.png"),
  mimeType = "image/png",
- transform = ElementTransform.IDENTITY
+ transform = ElementTransform.IDENTITY,
+ lod = ImageLod.Encoded(MediaBytes(byteArrayOf(9, 8, 7)), widthPx = 4, heightPx = 3)
  )
  }
 

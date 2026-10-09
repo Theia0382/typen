@@ -1016,18 +1016,18 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
     }
 
     /**
-     * G5 (저장 뒤 썸네일): 이미지 바이트가 문서 값에만 있는 문서를 썸네일 스택으로 렌더하면 그 이미지가 실제 픽셀로
-     * 그려진다 — 대체 표시가 아니다.
+     * G5 (저장 뒤 썸네일): 이미지 원본이 문서와 한 쌍인 원본 조회에 있는 문서를 썸네일 스택으로 렌더하면 그 이미지가
+     * 실제 픽셀로 그려진다 — 대체 표시가 아니다.
      *
-     * 저장 직후의 썸네일 생성은 편집 화면을 떠난 뒤 앱 수명 스코프에서 그 문서 값으로 렌더한다. 바이트를 문서 밖
-     * 저장소에서 찾던 구조에서는 그 저장소를 비운 뒤의 렌더가 이미지 자리를 대체 표시로 그렸다(빈칸 썸네일). 이
-     * 가드는 썸네일 스택이 렌더하는 문서의 이미지 element 에서 바이트를 읽는다는 것을 픽셀로 본다.
+     * 저장 직후의 썸네일 생성은 편집 화면을 떠난 뒤 앱 수명 스코프에서 그 문서 값과 원본 조회로 렌더한다. 이 가드는
+     * 썸네일 렌더가 넘겨받은 원본 조회(`bodies`)에서 이미지 원본 바이트를 찾아 그린다는 것을 픽셀로 본다(LOD 는
+     * `Undecodable` 이라 원본이 아니면 빨강이 나오지 않는다).
      *
      * fixture: CTG-VIS-1 과 같은 여백 사각형 자리(page-local EMU 300_000~1_200_000)에 40×40 빨강 단색 PNG 이미지.
      * 표본 좌표는 CTG-VIS-1 의 표면 환산 리터럴을 그대로 쓴다.
      */
     @Test
-    fun CTG_G5_imageBytesOnlyInDocument_renderAsRealPixels() {
+    fun CTG_G5_imageBytesInPairedBodies_renderAsRealPixels() {
         val image = testImage(
             id = ElementId("image-ctg-g5"),
             bounds = RectEMU(left = 300_000, top = 300_000, right = 1_200_000, bottom = 1_200_000),
@@ -1060,7 +1060,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
 
         // 대조 표본을 먼저 단언한다 — 이미지 표본이 실패하는 실행에서도 대조 표본의 통과가 함께 기록된다.
         assertWithMessage("이미지 밖 대조 표본").that(blankPixel).isEqualTo(Color.WHITE)
-        assertWithMessage("문서 값의 이미지 바이트가 그려진 표본").that(samplePixel).isEqualTo(Color.RED)
+        assertWithMessage("원본 조회의 이미지 바이트가 그려진 표본").that(samplePixel).isEqualTo(Color.RED)
     }
 
     /**

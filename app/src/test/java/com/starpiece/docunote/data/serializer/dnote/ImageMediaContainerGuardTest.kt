@@ -133,7 +133,7 @@ class ImageMediaContainerGuardTest {
  }
 
  @Test
- fun `G6 대조 - media 항목이 있는 컨테이너는 그 바이트를 element 에 붙여 읽는다`() {
+ fun `G6 대조 - media 항목이 있는 컨테이너는 그 바이트를 이미지 원본으로 고정해 읽는다`() {
  val key = "media/img-guard.png"
  val container = containerOf(documentWith(imageElement(key, imageBytes)))
 

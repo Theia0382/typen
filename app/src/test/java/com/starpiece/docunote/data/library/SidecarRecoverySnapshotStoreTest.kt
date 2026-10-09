@@ -60,7 +60,7 @@ import com.starpiece.docunote.mediaBytes
  *   `deserialize` 로 라운드트립한다 — 이미지 media 포함 동등성까지 포함
  * - **T-AC2-2**: `findProposable` 4 케이스(mtime 동률/후속 갱신/역행/본 파일 부재) +
  *   불완전 쌍(meta 없는 payload / payload 없는 meta)/손상 meta 소거
- * - **T-AC2-3**: `readDocument` 정상 읽기(이미지 element 의 바이트 복원 포함) / 손상 payload 소거
+ * - **T-AC2-3**: `readDocument` 정상 읽기(이미지 원본 바이트 복원 포함) / 손상 payload 소거
  * - **T-AC3-1**: 동일 항목 2 회 `record` → 최신 세대만 남고 그 내용으로 대체
  * - **4 단 커밋 프로토콜**: 2 세대째 기록이 payload write 단계에서 실패하면 2 단(구
  *   meta 선삭제)이 이미 반영돼 meta 가 부재로 남는다 (선삭제 순서 자체의 실측)
@@ -325,7 +325,7 @@ class SidecarRecoverySnapshotStoreTest : BaseTest() {
 
         assertThat(restored).isNotNull()
         assertThat(restored?.id).isEqualTo(document.id)
-        // deserializeForRecovery 가 payload 의 media 항목 바이트를 이미지 element 에 붙인다.
+        // deserializeForRecovery 가 payload 의 media 항목 바이트를 읽은 문서의 본문 저장소에 이미지 원본으로 고정한다.
         val restoredImage = (restored!!.pages.first() as PermanentPage).overlays.first() as ImageElement
         assertThat(restoredImage.mediaBytes.contentEquals(MediaBytes(ByteArray(32) { (it * 3).toByte() }))).isTrue()
     }

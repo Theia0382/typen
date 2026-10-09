@@ -53,9 +53,8 @@ import com.starpiece.docunote.mediaBytes
  *
  * - **5 ShapeType round-trip**: LINE / RECTANGLE / ELLIPSE / POLYGON / ARROW 직렬화 +
  * 역직렬화 후 [ShapeType] / [ShapeGeometry] / [ShapeStyle] / [ElementTransform] 보존.
- * - **ImageElement 필드 보존**: referenceKey / mimeType / bounds / zOrder / transform /
- * style 필드 보존 ([ImageElement] 필드 셋 — `imageData` / `originalWidth` 등 legacy 필드
- * 폐기 정합).
+ * - **ImageElement 필드 보존**: 원본 키(`body.raw` — wire `referenceKey`) / mimeType / bounds / zOrder /
+ * transform / style 보존.
  * - **ImageElement style 양방향 Loose 호환 + wire 형상**: style 키 부재 (v2.5 이하 형)
  * JSON → [ImageStyle.DEFAULT] 적용 (backward), style 안 미지 키 흡수 (forward,
  * `ignoreUnknownKeys`), 신규 저장 wire 에 style 키 항상 존재 + border/crop null 명시
@@ -240,7 +239,7 @@ class ShapeImageElementRoundTripTest {
  }
 
  // ============================================================
- // ImageElement — 4 필드 보존 (referenceKey / mimeType / bounds / transform)
+ // ImageElement — 4 필드 보존 (원본 키 raw = wire referenceKey / mimeType / bounds / transform)
  // ============================================================
 
  @Test
@@ -716,7 +715,7 @@ class ShapeImageElementRoundTripTest {
  }
 
  private fun roundTripImage(original: ImageElement): ImageElement {
- // original 이 가진 바이트가 media 항목으로 쓰이고 읽을 때 element 에 다시 붙는다.
+ // original 의 원본(테스트 공용 저장소)이 media 항목으로 쓰이고, 읽을 때 그 읽기의 본문 저장소에 원본으로 고정된다.
  val document = wrapInDocument(listOf(original))
 
  val baos = ByteArrayOutputStream()

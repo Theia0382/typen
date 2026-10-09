@@ -92,11 +92,9 @@ import com.starpiece.docunote.absolutePoints
  * 본 정책으로 wire format 단위 검증과 ZIP 외피 / SHA-256 / DocumentValidator 호출
  * 흐름의 결합부 회귀 안전망이 성립합니다.
  *
- * 본 테스트의 모든 시나리오는 미디어 (image binary) 가 비어있는 .dnote 만 다룹니다 —
- * 외부 media 바이너리 주입은 (LibraryRepository) 영역으로 분리됩니다.
- * `ImageElement` 가 등장하는 시나리오는 [DnoteV2EndToEndTest] 의 미디어
- * 누락 시 행위 (CorruptedContainerException) 검증과 분리됩니다 — 본 테스트는 image
- * 가 *없는* 시나리오만 round-trip 검증.
+ * 본 테스트의 모든 시나리오는 media 항목이 없는 .dnote 만 다룹니다 — 이미지 element 의 ZIP round-trip 은
+ * [ShapeImageElementRoundTripTest], media 항목 누락 시 거부(CorruptedContainerException)는
+ * [ImageMediaContainerGuardTest] 가 검증합니다.
  *
  * @see DnoteDocumentSerializer
  * @see Document
@@ -271,10 +269,8 @@ class DnoteV2RoundtripTest {
  style = ShapeStyle.DEFAULT,
  transform = ElementTransform.IDENTITY
  )
- // ImageElement 의 referenceKey 검증을 위해 manifest.parts 에 미디어 entry 가 필요하나,
- // 가 외부 media 바이너리 주입 hook 를 제공하기 전이므로, 본 시나리오에서는
- // ImageElement 가 *없는* 형태로 검증 (ImageElement round-trip 자체는 의
- // PolymorphicPageElementSerializationTest 가 Json 만으로 봉인 — 중복 회피).
+ // 본 시나리오는 ImageElement 가 *없는* 형태로 검증한다 (ImageElement round-trip 은
+ // ShapeImageElementRoundTripTest · PolymorphicPageElementSerializationTest 가 봉인 — 중복 회피).
  // 시나리오 3 의 핵심은 *다형 List + 구 실효 순서 보존*(zOrder 값은 로드 시 겹침 층 값으로
  // 재배정) 이며 image 는 다음 시나리오에서 제외.
  val perm = PermanentPage(
