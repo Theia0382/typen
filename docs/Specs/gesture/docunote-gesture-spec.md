@@ -445,7 +445,7 @@ hit 해상은 `tapCount` 와 무관하다 — 다중 tap 의 보호는 hit 단�
 | `PlacementMove(pos)` | 세션이 활성일 때만 — `pos` 의 주축 band 페이지(교차축 회색이어도 그 줄의 페이지, 문서 주축 범위 밖이면 가까운 끝 페이지 — `InputCoordinateResolver.contentPixelToNearestPageLocalEMU`, [ADR-0172](/Decisions/ADR-0172-문서위아래밖포인터의연속좌표와선택핸들도달성), element 이동과 같은 band 판정)와 그 페이지 기준 **무절단** page-local 점으로 고스트 콜백을 올린다. 페이지를 찾지 못한 프레임은 건너뛴다 | 소비 |
 | `PlacementEnd` | 세션이 활성이면 마지막 고스트 점으로 확정 콜백을 올린다 — 확정은 떼는 순간의 현재 문서로 다시 구한다([Image Spec](/Specs/image/docunote-image-spec) §12.1) | 소비 |
 | `PlacementCancel` | 세션이 활성이면 고스트만 거둔다 — 배치 모드는 유지된다 | 없음 — 2-finger 승격이면 같은 프레임의 `ViewportTransform` 이 소비하고, 시스템 취소면 떨어짐이 이미 소비돼 있다 |
-| `StrokeCancel` | 진행 획을 거두고 지우개 커서를 내린다(`cancelLiveStroke` · `clearEraserCursor` — 둘 다 멱등). 그리기 경로 핸드오프의 승격에서 산출된다(§9.2) | 없음 — 같은 프레임의 `ViewportTransform` 이 소비한다 |
+| `StrokeCancel` | 진행 획을 취소하고 지우개 커서를 내린다(`cancelLiveStroke` · `clearEraserCursor` — 둘 다 멱등, 놓음 · 소멸로 센다 — §17 의 거둠이 아니다). 그리기 경로 핸드오프의 승격에서 산출된다(§9.2) | 없음 — 같은 프레임의 `ViewportTransform` 이 소비한다 |
 | `ShapeDrawCancel` | 진행 도형을 거둔다(`cancelDrawing` — 취소라 도형 도구 무장은 유지, §11.1). 그리기 경로 핸드오프의 승격에서 산출된다 | 없음 — 같은 프레임의 `ViewportTransform` 이 소비한다 |
 | `StrokeStart` · `StrokeMove` · `StrokeEnd` · `ShapeDrawStart` · `ShapeDrawMove` · `ShapeDrawEnd` | 실행하지 않는다 — 그리기 자체는 pre-gate 뒤 그리기 경로가 전담하며(§11.1), 이 6종은 production 에서 산출되지 않는다(§6.4) | 없음 |
 | `None` | 무동작 | 없음 |
@@ -496,7 +496,7 @@ hit 해상은 `tapCount` 와 무관하다 — 다중 tap 의 보호는 hit 단�
 
 ### 8.2 long-press deadline 의 주입 [계약]
 
-첫 펌프가 `SingleTouch` 에 머문 채 deadline 을 넘기면 어댑터는 `Timeout(LONG_PRESS, down 위치)` 를 엔진에 넣고 그 액션을 down 변화로 실행한다. 손가락 펜 손가락은 첫 펌프가 아니라 그리기 경로가 같은 기기 long-press 시간으로 절대 deadline 을 걸고, long-press 판정이면 `SingleTouch(down 위치)` 에 같은 `Timeout` 을 넣는다 — 이후 처리는 아래와 같다(§17). 이어 §4.2 ⓐ 를 검사해 드래그가 성립하지 않은 `SelectionDragging` 을 `Idle` 로 내린다 — 이때 손가락이 남아 있으면 잔여 펌프(pan 대상)를 연다(§8.5). 그 밖에 결과가 `Idle` 이면 gesture 를 끝내고, 아니면(`SelectionDragging` · `Lingering`) 둘째 펌프로 잇는다.
+첫 펌프가 `SingleTouch` 에 머문 채 deadline 을 넘기면 어댑터는 `Timeout(LONG_PRESS, down 위치)` 를 엔진에 넣고 그 액션을 down 변화로 실행한다. 판정 대기로 간 손가락 펜 손가락(직행이 아닌 것 — §17)은 첫 펌프가 아니라 그리기 경로가 같은 기기 long-press 시간으로 절대 deadline 을 걸고, long-press 판정이면 `SingleTouch(down 위치)` 에 같은 `Timeout` 을 넣는다 — 이후 처리는 아래와 같다(§17). 이어 §4.2 ⓐ 를 검사해 드래그가 성립하지 않은 `SelectionDragging` 을 `Idle` 로 내린다 — 이때 손가락이 남아 있으면 잔여 펌프(pan 대상)를 연다(§8.5). 그 밖에 결과가 `Idle` 이면 gesture 를 끝내고, 아니면(`SelectionDragging` · `Lingering`) 둘째 펌프로 잇는다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:EditorInputLayer` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureEvent.kt:Timeout`
 
@@ -562,7 +562,7 @@ gesture 의 의도 조작이 끝났는데 손가락이 아직 닿아 있으면 �
 
 **그리기 경로** — 손글씨 · 지우개 · 도형 경로(§11.1)의 두 번째 손가락은 §9.2 의 핸드오프(손가락으로 그리는 중이면 시작 창 안일 때만)로 이 승격 규칙을 그대로 탄다. 시스템 터치 취소는 그리기 경로가 같은 취소 함수로 스스로 처분한다(§4.3).
 
-**코루틴 취소** — 시스템 터치 취소(§4.3 — 코루틴은 살아 있고 합성 이벤트가 도착한다)와 다르다. 어댑터의 입력 코루틴은 손가락-펜 설정 · 입력 모드 · 펜 설정 · element controller 묶음 · 페이지 배열 축이 바뀌면 다시 시작된다. 이때 진행 중이던 조작은 모두 정리된다 — gesture 정리 구간(§8.1)이 선택 드래그 진행 신호 · 배치 고스트 · element 변형(끌기 전으로 원복)을, 그리기 경로가 자기 정리 구간에서 라이브 획 · 라이브 도형(도형 도구 무장 유지) · 지우개 커서를 거둔다(손가락 지우개가 판정 대기 동안 미뤄 둔 지우기는 재생하지 않고 버린다 — §9.2 시작 창 · §17). 그리기 경로의 정리는 손 뗌 · 시스템 취소 · 핸드오프 어느 것으로도 끝나지 않았을 때만 한다 — 핸드오프의 정리는 엔진의 취소 액션 몫이다. tap 사슬은 코루틴과 함께 사라진다.
+**코루틴 취소** — 시스템 터치 취소(§4.3 — 코루틴은 살아 있고 합성 이벤트가 도착한다)와 다르다. 어댑터의 입력 코루틴은 손가락-펜 설정 · 입력 모드 · 펜 설정 · element controller 묶음 · 페이지 배열 축이 바뀌면 다시 시작된다. 이때 진행 중이던 조작은 모두 정리된다 — gesture 정리 구간(§8.1)이 선택 드래그 진행 신호 · 배치 고스트 · element 변형(끌기 전으로 원복)을, 그리기 경로가 자기 정리 구간에서 라이브 획 · 라이브 도형(도형 도구 무장 유지) · 지우개 커서를 취소한다(획 · 커서는 놓음 · 소멸로 센다 — §17 의 거둠이 아니다. 손가락 지우개가 판정 대기 동안 미뤄 둔 지우기는 재생하지 않고 버린다 — §9.2 시작 창 · §17). 그리기 경로의 정리는 손 뗌 · 시스템 취소 · 핸드오프 어느 것으로도 끝나지 않았을 때만 한다 — 핸드오프의 정리는 엔진의 취소 액션 몫이다. tap 사슬은 코루틴과 함께 사라진다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureConflictResolver.kt:resolveConflict` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/DefaultGestureEngine.kt:promoteToZoomPan` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/DefaultGestureEngine.kt:cancelAll` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:runStrokePath` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:runEraserPath` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:runShapePath` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/HandwritingViewModel.kt:cancelLiveStroke` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ShapeViewModel.kt:cancelDrawing`
 
@@ -694,7 +694,7 @@ gesture 의 의도 조작이 끝났는데 손가락이 아직 닿아 있으면 �
 | 세는 Touch | 두 손가락 판정이 세는 Touch 포인터 수 — 눌린 Touch 포인터 수, 단 추적 포인터가 스타일러스 · 지우개 입력으로 눌린 동안 0(§4.2) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/PointerTally.kt:countedTouchCount` |
 | 판정 대기 | 손가락 펜 켬의 손가락 그리기에서 잉크 · 점 · tap · long-press 가 아직 정해지지 않은 구간 — 잉크는 그리고, 손가락 지우개는 지우기를 미룬다(§17) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:FingerPenJudge` |
 | 직행 | 손가락 펜 켬의 손가락 down 이 텍스트 선택 핸들 · 선택된 element 위라 판정 없이 엔진 경로로 가는 것(§17) | `app/src/main/java/com/starpiece/docunote/presentation/gesture/FingerPenTouch.kt:routesToEngine` |
-| 거둠 | 판정이 tap · long-press 로 나 그리던 획 · 지우개 커서를 문서에 남기지 않고 지우는 것 — 놓음(확정 · 취소)이 아니라 IME 세션을 끄지 않는다(§17) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/HandwritingViewModel.kt:withdrawLiveStroke` |
+| 거둠 | 손가락 펜 판정이 tap · long-press 로 나 그리던 획 · 지우개 커서를 문서에 남기지 않고 지우는 것 — 놓음(확정 · 취소)이 아니라 IME 세션을 끄지 않는다(§17). 두 번째 손가락 · 시스템 터치 취소 · 입력 코루틴 취소의 획 · 커서 취소는 거둠이 아니라 놓음이다 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/HandwritingViewModel.kt:withdrawLiveStroke` |
 
 ---
 
@@ -786,13 +786,13 @@ long-press 는 첫 down 기준 **절대 deadline** 이다 — 판정 대기 동�
 | 판정 | 펜(손글씨) | 지우개 |
 |---|---|---|
 | 잉크 | 판정을 끝내고 그리기를 잇는다 | 미뤄 둔 지우기를 입력 순서대로 재생하고 이후 바로 지운다(§9.2) |
-| 점 | 손 뗌 위치를 마지막 필압으로 마지막 점에 더한 뒤 확정한다 — 정지 중 프레임이 없어 점이 하나뿐이면 확정이 버리기 때문이다 | 미뤄 둔 지우기를 재생한 뒤 손 뗌 처리(콕 찍어 지우기) |
+| 점 | 손 뗌 위치를 직전 점의 필압으로 획의 마지막 점으로 더한 뒤 확정한다 — 정지 중 프레임이 없어 점이 하나뿐이면 확정이 버리기 때문이다 | 미뤄 둔 지우기를 재생한 뒤 손 뗌 처리(콕 찍어 지우기) |
 | tap | 그리던 획을 거두고 손 뗌 프레임을 **소비하지 않은 채** 넘긴다 | 미뤄 둔 지우기를 버리고 커서를 거둔 뒤 넘긴다 |
 | long-press | 그리던 획을 거두고 넘긴다 | 미뤄 둔 지우기를 버리고 커서를 거둔 뒤 넘긴다 |
 
 **넘겨받기** — tap 이면 어댑터는 `SingleTouch(down 위치, Touch, 추적 포인터)` 에서 그 손 뗌 프레임부터 펌프를 돌려 엔진의 `SingleTouch` `PointerUp` 규칙(§6.2 — caret 배치 · 다중 tap 단위 선택 · element 선택 · 해제)이 결과를 낸다. 손 뗌을 소비하면 펌프가 시스템 취소로 분류하므로(§4.2) 소비하지 않는다. long-press 면 같은 `SingleTouch` 에 `Timeout(LONG_PRESS, down 위치)` 를 넣어 §8.2 와 같이 처리한다 — 단어 선택 · 메뉴, 이어 끌면 선택 확장(§8.3), arm 이 성립하지 않으면 잔여 대기(§8.5 c — pan 대상). 두 경우 모두 down 에서 굳힌 컨텍스트(hit · `tapCount`)를 쓰고, 마무리는 엔진 경로와 같아 tap 사슬을 갱신한다(§10). tap · long-press 의 결과 규칙은 엔진 하나다 — 어댑터는 판정 결과를 엔진 이벤트로 옮길 뿐이다. 거둠 · 반환 · 엔진 처리 사이에 대기 지점이 없다.
 
-**거둠은 놓음이 아니다** — 거둔 획 · 커서는 문서에 아무것도 남기지 않고, IME 세션 비활성 계기(획 놓음 · 지우개 커서 소멸)로 세지 않는다 — 같은 gesture 의 tap · long-press 가 켠 세션과 만든 선택이 그대로다. 세는 쪽의 정본은 [Handwriting Spec](/Specs/handwriting/docunote-handwriting-spec) §2.8, 세션 규칙의 정본은 [Editor Spec](/Specs/editor/docunote-editor-spec) §18.8 이다.
+**거둠은 놓음이 아니다** — 거둔 획 · 커서는 문서에 아무것도 남기지 않고, IME 세션 비활성 계기(획 놓음 · 지우개 커서 소멸)로 세지 않는다 — 같은 gesture 의 tap · long-press 가 켠 세션과 만든 선택이 그대로다. 세는 규칙의 정본은 [Handwriting Spec](/Specs/handwriting/docunote-handwriting-spec) §4.3(API 는 §2.8), 화면의 관측 결선은 [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §13.3, 세션 규칙의 정본은 [Editor Spec](/Specs/editor/docunote-editor-spec) §18.8 이다.
 
 **범위 밖** — 한 손가락 이동은 잉크다. 손가락 펜 켬에서 한 손가락 pan 은 §8.5 c 의 잔여 이동뿐이고, 화면 이동은 두 손가락으로 한다(§9.2). 시작 창 · 핸드오프 · 창 밖 두 번째 손가락 무시는 그대로다. 그리기 시작 게이트(페이지 사각형 밖 down · 문서 밖 down)에서 끝난 gesture 는 판정하지 않는다(§8.5 e).
 
