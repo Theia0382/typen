@@ -45,6 +45,9 @@ import org.junit.Test
  * seam([com.starpiece.docunote.presentation.compose.screens.layers.drawEraserCursorContent])
  * 사이의 상태 보유 계층이라, 이 전이가 봉인되지 않으면 두 끝만 검증되고 가운데가 비게 된다.
  *
+ * 점 누적도 본 test 가 다룬다 — [HandwritingViewModel.continueLiveStroke] 가 점마다 목록 전체를 복사하지 않고
+ * (점 100,000 개 규모 · 시간 제한), 이미 내보낸 상태의 점 목록이 뒤의 덧붙임에 바뀌지 않는다.
+ *
  * # 비검증 영역
  *
  * [HandwritingViewModelEraserTest] 가 다루는 eraseStrokeElementsAt path(교차 판정 + RemoveOverlay

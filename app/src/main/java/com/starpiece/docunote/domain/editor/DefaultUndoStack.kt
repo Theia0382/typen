@@ -50,8 +50,8 @@ const val UNDO_MAX_DEPTH: Int = 100
  *
  * Undo 항목 수는 [maxDepth] 를 넘지 않습니다 — 넘치면 가장 오래된 스냅샷을 버리고, 그 스냅샷만 쥐던 element ·
  * 원본은 도달 불가가 되어 해제됩니다. 상한은 새 항목을 만드는 두 곳([push] · [commitGroup])에서 검사합니다.
- * [redo] 는 Redo 에서 한 항목을 옮겨 올 뿐이고, 그 두 곳 뒤에는 Redo 가 비어 있으므로 Undo · Redo 합도 상한을
- * 넘지 않습니다.
+ * [undo] · [redo] 는 한쪽에서 한 항목을 꺼낸 만큼 다른 쪽에 한 항목(현재 상태)을 넣어 Undo · Redo 합을 바꾸지
+ * 않고, 그 두 곳 뒤에는 Redo 가 비어 있으므로 Undo · Redo 합도 상한을 넘지 않습니다.
  *
  * # Domain Layer 순수성
  *
