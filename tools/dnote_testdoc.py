@@ -5,24 +5,27 @@
   mem-handwriting.dnote  A4 100 페이지, 페이지마다 합성 손글씨 획 100 개(점 40 ~ 160 개, 120 Hz 프레임당 점 하나)
   mem-images.dnote       A4 40 페이지, 페이지마다 합성 사진 1 장(4000 × 3000 JPEG 품질 90)
   visual-images.dnote    A4 4 페이지, 합성 사진 2100 × 1400 · 4000 × 3000 · 5000 × 3000(crop 0.25 ~ 0.75) · 8000 × 6000
-                         — 1 px 격자 · 크기 표기 문자 · 경사 띠로 디코드 선명도를 눈으로 볼 수 있다
+                         — 1 px 격자 · 크기 표기 문자 · 1 px 경사 선으로 디코드 선명도를 눈으로 볼 수 있다
 
 사용:
   python3 tools/dnote_testdoc.py --out <디렉터리> [--rng-seed 346]
   python3 tools/dnote_testdoc.py --self-test
 
-같은 --rng-seed 면 document.json 바이트가 같다. JPEG 바이트는 Pillow 가 쓰는 libjpeg 판에 따라 다를 수 있어 .dnote 파일
-전체의 바이트 동일은 보장하지 않는다(픽셀 크기 · 장 수 · 획 · 점은 같다).
+같은 --rng-seed 면 같은 실행 환경(Python · libm)에서 document.json 바이트가 같다 — 획 좌표 · 필압이 math.sin 을 거쳐
+버림 · 반올림되므로 libm 이 다른 호스트에서는 드물게 끝자리가 어긋날 수 있다. JPEG 바이트는 NumPy · Pillow · libjpeg 판에 따라 다를
+수 있어 .dnote 파일 전체의 바이트 동일은 보장하지 않는다(픽셀 크기 · 장 수 · 획 수 · 점 수는 같다).
 
 wire 형태의 정본은 docs/Specs/dnote/dnote-format-spec.md(§2 · §3 · §4 · §5 · §6)다 — 이 생성기는 그 Spec 을 따르는 별개의
-writer 이고, 앱이 실제로 읽는지는 실기기에서 확인한다. 아래 리터럴은 앱 기본값의 사본이며 시험 데이터의 값이다
-(앱 쪽 값이 바뀌어도 생성 문서는 여전히 유효하고, 측정 비교성을 위해 따라 바꾸지 않는다):
+writer 이고, 앱이 실제로 읽는지는 실기기에서 확인한다. §3.2 의 UTF-8 이름 플래그(bit 11)는 Python zipfile 이 ASCII
+이름에서 끄므로 싣지 않는다 — 항목 이름이 모두 ASCII 라 reader 가 읽는 이름은 같다. 아래 리터럴은 앱 기본값의 사본이며
+시험 데이터의 값이다(앱 쪽 값이 바뀌어도 생성 문서는 여전히 유효하고, 측정 비교성을 위해 따라 바꾸지 않는다):
   A4 · 여백 40 mm      — app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt
   빈 문단 · run 서식   — Document.createEmpty (Document.kt) · TextFormat.DOCUMENT_DEFAULT (TextFormat.kt, fontSize 24)
   획 bounds 의 +1      — StrokeElement.create · RectEMU.EPSILON (RectEMU.kt)
   획 최소 점 수 2      — HandwritingViewModel MIN_VALID_POINT_COUNT
 
-요구: Python 3.10+, Pillow, NumPy(사용자 site-packages 에 있으면 `python3 -I` 로 돌리지 않는다).
+요구: Python 3.10+, Pillow 10.1+(FreeType — 크기를 받는 기본 글꼴), NumPy(사용자 site-packages 에 있으면 `python3 -I` 로
+돌리지 않는다).
 
 종료 코드: 0 성공 · 1 자기 검사 실패(파일을 쓰지 않음) · 2 인자 오류
 """
@@ -391,7 +394,7 @@ def build_images(name: str, rng_seed: int, specs: list[tuple[int, int, dict | No
     return finish(name, ids, pages, media, stats)
 
 
-NOISE_SIGMA = 6.0  # 4000 × 3000 품질 90 에서 장당 약 3.2 MB(303 실측 평균 3,232,698 B 근처)
+NOISE_SIGMA = 6.0  # 4000 × 3000 품질 90 에서 장당 약 3.2 MB 가 되는 잡음 세기(목표 장당 2.5 ~ 4 MB)
 MEM_IMAGE_SPECS = [(4000, 3000, None)] * 40
 VISUAL_IMAGE_SPECS = [
     (2100, 1400, None),
