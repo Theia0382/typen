@@ -279,8 +279,10 @@ YELLOW / GREEN / PINK / ORANGE / BLUE / PURPLE - 모두 alpha 0x80 (128).
 | `BrushProfile` | `data class BrushProfile(minWidthFactor, maxWidthFactor, widthMultiplier, alpha, usePressure)` | PenType별 결정론적 렌더링 파라미터 값 타입 (§2.5) |
 | `EraserSize` (object) | `radiusPt(size)` / `diameterPt(size)` / `radiusEmu(size, pressure?)` | 지우개 크기 값 → 반경 · 지름 · 필압 반경 산식 SSoT — 입력 어댑터(지우기 히트 · 시각 커서에 같은 값)와 DRAW 탭 크기 라벨이 소비 (§2.10) |
 | `StrokeInkExtent` (object) | `halfWidthEmu(penType, baseWidth, pressure)` / `maxHalfWidthEmu(penType, baseWidth)` | 획 잉크 반폭(EMU) — `DeterministicBrush` 굵기 산식 위임, 지우개 히트 판정이 소비 (§4.5) |
+| `HandwritingViewModel.strokeReleases` · `eraserReleases` | `StateFlow<Long>` | 획 놓음 · 지우개 커서 소멸 횟수 — Editor 화면이 증가를 관찰해 IME 세션을 끈다([Editor Spec](/Specs/editor/docunote-editor-spec) §18.8). 거둠은 세지 않는다 (§4.3) |
+| `HandwritingViewModel.withdrawLiveStroke` · `withdrawEraserCursor` | `fun withdrawLiveStroke()` / `fun withdrawEraserCursor()` | 판정이 그리기가 아니라고 정한 진행 획 · 지우개 커서를 문서에 남기지 않고 비운다 — 놓음 · 소멸 횟수를 늘리지 않는다. 입력 어댑터의 손가락 펜 판정(tap · long-press)만 부른다 ([Gesture Spec](/Specs/gesture/docunote-gesture-spec) §17, §4.3) |
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/model/StrokeElement.kt:StrokeElement` · `app/src/main/java/com/starpiece/docunote/domain/handwriting/model/PenType.kt:PenType` · `app/src/main/java/com/starpiece/docunote/domain/handwriting/model/PenConfig.kt:PenConfig` · `app/src/main/java/com/starpiece/docunote/domain/handwriting/model/BrushProfile.kt:BrushProfile` · `app/src/main/java/com/starpiece/docunote/domain/handwriting/model/EraserSize.kt:EraserSize` · `app/src/main/java/com/starpiece/docunote/domain/handwriting/brush/StrokeInkExtent.kt:StrokeInkExtent`
+코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/HandwritingViewModel.kt:strokeReleases` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/HandwritingViewModel.kt:eraserReleases` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/HandwritingViewModel.kt:withdrawLiveStroke` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/HandwritingViewModel.kt:withdrawEraserCursor` · `app/src/main/java/com/starpiece/docunote/domain/document/model/StrokeElement.kt:StrokeElement` · `app/src/main/java/com/starpiece/docunote/domain/handwriting/model/PenType.kt:PenType` · `app/src/main/java/com/starpiece/docunote/domain/handwriting/model/PenConfig.kt:PenConfig` · `app/src/main/java/com/starpiece/docunote/domain/handwriting/model/BrushProfile.kt:BrushProfile` · `app/src/main/java/com/starpiece/docunote/domain/handwriting/model/EraserSize.kt:EraserSize` · `app/src/main/java/com/starpiece/docunote/domain/handwriting/brush/StrokeInkExtent.kt:StrokeInkExtent`
 
 ### 2.9 Outbound — 의존하는 타 모듈 API [계약]
 
@@ -412,6 +414,8 @@ class HandwritingViewModel(
 
 시작 정의역: 페이지 사각형 안 down 만 — 밖 down 은 [Editor Spec](/Specs/editor/docunote-editor-spec) §24.5 여백 tap ① 처분이며 live stroke 는 시작되지 않는다.
 
+거둠 정의역: 손가락 펜 켬의 손가락 판정이 tap · long-press 로 나면 입력 어댑터가 `withdrawLiveStroke` 로 진행 획을 거둔다(놓음이 아니다 — 아래 "놓음과 거둠", 판정 정본 [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §17). 판정이 점이면 손 뗌 위치를 마지막 점으로 더한 뒤 확정한다.
+
 취소 정의역: 두 번째 손가락(손가락으로 그리는 중 시작 창 안에 닿은 두 번째 손가락 — 제스처 엔진의 승격이 낸 획 취소, 시작 창의 정의와 승격은 [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §9.2. 창이 닫힌 뒤 닿은 손가락과 스타일러스 · 지우개 입력으로 그리는 동안 닿은 손가락은 획을 취소하지 않는다) · 시스템 터치 취소(§4.3) · 입력 코루틴 취소(그리던 중 입력 어댑터의 포인터 입력이 다시 시작됨 — 어댑터가 `finally` 에서 `cancelLiveStroke` 를 부른다)는 모두 `cancelLiveStroke` 로 진행 획을 버린다.
 
 지우개 진입: ERASER drag 는 현재 펜 설정이 ERASER 일 때와, **지우개 입력**(스타일러스 지우개 끝, 또는 접촉 시작에 측면 버튼을 누른 스타일러스)으로 시작할 때 일어난다. 지우개 입력은 현재 펜 설정 · 입력 모드와 무관하게 **지우개 끝 설정** — 지금 지우개를 고르면 적용될 설정(크기는 펜 종류별 두께 기억의 지우개 크기, 필압 반영은 `eraserPressureEnabled`) — 으로 지운다([ADR-0209](/Decisions/ADR-0209-스타일러스지우개끝의입력모드우선과지우개도구설정) · 라우팅 정본 [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §11.1).
@@ -426,9 +430,13 @@ data class LiveStrokeState(
 ```
 startLiveStroke(ownerPageId, point) → _liveStroke = LiveStrokeState(ownerPageId, [point])
 continueLiveStroke(point)           → _liveStroke = _liveStroke?.copy(points = points + point) (start 없으면 no-op)
-endLiveStroke(...)                  → StrokeElement.create() + AddOverlay dispatch + reset(_liveStroke = null)
-cancelLiveStroke()                  → _liveStroke = null
+endLiveStroke(...)                  → StrokeElement.create() + AddOverlay dispatch + reset(_liveStroke = null) + strokeReleases += 1
+                                      (점이 2 미만이면 dispatch 없이 reset + strokeReleases += 1)
+cancelLiveStroke()                  → 진행 획이 있었으면 strokeReleases += 1, _liveStroke = null
+withdrawLiveStroke()                → _liveStroke = null (strokeReleases 불변 — 거둠)
 ```
+
+**놓음과 거둠** — 놓음(확정 · 취소)은 사용자가 그리기를 끝냈다는 사건이라 `strokeReleases` 를 1 늘리고, Editor 화면은 그 증가를 IME 세션 비활성 계기로 쓴다([Editor Spec](/Specs/editor/docunote-editor-spec) §18.8). 거둠은 입력 어댑터의 손가락 펜 판정이 "그리기가 아니라 tap · long-press 였다" 고 정해 이미 그리던 점을 지우는 것이다 — 문서에 아무것도 남기지 않고 횟수도 늘리지 않는다([Gesture Spec](/Specs/gesture/docunote-gesture-spec) §17). 횟수는 진행 중 상태가 있었을 때만 는다 — 이미 비어 있는 상태의 취소는 놓음이 아니다.
 
 `continueLiveStroke` 는 `_liveStroke` 가 `null`(진행 중 stroke 없음)이면 no-op 이다 — `startLiveStroke` 없는 point 축적이 구조적으로 불가능하다.
 
@@ -459,12 +467,13 @@ data class EraserCursorState(
 
 ```
 updateEraserCursor(ownerPageId, center, radiusEmu) → _eraserCursor = EraserCursorState(...)
-clearEraserCursor()                                → _eraserCursor = null
+clearEraserCursor()                                → 커서가 있었으면 eraserReleases += 1, _eraserCursor = null
+withdrawEraserCursor()                             → _eraserCursor = null (eraserReleases 불변 — 거둠)
 ```
 
 - `radiusEmu` 는 `eraseStrokeElementsAt` 에 넘어가는 값을 **그대로** 운반한다 — 시각 원과 실제 지워지는 범위가 산식 공유가 아니라 **동일 값 소비**로 일치한다 (SSoT — 산식 이중화 0). 값의 산출원은 `EraserSize.radiusEmu`(§2.10)이며 입력 어댑터가 프레임마다 한 번 계산해 지우기와 커서에 함께 넘긴다 — 필압 반영이 꺼져 있으면 제스처 내내 같은 값이고, 켜져 있으면 그 프레임의 필압으로 정해진다. 획마다의 잉크 반폭 여유는 지우기 판정 안에서 더해지며(§4.5) 이 값에 들어가지 않는다 — 커서는 지우개 원 자체를 그린다.
-- `ownerPageId` 는 ERASER drag 를 시작한 first-hit band 로 고정된다(시작은 손글씨와 같은 게이트 — 페이지 사각형 안 down 만). drag 가 그 band 를 벗어난 프레임에서는 지우기와 커서 갱신을 모두 건너뛰고 `clearEraserCursor()` 로 **숨긴다** — 다른 page 의 page-local 좌표를 이 owner 의 페이지 원점 위에 얹으면 owner page-local 절대 EMU 계약이 깨져 커서가 이전 page 상단으로 튀기 때문이며, 정지한 잔상보다 즉시 숨김이 정직하다. 지우기 대상 page 는 첫 hit band 로 고정되며 그 band 안의 프레임에만 적용된다 — 실제 지우기는 시각 커서가 갱신된 프레임의 같은 값으로만 일어나고(손가락 지우개는 시작 창 동안 지우기를 미뤘다가 창이 닫힐 때 · 손을 뗄 때 입력 순서대로 재생하므로 그동안은 커서가 지우기보다 먼저이고, 미룬 지우기를 버리는 경우에는 커서가 지나간 자리도 지우지 않는다 — [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §9.2), 다른 page 의 stroke 를 지우려면 펜을 떼고 그 page 에서 다시 시작한다.
-- clear 는 drag 종료(up) / 두 번째 손가락(입력 어댑터가 진행 상태를 제스처 엔진에 넘기고 엔진이 낸 획 취소를 실행할 때 — [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §9.2) / band 이탈 프레임에서 일어나며, 시스템 터치 취소로 끝난 경로([Gesture Spec](/Specs/gesture/docunote-gesture-spec) §4.3 — 진행 중 지우기만 끝내고 이미 지운 stroke 는 남는다. 손가락 지우개가 시작 창 동안 미뤄 둔 지우기는 버린다)와 gesture coroutine 이 중도 취소되는 경로에서는 호출자가 `finally` 로 clear 를 보장한다 (커서 잔상 차단).
+- `ownerPageId` 는 ERASER drag 를 시작한 first-hit band 로 고정된다(시작은 손글씨와 같은 게이트 — 페이지 사각형 안 down 만). drag 가 그 band 를 벗어난 프레임에서는 지우기와 커서 갱신을 모두 건너뛰고 `clearEraserCursor()` 로 **숨긴다** — 다른 page 의 page-local 좌표를 이 owner 의 페이지 원점 위에 얹으면 owner page-local 절대 EMU 계약이 깨져 커서가 이전 page 상단으로 튀기 때문이며, 정지한 잔상보다 즉시 숨김이 정직하다. 지우기 대상 page 는 첫 hit band 로 고정되며 그 band 안의 프레임에만 적용된다 — 실제 지우기는 시각 커서가 갱신된 프레임의 같은 값으로만 일어나고(손가락 지우개는 손가락 펜 판정이 잉크 · 점으로 날 때까지 지우기를 미뤘다가 입력 순서대로 재생하므로 그동안은 커서가 지우기보다 먼저이고, 미룬 지우기를 버리는 경우 — tap · long-press 판정 · 두 번째 손가락 · 취소 — 에는 커서가 지나간 자리도 지우지 않는다 — [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §9.2 · §17), 다른 page 의 stroke 를 지우려면 펜을 떼고 그 page 에서 다시 시작한다.
+- clear 는 drag 종료(up) / 두 번째 손가락(입력 어댑터가 진행 상태를 제스처 엔진에 넘기고 엔진이 낸 획 취소를 실행할 때 — [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §9.2) / band 이탈 프레임에서 일어나며, 시스템 터치 취소로 끝난 경로([Gesture Spec](/Specs/gesture/docunote-gesture-spec) §4.3 — 진행 중 지우기만 끝내고 이미 지운 stroke 는 남는다. 손가락 지우개가 판정 대기 동안 미뤄 둔 지우기는 버린다)와 gesture coroutine 이 중도 취소되는 경로에서는 호출자가 `finally` 로 clear 를 보장한다 (커서 잔상 차단). 손가락 펜 판정이 tap · long-press 로 나면 clear 가 아니라 `withdrawEraserCursor` 로 거둔다(소멸 아님).
 
 ### 4.4 allStrokeElements 집계 [목표 설계]
 
@@ -907,6 +916,7 @@ graph TD
 | [ADR-0177](/Decisions/ADR-0177-지우개크기조절의지름라벨필압스위치와잉크가장자리히트) | 지우개 크기 조절 — 펜 두께와 같은 눈금 · 원 지름 라벨 · 필압 반영 스위치(기본 끔) · 잉크 가장자리 히트 | §2.3 · §2.4 의 지우개 크기 값 · `eraserPressureEnabled`, §2.10 `EraserSize` 산식, §4.3 커서 반경 산출원, §4.5 잉크 가장자리 판정(`StrokeInkExtent`)의 결정 근거 |
 | [ADR-0208](/Decisions/ADR-0208-그리기경로와조기종결뒤남은포인터의엔진승격양보) | 그리기 경로와 조기 종결 뒤 남은 포인터의 엔진 승격 양보 | §4.3 의 두 번째 손가락 처분 — 진행 획 · 지우개 커서는 제스처 엔진이 낸 취소로 거두고 같은 gesture 가 viewport 조작으로 이어진다 — 두 번째 손가락은 손가락으로 그리는 중 시작 창 안에서만 획을 거두고, 창이 닫힌 뒤에는 무시된다 — 손가락 지우개는 시작 창 동안 지우기를 미뤄 창 안 두 번째 손가락이면 아무것도 지우지 않는다 |
 | [ADR-0209](/Decisions/ADR-0209-스타일러스지우개끝의입력모드우선과지우개도구설정) | 스타일러스 지우개 끝의 입력 모드 우선과 지우개 도구 설정 | §4.3 지우개 진입 — 지우개 끝은 펜 설정 · 입력 모드와 무관하게 지우개 끝 설정(§2.4 `eraserPressureEnabled` · 지우개 크기 기억)으로 지운다 — 접촉 시작에 측면 버튼을 누른 스타일러스도 지우개 입력이다 |
+| [ADR-0214](/Decisions/ADR-0214-손가락펜손가락의시간거리의도판정) | 손가락 펜 손가락의 시간 · 거리 의도 판정 | §4.3 의 거둠 정의역 · 놓음과 거둠(놓음 횟수 · 소멸 횟수와 거둠 API) · 손가락 지우개 지우기 지연의 끝(판정) · 점 확정의 손 뗌 점 추가, §2.8 Inbound — 판정 규칙 정본 [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §17 |
 
 ---
 
