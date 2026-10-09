@@ -14,7 +14,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testStroke
+import com.starpiece.docunote.testImage
 
 /**
  * [ElementTransform.transformedCorners] / [ElementTransform.transformedAabb] /
@@ -121,7 +123,7 @@ class ElementDisplayBoundsTest : BaseTest() {
 
     @Test
     fun `displayBoundsEmu StrokeElement — transform 필드가 없으므로 bounds 그대로`() {
-        val stroke = StrokeElement(
+        val stroke = testStroke(
             id = ElementId.generate(),
             bounds = bounds,
             zOrder = 0,
@@ -160,11 +162,11 @@ class ElementDisplayBoundsTest : BaseTest() {
     @Test
     fun `displayBoundsEmu ImageElement — transform 회전이 표시 rect 에 반영`() {
         val transform = ElementTransform(rotation = 90f)
-        val image = ImageElement(
+        val image = testImage(
             id = ElementId.generate(),
             bounds = bounds,
             zOrder = 0,
-            media = testImageMedia("media/img-test.png"),
+            media = testMedia("media/img-test.png"),
             mimeType = "image/png",
             transform = transform
         )

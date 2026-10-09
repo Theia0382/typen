@@ -12,6 +12,11 @@ import com.starpiece.docunote.application.viewmodel.element.ElementTransformCont
 import com.starpiece.docunote.application.viewmodel.element.ElementTransformMode
 import com.starpiece.docunote.application.viewmodel.element.ImageElementRebuilder
 import com.starpiece.docunote.domain.document.OverlayReorder
+import com.starpiece.docunote.domain.document.body.BodyKeys
+import com.starpiece.docunote.domain.document.body.ImageLod
+import com.starpiece.docunote.domain.document.body.ImageLodEncoder
+import com.starpiece.docunote.domain.document.body.MediaBody
+import com.starpiece.docunote.domain.document.body.MediaBodyKey
 import com.starpiece.docunote.domain.document.findPage
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.ImageElement
@@ -21,14 +26,12 @@ import com.starpiece.docunote.domain.image.ImageDownscale
 import com.starpiece.docunote.domain.image.ImageEngine
 import com.starpiece.docunote.domain.image.ImagePlacement
 import com.starpiece.docunote.domain.image.PixelSize
-import com.starpiece.docunote.domain.image.model.ImageMedia
 import com.starpiece.docunote.domain.image.model.ImageStyle
 import com.starpiece.docunote.domain.image.model.MediaBytes
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
-import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -53,7 +56,7 @@ enum class ImageInsertMode {
     /** 삽입 없음 (조작 상태는 [ElementTransformController.mode] 참조). */
     IDLE,
 
-    /** 고른 이미지를 읽는 중 (URI 로딩 → 원본 크기 환산 → 미디어 생성). 고스트·확정은 무시된다. */
+    /** 고른 이미지를 읽는 중 (URI 로딩 → 원본 크기 환산 → LOD 인코딩 → 원본 키 발급 · 원본 고정). 고스트·확정은 무시된다. */
     INSERTING,
 
     /** 배치 모드 — 고른 이미지가 대기 중이고 사용자가 놓을 위치를 누르기를 기다린다. */
@@ -63,16 +66,18 @@ enum class ImageInsertMode {
 /**
  * 배치 모드의 대기 이미지 — 골랐지만 아직 문서에 넣지 않은 이미지.
  *
- * 원본 바이트는 [media] 가 가진다 — 고스트와 확정 element 가 같은 [media] 를 쓰므로 고스트를 문서 밖에서도
- * 같은 렌더러로 그릴 수 있다. 확정되지 않고 끝나면 대기 이미지와 고스트를 함께 놓아 그 바이트가 어디에서도
- * 도달 불가능해지게 한다(다음 GC 에서 해제).
+ * 원본 바이트는 현재 문서의 본문 저장소가 [body] 키로 쥔다(고를 때 고정) — 고스트와 확정 element 가 같은 키를 쓰므로
+ * 고스트를 문서 밖에서도 같은 렌더러로 그릴 수 있다. 확정되지 않고 끝나면 대기 이미지와 고스트를 함께 놓아 키가
+ * 어디에서도 도달 불가능해지게 한다 — 저장소는 키를 약하게 쥐므로 원본도 함께 풀린다.
  *
- * @property media 고른 이미지의 미디어 — 새로 발급한 참조 키(`media/img-{uuid}.{ext}`)와 원본 바이트.
+ * @property body 고른 이미지의 원본 키 — 새로 발급한 참조 키(`media/img-{uuid}.{ext}`).
+ * @property lod 고른 순간 원본에서 만든 LOD.
  * @property mimeType MIME 타입.
  * @property natural 원본 크기 원점 사각형 — [ImagePlacement.naturalSize] 를 고른 시점에 한 번 구한 값.
  */
 data class PendingImagePlacement(
-    val media: ImageMedia,
+    val body: MediaBodyKey,
+    val lod: ImageLod,
     val mimeType: String,
     val natural: RectEMU
 )
@@ -98,7 +103,7 @@ data class PlacementGhost(
  * 보유하고 공통 표면을 forwarding 합니다. ViewModel 잔존 책임은 이미지 *고유* 영역입니다:
  *
  * - **이미지 삽입 (생성)** — 배치 모드로 나뉜다. 준비([prepareImagePlacement] — SAF Content URI
- *   로딩 → 픽셀 크기 추출 → 원본 크기 환산 → referenceKey 발급 → [ImageMedia] 생성) → 배치
+ *   로딩 → 픽셀 크기 추출 → 원본 크기 환산 → LOD 생성 → 원본 키 발급 · 원본 고정) → 배치
  *   (사용자가 누른 페이지·지점으로 [updatePlacementGhost] 고스트 갱신) → 확정([commitPlacement] —
  *   [ImagePlacement.place] 산출 → [ImageEngine.buildImage] → [EditorCommand.AddOverlay] dispatch →
  *   선택) 또는 취소([cancelPlacement] — 대기 이미지 · 고스트를 놓는다).
@@ -124,15 +129,16 @@ data class PlacementGhost(
  * - 순서 조정 ([reorderSelectedImage]) 은 [ElementTransformController.reorder] 의 thin forward 로, 단일
  *   [EditorCommand.ReorderOverlay] dispatch 로 정합됩니다.
  *
- * # referenceKey 발급 정책
+ * # 원본 키 발급 · 고정
  *
- * referenceKey 발급은 `media/img-{uuid}.{ext}` 명명 규칙 (`.dnote` §6.6.4)
- * 으로 ViewModel 안에서 자동 발급합니다.
+ * 이미지를 고르면 원본 키([BodyKeys.newMedia] — `media/img-{uuid}.{ext}` 명명 규칙, `.dnote` §6.6.4)를 발급하고,
+ * 원본을 현재 문서의 본문 저장소에 고정하며([EditorViewModel.bodyPinning]), 그 자리에서 LOD 를 만든다.
  *
  * @property imageEngine 이미지 빌더 엔진 (DIP — interface 의존, builder-only 책임).
  * @property editorViewModel [EditorCommand] dispatch + [Document] 상태 SSoT.
  * @property contentResolver Content URI 해석용 (SAF).
  * @property dpi 화면 DPI (EMU 변환용).
+ * @property imageLodEncoder 고른 이미지의 LOD 를 만드는 인코더.
  *
  * @see ImageElement
  * @see ElementTransformController
@@ -143,7 +149,8 @@ class ImageViewModel(
     private val imageEngine: ImageEngine,
     private val editorViewModel: EditorViewModel,
     private val contentResolver: ContentResolver,
-    private val dpi: Float
+    private val dpi: Float,
+    private val imageLodEncoder: ImageLodEncoder
 ) : ViewModel() {
 
     companion object {
@@ -234,8 +241,9 @@ class ImageViewModel(
     // ==================== 이미지 삽입 (생성, 고유) ====================
 
     /**
-     * 고른 이미지로 배치 모드에 들어간다 — SAF Content URI 의 바이트·픽셀 크기를 읽어 미디어를 만들고
-     * 원본 크기를 환산해 [pendingPlacement] 에 둔다. 문서는 바꾸지 않는다.
+     * 고른 이미지로 배치 모드에 들어간다 — SAF Content URI 의 바이트·픽셀 크기를 읽어 원본을 만들고, 원본 크기를
+     * 환산하고 LOD 를 만들어 [pendingPlacement] 에 둔다. 원본은 현재 문서의 본문 저장소에 고정한다. 문서는 바꾸지
+     * 않는다.
      *
      * [insertMode] 가 [ImageInsertMode.INSERTING] 이면(이미 읽는 중) 무시한다. 배치 모드 중에 다시
      * 부르면 새 이미지를 **읽는 데 성공한 뒤에** 대기 이미지를 교체한다(이전 대기 이미지는 놓는다) — 새
@@ -244,8 +252,8 @@ class ImageViewModel(
      * 비동기 처리 흐름:
      * 1. insertMode = INSERTING (고스트 해제).
      * 2. Content URI → 바이트 · BitmapFactory inJustDecodeBounds (IO thread).
-     * 3. 원본 크기 [ImagePlacement.naturalSize] · referenceKey 발급(`media/img-{uuid}.{ext}` —
-     *    dnote Spec §6.6.4 명명 규칙) · [ImageMedia] 생성.
+     * 3. 원본 크기 [ImagePlacement.naturalSize] · LOD 생성([imageLodEncoder] — IO thread) · 원본 키 발급
+     *    ([BodyKeys.newMedia]) · 원본 고정.
      * 4. [pendingPlacement] 교체.
      * 5. insertMode = PLACING (대기 이미지가 없으면 IDLE).
      *
@@ -273,19 +281,22 @@ class ImageViewModel(
                     val (mimeType, width, height, bytes) = result
                     // 환산이 실패하면(예외) 대기 이미지를 바꾸지 않는다 — 원본 크기를 먼저 구한다.
                     val natural = ImagePlacement.naturalSize(width, height, dpi)
-                    val referenceKey = generateReferenceKey(mimeType)
-                    val media = ImageMedia(referenceKey, MediaBytes(bytes))
+                    val body = MediaBody(MediaBytes(bytes))
+                    // LOD 는 원본이 생기는 순간 만든다 — 디코드 · 인코드라 IO 에서.
+                    val lod = withContext(Dispatchers.IO) { imageLodEncoder.encode(body) }
+                    val key = BodyKeys.newMedia(mimeType)
+                    editorViewModel.bodyPinning.pin(key, body)
 
                     val previous = _pendingPlacement.value
-                    _pendingPlacement.value = PendingImagePlacement(media, mimeType, natural)
+                    _pendingPlacement.value = PendingImagePlacement(key, lod, mimeType, natural)
                     success = true
 
                     if (BuildConfig.DEBUG) {
                         Log.d(
                             TAG,
-                            "prepareImagePlacement: pending referenceKey=$referenceKey, mime=$mimeType, " +
+                            "prepareImagePlacement: pending referenceKey=${key.raw}, mime=$mimeType, " +
                                 "size=${width}x${height}, natural=${natural.width}x${natural.height}EMU, " +
-                                "bytes=${bytes.size}B, replaced=${previous?.media?.referenceKey}"
+                                "bytes=${bytes.size}B, lod=${lod::class.simpleName}, replaced=${previous?.body?.raw}"
                         )
                     }
                 } else {
@@ -322,7 +333,7 @@ class ImageViewModel(
 
         val bounds = placementBounds(pending, pageId, center, layoutEngine)
         _placementGhost.value = bounds?.let {
-            PlacementGhost(pageId, imageEngine.buildImage(pending.media, pending.mimeType, it))
+            PlacementGhost(pageId, imageEngine.buildImage(pending.body, pending.lod, pending.mimeType, it))
         }
     }
 
@@ -355,7 +366,7 @@ class ImageViewModel(
             _placementGhost.value = null
             return
         }
-        val element = imageEngine.buildImage(pending.media, pending.mimeType, bounds)
+        val element = imageEngine.buildImage(pending.body, pending.lod, pending.mimeType, bounds)
 
         editorViewModel.dispatch(
             EditorCommand.AddOverlay(EditorCommand.AddOverlay.Target.Page(pageId), element)
@@ -368,7 +379,7 @@ class ImageViewModel(
             Log.d(
                 TAG,
                 "commitPlacement: dispatched AddOverlay(target=page ${pageId.raw}, " +
-                    "elementId=${element.id.raw}, referenceKey=${pending.media.referenceKey}, bounds=$bounds)"
+                    "elementId=${element.id.raw}, referenceKey=${pending.body.raw}, bounds=$bounds)"
             )
         }
 
@@ -606,8 +617,9 @@ class ImageViewModel(
             id = element.id,
             bounds = element.bounds,
             zOrder = element.zOrder,
-            media = element.media,
+            body = element.body,
             mimeType = element.mimeType,
+            lod = element.lod,
             transform = element.transform,
             style = style
         )
@@ -625,7 +637,7 @@ class ImageViewModel(
      * SAF Content URI 의 raw byte 를 [contentResolver].`openInputStream`
      * + `readBytes()` 로 한 번에 read 하여:
      *
-     * 1. **byte payload**: 대기 이미지 · 삽입 element 의 [ImageMedia] 바이트 (저장 시 .dnote `media/` ZIP entry 로 영속화).
+     * 1. **byte payload**: 대기 이미지 · 삽입 element 의 원본 바이트 (저장 시 .dnote `media/` ZIP entry 로 영속화).
      * 2. **metadata**: [BitmapFactory.Options.inJustDecodeBounds] 로 byte 위에 inJustDecode
      *    호출하여 픽셀 크기를 읽고, 긴 변 상한을 적용한 목표 크기([ImageDownscale.targetSize])로 바꾼다
      *    ([ImageElement.bounds] 산출용).
@@ -675,26 +687,13 @@ class ImageViewModel(
             return null
         }
     }
-
-    /**
-     * referenceKey 발급 — `media/img-{uuid}.{ext}` 명명 규칙 (`.dnote` §6.6.4).
-     */
-    private fun generateReferenceKey(mimeType: String): String {
-        val ext = when {
-            mimeType.contains("jpeg") || mimeType.contains("jpg") -> "jpg"
-            mimeType.contains("webp") -> "webp"
-            else -> "png"
-        }
-        val uuid = UUID.randomUUID().toString()
-        return "media/img-$uuid.$ext"
-    }
 }
 
 /**
  * 이미지 메타데이터 + raw byte payload (내부 전용) — Content URI 디코딩 결과.
  *
  * `ImageMetadata` (mime / width / height 만) 를 격상하여 raw byte 까지 함께
- * 반환 — [ImageViewModel.prepareImagePlacement] 가 [ImageMedia] 로 감싼다.
+ * 반환 — [ImageViewModel.prepareImagePlacement] 가 원본([MediaBody])으로 감싼다.
  *
  * @property mimeType MIME 타입.
  * @property width 목표 픽셀 너비 — 긴 변 상한을 적용한 크기([ImageDownscale.targetSize]).

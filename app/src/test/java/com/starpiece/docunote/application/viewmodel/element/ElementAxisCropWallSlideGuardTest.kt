@@ -40,7 +40,8 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testImage
 
 /**
  * 회전 이미지 crop 이 벽에 닿으면 벽 쪽으로 미는 성분만 멈추고 다른 성분은 손가락을 따른다 — 원본 끝(더 넓힐 수 없는
@@ -418,11 +419,11 @@ class ElementAxisCropWallSlideGuardTest : BaseTest() {
         return Triple(image, handle, grab)
     }
 
-    private fun image(left: Long, top: Long, right: Long, bottom: Long, rotation: Float, crop: ImageCrop) = ImageElement(
+    private fun image(left: Long, top: Long, right: Long, bottom: Long, rotation: Float, crop: ImageCrop) = testImage(
         id = ElementId.generate(),
         bounds = RectEMU(left, top, right, bottom),
         zOrder = 0,
-        media = testImageMedia("media/img-crop-wall.png"),
+        media = testMedia("media/img-crop-wall.png"),
         mimeType = "image/png",
         transform = ElementTransform(rotation = rotation),
         style = ImageStyle(crop = crop)

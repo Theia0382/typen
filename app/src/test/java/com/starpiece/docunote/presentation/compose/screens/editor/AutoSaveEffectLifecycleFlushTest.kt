@@ -32,6 +32,9 @@ import org.robolectric.annotation.Config
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.concurrent.atomic.AtomicInteger
+import com.starpiece.docunote.TestBodies
+import com.starpiece.docunote.saveDocument
+import com.starpiece.docunote.domain.document.body.BodyLookup
 
 /**
  * [AutoSaveEffect] 어댑터 결선 가드 — 실 composition 위에서 두 생명주기 경로가
@@ -85,6 +88,7 @@ class AutoSaveEffectLifecycleFlushTest : BaseTest() {
         logger = NoOpLogger,
         // ON_PAUSE 경로의 즉시 실행(Unconfined)을 잠금 구간까지 이어 간다 — waitForIdle 직후 시도 횟수를 잰다.
         lockDispatcher = Dispatchers.Unconfined,
+        bodies = TestBodies.store,
     )
 
     private val editorViewModel: EditorViewModel = mockk(relaxed = true) {
@@ -182,7 +186,7 @@ private class FlushCountingLibraryRepository : LibraryRepository {
     val saveAttempts = AtomicInteger(0)
     val savedItemIds: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
 
-    override suspend fun saveDocument(itemId: String, document: Document): SaveDocumentOutcome {
+    override suspend fun saveDocument(itemId: String, document: Document, bodies: BodyLookup): SaveDocumentOutcome {
         saveAttempts.incrementAndGet()
         if (!savedItemIds.contains(itemId)) savedItemIds += itemId
         throw java.io.IOException("고정 실패 — flush 시도 계수용 대역")

@@ -3,7 +3,9 @@ package com.starpiece.docunote.data.library
 import android.util.Log
 import com.starpiece.docunote.data.file.FileManager
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
+import com.starpiece.docunote.domain.document.body.BodyLookup
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.repository.OpenedDocument
 import com.starpiece.docunote.domain.library.model.SaveFailureKind
 import com.starpiece.docunote.domain.library.model.SaveFailureReason
 import com.starpiece.docunote.domain.library.repository.RecoverySnapshotMeta
@@ -131,6 +133,7 @@ class SidecarRecoverySnapshotStore(
     override suspend fun record(
         itemId: String,
         document: Document,
+        bodies: BodyLookup,
         failedAt: Long,
         reason: SaveFailureReason,
     ): Unit =
@@ -147,7 +150,7 @@ class SidecarRecoverySnapshotStore(
 
             // 3. payload 기록 — 완전 .dnote 컨테이너 사본 (media 포함).
             fileManager.writeAtomic(payloadFile(itemId).absolutePath) { output ->
-                serializer.serialize(document, output)
+                serializer.serialize(document, bodies, output)
             }
 
             // 4. meta 기록 — 이 시점부터 쌍이 유효하다 (커밋 포인트).
@@ -241,7 +244,7 @@ class SidecarRecoverySnapshotStore(
             result
         } }
 
-    override suspend fun readDocument(itemId: String): Document? = withContext(Dispatchers.IO) { lock.withLock {
+    override suspend fun readDocument(itemId: String): OpenedDocument? = withContext(Dispatchers.IO) { lock.withLock {
         try {
             fileManager.readStream(payloadFile(itemId).absolutePath) { input ->
                 serializer.deserializeForRecovery(input)

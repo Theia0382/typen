@@ -1,7 +1,8 @@
 package com.starpiece.docunote.domain.image
 
 import com.starpiece.docunote.domain.document.model.ImageElement
-import com.starpiece.docunote.domain.image.model.ImageMedia
+import com.starpiece.docunote.domain.document.body.ImageLod
+import com.starpiece.docunote.domain.document.body.MediaBodyKey
 import com.starpiece.docunote.domain.layout.model.RectEMU
 
 /**
@@ -9,17 +10,17 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  *
  * # 책임 (builder-only)
  *
- * 이미지 미디어 + MIME + 삽입 사각형(위치·크기) 입력으로부터 immutable [ImageElement]
+ * 이미지 원본 키 · LOD + MIME + 삽입 사각형(위치·크기) 입력으로부터 immutable [ImageElement]
  * (PageElement sealed 자식 3/3) 를 산출합니다. 본 엔진은 *builder 책임만* 수행하며 —
  * Document mutation (Page.overlays 추가) 은 호출자 ([com.starpiece.docunote.application.viewmodel.ImageViewModel])
  * 가 [com.starpiece.docunote.domain.editor.EditorCommand.AddOverlay] 로 dispatch 합니다.
  *
  * # 도메인 모델
  *
- * - 이미지 원본 바이트는 [ImageElement.media] 가 가진다 — wire 에는 참조 키(`.dnote` media/ 파트
- *   entry key)만 실린다 (.dnote 형식 Spec §6.6.4).
- * - [ImageElement] 는 page-local EMU bounds 만 보유한다 (실 이미지 크기는 [ImageElement.media] 의
- *   바이트를 디코딩하는 단계에서 결정).
+ * - 이미지 원본 바이트는 본문 저장소가 [ImageElement.body] 키로 쥔다 — element 는 키와 [ImageElement.lod] 만
+ *   가진다. wire 에는 참조 키(`.dnote` media/ 파트 entry key)만 실린다 (.dnote 형식 Spec §6.6.4).
+ * - [ImageElement] 는 page-local EMU bounds 만 보유한다 (실 이미지 크기는 원본 바이트를 디코딩하는 단계에서
+ *   결정).
  * - Document mutation 은 [com.starpiece.docunote.domain.editor.EditorEngine] 의 4-step
  *   atomic transaction 으로 통합한다 (본 엔진은 element 산출만 담당).
  * - Page.overlays 추가는 호출자 dispatch 책임이다 (Document / Paragraph 인자 의존 없음).
@@ -27,10 +28,11 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * # 사용 예
  *
  * ```kotlin
- * // SAF 로딩 뒤 참조 키를 발급해 미디어를 만든 시점. 삽입 사각형은 배치 산식이 정한다.
+ * // SAF 로딩 뒤 원본 키를 발급해 원본을 본문 저장소에 고정하고 LOD 를 만든 시점. 삽입 사각형은 배치 산식이 정한다.
  * val bounds: RectEMU = ImagePlacement.place(natural, center, page, contentArea)
  * val element: ImageElement = engine.buildImage(
- *     media = ImageMedia("media/img-${UUID.randomUUID()}.png", MediaBytes(bytes)),
+ *     body = key,
+ *     lod = lod,
  *     mimeType = "image/png",
  *     bounds = bounds
  * )
@@ -43,7 +45,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  */
 interface ImageEngine {
     /**
-     * 이미지 빌드 — 미디어 + MIME + 삽입 사각형으로부터 immutable [ImageElement] 산출.
+     * 이미지 빌드 — 원본 키 · LOD + MIME + 삽입 사각형으로부터 immutable [ImageElement] 산출.
      *
      * # bounds
      *
@@ -58,14 +60,17 @@ interface ImageEngine {
      * zOrder 는 도형·이미지 겹침 층 값(`StackingTier.GRAPHICS.zOrder`)으로 고정 배정됩니다 —
      * 호출자가 명시할 수 없습니다(겹침 층을 깨는 인자이기 때문).
      *
-     * @param media 이미지 미디어 — 참조 키(`.dnote` 안 media/ 파트 entry key, 예: `media/img-{uuid}.png`)와 원본 바이트.
+     * @param body 원본 키 — `raw` 가 `.dnote` 안 media/ 파트 entry key(예: `media/img-{uuid}.png`). 원본은 본문 저장소에
+     *   고정돼 있어야 한다.
+     * @param lod 원본에서 만든 LOD.
      * @param mimeType MIME 타입 (`"image/png"`, `"image/jpeg"`, `"image/webp"`).
      * @param bounds 삽입 사각형 (page-local EMU, 폭·높이 1 이상).
      * @return 새 ElementId 가 발급된 immutable [ImageElement].
      * @throws IllegalArgumentException [bounds] 의 폭이나 높이가 1 EMU 미만인 경우.
      */
     fun buildImage(
-        media: ImageMedia,
+        body: MediaBodyKey,
+        lod: ImageLod,
         mimeType: String,
         bounds: RectEMU
     ): ImageElement

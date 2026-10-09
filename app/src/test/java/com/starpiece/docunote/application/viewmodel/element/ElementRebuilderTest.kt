@@ -20,7 +20,8 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testImage
 
 /**
  * [ElementRebuilder] 산술 골든 + 누적 동치 단위 테스트.
@@ -163,8 +164,8 @@ class ElementRebuilderTest : BaseTest() {
 
         assertEquals(ElementTransform(offsetX = 300, offsetY = -200), moved.transform)
         assertEquals(image.bounds, moved.bounds)
-        assertEquals(image.referenceKey, moved.referenceKey)
-        assertSame(image.media, moved.media)
+        assertEquals(image.body.raw, moved.body.raw)
+        assertSame(image.body, moved.body)
         assertEquals(image.mimeType, moved.mimeType)
     }
 
@@ -345,11 +346,11 @@ class ElementRebuilderTest : BaseTest() {
         val bounds = RectEMU(200, 200, 600, 600)
         val crop = ImageCrop(0.2f, 0.2f, 0.6f, 0.6f)
         val transform = ElementTransform(scaleX = 2f, scaleY = 2f)
-        val image = ImageElement(
+        val image = testImage(
             id = ElementId.generate(),
             bounds = bounds,
             zOrder = 0,
-            media = testImageMedia("media/img-test.png"),
+            media = testMedia("media/img-test.png"),
             mimeType = "image/png",
             transform = transform,
             style = ImageStyle(crop = crop)
@@ -370,11 +371,11 @@ class ElementRebuilderTest : BaseTest() {
     fun `Image inverseTransformPoint — crop=null 이면 bounds 중심 (비-crop 무회귀)`() {
         // crop==null → F==bounds → pivot 이 bounds 중심으로 환원(비-crop 무회귀).
         val transform = ElementTransform(scaleX = 2f, scaleY = 2f)
-        val image = ImageElement(
+        val image = testImage(
             id = ElementId.generate(),
             bounds = RectEMU(0, 0, 1000, 1000),
             zOrder = 0,
-            media = testImageMedia("media/img-test.png"),
+            media = testMedia("media/img-test.png"),
             mimeType = "image/png",
             transform = transform,
             style = ImageStyle.DEFAULT
@@ -396,11 +397,11 @@ class ElementRebuilderTest : BaseTest() {
         // 가산 → 가시 중심 (430,360). crop 이미지의 회전 pivot 이 가시 crop-window 중심(bounds 중심)과
         // 정합함을 입증한다(F 중심 500,500 + offset = 530,460 이면 RED — false-green 차단).
         // bounds=(200,200,600,600) 중심(400,400). crop=(0.2,0.2,0.6,0.6) → F=(0,0,1000,1000) 중심(500,500).
-        val image = ImageElement(
+        val image = testImage(
             id = ElementId.generate(),
             bounds = RectEMU(200, 200, 600, 600),
             zOrder = 0,
-            media = testImageMedia("media/img-test.png"),
+            media = testMedia("media/img-test.png"),
             mimeType = "image/png",
             transform = ElementTransform(offsetX = 30, offsetY = -40),
             style = ImageStyle(crop = ImageCrop(0.2f, 0.2f, 0.6f, 0.6f))
@@ -435,11 +436,11 @@ class ElementRebuilderTest : BaseTest() {
         )
     }
 
-    private fun squareImage(): ImageElement = ImageElement(
+    private fun squareImage(): ImageElement = testImage(
         id = ElementId.generate(),
         bounds = RectEMU(0, 0, 1000, 1000),
         zOrder = 0,
-        media = testImageMedia("media/img-test.png"),
+        media = testMedia("media/img-test.png"),
         mimeType = "image/png",
         transform = ElementTransform.IDENTITY
     )
@@ -450,11 +451,11 @@ class ElementRebuilderTest : BaseTest() {
      * [ImageStyle.DEFAULT] 와 내용 상이한 border 를 설정해, 명시 재생성에서 style 인자가
      * 누락(기본값 silent reset)되면 보존 단언이 RED 가 되도록 구성.
      */
-    private fun borderedImage(): ImageElement = ImageElement(
+    private fun borderedImage(): ImageElement = testImage(
         id = ElementId.generate(),
         bounds = RectEMU(0, 0, 1000, 1000),
         zOrder = 0,
-        media = testImageMedia("media/img-test.png"),
+        media = testMedia("media/img-test.png"),
         mimeType = "image/png",
         transform = ElementTransform.IDENTITY,
         style = ImageStyle(

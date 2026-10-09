@@ -47,6 +47,14 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import com.starpiece.docunote.deserializeDocument
+import com.starpiece.docunote.openDocumentForTest
+import com.starpiece.docunote.generate
+import com.starpiece.docunote.saveDocument
+import com.starpiece.docunote.serialize
+import com.starpiece.docunote.TestImageLodEncoder
+import com.starpiece.docunote.domain.document.body.BodyLookup
+import com.starpiece.docunote.domain.document.repository.OpenedDocument
 
 /**
  * [LocalLibraryRepository] 의 취소 처분 가드 — 실 [LocalDocumentRepository] · 실 [LocalFileManager] 결선.
@@ -74,7 +82,7 @@ class LocalLibraryRepositoryCancellationTest : BaseTest() {
     private lateinit var applicationScope: CoroutineScope
     private lateinit var callerScope: CoroutineScope
 
-    private val dnoteSerializer = DnoteDocumentSerializer()
+    private val dnoteSerializer = DnoteDocumentSerializer(TestImageLodEncoder)
 
     /** 이번 테스트가 취소할 호출 Job — 훅이 켜지면 훅 자리에서 이 Job 을 취소한다. */
     private val callerJob = AtomicReference<Job?>(null)
@@ -128,7 +136,7 @@ class LocalLibraryRepositoryCancellationTest : BaseTest() {
             // 썸네일 생성은 실패로 둔다 — 성공하면 완료 처리가 인덱스를 다시 저장해(같은 인덱스 파일 포트 훅을
             // 지난다) 변경 연산이 건너뛴 인덱스 저장을 대신 채우므로 G-L4 Import 가드가 공허해진다.
             thumbnailGenerator = object : ThumbnailGenerator {
-                override suspend fun generate(document: Document, outputFile: File): Boolean = false
+                override suspend fun generate(document: Document, bodies: BodyLookup, outputFile: File): Boolean = false
             },
             thumbnailCache = ThumbnailCache(),
             cacheDir = context.cacheDir,
@@ -385,7 +393,7 @@ class LocalLibraryRepositoryCancellationTest : BaseTest() {
     }
 
     private suspend fun manifestName(item: LibraryItem): String? =
-        plainDocumentRepository.loadDocument(item.sourceUri).metadata?.displayName
+        plainDocumentRepository.openDocumentForTest(item.sourceUri).metadata?.displayName
 
     private suspend fun indexedName(item: LibraryItem): String? =
         indexStore.load()?.items?.firstOrNull { it.id == item.id }?.displayName
@@ -409,12 +417,12 @@ class LocalLibraryRepositoryCancellationTest : BaseTest() {
         private val afterSerialize: AtomicReference<(() -> Unit)?>,
         private val afterDeserialize: AtomicReference<(() -> Unit)?>,
     ) : DocumentSerializer {
-        override fun serialize(document: Document, output: OutputStream) {
-            delegate.serialize(document, output)
+        override fun serialize(document: Document, bodies: BodyLookup, output: OutputStream) {
+            delegate.serialize(document, bodies, output)
             afterSerialize.get()?.invoke()
         }
 
-        override fun deserialize(input: InputStream): Document =
+        override fun deserialize(input: InputStream): OpenedDocument =
             delegate.deserialize(input).also { afterDeserialize.get()?.invoke() }
     }
 
@@ -442,8 +450,8 @@ class LocalLibraryRepositoryCancellationTest : BaseTest() {
         override suspend fun createDocument(): Document =
             delegate.createDocument().also { afterCreate.get()?.invoke() }
 
-        override suspend fun loadDocument(path: String): Document =
-            delegate.loadDocument(path).also { afterLoad.get()?.invoke() }
+        override suspend fun openDocument(path: String): OpenedDocument =
+            delegate.openDocument(path).also { afterLoad.get()?.invoke() }
     }
 
     private companion object {

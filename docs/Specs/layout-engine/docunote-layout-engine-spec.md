@@ -1016,7 +1016,7 @@ fun split(
     return afterReflowPP
 ```
 
-`overlay.translatedY(deltaY)` 는 overlay 의 bounds 를 Y 방향으로 평행 이동한 새 인스턴스를 반환합니다 — overlay 의 자기 좌표 표현 방식 (Stroke 의 점 sequence / Image 의 bounds 등) 에 따라 element 별 translate 구현이 달라집니다. LayoutEngine 은 PageElement.translatedY 인터페이스만 호출.
+`overlay.translatedY(deltaY)` 는 overlay 의 bounds 를 Y 방향으로 평행 이동한 새 인스턴스를 반환합니다 — overlay 의 자기 좌표 표현 방식 (Stroke 는 bounds 만 — 점은 bounds 좌상단 기준 상대라 함께 옮겨진다 / Shape 의 geometry 등) 에 따라 element 별 translate 구현이 달라집니다. LayoutEngine 은 PageElement.translatedY 인터페이스만 호출.
 
 `P.lastChildOrSelfId()` 는 P 가 자식 EphemeralPage 가 있으면 마지막 자식의 PageId, 없으면 P.id 를 반환 — `Document.pages` 안에서 P' 가 삽입될 anchor 를 결정합니다.
 
@@ -1206,7 +1206,7 @@ fun merge(
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:merge`.
 
-`PageElement.translatedY(deltaY)` 는 element 의 기하를 Y 방향으로 평행 이동한 새 인스턴스를 반환합니다 (`app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:translatedY`) — element 종류별 좌표 표현 (Stroke 의 점 sequence / Image 의 bounds 등) 차이는 각 구현이 흡수하고, LayoutEngine 은 인터페이스만 호출합니다.
+`PageElement.translatedY(deltaY)` 는 element 의 기하를 Y 방향으로 평행 이동한 새 인스턴스를 반환합니다 (`app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:translatedY`) — element 종류별 좌표 표현 (Stroke 는 bounds 만 — 점은 bounds 좌상단 기준 상대 / Shape 의 geometry 등) 차이는 각 구현이 흡수하고, LayoutEngine 은 인터페이스만 호출합니다.
 
 merged 의 자식 EphemeralPage pageSettings 교체는 staged 검증 (I-EP2) 통과를 위한 것이며, 이어지는 cascading reflow 가 자식 chain 자체를 anchor 기준으로 재산출하므로 최종 결과에서도 자식은 anchor 의 pageSettings 사본을 갖습니다.
 

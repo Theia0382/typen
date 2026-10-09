@@ -30,6 +30,7 @@ import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import org.junit.Test
 import org.junit.Assert.assertThrows
+import com.starpiece.docunote.testStroke
 
 /**
  *   — `LayoutEngineImpl.promote` 6-step atomic transaction 단위 테스트.
@@ -106,7 +107,7 @@ class LayoutEngineImplPromoteTest {
     /**
      * 격상 트리거 element 생성 — StrokeElement (실제 사용 시 가장 흔한 케이스).
      */
-    private fun newStrokeOverlay(id: ElementId = ElementId.generate()): PageElement = StrokeElement(
+    private fun newStrokeOverlay(id: ElementId = ElementId.generate()): PageElement = testStroke(
         id = id,
         bounds = RectEMU(left = 100, top = 100, right = 200, bottom = 200),
         zOrder = 0,

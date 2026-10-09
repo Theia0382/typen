@@ -33,6 +33,14 @@ import org.koin.core.context.stopKoin
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import com.starpiece.docunote.openDocumentForTest
+import com.starpiece.docunote.generate
+import com.starpiece.docunote.saveDocument
+import com.starpiece.docunote.serialize
+import com.starpiece.docunote.TestImageLodEncoder
+import com.starpiece.docunote.domain.document.body.BodyLookup
+import com.starpiece.docunote.domain.document.repository.OpenedDocument
+import com.starpiece.docunote.domain.document.body.MemoryBodyStore
 
 /**
  * [LocalLibraryRepository] 의 뷰포트 앵커 사이드카 정리 훅 단위 테스트 — 항목별 삭제·
@@ -74,15 +82,15 @@ class LocalLibraryRepositoryViewportAnchorHookTest : BaseTest() {
 
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         fileManager = LocalFileManager(context)
-        dnoteSerializer = DnoteDocumentSerializer()
+        dnoteSerializer = DnoteDocumentSerializer(TestImageLodEncoder)
         documentRepository = mockk(relaxed = true)
 
         coEvery { documentRepository.createDocument() } returns Document.createEmpty()
-        coEvery { documentRepository.loadDocument(any()) } returns Document.createEmpty()
-        coEvery { documentRepository.saveDocument(any(), any()) } answers {
+        coEvery { documentRepository.openDocument(any()) } returns OpenedDocument(Document.createEmpty(), MemoryBodyStore())
+        coEvery { documentRepository.saveDocument(any(), any(), any()) } answers {
             val doc = firstArg<Document>()
-            val path = secondArg<String>()
-            File(path).outputStream().use { os -> dnoteSerializer.serialize(doc, os) }
+            val path = thirdArg<String>()
+            File(path).outputStream().use { os -> dnoteSerializer.serialize(doc, secondArg(), os) }
         }
         coEvery { documentRepository.deleteDocument(any()) } answers {
             val path = firstArg<String>()
@@ -123,7 +131,7 @@ class LocalLibraryRepositoryViewportAnchorHookTest : BaseTest() {
         )
 
         thumbnailGenerator = object : ThumbnailGenerator {
-            override suspend fun generate(document: Document, outputFile: File): Boolean {
+            override suspend fun generate(document: Document, bodies: BodyLookup, outputFile: File): Boolean {
                 outputFile.parentFile?.mkdirs()
                 outputFile.writeBytes(byteArrayOf(0x52, 0x49, 0x46, 0x46))
                 return true

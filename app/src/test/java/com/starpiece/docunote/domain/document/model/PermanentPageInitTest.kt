@@ -6,6 +6,7 @@ import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import org.junit.Assert.assertThrows
 import org.junit.Test
+import com.starpiece.docunote.testStroke
 
 /**
  * [PermanentPage] init 블록 invariant 단위 테스트.
@@ -21,7 +22,7 @@ class PermanentPageInitTest {
     private val nonEmptyBounds = RectEMU(0, 0, 100_000, 100_000)
 
     private fun newStrokeElement(id: ElementId = ElementId.generate()): StrokeElement =
-        StrokeElement(
+        testStroke(
             id = id,
             bounds = nonEmptyBounds,
             zOrder = 0,

@@ -43,6 +43,11 @@ import org.koin.core.context.stopKoin
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import com.starpiece.docunote.TestBodies
+import com.starpiece.docunote.openDocumentForTest
+import com.starpiece.docunote.generate
+import com.starpiece.docunote.TestImageLodEncoder
+import com.starpiece.docunote.domain.document.body.BodyLookup
 
 /**
  * 격상(promote) 산출 문서 × 실 저장 경로 결합 가드 — I-PP3 검증기 정합화와 자동 저장 재설계가
@@ -94,7 +99,7 @@ class AutoSaveOverflowPersistenceIntegrationTest : BaseTest() {
 
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         fileManager = LocalFileManager(context)
-        val dnoteSerializer = DnoteDocumentSerializer()
+        val dnoteSerializer = DnoteDocumentSerializer(TestImageLodEncoder)
         documentRepository = LocalDocumentRepository(fileManager, dnoteSerializer)
 
         val json = Json {
@@ -123,7 +128,7 @@ class AutoSaveOverflowPersistenceIntegrationTest : BaseTest() {
             applicationScope = applicationScope,
             // 썸네일은 본 가드의 관측 대상이 아니다 — 렌더 없이 성공만 보고하는 대역.
             thumbnailGenerator = object : ThumbnailGenerator {
-                override suspend fun generate(document: Document, outputFile: File): Boolean {
+                override suspend fun generate(document: Document, bodies: BodyLookup, outputFile: File): Boolean {
                     outputFile.parentFile?.mkdirs()
                     outputFile.writeBytes(byteArrayOf(0x52, 0x49, 0x46, 0x46))
                     return true
@@ -196,6 +201,7 @@ class AutoSaveOverflowPersistenceIntegrationTest : BaseTest() {
             // SidecarRecoverySnapshotStoreTest / AutoSaveControllerTest(T-AC1) 가 담당한다.
             recoverySnapshotStore = NoOpRecoverySnapshotStore,
             logger = NoOpLogger,
+            bodies = TestBodies.store,
         )
 
         documentVersion.value = 1L
@@ -203,7 +209,7 @@ class AutoSaveOverflowPersistenceIntegrationTest : BaseTest() {
         libraryRepository.awaitThumbnailIdle()
 
         // (i) 디스크 왕복 — 저장된 .dnote 를 실 로드 경로로 되읽는다.
-        val reloaded = documentRepository.loadDocument(item.sourceUri)
+        val reloaded = documentRepository.openDocumentForTest(item.sourceUri)
         DocumentValidator.validate(reloaded)
 
         // (ii) 격상 산출 페이지 순서 보존 — 저장 전 id 리스트와 재로드 후 id 리스트가 리터럴로

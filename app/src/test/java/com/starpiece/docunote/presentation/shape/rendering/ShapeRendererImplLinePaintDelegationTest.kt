@@ -24,6 +24,7 @@ import io.mockk.mockk
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.starpiece.docunote.TestBodies
 
 /**
  * [ShapeRendererImpl] 의 선 Paint 위임 관측 테스트.
@@ -71,7 +72,8 @@ class ShapeRendererImplLinePaintDelegationTest : BaseTest() {
         target = RenderTarget.Screen,
         dpi = dpi,
         dirtyRect = null,
-        reservedColor = ColorSpaceHint.SRGB
+        reservedColor = ColorSpaceHint.SRGB,
+        bodies = TestBodies.store
     )
 
     @Test

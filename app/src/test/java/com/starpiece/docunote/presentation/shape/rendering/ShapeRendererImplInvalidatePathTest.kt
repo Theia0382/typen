@@ -15,6 +15,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.lang.ref.WeakReference
+import com.starpiece.docunote.TestBodies
 
 /**
  * [ShapeRendererImpl.invalidatePath] pathCache evict 계약 검증 (F1#3 / D3-c).
@@ -36,7 +37,8 @@ class ShapeRendererImplInvalidatePathTest : BaseTest() {
         target = RenderTarget.Screen,
         dpi = 320f,
         dirtyRect = null,
-        reservedColor = ColorSpaceHint.SRGB
+        reservedColor = ColorSpaceHint.SRGB,
+        bodies = TestBodies.store
     )
 
     private fun shape(

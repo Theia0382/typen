@@ -28,6 +28,7 @@ import io.mockk.unmockkObject
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.starpiece.docunote.TestBodies
 
 /**
  * [ShapeRendererImpl.render] 의 `strokeWidthMarginPt` 계약 테스트.
@@ -53,7 +54,8 @@ class ShapeRendererImplStrokeWidthMarginTest : BaseTest() {
         target = RenderTarget.Screen,
         dpi = dpi,
         dirtyRect = null,
-        reservedColor = ColorSpaceHint.SRGB
+        reservedColor = ColorSpaceHint.SRGB,
+        bodies = TestBodies.store
     )
 
     private fun arrowElement(width: Float): ShapeElement = ShapeElement(

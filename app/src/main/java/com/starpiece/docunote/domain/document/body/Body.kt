@@ -1,0 +1,41 @@
+package com.starpiece.docunote.domain.document.body
+
+import com.starpiece.docunote.domain.handwriting.model.StrokePoint
+import com.starpiece.docunote.domain.image.model.MediaBytes
+import com.starpiece.docunote.domain.layout.model.PointEMU
+
+/**
+ * 원본 본문 — 문서 값 밖, 본문 저장소([BodyStore])가 키([BodyKey])로 쥔다.
+ *
+ * 본문은 자기 키를 참조하지 않는다 — 저장소가 키를 약하게 쥐므로, 본문이 키를 쥐면 키가 영원히 도달 가능해져
+ * 원본이 풀리지 않는다.
+ */
+sealed interface Body
+
+/**
+ * 획 원본 — 점 좌표는 **element-local 상대 EMU** 다: 그 획 element 의 원점(bounds 좌상단)을 뺀 값. 절대 위치는
+ * 원점과 상대 좌표를 `Long` 으로 더한 page-local EMU 다([StrokePoints.of]).
+ *
+ * @property points 상대 EMU 점 + 필압 + 시각. 앱이 만드는 획은 비어 있지 않지만, 점 없는 획을 실은 파일도 지금처럼
+ *   열리도록 빈 목록을 허용한다(렌더 · 지우개는 점이 모자란 획을 건너뛴다).
+ */
+class StrokeBody(val points: List<StrokePoint>) : Body {
+
+    companion object {
+
+        /**
+         * 절대 EMU 점 목록에서 [origin] 기준 상대 점의 원본을 만든다 — [StrokePoints.of] 의 역방향(점마다 `Long` 뺄셈 한 번).
+         *
+         * @throws ArithmeticException 뺄셈이 `Long` 범위를 넘는 경우 — 호출자가 자기 문맥의 예외로 바꾼다.
+         */
+        fun fromAbsolute(points: List<StrokePoint>, origin: PointEMU): StrokeBody =
+            StrokeBody(points.map { it.copy(x = Math.subtractExact(it.x, origin.x), y = Math.subtractExact(it.y, origin.y)) })
+    }
+}
+
+/**
+ * 이미지 원본 — 인코딩 바이트(PNG / JPEG / WebP).
+ *
+ * @property bytes 원본 바이트 — 배열을 내보내지 않고 복사하지 않는다([MediaBytes]).
+ */
+class MediaBody(val bytes: MediaBytes) : Body

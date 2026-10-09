@@ -46,7 +46,8 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import kotlin.math.abs
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testImage
 
 /**
  * owner≠band self-hit body grab seed 좌표계 정합 가드 (F2 / D3).
@@ -330,11 +331,11 @@ class ElementSelfHitGrabSeedTest : BaseTest() {
         )
 
     private fun imageAt(left: Int, top: Int, right: Int, bottom: Int): ImageElement =
-        ImageElement(
+        testImage(
             id = ElementId.generate(),
             bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
             zOrder = 0,
-            media = testImageMedia("media/img-selfhit-test.png"),
+            media = testMedia("media/img-selfhit-test.png"),
             mimeType = "image/png"
         )
 

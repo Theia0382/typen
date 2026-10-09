@@ -18,7 +18,10 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Test
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testStroke
+import com.starpiece.docunote.testImage
+import com.starpiece.docunote.absolutePoints
 
 /**
  * sealed [PageElement] (StrokeElement / ShapeElement / ImageElement) polymorphic 직렬화 검증 테스트.
@@ -30,9 +33,9 @@ import com.starpiece.docunote.testImageMedia
  *
  * # 검증 범위
  *
- * - **§8.1 D2 — sealed @SerialName 매핑** (.dnote spec):
+ * - **갈래 이름 매핑** (.dnote 형식 Spec §6.6.1 · §8.1 — overlay 직렬화기):
  * [StrokeElement] → `"stroke"` / [ShapeElement] → `"shape"` / [ImageElement] → `"image"`.
- * - **§8.1 D3 — classDiscriminator 명시** (.dnote spec): `"type"` 키 사용.
+ * - **classDiscriminator 명시** (.dnote 형식 Spec §8.1): `"type"` 키 사용.
  * - **byte 일치 round-trip**: 직렬화 → 역직렬화 → 직렬화 = 동일 byte (deterministic).
  * - **inline 필드 보존**: penType / color / baseWidth / shapeType / referenceKey / mimeType 등.
  *
@@ -44,7 +47,7 @@ import com.starpiece.docunote.testImageMedia
  * # 테스트 구조
  *
  * 본 테스트는 [DnoteDocumentSerializer] 직접 호출 대신 [Json] 만으로 wire format 을 검증
- * 합니다 — sealed polymorphism 은 ZIP 외피와 무관한 *직렬화기 자체의 책임* 이므로,
+ * 합니다 — overlay element 의 갈래 직렬화(overlay 직렬화기)는 ZIP 외피와 무관한 *직렬화기 자체의 책임* 이므로,
  * Json instance 만으로 검증하여 ZIP I/O 비용 / Robolectric 무관하게 회귀 안전망을 보장합니다.
  *
  * @see DnoteDocumentSerializer.createDefaultJson
@@ -56,17 +59,17 @@ import com.starpiece.docunote.testImageMedia
 class PolymorphicPageElementSerializationTest {
 
  /**
- * 프로덕션 `document.json` 쓰기와 같은 [Json] — [DnoteDocumentSerializer.createDefaultJson] 설정에 이미지
- * 미디어 serializer 를 결선한 [DnoteDocumentSerializer.documentWriteJson].
+ * 프로덕션 `document.json` 쓰기와 같은 [Json] — [DnoteDocumentSerializer.createDefaultJson] 설정에 overlay
+ * 직렬화기를 결선한 [DnoteDocumentSerializer.documentWriteJson](획 · 이미지 원본은 테스트 공용 저장소에서 찾는다).
  */
- private val json: Json = DnoteDocumentSerializer.documentWriteJson()
+ private val json: Json = testOverlayWriteJson()
 
  /**
  * 프로덕션 `document.json` 읽기와 같은 [Json] — 이 클래스가 만드는 이미지 element 의 참조 키마다 media 항목
  * 바이트를 둔 컨테이너로 결선한 [DnoteDocumentSerializer.documentReadJson]. 이미지 element 는 바이트 없이
  * 만들 수 없으므로 decode 에는 컨테이너 항목이 필요하다.
  */
- private val readJson: Json = DnoteDocumentSerializer.documentReadJson(
+ private val readJson: Json = testOverlayReadJson(
  entries = listOf(
  "media/image-image-1.png",
  "media/image-image-rt-1.png",
@@ -76,17 +79,17 @@ class PolymorphicPageElementSerializationTest {
  )
 
  // ============================================================
- // §8.1 sealed @SerialName 매핑 검증 — discriminator 직접 확인
+ // 갈래 이름 매핑 검증 — "type" 직접 확인
  // ============================================================
 
  @Test
  fun `StrokeElement 는 type=stroke 으로 직렬화된다`() {
  val element: PageElement = createStrokeElement(id = "stroke-1")
 
- val output = json.encodeToString(PageElement.serializer(), element)
+ val output = json.encodeToString(PageElementSerializer, element)
  val tree = Json.parseToJsonElement(output).jsonObject
 
- // D2 — @SerialName("stroke") 검증
+ // 갈래 이름 "stroke" 검증
  assertThat(tree.containsKey("type")).isTrue()
  assertThat(tree["type"]?.jsonPrimitive?.content).isEqualTo("stroke")
  }
@@ -95,10 +98,10 @@ class PolymorphicPageElementSerializationTest {
  fun `ShapeElement 는 type=shape 으로 직렬화된다`() {
  val element: PageElement = createShapeElement(id = "shape-1")
 
- val output = json.encodeToString(PageElement.serializer(), element)
+ val output = json.encodeToString(PageElementSerializer, element)
  val tree = Json.parseToJsonElement(output).jsonObject
 
- // D2 — @SerialName("shape") 검증
+ // 갈래 이름 "shape" 검증
  assertThat(tree.containsKey("type")).isTrue()
  assertThat(tree["type"]?.jsonPrimitive?.content).isEqualTo("shape")
  }
@@ -107,10 +110,10 @@ class PolymorphicPageElementSerializationTest {
  fun `ImageElement 는 type=image 으로 직렬화된다`() {
  val element: PageElement = createImageElement(id = "image-1")
 
- val output = json.encodeToString(PageElement.serializer(), element)
+ val output = json.encodeToString(PageElementSerializer, element)
  val tree = Json.parseToJsonElement(output).jsonObject
 
- // D2 — @SerialName("image") 검증
+ // 갈래 이름 "image" 검증
  assertThat(tree.containsKey("type")).isTrue()
  assertThat(tree["type"]?.jsonPrimitive?.content).isEqualTo("image")
  }
@@ -123,9 +126,9 @@ class PolymorphicPageElementSerializationTest {
  fun `StrokeElement 는 라운드트립 후 byte 일치한다`() {
  val original: PageElement = createStrokeElement(id = "stroke-rt-1")
 
- val firstEncoding = json.encodeToString(PageElement.serializer(), original)
- val decoded = readJson.decodeFromString(PageElement.serializer(), firstEncoding)
- val secondEncoding = json.encodeToString(PageElement.serializer(), decoded)
+ val firstEncoding = json.encodeToString(PageElementSerializer, original)
+ val decoded = readJson.decodeFromString(PageElementSerializer, firstEncoding)
+ val secondEncoding = json.encodeToString(PageElementSerializer, decoded)
 
  assertThat(secondEncoding).isEqualTo(firstEncoding)
  assertThat(decoded).isInstanceOf(StrokeElement::class.java)
@@ -135,9 +138,9 @@ class PolymorphicPageElementSerializationTest {
  fun `ShapeElement 는 라운드트립 후 byte 일치한다`() {
  val original: PageElement = createShapeElement(id = "shape-rt-1")
 
- val firstEncoding = json.encodeToString(PageElement.serializer(), original)
- val decoded = readJson.decodeFromString(PageElement.serializer(), firstEncoding)
- val secondEncoding = json.encodeToString(PageElement.serializer(), decoded)
+ val firstEncoding = json.encodeToString(PageElementSerializer, original)
+ val decoded = readJson.decodeFromString(PageElementSerializer, firstEncoding)
+ val secondEncoding = json.encodeToString(PageElementSerializer, decoded)
 
  assertThat(secondEncoding).isEqualTo(firstEncoding)
  assertThat(decoded).isInstanceOf(ShapeElement::class.java)
@@ -147,9 +150,9 @@ class PolymorphicPageElementSerializationTest {
  fun `ImageElement 는 라운드트립 후 byte 일치한다`() {
  val original: PageElement = createImageElement(id = "image-rt-1")
 
- val firstEncoding = json.encodeToString(PageElement.serializer(), original)
- val decoded = readJson.decodeFromString(PageElement.serializer(), firstEncoding)
- val secondEncoding = json.encodeToString(PageElement.serializer(), decoded)
+ val firstEncoding = json.encodeToString(PageElementSerializer, original)
+ val decoded = readJson.decodeFromString(PageElementSerializer, firstEncoding)
+ val secondEncoding = json.encodeToString(PageElementSerializer, decoded)
 
  assertThat(secondEncoding).isEqualTo(firstEncoding)
  assertThat(decoded).isInstanceOf(ImageElement::class.java)
@@ -165,7 +168,7 @@ class PolymorphicPageElementSerializationTest {
  StrokePoint(x = 100L, y = 200L, pressure = 0.5f, timestamp = 1000L),
  StrokePoint(x = 300L, y = 400L, pressure = 0.75f, timestamp = 2000L)
  )
- val original = StrokeElement(
+ val original = testStroke(
  id = ElementId("stroke-fields-1"),
  bounds = RectEMU(left = 0, top = 0, right = 1000, bottom = 1000),
  zOrder = 5,
@@ -175,8 +178,8 @@ class PolymorphicPageElementSerializationTest {
  points = originalPoints
  )
 
- val encoded = json.encodeToString(PageElement.serializer(), original as PageElement)
- val decoded = readJson.decodeFromString(PageElement.serializer(), encoded) as StrokeElement
+ val encoded = json.encodeToString(PageElementSerializer, original as PageElement)
+ val decoded = readJson.decodeFromString(PageElementSerializer, encoded) as StrokeElement
 
  // 모든 inline 필드 동등성 검증
  assertThat(decoded.id).isEqualTo(ElementId("stroke-fields-1"))
@@ -185,9 +188,9 @@ class PolymorphicPageElementSerializationTest {
  assertThat(decoded.penType).isEqualTo(PenType.PRESSURE_PEN)
  assertThat(decoded.color).isEqualTo(0xFFFF0000.toInt())
  assertThat(decoded.baseWidth).isEqualTo(2.5f)
- assertThat(decoded.points).hasSize(2)
- assertThat(decoded.points[0].x).isEqualTo(100)
- assertThat(decoded.points[1].pressure).isEqualTo(0.75f)
+ assertThat(decoded.absolutePoints).hasSize(2)
+ assertThat(decoded.absolutePoints[0].x).isEqualTo(100)
+ assertThat(decoded.absolutePoints[1].pressure).isEqualTo(0.75f)
  }
 
  @Test
@@ -209,8 +212,8 @@ class PolymorphicPageElementSerializationTest {
  transform = ElementTransform.IDENTITY
  )
 
- val encoded = json.encodeToString(PageElement.serializer(), original as PageElement)
- val decoded = readJson.decodeFromString(PageElement.serializer(), encoded) as ShapeElement
+ val encoded = json.encodeToString(PageElementSerializer, original as PageElement)
+ val decoded = readJson.decodeFromString(PageElementSerializer, encoded) as ShapeElement
 
  assertThat(decoded.id).isEqualTo(ElementId("shape-fields-1"))
  assertThat(decoded.bounds).isEqualTo(RectEMU(0, 0, 1000, 1000))
@@ -223,11 +226,11 @@ class PolymorphicPageElementSerializationTest {
 
  @Test
  fun `ImageElement 의 모든 inline 필드는 라운드트립 후 보존된다`() {
- val original = ImageElement(
+ val original = testImage(
  id = ElementId("image-fields-1"),
  bounds = RectEMU(left = 0, top = 0, right = 5000, bottom = 5000),
  zOrder = 2,
- media = testImageMedia("media/image-abc-123.png"),
+ media = testMedia("media/image-abc-123.png"),
  mimeType = "image/png",
  transform = ElementTransform(
  offsetX = 100L,
@@ -238,13 +241,13 @@ class PolymorphicPageElementSerializationTest {
  )
  )
 
- val encoded = json.encodeToString(PageElement.serializer(), original as PageElement)
- val decoded = readJson.decodeFromString(PageElement.serializer(), encoded) as ImageElement
+ val encoded = json.encodeToString(PageElementSerializer, original as PageElement)
+ val decoded = readJson.decodeFromString(PageElementSerializer, encoded) as ImageElement
 
  assertThat(decoded.id).isEqualTo(ElementId("image-fields-1"))
  assertThat(decoded.bounds).isEqualTo(RectEMU(0, 0, 5000, 5000))
  assertThat(decoded.zOrder).isEqualTo(2)
- assertThat(decoded.referenceKey).isEqualTo("media/image-abc-123.png")
+ assertThat(decoded.body.raw).isEqualTo("media/image-abc-123.png")
  assertThat(decoded.mimeType).isEqualTo("image/png")
  assertThat(decoded.transform.offsetX).isEqualTo(100L)
  assertThat(decoded.transform.rotation).isEqualTo(45f)
@@ -266,15 +269,15 @@ class PolymorphicPageElementSerializationTest {
 
  // ListSerializer 자동 적용
  val firstEncoding = json.encodeToString(
- kotlinx.serialization.builtins.ListSerializer(PageElement.serializer()),
+ kotlinx.serialization.builtins.ListSerializer(PageElementSerializer),
  originalList
  )
  val decoded = readJson.decodeFromString(
- kotlinx.serialization.builtins.ListSerializer(PageElement.serializer()),
+ kotlinx.serialization.builtins.ListSerializer(PageElementSerializer),
  firstEncoding
  )
  val secondEncoding = json.encodeToString(
- kotlinx.serialization.builtins.ListSerializer(PageElement.serializer()),
+ kotlinx.serialization.builtins.ListSerializer(PageElementSerializer),
  decoded
  )
 
@@ -289,7 +292,7 @@ class PolymorphicPageElementSerializationTest {
  // private helpers
  // ============================================================
 
- private fun createStrokeElement(id: String): StrokeElement = StrokeElement(
+ private fun createStrokeElement(id: String): StrokeElement = testStroke(
  id = ElementId(id),
  bounds = RectEMU(left = 0, top = 0, right = 1000, bottom = 1000),
  zOrder = 0,
@@ -314,11 +317,11 @@ class PolymorphicPageElementSerializationTest {
  transform = ElementTransform.IDENTITY
  )
 
- private fun createImageElement(id: String): ImageElement = ImageElement(
+ private fun createImageElement(id: String): ImageElement = testImage(
  id = ElementId(id),
  bounds = RectEMU(left = 0, top = 0, right = 2000, bottom = 2000),
  zOrder = 2,
- media = testImageMedia("media/image-${id}.png"),
+ media = testMedia("media/image-${id}.png"),
  mimeType = "image/png",
  transform = ElementTransform.IDENTITY
  )

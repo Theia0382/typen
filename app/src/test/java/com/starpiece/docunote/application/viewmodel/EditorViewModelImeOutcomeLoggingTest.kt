@@ -29,6 +29,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.docunote.TestBodies
 
 /**
  * [EditorViewModel.applyResult] 의 IME 관련 dispatch outcome 관측성 채록(OL-1~3) 가드.
@@ -71,7 +72,8 @@ class EditorViewModelImeOutcomeLoggingTest {
  val vm = EditorViewModel(
  editorEngine = engine,
  initialDocument = fixture.document,
- logger = loggerMock
+ logger = loggerMock,
+ initialBodies = TestBodies.store
  )
  layoutEngine.stubTextHitResult = TextHitResult(
  paragraphId = fixture.paragraphIds[1],
@@ -109,7 +111,8 @@ class EditorViewModelImeOutcomeLoggingTest {
  val vm = EditorViewModel(
  editorEngine = engine,
  initialDocument = fixture.document,
- logger = loggerMock
+ logger = loggerMock,
+ initialBodies = TestBodies.store
  )
 
  vm.dispatch(EditorCommand.DeleteBackward)
@@ -136,7 +139,8 @@ class EditorViewModelImeOutcomeLoggingTest {
  val vm = EditorViewModel(
  editorEngine = engine,
  initialDocument = fixture.document,
- logger = loggerMock
+ logger = loggerMock,
+ initialBodies = TestBodies.store
  )
 
  vm.dispatch(EditorCommand.InsertText(""))
@@ -165,7 +169,8 @@ class EditorViewModelImeOutcomeLoggingTest {
  val vm = EditorViewModel(
  editorEngine = engine,
  initialDocument = fixture.document,
- logger = loggerMock
+ logger = loggerMock,
+ initialBodies = TestBodies.store
  )
 
  vm.dispatch(
@@ -196,7 +201,8 @@ class EditorViewModelImeOutcomeLoggingTest {
  val vm = EditorViewModel(
  editorEngine = engine,
  initialDocument = fixture.document,
- logger = loggerMock
+ logger = loggerMock,
+ initialBodies = TestBodies.store
  )
 
  vm.dispatch(

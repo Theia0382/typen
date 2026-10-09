@@ -40,6 +40,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import com.starpiece.docunote.TestBodies
 
 /**
  * [captureDocumentColorSnapshot] 계약 — 스포이드가 색을 고르는 "효과 없는 문서 그림" 과 고를 영역.
@@ -79,7 +80,7 @@ class DocumentColorSnapshotCaptureTest : BaseTest() {
 
     private lateinit var stackFactory: ThumbnailRenderingStackFactory
     private val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
-    private val mediaContext = RenderMediaContext(target = RenderTarget.Screen, dpi = DPI)
+    private val mediaContext = RenderMediaContext(target = RenderTarget.Screen, dpi = DPI, bodies = TestBodies.store)
 
     @Before
     fun setup() {

@@ -25,6 +25,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.docunote.TestBodies
 
 /**
  * 교차 엔진(생산 격자 ≠ 소비 격자) 경계 불일치 — 렌더층(cold 결합) 가드.
@@ -68,7 +69,8 @@ class DefaultPageRendererCrossEngineGuardTest : BaseTest() {
         target = RenderTarget.Screen,
         dpi = 320f,
         dirtyRect = null,
-        reservedColor = ColorSpaceHint.SRGB
+        reservedColor = ColorSpaceHint.SRGB,
+        bodies = TestBodies.store
     )
 
     // ==================== XR-1 fixture — c-3 형상 재조립 + p2 발산 ====================

@@ -39,13 +39,22 @@ import org.koin.core.context.stopKoin
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import com.starpiece.docunote.openDocumentForTest
+import com.starpiece.docunote.export
+import com.starpiece.docunote.generate
+import com.starpiece.docunote.saveDocument
+import com.starpiece.docunote.serialize
+import com.starpiece.docunote.TestImageLodEncoder
+import com.starpiece.docunote.domain.document.body.BodyLookup
+import com.starpiece.docunote.domain.document.repository.OpenedDocument
+import com.starpiece.docunote.domain.document.body.MemoryBodyStore
 
 /**
  * Library Repository 의 displayName SSoT 동기화 검증.
  *
  * # 검증 범위
  *
- * 1-arg `serialize` API 를 LocalLibraryRepository.createDocument / rename 이
+ * 표시명 인자 없는 `serialize` API 를 LocalLibraryRepository.createDocument / rename 이
  * 위임 호출하는 흐름을 봉인합니다 — 표시명의 단일 출처는 .dnote manifest 의 displayName 이고,
  * 저장 전에 metadata.displayName 을 먼저 갱신해 manifest 와 LibraryIndex 가 같은 값을 갖게
  * 합니다. 이로써 LibraryIndex 동기화 누락(Library 그리드의 낡은 표시명)을 막습니다.
@@ -57,15 +66,16 @@ import java.io.File
  * | S1 | createDocument(displayName = "Untitled") → manifest.displayName = "Untitled" + LibraryIndex.displayName = "Untitled" |
  * | S2 | createDocument(displayName = null) → DefaultFileNameGenerator 위임 + manifest / LibraryIndex 일관 |
  * | S3 | rename(itemId, "새 이름") → LibraryIndex.displayName 갱신 + manifest 재직렬화 |
- * | S4 | createDocument 가 documentRepository.saveDocument 1-arg API 호출 (정합) |
- * | S5 | rename 이 documentRepository.saveDocument 1-arg API 호출 (정합) |
+ * | S4 | createDocument 가 documentRepository.saveDocument 표시명 인자 없는 API 호출 (정합) |
+ * | S5 | rename 이 documentRepository.saveDocument 표시명 인자 없는 API 호출 (정합) |
  * | S6 | createDocument 가 metadata.displayName 사전 갱신 후 saveDocument 호출 (manifest SSoT 흐름) |
+ * | S7 | rename 이 연 문서와 한 쌍인 본문 저장소로 saveDocument 를 호출 (다른 저장소면 획 · 이미지 원본을 찾지 못한다) |
  *
  * # Mock 전략
  *
  * - [LocalFileManager], [LibraryIndexStore]: 실제 인스턴스 (Robolectric Context, displayName 영속화 검증)
  * - [DnoteDocumentSerializer]: 실제 인스턴스 (manifest displayName 영속화 검증)
- * - [DocumentRepository]: MockK — saveDocument 가 실제 dnoteSerializer 1-arg 호출하도록 wire
+ * - [DocumentRepository]: MockK — saveDocument 가 실제 dnoteSerializer 로 쓰도록 wire (표시명 인자 없는 serialize)
  * (production [com.starpiece.docunote.data.repository.LocalDocumentRepository] 와 동등 동작)
  *
  * @see com.starpiece.docunote.data.library.LocalLibraryRepository
@@ -101,17 +111,17 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  File(context.cacheDir, "library").deleteRecursively()
 
  fileManager = LocalFileManager(context)
- dnoteSerializer = DnoteDocumentSerializer()
+ dnoteSerializer = DnoteDocumentSerializer(TestImageLodEncoder)
  documentRepository = mockk(relaxed = true)
 
  coEvery { documentRepository.createDocument() } returns Document.createEmpty()
- coEvery { documentRepository.loadDocument(any()) } returns Document.createEmpty()
- // production LocalDocumentRepository.saveDocument 와 동등 동작 — 1-arg serialize 호출.
- coEvery { documentRepository.saveDocument(any(), any()) } answers {
+ coEvery { documentRepository.openDocument(any()) } returns OpenedDocument(Document.createEmpty(), MemoryBodyStore())
+ // production LocalDocumentRepository.saveDocument 와 동등 동작 — 표시명 인자 없는 serialize 호출.
+ coEvery { documentRepository.saveDocument(any(), any(), any()) } answers {
  val doc = firstArg<Document>()
- val path = secondArg<String>()
+ val path = thirdArg<String>()
  File(path).outputStream().use { os ->
- dnoteSerializer.serialize(doc, os)
+ dnoteSerializer.serialize(doc, secondArg(), os)
  }
  }
  coEvery { documentRepository.deleteDocument(any()) } answers {
@@ -145,7 +155,7 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
 
  generatedThumbnailFiles.clear()
  thumbnailGenerator = object : ThumbnailGenerator {
- override suspend fun generate(document: Document, outputFile: File): Boolean {
+ override suspend fun generate(document: Document, bodies: BodyLookup, outputFile: File): Boolean {
  generatedThumbnailFiles.add(outputFile)
  outputFile.parentFile?.mkdirs()
  outputFile.writeBytes(byteArrayOf(0x52, 0x49, 0x46, 0x46))
@@ -156,7 +166,7 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  defaultFileNameGenerator = DefaultFileNameGeneratorImpl()
 
  pdfExporter = mockk(relaxed = true) {
- coEvery { export(any(), any()) } returns Result.success(Unit)
+ coEvery { export(any(), any(), any()) } returns Result.success(Unit)
  }
 
  repository = LocalLibraryRepository(
@@ -365,12 +375,12 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  }
 
  // ────────────────────────────────────────────────────────────────
- // S4: createDocument → documentRepository.saveDocument 1-arg API 호출 봉인
+ // S4: createDocument → documentRepository.saveDocument 표시명 인자 없는 API 호출 봉인
  // ────────────────────────────────────────────────────────────────
 
  /**
- * **S4** — `createDocument` 가 [DocumentRepository.saveDocument] 1-arg API 를 호출하는지
- * 검증 (1-arg API 정합 봉인). 2-arg `serialize(doc, os, displayName)` 패턴이
+ * **S4** — `createDocument` 가 [DocumentRepository.saveDocument] 표시명 인자 없는 API 를 호출하는지
+ * 검증 (표시명 인자 없는 API 정합 봉인). 2-arg `serialize(doc, os, displayName)` 패턴이
  * 더 이상 호출되지 않음을 간접 검증합니다.
  */
  @Test
@@ -378,19 +388,19 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  // arrange — saveDocument 의 인자 capture
  val docSlot = slot<Document>()
  val pathSlot = slot<String>()
- coEvery { documentRepository.saveDocument(capture(docSlot), capture(pathSlot)) } answers {
+ coEvery { documentRepository.saveDocument(capture(docSlot), any(), capture(pathSlot)) } answers {
  val doc = docSlot.captured
  val path = pathSlot.captured
  File(path).outputStream().use { os ->
- dnoteSerializer.serialize(doc, os)
+ dnoteSerializer.serialize(doc, secondArg(), os)
  }
  }
 
  // act
  val item = repository.createDocument(displayName = "saveDocument 검증")
 
- // assert: saveDocument 호출됨 (1-arg API)
- coVerify(exactly = 1) { documentRepository.saveDocument(any(), eq(item.sourceUri)) }
+ // assert: saveDocument 호출됨 (표시명 인자 없는 API)
+ coVerify(exactly = 1) { documentRepository.saveDocument(any(), any(), eq(item.sourceUri)) }
 
  // assert: manifest SSoT 흐름 — saveDocument 에 전달된 Document 가 metadata.displayName 사전 갱신 상태
  assertThat(docSlot.captured.metadata).isNotNull()
@@ -400,12 +410,12 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  }
 
  // ────────────────────────────────────────────────────────────────
- // S5: rename → documentRepository.saveDocument 1-arg API 호출 봉인
+ // S5: rename → documentRepository.saveDocument 표시명 인자 없는 API 호출 봉인
  // ────────────────────────────────────────────────────────────────
 
  /**
- * **S5** — `rename` 이 [DocumentRepository.saveDocument] 1-arg API 를 호출하는지 검증
- * (1-arg API 정합 봉인).
+ * **S5** — `rename` 이 [DocumentRepository.saveDocument] 표시명 인자 없는 API 를 호출하는지 검증
+ * (표시명 인자 없는 API 정합 봉인).
  *
  * createDocument 도 saveDocument 를 호출하므로 본 테스트는 createDocument 후 추가 1회 호출 검증.
  */
@@ -416,11 +426,11 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
 
  // arrange — rename 호출의 saveDocument 인자만 capture
  val renamedDocSlot = slot<Document>()
- coEvery { documentRepository.saveDocument(capture(renamedDocSlot), any()) } answers {
+ coEvery { documentRepository.saveDocument(capture(renamedDocSlot), any(), any()) } answers {
  val doc = renamedDocSlot.captured
- val path = secondArg<String>()
+ val path = thirdArg<String>()
  File(path).outputStream().use { os ->
- dnoteSerializer.serialize(doc, os)
+ dnoteSerializer.serialize(doc, secondArg(), os)
  }
  }
 
@@ -452,11 +462,11 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  coEvery { documentRepository.createDocument() } returns emptyDoc
 
  val docSlot = slot<Document>()
- coEvery { documentRepository.saveDocument(capture(docSlot), any()) } answers {
+ coEvery { documentRepository.saveDocument(capture(docSlot), any(), any()) } answers {
  val doc = docSlot.captured
- val path = secondArg<String>()
+ val path = thirdArg<String>()
  File(path).outputStream().use { os ->
- dnoteSerializer.serialize(doc, os)
+ dnoteSerializer.serialize(doc, secondArg(), os)
  }
  }
 
@@ -469,5 +479,25 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  assertThat(captured.pages).isEqualTo(emptyDoc.pages)
  assertThat(captured.metadata).isNotNull()
  assertThat(captured.metadata!!.displayName).isEqualTo("metadata-preservation")
+ }
+
+ // ────────────────────────────────────────────────────────────────
+ // S7: rename 의 다시 쓰기는 연 문서의 본문 저장소로
+ // ────────────────────────────────────────────────────────────────
+
+ /**
+ * **S7** — `rename` 은 연 문서([DocumentRepository.openDocument])의 본문 저장소를 그대로 [DocumentRepository.saveDocument]
+ * 에 넘긴다. 문서 값의 획 · 이미지 element 는 원본 키만 가지므로, 다른 저장소로 다시 쓰면 원본을 찾지 못해 이름 변경이
+ * 실패한다.
+ */
+ @Test
+ fun `S7 rename saves with the bodies of the opened document`() = runTest {
+ val item = repository.createDocument(displayName = "원본")
+ val openedBodies = MemoryBodyStore()
+ coEvery { documentRepository.openDocument(item.sourceUri) } returns OpenedDocument(Document.createEmpty(), openedBodies)
+
+ assertThat(repository.rename(item.id, "새 이름")).isTrue()
+
+ coVerify(exactly = 1) { documentRepository.saveDocument(any(), match { it === openedBodies }, item.sourceUri) }
  }
 }

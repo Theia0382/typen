@@ -52,7 +52,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testStroke
+import com.starpiece.docunote.testImage
+import com.starpiece.docunote.TestBodies
 
 /**
  * [DefaultPageRenderer] 단위 테스트.
@@ -1417,7 +1420,8 @@ class DefaultPageRendererTest : BaseTest() {
         target = RenderTarget.Screen,
         dpi = dpi,
         dirtyRect = dirtyRect,
-        reservedColor = ColorSpaceHint.SRGB
+        reservedColor = ColorSpaceHint.SRGB,
+        bodies = TestBodies.store
     )
 
     private fun makeParagraph(id: ParagraphId, text: String): Paragraph = Paragraph(
@@ -1477,7 +1481,7 @@ class DefaultPageRendererTest : BaseTest() {
         id: String,
         zOrder: Int,
         bounds: RectEMU = RectEMU(0, 0, 100_000, 100_000)
-    ): StrokeElement = StrokeElement(
+    ): StrokeElement = testStroke(
         id = ElementId(id),
         bounds = bounds,
         zOrder = zOrder,
@@ -1512,11 +1516,11 @@ class DefaultPageRendererTest : BaseTest() {
         id: String,
         zOrder: Int,
         bounds: RectEMU = RectEMU(0, 0, 100_000, 100_000)
-    ): ImageElement = ImageElement(
+    ): ImageElement = testImage(
         id = ElementId(id),
         bounds = bounds,
         zOrder = zOrder,
-        media = testImageMedia("media/$id.png"),
+        media = testMedia("media/$id.png"),
         mimeType = "image/png"
     )
 }

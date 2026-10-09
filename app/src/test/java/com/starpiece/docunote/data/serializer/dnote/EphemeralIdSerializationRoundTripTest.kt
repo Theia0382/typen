@@ -12,6 +12,9 @@ import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import com.starpiece.docunote.deserializeDocument
+import com.starpiece.docunote.serialize
+import com.starpiece.docunote.TestImageLodEncoder
 
 /**
  * 오버플로 자식 [com.starpiece.docunote.domain.document.model.EphemeralPage] id 안정화가
@@ -28,7 +31,7 @@ import java.io.ByteArrayOutputStream
  */
 class EphemeralIdSerializationRoundTripTest {
 
-    private val serializer = DnoteDocumentSerializer()
+    private val serializer = DnoteDocumentSerializer(TestImageLodEncoder)
 
     private fun newEngine(): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
@@ -43,7 +46,7 @@ class EphemeralIdSerializationRoundTripTest {
     private fun roundTrip(document: Document): Document {
         val out = ByteArrayOutputStream()
         serializer.serialize(document, out)
-        return serializer.deserialize(ByteArrayInputStream(out.toByteArray()))
+        return serializer.deserializeDocument(ByteArrayInputStream(out.toByteArray()))
     }
 
     @Test

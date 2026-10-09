@@ -22,6 +22,7 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import com.starpiece.docunote.domain.document.body.MemoryBodyStore
 
 /**
  * ShapeRendererImpl 렌더링 통합 테스트
@@ -76,7 +77,8 @@ class ShapeRenderingTest {
      */
     private val screenMediaContext = RenderMediaContext(
         target = RenderTarget.Screen,
-        dpi = TEST_DPI
+        dpi = TEST_DPI,
+        bodies = MemoryBodyStore()
     )
 
     @Before

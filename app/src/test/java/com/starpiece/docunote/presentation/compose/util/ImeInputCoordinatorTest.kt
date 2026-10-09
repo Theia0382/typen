@@ -26,6 +26,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.docunote.TestBodies
 
 /**
  * [ImeInputCoordinator] 의 회귀 방지 하니스 — 실 [EditorViewModel] + 실 [EditorEngineImpl] +
@@ -88,7 +89,7 @@ class ImeInputCoordinatorTest {
         )
         countingEngine = CountingUndoGroupEditorEngine(realEngine)
 
-        viewModel = EditorViewModel(editorEngine = countingEngine, initialDocument = built.document)
+        viewModel = EditorViewModel(editorEngine = countingEngine, initialDocument = built.document, initialBodies = TestBodies.store)
 
         coordinator = ImeInputCoordinator(
             dispatch = { command -> dispatched += command; viewModel.dispatch(command) },

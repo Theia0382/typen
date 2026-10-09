@@ -30,7 +30,8 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testImage
 
 /**
  * crop delta 역변환 재발방지 가드 (AC3 / AC4) — resize 후 crop(scale≠1) 및 rotate 후 crop(θ≠0)
@@ -205,31 +206,31 @@ class ImageCropInverseDeltaGuardTest : BaseTest() {
     //   → full-source frame F=(0,0,1000,1000).
     // ─────────────────────────────────────────────────────────────────────────
 
-    private fun croppedScaled(scale: Float): ImageElement = ImageElement(
+    private fun croppedScaled(scale: Float): ImageElement = testImage(
         id = ElementId.generate(),
         bounds = RectEMU(200, 200, 600, 600),
         zOrder = 0,
-        media = testImageMedia("media/img-scaled.png"),
+        media = testMedia("media/img-scaled.png"),
         mimeType = "image/png",
         transform = ElementTransform(scaleX = scale, scaleY = scale),
         style = ImageStyle(crop = ImageCrop(0.2f, 0.2f, 0.6f, 0.6f))
     )
 
-    private fun croppedRotated(rotationDeg: Float): ImageElement = ImageElement(
+    private fun croppedRotated(rotationDeg: Float): ImageElement = testImage(
         id = ElementId.generate(),
         bounds = RectEMU(200, 200, 600, 600),
         zOrder = 0,
-        media = testImageMedia("media/img-rot.png"),
+        media = testMedia("media/img-rot.png"),
         mimeType = "image/png",
         transform = ElementTransform(rotation = rotationDeg),
         style = ImageStyle(crop = ImageCrop(0.2f, 0.2f, 0.6f, 0.6f))
     )
 
-    private fun croppedScaledRotated(scale: Float, rotationDeg: Float): ImageElement = ImageElement(
+    private fun croppedScaledRotated(scale: Float, rotationDeg: Float): ImageElement = testImage(
         id = ElementId.generate(),
         bounds = RectEMU(200, 200, 600, 600),
         zOrder = 0,
-        media = testImageMedia("media/img-scaled-rot.png"),
+        media = testMedia("media/img-scaled-rot.png"),
         mimeType = "image/png",
         transform = ElementTransform(rotation = rotationDeg, scaleX = scale, scaleY = scale),
         style = ImageStyle(crop = ImageCrop(0.2f, 0.2f, 0.6f, 0.6f))

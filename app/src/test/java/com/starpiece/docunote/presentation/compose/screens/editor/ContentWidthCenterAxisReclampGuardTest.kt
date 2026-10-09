@@ -48,6 +48,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.docunote.TestBodies
 
 /**
  * 문서 최대 폭이 바뀐 확대 상태에서 가로 중심축을 고정하는 재-clamp 보정(`EditorCanvas` 의 재-clamp
@@ -481,7 +482,7 @@ class ContentWidthCenterAxisReclampGuardTest : BaseTest() {
 
     private fun newEditorViewModel(document: Document): EditorViewModel {
         val engine = EditorEngineImpl(layoutEngine = newRealLayoutEngine())
-        return EditorViewModel(editorEngine = engine, initialDocument = document)
+        return EditorViewModel(editorEngine = engine, initialDocument = document, initialBodies = TestBodies.store)
     }
 
     private fun buildPermanentPage(widthPx: Int, heightPx: Int): PermanentPage {

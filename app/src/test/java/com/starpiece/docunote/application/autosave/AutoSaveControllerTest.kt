@@ -37,6 +37,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.docunote.TestBodies
+import com.starpiece.docunote.record
+import com.starpiece.docunote.saveDocument
+import com.starpiece.docunote.domain.document.body.BodyLookup
+import com.starpiece.docunote.domain.document.repository.OpenedDocument
 
 /**
  * [AutoSaveController] 단위 테스트 — T5(저장 실패 주입) / F1(실패 처리 순서) / T6(배선·무음화) /
@@ -82,6 +87,7 @@ class AutoSaveControllerTest {
             recoverySnapshotStore = recoverySnapshotStore,
             logger = recordingLogger,
             lockDispatcher = testDispatcher,
+            bodies = TestBodies.store,
         )
     }
 
@@ -91,13 +97,13 @@ class AutoSaveControllerTest {
 
     @Test
     fun t5_failedSave_doesNotPropagate_transitionsToError_recordsFailureOnce() = runTest(testDispatcher) {
-        coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
+        coEvery { libraryRepository.saveDocument(any(), any(), any()) } throws RuntimeException("disk full")
         val loopJob = controller.start(this)
 
         documentVersion.value = 1L
         advanceUntilIdle()
 
-        coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, any()) }
+        coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, any(), any()) }
         assertTrue(controller.savingState.value is SavingState.Error)
         assertEquals(1, saveFailureStore.recordCalls.size)
         assertEquals(itemId, saveFailureStore.recordCalls[0].first)
@@ -106,12 +112,12 @@ class AutoSaveControllerTest {
 
     @Test
     fun t5_persistentFailure_doesNotStormSaveOrRecord_across60sVirtualTime() = runTest(testDispatcher) {
-        coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
+        coEvery { libraryRepository.saveDocument(any(), any(), any()) } throws RuntimeException("disk full")
         val loopJob = controller.start(this)
 
         documentVersion.value = 1L
         advanceUntilIdle()
-        coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, any()) }
+        coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, any(), any()) }
         assertEquals(1, saveFailureStore.recordCalls.size)
         assertEquals(1, recoverySnapshotStore.recordCalls.size)
 
@@ -120,7 +126,7 @@ class AutoSaveControllerTest {
         advanceTimeBy(60_000L)
         advanceUntilIdle()
 
-        coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, any()) }
+        coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, any(), any()) }
         assertEquals(1, saveFailureStore.recordCalls.size)
         assertEquals(
             "T-AC1-3 — 지속 실패 중에도 스냅샷 write 는 마커와 동일 상한을 공유한다 (R5)",
@@ -132,17 +138,17 @@ class AutoSaveControllerTest {
 
     @Test
     fun t5_versionIncreaseAfterFailure_naturallyRetries_andSucceeds() = runTest(testDispatcher) {
-        coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
+        coEvery { libraryRepository.saveDocument(any(), any(), any()) } throws RuntimeException("disk full")
         val loopJob = controller.start(this)
         documentVersion.value = 1L
         advanceUntilIdle()
-        coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, any()) }
+        coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, any(), any()) }
 
-        coEvery { libraryRepository.saveDocument(any(), any()) } returns SaveDocumentOutcome.SAVED
+        coEvery { libraryRepository.saveDocument(any(), any(), any()) } returns SaveDocumentOutcome.SAVED
         documentVersion.value = 2L
         advanceUntilIdle()
 
-        coVerify(exactly = 2) { libraryRepository.saveDocument(itemId, any()) }
+        coVerify(exactly = 2) { libraryRepository.saveDocument(itemId, any(), any()) }
         assertEquals(SavingState.Idle, controller.savingState.value)
         assertEquals(listOf(itemId), saveFailureStore.clearCalls)
         assertEquals("성공 소거는 마커와 나란히 복구 스냅샷도 해소한다 (P9(i))", listOf(itemId), recoverySnapshotStore.clearCalls)
@@ -152,7 +158,7 @@ class AutoSaveControllerTest {
     @Test
     fun t5_flushNow_bypassesFailureBackoff_lastChanceRetry() = runTest(testDispatcher) {
         var attempt = 0
-        coEvery { libraryRepository.saveDocument(any(), any()) } coAnswers {
+        coEvery { libraryRepository.saveDocument(any(), any(), any()) } coAnswers {
             attempt += 1
             if (attempt == 1) throw RuntimeException("disk full")
             SaveDocumentOutcome.SAVED
@@ -160,13 +166,13 @@ class AutoSaveControllerTest {
         val loopJob = controller.start(this)
         documentVersion.value = 1L
         advanceUntilIdle()
-        coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, any()) }
+        coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, any(), any()) }
         assertTrue(controller.savingState.value is SavingState.Error)
 
         // 재시도 미도입 방침의 잔존 창 재현 — 새 mutation 없이 명시 flushNow (onDispose 의 마지막 기회)
         controller.flushNow()
 
-        coVerify(exactly = 2) { libraryRepository.saveDocument(itemId, any()) }
+        coVerify(exactly = 2) { libraryRepository.saveDocument(itemId, any(), any()) }
         assertEquals(SavingState.Idle, controller.savingState.value)
         loopJob.cancelAndJoin()
     }
@@ -185,7 +191,7 @@ class AutoSaveControllerTest {
      */
     @Test
     fun f1a_failedRecord_isRetried_onNextFlushOfSameVersion() = runTest(testDispatcher) {
-        coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
+        coEvery { libraryRepository.saveDocument(any(), any(), any()) } throws RuntimeException("disk full")
         saveFailureStore.recordFailuresRemaining = 1
         documentVersion.value = 1L
 
@@ -205,14 +211,14 @@ class AutoSaveControllerTest {
      */
     @Test
     fun f1a_successfullyRecordedVersion_isNotRewritten_onRepeatedFlush() = runTest(testDispatcher) {
-        coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
+        coEvery { libraryRepository.saveDocument(any(), any(), any()) } throws RuntimeException("disk full")
         documentVersion.value = 1L
 
         controller.flushNow()
         controller.flushNow()
         controller.flushNow()
 
-        coVerify(exactly = 3) { libraryRepository.saveDocument(itemId, any()) }
+        coVerify(exactly = 3) { libraryRepository.saveDocument(itemId, any(), any()) }
         assertEquals("기록에 성공한 version 은 재기록 대상이 아니다", 1, saveFailureStore.recordCalls.size)
     }
 
@@ -230,7 +236,7 @@ class AutoSaveControllerTest {
 
         controller.flushNow()
 
-        coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, any()) }
+        coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, any(), any()) }
         assertEquals(listOf(itemId), saveFailureStore.clearCalls)
         assertEquals(
             "T-I3a — 마커 clear 가 던져도 복구 스냅샷 clear 는 개별 흡수라 도달한다 (I-3)",
@@ -246,7 +252,7 @@ class AutoSaveControllerTest {
 
         // 성공 확정(savedVersion 갱신)도 뒤집히지 않았다 — 같은 version 재flush 는 no-op.
         controller.flushNow()
-        coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, any()) }
+        coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, any(), any()) }
     }
 
     // ========================================
@@ -259,13 +265,13 @@ class AutoSaveControllerTest {
         documentVersion.value = 1L
         advanceUntilIdle()
 
-        coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, currentDocumentValue) }
+        coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, currentDocumentValue, any()) }
         loopJob.cancelAndJoin()
     }
 
     @Test
     fun t6_silentFailure_nonPropagating_butObservableViaStateAndRecord() = runTest(testDispatcher) {
-        coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("boom")
+        coEvery { libraryRepository.saveDocument(any(), any(), any()) } throws RuntimeException("boom")
         val loopJob = controller.start(this)
 
         documentVersion.value = 1L
@@ -283,7 +289,7 @@ class AutoSaveControllerTest {
 
     @Test
     fun t7_cancellationException_rethrown_noAbsorptionSideEffects() = runTest(testDispatcher) {
-        coEvery { libraryRepository.saveDocument(any(), any()) } throws CancellationException("cancelled")
+        coEvery { libraryRepository.saveDocument(any(), any(), any()) } throws CancellationException("cancelled")
         documentVersion.value = 1L
 
         // runTest 본체에서 직접 던지면 테스트 코루틴 자체의 취소로 흡수되어 단언이 무의미해지므로,
@@ -301,9 +307,9 @@ class AutoSaveControllerTest {
         // savedVersion 무변 검증 — 간접(행동) 확인: 이후 정상 저장이 실제로 재시도되어야 한다.
         // savedVersion 이 취소된 시도에도 잘못 갱신됐다면 이 후속 flushNow 는 no-op 이 되어
         // saveDocument 총 호출 수가 1(취소된 시도)에 머문다.
-        coEvery { libraryRepository.saveDocument(any(), any()) } returns SaveDocumentOutcome.SAVED
+        coEvery { libraryRepository.saveDocument(any(), any(), any()) } returns SaveDocumentOutcome.SAVED
         controller.flushNow()
-        coVerify(exactly = 2) { libraryRepository.saveDocument(itemId, any()) }
+        coVerify(exactly = 2) { libraryRepository.saveDocument(itemId, any(), any()) }
     }
 
     /**
@@ -314,7 +320,7 @@ class AutoSaveControllerTest {
      */
     @Test
     fun d1_cancellationDuringSave_restoresPreSaveState_notStuckInSaving() = runTest(testDispatcher) {
-        coEvery { libraryRepository.saveDocument(any(), any()) } throws CancellationException("cancelled")
+        coEvery { libraryRepository.saveDocument(any(), any(), any()) } throws CancellationException("cancelled")
         documentVersion.value = 1L
 
         val job = launch { controller.flushNow() }
@@ -334,7 +340,7 @@ class AutoSaveControllerTest {
      */
     @Test
     fun d1_cancellationDuringSave_preservesPriorErrorSurface() = runTest(testDispatcher) {
-        coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
+        coEvery { libraryRepository.saveDocument(any(), any(), any()) } throws RuntimeException("disk full")
         documentVersion.value = 1L
         controller.flushNow()
         assertEquals(
@@ -342,7 +348,7 @@ class AutoSaveControllerTest {
             controller.savingState.value,
         )
 
-        coEvery { libraryRepository.saveDocument(any(), any()) } throws CancellationException("cancelled")
+        coEvery { libraryRepository.saveDocument(any(), any(), any()) } throws CancellationException("cancelled")
         documentVersion.value = 2L
         val job = launch { controller.flushNow() }
         job.join()
@@ -397,7 +403,7 @@ class AutoSaveControllerTest {
      */
     @Test
     fun tv1a_ordinaryFailure_bothTransitions_failedVersionEqualsAttemptVersion() = runTest(testDispatcher) {
-        coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
+        coEvery { libraryRepository.saveDocument(any(), any(), any()) } throws RuntimeException("disk full")
         val recordGate = CompletableDeferred<Unit>()
         saveFailureStore.recordGate = recordGate
         documentVersion.value = 5L
@@ -423,7 +429,7 @@ class AutoSaveControllerTest {
      */
     @Test
     fun tv1b_targetAbsent_settledFirstTransition_failedVersionEqualsAttemptVersion() = runTest(testDispatcher) {
-        coEvery { libraryRepository.saveDocument(any(), any()) } returns SaveDocumentOutcome.TARGET_ABSENT
+        coEvery { libraryRepository.saveDocument(any(), any(), any()) } returns SaveDocumentOutcome.TARGET_ABSENT
         documentVersion.value = 7L
 
         controller.flushNow()
@@ -440,7 +446,7 @@ class AutoSaveControllerTest {
      */
     @Test
     fun tv1c_lastFailedVersionIdentity_reentrantBoundaryMatchesFailedVersion() = runTest(testDispatcher) {
-        coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
+        coEvery { libraryRepository.saveDocument(any(), any(), any()) } throws RuntimeException("disk full")
         val loopJob = controller.start(this)
         documentVersion.value = 4L
         advanceUntilIdle()
@@ -451,7 +457,7 @@ class AutoSaveControllerTest {
         advanceTimeBy(60_000L)
         advanceUntilIdle()
         // failedVersion == lastFailedVersion 이 아니면 재진입 경계가 열려 추가 저장이 발생한다.
-        coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, any()) }
+        coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, any(), any()) }
         loopJob.cancelAndJoin()
     }
 
@@ -463,7 +469,7 @@ class AutoSaveControllerTest {
      */
     @Test
     fun tv1d_editInterventionDuringRecord_settledTransition_retainsCapturedAttemptVersion() = runTest(testDispatcher) {
-        coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
+        coEvery { libraryRepository.saveDocument(any(), any(), any()) } throws RuntimeException("disk full")
         saveFailureStore.onRecord = { documentVersion.value = 2L }
         documentVersion.value = 1L
 
@@ -490,11 +496,11 @@ class AutoSaveControllerTest {
 
         advanceTimeBy(AutoSaveController.DEBOUNCE_MS - 100)
         runCurrent()
-        coVerify(exactly = 0) { libraryRepository.saveDocument(any(), any()) }
+        coVerify(exactly = 0) { libraryRepository.saveDocument(any(), any(), any()) }
 
         advanceTimeBy(200)
         runCurrent()
-        coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, any()) }
+        coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, any(), any()) }
         loopJob.cancelAndJoin()
     }
 
@@ -525,13 +531,13 @@ class AutoSaveControllerTest {
         while (currentTime < AutoSaveController.MAX_WAIT_MS - stepMs) {
             mutateAndAdvance()
         }
-        coVerify(exactly = 0) { libraryRepository.saveDocument(any(), any()) }
+        coVerify(exactly = 0) { libraryRepository.saveDocument(any(), any(), any()) }
 
         // (ii) 상한 통과 — 연속 입력 중에도 상한이 저장을 강제한다. 정확히 1회.
         while (currentTime < AutoSaveController.MAX_WAIT_MS + AutoSaveController.DEBOUNCE_MS + stepMs) {
             mutateAndAdvance()
         }
-        coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, any()) }
+        coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, any(), any()) }
         loopJob.cancelAndJoin()
     }
 
@@ -548,7 +554,7 @@ class AutoSaveControllerTest {
         val documentAtV2 = Document.createEmpty()
         assertTrue("두 스냅샷은 서로 다른 인스턴스여야 한다", documentAtV1 !== documentAtV2)
 
-        coEvery { libraryRepository.saveDocument(any(), any()) } coAnswers { delay(500); SaveDocumentOutcome.SAVED }
+        coEvery { libraryRepository.saveDocument(any(), any(), any()) } coAnswers { delay(500); SaveDocumentOutcome.SAVED }
         val loopJob = controller.start(this)
 
         documentVersion.value = 1L
@@ -559,29 +565,29 @@ class AutoSaveControllerTest {
         currentDocumentValue = documentAtV2 // 저장 도중 문서 인스턴스 교체
         advanceTimeBy(500)
         runCurrent() // 첫 저장 완료 (version=1 스냅샷)
-        coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, any()) }
-        coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, documentAtV1) }
-        coVerify(exactly = 0) { libraryRepository.saveDocument(itemId, documentAtV2) }
+        coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, any(), any()) }
+        coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, documentAtV1, any()) }
+        coVerify(exactly = 0) { libraryRepository.saveDocument(itemId, documentAtV2, any()) }
 
         // 저장 도중 mutation 은 dirty 로 남아 후속 debounce 사이클이 재저장한다 — 이때는 신 인스턴스.
         advanceTimeBy(AutoSaveController.DEBOUNCE_MS)
         runCurrent()
-        coVerify(exactly = 2) { libraryRepository.saveDocument(itemId, any()) }
-        coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, documentAtV2) }
+        coVerify(exactly = 2) { libraryRepository.saveDocument(itemId, any(), any()) }
+        coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, documentAtV2, any()) }
         loopJob.cancelAndJoin()
     }
 
     @Test
     fun t8_flushNow_noOpWhenNotDirty() = runTest(testDispatcher) {
         controller.flushNow()
-        coVerify(exactly = 0) { libraryRepository.saveDocument(any(), any()) }
+        coVerify(exactly = 0) { libraryRepository.saveDocument(any(), any(), any()) }
     }
 
     @Test
     fun t8_concurrentEntryPoints_serializeViaMutex_noConcurrentSaveDocument() = runTest(testDispatcher) {
         var concurrent = 0
         var maxConcurrent = 0
-        coEvery { libraryRepository.saveDocument(any(), any()) } coAnswers {
+        coEvery { libraryRepository.saveDocument(any(), any(), any()) } coAnswers {
             concurrent += 1
             maxConcurrent = maxOf(maxConcurrent, concurrent)
             delay(200)
@@ -598,14 +604,14 @@ class AutoSaveControllerTest {
         flushB.join()
 
         assertEquals("mutex 직렬화 위반 — 동시 saveDocument 실행 관측", 1, maxConcurrent)
-        coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, any()) }
+        coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, any(), any()) }
         loopJob.cancelAndJoin()
     }
 
     // 가상 시간 단일 스레드라 Main 교착은 이 테스트가 아니라 AutoSaveDisposeFlushDeadlockGuardTest 가 잰다.
     @Test
     fun t8_flushDuringLoopSave_waitsForLock_thenNoOps_noDuplicateWrite() = runTest(testDispatcher) {
-        coEvery { libraryRepository.saveDocument(any(), any()) } coAnswers { delay(1_500); SaveDocumentOutcome.SAVED }
+        coEvery { libraryRepository.saveDocument(any(), any(), any()) } coAnswers { delay(1_500); SaveDocumentOutcome.SAVED }
         val loopJob = controller.start(this)
 
         documentVersion.value = 1L
@@ -619,7 +625,7 @@ class AutoSaveControllerTest {
         flushJob.join()
 
         // lock 획득 후 dirty 가 이미 무효(루프의 저장이 savedVersion 을 이미 갱신)라 no-op.
-        coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, any()) }
+        coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, any(), any()) }
 
         // R-2: 대기 예산 — flush 는 진행 중 저장의 완료를 넘어 지연되지 않는다. 이 단언이 없으면
         // "언젠가 끝난다" 만 보게 되어, lock 이 무기한 붙잡히는 회귀(ON_PAUSE flush 가 화면
@@ -631,12 +637,12 @@ class AutoSaveControllerTest {
 
     @Test
     fun t8_persistentFailure_loopPerspective_noSaveStorm() = runTest(testDispatcher) {
-        coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
+        coEvery { libraryRepository.saveDocument(any(), any(), any()) } throws RuntimeException("disk full")
         val loopJob = controller.start(this)
 
         documentVersion.value = 1L
         advanceUntilIdle()
-        coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, any()) }
+        coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, any(), any()) }
         assertEquals(
             "루프 관점에서도 스냅샷 write 는 마커와 동일 상한을 공유한다 (T-AC1-3)",
             1,
@@ -646,7 +652,7 @@ class AutoSaveControllerTest {
         advanceTimeBy(30_000L)
         advanceUntilIdle()
 
-        coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, any()) }
+        coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, any(), any()) }
         assertEquals(
             "30초 경과 후에도 스냅샷 write 가 폭주하지 않아야 한다",
             1,
@@ -665,7 +671,7 @@ class AutoSaveControllerTest {
      */
     @Test
     fun tac1_1_failedSave_recordsSnapshot_transitionsToError_withSnapshotPreservedTrue() = runTest(testDispatcher) {
-        coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
+        coEvery { libraryRepository.saveDocument(any(), any(), any()) } throws RuntimeException("disk full")
         val documentAtFailure = currentDocumentValue
         documentVersion.value = 1L
 
@@ -697,7 +703,7 @@ class AutoSaveControllerTest {
      */
     @Test
     fun tac1_1_snapshotRecordFailure_transitionsToError_withSnapshotPreservedFalse() = runTest(testDispatcher) {
-        coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
+        coEvery { libraryRepository.saveDocument(any(), any(), any()) } throws RuntimeException("disk full")
         recoverySnapshotStore.recordThrows = java.io.IOException("snapshot write failed")
         documentVersion.value = 1L
 
@@ -716,7 +722,7 @@ class AutoSaveControllerTest {
      */
     @Test
     fun tac1_2_sameVersionRetry_doesNotReserializeSnapshot_newVersionRerecords() = runTest(testDispatcher) {
-        coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
+        coEvery { libraryRepository.saveDocument(any(), any(), any()) } throws RuntimeException("disk full")
         documentVersion.value = 1L
 
         controller.flushNow()
@@ -737,7 +743,7 @@ class AutoSaveControllerTest {
      */
     @Test
     fun tac1_5_targetAbsent_noAdvance_noMarkerOrSnapshotRecord_latchStopsFurtherSaveAttempts() = runTest(testDispatcher) {
-        coEvery { libraryRepository.saveDocument(any(), any()) } returns SaveDocumentOutcome.TARGET_ABSENT
+        coEvery { libraryRepository.saveDocument(any(), any(), any()) } returns SaveDocumentOutcome.TARGET_ABSENT
         documentVersion.value = 1L
 
         controller.flushNow()
@@ -748,13 +754,13 @@ class AutoSaveControllerTest {
         )
         assertEquals("TARGET_ABSENT 는 마커를 기록하지 않는다", 0, saveFailureStore.recordCalls.size)
         assertEquals("TARGET_ABSENT 는 스냅샷을 기록하지 않는다", 0, recoverySnapshotStore.recordCalls.size)
-        coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, any()) }
+        coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, any(), any()) }
 
         // latch — 후속 편집(documentVersion 전진)에도 saveDocument 추가 호출이 없어야 한다
         // (latch 가 세워진 뒤에는 saveOnce 가 saveDocument 호출 자체를 생략한다).
         documentVersion.value = 2L
         controller.flushNow()
-        coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, any()) }
+        coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, any(), any()) }
     }
 
     /**
@@ -770,7 +776,7 @@ class AutoSaveControllerTest {
      */
     @Test
     fun tac1_6_recoverySnapshotStoreExceptions_areAbsorbed_doNotFlipSaveOutcome() = runTest(testDispatcher) {
-        coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
+        coEvery { libraryRepository.saveDocument(any(), any(), any()) } throws RuntimeException("disk full")
         recoverySnapshotStore.recordThrows = RuntimeException("snapshot io failure")
         documentVersion.value = 1L
         controller.flushNow() // 예외가 여기서 전파되면 테스트가 실패한다.
@@ -778,7 +784,7 @@ class AutoSaveControllerTest {
 
         recoverySnapshotStore.recordThrows = null
         recoverySnapshotStore.clearThrows = java.io.IOException("recovery snapshot clear failed")
-        coEvery { libraryRepository.saveDocument(any(), any()) } returns SaveDocumentOutcome.SAVED
+        coEvery { libraryRepository.saveDocument(any(), any(), any()) } returns SaveDocumentOutcome.SAVED
         documentVersion.value = 2L
         controller.flushNow() // clear 실패도 전파되면 안 된다.
         assertEquals(
@@ -813,7 +819,7 @@ class AutoSaveControllerTest {
      */
     @Test
     fun tac1_8_snapshotRecordCancellation_doesNotSuppressErrorSurfacing() = runTest(testDispatcher) {
-        coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
+        coEvery { libraryRepository.saveDocument(any(), any(), any()) } throws RuntimeException("disk full")
         recoverySnapshotStore.recordThrows = CancellationException("cancelled")
         documentVersion.value = 1L
 
@@ -852,7 +858,7 @@ class AutoSaveControllerTest {
      */
     @Test
     fun t_r2a_successCleanupCancellation_bothClearsCompleteImmuneToCancellation() = runTest(testDispatcher) {
-        coEvery { libraryRepository.saveDocument(any(), any()) } returns SaveDocumentOutcome.SAVED
+        coEvery { libraryRepository.saveDocument(any(), any(), any()) } returns SaveDocumentOutcome.SAVED
         val clearGate = CompletableDeferred<Unit>()
         saveFailureStore.clearGate = clearGate
         documentVersion.value = 1L
@@ -876,7 +882,7 @@ class AutoSaveControllerTest {
 
         // savedVersion 전진 — 같은 version 재flush 는 no-op.
         controller.flushNow()
-        coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, any()) }
+        coVerify(exactly = 1) { libraryRepository.saveDocument(itemId, any(), any()) }
     }
 
     /**
@@ -896,7 +902,7 @@ class AutoSaveControllerTest {
      */
     @Test
     fun t_r2b_failureRecordCancellation_settledTransitionCompletesImmuneToCancellation() = runTest(testDispatcher) {
-        coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
+        coEvery { libraryRepository.saveDocument(any(), any(), any()) } throws RuntimeException("disk full")
         val recordGate = CompletableDeferred<Unit>()
         saveFailureStore.recordGate = recordGate
         documentVersion.value = 1L
@@ -932,7 +938,7 @@ class AutoSaveControllerTest {
     @Test
     fun t_r2c_cancellationLandingDuringSave_recoveredByFollowupFlush() = runTest(testDispatcher) {
         val saveGate = CompletableDeferred<Unit>()
-        coEvery { libraryRepository.saveDocument(any(), any()) } coAnswers {
+        coEvery { libraryRepository.saveDocument(any(), any(), any()) } coAnswers {
             saveGate.await()
             SaveDocumentOutcome.SAVED
         }
@@ -955,7 +961,7 @@ class AutoSaveControllerTest {
 
         // onDispose 의 마지막 기회 flush 모사 — dirty(savedVersion 미갱신)가 재저장을 회수한다.
         controller.flushNow()
-        coVerify(exactly = 2) { libraryRepository.saveDocument(itemId, any()) }
+        coVerify(exactly = 2) { libraryRepository.saveDocument(itemId, any(), any()) }
         assertEquals(SavingState.Idle, controller.savingState.value)
         assertEquals(listOf(itemId), saveFailureStore.clearCalls)
         assertEquals(listOf(itemId), recoverySnapshotStore.clearCalls)
@@ -1009,7 +1015,7 @@ class AutoSaveControllerTest {
     @Test
     fun t_p10_saveCancelledMidSave_logsWarningWithLandingIdentifier() = runTest(testDispatcher) {
         val saveGate = CompletableDeferred<Unit>()
-        coEvery { libraryRepository.saveDocument(any(), any()) } coAnswers {
+        coEvery { libraryRepository.saveDocument(any(), any(), any()) } coAnswers {
             saveGate.await()
             SaveDocumentOutcome.SAVED
         }
@@ -1038,7 +1044,7 @@ class AutoSaveControllerTest {
      */
     @Test
     fun t_p10_clearFailureRecordSelfCancellation_logsWarningWithLandingIdentifier() = runTest(testDispatcher) {
-        coEvery { libraryRepository.saveDocument(any(), any()) } returns SaveDocumentOutcome.SAVED
+        coEvery { libraryRepository.saveDocument(any(), any(), any()) } returns SaveDocumentOutcome.SAVED
         saveFailureStore.clearThrowsCancellation = true
         documentVersion.value = 1L
 
@@ -1060,7 +1066,7 @@ class AutoSaveControllerTest {
      */
     @Test
     fun t_p10_recordFailureSelfCancellation_logsWarningWithLandingIdentifier() = runTest(testDispatcher) {
-        coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
+        coEvery { libraryRepository.saveDocument(any(), any(), any()) } throws RuntimeException("disk full")
         saveFailureStore.recordThrowsCancellation = true
         documentVersion.value = 1L
 
@@ -1172,14 +1178,14 @@ private class FakeRecoverySnapshotStore : RecoverySnapshotStore {
     /** 설정되면 [clear] 가 이 [Throwable] 을 던진다(호출 기록 후) — [recordThrows] 와 동형. */
     var clearThrows: Throwable? = null
 
-    override suspend fun record(itemId: String, document: Document, failedAt: Long, reason: SaveFailureReason) {
+    override suspend fun record(itemId: String, document: Document, bodies: BodyLookup, failedAt: Long, reason: SaveFailureReason) {
         coroutineContext.ensureActive()
         recordCalls += RecordCall(itemId, document, failedAt, reason)
         recordThrows?.let { throw it }
     }
 
     override suspend fun findProposable(itemId: String): RecoverySnapshotMeta? = null
-    override suspend fun readDocument(itemId: String): Document? = null
+    override suspend fun readDocument(itemId: String): OpenedDocument? = null
 
     override suspend fun clear(itemId: String) {
         coroutineContext.ensureActive()

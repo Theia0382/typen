@@ -1,5 +1,6 @@
 package com.starpiece.docunote.domain.export
 
+import com.starpiece.docunote.domain.document.body.BodyLookup
 import com.starpiece.docunote.domain.document.model.Document
 import java.io.OutputStream
 
@@ -69,7 +70,7 @@ import java.io.OutputStream
  * // 사용자가 기존 파일을 골라 덮어쓸 수 있으므로 잘라 내기 모드("wt")로 연다 — "w" 는 제공자에 따라
  * // 잘라 내지 않아 기존 파일의 꼬리 바이트가 남는다
  * contentResolver.openOutputStream(outputUri, "wt")?.use { stream ->
- *     val result = pdfExporter.export(document, stream)
+ *     val result = pdfExporter.export(document, bodies, stream)  // bodies = document 와 한 쌍인 원본 조회
  *     if (result.isSuccess) {
  *         Toast.makeText(context, "PDF 내보내기 완료", Toast.LENGTH_SHORT).show()
  *     } else {
@@ -108,8 +109,10 @@ interface PdfExporter {
      * 호출자 (Repository / Editor / Library) 가 Toast 등으로 안내합니다.
      *
      * @param document 출력 대상 (이미 로드된 Document 도메인 모델)
+     * @param bodies [document] 의 획 · 이미지 원본을 찾을 본문 저장소 — [document] 와 한 쌍인 저장소. PDF 는 언제나
+     *   원본으로 그린다(원본을 얻을 수 없으면 실패)
      * @param output 호출자가 미리 획득한 [OutputStream] (사용 후 호출자가 close 책임)
      * @return Result.success(Unit) 성공, Result.failure(throwable) 실패
      */
-    suspend fun export(document: Document, output: OutputStream): Result<Unit>
+    suspend fun export(document: Document, bodies: BodyLookup, output: OutputStream): Result<Unit>
 }

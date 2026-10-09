@@ -20,6 +20,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.docunote.TestBodies
 
 /**
  * [EditorViewModel] 의 대기 서식(pendingFormat) 처리와 커서 앞 N자 명령 —
@@ -58,7 +59,8 @@ class EditorViewModelPrecedingTextCommandsTest {
                 layoutEngine = StubLayoutEngine(),
                 undoStack = DefaultUndoStack(bufferWindowMs = 0L)
             ),
-            initialDocument = built.document
+            initialDocument = built.document,
+            initialBodies = TestBodies.store
         )
         val cursor = Cursor(built.paragraphIds.first(), 2)
         viewModel.setDocument(built.document, cursor, Selection.collapsed(cursor))

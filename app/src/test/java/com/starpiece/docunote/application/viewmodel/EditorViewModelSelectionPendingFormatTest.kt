@@ -37,6 +37,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.docunote.TestBodies
 
 /**
  * [EditorViewModel.consumePendingFormat] 의 base 산출 위임([com.starpiece.docunote.domain.editor.SelectionFormat.insertionBase],
@@ -90,7 +91,7 @@ class EditorViewModelSelectionPendingFormatTest {
         every { editorEngine.canRedo } returns false
         every { editorEngine.resolveDisplayPageId(any(), any(), any()) } returns null
 
-        viewModel = EditorViewModel(editorEngine = editorEngine, initialDocument = document)
+        viewModel = EditorViewModel(editorEngine = editorEngine, initialDocument = document, initialBodies = TestBodies.store)
         // EditorViewModel 초기 cursor 는 document 첫 paragraph 시작(offset 0) — Run 경계로
         // 재설치한다.
         viewModel.setDocument(document, cursorAtBoundary, selectionAtBoundary)

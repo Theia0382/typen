@@ -11,7 +11,8 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testImage
 
 /**
  * crop 이미지 pivot 통일 재발방지 가드 (AC2 — 제약2·hit) — crop 이미지의 회전 pivot 과 hit 역변환
@@ -46,11 +47,11 @@ class ImageCropPivotGuardTest : BaseTest() {
         //   F.center(500,500) ≠ bounds.center(400,400) — off-center 확정.
         // offset (30,-40). 규약 rotationCenter = bounds.center + offset = (430,360).
         //   (기각된 구 F 중심 + offset = (530,460) → pivot 이 F 로 회귀하면 RED.)
-        val image = ImageElement(
+        val image = testImage(
             id = ElementId.generate(),
             bounds = RectEMU(200, 200, 600, 600),
             zOrder = 0,
-            media = testImageMedia("media/img-test.png"),
+            media = testMedia("media/img-test.png"),
             mimeType = "image/png",
             transform = ElementTransform(offsetX = 30, offsetY = -40),
             style = ImageStyle(crop = ImageCrop(0.2f, 0.2f, 0.6f, 0.6f))
@@ -69,11 +70,11 @@ class ImageCropPivotGuardTest : BaseTest() {
         //   (기각된 구 F 중심 (500,500): (700-500)/2+500 = 600 → (600,600) → pivot 이 F 로 회귀하면 RED.)
         val bounds = RectEMU(200, 200, 600, 600)
         val transform = ElementTransform(scaleX = 2f, scaleY = 2f)
-        val image = ImageElement(
+        val image = testImage(
             id = ElementId.generate(),
             bounds = bounds,
             zOrder = 0,
-            media = testImageMedia("media/img-test.png"),
+            media = testMedia("media/img-test.png"),
             mimeType = "image/png",
             transform = transform,
             style = ImageStyle(crop = ImageCrop(0.2f, 0.2f, 0.6f, 0.6f))

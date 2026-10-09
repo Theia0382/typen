@@ -17,6 +17,9 @@ import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import com.starpiece.docunote.deserializeDocument
+import com.starpiece.docunote.serialize
+import com.starpiece.docunote.TestImageLodEncoder
 
 /**
  * [DnoteDocumentSerializer] schemaVersion / formatVersion **loose 검증** 테스트
@@ -59,7 +62,7 @@ import java.util.zip.ZipOutputStream
  */
 class SchemaVersionLooseTest {
 
- private val serializer = DnoteDocumentSerializer()
+ private val serializer = DnoteDocumentSerializer(TestImageLodEncoder)
 
  /** manifest.json rewrite 용 Json (정렬 무관, encodeDefaults 보존). */
  private val rebuildJson = Json {
@@ -159,7 +162,7 @@ class SchemaVersionLooseTest {
 
  // When
  val ex = runCatching {
- serializer.deserialize(ByteArrayInputStream(tampered))
+ serializer.deserializeDocument(ByteArrayInputStream(tampered))
  }.exceptionOrNull()
 
  // Then — Major 불일치 (reader = 2, file = 1) → 거부
@@ -177,7 +180,7 @@ class SchemaVersionLooseTest {
 
  // When
  val ex = runCatching {
- serializer.deserialize(ByteArrayInputStream(tampered))
+ serializer.deserializeDocument(ByteArrayInputStream(tampered))
  }.exceptionOrNull()
 
  // Then
@@ -197,7 +200,7 @@ class SchemaVersionLooseTest {
  val tampered = rewriteFormatVersion(original, "2.0")
 
  // When
- val restored = serializer.deserialize(ByteArrayInputStream(tampered))
+ val restored = serializer.deserializeDocument(ByteArrayInputStream(tampered))
 
  // Then — loose: 같은 major → 정상 로드
  assertThat(restored.pages).hasSize(1)
@@ -210,7 +213,7 @@ class SchemaVersionLooseTest {
  val tampered = rewriteFormatVersion(original, "2.99")
 
  // When
- val restored = serializer.deserialize(ByteArrayInputStream(tampered))
+ val restored = serializer.deserializeDocument(ByteArrayInputStream(tampered))
 
  // Then — loose: 같은 major → 정상 로드 (Acceptance Criteria #2)
  assertThat(restored.pages).hasSize(1)
@@ -228,7 +231,7 @@ class SchemaVersionLooseTest {
 
  // When
  val ex = runCatching {
- serializer.deserialize(ByteArrayInputStream(tampered))
+ serializer.deserializeDocument(ByteArrayInputStream(tampered))
  }.exceptionOrNull()
 
  // Then
@@ -246,7 +249,7 @@ class SchemaVersionLooseTest {
 
  // When
  val ex = runCatching {
- serializer.deserialize(ByteArrayInputStream(tampered))
+ serializer.deserializeDocument(ByteArrayInputStream(tampered))
  }.exceptionOrNull()
 
  // Then

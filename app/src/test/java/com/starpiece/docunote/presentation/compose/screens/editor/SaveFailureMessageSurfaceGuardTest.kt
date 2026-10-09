@@ -15,6 +15,8 @@ import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
+import com.starpiece.docunote.TestBodies
+import com.starpiece.docunote.saveDocument
 
 /**
  * 저장 실패 Snackbar 문면 가드 — 실 [AutoSaveController] 가 만든 실패 상태를 표출 문면 함수에 넣는다.
@@ -28,7 +30,7 @@ class SaveFailureMessageSurfaceGuardTest {
     @Test
     fun snackbarMessage_ioFailureWithPath_showsClassifiedTextOnly() = runTest {
         val state = settledFailureStateFor {
-            coEvery { it.saveDocument(any(), any()) } throws DomainIOException(LEAKY_MESSAGE)
+            coEvery { it.saveDocument(any(), any(), any()) } throws DomainIOException(LEAKY_MESSAGE)
         }
 
         val message = composeSaveFailureMessage(state)
@@ -43,7 +45,7 @@ class SaveFailureMessageSurfaceGuardTest {
     @Test
     fun snackbarMessage_targetAbsent_keepsFixedText() = runTest {
         val state = settledFailureStateFor {
-            coEvery { it.saveDocument(any(), any()) } returns SaveDocumentOutcome.TARGET_ABSENT
+            coEvery { it.saveDocument(any(), any(), any()) } returns SaveDocumentOutcome.TARGET_ABSENT
         }
 
         assertThat(composeSaveFailureMessage(state)).isEqualTo("저장 실패: 문서가 삭제되어 저장할 수 없습니다.")
@@ -59,6 +61,7 @@ class SaveFailureMessageSurfaceGuardTest {
             saveFailureStore = mockk<SaveFailureStore>(relaxed = true),
             recoverySnapshotStore = mockk<RecoverySnapshotStore>(relaxed = true),
             logger = NoOpLogger,
+            bodies = TestBodies.store,
         )
         controller.flushNow()
         val state = controller.savingState.value

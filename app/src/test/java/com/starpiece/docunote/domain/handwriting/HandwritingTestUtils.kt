@@ -6,26 +6,23 @@ import com.starpiece.docunote.domain.document.model.StrokeElement
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.testStroke
+import com.starpiece.docunote.absolutePoints
 
 /**
  * 손글씨 모듈 통합 테스트 유틸리티 — Page-First Domain Model 정합.
  *
- * # helper UPDATE 재설계
+ * 획 fixture 는 [StrokeElement] 와 [StrokePoint] 만으로 만든다. 획 element 는 머리 · 원본 키 · LOD 를 갖고 점은 원본
+ * (본문 저장소)에 있으므로, 점 sequence 는 테스트 생성 도우미 `testStroke` 에 넘겨 획으로 만든다.
  *
- * legacy Stroke (단독 클래스) 는 현재 폐기되었으며 [StrokeElement] 의 `points: List<StrokePoint>`
- * inline 으로 흡수되었습니다 (D4 결정). 본 helper 는 [StrokeElement] 와 [StrokePoint] 만으로
- * 손글씨 fixture 를 만듭니다.
- *
- * ## legacy → 매핑 (Planning §5)
- *
- * | legacy helper | helper |
+ * | helper | 용도 |
  * |-----------|-----------|
- * | `createTestStroke(startX, startY, pointCount, penType): Stroke` | `createTestStrokeElement(...): StrokeElement` — 신설 |
- * | `createStrokeSequence(count, pointsPerStroke): List<Stroke>` | `createTestStrokeElementSequence(count, pointsPerStroke): List<StrokeElement>` |
- * | `strokesAreSimilar(s1, s2, tolerance)` | `strokeElementsAreSimilar(s1, s2, tolerance)` — 동등 시그니처 (D4 정합) |
- * | (없음) | `createStrokePointSequence(count, startX, startY): List<StrokePoint>` — 점 sequence 만 (Stroke 클래스 우회) |
- * | `createMotionEvent(...)` / `createMotionEventWithHistory(...)` | 유지 — Android MotionEvent 영역 |
- * | `pixelsToEMU` / `emuToPixels` | 유지 — 좌표 변환 |
+ * | `createTestStrokeElement(...): StrokeElement` | 단일 획 |
+ * | `createTestStrokeElementSequence(count, pointsPerStroke): List<StrokeElement>` | 서로 다른 시작 좌표의 획 여러 개 |
+ * | `strokeElementsAreSimilar(s1, s2, tolerance)` | 두 획의 절대 점 유사성 |
+ * | `createStrokePointSequence(count, startX, startY): List<StrokePoint>` | 점 sequence 만 |
+ * | `createMotionEvent(...)` / `createMotionEventWithHistory(...)` | Android MotionEvent |
+ * | `pixelsToEMU` / `emuToPixels` | 좌표 변환 |
  *
  * @see com.starpiece.docunote.domain.handwriting.HandwritingTestFixtures
  * @see StrokeElement
@@ -172,14 +169,13 @@ object HandwritingTestUtils {
     }
 
     // ========================================================================
-    // 신설 — StrokePoint sequence (Stroke 클래스 우회)
+    // StrokePoint sequence · StrokeElement
     // ========================================================================
 
     /**
-     * 테스트용 [StrokePoint] sequence 생성 — 신설.
+     * 테스트용 [StrokePoint] sequence 생성.
      *
-     * Stroke 단독 클래스는 현재 폐기되었으므로 (D4 결정) [StrokePoint] 만 생성합니다.
-     * 호출 측은 본 sequence 를 [StrokeElement.points] inline 필드에 직접 주입합니다.
+     * 호출 측은 본 sequence(page-local 절대 EMU)를 테스트 생성 도우미 `testStroke` 에 넘겨 원본 · LOD 를 가진 획으로 만듭니다.
      *
      * 좌표는 단조 증가 (i 마다 +100,000 EMU) 로 invariant I-PE1 자연 만족 (bounds.width / height > 0).
      *
@@ -206,9 +202,9 @@ object HandwritingTestUtils {
     }
 
     /**
-     * 테스트용 [StrokeElement] 생성 — 신설 (Stroke 클래스 폐기 정합, D4).
+     * 테스트용 [StrokeElement] 생성.
      *
-     * 단일 [StrokeElement] 는 단일 점 sequence 를 inline 으로 보유합니다 (legacy Stroke 의 1:1 대응).
+     * 획 하나는 점 sequence 하나다 — 점은 `testStroke` 가 테스트 공용 본문 저장소에 원본으로 고정한다.
      * 호출 측이 다중 stroke 가 필요하면 [createTestStrokeElementSequence] 또는 [StrokeElement] 를
      * 여러 개 만들어 [com.starpiece.docunote.domain.document.model.PermanentPage.overlays] 에 추가.
      *
@@ -231,7 +227,7 @@ object HandwritingTestUtils {
         val points = createStrokePointSequence(pointCount = pointCount, startX = startX, startY = startY)
         val xs = points.map { it.x }
         val ys = points.map { it.y }
-        return StrokeElement(
+        return testStroke(
             id = ElementId.generate(),
             bounds = RectEMU(
                 left = xs.min(),
@@ -248,10 +244,9 @@ object HandwritingTestUtils {
     }
 
     /**
-     * 테스트용 [StrokeElement] sequence 생성 — 신설.
+     * 테스트용 [StrokeElement] sequence 생성.
      *
-     * legacy `createStrokeSequence(count, pointsPerStroke): List<Stroke>` 의 대체. 각 element
-     * 는 독립된 시작 좌표를 가집니다 (i * 500,000 EMU stride).
+     * 각 element 는 독립된 시작 좌표를 가집니다 (i * 500,000 EMU stride).
      *
      * @param count 생성할 [StrokeElement] 개수
      * @param pointsPerStroke 각 element 의 점 개수 (>= 2)
@@ -271,7 +266,7 @@ object HandwritingTestUtils {
     }
 
     /**
-     * [StrokeElement] 유사성 검증 헬퍼 — 정합 시그니처 (Stroke → StrokeElement rename).
+     * [StrokeElement] 유사성 검증 헬퍼.
      *
      * 두 [StrokeElement] 가 거의 동일한지 검증합니다 (좌표 오차 허용).
      *
@@ -285,13 +280,13 @@ object HandwritingTestUtils {
         stroke2: StrokeElement,
         tolerance: Int = 100
     ): Boolean {
-        if (stroke1.points.size != stroke2.points.size) return false
+        if (stroke1.absolutePoints.size != stroke2.absolutePoints.size) return false
         if (stroke1.penType != stroke2.penType) return false
         if (stroke1.color != stroke2.color) return false
 
-        for (i in stroke1.points.indices) {
-            val p1 = stroke1.points[i]
-            val p2 = stroke2.points[i]
+        for (i in stroke1.absolutePoints.indices) {
+            val p1 = stroke1.absolutePoints[i]
+            val p2 = stroke2.absolutePoints[i]
 
             if (kotlin.math.abs(p1.x - p2.x) > tolerance) return false
             if (kotlin.math.abs(p1.y - p2.y) > tolerance) return false

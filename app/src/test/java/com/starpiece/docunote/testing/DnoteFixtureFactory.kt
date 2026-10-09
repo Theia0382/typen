@@ -16,6 +16,8 @@ import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import java.io.ByteArrayOutputStream
 import java.io.File
+import com.starpiece.docunote.serialize
+import com.starpiece.docunote.TestImageLodEncoder
 
 /**
  * .dnote ZIP 컨테이너 fixture 생성 헬퍼.
@@ -75,7 +77,7 @@ import java.io.File
  */
 object DnoteFixtureFactory {
 
-    private val serializer: DnoteDocumentSerializer by lazy { DnoteDocumentSerializer() }
+    private val serializer: DnoteDocumentSerializer by lazy { DnoteDocumentSerializer(TestImageLodEncoder) }
 
     /**
      * 최소 유효 .dnote 파일을 byte 배열로 생성한다.
@@ -192,11 +194,11 @@ object DnoteFixtureFactory {
      *
      * 2-arg `serialize(doc, out, displayName)` 오버로드가 폐기되어 ,
      * displayName 은 [Document.metadata]?.[DocumentMetadata.displayName] 에 사전 반영한 뒤
-     * 1-arg `serialize(doc, out)` 을 호출합니다. manifest.displayName 은 serializer 가
+     * 표시명 인자 없는 `serialize(doc, bodies, out)` 을 호출합니다. manifest.displayName 은 serializer 가
      * 자동으로 metadata 에서 추출하여 영속화합니다 (직렬화 사본).
      */
     private fun serialize(document: Document, displayName: String): ByteArray {
-        // displayName SSoT — Document.metadata.displayName 에 반영한 뒤 1-arg serialize 호출.
+        // displayName SSoT — Document.metadata.displayName 에 반영한 뒤 표시명 인자 없는 serialize 호출.
         val previousMetadata = document.metadata
         val withDisplayName = if (previousMetadata?.displayName == displayName) {
             document

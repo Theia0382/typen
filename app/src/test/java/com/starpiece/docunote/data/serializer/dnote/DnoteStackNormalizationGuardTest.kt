@@ -28,7 +28,13 @@ import com.starpiece.docunote.domain.shape.model.ShapeType
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testStroke
+import com.starpiece.docunote.testImage
+import com.starpiece.docunote.deserializeDocument
+import com.starpiece.docunote.deserializeForRecoveryDocument
+import com.starpiece.docunote.serialize
+import com.starpiece.docunote.TestImageLodEncoder
 
 /**
  * `.dnote` reader 의 겹침 층 로드 정규화(`normalizedStacking`) 가드.
@@ -41,19 +47,19 @@ import com.starpiece.docunote.testImageMedia
 class DnoteStackNormalizationGuardTest {
 
     private val referenceKey = "media/img-normalization-guard.png"
-    private val serializer = DnoteDocumentSerializer()
+    private val serializer = DnoteDocumentSerializer(TestImageLodEncoder)
 
     private val sampleBounds = RectEMU(left = 0, top = 0, right = 100_000, bottom = 100_000)
 
-    private fun image(zOrder: Int, idHint: String): ImageElement = ImageElement(
+    private fun image(zOrder: Int, idHint: String): ImageElement = testImage(
         id = ElementId(idHint),
         bounds = sampleBounds,
         zOrder = zOrder,
-        media = testImageMedia(referenceKey),
+        media = testMedia(referenceKey),
         mimeType = "image/png"
     )
 
-    private fun stroke(zOrder: Int, idHint: String): StrokeElement = StrokeElement(
+    private fun stroke(zOrder: Int, idHint: String): StrokeElement = testStroke(
         id = ElementId(idHint),
         bounds = sampleBounds,
         zOrder = zOrder,
@@ -112,7 +118,7 @@ class DnoteStackNormalizationGuardTest {
         val s = shape(zOrder = 0, idHint = "S")
         val bytes = serializedBytes(wrapInDocument(listOf(i, k, s)))
 
-        val restored = serializer.deserialize(ByteArrayInputStream(bytes))
+        val restored = serializer.deserializeDocument(ByteArrayInputStream(bytes))
         val overlays = (restored.pages.first() as PermanentPage).overlays
 
         assertThat(overlays.map { it.id.raw }).containsExactly("I", "K", "S").inOrder()
@@ -127,7 +133,7 @@ class DnoteStackNormalizationGuardTest {
         val i = image(zOrder = 3, idHint = "I")
         val bytes = serializedBytes(wrapInDocument(listOf(k, s, i)))
 
-        val restored = serializer.deserialize(ByteArrayInputStream(bytes))
+        val restored = serializer.deserializeDocument(ByteArrayInputStream(bytes))
         val overlays = (restored.pages.first() as PermanentPage).overlays
 
         assertThat(overlays.map { it.id.raw }).containsExactly("K", "I", "S").inOrder()
@@ -142,7 +148,7 @@ class DnoteStackNormalizationGuardTest {
         val s = shape(zOrder = 0, idHint = "S")
         val bytes = serializedBytes(wrapInDocument(listOf(i, k, s)))
 
-        val restored = serializer.deserializeForRecovery(ByteArrayInputStream(bytes))
+        val restored = serializer.deserializeForRecoveryDocument(ByteArrayInputStream(bytes))
         val overlays = (restored.pages.first() as PermanentPage).overlays
 
         assertThat(overlays.map { it.id.raw }).containsExactly("I", "K", "S").inOrder()
@@ -157,7 +163,7 @@ class DnoteStackNormalizationGuardTest {
         val i = image(zOrder = 0, idHint = "I")
         val bytes = serializedBytes(wrapInDocument(listOf(s, k, i)))
 
-        val restored = serializer.deserialize(ByteArrayInputStream(bytes))
+        val restored = serializer.deserializeDocument(ByteArrayInputStream(bytes))
         val overlays = (restored.pages.first() as PermanentPage).overlays
 
         assertThat(overlays.map { it.id.raw }).containsExactly("S", "K", "I").inOrder()
@@ -176,7 +182,7 @@ class DnoteStackNormalizationGuardTest {
         val k2 = stroke(zOrder = 1, idHint = "K2")
         val bytes = serializedBytes(wrapInDocument(listOf(k1, i0, s0, s2, k2)))
 
-        val restored = serializer.deserialize(ByteArrayInputStream(bytes))
+        val restored = serializer.deserializeDocument(ByteArrayInputStream(bytes))
         val overlays = (restored.pages.first() as PermanentPage).overlays
 
         assertThat(overlays.map { it.id.raw }).containsExactly("K1", "I0", "S0", "S2", "K2").inOrder()

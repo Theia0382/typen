@@ -20,6 +20,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.docunote.TestBodies
 
 /**
  * [EditorViewModel] + 실 [EditorEngineImpl] 통합 — Pending Format 이 소비된 뒤 이어치는
@@ -62,7 +63,7 @@ class EditorViewModelPendingFormatContinuationTest {
         val cursorAtOffset2 = Cursor(paragraphId, 2)
 
         val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine())
-        val viewModel = EditorViewModel(editorEngine = engine, initialDocument = built.document)
+        val viewModel = EditorViewModel(editorEngine = engine, initialDocument = built.document, initialBodies = TestBodies.store)
         viewModel.setDocument(built.document, cursorAtOffset2, Selection.collapsed(cursorAtOffset2))
 
         // collapsed selection 위 ApplyTextFormat → EditorEngineImpl NoOp → pendingFormat 설정.

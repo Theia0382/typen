@@ -17,6 +17,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.lang.ref.WeakReference
+import com.starpiece.docunote.TestBodies
 
 /**
  * 리사이즈 stale-Path 회귀 oracle — 같은 id·다른 geometry·no-evict 경로의 반환 Path bounds 가
@@ -45,7 +46,8 @@ class ShapeRendererImplPathBoundsRegressionTest : BaseTest() {
         target = RenderTarget.Screen,
         dpi = dpi,
         dirtyRect = null,
-        reservedColor = ColorSpaceHint.SRGB
+        reservedColor = ColorSpaceHint.SRGB,
+        bodies = TestBodies.store
     )
 
     private fun rectShape(

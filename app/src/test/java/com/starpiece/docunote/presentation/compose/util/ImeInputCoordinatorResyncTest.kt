@@ -29,6 +29,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.docunote.TestBodies
 
 /**
  * [ImeInputCoordinator] 의 모델 관측 재동기 회귀 방지 하니스 — 실 [EditorViewModel] + 실
@@ -76,7 +77,7 @@ class ImeInputCoordinatorResyncTest {
             undoStack = DefaultUndoStack(bufferWindowMs = 0L)
         )
         countingEngine = CountingUndoGroupEditorEngine(realEngine)
-        viewModel = EditorViewModel(editorEngine = countingEngine, initialDocument = built.document)
+        viewModel = EditorViewModel(editorEngine = countingEngine, initialDocument = built.document, initialBodies = TestBodies.store)
         coordinator = ImeInputCoordinator(
             dispatch = { command -> dispatched += command; viewModel.dispatch(command) },
             notifyComposing = viewModel::notifyComposingStateChanged,

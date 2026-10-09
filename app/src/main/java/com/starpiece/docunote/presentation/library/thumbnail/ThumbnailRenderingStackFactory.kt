@@ -93,9 +93,9 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
  *
  * @property fontResolver [FontResolver] ([PaintPool] 의존성, 앱 내장 폰트 + fallback chain)
  *
- * 이미지 원본 바이트는 렌더하는 문서의 이미지 element 가 가진다 — [ImageRendererImpl] 이 element 의 미디어를
- * 호출마다 새로 만드는 [ImageBitmapCache] 로 디코딩한다. 그래서 저장 직후 비동기로 도는 썸네일 생성도 자기가 쥔
- * 문서 값에서 바이트를 읽는다.
+ * 획 · 이미지 원본은 스택이 쥐지 않는다 — 렌더러가 렌더 매체 문맥의 본문 조회([com.starpiece.docunote.presentation.rendering.RenderMediaContext.bodies], 렌더하는
+ * 문서와 한 쌍인 저장소)에서 읽고, [ImageRendererImpl] 은 원본을 호출마다 새로 만드는 [ImageBitmapCache] 로 디코딩한다.
+ * 저장 직후 비동기로 도는 썸네일 생성은 저장이 넘긴 저장소에서 원본을 읽는다.
  *
  * @see ThumbnailRenderingStack
  * @see CanvasThumbnailGenerator

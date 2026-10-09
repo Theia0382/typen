@@ -15,6 +15,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.lang.ref.WeakReference
+import com.starpiece.docunote.TestBodies
 
 /**
  * [ShapeRendererImpl] pathCache 합성 key 격상 단위 검증.
@@ -37,7 +38,8 @@ class ShapeRendererImplCacheKeyTest : BaseTest() {
         target = RenderTarget.Screen,
         dpi = 320f,
         dirtyRect = null,
-        reservedColor = ColorSpaceHint.SRGB
+        reservedColor = ColorSpaceHint.SRGB,
+        bodies = TestBodies.store
     )
 
     private fun rectShape(id: ElementId, left: Long, top: Long, right: Long, bottom: Long): ShapeElement =

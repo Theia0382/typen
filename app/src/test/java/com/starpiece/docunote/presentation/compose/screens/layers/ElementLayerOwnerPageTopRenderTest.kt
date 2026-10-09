@@ -54,7 +54,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testImage
+import com.starpiece.docunote.TestBodies
 
 /**
  * F1 정합 가드 — owner≠첫-page element 의 ephemeral 렌더 레이어(ShapeLayer/ImageLayer)가 owner
@@ -133,7 +135,7 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
      *  두 항 혼동(liveShape 블록이 선택 도형 항을 잘못 참조)을 판별한다. */
     private val liveShapeOriginPx = PointPx(12.5f, 37.5f)
 
-    private val mediaContext = RenderMediaContext(target = RenderTarget.Screen, dpi = dpi)
+    private val mediaContext = RenderMediaContext(target = RenderTarget.Screen, dpi = dpi, bodies = TestBodies.store)
 
     /** 본 파일의 오라클(owner 원점 translate)과 무관한 임의 chrome 리터럴 — 값 자체는 검증 대상이
      * 아니고 신설 필수 인자 배선만 확인한다. */
@@ -562,11 +564,11 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
         )
 
     private fun imageAt(left: Int, top: Int, right: Int, bottom: Int): ImageElement =
-        ImageElement(
+        testImage(
             id = ElementId.generate(),
             bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
             zOrder = 0,
-            media = testImageMedia("media/img-test.png"),
+            media = testMedia("media/img-test.png"),
             mimeType = "image/png",
             transform = ElementTransform.IDENTITY
         )

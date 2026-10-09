@@ -9,6 +9,8 @@ import com.starpiece.docunote.data.library.thumbnail.LibraryThumbnailLifecycle
 import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
 import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
 import com.starpiece.docunote.data.serializer.dnote.FormatDetector
+import com.starpiece.docunote.domain.document.body.BodyLookup
+import com.starpiece.docunote.domain.document.body.MemoryBodyStore
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentMetadata
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
@@ -93,14 +95,14 @@ import java.util.UUID
  * # displayName SSoT 흐름
  *
  * displayName SSoT 는 `Document.metadata.displayName` 으로 봉인되어 있습니다.
- * 본 Repository 의 [createDocument] / [rename] 은 다음 1-arg 흐름을 따릅니다([saveDocument] 는 1 단계에서
+ * 본 Repository 의 [createDocument] / [rename] 은 다음 표시명 인자 없는 흐름을 따릅니다([saveDocument] 는 1 단계에서
  * 표시명만 항목 표시명으로 맞춘다 — 수정 시각 등 나머지 메타데이터는 받은 그대로):
  *
  * 1. `Document.metadata` 를 `DocumentMetadata(displayName = name, modifiedAt = Instant.now())` 로 사전 갱신
  * - [Document] 가 `class` (data class 미사용, domain model invariant 보호) 이므로
  * 신규 [Document] 인스턴스 생성 (id / pages 보존, metadata 만 교체).
  * - [DocumentMetadata] 는 `data class` 이므로 `copy(displayName = ..., modifiedAt = ...)` 안전.
- * 2. `documentRepository.saveDocument(updated, sourceUri)` 1-arg 호출
+ * 2. `documentRepository.saveDocument(updated, bodies, sourceUri)` 호출(표시명 인자 없음 — 표시명은 문서 값이 싣는다)
  * - `LocalDocumentRepository.saveDocument` 가 [com.starpiece.docunote.domain.document.validation.DocumentValidator] 검증 + atomic write 수행.
  * - serialize 내부에서 `document.metadata?.displayName` 을 자동 추출하여 `manifest.displayName` 영속화.
  *
@@ -140,7 +142,7 @@ import java.util.UUID
  * 갱신하지 않는다 — 썸네일 재생성은 문서 편집이 아니다
  *
  * @property fileManager [LocalFileManager] (`getAbsolutePath` / `generateLibraryFileName` / `getDefaultDirectory` 보조 메서드 사용)
- * @property documentRepository 단일 문서 I/O 위임 (createDocument / loadDocument / deleteDocument)
+ * @property documentRepository 단일 문서 I/O 위임 (createDocument / openDocument / deleteDocument)
  * @property indexStore `library_index.json` 영속화 + 자가 복구 스토어
  * @property applicationScope init 비동기 로드 + 썸네일 백그라운드 생성용 scope (Koin SupervisorJob+Dispatchers.IO)
  * @property thumbnailGenerator [Document] → WEBP 비트맵 생성기
@@ -307,11 +309,13 @@ class LocalLibraryRepository(
  val name = displayName
  ?: nextDefaultDisplayName()
 
- // 1-arg API 사용. metadata 사전 갱신 후
+ // 표시명 인자 없는 API 사용. metadata 사전 갱신 후
  // documentRepository.saveDocument 위임 (DocumentValidator + atomic write 통합).
  // Document 가 class (data class 미사용) 이므로 새 인스턴스 생성 (id / pages 보존).
  val nowInstant = Instant.now()
  val emptyDocument = documentRepository.createDocument()
+ // 빈 문서에는 획 · 이미지 원본이 없다 — 빈 저장소로 쓴다(썸네일 생성도 같은 저장소).
+ val emptyBodies = MemoryBodyStore()
  val documentToSave = Document(
  id = emptyDocument.id,
  pages = emptyDocument.pages,
@@ -327,7 +331,7 @@ class LocalLibraryRepository(
  currentCoroutineContext().ensureActive()
  val item = withContext(NonCancellable) {
  try {
- documentRepository.saveDocument(documentToSave, sourceUri)
+ documentRepository.saveDocument(documentToSave, emptyBodies, sourceUri)
  } catch (e: Exception) {
  // 부분 상태 방지: 인덱스에 추가하지 않음
  Log.e(TAG, "Failed to save .dnote at $sourceUri", e)
@@ -354,7 +358,7 @@ class LocalLibraryRepository(
  // 빈 문서 썸네일 백그라운드 생성 → 첫 카드 인상 보장
  // 저장소 잠금 내부지만 launch 자체는 즉시 반환 (시작만 하고 기다리지 않는다).
  // 썸네일 생성 + 인덱스 thumbnailUpdatedAt 갱신을 createDocument 가 직접 launch 합니다.
- thumbnails.launch(id, documentToSave)
+ thumbnails.launch(id, documentToSave, emptyBodies)
 
  item
  }
@@ -396,11 +400,21 @@ class LocalLibraryRepository(
  val item = _items.value.firstOrNull { it.id == itemId } ?: return@withRepositoryLock false
  val now = System.currentTimeMillis()
 
- // 1. .dnote 본문 로드 + manifest.displayName 갱신본 조립 — 아직 아무것도 쓰지 않았으므로 취소 가능.
- // 1-arg API 사용. metadata 사전 갱신 후 documentRepository.saveDocument 위임.
+ // 1. .dnote 본문 열기 + manifest.displayName 갱신본 조립 — 아직 아무것도 쓰지 않았으므로 취소 가능.
+ // 표시명 인자 없는 API 사용. metadata 사전 갱신 후 documentRepository.saveDocument 위임.
  // DocumentMetadata 는 data class 이므로 copy() 안전, Document 는 class 이므로 신규 인스턴스.
- val updatedDoc = try {
- val originalDoc = documentRepository.loadDocument(item.sourceUri)
+ val opened = try {
+ documentRepository.openDocument(item.sourceUri)
+ } catch (e: CancellationException) {
+ throw e
+ } catch (e: Exception) {
+ // 본문 로드 실패 시 인덱스 변경 없이 false 반환 (인덱스 ↔ manifest 일관성 유지)
+ Log.e(TAG, "Failed to load .dnote for rename: id=$itemId", e)
+ return@withRepositoryLock false
+ }
+ // 다시 쓰기가 끝나면 연 문서를 닫는다 — 다시 쓰기가 그 저장소의 원본을 쓴다.
+ opened.use {
+ val originalDoc = it.document
  val nowInstant = Instant.now()
  val previousMetadata = originalDoc.metadata
  val updatedMetadata = previousMetadata?.copy(
@@ -411,18 +425,11 @@ class LocalLibraryRepository(
  createdAt = nowInstant,
  modifiedAt = nowInstant,
  )
- Document(
+ val updatedDoc = Document(
  id = originalDoc.id,
  pages = originalDoc.pages,
  metadata = updatedMetadata,
  )
- } catch (e: CancellationException) {
- throw e
- } catch (e: Exception) {
- // 본문 로드 실패 시 인덱스 변경 없이 false 반환 (인덱스 ↔ manifest 일관성 유지)
- Log.e(TAG, "Failed to load .dnote for rename: id=$itemId", e)
- return@withRepositoryLock false
- }
 
  // 2. manifest 재기록(첫 영속 쓰기)부터 인덱스 저장까지는 취소 면역으로 완주한다(ADR-0191) — 쓰기
  // 뒤 관측된 취소가 "manifest 는 새 이름, 목록 · 인덱스는 옛 이름" 을 남기지 않게 한다. 그 전에
@@ -434,7 +441,7 @@ class LocalLibraryRepository(
  withContext(NonCancellable) {
  try {
  recoverySnapshotStore.rewriteMainPreservingLineage(itemId) {
- documentRepository.saveDocument(updatedDoc, item.sourceUri)
+ documentRepository.saveDocument(updatedDoc, it.bodies, item.sourceUri)
  }
  } catch (e: CancellationException) {
  throw e
@@ -450,10 +457,11 @@ class LocalLibraryRepository(
  modifiedAt = maxOf(now, item.createdAt),
  fileSize = File(item.sourceUri).safeLength(),
  )
- _items.update { list -> list.map { if (it.id == itemId) updated else it } }
+ _items.update { list -> list.map { entry -> if (entry.id == itemId) updated else entry } }
  persistIndex(_items.value, "rename")
  Log.d(TAG, "Renamed LibraryItem: id=$itemId, newName=$newName")
  true
+ }
  }
  }
 
@@ -468,7 +476,7 @@ class LocalLibraryRepository(
  * 3. 쓰는 문서의 `metadata.displayName` 을 항목 표시명으로 맞춘다([withDisplayName]) — manifest 표시명이
  *    인덱스 표시명과 같게 유지된다. 세션의 문서 객체는 바꾸지 않는다(호출자가 다음 저장에도 같은 문서를
  *    넘기고 이 단계가 다시 맞춘다).
- * 4. `documentRepository.saveDocument(…, item.sourceUri)` 로 본문 .dnote write (suspend, 동기 await).
+ * 4. `documentRepository.saveDocument(…, bodies, item.sourceUri)` 로 본문 .dnote write (suspend, 동기 await).
  *    atomic write + SHA-256 + 검증은 `LocalDocumentRepository.saveDocument` 내부에 봉인되어 있으므로
  *    재구현 없이 위임 (SSoT). 예외 · 취소는 그대로 전파한다.
  * 5. 항목 수정 시각 `max(지금, createdAt)` 과 본문 크기를 담은 목록 스냅샷으로 인덱스를 저장하고(실패는
@@ -501,7 +509,7 @@ class LocalLibraryRepository(
  *
  * @return 본문 write · 항목 반영 수행 여부를 나타내는 [SaveDocumentOutcome]
  */
- override suspend fun saveDocument(itemId: String, document: Document): SaveDocumentOutcome {
+ override suspend fun saveDocument(itemId: String, document: Document, bodies: BodyLookup): SaveDocumentOutcome {
  // (1) init 완료 보장 (잠금 밖 진입 - ensureLoaded 패턴)
  ensureLoaded()
 
@@ -519,7 +527,7 @@ class LocalLibraryRepository(
 
  // (4) 본문 write - atomic / SHA-256 / 검증은 LocalDocumentRepository.saveDocument 내부에
  // 봉인되어 있으므로 재구현하지 않고 위임. 예외 · 취소는 그대로 전파한다.
- documentRepository.saveDocument(toWrite, item.sourceUri)
+ documentRepository.saveDocument(toWrite, bodies, item.sourceUri)
 
  // (5) 항목 반영 — 인덱스 저장 뒤에 목록 공개(취소가 목록만 갱신된 상태를 남기지 않게).
  val updated = item.copy(
@@ -531,7 +539,7 @@ class LocalLibraryRepository(
  _items.value = next
 
  // (6) 썸네일 재생성 시작 — 본문 write 완료 뒤에만(썸네일 생성 성공 · 실패와 무관하게 본문이 먼저 디스크에 있다).
- thumbnails.launch(itemId, toWrite)
+ thumbnails.launch(itemId, toWrite, bodies)
  SaveDocumentOutcome.SAVED
  }
  }
@@ -922,9 +930,9 @@ class LocalLibraryRepository(
  * (tmp 파일명이 항상 `.dnote` 라 확장자 fast-path 를 우회하는 magic-only 직호출)
  * 3. manifest 게이트 — `indexStore.readManifest(tmpFile)` 로 manifest 부분 파싱 + 무결성 검증
  * (manifest 항목 부재 · 해석 실패만 거부 — manifest 시각은 Import 가 쓰지 않으므로 항목 제약 검사를 하지 않는다)
- * 4. 본문 선검증 — `documentRepository.loadDocument(tmpFile.absolutePath)` 로 tmp 경로를
- * 역직렬화해 baseDir 복사 이전에 손상 여부를 확정 (반환 Document 는 8 단계 썸네일
- * 생성에 재사용 — loadDocument 재호출 없음)
+ * 4. 본문 선검증 — `documentRepository.openDocument(tmpFile.absolutePath)` 로 tmp 경로를
+ * 열어 baseDir 복사 이전에 손상 여부를 확정 (연 문서는 8 단계 썸네일
+ * 생성에 재사용 — openDocument 재호출 없음)
  * 5. 새 UUID 발급 (기존 manifest id 무시)
  * 6. tmp → `baseDir/{newId}.dnote` 로 atomic 복사 (`fileManager.writeAtomic`)
  * 7. fileSize 측정 + LibraryItem 발급 + 인덱스 영속화
@@ -994,7 +1002,10 @@ class LocalLibraryRepository(
  // 4. 본문 선검증 — baseDir 복사(6 단계) 이전에 tmp 경로를 직접 역직렬화한다.
  // 실패 시 도메인 DocumentException 하위 타입이 그대로 전파되며, 이 예외를
  // swallow 하지 않는다 — writeAtomic 이전 거부이므로 Import 는 filesDir/library 에 쓰지 않는다.
- val doc = documentRepository.loadDocument(tmpFile.absolutePath)
+ // 연 문서는 썸네일 생성(8 단계)이 원본을 읽으므로 그 저장소를 썸네일에 넘긴다. 5 ~ 8 단계가 끝나거나 실패하면
+ // 닫는다 — 메모리 저장소라 닫은 뒤에도 썸네일 생성이 쥔 원본은 남는다.
+ val opened = documentRepository.openDocument(tmpFile.absolutePath)
+ opened.use { _ ->
 
  // 5. 새 UUID 발급 + 내부 baseDir 경로 결정
  val newId = UUID.randomUUID().toString()
@@ -1033,11 +1044,12 @@ class LocalLibraryRepository(
  }
  Log.d(TAG, "Imported LibraryItem: id=$newId, sourceUri=$sourceUri")
 
- // 8. 백그라운드 썸네일 생성 트리거 — 4 단계에서 확보한 Document 재사용
- // (loadDocument 총 호출 횟수는 1 회로 불변, 비용 중립)
- thumbnails.launch(newId, doc)
+ // 8. 백그라운드 썸네일 생성 트리거 — 4 단계에서 연 문서 재사용
+ // (openDocument 총 호출 횟수는 1 회로 불변, 비용 중립)
+ thumbnails.launch(newId, opened.document, opened.bodies)
 
  item
+ }
  } finally {
  // 9. tmp 파일 정리
  try {
@@ -1128,7 +1140,7 @@ class LocalLibraryRepository(
  * # 단계
  *
  * 1. itemId 로 인덱스 조회 (mutex 진입 read-only — 인덱스 mutation 없음)
- * 2. .dnote → Document deserialize ([DocumentRepository.loadDocument])
+ * 2. .dnote → 문서 열기 ([DocumentRepository.openDocument] — 끝나면 닫는다)
  * 3. [PdfExporter.export] 위임 (격리된 RenderingPipeline 으로 벡터 PDF 작성, [output] 직접 전달)
  * 4. 성공 시 `true`, 실패 시 `false` (실패는 예외로 전파하지 않고 취소는 [CancellationException]
  * 으로 전파한다 — [exportToStream] 패턴 1:1)
@@ -1170,8 +1182,9 @@ class LocalLibraryRepository(
  // 2~3. .dnote → Document → PDF (실패는 false — 취소는 그대로 전파)
  // 호출자가 연 OutputStream 에 쓴다 — 본 Repository 는 ContentResolver 를 쓰지 않는다
  return try {
- val document = documentRepository.loadDocument(item.sourceUri)
- val result = pdfExporter.export(document, output)
+ val result = documentRepository.openDocument(item.sourceUri).use {
+ pdfExporter.export(it.document, it.bodies, output)
+ }
  if (result.isSuccess) {
  Log.d(TAG, "PDF exported: itemId=$itemId")
  true
@@ -1186,7 +1199,7 @@ class LocalLibraryRepository(
  } catch (e: CancellationException) {
  throw e
  } catch (e: Exception) {
- // loadDocument / 기타 예외 (DocumentException, IOException 등)
+ // openDocument / 기타 예외 (DocumentException, IOException 등)
  Log.e(TAG, "PDF Export failed: itemId=$itemId", e)
  false
  }

@@ -2,12 +2,14 @@ package com.starpiece.docunote.presentation.export
 
 import android.graphics.pdf.PdfDocument
 import android.util.Log
+import com.starpiece.docunote.domain.document.body.BodyLookup
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.export.PdfExporter
 import com.starpiece.docunote.presentation.rendering.ColorSpaceHint
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderTarget
+import com.starpiece.docunote.presentation.rendering.requireBodies
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.OutputStream
@@ -117,11 +119,13 @@ class PdfExporterImpl(
      * `try-finally` 로 [PdfDocument.close] 보장. writeTo 실패 시에도 리소스 누수 없음.
      *
      * @param document 출력 대상 (이미 로드된 Document 도메인 모델)
+     * @param bodies [document] 의 원본 본문 조회 — 렌더 전에 모든 획 · 이미지 원본을 확보하고, 렌더는 원본으로만 그린다
      * @param output 호출자가 미리 획득한 [OutputStream] (사용 후 호출자가 close 책임)
      * @return Result.success(Unit) 성공, Result.failure(throwable) 실패
      */
     override suspend fun export(
         document: Document,
+        bodies: BodyLookup,
         output: OutputStream,
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
@@ -129,6 +133,9 @@ class PdfExporterImpl(
             try {
                 // 빈 문서 fail-fast.
                 require(document.pages.isNotEmpty()) { "Document has no pages" }
+
+                // 0. 모든 획 · 이미지 원본을 렌더 전에 확보한다 — PDF 는 언제나 원본으로 그린다.
+                requireBodies(bodies, document.pages)
 
                 // 1. 격리된 PDF 렌더링 스택 생성 (DPI=72f, FontResolver 자동 주입).
                 //    create() 내부에서 이미 재-layout 을 수행해 stack.document 에 laid-out
@@ -141,6 +148,7 @@ class PdfExporterImpl(
                 val mediaContext = RenderMediaContext(
                     target = RenderTarget.Pdf,
                     dpi = PdfRenderingStackFactory.PDF_DPI,
+                    bodies = bodies,
                     reservedColor = ColorSpaceHint.SRGB,
                     dirtyRect = null
                 )

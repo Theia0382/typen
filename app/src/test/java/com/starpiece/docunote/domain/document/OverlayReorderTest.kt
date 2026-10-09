@@ -27,7 +27,9 @@ import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import org.junit.Test
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testStroke
+import com.starpiece.docunote.testImage
 
 /**
  * [List.canReorder] / [List.reordered] / [Document.enabledReorders] 단위 테스트.
@@ -55,15 +57,15 @@ class OverlayReorderTest {
         style = ShapeStyle.DEFAULT
     )
 
-    private fun image(id: String): ImageElement = ImageElement(
+    private fun image(id: String): ImageElement = testImage(
         id = ElementId(id),
         bounds = sampleBounds,
         zOrder = 0,
-        media = testImageMedia("media/img-test.png"),
+        media = testMedia("media/img-test.png"),
         mimeType = "image/png"
     )
 
-    private fun stroke(id: String): StrokeElement = StrokeElement(
+    private fun stroke(id: String): StrokeElement = testStroke(
         id = ElementId(id),
         bounds = sampleBounds,
         zOrder = 1,

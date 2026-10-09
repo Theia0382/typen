@@ -48,6 +48,11 @@ import org.robolectric.annotation.Config
 import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.io.OutputStream
+import com.starpiece.docunote.saveDocument
+import com.starpiece.docunote.serialize
+import com.starpiece.docunote.domain.document.body.BodyLookup
+import com.starpiece.docunote.domain.document.repository.OpenedDocument
+import com.starpiece.docunote.domain.document.body.MemoryBodyStore
 
 /**
  * 중첩 Scaffold systemBars 인셋 이중 계상 회귀 가드 — 실 `EditorScreenHost` 조립 위에서
@@ -143,7 +148,7 @@ class EditorInsetSingleCountGuardTest : BaseTest() {
         override suspend fun createDocument(displayName: String?): LibraryItem = item
         override suspend fun delete(itemId: String): Boolean = true
         override suspend fun rename(itemId: String, newName: String): Boolean = true
-        override suspend fun saveDocument(itemId: String, document: Document) = SaveDocumentOutcome.SAVED
+        override suspend fun saveDocument(itemId: String, document: Document, bodies: BodyLookup) = SaveDocumentOutcome.SAVED
         override suspend fun importFromStream(input: InputStream, displayName: String?): LibraryItem = item
         override suspend fun exportToStream(itemId: String, output: OutputStream): Boolean = true
         override suspend fun exportToPdfStream(itemId: String, output: OutputStream): Boolean = true
@@ -160,8 +165,8 @@ class EditorInsetSingleCountGuardTest : BaseTest() {
 
     /** JSON decode 0회 — 클래스 KDoc "조립 경계" 참조. 최소 유효 Document 를 도메인 팩토리로 공급한다. */
     private class FakeDocumentSerializer : DocumentSerializer {
-        override fun serialize(document: Document, output: OutputStream) = Unit
-        override fun deserialize(input: InputStream): Document = Document.createEmpty()
+        override fun serialize(document: Document, bodies: BodyLookup, output: OutputStream) = Unit
+        override fun deserialize(input: InputStream): OpenedDocument = OpenedDocument(Document.createEmpty(), MemoryBodyStore())
     }
 
     /**

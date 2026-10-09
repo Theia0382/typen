@@ -68,7 +68,7 @@ Renderer 는 Domain Model + LayoutEngine 의 결과 위에서 다음 시각화 �
 
 ### 1.3 핵심 설계 원칙 [목표 설계]
 
-- **단일 entry point (`renderPage`)**: 매체 무관 동일 함수. 매체별 차이는 `RenderMediaContext` (래스터 DPI / dirtyRect / target) 으로만 표현 — 텍스트 측정 격자는 매체 무관 정준 DPI([Overview](/Overview) §5.2)라 `RenderMediaContext` 의 인자가 아님. 매체별 캔버스 변환 트릭 (canvas pre-translate 등) 사용 안 함.
+- **단일 entry point (`renderPage`)**: 매체 무관 동일 함수. 매체별 차이는 `RenderMediaContext` (래스터 DPI / dirtyRect / target) 으로만 표현 — 텍스트 측정 격자는 매체 무관 정준 DPI([Overview](/Overview) §5.2)라 `RenderMediaContext` 의 인자가 아님. 획 · 이미지 원본은 같은 문맥이 운반하는 원본 조회(`bodies`)에서 읽는다(§26). 매체별 캔버스 변환 트릭 (canvas pre-translate 등) 사용 안 함.
 - **Input only consumer**: Renderer 는 Domain Model + LayoutEngine 결과 + 매체 컨텍스트의 함수. Renderer 는 모델을 변경하거나 LayoutEngine 알고리즘을 수행하지 않음. line break / 문단 블록 오프셋 / line-local baseline (`PageTextSlice.topYInContent` · `ParagraphLineLayout.baselineOffset`) 은 LayoutEngine 의 cache 결과를 그대로 사용.
 - **Page 가 영속 모델의 1차 시민**: PermanentPage / EphemeralPage 모두 Document.pages 의 평탄 sequence. Renderer 는 sequence 를 순회하며 각 Page 에 동일 `renderPage` 를 호출. EphemeralPage 의 `flowRange` viewport 도출은 부모 PermanentPage lookup 으로만 표현 (캔버스 변환 0).
 - **합성 순서 결정론**: Background → TextFlow → overlays. overlays 는 합성 순서 — `zOrder`(겹침 층 값: 도형·이미지 0 · 손글씨 1) 오름차순, 같은 층 안은 `overlays` 리스트 순서(stable) — 로 그리므로 전체 겹침은 텍스트 < 도형·이미지 < 손글씨다. 합성 순서의 유일 권위는 domain 합성 함수 `inCompositionOrder` 이며([Overview](/Overview) §5.2) Renderer 는 정렬 규칙을 따로 두지 않는다 (§4.3). 매체 무관 동일.
@@ -105,6 +105,8 @@ Renderer 의 좌표는 6 단계 공간 체인으로 정의됩니다. 인접 공�
 | PDF 출력 단위 (PDF point) | `point = emu / 12700` | 1pt = 1/72 inch, 12,700 EMU = 1 PDF point |
 | Thumbnail 출력 단위 (px) | `px = emu / 914400 * dpi` | 매체 DPI 는 [Overview](/Overview) §5.2 SSoT 표 (PDF·썸네일 72f 고정, 화면 density×160) — 정의 위치 §8.2 |
 | 변환 상수 SSoT | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem` | `EMU_PER_INCH = 914,400`, `EMU_PER_PT = 12,700`, `EMU_PER_CM = 360,000` |
+
+손글씨 획의 원본 · LOD 점은 element 원점(`bounds` 좌상단) 기준 상대 EMU 다 — 점 열(`StrokePointSource`)이 원점과 상대 좌표를 `Long` 으로 한 번 더해 page-local EMU 를 내고, 그 값이 위 체인의 page-local EMU 단계로 들어간다([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12.2 I-SP1). 렌더러는 원점 · 상대 좌표를 따로 변환해 더하지 않는다.
 
 Renderer 자체는 매체별 래스터 DPI 만 보유합니다. EMU 변환 상수는 Domain Layer 의 `CoordinateSystem` 을 그대로 호출합니다 (DRY / SSoT). 페이지 원점은 Renderer 가 산출하지 않고 `PageViewport` 로 전달받아 적용만 합니다 (§3.4) — PDF 는 page 마다 전용 표면이라 원점 병진이 없고, Thumbnail 은 첫 page 단독 표면이라 원점이 `(0, 0)` 입니다. content px ↔ screen px 의 zoom/pan 변환은 Domain Layer 의 `TransformState` (Android 타입 의존 0) 가 유일 권위이며, Screen 매체에서만 적용됩니다 (PDF / Thumbnail 은 content px = 매체 px 로 zoom/pan 무관).
 
@@ -177,11 +179,12 @@ Screen 매체에서는 추가로 Compose `Modifier.graphicsLayer` 가 content px
 | `ViewportAnchor` (뷰포트 앵커 값 타입 — 페이지 id · 평탄 순번 · page-local EMU 점. `TransformState` 와 같은 domain 패키지이며 계약 소유는 본 명세 §24) | 본 명세 | `app/src/main/java/com/starpiece/docunote/domain/layout/ViewportAnchor.kt:ViewportAnchor` |
 | `DpiConstants` (density ↔ DPI 등식) | [Overview](/Overview) §5.2 SSoT 표 | `app/src/main/java/com/starpiece/docunote/domain/layout/DpiConstants.kt:DpiConstants` |
 | `DeterministicBrush` (Brush 종류별 outline 산출 정책) | [handwriting Spec](/Specs/handwriting/docunote-handwriting-spec) | `app/src/main/java/com/starpiece/docunote/domain/handwriting/brush/DeterministicBrush.kt:DeterministicBrush` |
-| `BrushPathBuilder.buildPath(element, strokePathGenerator, reusablePath)` (§23.4 — 획 글로우가 잉크와 같은 경로를 재사용) | [handwriting Spec](/Specs/handwriting/docunote-handwriting-spec) §5.4 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/BrushPathBuilder.kt:buildPath` |
+| `BrushPathBuilder.buildPath(points, penType, baseWidth, strokePathGenerator, reusablePath)` (§23.4 — 획 글로우가 잉크와 같은 경로를 재사용) | [handwriting Spec](/Specs/handwriting/docunote-handwriting-spec) §5.4 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/BrushPathBuilder.kt:buildPath` |
 | `ShapeType` / `ShapeStyle` | [shape Spec](/Specs/shape/docunote-shape-spec) | `app/src/main/java/com/starpiece/docunote/domain/shape/model/ShapeType.kt:ShapeType` |
 | `LineInkExtent.MITER_LIMIT` (§5.6 — 선 Paint 의 `strokeMiter`. 배치 판정의 선 잉크 돌출 산식과 같은 miter 한도) | [shape Spec](/Specs/shape/docunote-shape-spec) §2.8 | `app/src/main/java/com/starpiece/docunote/domain/shape/model/LineInkExtent.kt:MITER_LIMIT` |
 | `ElementTransform.transformedCorners(bounds)` (§23.4 — 이미지 강조의 회전 사각형 꼭짓점, 둘레 순서) | [shape Spec](/Specs/shape/docunote-shape-spec) §2.6 | `app/src/main/java/com/starpiece/docunote/domain/layout/model/ElementTransform.kt:transformedCorners` |
-| `ImageBitmapCache` / 이미지 미디어 `ImageMedia` | [image Spec](/Specs/image/docunote-image-spec) §5.3 · §13 | `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache` · `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageMedia.kt:ImageMedia` |
+| `ImageBitmapCache` (원본 · LOD 비트맵) | [image Spec](/Specs/image/docunote-image-spec) §5.3 · §13 | `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache` |
+| `BodyLookup` (원본 조회 — `peek` · `require`) · `StrokePoints` / `StrokePointSource` (그릴 점 열) · `StrokeLod` / `ImageLod` · `BodyUnavailableException` (§26) | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12 | `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyLookup.kt:BodyLookup` · `app/src/main/java/com/starpiece/docunote/domain/document/body/StrokePointSource.kt:StrokePoints` |
 | `LinePaintConfigurator` (본 명세 자체 소유 — §5.6) | 본 명세 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/LinePaintConfigurator.kt:LinePaintConfigurator` |
 | `EditorViewModel.lastOutcome` / `ExecutionOutcome.isMoveCursorCoordinateUnresolvable()` (§20.1 제외 경로 판별 — 탭 dispatch 가 커서를 찍은 지점에 놓았는지) | [Editor Spec](/Specs/editor/docunote-editor-spec) §13.5·§24.5 | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:isMoveCursorCoordinateUnresolvable` |
 | `RevealTarget` / `RevealArea` (되돌림 대상 — §23.2 가 소비하는 산출값) · `EditorViewModel.revealRequest` / `:onRevealHandled` (§23.1 단발 요청 채널의 생산·소진 표면) | [Editor Spec](/Specs/editor/docunote-editor-spec) §10.4·§13.5 | `app/src/main/java/com/starpiece/docunote/domain/editor/RevealTarget.kt:RevealTarget` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:revealRequest` |
@@ -221,16 +224,18 @@ fun renderPage(
 
 ```kotlin
 /**
- * 매체별 렌더링 파라미터. 동일 renderPage 가 매체에 따라 다르게 동작하는 유일한 입력.
+ * 매체별 렌더링 파라미터 — 매체 차이와 그 렌더가 읽는 원본 출처. 동일 renderPage 가 매체에 따라 다르게 동작하는 유일한 입력.
  *
  * @property target 매체 종류 (Screen / Pdf / Thumbnail)
  * @property dpi 매체의 래스터 dot-per-inch. EMU → 매체 단위 래스터 변환의 유일한 스칼라 — 텍스트 측정 격자는 정준 DPI 이며 이 값과 무관하다.
+ * @property bodies 렌더하는 문서의 원본 조회 — 그 문서와 한 쌍인 본문 저장소. 기본값이 없다 (§26).
  * @property dirtyRect 변경된 Page-local 영역 (EMU). null 이면 전체 재렌더. 부분 재렌더 시 sub-renderer 가 자기 bounds ∩ dirtyRect 만 그림.
  * @property reservedColor PDF / Thumbnail 등 색공간 hint (sRGB 가정 시 default).
  */
 data class RenderMediaContext(
     val target: RenderTarget,
     val dpi: Float,
+    val bodies: BodyLookup,
     val dirtyRect: RectEMU? = null,
     val reservedColor: ColorSpaceHint = ColorSpaceHint.SRGB
 )
@@ -239,6 +244,8 @@ enum class RenderTarget { Screen, Pdf, Thumbnail }
 
 enum class ColorSpaceHint { SRGB }
 ```
+
+`bodies` 는 매체 차이가 아니라 원본 출처다 — 렌더러는 원본 출처를 생성 때 주입받지 않고 이 문맥에서 읽는다(§26, [ADR-0221](/Decisions/ADR-0221-원본조회는렌더매체문맥이운반한다)). 편집 화면은 문서 값 보유자(편집 ViewModel)의 위임 조회를 넣고, PDF · 썸네일은 내보내는 문서와 한 쌍인 저장소를 넣는다.
 
 `RenderMediaContext` 는 zoom/pan 정보(`TransformState`)를 포함하지 않습니다. content px ↔ screen px 의 zoom/pan 변환은 Screen 매체의 Compose graphicsLayer 가 Renderer 외부에서 합성하므로 (§6.1 / §8.6), Renderer 의 입력은 항상 content px 좌표계 안에서 작동합니다 (매체 무관 단일 진입점 보존).
 
@@ -525,23 +532,26 @@ fun renderParagraph(
 
 ```
 fun render(canvas: Canvas, element: StrokeElement, mediaContext: RenderMediaContext)
+    // 그릴 점 열: 원본이 있으면 원본, 없으면 화면만 LOD, PDF · 썸네일은 실패 (§26)
+    val points = strokePointsToDraw(element, mediaContext.bodies, mediaContext.target.allowsLod)
+    if (points.size == 0) return
     // StrokePathGenerator 가 pixel-first 알고리즘으로 outline path 를 산출한다:
-    // 1. EMU → pixel 변환 (CoordinateSystem.emuToPixel 개별 호출)
+    // 1. EMU → pixel 변환 (점 열의 절대 EMU 에 CoordinateSystem.emuToPixel 개별 호출)
     // 2. pixel 공간에서 Catmull-Rom 보간 + variable-width outline + tangent-continuous caps
     // 결과 path 는 이미 pixel 좌표계이므로 추가 변환 불필요.
-    val outlinePath = strokePathCache.getOrCompute(element, mediaContext.dpi)
+    val outlinePath = brushPathBuilder.buildPath(points, element.penType, element.baseWidth, strokePathGenerator, reusablePath)
     val paint = paintPool.getStrokePaint(element.brush, element.color, mediaContext)
     canvas.drawPath(outlinePath, paint)
 ```
 
-`strokePathCache.getOrCompute(element, dpi)` 는 다음 단계로 outline path 를 산출합니다.
+경로 생성기는 다음 단계로 outline path 를 산출합니다.
 
-1. **EMU → pixel 변환**: `element.points: List<StrokePoint>` 의 각 좌표를 `CoordinateSystem.emuToPixel(emu, dpi)` 로 개별 변환
+1. **EMU → pixel 변환**: 점 열(`StrokePointSource`)의 각 점의 page-local 절대 EMU(`xEmu(i)` · `yEmu(i)` — 원점(`bounds` 좌상단)과 상대 좌표를 `Long` 으로 한 번 더한 값, [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12.2 I-SP1)를 `CoordinateSystem.emuToPixel(emu, dpi)` 로 개별 변환 — 원점과 상대 좌표를 따로 변환해 더하지 않는다
 2. **Catmull-Rom Spline 보간**: 변환된 pixel 좌표를 입력으로 매끄러운 곡선 generation
 3. **Variable-width outline path**: 각 sample point 의 (필압 → width) 적용한 양쪽 offset path 산출 (pixel 공간에서 수행)
 4. **Tangent-continuous caps (k=0.75)**: 시작/끝 cap 의 tangent 연속성 보장 (k=0.75 는 결정론적 시각 일관성 정책)
 
-본 알고리즘은 결정론적 (deterministic) 입니다 — 동일 `element.points` + 동일 `dpi` 입력에 대해 동일 outline path 출력. 멀티 디바이스 시각 일관성을 보장합니다. 모든 기하학 연산 (법선 벡터 정규화, halfWidth offset, Catmull-Rom cubicTo 제어점) 이 pixel 공간에서 수행되므로 단위 혼재가 발생하지 않습니다.
+본 알고리즘은 결정론적 (deterministic) 입니다 — 동일 점 열 + 동일 `dpi` 입력에 대해 동일 outline path 출력. 멀티 디바이스 시각 일관성을 보장합니다. 모든 기하학 연산 (법선 벡터 정규화, halfWidth offset, Catmull-Rom cubicTo 제어점) 이 pixel 공간에서 수행되므로 단위 혼재가 발생하지 않습니다.
 
 ### 5.3 ShapeRenderer [계약]
 
@@ -574,14 +584,14 @@ fun configureLinePaint(lineStyle: LineStyle, strokeWidthMarginPt: Float)
 
 ### 5.4 ImageRenderer [목표 설계]
 
-`ImageElement` 의 시각화. element 의 미디어(원본 바이트 — [Image Spec](/Specs/image/docunote-image-spec) §13)를 디코딩한 Bitmap 을 그리고, `style.border` 가 설정된 경우 테두리를 함께 그립니다.
+`ImageElement` 의 시각화. 원본 바이트(문맥의 원본 조회에서 element 의 원본 키로 찾는다 — [Image Spec](/Specs/image/docunote-image-spec) §13) 또는 화면에서 원본이 없을 때 LOD 를 디코딩한 Bitmap 을 그리고, `style.border` 가 설정된 경우 테두리를 함께 그립니다.
 
 ```
 fun render(canvas: Canvas, element: ImageElement, mediaContext: RenderMediaContext)
     dstRect.set(   // 풀링 RectF 재사용 — §8.4 스칼라 변환 4회 (CoordinateSystem.emuToPixel, dpi = mediaContext.dpi)
         emuToPixel(element.bounds.left, dpi), emuToPixel(element.bounds.top, dpi),
         emuToPixel(element.bounds.right, dpi), emuToPixel(element.bounds.bottom, dpi))
-    val bitmap = imageBitmapCache.get(element.media)  // ImageBitmapCache, §9.3 — 원본 바이트는 element 가 가진다, 실패 시 null
+    val bitmap = resolveBitmap(element, mediaContext)  // §26 — 원본 → get, 화면 LOD → getLod, Undecodable → null, PDF · 썸네일 원본 없음 → 실패
     withElementTransform(canvas, element.transform, element.bounds, dpi) {
         if (bitmap != null) {
             canvas.drawBitmap(bitmap, null, dstRect, bitmapPaint)
@@ -605,7 +615,7 @@ fun render(canvas: Canvas, element: ImageElement, mediaContext: RenderMediaConte
 - **placeholder 미적용**: 테두리 drawRect 가 bitmap non-null 분기 내부에만 존재하므로 placeholder (회색 박스 + X 오류 진단 시각) 에는 스타일이 결합하지 않습니다.
 - **매체 동등성**: Editor / PDF / Thumbnail / ephemeral 매체가 동일 본문을 공유하며 래스터 DPI 만 매체별 주입됩니다 (§8.2 래스터 DPI SSoT) — 테두리도 본문 단일성으로 매체 시각 동등이 보장됩니다.
 
-`imageBitmapCache.get(element.media)` (`ImageBitmapCache.get` — `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache`) 는 §9.3 의 정책을 따릅니다. 원본 바이트는 렌더하는 이미지 element 의 미디어가 가집니다([Image Spec](/Specs/image/docunote-image-spec) §13). `referenceKey` 의 의미와 `.dnote` `media/` 디렉터리 구조는 [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) 영역.
+비트맵 해석(`ImageBitmapCache.get` · `getLod` — `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache`)은 §9.3 의 정책을 따릅니다. committed 렌더와 crop 편집 프리뷰가 같은 해석 함수를 씁니다. 참조 키(원본 키의 `raw`)의 의미와 `.dnote` `media/` 디렉터리 구조는 [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) 영역.
 
 `ImageStyle.crop` 은 `src` Rect 부분영역 클립으로 렌더에 적용됩니다 — 계약 정본은 [Image Spec](/Specs/image/docunote-image-spec) §2.4·§5.1.
 
@@ -689,7 +699,7 @@ object LinePaintConfigurator {
 | **input Layer (EditorInputLayer)** | pointer 좌표 → page-local EMU 역변환 (graphicsLayer **외부**, outer Box 직접 자식). 역변환은 §11.9 InputCoordinateResolver 가 담당 | screen px → page-local EMU |
 
 ```kotlin
-val mediaContext = RenderMediaContext(target = RenderTarget.Screen, dpi = dpi)
+val mediaContext = RenderMediaContext(target = RenderTarget.Screen, dpi = dpi, bodies = editorViewModel.bodies)  // ViewModel 없는 합성은 빈 저장소
 // viewportCalculator = viewportCalculatorFor(appliedAxis) — 적용 축의 산출점 (§25)
 val viewportPages: List<PageViewport> = viewportCalculator.getPageViewports(
     document = document,
@@ -833,7 +843,7 @@ Thumbnail 매체도 zoom/pan 이 없으므로 content px = 매체 px 로, `Trans
 **알고리즘 (의사코드)**:
 
 ```
-fun generateThumbnail(document: Document, sizePx: IntSize): Bitmap?
+fun generateThumbnail(document: Document, bodies: BodyLookup, sizePx: IntSize): Bitmap?
     val firstPage = document.pages.firstOrNull()
         ?: return null
 
@@ -844,6 +854,7 @@ fun generateThumbnail(document: Document, sizePx: IntSize): Bitmap?
     val mediaContext = RenderMediaContext(
         target = RenderTarget.Thumbnail,
         dpi = THUMBNAIL_DPI,  // 72f 고정
+        bodies = bodies,      // 호출자가 렌더 전에 첫 page 의 원본을 requireBodies 로 확보했다 (§26)
         dirtyRect = null)
 
     // 표면-정합 fit — 첫 page 의 실효 치수를 표면 안에 uniform 배율로 포함(contain-fit)
@@ -1139,9 +1150,9 @@ Stroke / Shape / Image 는 서식 조합의 카디널리티가 낮아 인스턴�
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache`
 
-`ImageElement.referenceKey` 로 디코딩된 Bitmap 을 캐시하는 `ImageBitmapCache` (무인자 생성자). element 미디어의 원본 바이트를 디코딩하는 비용을 element 그릴 때마다 반복 발생하지 않도록 합니다. 렌더러는 `get(element.media)` 로 비트맵을 얻고(§5.4), 실패하면 null 을 받습니다.
+이미지 원본 키로 디코딩된 원본 · LOD Bitmap 을 캐시하는 `ImageBitmapCache` (무인자 생성자). 원본 바이트를 디코딩하는 비용을 element 그릴 때마다 반복 발생하지 않도록 합니다. 렌더러는 `get(element.body, 원본)` 또는 `getLod(element.body, lod)` 로 비트맵을 얻고(§5.4 · §26), 실패하면 null 을 받습니다. hit 는 원본 키 인스턴스 정체성으로 판정합니다.
 
-**정본**: 공개 표면 · 바이트 예산 LRU(상한 50MB, 크기 기준 `allocationByteCount`) · `get` 알고리즘 · 원본 정체성 확인 · 항목이 밀려나고 교체되는 경로는 [Image Spec](/Specs/image/docunote-image-spec) §5.3 이 정본입니다. 이 절은 렌더 캐시로서의 자리만 적습니다.
+**정본**: 공개 표면 · 바이트 예산 LRU(상한 50MB, 크기 기준 `allocationByteCount`) · `get` · `getLod` 알고리즘 · 원본 키 정체성 확인 · 항목이 밀려나고 교체되는 경로는 [Image Spec](/Specs/image/docunote-image-spec) §5.3 이 정본입니다. 이 절은 렌더 캐시로서의 자리만 적습니다.
 
 **디스크 cache**: 본 cache 는 메모리 LRU 만. 디스크 cache 는 .dnote `media/` 자체 (디스크 cache 별도 운용 안 함).
 
@@ -1295,7 +1306,7 @@ interface TextRenderer {
 }
 
 interface StrokeRenderer {
-    /** StrokeElement 를 매체에 그린다. Brush 별 결정론적 outline path 적용. */
+    /** StrokeElement 를 매체에 그린다. 문맥의 원본 조회로 점 열(화면은 원본이 없으면 LOD)을 얻어 Brush 별 결정론적 outline path 적용 (§26). */
     fun render(canvas: Canvas, element: StrokeElement, mediaContext: RenderMediaContext)
 }
 
@@ -1313,7 +1324,7 @@ interface ShapeRenderer {
 }
 
 interface ImageRenderer {
-    /** ImageElement 를 매체에 그린다. element 의 미디어로 ImageBitmapCache 조회. */
+    /** ImageElement 를 매체에 그린다. 문맥의 원본 조회로 원본(화면은 없으면 LOD)을 찾아 ImageBitmapCache 조회 (§26). */
     fun render(canvas: Canvas, element: ImageElement, mediaContext: RenderMediaContext)
 }
 
@@ -1333,6 +1344,7 @@ interface BackgroundRenderer {
 data class RenderMediaContext(
     val target: RenderTarget,
     val dpi: Float,
+    val bodies: BodyLookup,
     val dirtyRect: RectEMU? = null,
     val reservedColor: ColorSpaceHint = ColorSpaceHint.SRGB
 )
@@ -2111,7 +2123,10 @@ currentPage 는 **뷰포트 중앙점을 포함하는 page** 로 정의됩니다
 | [ADR-0200](/Decisions/ADR-0200-페이지배열축의선택과영속과전환) | 페이지 배열 축(상하 / 좌우)의 선택 · 영속 · 전환 | §25 전체(축 값 · 축별 인스턴스 · 역할 사상 · 전환 writer 프로토콜 · 파생 캐시 축 키 · 입력 세션 재시작)와 §3.4 의 주축 · 교차축 원점 규칙 · §11.9 의 축 생성 인자와 `axis` · `computeFitBoxPx` · `computeAxisSwitchTransform` · §16.1 의 주축 점프 · §16.2 의 주축 currentPage 판정 · §21 의 좌우 모드 배치의 근거 — 축은 문서 내용이 아니라 보는 방식이라 `.dnote` 밖(앱 기본값 + 문서별 사이드카)에 두고, 바꾸는 순간 화면 중앙 지점과 배율을 유지하며, 좌우 배치를 상하 배치의 거울(주축 누적 · 교차축 중심축 정렬)로 둔 결정이다. 영속 · 메뉴 · 진입 해상은 [Library Spec](/Specs/library/docunote-library-spec) · [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) 이 소유하며, PDF · 썸네일 · §8.6 의 가역 변환 계약은 이 결정의 영향을 받지 않는다 |
 | [ADR-0201](/Decisions/ADR-0201-pan경계의주축화면중앙과교차축여유중앙수렴) | pan 경계의 주축 화면 중앙 한계와 교차축 여유 중앙 수렴 | §11.9.1 "pan 경계" 규칙(주축 `[−P, C − P]` · 교차축 `s·W + 2m ≤ V` 수렴 또는 여유 pan 밴드 · `CROSS_AXIS_EDGE_MARGIN_FACTOR`)·§11.9.2 최근접 page 해상 · §16.1 의 "모든 page 가 정확히 주축 가운데" · §16.2 의 방어 갈래 · §20.3 · §24.2 · §24.4 의 clamp 관계의 근거 — 주축은 page 가장자리가 화면 중앙까지 오게 하고 교차축은 화면 교차축의 12% 여유로 중앙 수렴 · pan 하며, 화면 중앙이 문서 주축 끝값에 놓여도 이탈 캡처가 비지 않도록 가까운 끝 page 해상을 산출점에 둔 결정이다. [ADR-0076](/Decisions/ADR-0076-축소퇴화밴드의문서전체세로중앙수렴) 을 대체한다. §8.6 의 가역 변환 계약과 center-pivot 은 이 결정의 영향을 받지 않는다 |
 | [ADR-0202](/Decisions/ADR-0202-커서추종과되돌림노출의양축최소이동) | 커서 추종 · 되돌림 노출의 양축 최소 이동 | §20 전체의 2D 산식(`FOLLOW-2D` · `bringRectIntoViewOffset`)·§20.1 트리거 키의 주축 원점 성분 · §20.6 여백의 축별 분모 · §23.3 의 2D 배치의 근거 — 두 페이지 배열 축 모두에서 대상 사각형을 축마다 같은 여백 밴드 규칙으로 최소 이동시키고(둘 다 이탈하면 시작 변 우선), 페이지 점프만 교차축을 보존하기로 한 결정이다. 세로 성분의 산식은 `FOLLOW-Y′` 그대로다. [ADR-0145](/Decisions/ADR-0145-폭이다른페이지의가로중심축정렬과페이지원점2D단일권위) 6항과 [ADR-0130](/Decisions/ADR-0130-UndoRedo프레임의뷰포트배치소유를커서추종에서되돌림노출로이전) 의 가로 위치 보존 부분을 대체한다 |
-| [ADR-0203](/Decisions/ADR-0203-이미지원본바이트의문서값운반과도달성회수) | 이미지 원본 바이트의 문서 값 운반과 도달성 회수 | §9.3 이미지 비트맵 캐시가 렌더하는 element 의 미디어로 조회하고 hit 를 원본 바이트 정체성(약한 참조)으로 판정하는 근거 — 렌더 스택에 바이트 출처를 주입하지 않는다 |
+| [ADR-0203](/Decisions/ADR-0203-이미지원본바이트의문서값운반과도달성회수) | 이미지 원본 바이트의 문서 값 운반과 도달성 회수 | (부분 대체 — ADR-0215) §9.3 캐시가 원본을 약한 참조로만 기억해 붙들지 않는 원칙의 근거 |
+| [ADR-0215](/Decisions/ADR-0215-문서원본의문서값밖보유와페이지단위컨테이너형식30) | 문서 원본의 문서 값 밖 보유와 페이지 단위 컨테이너 형식 3.0 | §26 렌더가 획 점 · 이미지 원본을 element 가 아니라 원본 조회에서 원본 키로 찾고, §9.3 캐시 hit 의 정체성 단위가 원본 키라는 근거 |
+| [ADR-0217](/Decisions/ADR-0217-원본상주범위와LOD표시) | 원본 상주 범위와 LOD 표시 | §26 원본이 없을 때 화면만 LOD 를 그리고 PDF · 썸네일은 원본으로만 그리는 매체별 처분의 근거 |
+| [ADR-0221](/Decisions/ADR-0221-원본조회는렌더매체문맥이운반한다) | 원본 조회는 렌더 매체 문맥이 운반한다 | §3.2 `RenderMediaContext.bodies` 와 §26 — 렌더러가 원본 출처를 주입받지 않고 문맥에서 읽으며, 편집 화면은 ViewModel 의 위임 조회를 넣는 결선의 근거 |
 | [ADR-0204](/Decisions/ADR-0204-렌더파이프라인전역캐시무효화진입점의폐지) | 렌더 파이프라인 전역 캐시 무효화 진입점의 폐지 | §9 머리 · §9.2 · §9.3 · §11.1 · §11.10 에 렌더 캐시를 비우는 공개 진입점이 없는 근거 — 매체 파라미터 변경은 스택 재조립으로 흡수되고, 캐시 항목은 각 캐시가 정한 경로(상한 LRU · 비트맵 캐시의 같은 키 다른 원본 교체)로만 바뀐다 |
 
 ---
@@ -2161,6 +2176,8 @@ owner 는 **입력 시작 시점의 first-hit band 가 1회 각인**되고 진�
 | 포인터 배치 | 화면을 직접 찍어(탭·long-press) **그 지점에** 커서를 놓는 경로 — 찍은 지점이 이미 화면 안이므로 추종 트리거 집합에서 제외된다. 찍은 지점에 커서가 놓이지 않은 tap(텍스트 미해상 tap 이 활성 선택을 시작점으로 접는 경우)은 포인터 배치가 아니다 (§20.1) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` |
 | 노드 extent 예산 | 콘텐츠 캔버스 노드 한 축의 px 상한(32,766) — Compose `Constraints` 의 비트 패킹 한계에서 유도한 플랫폼 상수다. 노드 치수 바인딩에만 쓰이며 좌표 공간의 extent 가 아니다 (§21 ⑧) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ContentCanvasNodeExtentBudget.kt:MAX_NODE_EXTENT_PX` |
 | 측정 정준 DPI | 텍스트 측정 풀(§9.1)의 Paint 격자 DPI (72) — 기기 · 매체와 무관하게 고정되며 `RenderMediaContext.dpi` 와 역할이 다르다. 정의 정본은 [Overview](/Overview) §5.6 | `app/src/main/java/com/starpiece/docunote/presentation/layout/CanonicalLayoutDpi.kt:CanonicalLayoutDpi` |
+| 원본 조회 (bodies) | 렌더 문맥이 운반하는 렌더 문서의 원본 조회(`BodyLookup`) — 획 점 열 · 이미지 원본을 원본 키로 찾는다. 매체 차이가 아니라 원본 출처다(§3.2 · §26) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderMediaContext.kt:RenderMediaContext` |
+| LOD 허용 매체 | 원본이 메모리에 없을 때 LOD 를 그려도 되는 매체 — 화면만. PDF · 썸네일은 원본으로만 그린다(§26) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/BodyResolution.kt:allowsLod` |
 | 래스터 DPI | `RenderMediaContext.dpi` — EMU → 매체 단위 래스터 변환의 유일한 스칼라이며 래스터 풀(§9.1)의 `textSize` 산출에 쓰인다. 매체별 값의 정의 위치는 §8.2, 정의 정본은 [Overview](/Overview) §5.6 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderMediaContext.kt:RenderMediaContext` |
 | 되돌림 지점 노출 (reveal) | Undo·Redo 가 복원한 변경 지점을 뷰포트 안으로 들여오고 그 영역을 일시 강조하는 단발 동작 — 문서 모델을 변경하지 않으며 편집 명령 진입점을 경유하지 않는다 (§23) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/RevealGeometryResolver.kt:resolveRevealGeometry` |
 | 되돌림 대상 | 되돌림이 문서의 어디를 바꿨는지를 owner PermanentPage 와 영역(변경 요소 자체 — 표시 자리가 오버플로 자식이면 그 오버플로 자식 순번과 함께 · 실제로 바뀐 문자 범위와 그 범위에서 사라진 조각 · 페이지 본문 영역 전체)으로 기술하는 값 — 요소와 문단은 문서 전역 식별자로 대조되어, 다른 page 로 옮겨진 요소는 도착 page 의 변경이다. 표시 좌표·형상을 골라 싣지 않으며(요소는 자기 기하를 가진 채 그대로 실립니다), 착지 사각형과 강조의 표시 기하는 재계산 후 문서에 대한 해상(§23.2·§23.4)이 정한다. 정의 정본은 [Editor Spec](/Specs/editor/docunote-editor-spec) §10.4 이며 본 명세는 소비 계약(§23.2·§23.3)만 규정한다 | `app/src/main/java/com/starpiece/docunote/domain/editor/RevealTarget.kt:RevealTarget` |
@@ -2445,7 +2462,7 @@ base 분기는 §20.4 1항과 같습니다 — 사용자 변형이 있었거나 
 |---|---|
 | 텍스트 (문자 범위) | 해상된 줄 사각형 — 문자 0 개로 접힌 범위는 §23.5 의 caret 줄 밴드 |
 | 페이지 전체 | 본문 영역 사각형 |
-| 손글씨 획 | 획 경로의 **글로우** — 잉크 경로 산출을 그대로 쓰고, 펜 종류별 잉크 폭에 글로우 여유를 더한 폭으로 그 경로를 칠합니다. 필압 펜은 이미 폭이 인코딩된 outline 폐곡선을 채우면서 같은 편측 여유만큼 바깥으로 부풀립니다. 끝단·꺾임은 잉크와 같은 둥근 형태라 잉크의 둥근 끝이 글로우 밖으로 나오지 않습니다 |
+| 손글씨 획 | 획 경로의 **글로우** — 잉크 경로 산출을 그대로 쓰고(점 열은 원본, 원본이 없으면 LOD — 강조는 화면이다, §26), 펜 종류별 잉크 폭에 글로우 여유를 더한 폭으로 그 경로를 칠합니다. 필압 펜은 이미 폭이 인코딩된 outline 폐곡선을 채우면서 같은 편측 여유만큼 바깥으로 부풀립니다. 끝단·꺾임은 잉크와 같은 둥근 형태라 잉크의 둥근 끝이 글로우 밖으로 나오지 않습니다 |
 | 도형 6종 | **자기 윤곽** — 도형 renderer 의 공개 렌더 호출에 강조 스타일 사본을 넘기고, 글로우 여유를 그 호출의 선 폭 여유 입력(§5.3)으로 함께 넘겨 그립니다. 사본은 선 색을 강조 색으로, 선 패턴을 실선으로, 채움을 강조 색의 단색 채움으로(원본에 채움이 없어도) 바꾸고 선 폭·cap·join 은 원본을 유지하며, 요소 식별자·기하·변환도 원본 그대로라 경로 캐시를 공유합니다. 여유는 선 두께에만 더해지고 화살촉 길이처럼 선 폭에 종속된 기하는 원본 선 폭으로 산출되므로, 강조 화살촉은 원본 촉을 여유만큼 두껍게 감싼 형상입니다. 도형 종류별 분기를 강조 쪽에 두지 않습니다 — 열린 도형(선·화살표)은 선 두께가, 닫힌 도형은 채움과 선이 형상이 됩니다 |
 | 이미지 | **회전 사각형** — `bounds` 네 꼭짓점에 변환을 적용한 둘레 순서 4 점을 잇는 면 |
 
@@ -2706,6 +2723,26 @@ DEBUG 빌드에서 `EditorCanvas` 태그로 두 로그를 남깁니다 — 실�
 ### 25.7 모듈 용어 [위임]
 
 → §19.
+
+---
+
+## 26. 원본 해석 — 원본 · LOD [계약]
+
+획 · 이미지 element 는 원본 대신 원본 키와 LOD 를 갖는다([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12). 렌더는 문맥의 원본 조회(`RenderMediaContext.bodies`)에서 원본을 찾고, 없으면 매체에 따라 LOD 를 그리거나 실패한다.
+
+| 매체 | 원본이 있을 때 | 원본이 없을 때 |
+|---|---|---|
+| Screen (편집 화면 · 되돌림 강조) | 원본 | 획 = LOD 점 열, 이미지 = LOD 비트맵(`Undecodable` 이면 placeholder) |
+| Pdf · Thumbnail | 원본 | `BodyUnavailableException` — 렌더 전에 원본을 모두 확보하므로 정상 경로에서는 나오지 않는다 |
+
+- **LOD 허용 판정** `RenderTarget.allowsLod` — 매체 종류 전체 분기(포괄 갈래 없음)라 새 매체는 처분을 정해야 컴파일된다.
+- **획 점 열** `strokePointsToDraw(element, bodies, lodAllowed)` — 원본 `peek` → 있으면 원본 점 열, 없고 허용이면 LOD 점 열, 아니면 `BodyUnavailableException`. 점 열의 `size` 가 0 이면 그리지 않는다(점 0 개 획). 획 렌더러와 되돌림 강조 기하(§23.4)가 같은 함수를 쓴다.
+- **이미지 비트맵** — 원본 `peek` → 있으면 `ImageBitmapCache.get(key, 원본)`, 없고 화면이면 LOD(`Encoded` → `getLod`, `Undecodable` → null → placeholder), 아니면 `BodyUnavailableException`. committed 렌더와 crop 편집 프리뷰가 같은 해석 함수를 쓴다.
+- **원본만 쓰는 매체의 사전 확보** `requireBodies(bodies, pages)` — PDF 는 내보낼 모든 page, 썸네일은 첫 page 의 획 · 이미지 원본을 렌더 전에 `require` 한다. 얻을 수 없으면 렌더 전에 실패해 출력을 반쯤 쓰다 멈추지 않는다. 페이지 순서 적재 같은 상주 관리는 이 절의 범위 밖이다 — 지금 저장소는 모든 원본을 고정한다.
+- **진행 중 획** — element 가 아니므로 원본 조회를 거치지 않는다. 절대 점 그대로의 점 열(`StrokePoints.ofAbsolute`)로 그린다(§18).
+- **편집 화면의 원본 조회** — 문맥은 편집 ViewModel 의 위임 조회(`EditorViewModel.bodies` — 지금 설치된 저장소로 위임하는 고정 인스턴스)를 넣는다. 화면 쪽 의존 묶음이 다시 만들어져도 지금 문서의 원본을 본다. ViewModel 이 없는 합성(미리보기 · 테스트)은 빈 저장소를 넣는다 — 원본이 없으므로 LOD 를 그린다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/BodyResolution.kt:allowsLod` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/BodyResolution.kt:strokePointsToDraw` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/BodyResolution.kt:requireBodies` · `app/src/main/java/com/starpiece/docunote/presentation/handwriting/rendering/HandwritingRenderer.kt:HandwritingRenderer` · `app/src/main/java/com/starpiece/docunote/presentation/image/rendering/ImageRendererImpl.kt:ImageRendererImpl` · `app/src/main/java/com/starpiece/docunote/presentation/export/PdfExporterImpl.kt:PdfExporterImpl` · `app/src/main/java/com/starpiece/docunote/presentation/library/thumbnail/CanvasThumbnailGenerator.kt:CanvasThumbnailGenerator` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas`
 
 ---
 

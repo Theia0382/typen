@@ -1,6 +1,8 @@
 package com.starpiece.docunote.data.serializer
 
+import com.starpiece.docunote.domain.document.body.BodyLookup
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.repository.OpenedDocument
 import com.starpiece.docunote.domain.exception.DeserializationException
 import com.starpiece.docunote.domain.exception.SerializationException
 import java.io.IOException
@@ -45,22 +47,23 @@ interface DocumentSerializer {
      * 예시:
      * ```kotlin
      * context.contentResolver.openOutputStream(uri, "wt")?.use { output ->
-     *     serializer.serialize(document, output)
+     *     serializer.serialize(document, bodies, output)
      * }
      * ```
      *
      * @param document 직렬화할 Document 객체
+     * @param bodies [document] 의 획 · 이미지 원본을 찾을 본문 저장소 — [document] 와 한 쌍인 저장소
      * @param output 직렬화 결과를 기록할 OutputStream (호출자가 close 책임)
      * @throws SerializationException 도메인 직렬화 실패 시 (예: 잘못된 Document 구조)
      * @throws IOException 스트림 쓰기 실패 시 (디스크 가득 참, URI 오류 등)
      */
     @Throws(SerializationException::class, IOException::class)
-    fun serialize(document: Document, output: OutputStream)
+    fun serialize(document: Document, bodies: BodyLookup, output: OutputStream)
 
     /**
      * InputStream으로부터 Document를 역직렬화합니다.
      *
-     * [input] 스트림에서 데이터를 읽어 Document 객체로 복원합니다.
+     * [input] 스트림에서 데이터를 읽어 Document 객체와 그 원본 본문 저장소를 한 쌍으로 복원합니다.
      * 실제 디코딩 형식은 구현체가 결정합니다.
      *
      * 자원 관리:
@@ -73,16 +76,16 @@ interface DocumentSerializer {
      *
      * 예시:
      * ```kotlin
-     * val document = context.contentResolver.openInputStream(uri)?.use { input ->
+     * val opened = context.contentResolver.openInputStream(uri)?.use { input ->
      *     serializer.deserialize(input)
      * } ?: throw IOException("Failed to open input stream")
      * ```
      *
      * @param input 직렬화된 데이터를 제공하는 InputStream (호출자가 close 책임)
-     * @return 복원된 Document 객체
+     * @return 열린 문서 — 복원된 Document 와 그 원본 본문 저장소 (닫는 책임은 받은 쪽)
      * @throws DeserializationException 역직렬화 실패 시 (잘못된 형식, 무결성 손상 등)
      * @throws IOException 스트림 읽기 실패 시
      */
     @Throws(DeserializationException::class, IOException::class)
-    fun deserialize(input: InputStream): Document
+    fun deserialize(input: InputStream): OpenedDocument
 }

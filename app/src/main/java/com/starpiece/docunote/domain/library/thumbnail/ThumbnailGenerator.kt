@@ -1,5 +1,6 @@
 package com.starpiece.docunote.domain.library.thumbnail
 
+import com.starpiece.docunote.domain.document.body.BodyLookup
 import com.starpiece.docunote.domain.document.model.Document
 import java.io.File
 
@@ -37,8 +38,9 @@ interface ThumbnailGenerator {
      * 기존 파일이 있으면 덮어쓴다.
      *
      * @param document 썸네일 소스 문서 (첫 페이지만 렌더링됨)
+     * @param bodies [document] 의 획 · 이미지 원본을 찾을 본문 저장소 — 첫 페이지 원본으로 그린다
      * @param outputFile 출력 파일 경로 (확장자 정책은 구현체 따름)
      * @return 생성 성공 시 `true`, 실패 시 `false` (예외는 throw 하지 않음)
      */
-    suspend fun generate(document: Document, outputFile: File): Boolean
+    suspend fun generate(document: Document, bodies: BodyLookup, outputFile: File): Boolean
 }

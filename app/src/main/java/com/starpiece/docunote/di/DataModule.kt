@@ -129,10 +129,11 @@ val dataModule = module {
  * `DocumentSerializer` 표면에 없는 구체 전용 API 입니다. SRP 위반 최소 — 그 저장소는
  * 본질적으로 .dnote 컨테이너 전용 책임이므로 수용 가능.
  *
- * 이미지 원본 바이트는 문서의 이미지 element 가 가지므로 직렬화기는 바이트 출처를 주입받지 않는다 —
- * 저장은 그 문서 값에서 바이트를 읽고, 로드는 컨테이너의 media 항목 바이트를 element 에 붙인다.
+ * 획 · 이미지 원본은 문서 값 밖 본문 저장소가 쥔다 — 저장은 호출자가 넘긴 저장소에서 원본을 읽고, 읽기는
+ * 컨테이너의 원본을 새 저장소에 고정하며 LOD 를 만든다. 이미지 LOD 는 플랫폼 코덱이 필요해 Presentation 의
+ * [com.starpiece.docunote.domain.document.body.ImageLodEncoder] 구현을 주입받는다.
  */
- single { DnoteDocumentSerializer() }
+ single { DnoteDocumentSerializer(imageLodEncoder = get()) }
 
  /**
  * DocumentSerializer alias (동일 [DnoteDocumentSerializer] 인스턴스).

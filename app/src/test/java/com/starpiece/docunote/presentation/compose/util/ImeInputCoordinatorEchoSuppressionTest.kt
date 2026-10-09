@@ -27,6 +27,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.docunote.TestBodies
 
 /**
  * 기대 에코 억제([ImeInputCoordinator.onImeValueChange] 의 [isExpectedEcho] 분기) 회귀 방지
@@ -67,7 +68,7 @@ class ImeInputCoordinatorEchoSuppressionTest {
         )
         countingEngine = CountingUndoGroupEditorEngine(realEngine)
 
-        viewModel = EditorViewModel(editorEngine = countingEngine, initialDocument = built.document)
+        viewModel = EditorViewModel(editorEngine = countingEngine, initialDocument = built.document, initialBodies = TestBodies.store)
 
         coordinator = ImeInputCoordinator(
             dispatch = { command ->

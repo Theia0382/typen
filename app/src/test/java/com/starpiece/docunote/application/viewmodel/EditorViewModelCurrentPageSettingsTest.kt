@@ -42,6 +42,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.docunote.TestBodies
 
 /**
  * [EditorViewModel.currentPageSettings] / [EditorViewModel.applyPageSettingsToCurrentPage] —
@@ -83,7 +84,8 @@ class EditorViewModelCurrentPageSettingsTest {
         return EditorViewModel(
             editorEngine = engine,
             initialDocument = initialDocument,
-            logger = recordingLogger
+            logger = recordingLogger,
+            initialBodies = TestBodies.store
         )
     }
 

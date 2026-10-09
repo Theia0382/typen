@@ -23,7 +23,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testImage
+import com.starpiece.docunote.TestBodies
 
 /**
  * 커밋 pivot 규약 실측 (AC2 제약3) — crop 편집 프리뷰([ImageRendererImpl.renderCropPreview])와
@@ -112,7 +114,7 @@ class ImageRendererImplCommitNoJumpTest : BaseTest() {
 
     private fun rendererWithBitmap(bitmap: Bitmap?): ImageRendererImpl {
         val cache = mockk<ImageBitmapCache>()
-        every { cache.get(any()) } returns bitmap
+        every { cache.get(any(), any()) } returns bitmap
         return ImageRendererImpl(imageBitmapCache = cache, dpi = dpi)
     }
 
@@ -120,7 +122,8 @@ class ImageRendererImplCommitNoJumpTest : BaseTest() {
         target = RenderTarget.Screen,
         dpi = dpi,
         dirtyRect = null,
-        reservedColor = ColorSpaceHint.SRGB
+        reservedColor = ColorSpaceHint.SRGB,
+        bodies = TestBodies.store
     )
 
     private fun element(
@@ -128,11 +131,11 @@ class ImageRendererImplCommitNoJumpTest : BaseTest() {
         bounds: RectEMU = this.bounds,
         transform: ElementTransform = this.transform,
         id: String = "a"
-    ): ImageElement = ImageElement(
+    ): ImageElement = testImage(
         id = ElementId(id),
         bounds = bounds,
         zOrder = 0,
-        media = testImageMedia("media/img-$id.png"),
+        media = testMedia("media/img-$id.png"),
         mimeType = "image/png",
         transform = transform,
         style = ImageStyle(border = null, crop = crop)

@@ -40,7 +40,9 @@ import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import org.junit.Test
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testStroke
+import com.starpiece.docunote.testImage
 
 /**
  *   — `LayoutEngineImpl.hitTestText` + `hitTestOverlay` 단위 테스트.
@@ -147,7 +149,7 @@ class LayoutEngineImplHitTestTest {
         id: ElementId = ElementId.generate(),
         bounds: RectEMU = RectEMU(left = 100, top = 100, right = 200, bottom = 200),
         zOrder: Int = 0
-    ): PageElement = StrokeElement(
+    ): PageElement = testStroke(
         id = id,
         bounds = bounds,
         zOrder = zOrder,
@@ -189,11 +191,11 @@ class LayoutEngineImplHitTestTest {
         bounds: RectEMU,
         transform: ElementTransform = ElementTransform.IDENTITY,
         zOrder: Int = 0
-    ): ImageElement = ImageElement(
+    ): ImageElement = testImage(
         id = id,
         bounds = bounds,
         zOrder = zOrder,
-        media = testImageMedia("media/test-image"),
+        media = testMedia("media/test-image"),
         mimeType = "image/png",
         transform = transform
     )

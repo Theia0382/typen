@@ -2,9 +2,11 @@ package com.starpiece.docunote.data.repository
 
 import com.starpiece.docunote.data.file.FileManager
 import com.starpiece.docunote.data.serializer.DocumentSerializer
+import com.starpiece.docunote.domain.document.body.BodyLookup
 import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
+import com.starpiece.docunote.domain.document.repository.OpenedDocument
 import com.starpiece.docunote.domain.document.validation.DocumentValidator
 import com.starpiece.docunote.domain.exception.DeserializationException
 import com.starpiece.docunote.domain.exception.FileNotFoundException
@@ -23,7 +25,7 @@ import kotlinx.coroutines.withContext
  * FileManager의 Stream API를 직접 사용하여 ByteArray 중간 적재 없이 atomic write/read를 수행합니다.
  *
  * # 책임
- * - `.dnote` 컨테이너(ZIP) 대상 CRUD 연산 (createDocument / loadDocument / saveDocument /
+ * - `.dnote` 컨테이너(ZIP) 대상 CRUD 연산 (createDocument / openDocument / saveDocument /
  *   deleteDocument)
  * - 상태를 보유하지 않는다 — 호출마다 독립된 파일 I/O 만 수행한다. 여러 문서 목록 관리는
  *   [com.starpiece.docunote.domain.library.repository.LibraryRepository] 가 이 위에서 제공한다
@@ -67,16 +69,16 @@ class LocalDocumentRepository(
  }
 
  /**
- * 파일에서 문서 로드.
+ * 파일에서 문서 열기.
  *
- * 지정된 경로의 파일을 읽어 Document 객체로 역직렬화합니다.
+ * 지정된 경로의 파일을 읽어 Document 객체와 그 원본 본문 저장소로 역직렬화합니다.
  * 역직렬화 후 문서 검증을 수행하여 무결성을 보장합니다.
  *
  * 로드 과정:
  * 1. 파일 존재 확인
  * 2. FileManager.readStream으로 Stream 직접 역직렬화 (ByteArray 적재 없음)
  * 3. 문서 검증 ([DocumentValidator.validate])
- * 4. Document 객체 반환
+ * 4. 열린 문서(문서 값 + 본문 저장소) 반환
  *
  * # 검증
  *
@@ -98,14 +100,14 @@ class LocalDocumentRepository(
  * (validate 2회)이다 — 현행 직렬화기 조합에서는 도달하지 않는다.
  *
  * @param path 문서 파일 절대 경로
- * @return 로드된 Document 객체
+ * @return 열린 문서 — 닫는 책임은 받은 쪽
  * @throws FileNotFoundException 파일이 존재하지 않는 경우
  * @throws DeserializationException 역직렬화 실패, 그리고 직렬화기가 선행 검증에서 던진
  * 문서 검증 실패 (cause chain 에 [DomainInvariantViolation] 보존)
  * @throws InvalidDocumentException 검증 미수행 직렬화기 조합에서의 문서 검증 실패 (방어 경로)
  * @throws IOException 파일 읽기 실패
  */
- override suspend fun loadDocument(path: String): Document {
+ override suspend fun openDocument(path: String): OpenedDocument {
  return withContext(Dispatchers.IO) {
  try {
  // 1. 파일 존재 확인
@@ -114,7 +116,7 @@ class LocalDocumentRepository(
  }
 
  // 2. Stream 직접 역직렬화
- val document = try {
+ val opened = try {
  fileManager.readStream(path) { input ->
  serializer.deserialize(input)
  }
@@ -132,7 +134,7 @@ class LocalDocumentRepository(
 
  // 3. 검증
  try {
- DocumentValidator.validate(document)
+ DocumentValidator.validate(opened.document)
  } catch (e: DomainInvariantViolation) {
  throw InvalidDocumentException(
  "Document validation failed: $path (${e.invariantId}: ${e.message})",
@@ -141,7 +143,7 @@ class LocalDocumentRepository(
  }
 
  // 4. 반환
- document
+ opened
 
  } catch (e: CancellationException) {
  throw e
@@ -176,13 +178,14 @@ class LocalDocumentRepository(
  * Document 검증은 외부 검증기 ([DocumentValidator.validate]) 로 수행한다.
  *
  * @param document 저장할 Document 객체
+ * @param bodies [document] 의 획 · 이미지 원본을 찾을 본문 저장소
  * @param path 저장 경로 (절대 경로)
  * @throws InvalidDocumentException 문서 검증 실패 (관계 invariant 위반)
  * @throws SerializationException 직렬화기 자신의 직렬화 실패, 그리고 그 밖의 런타임 예외
  * @throws InsufficientStorageException 쓰기 · 동기화가 공간 부족으로 실패 (원자 쓰기가 판별 — ADR-0190)
  * @throws IOException 그 밖의 파일 쓰기 · 동기화 · 이동 실패
  */
- override suspend fun saveDocument(document: Document, path: String) {
+ override suspend fun saveDocument(document: Document, bodies: BodyLookup, path: String) {
  return withContext(Dispatchers.IO) {
  try {
  // 1. 문서 검증
@@ -200,7 +203,7 @@ class LocalDocumentRepository(
  // 2. Stream 직접 직렬화 + Atomic Write
  try {
  fileManager.writeAtomic(path) { output ->
- serializer.serialize(document, output)
+ serializer.serialize(document, bodies, output)
  }
  } catch (e: SerializationException) {
  throw e

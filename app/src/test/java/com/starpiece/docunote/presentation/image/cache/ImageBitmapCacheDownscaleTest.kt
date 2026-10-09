@@ -2,8 +2,6 @@ package com.starpiece.docunote.presentation.image.cache
 
 import android.graphics.Bitmap
 import com.starpiece.docunote.BaseTest
-import com.starpiece.docunote.domain.image.model.ImageMedia
-import com.starpiece.docunote.domain.image.model.MediaBytes
 import java.io.ByteArrayOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -14,6 +12,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.TestMedia
 
 /**
  * 단위 테스트 — [ImageBitmapCache] 가 긴 변 2048 px 를 넘는 이미지를 긴 변 2048 의 목표 크기로 정확히 디코드한다.
@@ -37,10 +37,10 @@ class ImageBitmapCacheDownscaleTest : BaseTest() {
     }
 
     private fun media(key: String, width: Int, height: Int, format: Bitmap.CompressFormat = Bitmap.CompressFormat.PNG) =
-        ImageMedia(key, MediaBytes(encoded(width, height, format)))
+        testMedia(key, encoded(width, height, format))
 
-    private fun decodedSize(media: ImageMedia): Pair<Int, Int> {
-        val bitmap = ImageBitmapCache().get(media)
+    private fun decodedSize(media: TestMedia): Pair<Int, Int> {
+        val bitmap = ImageBitmapCache().get(media.key, media.body)
         assertNotNull(bitmap)
         return bitmap!!.width to bitmap.height
     }
@@ -73,8 +73,8 @@ class ImageBitmapCacheDownscaleTest : BaseTest() {
         val cache = ImageBitmapCache()
         val media = media("media/img-d.png", 4096, 3072)
 
-        val first = cache.get(media)
-        val second = cache.get(media)
+        val first = cache.get(media.key, media.body)
+        val second = cache.get(media.key, media.body)
 
         assertNotNull(first)
         assertEquals(2048 to 1536, first!!.width to first.height)

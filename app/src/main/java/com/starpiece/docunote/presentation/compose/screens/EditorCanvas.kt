@@ -54,6 +54,7 @@ import com.starpiece.docunote.application.viewmodel.element.ElementTransformMode
 import com.starpiece.docunote.application.viewmodel.text.TextContextMenuRequest
 import com.starpiece.docunote.domain.common.logging.identityHex
 import com.starpiece.docunote.domain.document.OverlayReorder
+import com.starpiece.docunote.domain.document.body.MemoryBodyStore
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.findOwnerPageId
 import com.starpiece.docunote.domain.document.model.DocumentId
@@ -344,7 +345,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *   [CursorLayer] + [EditorInputLayer] 진입 0. [InkPreviewLayer] 는 `handwritingViewModel` 만으로
  *   게이트되어 cursor 와 무관하게 진입한다.
  * @param editorViewModel [com.starpiece.docunote.application.viewmodel.EditorViewModel].
- *   [EditorInputLayer] 의 dispatch 인자. nullable — null 시 [EditorInputLayer] 진입 0.
+ *   [EditorInputLayer] 의 dispatch 인자이자 렌더 매체 문맥의 원본 조회([EditorViewModel.bodies]). nullable — null 시
+ *   [EditorInputLayer] 진입 0, 원본 없는 빈 저장소로 그린다(획 · 이미지는 LOD).
  * @param onTapDispatched tap 후 세션 활성화 · IME 표시 폴백 · buffer reset callback (호출자가
  *   세션 활성 · SoftwareKeyboardController.show(폴백) · TextFieldValue reset 수행 — focus
  *   요청은 호스트의 세션 활성 전이 결선(`imeSessionActive` 키 [LaunchedEffect])이 담당).
@@ -530,10 +532,14 @@ fun EditorCanvas(
     //   ViewportCalculator.computeCumulativeContentHeightPx 호출 시 동일 dpi 명시 전달 — dpi SSoT 단일화.
     val density = LocalDensity.current
     val dpi = remember(density) { DpiConstants.densityToDpi(density.density) }
-    val mediaContext = remember(dpi) {
+    // 원본 조회 — 문서 값 보유자(EditorViewModel)의 위임 조회. 그 인스턴스는 ViewModel 수명 동안 같고 부를 때마다
+    //   지금 설치된 저장소를 보므로, 문맥을 다시 만들지 않아도 설치 · Activity 재생성 뒤의 문서 원본을 읽는다.
+    //   ViewModel 이 없는 합성(미리보기 · 테스트)은 원본 없는 빈 저장소 — 획 · 이미지는 LOD 로 그려진다.
+    val mediaContext = remember(dpi, editorViewModel) {
         RenderMediaContext(
             target = RenderTarget.Screen,
-            dpi = dpi
+            dpi = dpi,
+            bodies = editorViewModel?.bodies ?: MemoryBodyStore()
         )
     }
 

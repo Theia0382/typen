@@ -6,6 +6,7 @@ import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import org.junit.Assert.assertThrows
 import org.junit.Test
+import com.starpiece.docunote.testStroke
 
 /**
  * [EphemeralPage] init 블록 invariant 단위 테스트.
@@ -38,7 +39,7 @@ class EphemeralPageInitTest {
 
     @Test
     fun `I-EP1 init violation when overlays is non-empty`() {
-        val element = StrokeElement(
+        val element = testStroke(
             id = ElementId.generate(),
             bounds = nonEmptyBounds,
             zOrder = 0,

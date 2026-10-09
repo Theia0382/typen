@@ -42,6 +42,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.docunote.testCreateStroke
 
 /**
  * DOCUNOTE-252 커서 추종 스크롤 — [EditorCanvas] 직접 호스팅 guard-first 가드(D1~D6). 추종 결선이
@@ -677,7 +678,7 @@ class CaretFollowLatchGuardTest : BaseTest() {
             composeTestRule.onAllNodesWithTag(CursorLayerTestTags.CARET_CANVAS).fetchSemanticsNodes()
         ).isEmpty()
 
-        val overlayStroke = StrokeElement.create(
+        val overlayStroke = testCreateStroke(
             points = listOf(
                 StrokePoint(x = 0L, y = 0L, pressure = 0.5f),
                 StrokePoint(x = 5_000L, y = 5_000L, pressure = 0.5f)

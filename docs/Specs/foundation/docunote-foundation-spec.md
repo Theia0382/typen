@@ -53,7 +53,7 @@
 | 앱 수명 스코프에서 도는 편집 쪽 작업 — 일시 정지 즉시 저장 · 사용자 개시 수동 저장 · 복구 스냅샷 폐기 | [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §9.2 · §9.5 · [Editor Spec](/Specs/editor/docunote-editor-spec) §21.6 |
 | 앱 수명 스코프에서 도는 Library 작업 — 초기 로드 · 썸네일 생성 · 뷰포트 앵커 영속 | [Library Spec](/Specs/library/docunote-library-spec) §5.4 · §6.2 · §6.3 · §10.3 · §15.3 |
 | 앱 수명 스코프에서 도는 사용자 설정 작업 — 관찰 공유 · 기록 · DataStore 실행 | [사용자 설정 Spec](/Specs/preferences/docunote-preferences-spec) §6 · §5.2 |
-| 이미지 원본 바이트의 수명 — 앱 수명 보유자 없이 문서 값이 운반한다 | [Image Spec](/Specs/image/docunote-image-spec) §13 |
+| 획 · 이미지 원본의 수명 — 앱 수명 보유자 없이 문서와 한 쌍인 본문 저장소가 원본 키로 쥐고, 원본 키의 도달성으로 산다 | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12.4 · [Image Spec](/Specs/image/docunote-image-spec) §13 |
 | Paint 풀의 측정 · 래스터 역할과 폰트 해석기 | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §9.1 · §9.2 |
 | 로그 작성 요령 — 레벨 · 예외 로깅 · 프레임 경로 로깅 금지 · DEBUG 가드 | [에러 처리 가이드](/Guidelines/에러처리가이드) §6 |
 
@@ -196,7 +196,7 @@ DI 모듈은 배선 대상인 거의 모든 모듈의 구현 클래스를 참조
 
 | 인스턴스 | 보유 상태 | 크기 한계 | 코드 대응 |
 |---|---|---|---|
-| 이미지 비트맵 캐시 | 디코딩된 비트맵(LRU) — 원본 바이트는 약한 참조로만 기억해 붙들지 않는다([Image Spec](/Specs/image/docunote-image-spec) §5.3) | 비트맵 바이트 합 50MB | `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:MAX_CACHE_SIZE_BYTES` |
+| 이미지 비트맵 캐시 | 디코딩된 원본 · LOD 비트맵(LRU) — 원본 키는 약한 참조로만 기억해 키 · 원본을 붙들지 않는다([Image Spec](/Specs/image/docunote-image-spec) §5.3) | 비트맵 바이트 합 50MB | `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:MAX_CACHE_SIZE_BYTES` |
 | 썸네일 메모리 캐시 | 카드 썸네일 비트맵(LRU) | 32 항목 | `app/src/main/java/com/starpiece/docunote/data/library/thumbnail/ThumbnailCache.kt:DEFAULT_MAX_ENTRIES` |
 | 폰트 해석기 | 내장 폰트 패밀리(처음 쓸 때 한 번 빌드) | 내장 폰트 자산 집합으로 고정 | `app/src/main/java/com/starpiece/docunote/presentation/layout/FontResolver.kt:FontResolver` |
 | Library 저장소 | 항목 목록 · 썸네일 수명 부품의 항목별 진행 중 썸네일 작업과 썸네일 실패 기억 | 항목 목록은 라이브러리 문서 수, 작업은 끝나면 제거된다([Library Spec](/Specs/library/docunote-library-spec) §6.2), 실패 기억은 실패한 항목 id 뿐이고 그 항목의 새 생성 요청 · 성공 · 삭제에서 빠진다(§6.4) | `app/src/main/java/com/starpiece/docunote/data/library/thumbnail/LibraryThumbnailLifecycle.kt:jobs` · `app/src/main/java/com/starpiece/docunote/data/library/thumbnail/LibraryThumbnailLifecycle.kt:failed` |
@@ -211,7 +211,7 @@ DI 모듈은 배선 대상인 거의 모든 모듈의 구현 클래스를 참조
 
 앱 수명 single 이 보유하는 상태는 크기 상한을 가진다 — 한 프로세스에서 거친 문서 · 조작의 수에 비례해 끝없이 늘지 않는다. 근거는 메모리 품질 목표(200MB 미만, [Overview](/Overview) §1.2)다.
 
-현행 상태 보유 single 은 모두 크기 한계를 가진다(§4.1). 상한의 형태(개수 · 바이트 · 수명 단위)는 이 규칙이 정하지 않는다. 이미지 원본 바이트는 앱 수명 single 이 보유하지 않고 그것을 가진 문서 값의 도달성으로 산다([Image Spec](/Specs/image/docunote-image-spec) §13).
+현행 상태 보유 single 은 모두 크기 한계를 가진다(§4.1). 상한의 형태(개수 · 바이트 · 수명 단위)는 이 규칙이 정하지 않는다. 획 · 이미지 원본은 앱 수명 single 이 보유하지 않는다 — 문서와 한 쌍인 본문 저장소(편집 세션 · Library 단발 연산의 수명)가 원본 키를 약하게 쥐고 고정하므로, 원본 키를 쥔 값의 도달성으로 산다([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12.4). 이미지 LOD 인코더(`ImageLodEncoder` single)는 상태를 갖지 않는다.
 
 ---
 
@@ -274,7 +274,8 @@ DI 모듈은 배선 대상인 거의 모든 모듈의 구현 클래스를 참조
 | [ADR-0050](/Decisions/ADR-0050-사용자개시저장의장수명scope실행계약) | 사용자 개시 저장의 장수명 scope 실행 계약 | 사용자 개시 저장을 앱 수명 스코프에 띄우는 결정과 그 귀결 — 예외 처리기가 없어 띄우는 자리가 예외를 흡수해야 한다(§3 FND-INV5) |
 | [ADR-0066](/Decisions/ADR-0066-편집엔진LayoutEngine참조의재생성시재바인딩) | 편집 엔진 LayoutEngine 참조의 재생성 시 재바인딩 | 편집 스코프(composition 수명)와 편집 ViewModel(백 스택 항목 수명)의 수명 차이를 LayoutEngine 참조 재바인딩으로 메우는 결정(§3 FND-INV4), 세대 식별 키가 공통 로깅 패키지에 놓인 근거(§5.1) |
 | [ADR-0146](/Decisions/ADR-0146-사용자설정영속계층의typedDataStore채택과문서저장경계밖앱전역설정파일) | 사용자 설정 영속 계층 — typed DataStore 채택과 문서 저장 경계 밖 앱 전역 설정 파일 | 사용자 설정 저장소의 실행 스코프를 앱 수명 스코프에 결속하는 결정 — 앱 수명 스코프의 두 성질(취소되지 않음 · 예외 처리기 없음, §3 FND-INV5)을 전제로 한다 |
-| [ADR-0203](/Decisions/ADR-0203-이미지원본바이트의문서값운반과도달성회수) | 이미지 원본 바이트의 문서 값 운반과 도달성 회수 | 이미지 원본 바이트를 앱 수명 single 이 아닌 문서 값이 운반해, 상태 보유 single 이 모두 크기 한계를 가지는 근거(§4.1 상태 보유 single 표 · §4.2) |
+| [ADR-0203](/Decisions/ADR-0203-이미지원본바이트의문서값운반과도달성회수) | 이미지 원본 바이트의 문서 값 운반과 도달성 회수 | (부분 대체 — ADR-0215) 이미지 원본 바이트를 앱 수명 single 이 보유하지 않아, 상태 보유 single 이 모두 크기 한계를 가지는 근거(§4.1 상태 보유 single 표 · §4.2) |
+| [ADR-0215](/Decisions/ADR-0215-문서원본의문서값밖보유와페이지단위컨테이너형식30) | 문서 원본의 문서 값 밖 보유와 페이지 단위 컨테이너 형식 3.0 | 원본을 쥐는 본문 저장소가 앱 수명 single 이 아니라 열기(편집 세션 · Library 단발 연산) 수명이라는 근거(§4.2) |
 
 ---
 

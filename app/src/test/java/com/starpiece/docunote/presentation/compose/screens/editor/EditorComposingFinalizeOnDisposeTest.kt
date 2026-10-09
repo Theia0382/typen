@@ -28,6 +28,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.docunote.TestBodies
 
 /**
  * [ComposingFinalizeOnDisposeEffect] 행위 하네스 — composition 이탈 시 열린 composing Undo group
@@ -89,7 +90,7 @@ class EditorComposingFinalizeOnDisposeTest : BaseTest() {
         every { editorEngine.beginUndoGroup() } answers { undoGroupActive = true }
         every { editorEngine.commitUndoGroup() } answers { undoGroupActive = false }
 
-        viewModel = EditorViewModel(editorEngine = editorEngine, initialDocument = Document.createEmpty())
+        viewModel = EditorViewModel(editorEngine = editorEngine, initialDocument = Document.createEmpty(), initialBodies = TestBodies.store)
     }
 
     @After

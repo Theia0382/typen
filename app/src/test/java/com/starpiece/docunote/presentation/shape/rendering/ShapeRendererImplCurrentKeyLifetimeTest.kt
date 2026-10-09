@@ -14,6 +14,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.lang.ref.WeakReference
+import com.starpiece.docunote.TestBodies
 
 /**
  * [ShapeRendererImpl.currentKeyById] 자립 수명(self-bound) 단위 검증.
@@ -41,7 +42,8 @@ class ShapeRendererImplCurrentKeyLifetimeTest : BaseTest() {
         target = RenderTarget.Screen,
         dpi = 320f,
         dirtyRect = null,
-        reservedColor = ColorSpaceHint.SRGB
+        reservedColor = ColorSpaceHint.SRGB,
+        bodies = TestBodies.store
     )
 
     /** [ShapeRendererImpl] 의 companion `PATH_CACHE_SIZE` 상수(=100). */

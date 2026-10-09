@@ -37,6 +37,11 @@ import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import com.starpiece.docunote.TestBodies
+import com.starpiece.docunote.record
+import com.starpiece.docunote.saveDocument
+import com.starpiece.docunote.domain.document.body.BodyLookup
+import com.starpiece.docunote.domain.document.repository.OpenedDocument
 
 /**
  * 화면 이탈 flush 와 자동 저장 잠금 보유자의 교착 가드 — 실제 Android Main looper 위에서 잰다.
@@ -133,9 +138,9 @@ class AutoSaveDisposeFlushDeadlockGuardTest : BaseTest() {
         }
 
         private val snapshotStore = object : RecoverySnapshotStore {
-            override suspend fun record(itemId: String, document: Document, failedAt: Long, reason: SaveFailureReason) = Unit
+            override suspend fun record(itemId: String, document: Document, bodies: BodyLookup, failedAt: Long, reason: SaveFailureReason) = Unit
             override suspend fun findProposable(itemId: String): RecoverySnapshotMeta? = null
-            override suspend fun readDocument(itemId: String): Document? = null
+            override suspend fun readDocument(itemId: String): OpenedDocument? = null
             override suspend fun clear(itemId: String) {
                 withContext(Dispatchers.IO) { }
             }
@@ -152,10 +157,11 @@ class AutoSaveDisposeFlushDeadlockGuardTest : BaseTest() {
             saveFailureStore = failureStore,
             recoverySnapshotStore = snapshotStore,
             logger = NoOpLogger,
+            bodies = TestBodies.store,
         )
 
         init {
-            coEvery { repo.saveDocument(any(), any()) } coAnswers {
+            coEvery { repo.saveDocument(any(), any(), any()) } coAnswers {
                 val first = saveCalls.isEmpty()
                 saveCalls.add(SaveCall(currentCoroutineContext()[CoroutineName]?.name, secondArg()))
                 saveEntered.countDown()

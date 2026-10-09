@@ -3,6 +3,8 @@ package com.starpiece.docunote.testing
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
 import java.io.File
+import com.starpiece.docunote.generate
+import com.starpiece.docunote.domain.document.body.BodyLookup
 
 /**
  * 테스트용 [ThumbnailGenerator] fake 구현.
@@ -62,7 +64,7 @@ class FakeThumbnailGenerator(
      */
     private val webpMagic: ByteArray = byteArrayOf(0x52, 0x49, 0x46, 0x46) // R I F F
 
-    override suspend fun generate(document: Document, outputFile: File): Boolean {
+    override suspend fun generate(document: Document, bodies: BodyLookup, outputFile: File): Boolean {
         if (!shouldSucceed) return false
 
         outputFile.parentFile?.mkdirs()

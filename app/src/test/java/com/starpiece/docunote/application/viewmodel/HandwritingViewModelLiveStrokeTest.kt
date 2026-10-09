@@ -27,6 +27,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.docunote.TestBodies
 
 /**
  * [HandwritingViewModel] 손글씨 생성(creation) owner SSoT 단위 가드 — 획 시작이 각인한 owner 가 확정 dispatch 의 대상이다.
@@ -74,6 +75,9 @@ class HandwritingViewModelLiveStrokeTest : BaseTest() {
         editorViewModel = mockk(relaxed = true)
         documentFlow = MutableStateFlow(emptyDocument())
         every { editorViewModel.document } returns documentFlow.asStateFlow()
+        // 획 원본은 테스트 공용 저장소에서 찾고 고정한다.
+        every { editorViewModel.bodies } returns TestBodies.store
+        every { editorViewModel.bodyPinning } returns TestBodies.store
 
         handwritingViewModel = HandwritingViewModel(editorViewModel)
     }

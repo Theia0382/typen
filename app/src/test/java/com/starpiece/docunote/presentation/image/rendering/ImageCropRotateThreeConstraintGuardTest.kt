@@ -23,7 +23,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testImage
+import com.starpiece.docunote.TestBodies
 
 /**
  * crop×rotate 세 제약 동시 실 CTM 가드 (AC2) — D3 재설계의 세 제약을 실 [Matrix] 로 각각 측정한다.
@@ -84,7 +86,7 @@ class ImageCropRotateThreeConstraintGuardTest : BaseTest() {
 
     private fun rendererWithBitmap(): ImageRendererImpl {
         val cache = mockk<ImageBitmapCache>()
-        every { cache.get(any()) } returns bitmap()
+        every { cache.get(any(), any()) } returns bitmap()
         return ImageRendererImpl(imageBitmapCache = cache, dpi = dpi)
     }
 
@@ -92,18 +94,19 @@ class ImageCropRotateThreeConstraintGuardTest : BaseTest() {
         target = RenderTarget.Screen,
         dpi = dpi,
         dirtyRect = null,
-        reservedColor = ColorSpaceHint.SRGB
+        reservedColor = ColorSpaceHint.SRGB,
+        bodies = TestBodies.store
     )
 
     private fun element(
         crop: ImageCrop? = this.crop,
         bounds: RectEMU = this.bounds,
         transform: ElementTransform = ElementTransform(rotation = 30f, scaleX = 1.3f, scaleY = 0.7f)
-    ): ImageElement = ImageElement(
+    ): ImageElement = testImage(
         id = ElementId("crop-3c"),
         bounds = bounds,
         zOrder = 0,
-        media = testImageMedia("media/img-crop-3c.png"),
+        media = testMedia("media/img-crop-3c.png"),
         mimeType = "image/png",
         transform = transform,
         style = ImageStyle(border = null, crop = crop)

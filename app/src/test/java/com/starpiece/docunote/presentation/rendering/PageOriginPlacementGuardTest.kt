@@ -32,6 +32,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import kotlin.math.abs
+import com.starpiece.docunote.TestBodies
 
 /**
  * 폭이 다른 페이지가 문서 최대 폭 중심축에 가로 정렬됨을 실측하는 오라클.
@@ -127,7 +128,7 @@ class PageOriginPlacementGuardTest : BaseTest() {
             viewportSize = IntSize(4000, 8000),
             dpi = dpi
         )
-        val mediaContext = RenderMediaContext(target = RenderTarget.Screen, dpi = dpi)
+        val mediaContext = RenderMediaContext(target = RenderTarget.Screen, dpi = dpi, bodies = TestBodies.store)
         pipeline.renderViewport(canvas, document, viewportPages, mediaContext)
         return translateCalls
     }

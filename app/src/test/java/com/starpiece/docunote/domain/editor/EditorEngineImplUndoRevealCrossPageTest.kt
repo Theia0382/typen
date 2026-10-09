@@ -16,6 +16,7 @@ import com.starpiece.docunote.presentation.compose.screens.RevealResolution
 import com.starpiece.docunote.presentation.compose.screens.resolveRevealGeometry
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.docunote.testStroke
 
 /**
  * 단위 테스트 — [computeRevealTarget] 이 EphemeralPage 격상·강등을 가로지르는 [EditorEngineImpl.undo]
@@ -47,7 +48,7 @@ class EditorEngineImplUndoRevealCrossPageTest {
 
     private fun newStrokeOverlay(): StrokeElement {
         val bounds = RectEMU(left = 100L, top = 100L, right = 200L, bottom = 200L)
-        return StrokeElement(
+        return testStroke(
             id = ElementId.generate(),
             bounds = bounds,
             zOrder = 0,
@@ -188,7 +189,7 @@ class EditorEngineImplUndoRevealCrossPageTest {
 
         val elementId = ElementId.generate()
         val bounds = RectEMU(left = 0L, top = 0L, right = 100L, bottom = 100L)
-        val s0 = StrokeElement(
+        val s0 = testStroke(
             id = elementId, bounds = bounds, zOrder = 0, penType = PenType.PEN,
             color = 0xFF000000.toInt(), baseWidth = 1f,
             points = listOf(
@@ -201,7 +202,7 @@ class EditorEngineImplUndoRevealCrossPageTest {
             EditorCommand.AddOverlay(target = EditorCommand.AddOverlay.Target.Page(parentId), element = s0)
         )
 
-        val s1 = StrokeElement(
+        val s1 = testStroke(
             id = elementId, bounds = bounds, zOrder = 0, penType = PenType.PEN,
             color = 0xFF000000.toInt(), baseWidth = 1f,
             points = listOf(
@@ -236,7 +237,7 @@ class EditorEngineImplUndoRevealCrossPageTest {
 
         val elementId = ElementId.generate()
         val bounds = RectEMU(left = 0L, top = 0L, right = 100L, bottom = 100L)
-        val s0 = StrokeElement(
+        val s0 = testStroke(
             id = elementId, bounds = bounds, zOrder = 0, penType = PenType.PEN,
             color = 0xFF000000.toInt(), baseWidth = 1f,
             points = listOf(
@@ -248,7 +249,7 @@ class EditorEngineImplUndoRevealCrossPageTest {
             laid, cursor0, selection0,
             EditorCommand.AddOverlay(target = EditorCommand.AddOverlay.Target.Page(parentId), element = s0)
         )
-        val s1 = StrokeElement(
+        val s1 = testStroke(
             id = elementId, bounds = bounds, zOrder = 0, penType = PenType.PEN,
             color = 0xFF000000.toInt(), baseWidth = 1f,
             points = listOf(
