@@ -111,5 +111,7 @@ class BodyKeysAndStoreTest {
         assertThat(other).isNotSameInstanceAs(a)
         assertThat(fromAnotherRead).isNotSameInstanceAs(a)
         assertThat(fromAnotherRead.raw).isEqualTo(a.raw)
+        // 같은 raw 라도 다른 표의 키는 같지 않다 — 키 비교가 raw 값 비교면 약한 맵이 두 열기의 원본을 한 항목으로 묶는다.
+        assertThat(fromAnotherRead).isNotEqualTo(a)
     }
 }

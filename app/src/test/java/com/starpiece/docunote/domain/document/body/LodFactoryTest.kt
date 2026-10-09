@@ -105,6 +105,19 @@ class LodFactoryTest {
     }
 
     @Test
+    fun differentInput_givesADifferentLod() {
+        val base = LodFactory.strokeLod(body(0L to 0L, 10_000L to 0L))
+        // 좌표 하나가 1 EMU 다르다 — 두 점 획이라 솎기 없이 (10000, 1) 이 남는다
+        val moved = LodFactory.strokeLod(body(0L to 0L, 10_000L to 1L))
+        // 필압만 다르다 — 0.5 → 128, 0.6 × 255 = 153 → 153
+        val pressed = LodFactory.strokeLod(body(0L to 0L, 10_000L to 0L, pressure = 0.6f))
+
+        assertThat(base.contentEquals(moved)).isFalse()
+        assertThat(base.contentEquals(pressed)).isFalse()
+        assertThat(pressed.steps()).containsExactly(153, 153).inOrder()
+    }
+
+    @Test
     fun relativeCoordinateBeyondInt_isRejected() {
         val outOfRange = Int.MAX_VALUE.toLong() + 1
         val atLimit = Int.MAX_VALUE.toLong()

@@ -15,7 +15,8 @@ object LodFactory {
      * 점 솎기 허용 오차 (EMU) — LOD 의 선이 원본 점에서 벗어나는 최대 거리. 0.04 mm.
      *
      * 기준: 편집 화면 기준 배율 1 에서 이탈이 0.5 px 이하가 되는 값을 0.01 mm(360 EMU) 단위로 내린 값이다. 기준 dpi 는
-     * 실측 기기 화면 280 dpi — 0.5 px = 914,400 / 280 / 2 ≈ 1,633 EMU → 360 단위로 내림 = 1,440.
+     * 실측 기기 화면 280 dpi — 0.5 px = [com.starpiece.docunote.domain.layout.CoordinateSystem.EMU_PER_INCH] / 280 / 2
+     * ≈ 1,633 EMU → 360 단위로 내림 = 1,440. 값은 고정 상수다 — 실행 중 기기 dpi 를 읽지 않는다.
      */
     const val STROKE_TOLERANCE_EMU: Long = 1_440
 
