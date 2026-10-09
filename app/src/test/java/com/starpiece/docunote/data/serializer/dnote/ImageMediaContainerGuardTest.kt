@@ -63,7 +63,7 @@ class ImageMediaContainerGuardTest {
  return Document(id = empty.id, pages = listOf(withImage), metadata = empty.metadata)
  }
 
- /** [document] 의 정상 컨테이너 — 이미지 element 가 가진 바이트가 media 항목으로 실린다. */
+ /** [document] 의 정상 컨테이너 — 이미지 원본 바이트(본문 저장소)가 media 항목으로 실린다. */
  private fun containerOf(document: Document): ByteArray {
  val output = ByteArrayOutputStream()
  DnoteDocumentSerializer(TestImageLodEncoder).serialize(document, output)

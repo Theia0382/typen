@@ -10,10 +10,14 @@ import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.document.model.StrokeElement
 
 /**
- * 매체가 원본 대신 LOD 를 그려도 되는가 — 화면만 된다. PDF · 썸네일은 언제나 원본으로 그린다.
+ * 매체가 원본 대신 LOD 를 그려도 되는가 — 화면만 된다. PDF · 썸네일은 언제나 원본으로 그린다. 매체 종류마다 정한다(새
+ * 매체는 이 분기를 채워야 컴파일된다).
  */
 internal val RenderTarget.allowsLod: Boolean
-    get() = this == RenderTarget.Screen
+    get() = when (this) {
+        RenderTarget.Screen -> true
+        RenderTarget.Pdf, RenderTarget.Thumbnail -> false
+    }
 
 /**
  * [element] 를 그릴 점 열 — 원본이 [bodies] 에 있으면 원본, 없으면 [lodAllowed] 일 때 그 획의 LOD.

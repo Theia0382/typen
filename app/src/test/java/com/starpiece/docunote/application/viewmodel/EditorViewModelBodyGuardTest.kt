@@ -173,9 +173,16 @@ class EditorViewModelBodyGuardTest : BaseTest() {
         assertThat(strokesInDocument()).isEmpty()
     }
 
+    /**
+     * 획 추가를 Undo 로 되돌린다. Undo 는 되돌린 지점 강조 요청(되돌린 element 를 담는다)을 내고 화면이 그 요청을 처리하면
+     * 소진한다 — 그 소진을 재현해, 뒤에서 관측하는 보유가 Redo 스냅샷만의 것이 되게 한다(강조 요청이 쥐면 Redo 스냅샷이
+     * 키를 놓아도 원본이 남아 판정이 갈리지 않는다).
+     */
     private fun undoAdd(@Suppress("UNUSED_PARAMETER") element: StrokeElement) {
         editorViewModel.undo()
         assertThat(strokesInDocument()).isEmpty()
+        assertThat(editorViewModel.revealRequest.value).isNotNull()
+        editorViewModel.onRevealHandled()
     }
 
     @Test
@@ -202,8 +209,6 @@ class EditorViewModelBodyGuardTest : BaseTest() {
     fun `대조 - 스냅샷이 이력에서 빠지면 그 획의 원본 키와 원본이 풀린다`() {
         val (key, body) = commitThen(::undoAdd)
 
-        // Undo 는 되돌린 지점 강조 요청(그 element 를 담는다)을 내고, 화면이 그 요청을 처리하면 소진한다 — 그 소진을 재현한다.
-        editorViewModel.onRevealHandled()
         undoStack.clear()
 
         assertWithMessage("이력을 비웠는데 원본 키가 풀리지 않았다 — 이력 밖에서 키를 쥐고 있다")

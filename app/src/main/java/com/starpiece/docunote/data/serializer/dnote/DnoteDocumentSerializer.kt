@@ -69,7 +69,7 @@ import java.util.zip.ZipOutputStream
  * - .dnote ZIP → Document 역직렬화
  * - SHA-256 무결성 검증 (document.json, media entries)
  * - 형식 버전 호환성 (Loose, Major 일치) 검증 — 현재 Major 2
- * - sealed `Page` / `PageElement` polymorphic 직렬화
+ * - sealed `Page` polymorphic 직렬화, overlay `PageElement` 는 [OverlayWireSerializer] 결선
  * - **manifest.displayName ← Document.metadata.displayName SSoT 동기화 **
  *
  * 자원 관리: serialize/deserialize 모두 전달받은 Stream 을 close 하지 않습니다.
@@ -154,8 +154,8 @@ class DnoteDocumentSerializer(
  * 본 메서드는 ZIP 외피 (mimetype + manifest + document.json + media) 의 형식 정합을
  * 보장하며, 보장 범위는 다음과 같습니다:
  *
- * - 이미지 없는 Document → 정상 .dnote 직렬화 (sealed `Page` / `PageElement` polymorphic
- * 직렬화 + value class Identifiers inline 자동 흡수).
+ * - 이미지 없는 Document → 정상 .dnote 직렬화 (sealed `Page` polymorphic 직렬화 + overlay 직렬화기
+ * [OverlayWireSerializer] + value class Identifiers inline 자동 흡수).
  * - 이미지 포함 Document → 본 메서드는 page 트리를 traversal 하여
  * [com.starpiece.docunote.domain.document.model.ImageElement] 마다 그 원본 키
  * ([com.starpiece.docunote.domain.document.model.ImageElement.body])의 원본 바이트를 [bodies] 에서 찾아 참조 키
@@ -240,8 +240,9 @@ class DnoteDocumentSerializer(
  * 2. manifest.json 파싱 (DnoteManifest)
  * 3. formatVersion 호환성 검증 (Loose, Major 일치) — 현재 Major 2
  * 4. manifest.parts 체크섬 검증 (필수 part 존재 + SHA-256 일치)
- * 5. document.json 역직렬화 (Document, sealed Page / PageElement polymorphic decode)
- * 6. media 참조 검사 — 5 의 해석이 이미지 element 마다 참조 키의 media entry 바이트를 붙이며 수행한다
+ * 5. document.json 역직렬화 (Document — sealed Page polymorphic decode, overlay 는 [OverlayWireSerializer] 가 획 · 이미지
+ *    원본을 새 본문 저장소에 고정하고 LOD 를 만든다)
+ * 6. media 참조 검사 — 5 의 해석이 이미지 참조 키마다 media entry 바이트를 찾아 고정하며 수행한다
  *    (누락 시 [CorruptedContainerException])
  * 7. **Domain invariant 검증** ([DocumentValidator.validate])
  *
@@ -366,13 +367,14 @@ class DnoteDocumentSerializer(
  * 2. manifest.json 파싱 (DnoteManifest)
  * 3. formatVersion 호환성 검증 (Loose, Major 일치) — 현재 Major 2
  * 4. manifest.parts 체크섬 검증 (필수 part 존재 + SHA-256 일치)
- * 5. document.json 역직렬화 (Document, sealed Page / PageElement polymorphic decode)
+ * 5. document.json 역직렬화 (Document — sealed Page polymorphic decode, overlay 는 [OverlayWireSerializer] 가 획 · 이미지
+ *    원본을 새 본문 저장소에 고정하고 LOD 를 만든다)
  * 5′. 겹침 층 관용 정규화 ([com.starpiece.docunote.domain.document.normalizedStacking]) —
  *     writer 가 겹침 층([com.starpiece.docunote.domain.document.model.StackingTier])
  *     값을 지키지 않은 구·외래 문서의 `zOrder` 를 구 실효 순서를 보존한 채 다시 맞춘다.
  *     reader 는 결과를 파일에 다시 쓰지 않는다(reader 관용 — 정규형은 그 문서를 다시
  *     저장하는 쓰기(편집 뒤 자동 저장·이름 변경의 로드 → 저장·복구본 저장)에만 실린다).
- * 6. media 참조 검사 — 5 의 해석이 이미지 element 마다 참조 키의 media entry 바이트를 붙이며 수행한다
+ * 6. media 참조 검사 — 5 의 해석이 이미지 참조 키마다 media entry 바이트를 찾아 고정하며 수행한다
  *    (누락 시 [CorruptedContainerException])
  *
  * @throws InvalidDnoteFormatException mimetype 검증 실패
@@ -851,13 +853,13 @@ class DnoteDocumentSerializer(
  * `document.json` 의 `schemaVersion` (향후 추가 필드) 도 본 옵션으로 자동 흡수됨.
  * - `encodeDefaults = true`: 기본값 명시적 인코딩 (호환성 보장)
  * - `classDiscriminator = "type"`: sealed [com.starpiece.docunote.domain.document.model.Page]
- * / [com.starpiece.docunote.domain.document.model.PageElement] polymorphic 직렬화
- * discriminator 키 명시 (wire format 안정성). kotlinx.serialization 기본값과
+ * polymorphic 직렬화와 overlay [com.starpiece.docunote.domain.document.model.PageElement] 갈래([OverlayWireSerializer]
+ * — 이 설정 값을 읽는다)의 discriminator 키 명시 (wire format 안정성). kotlinx.serialization 기본값과
  * 동일하나, 자기문서화 + 라이브러리 기본값 변경 대비 명시화
  * - `classDiscriminatorMode = ClassDiscriminatorMode.POLYMORPHIC`: sealed type 만
  * discriminator 추가. 미등록
  * discriminator (예: `"chart"`) 만나면 [kotlinx.serialization.SerializationException]
- * strict-fail (silent drop 차단). kotlinx.serialization 1.7.x 기본값과 동일하나,
+ * strict-fail (silent drop 차단 — overlay 갈래는 [OverlayWireSerializer] 가 같은 규칙으로 실패한다). kotlinx.serialization 1.7.x 기본값과 동일하나,
  * dnote Spec §8.2 에 따라 명시화하여 향후 라이브러리 버전 변경 시
  * `ALL_JSON_OBJECTS` 등의 변경 위험을 차단.
  */

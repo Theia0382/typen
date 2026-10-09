@@ -43,7 +43,7 @@ import com.starpiece.docunote.absolutePoints
  * - **4 brush 종류 round-trip**: PEN / PRESSURE_PEN / HIGHLIGHTER / ERASER 직렬화 + 역직렬화
  * 후 [PenType] / color / baseWidth 보존.
  * - **StrokePoint 필드 보존**: x / y / pressure / timestamp 보존.
- * - **PageElement polymorphic discriminator**: `@SerialName("stroke")` 직접 wire 검증.
+ * - **PageElement 갈래 이름**: overlay 직렬화기가 쓰는 `"type": "stroke"` 직접 wire 검증.
  * - **legacy .dnote forward compat (Loose)**: legacy 알려지지 않은 fields 가 ignored.
  *
  * # 비중복 영역 (다른 테스트 책임)

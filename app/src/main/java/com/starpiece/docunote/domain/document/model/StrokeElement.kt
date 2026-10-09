@@ -63,8 +63,8 @@ class StrokeElement(
         }
     }
 
-    /** 원본 · LOD 점의 기준 원점 — [bounds] 좌상단(Page-local EMU). */
-    val origin: PointEMU get() = PointEMU(bounds.left, bounds.top)
+    /** 원본 · LOD 점의 기준 원점 — [bounds] 좌상단(Page-local EMU, [originOf]). */
+    val origin: PointEMU get() = originOf(bounds)
 
     /**
      * Y 축 평행 이동된 새 [StrokeElement] 반환 ([PageElement.translatedY] override).
@@ -117,6 +117,12 @@ class StrokeElement(
     companion object {
 
         /**
+         * [bounds] 를 가진 획의 원점 — bounds 좌상단. 원본 · LOD 점은 이 원점 기준 상대 좌표다. 원점은 필드로 두지 않는다 —
+         * bounds 가 정본이라 둘이 어긋날 수 없다.
+         */
+        fun originOf(bounds: RectEMU): PointEMU = PointEMU(bounds.left, bounds.top)
+
+        /**
          * 절대 EMU 점 목록 + 펜 속성으로 새 획을 만든다 — element 와 그 원본 본문을 함께 돌려준다.
          *
          * # bounds 산출 정책 (I-PE1 invariant 보장)
@@ -166,7 +172,11 @@ class StrokeElement(
                 bottom = if (maxY > minY) maxY else minY + RectEMU.EPSILON
             )
 
-            val body = StrokeBody(points.map { it.copy(x = relative(it.x, bounds.left), y = relative(it.y, bounds.top)) })
+            val body = try {
+                StrokeBody.fromAbsolute(points, originOf(bounds))
+            } catch (e: ArithmeticException) {
+                throw IllegalArgumentException("StrokeElement.create: 점 범위가 너무 넓어 상대 좌표가 Long 을 넘습니다", e)
+            }
             val element = StrokeElement(
                 id = ElementId.generate(),
                 bounds = bounds,
@@ -179,14 +189,6 @@ class StrokeElement(
             )
             return NewStroke(element, body)
         }
-
-        /** 원점 [origin] 기준 상대 좌표 — `Long` 범위를 넘으면 [IllegalArgumentException]. */
-        private fun relative(value: Long, origin: Long): Long =
-            try {
-                Math.subtractExact(value, origin)
-            } catch (e: ArithmeticException) {
-                throw IllegalArgumentException("StrokeElement.create: 점 범위가 너무 넓어 상대 좌표가 Long 을 넘습니다", e)
-            }
     }
 }
 

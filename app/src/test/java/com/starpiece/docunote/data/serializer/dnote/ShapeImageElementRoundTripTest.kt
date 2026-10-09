@@ -60,8 +60,7 @@ import com.starpiece.docunote.mediaBytes
  * JSON → [ImageStyle.DEFAULT] 적용 (backward), style 안 미지 키 흡수 (forward,
  * `ignoreUnknownKeys`), 신규 저장 wire 에 style 키 항상 존재 + border/crop null 명시
  * (`encodeDefaults` + `explicitNulls` 기본값).
- * - **PageElement polymorphic discriminator**: `@SerialName("shape")` / `@SerialName("image")`
- * 직접 wire 검증.
+ * - **PageElement 갈래 이름**: overlay 직렬화기가 쓰는 `"type": "shape"` / `"type": "image"` 직접 wire 검증.
  * - **Page.overlays 안 ShapeElement / ImageElement 공존**: zOrder 순서 보존.
  * - **legacy .dnote forward compat (Loose)**: legacy 알려지지 않은 fields 가 ignored.
  *
@@ -339,7 +338,7 @@ class ShapeImageElementRoundTripTest {
 
  val document = wrapInDocument(listOf(shape0, image1, shape2, image3))
 
- // 이미지 element 가 가진 바이트가 media 항목으로 쓰이고, 읽을 때 같은 바이트가 element 에 다시 붙는다.
+ // 이미지 원본 바이트(본문 저장소)가 media 항목으로 쓰이고, 읽을 때 같은 바이트가 새 저장소에 원본 키로 고정된다.
  val baos = ByteArrayOutputStream()
  serializer.serialize(document, baos)
  val restored = serializer.deserializeDocument(ByteArrayInputStream(baos.toByteArray()))

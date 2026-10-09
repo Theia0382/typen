@@ -62,7 +62,7 @@ val presentationModule = module {
  * 의존성:
  * - FontResolver: PaintPool 의존성, 앱 내장 폰트 + fallback chain
  *
- * 이미지 원본 바이트는 내보내는 문서의 이미지 element 가 가지므로 주입하지 않는다.
+ * 획 · 이미지 원본은 렌더 매체 문맥의 본문 조회가 운반하므로(PdfExporter.export 가 받은 저장소) 주입하지 않는다.
  */
  single<PdfRenderingStackFactory> {
  PdfRenderingStackFactory(
@@ -117,7 +117,7 @@ val presentationModule = module {
  * 의존성:
  * - FontResolver: PaintPool 의존성, 앱 내장 폰트 + fallback chain
  *
- * 이미지 원본 바이트는 렌더하는 문서의 이미지 element 가 가지므로 주입하지 않는다.
+ * 획 · 이미지 원본은 렌더 매체 문맥의 본문 조회가 운반하므로(ThumbnailGenerator.generate 가 받은 저장소) 주입하지 않는다.
  */
  single<ThumbnailRenderingStackFactory> {
  ThumbnailRenderingStackFactory(

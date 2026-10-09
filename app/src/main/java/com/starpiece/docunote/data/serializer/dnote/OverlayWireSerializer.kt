@@ -11,6 +11,7 @@ import com.starpiece.docunote.domain.document.body.LodFactory
 import com.starpiece.docunote.domain.document.body.MediaBody
 import com.starpiece.docunote.domain.document.body.MediaBodyKey
 import com.starpiece.docunote.domain.document.body.StrokeBody
+import com.starpiece.docunote.domain.document.body.StrokePoints
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.PageElement
@@ -44,14 +45,14 @@ import kotlinx.serialization.json.jsonPrimitive
  *
  * 한 element 는 `{"type": <갈래>, …필드}` 객체다. 갈래와 필드는 형식 Spec §6.6 이 정한다 — `shape`(도형 필드),
  * `stroke`(`id` · `bounds` · `zOrder` · `penType` · `color` · `baseWidth` · `points` — 점은 page-local 절대 EMU),
- * `image`(`id` · `bounds` · `zOrder` · `referenceKey` · `mimeType` · `transform` · `style`). `"type"` 이 맨 앞이고
- * 필드 순서 · 기본값 쓰기는 문서 Json 설정을 따른다.
+ * `image`(`id` · `bounds` · `zOrder` · `referenceKey` · `mimeType` · `transform` · `style`). 갈래 키(`"type"`)가 맨 앞이고
+ * 그 이름은 Page 갈래와 같은 문서 Json 의 `classDiscriminator` 다. 필드 순서 · 기본값 쓰기도 문서 Json 설정을 따른다.
  *
  * 문서 값의 획 · 이미지 element 는 원본 대신 원본 키를 가지므로 이 직렬화기가 원본과 문서 값을 잇는다.
  *
- * - **쓰기**([forWrite]): 획 점은 원본(본문 조회)의 상대 점에 원점(bounds 좌상단)을 `Long` 으로 더해 쓰고, 이미지는
+ * - **쓰기**([forWrite]): 획 점은 원본(본문 조회)의 상대 점에 원점(bounds 좌상단)을 더한 절대 점([StrokePoints.of])으로 쓰고, 이미지는
  *   원본 키의 `raw` 를 참조 키로 쓴다(바이트는 직렬화기가 media 항목으로 따로 쓴다).
- * - **읽기**([forRead]): 획은 절대 점을 원점 기준 상대 점으로 바꿔 새 원본 키로 고정하고 LOD 를 만든다. 이미지는
+ * - **읽기**([forRead]): 획은 절대 점을 원점 기준 상대 점으로 바꿔([StrokeBody.fromAbsolute]) 새 원본 키로 고정하고 LOD 를 만든다. 이미지는
  *   같은 참조 키를 한 원본 키로 모아, 처음 본 참조 키에서만 media 항목 바이트를 고정하고 LOD 를 만든다. 모르는 갈래는
  *   [SerializationException] 이다(조용히 버리지 않는다). 갈래 객체의 모르는 키는 문서 Json 의 규칙대로 무시한다.
  *
@@ -78,7 +79,7 @@ internal class OverlayWireSerializer private constructor(
             is ImageElement -> TYPE_IMAGE to json.encodeToJsonElement(ImageWire.serializer(), imageWire(value))
         }
         val element = LinkedHashMap<String, kotlinx.serialization.json.JsonElement>()
-        element[TYPE_KEY] = JsonPrimitive(type)
+        element[json.configuration.classDiscriminator] = JsonPrimitive(type)
         element.putAll(fields.jsonObject)
         jsonEncoder.encodeJsonElement(JsonObject(element))
     }
@@ -91,7 +92,7 @@ internal class OverlayWireSerializer private constructor(
         }
         val json = jsonDecoder.json
         val obj = jsonDecoder.decodeJsonElement().jsonObject
-        return when (val type = obj[TYPE_KEY]?.jsonPrimitive?.contentOrNull) {
+        return when (val type = obj[json.configuration.classDiscriminator]?.jsonPrimitive?.contentOrNull) {
             TYPE_SHAPE -> json.decodeFromJsonElement(ShapeElement.serializer(), obj)
             TYPE_STROKE -> read.stroke(json.decodeFromJsonElement(StrokeWire.serializer(), obj))
             TYPE_IMAGE -> read.image(json.decodeFromJsonElement(ImageWire.serializer(), obj))
@@ -101,7 +102,7 @@ internal class OverlayWireSerializer private constructor(
 
     private fun strokeWire(element: StrokeElement, bodies: BodyLookup): StrokeWire {
         val body = bodies.peek(element.body) ?: throw BodyUnavailableException(element.body.raw)
-        val origin = element.origin
+        val absolute = StrokePoints.of(body, element.origin)
         return StrokeWire(
             id = element.id,
             bounds = element.bounds,
@@ -109,7 +110,7 @@ internal class OverlayWireSerializer private constructor(
             penType = element.penType,
             color = element.color,
             baseWidth = element.baseWidth,
-            points = body.points.map { it.copy(x = origin.x + it.x, y = origin.y + it.y) }
+            points = body.points.mapIndexed { i, point -> point.copy(x = absolute.xEmu(i), y = absolute.yEmu(i)) }
         )
     }
 
@@ -133,10 +134,8 @@ internal class OverlayWireSerializer private constructor(
         private val lods = HashMap<MediaBodyKey, ImageLod>()
 
         fun stroke(wire: StrokeWire): StrokeElement {
-            val left = wire.bounds.left
-            val top = wire.bounds.top
             val body = try {
-                StrokeBody(wire.points.map { it.copy(x = Math.subtractExact(it.x, left), y = Math.subtractExact(it.y, top)) })
+                StrokeBody.fromAbsolute(wire.points, StrokeElement.originOf(wire.bounds))
             } catch (e: ArithmeticException) {
                 throw DeserializationException("획 점의 원점 기준 좌표가 Long 범위를 넘습니다 (id=${wire.id.raw})", e)
             }
@@ -185,7 +184,6 @@ internal class OverlayWireSerializer private constructor(
     }
 
     companion object {
-        private const val TYPE_KEY = "type"
         private const val TYPE_SHAPE = "shape"
         private const val TYPE_STROKE = "stroke"
         private const val TYPE_IMAGE = "image"

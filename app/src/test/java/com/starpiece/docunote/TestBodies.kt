@@ -87,8 +87,8 @@ fun testMedia(referenceKey: String, bytes: ByteArray = byteArrayOf(1, 2, 3, 4)):
 }
 
 /**
- * 테스트용 획 element — 절대 EMU 점으로 만들고 원본을 [TestBodies.store] 에 고정한다. 원본 = 점 − bounds 좌상단, LOD 는
- * 생산 [LodFactory] 로 만든다. 매개변수는 element 의 머리와 절대 점이다.
+ * 테스트용 획 element — 절대 EMU 점으로 만들고 원본을 [TestBodies.store] 에 고정한다. 원본은 생산
+ * [StrokeBody.fromAbsolute](원점 = bounds 좌상단), LOD 는 생산 [LodFactory] 로 만든다. 매개변수는 element 의 머리와 절대 점이다.
  */
 fun testStroke(
     id: ElementId,
@@ -99,7 +99,7 @@ fun testStroke(
     baseWidth: Float,
     points: List<StrokePoint>,
 ): StrokeElement {
-    val body = StrokeBody(points.map { it.copy(x = it.x - bounds.left, y = it.y - bounds.top) })
+    val body = StrokeBody.fromAbsolute(points, StrokeElement.originOf(bounds))
     val key = BodyKeys.newStroke()
     TestBodies.store.pin(key, body)
     return StrokeElement(

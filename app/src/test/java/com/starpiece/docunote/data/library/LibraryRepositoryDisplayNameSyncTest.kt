@@ -69,6 +69,7 @@ import com.starpiece.docunote.domain.document.body.MemoryBodyStore
  * | S4 | createDocument 가 documentRepository.saveDocument 표시명 인자 없는 API 호출 (정합) |
  * | S5 | rename 이 documentRepository.saveDocument 표시명 인자 없는 API 호출 (정합) |
  * | S6 | createDocument 가 metadata.displayName 사전 갱신 후 saveDocument 호출 (manifest SSoT 흐름) |
+ * | S7 | rename 이 연 문서와 한 쌍인 본문 저장소로 saveDocument 를 호출 (다른 저장소면 획 · 이미지 원본을 찾지 못한다) |
  *
  * # Mock 전략
  *
@@ -478,5 +479,25 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  assertThat(captured.pages).isEqualTo(emptyDoc.pages)
  assertThat(captured.metadata).isNotNull()
  assertThat(captured.metadata!!.displayName).isEqualTo("metadata-preservation")
+ }
+
+ // ────────────────────────────────────────────────────────────────
+ // S7: rename 의 다시 쓰기는 연 문서의 본문 저장소로
+ // ────────────────────────────────────────────────────────────────
+
+ /**
+ * **S7** — `rename` 은 연 문서([DocumentRepository.openDocument])의 본문 저장소를 그대로 [DocumentRepository.saveDocument]
+ * 에 넘긴다. 문서 값의 획 · 이미지 element 는 원본 키만 가지므로, 다른 저장소로 다시 쓰면 원본을 찾지 못해 이름 변경이
+ * 실패한다.
+ */
+ @Test
+ fun `S7 rename saves with the bodies of the opened document`() = runTest {
+ val item = repository.createDocument(displayName = "원본")
+ val openedBodies = MemoryBodyStore()
+ coEvery { documentRepository.openDocument(item.sourceUri) } returns OpenedDocument(Document.createEmpty(), openedBodies)
+
+ assertThat(repository.rename(item.id, "새 이름")).isTrue()
+
+ coVerify(exactly = 1) { documentRepository.saveDocument(any(), match { it === openedBodies }, item.sourceUri) }
  }
 }

@@ -3337,6 +3337,25 @@ class LocalLibraryRepositoryTest : BaseTest() {
  }
 
  /**
+ * LR-2b: exportToPdfStream 은 연 문서와 그 본문 저장소를 한 쌍으로 PdfExporter 에 넘긴다 — 문서 값의 획 · 이미지
+ * element 는 원본 키만 가지므로, 다른 저장소를 넘기면 PDF 가 원본을 찾지 못한다.
+ */
+ @Test
+ fun LR2b_exportToPdfStream_passesOpenedDocumentWithItsBodies() = runTest(testDispatcher) {
+ val item = repository.createDocument(displayName = "LR2b PDF export")
+ val openedDocument = Document.createEmpty()
+ val openedBodies = MemoryBodyStore()
+ coEvery { documentRepository.openDocument(item.sourceUri) } returns OpenedDocument(openedDocument, openedBodies)
+
+ val result = java.io.ByteArrayOutputStream().use { output -> repository.exportToPdfStream(item.id, output) }
+
+ assertThat(result).isTrue()
+ coVerify(exactly = 1) {
+ pdfExporter.export(match { it === openedDocument }, match { it === openedBodies }, any<java.io.OutputStream>())
+ }
+ }
+
+ /**
  * LR-3 (Planning §7.5): exportToPdfStream 의 PdfExporter 실패 시나리오.
  *
  * - 시나리오: PdfExporter.export 가 Result.failure 반환

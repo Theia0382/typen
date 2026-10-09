@@ -1002,9 +1002,10 @@ class LocalLibraryRepository(
  // 4. 본문 선검증 — baseDir 복사(6 단계) 이전에 tmp 경로를 직접 역직렬화한다.
  // 실패 시 도메인 DocumentException 하위 타입이 그대로 전파되며, 이 예외를
  // swallow 하지 않는다 — writeAtomic 이전 거부이므로 Import 는 filesDir/library 에 쓰지 않는다.
- // 연 문서는 썸네일 생성(8 단계)이 원본을 읽으므로 그 저장소를 썸네일에 넘긴다. 이 함수가 돌아가기 전에
+ // 연 문서는 썸네일 생성(8 단계)이 원본을 읽으므로 그 저장소를 썸네일에 넘긴다. 5 ~ 8 단계가 끝나거나 실패하면
  // 닫는다 — 메모리 저장소라 닫은 뒤에도 썸네일 생성이 쥔 원본은 남는다.
  val opened = documentRepository.openDocument(tmpFile.absolutePath)
+ opened.use { _ ->
 
  // 5. 새 UUID 발급 + 내부 baseDir 경로 결정
  val newId = UUID.randomUUID().toString()
@@ -1045,9 +1046,10 @@ class LocalLibraryRepository(
 
  // 8. 백그라운드 썸네일 생성 트리거 — 4 단계에서 연 문서 재사용
  // (openDocument 총 호출 횟수는 1 회로 불변, 비용 중립)
- opened.use { thumbnails.launch(newId, it.document, it.bodies) }
+ thumbnails.launch(newId, opened.document, opened.bodies)
 
  item
+ }
  } finally {
  // 9. tmp 파일 정리
  try {
