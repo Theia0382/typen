@@ -163,7 +163,7 @@ class StrokeElementRoundTripTest {
  }
 
  // ============================================================
- // wire format discriminator — @SerialName("stroke") 직접 검증 (Json only)
+ // wire format 갈래 이름 — overlay 직렬화기의 "stroke" 직접 검증 (Json only)
  // ============================================================
 
  @Test

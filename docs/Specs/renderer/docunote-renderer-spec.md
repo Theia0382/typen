@@ -843,7 +843,7 @@ Thumbnail 매체도 zoom/pan 이 없으므로 content px = 매체 px 로, `Trans
 **알고리즘 (의사코드)**:
 
 ```
-fun generateThumbnail(document: Document, sizePx: IntSize): Bitmap?
+fun generateThumbnail(document: Document, bodies: BodyLookup, sizePx: IntSize): Bitmap?
     val firstPage = document.pages.firstOrNull()
         ?: return null
 
@@ -854,7 +854,7 @@ fun generateThumbnail(document: Document, sizePx: IntSize): Bitmap?
     val mediaContext = RenderMediaContext(
         target = RenderTarget.Thumbnail,
         dpi = THUMBNAIL_DPI,  // 72f 고정
-        bodies = bodies,      // 생성 전에 첫 page 의 원본을 모두 확보했다 (§26)
+        bodies = bodies,      // 호출자가 렌더 전에 첫 page 의 원본을 requireBodies 로 확보했다 (§26)
         dirtyRect = null)
 
     // 표면-정합 fit — 첫 page 의 실효 치수를 표면 안에 uniform 배율로 포함(contain-fit)

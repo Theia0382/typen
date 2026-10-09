@@ -33,9 +33,9 @@ import com.starpiece.docunote.absolutePoints
  *
  * # 검증 범위
  *
- * - **§8.1 D2 — sealed @SerialName 매핑** (.dnote spec):
+ * - **갈래 이름 매핑** (.dnote 형식 Spec §6.6.1 · §8.1 — overlay 직렬화기):
  * [StrokeElement] → `"stroke"` / [ShapeElement] → `"shape"` / [ImageElement] → `"image"`.
- * - **§8.1 D3 — classDiscriminator 명시** (.dnote spec): `"type"` 키 사용.
+ * - **classDiscriminator 명시** (.dnote 형식 Spec §8.1): `"type"` 키 사용.
  * - **byte 일치 round-trip**: 직렬화 → 역직렬화 → 직렬화 = 동일 byte (deterministic).
  * - **inline 필드 보존**: penType / color / baseWidth / shapeType / referenceKey / mimeType 등.
  *
@@ -79,7 +79,7 @@ class PolymorphicPageElementSerializationTest {
  )
 
  // ============================================================
- // §8.1 sealed @SerialName 매핑 검증 — discriminator 직접 확인
+ // 갈래 이름 매핑 검증 — "type" 직접 확인
  // ============================================================
 
  @Test
@@ -89,7 +89,7 @@ class PolymorphicPageElementSerializationTest {
  val output = json.encodeToString(PageElementSerializer, element)
  val tree = Json.parseToJsonElement(output).jsonObject
 
- // D2 — @SerialName("stroke") 검증
+ // 갈래 이름 "stroke" 검증
  assertThat(tree.containsKey("type")).isTrue()
  assertThat(tree["type"]?.jsonPrimitive?.content).isEqualTo("stroke")
  }
@@ -101,7 +101,7 @@ class PolymorphicPageElementSerializationTest {
  val output = json.encodeToString(PageElementSerializer, element)
  val tree = Json.parseToJsonElement(output).jsonObject
 
- // D2 — @SerialName("shape") 검증
+ // 갈래 이름 "shape" 검증
  assertThat(tree.containsKey("type")).isTrue()
  assertThat(tree["type"]?.jsonPrimitive?.content).isEqualTo("shape")
  }
@@ -113,7 +113,7 @@ class PolymorphicPageElementSerializationTest {
  val output = json.encodeToString(PageElementSerializer, element)
  val tree = Json.parseToJsonElement(output).jsonObject
 
- // D2 — @SerialName("image") 검증
+ // 갈래 이름 "image" 검증
  assertThat(tree.containsKey("type")).isTrue()
  assertThat(tree["type"]?.jsonPrimitive?.content).isEqualTo("image")
  }

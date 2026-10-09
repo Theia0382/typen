@@ -35,8 +35,10 @@ internal fun strokePointsToDraw(element: StrokeElement, bodies: BodyLookup, lodA
 
 /**
  * [pages] 의 모든 획 · 이미지 원본을 [bodies] 에서 확보한다 — 원본으로만 그리는 매체(PDF · 썸네일)가 렌더 전에 부른다.
- * 렌더 도중 원본이 없어 출력을 반쯤 쓰다 실패하지 않게, 얻을 수 없는 원본이 있으면 렌더 전에 실패한다.
+ * 렌더 도중 원본이 없어 출력을 반쯤 쓰다 실패하지 않게, 얻을 수 없는 원본이 있으면 렌더 전에 실패한다. 종류 분기에
+ * 포괄 갈래가 없어 새 종류는 원본 확보 여부를 정해야 컴파일된다.
  *
+ * @see <a href="/Guidelines/element종류추가가이드">element 종류 추가 가이드</a>
  * @throws com.starpiece.docunote.domain.document.body.BodyUnavailableException 얻을 수 없는 원본이 있는 경우.
  */
 internal suspend fun requireBodies(bodies: BodyLookup, pages: List<Page>) {

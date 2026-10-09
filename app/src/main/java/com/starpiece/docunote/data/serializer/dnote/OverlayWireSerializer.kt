@@ -58,6 +58,11 @@ import kotlinx.serialization.json.jsonPrimitive
  *
  * 인스턴스는 한 쓰기 · 읽기 호출의 지역 값으로만 쓴다 — 읽기 인스턴스는 그 컨테이너의 항목 맵을 쥔다. JSON 형식
  * 전용이다.
+ *
+ * 새 overlay 종류는 쓰기의 종류 `when`(포괄 갈래 없음 — 빠뜨리면 컴파일되지 않는다)과 읽기의 갈래 이름 분기(문자열이라
+ * 빠뜨려도 컴파일된다) 모두에 갈래를 더한다.
+ *
+ * @see <a href="/Guidelines/element종류추가가이드">element 종류 추가 가이드</a>
  */
 internal class OverlayWireSerializer private constructor(
     private val writeBodies: BodyLookup?,

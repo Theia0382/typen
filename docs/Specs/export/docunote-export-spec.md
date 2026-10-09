@@ -154,7 +154,7 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/PresentationModule.kt:pr
 포트 구현은 플랫폼 PDF 문서(`android.graphics.pdf.PdfDocument`) 하나에 페이지를 차례로 기록한 뒤 출력 스트림에 한 번에 쓴다. 렌더 파이프라인은 PDF API 를 모른다 — 페이지 경계의 준비와 마무리는 포트 구현이 두 콜백으로 맡는다.
 
 1. **PDF 문서 생성** — 플랫폼 PDF 문서를 만든다. 이후 어느 단계에서 실패해도 6단계의 닫기가 실행된다.
-2. **빈 문서 거부 · 원본 확보** — 입력 문서의 페이지 리스트가 비어 있으면 `require` 실패(IllegalArgumentException)로 끝난다(§5.2). 그다음 모든 page 의 획 · 이미지 원본을 원본 조회에서 `require` 한다 — 얻을 수 없는 원본이 있으면 렌더 전에 `BodyUnavailableException` 실패로 끝나 PDF 를 반쯤 쓰다 멈추지 않는다. PDF 는 원본으로만 그리며 LOD 를 쓰지 않는다([Renderer Spec](/Specs/renderer/docunote-renderer-spec) §26). 지금 저장소는 모든 원본을 고정하므로 정상 경로에서 실패하지 않는다 — 페이지 순서 적재는 상주 관리가 생길 때의 몫이다.
+2. **빈 문서 거부 · 원본 확보** — 입력 문서의 페이지 리스트가 비어 있으면 `require` 실패(IllegalArgumentException)로 끝난다(§5.2). 그다음 모든 page 의 획 · 이미지 원본을 원본 조회에서 `require` 한다 — 얻을 수 없는 원본이 있으면 렌더 전에 `BodyUnavailableException` 실패로 끝나 PDF 를 반쯤 쓰다 멈추지 않는다. PDF 는 원본으로만 그리며 LOD 를 쓰지 않는다([Renderer Spec](/Specs/renderer/docunote-renderer-spec) §26). 지금 저장소는 모든 원본을 고정하므로 정상 경로에서 실패하지 않는다 — 페이지 순서 적재 같은 상주 관리는 이 절의 범위 밖이다.
 3. **스택 조립** — §3 INV-EX1 · INV-EX2. 재-layout 이 여기서 일어나며, 렌더 대상은 이후 스택의 재-layout 문서다.
 4. **페이지 순회** — 매체 파라미터(target `Pdf`, dpi `PDF_DPI`, 원본 조회 `bodies`, 부분 재렌더 영역 없음, 색 공간 힌트 sRGB — 의미는 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §3.2 · §6.2)와 두 콜백으로 `renderDocument` 를 부른다. 파이프라인은 재-layout 문서의 페이지 리스트를 순서대로 한 번씩 돌며 페이지마다:
    - `onPageBegin(page, index)` — 그 페이지의 박스(§3 INV-EX4 · INV-EX5)와 페이지 번호 `index + 1` 로 `PdfDocument.PageInfo` 를 만들어 페이지를 연다(`startPage`). 연 페이지의 Canvas 를 돌려주며, 이 Canvas 의 원점이 페이지 좌상단이라 page-local 좌표가 변환 없이 성립한다. PDF 매체에는 zoom · pan 이 없다.

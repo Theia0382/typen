@@ -99,7 +99,7 @@ flowchart LR
 | 데이터 무결성 | 쓰기는 임시 파일 → 최종 위치 이동의 원자적 절차 + 체크섬으로 부분 기록을 배제한다 | [ADR-0006](/Decisions/ADR-0006-SAF앱전용내부저장소) |
 | 좌표 재현성 | 전 모듈이 정수 EMU 하나만 쓰고, 변환 상수와 위치 계산을 단일 권위에 모은다 (§5.2) | [ADR-0009](/Decisions/ADR-0009-EMU정수좌표단위채택) |
 | 좌표 재현성 | element 기하는 소유 페이지 기준 page-local 절대 EMU 로 저장한다 | [ADR-0010](/Decisions/ADR-0010-element좌표owner페이지로컬EMU) |
-| 메모리 | 획 · 이미지 원본을 문서 값 밖 본문 저장소에 두고 element 는 원본 키 · LOD 만 갖는다 — 원본이 메모리에 없어도 화면은 LOD 로 그린다. wire 는 바꾸지 않는다 | [ADR-0215](/Decisions/ADR-0215-문서원본의문서값밖보유와페이지단위컨테이너형식30), [ADR-0220](/Decisions/ADR-0220-LOD는원본이생기는순간만든다), [ADR-0221](/Decisions/ADR-0221-원본조회는렌더매체문맥이운반한다) |
+| 메모리 | 획 · 이미지 원본을 문서 값 밖 본문 저장소에 두고 element 는 원본 키 · LOD 만 갖는다 — 원본이 메모리에 없어도 화면은 LOD 로 그린다. `.dnote` wire(2.7)는 그대로 읽고 쓴다 | [ADR-0215](/Decisions/ADR-0215-문서원본의문서값밖보유와페이지단위컨테이너형식30), [ADR-0220](/Decisions/ADR-0220-LOD는원본이생기는순간만든다), [ADR-0221](/Decisions/ADR-0221-원본조회는렌더매체문맥이운반한다) |
 | 렌더 성능 | 가시 viewport 만 렌더하고, 줄 레이아웃 · 페이지 경계 · Paint / Typeface 를 캐시·풀링한다 (§5.5) | — |
 | 유지보수성 | 레이어 의존을 단방향으로 두고 도메인에 Android 의존을 두지 않는다 | [ADR-0001](/Decisions/ADR-0001-클린아키텍처MVVM채택) |
 | 유지보수성 | 뷰포트 변환과 편집 명령을 각각 단일 권위로 고정한다 (keystone 계약 2건, §5.4) | [ADR-0011](/Decisions/ADR-0011-가역Viewport변환계약), [ADR-0012](/Decisions/ADR-0012-명령dispatchSSoT) |

@@ -230,10 +230,10 @@ class ImageElement(
 
 **메서드**:
 
-- `translatedY(deltaY: Long): ImageElement` -- Y축 평행 이동된 새 인스턴스 반환. `id`, `zOrder`, `media`, `mimeType`, `transform`, `style` 모두 보존. LayoutEngine의 Split/Merge 시 overlay 좌표계 변환에 사용.
+- `translatedY(deltaY: Long): ImageElement` -- Y축 평행 이동된 새 인스턴스 반환. `id`, `zOrder`, `body`, `mimeType`, `lod`, `transform`, `style` 모두 보존. LayoutEngine의 Split/Merge 시 overlay 좌표계 변환에 사용.
 - `translated(deltaX: Long, deltaY: Long): ImageElement` -- 이동량을 `transform` 의 offset 에 더한 새 인스턴스 반환. `bounds` 는 그대로이고(이동은 변환에 누적된다) 나머지 필드도 보존. 기하를 옮기는 `translatedY` 와 달리 이동의 표현이며, 조작 중 이동(`ImageElementRebuilder.rebuildMoved` 가 위임)과 용지 변경의 페이지 안 밀어 넣기(`translatedIntoPage` — Domain Model Spec §5.2 I-P6)가 함께 쓰는 단일 산출점.
 - `inkOutsetEmu(): Long` -- 테두리 잉크가 표시 rect 밖으로 나가는 축 방향 최대 돌출량(EMU) — 잉크 경계(`inkBoundsEmu`, Domain Model Spec §3.9)의 확장 폭. 테두리가 없으면 0. 테두리는 창 사각형에 그려지므로 직각 모서리 · 닫힌 경로로 `LineInkExtent.outsetEmu`([Shape Spec](/Specs/shape/docunote-shape-spec) §2.8)에 위임한다(레거시 배율 `max(|scaleX|, |scaleY|)` 포함).
-- `withZOrder(zOrder: Int): ImageElement` -- 겹침 층 값만 바꾼 인스턴스 반환. 값이 현재와 같으면 같은 인스턴스, 다르면 `zOrder` 외 전 필드(`bounds`, `media`, `mimeType`, `transform`, `style` — crop · 테두리 포함) 보존. `.dnote` reader 의 겹침 층 로드 정규화 전용 (Domain Model Spec §3.9).
+- `withZOrder(zOrder: Int): ImageElement` -- 겹침 층 값만 바꾼 인스턴스 반환. 값이 현재와 같으면 같은 인스턴스, 다르면 `zOrder` 외 전 필드(`bounds`, `body`, `mimeType`, `lod`, `transform`, `style` — crop · 테두리 포함) 보존. `.dnote` reader 의 겹침 층 로드 정규화 전용 (Domain Model Spec §3.9).
 
 **immutability**: `class` (not `data class`)로 선언. 모든 프로퍼티 `val`. 변경 시 새 인스턴스 생성 (copy-on-write).
 
@@ -624,7 +624,7 @@ fun updateSelectedImageStyle(style: ImageStyle)
 
 1. **선두 null-guard**: 선택된 이미지가 없으면 silent no-op.
 2. **내용-동일 dirty-guard**: `element.style == style` (`ImageStyle` data class 구조적 equality) 이면 no-op — 무변경 commit 의 Undo entry 오염 차단.
-3. **전 필드 명시 재생성**: `style` 만 교체한 새 `ImageElement` 산출 (`id`/`bounds`/`zOrder`/`media`/`mimeType`/`transform` 보존).
+3. **전 필드 명시 재생성**: `style` 만 교체한 새 `ImageElement` 산출 (`id`/`bounds`/`zOrder`/`body`/`mimeType`/`lod`/`transform` 보존).
 4. **replace 경유 단일 dispatch**: `ElementTransformController.replace` 를 통해 `EditorCommand.ReplaceOverlay` 1회 dispatch — Undo/Redo/autoSave/version 통합 자동 보장 + 선택/핸들 캐시 동기 갱신. `replace` 는 커밋 직전 새 스타일의 잉크 경계를 owner 페이지 안으로 평행 이동한다 — 테두리를 더하거나 두껍게 해 테두리가 벽 밖이 되면 안으로 옮겨지고, 잉크가 이미 밖이던 이미지는 어떤 스타일 변경에서든 들어온다([Editor Spec](/Specs/editor/docunote-editor-spec) §30.6).
 
 **Undo 입도**: commit 1회 = `ReplaceOverlay` 1회 = Undo 1 entry. drag 중간값은 dispatch 되지 않습니다 (chrome 의 commit-시점 단일 emit 과 합산 — [Editor Spec](/Specs/editor/docunote-editor-spec) §11.5).

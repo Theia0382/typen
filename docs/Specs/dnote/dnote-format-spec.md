@@ -1198,7 +1198,7 @@ referenceKey 의 `{ext}`(§7.1)는 이미지를 삽입하는 쪽이 삽입 시�
 
 본 명세에서 사용하는 sealed 다형 직렬화의 단일 진실 공급원 (SSoT) 매핑은 다음과 같습니다.
 
-| sealed | 자식 | `@SerialName` | discriminator |
+| sealed | 자식 | 갈래 이름 | discriminator |
 |---|---|---|---|
 | `Page` | `PermanentPage` | `"permanent"` | `"type"` |
 | `Page` | `EphemeralPage` | `"ephemeral"` | `"type"` |
@@ -1206,7 +1206,7 @@ referenceKey 의 `{ext}`(§7.1)는 이미지를 삽입하는 쪽이 삽입 시�
 | `PageElement` | `ShapeElement` | `"shape"` | `"type"` |
 | `PageElement` | `ImageElement` | `"image"` | `"type"` |
 
-discriminator 키는 모든 sealed 계층에서 **공통으로 `"type"`** 을 사용합니다 (`Json.classDiscriminator = "type"` 명시).
+discriminator 키는 모든 sealed 계층에서 **공통으로 `"type"`** 을 사용합니다 (`Json.classDiscriminator = "type"` 명시). 갈래 이름은 `Page` 자식은 `@SerialName` 이, `PageElement` 자식은 overlay 직렬화기가 쓰고 읽는다(§6.6.1).
 
 ### 8.2 Forward Compatibility — ignoreUnknownKeys [계약]
 
@@ -1221,7 +1221,7 @@ fun createDefaultJson(): Json = Json {
 ```
 
 - **알 수 없는 필드**: 미래 minor 가 추가한 신규 필드 (예: `Run.fontVariant`) 는 현행 reader 가 무시하고 통과합니다.
-- **알 수 없는 sealed 자식 (`"type"` 값)**: 현행 reader 가 모르는 discriminator 값 (예: 미래 v2.x 가 추가한 `"chart"`) 을 만나면 `kotlinx.serialization.SerializationException` 이 발생합니다 (`classDiscriminatorMode = POLYMORPHIC` — sealed type 이 아닌 JSON object 에는 discriminator 를 강제하지 않으면서도, 미등록 sealed 자식은 strict-fail). 본 명세에서는 알 수 없는 자식의 fallback 정책을 정의하지 않습니다 (확장 정책 §8.4).
+- **알 수 없는 sealed 자식 (`"type"` 값)**: 현행 reader 가 모르는 discriminator 값 (예: 미래 v2.x 가 추가한 `"chart"`) 을 만나면 `kotlinx.serialization.SerializationException` 이 발생합니다 (`classDiscriminatorMode = POLYMORPHIC` — sealed type 이 아닌 JSON object 에는 discriminator 를 강제하지 않으면서도, 미등록 sealed 자식은 strict-fail — `PageElement` 갈래는 overlay 직렬화기가 모르는 갈래 이름 · 갈래 이름 없음에 같은 예외를 던진다, §6.6.1). 본 명세에서는 알 수 없는 자식의 fallback 정책을 정의하지 않습니다 (확장 정책 §8.4).
 - **JSON number 의 Int/Long 폭**: kotlinx-serialization 의 JSON number 는 Int / Long 폭에 무관하게 동일 wire format (decimal 정수 표기) 으로 직렬화됩니다. Int 디코더와 Long 디코더 사이의 자연 호환으로 양방향 forward / backward compat 이 자동 보장됩니다.
 - **default 명시 인코딩**: writer 는 `encodeDefaults = true` 로 기본값도 명시 인코딩하여, 향후 reader 가 default 변경 (예: `lineSpacing = 1.0` → `1.15`) 을 안전하게 흡수합니다.
 - **prettyPrint 비활성**: `prettyPrint = false` — 파일 크기 최적화 (디버깅보다 효율 우선).

@@ -1119,7 +1119,7 @@ I-PA1 / I-PA3 은 코드 ID 문자열 없음 — `Paragraph` 의 `runs: List<Run
 | **I-BK3** | 원본 키는 본문 저장소 · 캐시 밖에서 같음의 근거가 아니다 — `equals` · `hashCode` 를 재정의하지 않고(인스턴스 정체성), 생성은 `BodyKeys` 만 한다(§12.1) (코드 ID 문자열 없음) |
 | **I-BK4** | 본문 저장소 · 비트맵 캐시는 원본 키를 약하게 쥔다 — 키를 쥔 값(문서 값 · Undo/redo 스냅샷 · 진행 중인 작업)이 모두 사라지면 그 원본이 풀린다(§12.4) (코드 ID 문자열 없음) |
 | **I-SP1** | 획 점의 page-local 절대 위치는 원점(`bounds` 좌상단)과 상대 좌표를 `Long` 으로 한 번 더한 값이며, 픽셀 변환은 그 절대 값에 한 번 한다 — 원점 · 상대를 따로 변환해 더하지 않는다(§12.2) (코드 ID 문자열 없음) |
-| **I-LOD1** | 같은 원본 → 같은 획 LOD — 생성 산식은 정수 · IEEE 기본 산술(`+` · `−` · `×`)만 쓴다(§12.3). 이미지 LOD 는 기기 코덱에 따라 바이트가 다를 수 있다 (코드 ID 문자열 없음) |
+| **I-LOD1** | 같은 원본 → 같은 획 LOD — 생성 산식은 정수 · IEEE 기본 산술(`+` · `−` · `×`) · 비교 · 반올림만 쓴다(§12.3). 이미지 LOD 는 기기 코덱에 따라 바이트가 다를 수 있다 (코드 ID 문자열 없음) |
 
 I-BK1 ~ I-BK4 · I-SP1 · I-LOD1 은 `DocumentValidator` 가 검증하지 않는다 — 원본 키 · 저장소 · LOD 생성기의 구조와 단위 가드가 성립시킨다.
 
@@ -1297,7 +1297,7 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 
 ### 12.2 원본 · 점 열 [계약]
 
-- `StrokeBody(points)` — 획 원본. 점은 그 획 element 의 원점(`bounds` 좌상단 — `StrokeElement.originOf`) 기준 상대 EMU 다. 빈 목록을 허용한다(점 0 개 획은 지금 지원 상태다 — 그리지 않는다). `StrokeBody.fromAbsolute(points, origin)` 이 절대 → 상대 변환의 한 곳이다(점마다 `Long` 뺄셈 한 번, 넘치면 `ArithmeticException` — 호출자가 자기 문맥의 예외로 바꾼다).
+- `StrokeBody(points)` — 획 원본. 점은 그 획 element 의 원점(`bounds` 좌상단 — `StrokeElement.originOf`) 기준 상대 EMU 다. 빈 목록을 허용한다 — 점 없는 획을 실은 파일도 열리며, 렌더 · 지우개는 점이 모자란 획을 건너뛴다. `StrokeBody.fromAbsolute(points, origin)` 이 절대 → 상대 변환의 한 곳이다(점마다 `Long` 뺄셈 한 번, 넘치면 `ArithmeticException` — 호출자가 자기 문맥의 예외로 바꾼다).
 - `MediaBody(bytes)` — 이미지 원본. `bytes` 는 `MediaBytes`(원본 배열을 내보내지 않는 래퍼 — [Image Spec](/Specs/image/docunote-image-spec) §13).
 - `StrokePointSource` — 그릴 점 열(`size` · `xEmu(i)` · `yEmu(i)` · `pressure(i)`). `xEmu` · `yEmu` 는 page-local 절대 EMU 이고, 원점 덧셈은 점 열 안에서 `Long` 으로 끝난다(I-SP1). 만드는 곳은 `StrokePoints` 한 곳이다: `of(body, origin)`(원본) · `of(lod, origin)`(LOD) · `ofAbsolute(points)`(진행 중 획 — 절대 점 그대로). 경로 생성 · 지우개 · 직렬화(상대 → 절대)가 같은 점 열을 쓴다.
 
@@ -1305,7 +1305,7 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 
 ### 12.3 LOD [계약]
 
-- **획 LOD** `StrokeLod` — `LodFactory.strokeLod(body)` 가 만든다. Ramer–Douglas–Peucker 점 솎기(두 끝점 보존, 허용 오차 `STROKE_TOLERANCE_EMU` = 1,440 EMU = 0.04 mm, 가장 먼 점이 같으면 앞 점, 거리 비교는 나눗셈 없이 `cross² ≤ tol² × len²`) 뒤 남은 점의 상대 좌표를 `Int` 로, 필압을 8 bit(`round(clamp(p, 0, 1) × 255)`)로 담는다. 산술은 정수와 IEEE 기본 연산(`+` · `−` · `×`)뿐이라 같은 원본 → 같은 LOD 다(I-LOD1). 상대 좌표가 `Int` 를 넘는 점이 있으면 `IllegalArgumentException` — 잘라서 모양을 바꾸지 않는다(`.dnote` 읽기는 이를 손상 문서로 거부한다 — [Storage Spec](/Specs/storage/docunote-storage-spec)). 빈 원본 → 빈 LOD.
+- **획 LOD** `StrokeLod` — `LodFactory.strokeLod(body)` 가 만든다. Ramer–Douglas–Peucker 점 솎기(두 끝점 보존, 허용 오차 `STROKE_TOLERANCE_EMU` = 1,440 EMU = 0.04 mm, 가장 먼 점이 같으면 앞 점, 거리 비교는 나눗셈 없이 `cross² ≤ tol² × len²`) 뒤 남은 점의 상대 좌표를 `Int` 로, 필압을 8 bit(`round(clamp(p, 0, 1) × 255)`)로 담는다. 산술은 정수 · IEEE 기본 연산(`+` · `−` · `×`) · 비교 · 반올림뿐이고 나눗셈 · 제곱근 · 초월 함수를 쓰지 않아 같은 원본 → 같은 LOD 다(I-LOD1). 상대 좌표가 `Int` 를 넘는 점이 있으면 `IllegalArgumentException` — 잘라서 모양을 바꾸지 않는다(`.dnote` 읽기는 이를 손상 문서로 거부한다 — [Storage Spec](/Specs/storage/docunote-storage-spec)). 빈 원본 → 빈 LOD.
 - **이미지 LOD** `ImageLod` — `Encoded(bytes, widthPx, heightPx)`(긴 변 `ImageLod.MAX_DIMENSION` = 512 px 이하로 줄여 인코딩한 이미지) 또는 `Undecodable`(원본을 디코드할 수 없음 — 화면은 원본 디코드 실패와 같은 대체 표시를 그리고, 문서는 그대로 열린다). 만드는 포트는 `ImageLodEncoder.encode(body)` 이고 구현(디코드 · 축소 · 인코딩)은 Presentation 이 소유한다([Image Spec](/Specs/image/docunote-image-spec)) — 기기 코덱에 따라 바이트가 다를 수 있다.
 - **생성 시점** — 원본이 생기는 순간이다: 획 확정(`StrokeElement.create`), 이미지 고름(배치 준비), `.dnote` 2.x 읽기([ADR-0220](/Decisions/ADR-0220-LOD는원본이생기는순간만든다)). 그래서 element 의 `lod` 는 언제나 채워진 값이고 기본값이 없다.
 - **쓰임** — 원본이 메모리에 없을 때 화면 렌더와 지우개 판정이 쓴다. PDF · 썸네일은 원본으로만 그린다([ADR-0217](/Decisions/ADR-0217-원본상주범위와LOD표시) — 매체별 처분은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec)).

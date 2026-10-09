@@ -11,7 +11,7 @@ Status 와 등급 표기는 **다른 축**이다. Status 는 문서가 스스로
 | 도메인 | 현행 문서 | Status | 등급 표기 |
 |---|---|---|---|
 | dnote | [.dnote 파일 형식 Spec](/Specs/dnote/dnote-format-spec) | Stable | **도입** (절 75개 전건 표기) |
-| domain-model | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) | Stable | **도입** (절 56개 전건 표기) |
+| domain-model | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) | Stable | **도입** (절 61개 전건 표기) |
 | editor | [Editor Spec](/Specs/editor/docunote-editor-spec) | Draft | **도입** (절 235개 전건 표기) |
 | export | [Export Spec](/Specs/export/docunote-export-spec) | Draft | **도입** (절 17개 전건 표기) |
 | foundation | [Foundation Spec](/Specs/foundation/docunote-foundation-spec) | Draft | **도입** (절 19개 전건 표기) |

@@ -48,7 +48,7 @@
 
 ### 1.2 경계와 범위 밖 [계약]
 
-**본 문서가 소유하는 것**: 문서 저장소와 파일 연산의 공개 계약(§2.1), 원자 쓰기 · 검증 게이트 · 스트림 소유권 · 경로 규칙(§3), 문서 예외의 발생과 매핑(§4), 디스패처 · 취소 관측 · 호출자 직렬화(§5), 원자 쓰기의 절차와 소비자(§6), 로드 파이프라인의 단계와 실패(§7), 이미지 미디어의 직렬화 결선 · 쓰기 정합 · 읽기 바이트 부착(§8), 입력 크기에 대한 거동(§9).
+**본 문서가 소유하는 것**: 문서 저장소와 파일 연산의 공개 계약(§2.1), 원자 쓰기 · 검증 게이트 · 스트림 소유권 · 경로 규칙(§3), 문서 예외의 발생과 매핑(§4), 디스패처 · 취소 관측 · 호출자 직렬화(§5), 원자 쓰기의 절차와 소비자(§6), 로드 파이프라인의 단계와 실패(§7), 획 점 · 이미지 원본의 직렬화 결선 · 쓰기 정합 · 읽기 원본 고정과 LOD(§8), 입력 크기에 대한 거동(§9).
 
 | 대상 | 정본 |
 |---|---|
@@ -284,7 +284,7 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule
 | 직렬화 · 역직렬화 · 복구 읽기 · 형식 식별 | 동기 — 부른 스레드에서 끝까지 돈다. 이 모듈 안에서는 원자 쓰기 · 스트림 읽기의 IO 블록 안에서 돈다. Import 의 magic 게이트는 Library 저장소가 IO 로 전환해 부른다 |
 | 원자 교체 | 동기 — 원자 쓰기 안에서는 IO, 썸네일 교체는 썸네일 작업의 디스패처([Library Spec](/Specs/library/docunote-library-spec) §10.3) |
 
-직렬화기는 상태를 갖지 않는다 — 보유하는 것은 JSON 설정과 그 설정에 이미지 미디어 쓰기 결선을 더한 쓰기용 JSON 뿐이며, 앱 수명 단일 인스턴스를 동시 호출이 공유한다. 읽기용 JSON 은 컨테이너의 항목 맵을 쥐므로 읽기 호출마다 지역 값으로 만든다(§8.1).
+직렬화기는 상태를 갖지 않는다 — 보유하는 것은 JSON 설정과 이미지 LOD 인코더(상태 없음)뿐이며, 앱 수명 단일 인스턴스를 동시 호출이 공유한다. 쓰기용 · 읽기용 JSON 은 원본 조회 · 컨테이너의 항목 맵을 쥐므로 호출마다 지역 값으로 만든다(§8.1).
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/data/repository/LocalDocumentRepository.kt:createDocument` · `app/src/main/java/com/starpiece/docunote/data/file/LocalFileManager.kt:writeAtomic` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:createDefaultJson` · `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule`
 
@@ -395,7 +395,7 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule
 
 ### 8.1 결선 [계약]
 
-획 점과 이미지 원본 바이트는 element 밖, 그 문서의 본문 저장소에 있다([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12). 그래서 overlay element(`PageElement`)는 kotlinx 의 생성 직렬화기를 쓰지 않고, Page 의 `overlays` 는 contextual 값이다 — 직렬화기의 합성 지점 하나가 기본 JSON 설정에 overlay 직렬화기(`OverlayWireSerializer`)를 결선한다: 쓰기용(획 점 · 이미지 바이트를 받은 원본 조회에서 찾는다)은 쓰기 호출마다, 읽기용(그 컨테이너의 항목 맵 · 읽기 지역 키 표 · 새 본문 저장소 · 이미지 LOD 인코더를 쥔다)은 읽기 호출마다 지역 값으로 만든다. 결선이 없는 JSON 은 Page 를 encode · decode 하지 못한다. 직렬화기의 생성 인자는 이미지 LOD 인코더(`ImageLodEncoder` — 구현은 Presentation, DI 가 결선)와 JSON 설정이다.
+획 점과 이미지 원본 바이트는 element 밖, 그 문서의 본문 저장소에 있다([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12). 그래서 overlay element(`PageElement`)는 kotlinx 의 생성 직렬화기를 쓰지 않고, Page 의 `overlays` 는 contextual 값이다 — 직렬화기의 합성 지점 하나가 기본 JSON 설정에 overlay 직렬화기(`OverlayWireSerializer`)를 결선한다: 쓰기용(획 점을 받은 원본 조회에서 찾는다 — 이미지 바이트는 §8.2 의 수집이 찾는다)은 쓰기 호출마다, 읽기용(그 컨테이너의 항목 맵 · 읽기 지역 키 표 · 새 본문 저장소 · 이미지 LOD 인코더를 쥔다)은 읽기 호출마다 지역 값으로 만든다. 결선이 없는 JSON 은 Page 를 encode · decode 하지 못한다. 직렬화기의 생성 인자는 이미지 LOD 인코더(`ImageLodEncoder` — 구현은 Presentation, DI 가 결선)와 JSON 설정이다.
 
 overlay 직렬화기는 wire 2.7 을 그대로 쓴다 — 객체 맨 앞에 갈래 이름(`"type"` 키 = 문서 JSON 의 `classDiscriminator`, 값 `shape` · `stroke` · `image`)을 두고 갈래 필드를 이어 쓴다. 도형은 자기 직렬화기 그대로, 획은 원본의 상대 점에 원점을 `Long` 으로 더한 page-local 절대 점으로, 이미지는 원본 키의 `raw` 를 `referenceKey` 로 쓴다. 필드 순서 · 기본값 쓰기 · 숫자 표기는 2.7 그대로다(바이트 동일 — wire 의미의 정본은 [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §6.6). 읽기는 모르는 갈래 이름 · 갈래 이름 없음이면 실패하고, 갈래 객체의 모르는 키는 문서 JSON 설정대로 무시한다.
 

@@ -70,7 +70,7 @@ import java.io.OutputStream
  * // 사용자가 기존 파일을 골라 덮어쓸 수 있으므로 잘라 내기 모드("wt")로 연다 — "w" 는 제공자에 따라
  * // 잘라 내지 않아 기존 파일의 꼬리 바이트가 남는다
  * contentResolver.openOutputStream(outputUri, "wt")?.use { stream ->
- *     val result = pdfExporter.export(document, stream)
+ *     val result = pdfExporter.export(document, bodies, stream)  // bodies = document 와 한 쌍인 원본 조회
  *     if (result.isSuccess) {
  *         Toast.makeText(context, "PDF 내보내기 완료", Toast.LENGTH_SHORT).show()
  *     } else {

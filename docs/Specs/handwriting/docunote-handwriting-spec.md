@@ -159,14 +159,14 @@ StrokeElement.create(
 ```kotlin
 @Serializable
 data class StrokePoint(
-    val x: Long,         // Page-local EMU
-    val y: Long,         // Page-local EMU
+    val x: Long,         // EMU — 좌표 공간은 담는 쪽이 정한다
+    val y: Long,         // EMU
     val pressure: Float, // 0.0 ~ 1.0
     val timestamp: Long = System.currentTimeMillis()
 )
 ```
 
-- 좌표: Page-local EMU (Long)
+- 좌표: Long EMU — 공간은 담는 쪽이 정한다: 진행 중 획 · wire 는 page-local 절대, 획 원본(`StrokeBody`)은 그 획 element 원점(`bounds` 좌상단) 기준 상대 ([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.13.3)
 - 필압: `0.0f` ~ `1.0f`
 - `validate()`: pressure 범위 검증
 
@@ -495,7 +495,7 @@ withdrawEraserCursor()                             → _eraserCursor = null (era
 2-단계 교차 감지:
 
 1. **Bounding Box 빠른 필터링**: StrokeElement 의 `bounds` 는 점 좌표 범위라 잉크 두께가 없으므로, 지우개 영역(정사각형 AABB)을 `eraserRadius + 그 획의 잉크 반폭 상한`(`StrokeInkExtent.maxHalfWidthEmu` — 필압 1.0 기준)만큼 잡아 bounds 와 교차하는지 확인
-2. **선분-원 정밀 검사**: 각 stroke 의 점 열(원본이 편집 화면 본문 저장소에 있으면 원본, 없으면 그 획의 LOD — Epic 결정 D9 · [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12.3 — 점 열은 page-local 절대 EMU) 의 연속 점 쌍을 선분으로 간주하고, 판정 반경 = `eraserRadius + 그 선분 양끝 점의 잉크 반폭 중 큰 값` 인 원과의 교차를 이차방정식으로 판별 — 굵기가 점마다 다른 압력 펜 획에서 선분 안쪽 반폭은 양끝 사이 값이므로 큰 쪽을 쓰면 잉크보다 넓게 잡는 쪽이다
+2. **선분-원 정밀 검사**: 각 stroke 의 점 열(원본이 편집 화면 본문 저장소에 있으면 원본, 없으면 그 획의 LOD — [ADR-0216](/Decisions/ADR-0216-획LOD의element별벡터형태) · [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12.3 — 점 열은 page-local 절대 EMU) 의 연속 점 쌍을 선분으로 간주하고, 판정 반경 = `eraserRadius + 그 선분 양끝 점의 잉크 반폭 중 큰 값` 인 원과의 교차를 이차방정식으로 판별 — 굵기가 점마다 다른 압력 펜 획에서 선분 안쪽 반폭은 양끝 사이 값이므로 큰 쪽을 쓰면 잉크보다 넓게 잡는 쪽이다
 
 선분은 점 사이 직선이고 렌더는 Catmull-Rom 곡선이며, 획 끝 캡은 반폭보다 조금 더 나간다 — 판정은 이 근사 안에서 보이는 잉크를 따른다.
 
@@ -884,7 +884,7 @@ graph TD
 | Spec | 관련 내용 |
 |------|-----------|
 | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.9.1·§3.9·§3.13.3 | StrokeElement, PageElement(겹침 층 · 합성 순서 포함), StrokePoint |
-| [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §6.6 | StrokeElement wire format (`@SerialName("stroke")` discriminator) |
+| [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §6.6 | StrokeElement wire format (갈래 이름 `"stroke"` — overlay 직렬화기가 쓰고 읽는다, 점은 page-local 절대 EMU) |
 | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §11.3 | StrokeRenderer interface, sub-renderer 계약 |
 | [Editor Spec](/Specs/editor/docunote-editor-spec) §11.1 | `EditorCommand.AddOverlay` / `RemoveOverlay` dispatch 정책 |
 | [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §8.5·§9.3 | Split / Merge 시 `PageElement.translatedY` 사용 |

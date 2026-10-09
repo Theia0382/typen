@@ -72,7 +72,7 @@ flowchart TB
 | [foundation Spec](/Specs/foundation/docunote-foundation-spec) | 2층 | DI·로깅 기반 — 컨테이너 기동 · 정의 종류별 인스턴스 수명 배치 · 편집 스코프와 앱 수명 코루틴 스코프의 계약 · 이름 붙은 한정자 · 로깅 포트와 그 Android 구현의 빌드별 출력 · 계층별 로깅 수단 |
 | [gesture Spec](/Specs/gesture/docunote-gesture-spec) | 2층 | 포인터 입력의 순수 판정 — 상태 기계·전이표·2-finger 승격·충돌 해소·tap 사슬·입력 모드와 pre-gate, 엔진-어댑터 경계 계약 |
 | [handwriting Spec](/Specs/handwriting/docunote-handwriting-spec) | 2층 | 스트로크 모델과 결정론적 Brush 알고리즘, 손글씨 렌더 |
-| [image Spec](/Specs/image/docunote-image-spec) | 2층 | 이미지 element 모델·미디어 값·변형/crop·렌더 |
+| [image Spec](/Specs/image/docunote-image-spec) | 2층 | 이미지 element 모델·원본 · LOD·변형/crop·렌더 |
 | [layout-engine Spec](/Specs/layout-engine/docunote-layout-engine-spec) | 2층 | 레이아웃 계산·EphemeralPage 생성/소멸·격상 atomicity·Hit Test·캐싱 |
 | [library Spec](/Specs/library/docunote-library-spec) | 2층 | 다중 문서 관리 — 저장소 연산별 실패 계약 · 저장소 레이아웃 · 인덱스 영속과 자가 복구 · 썸네일 수명 · Import 게이트 · 저장 실패 산출물 저장소(마커 · 복구 사이드카) · 항목별 사이드카 저장소(뷰포트 앵커 · 페이지 배열 축) · 동시성, Library 화면의 행동 계약 |
 | [preferences Spec](/Specs/preferences/docunote-preferences-spec) | 2층 | 사용자 설정 — 앱 전역 설정의 영속(사용자 설정 파일 · 손상 교체 · 쓰기 직렬화), 최근 사용 색 목록 규칙, 앱 기본 페이지 배열 축의 저장 · 읽기 규칙, 관찰 공유 · 기록 수명 · 입출력 예외 흡수를 맡는 설정별 앱 수명 보유자 |

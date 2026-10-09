@@ -97,7 +97,7 @@ import java.util.zip.ZipOutputStream
  * ```text
  * 호출처가 Document.metadata.displayName = "회의록"으로 갱신
  * ↓
- * serialize(document, output)
+ * serialize(document, bodies, output)
  * ↓
  * 내부에서 document.metadata?.displayName ?: "" 추출
  * ↓

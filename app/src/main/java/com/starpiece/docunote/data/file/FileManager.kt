@@ -104,7 +104,7 @@ interface FileManager {
  * 예시:
  * ```kotlin
  * fileManager.writeAtomic("/path/to/document.dnote") { output ->
- * serializer.serialize(document, output)
+ * serializer.serialize(document, bodies, output)
  * }
  * ```
  */
