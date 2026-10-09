@@ -18,9 +18,9 @@ import org.robolectric.annotation.GraphicsMode
 /**
  * 단위 테스트 — [ImageBitmapCache] 가 긴 변 2048 px 를 넘는 이미지를 긴 변 2048 의 목표 크기로 정확히 디코드한다.
  *
- * 실제 코덱 디코드가 필요해 NATIVE 그래픽에서 돈다(표본 디코드 · JPEG 인코딩 · 같은 크기 축소의 원본 반환이 이 계층에서
- * 성립함은 통제 실험으로 확인했다). 기대 크기는 손 계산한 리터럴이다 — 축척 `min(2048 / 폭, 2048 / 높이)` 의 단정도 곱
- * 뒤 버림.
+ * 실제 코덱 디코드가 필요해 NATIVE 그래픽에서 돈다 — 이 그래픽 모드는 PNG · JPEG 인코딩과 `inSampleSize` 표본 디코드를
+ * 실제로 수행한다(표본 2 로 4096 × 3072 PNG 를 읽으면 2048 × 1536). 기대 크기는 손 계산한 리터럴이다 — 축척
+ * `min(2048 / 폭, 2048 / 높이)` 의 단정도 곱 뒤 버림.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE)

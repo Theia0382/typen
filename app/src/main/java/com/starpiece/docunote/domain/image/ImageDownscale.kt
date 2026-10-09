@@ -14,13 +14,15 @@ data class PixelSize(val width: Int, val height: Int) {
 }
 
 /**
- * 이미지 긴 변 상한 산식 — 삽입 배치 크기 · 비트맵 디코드 · 이미지 LOD 축소가 모두 이 한 곳의 산식으로 크기를 정한다.
+ * 이미지 긴 변 상한 산식 — 삽입 배치 크기와 비트맵 디코드가 이 한 곳의 산식으로 크기를 정한다. 상한은 인자로 받으므로
+ * 다른 긴 변으로 비례 축소하는 쪽도 같은 산식을 쓴다.
  *
  * # 목표 크기 ([targetSize])
  *
  * 두 변 중 하나라도 상한을 넘으면 비율을 유지해 긴 변을 상한으로 줄인 크기, 아니면 원본 크기다. 축척은
- * `min(상한 / 폭, 상한 / 높이)` 를 Float 로 구해 각 변에 곱한 뒤 버리고, 최소 1 이다. 같은 원본이면 배치 크기와 디코드
- * 크기가 같은 픽셀 값이 된다.
+ * `min(상한 / 폭, 상한 / 높이)` 를 Float 로 구해 각 변에 곱한 뒤 버리고, 최소 1 이다. 단정도 곱이 상한보다 아주 조금
+ * 작게 나오는 원본(예: 2213 × 1000 → 2047 × 925)은 긴 변이 상한보다 1 작다 — 긴 변은 언제나 상한 이하다. 같은 원본이면
+ * 배치 크기와 디코드 크기가 같은 픽셀 값이 된다.
  *
  * # 표본 배율 ([sampleSize])
  *
@@ -31,7 +33,7 @@ data class PixelSize(val width: Int, val height: Int) {
  *
  * # Domain Layer 순수성
  *
- * `android.*` / `androidx.*` 의존 0. 산술은 IEEE 단정도 곱 · 정수 나눗셈이라 기기와 무관하게 같은 값이다.
+ * `android.*` / `androidx.*` 의존 0. 산술은 IEEE 단정도 나눗셈 · 곱과 정수 나눗셈이라 기기와 무관하게 같은 값이다.
  *
  * @see ImagePlacement.naturalSize
  */
@@ -44,7 +46,7 @@ object ImageDownscale {
      * [source] 를 긴 변 상한 [maxDimension] 안으로 줄인 목표 크기. 상한 이하면 [source] 그대로.
      *
      * @param source 원본 픽셀 크기.
-     * @param maxDimension 긴 변 상한 (1 이상) — 기본값은 편집 · 배치 상한 [MAX_DIMENSION]. 이미지 LOD 는 자기 긴 변을 넘긴다.
+     * @param maxDimension 긴 변 상한 (1 이상) — 기본값은 편집 · 배치 상한 [MAX_DIMENSION]. 다른 긴 변으로 줄이는 쪽은 그 긴 변을 넘긴다.
      * @return 목표 픽셀 크기 (두 변 모두 1 이상, 둘 다 [maxDimension] 이하).
      * @throws IllegalArgumentException [maxDimension] 이 1 미만인 경우.
      */

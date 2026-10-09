@@ -56,8 +56,8 @@ class ImageBitmapCache {
         private const val TAG = "ImageBitmapCache"
 
         /**
-         * LRU 캐시 최대 크기 (바이트). 50MB = 약 12 장의 2048×2048 ARGB_8888 Bitmap
-         * (2048 × 2048 × 4 = ~16.7MB / 장).
+         * LRU 캐시 최대 크기 (바이트). 50 MiB — 긴 변 상한([ImageDownscale.MAX_DIMENSION])의 정사각 ARGB_8888
+         * Bitmap(16 MiB / 장)이면 3 장 남짓.
          */
         private const val MAX_CACHE_SIZE_BYTES = 50 * 1024 * 1024
     }

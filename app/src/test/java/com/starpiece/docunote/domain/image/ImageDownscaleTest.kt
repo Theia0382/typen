@@ -25,6 +25,15 @@ class ImageDownscaleTest {
         assertEquals(PixelSize(2048, 1498), target(4100, 3000))
     }
 
+    /**
+     * 2048 / 2213 의 단정도 값에 2213 을 곱하면 2048 보다 아주 조금 작아 버림이 2047 이 된다 — 긴 변이 상한보다 1 작아도
+     * 상한 이하는 지킨다. 배치 크기와 디코드 크기가 같은 산술을 쓰므로 둘 다 이 값이다.
+     */
+    @Test
+    fun `목표 크기 - 단정도 곱이 상한 바로 아래면 긴 변은 상한보다 1 작다`() {
+        assertEquals(PixelSize(2047, 925), target(2213, 1000))
+    }
+
     @Test
     fun `목표 크기 - 상한 이하는 그대로`() {
         assertEquals(PixelSize(2048, 2048), target(2048, 2048))

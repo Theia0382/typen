@@ -627,7 +627,8 @@ class ImageViewModel(
      *
      * 1. **byte payload**: 대기 이미지 · 삽입 element 의 [ImageMedia] 바이트 (저장 시 .dnote `media/` ZIP entry 로 영속화).
      * 2. **metadata**: [BitmapFactory.Options.inJustDecodeBounds] 로 byte 위에 inJustDecode
-     *    호출하여 픽셀 크기 추출 ([ImageElement.bounds] 산출용).
+     *    호출하여 픽셀 크기를 읽고, 긴 변 상한을 적용한 목표 크기([ImageDownscale.targetSize])로 바꾼다
+     *    ([ImageElement.bounds] 산출용).
      *
      * 두 영역을 한 번의 read 로 결선 — single-pass `inJustDecodeBounds` + byte payload 를
      * 동시에 처리하여 중복 read 를 방지합니다.
@@ -665,7 +666,7 @@ class ImageViewModel(
             }
 
             // 긴 변 상한을 넘으면 줄인 픽셀 크기를 보고한다 — 비트맵 디코드도 같은 산식(ImageDownscale)으로 같은
-            // 목표 크기를 만들므로, element 의 원본 크기와 디코드한 비트맵의 픽셀 크기가 같다.
+            // 목표 크기를 만들므로, element 원본 크기의 픽셀 값(배치 dpi 기준)과 디코드한 비트맵의 픽셀 크기가 같다.
             val target = ImageDownscale.targetSize(PixelSize(width, height))
 
             return ImageMetadataAndBytes(mimeType, target.width, target.height, bytes)
@@ -696,8 +697,8 @@ class ImageViewModel(
  * 반환 — [ImageViewModel.prepareImagePlacement] 가 [ImageMedia] 로 감싼다.
  *
  * @property mimeType MIME 타입.
- * @property width 픽셀 너비 (다운샘플링 후).
- * @property height 픽셀 높이 (다운샘플링 후).
+ * @property width 목표 픽셀 너비 — 긴 변 상한을 적용한 크기([ImageDownscale.targetSize]).
+ * @property height 목표 픽셀 높이 — 긴 변 상한을 적용한 크기([ImageDownscale.targetSize]).
  * @property bytes raw byte payload (PNG / JPEG / WebP encoding) — `inJustDecodeBounds` 가
  *   소비한 byte 와 동일 (byte 는 idempotent — 다중 호출 안전).
  */
