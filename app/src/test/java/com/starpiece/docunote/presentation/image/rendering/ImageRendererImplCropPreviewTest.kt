@@ -24,7 +24,9 @@ import io.mockk.verify
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testImage
+import com.starpiece.docunote.TestBodies
 
 /**
  * [ImageRendererImpl.renderCropPreview] 편집-중 프리뷰 단위 테스트 (AC1/AC2 프리뷰).
@@ -85,11 +87,11 @@ class ImageRendererImplCropPreviewTest : BaseTest() {
 
     private fun previewElement(
         transform: ElementTransform = ElementTransform.IDENTITY
-    ): ImageElement = ImageElement(
+    ): ImageElement = testImage(
         id = ElementId("a"),
         bounds = bounds,
         zOrder = 0,
-        media = testImageMedia("media/img-a.png"),
+        media = testMedia("media/img-a.png"),
         mimeType = "image/png",
         transform = transform,
         style = ImageStyle(border = null, crop = crop)
@@ -99,12 +101,13 @@ class ImageRendererImplCropPreviewTest : BaseTest() {
         target = RenderTarget.Screen,
         dpi = dpi,
         dirtyRect = null,
-        reservedColor = ColorSpaceHint.SRGB
+        reservedColor = ColorSpaceHint.SRGB,
+        bodies = TestBodies.store
     )
 
     private fun rendererWithBitmap(bitmap: Bitmap?, dpi: Float): ImageRendererImpl {
         val cache = mockk<ImageBitmapCache>()
-        every { cache.get(any()) } returns bitmap
+        every { cache.get(any(), any()) } returns bitmap
         return ImageRendererImpl(imageBitmapCache = cache, dpi = dpi)
     }
 
@@ -313,11 +316,11 @@ class ImageRendererImplCropPreviewTest : BaseTest() {
         recordFloatRects(floatRects)(canvas)
 
         // crop == null → uncrop 이 bounds 반환 → F == crop window == bounds pixel (40,40,120,120).
-        val nullCropElement = ImageElement(
+        val nullCropElement = testImage(
             id = ElementId("a"),
             bounds = bounds,
             zOrder = 0,
-            media = testImageMedia("media/img-a.png"),
+            media = testMedia("media/img-a.png"),
             mimeType = "image/png",
             transform = ElementTransform.IDENTITY,
             style = ImageStyle(border = null, crop = null)

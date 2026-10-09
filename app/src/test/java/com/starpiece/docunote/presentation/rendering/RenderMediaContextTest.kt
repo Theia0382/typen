@@ -3,6 +3,7 @@ package com.starpiece.docunote.presentation.rendering
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import org.junit.Test
+import com.starpiece.docunote.TestBodies
 
 /**
  * RenderMediaContext / RenderTarget / ColorSpaceHint / RenderingException 단위 테스트.
@@ -21,7 +22,8 @@ class RenderMediaContextTest {
     fun `default values - dirtyRect null, reservedColor SRGB`() {
         val context = RenderMediaContext(
             target = RenderTarget.Screen,
-            dpi = 320f
+            dpi = 320f,
+            bodies = TestBodies.store
         )
 
         assertThat(context.target).isEqualTo(RenderTarget.Screen)
@@ -41,13 +43,15 @@ class RenderMediaContextTest {
             target = RenderTarget.Pdf,
             dpi = 72f,
             dirtyRect = rect,
-            reservedColor = ColorSpaceHint.SRGB
+            reservedColor = ColorSpaceHint.SRGB,
+            bodies = TestBodies.store
         )
         val b = RenderMediaContext(
             target = RenderTarget.Pdf,
             dpi = 72f,
             dirtyRect = rect,
-            reservedColor = ColorSpaceHint.SRGB
+            reservedColor = ColorSpaceHint.SRGB,
+            bodies = TestBodies.store
         )
 
         assertThat(a).isEqualTo(b)
@@ -62,7 +66,8 @@ class RenderMediaContextTest {
     fun `data class copy - changes only specified fields`() {
         val original = RenderMediaContext(
             target = RenderTarget.Screen,
-            dpi = 320f
+            dpi = 320f,
+            bodies = TestBodies.store
         )
         val copy = original.copy(target = RenderTarget.Thumbnail, dpi = 96f)
 
@@ -77,7 +82,7 @@ class RenderMediaContextTest {
      */
     @Test(expected = IllegalArgumentException::class)
     fun `init invariant - dpi zero throws`() {
-        RenderMediaContext(target = RenderTarget.Screen, dpi = 0f)
+        RenderMediaContext(target = RenderTarget.Screen, dpi = 0f, bodies = TestBodies.store)
     }
 
     /**
@@ -85,7 +90,7 @@ class RenderMediaContextTest {
      */
     @Test(expected = IllegalArgumentException::class)
     fun `init invariant - dpi negative throws`() {
-        RenderMediaContext(target = RenderTarget.Screen, dpi = -160f)
+        RenderMediaContext(target = RenderTarget.Screen, dpi = -160f, bodies = TestBodies.store)
     }
 
     /**

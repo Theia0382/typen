@@ -4,7 +4,10 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.starpiece.docunote.BuildConfig
+import com.starpiece.docunote.domain.document.body.StrokePointSource
+import com.starpiece.docunote.domain.document.body.StrokePoints
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.NewStroke
 import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.StrokeElement
@@ -83,8 +86,8 @@ data class EraserCursorState(
  * # StrokeSerializerUtil 폐기
  *
  * 본 ViewModel 은 직렬화 utility 를 직접 호출하지 않습니다 — 모든 .dnote 직렬화는
- * [com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer] 의 PageElement
- * polymorphic 직렬화 (`@SerialName("stroke")` discriminator) 가 자동 처리합니다.
+ * [com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer] 의 overlay 직렬화기가 처리합니다
+ * (획은 원본 저장소에서 점을 찾아 `"stroke"` 갈래로 쓴다).
  *
  * # Compose live preview
  *
@@ -195,8 +198,8 @@ class HandwritingViewModel(
      *
      * # live preview 종료
      *
-     * 누적된 [_liveStroke] 의 [LiveStrokeState.points] 로 [StrokeElement] 를 산출하고,
-     * [EditorCommand.AddOverlay] 를 [LiveStrokeState.ownerPageId](그리기 시작 시점 각인값) target
+     * 누적된 [_liveStroke] 의 [LiveStrokeState.points] 로 [StrokeElement] 와 그 원본을 산출해 원본을 현재 문서의 본문
+     * 저장소에 고정한 뒤([EditorViewModel.bodyPinning]), [EditorCommand.AddOverlay] 를 [LiveStrokeState.ownerPageId](그리기 시작 시점 각인값) target
      * 으로 [editorViewModel.dispatch] 위임합니다. EphemeralPage 가 대상이면 LayoutEngine 의
      * 격상 atomic transaction (I-FP3 PageId 승계) 이 자동 트리거됩니다. dispatch 직후 [_liveStroke]
      * 가 `null` 로 reset 됩니다. 호출자가 별도 pageId 를 전달하지 않으므로 각인된 상태와 어긋나는
@@ -227,8 +230,11 @@ class HandwritingViewModel(
             return null
         }
 
-        // 문서에는 정확한 크기의 새 목록을 넣는다 — 진행 중 목록의 저장소(여분 용량)를 문서가 쥐지 않게.
-        val element = buildStrokeElement((points as LiveStrokePoints).toCommittedList(), penType, color, baseWidth)
+        // 원본에는 정확한 크기의 새 목록을 넣는다 — 진행 중 목록의 저장소(여분 용량)를 원본이 쥐지 않게.
+        val created = buildStrokeElement((points as LiveStrokePoints).toCommittedList(), penType, color, baseWidth)
+        val element = created.element
+        // 원본을 문서에 넣기 전에 고정한다 — 문서 값이 키를 쥐는 순간부터 원본을 찾을 수 있어야 한다.
+        editorViewModel.bodyPinning.pin(element.body, created.body)
         editorViewModel.dispatch(
             EditorCommand.AddOverlay(EditorCommand.AddOverlay.Target.Page(state.ownerPageId), element)
         )
@@ -241,7 +247,7 @@ class HandwritingViewModel(
             Log.d(
                 TAG,
                 "endLiveStroke: dispatched AddOverlay(target=page(${state.ownerPageId.raw}), " +
-                    "elementId=${element.id.raw}, points=${element.points.size})"
+                    "elementId=${element.id.raw}, points=${created.body.points.size})"
             )
         }
         return element
@@ -410,7 +416,7 @@ class HandwritingViewModel(
     // ==================== Private helpers ====================
 
     /**
-     * 누적된 point list 로부터 immutable [StrokeElement] 를 산출합니다.
+     * 누적된 point list 로부터 새 획(element 와 그 원본)을 산출합니다.
      *
      * [StrokeElement.Companion.create] factory 에 위임 (SSoT).
      */
@@ -419,7 +425,7 @@ class HandwritingViewModel(
         penType: PenType,
         color: Int,
         baseWidth: Float
-    ): StrokeElement = StrokeElement.create(points, penType, color, baseWidth)
+    ): NewStroke = StrokeElement.create(points, penType, color, baseWidth)
 
     /**
      * [StrokeElement] 의 보이는 잉크가 지우개 원과 닿는지 확인합니다 (2-단계 교차 감지).
@@ -455,6 +461,8 @@ class HandwritingViewModel(
      *
      * 선분마다 판정 반경 = [radius] + 양끝 점 잉크 반폭 중 큰 값. 굵기가 점마다 다른 압력 펜 획에서 선분 안쪽
      * 반폭은 양끝 사이 값이므로 큰 쪽을 쓰면 잉크보다 넓게 잡는 쪽이다.
+     *
+     * 점은 원본이 메모리에 있으면 원본, 없으면 그 획의 LOD 다([strokePointsOf]).
      */
     private fun strokeIntersectsCircle(
         element: StrokeElement,
@@ -462,20 +470,18 @@ class HandwritingViewModel(
         centerY: Long,
         radius: Long
     ): Boolean {
-        val points = element.points
+        val points = strokePointsOf(element)
         if (points.size < 2) return false
 
         for (i in 0 until points.size - 1) {
-            val p1 = points[i]
-            val p2 = points[i + 1]
             val inkHalfWidth = maxOf(
-                StrokeInkExtent.halfWidthEmu(element.penType, element.baseWidth, p1.pressure),
-                StrokeInkExtent.halfWidthEmu(element.penType, element.baseWidth, p2.pressure)
+                StrokeInkExtent.halfWidthEmu(element.penType, element.baseWidth, points.pressure(i)),
+                StrokeInkExtent.halfWidthEmu(element.penType, element.baseWidth, points.pressure(i + 1))
             )
 
             if (segmentIntersectsCircle(
-                    p1.x, p1.y,
-                    p2.x, p2.y,
+                    points.xEmu(i), points.yEmu(i),
+                    points.xEmu(i + 1), points.yEmu(i + 1),
                     centerX, centerY,
                     radius + inkHalfWidth
                 )
@@ -486,6 +492,13 @@ class HandwritingViewModel(
 
         return false
     }
+
+    /**
+     * [element] 의 점 열(page-local 절대 EMU) — 원본이 메모리에 있으면 원본, 없으면 LOD.
+     */
+    private fun strokePointsOf(element: StrokeElement): StrokePointSource =
+        editorViewModel.bodies.peek(element.body)?.let { StrokePoints.of(it, element.origin) }
+            ?: StrokePoints.of(element.lod, element.origin)
 
     /**
      * 선분-원 교차 알고리즘.

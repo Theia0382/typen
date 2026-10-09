@@ -1,9 +1,21 @@
 package com.starpiece.docunote.domain.document.model
 
 import com.google.common.truth.Truth.assertWithMessage
-import kotlinx.serialization.ExperimentalSerializationApi
-import kotlinx.serialization.serializerOrNull
-import kotlin.reflect.full.createType
+import com.starpiece.docunote.data.serializer.dnote.PageElementSerializer
+import com.starpiece.docunote.data.serializer.dnote.testOverlayWriteJson
+import com.starpiece.docunote.domain.handwriting.model.PenType
+import com.starpiece.docunote.domain.handwriting.model.StrokePoint
+import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.shape.model.ShapeGeometry
+import com.starpiece.docunote.domain.shape.model.ShapeType
+import com.starpiece.docunote.testImage
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testStroke
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlin.reflect.KClass
 import org.junit.Test
 
 /**
@@ -19,12 +31,10 @@ import org.junit.Test
  * 안내를 전부 따른 뒤에야 이 테스트의 기대 리터럴(종류 집합·wire 이름 맵)을 새 종류로
  * 갱신한다 — 그 갱신이 마지막 단계다.
  *
- * leg 1 은 종류 집합 자체를, leg 2 는 각 종류의 wire 이름(직렬화 discriminator)을 검사한다.
- * 두 leg 는 독립이다 — `@Serializable` 이 없는 자식은 leg 2 실측이 `null` 이 되고,
- * `@SerialName` 이 없는 자식은 패키지 경로가 붙은 이름이 되어, 어느 쪽이든 기대 리터럴과
- * 어긋난다.
+ * leg 1 은 종류 집합 자체를, leg 2 는 각 종류의 wire 이름(`document.json` overlay 객체의 `"type"` 값)을 검사한다.
+ * 두 leg 는 독립이다 — leg 2 는 각 종류의 표본 element 를 생산 `document.json` 쓰기 Json 으로 써서 `"type"` 을 읽는다.
+ * 표본을 만들 줄 모르는 새 종류는 실측이 `null` 이 되어 기대 리터럴과 어긋난다.
  */
-@OptIn(ExperimentalSerializationApi::class)
 class PageElementKindTripwireTest {
 
     @Test
@@ -40,7 +50,10 @@ class PageElementKindTripwireTest {
     @Test
     fun `PageElement 각 종류는 확정된 wire 이름으로 직렬화된다`() {
         val actualWireNames = PageElement::class.sealedSubclasses.associateWith { kind ->
-            serializerOrNull(kind.createType())?.descriptor?.serialName
+            sampleOf(kind)?.let { sample ->
+                testOverlayWriteJson().encodeToJsonElement(PageElementSerializer, sample)
+                    .jsonObject["type"]?.jsonPrimitive?.contentOrNull
+            }
         }
         val expectedWireNames = mapOf(
             StrokeElement::class to "stroke",
@@ -51,6 +64,25 @@ class PageElementKindTripwireTest {
         assertWithMessage(KIND_CHANGE_MESSAGE + WIRE_NAME_LEG_HINT)
             .that(actualWireNames)
             .containsExactlyEntriesIn(expectedWireNames)
+    }
+
+    /** [kind] 의 표본 element — 새 종류는 `null`(표본을 만들 줄 모른다). */
+    private fun sampleOf(kind: KClass<out PageElement>): PageElement? {
+        val bounds = RectEMU(left = 0, top = 0, right = 1000, bottom = 1000)
+        return when (kind) {
+            StrokeElement::class -> testStroke(
+                id = ElementId("stroke"), bounds = bounds, zOrder = 1, penType = PenType.PEN, color = 0, baseWidth = 1.0f,
+                points = listOf(StrokePoint(x = 0, y = 0, pressure = 0.5f, timestamp = 0L), StrokePoint(x = 1000, y = 1000, pressure = 0.5f, timestamp = 8L))
+            )
+            ShapeElement::class -> ShapeElement(
+                id = ElementId("shape"), bounds = bounds, zOrder = 0, shapeType = ShapeType.RECTANGLE,
+                geometry = ShapeGeometry(vertices = listOf(PointEMU(0, 0), PointEMU(1000, 1000)))
+            )
+            ImageElement::class -> testImage(
+                id = ElementId("image"), bounds = bounds, zOrder = 0, media = testMedia("media/img-tripwire.png"), mimeType = "image/png"
+            )
+            else -> null
+        }
     }
 
     private companion object {
@@ -65,6 +97,6 @@ class PageElementKindTripwireTest {
                 "전 행을 확인한 뒤 이 테스트의 기대값을 갱신한다."
 
         private const val WIRE_NAME_LEG_HINT =
-            " null = @Serializable 없음, 패키지 경로가 붙은 이름 = @SerialName 없음."
+            " null = 이 테스트가 표본을 만들 줄 모르는 종류(sampleOf 에 갈래 추가), 다른 이름 = overlay 직렬화기의 갈래 이름 변경."
     }
 }

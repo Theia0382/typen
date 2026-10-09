@@ -1,5 +1,6 @@
 package com.starpiece.docunote.domain.library.repository
 
+import com.starpiece.docunote.domain.document.body.BodyLookup
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import kotlinx.coroutines.flow.Flow
@@ -135,9 +136,11 @@ interface LibraryRepository {
      *
      * @param itemId 저장 대상 항목 ID
      * @param document 저장할 [Document] 인스턴스 (전체 본문)
+     * @param bodies [document] 의 획 · 이미지 원본을 찾을 본문 저장소 — [document] 와 한 쌍인 저장소. 썸네일 재생성도
+     *   이 저장소로 원본을 읽는다
      * @return 본문 write 수행 여부를 나타내는 [SaveDocumentOutcome]
      */
-    suspend fun saveDocument(itemId: String, document: Document): SaveDocumentOutcome
+    suspend fun saveDocument(itemId: String, document: Document, bodies: BodyLookup): SaveDocumentOutcome
 
     /**
      * 외부 [InputStream] 의 `.dnote` 데이터를 라이브러리에 Import 합니다.
@@ -255,9 +258,9 @@ interface LibraryRepository {
      *
      * # 동작
      *
-     * 1. itemId 로 인덱스 조회 + .dnote → [com.starpiece.docunote.domain.document.model.Document]
-     *    deserialize ([com.starpiece.docunote.domain.document.repository.DocumentRepository.loadDocument])
-     * 2. [com.starpiece.docunote.domain.export.PdfExporter.export] 위임 (벡터 PDF 출력)
+     * 1. itemId 로 인덱스 조회 + .dnote 열기 — 문서 값과 그 본문 저장소
+     *    ([com.starpiece.docunote.domain.document.repository.DocumentRepository.openDocument])
+     * 2. [com.starpiece.docunote.domain.export.PdfExporter.export] 위임 (벡터 PDF 출력, 끝나면 열기를 닫는다)
      * 3. 성공 시 `true`, 실패 시 `false` (실패는 예외로 전파하지 않는다 — 취소는 전파)
      *
      * # [exportToStream] (.dnote) 와의 차이

@@ -8,7 +8,9 @@ import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import org.junit.Test
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testStroke
+import com.starpiece.docunote.testImage
 
 /**
  * [PageElement] sealed interface 분기 covering 단위 테스트.
@@ -25,7 +27,7 @@ class PageElementSealedTest {
 
     @Test
     fun `StrokeElement matches stroke branch`() {
-        val element: PageElement = StrokeElement(
+        val element: PageElement = testStroke(
             id = ElementId.generate(),
             bounds = nonEmptyBounds,
             zOrder = 0,
@@ -67,11 +69,11 @@ class PageElementSealedTest {
 
     @Test
     fun `ImageElement matches image branch`() {
-        val element: PageElement = ImageElement(
+        val element: PageElement = testImage(
             id = ElementId.generate(),
             bounds = nonEmptyBounds,
             zOrder = 0,
-            media = testImageMedia("media/img-test.png"),
+            media = testMedia("media/img-test.png"),
             mimeType = "image/png"
         )
         val tag: String = when (element) {
@@ -85,7 +87,7 @@ class PageElementSealedTest {
     @Test
     fun `PageElement hierarchy provides common fields`() {
         val id = ElementId.generate()
-        val element: PageElement = StrokeElement(
+        val element: PageElement = testStroke(
             id = id,
             bounds = nonEmptyBounds,
             zOrder = 5,

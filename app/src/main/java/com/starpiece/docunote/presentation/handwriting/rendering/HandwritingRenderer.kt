@@ -10,6 +10,8 @@ import com.starpiece.docunote.presentation.compose.screens.layers.BrushPathBuild
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
 import com.starpiece.docunote.presentation.rendering.StrokeRenderer
+import com.starpiece.docunote.presentation.rendering.allowsLod
+import com.starpiece.docunote.presentation.rendering.strokePointsToDraw
 
 /**
  * 손글씨 렌더러 — Page-First Domain Model.
@@ -18,7 +20,7 @@ import com.starpiece.docunote.presentation.rendering.StrokeRenderer
  *
  * # 책임
  *
- * - [StrokeElement] → Android [Path] 변환
+ * - [StrokeElement] → Android [Path] 변환 — 점은 원본(렌더 매체 문맥의 본문 조회)이 있으면 원본, 없으면 화면에서만 LOD
  * - 영구 스트로크 렌더링 (완성된 stroke)
  * - 펜 타입별 렌더링 (PEN / PRESSURE_PEN / HIGHLIGHTER / ERASER)
  *
@@ -95,15 +97,23 @@ class HandwritingRenderer(
      * 동일함을 가정한다 — DI wiring 에서 매체별 DPI 가 정확히 주입되도록 보장한다.
      *
      * @param canvas 렌더링 대상 [Canvas]. 호출자가 page-local 좌표계로 정렬한 상태.
-     * @param element 렌더링할 [StrokeElement] (penType / color / baseWidth / points).
-     * @param mediaContext 매체별 DPI / 색상 공간 / target context.
+     * # 원본 / LOD
+     *
+     * 점은 [RenderMediaContext.bodies] 에 원본이 있으면 원본, 없으면 화면([RenderMediaContext.target] = Screen)에서만
+     * 그 획의 LOD 다. PDF · 썸네일에서 원본이 없으면
+     * [com.starpiece.docunote.domain.document.body.BodyUnavailableException] 을 던진다 — 그 매체는 언제나 원본으로
+     * 그린다.
+     *
+     * @param element 렌더링할 [StrokeElement] (penType / color / baseWidth / 원본 키 / LOD).
+     * @param mediaContext 매체별 DPI / 색상 공간 / target / 본문 조회.
      */
     override fun render(
         canvas: Canvas,
         element: StrokeElement,
         mediaContext: RenderMediaContext
     ) {
-        if (element.points.isEmpty()) return
+        val points = strokePointsToDraw(element, mediaContext.bodies, mediaContext.target.allowsLod)
+        if (points.size == 0) return
 
         // Step 1 — Path 산출 (BrushPathBuilder helper).
         //   PEN / HIGHLIGHTER → generateCenterPath (Catmull-Rom)
@@ -112,7 +122,9 @@ class HandwritingRenderer(
         //
         //   reusablePath in-place reset 활용 — GC 압력 최소화.
         val path = BrushPathBuilder.buildPath(
-            strokeElement = element,
+            points = points,
+            penType = element.penType,
+            baseWidth = element.baseWidth,
             strokePathGenerator = strokePathGenerator,
             reusePath = reusablePath
         ) ?: return  // ERASER 분기 — buildPath null → 본 영구 stroke 진입점에서 도달 0.

@@ -114,7 +114,7 @@ class RecoverySnapshotCallSiteGateTest {
     @Test
     fun `패턴은 선언부·override·deserialize 호출을 매치하지 않고 식별자·체이닝·무점·줄바꿈 호출은 매치한다`() {
         assertThat(
-            SERIALIZE_CALL_PATTERN.containsMatchIn("fun serialize(document: Document, output: OutputStream)")
+            SERIALIZE_CALL_PATTERN.containsMatchIn("fun serialize(document: Document, bodies: BodyLookup, output: OutputStream)")
         ).isFalse()
         assertThat(
             SERIALIZE_CALL_PATTERN.containsMatchIn("override fun serialize(encoder: Encoder, value: String) {")

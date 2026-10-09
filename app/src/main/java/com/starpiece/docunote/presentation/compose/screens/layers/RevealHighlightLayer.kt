@@ -177,7 +177,8 @@ object RevealHighlightLayerTestTags {
  *   ([com.starpiece.docunote.presentation.compose.screens.EditorCanvas])의 `dpi` 를 그대로
  *   받는다.
  * @param shapeRenderer 도형 항 렌더 위임 대상. `null` 이면 도형도 사각형 폴백으로 그린다.
- * @param mediaContext [shapeRenderer] 호출에 그대로 전달하는 매체 컨텍스트.
+ * @param mediaContext [shapeRenderer] 호출에 그대로 전달하는 매체 컨텍스트 — 강조하는 획의 원본도 그 본문
+ *   조회([RenderMediaContext.bodies])에서 읽는다.
  * @param onFadeEnd 페이드가 **자연 종료**될 때(코루틴 취소로 중단된 경우는 호출되지 않는다)
  *   호출되는 콜백 — 호출자가 [highlight] 를 `null` 로 되돌리는 신호로 쓴다.
  * @param modifier Compose [Modifier] (호출자가 [Modifier.fillMaxSize] 등으로 layout 결정).
@@ -226,8 +227,8 @@ internal fun RevealHighlightLayer(
         onFadeEnd()
     }
 
-    val items = remember(highlight, pageViewports, positionCalculator, dpi) {
-        buildRevealDrawItems(highlight?.bands.orEmpty(), pageViewports, positionCalculator, dpi)
+    val items = remember(highlight, pageViewports, positionCalculator, dpi, mediaContext.bodies) {
+        buildRevealDrawItems(highlight?.bands.orEmpty(), pageViewports, positionCalculator, dpi, mediaContext.bodies)
     }
 
     // 피크(factor=1) 색을 composition 에서 한 번만 읽는다 — theme(`tertiary`) 의존 부분만

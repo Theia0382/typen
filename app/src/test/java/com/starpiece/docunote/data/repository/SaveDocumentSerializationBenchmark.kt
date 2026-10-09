@@ -43,6 +43,10 @@ import org.mockito.kotlin.mock
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import com.starpiece.docunote.generate
+import com.starpiece.docunote.saveDocument
+import com.starpiece.docunote.TestImageLodEncoder
+import com.starpiece.docunote.domain.document.body.BodyLookup
 
 /**
  * 자동 저장 본문 영속화 경로의 직렬화/flush 시간 측정 벤치.
@@ -125,7 +129,7 @@ class SaveDocumentSerializationBenchmark : BaseTest() {
     private fun newDocumentRepository(): Pair<LocalDocumentRepository, File> {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val fileManager = LocalFileManager(context)
-        val repo = LocalDocumentRepository(fileManager, DnoteDocumentSerializer())
+        val repo = LocalDocumentRepository(fileManager, DnoteDocumentSerializer(TestImageLodEncoder))
         val target = File(context.filesDir, "library/bench-${System.nanoTime()}.dnote")
         target.parentFile?.mkdirs()
         return repo to target
@@ -140,7 +144,7 @@ class SaveDocumentSerializationBenchmark : BaseTest() {
     private fun newLibraryRepository(): Triple<LocalLibraryRepository, String, CoroutineScope> {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val fileManager = LocalFileManager(context)
-        val documentRepository = LocalDocumentRepository(fileManager, DnoteDocumentSerializer())
+        val documentRepository = LocalDocumentRepository(fileManager, DnoteDocumentSerializer(TestImageLodEncoder))
 
         val itemId = java.util.UUID.randomUUID().toString()
         val fileName = fileManager.generateLibraryFileName(itemId)
@@ -179,7 +183,7 @@ class SaveDocumentSerializationBenchmark : BaseTest() {
 
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val thumbnailGenerator = object : ThumbnailGenerator {
-            override suspend fun generate(document: Document, outputFile: File): Boolean = false
+            override suspend fun generate(document: Document, bodies: BodyLookup, outputFile: File): Boolean = false
         }
         val repo = LocalLibraryRepository(
             fileManager = fileManager,

@@ -82,7 +82,13 @@ import org.koin.dsl.module
 import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.io.OutputStream
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testImage
+import com.starpiece.docunote.saveDocument
+import com.starpiece.docunote.serialize
+import com.starpiece.docunote.domain.document.body.BodyLookup
+import com.starpiece.docunote.domain.document.repository.OpenedDocument
+import com.starpiece.docunote.TestBodies
 
 /**
  * DOCUNOTE-228 페이지 네비게이션 가드 공용 하네스 — 실 [EditorScreenHost] 조립 + N-페이지 fixture +
@@ -231,7 +237,7 @@ internal object PageNavigationGuardHarness {
         val topPx = 200L
         val rightPx = 250L
         val bottomPx = 350L
-        val image = ImageElement(
+        val image = testImage(
             id = imageId,
             bounds = RectEMU(
                 left = leftPx * EMU_PER_PX,
@@ -240,7 +246,7 @@ internal object PageNavigationGuardHarness {
                 bottom = bottomPx * EMU_PER_PX
             ),
             zOrder = 0,
-            media = testImageMedia("media/ime-session-trigger-guard.png"),
+            media = testMedia("media/ime-session-trigger-guard.png"),
             mimeType = "image/png"
         )
         val singlePage = PermanentPage(
@@ -452,7 +458,7 @@ internal object PageNavigationGuardHarness {
         override suspend fun createDocument(displayName: String?): LibraryItem = item
         override suspend fun delete(itemId: String): Boolean = true
         override suspend fun rename(itemId: String, newName: String): Boolean = true
-        override suspend fun saveDocument(itemId: String, document: Document) = SaveDocumentOutcome.SAVED
+        override suspend fun saveDocument(itemId: String, document: Document, bodies: BodyLookup) = SaveDocumentOutcome.SAVED
         override suspend fun importFromStream(input: InputStream, displayName: String?): LibraryItem = item
         override suspend fun exportToStream(itemId: String, output: OutputStream): Boolean = true
         override suspend fun exportToPdfStream(itemId: String, output: OutputStream): Boolean = true
@@ -469,8 +475,8 @@ internal object PageNavigationGuardHarness {
 
     /** JSON decode 0회 — 항상 [document] 를 그대로 반환한다([EditorInsetSingleCountGuardTest] 동형 사유). */
     private class FakeDocumentSerializer(private val document: Document) : DocumentSerializer {
-        override fun serialize(document: Document, output: OutputStream) = Unit
-        override fun deserialize(input: InputStream): Document = document
+        override fun serialize(document: Document, bodies: BodyLookup, output: OutputStream) = Unit
+        override fun deserialize(input: InputStream): OpenedDocument = OpenedDocument(document, TestBodies.store)
     }
 
     /**

@@ -14,12 +14,12 @@ class StrokeLod internal constructor(
 ) {
 
     init {
-        require(xs.isNotEmpty() && xs.size == ys.size && xs.size == pressures.size) {
-            "StrokeLod arrays must be non-empty and the same size (x=${xs.size}, y=${ys.size}, p=${pressures.size})"
+        require(xs.size == ys.size && xs.size == pressures.size) {
+            "StrokeLod arrays must be the same size (x=${xs.size}, y=${ys.size}, p=${pressures.size})"
         }
     }
 
-    /** 점 수. */
+    /** 점 수. 점 없는 원본의 LOD 는 0 이다. */
     val size: Int get() = xs.size
 
     /** [i] 번째 점의 상대 EMU X. */

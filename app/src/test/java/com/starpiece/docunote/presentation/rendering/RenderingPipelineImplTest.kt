@@ -28,6 +28,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.docunote.TestBodies
 
 /**
  * [RenderingPipelineImpl] 단위 테스트.
@@ -357,7 +358,8 @@ class RenderingPipelineImplTest : BaseTest() {
     /** 기본 RenderMediaContext (Screen / 320 dpi / dirtyRect null). */
     private fun makeMediaContext(): RenderMediaContext = RenderMediaContext(
         target = RenderTarget.Screen,
-        dpi = 320f
+        dpi = 320f,
+        bodies = TestBodies.store
     )
 
     /** 단일 PermanentPage Document (paragraph 1 개). */

@@ -6,6 +6,7 @@ import android.graphics.Path
 import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.ShapeElement
+import com.starpiece.docunote.domain.document.body.BodyLookup
 import com.starpiece.docunote.domain.document.model.StrokeElement
 import com.starpiece.docunote.domain.document.model.displayBoundsEmu
 import com.starpiece.docunote.domain.handwriting.brush.DeterministicBrush
@@ -24,6 +25,7 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.ShapeRenderer
 import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
+import com.starpiece.docunote.presentation.rendering.strokePointsToDraw
 
 /**
  * 되돌림(Undo/Redo) 강조가 element 종류별로 그리는 **표시 기하** — page-local EMU 좌표 전용
@@ -204,13 +206,16 @@ internal sealed interface RevealDrawItem {
  * @param pageViewports 현재 가시 영역 안 [PageViewport] list.
  * @param positionCalculator rect·quad 항 변환의 dpi 권위([PositionCalculator.getDPI]).
  * @param dpi 매체 dpi — 획 path 경로([StrokePathGenerator]/[CoordinateSystem.pointToPixel])의 권위.
+ * @param bodies 강조하는 획의 원본 조회 — 현재 문서의 위임 조회. 지운 획을 되돌린 강조처럼 지금 문서에 없는 획도
+ *   Undo/Redo 이력이 그 원본 키를 쥐어 원본이 남는다. 원본이 없으면 화면 규칙대로 그 획의 LOD 로 그린다.
  * @return 변환된 draw 항 list.
  */
 internal fun buildRevealDrawItems(
     bands: List<RevealHighlightBand>,
     pageViewports: List<PageViewport>,
     positionCalculator: PositionCalculator,
-    dpi: Float
+    dpi: Float,
+    bodies: BodyLookup
 ): List<RevealDrawItem> {
     val strokePathGenerator = StrokePathGenerator(dpi)
     val items = mutableListOf<RevealDrawItem>()
@@ -237,7 +242,10 @@ internal fun buildRevealDrawItems(
 
                 is RevealBandShape.Stroke -> {
                     val element = shape.element
-                    val path = BrushPathBuilder.buildPath(element, strokePathGenerator, Path())
+                    val points = strokePointsToDraw(element, bodies, lodAllowed = true)
+                    val path = BrushPathBuilder.buildPath(
+                        points, element.penType, element.baseWidth, strokePathGenerator, Path()
+                    )
                     items += if (path == null) {
                         // ERASER — outline/center path 어느 것도 없다(BrushPathBuilder.buildPath
                         // KDoc). 표시 rect 사각형으로 대체한다.

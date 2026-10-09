@@ -24,6 +24,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.docunote.TestBodies
 
 /**
  * 격상(promote) 산출물이 [DefaultPageRenderer] 의 서브렌더러 렌더 사슬에 실제로 도달하는지
@@ -137,7 +138,8 @@ class PromotedPageRenderReachabilityTest : BaseTest() {
             target = RenderTarget.Screen,
             dpi = 320f,
             dirtyRect = null,
-            reservedColor = ColorSpaceHint.SRGB
+            reservedColor = ColorSpaceHint.SRGB,
+            bodies = TestBodies.store
         )
 
         pageRenderer.render(canvas, promotedDoc, promotedPage, mediaContext)

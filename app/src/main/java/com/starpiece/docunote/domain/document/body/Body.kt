@@ -15,13 +15,10 @@ sealed interface Body
  * 획 원본 — 점 좌표는 **element-local 상대 EMU** 다: 그 획 element 의 원점(bounds 좌상단)을 뺀 값. 절대 위치는
  * 원점과 상대 좌표를 `Long` 으로 더한 page-local EMU 다([StrokePoints.of]).
  *
- * @property points 상대 EMU 점 + 필압 + 시각. 비어 있지 않다.
+ * @property points 상대 EMU 점 + 필압 + 시각. 앱이 만드는 획은 비어 있지 않지만, 점 없는 획을 실은 파일도 지금처럼
+ *   열리도록 빈 목록을 허용한다(렌더 · 지우개는 점이 모자란 획을 건너뛴다).
  */
-class StrokeBody(val points: List<StrokePoint>) : Body {
-    init {
-        require(points.isNotEmpty()) { "StrokeBody.points must not be empty" }
-    }
-}
+class StrokeBody(val points: List<StrokePoint>) : Body
 
 /**
  * 이미지 원본 — 인코딩 바이트(PNG / JPEG / WebP).

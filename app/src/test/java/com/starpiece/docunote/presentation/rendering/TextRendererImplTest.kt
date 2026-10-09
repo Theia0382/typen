@@ -26,6 +26,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.docunote.TestBodies
 
 /**
  * [TextRendererImpl] 단위 테스트.
@@ -347,7 +348,8 @@ class TextRendererImplTest : BaseTest() {
         target = RenderTarget.Screen,
         dpi = 320f,
         dirtyRect = null,
-        reservedColor = ColorSpaceHint.SRGB
+        reservedColor = ColorSpaceHint.SRGB,
+        bodies = TestBodies.store
     )
 
     private fun makeParagraph(alignment: TextAlignment): Paragraph = Paragraph(

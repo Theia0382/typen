@@ -1,14 +1,12 @@
 package com.starpiece.docunote.domain.document.model
 
 import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
-import com.starpiece.docunote.domain.image.model.ImageMedia
+import com.starpiece.docunote.domain.document.body.ImageLod
+import com.starpiece.docunote.domain.document.body.MediaBodyKey
 import com.starpiece.docunote.domain.image.model.ImageStyle
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.model.LineInkExtent
-import kotlinx.serialization.Contextual
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
 import kotlin.math.abs
 
 /**
@@ -22,35 +20,34 @@ import kotlin.math.abs
  * - `bounds` 는 `val` (immutable, [PageElement] 공통)
  * - `id` 타입: [ElementId]
  * - 선택/핸들 책임은 Application/Presentation 으로 분리 (모델은 데이터만 보유)
- * - 이미지 원본 바이트는 [media] 가 가진다 — 이 element 를 쥔 문서 값(현재 문서 · Undo/redo
- *   스냅샷 · 진행 중인 저장 · 렌더)이 살아 있는 동안 바이트도 살아 있다. wire 에는 참조 키
- *   문자열만 실리고 바이트는 같은 컨테이너의 media 파트로 분리된다(.dnote 형식 Spec §6.6.4)
- * - 실 이미지 크기는 [media] 의 바이트를 디코딩하는 단계에 결정한다.
+ * - 이미지 원본 바이트는 문서 값 밖, 본문 저장소([com.starpiece.docunote.domain.document.body.BodyStore])가
+ *   [body] 키로 쥔다. element 는 키와 저용량 상세판 [lod] 만 가진다 — 원본은 이 element(의 키)를 쥔 값(현재
+ *   문서 · Undo/redo 스냅샷 · 진행 중인 저장)이 있는 동안 고정된다
+ * - 실 이미지 크기는 원본 바이트를 디코딩하는 단계에 결정한다.
  *   모델은 [bounds] 만 보유 — Page 좌표계의 시각 크기.
  *
  * **inline 필드**: [mimeType] / [transform] / [style] 필드를 보유한다.
  * crop 은 [ImageStyle.crop] 으로 소스 이미지 crop 영역(정규화 분율)을 표현한다
  * (렌더 clip 과 crop 편집에 반영, null = crop 없음).
  *
- * 직렬화: `@SerialName("image")` 으로 [PageElement] sealed polymorphism discriminator 부여.
- * [media] 는 직렬 이름 `referenceKey` 의 contextual 값이다 — 직렬화기가 결선한 serializer 가 참조 키
- * 문자열로 쓰고, 읽을 때 같은 컨테이너의 media 항목에서 바이트를 붙인다. 그 serializer 를 결선하지 않은
- * Json 으로는 이 element 를 encode · decode 할 수 없다.
+ * 직렬화: 이 element 는 직렬화 어노테이션을 갖지 않는다 — `.dnote` wire(`"type": "image"`, 참조 키 문자열
+ * `referenceKey` = [body] 의 `raw`)는 Data 층의 overlay 직렬화기가 쓰고 읽는다.
  *
  * **invariant**:
  * - **I-PE1** ([PageElement] 공통): `bounds.width > 0 && bounds.height > 0` —
  *   init 블록에서 검증, 위반 시 [DomainInvariantViolation] throw.
  *
- * **referenceKey 형식**: `.dnote` 형식 Spec §6.6.4 명명 규칙 (예: `media/img-{uuid}.png`).
+ * **참조 키([body] 의 `raw`) 형식**: `.dnote` 형식 Spec §6.6.4 명명 규칙 (예: `media/img-{uuid}.png`).
  * 형식 검증은 본 element 책임이 아니며, [com.starpiece.docunote.domain.document.validation.DocumentValidator]
  * 또는 .dnote reader 가 별도로 수행합니다.
  *
  * @property id element 식별자 ([ElementId], Document 안 유일)
  * @property bounds Page-local EMU 바운딩 박스 (이미지 시각 크기)
  * @property zOrder 겹침 층 값(합성 1차 키, [StackingTier] 배정 — 작을수록 아래)
- * @property media 이미지 미디어 — 참조 키(`.dnote` 안 media/ 파트 entry key, 예: `media/img-{uuid}.png`)와
- *                 원본 바이트. 기본값이 없다 — 생성 지점이 바이트 운반을 빠뜨리면 컴파일되지 않는다.
+ * @property body 원본 키 — `raw` 가 `.dnote` media 항목 이름(예: `media/img-{uuid}.png`)이다. 기본값이 없다.
  * @property mimeType MIME 타입 (`"image/png"`, `"image/jpeg"`, `"image/webp"`)
+ * @property lod 원본에서 만든 저용량 상세판 — 원본이 메모리에 없을 때 화면이 대신 그린다. 기본값이 없다 —
+ *               원본이 생기는 순간(이미지를 고를 때 · 파일을 읽을 때) 만든다.
  * @property transform 변환 정보 (이동, 회전, 스케일)
  * @property style 이미지 시각 스타일 (테두리 + crop 영역). 기본값: [ImageStyle.DEFAULT]
  *                 (테두리 없음, crop 없음) — style 키가 없는 구버전 .dnote 디코드 시에도 적용.
@@ -61,20 +58,16 @@ import kotlin.math.abs
  * @see <a href="/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.9.3 / §5.8</a>
  * @see <a href="/Specs/dnote/dnote-format-spec">.dnote format spec §6.6.4</a>
  */
-@Serializable
-@SerialName("image")
 class ImageElement(
     override val id: ElementId,
     override val bounds: RectEMU,
     override val zOrder: Int,
-    @SerialName("referenceKey") @Contextual val media: ImageMedia,
+    val body: MediaBodyKey,
     val mimeType: String,
+    val lod: ImageLod,
     val transform: ElementTransform = ElementTransform.IDENTITY,
     val style: ImageStyle = ImageStyle.DEFAULT
 ) : PageElement {
-
-    /** 참조 키 — [media] 의 `.dnote` media 항목 이름. */
-    val referenceKey: String get() = media.referenceKey
 
     init {
         // I-PE1: bounds.width > 0 && bounds.height > 0
@@ -93,21 +86,21 @@ class ImageElement(
      * **평행 이동 대상 좌표**:
      * - [bounds] 의 `top` / `bottom` 만 [deltaY] 만큼 이동.
      *
-     * **media / mimeType / transform / style 보존 근거**:
-     * - [media] / [mimeType] 은 좌표 무관 (원본 미디어 + MIME).
+     * **body / mimeType / lod / transform / style 보존 근거**:
+     * - [body] / [mimeType] / [lod] 는 좌표 무관 (원본 키 + MIME + 상세판).
      * - [transform] ([com.starpiece.docunote.domain.layout.model.ElementTransform]) 은 base
      *   bounds 위에 적용되는 보조 affine 변환 (Scale → Rotate → Translate). offsetX /
      *   offsetY 는 base 좌표 위 추가 이동량이므로 bounds 가 Y 평행 이동된 상태에서도 그
      *   대로 적용 가능 (transform 자체는 평행 이동 보조량을 변경하지 않음).
      * - [style] ([ImageStyle]) 은 좌표 무관 시각 속성 (테두리 + crop 영역).
      *
-     * **inline 필드 보존**: [id] / [zOrder] / [media] / [mimeType] / [transform] /
+     * **inline 필드 보존**: [id] / [zOrder] / [body] / [mimeType] / [lod] / [transform] /
      * [style] 모두 보존.
      *
      * [bounds] (RectEMU, Long) 산술은 Long 자연 처리.
      *
      * @param deltaY Y 방향 평행 이동량 (EMU). 양수 = 아래로, 음수 = 위로.
-     * @return 좌표가 평행 이동된 새 [ImageElement] (id / zOrder / media / mimeType /
+     * @return 좌표가 평행 이동된 새 [ImageElement] (id / zOrder / body / mimeType / lod /
      *         transform / style 보존).
      */
     override fun translatedY(deltaY: Long): ImageElement {
@@ -120,8 +113,9 @@ class ImageElement(
             id = id,
             bounds = translatedBounds,
             zOrder = zOrder,
-            media = media,
+            body = body,
             mimeType = mimeType,
+            lod = lod,
             transform = transform,
             style = style
         )
@@ -130,8 +124,8 @@ class ImageElement(
     /**
      * 겹침 층 값만 바꾼 [ImageElement] 반환 ([PageElement.withZOrder] override).
      *
-     * [zOrder] 가 현재 값과 같으면 this 를 반환한다. 아니면 [id] / [bounds] / [media] /
-     * [mimeType] / [transform] / [style] 을 모두 보존한다.
+     * [zOrder] 가 현재 값과 같으면 this 를 반환한다. 아니면 [id] / [bounds] / [body] /
+     * [mimeType] / [lod] / [transform] / [style] 을 모두 보존한다.
      *
      * @param zOrder 새로 배정할 겹침 층 값.
      * @return [zOrder] 를 가진 [ImageElement] (값이 같으면 this).
@@ -142,8 +136,9 @@ class ImageElement(
             id = id,
             bounds = bounds,
             zOrder = zOrder,
-            media = media,
+            body = body,
             mimeType = mimeType,
+            lod = lod,
             transform = transform,
             style = style
         )
@@ -166,8 +161,9 @@ class ImageElement(
         id = id,
         bounds = bounds,
         zOrder = zOrder,
-        media = media,
+        body = body,
         mimeType = mimeType,
+        lod = lod,
         transform = transform.combine(ElementTransform(offsetX = deltaX, offsetY = deltaY)),
         style = style
     )

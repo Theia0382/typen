@@ -2,33 +2,29 @@ package com.starpiece.docunote.presentation.compose.screens.layers
 
 import android.graphics.Paint
 import android.graphics.Path
-import com.starpiece.docunote.domain.document.model.StrokeElement
+import com.starpiece.docunote.domain.document.body.StrokePointSource
 import com.starpiece.docunote.domain.handwriting.brush.DeterministicBrush
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
-import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
 
 /**
- * 손글씨 stroke 의 Path / Paint / 임시 StrokeElement 산출 helper.
+ * 손글씨 stroke 의 Path / Paint 산출 helper.
  *
  * **실시간 preview** ([InkPreviewLayer]) 와 **영구 stroke** ([com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer])
  *   의 Path / Paint 산출 본문 단일 SSoT.
  *
  * # 책임 (SRP)
  *
- * 본 helper 는 다음 3 가지 책임을 가진다 — 모두 [PenType] 분기에 의존:
+ * 본 helper 는 다음 2 가지 책임을 가진다 — 모두 [PenType] 분기에 의존:
  *
- * 1. **buildLiveStrokeElement** — `List<StrokePoint>` + [PenConfig] → 임시 [StrokeElement] 산출.
- *    [StrokeElement.Companion.create] factory 에 위임 (SSoT) — 매 frame 신규 산출
- *    (KISS). 시각화만 활용, endLiveStroke 시 별도 [StrokeElement] 가
- *    [com.starpiece.docunote.domain.editor.EditorCommand.AddOverlay] 로 dispatch.
- * 2. **buildPath** — [StrokeElement] → [Path] 산출. PenType 분기:
+ * 1. **buildPath** — 점 열 [StrokePointSource] + 펜 속성 → [Path] 산출. 점 열은 획 원본 · 획 LOD · 진행 중 획
+ *    어느 것이든 같다(진행 중 획은 element 를 만들지 않고 점 목록을 그대로 넘긴다). PenType 분기:
  *    - PEN / HIGHLIGHTER → [StrokePathGenerator.generateCenterPath] (Catmull-Rom 보간 — 부드러운 곡선)
  *    - PRESSURE_PEN → [StrokePathGenerator.generateOutlinePath] (variable-width outline — 필압 반영)
  *    - ERASER → null ([InkPreviewLayer] 의 ERASER 분기 = drawCircle cursor 영역 — Path 산출 0)
- * 3. **configureLivePaint** — [Paint] 설정 (in-place — caller 의 reusablePaint 활용 정합).
+ * 2. **configureLivePaint** — [Paint] 설정 (in-place — caller 의 reusablePaint 활용 정합).
  *    PenType 별 Paint 설정:
  *    - PEN / HIGHLIGHTER → STROKE + ROUND cap + ROUND join + [DeterministicBrush.calculateWidth]
  *      (uniform width — pressure=0f) → [CoordinateSystem.pointToPixel]
@@ -38,7 +34,7 @@ import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
  *
  * # 매 frame 신규 산출
  *
- * Path / 임시 StrokeElement 는 매 frame 신규 산출되며 cache 하지 않는다 (KISS + YAGNI):
+ * Path 는 매 frame 신규 산출되며 cache 하지 않는다 (KISS + YAGNI):
  *
  * - StrokePathGenerator 의 1000 points / 5ms 성능 목표 안 (120Hz 8.3ms budget 안)
  * - cache state 결선 추가 0 — Compose unidirectional data flow 정합 보존
@@ -70,33 +66,7 @@ import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
 internal object BrushPathBuilder {
 
     /**
-     * 임시 [StrokeElement] 산출 (실시간 preview 시각화 정합).
-     *
-     * 매 frame 신규 산출 (cache 0).
-     *
-     * [StrokeElement.Companion.create] factory 에 위임 (SSoT). 영구 stroke commit path
-     * ([com.starpiece.docunote.application.viewmodel.HandwritingViewModel]) 와 동일한
-     * bounds 산출 + I-PE1 invariant 보장.
-     *
-     * 본 helper 는 시각화 전용 — endLiveStroke 시 dispatch 되는
-     * [com.starpiece.docunote.domain.editor.EditorCommand.AddOverlay] 의 [StrokeElement] 와
-     * 별개 인스턴스 (영구 저장 0).
-     *
-     * @param points 누적된 [StrokePoint] list (page-local EMU 좌표 + 필압). 비어있으면 안 됩니다.
-     * @param penType 펜 타입 ([PenType]).
-     * @param color ARGB Int 색상 ([PenConfig.color]).
-     * @param baseWidth 기본 선 굵기 (Points 단위 — [PenConfig.baseWidth]).
-     * @return 임시 [StrokeElement] (시각화 전용 — 영구 저장 0).
-     */
-    fun buildLiveStrokeElement(
-        points: List<StrokePoint>,
-        penType: PenType,
-        color: Int,
-        baseWidth: Float
-    ): StrokeElement = StrokeElement.create(points, penType, color, baseWidth)
-
-    /**
-     * [StrokeElement] → [Path] 산출 ([PenType] 분기).
+     * 점 열 → [Path] 산출 ([PenType] 분기).
      *
      * # PenType 분기
      *
@@ -113,28 +83,32 @@ internal object BrushPathBuilder {
      * # reusePath path
      *
      * caller 가 `remember { Path() }` 로 보존한 [Path] 를 [reusePath] 로 전달하면
-     * [StrokePathGenerator.generateOutlinePath] / [StrokePathGenerator.generateCenterPath] 의
-     * `reusePath` 오버로드가 활용되어 GC 압력 최소화 (실시간 120Hz 정합).
+     * [StrokePathGenerator.generateOutlinePath] / [StrokePathGenerator.generateCenterPath] 가
+     * 그 Path 를 재사용하여 GC 압력 최소화 (실시간 120Hz 정합).
      *
-     * @param strokeElement 임시 [StrokeElement] ([buildLiveStrokeElement] 산출 결과).
+     * @param points 점 열 (page-local 절대 EMU) — 획 원본 · 획 LOD · 진행 중 획.
+     * @param penType 펜 타입.
+     * @param baseWidth 펜 기본 굵기 (Points).
      * @param strokePathGenerator [StrokePathGenerator] 인스턴스 (caller 의 dpi 의존 — `remember(dpi) { ... }` 정합).
      * @param reusePath 재사용할 [Path] 인스턴스 (caller 의 `remember { Path() }` — GC 압력 최소화).
      *   ERASER 케이스는 본 인자 활용 0.
      * @return [Path] 또는 null (ERASER 케이스).
      */
     fun buildPath(
-        strokeElement: StrokeElement,
+        points: StrokePointSource,
+        penType: PenType,
+        baseWidth: Float,
         strokePathGenerator: StrokePathGenerator,
         reusePath: Path
     ): Path? {
-        return when (strokeElement.penType) {
+        return when (penType) {
             PenType.PRESSURE_PEN -> {
                 // variable-width outline path — Style.FILL 로 렌더링 (path 안 width 인코딩).
-                strokePathGenerator.generateOutlinePath(strokeElement, reusePath)
+                strokePathGenerator.generateOutlinePath(points, penType, baseWidth, reusePath)
             }
             PenType.PEN, PenType.HIGHLIGHTER -> {
                 // Catmull-Rom center path — Style.STROKE + ROUND cap 으로 렌더링.
-                strokePathGenerator.generateCenterPath(strokeElement, reusePath)
+                strokePathGenerator.generateCenterPath(points, penType, baseWidth, reusePath)
             }
             PenType.ERASER -> {
                 // ERASER cursor drawCircle 영역 — Path 산출 0.

@@ -39,6 +39,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.docunote.testStroke
 
 /**
  * `ElementControllerSet.resolve` 를 실 [LayoutEngineImpl] 에 결합해, 손글씨(더 높은 겹침 층)가
@@ -162,7 +163,7 @@ class ElementControllerSetCandidateGuardTest : BaseTest() {
 
     private fun strokeAt(left: Int, top: Int, right: Int, bottom: Int, zOrder: Int): StrokeElement {
         val bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong())
-        return StrokeElement(
+        return testStroke(
             id = ElementId.generate(),
             bounds = bounds,
             zOrder = zOrder,

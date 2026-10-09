@@ -50,7 +50,8 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testImage
 
 /**
  * crop 편집 drag 라우팅 가드 ([executeElementDrag] seam) — 실 [ViewportManagerImpl] resolver 를
@@ -223,11 +224,11 @@ class CropGestureRoutingTest : BaseTest() {
     }
 
     private fun imageAt(left: Int, top: Int, right: Int, bottom: Int): ImageElement =
-        ImageElement(
+        testImage(
             id = ElementId.generate(),
             bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
             zOrder = 0,
-            media = testImageMedia("media/img-test.png"),
+            media = testMedia("media/img-test.png"),
             mimeType = "image/png",
             transform = ElementTransform.IDENTITY,
             style = ImageStyle.DEFAULT

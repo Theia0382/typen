@@ -24,7 +24,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testImage
+import com.starpiece.docunote.TestBodies
 
 /**
  * 버그 X(본체 정지) 재발방지 가드 (AC2 제약1) — crop 편집-중 프리뷰([ImageRendererImpl.renderCropPreview])
@@ -148,7 +150,7 @@ class ImageRendererImplCropEditBodyFixedTest : BaseTest() {
 
     private fun rendererWithBitmap(bitmap: Bitmap?): ImageRendererImpl {
         val cache = mockk<ImageBitmapCache>()
-        every { cache.get(any()) } returns bitmap
+        every { cache.get(any(), any()) } returns bitmap
         return ImageRendererImpl(imageBitmapCache = cache, dpi = dpi)
     }
 
@@ -156,15 +158,16 @@ class ImageRendererImplCropEditBodyFixedTest : BaseTest() {
         target = RenderTarget.Screen,
         dpi = dpi,
         dirtyRect = null,
-        reservedColor = ColorSpaceHint.SRGB
+        reservedColor = ColorSpaceHint.SRGB,
+        bodies = TestBodies.store
     )
 
     private fun element(crop: ImageCrop, bounds: RectEMU, transform: ElementTransform): ImageElement =
-        ImageElement(
+        testImage(
             id = ElementId("crop-edit"),
             bounds = bounds,
             zOrder = 0,
-            media = testImageMedia("media/img-crop-edit.png"),
+            media = testMedia("media/img-crop-edit.png"),
             mimeType = "image/png",
             transform = transform,
             style = ImageStyle(border = null, crop = crop)

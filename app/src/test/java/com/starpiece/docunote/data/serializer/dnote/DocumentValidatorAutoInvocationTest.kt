@@ -20,6 +20,9 @@ import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import com.starpiece.docunote.deserializeDocument
+import com.starpiece.docunote.serialize
+import com.starpiece.docunote.TestImageLodEncoder
 
 /**
  * [DnoteDocumentSerializer] 의 deserialize 직후 [DocumentValidator.validate] 자동 호출
@@ -59,7 +62,7 @@ import java.io.ByteArrayOutputStream
  */
 class DocumentValidatorAutoInvocationTest {
 
- private val serializer = DnoteDocumentSerializer()
+ private val serializer = DnoteDocumentSerializer(TestImageLodEncoder)
 
  /** valid Run / Paragraph / TextFlow 빌드 헬퍼 (테스트 fixture 영역). */
  private fun buildValidFlow(): TextFlow {
@@ -115,7 +118,7 @@ class DocumentValidatorAutoInvocationTest {
 
  // When: deserialize 시 step 7 (DocumentValidator.validate) 가 자동 호출
  val ex = runCatching {
- serializer.deserialize(ByteArrayInputStream(bytes))
+ serializer.deserializeDocument(ByteArrayInputStream(bytes))
  }.exceptionOrNull()
 
  // Then: DomainInvariantViolation 그대로 전파 (wrap 없음)
@@ -145,7 +148,7 @@ class DocumentValidatorAutoInvocationTest {
 
  // When
  val ex = runCatching {
- serializer.deserialize(ByteArrayInputStream(bytes))
+ serializer.deserializeDocument(ByteArrayInputStream(bytes))
  }.exceptionOrNull()
 
  // Then
@@ -166,7 +169,7 @@ class DocumentValidatorAutoInvocationTest {
  val bytes = serializeToBytes(original)
 
  // When: deserialize 흐름 (validator 자동 호출 포함) 정상 완료
- val restored = serializer.deserialize(ByteArrayInputStream(bytes))
+ val restored = serializer.deserializeDocument(ByteArrayInputStream(bytes))
 
  // Then: 예외 없이 round-trip 정상 — validator 통과 봉인
  assertThat(restored.pages).hasSize(1)
@@ -220,7 +223,7 @@ class DocumentValidatorAutoInvocationTest {
  val bytes = serializeToBytes(document)
 
  // When + Then
- val restored = serializer.deserialize(ByteArrayInputStream(bytes))
+ val restored = serializer.deserializeDocument(ByteArrayInputStream(bytes))
  assertThat(restored.pages).hasSize(1)
  val restoredPage = restored.pages.first() as PermanentPage
  assertThat(restoredPage.flow.paragraphs).hasSize(2)
@@ -251,7 +254,7 @@ class DocumentValidatorAutoInvocationTest {
 
  // When
  val ex = runCatching {
- serializer.deserialize(ByteArrayInputStream(bytes))
+ serializer.deserializeDocument(ByteArrayInputStream(bytes))
  }.exceptionOrNull()
 
  // Then — 정확히 1 회 throw, message 누적 / suppress 없음

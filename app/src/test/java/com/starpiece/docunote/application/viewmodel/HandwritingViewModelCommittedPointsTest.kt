@@ -16,11 +16,14 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.docunote.absolutePoints
+import io.mockk.every
+import com.starpiece.docunote.TestBodies
 
 /**
- * 단위 테스트 — [HandwritingViewModel.endLiveStroke] 가 문서에 넣는 점 목록은 진행 중 목록([LiveStrokePoints])이
- * 아니라 같은 원소의 정확한 크기 새 목록이다. 진행 중 목록은 여분 용량을 가진 저장소를 공유하므로, 그대로 문서에
- * 넣으면 문서가 그 저장소를 쥔다.
+ * 단위 테스트 — [HandwritingViewModel.endLiveStroke] 가 본문 저장소에 고정하는 획 원본의 점 목록은 진행 중
+ * 목록([LiveStrokePoints])이 아니라 같은 원소(원점 기준 상대 좌표)의 정확한 크기 새 목록이다. 진행 중 목록은 여분 용량을
+ * 가진 저장소를 공유하므로, 그대로 원본에 넣으면 원본이 그 저장소를 쥔다.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class HandwritingViewModelCommittedPointsTest : BaseTest() {
@@ -30,7 +33,10 @@ class HandwritingViewModelCommittedPointsTest : BaseTest() {
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
-        handwritingViewModel = HandwritingViewModel(mockk(relaxed = true))
+        // 확정한 획의 원본은 테스트 공용 저장소에 고정한다 — 문서 반영(dispatch)은 관측하지 않는다.
+        val editorViewModel = mockk<EditorViewModel>(relaxed = true)
+        every { editorViewModel.bodyPinning } returns TestBodies.store
+        handwritingViewModel = HandwritingViewModel(editorViewModel)
     }
 
     @After
@@ -47,7 +53,8 @@ class HandwritingViewModelCommittedPointsTest : BaseTest() {
         val element = handwritingViewModel.endLiveStroke(PenType.PEN, 0xFF000000.toInt(), 2.0f)
 
         assertNotNull(element)
-        assertFalse(element!!.points is LiveStrokePoints)
-        assertEquals(points, element.points)
+        val committed = TestBodies.store.peek(element!!.body)!!.points
+        assertFalse(committed is LiveStrokePoints)
+        assertEquals(points, element.absolutePoints)
     }
 }

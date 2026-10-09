@@ -6,6 +6,8 @@ import com.starpiece.docunote.domain.document.model.StrokeElement
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.testStroke
+import com.starpiece.docunote.absolutePoints
 
 /**
  * 손글씨 모듈 통합 테스트 유틸리티 — Page-First Domain Model 정합.
@@ -231,7 +233,7 @@ object HandwritingTestUtils {
         val points = createStrokePointSequence(pointCount = pointCount, startX = startX, startY = startY)
         val xs = points.map { it.x }
         val ys = points.map { it.y }
-        return StrokeElement(
+        return testStroke(
             id = ElementId.generate(),
             bounds = RectEMU(
                 left = xs.min(),
@@ -285,13 +287,13 @@ object HandwritingTestUtils {
         stroke2: StrokeElement,
         tolerance: Int = 100
     ): Boolean {
-        if (stroke1.points.size != stroke2.points.size) return false
+        if (stroke1.absolutePoints.size != stroke2.absolutePoints.size) return false
         if (stroke1.penType != stroke2.penType) return false
         if (stroke1.color != stroke2.color) return false
 
-        for (i in stroke1.points.indices) {
-            val p1 = stroke1.points[i]
-            val p2 = stroke2.points[i]
+        for (i in stroke1.absolutePoints.indices) {
+            val p1 = stroke1.absolutePoints[i]
+            val p2 = stroke2.absolutePoints[i]
 
             if (kotlin.math.abs(p1.x - p2.x) > tolerance) return false
             if (kotlin.math.abs(p1.y - p2.y) > tolerance) return false

@@ -39,7 +39,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import kotlin.math.abs
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testImage
 
 /**
  * 리사이즈·crop 이 페이지 벽을 따라 미끄러지는지 가드한다 — 벽 쪽으로 미는 성분만 멈추고 다른 성분은 포인터를
@@ -172,11 +173,11 @@ class ElementWallSlideGuardTest : BaseTest() {
      */
     @Test
     fun `G11-6 rotated crop corner dragged past the wall does not oscillate`() = runTest {
-        val image = ImageElement(
+        val image = testImage(
             id = ElementId.generate(),
             bounds = RectEMU(5_500_000L, 3_000_000L, 6_500_000L, 4_000_000L),
             zOrder = 0,
-            media = testImageMedia("media/img-crop-rotated.png"),
+            media = testMedia("media/img-crop-rotated.png"),
             mimeType = "image/png",
             transform = ElementTransform(rotation = 45f),
             style = ImageStyle(crop = ImageCrop(0.4f, 0.4f, 0.6f, 0.6f))
@@ -214,11 +215,11 @@ class ElementWallSlideGuardTest : BaseTest() {
      */
     @Test
     fun `G11-8 rotated crop corner past the frame limit stays allowed and does not oscillate`() = runTest {
-        val image = ImageElement(
+        val image = testImage(
             id = ElementId.generate(),
             bounds = RectEMU(5_900_000L, 3_000_000L, 6_900_000L, 4_000_000L),
             zOrder = 0,
-            media = testImageMedia("media/img-crop-frame.png"),
+            media = testMedia("media/img-crop-frame.png"),
             mimeType = "image/png",
             transform = ElementTransform(rotation = 30f),
             style = ImageStyle(crop = ImageCrop(0.25f, 0.25f, 0.75f, 0.75f))
@@ -319,11 +320,11 @@ class ElementWallSlideGuardTest : BaseTest() {
     }
 
     private fun kotlinx.coroutines.test.TestScope.resizeImage(handle: HandlePosition, dx: Long, dy: Long): ImageElement {
-        val image = ImageElement(
+        val image = testImage(
             id = ElementId.generate(),
             bounds = RectEMU(5_500_000L, 3_000_000L, 6_500_000L, 4_000_000L),
             zOrder = 0,
-            media = testImageMedia("media/img-fixture.png"),
+            media = testMedia("media/img-fixture.png"),
             mimeType = "image/png",
             transform = ElementTransform.IDENTITY,
             style = ImageStyle.DEFAULT

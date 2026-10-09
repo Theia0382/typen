@@ -25,6 +25,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import com.starpiece.docunote.deserializeDocument
+import com.starpiece.docunote.serialize
+import com.starpiece.docunote.TestImageLodEncoder
 
 /**
  * 빈 문단 문자 서식 carrier(zero-length Run)의 `.dnote` 직렬화 round-trip 가드 (guard-first).
@@ -38,7 +41,7 @@ import java.io.ByteArrayOutputStream
  */
 class CarrierRunRoundTripTest {
 
-    private val serializer = DnoteDocumentSerializer()
+    private val serializer = DnoteDocumentSerializer(TestImageLodEncoder)
 
     private val customFormat = TextFormat(
         fontFamily = FontFamily.SERIF,
@@ -65,7 +68,7 @@ class CarrierRunRoundTripTest {
 
         val out = ByteArrayOutputStream()
         serializer.serialize(result.document, out)
-        val restored = serializer.deserialize(ByteArrayInputStream(out.toByteArray()))
+        val restored = serializer.deserializeDocument(ByteArrayInputStream(out.toByteArray()))
 
         val owner = restored.findOwningPermanentPage(builder.paragraphIds[0])!!
         val paragraphs = owner.first.flow.paragraphs
@@ -103,7 +106,7 @@ class CarrierRunRoundTripTest {
 
         val out = ByteArrayOutputStream()
         serializer.serialize(original, out)
-        val restored = serializer.deserialize(ByteArrayInputStream(out.toByteArray()))
+        val restored = serializer.deserializeDocument(ByteArrayInputStream(out.toByteArray()))
 
         val restoredPage = restored.pages.first { it.id == pageId } as PermanentPage
         val restoredParagraph = restoredPage.flow.paragraphs.single()

@@ -36,7 +36,9 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertSame
 import org.junit.Before
 import org.junit.Test
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testImage
+import com.starpiece.docunote.TestImageLodEncoder
 
 /**
  * [ImageViewModel] dispatch 정합 단위 테스트 — delete + transform + style path.
@@ -130,7 +132,8 @@ class ImageViewModelTest : BaseTest() {
  imageEngine = imageEngine,
  editorViewModel = editorViewModel,
  contentResolver = contentResolver,
- dpi = 160f
+ dpi = 160f,
+ imageLodEncoder = TestImageLodEncoder
  )
  }
 
@@ -339,8 +342,8 @@ class ImageViewModelTest : BaseTest() {
  val result = captured.captured.element
  check(result is ImageElement) { "expected ImageElement but got ${result::class.simpleName}" }
  assertEquals(image.id, result.id)
- assertEquals(image.referenceKey, result.referenceKey)
- assertSame(image.media, result.media)
+ assertEquals(image.body.raw, result.body.raw)
+ assertSame(image.body, result.body)
  assertEquals(image.mimeType, result.mimeType)
  assertEquals(image.style, result.style)
  assertEquals(RectEMU(0, 0, 1100, 1100), result.bounds)
@@ -699,8 +702,8 @@ class ImageViewModelTest : BaseTest() {
  assertEquals(expectedSource.id, actual.id)
  assertEquals(expectedSource.bounds, actual.bounds)
  assertEquals(expectedSource.zOrder, actual.zOrder)
- assertEquals(expectedSource.referenceKey, actual.referenceKey)
- assertSame(expectedSource.media, actual.media)
+ assertEquals(expectedSource.body.raw, actual.body.raw)
+ assertSame(expectedSource.body, actual.body)
  assertEquals(expectedSource.mimeType, actual.mimeType)
  assertEquals(expectedTransform, actual.transform)
  assertEquals(expectedStyle, actual.style)
@@ -757,11 +760,11 @@ class ImageViewModelTest : BaseTest() {
  require(bottom > top) { "bottom > top 필요 — I-PE1 정합" }
 
  // NOTE: left/top/right/bottom(Int) → RectEMU(Long) cascade로 .toLong() 변환.
- return ImageElement(
+ return testImage(
  id = ElementId.generate(),
  bounds = RectEMU(left = left.toLong(), top = top.toLong(), right = right.toLong(), bottom = bottom.toLong()),
  zOrder = 0,
- media = testImageMedia("media/img-test.png"),
+ media = testMedia("media/img-test.png"),
  mimeType = "image/png",
  transform = ElementTransform.IDENTITY
  )

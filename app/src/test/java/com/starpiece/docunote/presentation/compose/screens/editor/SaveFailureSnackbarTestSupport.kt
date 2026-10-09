@@ -15,6 +15,9 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicInteger
+import com.starpiece.docunote.TestBodies
+import com.starpiece.docunote.saveDocument
+import com.starpiece.docunote.domain.document.body.BodyLookup
 
 /**
  * [ScriptedGateRepository] 호출 계수 스냅샷 — 델타 계산용.
@@ -45,7 +48,7 @@ internal class ScriptedGateRepository : LibraryRepository {
     fun deltaFrom(baseline: RepoCounts): RepoCounts =
         RepoCounts(entryCount.get() - baseline.entry, completionCount.get() - baseline.completion)
 
-    override suspend fun saveDocument(itemId: String, document: Document): SaveDocumentOutcome {
+    override suspend fun saveDocument(itemId: String, document: Document, bodies: BodyLookup): SaveDocumentOutcome {
         val callIndex = entryCount.getAndIncrement()
         val behavior = synchronized(behaviors) { behaviors.getOrNull(callIndex) ?: behaviors.last() }
         try {
@@ -88,4 +91,5 @@ internal fun buildScriptedAutoSaveController(
     saveFailureStore = NoOpSaveFailureStore,
     recoverySnapshotStore = NoOpRecoverySnapshotStore,
     logger = NoOpLogger,
+    bodies = TestBodies.store,
 )

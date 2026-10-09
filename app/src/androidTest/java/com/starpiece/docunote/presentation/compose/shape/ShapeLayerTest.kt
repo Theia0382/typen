@@ -37,6 +37,7 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import com.starpiece.docunote.domain.document.body.MemoryBodyStore
 
 /**
  * ShapeLayer Compose UI 테스트
@@ -74,7 +75,7 @@ class ShapeLayerTest {
     private fun testMediaContext(): RenderMediaContext {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val dpi = context.resources.displayMetrics.density * 160f
-        return RenderMediaContext(target = RenderTarget.Screen, dpi = dpi)
+        return RenderMediaContext(target = RenderTarget.Screen, dpi = dpi, bodies = MemoryBodyStore())
     }
 
     // ========================================================================
@@ -405,7 +406,7 @@ class ShapeLayerTest {
 
     /** [fixedDpi] 고정 Screen 매체 컨텍스트. */
     private fun fixedMediaContext(): RenderMediaContext =
-        RenderMediaContext(target = RenderTarget.Screen, dpi = fixedDpi)
+        RenderMediaContext(target = RenderTarget.Screen, dpi = fixedDpi, bodies = MemoryBodyStore())
 
     /**
      * 좌상단 (0,0) ~ (sizeEmu,sizeEmu) 정사각 RECTANGLE [ShapeElement].

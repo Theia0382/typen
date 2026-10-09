@@ -33,6 +33,7 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.system.measureTimeMillis
+import com.starpiece.docunote.domain.document.body.MemoryBodyStore
 
 /**
  * [PdfExporterImpl] 실 디바이스/에뮬레이터 검증.
@@ -124,7 +125,7 @@ class PdfExporterInstrumentedTest {
 
         // FileOutputStream 으로 export — close 책임은 호출자
         val result = FileOutputStream(outputFile).use { stream ->
-            exporter.export(document, stream)
+            exporter.export(document, MemoryBodyStore(), stream)
         }
 
         assertThat(result.isSuccess).isTrue()
@@ -163,7 +164,7 @@ class PdfExporterInstrumentedTest {
 
         // FileOutputStream export
         val result = FileOutputStream(outputFile).use { stream ->
-            exporter.export(document, stream)
+            exporter.export(document, MemoryBodyStore(), stream)
         }
         assertThat(result.isSuccess).isTrue()
 
@@ -204,7 +205,7 @@ class PdfExporterInstrumentedTest {
 
         // FileOutputStream export
         val result = FileOutputStream(outputFile).use { stream ->
-            exporter.export(document, stream)
+            exporter.export(document, MemoryBodyStore(), stream)
         }
         assertThat(result.isSuccess).isTrue()
 
@@ -245,7 +246,7 @@ class PdfExporterInstrumentedTest {
         val durationMs = measureTimeMillis {
             val result = runBlocking {
                 FileOutputStream(outputFile).use { stream ->
-                    exporter.export(document, stream)
+                    exporter.export(document, MemoryBodyStore(), stream)
                 }
             }
             assertThat(result.isSuccess).isTrue()
@@ -276,7 +277,7 @@ class PdfExporterInstrumentedTest {
 
         // FileOutputStream export
         val result = FileOutputStream(outputFile).use { stream ->
-            exporter.export(document, stream)
+            exporter.export(document, MemoryBodyStore(), stream)
         }
         assertThat(result.isSuccess).isTrue()
 
@@ -310,7 +311,7 @@ class PdfExporterInstrumentedTest {
 
         // FileOutputStream export
         val result = FileOutputStream(outputFile).use { stream ->
-            exporter.export(document, stream)
+            exporter.export(document, MemoryBodyStore(), stream)
         }
         assertThat(result.isSuccess).isTrue()
 
@@ -356,7 +357,7 @@ class PdfExporterInstrumentedTest {
 
         // FileOutputStream export
         val result = FileOutputStream(outputFile).use { stream ->
-            exporter.export(document, stream)
+            exporter.export(document, MemoryBodyStore(), stream)
         }
         assertThat(result.isSuccess).isTrue()
 
@@ -398,7 +399,7 @@ class PdfExporterInstrumentedTest {
 
         // FileOutputStream export
         val result = FileOutputStream(outputFile).use { stream ->
-            exporter.export(document, stream)
+            exporter.export(document, MemoryBodyStore(), stream)
         }
         assertThat(result.isSuccess).isTrue()
 
@@ -451,7 +452,7 @@ class PdfExporterInstrumentedTest {
 
         // FileOutputStream export
         val result = FileOutputStream(outputFile).use { stream ->
-            exporter.export(document, stream)
+            exporter.export(document, MemoryBodyStore(), stream)
         }
         assertThat(result.isSuccess).isTrue()
 
@@ -502,7 +503,7 @@ class PdfExporterInstrumentedTest {
 
         // FileOutputStream export
         val result = FileOutputStream(outputFile).use { stream ->
-            exporter.export(document, stream)
+            exporter.export(document, MemoryBodyStore(), stream)
         }
         assertThat(result.isSuccess).isTrue()
 
@@ -555,7 +556,7 @@ class PdfExporterInstrumentedTest {
 
         // FileOutputStream export
         val result = FileOutputStream(outputFile).use { stream ->
-            exporter.export(document, stream)
+            exporter.export(document, MemoryBodyStore(), stream)
         }
         assertThat(result.isSuccess).isTrue()
 
@@ -612,7 +613,7 @@ class PdfExporterInstrumentedTest {
         val outputFile = File(tempDir, "pei-s1-straddle.pdf")
 
         val result = FileOutputStream(outputFile).use { stream ->
-            exporter.export(document, stream)
+            exporter.export(document, MemoryBodyStore(), stream)
         }
         assertThat(result.isSuccess).isTrue()
 

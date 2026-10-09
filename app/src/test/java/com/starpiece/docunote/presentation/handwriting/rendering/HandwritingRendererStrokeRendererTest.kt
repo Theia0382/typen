@@ -18,6 +18,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.docunote.testStroke
+import com.starpiece.docunote.TestBodies
 
 /**
  * [HandwritingRenderer] 의 신규 [StrokeRenderer] interface 시그니처 정합 테스트
@@ -67,7 +69,7 @@ class HandwritingRendererStrokeRendererTest : BaseTest() {
     fun hri2_emptyPoints_doesNothing() {
         val canvas = mockk<Canvas>(relaxed = true)
         val renderer: StrokeRenderer = HandwritingRenderer(dpi = 320f)
-        val element = StrokeElement(
+        val element = testStroke(
             id = ElementId("stroke-empty"),
             bounds = RectEMU(0, 0, 100_000, 100_000),
             zOrder = 0,
@@ -92,7 +94,7 @@ class HandwritingRendererStrokeRendererTest : BaseTest() {
     fun hri3_nonEmptyPoints_drawPathCalledOnce() {
         val canvas = mockk<Canvas>(relaxed = true)
         val renderer: StrokeRenderer = HandwritingRenderer(dpi = 320f)
-        val element = StrokeElement(
+        val element = testStroke(
             id = ElementId("stroke-pen"),
             bounds = RectEMU(0, 0, 100_000, 100_000),
             zOrder = 0,
@@ -116,6 +118,7 @@ class HandwritingRendererStrokeRendererTest : BaseTest() {
         target = RenderTarget.Screen,
         dpi = 320f,
         dirtyRect = null,
-        reservedColor = ColorSpaceHint.SRGB
+        reservedColor = ColorSpaceHint.SRGB,
+        bodies = TestBodies.store
     )
 }

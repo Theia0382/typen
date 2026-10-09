@@ -6,6 +6,8 @@ import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import org.junit.Assert.assertThrows
 import org.junit.Test
+import com.starpiece.docunote.absolutePoints
+import com.starpiece.docunote.testCreateStroke
 
 /**
  * [StrokeElement.Companion.create] factory 단위 테스트.
@@ -34,7 +36,7 @@ class StrokeElementCreateTest {
             point(300_000, 400_000)
         )
 
-        val element = StrokeElement.create(
+        val element = testCreateStroke(
             points = points,
             penType = PenType.PEN,
             color = 0xFF000000.toInt(),
@@ -53,7 +55,7 @@ class StrokeElementCreateTest {
         val color = 0xFFFF0000.toInt()
         val baseWidth = 3.5f
 
-        val element = StrokeElement.create(
+        val element = testCreateStroke(
             points = points,
             penType = PenType.PRESSURE_PEN,
             color = color,
@@ -73,22 +75,22 @@ class StrokeElementCreateTest {
             point(50_000, 60_000)
         )
 
-        val element = StrokeElement.create(
+        val element = testCreateStroke(
             points = points,
             penType = PenType.PEN,
             color = 0xFF000000.toInt(),
             baseWidth = 2.0f
         )
 
-        assertThat(element.points).hasSize(3)
-        assertThat(element.points).isEqualTo(points)
+        assertThat(element.absolutePoints).hasSize(3)
+        assertThat(element.absolutePoints).isEqualTo(points)
     }
 
     @Test
     fun `create assigns handwriting tier zOrder`() {
         val points = listOf(point(0, 0), point(100_000, 100_000))
 
-        val element = StrokeElement.create(
+        val element = testCreateStroke(
             points = points,
             penType = PenType.PEN,
             color = 0xFF000000.toInt(),
@@ -103,8 +105,8 @@ class StrokeElementCreateTest {
     fun `create generates unique ElementId per call`() {
         val points = listOf(point(0, 0), point(100_000, 100_000))
 
-        val e1 = StrokeElement.create(points, PenType.PEN, 0, 2.0f)
-        val e2 = StrokeElement.create(points, PenType.PEN, 0, 2.0f)
+        val e1 = testCreateStroke(points, PenType.PEN, 0, 2.0f)
+        val e2 = testCreateStroke(points, PenType.PEN, 0, 2.0f)
 
         assertThat(e1.id).isNotEqualTo(e2.id)
     }
@@ -115,7 +117,7 @@ class StrokeElementCreateTest {
     fun `create with single point applies EPSILON padding`() {
         val points = listOf(point(500_000, 500_000))
 
-        val element = StrokeElement.create(
+        val element = testCreateStroke(
             points = points,
             penType = PenType.PEN,
             color = 0xFF000000.toInt(),
@@ -137,7 +139,7 @@ class StrokeElementCreateTest {
             point(500_000, 300_000)
         )
 
-        val element = StrokeElement.create(
+        val element = testCreateStroke(
             points = points,
             penType = PenType.PEN,
             color = 0xFF000000.toInt(),
@@ -159,7 +161,7 @@ class StrokeElementCreateTest {
             point(200_000, 600_000)
         )
 
-        val element = StrokeElement.create(
+        val element = testCreateStroke(
             points = points,
             penType = PenType.PEN,
             color = 0xFF000000.toInt(),
@@ -179,7 +181,7 @@ class StrokeElementCreateTest {
     @Test
     fun `create with empty points throws IllegalArgumentException`() {
         assertThrows(IllegalArgumentException::class.java) {
-            StrokeElement.create(
+            testCreateStroke(
                 points = emptyList(),
                 penType = PenType.PEN,
                 color = 0xFF000000.toInt(),
@@ -194,7 +196,7 @@ class StrokeElementCreateTest {
     fun `create works with HIGHLIGHTER pen type`() {
         val points = listOf(point(0, 0), point(100_000, 100_000))
 
-        val element = StrokeElement.create(
+        val element = testCreateStroke(
             points = points,
             penType = PenType.HIGHLIGHTER,
             color = 0x80FFFF00.toInt(),
@@ -208,7 +210,7 @@ class StrokeElementCreateTest {
     fun `create works with ERASER pen type`() {
         val points = listOf(point(0, 0), point(100_000, 100_000))
 
-        val element = StrokeElement.create(
+        val element = testCreateStroke(
             points = points,
             penType = PenType.ERASER,
             color = 0xFF000000.toInt(),

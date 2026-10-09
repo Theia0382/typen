@@ -52,7 +52,11 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
 import java.io.File
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testStroke
+import com.starpiece.docunote.testImage
+import com.starpiece.docunote.generate
+import com.starpiece.docunote.TestBodies
 
 /**
  * [CanvasThumbnailGenerator] 단위 테스트
@@ -314,7 +318,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         }
 
         // 구동 치수는 실 결선 400×560 로 고정한다 (§2.14 4항) — 100×140 은 인코딩 스모크 전용.
-        fitGenerator.renderToCanvas(canvas, stack.document, stack)
+        fitGenerator.renderToCanvas(canvas, stack.document, stack, bodies = TestBodies.store)
 
         // 배경 drawRect 는 그림자[0] / 흰 용지[1] / 테두리[2] 순 3회 — 기록 [1] 대조
         // (§2.14 배경 drawRect 호출 식별 규칙 — 첫 호출[0]은 SHADOW_OFFSET_PX 만큼 offset 되어 있다).
@@ -363,7 +367,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
             format = ParagraphFormat(),
             runs = listOf(Run(id = RunId.generate(), text = "Docunote", format = TextFormat()))
         )
-        val stroke = StrokeElement(
+        val stroke = testStroke(
             id = ElementId("stroke-ctg-mod-1"),
             bounds = RectEMU(left = 203_200, top = 203_200, right = 406_400, bottom = 406_400),
             zOrder = 0,
@@ -388,11 +392,11 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
             ),
             style = ShapeStyle.DEFAULT
         )
-        val image = ImageElement(
+        val image = testImage(
             id = ElementId("image-ctg-mod-1"),
             bounds = RectEMU(left = 812_800, top = 812_800, right = 1_016_000, bottom = 1_016_000),
             zOrder = 2,
-            media = testImageMedia(imageReferenceKey, imageBytes),
+            media = testMedia(imageReferenceKey, imageBytes),
             mimeType = "image/png"
         )
         val page = PermanentPage(
@@ -452,7 +456,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         }
 
         val generatorUnderTest = CanvasThumbnailGenerator(stackFactory = stackFactory, dispatcher = Dispatchers.Unconfined)
-        generatorUnderTest.renderToCanvas(canvas, stack.document, stack)
+        generatorUnderTest.renderToCanvas(canvas, stack.document, stack, bodies = TestBodies.store)
 
         fun assertWithinClip(rect: RectF, label: String, clip: RectF) {
             // label 을 실패 메시지에 실어 어느 modality 가 clip 을 벗어났는지 구분한다.
@@ -525,12 +529,12 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
     fun CTG_CROP_1_croppedImage_srcAndDstMatchLiterals() {
         val referenceKey = "media/img-ctg-crop-1.png"
 
-        val imageElement = ImageElement(
+        val imageElement = testImage(
             id = ElementId("image-ctg-crop-1"),
             // 12,700 의 배수 EMU — 72dpi 환산 시 정수 px (200,200)~(300,350).
             bounds = RectEMU(left = 2_540_000, top = 2_540_000, right = 3_810_000, bottom = 4_445_000),
             zOrder = 0,
-            media = testImageMedia(referenceKey, realPngBytes(width = 200, height = 100)),
+            media = testMedia(referenceKey, realPngBytes(width = 200, height = 100)),
             mimeType = "image/png",
             style = ImageStyle(crop = ImageCrop(left = 0.25f, top = 0.25f, right = 0.75f, bottom = 0.75f))
         )
@@ -554,7 +558,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         }
 
         val generatorUnderTest = CanvasThumbnailGenerator(stackFactory = stackFactory, dispatcher = Dispatchers.Unconfined)
-        generatorUnderTest.renderToCanvas(canvas, stack.document, stack)
+        generatorUnderTest.renderToCanvas(canvas, stack.document, stack, bodies = TestBodies.store)
 
         assertThat(srcRects).hasSize(1)
         val src = srcRects[0]
@@ -641,7 +645,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
             callSequence += "translate"
             translateCalls += firstArg<Float>() to secondArg<Float>()
         }
-        fitGenerator.renderToCanvas(canvas, stack.document, stack)
+        fitGenerator.renderToCanvas(canvas, stack.document, stack, bodies = TestBodies.store)
         return RecordedTransform(
             scaleX = scaleCalls.firstOrNull()?.first,
             scaleY = scaleCalls.firstOrNull()?.second,
@@ -822,7 +826,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
             }
         }
 
-        fitGenerator.renderToCanvas(canvas, stack.document, stack)
+        fitGenerator.renderToCanvas(canvas, stack.document, stack, bodies = TestBodies.store)
 
         assertThat(scaleX).isNotNull()
         assertThat(scaleY).isNotNull()
@@ -897,7 +901,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
             }
         }
 
-        fitGenerator.renderToCanvas(canvas, stack.document, stack)
+        fitGenerator.renderToCanvas(canvas, stack.document, stack, bodies = TestBodies.store)
 
         assertThat(scaleX).isNotNull()
         assertThat(scaleY).isNotNull()
@@ -1001,7 +1005,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         val blankSurfaceX = (150f * 0.665170f + 2.0202f).toInt()
         val blankSurfaceY = (300f * 0.665170f).toInt()
 
-        fitGenerator.renderToCanvas(canvas, stack.document, stack)
+        fitGenerator.renderToCanvas(canvas, stack.document, stack, bodies = TestBodies.store)
 
         val samplePixel = bitmap.getPixel(sampleSurfaceX, sampleSurfaceY)
         val blankPixel = bitmap.getPixel(blankSurfaceX, blankSurfaceY)
@@ -1024,11 +1028,11 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
      */
     @Test
     fun CTG_G5_imageBytesOnlyInDocument_renderAsRealPixels() {
-        val image = ImageElement(
+        val image = testImage(
             id = ElementId("image-ctg-g5"),
             bounds = RectEMU(left = 300_000, top = 300_000, right = 1_200_000, bottom = 1_200_000),
             zOrder = 0,
-            media = testImageMedia("media/img-ctg-g5.png", realPngBytes(width = 40, height = 40, color = Color.RED)),
+            media = testMedia("media/img-ctg-g5.png", realPngBytes(width = 40, height = 40, color = Color.RED)),
             mimeType = "image/png"
         )
         val page = PermanentPage(
@@ -1048,7 +1052,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         val blankSurfaceX = (150f * 0.665170f + 2.0202f).toInt()
         val blankSurfaceY = (300f * 0.665170f).toInt()
 
-        fitGenerator.renderToCanvas(canvas, stack.document, stack)
+        fitGenerator.renderToCanvas(canvas, stack.document, stack, bodies = TestBodies.store)
 
         val samplePixel = bitmap.getPixel(sampleSurfaceX, sampleSurfaceY)
         val blankPixel = bitmap.getPixel(blankSurfaceX, blankSurfaceY)
@@ -1115,7 +1119,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         val bandSurfaceX = (marginBandPageLocalX * 0.665170f + 2.0202f).toInt()
         val bandSurfaceY = (marginBandPageLocalY * 0.665170f).toInt()
 
-        fitGenerator.renderToCanvas(canvas, stack.document, stack)
+        fitGenerator.renderToCanvas(canvas, stack.document, stack, bodies = TestBodies.store)
 
         val bandPixel = bitmap.getPixel(bandSurfaceX, bandSurfaceY)
         bitmap.recycle()

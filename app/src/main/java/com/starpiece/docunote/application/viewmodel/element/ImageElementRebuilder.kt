@@ -22,7 +22,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  *
  * # 보존 계약
  *
- * 각 rebuild 메서드는 transform 산술 외 inline 필드(media / mimeType / style) 를 전부
+ * 각 rebuild 메서드는 transform 산술 외 inline 필드(body / mimeType / lod / style) 를 전부
  * 보존합니다 — [ImageElement] 는 plain class 라 명시 재생성 시 필드를 누락해도 컴파일이
  * 통과하므로(기본값으로 silent reset), 보존은 단위 테스트가 회귀 방어선입니다.
  *
@@ -66,8 +66,9 @@ class ImageElementRebuilder : ElementRebuilder<ImageElement> {
             id = grabSnapshot.id,
             bounds = newBounds,
             zOrder = grabSnapshot.zOrder,
-            media = grabSnapshot.media,
+            body = grabSnapshot.body,
             mimeType = grabSnapshot.mimeType,
+            lod = grabSnapshot.lod,
             transform = identityScaleTransform,
             style = grabSnapshot.style
         )
@@ -80,8 +81,9 @@ class ImageElementRebuilder : ElementRebuilder<ImageElement> {
             id = element.id,
             bounds = element.bounds,
             zOrder = element.zOrder,
-            media = element.media,
+            body = element.body,
             mimeType = element.mimeType,
+            lod = element.lod,
             transform = combined,
             style = element.style
         )
@@ -118,7 +120,7 @@ class ImageElementRebuilder : ElementRebuilder<ImageElement> {
         newCrop: ImageCrop?
     ): ImageElement {
         // committed-form crop 반영 — bounds 는 crop window 로, style.crop 은 소스 분율로 재산출하고
-        // crop 외 필드(id / zOrder / media / mimeType / border)는 전부 보존한다 (ImageElement 는
+        // crop 외 필드(id / zOrder / body / mimeType / lod / border)는 전부 보존한다 (ImageElement 는
         // plain class 라 필드 누락이 silent reset 으로 컴파일 통과 — 보존은 단위 테스트가 회귀 방어선).
         // style.withCrop 은 copy() 로 border 를 보존한다.
         //
@@ -136,8 +138,9 @@ class ImageElementRebuilder : ElementRebuilder<ImageElement> {
             id = base.id,
             bounds = newBounds,
             zOrder = base.zOrder,
-            media = base.media,
+            body = base.body,
             mimeType = base.mimeType,
+            lod = base.lod,
             transform = bakedTransform,
             style = base.style.withCrop(newCrop)
         )

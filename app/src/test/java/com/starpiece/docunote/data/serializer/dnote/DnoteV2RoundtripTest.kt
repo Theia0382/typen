@@ -33,6 +33,11 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.time.Instant
 import java.util.zip.ZipInputStream
+import com.starpiece.docunote.testStroke
+import com.starpiece.docunote.deserializeDocument
+import com.starpiece.docunote.serialize
+import com.starpiece.docunote.TestImageLodEncoder
+import com.starpiece.docunote.absolutePoints
 
 /**
  * .dnote round-trip 통합 시나리오 단위 테스트
@@ -110,7 +115,7 @@ import java.util.zip.ZipInputStream
  */
 class DnoteV2RoundtripTest {
 
- private val serializer = DnoteDocumentSerializer()
+ private val serializer = DnoteDocumentSerializer(TestImageLodEncoder)
 
  // ============================================================
  // 시나리오 1 — 빈 Document (createEmpty)
@@ -124,7 +129,7 @@ class DnoteV2RoundtripTest {
  // When: serialize → ZIP byte → deserialize
  val out = ByteArrayOutputStream()
  serializer.serialize(original, out)
- val restored = serializer.deserialize(ByteArrayInputStream(out.toByteArray()))
+ val restored = serializer.deserializeDocument(ByteArrayInputStream(out.toByteArray()))
 
  // Then: pages 시퀀스 + DocumentId 보존
  assertThat(restored.id.raw).isEqualTo(original.id.raw)
@@ -205,7 +210,7 @@ class DnoteV2RoundtripTest {
  // When
  val out = ByteArrayOutputStream()
  serializer.serialize(original, out)
- val restored = serializer.deserialize(ByteArrayInputStream(out.toByteArray()))
+ val restored = serializer.deserializeDocument(ByteArrayInputStream(out.toByteArray()))
 
  // Then: 페이지 시퀀스 (perm + 자식 2) + 부모-자식 PageId 매칭 + 두 자식 flowRange 보존
  assertThat(restored.pages).hasSize(3)
@@ -242,7 +247,7 @@ class DnoteV2RoundtripTest {
  @Test
  fun `시나리오 3 - overlays (Stroke + Shape + Image 각 1) 가 ZIP round-trip 후 zOrder 순서 보존된다`() {
  // Given: 하나의 PermanentPage 에 3 종 overlay 혼재 + zOrder 명시
- val stroke = StrokeElement(
+ val stroke = testStroke(
  id = ElementId("elem-stroke-s3"),
  bounds = RectEMU(left = 100, top = 100, right = 1100, bottom = 1100),
  zOrder = 10,
@@ -290,7 +295,7 @@ class DnoteV2RoundtripTest {
  // When
  val out = ByteArrayOutputStream()
  serializer.serialize(original, out)
- val restored = serializer.deserialize(ByteArrayInputStream(out.toByteArray()))
+ val restored = serializer.deserializeDocument(ByteArrayInputStream(out.toByteArray()))
 
  // Then: 다형 overlays 가 type 보존 + zOrder 정렬 보존
  val restoredPage = restored.pages.first() as PermanentPage
@@ -305,8 +310,8 @@ class DnoteV2RoundtripTest {
  assertThat(restoredStroke.penType).isEqualTo(PenType.PRESSURE_PEN)
  assertThat(restoredStroke.color).isEqualTo(0xFF112233.toInt())
  assertThat(restoredStroke.baseWidth).isEqualTo(2.5f)
- assertThat(restoredStroke.points).hasSize(3)
- assertThat(restoredStroke.points[1].pressure).isEqualTo(0.7f)
+ assertThat(restoredStroke.absolutePoints).hasSize(3)
+ assertThat(restoredStroke.absolutePoints[1].pressure).isEqualTo(0.7f)
 
  val restoredShape = restoredPage.overlays[1] as ShapeElement
  assertThat(restoredShape.id).isEqualTo(ElementId("elem-shape-s3"))
@@ -384,7 +389,7 @@ class DnoteV2RoundtripTest {
  // When
  val out = ByteArrayOutputStream()
  serializer.serialize(original, out)
- val restored = serializer.deserialize(ByteArrayInputStream(out.toByteArray()))
+ val restored = serializer.deserializeDocument(ByteArrayInputStream(out.toByteArray()))
 
  // Then: 4-page 시퀀스 + 흐름 owner 분리 보존
  assertThat(restored.pages).hasSize(4)
@@ -471,7 +476,7 @@ class DnoteV2RoundtripTest {
  // When
  val out = ByteArrayOutputStream()
  serializer.serialize(original, out)
- val restored = serializer.deserialize(ByteArrayInputStream(out.toByteArray()))
+ val restored = serializer.deserializeDocument(ByteArrayInputStream(out.toByteArray()))
 
  // Then: 5종 식별자 모두 raw 동등
  assertThat(restored.id).isEqualTo(docId)
@@ -506,7 +511,7 @@ class DnoteV2RoundtripTest {
  // When
  val out = ByteArrayOutputStream()
  serializer.serialize(original, out)
- val restored = serializer.deserialize(ByteArrayInputStream(out.toByteArray()))
+ val restored = serializer.deserializeDocument(ByteArrayInputStream(out.toByteArray()))
 
  // Then: metadata 3 필드 보존 (Instant 정밀도 포함)
  assertThat(restored.metadata).isNotNull()
@@ -526,7 +531,7 @@ class DnoteV2RoundtripTest {
  // When
  val out = ByteArrayOutputStream()
  serializer.serialize(original, out)
- val restored = serializer.deserialize(ByteArrayInputStream(out.toByteArray()))
+ val restored = serializer.deserializeDocument(ByteArrayInputStream(out.toByteArray()))
 
  // Then: metadata 가 null 그대로 (encodeDefaults=true + 모든 metadata 필드 nullable 자동 처리)
  // 단, kotlinx.serialization 의 encodeDefaults 정책상 null 디폴트가 명시 인코딩될 수 있어
@@ -604,7 +609,7 @@ class DnoteV2RoundtripTest {
  // When: serialize → ZIP byte → deserialize (DocumentValidator.validate 자동 호출 — 신규 invariant 통과)
  val out = ByteArrayOutputStream()
  serializer.serialize(original, out)
- val restored = serializer.deserialize(ByteArrayInputStream(out.toByteArray()))
+ val restored = serializer.deserializeDocument(ByteArrayInputStream(out.toByteArray()))
 
  // Then: 4 필드 wire format 보존 + 사전적 비교 invariant 통과
  assertThat(restored.pages).hasSize(3)
@@ -665,7 +670,7 @@ class DnoteV2RoundtripTest {
  assertThat(DnoteFormatVersion.CURRENT).isEqualTo(DnoteFormatVersion(2, 7))
 
  // reader 가 동일 file 정상 round-trip (Loose Major 정책 — 같은 major)
- val restored = serializer.deserialize(ByteArrayInputStream(zipBytes))
+ val restored = serializer.deserializeDocument(ByteArrayInputStream(zipBytes))
  assertThat(restored.pages).hasSize(1)
  assertThat(restored.pages.first()).isInstanceOf(PermanentPage::class.java)
  }
@@ -730,7 +735,7 @@ class DnoteV2RoundtripTest {
  // When: serialize → ZIP byte → deserialize
  val out = ByteArrayOutputStream()
  serializer.serialize(original, out)
- val restored = serializer.deserialize(ByteArrayInputStream(out.toByteArray()))
+ val restored = serializer.deserializeDocument(ByteArrayInputStream(out.toByteArray()))
 
  // Then: Long 좌표가 모두 raw 동등 round-trip
  val restoredPage = restored.pages.first() as PermanentPage
@@ -786,7 +791,7 @@ class DnoteV2RoundtripTest {
  val boundaryX2: Long = Long.MAX_VALUE / 4 + 1_000_000L
  val boundaryY2: Long = Long.MAX_VALUE / 4 - 2_000_000L
 
- val stroke = StrokeElement(
+ val stroke = testStroke(
  id = ElementId("elem-stroke-s8"),
  // bounds Long 영역 — RectEMU 도 Long 정합 (163 )
  bounds = RectEMU(
@@ -822,17 +827,17 @@ class DnoteV2RoundtripTest {
  // When: serialize → ZIP byte → deserialize
  val out = ByteArrayOutputStream()
  serializer.serialize(original, out)
- val restored = serializer.deserialize(ByteArrayInputStream(out.toByteArray()))
+ val restored = serializer.deserializeDocument(ByteArrayInputStream(out.toByteArray()))
 
  // Then: Long boundary 좌표 모두 raw 동등 round-trip (Int narrow truncation 회피 검증)
  val restoredPage = restored.pages.first() as PermanentPage
  val restoredStroke = restoredPage.overlays.first() as StrokeElement
- assertThat(restoredStroke.points).hasSize(2)
+ assertThat(restoredStroke.absolutePoints).hasSize(2)
  // 본질적 회귀 검증 — Long.MAX_VALUE / 4 영역 안 raw 동등 (Int 격상 후 영역 회귀 발생 시 fail)
- assertThat(restoredStroke.points[0].x).isEqualTo(boundaryX1)
- assertThat(restoredStroke.points[0].y).isEqualTo(boundaryY1)
- assertThat(restoredStroke.points[1].x).isEqualTo(boundaryX2)
- assertThat(restoredStroke.points[1].y).isEqualTo(boundaryY2)
+ assertThat(restoredStroke.absolutePoints[0].x).isEqualTo(boundaryX1)
+ assertThat(restoredStroke.absolutePoints[0].y).isEqualTo(boundaryY1)
+ assertThat(restoredStroke.absolutePoints[1].x).isEqualTo(boundaryX2)
+ assertThat(restoredStroke.absolutePoints[1].y).isEqualTo(boundaryY2)
  // bounds Long 영역 동반 검증
  assertThat(restoredStroke.bounds.left).isEqualTo(boundaryX1 - 100L)
  assertThat(restoredStroke.bounds.right).isEqualTo(boundaryX2 + 100L)
@@ -871,7 +876,7 @@ class DnoteV2RoundtripTest {
  val intRangeX2: Long = 1_000L
  val intRangeY2: Long = 2_000L
 
- val stroke = StrokeElement(
+ val stroke = testStroke(
  id = ElementId("elem-stroke-s9"),
  bounds = RectEMU(left = 100, top = 200, right = 1_000, bottom = 2_000),
  zOrder = 0,
@@ -944,14 +949,14 @@ class DnoteV2RoundtripTest {
  assertThat(documentJson).contains("\"y\":200")
 
  // Then: Long decode 안 정상 round-trip 보장 (kotlinx-serialization Int↔Long JSON 호환)
- val restored = serializer.deserialize(ByteArrayInputStream(zipBytes))
+ val restored = serializer.deserializeDocument(ByteArrayInputStream(zipBytes))
  val restoredPage = restored.pages.first() as PermanentPage
  val restoredStroke = restoredPage.overlays.first() as StrokeElement
- assertThat(restoredStroke.points).hasSize(2)
- assertThat(restoredStroke.points[0].x).isEqualTo(intRangeX1)
- assertThat(restoredStroke.points[0].y).isEqualTo(intRangeY1)
- assertThat(restoredStroke.points[1].x).isEqualTo(intRangeX2)
- assertThat(restoredStroke.points[1].y).isEqualTo(intRangeY2)
+ assertThat(restoredStroke.absolutePoints).hasSize(2)
+ assertThat(restoredStroke.absolutePoints[0].x).isEqualTo(intRangeX1)
+ assertThat(restoredStroke.absolutePoints[0].y).isEqualTo(intRangeY1)
+ assertThat(restoredStroke.absolutePoints[1].x).isEqualTo(intRangeX2)
+ assertThat(restoredStroke.absolutePoints[1].y).isEqualTo(intRangeY2)
  }
 
  // ============================================================

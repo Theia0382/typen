@@ -65,7 +65,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testImage
 
 /**
  * [resolveHit] 단위 테스트 — down 시점 [HitTarget] 산출 + select 부작용 0 검증.
@@ -1226,11 +1227,11 @@ class ResolveHitTest : BaseTest() {
         )
 
     private fun imageAt(left: Int, top: Int, right: Int, bottom: Int, zOrder: Int): ImageElement =
-        ImageElement(
+        testImage(
             id = ElementId.generate(),
             bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
             zOrder = zOrder,
-            media = testImageMedia("media/img-${ElementId.generate().raw}.png"),
+            media = testMedia("media/img-${ElementId.generate().raw}.png"),
             mimeType = "image/png",
             transform = ElementTransform.IDENTITY
         )

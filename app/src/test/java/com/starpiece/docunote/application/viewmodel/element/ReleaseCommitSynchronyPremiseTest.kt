@@ -33,6 +33,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.docunote.TestBodies
+import com.starpiece.docunote.TestImageLodEncoder
 
 /**
  * element release 커밋이 호출자 반환 전에 이미 반영돼 있다는 전제를 실 main 루퍼에서 고정한다.
@@ -103,7 +105,7 @@ class ReleaseCommitSynchronyPremiseTest : BaseTest() {
             layoutEngine = StubLayoutEngine(),
             undoStack = DefaultUndoStack(bufferWindowMs = 0L)
         )
-        editorViewModel = EditorViewModel(editorEngine = engine, initialDocument = document)
+        editorViewModel = EditorViewModel(editorEngine = engine, initialDocument = document, initialBodies = TestBodies.store)
         shapeViewModel = ShapeViewModel(
             shapeEngine = ShapeEngineImpl(),
             editorViewModel = editorViewModel
@@ -112,7 +114,8 @@ class ReleaseCommitSynchronyPremiseTest : BaseTest() {
             imageEngine = ImageEngineImpl(),
             editorViewModel = editorViewModel,
             contentResolver = mockk(relaxed = true),
-            dpi = 160f
+            dpi = 160f,
+            imageLodEncoder = TestImageLodEncoder
         )
     }
 

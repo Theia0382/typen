@@ -1,9 +1,11 @@
 package com.starpiece.docunote.di
 
+import com.starpiece.docunote.domain.document.body.ImageLodEncoder
 import com.starpiece.docunote.domain.export.PdfExporter
 import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
 import com.starpiece.docunote.presentation.export.PdfExporterImpl
 import com.starpiece.docunote.presentation.export.PdfRenderingStackFactory
+import com.starpiece.docunote.presentation.image.lod.BitmapImageLodEncoder
 import com.starpiece.docunote.presentation.library.thumbnail.CanvasThumbnailGenerator
 import com.starpiece.docunote.presentation.library.thumbnail.ThumbnailRenderingStackFactory
 import org.koin.dsl.module
@@ -140,4 +142,12 @@ val presentationModule = module {
  stackFactory = get(),
  )
  }
+
+ /**
+ * ImageLodEncoder (Domain port, single) — Bitmap 코덱으로 이미지 LOD 를 만드는 Presentation 구현.
+ *
+ * 소비자는 `.dnote` 읽기(Data 의 직렬화기 — 파일을 읽을 때 이미지 LOD 생성)와 이미지 배치 준비(ImageViewModel —
+ * 고르는 순간 LOD 생성)다. 상태가 없어 앱 하나로 충분하다.
+ */
+ single<ImageLodEncoder> { BitmapImageLodEncoder() }
 }

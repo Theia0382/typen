@@ -27,6 +27,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import com.starpiece.docunote.record
 
 /**
  * 화면 이탈 flush 와 복구 스냅샷 저장소 잠금 보유자의 교착 가드 — 실제 Android Main looper 위에서 잰다.

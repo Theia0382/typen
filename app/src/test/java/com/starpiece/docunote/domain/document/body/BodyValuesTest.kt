@@ -23,7 +23,8 @@ class BodyValuesTest {
     }
 
     @Test
-    fun strokeBody_rejectsAnEmptyPointList() {
-        assertThrows(IllegalArgumentException::class.java) { StrokeBody(emptyList()) }
+    fun emptyStrokeBody_givesAnEmptyLod() {
+        // 점 없는 획을 실은 파일도 열린다 — 원본 · LOD 모두 점 0 개.
+        assertThat(LodFactory.strokeLod(StrokeBody(emptyList())).size).isEqualTo(0)
     }
 }

@@ -45,7 +45,10 @@ import com.starpiece.docunote.presentation.rendering.ResolvedHandleChrome
 import com.starpiece.docunote.presentation.rendering.ShapeRenderer
 import com.starpiece.docunote.presentation.rendering.StrokeRenderer
 import com.starpiece.docunote.presentation.rendering.TextRenderer
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testStroke
+import com.starpiece.docunote.testImage
+import com.starpiece.docunote.TestBodies
 
 /**
  * RenderingFixtures.
@@ -95,7 +98,8 @@ object RenderingFixtures {
         target = target,
         dpi = dpi,
         dirtyRect = dirtyRect,
-        reservedColor = reservedColor
+        reservedColor = reservedColor,
+        bodies = TestBodies.store
     )
 
     // ============================================================
@@ -264,7 +268,7 @@ object RenderingFixtures {
     fun buildStrokeOverlay(
         zOrder: Int = 0,
         bounds: RectEMU = RectEMU(left = 0, top = 0, right = 1000, bottom = 1000)
-    ): StrokeElement = StrokeElement(
+    ): StrokeElement = testStroke(
         id = ElementId.generate(),
         bounds = bounds,
         zOrder = zOrder,
@@ -309,11 +313,11 @@ object RenderingFixtures {
     fun buildImageOverlay(
         zOrder: Int = 0,
         bounds: RectEMU = RectEMU(left = 0, top = 0, right = 1000, bottom = 1000)
-    ): ImageElement = ImageElement(
+    ): ImageElement = testImage(
         id = ElementId.generate(),
         bounds = bounds,
         zOrder = zOrder,
-        media = testImageMedia("media/img-${ElementId.generate().raw}.png"),
+        media = testMedia("media/img-${ElementId.generate().raw}.png"),
         mimeType = "image/png"
     )
 

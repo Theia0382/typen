@@ -2,6 +2,8 @@ package com.starpiece.docunote.application.autosave
 
 import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.common.logging.NoOpLogger
+import com.starpiece.docunote.domain.document.body.BodyLookup
+import com.starpiece.docunote.domain.document.body.MemoryBodyStore
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.model.SaveFailureReason
@@ -142,6 +144,8 @@ import java.io.OutputStream
  * @property itemId 저장 대상 [LibraryItem.id]
  * @property documentVersion Document 인스턴스 변경 counter (읽기 전용 구독)
  * @property currentDocument 저장 시점의 최신 [Document] 스냅샷을 얻는 콜백
+ * @property bodies 현재 문서의 원본 본문 조회 — 저장 · 복구 기록이 문서와 함께 넘긴다. 문서 값 보유자의 위임
+ *   조회라 부르는 순간 설치된 저장소를 본다
  * @property libraryRepository 본문 영속화 대상
  * @property saveFailureStore 저장 실패 사실의 영속 기록 포트
  * @property recoverySnapshotStore 저장 실패 시점 편집 스냅샷의 격리 보존 포트
@@ -153,6 +157,7 @@ class AutoSaveController(
     private val itemId: String,
     private val documentVersion: StateFlow<Long>,
     private val currentDocument: () -> Document,
+    private val bodies: BodyLookup,
     private val libraryRepository: LibraryRepository,
     private val saveFailureStore: SaveFailureStore,
     private val recoverySnapshotStore: RecoverySnapshotStore,
@@ -193,6 +198,7 @@ class AutoSaveController(
             itemId = "",
             documentVersion = MutableStateFlow(0L).asStateFlow(),
             currentDocument = { Document.createEmpty() },
+            bodies = MemoryBodyStore(),
             libraryRepository = UnreachableLibraryRepository,
             saveFailureStore = NoOpSaveFailureStore,
             recoverySnapshotStore = NoOpRecoverySnapshotStore,
@@ -380,7 +386,7 @@ class AutoSaveController(
         val stateBeforeSave = _savingState.value
         _savingState.value = SavingState.Saving
         val outcome = try {
-            libraryRepository.saveDocument(itemId, document)
+            libraryRepository.saveDocument(itemId, document, bodies)
         } catch (e: CancellationException) {
             // 취소된 시도는 "저장하지 않았다" — Saving 고착을 남기지 않고 직전 상태로 복원.
             _savingState.value = stateBeforeSave
@@ -565,7 +571,7 @@ class AutoSaveController(
      */
     private suspend fun recordSnapshot(document: Document, failedAt: Long, reason: SaveFailureReason): Boolean {
         return try {
-            recoverySnapshotStore.record(itemId, document, failedAt, reason)
+            recoverySnapshotStore.record(itemId, document, bodies, failedAt, reason)
             true
         } catch (e: CancellationException) {
             logger.warning(TAG, "recovery snapshot record aborted by cancellation (landing=recordSnapshot): itemId=$itemId")
@@ -606,7 +612,7 @@ private object UnreachableLibraryRepository : LibraryRepository {
     override suspend fun createDocument(displayName: String?): LibraryItem = unreachable()
     override suspend fun delete(itemId: String): Boolean = unreachable()
     override suspend fun rename(itemId: String, newName: String): Boolean = unreachable()
-    override suspend fun saveDocument(itemId: String, document: Document): SaveDocumentOutcome = unreachable()
+    override suspend fun saveDocument(itemId: String, document: Document, bodies: BodyLookup): SaveDocumentOutcome = unreachable()
     override suspend fun importFromStream(input: InputStream, displayName: String?): LibraryItem = unreachable()
     override suspend fun exportToStream(itemId: String, output: OutputStream): Boolean = unreachable()
     override suspend fun exportToPdfStream(itemId: String, output: OutputStream): Boolean = unreachable()

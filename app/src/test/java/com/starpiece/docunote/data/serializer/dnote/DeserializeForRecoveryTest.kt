@@ -17,6 +17,10 @@ import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import com.starpiece.docunote.deserializeDocument
+import com.starpiece.docunote.deserializeForRecoveryDocument
+import com.starpiece.docunote.serialize
+import com.starpiece.docunote.TestImageLodEncoder
 
 /**
  * [DnoteDocumentSerializer.deserializeForRecovery] 검증 테스트 (T-AC2-1).
@@ -37,7 +41,7 @@ import java.util.zip.ZipOutputStream
  */
 class DeserializeForRecoveryTest {
 
-    private val serializer = DnoteDocumentSerializer()
+    private val serializer = DnoteDocumentSerializer(TestImageLodEncoder)
 
     /**
      * I-D2 위반 컨테이너 (Document 생성자는 단일 인스턴스 invariant 만 검증 — 관계
@@ -66,7 +70,7 @@ class DeserializeForRecoveryTest {
         val bytes = serializeInvalidDocument()
 
         // When: deserializeForRecovery 는 validate(7단계) 를 생략하므로 예외가 없어야 한다
-        val restored = serializer.deserializeForRecovery(ByteArrayInputStream(bytes))
+        val restored = serializer.deserializeForRecoveryDocument(ByteArrayInputStream(bytes))
 
         // Then: 위반 구조가 검증 없이 그대로 복원됨
         assertThat(restored.pages).hasSize(1)
@@ -80,7 +84,7 @@ class DeserializeForRecoveryTest {
         val bytes = serializeInvalidDocument()
 
         val ex = runCatching {
-            serializer.deserialize(ByteArrayInputStream(bytes))
+            serializer.deserializeDocument(ByteArrayInputStream(bytes))
         }.exceptionOrNull()
 
         assertThat(ex).isInstanceOf(DomainInvariantViolation::class.java)
@@ -97,8 +101,8 @@ class DeserializeForRecoveryTest {
         serializer.serialize(original, out)
         val bytes = out.toByteArray()
 
-        val viaRecovery = serializer.deserializeForRecovery(ByteArrayInputStream(bytes))
-        val viaStandard = serializer.deserialize(ByteArrayInputStream(bytes))
+        val viaRecovery = serializer.deserializeForRecoveryDocument(ByteArrayInputStream(bytes))
+        val viaStandard = serializer.deserializeDocument(ByteArrayInputStream(bytes))
 
         assertThat(viaRecovery.id).isEqualTo(original.id)
         assertThat(viaRecovery.pages).hasSize(1)
@@ -180,7 +184,7 @@ class DeserializeForRecoveryTest {
         val tampered = tamperDocumentJsonWithoutUpdatingChecksum(out.toByteArray())
 
         val ex = runCatching {
-            serializer.deserializeForRecovery(ByteArrayInputStream(tampered))
+            serializer.deserializeForRecoveryDocument(ByteArrayInputStream(tampered))
         }.exceptionOrNull()
 
         assertThat(ex).isInstanceOf(CorruptedContainerException::class.java)

@@ -2,7 +2,6 @@ package com.starpiece.docunote.domain.document.model
 
 import com.starpiece.docunote.domain.layout.ElementPagePlacement
 import com.starpiece.docunote.domain.layout.model.RectEMU
-import kotlinx.serialization.Serializable
 
 /**
  * Page overlay element (자유 배치 element) 의 sealed super type.
@@ -24,7 +23,8 @@ import kotlinx.serialization.Serializable
  * Domain Layer 순수성 원칙에 따라 본 sealed interface 와 모든 자식은
  * `android.*` / `androidx.*` 의존을 가지지 않습니다.
  *
- * 직렬화: kotlinx.serialization sealed polymorphism (`@SerialName` discriminator) 사용.
+ * 직렬화: 이 타입은 직렬화 어노테이션을 갖지 않는다 — Page 의 `overlays` 는 contextual 값이고, `.dnote` wire
+ * (`"type"` 갈래 + 종류별 필드)는 Data 층의 overlay 직렬화기가 쓰고 읽는다.
  *
  * @property id element 식별자 ([ElementId], Document 안 유일 — I-D6)
  * @property bounds Page-local EMU 절대 좌표 (Page 좌상단 = `(0, 0)` 기준).
@@ -35,7 +35,6 @@ import kotlinx.serialization.Serializable
  * @see <a href="/Specs/layout-engine/docunote-layout-engine-spec">LayoutEngine spec §8.3 Step 4 / §9.3 Step 4 (translatedY 사용처)</a>
  * @see <a href="/Guidelines/element종류추가가이드">element 종류 추가 가이드</a>
  */
-@Serializable
 sealed interface PageElement {
     val id: ElementId
     val bounds: RectEMU

@@ -26,6 +26,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.docunote.TestBodies
 
 /**
  * [EditorViewModel] 의 텍스트 선택·메뉴 확장([EditorViewModel.textContextMenu] /
@@ -74,7 +75,8 @@ class EditorViewModelTextSelectionTest {
 
  viewModel = EditorViewModel(
  editorEngine = editorEngine,
- initialDocument = initialDocument
+ initialDocument = initialDocument,
+ initialBodies = TestBodies.store
  )
  }
 

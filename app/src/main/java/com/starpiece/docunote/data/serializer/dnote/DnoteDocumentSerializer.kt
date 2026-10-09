@@ -5,12 +5,21 @@ import com.starpiece.docunote.data.serializer.DocumentSerializer
 import com.starpiece.docunote.data.serializer.dnote.internal.ImageData
 import com.starpiece.docunote.data.serializer.dnote.io.NoCloseInputStream
 import com.starpiece.docunote.data.serializer.dnote.io.NoCloseOutputStream
+import com.starpiece.docunote.domain.document.body.BodyKeyInterner
+import com.starpiece.docunote.domain.document.body.BodyKeys
+import com.starpiece.docunote.domain.document.body.BodyLookup
+import com.starpiece.docunote.domain.document.body.BodyPinning
+import com.starpiece.docunote.domain.document.body.BodyUnavailableException
+import com.starpiece.docunote.domain.document.body.ImageLodEncoder
+import com.starpiece.docunote.domain.document.body.MemoryBodyStore
 import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ImageElement
+import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.document.model.StrokeElement
 import com.starpiece.docunote.domain.document.normalizedStacking
+import com.starpiece.docunote.domain.document.repository.OpenedDocument
 import com.starpiece.docunote.domain.document.validation.DocumentValidator
 import com.starpiece.docunote.domain.document.version.DnoteFormatVersion
 import com.starpiece.docunote.domain.exception.CorruptedContainerException
@@ -18,7 +27,6 @@ import com.starpiece.docunote.domain.exception.DeserializationException
 import com.starpiece.docunote.domain.exception.InvalidDnoteFormatException
 import com.starpiece.docunote.domain.exception.SerializationException
 import com.starpiece.docunote.domain.exception.UnsupportedFormatVersionException
-import com.starpiece.docunote.domain.image.model.ImageMedia
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.ClassDiscriminatorMode
 import kotlinx.serialization.json.Json
@@ -77,12 +85,12 @@ import java.util.zip.ZipOutputStream
  *
  * **manifest.displayName 산출 계약:**
  *
- * [serialize] (`DocumentSerializer` 인터페이스 구현, 1-arg `(Document, OutputStream)`) 은
+ * [serialize] (`DocumentSerializer` 인터페이스 구현, 표시명 인자 없는 `(Document, BodyLookup, OutputStream)`) 은
  * `document.metadata?.displayName` 을 자동 추출하여 manifest 에 반영한다. metadata 미설정
  * 또는 `displayName == null` 이면 빈 문자열 (`""`) 으로 fallback 한다 (Library 자가 복구가
  * 파일 이름 등으로 fallback 처리 — `DnoteManifest.displayName` 의 기본값 정책 동일).
  * displayName 을 별도 인자로 받는 오버로드는 없다 — 호출처 (예: `LocalLibraryRepository.createDocument`
- * / `rename`) 는 사전에 `Document.metadata.displayName` 을 갱신한 뒤 1-arg `serialize` 를 호출한다.
+ * / `rename`) 는 사전에 `Document.metadata.displayName` 을 갱신한 뒤 표시명 인자 없는 `serialize` 를 호출한다.
  *
  * **manifest.displayName 자동 동기화 흐름:**
  *
@@ -104,8 +112,8 @@ import java.util.zip.ZipOutputStream
  * - 텍스트 흐름 owner: PermanentPage 가 자기 `TextFlow` owner, EphemeralPage 가 viewport.
  * - overlay element: `PageElement` (StrokeElement / ShapeElement / ImageElement 3 종 sealed).
  * - 부모 참조: 단방향 트리 (reflection 기반 부모 참조 복원기 없음).
- * - 이미지 바이너리: `ImageElement.media` — `document.json` 에는 참조 키 문자열(`media/...`)만 쓰고
- *   바이너리는 별도 ZIP entry ([ImageMediaSerializer]).
+ * - overlay element 의 wire: [OverlayWireSerializer] — 획 점은 원본(본문 저장소)에서 절대 EMU 로 쓰고, 이미지는
+ *   `document.json` 에 참조 키 문자열(`media/...`)만 쓰며 바이너리는 별도 ZIP entry.
  * - id 타입: typed `value class` (5 종 — DocumentId / PageId / ElementId / ParagraphId / RunId).
  * - manifest.displayName: Document.metadata.displayName SSoT.
  *
@@ -117,14 +125,9 @@ import java.util.zip.ZipOutputStream
  * @see com.starpiece.docunote.domain.document.model.DocumentMetadata
  */
 class DnoteDocumentSerializer(
+ private val imageLodEncoder: ImageLodEncoder,
  private val json: Json = createDefaultJson()
 ) : DocumentSerializer {
-
- /**
- * `document.json` 쓰기용 Json — [json] 에 [ImageMedia] 쓰기 serializer 를 결선한 것.
- * 이미지 element 의 미디어를 참조 키 문자열로 쓴다([documentWriteJson]).
- */
- private val writeJson: Json = documentWriteJson(json)
 
  /**
  * Document 를 .dnote ZIP 형식으로 [output] 에 직렬화합니다.
@@ -154,29 +157,32 @@ class DnoteDocumentSerializer(
  * - 이미지 없는 Document → 정상 .dnote 직렬화 (sealed `Page` / `PageElement` polymorphic
  * 직렬화 + value class Identifiers inline 자동 흡수).
  * - 이미지 포함 Document → 본 메서드는 page 트리를 traversal 하여
- * [com.starpiece.docunote.domain.document.model.ImageElement] 마다 그 element 가 가진 원본 바이트
- * ([com.starpiece.docunote.domain.document.model.ImageElement.media])를 참조 키 이름의 ZIP `media/`
- * entry 로 영속화합니다. 바이트는 element 가 가지므로 참조 키와 media entry 는 언제나 일치합니다
+ * [com.starpiece.docunote.domain.document.model.ImageElement] 마다 그 원본 키
+ * ([com.starpiece.docunote.domain.document.model.ImageElement.body])의 원본 바이트를 [bodies] 에서 찾아 참조 키
+ * 이름의 ZIP `media/` entry 로 영속화합니다. 참조 키는 원본 키의 `raw` 라 media entry 와 언제나 일치합니다
  * (.dnote 형식 Spec WR-5). 같은 참조 키의 element 들이 서로 다른 바이트를 가지면 한쪽을 조용히 버리지
  * 않고 [SerializationException] 으로 거부합니다.
+ * - 획 점은 [bodies] 의 원본(원점 기준 상대 점)에 원점을 더한 page-local 절대 EMU 로 씁니다([OverlayWireSerializer]).
  *
  * @param document 직렬화할 Document. `metadata.displayName` 이 manifest 로 자동 동기화됨.
+ * @param bodies [document] 의 획 · 이미지 원본을 찾을 본문 저장소 — [document] 와 한 쌍인 저장소
  * @param output 직렬화 결과를 받을 OutputStream (호출자가 close 책임)
  * @throws SerializationException kotlinx.serialization 실패 또는 도메인 무결성 오류 (같은 참조 키에
  * 서로 다른 미디어 바이트 포함)
+ * @throws BodyUnavailableException [bodies] 에서 원본을 찾을 수 없는 획 · 이미지가 있는 경우
  * @throws java.io.IOException 스트림 쓰기 실패
  */
  @OptIn(ExperimentalSerializationApi::class)
- override fun serialize(document: Document, output: OutputStream) {
+ override fun serialize(document: Document, bodies: BodyLookup, output: OutputStream) {
  try {
  // displayName SSoT 동기화: Document.metadata.displayName 추출.
  // 호출처는 본 메서드 호출 전에 metadata 를 갱신해야 함 (displayName 을 인자로 받지 않는다).
  val displayName = document.metadata?.displayName ?: ""
 
- // — extractAndReplaceImages 가 Page 트리를 traversal 하여 ImageElement 가 가진 미디어를
+ // — extractAndReplaceImages 가 Page 트리를 traversal 하여 ImageElement 의 원본을 [bodies] 에서 찾아
  // 참조 키별 ImageData Map 으로 모은다 (Document mutation 없음). writeMediaEntries 가 그
  // 바이트를 ZIP `media/` entry 로 영속화.
- val (transformedDoc, images) = extractAndReplaceImages(document)
+ val (transformedDoc, images) = extractAndReplaceImages(document, bodies)
 
  // ZipOutputStream 준비 (NoCloseOutputStream 으로 underlying 보호)
  val noCloseOut = NoCloseOutputStream(output)
@@ -194,8 +200,8 @@ class DnoteDocumentSerializer(
  // path 활성화. images Map 의 entry 별로 ZIP STORED + DnotePartEntry 추가.
  parts += writeMediaEntries(zip, images)
 
- // document.json entry (DEFLATED, SHA-256 누적) — entity 직렬화는 kotlinx.serialization 자동 (sealed Page / PageElement polymorphism 검증)
- parts += writeDocumentEntry(zip, transformedDoc)
+ // document.json entry (DEFLATED, SHA-256 누적) — Page 는 sealed polymorphism, overlay element 는 overlay 직렬화기(획 점은 [bodies] 에서)
+ parts += writeDocumentEntry(zip, transformedDoc, documentWriteJson(json, bodies))
 
  // manifest.json entry (DEFLATED, 마지막)
  val now = Instant.now().toString()
@@ -269,20 +275,19 @@ class DnoteDocumentSerializer(
  *
  * 위반 시 [DomainInvariantViolation] 이 *그대로* 호출자에게 전파됩니다 — 본
  * 메서드는 wrap 하지 않습니다. 호출자 (예:
- * [com.starpiece.docunote.data.repository.LocalDocumentRepository.loadDocument])
+ * [com.starpiece.docunote.data.repository.LocalDocumentRepository.openDocument])
  * 가 application-level 예외로 wrap 할 책임을 갖습니다 (정책 일치).
  *
  * 이 "wrap 하지 않음" 계약은 Editor 로드 실패 진단성의 전제다 —
- * [com.starpiece.docunote.data.repository.LocalDocumentRepository.loadDocument] 가
+ * [com.starpiece.docunote.data.repository.LocalDocumentRepository.openDocument] 가
  * 이 예외를 cause 로 보존한 채 `DeserializationException` 으로 재포장하고, Editor
  * 화면이 그 cause chain 에서 `invariantId` 를 복원해 표출한다. 여기서 위반을 cause
  * 없이 재포장하면 화면 진단성이 조용히 후퇴한다.
  *
  * **forward compat — sealed unknown 자식 strict-fail:** sealed
- * [com.starpiece.docunote.domain.document.model.Page] / sealed
- * [com.starpiece.docunote.domain.document.model.PageElement] 의 polymorphic
- * decode 는 kotlinx.serialization 기본 동작에 따라 미등록 discriminator (예:
- * `"chart"`) 만나면 [kotlinx.serialization.SerializationException] 을 throw 하며,
+ * [com.starpiece.docunote.domain.document.model.Page] 의 polymorphic decode(kotlinx.serialization 기본 동작)와
+ * [com.starpiece.docunote.domain.document.model.PageElement] 의 갈래 decode([OverlayWireSerializer]) 는 미등록
+ * discriminator (예: `"chart"`) 만나면 [kotlinx.serialization.SerializationException] 을 throw 하며,
  * [parseDocument] 의 catch 블록이 이를 [DeserializationException] 으로 wrap 합니다.
  * 명시 fallback class 는 도입하지 않으며, 본 정책으로
  * 미래 도입될 sealed 자식 type 이 v2.x reader 에 의해 *조용히 누락 (silent drop)*
@@ -291,7 +296,8 @@ class DnoteDocumentSerializer(
  * 자원 관리: [input] 스트림은 close 되지 않습니다 (인터페이스 계약).
  *
  * @param input .dnote ZIP 데이터를 제공하는 InputStream
- * @return 복원된 [Document] (도메인 관계 invariant 검증 통과)
+ * @return 열린 문서 — 복원된 [Document](도메인 관계 invariant 검증 통과)와 그 원본 본문 저장소(읽은 획 · 이미지
+ * 원본을 모두 고정한 새 [MemoryBodyStore]). 획 · 이미지 LOD 는 이 읽기에서 만든다
  * @throws InvalidDnoteFormatException mimetype 검증 실패
  * @throws CorruptedContainerException 컨테이너 무결성 손상
  * @throws UnsupportedFormatVersionException Major 버전 불일치 (loose)
@@ -300,9 +306,10 @@ class DnoteDocumentSerializer(
  * @throws java.io.IOException 스트림 읽기 실패
  * @see deserializeForRecovery (복구 전용 — validate 생략, 소비자는 사이드카 저장소 1곳으로 격리)
  */
- override fun deserialize(input: InputStream): Document {
+ override fun deserialize(input: InputStream): OpenedDocument {
  // 1~6 단계는 deserializeCommon 이 공통 수행 (DRY — deserializeForRecovery 와 공유).
- val document = deserializeCommon(input)
+ val opened = deserializeCommon(input)
+ val document = opened.document
 
  // 7. Domain 관계 invariant 검증 (DocumentValidator 자동 호출).
  // 위반 시 DomainInvariantViolation 이 그대로 호출자에게 전파됨 (wrap 하지 않음 —
@@ -310,7 +317,7 @@ class DnoteDocumentSerializer(
  // parseDocument 에서 추가 호출하지 않음.
  DocumentValidator.validate(document)
 
- return document
+ return opened
  }
 
  /**
@@ -322,7 +329,7 @@ class DnoteDocumentSerializer(
  * 소비자는 [com.starpiece.docunote.data.library.SidecarRecoverySnapshotStore] 1곳으로
  * 격리됩니다. 표준 로드 경로(예: [com.starpiece.docunote.data.repository.LocalDocumentRepository])
  * 에서 본 함수를 호출하는 것은 도메인 검증 게이트 우회이므로 금지됩니다 — 본 함수가
- * 반환하는 [Document] 는 도메인 관계 invariant 를 만족한다는 보장이 없습니다.
+ * 반환하는 문서 값은 도메인 관계 invariant 를 만족한다는 보장이 없습니다.
  *
  * # 근거
  *
@@ -337,7 +344,7 @@ class DnoteDocumentSerializer(
  * 자원 관리: [input] 스트림은 close 되지 않습니다 (인터페이스 계약 — [deserialize] 와 동일).
  *
  * @param input .dnote ZIP 데이터를 제공하는 InputStream
- * @return 복원된 [Document] (도메인 관계 invariant 미검증 — validate 생략)
+ * @return 열린 문서 — 복원된 [Document](도메인 관계 invariant 미검증 — validate 생략)와 그 원본 본문 저장소
  * @throws InvalidDnoteFormatException mimetype 검증 실패
  * @throws CorruptedContainerException 컨테이너 무결성 손상
  * @throws UnsupportedFormatVersionException Major 버전 불일치 (loose)
@@ -347,7 +354,7 @@ class DnoteDocumentSerializer(
  * @throws java.io.IOException 스트림 읽기 실패
  * @see deserialize
  */
- fun deserializeForRecovery(input: InputStream): Document = deserializeCommon(input)
+ fun deserializeForRecovery(input: InputStream): OpenedDocument = deserializeCommon(input)
 
  /**
  * [deserialize] / [deserializeForRecovery] 공통 1~6 단계 — ZIP entry 읽기부터
@@ -375,7 +382,7 @@ class DnoteDocumentSerializer(
  * @throws java.io.IOException 스트림 읽기 실패
  */
  @OptIn(ExperimentalSerializationApi::class)
- private fun deserializeCommon(input: InputStream): Document {
+ private fun deserializeCommon(input: InputStream): OpenedDocument {
  // 1. 모든 ZIP entry 읽기 + mimetype 검증
  val entries = readAllEntries(input)
 
@@ -398,41 +405,45 @@ class DnoteDocumentSerializer(
  ?: throw CorruptedContainerException(
  "document.json 항목이 누락되었습니다 (.dnote 컨테이너 손상)"
  )
- // 5 의 해석이 이미지 element 마다 참조 키의 media 항목 바이트를 붙인다 — 항목이 없으면
- // CorruptedContainerException (ImageMediaSerializer, 참조 검사).
- // 5′. 겹침 층 관용 정규화 (normalizedStacking — 정규형 입력은 같은 인스턴스)
- val document = parseDocument(documentBytes, entries).normalizedStacking()
+ // 5 의 해석이 획 · 이미지 원본을 새 저장소에 고정하고 LOD 를 만든다 — 이미지 참조 키의 media 항목이
+ // 없으면 CorruptedContainerException (OverlayWireSerializer, 참조 검사).
+ // 5′. 겹침 층 관용 정규화 (normalizedStacking — 정규형 입력은 같은 인스턴스, element 인스턴스 · 원본 키 보존)
+ val bodies = MemoryBodyStore()
+ val document = parseDocument(documentBytes, entries, bodies).normalizedStacking()
 
- return document
+ return OpenedDocument(document, bodies)
  }
 
  // ========== Private 헬퍼: 직렬화 ==========
 
  /**
- * Document 의 [com.starpiece.docunote.domain.document.model.ImageElement] 들이 가진 미디어를 모아
+ * Document 의 [com.starpiece.docunote.domain.document.model.ImageElement] 들의 원본 바이트를 모아
  * `referenceKey → ImageData` 매핑을 산출합니다.
  *
  * # traversal
  *
  * 1. [Document.pages] 순회 (sealed [com.starpiece.docunote.domain.document.model.Page]
  * 분기는 [com.starpiece.docunote.domain.document.model.Page.overlays] 공통 접근으로 흡수).
- * 2. 각 Page 의 `overlays` 를 종류 전체 `when` 으로 분기 — 미디어 바이트를 가진
+ * 2. 각 Page 의 `overlays` 를 종류 전체 `when` 으로 분기 — media 항목을 참조하는
  * [com.starpiece.docunote.domain.document.model.ImageElement] 만 처리하고 나머지 종류는
  * 빈 갈래. 새 [com.starpiece.docunote.domain.document.model.PageElement] 종류는 이
  * 분기에서 미디어 참조 여부를 정해야 컴파일된다.
- * 3. 각 element 의 [com.starpiece.docunote.domain.document.model.ImageElement.media] 를 참조 키별로
- * 하나의 [ImageData] 로 모은다. 같은 참조 키가 다시 나오면(같은 이미지의 다중 배치) 바이트가 같은
+ * 3. 각 element 의 원본 키([com.starpiece.docunote.domain.document.model.ImageElement.body])로 [bodies] 에서 원본
+ * 바이트를 찾아 참조 키(원본 키의 `raw`)별로 하나의 [ImageData] 로 모은다. 같은 참조 키가 다시 나오면(같은 이미지의 다중 배치) 바이트가 같은
  * 인스턴스거나 내용이 같을 때만 첫 항목을 유지하고, 다르면 [SerializationException] 으로 거부한다 —
  * 한 키에 바이트 하나만 쓸 수 있으므로 어느 한쪽을 조용히 버리면 그 이미지가 다른 이미지로 바뀐다.
  * 4. [Document] 는 mutation 없이 그대로 반환됩니다 (entity immutable val).
  *
  * @param document 원본 Document (반환값에 그대로 전달).
+ * @param bodies [document] 의 원본 본문 조회.
  * @return Pair<Document, Map<referenceKey, ImageData>> — 문서의 모든 이미지 참조 키가 매핑에 있다.
  * @throws SerializationException 같은 참조 키의 element 들이 서로 다른 바이트를 가진 경우
+ * @throws BodyUnavailableException [bodies] 에 원본이 없는 이미지가 있는 경우
  * @see <a href="/Guidelines/element종류추가가이드">element 종류 추가 가이드</a>
  */
  private fun extractAndReplaceImages(
- document: Document
+ document: Document,
+ bodies: BodyLookup
  ): Pair<Document, Map<String, ImageData>> {
  val imageDataMap = mutableMapOf<String, ImageData>()
 
@@ -440,18 +451,19 @@ class DnoteDocumentSerializer(
  for (element in page.overlays) {
  when (element) {
  is ImageElement -> {
- val bytes = element.media.bytes
- val existing = imageDataMap[element.referenceKey]
+ val referenceKey = element.body.raw
+ val bytes = (bodies.peek(element.body) ?: throw BodyUnavailableException(referenceKey)).bytes
+ val existing = imageDataMap[referenceKey]
  if (existing == null) {
- imageDataMap[element.referenceKey] = ImageData(
- referenceKey = element.referenceKey,
+ imageDataMap[referenceKey] = ImageData(
+ referenceKey = referenceKey,
  mimeType = element.mimeType,
  bytes = bytes
  )
  } else if (existing.bytes !== bytes && !existing.bytes.contentEquals(bytes)) {
  throw SerializationException(
  "같은 참조 키에 서로 다른 미디어 바이트가 실려 있습니다 " +
- "(referenceKey=${element.referenceKey}, documentId=${document.id.raw})"
+ "(referenceKey=$referenceKey, documentId=${document.id.raw})"
  )
  }
  // 같은 인스턴스 또는 같은 내용 — 같은 이미지의 다중 배치. 첫 항목 유지.
@@ -551,16 +563,17 @@ class DnoteDocumentSerializer(
  * write 하면 동시에 SHA-256 누적.
  *
  * 현재는 [Document] 가 `pages: List<Page>` 를 보유하며, sealed `Page` (PermanentPage /
- * EphemeralPage) + sealed `PageElement` (StrokeElement / ShapeElement / ImageElement) 의
- * polymorphic 직렬화는 kotlinx.serialization 의 [classDiscriminator] = "type" + 각 자식의
- * `@SerialName` 으로 자동 처리됩니다 (검증).
+ * EphemeralPage) 의 polymorphic 직렬화는 kotlinx.serialization 의 [classDiscriminator] = "type" + 각 자식의
+ * `@SerialName` 으로, overlay `PageElement` (StrokeElement / ShapeElement / ImageElement) 는 [writeJson] 에 결선된
+ * [OverlayWireSerializer] 가 같은 형상(`"type"` 갈래 + 필드)으로 씁니다.
  *
  * @return document.json 의 DnotePartEntry (required=true)
  */
  @OptIn(ExperimentalSerializationApi::class)
  private fun writeDocumentEntry(
  zip: ZipOutputStream,
- document: Document
+ document: Document,
+ writeJson: Json
  ): DnotePartEntry {
  val entry = ZipEntry(DnoteFormat.DOCUMENT_ENTRY_NAME).apply {
  method = ZipEntry.DEFLATED
@@ -790,19 +803,19 @@ class DnoteDocumentSerializer(
  /**
  * document.json byte → [Document] 역직렬화.
  *
- * 현재는 sealed `Page` (PermanentPage / EphemeralPage) + sealed `PageElement`
- * (StrokeElement / ShapeElement / ImageElement) 의 polymorphic decode 가
- * kotlinx.serialization 의 [classDiscriminator] = "type" + 각 자식의 `@SerialName`
- * 으로 자동 처리됩니다 (검증).
+ * sealed `Page` (PermanentPage / EphemeralPage) 의 polymorphic decode 는 kotlinx.serialization 의
+ * [classDiscriminator] = "type" + 각 자식의 `@SerialName` 으로, overlay `PageElement`
+ * (StrokeElement / ShapeElement / ImageElement) 는 [OverlayWireSerializer] 가 `"type"` 갈래로 처리합니다 — 획 ·
+ * 이미지 원본은 [pinning] 에 고정됩니다.
  *
  * 단방향 트리 구조이므로 reflection 기반 부모 참조 복원기 후처리 단계가 존재하지 않습니다.
  *
  * @throws DeserializationException 도메인 모델 역직렬화 실패 (알 수 없는 type 등)
  */
  @OptIn(ExperimentalSerializationApi::class)
- private fun parseDocument(bytes: ByteArray, entries: Map<String, ByteArray>): Document {
- // 읽기 Json 은 이 컨테이너의 항목 맵을 쥐므로 호출의 지역 값으로만 둔다(ImageMediaSerializer KDoc).
- val readJson = documentReadJson(json, entries)
+ private fun parseDocument(bytes: ByteArray, entries: Map<String, ByteArray>, pinning: BodyPinning): Document {
+ // 읽기 Json 은 이 컨테이너의 항목 맵을 쥐므로 호출의 지역 값으로만 둔다(OverlayWireSerializer KDoc).
+ val readJson = documentReadJson(json, entries, BodyKeys.interner(), pinning, imageLodEncoder)
  return try {
  readJson.decodeFromStream<Document>(ByteArrayInputStream(bytes))
  } catch (e: kotlinx.serialization.SerializationException) {
@@ -858,48 +871,45 @@ class DnoteDocumentSerializer(
  }
 
  /**
- * [base] 에 [ImageMedia] 의 contextual serializer [media] 를 결선한 Json — 합성 지점 하나.
+ * [base] 에 Page overlay([PageElement])의 contextual serializer [overlay] 를 결선한 Json — 합성 지점 하나.
  *
- * [com.starpiece.docunote.domain.document.model.ImageElement.media] 는 contextual 값이라, 이 결선이 없는
- * Json 은 이미지 element 를 encode · decode 하지 못한다. [base] 의 설정은 그대로 둔다.
+ * Page 의 `overlays` 는 contextual 값이라, 이 결선이 없는 Json 은 Page 를 encode · decode 하지 못한다. [base] 의
+ * 설정은 그대로 둔다 — overlay 직렬화기는 갈래 객체를 이 Json 의 설정(기본값 쓰기 · 모르는 키 무시)으로 쓰고 읽는다.
  */
- private fun composeDocumentJson(base: Json, media: ImageMediaSerializer): Json = Json(from = base) {
- serializersModule = base.serializersModule + SerializersModule { contextual(ImageMedia::class, media) }
+ private fun composeDocumentJson(base: Json, overlay: OverlayWireSerializer): Json = Json(from = base) {
+ serializersModule = base.serializersModule + SerializersModule { contextual(PageElement::class, overlay) }
  }
 
  /**
- * `document.json` 쓰기용 Json — 이미지 미디어를 참조 키 문자열로 쓴다.
+ * `document.json` 쓰기용 Json — 획 점은 [bodies] 의 원본에서 절대 EMU 로, 이미지는 참조 키 문자열로 쓴다.
  *
- * @param base 기반 설정 (기본 [createDefaultJson]).
+ * 반환된 Json 은 [bodies] 를 쥐므로 쓰기 호출의 지역 값으로만 쓴다.
+ *
+ * @param base 기반 설정.
+ * @param bodies 쓰는 문서의 원본 본문 조회.
  */
- internal fun documentWriteJson(base: Json = createDefaultJson()): Json =
- composeDocumentJson(base, ImageMediaSerializer.forWrite())
+ internal fun documentWriteJson(base: Json, bodies: BodyLookup): Json =
+ composeDocumentJson(base, OverlayWireSerializer.forWrite(bodies))
 
  /**
- * 한 컨테이너의 `document.json` 읽기용 Json — 참조 키로 [entries] 의 media 항목 바이트를 붙이고, 항목이
- * 없으면 [CorruptedContainerException] 을 던진다.
+ * 한 컨테이너의 `document.json` 읽기용 Json — 획 · 이미지 원본을 [pinning] 에 고정하고 LOD 를 만든다. 이미지
+ * 참조 키의 media 항목이 [entries] 에 없으면 [CorruptedContainerException] 을 던진다.
  *
  * 반환된 Json 은 [entries] 를 쥐므로 읽기 호출의 지역 값으로만 쓴다.
  *
- * @param base 기반 설정 (기본 [createDefaultJson]).
+ * @param base 기반 설정.
  * @param entries 그 컨테이너의 ZIP 항목 이름 → 바이트.
+ * @param keys 이 읽기의 키 표.
+ * @param pinning 읽은 원본을 고정할 저장소.
+ * @param imageLodEncoder 이미지 LOD 인코더.
  */
- internal fun documentReadJson(base: Json = createDefaultJson(), entries: Map<String, ByteArray>): Json =
- composeDocumentJson(base, ImageMediaSerializer.forContainer(entries))
-
- /**
- * mimeType → 파일 확장자 매핑.
- *
- * 지원 형식: PNG / JPEG / WebP.
- *
- * @throws IllegalArgumentException 지원하지 않는 mimeType
- */
- internal fun mimeTypeToExtension(mimeType: String): String = when (mimeType) {
- "image/png" -> "png"
- "image/jpeg" -> "jpg"
- "image/webp" -> "webp"
- else -> throw IllegalArgumentException("Unsupported image mimeType: $mimeType")
- }
+ internal fun documentReadJson(
+ base: Json,
+ entries: Map<String, ByteArray>,
+ keys: BodyKeyInterner,
+ pinning: BodyPinning,
+ imageLodEncoder: ImageLodEncoder,
+ ): Json = composeDocumentJson(base, OverlayWireSerializer.forRead(entries, keys, pinning, imageLodEncoder))
 
  /** ByteArray → 소문자 hex 문자열 (체크섬 표현용). */
  internal fun ByteArray.toLowerHex(): String =
@@ -908,12 +918,12 @@ class DnoteDocumentSerializer(
  /**
  * 모든 의존성을 주입하는 internal 팩토리 (테스트 전용).
  *
- * [Json] 만 주입합니다 (reflection 기반 부모 참조 복원기 의존 없음). 이미지 바이트는 element 가 가지므로
- * 따로 주입할 것이 없습니다.
+ * 이미지 LOD 인코더와 [Json] 을 주입합니다 (reflection 기반 부모 참조 복원기 의존 없음).
  */
  internal fun createForTest(
+ imageLodEncoder: ImageLodEncoder,
  json: Json = createDefaultJson()
  ): DnoteDocumentSerializer =
- DnoteDocumentSerializer(json)
+ DnoteDocumentSerializer(imageLodEncoder, json)
  }
 }

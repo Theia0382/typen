@@ -25,6 +25,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import com.starpiece.docunote.readDocumentForTest
+import com.starpiece.docunote.record
+import com.starpiece.docunote.saveDocument
 
 /**
  * DOCUNOTE-249 T-AC4-3/T-AC4-4 — AC4(격리) 통합 시나리오.
@@ -119,7 +122,7 @@ class RecoverySnapshotIsolationIntegrationTest : BaseTest() {
             // 실패 트리거 기록(D1/D2) → 복구 선택 후 readDocument(D3) 를 시뮬레이션.
             val invalid = invalidDocument()
             recoveryStore.record(itemId, invalid, failedAt = 1L, reason = SaveFailureReason(SaveFailureKind.INTERNAL, "disk full"))
-            val recovered = recoveryStore.readDocument(itemId)
+            val recovered = recoveryStore.readDocumentForTest(itemId)
             assertThat(recovered).isNotNull()
             assertThat(recovered?.id).isEqualTo(invalid.id)
 

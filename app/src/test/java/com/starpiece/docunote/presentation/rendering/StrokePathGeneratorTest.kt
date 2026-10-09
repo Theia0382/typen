@@ -19,6 +19,12 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
+import com.starpiece.docunote.testStroke
+import com.starpiece.docunote.generateOutlinePath
+import com.starpiece.docunote.generateOutlinePoints
+import com.starpiece.docunote.domain.document.body.StrokeBody
+import com.starpiece.docunote.domain.document.body.StrokePoints
+import com.starpiece.docunote.domain.layout.model.PointEMU
 
 /**
  * StrokePathGenerator 단위 테스트 및 성능 검증
@@ -90,7 +96,7 @@ class StrokePathGeneratorTest : BaseTest() {
                 bottom = (ys.max() + 1L).coerceAtLeast(ys.min() + 1L)
             )
         }
-        return StrokeElement(
+        return testStroke(
             id = ElementId.generate(),
             bounds = bounds,
             zOrder = 0,
@@ -832,20 +838,21 @@ class StrokePathGeneratorTest : BaseTest() {
      * **Long boundary 좌표 선정 사유**:
      * - Int.MAX_VALUE ≈ 2.1 * 10^9 초과 — narrow path 회귀 검증 영역 정합 (pre-164 `deltaY.toInt()`
      *   영역과 동일 boundary 영역).
-     * - 두 점 차이 ≥ 1.0 * 10^10 EMU — Float widening 안 Float precision (ulp) 영역 안 구분 가능
+     * - 두 점 차이 1.0 * 10^9 EMU — Float widening 안 Float precision (ulp) 영역 안 구분 가능
      *   (Float precision 영역 안 두 점 간 거리 ≥ 1 pixel 보장 → outline 생성 안 중복 필터 영역 외).
+     *   획 원본은 원점(bounds 좌상단) 기준 상대 좌표라 두 점 차이는 Int 범위 안이어야 한다 — 원점 자체는 Int 밖이다.
      */
     @Test
     fun `Long boundary stroke - emuToPixel widening SSoT 안 Path 생성 정합`() {
         // Arrange: Int.MAX_VALUE 초과 영역 안 Long boundary stroke
         //   `Int.MAX_VALUE.toLong() = 2_147_483_647L` (pre-164 narrow path 회귀 시 Int overflow 영역)
         //   `boundaryX1 = 3_000_000_000L` (Int.MAX_VALUE 초과 영역 — narrow path 회귀 검증 본질)
-        //   두 점 간 차이 1.0e10 EMU — Float widening 안 구분 가능 (중복 필터 회피)
+        //   두 점 간 차이 1.0e9 EMU — Float widening 안 구분 가능 (중복 필터 회피), 원점 기준 상대 좌표는 Int 안
         val boundaryX1: Long = 3_000_000_000L
         val boundaryY1: Long = 3_000_000_000L
-        // 두 번째 point — Float precision 안 구분 가능한 거리 (1.0e10 EMU ≈ 1750 pixel @ DPI=160)
-        val boundaryX2: Long = boundaryX1 + 10_000_000_000L
-        val boundaryY2: Long = boundaryY1 + 10_000_000_000L
+        // 두 번째 point — Float precision 안 구분 가능한 거리 (1.0e9 EMU ≈ 175,000 pixel @ DPI=160)
+        val boundaryX2: Long = boundaryX1 + 1_000_000_000L
+        val boundaryY2: Long = boundaryY1 + 1_000_000_000L
 
         val boundaryPoints = listOf(
             StrokePoint(x = boundaryX1, y = boundaryY1, pressure = 0.5f, timestamp = 1_000L),
@@ -916,5 +923,30 @@ class StrokePathGeneratorTest : BaseTest() {
 
         assertThat(left).isEmpty()
         assertThat(right).isEmpty()
+    }
+
+    // ===== 원점 덧셈은 EMU 에서 한 번 =====
+
+    @Test
+    fun `획 점의 픽셀 위치는 원점과 상대 좌표를 EMU 로 더한 뒤 한 번 변환한 값이다`() {
+        // 원점 x 5,000,000 + 상대 x 123,457 = 절대 5,123,457 EMU, 160 dpi.
+        // 오라클: Float(5,123,457) × (160f / 914,400f) 를 IEEE float32 로 손 계산한 값의 비트 = 1147150219 (896.49286f).
+        // 원점 · 상대를 따로 변환해 더하면 비트 1147150220 (896.4929f) 이 된다 — 아래 전제 단언이 두 값이 다름을 먼저 본다.
+        val origin = PointEMU(5_000_000L, 1_000_000L)
+        val separatelyConverted = CoordinateSystem.emuToPixel(5_000_000L, testDpi) + CoordinateSystem.emuToPixel(123_457L, testDpi)
+        assertWithMessage("전제: 따로 변환해 더한 값이 오라클과 달라야 이 테스트가 덧셈 위치를 가른다")
+            .that(separatelyConverted.toRawBits()).isNotEqualTo(1147150219)
+
+        // 수평 획 — 법선이 세로라 바깥선 점의 x 가 중심선 x 와 같다.
+        val body = StrokeBody(
+            listOf(
+                StrokePoint(x = 123_457L, y = 0L, pressure = 0.5f, timestamp = 0L),
+                StrokePoint(x = 623_457L, y = 0L, pressure = 0.5f, timestamp = 8L),
+            )
+        )
+        val (left, right) = generator.generateOutlinePoints(StrokePoints.of(body, origin), PenType.PEN, 2.0f)
+
+        assertThat(left.first().x.toRawBits()).isEqualTo(1147150219)
+        assertThat(right.first().x.toRawBits()).isEqualTo(1147150219)
     }
 }

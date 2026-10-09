@@ -44,7 +44,9 @@ import com.starpiece.docunote.domain.layout.model.VisualLineNeighbor
 import com.starpiece.docunote.domain.layout.model.VisualLineBounds
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeType
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testStroke
+import com.starpiece.docunote.testImage
 
 /**
  * EditorEngineImpl 단위 테스트 표준 fixture (A — 별도 파일).
@@ -467,7 +469,7 @@ internal object EditorEngineFixtures {
     fun newStrokeOverlay(
         elementId: ElementId = ElementId.generate(),
         bounds: RectEMU = RectEMU(left = 100, top = 100, right = 200, bottom = 200)
-    ): StrokeElement = StrokeElement(
+    ): StrokeElement = testStroke(
         id = elementId,
         bounds = bounds,
         zOrder = 0,
@@ -513,11 +515,11 @@ internal object EditorEngineFixtures {
         elementId: ElementId = ElementId.generate(),
         bounds: RectEMU = RectEMU(left = 600, top = 100, right = 800, bottom = 400),
         referenceKey: String = "media/test-image.png"
-    ): ImageElement = ImageElement(
+    ): ImageElement = testImage(
         id = elementId,
         bounds = bounds,
         zOrder = 0,
-        media = testImageMedia(referenceKey),
+        media = testMedia(referenceKey),
         mimeType = "image/png"
     )
 

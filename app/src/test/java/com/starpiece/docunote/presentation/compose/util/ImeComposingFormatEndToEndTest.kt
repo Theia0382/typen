@@ -23,6 +23,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.docunote.TestBodies
 
 /**
  * 한글 IME 조합 입력과 커서 서식(대기 서식 · 조합 중 서식 변경)의 종단 가드.
@@ -67,7 +68,8 @@ class ImeComposingFormatEndToEndTest {
         }
         viewModel = EditorViewModel(
             editorEngine = EditorEngineImpl(stubLayoutEngine, DefaultUndoStack(bufferWindowMs = 0L)),
-            initialDocument = built.document
+            initialDocument = built.document,
+            initialBodies = TestBodies.store
         )
         coordinator = ImeInputCoordinator(
             dispatch = viewModel::dispatch,

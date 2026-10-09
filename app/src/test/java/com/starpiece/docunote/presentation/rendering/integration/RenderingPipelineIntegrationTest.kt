@@ -19,6 +19,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.docunote.testStroke
+import com.starpiece.docunote.testImage
 
 /**
  * [RenderingPipelineImpl] + [DefaultPageRenderer] 통합 테스트.
@@ -167,7 +169,7 @@ class RenderingPipelineIntegrationTest : BaseTest() {
 
     /**
      * RPI-INTG-3: overlays zOrder ascending + 같은 zOrder 안정 tiebreaker (list 순서).
-     * StrokeElement(zOrder=10) → ShapeElement(zOrder=20) → ImageElement(zOrder=30) 순서로 그려짐.
+     * testStroke(zOrder=10) → ShapeElement(zOrder=20) → testImage(zOrder=30) 순서로 그려짐.
      */
     @Test
     fun rpiIntg3_overlays_zOrderAscending_stableTiebreaker() {

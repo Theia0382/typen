@@ -22,6 +22,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.docunote.TestBodies
 
 /**
  * [EditorViewModel] + 실 [EditorEngineImpl] 통합 — Bold 토글 → Enter → 입력의 종단 서식
@@ -85,7 +86,8 @@ class EditorViewModelRealEngineFormatInheritanceTest {
         )
         val viewModel = EditorViewModel(
             editorEngine = engine,
-            initialDocument = built.document
+            initialDocument = built.document,
+            initialBodies = TestBodies.store
         )
         // 초기 cursor 는 EditorViewModel 생성자가 첫 paragraph offset 0 으로 계산 — 본
         // 시나리오가 필요로 하는 문단 끝 위치(offset 5)로 명시 재설정한다.

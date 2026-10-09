@@ -24,6 +24,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.docunote.TestBodies
 
 /**
  * 조상 Box.onPreviewKeyEvent 결선 본문 [handleEditorPreviewKey] 를 통한 Enter 라우팅이 실
@@ -59,7 +60,7 @@ class EditorImeEnterRoutingHarnessTest : BaseTest() {
             layoutEngine = stubLayoutEngine,
             undoStack = DefaultUndoStack(bufferWindowMs = 0L)
         )
-        viewModel = EditorViewModel(editorEngine = realEngine, initialDocument = built.document)
+        viewModel = EditorViewModel(editorEngine = realEngine, initialDocument = built.document, initialBodies = TestBodies.store)
         coordinator = ImeInputCoordinator(
             dispatch = viewModel::dispatch,
             notifyComposing = viewModel::notifyComposingStateChanged,

@@ -3,8 +3,6 @@ package com.starpiece.docunote.presentation.image.cache
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import com.starpiece.docunote.BaseTest
-import com.starpiece.docunote.domain.image.model.ImageMedia
-import com.starpiece.docunote.domain.image.model.MediaBytes
 import io.mockk.every
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
@@ -21,6 +19,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.TestMedia
 
 /**
  * 단위 테스트 — [ImageBitmapCache.get] 의 픽셀 디코드나 목표 크기 축소가 실패하면 `null` 을 돌려준다(렌더러가 대체 표시를
@@ -35,7 +35,7 @@ import org.robolectric.annotation.Config
 @Config(manifest = Config.NONE)
 class ImageBitmapCacheDecodeFailureTest : BaseTest() {
 
-    private val media = ImageMedia("media/img-oom.png", MediaBytes(byteArrayOf(1, 2, 3)))
+    private val media = testMedia("media/img-oom.png", byteArrayOf(1, 2, 3))
 
     @Before
     fun setUp() {
@@ -80,14 +80,14 @@ class ImageBitmapCacheDecodeFailureTest : BaseTest() {
     fun `픽셀 디코드가 메모리 부족이면 null`() {
         pixelDecodeThrows(OutOfMemoryError("simulated out-of-memory decode"))
 
-        assertNull(ImageBitmapCache().get(media))
+        assertNull(ImageBitmapCache().get(media.key, media.body))
     }
 
     @Test
     fun `대조 - 픽셀 디코드가 예외면 null`() {
         pixelDecodeThrows(IllegalStateException("simulated decode failure"))
 
-        assertNull(ImageBitmapCache().get(media))
+        assertNull(ImageBitmapCache().get(media.key, media.body))
     }
 
     /**
@@ -100,7 +100,7 @@ class ImageBitmapCacheDecodeFailureTest : BaseTest() {
         pixelDecodeReturns(2100, 1400, sample)
         every { Bitmap.createScaledBitmap(any(), any(), any(), any()) } throws OutOfMemoryError("simulated out-of-memory scale")
 
-        assertNull(ImageBitmapCache().get(media))
+        assertNull(ImageBitmapCache().get(media.key, media.body))
         assertTrue(sample.isRecycled)
     }
 
@@ -109,7 +109,7 @@ class ImageBitmapCacheDecodeFailureTest : BaseTest() {
         val sample = Bitmap.createBitmap(10, 10, Bitmap.Config.ARGB_8888)
         pixelDecodeReturns(2100, 1400, sample)
 
-        val bitmap = ImageBitmapCache().get(media)
+        val bitmap = ImageBitmapCache().get(media.key, media.body)
 
         assertNotNull(bitmap)
         assertEquals(2048 to 1365, bitmap!!.width to bitmap.height)

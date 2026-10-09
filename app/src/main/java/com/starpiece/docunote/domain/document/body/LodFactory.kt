@@ -45,9 +45,11 @@ object LodFactory {
         }
 
         val keep = BooleanArray(n)
-        keep[0] = true
-        keep[n - 1] = true
-        markKept(xs, ys, keep)
+        if (n > 0) {
+            keep[0] = true
+            keep[n - 1] = true
+            markKept(xs, ys, keep)
+        }
 
         val kept = keep.count { it }
         val lodXs = IntArray(kept)

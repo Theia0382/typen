@@ -44,7 +44,12 @@ import org.robolectric.annotation.Config
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testImage
+import com.starpiece.docunote.deserializeDocument
+import com.starpiece.docunote.readDocumentForTest
+import com.starpiece.docunote.record
+import com.starpiece.docunote.mediaBytes
 
 /**
  * [SidecarRecoverySnapshotStore] 단위 테스트 — 기록 실측 / 세대 대조 / 읽기 처분 / 세대 교체.
@@ -110,11 +115,11 @@ class SidecarRecoverySnapshotStoreTest : BaseTest() {
 
     /** 이미지 1 개를 포함한 최소 유효 [Document] — 이미지 element 가 [bytes] 를 가진다. */
     private fun documentWithImage(referenceKey: String, bytes: ByteArray): Document {
-        val image = ImageElement(
+        val image = testImage(
             id = ElementId.generate(),
             bounds = RectEMU(left = 0, top = 0, right = 5000, bottom = 4000),
             zOrder = 1,
-            media = testImageMedia(referenceKey, bytes),
+            media = testMedia(referenceKey, bytes),
             mimeType = "image/png",
         )
         return wrapInDocument(listOf(image))
@@ -155,14 +160,14 @@ class SidecarRecoverySnapshotStoreTest : BaseTest() {
             assertThat(metaFile(itemId).exists()).isTrue()
 
             // 표준 deserialize (검증 게이트 포함) 로도 정상 라운드트립해야 한다 — 유효 문서 케이스.
-            val restored = payloadFile(itemId).inputStream().use { serializer.deserialize(it) }
+            val restored = payloadFile(itemId).inputStream().use { serializer.deserializeDocument(it) }
 
             assertThat(restored.id).isEqualTo(document.id)
             val restoredImage = (restored.pages.first() as PermanentPage).overlays.first() as ImageElement
-            assertThat(restoredImage.referenceKey).isEqualTo(referenceKey)
+            assertThat(restoredImage.body.raw).isEqualTo(referenceKey)
             assertThat(restoredImage.mimeType).isEqualTo("image/png")
             // media 포함 동등성 — 기록한 바이트가 복원된 이미지 element 에 그대로 붙는다.
-            assertThat(restoredImage.media.bytes.contentEquals(MediaBytes(ByteArray(64) { it.toByte() }))).isTrue()
+            assertThat(restoredImage.mediaBytes.contentEquals(MediaBytes(ByteArray(64) { it.toByte() }))).isTrue()
         }
 
     // ========================================
@@ -316,13 +321,13 @@ class SidecarRecoverySnapshotStoreTest : BaseTest() {
         val document = documentWithImage(referenceKey, bytes)
         store.record(itemId, document, failedAt = 1L, reason = SaveFailureReason(SaveFailureKind.INTERNAL, "boom"))
 
-        val restored = store.readDocument(itemId)
+        val restored = store.readDocumentForTest(itemId)
 
         assertThat(restored).isNotNull()
         assertThat(restored?.id).isEqualTo(document.id)
         // deserializeForRecovery 가 payload 의 media 항목 바이트를 이미지 element 에 붙인다.
         val restoredImage = (restored!!.pages.first() as PermanentPage).overlays.first() as ImageElement
-        assertThat(restoredImage.media.bytes.contentEquals(MediaBytes(ByteArray(32) { (it * 3).toByte() }))).isTrue()
+        assertThat(restoredImage.mediaBytes.contentEquals(MediaBytes(ByteArray(32) { (it * 3).toByte() }))).isTrue()
     }
 
     @Test
@@ -335,7 +340,7 @@ class SidecarRecoverySnapshotStoreTest : BaseTest() {
         // ZIP 컨테이너로서 읽을 수 없는 payload 로 손상시킨다.
         payloadFile(itemId).writeText("이건 .dnote ZIP 이 아니다", Charsets.UTF_8)
 
-        val restored = store.readDocument(itemId)
+        val restored = store.readDocumentForTest(itemId)
 
         assertThat(restored).isNull()
         assertThat(payloadFile(itemId).exists()).isFalse()
@@ -367,7 +372,7 @@ class SidecarRecoverySnapshotStoreTest : BaseTest() {
         val proposed = store.findProposable(itemId)
         assertThat(proposed).isEqualTo(RecoverySnapshotMeta(failedAt = 2L, reason = SaveFailureReason(SaveFailureKind.INTERNAL, "second failure")))
 
-        val restored = store.readDocument(itemId)
+        val restored = store.readDocumentForTest(itemId)
         assertThat(restored?.id).isEqualTo(second.id)
         assertThat(restored?.id).isNotEqualTo(first.id)
     }

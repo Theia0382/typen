@@ -1,24 +1,27 @@
 package com.starpiece.docunote.domain.document.model
 
+import com.starpiece.docunote.domain.document.body.BodyKeys
+import com.starpiece.docunote.domain.document.body.LodFactory
+import com.starpiece.docunote.domain.document.body.StrokeBody
+import com.starpiece.docunote.domain.document.body.StrokeBodyKey
+import com.starpiece.docunote.domain.document.body.StrokeLod
 import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
+import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
 
 /**
  * 손글씨 스트로크 element ([PageElement] 의 sealed 자식 1/3).
  *
- * Page-First Domain Model 에서 손글씨 스트로크는 [PageElement] 자식으로 직접 정의됩니다.
+ * element 는 늘 메모리에 있는 **머리**(식별자 · bounds · 겹침 층 · 펜 속성)와 원본 본문의 키 [body], 저용량 상세판
+ * [lod] 를 가진다. 원본 점(본문)은 문서 값 밖, 본문 저장소([com.starpiece.docunote.domain.document.body.BodyStore])가
+ * [body] 키로 쥔다.
  *
- * `Stroke` 클래스 (handwriting/model/Stroke.kt) 는 사용하지 않습니다. 손글씨 고유 속성
- * ([penType] / [color] / [baseWidth] / [points]) 을 본 element 의 inline 필드로 직접 보유합니다.
- *
- * Stroke 클래스를 import 하지 않고, [PenType] / [StrokePoint] 만 재사용합니다.
- *
- * 좌표계: 모든 좌표는 Page-local EMU. [bounds] 는 Page 좌상단 = `(0, 0)` 기준 절대 좌표.
- * 직렬화: `@SerialName("stroke")` 으로 [PageElement] sealed polymorphism discriminator 부여.
+ * 좌표계: [bounds] 는 Page-local EMU 절대 좌표(Page 좌상단 = `(0, 0)`). 원본 점과 LOD 점은 [origin](bounds 좌상단)
+ * 기준 element-local 상대 EMU 다 — 점의 절대 위치는 [origin] 과 상대 좌표를 `Long` 으로 더한 값이다.
+ * 직렬화: 이 element 는 직렬화 어노테이션을 갖지 않는다 — `.dnote` wire(`"type": "stroke"`, 점은 절대 EMU)는 Data
+ * 층의 overlay 직렬화기가 쓰고 읽는다.
  *
  * **invariant**:
  * - **I-PE1** ([PageElement] 공통): `bounds.width > 0 && bounds.height > 0` —
@@ -30,15 +33,14 @@ import kotlinx.serialization.Serializable
  * @property penType 펜 타입 (PEN / PRESSURE_PEN / HIGHLIGHTER / ERASER)
  * @property color 펜 색상 (ARGB Int)
  * @property baseWidth 펜 기본 굵기 (Points 단위, [PenType.getDefaultWidth] 등 참고)
- * @property points 스트로크 점 sequence (EMU 좌표 + 필압 + 시각)
+ * @property body 원본 점의 키. 기본값이 없다.
+ * @property lod 원본에서 만든 저용량 상세판 — 원본이 메모리에 없을 때 화면이 대신 그린다. 기본값이 없다.
  *
  * @see PageElement
  * @see PenType
- * @see StrokePoint
+ * @see StrokeBody
  * @see <a href="/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.9.1 / §5.8</a>
  */
-@Serializable
-@SerialName("stroke")
 class StrokeElement(
     override val id: ElementId,
     override val bounds: RectEMU,
@@ -46,7 +48,8 @@ class StrokeElement(
     val penType: PenType,
     val color: Int,
     val baseWidth: Float,
-    val points: List<StrokePoint>
+    val body: StrokeBodyKey,
+    val lod: StrokeLod
 ) : PageElement {
 
     init {
@@ -60,32 +63,23 @@ class StrokeElement(
         }
     }
 
+    /** 원본 · LOD 점의 기준 원점 — [bounds] 좌상단(Page-local EMU). */
+    val origin: PointEMU get() = PointEMU(bounds.left, bounds.top)
+
     /**
      * Y 축 평행 이동된 새 [StrokeElement] 반환 ([PageElement.translatedY] override).
      *
-     * **평행 이동 대상 좌표** (Page-local 절대 EMU 좌표 보유):
-     * - [bounds] 의 `top` / `bottom` 만 [deltaY] 만큼 이동 (`left` / `right` 는 X 좌표이므로 보존).
-     * - [points] 안 모든 [StrokePoint] 의 `y` 좌표를 [deltaY] 만큼 이동
-     *   ([StrokePoint] 는 렌더링 단계에서 `CoordinateSystem.emuToPixel(point.y, dpi)` 로
-     *   직접 변환되는 Page-local 절대 좌표 — bounds 와 동일 좌표계).
-     *
-     * **inline 필드 보존**: [id] / [zOrder] / [penType] / [color] / [baseWidth] 모두 보존.
-     * [points] 리스트의 size / 각 [StrokePoint] 의 `pressure` / `timestamp` 도 보존.
-     *
-     * [bounds] (RectEMU, Long) 와 [points] 안 [StrokePoint] 의 `y` (Long) 모두 Long 자연
-     * 산술로 [deltaY] (Long) 와 직접 결합. narrow conversion 없이 Long 자연 처리.
+     * [bounds] 의 `top` / `bottom` 만 [deltaY] 만큼 옮긴다. 점은 [origin] 기준 상대 좌표라 [origin] 이 함께 옮겨지는
+     * 것으로 평행 이동이 끝난다 — [body] · [lod] 인스턴스를 그대로 넘기고 원본을 읽지 않는다.
      *
      * @param deltaY Y 방향 평행 이동량 (EMU). 양수 = 아래로, 음수 = 위로.
-     * @return 좌표가 평행 이동된 새 [StrokeElement] (id / zOrder / pen 속성 / point 부속 정보 보존).
+     * @return 좌표가 평행 이동된 새 [StrokeElement] (id / zOrder / pen 속성 / body / lod 보존).
      */
     override fun translatedY(deltaY: Long): StrokeElement {
         val translatedBounds = bounds.copy(
             top = bounds.top + deltaY,
             bottom = bounds.bottom + deltaY
         )
-        val translatedPoints = points.map { strokePoint ->
-            strokePoint.copy(y = strokePoint.y + deltaY)
-        }
         return StrokeElement(
             id = id,
             bounds = translatedBounds,
@@ -93,15 +87,15 @@ class StrokeElement(
             penType = penType,
             color = color,
             baseWidth = baseWidth,
-            points = translatedPoints
+            body = body,
+            lod = lod
         )
     }
 
     /**
      * 겹침 층 값만 바꾼 [StrokeElement] 반환 ([PageElement.withZOrder] override).
      *
-     * [zOrder] 가 현재 값과 같으면 this 를 반환한다. 아니면 [id] / [bounds] / [penType] /
-     * [color] / [baseWidth] 를 보존하고 [points] 는 리스트 **참조를 그대로** 옮긴다.
+     * [zOrder] 가 현재 값과 같으면 this 를 반환한다. 아니면 나머지 필드를 모두 보존한다.
      *
      * @param zOrder 새로 배정할 겹침 층 값.
      * @return [zOrder] 를 가진 [StrokeElement] (값이 같으면 this).
@@ -115,37 +109,41 @@ class StrokeElement(
             penType = penType,
             color = color,
             baseWidth = baseWidth,
-            points = points
+            body = body,
+            lod = lod
         )
     }
 
     companion object {
 
         /**
-         * [StrokePoint] list + 펜 속성으로부터 immutable [StrokeElement] 를 산출하는 factory.
+         * 절대 EMU 점 목록 + 펜 속성으로 새 획을 만든다 — element 와 그 원본 본문을 함께 돌려준다.
          *
          * # bounds 산출 정책 (I-PE1 invariant 보장)
          *
-         * 누적된 point 의 (x, y) min/max 로부터 [RectEMU] 를 산출하며, 단일 점 / 정지 stroke
-         * 의 경우 [RectEMU.EPSILON] 만큼의 padding 을 자동 적용하여 I-PE1 (width > 0 && height > 0)
-         * invariant 를 보장합니다.
+         * 점의 (x, y) min/max 로부터 [RectEMU] 를 산출하며, 단일 점 / 정지 stroke 의 경우 [RectEMU.EPSILON] 만큼의
+         * padding 을 자동 적용하여 I-PE1 (width > 0 && height > 0) invariant 를 보장합니다.
          *
-         * [ElementId.generate] 로 신규 ID 발급, [StackingTier.HANDWRITING] 의 zOrder 값으로
-         * 손글씨 겹침 층에 배정한다.
+         * 원본 본문은 점에서 bounds 좌상단을 뺀 상대 좌표다. 원본 키는 [BodyKeys.newStroke] 로 새로 발급하고, LOD 는
+         * [LodFactory.strokeLod] 로 이 자리에서 만든다. [ElementId.generate] 로 신규 ID 발급, [StackingTier.HANDWRITING]
+         * 의 zOrder 값으로 손글씨 겹침 층에 배정한다.
          *
-         * @param points 스트로크 점 sequence (page-local EMU 좌표 + 필압). 비어있으면 안 됩니다.
+         * 호출자는 돌려받은 [NewStroke.body] 를 element 의 [StrokeElement.body] 키로 본문 저장소에 고정한 뒤 element 를
+         * 문서에 넣는다.
+         *
+         * @param points 스트로크 점 sequence (page-local 절대 EMU 좌표 + 필압). 비어있으면 안 됩니다.
          * @param penType 펜 타입 ([PenType]).
          * @param color ARGB Int 색상.
          * @param baseWidth 기본 선 굵기 (Points 단위).
-         * @return 산출된 [StrokeElement].
-         * @throws IllegalArgumentException [points] 가 비어있는 경우.
+         * @return 새 element 와 그 원본 본문.
+         * @throws IllegalArgumentException [points] 가 비어있거나, 점 범위가 너무 넓어 상대 좌표가 `Int` 를 넘는 경우.
          */
         fun create(
             points: List<StrokePoint>,
             penType: PenType,
             color: Int,
             baseWidth: Float
-        ): StrokeElement {
+        ): NewStroke {
             require(points.isNotEmpty()) {
                 "StrokeElement.create: points must not be empty"
             }
@@ -168,15 +166,35 @@ class StrokeElement(
                 bottom = if (maxY > minY) maxY else minY + RectEMU.EPSILON
             )
 
-            return StrokeElement(
+            val body = StrokeBody(points.map { it.copy(x = relative(it.x, bounds.left), y = relative(it.y, bounds.top)) })
+            val element = StrokeElement(
                 id = ElementId.generate(),
                 bounds = bounds,
                 zOrder = StackingTier.HANDWRITING.zOrder,
                 penType = penType,
                 color = color,
                 baseWidth = baseWidth,
-                points = points
+                body = BodyKeys.newStroke(),
+                lod = LodFactory.strokeLod(body)
             )
+            return NewStroke(element, body)
         }
+
+        /** 원점 [origin] 기준 상대 좌표 — `Long` 범위를 넘으면 [IllegalArgumentException]. */
+        private fun relative(value: Long, origin: Long): Long =
+            try {
+                Math.subtractExact(value, origin)
+            } catch (e: ArithmeticException) {
+                throw IllegalArgumentException("StrokeElement.create: 점 범위가 너무 넓어 상대 좌표가 Long 을 넘습니다", e)
+            }
     }
 }
+
+/**
+ * [StrokeElement.create] 의 결과 — 새 element 와 그 원본 본문. 본문은 element 의 [StrokeElement.body] 키로 본문 저장소에
+ * 고정해야 한다.
+ *
+ * @property element 새 획 element.
+ * @property body element 의 원본 점(상대 EMU).
+ */
+class NewStroke(val element: StrokeElement, val body: StrokeBody)

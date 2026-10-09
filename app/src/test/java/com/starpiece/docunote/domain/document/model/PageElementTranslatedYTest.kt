@@ -13,7 +13,10 @@ import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import org.junit.Test
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testStroke
+import com.starpiece.docunote.testImage
+import com.starpiece.docunote.absolutePoints
 
 /**
  * [PageElement.translatedY] 자체 검증 단위 테스트 (산출).
@@ -46,7 +49,7 @@ class PageElementTranslatedYTest {
             StrokePoint(x = 200L, y = 400L, pressure = 0.7f, timestamp = 1_100L),
             StrokePoint(x = 250L, y = 600L, pressure = 0.9f, timestamp = 1_200L)
         )
-        val original = StrokeElement(
+        val original = testStroke(
             id = originalId,
             bounds = baseBounds,
             zOrder = 3,
@@ -62,10 +65,10 @@ class PageElementTranslatedYTest {
         assertThat(translated.bounds.bottom).isEqualTo(900)
         assertThat(translated.bounds.left).isEqualTo(100)
         assertThat(translated.bounds.right).isEqualTo(1_000)
-        assertThat(translated.points.map { it.y }).containsExactly(350L, 500L, 700L).inOrder()
-        assertThat(translated.points.map { it.x }).containsExactly(150L, 200L, 250L).inOrder()
-        assertThat(translated.points.map { it.pressure }).containsExactly(0.5f, 0.7f, 0.9f).inOrder()
-        assertThat(translated.points.map { it.timestamp }).containsExactly(1_000L, 1_100L, 1_200L).inOrder()
+        assertThat(translated.absolutePoints.map { it.y }).containsExactly(350L, 500L, 700L).inOrder()
+        assertThat(translated.absolutePoints.map { it.x }).containsExactly(150L, 200L, 250L).inOrder()
+        assertThat(translated.absolutePoints.map { it.pressure }).containsExactly(0.5f, 0.7f, 0.9f).inOrder()
+        assertThat(translated.absolutePoints.map { it.timestamp }).containsExactly(1_000L, 1_100L, 1_200L).inOrder()
         assertThat(translated.id).isEqualTo(originalId)
         assertThat(translated.zOrder).isEqualTo(3)
         assertThat(translated.penType).isEqualTo(PenType.PEN)
@@ -75,7 +78,7 @@ class PageElementTranslatedYTest {
 
     @Test
     fun `StrokeElement translatedY negative moves bounds and points up`() {
-        val original = StrokeElement(
+        val original = testStroke(
             id = ElementId.generate(),
             bounds = RectEMU(left = 100, top = 500, right = 1_000, bottom = 800),
             zOrder = 0,
@@ -91,12 +94,12 @@ class PageElementTranslatedYTest {
 
         assertThat(translated.bounds.top).isEqualTo(200)
         assertThat(translated.bounds.bottom).isEqualTo(500)
-        assertThat(translated.points.first().y).isEqualTo(250)
+        assertThat(translated.absolutePoints.first().y).isEqualTo(250)
     }
 
     @Test
     fun `StrokeElement translatedY zero is idempotent on coordinates`() {
-        val original = StrokeElement(
+        val original = testStroke(
             id = ElementId.generate(),
             bounds = baseBounds,
             zOrder = 0,
@@ -111,14 +114,14 @@ class PageElementTranslatedYTest {
         val translated = original.translatedY(deltaY = 0L)
 
         assertThat(translated.bounds).isEqualTo(original.bounds)
-        assertThat(translated.points).isEqualTo(original.points)
+        assertThat(translated.absolutePoints).isEqualTo(original.absolutePoints)
         assertThat(translated.id).isEqualTo(original.id)
     }
 
     @Test
     fun `StrokeElement translatedY preserves empty points list`() {
         // Note: points 가 비어있어도 bounds 만 의미 있게 평행 이동 (실 사용에서 비정상이지만 contract 검증)
-        val original = StrokeElement(
+        val original = testStroke(
             id = ElementId.generate(),
             bounds = baseBounds,
             zOrder = 0,
@@ -132,7 +135,7 @@ class PageElementTranslatedYTest {
 
         assertThat(translated.bounds.top).isEqualTo(250)
         assertThat(translated.bounds.bottom).isEqualTo(850)
-        assertThat(translated.points).isEmpty()
+        assertThat(translated.absolutePoints).isEmpty()
     }
 
     // ========================================================================
@@ -231,11 +234,11 @@ class PageElementTranslatedYTest {
     fun `ImageElement translatedY positive moves bounds down and preserves inline fields`() {
         val originalId = ElementId.generate()
         val originalTransform = ElementTransform(offsetX = 5L, offsetY = 7L, rotation = 30f)
-        val original = ImageElement(
+        val original = testImage(
             id = originalId,
             bounds = baseBounds,
             zOrder = 2,
-            media = testImageMedia("media/img-test.png"),
+            media = testMedia("media/img-test.png"),
             mimeType = "image/png",
             transform = originalTransform
         )
@@ -248,8 +251,8 @@ class PageElementTranslatedYTest {
         assertThat(translated.bounds.right).isEqualTo(1_000)
         assertThat(translated.id).isEqualTo(originalId)
         assertThat(translated.zOrder).isEqualTo(2)
-        assertThat(translated.referenceKey).isEqualTo("media/img-test.png")
-        assertThat(translated.media).isSameInstanceAs(original.media)
+        assertThat(translated.body.raw).isEqualTo("media/img-test.png")
+        assertThat(translated.body).isSameInstanceAs(original.body)
         assertThat(translated.mimeType).isEqualTo("image/png")
         assertThat(translated.transform).isEqualTo(originalTransform)
     }
@@ -263,11 +266,11 @@ class PageElementTranslatedYTest {
                 dashPattern = LineDash.DASH
             )
         )
-        val original = ImageElement(
+        val original = testImage(
             id = ElementId.generate(),
             bounds = baseBounds,
             zOrder = 1,
-            media = testImageMedia("media/img-style.png"),
+            media = testMedia("media/img-style.png"),
             mimeType = "image/png",
             style = nonDefaultStyle
         )
@@ -281,11 +284,11 @@ class PageElementTranslatedYTest {
 
     @Test
     fun `ImageElement translatedY negative moves bounds up`() {
-        val original = ImageElement(
+        val original = testImage(
             id = ElementId.generate(),
             bounds = RectEMU(left = 100, top = 500, right = 1_000, bottom = 800),
             zOrder = 0,
-            media = testImageMedia("media/img-x.jpg"),
+            media = testMedia("media/img-x.jpg"),
             mimeType = "image/jpeg"
         )
 
@@ -297,11 +300,11 @@ class PageElementTranslatedYTest {
 
     @Test
     fun `ImageElement translatedY zero is idempotent on bounds`() {
-        val original = ImageElement(
+        val original = testImage(
             id = ElementId.generate(),
             bounds = baseBounds,
             zOrder = 0,
-            media = testImageMedia("media/img-y.webp"),
+            media = testMedia("media/img-y.webp"),
             mimeType = "image/webp"
         )
 
@@ -344,7 +347,7 @@ class PageElementTranslatedYTest {
         val largeDeltaY: Long = Int.MAX_VALUE.toLong() + 1L  // 2_147_483_648L (Int 영역 초과)
         val baseY: Long = 100_000L
 
-        val original = StrokeElement(
+        val original = testStroke(
             id = ElementId.generate(),
             // bounds.top/bottom 영역 — Long 자연 산술 안 평행 이동 보장
             bounds = RectEMU(left = 100, top = baseY, right = 1_000, bottom = baseY + 100_000L),
@@ -376,11 +379,11 @@ class PageElementTranslatedYTest {
         // StrokePoint y 평행 이동 (Long 자연 산술 — narrow conversion 0)
         val expectedY1: Long = baseY + largeDeltaY  // 2_147_583_648L
         val expectedY2: Long = (baseY + 50_000L) + largeDeltaY  // 2_147_633_648L
-        assertThat(translated.points.map { it.y }).containsExactly(expectedY1, expectedY2).inOrder()
+        assertThat(translated.absolutePoints.map { it.y }).containsExactly(expectedY1, expectedY2).inOrder()
         // x / pressure / timestamp 보존 (deltaY 영역 외)
-        assertThat(translated.points.map { it.x }).containsExactly(150L, 200L).inOrder()
-        assertThat(translated.points.map { it.pressure }).containsExactly(0.5f, 0.7f).inOrder()
-        assertThat(translated.points.map { it.timestamp }).containsExactly(0L, 1L).inOrder()
+        assertThat(translated.absolutePoints.map { it.x }).containsExactly(150L, 200L).inOrder()
+        assertThat(translated.absolutePoints.map { it.pressure }).containsExactly(0.5f, 0.7f).inOrder()
+        assertThat(translated.absolutePoints.map { it.timestamp }).containsExactly(0L, 1L).inOrder()
 
         // 본질적 회귀 검증 — expectedTop 영역이 Int.MAX_VALUE 초과임을 명시 (회귀 시 음수 발생)
         assertThat(expectedTop).isGreaterThan(Int.MAX_VALUE.toLong())
@@ -394,7 +397,7 @@ class PageElementTranslatedYTest {
     @Test
     fun `PageElement translatedY returns same sealed branch for all 3 children`() {
         val children: List<PageElement> = listOf(
-            StrokeElement(
+            testStroke(
                 id = ElementId.generate(),
                 bounds = baseBounds,
                 zOrder = 0,
@@ -412,11 +415,11 @@ class PageElementTranslatedYTest {
                     vertices = listOf(PointEMU(x = 100, y = 200), PointEMU(x = 1_000, y = 800))
                 )
             ),
-            ImageElement(
+            testImage(
                 id = ElementId.generate(),
                 bounds = baseBounds,
                 zOrder = 0,
-                media = testImageMedia("media/img-z.png"),
+                media = testMedia("media/img-z.png"),
                 mimeType = "image/png"
             )
         )

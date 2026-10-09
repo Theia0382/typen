@@ -29,7 +29,9 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testStroke
+import com.starpiece.docunote.testImage
 
 /**
  * 단위 테스트 — EditorEngineImpl 의 Editor spec §11.1
@@ -502,15 +504,15 @@ class EditorEngineImplApplyPageSettingsTest {
         transform = ElementTransform.IDENTITY
     )
 
-    private fun imageAt(left: Long, top: Long, right: Long, bottom: Long): ImageElement = ImageElement(
+    private fun imageAt(left: Long, top: Long, right: Long, bottom: Long): ImageElement = testImage(
         id = ElementId.generate(),
         bounds = RectEMU(left, top, right, bottom),
         zOrder = StackingTier.GRAPHICS.zOrder,
-        media = testImageMedia("media/fixture.png"),
+        media = testMedia("media/fixture.png"),
         mimeType = "image/png"
     )
 
-    private fun strokeAt(left: Long, top: Long, right: Long, bottom: Long): StrokeElement = StrokeElement(
+    private fun strokeAt(left: Long, top: Long, right: Long, bottom: Long): StrokeElement = testStroke(
         id = ElementId.generate(),
         bounds = RectEMU(left, top, right, bottom),
         zOrder = StackingTier.HANDWRITING.zOrder,

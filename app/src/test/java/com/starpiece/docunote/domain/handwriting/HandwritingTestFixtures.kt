@@ -9,6 +9,7 @@ import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.testStroke
 
 /**
  * 손글씨 모듈 통합 테스트 픽스처 — Page-First Domain Model 정합.
@@ -142,7 +143,7 @@ object HandwritingTestFixtures {
         )
         val xs = points.map { it.x }
         val ys = points.map { it.y }
-        return StrokeElement(
+        return testStroke(
             id = ElementId.generate(),
             bounds = RectEMU(
                 left = xs.min(),
