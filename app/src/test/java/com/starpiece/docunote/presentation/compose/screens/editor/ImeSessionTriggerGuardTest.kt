@@ -361,13 +361,13 @@ class ImeSessionTriggerGuardTest : BaseTest() {
         assertWithMessage("T15h — 거둔 지우개 커서는 선택을 접지 않아야 한다")
             .that(editorViewModel.selection.value.isCollapsed).isFalse()
 
-        // 대조 — 시작과 확정이 한 프레임(사이에 composition 없음)인 획도 놓음이다.
+        // 대조 — 시작과 손 뗌이 한 프레임(사이에 composition 없음)인 점 하나짜리 획(펜 점찍기 — 점이 모자라 폐기)도 놓음이다.
         composeTestRule.runOnIdle {
             handwritingViewModel.startLiveStroke(pageId, StrokePoint(1_000L, 1_000L, 1f))
             handwritingViewModel.endLiveStroke(PenType.PEN, color = 0, baseWidth = 2f)
         }
         composeTestRule.waitForIdle()
-        assertSessionInactive("T15h — 한 프레임 안에 시작 · 확정된 획도 놓음이라 세션이 비활성이어야 한다(STROKE_RELEASE)")
+        assertSessionInactive("T15h — 한 프레임 안에 시작 · 손 뗌된 점 하나짜리 획도 놓음이라 세션이 비활성이어야 한다(STROKE_RELEASE)")
     }
 
     @Test

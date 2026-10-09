@@ -218,6 +218,8 @@ class HandwritingViewModel(
      * 가 `null` 로 reset 됩니다. 호출자가 별도 pageId 를 전달하지 않으므로 각인된 상태와 어긋나는
      * 제3의 owner 표면이 타입 수준에서 성립하지 않습니다.
      *
+     * 진행 중 stroke 가 있었으면 최소 point 수 미만으로 폐기돼도 [strokeReleases] 를 1 늘린다(손을 뗀 획이다).
+     *
      * @param penType 펜 종류 (StrokeElement.penType 으로 사용).
      * @param color 펜 색상 (ARGB Int).
      * @param baseWidth 펜 기본 굵기 (Points 단위).
@@ -309,6 +311,8 @@ class HandwritingViewModel(
      *
      * band 이탈 프레임에서 직전 유효 위치를 보존하지 않고 즉시 숨기는 이유: 정지한 잔상이 "실제
      * 지워지는 대상이 있는 위치" 라는 커서의 시각=히트 정합 주장을 오히려 훼손하기 때문이다.
+     *
+     * 보이던 커서를 숨겼으면 [eraserReleases] 를 1 늘린다 — 커서가 없을 때의 호출은 소멸이 아니다.
      */
     fun clearEraserCursor() {
         // 상태 전이 시에만 로그 · 소멸 횟수 — 이미 null 인 상태에서의 중복 호출(이탈 프레임 연속·finally

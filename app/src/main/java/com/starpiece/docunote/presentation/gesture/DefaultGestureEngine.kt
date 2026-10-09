@@ -30,7 +30,10 @@ import com.starpiece.docunote.presentation.input.InputMode
  * pre-gate 가 담당한다(엔진 `process` 호출 전). 따라서 [GestureState.Idle] + [GestureEvent.PointerDown]
  * 의 손글씨 / 도형 분기는 pre-gate 가 그 모드의 첫 이벤트를 주입한 상황을 기술한 것이며, 실제로는
  * pre-gate 가 해당 이벤트를 손글씨·도형 경로로 직접 보내 이 분기 자체가 production 에서 도달되지
- * 않는다.
+ * 않는다. 손가락-펜 손가락은 예외가 하나 있다 — down 의 hit 가 텍스트 선택 핸들 · 선택된 element 이면
+ * ([FingerPenTouch.routesToEngine]) 어댑터가 손글씨 pre-gate 를 건너뛰고 `PointerDown` 을 엔진에 주입하며,
+ * [GestureState.Idle] 의 손글씨 분기가 그 hit 를 빼므로 이 down 은 손가락-펜 꺼짐 Touch 처럼
+ * [GestureState.SingleTouch] 로 간다(이 분기의 조건 판정은 production 경로다).
  *
  * 이미지 배치 모드는 예외다 — 어댑터가 [GestureContext.placementActive] 를 baking 해 지우개 입력·손글씨·Mouse
  * pre-gate 를 건너뛰고 `PointerDown` 을 엔진에 주입하면, [GestureState.Idle] 의 첫 분기가 포인터 종류와
