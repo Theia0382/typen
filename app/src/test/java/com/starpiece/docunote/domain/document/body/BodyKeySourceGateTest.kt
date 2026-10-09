@@ -1,0 +1,47 @@
+package com.starpiece.docunote.domain.document.body
+
+import com.google.common.truth.Truth.assertWithMessage
+import org.junit.Test
+import java.io.File
+
+/**
+ * 본문 키의 정체성 규칙 소스 게이트.
+ *
+ * 저장소는 키를 약한 정체성 맵으로 쥐고 비트맵 캐시는 키 인스턴스로 hit 를 가른다 — 키가 값 비교를 하거나 발급 자리
+ * 밖에서 만들어지면 "같은 키 = 같은 원본" 이 조용히 깨진다(다른 원본이 같은 키로 묶이거나, 한 원본이 다른 키로 갈라져
+ * 고정이 풀린다). 이 성질은 실행 테스트로는 위반을 찾아내기 어려워 소스 텍스트로 잠근다.
+ *
+ * - [BodyKey] 와 하위 클래스는 `equals` · `hashCode` 를 재정의하지 않는다.
+ * - 키 생성자(`StrokeBodyKey(` · `MediaBodyKey(`)와 [BodyKey] 상속은 `BodyKey.kt` 밖에 없다 — 발급은 [BodyKeys] 하나.
+ */
+class BodyKeySourceGateTest {
+
+    private val keySource: String by lazy { File(KEY_SOURCE_PATH).readText() }
+
+    @Test
+    fun bodyKeys_doNotOverrideEquality() {
+        assertWithMessage("BodyKey.kt 에 equals / hashCode 재정의가 있다 — 키 비교는 인스턴스 정체성이어야 한다")
+            .that(keySource).doesNotContainMatch("""fun\s+(equals|hashCode)\s*\(""")
+    }
+
+    @Test
+    fun bodyKeys_areConstructedOnlyInTheKeyFile() {
+        val construction = Regex("""\b(StrokeBodyKey|MediaBodyKey)\s*\(|:\s*BodyKey\s*\(\s*\)""")
+        val offenders = File(MAIN_SOURCE_ROOT).walkTopDown()
+            .filter { it.isFile && it.extension == "kt" && it.path.replace('\\', '/') != KEY_SOURCE_PATH }
+            .flatMap { file ->
+                file.readLines().mapIndexedNotNull { index, line ->
+                    if (construction.containsMatchIn(line)) "${file.path}:${index + 1}: ${line.trim()}" else null
+                }
+            }
+            .toList()
+
+        assertWithMessage("본문 키를 BodyKey.kt 밖에서 만들거나 상속한다 — 발급은 BodyKeys 로만 한다")
+            .that(offenders).isEmpty()
+    }
+
+    private companion object {
+        private const val MAIN_SOURCE_ROOT = "src/main/java"
+        private const val KEY_SOURCE_PATH = "src/main/java/com/starpiece/docunote/domain/document/body/BodyKey.kt"
+    }
+}

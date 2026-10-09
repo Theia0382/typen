@@ -1,0 +1,45 @@
+package com.starpiece.docunote.domain.document.body
+
+import java.util.WeakHashMap
+
+/**
+ * 모든 원본을 메모리에 고정하는 본문 저장소.
+ *
+ * 맵은 [WeakHashMap] 이다 — [BodyKey] 가 `equals` · `hashCode` 를 재정의하지 않으므로 키 비교는 인스턴스 정체성이고,
+ * 키는 약하게 쥔다. 그래서 고정 원본의 수명은 키 인스턴스의 도달성이다: 문서 값 · Undo 스냅샷 · 진행 중 저장 같은
+ * 값이 키를 모두 놓으면 GC 가 키를 거두고, 그 뒤 이 저장소를 처음 읽거나 쓸 때 항목이 정리되어 원본도 도달 불가가
+ * 된다. 원본([Body])은 키를 참조하지 않는다.
+ *
+ * [WeakHashMap] 은 읽기(`get`)도 내부 정리로 맵을 바꾸므로 읽기 · 쓰기 모두 한 잠금 안에서 한다.
+ *
+ * [close] 는 아무것도 하지 않는다 — 맵은 이 저장소 인스턴스와 함께 도달 불가가 된다.
+ */
+class MemoryBodyStore : BodyStore {
+
+    private val lock = Any()
+    private val bodies = WeakHashMap<BodyKey, Body>()
+
+    override fun peek(key: StrokeBodyKey): StrokeBody? = synchronized(lock) { bodies[key] as StrokeBody? }
+
+    override fun peek(key: MediaBodyKey): MediaBody? = synchronized(lock) { bodies[key] as MediaBody? }
+
+    override suspend fun require(key: StrokeBodyKey): StrokeBody = peek(key) ?: throw BodyUnavailableException(key.raw)
+
+    override suspend fun require(key: MediaBodyKey): MediaBody = peek(key) ?: throw BodyUnavailableException(key.raw)
+
+    override fun pin(key: StrokeBodyKey, body: StrokeBody) = pinBody(key, body)
+
+    override fun pin(key: MediaBodyKey, body: MediaBody) = pinBody(key, body)
+
+    override fun close() = Unit
+
+    private fun pinBody(key: BodyKey, body: Body) {
+        synchronized(lock) {
+            val existing = bodies[key]
+            check(existing == null || existing === body) {
+                "이미 다른 원본으로 고정된 키입니다 (key=${key.raw})"
+            }
+            bodies[key] = body
+        }
+    }
+}
