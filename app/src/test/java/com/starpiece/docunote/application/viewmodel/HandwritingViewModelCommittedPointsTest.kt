@@ -1,0 +1,53 @@
+package com.starpiece.docunote.application.viewmodel
+
+import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.handwriting.model.PenType
+import com.starpiece.docunote.domain.handwriting.model.StrokePoint
+import io.mockk.mockk
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Before
+import org.junit.Test
+
+/**
+ * 단위 테스트 — [HandwritingViewModel.endLiveStroke] 가 문서에 넣는 점 목록은 진행 중 목록([LiveStrokePoints])이
+ * 아니라 같은 원소의 정확한 크기 새 목록이다. 진행 중 목록은 여분 용량을 가진 저장소를 공유하므로, 그대로 문서에
+ * 넣으면 문서가 그 저장소를 쥔다.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class HandwritingViewModelCommittedPointsTest : BaseTest() {
+
+    private lateinit var handwritingViewModel: HandwritingViewModel
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        handwritingViewModel = HandwritingViewModel(mockk(relaxed = true))
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `확정한 획의 점 목록은 진행 중 목록이 아니고 원소가 같다`() {
+        val points = (0L until 5L).map { StrokePoint(x = it * 10, y = it * 20, pressure = 0.5f, timestamp = it) }
+        handwritingViewModel.startLiveStroke(PageId.generate(), points[0])
+        points.drop(1).forEach { handwritingViewModel.continueLiveStroke(it) }
+
+        val element = handwritingViewModel.endLiveStroke(PenType.PEN, 0xFF000000.toInt(), 2.0f)
+
+        assertNotNull(element)
+        assertFalse(element!!.points is LiveStrokePoints)
+        assertEquals(points, element.points)
+    }
+}

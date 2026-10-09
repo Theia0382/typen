@@ -2406,6 +2406,29 @@ class LocalLibraryRepositoryTest : BaseTest() {
  coVerify(exactly = 1) { documentRepository.loadDocument(any()) }
  }
 
+ /**
+ * LLR-ET-10: 본문 로드가 메모리 부족([OutOfMemoryError])으로 끝나도 예외 로드 실패(LLR-ET-7)와 같이 실패를
+ * 기억하고 `null` 을 돌려준다 — `Error` 가 확보 밖으로 새면 Library 카드의 코루틴에서 앱이 종료된다.
+ */
+ @Test
+ fun LLR_ET_10_ensureThumbnail_outOfMemoryLoad_remembersFailure_loadsOnce() = runTest(testDispatcher) {
+ val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+ val item = repository.createDocument(displayName = "LLR-ET-10 메모리 부족")
+ repository.awaitThumbnailIdle()
+
+ val finalFile = File(context.cacheDir, "library/thumbnails/${item.id}.webp")
+ assertThat(finalFile.delete()).isTrue()
+ coEvery { documentRepository.loadDocument(any()) } throws
+ OutOfMemoryError("simulated out-of-memory load for ensureThumbnail")
+
+ val first = repository.ensureThumbnail(item.id)
+ val second = repository.ensureThumbnail(item.id)
+
+ assertThat(first).isNull()
+ assertThat(second).isNull()
+ coVerify(exactly = 1) { documentRepository.loadDocument(any()) }
+ }
+
  // ================================================================
  // 썸네일 렌더 규약 1회 purge (LLR-PURGE-1~5)
  //
