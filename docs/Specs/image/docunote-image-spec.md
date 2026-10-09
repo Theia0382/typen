@@ -310,9 +310,12 @@ data class ImageCrop(
 |---|---|---|
 | `ImageEngine.buildImage` | 미디어/MIME/삽입 사각형 → immutable `ImageElement` builder, `zOrder` 는 도형·이미지 겹침 층 값(0) 고정 — 호출자 지정 인자 없음 (§2.1) | `app/src/main/java/com/starpiece/docunote/domain/image/ImageEngine.kt:buildImage` |
 | `ImagePlacement.naturalSize` | 픽셀 크기 · DPI → 원본 크기 원점 사각형(`CoordinateSystem.pixelToEMU`, 축마다 최소 1 EMU) (§12.2) | `app/src/main/java/com/starpiece/docunote/domain/image/ImagePlacement.kt:naturalSize` |
+| `ImageDownscale.targetSize` | 원본 픽셀 크기 → 긴 변 상한(기본 `MAX_DIMENSION`) 안의 목표 픽셀 크기. 상한 이하면 원본 그대로, 넘으면 비율을 지킨 축척(Float 곱 뒤 버림, 최소 1) — 긴 변은 상한 이하이고 단정도 곱 때문에 상한보다 1 작을 수 있다. 삽입 배치 크기 · 비트맵 디코드의 단일 권위 (§6.2) | `app/src/main/java/com/starpiece/docunote/domain/image/ImageDownscale.kt:targetSize` |
+| `ImageDownscale.sampleSize` | 원본 · 목표 픽셀 크기 → 디코드 표본 배율(두 변이 목표 이상으로 남는 가장 큰 2 의 거듭제곱) (§6.2) | `app/src/main/java/com/starpiece/docunote/domain/image/ImageDownscale.kt:sampleSize` |
+| `PixelSize` | 두 변 1 이상의 픽셀 크기 값 (§6.2) | `app/src/main/java/com/starpiece/docunote/domain/image/ImageDownscale.kt:PixelSize` |
 | `ImagePlacement.place` | 원본 크기 · 중심점 · 페이지 사각형 · 본문 영역 → 삽입 사각형. 맞춤 기준 = 본문 영역 중 페이지 안 부분(페이지와 겹치지 않으면 페이지 전체 — 음수 여백으로 본문이 페이지 밖에 나간 입력도 받는다), 확대 없음, 중심점은 페이지 밖(음수 포함)도 받는다, 결과는 페이지 안 (§12.2) | `app/src/main/java/com/starpiece/docunote/domain/image/ImagePlacement.kt:place` |
 | `ImageMedia` · `MediaBytes` | 이미지 미디어 값 — 참조 키 + 읽기 전용 원본 바이트(`size` · `openStream` · `writeTo` · `contentEquals`), 정체성 동등 (§13) | `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageMedia.kt:ImageMedia` · `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageMedia.kt:MediaBytes` |
-| `ImageBitmapCache.get(media)` | 미디어 → 디코딩 비트맵. hit = 참조 키 일치 + 원본 바이트 정체성 (§5.3) | `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache` |
+| `ImageBitmapCache.get(media)` | 미디어 → 디코딩 비트맵(긴 변 상한 안의 목표 크기). hit = 참조 키 일치 + 원본 바이트 정체성, 디코드 · 축소 실패(메모리 부족 포함)면 null (§5.3) | `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache` |
 | `ImageRenderer` (render/renderHandles/renderCropPreview) | Page-local 좌표계 이미지 렌더링 — §5.1 이 계약 표 소유. 편집 chrome (핸들 · crop 마커) 의 크기 규격은 호출자가 표시 시점 배율로 역보정해 인자로 넘긴다 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ImageRenderer.kt:ImageRenderer` |
 | `ImageViewModel` 공개 API | 배치 모드(준비·고스트·확정·취소)/선택/변환/crop/스타일 편집/순서 조정 — 공개 메서드 목록은 §4.4 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:ImageViewModel` |
 | `ImageViewModel.transformController` | 입력 레이어의 drag-loop 직접 구동 + `ElementControllerSet` 조립용 controller 노출 (§4.1) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:transformController` |
@@ -496,7 +499,7 @@ fun prepareImagePlacement(contentUri: Uri, onComplete: (success: Boolean) -> Uni
 2. Content URI -> `readBytesAndMetadata(uri)` [Dispatchers.IO]
    - `contentResolver.openInputStream(uri)` -> `readBytes()` (single-pass)
    - `BitmapFactory.Options.inJustDecodeBounds = true`로 픽셀 크기 추출 (Bitmap 할당 0)
-   - `MAX_RENDER_DIMENSION` (2048) 초과 시 비례 축소된 픽셀 크기 보고
+   - 긴 변 상한을 넘으면 `ImageDownscale.targetSize` 의 목표 픽셀 크기를 보고(§6.2) — 비트맵 디코드도 같은 크기를 만든다
 3. 원본 크기 `ImagePlacement.naturalSize(width, height, dpi)` 를 **먼저** 구한다(환산이 실패하면 대기 이미지를 바꾸지 않는다) → `generateReferenceKey(mimeType)` → `ImageMedia(referenceKey, MediaBytes(bytes))`
 4. `pendingPlacement` 교체 — 이미 대기 이미지가 있었으면 **새 이미지를 읽는 데 성공한 뒤** 교체한다(이전 대기 이미지는 놓인다). 새 이미지를 읽지 못하면 이전 대기 이미지를 그대로 둔다
 5. 마무리 — 자기 읽기 세대가 현재일 때만 `insertMode = PLACING`(대기 이미지가 있으면) 또는 `IDLE`. `onComplete(success)` 는 항상 부른다(`success` 는 3~4 단계 도달 여부 — 추출 실패 · 예외 · 취소면 `false`). 읽기를 시작하거나 취소할 때마다 세대를 올려, 취소된 읽기의 늦은 마무리가 그 뒤 시작한 읽기의 상태를 덮지 않게 한다
@@ -645,7 +648,7 @@ fun updateSelectedImageStyle(style: ImageStyle)
 
 | 상수 | 값 | 설명 |
 |------|-----|------|
-| `MAX_RENDER_DIMENSION` | 2048 | 다운샘플링 최대 dimension. ImageBitmapCache + prepareImagePlacement 양쪽에서 참조 |
+| `ImageDownscale.MAX_DIMENSION` | 코드 정본(`app/src/main/java/com/starpiece/docunote/domain/image/ImageDownscale.kt:MAX_DIMENSION`) | 편집 · 배치 이미지의 긴 변 상한(px). 삽입 배치 크기와 비트맵 디코드가 같은 산식(`ImageDownscale.targetSize`)으로 쓴다 (§6.2) |
 
 ---
 
@@ -778,16 +781,17 @@ class ImageBitmapCache {
 | Bitmap Config | `ARGB_8888` (4 bytes/pixel) |
 | 비우는 경로 | 없다 — 공개 API 로 비우지 않는다. 항목은 바이트 상한을 넘을 때 LRU 로 밀려나거나, 같은 참조 키를 다른 원본 바이트로 조회해 디코딩에 성공할 때 새 항목으로 교체된다(디코딩에 실패하면 앞 항목이 그대로 남는다). 그 밖에는 캐시 인스턴스가 사는 동안 비트맵이 남는다 |
 
-**다운샘플링**: `BitmapFactory.Options.inSampleSize` 사용. `ImageViewModel.MAX_RENDER_DIMENSION` (2048) 초과 시 2의 거듭제곱 배율로 축소.
+**디코드 크기**: 원본의 긴 변이 상한을 넘으면 `ImageDownscale.targetSize` 의 목표 크기로 디코드한다 — 삽입 배치 크기와 같은 산식이다(§6.2). `BitmapFactory.Options.inSampleSize` 표본(`ImageDownscale.sampleSize`)으로 먼저 읽고 목표 크기로 정확히 줄인다.
 
 **`get` 알고리즘**:
 
 1. `cache.get(media.referenceKey)` -- 항목이 있고 그 원본 바이트가 `media.bytes` 와 같은 인스턴스면 hit, 즉시 반환
 2. Cache miss(원본이 다른 항목 · 원본이 이미 해제된 항목 포함): `media.bytes` 를 읽는다
-3. `calculateInSampleSize(bytes)` -- 스트림 `inJustDecodeBounds` 로 다운샘플링 비율 계산
-4. `BitmapFactory.decodeStream(bytes.openStream(), null, options)` -- Bitmap 디코딩
-5. `cache.put(referenceKey, Entry(bitmap, WeakReference(bytes)))` -- 캐시 저장(같은 키의 앞 항목 교체)
-6. Bitmap 반환 (디코딩 실패 시 null)
+3. 스트림 `inJustDecodeBounds` 로 원본 픽셀 크기를 읽고 목표 크기 · 표본 배율을 정한다(§6.2). 크기를 읽지 못하면 표본 1 · 축소 없음
+4. `BitmapFactory.decodeStream(bytes.openStream(), null, options)` -- 표본 배율로 디코딩
+5. 디코딩 결과가 목표 크기와 다르면 `Bitmap.createScaledBitmap` 으로 목표 크기에 정확히 맞춘다 — 반환이 다른 인스턴스일 때만 표본 비트맵을 놓는다(같은 크기면 원본 인스턴스를 돌려주므로)
+6. `cache.put(referenceKey, Entry(bitmap, WeakReference(bytes)))` -- 캐시 저장(같은 키의 앞 항목 교체)
+7. Bitmap 반환. 디코딩 · 축소가 실패하면(예외 · 메모리 부족 `OutOfMemoryError` 모두) 이미 디코딩한 표본 비트맵을 놓고 null — 렌더러가 대체 표시를 그린다
 
 **원본 정체성 확인**: 참조 키는 문서 사이에서 유일하지 않을 수 있다(같은 키에 다른 바이트를 실은 외부 파일). 키만으로 hit 하면 다른 문서의 비트맵을 보여 주므로 원본 바이트의 정체성을 함께 본다. 원본은 약한 참조로만 기억해 캐시가 바이트를 붙들지 않는다 — 캐시가 강하게 쥐는 것은 비트맵뿐이다(상한 50MB).
 
@@ -933,14 +937,17 @@ object LinePaintConfigurator {
 
 ### 6.2 Bitmap 스케일링 [목표 설계]
 
-**MAX_RENDER_DIMENSION SSoT**: `ImageViewModel.MAX_RENDER_DIMENSION = 2048`
+**긴 변 상한 산식의 단일 권위**: `ImageDownscale`(Domain — `domain/image`). 상한 값 · 목표 크기 · 표본 배율의 정본은 그 코드다([ADR-0219](/Decisions/ADR-0219-이미지긴변상한산식의Domain단일권위와표본정확축소디코드)).
 
-이미지 원본 크기가 2048px 초과 시 두 곳에서 동일 상수를 참조하여 일관된 다운샘플링 적용:
+- **목표 크기** `targetSize(source, maxDimension = MAX_DIMENSION)` — 상한 이하면 원본 그대로, 넘으면 비율을 지켜 긴 변을 상한 이하로 줄인 크기(두 변 최소 1). 축척을 단정도로 곱한 뒤 버리므로 긴 변이 상한보다 1 작은 원본이 있다 — 산식은 `app/src/main/java/com/starpiece/docunote/domain/image/ImageDownscale.kt:targetSize` 가 정본이다.
+- **표본 배율** `sampleSize(source, target)` — 표본 디코드의 두 변(정수 나눗셈)이 모두 목표 이상으로 남는 가장 큰 2 의 거듭제곱. 표본으로 읽은 뒤 목표 크기로 정확히 줄이므로, 표본만으로 상한을 맞출 때처럼 상한을 겨우 넘는 이미지가 절반 근처까지 떨어지지 않는다.
 
 | 적용 위치 | 동작 |
 |----------|------|
-| `ImageViewModel.readBytesAndMetadata` | 삽입 시점: 비례 축소된 픽셀 크기로 EMU bounds 산출 |
-| `ImageBitmapCache.calculateInSampleSize` | 렌더링 시점: `inSampleSize` (2의 거듭제곱)으로 Bitmap 다운샘플링 |
+| `ImageViewModel.readBytesAndMetadata` | 삽입 시점: 목표 픽셀 크기로 원본 크기(EMU)를 정한다 |
+| `ImageBitmapCache.get` | 렌더링 시점(편집 · PDF · 썸네일 공통): 표본 디코드 뒤 목표 크기로 정확히 축소 |
+
+같은 원본이면 두 곳의 픽셀 크기가 같다. crop 은 정규화 분율이라(§2.4) 디코드 크기가 바뀌어도 같은 영역을 가리킨다.
 
 ### 6.3 ElementTransform 적용 순서 [목표 설계]
 
@@ -1025,12 +1032,14 @@ graph LR
 | `ImageInsertMode` | 이미지 *삽입* 라이프사이클 전용 3상태(IDLE/INSERTING/PLACING) — 조작 상태(`ElementTransformMode`)와 분리 보유 (§4.2) |
 | 배치 모드 | 이미지를 고른 뒤 놓을 위치를 누르기를 기다리는 모드 — 권위는 대기 이미지(`pendingPlacement` non-null) (§12) |
 | 대기 이미지 | 골랐지만 아직 문서에 넣지 않은 이미지 — 미디어와 원본 크기를 보관한다(`PendingImagePlacement`) (§4.3) |
-| 원본 크기 | 이미지 픽셀 크기를 화면 DPI 로 EMU 환산한 원점 사각형 — `ImagePlacement.naturalSize` (§12.2) |
+| 원본 크기 | 이미지 픽셀 크기를 화면 DPI 로 EMU 환산한 원점 사각형 — `ImagePlacement.naturalSize` (§12.2). 픽셀 크기는 긴 변 상한 안의 목표 크기다 |
+| 목표 크기 | 원본 픽셀 크기를 긴 변 상한 안으로 비례 축소한 픽셀 크기 — 삽입 배치와 비트맵 디코드가 같은 값을 쓴다(`ImageDownscale.targetSize`) (§6.2) |
+| 표본 배율 | 비트맵을 2 의 거듭제곱 간격으로 먼저 읽는 배율 — 두 변이 목표 크기 이상으로 남는 가장 큰 값(`ImageDownscale.sampleSize`) (§6.2) |
 | 고스트 | 배치 모드에서 누르고 있는 동안 보이는, 지금 놓으면 들어갈 이미지의 반투명 미리보기 — 확정과 같은 산식으로 만든다(`PlacementGhost`) (§12.4) |
 | `ElementTransformMode` | Image/Shape 공통 조작 상태 머신(IDLE/SELECTED/MOVING/RESIZING/ROTATING/CROPPING) — [Shape Spec](/Specs/shape/docunote-shape-spec) 과 공유. `CROPPING` 은 Image 전용 (§4.2) |
 | owner 페이지 원점 | 선택 element 가 귀속된 page 의 페이지 원점 — 그 page 좌상단의 content-pixel 위치(가로 · 세로 2 차원. 주축은 앞 page 주축 길이 누적, 교차축은 문서 최대 교차축 길이 중심축 정렬이라 교차축이 가장 긴 page 는 0 — 상하 배열이면 가로가 최대 폭 중심축 정렬, 세로가 앞 page 높이 누적) — 계약 정본은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §18 (§5.4) |
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageMedia.kt:ImageMedia` · `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageStyle.kt:ImageCrop` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ImageCropGeometry.kt:ImageCropGeometry` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:ImageInsertMode` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformMode.kt:ElementTransformMode` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:PendingImagePlacement` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:PlacementGhost` · `app/src/main/java/com/starpiece/docunote/domain/image/ImagePlacement.kt:naturalSize`
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageMedia.kt:ImageMedia` · `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageStyle.kt:ImageCrop` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ImageCropGeometry.kt:ImageCropGeometry` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:ImageInsertMode` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformMode.kt:ElementTransformMode` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:PendingImagePlacement` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:PlacementGhost` · `app/src/main/java/com/starpiece/docunote/domain/image/ImagePlacement.kt:naturalSize` · `app/src/main/java/com/starpiece/docunote/domain/image/ImageDownscale.kt:targetSize` · `app/src/main/java/com/starpiece/docunote/domain/image/ImageDownscale.kt:sampleSize`
 
 ## 10. 관련 ADR [위임]
 
@@ -1055,6 +1064,7 @@ graph LR
 | [ADR-0203](/Decisions/ADR-0203-이미지원본바이트의문서값운반과도달성회수) | 직접 — §13 이미지 원본 바이트를 element 의 미디어로 운반하고 그 수명을 문서 값의 도달성으로 두는 결정, §2.5 · §2.6 · §3.1 의 폐지, §3.2 쓰기의 같은 참조 키 다른 바이트 거부, §5.3 캐시의 원본 정체성 확인, §12.3 배치 취소가 대기 이미지 · 고스트를 놓는 형태의 근거 |
 | [ADR-0204](/Decisions/ADR-0204-렌더파이프라인전역캐시무효화진입점의폐지) | 직접 — §5.3 비트맵 캐시의 공개 표면이 조회 · 통계뿐이고 비우는 API 없이 상한 LRU · 같은 키 다른 원본 교체로만 항목이 바뀌는 근거 |
 | [ADR-0168](/Decisions/ADR-0168-배치판정입력의잉크경계와선폭반영) | 직접 — §2.3 `inkOutsetEmu`(테두리 잉크 돌출량), §4.4 "페이지 경계" 항의 판정 입력(잉크 경계), `updateSelectedImageStyle` · `commitImageCrop` 커밋의 페이지 안 평행 이동 근거 |
+| [ADR-0219](/Decisions/ADR-0219-이미지긴변상한산식의Domain단일권위와표본정확축소디코드) | 직접 — §5.3 · §6.2 의 표본 + 정확 축소 디코드와 §2.7 · §11 의 긴 변 상한 산식 단일 권위(`ImageDownscale`)의 근거 |
 
 ## 11. 관련 코드 위치 [계약]
 
@@ -1063,6 +1073,7 @@ graph LR
 | `app/src/main/java/com/starpiece/docunote/domain/image/ImageEngine.kt` | 이미지 빌더 엔진 interface (§2.1) |
 | `app/src/main/java/com/starpiece/docunote/domain/image/ImageEngineImpl.kt` | `ImageEngine` 표준 구현 (§2.2) |
 | `app/src/main/java/com/starpiece/docunote/domain/image/ImagePlacement.kt` | 원본 크기 환산 · 삽입 사각형 배치 산식 (§12.2) |
+| `app/src/main/java/com/starpiece/docunote/domain/image/ImageDownscale.kt` | 긴 변 상한 산식 — 목표 크기 · 표본 배율 · `PixelSize` (§6.2) |
 | `app/src/main/java/com/starpiece/docunote/domain/document/model/ImageElement.kt` | `PageElement` sealed 자식, immutable element 모델 (§2.3) |
 | `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageStyle.kt` | `ImageStyle` / `ImageCrop` — 테두리 + crop 스타일 모델 (§2.4) |
 | `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageMedia.kt` | 이미지 미디어 값 `ImageMedia` · 읽기 전용 원본 바이트 `MediaBytes` (§13) |
@@ -1075,7 +1086,7 @@ graph LR
 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementControllerSet.kt` | Shape/Image 공용 hit test 합성 (`resolve`, §4.4) |
 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ImageRenderer.kt` | 이미지 sub-renderer interface (§5.1) |
 | `app/src/main/java/com/starpiece/docunote/presentation/image/rendering/ImageRendererImpl.kt` | `ImageRenderer` 표준 구현 — render/renderHandles/renderCropPreview (§5.2) |
-| `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt` | Bitmap LRU 캐시 (§5.3) |
+| `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt` | Bitmap 디코드(표본 + 정확 축소) · LRU 캐시 (§5.3) |
 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImageLayer.kt` | 선택 이미지 핸들/프리뷰 Composable (§5.4) |
 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImagePlacementGhostLayer.kt` | 배치 고스트 레이어 — 반투명 오프스크린 안 `ImageRenderer.render` (§12.4) |
 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImagePlacementDimLayer.kt` | 페이지 바깥 dim 레이어 · dim 구멍 산출 (§12.4) |

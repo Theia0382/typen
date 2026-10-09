@@ -33,11 +33,11 @@ import java.util.concurrent.ConcurrentHashMap
  *
  * # 실패 기억
  *
- * 로드나 렌더가 실패한 항목은 [failed] 에 기억해 두고, [ensure] 가 본문을 다시 로드하지 않고 바로 `null` 을
- * 돌려준다 — Library 그리드는 화면 밖 카드를 버렸다가 다시 합성하므로, 기억이 없으면 손상된 문서를
- * 스크롤할 때마다 전체 로드 · 렌더를 반복한다. 기억은 새 생성 요청([launch] — 편집 저장 · 생성 · Import ·
- * 확보), 생성 성공, 삭제([discard])에서 버린다. 디스크에 남기지 않는다 — 프로세스가 다시 시작하면 한 번
- * 다시 시도한다.
+ * 로드(메모리 부족 같은 `Error` 포함)나 렌더가 실패한 항목은 [failed] 에 기억해 두고, [ensure] 가 본문을 다시
+ * 로드하지 않고 바로 `null` 을 돌려준다 — Library 그리드는 화면 밖 카드를 버렸다가 다시 합성하므로, 기억이
+ * 없으면 손상된 문서를 스크롤할 때마다 전체 로드 · 렌더를 반복한다. 기억은 새 생성 요청([launch] — 편집 저장 ·
+ * 생성 · Import · 확보), 생성 성공, 삭제([discard])에서 버린다. 디스크에 남기지 않는다 — 프로세스가 다시
+ * 시작하면 한 번 다시 시도한다.
  *
  * # 잠금 규칙
  *
@@ -189,8 +189,8 @@ internal class LibraryThumbnailLifecycle(
      * 동시 진입 2건이 모두 '부재' 로 판정하는 좁은 경합창은 등록부 chain 이 흡수한다 — 렌더가
      * 순차 2회가 될 수는 있으나 tmp 경로·최종 교체는 여전히 per-id 직렬화 안이다.
      *
-     * 문서 로드 실패 또는 렌더 실패 시 `null` 을 반환한다. 취소([CancellationException])는
-     * 삼키지 않고 그대로 전파한다.
+     * 문서 로드 실패(메모리 부족 같은 `Error` 포함) 또는 렌더 실패 시 `null` 을 반환한다.
+     * 취소([CancellationException])는 삼키지 않고 그대로 전파한다.
      *
      * # 교착 방지 규칙
      *
@@ -218,7 +218,9 @@ internal class LibraryThumbnailLifecycle(
             // 취소는 협조적으로 전파한다 — 카드가 화면 밖으로 나가 produceState 코루틴이 취소된
             // 경우 이를 삼키면 호출자가 '생성 실패' 로 오인하고 취소 전파가 끊긴다.
             throw e
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            // 메모리 부족(OutOfMemoryError) 같은 Error 도 로드 실패다 — 여기서 잡지 않으면 실패를 기억하지 못하고
+            // Library 카드의 코루틴까지 올라가 앱이 종료된다.
             Log.w(TAG, "ensureThumbnail: failed to load document for id=$itemId", e)
             failed.add(itemId)
             return null

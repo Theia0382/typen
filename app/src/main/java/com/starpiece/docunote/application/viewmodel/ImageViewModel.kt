@@ -17,8 +17,10 @@ import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.domain.image.ImageDownscale
 import com.starpiece.docunote.domain.image.ImageEngine
 import com.starpiece.docunote.domain.image.ImagePlacement
+import com.starpiece.docunote.domain.image.PixelSize
 import com.starpiece.docunote.domain.image.model.ImageMedia
 import com.starpiece.docunote.domain.image.model.ImageStyle
 import com.starpiece.docunote.domain.image.model.MediaBytes
@@ -146,9 +148,6 @@ class ImageViewModel(
 
     companion object {
         private const val TAG = "ImageViewModel"
-
-        /** 다운샘플링 최대 dimension (LRU 캐시 정합 — Bitmap 크기 상한). */
-        internal const val MAX_RENDER_DIMENSION = 2048
     }
 
     // ==================== 공통 조작 controller (VM-local 생성, Koin 무변경) ====================
@@ -628,7 +627,8 @@ class ImageViewModel(
      *
      * 1. **byte payload**: 대기 이미지 · 삽입 element 의 [ImageMedia] 바이트 (저장 시 .dnote `media/` ZIP entry 로 영속화).
      * 2. **metadata**: [BitmapFactory.Options.inJustDecodeBounds] 로 byte 위에 inJustDecode
-     *    호출하여 픽셀 크기 추출 ([ImageElement.bounds] 산출용).
+     *    호출하여 픽셀 크기를 읽고, 긴 변 상한을 적용한 목표 크기([ImageDownscale.targetSize])로 바꾼다
+     *    ([ImageElement.bounds] 산출용).
      *
      * 두 영역을 한 번의 read 로 결선 — single-pass `inJustDecodeBounds` + byte payload 를
      * 동시에 처리하여 중복 read 를 방지합니다.
@@ -658,25 +658,18 @@ class ImageViewModel(
             }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, boundsOptions)
 
-            var width = boundsOptions.outWidth
-            var height = boundsOptions.outHeight
+            val width = boundsOptions.outWidth
+            val height = boundsOptions.outHeight
             if (width <= 0 || height <= 0) {
                 Log.e(TAG, "Invalid image dimensions: ${width}x${height} for URI: $uri")
                 return null
             }
 
-            // MAX_RENDER_DIMENSION 초과 시 비례 축소된 픽셀 크기 보고 (실제 디코딩 단계에서
-            // inSampleSize 로 축소되므로 element 의 시각 크기도 축소된 dimension 기준).
-            if (width > MAX_RENDER_DIMENSION || height > MAX_RENDER_DIMENSION) {
-                val scale = minOf(
-                    MAX_RENDER_DIMENSION.toFloat() / width,
-                    MAX_RENDER_DIMENSION.toFloat() / height
-                )
-                width = (width * scale).toInt().coerceAtLeast(1)
-                height = (height * scale).toInt().coerceAtLeast(1)
-            }
+            // 긴 변 상한을 넘으면 줄인 픽셀 크기를 보고한다 — 비트맵 디코드도 같은 산식(ImageDownscale)으로 같은
+            // 목표 크기를 만들므로, element 원본 크기의 픽셀 값(배치 dpi 기준)과 디코드한 비트맵의 픽셀 크기가 같다.
+            val target = ImageDownscale.targetSize(PixelSize(width, height))
 
-            return ImageMetadataAndBytes(mimeType, width, height, bytes)
+            return ImageMetadataAndBytes(mimeType, target.width, target.height, bytes)
         } catch (e: Exception) {
             Log.e(TAG, "Failed to read bytes/metadata from URI: $uri", e)
             return null
@@ -704,8 +697,8 @@ class ImageViewModel(
  * 반환 — [ImageViewModel.prepareImagePlacement] 가 [ImageMedia] 로 감싼다.
  *
  * @property mimeType MIME 타입.
- * @property width 픽셀 너비 (다운샘플링 후).
- * @property height 픽셀 높이 (다운샘플링 후).
+ * @property width 목표 픽셀 너비 — 긴 변 상한을 적용한 크기([ImageDownscale.targetSize]).
+ * @property height 목표 픽셀 높이 — 긴 변 상한을 적용한 크기([ImageDownscale.targetSize]).
  * @property bytes raw byte payload (PNG / JPEG / WebP encoding) — `inJustDecodeBounds` 가
  *   소비한 byte 와 동일 (byte 는 idempotent — 다중 호출 안전).
  */
