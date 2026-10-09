@@ -393,7 +393,6 @@ effectiveWidth = 10.0 * 1.0 * 3.0 = 30.0 pt
 | 실시간 stroke point 누적 | `liveStroke: StateFlow<LiveStrokeState?>` (owner page + point list 원자 결합) |
 | StrokeElement 산출 | `StrokeElement.create()` factory 위임 |
 | Document commit | `EditorCommand.AddOverlay` dispatch (EditorViewModel 위임) |
-| 전체 StrokeElement 집계 | `allStrokeElements: StateFlow<List<StrokeElement>>` |
 | 지우개 처리 | 지우개 원이 획의 보이는 잉크에 닿으면 그 StrokeElement 삭제 (§4.5) |
 | ERASER 시각 커서 상태 | `eraserCursor: StateFlow<EraserCursorState?>` (owner page + 중심 + **지우개 반경** 원자 결합 — 지우기 호출이 받는 바로 그 값) — `liveStroke` 와 수명 독립 |
 
@@ -429,8 +428,8 @@ data class LiveStrokeState(
 
 ```
 startLiveStroke(ownerPageId, point) → _liveStroke = LiveStrokeState(ownerPageId, [point])
-continueLiveStroke(point)           → _liveStroke = _liveStroke?.copy(points = points + point) (start 없으면 no-op)
-endLiveStroke(...)                  → StrokeElement.create() + AddOverlay dispatch + reset(_liveStroke = null) + strokeReleases += 1
+continueLiveStroke(point)           → _liveStroke = _liveStroke?.copy(points = points + point) (start 없으면 no-op — points 는 LiveStrokePoints, 아래)
+endLiveStroke(...)                  → StrokeElement.create(points 의 정확한 크기 복사본) + AddOverlay dispatch + reset(_liveStroke = null) + strokeReleases += 1
                                       (점이 2 미만이면 dispatch 없이 reset + strokeReleases += 1)
 cancelLiveStroke()                  → 진행 획이 있었으면 strokeReleases += 1, _liveStroke = null
 withdrawLiveStroke()                → _liveStroke = null (strokeReleases 불변 — 거둠)
@@ -439,6 +438,8 @@ withdrawLiveStroke()                → _liveStroke = null (strokeReleases 불�
 **놓음과 거둠** — 놓음(확정 · 취소)은 사용자가 그리기를 끝냈다는 사건이라 `strokeReleases` 를 1 늘리고, Editor 화면은 그 증가를 IME 세션 비활성 계기로 쓴다([Editor Spec](/Specs/editor/docunote-editor-spec) §18.8). 거둠은 입력 어댑터의 손가락 펜 판정이 "그리기가 아니라 tap · long-press 였다" 고 정해 이미 그리던 점을 지우는 것이다 — 문서에 아무것도 남기지 않고 횟수도 늘리지 않는다([Gesture Spec](/Specs/gesture/docunote-gesture-spec) §17). 횟수는 진행 중 상태가 있었을 때만 는다 — 이미 비어 있는 상태의 취소는 놓음이 아니다.
 
 `continueLiveStroke` 는 `_liveStroke` 가 `null`(진행 중 stroke 없음)이면 no-op 이다 — `startLiveStroke` 없는 point 축적이 구조적으로 불가능하다.
+
+**점 누적** — `points` 의 값은 덧붙이기 전용 목록 `LiveStrokePoints` 다. 점을 더할 때 목록 전체를 복사하지 않고 공유 저장소 배열의 다음 칸에 쓰며, 각 상태는 "앞 n 개" 를 보는 읽기 전용 목록을 싣는다 — 이미 내보낸 목록은 바뀌지 않고, 점 하나를 더하는 비용은 분할 상환 상수다(프레임마다 목록 전체를 복사하면 점 n 개짜리 획에 누적 n(n+1)/2 번 복사). 같음은 `List` 계약 그대로라 점이 늘면 크기가 달라 `StateFlow` 가 새 상태를 내보낸다. 확정 때는 정확한 크기의 새 목록으로 복사해 문서에 넣는다 — 진행 중 목록의 저장소(여분 용량)를 문서가 쥐지 않게 한다.
 
 **endLiveStroke 시그니처**:
 
@@ -475,15 +476,9 @@ withdrawEraserCursor()                             → _eraserCursor = null (era
 - `ownerPageId` 는 ERASER drag 를 시작한 first-hit band 로 고정된다(시작은 손글씨와 같은 게이트 — 페이지 사각형 안 down 만). drag 가 그 band 를 벗어난 프레임에서는 지우기와 커서 갱신을 모두 건너뛰고 `clearEraserCursor()` 로 **숨긴다** — 다른 page 의 page-local 좌표를 이 owner 의 페이지 원점 위에 얹으면 owner page-local 절대 EMU 계약이 깨져 커서가 이전 page 상단으로 튀기 때문이며, 정지한 잔상보다 즉시 숨김이 정직하다. 지우기 대상 page 는 첫 hit band 로 고정되며 그 band 안의 프레임에만 적용된다 — 실제 지우기는 시각 커서가 갱신된 프레임의 같은 값으로만 일어나고(손가락 지우개는 손가락 펜 판정이 잉크 · 점으로 날 때까지 지우기를 미뤘다가 입력 순서대로 재생하므로 그동안은 커서가 지우기보다 먼저이고, 미룬 지우기를 버리는 경우 — tap · long-press 판정 · 두 번째 손가락 · 취소 — 에는 커서가 지나간 자리도 지우지 않는다 — [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §9.2 · §17), 다른 page 의 stroke 를 지우려면 펜을 떼고 그 page 에서 다시 시작한다.
 - clear 는 drag 종료(up) / 두 번째 손가락(입력 어댑터가 진행 상태를 제스처 엔진에 넘기고 엔진이 낸 획 취소를 실행할 때 — [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §9.2) / band 이탈 프레임에서 일어나며, 시스템 터치 취소로 끝난 경로([Gesture Spec](/Specs/gesture/docunote-gesture-spec) §4.3 — 진행 중 지우기만 끝내고 이미 지운 stroke 는 남는다. 손가락 지우개가 판정 대기 동안 미뤄 둔 지우기는 버린다)와 gesture coroutine 이 중도 취소되는 경로에서는 호출자가 `finally` 로 clear 를 보장한다 (커서 잔상 차단). 손가락 펜 판정이 tap · long-press 로 나면 clear 가 아니라 `withdrawEraserCursor` 로 거둔다(소멸 아님).
 
-### 4.4 allStrokeElements 집계 [목표 설계]
+### 4.4 문서 전체 획 집계 (폐지) [위임]
 
-```kotlin
-val allStrokeElements: StateFlow<List<StrokeElement>> = editorViewModel.document
-    .map { document -> collectAllStrokeElements(document) }
-    .stateIn(scope = viewModelScope, started = SharingStarted.Eagerly, ...)
-```
-
-Document의 모든 `Page.overlays`를 traversal하여 `StrokeElement`만 추출합니다. Document 인스턴스 변경 시 자동 재계산됩니다.
+문서 전체 획 집계 흐름은 폐지됐다 — 구독자가 없었고, 획은 렌더 파이프라인이 문서 값의 페이지 overlay 에서 직접 읽는다(§5).
 
 ### 4.5 지우개 알고리즘 [목표 설계]
 
@@ -934,6 +929,7 @@ graph TD
 | `app/src/main/java/com/starpiece/docunote/domain/handwriting/model/EraserSize.kt` | 지우개 크기 값 → 반경 · 지름 · 필압 반경 산식 (§2.10) |
 | `app/src/main/java/com/starpiece/docunote/domain/handwriting/brush/StrokeInkExtent.kt` | 획 잉크 반폭(EMU) — 지우개 잉크 가장자리 판정 입력 (§4.5) |
 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/HandwritingViewModel.kt` | 실시간 stroke 수집 + 지우개 처리 (§4) |
+| `app/src/main/java/com/starpiece/docunote/application/viewmodel/LiveStrokePoints.kt` | 진행 중 획의 덧붙이기 전용 점 목록 (§4.3) |
 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/StrokeRenderer.kt` | 손글씨 sub-renderer interface (§5.1) |
 | `app/src/main/java/com/starpiece/docunote/presentation/handwriting/rendering/HandwritingRenderer.kt` | `StrokeRenderer` 표준 구현체 (§5.2) |
 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/StrokePathGenerator.kt` | Catmull-Rom + variable-width outline Path 생성 (§5.3) |
