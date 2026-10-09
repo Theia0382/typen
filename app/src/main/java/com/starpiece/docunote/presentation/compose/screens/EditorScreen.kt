@@ -492,6 +492,8 @@ fun EditorScreen(
     // ## 초기값 = false
     // 첫 실행 시 손가락은 cursor placement (EditorInputLayer(tap 경로)) 위임이 default 다.
     // Stylus 입력은 fingerAsPenEnabled 무관 항상 EditorInputLayer(stroke 경로) 처리.
+    // 켜져 있어도 손가락의 짧은 tap · 정지 long-press · 텍스트 선택 핸들 · 선택된 element 조작은 손가락 조작으로
+    //   돌아간다(EditorInputLayer 의 손가락 펜 판정 — FingerPenTouch).
     // ============================================================================
     var fingerAsPenEnabled by rememberSaveable { mutableStateOf(false) }
 
@@ -1758,7 +1760,9 @@ fun EditorScreen(
                     //   fingerAsPenEnabled cascading.
                     //   EditorCanvas 가 본 인자를 EditorInputLayer(stroke 경로).fingerAsPenEnabled 로
                     //   cascading 한다 — Touch + fingerAsPenEnabled = false + InputMode.TextInput 시
-                    //   EditorInputLayer(stroke 경로) skip → EditorInputLayer(tap 경로) 위임.
+                    //   EditorInputLayer(stroke 경로) skip → EditorInputLayer(tap 경로) 위임. true 면 손가락은
+                    //   잉크이되 짧은 tap · 정지 long-press 는 판정 뒤 tap 경로로, 텍스트 선택 핸들 · 선택된
+                    //   element 위 down 은 바로 tap 경로로 간다.
                     fingerAsPenEnabled = fingerAsPenEnabled,
                     //   penConfig cascading.
                     //   EditorCanvas 가 본 인자를 EditorInputLayer(stroke 경로).penConfig 로 cascading 한다.

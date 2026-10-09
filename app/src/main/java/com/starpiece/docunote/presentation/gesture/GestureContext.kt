@@ -12,7 +12,8 @@ import com.starpiece.docunote.presentation.input.InputMode
  *
  * @property inputMode 현재 입력 모드 (presentation/input — 엔진과 동위)
  * @property pointerKind 첫 포인터 종류
- * @property fingerAsPenEnabled 손가락을 펜으로 사용하는 설정 활성 여부
+ * @property fingerAsPenEnabled 손가락을 펜으로 사용하는 설정 활성 여부 — 켜져 있으면 Touch 의 `Idle` down 은 손글씨다. 단
+ *   [hitTarget] 이 텍스트 선택 핸들 · 선택된 element 이면([FingerPenTouch.routesToEngine]) 의도 미확정 대기다
  * @property shapeAvailable 도형 그리기 가능 여부 (어댑터 shapeViewModel != null baking)
  * @property hitTarget down 시점 hit 판정 결과 (grab base 전용 page-local 좌표 포함)
  * @property touchSlop 이동 판정 임계 (화면 px 물리 거리)

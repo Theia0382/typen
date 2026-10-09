@@ -354,7 +354,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *   `onTapDispatched` 와 상호배타). 마크 래핑 없이 그대로 하향 전달 — 이 콜백은 커서를 옮기지
  *   않으므로 추종([caretFollowKey]) 대상이 아니다. default `{}` — 호출자 생략 시 통지 0.
  * @param fingerAsPenEnabled DrawTab Switch toggle state. [EditorInputLayer] 안 PointerType.Touch
- *   처리 분기에 cascading. default `false`.
+ *   처리 분기에 cascading — 켜져 있으면 손가락이 잉크이되 짧은 tap · 정지 long-press · 텍스트 선택 핸들 ·
+ *   선택된 element 조작은 손가락 조작으로 돌아간다. default `false`.
  * @param penConfig 현재 [PenConfig] (PenType + 색상 + baseWidth). [EditorInputLayer] 의
  *   stroke dispatch + [InkPreviewLayer] 의 시각화에 cascading. default [PenConfig.default].
  * @param eraserTipConfig 지우개 입력(스타일러스 지우개 끝 · 측면 버튼을 누른 스타일러스)의 지우개 설정(지금 지우개를 고르면 적용될 크기 · 필압 반영) —

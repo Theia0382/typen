@@ -84,13 +84,14 @@ import org.robolectric.annotation.Config
  * | 도형 도구 · 100 px 그린 뒤 두 번째 손가락 | 같은 입력 | 도형 취소 0 · 확정 1, 변형 0 |
  * | 손가락-펜 지우개 · 100 px 문지른 뒤 두 번째 손가락 | 같은 입력 | 합류 뒤 점에서 지우기, 변형 0 |
  *
- * 손가락 지우개의 지우기 지연 — 시작 창 동안 지우기를 쌓았다가 창이 닫히는 첫 프레임 · 창이 열린 채 손 뗌에서 입력 순서대로 지운다.
- * 커서(C) · 지우기(E) · 숨김(clear) 호출을 한 목록에 y 인자와 함께 기록해 순서로 잰다.
+ * 손가락 지우개의 지우기 지연 — 손가락 판정(손가락 펜 켬)이 나기 전까지 지우기를 쌓았다가 판정이 잉크(slop 을 넘음)로 난
+ * 프레임 · 점(조금 길게 누른 뒤 손 뗌)으로 난 손 뗌에서 입력 순서대로 지우고, tap 이면 버린다. 커서(C) · 지우기(E) · 숨김(clear) ·
+ * 거둠(withdraw) 호출을 한 목록에 y 인자와 함께 기록해 순서로 잰다.
  *
- * | 테스트 | 입력 | 기대(첫 clear 앞) |
+ * | 테스트 | 입력 | 기대 |
  * |---|---|---|
- * | 창 안 탭 | down (250,300) → up | [C:3,810,000, E:3,810,000] — 손 뗌에서 재생 |
- * | 창이 이동으로 닫힘 | down (250,300) → (250,302) → (250,400) → up | [C:3,810,000, C:3,835,400, E:3,810,000, E:3,835,400, E:5,080,000, C:5,080,000] |
+ * | 창 안 탭 | down (250,300) → up (경과 0 ms — tap) | 첫 clear 앞 [C:3,810,000, withdraw] — 지우지 않고 커서를 거둔다 |
+ * | slop 을 넘는 이동 | down (250,300) → (250,302) → (250,400) → up | 첫 clear 앞 [C:3,810,000, C:3,835,400, E:3,810,000, E:3,835,400, E:5,080,000, C:5,080,000] |
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, qualifiers = "w1000dp-h1600dp")
@@ -148,7 +149,7 @@ class DrawPathTwoFingerYieldTest : BaseTest() {
     }
 
     @Test
-    fun `손가락-펜 지우개로 시작 창 안에서 톡 치면 손을 뗄 때 그 자리를 지운다`() {
+    fun `손가락-펜 지우개로 시작 창 안에서 톡 치면 지우지 않고 커서를 거둔다`() {
         val hw = mockk<HandwritingViewModel>(relaxed = true)
         val events = recordEraser(hw)
         host(InputMode.TextInput, fingerAsPen = true, hw = hw, penConfig = PenConfig(penType = PenType.ERASER, baseWidth = 10f))
@@ -159,13 +160,13 @@ class DrawPathTwoFingerYieldTest : BaseTest() {
         }
         composeTestRule.waitForIdle()
 
-        verify(exactly = 1) { hw.eraseStrokeElementsAt(any(), 3_175_000L, 3_810_000L, any()) }
-        verify(exactly = 1) { hw.eraseStrokeElementsAt(any(), any(), any(), any()) }
-        assertThat(events.takeWhile { it != "clear" }).containsExactly("C:3810000", "E:3810000").inOrder()
+        // 손가락 펜 켬의 짧은 tap 은 지우기가 아니라 tap 이다 — 미룬 지우기를 버리고 커서를 거둔다(소멸 아님).
+        verify(exactly = 0) { hw.eraseStrokeElementsAt(any(), any(), any(), any()) }
+        assertThat(events.takeWhile { it != "clear" }).containsExactly("C:3810000", "withdraw").inOrder()
     }
 
     @Test
-    fun `손가락-펜 지우개는 시작 창이 닫히는 첫 프레임에 미룬 지우기를 입력 순서대로 재생한다`() {
+    fun `손가락-펜 지우개는 slop 을 넘는 첫 프레임에 미룬 지우기를 입력 순서대로 재생한다`() {
         val hw = mockk<HandwritingViewModel>(relaxed = true)
         val events = recordEraser(hw)
         host(InputMode.TextInput, fingerAsPen = true, hw = hw, penConfig = PenConfig(penType = PenType.ERASER, baseWidth = 10f))
@@ -318,12 +319,13 @@ class DrawPathTwoFingerYieldTest : BaseTest() {
     // helpers
     // ========================================================================
 
-    /** 지우기(E) · 커서(C) · 숨김(clear) 호출을 y 인자(EMU)와 함께 한 목록에 기록한다. */
+    /** 지우기(E) · 커서(C) · 숨김(clear) · 거둠(withdraw) 호출을 y 인자(EMU)와 함께 한 목록에 기록한다. */
     private fun recordEraser(hw: HandwritingViewModel): MutableList<String> {
         val events = mutableListOf<String>()
         every { hw.eraseStrokeElementsAt(any(), any(), any(), any()) } answers { events += "E:${thirdArg<Long>()}"; Unit }
         every { hw.updateEraserCursor(any(), any(), any()) } answers { events += "C:${secondArg<PointEMU>().y}"; Unit }
         every { hw.clearEraserCursor() } answers { events += "clear"; Unit }
+        every { hw.withdrawEraserCursor() } answers { events += "withdraw"; Unit }
         return events
     }
 

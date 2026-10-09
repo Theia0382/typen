@@ -293,8 +293,9 @@ class HandwritingViewModel(
      *
      * caller([EditorInputLayer])는 같은 입력 프레임의 [eraseStrokeElementsAt] 과 **같은 인자**로 본 메서드를
      * 호출해 시각 커서가 실제 지우기 호출과 좌표·페이지·반경까지 완전 동치가 되도록 한다(SSoT —
-     * [EraserCursorState] KDoc 참조). 손가락 지우개는 시작 창 동안 지우기를 미루므로 그동안은 커서가 지우기보다 먼저
-     * 불리고, 지우기는 창이 닫히거나 손을 뗄 때 같은 인자로 재생된다. drag 가 owner band 를 벗어난 프레임(다른 page 를 hit)에서는
+     * [EraserCursorState] KDoc 참조). 손가락 지우개(손가락 펜 켬)는 판정(잉크 · 점 · tap · long-press)이 나기 전까지 지우기를
+     * 미루므로 그동안은 커서가 지우기보다 먼저 불리고, 지우기는 판정이 잉크 · 점으로 날 때 같은 인자로 재생된다(tap · long-press 면
+     * 버리고 커서를 [withdrawEraserCursor] 로 거둔다). drag 가 owner band 를 벗어난 프레임(다른 page 를 hit)에서는
      * caller 가 본 메서드 대신 [clearEraserCursor] 를 호출한다.
      *
      * @param ownerPageId ERASER drag 를 시작한 owner page(그린 밴드) — drag 내내 고정값.
