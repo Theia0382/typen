@@ -38,6 +38,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import com.starpiece.docunote.domain.document.body.MemoryBodyStore
+import com.google.common.truth.Truth.assertWithMessage
 
 /**
  * ShapeLayer Compose UI 테스트
@@ -303,7 +304,10 @@ class ShapeLayerTest {
      * Given: 각 ShapeType의 LiveShapeState
      * When: ShapeLayer에 순차적으로 전달 — 한 composition 에서 도형 종류 상태를 바꿔 다시 그린다(테스트 규칙은 한 테스트에서
      *   setContent 를 한 번만 허용한다)
-     * Then: 모든 타입에서 크래시 없이 표시됨 — 컨테이너 태그가 종류를 담으므로 그 종류로 다시 그려졌음도 함께 확인된다
+     * Then: 모든 타입에서 크래시 없이 표시되고 그려짐 — 컨테이너 태그가 종류를 담으므로 태그 단언은 그 종류로 다시
+     *   구성(recompose)됐음을 확인하고, 종류마다 captureToImage(draw 를 강제한다 — 테스트의 idle 은 draw 를 기다리지
+     *   않는다)로 캡처한 화면에 본체 선(검정) 픽셀이 있음을 단언해 그 종류의 프리뷰가 실제로 그려졌음을 확인한다
+     *   (기본 스타일의 선은 검정이고 6 종 모두 선을 그린다)
      */
     @Test
     fun shapeLayer_allShapeTypes_renderWithoutCrash() {
@@ -337,6 +341,8 @@ class ShapeLayerTest {
         for (type in ShapeType.entries) {
             composeTestRule.runOnIdle { current.value = type }
             composeTestRule.onNodeWithTag("container_${type.name}").assertIsDisplayed()
+            assertWithMessage("${type.name} 프리뷰를 그린 화면에 본체 선 픽셀이 없다")
+                .that(bodyPixelBounds("container_${type.name}")).isNotNull()
         }
     }
 
@@ -435,7 +441,7 @@ class ShapeLayerTest {
     private fun emuToPixelExpected(emu: Long): Float = emu.toFloat() / 914_400f * fixedDpi
 
     /**
-     * [container] testTag 노드를 captureToImage 로 캡처해, 본체(검정 near-black) 픽셀의
+     * [tag] testTag 노드(기본 `container`)를 captureToImage 로 캡처해, 본체(검정 near-black) 픽셀의
      * bounding box 폭/높이를 반환한다. 본체 픽셀이 없으면 null.
      *
      * near-black 판정: R/G/B 가 모두 낮은 픽셀(파랑/흰색 핸들 제외). 안티에일리어싱 경계의
@@ -453,8 +459,8 @@ class ShapeLayerTest {
      * - 캡처 surface 는 fillMaxSize container 라 측정 가능 영역이 surface 폭에 의존한다. 호출부가 기대
      *   extent + 여유 이상의 폭을 사전 확인한 뒤 bbox 를 측정한다(타깃 10인치 landscape tablet 에서 여유).
      */
-    private fun bodyPixelBounds(): Pair<Int, Int>? {
-        val image = composeTestRule.onNodeWithTag("container").captureToImage()
+    private fun bodyPixelBounds(tag: String = "container"): Pair<Int, Int>? {
+        val image = composeTestRule.onNodeWithTag(tag).captureToImage()
         val pixelMap = image.toPixelMap()
         var minX = Int.MAX_VALUE
         var minY = Int.MAX_VALUE
