@@ -648,7 +648,7 @@ fun updateSelectedImageStyle(style: ImageStyle)
 
 | 상수 | 값 | 설명 |
 |------|-----|------|
-| `ImageDownscale.MAX_DIMENSION` | 2048 | 편집 · 배치 이미지의 긴 변 상한(px). 삽입 배치 크기와 비트맵 디코드가 같은 산식(`ImageDownscale.targetSize`)으로 쓴다 (§6.2) |
+| `ImageDownscale.MAX_DIMENSION` | 코드 정본(`app/src/main/java/com/starpiece/docunote/domain/image/ImageDownscale.kt:MAX_DIMENSION`) | 편집 · 배치 이미지의 긴 변 상한(px). 삽입 배치 크기와 비트맵 디코드가 같은 산식(`ImageDownscale.targetSize`)으로 쓴다 (§6.2) |
 
 ---
 
@@ -939,7 +939,7 @@ object LinePaintConfigurator {
 
 **긴 변 상한 산식의 단일 권위**: `ImageDownscale`(Domain — `domain/image`). 상한 값 · 목표 크기 · 표본 배율의 정본은 그 코드다([ADR-0219](/Decisions/ADR-0219-이미지긴변상한산식의Domain단일권위와표본정확축소디코드)).
 
-- **목표 크기** `targetSize(source, maxDimension = MAX_DIMENSION)` — 상한 이하면 원본 그대로, 넘으면 `min(상한 / 폭, 상한 / 높이)` 단정도 축척을 각 변에 곱한 뒤 버림(최소 1). 긴 변은 상한 이하이고, 단정도 곱이 상한보다 아주 조금 작게 나오는 원본은 상한보다 1 작다.
+- **목표 크기** `targetSize(source, maxDimension = MAX_DIMENSION)` — 상한 이하면 원본 그대로, 넘으면 비율을 지켜 긴 변을 상한 이하로 줄인 크기(두 변 최소 1). 축척을 단정도로 곱한 뒤 버리므로 긴 변이 상한보다 1 작은 원본이 있다 — 산식은 `app/src/main/java/com/starpiece/docunote/domain/image/ImageDownscale.kt:targetSize` 가 정본이다.
 - **표본 배율** `sampleSize(source, target)` — 표본 디코드의 두 변(정수 나눗셈)이 모두 목표 이상으로 남는 가장 큰 2 의 거듭제곱. 표본으로 읽은 뒤 목표 크기로 정확히 줄이므로, 표본만으로 상한을 맞출 때처럼 상한을 겨우 넘는 이미지가 절반 근처까지 떨어지지 않는다.
 
 | 적용 위치 | 동작 |

@@ -22,7 +22,7 @@
   - **[목표 설계]** — 설계 의도. 코드와 일치하지 않을 수 있으며, 구현 근거로 인용해서는 안 된다.
   - **[위임]** — 정본을 타 문서로 넘기거나 참조 목록만 담는 절. 자체 규범을 갖지 않는다.
 - 절 번호는 개정 간 안정 유지한다. 재배열·번호 재사용 금지, 신설 절은 말미 추가. (코드 KDoc 의 무버전 인용 "Editor Spec §N" 이 성립하기 위한 전제)
-- 모델 계층의 invariant ID (`I-D…` / `I-PP…` / `I-EP…` / `I-FP…` / `I-TF…`) 는 [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) 이 정의하며 본 문서는 인용만 한다. Editor 자체 invariant 는 `I-EE1`(§20.1) · `I-EE3`(§23.2) · `I-EE4`(§25.2) · `I-EE5`(§25.3) · `I-EE6`(§25.5) · `I-EE7`(§24.7) · `I-EE8`(§23.4) · `I-EE9`(§11.6) · `I-EE10`(§12.1) · `I-EE11`(§31) · `I-EE12`(§31) · `I-EE13`(§32) · `I-EE14`(§10.1) 이다. ID 의 의미가 바뀌면 재정의하지 않고 새 ID 를 부여한다.
+- 모델 계층의 invariant ID (`I-D…` / `I-PP…` / `I-EP…` / `I-FP…` / `I-TF…`) 는 [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) 이 정의하며 본 문서는 인용만 한다. Editor 자체 invariant 는 `I-EE1`(§20.1) · `I-EE3`(§23.2) · `I-EE4`(§25.2) · `I-EE5`(§25.3) · `I-EE6`(§25.5) · `I-EE7`(§24.7) · `I-EE8`(§23.4) · `I-EE9`(§11.6) · `I-EE10`(§12.1) · `I-EE11`(§31) · `I-EE12`(§31) · `I-EE13`(§32) · `I-EE14`(§10.5) 이다. ID 의 의미가 바뀌면 재정의하지 않고 새 ID 를 부여한다.
 - 타 모듈의 책임을 서술하지 않는다. 책임 분배의 정본은 [Overview](/Overview) 의 모듈 지도이며, 본 문서는 자기 모듈의 의존 관계를 §2.5 Outbound 로만 표현한다.
 - 코드 대응 앵커는 심볼 기반 (`{경로.kt:심볼}`) 으로 적고 라인 번호는 적지 않는다. 경로는 코드 저장소 루트 기준이다 (`app/src/main/java/com/starpiece/docunote/…`).
 
@@ -1783,7 +1783,7 @@ interface UndoStack {
 }
 ```
 
-`UndoStack` 의 표준 구현 (`DefaultUndoStack`) 은 LIFO (Last-In-First-Out) `ArrayDeque` 두 개 (undoStack / redoStack) + composing group 상태 + time-based debounce buffering + 항목 수 상한(아래 I-EE14).
+`UndoStack` 의 표준 구현 (`DefaultUndoStack`) 은 LIFO (Last-In-First-Out) `ArrayDeque` 두 개 (undoStack / redoStack) + composing group 상태 + time-based debounce buffering + 항목 수 상한(§10.5 `I-EE14`).
 
 **push 시그니처**: `push(snapshot, bufferable, chainable)`. 두 축은 독립입니다 — `bufferable` 은 **전방** 축으로, 이번 push 가 직전 entry 로 흡수될 수 있는가를 말합니다(true 면 debounce buffer window 내에서 직전 entry 가 chainable 을 남겼을 때 skip, false 면 barrier-before 로 별도 entry 를 강제). `chainable` 은 **후방** 축으로, 이번 push 가 만든(또는 유지한) entry 로 **후속** bufferable push 가 흡수될 수 있는가를 말합니다(false 면 barrier-after 로 사슬을 여기서 끊습니다). `chainable` 의 기본값은 `bufferable` 이므로, 지정하지 않으면 종전 한 축 의미와 정확히 같습니다.
 
@@ -1801,8 +1801,6 @@ interface UndoStack {
 - **undo(currentSnapshot)**: 호출자가 주입한 `currentSnapshot` (= mutation 직후 = 현재 state) 을 **redoStack 으로 push** + undoStack 의 top 을 pop 하여 반환 (= mutation 직전 state, rollback 대상).
 - **redo(currentSnapshot)**: 호출자가 주입한 `currentSnapshot` (= rollback 직후 = 현재 state) 을 **undoStack 으로 push** + redoStack 의 top 을 pop 하여 반환 (= mutation 직후 state, forward 대상).
 - **push(snapshot)**: mutation 직전 snapshot 을 undoStack 으로 push + redoStack 자동 clear (분기 정책).
-
-**깊이 상한 (I-EE14)**: undoStack 의 항목 수는 `DefaultUndoStack` 생성자 인자 `maxDepth`(1 이상, 기본값은 같은 파일의 상수 `UNDO_MAX_DEPTH`) 를 넘지 않는다 — 새 항목을 만드는 두 곳(`push` 의 일반 경로 · `commitGroup` 의 group entry)이 항목을 넣은 뒤 상한을 넘으면 가장 오래된 항목부터 버린다. `undo` · `redo` 는 한쪽에서 꺼낸 만큼 다른 쪽에 현재 snapshot 하나를 넣어 undoStack · redoStack 합을 바꾸지 않고, 넣기 두 곳 뒤에는 redoStack 이 비어 있으므로 합도 상한을 넘지 않는다 — 그래서 검사는 두 곳뿐이다. 버린 snapshot 만 쥐던 하위 인스턴스(element · 이미지 원본 바이트 · 획 점)는 도달 불가가 되어 해제된다. 항목 단위(디바운스 · group · 명령별)는 §10.2 가 정하고, 상한은 Undo 의 범위(문서 전역) · 디바운스 · group · Redo 비우기 규칙을 바꾸지 않는다. 값의 정본은 상수 하나다([ADR-0218](/Decisions/ADR-0218-Undo이력원본의메모리보유와Undo깊이상한)).
 
 snapshot 은 Document 가 immutable 이므로 reference 보유만으로 충분합니다 (얕은 복제). 메모리 사용량은 변경된 부분 트리만 새 인스턴스를 보유하는 Kotlin `data class` 의 구조적 공유로 최적화됩니다.
 
@@ -1962,6 +1960,12 @@ Undo / Redo 의 복원 결과는 **무엇이 바뀌었는가** 를 함께 운반
 **표시 책임의 위임**: 뷰포트 배치와 강조 렌더는 본 문서의 영역이 아닙니다 — 계약 정본은 [renderer Spec](/Specs/renderer/docunote-renderer-spec) §23 이 소유합니다. `UndoStack` 의 push 정책 · 흡수 규칙 · 복원 순서(§10.1 · §10.2)와 §10.3 의 재계산 협력은 이 신호의 영향을 받지 않습니다 — 되돌림 대상은 복원 결과에서 파생될 뿐 이력의 자료형을 바꾸지 않습니다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:undo` · `:redo` · `app/src/main/java/com/starpiece/docunote/domain/editor/RevealTargetScanner.kt:computeRevealTarget` · `app/src/main/java/com/starpiece/docunote/domain/editor/RevealTextChangeRange.kt:changedTextRange` · `app/src/main/java/com/starpiece/docunote/domain/editor/RevealTarget.kt:RevealTarget`
+
+### 10.5 Undo 항목 수 상한 (`I-EE14`) [계약]
+
+> **I-EE14**: undoStack 의 항목 수는 `DefaultUndoStack` 생성자 인자 `maxDepth`(1 이상, 기본값은 같은 파일의 상수 `UNDO_MAX_DEPTH`) 를 넘지 않는다 — 새 항목을 만드는 두 곳(`push` 의 일반 경로 · `commitGroup` 의 group entry)이 항목을 넣은 뒤 상한을 넘으면 가장 오래된 항목부터 버린다. `undo` · `redo` 는 한쪽에서 꺼낸 만큼 다른 쪽에 현재 snapshot 하나를 넣어 undoStack · redoStack 합을 바꾸지 않고, 넣기 두 곳 뒤에는 redoStack 이 비어 있으므로 합도 상한을 넘지 않는다 — 그래서 검사는 두 곳뿐이다. 버린 snapshot 만 쥐던 하위 인스턴스(element · 이미지 원본 바이트 · 획 점)는 도달 불가가 되어 회수 대상이 된다. 항목 단위(디바운스 · group · 명령별)는 §10.2 가 정하고, 상한은 Undo 의 범위(문서 전역) · 디바운스 · group · Redo 비우기 규칙을 바꾸지 않는다. 값의 정본은 상수 하나다([ADR-0218](/Decisions/ADR-0218-Undo이력원본의메모리보유와Undo깊이상한)).
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/editor/DefaultUndoStack.kt:UNDO_MAX_DEPTH` · `app/src/main/java/com/starpiece/docunote/domain/editor/DefaultUndoStack.kt:DefaultUndoStack` · `app/src/test/java/com/starpiece/docunote/domain/editor/DefaultUndoStackTest.kt` · `app/src/test/java/com/starpiece/docunote/domain/editor/DefaultUndoStackMaxDepthArgumentTest.kt`
 
 ---
 
@@ -3069,7 +3073,7 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | [ADR-0211](/Decisions/ADR-0211-이름변경재기록의복구사이드카계보이월) | 이름 변경 재기록의 복구 사이드카 계보 이월 | §21.4 · §21.4.1 · §21.5 — Library 이름 변경이 미선택 사이드카를 지우지 않는 근거(재기록의 계보 이월)와, 복구 채택 뒤 첫 저장이 항목 표시명을 manifest 에 싣는 근거. 포트 연산의 정본은 [Library Spec](/Specs/library/docunote-library-spec) §9.3 이고, Editor 쪽 소비 계약(§21.2)은 바뀌지 않는다 |
 | [ADR-0212](/Decisions/ADR-0212-편집저장의저장소잠금편입과항목반영) | 편집 저장의 저장소 잠금 편입과 항목 반영 | §12.2 — 화면 이탈 flush 가 기다리는 Library 저장소 잠금 구간이 편집 저장 전체(항목 조회 · 본문 쓰기 · 인덱스 저장)인 근거. 잠금의 실행 위치 규칙(ADR-0188 · `I-EE10`)은 바뀌지 않는다. 편집 저장의 잠금 범위 · 항목 반영 · 취소 처분의 정본은 [Library Spec](/Specs/library/docunote-library-spec) LIB-INV15 · §10.2 다 |
 | [ADR-0214](/Decisions/ADR-0214-손가락펜손가락의시간거리의도판정) | 손가락 펜 손가락의 시간 · 거리 의도 판정 | §18.8 손글씨 · 지우개 비활성 행의 놓음 · 소멸 계기(판정으로 거둔 획 · 커서 제외 — ADR-0105 부분 대체)와 §24.5 잉크 스트로크 시작 행의 직행 예외 — 판정 규칙 정본 [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §17 |
-| [ADR-0218](/Decisions/ADR-0218-Undo이력원본의메모리보유와Undo깊이상한) | Undo 이력 원본의 메모리 보유와 Undo 깊이 상한 | §10.1 깊이 상한(I-EE14)의 결정 근거 — 이력이 쥔 옛 원본은 메모리에 두고 항목 수에 상한을 둔다. 값의 정본은 Undo 스택 상수 하나다 |
+| [ADR-0218](/Decisions/ADR-0218-Undo이력원본의메모리보유와Undo깊이상한) | Undo 이력 원본의 메모리 보유와 Undo 깊이 상한 | §10.5 깊이 상한(`I-EE14`)의 결정 근거 — 이력이 쥔 옛 원본은 메모리에 두고 항목 수에 상한을 둔다. 값의 정본은 Undo 스택 상수 하나다 |
 
 ---
 
