@@ -27,7 +27,7 @@ import com.starpiece.docunote.absolutePoints
  *
  * **검증 항목**:
  * - bounds.top / bottom 평행 이동 정확성 (left / right 보존)
- * - 자식별 좌표 sequence 평행 이동 (StrokeElement.points / ShapeGeometry.vertices)
+ * - 자식별 좌표 평행 이동 (획은 bounds 만 옮기고 원점 기준 상대 원본 · LOD 를 그대로 둔다 — 절대 점으로 확인 / ShapeGeometry.vertices)
  * - inline 필드 보존 (id / zOrder / 자식별 속성)
  * - edge case: deltaY = 0 (idempotent) / 음수 deltaY (Split 패턴) / 양수 deltaY (Merge 패턴)
  *
@@ -391,7 +391,7 @@ class PageElementTranslatedYTest {
     }
 
     // ========================================================================
-    // PageElement sealed polymorphism — translatedY 분기 exhaustive
+    // PageElement sealed 자식 — translatedY 분기 exhaustive
     // ========================================================================
 
     @Test

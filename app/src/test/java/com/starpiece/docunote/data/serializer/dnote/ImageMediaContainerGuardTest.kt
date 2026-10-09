@@ -27,7 +27,7 @@ import com.starpiece.docunote.testMedia
 import kotlinx.serialization.builtins.ListSerializer
 
 /**
- * 이미지 미디어의 `document.json` 형상과 컨테이너 참조 검사 봉인 가드.
+ * 이미지 element 의 `document.json` 형상과 media 항목 참조 검사 봉인 가드.
  *
  * 이미지 element 의 원본 키([ImageElement.body])는 `document.json` 에 항목 이름(`referenceKey`)으로 쓰인다. 이 클래스는
  * 두 성질을 봉인한다.
@@ -157,7 +157,7 @@ class ImageMediaContainerGuardTest {
  }
 
  @Test
- fun `같은 컨테이너의 같은 참조 키는 한 미디어 인스턴스를 공유한다`() {
+ fun `같은 컨테이너의 같은 참조 키는 한 원본 키 인스턴스를 공유한다`() {
  val key = "media/img-shared.png"
  val json = """[{"type":"image","id":"a","bounds":{"left":0,"top":0,"right":10,"bottom":10},""" +
  """"zOrder":0,"referenceKey":"$key","mimeType":"image/png"},""" +

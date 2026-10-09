@@ -181,7 +181,7 @@ object HandwritingTestUtils {
      * 테스트용 [StrokePoint] sequence 생성 — 신설.
      *
      * Stroke 단독 클래스는 현재 폐기되었으므로 (D4 결정) [StrokePoint] 만 생성합니다.
-     * 호출 측은 본 sequence 를 [StrokeElement.points] inline 필드에 직접 주입합니다.
+     * 호출 측은 본 sequence(page-local 절대 EMU)를 테스트 생성 도우미 `testStroke` 에 넘겨 원본 · LOD 를 가진 획으로 만듭니다.
      *
      * 좌표는 단조 증가 (i 마다 +100,000 EMU) 로 invariant I-PE1 자연 만족 (bounds.width / height > 0).
      *

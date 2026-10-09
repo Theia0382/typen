@@ -47,7 +47,7 @@ import com.starpiece.docunote.absolutePoints
  * # 테스트 구조
  *
  * 본 테스트는 [DnoteDocumentSerializer] 직접 호출 대신 [Json] 만으로 wire format 을 검증
- * 합니다 — sealed polymorphism 은 ZIP 외피와 무관한 *직렬화기 자체의 책임* 이므로,
+ * 합니다 — overlay element 의 갈래 직렬화(overlay 직렬화기)는 ZIP 외피와 무관한 *직렬화기 자체의 책임* 이므로,
  * Json instance 만으로 검증하여 ZIP I/O 비용 / Robolectric 무관하게 회귀 안전망을 보장합니다.
  *
  * @see DnoteDocumentSerializer.createDefaultJson
@@ -59,8 +59,8 @@ import com.starpiece.docunote.absolutePoints
 class PolymorphicPageElementSerializationTest {
 
  /**
- * 프로덕션 `document.json` 쓰기와 같은 [Json] — [DnoteDocumentSerializer.createDefaultJson] 설정에 이미지
- * 미디어 serializer 를 결선한 [DnoteDocumentSerializer.documentWriteJson].
+ * 프로덕션 `document.json` 쓰기와 같은 [Json] — [DnoteDocumentSerializer.createDefaultJson] 설정에 overlay
+ * 직렬화기를 결선한 [DnoteDocumentSerializer.documentWriteJson](획 · 이미지 원본은 테스트 공용 저장소에서 찾는다).
  */
  private val json: Json = testOverlayWriteJson()
 

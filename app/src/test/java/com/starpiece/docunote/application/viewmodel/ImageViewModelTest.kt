@@ -688,7 +688,7 @@ class ImageViewModelTest : BaseTest() {
  * 완성 [ImageElement] 의 필드 단위 검증 helper.
  *
  * [ImageElement] 는 data class 가 아니라 reference equality 이므로 구조 비교 불가.
- * id / bounds / zOrder / referenceKey / media(같은 인스턴스) / mimeType 는 [expectedSource] 에서 보존되고,
+ * id / bounds / zOrder / 원본 키(`body` — 같은 인스턴스, `raw` = 참조 키) / LOD(같은 인스턴스) / mimeType 는 [expectedSource] 에서 보존되고,
  * transform 은 [expectedTransform] (data class — 구조 동등), style 은 [expectedStyle]
  * (기본 = source 보존, style path 는 교체 값 명시) 로 검증.
  */
@@ -704,6 +704,7 @@ class ImageViewModelTest : BaseTest() {
  assertEquals(expectedSource.zOrder, actual.zOrder)
  assertEquals(expectedSource.body.raw, actual.body.raw)
  assertSame(expectedSource.body, actual.body)
+ assertSame(expectedSource.lod, actual.lod)
  assertEquals(expectedSource.mimeType, actual.mimeType)
  assertEquals(expectedTransform, actual.transform)
  assertEquals(expectedStyle, actual.style)

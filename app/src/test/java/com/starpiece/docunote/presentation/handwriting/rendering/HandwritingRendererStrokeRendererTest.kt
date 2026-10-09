@@ -59,11 +59,11 @@ class HandwritingRendererStrokeRendererTest : BaseTest() {
     }
 
     /**
-     * HRI-2: 빈 [StrokeElement.points] → 즉시 return (canvas.drawPath 호출 0).
+     * HRI-2: 점 0 개 원본의 획 → 즉시 return (canvas.drawPath 호출 0).
      *
-     * 본 테스트는 defensive 분기를 검증한다 — points.isEmpty() 일 때 path / paint 인스턴스
-     * 도 생성되지 않아야 함. (StrokeElement init 가 bounds.width / height > 0 만 검증하므로
-     * empty points 자체는 도메인 invariant 위반이 아님.)
+     * 본 테스트는 defensive 분기를 검증한다 — 그릴 점 열의 크기가 0 일 때 path / paint 인스턴스
+     * 도 생성되지 않아야 함. (StrokeElement init 가 bounds.width / height > 0 만 검증하고 원본은 빈 점 목록을
+     * 허용하므로 점 0 개 자체는 도메인 invariant 위반이 아님.)
      */
     @Test
     fun hri2_emptyPoints_doesNothing() {
@@ -87,7 +87,7 @@ class HandwritingRendererStrokeRendererTest : BaseTest() {
     /**
      * HRI-3: non-empty points + PEN penType → canvas.drawPath 정확히 1 회 호출.
      *
-     * StrokeElement.points 가 2 개 이상이면 단일 [android.graphics.Path] 가 합성되고
+     * 획 원본의 점이 2 개 이상이면 단일 [android.graphics.Path] 가 합성되고
      * canvas.drawPath 로 1 회 호출되어야 함을 검증.
      */
     @Test

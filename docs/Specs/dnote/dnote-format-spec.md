@@ -1164,7 +1164,7 @@ JSON:
 - `{ext}` = §7.2 의 mimeType → 확장자 매핑
 - 예: `media/img-9b6f2c4e-1a3d-4ab5-9c11-2d3e4f5a6b7c.png`
 
-`ImageElement.referenceKey` 의 값은 ZIP entry name 과 **정확히 일치** 해야 합니다.
+이미지 element 의 `referenceKey`(모델 원본 키의 `raw`) 값은 ZIP entry name 과 **정확히 일치** 해야 합니다.
 
 ### 7.2 MIME / 확장자 [계약]
 
@@ -1188,7 +1188,7 @@ referenceKey 의 `{ext}`(§7.1)는 이미지를 삽입하는 쪽이 삽입 시�
 ### 7.4 무결성 [목표 설계]
 
 - 각 미디어 entry 의 SHA-256 은 manifest.parts 에 명시
-- `required = false` 정책 (Loose) — 누락 자체는 manifest 차원에서 허용. 단 `ImageElement.referenceKey` 가 가리키는 entry 가 ZIP 안에 없으면 wellformedness 위반 (§9.1)
+- `required = false` 정책 (Loose) — 누락 자체는 manifest 차원에서 허용. 단 이미지 element 의 `referenceKey` 가 가리키는 entry 가 ZIP 안에 없으면 wellformedness 위반 (§9.1)
 
 ---
 
@@ -1269,7 +1269,7 @@ reader 는 역직렬화 후 다음 invariant 를 검증해야 합니다 (Domain 
 | **W-7** | `EphemeralPage.flowRange` 의 `(startParaIndex, startCharInPara) <= (endParaIndex, endCharInPara)` 사전적 비교 (Domain I-EP3) | wellformedness 위반 |
 | **W-8** | `EphemeralPage.flowRange` 의 char range 가 부모 `PermanentPage.flow.paragraphs` 안 유효 — `endParaIndex <= flow.paragraphs.size` 이며, `endParaIndex < flow.paragraphs.size` 인 경우 `endCharInPara <= flow.paragraphs[endParaIndex].textLength`, `endParaIndex == flow.paragraphs.size` 인 경우 `endCharInPara == 0`. 동일 패턴 start (Domain I-EP4) | wellformedness 위반 |
 | **W-9** | 자식 EphemeralPage 들의 `flowRange` 가 char-level 순서대로 정렬, 겹침 없음, gap 없음 — 인접 EphemeralPage 의 `(endParaIndex, endCharInPara)` == 다음 EphemeralPage 의 `(startParaIndex, startCharInPara)` (Domain I-PP4) | wellformedness 위반 |
-| **W-10** | 모든 `ImageElement.referenceKey` 마다 그 이름의 ZIP entry 가 존재 — 참조에서 entry 로 가는 방향만 검사하며, 어느 `ImageElement` 도 참조하지 않는 `media/*` entry 는 허용한다(문서에 실리지도 않는다) | 누락 시 손상 (`CorruptedContainerException`) |
+| **W-10** | 모든 이미지 element 의 `referenceKey` 마다 그 이름의 ZIP entry 가 존재 — 참조에서 entry 로 가는 방향만 검사하며, 어느 `ImageElement` 도 참조하지 않는 `media/*` entry 는 허용한다(문서에 실리지도 않는다) | 누락 시 손상 (`CorruptedContainerException`) |
 | **W-11** | manifest.parts 의 `required = true` entry 가 ZIP 에 존재 + SHA-256 일치 | 손상 |
 | **W-12** | 각 Paragraph 인스턴스가 정확히 하나의 TextFlow 의 `paragraphs` 에만 등장 — 객체 동일성 (IdentityHashMap 기반) (Domain I-TF4) | wellformedness 위반 |
 | **W-13** | Document 안 모든 `ParagraphId` 유일 (Domain I-D7) | wellformedness 위반 |

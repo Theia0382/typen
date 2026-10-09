@@ -166,7 +166,7 @@ class SidecarRecoverySnapshotStoreTest : BaseTest() {
             val restoredImage = (restored.pages.first() as PermanentPage).overlays.first() as ImageElement
             assertThat(restoredImage.body.raw).isEqualTo(referenceKey)
             assertThat(restoredImage.mimeType).isEqualTo("image/png")
-            // media 포함 동등성 — 기록한 바이트가 복원된 이미지 element 에 그대로 붙는다.
+            // media 포함 동등성 — 기록한 바이트가 복원된 문서의 본문 저장소에 그 이미지의 원본으로 고정된다.
             assertThat(restoredImage.mediaBytes.contentEquals(MediaBytes(ByteArray(64) { it.toByte() }))).isTrue()
         }
 

@@ -168,7 +168,7 @@ internal class OverlayWireSerializer private constructor(
             val lod = lods.getOrPut(key) {
                 val bytes = entries[wire.referenceKey]
                     ?: throw CorruptedContainerException(
-                        "ImageElement.referenceKey 가 가리키는 media entry 가 누락되었습니다 " +
+                        "이미지 element 의 referenceKey 가 가리키는 media entry 가 누락되었습니다 " +
                             "(referenceKey=${wire.referenceKey})"
                     )
                 val body = MediaBody(MediaBytes(bytes))

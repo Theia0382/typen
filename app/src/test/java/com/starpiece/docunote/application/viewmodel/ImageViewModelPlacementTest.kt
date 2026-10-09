@@ -245,7 +245,7 @@ class ImageViewModelPlacementTest : BaseTest() {
         val inserted = overlaysOf(a4PageId).single() as ImageElement
         assertThat(inserted.bounds).isEqualTo(RectEMU(1_440_000L, 3_591_001L, 6_120_000L, 7_101_000L))
         assertThat(inserted.body.raw).isEqualTo(referenceKey)
-        // 고른 바이트가 대기 이미지의 미디어 그대로 문서 element 에 실린다.
+        // 대기 이미지의 원본 키가 그대로 문서 element 에 실리고, 그 원본은 고른 바이트다.
         assertThat(inserted.body).isSameInstanceAs(pendingMedia)
         assertThat(inserted.mediaBytes.contentEquals(MediaBytes(byteArrayOf(1, 2, 3)))).isTrue()
         assertThat(overlaysOf(a5PageId)).isEmpty()
