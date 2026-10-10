@@ -49,7 +49,7 @@ fun DocumentSerializer.serialize(document: Document, output: OutputStream) =
 
 /**
  * 스트림 바이트를 임시 파일에 써서 연다(편집 세션 모드) — 생산 열기는 파일 기반(임의 접근)이다. 열린 문서의 원본을 모두 올려
- * 두어(편집 화면 진입과 같은 전부 적재) 메모리 원본으로 단언 · 재직렬화하는 테스트가 그대로 돈다. 원본 지연 읽기 자체를 보는
+ * 두어 메모리 원본으로 단언 · 재직렬화하는 테스트가 그대로 돈다. 원본 지연 읽기 자체를 보는
  * 테스트는 [DocumentSerializer.open] 을 직접 부른다.
  */
 fun DocumentSerializer.deserialize(input: InputStream): OpenedDocument =

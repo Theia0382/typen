@@ -2220,11 +2220,11 @@ enum class MoveGranularity { Character, Word, Line, Paragraph, Page }
 
 `EditorViewModel` 이 `StateFlow<Document>` 를 보유하고 EditorCommand dispatch 결과가 새 Document 인스턴스이면 그 인스턴스로 갱신합니다. 추가로 **`documentVersion: StateFlow<Long>`** 을 별도 `MutableStateFlow<Long>` 으로 보유하여 Document 인스턴스가 바뀌는 지점에서만 1 증가시킵니다 — dispatch 결과가 직전과 다른 인스턴스일 때(cursor · selection 만 바꾼 명령에서는 불변)와 외부 설치의 공통 위임 대상 `setDocument` 호출 때입니다. 이 값은 자동 저장의 dirty 판정과 IME 관측의 기대 상태가 기준으로 삼는 단조 신호이며, Compose 재구성은 이 값이 아니라 문서 · 커서 · 선택 상태 흐름이 일으킵니다(§11.3).
 
-**외부 install 진입점은 세 종류입니다.** 첫째는 `installDocument(sourceKey, document, bodies, cursor, selection): Boolean` — 같은 `sourceKey` 로의 재호출은 no-op 이며(멱등 가드), 상이한 `sourceKey` 일 때만 설치 저장소를 `bodies`(그 문서와 한 쌍인 본문 저장소)로 바꾸고 원본 상주 관리자를 그 저장소에 묶은 뒤(§33) `setDocument` 로 위임한 뒤 자동 저장의 dirty 를 초기화합니다. 이 가드가 없으면 Activity 재생성(시스템 글꼴 크기·언어 변경 등 매니페스트 configChanges 에 선언되지 않은 구성 변경)으로 host composition 이 재구성될 때, ViewModelStore 에서 생존한 ViewModel 의 미저장 편집분이 디스크에서 다시 읽은 구 상태로 덮어써집니다. `sourceKey` 는 이 ViewModel 이 결속된 저장 대상 `itemId` 와 동일해야 합니다 (ViewModel 은 NavBackStackEntry 당 1 문서 결속).
+**외부 install 진입점은 세 종류입니다.** 첫째는 `installDocument(sourceKey, document, bodies, cursor, selection): Boolean` — 같은 `sourceKey` 로의 재호출은 no-op 이며(멱등 가드), 상이한 `sourceKey` 일 때만 설치 저장소를 `bodies`(그 문서와 한 쌍인 본문 저장소)로 바꾸고 원본 상주 관리자를 그 저장소에 묶어(§33) `setDocument` 로 위임한 뒤 자동 저장의 dirty 를 초기화합니다. 이 가드가 없으면 Activity 재생성(시스템 글꼴 크기·언어 변경 등 매니페스트 configChanges 에 선언되지 않은 구성 변경)으로 host composition 이 재구성될 때, ViewModelStore 에서 생존한 ViewModel 의 미저장 편집분이 디스크에서 다시 읽은 구 상태로 덮어써집니다. `sourceKey` 는 이 ViewModel 이 결속된 저장 대상 `itemId` 와 동일해야 합니다 (ViewModel 은 NavBackStackEntry 당 1 문서 결속).
 
 둘째는 `adoptRelayout(document: Document, layoutEngine: LayoutEngine)` — Activity 재생성 등으로 신규 조립된 LayoutEngine 이 **VM 의 현재 문서**(디스크가 아니라 `document.value`, 세션 편집분을 포함)를 재-layout 한 산출을 채택합니다([ADR-0038](/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅)). `setDocument` 위임에 앞서 편집 엔진의 `LayoutEngine` 참조를 그 엔진으로 재바인딩해([ADR-0066](/Decisions/ADR-0066-편집엔진LayoutEngine참조의재생성시재바인딩)) 편집·질의·렌더가 한 세대를 공유하며, `isCurrentPageContentEmpty` 의 caret 질의가 설치 도중 실행되더라도 신문서 × 구엔진 조합을 보지 않습니다. 디스크 재독이 아니므로 `installDocument` 의 `sourceKey` 멱등 가드를 우회하지 않고 별도 진입로로 존재하며, cursor 는 그대로 유지된 채 `setDocument` 로 위임합니다 — cursor 는 페이지 정체를 보유하지 않고(§3.1, [ADR-0037](/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약)) `layoutDocument` 가 문단·Run 을 보존하므로 `paragraphId` 는 불변입니다. selection 은 그 cursor 로 collapse 됩니다. 두 진입점 모두 `setDocument` 로 위임하는 것은 같지만, `installDocument` 는 성공 시 `markInstalled` 로 dirty 를 초기화하는 반면 `adoptRelayout` 은 `markInstalled` 를 호출하지 않아 dirty 가 유지됩니다 — 재-layout 이 정규화한 내용이 다음 저장에 자연히 영속되도록 하기 위함입니다.
 
-셋째는 `installRecoveredDocument(sourceKey, document, bodies, cursor, selection): Boolean` — 저장 실패 복구 스냅샷(과 그 본문 저장소)을 편집 세션에 주입하는 진입로입니다(§21.4). 두 축이 각각 앞의 둘과 갈라집니다. **멱등 가드 축은 `installDocument` 와 공유**합니다 — 같은 `installedSourceKey` 를 판별에 쓰므로, Activity 재생성으로 재호출돼도 세션 편집분이 스냅샷 당시 구 상태로 되감기지 않습니다(가드 발동 시 호출자는 `adoptRelayout` 폴백). **dirty 축은 `adoptRelayout` 과 동일**합니다 — `markInstalled` 를 호출하지 않아 `setDocument` 가 올린 `documentVersion` 증가가 그대로 dirty 로 남고, 표준 자동 저장이 복구본을 본 파일에 영속화합니다. 복구 스냅샷은 디스크 본 파일에 존재하지 않는 문서라 "로드본 = 저장된 상태" 전제가 성립하지 않기 때문입니다. cursor 는 복구본과 화면 직전 상태의 문단 집합이 다를 수 있어 호출자가 새로 산출해 전달합니다.
+셋째는 `installRecoveredDocument(sourceKey, document, bodies, cursor, selection): Boolean` — 저장 실패 복구 스냅샷(과 그 본문 저장소)을 편집 세션에 주입하는 진입로입니다(§21.4). 두 축이 각각 앞의 둘과 갈라집니다. 설치 저장소 교체와 원본 상주 관리자 묶기(§33)는 `installDocument` 와 같습니다. **멱등 가드 축은 `installDocument` 와 공유**합니다 — 같은 `installedSourceKey` 를 판별에 쓰므로, Activity 재생성으로 재호출돼도 세션 편집분이 스냅샷 당시 구 상태로 되감기지 않습니다(가드 발동 시 호출자는 `adoptRelayout` 폴백). **dirty 축은 `adoptRelayout` 과 동일**합니다 — `markInstalled` 를 호출하지 않아 `setDocument` 가 올린 `documentVersion` 증가가 그대로 dirty 로 남고, 표준 자동 저장이 복구본을 본 파일에 영속화합니다. 복구 스냅샷은 디스크 본 파일에 존재하지 않는 문서라 "로드본 = 저장된 상태" 전제가 성립하지 않기 때문입니다. cursor 는 복구본과 화면 직전 상태의 문단 집합이 다를 수 있어 호출자가 새로 산출해 전달합니다.
 
 세 진입점의 공통 위임 대상인 `setDocument` 는 주입된 selection 에서 텍스트 컨텍스트 메뉴 신호를 재파생하고 `Caret` 1 회성 신호를 소거합니다 — 문서 교체로 stale 해진 신호가 새 문서로 넘어가지 않습니다 (파생 규칙은 §24.4, 소거 트리거 전량은 §24.5).
 
@@ -4598,7 +4598,7 @@ IME 가 아직 확정하지 않은 글자(조합 중인 글자 — §22 "조합 
 
 ## 33. 편집 세션의 원본 상주 [계약]
 
-편집 화면은 획 · 이미지 원본을 열 때 메모리에 올리지 않는다 — 진입은 전 본문 항목을 읽어 검증만 하고([UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §9.1 · [ADR-0226](/Decisions/ADR-0226-편집화면진입은전본문항목을검증만하고손상이면열지않는다)), 메모리에 둘 원본은 `EditorViewModel` 이 소유한 원본 상주 관리자가 정한다([ADR-0217](/Decisions/ADR-0217-원본상주범위와LOD표시)).
+편집 화면은 3.0 문서의 획 · 이미지 원본을 열 때 메모리에 올리지 않는다 — 진입은 전 본문 항목을 읽어 검증만 하고([UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §9.1 · [ADR-0226](/Decisions/ADR-0226-편집화면진입은전본문항목을검증만하고손상이면열지않는다)), 메모리에 둘 원본은 `EditorViewModel` 이 소유한 원본 상주 관리자가 정한다([ADR-0217](/Decisions/ADR-0217-원본상주범위와LOD표시)).
 
 ### 33.1 상주 계획 [계약]
 
@@ -4612,6 +4612,7 @@ IME 가 아직 확정하지 않은 글자(조합 중인 글자 — §22 "조합 
 | 실패 | 한 페이지의 원본을 읽지 못하면 그 페이지는 LOD 로 그리고(경고 로그) 나머지 페이지는 계속 올린다. 다음 계획 때 다시 시도한다 |
 | 신호 | 원본이 새로 올라온 페이지마다 `residencyEpoch` 가 오른다 — 화면이 다시 그릴 신호다. 내리기 · 올리기 · 신호는 문서 값을 바꾸지 않아 명령 · Undo · 자동 저장 dirty 와 무관하다 |
 | 관측 | 계획마다 디버그 로그 `residency plan visible= keep= evicted= loaded= failed= pinnedOutside= ms=` |
+| 2.x 문서 | 열 때 원본이 전부 고정이라 내릴 것이 없다 — 고정 무게가 예산을 넘친 채 두고 미리 올리는 페이지가 없다. 편집이 3.0 으로 저장되면(재결선) 저장된 문서의 고정 원본이 상주로 바뀌어 그때부터 계획대로 내린다([Storage Spec](/Specs/storage/docunote-storage-spec) §13.3) |
 
 무게는 원본을 읽지 않고 안다 — 메모리에 있는 원본은 획 점 수 × 점 하나의 메모리 무게 · 이미지 원본 바이트 수, 컨테이너에만 있는 획은 그 페이지 획 본문 항목 크기 × 계수 ÷ 그 항목의 획 수, 컨테이너에만 있는 이미지는 항목 크기다([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12.4 · [Storage Spec](/Specs/storage/docunote-storage-spec) §13.2).
 
@@ -4619,7 +4620,8 @@ IME 가 아직 확정하지 않은 글자(조합 중인 글자 — §22 "조합 
 
 | 연산 | 원본이 메모리에 없을 때 |
 |---|---|
-| 화면 렌더 · 되돌림 강조 | 그 획 · 이미지의 LOD 를 그리고, 원본이 오르면 다시 그린다 |
+| 화면 렌더 | 그 획 · 이미지의 LOD 를 그리고, 원본이 오르면 다시 그린다 |
+| 되돌림 강조 | 강조를 만들 때(강조 · 가시 페이지가 바뀔 때) 원본이 없던 획은 LOD 로 그리고, 강조가 떠 있는 동안 원본이 올라도 다시 만들지 않는다 |
 | 지우개 판정 | LOD 점으로 판정한다 |
 | 색상 팔레트 스포이드 | 지금 보이는 페이지의 원본이 오를 때까지 기다린 뒤 그림을 그린다(`awaitOriginals`) — 읽지 못하면 그림 없음(§18.9) |
 | 저장 · 복구 기록 | 메모리에 없는 원본은 옛 컨테이너 항목을 옮겨 쓴다([ADR-0224](/Decisions/ADR-0224-저장은메모리에있는원본을새로부호화하고메모리에없는원본만옮겨쓴다)) — 원본을 상주로 올리지 않는다 |
