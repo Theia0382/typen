@@ -1,0 +1,71 @@
+package com.starpiece.docunote.data.serializer.dnote.v3
+
+import com.starpiece.docunote.domain.document.body.StrokeBody
+import com.starpiece.docunote.domain.handwriting.model.StrokePoint
+import java.io.ByteArrayOutputStream
+
+/**
+ * 획 원본(`pages/{pageId}/strokes` 항목)의 레코드 payload 부호.
+ *
+ * ```
+ * payload = n varint · n × ( zigzag Δx · zigzag Δy · pressure f32 big-endian 4 B · zigzag Δt )
+ * ```
+ *
+ * x · y 는 [StrokeBody.points] 의 원점 상대 EMU 그대로, 차분의 기준은 직전 점(첫 점은 0). 필압은 `Float` 의 비트를 그대로 쓰고
+ * 시각도 직전 점과의 차분이다 — 원본을 비트 단위로 되살린다(관용 정규화 없음).
+ */
+internal object StrokeBodyCodec {
+
+    /** 항목 머리의 매직. */
+    const val MAGIC: String = "DNSB"
+
+    /** 점 하나의 최소 바이트 — Δx 1 · Δy 1 · 필압 4 · Δt 1. */
+    private const val MIN_POINT_BYTES = 7
+
+    /** [body] 의 payload. */
+    fun encodePayload(body: StrokeBody): ByteArray {
+        val out = ByteArrayOutputStream()
+        val points = body.points
+        VarInt.writeUnsigned(out, points.size.toLong())
+        var previousX = 0L
+        var previousY = 0L
+        var previousT = 0L
+        for (point in points) {
+            VarInt.writeSigned(out, point.x - previousX)
+            VarInt.writeSigned(out, point.y - previousY)
+            val bits = point.pressure.toRawBits()
+            out.write(bits ushr 24)
+            out.write(bits ushr 16)
+            out.write(bits ushr 8)
+            out.write(bits)
+            VarInt.writeSigned(out, point.timestamp - previousT)
+            previousX = point.x
+            previousY = point.y
+            previousT = point.timestamp
+        }
+        return out.toByteArray()
+    }
+
+    /**
+     * [bytes] 의 [offset] 부터 [length] 바이트를 획 원본으로 되살린다.
+     *
+     * @throws com.starpiece.docunote.domain.exception.CorruptedContainerException 잘렸거나 남는 바이트가 있는 경우.
+     */
+    fun decodePayload(bytes: ByteArray, offset: Int, length: Int, entryName: String): StrokeBody {
+        val reader = VarInt.Reader(bytes, offset, offset + length, entryName)
+        val count = reader.readCount(MIN_POINT_BYTES)
+        val points = ArrayList<StrokePoint>(count)
+        var x = 0L
+        var y = 0L
+        var t = 0L
+        repeat(count) {
+            x += reader.readSigned()
+            y += reader.readSigned()
+            val pressure = Float.fromBits(reader.readInt32())
+            t += reader.readSigned()
+            points += StrokePoint(x = x, y = y, pressure = pressure, timestamp = t)
+        }
+        if (!reader.atEnd) reader.corrupted("획 원본 레코드 끝에 남는 바이트가 있습니다")
+        return StrokeBody(points)
+    }
+}

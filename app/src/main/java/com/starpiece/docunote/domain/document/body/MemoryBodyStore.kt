@@ -1,5 +1,6 @@
 package com.starpiece.docunote.domain.document.body
 
+import com.starpiece.docunote.domain.document.model.Document
 import java.util.WeakHashMap
 
 /**
@@ -12,7 +13,9 @@ import java.util.WeakHashMap
  *
  * [WeakHashMap] 은 읽기(`get`)도 내부 정리로 맵을 바꾸므로 읽기 · 쓰기 모두 한 잠금 안에서 한다.
  *
- * [close] 는 아무것도 하지 않는다 — 맵은 이 저장소 인스턴스와 함께 도달 불가가 된다.
+ * 컨테이너가 없으므로 원본은 언제나 메모리에 있다 — [originOf] 는 언제나 [BodyOrigin.InMemory], [load] 는 원본이 있는지만
+ * 확인하고, [pinRetainedOutside] · [rebindTo] 는 할 일이 없다. [share] 는 같은 인스턴스를 돌려주고 [close] 는 아무것도
+ * 하지 않는다 — 맵은 이 저장소 인스턴스와 함께 도달 불가가 된다.
  */
 class MemoryBodyStore : BodyStore {
 
@@ -30,6 +33,24 @@ class MemoryBodyStore : BodyStore {
     override fun pin(key: StrokeBodyKey, body: StrokeBody) = pinBody(key, body)
 
     override fun pin(key: MediaBodyKey, body: MediaBody) = pinBody(key, body)
+
+    override suspend fun load(keys: Collection<BodyKey>) {
+        synchronized(lock) {
+            keys.firstOrNull { bodies[it] == null }?.let { throw BodyUnavailableException(it.raw) }
+        }
+    }
+
+    override fun originOf(key: StrokeBodyKey): BodyOrigin<StrokeBody> =
+        BodyOrigin.InMemory(peek(key) ?: throw BodyUnavailableException(key.raw))
+
+    override fun originOf(key: MediaBodyKey): BodyOrigin<MediaBody> =
+        BodyOrigin.InMemory(peek(key) ?: throw BodyUnavailableException(key.raw))
+
+    override suspend fun pinRetainedOutside(kept: Set<BodyKey>) = Unit
+
+    override fun rebindTo(path: String, saved: Document) = Unit
+
+    override fun share(): BodyStore = this
 
     override fun close() = Unit
 

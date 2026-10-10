@@ -60,7 +60,14 @@ object BodyKeys {
 class BodyKeyInterner internal constructor() {
 
     private val media = HashMap<String, MediaBodyKey>()
+    private val strokes = HashMap<String, StrokeBodyKey>()
 
     /** [raw] 의 키 — 이 표에서 처음 보면 새로 만들고, 다시 보면 같은 인스턴스를 돌려준다. */
     fun media(raw: String): MediaBodyKey = media.getOrPut(raw) { MediaBodyKey(raw) }
+
+    /**
+     * 획 원본 키 [raw] 의 키 — 이 표에서 처음 보면 새로 만들고, 다시 보면 같은 인스턴스를 돌려준다. 컨테이너가 파일에
+     * 남긴 획 키 이름을 읽을 때 쓴다(앱은 획 키를 획마다 새로 발급하므로 한 컨테이너에서 같은 이름은 한 번만 나온다).
+     */
+    fun stroke(raw: String): StrokeBodyKey = strokes.getOrPut(raw) { StrokeBodyKey(raw) }
 }

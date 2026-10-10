@@ -48,8 +48,35 @@ interface BodyPinning {
     fun pin(key: MediaBodyKey, body: MediaBody)
 }
 
-/** 한 열기(편집 세션 또는 Library 단발 연산)의 본문 저장소. 닫는 책임은 연 쪽에 있다. */
-interface BodyStore : BodyLookup, BodyPinning, AutoCloseable
+/** 원본을 메모리에 올리는 쪽의 포트 — 상주 판단(Application)이 쓴다. */
+interface BodyResidency {
+
+    /**
+     * 이 키들의 원본을 읽어 검증한다. 상주 저장소(편집 세션)면 메모리에 올려 두고(이미 있으면 그대로), 단발 연산
+     * 저장소면 검증만 하고 남기지 않는다. 메모리에만 있는 저장소는 원본이 이미 있는지만 확인한다.
+     *
+     * @throws BodyUnavailableException 원본을 읽을 수 없거나 검증에 실패한 키가 있는 경우.
+     */
+    suspend fun load(keys: Collection<BodyKey>)
+}
+
+/**
+ * 한 열기(편집 세션 또는 Library 단발 연산)의 본문 저장소 보유 하나. 닫는 책임은 받은 쪽에 있다.
+ *
+ * 저장소 하나를 여러 보유가 나눠 쥘 수 있다([share]) — 모든 보유가 닫혀야 저장소가 컨테이너를 놓는다. 닫힌 보유는
+ * 컨테이너를 더 읽지 않는다 — [require] · [load] · [originOf] 가 컨테이너를 읽어야 하면 [BodyUnavailableException],
+ * [share] 는 [IllegalStateException] 이다. 같은 저장소의 다른 보유는 계속 쓸 수 있고, 메모리에 있는 원본은 닫힌 보유에서도
+ * [peek] 된다. 컨테이너가 없는 저장소([MemoryBodyStore])는 닫아도 달라지는 것이 없다.
+ */
+interface BodyStore : BodyLookup, BodyPinning, BodyResidency, BodyOrigins, AutoCloseable {
+
+    /**
+     * 같은 저장소의 보유를 하나 더 얻는다 — 받은 쪽이 닫는다.
+     *
+     * @throws IllegalStateException 이 보유가 이미 닫힌 경우.
+     */
+    fun share(): BodyStore
+}
 
 /** 저장소가 [keyRaw] 키의 원본을 얻을 수 없다. */
 class BodyUnavailableException(val keyRaw: String) :

@@ -1,7 +1,10 @@
 package com.starpiece.docunote
 
+import com.starpiece.docunote.domain.document.body.Body
+import com.starpiece.docunote.domain.document.body.BodyKey
 import com.starpiece.docunote.domain.document.body.BodyKeys
 import com.starpiece.docunote.domain.document.body.BodyLookup
+import com.starpiece.docunote.domain.document.body.BodyOrigin
 import com.starpiece.docunote.domain.document.body.BodyStore
 import com.starpiece.docunote.domain.document.body.BodyUnavailableException
 import com.starpiece.docunote.domain.document.body.ImageLod
@@ -12,6 +15,7 @@ import com.starpiece.docunote.domain.document.body.MemoryBodyStore
 import com.starpiece.docunote.domain.document.body.StrokeBody
 import com.starpiece.docunote.domain.document.body.StrokeBodyKey
 import com.starpiece.docunote.domain.document.body.StrokePoints
+import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.StrokeElement
@@ -44,7 +48,22 @@ object TestBodies {
         override suspend fun require(key: MediaBodyKey): MediaBody = peek(key) ?: throw BodyUnavailableException(key.raw)
         override fun pin(key: StrokeBodyKey, body: StrokeBody) = own.pin(key, body)
         override fun pin(key: MediaBodyKey, body: MediaBody) = own.pin(key, body)
+        override suspend fun load(keys: Collection<BodyKey>) {
+            keys.firstOrNull { peekAny(it) == null }?.let { throw BodyUnavailableException(it.raw) }
+        }
+        override fun originOf(key: StrokeBodyKey): BodyOrigin<StrokeBody> =
+            BodyOrigin.InMemory(peek(key) ?: throw BodyUnavailableException(key.raw))
+        override fun originOf(key: MediaBodyKey): BodyOrigin<MediaBody> =
+            BodyOrigin.InMemory(peek(key) ?: throw BodyUnavailableException(key.raw))
+        override suspend fun pinRetainedOutside(kept: Set<BodyKey>) = Unit
+        override fun rebindTo(path: String, saved: Document) = Unit
+        override fun share(): BodyStore = this
         override fun close() = Unit
+
+        private fun peekAny(key: BodyKey): Body? = when (key) {
+            is StrokeBodyKey -> peek(key)
+            is MediaBodyKey -> peek(key)
+        }
     }
 
     /** 테스트가 읽어 들인 문서의 저장소를 [store] 의 조회 대상에 더한다. */
