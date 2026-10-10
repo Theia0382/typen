@@ -58,7 +58,8 @@ interface BodyResidency {
 
     /**
      * 이 키들의 원본을 읽어 검증한다. 상주 저장소(편집 세션)면 메모리에 올려 두고(이미 있으면 그대로), 단발 연산
-     * 저장소면 [verify] 와 같다. 메모리에만 있는 저장소는 원본이 이미 있는지만 확인한다.
+     * 저장소면 [verify] 와 같다. 메모리에만 있는 저장소는 원본이 이미 있는지만 확인한다. 호출마다 [residencyGeneration] 을 1
+     * 올린다 — 남긴 것이 없어도, 이미 다 있어도, 실패해도.
      *
      * @throws BodyUnavailableException 원본을 읽을 수 없거나 검증에 실패한 키가 있는 경우.
      */
@@ -73,11 +74,12 @@ interface BodyResidency {
 
     /**
      * 컨테이너에서 올려 둔 원본 가운데 [keep] 에 없는 것을 내린다 — 고정 원본은 건드리지 않는다(내린 원본은 다시 읽을 수
-     * 있지만 고정 원본은 읽을 곳이 없다). IO 를 하지 않는다.
+     * 있지만 고정 원본은 읽을 곳이 없다). IO 를 하지 않는다. 하나 이상 내렸으면 [residencyGeneration] 을 1 올린다.
      *
      * @param keep 남길 키 — 키는 인스턴스 정체성으로 비교된다.
+     * @return 내린 원본 수.
      */
-    fun evictExcept(keep: Set<BodyKey>)
+    fun evictExcept(keep: Set<BodyKey>): Int
 
     /** [key] 원본의 메모리 무게 추정과 고정 여부 — 원본을 읽지 않는다. 이 저장소가 모르는 키는 [BodyWeight.NONE]. */
     fun weightOf(key: BodyKey): BodyWeight
@@ -93,6 +95,15 @@ interface BodyResidency {
      * 그런 전환이 없는 저장소는 [NO_PIN_TRANSITIONS] 를 낸다.
      */
     val pinTransitions: StateFlow<Long>
+
+    /**
+     * 끌어올림 · 재결선([pinTransitions] 가 센다) 밖에서 고정 · 상주 맵이 바뀌었을 수 있는 호출의 횟수 — [load] 는 호출마다,
+     * [evictExcept] 는 하나 이상 내렸을 때, [BodyPinning.pin] 은 호출마다, 끌어올림은 상주 원본을 고정으로 옮겼을 때 1 씩
+     * 올린다. 읽기(`peek` · `require` · [verify] · 출처 조회 · 무게)와 재결선은 올리지 않는다. 상주 계획은 이 값과
+     * [pinTransitions] 로 자기 기억이 저장소와 맞는지 본다 — 자기 호출 수와 [evictExcept] 반환값만으로 자기 몫을 셀 수 있어야
+     * 하므로 증가는 호출 단위로 정확하다. 맵이 없는 저장소(해제된 세션의 대체 저장소)는 언제나 0.
+     */
+    fun residencyGeneration(): Long
 
     companion object {
         /** 고정 전환이 일어나지 않는 저장소의 [pinTransitions] — 언제나 0. */

@@ -36,11 +36,12 @@ import kotlinx.coroutines.launch
  * 변경 없이 고정 ↔ 상주가 바뀐 때). 텍스트 · 서식만 바뀐 문서는 원본 구성이 같아 다시 계획하지 않는다. 한 번의 갱신은:
  *
  * 1. 보이는 페이지가 없으면 아무것도 하지 않는다 — 화면을 재기 전이나 화면 크기 0 인 순간에 전부 내리지 않는다.
- * 2. 페이지마다 원본 무게(고정 · 내릴 수 있음)를 모으고, 어느 페이지에도 없는 고정 원본 무게(Undo 이력만 쥔 원본)를
- *    예산에서 먼저 뺀 뒤 [ResidencyPlanner] 로 남길 페이지를 정한다. 남길 페이지가 없으면(보이는 페이지가 지금 문서에
- *    없다) 아무것도 하지 않는다.
+ * 2. [ResidencyPlanner] 로 남길 페이지를 정한다 — 보이지 않는 곳의 고정 원본 무게(저장소 고정 합 − 보이는 페이지 고정)를
+ *    예산에서 먼저 빼고, 보이는 페이지와 거리순으로 방문한 페이지의 무게만 묻는다. 남길 페이지가 없으면(보이는 페이지가
+ *    지금 문서에 없다) 아무것도 하지 않는다.
  * 3. 남길 페이지 밖의 상주 원본을 **먼저** 내린다 — 연속 스크롤 중에는 다음 갱신이 올리기 도중의 갱신을 버리므로,
- *    내리기가 뒤에 있으면 버려진 갱신마다 내리기를 건너뛰어 지나친 페이지가 쌓인다.
+ *    내리기가 뒤에 있으면 버려진 갱신마다 내리기를 건너뛰어 지나친 페이지가 쌓인다. 로그의 내린 수는 저장소가 실제로 내린
+ *    수다(레이아웃 밖 상주 포함).
  * 4. 보이는 페이지부터 거리순으로 페이지마다 올린다. 한 페이지가 실패해도 나머지는 올리고, 실패한 페이지는 화면이
  *    LOD 로 그리다가 다음 갱신 때 다시 시도한다. 원본이 새로 올라온 페이지마다 [epoch] 를 올린다.
  *
@@ -115,15 +116,16 @@ class ResidencyController(
     private suspend fun refresh(store: BodyStore, pages: Set<PageId>, layout: BodyLayout) {
         if (pages.isEmpty()) return
         val startNanos = System.nanoTime()
-        val weights = layout.pages.map { weightOf(store, it) }
-        val pinnedOutside = (store.pinnedBytes() - weights.sumOf { it.pinnedBytes }).coerceAtLeast(0)
-        val keep = ResidencyPlanner.plan(weights, pages, (budgetBytes - pinnedOutside).coerceAtLeast(0))
+        val pageById = layout.pages.associateBy { it.id }
+        // 플래너는 보이는 페이지와 거리순으로 방문한 페이지의 무게만 묻는다 — 문서가 커도 예산 창 밖은 훑지 않는다.
+        val plan = ResidencyPlanner.plan(layout.pages.map { it.id }, pages, budgetBytes, store.pinnedBytes()) { id ->
+            weightOf(store, pageById.getValue(id))
+        }
+        val keep = plan.keep
         if (keep.isEmpty()) return
 
-        val keysById = layout.pages.associate { it.id to it.keys }
-        val keysOf = keep.associateWith { keysById.getValue(it) }
-        val evicted = layout.pages.sumOf { page -> if (page.id in keep) 0 else page.keys.count { store.isResident(it) } }
-        store.evictExcept(keysOf.values.flatMapTo(HashSet()) { it })
+        val keysOf = keep.associateWith { pageById.getValue(it).keys }
+        val evicted = store.evictExcept(keysOf.values.flatMapTo(HashSet()) { it })
         val loadNanos = System.nanoTime()
 
         var loaded = 0
@@ -142,7 +144,7 @@ class ResidencyController(
         logger.debug(
             TAG,
             "residency plan visible=${pages.size} keep=${keep.size} evicted=$evicted loaded=$loaded failed=$failed " +
-                "pinnedOutside=$pinnedOutside planMs=${(loadNanos - startNanos) / 1_000_000} " +
+                "pinnedOutside=${plan.pinnedElsewhere} planMs=${(loadNanos - startNanos) / 1_000_000} " +
                 "loadMs=${(System.nanoTime() - loadNanos) / 1_000_000}",
         )
     }
@@ -164,9 +166,6 @@ class ResidencyController(
         store.load(keys)
         return true
     }
-
-    /** [key] 의 원본이 내릴 수 있는 상주로 메모리에 있는가 — 고정 원본은 내리지 않으므로 세지 않는다. */
-    private fun BodyStore.isResident(key: BodyKey): Boolean = peekAny(key) != null && !weightOf(key).pinned
 
     private fun BodyLookup.peekAny(key: BodyKey): Any? = when (key) {
         is StrokeBodyKey -> peek(key)

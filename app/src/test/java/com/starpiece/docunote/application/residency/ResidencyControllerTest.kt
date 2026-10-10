@@ -190,6 +190,27 @@ class ResidencyControllerTest {
     }
 
     @Test
+    fun planLog_countsWhatTheStoreEvicted_andTheHiddenPinnedBytes() = runTest {
+        val logs = CopyOnWriteArrayList<String>()
+        val store = RecordingStore(pinnedOutside = 7)
+        // 어느 페이지에도 없는 k3 가 상주로 남아 있다.
+        store.load(listOf(k3))
+        store.calls.clear()
+        val controller = controller(logger = DebugRecordingLogger(logs))
+        controller.bind(store)
+
+        // 예산 15 − 보이지 않는 곳 고정 7 = 8 → p2 10 > 8 이라 남길 페이지는 p1 뿐. 축출이 레이아웃 밖 k3 를 내린다.
+        controller.onVisiblePages(setOf(p1))
+        advanceUntilIdle()
+
+        assertThat(store.calls).containsExactly("evict:k1", "load:k1").inOrder()
+        val plans = plans(logs)
+        assertThat(plans).hasSize(1)
+        assertThat(plans[0]).contains(" evicted=1 ")
+        assertThat(plans[0]).contains(" pinnedOutside=7 ")
+    }
+
+    @Test
     fun textOnlyEdit_doesNotReplan_butAStrokeAddedOnAVisiblePageDoes() = runTest {
         val logs = CopyOnWriteArrayList<String>()
         val store = RecordingStore()
@@ -342,11 +363,14 @@ class ResidencyControllerTest {
         override val pinTransitions: StateFlow<Long> = transitions ?: BodyResidency.NO_PIN_TRANSITIONS
         val calls = CopyOnWriteArrayList<String>()
         private val loaded = HashSet<BodyKey>()
+        private var generation = 0L
 
         override fun peek(key: StrokeBodyKey): StrokeBody? = if (key in loaded) BODY else null
         override fun peek(key: MediaBodyKey): MediaBody? = null
 
         override suspend fun load(keys: Collection<BodyKey>) {
+            // 포트 계약 — 호출마다 세대 1(기다리다 취소되거나 던져도).
+            generation++
             if (gated != null && gated in keys) {
                 calls += "load-start:${names(keys)}"
                 gate!!.await()
@@ -356,10 +380,16 @@ class ResidencyControllerTest {
             loaded += keys
         }
 
-        override fun evictExcept(keep: Set<BodyKey>) {
+        override fun evictExcept(keep: Set<BodyKey>): Int {
             calls += "evict:${names(keep)}"
+            val before = loaded.size
             loaded.retainAll(keep)
+            val evicted = before - loaded.size
+            if (evicted > 0) generation++
+            return evicted
         }
+
+        override fun residencyGeneration(): Long = generation
 
         override fun weightOf(key: BodyKey): BodyWeight = BodyWeight(10, pinned = false)
 

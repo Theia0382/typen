@@ -38,13 +38,15 @@ internal object ReleasedBodyStore : BodyStore {
 
     override suspend fun verify(keys: Collection<BodyKey>) = unavailable(keys)
 
-    override fun evictExcept(keep: Set<BodyKey>) = Unit
+    override fun evictExcept(keep: Set<BodyKey>): Int = 0
 
     override fun weightOf(key: BodyKey): BodyWeight = BodyWeight.NONE
 
     override fun pinnedBytes(): Long = 0
 
     override val pinTransitions = BodyResidency.NO_PIN_TRANSITIONS
+
+    override fun residencyGeneration(): Long = 0
 
     override fun originOf(key: StrokeBodyKey): BodyOrigin<StrokeBody> = throw BodyUnavailableException(key.raw)
 

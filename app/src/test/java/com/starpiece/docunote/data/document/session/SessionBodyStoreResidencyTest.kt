@@ -167,4 +167,72 @@ class SessionBodyStoreResidencyTest {
 
         assertThat(store.weightOf(fixture.media)).isEqualTo(BodyWeight(10, pinned = false))
     }
+
+    @Test
+    fun generation_countsResidencyChangingCalls_transitionsCountSaveMoves() {
+        val store = fixture.open(fixture.write(temp.newFile("a.dnote"), mediaBytes), retainLoaded = true)
+        val shared = store.share()
+        fun gen() = store.residencyGeneration()
+        fun moves() = store.pinTransitions.value
+
+        runBlocking { store.load(listOf(fixture.strokeB)) }
+        assertThat(gen()).isEqualTo(1)
+        // 이미 다 있어 읽지 않아도 호출마다 1.
+        runBlocking { store.load(listOf(fixture.strokeB)) }
+        assertThat(gen()).isEqualTo(2)
+        // 읽기 · 무게 · 출처 조회는 세지 않는다.
+        runBlocking { store.require(fixture.strokeA) }
+        runBlocking { store.verify(listOf(fixture.media)) }
+        store.weightOf(fixture.strokeA)
+        store.pinnedBytes()
+        store.originOf(fixture.strokeA)
+        assertThat(gen()).isEqualTo(2)
+        // 하나 이상 내리면 내린 수를 돌려주고 1, 내릴 것이 없으면 0 · 그대로.
+        assertThat(store.evictExcept(emptySet())).isEqualTo(1)
+        assertThat(gen()).isEqualTo(3)
+        assertThat(store.evictExcept(emptySet())).isEqualTo(0)
+        assertThat(gen()).isEqualTo(3)
+        // 고정은 호출마다 1.
+        store.pin(BodyKeys.newStroke(), StrokeBody(listOf(StrokePoint(0, 0, 0.5f, 0))))
+        assertThat(gen()).isEqualTo(4)
+        // 같은 저장소의 다른 보유도 같은 세대를 본다.
+        assertThat(shared.residencyGeneration()).isEqualTo(4)
+
+        // 끌어올림 — 컨테이너에만 있던 B 를 고정으로: 전환만 1, 세대는 그대로.
+        runBlocking { store.pinRetainedOutside(fixture.document.bodyKeys() - fixture.strokeB) }
+        assertThat(moves()).isEqualTo(1)
+        assertThat(gen()).isEqualTo(4)
+        // 끌어올림 — 상주로 올린 이미지를 고정으로: 전환 1 · 세대 1.
+        runBlocking { store.load(listOf(fixture.media)) }
+        assertThat(gen()).isEqualTo(5)
+        runBlocking { store.pinRetainedOutside(fixture.document.bodyKeys() - fixture.media) }
+        assertThat(moves()).isEqualTo(2)
+        assertThat(gen()).isEqualTo(6)
+        // 재결선 — 전환만 1.
+        store.rebindTo(fixture.write(temp.newFile("saved.dnote"), mediaBytes).absolutePath, fixture.document)
+        assertThat(moves()).isEqualTo(3)
+        assertThat(gen()).isEqualTo(6)
+        shared.close()
+    }
+
+    @Test
+    fun load_countsOnce_evenWhenItFails() {
+        val store = fixture.open(fixture.write(temp.newFile("a.dnote"), mediaBytes, corruptPageA = true), retainLoaded = true)
+
+        // 페이지 B 항목을 남기고 페이지 A 항목에서 실패 — 한 번만 센다.
+        assertThrows(BodyUnavailableException::class.java) {
+            runBlocking { store.load(listOf(fixture.strokeB, fixture.strokeA)) }
+        }
+        assertThat(store.peek(fixture.strokeB)).isNotNull()
+        assertThat(store.residencyGeneration()).isEqualTo(1)
+
+        // 아무것도 남기지 못하고 실패(닫힌 보유)해도 1.
+        val other = store.share()
+        store.close()
+        assertThrows(BodyUnavailableException::class.java) {
+            runBlocking { store.load(listOf(fixture.media)) }
+        }
+        assertThat(other.residencyGeneration()).isEqualTo(2)
+        other.close()
+    }
 }

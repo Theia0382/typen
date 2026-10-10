@@ -7,7 +7,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
-/** 메모리 전용 저장소의 상주 포트 — 전부 고정이라 내릴 것이 없고, 무게는 고정 원본의 메모리 무게다. */
+/** 메모리 전용 저장소의 상주 포트 — 전부 고정이라 내릴 것이 없고, 무게는 고정 원본의 메모리 무게이며, 세대는 적재 · 고정마다 오른다. */
 class MemoryBodyStoreResidencyTest {
 
     private val store = MemoryBodyStore()
@@ -43,5 +43,21 @@ class MemoryBodyStoreResidencyTest {
         assertThrows(BodyUnavailableException::class.java) {
             runBlocking { store.verify(listOf(BodyKeys.newStroke())) }
         }
+    }
+
+    @Test
+    fun generation_countsLoadAndPin_evictRemovesNothing() {
+        // init 의 고정 둘.
+        assertThat(store.residencyGeneration()).isEqualTo(2)
+
+        runBlocking { store.load(listOf(stroke)) }
+        assertThat(store.residencyGeneration()).isEqualTo(3)
+        assertThrows(BodyUnavailableException::class.java) {
+            runBlocking { store.load(listOf(BodyKeys.newStroke())) }
+        }
+        assertThat(store.residencyGeneration()).isEqualTo(4)
+        runBlocking { store.verify(listOf(stroke)) }
+        assertThat(store.evictExcept(emptySet())).isEqualTo(0)
+        assertThat(store.residencyGeneration()).isEqualTo(4)
     }
 }

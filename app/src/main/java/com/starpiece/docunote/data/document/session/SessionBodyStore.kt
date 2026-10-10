@@ -69,9 +69,14 @@ internal class SessionBodyStore private constructor(private val core: Core) : Bo
     override fun pin(key: MediaBodyKey, body: MediaBody) = core.pin(key, body)
 
     override suspend fun load(keys: Collection<BodyKey>) {
-        // 모두 메모리에 있으면 컨테이너를 읽지 않는다 — 닫힌 보유도 이 경우는 실패하지 않는다(BodyStore 계약).
-        if (keys.all { core.peek(it) != null }) return
-        io { open().load(keys, retain = retainLoaded) }
+        try {
+            // 모두 메모리에 있으면 컨테이너를 읽지 않는다 — 닫힌 보유도 이 경우는 실패하지 않는다(BodyStore 계약).
+            if (keys.all { core.peek(it) != null }) return
+            io { open().load(keys, retain = retainLoaded) }
+        } finally {
+            // 호출마다 정확히 1 — 남긴 것이 없거나 실패해도. 상주 계획이 자기 호출 수로 자기 몫을 센다.
+            core.advanceGeneration()
+        }
     }
 
     override suspend fun verify(keys: Collection<BodyKey>) {
@@ -80,7 +85,7 @@ internal class SessionBodyStore private constructor(private val core: Core) : Bo
         io { open().load(keys, retain = false) }
     }
 
-    override fun evictExcept(keep: Set<BodyKey>) = core.evictExcept(keep)
+    override fun evictExcept(keep: Set<BodyKey>): Int = core.evictExcept(keep)
 
     override fun weightOf(key: BodyKey): BodyWeight = core.weightOf(key)
 
@@ -88,6 +93,8 @@ internal class SessionBodyStore private constructor(private val core: Core) : Bo
 
     // 보유마다 같은 저장소 본체의 흐름 — share() 로 얻은 보유도 같은 전환을 본다.
     override val pinTransitions: StateFlow<Long> get() = core.pinTransitions
+
+    override fun residencyGeneration(): Long = core.generation()
 
     override fun originOf(key: StrokeBodyKey): BodyOrigin<StrokeBody> =
         (core.peek(key) as StrokeBody?)?.let { BodyOrigin.InMemory(it) } ?: open().storedStroke(key)
@@ -136,6 +143,9 @@ internal class SessionBodyStore private constructor(private val core: Core) : Bo
         private val known = WeakHashMap<BodyKey, Unit>()
         private val _pinTransitions = MutableStateFlow(0L)
 
+        /** 끌어올림 · 재결선 밖의 고정 · 상주 맵 변경 호출 횟수([BodyStore.residencyGeneration]) — 잠금 안에서만 읽고 쓴다. */
+        private var generation = 0L
+
         /** 문서 값 변경 없이 고정 ↔ 상주 구분을 바꾼 횟수 — 끌어올림(옮긴 키가 있을 때) · 재결선이 올린다. */
         val pinTransitions: StateFlow<Long> = _pinTransitions.asStateFlow()
 
@@ -146,12 +156,19 @@ internal class SessionBodyStore private constructor(private val core: Core) : Bo
 
         fun peek(key: BodyKey): Body? = synchronized(lock) { pinned[key] ?: resident[key] }
 
+        fun generation(): Long = synchronized(lock) { generation }
+
+        fun advanceGeneration() {
+            synchronized(lock) { generation++ }
+        }
+
         fun pin(key: BodyKey, body: Body) {
             synchronized(lock) {
                 val existing = pinned[key] ?: resident[key]
                 check(existing == null || existing === body) { "이미 다른 원본으로 고정된 키입니다 (key=${key.raw})" }
                 resident.remove(key)
                 pinned[key] = body
+                generation++
             }
         }
 
@@ -234,9 +251,13 @@ internal class SessionBodyStore private constructor(private val core: Core) : Bo
             }
         }
 
-        fun evictExcept(keep: Set<BodyKey>) {
+        fun evictExcept(keep: Set<BodyKey>): Int = synchronized(lock) {
             // 키는 equals 를 재정의하지 않으므로 retainAll 은 정체성 비교다. 고정 맵은 건드리지 않는다.
-            synchronized(lock) { resident.keys.retainAll(keep) }
+            val before = resident.size
+            resident.keys.retainAll(keep)
+            val evicted = before - resident.size
+            if (evicted > 0) generation++
+            evicted
         }
 
         fun weightOf(key: BodyKey): BodyWeight {
@@ -287,6 +308,7 @@ internal class SessionBodyStore private constructor(private val core: Core) : Bo
         fun pinRetainedOutside(kept: Set<BodyKey>) {
             val candidates = synchronized(lock) { known.keys.filter { it !in kept && pinned[it] == null } }
             var moved = 0
+            var movedFromResident = false
             try {
                 for (key in candidates) {
                     val body = when (key) {
@@ -295,13 +317,15 @@ internal class SessionBodyStore private constructor(private val core: Core) : Bo
                         is MediaBodyKey -> peek(key) ?: readMedia(key, retain = false)
                     }
                     synchronized(lock) {
-                        resident.remove(key)
+                        if (resident.remove(key) != null) movedFromResident = true
                         pinned[key] = body
                     }
                     moved++
                 }
             } finally {
-                // 중간 키의 읽기가 실패해도 그때까지 옮긴 키는 고정이다 — 구분이 바뀌었으면 알린다.
+                // 중간 키의 읽기가 실패해도 그때까지 옮긴 키는 고정이다 — 구분이 바뀌었으면 알린다. 상주를 고정으로 옮긴 것은
+                // 다 올라 있던 페이지의 구분을 바꾸므로 세대에도 센다(컨테이너에만 있던 원본은 전환만으로 알린다).
+                if (movedFromResident) synchronized(lock) { generation++ }
                 if (moved > 0) _pinTransitions.update { it + 1 }
             }
         }
