@@ -524,12 +524,10 @@ object RenderingFixtures {
     }
 
     /**
-     * Spy [RenderingPipeline] — 3 진입점 각각 호출 카운트 보존.
+     * Spy [RenderingPipeline] — 2 진입점 각각 호출 카운트 보존.
      */
     class MockRenderingPipeline : RenderingPipeline {
         var renderPageCallCount: Int = 0
-            private set
-        var renderDocumentCallCount: Int = 0
             private set
         var renderViewportCallCount: Int = 0
             private set
@@ -541,20 +539,6 @@ object RenderingFixtures {
             mediaContext: RenderMediaContext
         ) {
             renderPageCallCount++
-        }
-
-        override fun renderDocument(
-            document: Document,
-            mediaContext: RenderMediaContext,
-            onPageBegin: (page: com.starpiece.docunote.domain.document.model.Page, pageIndex: Int) -> Canvas,
-            onPageEnd: (page: com.starpiece.docunote.domain.document.model.Page, pageIndex: Int) -> Unit
-        ) {
-            renderDocumentCallCount++
-            // onPageBegin / onPageEnd 람다 자체 검증을 위해 호출자가 mock 인 경우 페이지 순회 simulation 가능.
-            document.pages.forEachIndexed { index, page ->
-                onPageBegin(page, index)
-                onPageEnd(page, index)
-            }
         }
 
         override fun renderViewport(
@@ -569,7 +553,6 @@ object RenderingFixtures {
 
         fun reset() {
             renderPageCallCount = 0
-            renderDocumentCallCount = 0
             renderViewportCallCount = 0
         }
     }

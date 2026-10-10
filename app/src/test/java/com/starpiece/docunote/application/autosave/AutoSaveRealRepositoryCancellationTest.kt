@@ -1,5 +1,7 @@
 package com.starpiece.docunote.application.autosave
 
+import com.starpiece.docunote.data.serializer.OpenMode
+import com.starpiece.docunote.domain.document.body.BodyOrigins
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
@@ -86,7 +88,7 @@ class AutoSaveRealRepositoryCancellationTest : BaseTest() {
 
     /** 실 직렬화기를 그대로 쓰되, 훅이 켜진 뒤에는 직렬화를 끝낸 직후 [jobToCancel] 을 취소한다. */
     private val hookedSerializer = object : DocumentSerializer {
-        override fun serialize(document: Document, bodies: BodyLookup, output: OutputStream) {
+        override fun serialize(document: Document, origins: BodyOrigins, output: OutputStream) {
             dnoteSerializer.serialize(document, output)
             if (hookArmed.get()) {
                 hookedSerializeCalls.incrementAndGet()
@@ -94,7 +96,7 @@ class AutoSaveRealRepositoryCancellationTest : BaseTest() {
             }
         }
 
-        override fun deserialize(input: InputStream): OpenedDocument = dnoteSerializer.deserialize(input)
+        override fun open(file: File, mode: OpenMode): OpenedDocument = dnoteSerializer.open(file, mode)
     }
 
     @Before
@@ -239,7 +241,7 @@ class AutoSaveRealRepositoryCancellationTest : BaseTest() {
             saveFailureStore = saveFailureStore,
             recoverySnapshotStore = recoverySnapshotStore,
             logger = NoOpLogger,
-            bodies = TestBodies.store,
+            bodyStore = { TestBodies.store },
         )
     }
 

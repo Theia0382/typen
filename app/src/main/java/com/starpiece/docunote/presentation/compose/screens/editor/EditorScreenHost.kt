@@ -38,6 +38,7 @@ import com.starpiece.docunote.application.library.PageFlowAxisController
 import com.starpiece.docunote.application.library.ViewportAnchorController
 import com.starpiece.docunote.application.preferences.DefaultPageFlowAxisController
 import com.starpiece.docunote.application.preferences.RecentColorController
+import com.starpiece.docunote.application.residency.EditorBodyPreload
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.di.EDITOR_SCOPE_QUALIFIER
 import com.starpiece.docunote.di.EditorDependencies
@@ -82,7 +83,9 @@ import org.koin.core.context.GlobalContext
 import org.koin.core.parameter.parametersOf
 import org.koin.core.qualifier.named
 import java.text.SimpleDateFormat
+import java.util.Collections
 import java.util.Date
+import java.util.IdentityHashMap
 import java.util.Locale
 
 private const val TAG = "EditorScreenHost"
@@ -159,6 +162,15 @@ fun EditorScreenHost(
     // 이름 변경이 본 파일 수정 시각을 바꾸면 다음 진입의 제시 판정이 미선택 사이드카를 지운다.
     var recoveryChoice by rememberSaveable(key = itemId) { mutableStateOf<String?>(null) }
 
+    // 0. 연 문서(본문 저장소 보유)의 소유 — 편집 화면에 넘긴 열기는 설치되면 ViewModel 이 가져가고(편집 세션 수명), 설치되지
+    //    않으면 편집 화면이 닫는다. 그 어느 쪽에도 닿지 않은 열기(복구를 고른 뒤의 디스크 본 · 복구 제안 중 이탈 · 설치 전에
+    //    버려진 결과)는 이 호스트가 닫는다 — 열린 컨테이너 핸들을 남기지 않는다. 같은 열기를 두 번 닫지 않게 처분을 기록한다.
+    val settledOpenings = remember(itemId) { Collections.newSetFromMap(IdentityHashMap<OpenedDocument, Boolean>()) }
+    val settle: (OpenedDocument) -> Unit = remember(settledOpenings) { { opened -> settledOpenings += opened } }
+    val closeUnsettled: (OpenedDocument) -> Unit = remember(settledOpenings) {
+        { opened -> if (settledOpenings.add(opened)) opened.close() }
+    }
+
     // 1. itemId → LoadResult — domain 포트(DocumentRepository)만을 경유하는 단일 로드 경로.
     //    Presentation 계층이 FileManager/DocumentSerializer 를 직접 조립하지 않음으로써
     //    레이어 방향(Presentation → Domain)을 지키고, LocalDocumentRepository.openDocument
@@ -169,8 +181,10 @@ fun EditorScreenHost(
         initialValue = LoadResult.Loading,
         key1 = itemId,
     ) {
+        // 연 문서 — 열린 뒤 Main 복귀 전에 취소되면 withContext 가 돌려줄 값을 버린다(즉시 취소 보장). 그때 여기서 닫는다.
+        var pending: OpenedDocument? = null
         // 결과 반영은 메인 스레드 — IO 완료 뒤 재개를 메인으로 되돌린다(ui-assembly Spec UI-INV7).
-        value = withMainResume {
+        try { value = withMainResume {
             withContext(Dispatchers.IO) {
                 // 취소(화면 이탈로 producer 가 끝남)는 로드 실패가 아니다 — 실패 로그 없이 그대로 전파한다.
                 val item = try {
@@ -194,7 +208,9 @@ fun EditorScreenHost(
                 // 페이지 넘김 방향 — 앵커와 같은 이유로 같은 IO 경로에서 캔버스 합성 전에 확정한다.
                 val pageFlowAxis = resolveEntryPageFlowAxis(itemId, pageFlowAxisController, defaultPageFlowAxisController)
                 try {
-                    val opened = documentRepository.openDocument(item.sourceUri)
+                    // 설치 전에 전 원본을 올린다(편집 화면의 상주 규칙) — 원본을 읽을 수 없으면 연 문서를 닫고 열기 실패다.
+                    val opened = EditorBodyPreload.preloaded(documentRepository.openDocument(item.sourceUri))
+                    pending = opened
                     LoadResult.Success(item, opened, recoverySnapshotStore.findProposable(itemId), anchor, pageFlowAxis)
                 } catch (e: CancellationException) {
                     throw e
@@ -203,6 +219,9 @@ fun EditorScreenHost(
                     LoadResult.Error(e, item, recoverySnapshotStore.findProposable(itemId), anchor, pageFlowAxis)
                 }
             }
+        } } catch (e: CancellationException) {
+            pending?.close()
+            throw e
         }
     }
 
@@ -225,26 +244,54 @@ fun EditorScreenHost(
     }
 
     // 3. "복구" 선택 후 사이드카 본문 읽기 — 복구 선택 시에만 동작한다. 손상 payload
-    //    (readDocument == null)는 저장소가 이미 cull 을 끝낸 상태이며, 여기서는 표출만 한다.
+    //    (readDocument == null)는 저장소가 이미 cull 을 끝낸 상태이며, 여기서는 표출만 한다. 읽은 뒤 원본을 올리지 못하면
+    //    여기서 사이드카를 소거하고 같은 손상으로 표출한다 — Corrupted 는 어느 갈래든 소거가 끝난 상태다.
     val recoveredSnapshotState = produceState<RecoveredSnapshotResult?>(
         initialValue = null,
         key1 = itemId,
         key2 = recoveryChoice,
     ) {
+        // 읽은 복구 문서 — 열린 뒤 Main 복귀 전에 취소되면 값이 버려진다. 그때 여기서 닫는다.
+        var pending: OpenedDocument? = null
         value = if (recoveryChoice == "accepted") {
-            withMainResume {
+            try { withMainResume {
                 withContext(Dispatchers.IO) {
                     val opened = recoverySnapshotStore.readDocument(itemId)
                     if (opened != null) {
-                        RecoveredSnapshotResult.Loaded(opened)
+                        // 열기와 같은 상주 규칙 — 설치 전에 전 원본을 올린다. 저장소가 본문 항목까지 검증했으므로 여기서의 실패는
+                        // 검증과 올리기 사이의 읽기 실패뿐이다 — 연 문서는 닫히고, 저장소의 손상 처분과 같게 사이드카를 소거한 뒤
+                        // "복구할 수 없음" 으로 표출한다(남기면 다음 진입에서 다시 제안된다).
+                        try {
+                            RecoveredSnapshotResult.Loaded(EditorBodyPreload.preloaded(opened).also { pending = it })
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Throwable) {
+                            Log.e(TAG, "Failed to load recovered snapshot bodies, culling: itemId=$itemId", e)
+                            recoverySnapshotStore.clear(itemId)
+                            RecoveredSnapshotResult.Corrupted
+                        }
                     } else {
                         RecoveredSnapshotResult.Corrupted
                     }
                 }
+            } } catch (e: CancellationException) {
+                pending?.close()
+                throw e
             }
         } else {
             null
         }
+    }
+
+    // 3-b. 설치되지 않은 채 버려지는 열기의 닫기 — 결과가 바뀌거나 화면이 사라질 때 편집 화면이 처분하지 않은 열기를 닫는다
+    //      (복구 제안 중 이탈 · 복구 진입에서 읽기 결과를 쓰지 않음 등). 설치된 열기는 ViewModel 이 닫는다.
+    val loadedForDisposal = loadState.value
+    DisposableEffect(loadedForDisposal) {
+        onDispose { if (loadedForDisposal is LoadResult.Success) closeUnsettled(loadedForDisposal.opened) }
+    }
+    val recoveredForDisposal = recoveredSnapshotState.value
+    DisposableEffect(recoveredForDisposal) {
+        onDispose { if (recoveredForDisposal is RecoveredSnapshotResult.Loaded) closeUnsettled(recoveredForDisposal.opened) }
     }
 
     when (val state = loadState.value) {
@@ -289,6 +336,7 @@ fun EditorScreenHost(
                                 item = state.item,
                                 opened = state.opened,
                                 recoveredEntry = false,
+                                onSettled = settle,
                                 libraryRepository = libraryRepository,
                                 saveFailureStore = saveFailureStore,
                                 applicationScope = applicationScope,
@@ -306,6 +354,8 @@ fun EditorScreenHost(
                             item = state.item,
                             opened = recoveredDocument,
                             recoveredEntry = true,
+                            // 복구 문서가 처분되면(설치 · 재생성 no-op 닫기) 쓰이지 않는 디스크 본 열기를 바로 닫는다.
+                            onSettled = { settledOpening -> settle(settledOpening); closeUnsettled(state.opened) },
                             libraryRepository = libraryRepository,
                             saveFailureStore = saveFailureStore,
                             applicationScope = applicationScope,
@@ -324,6 +374,7 @@ fun EditorScreenHost(
                         item = state.item,
                         opened = state.opened,
                         recoveredEntry = false,
+                        onSettled = settle,
                         libraryRepository = libraryRepository,
                         saveFailureStore = saveFailureStore,
                         applicationScope = applicationScope,
@@ -376,6 +427,7 @@ fun EditorScreenHost(
                             item = item,
                             opened = recoveredDocument,
                             recoveredEntry = true,
+                            onSettled = settle,
                             libraryRepository = libraryRepository,
                             saveFailureStore = saveFailureStore,
                             applicationScope = applicationScope,
@@ -402,7 +454,7 @@ fun EditorScreenHost(
 
 /**
  * 복구 스냅샷 읽기 결과 gate — 로딩 중(null) / 손상([Corrupted]) / 정상([Loaded]) 3분기를
- * 공통 렌더한다. 손상 시에는 저장소가 이미 cull 을 끝낸 상태이므로 host 는 Toast 표출만
+ * 공통 렌더한다. 손상 시에는 사이드카 소거가 이미 끝난 상태이므로 host 는 Toast 표출만
  * 담당하고 [corruptedFallback] (디스크 본 진입 또는 [LoadFailedDialog] — 호출자가 결정)으로
  * 폴백한다.
  *
@@ -440,7 +492,7 @@ private fun RecoveredSnapshotContent(
     }
 }
 
-/** [RecoverySnapshotStore.readDocument] 결과 — 손상 payload 는 저장소가 이미 소거를 끝낸 상태다. */
+/** 복구 사이드카 읽기 결과 — [Corrupted] 는 사이드카 소거가 끝난 상태다(저장소의 손상 처분 또는 원본 올리기 실패 뒤 소거). */
 private sealed interface RecoveredSnapshotResult {
     data class Loaded(val opened: OpenedDocument) : RecoveredSnapshotResult
     data object Corrupted : RecoveredSnapshotResult
@@ -451,6 +503,7 @@ private fun EditorContent(
     item: LibraryItem,
     opened: OpenedDocument,
     recoveredEntry: Boolean,
+    onSettled: (OpenedDocument) -> Unit,
     libraryRepository: LibraryRepository,
     saveFailureStore: SaveFailureStore,
     applicationScope: CoroutineScope,
@@ -529,6 +582,7 @@ private fun EditorContent(
         } else {
             editorViewModel.installDocument(item.id, installTarget, opened.bodies, initialCursor, initialSelection)
         }
+        if (installed) onSettled(opened)
         if (!installed) {
             editorViewModel.adoptRelayout(
                 document = editorDeps.layoutEngine.layoutDocument(editorViewModel.document.value),
@@ -536,6 +590,7 @@ private fun EditorContent(
             )
             // 이 열기는 설치되지 않았다(Activity 재생성 — ViewModel 이 지금 쥔 문서 · 저장소를 그대로 쓴다) — 닫는다.
             opened.close()
+            onSettled(opened)
             if (BuildConfig.DEBUG) {
                 Log.d(TAG, "adoptRelayout: scopeId=$scopeId engine=${identityHex(editorDeps.layoutEngine)} documentVersion=${editorViewModel.documentVersion.value}")
             }

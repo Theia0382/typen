@@ -1,5 +1,6 @@
 package com.starpiece.docunote.application.autosave
 
+import com.starpiece.docunote.domain.document.body.BodyOrigins
 import android.os.Looper
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.common.logging.NoOpLogger
@@ -138,7 +139,7 @@ class AutoSaveDisposeFlushDeadlockGuardTest : BaseTest() {
         }
 
         private val snapshotStore = object : RecoverySnapshotStore {
-            override suspend fun record(itemId: String, document: Document, bodies: BodyLookup, failedAt: Long, reason: SaveFailureReason) = Unit
+            override suspend fun record(itemId: String, document: Document, origins: BodyOrigins, failedAt: Long, reason: SaveFailureReason) = Unit
             override suspend fun findProposable(itemId: String): RecoverySnapshotMeta? = null
             override suspend fun readDocument(itemId: String): OpenedDocument? = null
             override suspend fun clear(itemId: String) {
@@ -157,7 +158,7 @@ class AutoSaveDisposeFlushDeadlockGuardTest : BaseTest() {
             saveFailureStore = failureStore,
             recoverySnapshotStore = snapshotStore,
             logger = NoOpLogger,
-            bodies = TestBodies.store,
+            bodyStore = { TestBodies.store },
         )
 
         init {

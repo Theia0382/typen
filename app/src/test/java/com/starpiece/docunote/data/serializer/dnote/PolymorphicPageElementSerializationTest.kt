@@ -59,8 +59,8 @@ import com.starpiece.docunote.absolutePoints
 class PolymorphicPageElementSerializationTest {
 
  /**
- * 프로덕션 `document.json` 쓰기와 같은 [Json] — [DnoteDocumentSerializer.createDefaultJson] 설정에 overlay
- * 직렬화기를 결선한 [DnoteDocumentSerializer.documentWriteJson](획 · 이미지 원본은 테스트 공용 저장소에서 찾는다).
+ * 2.7 테스트 writer 의 `document.json` 쓰기와 같은 [Json] — [DnoteDocumentSerializer.createDefaultJson] 설정에 overlay
+ * 직렬화기를 결선한 [Dnote27TestWriter.documentWriteJson](획 · 이미지 원본은 테스트 공용 저장소에서 찾는다).
  */
  private val json: Json = testOverlayWriteJson()
 

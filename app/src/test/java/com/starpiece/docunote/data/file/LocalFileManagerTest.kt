@@ -30,7 +30,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  * # 검증 범위
  * 1. writeAtomic(path) — 정상 + 예외 흐름 (5)
- * 2. readStream(path) — 정상 + 예외 흐름 (4)
+ * 2. readFile(path) — 정상 + 예외 흐름 (4)
  * 3. 회귀 — cacheDir 디렉토리 자동 생성 (1)
  * 4. LFM-AT-7 — 원자 쓰기 중 동시 읽기는 구값 전체 또는 신값 전체만 본다 (1)
  * 5. baseDir 정책 — 앱 전용 내부 저장소 `filesDir/library` (1)
@@ -42,7 +42,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * - Robolectric: 실제 cacheDir / external dir 가 임시 디렉토리에 매핑됨
  *
  * 자원 close 검증:
- * - InputStream/OutputStream은 콜백 종료 후 close되어야 함 → use 블록 자동 close 의존
+ * - writeAtomic 의 OutputStream 은 콜백 종료 후 close되어야 함 → use 블록 자동 close 의존 (readFile 은 스트림을 열지 않고 파일을 넘긴다)
  *
  * @see LocalFileManager
  * @see FileManager
@@ -203,18 +203,18 @@ class LocalFileManagerTest : BaseTest() {
  }
 
  // -----------------------------------------------------------------
- // T6~T9: readStream(path)
+ // T6~T9: readFile(path)
  // -----------------------------------------------------------------
 
  /** T9: 정상 read — reader 결과 일치 */
  @Test
- fun readStream_path_returnsReaderResult() = runTest {
+ fun readFile_path_returnsReaderResult() = runTest {
  val target = File(workDir, "read.bin")
  val payload = "to be read".toByteArray(Charsets.UTF_8)
  target.writeBytes(payload)
 
- val result = realFileManager.readStream(target.absolutePath) { input ->
- input.readBytes()
+ val result = realFileManager.readFile(target.absolutePath) { file ->
+ file.readBytes()
  }
 
  assertThat(result).isEqualTo(payload)
@@ -222,12 +222,12 @@ class LocalFileManagerTest : BaseTest() {
 
  /** T10: 파일 없음 — DomainFileNotFoundException */
  @Test
- fun readStream_path_fileNotExists_throwsFileNotFoundException() = runTest {
+ fun readFile_path_fileNotExists_throwsFileNotFoundException() = runTest {
  val missing = File(workDir, "missing.bin").absolutePath
 
  var thrown: Throwable? = null
  try {
- realFileManager.readStream<Unit>(missing) { _ -> }
+ realFileManager.readFile<Unit>(missing) { _ -> }
  } catch (e: Throwable) {
  thrown = e
  }
@@ -235,16 +235,16 @@ class LocalFileManagerTest : BaseTest() {
  assertThat(thrown).isInstanceOf(DomainFileNotFoundException::class.java)
  }
 
- /** T11: reader 콜백 예외 — 그대로 전파 (close는 use 블록이 처리) */
+ /** T11: reader 콜백 예외 — 그대로 전파 */
  @Test
- fun readStream_path_readerThrows_propagatesException() = runTest {
+ fun readFile_path_readerThrows_propagatesException() = runTest {
  val target = File(workDir, "read.bin")
  target.writeBytes("data".toByteArray(Charsets.UTF_8))
 
  val expectedMessage = "simulated reader failure"
  var thrown: Throwable? = null
  try {
- realFileManager.readStream<Unit>(target.absolutePath) { _ -> throw RuntimeException(expectedMessage) }
+ realFileManager.readFile<Unit>(target.absolutePath) { _ -> throw RuntimeException(expectedMessage) }
  } catch (e: Throwable) {
  thrown = e
  }
@@ -255,12 +255,12 @@ class LocalFileManagerTest : BaseTest() {
 
  /** T12: 빈 파일 정상 처리 */
  @Test
- fun readStream_path_emptyFile_returnsEmptyResult() = runTest {
+ fun readFile_path_emptyFile_returnsEmptyResult() = runTest {
  val target = File(workDir, "empty.bin")
  target.createNewFile()
 
- val result = realFileManager.readStream(target.absolutePath) { input ->
- input.readBytes()
+ val result = realFileManager.readFile(target.absolutePath) { file ->
+ file.readBytes()
  }
 
  assertThat(result).isEqualTo(ByteArray(0))

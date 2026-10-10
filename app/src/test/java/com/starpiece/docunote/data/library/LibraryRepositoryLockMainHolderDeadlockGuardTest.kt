@@ -130,7 +130,8 @@ class LibraryRepositoryLockMainHolderDeadlockGuardTest : BaseTest() {
 
         val documentRepository: DocumentRepository = mockk(relaxed = true)
         coEvery { documentRepository.createDocument() } returns Document.createEmpty()
-        coEvery { documentRepository.openDocument(any()) } coAnswers {
+        // 이름 변경은 단발 연산으로 연다
+        coEvery { documentRepository.openForOperation(any()) } coAnswers {
             if (holdNextLoad) {
                 holdNextLoad = false
                 loadEntered.countDown()
@@ -274,7 +275,7 @@ class LibraryRepositoryLockMainHolderDeadlockGuardTest : BaseTest() {
             saveFailureStore = NoOpSaveFailureStore,
             recoverySnapshotStore = NoOpRecoverySnapshotStore,
             logger = NoOpLogger,
-            bodies = TestBodies.store,
+            bodyStore = { TestBodies.store },
         )
         val (scope, rename) = startRenameHeld(itemId, Dispatchers.Main.immediate)
         try {

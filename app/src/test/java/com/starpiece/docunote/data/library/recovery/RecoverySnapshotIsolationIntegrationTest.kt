@@ -91,7 +91,7 @@ class RecoverySnapshotIsolationIntegrationTest : BaseTest() {
      * [com.starpiece.docunote.data.serializer.dnote.DeserializeForRecoveryTest] 의 fixture
      * 패턴 승계. 관계 invariant 위반이라 표준 저장 게이트
      * ([com.starpiece.docunote.domain.document.validation.DocumentValidator.validate])는
-     * 이를 거부하지만, 무검증 표면(serialize/deserializeForRecovery)은 그대로 통과시킨다.
+     * 이를 거부하지만, 무검증 표면(serialize/openForRecovery)은 그대로 통과시킨다.
      */
     private fun invalidDocument(): Document {
         val ephemeral = EphemeralPage(

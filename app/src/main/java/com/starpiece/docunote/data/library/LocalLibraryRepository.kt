@@ -9,8 +9,9 @@ import com.starpiece.docunote.data.library.thumbnail.LibraryThumbnailLifecycle
 import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
 import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
 import com.starpiece.docunote.data.serializer.dnote.FormatDetector
-import com.starpiece.docunote.domain.document.body.BodyLookup
+import com.starpiece.docunote.domain.document.body.BodyStore
 import com.starpiece.docunote.domain.document.body.MemoryBodyStore
+import com.starpiece.docunote.domain.document.body.bodyKeys
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentMetadata
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
@@ -142,7 +143,7 @@ import java.util.UUID
  * 갱신하지 않는다 — 썸네일 재생성은 문서 편집이 아니다
  *
  * @property fileManager [LocalFileManager] (`getAbsolutePath` / `generateLibraryFileName` / `getDefaultDirectory` 보조 메서드 사용)
- * @property documentRepository 단일 문서 I/O 위임 (createDocument / openDocument / deleteDocument)
+ * @property documentRepository 단일 문서 I/O 위임 (createDocument / openForOperation / saveDocument / deleteDocument)
  * @property indexStore `library_index.json` 영속화 + 자가 복구 스토어
  * @property applicationScope init 비동기 로드 + 썸네일 백그라운드 생성용 scope (Koin SupervisorJob+Dispatchers.IO)
  * @property thumbnailGenerator [Document] → WEBP 비트맵 생성기
@@ -314,7 +315,7 @@ class LocalLibraryRepository(
  // Document 가 class (data class 미사용) 이므로 새 인스턴스 생성 (id / pages 보존).
  val nowInstant = Instant.now()
  val emptyDocument = documentRepository.createDocument()
- // 빈 문서에는 획 · 이미지 원본이 없다 — 빈 저장소로 쓴다(썸네일 생성도 같은 저장소).
+ // 빈 문서에는 획 · 이미지 원본이 없다 — 빈 저장소로 쓴다(썸네일 생성은 그 보유를 하나 더 받는다).
  val emptyBodies = MemoryBodyStore()
  val documentToSave = Document(
  id = emptyDocument.id,
@@ -358,7 +359,8 @@ class LocalLibraryRepository(
  // 빈 문서 썸네일 백그라운드 생성 → 첫 카드 인상 보장
  // 저장소 잠금 내부지만 launch 자체는 즉시 반환 (시작만 하고 기다리지 않는다).
  // 썸네일 생성 + 인덱스 thumbnailUpdatedAt 갱신을 createDocument 가 직접 launch 합니다.
- thumbnails.launch(id, documentToSave, emptyBodies)
+ thumbnails.launch(id, documentToSave, emptyBodies.share())
+ emptyBodies.close()
 
  item
  }
@@ -403,8 +405,10 @@ class LocalLibraryRepository(
  // 1. .dnote 본문 열기 + manifest.displayName 갱신본 조립 — 아직 아무것도 쓰지 않았으므로 취소 가능.
  // 표시명 인자 없는 API 사용. metadata 사전 갱신 후 documentRepository.saveDocument 위임.
  // DocumentMetadata 는 data class 이므로 copy() 안전, Document 는 class 이므로 신규 인스턴스.
+ // 단발 연산으로 연다 — 원본을 메모리에 올리지 않고, 다시 쓰기가 옛 항목 바이트를 그대로 옮긴다(3.0). 열린 편집
+ // 세션은 재결선하지 않는다 — 그 세션은 옛 파일의 열린 핸들로 계속 읽고 다음 저장에서 새 이름을 쓴다(ADR-0223).
  val opened = try {
- documentRepository.openDocument(item.sourceUri)
+ documentRepository.openForOperation(item.sourceUri)
  } catch (e: CancellationException) {
  throw e
  } catch (e: Exception) {
@@ -470,7 +474,9 @@ class LocalLibraryRepository(
  *
  * # 동작 — 조회 · 본문 쓰기 · 항목 반영을 저장소 잠금 한 구간에서
  *
- * 1. [ensureLoaded] 로 init 완료 보장 (잠금 밖 진입)
+ * 1. [ensureLoaded] 로 init 완료 보장 (잠금 밖 진입). 이어서 잠금 밖에서 끌어올림
+ *    ([com.starpiece.docunote.domain.document.body.BodyOrigins.pinRetainedOutside]) — 문서가 더는 참조하지 않지만 아직
+ *    누가 쥔 컨테이너 원본을 메모리에 고정한다(교체되면 다시 읽을 곳이 없다). 본문 항목을 읽을 수 있어 잠금 밖이다
  * 2. 저장소 잠금([withRepositoryLock]) 안에서 [_items] 의 [itemId] 를 찾는다. 없으면(저장 도중
  *    [delete] 됨) 본문 write 를 생략하고 [SaveDocumentOutcome.TARGET_ABSENT] 를 반환한다.
  * 3. 쓰는 문서의 `metadata.displayName` 을 항목 표시명으로 맞춘다([withDisplayName]) — manifest 표시명이
@@ -478,10 +484,12 @@ class LocalLibraryRepository(
  *    넘기고 이 단계가 다시 맞춘다).
  * 4. `documentRepository.saveDocument(…, bodies, item.sourceUri)` 로 본문 .dnote write (suspend, 동기 await).
  *    atomic write + SHA-256 + 검증은 `LocalDocumentRepository.saveDocument` 내부에 봉인되어 있으므로
- *    재구현 없이 위임 (SSoT). 예외 · 취소는 그대로 전파한다.
+ *    재구현 없이 위임 (SSoT). 예외 · 취소는 그대로 전파한다. 쓰기가 끝나면 [bodies] 를 방금 쓴 파일로 재결선한다
+ *    ([com.starpiece.docunote.domain.document.body.BodyOrigins.rebindTo] — 실패는 경고만, 세션은 옛 핸들로 같은 내용을 읽는다).
  * 5. 항목 수정 시각 `max(지금, createdAt)` 과 본문 크기를 담은 목록 스냅샷으로 인덱스를 저장하고(실패는
  *    흡수, 취소는 전파), 그 뒤에 목록을 공개한다.
- * 6. 썸네일 생성을 시작하고([LibraryThumbnailLifecycle.launch] — 기다리지 않음) `SAVED` 를 반환한다.
+ * 6. 썸네일 생성을 시작하고([LibraryThumbnailLifecycle.launch] — 기다리지 않음, [bodies] 의 보유를 하나 더 넘겨 생성이
+ *    끝날 때 놓게 한다) `SAVED` 를 반환한다.
  *    썸네일 완료는 썸네일 완료 시각만 반영하고 수정 시각은 바꾸지 않는다([commitThumbnail]).
  *
  * `SAVED` 는 본문 쓰기와 항목 반영이 모두 끝났다는 뜻이다(ADR-0150 · ADR-0212).
@@ -509,9 +517,13 @@ class LocalLibraryRepository(
  *
  * @return 본문 write · 항목 반영 수행 여부를 나타내는 [SaveDocumentOutcome]
  */
- override suspend fun saveDocument(itemId: String, document: Document, bodies: BodyLookup): SaveDocumentOutcome {
+ override suspend fun saveDocument(itemId: String, document: Document, bodies: BodyStore): SaveDocumentOutcome {
  // (1) init 완료 보장 (잠금 밖 진입 - ensureLoaded 패턴)
  ensureLoaded()
+
+ // (1') 끌어올림 — 이 문서가 더는 참조하지 않지만 아직 누가(Undo 스냅샷 등) 쥔 컨테이너 원본을 메모리에 고정한다. 저장이
+ // 파일을 교체하면 그 원본을 다시 읽을 곳이 없어지기 때문이다. 본문 항목을 읽을 수 있어 저장소 잠금 밖에서 한다.
+ bodies.pinRetainedOutside(document.bodyKeys())
 
  return withRepositoryLock("saveDocument") {
  // (2) 존재 확인. 저장 도중 delete 된 항목은 본문 write 를 생략하고 TARGET_ABSENT 를 반환한다
@@ -529,6 +541,14 @@ class LocalLibraryRepository(
  // 봉인되어 있으므로 재구현하지 않고 위임. 예외 · 취소는 그대로 전파한다.
  documentRepository.saveDocument(toWrite, bodies, item.sourceUri)
 
+ // (4') 재결선 — 이후 원본 읽기는 방금 쓴 파일이다. 실패해도 저장은 끝났고 세션은 옛 핸들로 같은 내용을 읽으므로
+ // 경고만 남긴다(다음 저장이 다시 재결선한다).
+ try {
+ bodies.rebindTo(item.sourceUri, toWrite)
+ } catch (e: Exception) {
+ Log.w(TAG, "saveDocument: rebind to the written file failed, keeping the previous handle: itemId=$itemId", e)
+ }
+
  // (5) 항목 반영 — 인덱스 저장 뒤에 목록 공개(취소가 목록만 갱신된 상태를 남기지 않게).
  val updated = item.copy(
  modifiedAt = maxOf(System.currentTimeMillis(), item.createdAt),
@@ -539,7 +559,8 @@ class LocalLibraryRepository(
  _items.value = next
 
  // (6) 썸네일 재생성 시작 — 본문 write 완료 뒤에만(썸네일 생성 성공 · 실패와 무관하게 본문이 먼저 디스크에 있다).
- thumbnails.launch(itemId, toWrite, bodies)
+ // 썸네일 생성은 세션 보유를 하나 더 받아 생성이 끝날 때 놓는다 — 호출자가 자기 보유를 먼저 닫아도 세션이 열려 있다.
+ thumbnails.launch(itemId, toWrite, bodies.share())
  SaveDocumentOutcome.SAVED
  }
  }
@@ -930,14 +951,14 @@ class LocalLibraryRepository(
  * (tmp 파일명이 항상 `.dnote` 라 확장자 fast-path 를 우회하는 magic-only 직호출)
  * 3. manifest 게이트 — `indexStore.readManifest(tmpFile)` 로 manifest 부분 파싱 + 무결성 검증
  * (manifest 항목 부재 · 해석 실패만 거부 — manifest 시각은 Import 가 쓰지 않으므로 항목 제약 검사를 하지 않는다)
- * 4. 본문 선검증 — `documentRepository.openDocument(tmpFile.absolutePath)` 로 tmp 경로를
- * 열어 baseDir 복사 이전에 손상 여부를 확정 (연 문서는 8 단계 썸네일
- * 생성에 재사용 — openDocument 재호출 없음)
+ * 4. 본문 선검증 — `documentRepository.openForOperation(tmpFile.absolutePath)`(단발 연산)로 tmp 경로를
+ * 열고 전 원본을 읽어(3.0 은 열기가 본문 항목을 읽지 않는다) baseDir 복사 이전에 손상 여부를 확정 (연 문서는 8 단계 썸네일
+ * 생성에 재사용 — 다시 열지 않음)
  * 5. 새 UUID 발급 (기존 manifest id 무시)
  * 6. tmp → `baseDir/{newId}.dnote` 로 atomic 복사 (`fileManager.writeAtomic`)
  * 7. fileSize 측정 + LibraryItem 발급 + 인덱스 영속화
- * 8. 백그라운드 썸네일 생성 트리거 (4 단계에서 확보한 Document 재사용, 실패는 import
- * 성공에 영향 없음)
+ * 8. 백그라운드 썸네일 생성 트리거 (4 단계에서 확보한 Document 와 그 저장소의 보유 하나를 넘김 — 생성이 끝날 때 놓는다,
+ * 실패는 import 성공에 영향 없음)
  * 9. tmp 파일 삭제 (finally — 거부 경로 포함)
  *
  * 2~4 단계(거부 게이트)는 모두 6 단계(`writeAtomic`) 이전에 위치합니다 — 거부된 Import 는
@@ -1002,10 +1023,13 @@ class LocalLibraryRepository(
  // 4. 본문 선검증 — baseDir 복사(6 단계) 이전에 tmp 경로를 직접 역직렬화한다.
  // 실패 시 도메인 DocumentException 하위 타입이 그대로 전파되며, 이 예외를
  // swallow 하지 않는다 — writeAtomic 이전 거부이므로 Import 는 filesDir/library 에 쓰지 않는다.
- // 연 문서는 썸네일 생성(8 단계)이 원본을 읽으므로 그 저장소를 썸네일에 넘긴다. 5 ~ 8 단계가 끝나거나 실패하면
- // 닫는다 — 메모리 저장소라 닫은 뒤에도 썸네일 생성이 쥔 원본은 남는다.
- val opened = documentRepository.openDocument(tmpFile.absolutePath)
+ // 단발 연산으로 연다 — 3.0 은 열기가 본문 항목을 읽지 않으므로 전 원본을 읽어 본문 항목까지 검증하되 메모리에
+ // 남기지 않는다(2.x 는 열기가 이미 전부 읽었다). 연 문서는 썸네일 생성(8 단계)이 첫 페이지 원본을 읽으므로 그
+ // 저장소의 보유를 썸네일에 넘긴다. 5 ~ 8 단계가 끝나거나 실패하면 연 쪽의 보유를 닫는다 — 썸네일 생성이 쥔 보유가
+ // 세션을 연 채 두고, 스테이징 파일을 지운 뒤에도 열린 핸들로 읽는다.
+ val opened = documentRepository.openForOperation(tmpFile.absolutePath)
  opened.use { _ ->
+ opened.bodies.load(opened.document.bodyKeys())
 
  // 5. 새 UUID 발급 + 내부 baseDir 경로 결정
  val newId = UUID.randomUUID().toString()
@@ -1044,9 +1068,8 @@ class LocalLibraryRepository(
  }
  Log.d(TAG, "Imported LibraryItem: id=$newId, sourceUri=$sourceUri")
 
- // 8. 백그라운드 썸네일 생성 트리거 — 4 단계에서 연 문서 재사용
- // (openDocument 총 호출 횟수는 1 회로 불변, 비용 중립)
- thumbnails.launch(newId, opened.document, opened.bodies)
+ // 8. 백그라운드 썸네일 생성 트리거 — 4 단계에서 연 문서 재사용(문서 열기는 Import 한 번에 1 회)
+ thumbnails.launch(newId, opened.document, opened.bodies.share())
 
  item
  }
@@ -1140,7 +1163,8 @@ class LocalLibraryRepository(
  * # 단계
  *
  * 1. itemId 로 인덱스 조회 (mutex 진입 read-only — 인덱스 mutation 없음)
- * 2. .dnote → 문서 열기 ([DocumentRepository.openDocument] — 끝나면 닫는다)
+ * 2. .dnote → 문서 열기 ([DocumentRepository.openForOperation] — 단발 연산, 원본을 남기지 않아 내보내기가 페이지마다
+ * 그 페이지 원본만 읽는다. 끝나면 닫는다)
  * 3. [PdfExporter.export] 위임 (격리된 RenderingPipeline 으로 벡터 PDF 작성, [output] 직접 전달)
  * 4. 성공 시 `true`, 실패 시 `false` (실패는 예외로 전파하지 않고 취소는 [CancellationException]
  * 으로 전파한다 — [exportToStream] 패턴 1:1)
@@ -1182,7 +1206,7 @@ class LocalLibraryRepository(
  // 2~3. .dnote → Document → PDF (실패는 false — 취소는 그대로 전파)
  // 호출자가 연 OutputStream 에 쓴다 — 본 Repository 는 ContentResolver 를 쓰지 않는다
  return try {
- val result = documentRepository.openDocument(item.sourceUri).use {
+ val result = documentRepository.openForOperation(item.sourceUri).use {
  pdfExporter.export(it.document, it.bodies, output)
  }
  if (result.isSuccess) {
@@ -1199,7 +1223,7 @@ class LocalLibraryRepository(
  } catch (e: CancellationException) {
  throw e
  } catch (e: Exception) {
- // openDocument / 기타 예외 (DocumentException, IOException 등)
+ // 문서 열기 / 기타 예외 (DocumentException, IOException 등)
  Log.e(TAG, "PDF Export failed: itemId=$itemId", e)
  false
  }

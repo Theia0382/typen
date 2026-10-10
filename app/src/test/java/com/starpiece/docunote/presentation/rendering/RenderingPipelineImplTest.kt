@@ -1,7 +1,6 @@
 package com.starpiece.docunote.presentation.rendering
 
 import android.graphics.Canvas
-import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
@@ -22,7 +21,6 @@ import com.starpiece.docunote.domain.layout.model.PointPx
 import io.mockk.mockk
 import io.mockk.verify
 import io.mockk.verifyOrder
-import io.mockk.verifySequence
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -33,14 +31,12 @@ import com.starpiece.docunote.TestBodies
 /**
  * [RenderingPipelineImpl] 단위 테스트.
  *
- * # 검증 매트릭스 (RPI-1 ~ RPI-5)
+ * # 검증 매트릭스
  *
  * | ID | 시나리오 | 검증 |
  * |:-:|---|---|
  * | **RPI-1** | `renderPage` 위임 | [PageRenderer.render] 1 회 호출 + 인자 정합 |
- * | **RPI-2** | `renderDocument` 페이지 순회 | [PageRenderer.render] N 회 호출 + onPageBegin / onPageEnd 순서 |
  * | **RPI-3** | `renderViewport` 가시 페이지만 | [PageRenderer.render] 가시 페이지 수만큼 호출 |
- * | **RPI-5** | `renderDocument` 빈 Document | [PageRenderer.render] 0 회 호출 |
  *
  * # 격리 / 검증 전략
  *
@@ -78,47 +74,6 @@ class RenderingPipelineImplTest : BaseTest() {
 
         verify(exactly = 1) {
             pageRenderer.render(canvas, document, page, mediaContext)
-        }
-    }
-
-    /**
-     * RPI-2: `renderDocument` 는 모든 페이지에 대해 [PageRenderer.render] 를 호출하며,
-     * onPageBegin → render → onPageEnd 순서를 결정론적으로 유지한다.
-     */
-    @Test
-    fun rpi2_renderDocument_iteratesAllPages_inOrder() {
-        val document = buildTwoPagePermanentDocument()
-        val mediaContext = makeMediaContext()
-        val canvas0 = mockk<Canvas>(relaxed = true)
-        val canvas1 = mockk<Canvas>(relaxed = true)
-
-        val onBeginCalls = mutableListOf<Pair<Page, Int>>()
-        val onEndCalls = mutableListOf<Pair<Page, Int>>()
-
-        pipeline.renderDocument(
-            document = document,
-            mediaContext = mediaContext,
-            onPageBegin = { page, index ->
-                onBeginCalls += page to index
-                if (index == 0) canvas0 else canvas1
-            },
-            onPageEnd = { page, index ->
-                onEndCalls += page to index
-            }
-        )
-
-        // 페이지 순서 (0, 1) 정합
-        assertThat(onBeginCalls).hasSize(2)
-        assertThat(onBeginCalls[0].second).isEqualTo(0)
-        assertThat(onBeginCalls[1].second).isEqualTo(1)
-        assertThat(onEndCalls).hasSize(2)
-        assertThat(onEndCalls[0].second).isEqualTo(0)
-        assertThat(onEndCalls[1].second).isEqualTo(1)
-
-        // PageRenderer.render 가 각 페이지 별 canvas 와 함께 호출됨
-        verifySequence {
-            pageRenderer.render(canvas0, document, document.pages[0], mediaContext)
-            pageRenderer.render(canvas1, document, document.pages[1], mediaContext)
         }
     }
 
@@ -175,33 +130,6 @@ class RenderingPipelineImplTest : BaseTest() {
             pageRenderer.render(canvas, document, document.pages[1], mediaContext)
             pageRenderer.render(canvas, document, document.pages[0], mediaContext)
         }
-    }
-
-    /**
-     * RPI-5: 빈 [Document.pages] 에 대해 `renderDocument` 는 [PageRenderer.render] 를
-     * 호출하지 않는다 — onPageBegin / onPageEnd 도 호출 안 됨.
-     */
-    @Test
-    fun rpi5_renderDocument_emptyPages_dispatchesNothing() {
-        val emptyDocument = Document(
-            id = DocumentId.generate(),
-            pages = emptyList(),
-            metadata = null
-        )
-        val mediaContext = makeMediaContext()
-        var beginCalls = 0
-        var endCalls = 0
-
-        pipeline.renderDocument(
-            document = emptyDocument,
-            mediaContext = mediaContext,
-            onPageBegin = { _, _ -> beginCalls++; mockk(relaxed = true) },
-            onPageEnd = { _, _ -> endCalls++ }
-        )
-
-        assertThat(beginCalls).isEqualTo(0)
-        assertThat(endCalls).isEqualTo(0)
-        verify(exactly = 0) { pageRenderer.render(any(), any(), any(), any()) }
     }
 
     /**
@@ -309,7 +237,7 @@ class RenderingPipelineImplTest : BaseTest() {
     }
 
     /**
-     * RPI-9: `renderPage` / `renderDocument` 위임은 `skipElementIds` 를 미전달하여
+     * RPI-9: `renderPage` 위임은 `skipElementIds` 를 미전달하여
      * default `emptySet()` 로 [PageRenderer.render] 를 호출한다 — PDF / Thumbnail 매체
      * 무영향 (R2 정합).
      */
@@ -324,32 +252,6 @@ class RenderingPipelineImplTest : BaseTest() {
 
         verify(exactly = 1) {
             pageRenderer.render(canvas, document, page, mediaContext, emptySet())
-        }
-    }
-
-    /**
-     * RPI-10: `renderDocument` 의 페이지 순회 위임도 각 페이지에 대해 default `emptySet()` 로
-     * [PageRenderer.render] 를 호출함을 명시 봉인한다 (R2 — PDF / 전체 문서 렌더 매체 무영향).
-     */
-    @Test
-    fun rpi10_renderDocument_passesEmptySkipSetPerPage() {
-        val document = buildTwoPagePermanentDocument()
-        val mediaContext = makeMediaContext()
-        val canvas0 = mockk<Canvas>(relaxed = true)
-        val canvas1 = mockk<Canvas>(relaxed = true)
-
-        pipeline.renderDocument(
-            document = document,
-            mediaContext = mediaContext,
-            onPageBegin = { _, index -> if (index == 0) canvas0 else canvas1 },
-            onPageEnd = { _, _ -> }
-        )
-
-        verify(exactly = 1) {
-            pageRenderer.render(canvas0, document, document.pages[0], mediaContext, emptySet())
-        }
-        verify(exactly = 1) {
-            pageRenderer.render(canvas1, document, document.pages[1], mediaContext, emptySet())
         }
     }
 

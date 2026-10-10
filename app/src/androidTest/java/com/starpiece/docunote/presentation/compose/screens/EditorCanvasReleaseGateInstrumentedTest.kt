@@ -469,15 +469,6 @@ private class RecordingRenderingPipeline : RenderingPipeline {
         // 본 가드는 renderViewport 경로만 관측한다 — 전체 페이지 강제 출력 경로는 미사용.
     }
 
-    override fun renderDocument(
-        document: Document,
-        mediaContext: RenderMediaContext,
-        onPageBegin: (page: com.starpiece.docunote.domain.document.model.Page, pageIndex: Int) -> Canvas,
-        onPageEnd: (page: com.starpiece.docunote.domain.document.model.Page, pageIndex: Int) -> Unit
-    ) {
-        // 본 가드는 renderViewport 경로만 관측한다 — 전체 문서 출력 경로는 미사용.
-    }
-
     override fun renderViewport(
         canvas: Canvas,
         document: Document,

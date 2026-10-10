@@ -1,6 +1,6 @@
 package com.starpiece.docunote.domain.library.repository
 
-import com.starpiece.docunote.domain.document.body.BodyLookup
+import com.starpiece.docunote.domain.document.body.BodyStore
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import kotlinx.coroutines.flow.Flow
@@ -136,11 +136,13 @@ interface LibraryRepository {
      *
      * @param itemId 저장 대상 항목 ID
      * @param document 저장할 [Document] 인스턴스 (전체 본문)
-     * @param bodies [document] 의 획 · 이미지 원본을 찾을 본문 저장소 — [document] 와 한 쌍인 저장소. 썸네일 재생성도
-     *   이 저장소로 원본을 읽는다
+     * @param bodies [document] 와 한 쌍인 편집 세션 본문 저장소의 보유 — 원본 출처(메모리 원본은 부호화, 옛 컨테이너 원본은
+     *   옮겨 쓰기)다. 쓰기 전에 [document] 가 참조하지 않지만 아직 쥐어진 컨테이너 원본을 메모리에 고정하고(교체되면 다시 읽을
+     *   곳이 없다), 교체를 마치면 이 저장소를 새 파일에 다시 묶는다. 썸네일 재생성은 이 저장소의 보유를 하나 더 받아 쓰고 끝나면
+     *   놓는다 — [bodies] 자체는 호출자가 닫는다
      * @return 본문 write 수행 여부를 나타내는 [SaveDocumentOutcome]
      */
-    suspend fun saveDocument(itemId: String, document: Document, bodies: BodyLookup): SaveDocumentOutcome
+    suspend fun saveDocument(itemId: String, document: Document, bodies: BodyStore): SaveDocumentOutcome
 
     /**
      * 외부 [InputStream] 의 `.dnote` 데이터를 라이브러리에 Import 합니다.

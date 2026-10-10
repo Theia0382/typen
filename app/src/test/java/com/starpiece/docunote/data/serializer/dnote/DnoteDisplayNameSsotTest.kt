@@ -212,7 +212,7 @@ class DnoteDisplayNameSsotTest {
  // 컴파일이 통과하면 본 테스트는 PASS — 시그니처 봉인이 유효함을 확인.
  val document = Document.createEmpty()
  val out = ByteArrayOutputStream()
- serializer.serialize(document = document, bodies = MemoryBodyStore(), output = out)
+ serializer.serialize(document = document, origins = MemoryBodyStore(), output = out)
  assertThat(out.toByteArray()).isNotEmpty()
  }
 }

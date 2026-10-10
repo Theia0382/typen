@@ -61,7 +61,7 @@ class SaveFailureMessageSurfaceGuardTest {
             saveFailureStore = mockk<SaveFailureStore>(relaxed = true),
             recoverySnapshotStore = mockk<RecoverySnapshotStore>(relaxed = true),
             logger = NoOpLogger,
-            bodies = TestBodies.store,
+            bodyStore = { TestBodies.store },
         )
         controller.flushNow()
         val state = controller.savingState.value

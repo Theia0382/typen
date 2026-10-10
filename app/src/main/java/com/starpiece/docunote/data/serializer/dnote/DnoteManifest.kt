@@ -1,7 +1,12 @@
 package com.starpiece.docunote.data.serializer.dnote
 
 import com.starpiece.docunote.domain.document.version.DnoteFormatVersion
+import com.starpiece.docunote.domain.exception.CorruptedContainerException
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.decodeFromStream
+import java.io.ByteArrayInputStream
 
 /**
  * .dnote 파일의 manifest.json 전체 스키마.
@@ -9,11 +14,11 @@ import kotlinx.serialization.Serializable
  * .dnote ZIP 컨테이너 내 마지막 entry로 저장되며, 파일의 메타데이터와
  * part 목록(무결성 검증 정보 포함)을 담습니다.
  *
- * JSON 예시 (formatVersion 2.7):
+ * JSON 예시 (formatVersion 3.0):
  * ```json
  * {
  * "format": "dnote",
- * "formatVersion": "2.7",
+ * "formatVersion": "3.0",
  * "appVersion": "0.1.0",
  * "displayName": "회의록 2026-04-28",
  * "createdAt": "2026-04-26T12:34:56Z",
@@ -65,6 +70,23 @@ data class DnoteManifest(
  init {
  require(format == DnoteFormat.FORMAT_IDENTIFIER) {
  "format must be \"${DnoteFormat.FORMAT_IDENTIFIER}\", got: \"$format\""
+ }
+ }
+
+ companion object {
+
+ /**
+ * manifest.json 바이트 → [DnoteManifest] — 판과 무관한 해석 지점 하나. 해석 · 검증 실패는 모두
+ * [CorruptedContainerException].
+ */
+ @OptIn(ExperimentalSerializationApi::class)
+ internal fun parse(json: Json, bytes: ByteArray): DnoteManifest = try {
+ json.decodeFromStream<DnoteManifest>(ByteArrayInputStream(bytes))
+ } catch (e: kotlinx.serialization.SerializationException) {
+ throw CorruptedContainerException("manifest.json 파싱에 실패했습니다 (.dnote 컨테이너 손상)", e)
+ } catch (e: IllegalArgumentException) {
+ // init require (format != "dnote") 또는 DnoteFormatVersion.parse 형식 오류
+ throw CorruptedContainerException("manifest.json 검증에 실패했습니다: ${e.message}", e)
  }
  }
 }

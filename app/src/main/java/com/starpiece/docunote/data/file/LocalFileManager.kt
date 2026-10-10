@@ -8,9 +8,7 @@ import com.starpiece.docunote.domain.exception.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.FileInputStream
 import java.io.FileOutputStream
-import java.io.InputStream
 import java.io.OutputStream
 import java.util.UUID
 
@@ -181,7 +179,7 @@ class LocalFileManager(
  */
  private fun moveAtomically(tmp: File, target: File) = moveReplacingAtomically(tmp, target)
 
- override suspend fun <T> readStream(path: String, reader: (InputStream) -> T): T {
+ override suspend fun <T> readFile(path: String, reader: (File) -> T): T {
  return withContext(Dispatchers.IO) {
  val file = File(path)
 
@@ -193,7 +191,7 @@ class LocalFileManager(
  }
 
  try {
- FileInputStream(file).use { input -> reader(input) }
+ reader(file)
  } catch (e: FileNotFoundException) {
  throw e
  } catch (e: IOException) {

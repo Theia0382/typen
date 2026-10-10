@@ -15,7 +15,7 @@ import com.starpiece.docunote.presentation.rendering.ColorSpaceHint
 import com.starpiece.docunote.presentation.rendering.PageViewport
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderTarget
-import com.starpiece.docunote.presentation.rendering.requireBodies
+import com.starpiece.docunote.presentation.rendering.pageScopedBodies
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -75,18 +75,20 @@ class CanvasThumbnailGenerator(
     override suspend fun generate(document: Document, bodies: BodyLookup, outputFile: File): Boolean = withContext(dispatcher) {
         var bitmap: Bitmap? = null
         try {
-            // 0. 첫 페이지의 획 · 이미지 원본을 렌더 전에 확보한다 — 썸네일은 첫 페이지 원본으로 그린다.
-            requireBodies(bodies, document.pages.take(1))
-
             // 1. 격리된 렌더링 스택 생성 — create() 내부에서 이미 재-layout 을 수행해
             //    stack.document 에 laid-out 산출(Layout 캐시 warm 포함)을 실어 반환한다.
             val stack = stackFactory.create(document)
+
+            // 1'. 첫 페이지의 획 · 이미지 원본만 확보해 쥔 조회 — 썸네일은 첫 페이지 원본으로 그리고, 다른 페이지의 본문은
+            //     읽지 않는다. 얻을 수 없으면 비트맵을 만들기 전에 실패한다.
+            //     페이지가 없는 문서는 그릴 원본이 없다(아래 렌더가 배경만 그린다).
+            val firstPageBodies = stack.document.pages.firstOrNull()?.let { pageScopedBodies(bodies, it) } ?: bodies
 
             // 2. 비트맵 + 캔버스 준비 + 첫 페이지 렌더링 — renderToCanvas seam 에 위임.
             //    렌더 대상은 항상 stack.document (표시 경계 자기정합).
             bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bitmap)
-            renderToCanvas(canvas, stack.document, stack, bodies)
+            renderToCanvas(canvas, stack.document, stack, firstPageBodies)
 
             // 3. 출력 디렉토리 자동 생성 + WEBP 압축 저장
             outputFile.parentFile?.mkdirs()

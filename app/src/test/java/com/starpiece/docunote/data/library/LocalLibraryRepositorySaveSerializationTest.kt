@@ -1,5 +1,6 @@
 package com.starpiece.docunote.data.library
 
+import com.starpiece.docunote.domain.document.body.BodyOrigins
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
@@ -292,7 +293,9 @@ class LocalLibraryRepositorySaveSerializationTest : BaseTest() {
             return OpenedDocument(document, TestBodies.store)
         }
 
-        override suspend fun saveDocument(document: Document, bodies: BodyLookup, path: String) {
+        override suspend fun openForOperation(path: String): OpenedDocument = openDocument(path)
+
+        override suspend fun saveDocument(document: Document, origins: BodyOrigins, path: String) {
             val isRenameWrite = document.metadata?.displayName == NEW_NAME
             if (gated && !isRenameWrite) {
                 editWriteStarted.complete(Unit)

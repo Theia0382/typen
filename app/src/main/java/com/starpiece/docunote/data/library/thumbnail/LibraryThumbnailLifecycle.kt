@@ -3,6 +3,7 @@ package com.starpiece.docunote.data.library.thumbnail
 import android.util.Log
 import com.starpiece.docunote.data.file.moveReplacingAtomically
 import com.starpiece.docunote.domain.document.body.BodyLookup
+import com.starpiece.docunote.domain.document.body.BodyStore
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
 import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
@@ -150,10 +151,16 @@ internal class LibraryThumbnailLifecycle(
      *
      * @param itemId 대상 항목 ID
      * @param document 썸네일 소스 [Document]
-     * @param bodies [document] 의 원본 본문 조회 — 첫 페이지 원본을 읽는다. 생성이 끝날 때까지 쓰인다
+     * # 본문 저장소 보유
+     *
+     * [bodies] 는 호출자가 이 생성에 넘긴 보유(handle)다 — 생성이 끝나면(성공 · 실패 · 취소) 이 함수가 닫는다. 닫기는 생성
+     * 블록의 `finally` 가 아니라 [Job.invokeOnCompletion] 이다: 작업이 `LAZY` 이고, 이미 취소된 [applicationScope] 위에서는
+     * 블록이 한 번도 돌지 않은 채 완료될 수 있다(위 절). 호출자는 자기 보유를 따로 닫는다.
+     *
+     * @param bodies [document] 의 원본 본문 저장소 보유 — 첫 페이지 원본을 읽는다. 이 함수가 넘겨받아 생성이 끝나면 닫는다
      * @return 생성 작업을 감싼 [Job] (등록·chain 완료, 이미 기동됨)
      */
-    fun launch(itemId: String, document: Document, bodies: BodyLookup): Job {
+    fun launch(itemId: String, document: Document, bodies: BodyStore): Job {
         // 새 문서로 다시 그리라는 요청 — 이전 실패 기억을 버린다.
         failed.remove(itemId)
         lateinit var job: Job
@@ -164,7 +171,10 @@ internal class LibraryThumbnailLifecycle(
                 generate(itemId, document, bodies)
             }.also { job = it }
         }
-        job.invokeOnCompletion { jobs.remove(itemId, job) } // 해제 등록 — compute 밖
+        job.invokeOnCompletion {
+            jobs.remove(itemId, job)
+            bodies.close()
+        } // 해제 등록 — compute 밖
         job.start() // 결선 완료 후 기동
         return job
     }
@@ -186,7 +196,8 @@ internal class LibraryThumbnailLifecycle(
      *    "# 실패 기억"). 아니면 [sourcePathOf] 로 항목을 찾고(없으면 `null`) [documentRepository] 로 문서를
      *    열고(실패하면 기억하고 `null`), 열기(suspend 지점) 사이에 다른 진입자가 끝냈을 수 있으므로 1·2 를 한 번 더
      *    반복한 뒤, 여전히 부재면 [launch] 를 거쳐 생성을 완주하고(등록부 경유이므로 이 경로도
-     *    per-id 직렬화 안이다) 파일을 재확인한다. 연 문서는 생성이 끝난 뒤(또는 생성 없이 돌아갈 때) 닫는다.
+     *    per-id 직렬화 안이다) 파일을 재확인한다. 생성에는 연 문서 저장소의 보유를 하나 더 넘기고(생성이 끝나면 놓는다),
+     *    연 쪽의 보유는 기다림이 끝나거나(취소 포함) 생성 없이 돌아갈 때 닫는다.
      *
      * 동시 진입 2건이 모두 '부재' 로 판정하는 좁은 경합창은 등록부 chain 이 흡수한다 — 렌더가
      * 순차 2회가 될 수는 있으나 tmp 경로·최종 교체는 여전히 per-id 직렬화 안이다.
@@ -215,7 +226,8 @@ internal class LibraryThumbnailLifecycle(
         if (itemId in failed) return null
         val sourcePath = sourcePathOf(itemId) ?: return null
         val opened = try {
-            documentRepository.openDocument(sourcePath)
+            // 단발 연산 — 썸네일은 첫 페이지 원본만 읽고 남기지 않는다.
+            documentRepository.openForOperation(sourcePath)
         } catch (e: CancellationException) {
             // 취소는 협조적으로 전파한다 — 카드가 화면 밖으로 나가 produceState 코루틴이 취소된
             // 경우 이를 삼키면 호출자가 '생성 실패' 로 오인하고 취소 전파가 끊긴다.
@@ -236,8 +248,8 @@ internal class LibraryThumbnailLifecycle(
                 return finalFile.absolutePath
             }
 
-            // 생성이 끝날 때까지 기다린 뒤 닫는다 — 생성이 그 저장소로 원본을 읽는다.
-            launch(itemId, it.document, it.bodies).join()
+            // 생성은 보유를 따로 쥔다 — 이 기다림이 취소되어 연 쪽 보유를 닫아도 생성은 원본을 읽는다.
+            launch(itemId, it.document, it.bodies.share()).join()
         }
 
         return if (withContext(dispatcher) { finalFile.exists() }) finalFile.absolutePath else null

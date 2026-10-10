@@ -8,13 +8,12 @@ import org.junit.Test
 /**
  * [DnoteFormatVersion] 단위 테스트.
  *
- * Semver Major.Minor 파싱, 호환성 판정(Loose), 순서 비교(Comparable),
+ * Semver Major.Minor 파싱, 순서 비교(Comparable),
  * 직렬화 표현 (toString)을 검증합니다.
  *
  * 테스트 범위:
  * - parse(): 정상/실패 케이스 (단일 자리, 다자리, 0, Patch 거부, prefix 거부 등)
  * - parseOrNull(): null 반환 케이스
- * - isCompatibleWith(): Major 일치/불일치
  * - compareTo(): Major 우선, Minor 보조
  * - toString(): "Major.Minor" 형식
  *
@@ -138,32 +137,6 @@ class DnoteFormatVersionTest {
  }
 
  @Test
- fun `isCompatibleWith should return true for same major`() {
- // Given
- val reader = DnoteFormatVersion(1, 0)
- val file = DnoteFormatVersion(1, 5)
-
- // When
- val compatible = reader.isCompatibleWith(file)
-
- // Then
- assertThat(compatible).isTrue()
- }
-
- @Test
- fun `isCompatibleWith should return false for different major`() {
- // Given
- val reader = DnoteFormatVersion(1, 0)
- val file = DnoteFormatVersion(2, 0)
-
- // When
- val compatible = reader.isCompatibleWith(file)
-
- // Then
- assertThat(compatible).isFalse()
- }
-
- @Test
  fun `compareTo should prioritize major over minor`() {
  // Given
  val v2_0 = DnoteFormatVersion(2, 0)
@@ -208,55 +181,14 @@ class DnoteFormatVersionTest {
  /**
  * CURRENT 버전 검증.
  *
- * Lineage (DnoteFormatVersion.kt 의 CURRENT KDoc 참조):
- * - 1.0 (초기) → 1.1 (displayName) → 2.0 / 2.1 / 2.3 / 2.4 / 2.5 / 2.6 / 2.7
- * (Page-First + char-level FlowRange + RectEMU/PointEMU Long 격상 + StrokePoint Long 격상
- * + ImageElement style 필드 추가 + PageSettings.orientation 필드 제거·실효 치수 저장).
- *
- * 현재 SSoT 는 [DnoteFormatVersion.CURRENT] = 2.7 (`PageSettings.orientation`
- * 필드·`Orientation` enum 제거 — `pageSize` 가 실효 치수로 방향을 표현. reader 는
- * 구 `orientation` 키를 정규화로 흡수하고, v2.6 이하 reader 는 키 부재를 기본값으로
- * 읽어 같은 실효 치수를 그대로 그린다).
- * Loose 호환성 (Major 일치) 정책 — Major 2 안 minor 변동 모두 호환.
+ * Lineage (DnoteFormatVersion.kt 의 CURRENT KDoc 참조): 1.0 → 1.1 → 2.0 ~ 2.7 (Page-First) → 3.0 (페이지 단위 컨테이너 — 획 본문 ·
+ * LOD 를 페이지별 이진 항목으로, 이미지 LOD 를 별도 항목으로). 앱은 Major 로 reader 를 고른다 — 2 는 전체 읽기, 3 은 지연 읽기.
  */
  @Test
- fun `CURRENT should be 2 dot 7 (PageSettings orientation 필드 제거 — 실효 치수 저장)`() {
- // When
+ fun `CURRENT should be 3 dot 0 (페이지 단위 컨테이너)`() {
  val current = DnoteFormatVersion.CURRENT
 
- // Then
- assertThat(current).isEqualTo(DnoteFormatVersion(2, 7))
- assertThat(current.toString()).isEqualTo("2.7")
- }
-
- /**
- * Major 2 안 minor 호환성 — CURRENT (2.7) ↔ 2.0 / 2.1 / 2.3 / 2.4 / 2.5 / 2.6 Loose 호환.
- *
- * Major 1 (1.0 / 1.1) 은 reader 호환 영역 외 (Major 불일치 — isCompatibleWith=false).
- */
- @Test
- fun `CURRENT 2_7 should be compatible with file versions 2_0 to 2_6 (Loose Major 2)`() {
- // Given
- val current = DnoteFormatVersion.CURRENT // 2.7
- val fileV20 = DnoteFormatVersion(2, 0)
- val fileV21 = DnoteFormatVersion(2, 1)
- val fileV23 = DnoteFormatVersion(2, 3)
- val fileV24 = DnoteFormatVersion(2, 4)
- val fileV25 = DnoteFormatVersion(2, 5)
- val fileV26 = DnoteFormatVersion(2, 6)
-
- // When + Then
- assertThat(current.isCompatibleWith(fileV20)).isTrue()
- assertThat(fileV20.isCompatibleWith(current)).isTrue()
- assertThat(current.isCompatibleWith(fileV21)).isTrue()
- assertThat(current.isCompatibleWith(fileV23)).isTrue()
- assertThat(fileV23.isCompatibleWith(current)).isTrue()
- assertThat(current.isCompatibleWith(fileV24)).isTrue()
- assertThat(fileV24.isCompatibleWith(current)).isTrue()
- assertThat(current.isCompatibleWith(fileV25)).isTrue()
- assertThat(fileV25.isCompatibleWith(current)).isTrue()
- // v2.6 ↔ v2.7 양방향 forward / backward compat
- assertThat(current.isCompatibleWith(fileV26)).isTrue()
- assertThat(fileV26.isCompatibleWith(current)).isTrue()
+ assertThat(current).isEqualTo(DnoteFormatVersion(3, 0))
+ assertThat(current.toString()).isEqualTo("3.0")
  }
 }

@@ -251,7 +251,7 @@ Editor (Domain Layer) 는 `EditorCommand` sealed interface 만 수신하며, IME
 
 ### 2.4 자동 저장 위임 (auto-save) [계약]
 
-Editor 자신은 파일 I/O 를 수행하지 않습니다 — 저장은 `EditorViewModel.autoSave`(`AutoSaveController`, §12.1)가 소유하고, 본문 영속화는 `LibraryRepository.saveDocument(itemId, document, bodies)`(`app/src/main/java/com/starpiece/docunote/domain/library/repository/LibraryRepository.kt:saveDocument` — `bodies` 는 ViewModel 의 원본 조회, §11.2)로 위임합니다. `AutoSaveController` 의 협력자 묶음은 `AutoSaveDeps`(`app/src/main/java/com/starpiece/docunote/application/autosave/AutoSaveDeps.kt:AutoSaveDeps`)로 조립되며, Editor(Domain Layer)는 이 위임 관계를 알 뿐 저장 I/O 자체 (atomic write, SHA-256 체크섬, `.dnote` 직렬화 — Document Management Module 영역) 를 수행하지 않습니다.
+Editor 자신은 파일 I/O 를 수행하지 않습니다 — 저장은 `EditorViewModel.autoSave`(`AutoSaveController`, §12.1)가 소유하고, 본문 영속화는 `LibraryRepository.saveDocument(itemId, document, bodies)`(`app/src/main/java/com/starpiece/docunote/domain/library/repository/LibraryRepository.kt:saveDocument` — `bodies` 는 편집 세션 본문 저장소의 보유로, 저장 시도마다 자동 저장 컨트롤러가 하나 더 얻어 넘기고 시도가 끝나면 닫는다, §12.1)로 위임합니다. `AutoSaveController` 의 협력자 묶음은 `AutoSaveDeps`(`app/src/main/java/com/starpiece/docunote/application/autosave/AutoSaveDeps.kt:AutoSaveDeps`)로 조립되며, Editor(Domain Layer)는 이 위임 관계를 알 뿐 저장 I/O 자체 (atomic write, SHA-256 체크섬, `.dnote` 직렬화 — Document Management Module 영역) 를 수행하지 않습니다.
 
 자동 저장의 트리거·스케줄·debounce 계약은 §12.1 이 소유하며, 본 절은 위임 대상만 지정합니다.
 
@@ -2515,7 +2515,7 @@ class AutoSaveController(
     private val itemId: String,
     private val documentVersion: StateFlow<Long>,
     private val currentDocument: () -> Document,
-    private val bodies: BodyLookup,                 // 저장 · 복구 스냅샷 기록이 원본을 찾는 곳 (ViewModel 의 위임 조회)
+    private val bodyStore: () -> BodyStore,         // 지금 설치된 편집 세션 저장소 — 저장 시도마다 그 보유를 하나 더 얻는다
     private val libraryRepository: LibraryRepository,
     private val saveFailureStore: SaveFailureStore,
     private val recoverySnapshotStore: RecoverySnapshotStore,   // §21.2
@@ -2526,7 +2526,8 @@ class AutoSaveController(
 
     fun markInstalled()                       // savedVersion = documentVersion (로드 직후 dirty 초기화)
     fun start(scope: CoroutineScope): Job      // debounce + 최대 대기 상한 루프 시작
-    suspend fun flushNow()                     // 생명주기 flush — dirty 면 즉시 저장, 아니면 no-op
+    fun reserveFlush(): BodyStore?             // 화면 이탈 flush 예약 — 부르는 순간 편집 세션 보유를 얻어 돌려준다(닫힌 저장소면 null)
+    suspend fun flushNow(reserved: BodyStore? = null)  // 생명주기 flush — dirty 면 즉시 저장(예약 보유가 있으면 거기서 보유를 얻는다), 아니면 no-op
 }
 ```
 
@@ -2538,7 +2539,9 @@ class AutoSaveController(
 
 **두 축의 분리 (재진입 경계 ↔ 기록 memo)**: 실패는 성질이 다른 두 상태로 기억됩니다. `lastFailedVersion` 은 위 루프 재진입 경계이며 **기록 성패와 무관하게** 항상 갱신됩니다(폭주 차단의 유일한 방벽이므로 비워둘 수 없습니다). `recordedFailureVersion` 은 `SaveFailureStore.record` 가 **성공한** version 만 기억하는 기록 memo 이며, 기록 자체가 실패한 version 은 미기록으로 남아 같은 version 의 후속 `flushNow()` 가 재기록을 시도합니다. 두 축을 하나로 합치면 기록 실패가 "처리됨" 으로 소진되어 세션 밖 표출을 영구히 잃습니다.
 
-**ViewModel 배선**: `EditorViewModel(editorEngine, initialDocument, initialBodies, autoSaveDeps: AutoSaveDeps? = null)` — `autoSaveDeps` 가 `null` 이면 `AutoSaveController.noOp()` 로 대체되어 접근 계약이 항상 성립합니다. 자동 저장은 ViewModel 의 원본 조회(`bodies`)를 받아, 설치 저장소가 바뀌어도 지금 문서의 원본으로 저장합니다([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12.4). 프로덕션 배선은 Koin `viewModel` factory 가 실 `AutoSaveDeps` 를 전달하고, `EditorScreenHost` 가 `koinViewModel(parameters = { parametersOf(editorDeps, item.id, opened.bodies) })` 로 조립합니다.
+**ViewModel 배선**: `EditorViewModel(editorEngine, initialDocument, initialBodies, autoSaveDeps: AutoSaveDeps? = null)` — `autoSaveDeps` 가 `null` 이면 `AutoSaveController.noOp()` 로 대체되어 접근 계약이 항상 성립합니다. 자동 저장은 지금 설치된 저장소를 돌려주는 제공자(`{ installedBodies }`)를 받습니다([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12.4).
+
+**저장 시도의 보유**: 저장 시도(루프 · 두 flush · 수동 저장)는 잠금 안에서 편집 세션 저장소의 보유를 하나 더 얻어(`share`) 저장과 실패 시 복구 기록에 넘기고 시도가 끝나면 닫습니다 — 시도 도중 화면이 닫혀 다른 보유가 모두 닫혀도 저장이 메모리에 없는 원본을 컨테이너에서 옮겨 쓸 수 있습니다. 저장소가 이미 닫혔으면(ViewModel 정리 뒤) 그 시도는 저장 없이 끝나고(실패 전이 없음) 경고 로그만 남깁니다 — 남은 dirty 는 화면 이탈 때 예약한 flush 가 맡습니다(§12.2). `EditorViewModel.onCleared()` 는 설치된 저장소의 ViewModel 보유를 닫습니다 — 마지막 보유가 닫힐 때 열린 컨테이너가 닫힙니다. 프로덕션 배선은 Koin `viewModel` factory 가 실 `AutoSaveDeps` 를 전달하고, `EditorScreenHost` 가 `koinViewModel(parameters = { parametersOf(editorDeps, item.id, opened.bodies) })` 로 조립합니다.
 
 **저장 경로 불변식 등재** — 저장·기록 사슬의 다른 절(§12.2 / §12.3 / §21.3 / §21.5 / §21.6)과 [Library Spec](/Specs/library/docunote-library-spec) `LIB-INV12` 가 인용하는 세 불변식의 정의처입니다.
 
@@ -2552,7 +2555,7 @@ class AutoSaveController(
 
 ### 12.2 AutoSaveEffect — Compose 생명주기 얇은 어댑터 [목표 설계]
 
-`@Composable fun AutoSaveEffect(editorViewModel, applicationScope)` 는 트리거/debounce/직렬화/상태 생산을 전혀 소유하지 않습니다 — Compose 생명주기 이벤트(`ON_PAUSE` / `onDispose`)를 `EditorViewModel.autoSave.flushNow()` 호출로 옮기는 어댑터일 뿐입니다.
+`@Composable fun AutoSaveEffect(editorViewModel, applicationScope)` 는 트리거/debounce/직렬화/상태 생산을 전혀 소유하지 않습니다 — Compose 생명주기 이벤트(`ON_PAUSE` / `onDispose`)를 `EditorViewModel.autoSave` 의 flush 호출로 옮기는 어댑터일 뿐입니다.
 
 ```kotlin
 @Composable
@@ -2566,7 +2569,10 @@ fun AutoSaveEffect(
     DisposableEffect(lifecycleOwner, editorViewModel) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_PAUSE) {
-                applicationScope.launch(NonCancellable) { editorViewModel.autoSave.flushNow() }
+                val reserved = editorViewModel.autoSave.reserveFlush()   // Main 에서 지금 예약
+                applicationScope.launch(NonCancellable) {
+                    try { editorViewModel.autoSave.flushNow(reserved) } finally { reserved?.close() }
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -2582,7 +2588,7 @@ fun AutoSaveEffect(
 }
 ```
 
-두 경로 모두 `NonCancellable` 입니다 — flush 는 화면 전환 크래시/ANR 을 피하기 위해 취소되지 않아야 합니다. `onDispose` 의 대기는 저장 잠금을 먼저 쥔 쪽(루프 · `ON_PAUSE` flush · 수동 저장, 그 뒤의 Library 저장소 잠금 보유자)의 남은 작업으로 끝납니다 — 저장 사슬의 잠금 규칙은 §12.1 `I-EE10` · [Library Spec](/Specs/library/docunote-library-spec) `LIB-INV12` · `LIB-INV18` 이며, 그 규칙이 깨져 보유자가 Main 을 요구하면 Main 이 풀리지 않아 대기가 끝나지 않습니다. 대기 시간 자체(진행 중인 저장의 남은 부분 · 앞에 선 `ON_PAUSE` flush 의 저장 1회 · 진행 중인 Library 연산)는 Main 을 막는 시간으로 남습니다. `EditorViewModel.onCleared()` 에서는 별도 flush 를 수행하지 않습니다(Composable lifecycle 에 위임). flush 의 구체적 atomic write / SHA-256 체크섬은 `LibraryRepository` (Library Module 하위) 의 책임이며 본 명세 범위 외입니다.
+두 경로 모두 `NonCancellable` 입니다 — flush 는 화면 전환 크래시/ANR 을 피하기 위해 취소되지 않아야 합니다. `onDispose` 의 대기는 저장 잠금을 먼저 쥔 쪽(루프 · `ON_PAUSE` flush · 수동 저장, 그 뒤의 Library 저장소 잠금 보유자)의 남은 작업으로 끝납니다 — 저장 사슬의 잠금 규칙은 §12.1 `I-EE10` · [Library Spec](/Specs/library/docunote-library-spec) `LIB-INV12` · `LIB-INV18` 이며, 그 규칙이 깨져 보유자가 Main 을 요구하면 Main 이 풀리지 않아 대기가 끝나지 않습니다. 대기 시간 자체(진행 중인 저장의 남은 부분 · 앞에 선 `ON_PAUSE` flush 의 저장 1회 · 진행 중인 Library 연산)는 Main 을 막는 시간으로 남습니다. `ON_PAUSE` 의 flush 는 앱 수명 스코프에서 늦게 시작할 수 있어, 그 자리(Main)에서 flush 를 예약해 편집 세션 저장소의 보유를 미리 얻습니다 — `ON_PAUSE` 는 같은 Main 의 ViewModel 정리보다 앞서므로, 늦게 시작한 flush 가 ViewModel 정리(설치 저장소 보유 닫기) 뒤에도 예약 보유로 원본을 읽습니다. dispose flush 는 `runBlocking` 으로 Main 을 막은 채 끝나 ViewModel 정리보다 앞서므로 예약하지 않습니다. `EditorViewModel.onCleared()` 에서는 별도 flush 를 수행하지 않습니다(Composable lifecycle 에 위임) — 설치 저장소의 보유만 닫습니다(§12.1). flush 의 구체적 atomic write / SHA-256 체크섬은 `LibraryRepository` (Library Module 하위) 의 책임이며 본 명세 범위 외입니다.
 
 사용자 개시 수동 저장("지금 저장")은 이 두 경로와 다른 실행 컨텍스트를 씁니다 — `AutoSaveEffect` 가 아니라 `EditorScreenHost` 가 hoist 한 단일 위임(`onManualSave`)이 `applicationScope` 로 실행하며, Snackbar host content(`SaveFailureSnackbarHost`)와 AppBar Error 팝업 두 표면이 그 위임을 공유합니다(§21.6 ②).
 
@@ -3081,7 +3087,8 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | [ADR-0212](/Decisions/ADR-0212-편집저장의저장소잠금편입과항목반영) | 편집 저장의 저장소 잠금 편입과 항목 반영 | §12.2 — 화면 이탈 flush 가 기다리는 Library 저장소 잠금 구간이 편집 저장 전체(항목 조회 · 본문 쓰기 · 인덱스 저장)인 근거. 잠금의 실행 위치 규칙(ADR-0188 · `I-EE10`)은 바뀌지 않는다. 편집 저장의 잠금 범위 · 항목 반영 · 취소 처분의 정본은 [Library Spec](/Specs/library/docunote-library-spec) LIB-INV15 · §10.2 다 |
 | [ADR-0214](/Decisions/ADR-0214-손가락펜손가락의시간거리의도판정) | 손가락 펜 손가락의 시간 · 거리 의도 판정 | §18.8 손글씨 · 지우개 비활성 행의 놓음 · 소멸 계기(판정으로 거둔 획 · 커서 제외 — ADR-0105 부분 대체)와 §24.5 잉크 스트로크 시작 행의 직행 예외 — 판정 규칙 정본 [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §17 |
 | [ADR-0218](/Decisions/ADR-0218-Undo이력원본의메모리보유와Undo깊이상한) | Undo 이력 원본의 메모리 보유와 Undo 깊이 상한 | §10.5 깊이 상한(`I-EE14`)의 결정 근거 — 이력이 쥔 옛 원본은 메모리에 두고 항목 수에 상한을 둔다. 값의 정본은 Undo 스택 상수 하나다 |
-| [ADR-0221](/Decisions/ADR-0221-원본조회는렌더매체문맥이운반한다) | 원본 조회는 렌더 매체 문맥이 운반한다 | §11.2 의 `installDocument` · `installRecoveredDocument` 가 문서와 함께 본문 저장소를 받고, ViewModel 이 지금 설치된 저장소로 위임하는 고정 인스턴스(`bodies` · `bodyPinning`)를 내놓으며, §12.1 자동 저장이 그 인스턴스로 원본을 찾는 근거 |
+| [ADR-0221](/Decisions/ADR-0221-원본조회는렌더매체문맥이운반한다) | 원본 조회는 렌더 매체 문맥이 운반한다 | §11.2 의 `installDocument` · `installRecoveredDocument` 가 문서와 함께 본문 저장소를 받고, ViewModel 이 지금 설치된 저장소로 위임하는 고정 인스턴스(`bodies` · `bodyPinning`)를 내놓으며, §12.1 자동 저장이 지금 설치된 저장소의 보유를 얻어 원본을 찾는 근거 |
+| [ADR-0224](/Decisions/ADR-0224-저장은메모리에있는원본을새로부호화하고메모리에없는원본만옮겨쓴다) | 저장은 메모리에 있는 원본을 새로 부호화하고 메모리에 없는 원본만 옮겨 쓴다 | §12.1 저장 시도가 편집 세션 저장소의 보유를 하나 더 얻어 저장에 넘기고, §12.2 화면 이탈 flush 가 보유를 예약하는 근거 — 메모리에 없는 원본은 열린 컨테이너에서 옮겨 쓰므로 저장 동안 컨테이너가 열려 있어야 한다 |
 
 ---
 
@@ -3433,7 +3440,7 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 |---|---|---|
 | 기록 (write) | `AutoSaveController.handleSaveFailure` → `RecoverySnapshotStore.record` | 자동 저장 실패 (§12.3 의 비전파 흡수 경로 — 루프 / `ON_PAUSE` / `onDispose` 3 진입점 공용) |
 | 감지 (detect) | `RecoverySnapshotStore.findProposable` (Library 모듈 내부 봉인) | Editor `produceState` 진입 시 1 회 |
-| 읽기 (read) | `RecoverySnapshotStore.readDocument` → `DnoteDocumentSerializer.deserializeForRecovery` | 복구 제안 modal 의 "복구" 선택 |
+| 읽기 (read) | `RecoverySnapshotStore.readDocument` → `DnoteDocumentSerializer.openForRecovery` | 복구 제안 modal 의 "복구" 선택 |
 | 주입 (inject) | `EditorViewModel.installRecoveredDocument` | 복구본 read 성공 후 `EditorContent` 진입 |
 | 처분 (purge) | `RecoverySnapshotStore.clear` / `.purgeOrphans` | §21.5 수명 규칙 |
 
@@ -3502,7 +3509,7 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 
 선택 결과:
 
-- **복구** — `readDocument(item.id)` 로 읽은 문서로 `EditorContent(recoveredEntry = true)` 진입. 이 문서는 `deserializeForRecovery` 를 경유해 도메인 검증(`DocumentValidator.validate`)을 **생략**한 상태로 도착하지만, `EditorContent` 의 표준 재-layout 경로(로드본과 동일)를 그대로 타므로 표시 경계류 위반은 재-layout 이 자연 정규화한다(`Specs/domain-model/docunote-domain-model-spec` 의 검증 invariant 는 재저장 시 표준 게이트에서 다시 확인된다).
+- **복구** — `readDocument(item.id)` 로 읽은 문서(저장소가 본문 항목까지 검증하고 원본을 올리지 않은 채 돌려준다)의 모든 원본을 host 가 설치 전에 올린 뒤(편집 화면의 상주 규칙 — [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec)) `EditorContent(recoveredEntry = true)` 로 진입한다. 원본 올리기가 실패하면 host 가 사이드카를 소거하고 손상과 같게 표출한다. 이 문서는 `openForRecovery` 를 경유해 도메인 검증(`DocumentValidator.validate`)을 **생략**한 상태로 도착하지만, `EditorContent` 의 표준 재-layout 경로(로드본과 동일)를 그대로 타므로 표시 경계류 위반은 재-layout 이 자연 정규화한다(`Specs/domain-model/docunote-domain-model-spec` 의 검증 invariant 는 재저장 시 표준 게이트에서 다시 확인된다).
   - 진입 효과가 `EditorViewModel.installRecoveredDocument(sourceKey, document, bodies, cursor, selection)` 을 호출한다 — `installDocument` 와 동일한 멱등 가드(`installedSourceKey`)를 공유해 재호출(Activity 재생성 등)이 세션 편집분을 되감지 않게 하되, **`markInstalled()` 를 호출하지 않는다**. 그 결과 복구본은 `documentVersion` 증가가 그대로 dirty 로 반영되어 표준 자동 저장이 본 파일에 영속화한다(§12.1 dirty 판정 재사용 — 별도 저장 경로 없음).
   - 스냅샷이 손상되어 `readDocument` 가 `null` 을 반환하면 저장소가 이미 양 파일을 소거한 상태이고, host 는 "복구할 수 없습니다" 표출만 하고 표준 경로(디스크 본 로드 또는 `LoadFailedDialog`)로 폴백한다.
 - **폐기** — `clear(item.id)` 호출(흡수) 후 표준 경로로 진입(`Error` 분기는 `onNavigateUp`).
@@ -4575,7 +4582,7 @@ IME 가 아직 확정하지 않은 글자(조합 중인 글자 — §22 "조합 
 
 **caret · 선택과의 관계**: 조합 중에도 caret 은 그대로 그린다(조합 중인 글자 뒤). 세션 · 선택 게이트를 두지 않는다 — IME 세션 비활성화는 조합을 먼저 확정하고(§18.8), 비-collapsed 선택 중에는 IME 버퍼가 비어 조합이 없으므로(§24.7 I-EE7) 표지가 선택 하이라이트와 함께 보이는 상태는 생기지 않는다.
 
-**매체 비출력**: 표지는 화면 전용이다 — 렌더 파이프라인의 진입점(`renderPage` · `renderDocument` · `renderViewport`)은 조합 범위를 받는 자리가 없고, PDF Export · Library 썸네일 · 색상 팔레트 스포이드 그림은 렌더 파이프라인만 쓴다. 매체 경로 소스(export · library · `RenderingPipeline*` · `DefaultPageRenderer*` · 스포이드 그림의 `captureDocumentColorSnapshot` 파일)에 표지 심볼군이 0 회 등장함과 표지 레이어 호출이 콘텐츠 캔버스 한 곳임을 구조 게이트가 검사해 봉인한다.
+**매체 비출력**: 표지는 화면 전용이다 — 렌더 파이프라인의 진입점(`renderPage` · `renderViewport`)은 조합 범위를 받는 자리가 없고, PDF Export · Library 썸네일 · 색상 팔레트 스포이드 그림은 렌더 파이프라인만 쓴다. 매체 경로 소스(export · library · `RenderingPipeline*` · `DefaultPageRenderer*` · 스포이드 그림의 `captureDocumentColorSnapshot` 파일)에 표지 심볼군이 0 회 등장함과 표지 레이어 호출이 콘텐츠 캔버스 한 곳임을 구조 게이트가 검사해 봉인한다.
 
 **알려진 한계**: (1) 줄 박스 아래 끝은 그 줄에서 가장 큰 글자 기준이라, 크기가 섞인 줄에서 작은 조합 글자의 밑줄은 그 글자 아래 끝보다 아래에 놓인다. (2) 문단 줄 간격(`ParagraphFormat.lineSpacing`)이 1.0 보다 크면 늘어난 공간이 줄 아래에 붙어 밑줄이 글자에서 멀어진다 — 현재 사용자가 줄 간격을 바꾸는 UI 는 없으며, 그 기능을 도입하는 변경은 이 절의 세로 위치를 함께 다시 정한다.
 

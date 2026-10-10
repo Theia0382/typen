@@ -163,7 +163,7 @@ class LoadAndRecoveryFailureMessageGuardTest : BaseTest() {
             saveFailureStore = saveFailureStore,
             recoverySnapshotStore = recoverySnapshotStore,
             logger = NoOpLogger,
-            bodies = TestBodies.store,
+            bodyStore = { TestBodies.store },
         ).flushNow()
     }
 }

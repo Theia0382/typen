@@ -1,5 +1,9 @@
 package com.starpiece.docunote.presentation.compose.screens.editor
 
+import com.starpiece.docunote.data.serializer.OpenMode
+import com.starpiece.docunote.domain.document.body.BodyOrigins
+import java.io.File
+import com.starpiece.docunote.domain.document.body.BodyStore
 import android.view.View
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalView
@@ -148,7 +152,7 @@ class EditorInsetSingleCountGuardTest : BaseTest() {
         override suspend fun createDocument(displayName: String?): LibraryItem = item
         override suspend fun delete(itemId: String): Boolean = true
         override suspend fun rename(itemId: String, newName: String): Boolean = true
-        override suspend fun saveDocument(itemId: String, document: Document, bodies: BodyLookup) = SaveDocumentOutcome.SAVED
+        override suspend fun saveDocument(itemId: String, document: Document, bodies: BodyStore) = SaveDocumentOutcome.SAVED
         override suspend fun importFromStream(input: InputStream, displayName: String?): LibraryItem = item
         override suspend fun exportToStream(itemId: String, output: OutputStream): Boolean = true
         override suspend fun exportToPdfStream(itemId: String, output: OutputStream): Boolean = true
@@ -157,16 +161,15 @@ class EditorInsetSingleCountGuardTest : BaseTest() {
 
     private class FakeFileManager : FileManager {
         override suspend fun writeAtomic(path: String, writer: (OutputStream) -> Unit) = Unit
-        override suspend fun <T> readStream(path: String, reader: (InputStream) -> T): T =
-            reader(ByteArrayInputStream(ByteArray(0)))
+        override suspend fun <T> readFile(path: String, reader: (File) -> T): T = reader(File(path))
         override suspend fun deleteFile(path: String) = Unit
         override suspend fun fileExists(path: String): Boolean = true
     }
 
     /** JSON decode 0회 — 클래스 KDoc "조립 경계" 참조. 최소 유효 Document 를 도메인 팩토리로 공급한다. */
     private class FakeDocumentSerializer : DocumentSerializer {
-        override fun serialize(document: Document, bodies: BodyLookup, output: OutputStream) = Unit
-        override fun deserialize(input: InputStream): OpenedDocument = OpenedDocument(Document.createEmpty(), MemoryBodyStore())
+        override fun serialize(document: Document, origins: BodyOrigins, output: OutputStream) = Unit
+        override fun open(file: File, mode: OpenMode): OpenedDocument = OpenedDocument(Document.createEmpty(), MemoryBodyStore())
     }
 
     /**

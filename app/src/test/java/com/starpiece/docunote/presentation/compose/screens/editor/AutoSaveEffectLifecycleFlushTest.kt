@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.compose.screens.editor
 
+import com.starpiece.docunote.domain.document.body.BodyStore
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -88,7 +89,7 @@ class AutoSaveEffectLifecycleFlushTest : BaseTest() {
         logger = NoOpLogger,
         // ON_PAUSE 경로의 즉시 실행(Unconfined)을 잠금 구간까지 이어 간다 — waitForIdle 직후 시도 횟수를 잰다.
         lockDispatcher = Dispatchers.Unconfined,
-        bodies = TestBodies.store,
+        bodyStore = { TestBodies.store },
     )
 
     private val editorViewModel: EditorViewModel = mockk(relaxed = true) {
@@ -186,7 +187,7 @@ private class FlushCountingLibraryRepository : LibraryRepository {
     val saveAttempts = AtomicInteger(0)
     val savedItemIds: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
 
-    override suspend fun saveDocument(itemId: String, document: Document, bodies: BodyLookup): SaveDocumentOutcome {
+    override suspend fun saveDocument(itemId: String, document: Document, bodies: BodyStore): SaveDocumentOutcome {
         saveAttempts.incrementAndGet()
         if (!savedItemIds.contains(itemId)) savedItemIds += itemId
         throw java.io.IOException("고정 실패 — flush 시도 계수용 대역")

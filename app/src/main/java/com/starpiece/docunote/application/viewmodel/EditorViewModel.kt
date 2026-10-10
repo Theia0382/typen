@@ -165,7 +165,7 @@ data class CurrentPageSettings(
  *
  * // document / cursor / selection 변경 시 자동 recomposition
  * Canvas(modifier = Modifier.fillMaxSize()) {
- * renderDocument(document, cursor, selection)
+ * // document · cursor · selection 으로 그린다
  * }
  * }
  *
@@ -244,9 +244,19 @@ class EditorViewModel(
  private var installedBodies: BodyStore = initialBodies
 
  /**
+ * 편집 세션을 놓는다 — 설치된 저장소의 이 ViewModel 보유를 닫는다. 아직 끝나지 않은 저장(화면 이탈 때 예약한 flush ·
+ * 썸네일 생성)은 각자 얻은 보유로 세션을 붙잡고 있다가 끝나면 놓는다 — 마지막 보유가 닫힐 때 열린 컨테이너가 닫힌다.
+ */
+ override fun onCleared() {
+ installedBodies.close()
+ super.onCleared()
+ }
+
+ /**
  * 현재 문서의 원본 조회 — 부를 때마다 지금 설치된 저장소([installedBodies])로 위임하는 고정 인스턴스다.
  *
- * 렌더 매체 문맥 · 지우개 · 자동 저장 · Editor PDF 가 이 인스턴스 하나를 쥔다. 인스턴스가 이 ViewModel 수명 동안
+ * 렌더 매체 문맥 · 지우개 · Editor PDF 가 이 인스턴스 하나를 쥔다(자동 저장은 조회 대신 설치된 저장소 자체를 받아 저장
+ * 시도마다 그 보유를 나눈다). 인스턴스가 이 ViewModel 수명 동안
  * 같으므로, Activity 재생성으로 화면 쪽 의존 묶음이 다시 만들어져도 이 ViewModel 이 지금 쥔 문서의 원본을 본다.
  */
  val bodies: BodyLookup = object : BodyLookup {
@@ -320,7 +330,7 @@ class EditorViewModel(
  itemId = deps.itemId,
  documentVersion = documentVersion,
  currentDocument = { _document.value },
- bodies = bodies,
+ bodyStore = { installedBodies },
  libraryRepository = deps.libraryRepository,
  saveFailureStore = deps.saveFailureStore,
  recoverySnapshotStore = deps.recoverySnapshotStore,

@@ -1,5 +1,6 @@
 package com.starpiece.docunote.data.serializer.dnote
 
+import com.starpiece.docunote.deserialize
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.TestBodies
 import com.starpiece.docunote.TestImageLodEncoder
@@ -142,8 +143,8 @@ class OverlayWireLiteralGuardTest {
 
     private val serializer = DnoteDocumentSerializer(TestImageLodEncoder)
 
-    private fun write(document: Document): ByteArray =
-        ByteArrayOutputStream().also { serializer.serialize(document, TestBodies.store, it) }.toByteArray()
+    /** 2.7 컨테이너 — 이 가드는 wire 2.x 형상(2.x reader 가 읽는 것)을 본다. 앱의 3.0 쓰기 형상은 [com.starpiece.docunote.data.serializer.dnote.v3] 테스트 몫. */
+    private fun write(document: Document): ByteArray = Dnote27TestWriter.write(document, TestBodies.store)
 
     @Test
     fun `문서의 overlays 배열은 각 element 리터럴을 순서대로 담고 읽어 다시 쓰면 같은 바이트다`() {
@@ -160,7 +161,7 @@ class OverlayWireLiteralGuardTest {
             .contains(""""overlays":[$imageLiteral,$rectangleLiteral,$penStrokeLiteral,$pressureStrokeLiteral]""")
 
         val reopened = serializer.deserialize(ByteArrayInputStream(first))
-        val second = ByteArrayOutputStream().also { serializer.serialize(reopened.document, reopened.bodies, it) }.toByteArray()
+        val second = Dnote27TestWriter.write(reopened.document, reopened.bodies)
 
         assertThat(documentJson(second)).isEqualTo(documentJson(first))
     }

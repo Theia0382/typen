@@ -14,7 +14,7 @@ import com.starpiece.docunote.presentation.rendering.RenderingPipeline
  * # [RenderingPipeline] interface
  *
  * `pipeline` 필드 타입은 [RenderingPipeline] interface 입니다. 호출자 ([PdfExporterImpl]) 는
- * 그 진입점 가운데 `renderDocument` 만 사용합니다.
+ * 페이지 루프에서 그 진입점 가운데 `renderPage` 만 사용합니다.
  *
  * # 격리 보장
  *
@@ -36,8 +36,8 @@ import com.starpiece.docunote.presentation.rendering.RenderingPipeline
  * ```kotlin
  * val factory = PdfRenderingStackFactory(fontResolver)
  * val stack = factory.create(document)
- * // 진입점 — RenderMediaContext 로 매체 차이 표현. 렌더 대상은 항상 stack.document.
- * stack.pipeline.renderDocument(stack.document, mediaContext, onPageBegin, onPageEnd)
+ * // 진입점 — RenderMediaContext 로 매체 차이 표현. 렌더 대상은 항상 stack.document 의 페이지.
+ * stack.pipeline.renderPage(canvas, stack.document, page, mediaContext)
  * ```
  *
  * @property pipeline 격리된 [RenderingPipeline] 인스턴스

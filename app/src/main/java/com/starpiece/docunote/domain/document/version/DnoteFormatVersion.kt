@@ -10,9 +10,8 @@ import kotlinx.serialization.Serializable
  * - **Minor**: backward-compatible 추가/변경. 같은 Major 내에서는 forward 호환됩니다
  *   (`ignoreUnknownKeys=true` 와 결합하여 reader가 newer minor도 로드 가능).
  *
- * 호환성 정책 (Loose):
- * - reader.isCompatibleWith(file) → reader.major == file.major
- * - 즉 같은 Major면 Minor 차이 무관하게 호환
+ * 호환성 정책 (Loose): 앱은 파일의 Major 로 reader 를 고른다 — 2 는 2.x reader(전체 읽기), 3 은 3.0 reader, 그 밖은 거부.
+ * 같은 Major 안에서는 Minor 차이와 무관하게 읽는다(판정의 자리는 `.dnote` 직렬화기의 판 분기).
  *
  * 순서 비교 (Comparable):
  * - Major 우선, Minor 보조
@@ -40,17 +39,6 @@ data class DnoteFormatVersion(
         require(major >= 0) { "major must be non-negative: $major" }
         require(minor >= 0) { "minor must be non-negative: $minor" }
     }
-
-    /**
-     * 호환성 판정 (Loose, Major 일치).
-     *
-     * `this`(reader)가 `other`(file)를 로드할 수 있는지 판정합니다.
-     *
-     * @param other 비교 대상 (일반적으로 파일에서 읽은 formatVersion)
-     * @return Major가 일치하면 true
-     */
-    fun isCompatibleWith(other: DnoteFormatVersion): Boolean =
-        this.major == other.major
 
     /**
      * 순서 비교 (Major 우선, Minor 보조).
@@ -134,8 +122,12 @@ data class DnoteFormatVersion(
          *   키 부재를 기본값으로 읽어 같은 실효 치수를 그대로 그린다(forward).
          *   2.0 / 2.1 / 2.3 / 2.4 / 2.5 / 2.6 / 2.7 은 같은 Major 이므로 Loose 호환
          *   (forward / backward).
+         * - **v3.0**: 페이지 단위 컨테이너. 획 점은 `document.json` 밖 페이지별 `pages/{pageId}/strokes` 항목(이진 레코드),
+         *   획 LOD 는 `pages/{pageId}/lod`, 이미지 LOD 는 `lod/…webp` 항목에 두고, `document.json` 에는 element 머리와 원본
+         *   키 이름만 남는다. 본문 · LOD 항목은 STORED 라 저장이 바뀌지 않은 원본을 바이트 그대로 옮겨 쓴다. 2.x reader 는
+         *   Major 불일치로 3.0 을 거부하고, 3.0 앱은 2.x 를 전체 읽기로 열어 다음 저장에 3.0 으로 쓴다.
          */
-        val CURRENT: DnoteFormatVersion = DnoteFormatVersion(2, 7)
+        val CURRENT: DnoteFormatVersion = DnoteFormatVersion(3, 0)
 
         /**
          * "Major.Minor" 형식 정규식.

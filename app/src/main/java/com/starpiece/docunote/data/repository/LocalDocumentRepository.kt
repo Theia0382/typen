@@ -2,7 +2,8 @@ package com.starpiece.docunote.data.repository
 
 import com.starpiece.docunote.data.file.FileManager
 import com.starpiece.docunote.data.serializer.DocumentSerializer
-import com.starpiece.docunote.domain.document.body.BodyLookup
+import com.starpiece.docunote.data.serializer.OpenMode
+import com.starpiece.docunote.domain.document.body.BodyOrigins
 import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
@@ -22,25 +23,20 @@ import kotlinx.coroutines.withContext
  * DocumentRepository 로컬 구현
  *
  * Android 로컬 파일 시스템을 사용한 문서 저장소 구현입니다.
- * FileManager의 Stream API를 직접 사용하여 ByteArray 중간 적재 없이 atomic write/read를 수행합니다.
+ * 쓰기는 FileManager 의 원자 쓰기 스트림에 직렬화하고, 읽기는 파일을 직렬화기에 넘겨 임의 접근으로 연다.
  *
  * # 책임
- * - `.dnote` 컨테이너(ZIP) 대상 CRUD 연산 (createDocument / openDocument / saveDocument /
+ * - `.dnote` 컨테이너(ZIP) 대상 CRUD 연산 (createDocument / openDocument / openForOperation / saveDocument /
  *   deleteDocument)
  * - 상태를 보유하지 않는다 — 호출마다 독립된 파일 I/O 만 수행한다. 여러 문서 목록 관리는
  *   [com.starpiece.docunote.domain.library.repository.LibraryRepository] 가 이 위에서 제공한다
  *
- * # Stream API 직접 사용 + Atomic Write
+ * # 열기와 닫기
  *
- * - FileManager.writeAtomic / readStream 콜백 API 직접 호출
- * - 효과:
- * - Atomic write 자동 적용 (사용자 데이터 보호)
- * - 본 계층은 ByteArray 중간 버퍼를 두지 않는다 — 다만 그 안에서 호출되는
- *   [com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer] 는 ZIP entry 마다
- *   바이트를 메모리에 전량 읽으므로, 이 계층의 제거만으로 큰 `.dnote` 파일이 메모리에
- *   안전한 것은 아니다
+ * 연 문서는 3.0 이면 파일 핸들을 쥔 세션 저장소를 갖는다 — 받은 쪽이 닫는다. 이 저장소는 연 뒤 검증 · 분류가 실패하거나 호출자가
+ * 취소돼 돌려줄 값이 버려지면 연 문서를 닫고 던진다(핸들을 남기지 않는다).
  *
- * @param fileManager 파일 시스템 관리자 (Stream API)
+ * @param fileManager 파일 시스템 관리자
  * @param serializer 문서 직렬화기
  */
 class LocalDocumentRepository(
@@ -76,8 +72,8 @@ class LocalDocumentRepository(
  *
  * 로드 과정:
  * 1. 파일 존재 확인
- * 2. FileManager.readStream으로 Stream 직접 역직렬화 (ByteArray 적재 없음)
- * 3. 문서 검증 ([DocumentValidator.validate])
+ * 2. FileManager.readFile 로 파일을 직렬화기에 넘겨 연다(편집 세션 모드 — 읽은 원본을 상주)
+ * 3. 문서 검증 ([DocumentValidator.validate]) — 실패하면 연 문서를 닫고 던진다
  * 4. 열린 문서(문서 값 + 본문 저장소) 반환
  *
  * # 검증
@@ -89,7 +85,7 @@ class LocalDocumentRepository(
  * # 위반의 실제 귀착 타입
  *
  * `.dnote` 직렬화기 경유 로드에서 검증은 **역직렬화 내부에서 선행 수행**된다
- * ([com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer.deserialize] 는
+ * ([com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer.open] 은
  * 도메인 위반을 wrap 하지 않고 raw 전파한다). 그 예외는 위 2단계의 `catch (e: Exception)`
  * 이 잡아 [DeserializationException] 으로 재포장하므로, 실제 호출자가 받는 타입은
  * [DeserializationException] 이고 [DomainInvariantViolation] 은 그 cause chain 에 보존된다.
@@ -107,7 +103,22 @@ class LocalDocumentRepository(
  * @throws InvalidDocumentException 검증 미수행 직렬화기 조합에서의 문서 검증 실패 (방어 경로)
  * @throws IOException 파일 읽기 실패
  */
- override suspend fun openDocument(path: String): OpenedDocument {
+ override suspend fun openDocument(path: String): OpenedDocument = open(path, OpenMode.EDIT)
+
+ /**
+ * Library 단발 연산용 열기 — [openDocument] 와 같되 읽은 원본을 남기지 않는 저장소를 돌려준다.
+ *
+ * @throws FileNotFoundException 파일이 존재하지 않는 경우
+ * @throws DeserializationException 역직렬화 실패(직렬화기의 선행 검증 실패 포함)
+ * @throws InvalidDocumentException 검증 미수행 직렬화기 조합에서의 문서 검증 실패 (방어 경로)
+ * @throws IOException 파일 읽기 실패
+ */
+ override suspend fun openForOperation(path: String): OpenedDocument = open(path, OpenMode.SINGLE_OPERATION)
+
+ private suspend fun open(path: String, mode: OpenMode): OpenedDocument {
+ // 연 문서 — 열린 뒤 취소되면 withContext 가 돌려줄 값을 버리므로(즉시 취소 보장) 받을 쪽이 없다. 그때 여기서 닫는다.
+ var opened: OpenedDocument? = null
+ try {
  return withContext(Dispatchers.IO) {
  try {
  // 1. 파일 존재 확인
@@ -115,10 +126,10 @@ class LocalDocumentRepository(
  throw FileNotFoundException("Document not found: $path")
  }
 
- // 2. Stream 직접 역직렬화
- val opened = try {
- fileManager.readStream(path) { input ->
- serializer.deserialize(input)
+ // 2. 파일을 직렬화기로 연다
+ val read = try {
+ fileManager.readFile(path) { file ->
+ serializer.open(file, mode).also { opened = it }
  }
  } catch (e: DeserializationException) {
  throw e
@@ -132,18 +143,23 @@ class LocalDocumentRepository(
  throw DeserializationException("Failed to deserialize document: $path", e)
  }
 
- // 3. 검증
+ // 3. 검증 — 실패하면 연 문서(세션 핸들)를 닫고 던진다
  try {
- DocumentValidator.validate(opened.document)
- } catch (e: DomainInvariantViolation) {
+ DocumentValidator.validate(read.document)
+ } catch (e: Throwable) {
+ opened = null
+ read.close()
+ if (e is DomainInvariantViolation) {
  throw InvalidDocumentException(
  "Document validation failed: $path (${e.invariantId}: ${e.message})",
  e
  )
  }
+ throw e
+ }
 
  // 4. 반환
- opened
+ read
 
  } catch (e: CancellationException) {
  throw e
@@ -157,6 +173,10 @@ class LocalDocumentRepository(
  else -> throw IOException("Failed to load document: $path", e)
  }
  }
+ }
+ } catch (e: CancellationException) {
+ opened?.close()
+ throw e
  }
  }
 
@@ -178,14 +198,15 @@ class LocalDocumentRepository(
  * Document 검증은 외부 검증기 ([DocumentValidator.validate]) 로 수행한다.
  *
  * @param document 저장할 Document 객체
- * @param bodies [document] 의 획 · 이미지 원본을 찾을 본문 저장소
+ * @param origins [document] 의 획 · 이미지 원본 출처(메모리 원본은 부호화, 옛 컨테이너 원본은 옮겨 쓰기) — 저장소를 새 파일에
+ *   다시 묶는 일은 호출자 몫
  * @param path 저장 경로 (절대 경로)
  * @throws InvalidDocumentException 문서 검증 실패 (관계 invariant 위반)
  * @throws SerializationException 직렬화기 자신의 직렬화 실패, 그리고 그 밖의 런타임 예외
  * @throws InsufficientStorageException 쓰기 · 동기화가 공간 부족으로 실패 (원자 쓰기가 판별 — ADR-0190)
  * @throws IOException 그 밖의 파일 쓰기 · 동기화 · 이동 실패
  */
- override suspend fun saveDocument(document: Document, bodies: BodyLookup, path: String) {
+ override suspend fun saveDocument(document: Document, origins: BodyOrigins, path: String) {
  return withContext(Dispatchers.IO) {
  try {
  // 1. 문서 검증
@@ -203,7 +224,7 @@ class LocalDocumentRepository(
  // 2. Stream 직접 직렬화 + Atomic Write
  try {
  fileManager.writeAtomic(path) { output ->
- serializer.serialize(document, bodies, output)
+ serializer.serialize(document, origins, output)
  }
  } catch (e: SerializationException) {
  throw e
