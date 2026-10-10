@@ -320,7 +320,7 @@ class EditorViewModel(
  itemId = deps.itemId,
  documentVersion = documentVersion,
  currentDocument = { _document.value },
- bodies = bodies,
+ bodyStore = { installedBodies },
  libraryRepository = deps.libraryRepository,
  saveFailureStore = deps.saveFailureStore,
  recoverySnapshotStore = deps.recoverySnapshotStore,

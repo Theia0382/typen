@@ -1,5 +1,7 @@
 package com.starpiece.docunote.data.repository
 
+import com.starpiece.docunote.data.serializer.OpenMode
+import com.starpiece.docunote.domain.document.body.BodyOrigins
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
@@ -107,8 +109,8 @@ class LocalDocumentRepositoryFailureClassificationTest : BaseTest() {
         val port = mockk<FileManager>()
         coEvery { port.writeAtomic(any(), any()) } throws java.io.IOException("raw port failure")
         val repository = LocalDocumentRepository(port, object : DocumentSerializer {
-            override fun serialize(document: Document, bodies: BodyLookup, output: OutputStream) = Unit
-            override fun deserialize(input: InputStream): OpenedDocument = error("이 가드에서 쓰지 않는다")
+            override fun serialize(document: Document, origins: BodyOrigins, output: OutputStream) = Unit
+            override fun open(file: File, mode: OpenMode): OpenedDocument = error("이 가드에서 쓰지 않는다")
         })
 
         var thrown: Throwable? = null
@@ -142,13 +144,13 @@ class LocalDocumentRepositoryFailureClassificationTest : BaseTest() {
         val repository = LocalDocumentRepository(
             fileManager,
             object : DocumentSerializer {
-                override fun serialize(document: Document, bodies: BodyLookup, output: OutputStream) {
+                override fun serialize(document: Document, origins: BodyOrigins, output: OutputStream) {
                     serializeCalls++
                     output.write(WRITTEN_CONTENT.toByteArray(Charsets.UTF_8))
                     job.cancel()
                 }
 
-                override fun deserialize(input: InputStream): OpenedDocument = error("이 가드에서 쓰지 않는다")
+                override fun open(file: File, mode: OpenMode): OpenedDocument = error("이 가드에서 쓰지 않는다")
             },
         )
         var thrown: Throwable? = null
@@ -175,11 +177,11 @@ class LocalDocumentRepositoryFailureClassificationTest : BaseTest() {
         val repository = LocalDocumentRepository(
             fileManager,
             object : DocumentSerializer {
-                override fun serialize(document: Document, bodies: BodyLookup, output: OutputStream) {
+                override fun serialize(document: Document, origins: BodyOrigins, output: OutputStream) {
                     serializeCalls++
                 }
 
-                override fun deserialize(input: InputStream): OpenedDocument = error("이 가드에서 쓰지 않는다")
+                override fun open(file: File, mode: OpenMode): OpenedDocument = error("이 가드에서 쓰지 않는다")
             },
         )
         var thrown: Throwable? = null
@@ -207,9 +209,9 @@ class LocalDocumentRepositoryFailureClassificationTest : BaseTest() {
         val repository = LocalDocumentRepository(
             fileManager,
             object : DocumentSerializer {
-                override fun serialize(document: Document, bodies: BodyLookup, output: OutputStream) = Unit
+                override fun serialize(document: Document, origins: BodyOrigins, output: OutputStream) = Unit
 
-                override fun deserialize(input: InputStream): OpenedDocument {
+                override fun open(file: File, mode: OpenMode): OpenedDocument {
                     deserializeCalls++
                     job.cancel()
                     return OpenedDocument(Document.createEmpty(), MemoryBodyStore())
@@ -238,8 +240,8 @@ class LocalDocumentRepositoryFailureClassificationTest : BaseTest() {
         val repository = LocalDocumentRepository(
             fileManager,
             object : DocumentSerializer {
-                override fun serialize(document: Document, bodies: BodyLookup, output: OutputStream) = Unit
-                override fun deserialize(input: InputStream): OpenedDocument = OpenedDocument(expected, MemoryBodyStore())
+                override fun serialize(document: Document, origins: BodyOrigins, output: OutputStream) = Unit
+                override fun open(file: File, mode: OpenMode): OpenedDocument = OpenedDocument(expected, MemoryBodyStore())
             },
         )
 
@@ -250,12 +252,12 @@ class LocalDocumentRepositoryFailureClassificationTest : BaseTest() {
         LocalDocumentRepository(
             fileManager,
             object : DocumentSerializer {
-                override fun serialize(document: Document, bodies: BodyLookup, output: OutputStream) {
+                override fun serialize(document: Document, origins: BodyOrigins, output: OutputStream) {
                     output.write("partial".toByteArray(Charsets.UTF_8))
                     throw failure()
                 }
 
-                override fun deserialize(input: InputStream): OpenedDocument =
+                override fun open(file: File, mode: OpenMode): OpenedDocument =
                     error("deserialize 는 이 가드에서 쓰지 않는다")
             },
         )

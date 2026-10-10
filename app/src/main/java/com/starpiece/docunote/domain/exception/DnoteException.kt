@@ -80,8 +80,7 @@ class CorruptedContainerException(
 /**
  * .dnote 형식 버전 비호환 예외.
  *
- * 호환성 정책 (Loose, [DnoteFormatVersion.isCompatibleWith]):
- *  reader.major == file.major 일 때만 호환됩니다.
+ * 호환성 정책 (Loose): 앱은 파일의 Major 로 reader 를 고른다 — 앱이 읽는 Major(2 · 3) 밖이면 이 예외다.
  *
  * 책임입니다 (manifest.json 파싱 후 호환성 판정).
  *

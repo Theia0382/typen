@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.compose.screens.editor
 
+import com.starpiece.docunote.domain.document.body.BodyStore
 import com.starpiece.docunote.application.autosave.AutoSaveController
 import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.model.Document
@@ -48,7 +49,7 @@ internal class ScriptedGateRepository : LibraryRepository {
     fun deltaFrom(baseline: RepoCounts): RepoCounts =
         RepoCounts(entryCount.get() - baseline.entry, completionCount.get() - baseline.completion)
 
-    override suspend fun saveDocument(itemId: String, document: Document, bodies: BodyLookup): SaveDocumentOutcome {
+    override suspend fun saveDocument(itemId: String, document: Document, bodies: BodyStore): SaveDocumentOutcome {
         val callIndex = entryCount.getAndIncrement()
         val behavior = synchronized(behaviors) { behaviors.getOrNull(callIndex) ?: behaviors.last() }
         try {
@@ -91,5 +92,5 @@ internal fun buildScriptedAutoSaveController(
     saveFailureStore = NoOpSaveFailureStore,
     recoverySnapshotStore = NoOpRecoverySnapshotStore,
     logger = NoOpLogger,
-    bodies = TestBodies.store,
+    bodyStore = { TestBodies.store },
 )

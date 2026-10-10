@@ -1,5 +1,6 @@
 package com.starpiece.docunote.data.serializer.dnote
 
+import com.starpiece.docunote.domain.document.version.DnoteFormatVersion
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.domain.document.model.Document
@@ -535,10 +536,10 @@ class ForwardCompatTest {
  assertThat(firstPerm.pageSettings).isEqualTo(firstEph.pageSettings) // I-EP2
  assertThat(firstPerm.pageSettings.margins).isEqualTo(PageMargins.DEFAULT_40MM)
 
- // ⑶ 재직렬화 — orientation 키 소멸 + pageSize 는 wide 로 영속 + manifest 는 현재 버전(2.7)
+ // ⑶ 재직렬화 — orientation 키 소멸 + pageSize 는 wide 로 영속 + manifest 는 현재 버전(CURRENT)
  val resavedZip = ByteArrayOutputStream().also { serializer.serialize(firstLoad, it) }.toByteArray()
  assertThat(documentJsonText(resavedZip)).doesNotContain("orientation")
- assertThat(manifestFormatVersion(resavedZip)).isEqualTo("2.7")
+ assertThat(manifestFormatVersion(resavedZip)).isEqualTo(DnoteFormatVersion.CURRENT.toString())
 
  val secondLoad = serializer.deserializeDocument(ByteArrayInputStream(resavedZip))
  val secondPerm = secondLoad.pages[0] as PermanentPage
@@ -571,7 +572,7 @@ class ForwardCompatTest {
  // ⑶ 재직렬화 → 재역직렬화(같은 경로) — orientation 키 소멸 + 값 동일
  val resavedZip = ByteArrayOutputStream().also { serializer.serialize(firstLoad, it) }.toByteArray()
  assertThat(documentJsonText(resavedZip)).doesNotContain("orientation")
- assertThat(manifestFormatVersion(resavedZip)).isEqualTo("2.7")
+ assertThat(manifestFormatVersion(resavedZip)).isEqualTo(DnoteFormatVersion.CURRENT.toString())
 
  val secondLoad = serializer.deserializeForRecoveryDocument(ByteArrayInputStream(resavedZip))
  val secondPerm = secondLoad.pages[0] as PermanentPage

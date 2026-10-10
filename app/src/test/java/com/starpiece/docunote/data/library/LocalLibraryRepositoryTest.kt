@@ -1,8 +1,10 @@
 package com.starpiece.docunote.data.library
 
+import com.starpiece.docunote.domain.document.body.BodyOrigins
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.data.serializer.OpenMode
 import com.starpiece.docunote.data.file.LocalFileManager
 import com.starpiece.docunote.data.library.index.LibraryIndexFile
 import com.starpiece.docunote.data.library.index.LibraryIndexStore
@@ -201,8 +203,10 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  // 기본 mock: createDocument → 빈 Document 반환
  coEvery { documentRepository.createDocument() } returns Document.createEmpty()
- // openDocument → 빈 Document (rename 시 호출됨)
+ // openDocument → 빈 Document (썸네일 확보 · Import 가 연다)
  coEvery { documentRepository.openDocument(any()) } returns OpenedDocument(Document.createEmpty(), MemoryBodyStore())
+ // 이름 변경은 단발 연산으로 연다
+ coEvery { documentRepository.openForOperation(any()) } returns OpenedDocument(Document.createEmpty(), MemoryBodyStore())
  // LocalLibraryRepository.createDocument / rename 이
  // 더 이상 dnoteSerializer 직접 호출하지 않고 documentRepository.saveDocument 에 위임.
  // 본 mock 은 production LocalDocumentRepository.saveDocument 와 동등한 동작을 제공
@@ -400,8 +404,9 @@ class LocalLibraryRepositoryTest : BaseTest() {
  zos.write(mimeBytes)
  zos.closeEntry()
 
+ // 2.x 컨테이너 — 체크섬 part 없이 document.json 을 바로 해석하는 2.x reader 의 본문 게이트를 본다.
  zos.putNextEntry(ZipEntry(DnoteFormat.MANIFEST_ENTRY_NAME))
- zos.write("{}".toByteArray(Charsets.UTF_8))
+ zos.write("""{"formatVersion":"2.7"}""".toByteArray(Charsets.UTF_8))
  zos.closeEntry()
 
  zos.putNextEntry(ZipEntry(DnoteFormat.DOCUMENT_ENTRY_NAME))
@@ -2989,7 +2994,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  fun `T-R5 importFromStream corrupted document json rejected by content gate`() =
  runTest(testDispatcher) {
  coEvery { documentRepository.openDocument(any()) } answers {
- File(firstArg<String>()).inputStream().use { dnoteSerializer.deserialize(it) }
+ dnoteSerializer.open(File(firstArg<String>()), OpenMode.EDIT)
  }
 
  val bytes = createDnoteBytesWithDocumentJson("not valid json {")
@@ -3414,7 +3419,7 @@ private class GatedSaveFailureStore(private val gate: CompletableDeferred<Unit>)
 private class RecordingRecoverySnapshotStore : RecoverySnapshotStore {
     val clearCalls = mutableListOf<String>()
 
-    override suspend fun record(itemId: String, document: Document, bodies: BodyLookup, failedAt: Long, reason: SaveFailureReason) {}
+    override suspend fun record(itemId: String, document: Document, origins: BodyOrigins, failedAt: Long, reason: SaveFailureReason) {}
     override suspend fun findProposable(itemId: String): RecoverySnapshotMeta? = null
     override suspend fun readDocument(itemId: String): OpenedDocument? = null
 

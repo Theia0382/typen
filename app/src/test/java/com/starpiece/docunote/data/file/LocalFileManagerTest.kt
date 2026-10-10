@@ -203,18 +203,18 @@ class LocalFileManagerTest : BaseTest() {
  }
 
  // -----------------------------------------------------------------
- // T6~T9: readStream(path)
+ // T6~T9: readFile(path)
  // -----------------------------------------------------------------
 
  /** T9: 정상 read — reader 결과 일치 */
  @Test
- fun readStream_path_returnsReaderResult() = runTest {
+ fun readFile_path_returnsReaderResult() = runTest {
  val target = File(workDir, "read.bin")
  val payload = "to be read".toByteArray(Charsets.UTF_8)
  target.writeBytes(payload)
 
- val result = realFileManager.readStream(target.absolutePath) { input ->
- input.readBytes()
+ val result = realFileManager.readFile(target.absolutePath) { file ->
+ file.readBytes()
  }
 
  assertThat(result).isEqualTo(payload)
@@ -222,12 +222,12 @@ class LocalFileManagerTest : BaseTest() {
 
  /** T10: 파일 없음 — DomainFileNotFoundException */
  @Test
- fun readStream_path_fileNotExists_throwsFileNotFoundException() = runTest {
+ fun readFile_path_fileNotExists_throwsFileNotFoundException() = runTest {
  val missing = File(workDir, "missing.bin").absolutePath
 
  var thrown: Throwable? = null
  try {
- realFileManager.readStream<Unit>(missing) { _ -> }
+ realFileManager.readFile<Unit>(missing) { _ -> }
  } catch (e: Throwable) {
  thrown = e
  }
@@ -235,16 +235,16 @@ class LocalFileManagerTest : BaseTest() {
  assertThat(thrown).isInstanceOf(DomainFileNotFoundException::class.java)
  }
 
- /** T11: reader 콜백 예외 — 그대로 전파 (close는 use 블록이 처리) */
+ /** T11: reader 콜백 예외 — 그대로 전파 */
  @Test
- fun readStream_path_readerThrows_propagatesException() = runTest {
+ fun readFile_path_readerThrows_propagatesException() = runTest {
  val target = File(workDir, "read.bin")
  target.writeBytes("data".toByteArray(Charsets.UTF_8))
 
  val expectedMessage = "simulated reader failure"
  var thrown: Throwable? = null
  try {
- realFileManager.readStream<Unit>(target.absolutePath) { _ -> throw RuntimeException(expectedMessage) }
+ realFileManager.readFile<Unit>(target.absolutePath) { _ -> throw RuntimeException(expectedMessage) }
  } catch (e: Throwable) {
  thrown = e
  }
@@ -255,12 +255,12 @@ class LocalFileManagerTest : BaseTest() {
 
  /** T12: 빈 파일 정상 처리 */
  @Test
- fun readStream_path_emptyFile_returnsEmptyResult() = runTest {
+ fun readFile_path_emptyFile_returnsEmptyResult() = runTest {
  val target = File(workDir, "empty.bin")
  target.createNewFile()
 
- val result = realFileManager.readStream(target.absolutePath) { input ->
- input.readBytes()
+ val result = realFileManager.readFile(target.absolutePath) { file ->
+ file.readBytes()
  }
 
  assertThat(result).isEqualTo(ByteArray(0))

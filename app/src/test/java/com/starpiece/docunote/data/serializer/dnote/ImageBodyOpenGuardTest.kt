@@ -1,5 +1,6 @@
 package com.starpiece.docunote.data.serializer.dnote
 
+import com.starpiece.docunote.deserialize
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -85,7 +86,7 @@ class ImageBodyOpenGuardTest : BaseTest() {
 
     private fun reopen(overlays: List<PageElement>): OpenedDocument {
         val output = ByteArrayOutputStream()
-        serializer.serialize(documentWith(overlays), TestBodies.store, output)
+        Dnote27TestWriter.write(documentWith(overlays), TestBodies.store, output)
         return serializer.deserialize(ByteArrayInputStream(output.toByteArray()))
     }
 

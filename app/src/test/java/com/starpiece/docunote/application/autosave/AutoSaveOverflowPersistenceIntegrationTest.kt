@@ -201,7 +201,7 @@ class AutoSaveOverflowPersistenceIntegrationTest : BaseTest() {
             // SidecarRecoverySnapshotStoreTest / AutoSaveControllerTest(T-AC1) 가 담당한다.
             recoverySnapshotStore = NoOpRecoverySnapshotStore,
             logger = NoOpLogger,
-            bodies = TestBodies.store,
+            bodyStore = { TestBodies.store },
         )
 
         documentVersion.value = 1L

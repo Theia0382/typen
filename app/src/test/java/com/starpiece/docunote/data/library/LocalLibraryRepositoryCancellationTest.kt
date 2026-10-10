@@ -1,5 +1,7 @@
 package com.starpiece.docunote.data.library
 
+import com.starpiece.docunote.data.serializer.OpenMode
+import com.starpiece.docunote.domain.document.body.BodyOrigins
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
@@ -417,13 +419,13 @@ class LocalLibraryRepositoryCancellationTest : BaseTest() {
         private val afterSerialize: AtomicReference<(() -> Unit)?>,
         private val afterDeserialize: AtomicReference<(() -> Unit)?>,
     ) : DocumentSerializer {
-        override fun serialize(document: Document, bodies: BodyLookup, output: OutputStream) {
-            delegate.serialize(document, bodies, output)
+        override fun serialize(document: Document, origins: BodyOrigins, output: OutputStream) {
+            delegate.serialize(document, origins, output)
             afterSerialize.get()?.invoke()
         }
 
-        override fun deserialize(input: InputStream): OpenedDocument =
-            delegate.deserialize(input).also { afterDeserialize.get()?.invoke() }
+        override fun open(file: File, mode: OpenMode): OpenedDocument =
+            delegate.open(file, mode).also { afterDeserialize.get()?.invoke() }
     }
 
     private class HookedFileManager(
@@ -452,6 +454,9 @@ class LocalLibraryRepositoryCancellationTest : BaseTest() {
 
         override suspend fun openDocument(path: String): OpenedDocument =
             delegate.openDocument(path).also { afterLoad.get()?.invoke() }
+
+        override suspend fun openForOperation(path: String): OpenedDocument =
+            delegate.openForOperation(path).also { afterLoad.get()?.invoke() }
     }
 
     private companion object {

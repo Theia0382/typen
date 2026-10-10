@@ -114,7 +114,7 @@ class AutoSaveControllerMarkerFileFailureStoreTest : BaseTest() {
             recoverySnapshotStore = NoOpRecoverySnapshotStore,
             logger = NoOpLogger,
             lockDispatcher = testDispatcher,
-            bodies = TestBodies.store,
+            bodyStore = { TestBodies.store },
         )
     }
 

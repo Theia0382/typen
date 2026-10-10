@@ -1,5 +1,6 @@
 package com.starpiece.docunote.application.autosave
 
+import com.starpiece.docunote.domain.document.body.BodyOrigins
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.editor.fixtures.RecordingLogger
 import com.starpiece.docunote.domain.library.model.SaveFailureKind
@@ -87,7 +88,7 @@ class AutoSaveControllerTest {
             recoverySnapshotStore = recoverySnapshotStore,
             logger = recordingLogger,
             lockDispatcher = testDispatcher,
-            bodies = TestBodies.store,
+            bodyStore = { TestBodies.store },
         )
     }
 
@@ -1178,7 +1179,7 @@ private class FakeRecoverySnapshotStore : RecoverySnapshotStore {
     /** 설정되면 [clear] 가 이 [Throwable] 을 던진다(호출 기록 후) — [recordThrows] 와 동형. */
     var clearThrows: Throwable? = null
 
-    override suspend fun record(itemId: String, document: Document, bodies: BodyLookup, failedAt: Long, reason: SaveFailureReason) {
+    override suspend fun record(itemId: String, document: Document, origins: BodyOrigins, failedAt: Long, reason: SaveFailureReason) {
         coroutineContext.ensureActive()
         recordCalls += RecordCall(itemId, document, failedAt, reason)
         recordThrows?.let { throw it }

@@ -6,7 +6,9 @@ import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.data.serializer.DocumentSerializer
+import com.starpiece.docunote.data.serializer.OpenMode
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
+import com.starpiece.docunote.domain.document.body.bodyKeys
 import com.starpiece.docunote.domain.document.body.StrokePoints
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ImageElement
@@ -26,6 +28,7 @@ import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
+import kotlinx.coroutines.runBlocking
 
 /*
  * 테스트 어댑터 — 원본 본문 저장소를 받는 생산 API 를 테스트 공용 저장소([TestBodies.store])로 부르는 확장.
@@ -44,12 +47,42 @@ fun OpenedDocument.adoptForTest(): Document {
 fun DocumentSerializer.serialize(document: Document, output: OutputStream) =
     serialize(document, TestBodies.store, output)
 
+/**
+ * 스트림 바이트를 임시 파일에 써서 연다(편집 세션 모드) — 생산 열기는 파일 기반(임의 접근)이다. 열린 문서의 원본을 모두 올려
+ * 두어(편집 화면 진입과 같은 전부 적재) 메모리 원본으로 단언 · 재직렬화하는 테스트가 그대로 돈다. 원본 지연 읽기 자체를 보는
+ * 테스트는 [DocumentSerializer.open] 을 직접 부른다.
+ */
+fun DocumentSerializer.deserialize(input: InputStream): OpenedDocument =
+    open(testFileOf(input), OpenMode.EDIT).also { it.loadAllForTest() }
+
+/** [deserialize] 와 같되 복구 전용 읽기(관계 불변식 검증 생략). */
+fun DnoteDocumentSerializer.deserializeForRecovery(input: InputStream): OpenedDocument =
+    openForRecovery(testFileOf(input)).also { it.loadAllForTest() }
+
 fun DocumentSerializer.deserializeDocument(input: InputStream): Document = deserialize(input).adoptForTest()
 
 fun DnoteDocumentSerializer.deserializeForRecoveryDocument(input: InputStream): Document =
     deserializeForRecovery(input).adoptForTest()
 
-suspend fun DocumentRepository.openDocumentForTest(path: String): Document = openDocument(path).adoptForTest()
+/** 열린 문서의 모든 원본을 메모리에 올린다 — 실패하면 연 문서를 닫고 던진다. */
+fun OpenedDocument.loadAllForTest(): OpenedDocument {
+    try {
+        runBlocking { bodies.load(document.bodyKeys()) }
+    } catch (e: Throwable) {
+        close()
+        throw e
+    }
+    return this
+}
+
+/** 스트림 바이트를 JVM 종료 때 지워지는 임시 파일에 쓴다. */
+fun testFileOf(input: InputStream): File =
+    File.createTempFile("test-", ".dnote").apply {
+        deleteOnExit()
+        outputStream().use { input.copyTo(it) }
+    }
+
+suspend fun DocumentRepository.openDocumentForTest(path: String): Document = openDocument(path).loadAllForTest().adoptForTest()
 
 suspend fun DocumentRepository.saveDocument(document: Document, path: String) =
     saveDocument(document, TestBodies.store, path)
@@ -60,7 +93,8 @@ suspend fun LibraryRepository.saveDocument(itemId: String, document: Document): 
 suspend fun RecoverySnapshotStore.record(itemId: String, document: Document, failedAt: Long, reason: SaveFailureReason) =
     record(itemId, document, TestBodies.store, failedAt, reason)
 
-suspend fun RecoverySnapshotStore.readDocumentForTest(itemId: String): Document? = readDocument(itemId)?.adoptForTest()
+suspend fun RecoverySnapshotStore.readDocumentForTest(itemId: String): Document? =
+    readDocument(itemId)?.loadAllForTest()?.adoptForTest()
 
 suspend fun PdfExporter.export(document: Document, output: OutputStream): Result<Unit> =
     export(document, TestBodies.store, output)

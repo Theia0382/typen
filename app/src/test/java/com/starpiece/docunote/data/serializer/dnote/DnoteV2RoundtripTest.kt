@@ -1,5 +1,6 @@
 package com.starpiece.docunote.data.serializer.dnote
 
+import com.starpiece.docunote.TestBodies
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
@@ -19,7 +20,6 @@ import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.document.model.StrokeElement
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
-import com.starpiece.docunote.domain.document.version.DnoteFormatVersion
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.model.ElementTransform
@@ -59,9 +59,10 @@ import com.starpiece.docunote.absolutePoints
  * | 6 | [ForwardCompatTest] | document.json `ignoreUnknownKeys` + sealed unknown strict-fail |
  * | 6 | [DocumentValidatorAutoInvocationTest] | deserialize 시 DocumentValidator 자동 호출 |
  *
- * 본 테스트는 위 *단일 component* 단위 검증을 결합한 **end-to-end ZIP 외피
- * round-trip** 시나리오를 봉인합니다 — 즉 `DnoteDocumentSerializer.serialize` →
- * ZIP byte → `DnoteDocumentSerializer.deserialize` 의 모델 동등성을 검증합니다.
+ * 본 테스트는 위 *단일 component* 단위 검증을 결합한 **wire 2.x end-to-end ZIP 외피
+ * round-trip** 시나리오를 봉인합니다 — 2.7 테스트 writer([Dnote27TestWriter]) → ZIP byte → 앱의 2.x 읽기 경로
+ * (`DnoteDocumentSerializer.open` 의 Major 2 갈래)의 모델 동등성을 검증합니다. 앱은 2.x 를 쓰지 않으므로(쓰기는 3.0 하나)
+ * 쓰기 쪽은 테스트 writer 이고, 검증 대상은 2.x 문서를 여는 생산 reader 다. 3.0 왕복은 `v3` 패키지 테스트 몫이다.
  *
  * # 검증 매트릭스
  *
@@ -72,7 +73,7 @@ import com.starpiece.docunote.absolutePoints
  * | 3. PermanentPage 1 + overlays (Stroke + Shape + Image) + zOrder | 다형 + zOrder 순서 보존 | #1 |
  * | 4. 다중 PermanentPage (흐름 분리, ephemeral 자식 혼재) | pages 시퀀스 + 흐름 owner 보존 | #1 |
  * | 5. paragraph 1 개를 두 EphemeralPage 의 char range 로 분할 () | char-level FlowRange 4 필드 wire format 보존 | #1 |
- * | 6. manifest.formatVersion = "2.7" wire format (— v2.6 → v2.7 minor bump) | writer 가 "2.7" 출력 + reader 정상 round-trip | #1 |
+ * | 6. manifest.formatVersion = "2.7" wire format | 2.7 테스트 writer 가 "2.7" 출력 + 2.x reader 정상 round-trip | #1 |
  * | 7. RectEMU / PointEMU Long 좌표 round-trip () | v2.4 wire format Long 좌표 보존 | #1 |
  * | 5종 Identifier round-trip | 5종 value class id 모두 raw String round-trip | #1 |
  * | DocumentMetadata round-trip (Instant + displayName) | metadata 3 필드 보존 | #1, #2 |
@@ -87,7 +88,7 @@ import com.starpiece.docunote.absolutePoints
  *
  * # 테스트 정책
  *
- * production [DnoteDocumentSerializer] 를 직접 호출 (`createForTest` 도 동일 동작) 하여
+ * 2.7 테스트 writer 와 production [DnoteDocumentSerializer] 의 읽기를 짝지어
  * 실 ZIP 외피 (mimetype + manifest + document.json + media) round-trip 을 봉인합니다.
  * 본 정책으로 wire format 단위 검증과 ZIP 외피 / SHA-256 / DocumentValidator 호출
  * 흐름의 결합부 회귀 안전망이 성립합니다.
@@ -126,7 +127,7 @@ class DnoteV2RoundtripTest {
 
  // When: serialize → ZIP byte → deserialize
  val out = ByteArrayOutputStream()
- serializer.serialize(original, out)
+ Dnote27TestWriter.write(original, TestBodies.store, out)
  val restored = serializer.deserializeDocument(ByteArrayInputStream(out.toByteArray()))
 
  // Then: pages 시퀀스 + DocumentId 보존
@@ -207,7 +208,7 @@ class DnoteV2RoundtripTest {
 
  // When
  val out = ByteArrayOutputStream()
- serializer.serialize(original, out)
+ Dnote27TestWriter.write(original, TestBodies.store, out)
  val restored = serializer.deserializeDocument(ByteArrayInputStream(out.toByteArray()))
 
  // Then: 페이지 시퀀스 (perm + 자식 2) + 부모-자식 PageId 매칭 + 두 자식 flowRange 보존
@@ -290,7 +291,7 @@ class DnoteV2RoundtripTest {
 
  // When
  val out = ByteArrayOutputStream()
- serializer.serialize(original, out)
+ Dnote27TestWriter.write(original, TestBodies.store, out)
  val restored = serializer.deserializeDocument(ByteArrayInputStream(out.toByteArray()))
 
  // Then: 다형 overlays 가 type 보존 + zOrder 정렬 보존
@@ -384,7 +385,7 @@ class DnoteV2RoundtripTest {
 
  // When
  val out = ByteArrayOutputStream()
- serializer.serialize(original, out)
+ Dnote27TestWriter.write(original, TestBodies.store, out)
  val restored = serializer.deserializeDocument(ByteArrayInputStream(out.toByteArray()))
 
  // Then: 4-page 시퀀스 + 흐름 owner 분리 보존
@@ -471,7 +472,7 @@ class DnoteV2RoundtripTest {
 
  // When
  val out = ByteArrayOutputStream()
- serializer.serialize(original, out)
+ Dnote27TestWriter.write(original, TestBodies.store, out)
  val restored = serializer.deserializeDocument(ByteArrayInputStream(out.toByteArray()))
 
  // Then: 5종 식별자 모두 raw 동등
@@ -506,7 +507,7 @@ class DnoteV2RoundtripTest {
 
  // When
  val out = ByteArrayOutputStream()
- serializer.serialize(original, out)
+ Dnote27TestWriter.write(original, TestBodies.store, out)
  val restored = serializer.deserializeDocument(ByteArrayInputStream(out.toByteArray()))
 
  // Then: metadata 3 필드 보존 (Instant 정밀도 포함)
@@ -526,7 +527,7 @@ class DnoteV2RoundtripTest {
 
  // When
  val out = ByteArrayOutputStream()
- serializer.serialize(original, out)
+ Dnote27TestWriter.write(original, TestBodies.store, out)
  val restored = serializer.deserializeDocument(ByteArrayInputStream(out.toByteArray()))
 
  // Then: metadata 가 null 그대로 (encodeDefaults=true + 모든 metadata 필드 nullable 자동 처리)
@@ -604,7 +605,7 @@ class DnoteV2RoundtripTest {
 
  // When: serialize → ZIP byte → deserialize (DocumentValidator.validate 자동 호출 — 신규 invariant 통과)
  val out = ByteArrayOutputStream()
- serializer.serialize(original, out)
+ Dnote27TestWriter.write(original, TestBodies.store, out)
  val restored = serializer.deserializeDocument(ByteArrayInputStream(out.toByteArray()))
 
  // Then: 4 필드 wire format 보존 + 사전적 비교 invariant 통과
@@ -629,18 +630,17 @@ class DnoteV2RoundtripTest {
 
  // ============================================================
  // 시나리오 6 — manifest.formatVersion = "2.7" wire format 검증
- // (— DnoteFormatVersion CURRENT 2.6 → 2.7 minor bump 봉인,
- // PageSettings.orientation 필드 제거·실효 치수 저장의 wire format 차원 격상)
+ // (2.7 테스트 writer 의 manifest 와 2.x reader 의 2.7 처리)
  // ============================================================
 
  @Test
  fun `시나리오 6 - writer 가 manifest_formatVersion = 2_7 출력하고 reader 가 2_7 정상 처리`() {
- // Given: createEmpty Document (v2.6 → v2.7 minor bump 후 writer 의 기본 동작 검증)
+ // Given: createEmpty Document
  val original = Document.createEmpty()
 
- // When: serialize → manifest.formatVersion 추출 (writer 가 CURRENT="2.7" 주입)
+ // When: serialize → manifest.formatVersion 추출 (2.7 테스트 writer 는 "2.7" 을 쓴다)
  val out = ByteArrayOutputStream()
- serializer.serialize(original, out)
+ Dnote27TestWriter.write(original, TestBodies.store, out)
  val zipBytes = out.toByteArray()
 
  // manifest.json entry 만 추출하여 raw JSON 검증 (writer 의 wire format 봉인)
@@ -661,9 +661,6 @@ class DnoteV2RoundtripTest {
  // Then: manifest.json 안 formatVersion 이 "2.7" (minor bump 후 wire format)
  assertThat(manifestJson).isNotNull()
  assertThat(manifestJson!!).contains("\"formatVersion\":\"2.7\"")
-
- // CURRENT 회귀 가드 — DnoteFormatVersion.CURRENT 가 2.7 임을 봉인
- assertThat(DnoteFormatVersion.CURRENT).isEqualTo(DnoteFormatVersion(2, 7))
 
  // reader 가 동일 file 정상 round-trip (Loose Major 정책 — 같은 major)
  val restored = serializer.deserializeDocument(ByteArrayInputStream(zipBytes))
@@ -730,7 +727,7 @@ class DnoteV2RoundtripTest {
 
  // When: serialize → ZIP byte → deserialize
  val out = ByteArrayOutputStream()
- serializer.serialize(original, out)
+ Dnote27TestWriter.write(original, TestBodies.store, out)
  val restored = serializer.deserializeDocument(ByteArrayInputStream(out.toByteArray()))
 
  // Then: Long 좌표가 모두 raw 동등 round-trip
@@ -822,7 +819,7 @@ class DnoteV2RoundtripTest {
 
  // When: serialize → ZIP byte → deserialize
  val out = ByteArrayOutputStream()
- serializer.serialize(original, out)
+ Dnote27TestWriter.write(original, TestBodies.store, out)
  val restored = serializer.deserializeDocument(ByteArrayInputStream(out.toByteArray()))
 
  // Then: Long boundary 좌표 모두 raw 동등 round-trip (Int narrow truncation 회피 검증)
@@ -901,7 +898,7 @@ class DnoteV2RoundtripTest {
 
  // When: serialize → ZIP byte → deserialize
  val out = ByteArrayOutputStream()
- serializer.serialize(original, out)
+ Dnote27TestWriter.write(original, TestBodies.store, out)
  val zipBytes = out.toByteArray()
 
  // manifest.json formatVersion 검증 — writer 는 CURRENT 를 주입한다 (본 시나리오의 좌표
@@ -920,7 +917,7 @@ class DnoteV2RoundtripTest {
  found
  }
  assertThat(manifestJson).isNotNull()
- // v2.7 wire format — CURRENT 가 2.7 이므로 writer 의 기본 동작은 "2.7" 출력
+ // v2.7 wire format — 2.7 테스트 writer 는 "2.7" 을 출력
  assertThat(manifestJson!!).contains("\"formatVersion\":\"2.7\"")
 
  // document.json 안 StrokePoint x/y 가 Int 영역 number literal 로 인코딩됨 (kotlinx-serialization

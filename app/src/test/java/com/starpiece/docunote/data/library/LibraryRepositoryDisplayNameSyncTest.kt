@@ -116,6 +116,8 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
 
  coEvery { documentRepository.createDocument() } returns Document.createEmpty()
  coEvery { documentRepository.openDocument(any()) } returns OpenedDocument(Document.createEmpty(), MemoryBodyStore())
+ // 이름 변경은 단발 연산으로 연다
+ coEvery { documentRepository.openForOperation(any()) } returns OpenedDocument(Document.createEmpty(), MemoryBodyStore())
  // production LocalDocumentRepository.saveDocument 와 동등 동작 — 표시명 인자 없는 serialize 호출.
  coEvery { documentRepository.saveDocument(any(), any(), any()) } answers {
  val doc = firstArg<Document>()
@@ -486,7 +488,7 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  // ────────────────────────────────────────────────────────────────
 
  /**
- * **S7** — `rename` 은 연 문서([DocumentRepository.openDocument])의 본문 저장소를 그대로 [DocumentRepository.saveDocument]
+ * **S7** — `rename` 은 연 문서([DocumentRepository.openForOperation] — 단발 연산)의 본문 저장소를 그대로 [DocumentRepository.saveDocument]
  * 에 넘긴다. 문서 값의 획 · 이미지 element 는 원본 키만 가지므로, 다른 저장소로 다시 쓰면 원본을 찾지 못해 이름 변경이
  * 실패한다.
  */
@@ -494,7 +496,7 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  fun `S7 rename saves with the bodies of the opened document`() = runTest {
  val item = repository.createDocument(displayName = "원본")
  val openedBodies = MemoryBodyStore()
- coEvery { documentRepository.openDocument(item.sourceUri) } returns OpenedDocument(Document.createEmpty(), openedBodies)
+ coEvery { documentRepository.openForOperation(item.sourceUri) } returns OpenedDocument(Document.createEmpty(), openedBodies)
 
  assertThat(repository.rename(item.id, "새 이름")).isTrue()
 

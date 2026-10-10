@@ -325,7 +325,7 @@ class SidecarRecoverySnapshotStoreTest : BaseTest() {
 
         assertThat(restored).isNotNull()
         assertThat(restored?.id).isEqualTo(document.id)
-        // deserializeForRecovery 가 payload 의 media 항목 바이트를 읽은 문서의 본문 저장소에 이미지 원본으로 고정한다.
+        // 복구 읽기(openForRecovery)가 연 payload 세션에서 media 항목 바이트를 원본으로 읽는다(어댑터가 전부 적재).
         val restoredImage = (restored!!.pages.first() as PermanentPage).overlays.first() as ImageElement
         assertThat(restoredImage.mediaBytes.contentEquals(MediaBytes(ByteArray(32) { (it * 3).toByte() }))).isTrue()
     }
@@ -428,8 +428,8 @@ class SidecarRecoverySnapshotStoreTest : BaseTest() {
             delegate.writeAtomic(path, writer)
         }
 
-        override suspend fun <T> readStream(path: String, reader: (InputStream) -> T): T =
-            delegate.readStream(path, reader)
+        override suspend fun <T> readFile(path: String, reader: (File) -> T): T =
+            delegate.readFile(path, reader)
 
         override suspend fun deleteFile(path: String) = delegate.deleteFile(path)
 

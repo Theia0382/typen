@@ -1,0 +1,310 @@
+package com.starpiece.docunote.data.document.session
+
+import com.starpiece.docunote.data.serializer.dnote.v3.RecordEntryCodec
+import com.starpiece.docunote.data.serializer.dnote.v3.StrokeBodyCodec
+import com.starpiece.docunote.domain.document.body.Body
+import com.starpiece.docunote.domain.document.body.BodyKey
+import com.starpiece.docunote.domain.document.body.BodyOrigin
+import com.starpiece.docunote.domain.document.body.BodyStore
+import com.starpiece.docunote.domain.document.body.BodyUnavailableException
+import com.starpiece.docunote.domain.document.body.EncodedBody
+import com.starpiece.docunote.domain.document.body.MediaBody
+import com.starpiece.docunote.domain.document.body.MediaBodyKey
+import com.starpiece.docunote.domain.document.body.StrokeBody
+import com.starpiece.docunote.domain.document.body.StrokeBodyKey
+import com.starpiece.docunote.domain.document.body.bodyKeys
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.image.model.MediaBytes
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.OutputStream
+import java.util.WeakHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.zip.CRC32
+
+/**
+ * 편집 세션 또는 Library 단발 연산 하나의 본문 저장소 — 원본을 메모리(고정 · 상주)와 열린 컨테이너에서 찾는다.
+ *
+ * | 출처 | 뜻 | 저장이 쓰는 법 |
+ * |---|---|---|
+ * | 고정 | 새 · 바뀐 원본, 끌어올린 옛 원본, 2.x 로 연 전 원본 — 어느 컨테이너에도 없거나 다시 읽을 곳이 사라질 원본 | 메모리에서 부호화 |
+ * | 상주 | 컨테이너에서 읽어 올려 둔 원본(편집 세션) | 메모리에서 부호화 |
+ * | 컨테이너 | 컨테이너에만 있는 원본 | 옛 항목 바이트를 옮겨 씀 |
+ *
+ * 키는 약하게 쥔다 — 맵은 키 정체성의 [WeakHashMap] 이고 색인은 키 이름(문자열)만 쥔다. 그래서 고정 원본의 수명은 키 인스턴스의
+ * 도달성이고, 컨테이너 출처 키 표(`known`)는 "그 키를 아직 누가 쥐는가" 를 GC 가 답하게 한다(끌어올림 판정).
+ *
+ * 컨테이너 읽기는 항목 단위다 — 획 하나를 읽어도 그 페이지 본문 항목 전체를 읽어 검증한다. 단발 연산 모드
+ * ([retainLoaded] = false)는 읽은 원본을 남기지 않는 대신 마지막으로 읽은 본문 항목 하나를 두어, 페이지 순서로 도는 연산이 한
+ * 페이지의 획마다 같은 항목을 다시 읽지 않게 한다.
+ *
+ * 이 객체는 보유(handle) 하나다. [share] 가 같은 저장소의 보유를 하나 더 만들고, 모든 보유가 닫히면 컨테이너를 닫는다.
+ */
+internal class SessionBodyStore private constructor(private val core: Core) : BodyStore {
+
+    private val closed = AtomicBoolean(false)
+
+    override fun peek(key: StrokeBodyKey): StrokeBody? = core.peek(key) as StrokeBody?
+
+    override fun peek(key: MediaBodyKey): MediaBody? = core.peek(key) as MediaBody?
+
+    override suspend fun require(key: StrokeBodyKey): StrokeBody = core.peek(key) as StrokeBody? ?: io {
+        open().readStroke(key)
+    }
+
+    override suspend fun require(key: MediaBodyKey): MediaBody = core.peek(key) as MediaBody? ?: io {
+        open().readMedia(key)
+    }
+
+    override fun pin(key: StrokeBodyKey, body: StrokeBody) = core.pin(key, body)
+
+    override fun pin(key: MediaBodyKey, body: MediaBody) = core.pin(key, body)
+
+    override suspend fun load(keys: Collection<BodyKey>) {
+        // 모두 메모리에 있으면 컨테이너를 읽지 않는다 — 닫힌 보유도 이 경우는 실패하지 않는다(BodyStore 계약).
+        if (keys.all { core.peek(it) != null }) return
+        io { open().load(keys) }
+    }
+
+    override fun originOf(key: StrokeBodyKey): BodyOrigin<StrokeBody> =
+        (core.peek(key) as StrokeBody?)?.let { BodyOrigin.InMemory(it) } ?: open().storedStroke(key)
+
+    override fun originOf(key: MediaBodyKey): BodyOrigin<MediaBody> =
+        (core.peek(key) as MediaBody?)?.let { BodyOrigin.InMemory(it) } ?: open().storedMedia(key)
+
+    override suspend fun pinRetainedOutside(kept: Set<BodyKey>) = io { open().pinRetainedOutside(kept) }
+
+    override fun rebindTo(path: String, saved: Document) {
+        open()
+        core.rebindTo(File(path), saved)
+    }
+
+    override fun share(): BodyStore {
+        check(!closed.get()) { "닫힌 본문 저장소 보유입니다" }
+        core.retain()
+        return SessionBodyStore(core)
+    }
+
+    override fun close() {
+        if (closed.compareAndSet(false, true)) core.release()
+    }
+
+    /** 이 보유가 열려 있음을 확인한다 — 닫힌 보유는 컨테이너를 읽지 않는다. */
+    private fun open(): Core {
+        if (closed.get()) throw BodyUnavailableException("(닫힌 본문 저장소 보유)")
+        return core
+    }
+
+    private suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
+
+    /** 지금 쥔 컨테이너 — 테스트가 항목 읽기 횟수를 본다. */
+    internal val containerForTest: ContainerSession? get() = core.containerForTest
+
+    /** 보유들이 나눠 쥐는 저장소 본체. */
+    private class Core(private var container: ContainerSession?, private val retainLoaded: Boolean) {
+
+        private val lock = Any()
+        private var holders = 1
+        private val pinned = WeakHashMap<BodyKey, Body>()
+        private val resident = WeakHashMap<BodyKey, Body>()
+        private val known = WeakHashMap<BodyKey, Unit>()
+
+        /** 단발 연산 모드의 마지막 본문 항목 — 이름 · 검증된 바이트 · 레코드 위치. */
+        private var lastEntry: ParsedStrokeEntry? = null
+
+        val containerForTest: ContainerSession? get() = synchronized(lock) { container }
+
+        fun peek(key: BodyKey): Body? = synchronized(lock) { pinned[key] ?: resident[key] }
+
+        fun pin(key: BodyKey, body: Body) {
+            synchronized(lock) {
+                val existing = pinned[key] ?: resident[key]
+                check(existing == null || existing === body) { "이미 다른 원본으로 고정된 키입니다 (key=${key.raw})" }
+                resident.remove(key)
+                pinned[key] = body
+            }
+        }
+
+        /** 컨테이너 출처 키로 등록한다 — 열기가 문서의 키마다 부른다. */
+        fun registerContainerKey(key: BodyKey) {
+            synchronized(lock) { known[key] = Unit }
+        }
+
+        fun retain() {
+            synchronized(lock) {
+                check(holders > 0) { "닫힌 본문 저장소입니다" }
+                holders++
+            }
+        }
+
+        fun release() {
+            val toClose = synchronized(lock) {
+                holders--
+                if (holders == 0) container.also { container = null; lastEntry = null } else null
+            }
+            toClose?.close()
+        }
+
+        fun readStroke(key: StrokeBodyKey): StrokeBody {
+            peek(key)?.let { return it as StrokeBody }
+            val (session, entryName) = strokeLocation(key)
+            val parsed = parsedEntry(session, entryName)
+            val body = parsed.decode(key.raw) ?: throw BodyUnavailableException(key.raw)
+            keepIfResident(key, body)
+            return body
+        }
+
+        fun readMedia(key: MediaBodyKey): MediaBody {
+            peek(key)?.let { return it as MediaBody }
+            val session = mediaLocation(key)
+            val body = MediaBody(MediaBytes(readVerified(session, key.raw, key)))
+            keepIfResident(key, body)
+            return body
+        }
+
+        fun load(keys: Collection<BodyKey>) {
+            // 획은 항목별로 묶어 항목마다 한 번 읽는다.
+            val strokesByEntry = LinkedHashMap<Pair<ContainerSession, String>, MutableList<StrokeBodyKey>>()
+            for (key in keys) {
+                if (peek(key) != null) continue
+                when (key) {
+                    is StrokeBodyKey -> strokesByEntry.getOrPut(strokeLocation(key)) { ArrayList() } += key
+                    is MediaBodyKey -> readMedia(key)
+                }
+            }
+            for ((location, entryKeys) in strokesByEntry) {
+                val parsed = parsedEntry(location.first, location.second)
+                for (key in entryKeys) {
+                    val body = parsed.decode(key.raw) ?: throw BodyUnavailableException(key.raw)
+                    keepIfResident(key, body)
+                }
+            }
+        }
+
+        fun storedStroke(key: StrokeBodyKey): BodyOrigin<StrokeBody> {
+            val (session, entryName) = strokeLocation(key)
+            val payload = parsedEntry(session, entryName).payload(key.raw) ?: throw BodyUnavailableException(key.raw)
+            return BodyOrigin.Stored(BytesEncodedBody(RecordEntryCodec.VERSION, payload))
+        }
+
+        fun storedMedia(key: MediaBodyKey): BodyOrigin<MediaBody> {
+            val session = mediaLocation(key)
+            val (size, crc) = guarded(key) { session.sizeAndCrc(key.raw) }
+            return BodyOrigin.Stored(object : EncodedBody {
+                override val codecVersion: Int = 0
+                override val byteLength: Long = size
+                override val crc32: Long = crc
+                override fun writeTo(out: OutputStream) = guarded(key) { session.copyEntryTo(key.raw, out) }
+            })
+        }
+
+        fun pinRetainedOutside(kept: Set<BodyKey>) {
+            val candidates = synchronized(lock) { known.keys.filter { it !in kept && pinned[it] == null } }
+            for (key in candidates) {
+                val body = when (key) {
+                    is StrokeBodyKey -> peek(key) ?: readStroke(key)
+                    is MediaBodyKey -> peek(key) ?: readMedia(key)
+                }
+                synchronized(lock) {
+                    resident.remove(key)
+                    pinned[key] = body
+                }
+            }
+        }
+
+        fun rebindTo(file: File, saved: Document) {
+            val next = ContainerSession.openWritten(file, saved)
+            val previous = synchronized(lock) {
+                val old = container
+                container = next
+                lastEntry = null
+                val savedKeys = saved.bodyKeys()
+                for (key in savedKeys) {
+                    pinned.remove(key)?.let { resident[key] = it }
+                }
+                known.clear()
+                for (key in savedKeys) known[key] = Unit
+                old
+            }
+            previous?.close()
+        }
+
+        private fun keepIfResident(key: BodyKey, body: Body) {
+            if (!retainLoaded) return
+            synchronized(lock) {
+                if (pinned[key] == null) resident[key] = body
+            }
+        }
+
+        private fun strokeLocation(key: StrokeBodyKey): Pair<ContainerSession, String> = synchronized(lock) {
+            val session = container ?: throw BodyUnavailableException(key.raw)
+            if (known[key] == null) throw BodyUnavailableException(key.raw)
+            val entry = session.index.strokeEntryOf[key.raw] ?: throw BodyUnavailableException(key.raw)
+            session to entry
+        }
+
+        private fun mediaLocation(key: MediaBodyKey): ContainerSession = synchronized(lock) {
+            val session = container ?: throw BodyUnavailableException(key.raw)
+            if (known[key] == null || key.raw !in session.index.mediaEntries) throw BodyUnavailableException(key.raw)
+            session
+        }
+
+        private fun parsedEntry(session: ContainerSession, entryName: String): ParsedStrokeEntry {
+            synchronized(lock) {
+                lastEntry?.takeIf { it.session === session && it.name == entryName }?.let { return it }
+            }
+            val bytes = readVerified(session, entryName, null)
+            val parsed = guarded(null) { ParsedStrokeEntry(session, entryName, bytes) }
+            if (!retainLoaded) synchronized(lock) { lastEntry = parsed }
+            return parsed
+        }
+
+        private fun readVerified(session: ContainerSession, entryName: String, key: BodyKey?): ByteArray =
+            guarded(key, entryName) { session.readEntryVerified(entryName) }
+
+        private inline fun <T> guarded(key: BodyKey?, entryName: String? = null, block: () -> T): T = try {
+            block()
+        } catch (e: BodyUnavailableException) {
+            throw e
+        } catch (e: Exception) {
+            throw BodyUnavailableException(key?.raw ?: entryName ?: "?").apply { initCause(e) }
+        }
+    }
+
+    /** 검증된 페이지 본문 항목 하나와 그 레코드 위치. */
+    private class ParsedStrokeEntry(val session: ContainerSession, val name: String, private val bytes: ByteArray) {
+
+        private val refs = RecordEntryCodec.decode(StrokeBodyCodec.MAGIC, bytes, name).associateBy { it.keyRaw }
+
+        fun payload(keyRaw: String): ByteArray? =
+            refs[keyRaw]?.let { bytes.copyOfRange(it.payloadOffset, it.payloadOffset + it.payloadLength) }
+
+        fun decode(keyRaw: String): StrokeBody? =
+            refs[keyRaw]?.let { StrokeBodyCodec.decodePayload(bytes, it.payloadOffset, it.payloadLength, name) }
+    }
+
+    /** 메모리에 있는 부호화 바이트. */
+    private class BytesEncodedBody(override val codecVersion: Int, private val bytes: ByteArray) : EncodedBody {
+        override val byteLength: Long get() = bytes.size.toLong()
+        override val crc32: Long = CRC32().apply { update(bytes) }.value
+        override fun writeTo(out: OutputStream) = out.write(bytes)
+    }
+
+    companion object {
+
+        /**
+         * 열린 컨테이너의 저장소 — [keys] 를 컨테이너 출처로 등록한다(전부 아직 메모리에 없다).
+         *
+         * @param retainLoaded true 면 읽은 원본을 상주시키는 편집 세션, false 면 읽고 돌려주기만 하는 단발 연산.
+         */
+        fun forContainer(container: ContainerSession, keys: Collection<BodyKey>, retainLoaded: Boolean): SessionBodyStore {
+            val core = Core(container, retainLoaded)
+            keys.forEach(core::registerContainerKey)
+            return SessionBodyStore(core)
+        }
+
+        /** 컨테이너 없는 저장소 — 2.x 로 연 문서처럼 모든 원본을 고정으로 받는다. */
+        fun inMemory(): SessionBodyStore = SessionBodyStore(Core(container = null, retainLoaded = true))
+    }
+}

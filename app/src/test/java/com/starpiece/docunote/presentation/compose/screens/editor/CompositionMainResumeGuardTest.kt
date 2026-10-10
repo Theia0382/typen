@@ -1,5 +1,7 @@
 package com.starpiece.docunote.presentation.compose.screens.editor
 
+import com.starpiece.docunote.domain.document.body.BodyOrigins
+import com.starpiece.docunote.domain.document.body.BodyStore
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -134,7 +136,7 @@ class CompositionMainResumeGuardTest : BaseTest() {
     /** 제시 가능한 복구 스냅샷 [meta] 를 즉시 돌려주고, 본문 읽기는 IO 에서 [SLOW_COMPLETION_MS] 뒤 [document] 를 돌려준다. */
     private fun recoveryStore(meta: RecoverySnapshotMeta, document: Document): RecoverySnapshotStore =
         object : RecoverySnapshotStore {
-            override suspend fun record(itemId: String, document: Document, bodies: BodyLookup, failedAt: Long, reason: SaveFailureReason) = Unit
+            override suspend fun record(itemId: String, document: Document, origins: BodyOrigins, failedAt: Long, reason: SaveFailureReason) = Unit
             override suspend fun findProposable(itemId: String): RecoverySnapshotMeta? = meta
             override suspend fun readDocument(itemId: String): OpenedDocument? = withContext(Dispatchers.IO) {
                 Thread.sleep(SLOW_COMPLETION_MS)
@@ -376,7 +378,7 @@ class CompositionMainResumeGuardTest : BaseTest() {
         override suspend fun createDocument(displayName: String?): LibraryItem = item
         override suspend fun delete(itemId: String): Boolean = true
         override suspend fun rename(itemId: String, newName: String): Boolean = true
-        override suspend fun saveDocument(itemId: String, document: Document, bodies: BodyLookup): SaveDocumentOutcome {
+        override suspend fun saveDocument(itemId: String, document: Document, bodies: BodyStore): SaveDocumentOutcome {
             saveCount.incrementAndGet()
             return SaveDocumentOutcome.SAVED
         }

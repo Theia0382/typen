@@ -1,6 +1,6 @@
 package com.starpiece.docunote.domain.library.repository
 
-import com.starpiece.docunote.domain.document.body.BodyLookup
+import com.starpiece.docunote.domain.document.body.BodyOrigins
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.repository.OpenedDocument
 import com.starpiece.docunote.domain.library.model.SaveFailureReason
@@ -59,11 +59,12 @@ interface RecoverySnapshotStore {
      *
      * @param itemId 저장 대상 항목 ID
      * @param document 실패 시점의 편집 문서 (도메인 관계 invariant 미검증 상태일 수 있음)
-     * @param bodies [document] 의 획 · 이미지 원본을 찾을 본문 저장소 — [document] 와 한 쌍인 저장소
+     * @param origins [document] 의 획 · 이미지 원본 출처 — [document] 와 한 쌍인 저장소(메모리 원본은 부호화, 옛 컨테이너
+     *   원본은 옮겨 쓰기)
      * @param failedAt 실패 시각 (epoch millis)
      * @param reason 실패 원인 — 분류와 진단 코드 (실패 마커와 같은 값)
      */
-    suspend fun record(itemId: String, document: Document, bodies: BodyLookup, failedAt: Long, reason: SaveFailureReason)
+    suspend fun record(itemId: String, document: Document, origins: BodyOrigins, failedAt: Long, reason: SaveFailureReason)
 
     /**
      * [itemId] 에 제시 가능한 복구 스냅샷이 있는지 조회한다.
@@ -109,7 +110,7 @@ interface RecoverySnapshotStore {
      *
      * 도메인 검증을 우회하는 read 표면을 경유한다 — 반환되는 문서 값은 관계
      * invariant 를 만족한다는 보장이 없다. 문서 값과 그 원본 본문 저장소를 한 쌍으로 돌려주며, 닫는 책임은
-     * 받은 쪽에 있다.
+     * 받은 쪽에 있다. 돌려줄 때 문서의 모든 원본이 저장소에 올라 있다 — 원본을 읽을 수 없는 payload 도 손상이다.
      *
      * # 예외 계약
      *

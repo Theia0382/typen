@@ -124,13 +124,13 @@ val dataModule = module {
  /**
  * DnoteDocumentSerializer 구체 타입 (Singleton).
  *
- * [SidecarRecoverySnapshotStore] 가 복구 스냅샷 payload 기록/읽기(`serialize` /
- * `deserializeForRecovery`)를 위해 구체 타입에 직접 의존합니다 — 두 메서드 모두 포트
- * `DocumentSerializer` 표면에 없는 구체 전용 API 입니다. SRP 위반 최소 — 그 저장소는
- * 본질적으로 .dnote 컨테이너 전용 책임이므로 수용 가능.
+ * [SidecarRecoverySnapshotStore] 가 복구 스냅샷 payload 읽기(`openForRecovery` — 관계 불변식 검증을 생략하는 복구 전용
+ * 읽기)를 위해 구체 타입에 직접 의존합니다 — 포트 `DocumentSerializer` 표면에 없는 구체 전용 API 입니다. SRP 위반 최소 —
+ * 그 저장소는 본질적으로 .dnote 컨테이너 전용 책임이므로 수용 가능.
  *
- * 획 · 이미지 원본은 문서 값 밖 본문 저장소가 쥔다 — 저장은 호출자가 넘긴 저장소에서 원본을 읽고, 읽기는
- * 컨테이너의 원본을 새 저장소에 고정하며 LOD 를 만든다. 이미지 LOD 는 플랫폼 코덱이 필요해 Presentation 의
+ * 획 · 이미지 원본은 문서 값 밖 본문 저장소가 쥔다 — 저장은 호출자가 넘긴 원본 출처에서 원본을 얻고(메모리 원본은 부호화,
+ * 옛 컨테이너 원본은 옮겨 쓰기), 읽기는 3.0 이면 구조 · LOD 만 읽어 원본을 지연 읽는 세션 저장소를, 2.x 면 모든 원본을 고정한
+ * 저장소를 돌려준다. 2.x 이미지 LOD 는 플랫폼 코덱이 필요해 Presentation 의
  * [com.starpiece.docunote.domain.document.body.ImageLodEncoder] 구현을 주입받는다.
  */
  single { DnoteDocumentSerializer(imageLodEncoder = get()) }

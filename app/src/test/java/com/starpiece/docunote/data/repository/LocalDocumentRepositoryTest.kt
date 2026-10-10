@@ -33,7 +33,7 @@ class LocalDocumentRepositoryTest {
         val document = Document.createEmpty()
         coEvery { fileManager.fileExists("/path/doc.dnote") } returns true
         val opened = OpenedDocument(document, MemoryBodyStore())
-        coEvery { fileManager.readStream<OpenedDocument>("/path/doc.dnote", any()) } returns opened
+        coEvery { fileManager.readFile<OpenedDocument>("/path/doc.dnote", any()) } returns opened
 
         val result = repository.openDocument("/path/doc.dnote")
 
@@ -49,7 +49,7 @@ class LocalDocumentRepositoryTest {
             invariantId = "I-PP3",
         )
         coEvery { fileManager.fileExists("/path/bad.dnote") } returns true
-        coEvery { fileManager.readStream<OpenedDocument>("/path/bad.dnote", any()) } throws violation
+        coEvery { fileManager.readFile<OpenedDocument>("/path/bad.dnote", any()) } throws violation
 
         var thrown: Throwable? = null
         try {

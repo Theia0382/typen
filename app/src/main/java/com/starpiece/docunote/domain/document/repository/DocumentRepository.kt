@@ -1,6 +1,6 @@
 package com.starpiece.docunote.domain.document.repository
 
-import com.starpiece.docunote.domain.document.body.BodyLookup
+import com.starpiece.docunote.domain.document.body.BodyOrigins
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.exception.DeserializationException
 import com.starpiece.docunote.domain.exception.FileNotFoundException
@@ -98,6 +98,23 @@ interface DocumentRepository {
     suspend fun openDocument(path: String): OpenedDocument
 
     /**
+     * Library 단발 연산(PDF · 썸네일 · 이름 변경 · Import 검증)용 열기 — [openDocument] 와 같되, 돌려받은 저장소는 읽은 원본을
+     * 남기지 않는다(필요한 원본을 그때그때 읽어 돌려준다). 닫는 책임은 받은 쪽에 있습니다.
+     *
+     * @throws FileNotFoundException 파일이 존재하지 않는 경우
+     * @throws InvalidDocumentException 검증 실패
+     * @throws DeserializationException 역직렬화 중 오류 발생
+     * @throws IOException 파일 읽기 실패
+     */
+    @Throws(
+        FileNotFoundException::class,
+        InvalidDocumentException::class,
+        DeserializationException::class,
+        IOException::class
+    )
+    suspend fun openForOperation(path: String): OpenedDocument
+
+    /**
      * 문서를 파일로 저장
      *
      * Document 객체를 지정된 경로에 `.dnote` 컨테이너(ZIP)로 직렬화하여 저장합니다.
@@ -108,7 +125,8 @@ interface DocumentRepository {
      * - 모든 요소가 유효해야 함
      *
      * @param document 저장할 Document 객체
-     * @param bodies [document] 의 획 · 이미지 원본을 찾을 본문 저장소 — [document] 와 한 쌍인 저장소
+     * @param origins [document] 의 획 · 이미지 원본 출처 — [document] 와 한 쌍인 저장소. 메모리에 있는 원본은 부호화해 쓰고, 옛
+     *   컨테이너에만 있는 원본은 그 바이트를 옮겨 쓴다. 이 연산은 저장소를 새 파일에 다시 묶지 않는다(호출자 몫)
      * @param path 저장 경로 (절대 경로, 예: "/path/to/item.dnote")
      * @throws InvalidDocumentException 문서 검증 실패 (유효하지 않은 구조)
      * @throws SerializationException 직렬화 중 오류 발생 (입출력 실패는 포함하지 않는다)
@@ -121,7 +139,7 @@ interface DocumentRepository {
      * val document = Document.createEmpty()
      * // ... 문서 편집 ...
      * try {
-     *     repository.saveDocument(document, bodies, "/path/to/item.dnote")
+     *     repository.saveDocument(document, origins, "/path/to/item.dnote")
      *     // 저장 성공
      * } catch (e: InvalidDocumentException) {
      *     // 유효하지 않은 문서 구조
@@ -136,7 +154,7 @@ interface DocumentRepository {
         InsufficientStorageException::class,
         IOException::class
     )
-    suspend fun saveDocument(document: Document, bodies: BodyLookup, path: String)
+    suspend fun saveDocument(document: Document, origins: BodyOrigins, path: String)
 
     /**
      * 문서 파일 삭제

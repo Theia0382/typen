@@ -3,7 +3,8 @@ package com.starpiece.docunote.data.library
 import android.util.Log
 import com.starpiece.docunote.data.file.FileManager
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
-import com.starpiece.docunote.domain.document.body.BodyLookup
+import com.starpiece.docunote.domain.document.body.bodyKeys
+import com.starpiece.docunote.domain.document.body.BodyOrigins
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.repository.OpenedDocument
 import com.starpiece.docunote.domain.library.model.SaveFailureKind
@@ -85,7 +86,7 @@ import java.io.File
  *
  * @property fileManager atomic write/read 위임 대상([FileManager.writeAtomic])
  * @property serializer .dnote payload 직렬화/복구 역직렬화 —
- *   [DnoteDocumentSerializer.serialize] / [DnoteDocumentSerializer.deserializeForRecovery]
+ *   [DnoteDocumentSerializer.serialize] / [DnoteDocumentSerializer.openForRecovery]
  * @property json meta payload 직렬화용 Json
  * @property baseDirProvider 라이브러리 디렉토리 제공자 — `recovery/` 하위 디렉토리가 이
  *   경로 아래 위치한다([com.starpiece.docunote.data.library.MarkerFileSaveFailureStore] 와
@@ -133,7 +134,7 @@ class SidecarRecoverySnapshotStore(
     override suspend fun record(
         itemId: String,
         document: Document,
-        bodies: BodyLookup,
+        origins: BodyOrigins,
         failedAt: Long,
         reason: SaveFailureReason,
     ): Unit =
@@ -150,7 +151,7 @@ class SidecarRecoverySnapshotStore(
 
             // 3. payload 기록 — 완전 .dnote 컨테이너 사본 (media 포함).
             fileManager.writeAtomic(payloadFile(itemId).absolutePath) { output ->
-                serializer.serialize(document, bodies, output)
+                serializer.serialize(document, origins, output)
             }
 
             // 4. meta 기록 — 이 시점부터 쌍이 유효하다 (커밋 포인트).
@@ -246,9 +247,18 @@ class SidecarRecoverySnapshotStore(
 
     override suspend fun readDocument(itemId: String): OpenedDocument? = withContext(Dispatchers.IO) { lock.withLock {
         try {
-            fileManager.readStream(payloadFile(itemId).absolutePath) { input ->
-                serializer.deserializeForRecovery(input)
+            val opened = fileManager.readFile(payloadFile(itemId).absolutePath) { file ->
+                serializer.openForRecovery(file)
             }
+            // 3.0 payload 는 열기가 본문 항목을 읽지 않는다 — 전 원본을 읽어 본문 항목까지 검증해야 "손상 payload 는 소거 뒤
+            // null" 이 본문 손상에도 성립한다. 읽은 원본은 복구 세션에 남는다(편집 화면이 설치 전에 전부 올리는 것과 같다).
+            try {
+                opened.bodies.load(opened.document.bodyKeys())
+            } catch (e: Throwable) {
+                opened.close()
+                throw e
+            }
+            opened
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Throwable) {
