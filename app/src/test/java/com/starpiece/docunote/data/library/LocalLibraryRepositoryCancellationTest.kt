@@ -303,7 +303,7 @@ class LocalLibraryRepositoryCancellationTest : BaseTest() {
      * 본문 선검증 뒤 저장소 잠금 진입 또는 면역 구간 직전의 활성 확인에서 관측되고, 등재(다시 쓰기)는 일어나지 않는다.
      */
     @Test
-    fun import_cancelledAfterValidationBeforeCopy_writesNothing() = runBlocking {
+    fun import_cancelledAfterOpen_writesNothing() = runBlocking {
         repository.get("warm-up")
         val bytes = dnoteBytes()
         val itemsBefore = repository.observeAllSnapshot()

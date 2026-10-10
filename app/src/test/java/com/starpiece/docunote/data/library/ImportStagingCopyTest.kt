@@ -6,6 +6,9 @@ import com.starpiece.docunote.data.serializer.dnote.FormatDetectorTestFixtures.C
 import com.starpiece.docunote.domain.exception.InsufficientStorageException
 import com.starpiece.docunote.domain.exception.InvalidDnoteFormatException
 import com.starpiece.docunote.testing.DnoteFixtureFactory
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import java.io.ByteArrayInputStream
@@ -15,7 +18,8 @@ import java.io.OutputStream
 import com.starpiece.docunote.domain.exception.IOException as DomainIOException
 
 /**
- * [copyToStaging] — 앞부분 판정(`.dnote` 가 아니면 나머지를 읽지 않음), 쓰기 쪽 실패 분류, 읽기 쪽 실패 보존, 정상 입력 전량 복사.
+ * [copyToStaging] — 앞부분 판정(`.dnote` 가 아니면 나머지를 읽지 않음), 쓰기 쪽 실패 분류, 읽기 쪽 실패 보존, 정상 입력 전량 복사,
+ * 도중 취소(다음 버퍼를 읽지 않음).
  */
 class ImportStagingCopyTest {
 
@@ -92,6 +96,67 @@ class ImportStagingCopyTest {
         val thrown = runCatching { copyToStaging(input, ByteArrayOutputStream(), "staging.dnote") }.exceptionOrNull()
 
         assertThat(thrown!!::class).isEqualTo(java.io.IOException::class)
+    }
+
+    @Test
+    fun `복사 도중 취소되면 다음 버퍼를 읽지 않고 취소로 끝난다`() = runBlocking {
+        val bytes = paddedDnote()
+        lateinit var job: Job
+        val input = ChunkedInputStream(bytes) { job.cancel() }
+        val output = ByteArrayOutputStream()
+        var thrown: Throwable? = null
+
+        job = launch {
+            try {
+                copyToStaging(input, output, "staging.dnote")
+            } catch (e: Throwable) {
+                thrown = e
+                throw e
+            }
+        }
+        job.join()
+
+        // 블로킹 읽기는 취소를 보지 않는다 — 버퍼마다의 확인이 없으면 끝까지 읽은 뒤에야 취소로 끝난다.
+        assertThat(thrown).isInstanceOf(CancellationException::class.java)
+        assertThat(input.reads).isEqualTo(1)
+        assertThat(output.size()).isAtMost(64 * 1024)
+    }
+
+    @Test
+    fun `대조 - 취소가 없으면 같은 입력을 끝까지 복사한다`() = runBlocking {
+        val bytes = paddedDnote()
+        val input = ChunkedInputStream(bytes) {}
+        val output = ByteArrayOutputStream()
+
+        copyToStaging(input, output, "staging.dnote")
+
+        assertThat(input.reads).isGreaterThan(1)
+        assertThat(output.toByteArray()).isEqualTo(bytes)
+    }
+
+    /** 정상 `.dnote` 뒤에 0 바이트를 붙여 복사 버퍼 여러 개 분량(1 MiB 넘게)으로 늘린 입력 — 앞부분 판정은 통과한다. */
+    private fun paddedDnote(): ByteArray = DnoteFixtureFactory.createMinimalDnote("취소") + ByteArray(1024 * 1024)
+
+    /** [bytes] 를 요청 길이만큼 내주며 읽기 횟수를 세고, 매 읽기 뒤 [onRead] 를 부르는 입력. */
+    private class ChunkedInputStream(private val bytes: ByteArray, private val onRead: () -> Unit) : InputStream() {
+        var reads = 0
+            private set
+        private var position = 0
+
+        override fun read(): Int {
+            val one = ByteArray(1)
+            return if (read(one, 0, 1) < 0) -1 else one[0].toInt() and 0xFF
+        }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            if (position >= bytes.size) return -1
+            val count = minOf(len, bytes.size - position)
+            System.arraycopy(bytes, position, b, off, count)
+            position += count
+            reads++
+            onRead()
+            return count
+        }
     }
 
     /** 쓰기마다 [message] 의 입출력 예외를 던지는 출력. */
