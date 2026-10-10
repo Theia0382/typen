@@ -80,15 +80,13 @@ class CorruptedContainerException(
 /**
  * .dnote 형식 버전 비호환 예외.
  *
- * 호환성 정책 (Loose): 앱은 파일의 Major 로 reader 를 고른다 — 앱이 읽는 Major(2 · 3) 밖이면 이 예외다.
- *
- * 책임입니다 (manifest.json 파싱 후 호환성 판정).
+ * 호환성 정책 (Loose): 앱은 manifest.json 의 Major 로 reader 를 고른다 — 앱이 읽는 Major(2 · 3) 밖이면 이 예외다.
  *
  * 처리 방법:
  * - UI에 "지원하지 않는 버전" 메시지 표시
  * - 앱 업데이트 안내
  *
- * @property requiredMajor reader가 지원하는 major 버전
+ * @property requiredMajor 앱이 쓰는 현행 형식의 major 버전(메시지의 "앱: N.x") — 앱이 읽는 major 는 이 값과 2 다
  * @property actualVersion 파일에서 읽은 [DnoteFormatVersion]
  * @param cause 원인 예외 (선택)
  */
