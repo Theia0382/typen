@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
-"""Import 검사 게이트 단위 테스트 fixture 생성기 — 정상 3.0 .dnote 의 ZIP 레코드 필드만 고쳐 결함 파일 7 개를 만든다.
+"""Import 검사 게이트 단위 테스트 fixture 생성기 — 정상 3.0 .dnote 의 ZIP 레코드 필드만 고쳐 결함 파일 8 개를 만든다.
 
 입력(--base): 앱의 3.0 직렬화기가 쓴 정상 .dnote — 항목 순서가 mimetype → … → 페이지 획 본문 · 획 LOD(페이지 하나) →
 document.json → manifest.json 이고, 로컬 레코드가 중앙 디렉터리 순서대로 빈틈없이 놓이며 EOCD 주석이 없어야 한다.
 기본값은 저장소에 둔 원본 app/src/test/resources/dnote-import/original.dnote 다(획 1 개 · PNG 1 장 · 텍스트 한 문단 문서를
 DnoteDocumentSerializer 로 쓴 파일 — 그 바이트가 fixture 의 기준이라 다시 만들지 않는다).
 
-출력(--out, 기본은 원본과 같은 디렉터리): original.dnote(원본 사본) 와 아래 7 개. 고친 필드 밖의 바이트는 원본과 같다.
+출력(--out, 기본은 원본과 같은 디렉터리): original.dnote(원본 사본) 와 아래 8 개. 고친 필드 밖의 바이트는 원본과 같다.
   declared-size-mismatch.dnote  document.json(DEFLATED) 의 중앙 디렉터리 풀린 크기 +1
   central-only-entry.dnote      manifest.json 뒤에 로컬 서명이 아닌 4 바이트(로컬 순차 해석이 거기서 끝난다)를 두고, 그 뒤에
                                 hidden.bin 의 로컬 레코드를 놓은 다음 중앙 디렉터리에만 그 항목을 더한다
   overlapping-entries.dnote     페이지 획 LOD 항목의 중앙 디렉터리 로컬 오프셋을 같은 페이지 획 본문 항목의 로컬 헤더로
+  overlapping-entries-self-consistent.dnote
+                                위와 같되 그 LOD 항목의 중앙 디렉터리 CRC-32 · 압축 크기 · 풀린 크기도 가리키는 획 본문 항목의 값으로
+                                — 중앙 디렉터리 선언이 중앙 해석으로 읽은 바이트와 맞고, 로컬 순차 해석이 센 LOD 바이트와만 다르다
   crc-mismatch.dnote            페이지 획 본문 항목(STORED — 로컬 헤더에 CRC 가 실린다)의 중앙 디렉터리 CRC-32 만 1 비트 뒤집음
   duplicate-name.dnote          페이지 획 본문 항목의 로컬 · 중앙 레코드를 같은 내용으로 바로 뒤에 한 번 더
   bomb.dnote                    document.json 을 0 바이트 268,435,457 개(Import 항목 상한 256 MiB + 1 — ImportLimits.DEFAULT
@@ -198,6 +201,12 @@ def build(base: bytes) -> dict[str, bytes]:
     out["central-only-entry.dnote"] = serialize(entries + [hidden], gap_before={"hidden.bin": b"\x00\x00\x00\x00"})
 
     out["overlapping-entries.dnote"] = patched(base, position[lod.name] + 42, u32(strokes.central, 42))
+
+    require(struct.unpack_from("<H", lod.central, 10)[0] == 0, "페이지 획 LOD 항목이 STORED 가 아니다")
+    consistent = base
+    for field in (16, 20, 24, 42):  # CRC-32 · 압축 크기 · 풀린 크기 · 로컬 헤더 오프셋
+        consistent = patched(consistent, position[lod.name] + field, u32(strokes.central, field))
+    out["overlapping-entries-self-consistent.dnote"] = consistent
 
     out["crc-mismatch.dnote"] = patched(base, position[strokes.name] + 16, u32(strokes.central, 16) ^ 0x1)
 
