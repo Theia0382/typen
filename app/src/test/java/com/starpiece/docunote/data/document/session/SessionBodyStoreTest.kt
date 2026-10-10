@@ -174,7 +174,7 @@ class SessionBodyStoreTest {
     }
 
     @Test
-    fun rebindTo_readsTheNewFile_andMovesPinnedBodiesToResident() {
+    fun rebindTo_readsTheNewFile_andKeepsPinnedBodiesInMemory() {
         val oldFile = fixture.write(temp.newFile("a.dnote"), mediaV1)
         val store = fixture.open(oldFile, retainLoaded = true)
         val pinnedMedia = MediaBody(MediaBytes(mediaV2))
@@ -184,9 +184,9 @@ class SessionBodyStoreTest {
         store.rebindTo(newFile.absolutePath, fixture.document)
 
         assertThat(store.containerForTest!!.file).isEqualTo(newFile)
-        // 고정이던 원본은 이제 새 컨테이너 출처 — 메모리에 남아 있으니 출처는 InMemory, peek 그대로
+        // 고정이던 원본은 메모리에 그대로 남는다(같은 인스턴스)
         assertThat(store.peek(fixture.media)).isSameInstanceAs(pinnedMedia)
-        // 끌어올림이 이 키를 다시 고정하지 않는다(새 컨테이너에 있으니 kept 에 든다)
+        // 메모리에 없는 원본은 새 파일에서 읽는다
         val strokeFromNew = runBlocking { store.require(fixture.strokeB) }
         assertThat(strokeFromNew.points).containsExactlyElementsIn(fixture.bodyB.points).inOrder()
     }

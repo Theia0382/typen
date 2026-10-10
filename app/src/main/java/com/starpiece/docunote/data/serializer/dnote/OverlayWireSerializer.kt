@@ -70,9 +70,9 @@ internal class OverlayWireSerializer private constructor(private val reader: Rea
         val json = jsonDecoder.json
         val obj = jsonDecoder.decodeJsonElement().jsonObject
         return when (val type = obj[json.configuration.classDiscriminator]?.jsonPrimitive?.contentOrNull) {
-            TYPE_SHAPE -> json.decodeFromJsonElement(ShapeElement.serializer(), obj)
-            TYPE_STROKE -> read.stroke(json.decodeFromJsonElement(StrokeWire.serializer(), obj))
-            TYPE_IMAGE -> read.image(json.decodeFromJsonElement(ImageWire.serializer(), obj))
+            OverlayWireTypes.SHAPE -> json.decodeFromJsonElement(ShapeElement.serializer(), obj)
+            OverlayWireTypes.STROKE -> read.stroke(json.decodeFromJsonElement(StrokeWire.serializer(), obj))
+            OverlayWireTypes.IMAGE -> read.image(json.decodeFromJsonElement(ImageWire.serializer(), obj))
             else -> throw SerializationException("알 수 없는 PageElement 갈래입니다 (type=$type)")
         }
     }
@@ -136,9 +136,6 @@ internal class OverlayWireSerializer private constructor(private val reader: Rea
     }
 
     companion object {
-        private const val TYPE_SHAPE = "shape"
-        private const val TYPE_STROKE = "stroke"
-        private const val TYPE_IMAGE = "image"
 
         /**
          * 한 컨테이너의 읽기용.

@@ -1,6 +1,7 @@
 package com.starpiece.docunote.data.document.session
 
 import com.starpiece.docunote.createPermanentPage
+import com.starpiece.docunote.data.serializer.dnote.DnoteChecksum
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
 import com.starpiece.docunote.data.serializer.dnote.DnoteManifest
@@ -56,7 +57,7 @@ internal class SessionFixture(
         entries[DnoteV3Entries.pageStrokes(pageB.id)] = strokeEntry(strokeB.raw, bodyB)
         entries[media.raw] = mediaBytes
         val parts = entries.map { (name, bytes) ->
-            DnotePartEntry(name = name, type = "application/octet-stream", required = false, checksum = ContainerSession.sha256(bytes))
+            DnotePartEntry(name = name, type = "application/octet-stream", required = false, checksum = DnoteChecksum.of(bytes))
         }
         if (corruptPageA) {
             val bytes = entries.getValue(DnoteV3Entries.pageStrokes(pageA.id))

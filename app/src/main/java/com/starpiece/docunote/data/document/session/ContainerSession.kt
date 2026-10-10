@@ -1,5 +1,6 @@
 package com.starpiece.docunote.data.document.session
 
+import com.starpiece.docunote.data.serializer.dnote.DnoteChecksum
 import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
 import com.starpiece.docunote.data.serializer.dnote.DnoteManifest
 import com.starpiece.docunote.data.serializer.dnote.v3.DnoteV3Entries
@@ -12,7 +13,6 @@ import kotlinx.serialization.json.Json
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
-import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.ZipException
 import java.util.zip.ZipFile
@@ -23,7 +23,8 @@ import java.util.zip.ZipFile
  * 읽기는 핸들을 빌려 쓴다. [close] 는 진행 중인 읽기가 끝난 뒤 핸들을 닫는다 — 저장이 같은 경로를 원자 교체하거나 그 파일이
  * 지워져도, 열린 핸들은 옛 내용을 끝까지 읽는다(플랫폼 성질 — `ZipPlatformBehaviorTest`).
  *
- * `ZipFile` 은 STORED 항목을 읽을 때 CRC 를 검사하지 않으므로 [readEntryVerified] 가 manifest 의 SHA-256 으로 직접 검증한다.
+ * `ZipFile` 은 STORED 항목을 읽을 때 CRC 를 검사하지 않으므로 [readEntryVerified] 가 manifest 의 SHA-256 으로 직접 검증한다
+ * ([readVerified]).
  */
 internal class ContainerSession(val file: File, private val zip: ZipFile, val index: ContainerIndex) {
 
@@ -41,17 +42,7 @@ internal class ContainerSession(val file: File, private val zip: ZipFile, val in
      * @throws IOException 읽기 실패 · 이미 닫힌 경우.
      */
     fun readEntryVerified(name: String): ByteArray = borrow {
-        val expected = index.checksums[name]
-            ?: throw CorruptedContainerException("manifest 에 체크섬이 없는 항목입니다 (entry=$name)")
-        val entry = zip.getEntry(name)
-            ?: throw CorruptedContainerException("항목이 누락되었습니다 (entry=$name)")
-        entryReads.incrementAndGet()
-        val bytes = zip.getInputStream(entry).use { it.readBytes() }
-        val actual = sha256(bytes)
-        if (actual != expected) {
-            throw CorruptedContainerException("체크섬 불일치: $name (expected=$expected, actual=$actual)")
-        }
-        bytes
+        readVerified(zip, index.checksums, name) { entryReads.incrementAndGet() }
     }
 
     /** 항목 [name] 의 크기 · CRC-32 — 중앙 디렉터리 값. */
@@ -113,6 +104,31 @@ internal class ContainerSession(val file: File, private val zip: ZipFile, val in
         private val manifestJson = Json { ignoreUnknownKeys = true }
 
         /**
+         * [zip] 의 항목 [name] 을 읽어 [checksums](manifest 의 항목 → 체크섬)와 대조한다 — 3.0 컨테이너 항목 검증 읽기의 지점
+         * 하나(열기의 구조 · LOD 항목, 세션의 본문 항목). [onRead] 는 항목 바이트를 읽기 직전에 불린다.
+         *
+         * @throws CorruptedContainerException 항목 · 체크섬이 없거나, 압축 해제가 실패하거나, 체크섬이 맞지 않는 경우.
+         * @throws IOException 그 밖의 읽기 실패.
+         */
+        fun readVerified(zip: ZipFile, checksums: Map<String, String>, name: String, onRead: () -> Unit = {}): ByteArray {
+            val expected = checksums[name]
+                ?: throw CorruptedContainerException("manifest 에 체크섬이 없는 항목입니다 (entry=$name)")
+            val entry = zip.getEntry(name)
+                ?: throw CorruptedContainerException("항목이 누락되었습니다 (entry=$name)")
+            onRead()
+            val bytes = try {
+                zip.getInputStream(entry).use { it.readBytes() }
+            } catch (e: ZipException) {
+                throw CorruptedContainerException("항목을 읽지 못했습니다 (entry=$name)", e)
+            }
+            val actual = DnoteChecksum.of(bytes)
+            if (actual != expected) {
+                throw CorruptedContainerException("체크섬 불일치: $name (expected=$expected, actual=$actual)")
+            }
+            return bytes
+        }
+
+        /**
          * 막 원자 교체로 쓴 [file] 을 연다 — 색인은 그 파일에 쓴 문서 [saved] 와 그 파일의 manifest 체크섬으로 만든다.
          * 본문 항목은 읽지 않는다(중앙 디렉터리 · manifest 만).
          *
@@ -124,20 +140,12 @@ internal class ContainerSession(val file: File, private val zip: ZipFile, val in
             try {
                 val manifestEntry = zip.getEntry(DnoteFormat.MANIFEST_ENTRY_NAME)
                     ?: throw CorruptedContainerException("manifest.json 항목이 누락되었습니다 (file=${file.name})")
-                val manifest = zip.getInputStream(manifestEntry).use {
-                    manifestJson.decodeFromString(DnoteManifest.serializer(), it.readBytes().decodeToString())
-                }
+                val manifest = DnoteManifest.parse(manifestJson, zip.getInputStream(manifestEntry).use { it.readBytes() })
                 return ContainerSession(file, zip, ContainerIndex.of(saved, manifest.parts.associate { it.name to it.checksum }))
             } catch (e: Throwable) {
                 zip.close()
                 throw e
             }
-        }
-
-        /** SHA-256 을 `.dnote` 체크섬 표기(`sha256:` + 소문자 hex)로. */
-        fun sha256(bytes: ByteArray): String {
-            val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
-            return DnoteFormat.CHECKSUM_ALGORITHM_PREFIX + digest.joinToString("") { "%02x".format(it) }
         }
     }
 }

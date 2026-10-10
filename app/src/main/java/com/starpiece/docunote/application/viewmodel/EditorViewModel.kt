@@ -246,7 +246,8 @@ class EditorViewModel(
  /**
  * 현재 문서의 원본 조회 — 부를 때마다 지금 설치된 저장소([installedBodies])로 위임하는 고정 인스턴스다.
  *
- * 렌더 매체 문맥 · 지우개 · 자동 저장 · Editor PDF 가 이 인스턴스 하나를 쥔다. 인스턴스가 이 ViewModel 수명 동안
+ * 렌더 매체 문맥 · 지우개 · Editor PDF 가 이 인스턴스 하나를 쥔다(자동 저장은 조회 대신 설치된 저장소 자체를 받아 저장
+ * 시도마다 그 보유를 나눈다). 인스턴스가 이 ViewModel 수명 동안
  * 같으므로, Activity 재생성으로 화면 쪽 의존 묶음이 다시 만들어져도 이 ViewModel 이 지금 쥔 문서의 원본을 본다.
  */
  val bodies: BodyLookup = object : BodyLookup {

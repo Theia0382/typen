@@ -31,7 +31,8 @@ import java.util.zip.ZipFile
  * 단계:
  * 1. 첫 항목 `mimetype` 검증([FormatDetector.detectByMagic] — 로컬 헤더)
  * 2. manifest 의 필수 part 가 중앙 디렉터리에 있는지
- * 3. 페이지 LOD 항목(`pages/…/lod`)을 모두 읽어(SHA-256 검증) 획 원본 키 이름 → LOD 표 — 같은 키가 둘이면 손상
+ * 3. 페이지 LOD 항목(`pages/…/lod`)을 모두 읽어(SHA-256 검증 — [ContainerSession.readVerified]) 획 원본 키 이름 → LOD 표 —
+ *    같은 키가 둘이면 손상
  * 4. `document.json`(SHA-256 검증) 역직렬화 — 획은 파일의 원본 키 이름을 한 키로 모으고(두 획이 같은 이름이면 손상) 3 의 LOD 를,
  *    이미지는 media 항목 존재를 확인하고 이미지 LOD 항목(검증)을 붙인다
  * 4′. 겹침 층 관용 정규화
@@ -55,12 +56,12 @@ internal class DnoteV3Reader(private val json: Json) {
                 }
             }
             val checksums = manifest.parts.associate { it.name to it.checksum }
-            val verified = VerifiedReader(zip, checksums)
+            val verified = { name: String -> ContainerSession.readVerified(zip, checksums, name) }
 
             val strokeLods = HashMap<String, StrokeLod>()
             for (part in manifest.parts) {
                 if (!DnoteV3Entries.isPageLod(part.name)) continue
-                val bytes = verified.read(part.name)
+                val bytes = verified(part.name)
                 for (ref in RecordEntryCodec.decode(StrokeLodCodec.MAGIC, bytes, part.name)) {
                     val lod = StrokeLodCodec.decodePayload(bytes, ref.payloadOffset, ref.payloadLength, part.name)
                     if (strokeLods.put(ref.keyRaw, lod) != null) {
@@ -73,9 +74,9 @@ internal class DnoteV3Reader(private val json: Json) {
                 keys = BodyKeys.interner(),
                 strokeLods = strokeLods,
                 hasMedia = { zip.getEntry(it) != null },
-                readImageLod = { verified.read(DnoteV3Entries.imageLod(it)) },
+                readImageLod = { verified(DnoteV3Entries.imageLod(it)) },
             )
-            val document = parseDocument(verified.read(DnoteFormat.DOCUMENT_ENTRY_NAME), reader).normalizedStacking()
+            val document = parseDocument(verified(DnoteFormat.DOCUMENT_ENTRY_NAME), reader).normalizedStacking()
             if (validate) DocumentValidator.validate(document)
 
             val session = ContainerSession(file, zip, ContainerIndex.of(document, checksums))
@@ -97,18 +98,8 @@ internal class DnoteV3Reader(private val json: Json) {
         }
     }
 
-    /** manifest 체크섬으로 검증하며 읽는 항목 읽기 — 세션을 열기 전 구조 · LOD 항목용. */
-    private class VerifiedReader(private val zip: ZipFile, private val checksums: Map<String, String>) {
-        fun read(name: String): ByteArray {
-            val expected = checksums[name]
-                ?: throw CorruptedContainerException("manifest 에 체크섬이 없는 항목입니다 (entry=$name)")
-            val entry = zip.getEntry(name) ?: throw CorruptedContainerException("항목이 누락되었습니다 (entry=$name)")
-            val bytes = zip.getInputStream(entry).use { it.readBytes() }
-            val actual = ContainerSession.sha256(bytes)
-            if (actual != expected) {
-                throw CorruptedContainerException("체크섬 불일치: $name (expected=$expected, actual=$actual)")
-            }
-            return bytes
-        }
+    companion object {
+        /** 이 reader 가 읽는 형식 Major. */
+        const val MAJOR = 3
     }
 }

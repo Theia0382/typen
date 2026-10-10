@@ -30,7 +30,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  * # 검증 범위
  * 1. writeAtomic(path) — 정상 + 예외 흐름 (5)
- * 2. readStream(path) — 정상 + 예외 흐름 (4)
+ * 2. readFile(path) — 정상 + 예외 흐름 (4)
  * 3. 회귀 — cacheDir 디렉토리 자동 생성 (1)
  * 4. LFM-AT-7 — 원자 쓰기 중 동시 읽기는 구값 전체 또는 신값 전체만 본다 (1)
  * 5. baseDir 정책 — 앱 전용 내부 저장소 `filesDir/library` (1)
@@ -42,7 +42,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * - Robolectric: 실제 cacheDir / external dir 가 임시 디렉토리에 매핑됨
  *
  * 자원 close 검증:
- * - InputStream/OutputStream은 콜백 종료 후 close되어야 함 → use 블록 자동 close 의존
+ * - writeAtomic 의 OutputStream 은 콜백 종료 후 close되어야 함 → use 블록 자동 close 의존 (readFile 은 스트림을 열지 않고 파일을 넘긴다)
  *
  * @see LocalFileManager
  * @see FileManager

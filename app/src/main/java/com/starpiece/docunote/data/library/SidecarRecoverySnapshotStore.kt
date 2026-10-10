@@ -245,32 +245,42 @@ class SidecarRecoverySnapshotStore(
             result
         } }
 
-    override suspend fun readDocument(itemId: String): OpenedDocument? = withContext(Dispatchers.IO) { lock.withLock {
+    override suspend fun readDocument(itemId: String): OpenedDocument? {
+        // 연 payload — 열린 뒤 취소되면 withContext 가 돌려줄 값을 버리므로(즉시 취소 보장) 받을 쪽이 없다. 그때 여기서 닫는다.
+        var opened: OpenedDocument? = null
         try {
-            val opened = fileManager.readFile(payloadFile(itemId).absolutePath) { file ->
-                serializer.openForRecovery(file)
-            }
-            // 3.0 payload 는 열기가 본문 항목을 읽지 않는다 — 전 원본을 읽어 본문 항목까지 검증해야 "손상 payload 는 소거 뒤
-            // null" 이 본문 손상에도 성립한다. 읽은 원본은 복구 세션에 남는다(편집 화면이 설치 전에 전부 올리는 것과 같다).
-            try {
-                opened.bodies.load(opened.document.bodyKeys())
-            } catch (e: Throwable) {
-                opened.close()
-                throw e
-            }
-            opened
+            return withContext(Dispatchers.IO) { lock.withLock {
+                try {
+                    val read = fileManager.readFile(payloadFile(itemId).absolutePath) { file ->
+                        serializer.openForRecovery(file).also { opened = it }
+                    }
+                    // 3.0 payload 는 열기가 본문 항목을 읽지 않는다 — 전 원본을 읽어 본문 항목까지 검증해야 "손상 payload 는 소거
+                    // 뒤 null" 이 본문 손상에도 성립한다. 읽은 원본은 복구 세션에 남는다(편집 화면이 설치 전에 전부 올리는 것과 같다).
+                    try {
+                        read.bodies.load(read.document.bodyKeys())
+                    } catch (e: Throwable) {
+                        opened = null
+                        read.close()
+                        throw e
+                    }
+                    read
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    Log.w(
+                        TAG,
+                        "Unreadable recovery snapshot payload, culling: ${payloadFile(itemId).absolutePath}",
+                        e,
+                    )
+                    deletePayloadAndMeta(itemId)
+                    null
+                }
+            } }
         } catch (e: kotlinx.coroutines.CancellationException) {
+            opened?.close()
             throw e
-        } catch (e: Throwable) {
-            Log.w(
-                TAG,
-                "Unreadable recovery snapshot payload, culling: ${payloadFile(itemId).absolutePath}",
-                e,
-            )
-            deletePayloadAndMeta(itemId)
-            null
         }
-    } }
+    }
 
     override suspend fun clear(itemId: String): Unit = withContext(Dispatchers.IO) { lock.withLock {
         deletePayloadAndMeta(itemId)

@@ -38,8 +38,9 @@ import java.util.zip.ZipFile
  *   metadata 를 갱신한다. metadata · 표시명이 없으면 빈 문자열)
  * - 읽기([open] · [openForRecovery]): 중앙 디렉터리로 manifest 를 읽어 Major 3 이면 [DnoteV3Reader](구조 · LOD 만 읽고 원본은
  *   세션이 지연 읽기), Major 2 면 [DnoteV2Reader](전체 읽기 · 모든 원본 고정), 그 밖이면 [UnsupportedFormatVersionException].
- *   **판 관문은 이 분기 하나다.** 중앙 디렉터리 · manifest 를 읽을 수 없는 파일(비-ZIP · 잘린 파일 · manifest 누락)은 2.x 순차
- *   reader 로 넘겨 그 reader 의 분류(빈 파일 · mimetype 누락 · 컨테이너 손상)를 그대로 받는다
+ *   중앙 디렉터리 · manifest 를 읽을 수 없는 파일(비-ZIP · 잘린 파일 · manifest 누락)은 2.x 순차 reader 로 넘겨 그 reader 의
+ *   분류(빈 파일 · mimetype 누락 · 컨테이너 손상)를 그대로 받는다 — 그 reader 는 순차로 읽은 manifest 의 Major 를 같은 규칙으로
+ *   다시 본다(Major 3 이면 중앙 디렉터리가 손상된 3.0 = 손상)
  *
  * 관계 불변식 검증([com.starpiece.docunote.domain.document.validation.DocumentValidator])은 표준 읽기([open])가 reader 의 마지막
  * 단계로 하고, 복구 읽기([openForRecovery])는 생략한다 — 위반은 [com.starpiece.docunote.domain.document.exception.DomainInvariantViolation]
@@ -101,8 +102,8 @@ class DnoteDocumentSerializer(
  if (probe == null) return FileInputStream(file).use { v2Reader.read(it, validate) }
  val (zip, manifest) = probe
  return when (manifest.formatVersion.major) {
- V3_MAJOR -> v3Reader.read(file, zip, manifest, mode, validate)
- V2_MAJOR -> {
+ DnoteV3Reader.MAJOR -> v3Reader.read(file, zip, manifest, mode, validate)
+ DnoteV2Reader.MAJOR -> {
  zip.close()
  FileInputStream(file).use { v2Reader.read(it, validate) }
  }
@@ -130,7 +131,7 @@ class DnoteDocumentSerializer(
  val entry = zip.getEntry(DnoteFormat.MANIFEST_ENTRY_NAME)
  ?: return null.also { zip.close() }
  val bytes = zip.getInputStream(entry).use { it.readBytes() }
- return zip to DnoteV2Reader.parseManifest(json, bytes)
+ return zip to DnoteManifest.parse(json, bytes)
  } catch (e: CorruptedContainerException) {
  zip.close()
  return null
@@ -141,8 +142,6 @@ class DnoteDocumentSerializer(
  }
 
  companion object {
- private const val V2_MAJOR = 2
- private const val V3_MAJOR = 3
 
  /**
  * 기본 Json 설정.

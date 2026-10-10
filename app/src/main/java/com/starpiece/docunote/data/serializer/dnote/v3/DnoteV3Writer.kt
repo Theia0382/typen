@@ -1,8 +1,8 @@
 package com.starpiece.docunote.data.serializer.dnote.v3
 
 import com.starpiece.docunote.BuildConfig
+import com.starpiece.docunote.data.serializer.dnote.DnoteChecksum
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
-import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer.Companion.toLowerHex
 import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
 import com.starpiece.docunote.data.serializer.dnote.DnoteManifest
 import com.starpiece.docunote.data.serializer.dnote.DnotePartEntry
@@ -23,7 +23,6 @@ import java.io.ByteArrayOutputStream
 import java.io.OutputStream
 import java.security.DigestInputStream
 import java.security.DigestOutputStream
-import java.security.MessageDigest
 import java.time.Instant
 import java.util.zip.CRC32
 import java.util.zip.CheckedInputStream
@@ -178,10 +177,10 @@ internal class DnoteV3Writer(private val json: Json) {
             is BodyOrigin.Stored -> {
                 val encoded = origin.encoded
                 zip.putNextEntry(storedEntry(image.body.raw, encoded.byteLength, encoded.crc32))
-                val digest = MessageDigest.getInstance(SHA_256_ALGORITHM)
+                val digest = DnoteChecksum.newDigest()
                 DigestOutputStream(NoCloseOutputStream(zip), digest).use { encoded.writeTo(it) }
                 zip.closeEntry()
-                DnotePartEntry(image.body.raw, image.mimeType, required = false, checksum = checksum(digest))
+                DnotePartEntry(image.body.raw, image.mimeType, required = false, checksum = DnoteChecksum.of(digest))
             }
         }
 
@@ -194,7 +193,7 @@ internal class DnoteV3Writer(private val json: Json) {
         required: Boolean,
     ): DnotePartEntry {
         val crc = CRC32()
-        val digest = MessageDigest.getInstance(SHA_256_ALGORITHM)
+        val digest = DnoteChecksum.newDigest()
         DigestInputStream(CheckedInputStream(bytes.openStream(), crc), digest).use { input ->
             val buffer = ByteArray(DIGEST_BUFFER_SIZE)
             while (input.read(buffer) != -1) {
@@ -204,7 +203,7 @@ internal class DnoteV3Writer(private val json: Json) {
         zip.putNextEntry(storedEntry(name, bytes.size.toLong(), crc.value))
         bytes.writeTo(zip)
         zip.closeEntry()
-        return DnotePartEntry(name = name, type = type, required = required, checksum = checksum(digest))
+        return DnotePartEntry(name = name, type = type, required = required, checksum = DnoteChecksum.of(digest))
     }
 
     private fun writeStored(zip: ZipOutputStream, name: String, bytes: ByteArray) {
@@ -223,12 +222,12 @@ internal class DnoteV3Writer(private val json: Json) {
     @OptIn(ExperimentalSerializationApi::class)
     private fun writeDocumentEntry(zip: ZipOutputStream, document: Document): DnotePartEntry {
         zip.putNextEntry(ZipEntry(DnoteFormat.DOCUMENT_ENTRY_NAME).apply { method = ZipEntry.DEFLATED })
-        val digest = MessageDigest.getInstance(SHA_256_ALGORITHM)
+        val digest = DnoteChecksum.newDigest()
         val tee = DigestOutputStream(NoCloseOutputStream(zip), digest)
         DnoteDocumentSerializer.composeDocumentJson(json, OverlayWireV3Serializer.forWrite()).encodeToStream(document, tee)
         tee.flush()
         zip.closeEntry()
-        return DnotePartEntry(DnoteFormat.DOCUMENT_ENTRY_NAME, "application/json", required = true, checksum = checksum(digest))
+        return DnotePartEntry(DnoteFormat.DOCUMENT_ENTRY_NAME, "application/json", required = true, checksum = DnoteChecksum.of(digest))
     }
 
     /** manifest — 마지막 항목. 표시명은 [Document.metadata] 의 직렬화 사본이다(SSoT — 형식 Spec §5.6). */
@@ -251,12 +250,8 @@ internal class DnoteV3Writer(private val json: Json) {
         zip.closeEntry()
     }
 
-    private fun checksum(digest: MessageDigest): String =
-        "${DnoteFormat.CHECKSUM_ALGORITHM_PREFIX}${digest.digest().toLowerHex()}"
-
     private companion object {
         const val DEFLATE_LEVEL = 6
-        const val SHA_256_ALGORITHM = "SHA-256"
         const val DIGEST_BUFFER_SIZE = 8 * 1024
         const val STROKES_TYPE = "application/vnd.docunote.strokes"
         const val STROKE_LOD_TYPE = "application/vnd.docunote.stroke-lod"

@@ -6,6 +6,7 @@ import com.starpiece.docunote.createPermanentPage
 import com.starpiece.docunote.data.document.session.SessionBodyStore
 import com.starpiece.docunote.data.serializer.OpenMode
 import com.starpiece.docunote.data.serializer.dnote.Dnote27TestWriter
+import com.starpiece.docunote.data.serializer.dnote.DnoteChecksum
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
 import com.starpiece.docunote.data.serializer.dnote.DnoteManifest
@@ -24,6 +25,7 @@ import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.document.model.StrokeElement
+import com.starpiece.docunote.domain.exception.CorruptedContainerException
 import com.starpiece.docunote.domain.exception.SerializationException
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
@@ -39,8 +41,10 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.FileOutputStream
+import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 
 /**
  * `.dnote` 3.0 컨테이너 — 2.x → 3.0 전환, 지연 읽기, 페이지를 옮긴 획의 본문 항목, writer 거부 규칙.
@@ -203,6 +207,115 @@ class DnoteV3ContainerTest {
         assertThrows(SerializationException::class.java) {
             serializer.serialize(documentOf(listOf(one, two)), store, java.io.ByteArrayOutputStream())
         }
+    }
+
+    /**
+     * 구조 항목(`document.json`, DEFLATED)의 압축 스트림이 깨진 3.0 파일은 손상으로 거부한다 — 압축 해제 실패가 파일 읽기
+     * 실패로 분류되지 않는다. 대조: 같은 파일의 깨지지 않은 사본은 열린다.
+     */
+    @Test
+    fun brokenDeflateStreamInTheStructureEntry_isRejectedAsCorruption() {
+        val (v2Document, v2Bodies) = v2Fixture()
+        val intact = temp.newFile("intact.dnote")
+        FileOutputStream(intact).use { serializer.serialize(v2Document, v2Bodies, it) }
+        serializer.open(intact, OpenMode.SINGLE_OPERATION).close()
+
+        // 구조 항목 데이터의 첫 바이트 0xFF = 마지막 블록 · 예약된 블록 형식(11) — 압축 해제가 형식 오류로 실패한다
+        val bytes = intact.readBytes()
+        bytes[localDataOffset(bytes, DnoteFormat.DOCUMENT_ENTRY_NAME)] = 0xFF.toByte()
+        val broken = temp.newFile("broken.dnote").apply { writeBytes(bytes) }
+
+        assertThrows(CorruptedContainerException::class.java) { serializer.open(broken, OpenMode.SINGLE_OPERATION) }
+    }
+
+    /**
+     * 구조의 두 획 element 가 같은 원본 키 이름을 가지면(앱은 획 키를 공유하지 않는다) 손상, 구조의 획이 페이지 LOD 레코드를
+     * 찾지 못하면 손상이다. 대조: 같은 방식으로 다시 쓰되 구조를 바꾸지 않은 사본은 열린다.
+     */
+    @Test
+    fun structureStrokeBodyNames_sharedOrWithoutLod_areRejectedAsCorruption() {
+        val (v2Document, v2Bodies) = v2Fixture()
+        val file = temp.newFile("base.dnote")
+        FileOutputStream(file).use { serializer.serialize(v2Document, v2Bodies, it) }
+        val bodyName = Regex("\"body\":\"(stroke-[^\"]+)\"")
+
+        val unchanged = rewriteStructure(file, "unchanged.dnote") { it }
+        serializer.open(unchanged, OpenMode.SINGLE_OPERATION).close()
+
+        val shared = rewriteStructure(file, "shared.dnote") { json ->
+            val names = bodyName.findAll(json).map { it.groupValues[1] }.toList()
+            assertThat(names).hasSize(3)
+            json.replace("\"body\":\"${names[1]}\"", "\"body\":\"${names[0]}\"")
+        }
+        val sharedFailure = assertThrows(CorruptedContainerException::class.java) { serializer.open(shared, OpenMode.SINGLE_OPERATION) }
+        assertThat(sharedFailure).hasMessageThat().contains("같은 원본 키")
+
+        val withoutLod = rewriteStructure(file, "without-lod.dnote") { json ->
+            val first = bodyName.find(json)!!.groupValues[1]
+            json.replace("\"body\":\"$first\"", "\"body\":\"stroke-not-in-any-lod\"")
+        }
+        val lodFailure = assertThrows(CorruptedContainerException::class.java) { serializer.open(withoutLod, OpenMode.SINGLE_OPERATION) }
+        assertThat(lodFailure).hasMessageThat().contains("LOD 레코드가 없습니다")
+    }
+
+    /**
+     * [source] 의 구조 항목(`document.json`)을 [transform] 으로 고쳐 쓴 사본 — 다른 항목은 바이트 · 압축 방식 그대로, manifest 의
+     * 구조 항목 체크섬만 새 바이트로 맞춘다(체크섬 검증이 아니라 구조 해석의 갈래에 닿게).
+     */
+    private fun rewriteStructure(source: File, name: String, transform: (String) -> String): File {
+        val json = DnoteDocumentSerializer.createDefaultJson()
+        val out = temp.newFile(name)
+        ZipFile(source).use { zip ->
+            val structure = transform(zip.getInputStream(zip.getEntry(DnoteFormat.DOCUMENT_ENTRY_NAME)).use { it.readBytes() }.decodeToString())
+                .toByteArray()
+            ZipOutputStream(FileOutputStream(out)).use { zout ->
+                for (entry in zip.entries()) {
+                    val bytes = when (entry.name) {
+                        DnoteFormat.DOCUMENT_ENTRY_NAME -> structure
+                        DnoteFormat.MANIFEST_ENTRY_NAME -> {
+                            val manifest = json.decodeFromString(DnoteManifest.serializer(), zip.getInputStream(entry).use { it.readBytes() }.decodeToString())
+                            val parts = manifest.parts.map {
+                                if (it.name == DnoteFormat.DOCUMENT_ENTRY_NAME) it.copy(checksum = DnoteChecksum.of(structure)) else it
+                            }
+                            json.encodeToString(DnoteManifest.serializer(), manifest.copy(parts = parts)).toByteArray()
+                        }
+                        else -> zip.getInputStream(entry).use { it.readBytes() }
+                    }
+                    val copy = ZipEntry(entry.name).apply {
+                        method = entry.method
+                        if (entry.method == ZipEntry.STORED) {
+                            size = bytes.size.toLong()
+                            compressedSize = bytes.size.toLong()
+                            crc = CRC32().apply { update(bytes) }.value
+                        }
+                    }
+                    zout.putNextEntry(copy)
+                    zout.write(bytes)
+                    zout.closeEntry()
+                }
+            }
+        }
+        return out
+    }
+
+    /** [name] 항목의 로컬 헤더 뒤 데이터 시작 위치 — 로컬 헤더 고정부 30 B · 이름 · extra 다음. */
+    private fun localDataOffset(bytes: ByteArray, name: String): Int {
+        val nameBytes = name.toByteArray(Charsets.UTF_8)
+        fun u16(at: Int) = (bytes[at].toInt() and 0xFF) or ((bytes[at + 1].toInt() and 0xFF) shl 8)
+        var i = 0
+        while (i + 30 <= bytes.size) {
+            val isLocalHeader = bytes[i] == 0x50.toByte() && bytes[i + 1] == 0x4B.toByte() &&
+                bytes[i + 2] == 0x03.toByte() && bytes[i + 3] == 0x04.toByte()
+            if (isLocalHeader) {
+                val nameLength = u16(i + 26)
+                val extraLength = u16(i + 28)
+                if (nameLength == nameBytes.size && bytes.copyOfRange(i + 30, i + 30 + nameLength).contentEquals(nameBytes)) {
+                    return i + 30 + nameLength + extraLength
+                }
+            }
+            i++
+        }
+        error("로컬 헤더를 찾지 못했습니다: $name")
     }
 
     /** 2.x 픽스처 — 페이지 A: 획 둘 · 도형 하나 · 사진 하나, 페이지 B: 획 하나 · 같은 아이콘 두 번. */

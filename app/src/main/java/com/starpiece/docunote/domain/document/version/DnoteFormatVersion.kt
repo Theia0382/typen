@@ -11,7 +11,7 @@ import kotlinx.serialization.Serializable
  *   (`ignoreUnknownKeys=true` 와 결합하여 reader가 newer minor도 로드 가능).
  *
  * 호환성 정책 (Loose): 앱은 파일의 Major 로 reader 를 고른다 — 2 는 2.x reader(전체 읽기), 3 은 3.0 reader, 그 밖은 거부.
- * 같은 Major 안에서는 Minor 차이와 무관하게 읽는다(판정의 자리는 `.dnote` 직렬화기의 판 분기 하나).
+ * 같은 Major 안에서는 Minor 차이와 무관하게 읽는다(판정의 자리는 `.dnote` 직렬화기의 판 분기).
  *
  * 순서 비교 (Comparable):
  * - Major 우선, Minor 보조

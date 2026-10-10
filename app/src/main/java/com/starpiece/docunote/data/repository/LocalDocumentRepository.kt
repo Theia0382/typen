@@ -33,8 +33,8 @@ import kotlinx.coroutines.withContext
  *
  * # 열기와 닫기
  *
- * 연 문서는 3.0 이면 파일 핸들을 쥔 세션 저장소를 갖는다 — 받은 쪽이 닫는다. 이 저장소는 연 뒤 검증 · 분류가 실패하면 연 문서를
- * 닫고 던진다(핸들을 남기지 않는다).
+ * 연 문서는 3.0 이면 파일 핸들을 쥔 세션 저장소를 갖는다 — 받은 쪽이 닫는다. 이 저장소는 연 뒤 검증 · 분류가 실패하거나 호출자가
+ * 취소돼 돌려줄 값이 버려지면 연 문서를 닫고 던진다(핸들을 남기지 않는다).
  *
  * @param fileManager 파일 시스템 관리자
  * @param serializer 문서 직렬화기
@@ -116,6 +116,9 @@ class LocalDocumentRepository(
  override suspend fun openForOperation(path: String): OpenedDocument = open(path, OpenMode.SINGLE_OPERATION)
 
  private suspend fun open(path: String, mode: OpenMode): OpenedDocument {
+ // 연 문서 — 열린 뒤 취소되면 withContext 가 돌려줄 값을 버리므로(즉시 취소 보장) 받을 쪽이 없다. 그때 여기서 닫는다.
+ var opened: OpenedDocument? = null
+ try {
  return withContext(Dispatchers.IO) {
  try {
  // 1. 파일 존재 확인
@@ -124,9 +127,9 @@ class LocalDocumentRepository(
  }
 
  // 2. 파일을 직렬화기로 연다
- val opened = try {
+ val read = try {
  fileManager.readFile(path) { file ->
- serializer.open(file, mode)
+ serializer.open(file, mode).also { opened = it }
  }
  } catch (e: DeserializationException) {
  throw e
@@ -142,9 +145,10 @@ class LocalDocumentRepository(
 
  // 3. 검증 — 실패하면 연 문서(세션 핸들)를 닫고 던진다
  try {
- DocumentValidator.validate(opened.document)
+ DocumentValidator.validate(read.document)
  } catch (e: Throwable) {
- opened.close()
+ opened = null
+ read.close()
  if (e is DomainInvariantViolation) {
  throw InvalidDocumentException(
  "Document validation failed: $path (${e.invariantId}: ${e.message})",
@@ -155,7 +159,7 @@ class LocalDocumentRepository(
  }
 
  // 4. 반환
- opened
+ read
 
  } catch (e: CancellationException) {
  throw e
@@ -169,6 +173,10 @@ class LocalDocumentRepository(
  else -> throw IOException("Failed to load document: $path", e)
  }
  }
+ }
+ } catch (e: CancellationException) {
+ opened?.close()
+ throw e
  }
  }
 

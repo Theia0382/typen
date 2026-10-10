@@ -6,6 +6,7 @@ import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.TestImageLodEncoder
 import com.starpiece.docunote.createPermanentPage
 import com.starpiece.docunote.data.document.session.SessionBodyStore
+import com.starpiece.docunote.data.file.FileManager
 import com.starpiece.docunote.data.file.LocalFileManager
 import com.starpiece.docunote.data.library.index.LibraryIndexStore
 import com.starpiece.docunote.data.library.thumbnail.LibraryThumbnailLifecycle
@@ -51,10 +52,13 @@ import com.starpiece.docunote.domain.library.repository.SaveDocumentOutcome
 import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
@@ -68,6 +72,7 @@ import org.robolectric.annotation.Config
 import java.io.File
 import java.io.OutputStream
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.ZipFile
 
 /**
@@ -97,6 +102,8 @@ class LibrarySessionWiringTest : BaseTest() {
     private lateinit var pdfExporter: GatedPdfExporter
     private lateinit var applicationScope: CoroutineScope
     private lateinit var repository: LocalLibraryRepository
+    private lateinit var recoveryJson: Json
+    private lateinit var baseDir: File
 
     @Before
     fun setUp() {
@@ -116,14 +123,9 @@ class LibrarySessionWiringTest : BaseTest() {
             ignoreUnknownKeys = true
             encodeDefaults = true
         }
-        val baseDir = File(fileManager.getDefaultDirectory()).apply { mkdirs() }
-        recoveryStore = SidecarRecoverySnapshotStore(
-            fileManager = fileManager,
-            serializer = serializer,
-            json = json,
-            baseDirProvider = { baseDir },
-            mainFileNameProvider = fileManager::generateLibraryFileName,
-        )
+        recoveryJson = json
+        baseDir = File(fileManager.getDefaultDirectory()).apply { mkdirs() }
+        recoveryStore = recoveryStoreOn(fileManager)
         thumbnailGenerator = RecordingThumbnailGenerator()
         pdfExporter = GatedPdfExporter()
         applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -309,6 +311,38 @@ class LibrarySessionWiringTest : BaseTest() {
         assertThat(absolute(recovered.bodies.require(b1.body), b1)).isEqualTo(pointsB1)
         assertRecoveredBodies(item.id)
         recovered.close()
+    }
+
+    /**
+     * 복구 읽기가 payload 를 연 뒤 호출자 취소로 그 결과가 버려지면(돌려줄 값을 받을 쪽이 없다) 연 payload 세션을 닫는다 —
+     * 열린 컨테이너 핸들을 남기지 않는다.
+     */
+    @Test
+    fun recoveryRead_cancelledAfterOpening_closesTheOpenedPayload() = runBlocking {
+        val item = seed()
+        val editor = documentRepository.openDocument(item.sourceUri)
+        recoveryStore.record(item.id, editor.document, editor.bodies, failedAt = 1L, reason = REASON)
+        editor.close()
+        val opened = AtomicReference<OpenedDocument>()
+        val reading = AtomicReference<Job>()
+        val cancelling = object : FileManager by fileManager {
+            override suspend fun <T> readFile(path: String, reader: (File) -> T): T =
+                fileManager.readFile(path) { file ->
+                    reader(file).also {
+                        opened.set(it as OpenedDocument)
+                        reading.get().cancel()
+                    }
+                }
+        }
+        val store = recoveryStoreOn(cancelling)
+
+        val job = launch(Dispatchers.IO, start = CoroutineStart.LAZY) { store.readDocument(item.id) }
+        reading.set(job)
+        job.start()
+        job.join()
+
+        assertThat(job.isCancelled).isTrue()
+        assertThat((opened.get().bodies as SessionBodyStore).containerForTest).isNull()
     }
 
     /** 복구 세션의 첫 편집 저장은 본 파일로 재결선한다 — payload 를 지운 뒤에도 원본을 읽는다. */
@@ -537,6 +571,14 @@ class LibrarySessionWiringTest : BaseTest() {
     }
 
     private suspend fun thumbnailsIdle() = repository.awaitThumbnailIdle()
+
+    private fun recoveryStoreOn(files: FileManager) = SidecarRecoverySnapshotStore(
+        fileManager = files,
+        serializer = serializer,
+        json = recoveryJson,
+        baseDirProvider = { baseDir },
+        mainFileNameProvider = fileManager::generateLibraryFileName,
+    )
 
     private fun repositoryOn(scope: CoroutineScope, json: Json, baseDir: File) = LocalLibraryRepository(
         fileManager = fileManager,

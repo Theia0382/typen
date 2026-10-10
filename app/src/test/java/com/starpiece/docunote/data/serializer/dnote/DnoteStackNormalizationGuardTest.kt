@@ -40,7 +40,7 @@ import com.starpiece.docunote.TestImageLodEncoder
  * `.dnote` reader 의 겹침 층 로드 정규화(`normalizedStacking`) 가드.
  *
  * writer 가 겹침 층(`StackingTier`) 값을 지키지 않은 구·외래 문서를
- * [DnoteDocumentSerializer.deserialize] / [DnoteDocumentSerializer.deserializeForRecovery]
+ * [DnoteDocumentSerializer.open] / [DnoteDocumentSerializer.openForRecovery]
  * 로 읽으면, 구 실효 순서(옛 `zOrder` 오름차순, 동률은 리스트 순서)를 보존한 채 각
  * element 의 `zOrder` 가 자기 겹침 층 값으로 재배정됨을 검증한다.
  */

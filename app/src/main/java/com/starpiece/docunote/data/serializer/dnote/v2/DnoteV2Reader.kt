@@ -1,11 +1,12 @@
 package com.starpiece.docunote.data.serializer.dnote.v2
 
 import com.starpiece.docunote.data.document.session.SessionBodyStore
+import com.starpiece.docunote.data.serializer.dnote.DnoteChecksum
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
-import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer.Companion.toLowerHex
 import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
 import com.starpiece.docunote.data.serializer.dnote.DnoteManifest
 import com.starpiece.docunote.data.serializer.dnote.io.NoCloseInputStream
+import com.starpiece.docunote.data.serializer.dnote.v3.DnoteV3Reader
 import com.starpiece.docunote.domain.document.body.BodyKeys
 import com.starpiece.docunote.domain.document.body.BodyPinning
 import com.starpiece.docunote.domain.document.body.ImageLodEncoder
@@ -24,7 +25,6 @@ import java.io.BufferedInputStream
 import java.io.ByteArrayInputStream
 import java.io.EOFException
 import java.io.InputStream
-import java.security.MessageDigest
 import java.util.zip.ZipEntry
 import java.util.zip.ZipException
 import java.util.zip.ZipInputStream
@@ -38,8 +38,9 @@ import java.util.zip.ZipInputStream
  * 단계:
  * 1. 모든 ZIP 항목 메모리 맵 보관 + 첫 항목 `mimetype` 검증(이름 + 내용)
  * 2. manifest.json 파싱
- * 3. Major 2 확인 — 이 reader 는 2.x 만 읽는다(Loose: minor 는 무관). 판 분기는 파사드([DnoteDocumentSerializer.open])의 몫이고,
- *    여기서 Major 가 3 이면 파사드가 중앙 디렉터리를 읽지 못해 이 경로로 떨어진 손상 3.0 파일이다
+ * 3. Major 2 확인 — 이 reader 는 2.x 만 읽는다(Loose: minor 는 무관). 판 분기는 파사드([DnoteDocumentSerializer.open])가
+ *    중앙 디렉터리의 manifest 로 하고, 이 확인은 중앙 디렉터리를 읽지 못해 이 경로로 넘어온 파일의 판을 순차로 읽은
+ *    manifest 로 다시 본다 — Major 가 3 이면 중앙 디렉터리가 손상된 3.0 파일이다
  * 4. manifest.parts 체크섬 검증(필수 part 존재 + SHA-256 일치)
  * 5. document.json 역직렬화 — overlay 는 2.x 직렬화기([DnoteDocumentSerializer.documentReadJson])가 획 · 이미지 원본을 저장소에
  *    고정하고 LOD 를 만든다(이미지 참조 키의 media 항목이 없으면 [CorruptedContainerException])
@@ -61,7 +62,7 @@ internal class DnoteV2Reader(private val json: Json, private val imageLodEncoder
         val entries = readAllEntries(input)
         val manifestBytes = entries[DnoteFormat.MANIFEST_ENTRY_NAME]
             ?: throw CorruptedContainerException("manifest.json 항목이 누락되었습니다 (.dnote 컨테이너 손상)")
-        val manifest = parseManifest(json, manifestBytes)
+        val manifest = DnoteManifest.parse(json, manifestBytes)
         verifyMajor(manifest)
         verifyChecksums(manifest, entries)
         val documentBytes = entries[DnoteFormat.DOCUMENT_ENTRY_NAME]
@@ -86,8 +87,8 @@ internal class DnoteV2Reader(private val json: Json, private val imageLodEncoder
 
     private fun verifyMajor(manifest: DnoteManifest) {
         when (manifest.formatVersion.major) {
-            V2_MAJOR -> Unit
-            V3_MAJOR -> throw CorruptedContainerException(
+            MAJOR -> Unit
+            DnoteV3Reader.MAJOR -> throw CorruptedContainerException(
                 ".dnote 3.0 컨테이너의 중앙 디렉터리를 읽지 못했습니다 (.dnote 컨테이너 손상)"
             )
             else -> throw UnsupportedFormatVersionException(
@@ -176,9 +177,7 @@ internal class DnoteV2Reader(private val json: Json, private val imageLodEncoder
                 // 선택적 part 누락은 허용 (Loose). 이미지 참조의 media 항목 존재는 document.json 해석이 검사한다.
                 continue
             }
-            val digest = MessageDigest.getInstance(SHA_256_ALGORITHM)
-            digest.update(bytes)
-            val actual = "${DnoteFormat.CHECKSUM_ALGORITHM_PREFIX}${digest.digest().toLowerHex()}"
+            val actual = DnoteChecksum.of(bytes)
             if (actual != part.checksum) {
                 throw CorruptedContainerException("체크섬 불일치: ${part.name} (expected=${part.checksum}, actual=$actual)")
             }
@@ -197,23 +196,9 @@ internal class DnoteV2Reader(private val json: Json, private val imageLodEncoder
     }
 
     companion object {
-        private const val V2_MAJOR = 2
-        private const val V3_MAJOR = 3
-        private const val SHA_256_ALGORITHM = "SHA-256"
+        /** 이 reader 가 읽는 형식 Major. */
+        const val MAJOR = 2
         private const val ZIP_HEADER_SIZE = 4
         private const val EMPTY_FILE_PROBE_BUFFER = 8
-
-        /**
-         * manifest.json 바이트 → [DnoteManifest]. 해석 · 검증 실패는 모두 [CorruptedContainerException].
-         */
-        @OptIn(ExperimentalSerializationApi::class)
-        fun parseManifest(json: Json, bytes: ByteArray): DnoteManifest = try {
-            json.decodeFromStream<DnoteManifest>(ByteArrayInputStream(bytes))
-        } catch (e: kotlinx.serialization.SerializationException) {
-            throw CorruptedContainerException("manifest.json 파싱에 실패했습니다 (.dnote 컨테이너 손상)", e)
-        } catch (e: IllegalArgumentException) {
-            // DnoteManifest.init require (format != "dnote") 또는 DnoteFormatVersion.parse 형식 오류
-            throw CorruptedContainerException("manifest.json 검증에 실패했습니다: ${e.message}", e)
-        }
     }
 }

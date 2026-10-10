@@ -1,5 +1,6 @@
 package com.starpiece.docunote.data.serializer.dnote.v3
 
+import com.starpiece.docunote.data.serializer.dnote.OverlayWireTypes
 import com.starpiece.docunote.domain.document.body.BodyKeyInterner
 import com.starpiece.docunote.domain.document.body.ImageLod
 import com.starpiece.docunote.domain.document.body.MediaBodyKey
@@ -53,9 +54,9 @@ internal class OverlayWireV3Serializer private constructor(private val reader: R
             ?: throw SerializationException("PageElement 는 JSON 으로만 직렬화합니다")
         val json = jsonEncoder.json
         val (type, fields) = when (value) {
-            is ShapeElement -> TYPE_SHAPE to json.encodeToJsonElement(ShapeElement.serializer(), value)
-            is StrokeElement -> TYPE_STROKE to json.encodeToJsonElement(StrokeWire3.serializer(), strokeWire(value))
-            is ImageElement -> TYPE_IMAGE to json.encodeToJsonElement(ImageWire3.serializer(), imageWire(value))
+            is ShapeElement -> OverlayWireTypes.SHAPE to json.encodeToJsonElement(ShapeElement.serializer(), value)
+            is StrokeElement -> OverlayWireTypes.STROKE to json.encodeToJsonElement(StrokeWire3.serializer(), strokeWire(value))
+            is ImageElement -> OverlayWireTypes.IMAGE to json.encodeToJsonElement(ImageWire3.serializer(), imageWire(value))
         }
         val element = LinkedHashMap<String, JsonElement>()
         element[json.configuration.classDiscriminator] = JsonPrimitive(type)
@@ -70,9 +71,9 @@ internal class OverlayWireV3Serializer private constructor(private val reader: R
         val json = jsonDecoder.json
         val obj = jsonDecoder.decodeJsonElement().jsonObject
         return when (val type = obj[json.configuration.classDiscriminator]?.jsonPrimitive?.contentOrNull) {
-            TYPE_SHAPE -> json.decodeFromJsonElement(ShapeElement.serializer(), obj)
-            TYPE_STROKE -> read.stroke(json.decodeFromJsonElement(StrokeWire3.serializer(), obj))
-            TYPE_IMAGE -> read.image(json.decodeFromJsonElement(ImageWire3.serializer(), obj))
+            OverlayWireTypes.SHAPE -> json.decodeFromJsonElement(ShapeElement.serializer(), obj)
+            OverlayWireTypes.STROKE -> read.stroke(json.decodeFromJsonElement(StrokeWire3.serializer(), obj))
+            OverlayWireTypes.IMAGE -> read.image(json.decodeFromJsonElement(ImageWire3.serializer(), obj))
             else -> throw SerializationException("알 수 없는 PageElement 갈래입니다 (type=$type)")
         }
     }
@@ -169,10 +170,6 @@ internal class OverlayWireV3Serializer private constructor(private val reader: R
     }
 
     companion object {
-        private const val TYPE_SHAPE = "shape"
-        private const val TYPE_STROKE = "stroke"
-        private const val TYPE_IMAGE = "image"
-
         /** 쓰기 인스턴스 — 원본을 보지 않는다(원본은 writer 가 별도 항목으로 쓴다). */
         fun forWrite(): OverlayWireV3Serializer = OverlayWireV3Serializer(reader = null)
 
