@@ -6,7 +6,7 @@ document.json → manifest.json 이고, 로컬 레코드가 중앙 디렉터리 
 기본값은 저장소에 둔 원본 app/src/test/resources/dnote-import/original.dnote 다(획 1 개 · PNG 1 장 · 텍스트 한 문단 문서를
 DnoteDocumentSerializer 로 쓴 파일 — 그 바이트가 fixture 의 기준이라 다시 만들지 않는다).
 
-출력(--out, 기본은 원본과 같은 디렉터리): original.dnote(원본 사본) 와 아래 6 개. 고친 필드 밖의 바이트는 원본과 같다.
+출력(--out, 기본은 원본과 같은 디렉터리): original.dnote(원본 사본) 와 아래 7 개. 고친 필드 밖의 바이트는 원본과 같다.
   declared-size-mismatch.dnote  document.json(DEFLATED) 의 중앙 디렉터리 풀린 크기 +1
   central-only-entry.dnote      manifest.json 뒤에 로컬 서명이 아닌 4 바이트(로컬 순차 해석이 거기서 끝난다)를 두고, 그 뒤에
                                 hidden.bin 의 로컬 레코드를 놓은 다음 중앙 디렉터리에만 그 항목을 더한다
@@ -15,6 +15,9 @@ DnoteDocumentSerializer 로 쓴 파일 — 그 바이트가 fixture 의 기준�
   duplicate-name.dnote          페이지 획 본문 항목의 로컬 · 중앙 레코드를 같은 내용으로 바로 뒤에 한 번 더
   bomb.dnote                    document.json 을 0 바이트 268,435,457 개(Import 항목 상한 256 MiB + 1 — ImportLimits.DEFAULT
                                 의 사본)의 DEFLATED(압축 수준 9, 약 260 KB)로 바꾸고 manifest 의 그 체크섬을 맞춤
+  invalid-utf8-name.dnote       media 항목 이름의 `img-` 바로 뒤 바이트 하나를 0xFF(UTF-8 에 나올 수 없는 바이트)로 — 로컬 헤더 ·
+                                중앙 디렉터리 이름을 같이 고치고, 일반 비트 플래그의 UTF-8 표시(bit 11)는 켠 채 둔다. 호스트 JDK 는
+                                그 이름에서 ZipException 으로 거부하고, 기기 libcore 는 대체 문자(U+FFFD)로 풀어 받아들일 수 있다
 
 같은 원본 · 같은 zlib 면 출력 바이트가 같다.
 
@@ -157,6 +160,18 @@ def inflate_local(e: Entry) -> bytes:
     return zlib.decompress(e.local[start:start + u32(e.central, 20)], -15)
 
 
+def invalid_utf8_name(base: bytes, entry: Entry, central_pos: int) -> bytes:
+    """[entry] 이름의 `media/img-` 바로 뒤 바이트를 로컬 헤더 · 중앙 디렉터리 둘 다 0xFF 로 바꾼 파일."""
+    index = len("media/img-")
+    local_pos = u32(entry.central, 42)
+    require(struct.unpack_from("<H", entry.central, 8)[0] & 0x0800 != 0, "media 항목에 UTF-8 이름 플래그가 없다")
+    require(base[local_pos + LOC_HDR + index] == base[central_pos + CEN_HDR + index], "로컬 · 중앙 이름이 다르다")
+    out = bytearray(base)
+    out[local_pos + LOC_HDR + index] = 0xFF
+    out[central_pos + CEN_HDR + index] = 0xFF
+    return bytes(out)
+
+
 def single(entries: list[Entry], suffix: str) -> Entry:
     found = [e for e in entries if e.name.startswith("pages/") and e.name.endswith(suffix)]
     require(len(found) == 1, f"pages/*{suffix} 항목이 정확히 하나가 아니다 ({[e.name for e in found]})")
@@ -194,6 +209,10 @@ def build(base: bytes) -> dict[str, bytes]:
     old_sha = ("sha256:" + hashlib.sha256(inflate_local(doc)).hexdigest()).encode()
     require(manifest_json.count(old_sha) == 1, "manifest 에 document.json 체크섬이 정확히 한 번 있지 않다")
     new_manifest_json = manifest_json.replace(old_sha, bomb_sha.encode())
+    media = [e for e in entries if e.name.startswith("media/")]
+    require(len(media) == 1 and media[0].name.startswith("media/img-"), f"media/img-* 항목이 정확히 하나가 아니다 ({[e.name for e in media]})")
+    out["invalid-utf8-name.dnote"] = invalid_utf8_name(base, media[0], position[media[0].name])
+
     out["bomb.dnote"] = serialize(entries[:doc_i] + [
         make_entry(doc, "document.json", 8, bomb_data, bomb_crc, BOMB_SIZE),
         make_entry(manifest, "manifest.json", 8, deflate(new_manifest_json), zlib.crc32(new_manifest_json), len(new_manifest_json)),
