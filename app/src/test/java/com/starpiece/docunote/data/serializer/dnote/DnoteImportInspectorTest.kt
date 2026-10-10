@@ -21,7 +21,7 @@ import java.util.zip.ZipOutputStream
  * 같은 이름 · 압축 폭탄 거부.
  *
  * 입력은 실제 직렬화기 · 2.7 테스트 writer · 표준 [ZipOutputStream] 이 만든 파일이다. 상한 경계는 작은 [ImportLimits] 로 본다.
- * 표준 writer 가 만들 수 없는 레코드(선언 크기 · CRC · 오프셋 · 이름 바이트를 고친 것, 기본 상한을 넘는 폭탄)는
+ * 표준 writer 가 만들 수 없는 레코드(선언 크기 · CRC · 오프셋 · 이름 바이트를 고친 것)와 기본 상한을 넘는 폭탄은
  * [ImportFixtureFiles] 의 미리 만든 파일이다.
  */
 class DnoteImportInspectorTest {

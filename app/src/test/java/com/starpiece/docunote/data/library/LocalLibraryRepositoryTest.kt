@@ -3152,6 +3152,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val thrown = importRejected(ImportFixtureFiles.DECLARED_SIZE_MISMATCH)
 
  assertThat(thrown).isInstanceOf(CorruptedContainerException::class.java)
+ assertThat(importFailureMessage(thrown)).isEqualTo("Import 실패: 손상되었거나 호환되지 않는 .dnote 파일입니다")
  }
 
  @Test
@@ -3159,6 +3160,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val thrown = importRejected(ImportFixtureFiles.DUPLICATE_NAME)
 
  assertThat(thrown).isInstanceOf(CorruptedContainerException::class.java)
+ assertThat(importFailureMessage(thrown)).isEqualTo("Import 실패: 손상되었거나 호환되지 않는 .dnote 파일입니다")
  }
 
  @Test
@@ -3167,6 +3169,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  assertThat(thrown).isInstanceOf(InputTooLargeException::class.java)
  assertThat((thrown as InputTooLargeException).limit).isEqualTo(InputTooLargeException.Limit.ENTRY_SIZE)
+ assertThat(importFailureMessage(thrown)).isEqualTo("Import 실패: 파일이 너무 커서 가져올 수 없습니다")
  }
 
  /**
