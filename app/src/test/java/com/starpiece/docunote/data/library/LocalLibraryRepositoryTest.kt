@@ -13,6 +13,7 @@ import com.starpiece.docunote.data.repository.LocalDocumentRepository
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
 import com.starpiece.docunote.data.serializer.dnote.FormatDetectorTestFixtures
+import com.starpiece.docunote.presentation.util.importFailureMessage
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.DocumentMetadata
@@ -63,6 +64,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
@@ -72,6 +74,7 @@ import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Before
@@ -82,6 +85,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -141,6 +146,9 @@ class LocalLibraryRepositoryTest : BaseTest() {
  private lateinit var fileManager: LocalFileManager
  private lateinit var documentRepository: DocumentRepository
  private lateinit var dnoteSerializer: DnoteDocumentSerializer
+
+ /** 스테이징 파일을 실제로 여는 문서 저장소 — Import 의 열기만 이쪽으로 보낸다(setUp). */
+ private lateinit var realDocumentRepository: LocalDocumentRepository
  private lateinit var indexStore: LibraryIndexStore
  private lateinit var applicationScope: CoroutineScope
  private lateinit var thumbnailGenerator: ThumbnailGenerator
@@ -199,12 +207,18 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val context = ApplicationProvider.getApplicationContext<android.content.Context>()
  fileManager = LocalFileManager(context)
  dnoteSerializer = DnoteDocumentSerializer(TestImageLodEncoder)
+ realDocumentRepository = LocalDocumentRepository(fileManager, dnoteSerializer)
  documentRepository = mockk(relaxed = true)
 
  // 기본 mock: createDocument → 빈 Document 반환
  coEvery { documentRepository.createDocument() } returns Document.createEmpty()
- // 이름 변경 · 썸네일 확보 · Import · PDF 는 단발 연산으로 연다 → 빈 Document
+ // 이름 변경 · 썸네일 확보 · PDF 는 단발 연산으로 연다 → 빈 Document
  coEvery { documentRepository.openForOperation(any()) } returns OpenedDocument(Document.createEmpty(), MemoryBodyStore())
+ // Import 는 스테이징 파일(cacheDir/dnote-import/)을 실제로 연다 — 표시명 폴백(문서 metadata) · 다시 쓰기가 가져온 문서를
+ // 쓰므로, 빈 Document 를 돌려주면 Import 가 입력과 무관한 문서를 등재해 가드가 입력을 보지 않는다.
+ coEvery { documentRepository.openForOperation(match { it.contains("${File.separator}dnote-import${File.separator}") }) } coAnswers {
+ realDocumentRepository.openForOperation(firstArg())
+ }
  // LocalLibraryRepository.createDocument / rename 이
  // 더 이상 dnoteSerializer 직접 호출하지 않고 documentRepository.saveDocument 에 위임.
  // 본 mock 은 production LocalDocumentRepository.saveDocument 와 동등한 동작을 제공
@@ -358,7 +372,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  /**
  * mimetype 내용이 [DnoteFormat.MIME_TYPE] 과 다르면서 manifest.json 을 동봉한 .dnote ZIP.
  *
- * import 게이트의 magic(S2) 판정이 manifest(S3) 파싱보다 먼저 실행됨을 검증하는
+ * Import 검사 게이트의 magic 판정이 열기(manifest 해석)보다 먼저 실행됨을 검증하는
  * fixture — manifest.json 이 존재해도 mismatch 판정이 우선 거부한다 (T-R2).
  */
  private fun createMismatchedMimetypeWithManifestBytes(actualMime: String): ByteArray {
@@ -2759,7 +2773,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  }
 
  /**
- * T26: importFromStream 성공 — 새 UUID + parsedItem.displayName 보존 + fileSize 측정
+ * T26: importFromStream 성공 — 새 UUID + 문서 metadata 표시명 폴백 + fileSize 측정
  *
  * 호출자가 InputStream 직접 보유 (file.inputStream() use 블록)하여 전달한다.
  */
@@ -2767,9 +2781,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  fun T26_importFromStream_success() = runTest(testDispatcher) {
  val (externalFile, _) = createExternalDnoteFile("T26 외부 문서")
  assertThat(externalFile.exists()).isTrue()
- val externalSize = externalFile.length()
 
- // displayName = null → manifest.displayName 폴백 ("T26 외부 문서")
+ // displayName = null → 문서 metadata 표시명 폴백 ("T26 외부 문서")
  val item = externalFile.inputStream().use { input ->
  repository.importFromStream(input, displayName = null)
  }
@@ -2778,7 +2791,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(item.id).isNotEmpty()
  assertThat(item.displayName).isEqualTo("T26 외부 문서")
 
- // 내부 baseDir 으로 복사됨 (D4)
+ // 내부 baseDir 에 다시 써서 등재됨 — 외부 파일과 내용은 같고 바이트는 다를 수 있다
  assertThat(item.sourceUri).isNotEqualTo(externalFile.absolutePath)
  assertThat(item.sourceUri).startsWith(fileManager.getDefaultDirectory())
  assertThat(File(item.sourceUri).exists()).isTrue()
@@ -2787,7 +2800,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(item.fileSize).isNotNull()
  assertThat(item.fileSize!!).isGreaterThan(0L)
  assertThat(item.fileSize).isEqualTo(File(item.sourceUri).length())
- assertThat(item.fileSize).isEqualTo(externalSize)
 
  // observeAll 추가
  val all = repository.observeAll().first()
@@ -2796,13 +2808,13 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  /**
  * T26b: importFromStream 의 displayName 우선순위 (D1) — 호출자 전달 displayName 우선,
- * null 시 manifest.displayName 폴백.
+ * null 시 문서 metadata 표시명 폴백.
  */
  @Test
  fun T26b_importFromStream_displayNamePriority() = runTest(testDispatcher) {
  val (externalFile, _) = createExternalDnoteFile("manifest 이름")
 
- // 호출자 displayName 명시 → manifest 무시하고 호출자 값 사용
+ // 호출자 displayName 명시 → 문서 표시명 무시하고 호출자 값 사용
  val item = externalFile.inputStream().use { input ->
  repository.importFromStream(input, displayName = "SAF 이름")
  }
@@ -2810,7 +2822,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  }
 
  /**
- * T26c: 인자 표시명이 없고 manifest 표시명도 비었으면 기본 표시명 생성기가 고른 이름을 쓴다 — 스테이징 파일
+ * T26c: 인자 표시명이 없고 문서 metadata 표시명도 비었으면 기본 표시명 생성기가 고른 이름을 쓴다 — 스테이징 파일
  * 이름(`import-…`)이 표시명이 되지 않는다.
  */
  @Test
@@ -2825,7 +2837,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(item.displayName).isEqualTo("새 문서")
  }
 
- /** T26d (대조): 인자 표시명이 없으면 비지 않은 manifest 표시명을 쓴다. */
+ /** T26d (대조): 인자 표시명이 없으면 비지 않은 문서 metadata 표시명을 쓴다. */
  @Test
  fun T26d_importFromStream_manifestNameUsedWhenArgumentAbsent() = runTest(testDispatcher) {
  val (externalFile, _) = createExternalDnoteFile("회의록")
@@ -2857,7 +2869,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  }
 
  /**
- * T28 (= Planning T-R3 강화): importFromStream 손상 .dnote (ZIP 형식 아님) → magic 게이트(S2) 가
+ * T28 (= Planning T-R3 강화): importFromStream 손상 .dnote (ZIP 형식 아님) → 스테이징 복사의 앞부분 판정이
  * [InvalidDnoteFormatException] (reason=[InvalidDnoteFormatException.Reason.NOT_A_ZIP]) 로
  * 거부하고, 인덱스·library 디렉토리는 무변경이다.
  */
@@ -2892,12 +2904,11 @@ class LocalLibraryRepositoryTest : BaseTest() {
  }
 
  /**
- * T-R1 (magic 게이트 — MISSING_MIMETYPE_ENTRY): importFromStream 에 mimetype entry 가 없는 ZIP(manifest.json 만 보유) 을
- * 주입하면 magic 게이트(S2)가 [InvalidDnoteFormatException]
+ * T-R1 (첫 항목 판정 — MISSING_MIMETYPE_ENTRY): importFromStream 에 mimetype entry 가 없는 ZIP(manifest.json 만 보유) 을
+ * 주입하면 스테이징 복사의 앞부분 판정이 [InvalidDnoteFormatException]
  * (reason=[InvalidDnoteFormatException.Reason.MISSING_MIMETYPE_ENTRY]) 로 거부한다.
  *
- * manifest.json 이 실제로 존재해도 게이트 순서 불변식(S2 가 S3 보다 항상 먼저 실행)에
- * 따라 이 입력은 manifest 게이트에 도달하지 못한다.
+ * manifest.json 이 실제로 존재해도 첫 항목 판정이 열기(manifest 해석)보다 먼저라 이 입력은 열기에 도달하지 못한다.
  */
  @Test
  fun `T-R1 importFromStream missing mimetype entry rejected by magic gate`() = runTest(testDispatcher) {
@@ -2925,8 +2936,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  /**
  * T-R2: mimetype 내용이 다른 형식(EPUB)이면서 manifest.json 을 동봉한 ZIP 을 주입해도
- * magic 게이트(S2)가 [InvalidDnoteFormatException.Reason.MIMETYPE_CONTENT_MISMATCH] 로
- * 거부한다 — manifest 게이트(S3)로 넘어가지 않는다 (게이트 순서 불변식).
+ * Import 검사 게이트의 첫 단계(magic 판정)가 [InvalidDnoteFormatException.Reason.MIMETYPE_CONTENT_MISMATCH] 로
+ * 거부한다 — 열기(manifest 해석)로 넘어가지 않는다.
  */
  @Test
  fun `T-R2 importFromStream mismatched mimetype with manifest rejected by magic gate`() =
@@ -2955,10 +2966,12 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  /**
  * T-R4: magic 은 정상(mimetype entry 만 보유)이나 manifest.json 이 없는 ZIP 을 주입하면
- * manifest 게이트(S3)가 [CorruptedContainerException] 으로 거부한다.
+ * 열기가 거부한다 — 2.x 순차 reader 의 manifest 누락 [CorruptedContainerException] 을 문서 저장소가
+ * [DeserializationException] 으로 감싸 원인 사슬에 담는다(사슬의 몇 번째인지는 저장소 구현 소관이라 사슬 전체에서 찾는다).
+ * 사용자 문면은 손상 문구다.
  */
  @Test
- fun `T-R4 importFromStream missing manifest rejected by manifest gate`() = runTest(testDispatcher) {
+ fun `T-R4 importFromStream missing manifest rejected by open`() = runTest(testDispatcher) {
  val bytes = FormatDetectorTestFixtures.createValidDnoteBytes()
  // 첫 로드를 끝낸 뒤 기준을 잰다 — 인덱스 파일이 없으면 첫 로드가 재구성한 인덱스를 저장한다.
  repository.get("load-barrier")
@@ -2973,7 +2986,9 @@ class LocalLibraryRepositoryTest : BaseTest() {
  thrown = e
  }
 
- assertThat(thrown).isInstanceOf(CorruptedContainerException::class.java)
+ assertThat(thrown).isInstanceOf(DeserializationException::class.java)
+ assertThat(generateSequence(thrown) { it.cause }.any { it is CorruptedContainerException }).isTrue()
+ assertThat(importFailureMessage(thrown!!)).isEqualTo("Import 실패: 손상되었거나 호환되지 않는 .dnote 파일입니다")
  assertThat(repository.observeAll().first()).isEmpty()
  assertThat(File(fileManager.getDefaultDirectory()).listFiles()?.size ?: 0)
  .isEqualTo(baseDirCountBefore)
@@ -3020,7 +3035,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  }
 
  /**
- * T-R6 (positive control, R5②): 정상 .dnote 는 3 단 게이트를 모두 통과해 import 에
+ * T-R6 (positive control, R5②): 정상 .dnote 는 Import 의 검사 · 열기 · 본문 선검증을 모두 통과해 import 에
  * 성공하고, 본문 선검증(S4)이 tmp 파일(경로에 "dnote-import" 포함)을 대상으로 정확히
  * 1 회 호출된다 — D4 전진 이동(baseDir 이 아닌 tmp 경로로 호출됨)과 S7 비용 중립
  * (openForOperation 총 호출 1 회)을 실행으로 고정한다.
@@ -3046,6 +3061,122 @@ class LocalLibraryRepositoryTest : BaseTest() {
  coVerify(exactly = 1) { documentRepository.openForOperation(any()) }
  coVerify(exactly = 1) {
  documentRepository.openForOperation(match { it.contains("dnote-import") })
+ }
+ }
+
+ // ================================================================
+ // Import 의 잠금 · 줄 세움 · 앞부분 판정 · 남은 스테이징 정리
+ // ================================================================
+
+ /**
+ * Import 는 스테이징 복사 · 검사 동안 저장소 잠금을 쥐지 않는다 — 입력이 복사 도중 멈춘 사이에도 다른 Library 연산(문서
+ * 생성 — 저장소 잠금 안에서 돈다)이 끝난다. 막힌 입력이 풀리면 Import 도 끝난다.
+ */
+ @Test
+ fun `Import 복사 중에도 저장소 잠금을 쥐지 않아 문서 생성이 끝난다`() = runTest(testDispatcher) {
+ repository.get("load-barrier")
+ val (externalFile, _) = createExternalDnoteFile("잠금 밖 복사")
+ val gated = GatedInputStream(externalFile.readBytes(), gateAfter = 64)
+
+ val importJob = async { repository.importFromStream(gated, displayName = "가져옴") }
+ runCurrent()
+ withContext(Dispatchers.IO) { assertThat(gated.reachedGate.await(5, TimeUnit.SECONDS)).isTrue() }
+
+ val created = withContext(Dispatchers.Default) { withTimeout(2_000) { repository.createDocument("잠금 대조") } }
+ assertThat(created.displayName).isEqualTo("잠금 대조")
+
+ // 대조: 입력을 풀면 Import 도 끝나 항목이 둘이 된다
+ gated.release.countDown()
+ val imported = importJob.await()
+ assertThat(repository.observeAll().first().map { it.id }).containsExactly(created.id, imported.id)
+ }
+
+ /**
+ * Import 끼리는 줄 선다 — 첫 Import 가 복사 도중 멈춘 사이 띄운 둘째 Import 는 스테이징 파일을 만들지도, 남은 스테이징 정리로
+ * 첫 Import 의 스테이징 파일을 지우지도 않는다. 풀면 둘 다 끝난다.
+ */
+ @Test
+ fun `둘째 Import 는 첫 Import 가 끝날 때까지 스테이징을 만들거나 지우지 않는다`() = runTest(testDispatcher) {
+ repository.get("load-barrier")
+ val (externalFile, _) = createExternalDnoteFile("줄 세움")
+ val bytes = externalFile.readBytes()
+ val stagingDir = File(ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir, "dnote-import")
+ val first = GatedInputStream(bytes, gateAfter = 64)
+
+ val firstJob = async { repository.importFromStream(first, displayName = "첫째") }
+ runCurrent()
+ withContext(Dispatchers.IO) { assertThat(first.reachedGate.await(5, TimeUnit.SECONDS)).isTrue() }
+ val firstStaging = stagingDir.listFiles()!!.single()
+
+ val secondJob = async { repository.importFromStream(bytes.inputStream(), displayName = "둘째") }
+ runCurrent()
+ withContext(Dispatchers.IO) { Thread.sleep(200) }
+ assertThat(stagingDir.listFiles()!!.toList()).containsExactly(firstStaging)
+
+ first.release.countDown()
+ firstJob.await()
+ secondJob.await()
+ assertThat(repository.observeAll().first().map { it.displayName }).containsExactly("첫째", "둘째")
+ }
+
+ /** ZIP 이 아닌 큰 입력은 복사 앞부분에서 형식 거부로 멈춘다 — 끝까지 복사하지 않고, 스테이징 파일도 남지 않는다. */
+ @Test
+ fun `ZIP 이 아닌 10 MiB 입력은 앞부분만 읽고 NOT_A_ZIP 으로 거부한다`() = runTest(testDispatcher) {
+ repository.get("load-barrier")
+ val input = FormatDetectorTestFixtures.CountingInputStream(java.io.ByteArrayInputStream(ByteArray(10 * 1024 * 1024)))
+ val stagingDir = File(ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir, "dnote-import")
+
+ var thrown: Throwable? = null
+ try {
+ repository.importFromStream(input, displayName = null)
+ } catch (e: Throwable) {
+ thrown = e
+ }
+
+ assertThat(thrown).isInstanceOf(InvalidDnoteFormatException::class.java)
+ assertThat((thrown as InvalidDnoteFormatException).reason).isEqualTo(InvalidDnoteFormatException.Reason.NOT_A_ZIP)
+ assertThat(input.count).isAtMost(65_536L)
+ assertThat(stagingDir.listFiles()?.toList().orEmpty()).isEmpty()
+ assertThat(repository.observeAll().first()).isEmpty()
+ }
+
+ /** 앞선 Import 가 지우지 못하고 남긴 스테이징 파일은 다음 Import 가 시작할 때 지운다. */
+ @Test
+ fun `남은 스테이징 파일은 다음 Import 시작 때 지운다`() = runTest(testDispatcher) {
+ val stagingDir = File(ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir, "dnote-import").apply { mkdirs() }
+ val stale = File(stagingDir, "import-stale.dnote").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+ val (externalFile, _) = createExternalDnoteFile("정리")
+
+ externalFile.inputStream().use { repository.importFromStream(it, displayName = null) }
+
+ assertThat(stale.exists()).isFalse()
+ }
+
+ /**
+ * [bytes] 를 내주되 앞 [gateAfter] 바이트 뒤에서 한 번 멈추는 입력 — 멈춘 순간 [reachedGate] 를 내리고 [release] 가 풀릴 때까지
+ * 블로킹 대기한다(`InputStream.read` 는 suspend 가 아니다).
+ */
+ private class GatedInputStream(private val bytes: ByteArray, private val gateAfter: Int) : java.io.InputStream() {
+ val reachedGate = CountDownLatch(1)
+ val release = CountDownLatch(1)
+ private var position = 0
+
+ override fun read(): Int {
+ val one = ByteArray(1)
+ return if (read(one, 0, 1) < 0) -1 else one[0].toInt() and 0xFF
+ }
+
+ override fun read(b: ByteArray, off: Int, len: Int): Int {
+ if (position >= bytes.size) return -1
+ if (position >= gateAfter && reachedGate.count > 0) {
+ reachedGate.countDown()
+ release.await(10, TimeUnit.SECONDS)
+ }
+ val limit = if (position < gateAfter) gateAfter else bytes.size
+ val count = minOf(len, limit - position)
+ System.arraycopy(bytes, position, b, off, count)
+ position += count
+ return count
  }
  }
 
@@ -3260,19 +3391,21 @@ class LocalLibraryRepositoryTest : BaseTest() {
  newScope.cancel()
  }
 
- /** T36: importFromStream 의 fileSize 측정 + 새 UUID 디스크 파일 검증 */
+ /**
+ * T36: importFromStream 의 fileSize 측정 + 새 UUID 디스크 파일 검증 — 등재 파일은 다시 쓴 파일이라 크기는 외부 파일이 아니라
+ * 라이브러리 파일의 실제 길이다.
+ */
  @Test
  fun T36_importFromStream_setsFileSize() = runTest(testDispatcher) {
  val (externalFile, _) = createExternalDnoteFile("T36 fileSize import")
- val externalSize = externalFile.length()
 
  val item = externalFile.inputStream().use { input ->
  repository.importFromStream(input, displayName = null)
  }
 
  assertThat(item.fileSize).isNotNull()
- assertThat(item.fileSize).isEqualTo(externalSize)
- assertThat(File(item.sourceUri).length()).isEqualTo(externalSize)
+ assertThat(item.fileSize!!).isGreaterThan(0L)
+ assertThat(item.fileSize).isEqualTo(File(item.sourceUri).length())
  }
 
  // ================================================================

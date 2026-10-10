@@ -58,7 +58,8 @@ internal data class ImportLimits(
  * 헤더 순차([ZipInputStream]). 그래서 두 해석으로 각각 항목을 실제로 풀어 (이름 · 크기 · CRC-32) 를 세고 서로 대조한다:
  *
  * 1. [FormatDetector.verifyMagic] — 로컬 헤더 서명 · 첫 항목 이름 · mimetype 내용
- * 2. 로컬 순차 단계 — 항목마다 이름 길이 · 항목 수 · 같은 이름 · 기기 libcore 가 거부하는 이름(NUL · `/` 시작 · `..` 요소)을
+ * 2. 로컬 순차 단계 — 항목마다 이름 길이 · 항목 수 · 같은 이름 · 두 구현의 판정이 갈리는 이름(NUL · `/` 시작 · `..` 요소 ·
+ *    UTF-8 로 풀리지 않아 대체 문자가 든 이름)을
  *    판정하고, 내용을 흘려 세다 항목 상한을 넘는 순간 거부한다. `manifest.json` 은 바이트로도 받아 형식 Major 를 얻는다
  * 3. 합계 판정 — Major 3 이면 열기 즉시 적재분 합, 그 밖이면(2.x · 미상) 전 항목 합
  * 4. 중앙 디렉터리 단계 — 항목 수 · 순서 · 이름이 2 와 같은지, 선언 크기가 항목 상한 안인지(읽기 전), 흘려 센 실제 크기 ·
@@ -211,8 +212,11 @@ internal object DnoteImportInspector {
     }
 
     /**
-     * 항목 이름 판정 — 이름 길이 · 순번(항목 수) 상한, 그리고 기기 libcore 가 거부하는 이름(NUL 이 든 이름 · `/` 로 시작하는
-     * 이름 · 경로 구분자로 나눈 요소가 정확히 `..` 인 이름 — `foo..bar` 는 해당 없음).
+     * 항목 이름 판정 — 이름 길이 · 순번(항목 수) 상한, 그리고 기기(Android libcore)와 호스트 JDK 의 판정이 갈리는 이름:
+     * - 기기가 거부하고 호스트가 받아들이는 이름 — NUL 이 든 이름 · `/` 로 시작하는 이름 · 경로 구분자로 나눈 요소가 정확히
+     *   `..` 인 이름(`foo..bar` 는 해당 없음)
+     * - UTF-8 로 풀리지 않는 이름 — 호스트는 그 항목에서 [ZipException] 으로 거부하고, 기기는 대체 문자(U+FFFD)로 풀어
+     *   받아들인다. 대체 문자가 든 이름을 거부해 두 구현이 같은 판정(손상)에 이르게 한다. 앱이 쓰는 이름은 ASCII 다
      */
     private fun checkEntryName(name: String, ordinal: Int, limits: ImportLimits) {
         val nameBytes = name.toByteArray(Charsets.UTF_8).size
@@ -228,7 +232,7 @@ internal object DnoteImportInspector {
                 "항목 수가 상한을 넘습니다 (limit=${limits.maxEntryCount})",
             )
         }
-        if (name.contains('\u0000') || name.startsWith("/") || name.split('/').any { it == ".." }) {
+        if (name.contains('\u0000') || name.contains('\uFFFD') || name.startsWith("/") || name.split('/').any { it == ".." }) {
             throw CorruptedContainerException("허용되지 않는 항목 이름입니다 (entry=$name)")
         }
     }

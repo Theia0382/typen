@@ -161,6 +161,20 @@ class DnoteImportInspectorTest {
     }
 
     @Test
+    fun `대체 문자가 든 이름의 항목은 손상으로 거부한다 — 기기가 UTF-8 로 풀지 못한 이름을 대체 문자로 받아들이는 경우와 같은 판정`() {
+        val file = dnote("replacement", "3.0", "media/x\uFFFDy.png" to pattern(10))
+
+        assertThrows(CorruptedContainerException::class.java) { DnoteImportInspector.inspect(file) }
+    }
+
+    @Test
+    fun `대조 - 한글 이름 항목은 통과한다`() {
+        val file = dnote("hangul", "3.0", "media/사진.png" to pattern(10))
+
+        DnoteImportInspector.inspect(file)
+    }
+
+    @Test
     fun `대조 - 점 둘이 이름 요소의 일부일 뿐이면 통과한다`() {
         val file = dnote("dots", "3.0", "media/foo..bar.png" to pattern(10))
 

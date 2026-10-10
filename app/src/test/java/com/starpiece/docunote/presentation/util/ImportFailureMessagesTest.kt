@@ -22,6 +22,7 @@ private const val NON_FORMAT_FAILURE =
     "Import 실패: 파일을 열 수 없습니다. 기기에 내려받은 후 다시 시도해 주세요"
 private const val CORRUPTED_OR_INCOMPATIBLE = "Import 실패: 손상되었거나 호환되지 않는 .dnote 파일입니다"
 private const val TOO_LARGE = "Import 실패: 파일이 너무 커서 가져올 수 없습니다"
+private const val INSUFFICIENT_STORAGE = "Import 실패: 저장 공간이 부족합니다. 공간을 확보한 뒤 다시 시도해 주세요"
 
 /**
  * [importFailureMessage] 단위 테스트.
@@ -76,9 +77,9 @@ class ImportFailureMessagesTest {
     }
 
     @Test
-    fun insufficientStorageException_mapsToNonFormatFailureMessage() {
+    fun insufficientStorageException_mapsToInsufficientStorageMessage() {
         val cause = InsufficientStorageException("no space")
-        assertThat(importFailureMessage(cause)).isEqualTo(NON_FORMAT_FAILURE)
+        assertThat(importFailureMessage(cause)).isEqualTo(INSUFFICIENT_STORAGE)
     }
 
     // ③ 손상/비호환 — 잔여 DocumentException 5종
@@ -144,6 +145,12 @@ class ImportFailureMessagesTest {
         assertThat(importFailureMessage(cause)).isEqualTo(TOO_LARGE)
     }
 
+    @Test
+    fun outOfMemoryError_mapsToTooLargeMessage() {
+        // 진입점은 Throwable 을 잡는다 — 게이트 상한 아래에서도 이 기기의 메모리에 올리지 못한 입력
+        assertThat(importFailureMessage(OutOfMemoryError("Java heap space"))).isEqualTo(TOO_LARGE)
+    }
+
     // 전건 사상 단정 — DocumentException 하위 10종 전부가 알려진 리터럴 중 하나로 사상됨
     //
     // 전건 고정의 실 가드는 production 의 DocumentException exhaustive when
@@ -152,7 +159,7 @@ class ImportFailureMessagesTest {
 
     @Test
     fun allDocumentExceptionSubtypes_mapToOneOfTheKnownMessages() {
-        val knownMessages = setOf(FORMAT_REJECTED, NON_FORMAT_FAILURE, CORRUPTED_OR_INCOMPATIBLE, TOO_LARGE)
+        val knownMessages = setOf(FORMAT_REJECTED, NON_FORMAT_FAILURE, CORRUPTED_OR_INCOMPATIBLE, TOO_LARGE, INSUFFICIENT_STORAGE)
         val allSubtypes: List<DocumentException> = listOf(
             InvalidDnoteFormatException(InvalidDnoteFormatException.Reason.NOT_A_ZIP),
             CorruptedContainerException("missing part"),

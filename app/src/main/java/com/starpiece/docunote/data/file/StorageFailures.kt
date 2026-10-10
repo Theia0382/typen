@@ -8,8 +8,8 @@ import com.starpiece.docunote.domain.exception.InsufficientStorageException
 import java.util.Collections
 import java.util.IdentityHashMap
 
-/** 원인 사슬을 따라가는 최대 깊이 — 순환 · 과도한 래핑에서도 판별이 끝나도록 한다. */
-private const val MAX_CAUSE_DEPTH = 8
+/** 원인 사슬을 따라가는 최대 깊이 — 순환 · 과도한 래핑에서도 판별이 끝나도록 한다(Data 계층 원인 사슬 순회의 SSoT). */
+internal const val MAX_CAUSE_DEPTH = 8
 
 /** errno 원인이 없는 원소의 메시지에서 공간 부족을 알아보는 토큰. */
 private val NO_SPACE_TOKENS = listOf("ENOSPC", "EDQUOT")

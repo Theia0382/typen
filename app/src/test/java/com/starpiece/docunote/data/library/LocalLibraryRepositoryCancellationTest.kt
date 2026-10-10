@@ -299,8 +299,8 @@ class LocalLibraryRepositoryCancellationTest : BaseTest() {
     }
 
     /**
-     * 면역 진입 전 취소 (Import): 본문 선검증 로드가 끝난 직후 취소 → 라이브러리 디렉터리 · 목록 무변경,
-     * 호출자는 CE. 이 취소는 면역 구간 진입 직전의 활성 확인에서만 관측된다(로드 뒤 복사 전까지 정지점이 없다).
+     * 면역 진입 전 취소 (Import): 열기가 끝난 직후 취소 → 라이브러리 디렉터리 · 목록 무변경, 호출자는 CE. 이 취소는
+     * 본문 선검증 뒤 저장소 잠금 진입 또는 면역 구간 직전의 활성 확인에서 관측되고, 등재(다시 쓰기)는 일어나지 않는다.
      */
     @Test
     fun import_cancelledAfterValidationBeforeCopy_writesNothing() = runBlocking {
