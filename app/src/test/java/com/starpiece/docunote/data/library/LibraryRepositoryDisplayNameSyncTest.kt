@@ -115,8 +115,7 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  documentRepository = mockk(relaxed = true)
 
  coEvery { documentRepository.createDocument() } returns Document.createEmpty()
- coEvery { documentRepository.openDocument(any()) } returns OpenedDocument(Document.createEmpty(), MemoryBodyStore())
- // 이름 변경은 단발 연산으로 연다
+ // 이름 변경 · 썸네일 확보 · Import · PDF 는 단발 연산으로 연다
  coEvery { documentRepository.openForOperation(any()) } returns OpenedDocument(Document.createEmpty(), MemoryBodyStore())
  // production LocalDocumentRepository.saveDocument 와 동등 동작 — 표시명 인자 없는 serialize 호출.
  coEvery { documentRepository.saveDocument(any(), any(), any()) } answers {

@@ -951,7 +951,7 @@ class LocalLibraryRepository(
  * (tmp 파일명이 항상 `.dnote` 라 확장자 fast-path 를 우회하는 magic-only 직호출)
  * 3. manifest 게이트 — `indexStore.readManifest(tmpFile)` 로 manifest 부분 파싱 + 무결성 검증
  * (manifest 항목 부재 · 해석 실패만 거부 — manifest 시각은 Import 가 쓰지 않으므로 항목 제약 검사를 하지 않는다)
- * 4. 본문 선검증 — `documentRepository.openDocument(tmpFile.absolutePath)` 로 tmp 경로를
+ * 4. 본문 선검증 — `documentRepository.openForOperation(tmpFile.absolutePath)`(단발 연산)로 tmp 경로를
  * 열고 전 원본을 읽어(3.0 은 열기가 본문 항목을 읽지 않는다) baseDir 복사 이전에 손상 여부를 확정 (연 문서는 8 단계 썸네일
  * 생성에 재사용 — openDocument 재호출 없음)
  * 5. 새 UUID 발급 (기존 manifest id 무시)
@@ -1023,11 +1023,11 @@ class LocalLibraryRepository(
  // 4. 본문 선검증 — baseDir 복사(6 단계) 이전에 tmp 경로를 직접 역직렬화한다.
  // 실패 시 도메인 DocumentException 하위 타입이 그대로 전파되며, 이 예외를
  // swallow 하지 않는다 — writeAtomic 이전 거부이므로 Import 는 filesDir/library 에 쓰지 않는다.
- // 3.0 은 열기가 본문 항목을 읽지 않으므로 전 원본을 읽어 본문 항목까지 검증한다(2.x 는 열기가 이미 전부 읽었다).
- // 연 문서는 썸네일 생성(8 단계)이 원본을 읽으므로 그 저장소의 보유를 썸네일에 넘긴다. 5 ~ 8 단계가 끝나거나
- // 실패하면 연 쪽의 보유를 닫는다 — 썸네일 생성이 쥔 보유가 세션을 연 채 두고, 스테이징 파일을 지운 뒤에도 열린
- // 핸들로 읽는다.
- val opened = documentRepository.openDocument(tmpFile.absolutePath)
+ // 단발 연산으로 연다 — 3.0 은 열기가 본문 항목을 읽지 않으므로 전 원본을 읽어 본문 항목까지 검증하되 메모리에
+ // 남기지 않는다(2.x 는 열기가 이미 전부 읽었다). 연 문서는 썸네일 생성(8 단계)이 첫 페이지 원본을 읽으므로 그
+ // 저장소의 보유를 썸네일에 넘긴다. 5 ~ 8 단계가 끝나거나 실패하면 연 쪽의 보유를 닫는다 — 썸네일 생성이 쥔 보유가
+ // 세션을 연 채 두고, 스테이징 파일을 지운 뒤에도 열린 핸들로 읽는다.
+ val opened = documentRepository.openForOperation(tmpFile.absolutePath)
  opened.use { _ ->
  opened.bodies.load(opened.document.bodyKeys())
 
@@ -1164,7 +1164,8 @@ class LocalLibraryRepository(
  * # 단계
  *
  * 1. itemId 로 인덱스 조회 (mutex 진입 read-only — 인덱스 mutation 없음)
- * 2. .dnote → 문서 열기 ([DocumentRepository.openDocument] — 끝나면 닫는다)
+ * 2. .dnote → 문서 열기 ([DocumentRepository.openForOperation] — 단발 연산, 원본을 남기지 않아 내보내기가 페이지마다
+ * 그 페이지 원본만 읽는다. 끝나면 닫는다)
  * 3. [PdfExporter.export] 위임 (격리된 RenderingPipeline 으로 벡터 PDF 작성, [output] 직접 전달)
  * 4. 성공 시 `true`, 실패 시 `false` (실패는 예외로 전파하지 않고 취소는 [CancellationException]
  * 으로 전파한다 — [exportToStream] 패턴 1:1)
@@ -1206,7 +1207,7 @@ class LocalLibraryRepository(
  // 2~3. .dnote → Document → PDF (실패는 false — 취소는 그대로 전파)
  // 호출자가 연 OutputStream 에 쓴다 — 본 Repository 는 ContentResolver 를 쓰지 않는다
  return try {
- val result = documentRepository.openDocument(item.sourceUri).use {
+ val result = documentRepository.openForOperation(item.sourceUri).use {
  pdfExporter.export(it.document, it.bodies, output)
  }
  if (result.isSuccess) {

@@ -77,7 +77,7 @@ import com.starpiece.docunote.domain.document.body.MemoryBodyStore
  * - 실 [LocalFileManager] (Robolectric Application Context)
  * - 실 [LibraryIndexStore]
  * - 실 [DnoteDocumentSerializer]
- * - mockk [DocumentRepository] (relaxed) — `openDocument` / `deleteDocument` 만 동작 정의
+ * - mockk [DocumentRepository] (relaxed) — `openForOperation`(Import 의 단발 연산 열기) / `deleteDocument` 만 동작 정의
  * - [FakeThumbnailGenerator]
  * - mockk [PdfExporter] (relaxed) — Import 시나리오에서는 호출되지 않음
  * - 실 [DefaultFileNameGeneratorImpl]
@@ -87,7 +87,7 @@ import com.starpiece.docunote.domain.document.body.MemoryBodyStore
  * | ID | 요지 |
  * |---|---|
  * | A | 기본 import 라운드트립 — `.dnote` → 새 LibraryItem (UUID/displayName/fileSize/sourceUri) |
- * | B | 다중 단락 .dnote import — 라운드트립 후 `openDocument` 단락 수 일치 (DocumentRepository delegation 검증) |
+ * | B | 다중 단락 .dnote import — 라운드트립 후 단락 수 일치 (DocumentRepository delegation 검증) |
  * | C | 동일 displayName 중복 import — 두 개의 별도 id (충돌 차단 정책 없음) |
  * | D | 재시작 시뮬레이션 (인덱스 자가 복구) — 신규 Repository 가 import 항목 동일 발견 |
  * | E | 잘못된 .dnote (파일 손상) import — 인덱스 무변경 + 예외 전파 |
@@ -136,10 +136,10 @@ class LibraryImportRoundTripTest : BaseTest() {
  dnoteSerializer = DnoteDocumentSerializer(TestImageLodEncoder)
  documentRepository = mockk(relaxed = true)
 
- // mock 동작 정의: createDocument / openDocument / deleteDocument.
+ // mock 동작 정의: createDocument / openForOperation / deleteDocument.
  // saveDocument 는 LocalLibraryRepository 의 importFromStream 흐름에서 호출되지 않음 (writeAtomic 직접).
  coEvery { documentRepository.createDocument() } returns Document.createEmpty()
- coEvery { documentRepository.openDocument(any()) } returns OpenedDocument(Document.createEmpty(), MemoryBodyStore())
+ coEvery { documentRepository.openForOperation(any()) } returns OpenedDocument(Document.createEmpty(), MemoryBodyStore())
  coEvery { documentRepository.deleteDocument(any()) } answers {
  val path = firstArg<String>()
  val file = File(path)
@@ -285,9 +285,9 @@ class LibraryImportRoundTripTest : BaseTest() {
 
  /**
  * **LIB-INT-IMPORT-1-B**: 다수 Paragraph 를 가진 .dnote 를 import 한 뒤
- * `openDocument` (mock) 가 sourceUri 로 호출되어 라운드트립 위임이 발생함을 검증한다.
+ * `openForOperation` (mock) 이 호출되어 라운드트립 위임이 발생함을 검증한다.
  *
- * 본 테스트는 mockk DocumentRepository 의 `openDocument` 가 빈 Document 를 반환하도록 stub 되어 있으므로,
+ * 본 테스트는 mockk DocumentRepository 의 `openForOperation` 이 빈 Document 를 반환하도록 stub 되어 있으므로,
  * 실제 단락 수 비교는 mock 동작에 종속되지 않도록 (a) `sourceUri` 가 실제 디스크에 존재하고
  * (b) 그 .dnote 를 직접 [DnoteDocumentSerializer.deserialize] 로 라운드트립 하여 단락 수를 검증한다.
  * 이 패턴은 `DocumentRepository` 의 진짜 직렬화 동작을 본 테스트에서 흉내내지 않으면서도

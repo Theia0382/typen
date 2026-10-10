@@ -226,7 +226,8 @@ internal class LibraryThumbnailLifecycle(
         if (itemId in failed) return null
         val sourcePath = sourcePathOf(itemId) ?: return null
         val opened = try {
-            documentRepository.openDocument(sourcePath)
+            // 단발 연산 — 썸네일은 첫 페이지 원본만 읽고 남기지 않는다.
+            documentRepository.openForOperation(sourcePath)
         } catch (e: CancellationException) {
             // 취소는 협조적으로 전파한다 — 카드가 화면 밖으로 나가 produceState 코루틴이 취소된
             // 경우 이를 삼키면 호출자가 '생성 실패' 로 오인하고 취소 전파가 끊긴다.

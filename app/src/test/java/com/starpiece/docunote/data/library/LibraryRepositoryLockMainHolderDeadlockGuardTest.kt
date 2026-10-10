@@ -130,8 +130,8 @@ class LibraryRepositoryLockMainHolderDeadlockGuardTest : BaseTest() {
 
         val documentRepository: DocumentRepository = mockk(relaxed = true)
         coEvery { documentRepository.createDocument() } returns Document.createEmpty()
-        // 이름 변경은 단발 연산으로 연다 — 두 열기 모두 같은 다리(로드 진입 · 멈춤)를 지난다.
-        val heldLoad: suspend () -> OpenedDocument = {
+        // 이름 변경은 단발 연산으로 연다
+        coEvery { documentRepository.openForOperation(any()) } coAnswers {
             if (holdNextLoad) {
                 holdNextLoad = false
                 loadEntered.countDown()
@@ -139,8 +139,6 @@ class LibraryRepositoryLockMainHolderDeadlockGuardTest : BaseTest() {
             }
             OpenedDocument(Document.createEmpty(), MemoryBodyStore())
         }
-        coEvery { documentRepository.openDocument(any()) } coAnswers { heldLoad() }
-        coEvery { documentRepository.openForOperation(any()) } coAnswers { heldLoad() }
         coEvery { documentRepository.saveDocument(any(), any(), any()) } coAnswers {
             val document = firstArg<Document>()
             savedBodies.add(SavedBody(document, document.metadata?.displayName))

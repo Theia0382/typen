@@ -86,7 +86,7 @@ class LocalLibraryRepositoryViewportAnchorHookTest : BaseTest() {
         documentRepository = mockk(relaxed = true)
 
         coEvery { documentRepository.createDocument() } returns Document.createEmpty()
-        coEvery { documentRepository.openDocument(any()) } returns OpenedDocument(Document.createEmpty(), MemoryBodyStore())
+        coEvery { documentRepository.openForOperation(any()) } returns OpenedDocument(Document.createEmpty(), MemoryBodyStore())
         coEvery { documentRepository.saveDocument(any(), any(), any()) } answers {
             val doc = firstArg<Document>()
             val path = thirdArg<String>()

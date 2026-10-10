@@ -319,18 +319,32 @@ class LibrarySessionWiringTest : BaseTest() {
      */
     @Test
     fun recoveryRead_cancelledAfterOpening_closesTheOpenedPayload() = runBlocking {
+        assertCancelledRecoveryReadCloses(cancelOnRead = 1)
+    }
+
+    /** 검증 뒤 돌려줄 세션을 다시 연 직후 취소돼도 그 세션을 닫는다(두 번째 열기). */
+    @Test
+    fun recoveryRead_cancelledAfterReopeningForReturn_closesThatSession() = runBlocking {
+        assertCancelledRecoveryReadCloses(cancelOnRead = 2)
+    }
+
+    /** 복구 읽기의 [cancelOnRead] 번째 payload 열기 직후 호출자를 취소하면 그 열기의 세션이 닫힌다. */
+    private suspend fun assertCancelledRecoveryReadCloses(cancelOnRead: Int) = kotlinx.coroutines.coroutineScope {
         val item = seed()
         val editor = documentRepository.openDocument(item.sourceUri)
         recoveryStore.record(item.id, editor.document, editor.bodies, failedAt = 1L, reason = REASON)
         editor.close()
         val opened = AtomicReference<OpenedDocument>()
         val reading = AtomicReference<Job>()
+        val reads = java.util.concurrent.atomic.AtomicInteger()
         val cancelling = object : FileManager by fileManager {
             override suspend fun <T> readFile(path: String, reader: (File) -> T): T =
                 fileManager.readFile(path) { file ->
                     reader(file).also {
-                        opened.set(it as OpenedDocument)
-                        reading.get().cancel()
+                        if (reads.incrementAndGet() == cancelOnRead) {
+                            opened.set(it as OpenedDocument)
+                            reading.get().cancel()
+                        }
                     }
                 }
         }
@@ -342,6 +356,7 @@ class LibrarySessionWiringTest : BaseTest() {
         job.join()
 
         assertThat(job.isCancelled).isTrue()
+        assertThat(reads.get()).isEqualTo(cancelOnRead)
         assertThat((opened.get().bodies as SessionBodyStore).containerForTest).isNull()
     }
 
@@ -472,6 +487,9 @@ class LibrarySessionWiringTest : BaseTest() {
         withTimeout(10_000) { thumbnailGenerator.entered.await() }
         val staging = documentRepository.opened.single()
         assertThat(File(containerFile(staging)!!.path).exists()).isFalse()
+
+        // 단발 연산으로 열었다 — 선검증으로 전 원본을 읽었어도 메모리에 남지 않는다
+        strokesOf(staging.document).forEach { assertThat(staging.bodies.peek(it.body)).isNull() }
 
         thumbnailGenerator.gate!!.complete(Unit)
         thumbnailsIdle()

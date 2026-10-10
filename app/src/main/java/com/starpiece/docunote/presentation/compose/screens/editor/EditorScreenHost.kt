@@ -227,7 +227,8 @@ fun EditorScreenHost(
     }
 
     // 3. "복구" 선택 후 사이드카 본문 읽기 — 복구 선택 시에만 동작한다. 손상 payload
-    //    (readDocument == null)는 저장소가 이미 cull 을 끝낸 상태이며, 여기서는 표출만 한다.
+    //    (readDocument == null)는 저장소가 이미 cull 을 끝낸 상태이며, 여기서는 표출만 한다. 읽은 뒤 원본을 올리지 못하면
+    //    여기서 사이드카를 소거하고 같은 손상으로 표출한다 — Corrupted 는 어느 갈래든 소거가 끝난 상태다.
     val recoveredSnapshotState = produceState<RecoveredSnapshotResult?>(
         initialValue = null,
         key1 = itemId,
@@ -239,13 +240,15 @@ fun EditorScreenHost(
                     val opened = recoverySnapshotStore.readDocument(itemId)
                     if (opened != null) {
                         // 열기와 같은 상주 규칙 — 설치 전에 전 원본을 올린다. 저장소가 본문 항목까지 검증했으므로 여기서의 실패는
-                        // 검증과 올리기 사이의 읽기 실패뿐이고, 같은 "복구할 수 없음" 으로 표출한다(연 문서는 닫힌다).
+                        // 검증과 올리기 사이의 읽기 실패뿐이다 — 연 문서는 닫히고, 저장소의 손상 처분과 같게 사이드카를 소거한 뒤
+                        // "복구할 수 없음" 으로 표출한다(남기면 다음 진입에서 다시 제안된다).
                         try {
                             RecoveredSnapshotResult.Loaded(EditorBodyPreload.preloaded(opened))
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Throwable) {
-                            Log.e(TAG, "Failed to load recovered snapshot bodies: itemId=$itemId", e)
+                            Log.e(TAG, "Failed to load recovered snapshot bodies, culling: itemId=$itemId", e)
+                            recoverySnapshotStore.clear(itemId)
                             RecoveredSnapshotResult.Corrupted
                         }
                     } else {
@@ -413,7 +416,7 @@ fun EditorScreenHost(
 
 /**
  * 복구 스냅샷 읽기 결과 gate — 로딩 중(null) / 손상([Corrupted]) / 정상([Loaded]) 3분기를
- * 공통 렌더한다. 손상 시에는 저장소가 이미 cull 을 끝낸 상태이므로 host 는 Toast 표출만
+ * 공통 렌더한다. 손상 시에는 사이드카 소거가 이미 끝난 상태이므로 host 는 Toast 표출만
  * 담당하고 [corruptedFallback] (디스크 본 진입 또는 [LoadFailedDialog] — 호출자가 결정)으로
  * 폴백한다.
  *
@@ -451,7 +454,7 @@ private fun RecoveredSnapshotContent(
     }
 }
 
-/** [RecoverySnapshotStore.readDocument] 결과 — 손상 payload 는 저장소가 이미 소거를 끝낸 상태다. */
+/** 복구 사이드카 읽기 결과 — [Corrupted] 는 사이드카 소거가 끝난 상태다(저장소의 손상 처분 또는 원본 올리기 실패 뒤 소거). */
 private sealed interface RecoveredSnapshotResult {
     data class Loaded(val opened: OpenedDocument) : RecoveredSnapshotResult
     data object Corrupted : RecoveredSnapshotResult
