@@ -14,6 +14,7 @@ import kotlinx.serialization.json.Json
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.ZipException
 import java.util.zip.ZipFile
@@ -52,6 +53,9 @@ internal class ContainerSession(val file: File, private val zip: ZipFile, val in
         entry.size to entry.crc
     }
 
+    /** 항목 [name] 의 원래 크기(바이트) — 중앙 디렉터리 값이라 항목을 읽지 않는다. 없는 항목이면 0. */
+    fun entrySize(name: String): Long = borrow { zip.getEntry(name)?.size?.coerceAtLeast(0) ?: 0 }
+
     /**
      * 항목 [name] 의 바이트를 해석 없이 [out] 에 옮긴다. 손상은 받는 쪽(`ZipOutputStream` 의 CRC 대조 · writer 의 SHA)이 잡는다.
      *
@@ -74,21 +78,37 @@ internal class ContainerSession(val file: File, private val zip: ZipFile, val in
         if (closeNow) closeQuietly()
     }
 
-    private inline fun <T> borrow(block: () -> T): T {
+    /**
+     * 핸들 대여를 시작한다 — 대여가 닫힐 때까지 [close] 가 와도 핸들을 닫지 않는다(진행 중 읽기와 같은 규칙). 대여를 닫을 때
+     * 닫기 요청이 와 있고 다른 대여 · 읽기가 없으면 그때 닫는다. 두 번 닫아도 한 번만 센다.
+     *
+     * 닫기 요청 뒤에도 대여 · 읽기가 남아 있는 동안은 핸들이 열려 있으므로 새 대여 · 읽기를 받는다 — 대여를 쥔 쪽이 그
+     * 대여 안에서 항목을 읽을 수 있어야 한다. 마지막 대여 · 읽기가 끝나 핸들이 닫힌 뒤에는 거절한다.
+     *
+     * @throws IOException 핸들이 이미 닫힌 경우.
+     */
+    fun lease(): AutoCloseable {
         synchronized(lock) {
-            if (closeRequested) throw IOException("닫힌 컨테이너입니다 (file=${file.name})")
+            if (closeRequested && activeReads == 0) throw IOException("닫힌 컨테이너입니다 (file=${file.name})")
             activeReads++
         }
+        val released = AtomicBoolean(false)
+        return AutoCloseable { if (released.compareAndSet(false, true)) release() }
+    }
+
+    private fun release() {
+        val closeNow = synchronized(lock) {
+            activeReads--
+            closeRequested && activeReads == 0
+        }
+        if (closeNow) closeQuietly()
+    }
+
+    private inline fun <T> borrow(block: () -> T): T = lease().use {
         try {
-            return block()
+            block()
         } catch (e: ZipException) {
             throw CorruptedContainerException("컨테이너 항목을 읽지 못했습니다 (file=${file.name})", e)
-        } finally {
-            val closeNow = synchronized(lock) {
-                activeReads--
-                closeRequested && activeReads == 0
-            }
-            if (closeNow) closeQuietly()
         }
     }
 
@@ -168,6 +188,9 @@ internal class ContainerIndex(
     val mediaEntries: Set<String>,
     val checksums: Map<String, String>,
 ) {
+    /** 획 본문 항목 이름 → 그 항목에 든 획 수 — 컨테이너에만 있는 획의 무게를 항목 크기로 나눠 추정할 때 쓴다. */
+    val strokeCountOf: Map<String, Int> = strokeEntryOf.values.groupingBy { it }.eachCount()
+
     companion object {
 
         /**

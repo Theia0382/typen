@@ -15,14 +15,15 @@ interface BodyLookup {
     fun peek(key: MediaBodyKey): MediaBody?
 
     /**
-     * 원본을 돌려준다. 메모리에 없으면 적재가 끝날 때까지 기다린다.
+     * 원본을 돌려준다. 메모리에 없으면 읽어 오되 메모리에 남기지 않는다 — 돌려받은 쪽이 쥐는 동안만 산다. 원본을 메모리에
+     * 올려 두는 것은 [BodyResidency.load] 뿐이다.
      *
      * @throws BodyUnavailableException 이 저장소가 원본을 얻을 수 없는 키인 경우.
      */
     suspend fun require(key: StrokeBodyKey): StrokeBody
 
     /**
-     * 원본을 돌려준다. 메모리에 없으면 적재가 끝날 때까지 기다린다.
+     * 원본을 돌려준다 — [require] (획)과 같은 규칙.
      *
      * @throws BodyUnavailableException 이 저장소가 원본을 얻을 수 없는 키인 경우.
      */
@@ -48,16 +49,50 @@ interface BodyPinning {
     fun pin(key: MediaBodyKey, body: MediaBody)
 }
 
-/** 원본을 메모리에 올리는 쪽의 포트 — 상주 판단(Application)이 쓴다. */
+/** 원본을 메모리에 올리고 내리는 쪽의 포트 — 상주 판단(Application)과 열기 검증이 쓴다. */
 interface BodyResidency {
 
     /**
      * 이 키들의 원본을 읽어 검증한다. 상주 저장소(편집 세션)면 메모리에 올려 두고(이미 있으면 그대로), 단발 연산
-     * 저장소면 검증만 하고 남기지 않는다. 메모리에만 있는 저장소는 원본이 이미 있는지만 확인한다.
+     * 저장소면 [verify] 와 같다. 메모리에만 있는 저장소는 원본이 이미 있는지만 확인한다.
      *
      * @throws BodyUnavailableException 원본을 읽을 수 없거나 검증에 실패한 키가 있는 경우.
      */
     suspend fun load(keys: Collection<BodyKey>)
+
+    /**
+     * 이 키들의 원본을 읽어 검증만 한다 — 메모리에 남기지 않는다. 이미 메모리에 있는 원본은 읽지 않고 통과한다.
+     *
+     * @throws BodyUnavailableException 원본을 읽을 수 없거나 검증에 실패한 키가 있는 경우.
+     */
+    suspend fun verify(keys: Collection<BodyKey>)
+
+    /**
+     * 컨테이너에서 올려 둔 원본 가운데 [keep] 에 없는 것을 내린다 — 고정 원본은 건드리지 않는다(내린 원본은 다시 읽을 수
+     * 있지만 고정 원본은 읽을 곳이 없다). IO 를 하지 않는다.
+     *
+     * @param keep 남길 키 — 키는 인스턴스 정체성으로 비교된다.
+     */
+    fun evictExcept(keep: Set<BodyKey>)
+
+    /** [key] 원본의 메모리 무게 추정과 고정 여부 — 원본을 읽지 않는다. 이 저장소가 모르는 키는 [BodyWeight.NONE]. */
+    fun weightOf(key: BodyKey): BodyWeight
+
+    /** 지금 고정된 원본 전체의 메모리 무게 추정 합 — 문서 밖에서만 쥐어진 고정 원본까지 센다. IO 를 하지 않는다. */
+    fun pinnedBytes(): Long
+}
+
+/**
+ * 원본 하나의 메모리 무게 추정 — 상주 계획의 입력.
+ *
+ * @property bytes 메모리 무게 추정(바이트). 메모리에 있으면 [Body.memoryWeight], 컨테이너에만 있으면 저장소의 추정.
+ * @property pinned 고정 원본인가 — 고정 원본은 내릴 수 없다.
+ */
+data class BodyWeight(val bytes: Long, val pinned: Boolean) {
+    companion object {
+        /** 저장소가 모르는 키의 무게. */
+        val NONE = BodyWeight(0, pinned = false)
+    }
 }
 
 /**

@@ -1,0 +1,136 @@
+package com.starpiece.docunote.data.document.session
+
+import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.data.serializer.dnote.v3.DnoteV3Entries
+import com.starpiece.docunote.domain.document.body.BodyKeys
+import com.starpiece.docunote.domain.document.body.BodyUnavailableException
+import com.starpiece.docunote.domain.document.body.BodyWeight
+import com.starpiece.docunote.domain.document.body.MediaBody
+import com.starpiece.docunote.domain.document.body.StrokeBody
+import com.starpiece.docunote.domain.handwriting.model.StrokePoint
+import com.starpiece.docunote.domain.image.model.MediaBytes
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertThrows
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.util.zip.ZipFile
+
+/**
+ * 세션 본문 저장소의 상주 포트 — 축출(고정은 그대로) · 무게(메모리 원본은 메모리 무게, 컨테이너 원본은 항목 크기 추정) ·
+ * 고정 무게 합 · 검증만 하는 읽기 · 재결선 뒤 축출.
+ */
+class SessionBodyStoreResidencyTest {
+
+    @get:Rule
+    val temp = TemporaryFolder()
+
+    private val fixture = SessionFixture.create(twoStrokesOnA = true)
+    private val mediaBytes = byteArrayOf(1, 2, 3, 4, 5, 6)
+
+    @Test
+    fun evictExcept_dropsResidentOutsideKeep_leavesPinnedAlone() {
+        val store = fixture.open(fixture.write(temp.newFile("a.dnote"), mediaBytes), retainLoaded = true)
+        val pinnedKey = BodyKeys.newStroke()
+        store.pin(pinnedKey, StrokeBody(listOf(StrokePoint(0, 0, 0.5f, 0))))
+        runBlocking { store.load(listOf(fixture.strokeA, fixture.strokeB, fixture.media)) }
+
+        store.evictExcept(setOf(fixture.strokeA))
+
+        assertThat(store.peek(fixture.strokeA)).isNotNull()
+        assertThat(store.peek(fixture.strokeB)).isNull()
+        assertThat(store.peek(fixture.media)).isNull()
+        assertThat(store.peek(pinnedKey)).isNotNull()
+    }
+
+    @Test
+    fun evictedBody_isReadAgainFromTheContainer() {
+        val store = fixture.open(fixture.write(temp.newFile("a.dnote"), mediaBytes), retainLoaded = true)
+        runBlocking { store.load(listOf(fixture.strokeB)) }
+        store.evictExcept(emptySet())
+
+        val body = runBlocking { store.require(fixture.strokeB) }
+
+        assertThat(body.points).containsExactlyElementsIn(fixture.bodyB.points).inOrder()
+    }
+
+    @Test
+    fun weightOf_containerBodies_areEntrySizeEstimates() {
+        val file = fixture.write(temp.newFile("a.dnote"), mediaBytes)
+        val pageAEntry = DnoteV3Entries.pageStrokes(fixture.pageA.id)
+        // 입력: 파일에 실제로 쓰인 페이지 A 획 항목 크기(중앙 디렉터리). 그 항목에 획이 둘이다.
+        val pageASize = ZipFile(file).use { it.getEntry(pageAEntry).size }
+        val store = fixture.open(file, retainLoaded = true)
+
+        // 획: 항목 크기 × 4 ÷ 그 항목의 획 수 2. 이미지: 항목 크기 6 B.
+        assertThat(store.weightOf(fixture.strokeA)).isEqualTo(BodyWeight(pageASize * 4 / 2, pinned = false))
+        assertThat(store.weightOf(fixture.strokeA2!!)).isEqualTo(BodyWeight(pageASize * 4 / 2, pinned = false))
+        assertThat(store.weightOf(fixture.media)).isEqualTo(BodyWeight(6, pinned = false))
+        assertThat(store.weightOf(BodyKeys.newStroke())).isEqualTo(BodyWeight.NONE)
+    }
+
+    @Test
+    fun weightOf_memoryBodies_areMemoryWeights_andPinnedBytesSumsPinnedOnly() {
+        val store = fixture.open(fixture.write(temp.newFile("a.dnote"), mediaBytes), retainLoaded = true)
+        val pinnedStroke = BodyKeys.newStroke()
+        val pinnedMedia = BodyKeys.newMedia("image/png")
+        store.pin(pinnedStroke, StrokeBody(List(3) { StrokePoint(it.toLong(), 0, 0.5f, it.toLong()) }))
+        store.pin(pinnedMedia, MediaBody(MediaBytes(ByteArray(9))))
+        runBlocking { store.load(listOf(fixture.strokeB)) }
+
+        // 고정 획 점 3 × 40 = 120, 고정 이미지 9 B, 상주 획 B 점 2 × 40 = 80(고정 아님).
+        assertThat(store.weightOf(pinnedStroke)).isEqualTo(BodyWeight(120, pinned = true))
+        assertThat(store.weightOf(pinnedMedia)).isEqualTo(BodyWeight(9, pinned = true))
+        assertThat(store.weightOf(fixture.strokeB)).isEqualTo(BodyWeight(80, pinned = false))
+        assertThat(store.pinnedBytes()).isEqualTo(129)
+    }
+
+    @Test
+    fun weightOf_afterTheLastHoldCloses_isNone() {
+        val store = fixture.open(fixture.write(temp.newFile("a.dnote"), mediaBytes), retainLoaded = true)
+
+        store.close()
+
+        assertThat(store.weightOf(fixture.strokeA)).isEqualTo(BodyWeight.NONE)
+        assertThat(store.weightOf(fixture.media)).isEqualTo(BodyWeight.NONE)
+    }
+
+    @Test
+    fun verify_readsAndChecks_withoutKeepingBodies() {
+        val store = fixture.open(fixture.write(temp.newFile("a.dnote"), mediaBytes), retainLoaded = true)
+
+        runBlocking { store.verify(listOf(fixture.strokeA, fixture.strokeA2!!, fixture.strokeB, fixture.media)) }
+
+        assertThat(store.containerForTest!!.entryReads.get()).isEqualTo(3)
+        assertThat(store.peek(fixture.strokeA)).isNull()
+        assertThat(store.peek(fixture.strokeB)).isNull()
+        assertThat(store.peek(fixture.media)).isNull()
+    }
+
+    @Test
+    fun verify_failsOnACorruptEntry() {
+        val store = fixture.open(fixture.write(temp.newFile("a.dnote"), mediaBytes, corruptPageA = true), retainLoaded = true)
+
+        assertThrows(BodyUnavailableException::class.java) {
+            runBlocking { store.verify(listOf(fixture.strokeA)) }
+        }
+    }
+
+    @Test
+    fun pinnedBodiesOfA2xOpen_becomeEvictableAfterSavingAndRebinding() {
+        // 2.x 로 연 저장소 — 전 원본이 고정이라 축출되지 않는다.
+        val store = SessionBodyStore.inMemory()
+        store.pin(fixture.strokeA, fixture.bodyA)
+        store.pin(fixture.strokeB, fixture.bodyB)
+        store.evictExcept(emptySet())
+        assertThat(store.peek(fixture.strokeA)).isNotNull()
+
+        // 3.0 으로 저장하고 재결선하면 저장된 키는 컨테이너 출처 상주가 되어 내릴 수 있다.
+        store.rebindTo(fixture.write(temp.newFile("saved.dnote"), mediaBytes).absolutePath, fixture.document)
+        store.evictExcept(emptySet())
+
+        assertThat(store.peek(fixture.strokeA)).isNull()
+        assertThat(store.peek(fixture.strokeB)).isNull()
+        assertThat(runBlocking { store.require(fixture.strokeB) }.points).containsExactlyElementsIn(fixture.bodyB.points).inOrder()
+    }
+}

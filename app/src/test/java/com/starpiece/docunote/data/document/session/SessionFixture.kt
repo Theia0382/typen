@@ -34,7 +34,8 @@ import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 
 /**
- * 세션 · 세션 본문 저장소 테스트의 최소 3.0 컨테이너 — 페이지 둘(각 획 하나), 이미지 하나.
+ * 세션 · 세션 본문 저장소 테스트의 최소 3.0 컨테이너 — 페이지 둘(각 획 하나 — [create] 의 `twoStrokesOnA` 면 페이지 A 에 획
+ * 하나 더), 이미지 하나.
  *
  * 컨테이너는 문서 구조(`document.json`) 없이 세션이 읽는 항목만 담는다 — `mimetype` · 페이지 획 본문 항목 · media 항목 ·
  * manifest(체크섬). 바이트는 레코드 부호([StrokeBodyCodec])와 손으로 정한 리터럴로 만든다.
@@ -46,6 +47,9 @@ internal class SessionFixture(
     val media: MediaBodyKey,
     val bodyA: StrokeBody,
     val bodyB: StrokeBody,
+    /** 페이지 A 의 둘째 획 — `create(twoStrokesOnA = true)` 일 때만. 같은 페이지 본문 항목에 [strokeA] 와 함께 든다. */
+    val strokeA2: StrokeBodyKey? = null,
+    val bodyA2: StrokeBody? = null,
 ) {
     val pageA: PermanentPage get() = document.pages[0] as PermanentPage
     val pageB: PermanentPage get() = document.pages[1] as PermanentPage
@@ -53,8 +57,10 @@ internal class SessionFixture(
     /** [document] 의 컨테이너를 [file] 에 쓴다 — 이미지 바이트 [mediaBytes], 페이지 A 본문 항목은 [corruptPageA] 면 1 B 손상. */
     fun write(file: File, mediaBytes: ByteArray, corruptPageA: Boolean = false): File {
         val entries = LinkedHashMap<String, ByteArray>()
-        entries[DnoteV3Entries.pageStrokes(pageA.id)] = strokeEntry(strokeA.raw, bodyA)
-        entries[DnoteV3Entries.pageStrokes(pageB.id)] = strokeEntry(strokeB.raw, bodyB)
+        entries[DnoteV3Entries.pageStrokes(pageA.id)] = strokeEntry(
+            listOfNotNull(strokeA.raw to bodyA, strokeA2?.let { it.raw to bodyA2!! })
+        )
+        entries[DnoteV3Entries.pageStrokes(pageB.id)] = strokeEntry(listOf(strokeB.raw to bodyB))
         entries[media.raw] = mediaBytes
         val parts = entries.map { (name, bytes) ->
             DnotePartEntry(name = name, type = "application/octet-stream", required = false, checksum = DnoteChecksum.of(bytes))
@@ -88,23 +94,33 @@ internal class SessionFixture(
 
         private val json = DnoteDocumentSerializer.createDefaultJson()
 
-        fun create(): SessionFixture {
+        fun create(twoStrokesOnA: Boolean = false): SessionFixture {
             val keys = BodyKeys.interner()
             val strokeA = keys.stroke("stroke-a")
             val strokeB = keys.stroke("stroke-b")
             val media = keys.media("media/img-one.png")
             val bodyA = StrokeBody(listOf(StrokePoint(0, 0, 0.5f, 10), StrokePoint(30, 40, 0.75f, 18)))
             val bodyB = StrokeBody(listOf(StrokePoint(5, 5, 0.25f, 20), StrokePoint(-7, 9, 1.0f, 28)))
-            val pageA = withOverlays(createPermanentPage("a"), listOf(stroke("sa", strokeA, bodyA), image("ia", media)))
+            val strokeA2 = if (twoStrokesOnA) keys.stroke("stroke-a2") else null
+            val bodyA2 = if (twoStrokesOnA) StrokeBody(listOf(StrokePoint(3, 1, 0.5f, 30), StrokePoint(8, 2, 0.5f, 38))) else null
+            val overlaysA = listOfNotNull(
+                stroke("sa", strokeA, bodyA),
+                strokeA2?.let { stroke("sa2", it, bodyA2!!) },
+                image("ia", media),
+            )
+            val pageA = withOverlays(createPermanentPage("a"), overlaysA)
             val pageB = withOverlays(createPermanentPage("b"), listOf(stroke("sb", strokeB, bodyB)))
             val document = Document(id = DocumentId.generate(), pages = listOf(pageA, pageB))
-            return SessionFixture(document, strokeA, strokeB, media, bodyA, bodyB)
+            return SessionFixture(document, strokeA, strokeB, media, bodyA, bodyB, strokeA2, bodyA2)
         }
 
-        fun strokeEntry(keyRaw: String, body: StrokeBody): ByteArray =
+        fun strokeEntry(keyRaw: String, body: StrokeBody): ByteArray = strokeEntry(listOf(keyRaw to body))
+
+        /** 획 레코드 여럿을 담은 페이지 획 본문 항목. */
+        fun strokeEntry(records: List<Pair<String, StrokeBody>>): ByteArray =
             RecordEntryCodec.encode(
                 StrokeBodyCodec.MAGIC,
-                listOf(RecordEntryCodec.Record(keyRaw, StrokeBodyCodec.encodePayload(body))),
+                records.map { (keyRaw, body) -> RecordEntryCodec.Record(keyRaw, StrokeBodyCodec.encodePayload(body)) },
             )
 
         private fun stroke(id: String, key: StrokeBodyKey, body: StrokeBody) = StrokeElement(

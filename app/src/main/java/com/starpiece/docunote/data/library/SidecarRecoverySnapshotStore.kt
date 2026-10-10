@@ -258,7 +258,7 @@ class SidecarRecoverySnapshotStore(
                     // 돌려받는 쪽(편집 화면의 상주 규칙)이 정한다.
                     fileManager.readFile(path) { file ->
                         serializer.openForRecovery(file, OpenMode.SINGLE_OPERATION).also { opened = it }
-                    }.use { it.bodies.load(it.document.bodyKeys()) }
+                    }.use { it.bodies.verify(it.document.bodyKeys()) }
                     opened = null
                     fileManager.readFile(path) { file ->
                         serializer.openForRecovery(file).also { opened = it }

@@ -1029,7 +1029,7 @@ class LocalLibraryRepository(
  // 세션을 연 채 두고, 스테이징 파일을 지운 뒤에도 열린 핸들로 읽는다.
  val opened = documentRepository.openForOperation(tmpFile.absolutePath)
  opened.use { _ ->
- opened.bodies.load(opened.document.bodyKeys())
+ opened.bodies.verify(opened.document.bodyKeys())
 
  // 5. 새 UUID 발급 + 내부 baseDir 경로 결정
  val newId = UUID.randomUUID().toString()

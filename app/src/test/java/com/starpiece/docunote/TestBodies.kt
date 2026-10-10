@@ -7,6 +7,7 @@ import com.starpiece.docunote.domain.document.body.BodyLookup
 import com.starpiece.docunote.domain.document.body.BodyOrigin
 import com.starpiece.docunote.domain.document.body.BodyStore
 import com.starpiece.docunote.domain.document.body.BodyUnavailableException
+import com.starpiece.docunote.domain.document.body.BodyWeight
 import com.starpiece.docunote.domain.document.body.ImageLod
 import com.starpiece.docunote.domain.document.body.LodFactory
 import com.starpiece.docunote.domain.document.body.MediaBody
@@ -15,6 +16,7 @@ import com.starpiece.docunote.domain.document.body.MemoryBodyStore
 import com.starpiece.docunote.domain.document.body.StrokeBody
 import com.starpiece.docunote.domain.document.body.StrokeBodyKey
 import com.starpiece.docunote.domain.document.body.StrokePoints
+import com.starpiece.docunote.domain.document.body.memoryWeight
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.ImageElement
@@ -51,6 +53,11 @@ object TestBodies {
         override suspend fun load(keys: Collection<BodyKey>) {
             keys.firstOrNull { peekAny(it) == null }?.let { throw BodyUnavailableException(it.raw) }
         }
+        override suspend fun verify(keys: Collection<BodyKey>) = load(keys)
+        override fun evictExcept(keep: Set<BodyKey>) = Unit
+        override fun weightOf(key: BodyKey): BodyWeight =
+            peekAny(key)?.let { BodyWeight(it.memoryWeight(), pinned = true) } ?: BodyWeight.NONE
+        override fun pinnedBytes(): Long = own.pinnedBytes()
         override fun originOf(key: StrokeBodyKey): BodyOrigin<StrokeBody> =
             BodyOrigin.InMemory(peek(key) ?: throw BodyUnavailableException(key.raw))
         override fun originOf(key: MediaBodyKey): BodyOrigin<MediaBody> =
