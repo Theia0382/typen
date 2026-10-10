@@ -14,7 +14,7 @@ import java.io.InputStream
  * 검증 범위:
  * 1. [FormatDetector.verifyMagic] - magic bytes 기반 식별 (M1~M9)
  * 2. 첫 항목 짧은 읽기 — 첫 항목이 크거나 mimetype 내용 뒤에 꼬리가 붙어도 끝까지 읽기 전에 거부 (F1~F3)
- * 3. [FormatDetector.verifyHead] - 스테이징 복사 앞부분의 조기 판정 (H1~H6)
+ * 3. [FormatDetector.verifyHead] - 스테이징 복사 앞부분의 조기 판정 (H1~H7)
  *
  * @see FormatDetector
  * @see FormatDetectorTestFixtures
@@ -133,7 +133,7 @@ class FormatDetectorTest {
 
     @Test
     fun `F1 - 첫 entry가 1 MiB 큰 항목이면 내용을 읽기 전에 MISSING_MIMETYPE_ENTRY`() {
-        val input = CountingInputStream(ByteArrayInputStream(FormatDetectorTestFixtures.createLargeFirstEntryBytes(1_048_576)))
+        val input = FormatDetectorTestFixtures.CountingInputStream(ByteArrayInputStream(FormatDetectorTestFixtures.createLargeFirstEntryBytes(1_048_576)))
 
         val exception = assertThrows(InvalidDnoteFormatException::class.java) {
             FormatDetector.verifyMagic(input)
@@ -145,7 +145,7 @@ class FormatDetectorTest {
 
     @Test
     fun `F2 - mimetype 내용 뒤에 1 MiB 꼬리가 붙으면 끝까지 읽기 전에 MIMETYPE_CONTENT_MISMATCH`() {
-        val input = CountingInputStream(ByteArrayInputStream(FormatDetectorTestFixtures.createOversizedMimetypeBytes(1_048_576)))
+        val input = FormatDetectorTestFixtures.CountingInputStream(ByteArrayInputStream(FormatDetectorTestFixtures.createOversizedMimetypeBytes(1_048_576)))
 
         val exception = assertThrows(InvalidDnoteFormatException::class.java) {
             FormatDetector.verifyMagic(input)
@@ -161,7 +161,7 @@ class FormatDetectorTest {
         assertThat(FormatDetector.MIMETYPE_READ_LIMIT).isEqualTo(39)
     }
 
-    // ─────────── verifyHead (H1~H6) ───────────
+    // ─────────── verifyHead (H1~H7) ───────────
 
     @Test
     fun `H1 - 정상 dnote 앞 38 바이트는 통과`() {
@@ -230,6 +230,22 @@ class FormatDetectorTest {
         assertThat(FormatDetector.HEAD_PROBE_SIZE).isEqualTo(38)
     }
 
+    @Test
+    fun `H7 - 첫 이름이 길이는 같고 바이트가 다르면 verifyMagic 과 같은 MISSING_MIMETYPE_ENTRY`() {
+        // 첫 항목 이름 "MIMETYPE" — mimetype 과 길이(8 바이트)가 같아 이름 바이트 대조까지 간다
+        val bytes = FormatDetectorTestFixtures.createMisnamedFirstEntryBytes("MIMETYPE")
+
+        val head = assertThrows(InvalidDnoteFormatException::class.java) {
+            FormatDetector.verifyHead(bytes, FormatDetector.HEAD_PROBE_SIZE, ended = false)
+        }
+        val full = assertThrows(InvalidDnoteFormatException::class.java) {
+            FormatDetector.verifyMagic(ByteArrayInputStream(bytes))
+        }
+
+        assertThat(head.reason).isEqualTo(InvalidDnoteFormatException.Reason.MISSING_MIMETYPE_ENTRY)
+        assertThat(full.reason).isEqualTo(head.reason)
+    }
+
     // ─────────── 헬퍼 ───────────
 
     /**
@@ -240,20 +256,6 @@ class FormatDetectorTest {
      */
     private class NoMarkInputStream(delegate: InputStream) : FilterInputStream(delegate) {
         override fun markSupported(): Boolean = false
-    }
-
-    /** 원천에서 읽어 간 바이트 수를 세는 mark 미지원 스트림 — 끝까지 읽기 전에 거부했는지 본다. */
-    private class CountingInputStream(delegate: InputStream) : FilterInputStream(delegate) {
-        var count = 0L
-            private set
-
-        override fun markSupported(): Boolean = false
-
-        override fun read(): Int = super.read().also { if (it >= 0) count++ }
-
-        override fun read(b: ByteArray, off: Int, len: Int): Int = super.read(b, off, len).also { if (it > 0) count += it }
-
-        override fun skip(n: Long): Long = super.skip(n).also { count += it }
     }
 
     /**

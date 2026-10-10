@@ -948,7 +948,6 @@ class LocalLibraryRepository(
  *
  * 1. [input] → tmp 파일 byte stream 복사 (cacheDir/dnote-import)
  * 2. magic bytes 게이트 — tmp 파일을 재개방해 [FormatDetector.verifyMagic] 으로 검증
- * (tmp 파일명이 항상 `.dnote` 라 확장자 fast-path 를 우회하는 magic-only 직호출)
  * 3. manifest 게이트 — `indexStore.readManifest(tmpFile)` 로 manifest 부분 파싱 + 무결성 검증
  * (manifest 항목 부재 · 해석 실패만 거부 — manifest 시각은 Import 가 쓰지 않으므로 항목 제약 검사를 하지 않는다)
  * 4. 본문 선검증 — `documentRepository.openForOperation(tmpFile.absolutePath)`(단발 연산)로 tmp 경로를
@@ -1007,7 +1006,7 @@ class LocalLibraryRepository(
  }
  }
 
- // 2. magic bytes 게이트 — tmp 파일 재개방(별도 스트림)으로 확장자 fast-path 우회.
+ // 2. magic bytes 게이트 — tmp 파일을 재개방(별도 스트림)해 검사한다.
  // verifyMagic 은 검증 실패 시 InvalidDnoteFormatException 을 throw 하므로
  // 반환값은 사용하지 않고 "호출하고 던지게 두는" 형태의 순수 게이트다.
  withContext(Dispatchers.IO) {
