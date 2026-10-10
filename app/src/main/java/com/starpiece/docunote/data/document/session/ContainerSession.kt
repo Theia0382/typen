@@ -33,7 +33,7 @@ internal class ContainerSession(val file: File, private val zip: ZipFile, val in
     private var activeReads = 0
     private var closeRequested = false
 
-    /** 이 핸들로 항목을 읽은 횟수 — 지연 읽기를 관측하는 테스트용. */
+    /** 이 핸들로 항목을 읽은 횟수 — 지연 읽기를 관측한다(테스트 단언 · 핸들을 놓을 때의 디버그 로그). */
     internal val entryReads = AtomicInteger()
 
     /**
