@@ -73,9 +73,11 @@ import java.util.UUID
  *
  * # 동시성
  *
- * `createDocument` / `delete` / `rename` / `importFromStream` / [saveDocument] 는 연산 전체(편집 저장은
+ * `createDocument` / `delete` / `rename` / [saveDocument] 는 연산 전체(편집 저장은
  * 조회 · 본문 쓰기 · 항목 반영)를 저장소 잠금([withRepositoryLock]) 안에서 수행해 서로 직렬화합니다 —
  * 같은 항목의 본문을 쓰는 연산이 겹치지 않습니다(상세는 [saveDocument] KDoc "다른 변경 연산과의 직렬화").
+ * `importFromStream` 은 등재(다시 쓰기 · 항목 · 인덱스 반영)만 저장소 잠금 안에서 하고, 그 앞의 스테이징 복사 · 검사 ·
+ * 열기 · 본문 선검증은 잠금 밖에서 Import 끼리만 줄 세워 한다([importFromStream] KDoc "단계").
  * `exportToStream` / `exportToPdfStream` 은 인덱스 조회만 잠금 안에서 하고, 바이트 복사·PDF 변환은
  * 잠금 밖에서 합니다.
  *
@@ -966,7 +968,7 @@ class LocalLibraryRepository(
  * 써서 등재 — 판과 무관하다(2.x 는 이때 3.0 으로 바뀐다). 원본은 스테이징 컨테이너에서 옮겨 쓴다. manifest 표시명은 항목
  * 표시명이다
  * 8. 항목 발급(생성 · 수정 시각 = 지금, 크기 측정) + 목록 · 인덱스 반영
- * 9. 백그라운드 썸네일 생성 시작 — 5 에서 확보한 문서와 그 저장소의 보유 하나를 넘긴다(생성이 끝날 때 놓는다, 실패는
+ * 9. 백그라운드 썸네일 생성 시작 — 4 에서 연 문서(표시명 반영)와 그 저장소의 보유 하나를 넘긴다(생성이 끝날 때 놓는다, 실패는
  * Import 성공에 영향 없음)
  * 10. 스테이징 파일 삭제 (finally — 거부 경로 포함)
  *

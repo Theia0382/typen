@@ -184,7 +184,7 @@ fun LibraryScreen(
         val resolver = context.contentResolver
         coroutineScope.launch {
             try {
-                // SAF 메타데이터에서 displayName 추출 (manifest.displayName 폴백 가능)
+                // SAF 메타데이터에서 displayName 추출 (null 이면 Repository 가 문서 metadata 표시명으로 폴백)
                 val safDisplayName = dnoteImportDisplayName(resolver, uri)
                 val item = withMainResume {
                     withContext(Dispatchers.IO) {

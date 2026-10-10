@@ -400,7 +400,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  * 정상 mimetype + 정상(빈 parts) manifest.json + 지정 document.json 내용을 가진 .dnote ZIP.
  *
  * manifest.parts 가 비어 있어 체크섬 검증을 통과하므로, [documentJsonContent] 만으로
- * 본문 선검증(S4) 게이트의 성공/실패를 가른다 (T-R5).
+ * 열기(document.json 해석)의 성공/실패를 가른다 (T-R5).
  */
  private fun createDnoteBytesWithDocumentJson(documentJsonContent: String): ByteArray {
  val baos = ByteArrayOutputStream()
@@ -2869,7 +2869,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  }
 
  /**
- * T28 (= Planning T-R3 강화): importFromStream 손상 .dnote (ZIP 형식 아님) → 스테이징 복사의 앞부분 판정이
+ * T28: importFromStream 손상 .dnote (ZIP 형식 아님) → 스테이징 복사의 앞부분 판정이
  * [InvalidDnoteFormatException] (reason=[InvalidDnoteFormatException.Reason.NOT_A_ZIP]) 로
  * 거부하고, 인덱스·library 디렉토리는 무변경이다.
  */
@@ -2995,8 +2995,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  }
 
  /**
- * T-R5 (D4 직접 가드): magic·manifest 는 정상이나 document.json 이 손상된 ZIP 을
- * 주입하면 본문 선검증(S4)이 [DeserializationException] 으로 거부하고, baseDir 에
+ * T-R5: magic·manifest 는 정상이나 document.json 이 손상된 ZIP 을
+ * 주입하면 열기가 [DeserializationException] 으로 거부하고, baseDir 에
  * 파일이 생성되지 않으며 tmp 파일도 잔존하지 않는다.
  *
  * `openForOperation` mock 은 실 [DnoteDocumentSerializer] 로 tmp 파일을 위임 역직렬화한다 —
@@ -3030,23 +3030,17 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(repository.observeAll().first()).isEmpty()
  assertThat(File(fileManager.getDefaultDirectory()).listFiles()?.size ?: 0)
  .isEqualTo(baseDirCountBefore)
- // tmp 파일 무잔존 (finally 정리 — 거부 경로 포함, D4 방침 7)
+ // tmp 파일 무잔존 (finally 정리 — 거부 경로 포함)
  assertThat(tmpDir.listFiles()?.toList().orEmpty()).isEmpty()
  }
 
  /**
- * T-R6 (positive control, R5②): 정상 .dnote 는 Import 의 검사 · 열기 · 본문 선검증을 모두 통과해 import 에
- * 성공하고, 본문 선검증(S4)이 tmp 파일(경로에 "dnote-import" 포함)을 대상으로 정확히
- * 1 회 호출된다 — D4 전진 이동(baseDir 이 아닌 tmp 경로로 호출됨)과 S7 비용 중립
- * (openForOperation 총 호출 1 회)을 실행으로 고정한다.
+ * T-R6 (positive control): 정상 .dnote 는 Import 의 검사 · 열기 · 본문 선검증을 모두 통과해 import 에
+ * 성공하고, 열기([DocumentRepository.openForOperation])가 스테이징 파일(경로에 "dnote-import" 포함)을 대상으로 정확히
+ * 1 회 호출된다 — 라이브러리 경로가 아니라 스테이징 경로를 열고, 문서 열기는 Import 한 번에 1 회임을 실행으로 고정한다.
  */
  @Test
  fun `T-R6 importFromStream valid dnote succeeds and loads tmp path once`() = runTest(testDispatcher) {
- val realDocumentRepository = LocalDocumentRepository(fileManager, dnoteSerializer)
- coEvery { documentRepository.openForOperation(any()) } coAnswers {
- realDocumentRepository.openForOperation(firstArg())
- }
-
  val context = ApplicationProvider.getApplicationContext<android.content.Context>()
  val externalDir = File(context.cacheDir, "external-valid").apply { mkdirs() }
  val externalFile = File(externalDir, "valid-${System.nanoTime()}.dnote")

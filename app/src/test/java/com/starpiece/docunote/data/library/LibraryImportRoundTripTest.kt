@@ -240,7 +240,7 @@ class LibraryImportRoundTripTest : BaseTest() {
  val (externalFile, _) = writeExternalDnote(label = "import-A", bytes = bytes)
  assertThat(externalFile.exists()).isTrue()
 
- // act — D1: stream 화 (displayName = null → 문서 metadata 표시명 폴백)
+ // act — stream 화 (displayName = null → 문서 metadata 표시명 폴백)
  val item = externalFile.inputStream().use { input ->
  repository.importFromStream(input, displayName = null)
  }
@@ -254,7 +254,7 @@ class LibraryImportRoundTripTest : BaseTest() {
  assertThat(item.sourceUri).startsWith(fileManager.getDefaultDirectory())
  assertThat(File(item.sourceUri).exists()).isTrue()
 
- // assert: fileSize 측정 (UDQ-2 / D9) — 다시 쓴 라이브러리 파일의 실제 길이
+ // assert: fileSize 측정 — 다시 쓴 라이브러리 파일의 실제 길이
  assertThat(item.fileSize).isNotNull()
  assertThat(item.fileSize!!).isGreaterThan(0L)
  assertThat(item.fileSize).isEqualTo(File(item.sourceUri).length())
@@ -409,7 +409,7 @@ class LibraryImportRoundTripTest : BaseTest() {
  // ════════════════════════════════════════════════════════════════
 
  /**
- * **LIB-INT-IMPORT-1-E**: 손상된 byte 시퀀스를 import 하면 magic 게이트가
+ * **LIB-INT-IMPORT-1-E**: 손상된 byte 시퀀스를 import 하면 스테이징 복사의 앞부분 판정이
  * [com.starpiece.docunote.domain.exception.InvalidDnoteFormatException] 또는 I/O 계열
  * 예외를 던지며, 인덱스에 변동이 없다. (LocalLibraryRepository.importFromStream
  * + LocalLibraryRepositoryTest.T28 패턴 인용)

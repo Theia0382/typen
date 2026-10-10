@@ -159,7 +159,7 @@ interface LibraryRepository {
      *    올릴 수 없는 크기(기술 상한)
      * 3. 열기 — manifest · 판(2.x · 3.0) · 구조 · 관계 불변식 검사
      * 4. 본문 선검증 — 전 원본을 읽어 체크섬 대조
-     * 5. 새 UUID 발급 (항상 새 ID, 파일 안의 문서 id · manifest 무시)
+     * 5. 새 항목 UUID 발급 (항상 새 ID — 파일 안의 문서 id 와 무관하다)
      * 6. 열린 문서를 내부 baseDir 의 `{newId}.dnote` 에 현행 형식(3.0)으로 다시 써서 등재 — 판과 무관하다(2.x 는 이때 3.0 이
      *    된다). manifest 표시명은 항목 표시명
      * 7. fileSize 측정 + 인덱스 추가

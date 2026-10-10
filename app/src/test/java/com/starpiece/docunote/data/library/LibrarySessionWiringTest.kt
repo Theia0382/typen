@@ -537,6 +537,9 @@ class LibrarySessionWiringTest : BaseTest() {
         }
 
         assertThat(thrown).isInstanceOf(CorruptedContainerException::class.java)
+        // 본문 선검증의 실패 분류를 지났다 — 본문 저장소가 원본을 얻지 못한 예외가 원인 사슬에 있다(코루틴 경계의 예외 복사가 한
+        // 겹을 더할 수 있어 사슬 전체에서 찾는다)
+        assertThat(generateSequence(thrown) { it.cause }.any { it is BodyUnavailableException }).isTrue()
         assertThat(importFailureMessage(thrown!!)).isEqualTo("Import 실패: 손상되었거나 호환되지 않는 .dnote 파일입니다")
         assertThat(repository.observeAll().first()).isEqualTo(itemsBefore)
         assertThat(baseDir.listFiles { f -> f.name.endsWith(".dnote") }!!.map { it.name }.toSet()).isEqualTo(filesBefore)
