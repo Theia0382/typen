@@ -45,6 +45,12 @@ import kotlinx.coroutines.launch
  * 4. 보이는 페이지부터 거리순으로 페이지마다 올린다. 한 페이지가 실패해도 나머지는 올리고, 실패한 페이지는 화면이
  *    LOD 로 그리다가 다음 갱신 때 다시 시도한다. 원본이 새로 올라온 페이지마다 [epoch] 를 올린다.
  *
+ * 앞 계획의 페이지 기억(키 집합 · 무게 · 다 올라 있음)을 다음 계획에 다시 쓴다 — 저장소 세대
+ * ([BodyStore.residencyGeneration])가 앞 계획이 끝났을 때 기대한 값(시작 세대 + 자기 축출 · 적재 호출 몫)과 같을 때만. 다르면
+ * 다른 호출(편집 고정 · 스포이드 적재 · 상주를 옮긴 끌어올림)이 맵을 바꾼 것이라 기억을 버리고, 세대는 같고 고정 전환만
+ * 늘었으면(저장의 끌어올림 · 재결선) 고정이 있거나 덜 올라간 페이지 기억만 버린다. 그래서 보통 계획은 바뀐 페이지만 저장소에
+ * 묻고, 내릴 것이 생길 수 있을 때만 축출하며, 다 올라 있는 페이지는 적재 확인을 건너뛴다. 계획 결과는 기억이 없을 때와 같다.
+ *
  * 내리기 · 올리기는 문서 값을 바꾸지 않는다 — 명령 · Undo · 자동 저장과 무관하다.
  *
  * @param scope 갱신을 돌리는 범위 — 편집 세션(ViewModel) 수명.
@@ -63,6 +69,11 @@ class ResidencyController(
     private val visible = MutableStateFlow<Set<PageId>>(emptySet())
     private val _epoch = MutableStateFlow(0L)
 
+    // 앞 계획의 페이지 기억과 그 기억이 맞는 저장소 상태 — 계획 디스패처의 수집 안에서만 읽고 쓴다(갱신은 하나씩 돈다).
+    private val memo = HashMap<PageId, PageMemo>()
+    private var token: MemoToken? = null
+    private var lastKeep: Set<PageId> = emptySet()
+
     // 문서의 원본 구성 — 앞 구성과 overlay 목록이 같은 페이지는 키 집합을 재사용하고, 같은 구성이면 내보내지 않는다.
     private val layout: Flow<BodyLayout> = document
         .scan<Document, BodyLayout?>(null) { previous, doc -> BodyLayout.of(doc, previous) }
@@ -77,6 +88,8 @@ class ResidencyController(
         // collectLatest 가 안쪽 수집(진행 중 계획 포함)을 버리고 새 저장소의 고정 전환으로 다시 수집한다.
         scope.launch(planDispatcher) {
             bound.collectLatest { store ->
+                // 기억은 키를, 토큰은 저장소를 쥔다 — 저장소를 바꾸거나 놓으면 비워 놓은 저장소 · 원본을 붙들지 않는다.
+                forget()
                 if (store == null) return@collectLatest
                 combine(visible, layout, store.pinTransitions) { pages, shape, _ -> pages to shape }
                     .collectLatest { (pages, shape) -> refresh(store, pages, shape) }
@@ -116,31 +129,87 @@ class ResidencyController(
     private suspend fun refresh(store: BodyStore, pages: Set<PageId>, layout: BodyLayout) {
         if (pages.isEmpty()) return
         val startNanos = System.nanoTime()
+
+        // 앞 계획의 기억이 저장소와 맞는지 — 세대가 기대값과 같으면 그 사이 맵을 바꾼 호출이 없었다. 세대는 같고 고정 전환만
+        // 늘었으면 저장의 끌어올림 · 재결선만 있었으므로 고정이 있거나 덜 올라간 페이지의 기억만 버린다(다 올라 있고 고정이
+        // 없는 페이지의 무게는 그대로다). 이 계획이 끝까지 가야 토큰을 다시 세운다 — 취소 · 실패한 계획 뒤에는 기억 없이 돈다.
+        val generation = store.residencyGeneration()
+        val transitions = store.pinTransitions.value
+        val previous = token
+        token = null
+        var forgotAll = false
+        var partlyForgot = false
+        if (previous == null || previous.store !== store || generation != previous.generation) {
+            memo.clear()
+            forgotAll = true
+        } else if (transitions != previous.pinTransitions) {
+            memo.values.removeIf { it.weight.pinnedBytes > 0 || !it.allResident }
+            partlyForgot = true
+        }
+
         val pageById = layout.pages.associateBy { it.id }
-        // 플래너는 보이는 페이지와 거리순으로 방문한 페이지의 무게만 묻는다 — 문서가 커도 예산 창 밖은 훑지 않는다.
+        val visited = HashSet<PageId>()
+        var keysChanged = false
+        // 플래너는 보이는 페이지와 거리순으로 방문한 페이지의 무게만 묻는다 — 문서가 커도 예산 창 밖은 훑지 않고, 기억한
+        // 페이지는 저장소에 묻지 않는다.
         val plan = ResidencyPlanner.plan(layout.pages.map { it.id }, pages, budgetBytes, store.pinnedBytes()) { id ->
-            weightOf(store, pageById.getValue(id))
+            visited += id
+            val page = pageById.getValue(id)
+            val remembered = memo[id]
+            if (remembered != null && remembered.keys == page.keys) {
+                remembered.weight
+            } else {
+                if (remembered != null) keysChanged = true
+                weightOf(store, page).also { memo[id] = PageMemo(page.keys, it, allResident = false) }
+            }
         }
         val keep = plan.keep
-        if (keep.isEmpty()) return
+        if (keep.isEmpty()) {
+            memo.clear()
+            return
+        }
 
+        // 내릴 것이 생길 수 있을 때만 축출한다 — 창을 떠난 페이지, 키 집합이 바뀐 페이지(지운 키의 상주), 기억을 버린 계획,
+        // 저장의 재결선(고정에서 상주로 바뀐 원본이 창 밖에 있을 수 있다 — 2.x 문서의 첫 저장).
         val keysOf = keep.associateWith { pageById.getValue(it).keys }
-        val evicted = store.evictExcept(keysOf.values.flatMapTo(HashSet()) { it })
+        val mayEvict = forgotAll || partlyForgot || keysChanged || (lastKeep - keep).isNotEmpty()
+        val evicted = if (mayEvict) store.evictExcept(keysOf.values.flatMapTo(HashSet()) { it }) else 0
+        if (mayEvict) memo.keys.retainAll(keep)
         val loadNanos = System.nanoTime()
 
         var loaded = 0
         var failed = 0
+        var loads = 0
         for (pageId in keep) {
+            val page = pageById.getValue(pageId)
+            val remembered = memo[pageId]
+            if (remembered != null && remembered.allResident && remembered.keys == page.keys) continue
             try {
-                if (loadMissing(store, keysOf.getValue(pageId))) {
+                val didLoad = loadMissing(store, page.keys)
+                if (didLoad) {
+                    loads++
                     loaded++
                     _epoch.update { it + 1 }
                 }
+                // 적재 뒤 무게는 메모리 무게 합이다. 같은 원본 키가 여러 페이지에 있으면 앞 페이지의 적재가 이 페이지 무게도
+                // 바꾸므로, 이 계획에서 적재가 있었으면 이 페이지 키도 다시 묻는다.
+                val weight = if (loads > 0 || remembered == null) weightOf(store, page) else remembered.weight
+                memo[pageId] = PageMemo(page.keys, weight, allResident = true)
             } catch (e: BodyUnavailableException) {
+                // loadMissing 은 load 를 부른 뒤에만 던진다 — 세대는 올랐지만 이 계획은 토큰을 세우지 않는다.
+                loads++
                 failed++
+                memo.remove(pageId)
                 logger.warning(TAG, "page originals unavailable, drawing LOD: page=${pageId.raw} key=${e.keyRaw}")
             }
         }
+
+        // 기억은 이 계획이 방문한 페이지 것만 남긴다 — 지난 키 집합이 키 · 고정 원본의 수명을 늘리지 않게. 적재가 있었으면
+        // 남기지 않을 페이지의 기억(공유 키로 무게가 바뀌었을 수 있다)도 버린다.
+        memo.keys.retainAll(visited)
+        if (loads > 0) memo.keys.retainAll(keep)
+        lastKeep = keep
+        if (failed == 0) token = MemoToken(store, generation + (if (evicted > 0) 1 else 0) + loads, transitions)
         logger.debug(
             TAG,
             "residency plan visible=${pages.size} keep=${keep.size} evicted=$evicted loaded=$loaded failed=$failed " +
@@ -167,10 +236,22 @@ class ResidencyController(
         return true
     }
 
+    private fun forget() {
+        memo.clear()
+        token = null
+        lastKeep = emptySet()
+    }
+
     private fun BodyLookup.peekAny(key: BodyKey): Any? = when (key) {
         is StrokeBodyKey -> peek(key)
         is MediaBodyKey -> peek(key)
     }
+
+    /** 페이지 하나의 기억 — [keys] 가 지금 구성의 그 페이지 키 집합과 같을 때만 쓴다. */
+    private class PageMemo(val keys: Set<BodyKey>, val weight: PageWeight, val allResident: Boolean)
+
+    /** 기억이 맞는 저장소 상태 — 그 계획이 끝났을 때 기대하는 세대와 고정 전환 횟수. */
+    private class MemoToken(val store: BodyStore, val generation: Long, val pinTransitions: Long)
 
     private companion object {
         const val TAG = "ResidencyController"
