@@ -1,5 +1,6 @@
 package com.starpiece.docunote.data.serializer.dnote.v3
 
+import android.util.Log
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.data.serializer.dnote.DnoteChecksum
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
@@ -62,10 +63,11 @@ internal class DnoteV3Writer(private val json: Json) {
         val zip = ZipOutputStream(NoCloseOutputStream(output), Charsets.UTF_8).apply { setLevel(DEFLATE_LEVEL) }
         try {
             val parts = mutableListOf<DnotePartEntry>()
+            val tally = OriginTally()
             writeStored(zip, DnoteFormat.MIMETYPE_ENTRY_NAME, DnoteFormat.MIME_TYPE.toByteArray(Charsets.UTF_8))
 
             val images = collectImages(document, origins)
-            for (image in images.values) parts += writeMedia(zip, image, origins)
+            for (image in images.values) parts += writeMedia(zip, image, origins, tally)
             for (image in images.values) {
                 val lod = image.lod as? ImageLod.Encoded ?: continue
                 parts += writeStoredPart(zip, DnoteV3Entries.imageLod(image.body.raw), IMAGE_LOD_TYPE, lod.bytes, required = true)
@@ -88,7 +90,7 @@ internal class DnoteV3Writer(private val json: Json) {
                 }
                 val bodies = RecordEntryCodec.encode(
                     StrokeBodyCodec.MAGIC,
-                    strokes.map { RecordEntryCodec.Record(it.body.raw, strokePayload(it, origins)) },
+                    strokes.map { RecordEntryCodec.Record(it.body.raw, strokePayload(it, origins, tally)) },
                 )
                 parts += writeStoredPart(zip, DnoteV3Entries.pageStrokes(page.id), STROKES_TYPE, MediaBytes(bodies), required = true)
                 val lods = RecordEntryCodec.encode(
@@ -101,6 +103,8 @@ internal class DnoteV3Writer(private val json: Json) {
             parts += writeDocumentEntry(zip, document)
             writeManifest(zip, document, parts)
             zip.finish()
+            // 원본 출처 집계 — 메모리 원본을 부호화했는가, 옛 항목을 옮겼는가(저장 경로 판정의 관측점).
+            Log.d(TAG, "v3 written: document=${document.id.raw} $tally")
         } catch (e: kotlinx.serialization.SerializationException) {
             throw SerializationException("Failed to serialize document: ${document.id.raw}", e)
         } finally {
@@ -157,10 +161,11 @@ internal class DnoteV3Writer(private val json: Json) {
             (a.widthPx == b.widthPx && a.heightPx == b.heightPx && a.bytes.contentEquals(b.bytes)))
     }
 
-    private fun strokePayload(stroke: StrokeElement, origins: BodyOrigins): ByteArray =
+    private fun strokePayload(stroke: StrokeElement, origins: BodyOrigins, tally: OriginTally): ByteArray =
         when (val origin = origins.originOf(stroke.body)) {
-            is BodyOrigin.InMemory -> StrokeBodyCodec.encodePayload(origin.body)
+            is BodyOrigin.InMemory -> StrokeBodyCodec.encodePayload(origin.body).also { tally.strokesInMemory++ }
             is BodyOrigin.Stored -> {
+                tally.strokesStored++
                 if (origin.encoded.codecVersion != RecordEntryCodec.VERSION) {
                     throw SerializationException(
                         "옮길 수 없는 획 레코드 부호 판입니다 (key=${stroke.body.raw}, version=${origin.encoded.codecVersion})"
@@ -170,11 +175,15 @@ internal class DnoteV3Writer(private val json: Json) {
             }
         }
 
-    private fun writeMedia(zip: ZipOutputStream, image: ImageElement, origins: BodyOrigins): DnotePartEntry =
+    private fun writeMedia(zip: ZipOutputStream, image: ImageElement, origins: BodyOrigins, tally: OriginTally): DnotePartEntry =
         when (val origin = origins.originOf(image.body)) {
             // media 항목은 선택 part 다(2.x 와 같음 — 참조 검사는 구조 해석이 한다).
-            is BodyOrigin.InMemory -> writeStoredPart(zip, image.body.raw, image.mimeType, origin.body.bytes, required = false)
+            is BodyOrigin.InMemory -> {
+                tally.mediaInMemory++
+                writeStoredPart(zip, image.body.raw, image.mimeType, origin.body.bytes, required = false)
+            }
             is BodyOrigin.Stored -> {
+                tally.mediaStored++
                 val encoded = origin.encoded
                 zip.putNextEntry(storedEntry(image.body.raw, encoded.byteLength, encoded.crc32))
                 val digest = DnoteChecksum.newDigest()
@@ -250,7 +259,19 @@ internal class DnoteV3Writer(private val json: Json) {
         zip.closeEntry()
     }
 
+    /** 한 번의 쓰기에서 원본 출처별로 쓴 획 · 이미지 수. */
+    private class OriginTally {
+        var strokesInMemory = 0
+        var strokesStored = 0
+        var mediaInMemory = 0
+        var mediaStored = 0
+
+        override fun toString() =
+            "strokes inMemory=$strokesInMemory stored=$strokesStored media inMemory=$mediaInMemory stored=$mediaStored"
+    }
+
     private companion object {
+        const val TAG = "DnoteV3Writer"
         const val DEFLATE_LEVEL = 6
         const val DIGEST_BUFFER_SIZE = 8 * 1024
         const val STROKES_TYPE = "application/vnd.docunote.strokes"

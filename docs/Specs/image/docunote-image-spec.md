@@ -194,7 +194,7 @@ interface ImageEngine {
 
 **sealed 분기**: `PageElement` (sealed interface) 의 자식 3/3.
 
-**직렬화**: kotlinx 직렬화 어노테이션이 없다 — wire 2.7 형상(갈래 이름 `"image"` · `referenceKey` 문자열)은 Data 의 overlay 직렬화기가 쓰고 읽는다([Storage Spec](/Specs/storage/docunote-storage-spec) §8.1).
+**직렬화**: kotlinx 직렬화 어노테이션이 없다 — wire 형상(갈래 이름 `"image"` · `referenceKey` 문자열, 3.0 은 LOD 크기 `lod` 를 더한다)은 Data 의 overlay 직렬화기가 쓰고 읽는다([Storage Spec](/Specs/storage/docunote-storage-spec) §8.1 · [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §6.6.4).
 
 ```kotlin
 class ImageElement(
@@ -358,17 +358,17 @@ data class ImageCrop(
 | `jpg` | `image/jpeg` |
 | `webp` | `image/webp` |
 
-**Serialize 흐름** (`DnoteDocumentSerializer.serialize`):
+**Serialize 흐름** (`DnoteDocumentSerializer.serialize` — wire 3.0):
 
 1. Document의 모든 `Page.overlays`에서 `ImageElement`를 traversal
-2. 각 element 의 원본 키로 받은 원본 조회에서 바이트를 찾아 참조 키(`body.raw`)별로 모은다 — 원본이 없으면 `BodyUnavailableException`, 같은 참조 키의 element 들이 서로 다른 바이트를 가지면 저장을 실패시킨다([Storage Spec](/Specs/storage/docunote-storage-spec) §8.2)
-3. 모은 바이트를 참조 키 이름의 ZIP `media/` entry로 write — 모든 이미지 element 의 원본을 찾아 쓰므로 참조 키와 media entry 는 언제나 일치한다
+2. 참조 키(`body.raw`)마다 처음 만난 element 하나로 원본 출처를 얻는다 — 메모리 원본이면 그 바이트를, 메모리에 없는 컨테이너 원본이면 옛 media 항목 바이트를 그대로 옮겨 참조 키 이름의 `media/` entry 로 쓴다. 원본을 얻을 수 없으면 `BodyUnavailableException`, 같은 참조 키의 다른 원본 키 인스턴스는 두 원본이 메모리에 있고 내용이 같을 때만 허용한다([Storage Spec](/Specs/storage/docunote-storage-spec) §8.2)
+3. 부호화된 LOD 는 `lod/{media 파일 이름}.webp` 항목으로 쓰고, `document.json` 의 이미지 객체에 LOD 크기(또는 디코드 불가 표시)를 싣는다([.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §6.6.4 · §16)
 
-**Deserialize 흐름** (`DnoteDocumentSerializer.deserialize`):
+**열기 흐름** (`DnoteDocumentSerializer.open`):
 
-1. ZIP entry 전부를 read
-2. `document.json` 해석이 참조 키를 처음 만날 때 media entry 바이트를 그 읽기의 본문 저장소에 원본으로 고정하고 이미지 LOD 를 만든다 — entry 가 없으면 컨테이너 손상으로 거부(§13)
-3. 같은 참조 키의 element 들은 원본 키 하나(= 원본 하나 · LOD 하나)를 공유한다
+- **3.0** — `document.json` 해석이 참조 키를 원본 키로 바꾸고(같은 참조 키는 원본 키 하나), media 항목이 있는지 확인하고, LOD 를 이미지 LOD 항목(키당 한 번)이나 디코드 불가 표시에서 읽는다 — 원본 바이트는 읽지 않는다. 원본은 본문 저장소(열린 컨테이너의 세션)가 처음 찾을 때 media 항목에서 읽고 SHA-256 을 대조한다
+- **2.x** — 참조 키를 처음 만날 때 media entry 바이트를 그 읽기의 본문 저장소에 원본으로 고정하고 이미지 LOD 를 만든다
+- 어느 판이든 media entry 가 없으면 컨테이너 손상으로 거부한다(§13)
 
 정본은 [Storage Spec](/Specs/storage/docunote-storage-spec) §8 이다.
 
@@ -710,7 +710,7 @@ class ImageRendererImpl(
 #### 5.2.1 렌더링 알고리즘 (render / renderImageElement) [목표 설계]
 
 1. **좌표 변환**: `CoordinateSystem.emuToPixel`로 `ImageElement.bounds` (RectEMU, Long) -> pixel (Float) 변환
-2. **Bitmap 해석**: 원본을 렌더 문맥의 원본 조회에서 `peek(element.body)` 로 찾는다 — 있으면 `imageBitmapCache.get(element.body, 원본)`, 없고 화면이면 LOD(`Encoded` → `getLod`, `Undecodable` → 비트맵 없음 → placeholder), 없고 PDF · 썸네일이면 `BodyUnavailableException`(그 매체는 렌더 전에 원본을 모두 확보한다 — [Renderer Spec](/Specs/renderer/docunote-renderer-spec)). cache miss 시에만 디코딩한다(§5.3). committed 렌더와 crop 프리뷰가 같은 해석 함수를 쓴다
+2. **Bitmap 해석**: 원본을 렌더 문맥의 원본 조회에서 `peek(element.body)` 로 찾는다 — 있으면 `imageBitmapCache.get(element.body, 원본)`, 없고 화면이면 LOD(`Encoded` → `getLod`, `Undecodable` → 비트맵 없음 → placeholder), 없고 PDF · 썸네일이면 `BodyUnavailableException`(그 매체는 페이지를 그리기 전에 그 페이지 원본을 확보한다 — [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §26). cache miss 시에만 디코딩한다(§5.3). committed 렌더와 crop 프리뷰가 같은 해석 함수를 쓴다
 3. **Transform 적용**: `CanvasTransformHelper.withElementTransform`으로 `element.transform` Canvas 적용 (pivot = `element.bounds` 중심 — crop 적용 시에도 가시 crop-window 중심이 pivot이라 편집 프리뷰·핸들·hit 판정과 정합)
 4. **crop 클립**: `element.style.crop` non-null 이면 정규화 분율을 소스 픽셀 `Rect` 로 사상(`cropToSrcRect`)해 `drawBitmap` 의 `src` 인자로 넘긴다 — null 이면 `src == null` (전체 소스)
 5. **렌더링**: Bitmap 존재 시 `Canvas.drawBitmap(bitmap, src, dstRect, bitmapPaint)`, null 시 placeholder 렌더링
@@ -1076,6 +1076,7 @@ graph LR
 | [ADR-0217](/Decisions/ADR-0217-원본상주범위와LOD표시) | 직접 — §5.2 렌더가 원본이 없을 때 화면에서만 LOD 를 그리고 PDF · 썸네일은 원본으로만 그리는 근거 |
 | [ADR-0220](/Decisions/ADR-0220-LOD는원본이생기는순간만든다) | 직접 — §4.4 배치 준비 · §3.2 읽기가 이미지 LOD 를 원본이 생기는 순간 만드는 근거 |
 | [ADR-0221](/Decisions/ADR-0221-원본조회는렌더매체문맥이운반한다) | 직접 — §5.1 · §5.2 렌더러가 원본 출처를 주입받지 않고 렌더 문맥(`RenderMediaContext.bodies`)에서 읽는 근거 |
+| [ADR-0222](/Decisions/ADR-0222-획본문LOD의이진부호와무압축항목) | 직접 — 3.0 이 이미지 원본 · LOD 를 무압축(STORED) 항목으로 담고 `document.json` 에 LOD 크기를 싣는 근거 |
 | [ADR-0204](/Decisions/ADR-0204-렌더파이프라인전역캐시무효화진입점의폐지) | 직접 — §5.3 비트맵 캐시의 공개 표면이 조회 · 통계뿐이고 비우는 API 없이 상한 LRU · 같은 키 다른 원본 교체로만 항목이 바뀌는 근거 |
 | [ADR-0168](/Decisions/ADR-0168-배치판정입력의잉크경계와선폭반영) | 직접 — §2.3 `inkOutsetEmu`(테두리 잉크 돌출량), §4.4 "페이지 경계" 항의 판정 입력(잉크 경계), `updateSelectedImageStyle` · `commitImageCrop` 커밋의 페이지 안 평행 이동 근거 |
 | [ADR-0219](/Decisions/ADR-0219-이미지긴변상한산식의Domain단일권위와표본정확축소디코드) | 직접 — §5.3 · §6.2 의 표본 + 정확 축소 디코드와 §2.7 · §11 의 긴 변 상한 산식 단일 권위(`ImageDownscale`)의 근거 |
@@ -1092,7 +1093,7 @@ graph LR
 | `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageStyle.kt` | `ImageStyle` / `ImageCrop` — 테두리 + crop 스타일 모델 (§2.4) |
 | `app/src/main/java/com/starpiece/docunote/domain/image/model/MediaBytes.kt` | 읽기 전용 원본 바이트 `MediaBytes` (§13) |
 | `app/src/main/java/com/starpiece/docunote/domain/document/body/` | 원본 키 · 원본 · 이미지 LOD · LOD 인코더 포트 · 조회 / 고정 포트 ([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12 정본) |
-| `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/OverlayWireSerializer.kt` | 이미지 element 의 `document.json` 형상(참조 키 문자열) · 읽을 때 컨테이너 media 항목 바이트 고정 · 이미지 LOD 생성 (§13) |
+| `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/v3/OverlayWireV3Serializer.kt` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/OverlayWireSerializer.kt` | 이미지 element 의 `document.json` 형상 — 3.0(참조 키 · LOD 크기, LOD 항목 읽기) · 2.x 읽기(media 항목 바이트 고정 · 이미지 LOD 생성) (§13) |
 | `app/src/main/java/com/starpiece/docunote/presentation/image/lod/BitmapImageLodEncoder.kt` | 이미지 LOD 인코더 구현 (§13.1) |
 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt` | 배치 모드(준비·고스트·확정·취소) + 스타일 편집 ViewModel + `ImageInsertMode` · `PendingImagePlacement` · `PlacementGhost` (§4.1~§4.4 · §12) |
 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt` | 선택/이동/크기/회전/crop/삭제/순서 조정 공통 조작 SSoT — Shape 와 공유 (§4.2·§4.3·§4.4) |
@@ -1180,22 +1181,22 @@ graph LR
 | 현재 문서 | 편집 세션의 문서 값 |
 | Undo/redo 이력 | 편집 엔진의 스냅샷(현재 문서에서 지운 이미지도 Undo 로 되살릴 수 있는 동안) · 되돌림 요청(화면이 소진할 때까지) |
 | 진행 중인 저장 | 자동 저장 · 화면 이탈 뒤 앱 수명 스코프의 저장 · 복구 스냅샷 기록이 쥔 문서 값 |
-| 저장 뒤 썸네일 · Library 단발 연산 | 저장 · Import 뒤 비동기 썸네일 생성, 이름 변경 · PDF 내보내기 · Import 선검증이 쥔 문서 값과 그 열기의 본문 저장소 |
+| 저장 뒤 썸네일 · Library 단발 연산 | 저장 · Import 뒤 비동기 썸네일 생성, 이름 변경 · PDF 내보내기 · Import 선검증이 쥔 문서 값. 단발 연산 저장소는 읽은 원본을 남기지 않으므로 그 원본은 그 연산이 페이지를 그리는 동안의 페이지 단위 조회만 쥔다 |
 | 배치 모드 | 대기 이미지 · 고스트 (§12.3) |
 
 - 비트맵 캐시는 원본 키를 약한 참조로만 기억한다(§5.3) — 보유자가 아니다.
-- 저장 · PDF · 썸네일은 문서와 한 쌍인 원본 조회에서 원본을 찾는다 — 지금 저장소는 모든 원본을 고정하므로 원본 키를 쥔 문서 값의 원본은 언제나 찾을 수 있다.
+- 저장 · PDF · 썸네일은 문서와 한 쌍인 원본 조회에서 원본을 찾는다 — 메모리에 없으면 그 열기의 컨테이너에서 읽는다. 편집 화면은 설치 전에 문서의 모든 원본을 올리므로 편집 세션의 원본은 메모리에 있다. 저장이 파일을 교체하기 전에, 문서는 참조하지 않지만 Undo 이력 등이 아직 쥔 원본은 메모리로 끌어올려 고정한다([Storage Spec](/Specs/storage/docunote-storage-spec) §13.3).
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/body/MemoryBodyStore.kt:MemoryBodyStore` · `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:cancelPlacement`
 
 ### 13.3 wire 형상과 직렬화 결선 [계약]
 
-- `ImageElement` 는 kotlinx 직렬화 어노테이션이 없다. Data 의 overlay 직렬화기가 갈래 이름 `"image"` 와 원본 키의 `raw` 를 `referenceKey` 로 쓴다 — `document.json` 의 이미지 element 는 참조 키 문자열을 직접 가진 2.7 형상과 바이트가 같다([.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §6.6.4). LOD 는 wire 에 실리지 않는다.
-- 읽기는 참조 키를 읽기 지역 키 표로 원본 키로 바꾸고, 처음 만날 때 그 컨테이너의 media 항목에서 바이트를 찾아 그 읽기의 본문 저장소에 고정하고 이미지 LOD 를 만든다 — 항목이 없으면 컨테이너 손상(`CorruptedContainerException`)으로 거부한다. 읽기 결선은 그 컨테이너의 항목 맵 · 키 표 · 저장소를 쥐므로 읽기 호출의 지역 값이다.
-- 결선(기본 Json 설정 + overlay contextual)은 직렬화기의 합성 지점 하나(`documentWriteJson` · `documentReadJson`)가 만든다. 그 결선이 없는 Json 은 Page 를 encode · decode 하지 못한다.
-- 쓰기의 바이트 수집 · media 항목 형식은 [Storage Spec](/Specs/storage/docunote-storage-spec) §8 이 소유한다.
+- `ImageElement` 는 kotlinx 직렬화 어노테이션이 없다. Data 의 overlay 직렬화기가 갈래 이름 `"image"` 와 원본 키의 `raw` 를 `referenceKey` 로 쓴다 — wire 3.0 은 여기에 LOD 크기 `lod` 를 더하고 LOD 바이트를 별도 항목에 둔다([.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §6.6.4 · §16). wire 2.x 는 LOD 를 싣지 않는다.
+- 3.0 읽기는 참조 키를 읽기 지역 키 표로 원본 키로 바꾸고 media 항목 존재만 확인한다 — 원본 바이트는 세션이 처음 찾을 때 읽는다. 2.x 읽기는 처음 만날 때 media 항목 바이트를 그 읽기의 본문 저장소에 고정하고 이미지 LOD 를 만든다. 어느 쪽이든 항목이 없으면 컨테이너 손상(`CorruptedContainerException`)으로 거부한다. 읽기 결선은 그 컨테이너의 항목 접근 · 키 표를 쥐므로 읽기 호출의 지역 값이다.
+- 결선(기본 Json 설정 + overlay contextual)은 직렬화기의 합성 지점 하나(`composeDocumentJson`)가 만든다. 그 결선이 없는 Json 은 Page 를 encode · decode 하지 못한다.
+- 쓰기의 원본 출처 · media 항목 형식은 [Storage Spec](/Specs/storage/docunote-storage-spec) §8 이 소유한다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/OverlayWireSerializer.kt:OverlayWireSerializer` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:documentWriteJson` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:documentReadJson`
+코드 대응: `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/v3/OverlayWireV3Serializer.kt:OverlayWireV3Serializer` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/OverlayWireSerializer.kt:OverlayWireSerializer` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:composeDocumentJson` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/v3/DnoteV3Writer.kt:writeMedia`
 
 ---
 

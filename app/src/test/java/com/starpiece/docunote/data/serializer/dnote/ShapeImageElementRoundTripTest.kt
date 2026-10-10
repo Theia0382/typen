@@ -81,7 +81,7 @@ import com.starpiece.docunote.mediaBytes
 class ShapeImageElementRoundTripTest {
 
  private val serializer = DnoteDocumentSerializer(TestImageLodEncoder)
- /** 프로덕션 `document.json` 쓰기와 같은 [Json] ([DnoteDocumentSerializer.documentWriteJson]). */
+ /** 2.7 테스트 writer 의 `document.json` 쓰기와 같은 [Json] ([Dnote27TestWriter.documentWriteJson]). */
  private val json: Json = testOverlayWriteJson()
 
  /**

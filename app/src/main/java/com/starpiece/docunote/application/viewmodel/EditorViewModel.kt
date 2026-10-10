@@ -165,7 +165,7 @@ data class CurrentPageSettings(
  *
  * // document / cursor / selection 변경 시 자동 recomposition
  * Canvas(modifier = Modifier.fillMaxSize()) {
- * renderDocument(document, cursor, selection)
+ * // document · cursor · selection 으로 그린다
  * }
  * }
  *

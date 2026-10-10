@@ -122,7 +122,7 @@ class StrokeElement(
 }
 ```
 
-element 형태(머리 · 원본 키 · LOD)의 정본은 [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.9.1 · §12 다. kotlinx 직렬화 어노테이션이 없다 — wire 2.7(점은 page-local 절대 EMU)은 Data 의 overlay 직렬화기가 쓰고 읽는다([Storage Spec](/Specs/storage/docunote-storage-spec) §8.1).
+element 형태(머리 · 원본 키 · LOD)의 정본은 [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.9.1 · §12 다. kotlinx 직렬화 어노테이션이 없다 — wire 3.0(점은 원본 그대로 페이지 레코드 항목에 이진 부호로, `document.json` 에는 원본 항목 이름 `body`)은 Data 의 overlay 직렬화기 · 3.0 writer 가 쓰고 읽으며, 2.x(점은 page-local 절대 EMU 인라인)는 읽기만 한다([Storage Spec](/Specs/storage/docunote-storage-spec) §8.1 · [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §6.6.2 · §17).
 
 **invariant**:
 
@@ -929,6 +929,7 @@ graph TD
 | [ADR-0216](/Decisions/ADR-0216-획LOD의element별벡터형태) | 획 LOD 의 element 별 벡터 형태 | §2.1 · §4.5 · §5 의 획 LOD(솎은 정수 상대 점 · 필압 단계)가 지우개 판정 · 화면 렌더의 대체 점 열이 되는 근거 |
 | [ADR-0220](/Decisions/ADR-0220-LOD는원본이생기는순간만든다) | LOD 는 원본이 생기는 순간 만든다 | §2.1 `StrokeElement.create`(획 확정)가 LOD 를 함께 만드는 근거 |
 | [ADR-0221](/Decisions/ADR-0221-원본조회는렌더매체문맥이운반한다) | 원본 조회는 렌더 매체 문맥이 운반한다 | §5.1 · §5.2 렌더러가 점을 `RenderMediaContext.bodies` 에서 찾는 근거 |
+| [ADR-0222](/Decisions/ADR-0222-획본문LOD의이진부호와무압축항목) | 획 본문 · LOD 의 이진 부호와 무압축 항목 | §1 직렬화 — 3.0 이 획 원본 · LOD 를 페이지 레코드 항목에 이진 부호로 담는 근거 |
 
 ---
 

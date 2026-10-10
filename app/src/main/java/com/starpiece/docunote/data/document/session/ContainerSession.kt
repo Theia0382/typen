@@ -1,5 +1,6 @@
 package com.starpiece.docunote.data.document.session
 
+import android.util.Log
 import com.starpiece.docunote.data.serializer.dnote.DnoteChecksum
 import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
 import com.starpiece.docunote.data.serializer.dnote.DnoteManifest
@@ -97,9 +98,13 @@ internal class ContainerSession(val file: File, private val zip: ZipFile, val in
         } catch (_: IOException) {
             // 닫기 실패는 읽은 결과에 영향이 없다.
         }
+        // 세션 수명의 관측점 — 마지막 보유가 닫히고 진행 중 읽기가 끝나 핸들을 실제로 놓은 시점.
+        Log.d(TAG, "container closed: file=${file.name} entryReads=${entryReads.get()}")
     }
 
     companion object {
+
+        private const val TAG = "ContainerSession"
 
         private val manifestJson = Json { ignoreUnknownKeys = true }
 

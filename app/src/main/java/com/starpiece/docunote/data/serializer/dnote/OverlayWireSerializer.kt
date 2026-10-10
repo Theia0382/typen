@@ -154,7 +154,7 @@ internal class OverlayWireSerializer private constructor(private val reader: Rea
     }
 }
 
-/** 획 element 의 wire 2.7 형상 — 점은 page-local 절대 EMU. 필드 순서가 `document.json` 의 순서다. */
+/** 획 element 의 wire 2.x 형상 — 점은 page-local 절대 EMU. 필드 순서가 `document.json` 의 순서다. */
 @Serializable
 internal class StrokeWire(
     val id: ElementId,
@@ -166,7 +166,7 @@ internal class StrokeWire(
     val points: List<StrokePoint>
 )
 
-/** 이미지 element 의 wire 2.7 형상 — 원본 바이트 대신 참조 키 문자열. 필드 순서가 `document.json` 의 순서다. */
+/** 이미지 element 의 wire 2.x 형상 — 원본 바이트 대신 참조 키 문자열. 필드 순서가 `document.json` 의 순서다. */
 @Serializable
 internal class ImageWire(
     val id: ElementId,

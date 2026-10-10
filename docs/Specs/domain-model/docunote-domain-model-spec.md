@@ -1209,6 +1209,7 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 | [ADR-0218](/Decisions/ADR-0218-Undo이력원본의메모리보유와Undo깊이상한) | Undo 이력 원본의 메모리 보유와 Undo 깊이 상한 | §12.4 I-BK4 의 "Undo/redo 스냅샷이 쥔 키의 원본은 남는다" 의 근거 |
 | [ADR-0220](/Decisions/ADR-0220-LOD는원본이생기는순간만든다) | LOD 는 원본이 생기는 순간 만든다 | §3.9.1 · §3.9.3 의 `lod` 가 기본값 없는 필수 값이고, 획 확정 · 이미지 고름 · 2.x 읽기에서 만든다는 §12.3 규정의 근거 |
 | [ADR-0221](/Decisions/ADR-0221-원본조회는렌더매체문맥이운반한다) | 원본 조회는 렌더 매체 문맥이 운반한다 | §12.4 원본 조회 포트(`BodyLookup`)를 모델 · 렌더러가 주입받지 않고 렌더 문맥 · 호출 인자로 받는 결선의 근거 |
+| [ADR-0224](/Decisions/ADR-0224-저장은메모리에있는원본을새로부호화하고메모리에없는원본만옮겨쓴다) | 저장은 메모리에 있는 원본을 새로 부호화하고 메모리에 없는 원본만 옮겨 쓴다 | §12.4 쓰는 쪽 포트(`BodyOrigins` — 원본 출처 · 끌어올림 · 재결선)와 보유 공유(`share`)의 근거 |
 
 ---
 
@@ -1231,7 +1232,7 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 | `BodyKey` / `StrokeBodyKey` / `MediaBodyKey` · `BodyKeys` · `BodyKeyInterner` (원본 키 발급) | §12.1 | `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyKey.kt:BodyKeys` · `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyKey.kt:BodyKeyInterner` |
 | `Body` / `StrokeBody` (`fromAbsolute`) / `MediaBody` · `StrokePointSource` / `StrokePoints` (원본 · 점 열) | §12.2 | `app/src/main/java/com/starpiece/docunote/domain/document/body/Body.kt:StrokeBody` · `app/src/main/java/com/starpiece/docunote/domain/document/body/StrokePointSource.kt:StrokePoints` |
 | `StrokeLod` / `ImageLod` · `LodFactory` · `ImageLodEncoder` (LOD · 생성기 · 이미지 인코더 포트) | §12.3 | `app/src/main/java/com/starpiece/docunote/domain/document/body/LodFactory.kt:LodFactory` · `app/src/main/java/com/starpiece/docunote/domain/document/body/ImageLod.kt:ImageLod` · `app/src/main/java/com/starpiece/docunote/domain/document/body/ImageLodEncoder.kt:ImageLodEncoder` |
-| `BodyLookup` / `BodyPinning` / `BodyStore` · `MemoryBodyStore` · `BodyUnavailableException` (원본 조회 · 고정 포트 · 메모리 저장소) | §12.4 | `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyLookup.kt:BodyStore` · `app/src/main/java/com/starpiece/docunote/domain/document/body/MemoryBodyStore.kt:MemoryBodyStore` |
+| `BodyLookup` / `BodyPinning` / `BodyResidency` / `BodyOrigins` / `BodyStore` · `MemoryBodyStore` · `BodyUnavailableException` · `Document.bodyKeys` (원본 조회 · 고정 · 적재 · 출처 · 보유 공유 포트 · 메모리 저장소 · 원본 키 집합) | §12.1 · §12.4 | `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyLookup.kt:BodyStore` · `app/src/main/java/com/starpiece/docunote/domain/document/body/MemoryBodyStore.kt:MemoryBodyStore` |
 | `translatedIntoPage` (페이지 안 평행 이동 — 도형·이미지, 손글씨는 그대로) · `ShapeElement.translated` / `ImageElement.translated` (offset 이동 사본) | §5.2 I-P6 | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:translatedIntoPage` · `app/src/main/java/com/starpiece/docunote/domain/document/model/ShapeElement.kt:translated` · `app/src/main/java/com/starpiece/docunote/domain/document/model/ImageElement.kt:translated` |
 | `inkBoundsEmu` (잉크 경계 — 배치 판정 입력) · `ShapeElement.inkOutsetEmu` / `ImageElement.inkOutsetEmu` (선 잉크 돌출량) | §3.9 · §5.2 I-P6 | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:inkBoundsEmu` · `app/src/main/java/com/starpiece/docunote/domain/document/model/ShapeElement.kt:inkOutsetEmu` · `app/src/main/java/com/starpiece/docunote/domain/document/model/ImageElement.kt:inkOutsetEmu` |
 | `StackingTier` (겹침 층 배정) | §3.9 · §5.8 | `app/src/main/java/com/starpiece/docunote/domain/document/model/StackingTier.kt:StackingTier` |
@@ -1285,15 +1286,17 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 
 ## 12. 원본 키 · 원본 · LOD [계약]
 
-획 · 이미지 element 의 원본(획 점 목록 · 이미지 원본 바이트)은 element 밖에 두고, element 는 원본 키와 LOD 를 갖는다(§3.9.1 · §3.9.3, [ADR-0215](/Decisions/ADR-0215-문서원본의문서값밖보유와페이지단위컨테이너형식30)). 원본 키 · 원본 · LOD · 원본 조회 포트 · 메모리 저장소는 `domain/document/body` 에 있고 Android 비의존이다. 원본을 메모리에서 내리고 다시 올리는 상주 관리는 이 절의 범위 밖이다 — 지금 저장소는 모든 원본을 고정한다.
+획 · 이미지 element 의 원본(획 점 목록 · 이미지 원본 바이트)은 element 밖에 두고, element 는 원본 키와 LOD 를 갖는다(§3.9.1 · §3.9.3, [ADR-0215](/Decisions/ADR-0215-문서원본의문서값밖보유와페이지단위컨테이너형식30)). 원본 키 · 원본 · LOD · 본문 저장소 포트 · 메모리 저장소는 `domain/document/body` 에 있고 Android 비의존이다. 열린 3.0 파일의 원본을 필요할 때 읽는 세션 저장소는 Data 의 구현이다([Storage Spec](/Specs/storage/docunote-storage-spec) §13). 무엇을 언제 메모리에 둘지(상주 규칙)는 소비자가 정한다 — 편집 화면은 설치 전에 전 원본을 올린다.
 
 ### 12.1 원본 키 [계약]
 
 - `BodyKey`(sealed) · `StrokeBodyKey` · `MediaBodyKey` — 원본 하나를 가리키는 키. `equals` · `hashCode` 를 재정의하지 않는다 — 같음은 인스턴스 정체성이다(I-BK3). `raw` 는 `.dnote` 항목 이름 · 로그용이며 같음의 근거가 아니다.
-- 발급은 `BodyKeys` 한 곳이다(생성자는 모듈 밖에서 부를 수 없다): `newStroke()` — `raw` = `stroke-{UUID}`(wire 에 실리지 않는다), `newMedia(mimeType)` — `raw` = `media/img-{UUID}.{ext}`(확장자는 `mimeType` 포함 판정: `jpeg` · `jpg` → `jpg`, `webp` → `webp`, 그 밖 → `png` — [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §7 명명 규칙), `interner()` — 컨테이너를 한 번 읽는 동안 같은 `raw` 를 한 인스턴스로 모으는 읽기 지역 표(I-BK2). 표를 읽기 사이에 공유하지 않는다 — 다른 열기의 원본이 같은 키로 묶인다.
+- 발급은 `BodyKeys` 한 곳이다(생성자는 모듈 밖에서 부를 수 없다): `newStroke()` — `raw` = `stroke-{UUID}`(wire 에 실리지 않는다), `newMedia(mimeType)` — `raw` = `media/img-{UUID}.{ext}`(확장자는 `mimeType` 포함 판정: `jpeg` · `jpg` → `jpg`, `webp` → `webp`, 그 밖 → `png` — [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §7 명명 규칙), `interner()` — 컨테이너를 한 번 읽는 동안 같은 `raw` 를 한 인스턴스로 모으는 읽기 지역 표(I-BK2 — 이미지는 `media(raw)`, 3.0 의 획은 `stroke(raw)`). 표를 읽기 사이에 공유하지 않는다 — 다른 열기의 원본이 같은 키로 묶인다. 표는 중복을 막지 않는다 — 3.0 에서 두 획이 같은 `raw` 를 가지면 손상으로 거부하는 것은 reader 다(앱은 획 키를 공유하지 않는다).
 - 원본이 바뀌면 새 키다(I-BK1) — 편집은 원본을 고치지 않고 새 원본 · 새 키를 만든다.
 
-**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyKey.kt:BodyKey` · `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyKey.kt:BodyKeys` · `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyKey.kt:BodyKeyInterner`
+- 문서의 원본 키 집합 `Document.bodyKeys()` — 모든 페이지 overlay 의 획 · 이미지 원본 키(인스턴스 정체성 기준, 같은 키는 한 번). 열기의 키 등록 · 편집 화면의 전부 적재 · 저장 전 끌어올림 · Import 선검증이 쓴다. 종류 분기에 포괄 갈래가 없다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyKey.kt:BodyKey` · `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyKey.kt:BodyKeys` · `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyKey.kt:BodyKeyInterner` · `app/src/main/java/com/starpiece/docunote/domain/document/body/DocumentBodyKeys.kt:bodyKeys`
 
 ### 12.2 원본 · 점 열 [계약]
 
@@ -1307,7 +1310,7 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 
 - **획 LOD** `StrokeLod` — `LodFactory.strokeLod(body)` 가 만든다. Ramer–Douglas–Peucker 점 솎기(두 끝점 보존, 허용 오차 `LodFactory.STROKE_TOLERANCE_EMU` — 값과 선정 근거는 그 상수의 KDoc, 가장 먼 점이 같으면 앞 점, 거리 비교는 나눗셈 없이 `cross² ≤ tol² × len²`) 뒤 남은 점의 상대 좌표를 `Int` 로, 필압을 `LodFactory.PRESSURE_STEPS` 단계(`round(clamp(p, 0, 1) × PRESSURE_STEPS)`)로 담는다. 산술은 정수 · IEEE 기본 연산(`+` · `−` · `×`) · 비교 · 반올림뿐이고 나눗셈 · 제곱근 · 초월 함수를 쓰지 않아 같은 원본 → 같은 LOD 다(I-LOD1). 상대 좌표가 `Int` 를 넘는 점이 있으면 `IllegalArgumentException` — 잘라서 모양을 바꾸지 않는다(`.dnote` 읽기는 이를 손상 문서로 거부한다 — [Storage Spec](/Specs/storage/docunote-storage-spec)). 빈 원본 → 빈 LOD.
 - **이미지 LOD** `ImageLod` — `Encoded(bytes, widthPx, heightPx)`(긴 변 `ImageLod.MAX_DIMENSION` 이하로 줄여 인코딩한 이미지 — 값과 근거는 그 상수의 KDoc) 또는 `Undecodable`(원본을 디코드할 수 없음 — 화면은 원본 디코드 실패와 같은 대체 표시를 그리고, 문서는 그대로 열린다). 만드는 포트는 `ImageLodEncoder.encode(body)` 이고 구현(디코드 · 축소 · 인코딩)은 Presentation 이 소유한다([Image Spec](/Specs/image/docunote-image-spec)) — 기기 코덱에 따라 바이트가 다를 수 있다.
-- **생성 시점** — 원본이 생기는 순간이다: 획 확정(`StrokeElement.create`), 이미지 고름(배치 준비), `.dnote` 2.x 읽기([ADR-0220](/Decisions/ADR-0220-LOD는원본이생기는순간만든다)). 그래서 element 의 `lod` 는 언제나 채워진 값이고 기본값이 없다.
+- **생성 시점** — 원본이 생기는 순간이다: 획 확정(`StrokeElement.create`), 이미지 고름(배치 준비), `.dnote` 2.x 읽기([ADR-0220](/Decisions/ADR-0220-LOD는원본이생기는순간만든다)). `.dnote` 3.0 은 LOD 를 파일에 담으므로 읽기가 그 LOD 를 그대로 단다. 그래서 element 의 `lod` 는 언제나 채워진 값이고 기본값이 없다.
 - **쓰임** — 원본이 메모리에 없을 때 화면 렌더와 지우개 판정이 쓴다. PDF · 썸네일은 원본으로만 그린다([ADR-0217](/Decisions/ADR-0217-원본상주범위와LOD표시) — 매체별 처분은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec)).
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/body/StrokeLod.kt:StrokeLod` · `app/src/main/java/com/starpiece/docunote/domain/document/body/LodFactory.kt:LodFactory` · `app/src/main/java/com/starpiece/docunote/domain/document/body/ImageLod.kt:ImageLod` · `app/src/main/java/com/starpiece/docunote/domain/document/body/ImageLodEncoder.kt:ImageLodEncoder`
@@ -1316,11 +1319,13 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 
 - `BodyLookup` — 읽는 쪽 포트. `peek(key)` 는 원본이 지금 메모리에 있으면 돌려주고 없으면 `null`(IO 없음 — 렌더 프레임에서 불러도 된다), `suspend require(key)` 는 원본을 돌려주며 얻을 수 없으면 `BodyUnavailableException`.
 - `BodyPinning` — 고정하는 쪽 포트. `pin(key, body)` 는 원본을 고정하고, 이미 다른 원본 인스턴스로 고정된 키면 `IllegalStateException`, 같은 인스턴스면 무변화다(I-BK1).
-- `BodyStore` = `BodyLookup` + `BodyPinning` + `AutoCloseable` — 한 열기(편집 세션 또는 Library 단발 연산)의 저장소. 닫는 책임은 연 쪽에 있다. 키는 그 키를 만든 저장소에서만 찾을 수 있으므로 문서 값과 저장소는 한 쌍으로만 쓴다(열기 결과 `OpenedDocument(document, bodies)` — [Storage Spec](/Specs/storage/docunote-storage-spec)).
-- `MemoryBodyStore` — 모든 원본을 고정하는 저장소. 맵은 `WeakHashMap`(키 비교는 인스턴스 정체성, 키는 약하게) 이고 읽기 · 쓰기를 한 잠금 안에서 한다. 원본의 수명은 키 인스턴스의 도달성이다 — 문서 값 · Undo/redo 스냅샷 · 진행 중 저장이 키를 모두 놓으면 GC 가 키를 거두고, 그 뒤 저장소를 처음 읽거나 쓸 때 항목이 정리되어 원본도 풀린다(I-BK4, [ADR-0218](/Decisions/ADR-0218-Undo이력원본의메모리보유와Undo깊이상한)). `close` 는 아무것도 하지 않는다.
+- `BodyResidency` — 올리는 쪽 포트. `suspend load(keys)` 는 키들의 원본을 읽어 검증한다 — 상주 저장소(편집 세션)는 메모리에 올려 두고, 단발 연산 저장소는 검증만 하고 남기지 않으며, 메모리에만 있는 저장소는 원본이 있는지만 확인한다. 얻을 수 없는 원본이 있으면 `BodyUnavailableException`.
+- `BodyOrigins` — 쓰는 쪽 포트(저장 · 복구 기록). `originOf(key)` 는 원본이 메모리에 있으면 `BodyOrigin.InMemory(원본)`, 컨테이너에만 있으면 `BodyOrigin.Stored(EncodedBody)` — 옛 컨테이너의 부호 바이트를 해석 없이 옮겨 쓸 수 있는 형태(부호 판 · 길이 · CRC-32 · `writeTo(out)`)다. `suspend pinRetainedOutside(kept)` 는 컨테이너 출처 키 가운데 `kept` 밖이지만 아직 누가 쥔 키의 원본을 메모리에 고정한다(끌어올림 — 파일을 교체하면 다시 읽을 곳이 없어진다). `rebindTo(path, saved)` 는 `saved` 를 `path` 에 썼으니 이후 읽기는 그 파일이라고 알린다(재결선). 쓰기는 이 포트만 보고 구현 형으로 하향 변환하지 않는다.
+- `BodyStore` = `BodyLookup` + `BodyPinning` + `BodyResidency` + `BodyOrigins` + `AutoCloseable` — 한 열기(편집 세션 또는 Library 단발 연산)의 저장소 **보유** 하나. 닫는 책임은 받은 쪽에 있다. `share()` 는 같은 저장소의 보유를 하나 더 만든다 — 모든 보유가 닫혀야 저장소가 컨테이너를 놓는다. 닫힌 보유는 컨테이너를 더 읽지 않는다(컨테이너를 읽어야 하는 `require` · `load` · `originOf` 는 `BodyUnavailableException`, `share` 는 IllegalStateException — 메모리에 있는 원본은 여전히 `peek` 된다). 키는 그 키를 만든 저장소에서만 찾을 수 있으므로 문서 값과 저장소는 한 쌍으로만 쓴다(열기 결과 `OpenedDocument(document, bodies)` — [Storage Spec](/Specs/storage/docunote-storage-spec)).
+- `MemoryBodyStore` — 모든 원본을 고정하는 저장소. 맵은 `WeakHashMap`(키 비교는 인스턴스 정체성, 키는 약하게) 이고 읽기 · 쓰기를 한 잠금 안에서 한다. 원본의 수명은 키 인스턴스의 도달성이다 — 문서 값 · Undo/redo 스냅샷 · 진행 중 저장이 키를 모두 놓으면 GC 가 키를 거두고, 그 뒤 저장소를 처음 읽거나 쓸 때 항목이 정리되어 원본도 풀린다(I-BK4, [ADR-0218](/Decisions/ADR-0218-Undo이력원본의메모리보유와Undo깊이상한)). 보유를 나누지 않는다 — `share` 는 자기 자신이고 `close` · `pinRetainedOutside` · `rebindTo` 는 아무것도 하지 않으며, `originOf` 는 언제나 `InMemory`(없으면 `BodyUnavailableException`)다.
 - 원본 조회는 모델 · 렌더러에 주입하지 않는다 — 렌더 매체 문맥과 호출 인자가 운반한다([ADR-0221](/Decisions/ADR-0221-원본조회는렌더매체문맥이운반한다)).
 
-**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyLookup.kt:BodyLookup` · `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyLookup.kt:BodyPinning` · `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyLookup.kt:BodyStore` · `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyLookup.kt:BodyUnavailableException` · `app/src/main/java/com/starpiece/docunote/domain/document/body/MemoryBodyStore.kt:MemoryBodyStore`
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyLookup.kt:BodyLookup` · `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyLookup.kt:BodyPinning` · `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyLookup.kt:BodyResidency` · `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyLookup.kt:BodyStore` · `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyOrigins.kt:BodyOrigins` · `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyOrigins.kt:BodyOrigin` · `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyOrigins.kt:EncodedBody` · `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyLookup.kt:BodyUnavailableException` · `app/src/main/java/com/starpiece/docunote/domain/document/body/MemoryBodyStore.kt:MemoryBodyStore`
 
 ---
 
