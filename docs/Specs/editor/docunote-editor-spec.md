@@ -3091,6 +3091,7 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | [ADR-0224](/Decisions/ADR-0224-저장은메모리에있는원본을새로부호화하고메모리에없는원본만옮겨쓴다) | 저장은 메모리에 있는 원본을 새로 부호화하고 메모리에 없는 원본만 옮겨 쓴다 | §12.1 저장 시도가 편집 세션 저장소의 보유를 하나 더 얻어 저장에 넘기고, §12.2 화면 이탈 flush 가 보유를 예약하는 근거 — 메모리에 없는 원본은 열린 컨테이너에서 옮겨 쓰므로 저장 동안 컨테이너가 열려 있어야 한다 |
 | [ADR-0217](/Decisions/ADR-0217-원본상주범위와LOD표시) | 원본 상주 범위와 LOD 표시 | §33 편집 세션의 원본 상주 — 보이는 페이지는 언제나 원본, 그 밖은 거리순으로 예산까지, 고정 원본은 내리지 않음, 원본이 없을 때만 LOD |
 | [ADR-0225](/Decisions/ADR-0225-원본상주바이트예산은힙상한의16분의1) | 원본 상주 바이트 예산은 힙 상한의 1/16 | §33 예산 값의 근거 |
+| [ADR-0231](/Decisions/ADR-0231-상주재계획계기는원본구성변화와저장소의고정전환신호다) | 상주 재계획 계기는 원본 구성 변화와 저장소의 고정 전환 신호다 | §33.1 계기 — 텍스트 · 서식 편집은 계획하지 않고, 저장 재결선 뒤에는 입력 없이 계획한다 |
 | [ADR-0226](/Decisions/ADR-0226-편집화면진입은전본문항목을검증만하고손상이면열지않는다) | 편집 화면 진입은 전 본문 항목을 검증만 하고 손상이면 열지 않는다 | §33 진입이 원본을 메모리에 올리지 않고 검증만 하는 근거, §21 복구 진입이 다시 검증하지 않는 것과 함께 |
 
 ---
@@ -3641,6 +3642,7 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 | 커서 앞 대체 (IME 대체 명령) | 커서 바로 앞 N자를 다른 텍스트로 바꾸는 단일 편집 명령 — IME 버퍼 차이에 제거와 삽입이 함께 있는 값(조합 갱신 자모 → 음절 · 자동 수정 · 추천 단어 대체)의 사상이다. 대체된 첫 글자의 서식을 잇고 대기 서식을 소비하며, 대기 서식 해제 대상이 아니다(§2.3.2 I-DIFF3 · §31 I-EE11) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:ReplaceTextBeforeCursor` |
 | 조합 구간 | IME 버퍼에서 IME 가 아직 확정하지 않은 글자 구간 — 버퍼 끝에 붙어 있고 버퍼와 모델이 정합하면 모델의 커서 앞 N자와 같은 글자다. 조합 중 서식 변경은 이 구간을 선택된 텍스트처럼 다뤄 서식을 바로 입힌다. 언어 · IME 와 무관하게 버퍼의 조합 구간 그대로다(§4.3.3.5 · §31 I-EE12) | `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeBufferGuards.kt:compositionFormatLength` |
 | 조합 구간 표지 | 조합 중인 글자(조합 구간이 판정으로 확인된 모델의 커서 앞 N자) 아래 줄 박스 아래 끝에 caret 과 같은 색 · 두께로 긋는 화면 전용 밑줄. 조합 중 서식 변경이 서식을 입히는 글자와 같은 글자를 가리키고, 판정이 서지 않으면 그리지 않는다. 문서 · 매체 출력에는 없다(§32 I-EE13) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ComposingUnderlineLayer.kt:ComposingUnderlineLayer` |
+| 원본 구성 | 상주 계획이 보는 문서의 모양 — 페이지 id 순서와 페이지별 원본 키 집합. 텍스트 · 서식만 바뀐 문서는 같은 원본 구성이라 다시 계획하지 않는다(§33.1) | `app/src/main/java/com/starpiece/docunote/application/residency/BodyLayout.kt:BodyLayout` |
 
 컨텍스트 횡단 용어의 정의는 [Overview](/Overview) 가 소유하며 여기서 중복 정의하지 않는다.
 
@@ -4604,15 +4606,15 @@ IME 가 아직 확정하지 않은 글자(조합 중인 글자 — §22 "조합 
 
 | 규칙 | 내용 |
 |---|---|
-| 입력 | 보이는 페이지 집합(편집 캔버스가 넘긴다 — 배율은 입력이 아니다) · 지금 문서 · 설치된 본문 저장소 · 바이트 예산 |
+| 입력 | 보이는 페이지 집합(편집 캔버스가 넘긴다 — 배율은 입력이 아니다) · 지금 문서의 원본 구성(페이지 id 순서와 페이지별 원본 키 집합 — `BodyLayout`) · 설치된 본문 저장소와 그 고정 전환 횟수 · 바이트 예산 |
 | 예산 | 힙 상한(`Runtime.maxMemory()`)의 1/16 — 보이는 페이지 밖에 둘 원본(상주 + 고정)의 상한이다. 값의 정본은 `ResidencyBudget.HEAP_DIVISOR` 하나다([ADR-0225](/Decisions/ADR-0225-원본상주바이트예산은힙상한의16분의1)) |
 | 계획 | 보이는 페이지는 무게와 무관하게 언제나 둔다. 어느 페이지에도 없는 고정 원본(Undo 이력만 쥔 원본 등)과 보이지 않는 페이지의 고정 원본 무게를 예산에서 먼저 뺀다(0 아래면 0). 보이지 않는 페이지를 가장 가까운 보이는 페이지까지의 순번 거리순으로(같은 거리는 뒤쪽 먼저) 보며, 내릴 수 있는 원본 무게가 남은 예산에 맞으면 두고 맞지 않으면 거기서 멈춘다. 순수 함수 `ResidencyPlanner.plan` 이 정본이다 |
 | 순서 | 계획 밖 상주 원본을 **먼저** 내리고, 보이는 페이지부터 거리순으로 페이지마다 올린다 — 연속 스크롤 중 다음 계획이 올리기 도중의 계획을 버려도 내리기는 끝나 있다 |
-| 계기 | 보이는 페이지 집합 · 문서 · 설치된 저장소가 바뀔 때마다 다시 계획한다(앞 계획은 버린다). 보이는 페이지가 없거나 지금 문서에 없으면 아무것도 하지 않는다 — 전부 내리지 않는다 |
+| 계기 | 보이는 페이지 집합 · 원본 구성 · 설치된 저장소 · 저장소의 고정 전환 횟수가 바뀔 때마다 다시 계획한다(앞 계획은 버린다). 텍스트 · 서식만 바뀐 문서는 원본 구성이 같아 다시 계획하지 않는다 — 획 · 이미지가 더해지거나 빠지거나(Undo 포함) 페이지 순서가 바뀔 때(흐름 넘침 포함) 계획한다. 고정 전환은 저장의 끌어올림 · 재결선처럼 문서 변경 없이 고정 ↔ 상주가 바뀐 것을 저장소가 알리는 것이다([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12.4 · [ADR-0231](/Decisions/ADR-0231-상주재계획계기는원본구성변화와저장소의고정전환신호다)). 보이는 페이지가 없거나 지금 문서에 없으면 아무것도 하지 않는다 — 전부 내리지 않는다 |
 | 실패 | 한 페이지의 원본을 읽지 못하면 그 페이지는 LOD 로 그리고(경고 로그) 나머지 페이지는 계속 올린다. 다음 계획 때 다시 시도한다 |
 | 신호 | 원본이 새로 올라온 페이지마다 `residencyEpoch` 가 오른다 — 화면이 다시 그릴 신호다. 내리기 · 올리기 · 신호는 문서 값을 바꾸지 않아 명령 · Undo · 자동 저장 dirty 와 무관하다 |
-| 관측 | 계획마다 디버그 로그 `residency plan visible= keep= evicted= loaded= failed= pinnedOutside= ms=` |
-| 2.x 문서 | 열 때 원본이 전부 고정이라 내릴 것이 없다 — 고정 무게가 예산을 넘친 채 두고 미리 올리는 페이지가 없다. 편집이 3.0 으로 저장되면(재결선) 저장된 문서의 고정 원본이 상주로 바뀌어 그때부터 계획대로 내린다([Storage Spec](/Specs/storage/docunote-storage-spec) §13.3) |
+| 관측 | 계획마다 디버그 로그 `residency plan visible= keep= evicted= loaded= failed= pinnedOutside= planMs= loadMs=` — `planMs` 는 무게 · 계획 · 내리기, `loadMs` 는 올리기(IO) 시간이다 |
+| 2.x 문서 | 열 때 원본이 전부 고정이라 내릴 것이 없다 — 고정 무게가 예산을 넘친 채 두고 미리 올리는 페이지가 없다. 편집이 3.0 으로 저장되면(재결선) 저장된 문서의 고정 원본이 상주로 바뀌어 그때부터 계획대로 내린다 — 재결선이 고정 전환을 알려 입력 · 스크롤 없이도 바로 다시 계획한다([Storage Spec](/Specs/storage/docunote-storage-spec) §13.3) |
 
 무게는 원본을 읽지 않고 안다 — 메모리에 있는 원본은 획 점 수 × 점 하나의 메모리 무게 · 이미지 원본 바이트 수, 컨테이너에만 있는 획은 그 페이지 획 본문 항목 크기 × 계수 ÷ 그 항목의 획 수, 컨테이너에만 있는 이미지는 항목 크기다([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12.4 · [Storage Spec](/Specs/storage/docunote-storage-spec) §13.2).
 
@@ -4631,7 +4633,7 @@ IME 가 아직 확정하지 않은 글자(조합 중인 글자 — §22 "조합 
 
 ViewModel 이 해제되면(`onCleared`) 설치된 저장소의 보유를 닫고 그 참조를 원본을 쥐지 않는 닫힌 저장소로 바꾸며, 상주 관리자도 저장소 참조를 놓는다. 해제된 ViewModel 을 화면 쪽 내부 상태가 다음 편집 화면까지 붙들어도 문서 원본에 닿는 길이 남지 않는다. 대체 저장소는 닫힌 보유처럼 응답한다 — 해제 뒤 예약 없이 도는 자동 저장은 보유를 얻지 못해 저장을 건너뛰고(실패로 기록하지 않는다), 화면 이탈 flush 는 해제 전에 예약한 보유로 저장한다(§12.2).
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/application/residency/ResidencyController.kt:ResidencyController` · `app/src/main/java/com/starpiece/docunote/application/residency/ResidencyBudget.kt:ResidencyBudget` · `app/src/main/java/com/starpiece/docunote/domain/document/body/ResidencyPlanner.kt:ResidencyPlanner` · `app/src/main/java/com/starpiece/docunote/application/residency/ReleasedBodyStore.kt:ReleasedBodyStore` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:EditorViewModel` · `app/src/test/java/com/starpiece/docunote/application/residency/ResidencyControllerTest.kt` · `app/src/test/java/com/starpiece/docunote/domain/document/body/ResidencyPlannerTest.kt` · `app/src/test/java/com/starpiece/docunote/application/viewmodel/EditorViewModelReleaseGuardTest.kt`
+코드 대응: `app/src/main/java/com/starpiece/docunote/application/residency/ResidencyController.kt:ResidencyController` · `app/src/main/java/com/starpiece/docunote/application/residency/BodyLayout.kt:BodyLayout` · `app/src/main/java/com/starpiece/docunote/application/residency/ResidencyBudget.kt:ResidencyBudget` · `app/src/main/java/com/starpiece/docunote/domain/document/body/ResidencyPlanner.kt:ResidencyPlanner` · `app/src/main/java/com/starpiece/docunote/application/residency/ReleasedBodyStore.kt:ReleasedBodyStore` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:EditorViewModel` · `app/src/test/java/com/starpiece/docunote/application/residency/ResidencyControllerTest.kt` · `app/src/test/java/com/starpiece/docunote/domain/document/body/ResidencyPlannerTest.kt` · `app/src/test/java/com/starpiece/docunote/application/viewmodel/EditorViewModelReleaseGuardTest.kt`
 
 ---
 
