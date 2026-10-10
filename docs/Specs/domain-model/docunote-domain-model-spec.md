@@ -1118,6 +1118,7 @@ I-PA1 / I-PA3 은 코드 ID 문자열 없음 — `Paragraph` 의 `runs: List<Run
 | **I-BK2** | 한 번의 읽기(컨테이너 하나를 여는 호출) 안에서 같은 참조 키(`raw`)는 원본 키 인스턴스 하나다 — 같은 이미지의 여러 배치가 키 · 원본을 공유한다(§12.1) (코드 ID 문자열 없음) |
 | **I-BK3** | 원본 키는 본문 저장소 · 캐시 밖에서 같음의 근거가 아니다 — `equals` · `hashCode` 를 재정의하지 않고(인스턴스 정체성), 생성은 `BodyKeys` 만 한다(§12.1) (코드 ID 문자열 없음) |
 | **I-BK4** | 본문 저장소 · 비트맵 캐시는 원본 키를 약하게 쥔다 — 키를 쥔 값(문서 값 · Undo/redo 스냅샷 · 진행 중인 작업)이 모두 사라지면 그 원본이 풀린다(§12.4) (코드 ID 문자열 없음) |
+| **I-BK5** | 원본을 메모리에 올려 두는 것은 `load` 뿐이다 — `require` · `verify` · 저장의 출처 조회(`originOf`)는 읽은 원본을 남기지 않는다. `evictExcept` 는 올려 둔 원본만 내리고 고정 원본은 건드리지 않는다(§12.4) (코드 ID 문자열 없음) |
 | **I-SP1** | 획 점의 page-local 절대 위치는 원점(`bounds` 좌상단)과 상대 좌표를 `Long` 으로 한 번 더한 값이며, 픽셀 변환은 그 절대 값에 한 번 한다 — 원점 · 상대를 따로 변환해 더하지 않는다(§12.2) (코드 ID 문자열 없음) |
 | **I-LOD1** | 같은 원본 → 같은 획 LOD — 생성 산식은 정수 · IEEE 기본 산술(`+` · `−` · `×`) · 비교 · 반올림만 쓴다(§12.3). 이미지 LOD 는 기기 코덱에 따라 바이트가 다를 수 있다 (코드 ID 문자열 없음) |
 
@@ -1205,11 +1206,12 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 | [ADR-0203](/Decisions/ADR-0203-이미지원본바이트의문서값운반과도달성회수) | 이미지 원본 바이트의 문서 값 운반과 도달성 회수 | (부분 대체 — [ADR-0215](/Decisions/ADR-0215-문서원본의문서값밖보유와페이지단위컨테이너형식30)) 원본 해제를 앱 수명 저장소가 아니라 도달성으로 하는 원칙(§12.4 I-BK4)이 유지된 항의 근거. element 가 바이트를 직접 갖던 형태는 대체되었다 |
 | [ADR-0215](/Decisions/ADR-0215-문서원본의문서값밖보유와페이지단위컨테이너형식30) | 문서 원본의 문서 값 밖 보유와 페이지 단위 컨테이너 형식 3.0 | §3.9.1 · §3.9.3 · §12 의 머리 · 원본 분리 — 획 · 이미지 element 가 원본 대신 원본 키와 LOD 를 갖고, 원본은 본문 저장소가 쥐며, 정체성 단위가 원본 키 인스턴스라는 규정의 근거. §12.4 의 끌어올림 · 재결선(3항 — 교체 뒤 출처 전환 · 이력이 쥔 옛 원본 고정)과 보유 공유(`share` — 6항 컨테이너 세션)의 근거 |
 | [ADR-0216](/Decisions/ADR-0216-획LOD의element별벡터형태) | 획 LOD 의 element 별 벡터 형태 | §12.3 획 LOD(element 마다 솎은 점 · 정수 상대 좌표 · 필압 단계)의 근거 |
-| [ADR-0217](/Decisions/ADR-0217-원본상주범위와LOD표시) | 원본 상주 범위와 LOD 표시 | §12.3 LOD 를 원본이 메모리에 없을 때 화면이 쓰고 PDF · 썸네일은 원본으로만 그린다는 규정의 근거 |
+| [ADR-0217](/Decisions/ADR-0217-원본상주범위와LOD표시) | 원본 상주 범위와 LOD 표시 | §12.3 LOD 를 원본이 메모리에 없을 때 화면이 쓰고 PDF · 썸네일은 원본으로만 그린다는 규정, §12.4 `evictExcept` 가 고정 원본을 내리지 않는다는 규정, §12.5 상주 계획(보이는 페이지 언제나 · 거리순 · 예산)의 근거 |
 | [ADR-0218](/Decisions/ADR-0218-Undo이력원본의메모리보유와Undo깊이상한) | Undo 이력 원본의 메모리 보유와 Undo 깊이 상한 | §12.4 I-BK4 의 "Undo/redo 스냅샷이 쥔 키의 원본은 남는다" 의 근거 |
 | [ADR-0220](/Decisions/ADR-0220-LOD는원본이생기는순간만든다) | LOD 는 원본이 생기는 순간 만든다 | §3.9.1 · §3.9.3 의 `lod` 가 기본값 없는 필수 값이고, 획 확정 · 이미지 고름 · 2.x 읽기에서 만든다는 §12.3 규정의 근거 |
 | [ADR-0221](/Decisions/ADR-0221-원본조회는렌더매체문맥이운반한다) | 원본 조회는 렌더 매체 문맥이 운반한다 | §12.4 원본 조회 포트(`BodyLookup`)를 모델 · 렌더러가 주입받지 않고 렌더 문맥 · 호출 인자로 받는 결선의 근거 |
 | [ADR-0224](/Decisions/ADR-0224-저장은메모리에있는원본을새로부호화하고메모리에없는원본만옮겨쓴다) | 저장은 메모리에 있는 원본을 새로 부호화하고 메모리에 없는 원본만 옮겨 쓴다 | §12.4 `BodyOrigins.originOf` 의 출처 규칙 — 메모리(고정 · 상주)에 있으면 `InMemory`, 메모리에 없는 컨테이너 출처만 `Stored` — 의 근거 |
+| [ADR-0225](/Decisions/ADR-0225-원본상주바이트예산은힙상한의16분의1) | 원본 상주 바이트 예산은 힙 상한의 1/16 | §12.5 상주 계획의 예산 입력 값의 근거 — 고정 원본도 예산에 센다 |
 
 ---
 
@@ -1232,7 +1234,7 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 | `BodyKey` / `StrokeBodyKey` / `MediaBodyKey` · `BodyKeys` · `BodyKeyInterner` (원본 키 발급) | §12.1 | `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyKey.kt:BodyKeys` · `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyKey.kt:BodyKeyInterner` |
 | `Body` / `StrokeBody` (`fromAbsolute`) / `MediaBody` · `StrokePointSource` / `StrokePoints` (원본 · 점 열) | §12.2 | `app/src/main/java/com/starpiece/docunote/domain/document/body/Body.kt:StrokeBody` · `app/src/main/java/com/starpiece/docunote/domain/document/body/StrokePointSource.kt:StrokePoints` |
 | `StrokeLod` / `ImageLod` · `LodFactory` · `ImageLodEncoder` (LOD · 생성기 · 이미지 인코더 포트) | §12.3 | `app/src/main/java/com/starpiece/docunote/domain/document/body/LodFactory.kt:LodFactory` · `app/src/main/java/com/starpiece/docunote/domain/document/body/ImageLod.kt:ImageLod` · `app/src/main/java/com/starpiece/docunote/domain/document/body/ImageLodEncoder.kt:ImageLodEncoder` |
-| `BodyLookup` / `BodyPinning` / `BodyResidency` / `BodyOrigins` / `BodyStore` · `MemoryBodyStore` · `BodyUnavailableException` · `Document.bodyKeys` (원본 조회 · 고정 · 적재 · 출처 · 보유 공유 포트 · 메모리 저장소 · 원본 키 집합) | §12.1 · §12.4 | `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyLookup.kt:BodyStore` · `app/src/main/java/com/starpiece/docunote/domain/document/body/MemoryBodyStore.kt:MemoryBodyStore` |
+| `BodyLookup` / `BodyPinning` / `BodyResidency` / `BodyOrigins` / `BodyStore` · `BodyWeight` · `MemoryBodyStore` · `BodyUnavailableException` · `Document.bodyKeys` · `Page.bodyKeys` · `Body.memoryWeight` · `ResidencyPlanner` · `PageWeight` (원본 조회 · 고정 · 적재 · 검증 · 축출 · 무게 · 출처 · 보유 공유 포트 · 메모리 저장소 · 원본 키 집합 · 상주 계획) | §12.1 · §12.4 · §12.5 | `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyLookup.kt:BodyStore` · `app/src/main/java/com/starpiece/docunote/domain/document/body/MemoryBodyStore.kt:MemoryBodyStore` |
 | `translatedIntoPage` (페이지 안 평행 이동 — 도형·이미지, 손글씨는 그대로) · `ShapeElement.translated` / `ImageElement.translated` (offset 이동 사본) | §5.2 I-P6 | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:translatedIntoPage` · `app/src/main/java/com/starpiece/docunote/domain/document/model/ShapeElement.kt:translated` · `app/src/main/java/com/starpiece/docunote/domain/document/model/ImageElement.kt:translated` |
 | `inkBoundsEmu` (잉크 경계 — 배치 판정 입력) · `ShapeElement.inkOutsetEmu` / `ImageElement.inkOutsetEmu` (선 잉크 돌출량) | §3.9 · §5.2 I-P6 | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:inkBoundsEmu` · `app/src/main/java/com/starpiece/docunote/domain/document/model/ShapeElement.kt:inkOutsetEmu` · `app/src/main/java/com/starpiece/docunote/domain/document/model/ImageElement.kt:inkOutsetEmu` |
 | `StackingTier` (겹침 층 배정) | §3.9 · §5.8 | `app/src/main/java/com/starpiece/docunote/domain/document/model/StackingTier.kt:StackingTier` |
@@ -1294,7 +1296,7 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 - 발급은 `BodyKeys` 한 곳이다(생성자는 모듈 밖에서 부를 수 없다): `newStroke()` — `raw` = `stroke-{UUID}`(wire 에 실리지 않는다), `newMedia(mimeType)` — `raw` = `media/img-{UUID}.{ext}`(확장자는 `mimeType` 포함 판정: `jpeg` · `jpg` → `jpg`, `webp` → `webp`, 그 밖 → `png` — [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §7 명명 규칙), `interner()` — 컨테이너를 한 번 읽는 동안 같은 `raw` 를 한 인스턴스로 모으는 읽기 지역 표(I-BK2 — 이미지는 `media(raw)`, 3.0 의 획은 `stroke(raw)`). 표를 읽기 사이에 공유하지 않는다 — 다른 열기의 원본이 같은 키로 묶인다. 표는 중복을 막지 않는다 — 3.0 에서 두 획이 같은 `raw` 를 가지면 손상으로 거부하는 것은 reader 다(앱은 획 키를 공유하지 않는다).
 - 원본이 바뀌면 새 키다(I-BK1) — 편집은 원본을 고치지 않고 새 원본 · 새 키를 만든다.
 
-- 문서의 원본 키 집합 `Document.bodyKeys()` — 모든 페이지 overlay 의 획 · 이미지 원본 키(인스턴스 정체성 기준, 같은 키는 한 번). 열기의 키 등록 · 편집 화면의 전부 적재 · 저장 전 끌어올림 · Import 선검증이 쓴다. 종류 분기에 포괄 갈래가 없다.
+- 문서의 원본 키 집합 `Document.bodyKeys()` — 모든 페이지 overlay 의 획 · 이미지 원본 키(인스턴스 정체성 기준, 같은 키는 한 번). 페이지 하나 몫은 `Page.bodyKeys()` 이고 문서 집합은 페이지마다 그것을 모은다 — 종류 분기는 `Page.bodyKeys()` 한 곳이며 포괄 갈래가 없다. 열기의 키 등록 · 편집 화면 진입 검증 · 원본 상주 계획 · 저장 전 끌어올림 · Import 선검증이 쓴다.
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyKey.kt:BodyKey` · `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyKey.kt:BodyKeys` · `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyKey.kt:BodyKeyInterner` · `app/src/main/java/com/starpiece/docunote/domain/document/body/DocumentBodyKeys.kt:bodyKeys`
 
@@ -1317,15 +1319,28 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 
 ### 12.4 원본 조회 · 고정 · 본문 저장소 [계약]
 
-- `BodyLookup` — 읽는 쪽 포트. `peek(key)` 는 원본이 지금 메모리에 있으면 돌려주고 없으면 `null`(IO 없음 — 렌더 프레임에서 불러도 된다), `suspend require(key)` 는 원본을 돌려주며 얻을 수 없으면 `BodyUnavailableException`.
+- `BodyLookup` — 읽는 쪽 포트. `peek(key)` 는 원본이 지금 메모리에 있으면 돌려주고 없으면 `null`(IO 없음 — 렌더 프레임에서 불러도 된다), `suspend require(key)` 는 원본을 돌려주며(메모리에 없으면 읽어 오되 남기지 않는다 — I-BK5) 얻을 수 없으면 `BodyUnavailableException`.
 - `BodyPinning` — 고정하는 쪽 포트. `pin(key, body)` 는 원본을 고정하고, 이미 다른 원본 인스턴스로 고정된 키면 `IllegalStateException`, 같은 인스턴스면 무변화다(I-BK1).
-- `BodyResidency` — 올리는 쪽 포트. `suspend load(keys)` 는 키들의 원본을 읽어 검증한다 — 상주 저장소(편집 세션)는 메모리에 올려 두고, 단발 연산 저장소는 검증만 하고 남기지 않으며, 메모리에만 있는 저장소는 원본이 있는지만 확인한다. 얻을 수 없는 원본이 있으면 `BodyUnavailableException`.
+- `BodyResidency` — 올리고 내리는 쪽 포트(원본 상주 관리 · 열기 검증). `suspend load(keys)` 는 키들의 원본을 읽어 검증한다 — 상주 저장소(편집 세션)는 메모리에 올려 두고, 단발 연산 저장소는 검증만 하고 남기지 않으며, 메모리에만 있는 저장소는 원본이 있는지만 확인한다. `suspend verify(keys)` 는 어느 저장소든 읽어 검증만 하고 남기지 않는다(메모리에 있는 원본은 읽지 않고 통과). 둘 다 얻을 수 없는 원본이 있으면 `BodyUnavailableException`. `evictExcept(keep)` 는 올려 둔 원본 가운데 `keep` 밖을 내린다 — 고정 원본은 건드리지 않는다(내린 원본은 다시 읽을 수 있지만 고정 원본은 읽을 곳이 없다). `weightOf(key)` 는 원본을 읽지 않고 아는 메모리 무게 추정과 고정 여부 `BodyWeight(bytes, pinned)` 를(모르는 키는 `BodyWeight.NONE`), `pinnedBytes()` 는 지금 고정된 원본 전체의 무게 합을 돌려준다 — 둘 다 IO 없음. 메모리에 있는 원본의 무게는 `Body.memoryWeight()`(획 점 수 × `StrokeBody.MEMORY_BYTES_PER_POINT`, 이미지 원본 바이트 수) 한 곳이다.
 - `BodyOrigins` — 쓰는 쪽 포트(저장 · 복구 기록). `originOf(key)` 는 원본이 메모리에 있으면 `BodyOrigin.InMemory(원본)`, 컨테이너에만 있으면 `BodyOrigin.Stored(EncodedBody)` — 옛 컨테이너의 부호 바이트를 해석 없이 옮겨 쓸 수 있는 형태(부호 판 · 길이 · CRC-32 · `writeTo(out)`)다. `suspend pinRetainedOutside(kept)` 는 컨테이너 출처 키 가운데 `kept` 밖이지만 아직 누가 쥔 키의 원본을 메모리에 고정한다(끌어올림 — 파일을 교체하면 다시 읽을 곳이 없어진다). `rebindTo(path, saved)` 는 `saved` 를 `path` 에 썼으니 이후 읽기는 그 파일이라고 알린다(재결선). 쓰기는 이 포트만 보고 구현 형으로 하향 변환하지 않는다.
-- `BodyStore` = `BodyLookup` + `BodyPinning` + `BodyResidency` + `BodyOrigins` + `AutoCloseable` — 한 열기(편집 세션 또는 Library 단발 연산)의 저장소 **보유** 하나. 닫는 책임은 받은 쪽에 있다. `share()` 는 같은 저장소의 보유를 하나 더 만든다 — 모든 보유가 닫혀야 저장소가 컨테이너를 놓는다. 닫힌 보유는 컨테이너를 더 읽지 않는다(컨테이너를 읽어야 하는 `require` · `load` · `originOf` 는 `BodyUnavailableException`, `share` 는 IllegalStateException — 메모리에 있는 원본은 여전히 `peek` 된다). 키는 그 키를 만든 저장소에서만 찾을 수 있으므로 문서 값과 저장소는 한 쌍으로만 쓴다(열기 결과 `OpenedDocument(document, bodies)` — [Storage Spec](/Specs/storage/docunote-storage-spec)).
-- `MemoryBodyStore` — 모든 원본을 고정하는 저장소. 맵은 `WeakHashMap`(키 비교는 인스턴스 정체성, 키는 약하게) 이고 읽기 · 쓰기를 한 잠금 안에서 한다. 원본의 수명은 키 인스턴스의 도달성이다 — 문서 값 · Undo/redo 스냅샷 · 진행 중 저장이 키를 모두 놓으면 GC 가 키를 거두고, 그 뒤 저장소를 처음 읽거나 쓸 때 항목이 정리되어 원본도 풀린다(I-BK4, [ADR-0218](/Decisions/ADR-0218-Undo이력원본의메모리보유와Undo깊이상한)). 보유를 나누지 않는다 — `share` 는 자기 자신이고 `close` · `pinRetainedOutside` · `rebindTo` 는 아무것도 하지 않으며, `originOf` 는 언제나 `InMemory`(없으면 `BodyUnavailableException`)다.
+- `BodyStore` = `BodyLookup` + `BodyPinning` + `BodyResidency` + `BodyOrigins` + `AutoCloseable` — 한 열기(편집 세션 또는 Library 단발 연산)의 저장소 **보유** 하나. 닫는 책임은 받은 쪽에 있다. `share()` 는 같은 저장소의 보유를 하나 더 만든다 — 모든 보유가 닫혀야 저장소가 컨테이너를 놓는다. 닫힌 보유는 컨테이너를 더 읽지 않는다(컨테이너를 읽어야 하는 `require` · `load` · `verify` · `originOf` 는 `BodyUnavailableException`, `share` 는 IllegalStateException — 메모리에 있는 원본은 여전히 `peek` 된다). 키는 그 키를 만든 저장소에서만 찾을 수 있으므로 문서 값과 저장소는 한 쌍으로만 쓴다(열기 결과 `OpenedDocument(document, bodies)` — [Storage Spec](/Specs/storage/docunote-storage-spec)).
+- `MemoryBodyStore` — 모든 원본을 고정하는 저장소. 맵은 `WeakHashMap`(키 비교는 인스턴스 정체성, 키는 약하게) 이고 읽기 · 쓰기를 한 잠금 안에서 한다. 원본의 수명은 키 인스턴스의 도달성이다 — 문서 값 · Undo/redo 스냅샷 · 진행 중 저장이 키를 모두 놓으면 GC 가 키를 거두고, 그 뒤 저장소를 처음 읽거나 쓸 때 항목이 정리되어 원본도 풀린다(I-BK4, [ADR-0218](/Decisions/ADR-0218-Undo이력원본의메모리보유와Undo깊이상한)). 보유를 나누지 않는다 — `share` 는 자기 자신이고 `close` · `pinRetainedOutside` · `rebindTo` 는 아무것도 하지 않으며, `originOf` 는 언제나 `InMemory`(없으면 `BodyUnavailableException`)다. 모든 원본이 고정이라 `evictExcept` 는 내릴 것이 없고, `verify` 는 `load` 와 같으며, `weightOf` 는 메모리 무게 · `pinned = true` 다.
 - 원본 조회는 모델 · 렌더러에 주입하지 않는다 — 렌더 매체 문맥과 호출 인자가 운반한다([ADR-0221](/Decisions/ADR-0221-원본조회는렌더매체문맥이운반한다)).
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyLookup.kt:BodyLookup` · `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyLookup.kt:BodyPinning` · `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyLookup.kt:BodyResidency` · `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyLookup.kt:BodyStore` · `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyOrigins.kt:BodyOrigins` · `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyOrigins.kt:BodyOrigin` · `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyOrigins.kt:EncodedBody` · `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyLookup.kt:BodyUnavailableException` · `app/src/main/java/com/starpiece/docunote/domain/document/body/MemoryBodyStore.kt:MemoryBodyStore`
+
+### 12.5 상주 계획 [계약]
+
+`ResidencyPlanner.plan(pages, visible, budgetBytes)` 는 원본을 메모리에 둘 페이지 집합을 정하는 순수 함수다(편집 세션의 실행 규칙은 [Editor Spec](/Specs/editor/docunote-editor-spec) §33, [ADR-0217](/Decisions/ADR-0217-원본상주범위와LOD표시)). 입력은 페이지 순서대로의 `PageWeight(pageId, evictableBytes, pinnedBytes)`(내릴 수 있는 원본 무게 · 고정 원본 무게) · 보이는 페이지 · 예산이다.
+
+- 보이는 페이지는 무게와 무관하게 언제나 넣는다.
+- 남은 예산 = 예산 − 보이지 않는 페이지의 `pinnedBytes` 합(0 아래면 0) — 고정 원본은 내릴 수 없으므로 넘친 채 둔다.
+- 보이지 않는 페이지를 가장 가까운 보이는 페이지까지의 순번 거리순으로, 같은 거리면 순번이 큰 쪽 먼저 본다. `evictableBytes` 가 남은 예산 이하면 넣고 차감하고, 넘으면 거기서 멈춘다 — 결과는 언제나 "거리 d 이하 전부" 꼴의 창 하나다.
+- 보이는 페이지가 `pages` 와 겹치지 않으면 빈 집합이다 — 호출자는 이때 아무것도 내리지 않는다.
+- 돌려준 집합의 순회 순서는 보이는 페이지(`pages` 순서) → 넣은 순서(거리순)다.
+- 배율은 입력이 아니다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/body/ResidencyPlanner.kt:ResidencyPlanner` · `app/src/main/java/com/starpiece/docunote/domain/document/body/ResidencyPlanner.kt:PageWeight` · `app/src/test/java/com/starpiece/docunote/domain/document/body/ResidencyPlannerTest.kt`
 
 ---
 

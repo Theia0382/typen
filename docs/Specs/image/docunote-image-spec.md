@@ -316,7 +316,7 @@ data class ImageCrop(
 | `PixelSize` | 두 변 1 이상의 픽셀 크기 값 (§6.2) | `app/src/main/java/com/starpiece/docunote/domain/image/ImageDownscale.kt:PixelSize` |
 | `ImagePlacement.place` | 원본 크기 · 중심점 · 페이지 사각형 · 본문 영역 → 삽입 사각형. 맞춤 기준 = 본문 영역 중 페이지 안 부분(페이지와 겹치지 않으면 페이지 전체 — 음수 여백으로 본문이 페이지 밖에 나간 입력도 받는다), 확대 없음, 중심점은 페이지 밖(음수 포함)도 받는다, 결과는 페이지 안 (§12.2) | `app/src/main/java/com/starpiece/docunote/domain/image/ImagePlacement.kt:place` |
 | `MediaBytes` | 읽기 전용 원본 바이트(`size` · `openStream` · `writeTo` · `contentEquals`), 정체성 동등 (§13) | `app/src/main/java/com/starpiece/docunote/domain/image/model/MediaBytes.kt:MediaBytes` |
-| `ImageBitmapCache.get(key, body)` · `getLod(key, lod)` | 원본 · LOD → 디코딩 비트맵(원본은 긴 변 `ImageDownscale.MAX_DIMENSION`, LOD 는 `ImageLod.MAX_DIMENSION` 안). hit = 캐시 키(종류 + `raw`) 일치 + 원본 키 인스턴스 정체성, 디코드 · 축소 실패(메모리 부족 포함)면 null (§5.3) | `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache` |
+| `ImageBitmapCache.get(key, body)` · `getLod(key, lod)` · `clear()` | 원본 · LOD → 디코딩 비트맵(원본은 긴 변 `ImageDownscale.MAX_DIMENSION`, LOD 는 `ImageLod.MAX_DIMENSION` 안). hit = 캐시 키(종류 + `raw`) 일치 + 원본 키 인스턴스 정체성, 디코드 · 축소 실패(메모리 부족 포함)면 null. `clear()` 는 모든 비트맵을 놓는다 — 편집 세션 해제 때(§5.3) | `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache` |
 | `BitmapImageLodEncoder` (`ImageLodEncoder` 구현) | 원본 → 이미지 LOD — 긴 변 `ImageLod.MAX_DIMENSION` 이하로 디코드 · 축소(비트맵 캐시와 같은 산식) 뒤 WebP lossy(고정 품질 `WEBP_QUALITY`). 디코드 실패 · 인코딩 실패 · 메모리 부족이면 `Undecodable`, 예외를 던지지 않는다. 기기 코덱에 따라 바이트가 다를 수 있다 (§13.1) | `app/src/main/java/com/starpiece/docunote/presentation/image/lod/BitmapImageLodEncoder.kt:BitmapImageLodEncoder` |
 | `ImageRenderer` (render/renderHandles/renderCropPreview) | Page-local 좌표계 이미지 렌더링 — §5.1 이 계약 표 소유. 편집 chrome (핸들 · crop 마커) 의 크기 규격은 호출자가 표시 시점 배율로 역보정해 인자로 넘긴다 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ImageRenderer.kt:ImageRenderer` |
 | `ImageViewModel` 공개 API | 배치 모드(준비·고스트·확정·취소)/선택/변환/crop/스타일 편집/순서 조정 — 공개 메서드 목록은 §4.4 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:ImageViewModel` |
@@ -771,6 +771,7 @@ class ImageBitmapCache {
     fun get(key: MediaBodyKey, body: MediaBody): Bitmap?     // 원본 — 긴 변 ImageDownscale.MAX_DIMENSION
     fun getLod(key: MediaBodyKey, lod: ImageLod.Encoded): Bitmap?   // LOD — 긴 변 ImageLod.MAX_DIMENSION
     fun getCacheStatistics(): Map<String, Any>
+    fun clear()                                                      // 모든 비트맵을 놓는다 — 편집 세션 해제 때
 }
 ```
 
@@ -782,7 +783,7 @@ class ImageBitmapCache {
 | 크기 기준 | `Bitmap.allocationByteCount` |
 | LRU 구현 | `android.util.LruCache<String, Entry>` — 열쇠 = 종류 접두(`original:` / `lod:`) + 원본 키 `raw`, 항목 = 비트맵 + 원본 키의 약한 참조 |
 | Bitmap Config | `ARGB_8888` (4 bytes/pixel) |
-| 비우는 경로 | 없다 — 공개 API 로 비우지 않는다. 항목은 바이트 상한을 넘을 때 LRU 로 밀려나거나, 같은 캐시 키를 다른 원본 키 인스턴스로 조회해 디코딩에 성공할 때 새 항목으로 교체된다(디코딩에 실패하면 앞 항목이 그대로 남는다). 그 밖에는 캐시 인스턴스가 사는 동안 비트맵이 남는다 |
+| 비우는 경로 | 항목은 바이트 상한을 넘을 때 LRU 로 밀려나거나, 같은 캐시 키를 다른 원본 키 인스턴스로 조회해 디코딩에 성공할 때 새 항목으로 교체된다(디코딩에 실패하면 앞 항목이 그대로 남는다). `clear()` 는 모든 비트맵을 놓는다(통계는 그대로) — 호출자는 편집 ViewModel 의 해제 하나다(아래 "인스턴스 수명"). 원본 키는 열기마다 새 인스턴스라 편집 세션이 끝난 뒤 그 비트맵은 다시 hit 할 수 없다 |
 
 **디코드 크기**: 원본의 긴 변이 상한을 넘으면 `ImageDownscale.targetSize` 의 목표 크기로 디코드한다 — 삽입 배치 크기와 같은 산식이다(§6.2). `BitmapFactory.Options.inSampleSize` 표본(`ImageDownscale.sampleSize`)으로 먼저 읽고 목표 크기로 정확히 줄인다.
 
@@ -800,7 +801,7 @@ class ImageBitmapCache {
 
 **캐시 통계**: `getCacheStatistics()` 로 `size`(쥔 비트맵의 바이트 합 — 크기 기준이 `allocationByteCount`) · `maxSize`(바이트 상한) · `hits` · `misses` · `hitRate` 를 조회한다. hit 판정을 관측하는 진단 · 테스트 seam 이다.
 
-**인스턴스 수명**: 편집 스택의 이미지 렌더러는 DI `single` 인스턴스 하나를 공유한다(앱 수명). PDF · 썸네일 격리 스택은 호출마다 새 캐시를 만들어 호출과 함께 버린다. 수명 배치의 정본은 [Foundation Spec](/Specs/foundation/docunote-foundation-spec) §4.1(앱 수명 single) · [Export Spec](/Specs/export/docunote-export-spec) §3 INV-EX1(PDF 호출마다 조립) · [Library Spec](/Specs/library/docunote-library-spec) §6.3(썸네일 호출마다 조립)이다.
+**인스턴스 수명**: 편집 스택의 이미지 렌더러는 DI `single` 인스턴스 하나를 공유한다(앱 수명). 그 인스턴스의 비트맵은 편집 ViewModel 이 해제될 때(백 스택에서 빠질 때) 비운다 — 편집 ViewModel 정의(DI)가 생성 때 한 번 해제 콜백을 등록하고, Activity 재생성은 ViewModel 이 살아 같은 원본 키를 쓰므로 비우지 않는다([UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §22). PDF · 썸네일 격리 스택은 호출마다 새 캐시를 만들어 호출과 함께 버린다. 수명 배치의 정본은 [Foundation Spec](/Specs/foundation/docunote-foundation-spec) §4.1(앱 수명 single) · [Export Spec](/Specs/export/docunote-export-spec) §3 INV-EX1(PDF 호출마다 조립) · [Library Spec](/Specs/library/docunote-library-spec) §6.3(썸네일 호출마다 조립)이다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache` · `app/src/main/java/com/starpiece/docunote/presentation/image/cache/DownscaleDecoder.kt:DownscaleDecoder`
 
@@ -1185,7 +1186,7 @@ graph LR
 | 배치 모드 | 대기 이미지 · 고스트 (§12.3) |
 
 - 비트맵 캐시는 원본 키를 약한 참조로만 기억한다(§5.3) — 보유자가 아니다.
-- 저장 · PDF · 썸네일은 문서와 한 쌍인 원본 조회에서 원본을 찾는다 — 메모리에 없으면 그 열기의 컨테이너에서 읽는다. 편집 화면은 설치 전에 문서의 모든 원본을 올리므로 편집 세션의 원본은 메모리에 있다. 저장이 파일을 교체하기 전에, 문서는 참조하지 않지만 Undo 이력 등이 아직 쥔 원본은 메모리로 끌어올려 고정한다([Storage Spec](/Specs/storage/docunote-storage-spec) §13.3).
+- 저장 · PDF · 썸네일은 문서와 한 쌍인 원본 조회에서 원본을 찾는다 — 메모리에 없으면 그 열기의 컨테이너에서 읽는다. 편집 화면은 원본을 열 때 올리지 않고 원본 상주 관리자가 보이는 페이지부터 예산 안에서 올린다 — 메모리에 없는 이미지는 화면이 LOD 로 그리고, 저장은 옛 컨테이너 항목을 옮겨 쓴다([Editor Spec](/Specs/editor/docunote-editor-spec) §33). 저장이 파일을 교체하기 전에, 문서는 참조하지 않지만 Undo 이력 등이 아직 쥔 원본은 메모리로 끌어올려 고정한다([Storage Spec](/Specs/storage/docunote-storage-spec) §13.3).
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/body/MemoryBodyStore.kt:MemoryBodyStore` · `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:cancelPlacement`
 
