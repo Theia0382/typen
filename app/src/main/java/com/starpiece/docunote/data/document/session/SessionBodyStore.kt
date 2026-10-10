@@ -31,15 +31,15 @@ import java.util.zip.CRC32
  * | 출처 | 뜻 | 저장이 쓰는 법 |
  * |---|---|---|
  * | 고정 | 새 · 바뀐 원본, 끌어올린 옛 원본, 2.x 로 연 전 원본 — 어느 컨테이너에도 없거나 다시 읽을 곳이 사라질 원본 | 메모리에서 부호화 |
- * | 상주 | 컨테이너에서 읽어 올려 둔 원본(편집 세션) | 메모리에서 부호화 |
+ * | 상주 | 편집 세션의 [load] 가 컨테이너에서 읽어 올려 둔 원본 — [evictExcept] 로 내릴 수 있다 | 메모리에서 부호화 |
  * | 컨테이너 | 컨테이너에만 있는 원본 | 옛 항목 바이트를 옮겨 씀 |
  *
  * 키는 약하게 쥔다 — 맵은 키 정체성의 [WeakHashMap] 이고 색인은 키 이름(문자열)만 쥔다. 그래서 고정 원본의 수명은 키 인스턴스의
  * 도달성이고, 컨테이너 출처 키 표(`known`)는 "그 키를 아직 누가 쥐는가" 를 GC 가 답하게 한다(끌어올림 판정).
  *
- * 컨테이너 읽기는 항목 단위다 — 획 하나를 읽어도 그 페이지 본문 항목 전체를 읽어 검증한다. 단발 연산 모드
- * ([retainLoaded] = false)는 읽은 원본을 남기지 않는 대신 마지막으로 읽은 본문 항목 하나를 두어, 페이지 순서로 도는 연산이 한
- * 페이지의 획마다 같은 항목을 다시 읽지 않게 한다.
+ * 컨테이너 읽기는 항목 단위다 — 획 하나를 읽어도 그 페이지 본문 항목 전체를 읽어 검증한다. 원본을 남기지 않는 읽기([require] ·
+ * [verify] · 저장의 출처 조회 · 끌어올림, 단발 연산 모드([retainLoaded] = false)의 [load])는 모드와 무관하게 마지막으로 읽은 본문
+ * 항목 하나를 두어, 페이지 순서로 도는 연산이 한 페이지의 획마다 같은 항목을 다시 읽지 않게 한다.
  *
  * 이 객체는 보유(handle) 하나다. [share] 가 같은 저장소의 보유를 하나 더 만들고, 모든 보유가 닫히면 컨테이너를 닫는다.
  */
@@ -53,7 +53,7 @@ internal class SessionBodyStore private constructor(private val core: Core) : Bo
 
     // 원본을 읽기만 한다 — 상주는 load 만 만든다.
     override suspend fun require(key: StrokeBodyKey): StrokeBody = core.peek(key) as StrokeBody? ?: io {
-        open().readStroke(key, retain = false)
+        open().readStroke(key)
     }
 
     override suspend fun require(key: MediaBodyKey): MediaBody = core.peek(key) as MediaBody? ?: io {
@@ -111,7 +111,7 @@ internal class SessionBodyStore private constructor(private val core: Core) : Bo
         return core
     }
 
-    /** 편집 세션 저장소인가 — 읽은 원본을 상주로 남길 수 있는 저장소. */
+    /** 편집 세션 저장소인가 — [load] 가 읽은 원본을 상주로 남기는 저장소. */
     private val retainLoaded: Boolean get() = core.retainLoaded
 
     private suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
@@ -128,7 +128,7 @@ internal class SessionBodyStore private constructor(private val core: Core) : Bo
         private val resident = WeakHashMap<BodyKey, Body>()
         private val known = WeakHashMap<BodyKey, Unit>()
 
-        /** 단발 연산 모드의 마지막 본문 항목 — 이름 · 검증된 바이트 · 레코드 위치. */
+        /** 원본을 남기지 않는 읽기가 마지막으로 읽은 본문 항목 — 세션 · 이름 · 검증된 바이트 · 레코드 위치. */
         private var lastEntry: ParsedStrokeEntry? = null
 
         val containerForTest: ContainerSession? get() = synchronized(lock) { container }
@@ -164,19 +164,20 @@ internal class SessionBodyStore private constructor(private val core: Core) : Bo
             toClose?.close()
         }
 
-        /** [key] 의 원본을 컨테이너에서 읽는다 — [retain] 이면 상주로 남긴다(편집 세션 저장소일 때만). */
-        fun readStroke(key: StrokeBodyKey, retain: Boolean): StrokeBody {
+        /**
+         * [key] 의 원본을 컨테이너에서 읽어 돌려준다 — 상주로 남기지 않는다(획을 상주로 올리는 것은 [load] 의 항목 묶음
+         * 읽기뿐).
+         */
+        fun readStroke(key: StrokeBodyKey): StrokeBody {
             peek(key)?.let { return it as StrokeBody }
             strokeLocation(key).use { located ->
                 val (session, entryName) = located.value
-                val parsed = parsedEntry(session, entryName, keepLast = !retain)
-                val body = parsed.decode(key.raw) ?: throw BodyUnavailableException(key.raw)
-                if (retain) keepIfResident(key, body)
-                return body
+                return parsedEntry(session, entryName, keepLast = true).decode(key.raw)
+                    ?: throw BodyUnavailableException(key.raw)
             }
         }
 
-        /** [key] 의 원본을 컨테이너에서 읽는다 — [readStroke] 와 같은 규칙. */
+        /** [key] 의 원본을 컨테이너에서 읽는다 — [retain] 이면 상주로 남긴다(편집 세션 저장소일 때만). */
         fun readMedia(key: MediaBodyKey, retain: Boolean): MediaBody {
             peek(key)?.let { return it as MediaBody }
             mediaLocation(key).use { located ->
@@ -188,7 +189,8 @@ internal class SessionBodyStore private constructor(private val core: Core) : Bo
 
         /** [keys] 의 원본을 읽어 검증한다 — [retain] 이면 상주로 남긴다. */
         fun load(keys: Collection<BodyKey>, retain: Boolean) {
-            // 획은 항목별로 묶어 항목마다 한 번 읽는다. 위치마다 시작한 세션 대여는 다 읽은 뒤 놓는다.
+            // 획은 항목별로 묶어 항목마다 한 번 읽는다. 세션 대여는 항목마다 처음 시작한 것 하나만 쥐고(같은 항목의 다음
+            // 획이 시작한 대여는 같은 세션이라 바로 놓는다) 다 읽은 뒤 놓는다.
             val strokesByEntry = LinkedHashMap<Pair<ContainerSession, String>, MutableList<StrokeBodyKey>>()
             val leases = ArrayList<AutoCloseable>()
             try {
@@ -196,8 +198,15 @@ internal class SessionBodyStore private constructor(private val core: Core) : Bo
                     if (peek(key) != null) continue
                     when (key) {
                         is StrokeBodyKey -> {
-                            val located = strokeLocation(key).also { leases += it }
-                            strokesByEntry.getOrPut(located.value) { ArrayList() } += key
+                            val located = strokeLocation(key)
+                            val entryKeys = strokesByEntry[located.value]
+                            if (entryKeys == null) {
+                                leases += located
+                                strokesByEntry[located.value] = arrayListOf(key)
+                            } else {
+                                located.close()
+                                entryKeys += key
+                            }
                         }
                         is MediaBodyKey -> readMedia(key, retain)
                     }
@@ -275,7 +284,7 @@ internal class SessionBodyStore private constructor(private val core: Core) : Bo
             for (key in candidates) {
                 val body = when (key) {
                     // 바로 아래에서 고정으로 옮기므로 상주로 남기지 않는다.
-                    is StrokeBodyKey -> peek(key) ?: readStroke(key, retain = false)
+                    is StrokeBodyKey -> peek(key) ?: readStroke(key)
                     is MediaBodyKey -> peek(key) ?: readMedia(key, retain = false)
                 }
                 synchronized(lock) {
@@ -391,7 +400,8 @@ internal class SessionBodyStore private constructor(private val core: Core) : Bo
         /**
          * 열린 컨테이너의 저장소 — [keys] 를 컨테이너 출처로 등록한다(전부 아직 메모리에 없다).
          *
-         * @param retainLoaded true 면 읽은 원본을 상주시키는 편집 세션, false 면 읽고 돌려주기만 하는 단발 연산.
+         * @param retainLoaded true 면 [load] 가 읽은 원본을 상주로 남기는 편집 세션, false 면 [load] 도 검증만 하는 단발 연산 —
+         *   그 밖의 읽기([require] · [verify] · 출처 조회)는 두 모드 모두 원본을 남기지 않는다.
          */
         fun forContainer(container: ContainerSession, keys: Collection<BodyKey>, retainLoaded: Boolean): SessionBodyStore {
             val core = Core(container, retainLoaded)

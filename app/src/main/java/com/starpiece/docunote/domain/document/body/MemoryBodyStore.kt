@@ -14,8 +14,8 @@ import java.util.WeakHashMap
  * [WeakHashMap] 은 읽기(`get`)도 내부 정리로 맵을 바꾸므로 읽기 · 쓰기 모두 한 잠금 안에서 한다.
  *
  * 컨테이너가 없으므로 원본은 언제나 메모리에 있다 — [originOf] 는 언제나 [BodyOrigin.InMemory], [load] · [verify] 는 원본이
- * 있는지만 확인하고, 모든 원본이 고정이라 [evictExcept] 는 내릴 것이 없으며 [pinRetainedOutside] · [rebindTo] 는 할 일이 없다. [share] 는 같은 인스턴스를 돌려주고 [close] 는 아무것도
- * 하지 않는다 — 맵은 이 저장소 인스턴스와 함께 도달 불가가 된다.
+ * 있는지만 확인하고, 모든 원본이 고정이라 [evictExcept] 는 내릴 것이 없으며 [pinRetainedOutside] · [rebindTo] 는 할 일이
+ * 없다. [share] 는 같은 인스턴스를 돌려주고 [close] 는 아무것도 하지 않는다 — 맵은 이 저장소 인스턴스와 함께 도달 불가가 된다.
  */
 class MemoryBodyStore : BodyStore {
 

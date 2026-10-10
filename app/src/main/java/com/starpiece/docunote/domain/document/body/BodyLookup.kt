@@ -15,8 +15,8 @@ interface BodyLookup {
     fun peek(key: MediaBodyKey): MediaBody?
 
     /**
-     * 원본을 돌려준다. 메모리에 없으면 읽어 오되 메모리에 남기지 않는다 — 돌려받은 쪽이 쥐는 동안만 산다. 원본을 메모리에
-     * 올려 두는 것은 [BodyResidency.load] 뿐이다.
+     * 원본을 돌려준다. 메모리에 없으면 읽어 오되 메모리에 남기지 않는다 — 돌려받은 쪽이 쥐는 동안만 산다. 컨테이너 원본을
+     * 상주로 올려 두는 것은 [BodyResidency.load] 뿐이다(고정은 [BodyPinning.pin] · [BodyOrigins.pinRetainedOutside]).
      *
      * @throws BodyUnavailableException 이 저장소가 원본을 얻을 수 없는 키인 경우.
      */
@@ -99,7 +99,7 @@ data class BodyWeight(val bytes: Long, val pinned: Boolean) {
  * 한 열기(편집 세션 또는 Library 단발 연산)의 본문 저장소 보유 하나. 닫는 책임은 받은 쪽에 있다.
  *
  * 저장소 하나를 여러 보유가 나눠 쥘 수 있다([share]) — 모든 보유가 닫혀야 저장소가 컨테이너를 놓는다. 닫힌 보유는
- * 컨테이너를 더 읽지 않는다 — [require] · [load] · [originOf] 가 컨테이너를 읽어야 하면 [BodyUnavailableException],
+ * 컨테이너를 더 읽지 않는다 — [require] · [load] · [verify] · [originOf] 가 컨테이너를 읽어야 하면 [BodyUnavailableException],
  * [share] 는 [IllegalStateException] 이다. 같은 저장소의 다른 보유는 계속 쓸 수 있고, 메모리에 있는 원본은 닫힌 보유에서도
  * [peek] 된다. 보유를 나누지 않는 저장소([MemoryBodyStore] — [share] 가 자기 자신이다)는 닫아도 달라지는 것이 없다.
  */
