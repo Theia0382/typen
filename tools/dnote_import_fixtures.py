@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Import 검사 게이트 단위 테스트 fixture 생성기 — 정상 3.0 .dnote 의 ZIP 레코드 필드만 고쳐 결함 파일 6 개를 만든다.
+"""Import 검사 게이트 단위 테스트 fixture 생성기 — 정상 3.0 .dnote 의 ZIP 레코드 필드만 고쳐 결함 파일 7 개를 만든다.
 
 입력(--base): 앱의 3.0 직렬화기가 쓴 정상 .dnote — 항목 순서가 mimetype → … → 페이지 획 본문 · 획 LOD(페이지 하나) →
 document.json → manifest.json 이고, 로컬 레코드가 중앙 디렉터리 순서대로 빈틈없이 놓이며 EOCD 주석이 없어야 한다.

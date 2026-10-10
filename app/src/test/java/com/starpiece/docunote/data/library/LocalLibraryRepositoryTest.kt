@@ -33,6 +33,7 @@ import com.starpiece.docunote.domain.document.validation.DocumentValidator
 import com.starpiece.docunote.domain.exception.CorruptedContainerException
 import com.starpiece.docunote.domain.exception.DeserializationException
 import com.starpiece.docunote.domain.exception.FileNotFoundException
+import com.starpiece.docunote.domain.exception.InputTooLargeException
 import com.starpiece.docunote.domain.exception.InvalidDnoteFormatException
 import com.starpiece.docunote.domain.export.PdfExporter
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
@@ -56,6 +57,7 @@ import com.starpiece.docunote.domain.library.repository.SaveFailureRecord
 import com.starpiece.docunote.domain.library.repository.SaveFailureStore
 import com.starpiece.docunote.domain.library.repository.ViewportAnchorStore
 import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
+import com.starpiece.docunote.testing.ImportFixtureFiles
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -3132,6 +3134,61 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(input.count).isAtMost(65_536L)
  assertThat(stagingDir.listFiles()?.toList().orEmpty()).isEmpty()
  assertThat(repository.observeAll().first()).isEmpty()
+ }
+
+ /** 대조 — 아래 고친 입력들의 원본은 Import 에 성공한다. 고친 입력의 거부는 고친 성질 하나에서 온다. */
+ @Test
+ fun `고친 입력들의 원본은 Import 에 성공한다`() = runTest(testDispatcher) {
+ val item = ImportFixtureFiles.bytes(ImportFixtureFiles.ORIGINAL).inputStream().use {
+ repository.importFromStream(it, displayName = null)
+ }
+
+ assertThat(item.displayName).isEqualTo("원본")
+ assertThat(repository.observeAll().first().map { it.id }).containsExactly(item.id)
+ }
+
+ @Test
+ fun `중앙 디렉터리의 크기 선언이 실제와 다른 입력은 손상으로 거부하고 아무것도 등재하지 않는다`() = runTest(testDispatcher) {
+ val thrown = importRejected(ImportFixtureFiles.DECLARED_SIZE_MISMATCH)
+
+ assertThat(thrown).isInstanceOf(CorruptedContainerException::class.java)
+ }
+
+ @Test
+ fun `같은 이름의 항목이 둘인 입력은 손상으로 거부하고 아무것도 등재하지 않는다`() = runTest(testDispatcher) {
+ val thrown = importRejected(ImportFixtureFiles.DUPLICATE_NAME)
+
+ assertThat(thrown).isInstanceOf(CorruptedContainerException::class.java)
+ }
+
+ @Test
+ fun `풀면 256 MiB 를 넘는 항목이 든 입력은 ENTRY_SIZE 로 거부하고 아무것도 등재하지 않는다`() = runTest(testDispatcher) {
+ val thrown = importRejected(ImportFixtureFiles.BOMB)
+
+ assertThat(thrown).isInstanceOf(InputTooLargeException::class.java)
+ assertThat((thrown as InputTooLargeException).limit).isEqualTo(InputTooLargeException.Limit.ENTRY_SIZE)
+ }
+
+ /**
+ * [ImportFixtureFiles] 의 [name] 을 Import 해 던져진 예외를 돌려준다 — 거부여야 하며, 인덱스 · library 디렉토리 · 스테이징
+ * 디렉토리에 아무것도 남지 않아야 한다. 열기는 부르지 않는다(검사 게이트가 열기 전에 거부한다).
+ */
+ private suspend fun importRejected(name: String): Throwable {
+ // 첫 로드를 끝낸 뒤 기준을 잰다 — 인덱스 파일이 없으면 첫 로드가 재구성한 인덱스를 저장한다.
+ repository.get("load-barrier")
+ val baseDirCountBefore = File(fileManager.getDefaultDirectory()).listFiles()?.size ?: 0
+ val stagingDir = File(ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir, "dnote-import")
+
+ val thrown = runCatching {
+ ImportFixtureFiles.bytes(name).inputStream().use { repository.importFromStream(it, displayName = null) }
+ }.exceptionOrNull()
+
+ assertThat(thrown).isNotNull()
+ assertThat(repository.observeAll().first()).isEmpty()
+ assertThat(File(fileManager.getDefaultDirectory()).listFiles()?.size ?: 0).isEqualTo(baseDirCountBefore)
+ assertThat(stagingDir.listFiles()?.toList().orEmpty()).isEmpty()
+ coVerify(exactly = 0) { documentRepository.openForOperation(any()) }
+ return thrown!!
  }
 
  /** 앞선 Import 가 지우지 못하고 남긴 스테이징 파일은 다음 Import 가 시작할 때 지운다. */

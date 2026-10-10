@@ -6,6 +6,7 @@ import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.exception.CorruptedContainerException
 import com.starpiece.docunote.domain.exception.InputTooLargeException
 import com.starpiece.docunote.testing.DnoteFixtureFactory
+import com.starpiece.docunote.testing.ImportFixtureFiles
 import org.junit.Assert.assertThrows
 import org.junit.Rule
 import org.junit.Test
@@ -16,9 +17,12 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 /**
- * [DnoteImportInspector] — 정상 파일 통과, 기술 상한의 경계 양쪽, 기기 libcore 가 거부하는 이름의 판정.
+ * [DnoteImportInspector] — 정상 파일 통과, 기술 상한의 경계 양쪽, 기기 libcore 가 거부하는 이름의 판정, 두 해석의 불일치 ·
+ * 같은 이름 · 압축 폭탄 거부.
  *
  * 입력은 실제 직렬화기 · 2.7 테스트 writer · 표준 [ZipOutputStream] 이 만든 파일이다. 상한 경계는 작은 [ImportLimits] 로 본다.
+ * 표준 writer 가 만들 수 없는 레코드(선언 크기 · CRC · 오프셋 · 이름 바이트를 고친 것, 기본 상한을 넘는 폭탄)는
+ * [ImportFixtureFiles] 의 미리 만든 파일이다.
  */
 class DnoteImportInspectorTest {
 
@@ -181,7 +185,68 @@ class DnoteImportInspectorTest {
         DnoteImportInspector.inspect(file)
     }
 
+    // ─────────── 원본에서 성질 하나만 바꾼 입력 ([ImportFixtureFiles]) ───────────
+
+    @Test
+    fun `대조 - 고친 입력들의 원본은 기본 상한으로 통과한다`() {
+        DnoteImportInspector.inspect(fixture(ImportFixtureFiles.ORIGINAL))
+    }
+
+    @Test
+    fun `중앙 디렉터리의 풀린 크기 선언이 실제와 다르면 손상으로 거부한다`() {
+        assertThrows(CorruptedContainerException::class.java) {
+            DnoteImportInspector.inspect(fixture(ImportFixtureFiles.DECLARED_SIZE_MISMATCH))
+        }
+    }
+
+    @Test
+    fun `중앙 디렉터리에만 있는 항목은 손상으로 거부한다`() {
+        assertThrows(CorruptedContainerException::class.java) {
+            DnoteImportInspector.inspect(fixture(ImportFixtureFiles.CENTRAL_ONLY_ENTRY))
+        }
+    }
+
+    @Test
+    fun `중앙 디렉터리의 두 항목이 같은 로컬 데이터를 가리키면 손상으로 거부한다`() {
+        assertThrows(CorruptedContainerException::class.java) {
+            DnoteImportInspector.inspect(fixture(ImportFixtureFiles.OVERLAPPING_ENTRIES))
+        }
+    }
+
+    @Test
+    fun `로컬 헤더와 중앙 디렉터리의 CRC 가 다르면 손상으로 거부한다`() {
+        assertThrows(CorruptedContainerException::class.java) {
+            DnoteImportInspector.inspect(fixture(ImportFixtureFiles.CRC_MISMATCH))
+        }
+    }
+
+    @Test
+    fun `같은 이름의 항목이 둘이면 손상으로 거부한다`() {
+        assertThrows(CorruptedContainerException::class.java) {
+            DnoteImportInspector.inspect(fixture(ImportFixtureFiles.DUPLICATE_NAME))
+        }
+    }
+
+    @Test
+    fun `UTF-8 로 풀리지 않는 이름의 항목은 손상으로 거부한다 — 호스트 JDK 는 로컬 헤더 읽기에서 거부한다`() {
+        assertThrows(CorruptedContainerException::class.java) {
+            DnoteImportInspector.inspect(fixture(ImportFixtureFiles.INVALID_UTF8_NAME))
+        }
+    }
+
+    @Test
+    fun `풀면 256 MiB 를 1 바이트 넘는 항목은 선언이 정직해도 ENTRY_SIZE 로 거부한다`() {
+        val thrown = assertThrows(InputTooLargeException::class.java) {
+            DnoteImportInspector.inspect(fixture(ImportFixtureFiles.BOMB))
+        }
+
+        assertThat(thrown.limit).isEqualTo(InputTooLargeException.Limit.ENTRY_SIZE)
+    }
+
     // ─────────── 헬퍼 ───────────
+
+    /** [ImportFixtureFiles] 의 [name] 을 임시 파일로 꺼낸다. */
+    private fun fixture(name: String): File = temp.newFile(name).apply { writeBytes(ImportFixtureFiles.bytes(name)) }
 
     /** 개별 경계를 보는 테스트가 나머지 상한에 걸리지 않게 넉넉히 잡은 값. */
     private fun roomy() = ImportLimits(
