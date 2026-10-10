@@ -5,6 +5,7 @@ import com.starpiece.docunote.domain.document.body.BodyKey
 import com.starpiece.docunote.domain.document.body.BodyKeys
 import com.starpiece.docunote.domain.document.body.BodyLookup
 import com.starpiece.docunote.domain.document.body.BodyOrigin
+import com.starpiece.docunote.domain.document.body.BodyResidency
 import com.starpiece.docunote.domain.document.body.BodyStore
 import com.starpiece.docunote.domain.document.body.BodyUnavailableException
 import com.starpiece.docunote.domain.document.body.BodyWeight
@@ -58,6 +59,7 @@ object TestBodies {
         override fun weightOf(key: BodyKey): BodyWeight =
             peekAny(key)?.let { BodyWeight(it.memoryWeight(), pinned = true) } ?: BodyWeight.NONE
         override fun pinnedBytes(): Long = own.pinnedBytes()
+        override val pinTransitions = BodyResidency.NO_PIN_TRANSITIONS
         override fun originOf(key: StrokeBodyKey): BodyOrigin<StrokeBody> =
             BodyOrigin.InMemory(peek(key) ?: throw BodyUnavailableException(key.raw))
         override fun originOf(key: MediaBodyKey): BodyOrigin<MediaBody> =

@@ -18,6 +18,10 @@ import com.starpiece.docunote.domain.document.body.memoryWeight
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.image.model.MediaBytes
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.OutputStream
@@ -82,6 +86,9 @@ internal class SessionBodyStore private constructor(private val core: Core) : Bo
 
     override fun pinnedBytes(): Long = core.pinnedBytes()
 
+    // 보유마다 같은 저장소 본체의 흐름 — share() 로 얻은 보유도 같은 전환을 본다.
+    override val pinTransitions: StateFlow<Long> get() = core.pinTransitions
+
     override fun originOf(key: StrokeBodyKey): BodyOrigin<StrokeBody> =
         (core.peek(key) as StrokeBody?)?.let { BodyOrigin.InMemory(it) } ?: open().storedStroke(key)
 
@@ -127,6 +134,10 @@ internal class SessionBodyStore private constructor(private val core: Core) : Bo
         private val pinned = WeakHashMap<BodyKey, Body>()
         private val resident = WeakHashMap<BodyKey, Body>()
         private val known = WeakHashMap<BodyKey, Unit>()
+        private val _pinTransitions = MutableStateFlow(0L)
+
+        /** 문서 값 변경 없이 고정 ↔ 상주 구분을 바꾼 횟수 — 끌어올림(옮긴 키가 있을 때) · 재결선이 올린다. */
+        val pinTransitions: StateFlow<Long> = _pinTransitions.asStateFlow()
 
         /** 원본을 남기지 않는 읽기가 마지막으로 읽은 본문 항목 — 세션 · 이름 · 검증된 바이트 · 레코드 위치. */
         private var lastEntry: ParsedStrokeEntry? = null
@@ -235,21 +246,15 @@ internal class SessionBodyStore private constructor(private val core: Core) : Bo
                 if (known[key] == null) return BodyWeight.NONE
                 container ?: return BodyWeight.NONE
             }
-            val bytes = try {
-                when (key) {
-                    is StrokeBodyKey -> {
-                        val entry = session.index.strokeEntryOf[key.raw] ?: return BodyWeight.NONE
-                        val strokes = session.index.strokeCountOf[entry] ?: return BodyWeight.NONE
-                        session.entrySize(entry) * STROKE_ENTRY_MEMORY_FACTOR / strokes
-                    }
-                    is MediaBodyKey -> {
-                        if (key.raw !in session.index.mediaEntries) return BodyWeight.NONE
-                        session.entrySize(key.raw)
-                    }
+            // 항목 크기는 세션을 만들 때 색인에 읽어 두었다 — 핸들을 빌리거나 컨테이너를 조회하지 않는다.
+            val index = session.index
+            val bytes = when (key) {
+                is StrokeBodyKey -> {
+                    val entry = index.strokeEntryOf[key.raw] ?: return BodyWeight.NONE
+                    val strokes = index.strokeCountOf[entry] ?: return BodyWeight.NONE
+                    (index.entrySizes[entry] ?: return BodyWeight.NONE) * STROKE_ENTRY_MEMORY_FACTOR / strokes
                 }
-            } catch (e: Exception) {
-                // 그 사이 세션이 닫혔다(재결선 · 마지막 보유 해제) — 무게를 모르는 키로 둔다.
-                return BodyWeight.NONE
+                is MediaBodyKey -> index.entrySizes[key.raw] ?: return BodyWeight.NONE
             }
             return BodyWeight(bytes, pinned = false)
         }
@@ -281,16 +286,23 @@ internal class SessionBodyStore private constructor(private val core: Core) : Bo
 
         fun pinRetainedOutside(kept: Set<BodyKey>) {
             val candidates = synchronized(lock) { known.keys.filter { it !in kept && pinned[it] == null } }
-            for (key in candidates) {
-                val body = when (key) {
-                    // 바로 아래에서 고정으로 옮기므로 상주로 남기지 않는다.
-                    is StrokeBodyKey -> peek(key) ?: readStroke(key)
-                    is MediaBodyKey -> peek(key) ?: readMedia(key, retain = false)
+            var moved = 0
+            try {
+                for (key in candidates) {
+                    val body = when (key) {
+                        // 바로 아래에서 고정으로 옮기므로 상주로 남기지 않는다.
+                        is StrokeBodyKey -> peek(key) ?: readStroke(key)
+                        is MediaBodyKey -> peek(key) ?: readMedia(key, retain = false)
+                    }
+                    synchronized(lock) {
+                        resident.remove(key)
+                        pinned[key] = body
+                    }
+                    moved++
                 }
-                synchronized(lock) {
-                    resident.remove(key)
-                    pinned[key] = body
-                }
+            } finally {
+                // 중간 키의 읽기가 실패해도 그때까지 옮긴 키는 고정이다 — 구분이 바뀌었으면 알린다.
+                if (moved > 0) _pinTransitions.update { it + 1 }
             }
         }
 
@@ -308,6 +320,8 @@ internal class SessionBodyStore private constructor(private val core: Core) : Bo
                 for (key in savedKeys) known[key] = Unit
                 old
             }
+            // 저장된 키가 고정에서 상주로 바뀌었을 수 있고, 새 세션이라 무게의 원천(항목 크기)도 바뀌었다.
+            _pinTransitions.update { it + 1 }
             previous?.close()
         }
 

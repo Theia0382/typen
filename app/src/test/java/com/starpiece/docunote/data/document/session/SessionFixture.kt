@@ -86,7 +86,8 @@ internal class SessionFixture(
             json.decodeFromString(DnoteManifest.serializer(), it.readBytes().decodeToString())
         }
         manifest.parts.forEach { checksums[it.name] = it.checksum }
-        val session = ContainerSession(file, zip, ContainerIndex.of(document, checksums))
+        val index = ContainerIndex.of(document, checksums) { ContainerSession.entrySizeIn(zip, it) }
+        val session = ContainerSession(file, zip, index)
         return SessionBodyStore.forContainer(session, document.bodyKeys(), retainLoaded)
     }
 

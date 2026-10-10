@@ -7,6 +7,7 @@ import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.body.BodyKey
 import com.starpiece.docunote.domain.document.body.BodyKeys
+import com.starpiece.docunote.domain.document.body.BodyResidency
 import com.starpiece.docunote.domain.document.body.BodyStore
 import com.starpiece.docunote.domain.document.body.BodyUnavailableException
 import com.starpiece.docunote.domain.document.body.BodyWeight
@@ -30,6 +31,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -40,8 +42,9 @@ import org.junit.Test
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
- * 원본 상주 관리자 — 보이는 페이지 · 문서 · 묶인 저장소가 바뀔 때마다 내리기를 먼저, 그다음 보이는 페이지부터 거리순으로
- * 페이지마다 올리고, 올린 페이지마다 신호를 올린다.
+ * 원본 상주 관리자 — 보이는 페이지 · 문서의 원본 구성 · 묶인 저장소 · 저장소의 고정 전환이 바뀔 때마다 내리기를 먼저,
+ * 그다음 보이는 페이지부터 거리순으로 페이지마다 올리고, 올린 페이지마다 신호를 올린다. 텍스트만 바뀐 문서는 다시 계획하지
+ * 않는다.
  *
  * 문서는 페이지 셋(p0 · p1 · p2)에 획 하나씩(k0 · k1 · k2). 저장소 대역은 키마다 무게 10, 호출을 순서대로 기록하고, 올린 키만
  * 메모리에 있다고 답한다.
@@ -174,10 +177,85 @@ class ResidencyControllerTest {
         controller.onVisiblePages(setOf(p0))
         advanceUntilIdle()
 
-        val plans = logs.filter { it.startsWith("residency plan") }
+        val plans = plans(logs)
         assertThat(plans).hasSize(2)
         assertThat(plans[0]).contains(" evicted=0 ")
         assertThat(plans[1]).contains(" evicted=1 ")
+        // 계획 시간과 적재 시간을 나눠 남긴다 — 하나로 합친 ms 필드는 없다.
+        for (plan in plans) {
+            assertThat(plan).contains(" planMs=")
+            assertThat(plan).contains(" loadMs=")
+            assertThat(plan).doesNotContain(" ms=")
+        }
+    }
+
+    @Test
+    fun textOnlyEdit_doesNotReplan_butAStrokeAddedOnAVisiblePageDoes() = runTest {
+        val logs = CopyOnWriteArrayList<String>()
+        val store = RecordingStore()
+        val controller = controller(logger = DebugRecordingLogger(logs))
+        controller.bind(store)
+        controller.onVisiblePages(setOf(p1))
+        advanceUntilIdle()
+
+        // 텍스트만 바뀐 p1 — 같은 overlay 목록, 다른 흐름의 새 문서 값.
+        val p1Edited = PermanentPage(
+            id = p1, pageSettings = pages[1].pageSettings, overlays = pages[1].overlays, flow = createPermanentPage("edited").flow,
+        )
+        document.value = Document(id = document.value.id, pages = listOf(pages[0], p1Edited, pages[2]))
+        advanceUntilIdle()
+        assertThat(plans(logs)).hasSize(1)
+
+        // 대조: 보이는 p1 에 획 k3 이 더해지면 다시 계획하고 k3 을 올린다.
+        store.calls.clear()
+        val p1WithK3 = PermanentPage(
+            id = p1, pageSettings = pages[1].pageSettings, overlays = p1Edited.overlays + stroke("p1-k3", k3), flow = p1Edited.flow,
+        )
+        document.value = Document(id = document.value.id, pages = listOf(pages[0], p1WithK3, pages[2]))
+        advanceUntilIdle()
+        assertThat(plans(logs)).hasSize(2)
+        assertThat(store.calls).contains("load:k1,k3")
+    }
+
+    @Test
+    fun aNewOverlayListWithTheSameKeys_doesNotReplan_butAnInsertedPageDoes() = runTest {
+        val logs = CopyOnWriteArrayList<String>()
+        val controller = controller(logger = DebugRecordingLogger(logs))
+        controller.bind(RecordingStore())
+        controller.onVisiblePages(setOf(p1))
+        advanceUntilIdle()
+
+        // 같은 element 의 새 목록 인스턴스 — 원본 키 집합은 같다.
+        val p1Copied = PermanentPage(
+            id = p1, pageSettings = pages[1].pageSettings, overlays = ArrayList(pages[1].overlays), flow = pages[1].flow,
+        )
+        document.value = Document(id = document.value.id, pages = listOf(pages[0], p1Copied, pages[2]))
+        advanceUntilIdle()
+        assertThat(plans(logs)).hasSize(1)
+
+        // 대조: 원본 없는 페이지가 맨 앞에 끼어 페이지 순서가 바뀌면 다시 계획한다.
+        document.value = Document(id = document.value.id, pages = listOf(page("pn"), pages[0], p1Copied, pages[2]))
+        advanceUntilIdle()
+        assertThat(plans(logs)).hasSize(2)
+    }
+
+    @Test
+    fun aPinTransitionWithoutADocumentChange_replans() = runTest {
+        val logs = CopyOnWriteArrayList<String>()
+        val transitions = MutableStateFlow(0L)
+        val controller = controller(logger = DebugRecordingLogger(logs))
+        controller.bind(RecordingStore(transitions = transitions))
+        controller.onVisiblePages(setOf(p1))
+        advanceUntilIdle()
+        // 대조: 문서 · 전환 모두 그대로면 다시 계획하지 않는다.
+        advanceUntilIdle()
+        assertThat(plans(logs)).hasSize(1)
+
+        // 저장의 재결선처럼 문서 변경 없이 고정 구분이 바뀌었다.
+        transitions.value = 1
+        advanceUntilIdle()
+
+        assertThat(plans(logs)).hasSize(2)
     }
 
     @Test
@@ -223,6 +301,8 @@ class ResidencyControllerTest {
         assertThat(controller.epoch.value).isEqualTo(1)
     }
 
+    private fun plans(logs: List<String>) = logs.filter { it.startsWith("residency plan") }
+
     private fun page(name: String, vararg strokeKeys: StrokeBodyKey): PermanentPage {
         val base = createPermanentPage(name)
         val overlays = strokeKeys.mapIndexed { i, key -> stroke("$name-$i", key) }
@@ -257,7 +337,9 @@ class ResidencyControllerTest {
         private val gated: BodyKey? = null,
         private val gate: CompletableDeferred<Unit>? = null,
         private val pinnedOutside: Long = 0,
+        transitions: StateFlow<Long>? = null,
     ) : BodyStore by TestBodies.store {
+        override val pinTransitions: StateFlow<Long> = transitions ?: BodyResidency.NO_PIN_TRANSITIONS
         val calls = CopyOnWriteArrayList<String>()
         private val loaded = HashSet<BodyKey>()
 

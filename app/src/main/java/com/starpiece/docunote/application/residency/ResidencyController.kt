@@ -11,16 +11,19 @@ import com.starpiece.docunote.domain.document.body.ResidencyPlanner
 import com.starpiece.docunote.domain.document.body.StrokeBodyKey
 import com.starpiece.docunote.domain.document.body.bodyKeys
 import com.starpiece.docunote.domain.document.model.Document
-import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageId
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -28,7 +31,9 @@ import kotlinx.coroutines.launch
  * 편집 세션의 원본 상주 관리자 — 화면에 보이는 페이지와 바이트 예산으로 어느 페이지의 원본을 메모리에 둘지 정하고,
  * 설치된 본문 저장소에 내리기 · 올리기를 시킨다.
  *
- * 묶인 저장소 · 보이는 페이지 집합 · 문서가 바뀔 때마다 다시 계획한다(앞 갱신은 버린다). 한 번의 갱신은:
+ * 다음이 바뀔 때마다 다시 계획한다(앞 갱신은 버린다) — 묶인 저장소, 보이는 페이지 집합, 문서의 원본 구성([BodyLayout] —
+ * 페이지 순서와 페이지별 원본 키 집합), 저장소의 고정 전환([BodyStore.pinTransitions] — 저장의 끌어올림 · 재결선처럼 문서
+ * 변경 없이 고정 ↔ 상주가 바뀐 때). 텍스트 · 서식만 바뀐 문서는 원본 구성이 같아 다시 계획하지 않는다. 한 번의 갱신은:
  *
  * 1. 보이는 페이지가 없으면 아무것도 하지 않는다 — 화면을 재기 전이나 화면 크기 0 인 순간에 전부 내리지 않는다.
  * 2. 페이지마다 원본 무게(고정 · 내릴 수 있음)를 모으고, 어느 페이지에도 없는 고정 원본 무게(Undo 이력만 쥔 원본)를
@@ -57,14 +62,24 @@ class ResidencyController(
     private val visible = MutableStateFlow<Set<PageId>>(emptySet())
     private val _epoch = MutableStateFlow(0L)
 
+    // 문서의 원본 구성 — 앞 구성과 overlay 목록이 같은 페이지는 키 집합을 재사용하고, 같은 구성이면 내보내지 않는다.
+    private val layout: Flow<BodyLayout> = document
+        .scan<Document, BodyLayout?>(null) { previous, doc -> BodyLayout.of(doc, previous) }
+        .filterNotNull()
+        .distinctUntilChanged()
+
     /** 상주 원본이 늘어날 때마다 1 씩 오른다 — 화면이 다시 그릴 신호. 문서 값 · 문서 버전과 무관하다. */
     val epoch: StateFlow<Long> = _epoch.asStateFlow()
 
     init {
-        // 계획 · 무게 계산 · 적재 대기는 화면 스레드와 무관하다 — 수집부터 계획 디스패처에서 돈다.
+        // 계획 · 무게 계산 · 적재 대기는 화면 스레드와 무관하다 — 수집부터 계획 디스패처에서 돈다. 저장소가 바뀌면 바깥
+        // collectLatest 가 안쪽 수집(진행 중 계획 포함)을 버리고 새 저장소의 고정 전환으로 다시 수집한다.
         scope.launch(planDispatcher) {
-            combine(bound, visible, document) { store, pages, doc -> Triple(store, pages, doc) }
-                .collectLatest { (store, pages, doc) -> if (store != null) refresh(store, pages, doc) }
+            bound.collectLatest { store ->
+                if (store == null) return@collectLatest
+                combine(visible, layout, store.pinTransitions) { pages, shape, _ -> pages to shape }
+                    .collectLatest { (pages, shape) -> refresh(store, pages, shape) }
+            }
         }
     }
 
@@ -97,18 +112,19 @@ class ResidencyController(
         if (loadMissing(store, keys)) _epoch.update { it + 1 }
     }
 
-    private suspend fun refresh(store: BodyStore, pages: Set<PageId>, doc: Document) {
+    private suspend fun refresh(store: BodyStore, pages: Set<PageId>, layout: BodyLayout) {
         if (pages.isEmpty()) return
         val startNanos = System.nanoTime()
-        val weights = doc.pages.map { weightOf(store, it) }
+        val weights = layout.pages.map { weightOf(store, it) }
         val pinnedOutside = (store.pinnedBytes() - weights.sumOf { it.pinnedBytes }).coerceAtLeast(0)
         val keep = ResidencyPlanner.plan(weights, pages, (budgetBytes - pinnedOutside).coerceAtLeast(0))
         if (keep.isEmpty()) return
 
-        val pageById = doc.pages.associateBy { it.id }
-        val keysOf = keep.associateWith { pageById.getValue(it).bodyKeys() }
-        val evicted = doc.pages.sumOf { page -> if (page.id in keep) 0 else page.bodyKeys().count { store.isResident(it) } }
+        val keysById = layout.pages.associate { it.id to it.keys }
+        val keysOf = keep.associateWith { keysById.getValue(it) }
+        val evicted = layout.pages.sumOf { page -> if (page.id in keep) 0 else page.keys.count { store.isResident(it) } }
         store.evictExcept(keysOf.values.flatMapTo(HashSet()) { it })
+        val loadNanos = System.nanoTime()
 
         var loaded = 0
         var failed = 0
@@ -126,15 +142,16 @@ class ResidencyController(
         logger.debug(
             TAG,
             "residency plan visible=${pages.size} keep=${keep.size} evicted=$evicted loaded=$loaded failed=$failed " +
-                "pinnedOutside=$pinnedOutside ms=${(System.nanoTime() - startNanos) / 1_000_000}",
+                "pinnedOutside=$pinnedOutside planMs=${(loadNanos - startNanos) / 1_000_000} " +
+                "loadMs=${(System.nanoTime() - loadNanos) / 1_000_000}",
         )
     }
 
     /** [page] 원본 무게를 고정 · 내릴 수 있음으로 나눠 합한다. */
-    private fun weightOf(store: BodyStore, page: Page): PageWeight {
+    private fun weightOf(store: BodyStore, page: BodyLayout.PageBodies): PageWeight {
         var evictable = 0L
         var pinned = 0L
-        for (key in page.bodyKeys()) {
+        for (key in page.keys) {
             val weight = store.weightOf(key)
             if (weight.pinned) pinned += weight.bytes else evictable += weight.bytes
         }

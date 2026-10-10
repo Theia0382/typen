@@ -7,6 +7,7 @@ import com.starpiece.docunote.domain.document.body.BodyUnavailableException
 import com.starpiece.docunote.domain.document.body.BodyWeight
 import com.starpiece.docunote.domain.document.body.MediaBody
 import com.starpiece.docunote.domain.document.body.StrokeBody
+import com.starpiece.docunote.domain.document.body.bodyKeys
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.image.model.MediaBytes
 import kotlinx.coroutines.runBlocking
@@ -17,8 +18,8 @@ import org.junit.rules.TemporaryFolder
 import java.util.zip.ZipFile
 
 /**
- * 세션 본문 저장소의 상주 포트 — 축출(고정은 그대로) · 무게(메모리 원본은 메모리 무게, 컨테이너 원본은 항목 크기 추정) ·
- * 고정 무게 합 · 검증만 하는 읽기 · 재결선 뒤 축출.
+ * 세션 본문 저장소의 상주 포트 — 축출(고정은 그대로) · 무게(메모리 원본은 메모리 무게, 컨테이너 원본은 항목 크기 추정 —
+ * 재결선 뒤에는 새 파일의 크기) · 고정 무게 합 · 검증만 하는 읽기 · 재결선 뒤 축출 · 고정 전환 횟수(끌어올림 · 재결선만 올린다).
  */
 class SessionBodyStoreResidencyTest {
 
@@ -123,14 +124,47 @@ class SessionBodyStoreResidencyTest {
         store.pin(fixture.strokeA, fixture.bodyA)
         store.pin(fixture.strokeB, fixture.bodyB)
         store.evictExcept(emptySet())
+        runBlocking { store.load(listOf(fixture.strokeA)) }
         assertThat(store.peek(fixture.strokeA)).isNotNull()
+        // 고정 · 축출 · 적재는 고정 전환으로 세지 않는다.
+        assertThat(store.pinTransitions.value).isEqualTo(0)
 
-        // 3.0 으로 저장하고 재결선하면 저장된 키는 컨테이너 출처 상주가 되어 내릴 수 있다.
+        // 3.0 으로 저장하고 재결선하면 저장된 키는 컨테이너 출처 상주가 되어 내릴 수 있다 — 문서 변경 없는 고정 전환 하나.
         store.rebindTo(fixture.write(temp.newFile("saved.dnote"), mediaBytes).absolutePath, fixture.document)
+        assertThat(store.pinTransitions.value).isEqualTo(1)
         store.evictExcept(emptySet())
 
         assertThat(store.peek(fixture.strokeA)).isNull()
         assertThat(store.peek(fixture.strokeB)).isNull()
         assertThat(runBlocking { store.require(fixture.strokeB) }.points).containsExactlyElementsIn(fixture.bodyB.points).inOrder()
+    }
+
+    @Test
+    fun pinRetainedOutside_countsATransition_onlyWhenItMovesAKey() {
+        val store = fixture.open(fixture.write(temp.newFile("a.dnote"), mediaBytes), retainLoaded = true)
+        runBlocking { store.load(listOf(fixture.strokeB)) }
+        assertThat(store.pinTransitions.value).isEqualTo(0)
+
+        // 문서가 더는 쥐지 않는 상주 원본 B 를 고정으로 옮긴다 — 전환 하나.
+        val kept = fixture.document.bodyKeys() - fixture.strokeB
+        runBlocking { store.pinRetainedOutside(kept) }
+        assertThat(store.pinTransitions.value).isEqualTo(1)
+        assertThat(store.weightOf(fixture.strokeB).pinned).isTrue()
+
+        // 옮길 키가 없으면 세지 않는다.
+        runBlocking { store.pinRetainedOutside(kept) }
+        assertThat(store.pinTransitions.value).isEqualTo(1)
+    }
+
+    @Test
+    fun weightOf_afterRebinding_isTheNewFilesEntrySize() {
+        val store = fixture.open(fixture.write(temp.newFile("a.dnote"), mediaBytes), retainLoaded = true)
+        assertThat(store.weightOf(fixture.media)).isEqualTo(BodyWeight(6, pinned = false))
+
+        // 같은 문서를 이미지 10 B 로 쓴 파일에 재결선한다 — 무게는 새 세션 색인의 항목 크기다.
+        val larger = fixture.write(temp.newFile("saved.dnote"), ByteArray(10) { it.toByte() })
+        store.rebindTo(larger.absolutePath, fixture.document)
+
+        assertThat(store.weightOf(fixture.media)).isEqualTo(BodyWeight(10, pinned = false))
     }
 }

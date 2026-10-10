@@ -1,5 +1,9 @@
 package com.starpiece.docunote.domain.document.body
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
 /**
  * 원본 본문을 읽는 쪽의 포트 — 렌더 · 지우개 · 저장 · PDF · 썸네일이 쓴다.
  *
@@ -80,6 +84,19 @@ interface BodyResidency {
 
     /** 지금 고정된 원본 전체의 메모리 무게 추정 합 — 문서 밖에서만 쥐어진 고정 원본까지 센다. IO 를 하지 않는다. */
     fun pinnedBytes(): Long
+
+    /**
+     * 문서 값을 바꾸지 않고 원본의 고정 ↔ 상주 구분이 바뀐 횟수 — 저장의 끌어올림([BodyOrigins.pinRetainedOutside]) ·
+     * 재결선([BodyOrigins.rebindTo])이 올린다. 상주 계획은 이 값이 바뀌면 다시 계획한다. [load] · [evictExcept] ·
+     * [BodyPinning.pin] 은 올리지 않는다 — 앞 둘은 계획 자신의 동작이고, 고정은 편집이 문서 변경과 함께 한다. 그런 전환이
+     * 없는 저장소는 [NO_PIN_TRANSITIONS] 를 낸다.
+     */
+    val pinTransitions: StateFlow<Long>
+
+    companion object {
+        /** 고정 전환이 일어나지 않는 저장소의 [pinTransitions] — 언제나 0. */
+        val NO_PIN_TRANSITIONS: StateFlow<Long> = MutableStateFlow(0L).asStateFlow()
+    }
 }
 
 /**

@@ -79,7 +79,8 @@ internal class DnoteV3Reader(private val json: Json) {
             val document = parseDocument(verified(DnoteFormat.DOCUMENT_ENTRY_NAME), reader).normalizedStacking()
             if (validate) DocumentValidator.validate(document)
 
-            val session = ContainerSession(file, zip, ContainerIndex.of(document, checksums))
+            val index = ContainerIndex.of(document, checksums) { ContainerSession.entrySizeIn(zip, it) }
+            val session = ContainerSession(file, zip, index)
             val bodies = SessionBodyStore.forContainer(session, document.bodyKeys(), retainLoaded = mode == OpenMode.EDIT)
             return OpenedDocument(document, bodies)
         } catch (e: Throwable) {

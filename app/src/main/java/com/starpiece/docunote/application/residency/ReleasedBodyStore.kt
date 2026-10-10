@@ -2,6 +2,7 @@ package com.starpiece.docunote.application.residency
 
 import com.starpiece.docunote.domain.document.body.BodyKey
 import com.starpiece.docunote.domain.document.body.BodyOrigin
+import com.starpiece.docunote.domain.document.body.BodyResidency
 import com.starpiece.docunote.domain.document.body.BodyStore
 import com.starpiece.docunote.domain.document.body.BodyUnavailableException
 import com.starpiece.docunote.domain.document.body.BodyWeight
@@ -42,6 +43,8 @@ internal object ReleasedBodyStore : BodyStore {
     override fun weightOf(key: BodyKey): BodyWeight = BodyWeight.NONE
 
     override fun pinnedBytes(): Long = 0
+
+    override val pinTransitions = BodyResidency.NO_PIN_TRANSITIONS
 
     override fun originOf(key: StrokeBodyKey): BodyOrigin<StrokeBody> = throw BodyUnavailableException(key.raw)
 
