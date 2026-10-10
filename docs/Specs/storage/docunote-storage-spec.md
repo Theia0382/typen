@@ -293,7 +293,7 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule
 | 문서 저장소의 로드 · 저장 · 삭제 | IO 로 전환 |
 | 파일 연산 4종 | 각자 IO 로 전환 — 문서 저장소 안에서 부르면 같은 디스패처로의 중첩 전환이다 |
 | 직렬화 · 열기 · 복구 읽기 · 형식 식별 | 동기 — 부른 스레드에서 끝까지 돈다. 이 모듈 안에서는 원자 쓰기 · 파일 읽기의 IO 블록 안에서 돈다. Import 의 magic 게이트는 Library 저장소가 IO 로 전환해 부른다 |
-| 세션 본문 저장소의 컨테이너 읽기(`require` · `load` · `verify` · `pinRetainedOutside`) | IO 로 전환 — 메모리에 있으면 전환 없이 돌려준다. `originOf` · `rebindTo` 는 동기다(쓰기 · 저장소 잠금 안에서 부른다 — §13.3). `evictExcept` · `weightOf` · `pinnedBytes` 는 IO 없는 동기다(맵 조작 · 중앙 디렉터리 값) |
+| 세션 본문 저장소의 컨테이너 읽기(`require` · `load` · `verify` · `pinRetainedOutside`) | IO 로 전환 — 메모리에 있으면 전환 없이 돌려준다. `originOf` · `rebindTo` 는 동기다(쓰기 · 저장소 잠금 안에서 부른다 — §13.3). `evictExcept` · `weightOf` · `pinnedBytes` 는 IO 없는 동기다(맵 조작 · 세션 색인에 읽어 둔 항목 크기 — INV-ST18) |
 | 원자 교체 | 동기 — 원자 쓰기 안에서는 IO, 썸네일 교체는 썸네일 작업의 디스패처([Library Spec](/Specs/library/docunote-library-spec) §10.3) |
 
 직렬화기는 상태를 갖지 않는다 — 보유하는 것은 JSON 설정 · 이미지 LOD 인코더(상태 없음)와 그것으로 만든 2.x reader · 3.0 reader · 3.0 writer 뿐이며, 앱 수명 단일 인스턴스를 동시 호출이 공유한다. 쓰기용 · 읽기용 JSON 은 원본 출처 · 읽기 지역 키 표 · 항목 접근을 쥐므로 호출마다 지역 값으로 만든다(§8.1). 세션 본문 저장소는 상태를 가지며(원본 맵 · 보유 계수 · 쥔 컨테이너) 자체 잠금으로 동시 호출을 직렬화한다(§13.2).
