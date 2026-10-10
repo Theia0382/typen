@@ -88,8 +88,9 @@ interface BodyResidency {
     /**
      * 문서 값을 바꾸지 않고 원본의 고정 ↔ 상주 구분이 바뀐 횟수 — 저장의 끌어올림([BodyOrigins.pinRetainedOutside]) ·
      * 재결선([BodyOrigins.rebindTo])이 올린다. 상주 계획은 이 값이 바뀌면 다시 계획한다. [load] · [evictExcept] ·
-     * [BodyPinning.pin] 은 올리지 않는다 — 앞 둘은 계획 자신의 동작이고, 고정은 편집이 문서 변경과 함께 한다. 그런 전환이
-     * 없는 저장소는 [NO_PIN_TRANSITIONS] 를 낸다.
+     * [BodyPinning.pin] 은 올리지 않는다 — 앞 둘은 계획 자신의 동작이고, 편집이 고정한 원본은 그 키가 문서에 들어오는
+     * 변경(획 확정 · 이미지 배치)이 계획에 넣는다(배치 전 대기 중인 이미지의 고정은 그 변경까지 계획에 반영되지 않는다).
+     * 그런 전환이 없는 저장소는 [NO_PIN_TRANSITIONS] 를 낸다.
      */
     val pinTransitions: StateFlow<Long>
 

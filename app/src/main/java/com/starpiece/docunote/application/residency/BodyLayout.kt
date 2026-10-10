@@ -21,7 +21,7 @@ internal class BodyLayout private constructor(val pages: List<PageBodies>) {
     /**
      * 페이지 하나 몫.
      *
-     * @property keys 그 페이지 overlay 의 원본 키 집합([com.starpiece.docunote.domain.document.model.Page.bodyKeys]).
+     * @property keys 그 페이지 overlay 의 원본 키 집합(페이지의 [bodyKeys]).
      * @property overlays 다음 구성을 만들 때 같은 목록 인스턴스면 [keys] 를 재사용하기 위한 것 — 같음 비교에 쓰지 않는다.
      */
     class PageBodies(val id: PageId, val keys: Set<BodyKey>, internal val overlays: List<PageElement>) {
