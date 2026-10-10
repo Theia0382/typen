@@ -95,7 +95,7 @@ class DnoteDocumentSerializer(
  * 위반을 담을 수 있어, 그 상태를 검증 없이 되살려야 한다. 단일 인스턴스 불변식(모델 init)은 그대로 적용되고, 되살린 문서가
  * 표준 저장 경로로 들어가면 검증이 다시 적용된다.
  */
- fun openForRecovery(file: File): OpenedDocument = openCommon(file, OpenMode.EDIT, validate = false)
+ fun openForRecovery(file: File, mode: OpenMode = OpenMode.EDIT): OpenedDocument = openCommon(file, mode, validate = false)
 
  private fun openCommon(file: File, mode: OpenMode, validate: Boolean): OpenedDocument {
  val probe = probeManifest(file)

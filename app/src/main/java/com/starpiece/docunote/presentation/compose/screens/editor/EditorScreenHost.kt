@@ -238,7 +238,16 @@ fun EditorScreenHost(
                 withContext(Dispatchers.IO) {
                     val opened = recoverySnapshotStore.readDocument(itemId)
                     if (opened != null) {
-                        RecoveredSnapshotResult.Loaded(opened)
+                        // 열기와 같은 상주 규칙 — 설치 전에 전 원본을 올린다. 저장소가 본문 항목까지 검증했으므로 여기서의 실패는
+                        // 검증과 올리기 사이의 읽기 실패뿐이고, 같은 "복구할 수 없음" 으로 표출한다(연 문서는 닫힌다).
+                        try {
+                            RecoveredSnapshotResult.Loaded(EditorBodyPreload.preloaded(opened))
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Throwable) {
+                            Log.e(TAG, "Failed to load recovered snapshot bodies: itemId=$itemId", e)
+                            RecoveredSnapshotResult.Corrupted
+                        }
                     } else {
                         RecoveredSnapshotResult.Corrupted
                     }

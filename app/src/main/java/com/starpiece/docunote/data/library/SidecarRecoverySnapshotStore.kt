@@ -1,6 +1,7 @@
 package com.starpiece.docunote.data.library
 
 import android.util.Log
+import com.starpiece.docunote.data.serializer.OpenMode
 import com.starpiece.docunote.data.file.FileManager
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.domain.document.body.bodyKeys
@@ -251,19 +252,17 @@ class SidecarRecoverySnapshotStore(
         try {
             return withContext(Dispatchers.IO) { lock.withLock {
                 try {
-                    val read = fileManager.readFile(payloadFile(itemId).absolutePath) { file ->
+                    val path = payloadFile(itemId).absolutePath
+                    // 3.0 payload 는 열기가 본문 항목을 읽지 않는다 — 전 원본을 읽어 본문 항목까지 검증해야 "손상 payload 는 소거
+                    // 뒤 null" 이 본문 손상에도 성립한다. 검증은 단발 세션으로 해 원본을 남기지 않는다 — 무엇을 메모리에 둘지는
+                    // 돌려받는 쪽(편집 화면의 상주 규칙)이 정한다.
+                    fileManager.readFile(path) { file ->
+                        serializer.openForRecovery(file, OpenMode.SINGLE_OPERATION).also { opened = it }
+                    }.use { it.bodies.load(it.document.bodyKeys()) }
+                    opened = null
+                    fileManager.readFile(path) { file ->
                         serializer.openForRecovery(file).also { opened = it }
                     }
-                    // 3.0 payload 는 열기가 본문 항목을 읽지 않는다 — 전 원본을 읽어 본문 항목까지 검증해야 "손상 payload 는 소거
-                    // 뒤 null" 이 본문 손상에도 성립한다. 읽은 원본은 복구 세션에 남는다(편집 화면이 설치 전에 전부 올리는 것과 같다).
-                    try {
-                        read.bodies.load(read.document.bodyKeys())
-                    } catch (e: Throwable) {
-                        opened = null
-                        read.close()
-                        throw e
-                    }
-                    read
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Throwable) {

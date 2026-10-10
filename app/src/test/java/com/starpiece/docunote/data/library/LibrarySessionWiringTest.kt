@@ -345,6 +345,36 @@ class LibrarySessionWiringTest : BaseTest() {
         assertThat((opened.get().bodies as SessionBodyStore).containerForTest).isNull()
     }
 
+    /** 복구 읽기는 본문 항목까지 검증하되 원본을 메모리에 올리지 않고 돌려준다 — 무엇을 올릴지는 받는 쪽이 정한다. */
+    @Test
+    fun recoveryRead_verifiesBodies_butReturnsTheSessionWithoutResidentBodies() = runBlocking {
+        val item = seed()
+        val editor = documentRepository.openDocument(item.sourceUri)
+        recoveryStore.record(item.id, editor.document, editor.bodies, failedAt = 1L, reason = REASON)
+        editor.close()
+
+        val recovered = recoveryStore.readDocument(item.id)!!
+
+        val strokes = strokesOf(recovered.document)
+        strokes.forEach { assertThat(recovered.bodies.peek(it.body)).isNull() }
+        assertThat(strokes.map { absolute(recovered.bodies.require(it.body), it) }).containsExactly(pointsA1, pointsA2, pointsB1).inOrder()
+        recovered.close()
+    }
+
+    /** 본문 항목 하나가 손상된 payload 는 열기(구조)가 성공해도 손상이다 — 저장소가 소거하고 `null` 을 돌려준다. */
+    @Test
+    fun recoveryRead_corruptBodyEntry_cullsThePayloadAndReturnsNull() = runBlocking {
+        val item = seed()
+        val editor = documentRepository.openDocument(item.sourceUri)
+        recoveryStore.record(item.id, editor.document, editor.bodies, failedAt = 1L, reason = REASON)
+        val pageB = editor.document.pages[1].id
+        editor.close()
+        corruptEntryInPlace(payloadFile(item.id), DnoteV3Entries.pageStrokes(pageB))
+
+        assertThat(recoveryStore.readDocument(item.id)).isNull()
+        assertThat(payloadFile(item.id).exists()).isFalse()
+    }
+
     /** 복구 세션의 첫 편집 저장은 본 파일로 재결선한다 — payload 를 지운 뒤에도 원본을 읽는다. */
     @Test
     fun recoverySession_firstSaveRebindsToTheMainFile_soThePayloadCanBeDeleted() = runBlocking {
@@ -568,6 +598,33 @@ class LibrarySessionWiringTest : BaseTest() {
     private fun manifestOf(item: LibraryItem): DnoteManifest = ZipFile(File(item.sourceUri)).use { zip ->
         val bytes = zip.getInputStream(zip.getEntry(DnoteFormat.MANIFEST_ENTRY_NAME)).use { it.readBytes() }
         DnoteDocumentSerializer.createDefaultJson().decodeFromString(DnoteManifest.serializer(), bytes.decodeToString())
+    }
+
+    /** [file] 의 [entryName] 항목 마지막 바이트를 뒤집어 다시 쓴다 — ZIP CRC 는 맞추고 manifest 체크섬(SHA-256)만 어긋난다. */
+    private fun corruptEntryInPlace(file: File, entryName: String) {
+        val entries = ZipFile(file).use { zip ->
+            zip.entries().toList().map { entry ->
+                val bytes = zip.getInputStream(entry).use { it.readBytes() }
+                if (entry.name == entryName) bytes[bytes.size - 1] = (bytes[bytes.size - 1].toInt() xor 0x01).toByte()
+                Triple(entry.name, entry.method, bytes)
+            }
+        }
+        java.util.zip.ZipOutputStream(file.outputStream()).use { zout ->
+            for ((name, method, bytes) in entries) {
+                zout.putNextEntry(
+                    java.util.zip.ZipEntry(name).apply {
+                        this.method = method
+                        if (method == java.util.zip.ZipEntry.STORED) {
+                            size = bytes.size.toLong()
+                            compressedSize = bytes.size.toLong()
+                            crc = java.util.zip.CRC32().apply { update(bytes) }.value
+                        }
+                    }
+                )
+                zout.write(bytes)
+                zout.closeEntry()
+            }
+        }
     }
 
     private suspend fun thumbnailsIdle() = repository.awaitThumbnailIdle()
