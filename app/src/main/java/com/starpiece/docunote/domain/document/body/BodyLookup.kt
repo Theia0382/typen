@@ -66,14 +66,14 @@ interface BodyResidency {
  * 저장소 하나를 여러 보유가 나눠 쥘 수 있다([share]) — 모든 보유가 닫혀야 저장소가 컨테이너를 놓는다. 닫힌 보유는
  * 컨테이너를 더 읽지 않는다 — [require] · [load] · [originOf] 가 컨테이너를 읽어야 하면 [BodyUnavailableException],
  * [share] 는 [IllegalStateException] 이다. 같은 저장소의 다른 보유는 계속 쓸 수 있고, 메모리에 있는 원본은 닫힌 보유에서도
- * [peek] 된다. 컨테이너가 없는 저장소([MemoryBodyStore])는 닫아도 달라지는 것이 없다.
+ * [peek] 된다. 보유를 나누지 않는 저장소([MemoryBodyStore] — [share] 가 자기 자신이다)는 닫아도 달라지는 것이 없다.
  */
 interface BodyStore : BodyLookup, BodyPinning, BodyResidency, BodyOrigins, AutoCloseable {
 
     /**
      * 같은 저장소의 보유를 하나 더 얻는다 — 받은 쪽이 닫는다.
      *
-     * @throws IllegalStateException 이 보유가 이미 닫힌 경우.
+     * @throws IllegalStateException 이 보유가 이미 닫힌 경우. 보유를 나누지 않는 [MemoryBodyStore] 는 던지지 않는다.
      */
     fun share(): BodyStore
 }

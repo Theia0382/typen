@@ -48,13 +48,16 @@ internal object VarInt {
             return bytes[position++].toInt() and 0xFF
         }
 
-        /** 부호 없는 varint(최대 64 bit). */
+        /**
+         * 부호 없는 varint(최대 64 bit). 열 번째 바이트는 64 번째 비트 하나만 실을 수 있다 — 그 바이트에 다른 비트나
+         * 이어짐 표시가 있으면 64 bit 를 넘는 값이라 손상이다.
+         */
         fun readUnsignedBits(): Long {
             var result = 0L
             var shift = 0
             while (true) {
-                if (shift >= 64) corrupted("varint 가 64 bit 를 넘습니다")
                 val b = readByte()
+                if (shift == LAST_BYTE_SHIFT && (b and 0xFE) != 0) corrupted("varint 가 64 bit 를 넘습니다")
                 result = result or ((b and 0x7F).toLong() shl shift)
                 if (b and 0x80 == 0) return result
                 shift += 7
@@ -106,4 +109,7 @@ internal object VarInt {
         fun corrupted(reason: String): Nothing =
             throw CorruptedContainerException("$reason (entry=$entryName)")
     }
+
+    /** 열 번째(마지막) varint 바이트의 자리 — 7 bit × 9. */
+    private const val LAST_BYTE_SHIFT = 63
 }
