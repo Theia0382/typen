@@ -143,7 +143,7 @@ import java.util.UUID
  * 갱신하지 않는다 — 썸네일 재생성은 문서 편집이 아니다
  *
  * @property fileManager [LocalFileManager] (`getAbsolutePath` / `generateLibraryFileName` / `getDefaultDirectory` 보조 메서드 사용)
- * @property documentRepository 단일 문서 I/O 위임 (createDocument / openDocument / deleteDocument)
+ * @property documentRepository 단일 문서 I/O 위임 (createDocument / openForOperation / saveDocument / deleteDocument)
  * @property indexStore `library_index.json` 영속화 + 자가 복구 스토어
  * @property applicationScope init 비동기 로드 + 썸네일 백그라운드 생성용 scope (Koin SupervisorJob+Dispatchers.IO)
  * @property thumbnailGenerator [Document] → WEBP 비트맵 생성기
@@ -953,7 +953,7 @@ class LocalLibraryRepository(
  * (manifest 항목 부재 · 해석 실패만 거부 — manifest 시각은 Import 가 쓰지 않으므로 항목 제약 검사를 하지 않는다)
  * 4. 본문 선검증 — `documentRepository.openForOperation(tmpFile.absolutePath)`(단발 연산)로 tmp 경로를
  * 열고 전 원본을 읽어(3.0 은 열기가 본문 항목을 읽지 않는다) baseDir 복사 이전에 손상 여부를 확정 (연 문서는 8 단계 썸네일
- * 생성에 재사용 — openDocument 재호출 없음)
+ * 생성에 재사용 — 다시 열지 않음)
  * 5. 새 UUID 발급 (기존 manifest id 무시)
  * 6. tmp → `baseDir/{newId}.dnote` 로 atomic 복사 (`fileManager.writeAtomic`)
  * 7. fileSize 측정 + LibraryItem 발급 + 인덱스 영속화
@@ -1068,8 +1068,7 @@ class LocalLibraryRepository(
  }
  Log.d(TAG, "Imported LibraryItem: id=$newId, sourceUri=$sourceUri")
 
- // 8. 백그라운드 썸네일 생성 트리거 — 4 단계에서 연 문서 재사용
- // (openDocument 총 호출 횟수는 1 회로 불변, 비용 중립)
+ // 8. 백그라운드 썸네일 생성 트리거 — 4 단계에서 연 문서 재사용(문서 열기는 Import 한 번에 1 회)
  thumbnails.launch(newId, opened.document, opened.bodies.share())
 
  item
@@ -1224,7 +1223,7 @@ class LocalLibraryRepository(
  } catch (e: CancellationException) {
  throw e
  } catch (e: Exception) {
- // openDocument / 기타 예외 (DocumentException, IOException 등)
+ // 문서 열기 / 기타 예외 (DocumentException, IOException 등)
  Log.e(TAG, "PDF Export failed: itemId=$itemId", e)
  false
  }

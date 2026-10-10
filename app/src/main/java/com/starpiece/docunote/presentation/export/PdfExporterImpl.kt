@@ -24,7 +24,7 @@ import java.io.OutputStream
  * launcher) 의 책임입니다 — Domain Layer 의 Android Framework 의존을 제거하고 SRP 정합성을
  * 강화합니다.
  *
- # 페이지 루프 — 페이지 단위 원본 조회
+ * # 페이지 루프 — 페이지 단위 원본 조회
  *
  * 본 구현체는 [renderPagesScoped] 로 페이지를 차례로 돌며 페이지마다 그 페이지의 획 · 이미지 원본만 쥔 조회를 만들고,
  * [PdfDocument.startPage] 의 새 [android.graphics.Canvas] 에

@@ -9,6 +9,7 @@ import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.data.serializer.dnote.v3.DnoteV3Entries
 import com.starpiece.docunote.domain.document.body.BodyKeys
 import com.starpiece.docunote.domain.document.body.BodyLookup
+import com.starpiece.docunote.domain.document.body.BodyStore
 import com.starpiece.docunote.domain.document.body.BodyUnavailableException
 import com.starpiece.docunote.domain.document.body.ImageLod
 import com.starpiece.docunote.domain.document.body.LodFactory
@@ -177,7 +178,7 @@ class PageScopedBodiesTest {
         return file
     }
 
-    private fun strokeOf(bodies: com.starpiece.docunote.domain.document.body.BodyStore, id: String, points: List<StrokePoint>): StrokeElement {
+    private fun strokeOf(bodies: BodyStore, id: String, points: List<StrokePoint>): StrokeElement {
         val bounds = RectEMU(points.minOf { it.x }, points.minOf { it.y }, points.maxOf { it.x } + 1, points.maxOf { it.y } + 1)
         val body = StrokeBody.fromAbsolute(points, StrokeElement.originOf(bounds))
         val key = BodyKeys.newStroke()
