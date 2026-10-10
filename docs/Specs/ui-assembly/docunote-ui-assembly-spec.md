@@ -364,7 +364,7 @@ Editor 의 편집 ViewModel 은 그 백 스택 항목이 보유한다 — pop �
 | vendor MIME | VIEW · DEFAULT · BROWSABLE | MIME `application/vnd.docunote.document+zip`, scheme `content` · `file` |
 | 확장자 (vendor MIME 을 모르는 보내는 쪽 대비) | VIEW · DEFAULT · BROWSABLE | MIME 전체, scheme `content` · `file`, host 전체, 경로가 `.dnote` 로 끝나는 path 패턴 3종 |
 
-필터는 선택 게이트이지 형식 판정이 아니다 — 필터를 통과해 들어온 파일이 `.dnote` 인지는 Import 의 3단 게이트가 판정한다([Overview](/Overview) §5.2 import 판정 권위 행 · [ADR-0040](/Decisions/ADR-0040-Import필터하이브리드정책)).
+필터는 선택 게이트이지 형식 판정이 아니다 — 필터를 통과해 들어온 파일이 `.dnote` 인지는 Import 의 스테이징 앞부분 판정 · ZIP 검사 게이트 · 열기 · 본문 선검증이 판정한다([Overview](/Overview) §5.2 import 판정 권위 행 · [ADR-0040](/Decisions/ADR-0040-Import필터하이브리드정책)).
 
 코드 대응: `app/src/main/AndroidManifest.xml`
 
@@ -395,7 +395,7 @@ Editor 의 편집 ViewModel 은 그 백 스택 항목이 보유한다 — pop �
 
 ### 6.4 겹쳐 도착한 intent [계약]
 
-Import 가 진행 중일 때 새 intent 가 캡처되면, 대기 칸 값이 바뀌어 진행 중인 효과가 취소되고 새 intent 의 효과가 시작된다. 취소된 효과의 마지막 단계(§6.3 의 5)가 대기 칸을 현재 값과 무관하게 비우므로, 새 intent 의 효과도 곧바로 취소된다 — 두 문서 모두 Editor 로 열리지 않는다. 첫 Import 가 저장소 안에서 라이브러리 복사를 시작했으면 그 문서는 등록 · 인덱스 저장까지 끝나 Library 에 남고, 그 전에 취소됐으면 등재되지 않는다([Library Spec](/Specs/library/docunote-library-spec) LIB-INV13 · [ADR-0191](/Decisions/ADR-0191-Library변경연산의영속구간취소면역)).
+Import 가 진행 중일 때 새 intent 가 캡처되면, 대기 칸 값이 바뀌어 진행 중인 효과가 취소되고 새 intent 의 효과가 시작된다. 취소된 효과의 마지막 단계(§6.3 의 5)가 대기 칸을 현재 값과 무관하게 비우므로, 새 intent 의 효과도 곧바로 취소된다 — 두 문서 모두 Editor 로 열리지 않는다. 첫 Import 가 저장소 안에서 등재 쓰기(열린 문서를 라이브러리 파일에 다시 쓰기)를 시작했으면 그 문서는 등록 · 인덱스 저장까지 끝나 Library 에 남고, 그 전에 취소됐으면 등재되지 않는다([Library Spec](/Specs/library/docunote-library-spec) LIB-INV13 · [ADR-0191](/Decisions/ADR-0191-Library변경연산의영속구간취소면역)).
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/navigation/AppNavHost.kt:AppNavHost` · `app/src/main/java/com/starpiece/docunote/presentation/view/MainActivity.kt:pendingViewIntent`
 

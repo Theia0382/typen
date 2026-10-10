@@ -958,7 +958,7 @@ class LocalLibraryRepository(
  * 2. 스테이징 복사([copyToStaging]) — 앞부분으로 `.dnote` 인지 먼저 보고(아니면 나머지를 읽지 않고 거부), 쓰기 쪽 실패는
  * 공간 부족 · 입출력 예외로 분류, 도중 취소 관측
  * 3. ZIP 검사 게이트([DnoteImportInspector]) — 두 ZIP 해석(로컬 헤더 · 중앙 디렉터리)을 실제로 풀어 대조, 선언 크기 정직성,
- * 같은 이름 · 기기가 거부하는 이름, 기술 상한(앱이 메모리에 올릴 수 없는 크기)
+ * 같은 이름 · 두 ZIP 구현의 판정이 갈리는 이름, 기술 상한(앱이 메모리에 올릴 수 없는 크기)
  * 4. 열기 — `documentRepository.openForOperation(tmpFile.absolutePath)`(단발 연산). manifest 유효성 · 판(2.x · 3.0) · 구조 ·
  * 관계 불변식을 여기서 검사한다
  * 5. 본문 선검증 — 열린 문서의 전 원본을 읽어 manifest 체크섬과 대조(3.0 은 열기가 본문 항목을 읽지 않는다 — 읽은 원본은

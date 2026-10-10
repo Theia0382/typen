@@ -211,13 +211,12 @@ class LibraryIndexStore(
  * 단일 `.dnote` 파일의 manifest.json 항목을 부분 파싱합니다 — manifest 앞의 항목은 읽어 넘기고 해석하지
  * 않습니다(클래스 KDoc "# manifest 부분 파싱").
  *
- * [parseManifestFromDnote] 가 이 결과로 [LibraryItem] 을 만들고, Import 게이트는 manifest 표시명을 그대로
- * 쓰기 위해 이 결과를 직접 씁니다(빈 표시명을 파일 이름으로 바꾸지 않는다).
+ * [parseManifestFromDnote] 가 이 결과로 [LibraryItem] 을 만듭니다.
  *
  * @param file `.dnote` 파일 (확장자 보장 안 됨, 호출자 책임)
  * @return 해석한 [DnoteManifest], manifest 항목이 없거나 ZIP · JSON · I/O 실패 · [DnoteManifest] 제약 위반이면 `null`
  */
- suspend fun readManifest(file: File): DnoteManifest? = withContext(Dispatchers.IO) {
+ private suspend fun readManifest(file: File): DnoteManifest? = withContext(Dispatchers.IO) {
  try {
  ZipInputStream(file.inputStream()).use { zip ->
  var entry = zip.nextEntry

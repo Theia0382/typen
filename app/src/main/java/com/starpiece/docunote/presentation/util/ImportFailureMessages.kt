@@ -28,7 +28,7 @@ private const val INSUFFICIENT_STORAGE_MESSAGE =
  *
  * # 분류 5종
  *
- * - **형식 거부** ([InvalidDnoteFormatException]) — magic bytes 검증 실패 (Reason 4종을
+ * - **형식 거부** ([InvalidDnoteFormatException]) — 스테이징 앞부분 판정 · magic bytes 검증 실패 (Reason 4종을
  *   단일 문면으로 축약).
  * - **비형식 실패** ([DomainFileNotFoundException] / [DomainIOException], 그리고 [DocumentException]
  *   계열 밖의 모든 예외(아래 메모리 부족 제외) — 진입점의

@@ -82,8 +82,8 @@ internal object DnoteImportInspector {
      *
      * @param limits 기술 상한 — 앱은 [ImportLimits.DEFAULT].
      * @throws InvalidDnoteFormatException 첫 항목 · magic 위반
-     * @throws CorruptedContainerException ZIP 손상 · 같은 이름 항목 · 기기가 거부하는 이름(NUL · `/` 시작 · `..` 요소) ·
-     *   두 해석의 항목 열 · 크기 · CRC 불일치
+     * @throws CorruptedContainerException ZIP 손상 · 같은 이름 항목 · 두 구현의 판정이 갈리는 이름(NUL · `/` 시작 · `..` 요소 ·
+     *   대체 문자) · 두 해석의 항목 열 · 크기 · CRC 불일치
      * @throws InputTooLargeException 기술 상한 초과
      * @throws java.io.IOException 그 밖의 파일 읽기 실패
      */

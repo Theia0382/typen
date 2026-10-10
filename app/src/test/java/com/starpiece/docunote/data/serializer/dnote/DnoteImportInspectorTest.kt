@@ -137,7 +137,7 @@ class DnoteImportInspectorTest {
         assertThat(thrown.limit).isEqualTo(InputTooLargeException.Limit.ENTRY_NAME_LENGTH)
     }
 
-    // ─────────── 기기가 거부하는 이름 ───────────
+    // ─────────── 두 ZIP 구현의 판정이 갈리는 이름 ───────────
 
     @Test
     fun `이름 요소가 정확히 점 둘인 항목은 손상으로 거부한다`() {

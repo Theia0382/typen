@@ -127,7 +127,7 @@ sequenceDiagram
 
 ### 2.1 Inbound — 제공하는 API [계약]
 
-문서 저장소의 소비자는 Library 저장소(생성 · 삭제 · 편집 저장 · Import 등재 쓰기, 단발 연산 열기 — 이름 변경 · Import 선검증 · 썸네일 확보 · PDF 내보내기)와 Editor 진입 호스트(편집 세션 열기)다. 파일 포트는 문서 저장소 · 인덱스 저장소 · 저장 실패 마커 저장소 · 복구 사이드카 저장소 · 뷰포트 앵커 사이드카 저장소가 받고, Library 저장소는 구현 타입을 직접 받는다(Import 복사 · 경로 조립). 모든 구현은 DI 가 앱 수명 단일 인스턴스로 결선한다.
+문서 저장소의 소비자는 Library 저장소(생성 · 삭제 · 편집 저장 · Import 등재 쓰기, 단발 연산 열기 — 이름 변경 · Import 선검증 · 썸네일 확보 · PDF 내보내기)와 Editor 진입 호스트(편집 세션 열기)다. 파일 포트는 문서 저장소 · 인덱스 저장소 · 저장 실패 마커 저장소 · 복구 사이드카 저장소 · 뷰포트 앵커 사이드카 저장소가 받고, Library 저장소는 구현 타입을 직접 받는다(경로 조립). 모든 구현은 DI 가 앱 수명 단일 인스턴스로 결선한다.
 
 | API | 계약 요약 | 코드 대응 |
 |---|---|---|
@@ -202,7 +202,7 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule
 | `InvalidDocumentException` | 저장 전 관계 불변식 위반, 또는 로드 반환 전 재검증 위반 | 보존 — `DomainInvariantViolation` |
 | `SerializationException` (도메인) | 직렬화 실패, 그리고 원자 쓰기 도중 writer 가 던진 런타임 예외(§4.2) — 입출력 실패는 포함하지 않는다 | 보존 |
 | `DeserializationException` | `document.json` 해석 실패, 그리고 읽기 단계에서 난 그 밖의 예외 전부(§4.2) | 보존 |
-| `InvalidDnoteFormatException` | 첫 항목 검사 실패 — 사유 4종(ZIP 아님 · 빈 파일 · mimetype 항목 누락 · mimetype 내용 불일치). 역직렬화는 "ZIP 아님" 을 내지 않는다 — 그 사유는 magic 판정(`verifyMagic` — 3.0 열기 · Import 검사 게이트)과 스테이징 복사의 앞부분 판정만 낸다(§7.1 · §9) | magic 판정의 ZIP 해석 실패만 원인을 담는다 |
+| `InvalidDnoteFormatException` | 첫 항목 검사 실패 — 사유 4종(ZIP 아님 · 빈 파일 · mimetype 항목 누락 · mimetype 내용 불일치). 2.x 역직렬화는 "ZIP 아님" 을 내지 않는다 — 그 사유는 magic 판정(`verifyMagic` — 3.0 열기 · Import 검사 게이트)과 스테이징 복사의 앞부분 판정만 낸다(§7.1 · §9) | magic 판정의 ZIP 해석 실패만 원인을 담는다 |
 | `CorruptedContainerException` | 컨테이너 손상 — ZIP 항목 해석 실패 · 잘림 · 압축 해제 실패, manifest 부재 · 해석 실패, 필수 part 부재 · 체크섬 불일치(체크섬 없는 항목 포함), `document.json` 부재, 참조된 이미지 항목 부재, 3.0 의 레코드 부호 손상(매직 · 판 · 길이) · 같은 원본 키 이름의 획 둘 · LOD 없는 획, 중앙 디렉터리를 읽지 못한 3.0 파일 | 해석 실패 · 잘림 · 압축 해제 실패에서만 원인을 담는다 |
 | `UnsupportedFormatVersionException` | manifest 형식 버전의 major 가 앱이 읽는 판(2 · 3) 밖이다 | 원인 없음 |
 | `InputTooLargeException` | 외부 입력이 앱이 메모리에 올릴 수 없는 크기라 거부됨 — Import 검사 게이트만 던진다(§9, 상한 종류는 `limit`). reader 는 던지지 않는다 | 원인 없음 |
@@ -493,6 +493,7 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule
 | 표준 입출력 예외 | JDK 의 `java.io.IOException` 과 그 하위 — 도메인 `IOException` 과 다른 타입(§0 · §4.2) | `app/src/main/java/com/starpiece/docunote/data/file/LocalFileManager.kt:readFile` |
 | Import 검사 게이트 | 외부 `.dnote` 를 열기 전에 두 ZIP 해석의 대조 · 선언 크기 정직성 · 이름 · 기술 상한을 보는 검사(§9) | `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteImportInspector.kt:DnoteImportInspector` |
 | 기술 상한 | 정상 문서가 닿지 않는, 앱이 메모리에 올릴 수 없는 크기의 상한 — 크기 정책이 아니다(§9) | `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteImportInspector.kt:ImportLimits` |
+| 열기 즉시 적재분 | 3.0 을 열 때 한꺼번에 메모리에 오르는 항목 — manifest · `document.json` · 페이지 LOD · 이미지 LOD. 본문 항목은 들지 않는다(§9 기술 상한의 합계 대상) | `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteImportInspector.kt:isEager` |
 
 컨텍스트 횡단 용어의 정의는 [Overview](/Overview) §5.6 이 소유하며 여기서 중복 정의하지 않는다.
 
