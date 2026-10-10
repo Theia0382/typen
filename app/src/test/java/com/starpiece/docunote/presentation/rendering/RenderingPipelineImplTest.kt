@@ -1,7 +1,6 @@
 package com.starpiece.docunote.presentation.rendering
 
 import android.graphics.Canvas
-import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
@@ -22,7 +21,6 @@ import com.starpiece.docunote.domain.layout.model.PointPx
 import io.mockk.mockk
 import io.mockk.verify
 import io.mockk.verifyOrder
-import io.mockk.verifySequence
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith

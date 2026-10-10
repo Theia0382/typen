@@ -31,7 +31,7 @@ import com.starpiece.docunote.presentation.layout.FontResolver
 import com.starpiece.docunote.presentation.layout.PaintPool
 import com.starpiece.docunote.presentation.logging.AndroidLogger
 // - [RenderingPipeline] = 매체 무관 단일 진입점 (interface)
-// - [RenderingPipelineImpl] = 표준 구현체 (3 진입점 위임)
+// - [RenderingPipelineImpl] = 표준 구현체 (2 진입점 위임)
 // - [DefaultPageRenderer] = [PageRenderer] 표준 구현 (한 [Page] 의 합성 결정론)
 // - [TextRendererImpl] = paragraph 단위 sub-renderer 표준 구현
 // - [BackgroundRendererImpl] = Plain 흰색 fallback
@@ -539,7 +539,7 @@ val viewModelModule = module {
  )
  }
 
- // RenderingPipeline (매체 무관 단일 진입점 — 3 메서드)
+ // RenderingPipeline (매체 무관 단일 진입점 — 2 메서드)
  val renderingPipeline: RenderingPipeline = get { parametersOf(pageRenderer) }
 
  // ViewportManagerImpl (ViewportCalculator + InputCoordinateResolver ISP 분리)

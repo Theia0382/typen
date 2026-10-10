@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.compose.screens.editor
 
+import android.os.Looper
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.hasText
@@ -36,6 +37,7 @@ import org.koin.core.context.GlobalContext
 import org.koin.core.context.loadKoinModules
 import org.koin.dsl.module
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
 import java.io.OutputStream
@@ -53,7 +55,9 @@ import java.util.concurrent.atomic.AtomicInteger
  * |---|---|---|
  * | 복구 설치 | "복구" 선택 → 복구 문서 설치 | 1 (쓰이지 않는다) — 복구 문서는 0 |
  * | 복구 제안 중 이탈 | 제안이 뜬 채 화면이 사라짐 | 1 |
- * | Main 복귀 전 취소 | 열기가 끝나기 전에 화면이 사라지고 열기가 그 뒤 끝남 | 1 |
+ * | 열기 뒤 Main 복귀 전 취소 | 문서를 연 뒤 복구 제시 판정이 멈춘 사이 화면이 사라지고 판정이 그 뒤 끝남 | 1 |
+ * | 복구 읽기 뒤 Main 복귀 전 취소 | 복구 문서 읽기가 멈춘 사이 화면이 사라지고 읽기가 그 뒤 끝남 | 1 — 복구 문서도 1 |
+ * | 대조: 열기 도중 취소 | 열기가 끝나기 전에 화면이 사라지고 열기가 그 뒤 끝남 — 문서 저장소의 열기가 닫는다 | 1 (두 번 닫지 않는다) |
  * | 대조: 표준 설치 | 디스크 본 설치 | 0 (ViewModel 이 쥔다) |
  * | 대조: 재생성 설치 no-op | 같은 ViewModel 위에 화면이 다시 열림 | 첫 열기 0 · 둘째 열기 1 |
  */
@@ -100,8 +104,55 @@ class EditorOpenedDocumentReleaseTest : BaseTest() {
             .that(serializer.openings.single().closes.get()).isEqualTo(1)
     }
 
+    /** 문서를 연 뒤(원본 올리기까지 끝난 뒤) 결과가 Main 에 돌아오기 전에 화면이 사라지면 그 열기는 진입이 닫는다. */
     @Test
-    fun cancelledBeforeReturningToMain_closesTheOpening() {
+    fun cancelledAfterOpeningBeforeReturningToMain_closesTheOpening() {
+        val document = PageNavigationGuardHarness.buildStaticDocumentWithImage().document
+        val serializer = CountingSerializer(document)
+        val recovery = GatedNoProposalRecoveryStore()
+        PageNavigationGuardHarness.startTestKoin(document)
+        overrideStores(serializer, recovery)
+
+        hostEditor(ViewModelStore())
+        assertWithMessage("전제 — 문서를 연 뒤 복구 제시 판정에 들어가야 한다")
+            .that(passed(recovery.entered)).isTrue()
+        shown.value = false
+        composeTestRule.waitForIdle()
+        recovery.release.countDown()
+        awaitQuietly { serializer.openings.singleOrNull()?.closes?.get() == 1 }
+
+        assertWithMessage("열린 뒤 Main 복귀 전에 버려진 열기는 정확히 한 번 닫혀야 한다")
+            .that(serializer.openings.single().closes.get()).isEqualTo(1)
+    }
+
+    /** 복구 문서를 읽은 뒤 결과가 Main 에 돌아오기 전에 화면이 사라지면 읽은 복구 문서와 디스크 본 열기를 모두 닫는다. */
+    @Test
+    fun cancelledAfterReadingTheRecoveryBeforeReturningToMain_closesBothOpenings() {
+        val document = PageNavigationGuardHarness.buildStaticDocumentWithImage().document
+        val serializer = CountingSerializer(document)
+        val snapshot = CountingBodyStore()
+        val recovery = ProposingRecoveryStore(OpenedDocument(document, snapshot), gated = true)
+        PageNavigationGuardHarness.startTestKoin(document)
+        overrideStores(serializer, recovery)
+
+        hostEditor(ViewModelStore())
+        acceptRecovery()
+        assertWithMessage("전제 — 복구 문서 읽기가 시작돼야 한다")
+            .that(passed(recovery.entered)).isTrue()
+        shown.value = false
+        composeTestRule.waitForIdle()
+        recovery.release.countDown()
+        awaitQuietly { snapshot.closes.get() == 1 }
+
+        assertWithMessage("읽은 뒤 Main 복귀 전에 버려진 복구 문서는 정확히 한 번 닫혀야 한다")
+            .that(snapshot.closes.get()).isEqualTo(1)
+        assertWithMessage("설치되지 않은 디스크 본 열기도 닫혀야 한다")
+            .that(serializer.openings.single().closes.get()).isEqualTo(1)
+    }
+
+    /** 대조 — 열기 도중의 취소는 문서 저장소의 열기가 닫는다. 진입은 받은 값이 없어 다시 닫지 않는다(정확히 한 번). */
+    @Test
+    fun cancelledWhileOpening_closesTheOpeningOnce() {
         val document = PageNavigationGuardHarness.buildStaticDocumentWithImage().document
         val serializer = CountingSerializer(document, gated = true)
         PageNavigationGuardHarness.startTestKoin(document)
@@ -112,9 +163,7 @@ class EditorOpenedDocumentReleaseTest : BaseTest() {
         shown.value = false
         composeTestRule.waitForIdle()
         serializer.release.countDown()
-        composeTestRule.waitUntil(timeoutMillis = WAIT_TIMEOUT_MS) {
-            serializer.openings.singleOrNull()?.closes?.get() == 1
-        }
+        awaitQuietly { serializer.openings.singleOrNull()?.closes?.get() == 1 }
 
         assertWithMessage("결과가 버려진 열기는 정확히 한 번 닫혀야 한다")
             .that(serializer.openings.single().closes.get()).isEqualTo(1)
@@ -187,6 +236,25 @@ class EditorOpenedDocumentReleaseTest : BaseTest() {
         composeTestRule.onNodeWithText(RECOVER_BUTTON_TEXT).performClick()
     }
 
+    /** [latch] 가 열렸는지 — Main 을 막지 않고 composition 을 돌리며 기다린다(진입 코루틴이 재구성 뒤에 시작된다). */
+    private fun passed(latch: CountDownLatch): Boolean {
+        awaitQuietly { latch.count == 0L }
+        return latch.count == 0L
+    }
+
+    /**
+     * [condition] 을 Main 의 대기 작업을 돌리며 기다린다 — 버려진 결과의 취소는 IO 블록이 끝난 뒤 Main 으로 돌아오는 자리에서
+     * 드러나므로 Main 을 돌려야 그 처분이 실행된다. 기한이 지나도 던지지 않는다(판정은 뒤따르는 단언이 실패 문구와 함께 한다).
+     */
+    private fun awaitQuietly(condition: () -> Boolean) {
+        runCatching {
+            composeTestRule.waitUntil(timeoutMillis = WAIT_TIMEOUT_MS) {
+                shadowOf(Looper.getMainLooper()).idle()
+                condition()
+            }
+        }
+    }
+
     private fun awaitEditorPanel() {
         composeTestRule.waitUntil(timeoutMillis = WAIT_TIMEOUT_MS) {
             composeTestRule.onAllNodesWithTag(PageThumbnailPanelTestTags.PANEL).fetchSemanticsNodes().isNotEmpty()
@@ -219,12 +287,39 @@ class EditorOpenedDocumentReleaseTest : BaseTest() {
         }
     }
 
-    /** 제시 가능한 스냅샷 하나를 두고 본문 읽기는 [snapshot] 을 돌려준다. */
-    private class ProposingRecoveryStore(private val snapshot: OpenedDocument) : RecoverySnapshotStore {
+    /** 제시 가능한 스냅샷 하나를 두고 본문 읽기는 [snapshot] 을 돌려준다 — [gated] 면 읽기가 [release] 까지 멈춘다. */
+    private class ProposingRecoveryStore(
+        private val snapshot: OpenedDocument,
+        private val gated: Boolean = false,
+    ) : RecoverySnapshotStore {
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+
         override suspend fun record(itemId: String, document: Document, origins: BodyOrigins, failedAt: Long, reason: SaveFailureReason) = Unit
         override suspend fun findProposable(itemId: String): RecoverySnapshotMeta =
             RecoverySnapshotMeta(failedAt = 1L, reason = SaveFailureReason(SaveFailureKind.WRITE_FAILED, null))
-        override suspend fun readDocument(itemId: String): OpenedDocument = snapshot
+        override suspend fun readDocument(itemId: String): OpenedDocument {
+            entered.countDown()
+            if (gated) release.await(WAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            return snapshot
+        }
+        override suspend fun clear(itemId: String) = Unit
+        override suspend fun <T> rewriteMainPreservingLineage(itemId: String, write: suspend () -> T): T = write()
+        override suspend fun purgeOrphans(liveItemIds: Set<String>) = Unit
+    }
+
+    /** 제시할 스냅샷이 없는 복구 저장소 — 제시 판정(문서를 연 뒤 진입 결과를 만드는 자리)이 [release] 까지 멈춘다. */
+    private class GatedNoProposalRecoveryStore : RecoverySnapshotStore {
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+
+        override suspend fun record(itemId: String, document: Document, origins: BodyOrigins, failedAt: Long, reason: SaveFailureReason) = Unit
+        override suspend fun findProposable(itemId: String): RecoverySnapshotMeta? {
+            entered.countDown()
+            release.await(WAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            return null
+        }
+        override suspend fun readDocument(itemId: String): OpenedDocument? = null
         override suspend fun clear(itemId: String) = Unit
         override suspend fun <T> rewriteMainPreservingLineage(itemId: String, write: suspend () -> T): T = write()
         override suspend fun purgeOrphans(liveItemIds: Set<String>) = Unit
