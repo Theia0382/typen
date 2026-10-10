@@ -410,9 +410,7 @@ val viewModelModule = module {
  *
  * # 매체 무관 단일 진입점
  *
- * - `renderPage(canvas, document, page, mediaContext)` — 단일 페이지
- * - `renderDocument(document, mediaContext, onPageBegin, onPageEnd)` — 전체 페이지
- * 순회 (PDF Export 등)
+ * - `renderPage(canvas, document, page, mediaContext)` — 단일 페이지 (PDF Export 는 페이지 루프에서 페이지마다)
  * - `renderViewport(canvas, document, viewportPages, mediaContext)` — 가시 페이지만
  * (Screen / Thumbnail 등)
  *

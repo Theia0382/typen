@@ -303,9 +303,29 @@ class AutoSaveController(
      * 를 갖지 않으므로 감싸지 않으면 rethrow 된 [kotlinx.coroutines.CancellationException] 외의
      * 예외가 scope 밖으로 탈출한다. [lastFailedVersion] 재진입 경계를 우회한다 — 명시
      * 호출은 마지막 기회(dispose 시점 또는 사용자 개시)이므로 항상 재시도한다.
+     *
+     * @param reserved [reserveFlush] 로 미리 얻은 편집 세션 저장소 보유 — 있으면 이 저장이 그 보유에서 보유를 얻는다(편집
+     *   화면의 보유가 그 사이 닫혔어도 저장이 원본을 읽는다). 닫는 것은 호출자다. 없으면 지금 설치된 저장소에서 얻는다
      */
-    suspend fun flushNow() {
-        saveOnce(ENTRY_FLUSH)
+    suspend fun flushNow(reserved: BodyStore? = null) {
+        saveOnce(ENTRY_FLUSH, reserved)
+    }
+
+    /**
+     * 화면 이탈 flush 를 예약한다 — 부르는 순간 편집 세션 저장소의 보유를 하나 더 얻어 돌려준다. 받은 쪽이
+     * [flushNow] 에 넘기고 그 뒤 닫는다.
+     *
+     * 화면 이탈(`ON_PAUSE`)의 flush 는 앱 수명 범위에서 늦게 시작할 수 있다 — 그 사이 ViewModel 이 정리되며 편집 화면의
+     * 보유를 닫아도, 이 예약 보유가 세션을 열어 둬 늦은 저장이 메모리에 없는 원본을 컨테이너에서 옮겨 쓸 수 있다. Main 에서
+     * 부르므로 같은 Main 의 ViewModel 정리보다 앞선다.
+     *
+     * @return 예약 보유. 편집 세션 저장소가 이미 닫혔으면 `null` — 그때는 예약 없이 flush 한다(저장 없이 끝난다)
+     */
+    fun reserveFlush(): BodyStore? = try {
+        bodyStore().share()
+    } catch (e: IllegalStateException) {
+        logger.warning(TAG, "flush reservation skipped: editor body store already closed: itemId=$itemId")
+        null
     }
 
     /**
@@ -354,8 +374,9 @@ class AutoSaveController(
      * (화면 이탈 시점에 잠금을 누가 쥐었는지와 보유 시간의 판정 근거).
      *
      * @param entry 보유자 식별 — [ENTRY_LOOP] 또는 [ENTRY_FLUSH](로그 전용)
+     * @param reserved 저장이 보유를 얻을 예약 보유([flushNow]) — 없으면 지금 설치된 저장소
      */
-    private suspend fun saveOnce(entry: String) = withContext(lockDispatcher) {
+    private suspend fun saveOnce(entry: String, reserved: BodyStore? = null) = withContext(lockDispatcher) {
         saveMutex.withLock {
             val acquiredAt = System.nanoTime()
             val versionAtAcquire = documentVersion.value
@@ -365,7 +386,7 @@ class AutoSaveController(
             )
             var lockOutcome = LOCK_OUTCOME_CANCELLED
             try {
-                lockOutcome = saveLocked()
+                lockOutcome = saveLocked(reserved)
             } finally {
                 logger.debug(
                     TAG,
@@ -381,7 +402,7 @@ class AutoSaveController(
      *
      * @return 잠금 해제 로그의 결과 라벨 — 저장 없음 · 저장 성공 · 실패 전이
      */
-    private suspend fun saveLocked(): String {
+    private suspend fun saveLocked(reserved: BodyStore?): String {
         if (targetAbsent) return LOCK_OUTCOME_NOOP
         val version = documentVersion.value
         if (version <= savedVersion.value) return LOCK_OUTCOME_NOOP
@@ -389,7 +410,7 @@ class AutoSaveController(
         // 이 시도가 끝날 때까지 편집 세션 저장소를 쥔다 — 저장 · 복구 기록이 메모리에 없는 원본을 컨테이너에서 옮겨 쓰는 동안
         // 화면이 닫혀 세션의 다른 보유가 모두 닫혀도 컨테이너가 열려 있다.
         val hold = try {
-            bodyStore().share()
+            (reserved ?: bodyStore()).share()
         } catch (e: IllegalStateException) {
             // 세션이 이미 정리됐다 — 남은 저장은 화면 이탈 때 예약한 flush 가 맡는다.
             logger.warning(TAG, "save skipped: editor body store already closed: itemId=$itemId")

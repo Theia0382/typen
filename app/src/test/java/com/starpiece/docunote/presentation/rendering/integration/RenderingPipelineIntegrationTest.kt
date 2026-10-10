@@ -36,14 +36,13 @@ import com.starpiece.docunote.testImage
  *
  * | ID | 시나리오 | 검증 |
  * |:-:|---|---|
- * | **RPI-INTG-1** | PermanentPage + 자식 EphemeralPage chain + overlays — 정확한 합성 순서 | renderDocument 가 모든 페이지를 결정론 순서로 그림 |
+ * | **RPI-INTG-1** | PermanentPage + 자식 EphemeralPage chain + overlays — 정확한 합성 순서 | 페이지마다 renderPage — 모든 페이지를 결정론 순서로 그림 |
  * | **RPI-INTG-2** | PermanentPage 자기 흐름 + EphemeralPage flowRange viewport — paragraph 분배 | 호출 카운트 + 그려진 paragraph 정체성 |
  * | **RPI-INTG-3** | zOrder ascending + 안정 tiebreaker (list 순서) | StrokeRenderer / ShapeRenderer / ImageRenderer 호출 순서 |
  * | **RPI-INTG-4** | Background → TextFlow → overlays 합성 순서 결정론 | mock 호출 순서 검증 |
  * | **RPI-INTG-5** | dirtyRect culling — paragraph + overlay 모두 | 호출 카운트 정확 |
  * | **RPI-INTG-6** | orphan EphemeralPage → RenderingException | UDQ-3 = C 정합 |
  * | **RPI-INTG-7** | 5 sub-renderer Mock 호출 카운트 검증 | 각 분배 정합 |
- * | **RPI-INTG-8** | renderDocument 전체 페이지 순회 + onPageBegin / onPageEnd | 페이지 콜백 순서 |
  * | **RPI-INTG-9** | renderViewport 가시 페이지만 그리기 | 비가시 페이지 skip |
  *
  * # 격리 / 검증 전략
@@ -64,8 +63,8 @@ import com.starpiece.docunote.testImage
 class RenderingPipelineIntegrationTest : BaseTest() {
 
     /**
-     * RPI-INTG-1: PermanentPage + 자식 EphemeralPage chain + overlays — `renderDocument` 는
-     * 두 페이지를 순서대로 그린다.
+     * RPI-INTG-1: PermanentPage + 자식 EphemeralPage chain + overlays — 페이지 루프가 페이지마다 `renderPage` 를
+     * 부르면 두 페이지를 순서대로 그린다(PDF 매체의 호출 형태).
      *
      * 검증:
      * - [RenderingFixtures.MockBackgroundRenderer] 가 2 회 호출 (페이지 2 개)
@@ -73,7 +72,7 @@ class RenderingPipelineIntegrationTest : BaseTest() {
      *   paragraph 1 = 3 (FlowRange [0..1) 슬라이스 — endCharInPara=0)
      */
     @Test
-    fun rpiIntg1_permanentPlusEphemeral_renderDocument_iteratesInOrder() {
+    fun rpiIntg1_permanentPlusEphemeral_renderPagePerPage_iteratesInOrder() {
         // given — PermanentPage(2 paragraph) + EphemeralPage(viewport [0..1))
         val document = RenderingFixtures.buildPermanentPlusEphemeralDocument(
             parentParagraphTexts = listOf("para A", "para B"),
@@ -103,13 +102,8 @@ class RenderingPipelineIntegrationTest : BaseTest() {
         val mediaContext = RenderingFixtures.makeMediaContext()
         val canvas = mockk<Canvas>(relaxed = true)
 
-        // when — renderDocument iterates all pages
-        pipeline.renderDocument(
-            document = document,
-            mediaContext = mediaContext,
-            onPageBegin = { _, _ -> canvas },
-            onPageEnd = { _, _ -> /* no-op */ }
-        )
+        // when — 페이지 루프가 페이지마다 renderPage
+        document.pages.forEach { page -> pipeline.renderPage(canvas, document, page, mediaContext) }
 
         // then — Background = 페이지 2 회, TextRenderer = 부모 2 + viewport 1 = 3 회.
         assertThat(mockBackgroundRenderer.callCount).isEqualTo(2)
@@ -396,57 +390,6 @@ class RenderingPipelineIntegrationTest : BaseTest() {
         assertThat(mockStrokeRenderer.callCount).isEqualTo(1)
         assertThat(mockShapeRenderer.callCount).isEqualTo(1)
         assertThat(mockImageRenderer.callCount).isEqualTo(1)
-    }
-
-    /**
-     * RPI-INTG-8: `renderDocument` 전체 페이지 순회 + onPageBegin / onPageEnd 콜백 시퀀스.
-     *
-     * 3 페이지 PermanentPage 시나리오에서 renderDocument 가 onPageBegin → render → onPageEnd
-     * 결정론적 sequence 를 모든 페이지에 대해 반복 호출함.
-     */
-    @Test
-    fun rpiIntg8_renderDocument_pageBeginEndSequence() {
-        val document = RenderingFixtures.buildMultiPermanentPageDocument(pageCount = 3)
-        val mockTextRenderer = RenderingFixtures.MockTextRenderer()
-        val mockBackgroundRenderer = RenderingFixtures.MockBackgroundRenderer()
-
-        val pageRenderer = DefaultPageRenderer(
-            layoutEngine = RenderingFixtures.buildMockLayoutEngine(),
-            textRenderer = mockTextRenderer,
-            strokeRenderer = RenderingFixtures.MockStrokeRenderer(),
-            shapeRenderer = RenderingFixtures.MockShapeRenderer(),
-            imageRenderer = RenderingFixtures.MockImageRenderer(),
-            backgroundRenderer = mockBackgroundRenderer
-        )
-        val pipeline = RenderingPipelineImpl(pageRenderer)
-        val canvas = mockk<Canvas>(relaxed = true)
-
-        val beginIndices = mutableListOf<Int>()
-        val endIndices = mutableListOf<Int>()
-        val callSequence = mutableListOf<String>()
-        pipeline.renderDocument(
-            document = document,
-            mediaContext = RenderingFixtures.makeMediaContext(),
-            onPageBegin = { _, idx ->
-                beginIndices.add(idx)
-                callSequence.add("begin-$idx")
-                canvas
-            },
-            onPageEnd = { _, idx ->
-                endIndices.add(idx)
-                callSequence.add("end-$idx")
-            }
-        )
-
-        // 3 페이지 모두 onPageBegin → onPageEnd 결정론.
-        assertThat(beginIndices).containsExactly(0, 1, 2).inOrder()
-        assertThat(endIndices).containsExactly(0, 1, 2).inOrder()
-        // 페이지 내부에서 begin → end 자연 sequence.
-        assertThat(callSequence).containsExactly(
-            "begin-0", "end-0", "begin-1", "end-1", "begin-2", "end-2"
-        ).inOrder()
-        // 페이지마다 background 가 호출되어 총 3 회.
-        assertThat(mockBackgroundRenderer.callCount).isEqualTo(3)
     }
 
     /**

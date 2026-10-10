@@ -1242,7 +1242,7 @@ class DefaultPageRendererTest : BaseTest() {
         stubSlice(page, page, emptyList())
         val mediaContext = makeMediaContext()
 
-        // skipElementIds 미전달 → default emptySet() — renderPage / renderDocument 경로 정합.
+        // skipElementIds 미전달 → default emptySet() — renderPage 경로 정합.
         pageRenderer.render(canvas, document, page, mediaContext)
 
         verify(exactly = 1) { strokeRenderer.render(canvas, stroke, mediaContext) }
