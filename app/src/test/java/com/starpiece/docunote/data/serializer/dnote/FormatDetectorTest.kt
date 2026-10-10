@@ -12,99 +12,25 @@ import java.io.InputStream
  * [FormatDetector] 단위 테스트.
  *
  * 검증 범위:
- * 1. [FormatDetector.detectByExtension] - 확장자 기반 식별 (E1~E9)
- * 2. [FormatDetector.detectByMagic] - magic bytes 기반 식별 (M1~M9)
- * 3. [FormatDetector.detect] - 복합 식별 (확장자 우선, magic 폴백) (D1~D5)
+ * 1. [FormatDetector.verifyMagic] - magic bytes 기반 식별 (M1~M9)
+ * 2. 첫 항목 짧은 읽기 — 첫 항목이 크거나 mimetype 내용 뒤에 꼬리가 붙어도 끝까지 읽기 전에 거부 (F1~F3)
+ * 3. [FormatDetector.verifyHead] - 스테이징 복사 앞부분의 조기 판정 (H1~H7)
  *
  * @see FormatDetector
  * @see FormatDetectorTestFixtures
  */
 class FormatDetectorTest {
 
-    // ─────────── detectByExtension (E1~E9) ───────────
+    // ─────────── verifyMagic (M1~M9) ───────────
 
     @Test
-    fun `E1 - dnote 확장자는 DNOTE`() {
-        assertThat(FormatDetector.detectByExtension("test.dnote"))
-            .isEqualTo(DocumentFormat.DNOTE)
-    }
-
-    @Test
-    fun `E2 - 대소문자 무관 dnote 확장자`() {
-        assertThat(FormatDetector.detectByExtension("test.DNOTE"))
-            .isEqualTo(DocumentFormat.DNOTE)
-        assertThat(FormatDetector.detectByExtension("test.Dnote"))
-            .isEqualTo(DocumentFormat.DNOTE)
-        assertThat(FormatDetector.detectByExtension("test.dNoTe"))
-            .isEqualTo(DocumentFormat.DNOTE)
-    }
-
-    @Test
-    fun `E3 - json 확장자는 UNKNOWN`() {
-        assertThat(FormatDetector.detectByExtension("test.json"))
-            .isEqualTo(DocumentFormat.UNKNOWN)
-    }
-
-    @Test
-    fun `E4 - 확장자 없는 파일은 UNKNOWN`() {
-        assertThat(FormatDetector.detectByExtension("test"))
-            .isEqualTo(DocumentFormat.UNKNOWN)
-    }
-
-    @Test
-    fun `E5 - 절대 경로 dnote는 DNOTE`() {
-        assertThat(FormatDetector.detectByExtension("/sdcard/Documents/test.dnote"))
-            .isEqualTo(DocumentFormat.DNOTE)
-    }
-
-    @Test
-    fun `E6 - content URI dnote는 DNOTE`() {
-        assertThat(
-            FormatDetector.detectByExtension(
-                "content://com.android.providers/document/test.dnote"
-            )
-        ).isEqualTo(DocumentFormat.DNOTE)
-    }
-
-    @Test
-    fun `E7 - 빈 문자열은 UNKNOWN`() {
-        assertThat(FormatDetector.detectByExtension(""))
-            .isEqualTo(DocumentFormat.UNKNOWN)
-    }
-
-    @Test
-    fun `E8 - dot로 시작하는 파일은 UNKNOWN (hidden file 간주)`() {
-        assertThat(FormatDetector.detectByExtension(".dnote"))
-            .isEqualTo(DocumentFormat.UNKNOWN)
-    }
-
-    @Test
-    fun `E9 - 다중 dot 파일은 마지막 dot 이후만 확장자로 간주`() {
-        assertThat(FormatDetector.detectByExtension("my.test.dnote"))
-            .isEqualTo(DocumentFormat.DNOTE)
-        assertThat(FormatDetector.detectByExtension("my.dnote.json"))
-            .isEqualTo(DocumentFormat.UNKNOWN)
-    }
-
-    @Test
-    fun `E10 - dot로 끝나는 파일은 UNKNOWN`() {
-        assertThat(FormatDetector.detectByExtension("test."))
-            .isEqualTo(DocumentFormat.UNKNOWN)
-    }
-
-    // ─────────── detectByMagic (M1~M9) ───────────
-
-    @Test
-    fun `M1 - 정상 dnote ZIP은 DNOTE`() {
+    fun `M1 - 정상 dnote ZIP은 통과`() {
         // Given
         val bytes = FormatDetectorTestFixtures.createValidDnoteBytes()
         val input = ByteArrayInputStream(bytes)
 
-        // When
-        val result = FormatDetector.detectByMagic(input)
-
-        // Then
-        assertThat(result).isEqualTo(DocumentFormat.DNOTE)
+        // When/Then: 예외 없이 끝난다
+        FormatDetector.verifyMagic(input)
     }
 
     @Test
@@ -114,7 +40,7 @@ class FormatDetectorTest {
 
         // When/Then
         val exception = assertThrows(InvalidDnoteFormatException::class.java) {
-            FormatDetector.detectByMagic(input)
+            FormatDetector.verifyMagic(input)
         }
         assertThat(exception.reason).isEqualTo(InvalidDnoteFormatException.Reason.EMPTY_FILE)
     }
@@ -126,7 +52,7 @@ class FormatDetectorTest {
 
         // When/Then
         val exception = assertThrows(InvalidDnoteFormatException::class.java) {
-            FormatDetector.detectByMagic(input)
+            FormatDetector.verifyMagic(input)
         }
         assertThat(exception.reason).isEqualTo(InvalidDnoteFormatException.Reason.EMPTY_FILE)
     }
@@ -138,7 +64,7 @@ class FormatDetectorTest {
 
         // When/Then
         val exception = assertThrows(InvalidDnoteFormatException::class.java) {
-            FormatDetector.detectByMagic(input)
+            FormatDetector.verifyMagic(input)
         }
         assertThat(exception.reason).isEqualTo(InvalidDnoteFormatException.Reason.NOT_A_ZIP)
     }
@@ -151,7 +77,7 @@ class FormatDetectorTest {
 
         // When/Then
         val exception = assertThrows(InvalidDnoteFormatException::class.java) {
-            FormatDetector.detectByMagic(input)
+            FormatDetector.verifyMagic(input)
         }
         assertThat(exception.reason)
             .isEqualTo(InvalidDnoteFormatException.Reason.MISSING_MIMETYPE_ENTRY)
@@ -165,23 +91,20 @@ class FormatDetectorTest {
 
         // When/Then
         val exception = assertThrows(InvalidDnoteFormatException::class.java) {
-            FormatDetector.detectByMagic(input)
+            FormatDetector.verifyMagic(input)
         }
         assertThat(exception.reason)
             .isEqualTo(InvalidDnoteFormatException.Reason.MIMETYPE_CONTENT_MISMATCH)
     }
 
     @Test
-    fun `M7 - mimetype 끝에 LF 개행이 있어도 DNOTE (trimEnd 적용)`() {
+    fun `M7 - mimetype 끝에 LF 개행이 있어도 통과 (trimEnd 적용)`() {
         // Given
         val bytes = FormatDetectorTestFixtures.createValidDnoteBytesWithTrailingNewline()
         val input = ByteArrayInputStream(bytes)
 
-        // When
-        val result = FormatDetector.detectByMagic(input)
-
-        // Then
-        assertThat(result).isEqualTo(DocumentFormat.DNOTE)
+        // When/Then: 예외 없이 끝난다
+        FormatDetector.verifyMagic(input)
     }
 
     @Test
@@ -191,11 +114,8 @@ class FormatDetectorTest {
         val input = ByteArrayInputStream(bytes)
         assertThat(input.markSupported()).isTrue() // mark 지원 경로 검증
 
-        // When
-        val result = FormatDetector.detectByMagic(input)
-
-        // Then
-        assertThat(result).isEqualTo(DocumentFormat.DNOTE)
+        // When/Then: 예외 없이 끝난다
+        FormatDetector.verifyMagic(input)
     }
 
     @Test
@@ -205,76 +125,125 @@ class FormatDetectorTest {
         val noMarkInput = NoMarkInputStream(ByteArrayInputStream(bytes))
         assertThat(noMarkInput.markSupported()).isFalse() // mark 미지원 경로 검증
 
-        // When
-        val result = FormatDetector.detectByMagic(noMarkInput)
-
-        // Then
-        assertThat(result).isEqualTo(DocumentFormat.DNOTE)
+        // When/Then: 예외 없이 끝난다
+        FormatDetector.verifyMagic(noMarkInput)
     }
 
-    // ─────────── detect (복합) (D1~D5) ───────────
+    // ─────────── 첫 항목 짧은 읽기 (F1~F3) ───────────
 
     @Test
-    fun `D1 - 확장자 dnote는 magic 미검사하고 즉시 DNOTE`() {
-        // Given
-        val bytes = FormatDetectorTestFixtures.createValidDnoteBytes()
-        val input = ByteArrayInputStream(bytes)
+    fun `F1 - 첫 entry가 1 MiB 큰 항목이면 내용을 읽기 전에 MISSING_MIMETYPE_ENTRY`() {
+        val input = FormatDetectorTestFixtures.CountingInputStream(ByteArrayInputStream(FormatDetectorTestFixtures.createLargeFirstEntryBytes(1_048_576)))
 
-        // When
-        val result = FormatDetector.detect("test.dnote", input)
-
-        // Then
-        assertThat(result).isEqualTo(DocumentFormat.DNOTE)
-    }
-
-    @Test
-    fun `D2 - 확장자 json이지만 실제 dnote ZIP이면 magic 폴백으로 DNOTE`() {
-        // Given: 사용자가 .json으로 명명한 .dnote 파일
-        val bytes = FormatDetectorTestFixtures.createValidDnoteBytes()
-        val input = ByteArrayInputStream(bytes)
-
-        // When
-        val result = FormatDetector.detect("test.json", input)
-
-        // Then
-        assertThat(result).isEqualTo(DocumentFormat.DNOTE)
-    }
-
-    @Test
-    fun `D3 - 확장자 dnote는 magic이 깨져도 DNOTE 반환 (확장자 신뢰)`() {
-        // Given: .dnote 확장자 + ZIP 아닌 내용 (Defense in Depth는 DnoteDocumentSerializer 책임)
-        val input = ByteArrayInputStream("Hello".toByteArray())
-
-        // When
-        val result = FormatDetector.detect("test.dnote", input)
-
-        // Then: 확장자 신뢰 정책에 따라 DNOTE 반환 (P2 정책)
-        assertThat(result).isEqualTo(DocumentFormat.DNOTE)
-    }
-
-    @Test
-    fun `D4 - 확장자 없으면 magic 검증 진입 (정상 dnote ZIP)`() {
-        // Given: 확장자 없는 파일 + 정상 dnote ZIP 내용
-        val bytes = FormatDetectorTestFixtures.createValidDnoteBytes()
-        val input = ByteArrayInputStream(bytes)
-
-        // When
-        val result = FormatDetector.detect("", input)
-
-        // Then
-        assertThat(result).isEqualTo(DocumentFormat.DNOTE)
-    }
-
-    @Test
-    fun `D5 - 확장자 unknown + ZIP 아닌 내용은 InvalidDnoteFormatException throw`() {
-        // Given
-        val input = ByteArrayInputStream("Hello".toByteArray())
-
-        // When/Then
         val exception = assertThrows(InvalidDnoteFormatException::class.java) {
-            FormatDetector.detect("test", input)
+            FormatDetector.verifyMagic(input)
         }
-        assertThat(exception.reason).isEqualTo(InvalidDnoteFormatException.Reason.NOT_A_ZIP)
+
+        assertThat(exception.reason).isEqualTo(InvalidDnoteFormatException.Reason.MISSING_MIMETYPE_ENTRY)
+        assertThat(input.count).isLessThan(65_536L)
+    }
+
+    @Test
+    fun `F2 - mimetype 내용 뒤에 1 MiB 꼬리가 붙으면 끝까지 읽기 전에 MIMETYPE_CONTENT_MISMATCH`() {
+        val input = FormatDetectorTestFixtures.CountingInputStream(ByteArrayInputStream(FormatDetectorTestFixtures.createOversizedMimetypeBytes(1_048_576)))
+
+        val exception = assertThrows(InvalidDnoteFormatException::class.java) {
+            FormatDetector.verifyMagic(input)
+        }
+
+        assertThat(exception.reason).isEqualTo(InvalidDnoteFormatException.Reason.MIMETYPE_CONTENT_MISMATCH)
+        assertThat(input.count).isLessThan(65_536L)
+    }
+
+    @Test
+    fun `F3 - mimetype 내용을 읽는 상한은 vendor MIME 37 바이트 더하기 개행 2 바이트`() {
+        // "application/vnd.docunote.document+zip" = 37 바이트
+        assertThat(FormatDetector.MIMETYPE_READ_LIMIT).isEqualTo(39)
+    }
+
+    // ─────────── verifyHead (H1~H7) ───────────
+
+    @Test
+    fun `H1 - 정상 dnote 앞 38 바이트는 통과`() {
+        val bytes = FormatDetectorTestFixtures.createValidDnoteBytes()
+
+        FormatDetector.verifyHead(bytes, 38, ended = false)
+        FormatDetector.verifyMagic(ByteArrayInputStream(bytes)) // 대조 — 같은 입력의 전체 판정도 통과
+    }
+
+    @Test
+    fun `H2 - 서명이 다르면 verifyMagic 과 같은 NOT_A_ZIP`() {
+        val bytes = "Hello, world! this is not a zip file at all".toByteArray()
+
+        val head = assertThrows(InvalidDnoteFormatException::class.java) {
+            FormatDetector.verifyHead(bytes, bytes.size, ended = false)
+        }
+        val full = assertThrows(InvalidDnoteFormatException::class.java) {
+            FormatDetector.verifyMagic(ByteArrayInputStream(bytes))
+        }
+
+        assertThat(head.reason).isEqualTo(InvalidDnoteFormatException.Reason.NOT_A_ZIP)
+        assertThat(full.reason).isEqualTo(head.reason)
+    }
+
+    @Test
+    fun `H3 - 4 바이트 전에 끝나면 verifyMagic 과 같은 EMPTY_FILE`() {
+        val bytes = byteArrayOf(0x50, 0x4B)
+
+        val head = assertThrows(InvalidDnoteFormatException::class.java) {
+            FormatDetector.verifyHead(bytes, bytes.size, ended = true)
+        }
+        val full = assertThrows(InvalidDnoteFormatException::class.java) {
+            FormatDetector.verifyMagic(ByteArrayInputStream(bytes))
+        }
+
+        assertThat(head.reason).isEqualTo(InvalidDnoteFormatException.Reason.EMPTY_FILE)
+        assertThat(full.reason).isEqualTo(head.reason)
+    }
+
+    @Test
+    fun `H4 - 4 바이트 전이라도 입력이 이어지면 판정을 미룬다`() {
+        FormatDetector.verifyHead(byteArrayOf(0x50, 0x4B), 2, ended = false)
+    }
+
+    @Test
+    fun `H5 - 첫 이름이 mimetype 이 아니면 verifyMagic 과 같은 MISSING_MIMETYPE_ENTRY`() {
+        val bytes = FormatDetectorTestFixtures.createMissingMimetypeBytes()
+
+        val head = assertThrows(InvalidDnoteFormatException::class.java) {
+            FormatDetector.verifyHead(bytes, minOf(bytes.size, FormatDetector.HEAD_PROBE_SIZE), ended = false)
+        }
+        val full = assertThrows(InvalidDnoteFormatException::class.java) {
+            FormatDetector.verifyMagic(ByteArrayInputStream(bytes))
+        }
+
+        assertThat(head.reason).isEqualTo(InvalidDnoteFormatException.Reason.MISSING_MIMETYPE_ENTRY)
+        assertThat(full.reason).isEqualTo(head.reason)
+    }
+
+    @Test
+    fun `H6 - 이름까지 받기 전에는 서명만 본다`() {
+        // 서명은 맞고 이름 길이 필드 전(10 바이트)에서 끊긴 앞부분 — 이름이 틀린 입력이라도 아직 거부하지 않는다
+        val bytes = FormatDetectorTestFixtures.createMissingMimetypeBytes()
+
+        FormatDetector.verifyHead(bytes, 10, ended = false)
+        assertThat(FormatDetector.HEAD_PROBE_SIZE).isEqualTo(38)
+    }
+
+    @Test
+    fun `H7 - 첫 이름이 길이는 같고 바이트가 다르면 verifyMagic 과 같은 MISSING_MIMETYPE_ENTRY`() {
+        // 첫 항목 이름 "MIMETYPE" — mimetype 과 길이(8 바이트)가 같아 이름 바이트 대조까지 간다
+        val bytes = FormatDetectorTestFixtures.createMisnamedFirstEntryBytes("MIMETYPE")
+
+        val head = assertThrows(InvalidDnoteFormatException::class.java) {
+            FormatDetector.verifyHead(bytes, FormatDetector.HEAD_PROBE_SIZE, ended = false)
+        }
+        val full = assertThrows(InvalidDnoteFormatException::class.java) {
+            FormatDetector.verifyMagic(ByteArrayInputStream(bytes))
+        }
+
+        assertThat(head.reason).isEqualTo(InvalidDnoteFormatException.Reason.MISSING_MIMETYPE_ENTRY)
+        assertThat(full.reason).isEqualTo(head.reason)
     }
 
     // ─────────── 헬퍼 ───────────

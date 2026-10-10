@@ -8,13 +8,15 @@ import com.starpiece.docunote.data.library.index.LibraryIndexStore
 import com.starpiece.docunote.data.library.thumbnail.LibraryThumbnailLifecycle
 import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
 import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
-import com.starpiece.docunote.data.serializer.dnote.FormatDetector
+import com.starpiece.docunote.data.serializer.dnote.DnoteImportInspector
 import com.starpiece.docunote.domain.document.body.BodyStore
+import com.starpiece.docunote.domain.document.body.BodyUnavailableException
 import com.starpiece.docunote.domain.document.body.MemoryBodyStore
 import com.starpiece.docunote.domain.document.body.bodyKeys
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentMetadata
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
+import com.starpiece.docunote.domain.document.repository.OpenedDocument
 import com.starpiece.docunote.domain.exception.CorruptedContainerException
 import com.starpiece.docunote.domain.exception.FileNotFoundException
 import com.starpiece.docunote.domain.export.PdfExporter
@@ -71,9 +73,11 @@ import java.util.UUID
  *
  * # 동시성
  *
- * `createDocument` / `delete` / `rename` / `importFromStream` / [saveDocument] 는 연산 전체(편집 저장은
+ * `createDocument` / `delete` / `rename` / [saveDocument] 는 연산 전체(편집 저장은
  * 조회 · 본문 쓰기 · 항목 반영)를 저장소 잠금([withRepositoryLock]) 안에서 수행해 서로 직렬화합니다 —
  * 같은 항목의 본문을 쓰는 연산이 겹치지 않습니다(상세는 [saveDocument] KDoc "다른 변경 연산과의 직렬화").
+ * `importFromStream` 은 등재(다시 쓰기 · 항목 · 인덱스 반영)만 저장소 잠금 안에서 하고, 그 앞의 스테이징 복사 · 검사 ·
+ * 열기 · 본문 선검증은 잠금 밖에서 Import 끼리만 줄 세워 한다([importFromStream] KDoc "단계").
  * `exportToStream` / `exportToPdfStream` 은 인덱스 조회만 잠금 안에서 하고, 바이트 복사·PDF 변환은
  * 잠금 밖에서 합니다.
  *
@@ -946,142 +950,154 @@ class LocalLibraryRepository(
  *
  * # 단계
  *
- * 1. [input] → tmp 파일 byte stream 복사 (cacheDir/dnote-import)
- * 2. magic bytes 게이트 — tmp 파일을 재개방해 [FormatDetector.detectByMagic] 으로 검증
- * (tmp 파일명이 항상 `.dnote` 라 확장자 fast-path 를 우회하는 magic-only 직호출)
- * 3. manifest 게이트 — `indexStore.readManifest(tmpFile)` 로 manifest 부분 파싱 + 무결성 검증
- * (manifest 항목 부재 · 해석 실패만 거부 — manifest 시각은 Import 가 쓰지 않으므로 항목 제약 검사를 하지 않는다)
- * 4. 본문 선검증 — `documentRepository.openForOperation(tmpFile.absolutePath)`(단발 연산)로 tmp 경로를
- * 열고 전 원본을 읽어(3.0 은 열기가 본문 항목을 읽지 않는다) baseDir 복사 이전에 손상 여부를 확정 (연 문서는 8 단계 썸네일
- * 생성에 재사용 — 다시 열지 않음)
- * 5. 새 UUID 발급 (기존 manifest id 무시)
- * 6. tmp → `baseDir/{newId}.dnote` 로 atomic 복사 (`fileManager.writeAtomic`)
- * 7. fileSize 측정 + LibraryItem 발급 + 인덱스 영속화
- * 8. 백그라운드 썸네일 생성 트리거 (4 단계에서 확보한 Document 와 그 저장소의 보유 하나를 넘김 — 생성이 끝날 때 놓는다,
- * 실패는 import 성공에 영향 없음)
- * 9. tmp 파일 삭제 (finally — 거부 경로 포함)
+ * Import 끼리는 [importMutex] 로 줄 선다 — 동시에 두 Import 가 문서를 메모리에 올리지 않고, 2 의 정리가 다른 Import 의
+ * 스테이징 파일을 지우지 않는다. 저장소 잠금([withRepositoryLock])은 6 ~ 9 만 쥔다 — 1 ~ 5 는 이 호출의 스테이징 파일과 그
+ * 파일의 열린 문서만 만지므로, 느린 입력을 복사 · 검사하는 동안 편집 저장 · 화면 이탈 flush 가 기다리지 않는다.
  *
- * 2~4 단계(거부 게이트)는 모두 6 단계(`writeAtomic`) 이전에 위치합니다 — 거부된 Import 는
- * `filesDir/library` 에 아무것도 쓰지 않습니다. 이 호출이 저장소의 첫 로드를 맡았다면(진입 직후
- * [ensureLoadedInternal]) 그 로드가 인덱스를 저장할 수는 있다 — 어느 연산이 첫 로드를 맡아도 일어나는
- * 로드의 쓰기이지 Import 의 쓰기가 아니다.
+ * 1. 남은 스테이징 파일 정리 — 앞선 Import 가 프로세스 종료 등으로 지우지 못한 `cacheDir/dnote-import/import-*.dnote`
+ * 2. 스테이징 복사([copyToStaging]) — 앞부분으로 `.dnote` 인지 먼저 보고(아니면 나머지를 읽지 않고 거부), 쓰기 쪽 실패는
+ * 공간 부족 · 입출력 예외로 분류, 도중 취소 관측
+ * 3. ZIP 검사 게이트([DnoteImportInspector]) — 두 ZIP 해석(로컬 헤더 · 중앙 디렉터리)을 실제로 풀어 대조, 선언 크기 정직성,
+ * 같은 이름 · 두 ZIP 구현의 판정이 갈리는 이름, 기술 상한(앱이 메모리에 올릴 수 없는 크기)
+ * 4. 열기 — `documentRepository.openForOperation(tmpFile.absolutePath)`(단발 연산). manifest 유효성 · 판(2.x · 3.0) · 구조 ·
+ * 관계 불변식을 여기서 검사한다
+ * 5. 본문 선검증 — 열린 문서의 전 원본을 읽어 manifest 체크섬과 대조(3.0 은 열기가 본문 항목을 읽지 않는다 — 읽은 원본은
+ * 남지 않는다). 실패는 원인대로 문서 예외로 바꾼다([importBodyFailure])
+ * 6. [저장소 잠금] 첫 로드 보장 · 취소 확인
+ * 7. 새 UUID 발급 + 표시명 결정 + 열린 문서를 `documentRepository.saveDocument` 로 `baseDir/{newId}.dnote` 에 3.0 으로 다시
+ * 써서 등재 — 판과 무관하다(2.x 는 이때 3.0 으로 바뀐다). 원본은 스테이징 컨테이너에서 옮겨 쓴다. manifest 표시명은 항목
+ * 표시명이다
+ * 8. 항목 발급(생성 · 수정 시각 = 지금, 크기 측정) + 목록 · 인덱스 반영
+ * 9. 백그라운드 썸네일 생성 시작 — 4 에서 연 문서(표시명 반영)와 그 저장소의 보유 하나를 넘긴다(생성이 끝날 때 놓는다, 실패는
+ * Import 성공에 영향 없음)
+ * 10. 스테이징 파일 삭제 (finally — 거부 경로 포함)
+ *
+ * 2 ~ 5 의 거부는 모두 7 보다 앞이므로 거부된 Import 는 `filesDir/library` 에 아무것도 쓰지 않는다. 7(첫 영속 쓰기)부터 8 의
+ * 인덱스 저장까지는 취소 면역으로 완주하고, 그 앞 단계는 취소 가능하다. 이 호출이 저장소의 첫 로드를 맡았다면 6 의 로드가
+ * 인덱스를 저장할 수는 있다 — 어느 연산이 첫 로드를 맡아도 일어나는 로드의 쓰기이지 Import 의 쓰기가 아니다.
  *
  * # displayName 우선순위
  *
  * - [displayName] non-null → 그 값 사용 (호출자가 SAF 메타데이터에서 추출)
- * - null → manifest.displayName 폴백 (.dnote 자체 메타데이터) — 비었거나 공백뿐이면 기본 표시명 생성기
+ * - null → 열린 문서의 metadata 표시명(manifest 표시명의 원본) — 비었거나 공백뿐이면 기본 표시명 생성기
  * ([defaultFileNameGenerator])가 기존 표시명과 겹치지 않게 고른 이름. 스테이징 파일 이름은 쓰지 않는다
  *
  * # 자원 관리
  *
  * 호출자가 [input] 의 close 책임을 가집니다 (use 블록 권장). 본 메서드는 stream 을
- * 끝까지 read 하지만 직접 close 하지는 않습니다.
+ * 끝까지 read 하지만(앞부분이 `.dnote` 가 아니면 거기서 멈춘다) 직접 close 하지는 않습니다.
  *
  * # 예외 정책
  *
- * - .dnote 형식이 아님 (magic bytes 불일치) →
- * [com.starpiece.docunote.domain.exception.InvalidDnoteFormatException]
- * - manifest.json 누락 / 파싱 실패 → [CorruptedContainerException]
- * - 본문(document.json) 역직렬화·검증·버전 비호환 실패 →
- * [com.starpiece.docunote.domain.exception.DocumentException] 하위 타입
- * - I/O 실패 → 스테이징 복사 · 형식 검사 단계는 java.io.IOException, 라이브러리 원자 복사 단계는
- * 도메인 IOException (공간 부족으로 판별되면 InsufficientStorageException — 원자 쓰기의 분류)
+ * - .dnote 형식이 아님 (앞부분 · magic 판정) → [com.starpiece.docunote.domain.exception.InvalidDnoteFormatException]
+ * - ZIP 손상 · 두 ZIP 해석의 불일치 · 같은 이름 항목 · 본문 항목 손상 → [CorruptedContainerException]
+ * - 기술 상한 초과 → [com.starpiece.docunote.domain.exception.InputTooLargeException]
+ * - 열기 실패(manifest 누락 · 역직렬화 · 검증 · 버전 비호환) → 문서 저장소의 로드 예외 그대로(대개
+ * [com.starpiece.docunote.domain.exception.DeserializationException] — 원인 사슬에 상세)
+ * - 공간 부족 → [com.starpiece.docunote.domain.exception.InsufficientStorageException] (스테이징 복사 · 본문 선검증 · 다시 쓰기)
+ * - I/O 실패 → 입력 읽기는 `java.io.IOException`, 스테이징 쓰기 · 본문 읽기 · 다시 쓰기는 도메인
+ * [com.starpiece.docunote.domain.exception.IOException]
  */
  override suspend fun importFromStream(
  input: InputStream,
  displayName: String?,
- ): LibraryItem = withRepositoryLock("import") {
- ensureLoadedInternal()
-
+ ): LibraryItem = withContext(lockDispatcher) {
+ importMutex.withLock {
+ // 1. 남은 스테이징 정리 + 새 스테이징 파일 — 블로킹 입출력은 IO 에서
  val tmpFile = withContext(Dispatchers.IO) {
- File.createTempFile("import-", ".dnote", importTmpDir())
+ val stagingDir = importTmpDir()
+ purgeStaleStaging(stagingDir)
+ File.createTempFile("import-", ".dnote", stagingDir)
  }
 
  try {
- // 1. InputStream → tmp 파일 byte stream 복사
- // 호출자가 연 InputStream 을 받는다 — 본 Repository 는 ContentResolver 를 쓰지 않는다
- withContext(Dispatchers.IO) {
- FileOutputStream(tmpFile).use { dst ->
- input.copyTo(dst)
- dst.flush()
- }
- }
+ // 2. 스테이징 복사 — 호출자가 연 InputStream 을 받는다(본 Repository 는 ContentResolver 를 쓰지 않는다)
+ FileOutputStream(tmpFile).use { out -> copyToStaging(input, out, tmpFile.path) }
 
- // 2. magic bytes 게이트 — tmp 파일 재개방(별도 스트림)으로 확장자 fast-path 우회.
- // detectByMagic 은 검증 실패 시 InvalidDnoteFormatException 을 throw 하므로
- // 반환값은 사용하지 않고 "호출하고 던지게 두는" 형태의 순수 게이트다.
- withContext(Dispatchers.IO) {
- FileInputStream(tmpFile).use { magicIn -> FormatDetector.detectByMagic(magicIn) }
- }
+ // 3. ZIP 검사 게이트
+ withContext(Dispatchers.IO) { DnoteImportInspector.inspect(tmpFile) }
 
- // 3. manifest 부분 파싱 (무결성 검증)
- val manifest = indexStore.readManifest(tmpFile)
- ?: throw CorruptedContainerException(
- "manifest.json 항목이 누락되었거나 손상되었습니다 (.dnote 컨테이너 손상)"
- )
-
- // 4. 본문 선검증 — baseDir 복사(6 단계) 이전에 tmp 경로를 직접 역직렬화한다.
- // 실패 시 도메인 DocumentException 하위 타입이 그대로 전파되며, 이 예외를
- // swallow 하지 않는다 — writeAtomic 이전 거부이므로 Import 는 filesDir/library 에 쓰지 않는다.
- // 단발 연산으로 연다 — 3.0 은 열기가 본문 항목을 읽지 않으므로 전 원본을 읽어 본문 항목까지 검증하되 메모리에
- // 남기지 않는다(2.x 는 열기가 이미 전부 읽었다). 연 문서는 썸네일 생성(8 단계)이 첫 페이지 원본을 읽으므로 그
- // 저장소의 보유를 썸네일에 넘긴다. 5 ~ 8 단계가 끝나거나 실패하면 연 쪽의 보유를 닫는다 — 썸네일 생성이 쥔 보유가
- // 세션을 연 채 두고, 스테이징 파일을 지운 뒤에도 열린 핸들로 읽는다.
+ // 4. 열기 — 단발 연산. 연 쪽의 보유는 9 까지 끝나거나 그 사이 실패하면 닫는다 — 썸네일 생성이 쥔 보유가 세션을
+ // 연 채 두고, 스테이징 파일을 지운 뒤에도 열린 핸들로 읽는다.
  val opened = documentRepository.openForOperation(tmpFile.absolutePath)
  opened.use { _ ->
- opened.bodies.load(opened.document.bodyKeys())
+ // 5. 본문 선검증
+ verifyBodies(opened)
 
- // 5. 새 UUID 발급 + 내부 baseDir 경로 결정
- val newId = UUID.randomUUID().toString()
- val fileName = fileManager.generateLibraryFileName(newId)
- val sourceUri = fileManager.getAbsolutePath(fileName)
- val now = System.currentTimeMillis()
-
- // 6 · 7. 내부 baseDir 로의 원자 복사(첫 영속 쓰기)부터 인덱스 저장까지는 취소 면역으로 완주한다
- // (ADR-0191) — 본문 파일만 남기고 목록 · 인덱스 등록을 건너뛰지 않게 한다. 앞 단계(임시 복사 ·
- // 형식 검사 · 로드 검증)는 취소 가능하며, 그 사이 요청된 취소는 여기서 관측해 아무것도 쓰지 않는다.
+ withRepositoryLock("import") {
+ // 6. 첫 로드 보장. 앞 단계(임시 복사 · 검사 · 열기 · 검증)는 취소 가능하며, 그 사이 요청된 취소는 여기서
+ // 관측해 아무것도 쓰지 않는다.
+ ensureLoadedInternal()
  currentCoroutineContext().ensureActive()
- val item = withContext(NonCancellable) {
- // 6. tmp → 내부 baseDir 로 atomic 복사 (DRY: writeAtomic 재사용)
- fileManager.writeAtomic(sourceUri) { os ->
- FileInputStream(tmpFile).use { tmpIn -> tmpIn.copyTo(os) }
- }
 
- // 7. fileSize 측정 + LibraryItem 발급
- // displayName 우선순위: 호출자가 전달한 값 > manifest.displayName > 기본 표시명
- val effectiveDisplayName = displayName
- ?: manifest.displayName.takeIf { it.isNotBlank() }
+ // 7 · 8. 다시 쓰기(첫 영속 쓰기)부터 인덱스 저장까지는 취소 면역으로 완주한다(ADR-0191) — 본문 파일만
+ // 남기고 목록 · 인덱스 등록을 건너뛰지 않게 한다.
+ val item = withContext(NonCancellable) {
+ val name = displayName
+ ?: opened.document.metadata?.displayName?.takeIf { it.isNotBlank() }
  ?: nextDefaultDisplayName()
- val fileSize = File(sourceUri).safeLength()
+ val newId = UUID.randomUUID().toString()
+ val sourceUri = fileManager.getAbsolutePath(fileManager.generateLibraryFileName(newId))
+ // 판과 무관하게 열린 문서를 3.0 으로 다시 써서 등재한다 — manifest 표시명 = 항목 표시명
+ documentRepository.saveDocument(opened.document.withDisplayName(name), opened.bodies, sourceUri)
+
+ val now = System.currentTimeMillis()
  val imported = LibraryItem(
  id = newId,
- displayName = effectiveDisplayName,
+ displayName = name,
  sourceUri = sourceUri,
  createdAt = now,
  modifiedAt = now,
- fileSize = fileSize,
+ fileSize = File(sourceUri).safeLength(),
  )
-
  _items.update { it + imported }
  persistIndex(_items.value, "import")
  imported
  }
- Log.d(TAG, "Imported LibraryItem: id=$newId, sourceUri=$sourceUri")
+ Log.d(TAG, "Imported LibraryItem: id=${item.id}, sourceUri=${item.sourceUri}")
 
- // 8. 백그라운드 썸네일 생성 트리거 — 4 단계에서 연 문서 재사용(문서 열기는 Import 한 번에 1 회)
- thumbnails.launch(newId, opened.document, opened.bodies.share())
-
+ // 9. 백그라운드 썸네일 생성 시작 — 생성 · 편집 저장과 같이 저장소 잠금 안(시작만), 항목 반영 뒤. 잠금을 놓은 뒤
+ // 시작하면 그 사이 같은 항목의 삭제가 끼어들어 지운 항목의 썸네일 생성이 시작될 수 있다.
+ thumbnails.launch(item.id, opened.document.withDisplayName(item.displayName), opened.bodies.share())
  item
  }
+ }
  } finally {
- // 9. tmp 파일 정리
+ // 10. 스테이징 파일 정리
+ withContext(NonCancellable + Dispatchers.IO) { deleteStaging(tmpFile) }
+ }
+ }
+ }
+
+ /** Import 끼리 줄 세우는 잠금 — 편집 저장 · flush 는 기다리지 않는다(저장소 잠금의 Main 교착 조건 밖). */
+ private val importMutex = Mutex()
+
+ /** 열린 문서의 전 원본을 읽어 검증한다 — 실패를 원인대로 문서 예외로 바꾼다. */
+ private suspend fun verifyBodies(opened: OpenedDocument) {
  try {
- if (tmpFile.exists() && !tmpFile.delete()) {
- Log.w(TAG, "Failed to delete tmp import file: ${tmpFile.absolutePath}")
+ opened.bodies.load(opened.document.bodyKeys())
+ } catch (e: BodyUnavailableException) {
+ throw importBodyFailure(e)
+ }
+ }
+
+ /**
+ * [stagingDir] 에 남은 Import 스테이징 파일(`import-*.dnote`)을 지운다 — [importMutex] 안에서만 부른다(그때 진행 중인 다른
+ * Import 가 없다). 이미 열린 핸들(앞선 Import 의 썸네일 생성이 쥔 스테이징 세션)은 파일이 지워져도 옛 내용을 읽는다.
+ */
+ private fun purgeStaleStaging(stagingDir: File) {
+ val stale = stagingDir.listFiles { f -> f.name.startsWith("import-") && f.name.endsWith(".dnote") } ?: return
+ for (file in stale) deleteStaging(file)
+ }
+
+ /** 스테이징 파일 하나를 지운다 — 실패는 로그만 남긴다. */
+ private fun deleteStaging(file: File) {
+ try {
+ if (file.exists() && !file.delete()) {
+ Log.w(TAG, "Failed to delete tmp import file: ${file.absolutePath}")
  }
  } catch (e: SecurityException) {
  Log.w(TAG, "SecurityException deleting tmp import file", e)
- }
  }
  }
 

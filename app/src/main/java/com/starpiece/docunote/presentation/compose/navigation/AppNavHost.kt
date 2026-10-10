@@ -106,7 +106,7 @@ fun AppNavHost(
     // 가 즉시 null 로 reset 하므로 동일 intent 재처리는 발생하지 않는다.
     //
     // ContentResolver.openInputStream + use 블록 책임은 본 호출 사이트.
-    // SAF 메타데이터 displayName 추출 → Repository 인자 전달 (manifest 폴백 가능).
+    // SAF 메타데이터 displayName 추출 → Repository 인자 전달 (null 이면 문서 metadata 표시명 폴백).
     LaunchedEffect(viewIntent) {
         val intent = viewIntent ?: return@LaunchedEffect
         val uri = intent.data ?: run {

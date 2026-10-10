@@ -5,12 +5,12 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.data.file.LocalFileManager
 import com.starpiece.docunote.data.library.index.LibraryIndexStore
+import com.starpiece.docunote.data.repository.LocalDocumentRepository
 import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
-import com.starpiece.docunote.domain.exception.FileNotFoundException
 import com.starpiece.docunote.domain.export.PdfExporter
 import com.starpiece.docunote.domain.library.fixtures.InMemoryPageFlowAxisStore
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGenerator
@@ -41,8 +41,6 @@ import com.starpiece.docunote.deserializeDocument
 import com.starpiece.docunote.openDocumentForTest
 import com.starpiece.docunote.export
 import com.starpiece.docunote.TestImageLodEncoder
-import com.starpiece.docunote.domain.document.repository.OpenedDocument
-import com.starpiece.docunote.domain.document.body.MemoryBodyStore
 
 /**
  * **LIB-INT-IMPORT-1 (Tier 1)** — Repository import 라운드트립 단위 테스트
@@ -77,7 +75,7 @@ import com.starpiece.docunote.domain.document.body.MemoryBodyStore
  * - 실 [LocalFileManager] (Robolectric Application Context)
  * - 실 [LibraryIndexStore]
  * - 실 [DnoteDocumentSerializer]
- * - mockk [DocumentRepository] (relaxed) — `openForOperation`(Import 의 단발 연산 열기) / `deleteDocument` 만 동작 정의
+ * - 실 [LocalDocumentRepository] — Import 는 스테이징 파일을 열어 검증하고, 열린 문서를 라이브러리 파일에 다시 써서 등재한다
  * - [FakeThumbnailGenerator]
  * - mockk [PdfExporter] (relaxed) — Import 시나리오에서는 호출되지 않음
  * - 실 [DefaultFileNameGeneratorImpl]
@@ -91,7 +89,7 @@ import com.starpiece.docunote.domain.document.body.MemoryBodyStore
  * | C | 동일 displayName 중복 import — 두 개의 별도 id (충돌 차단 정책 없음) |
  * | D | 재시작 시뮬레이션 (인덱스 자가 복구) — 신규 Repository 가 import 항목 동일 발견 |
  * | E | 잘못된 .dnote (파일 손상) import — 인덱스 무변경 + 예외 전파 |
- * | F | import 후 export 라운드트립 — `exportToStream` 산출 .dnote 와 source .dnote 의 displayName 일치 |
+ * | F | import 후 export 라운드트립 — 내용은 source 와 같고, `exportToStream` 산출은 라이브러리 파일과 byte-equal |
  *
  * # Setup / Teardown (D7 — 메서드 단위 격리)
  *
@@ -134,18 +132,8 @@ class LibraryImportRoundTripTest : BaseTest() {
 
  fileManager = LocalFileManager(context)
  dnoteSerializer = DnoteDocumentSerializer(TestImageLodEncoder)
- documentRepository = mockk(relaxed = true)
-
- // mock 동작 정의: createDocument / openForOperation / deleteDocument.
- // saveDocument 는 LocalLibraryRepository 의 importFromStream 흐름에서 호출되지 않음 (writeAtomic 직접).
- coEvery { documentRepository.createDocument() } returns Document.createEmpty()
- coEvery { documentRepository.openForOperation(any()) } returns OpenedDocument(Document.createEmpty(), MemoryBodyStore())
- coEvery { documentRepository.deleteDocument(any()) } answers {
- val path = firstArg<String>()
- val file = File(path)
- if (!file.exists()) throw FileNotFoundException("File not found: $path")
- file.delete()
- }
+ // 실 문서 저장소 — Import 의 열기 · 본문 선검증 · 다시 쓰기(등재)가 실제 파일을 지난다.
+ documentRepository = LocalDocumentRepository(fileManager, dnoteSerializer)
 
  val indexJson = Json {
  prettyPrint = true
@@ -251,9 +239,8 @@ class LibraryImportRoundTripTest : BaseTest() {
  )
  val (externalFile, _) = writeExternalDnote(label = "import-A", bytes = bytes)
  assertThat(externalFile.exists()).isTrue()
- val externalSize = externalFile.length()
 
- // act — D1: stream 화 (displayName = null → manifest 폴백)
+ // act — stream 화 (displayName = null → 문서 metadata 표시명 폴백)
  val item = externalFile.inputStream().use { input ->
  repository.importFromStream(input, displayName = null)
  }
@@ -262,15 +249,20 @@ class LibraryImportRoundTripTest : BaseTest() {
  assertThat(item.id).isNotEmpty()
  assertThat(item.displayName).isEqualTo(displayName)
 
- // assert: 내부 baseDir 으로 복사됨 (외부 경로와 다른 sourceUri)
+ // assert: 내부 baseDir 에 다시 써서 등재됨 (외부 경로와 다른 sourceUri)
  assertThat(item.sourceUri).isNotEqualTo(externalFile.absolutePath)
  assertThat(item.sourceUri).startsWith(fileManager.getDefaultDirectory())
  assertThat(File(item.sourceUri).exists()).isTrue()
 
- // assert: fileSize 측정 (UDQ-2 / D9)
+ // assert: fileSize 측정 — 다시 쓴 라이브러리 파일의 실제 길이
  assertThat(item.fileSize).isNotNull()
- assertThat(item.fileSize).isEqualTo(externalSize)
- assertThat(File(item.sourceUri).length()).isEqualTo(externalSize)
+ assertThat(item.fileSize!!).isGreaterThan(0L)
+ assertThat(item.fileSize).isEqualTo(File(item.sourceUri).length())
+
+ // assert: 본문 보존 — 라이브러리 파일을 다시 열면 같은 텍스트
+ val reopened = File(item.sourceUri).inputStream().use { dnoteSerializer.deserializeDocument(it) }
+ val texts = reopened.pages.filterIsInstance<PermanentPage>().flatMap { page -> page.flow.paragraphs.flatMap { it.runs.map { run -> run.text } } }
+ assertThat(texts).contains("import 검증 본문")
 
  // assert: observeAll 에 1건 추가
  val all = repository.observeAll().first()
@@ -284,14 +276,8 @@ class LibraryImportRoundTripTest : BaseTest() {
  // ════════════════════════════════════════════════════════════════
 
  /**
- * **LIB-INT-IMPORT-1-B**: 다수 Paragraph 를 가진 .dnote 를 import 한 뒤
- * `openForOperation` (mock) 이 호출되어 라운드트립 위임이 발생함을 검증한다.
- *
- * 본 테스트는 mockk DocumentRepository 의 `openForOperation` 이 빈 Document 를 반환하도록 stub 되어 있으므로,
- * 실제 단락 수 비교는 mock 동작에 종속되지 않도록 (a) `sourceUri` 가 실제 디스크에 존재하고
- * (b) 그 .dnote 를 직접 [DnoteDocumentSerializer.deserialize] 로 라운드트립 하여 단락 수를 검증한다.
- * 이 패턴은 `DocumentRepository` 의 진짜 직렬화 동작을 본 테스트에서 흉내내지 않으면서도
- * Repository 가 manifest displayName 을 보존하고 byte stream 을 atomic 복사함을 보장한다.
+ * **LIB-INT-IMPORT-1-B**: 다수 Paragraph 를 가진 .dnote 를 import 하면 라이브러리 파일(열린 문서를 다시 쓴 파일)을
+ * 다시 열었을 때 단락 구조가 source 와 같다 — Import 는 바이트를 복사하지 않고 다시 쓰므로 바이트가 아니라 구조를 대조한다.
  */
  @Test
  fun `LIB-INT-IMPORT-1-B multi-paragraph dnote import preserves paragraph structure on disk`() = runTest {
@@ -309,10 +295,7 @@ class LibraryImportRoundTripTest : BaseTest() {
  repository.importFromStream(input, displayName = null)
  }
 
- // assert: 내부 baseDir 의 .dnote 가 외부와 byte-equal
  val importedFile = File(item.sourceUri)
- assertThat(importedFile.length()).isEqualTo(externalFile.length())
- assertThat(importedFile.readBytes()).isEqualTo(externalFile.readBytes())
 
  // assert: 라운드트립 — DnoteDocumentSerializer 로 직접 deserialize 후 단락 수 일치
  val roundTripped = importedFile.inputStream().use { input ->
@@ -426,7 +409,7 @@ class LibraryImportRoundTripTest : BaseTest() {
  // ════════════════════════════════════════════════════════════════
 
  /**
- * **LIB-INT-IMPORT-1-E**: 손상된 byte 시퀀스를 import 하면 magic 게이트가
+ * **LIB-INT-IMPORT-1-E**: 손상된 byte 시퀀스를 import 하면 스테이징 복사의 앞부분 판정이
  * [com.starpiece.docunote.domain.exception.InvalidDnoteFormatException] 또는 I/O 계열
  * 예외를 던지며, 인덱스에 변동이 없다. (LocalLibraryRepository.importFromStream
  * + LocalLibraryRepositoryTest.T28 패턴 인용)
@@ -475,14 +458,14 @@ class LibraryImportRoundTripTest : BaseTest() {
 
  /**
  * **LIB-INT-IMPORT-1-F** (선택): import 후 [LocalLibraryRepository.exportToStream] 로 다시 외부에
- * 내보낸 .dnote 가 source 와 byte-equal 하다 (zero-cost ZIP byte copy 정책 검증).
+ * 내보낸 .dnote 는 라이브러리 파일과 byte-equal 하고(내보내기는 라이브러리 파일의 바이트 복사), 내용(단락 텍스트 ·
+ * 표시명)은 source 와 같다.
  *
- * Library Module 의 export 흐름은 .dnote → .dnote 의 zero-cost stream copy 이므로
- * 두 ZIP 파일은 byte-equal 해야 한다 (LocalLibraryRepositoryTest.T29 패턴 인용 Lines 891~910).
- * 본 테스트는 import 와 export 를 합쳐 라운드트립 무결성을 한 번에 검증한다.
+ * Import 는 열린 문서를 현행 형식으로 다시 써서 등재하므로 라이브러리 파일 · 내보낸 파일의 바이트는 source 와 다를 수 있다 —
+ * 그래서 source 와는 내용을, 라이브러리 파일과는 바이트를 대조한다.
  */
  @Test
- fun `LIB-INT-IMPORT-1-F import then export produces byte-equal dnote`() = runTest {
+ fun `LIB-INT-IMPORT-1-F import then export keeps content and exports the library bytes`() = runTest {
  // arrange: 외부 .dnote (3 단락) — D1: stream 화
  val displayName = "LIB-INT-IMPORT-1-F 라운드트립"
  val bytes = DnoteFixtureFactory.createDnoteWithMultipleParagraphs(
@@ -497,8 +480,11 @@ class LibraryImportRoundTripTest : BaseTest() {
  }
  val importedFile = File(item.sourceUri)
  assertThat(importedFile.exists()).isTrue()
- // 내부 baseDir 의 .dnote 와 외부 source 가 byte-equal (atomic copy 검증)
- assertThat(importedFile.readBytes()).isEqualTo(sourceFile.readBytes())
+ // 라이브러리 파일의 내용이 source 와 같다 — 문서 id · 단락 텍스트
+ val sourceDocument = sourceFile.inputStream().use { dnoteSerializer.deserializeDocument(it) }
+ val importedDocument = importedFile.inputStream().use { dnoteSerializer.deserializeDocument(it) }
+ assertThat(importedDocument.id).isEqualTo(sourceDocument.id)
+ assertThat(paragraphTexts(importedDocument)).containsExactly("라운드트립 단락 1", "라운드트립 단락 2", "라운드트립 단락 3").inOrder()
 
  // act 2: export 외부 destination 으로
  val context = ApplicationProvider.getApplicationContext<android.content.Context>()
@@ -508,10 +494,10 @@ class LibraryImportRoundTripTest : BaseTest() {
  repository.exportToStream(item.id, output)
  }
 
- // assert: export 성공 + byte-equal 라운드트립
+ // assert: export 성공 + 라이브러리 파일과 byte-equal (내보내기는 라이브러리 파일의 바이트 복사)
  assertThat(exportResult).isTrue()
  assertThat(destFile.exists()).isTrue()
- assertThat(destFile.readBytes()).isEqualTo(sourceFile.readBytes())
+ assertThat(destFile.readBytes()).isEqualTo(importedFile.readBytes())
 
  // assert: 원본 LibraryItem 무변경 (export 는 read-only)
  val unchanged = repository.get(item.id)
@@ -520,4 +506,8 @@ class LibraryImportRoundTripTest : BaseTest() {
  assertThat(unchanged.displayName).isEqualTo(displayName)
  assertThat(unchanged.sourceUri).isEqualTo(item.sourceUri)
  }
+
+ /** [document] 의 영구 페이지 단락 텍스트(런 텍스트를 이은 값)를 순서대로. */
+ private fun paragraphTexts(document: Document): List<String> =
+ document.pages.filterIsInstance<PermanentPage>().flatMap { page -> page.flow.paragraphs.map { p -> p.runs.joinToString("") { it.text } } }
 }

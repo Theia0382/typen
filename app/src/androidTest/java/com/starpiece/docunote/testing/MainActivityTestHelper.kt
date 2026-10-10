@@ -136,12 +136,12 @@ class MainActivityTestHelper(
         tempFiles.add(tempFile)
 
         // importFromStream stream 화.
-        // displayName = null → manifest.displayName 폴백 → 아래에서 명시적 rename 으로 동기화.
+        // displayName = null → 문서 metadata 표시명 폴백 → 아래에서 명시적 rename 으로 동기화.
         val item = tempFile.inputStream().use { stream ->
             getLibraryRepository().importFromStream(stream, displayName = null)
         }
         installedItemIds.add(item.id)
-        // displayName 동기화 — importFromStream 은 manifest.displayName 을 사용하지만,
+        // displayName 동기화 — importFromStream 은 문서 metadata 표시명을 사용하지만,
         // fixture 의 displayName 과 호출자 의도가 다를 수 있어 명시적 rename 보강.
         if (item.displayName != displayName) {
             getLibraryRepository().rename(item.id, displayName)

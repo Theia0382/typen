@@ -5,6 +5,7 @@ import com.starpiece.docunote.domain.exception.DeserializationException
 import com.starpiece.docunote.domain.exception.DocumentException
 import com.starpiece.docunote.domain.exception.FileNotFoundException
 import com.starpiece.docunote.domain.exception.IOException
+import com.starpiece.docunote.domain.exception.InputTooLargeException
 import com.starpiece.docunote.domain.exception.InsufficientStorageException
 import com.starpiece.docunote.domain.exception.InvalidDnoteFormatException
 import com.starpiece.docunote.domain.exception.InvalidDocumentException
@@ -78,6 +79,7 @@ data class SaveFailureReason(val kind: SaveFailureKind, val diagnostic: String?)
                 is CorruptedContainerException,
                 is InvalidDnoteFormatException,
                 is UnsupportedFormatVersionException,
+                is InputTooLargeException,
                 -> SaveFailureKind.INTERNAL
             }
             else -> SaveFailureKind.INTERNAL

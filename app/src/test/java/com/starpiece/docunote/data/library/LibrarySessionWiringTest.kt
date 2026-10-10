@@ -1,5 +1,17 @@
 package com.starpiece.docunote.data.library
 
+import com.starpiece.docunote.data.serializer.dnote.Dnote27TestWriter
+import com.starpiece.docunote.data.serializer.dnote.DnoteChecksum
+import com.starpiece.docunote.data.serializer.dnote.DnoteImportInspector
+import com.starpiece.docunote.domain.exception.CorruptedContainerException
+import com.starpiece.docunote.domain.exception.DeserializationException
+import com.starpiece.docunote.presentation.util.importFailureMessage
+import kotlinx.coroutines.flow.first
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
@@ -498,6 +510,98 @@ class LibrarySessionWiringTest : BaseTest() {
         assertSeedBodies(imported)
     }
 
+    // ============================================================
+    // Import — 본문 선검증 실패 분류 · 판 무관 다시 쓰기
+    // ============================================================
+
+    /**
+     * 본문 항목 하나가 manifest 체크섬과 맞지 않는 3.0 파일 — Import 는 본문 선검증에서 손상으로 거부하고(문서 예외 — 손상 문구),
+     * 목록 · 라이브러리 디렉터리는 그대로다. 입력은 ZIP 수준으로는 정상이라(CRC 를 바뀐 바이트로 다시 계산) ZIP 검사 게이트를
+     * 통과한다 — 거부가 본문 선검증에서 일어났음을 확인하는 leg.
+     */
+    @Test
+    fun importOfACorruptBodyEntry_isRejectedAsCorrupted_andTheLibraryIsUnchanged() = runBlocking {
+        val item = seed()
+        val external = externalCopyOf(item, "corrupt-body")
+        val strokesEntry = ZipFile(external).use { zip -> zip.entries().toList().map { it.name }.first { it.endsWith("/strokes") } }
+        corruptEntryInPlace(external, strokesEntry)
+        DnoteImportInspector.inspect(external)
+        val itemsBefore = repository.observeAll().first()
+        val filesBefore = baseDir.listFiles { f -> f.name.endsWith(".dnote") }!!.map { it.name }.toSet()
+
+        var thrown: Throwable? = null
+        try {
+            external.inputStream().use { repository.importFromStream(it, displayName = "손상") }
+        } catch (e: Throwable) {
+            thrown = e
+        }
+
+        assertThat(thrown).isInstanceOf(CorruptedContainerException::class.java)
+        // 본문 선검증의 실패 분류를 지났다 — 본문 저장소가 원본을 얻지 못한 예외가 원인 사슬에 있다(코루틴 경계의 예외 복사가 한
+        // 겹을 더할 수 있어 사슬 전체에서 찾는다)
+        assertThat(generateSequence(thrown) { it.cause }.any { it is BodyUnavailableException }).isTrue()
+        assertThat(importFailureMessage(thrown!!)).isEqualTo("Import 실패: 손상되었거나 호환되지 않는 .dnote 파일입니다")
+        assertThat(repository.observeAll().first()).isEqualTo(itemsBefore)
+        assertThat(baseDir.listFiles { f -> f.name.endsWith(".dnote") }!!.map { it.name }.toSet()).isEqualTo(filesBefore)
+    }
+
+    /** 2.x 파일을 가져오면 라이브러리 파일은 3.0 으로 다시 쓰이고 manifest 표시명은 항목 표시명이며, 획 원본은 그대로다. */
+    @Test
+    fun importOfA2xFile_isRewrittenAs30_withTheItemNameAndTheSameBodies() = runBlocking {
+        val bodies = MemoryBodyStore()
+        val stroke = strokeOf(bodies, "legacy", pointsA1)
+        val document = Document(id = DocumentId.generate(), pages = listOf(page(createPermanentPage("legacy page"), listOf(stroke))))
+        val bytes = Dnote27TestWriter.write(document, bodies)
+
+        val imported = bytes.inputStream().use { repository.importFromStream(it, displayName = "옛 판") }
+        thumbnailsIdle()
+
+        val manifest = manifestOf(imported)
+        assertThat(manifest.formatVersion.toString()).isEqualTo("3.0")
+        assertThat(manifest.displayName).isEqualTo("옛 판")
+        assertThat(absolute(requireFresh(imported, stroke), stroke)).isEqualTo(pointsA1)
+    }
+
+    /**
+     * 3.0 파일도 다시 써서 등재한다 — manifest 에 없는 항목은 라이브러리 파일에 들어가지 않고, manifest 표시명은 항목 표시명이며,
+     * 원본은 옮겨 쓴 그대로다.
+     */
+    @Test
+    fun importOfA30File_isRewritten_droppingUnlistedEntries_andWritingTheItemName() = runBlocking {
+        val item = seed()
+        val external = externalCopyOf(item, "unlisted-entry")
+        appendEntry(external, "extra.bin", byteArrayOf(1, 2, 3, 4))
+
+        val imported = external.inputStream().use { repository.importFromStream(it, displayName = "SAF 이름") }
+        thumbnailsIdle()
+
+        val names = ZipFile(File(imported.sourceUri)).use { zip -> zip.entries().toList().map { it.name } }
+        assertThat(names).doesNotContain("extra.bin")
+        assertThat(manifestOf(imported).displayName).isEqualTo("SAF 이름")
+        assertSeedBodies(imported)
+    }
+
+    /** 원점 기준 좌표가 Int 를 넘는 획을 담은 2.x 파일은 열기에서 손상으로 거부되고 목록은 그대로다. */
+    @Test
+    fun importOfA2xFileWithAStrokeBeyondTheLodRange_isRejected_andTheLibraryIsUnchanged() = runBlocking {
+        val bodies = MemoryBodyStore()
+        val stroke = strokeOf(bodies, "wide", pointsA1)
+        val document = Document(id = DocumentId.generate(), pages = listOf(page(createPermanentPage("wide page"), listOf(stroke))))
+        val bytes = withStrokeBeyondLodRange(Dnote27TestWriter.write(document, bodies))
+        repository.get("load-barrier")
+        val itemsBefore = repository.observeAll().first()
+
+        var thrown: Throwable? = null
+        try {
+            bytes.inputStream().use { repository.importFromStream(it, displayName = "넓은 획") }
+        } catch (e: Throwable) {
+            thrown = e
+        }
+
+        assertThat(thrown).isInstanceOf(DeserializationException::class.java)
+        assertThat(repository.observeAll().first()).isEqualTo(itemsBefore)
+    }
+
     /** 표시 계층의 썸네일 확보가 연 문서는 생성이 끝나면 닫힌다(연 쪽 · 생성 쪽 보유 모두). */
     @Test
     fun ensureThumbnail_closesTheOpenedDocumentAfterGeneration() = runBlocking {
@@ -620,13 +724,77 @@ class LibrarySessionWiringTest : BaseTest() {
 
     /** [file] 의 [entryName] 항목 마지막 바이트를 뒤집어 다시 쓴다 — ZIP CRC 는 맞추고 manifest 체크섬(SHA-256)만 어긋난다. */
     private fun corruptEntryInPlace(file: File, entryName: String) {
-        val entries = ZipFile(file).use { zip ->
-            zip.entries().toList().map { entry ->
-                val bytes = zip.getInputStream(entry).use { it.readBytes() }
-                if (entry.name == entryName) bytes[bytes.size - 1] = (bytes[bytes.size - 1].toInt() xor 0x01).toByte()
-                Triple(entry.name, entry.method, bytes)
-            }
+        val entries = readEntries(file).map { (name, method, bytes) ->
+            if (name == entryName) bytes[bytes.size - 1] = (bytes[bytes.size - 1].toInt() xor 0x01).toByte()
+            Triple(name, method, bytes)
         }
+        writeEntries(file, entries)
+    }
+
+    /** [item] 파일을 cacheDir 아래 외부 파일로 복사한다. */
+    private fun externalCopyOf(item: LibraryItem, label: String): File {
+        val dir = File(ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir, "external-$label").apply { mkdirs() }
+        return File(item.sourceUri).copyTo(File(dir, "$label.dnote"), overwrite = true)
+    }
+
+    /** [file] 의 항목을 그대로 옮겨 쓰고 끝에 [name] 항목([bytes], DEFLATED)을 하나 더한다. */
+    private fun appendEntry(file: File, name: String, bytes: ByteArray) {
+        val entries = readEntries(file) + Triple(name, java.util.zip.ZipEntry.DEFLATED, bytes)
+        writeEntries(file, entries)
+    }
+
+    /**
+     * 2.7 바이트 [bytes] 의 첫 획을 원점 기준 x 가 Int 를 넘는 획(bounds 0 ~ 2147483648, 점 x 0 · 2147483648)으로 바꾸고 manifest
+     * 체크섬을 맞춘 2.7 바이트 — ZIP · 체크섬은 정상이고 획 좌표만 LOD 범위 밖이다.
+     */
+    private fun withStrokeBeyondLodRange(bytes: ByteArray): ByteArray {
+        val source = File.createTempFile("wide-", ".dnote").apply { writeBytes(bytes); deleteOnExit() }
+        val entries = readEntries(source).toMutableList()
+        val json = DnoteDocumentSerializer.createDefaultJson()
+        val documentIndex = entries.indexOfFirst { it.first == DnoteFormat.DOCUMENT_ENTRY_NAME }
+        val root = json.parseToJsonElement(entries[documentIndex].third.decodeToString()).jsonObject
+        val page = root.getValue("pages").jsonArray[0].jsonObject
+        val wide = buildJsonObject {
+            page.getValue("overlays").jsonArray[0].jsonObject.forEach { (k, v) -> put(k, v) }
+            put("bounds", json.parseToJsonElement("""{"left":0,"top":0,"right":2147483648,"bottom":10}"""))
+            put(
+                "points",
+                json.parseToJsonElement(
+                    """[{"x":0,"y":0,"pressure":0.5,"timestamp":0},{"x":2147483648,"y":10,"pressure":0.5,"timestamp":8}]"""
+                ),
+            )
+        }
+        val newPage = buildJsonObject {
+            page.forEach { (k, v) -> put(k, v) }
+            put("overlays", JsonArray(listOf(wide)))
+        }
+        val newRoot = buildJsonObject {
+            root.forEach { (k, v) -> put(k, v) }
+            put("pages", JsonArray(listOf(newPage) + root.getValue("pages").jsonArray.drop(1)))
+        }
+        val documentBytes = json.encodeToString(JsonObject.serializer(), newRoot).toByteArray(Charsets.UTF_8)
+        entries[documentIndex] = Triple(DnoteFormat.DOCUMENT_ENTRY_NAME, entries[documentIndex].second, documentBytes)
+        val manifestIndex = entries.indexOfFirst { it.first == DnoteFormat.MANIFEST_ENTRY_NAME }
+        val manifest = json.decodeFromString(DnoteManifest.serializer(), entries[manifestIndex].third.decodeToString())
+        val fixed = manifest.copy(
+            parts = manifest.parts.map {
+                if (it.name == DnoteFormat.DOCUMENT_ENTRY_NAME) it.copy(checksum = DnoteChecksum.of(documentBytes)) else it
+            }
+        )
+        entries[manifestIndex] = Triple(
+            DnoteFormat.MANIFEST_ENTRY_NAME,
+            entries[manifestIndex].second,
+            json.encodeToString(DnoteManifest.serializer(), fixed).toByteArray(Charsets.UTF_8),
+        )
+        writeEntries(source, entries)
+        return source.readBytes()
+    }
+
+    private fun readEntries(file: File): List<Triple<String, Int, ByteArray>> = ZipFile(file).use { zip ->
+        zip.entries().toList().map { entry -> Triple(entry.name, entry.method, zip.getInputStream(entry).use { it.readBytes() }) }
+    }
+
+    private fun writeEntries(file: File, entries: List<Triple<String, Int, ByteArray>>) {
         java.util.zip.ZipOutputStream(file.outputStream()).use { zout ->
             for ((name, method, bytes) in entries) {
                 zout.putNextEntry(

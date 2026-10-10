@@ -30,6 +30,9 @@ internal object DnoteV3Entries {
     /** [name] 이 페이지 획 LOD 항목 이름인가. */
     fun isPageLod(name: String): Boolean = name.startsWith(PAGES_PREFIX) && name.endsWith(LOD_SUFFIX)
 
+    /** [name] 이 이미지 LOD 항목 이름인가. */
+    fun isImageLod(name: String): Boolean = name.startsWith(IMAGE_LOD_PREFIX) && name.endsWith(IMAGE_LOD_SUFFIX)
+
     /**
      * 이미지 원본 [referenceKey](`media/…`)의 LOD 항목 이름.
      *
