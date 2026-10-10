@@ -391,7 +391,7 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule
 
 ### 7.2 표준 읽기와 복구 읽기 [계약]
 
-표준 읽기(`open`)와 복구 읽기(`openForRecovery`)는 판 분기 · 두 reader 를 공유하고, 복구 읽기만 관계 불변식 검증(7a · 8b)을 건너뛴다 — 모델 생성 시점의 단일 인스턴스 검사는 복구 읽기에서도 그대로 적용된다. 표준 읽기의 생산 호출자는 문서 저장소 하나이고, 복구 읽기의 생산 호출자는 복구 사이드카 저장소 하나다(INV-ST4). 복구 읽기는 열기 방식을 받는다(기본 편집 세션) — 복구 사이드카 저장소는 단발 연산으로 열어 전 원본을 읽어 본문 항목까지 검증한 뒤(INV-ST12 — 손상 payload 판정) 편집 세션으로 다시 열어 원본을 올리지 않은 채 돌려준다. 원본을 올리는 것은 받는 쪽(편집 화면의 상주 규칙)이다([Library Spec](/Specs/library/docunote-library-spec) §9.2). 복구 읽기는 문서 저장소를 거치지 않으므로 1 · 10 과 §4.2 의 문서 저장소 사상이 없다 — 복구 사이드카 저장소가 파일 읽기로 직접 부르고 실패를 스스로 처리한다. 복구 읽기가 생략하는 검증의 wire 수준 의미는 [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §9.3 이 규정한다.
+표준 읽기(`open`)와 복구 읽기(`openForRecovery`)는 판 분기 · 두 reader 를 공유하고, 복구 읽기만 관계 불변식 검증(7a · 8b)을 건너뛴다 — 모델 생성 시점의 단일 인스턴스 검사는 복구 읽기에서도 그대로 적용된다. 표준 읽기의 생산 호출자는 문서 저장소 하나이고, 복구 읽기의 생산 호출자는 복구 사이드카 저장소 하나다(INV-ST4). 복구 읽기는 열기 방식을 받는다(기본 편집 세션) — 복구 사이드카 저장소는 단발 연산으로 열어 전 원본을 읽어 본문 항목까지 검증한 뒤(INV-ST12 — 손상 payload 판정) 편집 세션으로 다시 열어 원본을 올리지 않은 채 돌려준다. 원본을 올리는 것은 받는 쪽(편집 세션의 원본 상주 관리자 — [Editor Spec](/Specs/editor/docunote-editor-spec) §33)이다([Library Spec](/Specs/library/docunote-library-spec) §9.2). 복구 읽기는 문서 저장소를 거치지 않으므로 1 · 10 과 §4.2 의 문서 저장소 사상이 없다 — 복구 사이드카 저장소가 파일 읽기로 직접 부르고 실패를 스스로 처리한다. 복구 읽기가 생략하는 검증의 wire 수준 의미는 [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §9.3 이 규정한다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:open` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:openForRecovery` · `app/src/main/java/com/starpiece/docunote/data/library/SidecarRecoverySnapshotStore.kt:readDocument`
 

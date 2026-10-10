@@ -1289,7 +1289,7 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 
 ## 12. 원본 키 · 원본 · LOD [계약]
 
-획 · 이미지 element 의 원본(획 점 목록 · 이미지 원본 바이트)은 element 밖에 두고, element 는 원본 키와 LOD 를 갖는다(§3.9.1 · §3.9.3, [ADR-0215](/Decisions/ADR-0215-문서원본의문서값밖보유와페이지단위컨테이너형식30)). 원본 키 · 원본 · LOD · 본문 저장소 포트 · 메모리 저장소는 `domain/document/body` 에 있고 Android 비의존이다. 열린 3.0 파일의 원본을 필요할 때 읽는 세션 저장소는 Data 의 구현이다([Storage Spec](/Specs/storage/docunote-storage-spec) §13). 무엇을 언제 메모리에 둘지(상주 규칙)는 소비자가 정한다 — 편집 화면은 설치 전에 전 원본을 올린다.
+획 · 이미지 element 의 원본(획 점 목록 · 이미지 원본 바이트)은 element 밖에 두고, element 는 원본 키와 LOD 를 갖는다(§3.9.1 · §3.9.3, [ADR-0215](/Decisions/ADR-0215-문서원본의문서값밖보유와페이지단위컨테이너형식30)). 원본 키 · 원본 · LOD · 본문 저장소 포트 · 메모리 저장소는 `domain/document/body` 에 있고 Android 비의존이다. 열린 3.0 파일의 원본을 필요할 때 읽는 세션 저장소는 Data 의 구현이다([Storage Spec](/Specs/storage/docunote-storage-spec) §13). 무엇을 언제 메모리에 둘지는 소비자가 정한다 — 편집 화면은 진입 때 전 원본을 읽어 검증만 하고, 메모리에 둘 원본은 편집 세션의 원본 상주 관리자가 상주 계획(§12.5)으로 정한다([Editor Spec](/Specs/editor/docunote-editor-spec) §33).
 
 ### 12.1 원본 키 [계약]
 
