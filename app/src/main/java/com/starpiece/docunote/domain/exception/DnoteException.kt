@@ -98,3 +98,36 @@ class UnsupportedFormatVersionException(
     message = "지원하지 않는 .dnote 형식 버전입니다 (앱: ${requiredMajor}.x, 파일: $actualVersion)",
     cause = cause
 )
+
+/**
+ * 외부 .dnote 입력이 앱이 메모리에 올릴 수 없는 크기라 거부한다 — Import 게이트만 던진다.
+ *
+ * 크기 정책이 아니라 기술 경계다: 넘은 상한은 정상 문서가 닿지 않는 값(그 크기면 이 앱이 어차피 읽을 수 없다)이라
+ * 확실한 메모리 부족을 깨끗한 거부로 바꿀 뿐이다. 사용자 문면은 이 타입으로 고르고, [limit] 은 로그 · 진단용이다.
+ *
+ * @property limit 넘은 기술 상한의 종류.
+ * @param message 개발자 진단용 메시지 (넘은 값 · 상한 포함 권장)
+ */
+class InputTooLargeException(
+    val limit: Limit,
+    message: String,
+) : DocumentException(message) {
+
+    /** 기술 상한의 종류. */
+    enum class Limit {
+        /** 항목 하나의 풀린 크기. */
+        ENTRY_SIZE,
+
+        /** 3.0 을 열 때 한꺼번에 메모리에 오르는 항목(manifest · 구조 · 전 LOD)의 풀린 크기 합. */
+        EAGER_TOTAL,
+
+        /** 2.x(또는 판 미상) 파일의 전 항목 풀린 크기 합 — 2.x reader 는 전체를 메모리에 올린다. */
+        LEGACY_TOTAL,
+
+        /** 항목 수. */
+        ENTRY_COUNT,
+
+        /** 항목 이름의 UTF-8 바이트 수. */
+        ENTRY_NAME_LENGTH,
+    }
+}

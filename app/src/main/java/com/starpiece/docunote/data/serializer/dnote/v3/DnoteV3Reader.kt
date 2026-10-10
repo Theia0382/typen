@@ -29,7 +29,7 @@ import java.util.zip.ZipFile
  * `.dnote` 3.0 reader — 중앙 디렉터리 임의 접근으로 구조 · LOD 만 읽고, 원본은 세션 본문 저장소가 필요할 때 항목 단위로 읽는다.
  *
  * 단계:
- * 1. 첫 항목 `mimetype` 검증([FormatDetector.detectByMagic] — 로컬 헤더)
+ * 1. 첫 항목 `mimetype` 검증([FormatDetector.verifyMagic] — 로컬 헤더)
  * 2. manifest 의 필수 part 가 중앙 디렉터리에 있는지
  * 3. 페이지 LOD 항목(`pages/…/lod`)을 모두 읽어(SHA-256 검증 — [ContainerSession.readVerified]) 획 원본 키 이름 → LOD 표 —
  *    같은 키가 둘이면 손상
@@ -49,7 +49,7 @@ internal class DnoteV3Reader(private val json: Json) {
      */
     fun read(file: File, zip: ZipFile, manifest: DnoteManifest, mode: OpenMode, validate: Boolean): OpenedDocument {
         try {
-            FileInputStream(file).use { FormatDetector.detectByMagic(it) }
+            FileInputStream(file).use { FormatDetector.verifyMagic(it) }
             for (part in manifest.parts) {
                 if (part.required && zip.getEntry(part.name) == null) {
                     throw CorruptedContainerException("필수 항목이 누락되었습니다: ${part.name} (.dnote 컨테이너 손상)")

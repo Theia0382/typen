@@ -5,6 +5,7 @@ import com.starpiece.docunote.domain.exception.DeserializationException
 import com.starpiece.docunote.domain.exception.DocumentException
 import com.starpiece.docunote.domain.exception.FileNotFoundException as DomainFileNotFoundException
 import com.starpiece.docunote.domain.exception.IOException as DomainIOException
+import com.starpiece.docunote.domain.exception.InputTooLargeException
 import com.starpiece.docunote.domain.exception.InsufficientStorageException
 import com.starpiece.docunote.domain.exception.InvalidDnoteFormatException
 import com.starpiece.docunote.domain.exception.InvalidDocumentException
@@ -17,11 +18,13 @@ private const val NON_FORMAT_FAILURE_MESSAGE =
     "Import 실패: 파일을 열 수 없습니다. 기기에 내려받은 후 다시 시도해 주세요"
 private const val CORRUPTED_OR_INCOMPATIBLE_MESSAGE =
     "Import 실패: 손상되었거나 호환되지 않는 .dnote 파일입니다"
+private const val TOO_LARGE_MESSAGE =
+    "Import 실패: 파일이 너무 커서 가져올 수 없습니다"
 
 /**
  * SAF Import 실패 원인([Throwable])을 사용자 안내 Toast 문면으로 변환한다.
  *
- * # 분류 3종
+ * # 분류 4종
  *
  * - **형식 거부** ([InvalidDnoteFormatException]) — magic bytes 검증 실패 (Reason 4종을
  *   단일 문면으로 축약).
@@ -32,6 +35,7 @@ private const val CORRUPTED_OR_INCOMPATIBLE_MESSAGE =
  * - **손상/비호환** ([CorruptedContainerException] / [DeserializationException] /
  *   [InvalidDocumentException] / [UnsupportedFormatVersionException] /
  *   [SerializationException]) — 컨테이너 무결성·역직렬화·버전 호환성 실패.
+ * - **너무 큼** ([InputTooLargeException]) — Import 게이트가 앱이 메모리에 올릴 수 없는 크기로 거부한 입력.
  *
  * [DocumentException] 하위 타입에 대한 판정은 `when` 을 [DocumentException] 자체에 대해
  * exhaustive 하게 작성하여, 향후 하위 타입이 추가되면 컴파일 에러로 분류 누락을 드러낸다.
@@ -55,8 +59,8 @@ internal fun importFailureMessage(cause: Throwable): String {
 }
 
 /**
- * [DocumentException] 하위 8종([InvalidDnoteFormatException] 제외 — 호출측이 선분기)을
- * 비형식 실패 / 손상·비호환 실패 2종으로 사상한다.
+ * [DocumentException] 하위 9종([InvalidDnoteFormatException] 제외 — 호출측이 선분기)을
+ * 비형식 실패 / 손상·비호환 실패 / 너무 큼 3종으로 사상한다.
  *
  * [InvalidDnoteFormatException] 분기는 도달하지 않지만 sealed 하위 전건을 열거해야 하는
  * exhaustive `when` 요건상 남긴다 (컴파일 시점 누락 방지가 본 함수의 존재 이유).
@@ -73,6 +77,8 @@ private fun documentExceptionMessage(cause: DocumentException): String = when (c
     is UnsupportedFormatVersionException,
     is SerializationException,
     -> CORRUPTED_OR_INCOMPATIBLE_MESSAGE
+
+    is InputTooLargeException -> TOO_LARGE_MESSAGE
 
     is InvalidDnoteFormatException -> FORMAT_REJECTED_MESSAGE
 }

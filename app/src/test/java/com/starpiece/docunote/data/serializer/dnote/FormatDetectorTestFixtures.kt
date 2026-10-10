@@ -13,6 +13,7 @@ import java.util.zip.ZipOutputStream
  * - 끝 개행 포함 mimetype
  * - mimetype 내용 불일치 (예: EPUB MIME)
  * - mimetype entry 누락 (첫 entry가 manifest.json)
+ * - 첫 entry 가 mimetype 이 아닌 큰 항목 · mimetype 내용 뒤에 큰 꼬리가 붙은 항목 (첫 항목 짧은 읽기 검증)
  *
  * EPUB 관례 따라 mimetype entry는 STORED(무압축)로 생성합니다.
  */
@@ -52,6 +53,38 @@ internal object FormatDetectorTestFixtures {
         ZipOutputStream(baos).use { zos ->
             zos.putNextEntry(ZipEntry("manifest.json"))
             zos.write("{}".toByteArray(Charsets.UTF_8))
+            zos.closeEntry()
+        }
+        return baos.toByteArray()
+    }
+
+    /**
+     * 첫 entry 가 [size] 바이트 STORED 항목 `big.bin` 인 ZIP — 첫 항목 이름을 내용보다 먼저 검사하는지 본다.
+     */
+    fun createLargeFirstEntryBytes(size: Int): ByteArray = storedZip("big.bin", ByteArray(size) { (it % 251).toByte() })
+
+    /**
+     * mimetype 내용(정확한 [DnoteFormat.MIME_TYPE]) 뒤에 [tailSize] 바이트가 더 붙은 STORED 첫 항목 — 내용을 판정에
+     * 필요한 만큼만 읽는지 본다.
+     */
+    fun createOversizedMimetypeBytes(tailSize: Int): ByteArray =
+        storedZip(
+            DnoteFormat.MIMETYPE_ENTRY_NAME,
+            DnoteFormat.MIME_TYPE.toByteArray(Charsets.UTF_8) + ByteArray(tailSize) { 'x'.code.toByte() },
+        )
+
+    /** 항목 하나([name] · [bytes], STORED)의 ZIP. */
+    private fun storedZip(name: String, bytes: ByteArray): ByteArray {
+        val baos = ByteArrayOutputStream()
+        ZipOutputStream(baos).use { zos ->
+            val entry = ZipEntry(name).apply {
+                method = ZipEntry.STORED
+                size = bytes.size.toLong()
+                compressedSize = bytes.size.toLong()
+                crc = CRC32().apply { update(bytes) }.value
+            }
+            zos.putNextEntry(entry)
+            zos.write(bytes)
             zos.closeEntry()
         }
         return baos.toByteArray()

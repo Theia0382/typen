@@ -5,6 +5,7 @@ import com.starpiece.docunote.data.serializer.dnote.DnoteChecksum
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
 import com.starpiece.docunote.data.serializer.dnote.DnoteManifest
+import com.starpiece.docunote.data.serializer.dnote.FormatDetector
 import com.starpiece.docunote.data.serializer.dnote.io.NoCloseInputStream
 import com.starpiece.docunote.data.serializer.dnote.v3.DnoteV3Reader
 import com.starpiece.docunote.domain.document.body.BodyKeys
@@ -101,8 +102,8 @@ internal class DnoteV2Reader(private val json: Json, private val imageLodEncoder
     /**
      * 모든 ZIP 항목을 메모리 맵으로 읽고, mimetype 항목 검증을 함께 한다.
      *
-     * import 게이트는 [com.starpiece.docunote.data.serializer.dnote.FormatDetector.detectByMagic] 로 따로 검증한다 — 두 산식은
-     * ZIP 로컬 헤더 값 일치 검사 유무에서 다르다(detectByMagic 만 수행).
+     * 첫 항목은 [FormatDetector.verifyFirstEntry] 로 판정한다 — 이름을 내용보다 먼저 보고, 내용은 판정에 필요한 만큼만 읽어
+     * 크거나 이름이 틀린 첫 항목을 끝까지 읽기 전에 거부한다. 로컬 헤더 서명 값 검사는 [FormatDetector.verifyMagic] 만 한다.
      */
     private fun readAllEntries(input: InputStream): Map<String, ByteArray> {
         val entries = LinkedHashMap<String, ByteArray>()
@@ -129,25 +130,15 @@ internal class DnoteV2Reader(private val json: Json, private val imageLodEncoder
                     throw CorruptedContainerException(".dnote 컨테이너가 잘려 있습니다 (EOF)", e)
                 }
 
+                // 첫 entry 는 mimetype 이어야 하며, 내용도 정확히 일치해야 함 — 이름부터 보고 내용은 짧게만 읽는다
                 val bytes = try {
-                    zipIn.readBytes()
+                    if (firstEntry) FormatDetector.verifyFirstEntry(entry, zipIn) else zipIn.readBytes()
                 } catch (e: ZipException) {
                     throw CorruptedContainerException(".dnote 엔트리 데이터(${entry.name}) 를 읽지 못했습니다", e)
                 } catch (e: EOFException) {
                     throw CorruptedContainerException(".dnote 엔트리(${entry.name}) 가 잘려 있습니다 (EOF)", e)
                 }
-
-                // 첫 entry 는 mimetype 이어야 하며, 내용도 정확히 일치해야 함
-                if (firstEntry) {
-                    if (entry.name != DnoteFormat.MIMETYPE_ENTRY_NAME) {
-                        throw InvalidDnoteFormatException(InvalidDnoteFormatException.Reason.MISSING_MIMETYPE_ENTRY)
-                    }
-                    val content = bytes.toString(Charsets.UTF_8).trimEnd('\n', '\r')
-                    if (content != DnoteFormat.MIME_TYPE) {
-                        throw InvalidDnoteFormatException(InvalidDnoteFormatException.Reason.MIMETYPE_CONTENT_MISMATCH)
-                    }
-                    firstEntry = false
-                }
+                firstEntry = false
 
                 entries[entry.name] = bytes
                 zipIn.closeEntry()
