@@ -437,7 +437,7 @@ chrome 은 SERIF · MONOSPACE 를 조립하지 않는다. 문서 본문의 폰�
 |---|---|---|
 | `formatFileSize(bytes)` | 1024 기반 자동 단위 — 1 KB 미만은 정수 B, 1 MB 미만은 소수 1자리 KB, 1 GB 미만은 소수 2자리 MB, 그 이상은 소수 2자리 GB. 소수 구분자는 기기 지역과 무관하게 `.` 이다. 입력이 없으면(null) 빈 문자열 | Library 카드의 크기 표기 |
 | `sanitizeForFileName(name)` | 파일명 금지 문자(슬래시 · 역슬래시 · 콜론 · 별표 · 물음표 · 큰따옴표 · 부등호 두 종 · 세로 막대 · NUL)를 `_` 로 바꾸고 앞뒤 공백을 떼며, 결과가 비면 `untitled`. 확장자는 붙이지 않는다 — 호출처가 붙인다 | 문서 선택기의 저장 제안 파일명 — Library 의 `.dnote` · PDF 내보내기, Editor 의 PDF 내보내기 |
-| `importFailureMessage(cause)` | Import 실패 원인을 세 문면으로 분류한다(아래). 모든 문면은 "Import 실패: " 로 시작한다 | Library 화면의 Import · 외부 열기(§6.3) |
+| `importFailureMessage(cause)` | Import 실패 원인을 다섯 문면으로 분류한다(아래). 모든 문면은 "Import 실패: " 로 시작한다 | Library 화면의 Import · 외부 열기(§6.3) |
 | `normalizeClipboardLineBreaks(text)` | `\r\n` 을 먼저 `\n` 으로, 남은 단독 `\r` 을 `\n` 으로 바꾼다 — 순서가 바뀌면 `\r\n` 이 두 번 바뀐다 | 클립보드 붙여넣기(§4.5) |
 | `exportResultNotice(completedMessage, suggestedName, actualName)` | 내보내기 성공 알림. 제안 파일명을 마지막 `.` 에서 이름부와 `.확장자`(없으면 빈 값)로 나눠, 실제 저장 이름이 정확히 `이름부 (n).확장자`(n 은 앞자리 0 없는 1 이상의 정수, 이름부 · 확장자는 문자 그대로)면 "같은 이름의 파일이 있어 '{실제 이름}'(으)로 저장했습니다" 충돌 안내, 아니면 완료 문면이다. 실제 이름이 없거나(조회 실패) 제안 파일명과 같거나 꼴이 다르면(사용자가 저장 화면에서 이름을 바꾼 경우 포함) 완료 문면 — 문서 제공자가 같은 이름의 파일이 있을 때 붙이는 `" (n)"` 꼴만 충돌로 본다 | Library 화면의 `.dnote` · PDF 내보내기, Editor 의 PDF 내보내기(§9.5) |
 
@@ -445,9 +445,11 @@ chrome 은 SERIF · MONOSPACE 를 조립하지 않는다. 문서 본문의 폰�
 
 | 분류 | 원인 | 문면의 뜻 |
 |---|---|---|
-| 형식 거부 | `InvalidDnoteFormatException` (magic 게이트 거부) | `.dnote` 파일이 아니라 가져올 수 없다 |
+| 형식 거부 | `InvalidDnoteFormatException` (스테이징 앞부분 판정 · magic 판정 거부) | `.dnote` 파일이 아니라 가져올 수 없다 |
 | 손상 · 비호환 | `CorruptedContainerException` · `DeserializationException` · `InvalidDocumentException` · `UnsupportedFormatVersionException` · `SerializationException` | 손상되었거나 호환되지 않는 `.dnote` 파일이다 |
-| 비형식 실패 | 도메인 파일 없음 · I/O · 저장 공간 부족 예외, 그리고 `DocumentException` 계열 밖의 모든 예외(스트림 열기 실패 · 권한 예외 등) | 파일을 열 수 없다 — 기기에 내려받은 뒤 다시 시도하라 |
+| 너무 큼 | `InputTooLargeException`(Import 검사 게이트의 기술 상한 초과), 그리고 메모리 부족 오류(OutOfMemoryError — 진입점이 `Throwable` 을 잡으므로 여기로 온다) | 파일이 너무 커서 가져올 수 없다 |
+| 저장 공간 부족 | `InsufficientStorageException`(스테이징 복사 · 본문 읽기 · 등재 쓰기) | 저장 공간이 부족하다 — 공간을 확보한 뒤 다시 시도하라 |
+| 비형식 실패 | 도메인 파일 없음 · I/O 예외, 그리고 `DocumentException` 계열 밖의 모든 예외(스트림 열기 실패 · 권한 예외 등 — 메모리 부족 제외) | 파일을 열 수 없다 — 기기에 내려받은 뒤 다시 시도하라 |
 
 `DocumentException` 하위 타입의 분류는 전 하위 타입을 열거하는 분기로 쓰여 있어, 하위 타입이 새로 생기면 분류 누락이 컴파일 오류로 드러난다.
 
@@ -1174,6 +1176,7 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | [ADR-0213](/Decisions/ADR-0213-dnote내보내기선택기요청MIME분리와출력잘라내기모드) | `.dnote` 내보내기 선택기의 요청 MIME 분리와 내보내기 출력의 잘라 내기 모드 | SAF 출력 스트림을 잘라 내기 모드로 여는 출력 열기 함수와 그 빈 대상 한정 폴백(§8), Editor 의 PDF 내보내기 결선(§9.5) |
 | [ADR-0214](/Decisions/ADR-0214-손가락펜손가락의시간거리의도판정) | 손가락 펜 손가락의 시간 · 거리 의도 판정 | §13.3 손글씨 스트로크 · 지우개 행 — 라이브 획 · 지우개 커서의 있음 → 없음 전이가 아니라 손글씨 ViewModel 의 놓음 · 소멸 횟수 증가를 관측하는 결선(판정으로 거둔 획 · 커서는 세지 않는다). 판정 규칙 정본 [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §17, 세션 규칙 정본 [Editor Spec](/Specs/editor/docunote-editor-spec) §18.8 |
 | [ADR-0221](/Decisions/ADR-0221-원본조회는렌더매체문맥이운반한다) | 원본 조회는 렌더 매체 문맥이 운반한다 | §9.3 · §9.4 편집 ViewModel 이 연 문서의 본문 저장소를 받아 설치하고 원본 조회를 위임 고정 인스턴스로 내놓으며, 편집 캔버스 · Editor PDF 가 그 인스턴스를 쓰는 결선의 근거 |
+| [ADR-0227](/Decisions/ADR-0227-외부dnote입력은크기정책없이메모리에올릴수없는크기만기술상한으로거부한다) | 외부 .dnote 입력은 크기 정책 없이 메모리에 올릴 수 없는 크기만 기술 상한으로 거부한다 | §8 Import 실패 문면의 "너무 큼" 분류 — 기술 상한 초과와 메모리 부족을 같은 문면으로 안내하는 근거 |
 
 ---
 

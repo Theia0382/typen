@@ -127,7 +127,7 @@ sequenceDiagram
 
 ### 2.1 Inbound — 제공하는 API [계약]
 
-문서 저장소의 소비자는 Library 저장소(생성 · 삭제 · 편집 저장, 단발 연산 열기 — 이름 변경 · Import 선검증 · 썸네일 확보 · PDF 내보내기)와 Editor 진입 호스트(편집 세션 열기)다. 파일 포트는 문서 저장소 · 인덱스 저장소 · 저장 실패 마커 저장소 · 복구 사이드카 저장소 · 뷰포트 앵커 사이드카 저장소가 받고, Library 저장소는 구현 타입을 직접 받는다(Import 복사 · 경로 조립). 모든 구현은 DI 가 앱 수명 단일 인스턴스로 결선한다.
+문서 저장소의 소비자는 Library 저장소(생성 · 삭제 · 편집 저장 · Import 등재 쓰기, 단발 연산 열기 — 이름 변경 · Import 선검증 · 썸네일 확보 · PDF 내보내기)와 Editor 진입 호스트(편집 세션 열기)다. 파일 포트는 문서 저장소 · 인덱스 저장소 · 저장 실패 마커 저장소 · 복구 사이드카 저장소 · 뷰포트 앵커 사이드카 저장소가 받고, Library 저장소는 구현 타입을 직접 받는다(Import 복사 · 경로 조립). 모든 구현은 DI 가 앱 수명 단일 인스턴스로 결선한다.
 
 | API | 계약 요약 | 코드 대응 |
 |---|---|---|
@@ -153,7 +153,7 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule
 |---|---|---|
 | 문서 모델 `Document` · 빈 문서 생성 `createEmpty` | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.1 | `app/src/main/java/com/starpiece/docunote/domain/document/model/Document.kt:Document` · `app/src/main/java/com/starpiece/docunote/domain/document/model/Document.kt:createEmpty` |
 | 관계 불변식 검증 `DocumentValidator.validate` · 위반 예외 `DomainInvariantViolation` | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §5 | `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt:validate` · `app/src/main/java/com/starpiece/docunote/domain/document/exception/DomainInvariantViolation.kt:DomainInvariantViolation` |
-| 문서 예외 계층 `DocumentException` 과 하위 9종 | Document Model — [Overview](/Overview) §4.2 | `app/src/main/java/com/starpiece/docunote/domain/exception/DocumentException.kt:DocumentException` · `app/src/main/java/com/starpiece/docunote/domain/exception/DnoteException.kt:InvalidDnoteFormatException` |
+| 문서 예외 계층 `DocumentException` 과 하위 10종 | Document Model — [Overview](/Overview) §4.2 | `app/src/main/java/com/starpiece/docunote/domain/exception/DocumentException.kt:DocumentException` · `app/src/main/java/com/starpiece/docunote/domain/exception/DnoteException.kt:InvalidDnoteFormatException` |
 | 겹침 층 로드 정규화 `normalizedStacking` | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.9 — 적용 지점은 [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §8.2 | `app/src/main/java/com/starpiece/docunote/domain/document/OverlayStackNormalization.kt:normalizedStacking` |
 | wire 버전 `DnoteFormatVersion` — 현행 값 `CURRENT`(3.0) | Document Model — [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §5.7 · §8.3 | `app/src/main/java/com/starpiece/docunote/domain/document/version/DnoteFormatVersion.kt:DnoteFormatVersion` · `app/src/main/java/com/starpiece/docunote/domain/document/version/DnoteFormatVersion.kt:CURRENT` |
 | 원본 키 · 원본 · LOD · 원본 조회 / 고정 / 적재 / 출처 포트 · 옮겨 쓸 부호 `EncodedBody` · 메모리 본문 저장소 · 문서의 원본 키 집합 · 열기 결과 `OpenedDocument` | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12 | `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyLookup.kt:BodyStore` · `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyOrigins.kt:BodyOrigins` · `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyOrigins.kt:EncodedBody` · `app/src/main/java/com/starpiece/docunote/domain/document/body/MemoryBodyStore.kt:MemoryBodyStore` · `app/src/main/java/com/starpiece/docunote/domain/document/body/DocumentBodyKeys.kt:bodyKeys` · `app/src/main/java/com/starpiece/docunote/domain/document/body/LodFactory.kt:LodFactory` · `app/src/main/java/com/starpiece/docunote/domain/document/repository/OpenedDocument.kt:OpenedDocument` |
@@ -202,9 +202,10 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule
 | `InvalidDocumentException` | 저장 전 관계 불변식 위반, 또는 로드 반환 전 재검증 위반 | 보존 — `DomainInvariantViolation` |
 | `SerializationException` (도메인) | 직렬화 실패, 그리고 원자 쓰기 도중 writer 가 던진 런타임 예외(§4.2) — 입출력 실패는 포함하지 않는다 | 보존 |
 | `DeserializationException` | `document.json` 해석 실패, 그리고 읽기 단계에서 난 그 밖의 예외 전부(§4.2) | 보존 |
-| `InvalidDnoteFormatException` | 첫 항목 검사 실패 — 사유 4종(ZIP 아님 · 빈 파일 · mimetype 항목 누락 · mimetype 내용 불일치). 역직렬화는 "ZIP 아님" 을 내지 않는다 — 그 사유는 Import 의 magic 게이트만 낸다(§7.1 · §9) | magic 게이트의 ZIP 해석 실패만 원인을 담는다 |
+| `InvalidDnoteFormatException` | 첫 항목 검사 실패 — 사유 4종(ZIP 아님 · 빈 파일 · mimetype 항목 누락 · mimetype 내용 불일치). 역직렬화는 "ZIP 아님" 을 내지 않는다 — 그 사유는 magic 판정(`verifyMagic` — 3.0 열기 · Import 검사 게이트)과 스테이징 복사의 앞부분 판정만 낸다(§7.1 · §9) | magic 판정의 ZIP 해석 실패만 원인을 담는다 |
 | `CorruptedContainerException` | 컨테이너 손상 — ZIP 항목 해석 실패 · 잘림 · 압축 해제 실패, manifest 부재 · 해석 실패, 필수 part 부재 · 체크섬 불일치(체크섬 없는 항목 포함), `document.json` 부재, 참조된 이미지 항목 부재, 3.0 의 레코드 부호 손상(매직 · 판 · 길이) · 같은 원본 키 이름의 획 둘 · LOD 없는 획, 중앙 디렉터리를 읽지 못한 3.0 파일 | 해석 실패 · 잘림 · 압축 해제 실패에서만 원인을 담는다 |
 | `UnsupportedFormatVersionException` | manifest 형식 버전의 major 가 앱이 읽는 판(2 · 3) 밖이다 | 원인 없음 |
+| `InputTooLargeException` | 외부 입력이 앱이 메모리에 올릴 수 없는 크기라 거부됨 — Import 검사 게이트만 던진다(§9, 상한 종류는 `limit`). reader 는 던지지 않는다 | 원인 없음 |
 
 3.0 의 본문 항목은 열기가 읽지 않으므로 그 손상은 열기의 예외가 아니다 — 그 원본을 읽을 때 `BodyUnavailableException`(Domain 예외 — 문서 예외 계층 밖, 원인 `CorruptedContainerException`)으로 난다(INV-ST12). 저장의 writer 가 원본을 얻지 못할 때도 같은 예외이며, 문서 저장소는 그것을 writer 의 런타임 예외로 `SerializationException` 에 감싼다(§4.2).
 
@@ -290,7 +291,7 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule
 | 빈 문서 생성 | Default 로 전환 |
 | 문서 저장소의 로드 · 저장 · 삭제 | IO 로 전환 |
 | 파일 연산 4종 | 각자 IO 로 전환 — 문서 저장소 안에서 부르면 같은 디스패처로의 중첩 전환이다 |
-| 직렬화 · 열기 · 복구 읽기 · 형식 식별 | 동기 — 부른 스레드에서 끝까지 돈다. 이 모듈 안에서는 원자 쓰기 · 파일 읽기의 IO 블록 안에서 돈다. Import 의 magic 게이트는 Library 저장소가 IO 로 전환해 부른다 |
+| 직렬화 · 열기 · 복구 읽기 · 형식 식별 · Import 검사 게이트 | 동기 — 부른 스레드에서 끝까지 돈다. 이 모듈 안에서는 원자 쓰기 · 파일 읽기의 IO 블록 안에서 돈다. Import 검사 게이트는 Library 저장소가 IO 로 전환해 부른다 |
 | 세션 본문 저장소의 컨테이너 읽기(`require` · `load` · `pinRetainedOutside`) | IO 로 전환 — 메모리에 있으면 전환 없이 돌려준다. `originOf` · `rebindTo` 는 동기다(쓰기 · 저장소 잠금 안에서 부른다 — §13.3) |
 | 원자 교체 | 동기 — 원자 쓰기 안에서는 IO, 썸네일 교체는 썸네일 작업의 디스패처([Library Spec](/Specs/library/docunote-library-spec) §10.3) |
 
@@ -335,7 +336,7 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule
 | 소비자 | 목적지 | writer 가 쓰는 것 | 정본 |
 |---|---|---|---|
 | 문서 저장소의 저장 — 문서 생성 · 편집 저장 · 이름 변경의 본문 쓰기가 모두 이 경로다 | `filesDir/library/{id}.dnote` | 직렬화기 출력(검증 뒤) | §1.3 · [Library Spec](/Specs/library/docunote-library-spec) §2.3 |
-| Import 본문 복사 | `filesDir/library/{새 id}.dnote` | Import 스테이징 파일의 바이트 그대로 | [Library Spec](/Specs/library/docunote-library-spec) §7.1 |
+| Import 등재 쓰기 | `filesDir/library/{새 id}.dnote` | 스테이징 파일을 연 문서를 현행 형식으로 다시 쓴 바이트 — 문서 저장소의 저장(위 편집 저장과 같은 직렬화). 원본은 스테이징 컨테이너에서 옮겨 쓴다 | [Library Spec](/Specs/library/docunote-library-spec) §7.1 |
 | 인덱스 저장 | `filesDir/library/library_index.json` | 인덱스 JSON | [Library Spec](/Specs/library/docunote-library-spec) §5.1 |
 | 저장 실패 마커 기록 | `filesDir/library/{id}.dnote.savefail` | 마커 JSON | [Library Spec](/Specs/library/docunote-library-spec) §9.1 |
 | 복구 사이드카 기록 | `filesDir/library/recovery/{id}.dnote.recovery` · `{id}.dnote.recovery-meta` | payload 는 직렬화기 출력(검증 없음 — INV-ST4), meta 는 JSON — 원자 쓰기 두 번 | [Library Spec](/Specs/library/docunote-library-spec) §9.2 |
@@ -372,7 +373,7 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule
 | 1 | (문서 저장소) IO 로 전환하고 파일 존재를 확인한다 | 없으면 `FileNotFoundException` |
 | 2 | (파일 연산) 일반 파일인지 확인하고 reader 에 파일을 넘긴다 | 일반 파일이 아니면 도메인 `IOException` |
 | 3 | (판 분기) 파일을 ZipFile 로 열어 중앙 디렉터리로 manifest 를 읽고 그 형식 버전의 Major 로 reader 를 고른다 — 3 이면 3.0 reader(4a ~), 2 이면 핸들을 닫고 2.x reader(4b ~), 그 밖이면 닫고 거부. ZIP 으로 열 수 없거나 manifest 가 없거나 해석되지 않으면 2.x 순차 reader 에 넘겨 그 분류(빈 파일 · mimetype 누락 · 손상)를 받는다 | Major 가 2 · 3 밖 → `UnsupportedFormatVersionException` |
-| 4a | (3.0) 첫 항목을 magic 게이트로 확인한다(ZIP 헤더 · 첫 항목 `mimetype` 이름 · 내용). manifest 의 필수 part 가 모두 있는지 본다 | 첫 항목 검사 실패 → `InvalidDnoteFormatException`. 필수 part 없음 → `CorruptedContainerException` |
+| 4a | (3.0) 첫 항목을 magic 판정(`verifyMagic`)으로 확인한다(ZIP 헤더 · 첫 항목 `mimetype` 이름 · 내용). manifest 의 필수 part 가 모두 있는지 본다 | 첫 항목 검사 실패 → `InvalidDnoteFormatException`. 필수 part 없음 → `CorruptedContainerException` |
 | 5a | (3.0) 획 LOD 항목(`pages/{pageId}/lod`)을 모두 검증 읽기(SHA-256)로 읽어 획 원본 키 이름 → LOD 표를 만든다 | 체크섬 불일치 · 체크섬 없음 · 레코드 부호 손상 · 같은 키의 LOD 둘 → `CorruptedContainerException` |
 | 6a | (3.0) `document.json` 을 검증 읽기로 읽어 문서로 해석한다 — 획은 원본 키 이름을 읽기 지역 키 표로 키로 바꾸고 5a 의 LOD 를 단다, 이미지는 media 항목 존재를 확인하고 키를 공유하며 이미지 LOD 항목(있으면)을 키당 한 번 검증 읽기로 읽는다. 이어 겹침 층 관용 정규화 | 해석 실패(모르는 갈래 포함) → `DeserializationException`. 같은 원본 키 이름의 획 둘 · LOD 없는 획 · media 항목 없음 → `CorruptedContainerException`. 단일 인스턴스 검사 위반 → `DomainInvariantViolation` |
 | 7a | (3.0, 표준 읽기만) 관계 불변식을 검증한다 | `DomainInvariantViolation` — 감싸지 않는다 |
@@ -451,16 +452,19 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule
 
 ## 9. 입력 견고성 [계약]
 
-외부에서 들어온 `.dnote` 도 같은 reader 를 지난다(Import 본문 선검증 — [Library Spec](/Specs/library/docunote-library-spec) §7.1). reader 는 입력 크기에 상한을 두지 않는다.
+외부에서 들어온 `.dnote` 는 reader 에 닿기 전에 Import 검사 게이트(`DnoteImportInspector`)를 지난다([Library Spec](/Specs/library/docunote-library-spec) §7.1 · LIB-INV21). reader 는 첫 항목 처리(아래 셋째 항목) 밖에서 입력 크기 · 개수에 상한을 두지 않는다 — 신뢰 경계를 넘는 `.dnote` 입력은 Import 스테이징 파일 하나이고, 라이브러리 파일은 앱이 쓴 것(Import 도 열린 문서를 다시 써서 등재한다)이다([ADR-0229](/Decisions/ADR-0229-외부dnote검사는Import게이트한곳에서두ZIP해석의대조로한다)).
 
-- **3.0 은 중앙 디렉터리로 항목을 찾는다.** 열기는 manifest · 구조 · LOD 항목만 읽고, 본문 항목은 읽을 때 하나씩 읽는다(INV-ST12). 한 항목은 통째로 메모리에 읽는다 — 항목 크기에 상한은 없다.
-- **2.x 는 항목 맵에 상한이 없다.** 항목 크기 · 항목 수 · 압축 해제 합계 어느 것도 제한하지 않으며, 모든 항목을 끝까지 메모리로 읽은 뒤에야 manifest 를 해석한다. 첫 항목도 이름을 검사하기 전에 내용을 끝까지 읽는다. 같은 이름의 항목이 둘 이상이면 뒤 항목이 앞 항목을 조용히 덮는다.
-- **2.x 는 첫 항목의 압축 방식과 ZIP 로컬 헤더 서명 값을 검사하지 않는다** — 앞 4 바이트는 길이만 확인한다. 3.0 열기와 Import 의 magic 게이트(`detectByMagic`)는 헤더 서명과 첫 항목의 이름 · 내용을 검사하지만, 압축 방식은 검사하지 않고 첫 항목 내용을 끝까지 메모리로 읽는다.
-- **항목 이름은 맵 키 · 항목 찾기로만 쓰인다** — 파일시스템에 풀리지 않으므로 경로처럼 생긴 이름(`../` 등)이 디스크에 닿지 않는다.
-- **메모리 부족은 문서 예외로 바뀌지 않는다** — 문서 저장소의 예외 처리는 `Exception` 에 한정되므로 메모리 부족 오류는 그대로 호출자에게 올라간다.
-- **확장자 우선 판정(`detect`)에는 생산 호출자가 없다** — Import 는 스테이징 파일 이름을 믿지 않고 magic 검사를 직접 부른다([.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §2.4 · [Library Spec](/Specs/library/docunote-library-spec) §7.1).
+- **Import 검사 게이트는 두 ZIP 해석을 대조한다.** Import 뒤의 읽기는 해석이 둘이다 — 3.0 열기 · 컨테이너 세션은 중앙 디렉터리(ZipFile), 2.x reader 는 로컬 헤더 순차(ZipInputStream). 게이트는 두 해석으로 각각 항목을 실제로 풀어 (이름 · 크기 · CRC-32) 를 세고(버퍼 하나로 흘려 보낸다 — 항목을 메모리에 쌓지 않는다), 두 열이 같고 중앙 디렉터리의 선언 크기 · CRC 와 같아야 통과시킨다. 그래서 통과한 파일은 두 해석이 같은 항목 · 같은 바이트를 보고, 선언 크기만큼 버퍼를 먼저 잡는 ZipFile 읽기의 할당이 실제 내용 크기로 묶인다. 어긋나면 `CorruptedContainerException` 이다
+- **이름 판정** — 같은 이름 항목, 그리고 두 ZIP 구현(기기 libcore · 호스트 JDK)의 판정이 갈리는 이름(NUL 이 든 이름 · `/` 로 시작하는 이름 · 경로 요소가 정확히 `..` 인 이름 · UTF-8 로 풀리지 않아 대체 문자가 든 이름)을 게이트가 스스로 손상으로 거부한다 — 어느 구현에서든 같은 판정에 이른다
+- **기술 상한** — 항목 하나의 풀린 크기, 3.0 열기 즉시 적재분(manifest · 구조 · 페이지 LOD · 이미지 LOD)의 합, 2.x(또는 판 미상) 전 항목 합, 항목 수, 이름 길이. 값은 정상 문서가 닿지 않는 "앱이 메모리에 올릴 수 없는 크기" 이고(정본 `ImportLimits.DEFAULT`), 넘으면 `InputTooLargeException` — 정상 문서를 거르는 크기 정책은 없다([ADR-0227](/Decisions/ADR-0227-외부dnote입력은크기정책없이메모리에올릴수없는크기만기술상한으로거부한다))
+- **첫 항목은 이름을 먼저 보고 mimetype 내용은 판정에 필요한 만큼만 읽는다.** magic 판정(`verifyMagic` — 3.0 열기 · 게이트)과 2.x reader 가 같은 판정 지점(`verifyFirstEntry`)을 쓴다 — 이름이 `mimetype` 이 아니면 내용을 읽지 않고, 내용은 vendor MIME 길이 + 개행 2 바이트까지만 읽어 그보다 길면 불일치다. 첫 항목의 압축 방식은 검사하지 않는다. 2.x 는 로컬 헤더 서명 값을 보지 않는다(앞 4 바이트는 길이만)
+- **스테이징 복사의 앞부분 판정** — 복사가 앞 38 바이트(로컬 헤더 고정부 + 첫 항목 이름)로 서명 · 첫 이름을 먼저 보고(`verifyHead`) 아니면 나머지를 읽지 않는다 — ZIP 이 아닌 거대 파일을 끝까지 복사하지 않는다
+- **3.0 은 중앙 디렉터리로 항목을 찾는다.** 열기는 manifest · 구조 · LOD 항목만 읽고, 본문 항목은 읽을 때 하나씩 읽는다(INV-ST12). 한 항목은 통째로 메모리에 읽는다
+- **2.x 는 항목 맵에 모든 항목을 올린다.** 모든 항목을 끝까지 메모리로 읽은 뒤에야 manifest 를 해석한다. reader 는 같은 이름 항목을 거르지 않는다(뒤 항목이 앞 항목을 덮는다 — Import 를 지난 파일에는 없다)
+- **항목 이름은 맵 키 · 항목 찾기로만 쓰인다** — 파일시스템에 풀리지 않으므로 경로처럼 생긴 이름이 디스크에 닿지 않는다
+- **메모리 부족은 문서 예외로 바뀌지 않는다** — 문서 저장소의 예외 처리는 `Exception` 에 한정되므로 메모리 부족 오류는 그대로 호출자에게 올라간다(Import 문면은 그것을 "너무 커서" 로 분류한다 — [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §8)
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/v2/DnoteV2Reader.kt:readAllEntries` · `app/src/main/java/com/starpiece/docunote/data/document/session/ContainerSession.kt:readVerified` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/FormatDetector.kt:detectByMagic` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/FormatDetector.kt:detect` · `app/src/main/java/com/starpiece/docunote/data/repository/LocalDocumentRepository.kt:openDocument`
+코드 대응: `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteImportInspector.kt:inspect` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteImportInspector.kt:ImportLimits` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/FormatDetector.kt:verifyMagic` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/FormatDetector.kt:verifyFirstEntry` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/FormatDetector.kt:verifyHead` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/v2/DnoteV2Reader.kt:readAllEntries` · `app/src/main/java/com/starpiece/docunote/data/document/session/ContainerSession.kt:readVerified` · `app/src/main/java/com/starpiece/docunote/data/repository/LocalDocumentRepository.kt:openDocument`
 
 ---
 
@@ -487,6 +491,8 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule
 | 끌어올림 · 재결선 | 저장 전에 문서 밖에서 아직 쥐어진 컨테이너 원본을 메모리에 고정하는 것 · 저장 뒤 세션이 새 파일을 읽게 바꾸는 것(§13.3) | `app/src/main/java/com/starpiece/docunote/data/document/session/SessionBodyStore.kt:pinRetainedOutside` · `app/src/main/java/com/starpiece/docunote/data/document/session/SessionBodyStore.kt:rebindTo` |
 | 무검증 직렬화 | 관계 불변식 검증 없이 문서를 컨테이너로 쓰는 직렬화기 호출 — 호출 지점이 고정된다(INV-ST4) | `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:serialize` |
 | 표준 입출력 예외 | JDK 의 `java.io.IOException` 과 그 하위 — 도메인 `IOException` 과 다른 타입(§0 · §4.2) | `app/src/main/java/com/starpiece/docunote/data/file/LocalFileManager.kt:readFile` |
+| Import 검사 게이트 | 외부 `.dnote` 를 열기 전에 두 ZIP 해석의 대조 · 선언 크기 정직성 · 이름 · 기술 상한을 보는 검사(§9) | `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteImportInspector.kt:DnoteImportInspector` |
+| 기술 상한 | 정상 문서가 닿지 않는, 앱이 메모리에 올릴 수 없는 크기의 상한 — 크기 정책이 아니다(§9) | `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteImportInspector.kt:ImportLimits` |
 
 컨텍스트 횡단 용어의 정의는 [Overview](/Overview) §5.6 이 소유하며 여기서 중복 정의하지 않는다.
 
@@ -513,6 +519,9 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule
 | [ADR-0222](/Decisions/ADR-0222-획본문LOD의이진부호와무압축항목) | 획 본문 · LOD 의 이진 부호와 무압축 항목 | 페이지 본문 · LOD 항목의 레코드 부호, 본문 · LOD 항목 STORED, 옮겨 쓰기의 표준 API 바이트 복사(§8.2 · INV-ST15) |
 | [ADR-0223](/Decisions/ADR-0223-이름변경은열린다른세션을재결선하지않는다) | 이름 변경은 열린 다른 세션을 재결선하지 않는다 | 다른 세션은 옛 핸들로 읽고 자기 다음 저장에서 옮겨 간다 — 세션 등록부가 없다(§13.3 · INV-ST14) |
 | [ADR-0224](/Decisions/ADR-0224-저장은메모리에있는원본을새로부호화하고메모리에없는원본만옮겨쓴다) | 저장은 메모리에 있는 원본을 새로 부호화하고 메모리에 없는 원본만 옮겨 쓴다 | 쓰기의 원본 출처 규칙(INV-ST15 · §8.2) |
+| [ADR-0227](/Decisions/ADR-0227-외부dnote입력은크기정책없이메모리에올릴수없는크기만기술상한으로거부한다) | 외부 .dnote 입력은 크기 정책 없이 메모리에 올릴 수 없는 크기만 기술 상한으로 거부한다 | Import 검사 게이트의 기술 상한 · `InputTooLargeException`(§4.1 · §9) |
+| [ADR-0228](/Decisions/ADR-0228-Import는판과무관하게열린문서를30으로다시써서등재한다) | Import 는 판과 무관하게 열린 문서를 3.0 으로 다시 써서 등재한다 | 원자 쓰기 소비자의 Import 등재 쓰기(§6.2) |
+| [ADR-0229](/Decisions/ADR-0229-외부dnote검사는Import게이트한곳에서두ZIP해석의대조로한다) | 외부 .dnote 검사는 Import 게이트 한 곳에서 두 ZIP 해석의 대조로 한다 | reader 는 상한을 두지 않고 Import 검사 게이트가 두 해석을 대조 · 이름을 판정하는 근거(§9) |
 | [ADR-0220](/Decisions/ADR-0220-LOD는원본이생기는순간만든다) | LOD 는 원본이 생기는 순간 만든다 | 2.x 읽기가 획 · 이미지 LOD 를 여는 순간 만드는 근거(§8.3) |
 | [ADR-0189](/Decisions/ADR-0189-저장로드실패문면의표면별진단수준과분류운반) | 저장 · 로드 실패 문면의 표면별 진단 수준과 분류 운반 | 사용자 문면은 예외 타입으로 고르고 메시지는 로그에만, 상세 표면의 진단 코드 정의(§4.3) |
 | [ADR-0190](/Decisions/ADR-0190-원자쓰기의공간부족을실제쓰기실패로판별) | 원자 쓰기의 공간 부족을 실제 쓰기 실패로 판별 | 쓰기 · 동기화 실패의 분류와 여유 공간 사후 검사 폐지(INV-ST10 · §4.2 · §6.1) |

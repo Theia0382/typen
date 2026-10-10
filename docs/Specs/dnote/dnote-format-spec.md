@@ -90,13 +90,12 @@
 `.dnote` 파일은 다음 두 가지 검사로 식별됩니다 (EPUB 방식):
 
 1. **ZIP local file header**: `PK\x03\x04` (4 bytes, offset 0)
-2. **첫 ZIP entry**: 이름이 `mimetype` 이며, STORED (무압축), 내용이 정확히 `application/vnd.docunote.document+zip` (UTF-8, 끝 개행 trim 허용)
+2. **첫 ZIP entry**: 이름이 `mimetype` 이며, STORED (무압축), 내용이 정확히 `application/vnd.docunote.document+zip` (UTF-8, 끝 개행 trim 허용 — 내용은 MIME 길이 + 2 바이트까지만 읽으므로 그보다 긴 내용은 불일치)
 
 ### 2.4 식별 정책 [목표 설계]
 
-- **확장자 우선** (빠른 경로, I/O 없음): 확장자가 `.dnote` 면 magic 검증 생략
-- **확장자 폴백** (정확한 경로): 확장자가 다르면 magic bytes 검증
-- 파일명을 신뢰할 수 없는 문맥(가져오기 검증 게이트의 임시 파일 등)에서는 확장자 우선을 적용하지 않고 Magic Bytes 검사만으로 판정한다
+- **Magic Bytes 검사 하나로 판정한다** — 파일 이름 · 확장자는 보지 않는다. 앱의 식별 문맥(Import 의 스테이징 파일 · 3.0 열기)은 모두 파일 이름을 믿지 않는 문맥이다
+- 첫 entry 는 이름을 먼저 보고(이름이 `mimetype` 이 아니면 내용을 읽지 않는다) 내용은 판정에 필요한 만큼만 읽는다 — magic 판정과 2.x reader 가 같은 판정 지점을 쓴다
 
 ---
 
@@ -123,7 +122,7 @@ wire 2.x 파일은 1 · 2 · 5 · 6 만 담는다(획 점은 `document.json` 안
 - 원본 · LOD 항목 먼저: 큰 binary 를 앞에 배치하여 streaming reader 친화
 - `manifest.json` 마지막: writer 가 모든 part 의 SHA-256 누적 후 작성 가능 (1-pass)
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/FormatDetector.kt:detectByMagic`(3.0 reader 첫 entry 강제) · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/v2/DnoteV2Reader.kt:readAllEntries`(2.x reader 첫 entry 강제) · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/v3/DnoteV3Writer.kt:write`(writer 순서 보장)
+코드 대응: `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/FormatDetector.kt:verifyMagic`(3.0 reader 첫 entry 강제) · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/FormatDetector.kt:verifyFirstEntry`(첫 entry 판정 지점 — magic 판정 · 2.x reader 공통) · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/v2/DnoteV2Reader.kt:readAllEntries`(2.x reader 첫 entry 강제) · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/v3/DnoteV3Writer.kt:write`(writer 순서 보장)
 
 ### 3.2 ZIP 인코딩 [목표 설계]
 
@@ -154,7 +153,7 @@ DEFLATE level 6 근거: 압축비/속도 균형. `media/*` · `lod/*.webp` 는 P
 | 위치 | ZIP 첫 entry |
 | 인코딩 | UTF-8 |
 | 내용 | `application/vnd.docunote.document+zip` |
-| 끝 개행 | 없음 (writer); reader 는 `\n`/`\r` trim 허용 |
+| 끝 개행 | 없음 (writer); reader 는 `\n`/`\r` trim 허용 — 내용 전체가 MIME 길이 + 2 바이트 이내일 때 |
 
 `STORED` entry 는 ZIP 사양상 작성 전에 다음 필드를 미리 설정해야 합니다:
 
@@ -230,7 +229,7 @@ writer(`DnoteDocumentSerializer.serialize`)는 `createdAt` 과 `modifiedAt` 에 
 | `format` | string | O | 기본값 `"dnote"` | `== "dnote"` (정확히 일치, 대소문자 구분) | 다른 ZIP 기반 형식과 식별 |
 | `formatVersion` | string | O | 기본값 = 현행 wire 버전(`DnoteFormatVersion.CURRENT`) | `^(0\|[1-9]\d*)\.(0\|[1-9]\d*)$` | "Major.Minor" 형식. 현행 writer 는 항상 `"3.0"`. reader 는 Major 로 판을 고른다 — `"2.x"` · `"3.x"` 수용 |
 | `appVersion` | string | O | 기본값 `""` | 비어있을 수 있음 | `BuildConfig.VERSION_NAME` |
-| `displayName` | string | O | 기본값 `""` | 비어있을 수 있음 | `Document.metadata.displayName` (SSoT) 의 직렬화 사본. DocumentRepository 가 `save` 시점에 자동 동기화 (§5.6). Library 가 문서 파일에서 항목을 만들 때(인덱스 스캔 재구성 · orphan 흡수 · 가져오기) 표시명으로 읽는다 — Library 그리드는 이 필드를 읽지 않는다 (§5.6.5) |
+| `displayName` | string | O | 기본값 `""` | 비어있을 수 있음 | `Document.metadata.displayName` (SSoT) 의 직렬화 사본. DocumentRepository 가 `save` 시점에 자동 동기화 (§5.6). Library 가 문서 파일에서 항목을 만들 때(인덱스 스캔 재구성 · orphan 흡수) 표시명으로 읽는다 — 가져오기는 열린 문서의 `metadata.displayName`(이 필드의 원본)을 쓴다 — Library 그리드는 이 필드를 읽지 않는다 (§5.6.5) |
 | `createdAt` | string | O | 기본값 `""` | ISO-8601 UTC | writer 가 `Instant.now().toString()` 주입 |
 | `modifiedAt` | string | O | 기본값 `""` | ISO-8601 UTC | 저장 시점 갱신 — writer 는 `createdAt` 과 동일 시각 주입 (§5.2) |
 | `parts` | array | O | 기본값 빈 배열 | 빈 배열 허용 | document.json + media/* (+ 3.0 의 lod/* · pages/*) 의 메타데이터 |
@@ -296,7 +295,7 @@ fun serialize(document: Document, output: OutputStream) {
 | **Application Layer (ViewModel / Use Case)** | `Document.metadata` 갱신 후 `DocumentRepository.saveDocument()` 호출 | X |
 | **Library 저장소의 생성 · 이름 변경 · 편집 저장** | 쓰는 문서의 `Document.metadata.displayName` 을 항목 표시명으로 맞춘 뒤 문서 저장소에 넘김 — 편집 저장도 받은 문서의 표시명을 그대로 쓰지 않고 항목 표시명으로 맞춘다([Library Spec](/Specs/library/docunote-library-spec) LIB-INV15) | X |
 | **저장 경로 (Data Layer — `DocumentRepository.saveDocument` → `DnoteDocumentSerializer.serialize`)** | 저장 시점에 SSoT → manifest.json.displayName 자동 추출·기록 (기록 주체는 직렬화기, 트리거는 저장소) | O (유일) |
-| **manifest.json reader (Library 항목 재구성 · 가져오기 — §5.6.5)** | manifest 의 displayName 필드 읽기 (read-only) | X |
+| **manifest.json reader (Library 항목 재구성 — §5.6.5)** | manifest 의 displayName 필드 읽기 (read-only) | X |
 
 **SRP**: manifest.json 의 displayName 기록 권한은 저장 경로의 직렬화기(`DnoteDocumentSerializer.serialize`) 단일 지점만 보유합니다. Editor / Library / 사용자 입력 path 는 `Document.metadata.displayName` 만 다룹니다 — 이로써 displayName 변경의 진입점이 단일화되고 동기화 누락을 정적으로 방지합니다.
 
@@ -309,13 +308,13 @@ fun serialize(document: Document, output: OutputStream) {
 1. **`document.json` 의 `metadata.displayName` 이 `null` 이 아닌 값으로 존재** → 이 값을 사용 (SSoT)
 2. **그 외** (`metadata` 자체가 없거나 `displayName` 이 `null`) → `manifest.json` 의 `displayName` 사용 (캐시 fallback)
 
-#### 5.6.5 manifest.json 단독 읽기 — Library 항목 재구성과 가져오기 [계약]
+#### 5.6.5 manifest.json 단독 읽기 — Library 항목 재구성 [계약]
 
-`manifest.json` 만 해석하고 `document.json` 디시리얼라이즈를 건너뛰는 부분 파싱은 Library 가 문서 파일에서 항목을 만들 때 씁니다 — 인덱스 스캔 재구성, reconcile 의 orphan 흡수, Import 의 manifest 게이트입니다([Library Spec](/Specs/library/docunote-library-spec) §5.3 · §5.4 · §7.1). Library 그리드는 manifest 를 읽지 않습니다 — 카드는 Library 인덱스의 항목 값을 표시합니다([Library Spec](/Specs/library/docunote-library-spec) §11.2 · §11.3). 현행 부분 파싱은 ZIP 항목을 앞에서부터 차례로 읽으므로, 마지막 항목인 manifest(§3.1)에 닿기 전에 앞선 media · `document.json` 항목의 바이트를 읽어 넘깁니다 — 건너뛰는 것은 `document.json` 의 해석뿐입니다.
+`manifest.json` 만 해석하고 `document.json` 디시리얼라이즈를 건너뛰는 부분 파싱은 Library 가 문서 파일에서 항목을 만들 때 씁니다 — 인덱스 스캔 재구성, reconcile 의 orphan 흡수입니다([Library Spec](/Specs/library/docunote-library-spec) §5.3 · §5.4). Library 그리드는 manifest 를 읽지 않습니다 — 카드는 Library 인덱스의 항목 값을 표시합니다([Library Spec](/Specs/library/docunote-library-spec) §11.2 · §11.3). 현행 부분 파싱은 ZIP 항목을 앞에서부터 차례로 읽으므로, 마지막 항목인 manifest(§3.1)에 닿기 전에 앞선 media · `document.json` 항목의 바이트를 읽어 넘깁니다 — 건너뛰는 것은 `document.json` 의 해석뿐입니다.
 
-`manifest.json.displayName` 이 SSoT 와 어긋나 있으면 이 부분 파싱으로 만든 항목이 어긋난 표시명을 갖습니다 — §5.6.2 의 자동 동기화가 이를 막습니다. Import 의 manifest 게이트는 manifest 를 해석만 하고 항목을 만들지 않습니다 — 표시명 인자를 받으면 그 인자를, 없으면 manifest 표시명을 쓰고, manifest 표시명도 비었으면 기본 표시명을 씁니다(스캔 재구성의 "비면 id" 규칙은 Import 에 적용하지 않습니다, [Library Spec](/Specs/library/docunote-library-spec) §7.2).
+`manifest.json.displayName` 이 SSoT 와 어긋나 있으면 이 부분 파싱으로 만든 항목이 어긋난 표시명을 갖습니다 — §5.6.2 의 자동 동기화가 이를 막습니다. Import 는 이 부분 파싱을 쓰지 않습니다 — 스테이징 파일을 문서로 열어 표시명 인자를 받으면 그 인자를, 없으면 문서의 `metadata.displayName` 을 쓰고, 그것도 비었으면 기본 표시명을 쓰며, 등재 파일은 그 표시명을 manifest 에 실어 다시 씁니다(스캔 재구성의 "비면 id" 규칙은 Import 에 적용하지 않습니다, [Library Spec](/Specs/library/docunote-library-spec) §7.2).
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/data/library/index/LibraryIndexStore.kt:readManifest` · `app/src/main/java/com/starpiece/docunote/data/library/index/LibraryIndexStore.kt:parseManifestFromDnote` · `app/src/main/java/com/starpiece/docunote/data/library/index/LibraryIndexStore.kt:rebuildFromScan` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:importFromStream` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:observeAll`
+코드 대응: `app/src/main/java/com/starpiece/docunote/data/library/index/LibraryIndexStore.kt:readManifest` · `app/src/main/java/com/starpiece/docunote/data/library/index/LibraryIndexStore.kt:parseManifestFromDnote` · `app/src/main/java/com/starpiece/docunote/data/library/index/LibraryIndexStore.kt:rebuildFromScan` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:observeAll`
 
 #### 5.6.6 불일치 발생 시 자가 복구 [목표 설계]
 
@@ -1415,6 +1414,7 @@ writer 는 직렬화 전 Domain Model invariant (§9.1 의 Domain 항목들) 을
 | [ADR-0215](/Decisions/ADR-0215-문서원본의문서값밖보유와페이지단위컨테이너형식30) | 문서 원본의 문서 값 밖 보유와 페이지 단위 컨테이너 형식 3.0 | 형식 3.0 — 원본을 페이지 단위 항목으로, 구조와 LOD 만 읽는 열기, 2.x 앱의 3.0 거부(§1.2 · §16 · §18) |
 | [ADR-0222](/Decisions/ADR-0222-획본문LOD의이진부호와무압축항목) | 획 본문 · LOD 의 이진 부호와 무압축 항목 | §17 레코드 이진 부호 · §3.3 본문 · LOD 항목 STORED · 옮겨 쓰기 |
 | [ADR-0224](/Decisions/ADR-0224-저장은메모리에있는원본을새로부호화하고메모리에없는원본만옮겨쓴다) | 저장은 메모리에 있는 원본을 새로 부호화하고 메모리에 없는 원본만 옮겨 쓴다 | 옮겨 쓴 레코드 · 항목도 §17 의 같은 부호 판이어야 한다(writer 가 판을 확인 — §16.4) |
+| [ADR-0229](/Decisions/ADR-0229-외부dnote검사는Import게이트한곳에서두ZIP해석의대조로한다) | 외부 .dnote 검사는 Import 게이트 한 곳에서 두 ZIP 해석의 대조로 한다 | §2.3 · §2.4 의 첫 entry 판정 지점(이름 먼저 · 짧은 내용 읽기)과 magic 단일 식별 — reader 가 입력 크기 검사를 하지 않는 경계 |
 
 ---
 
@@ -1431,13 +1431,13 @@ writer 는 직렬화 전 Domain Model invariant (§9.1 의 Domain 항목들) 을
 | `serialize` | `fun serialize(document: Document, origins: BodyOrigins, output: OutputStream)` | `Document` 를 wire 3.0 으로 쓴다 — 획 · 이미지 원본은 `origins`(그 문서의 원본 출처)에서 얻는다(메모리 원본은 부호화, 메모리에 없는 원본은 옛 항목 바이트를 옮김 — [Storage Spec](/Specs/storage/docunote-storage-spec) §8.2). §9.2 의 WR-1 ~ WR-7 · WR-9 를 지킨다 — WR-5 는 element 마다 원본을 얻어 쓰고 얻지 못하면 실패하므로 성립하며, 같은 이미지 이름에 서로 다른 원본 · LOD 가 실린 문서와 같은 원본 키 이름의 획 둘은 쓰지 않고 실패한다. WR-8 은 형식 보장 항목이 아니다 |
 | `open` | `fun open(file: File, mode: OpenMode): OpenedDocument` | manifest Major 로 판을 골라 연다(§5.7) — 3.0 은 구조 · LOD 만 읽고 원본은 열린 컨테이너의 세션이 필요할 때 읽는다(§16.3), 2.x 는 전체를 읽어 원본을 고정한다(§18). §8.2 겹침 층 관용 정규화 + §9.1 wellformedness 검증(`DocumentValidator.validate` 자동 호출). `mode` 는 읽은 원본을 남기는 편집 세션 · 남기지 않는 단발 연산 |
 | `openForRecovery` | `fun openForRecovery(file: File, mode: OpenMode = EDIT): OpenedDocument` | §9.3 이 규정하는 복구 전용 read 표면 — 컨테이너 구조 검증(W-1 · W-10 · W-11 · W-15 · W-16)과 §8.2 겹침 층 관용 정규화는 수행하고 Domain Model invariant 검증(W-2~W-9, W-12~W-14)만 생략 |
-| `FormatDetector.detect` | `fun detect(filename: String, input: InputStream): DocumentFormat` | §2.4 식별 정책(확장자 우선 / magic bytes 폴백)의 구현 — 생산 호출자는 없다 |
-| `FormatDetector.detectByMagic` | `internal fun detectByMagic(input: InputStream): DocumentFormat` | §2.3 magic bytes 검사(ZIP 로컬 헤더 · 첫 entry 이름 · 내용 — 첫 entry 의 STORED 여부는 검사하지 않는다). 실패는 `InvalidDnoteFormatException`. Import 게이트가 파일 이름을 믿지 않고 직접 부르는 식별 진입점이다 |
+| `FormatDetector.verifyMagic` | `internal fun verifyMagic(input: InputStream)` | §2.3 magic bytes 검사(ZIP 로컬 헤더 · 첫 entry 이름 · 내용 — 첫 entry 의 STORED 여부는 검사하지 않는다). 실패는 `InvalidDnoteFormatException`. 3.0 열기와 Import 검사 게이트가 파일 이름을 믿지 않고 부르는 식별 진입점이다 |
+| `FormatDetector.verifyHead` | `internal fun verifyHead(head: ByteArray, length: Int, ended: Boolean)` | 스테이징 복사가 받은 앞부분(로컬 헤더 고정부 30 바이트 + 첫 이름)으로 서명 · 첫 이름만 미리 판정 — 판정 reason 은 같은 입력의 `verifyMagic` 과 같다 |
 | `DnoteFormat.CURRENT_FORMAT_VERSION` | `val CURRENT_FORMAT_VERSION: DnoteFormatVersion` | writer 가 주입하는 현행 wire 버전 (§5.7·§8.3 의 SSoT — 현재 `"3.0"`) |
 
-이 표면을 부르는 생산 코드는 문서 저장소(`serialize` · `open` — [Storage Spec](/Specs/storage/docunote-storage-spec) §2.1 · §7), 복구 사이드카 저장소(`serialize` · `openForRecovery` — [Library Spec](/Specs/library/docunote-library-spec) §9.2), Import 게이트(`detectByMagic` — [Library Spec](/Specs/library/docunote-library-spec) §7.1)입니다. import 수용/거부 판정 권위와 그 게이트 규칙의 정본은 [Overview](/Overview) §5.2 가 소유하며(게이트의 순서 · 예외는 [Library Spec](/Specs/library/docunote-library-spec) §7 — 본 문서의 Bounded Context 밖입니다), 본 문서는 그 판정이 소비하는 wire 표면만 규정합니다.
+이 표면을 부르는 생산 코드는 문서 저장소(`serialize` · `open` — [Storage Spec](/Specs/storage/docunote-storage-spec) §2.1 · §7), 복구 사이드카 저장소(`serialize` · `openForRecovery` — [Library Spec](/Specs/library/docunote-library-spec) §9.2), Import 의 스테이징 복사 · 검사 게이트(`verifyHead` · `verifyMagic` — [Library Spec](/Specs/library/docunote-library-spec) §7.1)입니다. import 수용/거부 판정 권위와 그 게이트 규칙의 정본은 [Overview](/Overview) §5.2 가 소유하며(게이트의 순서 · 예외는 [Library Spec](/Specs/library/docunote-library-spec) §7 — 본 문서의 Bounded Context 밖입니다), 본 문서는 그 판정이 소비하는 wire 표면만 규정합니다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:serialize` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:open` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:openForRecovery` · `app/src/main/java/com/starpiece/docunote/data/serializer/DocumentSerializer.kt:OpenMode` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/FormatDetector.kt:detect` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/FormatDetector.kt:detectByMagic` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteFormat.kt:CURRENT_FORMAT_VERSION` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/v3/DnoteV3Writer.kt:collectImages` · `app/src/main/java/com/starpiece/docunote/data/repository/LocalDocumentRepository.kt:saveDocument` · `app/src/main/java/com/starpiece/docunote/data/library/SidecarRecoverySnapshotStore.kt:record` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:importFromStream`
+코드 대응: `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:serialize` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:open` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:openForRecovery` · `app/src/main/java/com/starpiece/docunote/data/serializer/DocumentSerializer.kt:OpenMode` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/FormatDetector.kt:verifyMagic` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/FormatDetector.kt:verifyHead` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteFormat.kt:CURRENT_FORMAT_VERSION` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/v3/DnoteV3Writer.kt:collectImages` · `app/src/main/java/com/starpiece/docunote/data/repository/LocalDocumentRepository.kt:saveDocument` · `app/src/main/java/com/starpiece/docunote/data/library/SidecarRecoverySnapshotStore.kt:record` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:importFromStream`
 
 ### 13.2 Outbound — 직렬화 대상 모델 [계약]
 
@@ -1478,7 +1478,7 @@ writer 는 직렬화 전 Domain Model invariant (§9.1 의 Domain 항목들) 을
 | `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteManifest.kt` | manifest.json 최상위 스키마 (§5.2·§5.3) |
 | `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnotePartEntry.kt` | parts 배열 항목 스키마 (§5.4) |
 | `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteFormat.kt` | 형식 상수 SSoT — 확장자·MIME·entry 이름·체크섬 규칙 (§2·§7.4) |
-| `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/FormatDetector.kt` | 확장자 우선 / magic bytes 폴백 식별 정책 (§2.4) |
+| `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/FormatDetector.kt` | magic bytes 단일 식별 · 첫 entry 판정 지점 · 스테이징 앞부분 판정 (§2.3 · §2.4) |
 | `app/src/main/java/com/starpiece/docunote/domain/document/version/DnoteFormatVersion.kt` | wire 버전 값 타입 · 현행 버전 (§5.7·§8.3) |
 | `app/src/main/java/com/starpiece/docunote/domain/document/version/DnoteFormatVersionSerializer.kt` | `DnoteFormatVersion` ↔ JSON String 커스텀 Serializer |
 | `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt` | reader 가 deserialize 직후 호출하는 관계 invariant 검증 (§9.1) |
