@@ -34,9 +34,10 @@ import java.lang.ref.WeakReference
  * - 최대 크기: [MAX_CACHE_SIZE_BYTES] (50MB, Bitmap 바이트 크기 기준).
  * - 디코드 크기: 원본은 긴 변 상한 [ImageDownscale.MAX_DIMENSION], LOD 는 [ImageLod.MAX_DIMENSION] 안으로
  *   [DownscaleDecoder] 가 줄인다 — 삽입 배치 크기와 같은 산식이다.
- * - LRU 정책으로 오래된 Bitmap 자동 제거. 캐시를 비우는 공개 API 는 없다 — 항목은 바이트 상한을 넘을 때
- *   LRU 로 밀려나거나 같은 캐시 키를 다른 원본 키로 다시 디코딩할 때 교체될 뿐이고, 그 밖에는 캐시가 쥔
- *   비트맵이 인스턴스 수명 동안 남는다(원본 키는 약한 참조라 붙들지 않는다).
+ * - LRU 정책으로 오래된 Bitmap 자동 제거. 항목은 바이트 상한을 넘을 때 LRU 로 밀려나거나 같은 캐시 키를
+ *   다른 원본 키로 다시 디코딩할 때 교체되고, [clear] 가 모두 비운다 — 편집 스택의 캐시는 편집 세션(ViewModel)이
+ *   해제될 때 비운다. 원본 키는 열기마다 새 인스턴스라 세션이 끝난 뒤 그 비트맵은 다시 hit 할 수 없다(원본 키는
+ *   약한 참조라 붙들지 않는다).
  *
  * # 성능 최적화
  *
@@ -96,6 +97,14 @@ class ImageBitmapCache {
 
     private var cacheHits = 0
     private var cacheMisses = 0
+
+    /**
+     * 캐시의 비트맵을 모두 놓는다. 편집 세션이 끝나면 부른다 — 다음 세션은 새 원본 키라 남은 비트맵을 다시 쓰지 못한다.
+     * 통계(hit · miss)는 그대로 둔다.
+     */
+    fun clear() {
+        cache.evictAll()
+    }
 
     /**
      * 원본 [body] 의 Bitmap 을 조회하거나 디코딩하여 반환합니다 — 긴 변 [ImageDownscale.MAX_DIMENSION] 이하.

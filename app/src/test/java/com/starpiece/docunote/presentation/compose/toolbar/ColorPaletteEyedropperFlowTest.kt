@@ -75,7 +75,7 @@ class ColorPaletteEyedropperFlowTest : BaseTest() {
     private val snapshots = mutableListOf<DocumentColorSnapshot>()
     private val lifecycleOwner = FlowTestLifecycleOwner().apply { registry.currentState = Lifecycle.State.RESUMED }
 
-    private fun host(provider: (() -> DocumentColorSnapshot?)? = { greenSnapshot().also { snapshots += it } }) {
+    private fun host(provider: (suspend () -> DocumentColorSnapshot?)? = { greenSnapshot().also { snapshots += it } }) {
         composeRule.setContent {
             DocunoteTheme {
                 CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {

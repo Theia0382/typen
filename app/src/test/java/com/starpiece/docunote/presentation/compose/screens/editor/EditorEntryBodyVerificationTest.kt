@@ -38,68 +38,67 @@ import org.koin.core.context.loadKoinModules
 import org.koin.dsl.module
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowToast
 import java.io.File
 import java.io.OutputStream
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Editor 화면 진입이 문서를 설치하기 전에 그 문서의 모든 원본을 올리는지, 복구 진입에서 원본을 올리지 못하면 복구 사이드카를
- * 소거하고 디스크 본으로 들어가는지 잰다 — 실 [EditorScreenHost] 와 실 DI 그래프 위에서, 열린 문서의 본문 저장소만 올리기
- * 호출을 기록하는 대역으로 바꾼다.
+ * Editor 화면 진입이 문서를 설치하기 전에 그 문서의 모든 원본을 검증만 하는지(메모리로 올리지 않는다), 복구 진입은 저장소가
+ * 이미 검증한 스냅샷을 다시 검증하지 않고 설치하는지 잰다 — 실 [EditorScreenHost] 와 실 DI 그래프 위에서, 열린 문서의 본문
+ * 저장소만 검증 · 올리기 호출을 기록하는 대역으로 바꾼다.
  *
  * | leg | 진입 | 단언 |
  * |---|---|---|
- * | 표준 | 디스크 본 열기 | 편집 화면이 뜰 때 그 열기의 저장소가 받은 첫 올리기 = 문서의 이미지 원본 키 하나 |
- * | 복구 성공 | "복구" 선택 · 스냅샷 원본 올리기 성공 | 스냅샷 저장소가 받은 첫 올리기 = 같은 키 하나, 사이드카 소거 0, 스냅샷 닫힘 0 |
- * | 복구 실패 | "복구" 선택 · 스냅샷 원본 올리기 실패 | 사이드카 소거 1, 스냅샷 닫힘 1, 손상 Toast, 디스크 본 편집 화면 |
+ * | 표준 | 디스크 본 열기 | 편집 화면이 뜰 때 그 열기의 저장소가 받은 첫 검증 = 문서의 이미지 원본 키 하나 |
+ * | 표준 · 손상 | 디스크 본 열기 · 검증 실패 | 연 문서 닫힘 1, 편집 화면 대신 열기 실패 |
+ * | 복구 | "복구" 선택 | 스냅샷 저장소가 받은 검증 0, 사이드카 소거 0, 스냅샷 닫힘 0 — 저장소의 읽기가 이미 검증했다 |
  *
  * 기대 키는 fixture 가 놓은 이미지 element 의 원본 키다(문서에서 키 집합을 다시 산출하지 않는다).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1280dp-h1280dp-land-mdpi")
-class EditorEntryBodyPreloadTest : BaseTest() {
+class EditorEntryBodyVerificationTest : BaseTest() {
 
     @get:Rule
     val composeTestRule = createComposeRule()
 
     @Test
-    fun standardEntry_loadsEveryBodyBeforeTheEditorAppears() {
+    fun standardEntry_verifiesEveryBodyBeforeTheEditorAppears() {
         val document = PageNavigationGuardHarness.buildStaticDocumentWithImage().document
-        val opened = RecordingBodyStore(failLoad = false)
+        val opened = RecordingBodyStore(failVerify = false)
         PageNavigationGuardHarness.startTestKoin(document)
         loadKoinModules(module { single<DocumentSerializer> { SerializerOpening(document, opened) } })
 
         hostEditor()
         awaitEditorPanel()
 
-        assertWithMessage("표준 진입 — 편집 화면이 뜨기 전에 연 문서의 모든 원본을 올려야 한다")
-            .that(opened.loads.firstOrNull()).isEqualTo(setOf<BodyKey>(imageKeyOf(document)))
+        assertWithMessage("표준 진입 — 편집 화면이 뜨기 전에 연 문서의 모든 원본을 검증해야 한다")
+            .that(opened.verifies.firstOrNull()).isEqualTo(setOf<BodyKey>(imageKeyOf(document)))
+        assertWithMessage("대조 — 설치된 열기는 진입이 닫지 않는다").that(opened.closes.get()).isEqualTo(0)
     }
 
     @Test
-    fun recoveryEntry_loadsEveryRecoveredBodyBeforeTheEditorAppears() {
+    fun standardEntry_verifyFails_closesTheOpenedDocument_withoutEnteringTheEditor() {
         val document = PageNavigationGuardHarness.buildStaticDocumentWithImage().document
-        val snapshot = RecordingBodyStore(failLoad = false)
-        val recovery = FakeRecoveryStore(OpenedDocument(document, snapshot))
+        val opened = RecordingBodyStore(failVerify = true)
         PageNavigationGuardHarness.startTestKoin(document)
-        overrideStores(recovery)
+        loadKoinModules(module { single<DocumentSerializer> { SerializerOpening(document, opened) } })
 
         hostEditor()
-        acceptRecovery()
-        awaitEditorPanel()
+        composeTestRule.waitUntil(timeoutMillis = WAIT_TIMEOUT_MS) { opened.closes.get() > 0 }
+        composeTestRule.waitForIdle()
 
-        assertWithMessage("복구 진입 — 편집 화면이 뜨기 전에 스냅샷의 모든 원본을 올려야 한다")
-            .that(snapshot.loads.firstOrNull()).isEqualTo(setOf<BodyKey>(imageKeyOf(document)))
-        assertWithMessage("대조 — 올리기가 성공하면 사이드카를 소거하지 않는다").that(recovery.clears.get()).isEqualTo(0)
-        assertWithMessage("대조 — 설치된 스냅샷은 진입이 닫지 않는다").that(snapshot.closes.get()).isEqualTo(0)
+        assertWithMessage("전제 — 검증을 시도했어야 한다").that(opened.verifies).isNotEmpty()
+        assertWithMessage("검증 실패 — 연 문서를 닫아야 한다").that(opened.closes.get()).isEqualTo(1)
+        assertWithMessage("검증 실패 — 편집 화면에 들어가지 않는다")
+            .that(composeTestRule.onAllNodesWithTag(PageThumbnailPanelTestTags.PANEL).fetchSemanticsNodes()).isEmpty()
     }
 
     @Test
-    fun recoveryEntry_bodyLoadFails_cullsTheSidecarAndFallsBackToTheDiskDocument() {
+    fun recoveryEntry_installsTheVerifiedSnapshot_withoutVerifyingAgain() {
         val document = PageNavigationGuardHarness.buildStaticDocumentWithImage().document
-        val snapshot = RecordingBodyStore(failLoad = true)
+        val snapshot = RecordingBodyStore(failVerify = true)
         val recovery = FakeRecoveryStore(OpenedDocument(document, snapshot))
         PageNavigationGuardHarness.startTestKoin(document)
         overrideStores(recovery)
@@ -109,12 +108,9 @@ class EditorEntryBodyPreloadTest : BaseTest() {
         awaitEditorPanel()
         composeTestRule.waitForIdle()
 
-        assertWithMessage("전제 — 스냅샷 원본 올리기를 시도했어야 한다").that(snapshot.loads).hasSize(1)
-        assertWithMessage("올리기 실패 — 사이드카를 소거해야 한다(남기면 다음 진입에서 다시 제안된다)")
-            .that(recovery.clears.get()).isEqualTo(1)
-        assertWithMessage("올리기 실패 — 연 스냅샷을 닫아야 한다").that(snapshot.closes.get()).isEqualTo(1)
-        assertWithMessage("올리기 실패 — 손상으로 표출해야 한다")
-            .that(ShadowToast.getTextOfLatestToast()).isEqualTo(CORRUPTED_TOAST_TEXT)
+        assertWithMessage("복구 진입 — 저장소가 이미 검증한 스냅샷을 다시 검증하지 않는다").that(snapshot.verifies).isEmpty()
+        assertWithMessage("복구 진입 — 사이드카를 소거하지 않는다").that(recovery.clears.get()).isEqualTo(0)
+        assertWithMessage("복구 진입 — 설치된 스냅샷은 진입이 닫지 않는다").that(snapshot.closes.get()).isEqualTo(0)
     }
 
     // ============================================================
@@ -166,15 +162,15 @@ class EditorEntryBodyPreloadTest : BaseTest() {
     private fun imageKeyOf(document: Document): BodyKey =
         (document.pages.single().overlays.single() as ImageElement).body
 
-    /** 올리기 호출을 기록하고 닫힘 횟수를 세는 본문 저장소 — 나머지는 테스트 공용 저장소에 넘긴다. */
-    private class RecordingBodyStore(private val failLoad: Boolean) : BodyStore by TestBodies.store {
-        val loads = CopyOnWriteArrayList<Set<BodyKey>>()
+    /** 검증 호출을 기록하고 닫힘 횟수를 세는 본문 저장소 — 나머지는 테스트 공용 저장소에 넘긴다. */
+    private class RecordingBodyStore(private val failVerify: Boolean) : BodyStore by TestBodies.store {
+        val verifies = CopyOnWriteArrayList<Set<BodyKey>>()
         val closes = AtomicInteger()
 
-        override suspend fun load(keys: Collection<BodyKey>) {
-            loads += keys.toSet()
-            if (failLoad) throw BodyUnavailableException("preload-failure")
-            TestBodies.store.load(keys)
+        override suspend fun verify(keys: Collection<BodyKey>) {
+            verifies += keys.toSet()
+            if (failVerify) throw BodyUnavailableException("verify-failure")
+            TestBodies.store.verify(keys)
         }
 
         override fun close() {
@@ -212,8 +208,5 @@ class EditorEntryBodyPreloadTest : BaseTest() {
     private companion object {
         const val WAIT_TIMEOUT_MS = 10_000L
         const val RECOVER_BUTTON_TEXT = "복구"
-
-        /** 복구 스냅샷 손상 Toast 문면(`EditorScreenHost` 의 복구 결과 표출). */
-        const val CORRUPTED_TOAST_TEXT = "스냅샷이 손상되어 복구할 수 없습니다"
     }
 }

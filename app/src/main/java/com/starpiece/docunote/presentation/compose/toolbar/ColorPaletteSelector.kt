@@ -19,6 +19,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -31,6 +32,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.presentation.compose.util.withMainResume
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /** 트리거 우하단 배지(surface 원형 백킹) 지름. */
 private val TriggerBadgeDiameter = 14.dp
@@ -118,8 +122,9 @@ private enum class PaletteModalMode { GRID, CUSTOM, EYEDROPPER }
  * 시스템 터치 취소로 끝난 드래그는 확정 자체를 내지 않는다(HSV 면 · hue 슬라이더 모두 — 끌기 전 값).
  *
  * **스포이드**: [documentColorSnapshotProvider] 가 있으면 격자 카드에 "스포이드" 항목이 뜬다. 항목을
- * 누르면 provider 를 한 번 불러 효과 없는 문서 그림을 얻고(못 얻으면 격자 카드에 머문다 — 원인 로그는
- * provider 쪽이 남긴다), 같은 창 안에서 카드를 [EyedropperCard] 로 바꾼다 — 표시 방식만
+ * 누르면 provider 를 코루틴에서 한 번 불러 효과 없는 문서 그림을 얻고(provider 는 보이는 페이지의 원본이 오를 때까지
+ * 기다린다 — 그동안 격자 카드 그대로, 기다리는 중 다시 누르면 무시한다. 못 얻으면 격자 카드에 머문다 — 원인 로그는
+ * provider 쪽이 남긴다. 결과 전에 셀렉터가 사라지면 아무것도 하지 않는다), 같은 창 안에서 카드를 [EyedropperCard] 로 바꾼다 — 표시 방식만
  * [PaletteModalPresentation.FullWindow] 로 바뀌고 `PaletteModalWindow(` 호출 자리는 하나라 창 ·
  * 양보가 이어진다(텍스트 선택이 남는다). 고르면 그 RGB 를 이 표면 알파로 합성해 [onColorSelected] 로
  * 커밋하고 RGB 를 [onRecentColorUsed] 로 바로 기록한 뒤(최근 행 탭과 같은 순서) 격자 카드로 돌아온다.
@@ -150,7 +155,7 @@ private enum class PaletteModalMode { GRID, CUSTOM, EYEDROPPER }
  *   편집 카드는 닫힐 때(닫기·바깥 탭·`Back`·`Esc`·일시정지·이 컴포저블 이탈) 열려 있던 동안의 마지막 확정
  *   값을 한 번 넘긴다(확정이 없었으면 호출하지 않는다). 기본값(`{}`)은 단독 호스팅 계약 테스트가
  *   배선 없이도 동작하게 한다
- * @param documentColorSnapshotProvider 스포이드용 효과 없는 문서 그림 공급자 — 부를 때마다 진입 순간의
+ * @param documentColorSnapshotProvider 스포이드용 효과 없는 문서 그림 공급자 — 부를 때마다(원본이 오를 때까지 기다린 뒤) 진입 순간의
  *   그림 한 장을 새로 만들고, 만들 수 없으면 null. 기본값(`null`)이면 "스포이드" 항목이 뜨지 않는다
  *   (편집 화면 밖 호스팅 · 단독 계약 테스트)
  */
@@ -167,7 +172,7 @@ internal fun ColorPaletteSelector(
     onFocusClaimChanged: (Boolean) -> Unit = {},
     recentColors: List<Int> = emptyList(),
     onRecentColorUsed: (Int) -> Unit = {},
-    documentColorSnapshotProvider: (() -> DocumentColorSnapshot?)? = null,
+    documentColorSnapshotProvider: (suspend () -> DocumentColorSnapshot?)? = null,
 ) {
     // 모달 카드 — null 은 닫힘(임시 UI 상태, 도메인 무접촉 — `LibraryItemCard` 의 더보기 메뉴 열림 상태 `menuExpanded` 와 동형).
     var paletteMode by remember { mutableStateOf<PaletteModalMode?>(null) }
@@ -202,12 +207,22 @@ internal fun ColorPaletteSelector(
         paletteMode = PaletteModalMode.GRID
     }
 
-    /** 격자 카드의 "스포이드" 항목 — 그림을 얻지 못하면(provider 가 null) 격자 카드에 머문다. */
+    /**
+     * 격자 카드의 "스포이드" 항목 — 그림을 얻을 때까지 격자 카드에 머물고, 얻지 못하면(provider 가 null) 그대로다. 기다리는
+     * 요청이 있으면 다시 누른 것은 무시한다.
+     */
+    val eyedropperScope = rememberCoroutineScope()
+    val eyedropperRequest = remember { mutableStateOf<Job?>(null) }
     val requestEyedropper: (() -> Unit)? = documentColorSnapshotProvider?.let { provider ->
         {
-            provider()?.let { snapshot ->
-                eyedropperSnapshot = snapshot
-                paletteMode = PaletteModalMode.EYEDROPPER
+            if (eyedropperRequest.value?.isActive != true) {
+                eyedropperRequest.value = eyedropperScope.launch {
+                    val snapshot = withMainResume { provider() }
+                    snapshot?.let {
+                        eyedropperSnapshot = it
+                        paletteMode = PaletteModalMode.EYEDROPPER
+                    }
+                }
             }
         }
     }
