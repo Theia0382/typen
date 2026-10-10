@@ -1,6 +1,7 @@
 package com.starpiece.docunote.application.residency
 
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.ReachabilityProbe
 import com.starpiece.docunote.TestBodies
 import com.starpiece.docunote.createPermanentPage
@@ -20,6 +21,7 @@ import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.ImageElement
+import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.StrokeElement
@@ -35,6 +37,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -50,8 +53,9 @@ import kotlin.random.Random
  * 저장소에 묻는다), 세대는 같고 고정 전환만 늘면 고정이 있거나 덜 올라간 페이지 기억만 버리며, 내릴 것이 생길 수 있을 때만
  * 축출한다. 계획 결과는 기억이 없을 때와 같다.
  *
- * 문서는 페이지 여덟(q0 ~ q7)에 획 둘씩. 가짜 저장소는 포트 계약대로 세대 · 고정 전환을 세고, 무게는 키마다 정한 값(컨테이너
- * 추정 · 메모리 무게)을 돌려주며, 무게 조회 · 적재 · 축출 호출을 센다.
+ * 문서는 페이지 여덟(q0 ~ q7)에 획 둘씩. 거리순 방문은 같은 거리면 뒤쪽 페이지 먼저다(보이는 q3 이면 q4 · q2 · q5 · q1 …).
+ * 가짜 저장소는 포트 계약대로 세대 · 고정 전환을 세고, 무게는 키마다 정한 값(컨테이너 추정 · 메모리 무게, 기본 둘 다 10)을
+ * 돌려주며, 무게 조회 · peek · 적재 · 축출 호출을 센다.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ResidencyControllerMemoTest {
@@ -72,7 +76,7 @@ class ResidencyControllerMemoTest {
     fun aMoveInsideTheWindow_asksOnlyTheNewlyVisitedPages() {
         runTest {
             // 예산 45 — 페이지 무게 20(키 10 둘): 보이는 q3 + 거리 1 의 q4 · q2(40) → q5 20 > 5 에서 멈춤. 방문 q3 · q4 · q2 · q5.
-            val store = FakeStore()
+            val store = fakeStore()
             val controller = controller(budget = 45)
             controller.bind(store)
             controller.onVisiblePages(setOf(ids[3]))
@@ -80,11 +84,18 @@ class ResidencyControllerMemoTest {
             // 대조: 기억 없는 첫 계획은 방문한 네 페이지의 키 여덟 + 올린 세 페이지의 다시 물음 여섯.
             assertThat(store.weightCalls).isEqualTo(14)
 
-            // 창 안에서 보이는 페이지가 q4 로 — 방문 q4 · q5 · q3 · q6. 기억에 없는 q5 · q6 만 묻는다(키 넷) + q5 적재 뒤 다시 물음 둘.
+            // 창 안에서 보이는 페이지가 q4 로 — 방문 q4 · q5 · q3 · q6. 첫 계획에 적재가 있어 남기지 않은 q5 의 기억은 버렸다 —
+            // 기억에 없는 q5 · q6 만 묻는다(키 넷) + q5 적재 뒤 다시 물음 둘. q2 가 창을 떠나 축출한다.
             store.weightCalls = 0
             controller.onVisiblePages(setOf(ids[4]))
             advanceUntilIdle()
+            assertThat(store.weightCalls).isEqualTo(6)
 
+            // 축출한 계획 뒤에도 기억을 쓴다(기대 세대에 자기 축출 몫을 센다) — 보이는 q5 로: 방문 q5 · q6 · q4 · q7, 새로 묻는
+            // 것은 q6 · q7(키 넷) + q6 적재 뒤 다시 물음 둘.
+            store.weightCalls = 0
+            controller.onVisiblePages(setOf(ids[5]))
+            advanceUntilIdle()
             assertThat(store.weightCalls).isEqualTo(6)
         }
     }
@@ -92,7 +103,7 @@ class ResidencyControllerMemoTest {
     @Test
     fun aGenerationTheManagerDidNotExpect_forgetsEverything() {
         runTest {
-            val store = FakeStore()
+            val store = fakeStore()
             val controller = controller(budget = 45)
             controller.bind(store)
             controller.onVisiblePages(setOf(ids[3]))
@@ -113,7 +124,7 @@ class ResidencyControllerMemoTest {
     @Test
     fun someoneElsePuttingTheKeyInMemoryBeforeTheManagersLoad_stillForgets() {
         runTest {
-            val store = FakeStore()
+            val store = fakeStore()
             val controller = controller(budget = 45)
             controller.bind(store)
             // 관리자의 첫 적재 직전에 남이 그 키들을 메모리에 둔다(스포이드 적재 흉내) — 관리자 load 는 아무것도 남기지 않는다.
@@ -135,7 +146,7 @@ class ResidencyControllerMemoTest {
     @Test
     fun aSaveOnlyTransition_forgetsPinnedAndPartlyLoadedPagesOnly() {
         runTest {
-            val store = FakeStore()
+            val store = fakeStore()
             // q3 의 첫 키는 편집이 고정한 새 획이다.
             store.pinned += pageKeys[3][0]
             val controller = controller(budget = 45)
@@ -143,22 +154,33 @@ class ResidencyControllerMemoTest {
             controller.onVisiblePages(setOf(ids[3]))
             advanceUntilIdle()
 
-            // 저장의 재결선만 — 고정 q3-a 가 상주로, 고정 전환 +1, 세대 그대로.
+            // 방문하지 않는 q7 에 원본 하나가 돌아온다(Undo) — 계획은 돌지만 적재 · 축출이 없어 멈춘 q5 의 기억(덜 올라감,
+            // 무게 20)이 남는다. 이 계획은 q5 만 묻는다.
+            store.weightCalls = 0
+            replacePages(7 to pages[7].overlays + stroke("q7-restored", keys.stroke("q7-c")))
+            advanceUntilIdle()
+            assertThat(store.weightCalls).isEqualTo(2)
+
+            // 저장의 재결선만 — 고정 q3-a 가 상주로, 고정 전환 +1, 세대 그대로. 새 세션이라 q5 원본의 컨테이너 무게가 2 씩.
             store.weightCalls = 0
             store.askedKeys.clear()
-            store.rebind(setOf(pageKeys[3][0]))
+            store.rebind(setOf(pageKeys[3][0]), containerAfter = mapOf(pageKeys[5][0] to 2L, pageKeys[5][1] to 2L))
             advanceUntilIdle()
 
-            // 고정이 있던 q3 · 덜 올라간(멈춘) q5 의 기억만 버린다 — q3 키 둘 + q5 키 둘. q2 · q4 는 묻지 않는다.
-            assertThat(store.weightCalls).isEqualTo(4)
-            assertThat(store.askedKeys).containsExactly(pageKeys[3][0], pageKeys[3][1], pageKeys[5][0], pageKeys[5][1])
+            // 고정이 있던 q3 · 덜 올라간 q5 의 기억만 버린다 — q4 · q2 는 묻지 않는다. q5 의 새 무게 4 가 남은 예산 5 안이라
+            // q5 를 넣고 q1 에서 멈춘 뒤 q5 를 올려 다시 묻는다(q5 키는 두 번).
+            assertThat(store.askedKeys).containsExactly(
+                pageKeys[3][0], pageKeys[3][1], pageKeys[5][0], pageKeys[5][1],
+                pageKeys[1][0], pageKeys[1][1], pageKeys[5][0], pageKeys[5][1],
+            )
+            assertThat(store.resident).containsAtLeast(pageKeys[5][0], pageKeys[5][1])
         }
     }
 
     @Test
     fun evictionRunsOnlyWhenSomethingMayLeave() {
         runTest {
-            val store = FakeStore()
+            val store = fakeStore()
             val controller = controller(budget = 45)
             controller.bind(store)
             controller.onVisiblePages(setOf(ids[3]))
@@ -166,13 +188,19 @@ class ResidencyControllerMemoTest {
             // 대조: 기억 없는 첫 계획은 축출한다.
             assertThat(store.evictCalls).isEqualTo(1)
 
-            // 키 구성이 같은 새 목록 인스턴스(같은 키) — 축출하지 않는다.
-            replacePage(3, pages[3].overlays.toMutableList())
+            // 창 안 q3 의 overlay 목록이 같은 element 의 새 인스턴스(키 구성이 같은 새 키 집합)로, 방문하지 않는 q7 에는 원본이
+            // 하나 돌아온다 — 구성이 바뀌어 계획은 돌지만(멈춘 q5 만 묻는다) 축출하지 않는다.
+            store.weightCalls = 0
+            replacePages(
+                3 to pages[3].overlays.toMutableList(),
+                7 to pages[7].overlays + stroke("q7-restored", keys.stroke("q7-c")),
+            )
             advanceUntilIdle()
+            assertThat(store.weightCalls).isEqualTo(2)
             assertThat(store.evictCalls).isEqualTo(1)
 
             // 창이 그대로여도 q4 에서 획을 지우면 그 키의 상주를 정리하려 축출한다.
-            replacePage(4, pages[4].overlays.take(1))
+            replacePages(4 to pages[4].overlays.take(1))
             advanceUntilIdle()
             assertThat(store.evictCalls).isEqualTo(2)
             assertThat(store.resident).doesNotContain(pageKeys[4][1])
@@ -187,7 +215,7 @@ class ResidencyControllerMemoTest {
     @Test
     fun rememberedFullyLoadedPages_skipTheLoadCheck_andAFailedPageIsRetriedWithoutMemory() {
         runTest {
-            val store = FakeStore()
+            val store = fakeStore()
             store.failing = pageKeys[4][0]
             val controller = controller(budget = 45)
             controller.bind(store)
@@ -196,7 +224,8 @@ class ResidencyControllerMemoTest {
             // 첫 계획: q3 · q4(실패) · q2 적재 시도.
             assertThat(store.loadCalls).isEqualTo(3)
 
-            // 실패가 있던 계획 뒤에는 기억 없이 — q4 를 다시 시도하고, 다 올라간 q3 · q2 는 peek 만 보고 load 하지 않는다.
+            // 실패가 있던 계획 뒤에는 기억 없이 — q4 를 다시 시도하고, 다 올라간 q3 · q2 도 peek 으로 확인한다(q3 둘 · q4 첫 키 ·
+            // q2 둘). 기억이 남았다면 q4 첫 키 하나뿐이다.
             store.failing = null
             store.loadCalls = 0
             store.peekCalls = 0
@@ -204,6 +233,7 @@ class ResidencyControllerMemoTest {
             advanceUntilIdle()
             assertThat(store.loadCalls).isEqualTo(1)
             assertThat(store.loadArgs.last()).containsExactly("q4-a", "q4-b")
+            assertThat(store.peekCalls).isEqualTo(5)
 
             // 그다음 계획은 기억으로 — 다 올라 있는 q3 · q4 · q2 는 peek · load 모두 없다.
             store.loadCalls = 0
@@ -216,22 +246,44 @@ class ResidencyControllerMemoTest {
     }
 
     @Test
-    fun theFirstSaveOfA2xDocument_evictsOutsideTheWidenedWindow() {
+    fun aSaveThatMakesAPinnedPageBeyondTheWindowResident_evictsItThoughNoPageLeft() {
         runTest {
-            // 2.x 로 연 문서 — 전 원본 고정. 창은 보이는 q3 뿐이다(고정 합이 예산을 넘음).
-            val store = FakeStore()
+            // 멀리 있는 q0 의 획 둘은 편집이 고정한 새 획이다. 보이는 q5 · 예산 45 — 고정 20 이 예산을 먼저 써 남은 25: q6(20)
+            // 을 넣고 q4 에서 멈춤. q0 은 방문하지 않는다.
+            val store = fakeStore()
+            pageKeys[0].forEach { store.pinned += it }
+            val controller = controller(budget = 45)
+            controller.bind(store)
+            controller.onVisiblePages(setOf(ids[5]))
+            advanceUntilIdle()
+            assertThat(store.evictCalls).isEqualTo(1)
+            assertThat(store.resident).containsExactlyElementsIn(pageKeys[5] + pageKeys[6])
+
+            // 자동 저장의 재결선 — q0 의 고정이 상주로. 고정이 빠져 창이 q4 까지 넓어질 뿐 떠나는 페이지는 없지만, 창 밖에 생긴
+            // 상주 q0 둘을 내린다.
+            store.rebind(pageKeys[0].toSet())
+            advanceUntilIdle()
+            assertThat(store.evictCalls).isEqualTo(2)
+            assertThat(store.lastEvicted).isEqualTo(2)
+            assertThat(store.resident).containsExactlyElementsIn(pageKeys[4] + pageKeys[5] + pageKeys[6])
+        }
+    }
+
+    @Test
+    fun theFirstSaveOfA2xDocument_evictsOutsideTheNewWindow() {
+        runTest {
+            // 2.x 로 연 문서 — 전 원본 고정. 고정뿐인 페이지는 내릴 수 있는 무게가 0 이라 창은 문서 전체다(올릴 것은 없다).
+            val store = fakeStore()
             pageKeys.flatten().forEach { store.pinned += it }
             val controller = controller(budget = 45)
             controller.bind(store)
             controller.onVisiblePages(setOf(ids[3]))
             advanceUntilIdle()
+            assertThat(store.loadCalls).isEqualTo(0)
+            assertThat(store.resident).isEmpty()
+
+            // 첫 저장의 재결선 — 전 고정이 상주로. 다음 계획의 창은 q3 · q4 · q2 이고 그 밖 상주 열 개를 내린다.
             val before = store.evictCalls
-
-            // 대조: 아무것도 바뀌지 않으면 계획도 축출도 없다.
-            advanceUntilIdle()
-            assertThat(store.evictCalls).isEqualTo(before)
-
-            // 첫 저장의 재결선 — 전 고정이 상주로. 다음 계획은 창(q3 · q4 · q2) 밖 상주 열 개를 내린다.
             store.rebind(pageKeys.flatten().toSet())
             advanceUntilIdle()
             assertThat(store.evictCalls).isEqualTo(before + 1)
@@ -241,42 +293,67 @@ class ResidencyControllerMemoTest {
     }
 
     @Test
-    fun aSharedImageLoadedOnOnePage_updatesTheOtherPagesWeight() {
+    fun aSharedImageLoadedOnOnePage_updatesTheWeightOfAnotherKeptPage() {
         runTest {
-            // q2 · q4 가 같은 이미지(컨테이너 추정 30, 메모리 무게 5)를 둔다 — 보이는 q3 · 예산 60.
+            // 예산 60, 보이는 q3 — 첫 계획은 q3 · q4 · q2 · q5 를 올린다.
             val image = keys.media("media/shared.png")
-            val store = FakeStore()
+            val store = fakeStore(image)
             store.containerWeight[image] = 30
             store.memoryWeight[image] = 5
-            replacePage(2, pages[2].overlays + imageless(image))
-            replacePage(4, pages[4].overlays + imageless(image))
-            val reference = FakeStore()
-            reference.containerWeight[image] = 30
-            reference.memoryWeight[image] = 5
-
             val controller = controller(budget = 60)
             controller.bind(store)
             controller.onVisiblePages(setOf(ids[3]))
             advanceUntilIdle()
-            controller.onVisiblePages(setOf(ids[2], ids[3]))
+
+            // q3 · q4 에 같은 이미지(컨테이너 30, 메모리 5)가 놓인다(Undo) — 창은 q3(50) · q4(50). q3 이 이미지를 올리면 q4 는
+            // 적재 없이 다 올라 있게 되지만 무게는 50 → 25 로 바뀐다.
+            replacePages(
+                3 to pages[3].overlays + imageElement(image),
+                4 to pages[4].overlays + imageElement(image),
+            )
             advanceUntilIdle()
 
-            // 같은 상태의 저장소에서 기억 없는 관리자가 같은 보이는 페이지로 계획한 결과와 같아야 한다.
-            reference.resident += store.resident
-            reference.generation = 0
-            val fresh = controller(budget = 60)
-            fresh.bind(reference)
-            fresh.onVisiblePages(setOf(ids[2], ids[3]))
+            // 보이는 q5 — q6(20) 다음 q4 의 무게가 25 여야 남은 40 안에 들어 창이 q5 · q6 · q4 다(낡은 50 이면 q4 에서 멈춘다).
+            controller.onVisiblePages(setOf(ids[5]))
+            advanceUntilIdle()
+            assertThat(store.resident).containsExactlyElementsIn(pageKeys[4] + pageKeys[5] + pageKeys[6] + image)
+        }
+    }
+
+    @Test
+    fun aSharedImageLoadedWithoutEviction_dropsTheStopPagesWeight() {
+        runTest {
+            // q4 · q6 에 같은 이미지(컨테이너 30, 메모리 5). 예산 45, 보이는 q3 — q4(50)에서 멈춰 q3 만.
+            val image = keys.media("media/shared.png")
+            replacePages(
+                4 to pages[4].overlays + imageElement(image),
+                6 to pages[6].overlays + imageElement(image),
+            )
+            val store = fakeStore(image)
+            store.containerWeight[image] = 30
+            store.memoryWeight[image] = 5
+            val controller = controller(budget = 45)
+            controller.bind(store)
+            controller.onVisiblePages(setOf(ids[3]))
             advanceUntilIdle()
 
-            assertThat(store.resident).containsExactlyElementsIn(reference.resident)
+            // 보이는 q3 · q4 — 창이 넓어지기만 해 축출하지 않는다(q5 · q2 를 넣고 q6(50)에서 멈춤). q4 의 적재가 이미지를 올려
+            // 멈춘 q6 의 실제 무게는 25 가 된다.
+            controller.onVisiblePages(setOf(ids[3], ids[4]))
+            advanceUntilIdle()
+            assertThat(store.evictCalls).isEqualTo(1)
+
+            // 보이는 q5 — 첫 방문 q6 의 무게가 25 여야 예산 45 안에 들어 창이 q5 · q6 이다(낡은 50 이면 q5 만).
+            controller.onVisiblePages(setOf(ids[5]))
+            advanceUntilIdle()
+            assertThat(store.resident).containsExactlyElementsIn(pageKeys[5] + pageKeys[6] + image)
         }
     }
 
     @Test
     fun unbinding_releasesTheStore_evenWhileTheManagerIsHeld() {
         runTest {
-            var store: FakeStore? = FakeStore()
+            var store: FakeStore? = fakeStore()
             val reference = WeakReference(store)
             val controller = controller(budget = 45)
             controller.bind(store!!)
@@ -300,50 +377,85 @@ class ResidencyControllerMemoTest {
             runTest {
                 document.value = Document(id = document.value.id, pages = pages)
                 val random = Random(seed)
-                val remembered = FakeStore()
-                val reference = FakeStore()
+                // 컨테이너 추정과 메모리 무게를 달리 둔다 — 적재 · 축출 · 재결선이 페이지 무게를 바꿔 낡은 기억이 계획에 드러난다.
+                val remembered = fakeStore(memory = 6)
+                val reference = fakeStore(memory = 6)
+                val both = listOf(remembered, reference)
                 val longLived = controller(budget = 70)
                 longLived.bind(remembered)
                 var visible = setOf(ids[3])
-                longLived.onVisiblePages(visible)
-                advanceUntilIdle()
-                planFresh(reference, visible)
 
+                // 오래 사는 관리자와 계획마다 새로 만든 관리자(기억 없음)가 같은 저장소 상태 · 같은 적재 순서를 낸다.
+                fun settle(step: Int) {
+                    longLived.onVisiblePages(visible)
+                    advanceUntilIdle()
+                    planFresh(reference, visible)
+                    assertWithMessage("seed=$seed step=$step resident").that(remembered.resident)
+                        .containsExactlyElementsIn(reference.resident)
+                    assertWithMessage("seed=$seed step=$step pinned").that(remembered.pinned)
+                        .containsExactlyElementsIn(reference.pinned)
+                    assertWithMessage("seed=$seed step=$step loads").that(remembered.loadArgs)
+                        .containsExactlyElementsIn(reference.loadArgs).inOrder()
+                }
+
+                fun keysOf(page: Int) = document.value.pages[page].overlays.map { (it as StrokeElement).body }
+
+                fun save() {
+                    // 저장 — 이전 세션이 아는 문서 밖 키 끌어올림, 문서 키 재결선(새 세션의 컨테이너 무게).
+                    val docKeys: Set<BodyKey> = (0 until 8).flatMap { keysOf(it) }.toSet()
+                    val sizes = docKeys.associateWith { 6L + random.nextInt(9) }
+                    both.forEach { it.save(docKeys, sizes) }
+                }
+
+                settle(-1)
                 repeat(30) { step ->
-                    when (random.nextInt(5)) {
+                    when (random.nextInt(7)) {
                         0 -> visible = setOf(ids[random.nextInt(8)])
                         1 -> {
                             // 획 하나 더함 — 편집 고정(세대 +1)과 문서 변경.
                             val p = random.nextInt(8)
                             val key = keys.stroke("s$seed-$step")
-                            listOf(remembered, reference).forEach { it.pin(key, BODY) }
-                            replacePage(p, document.value.pages[p].overlays + stroke("e$seed-$step", key))
+                            both.forEach { it.pin(key, BODY) }
+                            replacePages(p to document.value.pages[p].overlays + stroke("e$seed-$step", key))
                         }
                         2 -> {
                             // 획 하나 지움(Undo 이력이 쥔다고 보고 저장소는 그대로).
                             val p = random.nextInt(8)
                             val overlays = document.value.pages[p].overlays
-                            if (overlays.isNotEmpty()) replacePage(p, overlays.drop(1))
+                            if (overlays.isNotEmpty()) replacePages(p to overlays.drop(1))
                         }
-                        3 -> {
-                            // 저장 — 문서 밖 키 끌어올림, 문서 키 재결선.
-                            val docKeys = document.value.pages.flatMap { pg -> pg.overlays.map { (it as StrokeElement).body } }.toSet()
-                            listOf(remembered, reference).forEach { it.save(docKeys) }
+                        3 -> save()
+                        4 -> {
+                            // 스포이드 적재 — 관리자 밖의 load. 앱의 스포이드처럼 보이는 페이지의 원본을 올린다(계획 계기가 아니다).
+                            val ks = (0 until 8).filter { ids[it] in visible }.flatMap { keysOf(it) }
+                            both.forEach { runBlocking { it.load(ks) } }
+                        }
+                        5 -> {
+                            // 다른 페이지의 원본을 이 페이지에도 둔다(같은 원본의 붙여넣기 · Undo) — 공유 키.
+                            val p = random.nextInt(8)
+                            val shared = keysOf(random.nextInt(8)).randomOrNull(random)
+                            if (shared != null) {
+                                replacePages(p to document.value.pages[p].overlays + stroke("c$seed-$step", shared))
+                            }
                         }
                         else -> {
-                            // 스포이드 적재 — 관리자 밖의 load. 앱의 스포이드처럼 보이는 페이지의 원본을 올린다(계획 계기가 아니다).
-                            val ks = document.value.pages.filter { it.id in visible }
-                                .flatMap { pg -> pg.overlays.map { (it as StrokeElement).body } }
-                            listOf(remembered, reference).forEach { kotlinx.coroutines.runBlocking { it.load(ks) } }
+                            // 적재 실패 — 메모리에 없는 원본 하나를 읽지 못하는 동안 계획이 돌고, 읽게 된 뒤 다음 계획이 다시 시도한다.
+                            val failing = (0 until 8).flatMap { keysOf(it) }
+                                .filter { it !in remembered.resident && it !in remembered.pinned }
+                                .randomOrNull(random)
+                            both.forEach { it.failing = failing }
+                            save()
+                            settle(step)
+                            both.forEach { it.failing = null }
+                            save()
                         }
                     }
-                    longLived.onVisiblePages(visible)
-                    advanceUntilIdle()
-                    planFresh(reference, visible)
-
-                    assertThat(remembered.resident).containsExactlyElementsIn(reference.resident)
-                    assertThat(remembered.pinned).containsExactlyElementsIn(reference.pinned)
+                    settle(step)
                 }
+
+                // 기억이 실제로 쓰였다 — 오래 사는 관리자가 무게를 덜 묻고 축출을 덜 불렀다.
+                assertThat(remembered.weightCalls).isLessThan(reference.weightCalls)
+                assertThat(remembered.evictCalls).isLessThan(reference.evictCalls)
             }
         }
     }
@@ -364,10 +476,18 @@ class ResidencyControllerMemoTest {
         return ResidencyController(scope, budget, document, NoLogger, dispatcher)
     }
 
-    private fun replacePage(index: Int, overlays: List<com.starpiece.docunote.domain.document.model.PageElement>) {
-        val current = document.value.pages[index]
-        val next = PermanentPage(id = current.id, pageSettings = current.pageSettings, overlays = overlays, flow = (current as PermanentPage).flow)
-        document.value = Document(id = document.value.id, pages = document.value.pages.toMutableList().also { it[index] = next })
+    /** 처음 문서의 원본 키(와 [extra])를 컨테이너가 아는 가짜 저장소. */
+    private fun fakeStore(vararg extra: BodyKey, memory: Long = 10) =
+        FakeStore(known = pageKeys.flatten() + extra, memoryDefault = memory)
+
+    /** 페이지들의 overlay 를 한 번의 문서 변경으로 바꾼다. */
+    private fun replacePages(vararg changes: Pair<Int, List<PageElement>>) {
+        val next = document.value.pages.toMutableList()
+        for ((index, overlays) in changes) {
+            val current = next[index] as PermanentPage
+            next[index] = PermanentPage(id = current.id, pageSettings = current.pageSettings, overlays = overlays, flow = current.flow)
+        }
+        document.value = Document(id = document.value.id, pages = next)
     }
 
     private fun page(name: String, strokeKeys: List<StrokeBodyKey>): PermanentPage {
@@ -388,7 +508,7 @@ class ResidencyControllerMemoTest {
     )
 
     /** 이미지 원본 키를 쥔 element. */
-    private fun imageless(key: MediaBodyKey) = ImageElement(
+    private fun imageElement(key: MediaBodyKey) = ImageElement(
         id = ElementId("image-${key.raw}-${counter++}"),
         bounds = RectEMU(0, 0, 10, 10),
         zOrder = 0,
@@ -411,9 +531,15 @@ class ResidencyControllerMemoTest {
 
     /**
      * 포트 계약대로의 가짜 저장소 — 세대: load 호출마다 · 하나 이상 내린 축출 · pin 마다 · 상주를 옮긴 끌어올림. 고정 전환:
-     * 끌어올림(옮긴 것이 있을 때) · 재결선. 무게: 고정 · 상주는 메모리 무게, 그 밖은 컨테이너 추정(기본 10).
+     * 끌어올림(옮긴 것이 있을 때) · 재결선(언제나). 무게: 고정 · 상주는 메모리 무게, 그 밖은 컨테이너 추정. 컨테이너가 아는
+     * 키([known] — 처음 문서 · 마지막 재결선의 저장 문서 키)는 끌어올림의 대상이다.
      */
-    private class FakeStore : BodyStore by TestBodies.store {
+    private class FakeStore(
+        known: Collection<BodyKey>,
+        private val containerDefault: Long = 10,
+        private val memoryDefault: Long = 10,
+    ) : BodyStore by TestBodies.store {
+        val known = HashSet(known)
         val resident = HashSet<BodyKey>()
         val pinned = HashSet<BodyKey>()
         val containerWeight = HashMap<BodyKey, Long>()
@@ -455,13 +581,13 @@ class ResidencyControllerMemoTest {
             weightCalls++
             askedKeys += key
             return when (key) {
-                in pinned -> BodyWeight(memoryWeight[key] ?: 10, pinned = true)
-                in resident -> BodyWeight(memoryWeight[key] ?: 10, pinned = false)
-                else -> BodyWeight(containerWeight[key] ?: 10, pinned = false)
+                in pinned -> BodyWeight(memoryWeight[key] ?: memoryDefault, pinned = true)
+                in resident -> BodyWeight(memoryWeight[key] ?: memoryDefault, pinned = false)
+                else -> BodyWeight(containerWeight[key] ?: containerDefault, pinned = false)
             }
         }
 
-        override fun pinnedBytes(): Long = pinned.sumOf { memoryWeight[it] ?: 10 }
+        override fun pinnedBytes(): Long = pinned.sumOf { memoryWeight[it] ?: memoryDefault }
         override val pinTransitions: StateFlow<Long> = transitions
         override fun residencyGeneration(): Long = generation
 
@@ -471,23 +597,27 @@ class ResidencyControllerMemoTest {
             generation++
         }
 
-        /** 저장 — 문서 밖 키(관리자가 아는 상주 · 컨테이너)를 고정으로, 그다음 문서 키의 고정을 상주로. */
-        fun save(docKeys: Set<BodyKey>) {
-            val outside = resident.filter { it !in docKeys }
-            if (outside.isNotEmpty()) {
-                resident -= outside.toSet()
-                pinned += outside
-                generation++
-                transitions.value++
+        /** 저장 — 컨테이너가 아는 문서 밖 키(상주 · 컨테이너)를 고정으로, 그다음 문서 키를 재결선. */
+        fun save(docKeys: Set<BodyKey>, containerAfter: Map<BodyKey, Long> = emptyMap()) {
+            val outside = known.filter { it !in docKeys && it !in pinned }
+            var fromResident = false
+            for (key in outside) {
+                if (resident.remove(key)) fromResident = true
+                pinned += key
             }
-            rebind(docKeys)
+            if (fromResident) generation++
+            if (outside.isNotEmpty()) transitions.value++
+            rebind(docKeys, containerAfter)
         }
 
-        /** 재결선 — [saved] 의 고정을 상주로, 고정 전환 +1, 세대 그대로. */
-        fun rebind(saved: Set<BodyKey>) {
+        /** 재결선 — [saved] 의 고정을 상주로, 컨테이너가 아는 키는 [saved], 새 세션의 컨테이너 무게, 고정 전환 +1, 세대 그대로. */
+        fun rebind(saved: Set<BodyKey>, containerAfter: Map<BodyKey, Long> = emptyMap()) {
             val moved = pinned.filter { it in saved }
             pinned -= moved.toSet()
             resident += moved
+            known.clear()
+            known += saved
+            containerWeight.putAll(containerAfter)
             transitions.value++
         }
     }

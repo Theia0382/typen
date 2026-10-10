@@ -170,7 +170,7 @@ class ResidencyController(
         }
 
         // 내릴 것이 생길 수 있을 때만 축출한다 — 창을 떠난 페이지, 키 집합이 바뀐 페이지(지운 키의 상주), 기억을 버린 계획,
-        // 저장의 재결선(고정에서 상주로 바뀐 원본이 창 밖에 있을 수 있다 — 2.x 문서의 첫 저장).
+        // 저장의 재결선(창 밖 페이지에 편집이 고정한 원본이 상주로 바뀌었을 수 있다 — 떠난 페이지가 없어도 내려야 한다).
         val keysOf = keep.associateWith { pageById.getValue(it).keys }
         val mayEvict = forgotAll || partlyForgot || keysChanged || (lastKeep - keep).isNotEmpty()
         val evicted = if (mayEvict) store.evictExcept(keysOf.values.flatMapTo(HashSet()) { it }) else 0
