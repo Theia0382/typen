@@ -214,6 +214,13 @@ class DnoteImportInspectorTest {
     }
 
     @Test
+    fun `중앙 디렉터리 안에서는 선언과 실제가 맞아도 로컬 순차 해석과 다른 바이트를 보면 손상으로 거부한다`() {
+        assertThrows(CorruptedContainerException::class.java) {
+            DnoteImportInspector.inspect(fixture(ImportFixtureFiles.OVERLAPPING_ENTRIES_SELF_CONSISTENT))
+        }
+    }
+
+    @Test
     fun `로컬 헤더와 중앙 디렉터리의 CRC 가 다르면 손상으로 거부한다`() {
         assertThrows(CorruptedContainerException::class.java) {
             DnoteImportInspector.inspect(fixture(ImportFixtureFiles.CRC_MISMATCH))

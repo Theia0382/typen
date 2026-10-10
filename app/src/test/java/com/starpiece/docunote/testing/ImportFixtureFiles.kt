@@ -20,6 +20,13 @@ object ImportFixtureFiles {
     /** 중앙 디렉터리의 두 항목(`pages/…/strokes` · `pages/…/lod`)이 같은 로컬 데이터를 가리킨다. */
     const val OVERLAPPING_ENTRIES = "overlapping-entries.dnote"
 
+    /**
+     * [OVERLAPPING_ENTRIES] 에서 중앙 디렉터리 `pages/…/lod` 의 CRC-32 · 압축 크기 · 풀린 크기까지 가리키는 `pages/…/strokes`
+     * 데이터의 값으로 맞췄다 — 중앙 디렉터리 해석 안에서는 선언과 실제가 맞고, 로컬 순차 해석이 같은 순번에서 센 크기 · CRC 와만
+     * 다르다.
+     */
+    const val OVERLAPPING_ENTRIES_SELF_CONSISTENT = "overlapping-entries-self-consistent.dnote"
+
     /** `pages/…/strokes` 의 CRC-32 가 로컬 헤더와 중앙 디렉터리에서 다르다. */
     const val CRC_MISMATCH = "crc-mismatch.dnote"
 
