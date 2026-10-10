@@ -41,7 +41,7 @@ interface BodyPinning {
      * 편집이 새로 만든 원본을 메모리에 고정한다. 고정은 [key] 인스턴스를 쥔 값이 있는 동안 남는다.
      *
      * @throws IllegalStateException [key] 가 이미 다른 원본 인스턴스로 고정된 경우(같은 키는 언제나 같은 원본이다).
-     *   같은 인스턴스를 다시 고정하면 아무 일도 없다.
+     *   같은 인스턴스를 다시 고정하면 고정 상태는 그대로다([BodyResidency.residencyGeneration] 은 이 호출도 센다).
      */
     fun pin(key: StrokeBodyKey, body: StrokeBody)
 

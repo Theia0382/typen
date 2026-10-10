@@ -192,14 +192,16 @@ class ResidencyControllerTest {
     @Test
     fun planLog_countsWhatTheStoreEvicted_andTheHiddenPinnedBytes() = runTest {
         val logs = CopyOnWriteArrayList<String>()
-        val store = RecordingStore(pinnedOutside = 7)
+        // 저장소 고정 합 17 = 보이지 않는 p0 의 고정 k0 10 + 어느 페이지에도 없는 고정 7.
+        val store = RecordingStore(pinnedTotal = 17, pinned = setOf(k0))
         // 어느 페이지에도 없는 k3 가 상주로 남아 있다.
         store.load(listOf(k3))
         store.calls.clear()
         val controller = controller(logger = DebugRecordingLogger(logs))
         controller.bind(store)
 
-        // 예산 15 − 보이지 않는 곳 고정 7 = 8 → p2 10 > 8 이라 남길 페이지는 p1 뿐. 축출이 레이아웃 밖 k3 를 내린다.
+        // 보이지 않는 곳 고정 = 17 − 보이는 p1 고정 0 = 17, 예산 15 − 17 → 0 이라 남길 페이지는 p1 뿐. 축출이 레이아웃 밖 k3 를
+        // 내린다. 로그의 고정 값은 보이지 않는 p0 의 고정까지 센 17 이다(어느 페이지에도 없는 고정만이면 7).
         controller.onVisiblePages(setOf(p1))
         advanceUntilIdle()
 
@@ -207,7 +209,7 @@ class ResidencyControllerTest {
         val plans = plans(logs)
         assertThat(plans).hasSize(1)
         assertThat(plans[0]).contains(" evicted=1 ")
-        assertThat(plans[0]).contains(" pinnedOutside=7 ")
+        assertThat(plans[0]).contains(" pinnedOutside=17 ")
     }
 
     @Test
@@ -282,7 +284,7 @@ class ResidencyControllerTest {
     @Test
     fun pinnedBodiesOutsideEveryPage_comeOutOfTheBudget() = runTest {
         // 어느 페이지에도 없는 고정 원본 10 — 예산 15 − 10 = 5 라 p2 · p0 모두 안 맞는다.
-        val store = RecordingStore(pinnedOutside = 10)
+        val store = RecordingStore(pinnedTotal = 10)
         val controller = controller()
         controller.bind(store)
 
@@ -352,12 +354,16 @@ class ResidencyControllerTest {
         override fun error(tag: String, message: String, throwable: Throwable?) = Unit
     }
 
-    /** 호출을 기록하는 저장소 대역 — 키마다 무게 10(고정 아님), 올린 키만 메모리에 있다. */
+    /**
+     * 호출을 기록하는 저장소 대역 — 키마다 무게 10([pinned] 의 키만 고정), 올린 키만 메모리에 있다. 고정 합은 [pinnedTotal]
+     * (어느 페이지에도 없는 고정까지 센 저장소 값)이다.
+     */
     private class RecordingStore(
         private val failing: BodyKey? = null,
         private val gated: BodyKey? = null,
         private val gate: CompletableDeferred<Unit>? = null,
-        private val pinnedOutside: Long = 0,
+        private val pinnedTotal: Long = 0,
+        private val pinned: Set<BodyKey> = emptySet(),
         transitions: StateFlow<Long>? = null,
     ) : BodyStore by TestBodies.store {
         override val pinTransitions: StateFlow<Long> = transitions ?: BodyResidency.NO_PIN_TRANSITIONS
@@ -391,9 +397,9 @@ class ResidencyControllerTest {
 
         override fun residencyGeneration(): Long = generation
 
-        override fun weightOf(key: BodyKey): BodyWeight = BodyWeight(10, pinned = false)
+        override fun weightOf(key: BodyKey): BodyWeight = BodyWeight(10, pinned = key in pinned)
 
-        override fun pinnedBytes(): Long = pinnedOutside
+        override fun pinnedBytes(): Long = pinnedTotal
 
         private fun names(keys: Collection<BodyKey>) = keys.map { it.raw }.sorted().joinToString(",")
     }

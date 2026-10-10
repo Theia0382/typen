@@ -126,8 +126,8 @@ class ResidencyPlannerTest {
         // 대조: 공유 없이 각자 고정 30(합 60)이면 같은 결과.
         val separate = plan(pages(pinned = listOf(0, 0, 30, 30, 0, 0)), setOf(ids[2], ids[3]), budgetBytes = 25, pinnedTotal = 60)
 
-        assertThat(shared).containsExactly(ids[2], ids[3], ids[4], ids[1])
         assertThat(separate).containsExactly(ids[2], ids[3], ids[4], ids[1])
+        assertThat(shared).containsExactly(ids[2], ids[3], ids[4], ids[1])
     }
 
     @Test
