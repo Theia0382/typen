@@ -107,6 +107,7 @@ class ResidencyController(
 
         val pageById = doc.pages.associateBy { it.id }
         val keysOf = keep.associateWith { pageById.getValue(it).bodyKeys() }
+        val evicted = doc.pages.sumOf { page -> if (page.id in keep) 0 else page.bodyKeys().count { store.isResident(it) } }
         store.evictExcept(keysOf.values.flatMapTo(HashSet()) { it })
 
         var loaded = 0
@@ -124,7 +125,7 @@ class ResidencyController(
         }
         logger.debug(
             TAG,
-            "residency plan visible=${pages.size} keep=${keep.size} loaded=$loaded failed=$failed " +
+            "residency plan visible=${pages.size} keep=${keep.size} evicted=$evicted loaded=$loaded failed=$failed " +
                 "pinnedOutside=$pinnedOutside ms=${(System.nanoTime() - startNanos) / 1_000_000}",
         )
     }
@@ -146,6 +147,9 @@ class ResidencyController(
         store.load(keys)
         return true
     }
+
+    /** [key] 의 원본이 내릴 수 있는 상주로 메모리에 있는가 — 고정 원본은 내리지 않으므로 세지 않는다. */
+    private fun BodyStore.isResident(key: BodyKey): Boolean = peekAny(key) != null && !weightOf(key).pinned
 
     private fun BodyLookup.peekAny(key: BodyKey): Any? = when (key) {
         is StrokeBodyKey -> peek(key)

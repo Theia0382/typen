@@ -483,7 +483,7 @@ private fun RecoveredSnapshotContent(
     }
 }
 
-/** 복구 사이드카 읽기 결과 — [Corrupted] 는 사이드카 소거가 끝난 상태다(저장소의 손상 처분 또는 원본 올리기 실패 뒤 소거). */
+/** 복구 사이드카 읽기 결과 — [Corrupted] 는 저장소의 손상 처분으로 사이드카 소거가 끝난 상태다. */
 private sealed interface RecoveredSnapshotResult {
     data class Loaded(val opened: OpenedDocument) : RecoveredSnapshotResult
     data object Corrupted : RecoveredSnapshotResult

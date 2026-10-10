@@ -3,6 +3,7 @@ package com.starpiece.docunote.application.residency
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.TestBodies
 import com.starpiece.docunote.createPermanentPage
+import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.body.BodyKey
 import com.starpiece.docunote.domain.document.body.BodyKeys
@@ -69,10 +70,10 @@ class ResidencyControllerTest {
      * 테스트 스케줄러 위의 관리자 — 갱신 코루틴은 끝나지 않는 수집이라 테스트가 끝날 때 범위를 닫는다. `backgroundScope` 는
      * 쓰지 않는다 — `advanceUntilIdle` 이 그 작업을 진행시키지 않는다.
      */
-    private fun TestScope.controller(budget: Long = 15): ResidencyController {
+    private fun TestScope.controller(budget: Long = 15, logger: Logger = NoOpLogger): ResidencyController {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val scope = CoroutineScope(dispatcher + SupervisorJob()).also { scopes += it }
-        return ResidencyController(scope, budget, document, NoOpLogger, dispatcher)
+        return ResidencyController(scope, budget, document, logger, dispatcher)
     }
 
     @Test
@@ -161,6 +162,25 @@ class ResidencyControllerTest {
     }
 
     @Test
+    fun planLog_countsTheResidentOriginalsItEvicts() = runTest {
+        val logs = CopyOnWriteArrayList<String>()
+        val store = RecordingStore()
+        val controller = controller(logger = DebugRecordingLogger(logs))
+        controller.bind(store)
+        controller.onVisiblePages(setOf(p1))
+        advanceUntilIdle()
+
+        // {p1, p2} 가 올라 있다가 화면이 p0 으로 넘어갔다 — 새 계획 {p0, p1} 밖의 상주 원본은 k2 하나.
+        controller.onVisiblePages(setOf(p0))
+        advanceUntilIdle()
+
+        val plans = logs.filter { it.startsWith("residency plan") }
+        assertThat(plans).hasSize(2)
+        assertThat(plans[0]).contains(" evicted=0 ")
+        assertThat(plans[1]).contains(" evicted=1 ")
+    }
+
+    @Test
     fun pinnedBodiesOutsideEveryPage_comeOutOfTheBudget() = runTest {
         // 어느 페이지에도 없는 고정 원본 10 — 예산 15 − 10 = 5 라 p2 · p0 모두 안 맞는다.
         val store = RecordingStore(pinnedOutside = 10)
@@ -219,6 +239,17 @@ class ResidencyControllerTest {
         body = key,
         lod = LodFactory.strokeLod(BODY),
     )
+
+    /** 디버그 로그 문면만 모으는 로거 — 계획 로그(실기기 판정 앵커)의 값을 본다. */
+    private class DebugRecordingLogger(private val messages: MutableList<String>) : Logger {
+        override fun verbose(tag: String, message: String) = Unit
+        override fun debug(tag: String, message: String) {
+            messages += message
+        }
+        override fun info(tag: String, message: String) = Unit
+        override fun warning(tag: String, message: String) = Unit
+        override fun error(tag: String, message: String, throwable: Throwable?) = Unit
+    }
 
     /** 호출을 기록하는 저장소 대역 — 키마다 무게 10(고정 아님), 올린 키만 메모리에 있다. */
     private class RecordingStore(

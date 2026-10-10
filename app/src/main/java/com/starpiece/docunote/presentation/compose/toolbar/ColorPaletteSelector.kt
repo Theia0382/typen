@@ -124,7 +124,8 @@ private enum class PaletteModalMode { GRID, CUSTOM, EYEDROPPER }
  * **스포이드**: [documentColorSnapshotProvider] 가 있으면 격자 카드에 "스포이드" 항목이 뜬다. 항목을
  * 누르면 provider 를 코루틴에서 한 번 불러 효과 없는 문서 그림을 얻고(provider 는 보이는 페이지의 원본이 오를 때까지
  * 기다린다 — 그동안 격자 카드 그대로, 기다리는 중 다시 누르면 무시한다. 못 얻으면 격자 카드에 머문다 — 원인 로그는
- * provider 쪽이 남긴다. 결과 전에 셀렉터가 사라지면 아무것도 하지 않는다), 같은 창 안에서 카드를 [EyedropperCard] 로 바꾼다 — 표시 방식만
+ * provider 쪽이 남긴다. 그림이 왔을 때 격자 카드를 이미 떠났으면(팔레트 닫힘 · 사용자 지정 색 카드) 그림을 쓰지 않고
+ * 해제하며, 셀렉터가 사라지면 아무것도 하지 않는다), 같은 창 안에서 카드를 [EyedropperCard] 로 바꾼다 — 표시 방식만
  * [PaletteModalPresentation.FullWindow] 로 바뀌고 `PaletteModalWindow(` 호출 자리는 하나라 창 ·
  * 양보가 이어진다(텍스트 선택이 남는다). 고르면 그 RGB 를 이 표면 알파로 합성해 [onColorSelected] 로
  * 커밋하고 RGB 를 [onRecentColorUsed] 로 바로 기록한 뒤(최근 행 탭과 같은 순서) 격자 카드로 돌아온다.
@@ -209,7 +210,8 @@ internal fun ColorPaletteSelector(
 
     /**
      * 격자 카드의 "스포이드" 항목 — 그림을 얻을 때까지 격자 카드에 머물고, 얻지 못하면(provider 가 null) 그대로다. 기다리는
-     * 요청이 있으면 다시 누른 것은 무시한다.
+     * 요청이 있으면 다시 누른 것은 무시한다. 기다리는 사이 격자 카드를 떠났으면 받은 그림을 쓰지 않고 해제한다 — 닫은
+     * 팔레트가 스포이드 카드로 다시 열리지 않는다.
      */
     val eyedropperScope = rememberCoroutineScope()
     val eyedropperRequest = remember { mutableStateOf<Job?>(null) }
@@ -217,10 +219,12 @@ internal fun ColorPaletteSelector(
         {
             if (eyedropperRequest.value?.isActive != true) {
                 eyedropperRequest.value = eyedropperScope.launch {
-                    val snapshot = withMainResume { provider() }
-                    snapshot?.let {
-                        eyedropperSnapshot = it
+                    val snapshot = withMainResume { provider() } ?: return@launch
+                    if (paletteMode == PaletteModalMode.GRID) {
+                        eyedropperSnapshot = snapshot
                         paletteMode = PaletteModalMode.EYEDROPPER
+                    } else {
+                        snapshot.bitmap.recycle()
                     }
                 }
             }
