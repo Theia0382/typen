@@ -20,11 +20,7 @@ internal class IdleFrameCountMetric : TraceMetric() {
         traceSession: TraceProcessor.Session,
     ): List<Metric.Measurement> {
         val count = traceSession.query(
-            """
-            SELECT COUNT(*) AS n FROM actual_frame_timeline_slice s
-            JOIN process p USING (upid)
-            WHERE p.name LIKE '${captureInfo.targetPackageName}%'
-            """.trimIndent()
+            targetFrameTimelineQuery("actual_frame_timeline_slice", "COUNT(*) AS n", captureInfo.targetPackageName)
         ).first().long("n")
         return listOf(Metric.Measurement(NAME, count.toDouble()))
     }

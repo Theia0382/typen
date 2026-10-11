@@ -50,9 +50,11 @@ class FrameTimingBenchmark {
 
     /** S3 element 드래그 — 1 쪽 사각형을 탭으로 선택해 두고, 오른쪽으로 끌었다가 되돌린다. */
     @Test
-    fun s3ElementDrag() = measure(prepare = { g -> tap(g.page(0.5f, 0.45f)); Thread.sleep(PREPARE_SETTLE_MS) }) { g ->
-        val start = g.page(0.5f, 0.45f)
-        val moved = g.page(0.65f, 0.45f)
+    fun s3ElementDrag() = measure(
+        prepare = { g -> tap(g.page(RECT_CENTER_X, RECT_CENTER_Y)); Thread.sleep(PREPARE_SETTLE_MS) },
+    ) { g ->
+        val start = g.page(RECT_CENTER_X, RECT_CENTER_Y)
+        val moved = g.page(DRAG_TO_X, RECT_CENTER_Y)
         swipe(start, moved, DRAG_MS)
         swipe(moved, start, DRAG_MS)
     }
@@ -135,6 +137,13 @@ class FrameTimingBenchmark {
 
         /** 준비 조작(선택 탭) 뒤 측정 창 전 대기 — 선택 표시 · 메뉴 등장이 측정 창에 섞이지 않게 한다. */
         const val PREPARE_SETTLE_MS = 1_000L
+
+        /** 1 쪽 사각형의 중심(페이지 비율) — 선택 탭과 끌기 시작점. */
+        const val RECT_CENTER_X = 0.5f
+        const val RECT_CENTER_Y = 0.45f
+
+        /** 끌기 끝점의 페이지 x 비율 — 중심에서 0.15 오른쪽(사각형 폭 0.31 의 약 절반). */
+        const val DRAG_TO_X = 0.65f
         const val DRAG_MS = 1_500L
 
         /** 첫 단락(쪽 머리 문구 한 줄)의 세로 가운데 — 페이지 y 0.139 ~ 0.151. */

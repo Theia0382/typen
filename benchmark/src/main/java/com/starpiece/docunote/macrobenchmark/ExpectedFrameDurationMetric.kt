@@ -12,8 +12,9 @@ import kotlin.math.ceil
  *
  * `frameOverrunMs` 의 데드라인은 그 순간의 화면 주기라, 패널이 120 Hz 아래로 내려간 프레임에서는 overrun ≤ 0 이 120 Hz
  * 달성을 뜻하지 않는다. 그래서 프레임 판정의 전제(측정 중 120 Hz 유지)를 같은 trace 에서 잰다. 120 Hz 면 약 8.33,
- * 60 Hz 프레임이 5 % 넘게 섞이면 P95 가 16.67 로 올라간다. 판정 구간은 보고 도구(`tools/frame_report.py`)가 정한다.
- * 대상 앱 프레임이 trace 에 없으면 측정값을 내지 않는다(보고 도구가 "프레임 없음"으로 본다).
+ * 60 Hz 프레임이 5 % 넘게 섞이면 P95 가 16.67 로 올라간다. 판정 구간과 회차를 모으는 방식은 보고 도구
+ * (`tools/frame_report.py`)가 정한다. 대상 앱 프레임이 trace 에 없으면 측정값을 내지 않는다 — 보고 도구는 이 값이 없는
+ * 시나리오를 프레임 수가 0 이면 "프레임 없음", 프레임이 있으면 "판정 불가(주사율)"로 본다.
  */
 @OptIn(ExperimentalMetricApi::class)
 internal class ExpectedFrameDurationMetric : TraceMetric() {
@@ -22,11 +23,7 @@ internal class ExpectedFrameDurationMetric : TraceMetric() {
         traceSession: TraceProcessor.Session,
     ): List<Metric.Measurement> {
         val durationsMs = traceSession.query(
-            """
-            SELECT s.dur AS dur FROM expected_frame_timeline_slice s
-            JOIN process p USING (upid)
-            WHERE p.name LIKE '${captureInfo.targetPackageName}%'
-            """.trimIndent()
+            targetFrameTimelineQuery("expected_frame_timeline_slice", "s.dur AS dur", captureInfo.targetPackageName)
         ).map { it.long("dur") / NS_PER_MS }.sorted().toList()
         if (durationsMs.isEmpty()) return emptyList()
         return listOf(Metric.Measurement(NAME, percentile95(durationsMs)))
