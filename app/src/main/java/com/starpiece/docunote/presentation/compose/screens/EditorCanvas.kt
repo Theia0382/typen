@@ -1142,8 +1142,8 @@ fun EditorCanvas(
 
     // 가시 [PageViewport] list — culling 의 주축 offset 은 [transformState] 에서 읽는다
     //   (page scroll = TransformState 단독 SSoT). remember 키 중 하나가 바뀔 때마다 재산출하되, 같은 페이지 · 같은 원점이면
-    //   직전 목록 인스턴스를 그대로 쓴다([ViewportPagesReuse]) — 목록 인스턴스가 콘텐츠 Canvas 그리기 람다의 키라, 가시
-    //   페이지가 그대로인 pan · 확대 프레임에 본문을 다시 기록하지 않는다.
+    //   직전 목록 인스턴스를 그대로 쓴다([ViewportPagesReuse]) — 목록 인스턴스가 콘텐츠 Canvas 그리기 람다의 키 가운데
+    //   하나라, 가시 페이지가 그대로인 pan · 확대 프레임에 목록 때문에 본문을 다시 기록하지 않는다.
     val viewportPagesReuse = remember { ViewportPagesReuse() }
     val viewportPages = remember(document, transformState, viewportSize, dpi, appliedAxis) {
         // 재산출 횟수가 프레임 측정의 지표다(구간은 remember 재계산 때만 생긴다)

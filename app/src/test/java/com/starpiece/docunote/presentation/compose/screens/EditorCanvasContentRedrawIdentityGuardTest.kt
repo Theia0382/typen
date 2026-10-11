@@ -129,16 +129,13 @@ class EditorCanvasContentRedrawIdentityGuardTest : BaseTest() {
         val start = viewport.top - PageNavigationGuardHarness.contentAnchorRootY(composeTestRule)
         val end = start + viewport.height
         return (0 until PAGE_COUNT).filter { index ->
-            val pageTop = index * PAGE_HEIGHT_PX
-            maxOf(start, pageTop) < minOf(end, pageTop + PAGE_HEIGHT_PX)
+            val pageTop = index * PageNavigationGuardHarness.PAGE_HEIGHT_PX
+            maxOf(start, pageTop) < minOf(end, pageTop + PageNavigationGuardHarness.PAGE_HEIGHT_PX)
         }
     }
 
     private companion object {
         const val PAGE_COUNT = 3
-
-        /** 하네스 페이지 높이(px) — [PageNavigationGuardHarness.PAGE_HEIGHT_PX] 와 같은 손계산 리터럴. */
-        const val PAGE_HEIGHT_PX = 900f
 
         /** 가시 페이지 집합을 바꾸지 않는 작은 pan 거리(px) — 진입 배치에서 다음 페이지 경계까지는 수백 px 남는다. */
         const val SMALL_PAN_PX = 100f
