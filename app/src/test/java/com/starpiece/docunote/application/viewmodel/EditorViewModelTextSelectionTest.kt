@@ -61,7 +61,6 @@ class EditorViewModelTextSelectionTest {
  every { editorEngine.canUndo } returns false
  every { editorEngine.canRedo } returns false
  justRun { editorEngine.rebindLayoutEngine(any()) }
- every { editorEngine.resolveDisplayPageId(any(), any(), any()) } returns null
 
  initialDocument = Document.createEmpty()
  firstPage = initialDocument.pages.first() as PermanentPage

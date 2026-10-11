@@ -501,7 +501,7 @@ class EditorEngineImplFormatInheritanceTest {
             document = document,
             cursor = cursor,
             selection = selection,
-            command = EditorCommand.DeletePage
+            command = EditorCommand.DeletePage(engine.resolveDisplayPageId(document, cursor, selection)!!)
         )
 
         assertEquals(ExecutionOutcome.Success, result.outcome)
@@ -582,7 +582,7 @@ class EditorEngineImplFormatInheritanceTest {
             document = document,
             cursor = cursor,
             selection = selection,
-            command = EditorCommand.DeletePage
+            command = EditorCommand.DeletePage(engine.resolveDisplayPageId(document, cursor, selection)!!)
         )
 
         assertEquals(ExecutionOutcome.Success, result.outcome)
@@ -1131,7 +1131,7 @@ class EditorEngineImplFormatInheritanceTest {
 
     /**
      * 흐름 횡단 forward 선택(PA "Hello"@2 → PB "World"@3, 커서 = focus) 위 새 페이지 삽입 — 위치는
-     * 선택 시작점 소유 PA 뒤(ADR-0135)이고, 첫 문단 서식도 같은 시작점의 삽입 base(PA 평문)에서
+     * anchor 로 실은 PA 뒤이고, 첫 문단 서식은 anchor 와 별개로 선택 시작점의 삽입 base(PA 평문)에서
      * 온다(ADR-0137). focus 가 있는 PB 의 굵은 서식은 원천이 아니다.
      */
     @Test

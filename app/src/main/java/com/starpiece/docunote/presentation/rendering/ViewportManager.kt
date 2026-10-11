@@ -486,19 +486,20 @@ class ViewportManagerImpl(
     }
 
     /**
-     * 방향을 바꾼 뒤의 배치 — [anchor] 지점을 이 산출점의 축 배치에서 화면 중앙에 두고 배율은
-     * [scale] 그대로 쓴다 (얇은 위임, [ViewportCalculator.computeAxisSwitchTransform]).
+     * 앵커 중앙 배치 — [anchor] 지점을 이 산출점의 축 배치에서 화면 중앙에 두고 배율은 [scale]
+     * 그대로 쓴다 (얇은 위임, [ViewportCalculator.computeAnchorCenteredTransform] — 방향 전환과 페이지
+     * 명령 뒤 화면 유지가 부른다).
      *
      * 앵커 해상([anchorContentPointPx])과 목표점 산식([placeContentPointAtCenter])은
      * [computeInitialTransform] 의 앵커 갈래와 같은 함수다 — 다른 점은 배율이 fit-whole 이 아니라
-     * 전환 직전 배율이라는 것뿐이다. 결과는 [constrainTransform] 을 지난다.
+     * 호출 직전 배율이라는 것뿐이다. 결과는 [constrainTransform] 을 지난다.
      *
      * [viewportSize] 의 width 또는 height <= 0(측정 전), 또는 빈 [Document.pages] 이면
      * [TransformState.IDENTITY].
      *
-     * @see ViewportCalculator.computeAxisSwitchTransform
+     * @see ViewportCalculator.computeAnchorCenteredTransform
      */
-    override fun computeAxisSwitchTransform(
+    override fun computeAnchorCenteredTransform(
         document: Document,
         anchor: ViewportAnchor,
         scale: Float,
@@ -533,7 +534,7 @@ class ViewportManagerImpl(
 
     /**
      * [anchor] 가 가리키는 페이지 지점을 content pixel 좌표로 해상한다
-     * ([computeInitialTransform] 의 앵커 목표점 · [computeAxisSwitchTransform] 산출 전용).
+     * ([computeInitialTransform] 의 앵커 목표점 · [computeAnchorCenteredTransform] 산출 전용).
      *
      * 페이지 해상 순서 — ① [anchor].[ViewportAnchor.pageId] 로 [document] 안에서 찾는다.
      * ② 없으면 [anchor].[ViewportAnchor.pageIndex] 를 `[0, document.pages.lastIndex]` 로
@@ -628,6 +629,40 @@ class ViewportManagerImpl(
         ) ?: return null
         val pageIndex = document.pages.indexOfFirst { it.id == hit.pageId }
         return ViewportAnchor(pageId = hit.pageId, pageIndex = pageIndex, point = hit.point)
+    }
+
+    /**
+     * viewport 중앙을 [pageId] 페이지의 page-local 점으로 캡처한다 (얇은 위임,
+     * [InputCoordinateResolver.captureViewportAnchorOn]).
+     *
+     * pivot = [ViewportPivot.center] ([viewportSize]) 을 pointer 좌표로도 transformOrigin provider 로도
+     * 그대로 [contentPixelToOwnerPageLocalEMU] 에 넘긴다 — [captureViewportAnchor] 와 같은 화면 중앙
+     * 해상이고, 기준 페이지만 호출자가 고른다. 점은 자르지 않는다.
+     *
+     * [viewportSize] 의 width 또는 height <= 0(측정 전)이거나 [pageId] 가 [document] 에 없으면 null.
+     */
+    override fun captureViewportAnchorOn(
+        document: Document,
+        pageId: PageId,
+        transformState: TransformState,
+        viewportSize: IntSize,
+        dpi: Float
+    ): ViewportAnchor? {
+        if (viewportSize.width <= 0 || viewportSize.height <= 0) return null
+        val pageIndex = document.pages.indexOfFirst { it.id == pageId }
+        if (pageIndex < 0) return null
+        val pivot = ViewportPivot.center(viewportSize)
+        val point = contentPixelToOwnerPageLocalEMU(
+            document = document,
+            contentX = pivot.x,
+            contentY = pivot.y,
+            ownerPageId = pageId,
+            dpi = dpi,
+            transformStateProvider = { transformState },
+            transformOriginScreenXProvider = { pivot.x },
+            transformOriginScreenYProvider = { pivot.y }
+        ) ?: return null
+        return ViewportAnchor(pageId = pageId, pageIndex = pageIndex, point = point)
     }
 
     /**

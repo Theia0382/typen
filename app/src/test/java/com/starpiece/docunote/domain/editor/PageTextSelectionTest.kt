@@ -406,63 +406,6 @@ class PageTextSelectionTest {
     }
 
     // =================================================================================
-    // anchorOwner
-    // =================================================================================
-
-    @Test
-    fun `anchorOwner returns cursor's owner when selection is collapsed`() {
-        val paragraphs = listOf(paragraphOf("Hello"))
-        val page = permanentPageOf(paragraphs)
-        val document = documentOf(page)
-        val cursor = Cursor(paragraphs[0].id, 2)
-
-        val owner = PageTextSelection.anchorOwner(document, cursor, Selection.collapsed(cursor))
-
-        assertEquals(page.id, owner?.id)
-    }
-
-    @Test
-    fun `anchorOwner returns the first flow's owner for a forward cross-flow selection`() {
-        val pageA = permanentPageOf(listOf(paragraphOf("Hello")))
-        val pageB = permanentPageOf(listOf(paragraphOf("World")))
-        val document = documentOf(pageA, pageB)
-        val anchor = Cursor(pageA.flow.paragraphs[0].id, 1)
-        val focus = Cursor(pageB.flow.paragraphs[0].id, 2)
-
-        val owner = PageTextSelection.anchorOwner(document, focus, Selection(anchor, focus))
-
-        assertEquals(pageA.id, owner?.id)
-    }
-
-    @Test
-    fun `anchorOwner returns the first flow's owner for a backward cross-flow selection`() {
-        val pageA = permanentPageOf(listOf(paragraphOf("Hello")))
-        val pageB = permanentPageOf(listOf(paragraphOf("World")))
-        val document = documentOf(pageA, pageB)
-        val anchor = Cursor(pageB.flow.paragraphs[0].id, 2)
-        val focus = Cursor(pageA.flow.paragraphs[0].id, 1)
-
-        val owner = PageTextSelection.anchorOwner(document, anchor, Selection(anchor, focus))
-
-        assertEquals(
-            "backward 선택의 시작점은 focus 다 — anchorOwner 는 anchor 가 아니라 focus 소유 페이지를 돌린다",
-            pageA.id,
-            owner?.id
-        )
-    }
-
-    @Test
-    fun `anchorOwner returns null when the anchor point's paragraph is unresolvable`() {
-        val page = permanentPageOf(listOf(paragraphOf("Hello")))
-        val document = documentOf(page)
-        val danglingCursor = Cursor(ParagraphId.generate(), 0)
-
-        val owner = PageTextSelection.anchorOwner(document, danglingCursor, Selection.collapsed(danglingCursor))
-
-        assertEquals(null, owner)
-    }
-
-    // =================================================================================
     // isFullySelected
     // =================================================================================
 

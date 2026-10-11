@@ -185,8 +185,9 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
 
         val sizeBeforeDelete = contentAnchorSize(composeTestRule)
 
-        // 순 -1 페이지 dispatch.
-        editorViewModel.deleteCurrentPage()
+        // 순 -1 페이지 dispatch — 방금 삽입한 말미 페이지(커서 · 점프 대상)를 지운다. 화면 유지 요청
+        //   없이(앵커 null) 현행 재-clamp 경로를 본다.
+        editorViewModel.deletePage(grownDocument.pages.last().id)
         composeTestRule.waitForIdle()
 
         val shrunkDocument = editorViewModel.document.value

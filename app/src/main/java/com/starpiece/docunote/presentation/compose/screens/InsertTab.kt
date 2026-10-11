@@ -131,9 +131,9 @@ import com.starpiece.docunote.presentation.input.InputMode
  * @param onEnterCrop crop 편집 진입 콜백 (crop 토글 off→on)
  * @param onCommitCrop crop 편집 종료·커밋 콜백 (crop 토글 on→off)
  * @param onImageInsertRequested 이미지 삽입 요청 콜백 (SAF 갤러리 열기)
- * @param onPageInsertRequested 새 페이지 삽입 요청 콜백 (선택 시작점, 선택이 없으면 커서 소유
- *   PermanentPage 뒤에 삽입)
- * @param onPageDeleteRequested 페이지 삭제 요청 콜백 (선택 인지 표시 페이지 파괴적 삭제 — 참고: editor Spec §8.7.1) — [canDeleteCurrentPage]
+ * @param onPageInsertRequested 새 페이지 삽입 요청 콜백 (사이드바 하이라이트 페이지의 소유
+ *   PermanentPage chain 뒤에 삽입)
+ * @param onPageDeleteRequested 페이지 삭제 요청 콜백 (사이드바 하이라이트 페이지 파괴적 삭제 — 참고: editor Spec §8.7.1) — [canDeleteCurrentPage]
  *   가 false 면 버튼이 비활성화되어 클릭이 발화하지 않는다. 파괴될 콘텐츠 유무에 따른 확인
  *   다이얼로그 게이팅은 호출자(EditorScreen) 책임이다 — 본 콜백은 항상 삭제 트리거 자체다
  * @param canDeleteCurrentPage 페이지 삭제 버튼 활성 여부 — 문서에 2개 이상의 page 가 남아있는지

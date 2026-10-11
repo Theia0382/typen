@@ -13,14 +13,11 @@ import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.docunote.domain.editor.fixtures.EphemeralPageScenario
 import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
-import com.starpiece.docunote.domain.layout.model.CaretPosition
-import com.starpiece.docunote.domain.layout.model.RectEMU
 import org.junit.Before
 import org.junit.Test
 
 /**
- * 단위 테스트 — `EditorEngineImpl.execute(DeletePage)` 의 (c) 경로 (StubLayoutEngine 경유,
- * Stage 6).
+ * 단위 테스트 — `EditorEngineImpl.execute(DeletePage)` 의 (c) 경로 (StubLayoutEngine 경유).
  *
  * # 검증 영역
  *
@@ -32,8 +29,11 @@ import org.junit.Test
  *   증거다.
  * - orphan fail-safe — 대상 [EphemeralPage] 가 어떤 [PermanentPage] 의 `ephemeralPageIds` 에도
  *   등록되어 있지 않으면 (I-D3 위반, 유효 Document 에서는 도달 불가) `NoOp` + 원본 무변동.
+ * - 삭제 뒤 커서 — 밴드 앞 문단의 커서는 그대로, 밴드 끝 문단 꼬리의 커서는 접합 문단의 같은
+ *   글자 앞, 밴드 안의 커서는 접합점. 밴드 끝 문단 뒤 문단의 커서(그대로)는 chain 재계산이
+ *   필요해 실엔진 통합 테스트가 맡는다.
  *
- * 경계 4 케이스(T18)의 실제 산출 정합성 · Undo 왕복(T20(c)) · fit 경계 대상 해상(T30) 은
+ * 경계 4 케이스(T18)의 실제 산출 정합성 · Undo 왕복(T20(c)) · fit 경계 offset 의 표시 페이지(T30) 는
  * `StubLayoutEngine.resolveCaretPosition` 이 입력과 무관하게 고정 응답을 반환해 실제 fit 계산을
  * 표현할 수 없으므로 실엔진 통합 테스트
  * ([com.starpiece.docunote.domain.editor.integration.EditorEngineImplRealLayoutEngineDeletePageIntegrationTest])
@@ -52,13 +52,6 @@ class EditorEngineImplDeletePageEphemeralTest {
         stubLayoutEngine = StubLayoutEngine()
         engine = EditorEngineImpl(layoutEngine = stubLayoutEngine)
     }
-
-    private fun caretAt(pageId: com.starpiece.docunote.domain.document.model.PageId): CaretPosition =
-        CaretPosition(
-            pageId = pageId,
-            rect = RectEMU(left = 0, top = 0, right = 0, bottom = 0),
-            baselineOffsetEmu = 0L
-        )
 
     // =================================================================================
     // R15 — invalidatedParagraphIds 명시 전달
@@ -83,13 +76,12 @@ class EditorEngineImplDeletePageEphemeralTest {
             charOffset = 0
         )
         val selection = Selection.collapsed(cursor)
-        stubLayoutEngine.stubCaretPosition = caretAt(scenario.ephemeralPageId)
 
         val result = engine.execute(
             document = document,
             cursor = cursor,
             selection = selection,
-            command = EditorCommand.DeletePage
+            command = EditorCommand.DeletePage(scenario.ephemeralPageId)
         )
 
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
@@ -115,6 +107,76 @@ class EditorEngineImplDeletePageEphemeralTest {
         assertThat(result.cursor.paragraphId).isEqualTo(worldParagraphId)
         assertThat(result.cursor.charOffset).isEqualTo(0)
         assertThat(result.selection.isCollapsed).isTrue()
+    }
+
+    // =================================================================================
+    // 삭제 뒤 커서 — 지워지는 밴드 밖의 커서는 같은 글자 앞에 남는다 (editor Spec §8.7.5)
+    // =================================================================================
+
+    /**
+     * owner = ["Hello", "World", "Bye"], 대상 밴드 = "World" 전체(`(1,0)..(2,0)`). 커서가 밴드
+     * 끝 문단("Bye")의 offset 2 — 'e' 앞 — 에 있으면, "World" 가 지워지고 "Bye" 가 "World" 의
+     * id 로 접합되므로 커서는 접합 문단의 offset 2 에 남는다(같은 글자 'e' 앞).
+     */
+    @Test
+    fun `밴드 끝 문단 꼬리의 커서는 접합 문단으로 옮겨 같은 글자 앞에 남는다`() {
+        val scenario = EditorEngineFixtures.ephemeralPageScenarioDocument()
+        val worldParagraphId = scenario.paragraphIds[1]
+        val document = withTrailingParagraph(scenario)
+        val owner = document.pages.first { it.id == scenario.parentPermanentPageId } as PermanentPage
+        val byeParagraphId = owner.flow.paragraphs[2].id
+        val cursor = Cursor(paragraphId = byeParagraphId, charOffset = 2)
+
+        val result = engine.execute(
+            document = document,
+            cursor = cursor,
+            selection = Selection.collapsed(cursor),
+            command = EditorCommand.DeletePage(scenario.ephemeralPageId)
+        )
+
+        assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(result.cursor.paragraphId).isEqualTo(worldParagraphId)
+        assertThat(result.cursor.charOffset).isEqualTo(2)
+        val joined = (result.document.pages.first { it.id == scenario.parentPermanentPageId } as PermanentPage)
+            .flow.paragraphs.first { it.id == worldParagraphId }
+        assertThat(joined.runs.joinToString("") { it.text }.substring(2)).isEqualTo("e")
+        assertThat(result.selection).isEqualTo(Selection.collapsed(result.cursor))
+    }
+
+    @Test
+    fun `밴드 앞 문단의 커서는 그대로 남는다`() {
+        val scenario = EditorEngineFixtures.ephemeralPageScenarioDocument()
+        val document = withTrailingParagraph(scenario)
+        val cursor = Cursor(paragraphId = scenario.paragraphIds[0], charOffset = 3)
+
+        val result = engine.execute(
+            document = document,
+            cursor = cursor,
+            selection = Selection.collapsed(cursor),
+            command = EditorCommand.DeletePage(scenario.ephemeralPageId)
+        )
+
+        assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(result.cursor).isEqualTo(cursor)
+    }
+
+    @Test
+    fun `밴드 안의 커서는 삭제 접합점으로 옮긴다`() {
+        val scenario = EditorEngineFixtures.ephemeralPageScenarioDocument()
+        val worldParagraphId = scenario.paragraphIds[1]
+        val document = withTrailingParagraph(scenario)
+        val cursor = Cursor(paragraphId = worldParagraphId, charOffset = 3)
+
+        val result = engine.execute(
+            document = document,
+            cursor = cursor,
+            selection = Selection.collapsed(cursor),
+            command = EditorCommand.DeletePage(scenario.ephemeralPageId)
+        )
+
+        assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(result.cursor.paragraphId).isEqualTo(worldParagraphId)
+        assertThat(result.cursor.charOffset).isEqualTo(0)
     }
 
     /**
@@ -174,13 +236,12 @@ class EditorEngineImplDeletePageEphemeralTest {
             charOffset = 0
         )
         val selection = Selection.collapsed(cursor)
-        stubLayoutEngine.stubCaretPosition = caretAt(scenario.ephemeralPageId)
 
         val result = engine.execute(
             document = orphanDocument,
             cursor = cursor,
             selection = selection,
-            command = EditorCommand.DeletePage
+            command = EditorCommand.DeletePage(scenario.ephemeralPageId)
         )
 
         org.junit.Assert.assertTrue(

@@ -51,6 +51,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.starpiece.docunote.BuildConfig
+import com.starpiece.docunote.application.viewmodel.DeletePageTarget
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
 import com.starpiece.docunote.application.viewmodel.ImageViewModel
@@ -97,6 +98,7 @@ import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.ViewportAnchor
+import com.starpiece.docunote.domain.layout.ViewportHoldAnchor
 import com.starpiece.docunote.domain.layout.model.MarginPreset
 import com.starpiece.docunote.domain.model.FontSizePresets
 import com.starpiece.docunote.presentation.compose.screens.CurrentPageIndexCache
@@ -410,7 +412,7 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  *   [FormattingViewState] 를 산출한다 — 선택이 있으면 선택 범위 서식 요약, 없으면 cursor 위치
  *   서식. EditorViewModel 에 별도 StateFlow 를 두지 않고 Composable 안에서 derive 한다.
  * - LayoutTab 의 PageSettings 변경은 [EditorViewModel] 의 페이지 설정 적용 헬퍼로 중계되어
- *   선택 시작점(선택이 없으면 커서) 소유 PermanentPage 에 적용된다. 표시는
+ *   사이드바 하이라이트 페이지의 소유 PermanentPage 에 적용된다. 표시는
  *   [EditorViewModel.currentPageSettings] collect.
  *
  * @param editorViewModel 단일 [EditorViewModel].
@@ -529,11 +531,10 @@ fun EditorScreen(
     // EditorViewModel StateFlow 구독
     val document by editorViewModel.document.collectAsState()
 
-    // LAYOUT 탭 대상 페이지 설정 — 선택 시작점(선택이 없으면 커서) 소유 PermanentPage
-    //   (Ephemeral 소유 시 부모) 의 (ownerPageId, PageSettings) 원자 쌍. EditorViewModel.currentPageSettings 가 SSoT 다.
-    //   seed 블록·표시·dispatch 결선이 모두 이 값을 원천으로 삼는다.
-    //   currentPageId(뷰포트 중앙 페이지 채널, 아래 var currentPageId 선언)는 이 LAYOUT
-    //   결선과 무관한 별개 개념이다 — 혼용 금지.
+    // LAYOUT 탭 대상 페이지 설정 — 사이드바 하이라이트 페이지의 소유 PermanentPage
+    //   (Ephemeral 이면 부모) 의 (ownerPageId, PageSettings) 원자 쌍. EditorViewModel.currentPageSettings 가 SSoT 다.
+    //   seed 블록·표시·dispatch 결선이 모두 이 값을 원천으로 삼는다. 하이라이트는 아래 highlightedPageId
+    //   (currentPageIndex 의 PageId 사상)가 ViewModel 에 통지한다 — owner 해상은 ViewModel 이 한다.
     val currentPageSettingsState by editorViewModel.currentPageSettings.collectAsState()
 
     // ============================================================================
@@ -549,8 +550,8 @@ fun EditorScreen(
     //
     // seed(최초 1회) 는 [editorViewModel] 이 생성자 시점부터 실 document 를 보유하므로
     // (EditorScreenHost → EditorDependencies → EditorViewModel 초기화 인자 결선)
-    // [currentPageSettingsState] 의 Eagerly 초기값이 첫 컴포지션에 이미 선택 시작점(선택이
-    // 없으면 커서) 소유 PermanentPage 의 실 설정이다. rememberSaveable + 명시 Saver([MarginPresetSaver]) 로
+    // [currentPageSettingsState] 의 Eagerly 초기값이 첫 컴포지션에 이미 하이라이트 초기값(문서 첫
+    // 페이지)의 소유 PermanentPage 의 실 설정이다. rememberSaveable + 명시 Saver([MarginPresetSaver]) 로
     // process death / configuration change 시에도 복원된다.
     // ============================================================================
     var selectedMarginPreset by rememberSaveable(stateSaver = MarginPresetSaver) {
@@ -592,6 +593,11 @@ fun EditorScreen(
     //   가 소비 후 onRevealHandled 로 null 하향을 위임한다(같은 소비·clear 프로토콜).
     val revealRequest by editorViewModel.revealRequest.collectAsState()
 
+    // 페이지 명령 뒤 화면 유지 단발 요청 — [EditorViewModel] 소유 `StateFlow`([revealRequest] 와 같은
+    //   소비 · clear 프로토콜). EditorCanvas 가 그 프레임의 커서 추종을 건너뛰고 앵커를 화면 중앙에
+    //   둔 뒤 onViewportHoldHandled 로 null 하향을 위임한다.
+    val viewportHoldRequest by editorViewModel.viewportHoldRequest.collectAsState()
+
     // 텍스트 selection + context menu 신호 collect — [cursor] 와 동형(화면이 EditorCanvas 로
     //   하향해 fragment 기하 질의의 입력 식별자로만 쓴다). 메뉴 신호는
     //   [EditorViewModel.textContextMenu] 가 dispatch 결과의 selection·outcome 에서 파생한다.
@@ -599,19 +605,18 @@ fun EditorScreen(
     val textContextMenuRequest by editorViewModel.textContextMenu.request.collectAsState()
 
     // ============================================================================
-    // 페이지 관리 파생 상태 — INSERT 탭 삭제 버튼 enabled + 삭제 확인
-    //   다이얼로그 게이팅. EditorViewModel 이 SSoT — 본 화면은 collect + 표시 여부 분기만
-    //   수행한다 (Document 구조 직접 접근 0).
+    // 페이지 관리 — INSERT 탭 삭제 버튼 enabled + 삭제 대상. EditorViewModel 이 SSoT — 본 화면은
+    //   버튼 tap 시점에 deletePageTarget 을 스냅숏하고 표시 여부 분기만 수행한다 (Document 구조
+    //   직접 접근 0).
     // ============================================================================
     val canDeleteCurrentPage by editorViewModel.canDeleteCurrentPage.collectAsState()
-    val isCurrentPageContentEmpty by editorViewModel.isCurrentPageContentEmpty.collectAsState()
-    val deleteTargetPageNumber by editorViewModel.deleteTargetPageNumber.collectAsState()
 
-    // 페이지 삭제 확인 다이얼로그 표시 상태 (조건부 확인 — 참고: editor Spec §8.7.7) — "페이지
-    //   삭제" 버튼 tap 시점에 isCurrentPageContentEmpty 가 false(파괴될 콘텐츠 있음)이면 true 로
-    //   세팅돼 DeletePageConfirmDialog 가 표시된다. true(빈 페이지)면 다이얼로그를 거치지 않고
-    //   즉시 삭제한다.
-    var showDeletePageConfirm by remember { mutableStateOf(false) }
+    // 페이지 삭제 확인 대화상자의 대상 (조건부 확인 — 참고: editor Spec §8.7.7) — "페이지 삭제"
+    //   버튼 tap 시점의 EditorViewModel.deletePageTarget 스냅숏이다. 파괴될 콘텐츠가 있으면 이 값이
+    //   세팅돼 DeletePageConfirmDialog 가 그 번호로 표시되고, 확인은 같은 스냅숏의 pageId 를
+    //   지운다 — 대화상자가 지목하는 페이지와 지워지는 페이지가 갈리지 않는다. 빈 페이지면
+    //   대화상자를 거치지 않고 곧바로 지운다. null = 대화상자 없음.
+    var pendingDeleteTarget by remember { mutableStateOf<DeletePageTarget?>(null) }
 
     // ============================================================================
     // 사이드바 ↔ 뷰포트 양방향 채널 — 요청 State 하향 + handled/currentPage 콜백 상향.
@@ -654,6 +659,15 @@ fun EditorScreen(
     val currentPageIndexCache = remember(document.id) { CurrentPageIndexCache() }
     val currentPageIndex = remember(document, currentPageId) {
         currentPageIndexCache.resolve(document.pages, currentPageId)
+    }
+
+    // 사이드바가 하이라이트하는 페이지 — 페이지 단위 명령(삭제 · LAYOUT · 새 페이지 삽입)의 대상
+    //   권위(ADR-0233). 채널 원값 currentPageId 가 아니라 사이드바가 실제로 그리는 인덱스
+    //   (currentPageIndex — 표시 캐시 포함)의 PageId 를 통지한다 — 소실 · 최초 진입 창에도 대상이
+    //   하이라이트와 같다(renderer Spec §16.5). 통지는 값이 바뀔 때만이다.
+    val highlightedPageId: PageId? = document.pages.getOrNull(currentPageIndex - 1)?.id
+    LaunchedEffect(highlightedPageId) {
+        highlightedPageId?.let(editorViewModel::onHighlightedPageChanged)
     }
 
     // 키보드 페이지 네비게이션 — [PageNavRequest] → pageJumpRequest 하향. 사이드바와 같은
@@ -1402,6 +1416,11 @@ fun EditorScreen(
     //   않고 중계만 한다.
     var documentColorSnapshotProvider by remember { mutableStateOf<(suspend () -> DocumentColorSnapshot?)?>(null) }
 
+    // 명령 뒤 화면 유지 앵커 provider — 편집 캔버스가 등록하고(이탈 시 null), 페이지 삭제 · LAYOUT
+    //   적용 직전에 이 화면이 불러 그 순간의 화면 중앙 자리를 ViewModel 에 싣는다(ADR-0234). null
+    //   (측정 전 · 미등록)이면 화면 유지 없이 현행 커서 추종이다.
+    var viewportAnchorProvider by remember { mutableStateOf<(() -> ViewportHoldAnchor?)?>(null) }
+
     // 자동 재획득(reclaim) path — 판정은 [ImeFocusReclaimEffect] 내부의 [shouldReclaimImeFocus]
     // 가 단독 소유하고, 본 결선은 원시 입력만 전달한다.
     ImeFocusReclaimEffect(
@@ -1842,6 +1861,10 @@ fun EditorScreen(
                     //   와 달리 화면이 직접 null 대입하지 않는다).
                     revealRequest = revealRequest,
                     onRevealHandled = { editorViewModel.onRevealHandled() },
+                    // 페이지 명령 뒤 화면 유지 — 요청 하향 · 소진 위임과 앵커 provider 상향 등록.
+                    viewportHoldRequest = viewportHoldRequest,
+                    onViewportHoldHandled = { editorViewModel.onViewportHoldHandled() },
+                    onViewportAnchorProviderChanged = { viewportAnchorProvider = it },
                     onCurrentPageChanged = { currentPageId = it },
                     shapeRenderer = editorDependencies.shapeRenderer,
                     imageRenderer = editorDependencies.imageRenderer,
@@ -1858,7 +1881,7 @@ fun EditorScreen(
 
                 // 우측: 툴바 패널
                 // PageSettings 표시·적용 결선 — EditorViewModel.currentPageSettings 가 SSoT
-                //   (선택 시작점, 선택이 없으면 커서 소유 PermanentPage). 본 화면은 collect +
+                //   (사이드바 하이라이트 페이지의 소유 PermanentPage). 본 화면은 collect +
                 //   중계만 한다. displayedPageSettings 는 반드시 컴포지션 동결 지역 val 이어야
                 //   한다 — 위임 프로퍼티를 콜백 안에서 직독하면 호출 시점의 최신 값이 읽혀
                 //   applyPageSettingsToCurrentPage 의 base 대조가 조립 세대와 어긋나 공허해진다.
@@ -2088,7 +2111,8 @@ fun EditorScreen(
                         }
                     },
 
-                    // 새 페이지 삽입 — 대상 해상 부담 없음, 항상 활성.
+                    // 새 페이지 삽입 — 대상(하이라이트 페이지의 소유 PermanentPage chain 뒤)은 ViewModel 이
+                    //   해상한다, 항상 활성. 삽입은 커서를 새 페이지로 옮기므로 화면은 커서 추종으로 따라간다.
                     onPageInsertRequested = {
                         editorViewModel.insertNewPageAfterCurrentPage()
                         if (BuildConfig.DEBUG) {
@@ -2097,20 +2121,29 @@ fun EditorScreen(
                     },
 
                     // 페이지 삭제(파괴적 삭제) + 조건부 확인 게이팅.
-                    //   isCurrentPageContentEmpty(VM 파생) 가 true 면(빈 페이지) 다이얼로그 없이
-                    //   즉시 dispatch, false 면(파괴될 콘텐츠 있음) 확인 다이얼로그를 연다 —
-                    //   실제 dispatch 는 다이얼로그의 onConfirm 이 수행한다(아래 DeletePageConfirmDialog).
+                    //   tap 시점에 deletePageTarget(하이라이트 페이지 — VM 파생)을 스냅숏한다. 빈
+                    //   페이지면 대화상자 없이 곧바로 그 페이지를 지우고, 파괴될 콘텐츠가 있으면
+                    //   대화상자를 연다 — 확인은 같은 스냅숏의 pageId 로 지운다(아래 DeletePageConfirmDialog).
+                    //   앵커는 page 앵커만 싣는다(text = null) — 화면은 삭제한 슬롯에 남는다.
                     onPageDeleteRequested = {
-                        if (isCurrentPageContentEmpty) {
-                            editorViewModel.deleteCurrentPage()
+                        val target = editorViewModel.deletePageTarget.value
+                        if (target == null) {
+                            if (BuildConfig.DEBUG) {
+                                Log.d("EditorScreen", "deletePage skipped: highlighted page unresolved")
+                            }
+                        } else if (target.contentEmpty) {
+                            editorViewModel.deletePage(
+                                target.pageId,
+                                viewportAnchorProvider?.invoke()?.copy(text = null)
+                            )
                             if (BuildConfig.DEBUG) {
                                 Log.d(
                                     "EditorScreen",
-                                    "deleteCurrentPage dispatched (empty page, no confirm)"
+                                    "deletePage dispatched (empty page, no confirm) page#=${target.pageNumber}"
                                 )
                             }
                         } else {
-                            showDeletePageConfirm = true
+                            pendingDeleteTarget = target
                         }
                     },
                     canDeleteCurrentPage = canDeleteCurrentPage,
@@ -2125,7 +2158,8 @@ fun EditorScreen(
                     onPageSettingsChanged = { newPageSettings ->
                         editorViewModel.applyPageSettingsToCurrentPage(
                             basePageSettings = displayedPageSettings,
-                            newPageSettings = newPageSettings
+                            newPageSettings = newPageSettings,
+                            viewportHold = viewportAnchorProvider?.invoke()
                         )
                     },
                     ownerPageId = displayedOwnerPageId,
@@ -2184,22 +2218,25 @@ fun EditorScreen(
             }
 
             // 페이지 삭제 확인 다이얼로그 (조건부 확인 — 참고: editor Spec §8.7.7) —
-            //   showDeletePageConfirm 이 true 인 동안만 표시된다. 확인 시 deleteCurrentPage()
-            //   dispatch + 닫기, 취소/외부 클릭 시 닫기만.
-            if (showDeletePageConfirm) {
+            //   pendingDeleteTarget 이 있는 동안만 표시된다. 문면 번호와 확인 시 지우는 페이지가 같은
+            //   tap 시점 스냅숏에서 나온다. 확인 시 deletePage + 닫기, 취소/외부 클릭 시 닫기만.
+            pendingDeleteTarget?.let { target ->
                 DeletePageConfirmDialog(
-                    targetPageNumber = deleteTargetPageNumber,
+                    targetPageNumber = target.pageNumber,
                     onConfirm = {
-                        editorViewModel.deleteCurrentPage()
+                        editorViewModel.deletePage(
+                            target.pageId,
+                            viewportAnchorProvider?.invoke()?.copy(text = null)
+                        )
                         if (BuildConfig.DEBUG) {
                             Log.d(
                                 "EditorScreen",
-                                "deleteCurrentPage dispatched (confirmed via dialog)"
+                                "deletePage dispatched (confirmed via dialog) page#=${target.pageNumber}"
                             )
                         }
-                        showDeletePageConfirm = false
+                        pendingDeleteTarget = null
                     },
-                    onDismiss = { showDeletePageConfirm = false }
+                    onDismiss = { pendingDeleteTarget = null }
                 )
             }
 

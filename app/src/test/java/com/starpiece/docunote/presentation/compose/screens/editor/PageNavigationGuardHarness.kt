@@ -95,10 +95,10 @@ import com.starpiece.docunote.domain.document.repository.OpenedDocument
 import com.starpiece.docunote.TestBodies
 
 /**
- * DOCUNOTE-228 페이지 네비게이션 가드 공용 하네스 — 실 [EditorScreenHost] 조립 + N-페이지 fixture +
+ * 페이지 네비게이션 가드 공용 하네스 — 실 [EditorScreenHost] 조립 + N-페이지 fixture +
  * viewport 기하 측정을 한 곳에 모은다(DRY). 선례 [EditorInsetSingleCountGuardTest] 와 **동일한
  * 조립 경계를 별도로 구성**한다 — 코드를 공유하지 않고 같은 형태를 각자 세운다. 선례 가드의
- * 오라클·조립은 무변경 유지가 규율이라(§2.9 공통 규율 2) 통합 리팩터를 하지 않는다.
+ * 오라클·조립을 바꾸지 않기 위해 통합 리팩터를 하지 않는다.
  *
  * # 조립 경계
  *
@@ -137,7 +137,7 @@ internal object PageNavigationGuardHarness {
     /**
      * 1 px = 914_400/160 EMU (dpi=160) — [com.starpiece.docunote.domain.layout.CoordinateSystem]
      * 환산과 동형. `internal` 로 노출해 [CaretFollowScrollGuardTest]/[CaretFollowLatchGuardTest]
-     * 의 px 변환 헬퍼가 값을 복제하지 않고 이 상수를 직접 참조하게 한다(단일 권위, C16).
+     * 의 px 변환 헬퍼가 값을 복제하지 않고 이 상수를 직접 참조하게 한다(단일 권위).
      *
      * 역할은 **래스터 160 페이지 기하 · EMU↔px 환산**([PAGE_WIDTH_PX] × `EMU_PER_PX` 로 페이지
      * 폭을 EMU 로 표현하거나 `px(emu)` 헬퍼가 역변환하는 용도)에 한정된다 — 텍스트 측정(glyph
@@ -175,7 +175,7 @@ internal object PageNavigationGuardHarness {
         ephemeralPageIds = emptyList()
     )
 
-    /** N 개 단일-단락 [PermanentPage] 로 구성된 정적 N-페이지 문서 — 성장 불필요 시나리오(T2). */
+    /** N 개 단일-단락 [PermanentPage] 로 구성된 정적 N-페이지 문서 — 성장이 필요 없는 시나리오용. */
     fun buildStaticDocument(pageCount: Int): Document {
         val pages = (1..pageCount).map { page(paragraph("page$it")) }
         return Document(id = DocumentId.generate(), pages = pages, metadata = null)
@@ -273,7 +273,7 @@ internal object PageNavigationGuardHarness {
 
     /**
      * [pageSettings] 와 동일 폭·margin 이나 높이만 [heightPx] 로 바꾼 [PageSettings] — 이종 높이
-     * fixture 전용(방침-8, R10). 균일 높이 페이지는 [pageSettings] 를 그대로 쓴다(무수정).
+     * fixture 전용. 균일 높이 페이지는 [pageSettings] 를 그대로 쓴다(무수정).
      */
     private fun pageSettingsWithHeight(heightPx: Float): PageSettings = pageSettings.copy(
         pageSize = pageSettings.pageSize.copy(heightEmu = heightPx.toLong() * EMU_PER_PX)
@@ -290,7 +290,7 @@ internal object PageNavigationGuardHarness {
     /**
      * N 개 단일-단락 [PermanentPage] 로 구성된 정적 문서 — 각 페이지 높이를 [pageHeightsPx] 로
      * 개별 지정한다(px, [DPI] 기준 EMU 환산, 폭은 [PAGE_WIDTH_PX] 공통 고정). 이종 높이 fixture
-     * 전용(방침-8) — 균일 높이 시나리오는 [buildStaticDocument] 를 그대로 쓴다(무수정).
+     * 전용 — 균일 높이 시나리오는 [buildStaticDocument] 를 그대로 쓴다(무수정).
      */
     fun buildDocumentWithPageHeights(vararg pageHeightsPx: Float): Document {
         val pages = pageHeightsPx.mapIndexed { index, heightPx ->
@@ -339,12 +339,13 @@ internal object PageNavigationGuardHarness {
 
     /**
      * 2-페이지 문서 + 성장 [Cursor] — [com.starpiece.docunote.domain.editor.EditorCommand.SplitPageAtCursor]
-     * 1 회 dispatch 로 3-페이지로 성장한다(R17 fallback B — 텍스트 측정 비의존, pointerInput 4-key 불변).
+     * 1 회 dispatch 로 3-페이지로 성장한다(텍스트 측정 비의존, `EditorInputLayer` 의 `pointerInput` key 는
+     * 바뀌지 않는다).
      *
      * page1 은 2 개 단락(`P1A`/`P1B`)을 가지며 [growthCursor] 를 `P1A` 끝(paragraph 경계, `charOffset
      * == paragraphLength`)에 둔다 — `executeSplitPageAtCursor` 의 "paragraph 끝" 분기가
      * `splitParaIndex = cursorParaIndexInAnchor + 1 = 1` 을 산출해 anchor(page1, [P1A,P1B])를
-     * `[P1A]`(page1 id 승계) / `[P1B]`(신규 PermanentPage) 로 split 한다 — I-FP3 에 따라 신규
+     * `[P1A]`(page1 id 승계) / `[P1B]`(신규 PermanentPage) 로 split 한다 — split 으로 생기는 신규
      * PermanentPage 도 anchor 의 [pageSettings] 를 그대로 승계하므로 3 페이지 모두 동일 기하다.
      */
     fun buildGrowableDocument(): GrowableFixture {
@@ -361,15 +362,15 @@ internal object PageNavigationGuardHarness {
 
     /**
      * [buildGrowableDocument] 와 동형이나 **split 대상이 page0(항상 viewport 최상단, pan 불필요)**
-     * 이다 — T4(성장 페이지 탭 → 커서) 가 [buildGrowableDocument] 를 그대로 쓰면, 신규 page 가
-     * page1 자리(뒤쪽)에 생겨 pan 으로만 도달 가능해 T1(pan 도달 범위)의 stale clamp 증상과
-     * 뒤섞인다(§2.9 T4 규율 — "T1 오라클이 AC6 오라클을 대표하지 않는다"). page0 을 split 대상으로
+     * 이다 — 성장 페이지 탭 → 커서 가드가 [buildGrowableDocument] 를 그대로 쓰면, 신규 page 가
+     * page1 자리(뒤쪽)에 생겨 pan 으로만 도달 가능해 pan 도달 범위 가드의 stale clamp 증상과
+     * 뒤섞인다(pan 도달 범위 오라클이 탭 → 커서 오라클을 대신하지 못한다). page0 을 split 대상으로
      * 두면 신규 page(`P0B`) 의 content 범위(`[PAGE_HEIGHT_PX, 2×PAGE_HEIGHT_PX)`)의 위쪽 일부가
      * 초기 fit 배치(첫 page 세로 중앙)만으로 이미 화면 안에 들어와 — pan 을 전혀 거치지 않고
      * hit-test staleness 만 단독으로 관측할 수 있다.
      *
      * page1(`plainPage`) 은 성장과 무관한 고정 anchor — growth 이후 cursor 를 그 페이지로
-     * 명시 리셋해([Cursor] 재구성), split 이 자동으로 부여하는 cursor(§8.4 step5, `P0B` 로 자동
+     * 명시 리셋해([Cursor] 재구성), split 이 자동으로 부여하는 cursor(editor Spec §8.4.3, `P0B` 로 자동
      * 이동)와 탭이 실제로 부여하는 cursor 를 구별한다(vacuous 매치 차단).
      */
     fun buildFrontSplitGrowableDocument(): FrontSplitGrowableFixture {
@@ -395,15 +396,15 @@ internal object PageNavigationGuardHarness {
      * 대신 `DeletePage` 를 구동기로 쓰는 fixture.
      *
      * `[page0(P0A), victim(Victim), page1(P1A)]` 순서로 배치한다. [victimCursor] 는 `victim` 의
-     * 유일 문단을 가리켜 `DeletePage` 의 표시 페이지 해상(`resolveCaretPosition`)이 `victim` 을
-     * 대상으로 삼게 한다. `victim` 삭제(무자식 단순 제거) 후 `page1` 은 그대로 id 승계되어
+     * 유일 문단을 가리킨다 — 커서가 지워지는 `victim` 안이라 `DeletePage(victim)` 뒤 커서가 승계
+     * 페이지로 옮겨진다. `victim` 삭제(무자식 단순 제거) 후 `page1` 은 자기 id 를 유지한 채
      * `victim` 이 차지하던 content 범위(`[PAGE_HEIGHT_PX, 2×PAGE_HEIGHT_PX)`)로 슬라이드한다 —
      * 이 위치 이동이 [buildFrontSplitGrowableDocument] 의 성장 축과 대칭인 축소 축(shrink)이다.
      *
-     * `DeletePage` 는 삭제 직후 커서를 승계 페이지(`page1`) 첫 문단으로 자동 이동시키므로
-     * ([EditorEngineImpl] `executeDeletePagePermanent`), [resetCursor](`page0` 소속)로 명시
+     * 커서가 지워지는 페이지 안에 있으면 `DeletePage` 가 삭제 직후 커서를 승계 페이지(`page1`) 첫
+     * 문단으로 옮기므로(이 fixture 가 그 경우 — [EditorEngineImpl] `executeDeletePagePermanent`), [resetCursor](`page0` 소속)로 명시
      * 리셋해야 vacuous 매치를 차단할 수 있다 — [buildFrontSplitGrowableDocument] 의 "커서
-     * vacuous 매치 차단" 규율과 동형.
+     * vacuous 매치 차단" 과 같은 방식.
      */
     fun buildFrontDeleteShrinkableDocument(): FrontDeleteShrinkableFixture {
         val p0a = paragraph("P0A")
@@ -427,14 +428,14 @@ internal object PageNavigationGuardHarness {
     /**
      * 1 페이지, 짧은 단락 [OVERFLOW_PARAGRAPH_COUNT]개(각 1줄)로 [pageSettings] 의 900px 높이를
      * 반드시 초과해 오버플로 자식([EphemeralPage]) 을 생성하는 문서 — [CaretFollowScrollGuardTest]
-     * D1=B′ 포인터 배치 제외 leg(L9) 전용(DOCUNOTE-252).
+     * 포인터 배치 제외 leg(L9) 전용.
      *
      * 단일 거대 단락의 word-wrap 대신 짧은 단락 다수(단락 경계 줄바꿈, [page] 의 vararg 그대로)로
      * 구성한다 — 정적 로드 시점(`EditorDependencies` scoped factory 의 `layoutEngine
      * .layoutDocument`, [buildStaticDocument] 와 동일 경로) 의 실 Robolectric 텍스트 측정 하에서
      * word-wrap 기반 오버플로는 실측으로 성립하지 않았다(전제가 늘 실패). 단락 경계 줄바꿈은
      * word-wrap 계산 없이 줄 수를 그대로 보장한다(텍스트 측정 비의존 원리는 [buildGrowableDocument]
-     * 의 R17 fallback B 와 동형) — [OVERFLOW_PARAGRAPH_COUNT](60)는 [CaretFollowScrollGuardTest]
+     * 와 같다) — [OVERFLOW_PARAGRAPH_COUNT](60)는 [CaretFollowScrollGuardTest]
      * 의 L6/L7 이 `InsertText` 개행 60회로 2 페이지(1800px)를 3 페이지로 성장시키는 것과 동일
      * 크기로, 단일 페이지(900px)를 넘기기에 충분한 여유를 둔다. 정확한 자식 수는 실 라인 높이에
      * 의존하므로 호출측이 `ephemeralPageIds.isNotEmpty()` 전제 단언으로 오버플로 성립을 스스로
@@ -495,13 +496,10 @@ internal object PageNavigationGuardHarness {
      *
      * [stopKoin] 은 DI 컨테이너만 닫고, `single<CoroutineScope>` 이 반환한 순수 [CoroutineScope]
      * 객체(그 `SupervisorJob` 산하 실행 중 coroutine)는 자동으로 취소되지 않는다.
-     * [previousApplicationScope] 를 다음 호출 시작 시점에 명시 취소해 이 누수를 막는다 — 단,
-     * 이 클래스군을 back-to-back 으로 실행할 때 실측되는 `org.koin.core.error.ClosedScopeException`
-     * 순서 의존 결함의 **근본 원인은 아니다**(교차 검증: applicationScope 취소만으로는 해소되지
-     * 않음을 확인). 그 결함은 `koinViewModel()`(Koin AndroidX Compose ViewModel 통합)의 내부
-     * 캐싱과 반복적 `GlobalContext` stop/start 조합에서 기인하는 것으로 보이며, 별도 후속
-     * 조사가 필요하다(원장 Worklog 에 조사 기록). 이 취소는 별개의 정당한 coroutine 위생
-     * 개선으로 유지한다.
+     * [previousApplicationScope] 를 다음 호출 시작 시점에 명시 취소해 이 누수를 막는다. 같은 JVM
+     * 에서 호스트 테스트를 잇달아 실행할 때의 `org.koin.core.error.ClosedScopeException` 은 이
+     * 취소와 별개다 — `koin-compose` 기본값 캐시가 닫힌 Koin 의 root scope 를 건네는 탓이고,
+     * [hostEditor] 가 [KoinContext] 로 감싸 막는다([hostEditor] KDoc 참조).
      */
     fun startTestKoin(document: Document) {
         previousApplicationScope?.cancel()
@@ -535,7 +533,7 @@ internal object PageNavigationGuardHarness {
      * 실 [EditorScreenHost] 를 호스팅하고 [PageThumbnailPanelTestTags.PANEL] 노드 등장(=실 EditorScreen
      * 진입 완료)을 대기한다. 테스트가 소유한 [ViewModelStore] 를 [LocalViewModelStoreOwner] 로 주입해
      * `koinViewModel` 이 그 store 에서 resolve 하도록 만든다 — [resolveEditorViewModel] 이 동일 store 에서
-     * "그 인스턴스" 를 되찾는 전제(공통 규율 4 — 프로덕션 그래프 우회 금지).
+     * "그 인스턴스" 를 되찾는 전제(프로덕션 그래프를 우회하지 않는다).
      *
      * # 왜 [KoinContext] 로 감싸는가 — JVM-static 기본값 캐시 우회
      *
@@ -557,16 +555,16 @@ internal object PageNavigationGuardHarness {
      * @param clipboardHost `LocalTextClipboardHost` 로 provide 할 [TextClipboardHost]. 기본값은
      * fail-fast 한 `FailingTextClipboardHost` 이므로, 클립보드 액션(Cut/Copy/Paste/Delete)을
      * 관측하는 테스트는 `RecordingTextClipboardHost` 를 주입해야 한다.
-     * @param lifecycleOwner non-null 이면 `LocalLifecycleOwner` 로 provide 한다(기본 null — 기존
-     * 호출부는 무변경). `ON_PAUSE` 등 lifecycle 이벤트를 hosted 로 구동하려는 호출부가 쓴다.
+     * @param lifecycleOwner non-null 이면 `LocalLifecycleOwner` 로 provide 한다(기본 null — 넘기지
+     * 않으면 provide 하지 않는다). `ON_PAUSE` 등 lifecycle 이벤트를 hosted 로 구동하려는 호출부가 쓴다.
      * @param viewCapture non-null 이면 조립 root [View] 를 컴포지션 시점에 넘겨받는다(기본 null —
-     * 기존 호출부는 무변경). `ViewCompat.dispatchApplyWindowInsets` 로 WindowInsets(예: IME)를
+     * 넘기지 않으면 넘겨받지 않는다). `ViewCompat.dispatchApplyWindowInsets` 로 WindowInsets(예: IME)를
      * 주입하려는 호출부(`CaretFollowScrollGuardTest` L14)가 쓴다. 파라미터 순서는 호출 형태들이
      * 함께 성립하도록 고정한다 — `clipboardHost` 는 위치 인자로 넘기는 호출부
      * (`TextContextMenuEndToEndGuardTest`)가 있어 2번째여야 하고, `viewCapture` 는 trailing lambda
      * 로 넘기는 호출부(`CaretFollowScrollGuardTest` L14)가 있어 마지막이어야 한다 — `lifecycleOwner`
      * 는 그 사이 3번째, `onNavigateUp` 은 4번째에 둔다.
-     * @param onNavigateUp [EditorScreenHost] 의 위로 이동 콜백(기본 무동작 — 기존 호출부는 무변경).
+     * @param onNavigateUp [EditorScreenHost] 의 위로 이동 콜백(기본 무동작).
      *   편집 화면 이탈(앱 바 뒤로가기 등)의 발생 횟수를 관측하려는 호출부가 카운터를 넘긴다.
      */
     fun hostEditor(
@@ -614,7 +612,7 @@ internal object PageNavigationGuardHarness {
 
     /**
      * [hostEditor] 가 준 [store] 안에서 [EditorScreenHost] 가 `koinViewModel` 로 생성한 그 [EditorViewModel]
-     * 인스턴스를 되찾는다(새 ViewModel 직접 생성 금지 — 공통 규율 4). [store] 는 `EditorScreen` 이
+     * 인스턴스를 되찾는다(새 ViewModel 을 직접 만들지 않는다 — 프로덕션 그래프를 우회하지 않는다). [store] 는 `EditorScreen` 이
      * hoist 하는 [ShapeViewModel][com.starpiece.docunote.application.viewmodel.ShapeViewModel] /
      * [ImageViewModel][com.starpiece.docunote.application.viewmodel.ImageViewModel] /
      * [HandwritingViewModel][com.starpiece.docunote.application.viewmodel.HandwritingViewModel] 도
@@ -711,8 +709,8 @@ internal object PageNavigationGuardHarness {
     /**
      * IME 세션을 페이지 안 실 tap 으로 활성화한다(실측 앵커 좌표 — 페이지 사각형 좌변
      * [contentAnchorRootX] + [PAGE_WIDTH_PX]/2, [contentAnchorRootY] + 100). [hostEditor] 직후
-     * 진입 세션이 비활성(editor Spec §18.8)이 되면서, 세션 활성을 전제하던 기존 실호스팅
-     * 가드(`TextContextMenuEndToEndGuardTest` S12/S14·`CaretViewportTransitionRemountGuardTest`·
+     * 진입 세션은 비활성(editor Spec §18.8)이므로, 세션 활성을 전제하는 실호스팅
+     * 가드(`TextContextMenuEndToEndGuardTest` E2E-S12/E2E-S14·`CaretViewportTransitionRemountGuardTest`·
      * `CaretFollowScrollGuardTest`)가 필요로 하는 공용 프렐류드다 — 프렐류드 tap 이 커서를
      * 옮기므로, 각 사전조건(dispatch) 은 이 호출 **뒤**에 둔다.
      */
@@ -766,12 +764,11 @@ internal object PageNavigationGuardHarness {
     /**
      * `ViewCompat.dispatchApplyWindowInsets` 로 주입할 [WindowInsetsCompat] 을 조립한다 —
      * ime·systemBars 인셋 주입 호출부(`WindowInsetsInjectionProbeTest`·`EditorInsetSingleCountGuardTest`·
-     * `CaretFollowScrollGuardTest`)의 인라인 `WindowInsetsCompat.Builder` 중복을 걷어낸다.
+     * `CaretFollowScrollGuardTest` 등)가 각자 인라인 `WindowInsetsCompat.Builder` 를 두지 않고 이 한 곳을 쓴다.
      *
-     * 계약(그대로 유지 — 호출부가 이 문면에 기대는 의미론):
+     * 계약(호출부가 이 문면에 기대는 의미론):
      * - `bottomPx == 0 ∧ !plantImeAtZero`(기본값) 면 ime 타입을 **아예 심지 않는다**
-     *   ([EditorInsetSingleCountGuardTest] 가 규정한 기존 의미론 승계 — "0 이면 ime 를 아예
-     *   심지 않는다").
+     *   ([EditorInsetSingleCountGuardTest] 가 기대는 의미론 — "0 이면 ime 를 아예 심지 않는다").
      * - `bottomPx != 0` 이면 bottom 인셋 `Insets.of(0, 0, 0, bottomPx)` 를 심고
      *   `setVisible(ime(), true)` 를 함께 심는다(키보드 표출 프레임 시뮬레이션).
      * - `plantImeAtZero == true` 면(`bottomPx` 와 무관하게) bottom 0 인셋과
@@ -779,7 +776,7 @@ internal object PageNavigationGuardHarness {
      *   플랫폼 Builder 의 타입별 기본 가시성이 앱 통제 밖이라 구분해야 하며, 하강 에지(키보드
      *   표출→비표출) leg 전용 축이다.
      * - `systemBars == true` 면 statusBars top=40px · navigationBars 좌 10 · 우 20 · 하 30px 4변을
-     *   함께 심는다(`EditorInsetSingleCountGuardTest` 리터럴 승계).
+     *   함께 심는다(`EditorInsetSingleCountGuardTest` 가 기대는 리터럴).
      */
     fun imeInsets(
         bottomPx: Int = 0,
@@ -812,7 +809,7 @@ internal object PageNavigationGuardHarness {
      * 세우므로, 어느 노드가 focus 를 쥐었는지까지 짚어야 그 회귀를 특정할 수 있다. focus 상실
      * 회귀(0개)는 그대로 실패한다.
      *
-     * [ImeSessionTriggerGuardTest] 의 원래 `private fun`(세션 오라클 1벌)을 승격한 것이다 —
+     * 세션 오라클을 이 하네스 한 벌로 두어 [ImeSessionTriggerGuardTest] 등 소비 테스트가 함께 쓴다 —
      * 복제본이 늘면 한 벌의 드리프트가 그 파일만 조용히 vacuous 로 만든다.
      */
     fun focusedTextFieldNode(composeTestRule: ComposeTestRule, message: String): SemanticsNode {
@@ -849,8 +846,8 @@ internal object PageNavigationGuardHarness {
      * 전제가 그 필드 쪽으로 옮겨가 문서 세션을 판정할 수 없다. 그 순간의 세션 판정은 캐리어
      * 자신의 `SetText` 액션 유무로 직접 잰다.
      *
-     * 세션 오라클을 이 하네스 한 벌로 유지하기 위해 [ImeSessionColorSurfaceGuardTest] 의
-     * `private fun` 을 승격한 것이다 — 판정 규칙이 갈린 사본이 늘면 그 파일만 조용히 드리프트한다.
+     * 세션 오라클을 이 하네스 한 벌로 두어 [ImeSessionColorSurfaceGuardTest] 등 소비 테스트가 함께
+     * 쓴다 — 판정 규칙이 갈린 사본이 늘면 그 파일만 조용히 드리프트한다.
      * 1x1px 전제가 깨지면 `singleOrNull` 이 null 을 돌려 침묵이 아니라 RED 로 터진다.
      */
     fun documentImeCarrierNode(composeTestRule: ComposeTestRule): SemanticsNode {

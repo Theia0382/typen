@@ -19,19 +19,19 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * DOCUNOTE-228 T4 — 페이지 구조 변경(구조 축소) 후 탭 → 커서 배치 회귀 가드 (AC6).
+ * 페이지 구조 축소 뒤 탭 → 커서 배치 회귀 가드 — 페이지가 사라져 뒤 페이지가 그 자리로 슬라이드해
+ * 온 뒤에도, 그 자리를 탭하면 슬라이드해 온 페이지에 커서가 놓인다.
  *
- * # 구동기 재배선 — split/merge 축과 독립된 명령으로 교체
+ * # 구동기와 오라클
  *
- * `Cursor` 는 페이지 정체를 보유하지 않으므로(논리 위치는 paragraphId / charOffset), 오라클을
- * `cursor` 의 표시 페이지 대신 `paragraphId` 소유 관계로 재작성한다. 원래 구동기
- * `EditorCommand.SplitPageAtCursor` 는 split/merge 명령 축 자체가 정리 대상이라 dispatch
- * 도달 경로가 앞으로 사라질 수 있으므로, 이 가드가 검증하는 "탭 → 커서 귀속" staleness 결함
- * 계급을 split/merge 와 완전히 독립된 [EditorCommand.DeletePage] 로 재현하도록 함께 재배선한다.
+ * 구조 축소는 split/merge 명령 축과 독립된 [EditorCommand.DeletePage] 로 구동한다 — 이 가드가 재는
+ * "탭 → 커서 귀속" staleness 결함 계급은 구조를 바꾸는 명령의 종류와 무관하다. `Cursor` 는 페이지
+ * 정체를 보유하지 않으므로(논리 위치는 paragraphId / charOffset), 오라클은 `cursor` 의 표시 페이지
+ * 대신 `paragraphId` 소유 관계로 판정한다.
  *
- * # 강등 사유 및 대체 가드 처분 (§2.9 T4 규율 승계)
+ * # pinch 대신 세운 대체 가드
  *
- * `pinch-out`(scale 축소) 주입 대신 **필수 대체 가드 (a)** 를 세운다 — Robolectric 에서 pinch
+ * `pinch-out`(scale 축소) 주입 대신 **대체 가드 (a)** 를 세운다 — Robolectric 에서 pinch
  * 이벤트 합성은 1-finger pan 보다 더 불확실하다(1-finger pan 조차 hit-test 영역이 outer viewport
  * 전체가 아니라 content 폭으로 제한됨을 [DocumentGrowthPanGuardTest] 가 확인했다).
  *
@@ -42,13 +42,13 @@ import org.robolectric.annotation.Config
  *
  * **(b) provider 형 `resolveHit`/`dispatchTapAtContentPixel` 단위 가드**는
  * [ProviderFreshnessUnitGuardTest] 가 담당한다 — 이 real-node 가드가 재는 "탭 → 커서 귀속"
- * 사슬 전체와 달리, provider 를 지역 변수로 고정하는 회귀(§2.2.3 (b) 금지형)만 순수 단위로
+ * 사슬 전체와 달리, provider 를 지역 변수로 고정하는 회귀만 순수 단위로
  * 분리해 봉인한다.
  *
  * # 무엇을 재는가
  *
  * 3페이지 문서(`page0` = 1 단락 `P0A`, `victim` = 1 단락, `page1` = 1 단락 `P1A`) 를 부팅한다.
- * 커서를 `victim` 의 문단에 두고 [EditorCommand.DeletePage] 를 dispatch 하면 `victim` 이
+ * 커서를 `victim` 의 문단에 두고 `victim` 을 실은 [EditorCommand.DeletePage] 를 dispatch 하면 `victim` 이
  * 무자식 단순 제거로 삭제되고 `page1` 이 그 id 를 그대로 유지한 채 `victim` 이 있던 content
  * 범위로 슬라이드한다. 초기 fit 배치(첫 page 세로 중앙)만으로 그 범위의 위쪽 일부가 이미 화면
  * 안에 들어오므로 pan 없이 그 범위를 탭한다. 탭이 `dispatchTapAtContentPixel` 를
@@ -65,29 +65,27 @@ import org.robolectric.annotation.Config
  *
  * # 커서 vacuous 매치 차단
  *
- * `DeletePage` 자체가(editor Spec §8.7) 삭제 직후 cursor 를 승계 페이지(`page1`)로 **자동
- * 이동**시킨다. 이 자동 이동을 그대로 두면, 탭이 아무 dispatch 도 하지 못해도(hit=null 등)
+ * 커서가 지워지는 페이지 안에 있으면 `DeletePage` 자체가(editor Spec §8.7) 삭제 직후 cursor 를
+ * 승계 페이지(`page1`)로 **자동 이동**시킨다 — 이 클래스의 fixture 가 그 경우다(커서를 `victim` 에 둔다). 이 자동 이동을 그대로 두면, 탭이 아무 dispatch 도 하지 못해도(hit=null 등)
  * cursor 가 우연히 `page1` 의 문단과 같아 보여 **탭이 성공한 것처럼 오판**하는 vacuous
  * 오라클이 된다. 이 클래스는 삭제 직후 cursor 를 `page0`(축소와 무관한 고정 anchor)로 명시
  * 리셋한 뒤 탭하여, 최종 cursor 가 오직 탭의 dispatch 결과로만 결정되게 한다.
  *
- * # 오라클 — 손계산 리터럴 (R8)
+ * # 오라클 — 손계산 리터럴
  *
  * 탭 content 좌표(`PAGE_HEIGHT_PX + 50`) 리터럴을 실측 CONTENT_ANCHOR root Y(문서 content 원점의
  * 화면 위치 — scale 1)에 더해 화면 좌표로 옮긴다 — production 함수를 호출해 기대값을 산출하지
  * 않는다. `+50` 은 `page1` 의 실제 텍스트
- * 라인 높이(11pt 기본 폰트 첫 줄 높이)를 초과하는 오프셋이다 — DOCUNOTE-256 Stage 3 이전에는
- * `LayoutEngineImpl.hitTestText` 가 contentArea 안이라도 모든 paragraph 라인 아래면 null 을
- * 반환해(라인 아래 클램프 없음) `resolveCursorAtPoint` 가 null → `MoveCursor` 가 NoOp 이 되어
- * cursor 가 안 바뀐 채 유지되었다(증상 2 — false-RED 가 아니라 그 자체가 DOCUNOTE-256 T13 이
- * 봉인하는 결함). Stage 3 의 hitTestText 라인 아래 clamp(§2.3, UDQ-1=B — contentArea 전역)가
- * 도입된 뒤로는 `+50` 도 `page1` 의 마지막(유일한) 표시 line 으로 clamp 되어 정상 착지한다.
+ * 라인 높이(11pt 기본 폰트 첫 줄 높이)를 초과하는 오프셋이다 — `LayoutEngineImpl.hitTestText` 는
+ * 적중 게이트 안이면 어떤 paragraph line 에도 맞지 않은 라인 아래 지점을 마지막 표시 line 으로 Y
+ * clamp 하므로(`LayoutEngineImpl.hitTestText` KDoc "라인 아래 clamp"), `+50` 도 `page1` 의
+ * 마지막(유일한) 표시 line 으로 clamp 되어 착지한다.
  *
- * # pre-fix RED 재현 절차 (DP8)
+ * # pre-fix RED 재현 절차
  *
  * `EditorCanvas.kt` 의 `documentProvider = { currentDocument }`([androidx.compose.runtime.rememberUpdatedState]
- * 역참조) 결선을 `documentProvider = { document }`(composable 파라미터 직접 캡처 — §2.2.3 (c)
- * 금지형)로 되돌리면 이 클래스가 RED 로 재현된다. stale 이 성립하는 기전(pointerInput handler
+ * 역참조) 결선을 `documentProvider = { document }`(composable 파라미터를 handler 가 직접
+ * 캡처하는 형태)로 되돌리면 이 클래스가 RED 로 재현된다. stale 이 성립하는 기전(pointerInput handler
  * coroutine 의 지연 기동 + key 불변 시 미재시작)은 [DocumentGrowthPanGuardTest] 클래스 KDoc
  * "원인" 절이 bytecode 실측 근거와 함께 규정한다.
  *
@@ -126,13 +124,13 @@ class GrowthPageTapCursorGuardTest : BaseTest() {
         }
         composeTestRule.waitForIdle()
 
-        // 축소 구동 — victim 삭제(fallback B — DeletePage).
+        // 축소 구동 — victim 삭제(DeletePage).
         editorViewModel.setDocument(
             fixture.document,
             fixture.victimCursor,
             Selection.collapsed(fixture.victimCursor)
         )
-        editorViewModel.dispatch(EditorCommand.DeletePage)
+        editorViewModel.dispatch(EditorCommand.DeletePage(fixture.document.pages[1].id))
         composeTestRule.waitForIdle()
 
         val shrunkDocument = editorViewModel.document.value
@@ -140,7 +138,7 @@ class GrowthPageTapCursorGuardTest : BaseTest() {
             "전제 — DeletePage dispatch 후 pages.size 가 2 가 아니다 (축소 실패, " +
                 "pages=${shrunkDocument.pages.size})"
         ).that(shrunkDocument.pages.size).isEqualTo(2)
-        val page1Id = shrunkDocument.pages[1].id // victim 삭제 후 page1 이 그 id 를 승계한 슬롯.
+        val page1Id = shrunkDocument.pages[1].id // victim 이 있던 슬롯(index 1)으로 온 page1 — id 는 page1 자신의 것.
         val page1ParagraphId = (shrunkDocument.pages[1] as PermanentPage).flow.paragraphs.first().id
 
         // vacuous 매치 차단 — DeletePage 의 자동 cursor 이동(page1)을 명시적으로 되돌린다
@@ -176,7 +174,7 @@ class GrowthPageTapCursorGuardTest : BaseTest() {
         val observedOwnerPageId = editorViewModel.document.value
             .findOwningPermanentPage(observedCursor.paragraphId)?.first?.id
         assertWithMessage(
-            "DOCUNOTE-228 AC6 — 슬라이드해온 페이지(page1, id=${page1Id.raw}) 탭이 그 페이지에 " +
+            "구조 축소 뒤 탭 — 슬라이드해온 페이지(page1, id=${page1Id.raw}) 탭이 그 페이지에 " +
                 "커서를 배치하지 못한다(stale document hit-test). 관측 cursor.paragraphId=" +
                 "${observedCursor.paragraphId.raw}(소유 page=${observedOwnerPageId?.raw}), RED " +
                 "시에는 이 탭이 NoOp 로 귀결돼 cursor 가 리셋값(page0)에 고착된다"

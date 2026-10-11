@@ -11,6 +11,7 @@ import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.canDeletePage
 import com.starpiece.docunote.domain.document.exception.invariantIdOrNull
+import com.starpiece.docunote.domain.document.findParentPermanentPage
 import com.starpiece.docunote.domain.document.isPageContentEmpty
 import com.starpiece.docunote.domain.document.pageNumberOf
 import com.starpiece.docunote.domain.document.body.BodyLookup
@@ -37,13 +38,13 @@ import com.starpiece.docunote.domain.editor.INSERT_TEXT_EMPTY_REASON
 import com.starpiece.docunote.domain.editor.MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON
 import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.OverlayAddResult
-import com.starpiece.docunote.domain.editor.PageTextSelection
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.SelectionFormat
 import com.starpiece.docunote.domain.editor.TextFormatPatch
 import com.starpiece.docunote.domain.editor.isMoveCursorCoordinateUnresolvable
 import com.starpiece.docunote.domain.editor.precedingTextSelection
 import com.starpiece.docunote.domain.layout.LayoutEngine
+import com.starpiece.docunote.domain.layout.ViewportHoldAnchor
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -54,21 +55,37 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
- * LAYOUT 탭 표시·재-seed 판정용 파생값 — 선택 시작점(선택이 없으면 커서) 소유 PermanentPage 의
+ * LAYOUT 탭 표시·재-seed 판정용 파생값 — 사이드바 하이라이트 페이지의 소유 PermanentPage 의
  * 정체와 설정의 원자 쌍.
  *
  * ownerPageId 와 pageSettings 를 한 값으로 묶는 이유: 별도 StateFlow 2개로 나누면 독립
  * 방출 사이에 "신 owner + 구 settings" 짝이 1회 노출될 수 있고, 그 짝으로 여백 프리셋
  * 재-seed 가 발화하면 구 페이지 여백으로 오시드된다. 원자 쌍이 이를 구조 배제한다.
  *
- * @property ownerPageId 선택 시작점(선택이 없으면 커서) 소유 PermanentPage 의 id. 해상
- *   실패(전이 창 — 신 document 와 구 cursor/selection 의 1회 조합 등) 시 null — 소비자는
- *   null 을 "판정 보류" 로 다룬다.
+ * @property ownerPageId 하이라이트 페이지의 소유 PermanentPage 의 id. 해상 실패(전이 창 — 하이라이트
+ *   페이지가 삭제 등으로 사라진 뒤 화면의 다음 통지 전) 시 null — 소비자는 null 을 "판정 보류" 로
+ *   다룬다.
  * @property pageSettings 소유 페이지의 설정. 해상 실패 시 [PageSettings.DEFAULT] 폴백.
  */
 data class CurrentPageSettings(
  val ownerPageId: PageId?,
  val pageSettings: PageSettings
+)
+
+/**
+ * 페이지 삭제 대상 — 화면이 "페이지 삭제" 버튼을 누른 시점에 스냅숏하는 원자 값.
+ *
+ * 확인 대화상자 게이팅([contentEmpty]) · 문면 번호([pageNumber]) · 실행 인자([pageId])가 같은
+ * 스냅숏에서 나오므로, 대화상자가 지목하는 페이지와 지워지는 페이지가 갈리지 않는다.
+ *
+ * @property pageId 지울 페이지(사이드바 하이라이트 페이지).
+ * @property pageNumber [pageId] 의 1-based 평탄 번호(EphemeralPage 포함 — 페이지 패널 순번과 같다).
+ * @property contentEmpty 삭제 시 파괴될 콘텐츠(표시 텍스트 또는 overlays)가 없는가 — true 면 확인 없이 지운다.
+ */
+data class DeletePageTarget(
+ val pageId: PageId,
+ val pageNumber: Int,
+ val contentEmpty: Boolean
 )
 
 /**
@@ -79,10 +96,10 @@ data class CurrentPageSettings(
  * 본 ViewModel 은 Presentation Layer (Compose Canvas / Toolbar / IME) 와 [EditorEngine] 사이의
  * 중개자입니다. UI 입력 이벤트를 [EditorCommand] 로 변환하여 [dispatch] 한 뒤, 결과의
  * [EditorResult] 로부터 6 개 [StateFlow] 를 갱신하고, [EditorEngine] 의 UndoStack 가용 상태를
- * [canUndo] / [canRedo] 2 개 [StateFlow] 로 재-sampling 합니다. 이 8종 위에서 [document] /
- * [cursor] 로부터 산출되는 파생 [StateFlow] 4종은 별도입니다 ([canDeleteCurrentPage] 는 [document]
- * 단독 map, 아래 "12 StateFlow" 절). Compose Canvas 는 본 [StateFlow] 를 `collectAsState()` 로
- * 구독하여 Document / Cursor / Selection 변경 시 자동 recomposition 됩니다.
+ * [canUndo] / [canRedo] 2 개 [StateFlow] 로 재-sampling 합니다. 이 8종과 별도로 [document] ·
+ * [highlightedPageId] 에서 산출되는 파생 [StateFlow] 3종과 화면이 통지하는 입력 [highlightedPageId] 가
+ * 있습니다 ([canDeleteCurrentPage] 는 [document] 단독 map, 아래 "12 StateFlow" 절). Compose Canvas 는
+ * 본 [StateFlow] 를 `collectAsState()` 로 구독하여 Document / Cursor / Selection 변경 시 자동 recomposition 됩니다.
  *
  * # 단일 ViewModel
  *
@@ -93,10 +110,9 @@ data class CurrentPageSettings(
  *
  * # 12 [StateFlow]
  *
- * base 8종([document]~[canRedo]) 은 [EditorResult] 반영·UndoStack sampling 대상이고, 파생
- * 4종([canDeleteCurrentPage]~[deleteTargetPageNumber]) 은 [document] / [cursor] 위에서 산출되는
- * 읽기 전용 판정·표시값이다 ([canDeleteCurrentPage] 는 [document] 단독 map, 나머지 3종은
- * [combine]).
+ * base 8종([document]~[canRedo]) 은 [EditorResult] 반영·UndoStack sampling 대상이다. 9~11 은
+ * 읽기 전용 판정·표시값이고([canDeleteCurrentPage] 는 [document] 단독 map, 나머지 2종은
+ * [document] / [highlightedPageId] 의 [combine]), 12 는 화면이 통지하는 입력이다.
  *
  * 1. [document] — 현재 [Document] (immutable copy 패턴 — 매 변경마다 새 인스턴스)
  * 2. [cursor] — 현재 [Cursor] (논리 위치 paragraphId / charOffset + 시각 축 affinity)
@@ -107,12 +123,12 @@ data class CurrentPageSettings(
  * 7. [canUndo] — Undo 가능 여부 ([EditorEngine] UndoStack 가용 상태 sampling, UI 버튼 source)
  * 8. [canRedo] — Redo 가능 여부 ([EditorEngine] RedoStack 가용 상태 sampling, UI 버튼 source)
  * 9. [canDeleteCurrentPage] — [document] 파생, 페이지 삭제 버튼 enabled
- * 10. [isCurrentPageContentEmpty] — [document] / [cursor] / [selection] 파생, 삭제 확인 다이얼로그 게이팅
- * 11. [currentPageSettings] — [document] / [cursor] / [selection] 파생, 선택 시작점(선택이
- *    없으면 커서) 소유 PermanentPage 의 [CurrentPageSettings] (LAYOUT 탭 표시 · 조립 base ·
- *    여백 프리셋 재-seed 의 SSoT)
- * 12. [deleteTargetPageNumber] — [document] / [cursor] / [selection] 파생, 삭제 확인 문면에
- *    실을 대상 페이지의 1-based 평탄 번호(nullable)
+ * 10. [deletePageTarget] — [document] / [highlightedPageId] 파생, 삭제 대상 페이지의 정체 · 1-based
+ *    평탄 번호 · 빈 페이지 여부(삭제 확인 대화상자 게이팅 · 문면 · 실행 인자의 단일 스냅숏, nullable)
+ * 11. [currentPageSettings] — [document] / [highlightedPageId] 파생, 하이라이트 페이지의 소유
+ *    PermanentPage 의 [CurrentPageSettings] (LAYOUT 탭 표시 · 조립 base · 여백 프리셋 재-seed 의 SSoT)
+ * 12. [highlightedPageId] — 사이드바 하이라이트 페이지(화면이 [onHighlightedPageChanged] 로 통지),
+ *    페이지 단위 명령의 대상 권위
  *
  * 위 12 종과 별도로 [selectedText] / [canSelectPageText] 는 [StateFlow] 가 아닌 읽기 전용
  * pull 질의다 — 값이 필요한 프레임에서만 즉시 재계산하며 상태를 갱신하지 않는다.
@@ -577,7 +593,36 @@ class EditorViewModel(
  }
 
  // ========================================
- // 페이지 관리 파생 상태 (삭제 버튼 enabled + 삭제 확인 다이얼로그 게이팅)
+ // 하이라이트 페이지 — 페이지 단위 명령(삭제 · LAYOUT · 새 페이지 삽입)의 대상 권위 (ADR-0233)
+ // ========================================
+
+ private val _highlightedPageId = MutableStateFlow(initialDocument.pages.first().id)
+
+ /**
+ * 사이드바가 하이라이트하는 페이지 — 페이지 삭제(게이팅 · 문면 번호 · 실행 인자), LAYOUT 탭 표시 ·
+ * 적용, 새 페이지 삽입이 대상을 얻는 단일 입력이다(editor Spec §8.1 · §8.6.4 · §8.7.1).
+ *
+ * 화면이 [onHighlightedPageChanged] 로 통지한다 — 값의 정의(뷰포트 중앙 페이지의 1-based 표시 사상)는
+ * 화면 소유다. 커서 · selection 은 이 값에 관여하지 않는다. 초기값은 문서 첫 페이지 — 사이드바가
+ * 뷰포트 통지 전에 1 페이지를 하이라이트하는 것과 같다. [setDocument] 도 새 문서의 첫 페이지로
+ * 되돌린다.
+ *
+ * 값이 가리키는 페이지가 문서에서 사라진 동안(삭제 직후 화면 통지 전 등) 파생값은 판정 보류다
+ * ([deletePageTarget] null · [currentPageSettings] owner null) — 다음 통지가 정정한다.
+ */
+ val highlightedPageId: StateFlow<PageId> = _highlightedPageId.asStateFlow()
+
+ /**
+ * 화면의 하이라이트 통지 진입점 — 사이드바 하이라이트가 바뀔 때마다 그 페이지를 넘긴다.
+ *
+ * @param pageId 사이드바가 하이라이트하는 페이지.
+ */
+ fun onHighlightedPageChanged(pageId: PageId) {
+ _highlightedPageId.value = pageId
+ }
+
+ // ========================================
+ // 페이지 관리 파생 상태 (삭제 버튼 enabled + 삭제 대상)
  // ========================================
 
  /**
@@ -588,95 +633,65 @@ class EditorViewModel(
  * `canDeletePage()` 단일 소유, 집행은 `EditorEngineImpl.executeDeletePage` 의 도메인
  * NoOp 가드, 표시는 본 [StateFlow] 의 3자 관계다 (이중 방어는 유지, 정의는 단일).
  *
- * @see deleteCurrentPage
+ * @see deletePage
  */
  val canDeleteCurrentPage: StateFlow<Boolean> =
  document.map { it.canDeletePage() }
  .stateIn(viewModelScope, SharingStarted.Eagerly, initialDocument.canDeletePage())
 
  /**
- * [isCurrentPageContentEmpty] 계산 본체 — 초기값과 [combine] 변환이 동일 정의를
- * 공유한다.
+ * [deletePageTarget] 계산 본체 — 초기값과 [combine] 변환이 동일 정의를 공유한다.
  *
- * 본 ViewModel 의 몫은 **선택 인지 표시 페이지 해상**뿐이다 —
- * [EditorEngine.resolveDisplayPageId] 로 표시 페이지를 얻는 합성 지점이며(editor Spec §24.8,
- * 참고: ADR-0031 / editor Spec §8.7·§8.7.1), "파괴될 콘텐츠가 있는가" 라는 술어 자체는
- * 도메인 단일 정의 [com.starpiece.docunote.domain.document.isPageContentEmpty] 에 위임한다
- * (판정 규칙은 그 KDoc 이 소유 — `canDeletePage()` 위임과 동형).
- *
- * 표시 페이지 해상 자체가 실패하면(orphan 등 이상 경로) 콘텐츠가 있는 것으로(false)
- * 보수적으로 판정한다 — 파괴 연산 UX 안전망의 기본값이며, 도메인 술어가 미존재 pageId 에
- * 대해 false 를 반환하는 것과 같은 방향이다.
+ * 번호와 "파괴될 콘텐츠가 있는가" 는 도메인 단일 정의([com.starpiece.docunote.domain.document.pageNumberOf]
+ * · [com.starpiece.docunote.domain.document.isPageContentEmpty])에 위임한다. [pageId] 가 문서에
+ * 없으면 null — 화면은 삭제를 진행하지 않는다.
  */
- private fun computeIsCurrentPageContentEmpty(doc: Document, cur: Cursor, sel: Selection): Boolean {
- val displayPageId = editorEngine.resolveDisplayPageId(doc, cur, sel) ?: return false
- return doc.isPageContentEmpty(displayPageId)
+ private fun computeDeletePageTarget(doc: Document, pageId: PageId): DeletePageTarget? {
+ val pageNumber = doc.pageNumberOf(pageId) ?: return null
+ return DeletePageTarget(pageId, pageNumber, doc.isPageContentEmpty(pageId))
  }
 
  /**
- * 선택 인지 표시 페이지에 삭제 시 파괴될 콘텐츠(표시 텍스트 또는 overlays)가 없는지 —
- * 페이지 삭제 확인 다이얼로그 게이팅 상태.
+ * 페이지 삭제 대상 — [highlightedPageId] 페이지의 정체 · 1-based 평탄 번호 · 빈 페이지 여부를 한
+ * 값으로 묶는다(editor Spec §8.7.7).
  *
- * true 면 "빈 페이지" 로 판정되어 확인 다이얼로그 없이 [deleteCurrentPage] 를 즉시
- * 호출할 수 있고, false 면 파괴될 콘텐츠가 있어 확인 다이얼로그를 거쳐야 한다. 다이얼로그
- * 표시 여부 분기 자체는 Presentation(EditorScreen) 책임이다 — 본 [StateFlow] 는 Boolean
- * 판정만 소유하고, presentation 은 Document 구조에 직접 접근하지 않는다.
+ * 화면은 "페이지 삭제" 버튼을 누른 시점에 이 값 하나를 스냅숏해, 빈 페이지면 곧바로, 아니면 확인
+ * 대화상자(문면 번호 = [DeletePageTarget.pageNumber])를 거쳐 [deletePage] 에 [DeletePageTarget.pageId]
+ * 를 넘긴다 — 대화상자가 지목하는 페이지와 지워지는 페이지가 같은 스냅숏에서 나온다. 화면은
+ * Document 구조에 직접 접근하지 않는다.
  *
- * @see deleteCurrentPage
+ * @see deletePage
  */
- val isCurrentPageContentEmpty: StateFlow<Boolean> =
- combine(document, cursor, selection, ::computeIsCurrentPageContentEmpty)
+ val deletePageTarget: StateFlow<DeletePageTarget?> =
+ combine(document, highlightedPageId, ::computeDeletePageTarget)
  .stateIn(
  viewModelScope,
  SharingStarted.Eagerly,
- computeIsCurrentPageContentEmpty(initialDocument, initialCursor, initialSelection)
- )
-
- /** [deleteTargetPageNumber] 계산 본체 — 초기값과 [combine] 변환이 동일 정의를 공유한다. */
- private fun computeDeleteTargetPageNumber(doc: Document, cur: Cursor, sel: Selection): Int? =
- editorEngine.resolveDisplayPageId(doc, cur, sel)?.let(doc::pageNumberOf)
-
- /**
- * 삭제 확인 문면에 실을 대상 페이지의 1-based 평탄 번호 — [isCurrentPageContentEmpty] 와 같은
- * 선택 인지 해상 질의([EditorEngine.resolveDisplayPageId])가 산출한 PageId 의 사상이다(대상
- * 재해상 아님). 해상 실패·미존재면 `null` — 화면은 번호 없는 문면으로
- * 낙하한다(참고: editor Spec §8.7.7).
- *
- * @see isCurrentPageContentEmpty
- */
- val deleteTargetPageNumber: StateFlow<Int?> =
- combine(document, cursor, selection, ::computeDeleteTargetPageNumber)
- .stateIn(
- viewModelScope,
- SharingStarted.Eagerly,
- computeDeleteTargetPageNumber(initialDocument, initialCursor, initialSelection)
+ computeDeletePageTarget(initialDocument, initialDocument.pages.first().id)
  )
 
  // ========================================
- // LAYOUT 탭 페이지 설정 파생 상태 — 선택 시작점(선택이 없으면 커서) 소유 PermanentPage 대상
- // 표시·적용 (ADR-0135)
+ // LAYOUT 탭 페이지 설정 파생 상태 — 하이라이트 페이지의 소유 PermanentPage 대상 표시·적용
+ // (ADR-0233)
  // ========================================
 
  /**
  * [currentPageSettings] 계산 본체 — 초기값과 [combine] 변환이 동일 정의를 공유한다
  * (중복 없는 단일 SSoT).
  *
- * 대상 해상은 [PageTextSelection.anchorOwner] 로 1-hop 위임한다 — [sel] 이 collapsed
- * 면 [cur] 소유 페이지, 흐름을 걸친 선택이면 언제나 선택 시작점(Document 순서 정렬 start)
- * 소유 페이지다(ADR-0135). owner 해상 실패(전이 창) 시 `(null, PageSettings.DEFAULT)` —
- * 순수 compute 관례를 유지하기 위해 상태 보유·첫 페이지 폴백 어느 쪽도 쓰지 않는다. 전이
- * 창은 [applyResult] 의 document/cursor/selection 연속 대입 직후 재계산이 정정하므로
- * 노출은 최대 1 프레임이다.
+ * 대상은 [pageId] 의 소유 PermanentPage 다 — PermanentPage 면 자기 자신, EphemeralPage 면 그
+ * 부모([Document.findParentPermanentPage]). EphemeralPage 의 설정은 부모 사본(I-EP2)이라 직접
+ * 바꿀 수 없으므로 owner 로 정규화한다(editor Spec §8.6.4). 해상 실패(페이지 소멸 전이 창) 시
+ * `(null, PageSettings.DEFAULT)` — 다음 하이라이트 통지가 정정한다.
  */
- private fun computeCurrentPageSettings(doc: Document, cur: Cursor, sel: Selection): CurrentPageSettings {
- val owner = PageTextSelection.anchorOwner(doc, cur, sel)
+ private fun computeCurrentPageSettings(doc: Document, pageId: PageId): CurrentPageSettings {
+ val owner = doc.findParentPermanentPage(pageId)
  return CurrentPageSettings(owner?.id, owner?.pageSettings ?: PageSettings.DEFAULT)
  }
 
  /**
- * LAYOUT 탭 표시·조립 base·여백 프리셋 재-seed 트리거의 단일 source — 선택 시작점(선택이
- * 없으면 커서) 소유 [PermanentPage] (owner, [EphemeralPage] 밴드 커서는 부모) 의 정체와
- * [PageSettings] 원자 쌍.
+ * LAYOUT 탭 표시·조립 base·여백 프리셋 재-seed 트리거의 단일 source — 하이라이트 페이지의
+ * 소유 [PermanentPage] 의 정체와 [PageSettings] 원자 쌍.
  *
  * 표시·무변동 guard·조립 base 대조·대상 dispatch 가 전부 이 값(또는
  * [applyPageSettingsToCurrentPage] 안의 동일 정의 재해상)에서 나오므로, LAYOUT 탭이 그
@@ -685,20 +700,20 @@ class EditorViewModel(
  * @see applyPageSettingsToCurrentPage
  */
  val currentPageSettings: StateFlow<CurrentPageSettings> =
- combine(document, cursor, selection, ::computeCurrentPageSettings)
+ combine(document, highlightedPageId, ::computeCurrentPageSettings)
  .stateIn(
  viewModelScope,
  SharingStarted.Eagerly,
- computeCurrentPageSettings(initialDocument, initialCursor, initialSelection)
+ computeCurrentPageSettings(initialDocument, initialDocument.pages.first().id)
  )
 
  /**
- * LAYOUT 탭 페이지 설정 적용 헬퍼 — 선택 시작점(선택이 없으면 커서) 소유 [PermanentPage]
- * 대상 해상 + guard + dispatch.
+ * LAYOUT 탭 페이지 설정 적용 헬퍼 — 하이라이트 페이지의 소유 [PermanentPage] 대상 해상 + guard +
+ * dispatch.
  *
  * # 대상 해상 (VM 소유)
  *
- * [document] / [cursor] / [selection] 의 `.value` 동기 스냅숏에서 owner 를 해상한다.
+ * [document] / [highlightedPageId] 의 `.value` 동기 스냅숏에서 owner 를 해상한다.
  * 파생 flow 의 `.value` 를 읽지 않는다 — 해상·guard·dispatch 인자가 한 스냅숏에서 원자
  * 결정돼야 하고, [combine] 재방출 지연이 끼면 기준이 갈릴 수 있다.
  *
@@ -713,14 +728,24 @@ class EditorViewModel(
  *    무변동 dispatch 도 `Success` + 독립 Undo 엔트리 + dirty 를 만들므로 dispatch 전
  *    차단이 필수다.
  *
+ * # 화면 유지
+ *
+ * 적용이 성공하면 [viewportHold] 로 [viewportHoldRequest] 를 낸다 — 화면은 커서를 따라가지 않고
+ * 적용 전 화면 중앙 자리를 다시 중앙에 둔다(ADR-0234). guard 로 dispatch 하지 않으면 요청도 없다.
+ *
  * @param basePageSettings 호출자가 새 설정을 조립할 때 base 로 쓴 표시 설정 — 반드시
  *   ToolbarPanel 에 전달한 것과 같은 컴포지션의 값이어야 한다 (호출부 결선 주석 참조).
  * @param newPageSettings 적용할 새 설정.
+ * @param viewportHold 적용 직전 화면 중앙 자리 — null 이면 화면 유지 요청 없이 현행 커서 추종.
  * @see currentPageSettings
  */
- fun applyPageSettingsToCurrentPage(basePageSettings: PageSettings, newPageSettings: PageSettings) {
+ fun applyPageSettingsToCurrentPage(
+ basePageSettings: PageSettings,
+ newPageSettings: PageSettings,
+ viewportHold: ViewportHoldAnchor? = null
+ ) {
  val doc = document.value
- val owner = PageTextSelection.anchorOwner(doc, cursor.value, selection.value)
+ val owner = doc.findParentPermanentPage(_highlightedPageId.value)
  if (owner == null) {
  logger.warning(TAG, "applyPageSettingsToCurrentPage skipped: owner unresolved")
  return
@@ -736,8 +761,42 @@ class EditorViewModel(
  logger.debug(TAG, "ApplyPageSettings skipped: unchanged (pageId=${owner.id.raw})")
  return
  }
- dispatch(EditorCommand.ApplyPageSettings(pageId = owner.id, pageSettings = newPageSettings))
+ dispatch(EditorCommand.ApplyPageSettings(pageId = owner.id, pageSettings = newPageSettings), viewportHold)
  logger.debug(TAG, "ApplyPageSettings dispatched (pageId=${owner.id.raw})")
+ }
+
+ // ========================================
+ // 명령 뒤 화면 유지 요청 (ADR-0234)
+ // ========================================
+
+ private val _viewportHoldRequest = MutableStateFlow<ViewportHoldRequest?>(null)
+
+ /**
+ * 페이지 명령(삭제 · LAYOUT 적용)이 성공한 직후의 화면 유지 단발 요청 — 화면은 그 프레임의 커서
+ * 추종을 건너뛰고 [ViewportHoldRequest.anchor] 자리를 다시 화면 중앙에 둔다.
+ *
+ * # 생명주기
+ *
+ * - **생산**: [dispatch] 의 화면 유지 오버로드가 [applyResult] 직후, 결과가
+ *   [ExecutionOutcome.Success] 이고 앵커가 있으면 [holdSequence] 를 1 증가시켜 세운다 — 문서 ·
+ *   커서와 같은 dispatch 안이므로 커서 좌표가 바뀐 프레임에 요청이 이미 보인다. NoOp · 실패면
+ *   세우지 않는다(문서가 바뀌지 않았다).
+ * - **소비**: 화면이 [onViewportHoldHandled] 로 소진한다.
+ * - **정리**: 다음 [dispatch] 진입 시 미소진 요청을 지운다 — 남은 요청이 다른 명령의 커서 추종을
+ *   막지 않도록. [setDocument] 도 지운다 — 옛 문서의 앵커가 새 문서로 새지 않도록.
+ */
+ val viewportHoldRequest: StateFlow<ViewportHoldRequest?> = _viewportHoldRequest.asStateFlow()
+
+ /** [_viewportHoldRequest] 에 부여할 다음 일련번호 — 1부터 증가. */
+ private var holdSequence: Long = 0L
+
+ /**
+ * [viewportHoldRequest] 소진 — 화면이 요청을 처리한 뒤 호출해 null 로 되돌린다.
+ *
+ * 이미 null 인 상태에서의 재호출은 무해한 no-op(재대입)이다.
+ */
+ fun onViewportHoldHandled() {
+ _viewportHoldRequest.value = null
  }
 
  // ========================================
@@ -873,10 +932,28 @@ class EditorViewModel(
  * — 본 ViewModel 안에서 별도 저장 호출은 불필요합니다 (controller 의 상태 비교 기반 dirty
  * 모델이 구독을 대신합니다).
  *
+ * # 화면 유지 요청 정리
+ *
+ * 진입 시 미소진 [viewportHoldRequest] 를 지운다 — 앞 페이지 명령의 화면 유지 요청이 이 명령의
+ * 커서 추종을 막지 않도록. 화면 유지 요청을 새로 세우는 것은 [viewportHold] 를 받은 호출뿐이다.
+ *
  * @param command 실행할 [EditorCommand].
  */
  fun dispatch(command: EditorCommand) {
+ dispatch(command, viewportHold = null)
+ }
+
+ /**
+ * [dispatch] 에 명령 뒤 화면 유지를 붙인 내부 진입점 — 결과가 [ExecutionOutcome.Success] 이고
+ * [viewportHold] 가 있으면 [applyResult] 직후 [viewportHoldRequest] 를 세운다(ADR-0234).
+ *
+ * @param command 실행할 [EditorCommand].
+ * @param viewportHold 명령 직전 화면 중앙 자리 — null 이면 화면 유지 요청 없음.
+ */
+ private fun dispatch(command: EditorCommand, viewportHold: ViewportHoldAnchor?) {
  viewModelScope.launch {
+ _viewportHoldRequest.value = null
+
  // Phase 1: pending format 해제 판정 (command 별 정책).
  val shouldClearPending = shouldClearPendingFormat(command)
 
@@ -915,6 +992,9 @@ class EditorViewModel(
  result.goalXInContent?.let { goalX ->
  verticalGoal = VerticalGoal(result.document, result.cursor, goalX)
  }
+ if (viewportHold != null && result.outcome is ExecutionOutcome.Success) {
+ _viewportHoldRequest.value = ViewportHoldRequest(++holdSequence, viewportHold)
+ }
  }
  }
 
@@ -943,8 +1023,11 @@ class EditorViewModel(
  _lastOutcome.value = ExecutionOutcome.Success
  textContextMenu.applyOutcome(ExecutionOutcome.Success, selection)
  _pendingFormat.value = null
- // 문서 전환 시 옛 문서의 되돌림 지점 요청이 새 문서로 새지 않도록 리셋.
+ // 문서 전환 시 옛 문서의 되돌림 지점 · 화면 유지 요청이 새 문서로 새지 않도록 리셋.
  _revealRequest.value = null
+ _viewportHoldRequest.value = null
+ // 하이라이트는 새 문서의 첫 페이지 — 사이드바가 문서 전환 뒤 통지 전에 1 페이지를 하이라이트하는 것과 같다.
+ _highlightedPageId.value = document.pages.first().id
  // 외부 문서 install 직후 가용 상태 확정 (신규 engine = 빈 stack → false).
  sampleUndoAvailability()
  }
@@ -1050,12 +1133,12 @@ class EditorViewModel(
  * # 재바인딩 → 설치 순서
  *
  * [EditorEngine.rebindLayoutEngine] 호출이 [setDocument] 보다 **먼저** 온다 — 순서를
- * 바꿀 수 없는 구조로 고정한다. `setDocument` 의 `_document.value` 갱신은
- * `isCurrentPageContentEmpty` 의 `combine` 수집(`viewModelScope`, `Main.immediate`)을 같은
- * 스레드에서 재개시킬 수 있어, 그 수집이 재개하는 동안 `resolveDisplayPageId(신문서,
- * 커서, 선택)` 가 설치 도중 실행된다. 재바인딩이 먼저면 그 질의는 신세대 엔진 × 신세대 각인
- * 문서로 자기정합이고, 뒤면 구세대 엔진이 신세대 각인 문서를 한 번 보게 된다(격자가 발산한
- * 상태라면 좌표 해상이 실패해 `EMPTY` fail-loud 에 도달할 수 있다).
+ * 바꿀 수 없는 구조로 고정한다. `setDocument` 의 `_document.value` 갱신은 같은 스레드의
+ * 수집자(`viewModelScope` 의 `combine` 파생, 화면 컴포지션 — `Main.immediate`)를 곧바로 재개시킬
+ * 수 있어, 그 수집자가 레이아웃 질의(`resolveCaretPosition` 등)를 하면 설치 도중 실행된다.
+ * 재바인딩이 먼저면 그 질의는 신세대 엔진 × 신세대 각인 문서로 자기정합이고, 뒤면 구세대 엔진이
+ * 신세대 각인 문서를 한 번 보게 된다(격자가 발산한 상태라면 좌표 해상이 실패해 `EMPTY`
+ * fail-loud 에 도달할 수 있다).
  *
  * # cursor 는 재정착 대상이 아니다
  *
@@ -1093,8 +1176,7 @@ class EditorViewModel(
  /**
  * 현재 [selection] 이 가리키는 텍스트를 평문으로 추출 — 복사 액션의 소스.
  *
- * 읽기 전용 질의다 ([computeIsCurrentPageContentEmpty] 가 [EditorEngine.resolveDisplayPageId]
- * 를 부르는 것과 같은 급 — Document/Cursor/Selection 어느 것도 갱신하지 않는다).
+ * 읽기 전용 질의다 — Document/Cursor/Selection 어느 것도 갱신하지 않는다.
  * `selection.isCollapsed` 면 빈 문자열.
  *
  * editor Spec §13.5(Inbound) / §24.2(선택 텍스트 추출).
@@ -1169,28 +1251,21 @@ class EditorViewModel(
  // ========================================
 
  /**
- * 페이지 삭제 헬퍼 — 무인자, [EditorCommand.DeletePage] dispatch 와 동치. INSERT 탭 "페이지
- * 삭제" 버튼의 dispatch 진입점.
+ * 페이지 삭제 진입점 — [pageId] 페이지를 지운다(editor Spec §8.7).
  *
- * # 대상 해상은 엔진 소유
+ * 편집 화면은 "페이지 삭제" 버튼을 누른 시점의 [deletePageTarget] 스냅숏에서 [pageId] 를 얻는다 —
+ * 빈 페이지면 곧바로, 아니면 확인 대화상자의 확인에서 부른다(게이팅은 화면 책임). 대상
+ * 타입(PermanentPage / EphemeralPage)별 삭제 의미론과 삭제 뒤 커서는 `EditorEngineImpl.executeDeletePage`
+ * 단일 소유다. 삭제가 성공하면 [viewportHold] 로 [viewportHoldRequest] 를 낸다 — 화면은 커서를
+ * 따라가지 않고 삭제 자리에 남는다(ADR-0234).
  *
- * 본 헬퍼는 대상을 해상하지 않는다 — 대상은 선택 인지 표시 페이지다: collapsed 면 커서,
- * 아니면 Document 순서 시작점(선택 anchor). 그 해상과 대상 타입(PermanentPage /
- * EphemeralPage)별 삭제 의미론 전체는 `EditorEngineImpl.executeDeletePage` 단일 소유다
- * (참고: editor Spec §8.7). 무인자 dispatch 는 실행 시점 재해상을 보장해 stale 대상으로
- * 인한 무음 오삭제 창을 원천 차단한다.
- *
- * # 확인 다이얼로그 게이팅과의 관계
- *
- * 파괴될 콘텐츠 유무([isCurrentPageContentEmpty])에 따른 확인 다이얼로그 게이팅은 호출자
- * (Presentation) 책임이다 — 본 함수는 항상 무조건 삭제를 dispatch 하는 트리거이며, 다이얼로그
- * 확인 콜백과 "빈 페이지 즉시 삭제" 분기 양쪽에서 재사용된다.
- *
+ * @param pageId 지울 페이지.
+ * @param viewportHold 삭제 직전 화면 중앙 자리(page 앵커만) — null 이면 화면 유지 요청 없이 현행 커서 추종.
  * @see canDeleteCurrentPage
- * @see isCurrentPageContentEmpty
+ * @see deletePageTarget
  */
- fun deleteCurrentPage() {
- dispatch(EditorCommand.DeletePage)
+ fun deletePage(pageId: PageId, viewportHold: ViewportHoldAnchor? = null) {
+ dispatch(EditorCommand.DeletePage(pageId), viewportHold)
  }
 
  /**
@@ -1198,15 +1273,18 @@ class EditorViewModel(
  *
  * # 대상 해상
  *
- * 선택 시작점(선택이 없으면 커서) 소유 [PermanentPage] ([PageTextSelection.anchorOwner]
- * 경유 owner 정규화)를 [EditorCommand.InsertNewPageAfter] 의 anchor 로 dispatch 한다 —
- * 도메인이 그 자식 [EphemeralPage] chain 뒤에 삽입하도록 자동 정규화하므로, 본 헬퍼는
- * owner 조회 외 별도 대상 해상 부담이 없다. owner 를 못 찾으면(이상 경로) 아무 것도 하지
- * 않는다. 새 첫 문단의 문자 서식 원천은 anchor 와 별개다(선택 시작점 기준,
- * [SelectionFormat.insertionBase] — `EditorEngineImpl.executeInsertNewPageAfter` 참조).
+ * [highlightedPageId] 의 소유 [PermanentPage] 를 [EditorCommand.InsertNewPageAfter] 의 anchor 로
+ * dispatch 한다(ADR-0233) — 하이라이트가 [EphemeralPage] 면 그 부모이고, 도메인이 그 자식 chain
+ * 뒤에 삽입한다. owner 를 못 찾으면(하이라이트 페이지 소멸 전이 창) `warning` 채록 후 아무 것도
+ * 하지 않는다. 새 첫 문단의 문자 서식 원천은 anchor 와 별개다(선택이 있으면 선택 시작점, 없으면
+ * 커서 기준 — [SelectionFormat.insertionBase] · `EditorEngineImpl.executeInsertNewPageAfter` 참조).
  */
  fun insertNewPageAfterCurrentPage() {
- val owner = PageTextSelection.anchorOwner(document.value, cursor.value, selection.value) ?: return
+ val owner = document.value.findParentPermanentPage(_highlightedPageId.value)
+ if (owner == null) {
+ logger.warning(TAG, "insertNewPageAfterCurrentPage skipped: owner unresolved")
+ return
+ }
  dispatch(EditorCommand.InsertNewPageAfter(owner.id))
  }
 

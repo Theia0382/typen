@@ -314,8 +314,8 @@ fun Document.canDeletePage(): Boolean = pages.size > 1
  *   차단한다. 본 함수의 판정 규칙 자체는 텍스트 길이만으로 그대로 적용된다.
  * - [pageId] 가 Document 에 없으면 **false** — 파괴 연산 UX 안전망의 보수적 기본값이다.
  *
- * @param pageId 판정 대상 페이지 (선택 인지 표시 페이지 — 페이지 삭제의 대상 해상과 같은 질의
- *   `EditorEngine.resolveDisplayPageId` 가 산출한다, ADR-0093).
+ * @param pageId 판정 대상 페이지 — 페이지 삭제가 지울 페이지와 같은 값이다(편집 화면에서는
+ *   사이드바 하이라이트 페이지, ADR-0233).
  * @return 파괴될 콘텐츠가 없으면 true.
  */
 fun Document.isPageContentEmpty(pageId: PageId): Boolean =

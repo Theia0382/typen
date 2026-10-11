@@ -159,6 +159,31 @@ interface InputCoordinateResolver {
     ): ViewportAnchor?
 
     /**
+     * viewport 중앙을 [pageId] 페이지의 page-local 점으로 표현한 [ViewportAnchor] 를 캡처한다 —
+     * 페이지 명령(삭제 · LAYOUT 적용) 뒤 화면 유지의 앵커.
+     *
+     * [captureViewportAnchor] 는 화면 중앙을 품은(없으면 가장 가까운) 페이지를 스스로 고르지만, 이
+     * 질의는 호출자가 지정한 페이지를 기준으로 삼는다 — 편집 화면은 사이드바 하이라이트의 원천인 뷰포트
+     * 중앙 페이지를 넘기므로, 앵커 페이지가 두 소속 판정의 일치에 기대지 않고 하이라이트와 같은 값이
+     * 된다. 점은 페이지 밖(좁은 페이지 옆 교차축 회색 등)일 수 있고 자르지 않는다(배치 쪽
+     * [ViewportCalculator.computeAnchorCenteredTransform] 이 page 사각형으로 clamp 한다).
+     *
+     * @param document 대상 [Document].
+     * @param pageId 앵커 기준 페이지.
+     * @param transformState 캡처 시점의 [TransformState](fresh read — 호출자가 보장).
+     * @param viewportSize viewport pixel 크기 -- width 또는 height <= 0 이면 null.
+     * @param dpi 매체 dpi.
+     * @return 캡처된 [ViewportAnchor], 또는 null(측정 전 / [pageId] 가 [document] 에 없음).
+     */
+    fun captureViewportAnchorOn(
+        document: Document,
+        pageId: PageId,
+        transformState: TransformState,
+        viewportSize: IntSize,
+        dpi: Float
+    ): ViewportAnchor?
+
+    /**
      * Compose Canvas content-space pixel 좌표를 **content-global unzoomed EMU** [PointEMU] 로
      * 변환한다 (inverse).
      *

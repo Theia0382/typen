@@ -326,8 +326,8 @@ interface EditorEngine {
 
     /**
      * 선택 인지 표시 페이지 — collapsed selection 이면 커서, 아니면 Document 순서 시작점
-     * (선택 anchor) 을 대상으로 해상한다(editor Spec §24.8). default null 은 fake 호환(해상
-     * 실패 취급, 참고: editor Spec §8.7.1).
+     * (선택 anchor) 을 대상으로 해상한다(editor Spec §24.8). 전체 선택의 한 장 갈래가 쓰는
+     * 질의다. default null 은 fake 호환(해상 실패 취급).
      */
     fun resolveDisplayPageId(document: Document, cursor: Cursor, selection: Selection): PageId? = null
 }

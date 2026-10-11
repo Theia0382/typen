@@ -20,8 +20,7 @@ import org.robolectric.annotation.Config
  *
  * | ID | 시나리오 | 검증 |
  * |---|---|---|
- * | DPCD-1 | `targetPageNumber = 3` | "3 페이지" 를 포함하는 본문 노드 표시 |
- * | DPCD-2 | `targetPageNumber = null` | "이 페이지" 로 낙하한 본문 노드 표시 |
+ * | DPCD-1 | `targetPageNumber = 3` | 번호를 실은 본문 문면 전체(세 줄)가 리터럴 그대로 표시 |
  * | DPCD-3 | "삭제" 클릭 | onConfirm 1회, onDismiss 0회 |
  * | DPCD-4 | "취소" 클릭 | onDismiss 1회, onConfirm 0회 |
  *
@@ -41,7 +40,8 @@ class DeletePageConfirmDialogTest : BaseTest() {
     val composeTestRule = createComposeRule()
 
     /**
-     * DPCD-1: `targetPageNumber = 3` 이면 "3 페이지" 를 포함하는 본문이 표시된다.
+     * DPCD-1: `targetPageNumber = 3` 이면 본문 문면 전체가 리터럴 그대로 표시된다 — 조사 · 줄바꿈 ·
+     * 뒤 두 문장까지 비교한다(부분 일치는 문면이 어긋나도 통과한다).
      */
     @Test
     fun DPCD1_numberedTargetDisplayed() {
@@ -58,29 +58,10 @@ class DeletePageConfirmDialogTest : BaseTest() {
         composeTestRule.waitForIdle()
 
         composeTestRule
-            .onNodeWithText("3 페이지", substring = true)
-            .assertIsDisplayed()
-    }
-
-    /**
-     * DPCD-2: `targetPageNumber = null` 이면 "이 페이지" 로 낙하한 본문이 표시된다.
-     */
-    @Test
-    fun DPCD2_nullTargetFallsBackToGenericWording() {
-        composeTestRule.setContent {
-            DocunoteTheme {
-                DeletePageConfirmDialog(
-                    targetPageNumber = null,
-                    onConfirm = {},
-                    onDismiss = {},
-                )
-            }
-        }
-
-        composeTestRule.waitForIdle()
-
-        composeTestRule
-            .onNodeWithText("이 페이지", substring = true)
+            .onNodeWithText(
+                "3 페이지를 삭제하시겠습니까?\n페이지에 표시된 텍스트와 그림이 함께 삭제됩니다.\n이 작업은 Undo 로만 되돌릴 수 있습니다.",
+                substring = false
+            )
             .assertIsDisplayed()
     }
 

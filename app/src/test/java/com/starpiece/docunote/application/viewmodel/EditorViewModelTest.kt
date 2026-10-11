@@ -27,6 +27,8 @@ import com.starpiece.docunote.domain.library.repository.NoOpSaveFailureStore
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import com.starpiece.docunote.domain.layout.model.ElementTransform
+import com.starpiece.docunote.domain.layout.ViewportAnchor
+import com.starpiece.docunote.domain.layout.ViewportHoldAnchor
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
@@ -123,10 +125,6 @@ class EditorViewModelTest {
  // mock 도 무동작으로 받아들이지만, justRun 으로 명시해 verifyOrder(T-12d) 대상임을 드러낸다.
  justRun { editorEngine.rebindLayoutEngine(any()) }
  layoutEngine = mockk()
- // isCurrentPageContentEmpty(D1/D2 파생 상태) 초기화가 VM 생성 시점에 동기 호출 —
- // relaxed=false mock 에 기본 stub 을 둔다. resolveDisplayPageId 결과가 필요한
- // 개별 테스트(T23)는 이 stub 을 override 한다.
- every { editorEngine.resolveDisplayPageId(any(), any(), any()) } returns null
  initialDocument = Document.createEmpty()
 
  val firstPage = initialDocument.pages.first() as PermanentPage
@@ -816,8 +814,8 @@ class EditorViewModelTest {
 
  // 순서 구조(P46) — rebindLayoutEngine 호출이 setDocument 내부의 canUndo sampling 보다
  // 먼저 관측된다. rebindLayoutEngine 이 뒤로 밀리면 setDocument 가 촉발하는
- // isCurrentPageContentEmpty combine 재개(Main.immediate) 가 구세대 편집 엔진 ×
- // 신세대 각인 문서를 한 번 보는 창이 생긴다.
+ // 수집자 재개(Main.immediate) 의 레이아웃 질의가 구세대 편집 엔진 × 신세대 각인 문서를
+ // 한 번 보는 창이 생긴다.
  // _document.value 대입과의 선후(combine 재개 트리거 자체와의 관계)는 이 값 오라클이 아니라
  // adoptRelayout 본문 배치(T-12e ⑵ 소스 게이트)가 소유한다.
  verifyOrder {
@@ -2075,15 +2073,16 @@ class EditorViewModelTest {
  message = "delete aborted — promotion failed",
  cause = DomainInvariantViolation("delete staged validation rejected", "I-D7")
  )
+ val deleteCommand = EditorCommand.DeletePage(initialDocument.pages.first().id)
  every {
- editorEngine.execute(any(), any(), any(), EditorCommand.DeletePage)
+ editorEngine.execute(any(), any(), any(), deleteCommand)
  } returns EditorResult(
  document = initialDocument,
  cursor = initialCursor,
  selection = initialSelection,
  outcome = ExecutionOutcome.DeletePageFailed(deleteCause)
  )
- vm.dispatch(EditorCommand.DeletePage)
+ vm.dispatch(deleteCommand)
  verify(exactly = 1) { loggerMock.error(any(), match { "I-D7" in it }, deleteCause) }
  }
 
@@ -2105,7 +2104,7 @@ class EditorViewModelTest {
  initialBodies = TestBodies.store
  )
  val resultCursor = Cursor(pageA.flow.paragraphs.first().id, 0)
- val command = EditorCommand.DeletePage
+ val command = EditorCommand.DeletePage(pageB.id)
  every {
  editorEngine.execute(any(), any(), any(), command)
  } returns EditorResult(
@@ -2324,199 +2323,143 @@ class EditorViewModelTest {
  )
  }
 
- /**
- * [EditorViewModel.isCurrentPageContentEmpty] — 페이지 삭제 확인 다이얼로그 게이팅 상태.
- *
- * VM 의 몫은 **선택 인지 표시 페이지 해상**([EditorEngine.resolveDisplayPageId])과 도메인 술어
- * [com.starpiece.docunote.domain.document.isPageContentEmpty] 위임뿐이므로, 본 가드는 그
- * 배선(해상 성공 → 도메인 판정 반영 / 해상 실패 → 보수적 false)을 봉인한다. 판정 규칙
- * 자체의 갈래(빈 PermanentPage / overlay 보유 / EphemeralPage / 미존재)는
- * `DocumentLookupsTest` 의 `isPageContentEmpty` 가드가 도메인 쪽에서 전수 봉인한다.
- */
- @Test
- fun `isCurrentPageContentEmpty — 표시 페이지 해상 결과에 도메인 술어를 위임한다`() = runTest {
- // 해상 실패(setUp 의 기본 stub — null) → 보수적 false.
- assertFalse(
- "표시 페이지 해상 실패 시 파괴 연산 안전망 기본값은 false",
- viewModel.isCurrentPageContentEmpty.value
- )
+ // ========================================
+ // 페이지 삭제 대상 — 사이드바 하이라이트 페이지 (ADR-0233) · 명령 뒤 화면 유지 요청 (ADR-0234)
+ // ========================================
 
- val emptyPage = buildPermanentPage("")
- val textPage = buildPermanentPage("hello")
- val doc = Document(
- id = DocumentId.generate(),
- pages = listOf(emptyPage, textPage),
- metadata = null
- )
- val emptyPageCursor = Cursor(
- paragraphId = emptyPage.flow.paragraphs.first().id,
- charOffset = 0
- )
-
- // 표시 페이지 = 빈 PermanentPage → true (다이얼로그 없이 즉시 삭제).
- every { editorEngine.resolveDisplayPageId(any(), any(), any()) } returns emptyPage.id
- viewModel.setDocument(doc, emptyPageCursor, Selection.collapsed(emptyPageCursor))
- assertTrue(
- "빈 PermanentPage 가 표시 페이지면 파괴될 콘텐츠가 없다",
- viewModel.isCurrentPageContentEmpty.value
- )
-
- // 표시 페이지 = 텍스트 보유 PermanentPage → false (확인 다이얼로그 경유).
- val textPageCursor = Cursor(
- paragraphId = textPage.flow.paragraphs.first().id,
- charOffset = 0
- )
- every { editorEngine.resolveDisplayPageId(any(), any(), any()) } returns textPage.id
- viewModel.setDocument(doc, textPageCursor, Selection.collapsed(textPageCursor))
- assertFalse(
- "텍스트를 보유한 표시 페이지는 확인 다이얼로그 대상",
- viewModel.isCurrentPageContentEmpty.value
- )
- }
-
- /**
- * [EditorViewModel.isCurrentPageContentEmpty] — 비-collapsed 선택에서는 [selection] 이
- * [EditorEngine.resolveDisplayPageId] 의 실 인자로 전달됨을 검증한다(참고: editor Spec §11.2 — 게이팅이 커서
- * 단독이 아니라 selection 을 함께 합성한다).
- */
- @Test
- fun `isCurrentPageContentEmpty — 비-collapsed 선택이면 resolveDisplayPageId 에 selection 도 전달한다`() =
- runTest {
- val emptyPage = buildPermanentPage("")
- val textPage = buildPermanentPage("hello")
- val doc = Document(
- id = DocumentId.generate(),
- pages = listOf(emptyPage, textPage),
- metadata = null
- )
- val anchorCursor = Cursor(paragraphId = emptyPage.flow.paragraphs.first().id, charOffset = 0)
- val focusCursor = Cursor(paragraphId = textPage.flow.paragraphs.first().id, charOffset = 0)
- val nonCollapsedSelection = Selection(anchor = anchorCursor, focus = focusCursor)
-
- every {
- editorEngine.resolveDisplayPageId(doc, focusCursor, nonCollapsedSelection)
- } returns emptyPage.id
-
- viewModel.setDocument(doc, focusCursor, nonCollapsedSelection)
-
- assertTrue(
- "anchor(정렬 start) 표시 페이지가 빈 페이지면 focus 커서가 다른 페이지여도 콘텐츠 없음",
- viewModel.isCurrentPageContentEmpty.value
- )
- verify { editorEngine.resolveDisplayPageId(doc, focusCursor, nonCollapsedSelection) }
- }
-
- /**
- * [EditorViewModel.deleteTargetPageNumber] — [EditorEngine.resolveDisplayPageId] 가 산출한
- * PageId 가 Document 안에 있으면 1-based 평탄 번호로 사상됨을 검증한다.
- */
- @Test
- fun `deleteTargetPageNumber — 표시 페이지 id 를 1-based 평탄 번호로 사상한다`() = runTest {
- val firstPage = buildPermanentPage("first")
- val secondPage = buildPermanentPage("second")
- val doc = Document(
- id = DocumentId.generate(),
- pages = listOf(firstPage, secondPage),
- metadata = null
- )
- val cursor = Cursor(paragraphId = secondPage.flow.paragraphs.first().id, charOffset = 0)
-
- every { editorEngine.resolveDisplayPageId(any(), any(), any()) } returns secondPage.id
+ /** 세 장 문서(1 장 "Alpha" · 2 장 빈 페이지 · 3 장 "Charlie")와 커서(1 장)를 설치한다. */
+ private fun installThreePages(): List<PermanentPage> {
+ val pages = listOf(buildPermanentPage("Alpha"), buildPermanentPage(""), buildPermanentPage("Charlie"))
+ val doc = Document(id = DocumentId.generate(), pages = pages, metadata = null)
+ val cursor = Cursor(pages[0].flow.paragraphs.first().id, 2)
  viewModel.setDocument(doc, cursor, Selection.collapsed(cursor))
-
- assertEquals(2, viewModel.deleteTargetPageNumber.value)
+ return pages
  }
 
  /**
- * [EditorViewModel.deleteTargetPageNumber] — 해상된 PageId 가 Document 에 없으면 (전이 창
- * 등 이상 경로) `null` 로 낙하한다.
+ * [EditorViewModel.deletePageTarget] 는 커서가 아니라 하이라이트 페이지를 따른다 — 커서는 1 장,
+ * 하이라이트는 3 장이면 대상은 3 장(번호 3, 내용 있음)이다.
  */
  @Test
- fun `deleteTargetPageNumber — 해상된 PageId 가 Document 에 없으면 null`() = runTest {
- val page = buildPermanentPage("only")
- val doc = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
- val cursor = Cursor(paragraphId = page.flow.paragraphs.first().id, charOffset = 0)
+ fun `deletePageTarget — 커서와 무관하게 하이라이트 페이지의 정체 번호 빈 여부를 낸다`() = runTest {
+ val pages = installThreePages()
 
- every { editorEngine.resolveDisplayPageId(any(), any(), any()) } returns PageId.generate()
- viewModel.setDocument(doc, cursor, Selection.collapsed(cursor))
+ viewModel.onHighlightedPageChanged(pages[2].id)
 
- assertNull(viewModel.deleteTargetPageNumber.value)
+ assertEquals(DeletePageTarget(pages[2].id, 3, contentEmpty = false), viewModel.deletePageTarget.value)
  }
 
- /**
- * [EditorViewModel.deleteTargetPageNumber] — [EditorEngine.resolveDisplayPageId] 해상 자체가
- * `null` 이면(orphan 등) 번호도 `null` — 화면은 번호 없는 문면으로 낙하한다.
- */
+ /** 하이라이트가 빈 페이지면 [DeletePageTarget.contentEmpty] 는 true — 확인 없이 지우는 갈래. */
  @Test
- fun `deleteTargetPageNumber — resolveDisplayPageId 가 null 이면 null`() = runTest {
- val page = buildPermanentPage("solo")
- val doc = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
- val cursor = Cursor(paragraphId = page.flow.paragraphs.first().id, charOffset = 0)
+ fun `deletePageTarget — 하이라이트가 빈 페이지면 contentEmpty true`() = runTest {
+ val pages = installThreePages()
 
- every { editorEngine.resolveDisplayPageId(any(), any(), any()) } returns null
- viewModel.setDocument(doc, cursor, Selection.collapsed(cursor))
+ viewModel.onHighlightedPageChanged(pages[1].id)
 
- assertNull(viewModel.deleteTargetPageNumber.value)
+ assertEquals(DeletePageTarget(pages[1].id, 2, contentEmpty = true), viewModel.deletePageTarget.value)
  }
 
- /**
- * [EditorViewModel.deleteTargetPageNumber] — [isCurrentPageContentEmpty] 와 같은 해상
- * 질의를 재사용함을, 비-collapsed selection 전달 인자로 검증한다([isCurrentPageContentEmpty]
- * 의 selection 전달 테스트와 동형).
- */
+ /** 하이라이트 페이지가 문서에 없으면(삭제 직후 화면 통지 전) 대상은 null — 화면은 삭제하지 않는다. */
  @Test
- fun `deleteTargetPageNumber — 비-collapsed 선택이면 resolveDisplayPageId 에 selection 도 전달한다`() =
- runTest {
- val firstPage = buildPermanentPage("first")
- val secondPage = buildPermanentPage("second")
- val doc = Document(
- id = DocumentId.generate(),
- pages = listOf(firstPage, secondPage),
- metadata = null
- )
- val anchorCursor = Cursor(paragraphId = firstPage.flow.paragraphs.first().id, charOffset = 0)
- val focusCursor = Cursor(paragraphId = secondPage.flow.paragraphs.first().id, charOffset = 0)
- val nonCollapsedSelection = Selection(anchor = anchorCursor, focus = focusCursor)
+ fun `deletePageTarget — 하이라이트 페이지가 문서에 없으면 null`() = runTest {
+ installThreePages()
 
+ viewModel.onHighlightedPageChanged(PageId.generate())
+
+ assertNull(viewModel.deletePageTarget.value)
+ }
+
+ /** [EditorViewModel.setDocument] 는 하이라이트를 새 문서의 첫 페이지로 되돌린다. */
+ @Test
+ fun `setDocument — 하이라이트를 새 문서의 첫 페이지로 되돌린다`() = runTest {
+ val pages = installThreePages()
+ viewModel.onHighlightedPageChanged(pages[2].id)
+
+ val nextPages = installThreePages()
+
+ assertEquals(nextPages[0].id, viewModel.highlightedPageId.value)
+ assertEquals(DeletePageTarget(nextPages[0].id, 1, contentEmpty = false), viewModel.deletePageTarget.value)
+ }
+
+ /** [EditorViewModel.deletePage] 는 받은 페이지를 실은 [EditorCommand.DeletePage] 를 dispatch 한다 — 커서 1 장, 대상 3 장. */
+ @Test
+ fun `deletePage — 받은 페이지를 실은 DeletePage 를 dispatch 한다`() = runTest {
+ val pages = installThreePages()
  every {
- editorEngine.resolveDisplayPageId(doc, focusCursor, nonCollapsedSelection)
- } returns firstPage.id
-
- viewModel.setDocument(doc, focusCursor, nonCollapsedSelection)
-
- assertEquals(1, viewModel.deleteTargetPageNumber.value)
- verify { editorEngine.resolveDisplayPageId(doc, focusCursor, nonCollapsedSelection) }
- }
-
- /**
- * [EditorViewModel.deleteCurrentPage] — [EditorCommand.DeletePage] 를 직접 [dispatch] 하는
- * 것과 동치임을 검증한다 (P3 — 대상 해상은 엔진 소유, VM 헬퍼는 무인자 dispatch 트리거일 뿐).
- */
- @Test
- fun `deleteCurrentPage — EditorCommand DeletePage dispatch 와 동치`() = runTest {
- every {
- editorEngine.execute(any(), any(), any(), EditorCommand.DeletePage)
+ editorEngine.execute(any(), any(), any(), EditorCommand.DeletePage(pages[2].id))
  } returns EditorResult(
- document = initialDocument,
- cursor = initialCursor,
- selection = initialSelection,
+ document = viewModel.document.value,
+ cursor = viewModel.cursor.value,
+ selection = viewModel.selection.value,
  outcome = ExecutionOutcome.Success
  )
 
- viewModel.deleteCurrentPage()
+ viewModel.deletePage(pages[2].id)
 
- verify(exactly = 1) {
- editorEngine.execute(any(), any(), any(), EditorCommand.DeletePage)
+ verify(exactly = 1) { editorEngine.execute(any(), any(), any(), EditorCommand.DeletePage(pages[2].id)) }
  }
+
+ private fun holdAnchor(pageId: PageId, index: Int): ViewportHoldAnchor =
+ ViewportHoldAnchor(page = ViewportAnchor(pageId, index, PointEMU(1_000L, 2_000L)), text = null)
+
+ private fun stubDeleteOutcome(pageId: PageId, outcome: ExecutionOutcome) {
+ every {
+ editorEngine.execute(any(), any(), any(), EditorCommand.DeletePage(pageId))
+ } returns EditorResult(
+ document = viewModel.document.value,
+ cursor = viewModel.cursor.value,
+ selection = viewModel.selection.value,
+ outcome = outcome
+ )
+ }
+
+ /** 삭제가 성공하면 받은 앵커로 화면 유지 요청(일련번호 1)을 내고, 소진하면 null 로 돌아간다. */
+ @Test
+ fun `viewportHoldRequest — 성공한 삭제는 앵커로 화면 유지 요청을 내고 소진하면 null`() = runTest {
+ val pages = installThreePages()
+ stubDeleteOutcome(pages[2].id, ExecutionOutcome.Success)
+ val anchor = holdAnchor(pages[2].id, 2)
+
+ viewModel.deletePage(pages[2].id, anchor)
+
+ assertEquals(ViewportHoldRequest(1L, anchor), viewModel.viewportHoldRequest.value)
+ viewModel.onViewportHoldHandled()
+ assertNull(viewModel.viewportHoldRequest.value)
+ }
+
+ /** NoOp 으로 끝난 삭제는 화면 유지 요청을 내지 않는다 — 문서가 바뀌지 않았다. */
+ @Test
+ fun `viewportHoldRequest — NoOp 삭제는 요청을 내지 않는다`() = runTest {
+ val pages = installThreePages()
+ stubDeleteOutcome(pages[2].id, ExecutionOutcome.NoOp("DeletePage target unresolvable"))
+
+ viewModel.deletePage(pages[2].id, holdAnchor(pages[2].id, 2))
+
+ assertNull(viewModel.viewportHoldRequest.value)
+ }
+
+ /** 같은 앵커의 연속 요청은 일련번호로 구별되고, 앵커 없는 다음 dispatch 는 미소진 요청을 지운다. */
+ @Test
+ fun `viewportHoldRequest — 연속 요청은 일련번호가 오르고 다음 dispatch 가 미소진 요청을 지운다`() = runTest {
+ val pages = installThreePages()
+ stubDeleteOutcome(pages[2].id, ExecutionOutcome.Success)
+ val anchor = holdAnchor(pages[2].id, 2)
+
+ viewModel.deletePage(pages[2].id, anchor)
+ viewModel.deletePage(pages[2].id, anchor)
+ assertEquals(ViewportHoldRequest(2L, anchor), viewModel.viewportHoldRequest.value)
+
+ viewModel.deletePage(pages[2].id)
+ assertNull(viewModel.viewportHoldRequest.value)
  }
 
  /**
- * [EditorViewModel.insertNewPageAfterCurrentPage] — 선택이 없을 때 커서 소유 [PermanentPage] 를
- * anchor 로 [EditorCommand.InsertNewPageAfter] 를 dispatch 하는 것과 동치임을 검증한다(선택 중
- * 대상은 선택 시작점 소유 페이지 — `EditorViewModelCurrentPageSettingsTest` T-3).
+ * [EditorViewModel.insertNewPageAfterCurrentPage] — 하이라이트 페이지(초기값 = 첫 페이지)의 소유
+ * [PermanentPage] 를 anchor 로 [EditorCommand.InsertNewPageAfter] 를 dispatch 하는 것과 동치임을
+ * 검증한다(하이라이트가 커서와 다른 페이지인 갈래는 `EditorViewModelCurrentPageSettingsTest`).
  */
  @Test
- fun `insertNewPageAfterCurrentPage — 커서 소유 PermanentPage 를 anchor 로 InsertNewPageAfter dispatch 와 동치`() =
+ fun `insertNewPageAfterCurrentPage — 하이라이트 소유 PermanentPage 를 anchor 로 InsertNewPageAfter dispatch 와 동치`() =
  runTest {
  val ownerId = (initialDocument.pages.first() as PermanentPage).id
  every {

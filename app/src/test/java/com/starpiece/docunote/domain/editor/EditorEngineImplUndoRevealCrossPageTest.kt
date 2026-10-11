@@ -299,7 +299,7 @@ class EditorEngineImplUndoRevealCrossPageTest {
             laid, cursorD, selectionD,
             EditorCommand.AddOverlay(target = EditorCommand.AddOverlay.Target.Page(dPage.id), element = newStrokeOverlay())
         )
-        val afterDelete = engine.execute(afterAdd.document, cursorD, selectionD, EditorCommand.DeletePage)
+        val afterDelete = engine.execute(afterAdd.document, cursorD, selectionD, EditorCommand.DeletePage(dPage.id))
 
         val afterUndo = engine.execute(afterDelete.document, afterDelete.cursor, afterDelete.selection, EditorCommand.Undo)
         assertThat(afterUndo.revealTarget).isEqualTo(RevealTarget(ownerPageId = dPage.id, area = RevealArea.WholePage))
@@ -328,7 +328,7 @@ class EditorEngineImplUndoRevealCrossPageTest {
             laid, cursor0, selection0,
             EditorCommand.AddOverlay(target = EditorCommand.AddOverlay.Target.Page(parentId), element = newStrokeOverlay())
         )
-        val afterDelete = engine.execute(afterAdd.document, cursor0, selection0, EditorCommand.DeletePage)
+        val afterDelete = engine.execute(afterAdd.document, cursor0, selection0, EditorCommand.DeletePage(parentId))
         // 전제 — 첫 자식이 실제로 격상되어 원 parentId 자리를 승계했다.
         assertThat(afterDelete.document.pages.first { it.id == e1Id }).isInstanceOf(PermanentPage::class.java)
 
