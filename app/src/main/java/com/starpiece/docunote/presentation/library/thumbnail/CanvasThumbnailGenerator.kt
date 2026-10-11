@@ -3,6 +3,7 @@ package com.starpiece.docunote.presentation.library.thumbnail
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.PorterDuff
 import android.util.Log
 import com.starpiece.docunote.domain.document.body.BodyLookup
 import com.starpiece.docunote.domain.document.model.Document
@@ -36,6 +37,9 @@ import java.io.FileOutputStream
  * - **포맷**: [Bitmap.CompressFormat.WEBP_LOSSY] q=[webpQuality] (기본 85)
  *   - PNG 대비 ~30% 디스크 절감, API 30+ 보장 (Docunote minSdk=31)
  * - **첫 페이지만**: 다중 페이지 문서는 첫 페이지만 렌더링
+ * - **페이지 밖 투명**: 표면을 투명으로 시작하고 페이지 영역만 흰 용지가 칠한다 — 페이지를 표면과 구분하는 그림자 ·
+ *   테두리는 화면 전용 표시라 그리지 않으므로, 페이지 모양은 썸네일을 놓는 Library 카드의 바탕이 드러낸다
+ *   (알파는 WEBP 가 담는다)
  *
  * # 메모리 안전성
  *
@@ -150,7 +154,9 @@ class CanvasThumbnailGenerator(
      * @param bodies [document] 의 원본 본문 조회 — 렌더는 원본으로만 그린다.
      */
     internal fun renderToCanvas(canvas: Canvas, document: Document, stack: ThumbnailRenderingStack, bodies: BodyLookup) {
-        canvas.drawColor(Color.WHITE)
+        // 표면은 투명으로 시작한다 — 페이지 밖(contain-fit 여백)은 투명으로 남고 페이지 영역만 흰 용지가 칠한다.
+        //   [generate] 의 새 비트맵은 이미 투명이지만, 이 seam 은 바깥 Canvas 도 받으므로 명시해 지운다.
+        canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
 
         // [RenderingPipeline.renderViewport] 는 viewportPages list 를 인자로 받아
         // 각 페이지를 page-local origin 으로 그린다 (DefaultPageRenderer 가 합성 결정론).

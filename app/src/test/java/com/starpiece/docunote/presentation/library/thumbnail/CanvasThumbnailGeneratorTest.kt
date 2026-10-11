@@ -1077,6 +1077,8 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
      * `computeContainPlacement` 산출) 안이다. `y = 550f` 는 element 세로 범위 안에서
      * 임의로 고른 값이다.
      *
+     * 표면은 투명으로 시작하고 페이지 영역만 흰 용지가 칠하므로, 잘린 초과분 자리의 여백 밴드 표본은 투명이다.
+     *
      * # 검출력 (본 가드는 216 수정 이후 추가된 보강 가드라 pre-fix RED 대상이 아니다)
      *
      * element 블록 clip 하한(`page bounds` 좌측 경계)이 소멸하는 변이 — [DefaultPageRenderer]
@@ -1119,6 +1121,85 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         val bandPixel = bitmap.getPixel(bandSurfaceX, bandSurfaceY)
         bitmap.recycle()
 
-        assertWithMessage("page 경계 밖 contain-fit 여백 밴드 표본").that(bandPixel).isEqualTo(Color.WHITE)
+        assertWithMessage("page 경계 밖 contain-fit 여백 밴드 표본").that(bandPixel).isEqualTo(Color.TRANSPARENT)
+    }
+
+    /**
+     * CTG-SURF-1: 썸네일 표면은 페이지 밖이 투명이고 페이지 영역만 흰 용지다 — 페이지를 표면과 구분하는 그림자 ·
+     * 테두리가 없으므로, Library 카드의 바탕이 페이지 모양을 드러낸다.
+     *
+     * 가로 A4(10,692,000 × 7,560,000 EMU = 72 dpi 841.8898 × 595.2756 px)를 400 × 560 표면에 contain-fit 하면
+     * CTG-FIT-3 리터럴대로 scale 0.475122 · translate (0, 138.5859) — 페이지는 표면 행 138.59 ~ 421.41 이다.
+     * - 위 여백 표본 (200, 20) · 아래 여백 표본 (200, 540): 투명 `0x00000000`
+     * - 페이지 안 표본 (200, 280): 흰 용지 `0xFFFFFFFF`
+     */
+    @Test
+    fun CTG_SURF_1_wideA4_marginsTransparentAndPageWhite() {
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(
+                PermanentPage(
+                    id = PageId.generate(),
+                    pageSettings = PageSettings(
+                        pageSize = PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L),
+                        margins = PageMargins.DEFAULT_40MM
+                    ),
+                    overlays = emptyList(),
+                    flow = TextFlow(paragraphs = emptyList())
+                )
+            ),
+            metadata = null
+        )
+        val stack = stackFactory.create(document)
+        val bitmap = Bitmap.createBitmap(400, 560, Bitmap.Config.ARGB_8888)
+
+        fitGenerator.renderToCanvas(Canvas(bitmap), stack.document, stack, bodies = TestBodies.store)
+
+        val top = bitmap.getPixel(200, 20)
+        val bottom = bitmap.getPixel(200, 540)
+        val page = bitmap.getPixel(200, 280)
+        bitmap.recycle()
+        assertWithMessage("페이지 안 (200,280)").that(page).isEqualTo(0xFFFFFFFF.toInt())
+        assertWithMessage("위 여백 (200,20)").that(top).isEqualTo(0x00000000)
+        assertWithMessage("아래 여백 (200,540)").that(bottom).isEqualTo(0x00000000)
+    }
+
+    /**
+     * CTG-SURF-2: 투명 여백은 WEBP 손실 부호화 뒤에도 투명이다 — 생성 파일을 다시 디코드해 CTG-SURF-1 의 표본을 읽는다.
+     *
+     * 손실 부호화라 페이지 안 색은 정확히 흰색이 아닐 수 있어 불투명(알파 `0xFF`)과 RGB 각 채널 `0xF0` 이상으로
+     * 본다. 여백은 알파 0 이어야 한다 — 알파가 버려지면 카드 바탕이 페이지 모양을 드러내지 못한다.
+     */
+    @Test
+    fun CTG_SURF_2_encodedThumbnail_keepsTransparentMargins() = runTest {
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(
+                PermanentPage(
+                    id = PageId.generate(),
+                    pageSettings = PageSettings(
+                        pageSize = PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L),
+                        margins = PageMargins.DEFAULT_40MM
+                    ),
+                    overlays = emptyList(),
+                    flow = TextFlow(paragraphs = emptyList())
+                )
+            ),
+            metadata = null
+        )
+        val outputFile = File(tempDir, "wide-surface.webp")
+
+        assertThat(fitGenerator.generate(document, TestBodies.store, outputFile)).isTrue()
+
+        val decoded = android.graphics.BitmapFactory.decodeFile(outputFile.absolutePath)
+        assertWithMessage("생성 파일이 디코드돼야 한다").that(decoded).isNotNull()
+        val top = decoded.getPixel(200, 20)
+        val page = decoded.getPixel(200, 280)
+        decoded.recycle()
+        assertWithMessage("페이지 안 (200,280) 알파").that(Color.alpha(page)).isEqualTo(0xFF)
+        assertWithMessage("페이지 안 (200,280) 빨강").that(Color.red(page)).isAtLeast(0xF0)
+        assertWithMessage("페이지 안 (200,280) 초록").that(Color.green(page)).isAtLeast(0xF0)
+        assertWithMessage("페이지 안 (200,280) 파랑").that(Color.blue(page)).isAtLeast(0xF0)
+        assertWithMessage("위 여백 (200,20) 알파").that(Color.alpha(top)).isEqualTo(0)
     }
 }

@@ -64,7 +64,7 @@ import java.util.Locale
  * ```
  * Card(aspectRatio 5:7, clickable = onClick)
  *   └─ Column
- *        ├─ Box (weight 1f, surfaceVariant 배경)         // 썸네일 영역
+ *        ├─ Box (weight 1f, surfaceContainerHighest 배경) // 썸네일 영역
  *        │   └─ Image(asImageBitmap, ContentScale.Fit) | placeholder Box
  *        └─ Column(padding horizontal 8dp, vertical 4dp)  // 메타 영역 (2줄)
  *             ├─ Row: Text(displayName, weight=1f) + IconButton(MoreVert) + DropdownMenu
@@ -203,7 +203,8 @@ fun LibraryItemCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                    // 썸네일은 페이지 밖이 투명이라 이 바탕이 흰 페이지의 모양을 드러낸다 — 흰 용지와 구분되는 면 색 토큰.
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
             ) {
                 val current = bitmap
                 if (current != null) {
@@ -214,7 +215,7 @@ fun LibraryItemCard(
                         contentScale = ContentScale.Fit,
                     )
                 }
-                // current == null → 빈 surfaceVariant Box 가 placeholder 역할
+                // current == null → 빈 썸네일 영역 Box 가 placeholder 역할
             }
 
             // 메타데이터 영역 (2줄 — displayName+menu / fileSize+modifiedAt)

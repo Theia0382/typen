@@ -10,7 +10,7 @@ package com.starpiece.docunote.presentation.rendering
  * - [Thumbnail]: Library 썸네일 (Bitmap-backed Canvas) — 저해상도, 첫 페이지만 렌더.
  *   [com.starpiece.docunote.domain.document.model.Document] invariant I-D2 상
  *   `pages` 가 비어있지 않으면 첫 페이지는 항상 PermanentPage 다. `pages` 자체가
- *   비어있을 수 있으므로(I-D1) 그 경우 흰 표면만 인코딩된다.
+ *   비어있을 수 있으므로(I-D1) 그 경우 투명 표면만 인코딩된다.
  */
 enum class RenderTarget {
     Screen,
