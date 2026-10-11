@@ -15,21 +15,20 @@ import io.mockk.every
 import io.mockk.mockk
 
 /**
- * Tier 2 (Robolectric Compose) 시나리오 — [LibraryScreenContent] 진입점 setup helper
- * (UDQ-3 적용).
+ * Robolectric Compose 시나리오 — [LibraryScreenContent] 를 직접 합성하는 setup helper.
  *
- * # 책임 / 진입점 정책 (UDQ-3 — 결정: B 안 — `LibraryScreenContent` 일관)
+ * # 책임 / 진입점
  *
- * Tier 2 의 모든 Library Compose 시나리오는 [LibraryScreenContent] 를 직접 호출한다.
- * `LibraryScreen` 자체의 SAF launcher / Dialog 결선은 Tier 3 (instrumented) 또는 Tier 4 (manual) 영역.
+ * 표시 · 콜백만 보는 Library Compose 시나리오가 [LibraryScreenContent] 를 상태 · 콜백 인자로 직접 합성할 때 쓴다.
+ * 실제 [com.starpiece.docunote.presentation.compose.screens.library.LibraryScreen] 의 결선(대화상자 → 상태 보유자,
+ * 새 문서, 가져오기 선택기 → SAF 결선 컴포넌트)을 보는 시나리오는 [LibraryScreenHarness] 를 쓴다.
  *
- * 본 helper 는 LibraryScreenTest 의 setUp + setContent 패턴 (Lines 95~166 인용)을 재사용 가능한
- * 형태로 추출한다 (DRY).
+ * 본 helper 는 LibraryScreenTest 의 setUp + setContent 패턴을 재사용 가능한 형태로 추출한다 (DRY).
  *
  * # 1280×800 dp Tablet Viewport
  *
  * Robolectric 의 `ComposeRoot` 는 기본 화면 사이즈가 0×0 으로 떨어질 수 있어 `LazyVerticalGrid` 가
- * 자식을 측정하지 못한다. 본 helper 는 [LibraryScreenTest.TabletViewport] (Lines 124~138 인용) 와
+ * 자식을 측정하지 못한다. 본 helper 는 [LibraryScreenTest] 의 태블릿 viewport 와
  * 동일한 800×1280 dp Box 로 [LibraryScreenContent] 를 래핑하여 일관된 측정 결과를 보장한다.
  *
  * # 사용 패턴
@@ -67,7 +66,7 @@ object LibraryScreenTestSetup {
      * 에 설치한다.
      *
      * @param rule Compose 테스트 룰 (`createComposeRule()` 결과)
-     * @param items LibraryScreenContent 의 items 파라미터
+     * @param items 표시 순서대로의 목록 — `LibraryUiState.Ready(items)` 로 감싸 [LibraryScreenContent] 의 `uiState` 로 넘긴다
      * @param callbacks 콜백 모음. 미지정 콜백은 no-op 기본값.
      * @param thumbnailCache 미지정 시 `mockk(relaxed = true)` (메모리 미스 강제)
      * @param onEnsureThumbnail 미지정 시 항상 `null` 반환 (Repository 를 거치지 않는다)
@@ -100,7 +99,7 @@ object LibraryScreenTestSetup {
     }
 
     /**
-     * 기본 [ThumbnailBitmapCache] mockk — 모든 lookup 이 null 을 반환 (placeholder 렌더 유지, R4).
+     * 기본 [ThumbnailBitmapCache] mockk — 모든 lookup 이 null 을 반환해 썸네일 자리를 빈 영역으로 둔다.
      */
     private fun defaultThumbnailCache(): ThumbnailBitmapCache {
         val cache = mockk<ThumbnailBitmapCache>(relaxed = true)
@@ -110,7 +109,7 @@ object LibraryScreenTestSetup {
 
     /**
      * Robolectric 환경에서 LazyVerticalGrid 의 viewport 측정을 안정화하는 800×1280 dp Box 래퍼
-     * (LibraryScreenTest.TabletViewport — Lines 124~138 와 동일).
+     * (LibraryScreenTest 의 태블릿 viewport 와 동일).
      */
     @Composable
     private fun TabletViewport(content: @Composable () -> Unit) {

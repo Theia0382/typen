@@ -33,7 +33,7 @@ import org.robolectric.annotation.Config
  * |---|---|---|
  * | LS-1 | 빈 라이브러리 (items = emptyList) | LibraryEmptyState "문서가 없습니다" 노드 존재 |
  * | LS-2 | 항목 1개 | LibraryItemCard 노드 1개, displayName 텍스트 표시 |
- * | LS-3 | 항목 다수 (정렬 검증) | 호출자 책임 정렬 가정 — 첫 카드 displayName = 가장 최근 수정 |
+ * | LS-3 | 항목 다수 (받은 순서) | 첫 카드 displayName = 맨 앞에 준 항목 (정렬은 상태 보유자 소관) |
  * | LS-4 | 카드 클릭 | onOpenEditor 콜백 — 인자 = item.id |
  * | LS-5 | FAB 클릭 | onCreateDocument 콜백 호출 |
  * | LS-6 | "라이브러리" AppBar 제목 표시 | LibraryAppBar 노드 존재 |
@@ -43,13 +43,14 @@ import org.robolectric.annotation.Config
  * | **LS-10** | 카드 ... → "삭제" 클릭 | onDelete(item) 콜백 1회 |
  * | **LS-PDF1** | 카드 ... → "PDF로 내보내기" 클릭 | onPdfExport(item) 콜백 1회 |
  *
- * SAF launcher / Toast 결선은 [LibraryScreen] 의 책임 (Robolectric 의 SAF 결과 콜백 mock 한계로
- * 단위 테스트 범위 밖 — 통합 테스트).
+ * 선택기를 띄우는 것은 [LibraryScreen], 가져오기 · 내보내기 연산과 결과 알림은 SAF 결선 컴포넌트 · 알림 구현의
+ * 몫이다 — 화면에서 그쪽으로 가는 결선은 `LibraryScreenHarness` 로 실제 화면을 합성하는 테스트가 본다.
  *
  * # 테스트 대상
  *
  * 본 테스트는 [LibraryScreenContent] 를 직접 호출한다 (Koin 결선 우회). [LibraryScreen] 자체의
- * SAF launcher / Dialog 결선은 통합 테스트 (`androidTest/`)로 이관.
+ * 대화상자 · 새 문서 · 가져오기 선택기 결선은 `LibraryScreenHarness` 로 실제 화면을 합성하는 테스트
+ * (`LibraryRenameDialogTest` · `LibraryDeleteDialogTest` · `LibraryImportFlowTest` 등)가 본다.
  *
  * # ContentDescription 정책
  *
@@ -83,7 +84,7 @@ class LibraryScreenTest : BaseTest() {
      * 테스트용 [LibraryItem] 생성 헬퍼.
      *
      * [LibraryItem] 의 init block 은 `modifiedAt >= createdAt` 을 require 하므로 본 헬퍼는
-     * `createdAt = 0L` 로 고정하여 임의의 [modifiedAt] (정렬 검증용 small int 포함) 을 허용한다.
+     * `createdAt = 0L` 로 고정하여 임의의 [modifiedAt] (small int 포함) 을 허용한다.
      */
     private fun makeItem(
         id: String,
@@ -173,20 +174,19 @@ class LibraryScreenTest : BaseTest() {
     }
 
     /**
-     * LS-3: modifiedAt 내림차순 정렬된 리스트 입력 → 가장 최근 항목이 첫 자리에 표시된다.
+     * LS-3: [LibraryScreenContent] 는 받은 목록 순서대로 그린다 — 맨 앞에 준 항목이 첫 자리에 보인다.
      *
-     * # 검증 한계 (Robolectric)
-     *
-     * Compose UI Test 는 [LazyVerticalGrid] 의 "첫 자식" 위치를 semantics 트리에서 직접 위치
-     * 단위로 검증하기 어렵다. 본 테스트는 정렬 알고리즘 검증의 핵심인 **첫 자리 항목** 만 검증.
+     * 정렬(수정 시각 내림차순)은 상태 보유자 소관이라 이 Composable 은 재정렬하지 않는다. 정렬 규칙의 판정은 상태 보유자
+     * 테스트가, 정렬 결과가 실제 화면에 그려지는 것은 `LibraryScreenHarness` 테스트가 본다. Compose UI Test 는 격자의
+     * 칸 위치를 직접 단언하기 어려워 첫 자리 항목의 표시만 본다.
      */
     @Test
-    fun LS3_sortedItemsRenderNewestFirst() {
+    fun LS3_rendersItemsInGivenOrder() {
         val newest = makeItem(id = "id-3", displayName = "최근 문서", modifiedAt = 300L)
         val mid = makeItem(id = "id-2", displayName = "중간 문서", modifiedAt = 200L)
         val oldest = makeItem(id = "id-1", displayName = "예전 문서", modifiedAt = 100L)
 
-        // 호출자 (LibraryScreen) 가 정렬한 결과를 모방
+        // 상태 보유자가 넘기는 표시 순서 그대로의 목록
         val sorted = listOf(newest, mid, oldest)
 
         composeTestRule.setContent {
@@ -471,8 +471,7 @@ class LibraryScreenTest : BaseTest() {
      * LS-PDF1: 카드 ... -> DropdownMenu "PDF로 내보내기" 클릭 ->
      * [LibraryScreenContent.onPdfExport] 콜백 1회 + 인자 = 클릭 대상 [LibraryItem].
      *
-     * SAF launcher / `exportToPdfUri` 호출은 [LibraryScreen] 의 책임 (Robolectric 의 SAF
-     * mock 한계로 단위 테스트 범위 밖 — 통합 테스트). 본 테스트는
+     * PDF 선택기를 띄우는 것은 [LibraryScreen], 선택기 결과의 PDF 출력은 SAF 결선 컴포넌트의 몫이다. 본 테스트는
      * [LibraryItemCard] 의 메뉴 클릭이 [onPdfExport] 콜백으로 정확히 결선되었는지만 검증.
      */
     @Test

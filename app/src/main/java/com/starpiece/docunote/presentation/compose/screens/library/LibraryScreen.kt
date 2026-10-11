@@ -202,8 +202,9 @@ private fun onExportPicked(kind: ExportKind, uri: Uri?, viewModel: LibraryViewMo
  *
  * # 추출 사유 (테스트 가능성)
  *
- * [LibraryScreen] 은 Koin 에서 상태 보유자 · 결선 컴포넌트를 얻고 SAF launcher 와 대화상자 상태를 다루므로 단위 테스트에서 직접
- * 호출하기 어렵다. 본 Composable 은 모든 상태와 콜백을 파라미터로 받아 테스트 친화적이다.
+ * [LibraryScreen] 은 Koin 에서 상태 보유자 · 결선 컴포넌트를 얻고 SAF launcher 와 대화상자 상태를 다룬다 — 그 결선을 보는
+ * 테스트는 Koin · 선택기 등록부 · 상태 보유자를 갖춘 하네스로 [LibraryScreen] 을 합성한다. 본 Composable 은 모든 상태와
+ * 콜백을 파라미터로 받아, 그런 준비 없이 표시 · 콜백만 보는 테스트가 직접 합성할 수 있다.
  *
  * # 책임
  *
