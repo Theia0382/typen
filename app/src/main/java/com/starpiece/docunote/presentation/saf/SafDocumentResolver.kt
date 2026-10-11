@@ -17,16 +17,19 @@ import java.io.OutputStream
  */
 interface SafDocumentResolver {
 
-    /** 입력 스트림을 연다. 제공자가 열지 못하면 `null`. 닫는 것은 호출처다. */
+    /** 입력 스트림을 연다. 제공자가 스트림 없이 응답하면 `null`, 열지 못하면 제공자의 예외를 전파한다. 닫는 것은 호출처다. */
     fun openInput(uri: Uri): InputStream?
 
-    /** 내보내기 출력 스트림을 잘라 내기 모드로 연다([openExportOutputStream]). 제공자가 열지 못하면 `null`. 닫는 것은 호출처다. */
+    /**
+     * 내보내기 출력 스트림을 잘라 내기 모드로 연다([openExportOutputStream]). 제공자가 스트림 없이 응답하면 `null`, 열지 못하면
+     * 제공자의 예외를 전파한다. 닫는 것은 호출처다.
+     */
     fun openExportOutput(uri: Uri): OutputStream?
 
-    /** 표시 이름(확장자 포함). 없으면 `null`([queryDisplayName]). */
+    /** 표시 이름(확장자 포함). 없거나 조회하지 못하면 `null` — 예외를 전파하지 않는다([queryDisplayName]). */
     fun queryDisplayName(uri: Uri): String?
 
-    /** 크기(바이트). 모르면 `null`([querySize]). */
+    /** 크기(바이트). 모르거나 조회하지 못하면 `null` — 예외를 전파하지 않는다([querySize]). */
     fun querySize(uri: Uri): Long?
 
     /** 문서를 지운다. 지웠으면 `true`, 제공자가 지우지 못하거나 삭제를 지원하지 않으면 `false`(예외를 전파하지 않는다). */

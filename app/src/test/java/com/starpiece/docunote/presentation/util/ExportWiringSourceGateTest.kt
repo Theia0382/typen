@@ -23,7 +23,7 @@ import java.io.File
  * - **G-5 (결과 안내 결선)**: 결과 문서의 실제 이름 조회는 SAF 결선 컴포넌트
  *   ([com.starpiece.docunote.presentation.saf.SafDocumentTransfers])가, 그 이름과 제안 이름을 견준 결과 안내
  *   ([exportResultNotice])는 알림 구현([com.starpiece.docunote.presentation.notice.ToastUserNotifier])이 맡는다 —
- *   Editor 호스트는 결과 안내를 직접 만들지 않고 결선 컴포넌트에 넘긴다. Library 화면은 아직 두 곳에서 직접 만든다
+ *   Editor 호스트는 결과 안내를 직접 만들지 않고 결선 컴포넌트에 넘긴다. Library 화면은 두 내보내기에서 직접 만든다
  *
  * 판별 규칙 · 문면 자체는 [ExportResultNoticeTest] 가, 열기 모드와 폴백은 [SafDocumentsTest] 가 실행으로 본다.
  * 이 게이트는 결선이 그 함수들을 부르는지만 본다.
@@ -161,6 +161,7 @@ class ExportWiringSourceGateTest {
         val CREATE_DOCUMENT_FORMAT = Regex("""\bCreateDocument\s*\(\s*DnoteFormat\s*\.\s*MIME_TYPE\s*\)""")
         val EXPORT_RESULT_NOTICE = Regex("""\bexportResultNotice\s*\(""")
         val QUERY_DISPLAY_NAME = Regex("""\bqueryDisplayName\s*\(""")
-        val SAF_QUERY_DISPLAY_NAME = Regex("""\bsaf\s*\.\s*queryDisplayName\s*\(""")
+        /** 내보내기 대상(`target`)의 실제 이름 조회 — 가져오기 원본(`source`)의 표시명 조회는 세지 않는다. */
+        val SAF_QUERY_DISPLAY_NAME = Regex("""\bsaf\s*\.\s*queryDisplayName\s*\(\s*target\s*\)""")
     }
 }

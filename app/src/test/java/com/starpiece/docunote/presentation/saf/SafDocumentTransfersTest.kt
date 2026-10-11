@@ -15,6 +15,7 @@ import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.presentation.compose.navigation.ExternalOpenRequests
 import io.mockk.coEvery
 import io.mockk.mockk
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,8 +40,8 @@ import java.time.Duration
 import java.util.Collections
 
 /**
- * [SafDocumentTransfers] — 실패한 내보내기의 대상 처분(ADR-0244 의 적용 범위), 제공자 호출의 스레드, 예상 밖 예외의 알림,
- * 외부 열기 대기열, Editor PDF 의 본문 저장소 보유 닫기.
+ * [SafDocumentTransfers] — 실패한 내보내기의 대상 처분(ADR-0244 의 적용 범위), 제공자 호출의 스레드, 가져오기 알림, 취소의
+ * 처분, 예상 밖 예외의 알림, 외부 열기 대기열, Editor PDF 의 본문 저장소 보유 닫기.
  *
  * 제공자는 [FakeSaf] 가, 저장소 · PDF 포트는 mock 이 대신한다. G5b 를 뺀 시나리오는 앱 수명 스코프와 IO 디스패처를 시험
  * 스케줄러로 몬다. G5b 는 실 IO 디스패처로 제공자 호출이 메인 밖에서 일어나는지 잰다.
@@ -59,6 +60,7 @@ class SafDocumentTransfersTest : BaseTest() {
         var size: Long? = 0L
         var deleteResult = true
         var openOutput: () -> OutputStream? = { ByteArrayOutputStream() }
+        var input: () -> InputStream? = { ByteArrayInputStream(byteArrayOf(1, 2, 3)) }
         val deleted: MutableList<String> = Collections.synchronizedList(mutableListOf())
         val onMainThread: MutableList<Boolean> = Collections.synchronizedList(mutableListOf())
 
@@ -68,7 +70,7 @@ class SafDocumentTransfersTest : BaseTest() {
 
         override fun openInput(uri: Uri): InputStream? {
             record()
-            return ByteArrayInputStream(byteArrayOf(1, 2, 3))
+            return input()
         }
 
         override fun openExportOutput(uri: Uri): OutputStream? {
@@ -202,6 +204,38 @@ class SafDocumentTransfersTest : BaseTest() {
             UserNotice.ExportFailed(ExportKind.PDF, targetMayRemain = false),
             UserNotice.ExportFailed(ExportKind.PDF, targetMayRemain = true),
         ).inOrder()
+    }
+
+    // ── 가져오기 알림 · 취소 ────────────────────────────────────────────────
+
+    @Test
+    fun `가져오기는 끝의 dnote 를 뗀 표시명으로 등재하고 완료를 알린다`() = runTest {
+        coEvery { repository.importFromStream(any(), "보고서") } returns item("id-1")
+        transfers().importDocument(source)
+        advanceUntilIdle()
+
+        assertThat(notices).containsExactly(UserNotice.ImportCompleted("보고서"))
+    }
+
+    @Test
+    fun `가져오기 입력을 열지 못하면 실패를 알린다`() = runTest {
+        saf.input = { null }
+        transfers().importDocument(source)
+        advanceUntilIdle()
+
+        val notice = notices.single()
+        assertThat(notice).isInstanceOf(UserNotice.ImportFailed::class.java)
+        assertThat((notice as UserNotice.ImportFailed).cause).isInstanceOf(IOException::class.java)
+    }
+
+    @Test
+    fun `내보내기가 취소로 끝나면 실패를 알리지 않고 대상을 지우지 않는다`() = runTest {
+        coEvery { repository.exportToStream("id-1", any()) } throws CancellationException("process ending")
+        transfers().exportLibraryItem(ExportKind.DNOTE, "id-1", target, "보고서.dnote")
+        advanceUntilIdle()
+
+        assertThat(notices).isEmpty()
+        assertThat(saf.deleted).isEmpty()
     }
 
     // ── G5c · 예상 밖 예외 ──────────────────────────────────────────────────

@@ -18,7 +18,8 @@ import org.robolectric.shadows.ShadowToast
 /**
  * [ToastUserNotifier] 의 알림 → Toast 문면 · 길이 사상.
  *
- * 문면 리터럴은 사용자에게 보이는 확정 문면이다(D4 의 "불완전한 파일이 남았을 수 있습니다" 포함). 메인 루퍼에 넘긴
+ * 문면 리터럴은 사용자에게 보이는 확정 문면이다(실패한 내보내기 대상이 남았을 수 있을 때의 "불완전한 파일이 남았을 수
+ * 있습니다" 덧붙임 포함 — ADR-0244). 메인 루퍼에 넘긴
  * 표시를 루퍼를 비워 실행한 뒤 마지막 Toast 를 읽는다.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -39,8 +40,8 @@ class ToastUserNotifierTest : BaseTest() {
 
     @Test
     fun `가져오기 실패는 분류 문면`() {
-        val (text, _) = shown(UserNotice.ImportFailed(InvalidDnoteFormatException(InvalidDnoteFormatException.Reason.NOT_A_ZIP)))
-        assertThat(text).isEqualTo("Import 실패: 이 형식은 가져올 수 없습니다 (.dnote 파일이 아님)")
+        assertThat(shown(UserNotice.ImportFailed(InvalidDnoteFormatException(InvalidDnoteFormatException.Reason.NOT_A_ZIP))))
+            .isEqualTo("Import 실패: 이 형식은 가져올 수 없습니다 (.dnote 파일이 아님)" to Toast.LENGTH_SHORT)
     }
 
     @Test
@@ -69,8 +70,8 @@ class ToastUserNotifierTest : BaseTest() {
 
     @Test
     fun `생성 · 이름 변경 · 삭제 실패 문면`() {
-        assertThat(shown(UserNotice.CreateFailed).first).isEqualTo("문서 생성 실패")
-        assertThat(shown(UserNotice.RenameFailed).first).isEqualTo("이름 변경 실패")
-        assertThat(shown(UserNotice.DeleteFailed).first).isEqualTo("삭제 실패")
+        assertThat(shown(UserNotice.CreateFailed)).isEqualTo("문서 생성 실패" to Toast.LENGTH_SHORT)
+        assertThat(shown(UserNotice.RenameFailed)).isEqualTo("이름 변경 실패" to Toast.LENGTH_SHORT)
+        assertThat(shown(UserNotice.DeleteFailed)).isEqualTo("삭제 실패" to Toast.LENGTH_SHORT)
     }
 }
