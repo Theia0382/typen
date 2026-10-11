@@ -396,12 +396,12 @@ internal object PageNavigationGuardHarness {
      *
      * `[page0(P0A), victim(Victim), page1(P1A)]` 순서로 배치한다. [victimCursor] 는 `victim` 의
      * 유일 문단을 가리킨다 — 커서가 지워지는 `victim` 안이라 `DeletePage(victim)` 뒤 커서가 승계
-     * 페이지로 옮겨진다. `victim` 삭제(무자식 단순 제거) 후 `page1` 은 그대로 id 승계되어
+     * 페이지로 옮겨진다. `victim` 삭제(무자식 단순 제거) 후 `page1` 은 자기 id 를 유지한 채
      * `victim` 이 차지하던 content 범위(`[PAGE_HEIGHT_PX, 2×PAGE_HEIGHT_PX)`)로 슬라이드한다 —
      * 이 위치 이동이 [buildFrontSplitGrowableDocument] 의 성장 축과 대칭인 축소 축(shrink)이다.
      *
-     * `DeletePage` 는 삭제 직후 커서를 승계 페이지(`page1`) 첫 문단으로 자동 이동시키므로
-     * ([EditorEngineImpl] `executeDeletePagePermanent`), [resetCursor](`page0` 소속)로 명시
+     * 커서가 지워지는 페이지 안에 있으면 `DeletePage` 가 삭제 직후 커서를 승계 페이지(`page1`) 첫
+     * 문단으로 옮기므로(이 fixture 가 그 경우 — [EditorEngineImpl] `executeDeletePagePermanent`), [resetCursor](`page0` 소속)로 명시
      * 리셋해야 vacuous 매치를 차단할 수 있다 — [buildFrontSplitGrowableDocument] 의 "커서
      * vacuous 매치 차단" 규율과 동형.
      */

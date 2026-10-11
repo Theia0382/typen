@@ -65,8 +65,8 @@ import org.robolectric.annotation.Config
  *
  * # 커서 vacuous 매치 차단
  *
- * `DeletePage` 자체가(editor Spec §8.7) 삭제 직후 cursor 를 승계 페이지(`page1`)로 **자동
- * 이동**시킨다. 이 자동 이동을 그대로 두면, 탭이 아무 dispatch 도 하지 못해도(hit=null 등)
+ * 커서가 지워지는 페이지 안에 있으면 `DeletePage` 자체가(editor Spec §8.7) 삭제 직후 cursor 를
+ * 승계 페이지(`page1`)로 **자동 이동**시킨다 — 이 클래스의 fixture 가 그 경우다(커서를 `victim` 에 둔다). 이 자동 이동을 그대로 두면, 탭이 아무 dispatch 도 하지 못해도(hit=null 등)
  * cursor 가 우연히 `page1` 의 문단과 같아 보여 **탭이 성공한 것처럼 오판**하는 vacuous
  * 오라클이 된다. 이 클래스는 삭제 직후 cursor 를 `page0`(축소와 무관한 고정 anchor)로 명시
  * 리셋한 뒤 탭하여, 최종 cursor 가 오직 탭의 dispatch 결과로만 결정되게 한다.
