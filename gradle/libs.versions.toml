@@ -48,7 +48,7 @@ androidx-datastore-core = { group = "androidx.datastore", name = "datastore-core
 # 프레임 측정 (Macrobenchmark 모듈 · 앱 trace 구간)
 androidx-benchmark-macro-junit4 = { group = "androidx.benchmark", name = "benchmark-macro-junit4", version.ref = "benchmark" }
 androidx-test-uiautomator = { group = "androidx.test.uiautomator", name = "uiautomator", version.ref = "uiautomator" }
-androidx-tracing = { group = "androidx.tracing", name = "tracing", version.ref = "tracing" }
+androidx-tracing-ktx = { group = "androidx.tracing", name = "tracing-ktx", version.ref = "tracing" }
 androidx-profileinstaller = { group = "androidx.profileinstaller", name = "profileinstaller", version.ref = "profileinstaller" }
 
 [plugins]

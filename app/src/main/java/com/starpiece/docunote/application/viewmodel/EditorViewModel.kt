@@ -2,6 +2,8 @@ package com.starpiece.docunote.application.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.tracing.trace
+import com.starpiece.docunote.domain.common.tracing.TraceSectionNames
 import com.starpiece.docunote.application.autosave.AutoSaveController
 import com.starpiece.docunote.application.autosave.AutoSaveDeps
 import com.starpiece.docunote.application.residency.ReleasedBodyStore
@@ -891,13 +893,15 @@ class EditorViewModel(
  ?.goalXInContent
  val effectiveCommand = validGoalX?.let { injectGoalX(pendingFormatApplied, it) } ?: pendingFormatApplied
 
- // Phase 3: EditorEngine 실행.
- val result: EditorResult = editorEngine.execute(
+ // Phase 3: EditorEngine 실행 — 프레임 측정 구간(execute 는 suspend 가 아니라 한 스레드에서 열고 닫힌다).
+ val result: EditorResult = trace(TraceSectionNames.DISPATCH) {
+ editorEngine.execute(
  document = _document.value,
  cursor = _cursor.value,
  selection = _selection.value,
  command = effectiveCommand
  )
+ }
 
  // Phase 4: collapsed ApplyTextFormat NoOp 감지 → pending format 설정.
  if (

@@ -11,6 +11,8 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.tracing.trace
+import com.starpiece.docunote.domain.common.tracing.TraceSectionNames
 import com.starpiece.docunote.application.viewmodel.EraserCursorState
 import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
 import com.starpiece.docunote.application.viewmodel.LiveStrokeState
@@ -229,17 +231,20 @@ fun InkPreviewLayer(
         drawIntoCanvas { composeCanvas ->
             val nativeCanvas = composeCanvas.nativeCanvas
             drawableStroke?.let { (stroke, ownerPageOriginContentPx, ownerPageClipPx) ->
-                drawInkPreviewContent(
-                    canvas = nativeCanvas,
-                    liveStroke = stroke,
-                    ownerPageOriginContentPx = ownerPageOriginContentPx,
-                    ownerPageClipPx = ownerPageClipPx,
-                    penConfig = penConfig,
-                    strokePathGenerator = strokePathGenerator,
-                    reusablePath = reusablePath,
-                    reusablePaint = reusablePaint,
-                    dpi = dpi
-                )
+                // 진행 중 획이 있을 때만 구간을 연다 — 프레임 측정이 이 횟수로 펜 획이 실제로 들어왔는지 가린다
+                trace(TraceSectionNames.INK_PREVIEW) {
+                    drawInkPreviewContent(
+                        canvas = nativeCanvas,
+                        liveStroke = stroke,
+                        ownerPageOriginContentPx = ownerPageOriginContentPx,
+                        ownerPageClipPx = ownerPageClipPx,
+                        penConfig = penConfig,
+                        strokePathGenerator = strokePathGenerator,
+                        reusablePath = reusablePath,
+                        reusablePaint = reusablePaint,
+                        dpi = dpi
+                    )
+                }
             }
             drawableCursor?.let { (cursor, ownerPageOriginContentPx) ->
                 drawEraserCursorContent(

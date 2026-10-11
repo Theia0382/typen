@@ -41,6 +41,8 @@ import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.tracing.trace
+import com.starpiece.docunote.domain.common.tracing.TraceSectionNames
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.R
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
@@ -1120,12 +1122,15 @@ fun EditorCanvas(
     //   (page scroll = TransformState 단독 SSoT). document / transformState / viewportSize
     //   변경 시 재산출.
     val viewportPages = remember(document, transformState, viewportSize, dpi, appliedAxis) {
-        viewportCalculator.getPageViewports(
-            document = document,
-            transformState = transformState,
-            viewportSize = viewportSize,
-            dpi = dpi
-        )
+        // 재산출 횟수가 프레임 측정의 지표다(구간은 remember 재계산 때만 생긴다)
+        trace(TraceSectionNames.PAGE_VIEWPORTS) {
+            viewportCalculator.getPageViewports(
+                document = document,
+                transformState = transformState,
+                viewportSize = viewportSize,
+                dpi = dpi
+            )
+        }
     }
 
     // 보이는 페이지 집합 — 원본 상주 관리자의 입력. 목록은 스크롤 · 확대 프레임마다 새로 산출되지만 집합이 같으면 키가 같아
