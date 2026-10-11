@@ -214,10 +214,13 @@ val dataModule = module {
  }
 
  /**
- * applicationScope (Singleton).
+ * applicationScope (Singleton) — 앱 수명 스코프.
  *
- * SupervisorJob + Dispatchers.IO. [LocalLibraryRepository] init 비동기 로드용.
- * Koin single + SupervisorJob 으로 앱 종료까지 유지됩니다.
+ * SupervisorJob + Dispatchers.IO. 화면 · ViewModel 수명과 무관하게 끝까지 가야 하는 작업이 이 스코프에서 돈다 —
+ * [LocalLibraryRepository] 의 초기 로드, 사용자 설정 DataStore, 앱 수명 보유자(최근 사용 색 · 뷰포트 앵커 · 페이지
+ * 넘김 방향)의 영속, 앱 수명 실행기([com.starpiece.docunote.application.operation.CompletingOperations])가 실행하는
+ * 사용자 확인 연산, 편집 화면 호스트의 수동 저장 · 복구 스냅샷 정리. 프로덕션 코드는 이 스코프를 취소하지 않아
+ * 앱 프로세스와 함께 끝난다.
  */
  single<CoroutineScope>(named("applicationScope")) {
  CoroutineScope(SupervisorJob() + Dispatchers.IO)
