@@ -26,8 +26,8 @@ import androidx.compose.runtime.Composable
  * 취소 / 외부 클릭 시 [onDismiss].
  *
  * @param targetPageNumber 대상 페이지의 1-based 평탄 번호(같은 스냅숏의 `DeletePageTarget.pageNumber`).
- *   호출자는 삭제 대상이 문서에 있을 때만 본 대화상자를 연다 — 대상이 없으면 대화상자 없이 삭제를
- *   진행하지 않는다(editor Spec §8.7.7).
+ *   호출자는 삭제 대상이 문서에 있을 때만 본 대화상자를 연다 — 대상이 없으면 대화상자를 열지 않고
+ *   삭제도 진행하지 않는다(editor Spec §8.7.7).
  * @param onConfirm 삭제 확정 콜백 — 호출자가 같은 스냅숏의 페이지로 `EditorViewModel.deletePage` 를
  *   부른다.
  * @param onDismiss 취소 / 외부 클릭 콜백.

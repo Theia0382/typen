@@ -138,7 +138,7 @@ class GrowthPageTapCursorGuardTest : BaseTest() {
             "전제 — DeletePage dispatch 후 pages.size 가 2 가 아니다 (축소 실패, " +
                 "pages=${shrunkDocument.pages.size})"
         ).that(shrunkDocument.pages.size).isEqualTo(2)
-        val page1Id = shrunkDocument.pages[1].id // victim 삭제 후 page1 이 그 id 를 승계한 슬롯.
+        val page1Id = shrunkDocument.pages[1].id // victim 이 있던 슬롯(index 1)으로 온 page1 — id 는 page1 자신의 것.
         val page1ParagraphId = (shrunkDocument.pages[1] as PermanentPage).flow.paragraphs.first().id
 
         // vacuous 매치 차단 — DeletePage 의 자동 cursor 이동(page1)을 명시적으로 되돌린다
