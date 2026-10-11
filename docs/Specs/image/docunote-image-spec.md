@@ -816,7 +816,7 @@ class ImageBitmapCache {
 ```kotlin
 @Composable
 fun ImageLayer(
-    selectedImageElement: ImageElement?,
+    selectedImageElement: () -> ImageElement?,
     imageEphemeralActive: Boolean,
     ownerPageOriginContentPx: PointPx?,
     mediaContext: RenderMediaContext,
@@ -832,7 +832,7 @@ fun ImageLayer(
 
 | 파라미터 | 설명 |
 |---------|------|
-| `selectedImageElement` | 선택된 이미지 (null이면 렌더링 스킵) |
+| `selectedImageElement` | 선택된 이미지 provider — Canvas draw 블록에서 부른다(null이면 렌더링 스킵). 드래그 프레임마다 새 값이 되므로 값이 아니라 provider 로 받아, 값이 바뀌면 이 Layer 와 부모가 다시 구성되지 않고 이 Canvas 만 다시 그린다([UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) UI-INV9) |
 | `imageEphemeralActive` | 조작 중(이동 · 리사이즈 · 회전 · crop 세션 — `isTransforming`) 한정으로 선택 이미지 본체를 ephemeral 소스로 함께 그릴지 게이팅 |
 | `ownerPageOriginContentPx` | 선택 이미지 owner page 의 페이지 원점(content pixel, 가로 · 세로 2 차원 — 주축은 앞 page 주축 길이 누적, 교차축은 문서 최대 교차축 길이 중심축 정렬. 상하 배열이면 가로는 문서 최대 폭 중심축 정렬, 세로는 앞 page 높이 누적). 계약 정본은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §18 |
 | `mediaContext` | 매체(Editor / Thumbnail / PDF) 별 DPI / 색상 공간 context |
@@ -843,7 +843,7 @@ fun ImageLayer(
 
 **렌더링 흐름**:
 
-1. `selectedImageElement != null` **&&** `ownerPageOriginContentPx != null` 일 때만 Canvas 렌더링 실행
+1. `selectedImageElement() != null`(draw 시점 값) **&&** `ownerPageOriginContentPx != null` 일 때만 Canvas 렌더링 실행
 2. `CanvasTransformHelper.withViewportTransform(canvas, transformState)` 적용
 3. `canvas.translate(ownerPageOriginContentPx.x, ownerPageOriginContentPx.y)` 로 owner 페이지 원점 주입 — 가로 · 세로 단일 항 (블록 내부 save/restore 로 격리)
 4. `imageRenderer.renderHandles(...)` (및 게이팅에 따라 본체 / crop 프리뷰) 호출
@@ -854,7 +854,7 @@ fun ImageLayer(
 
 - 진입 조건 미충족 시 Canvas 그리기 연산 스킵
 - Paint 풀링 (ImageRendererImpl 내부)
-- 파라미터 변경 시에만 recomposition
+- 선택 이미지는 draw 시점에 읽는다 — 드래그 프레임은 recomposition 없이 다시 그리기만 한다. 그 밖의 파라미터가 바뀔 때만 recomposition
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImageLayer.kt:ImageLayer`
 
@@ -1154,8 +1154,8 @@ graph LR
 ### 12.4 배치 모드 시각 요소 [계약]
 
 - **안내 배너** — 편집 캔버스 상단 중앙, 내용 크기. 문구 "이미지를 넣을 위치를 누르세요" + 취소 버튼. 배치 모드인 동안만 뜬다. 일시 모드 공용 배너(색상 팔레트 스포이드와 같은 컴포저블)에 배치 문구 · 취소 라벨을 넘겨 그린다.
-- **고스트** — 누르고 있는 동안 고스트 페이지 위에, committed 이미지와 같은 이미지 렌더러로 그리되 고스트 사각형 범위의 반투명(0.5) 오프스크린 안에서 그린다. 고스트 element 는 갱신마다 새 id 라 id 를 key 로 쓰지 않는다.
-- **페이지 바깥 dim** — scrim 0.2. 이미지를 놓을 수 없는 곳(교차축이 작은 페이지 옆 회색 · 문서 교차축 바깥 · 문서 주축 범위 밖)을 어둡게 하고, 가시 페이지 사각형 **전체**(여백 포함 — 여백에도 놓을 수 있다)를 뚫는다. 바깥 사각형은 문서 누적 치수 + viewport 여유에서 직접 잡는다(콘텐츠 노드 치수 예산과 무관 — 긴 문서의 주축 끝까지 덮는다).
+- **고스트** — 누르고 있는 동안 고스트 페이지 위에, committed 이미지와 같은 이미지 렌더러로 그리되 고스트 사각형 범위의 반투명(0.5) 오프스크린 안에서 그린다. 고스트 element 는 갱신마다 새 id 라 id 를 key 로 쓰지 않는다. 고스트는 끄는 프레임마다 바뀌므로 레이어가 그리기 단계에서 읽는다(편집 캔버스는 고스트 페이지 id 만 구독 — [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) UI-INV9).
+- **페이지 바깥 dim** — scrim 0.2. 이미지를 놓을 수 없는 곳(교차축이 작은 페이지 옆 회색 · 문서 교차축 바깥 · 문서 주축 범위 밖)을 어둡게 하고, 가시 페이지 사각형 **전체**(여백 포함 — 여백에도 놓을 수 있다)를 뚫는다. 바깥 사각형은 문서 누적 치수 + viewport 여유에서 직접 잡는다(콘텐츠 노드 치수 예산과 무관 — 긴 문서의 주축 끝까지 덮는다). viewport 여유는 배율에 따라 바뀌므로 dim 레이어가 그리기 단계에서 읽는다.
 - 레이어 배치(z 순서 · 마운트 조건 · 결선)의 정본은 [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §14 다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/components/ModeHintBanner.kt:ModeHintBanner` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImagePlacementGhostLayer.kt:drawPlacementGhost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/VisiblePageRects.kt:visiblePageRectsContentPx`

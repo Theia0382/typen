@@ -231,16 +231,30 @@ sequenceDiagram
 | UI-INV6 | **CompositionLocal seam 의 기본값.** 호스팅하는 자리가 구현을 provide 해야 하는 seam(`LocalTextClipboardHost`)은 기본값이 즉시 실패다 — provide 없이 편집 화면을 조립하면 조용한 무동작 대신 composition 시점에 실패한다([ADR-0074](/Decisions/ADR-0074-텍스트클립보드host결선의CompositionLocalseam채택)). 프로덕션 값이 하나로 정해진 seam(`LocalUptimeClock` — 시스템 uptime 시계)은 그 값을 기본값으로 두고 테스트 하네스만 덮는다. 두 seam 모두 세션 중 값이 바뀌지 않아 static CompositionLocal 이다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/TextClipboardHost.kt:LocalTextClipboardHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/UptimeClock.kt:LocalUptimeClock` |
 | UI-INV7 | **composition 범위 코루틴이 메인이 아닌 스레드에서 끝나는 작업을 기다리면, 그 결과는 메인 스레드에서 상태에 반영한다.** composition 범위 코루틴은 상태 생산 효과 · 효과 · 화면 코루틴 스코프에서 시작한 코루틴이다. 메인이 아닌 스레드에서 끝나는 작업에는 화면이 직접 연 IO 구간뿐 아니라, 안에서 스레드를 바꾸는 포트 호출(저장소 · 출력 포트 · 썸네일 확보)도 든다. 결과를 받는 코드 형태는 공용 함수 `withMainResume` 하나다 — 그 블록 안에서 기다리고 블록 뒤에서 반영한다. 메인이 아닌 스레드에서 값을 내는 흐름은 수집 문맥을 메인으로 두고 모은다 — 수명 인지 수집도 수집 블록은 호출자 문맥에서 돌므로 같은 규칙을 따른다. 재개 스레드는 그 코루틴 문맥의 디스패처가 정하므로, 이 규칙은 문맥의 디스패처와 무관하게 코드로 성립시킨다([ADR-0194](/Decisions/ADR-0194-composition범위코루틴결과의메인스레드반영규약)) | `app/src/main/java/com/starpiece/docunote/presentation/compose/util/MainResume.kt:withMainResume` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorScreenHost` · `app/src/test/java/com/starpiece/docunote/presentation/compose/CompositionMainResumeSourceGateTest.kt` |
 | UI-INV8 | **Editor 진입이 연 문서는 설치되거나 정확히 한 번 닫힌다.** 연 문서(문서와 본문 저장소의 보유)는 편집 콘텐츠가 설치하면 ViewModel 이 쥐고(ViewModel 정리 때 닫는다), 설치 no-op(재생성)이면 편집 콘텐츠가 닫는다. 그 밖에는 호스트가 닫는다 — 복구 문서를 처분하면 쓰이지 않는 디스크 문서를 바로, 결과가 바뀌거나 호스트가 사라지면(복구 제안 중 이탈 등) 처분되지 않은 열기를, 열기가 끝난 뒤 메인 복귀 전에 취소돼 결과가 버려지면 그 자리에서. 호스트는 열기마다 처분(설치 · 닫기)을 기록해 두 번 닫지 않는다 — 열린 3.0 컨테이너 핸들을 남기지 않는다([Storage Spec](/Specs/storage/docunote-storage-spec) §13) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorScreenHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorContent` · `app/src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorOpenedDocumentReleaseTest.kt` · `app/src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorEntryBodyVerificationTest.kt` |
+| UI-INV9 | **프레임 단위로 바뀌는 상태는 그리는 단계에서 읽고, 상위 Composable 은 그 상태의 전이 값만 구독한다.** 프레임 단위 상태는 펜 획 점 · 지우개 커서 · 선택 element 의 조작 중 값 · 도형 그리기 미리보기 · 이미지 배치 고스트 · 뷰포트 변환(pan · pinch)이다. 그리는 레이어는 그 값을 provider 로 받아 그리기 단계에서 읽는다 — 값이 바뀌면 재구성 없이 그 노드만 다시 그린다. 편집 화면 루트 · 루트의 Scaffold content · 콘텐츠 캔버스 본문은 원값을 읽지 않고, 한 번 수집한 State 에서 필요한 전이 값(선택 id · 패널 스타일 · owner 페이지 · 가시 페이지 목록 · 현재 페이지)만 파생 상태로 구독한다 — 파생 값이 같으면(구조 동등) 무효화하지 않는다. 뷰포트 변환은 composition 밖에서 읽는다 — 배율 · 이동 · transformOrigin 은 layer 속성 갱신 블록, padded 치수와 content origin 배치는 layout 블록, 메뉴 anchor 는 메뉴 host 스코프다. 산출 함수와 keystone 계약(가역 변환 · center-pivot · 노드 예산)은 그대로다. 예외: 이미지 crop 드래그 중에는 패널 이미지 스타일(편집의 builder base — crop 포함)이 프레임마다 바뀌어 패널을 읽는 스코프가 다시 구성된다. 근거: [ADR-0246](/Decisions/ADR-0246-편집화면의프레임단위상태는그리는단계에서읽고뷰포트변환은composition밖에서읽는다) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:SelectedElementContextMenuHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:TextContextMenuHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ShapeLayer.kt:ShapeLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImageLayer.kt:ImageLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImagePlacementGhostLayer.kt:ImagePlacementGhostLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImagePlacementDimLayer.kt:ImagePlacementDimLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/InkPreviewLayer.kt:InkPreviewLayer` · `app/src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorElementRecompositionScopeGuardTest.kt` · `app/src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorViewportRecompositionScopeGuardTest.kt` |
 
-**프레임 단위 상태의 구독 위치 — 현행.** 프레임마다 새 값이 나오는 상태(획 점 · element 드래그 · 도형 미리보기 · 뷰포트 변환)의 구독 위치는 일정하지 않다. 잉크 미리보기 레이어는 라이브 획 · 지우개 커서를 레이어 안에서 구독한다. 반면 Editor 화면 루트는 선택 도형 · 이미지 element(드래그 프레임마다 새 값)를 본문에서 읽고(IME 세션 계기로는 라이브 획 · 지우개 커서가 아니라 획마다 한 번 바뀌는 놓음 · 소멸 횟수를 읽는다 — §13.3), 콘텐츠 캔버스 본문은 도형 미리보기 상태 · 선택 element · 뷰포트 변환을 본문에서 읽는다 — 값이 바뀌는 프레임마다 그 본문이 재구성 대상이 된다. 재구성 비용은 측정되지 않았다. 목표는 §3.1 이다.
+**프레임 단위 상태의 구독 위치 — 현행.** 규칙은 UI-INV9 이고, 형태와 측정은 §3.1 이다. 잉크 미리보기 레이어는 라이브 획 · 지우개 커서를 레이어 안에서 구독한다. 루트는 IME 세션 계기로 라이브 획 · 지우개 커서가 아니라 획마다 한 번 바뀌는 놓음 · 소멸 횟수를 읽는다(§13.3). 선택 요소 · 도형 미리보기 · 배치 고스트 · 뷰포트 변환은 UI-INV9 의 형태로 읽는다. 텍스트 선택 범위(편집 명령의 결과 — 문서 상태)는 루트가 본문에서 구독한다 — 선택 확장이 프레임마다 명령을 내는 가장자리 자동 스크롤에서는 루트가 프레임마다 다시 구성된다(UI-INV9 의 대상 밖).
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/InkPreviewLayer.kt:InkPreviewLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas`
 
-### 3.1 프레임 단위 상태의 구독 위치 [목표 설계]
+### 3.1 프레임 단위 상태의 구독 위치 [계약]
 
-프레임 단위로 바뀌는 상태(획 점 · 드래그 · 도형 미리보기 · pan / zoom)는 그 상태를 그리는 레이어 안에서만 구독한다. 상위 Composable 이 구독하면 그 본문 전체가 프레임마다 재구성되어, [Overview](/Overview) §1.2 의 렌더 성능 목표(120Hz — 프레임 예산 8.3ms)를 잠식한다. 상위가 전이만 필요하면(예: 획 진행 여부) 흐름 단계에서 전이 값으로 좁혀 구독한다.
+UI-INV9 의 형태다. 상위 Composable 이 프레임 단위 상태를 구독하면 그 본문 전체가 프레임마다 재구성되어, [Overview](/Overview) §1.2 의 렌더 성능 목표(120Hz — 프레임 예산 8.3ms)를 잠식한다.
 
-뷰포트 변환은 콘텐츠 캔버스의 노드 치수가 배율에 의존하므로(노드 extent 예산 — [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §6.1.1) 읽기 위치를 옮길 때 keystone 계약(가역 변환 · center-pivot · 노드 예산)을 바꾸지 않는다.
+| 상태 | 상위가 구독하는 전이 값(파생 상태) | 원값을 읽는 곳(단계) |
+|---|---|---|
+| 선택 도형 · 이미지(조작 중 값) | 루트: 패널 스타일 · 도형 종류. 캔버스: 선택 id(owner 원점 · 합성 제외 목록의 키) | 도형 · 이미지 레이어(그리기), 선택 element 메뉴 host(메뉴가 열려 있을 때) |
+| 도형 그리기 미리보기 | 캔버스: owner 페이지 id | 도형 레이어(그리기) |
+| 이미지 배치 고스트 | 캔버스: 고스트 페이지 id | 배치 고스트 레이어(그리기) |
+| 펜 획 점 · 지우개 커서 | 루트: 놓음 · 소멸 횟수(§13.3) | 잉크 미리보기 레이어(레이어 안 구독) |
+| 뷰포트 변환 | 캔버스: 가시 페이지 목록(같은 페이지 · 같은 원점이면 같은 인스턴스) · 현재 페이지 | inner Box(layer 속성 갱신 · layout), content origin 배치(layout), 배치 dim(그리기), 두 메뉴 host · 입력 레이어 · chrome 길이(provider) |
+
+- 파생 상태는 원값을 한 번 수집한 같은 State 에서 만든다 — 같은 값을 두 번 수집하지 않아, 한 프레임 안에서 composition(전이 값)과 그리기(원값)가 같은 값을 본다. 선택 element 가 조작 중이면 레이어가 그리고 본문 Canvas 가 같은 id 를 합성에서 빼는 게이트(§14.3)도 이 순서로 같은 프레임 값을 본다
+- 가시 페이지 목록은 파생 State 의 값을 composition 에서 한 번 읽어 지역 목록으로 둔다 — 그리기 람다가 목록 값을 캡처해야 콘텐츠 재기록 키(목록 정체성 — [ADR-0240](/Decisions/ADR-0240-콘텐츠Canvas재기록은가시페이지집합과문서변경으로한정한다))가 유지된다
+- 뷰포트 변환의 읽기 위치를 옮겨도 keystone 계약(가역 변환 · center-pivot · 노드 extent 예산 — [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §6.1.1 · §8.6.2)은 그대로다. padded 고정 크기 · content origin 배치는 값형 `requiredSize` · `offset` 과 같은 dp 경유 정수 px · `placeRelative`(배치 layer 없음)다
+- 측정: 세 재구성 스코프(루트 · 루트 Scaffold content · 콘텐츠 캔버스)는 본문 맨 앞에 재구성 trace 구간을 남긴다. 프레임 측정과 재구성 가드가 같은 구간을 센다([프레임 성능 측정](/QA/프레임성능측정) §4)
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/common/tracing/TraceSectionNames.kt:COMPOSE_EDITOR_SCREEN` · `app/src/main/java/com/starpiece/docunote/domain/common/tracing/TraceSectionNames.kt:COMPOSE_EDITOR_CANVAS` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas`
 
 ---
 
@@ -608,7 +622,7 @@ Editor 화면은 손글씨 · 도형 · 이미지 ViewModel 을 `koinViewModel` 
 | 보유 형태 | 보유자 | 상태 | Activity 재생성 |
 |---|---|---|---|
 | 편집 ViewModel 상태 흐름 | 편집 ViewModel | Editor 화면이 구독 — 문서 · 커서 · 선택 · 최근 명령 결과 · 대기 서식 · 현재 페이지 설정 · 페이지 삭제 가능 · 되돌림 노출 요청 · 화면 유지 요청 · 텍스트 메뉴 신호(페이지 삭제 대상은 구독하지 않고 버튼 tap 시점에 값을 읽는다) / 호스트가 구독 — 저장 상태 · 되돌리기 · 다시 실행 가용 | 보존 |
-| 보조 ViewModel 상태 흐름 | 손글씨 · 도형 · 이미지 ViewModel | Editor 화면이 구독 — 도형 도구 · 다음 그리기 스타일 · 선택 도형 · 그리기 완결 횟수 · 조작 mode · 메뉴 신호 · 순서 조정 활성 집합 · 선택 id · 선택 이미지 · 획 놓음 횟수 · 지우개 커서 소멸 횟수 · 대기 이미지(배치 모드) / 콘텐츠 캔버스가 구독 — 조작 mode · 선택 element · 조작 중 owner · 도형 그리기 미리보기 · 대기 이미지 · 배치 고스트 / 잉크 미리보기 레이어가 구독 — 라이브 획 · 지우개 커서 | 보존 |
+| 보조 ViewModel 상태 흐름 | 손글씨 · 도형 · 이미지 ViewModel | Editor 화면이 구독 — 도형 도구 · 다음 그리기 스타일 · 선택 도형 · 그리기 완결 횟수 · 조작 mode · 메뉴 신호 · 순서 조정 활성 집합 · 선택 id · 선택 이미지 · 획 놓음 횟수 · 지우개 커서 소멸 횟수 · 대기 이미지(배치 모드) / 콘텐츠 캔버스가 구독 — 조작 mode · 선택 element · 조작 중 owner · 도형 그리기 미리보기 · 대기 이미지 · 배치 고스트(선택 element · 미리보기 · 고스트는 State 로만 받아 본문은 전이 값만 파생 상태로 읽고, 원값은 레이어가 그리기 단계에서 읽는다 — UI-INV9) / 잉크 미리보기 레이어가 구독 — 라이브 획 · 지우개 커서 | 보존 |
 | 앱 수명 보유자 상태 흐름 | 최근 사용 색 보유자 | 호스트가 구독 — 최근 사용 색 목록 | 보존(앱 수명 single) |
 | 〃 | 앱 기본 페이지 배열 축 보유자 | 호스트(편집 콘텐츠)가 구독 — 앱 기본 페이지 배열 축(더보기 메뉴 "지금 방향을 기본값으로" 의 활성 판정) | 보존(앱 수명 single · 사용자 설정 파일) |
 | 앱 수명 보유자 영속 대기 칸 | 뷰포트 앵커 보유자 | 호스트가 로드 경로에서 읽고 이탈 통지로 기록 — 영속이 아직 끝나지 않은 항목별 뷰포트 앵커(끝난 값은 Library 사이드카에 있다) | 보존(앱 수명 single · 사이드카) |
@@ -796,10 +810,10 @@ IME 세션 활성 상태는 Editor 화면의 `remember` 불리언이며 쓰는 �
 ### 14.1 노드 구조 [계약]
 
 1. **viewport 노드** — 콘텐츠 캔버스가 받은 modifier 위에 viewport clip 과 크기 관측을 붙인다(clip 의 소유 — [ADR-0026](/Decisions/ADR-0026-캔버스콘텐츠의viewport경계클리핑소유)). 크기 콜백이 viewport 크기와 초기 배치 기준 크기(폭은 viewport 폭, 높이는 viewport 높이 + IME 추가 축소량 — §10.3)를 함께 갱신한다.
-2. **변환 노드** — TopStart 정렬 · 상한 없는 wrap 으로 layout 원점을 viewport 좌상단에 고정하고, 노드 치수를 `graphicsLayerSpec` 이 낸 padded 치수로 강제하며, 같은 산출의 배율 · 이동 · 변환 원점으로 graphicsLayer 를 건다(UI-INV2).
+2. **변환 노드** — TopStart 정렬 · 상한 없는 wrap 으로 layout 원점을 viewport 좌상단에 고정하고, 노드 치수를 `graphicsLayerSpec` 이 낸 padded 치수로 강제하며, 같은 산출의 배율 · 이동 · 변환 원점으로 graphicsLayer 를 건다(UI-INV2). 치수는 layout 블록이, 배율 · 이동 · 변환 원점은 블록형 graphicsLayer 가 읽는다 — composition 은 변환을 읽지 않는다(UI-INV9).
 3. **페이지 chrome 레이어** — 변환 노드의 첫 자식이라 본문 Canvas 아래에 합성된다. 본문 Canvas 와 같은 배치(가시 크기 offset · 누적 콘텐츠 치수를 노드 extent 예산으로 절사한 크기)로 놓여 노드 원점이 콘텐츠 원점이고, 본문 Canvas 와 같은 draw 무효화 격리 layer 를 가진다. 원점을 옮기지 않고 가시 페이지 사각형(배치 dim 과 같은 산출)마다 페이지 그림자와 선 전체가 용지 바깥에 놓이는 테두리를 그린다 — 그림자 · 테두리 바깥 절반은 노드 범위 밖에 그려진다. 문서가 아니라 화면 표시 효과라 렌더 파이프라인 밖에 있다([Renderer Spec](/Specs/renderer/docunote-renderer-spec) §27 · [ADR-0238](/Decisions/ADR-0238-렌더파이프라인은문서만그리고화면표시효과는형제레이어가그린다)).
 4. **본문 Canvas** — 콘텐츠 앵커 노드와 같은 배치(가시 크기 offset · 누적 콘텐츠 치수를 노드 extent 예산으로 절사한 크기)로 놓여 노드 원점이 콘텐츠 원점이고, draw 무효화 격리 layer 를 가진다([ADR-0028](/Decisions/ADR-0028-caret무효화격리철회및소비측단독격리)). 원점을 옮기지 않고 `renderViewport` 에 문서 · 가시 페이지 · 화면 매체(원본 조회는 편집 ViewModel 의 `bodies` — 편집 ViewModel 이 없는 합성은 빈 저장소) · 합성 제외 element(§14.3)를 넘겨 문서(용지 · 본문)를 그린다. 노드 크기와 그리기 입력이 배율 · pan 위치와 무관하고 가시 페이지 목록은 같은 페이지 · 같은 원점이면 같은 인스턴스라, 가시 페이지가 그대로인 pan · 확대에서는 본문을 다시 기록하지 않는다([ADR-0240](/Decisions/ADR-0240-콘텐츠Canvas재기록은가시페이지집합과문서변경으로한정한다)).
-5. **콘텐츠 앵커 노드** — 본문 Canvas · 페이지 chrome 레이어와 같은 배치 값을 쓴다. 가시 크기만큼 offset 하고, 크기는 누적 콘텐츠 치수를 노드 extent 예산으로 절사한 값이다. 그 안에 맞춤 상자 측정 앵커 노드(그리지 않는다 — 크기는 상하 배열이면 문서 최대 폭 × 첫 페이지 높이, 좌우 배열이면 첫 페이지 폭 × 문서 최대 높이)와 시각 레이어(§14.2)가 놓인다.
+5. **콘텐츠 앵커 노드** — 본문 Canvas · 페이지 chrome 레이어와 같은 배치 값을 쓴다. 가시 크기만큼 offset 하고(가시 크기는 배율 의존이라 layout 블록이 배치 시점에 읽는다 — 배치 layer 를 더 만들지 않는 `placeRelative`), 크기는 누적 콘텐츠 치수를 노드 extent 예산으로 절사한 값이다. 그 안에 맞춤 상자 측정 앵커 노드(그리지 않는다 — 크기는 상하 배열이면 문서 최대 폭 × 첫 페이지 높이, 좌우 배열이면 첫 페이지 폭 × 문서 최대 높이)와 시각 레이어(§14.2)가 놓인다.
 6. **입력 어댑터** — 변환 노드 밖, viewport 노드의 직접 자식이다(화면 px).
 7. **컨텍스트 메뉴** 두 종 — viewport 노드 안에서 화면 px anchor 로 연다(§14.4).
 8. **이미지 배치 안내 배너** — 배치 모드인 동안만 viewport 노드의 마지막 자식으로 상단 중앙에 내용 크기로 놓인다. 변환 노드 밖이라 zoom · pan 과 무관하게 제자리이고, 입력 어댑터보다 나중 자식이라 자기 영역의 터치를 먼저 받는다(배너 밖은 입력 어댑터가 받는다) — 일시 모드 공용 배너(`compose/components/` — 스포이드 카드와 같은 컴포저블)에 배치 문구 · 취소 라벨을 넘긴다. 문구 · 취소의 정본은 [Image Spec](/Specs/image/docunote-image-spec) §12.4.
@@ -848,9 +862,9 @@ IME 세션 활성 상태는 Editor 화면의 `remember` 불리언이며 쓰는 �
 | element 메뉴 | element 메뉴 신호가 있고, 신호의 element 가 현재 선택 도형 또는 선택 이미지이며, 두 anchor 가 화면 px 로 해상됨 | 선택 element 의 bounds · 변형과 화면 dp 세로 gap(§16.2)으로 page-local anchor 둘을 정하고 `pageLocalEmuToScreenPx` 로 정변환한다 |
 | 텍스트 메뉴 | 렌더 게이트를 통과한 신호가 있고(element 메뉴 신호가 있으면 비워진다), 텍스트 입력 모드이며, 항목이 있고, 선택 드래그 중이 아니며, anchor 가 해상되고, 기준 rect 중 하나가 viewport 와 교차 | 선택이면 선택 fragment rect 에, caret 이면 caret rect 에서 anchor 둘을 정하고(선택이면 하단에 화면 dp 핸들 여유를 더한다) 정변환한다 |
 
-두 메뉴는 focus 를 갖지 않는 공용 Popup 골격을 공유하고([Editor Spec](/Specs/editor/docunote-editor-spec) §18.7 · [ADR-0078](/Decisions/ADR-0078-컨텍스트메뉴Popup의nonfocusable전역규약)), 밖 tap 으로 스스로 닫히는 것은 element 메뉴뿐이다. 항목 · 활성 · 소거의 계약은 [Editor Spec](/Specs/editor/docunote-editor-spec) §24.4 · §24.5 · §28.3 이 규정한다.
+두 메뉴는 focus 를 갖지 않는 공용 Popup 골격을 공유하고([Editor Spec](/Specs/editor/docunote-editor-spec) §18.7 · [ADR-0078](/Decisions/ADR-0078-컨텍스트메뉴Popup의nonfocusable전역규약)), 밖 tap 으로 스스로 닫히는 것은 element 메뉴뿐이다. 표출 게이트는 캔버스 본문이 판정하고, 기하 대조 · anchor 산출은 메뉴마다 자기 재구성 스코프(메뉴 host)에서 한다 — 선택 element 값 · 배율 · 변환을 그 스코프에서 읽어, 텍스트 메뉴가 열린 채 pan · pinch 해도 캔버스 본문이 다시 구성되지 않는다(UI-INV9). host 는 레이아웃 노드를 만들지 않으므로 Popup 의 기준 노드는 캔버스의 viewport Box 그대로다. 항목 · 활성 · 소거의 계약은 [Editor Spec](/Specs/editor/docunote-editor-spec) §24.4 · §24.5 · §28.3 이 규정한다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/SelectedElementContextMenu.kt:SelectedElementContextMenu` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/TextContextMenu.kt:TextContextMenu` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/AnchoredContextMenuPopup.kt:AnchoredContextMenuPopup` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/TextContextMenuActions.kt:resolveRenderedTextContextMenuRequest` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/SelectedElementMenuAnchor.kt:selectedElementMenuAnchors` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/TextContextMenuAnchor.kt:textContextMenuAnchors` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageLocalEmuToScreenPx`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:SelectedElementContextMenuHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:TextContextMenuHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/SelectedElementContextMenu.kt:SelectedElementContextMenu` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/TextContextMenu.kt:TextContextMenu` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/AnchoredContextMenuPopup.kt:AnchoredContextMenuPopup` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/TextContextMenuActions.kt:resolveRenderedTextContextMenuRequest` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/SelectedElementMenuAnchor.kt:selectedElementMenuAnchors` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/TextContextMenuAnchor.kt:textContextMenuAnchors` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageLocalEmuToScreenPx`
 
 ---
 
@@ -864,16 +878,16 @@ IME 세션 활성 상태는 Editor 화면의 `remember` 불리언이며 쓰는 �
 
 | 소비 | 읽는 방식 |
 |---|---|
-| 가시 페이지 산출 | `getPageViewports` 에 문서 · 변환 · viewport 크기 · dpi 를 넘긴다 — 컬링의 주축 offset 은 산출점이 변환에서 읽는다. 캔버스 본문에서 읽는다 |
-| 변환 노드 인자 | `visibleSize` · `graphicsLayerSpec` — 캔버스 본문에서 읽는다 |
-| 현재 페이지 파생 | viewport 중앙점을 `screenToContent` 로 역변환한다 — 캔버스 본문에서 읽는다(§15.4) |
+| 가시 페이지 산출 | `getPageViewports` 에 문서 · 변환 · viewport 크기 · dpi 를 넘긴다 — 컬링의 주축 offset 은 산출점이 변환에서 읽는다. 파생 상태로 산출하고, 같은 페이지 · 같은 원점이면 직전 목록 인스턴스를 쓴다. 캔버스 본문은 결과 목록만 읽는다(같은 인스턴스면 다시 구성되지 않는다) |
+| 변환 노드 인자 | `visibleSize` · `graphicsLayerSpec` — 파생 상태로 산출하고, inner Box 의 layer 속성 갱신 블록(배율 · 이동 · transformOrigin)과 layout 블록(padded 치수 — 그 값만의 파생 상태), content origin 배치의 layout 블록(visible 치수)이 읽는다. 배치 dim 의 바깥 사각형은 dim 레이어가 그리기 단계에서 읽는다 |
+| 현재 페이지 파생 | viewport 중앙점을 `screenToContent` 로 역변환한다 — 파생 상태로 산출하고 캔버스 본문은 결과 페이지 id 만 읽는다(§15.4) |
 | 입력 역변환 | 입력 어댑터에 변환 · 변환 원점 provider 로 넘겨 사용 시점에 읽는다. 역변환 산출점은 적용 축의 인스턴스이며, 입력 어댑터는 포인터 입력 키에 그 산출점의 축(`axis`)을 넣는다 — 축이 바뀌면 포인터 입력 세션이 다시 시작되어 진행 중인 제스처는 입력 모드 · 펜 설정이 바뀔 때와 같이 끊긴다 |
-| 메뉴 anchor 정변환 | `pageLocalEmuToScreenPx` 에 변환 provider 로 넘긴다 |
-| chrome 길이 역보정 | 레이어에는 배율 provider(draw 시점), 메뉴 gap · 여유 환산에는 배율 값(§16.2) |
+| 메뉴 anchor 정변환 | 메뉴 host 스코프(§14.4)가 `pageLocalEmuToScreenPx` 에 변환 provider 로 넘긴다 |
+| chrome 길이 역보정 | 레이어에는 배율 provider(draw 시점), 메뉴 gap · 여유 환산에는 메뉴 host 스코프가 읽는 배율 값(§16.2) |
 | 뷰포트 앵커 캡처 | 이탈 시점(`ON_PAUSE` · composition 이탈)에 `captureViewportAnchor` 로 변환 · viewport 크기를 그 순간 한 번 읽는다 — 변환을 쓰지 않으며 프레임마다 읽지 않는다([Renderer Spec](/Specs/renderer/docunote-renderer-spec) §24.3) |
 | 방향 전환의 화면 중앙 지점 | 방향 전환 writer 가 전환 순간에 옛 축 인스턴스의 `captureViewportAnchor` 로 변환 · viewport 크기를 한 번 읽는다(§15.2) |
 
-캔버스 본문이 변환을 값으로 읽으므로, 변환이 바뀌는 프레임마다 캔버스 본문이 재구성 대상이 된다(§3 현행 문단).
+캔버스 본문은 변환을 값으로 읽지 않는다 — 변환만 바뀌는 pan · pinch 프레임은 캔버스를 다시 구성하지 않고, 가시 페이지 집합이나 현재 페이지가 바뀌는 프레임만 다시 구성한다(UI-INV9 · §3.1).
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:viewportPages` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:getPageViewports` · `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:screenToContent` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:captureViewportAnchor` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:axis` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:EditorInputLayer` · `app/src/test/java/com/starpiece/docunote/presentation/compose/screens/layers/InputLayerPageFlowAxisGuardTest.kt`
 
@@ -948,7 +962,7 @@ IME 세션 활성 상태는 Editor 화면의 `remember` 불리언이며 쓰는 �
 | 텍스트 선택 핸들 크기 | dp → px 를 배율로 나눈 content px | 선택 핸들 레이어 |
 | 회전 핸들 오프셋(그리기) | `screenLengthToPageLocalEmu` | 도형 · 이미지 레이어 |
 | element 핸들 hit 반경 · 회전 핸들 오프셋(hit) | `screenLengthToPageLocalEmu` | 입력 어댑터의 hit 해상 |
-| element 메뉴 세로 gap · 텍스트 메뉴 하단 핸들 여유 | `screenLengthToPageLocalEmu` | 캔버스의 메뉴 anchor 산출 |
+| element 메뉴 세로 gap · 텍스트 메뉴 하단 핸들 여유 | `screenLengthToPageLocalEmu` | 메뉴 host 의 anchor 산출(§14.4) |
 | 텍스트 선택 핸들 hit | 핸들 anchor 를 화면 px 로 정변환해 화면 px 거리로 비교 | 입력 어댑터의 hit 해상 |
 
 dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` 이고, 환산 두 갈래의 계약은 [Editor Spec](/Specs/editor/docunote-editor-spec) §27.2 · [ADR-0128](/Decisions/ADR-0128-element선택chrome의화면dp고정과핸들겹침최근접판정) 이 규정한다.
@@ -1192,6 +1206,7 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | [ADR-0234](/Decisions/ADR-0234-페이지명령뒤커서보존과적용전화면중앙자리유지) | 페이지 명령 뒤 커서 보존과 적용 전 화면 중앙 자리 유지 | §15.2 writer 7(화면 유지) · 커서 추종 무동작 규칙의 미처리 화면 유지 요청 |
 | [ADR-0238](/Decisions/ADR-0238-렌더파이프라인은문서만그리고화면표시효과는형제레이어가그린다) | 렌더 파이프라인은 문서만 그리고 화면 표시 효과는 형제 레이어가 그린다 | §14.1 3항 페이지 chrome 레이어 · §14.2 본문 Canvas 아래 행의 근거 — 페이지 그림자 · 테두리는 변환 노드 첫 자식의 화면 전용 레이어가 그린다 |
 | [ADR-0240](/Decisions/ADR-0240-콘텐츠Canvas재기록은가시페이지집합과문서변경으로한정한다) | 콘텐츠 Canvas 재기록은 가시 페이지 집합 · 문서 변경으로 한정한다 | §14.1 3항 · 4항 · 5항의 페이지 chrome 레이어 · 본문 Canvas · 콘텐츠 앵커 노드의 같은 배치 · 가시 페이지가 그대로인 pan · 확대의 재기록 없음 |
+| [ADR-0246](/Decisions/ADR-0246-편집화면의프레임단위상태는그리는단계에서읽고뷰포트변환은composition밖에서읽는다) | 편집 화면의 프레임 단위 상태는 그리는 단계에서 읽고 뷰포트 변환은 composition 밖에서 읽는다 | UI-INV9 · §3.1 의 근거, §14.1 2항 · 5항의 읽기 단계, §14.4 의 메뉴 host, §15.1 의 소비 방식 |
 
 ---
 

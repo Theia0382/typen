@@ -592,7 +592,7 @@ data class LiveShapeState(
 **흐름**:
 
 1. **`startDrawing(ownerPageId, startEMU)`**: mode = DRAWING, `LiveShapeState` 생성 (start == end == startEMU, `ownerPageId` 1회 각인). 시작은 페이지 사각형 안 down 만 — 밖 down 은 [Editor Spec](/Specs/editor/docunote-editor-spec) §24.5 여백 tap ① 처분이며 `startDrawing` 이 호출되지 않는다
-2. **`updateDrawing(currentEMU)`**: `liveShapeState.end` 갱신 (Compose recomposition 트리거, `ownerPageId` 는 보존). `end` 는 `ownerPageId` 기준 page-local 이며 owner 페이지 사각형에서 **선 잉크 돌출량만큼 안쪽** 사각형으로 축별 clamp 된다(이탈 축만 경계 고정, 다른 축은 포인터 추종 — 안쪽 사각형 안은 항등) — 그리는 도형의 선이 페이지 변에서 잘리지 않는다. 호출자(입력 어댑터)가 owner 기준으로 무clamp 사상한 점을 owner 사각형에 clamp 해 넘기고, `updateDrawing` 이 그 값을 live 도형의 돌출량(`LineInkExtent.shapeOutsetEmu` — 종류 · 그리는 기하 · 스타일, §2.8)만큼 안쪽으로 한 번 더 clamp 한다(owner 페이지를 찾지 못하면 받은 값 그대로). 다각형의 모서리 각은 clamp 전 끝점의 기하로 재므로 clamp 로 각이 바뀌어 남는 몇 EMU 초과는 확정의 평행 이동이 들인다. 문서 밖(문서 주축 범위 밖 — 상하 배열은 문서 위 · 아래, 좌우 배열은 문서 왼쪽 · 오른쪽) 프레임도 같은 owner 사상 · 축별 clamp 를 거친다 — 벗어난 축만 경계에 머물고 다른 축은 포인터를 따른다. 건너뛰는 프레임은 owner page 가 문서에서 조회되지 않는 방어 경로뿐이다(그 동안 `end` 는 마지막 점에 머물고 같은 live 상태에 이어진다)
+2. **`updateDrawing(currentEMU)`**: `liveShapeState.end` 갱신 (도형 레이어가 그리기 단계에서 읽어 다시 그린다 — 편집 화면은 이 값으로 다시 구성되지 않는다, [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) UI-INV9. `ownerPageId` 는 보존). `end` 는 `ownerPageId` 기준 page-local 이며 owner 페이지 사각형에서 **선 잉크 돌출량만큼 안쪽** 사각형으로 축별 clamp 된다(이탈 축만 경계 고정, 다른 축은 포인터 추종 — 안쪽 사각형 안은 항등) — 그리는 도형의 선이 페이지 변에서 잘리지 않는다. 호출자(입력 어댑터)가 owner 기준으로 무clamp 사상한 점을 owner 사각형에 clamp 해 넘기고, `updateDrawing` 이 그 값을 live 도형의 돌출량(`LineInkExtent.shapeOutsetEmu` — 종류 · 그리는 기하 · 스타일, §2.8)만큼 안쪽으로 한 번 더 clamp 한다(owner 페이지를 찾지 못하면 받은 값 그대로). 다각형의 모서리 각은 clamp 전 끝점의 기하로 재므로 clamp 로 각이 바뀌어 남는 몇 EMU 초과는 확정의 평행 이동이 들인다. 문서 밖(문서 주축 범위 밖 — 상하 배열은 문서 위 · 아래, 좌우 배열은 문서 왼쪽 · 오른쪽) 프레임도 같은 owner 사상 · 축별 clamp 를 거친다 — 벗어난 축만 경계에 머물고 다른 축은 포인터를 따른다. 건너뛰는 프레임은 owner page 가 문서에서 조회되지 않는 방어 경로뿐이다(그 동안 `end` 는 마지막 점에 머물고 같은 live 상태에 이어진다)
 3. **`commitShape()`**:
    - 최소 크기 검증 (`start.distanceTo(end) < MIN_SHAPE_SIZE_EMU` → 91440 EMU, 약 1mm)
    - `shapeEngine.buildShape()` 호출 — 만든 도형의 잉크 경계가 owner 페이지 밖이면(시작점이 벽에서 돌출량 거리 안에서 시작) 페이지 안으로 평행 이동한다(`translatedIntoPage`, 이미 안이면 같은 인스턴스). 페이지 폭 전체에 걸친 두꺼운 도형은 잉크가 페이지보다 커 덮기 규칙이 적용되어 한쪽 선 바깥이 잘릴 수 있다
@@ -722,9 +722,9 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer
 ```kotlin
 @Composable
 fun ShapeLayer(
-    liveShapeState: LiveShapeState?,
+    liveShapeState: () -> LiveShapeState?,
     liveShapeOwnerPageOriginContentPx: PointPx?,
-    selectedShapeElement: ShapeElement?,
+    selectedShapeElement: () -> ShapeElement?,
     shapeEphemeralActive: Boolean,
     ownerPageOriginContentPx: PointPx?,
     mediaContext: RenderMediaContext,
@@ -735,7 +735,7 @@ fun ShapeLayer(
 )
 ```
 
-`liveShapeOwnerPageOriginContentPx` / `ownerPageOriginContentPx` 는 각각 진행 중 프리뷰 / 선택 핸들의 owner 페이지 원점(content pixel, 가로 · 세로 2 차원 — 주축은 앞 page 주축 길이 누적, 교차축은 문서 최대 교차축 길이 중심축 정렬. 상하 배열이면 가로는 문서 최대 폭 중심축 정렬, 세로는 앞 page 높이 누적)이며, 각 블록은 그 값을 `translate(origin.x, origin.y)` 단일 항으로 주입한다. owner 귀속 판정 · null(owner 미해결) 처리(원점 fallback 금지) · 재정합 규약의 정본은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §18 이다. `shapeEphemeralActive` 는 조작 중(이동 · 리사이즈 · 회전 — 선택 controller mode 의 `isTransforming`) 한정으로 선택 도형 본체를 ephemeral 소스로 함께 그릴지를 게이팅한다.
+`liveShapeOwnerPageOriginContentPx` / `ownerPageOriginContentPx` 는 각각 진행 중 프리뷰 / 선택 핸들의 owner 페이지 원점(content pixel, 가로 · 세로 2 차원 — 주축은 앞 page 주축 길이 누적, 교차축은 문서 최대 교차축 길이 중심축 정렬. 상하 배열이면 가로는 문서 최대 폭 중심축 정렬, 세로는 앞 page 높이 누적)이며, 각 블록은 그 값을 `translate(origin.x, origin.y)` 단일 항으로 주입한다. owner 귀속 판정 · null(owner 미해결) 처리(원점 fallback 금지) · 재정합 규약의 정본은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §18 이다. `shapeEphemeralActive` 는 조작 중(이동 · 리사이즈 · 회전 — 선택 controller mode 의 `isTransforming`) 한정으로 선택 도형 본체를 ephemeral 소스로 함께 그릴지를 게이팅한다. `liveShapeState` · `selectedShapeElement` 는 드래그 점마다 새 값이 되므로 provider 로 받아 Canvas draw 블록에서 부른다 — 값이 바뀌면 이 Layer 와 부모가 다시 구성되지 않고 이 Canvas 만 다시 그린다([UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) UI-INV9).
 
 **Z-Order**: `zIndex(2.5f)` -- InkLayer(Z=2) 위, ImageLayer(Z=2.7) · SelectionLayer(Z=2.8) · CursorLayer(Z=3) 아래.
 
@@ -743,8 +743,8 @@ fun ShapeLayer(
 
 | 대상 | 조건 | 호출 메서드 |
 |------|------|------------|
-| 실시간 프리뷰 | `liveShapeState != null` **&&** `liveShapeOwnerPageOriginContentPx != null` | `shapeRenderer.renderLiveShape()` |
-| 편집 핸들 | `selectedShapeElement != null` **&&** `ownerPageOriginContentPx != null` | `shapeRenderer.renderHandles()` — chrome 은 draw 시점에 해상 |
+| 실시간 프리뷰 | `liveShapeState() != null` **&&** `liveShapeOwnerPageOriginContentPx != null` | `shapeRenderer.renderLiveShape()` |
+| 편집 핸들 | `selectedShapeElement() != null` **&&** `ownerPageOriginContentPx != null` | `shapeRenderer.renderHandles()` — chrome 은 draw 시점에 해상 |
 
 **렌더링하지 않는 대상**: 완성된 도형 (RenderingPipeline -> DefaultPageRenderer 경로에서 처리).
 
@@ -752,7 +752,7 @@ fun ShapeLayer(
 
 **Canvas Transform**: `CanvasTransformHelper.withViewportTransform(canvas, transformState)` 사용. Content EMU -> Screen Pixel 좌표 변환.
 
-**Compose 최적화**: 각 블록은 자기 상태(`liveShapeState` / `selectedShapeElement`)가 null 이거나 자기 owner 원점 항이 null 이면 그리기를 스킵한다 — 두 조건이 결합(conjunctive) 진입 조건이며, 정본은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §18 이다.
+**Compose 최적화**: 각 블록은 자기 상태(`liveShapeState()` / `selectedShapeElement()` — draw 시점 값)가 null 이거나 자기 owner 원점 항이 null 이면 그리기를 스킵한다 — 두 조건이 결합(conjunctive) 진입 조건이며, 정본은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §18 이다.
 
 **패턴**: `InkPreviewLayer` 패턴 참조 (Canvas.nativeCanvas + TransformState + Box + fillMaxSize).
 
