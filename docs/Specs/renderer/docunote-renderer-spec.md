@@ -6,7 +6,7 @@
 |------|------|
 | Date | 2026-08-09 |
 | Status | Draft |
-| Scope | Renderer 시각화 동작 (단일 `renderPage` entry point / 합성 순서 / sub-renderer 분배 / 매체별 처리 / 좌표 공간 체인 / 가역 Viewport 변환 / 캐싱 / 순차 2블록 clip (텍스트·element 모두 page bounds) / page-by-page translate / 콘텐츠 캔버스 노드 extent 예산 / 페이지 배열 축(상하 · 좌우)과 전환) |
+| Scope | Renderer 시각화 동작 (단일 `renderPage` entry point / 합성 순서 / sub-renderer 분배 / 매체별 처리 / 좌표 공간 체인 / 가역 Viewport 변환 / 캐싱 / 순차 2블록 clip (텍스트·element 모두 page bounds) / page-by-page translate / 콘텐츠 캔버스 노드 extent 예산 / 페이지 배열 축(상하 · 좌우)과 전환 / 문서 렌더와 화면 표시 효과의 경계) |
 | Bounded Context | `presentation/rendering` |
 | Related | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec), [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec), [Editor Spec](/Specs/editor/docunote-editor-spec), [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec), [Export Spec](/Specs/export/docunote-export-spec), [Library Spec](/Specs/library/docunote-library-spec) |
 
@@ -252,14 +252,14 @@ enum class ColorSpaceHint { SRGB }
 
 ### 3.3 매체 무관 합성 알고리즘 — 순차 2블록 clip [계약]
 
-`renderPage` 는 텍스트와 element(overlay) 를 **분리된 두 블록**으로 순차 그리되, 두 블록 모두 페이지 전체 extent(**page bounds**, `PageSize.toRectEMU()`) 로 clip 합니다. 여백(`margins`)은 텍스트 배치(contentArea)의 입력이지 clip 경계가 아닙니다 — contentArea 가 강제 1줄·1문자를 담지 못하는 퇴화 구성에서도 넘친 텍스트는 페이지 경계까지 그대로 보입니다(강제 배치의 거동 자체는 [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §3.4 소유). 두 블록은 완전히 분리된 `save`/`clipRect`/`restore` 쌍입니다(교집합 유지 목적의 중첩 clip 없음) — element 블록에 진입할 때는 텍스트 블록의 clip 이 이미 `restore` 로 벗겨진 뒤이므로, element 의 실효 clip 은 항상 page bounds 그 자체입니다. 두 블록이 같은 extent 를 소비하므로 "element 의 실효 clip 이 텍스트 clip 안에 중첩되지 않는다" 는 구조 불변식은 clip 범위로는 관측되지 않으며, `save`/`clipRect`/`restore` 쌍이 정확히 **2회씩 비중첩 순서**로 일어난다는 사실(개수·순서)로만 관측됩니다 — 두 블록을 하나로 접는 구현은 범위 관측을 통과하므로 개수·순서가 유일한 판별자입니다. Background 는 두 clip 블록보다 **먼저** 그려 **Renderer 가 분배하는 두 clip 블록**의 영향을 받지 않습니다(합성층 viewport clip 은 별개 — 소유자는 Editor 합성층, §6.1.1) — 그림자와 테두리(§4.1 — page bounds 밖까지 확장되는 배경 합성 요소)가 이 두 clip 블록에 잘리지 않습니다.
+`renderPage` 는 텍스트와 element(overlay) 를 **분리된 두 블록**으로 순차 그리되, 두 블록 모두 페이지 전체 extent(**page bounds**, `PageSize.toRectEMU()`) 로 clip 합니다. 여백(`margins`)은 텍스트 배치(contentArea)의 입력이지 clip 경계가 아닙니다 — contentArea 가 강제 1줄·1문자를 담지 못하는 퇴화 구성에서도 넘친 텍스트는 페이지 경계까지 그대로 보입니다(강제 배치의 거동 자체는 [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §3.4 소유). 두 블록은 완전히 분리된 `save`/`clipRect`/`restore` 쌍입니다(교집합 유지 목적의 중첩 clip 없음) — element 블록에 진입할 때는 텍스트 블록의 clip 이 이미 `restore` 로 벗겨진 뒤이므로, element 의 실효 clip 은 항상 page bounds 그 자체입니다. 두 블록이 같은 extent 를 소비하므로 "element 의 실효 clip 이 텍스트 clip 안에 중첩되지 않는다" 는 구조 불변식은 clip 범위로는 관측되지 않으며, `save`/`clipRect`/`restore` 쌍이 정확히 **2회씩 비중첩 순서**로 일어난다는 사실(개수·순서)로만 관측됩니다 — 두 블록을 하나로 접는 구현은 범위 관측을 통과하므로 개수·순서가 유일한 판별자입니다. Background(흰 용지 — 텍스트 · element 아래 깔리는 문서 바탕이고 page bounds 와 같은 extent, §4.1)는 두 clip 블록보다 **먼저** 그리며 **Renderer 가 분배하는 두 clip 블록** 밖에 있습니다(합성층 viewport clip 은 별개 — 소유자는 Editor 합성층, §6.1.1). 페이지를 캔버스 배경과 구분하는 그림자 · 테두리는 렌더 파이프라인이 그리지 않습니다 — 화면 전용 표시라 편집 화면의 페이지 chrome 레이어가 그립니다(§27).
 
 ```
 // 매체 무관 합성 본문 — PageRenderer.render (§11.2) 가 소유한다
 fun renderPage(canvas: Canvas, document: Document, page: Page, mediaContext: RenderMediaContext,
                skipElementIds: Set<ElementId> = emptySet())
-    // 1. Background 합성 — 두 clip 블록보다 선행 (그림자·테두리가 Renderer 의 두 clip 블록 밖까지
-    //    그려짐 — viewport clip 은 별개, 소유자는 Editor 합성층)
+    // 1. Background(용지) 합성 — 두 clip 블록보다 선행 (viewport clip 은 별개, 소유자는 Editor 합성층).
+    //    페이지 그림자 · 테두리는 그리지 않는다 — 화면 전용 표시 (§27)
     backgroundRenderer.render(canvas, page.pageSettings, mediaContext)
 
     // 텍스트·element 두 블록이 같은 rect 를 소비한다 — 여백은 renderTextFlow 의 배치 입력이지 clip 이 아니다
@@ -352,7 +352,7 @@ content 좌표 공간의 크기는 상하 모드가 (max 폭, 높이 합), 좌�
 
 배경은 항상 Page 의 (0, 0) ~ (pageSize.width, pageSize.height) 전체에 그립니다 (margins 무시 — 배경은 페이지 끝까지). 여기서 `pageSize` 는 실효 치수이며 §3.3 의 텍스트·element clip extent 와 같은 값입니다 — 가로 페이지에서도 두 값이 갈리지 않습니다. `dirtyRect` 가 있는 경우 배경 ∩ dirtyRect 만 그립니다.
 
-배경 합성에는 용지 면 외에 **그림자와 테두리**가 포함됩니다. 그림자는 용지 면을 우·하로 일정 offset 만큼 밀어 채우므로 **page bounds 를 그 offset 만큼 넘어서 그려지고**, 테두리는 page 가장자리에 stroke 로 얹힙니다. offset·stroke 두께·색상 값은 코드가 단일 SSoT 이며 본 명세는 값을 중복 기재하지 않습니다. 이 "page 밖 확장" 이 §3.3 에서 Background 를 두 clip 블록보다 먼저 그리는 이유입니다.
+배경 합성은 용지 면 하나이며 page bounds 를 넘지 않습니다. 페이지를 캔버스 배경과 구분하는 **그림자 · 테두리**는 문서가 아니라 화면 표시 효과라 Background 에 들지 않습니다 — 편집 화면의 페이지 chrome 레이어(§6.1.1)가 렌더 파이프라인 밖에서 그리므로 PDF · 썸네일 · 스포이드 그림에는 나타나지 않습니다(§27).
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/BackgroundRendererImpl.kt:BackgroundRendererImpl`
 
@@ -592,7 +592,8 @@ fun render(canvas: Canvas, element: ImageElement, mediaContext: RenderMediaConte
     dstRect.set(   // 풀링 RectF 재사용 — §8.4 스칼라 변환 4회 (CoordinateSystem.emuToPixel, dpi = mediaContext.dpi)
         emuToPixel(element.bounds.left, dpi), emuToPixel(element.bounds.top, dpi),
         emuToPixel(element.bounds.right, dpi), emuToPixel(element.bounds.bottom, dpi))
-    val bitmap = resolveBitmap(element, mediaContext)  // §26 — 원본 → get, 화면 LOD → getLod, Undecodable → null, PDF · 썸네일 원본 없음 → 실패
+    val bitmap = resolveBitmap(element, mediaContext)  // §26 — 원본 → get, 화면 LOD → getLod, Undecodable → null, PDF · 썸네일 원본 없음 → 실패,
+                                                       //   디코드 메모리 부족 → 화면 null · PDF · 썸네일 실패
     withElementTransform(canvas, element.transform, element.bounds, dpi) {
         if (bitmap != null) {
             canvas.drawBitmap(bitmap, null, dstRect, bitmapPaint)
@@ -602,7 +603,7 @@ fun render(canvas: Canvas, element: ImageElement, mediaContext: RenderMediaConte
                 canvas.drawRect(dstRect, borderPaint)
             }
         } else {
-            renderPlaceholder(canvas, dstRect)   // 디코딩 실패 진단 시각 — 스타일 미적용
+            renderPlaceholder(canvas, dstRect)   // 디코딩 불가 원본의 대체 표시 — 문서 렌더(모든 매체, §27), 스타일 미적용
         }
     }
 ```
@@ -616,7 +617,7 @@ fun render(canvas: Canvas, element: ImageElement, mediaContext: RenderMediaConte
 - **placeholder 미적용**: 테두리 drawRect 가 bitmap non-null 분기 내부에만 존재하므로 placeholder (회색 박스 + X 오류 진단 시각) 에는 스타일이 결합하지 않습니다.
 - **매체 동등성**: Editor / PDF / Thumbnail / ephemeral 매체가 동일 본문을 공유하며 래스터 DPI 만 매체별 주입됩니다 (§8.2 래스터 DPI SSoT) — 테두리도 본문 단일성으로 매체 시각 동등이 보장됩니다.
 
-비트맵 해석(`ImageBitmapCache.get` · `getLod` — `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache`)은 §9.3 의 정책을 따릅니다. committed 렌더와 crop 편집 프리뷰가 같은 해석 함수를 씁니다. 참조 키(원본 키의 `raw`)의 의미와 `.dnote` `media/` 디렉터리 구조는 [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) 영역.
+비트맵 해석(`ImageBitmapCache.get` · `getLod` — `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache`)은 §9.3 의 정책을 따릅니다. committed 렌더와 crop 편집 프리뷰가 같은 해석 함수를 씁니다. 디코드 · 축소가 실패하면(손상 · 미지원 형식) 비트맵은 null 이고 placeholder 를 그립니다. 디코드 · 축소 중 메모리가 모자라면 캐시가 `ImageDecodeOutOfMemoryException` 으로 알리고, 렌더러가 매체에 따라 처분합니다(§26) — 화면은 placeholder(다음 그리기에서 다시 디코딩), 원본으로만 그리는 PDF · 썸네일은 예외를 그대로 던져 그 출력을 실패로 돌립니다([ADR-0239](/Decisions/ADR-0239-원본으로만그리는매체의이미지디코드메모리부족은출력실패다)). 참조 키(원본 키의 `raw`)의 의미와 `.dnote` `media/` 디렉터리 구조는 [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) 영역.
 
 `ImageStyle.crop` 은 `src` Rect 부분영역 클립으로 렌더에 적용됩니다 — 계약 정본은 [Image Spec](/Specs/image/docunote-image-spec) §2.4·§5.1.
 
@@ -624,7 +625,7 @@ fun render(canvas: Canvas, element: ImageElement, mediaContext: RenderMediaConte
 
 ### 5.5 BackgroundRenderer [목표 설계]
 
-§4.1 참조. PageSettings 의 배경 종류에 따른 분기 그리기.
+§4.1 참조. PageSettings 의 배경 종류에 따른 분기 그리기. 페이지 그림자 · 테두리는 그리지 않습니다(§27).
 
 ```
 fun render(canvas: Canvas, pageSettings: PageSettings, mediaContext: RenderMediaContext)
@@ -695,7 +696,8 @@ object LinePaintConfigurator {
 |--------|------|--------|
 | **outer Box (viewport)** | viewport pixel size 측정 (`onSizeChanged`), viewport clip (`clipToBounds()` — 콘텐츠는 viewport rect 를 넘지 않는다). content px ↔ screen px 변환을 모르는 screen space | screen px (viewport 좌표) |
 | **inner Box (graphicsLayer)** | `Modifier.requiredSize(padded — 노드 extent 예산 절사값, §21 ⑧)` + `Modifier.graphicsLayer(scale, translation, TransformOrigin(originFractionX, originFractionY))` — content px → screen px zoom/pan 변환 GPU 합성. `transformOrigin` 은 viewport 중앙 screen point `(Px, Py) = (viewport.w/2, viewport.h/2)` 를 padded layer 크기로 정규화한 fraction (center-pivot, §8.6) | content px → screen px |
-| **content Canvas** | Document content 출력 (`renderViewport`). `nativeCanvas.translate(visibleW, visibleH)` 후 content origin 정합. `drawInvalidationIsolation()` 로 draw 무효화 격리 layer 보유 (transform-neutral compositing 전용 — 기하 identity, 정변환 인자 0) | content px (zoom 무관) |
+| **page chrome layer** | 페이지 그림자 · 테두리 — 페이지를 캔버스 배경과 구분하는 화면 전용 표시(§27). inner Box 의 첫 자식이라 content Canvas 아래에 합성됩니다. 가시 페이지 사각형(`visiblePageRectsContentPx` — 배치 dim 과 같은 산출)마다 그림자(오른쪽 · 아래로 민 채움)와 용지 바깥 1 content px 테두리를 그리며, 시각 값(content px · 색)의 출처는 `PageChromeStyle` 하나입니다. content Canvas 와 같은 `drawInvalidationIsolation()` 격리 layer 를 가집니다 | content px (zoom 무관) |
+| **content Canvas** | 문서 출력 (`renderViewport` — 용지 · 텍스트 · 손글씨 · 도형 · 이미지). page chrome layer 다음 자식이라 그 위에 합성됩니다. `nativeCanvas.translate(visibleW, visibleH)` 후 content origin 정합. `drawInvalidationIsolation()` 로 draw 무효화 격리 layer 보유 (transform-neutral compositing 전용 — 기하 identity, 정변환 인자 0) | content px (zoom 무관) |
 | **content-anchored sub-Box** | Cursor / Selection / Selection handle / Composing underline / InkPreview / Shape handle / Image handle / Image placement dim · ghost / Reveal highlight Layer. `offset(visibleW, visibleH).size(노드 extent 예산 절사값)` 로 content origin 정합 — 원값(cumW·cumH)은 좌표·pan·입력·컬링이 소비합니다 (§21 ⑧). handle Layer 가 그리는 선택 chrome 의 시각 크기는 이 content px 공간에 놓이되 **배율 역보정된 화면 상수**입니다 — 배율을 draw 시점에 읽어 dp 규격을 나눠 넣으므로 상위 `graphicsLayer` 가 zoom 을 다시 곱해도 화면 크기가 일정합니다 ([editor Spec](/Specs/editor/docunote-editor-spec) §27). Cursor Layer 의 blink draw 무효화는 inner Box 공유 layer 로 버블하되, 점멸이 이산 토글이라 반주기당 1회(초당 2회)로 한정됩니다 — content Canvas 는 자체 격리 layer 로 이 버블에서 재기록되지 않습니다 | content px (zoom 무관) |
 | **input Layer (EditorInputLayer)** | pointer 좌표 → page-local EMU 역변환 (graphicsLayer **외부**, outer Box 직접 자식). 역변환은 §11.9 InputCoordinateResolver 가 담당 | screen px → page-local EMU |
 
@@ -740,6 +742,12 @@ Box(
                 transformOrigin = TransformOrigin(gfx.originFractionX, gfx.originFractionY)  // §8.6 INV-D — center-pivot (Px,Py)/padded
             )
     ) {
+        // page chrome layer — 페이지 그림자 · 테두리 (화면 전용, §27). 첫 자식이라 content Canvas 아래에 합성
+        PageChromeLayer(
+            pageRects = visiblePageRectsContentPx(viewportPages, dpi),   // 배치 dim 과 같은 산출
+            contentOriginX = visibleW, contentOriginY = visibleH,
+            modifier = Modifier.fillMaxSize().drawInvalidationIsolation()
+        )
         // content Canvas — content px 공간 (zoom 무관). nativeCanvas.translate(visibleW, visibleH) 후 content origin 정합.
         //   drawInvalidationIsolation() 이 draw 무효화 격리 layer 를 부여 (transform-neutral, 정변환 인자 0)
         Canvas(modifier = Modifier.fillMaxSize().drawInvalidationIsolation()) {
@@ -774,7 +782,7 @@ Box(
 
 무효화 격리용 transform-neutral (기하 identity) compositing layer (`drawInvalidationIsolation()`) 는 INV-B (정변환 산출 권위)·INV-F (converter 금지선)·ADR-0011 (가역 Viewport 변환 계약) 의 규제 대상이 아닙니다 — 이 layer 는 어떤 정변환 인자도 인코딩하지 않으며 좌표 변환을 수행하지 않습니다. 정변환 권위는 inner Box 의 `graphicsLayer` 단일점에 그대로 남습니다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/util/DrawInvalidationIsolation.kt:drawInvalidationIsolation` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/util/DrawInvalidationIsolation.kt:drawInvalidationIsolation` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/PageChromeLayer.kt:PageChromeLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/VisiblePageRects.kt:visiblePageRectsContentPx`
 
 ##### 6.1.1.1 center-pivot 합성 모델 [목표 설계]
 
@@ -837,7 +845,7 @@ PDF 매체는 zoom/pan 이 없으므로 content px = 매체 point 로, `Transfor
 | clip | §3.3 의 순차 2블록 — 전 매체 공통. Renderer 가 분배하는 Thumbnail 전용 clip 없음 (합성층 viewport clip 도 경유하지 않는다 — Bitmap Canvas 직결) |
 | dirtyRect | null (전체 그리기) |
 | 목표 시간 | < 100ms |
-| 출력 | Bitmap → WEBP_LOSSY q=85 → 디스크 cacheDir |
+| 출력 | Bitmap(페이지 밖 투명) → WEBP_LOSSY q=85(알파 보존) → 디스크 cacheDir |
 
 Thumbnail 매체도 zoom/pan 이 없으므로 content px = 매체 px 로, `TransformState` 변환을 적용하지 않습니다. 진입점 `renderViewport`(내부에서 `renderPage` 로 위임) 자체는 page-local EMU → page-local px(72f 고정) 변환만 수행하며, 그 page-local px 표면을 400×560 출력 Bitmap 에 맞추는 표면-정합 fit(첫 page 의 실효 치수를 contain-fit)은 호출자(`CanvasThumbnailGenerator`)가 별도 `canvas.translate` / `canvas.scale` 로 수행합니다 — Renderer 본문은 이 fit 변환을 모릅니다(§8.4 의 스칼라 변환 계약과 §1.3 "이 거부는 호출자 층위 변환까지 금지하는 것은 아니다" 원칙 그대로).
 
@@ -850,7 +858,7 @@ fun generateThumbnail(document: Document, bodies: BodyLookup, sizePx: IntSize): 
 
     val bitmap = Bitmap.createBitmap(sizePx.width, sizePx.height, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
-    canvas.drawColor(WHITE)
+    canvas.drawColor(TRANSPARENT, CLEAR)   // 페이지 밖 투명 — 페이지 영역만 용지가 칠하고, 페이지 모양은 카드 바탕이 드러낸다 (§27)
 
     val mediaContext = RenderMediaContext(
         target = RenderTarget.Thumbnail,
@@ -1192,7 +1200,7 @@ LayoutEngine cache miss 시에는 Renderer 가 `getLineLayout` 호출로 강제 
 | **Bitmap cache** | §9.3 — 이미지 디코딩 비용 최소화 |
 | **LayoutEngine baseline cache** | §9.4 — line break / baseline 재계산 회피 |
 | **EphemeralPage 좌표 직접 산출** | LayoutEngine 의 paragraph cache 를 그대로 EphemeralPage contentArea 의 (0, 0) 부터 누적 — 매체별 변환 트릭 0 |
-| **무효화 격리 layer** | Screen 매체 — `drawInvalidationIsolation()` (§6.1.1) 이 content Canvas 에 compositing 전용 layer 를 부여해, caret·오버레이의 draw 무효화가 공유 layer 에 도달하더라도 content Canvas 의 재기록으로는 이어지지 않음. graphicsLayer zoom/pan 합성 항의 "Canvas 본문 재그리기 회피" 를 유휴 상태에서도 실효화 |
+| **무효화 격리 layer** | Screen 매체 — `drawInvalidationIsolation()` (§6.1.1) 이 content Canvas 와 page chrome layer 에 compositing 전용 layer 를 부여해, caret·오버레이의 draw 무효화가 공유 layer 에 도달하더라도 두 노드의 재기록으로는 이어지지 않음. graphicsLayer zoom/pan 합성 항의 "Canvas 본문 재그리기 회피" 를 유휴 상태에서도 실효화 |
 
 본 명세는 최적화 기법의 적용 위치만 명시합니다. 구체 구현 (Compose `GraphicsLayer` / Bitmap reuse 등) 은 별도 영역.
 
@@ -1316,7 +1324,7 @@ interface ImageRenderer {
 }
 
 interface BackgroundRenderer {
-    /** Page 배경을 그린다. PageSettings.background 종류별 분기. */
+    /** Page 배경(용지)을 그린다. PageSettings.background 종류별 분기. 페이지 그림자 · 테두리는 그리지 않는다 (§27). */
     fun render(canvas: Canvas, pageSettings: PageSettings, mediaContext: RenderMediaContext)
 }
 ```
@@ -1924,10 +1932,10 @@ Renderer 는 받은 Canvas 에 그리기만 합니다 — Bitmap 생성과 WEBP_
 
 ### 12.4 색상 팔레트 스포이드 스냅샷 (captureDocumentColorSnapshot) [계약]
 
-색상 팔레트 스포이드([Editor Spec](/Specs/editor/docunote-editor-spec) §18.9 스포이드 카드)가 색을 고르는 원천은 **효과 없는 문서 그림**입니다 — 진입 순간의 편집 캔버스 viewport(배율 · 위치)로 렌더 파이프라인이 문서만 다시 그린 그림 한 장입니다. 선택 하이라이트 · 선택 핸들 · caret · 조합 구간 표지 · 되돌림 강조 · 배치 dim · 고스트 같은 화면 효과는 콘텐츠 캔버스의 형제 레이어라(§6.1.1) 이 그림에 들어가지 않습니다 — 렌더 파이프라인이 그리는 것이 곧 "문서" 입니다. 결정 근거는 [ADR-0173](/Decisions/ADR-0173-색상팔레트스포이드의효과없는문서색과팔레트창안카드) 입니다.
+색상 팔레트 스포이드([Editor Spec](/Specs/editor/docunote-editor-spec) §18.9 스포이드 카드)가 색을 고르는 원천은 **효과 없는 문서 그림**입니다 — 진입 순간의 편집 캔버스 viewport(배율 · 위치)로 렌더 파이프라인이 문서만 다시 그린 그림 한 장입니다. 페이지 그림자 · 테두리 · 선택 하이라이트 · 선택 핸들 · caret · 조합 구간 표지 · 되돌림 강조 · 배치 dim · 고스트 같은 화면 효과는 콘텐츠 캔버스의 형제 레이어라(§6.1.1) 이 그림에 들어가지 않습니다 — 렌더 파이프라인이 그리는 것이 곧 "문서" 입니다. 결정 근거는 [ADR-0173](/Decisions/ADR-0173-색상팔레트스포이드의효과없는문서색과팔레트창안카드) 입니다.
 
 - **호출** — 편집 캔버스가 등록한 provider(§12.1)가 `captureDocumentColorSnapshot` 을 부릅니다. viewport 크기의 ARGB_8888 Bitmap 에 content 원점의 화면 사상값(`transformState.contentToScreen(0, 0, pivot.x, pivot.y)`, pivot = `ViewportPivot.center(viewportSize)`)으로 `canvas.translate` · `canvas.scale(scale, scale)` 을 건 뒤 `renderViewport(canvas, document, viewportPages, mediaContext)` 를 한 번 부릅니다 — 콘텐츠 캔버스 graphicsLayer 와 같은 정변환입니다(§8.6). 손글씨 · 도형 · 이미지 렌더러는 DPI 를 생성자에서 받아 렌더 스택 조립 때 고정되므로, 배율은 캔버스 변환으로만 주고 `mediaContext.dpi` 는 화면 래스터 DPI(§8.2) 그대로 둡니다 — `mediaContext.dpi` 로 배율을 주면 그 값을 읽는 그림만 배율을 따라 나머지와 어긋납니다.
-- **매체 문맥** — 편집 캔버스의 `RenderMediaContext` 를 그대로 씁니다(target `Screen` · `dirtyRect` null — culling 없음). `renderViewport` 의 `skipElementIds` 는 기본값(빈 집합)으로 두어 committed 문서를 그립니다. 화면 매체 문맥이므로, 매체에 따라 그림을 가르는 변경(예: 페이지 그림자 · 테두리를 화면 전용으로 옮기는 작업)은 이 소비자가 화면 매체로 그린다는 사실을 함께 다뤄야 합니다 — 그림자 · 테두리가 렌더 파이프라인 밖의 화면 전용 레이어로 옮겨지면 이 그림에서도 빠지고, 매체 분기로 처리되면 이 소비자의 매체 문맥을 맞춰야 합니다.
+- **매체 문맥** — 편집 캔버스의 `RenderMediaContext` 를 그대로 씁니다(target `Screen` · `dirtyRect` null — culling 없음). `renderViewport` 의 `skipElementIds` 는 기본값(빈 집합)으로 두어 committed 문서를 그립니다. 화면 매체 문맥이지만 렌더 파이프라인은 매체에 따라 그리는 것을 가르지 않으므로(§27) 이 그림은 PDF · 썸네일과 같은 문서 그림입니다 — 페이지 그림자 · 테두리는 page chrome layer(§6.1.1)가 그리므로 들지 않고, 스포이드는 페이지 가장자리에서 테두리 색을 집지 않습니다([ADR-0238](/Decisions/ADR-0238-렌더파이프라인은문서만그리고화면표시효과는형제레이어가그린다)).
 - **고를 영역** — 가시 페이지마다 page-local `(0, 0)` · `(폭, 높이)` 를 `InputCoordinateResolver.pageLocalEmuToScreenPx` 로 viewport px 로 바꿔 안쪽으로 정수화(left · top 올림, right · bottom 내림)하고 viewport 와 교집합합니다. 배경 렌더러(§5.5)의 용지 채우기 Paint 는 안티에일리어싱을 쓰지 않아(`app/src/main/java/com/starpiece/docunote/presentation/rendering/BackgroundRendererImpl.kt:BackgroundRendererImpl`) 화소 중심이 용지 안인 화소만 칠해지므로, 안쪽 정수화한 영역의 화소는 모두 불투명입니다.
 - **그림을 만들지 않는 조건** — viewport 미측정 · 가시 페이지 없음 · 고를 영역 없음 · 렌더 예외면 null 을 돌려줍니다(디버그 빌드는 원인 1줄 — 태그 `Eyedropper`, 메시지 접두 `capture skipped:` · `capture failed:`. 성공하면 `capture ms=… size=…`).
 - **스레드 · 수명** — main 스레드의 입력 처리에서 동기로 불립니다(Paint 풀 단일 스레드 가정 — 하위 렌더러의 재사용 Paint · Path 는 그리기 호출마다 값을 새로 써 draw 단계와 순차 호출이면 섞이지 않습니다). 매 호출 새 Bitmap 을 만들고, 해제(`recycle`)는 소비자(팔레트)가 합니다.
@@ -1979,7 +1987,9 @@ Renderer 는 받은 Canvas 에 그리기만 합니다 — Bitmap 생성과 WEBP_
 | 좌표 변환 SSoT — EMU ↔ 단위 (Domain) | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt` |
 | 좌표 변환 SSoT — content ↔ screen 가역 변환 (Domain) | `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt` |
 | 뷰포트 앵커 값 타입 — 재열기 뷰포트 복원 단위 (Domain, §24) | `app/src/main/java/com/starpiece/docunote/domain/layout/ViewportAnchor.kt` |
-| 화면 합성 (graphicsLayer / content Canvas / sub-Box) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt` |
+| 화면 합성 (graphicsLayer / page chrome layer / content Canvas / sub-Box) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt` |
+| 페이지 chrome — 화면 전용 그림자 · 테두리 (§27) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/PageChromeLayer.kt` |
+| 가시 페이지 사각형 산출 (page chrome · 배치 dim 공유) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/VisiblePageRects.kt` |
 | PDF 매체 상수 SSoT | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfFormat.kt` |
 
 본 명세의 인터페이스 시그니처는 Page-First 도메인 모델 위 목표 설계입니다.
@@ -2114,7 +2124,7 @@ currentPage 는 **뷰포트 중앙점을 포함하는 page** 로 정의됩니다
 | [ADR-0164](/Decisions/ADR-0164-페이지설정변경항목의되돌림대상페이지전체우선) | 페이지 설정 변경 항목의 되돌림 대상 — 페이지 전체 우선 | §23.2 의 "페이지 설정 변경 → 요소 변경" 순서 항과 "대상은 하나" 항의 순서의 근거 — 용지·방향·여백 변경이 도형·이미지를 페이지 안으로 옮긴 항목을 되돌려도 옮겨진 요소가 아니라 페이지 전체를 강조한다. [ADR-0142](/Decisions/ADR-0142-되돌림대상의문서전역식별과비구조항목의요소우선) 결정 3항을 그 국면에 한해 부분 대체한다 |
 | [ADR-0168](/Decisions/ADR-0168-배치판정입력의잉크경계와선폭반영) | 배치 판정 입력의 잉크 경계와 선 폭 반영 | §5.6 `LinePaintConfigurator` 가 `strokeMiter` 를 도메인 상수(`LineInkExtent.MITER_LIMIT`)로 명시 설정하는 근거 — miter 한도를 배치 판정의 잉크 돌출 산식과 한 곳에서 정한다(값은 기본과 같아 렌더 결과 불변) |
 | [ADR-0172](/Decisions/ADR-0172-문서위아래밖포인터의연속좌표와선택핸들도달성) | 문서 위·아래 밖 포인터의 연속 좌표와 선택 핸들 도달성 | §11.9.2 "null 계약의 분리" 의 근거 — 연속 역변환 두 개는 문서 밖(상하 모드는 위·아래, 좌우 모드는 왼쪽·오른쪽)에서도 좌표를 내고, band 판정 역변환만 문서 밖 null 이다. 문서 밖 포인터를 가까운 끝 page 에 귀속하는 규칙(3항)은 최근접 해상 `contentPixelToNearestPageLocalEMU` 한 곳에 있다 |
-| [ADR-0173](/Decisions/ADR-0173-색상팔레트스포이드의효과없는문서색과팔레트창안카드) | 색상 팔레트 스포이드 — 효과 없는 문서 색 · 팔레트 창 안 세 번째 카드 · 페이지만 · 끌기와 돋보기 · 고른 뒤 격자 복귀 · 최근 색 기록 | §12.4 전체(효과 없는 문서 그림의 정의 · 캔버스 변환 호출 · 화면 매체 문맥 · 고를 영역 · null 조건)와 §3.4 의 화면 매체 `renderViewport` 소비자 둘, §12.1 의 provider 등록 파라미터, §11.9 소비자 매트릭스의 고를 영역 정변환, §19 "효과 없는 문서 그림" 용어의 근거 — 스포이드가 집는 색을 렌더 파이프라인이 그리는 문서로 정해, 형제 레이어의 화면 효과는 그림에 들지 않고 렌더 경로 안의 페이지 그림자 · 테두리는 든다 |
+| [ADR-0173](/Decisions/ADR-0173-색상팔레트스포이드의효과없는문서색과팔레트창안카드) | 색상 팔레트 스포이드 — 효과 없는 문서 색 · 팔레트 창 안 세 번째 카드 · 페이지만 · 끌기와 돋보기 · 고른 뒤 격자 복귀 · 최근 색 기록 | §12.4 전체(효과 없는 문서 그림의 정의 · 캔버스 변환 호출 · 화면 매체 문맥 · 고를 영역 · null 조건)와 §3.4 의 화면 매체 `renderViewport` 소비자 둘, §12.1 의 provider 등록 파라미터, §11.9 소비자 매트릭스의 고를 영역 정변환, §19 "효과 없는 문서 그림" 용어의 근거 — 스포이드가 집는 색을 렌더 파이프라인이 그리는 문서로 정해, 형제 레이어의 화면 효과는 그림에 들지 않는다(페이지 그림자 · 테두리도 형제 레이어로 옮겨져 들지 않는다 — [ADR-0238](/Decisions/ADR-0238-렌더파이프라인은문서만그리고화면표시효과는형제레이어가그린다)) |
 | [ADR-0193](/Decisions/ADR-0193-IME조합구간표지의화면전용레이어와caret동형밑줄) | IME 조합 구간 표지의 화면 전용 레이어와 caret 동형 밑줄 | §1.4 의 위임 문구 · §6.1.1 content-anchored sub-Box 레이어 목록에 조합 구간 표지 레이어가 드는 근거, §12.1 의 `composingRange` Inbound 파라미터, §18.1 의 세 번째 소비자(같은 화면 엔진 · 같은 변환 함수), §12.4 · §19 "효과 없는 문서 그림" 의 화면 효과 목록 — 표지는 렌더 파이프라인 진입점을 거치지 않으므로 매체(PDF · 썸네일)에 나타나지 않는다 |
 | [ADR-0200](/Decisions/ADR-0200-페이지배열축의선택과영속과전환) | 페이지 배열 축(상하 / 좌우)의 선택 · 영속 · 전환 | §25 전체(축 값 · 축별 인스턴스 · 역할 사상 · 전환 writer 프로토콜 · 파생 캐시 축 키 · 입력 세션 재시작)와 §3.4 의 주축 · 교차축 원점 규칙 · §11.9 의 축 생성 인자와 `axis` · `computeFitBoxPx` · `computeAnchorCenteredTransform` · §16.1 의 주축 점프 · §16.2 의 주축 currentPage 판정 · §21 의 좌우 모드 배치의 근거 — 축은 문서 내용이 아니라 보는 방식이라 `.dnote` 밖(앱 기본값 + 문서별 사이드카)에 두고, 바꾸는 순간 화면 중앙 지점과 배율을 유지하며, 좌우 배치를 상하 배치의 거울(주축 누적 · 교차축 중심축 정렬)로 둔 결정이다. 영속 · 메뉴 · 진입 해상은 [Library Spec](/Specs/library/docunote-library-spec) · [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) 이 소유하며, PDF · 썸네일 · §8.6 의 가역 변환 계약은 이 결정의 영향을 받지 않는다 |
 | [ADR-0201](/Decisions/ADR-0201-pan경계의주축화면중앙과교차축여유중앙수렴) | pan 경계의 주축 화면 중앙 한계와 교차축 여유 중앙 수렴 | §11.9.1 "pan 경계" 규칙(주축 `[−P, C − P]` · 교차축 `s·W + 2m ≤ V` 수렴 또는 여유 pan 밴드 · `CROSS_AXIS_EDGE_MARGIN_FACTOR`)·§11.9.2 최근접 page 해상 · §16.1 의 "모든 page 가 정확히 주축 가운데" · §16.2 의 방어 갈래 · §20.3 · §24.2 · §24.4 의 clamp 관계의 근거 — 주축은 page 가장자리가 화면 중앙까지 오게 하고 교차축은 화면 교차축의 12% 여유로 중앙 수렴 · pan 하며, 화면 중앙이 문서 주축 끝값에 놓여도 이탈 캡처가 비지 않도록 가까운 끝 page 해상을 산출점에 둔 결정이다. [ADR-0076](/Decisions/ADR-0076-축소퇴화밴드의문서전체세로중앙수렴) 을 대체한다. §8.6 의 가역 변환 계약과 center-pivot 은 이 결정의 영향을 받지 않는다 |
@@ -2127,6 +2137,8 @@ currentPage 는 **뷰포트 중앙점을 포함하는 page** 로 정의됩니다
 | [ADR-0230](/Decisions/ADR-0230-편집비트맵캐시는편집세션해제때비운다) | 편집 비트맵 캐시는 편집 세션 해제 때 비운다 | §9 머리 · §9.3 비트맵 캐시가 비는 경로에 편집 세션 해제 때의 `clear()` 가 드는 근거 — 호출자는 편집 ViewModel 해제 하나이고 Activity 재생성 · PDF · 썸네일 스택은 무관하다 |
 | [ADR-0233](/Decisions/ADR-0233-페이지단위명령의대상은사이드바하이라이트페이지) | 페이지 단위 명령의 대상은 사이드바 하이라이트 페이지 | §16.5 "명령 대상은 표시값을 따른다" 의 근거 — 하이라이트 판정(§16.2)은 그대로이고, 사이드바가 그리는 1-based 사상값이 페이지 삭제 · LAYOUT · 새 페이지 삽입의 대상으로 ViewModel 에 통지된다 |
 | [ADR-0234](/Decisions/ADR-0234-페이지명령뒤커서보존과적용전화면중앙자리유지) | 페이지 명령 뒤 커서 보존과 적용 전 화면 중앙 자리 유지 | §24.8 전체(앵커 · 채널 · 배치 effect)와 §20.1 제외 경로 · §20.4 8 항 ⑩ · §12.1 Inbound 3종 · §11.9.1 선언 순서의 근거 |
+| [ADR-0238](/Decisions/ADR-0238-렌더파이프라인은문서만그리고화면표시효과는형제레이어가그린다) | 렌더 파이프라인은 문서만 그리고 화면 표시 효과는 형제 레이어가 그린다 | §27 전체(경계 규칙 · 판정 목록 · 파이프라인 안 매체 입력의 분류)와 §3.3 · §4.1 · §5.5 · §11.3 의 "용지만", §6.1.1 page chrome layer 행 · 의사코드, §6.3 페이지 밖 투명, §10.2 격리 layer 두 소비처, §12.4 매체 문맥, §19 용어의 근거 |
+| [ADR-0239](/Decisions/ADR-0239-원본으로만그리는매체의이미지디코드메모리부족은출력실패다) | 원본으로만 그리는 매체의 이미지 디코드 메모리 부족은 출력 실패다 | §5.4 · §26 의 매체별 메모리 부족 처분(`drawsPlaceholderOnOutOfMemory`)과 §27 의 실패 처리 분기 분류의 근거 — ADR-0219 적용 형태 4항을 PDF · 썸네일 매체에 한해 부분 대체 |
 
 ---
 
@@ -2184,7 +2196,10 @@ owner 는 **입력 시작 시점의 first-hit band 가 1회 각인**되고 진�
 | 뷰포트 앵커 | 뷰포트 중앙이 가리키던 문서 지점 — 그 페이지의 식별자 · 평탄 순번(식별자 미발견 시 폴백) · page-local EMU 점의 세 값이며 배율은 담지 않는다. 재열기 · 재생성 뷰포트 복원의 저장 단위이자 초기 배치의 목표점 입력이고, 방향 전환과 페이지 명령 뒤 화면 유지의 배치 입력이다. 정의 정본은 §24 | `app/src/main/java/com/starpiece/docunote/domain/layout/ViewportAnchor.kt:ViewportAnchor` |
 | 화면 유지 요청 | 페이지 삭제 · LAYOUT 적용이 성공한 직후 한 번, 편집 캔버스가 커서 추종 대신 명령 직전 화면 중앙 앵커(page 앵커 + 내용 앵커)를 다시 화면 중앙에 두게 하는 단발 요청 — 정의 정본은 §24.8 ([ADR-0234](/Decisions/ADR-0234-페이지명령뒤커서보존과적용전화면중앙자리유지)) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/ViewportHoldRequest.kt:ViewportHoldRequest` |
 | 내용 기준 앵커 | 화면 중앙이 가리키던 글자(문단 · offset · affinity)와 그 caret 사각형 왼쪽 위에서 화면 중앙까지의 page-local 차이 — 문서가 다시 나뉜 뒤 같은 글자의 caret 으로 재해상해 보던 글을 화면 중앙에 둔다(§24.8) | `app/src/main/java/com/starpiece/docunote/domain/layout/ViewportHoldAnchor.kt:TextViewportAnchor` |
-| 효과 없는 문서 그림 | 편집 캔버스의 지금 viewport(배율 · 위치)로 렌더 파이프라인이 다시 그린 그림 — 렌더 파이프라인이 그리는 것(용지 · 텍스트 · 손글씨 · 도형 · 이미지, 렌더 경로 안의 페이지 그림자 · 테두리)만 담고, 콘텐츠 캔버스의 형제 레이어가 그리는 화면 효과(선택 하이라이트 · 선택 핸들 · caret · 조합 구간 표지 · 되돌림 강조 · 배치 dim · 고스트)는 담지 않는다. 색상 팔레트 스포이드가 색을 고르는 원천이다 (§12.4) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/DocumentColorSnapshotCapture.kt:captureDocumentColorSnapshot` |
+| 효과 없는 문서 그림 | 편집 캔버스의 지금 viewport(배율 · 위치)로 렌더 파이프라인이 다시 그린 그림 — 렌더 파이프라인이 그리는 것(용지 · 텍스트 · 손글씨 · 도형 · 이미지 · 디코딩 불가 이미지의 대체 표시)만 담고, 콘텐츠 캔버스의 형제 레이어가 그리는 화면 효과(페이지 그림자 · 테두리 · 선택 하이라이트 · 선택 핸들 · caret · 조합 구간 표지 · 되돌림 강조 · 배치 dim · 고스트)는 담지 않는다. 색상 팔레트 스포이드가 색을 고르는 원천이다 (§12.4) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/DocumentColorSnapshotCapture.kt:captureDocumentColorSnapshot` |
+| 문서 렌더 | 렌더 파이프라인(`renderPage` · `renderViewport`)이 그리는 것 — 문서 상태만으로 정해지는 그림이며 모든 매체(화면 · PDF · 썸네일 · 스포이드 그림)가 공유한다 (§27) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/DefaultPageRenderer.kt:DefaultPageRenderer` |
+| 화면 표시 효과 | 편집 상태 · 뷰 상태가 정하는 표시 — 편집 캔버스의 형제 레이어가 렌더 파이프라인 밖에서 그리며 화면에만 나타난다 (§27) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` |
+| 페이지 chrome | 페이지를 캔버스 배경과 구분하는 그림자 · 테두리 — 화면 표시 효과이며 page chrome layer(§6.1.1)가 content Canvas 아래에 그린다 (§27) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/PageChromeLayer.kt:PageChromeLayer` |
 | 페이지 배열 축 | 편집 화면에서 page 가 이어지는 축 — 상하(`VERTICAL` — page 가 위에서 아래로)와 좌우(`HORIZONTAL` — 왼쪽에서 오른쪽으로) 둘이며, 사용자가 고르는 스크롤 방향이다. 화면 배치에만 쓰이고 page-local 좌표 · 문서 모델 · PDF · 썸네일과 무관하다 (§25). 정의 정본은 [Overview](/Overview) §5.6 | `app/src/main/java/com/starpiece/docunote/domain/layout/PageFlowAxis.kt:PageFlowAxis` |
 | 주축 | 페이지 배열 축에서 page 가 누적되는 축 — 상하 모드는 Y, 좌우 모드는 X. 원점 누적 · 컬링 · 소속(band) 판정 · 페이지 점프 · currentPage 판정이 이 축으로 이뤄진다 (§3.4 · §25). 정의 정본은 [Overview](/Overview) §5.6 | `app/src/main/java/com/starpiece/docunote/domain/layout/PageFlowAxis.kt:main` |
 | 교차축 | 주축에 직교하는 축 — 상하 모드는 X, 좌우 모드는 Y. 크기가 다른 page 가 문서 교차축 최대 길이의 중심축에 가운데 정렬되고, pan 경계가 여유 중앙 수렴 규칙을 쓴다 (§3.4 · §11.9.1). 정의 정본은 [Overview](/Overview) §5.6 | `app/src/main/java/com/starpiece/docunote/domain/layout/PageFlowAxis.kt:cross` |
@@ -2776,12 +2791,39 @@ DEBUG 빌드에서 `EditorCanvas` 태그로 두 로그를 남깁니다 — 실�
 - **LOD 허용 판정** `RenderTarget.allowsLod` — 매체 종류 전체 분기(포괄 갈래 없음)라 새 매체는 처분을 정해야 컴파일된다.
 - **획 점 열** `strokePointsToDraw(element, bodies, lodAllowed)` — 원본 `peek` → 있으면 원본 점 열, 없고 허용이면 LOD 점 열, 아니면 `BodyUnavailableException`. 점 열의 `size` 가 0 이면 그리지 않는다(점 0 개 획). 획 렌더러와 되돌림 강조 기하(§23.4)가 같은 함수를 쓴다.
 - **이미지 비트맵** — 원본 `peek` → 있으면 `ImageBitmapCache.get(key, 원본)`, 없고 화면이면 LOD(`Encoded` → `getLod`, `Undecodable` → null → placeholder), 아니면 `BodyUnavailableException`. committed 렌더와 crop 편집 프리뷰가 같은 해석 함수를 쓴다.
+- **이미지 디코드 메모리 부족** `RenderTarget.drawsPlaceholderOnOutOfMemory` — 비트맵 캐시의 디코드 · 축소가 메모리 부족이면 `ImageDecodeOutOfMemoryException` 이 나고, 화면(true)은 placeholder 를 그린 뒤 다음 그리기에서 다시 디코딩하며(캐시는 실패를 담지 않는다) PDF · 썸네일(false)은 예외를 그대로 던져 그 출력을 실패로 돌린다 — PDF 는 내보내기 결과 실패, 썸네일은 생성 실패. 매체 종류 전체 분기(포괄 갈래 없음)다. 손상 · 미지원 형식은 메모리 부족이 아니라 어느 매체에서나 placeholder 다 ([ADR-0239](/Decisions/ADR-0239-원본으로만그리는매체의이미지디코드메모리부족은출력실패다)).
 - **원본만 쓰는 매체의 페이지 단위 확보** `pageScopedBodies(bodies, page)` — 그 page 의 획 · 이미지 원본을 `require` 해 쥔 조회를 만든다. 그 조회는 그 page 의 원본만 `peek` 으로 돌려주고(밖의 키는 null) `require` 는 원래 조회에 넘긴다. 얻을 수 없으면 그 page 를 그리기 전에 실패한다. PDF 는 페이지 루프 `renderPagesScoped(pages, bodies, renderPage)` 로 페이지마다 조회를 만들어 넘기고 다음 페이지로 가면 놓는다 — `require` 는 읽은 원본을 저장소에 남기지 않으므로(편집 세션 저장소도 — [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) I-BK5) PDF 가 더 쥐는 원본 메모리가 한 페이지분이다(편집 세션 저장소에 이미 상주한 원본은 그대로 남는다). 썸네일은 첫 page 의 조회 하나만 만든다(둘째 page 이후의 본문 항목을 읽지 않는다).
 - **진행 중 획** — element 가 아니므로 원본 조회를 거치지 않는다. 절대 점 그대로의 점 열(`StrokePoints.ofAbsolute`)로 그린다(§18).
 - **편집 화면의 원본 조회** — 문맥은 편집 ViewModel 의 위임 조회(`EditorViewModel.bodies` — 지금 설치된 저장소로 위임하는 고정 인스턴스)를 넣는다. 화면 쪽 의존 묶음이 다시 만들어져도 지금 문서의 원본을 본다. ViewModel 이 없는 합성(미리보기 · 테스트)은 빈 저장소를 넣는다 — 원본이 없으므로 LOD 를 그린다.
 - **원본이 올라온 뒤의 다시 그리기** — 편집 화면에서 어느 원본이 메모리에 있을지는 원본 상주 관리자가 정한다([Editor Spec](/Specs/editor/docunote-editor-spec) §33). 원본이 올라오면 편집 캔버스가 상주 신호를 그리기 단계에서 읽어 콘텐츠를 다시 그린다([UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §22) — 렌더러는 그리는 순간의 `peek` 결과만 따르고 신호를 모른다. 정지 화면은 보이는 페이지가 언제나 원본이라 원본으로 그려진다([ADR-0217](/Decisions/ADR-0217-원본상주범위와LOD표시)). 원본이 내려간 이미지는 캐시에 원본 비트맵이 남아 있어도 LOD 를 그린다 — 원본 · LOD 선택은 본문 저장소의 원본 유무로만 정하고 캐시 내용에 기대지 않는다(캐시는 파생 데이터라 비워도 화면이 같아야 한다).
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/BodyResolution.kt:allowsLod` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/BodyResolution.kt:strokePointsToDraw` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/BodyResolution.kt:pageScopedBodies` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/BodyResolution.kt:renderPagesScoped` · `app/src/test/java/com/starpiece/docunote/presentation/rendering/PageScopedBodiesTest.kt` · `app/src/main/java/com/starpiece/docunote/presentation/handwriting/rendering/HandwritingRenderer.kt:HandwritingRenderer` · `app/src/main/java/com/starpiece/docunote/presentation/image/rendering/ImageRendererImpl.kt:ImageRendererImpl` · `app/src/main/java/com/starpiece/docunote/presentation/export/PdfExporterImpl.kt:PdfExporterImpl` · `app/src/main/java/com/starpiece/docunote/presentation/library/thumbnail/CanvasThumbnailGenerator.kt:CanvasThumbnailGenerator` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/BodyResolution.kt:allowsLod` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderTarget.kt:drawsPlaceholderOnOutOfMemory` · `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageDecodeOutOfMemoryException.kt:ImageDecodeOutOfMemoryException` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/BodyResolution.kt:strokePointsToDraw` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/BodyResolution.kt:pageScopedBodies` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/BodyResolution.kt:renderPagesScoped` · `app/src/test/java/com/starpiece/docunote/presentation/rendering/PageScopedBodiesTest.kt` · `app/src/main/java/com/starpiece/docunote/presentation/handwriting/rendering/HandwritingRenderer.kt:HandwritingRenderer` · `app/src/main/java/com/starpiece/docunote/presentation/image/rendering/ImageRendererImpl.kt:ImageRendererImpl` · `app/src/main/java/com/starpiece/docunote/presentation/export/PdfExporterImpl.kt:PdfExporterImpl` · `app/src/main/java/com/starpiece/docunote/presentation/library/thumbnail/CanvasThumbnailGenerator.kt:CanvasThumbnailGenerator` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas`
+
+---
+
+## 27. 문서 렌더와 화면 표시 효과의 경계 [계약]
+
+**규칙**: 렌더 파이프라인(`renderPage` · `renderViewport`)은 **문서 상태만으로 정해지는 그림**을 그리고, 모든 매체(편집 화면 · PDF · 썸네일 · 스포이드 그림)가 그 그림을 공유합니다. **편집 상태 · 뷰 상태가 정하는 표시**는 편집 캔버스의 형제 레이어(§6.1.1)가 렌더 파이프라인 밖에서 그리며 화면에만 나타납니다. 렌더 파이프라인은 매체에 따라 **무엇을 그릴지** 가르지 않습니다 ([ADR-0238](/Decisions/ADR-0238-렌더파이프라인은문서만그리고화면표시효과는형제레이어가그린다)).
+
+**판정 목록**:
+
+| 그림 | 결정 요인 | 자리 |
+|---|---|---|
+| 용지(흰 페이지 면) · 텍스트 · 손글씨 · 도형 · 이미지 | 문서 상태 | 렌더 파이프라인 — 모든 매체 |
+| 디코딩 불가 이미지의 대체 표시(placeholder) | 문서 상태(그 원본이 디코딩되지 않는다) | 렌더 파이프라인 — 모든 매체. 출력물에서 그 자리에 이미지가 있다는 사실을 숨기지 않는다 |
+| 페이지 그림자 · 테두리(페이지 chrome) | 뷰 상태(캔버스 배경 위에서 페이지를 구분) | page chrome layer — 화면 전용. PDF 는 페이지 박스가, 썸네일은 투명한 페이지 밖과 Library 카드 바탕이 페이지 경계를 드러낸다 |
+| 선택 하이라이트 · 선택 핸들 · caret · 조합 구간 표지 · 조작 중 프리뷰 · 배치 dim · 배치 고스트 · 되돌림 강조 | 편집 상태 | 형제 레이어 — 화면 전용 |
+
+**파이프라인 안에 남는 매체 입력의 분류** — 다음은 "무엇을 그릴지" 를 가르지 않으므로 이 규칙을 어기지 않습니다:
+
+- `RenderTarget.allowsLod`(§26) — **원본 선택**. 같은 문서 그림을 원본으로 그릴지 LOD 로 그릴지를 정합니다.
+- `RenderTarget.drawsPlaceholderOnOutOfMemory`(§26) — **실패 처리**. 디코드 메모리 부족은 문서 상태가 아니라 기기 상태라, 화면은 placeholder 로 넘겨 다시 그리고 원본으로만 그리는 PDF · 썸네일은 그 출력을 실패로 돌립니다 — 출력물의 대체 표시가 문서 상태만 나타내게 합니다 ([ADR-0239](/Decisions/ADR-0239-원본으로만그리는매체의이미지디코드메모리부족은출력실패다)).
+- `skipElementIds`(§3.4) — **그리기 위임**. 조작 중인 element 를 형제 레이어가 대신 그리는 동안 committed 그림에서 뺍니다(편집 화면 호출만 넘김).
+- `RenderMediaContext.dpi` 등 매체 파라미터(§3.2) — **래스터 변환**.
+
+새 화면 표시가 필요하면 형제 레이어로 두며, 렌더 파이프라인에 매체 · 화면 전용 표시 분기를 더하지 않습니다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/BackgroundRendererImpl.kt:BackgroundRendererImpl` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/PageChromeLayer.kt:PageChromeLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/PageChromeLayer.kt:PageChromeStyle` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/docunote/presentation/library/thumbnail/CanvasThumbnailGenerator.kt:CanvasThumbnailGenerator` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderTarget.kt:drawsPlaceholderOnOutOfMemory` · `app/src/test/java/com/starpiece/docunote/presentation/export/PdfMediaPageEdgeTest.kt` · `app/src/test/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvasPageChromeWiringTest.kt`
 
 ---
 
