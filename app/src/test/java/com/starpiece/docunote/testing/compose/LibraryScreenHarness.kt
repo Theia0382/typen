@@ -5,12 +5,8 @@ import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
-import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityOptionsCompat
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -141,7 +137,7 @@ class LibraryScreenHarness(initial: List<LibraryItem> = emptyList()) {
             KoinContext(context = koin) {
                 CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
                     DocunoteTheme {
-                        Box(modifier = Modifier.size(width = 1280.dp, height = 800.dp)) {
+                        LibraryTabletViewport {
                             LibraryScreen(
                                 onOpenEditor = { _openedEditor += it },
                                 onOpenCreated = { _openedCreated += it },
@@ -257,25 +253,23 @@ class InMemoryLibraryRepository(initial: List<LibraryItem>) : LibraryRepository 
 }
 
 /**
- * 제공자 호출 경계 대역 — 가져오기 입력의 표시명 · 스트림을 테스트가 정한다. 내보내기 쪽 호출은 이 하네스의 시나리오가
- * 쓰지 않는다.
+ * 제공자 호출 경계 대역 — 가져오기 입력은 어떤 Uri 든 표시 이름 [DISPLAY_NAME] 의 빈 스트림이다. 내보내기 쪽 호출은 이
+ * 하네스의 시나리오가 쓰지 않는다.
  */
 class FakeSafDocumentResolver : SafDocumentResolver {
 
-    /** `queryDisplayName` 이 돌려줄 표시 이름(확장자 포함). */
-    var displayName: String? = "가져온 문서.dnote"
+    override fun openInput(uri: Uri): InputStream? = ByteArrayInputStream(ByteArray(0))
 
-    /** 설정하면 `openInput` 이 `null` 을 돌려준다(입력을 열 수 없음). */
-    var inputUnavailable = false
-
-    override fun openInput(uri: Uri): InputStream? =
-        if (inputUnavailable) null else ByteArrayInputStream(ByteArray(0))
-
-    override fun queryDisplayName(uri: Uri): String? = displayName
+    override fun queryDisplayName(uri: Uri): String? = DISPLAY_NAME
 
     override fun openExportOutput(uri: Uri): OutputStream? = error("unused")
     override fun querySize(uri: Uri): Long? = error("unused")
     override fun deleteDocument(uri: Uri): Boolean = error("unused")
+
+    companion object {
+        /** `queryDisplayName` 이 돌려주는 표시 이름(확장자 포함). */
+        const val DISPLAY_NAME = "가져온 문서.dnote"
+    }
 }
 
 /**

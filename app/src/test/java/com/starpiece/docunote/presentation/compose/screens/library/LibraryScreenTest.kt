@@ -1,20 +1,16 @@
 package com.starpiece.docunote.presentation.compose.screens.library
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.library.LibraryUiState
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
+import com.starpiece.docunote.testing.compose.LibraryTabletViewport
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.Before
@@ -99,23 +95,6 @@ class LibraryScreenTest : BaseTest() {
     )
 
     /**
-     * Robolectric 환경에서 LazyVerticalGrid 가 viewport 측정 실패로 자식을 배치 못 하는 현상을
-     * 회피하기 위해, 테스트용 명시적 size [Box] 로 [content] 를 래핑하는 헬퍼.
-     *
-     * Robolectric 의 `ComposeRoot` 는 기본 화면 사이즈 (dp) 가 측정 단계에서 0×0 으로 떨어질
-     * 수 있어, `Modifier.fillMaxSize()` 만으로는 LazyVerticalGrid 의 viewport 가 0 가 되어 첫
-     * cell 조차 배치되지 않는다 ([LazyVerticalGrid] 는 viewport 크기에 의존하여 lazy 측정).
-     *
-     * 800×1280 dp 는 일반적인 10인치 태블릿 가로 모드 dp 사이즈를 모방한다.
-     */
-    @Composable
-    private fun TabletViewport(content: @Composable () -> Unit) {
-        Box(modifier = Modifier.size(width = 1280.dp, height = 800.dp)) {
-            content()
-        }
-    }
-
-    /**
      * LS-1: 빈 라이브러리 → [LibraryEmptyState] 의 안내 문구 표시.
      */
     @Test
@@ -191,7 +170,7 @@ class LibraryScreenTest : BaseTest() {
 
         composeTestRule.setContent {
             DocunoteTheme {
-                TabletViewport {
+                LibraryTabletViewport {
                     LibraryScreenContent(
                         uiState = LibraryUiState.Ready(sorted),
                         onOpenEditor = {},
@@ -363,7 +342,7 @@ class LibraryScreenTest : BaseTest() {
 
         composeTestRule.setContent {
             DocunoteTheme {
-                TabletViewport {
+                LibraryTabletViewport {
                     LibraryScreenContent(
                         uiState = LibraryUiState.Ready(listOf(item)),
                         onOpenEditor = {},
@@ -403,7 +382,7 @@ class LibraryScreenTest : BaseTest() {
 
         composeTestRule.setContent {
             DocunoteTheme {
-                TabletViewport {
+                LibraryTabletViewport {
                     LibraryScreenContent(
                         uiState = LibraryUiState.Ready(listOf(item)),
                         onOpenEditor = {},
@@ -440,7 +419,7 @@ class LibraryScreenTest : BaseTest() {
 
         composeTestRule.setContent {
             DocunoteTheme {
-                TabletViewport {
+                LibraryTabletViewport {
                     LibraryScreenContent(
                         uiState = LibraryUiState.Ready(listOf(item)),
                         onOpenEditor = {},
@@ -481,7 +460,7 @@ class LibraryScreenTest : BaseTest() {
 
         composeTestRule.setContent {
             DocunoteTheme {
-                TabletViewport {
+                LibraryTabletViewport {
                     LibraryScreenContent(
                         uiState = LibraryUiState.Ready(listOf(item)),
                         onOpenEditor = {},

@@ -25,11 +25,9 @@ import io.mockk.mockk
  *
  * 본 helper 는 LibraryScreenTest 의 setUp + setContent 패턴을 재사용 가능한 형태로 추출한다 (DRY).
  *
- * # 1280×800 dp Tablet Viewport
+ * # 태블릿 크기 상자
  *
- * Robolectric 의 `ComposeRoot` 는 기본 화면 사이즈가 0×0 으로 떨어질 수 있어 `LazyVerticalGrid` 가
- * 자식을 측정하지 못한다. 본 helper 는 [LibraryScreenTest] 의 태블릿 viewport 와
- * 동일한 800×1280 dp Box 로 [LibraryScreenContent] 를 래핑하여 일관된 측정 결과를 보장한다.
+ * [LibraryScreenContent] 를 [LibraryTabletViewport] 로 감싸 `LazyVerticalGrid` 가 칸을 배치하게 한다.
  *
  * # 사용 패턴
  *
@@ -62,7 +60,7 @@ import io.mockk.mockk
 object LibraryScreenTestSetup {
 
     /**
-     * [LibraryScreenContent] 를 [DocunoteTheme] + 1280×800 dp Box 로 래핑하여 [rule.setContent]
+     * [LibraryScreenContent] 를 [DocunoteTheme] + [LibraryTabletViewport] 로 래핑하여 [rule.setContent]
      * 에 설치한다.
      *
      * @param rule Compose 테스트 룰 (`createComposeRule()` 결과)
@@ -80,7 +78,7 @@ object LibraryScreenTestSetup {
     ) {
         rule.setContent {
             DocunoteTheme {
-                TabletViewport {
+                LibraryTabletViewport {
                     LibraryScreenContent(
                         uiState = LibraryUiState.Ready(items),
                         onOpenEditor = callbacks.onOpenEditor,
@@ -106,16 +104,19 @@ object LibraryScreenTestSetup {
         every { cache.get(any(), any()) } returns null
         return cache
     }
+}
 
-    /**
-     * Robolectric 환경에서 LazyVerticalGrid 의 viewport 측정을 안정화하는 800×1280 dp Box 래퍼
-     * (LibraryScreenTest 의 태블릿 viewport 와 동일).
-     */
-    @Composable
-    private fun TabletViewport(content: @Composable () -> Unit) {
-        Box(modifier = Modifier.size(width = 1280.dp, height = 800.dp)) {
-            content()
-        }
+/**
+ * Library 화면 테스트의 태블릿 크기 상자 — 가로 1280 dp × 세로 800 dp(10인치 태블릿 가로 모드).
+ *
+ * Robolectric 의 `ComposeRoot` 는 측정 단계에서 기본 화면 크기가 0×0 으로 떨어질 수 있어, 크기를 정하지 않으면
+ * `LazyVerticalGrid` 의 viewport 가 0 이 되어 첫 칸조차 배치되지 않는다. Library 화면을 합성하는 테스트는 모두 이 상자에
+ * 화면을 넣는다.
+ */
+@Composable
+fun LibraryTabletViewport(content: @Composable () -> Unit) {
+    Box(modifier = Modifier.size(width = 1280.dp, height = 800.dp)) {
+        content()
     }
 }
 

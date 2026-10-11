@@ -1,20 +1,16 @@
 package com.starpiece.docunote.presentation.compose.screens.library
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.library.LibraryUiState
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
+import com.starpiece.docunote.testing.compose.LibraryTabletViewport
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.Rule
@@ -39,16 +35,10 @@ class LibraryScreenStateTest : BaseTest() {
 
     private val item = LibraryItem(id = "id-1", displayName = "보고서", sourceUri = "/x/id-1.dnote", createdAt = 0L, modifiedAt = 0L)
 
-    /** Robolectric 의 0×0 측정을 피하는 태블릿 크기 상자 — LazyVerticalGrid 가 칸을 배치하게 한다. */
-    @Composable
-    private fun TabletViewport(content: @Composable () -> Unit) {
-        Box(modifier = Modifier.size(width = 1280.dp, height = 800.dp)) { content() }
-    }
-
     private fun setContent(uiState: LibraryUiState, openEnabled: Boolean = true, onOpen: (String) -> Unit = {}) {
         composeTestRule.setContent {
             DocunoteTheme {
-                TabletViewport {
+                LibraryTabletViewport {
                     LibraryScreenContent(
                         uiState = uiState,
                         openEnabled = openEnabled,
