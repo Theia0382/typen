@@ -137,7 +137,7 @@ internal object PageNavigationGuardHarness {
     /**
      * 1 px = 914_400/160 EMU (dpi=160) — [com.starpiece.docunote.domain.layout.CoordinateSystem]
      * 환산과 동형. `internal` 로 노출해 [CaretFollowScrollGuardTest]/[CaretFollowLatchGuardTest]
-     * 의 px 변환 헬퍼가 값을 복제하지 않고 이 상수를 직접 참조하게 한다(단일 권위, C16).
+     * 의 px 변환 헬퍼가 값을 복제하지 않고 이 상수를 직접 참조하게 한다(단일 권위).
      *
      * 역할은 **래스터 160 페이지 기하 · EMU↔px 환산**([PAGE_WIDTH_PX] × `EMU_PER_PX` 로 페이지
      * 폭을 EMU 로 표현하거나 `px(emu)` 헬퍼가 역변환하는 용도)에 한정된다 — 텍스트 측정(glyph
@@ -339,7 +339,8 @@ internal object PageNavigationGuardHarness {
 
     /**
      * 2-페이지 문서 + 성장 [Cursor] — [com.starpiece.docunote.domain.editor.EditorCommand.SplitPageAtCursor]
-     * 1 회 dispatch 로 3-페이지로 성장한다(텍스트 측정 비의존, pointerInput 4-key 불변).
+     * 1 회 dispatch 로 3-페이지로 성장한다(텍스트 측정 비의존, `EditorInputLayer` 의 `pointerInput` key 는
+     * 바뀌지 않는다).
      *
      * page1 은 2 개 단락(`P1A`/`P1B`)을 가지며 [growthCursor] 를 `P1A` 끝(paragraph 경계, `charOffset
      * == paragraphLength`)에 둔다 — `executeSplitPageAtCursor` 의 "paragraph 끝" 분기가
@@ -495,13 +496,10 @@ internal object PageNavigationGuardHarness {
      *
      * [stopKoin] 은 DI 컨테이너만 닫고, `single<CoroutineScope>` 이 반환한 순수 [CoroutineScope]
      * 객체(그 `SupervisorJob` 산하 실행 중 coroutine)는 자동으로 취소되지 않는다.
-     * [previousApplicationScope] 를 다음 호출 시작 시점에 명시 취소해 이 누수를 막는다 — 단,
-     * 이 클래스군을 back-to-back 으로 실행할 때 실측되는 `org.koin.core.error.ClosedScopeException`
-     * 순서 의존 결함의 **근본 원인은 아니다**(교차 검증: applicationScope 취소만으로는 해소되지
-     * 않음을 확인). 그 결함은 `koinViewModel()`(Koin AndroidX Compose ViewModel 통합)의 내부
-     * 캐싱과 반복적 `GlobalContext` stop/start 조합에서 기인하는 것으로 보이며, 별도 후속
-     * 조사가 필요하다(원장 Worklog 에 조사 기록). 이 취소는 별개의 정당한 coroutine 위생
-     * 개선으로 유지한다.
+     * [previousApplicationScope] 를 다음 호출 시작 시점에 명시 취소해 이 누수를 막는다. 같은 JVM
+     * 에서 호스트 테스트를 잇달아 실행할 때의 `org.koin.core.error.ClosedScopeException` 은 이
+     * 취소와 별개다 — `koin-compose` 기본값 캐시가 닫힌 Koin 의 root scope 를 건네는 탓이고,
+     * [hostEditor] 가 [KoinContext] 로 감싸 막는다([hostEditor] KDoc 참조).
      */
     fun startTestKoin(document: Document) {
         previousApplicationScope?.cancel()
@@ -557,16 +555,16 @@ internal object PageNavigationGuardHarness {
      * @param clipboardHost `LocalTextClipboardHost` 로 provide 할 [TextClipboardHost]. 기본값은
      * fail-fast 한 `FailingTextClipboardHost` 이므로, 클립보드 액션(Cut/Copy/Paste/Delete)을
      * 관측하는 테스트는 `RecordingTextClipboardHost` 를 주입해야 한다.
-     * @param lifecycleOwner non-null 이면 `LocalLifecycleOwner` 로 provide 한다(기본 null — 기존
-     * 호출부는 무변경). `ON_PAUSE` 등 lifecycle 이벤트를 hosted 로 구동하려는 호출부가 쓴다.
+     * @param lifecycleOwner non-null 이면 `LocalLifecycleOwner` 로 provide 한다(기본 null — 넘기지
+     * 않으면 provide 하지 않는다). `ON_PAUSE` 등 lifecycle 이벤트를 hosted 로 구동하려는 호출부가 쓴다.
      * @param viewCapture non-null 이면 조립 root [View] 를 컴포지션 시점에 넘겨받는다(기본 null —
-     * 기존 호출부는 무변경). `ViewCompat.dispatchApplyWindowInsets` 로 WindowInsets(예: IME)를
+     * 넘기지 않으면 넘겨받지 않는다). `ViewCompat.dispatchApplyWindowInsets` 로 WindowInsets(예: IME)를
      * 주입하려는 호출부(`CaretFollowScrollGuardTest` L14)가 쓴다. 파라미터 순서는 호출 형태들이
      * 함께 성립하도록 고정한다 — `clipboardHost` 는 위치 인자로 넘기는 호출부
      * (`TextContextMenuEndToEndGuardTest`)가 있어 2번째여야 하고, `viewCapture` 는 trailing lambda
      * 로 넘기는 호출부(`CaretFollowScrollGuardTest` L14)가 있어 마지막이어야 한다 — `lifecycleOwner`
      * 는 그 사이 3번째, `onNavigateUp` 은 4번째에 둔다.
-     * @param onNavigateUp [EditorScreenHost] 의 위로 이동 콜백(기본 무동작 — 기존 호출부는 무변경).
+     * @param onNavigateUp [EditorScreenHost] 의 위로 이동 콜백(기본 무동작).
      *   편집 화면 이탈(앱 바 뒤로가기 등)의 발생 횟수를 관측하려는 호출부가 카운터를 넘긴다.
      */
     fun hostEditor(
@@ -711,8 +709,8 @@ internal object PageNavigationGuardHarness {
     /**
      * IME 세션을 페이지 안 실 tap 으로 활성화한다(실측 앵커 좌표 — 페이지 사각형 좌변
      * [contentAnchorRootX] + [PAGE_WIDTH_PX]/2, [contentAnchorRootY] + 100). [hostEditor] 직후
-     * 진입 세션이 비활성(editor Spec §18.8)이 되면서, 세션 활성을 전제하던 기존 실호스팅
-     * 가드(`TextContextMenuEndToEndGuardTest` S12/S14·`CaretViewportTransitionRemountGuardTest`·
+     * 진입 세션은 비활성(editor Spec §18.8)이므로, 세션 활성을 전제하는 실호스팅
+     * 가드(`TextContextMenuEndToEndGuardTest` E2E-S12/E2E-S14·`CaretViewportTransitionRemountGuardTest`·
      * `CaretFollowScrollGuardTest`)가 필요로 하는 공용 프렐류드다 — 프렐류드 tap 이 커서를
      * 옮기므로, 각 사전조건(dispatch) 은 이 호출 **뒤**에 둔다.
      */
@@ -766,12 +764,11 @@ internal object PageNavigationGuardHarness {
     /**
      * `ViewCompat.dispatchApplyWindowInsets` 로 주입할 [WindowInsetsCompat] 을 조립한다 —
      * ime·systemBars 인셋 주입 호출부(`WindowInsetsInjectionProbeTest`·`EditorInsetSingleCountGuardTest`·
-     * `CaretFollowScrollGuardTest`)의 인라인 `WindowInsetsCompat.Builder` 중복을 걷어낸다.
+     * `CaretFollowScrollGuardTest` 등)가 각자 인라인 `WindowInsetsCompat.Builder` 를 두지 않고 이 한 곳을 쓴다.
      *
-     * 계약(그대로 유지 — 호출부가 이 문면에 기대는 의미론):
+     * 계약(호출부가 이 문면에 기대는 의미론):
      * - `bottomPx == 0 ∧ !plantImeAtZero`(기본값) 면 ime 타입을 **아예 심지 않는다**
-     *   ([EditorInsetSingleCountGuardTest] 가 규정한 기존 의미론 승계 — "0 이면 ime 를 아예
-     *   심지 않는다").
+     *   ([EditorInsetSingleCountGuardTest] 가 기대는 의미론 — "0 이면 ime 를 아예 심지 않는다").
      * - `bottomPx != 0` 이면 bottom 인셋 `Insets.of(0, 0, 0, bottomPx)` 를 심고
      *   `setVisible(ime(), true)` 를 함께 심는다(키보드 표출 프레임 시뮬레이션).
      * - `plantImeAtZero == true` 면(`bottomPx` 와 무관하게) bottom 0 인셋과
@@ -779,7 +776,7 @@ internal object PageNavigationGuardHarness {
      *   플랫폼 Builder 의 타입별 기본 가시성이 앱 통제 밖이라 구분해야 하며, 하강 에지(키보드
      *   표출→비표출) leg 전용 축이다.
      * - `systemBars == true` 면 statusBars top=40px · navigationBars 좌 10 · 우 20 · 하 30px 4변을
-     *   함께 심는다(`EditorInsetSingleCountGuardTest` 리터럴 승계).
+     *   함께 심는다(`EditorInsetSingleCountGuardTest` 가 기대는 리터럴).
      */
     fun imeInsets(
         bottomPx: Int = 0,
@@ -812,7 +809,7 @@ internal object PageNavigationGuardHarness {
      * 세우므로, 어느 노드가 focus 를 쥐었는지까지 짚어야 그 회귀를 특정할 수 있다. focus 상실
      * 회귀(0개)는 그대로 실패한다.
      *
-     * [ImeSessionTriggerGuardTest] 의 원래 `private fun`(세션 오라클 1벌)을 승격한 것이다 —
+     * 세션 오라클을 이 하네스 한 벌로 두어 [ImeSessionTriggerGuardTest] 등 소비 테스트가 함께 쓴다 —
      * 복제본이 늘면 한 벌의 드리프트가 그 파일만 조용히 vacuous 로 만든다.
      */
     fun focusedTextFieldNode(composeTestRule: ComposeTestRule, message: String): SemanticsNode {
@@ -849,8 +846,8 @@ internal object PageNavigationGuardHarness {
      * 전제가 그 필드 쪽으로 옮겨가 문서 세션을 판정할 수 없다. 그 순간의 세션 판정은 캐리어
      * 자신의 `SetText` 액션 유무로 직접 잰다.
      *
-     * 세션 오라클을 이 하네스 한 벌로 유지하기 위해 [ImeSessionColorSurfaceGuardTest] 의
-     * `private fun` 을 승격한 것이다 — 판정 규칙이 갈린 사본이 늘면 그 파일만 조용히 드리프트한다.
+     * 세션 오라클을 이 하네스 한 벌로 두어 [ImeSessionColorSurfaceGuardTest] 등 소비 테스트가 함께
+     * 쓴다 — 판정 규칙이 갈린 사본이 늘면 그 파일만 조용히 드리프트한다.
      * 1x1px 전제가 깨지면 `singleOrNull` 이 null 을 돌려 침묵이 아니라 RED 로 터진다.
      */
     fun documentImeCarrierNode(composeTestRule: ComposeTestRule): SemanticsNode {
