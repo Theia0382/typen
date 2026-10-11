@@ -1,0 +1,28 @@
+package com.starpiece.docunote.domain.common.tracing
+
+/**
+ * 프레임 측정이 횟수 · 시간을 재는 trace 구간 이름.
+ *
+ * 앱의 구간 호출(application · presentation)과 프레임 측정 모듈(`benchmark/`, `TraceSections` — 독립 사본)이 같은
+ * 문자열을 쓴다. 측정 결과의 보고 도구(`tools/frame_report.py`)는 시나리오마다 이 구간들의 횟수로 측정이 의도한 경로를
+ * 구동했는지를 가린다 — 이름을 바꾸면 세 곳을 함께 바꾼다. 구간은 tracing 이 꺼져 있으면 활성 여부 검사만 한다.
+ *
+ * domain 에 두는 이유: 호출자가 application(`EditorViewModel`)과 presentation 두 레이어이고, 상수뿐이라 Android
+ * 의존이 없다. 구간 호출 자체는 domain 밖에서만 한다.
+ */
+object TraceSectionNames {
+    /**
+     * 편집 화면 콘텐츠 Canvas 의 가시 페이지 본문 그리기(그 Canvas 의 `RenderingPipeline.renderViewport` 호출). 같은 렌더
+     * 진입을 쓰는 썸네일 생성 · 스포이드 색 캡처는 세지 않는다.
+     */
+    const val RENDER_VIEWPORT = "Docunote:renderViewport"
+
+    /** 편집 화면의 가시 페이지 목록 재산출(그 목록의 remember 키가 바뀔 때만). */
+    const val PAGE_VIEWPORTS = "Docunote:pageViewports"
+
+    /** 진행 중 손글씨 획의 미리보기 그리기(획이 있을 때만 — 지우개 커서만 그릴 때는 세지 않는다). */
+    const val INK_PREVIEW = "Docunote:inkPreview"
+
+    /** 편집 명령 실행(`EditorEngine.execute` — 텍스트 재배치 · 레이아웃 갱신 포함). */
+    const val DISPATCH = "Docunote:dispatch"
+}

@@ -1,4 +1,8 @@
 [versions]
+# Android SDK — 앱 · 측정 모듈이 같은 값을 쓴다
+compileSdk = "36"
+minSdk = "31"
+targetSdk = "36"
 agp = "9.4.0"
 kotlin = "2.2.10"
 coreKtx = "1.17.0"
@@ -14,6 +18,10 @@ serialization = "1.7.3"
 koin = "3.5.6"
 navigationCompose = "2.8.4"
 datastore = "1.2.1"
+benchmark = "1.5.0"
+uiautomator = "2.3.0"
+tracing = "1.2.0"
+profileinstaller = "1.4.1"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -41,8 +49,15 @@ androidx-navigation-compose = { group = "androidx.navigation", name = "navigatio
 # DataStore (typed — 사용자 설정 영속화)
 androidx-datastore-core = { group = "androidx.datastore", name = "datastore-core", version.ref = "datastore" }
 
+# 프레임 측정 (Macrobenchmark 모듈 · 앱 trace 구간)
+androidx-benchmark-macro-junit4 = { group = "androidx.benchmark", name = "benchmark-macro-junit4", version.ref = "benchmark" }
+androidx-test-uiautomator = { group = "androidx.test.uiautomator", name = "uiautomator", version.ref = "uiautomator" }
+androidx-tracing-ktx = { group = "androidx.tracing", name = "tracing-ktx", version.ref = "tracing" }
+androidx-profileinstaller = { group = "androidx.profileinstaller", name = "profileinstaller", version.ref = "profileinstaller" }
+
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
+android-test = { id = "com.android.test", version.ref = "agp" }
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

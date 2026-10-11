@@ -8,12 +8,12 @@ plugins {
 
 android {
     namespace = "com.starpiece.docunote"
-    compileSdk = 36
+    compileSdk = libs.versions.compileSdk.get().toInt()
 
     defaultConfig {
         applicationId = "com.starpiece.docunote"
-        minSdk = 31
-        targetSdk = 36
+        minSdk = libs.versions.minSdk.get().toInt()
+        targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = 1
         versionName = "1.0"
 
@@ -28,6 +28,15 @@ android {
                 "proguard-rules.pro"
             )
         }
+        // 프레임 측정 빌드(Macrobenchmark 대상) — release 와 같은 코드(R8 없음)를 비디버그 · profileable 로 만든다.
+        // debug 앱과 나란히 설치되도록 applicationId 를 분리한다. 판정 정의 · 쓰임은 QA 문서 "프레임 성능 측정".
+        create("benchmark") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+            isDebuggable = false
+            applicationIdSuffix = ".benchmark"
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
@@ -40,6 +49,11 @@ android {
     buildFeatures {
         buildConfig = true  // Enable BuildConfig generation
         compose = true      // Enable Jetpack Compose
+    }
+
+    // 프레임 측정 시험 문서(측정 모듈 assets)를 단위 테스트 클래스패스에 연결한다 — 커밋된 바이트를 import 테스트가 그대로 읽는다
+    sourceSets {
+        getByName("test").resources.directories.add("../benchmark/src/main/assets")
     }
 
     testOptions {
@@ -200,6 +214,12 @@ dependencies {
     implementation(libs.koin.android)
     implementation(libs.koin.androidx.compose)
 
+    // 프레임 측정 trace 구간의 trace {} (구간 이름 · 비용은 domain/common/tracing/TraceSectionNames)
+    implementation(libs.androidx.tracing.ktx)
+
+    // 기준 프로필 설치 — 프레임 측정의 CompilationMode 가 API 34 이상 기기에서 1.4.0 이상을 요구한다(Compose 전이 판은 1.3.1)
+    implementation(libs.androidx.profileinstaller)
+
     // Navigation Compose (DOCUNOTE-132)
     implementation(libs.androidx.navigation.compose)
 
@@ -220,7 +240,7 @@ dependencies {
     // UI Testing (추가)
     androidTestImplementation("androidx.test.espresso:espresso-contrib:3.5.1")
     androidTestImplementation("androidx.test.espresso:espresso-intents:3.5.1")
-    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
+    androidTestImplementation(libs.androidx.test.uiautomator)
 
     // Robolectric (빠른 UI 테스트)
     testImplementation("org.robolectric:robolectric:4.17")

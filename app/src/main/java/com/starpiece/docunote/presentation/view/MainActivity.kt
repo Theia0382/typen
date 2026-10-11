@@ -16,7 +16,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import com.starpiece.docunote.BuildConfig
@@ -88,6 +91,8 @@ class MainActivity : ComponentActivity() {
         override fun canPaste(): Boolean = canPasteFromHost()
     }
 
+    // testTagsAsResourceId (Compose UI 1.7.3 실험 API) — Compose 루트 semantics 한 곳
+    @OptIn(ExperimentalComposeUiApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -113,7 +118,11 @@ class MainActivity : ComponentActivity() {
             CompositionLocalProvider(LocalTextClipboardHost provides textClipboardHost) {
                 DocunoteTheme {
                     Surface(
-                        modifier = Modifier.fillMaxSize(),
+                        // 프레임 측정 모듈(UiAutomator)이 testTag 를 resource-id 로 찾는다 — 시각 · 레이아웃 무영향.
+                        // 모든 빌드 유형에 둔다 — 측정 빌드만 UI 트리가 달라지지 않게
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .semantics { testTagsAsResourceId = true },
                         color = MaterialTheme.colorScheme.background,
                     ) {
                         AppNavHost(

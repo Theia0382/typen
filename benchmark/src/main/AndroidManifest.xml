@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- 측정 앱을 보이게 한다 — 외부 열기 intent 의 setPackage 대상 -->
+    <queries>
+        <package android:name="com.starpiece.docunote.benchmark" />
+    </queries>
+
+    <application>
+        <!-- 시험 문서를 측정 앱이 읽을 수 있는 content URI 로 내놓는다 (FixtureDocuments) -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="com.starpiece.docunote.macrobenchmark.fixtures"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/fixture_paths" />
+        </provider>
+    </application>
+</manifest>
