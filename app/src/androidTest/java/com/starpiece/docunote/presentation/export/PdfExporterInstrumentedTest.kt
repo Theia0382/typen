@@ -59,7 +59,7 @@ import com.starpiece.docunote.domain.document.body.MemoryBodyStore
  * | PEI-5 | A4 페이지 크기 | [PdfFormat.emuToPoint] 595 x 841 |
  * | PEI-6 | 손글씨 + 텍스트 통합 | 회귀 — 본 이슈는 텍스트 중심, 손글씨 통합 검증은 회귀 차원 |
  * | PEI-S1 | 걸침 문단 — cold 경로 정합 | 각 페이지 마지막 ink Y ≤ contentArea 하단 + `pageCount` == cold 재-layout chain 페이지 수 |
- * | PEI-EDGE | 빈 A4 페이지 가장자리 | 래스터 네 변의 모든 화소가 흰색 — 페이지 그림자 · 테두리는 화면 전용이라 PDF 에 없다 |
+ * | PEI-EDGE | 빈 A4 페이지 가장자리 | 래스터 네 변의 모든 화소가 흰색 — 페이지 그림자 · 테두리는 화면 전용이라 PDF 에 없다. 비-흰색 표본 비율 0(글리프 하한의 대조) |
  *
  * # PDF 검증 도구
  *
@@ -144,8 +144,8 @@ class PdfExporterInstrumentedTest {
      * # 검증
      *
      * - 한글 + 영문 혼합 문서 → PDF 출력 성공
-     * - [PdfRenderer] 가 첫 페이지를 비트맵으로 렌더 → 검은 픽셀 비율 > 1%
-     *   (글리프가 실제로 그려졌음을 보장 — tofu / blank 페이지 미발생)
+     * - [PdfRenderer] 가 첫 페이지를 비트맵으로 렌더 → 비-흰색 표본 비율 > [GLYPH_INK_MIN_RATIO]
+     *   (빈 페이지가 아니라 잉크가 그려졌음을 본다 — 없는 글자 대신 그려지는 tofu 상자도 잉크라 이 지표로는 가르지 못한다)
      *
      * # 한계 (사용자 결정 §2.3)
      *
@@ -187,7 +187,7 @@ class PdfExporterInstrumentedTest {
      * # 검증
      *
      * - MONOSPACE family 로 한글 텍스트 export → NotoSansMono → NotoSansKR fallback 작동
-     * - PEI-2 와 동일하게 비-흰색 표본 비율 > [GLYPH_INK_MIN_RATIO] (한글 글리프 미실종)
+     * - PEI-2 와 동일하게 비-흰색 표본 비율 > [GLYPH_INK_MIN_RATIO] (빈 페이지가 아님 — tofu 상자와는 가르지 못한다)
      *
      * # R7 (사용자 결정 §2.3)
      *
@@ -215,7 +215,7 @@ class PdfExporterInstrumentedTest {
                 page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                 val nonWhiteRatio = countNonWhitePixels(bitmap).toDouble() / sampledPixelCount(bitmap)
                 bitmap.recycle()
-                // fallback 정상 작동 → tofu 미발생 → 검은 픽셀 존재
+                // 빈 페이지가 아니라 잉크가 그려짐 — tofu 상자도 잉크라 fallback 성공 여부는 이 지표로 가르지 못한다
                 assertThat(nonWhiteRatio).isGreaterThan(GLYPH_INK_MIN_RATIO)
             }
         }
@@ -333,6 +333,9 @@ class PdfExporterInstrumentedTest {
      * 페이지를 캔버스 배경과 구분하는 그림자 · 테두리는 편집 화면 전용 표시라 렌더 파이프라인이 그리지 않는다
      * (Renderer Spec §27). 빈 A4 문서를 내보내 [PdfRenderer] 로 래스터화하면 네 변의 모든 화소가 흰 용지다 —
      * 페이지 가장자리 중심선의 1 pt 테두리가 출력되면 안쪽 절반이 가장자리 화소를 회색으로 물들인다.
+     *
+     * 같은 래스터에서 글리프 판정 지표(비-흰색 표본 비율)가 0 임도 본다 — PEI-2 · PEI-3 · PEI-PAGE-2 의 하한
+     * [GLYPH_INK_MIN_RATIO] 가 빈 페이지를 통과시키지 않는다는 대조다.
      */
     @Test
     fun peiEdge_blankA4_pageEdgesAreWhitePaper() = runBlocking {
@@ -359,9 +362,12 @@ class PdfExporterInstrumentedTest {
                     if (bitmap.getPixel(0, y) != Color.WHITE) nonWhiteEdge += "(0,$y)"
                     if (bitmap.getPixel(lastX, y) != Color.WHITE) nonWhiteEdge += "($lastX,$y)"
                 }
+                // 글리프 판정 지표의 대조 — 빈 페이지는 비-흰색 표본 비율이 0 이라 GLYPH_INK_MIN_RATIO 아래다
+                val blankInkRatio = countNonWhitePixels(bitmap).toDouble() / sampledPixelCount(bitmap)
                 bitmap.recycle()
                 assertWithMessage("흰색이 아닌 가장자리 화소 (앞 10개): ${nonWhiteEdge.take(10)}")
                     .that(nonWhiteEdge).isEmpty()
+                assertWithMessage("빈 A4 의 비-흰색 표본 비율").that(blankInkRatio).isEqualTo(0.0)
             }
         }
     }
