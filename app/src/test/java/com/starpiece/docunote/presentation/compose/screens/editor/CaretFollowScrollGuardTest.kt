@@ -571,7 +571,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
         assertWithMessage("전제 — pan 최하단 도달 실패(실측=$rootYAtBottom)")
             .that(rootYAtBottom.toDouble()).isWithin(1.0).of((viewportRect.top - maxOffsetYBefore).toDouble())
 
-        editorViewModel.dispatch(EditorCommand.DeletePage)
+        editorViewModel.dispatch(EditorCommand.DeletePage(page0.id))
         composeTestRule.waitForIdle()
 
         val shrunkDocument = editorViewModel.document.value

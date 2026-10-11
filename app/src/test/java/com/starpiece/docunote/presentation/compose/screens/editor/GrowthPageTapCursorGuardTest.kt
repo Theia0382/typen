@@ -132,7 +132,7 @@ class GrowthPageTapCursorGuardTest : BaseTest() {
             fixture.victimCursor,
             Selection.collapsed(fixture.victimCursor)
         )
-        editorViewModel.dispatch(EditorCommand.DeletePage)
+        editorViewModel.dispatch(EditorCommand.DeletePage(fixture.document.pages[1].id))
         composeTestRule.waitForIdle()
 
         val shrunkDocument = editorViewModel.document.value

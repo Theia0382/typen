@@ -1169,16 +1169,14 @@ class EditorViewModel(
  // ========================================
 
  /**
- * 페이지 삭제 헬퍼 — 무인자, [EditorCommand.DeletePage] dispatch 와 동치. INSERT 탭 "페이지
- * 삭제" 버튼의 dispatch 진입점.
+ * 페이지 삭제 헬퍼 — INSERT 탭 "페이지 삭제" 버튼의 dispatch 진입점.
  *
- * # 대상 해상은 엔진 소유
+ * # 대상 해상
  *
- * 본 헬퍼는 대상을 해상하지 않는다 — 대상은 선택 인지 표시 페이지다: collapsed 면 커서,
- * 아니면 Document 순서 시작점(선택 anchor). 그 해상과 대상 타입(PermanentPage /
- * EphemeralPage)별 삭제 의미론 전체는 `EditorEngineImpl.executeDeletePage` 단일 소유다
- * (참고: editor Spec §8.7). 무인자 dispatch 는 실행 시점 재해상을 보장해 stale 대상으로
- * 인한 무음 오삭제 창을 원천 차단한다.
+ * 대상은 선택 인지 표시 페이지다: collapsed 면 커서, 아니면 Document 순서 시작점(선택
+ * anchor) — [EditorEngine.resolveDisplayPageId] 로 해상해 [EditorCommand.DeletePage] 에
+ * 싣는다. 해상 실패면 dispatch 하지 않는다. 대상 타입(PermanentPage / EphemeralPage)별 삭제
+ * 의미론은 `EditorEngineImpl.executeDeletePage` 단일 소유다(참고: editor Spec §8.7).
  *
  * # 확인 다이얼로그 게이팅과의 관계
  *
@@ -1190,7 +1188,8 @@ class EditorViewModel(
  * @see isCurrentPageContentEmpty
  */
  fun deleteCurrentPage() {
- dispatch(EditorCommand.DeletePage)
+ val target = editorEngine.resolveDisplayPageId(_document.value, _cursor.value, _selection.value) ?: return
+ dispatch(EditorCommand.DeletePage(target))
  }
 
  /**

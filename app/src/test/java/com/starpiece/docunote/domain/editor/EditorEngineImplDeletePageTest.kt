@@ -17,8 +17,6 @@ import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
 import com.starpiece.docunote.domain.layout.exception.PromotionFailureException
-import com.starpiece.docunote.domain.layout.model.CaretPosition
-import com.starpiece.docunote.domain.layout.model.RectEMU
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -57,12 +55,6 @@ class EditorEngineImplDeletePageTest {
         engine = EditorEngineImpl(layoutEngine = stubLayoutEngine)
     }
 
-    private fun caretAt(pageId: PageId): CaretPosition = CaretPosition(
-        pageId = pageId,
-        rect = RectEMU(left = 0, top = 0, right = 0, bottom = 0),
-        baselineOffsetEmu = 0L
-    )
-
     // =================================================================================
     // T17 — 무자식 PermanentPage 삭제
     // =================================================================================
@@ -77,13 +69,12 @@ class EditorEngineImplDeletePageTest {
         val page2Id = builder.permanentPageIds[1]
         val cursor = Cursor(paragraphId = builder.paragraphIds[0], charOffset = 2)
         val selection = Selection.collapsed(cursor)
-        stubLayoutEngine.stubCaretPosition = caretAt(page1Id)
 
         val result = engine.execute(
             document = builder.document,
             cursor = cursor,
             selection = selection,
-            command = EditorCommand.DeletePage
+            command = EditorCommand.DeletePage(page1Id)
         )
 
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
@@ -108,13 +99,12 @@ class EditorEngineImplDeletePageTest {
         val page2Id = builder.permanentPageIds[1]
         val cursor = Cursor(paragraphId = builder.paragraphIds[1], charOffset = 1)
         val selection = Selection.collapsed(cursor)
-        stubLayoutEngine.stubCaretPosition = caretAt(page2Id)
 
         val result = engine.execute(
             document = builder.document,
             cursor = cursor,
             selection = selection,
-            command = EditorCommand.DeletePage
+            command = EditorCommand.DeletePage(page2Id)
         )
 
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
@@ -122,6 +112,76 @@ class EditorEngineImplDeletePageTest {
         // document end — 남은 유일 page(page1)의 마지막 paragraph(fixture literal) 끝.
         assertThat(result.cursor.paragraphId).isEqualTo(builder.paragraphIds[0])
         assertThat(result.cursor.charOffset).isEqualTo("First".length)
+    }
+
+    // =================================================================================
+    // 대상은 명령이 실은 페이지 — 커서 위치와 무관, 지워지지 않는 커서는 그대로 (editor Spec §8.7.1 · §8.7.5)
+    // =================================================================================
+
+    /** 무자식 PermanentPage 세 장 — 각 장에 문단 하나. */
+    private fun threePermanentPages(): Triple<Document, List<PermanentPage>, List<ParagraphId>> {
+        val paragraphIds = List(3) { ParagraphId.generate() }
+        val texts = listOf("Alpha", "Bravo", "Charlie")
+        val pages = paragraphIds.mapIndexed { i, pid ->
+            PermanentPage(
+                id = PageId.generate(),
+                pageSettings = EditorEngineFixtures.defaultPageSettings(),
+                overlays = emptyList(),
+                flow = TextFlow(paragraphs = listOf(paragraphOf(pid, texts[i]))),
+                ephemeralPageIds = emptyList()
+            )
+        }
+        return Triple(Document(id = DocumentId.generate(), pages = pages, metadata = null), pages, paragraphIds)
+    }
+
+    @Test
+    fun `커서가 2 페이지에 있어도 3 페이지를 지정하면 3 페이지가 지워지고 커서는 그대로`() {
+        val (document, pages, paragraphIds) = threePermanentPages()
+        val cursor = Cursor(paragraphId = paragraphIds[1], charOffset = 2)
+
+        val result = engine.execute(
+            document = document,
+            cursor = cursor,
+            selection = Selection.collapsed(cursor),
+            command = EditorCommand.DeletePage(pages[2].id)
+        )
+
+        assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(result.document.pages.map { it.id }).containsExactly(pages[0].id, pages[1].id).inOrder()
+        assertThat(result.cursor).isEqualTo(Cursor(paragraphId = paragraphIds[1], charOffset = 2))
+        assertThat(result.selection).isEqualTo(Selection.collapsed(result.cursor))
+    }
+
+    @Test
+    fun `커서가 지워지는 페이지 앞에 있으면 커서는 그대로`() {
+        val (document, pages, paragraphIds) = threePermanentPages()
+        val cursor = Cursor(paragraphId = paragraphIds[0], charOffset = 4)
+
+        val result = engine.execute(
+            document = document,
+            cursor = cursor,
+            selection = Selection.collapsed(cursor),
+            command = EditorCommand.DeletePage(pages[1].id)
+        )
+
+        assertThat(result.document.pages.map { it.id }).containsExactly(pages[0].id, pages[2].id).inOrder()
+        assertThat(result.cursor).isEqualTo(Cursor(paragraphId = paragraphIds[0], charOffset = 4))
+    }
+
+    @Test
+    fun `커서가 지워지는 페이지 안이면 슬롯을 승계한 페이지 선두로 옮긴다`() {
+        val (document, pages, paragraphIds) = threePermanentPages()
+        val cursor = Cursor(paragraphId = paragraphIds[1], charOffset = 3)
+
+        val result = engine.execute(
+            document = document,
+            cursor = cursor,
+            selection = Selection.collapsed(cursor),
+            command = EditorCommand.DeletePage(pages[1].id)
+        )
+
+        assertThat(result.document.pages.map { it.id }).containsExactly(pages[0].id, pages[2].id).inOrder()
+        assertThat(result.cursor).isEqualTo(Cursor(paragraphId = paragraphIds[2], charOffset = 0))
     }
 
     // =================================================================================
@@ -141,13 +201,12 @@ class EditorEngineImplDeletePageTest {
         val pageId = builder.permanentPageIds[0]
         val cursor = Cursor(paragraphId = builder.paragraphIds[0], charOffset = 0)
         val selection = Selection.collapsed(cursor)
-        stubLayoutEngine.stubCaretPosition = caretAt(pageId)
 
         val result = engine.execute(
             document = builder.document,
             cursor = cursor,
             selection = selection,
-            command = EditorCommand.DeletePage
+            command = EditorCommand.DeletePage(pageId)
         )
 
         assertTrue(
@@ -162,7 +221,7 @@ class EditorEngineImplDeletePageTest {
     }
 
     @Test
-    fun `T19 - resolveCaretPosition 이 null 이면 DeletePage 는 대상 미해상 NoOp`() {
+    fun `T19 - 문서에 없는 pageId 를 실은 DeletePage 는 대상 미해상 NoOp`() {
         val builder = EditorEngineFixtures.twoPermanentPagesDocument(
             page1ParagraphText = "First",
             page2ParagraphText = "Second"
@@ -172,19 +231,17 @@ class EditorEngineImplDeletePageTest {
             charOffset = 0
         )
         val selection = Selection.collapsed(cursor)
-        // stubCaretPosition 미설정 (default null) — 표시 페이지 해상 불가 시뮬레이션.
+        // 문서에 없는 페이지 — 명령을 싣고 dispatch 하는 사이 대상이 사라진 경우의 시뮬레이션.
+        val absentPageId = PageId.generate()
 
         val result = engine.execute(
             document = builder.document,
             cursor = cursor,
             selection = selection,
-            command = EditorCommand.DeletePage
+            command = EditorCommand.DeletePage(absentPageId)
         )
 
-        assertTrue(
-            "outcome must be NoOp on unresolvable target (was: ${result.outcome})",
-            result.outcome is ExecutionOutcome.NoOp
-        )
+        assertThat(result.outcome).isEqualTo(ExecutionOutcome.NoOp("DeletePage target unresolvable"))
         assertThat(result.document).isSameInstanceAs(builder.document)
         assertThat(result.cursor).isSameInstanceAs(cursor)
     }
@@ -201,7 +258,6 @@ class EditorEngineImplDeletePageTest {
             charOffset = 0
         )
         val selection = Selection.collapsed(cursor)
-        stubLayoutEngine.stubCaretPosition = caretAt(scenario.parentPermanentPageId)
         stubLayoutEngine.shouldFailPromotion = true
         val undoStack = DefaultUndoStack()
         val engineWithUndo = EditorEngineImpl(layoutEngine = stubLayoutEngine, undoStack = undoStack)
@@ -210,7 +266,7 @@ class EditorEngineImplDeletePageTest {
             document = scenario.document,
             cursor = cursor,
             selection = selection,
-            command = EditorCommand.DeletePage
+            command = EditorCommand.DeletePage(scenario.parentPermanentPageId)
         )
 
         assertTrue(
@@ -271,13 +327,12 @@ class EditorEngineImplDeletePageTest {
             charOffset = 0
         )
         val selection = Selection.collapsed(cursor)
-        stubLayoutEngine.stubCaretPosition = caretAt(targetPage.id)
 
         val result = engine.execute(
             document = document,
             cursor = cursor,
             selection = selection,
-            command = EditorCommand.DeletePage
+            command = EditorCommand.DeletePage(targetPage.id)
         )
 
         assertTrue(

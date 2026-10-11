@@ -501,7 +501,7 @@ class EditorEngineImplFormatInheritanceTest {
             document = document,
             cursor = cursor,
             selection = selection,
-            command = EditorCommand.DeletePage
+            command = EditorCommand.DeletePage(engine.resolveDisplayPageId(document, cursor, selection)!!)
         )
 
         assertEquals(ExecutionOutcome.Success, result.outcome)
@@ -582,7 +582,7 @@ class EditorEngineImplFormatInheritanceTest {
             document = document,
             cursor = cursor,
             selection = selection,
-            command = EditorCommand.DeletePage
+            command = EditorCommand.DeletePage(engine.resolveDisplayPageId(document, cursor, selection)!!)
         )
 
         assertEquals(ExecutionOutcome.Success, result.outcome)

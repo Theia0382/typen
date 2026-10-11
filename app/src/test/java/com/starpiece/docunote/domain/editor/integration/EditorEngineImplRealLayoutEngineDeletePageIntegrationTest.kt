@@ -106,7 +106,7 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
             document = materializedDocument,
             cursor = cursor,
             selection = selection,
-            command = EditorCommand.DeletePage
+            command = EditorCommand.DeletePage(editorEngine.resolveDisplayPageId(materializedDocument, cursor, selection)!!)
         )
 
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
@@ -185,7 +185,7 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
             document = materializedDocument,
             cursor = cursor,
             selection = Selection.collapsed(cursor),
-            command = EditorCommand.DeletePage
+            command = EditorCommand.DeletePage(editorEngine.resolveDisplayPageId(materializedDocument, cursor, Selection.collapsed(cursor))!!)
         )
 
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
@@ -231,7 +231,7 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
      * `isBufferable = false` 봉인 — 타이핑 직후 `DeletePage` → `Undo` 1 회가 **삭제만** 되돌리고
      * 직전 타이핑은 유지한다 (구조 변경 명령은 타이핑 group 에 흡수되지 않는 별도 entry).
      *
-     * `EditorEngineImpl.isBufferable` 의 `EditorCommand.DeletePage -> false` arm 은 sealed
+     * `EditorEngineImpl.isBufferable` 의 `is EditorCommand.DeletePage -> false` arm 은 sealed
      * exhaustive when 이라 **누락**은 컴파일러가 잡지만 **잘못된 값(`true`)** 은 잡지 못하고,
      * `isBufferable` 은 테스트 스위트 어디서도 직접 참조되지 않는다 — 값 자체를 행동으로
      * 봉인하는 유일한 가드가 본 테스트다.
@@ -262,7 +262,7 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
             document = afterTyping.document,
             cursor = afterTyping.cursor,
             selection = afterTyping.selection,
-            command = EditorCommand.DeletePage
+            command = EditorCommand.DeletePage(editorEngine.resolveDisplayPageId(afterTyping.document, afterTyping.cursor, afterTyping.selection)!!)
         )
         assertThat(afterDelete.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(afterDelete.document.pages.any { it.id == parentId }).isFalse()
@@ -306,7 +306,7 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
             document = materializedDocument,
             cursor = cursor,
             selection = selection,
-            command = EditorCommand.DeletePage
+            command = EditorCommand.DeletePage(editorEngine.resolveDisplayPageId(materializedDocument, cursor, selection)!!)
         )
         assertThat(afterDelete.outcome).isEqualTo(ExecutionOutcome.Success)
         // non-vacuity 선행 단언 — Undo 가 아무것도 안 해도 우연히 통과하지 않도록.
@@ -404,7 +404,7 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
             document = materializedDocument,
             cursor = boundaryCursor,
             selection = boundarySelection,
-            command = EditorCommand.DeletePage
+            command = EditorCommand.DeletePage(editorEngine.resolveDisplayPageId(materializedDocument, boundaryCursor, boundarySelection)!!)
         )
 
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
@@ -477,7 +477,7 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
             document = materializedDocument,
             cursor = cursor,
             selection = selection,
-            command = EditorCommand.DeletePage
+            command = EditorCommand.DeletePage(editorEngine.resolveDisplayPageId(materializedDocument, cursor, selection)!!)
         )
 
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
@@ -541,7 +541,7 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
             document = materializedDocument,
             cursor = cursor,
             selection = selection,
-            command = EditorCommand.DeletePage
+            command = EditorCommand.DeletePage(editorEngine.resolveDisplayPageId(materializedDocument, cursor, selection)!!)
         )
         assertThat(afterDelete.outcome).isEqualTo(ExecutionOutcome.Success)
         // non-vacuity 선행 단언 — Undo 가 아무것도 안 해도 우연히 통과하지 않도록.
@@ -610,7 +610,7 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
             document = materializedDocument,
             cursor = cursor,
             selection = selection,
-            command = EditorCommand.DeletePage
+            command = EditorCommand.DeletePage(multiLineEditorEngine.resolveDisplayPageId(materializedDocument, cursor, selection)!!)
         )
 
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
@@ -665,7 +665,7 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
             document = materializedDocument,
             cursor = cursor,
             selection = selection,
-            command = EditorCommand.DeletePage
+            command = EditorCommand.DeletePage(multiLineEditorEngine.resolveDisplayPageId(materializedDocument, cursor, selection)!!)
         )
 
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
@@ -747,7 +747,7 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
             document = selectResult.document,
             cursor = selectResult.cursor,
             selection = selectResult.selection,
-            command = EditorCommand.DeletePage
+            command = EditorCommand.DeletePage(multiLineEditorEngine.resolveDisplayPageId(selectResult.document, selectResult.cursor, selectResult.selection)!!)
         )
 
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
@@ -833,7 +833,7 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
             document = collapseResult.document,
             cursor = collapseResult.cursor,
             selection = collapseResult.selection,
-            command = EditorCommand.DeletePage
+            command = EditorCommand.DeletePage(multiLineEditorEngine.resolveDisplayPageId(collapseResult.document, collapseResult.cursor, collapseResult.selection)!!)
         )
 
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
@@ -913,7 +913,7 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
             document = tapResult.document,
             cursor = tapResult.cursor,
             selection = tapResult.selection,
-            command = EditorCommand.DeletePage
+            command = EditorCommand.DeletePage(multiLineEditorEngine.resolveDisplayPageId(tapResult.document, tapResult.cursor, tapResult.selection)!!)
         )
 
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
@@ -949,7 +949,7 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
             document = materializedDocument,
             cursor = cursorInParent,
             selection = Selection.collapsed(cursorInParent),
-            command = EditorCommand.DeletePage
+            command = EditorCommand.DeletePage(multiLineEditorEngine.resolveDisplayPageId(materializedDocument, cursorInParent, Selection.collapsed(cursorInParent))!!)
         )
 
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
@@ -1001,7 +1001,7 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
             document = materializedDocument,
             cursor = cursor,
             selection = Selection.collapsed(cursor),
-            command = EditorCommand.DeletePage
+            command = EditorCommand.DeletePage(editorEngine.resolveDisplayPageId(materializedDocument, cursor, Selection.collapsed(cursor))!!)
         )
 
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
@@ -1027,9 +1027,78 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
             document = result.document,
             cursor = result.cursor,
             selection = result.selection,
-            command = EditorCommand.DeletePage
+            command = EditorCommand.DeletePage(editorEngine.resolveDisplayPageId(result.document, result.cursor, result.selection)!!)
         )
         assertThat(secondResult.outcome).isInstanceOf(ExecutionOutcome.NoOp::class.java)
         assertThat(secondResult.document).isSameInstanceAs(result.document)
+    }
+
+    /**
+     * 자식 보유 PermanentPage 삭제(경로 1)에서 커서가 격상될 자식 밴드 쪽 글자에 있으면, 격상이
+     * 문단을 둘로 나눠 id 를 다시 발급해도 커서는 같은 글자 앞에 남는다(editor Spec §8.7.5).
+     *
+     * 문단 하나("A"×10 … "E"×10, 5줄 × 10자 격자)가 세 장에 걸친다. 커서를 offset 45 — 마지막
+     * 'E' 다섯 글자 앞 — 에 두고 첫 장(부모)을 지운다. 격상 뒤 그 글자는 우측 재발급 문단에 있고,
+     * 커서 뒤 글은 여전히 "EEEEE" 다.
+     */
+    @Test
+    fun `자식 보유 페이지 삭제에서 자식 밴드의 커서는 격상 split 재발급 문단의 같은 글자 앞에 남는다`() {
+        val multiLineEngine = LayoutEngineImpl(
+            textMeasurement = MockTextMeasurement(),
+            lineBreaker = MockMultiLineBreaker(linesPerParagraph = 5, lineHeight = 50_000L),
+            cacheConfig = LayoutCacheConfig.default()
+        )
+        val multiLineEditorEngine = EditorEngineImpl(layoutEngine = multiLineEngine)
+        val blockText = "A".repeat(10) + "B".repeat(10) + "C".repeat(10) + "D".repeat(10) + "E".repeat(10)
+        val (rawDocument, paragraph) = LayoutEngineV2Fixtures.midParagraphBoundaryDocument(text = blockText)
+        val parentPageId = rawDocument.pages.single().id
+        val materializedDocument = multiLineEngine.layoutDocument(rawDocument)
+        val parent = materializedDocument.pages.first { it.id == parentPageId } as PermanentPage
+        // non-vacuity — 자식이 있어야 경로 1 의 격상 갈래다.
+        assertThat(parent.ephemeralPageIds).isNotEmpty()
+        val promotedPageId = parent.ephemeralPageIds.first()
+
+        val cursor = Cursor(paragraphId = paragraph.id, charOffset = 45)
+        val result = multiLineEditorEngine.execute(
+            document = materializedDocument,
+            cursor = cursor,
+            selection = Selection.collapsed(cursor),
+            command = EditorCommand.DeletePage(parentPageId)
+        )
+
+        assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
+        val promoted = result.document.pages.first { it.id == promotedPageId } as PermanentPage
+        val carried = promoted.flow.paragraphs.first { it.id == result.cursor.paragraphId }
+        assertThat(carried.plainText().substring(result.cursor.charOffset)).isEqualTo("EEEEE")
+        assertThat(result.selection).isEqualTo(Selection.collapsed(result.cursor))
+    }
+
+    /** 위 시나리오의 대조 — 커서가 지워지는 부모 fit 안이면 격상 페이지 선두로 옮긴다(현행 착지). */
+    @Test
+    fun `자식 보유 페이지 삭제에서 부모 fit 의 커서는 격상 페이지 선두로 옮긴다`() {
+        val multiLineEngine = LayoutEngineImpl(
+            textMeasurement = MockTextMeasurement(),
+            lineBreaker = MockMultiLineBreaker(linesPerParagraph = 5, lineHeight = 50_000L),
+            cacheConfig = LayoutCacheConfig.default()
+        )
+        val multiLineEditorEngine = EditorEngineImpl(layoutEngine = multiLineEngine)
+        val blockText = "A".repeat(10) + "B".repeat(10) + "C".repeat(10) + "D".repeat(10) + "E".repeat(10)
+        val (rawDocument, paragraph) = LayoutEngineV2Fixtures.midParagraphBoundaryDocument(text = blockText)
+        val parentPageId = rawDocument.pages.single().id
+        val materializedDocument = multiLineEngine.layoutDocument(rawDocument)
+        val promotedPageId = (materializedDocument.pages.first { it.id == parentPageId } as PermanentPage)
+            .ephemeralPageIds.first()
+
+        val cursor = Cursor(paragraphId = paragraph.id, charOffset = 3)
+        val result = multiLineEditorEngine.execute(
+            document = materializedDocument,
+            cursor = cursor,
+            selection = Selection.collapsed(cursor),
+            command = EditorCommand.DeletePage(parentPageId)
+        )
+
+        assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
+        val promoted = result.document.pages.first { it.id == promotedPageId } as PermanentPage
+        assertThat(result.cursor).isEqualTo(Cursor(paragraphId = promoted.flow.paragraphs.first().id, charOffset = 0))
     }
 }

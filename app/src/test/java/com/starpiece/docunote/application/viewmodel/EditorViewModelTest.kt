@@ -2075,15 +2075,16 @@ class EditorViewModelTest {
  message = "delete aborted — promotion failed",
  cause = DomainInvariantViolation("delete staged validation rejected", "I-D7")
  )
+ val deleteCommand = EditorCommand.DeletePage(initialDocument.pages.first().id)
  every {
- editorEngine.execute(any(), any(), any(), EditorCommand.DeletePage)
+ editorEngine.execute(any(), any(), any(), deleteCommand)
  } returns EditorResult(
  document = initialDocument,
  cursor = initialCursor,
  selection = initialSelection,
  outcome = ExecutionOutcome.DeletePageFailed(deleteCause)
  )
- vm.dispatch(EditorCommand.DeletePage)
+ vm.dispatch(deleteCommand)
  verify(exactly = 1) { loggerMock.error(any(), match { "I-D7" in it }, deleteCause) }
  }
 
@@ -2105,7 +2106,7 @@ class EditorViewModelTest {
  initialBodies = TestBodies.store
  )
  val resultCursor = Cursor(pageA.flow.paragraphs.first().id, 0)
- val command = EditorCommand.DeletePage
+ val command = EditorCommand.DeletePage(pageB.id)
  every {
  editorEngine.execute(any(), any(), any(), command)
  } returns EditorResult(
@@ -2489,13 +2490,15 @@ class EditorViewModelTest {
  }
 
  /**
- * [EditorViewModel.deleteCurrentPage] — [EditorCommand.DeletePage] 를 직접 [dispatch] 하는
- * 것과 동치임을 검증한다 (P3 — 대상 해상은 엔진 소유, VM 헬퍼는 무인자 dispatch 트리거일 뿐).
+ * [EditorViewModel.deleteCurrentPage] — 선택 인지 표시 페이지를 실은 [EditorCommand.DeletePage] 를
+ * [dispatch] 하는 것과 동치임을 검증한다.
  */
  @Test
  fun `deleteCurrentPage — EditorCommand DeletePage dispatch 와 동치`() = runTest {
+ val displayPageId = initialDocument.pages.first().id
+ every { editorEngine.resolveDisplayPageId(any(), any(), any()) } returns displayPageId
  every {
- editorEngine.execute(any(), any(), any(), EditorCommand.DeletePage)
+ editorEngine.execute(any(), any(), any(), EditorCommand.DeletePage(displayPageId))
  } returns EditorResult(
  document = initialDocument,
  cursor = initialCursor,
@@ -2506,7 +2509,7 @@ class EditorViewModelTest {
  viewModel.deleteCurrentPage()
 
  verify(exactly = 1) {
- editorEngine.execute(any(), any(), any(), EditorCommand.DeletePage)
+ editorEngine.execute(any(), any(), any(), EditorCommand.DeletePage(displayPageId))
  }
  }
 

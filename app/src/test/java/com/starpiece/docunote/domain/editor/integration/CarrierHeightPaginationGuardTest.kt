@@ -143,7 +143,7 @@ class CarrierHeightPaginationGuardTest {
             document = materialized,
             cursor = cursor,
             selection = Selection.collapsed(cursor),
-            command = EditorCommand.DeletePage
+            command = EditorCommand.DeletePage(editorEngine.resolveDisplayPageId(materialized, cursor, Selection.collapsed(cursor))!!)
         )
 
         // Then: (1) 페이지 수 감소 — 삭제 1 회로 2 → 1.
@@ -161,7 +161,7 @@ class CarrierHeightPaginationGuardTest {
             document = result.document,
             cursor = result.cursor,
             selection = result.selection,
-            command = EditorCommand.DeletePage
+            command = EditorCommand.DeletePage(editorEngine.resolveDisplayPageId(result.document, result.cursor, result.selection)!!)
         )
         assertThat(secondResult.outcome).isInstanceOf(ExecutionOutcome.NoOp::class.java)
     }
@@ -262,7 +262,7 @@ class CarrierHeightPaginationGuardTest {
             document = materialized,
             cursor = cursor,
             selection = Selection.collapsed(cursor),
-            command = EditorCommand.DeletePage
+            command = EditorCommand.DeletePage(editorEngine.resolveDisplayPageId(materialized, cursor, Selection.collapsed(cursor))!!)
         )
 
         // Then: (1) 접합 문단은 head id 를 승계한 zero-length carrier 단독이고,

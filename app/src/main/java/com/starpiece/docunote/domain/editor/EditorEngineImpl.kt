@@ -422,8 +422,8 @@ class EditorEngineImpl(
                 mergedPermanentPageId = command.mergedPermanentPageId
             )
 
-        EditorCommand.DeletePage ->
-            executeDeletePage(document, cursor, selection)
+        is EditorCommand.DeletePage ->
+            executeDeletePage(document, cursor, selection, command.pageId)
 
         is EditorCommand.RollbackToSnapshot ->
             executeRollbackToSnapshot(command.snapshot)
@@ -861,7 +861,7 @@ class EditorEngineImpl(
         is EditorCommand.InsertNewPageAfter -> false
         EditorCommand.SplitPageAtCursor -> false
         is EditorCommand.MergeAdjacentPages -> false
-        EditorCommand.DeletePage -> false
+        is EditorCommand.DeletePage -> false
         EditorCommand.DeleteSelection -> false
 
         // push 대상 아님 — shouldRecordUndo 에서 걸러지므로 도달하지 않음. 방어적 false.
@@ -1055,7 +1055,7 @@ class EditorEngineImpl(
 
     /**
      * editor Spec §24.5 — selection 을 Document 순서 시작점으로 collapse(cursor 도 그 지점).
-     * 기준점은 [PageTextSelection.anchorPoint] — 페이지 삭제·전체 선택과 같은 함수이므로 collapse
+     * 기준점은 [PageTextSelection.anchorPoint] — 전체 선택과 같은 함수이므로 collapse
      * 전후 [resolveDisplayPageId] 가 불변이다. Document 무변동.
      *
      * 이미 collapsed 인 selection 에 호출되면 [ExecutionOutcome.NoOp] 를 반환한다(변경 없음).
@@ -1182,8 +1182,9 @@ class EditorEngineImpl(
     /**
      * 선택 인지 표시 페이지. collapsed 면 커서, 아니면 Document 순서 시작점
      * ([PageTextSelection.anchorPoint])의 표시 페이지를 [LayoutEngine.resolveCaretPosition] 으로
-     * 해상한다(editor Spec §24.8). 전체 선택·페이지 삭제·삭제 확인 게이팅이 공유하는 유일
-     * 합성 지점이다(참고: editor Spec §8.7.1).
+     * 해상한다(editor Spec §24.8). 전체 선택([resolveSelectAllRange])과 그 활성 술어
+     * [canSelectPageText] 가 쓰는 합성 지점이다 — 페이지 삭제는 이 질의를 쓰지 않고 명령이 실은
+     * 페이지를 대상으로 삼는다(editor Spec §8.7.1).
      */
     override fun resolveDisplayPageId(document: Document, cursor: Cursor, selection: Selection): PageId? {
         val point = PageTextSelection.anchorPoint(document, cursor, selection)
@@ -4231,26 +4232,26 @@ class EditorEngineImpl(
     ): Boolean = document.findOwningPermanentPage(cursor.paragraphId)?.first?.id == permanent.id
 
     // =================================================================================
-    // 참고: editor Spec §8.7 — DeletePage (선택 인지 표시 페이지를 파괴적으로 삭제)
+    // 참고: editor Spec §8.7 — DeletePage (지정 페이지를 파괴적으로 삭제)
     // =================================================================================
 
     /**
-     * 참고: editor Spec §8.7 — DeletePage (선택 인지 표시 페이지를 파괴적으로 삭제).
+     * 참고: editor Spec §8.7 — DeletePage (지정 페이지를 파괴적으로 삭제).
      *
      * # 대상 해상 (owner 폴백 없음)
      *
-     * 대상은 [selection] 이 접혀 있으면 [cursor], 아니면 Document 순서 시작점([PageTextSelection.anchorPoint])
-     * 의 **표시 페이지**다 — [resolveDisplayPageId] 로 해상한다. [findOwningPermanentPage] 로의 owner
-     * 정규화 폴백은 없다 — 대상이 EphemeralPage 밴드 안이면 그 EphemeralPage 자체가 대상이며
-     * owner PermanentPage 로 대체되지 않는다 (owner 로 대체하면 파괴 범위가 무음으로 확대된다).
-     * [resolveDisplayPageId] 가 null 이면 (paragraph 가 모델에서 제거된 경우 등)
-     * [ExecutionOutcome.NoOp] 로 즉시 종료한다.
+     * 대상은 명령이 실은 [targetPageId] 그대로다 — [cursor] · [selection] 은 대상 해상에 쓰지 않는다
+     * (편집 화면은 사이드바 하이라이트 페이지를 싣는다, editor Spec §8.7.1). [findOwningPermanentPage]
+     * 로의 owner 정규화 폴백은 없다 — 대상이 EphemeralPage 면 그 밴드 자체가 대상이며 owner
+     * PermanentPage 로 대체되지 않는다 (owner 로 대체하면 파괴 범위가 무음으로 확대된다).
+     * [targetPageId] 가 문서에 없으면 (명령을 싣고 dispatch 하는 사이 페이지가 사라진 경우 등)
+     * [ExecutionOutcome.NoOp] 로 즉시 종료한다 — 파괴 연산은 대상이 불확실하면 실행하지 않는다.
      *
-     * fit 경계 offset (= owner 의 첫 자식 EphemeralPage 의 `flowRange.start` 와 동일 tuple) 에
-     * 대상이 있는 경우도 별도 정규화 없이 [LayoutEngine.resolveCaretPosition] 의 산출을 그대로
-     * 따른다 — 경계는 후행 (자식) 페이지로 자연 해상된다 (`LayoutEngineImpl` 의 paragraph
-     * 위치 판정이 경계 charOffset 자체는 owner fit 에 포함하지 않으므로 — collapsed 선택에서는
-     * 캐럿이 그려지는 곳이 삭제되는 곳이다).
+     * # 삭제 뒤 커서
+     *
+     * 커서가 지워지는 범위 밖이면 같은 글자 앞에 남는다 — 경로별 재사상은
+     * [resolveDeletePagePermanentCursor] · [remapCursorAfterFlowRangeDeletion]. 범위 안이면 삭제
+     * 자리로 옮긴다. selection 은 그 커서에서 collapsed 다 (editor Spec §8.7.5).
      *
      * # 마지막 페이지 가드
      *
@@ -4288,9 +4289,10 @@ class EditorEngineImpl(
     private fun executeDeletePage(
         document: Document,
         cursor: Cursor,
-        selection: Selection
+        selection: Selection,
+        targetPageId: PageId
     ): EditorResult {
-        val targetPageId = resolveDisplayPageId(document, cursor, selection)
+        val displayPage = document.findPage(targetPageId)
             ?: return EditorResult(
                 document = document,
                 cursor = cursor,
@@ -4307,14 +4309,6 @@ class EditorEngineImpl(
             )
         }
 
-        val displayPage = document.findPage(targetPageId)
-            ?: return EditorResult(
-                document = document,
-                cursor = cursor,
-                selection = selection,
-                outcome = ExecutionOutcome.NoOp("DeletePage target unresolvable")
-            )
-
         logger.debug(
             TAG,
             "deletePage target=${targetPageId.raw.take(8)} " +
@@ -4324,7 +4318,7 @@ class EditorEngineImpl(
 
         return try {
             when (displayPage) {
-                is PermanentPage -> executeDeletePagePermanent(document, displayPage)
+                is PermanentPage -> executeDeletePagePermanent(document, cursor, displayPage)
                 is EphemeralPage ->
                     executeDeletePageEphemeral(document, cursor, selection, displayPage)
             }
@@ -4390,17 +4384,17 @@ class EditorEngineImpl(
      */
     private fun executeDeletePagePermanent(
         document: Document,
+        cursor: Cursor,
         target: PermanentPage
     ): EditorResult {
-        val documentAfterPromotion = if (target.ephemeralPageIds.isNotEmpty()) {
+        val promotion = target.ephemeralPageIds.firstOrNull()?.let { firstChildId ->
             layoutEngine.promote(
                 document = document,
-                ephemeralPageId = target.ephemeralPageIds.first(),
+                ephemeralPageId = firstChildId,
                 newOverlay = null
-            ).document
-        } else {
-            document
+            )
         }
+        val documentAfterPromotion = promotion?.document ?: document
 
         // target 재취득 — (b) 경로라면 promote 가 자식 0 + 자기 fit 단락만 남긴 상태.
         val refreshedTarget = documentAfterPromotion.findPage(target.id) as? PermanentPage
@@ -4425,7 +4419,10 @@ class EditorEngineImpl(
 
         DocumentValidator.validate(prunedDocument)
 
-        val newCursor = resolveDeletePagePermanentCursor(prunedDocument, slotIndex)
+        val carriedCursor = promotion?.let {
+            remapCursorAfterPromotion(cursor, it.splitMappings, documentAfterPromotion)
+        } ?: cursor
+        val newCursor = resolveDeletePagePermanentCursor(prunedDocument, slotIndex, carriedCursor)
         return EditorResult(
             document = prunedDocument,
             cursor = newCursor,
@@ -4435,8 +4432,15 @@ class EditorEngineImpl(
     }
 
     /**
-     * [executeDeletePagePermanent] 삭제 후 커서 배치 — "파괴된 콘텐츠 직후 지점" 단일 규칙.
+     * [executeDeletePagePermanent] 삭제 후 커서 배치.
      *
+     * [carriedCursor] 는 삭제 전 커서를 격상 split 으로 재사상한 값이다([remapCursorAfterPromotion]
+     * — 격상이 없었으면 원 커서). 그 문단이 [prunedDocument] 에 남아 있으면 커서는 지워지는 범위
+     * 밖이므로 그대로 돌려준다 — 경로 1 이 지우는 문단은 격상 뒤 target 에 남은 fit 문단뿐이고,
+     * 다른 PermanentPage 의 문단(I-FP5)과 격상된 꼬리(split 재발급 id 또는 원 id)는 결과 문서에
+     * 남기 때문이다.
+     *
+     * 지워진 문단이면 "파괴된 콘텐츠 직후 지점" 규칙을 따른다:
      * [slotIndex] (제거된 target 이 제거 전 페이지 목록 안에서 차지하던 위치) 가 제거 후
      * [prunedDocument] 의 page 개수 이상이면 target 이 마지막 page 였다는 뜻 — 문서 끝으로
      * 이동 ([resolveDocumentEndCursor]). 아니면 그 슬롯을 승계한 페이지 ((b) 경로라면 promoted
@@ -4449,8 +4453,10 @@ class EditorEngineImpl(
      */
     private fun resolveDeletePagePermanentCursor(
         prunedDocument: Document,
-        slotIndex: Int
+        slotIndex: Int,
+        carriedCursor: Cursor
     ): Cursor {
+        if (prunedDocument.findParagraph(carriedCursor.paragraphId) != null) return carriedCursor
         if (slotIndex >= prunedDocument.pages.size) {
             return resolveDocumentEndCursor(prunedDocument)
                 ?: error("DeletePage: document end unresolvable after removing last page")
@@ -4521,10 +4527,8 @@ class EditorEngineImpl(
                 outcome = ExecutionOutcome.NoOp("DeletePage owner unresolvable (orphan EphemeralPage)")
             )
 
-        val deletion = deleteFlowCharRange(
-            owner.flow.paragraphs,
-            normalizeBandForDeletion(owner.flow.paragraphs, target.flowRange)
-        )
+        val span = normalizeBandForDeletion(owner.flow.paragraphs, target.flowRange)
+        val deletion = deleteFlowCharRange(owner.flow.paragraphs, span)
 
         val updatedOwner = PermanentPage(
             id = owner.id,
@@ -4543,11 +4547,13 @@ class EditorEngineImpl(
 
         DocumentValidator.validate(reflowedDocument)
 
-        // Cursor 는 페이지 정체를 보유하지 않으므로 접합 지점을 직접 조립한다 — 표시 페이지
-        // 재해석(및 그 실패 시 fail-loud)이 필요 없다.
-        val newCursor = Cursor(
-            paragraphId = deletion.joinPoint.paragraphId,
-            charOffset = deletion.joinPoint.charOffset
+        // Cursor 는 페이지 정체를 보유하지 않으므로 owner flow 의 문단 좌표로 직접 재사상한다 —
+        // 표시 페이지 재해석(및 그 실패 시 fail-loud)이 필요 없다.
+        val newCursor = remapCursorAfterFlowRangeDeletion(
+            cursor = cursor,
+            ownerParagraphs = owner.flow.paragraphs,
+            span = span,
+            joinPoint = deletion.joinPoint
         )
         return EditorResult(
             document = reflowedDocument,
@@ -4555,6 +4561,52 @@ class EditorEngineImpl(
             selection = Selection.collapsed(newCursor),
             outcome = ExecutionOutcome.Success
         )
+    }
+
+    /**
+     * [executeDeletePageEphemeral] 삭제 후 커서 — 삭제 전 [cursor] 를 [deleteFlowCharRange] 결과의
+     * 문단 좌표로 옮긴다.
+     *
+     * [deleteFlowCharRange] 는 [span] 시작 문단 앞의 문단과 끝 문단 뒤의 문단을 id 그대로 두고,
+     * 시작 문단의 head 잔여와 끝 문단의 tail 잔여를 head 의 id 로 접합한다. 따라서 커서 위치
+     * `(p, c)`(owner flow 문단 인덱스 · 문단 안 offset)에 따라:
+     *
+     * - 커서 문단이 owner flow 밖이거나 `(p, c)` 가 [span] 시작보다 앞 → 그대로.
+     * - `(p, c)` 가 [span] 안 또는 끝 경계 → [joinPoint] (지워진 범위의 커서는 삭제 자리로).
+     * - `p` 가 끝 문단이고 `c` 가 끝 offset 뒤 → 접합 문단의 `joinPoint.charOffset + (c − 끝 offset)`
+     *   (tail 잔여가 head 뒤에 붙는다). affinity 는 승계한다.
+     * - `p` 가 끝 문단 뒤 → 그대로.
+     *
+     * [span] 이 flow 끝까지면(`endParaIndex == ownerParagraphs.size` — 선행 break 소비 정규화 포함)
+     * 끝 문단 · 그 뒤 갈래에 도달하지 않는다.
+     *
+     * @param cursor 삭제 전 커서.
+     * @param ownerParagraphs 삭제 전 owner flow 의 문단 리스트.
+     * @param span [deleteFlowCharRange] 에 넘긴 정규화 범위.
+     * @param joinPoint [deleteFlowCharRange] 의 접합 지점.
+     * @return 삭제 후 문서 기준 커서.
+     */
+    private fun remapCursorAfterFlowRangeDeletion(
+        cursor: Cursor,
+        ownerParagraphs: List<Paragraph>,
+        span: FlowCharSpan,
+        joinPoint: JoinPoint
+    ): Cursor {
+        val joinCursor = Cursor(paragraphId = joinPoint.paragraphId, charOffset = joinPoint.charOffset)
+        val p = ownerParagraphs.indexOfFirst { it.id == cursor.paragraphId }
+        if (p < 0) return cursor
+        val c = cursor.charOffset
+        val beforeStart = p < span.startParaIndex || (p == span.startParaIndex && c < span.startCharInPara)
+        if (beforeStart) return cursor
+        val withinOrAtEnd = p < span.endParaIndex || (p == span.endParaIndex && c <= span.endCharInPara)
+        if (withinOrAtEnd) return joinCursor
+        if (p == span.endParaIndex) {
+            return cursor.copy(
+                paragraphId = joinPoint.paragraphId,
+                charOffset = joinPoint.charOffset + (c - span.endCharInPara)
+            )
+        }
+        return cursor
     }
 
     /**

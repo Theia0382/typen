@@ -277,8 +277,8 @@ sealed interface EditorCommand {
     data class AlignSelectionFocus(val edge: SelectionEdge) : EditorCommand
 
     /**
-     * selection 을 Document 순서 시작점(`PageTextSelection.anchorPoint` — 페이지 삭제·전체
-     * 선택과 같은 기준점)으로 collapse 하고 cursor 도 그 지점에 둔다 — Document 무변동.
+     * selection 을 Document 순서 시작점(`PageTextSelection.anchorPoint` — 전체 선택과 같은
+     * 기준점)으로 collapse 하고 cursor 도 그 지점에 둔다 — Document 무변동.
      *
      * element 선택 전이·InputMode 전환 시 활성 텍스트 selection 을 걷어내는 chrome 발 소거
      * 트리거의 단일 진입점입니다.
@@ -575,12 +575,13 @@ sealed interface EditorCommand {
     ) : EditorCommand
 
     /**
-     * 페이지 삭제 — 선택 인지 표시 페이지를 파괴적으로 삭제 (참고: editor Spec §8.7).
+     * 페이지 삭제 — [pageId] 페이지를 파괴적으로 삭제 (참고: editor Spec §8.7).
      *
-     * 무인자 command — 대상은 dispatch 시점의 선택 인지 표시 페이지다: collapsed selection
-     * 이면 커서, 아니면 선택 시작점(Document 순서 시작점) 을 `EditorEngine.resolveDisplayPageId` 가
-     * 해상한다 ([com.starpiece.docunote.domain.document.findOwningPermanentPage] 로의 owner
-     * 정규화 폴백은 없음, 참고: editor Spec §8.7). 대상 타입에 따라 거동이 갈린다:
+     * 대상은 호출자가 정한다 — 편집 화면은 사이드바가 하이라이트하는 페이지를 싣는다(참고:
+     * editor Spec §8.7.1). 커서 · selection 은 대상 해상에 쓰이지 않는다. [pageId] 가 문서에 없으면
+     * [ExecutionOutcome.NoOp] 이고, [pageId] 를 그대로 대상으로 삼는다 —
+     * [com.starpiece.docunote.domain.document.findOwningPermanentPage] 로의 owner 정규화 폴백은
+     * 없다(EphemeralPage 면 그 밴드 자체가 대상). 대상 타입에 따라 거동이 갈린다:
      *
      * - 대상이 [com.starpiece.docunote.domain.document.model.PermanentPage] 이고 자식
      *   [com.starpiece.docunote.domain.document.model.EphemeralPage] 를 보유하면, 첫 자식을
@@ -595,12 +596,16 @@ sealed interface EditorCommand {
      *   가 완전히 비게 되므로 차단 — [com.starpiece.docunote.domain.document.canDeletePage]
      *   단일 정의).
      *
+     * 삭제 뒤 커서는 지워지는 범위 밖이면 같은 글자 앞에 남고(격상 · 접합으로 문단 id 가 바뀌면
+     * 재사상), 범위 안이면 삭제 자리로 옮겨진다 — selection 은 그 커서에서 collapsed.
+     *
      * 실패 시 [EditorResult.outcome] 은 [ExecutionOutcome.DeletePageFailed]
      * (Document / cursor / selection 무변동).
      *
+     * @property pageId 삭제할 페이지.
      * @see <a href="/Specs/editor/docunote-editor-spec">editor Spec §8.7</a>
      */
-    data object DeletePage : EditorCommand
+    data class DeletePage(val pageId: PageId) : EditorCommand
 
     /**
      * Undo — UndoStack 의 직전 snapshot 으로 rollback.
