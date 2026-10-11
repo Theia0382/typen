@@ -7,6 +7,8 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.UiDevice
 import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
@@ -79,8 +81,10 @@ class ActionViewLifecycleTest {
      * 1. cold start: ACTION_VIEW (intent A) → onCreate → import A 처리 (count +1)
      * 2. warm start: 같은 Activity 인스턴스에 ACTION_VIEW (intent B) → onNewIntent → import B 처리 (count +1)
      *
-     * 검증: 최종 count = baseline + 2 (= import A + import B), 그리고 2차 import 뒤에도 시나리오의 원래 인스턴스가
-     * RESUMED — 새 인스턴스가 위에 떠서 가져왔다면 원래 인스턴스는 멈춰 RESUMED 가 아니다.
+     * 검증: 최종 count = baseline + 2 (= import A + import B), 그리고 2차 import 뒤 RESUMED 인 MainActivity 가
+     * 원래 인스턴스 하나 — 새 인스턴스가 위에 떠서 가져왔다면 RESUMED 인 것은 새 인스턴스이고 원래 인스턴스는 멈춰 있다.
+     * 원래 인스턴스는 수명주기 모니터로 본다 — ActivityScenario 는 onNewIntent 의 setIntent 뒤 그 인스턴스를 추적하지
+     * 못하므로 이 테스트만 Instrumentation 으로 직접 띄우고 직접 끝낸다.
      */
     @Test
     fun av7_warmStart_singleTask_handlesSecondActionView() = runBlocking {
@@ -100,9 +104,12 @@ class ActionViewLifecycleTest {
         val expectedAfterFirst = baselineCount + 1
         val expectedAfterSecond = baselineCount + 2
 
-        // 3. cold start with intent A
+        // 3. cold start with intent A — ActivityScenario 를 쓰지 않고 Instrumentation 으로 직접 띄워 인스턴스를 쥔다.
+        //    ActivityScenario 는 Activity 의 현재 intent 가 처음 띄운 intent 와 맞을 때만 상태를 기록하는데,
+        //    MainActivity.onNewIntent 가 setIntent 로 현재 intent 를 바꾸므로 2차 intent 뒤의 상태를 기록하지 못한다
         val intentA = createActionViewIntent(fileA, DnoteFormat.MIME_TYPE)
-        ActivityScenario.launch<MainActivity>(intentA).use { scenario ->
+        val original = instrumentation.startActivitySync(intentA) as MainActivity
+        try {
             // 4. 1차 import 완료 대기
             val achievedFirst = waitForItemCount(expectedAfterFirst, timeoutMs = 5_000L)
             assertTrue(
@@ -117,10 +124,8 @@ class ActionViewLifecycleTest {
             //    패키지를 떠나는 인텐트로 판정돼 file Uri 노출 검사가 막는다. component 는 두지 않아 매니페스트 필터로
             //    대상을 찾는다 — 확인하려는 것은 기존 인스턴스의 새 intent 처리다
             val intentB = createActionViewIntent(fileB, DnoteFormat.MIME_TYPE).setPackage(context.packageName)
-            scenario.onActivity { activity ->
-                // launchMode=singleTask: 앱 task 의 기존 인스턴스가 onNewIntent 로 받는다.
-                activity.startActivity(intentB)
-            }
+            // launchMode=singleTask: 앱 task 의 기존 인스턴스가 onNewIntent 로 받는다.
+            instrumentation.runOnMainSync { original.startActivity(intentB) }
 
             // 6. 2차 import 완료 대기
             val achievedSecond = waitForItemCount(expectedAfterSecond, timeoutMs = 5_000L)
@@ -130,13 +135,17 @@ class ActionViewLifecycleTest {
                 achievedSecond,
             )
 
-            // 7. 2차 intent 를 받은 것이 시나리오의 원래 인스턴스인지 — 새 인스턴스가 위에 떠서 가져왔다면
-            //    원래 인스턴스는 멈춰 RESUMED 가 아니다(항목 수만으로는 두 경로를 가르지 못한다)
+            // 7. 2차 intent 를 받은 것이 원래 인스턴스인지 — 새 인스턴스가 위에 떠서 가져왔다면 RESUMED 인
+            //    MainActivity 는 그 새 인스턴스이고 원래 인스턴스는 멈춰 있다(항목 수만으로는 두 경로를 가르지 못한다)
+            instrumentation.waitForIdleSync()
             assertEquals(
-                "AV-7: 2차 ACTION_VIEW 뒤에도 원래 인스턴스가 RESUMED (singleTask — onNewIntent 로 받음)",
-                Lifecycle.State.RESUMED,
-                scenario.state,
+                "AV-7: 2차 ACTION_VIEW 뒤 RESUMED 인 MainActivity 가 원래 인스턴스 하나 (singleTask — onNewIntent 로 받음)",
+                listOf(original),
+                resumedMainActivities(),
             )
+        } finally {
+            instrumentation.runOnMainSync { original.finish() }
+            waitUntilDestroyed(original, timeoutMs = 5_000L)
         }
     }
 
@@ -248,6 +257,30 @@ class ActionViewLifecycleTest {
             kotlinx.coroutines.delay(100L)
         }
         return false
+    }
+
+    /** 지금 RESUMED 단계인 [MainActivity] 인스턴스 — 수명주기 모니터는 메인 스레드에서만 읽는다. */
+    private fun resumedMainActivities(): List<MainActivity> {
+        var resumed: List<MainActivity> = emptyList()
+        instrumentation.runOnMainSync {
+            resumed = ActivityLifecycleMonitorRegistry.getInstance()
+                .getActivitiesInStage(Stage.RESUMED)
+                .filterIsInstance<MainActivity>()
+        }
+        return resumed
+    }
+
+    /** [activity] 가 DESTROYED 단계에 이를 때까지 기다린다 — 다음 테스트가 남은 인스턴스를 물려받지 않게 한다. */
+    private suspend fun waitUntilDestroyed(activity: MainActivity, timeoutMs: Long) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            var stage: Stage? = null
+            instrumentation.runOnMainSync {
+                stage = ActivityLifecycleMonitorRegistry.getInstance().getLifecycleStageOf(activity)
+            }
+            if (stage == Stage.DESTROYED) return
+            kotlinx.coroutines.delay(100L)
+        }
     }
 
     private fun createTempFixture(name: String): File {
