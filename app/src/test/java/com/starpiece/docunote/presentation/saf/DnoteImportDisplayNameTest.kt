@@ -1,4 +1,4 @@
-package com.starpiece.docunote.presentation.compose.screens.library
+package com.starpiece.docunote.presentation.saf
 
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test

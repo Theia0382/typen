@@ -1,6 +1,5 @@
 package com.starpiece.docunote.presentation.compose.screens.library
 
-import com.starpiece.docunote.application.library.LibraryUiState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -13,6 +12,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.application.library.LibraryUiState
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 import io.mockk.every

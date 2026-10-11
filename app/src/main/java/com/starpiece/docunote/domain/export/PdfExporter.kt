@@ -102,7 +102,7 @@ interface PdfExporter {
      * # 예외 정책
      *
      * 본 메서드는 예외를 전파하지 않고 [Result.failure] 로 래핑합니다.
-     * 실패의 사용자 안내는 호출자(Library 저장소 · SAF 결선 컴포넌트)의 몫이다.
+     * 호출자는 실패를 값으로 받습니다 — Library 저장소는 `false` 로 돌려주고, 사용자 알림은 SAF 결선 컴포넌트가 냅니다.
      *
      * @param document 출력 대상 (이미 로드된 Document 도메인 모델)
      * @param bodies [document] 의 획 · 이미지 원본을 찾을 본문 저장소 — [document] 와 한 쌍인 저장소. PDF 는 언제나

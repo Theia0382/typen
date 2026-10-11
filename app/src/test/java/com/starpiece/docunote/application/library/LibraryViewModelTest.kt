@@ -12,8 +12,8 @@ import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.document.body.BodyStore
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.library.model.LibraryItem
-import com.starpiece.docunote.domain.library.repository.SaveDocumentOutcome
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
+import com.starpiece.docunote.domain.library.repository.SaveDocumentOutcome
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -267,7 +267,11 @@ class LibraryViewModelTest {
         val vm = viewModel()
         advanceUntilIdle()
 
-        repeat(3) { vm.uiState.onEach { }.first() }
+        // 수집마다 대기 작업을 비운다 — 상태를 접근마다 새로 만드는 회귀라면 그 상류가 여기서 돌아 구독 수가 늘어난다
+        repeat(3) {
+            vm.uiState.onEach { }.first()
+            advanceUntilIdle()
+        }
 
         assertThat(repository.observeAllCalls).isEqualTo(1)
     }

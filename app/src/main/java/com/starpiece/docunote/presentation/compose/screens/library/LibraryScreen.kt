@@ -58,8 +58,8 @@ import org.koin.compose.koinInject
  * - 이름 변경 · 삭제 대화상자 → [LibraryViewModel.rename] · [LibraryViewModel.delete]
  * - 가져오기 · `.dnote` 내보내기 · PDF 내보내기 → SAF 선택기 → [SafDocumentTransfers]
  *
- * 연산은 모두 앱 수명에서 끝까지 가고 결과는 앱 수준 알림으로 뜬다 — 화면을 떠나도 결과가 같다. 이 화면은 코루틴을 직접
- * 띄우지 않는다.
+ * 연산은 모두 앱 수명에서 끝까지 가고 결과는 앱 수준 알림으로 뜬다 — 화면을 떠나도 결과가 같다. 이 화면은 연산 코루틴을
+ * 띄우지 않는다(화면의 코루틴은 생성 완료 사건 수집 하나다).
  *
  * # SAF 선택기 3종
  *

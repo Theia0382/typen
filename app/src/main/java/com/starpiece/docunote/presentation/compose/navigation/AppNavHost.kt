@@ -28,7 +28,7 @@ import org.koin.compose.koinInject
  * # itemId 발급 정책
  *
  * `EDITOR_NEW_ID` sentinel 분기는 없으며 itemId 는 항상 유효 UUID 다. LibraryScreen 의 FAB
- * 흐름이 `LibraryRepository.createDocument()` 를 선행한 후 발급된 id 로 navigate 한다.
+ * 흐름은 Library 상태 보유자가 문서를 만든 뒤 그 생성 완료 사건(`onOpenCreated`)의 id 로 navigate 한다.
  * itemId 누락 시 즉시 `error()` — 잘못된 호출 경로를 fail-fast 로 감지한다.
  *
  * # 이동 입력의 재진입 가드

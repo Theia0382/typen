@@ -18,8 +18,9 @@ import java.io.File
  *   사용자가 저장 화면에서 기존 파일을 골라 "바꾸기" 하면 새 내용 뒤에 기존 파일의 꼬리 바이트가 남는다
  * - **G-4 (`.dnote` 선택기 MIME)**: Library 화면의 `.dnote` 내보내기 선택기는
  *   [com.starpiece.docunote.presentation.compose.screens.library.DNOTE_GENERIC_MIME_TYPE] 을
- *   요청하고 형식 MIME(`DnoteFileType.MIME_TYPE` — 직렬화 계층의 `DnoteFormat.MIME_TYPE` 도 같은 값)을 요청하지 않는다 — 형식 MIME 은 시스템에 등록돼 있지 않아
- *   문서 제공자가 이름 충돌 번호를 확장자 뒤에 붙인다(`새 문서.dnote (1)`)
+ *   요청하고 형식 MIME(`DnoteFileType.MIME_TYPE` — 직렬화 계층의 `DnoteFormat.MIME_TYPE` 도 같은 값)을 요청하지
+ *   않는다 — 형식 MIME 은 시스템에 등록돼 있지 않아 문서 제공자가 이름 충돌 번호를 확장자 뒤에 붙인다
+ *   (`새 문서.dnote (1)`)
  * - **G-5 (결과 안내 결선)**: 결과 문서의 실제 이름 조회는 SAF 결선 컴포넌트
  *   ([com.starpiece.docunote.presentation.saf.SafDocumentTransfers])가, 그 이름과 제안 이름을 견준 결과 안내
  *   ([exportResultNotice])는 알림 구현([com.starpiece.docunote.presentation.notice.ToastUserNotifier])이 맡는다 —

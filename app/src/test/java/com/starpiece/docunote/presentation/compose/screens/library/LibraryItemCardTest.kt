@@ -18,6 +18,7 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 import com.starpiece.docunote.testing.compose.OffMainSnapshotProbe
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.junit.Before
@@ -210,8 +211,8 @@ class LibraryItemCardTest : BaseTest() {
      * 표시 비트맵이 있는 이 시나리오가 그 결함이 드러나는 유일한 경로다. `onEnsureThumbnail`
      * 이 항상 `null` 을 돌려주는 구성은 이 사각을 덮지 못하므로 유효 경로를 반환시킨다.
      *
-     * 메모리 LRU 는 항상 miss 로 고정한다 — 재생성 시 Repository 가 캐시를 무효화한
-     * 상태(S1 요인 (1))를 모사한다.
+     * 메모리 LRU 는 항상 miss 로 고정한다 — 완료 시각이 바뀐 새 세대의 키는 캐시에 없다. 카드가 조회 · 적재에 그 세대의
+     * 키(항목 id + 썸네일 완료 시각)를 쓰는지도 함께 본다 — 적재 키가 세대와 어긋나면 옛 비트맵이 새 세대 키로 조회된다.
      */
     @Test
     fun LIC13_thumbnailUpdatedAtChangeRefetchesAndReplacesBitmap() {
@@ -273,6 +274,9 @@ class LibraryItemCardTest : BaseTest() {
         composeTestRule
             .onAllNodesWithContentDescription(sampleItem.displayName)
             .assertCountEquals(1)
+        verify { thumbnailCache.get(sampleItem.id, 1_700_000_002_000L) }
+        verify { thumbnailCache.put(sampleItem.id, null, decodedAndCached[0]) }
+        verify { thumbnailCache.put(sampleItem.id, 1_700_000_002_000L, decodedAndCached[1]) }
     }
 
     /**

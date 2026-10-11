@@ -1,7 +1,6 @@
 package com.starpiece.docunote.data.serializer.dnote
 
 import com.starpiece.docunote.domain.document.format.DnoteFileType
-
 import com.starpiece.docunote.domain.document.version.DnoteFormatVersion
 
 /**
