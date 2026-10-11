@@ -285,13 +285,13 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
     private val pageBoundsClip = RectF(0f, 0f, 595.2756f, 841.8898f)
 
     /**
-     * CTG-DPI-1: 배경 흰 용지 `drawRect` 기록 [1] 과 2블록 clip 을 72dpi page-local 리터럴로
+     * CTG-DPI-1: 배경 흰 용지 `drawRect` 기록 [0] 과 2블록 clip 을 72dpi page-local 리터럴로
      * 봉인한다 — `clipRect` 는 [0] 텍스트 블록 다음 [1] element 블록 순으로 정확히 2회
      * 기록되며, 두 블록 모두 page bounds 로 clip extent 가 같다(D17=A) — extent 만으로는
      * 2블록 구조가 관측되지 않으므로 `hasSize(2)` 가 유일 판별자다.
      *
-     * 배경 `drawRect` 3회(그림자[0] / 흰 용지[1] / 테두리[2]) 중 [1] 의 4성분이 A4 세로
-     * 595.2756×841.8898px 리터럴과 일치함을 함께 봉인해, page-local px 좌표계(72dpi) 자체가
+     * 배경 `drawRect` 는 흰 용지 1회다(페이지 그림자 · 테두리는 화면 전용이라 렌더 파이프라인이 그리지
+     * 않는다). 그 4성분이 A4 세로 595.2756×841.8898px 리터럴과 일치함을 함께 봉인해, page-local px 좌표계(72dpi) 자체가
      * 흔들리면 clip 리터럴과 배경 리터럴이 동시에 깨지도록 한다.
      *
      * # pre-fix RED
@@ -320,10 +320,9 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         // 구동 치수는 실 결선 400×560 로 고정한다 (§2.14 4항) — 100×140 은 인코딩 스모크 전용.
         fitGenerator.renderToCanvas(canvas, stack.document, stack, bodies = TestBodies.store)
 
-        // 배경 drawRect 는 그림자[0] / 흰 용지[1] / 테두리[2] 순 3회 — 기록 [1] 대조
-        // (§2.14 배경 drawRect 호출 식별 규칙 — 첫 호출[0]은 SHADOW_OFFSET_PX 만큼 offset 되어 있다).
-        assertThat(backgroundRects).hasSize(3)
-        val whitePaper = backgroundRects[1]
+        // 배경 drawRect 는 흰 용지 1회 — 그림자 · 테두리(화면 전용)는 썸네일에 그려지지 않는다.
+        assertThat(backgroundRects).hasSize(1)
+        val whitePaper = backgroundRects[0]
         assertThat(whitePaper.left).isWithin(0.01f).of(0f)
         assertThat(whitePaper.top).isWithin(0.01f).of(0f)
         assertThat(whitePaper.right).isWithin(0.01f).of(595.2756f)
@@ -837,8 +836,8 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         assertThat(dx!!).isWithin(0.01f).of(0f)
         assertThat(dy!!).isWithin(0.01f).of(138.5859f)
 
-        assertThat(backgroundRects).hasSize(3)
-        val whitePaper = backgroundRects[1]
+        assertThat(backgroundRects).hasSize(1)
+        val whitePaper = backgroundRects[0]
         assertThat(whitePaper.left).isWithin(0.01f).of(0f)
         assertThat(whitePaper.top).isWithin(0.01f).of(0f)
         assertThat(whitePaper.right).isWithin(0.01f).of(841.8898f)
@@ -912,8 +911,8 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         assertThat(dx!!).isWithin(0.01f).of(0f)
         assertThat(dy!!).isWithin(0.01f).of(80.0f)
 
-        assertThat(backgroundRects).hasSize(3)
-        val whitePaper = backgroundRects[1]
+        assertThat(backgroundRects).hasSize(1)
+        val whitePaper = backgroundRects[0]
         assertThat(whitePaper.left).isWithin(0.01f).of(0f)
         assertThat(whitePaper.top).isWithin(0.01f).of(0f)
         assertThat(whitePaper.right).isWithin(0.01f).of(566.9291f)
@@ -963,7 +962,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
      * # 두 표본의 역할
      *
      * - **element 표본**: 채움 사각형 중심 → [Color.RED] 순색. "흰색이 아님" 이 아니라 채움
-     *   색과의 동등성을 요구해, 테두리·그림자 등 다른 비-흰색 산출에 걸리는 통과를 배제한다.
+     *   색과의 동등성을 요구해, 다른 비-흰색 산출에 걸리는 통과를 배제한다.
      * - **대조 표본**: 같은 페이지의 빈 contentArea 지점(page-local `(150, 300)px`) → 흰 용지.
      *   전면 도색류 회귀(clip 소멸로 페이지 전체가 채워지는 구현)를 배제한다.
      *
@@ -1068,15 +1067,11 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
      * 보이지 않는다 (AC1 — page 경계 **상한** 방향의 픽셀 증거, CTG-VIS-1 의 대칭 케이스).
      *
      * fixture: page-local `(-78.74, 472.44)`~`(511.81, 669.29)`px 채움 RECTANGLE — page
-     * **좌측** 경계(`x = 0`)를 넘어 page 밖(음수 page-local x)까지 뻗어 있다. 우측 경계
-     * 밖(`x > 595.2756`)은 [BackgroundRendererImpl] 의 그림자(`(4,4)` ~
-     * `(pageWidth+4, pageHeight+4)`, `SHADOW_OFFSET_PX = 4f`)가 무clip 으로 먼저 깔려
-     * 있어(P2/R11) 표본이 항상 회색이 되므로, 그림자가 닿지 않는 좌측(`x < 4`)을 택했다.
+     * **좌측** 경계(`x = 0`)를 넘어 page 밖(음수 page-local x)까지 뻗어 있다.
      *
      * # 표본 좌표 산출 (독립 리터럴 — production 산식 미호출)
      *
-     * page 원점을 막 벗어난 page-local `x = -3f`(< 0, element 범위 안이자 그림자 범위
-     * `x ≥ 4` 밖) 를 CTG-FIT-1 표면 리터럴(`scale = 0.665170f`, `translate = (2.0202f,
+     * page 원점을 막 벗어난 page-local `x = -3f`(< 0, element 범위 안) 를 CTG-FIT-1 표면 리터럴(`scale = 0.665170f`, `translate = (2.0202f,
      * 0f)`)로 환산하면 표면 `x ≈ 0px` — 400px 폭 안에 남는 극히 좁은 contain-fit **좌측
      * 여백 밴드**(약 2.02px, [CanvasThumbnailGenerator.renderToCanvas] 의
      * `computeContainPlacement` 산출) 안이다. `y = 550f` 는 element 세로 범위 안에서
@@ -1113,7 +1108,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         val bitmap = Bitmap.createBitmap(400, 560, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         // page 좌측 경계(x=0)를 막 벗어난 page-local 표본 → CTG-FIT-1 표면 리터럴로 환산한
-        // 표면 px 는 여전히 400px 폭 안(contain-fit 좌측 여백 밴드, 그림자 미도달 구간)이다.
+        // 표면 px 는 여전히 400px 폭 안(contain-fit 좌측 여백 밴드)이다.
         val marginBandPageLocalX = -3f
         val marginBandPageLocalY = 550f
         val bandSurfaceX = (marginBandPageLocalX * 0.665170f + 2.0202f).toInt()

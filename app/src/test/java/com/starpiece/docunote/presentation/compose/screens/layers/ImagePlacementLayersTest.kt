@@ -32,7 +32,7 @@ import com.starpiece.docunote.testImage
 import com.starpiece.docunote.TestBodies
 
 /**
- * 이미지 배치 모드의 시각 레이어 — dim 구멍 산출([placementDimHoles])과 고스트 그리기 본문([drawPlacementGhost]).
+ * 이미지 배치 모드의 시각 레이어 — dim 구멍 산출([visiblePageRectsContentPx])과 고스트 그리기 본문([drawPlacementGhost]).
  *
  * 픽셀 결과(반투명 · dim 농도 · 가림)는 실기기가 1차 근거다 — Robolectric 은 Canvas draw 람다를 실행하지 않으므로
  * 여기서는 draw 람다 밖으로 뗀 산출과 캔버스 호출만 잰다.
@@ -70,7 +70,7 @@ class ImagePlacementLayersTest : BaseTest() {
             dpi = dpi
         )
 
-        assertThat(placementDimHoles(viewportPages, dpi)).containsExactly(
+        assertThat(visiblePageRectsContentPx(viewportPages, dpi)).containsExactly(
             RectPx(0f, 0f, 720f, 720f),
             RectPx(180f, 720f, 540f, 1_440f)
         ).inOrder()

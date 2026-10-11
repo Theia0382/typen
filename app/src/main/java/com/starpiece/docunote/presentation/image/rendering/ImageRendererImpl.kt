@@ -101,20 +101,12 @@ class ImageRendererImpl(
         // ImageRendererImpl 가 Bitmap 디코딩 실패 시 placeholder 로 그리는 회색 박스 + X
         // 표시의 시각적 표현을 단일 진실 공급원으로 응집.
         //
-        // # BackgroundRenderer.companion 과의 의미 분리
+        // # 페이지 그림자 색과의 의미 분리
         //
-        // - PLACEHOLDER_STROKE_COLOR_HEX (#CCCCCC) 는
-        //   [com.starpiece.docunote.presentation.rendering.BackgroundRenderer.SHADOW_COLOR_HEX]
-        //   와 hex 값이 우연히 일치하지만 의미 분류가 다르다:
-        //   * BackgroundRenderer.SHADOW_COLOR_HEX = 페이지 그림자 (페이지 도메인)
-        //   * ImageRendererImpl.PLACEHOLDER_STROKE_COLOR_HEX = 디코딩 실패 fallback (이미지 도메인)
-        // - 향후 한쪽 도메인의 색상 정책이 변경되어도 다른 도메인에 영향 0
-        //   (의미적 결합 차단)
-        //
-        // # 패턴 미러링
-        //
-        // BackgroundRenderer.companion 에서 색상 / 치수 SSoT 를 응집한 정책을 본
-        // 위치에서도 동일 패턴 적용 — 모든 Renderer 의 SSoT 위치 정책 통일.
+        // PLACEHOLDER_STROKE_COLOR_HEX (#CCCCCC) 는 편집 화면의 페이지 그림자 색
+        // ([com.starpiece.docunote.presentation.compose.screens.layers.PageChromeStyle.SHADOW_COLOR])
+        // 과 값이 같지만 의미가 다르다 — placeholder 는 문서 렌더(모든 매체)의 대체 표시이고, 페이지
+        // 그림자는 화면 전용 표시 효과다. 한쪽 값을 바꿔도 다른 쪽은 따라가지 않는다.
         //
         // # 정책
         //
@@ -140,13 +132,8 @@ class ImageRendererImpl(
         /**
          * 이미지 placeholder 테두리 / X 표시 색상 (hex)
          *
-         * Bitmap 디코딩 실패 시 placeholder 박스 외곽선 + 내부 X 표시 (회색).
-         *
-         * # 의미 분리
-         *
-         * BackgroundRenderer.SHADOW_COLOR_HEX 와 hex 우연 일치하나 의미 분류 다름.
-         * 페이지 그림자 도메인과 이미지 placeholder 도메인의 시각적 응집은 우연이며
-         * 향후 한쪽이 변경되어도 다른 쪽 영향 0.
+         * Bitmap 디코딩 실패 시 placeholder 박스 외곽선 + 내부 X 표시 (회색). 화면 전용 페이지 그림자 색과
+         * 값이 같지만 의미가 달라 서로 따라가지 않는다(위 블록 주석).
          */
         const val PLACEHOLDER_STROKE_COLOR_HEX = "#CCCCCC"
 

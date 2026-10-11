@@ -24,7 +24,7 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
  * - 좌표 변환 (EMU ↔ pixel) — `CoordinateSystem` 책임
  * - Paint 생성 — `PaintPool` 책임
  * - 줄 바꿈 계산 — `ILineBreaker` / `LayoutEngine` 책임
- * - Page 격자 (배경 / 그림자 / 테두리) — [BackgroundRenderer] 책임
+ * - Page 배경 (용지) — [BackgroundRenderer] 책임
  * - 손글씨 / 도형 / 이미지 — [StrokeRenderer] / [ShapeRenderer] / [ImageRenderer] 책임
  *
  * # 좌표 계약 (Renderer spec §11.3)

@@ -78,8 +78,8 @@ class RenderingPipelineImpl(
         // (PageViewport.pageOriginContentPx). page A 의 translate 가 page B 에 누적되지 않도록
         // save / restore 로 transform 격리한다.
         //
-        // skipElementIds 는 Screen 매체 전용 — renderPage (PDF / Thumbnail)
-        // 경로는 본 인자를 미전달하므로 매체 무관성이 보존된다 (default emptySet).
+        // skipElementIds 는 편집 화면 전용 — PDF 의 renderPage 와 썸네일 · 스포이드 그림의
+        // renderViewport 호출은 본 인자를 넘기지 않으므로 매체 무관성이 보존된다 (default emptySet).
         viewportPages.forEach { viewport ->
             val origin = viewport.pageOriginContentPx
             canvas.save()
