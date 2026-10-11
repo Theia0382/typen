@@ -107,7 +107,7 @@ class ActionViewLifecycleTest {
 
         // 3. cold start with intent A — ActivityScenario 를 쓰지 않고 Instrumentation 으로 직접 띄워 인스턴스를 쥔다.
         //    ActivityScenario 는 Activity 의 현재 intent 가 처음 띄운 intent 와 맞을 때만 상태를 기록하는데,
-        //    MainActivity.onNewIntent 가 setIntent 로 현재 intent 를 바꾸므로 2차 intent 뒤의 상태를 기록하지 못한다
+        //    MainActivity.onNewIntent 가 setIntent 로 현재 intent 를 바꾸므로 2차 intent 뒤의 상태를 기록하지 못한다.
         //    앞 테스트가 남긴 task 를 비우고 새 인스턴스로 시작한다(ActivityScenario 와 같은 격리) — 남은 인스턴스가
         //    받으면 새 Activity 가 만들어지지 않아 startActivitySync 가 끝없이 기다린다
         val intentA = createActionViewIntent(fileA, DnoteFormat.MIME_TYPE)
