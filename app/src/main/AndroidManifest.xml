@@ -13,11 +13,11 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Docunote">
 
-        <!-- 단일 Activity 구성. launchMode=singleTop — ACTION_VIEW warm start 시 onNewIntent 활성화 -->
+        <!-- 단일 Activity 구성. launchMode=singleTask — 외부 열기(ACTION_VIEW)도 언제나 앱의 단일 task 의 이 인스턴스가 onNewIntent 로 받는다(보내는 앱의 task 에 두 번째 인스턴스를 만들지 않는다, ADR-0245) -->
         <activity
             android:name=".presentation.view.MainActivity"
             android:exported="true"
-            android:launchMode="singleTop"
+            android:launchMode="singleTask"
             android:screenOrientation="landscape"
             android:configChanges="orientation|screenSize|keyboard|keyboardHidden|navigation">
 

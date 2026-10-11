@@ -11,7 +11,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * [MainActivity] 의 매니페스트 `configChanges` 선언이 시스템에 파싱된 결과를 검증한다.
+ * [MainActivity] 의 매니페스트 `configChanges` · `launchMode` 선언이 시스템에 파싱된 결과를 검증한다.
+ *
+ * `launchMode` 는 단일 task(`singleTask`)여야 한다 — 외부 열기를 보내는 앱이 새 task 플래그 없이 보내도 앱의 기존
+ * task 의 인스턴스가 받아, 같은 문서의 편집 세션이 두 Activity 에 두 벌 생기지 않는다(ADR-0245, LM-0 · LM-1).
  *
  * 관측 대상은 `PackageManager.getActivityInfo(...).configChanges` — 병합 매니페스트를
  * 실 프레임워크 파서로 읽어낸 값이며, 매니페스트 소스 문자열을 재유도하지 않는다.
@@ -45,6 +48,10 @@ class MainActivityConfigChangesGuardTest : BaseTest() {
 
         // 시스템이 선언과 무관하게 OR 하는 비트 — 여집합 pin 의 허용 마스크에만 들어간다.
         const val AUTO_OR_MASK = BIT_MCC or BIT_MNC
+
+        // 독립 리터럴 — android.jar(compileSdk 36) 실측값. 전사 오타 방어는 LM-0 sanity 가 담당한다.
+        const val LAUNCH_SINGLE_TOP = 1
+        const val LAUNCH_SINGLE_TASK = 2
     }
 
     private fun declaredConfigChanges(): Int {
@@ -101,5 +108,24 @@ class MainActivityConfigChangesGuardTest : BaseTest() {
             "커버 축(orientation·screenSize·keyboard·keyboardHidden·navigation)·자동 OR(mcc·mnc) 밖 비트 관측: " +
                 "unexpected=0x%08X, 관측 configChanges=0x%08X".format(unexpected, raw)
         ).that(unexpected).isEqualTo(0)
+    }
+
+    private fun declaredLaunchMode(): Int {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        return context.packageManager
+            .getActivityInfo(ComponentName(context, MainActivity::class.java), 0)
+            .launchMode
+    }
+
+    @Test
+    fun `LM-0 리터럴이 프레임워크 상수와 일치한다`() {
+        assertWithMessage("LAUNCH_SINGLE_TOP").that(LAUNCH_SINGLE_TOP).isEqualTo(ActivityInfo.LAUNCH_SINGLE_TOP)
+        assertWithMessage("LAUNCH_SINGLE_TASK").that(LAUNCH_SINGLE_TASK).isEqualTo(ActivityInfo.LAUNCH_SINGLE_TASK)
+    }
+
+    @Test
+    fun `LM-1 MainActivity 는 앱의 단일 task 에 둔다`() {
+        assertWithMessage("관측 launchMode (1 = singleTop, 2 = singleTask)")
+            .that(declaredLaunchMode()).isEqualTo(LAUNCH_SINGLE_TASK)
     }
 }

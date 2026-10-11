@@ -534,7 +534,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
      * 버튼에는 `SetText` 액션이 없다 — 그 배제가 무너지는 회귀와 텍스트 필드를 섞지 않는다).
      *
      * 사슬 관통의 오라클은 `host.cutCalls == 1` 하나뿐이다 — 뒤따르는 선택 collapse·텍스트
-     * 소실 2단언은 프로덕션이 아니라 [CuttingTextClipboardHost] 가 `MainActivity.handleCutFromHost`
+     * 소실 2단언은 프로덕션이 아니라 [CuttingTextClipboardHost] 가 `SystemTextClipboardHost.cut`
      * 를 모사해 dispatch 한 [EditorCommand.DeleteSelection] 의 귀결(host 계약의 재현 확인)이다.
      */
     @OptIn(ExperimentalTestApi::class)

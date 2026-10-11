@@ -39,7 +39,7 @@ internal fun resolveTextContextMenuActions(kind: TextContextMenuRequest): List<T
  *
  * 이 값이 [com.starpiece.docunote.presentation.compose.screens.components.TextContextMenu] 의
  * `isActionEnabled` 술어로 전달되어, host 술어(판정 산식의 소유자는
- * [com.starpiece.docunote.presentation.view.MainActivity.canPasteFromHost])가 false 일 때
+ * [com.starpiece.docunote.presentation.compose.screens.editor.SystemTextClipboardHost.canPaste])가 false 일 때
  * 붙여넣기 항목을, [canSelectAll] 이 false 일 때(도메인 술어 산식의 소유자는
  * [com.starpiece.docunote.domain.editor.EditorEngine.canSelectPageText])는 전체 선택 항목을
  * 흐리게 표시 + tap 무시로 처분한다(항목 제거가 아니다). 잘라내기 · 삭제는

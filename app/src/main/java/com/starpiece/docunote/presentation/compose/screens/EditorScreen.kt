@@ -432,7 +432,7 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  * @param onDeleteAction 텍스트 context menu 삭제 항목 tap 시 host 로 위임하는 콜백 — 선택 범위
  *   삭제(`EditorCommand.DeleteSelection`)를 host 가 dispatch 한다.
  * @param canPasteFromHost 붙여넣기 가능한 텍스트 클립이 있는지 조회하는 host 술어(판정 산식의
- *   소유자는 [com.starpiece.docunote.presentation.view.MainActivity.canPasteFromHost]) — 텍스트
+ *   소유자는 [com.starpiece.docunote.presentation.compose.screens.editor.SystemTextClipboardHost.canPaste]) — 텍스트
  *   context menu 의 붙여넣기 항목 활성 여부(`isTextContextMenuActionEnabled`)로 그대로
  *   반영된다(내용 read 아님).
  * @param imeShrinkPx 호스트가 소프트 키보드 표출로 **추가로** 소비한 bottom px 를 되읽는 지연

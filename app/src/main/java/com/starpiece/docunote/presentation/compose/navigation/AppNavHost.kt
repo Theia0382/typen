@@ -161,11 +161,11 @@ fun AppNavHost(
         modifier = modifier,
     ) {
         composable(AppRoutes.LIBRARY) {
-            LibraryScreen(
-                onOpenEditor = { itemId ->
-                    navController.navigate(AppRoutes.editor(itemId))
-                },
-            )
+            // 이동 입력은 이 항목이 RESUMED 일 때만 받는다 — 연타가 Editor 를 두 번 쌓지 않는다
+            val openEditor = rememberResumedOnly<String> { itemId ->
+                navController.navigate(AppRoutes.editor(itemId))
+            }
+            LibraryScreen(onOpenEditor = openEditor)
         }
         composable(
             route = AppRoutes.EDITOR_PATTERN,
@@ -176,9 +176,12 @@ fun AppNavHost(
             val itemId = backStackEntry.arguments
                 ?.getString(AppRoutes.EDITOR_ARG_ITEM_ID)
                 ?: error("itemId is required for editor destination")
+            // 위로 이동의 모든 경로(앱 바 · 불러오기 실패 대화상자 닫기 · 복구 거절)가 이 한 람다를 지난다 —
+            // 연타가 시작 destination 까지 꺼내지 않는다
+            val navigateUp = rememberResumedOnly { navController.popBackStack() }
             EditorScreenHost(
                 itemId = itemId,
-                onNavigateUp = { navController.popBackStack() }
+                onNavigateUp = navigateUp,
             )
         }
     }
