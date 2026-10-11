@@ -1034,7 +1034,7 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 |---|---|---|---|
 | 복구 제안 | 편집 진입 호스트 | §9.2 | 밖 tap · back 으로 닫히지 않는다 — 복구 · 폐기 중 하나를 골라야 한다([Editor Spec](/Specs/editor/docunote-editor-spec) §21.4 · [ADR-0046](/Decisions/ADR-0046-복구스냅샷수명정책)) |
 | 로드 실패 | 편집 진입 호스트 | §9.2 | 확인 · 밖 tap · back 모두 위로 이동 |
-| 페이지 삭제 확인 | Editor 화면 | 페이지 삭제 요청 ∧ tap 시점에 스냅숏한 삭제 대상(사이드바 하이라이트 페이지)이 비어 있지 않음 | 삭제(오류 색)는 같은 스냅숏의 페이지로 `deletePage` 뒤 닫기, 취소 · 밖 tap · back 은 닫기만 한다. 문면에 대상 페이지 번호를 적는다(번호가 없으면 "이 페이지" — [ADR-0098](/Decisions/ADR-0098-페이지삭제확인문면의대상번호표기) · [Editor Spec](/Specs/editor/docunote-editor-spec) §8.7.7). 번호와 지우는 페이지가 같은 스냅숏에서 나온다([ADR-0233](/Decisions/ADR-0233-페이지단위명령의대상은사이드바하이라이트페이지)) |
+| 페이지 삭제 확인 | Editor 화면 | 페이지 삭제 요청 ∧ tap 시점에 스냅숏한 삭제 대상(사이드바 하이라이트 페이지)이 비어 있지 않음 (대상이 문서에 없으면 스냅숏이 없어 대화상자를 열지 않는다 — [ADR-0233](/Decisions/ADR-0233-페이지단위명령의대상은사이드바하이라이트페이지)) | 삭제(오류 색)는 같은 스냅숏의 페이지로 `deletePage` 뒤 닫기, 취소 · 밖 tap · back 은 닫기만 한다. 문면에 대상 페이지 번호를 적는다([ADR-0098](/Decisions/ADR-0098-페이지삭제확인문면의대상번호표기) · [Editor Spec](/Specs/editor/docunote-editor-spec) §8.7.7). 번호와 지우는 페이지가 같은 스냅숏에서 나온다([ADR-0233](/Decisions/ADR-0233-페이지단위명령의대상은사이드바하이라이트페이지)) |
 | 저장 실패 상세 | 앱 바 | 오류 드롭다운 "에러 전문 보기" | 닫기 버튼 · 밖 tap · back |
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/RecoveryProposalDialog.kt:RecoveryProposalDialog` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/LoadFailedDialog.kt:LoadFailedDialog` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/DeletePageConfirmDialog.kt:DeletePageConfirmDialog` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorAppBar.kt:EditorAppBar`
