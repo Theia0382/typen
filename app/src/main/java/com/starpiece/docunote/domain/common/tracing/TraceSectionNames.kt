@@ -7,6 +7,9 @@ package com.starpiece.docunote.domain.common.tracing
  * 문자열을 쓴다. 측정 결과의 보고 도구(`tools/frame_report.py`)는 시나리오마다 이 구간들의 횟수로 측정이 의도한 경로를
  * 구동했는지를 가린다 — 이름을 바꾸면 세 곳을 함께 바꾼다. 구간은 tracing 이 꺼져 있으면 활성 여부 검사만 한다.
  *
+ * 재구성 구간(`COMPOSE_*`)은 기록용이다 — 재구성 스코프 본문 맨 앞의 빈 구간이라 그 본문이 실행된 횟수를 세고, 보고 도구는
+ * 횟수만 적을 뿐 시나리오 유효성 판정에 쓰지 않는다.
+ *
  * domain 에 두는 이유: 호출자가 application(`EditorViewModel`)과 presentation 두 레이어이고, 상수뿐이라 Android
  * 의존이 없다. 구간 호출 자체는 domain 밖에서만 한다.
  */
@@ -25,4 +28,13 @@ object TraceSectionNames {
 
     /** 편집 명령 실행(`EditorEngine.execute` — 텍스트 재배치 · 레이아웃 갱신 포함). */
     const val DISPATCH = "Docunote:dispatch"
+
+    /** 편집 화면 루트 Composable(`EditorScreen`) 본문의 실행 — 루트 재구성 스코프가 다시 구성될 때마다 한 번. */
+    const val COMPOSE_EDITOR_SCREEN = "Docunote:composeEditorScreen"
+
+    /** 편집 화면 Scaffold content 람다 본문의 실행 — 콘텐츠 캔버스 · 툴바를 담는 재구성 스코프. */
+    const val COMPOSE_EDITOR_SCREEN_CONTENT = "Docunote:composeEditorScreenContent"
+
+    /** 콘텐츠 캔버스 Composable(`EditorCanvas`) 본문의 실행. */
+    const val COMPOSE_EDITOR_CANVAS = "Docunote:composeEditorCanvas"
 }

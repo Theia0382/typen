@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.tracing.trace
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.application.viewmodel.DeletePageTarget
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
@@ -72,6 +73,7 @@ import com.starpiece.docunote.presentation.compose.screens.model.resolveSelected
 import com.starpiece.docunote.presentation.compose.screens.model.resolveShapeStyleTarget
 import com.starpiece.docunote.presentation.compose.screens.model.selectedElementMenuActionsFor
 import com.starpiece.docunote.di.EditorDependencies
+import com.starpiece.docunote.domain.common.tracing.TraceSectionNames
 import com.starpiece.docunote.domain.document.OverlayReorder
 import com.starpiece.docunote.domain.document.findParagraph
 import com.starpiece.docunote.domain.document.findRunAtOffset
@@ -473,6 +475,8 @@ fun EditorScreen(
     onViewportAnchorCaptured: (ViewportAnchor?) -> Unit,
     pageFlowAxis: PageFlowAxis,
 ) {
+    // 재구성 계측 — 이 본문이 실행될 때마다 구간 하나(프레임 측정 · 재구성 가드가 센다)
+    trace(TraceSectionNames.COMPOSE_EDITOR_SCREEN) {}
     // InputMode State Hoisting (Single Source of Truth)
     var inputMode by rememberSaveable(stateSaver = InputModeSaver) {
         mutableStateOf(initialInputMode)
@@ -1585,6 +1589,8 @@ fun EditorScreen(
         modifier = modifier.fillMaxSize(),
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { paddingValues ->
+        // 재구성 계측 — 이 content 람다 본문이 실행될 때마다 구간 하나
+        trace(TraceSectionNames.COMPOSE_EDITOR_SCREEN_CONTENT) {}
         // 조합 중인 글자의 모델 범위 — EditorCanvas 가 그 아래에 조합 구간 표지(밑줄)를 긋는다.
         //   판정 · 범위는 coordinator 의 composingRange(조합 중 서식 적용과 같은 판정)가 정하고, 버퍼 ·
         //   문서 · 커서가 바뀔 때만 다시 부른다. 버퍼를 읽는 범위를 IME 통로 필드와 같은 이 람다로
