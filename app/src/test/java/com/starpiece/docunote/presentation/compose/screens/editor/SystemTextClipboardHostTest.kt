@@ -9,12 +9,12 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.presentation.view.MainActivity
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import org.junit.Test
 import org.junit.runner.RunWith
-import com.starpiece.docunote.presentation.view.MainActivity
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -97,6 +97,7 @@ class SystemTextClipboardHostTest : BaseTest() {
         assertThat(clip).isNotNull()
         assertThat(clip!!.getItemAt(0).text.toString()).isEqualTo("선택된 텍스트")
         verify(exactly = 1) { editorViewModel.selectedText() }
+        verify(exactly = 0) { editorViewModel.dispatch(any()) }
         // API 33(TIRAMISU)+ 는 시스템이 자체 복사 확인 UI 를 표시하므로 앱 Toast 를 생략한다.
         assertThat(ShadowToast.shownToastCount()).isEqualTo(0)
     }
@@ -159,31 +160,6 @@ class SystemTextClipboardHostTest : BaseTest() {
 
         verify(exactly = 0) { editorViewModel.dispatch(any()) }
         assertThat(ShadowToast.shownToastCount()).isEqualTo(0)
-    }
-
-    @Test
-    fun `copy writes selectedText to clipboard without dispatch`() {
-        val host = newHost()
-        val editorViewModel = mockk<EditorViewModel>(relaxed = true)
-        every { editorViewModel.selectedText() } returns "선택된 텍스트"
-
-        host.copy(editorViewModel)
-
-        val clip = clipboardManager().primaryClip
-        assertThat(clip).isNotNull()
-        assertThat(clip!!.getItemAt(0).text.toString()).isEqualTo("선택된 텍스트")
-        verify(exactly = 0) { editorViewModel.dispatch(any()) }
-    }
-
-    @Test
-    fun `paste dispatches InsertText for a text-plain clip`() {
-        val host = newHost()
-        clipboardManager().setPrimaryClip(ClipData.newPlainText("l", "clip"))
-        val editorViewModel = mockk<EditorViewModel>(relaxed = true)
-
-        host.paste(editorViewModel)
-
-        verify(exactly = 1) { editorViewModel.dispatch(EditorCommand.InsertText("clip")) }
     }
 
     @Test

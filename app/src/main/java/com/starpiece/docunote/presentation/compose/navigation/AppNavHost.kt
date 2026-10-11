@@ -76,7 +76,7 @@ import org.koin.core.context.GlobalContext
  *    로 reset → 다음 LaunchedEffect 트리거에서 `viewIntent == null` 분기로 즉시 return.
  *
  * SRP: NavHost = 라우팅 + 외부 진입 결선 책임. ViewModel 초기화는 EditorScreenHost가, Activity-level
- * 책임 (Clipboard, KeyboardShortcut)은 MainActivity가 담당한다.
+ * 책임(시스템 UI · ACTION_VIEW 캡처 · 텍스트 클립보드 host provide)은 MainActivity가 담당한다.
  *
  * @param navController NavController 인스턴스 (기본값: rememberNavController). 테스트/Preview 용이성.
  * @param pendingViewIntent MainActivity 가 hoist 한 ACTION_VIEW intent state.

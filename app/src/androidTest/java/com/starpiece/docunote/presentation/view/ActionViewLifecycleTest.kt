@@ -30,7 +30,7 @@ import java.io.File
  *
  * # 케이스 매핑 (Planning §7.1.3)
  *
- * - AV-7: warm start (singleTop) — onNewIntent 처리 → 새 import 가 추가로 발생
+ * - AV-7: warm start (singleTask) — onNewIntent 처리 → 새 import 가 추가로 발생
  * - AV-8: cold start (savedInstanceState=null) — onCreate 의 ACTION_VIEW 분기로 처리
  * - AV-9: configuration change recreate — savedInstanceState != null → 동일 intent 재처리 안 함
  *
@@ -69,11 +69,11 @@ class ActionViewLifecycleTest {
     }
 
     // ─────────────────────────────────────────────────────────────
-    // AV-7: warm start (singleTop) — onNewIntent 처리
+    // AV-7: warm start (singleTask) — onNewIntent 처리
     // ─────────────────────────────────────────────────────────────
 
     /**
-     * AV-7: launchMode=singleTop (D5) 환경에서 Activity 가 활성화된 상태에서 새 ACTION_VIEW 가
+     * AV-7: launchMode=singleTask(ADR-0245) 환경에서 Activity 가 활성화된 상태에서 새 ACTION_VIEW 가
      * 들어오면 onNewIntent 가 호출되고 두 번째 import 가 추가로 처리되어야 한다.
      *
      * 흐름:
@@ -83,7 +83,7 @@ class ActionViewLifecycleTest {
      * 검증: 최종 count = baseline + 2 (= import A + import B).
      */
     @Test
-    fun av7_warmStart_singleTop_handlesSecondActionView() = runBlocking {
+    fun av7_warmStart_singleTask_handlesSecondActionView() = runBlocking {
         // 1. fixture A
         val sourceA = repository.createDocument(displayName = "AV-7 Source A")
         val fileA = createTempFixture("av7-a.dnote").also {
@@ -112,10 +112,10 @@ class ActionViewLifecycleTest {
             )
 
             // 5. warm start: Activity 가 RESUMED 상태에서 두 번째 ACTION_VIEW 발사
-            //    `Activity.startActivity(intent)` + singleTop → onNewIntent 호출
+            //    `Activity.startActivity(intent)` + singleTask → onNewIntent 호출
             val intentB = createActionViewIntent(fileB, DnoteFormat.MIME_TYPE)
             scenario.onActivity { activity ->
-                // launchMode=singleTop: 동일 Activity 인스턴스가 top 에 있으므로 onNewIntent 로 전달.
+                // launchMode=singleTask: 앱 task 의 기존 인스턴스가 onNewIntent 로 받는다.
                 activity.startActivity(intentB)
             }
 

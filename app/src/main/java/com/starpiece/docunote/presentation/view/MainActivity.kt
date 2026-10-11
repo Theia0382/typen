@@ -126,9 +126,9 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * Warm start ACTION_VIEW 처리 (singleTop 패턴).
+     * Warm start ACTION_VIEW 처리 (singleTask — 앱 task 의 기존 인스턴스가 새 intent 를 받는다).
      *
-     * `setIntent(intent)` 는 singleTop 표준 패턴 — 이후 `getIntent()` 호출이 새 intent 를
+     * `setIntent(intent)` 는 onNewIntent 의 표준 패턴 — 이후 `getIntent()` 호출이 새 intent 를
      * 반환하도록 보장한다. 이후 [extractViewIntent] 로 ACTION_VIEW 만 필터하여 [pendingViewIntent]
      * 로 hoist.
      */

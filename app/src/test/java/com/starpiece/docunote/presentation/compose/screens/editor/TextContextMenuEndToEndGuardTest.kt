@@ -498,7 +498,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
 
     /**
      * [TextClipboardHost] 로컬 fake — 아래 `E2E-S12` 전용. [RecordingTextClipboardHost] 는 호출
-     * 횟수만 기록하고 문서를 건드리지 않으므로(host 는 프로덕션에서 `MainActivity` 가 클립보드
+     * 횟수만 기록하고 문서를 건드리지 않으므로(host 는 프로덕션에서 `SystemTextClipboardHost` 가 클립보드
      * 기록 뒤 별도로 `EditorCommand.DeleteSelection` 을 dispatch 한다), 그 host 만으로는 키
      * 사슬을 관통한 뒤의 선택 collapse·텍스트 소실을 관측할 수 없다. 이 fake 는 호출 기록에 더해
      * 프로덕션 host 와 동형으로 `DeleteSelection` 을 직접 dispatch 해, 사슬 종단 뒤의 문서
