@@ -44,8 +44,8 @@ DISPATCH = "Docunote:dispatch"
 COMPOSE_EDITOR_SCREEN = "Docunote:composeEditorScreen"
 COMPOSE_EDITOR_SCREEN_CONTENT = "Docunote:composeEditorScreenContent"
 COMPOSE_EDITOR_CANVAS = "Docunote:composeEditorCanvas"
-# Compose 런타임 1.7.3 이 찍는 구간 — 앱 사본이 아니다. composition 하나를 구성할 때마다(새 composition 의 첫 구성 포함)
-# 하나(재구성의 증거)
+# Compose 런타임 1.7.3 이 찍는 구간 — 앱 사본이 아니다. composition 하나를 구성 · 재구성할 때마다(새 composition 의 첫 구성,
+# 파생 상태 값만 다시 셈해 스코프를 다시 실행하지 않는 처리 포함) 하나 — 스코프의 재실행은 앱 재구성 구간으로 읽는다
 COMPOSITION_RECOMPOSE = "Compose:recompose"
 # 프레임마다 그 프레임의 재구성 처리 전체를 감싸는 구간 — 횟수가 아니라 프레임당 시간으로 적는다
 RECOMPOSER_RECOMPOSE = "Recomposer:recompose"

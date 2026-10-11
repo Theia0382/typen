@@ -12,7 +12,7 @@
 
 편집 화면에는 조작하는 동안 프레임마다 새 값이 나오는 상태가 넷 있다 — 선택 도형 · 이미지 element(이동 · 크기 · 회전 · crop 드래그), 도형 그리기 미리보기, 이미지 배치 고스트, 뷰포트 변환(pan · zoom). Editor 화면 루트 Composable 은 선택 element 를 본문에서 읽어 툴바 패널의 스타일 · 도형 종류를 파생했고, 콘텐츠 캔버스 Composable 은 네 상태를 모두 본문에서 읽었다. 그래서 값이 바뀌는 프레임마다 두 본문(각각 1,800 · 2,000 줄 규모)이 다시 구성됐다.
 
-측정 기준선(SM-X910, 비디버그 측정 빌드, 시나리오별 5 회차)에서 UI 스레드 프레임 시간 P50 가운데 Compose 재구성 처리(`Recomposer:recompose`)의 몫은 element 드래그 1.80 / 4.03 ms, pan 0.83 / 2.91 ms, pinch 0.70 / 2.63 ms 였다. element 드래그는 한 프레임에 composition 이 셋 다시 구성됐다. 다만 같은 프레임의 RenderThread 비용(P50 4.5 ~ 6.1 ms)은 재구성과 무관해, 재구성을 없애도 120Hz 판정(frameOverrunMs P95 ≤ 0)이 달성에 이를 것으로 보지는 않았다.
+측정 기준선(SM-X910, 비디버그 측정 빌드, 시나리오별 5 회차)에서 UI 스레드 프레임 시간 P50 가운데 Compose 재구성 처리(`Recomposer:recompose`)의 몫은 element 드래그 1.80 / 4.03 ms, pan 0.83 / 2.91 ms, pinch 0.70 / 2.63 ms 였다. element 드래그는 한 프레임에 composition 구성 처리(`Compose:recompose`)가 셋 열렸다. 다만 같은 프레임의 RenderThread 비용(P50 4.5 ~ 6.1 ms)은 재구성과 무관해, 재구성을 없애도 120Hz 판정(frameOverrunMs P95 ≤ 0)이 달성에 이를 것으로 보지는 않았다.
 
 뷰포트 변환의 읽기를 옮기면 변환 노드(inner Box)의 modifier 형태가 바뀐다. 그 노드는 정변환 권위(`TransformState.graphicsLayerSpec` 단일 산출 — 배율 · 이동 · center-pivot 변환 원점 · 노드 예산 절사한 padded 치수)를 layer 로 인코딩하는 자리이고, 콘텐츠 앵커 노드의 조상 clip 소유가 viewport 하나뿐이라는 봉인 가드가 그 조상 체인의 modifier 원소를 관측한다. 람다형 `graphicsLayer { }` 는 clip 값을 관측면에 싣지 않아 그 봉인이 "판정 불능"으로 실패한다.
 
