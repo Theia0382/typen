@@ -1119,8 +1119,7 @@ fun EditorCanvas(
     }
 
     // 가시 [PageViewport] list — culling 의 주축 offset 은 [transformState] 에서 읽는다
-    //   (page scroll = TransformState 단독 SSoT). document / transformState / viewportSize
-    //   변경 시 재산출.
+    //   (page scroll = TransformState 단독 SSoT). remember 키 중 하나가 바뀔 때만 재산출한다.
     val viewportPages = remember(document, transformState, viewportSize, dpi, appliedAxis) {
         // 재산출 횟수가 프레임 측정의 지표다(구간은 remember 재계산 때만 생긴다)
         trace(TraceSectionNames.PAGE_VIEWPORTS) {
@@ -1711,16 +1710,20 @@ fun EditorCanvas(
                     val saveCount = nativeCanvas.save()
                     try {
                         nativeCanvas.translate(visibleWidthPx, visibleHeightPx)
-                        renderingPipeline.renderViewport(
-                            canvas = nativeCanvas,
-                            document = document,
-                            viewportPages = viewportPages,
-                            mediaContext = mediaContext,
-                            // ephemeral-active 동안 ephemeral-body 가 그리는 id 를 committed 합성에서
-                            //   제외 — ephemeral-body([ShapeLayer]/[ImageLayer])와 동일 게이팅 술어
-                            //   단일 참조(skipElementIds SSoT). 정지 시점엔 emptySet → 본체 담당.
-                            skipElementIds = skipElementIds
-                        )
+                        // 콘텐츠 재기록이 프레임 측정의 지표다 — 구간을 이 호출부에 두어 같은 렌더 진입을 쓰는 썸네일 ·
+                        //   스포이드 색 캡처는 세지 않는다
+                        trace(TraceSectionNames.RENDER_VIEWPORT) {
+                            renderingPipeline.renderViewport(
+                                canvas = nativeCanvas,
+                                document = document,
+                                viewportPages = viewportPages,
+                                mediaContext = mediaContext,
+                                // ephemeral-active 동안 ephemeral-body 가 그리는 id 를 committed 합성에서
+                                //   제외 — ephemeral-body([ShapeLayer]/[ImageLayer])와 동일 게이팅 술어
+                                //   단일 참조(skipElementIds SSoT). 정지 시점엔 emptySet → 본체 담당.
+                                skipElementIds = skipElementIds
+                            )
+                        }
                     } finally {
                         nativeCanvas.restoreToCount(saveCount)
                     }

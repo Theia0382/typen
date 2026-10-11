@@ -11,13 +11,16 @@ package com.starpiece.docunote.domain.common.tracing
  * 의존이 없다. 구간 호출 자체는 domain 밖에서만 한다.
  */
 object TraceSectionNames {
-    /** 콘텐츠 Canvas 에 가시 페이지 본문을 그리는 렌더 진입(`RenderingPipeline.renderViewport`). */
+    /**
+     * 편집 화면 콘텐츠 Canvas 의 가시 페이지 본문 그리기(그 Canvas 의 `RenderingPipeline.renderViewport` 호출). 같은 렌더
+     * 진입을 쓰는 썸네일 생성 · 스포이드 색 캡처는 세지 않는다.
+     */
     const val RENDER_VIEWPORT = "Docunote:renderViewport"
 
-    /** 편집 화면의 가시 페이지 목록 재산출(문서 · 변환 상태 · viewport 크기가 바뀔 때). */
+    /** 편집 화면의 가시 페이지 목록 재산출(그 목록의 remember 키가 바뀔 때만). */
     const val PAGE_VIEWPORTS = "Docunote:pageViewports"
 
-    /** 진행 중 손글씨 획의 미리보기 그리기(획이 있을 때만). */
+    /** 진행 중 손글씨 획의 미리보기 그리기(획이 있을 때만 — 지우개 커서만 그릴 때는 세지 않는다). */
     const val INK_PREVIEW = "Docunote:inkPreview"
 
     /** 편집 명령 실행(`EditorEngine.execute` — 텍스트 재배치 · 레이아웃 갱신 포함). */

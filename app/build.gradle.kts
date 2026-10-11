@@ -214,7 +214,7 @@ dependencies {
     implementation(libs.koin.android)
     implementation(libs.koin.androidx.compose)
 
-    // 프레임 측정 trace 구간(domain/common/tracing/TraceSectionNames) — tracing 이 꺼져 있으면 활성 여부 검사만 한다
+    // 프레임 측정 trace 구간의 trace {} (구간 이름 · 비용은 domain/common/tracing/TraceSectionNames)
     implementation(libs.androidx.tracing.ktx)
 
     // 기준 프로필 설치 — 프레임 측정의 CompilationMode 가 API 34 이상 기기에서 1.4.0 이상을 요구한다(Compose 전이 판은 1.3.1)

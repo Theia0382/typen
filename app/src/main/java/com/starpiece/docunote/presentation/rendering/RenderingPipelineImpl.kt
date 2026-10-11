@@ -1,8 +1,6 @@
 package com.starpiece.docunote.presentation.rendering
 
 import android.graphics.Canvas
-import androidx.tracing.trace
-import com.starpiece.docunote.domain.common.tracing.TraceSectionNames
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.Page
@@ -82,14 +80,12 @@ class RenderingPipelineImpl(
         //
         // skipElementIds 는 Screen 매체 전용 — renderPage (PDF / Thumbnail)
         // 경로는 본 인자를 미전달하므로 매체 무관성이 보존된다 (default emptySet).
-        trace(TraceSectionNames.RENDER_VIEWPORT) {
-            viewportPages.forEach { viewport ->
-                val origin = viewport.pageOriginContentPx
-                canvas.save()
-                canvas.translate(origin.x, origin.y)
-                pageRenderer.render(canvas, document, viewport.page, mediaContext, skipElementIds)
-                canvas.restore()
-            }
+        viewportPages.forEach { viewport ->
+            val origin = viewport.pageOriginContentPx
+            canvas.save()
+            canvas.translate(origin.x, origin.y)
+            pageRenderer.render(canvas, document, viewport.page, mediaContext, skipElementIds)
+            canvas.restore()
         }
     }
 }
