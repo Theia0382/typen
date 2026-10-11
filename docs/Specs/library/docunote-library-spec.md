@@ -717,7 +717,7 @@ Library destination 의 행동 계약이다. 화면이 라우트에 붙는 자�
 
 ### 11.3 카드 [계약]
 
-- 5:7 비율 카드. 위는 썸네일 영역(남는 높이 전부, 배경은 흰 용지와 구분되는 면 색 `surfaceContainerHighest` — 비트맵이 있으면 비율을 유지해 맞춰 그리고, 없으면 빈 영역). 썸네일은 페이지 밖이 투명이고 페이지 그림자 · 테두리가 없으므로([Renderer Spec](/Specs/renderer/docunote-renderer-spec) §6.3 · §27) 이 배경이 흰 페이지의 모양을 드러낸다, 아래는 두 줄 — 표시명(한 줄, 넘치면 말줄임) + 더보기 버튼(48 dp) / 크기 + 수정일.
+- 5:7 비율 카드. 위는 썸네일 영역(남는 높이 전부, 배경은 흰 용지와 구분되는 면 색 `surfaceContainerHighest` — 비트맵이 있으면 비율을 유지해 맞춰 그리고, 없으면 빈 영역. 썸네일은 페이지 밖이 투명이고 페이지 그림자 · 테두리가 없으므로([Renderer Spec](/Specs/renderer/docunote-renderer-spec) §6.3 · §27) 이 배경이 흰 페이지의 모양을 드러낸다), 아래는 두 줄 — 표시명(한 줄, 넘치면 말줄임) + 더보기 버튼(48 dp) / 크기 + 수정일.
 - 크기는 `formatFileSize`([UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §8), 수정일은 항목 수정 시각을 `yyyy-MM-dd`(기기 기본 지역 · 시간대)로 쓴다.
 - 카드 탭 → 그 항목의 Editor 로 이동한다.
 - 더보기 메뉴: 이름 변경 · 내보내기 · PDF로 내보내기 · 구분선 · 삭제(오류 색). 항목을 누르면 메뉴를 닫고 동작한다(§11.4).

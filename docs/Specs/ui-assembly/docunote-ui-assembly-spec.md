@@ -797,7 +797,7 @@ IME 세션 활성 상태는 Editor 화면의 `remember` 불리언이며 쓰는 �
 
 1. **viewport 노드** — 콘텐츠 캔버스가 받은 modifier 위에 viewport clip 과 크기 관측을 붙인다(clip 의 소유 — [ADR-0026](/Decisions/ADR-0026-캔버스콘텐츠의viewport경계클리핑소유)). 크기 콜백이 viewport 크기와 초기 배치 기준 크기(폭은 viewport 폭, 높이는 viewport 높이 + IME 추가 축소량 — §10.3)를 함께 갱신한다.
 2. **변환 노드** — TopStart 정렬 · 상한 없는 wrap 으로 layout 원점을 viewport 좌상단에 고정하고, 노드 치수를 `graphicsLayerSpec` 이 낸 padded 치수로 강제하며, 같은 산출의 배율 · 이동 · 변환 원점으로 graphicsLayer 를 건다(UI-INV2).
-3. **페이지 chrome 레이어** — 변환 노드의 첫 자식이라 본문 Canvas 아래에 합성된다. 변환 노드를 채우며 본문 Canvas 와 같은 draw 무효화 격리 layer 를 가지고, 가시 크기만큼 평행 이동한 뒤 가시 페이지 사각형(배치 dim 과 같은 산출 — 가시 페이지 · dpi 로 기억해 두 레이어가 같은 목록을 읽는다)마다 페이지 그림자와 용지 바깥 1 content px 테두리를 그린다. 문서가 아니라 화면 표시 효과라 렌더 파이프라인 밖에 있다([Renderer Spec](/Specs/renderer/docunote-renderer-spec) §27 · [ADR-0238](/Decisions/ADR-0238-렌더파이프라인은문서만그리고화면표시효과는형제레이어가그린다)).
+3. **페이지 chrome 레이어** — 변환 노드의 첫 자식이라 본문 Canvas 아래에 합성된다. 변환 노드를 채우며 본문 Canvas 와 같은 draw 무효화 격리 layer 를 가지고, 가시 크기만큼 평행 이동한 뒤 가시 페이지 사각형(배치 dim 과 같은 산출)마다 페이지 그림자와 선 전체가 용지 바깥에 놓이는 테두리를 그린다. 문서가 아니라 화면 표시 효과라 렌더 파이프라인 밖에 있다([Renderer Spec](/Specs/renderer/docunote-renderer-spec) §27 · [ADR-0238](/Decisions/ADR-0238-렌더파이프라인은문서만그리고화면표시효과는형제레이어가그린다)).
 4. **본문 Canvas** — 변환 노드를 채우며 draw 무효화 격리 layer 를 가진다([ADR-0028](/Decisions/ADR-0028-caret무효화격리철회및소비측단독격리)). 가시 크기만큼 평행 이동한 뒤 `renderViewport` 에 문서 · 가시 페이지 · 화면 매체(원본 조회는 편집 ViewModel 의 `bodies` — 편집 ViewModel 이 없는 합성은 빈 저장소) · 합성 제외 element(§14.3)를 넘겨 문서(용지 · 본문)를 그린다.
 5. **콘텐츠 앵커 노드** — 가시 크기만큼 offset 하고, 크기는 누적 콘텐츠 치수를 노드 extent 예산으로 절사한 값이다. 그 안에 맞춤 상자 측정 앵커 노드(그리지 않는다 — 크기는 상하 배열이면 문서 최대 폭 × 첫 페이지 높이, 좌우 배열이면 첫 페이지 폭 × 문서 최대 높이)와 시각 레이어(§14.2)가 놓인다.
 6. **입력 어댑터** — 변환 노드 밖, viewport 노드의 직접 자식이다(화면 px).
@@ -1126,7 +1126,7 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | [ADR-0022](/Decisions/ADR-0022-Editor기본focus재획득의편집형양보조건화) | Editor 기본 focus 재획득의 편집형 양보 조건화 | IME 통로 필드의 focus 재획득 결선(§13.2). 양보 요청을 편집형 필드로 한정한 항은 색상 팔레트 모달 창의 컴포지션 수명 양보에 한해 [ADR-0153](/Decisions/ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회) 이 부분 대체 |
 | [ADR-0024](/Decisions/ADR-0024-gesture경로document신선도의provider승격) | gesture 경로 document 신선도의 provider 승격 | 입력 어댑터에 넘기는 문서 provider(§11.2) |
 | [ADR-0026](/Decisions/ADR-0026-캔버스콘텐츠의viewport경계클리핑소유) | viewport 경계 clip 의 Editor 합성층 소유 | viewport 노드의 clip(§14.1) |
-| [ADR-0028](/Decisions/ADR-0028-caret무효화격리철회및소비측단독격리) | caret 무효화 격리 철회 — draw 무효화 격리는 소비측 단독 배치 | 본문 Canvas 만 격리 layer 를 가진다(§14.1) |
+| [ADR-0028](/Decisions/ADR-0028-caret무효화격리철회및소비측단독격리) | caret 무효화 격리 철회 — draw 무효화 격리는 소비측 단독 배치 | 격리 layer 는 소비측 노드(본문 Canvas · 페이지 chrome 레이어)만 가지고 caret 같은 무효화 원인측에는 두지 않는다(§14.1) |
 | [ADR-0029](/Decisions/ADR-0029-격상실패표면화및관측성정책) | 격상 실패의 사용자 표면화와 관측성 | 명령 결과 Snackbar(§18.3) |
 | [ADR-0034](/Decisions/ADR-0034-여백프리셋의도채널의owner전환재seed) | 여백 프리셋 의도 채널의 owner 페이지 전환 재-seed | 여백 프리셋 의도의 재-seed(§17.3) |
 | [ADR-0038](/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅) | 표시 경계의 자기정합 — 매체 · 로드 진입점의 재-layout 채택 | 설치 대상이 스코프 재-layout 산출(§9.4) |
