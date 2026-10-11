@@ -682,7 +682,7 @@ object LinePaintConfigurator {
 | dpi | 디바이스 density (xhdpi / xxhdpi / xxxhdpi 등) |
 | clip | §3.3 의 순차 2블록(텍스트·element 모두 page bounds) — 전 매체 공통, Renderer 가 분배하는 Screen 전용 clip 없음 (viewport clip 은 별개 — 소유자는 Editor 합성층, §6.1.1) |
 | dirtyRect | 변경 영역 — Compose recomposition / Editor mutation 결과 |
-| 목표 frame time | < 8.3ms (120Hz) |
+| 목표 frame time | §10.1 |
 
 **Viewport 기반 렌더링**: ViewportCalculator 가 가시 영역과 교차하는 페이지를 `List<PageViewport>` (page + content px 공간의 페이지 원점, §3.4) 로 산출한 후, RenderingPipeline 의 `renderViewport` 진입점에 전달합니다. clip 은 §3.3 의 순차 2블록이 전 매체 공통 적용됩니다.
 
@@ -1174,7 +1174,7 @@ LayoutEngine cache miss 시에는 Renderer 가 `getLineLayout` 호출로 강제 
 
 | 항목 | 목표 |
 |------|------|
-| Screen frame time | < 8.3 ms (120Hz) |
+| Screen frame time | 120Hz (프레임 예산 8.3 ms) — 판정 정의(시나리오별 `frameOverrunMs` P95 ≤ 0, 측정 중 120Hz 유지 전제) · 측정 조건 · 현행 기준선은 [프레임 성능 측정](/QA/프레임성능측정)이 소유한다 |
 | 메모리 사용량 | < 200 MB (전체 앱) |
 | PDF Export | 10 페이지 < 3 초 |
 | Thumbnail 생성 | < 100 ms (첫 PermanentPage) |
@@ -2114,6 +2114,9 @@ currentPage 는 **뷰포트 중앙점을 포함하는 page** 로 정의됩니다
 | [ADR-0221](/Decisions/ADR-0221-원본조회는렌더매체문맥이운반한다) | 원본 조회는 렌더 매체 문맥이 운반한다 | §3.2 `RenderMediaContext.bodies` 와 §26 — 렌더러가 원본 출처를 주입받지 않고 문맥에서 읽으며, 편집 화면은 ViewModel 의 위임 조회를 넣는 결선의 근거 |
 | [ADR-0204](/Decisions/ADR-0204-렌더파이프라인전역캐시무효화진입점의폐지) | 렌더 파이프라인 전역 캐시 무효화 진입점의 폐지 | (적용 형태 2항 부분 대체 — ADR-0230) §9 머리 · §9.2 · §9.3 · §11.1 · §11.10 에 렌더 파이프라인 전역의 캐시 무효화 진입점과 Paint 풀을 비우는 공개 API 가 없는 근거 — 매체 파라미터 변경은 스택 재조립으로 흡수되고, 캐시 항목은 각 캐시가 정한 경로로만 바뀐다 |
 | [ADR-0230](/Decisions/ADR-0230-편집비트맵캐시는편집세션해제때비운다) | 편집 비트맵 캐시는 편집 세션 해제 때 비운다 | §9 머리 · §9.3 비트맵 캐시가 비는 경로에 편집 세션 해제 때의 `clear()` 가 드는 근거 — 호출자는 편집 ViewModel 해제 하나이고 Activity 재생성 · PDF · 썸네일 스택은 무관하다 |
+| [ADR-0235](/Decisions/ADR-0235-프레임시간측정은Macrobenchmark와비디버그profileable측정빌드로한다) | 프레임 시간 측정은 Macrobenchmark 와 비디버그 · profileable 측정 빌드로 한다 | §10.1 Screen frame time 행이 지목하는 측정의 수단 — 화면 프레임 수치는 release 와 같은 코드(R8 없음)의 비디버그 측정 빌드에서 잰 것만 판정에 쓴다. 측정은 편집 화면 콘텐츠 Canvas 의 `renderViewport` 호출 횟수를 trace 구간으로 세지만, 그 구간은 Renderer 밖(호출부)에 있어 §3.4 의 진입점 계약 · 매체 무관성은 이 결정의 영향을 받지 않는다 |
+| [ADR-0236](/Decisions/ADR-0236-120Hz목표판정은시나리오별frameOverrunMsP95와측정중120Hz유지다) | 120Hz 목표의 판정은 시나리오별 frameOverrunMs P95 ≤ 0 이고, 측정 중 120Hz 유지가 전제다 | §10.1 Screen frame time 행의 판정 정의 — "< 8.3 ms" 를 프레임 CPU 시간이 아니라 표시 데드라인 초과량의 시나리오별 P95 로 읽는다. §6.1 표의 목표 frame time 행은 §10.1 을 지목만 한다 |
+| [ADR-0237](/Decisions/ADR-0237-프레임측정은게이트가아니고기준선과성능이슈AC와요청시에만잰다) | 프레임 측정은 게이트가 아니고 기준선과 성능 이슈 AC 와 요청 시에만 잰다 | §10 의 목표가 렌더 변경의 완료 조건이 아님의 근거 — §10.2 최적화 기법의 적용 여부는 측정 기준선이 아니라 각 성능 이슈가 정한다 |
 
 ---
 
