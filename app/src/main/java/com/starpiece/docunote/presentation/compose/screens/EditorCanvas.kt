@@ -173,12 +173,13 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *      중앙 정합 (forward `screen = (c − offset)·scale + Px·(1 − scale)`, Y 동형). pinch zoom
  *      centroid 보정은 viewportCascade 의 pivot = centroid − Px / − Py 가 담당하고,
  *      [TransformState.zoom] 은 origin-relative pivot 순수 계약 (domain) 을 유지한다.
- *    - inner Box 의 자식으로 안 [Canvas] (modifier = fillMaxSize) — Canvas (0, 0) = padded
- *      origin. drawIntoCanvas 안에서 `nativeCanvas.translate(visibleW, visibleH)` 로 drawing
- *      origin 을 content origin 으로 이동 → [RenderingPipeline.renderViewport] 의 content-pixel
- *      좌표 (`canvas.translate(o.x, o.y)`, 각 page 의 [PageViewport.pageOriginContentPx]) 가
- *      자연 정합. save/restore wrapper 로 본 frame 안 한정 (다른 frame 호출 영향 차단).
- *    - inner Box 의 자식으로 content-anchored sub-Box (modifier =
+ *    - inner Box 의 자식으로 안 [Canvas] — content-anchored sub-Box 와 같은 content origin 배치
+ *      (`offset(visibleW, visibleH).size(노드 예산 절사 cumulativeW, cumulativeH)`) 라 Canvas (0, 0) =
+ *      content origin 이고, [RenderingPipeline.renderViewport] 의 content-pixel 좌표
+ *      (`canvas.translate(o.x, o.y)`, 각 page 의 [PageViewport.pageOriginContentPx]) 가 원점 이동 없이
+ *      자연 정합. 노드 크기와 그리기 본문이 배율과 무관하므로 pinch 는 배치 offset 만 바꾸고 본문을
+ *      다시 기록하지 않는다.
+ *    - inner Box 의 자식으로 content-anchored sub-Box (modifier = 같은 content origin 배치
  *      `offset(visibleW, visibleH).size(cumulativeW, cumulativeH)`) — sub-Box origin = inner
  *      Box (visibleW, visibleH) = content origin, sub-Box size = (cumulativeW, cumulativeH).
  *      sub-Box 의 자식 시각 Layer ([CursorLayer] / [InkPreviewLayer] / [ShapeLayer] /
@@ -203,9 +204,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *    [RenderingPipeline.renderViewport] 위임 (page-level culling).
  *
  * 5. **cumulative content size 산출** ([ViewportCalculator.computeCumulativeContentHeightPx] +
- *    `computeCumulativeContentWidthPx`) — 모든 page width / height 누적 → padded size + sub-Box
- *    size 의 인자 source (원값). 좌표·pan·입력·컬링은 이 원값을 그대로 소비하고, 두 sub-Box
- *    자신의 노드 치수만 [ContentCanvasNodeExtentBudget] 으로 절사한 파생값을 바인딩한다 —
+ *    `computeCumulativeContentWidthPx`) — 모든 page width / height 누적 → padded size + content
+ *    origin 배치(안 Canvas · content-anchored sub-Box) size 의 인자 source (원값). 좌표·pan·입력·컬링은
+ *    이 원값을 그대로 소비하고, 노드 치수(안 Canvas · 두 sub-Box)만 [ContentCanvasNodeExtentBudget] 으로
+ *    절사한 파생값을 바인딩한다 —
  *    Compose `Constraints` 가 표현 가능한 값으로 노드 layout 을 한정하는 조치이며 절사 발동
  *    구간에서도 그리기·입력은 원값 좌표로 그대로 도달한다.
  *
@@ -295,7 +297,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * | outer Box | viewport pixel size (screen space) + viewport clip 면 |
  * | outer pointerInput Layer | screen space (zoomed) — inverse 는 [InputCoordinateResolver.contentPixelToPageLocalEMU] 안 transformState 인자 cascading 으로 처리 |
  * | inner Box graphicsLayer translation | `((-offsetX - visibleW) * scale, (-offsetY - visibleH) * scale)` — content origin (= padded 안 (visibleW, visibleH)) 이 viewport (0, 0) 정합 (offsetX/Y = 0 시점) |
- * | 안 Canvas drawIntoCanvas | nativeCanvas.translate(visibleW, visibleH) 적용 후 drawing origin = content origin → [RenderingPipeline.renderViewport] 의 content-pixel 좌표 자연 정합 |
+ * | 안 Canvas | content-anchored sub-Box 와 같은 `offset(visibleW, visibleH).size(cumulativeW, cumulativeH)` — Canvas (0, 0) = content origin → [RenderingPipeline.renderViewport] 의 content-pixel 좌표 자연 정합(그리기 본문은 원점을 옮기지 않는다) |
  * | content-anchored sub-Box | `offset(visibleW, visibleH).size(cumulativeW, cumulativeH)` — sub-Box origin = content origin, 자식 시각 Layer 의 fillMaxSize Layer (0, 0) = content origin |
  *
  * # ShapeLayer / ImageLayer 의 transformState = IDENTITY (graphicsLayer 중복 적용 방지)
@@ -892,9 +894,9 @@ fun EditorCanvas(
     }
 
     // cumulative content size — Document 의 모든 page width / height 누적 ([ViewportCalculator]
-    //   helper SSoT 위임). 본 산출은 padded inner Box size + content-anchored sub-Box size 의
-    //   인자 source (원값 — 좌표·pan·컬링이 그대로 소비). [ViewportCalculator.getPageViewports]
-    //   본문 안 동일 누적과 SSoT 정합 (DRY).
+    //   helper SSoT 위임). 본 산출은 padded inner Box size + content origin 배치(안 Canvas ·
+    //   content-anchored sub-Box) size 의 인자 source (원값 — 좌표·pan·컬링이 그대로 소비).
+    //   [ViewportCalculator.getPageViewports] 본문 안 동일 누적과 SSoT 정합 (DRY).
     val cumulativeContentHeightPx = remember(document, dpi, appliedAxis) {
         viewportCalculator.computeCumulativeContentHeightPx(document, dpi)
     }
@@ -1143,21 +1145,26 @@ fun EditorCanvas(
     }
 
     // 가시 [PageViewport] list — culling 의 주축 offset 은 [transformState] 에서 읽는다
-    //   (page scroll = TransformState 단독 SSoT). remember 키 중 하나가 바뀔 때만 재산출한다.
+    //   (page scroll = TransformState 단독 SSoT). remember 키 중 하나가 바뀔 때마다 재산출하되, 같은 페이지 · 같은 원점이면
+    //   직전 목록 인스턴스를 그대로 쓴다([ViewportPagesReuse]) — 목록 인스턴스가 콘텐츠 Canvas 그리기 람다의 키 가운데
+    //   하나라, 가시 페이지가 그대로인 pan · 확대 프레임에 목록 때문에 본문을 다시 기록하지 않는다.
+    val viewportPagesReuse = remember { ViewportPagesReuse() }
     val viewportPages = remember(document, transformState, viewportSize, dpi, appliedAxis) {
         // 재산출 횟수가 프레임 측정의 지표다(구간은 remember 재계산 때만 생긴다)
         trace(TraceSectionNames.PAGE_VIEWPORTS) {
-            viewportCalculator.getPageViewports(
-                document = document,
-                transformState = transformState,
-                viewportSize = viewportSize,
-                dpi = dpi
+            viewportPagesReuse.reuseIfSame(
+                viewportCalculator.getPageViewports(
+                    document = document,
+                    transformState = transformState,
+                    viewportSize = viewportSize,
+                    dpi = dpi
+                )
             )
         }
     }
 
-    // 보이는 페이지 집합 — 원본 상주 관리자의 입력. 목록은 스크롤 · 확대 프레임마다 새로 산출되지만 집합이 같으면 키가 같아
-    //   다시 넘기지 않는다.
+    // 보이는 페이지 집합 — 원본 상주 관리자의 입력. 가시 페이지가 그대로면 목록 인스턴스가 같아 다시 산출하지 않고, 페이지가
+    //   바뀌어도 집합이 같으면 키가 같아 다시 넘기지 않는다.
     val visiblePageIds = remember(viewportPages) { viewportPages.mapTo(HashSet()) { it.page.id } }
     LaunchedEffect(editorViewModel, visiblePageIds) { editorViewModel?.onVisiblePagesChanged(visiblePageIds) }
 
@@ -1766,17 +1773,39 @@ fun EditorCanvas(
                 )
         ) {
             // ============================================================================
+            // content origin 배치 — 페이지 chrome 레이어 · 안 Canvas · content-anchored sub-Box 가 같은 값 하나를 쓴다.
+            //
+            //   .offset(visibleW, visibleH) — 노드 origin = inner Box (visibleW, visibleH) = content origin
+            //   .size(노드 예산 절사 cumulativeW, cumulativeH) — 노드 크기 = content 영역
+            //
+            // 크기는 문서 · dpi · 축만의 함수라 배율과 무관하고, 배율이 바뀌면(pinch) 배치 offset 만 바뀐다. 배치만 바뀐
+            //   노드의 격리 layer 는 다시 기록되지 않고 옮겨지기만 하므로, 페이지 chrome 레이어 · 안 Canvas 는 pinch 프레임에
+            //   다시 기록하지 않는다. 배치 offset 은 dp → px 반올림이라 노드 origin 은 정수 px 다(sub-Box 의 오버레이와 본문이
+            //   같은 origin).
+            // ============================================================================
+            val contentOriginPlacement = Modifier
+                .offset(
+                    x = with(density) { visibleWidthPx.toDp() },
+                    y = with(density) { visibleHeightPx.toDp() }
+                )
+                .size(
+                    width = with(density) { nodeContentWidthPx.toDp() },
+                    height = with(density) { nodeContentHeightPx.toDp() }
+                )
+
+            // ============================================================================
             // 페이지 chrome 레이어 — 페이지 그림자 · 테두리(화면 전용 표시). inner Box 의 첫 자식이라 아래
             //   content Canvas 의 흰 용지 · 내용보다 먼저(아래) 합성된다. 렌더 파이프라인 밖이므로 PDF ·
             //   썸네일 · 스포이드 그림에 나타나지 않는다(Renderer Spec §27). content Canvas 와 같은 격리 layer
             //   를 가져 오버레이 · caret 의 draw 무효화가 공유 transform layer 를 재기록시켜도 따라 그리지 않는다.
+            //   노드가 content origin 배치라 페이지 사각형(content px)을 원점 이동 없이 그리고, 가시 페이지 사각형 목록이
+            //   그대로인 pan · pinch 프레임에는 다시 기록하지 않는다. 그림자(오른쪽 · 아래 4 px)와 테두리 바깥 절반(0.5 px)은
+            //   노드 범위 밖에 그려진다 — 격리 layer 는 자르지 않고(clip = false) viewport clip 은 outer Box 단독이라 노드
+            //   치수는 래스터 절단면이 아니다.
             // ============================================================================
             PageChromeLayer(
                 pageRects = visiblePageRects,
-                contentOriginX = visibleWidthPx,
-                contentOriginY = visibleHeightPx,
-                modifier = Modifier
-                    .fillMaxSize()
+                modifier = contentOriginPlacement
                     .testTag(EditorCanvasTestTags.PAGE_CHROME)
                     .drawInvalidationIsolation()
             )
@@ -1785,19 +1814,11 @@ fun EditorCanvas(
             // 안 Canvas (Z=0~2) — 용지 + text + handwriting + shape + image 본문 렌더링. 페이지 chrome 레이어 다음
             //   자식이라 그 위에 합성된다 — 흰 용지가 chrome 레이어의 그림자 · 테두리 중 용지 영역에 걸친 부분을 덮는다.
             //
-            // Canvas modifier `fillMaxSize` → Canvas (0, 0) = inner Box (0, 0) = padded origin.
-            // drawIntoCanvas 안에서 `nativeCanvas.translate(visibleW, visibleH)` 적용 →
-            // drawing origin = inner Box (visibleW, visibleH) = content origin → [RenderingPipeline.renderViewport]
-            // 의 content-pixel 좌표 (`canvas.translate(o.x, o.y)`, viewport.pageOriginContentPx) 자연 정합.
-            // save/restore wrapper 로 본 frame 안 한정 — 다른 frame 호출 영향 차단.
-            //
-            // # draw origin 은 X·Y 동형 layer-local 평행 이동 (변경 0)
-            //
-            // `translate(visibleW, visibleH)` 는 padded origin → content origin 의 layer-local
-            // 평행 이동으로 X·Y 가 완전히 동형이다. graphicsLayer pivot 을 viewport 중앙 screen
-            // point (Px, Py) 로 고정해도 (양축 동일) translationX/Y 및 content origin 의 layer-local
-            // 정의가 그대로 유지되므로 본 draw origin 은 변경되지 않는다. scale-불변 중앙 정합은
-            // graphicsLayer transformOrigin / translation 이 전담하며 draw origin 은 무관.
+            // 노드가 content origin 배치(위 contentOriginPlacement)라 Canvas (0, 0) = content origin →
+            // [RenderingPipeline.renderViewport] 의 content-pixel 좌표 (`canvas.translate(o.x, o.y)`,
+            // viewport.pageOriginContentPx) 가 원점 이동 없이 자연 정합. 그리기 람다는 배율에 따라 바뀌는 값을
+            // 캡처하지 않는다 — 람다 키는 원본 상주 신호 · 렌더 파이프라인 · 문서 · 가시 페이지 목록 · 매체 문맥 ·
+            // 합성 제외 집합뿐이라, 가시 페이지가 그대로인 pan · pinch 프레임에는 본문을 다시 기록하지 않는다.
             //
             // [RenderingPipeline.renderViewport] 시그니처 변경 0 — Compose graphicsLayer 가
             // transform 영역 전담 → renderViewport / renderPage 매체 무관 단일 진입점 보존
@@ -1810,8 +1831,7 @@ fun EditorCanvas(
             // 격리로 그 재기록에 동반되지 않는다.
             // ============================================================================
             Canvas(
-                modifier = Modifier
-                    .fillMaxSize()
+                modifier = contentOriginPlacement
                     .testTag(EditorCanvasTestTags.CONTENT_CANVAS)
                     .drawInvalidationIsolation()
             ) {
@@ -1819,26 +1839,19 @@ fun EditorCanvas(
                 //   바뀐다(문서 값 · 레이아웃은 그대로).
                 residencyEpoch?.value
                 drawIntoCanvas { canvas ->
-                    val nativeCanvas = canvas.nativeCanvas
-                    val saveCount = nativeCanvas.save()
-                    try {
-                        nativeCanvas.translate(visibleWidthPx, visibleHeightPx)
-                        // 콘텐츠 재기록이 프레임 측정의 지표다 — 구간을 이 호출부에 두어 같은 렌더 진입을 쓰는 썸네일 ·
-                        //   스포이드 색 캡처는 세지 않는다
-                        trace(TraceSectionNames.RENDER_VIEWPORT) {
-                            renderingPipeline.renderViewport(
-                                canvas = nativeCanvas,
-                                document = document,
-                                viewportPages = viewportPages,
-                                mediaContext = mediaContext,
-                                // ephemeral-active 동안 ephemeral-body 가 그리는 id 를 committed 합성에서
-                                //   제외 — ephemeral-body([ShapeLayer]/[ImageLayer])와 동일 게이팅 술어
-                                //   단일 참조(skipElementIds SSoT). 정지 시점엔 emptySet → 본체 담당.
-                                skipElementIds = skipElementIds
-                            )
-                        }
-                    } finally {
-                        nativeCanvas.restoreToCount(saveCount)
+                    // 콘텐츠 재기록이 프레임 측정의 지표다 — 구간을 이 호출부에 두어 같은 렌더 진입을 쓰는 썸네일 ·
+                    //   스포이드 색 캡처는 세지 않는다
+                    trace(TraceSectionNames.RENDER_VIEWPORT) {
+                        renderingPipeline.renderViewport(
+                            canvas = canvas.nativeCanvas,
+                            document = document,
+                            viewportPages = viewportPages,
+                            mediaContext = mediaContext,
+                            // ephemeral-active 동안 ephemeral-body 가 그리는 id 를 committed 합성에서
+                            //   제외 — ephemeral-body([ShapeLayer]/[ImageLayer])와 동일 게이팅 술어
+                            //   단일 참조(skipElementIds SSoT). 정지 시점엔 emptySet → 본체 담당.
+                            skipElementIds = skipElementIds
+                        )
                     }
                 }
             }
@@ -1847,10 +1860,8 @@ fun EditorCanvas(
             // content-anchored sub-Box — 자식 시각 Layer (CursorLayer / InkPreviewLayer /
             //   ShapeLayer / ImageLayer) 좌표 정합 영역.
             //
-            // sub-Box modifier:
-            //   .offset(visibleW, visibleH) — sub-Box origin = inner Box (visibleW, visibleH) =
-            //                                  content origin
-            //   .size(cumulativeW, cumulativeH) — sub-Box size = content 영역
+            // sub-Box modifier: 안 Canvas 와 같은 content origin 배치(contentOriginPlacement) —
+            //   sub-Box origin = content origin, sub-Box size = content 영역.
             //
             // 자식 Layer 의 [Modifier.fillMaxSize] → Layer 영역 = sub-Box 영역, Layer (0, 0) =
             // sub-Box (0, 0) = content origin → 자식 본문의 `pageViewport.pageOriginContentPx +
@@ -1862,14 +1873,7 @@ fun EditorCanvas(
             Box(
                 modifier = Modifier
                     .testTag(EditorCanvasTestTags.CONTENT_ANCHOR)
-                    .offset(
-                        x = with(density) { visibleWidthPx.toDp() },
-                        y = with(density) { visibleHeightPx.toDp() }
-                    )
-                    .size(
-                        width = with(density) { nodeContentWidthPx.toDp() },
-                        height = with(density) { nodeContentHeightPx.toDp() }
-                    )
+                    .then(contentOriginPlacement)
             ) {
             // ============================================================================
             // [FIRST_PAGE_ANCHOR] — fit 상자 측정 전용 anchor (시각 무영향, 테스트 가시성).

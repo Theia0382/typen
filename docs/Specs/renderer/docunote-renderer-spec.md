@@ -696,19 +696,23 @@ object LinePaintConfigurator {
 |--------|------|--------|
 | **outer Box (viewport)** | viewport pixel size 측정 (`onSizeChanged`), viewport clip (`clipToBounds()` — 콘텐츠는 viewport rect 를 넘지 않는다). content px ↔ screen px 변환을 모르는 screen space | screen px (viewport 좌표) |
 | **inner Box (graphicsLayer)** | `Modifier.requiredSize(padded — 노드 extent 예산 절사값, §21 ⑧)` + `Modifier.graphicsLayer(scale, translation, TransformOrigin(originFractionX, originFractionY))` — content px → screen px zoom/pan 변환 GPU 합성. `transformOrigin` 은 viewport 중앙 screen point `(Px, Py) = (viewport.w/2, viewport.h/2)` 를 padded layer 크기로 정규화한 fraction (center-pivot, §8.6) | content px → screen px |
-| **page chrome layer** | 페이지 그림자 · 테두리 — 페이지를 캔버스 배경과 구분하는 화면 전용 표시(§27). inner Box 의 첫 자식이라 content Canvas 아래에 합성됩니다. 가시 페이지 사각형(`visiblePageRectsContentPx` — 배치 dim 과 같은 산출)마다 그림자(오른쪽 · 아래로 민 채움)와 선 전체가 용지 바깥에 놓이는 테두리를 그리며, 시각 값(content px · 색)의 출처는 `PageChromeStyle` 하나입니다. content Canvas 와 같은 `drawInvalidationIsolation()` 격리 layer 를 가집니다 | content px (zoom 무관) |
-| **content Canvas** | 문서 출력 (`renderViewport` — 용지 · 텍스트 · 손글씨 · 도형 · 이미지). page chrome layer 다음 자식이라 그 위에 합성됩니다. `nativeCanvas.translate(visibleW, visibleH)` 후 content origin 정합. `drawInvalidationIsolation()` 로 draw 무효화 격리 layer 보유 (transform-neutral compositing 전용 — 기하 identity, 정변환 인자 0) | content px (zoom 무관) |
+| **page chrome layer** | 페이지 그림자 · 테두리 — 페이지를 캔버스 배경과 구분하는 화면 전용 표시(§27). inner Box 의 첫 자식이라 content Canvas 아래에 합성됩니다. 가시 페이지 사각형(`visiblePageRectsContentPx` — 배치 dim 과 같은 산출)마다 그림자(오른쪽 · 아래로 민 채움)와 선 전체가 용지 바깥에 놓이는 테두리를 그리며, 시각 값(content px · 색)의 출처는 `PageChromeStyle` 하나입니다. content Canvas 와 **같은 content origin 배치**라 원점 이동 없이 그리고, 그림자 · 테두리 바깥 절반은 노드 범위 밖에 그려집니다(§21 ⑧ — 노드 치수는 래스터 절단면이 아님). content Canvas 와 같은 `drawInvalidationIsolation()` 격리 layer 를 가집니다 | content px (zoom 무관) |
+| **content Canvas** | 문서 출력 (`renderViewport` — 용지 · 텍스트 · 손글씨 · 도형 · 이미지). page chrome layer 다음 자식이라 그 위에 합성됩니다. content-anchored sub-Box 와 **같은 content origin 배치**(`offset(visibleW, visibleH).size(노드 extent 예산 절사값)`, §21 ⑧)라 노드 원점이 content origin 이고, 그리기 본문은 원점을 옮기지 않습니다. 노드 크기와 그리기 입력이 배율 · pan 위치와 무관하므로, 가시 페이지가 그대로인 zoom 은 이 노드의 배치 offset 만, pan 은 inner Box 의 변환만 바꾸고 본문을 다시 기록하지 않습니다(재기록 계기는 §10.2, [ADR-0240](/Decisions/ADR-0240-콘텐츠Canvas재기록은가시페이지집합과문서변경으로한정한다)). `drawInvalidationIsolation()` 로 draw 무효화 격리 layer 보유 (transform-neutral compositing 전용 — 기하 identity, 정변환 인자 0) | content px (zoom 무관) |
 | **content-anchored sub-Box** | Cursor / Selection / Selection handle / Composing underline / InkPreview / Shape handle / Image handle / Image placement dim · ghost / Reveal highlight Layer. `offset(visibleW, visibleH).size(노드 extent 예산 절사값)` 로 content origin 정합 — 원값(cumW·cumH)은 좌표·pan·입력·컬링이 소비합니다 (§21 ⑧). handle Layer 가 그리는 선택 chrome 의 시각 크기는 이 content px 공간에 놓이되 **배율 역보정된 화면 상수**입니다 — 배율을 draw 시점에 읽어 dp 규격을 나눠 넣으므로 상위 `graphicsLayer` 가 zoom 을 다시 곱해도 화면 크기가 일정합니다 ([editor Spec](/Specs/editor/docunote-editor-spec) §27). Cursor Layer 의 blink draw 무효화는 inner Box 공유 layer 로 버블하되, 점멸이 이산 토글이라 반주기당 1회(초당 2회)로 한정됩니다 — content Canvas 는 자체 격리 layer 로 이 버블에서 재기록되지 않습니다 | content px (zoom 무관) |
 | **input Layer (EditorInputLayer)** | pointer 좌표 → page-local EMU 역변환 (graphicsLayer **외부**, outer Box 직접 자식). 역변환은 §11.9 InputCoordinateResolver 가 담당 | screen px → page-local EMU |
 
 ```kotlin
 val mediaContext = RenderMediaContext(target = RenderTarget.Screen, dpi = dpi, bodies = editorViewModel.bodies)  // ViewModel 없는 합성은 빈 저장소
 // viewportCalculator = viewportCalculatorFor(appliedAxis) — 적용 축의 산출점 (§25)
-val viewportPages: List<PageViewport> = viewportCalculator.getPageViewports(
-    document = document,
-    transformState = transformState,   // 주축 offset · 배율의 source
-    viewportSize = viewportSize,
-    dpi = dpi
+// 같은 page · 같은 원점 · 같은 순서면 직전 목록 인스턴스를 그대로 쓴다 — 목록 인스턴스가 content Canvas 그리기의
+//   재기록 키 가운데 하나라, 가시 페이지가 그대로인 zoom · pan 프레임에 목록 때문에 본문을 다시 기록하지 않는다 (ADR-0240)
+val viewportPages: List<PageViewport> = viewportPagesReuse.reuseIfSame(
+    viewportCalculator.getPageViewports(
+        document = document,
+        transformState = transformState,   // 주축 offset · 배율의 source
+        viewportSize = viewportSize,
+        dpi = dpi
+    )
 )
 
 // outer Box (viewport) — screen space, viewport clip + viewport size 측정
@@ -742,33 +746,30 @@ Box(
                 transformOrigin = TransformOrigin(gfx.originFractionX, gfx.originFractionY)  // §8.6 INV-D — center-pivot (Px,Py)/padded
             )
     ) {
+        // content origin 배치 — page chrome layer · content Canvas · content-anchored sub-Box 가 같은 값을 쓴다.
+        //   크기는 노드 바인딩 전용 파생값 = ContentCanvasNodeExtentBudget.clampNodeExtentPx(cumulative…)
+        //   — 원값은 좌표·pan·입력이 소비 (§21 ⑧). 배율이 바뀌면 offset 만 바뀐다
+        val contentOriginPlacement = Modifier.offset(visibleW.toDp(), visibleH.toDp())
+                                             .size(nodeContentWidthPx.toDp(), nodeContentHeightPx.toDp())
         // page chrome layer — 페이지 그림자 · 테두리 (화면 전용, §27). 첫 자식이라 content Canvas 아래에 합성
         PageChromeLayer(
             pageRects = visiblePageRectsContentPx(viewportPages, dpi),   // 배치 dim 과 같은 산출
-            contentOriginX = visibleW, contentOriginY = visibleH,
-            modifier = Modifier.fillMaxSize().drawInvalidationIsolation()
+            modifier = contentOriginPlacement.drawInvalidationIsolation()
         )
-        // content Canvas — content px 공간 (zoom 무관). nativeCanvas.translate(visibleW, visibleH) 후 content origin 정합.
+        // content Canvas — content px 공간 (zoom 무관). 노드 원점 = content origin 이라 원점 이동 없이 그린다.
         //   drawInvalidationIsolation() 이 draw 무효화 격리 layer 를 부여 (transform-neutral, 정변환 인자 0)
-        Canvas(modifier = Modifier.fillMaxSize().drawInvalidationIsolation()) {
+        Canvas(modifier = contentOriginPlacement.drawInvalidationIsolation()) {
             drawIntoCanvas { canvas ->
-                val nativeCanvas = canvas.nativeCanvas
-                val saveCount = nativeCanvas.save()
-                nativeCanvas.translate(visibleW, visibleH)
                 renderingPipeline.renderViewport(
-                    canvas = nativeCanvas,
+                    canvas = canvas.nativeCanvas,
                     document = document,
                     viewportPages = viewportPages,
                     mediaContext = mediaContext
                 )
-                nativeCanvas.restoreToCount(saveCount)
             }
         }
         // content-anchored sub-Box (Cursor / Selection / Composing underline / InkPreview / handle Layer) — content origin 정합
-        Box(modifier = Modifier.offset(visibleW.toDp(), visibleH.toDp())
-                               // 노드 바인딩 전용 파생값 = ContentCanvasNodeExtentBudget
-                               //   .clampNodeExtentPx(cumulative…) — 원값은 좌표·pan·입력이 소비 (§21 ⑧)
-                               .size(nodeContentWidthPx.toDp(), nodeContentHeightPx.toDp())) {
+        Box(modifier = contentOriginPlacement) {
             // 자식 Layer (Cursor 등) 의 draw 무효화는 최근접 조상 layer (inner Box graphicsLayer)
             //   까지 버블한다 — blink 은 이산 토글이라 반주기당 1회(초당 2회)로 한정된다.
             //   content Canvas 는 자체 drawInvalidationIsolation() 격리 layer 를 보유해
@@ -1194,13 +1195,13 @@ LayoutEngine cache miss 시에는 Renderer 가 `getLineLayout` 호출로 강제 
 |------|----------|
 | **Viewport 기반 렌더링** | Screen 매체 — `ViewportCalculator.getPageViewports` 가 viewport 와 교차하는(membership) 페이지만 `List<PageViewport>` 로 산출해 `RenderingPipeline.renderViewport` 에 전달 |
 | **Dirty rect culling** | Sub-renderer 가 자기 bounds ∩ dirtyRect 만 그림. dirtyRect 미교차 element / paragraph 는 skip |
-| **graphicsLayer zoom/pan 합성** | Screen 매체 — content px → screen px 변환을 GPU layer 단독 합성 (§6.1 / §8.6). page-local 그리기 (Canvas)와 직교 → zoom/pan 시 Canvas 본문 재그리기 회피 |
+| **graphicsLayer zoom/pan 합성** | Screen 매체 — content px → screen px 변환을 GPU layer 단독 합성 (§6.1 / §8.6). page-local 그리기 (Canvas)와 직교 → zoom/pan 시 Canvas 본문 재그리기 회피. content Canvas 의 노드 크기 · 그리기 입력은 배율 · pan 위치와 무관하고(§6.1.1) 가시 페이지 목록은 같은 page · 같은 원점이면 같은 인스턴스라, 본문 재기록 계기는 가시 페이지 집합 · 원점 변경, 문서 인스턴스 변경, 원본 상주 신호(그리기 단계의 State 읽기), 합성 제외 집합 · 매체 문맥 변경, 노드 크기 변경(문서 extent) 뿐입니다 ([ADR-0240](/Decisions/ADR-0240-콘텐츠Canvas재기록은가시페이지집합과문서변경으로한정한다)) |
 | **Paint pool** | §9.1 — 동일 format 의 Paint 재사용 |
 | **Typeface LRU** | §9.2 — Typeface 로딩 비용 최소화 (95%+ hit rate) |
 | **Bitmap cache** | §9.3 — 이미지 디코딩 비용 최소화 |
 | **LayoutEngine baseline cache** | §9.4 — line break / baseline 재계산 회피 |
 | **EphemeralPage 좌표 직접 산출** | LayoutEngine 의 paragraph cache 를 그대로 EphemeralPage contentArea 의 (0, 0) 부터 누적 — 매체별 변환 트릭 0 |
-| **무효화 격리 layer** | Screen 매체 — `drawInvalidationIsolation()` (§6.1.1) 이 content Canvas 와 page chrome layer 에 compositing 전용 layer 를 부여해, caret·오버레이의 draw 무효화가 공유 layer 에 도달하더라도 두 노드의 재기록으로는 이어지지 않음. graphicsLayer zoom/pan 합성 항의 "Canvas 본문 재그리기 회피" 를 유휴 상태에서도 실효화 |
+| **무효화 격리 layer** | Screen 매체 — `drawInvalidationIsolation()` (§6.1.1) 이 content Canvas 와 page chrome layer 에 compositing 전용 layer 를 부여해, caret·오버레이의 draw 무효화가 공유 layer 에 도달하더라도 두 노드의 재기록으로는 이어지지 않음. 배율 변경으로 두 노드의 배치 offset 만 바뀐 프레임에도 이 layer 는 옮겨질 뿐 다시 기록되지 않고, 위치 변경의 무효화는 inner Box layer 로 간다([ADR-0240](/Decisions/ADR-0240-콘텐츠Canvas재기록은가시페이지집합과문서변경으로한정한다) — 재기록 횟수의 1차 근거는 실기기 프레임 측정의 `Docunote:renderViewport` 구간 횟수). graphicsLayer zoom/pan 합성 항의 "Canvas 본문 재그리기 회피" 를 유휴 상태에서도 실효화 |
 
 본 명세는 최적화 기법의 적용 위치만 명시합니다. 구체 구현 (Compose `GraphicsLayer` / Bitmap reuse 등) 은 별도 영역.
 
@@ -1873,6 +1874,7 @@ fun EditorCanvas(
     var appliedAxis by remember(document.id) { mutableStateOf(pageFlowAxis) }
     val viewportCalculator = viewportCalculatorFor(appliedAxis)
 
+    // 목록 정체성 유지(같은 page · 같은 원점 · 같은 순서면 직전 인스턴스)는 §6.1.1 의사코드
     val viewportPages: List<PageViewport> = viewportCalculator.getPageViewports(
         document = document,
         transformState = transform,
@@ -2143,6 +2145,7 @@ currentPage 는 **뷰포트 중앙점을 포함하는 page** 로 정의됩니다
 | [ADR-0237](/Decisions/ADR-0237-프레임측정은게이트가아니고기준선과성능이슈AC와요청시에만잰다) | 프레임 측정은 게이트가 아니고 기준선과 성능 이슈 AC 와 요청 시에만 잰다 | §10 의 목표가 렌더 변경의 완료 조건이 아님의 근거 — §10.2 최적화 기법의 적용 여부는 측정 기준선이 아니라 각 성능 이슈가 정한다 |
 | [ADR-0238](/Decisions/ADR-0238-렌더파이프라인은문서만그리고화면표시효과는형제레이어가그린다) | 렌더 파이프라인은 문서만 그리고 화면 표시 효과는 형제 레이어가 그린다 | §27 전체(경계 규칙 · 판정 목록 · 파이프라인 안 매체 입력의 분류)와 §3.3 · §4.1 · §5.5 · §11.3 의 "용지만", §6.1.1 page chrome layer 행 · 의사코드, §6.3 페이지 밖 투명, §10.2 격리 layer 두 소비처, §12.4 매체 문맥, §19 용어의 근거 |
 | [ADR-0239](/Decisions/ADR-0239-원본으로만그리는매체의이미지디코드메모리부족은출력실패다) | 원본으로만 그리는 매체의 이미지 디코드 메모리 부족은 출력 실패다 | §5.4 · §26 의 매체별 메모리 부족 처분(`drawsPlaceholderOnOutOfMemory`)과 §27 의 실패 처리 분기 분류의 근거 — ADR-0219 적용 형태 4항을 PDF · 썸네일 매체에 한해 부분 대체 |
+| [ADR-0240](/Decisions/ADR-0240-콘텐츠Canvas재기록은가시페이지집합과문서변경으로한정한다) | 콘텐츠 Canvas 재기록은 가시 페이지 집합 · 문서 변경으로 한정한다 | §6.1.1 content Canvas 행 · 의사코드(content origin 배치 공유 · 가시 페이지 목록 정체성)·§10.2 graphicsLayer zoom/pan 합성 행의 재기록 계기 · 무효화 격리 layer 행의 배치 offset 변경 · §21 ⑧ 예산 바인딩 노드 목록 · §26 화면 디코드 실패의 다시 디코딩 시점의 근거 — 정변환 산식 · center-pivot · 노드 예산 · viewport clip 소유 · 격리 배치는 이 결정의 영향을 받지 않는다 |
 
 ---
 
@@ -2376,7 +2379,7 @@ p_screen  = factor * (그 축 viewport 길이)              (screen 축 — scal
 
 **⑦ 위임** — 페이지 설정의 승계(새 page 삽입 · 나누기 · 합치기)와 Editor 페이지 패널의 표시 규약은 [Editor Spec](/Specs/editor/docunote-editor-spec) §26 이 소유합니다. 본 절은 렌더·뷰포트 측 귀결만 규정합니다. 좌측 페이지 패널은 페이지 배열 축과 무관하게 세로 목록입니다.
 
-**⑧ 노드 extent 예산** — 콘텐츠 캔버스 노드(padded inner Box · content-anchored sub-Box · fit 상자 앵커)에 바인딩하는 px 치수는 축쌍 무관 균일 예산 **32,766 px** 로 절사합니다. 예산은 Compose `Constraints` 의 비트 패킹 한계(두 축 비트 합 ≤ 31, 15 + 15)에서 유도한 플랫폼 상수이며 presentation 이 소유하고, `TransformState.graphicsLayerSpec` 에는 인자로 주입됩니다 — padded 치수와 transformOrigin fraction 이 같은 절사값을 쓰므로 정변환 모델(§8.6)은 불변입니다. 절사는 **노드 치수에만** 적용됩니다: ③ 의 주축 누적·④ 의 교차축 max 원값은 좌표 변환·pan 경계·hit-test·컬링이 그대로 소비하며, 예산을 넘는 구간의 page 도 그려지고 입력이 닿습니다(래스터 가시성의 실측 근거는 [ADR-0099](/Decisions/ADR-0099-콘텐츠캔버스노드extent예산절사채택) Consequences 가 소유합니다) — 합성층의 viewport clip 소유자는 §3.4 와 [ADR-0026](/Decisions/ADR-0026-캔버스콘텐츠의viewport경계클리핑소유) 이 규정하는 outer Box `clipToBounds()` 하나뿐이고 노드 치수는 래스터 절단면이 아니기 때문입니다(합성 구조는 §6.1.1 참조). page 수에 따라 주축 누적이 예산을 넘는 축은 상하 모드에서는 세로, 좌우 모드에서는 가로입니다 — 좌우 모드에서는 노드 **폭**이 절사되는 구간이 생기며, 절사가 노드 치수에만 걸리고 원값은 그대로라는 규칙은 축과 무관하게 같습니다. 페이지 수에 상한을 두지 않는 [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §3.4 의 규정과도 양립합니다 — 절사는 노드 치수만 다루므로 페이지 수에도, page 표면 extent(①)에도 상한을 두지 않습니다.
+**⑧ 노드 extent 예산** — 콘텐츠 캔버스 노드(padded inner Box · page chrome layer · content Canvas · content-anchored sub-Box · fit 상자 앵커)에 바인딩하는 px 치수는 축쌍 무관 균일 예산 **32,766 px** 로 절사합니다. 예산은 Compose `Constraints` 의 비트 패킹 한계(두 축 비트 합 ≤ 31, 15 + 15)에서 유도한 플랫폼 상수이며 presentation 이 소유하고, `TransformState.graphicsLayerSpec` 에는 인자로 주입됩니다 — padded 치수와 transformOrigin fraction 이 같은 절사값을 쓰므로 정변환 모델(§8.6)은 불변입니다. 절사는 **노드 치수에만** 적용됩니다: ③ 의 주축 누적·④ 의 교차축 max 원값은 좌표 변환·pan 경계·hit-test·컬링이 그대로 소비하며, 예산을 넘는 구간의 page 도 그려지고 입력이 닿습니다(래스터 가시성의 실측 근거는 [ADR-0099](/Decisions/ADR-0099-콘텐츠캔버스노드extent예산절사채택) Consequences 가 소유합니다) — 합성층의 viewport clip 소유자는 §3.4 와 [ADR-0026](/Decisions/ADR-0026-캔버스콘텐츠의viewport경계클리핑소유) 이 규정하는 outer Box `clipToBounds()` 하나뿐이고 노드 치수는 래스터 절단면이 아니기 때문입니다(합성 구조는 §6.1.1 참조). page 수에 따라 주축 누적이 예산을 넘는 축은 상하 모드에서는 세로, 좌우 모드에서는 가로입니다 — 좌우 모드에서는 노드 **폭**이 절사되는 구간이 생기며, 절사가 노드 치수에만 걸리고 원값은 그대로라는 규칙은 축과 무관하게 같습니다. 페이지 수에 상한을 두지 않는 [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §3.4 의 규정과도 양립합니다 — 절사는 노드 치수만 다루므로 페이지 수에도, page 표면 extent(①)에도 상한을 두지 않습니다.
 
 **⑨ 화면 입력 상한과 예산의 접점** — 페이지 설정 화면의 용지 치수 입력 범위(100mm ~ 1,500mm, 소유는 [Editor Spec](/Specs/editor/docunote-editor-spec) §26.4)의 상한 1,500mm 는 화면 조작만으로 **⑧ 절사가 발동하는 구성**을 만듭니다. 발동 조건은 두 축으로 갈립니다. ⒜ **원 px 축은 원칙적으로 무발동**입니다 — 한 변 1,500mm 의 content px 는 `54,000,000 / 914,400 × dpi ≈ 59.06 × dpi` 이며(예: 280dpi 에서 약 16,535 px), 이 원값이 예산 32,766 px 를 넘는 것은 `dpi ≥ 554.9`(density ≥ 3.468) 기기뿐입니다. ⒝ **발동은 padded 축에서 `TransformState.MIN_SCALE`(0.25) 근방에서만 일어납니다** — `TransformState.graphicsLayerSpec` 의 padded 치수는 `cumulative + 2 × visible`(visible = viewport / scale)이라 최소 배율에서 visible 이 viewport 의 4배로 늘어나 원 px 가 예산 아래여도 합이 예산을 넘습니다. 절사의 성질은 ⑧ 그대로입니다 — 노드 치수만 절사되고 좌표 변환·pan 경계·hit-test·컬링은 원값을 소비하며, padded 치수와 transformOrigin fraction 이 같은 절사값을 쓰므로 정변환 모델(§8.6)은 불변입니다. `MIN_SCALE` 은 이 구성을 위해 낮추거나 올리지 않습니다 — 최대 줌아웃에서 padded 여유가 예산에 걸리는 것을 수용합니다. 화면 입력 범위는 화면 강제일 뿐 모델·로드 경로는 강제하지 않으므로(범위 밖 치수의 문서는 보정 없이 열린다) ⑧ 의 "page 표면 extent 에 상한을 두지 않는다" 는 그대로이며, 범위 수치와 화면 강제 / 모델 무강제 비대칭의 근거는 [ADR-0103](/Decisions/ADR-0103-용지치수범위재설정과프리셋적용값사전고지) 이 소유합니다.
 
@@ -2795,7 +2798,8 @@ DEBUG 빌드에서 `EditorCanvas` 태그로 두 로그를 남깁니다 — 실�
 - **LOD 허용 판정** `RenderTarget.allowsLod` — 매체 종류 전체 분기(포괄 갈래 없음)라 새 매체는 처분을 정해야 컴파일된다.
 - **획 점 열** `strokePointsToDraw(element, bodies, lodAllowed)` — 원본 `peek` → 있으면 원본 점 열, 없고 허용이면 LOD 점 열, 아니면 `BodyUnavailableException`. 점 열의 `size` 가 0 이면 그리지 않는다(점 0 개 획). 획 렌더러와 되돌림 강조 기하(§23.4)가 같은 함수를 쓴다.
 - **이미지 비트맵** — 원본 `peek` → 있으면 `ImageBitmapCache.get(key, 원본)`, 없고 화면이면 LOD(`Encoded` → `getLod`, `Undecodable` → null → placeholder), 아니면 `BodyUnavailableException`. committed 렌더와 crop 편집 프리뷰가 같은 해석 함수를 쓴다.
-- **이미지 디코드 메모리 부족** `RenderTarget.drawsPlaceholderOnOutOfMemory` — 비트맵 캐시의 디코드 · 축소가 메모리 부족이면 `ImageDecodeOutOfMemoryException` 이 나고, 화면(true)은 placeholder 를 그린 뒤 다음 그리기에서 다시 디코딩하며(캐시는 실패를 담지 않는다) PDF · 썸네일(false)은 예외를 그대로 던져 그 출력을 실패로 돌린다 — PDF 는 내보내기 결과 실패, 썸네일은 생성 실패. 매체 종류 전체 분기(포괄 갈래 없음)다. 손상 · 미지원 형식은 메모리 부족이 아니라 어느 매체에서나 placeholder 다 ([ADR-0239](/Decisions/ADR-0239-원본으로만그리는매체의이미지디코드메모리부족은출력실패다)).
+- **이미지 디코드 메모리 부족** `RenderTarget.drawsPlaceholderOnOutOfMemory` — 비트맵 캐시의 디코드 · 축소가 메모리 부족이면 `ImageDecodeOutOfMemoryException` 이 나고, 화면(true)은 placeholder 를 그린 뒤 다음 재기록에서 다시 디코딩하며(캐시는 실패를 담지 않는다 — 다시 디코딩하는 시점은 아래 항목) PDF · 썸네일(false)은 예외를 그대로 던져 그 출력을 실패로 돌린다 — PDF 는 내보내기 결과 실패, 썸네일은 생성 실패. 매체 종류 전체 분기(포괄 갈래 없음)다. 손상 · 미지원 형식은 메모리 부족이 아니라 어느 매체에서나 placeholder 다 ([ADR-0239](/Decisions/ADR-0239-원본으로만그리는매체의이미지디코드메모리부족은출력실패다)).
+- **화면 디코드 실패의 다시 디코딩** — 비트맵 캐시는 디코드 · 축소 실패(손상 · 미지원 형식 · 메모리 부족)를 담지 않으므로, 화면은 placeholder 를 그린 뒤 다음 재기록에서 다시 디코딩한다. content Canvas 는 §10.2 의 재기록 계기에서만 다시 기록되므로, 가시 페이지가 그대로인 pan · 확대 중에는 다시 시도하지 않고 페이지 넘김 · 편집 · 원본 상주 신호에서 다시 시도한다 ([ADR-0240](/Decisions/ADR-0240-콘텐츠Canvas재기록은가시페이지집합과문서변경으로한정한다)).
 - **원본만 쓰는 매체의 페이지 단위 확보** `pageScopedBodies(bodies, page)` — 그 page 의 획 · 이미지 원본을 `require` 해 쥔 조회를 만든다. 그 조회는 그 page 의 원본만 `peek` 으로 돌려주고(밖의 키는 null) `require` 는 원래 조회에 넘긴다. 얻을 수 없으면 그 page 를 그리기 전에 실패한다. PDF 는 페이지 루프 `renderPagesScoped(pages, bodies, renderPage)` 로 페이지마다 조회를 만들어 넘기고 다음 페이지로 가면 놓는다 — `require` 는 읽은 원본을 저장소에 남기지 않으므로(편집 세션 저장소도 — [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) I-BK5) PDF 가 더 쥐는 원본 메모리가 한 페이지분이다(편집 세션 저장소에 이미 상주한 원본은 그대로 남는다). 썸네일은 첫 page 의 조회 하나만 만든다(둘째 page 이후의 본문 항목을 읽지 않는다).
 - **진행 중 획** — element 가 아니므로 원본 조회를 거치지 않는다. 절대 점 그대로의 점 열(`StrokePoints.ofAbsolute`)로 그린다(§18).
 - **편집 화면의 원본 조회** — 문맥은 편집 ViewModel 의 위임 조회(`EditorViewModel.bodies` — 지금 설치된 저장소로 위임하는 고정 인스턴스)를 넣는다. 화면 쪽 의존 묶음이 다시 만들어져도 지금 문서의 원본을 본다. ViewModel 이 없는 합성(미리보기 · 테스트)은 빈 저장소를 넣는다 — 원본이 없으므로 LOD 를 그린다.

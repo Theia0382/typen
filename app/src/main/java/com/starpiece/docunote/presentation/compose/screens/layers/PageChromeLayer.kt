@@ -82,32 +82,22 @@ internal class PageChromePainter {
  * 문서가 아니라 화면 표시 효과라 렌더 파이프라인 밖에 있다 — PDF · 썸네일 · 스포이드 그림에는 나타나지 않는다
  * (Renderer Spec §27). inner Box 의 첫 자식으로 두어 content Canvas(흰 용지 · 내용)보다 아래에 합성된다.
  *
- * inner Box 는 padded 원점이라 [contentOriginX] · [contentOriginY](viewport 여유)만큼 옮긴 뒤 content px 사각형을
- * 그린다 — content Canvas 와 같은 원점 처리다.
+ * 노드는 content Canvas 와 같은 content origin 배치([modifier] — 가시 크기 offset · 노드 예산 절사 content 크기)라 노드
+ * 원점이 content 원점이고, content px 사각형을 원점 이동 없이 그린다. 그리기 입력이 배율 · pan 위치와 무관해, 가시 페이지
+ * 사각형 목록이 그대로인 pan · pinch 프레임에는 다시 기록하지 않는다. 그림자 · 테두리 바깥 절반은 노드 범위 밖에 그려진다.
  *
  * @param pageRects 가시 페이지 사각형 (content px) — [visiblePageRectsContentPx].
- * @param contentOriginX inner Box 원점에서 content 원점까지의 가로 거리 (px).
- * @param contentOriginY inner Box 원점에서 content 원점까지의 세로 거리 (px).
- * @param modifier 배치 modifier.
+ * @param modifier 배치 modifier — content origin 배치를 받는다.
  */
 @Composable
 internal fun PageChromeLayer(
     pageRects: List<RectPx>,
-    contentOriginX: Float,
-    contentOriginY: Float,
     modifier: Modifier = Modifier,
 ) {
     val painter = remember { PageChromePainter() }
     Canvas(modifier = modifier) {
         drawIntoCanvas { canvas ->
-            val nativeCanvas = canvas.nativeCanvas
-            val saveCount = nativeCanvas.save()
-            try {
-                nativeCanvas.translate(contentOriginX, contentOriginY)
-                painter.draw(nativeCanvas, pageRects)
-            } finally {
-                nativeCanvas.restoreToCount(saveCount)
-            }
+            painter.draw(canvas.nativeCanvas, pageRects)
         }
     }
 }

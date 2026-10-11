@@ -30,7 +30,7 @@ import androidx.compose.ui.graphics.graphicsLayer
  * # offscreen 버퍼 경고
  *
  * `alpha < 1` 은 [androidx.compose.ui.graphics.CompositingStrategy.Auto] 경로에서 layer bounds
- * 규모(소비처의 배치 크기 — main 렌더 Canvas 는 inner Box padded)의 offscreen 버퍼를 요청해 GL
+ * 규모(소비처의 배치 크기 — main 렌더 Canvas 는 노드 예산 절사 content 크기)의 offscreen 버퍼를 요청해 GL
  * 최대 텍스처 초과 실패로 이어질 수 있다. 소비처는 alpha 를 항상 1(고정)로 유지해야 이 경로를
  * 피한다.
  */
