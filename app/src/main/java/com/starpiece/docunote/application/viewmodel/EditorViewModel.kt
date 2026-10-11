@@ -96,10 +96,10 @@ data class DeletePageTarget(
  * 본 ViewModel 은 Presentation Layer (Compose Canvas / Toolbar / IME) 와 [EditorEngine] 사이의
  * 중개자입니다. UI 입력 이벤트를 [EditorCommand] 로 변환하여 [dispatch] 한 뒤, 결과의
  * [EditorResult] 로부터 6 개 [StateFlow] 를 갱신하고, [EditorEngine] 의 UndoStack 가용 상태를
- * [canUndo] / [canRedo] 2 개 [StateFlow] 로 재-sampling 합니다. 이 8종 위에서 [document] /
- * [cursor] 로부터 산출되는 파생 [StateFlow] 4종은 별도입니다 ([canDeleteCurrentPage] 는 [document]
- * 단독 map, 아래 "12 StateFlow" 절). Compose Canvas 는 본 [StateFlow] 를 `collectAsState()` 로
- * 구독하여 Document / Cursor / Selection 변경 시 자동 recomposition 됩니다.
+ * [canUndo] / [canRedo] 2 개 [StateFlow] 로 재-sampling 합니다. 이 8종과 별도로 [document] ·
+ * [highlightedPageId] 에서 산출되는 파생 [StateFlow] 3종과 화면이 통지하는 입력 [highlightedPageId] 가
+ * 있습니다 ([canDeleteCurrentPage] 는 [document] 단독 map, 아래 "12 StateFlow" 절). Compose Canvas 는
+ * 본 [StateFlow] 를 `collectAsState()` 로 구독하여 Document / Cursor / Selection 변경 시 자동 recomposition 됩니다.
  *
  * # 단일 ViewModel
  *

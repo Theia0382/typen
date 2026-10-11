@@ -607,7 +607,7 @@ Editor 화면은 손글씨 · 도형 · 이미지 ViewModel 을 `koinViewModel` 
 
 | 보유 형태 | 보유자 | 상태 | Activity 재생성 |
 |---|---|---|---|
-| 편집 ViewModel 상태 흐름 | 편집 ViewModel | Editor 화면이 구독 — 문서 · 커서 · 선택 · 최근 명령 결과 · 대기 서식 · 현재 페이지 설정 · 페이지 삭제 가능 · 현재 페이지 비어 있음 · 삭제 대상 페이지 번호 · 되돌림 노출 요청 · 텍스트 메뉴 신호 / 호스트가 구독 — 저장 상태 · 되돌리기 · 다시 실행 가용 | 보존 |
+| 편집 ViewModel 상태 흐름 | 편집 ViewModel | Editor 화면이 구독 — 문서 · 커서 · 선택 · 최근 명령 결과 · 대기 서식 · 현재 페이지 설정 · 페이지 삭제 가능 · 되돌림 노출 요청 · 화면 유지 요청 · 텍스트 메뉴 신호(페이지 삭제 대상은 구독하지 않고 버튼 tap 시점에 값을 읽는다) / 호스트가 구독 — 저장 상태 · 되돌리기 · 다시 실행 가용 | 보존 |
 | 보조 ViewModel 상태 흐름 | 손글씨 · 도형 · 이미지 ViewModel | Editor 화면이 구독 — 도형 도구 · 다음 그리기 스타일 · 선택 도형 · 그리기 완결 횟수 · 조작 mode · 메뉴 신호 · 순서 조정 활성 집합 · 선택 id · 선택 이미지 · 획 놓음 횟수 · 지우개 커서 소멸 횟수 · 대기 이미지(배치 모드) / 콘텐츠 캔버스가 구독 — 조작 mode · 선택 element · 조작 중 owner · 도형 그리기 미리보기 · 대기 이미지 · 배치 고스트 / 잉크 미리보기 레이어가 구독 — 라이브 획 · 지우개 커서 | 보존 |
 | 앱 수명 보유자 상태 흐름 | 최근 사용 색 보유자 | 호스트가 구독 — 최근 사용 색 목록 | 보존(앱 수명 single) |
 | 〃 | 앱 기본 페이지 배열 축 보유자 | 호스트(편집 콘텐츠)가 구독 — 앱 기본 페이지 배열 축(더보기 메뉴 "지금 방향을 기본값으로" 의 활성 판정) | 보존(앱 수명 single · 사용자 설정 파일) |
@@ -616,7 +616,7 @@ Editor 화면은 손글씨 · 도형 · 이미지 ViewModel 을 `koinViewModel` 
 | 저장 · 복원 상태(`rememberSaveable`) | Editor 화면 | 입력 모드 · 손가락 펜 · 펜 설정(지우개 필압 반영 포함) · 펜 종류별 색 · 두께 기억 · 여백 프리셋 의도 · 직전 여백 seed owner | 복원 |
 | 〃 | 툴바 패널 | 선택 탭 · 용지 프리셋 의도(owner 페이지 · 용지 치수를 키로 — 둘 중 하나가 바뀌면 초기화) | 복원 |
 | 〃 | 편집 진입 호스트 | 복구 제안 선택(항목 id 키) | 복원 |
-| composition 상태(`remember`) | Editor 화면 | 삭제 확인 표시 · 페이지 점프 요청 · 현재 페이지 id · 현재 페이지 번호 캐시 · IME coordinator(조합 버퍼) · IME 필드 focus 여부 · IME 세션 활성 · element 조작 묶음 | 리셋 |
+| composition 상태(`remember`) | Editor 화면 | 삭제 확인 대상(버튼 tap 시점 스냅숏) · 화면 유지 앵커 provider · 페이지 점프 요청 · 현재 페이지 id · 현재 페이지 번호 캐시 · IME coordinator(조합 버퍼) · IME 필드 focus 여부 · IME 세션 활성 · element 조작 묶음 | 리셋 |
 | 〃 | 편집 진입 호스트 | focus 진입 홀더 — IME focus 요청자 · 편집형 양보 카운터(Editor 화면에 넘겨 함께 쓴다, §13.2) | 리셋 |
 | 〃 | 편집 진입 호스트(편집 콘텐츠) | 유효 페이지 배열 축 — 항목 id 를 키로 로드 결과의 축으로 시작하고, 메뉴의 방향 선택이 바꾼다 | 리셋 — 새 composition 의 로드 경로가 문서별 값 · 앱 기본값으로 같은 축을 다시 정한다(UI-INV5) |
 | 〃 | 편집 진입 호스트(편집 콘텐츠) | PDF 내보내기 대기 칸 — 선택기를 열 때 둔 제안 파일명(§9.5) | 리셋 — 재생성 뒤 도착한 선택기 결과는 이름 충돌 판별 없이 완료 문면으로 알린다 |
@@ -996,7 +996,7 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 |---|---|---|
 | 여백 프리셋 의도 | Editor 화면 `rememberSaveable` | 여백 드롭다운 선택으로만 바뀐다(dispatch 없음). 표시 페이지 설정의 owner 페이지가 바뀌면 그 페이지 여백으로 다시 seed 한다 — 직전 owner 도 저장 · 복원해 복원 직후를 owner 변화로 오판하지 않는다([ADR-0019](/Decisions/ADR-0019-프리셋의도채널의Presentation귀속) · [ADR-0034](/Decisions/ADR-0034-여백프리셋의도채널의owner전환재seed)) |
 | 용지 프리셋 의도 | 툴바 패널 `rememberSaveable` | owner 페이지 · 용지 치수를 키로 삼아 둘 중 하나가 바뀌면 초기화된다([ADR-0091](/Decisions/ADR-0091-임의페이지치수입력UI노출과용지의도채널수명)) |
-| 표시 페이지 설정 | 편집 ViewModel | 선택 시작점(선택이 없으면 커서) 소유 영구 페이지의 (owner 페이지 id, 페이지 설정) 쌍을 구독해 LAYOUT 탭에 넘긴다 |
+| 표시 페이지 설정 | 편집 ViewModel | 사이드바 하이라이트 페이지(§18.5)의 소유 영구 페이지의 (owner 페이지 id, 페이지 설정) 쌍을 구독해 LAYOUT 탭에 넘긴다 — 커서 · 선택은 관여하지 않는다([ADR-0233](/Decisions/ADR-0233-페이지단위명령의대상은사이드바하이라이트페이지)) |
 | 입력 모드 · 손가락 펜 · 펜 설정 · 펜 종류별 색 · 두께 기억 | Editor 화면 `rememberSaveable` | 펜 설정 변경은 펜 종류별 색 · 두께 기억과 함께 한 번에 해상한다 — 같은 도구 안 변경은 그 도구의 색(지우개 제외) · 두께를 기록하고, 도구 전환은 그 도구의 기억된 색 · 두께를 적용한다(기억은 바꾸지 않음). 지우개 크기는 지우개를 고르지 않은 동안에도 기억에서 읽힌다 — Editor 화면이 그 값과 필압 반영으로 **지우개 끝 설정**(지금 지우개를 고르면 적용될 설정 — 도구 전환 해상 재사용)을 내 편집 캔버스를 거쳐 입력 어댑터에 넘긴다. 입력 어댑터는 포인터 입력 키가 아닌 최신값으로 down 마다 읽는다([ADR-0209](/Decisions/ADR-0209-스타일러스지우개끝의입력모드우선과지우개도구설정)) |
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:shouldReseedMarginPreset` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ToolbarPanel.kt:ToolbarPanel` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:currentPageSettings` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/PenToolMemory.kt:resolvePenConfigChange` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/PenToolMemory.kt:PenToolMemory` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/PenToolMemory.kt:eraserTipConfig`

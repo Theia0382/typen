@@ -2603,7 +2603,7 @@ internal object CenterTriggerDecision {
  *
  * - 같으면 — 초기 배치가 지금의 기준 입력(기준 크기 · 문서 교차축 최대 길이 · 축 · 문서 id)으로 이미 화면에
  *   반영됐다. 그 뒤 화면 변환을 바꾼 것은 재-clamp 보정뿐이므로(사용자 조작 · 점프 · 추종 ·
- *   되돌림은 래치를 세운다) 지금 화면에 보이는 변환이 곧 기준이다. 트리거는 문서 **구조**
+ *   되돌림 · 방향 전환 · 화면 유지는 래치를 세운다) 지금 화면에 보이는 변환이 곧 기준이다. 트리거는 문서 **구조**
  *   (페이지 수 · 높이)를 담지 않으므로, commit 이후 앵커 페이지 앞에 페이지가 끼어들어도 이
  *   갈래에 남는다 — 그때 초기 배치를 재산출하면 앵커가 새 문서 위의 다른 위치로 해상되어 화면에
  *   보이지 않는 기준값이 되기 때문에, 재산출하지 않는 것이 이 갈래의 목적이다.
@@ -2706,7 +2706,7 @@ internal object ContentWidthReclampDecision {
      *
      * @param previous 직전 스냅숏 (재-clamp effect 최초 발화 시 이론상 null).
      * @param current 이번 스냅숏.
-     * @param userHasTransformed 사용자 pan/zoom/점프/추종/되돌림 발생 가드.
+     * @param userHasTransformed 사용자 pan/zoom/점프/추종/되돌림/방향 전환/화면 유지 발생 가드.
      * @return 5 조건을 모두 충족하면 true.
      */
     fun keepsCenterAxis(
