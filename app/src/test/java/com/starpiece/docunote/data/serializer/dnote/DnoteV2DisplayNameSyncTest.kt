@@ -9,6 +9,9 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.time.Instant
 import java.util.zip.ZipInputStream
+import com.starpiece.docunote.deserializeDocument
+import com.starpiece.docunote.serialize
+import com.starpiece.docunote.TestImageLodEncoder
 
 /**
  * displayName SSoT 동기화 — *동기화 흐름* 통합 검증
@@ -37,7 +40,7 @@ import java.util.zip.ZipInputStream
  * # LocalLibraryRepository 통합 영역과의 분리
  *
  * 는 LocalLibraryRepository.createDocument / rename / saveDocument 호출
- * 시 metadata.displayName 사전 갱신 → 1-arg serialize 흐름을 *Repository Layer*
+ * 시 metadata.displayName 사전 갱신 → 표시명 인자 없는 serialize 흐름을 *Repository Layer*
  * 에서 봉인합니다. 본 테스트는 Repository 를 거치지 않고 *Serializer 단독*
  * 의 round-trip SSoT 만 검증하여 두 영역의 책임 분리를 유지합니다.
  *
@@ -47,7 +50,7 @@ import java.util.zip.ZipInputStream
  */
 class DnoteV2DisplayNameSyncTest {
 
- private val serializer = DnoteDocumentSerializer()
+ private val serializer = DnoteDocumentSerializer(TestImageLodEncoder)
  private val parserJson: Json = DnoteDocumentSerializer.createDefaultJson()
 
  /**
@@ -76,7 +79,7 @@ class DnoteV2DisplayNameSyncTest {
  private fun roundtrip(document: Document): Document {
  val out = ByteArrayOutputStream()
  serializer.serialize(document, out)
- return serializer.deserialize(ByteArrayInputStream(out.toByteArray()))
+ return serializer.deserializeDocument(ByteArrayInputStream(out.toByteArray()))
  }
 
  // ============================================================
@@ -154,7 +157,7 @@ class DnoteV2DisplayNameSyncTest {
 
  // When: rename — metadata.copy 로 displayName 만 갱신 + 재 serialize
  // (실 사용 패턴: LibraryRepository.rename → Document.metadata = metadata.copy(displayName = newName))
- val loaded = serializer.deserialize(ByteArrayInputStream(initialOut.toByteArray()))
+ val loaded = serializer.deserializeDocument(ByteArrayInputStream(initialOut.toByteArray()))
  val renamed = Document(
  id = loaded.id,
  pages = loaded.pages,
@@ -167,7 +170,7 @@ class DnoteV2DisplayNameSyncTest {
  val renamedManifest = extractManifest(renamedOut.toByteArray())
  assertThat(renamedManifest.displayName).isEqualTo("최종본")
 
- val finalLoaded = serializer.deserialize(ByteArrayInputStream(renamedOut.toByteArray()))
+ val finalLoaded = serializer.deserializeDocument(ByteArrayInputStream(renamedOut.toByteArray()))
  assertThat(finalLoaded.metadata!!.displayName).isEqualTo("최종본")
  }
 
@@ -196,7 +199,7 @@ class DnoteV2DisplayNameSyncTest {
  repeat(3) {
  val out = ByteArrayOutputStream()
  serializer.serialize(current, out)
- current = serializer.deserialize(ByteArrayInputStream(out.toByteArray()))
+ current = serializer.deserializeDocument(ByteArrayInputStream(out.toByteArray()))
  }
 
  // Then: 3 cycle 후에도 SSoT 일관
@@ -225,7 +228,7 @@ class DnoteV2DisplayNameSyncTest {
  assertThat(manifest.displayName).isEqualTo("")
 
  // Then: load 가 정상 통과 (DocumentValidator 도 통과 — createEmpty 는 valid)
- val restored = serializer.deserialize(ByteArrayInputStream(out.toByteArray()))
+ val restored = serializer.deserializeDocument(ByteArrayInputStream(out.toByteArray()))
  assertThat(restored.pages).hasSize(1)
  // load 후 Document.metadata 는 null 또는 모든 필드 null 인 객체 — 정책상 비검증
  }

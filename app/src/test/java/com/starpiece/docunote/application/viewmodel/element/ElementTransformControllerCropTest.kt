@@ -41,7 +41,8 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testImage
 
 /**
  * [ElementTransformController] crop 편집 API 단위 테스트 ([ImageElement] 인스턴스로 검증 —
@@ -323,11 +324,11 @@ class ElementTransformControllerCropTest : BaseTest() {
         val transform = ElementTransform(offsetX = 12_000L, offsetY = -3_000L, rotation = 30f)
         // 비-null border — crop 편집이 border 를 떨구는 회귀(예: ImageStyle(crop=..) 오사용)를 포착.
         val border = LineStyle().copy(color = 0xFF2266EE.toInt(), width = 3.5f)
-        val image = ImageElement(
+        val image = testImage(
             id = ElementId.generate(),
             bounds = RectEMU(0L, 0L, 1_000_000L, 1_000_000L),
             zOrder = 7,
-            media = testImageMedia("media/img-abc.png"),
+            media = testMedia("media/img-abc.png"),
             mimeType = "image/png",
             transform = transform,
             style = ImageStyle(border = border)
@@ -343,8 +344,8 @@ class ElementTransformControllerCropTest : BaseTest() {
         val ephemeral = controller.selectedElement.value!!
         assertEquals(image.id, ephemeral.id)
         assertEquals(7, ephemeral.zOrder)
-        assertEquals("media/img-abc.png", ephemeral.referenceKey)
-        assertSame(image.media, ephemeral.media)
+        assertEquals("media/img-abc.png", ephemeral.body.raw)
+        assertSame(image.body, ephemeral.body)
         assertEquals("image/png", ephemeral.mimeType)
         // transform 선형부(rotation·scale) 보존 — δ baking 은 pivot(가시 crop-window 중심=bounds.center)
         // 이동분을 offset 에만 흡수하므로 선형부는 불변이어야 한다. 본 R1 가드는 crop 이 transform 선형부를
@@ -564,11 +565,11 @@ class ElementTransformControllerCropTest : BaseTest() {
      */
     @Test
     fun `commitCrop — 줄인 창이 page 밖에 남으면 page 안으로 평행 이동해 커밋한다`() = runTest {
-        val image = ImageElement(
+        val image = testImage(
             id = ElementId.generate(),
             bounds = RectEMU(-1_000_000L, 1_000_000L, 8_560_000L, 2_000_000L),
             zOrder = 0,
-            media = testImageMedia("media/img-wide.png"),
+            media = testMedia("media/img-wide.png"),
             mimeType = "image/png",
             transform = ElementTransform.IDENTITY,
             style = ImageStyle.DEFAULT
@@ -602,11 +603,11 @@ class ElementTransformControllerCropTest : BaseTest() {
      */
     @Test
     fun `commitCrop — page 변에서 멈춘 창은 옮기지 않고 조작 중 인스턴스 그대로 커밋한다`() = runTest {
-        val image = ImageElement(
+        val image = testImage(
             id = ElementId.generate(),
             bounds = RectEMU(6_060_000L, 1_000_000L, 7_060_000L, 2_000_000L),
             zOrder = 0,
-            media = testImageMedia("media/img-near-right-edge.png"),
+            media = testMedia("media/img-near-right-edge.png"),
             mimeType = "image/png",
             transform = ElementTransform.IDENTITY,
             style = ImageStyle(crop = ImageCrop(0f, 0f, 0.5f, 1f))
@@ -640,22 +641,22 @@ class ElementTransformControllerCropTest : BaseTest() {
     // ========================================
 
     private fun rightEdgeCroppedImage(): ImageElement =
-        ImageElement(
+        testImage(
             id = ElementId.generate(),
             bounds = RectEMU(6_560_000L, 1_000_000L, 7_560_000L, 2_000_000L),
             zOrder = 0,
-            media = testImageMedia("media/img-right-edge.png"),
+            media = testMedia("media/img-right-edge.png"),
             mimeType = "image/png",
             transform = ElementTransform.IDENTITY,
             style = ImageStyle(crop = ImageCrop(0f, 0f, 0.5f, 1f))
         )
 
     private fun imageElement(): ImageElement =
-        ImageElement(
+        testImage(
             id = ElementId.generate(),
             bounds = RectEMU(0L, 0L, 1_000_000L, 1_000_000L),
             zOrder = 0,
-            media = testImageMedia("media/img-fixture.png"),
+            media = testMedia("media/img-fixture.png"),
             mimeType = "image/png",
             transform = ElementTransform.IDENTITY,
             style = ImageStyle.DEFAULT
@@ -668,11 +669,11 @@ class ElementTransformControllerCropTest : BaseTest() {
      * F 중심 (500000,500000) 이라 bounds 중심 적용 여부를 화면점으로 판별할 수 있다.
      */
     private fun croppedScaledImage(): ImageElement =
-        ImageElement(
+        testImage(
             id = ElementId.generate(),
             bounds = RectEMU(0L, 0L, 200_000L, 200_000L),
             zOrder = 0,
-            media = testImageMedia("media/img-crop-scaled.png"),
+            media = testMedia("media/img-crop-scaled.png"),
             mimeType = "image/png",
             transform = ElementTransform(scaleX = 2f, scaleY = 2f),
             style = ImageStyle(crop = ImageCrop(0f, 0f, 0.2f, 0.2f))

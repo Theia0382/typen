@@ -14,7 +14,9 @@ import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import org.junit.Test
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testStroke
+import com.starpiece.docunote.testImage
 
 /**
  * [List.inCompositionOrder] 단위 테스트 — [PageElement.zOrder] 오름차순, 같은 값은
@@ -40,15 +42,15 @@ class OverlayCompositionTest {
         style = ShapeStyle.DEFAULT
     )
 
-    private fun image(zOrder: Int): ImageElement = ImageElement(
+    private fun image(zOrder: Int): ImageElement = testImage(
         id = ElementId.generate(),
         bounds = sampleBounds,
         zOrder = zOrder,
-        media = testImageMedia("media/img-test.png"),
+        media = testMedia("media/img-test.png"),
         mimeType = "image/png"
     )
 
-    private fun stroke(zOrder: Int): StrokeElement = StrokeElement(
+    private fun stroke(zOrder: Int): StrokeElement = testStroke(
         id = ElementId.generate(),
         bounds = sampleBounds,
         zOrder = zOrder,

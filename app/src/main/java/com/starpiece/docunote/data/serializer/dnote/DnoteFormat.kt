@@ -8,16 +8,10 @@ import com.starpiece.docunote.domain.document.version.DnoteFormatVersion
  * Docunote 독자 파일 형식(.dnote)의 식별자, MIME 타입, ZIP entry 명명 규칙,
  * 체크섬 알고리즘 등을 정의합니다.
  *
- * .dnote는 ZIP 컨테이너 기반의 파일 형식으로, EPUB과 유사한 구조를 가집니다:
- * ```
- * .dnote (ZIP)
- * ├── mimetype          (entry 0, STORED, no compression)
- * ├── media/            (선택, STORED)
- * │   ├── img-{uuid}.{ext}
- * │   └── ...
- * ├── document.json     (DEFLATED level 6)
- * └── manifest.json     (DEFLATED level 6, 마지막 entry)
- * ```
+ * .dnote는 ZIP 컨테이너 기반의 파일 형식으로, EPUB과 유사하게 첫 항목 `mimetype`(STORED)과 마지막 항목 `manifest.json` 사이에
+ * 구조 `document.json` 과 원본 · LOD 항목을 둔다. 현행 3.0 의 항목 구성 · 순서 · 압축은
+ * [com.starpiece.docunote.data.serializer.dnote.v3.DnoteV3Writer], 항목 이름은
+ * [com.starpiece.docunote.data.serializer.dnote.v3.DnoteV3Entries] 가 정본이다.
  *
  * 본 object는 상수만 보유하며, 직렬화/역직렬화 로직은 포함하지 않습니다 (SRP).
  *

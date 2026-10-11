@@ -35,7 +35,7 @@ internal fun classifyWriteFailure(path: String, failure: java.io.IOException): D
 /**
  * 이 예외(또는 원인 사슬의 한 원소)가 저장 공간 부족을 뜻하는지 판별한다.
  *
- * 원인 사슬을 최대 [MAX_CAUSE_DEPTH] 원소까지, 같은 인스턴스를 두 번 지나지 않게 따라가며 각 원소를:
+ * 원인 사슬([causeChain])의 각 원소를:
  * - [ErrnoException] 이면 `errno` 로만 판정한다 — [OsConstants.ENOSPC] 또는 [OsConstants.EDQUOT].
  *   이 원소의 메시지는 errno 에서 파생된 문면이라 읽지 않는다.
  * - 그 밖의 원소는 메시지에 `ENOSPC` · `EDQUOT` 토큰이 있으면 공간 부족으로 본다. Android 의
@@ -44,18 +44,26 @@ internal fun classifyWriteFailure(path: String, failure: java.io.IOException): D
  *
  * 어느 원소도 해당하지 않으면 `false` — 호출자는 도메인 입출력 실패로 분류한다.
  */
-internal fun Throwable.isNoSpaceLeft(): Boolean {
+internal fun Throwable.isNoSpaceLeft(): Boolean = causeChain().any { element ->
+    if (element is ErrnoException) {
+        element.errno == OsConstants.ENOSPC || element.errno == OsConstants.EDQUOT
+    } else {
+        val message = element.message
+        message != null && NO_SPACE_TOKENS.any { message.contains(it) }
+    }
+}
+
+/**
+ * 이 예외부터 원인 사슬을 최대 [MAX_CAUSE_DEPTH] 원소까지, 같은 인스턴스를 두 번 지나지 않게 모은다 — Data 계층 원인 사슬
+ * 순회의 SSoT.
+ */
+internal fun Throwable.causeChain(): List<Throwable> {
     val visited = Collections.newSetFromMap(IdentityHashMap<Throwable, Boolean>())
+    val chain = ArrayList<Throwable>()
     var current: Throwable? = this
     while (current != null && visited.size < MAX_CAUSE_DEPTH && visited.add(current)) {
-        val noSpace = if (current is ErrnoException) {
-            current.errno == OsConstants.ENOSPC || current.errno == OsConstants.EDQUOT
-        } else {
-            val message = current.message
-            message != null && NO_SPACE_TOKENS.any { message.contains(it) }
-        }
-        if (noSpace) return true
+        chain += current
         current = current.cause
     }
-    return false
+    return chain
 }

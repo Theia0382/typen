@@ -129,7 +129,7 @@ fun DrawTab(
     onFocusClaimChanged: (Boolean) -> Unit,
     recentColors: List<Int> = emptyList(),
     onRecentColorUsed: (Int) -> Unit = {},
-    documentColorSnapshotProvider: (() -> DocumentColorSnapshot?)? = null,
+    documentColorSnapshotProvider: (suspend () -> DocumentColorSnapshot?)? = null,
     modifier: Modifier = Modifier
 ) {
     // currentInputMode 시그니처 보존: Section 0 Switch UI 의 value binding 이

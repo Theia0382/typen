@@ -37,8 +37,7 @@ import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
  *
  * 본 팩토리는 [RenderingPipeline] interface 를 직접 생성합니다:
  *
- * - [RenderingPipelineImpl] = [RenderingPipeline] 의 표준 구현 ([renderPage] / [renderDocument]
- *   / [renderViewport] 3 진입점).
+ * - [RenderingPipelineImpl] = [RenderingPipeline] 의 표준 구현 ([renderPage] / [renderViewport] 2 진입점).
  * - [DefaultPageRenderer] = [PageRenderer] 의 표준 구현 — 한 [Page] 의 합성 (Background →
  *   TextFlow → overlays) 결정론.
  * - 5 sub-renderer:
@@ -132,8 +131,8 @@ import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
  *
  * @property fontResolver [FontResolver] ([PaintPool] 의존성, 앱 내장 폰트 + fallback chain)
  *
- * 이미지 원본 바이트는 내보내는 문서의 이미지 element 가 가진다 — [ImageRendererImpl] 이 element 의 미디어를
- * 호출마다 새로 만드는 [ImageBitmapCache] 로 디코딩한다.
+ * 획 · 이미지 원본은 스택이 쥐지 않는다 — 렌더러가 렌더 매체 문맥의 본문 조회([com.starpiece.docunote.presentation.rendering.RenderMediaContext.bodies], 내보내는
+ * 문서와 한 쌍인 저장소)에서 읽고, [ImageRendererImpl] 은 원본을 호출마다 새로 만드는 [ImageBitmapCache] 로 디코딩한다.
  *
  * @see PdfRenderingStack
  * @see PdfExporterImpl

@@ -5,7 +5,8 @@ import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import org.junit.Assert.assertThrows
 import org.junit.Test
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testImage
 
 /**
  * [ImageElement] init 블록 invariant 단위 테스트.
@@ -17,11 +18,11 @@ import com.starpiece.docunote.testImageMedia
  */
 class ImageElementInitTest {
 
-    private fun newImage(bounds: RectEMU): ImageElement = ImageElement(
+    private fun newImage(bounds: RectEMU): ImageElement = testImage(
         id = ElementId.generate(),
         bounds = bounds,
         zOrder = 0,
-        media = testImageMedia("media/img-test.png"),
+        media = testMedia("media/img-test.png"),
         mimeType = "image/png"
     )
 

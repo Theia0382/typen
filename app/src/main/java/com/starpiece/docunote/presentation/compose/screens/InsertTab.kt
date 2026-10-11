@@ -178,7 +178,7 @@ fun InsertTab(
     onFocusClaimChanged: (Boolean) -> Unit,
     recentColors: List<Int> = emptyList(),
     onRecentColorUsed: (Int) -> Unit = {},
-    documentColorSnapshotProvider: (() -> DocumentColorSnapshot?)? = null,
+    documentColorSnapshotProvider: (suspend () -> DocumentColorSnapshot?)? = null,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -560,7 +560,7 @@ private fun ImageBorderSection(
     onFocusClaimChanged: (Boolean) -> Unit,
     recentColors: List<Int>,
     onRecentColorUsed: (Int) -> Unit,
-    documentColorSnapshotProvider: (() -> DocumentColorSnapshot?)?,
+    documentColorSnapshotProvider: (suspend () -> DocumentColorSnapshot?)?,
 ) {
     // ===== 테두리 토글 (없음 / 있음) =====
     Text(

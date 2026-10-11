@@ -1,20 +1,28 @@
 package com.starpiece.docunote.data.serializer.dnote
 
+import com.starpiece.docunote.deserialize
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.ReachabilityProbe
+import com.starpiece.docunote.TestImageLodEncoder
+import com.starpiece.docunote.domain.document.body.BodyKeys
+import com.starpiece.docunote.domain.document.body.BodyStore
+import com.starpiece.docunote.domain.document.body.ImageLod
+import com.starpiece.docunote.domain.document.body.MediaBody
+import com.starpiece.docunote.domain.document.body.MediaBodyKey
+import com.starpiece.docunote.domain.document.body.MemoryBodyStore
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.repository.OpenedDocument
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.DefaultUndoStack
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.EditorEngineImpl
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.exception.SerializationException
-import com.starpiece.docunote.domain.image.model.ImageMedia
 import com.starpiece.docunote.domain.image.model.MediaBytes
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
@@ -29,25 +37,26 @@ import java.lang.ref.WeakReference
 import java.util.zip.ZipInputStream
 
 /**
- * 이미지 원본 바이트의 수명 가드 — 바이트는 그것을 가진 문서 값이 도달 가능한 동안만 산다.
+ * 이미지 원본 바이트의 수명 가드 — 원본은 본문 저장소가 원본 키로 쥐고, 그 키를 쥔 값이 도달 가능한 동안만 산다.
  *
- * 이미지 element 가 자기 미디어([ImageElement.media])를 가지므로, 바이트의 회수 단위는 그 element 를 쥔 문서
- * 값(현재 문서 · Undo/redo 스냅샷 · 진행 중인 저장 · 단발 연산)의 도달성과 같다. 이 클래스는 네 성질을 지킨다.
+ * 이미지 element 는 원본 키만 가지므로, 원본의 회수 단위는 그 키를 쥔 값(현재 문서 · Undo/redo 스냅샷 · 진행 중인 저장 ·
+ * 단발 연산의 열린 문서)의 도달성과 같다. 이 클래스는 네 성질을 지킨다.
  *
- * - **G1 단발 연산 회수**: 로드한 문서 값을 놓으면 그 이미지 바이트도 해제된다 — 읽기 경로(직렬화기 · 읽기 serializer)가
- *   바이트를 붙들지 않는다.
- * - **G1 편집 이력 보유**: 현재 문서에서 지운 이미지라도 편집 엔진의 Undo 이력이 쥐는 동안은 살아 있고, 엔진을
- *   놓으면 해제된다.
+ * - **G1 단발 연산 회수**: 연 문서(문서 값 + 그 저장소)를 놓으면 그 이미지 바이트도 해제된다 — 읽기 경로(직렬화기 · 읽기
+ *   serializer)가 바이트를 붙들지 않는다.
+ * - **G1 편집 이력 보유**: 현재 문서에서 지운 이미지라도 편집 엔진의 Undo 이력이 그 키를 쥐는 동안은 저장소에 살아 있고,
+ *   엔진을 놓으면(저장소가 그 키의 항목을 정리한 뒤) 해제된다.
  * - **G2 Undo 복원 저장**: 지운 이미지를 Undo 로 되살린 문서를 저장하면 그 바이트가 media 항목으로 실려 다시 열린다.
  * - **G3 같은 참조 키의 다른 바이트**: 한 문서에서 같은 참조 키의 element 들이 서로 다른 바이트를 가지면 저장이
  *   실패한다 — 한쪽을 조용히 버리지 않는다.
  *
  * 회수 관측은 [ReachabilityProbe] 로 한다(판별력: `ReachabilityProbeTest`). 관측 대상은 이미지 바이트 래퍼
- * ([MediaBytes]) 다 — 원본 배열은 래퍼 밖에서 그 래퍼를 만든 읽기 호출의 지역 값만 쥔다.
+ * ([MediaBytes]) 와 원본 키다. 저장소는 풀린 키의 항목을 다음 접근에서 정리하므로, 키가 풀린 뒤 저장소를 한 번 읽고
+ * 바이트를 관측한다.
  */
 class ImageMediaLifecycleGuardTest {
 
-    private val serializer = DnoteDocumentSerializer()
+    private val serializer = DnoteDocumentSerializer(TestImageLodEncoder)
 
     /** 대조 leg 가 강한 참조를 쥐는 자리 — 테스트 함수 지역 변수가 아닌 필드. */
     private var held: Any? = null
@@ -56,12 +65,20 @@ class ImageMediaLifecycleGuardTest {
 
     private fun bytesB(): ByteArray = byteArrayOf(0x0B, 0x1B, 0x2B)
 
-    private fun image(id: String, media: ImageMedia): ImageElement = ImageElement(
+    /** [store] 에 [bytes] 원본을 새 키로 고정하고 그 키를 돌려준다(항목 이름 [raw]). */
+    private fun pinnedMedia(store: BodyStore, raw: String, bytes: ByteArray): MediaBodyKey {
+        val key = BodyKeys.interner().media(raw)
+        store.pin(key, MediaBody(MediaBytes(bytes)))
+        return key
+    }
+
+    private fun image(id: String, key: MediaBodyKey): ImageElement = ImageElement(
         id = ElementId(id),
         bounds = RectEMU(left = 0, top = 0, right = 5000, bottom = 4000),
         zOrder = 0,
-        media = media,
-        mimeType = "image/png"
+        body = key,
+        mimeType = "image/png",
+        lod = ImageLod.Undecodable
     )
 
     private fun documentWith(overlays: List<PageElement>): Document {
@@ -77,16 +94,18 @@ class ImageMediaLifecycleGuardTest {
         return Document(id = empty.id, pages = listOf(withOverlays), metadata = empty.metadata)
     }
 
-    private fun containerOf(document: Document): ByteArray {
+    private fun containerOf(document: Document, store: BodyStore): ByteArray {
         val output = ByteArrayOutputStream()
-        serializer.serialize(document, output)
+        serializer.serialize(document, store, output)
         return output.toByteArray()
     }
 
-    private fun read(container: ByteArray): Document = serializer.deserialize(ByteArrayInputStream(container))
+    private fun read(container: ByteArray): OpenedDocument = serializer.deserialize(ByteArrayInputStream(container))
 
     private fun imagesOf(document: Document): List<ImageElement> =
         document.pages.flatMap { it.overlays }.filterIsInstance<ImageElement>()
+
+    private fun bytesOf(opened: OpenedDocument, element: ImageElement): MediaBytes = opened.bodies.peek(element.body)!!.bytes
 
     private fun mediaEntryNames(container: ByteArray): List<String> {
         val names = mutableListOf<String>()
@@ -103,30 +122,34 @@ class ImageMediaLifecycleGuardTest {
     // G1 — 단발 연산 회수
     // ============================================================
 
-    private fun container(): ByteArray =
-        containerOf(documentWith(listOf(image("image-g1", ImageMedia("media/img-g1.png", MediaBytes(bytesA()))))))
+    private fun container(): ByteArray {
+        val store = MemoryBodyStore()
+        return containerOf(documentWith(listOf(image("image-g1", pinnedMedia(store, "media/img-g1.png", bytesA())))), store)
+    }
 
-    /** 컨테이너를 읽어 이미지 바이트의 약한 참조만 돌려준다 — 읽은 문서 값은 이 함수 밖으로 나가지 않는다. */
-    private fun loadAndDrop(container: ByteArray): WeakReference<MediaBytes> =
-        WeakReference(imagesOf(read(container)).single().media.bytes)
+    /** 컨테이너를 열어 이미지 바이트의 약한 참조만 돌려준다 — 연 문서는 이 함수 밖으로 나가지 않는다. */
+    private fun loadAndDrop(container: ByteArray): WeakReference<MediaBytes> {
+        val opened = read(container)
+        return WeakReference(bytesOf(opened, imagesOf(opened.document).single()))
+    }
 
-    /** 컨테이너를 읽어 문서 값을 [held] 에 쥐고 이미지 바이트의 약한 참조를 돌려준다. */
+    /** 컨테이너를 열어 연 문서를 [held] 에 쥐고 이미지 바이트의 약한 참조를 돌려준다. */
     private fun loadAndHold(container: ByteArray): WeakReference<MediaBytes> {
-        val document = read(container)
-        held = document
-        return WeakReference(imagesOf(document).single().media.bytes)
+        val opened = read(container)
+        held = opened
+        return WeakReference(bytesOf(opened, imagesOf(opened.document).single()))
     }
 
     @Test
-    fun `G1 로드한 문서 값을 놓으면 그 이미지 바이트가 해제된다`() {
+    fun `G1 연 문서를 놓으면 그 이미지 바이트가 해제된다`() {
         val reference = loadAndDrop(container())
 
-        assertWithMessage("로드한 문서 값을 놓았는데 이미지 바이트가 해제되지 않았다 — 읽기 경로가 바이트를 붙들고 있다")
+        assertWithMessage("연 문서를 놓았는데 이미지 바이트가 해제되지 않았다 — 읽기 경로가 바이트를 붙들고 있다")
             .that(ReachabilityProbe.awaitCollected(reference)).isTrue()
     }
 
     @Test
-    fun `G1 대조 - 로드한 문서 값을 쥐는 동안은 이미지 바이트가 해제되지 않는다`() {
+    fun `G1 대조 - 연 문서를 쥐는 동안은 이미지 바이트가 해제되지 않는다`() {
         val reference = loadAndHold(container())
 
         assertThat(ReachabilityProbe.awaitCollected(reference)).isFalse()
@@ -139,13 +162,16 @@ class ImageMediaLifecycleGuardTest {
     // G1 — 편집 이력 보유 · G2 — Undo 복원 저장
     // ============================================================
 
-    /** 편집 세션 — 엔진(Undo 이력 보유)과 현재 문서 · 커서 · 선택. */
+    /** 편집 세션 — 엔진(Undo 이력 보유)과 현재 문서 · 커서 · 선택. 본문 저장소는 세션 밖([store])이 쥔다. */
     private class Session(
         val engine: EditorEngineImpl,
         var document: Document,
         var cursor: Cursor,
         var selection: Selection,
     )
+
+    /** 편집 세션의 본문 저장소 — 편집 화면처럼 세션과 따로 산다. */
+    private val store = MemoryBodyStore()
 
     private fun newSession(): Session {
         val layoutEngine = LayoutEngineImpl(
@@ -176,56 +202,64 @@ class ImageMediaLifecycleGuardTest {
 
     private fun Session.pageId() = document.pages.first().id
 
-    /** 이미지를 넣었다 지운 세션 — 지운 이미지는 Undo 이력에만 남는다. */
-    private fun sessionWithDeletedImage(media: ImageMedia): Session {
+    /** 이미지를 넣었다 지운 세션 — 지운 이미지(의 원본 키 [key])는 Undo 이력에만 남는다. */
+    private fun sessionWithDeletedImage(key: MediaBodyKey): Session {
         val session = newSession()
-        val element = image("image-g2", media)
+        val element = image("image-g2", key)
         session.execute(EditorCommand.AddOverlay(EditorCommand.AddOverlay.Target.Page(session.pageId()), element))
         session.execute(EditorCommand.RemoveOverlay(session.pageId(), element.id))
         assertThat(imagesOf(session.document)).isEmpty()
         return session
     }
 
-    /** 지운 이미지가 Undo 이력에만 남은 세션을 [held] 에 쥐고 그 바이트의 약한 참조를 돌려준다. */
-    private fun holdSessionWithDeletedImage(): WeakReference<MediaBytes> {
-        val media = ImageMedia("media/img-g1-history.png", MediaBytes(bytesA()))
-        held = sessionWithDeletedImage(media)
-        return WeakReference(media.bytes)
+    /** 지운 이미지가 Undo 이력에만 남은 세션을 [held] 에 쥐고 그 원본 키 · 바이트의 약한 참조를 돌려준다. */
+    private fun holdSessionWithDeletedImage(): Pair<WeakReference<MediaBodyKey>, WeakReference<MediaBytes>> {
+        val key = pinnedMedia(store, "media/img-g1-history.png", bytesA())
+        held = sessionWithDeletedImage(key)
+        return WeakReference(key) to WeakReference(store.peek(key)!!.bytes)
     }
 
     @Test
     fun `G1 현재 문서에서 지운 이미지는 Undo 이력이 쥐는 동안 살아 있고 세션을 놓으면 해제된다`() {
-        val reference = holdSessionWithDeletedImage()
+        val (key, bytes) = holdSessionWithDeletedImage()
 
+        assertWithMessage("Undo 이력이 쥔 원본 키가 해제됐다 — Undo 로 되살릴 수 없다")
+            .that(ReachabilityProbe.awaitCollected(key)).isFalse()
+        store.peek(BodyKeys.newStroke())
         assertWithMessage("Undo 이력이 쥔 이미지 바이트가 해제됐다 — Undo 로 되살릴 수 없다")
-            .that(ReachabilityProbe.awaitCollected(reference)).isFalse()
+            .that(ReachabilityProbe.awaitCollected(bytes)).isFalse()
 
         held = null
-        assertWithMessage("세션을 놓았는데 이미지 바이트가 해제되지 않았다")
-            .that(ReachabilityProbe.awaitCollected(reference)).isTrue()
+        assertWithMessage("세션을 놓았는데 원본 키가 해제되지 않았다")
+            .that(ReachabilityProbe.awaitCollected(key)).isTrue()
+        store.peek(BodyKeys.newStroke())
+        assertWithMessage("세션을 놓고 저장소를 읽었는데 이미지 바이트가 해제되지 않았다")
+            .that(ReachabilityProbe.awaitCollected(bytes)).isTrue()
     }
 
     @Test
     fun `G2 지운 이미지를 Undo 로 되살린 문서는 그 바이트를 실어 저장되고 다시 열린다`() {
-        val session = sessionWithDeletedImage(ImageMedia("media/img-g2.png", MediaBytes(bytesA())))
+        val session = sessionWithDeletedImage(pinnedMedia(store, "media/img-g2.png", bytesA()))
 
         session.undo()
         val restoredInSession = imagesOf(session.document).single()
-        assertThat(restoredInSession.referenceKey).isEqualTo("media/img-g2.png")
+        assertThat(restoredInSession.body.raw).isEqualTo("media/img-g2.png")
 
-        val reopened = imagesOf(read(containerOf(session.document))).single()
-        assertThat(reopened.referenceKey).isEqualTo("media/img-g2.png")
-        assertThat(reopened.media.bytes.contentEquals(MediaBytes(byteArrayOf(0x0A, 0x1A, 0x2A, 0x3A)))).isTrue()
+        val reopened = read(containerOf(session.document, store))
+        val image = imagesOf(reopened.document).single()
+        assertThat(image.body.raw).isEqualTo("media/img-g2.png")
+        assertThat(bytesOf(reopened, image).contentEquals(MediaBytes(byteArrayOf(0x0A, 0x1A, 0x2A, 0x3A)))).isTrue()
     }
 
     @Test
     fun `G2 대조 - 지우지 않은 이미지의 문서는 그 바이트를 실어 저장되고 다시 열린다`() {
         val session = newSession()
-        val element = image("image-g2-control", ImageMedia("media/img-g2-control.png", MediaBytes(bytesB())))
+        val element = image("image-g2-control", pinnedMedia(store, "media/img-g2-control.png", bytesB()))
         session.execute(EditorCommand.AddOverlay(EditorCommand.AddOverlay.Target.Page(session.pageId()), element))
 
-        val reopened = imagesOf(read(containerOf(session.document))).single()
-        assertThat(reopened.media.bytes.contentEquals(MediaBytes(byteArrayOf(0x0B, 0x1B, 0x2B)))).isTrue()
+        val reopened = read(containerOf(session.document, store))
+        val image = imagesOf(reopened.document).single()
+        assertThat(bytesOf(reopened, image).contentEquals(MediaBytes(byteArrayOf(0x0B, 0x1B, 0x2B)))).isTrue()
     }
 
     // ============================================================
@@ -234,43 +268,45 @@ class ImageMediaLifecycleGuardTest {
 
     @Test
     fun `G3 같은 참조 키의 element 들이 서로 다른 바이트를 가지면 저장이 실패한다`() {
-        val key = "media/img-g3.png"
+        val raw = "media/img-g3.png"
         val document = documentWith(
             listOf(
-                image("image-g3-a", ImageMedia(key, MediaBytes(bytesA()))),
-                image("image-g3-b", ImageMedia(key, MediaBytes(bytesB())))
+                image("image-g3-a", pinnedMedia(store, raw, bytesA())),
+                image("image-g3-b", pinnedMedia(store, raw, bytesB()))
             )
         )
 
-        val thrown = assertThrows(SerializationException::class.java) { containerOf(document) }
-        assertThat(thrown).hasMessageThat().contains("referenceKey=$key")
+        val thrown = assertThrows(SerializationException::class.java) { containerOf(document, store) }
+        assertThat(thrown).hasMessageThat().contains("referenceKey=$raw")
     }
 
     @Test
-    fun `G3 대조 - 같은 미디어를 공유하는 두 배치는 media 항목 하나로 저장된다`() {
-        val media = ImageMedia("media/img-g3-shared.png", MediaBytes(bytesA()))
-        val container = containerOf(documentWith(listOf(image("image-g3-c", media), image("image-g3-d", media))))
+    fun `G3 대조 - 같은 원본 키를 공유하는 두 배치는 media 항목 하나로 저장된다`() {
+        val key = pinnedMedia(store, "media/img-g3-shared.png", bytesA())
+        val container = containerOf(documentWith(listOf(image("image-g3-c", key), image("image-g3-d", key))), store)
 
         assertThat(mediaEntryNames(container)).containsExactly("media/img-g3-shared.png")
-        val reopened = imagesOf(read(container))
+        val reopened = imagesOf(read(container).document)
         assertThat(reopened).hasSize(2)
-        assertThat(reopened[0].media).isSameInstanceAs(reopened[1].media)
+        assertThat(reopened[0].body).isSameInstanceAs(reopened[1].body)
     }
 
     @Test
-    fun `G3 대조 - 같은 참조 키에 내용이 같은 다른 인스턴스는 media 항목 하나로 저장된다`() {
-        val key = "media/img-g3-equal.png"
+    fun `G3 대조 - 같은 참조 키에 내용이 같은 다른 원본 키는 media 항목 하나로 저장된다`() {
+        val raw = "media/img-g3-equal.png"
         val container = containerOf(
             documentWith(
                 listOf(
-                    image("image-g3-e", ImageMedia(key, MediaBytes(bytesA()))),
-                    image("image-g3-f", ImageMedia(key, MediaBytes(bytesA())))
+                    image("image-g3-e", pinnedMedia(store, raw, bytesA())),
+                    image("image-g3-f", pinnedMedia(store, raw, bytesA()))
                 )
-            )
+            ),
+            store
         )
 
-        assertThat(mediaEntryNames(container)).containsExactly(key)
-        assertThat(imagesOf(read(container)).first().media.bytes.contentEquals(MediaBytes(byteArrayOf(0x0A, 0x1A, 0x2A, 0x3A))))
+        assertThat(mediaEntryNames(container)).containsExactly(raw)
+        val reopened = read(container)
+        assertThat(bytesOf(reopened, imagesOf(reopened.document).first()).contentEquals(MediaBytes(byteArrayOf(0x0A, 0x1A, 0x2A, 0x3A))))
             .isTrue()
     }
 }

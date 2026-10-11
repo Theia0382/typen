@@ -1,5 +1,6 @@
 package com.starpiece.docunote.domain.library.repository
 
+import com.starpiece.docunote.domain.document.body.BodyStore
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import kotlinx.coroutines.flow.Flow
@@ -135,9 +136,13 @@ interface LibraryRepository {
      *
      * @param itemId 저장 대상 항목 ID
      * @param document 저장할 [Document] 인스턴스 (전체 본문)
+     * @param bodies [document] 와 한 쌍인 편집 세션 본문 저장소의 보유 — 원본 출처(메모리 원본은 부호화, 옛 컨테이너 원본은
+     *   옮겨 쓰기)다. 쓰기 전에 [document] 가 참조하지 않지만 아직 쥐어진 컨테이너 원본을 메모리에 고정하고(교체되면 다시 읽을
+     *   곳이 없다), 교체를 마치면 이 저장소를 새 파일에 다시 묶는다. 썸네일 재생성은 이 저장소의 보유를 하나 더 받아 쓰고 끝나면
+     *   놓는다 — [bodies] 자체는 호출자가 닫는다
      * @return 본문 write 수행 여부를 나타내는 [SaveDocumentOutcome]
      */
-    suspend fun saveDocument(itemId: String, document: Document): SaveDocumentOutcome
+    suspend fun saveDocument(itemId: String, document: Document, bodies: BodyStore): SaveDocumentOutcome
 
     /**
      * 외부 [InputStream] 의 `.dnote` 데이터를 라이브러리에 Import 합니다.
@@ -149,28 +154,31 @@ interface LibraryRepository {
      *
      * # 동작
      *
-     * 1. [input] 을 cacheDir 의 tmp 파일로 byte stream 복사
-     * 2. magic bytes 게이트 — tmp 파일이 `.dnote` 컨테이너 형식인지 검증
-     * 3. manifest 게이트 — manifest.json 부분 파싱 + 무결성 검증
-     * 4. 본문 선검증 — tmp 경로의 document.json 을 역직렬화해 baseDir 복사 이전에 손상 여부를 확정
-     * 5. 새 UUID 발급 (항상 새 ID, 기존 manifest id 무시)
-     * 6. 내부 baseDir 의 `{newId}.dnote` 로 atomic byte stream 복사
+     * 1. [input] 을 cacheDir 의 tmp 파일로 복사 — 앞부분이 `.dnote` 가 아니면 나머지를 읽지 않고 거부
+     * 2. ZIP 검사 게이트 — 두 ZIP 해석(로컬 헤더 · 중앙 디렉터리)의 대조, 선언 크기 정직성, 같은 이름 항목, 앱이 메모리에
+     *    올릴 수 없는 크기(기술 상한)
+     * 3. 열기 — manifest · 판(2.x · 3.0) · 구조 · 관계 불변식 검사
+     * 4. 본문 선검증 — 전 원본을 읽어 체크섬 대조
+     * 5. 새 항목 UUID 발급 (항상 새 ID — 파일 안의 문서 id 와 무관하다)
+     * 6. 열린 문서를 내부 baseDir 의 `{newId}.dnote` 에 현행 형식(3.0)으로 다시 써서 등재 — 판과 무관하다(2.x 는 이때 3.0 이
+     *    된다). manifest 표시명은 항목 표시명
      * 7. fileSize 측정 + 인덱스 추가
      * 8. 백그라운드 썸네일 생성 트리거
      *
-     * 2~4 단계(거부 게이트)는 모두 6 단계(atomic 복사) 이전에 위치한다 — 거부된 Import 는 내부
-     * baseDir 에 아무것도 쓰지 않는다.
+     * 1~4 단계(거부)는 모두 6 단계(첫 영속 쓰기) 이전에 위치한다 — 거부된 Import 는 내부
+     * baseDir 에 아무것도 쓰지 않는다. 가져온 파일과 라이브러리 파일(그리고 그 파일의 `.dnote` 내보내기)은 내용이 같고 바이트는
+     * 다를 수 있다.
      *
      * # displayName 우선순위
      *
      * - [displayName] 이 non-null 이면 그 값을 사용 (SAF 메타데이터 반영)
-     * - null 이면 manifest.json 의 `displayName` 사용 (.dnote 자체 메타데이터 폴백) — 그것도 비었거나
+     * - null 이면 문서 metadata 의 표시명 사용 (.dnote 자체 메타데이터 폴백 — manifest 표시명의 원본) — 그것도 비었거나
      *   공백뿐이면 기존 표시명과 겹치지 않는 기본 표시명
      *
      * # 자원 관리
      *
      * 호출자가 [input] 의 close 책임을 가집니다 (use 블록 권장). 본 메서드는 stream 을
-     * 끝까지 read 하지만 close 는 하지 않습니다 — 호출자의 use 블록에 위임.
+     * 끝까지 read 하지만(앞부분이 `.dnote` 가 아니면 거기서 멈춘다) close 는 하지 않습니다 — 호출자의 use 블록에 위임.
      *
      * # 외부 URI 권한
      *
@@ -179,34 +187,38 @@ interface LibraryRepository {
      *
      * # 예외 정책
      *
-     * - .dnote 형식이 아님 (magic bytes 검증 실패) →
+     * - .dnote 형식이 아님 (앞부분 · magic 판정) →
      *   [com.starpiece.docunote.domain.exception.InvalidDnoteFormatException]
-     * - manifest.json 누락 / 파싱 실패 →
+     * - ZIP 손상 · 두 ZIP 해석의 불일치 · 같은 이름 항목 · 본문 항목 손상 →
      *   [com.starpiece.docunote.domain.exception.CorruptedContainerException]
-     * - 본문 선검증(문서 저장소 로드) 실패 → 로드 예외 그대로. 현행 로드는 형식 버전 비호환 ·
-     *   본문 단계의 컨테이너 손상 · 문서 검증 위반을
+     * - 앱이 메모리에 올릴 수 없는 크기(기술 상한 초과) →
+     *   [com.starpiece.docunote.domain.exception.InputTooLargeException]
+     * - 열기 실패 → 문서 저장소의 로드 예외 그대로. 현행 로드는 manifest 누락 · 형식 버전 비호환 ·
+     *   역직렬화 실패 · 문서 검증 위반을
      *   [com.starpiece.docunote.domain.exception.DeserializationException] 으로 감싸 원인
      *   사슬에 담는다 — [com.starpiece.docunote.domain.exception.UnsupportedFormatVersionException]
      *   · [com.starpiece.docunote.domain.exception.InvalidDocumentException] 이 이 메서드에서
      *   직접 던져지지 않는다
-     * - I/O 실패 → 스테이징 복사 · 형식 검사 단계는 `java.io.IOException`, 라이브러리 원자 복사 단계는
-     *   [com.starpiece.docunote.domain.exception.IOException] (공간 부족으로 판별되면
-     *   [com.starpiece.docunote.domain.exception.InsufficientStorageException])
+     * - 공간 부족 → [com.starpiece.docunote.domain.exception.InsufficientStorageException] (스테이징 복사 · 본문 읽기 · 등재 쓰기)
+     * - I/O 실패 → 입력 읽기는 `java.io.IOException`, 스테이징 쓰기 · 본문 읽기 · 등재 쓰기는
+     *   [com.starpiece.docunote.domain.exception.IOException]
      *
      * @param input 외부 .dnote 의 [InputStream] (호출자 close 책임)
      * @param displayName SAF 메타데이터에서 추출한 표시 이름 (null 시 위 "# displayName 우선순위")
      * @return Import 된 [LibraryItem] (id 발급 완료, 내부 파일 존재 보장, fileSize 채워짐)
      * @throws com.starpiece.docunote.domain.exception.InvalidDnoteFormatException
-     *   .dnote 형식이 아님 (magic bytes 검증 실패)
+     *   .dnote 형식이 아님 (앞부분 · magic 판정)
      * @throws com.starpiece.docunote.domain.exception.CorruptedContainerException
-     *   manifest.json 누락 또는 손상
+     *   ZIP 손상 · 두 ZIP 해석의 불일치 · 같은 이름 항목 · 본문 항목 손상
+     * @throws com.starpiece.docunote.domain.exception.InputTooLargeException
+     *   앱이 메모리에 올릴 수 없는 크기(기술 상한 초과)
      * @throws com.starpiece.docunote.domain.exception.DeserializationException
-     *   본문 선검증 실패 — 역직렬화 실패, 형식 버전(manifest `formatVersion`) Major 불일치,
-     *   본문 단계의 컨테이너 손상, 문서 검증 위반을 모두 이 예외의 원인 사슬로 전달한다
-     * @throws java.io.IOException 스테이징 복사 · 형식 검사 단계의 I/O 실패
-     * @throws com.starpiece.docunote.domain.exception.IOException 라이브러리 원자 복사 단계의 I/O 실패
-     * @throws com.starpiece.docunote.domain.exception.InsufficientStorageException 라이브러리 원자
-     *   복사가 저장 공간 부족으로 실패
+     *   열기 실패 — manifest 누락, 역직렬화 실패, 형식 버전(manifest `formatVersion`) Major 불일치,
+     *   문서 검증 위반을 모두 이 예외의 원인 사슬로 전달한다
+     * @throws java.io.IOException 입력 스트림 읽기 실패
+     * @throws com.starpiece.docunote.domain.exception.IOException 스테이징 쓰기 · 본문 읽기 · 등재 쓰기의 I/O 실패
+     * @throws com.starpiece.docunote.domain.exception.InsufficientStorageException 스테이징 복사 · 본문 읽기 · 등재 쓰기가
+     *   저장 공간 부족으로 실패
      */
     suspend fun importFromStream(input: InputStream, displayName: String? = null): LibraryItem
 
@@ -255,9 +267,9 @@ interface LibraryRepository {
      *
      * # 동작
      *
-     * 1. itemId 로 인덱스 조회 + .dnote → [com.starpiece.docunote.domain.document.model.Document]
-     *    deserialize ([com.starpiece.docunote.domain.document.repository.DocumentRepository.loadDocument])
-     * 2. [com.starpiece.docunote.domain.export.PdfExporter.export] 위임 (벡터 PDF 출력)
+     * 1. itemId 로 인덱스 조회 + .dnote 열기 — 문서 값과 그 본문 저장소
+     *    ([com.starpiece.docunote.domain.document.repository.DocumentRepository.openDocument])
+     * 2. [com.starpiece.docunote.domain.export.PdfExporter.export] 위임 (벡터 PDF 출력, 끝나면 열기를 닫는다)
      * 3. 성공 시 `true`, 실패 시 `false` (실패는 예외로 전파하지 않는다 — 취소는 전파)
      *
      * # [exportToStream] (.dnote) 와의 차이

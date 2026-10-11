@@ -1,5 +1,6 @@
 package com.starpiece.docunote.domain.export
 
+import com.starpiece.docunote.domain.document.body.BodyLookup
 import com.starpiece.docunote.domain.document.model.Document
 import java.io.OutputStream
 
@@ -32,7 +33,7 @@ import java.io.OutputStream
  *
  * # 시각 동등성
  *
- * `RenderingPipeline.renderDocument` 를 격리된 `PdfRenderingStack` 에서 호출하여 화면
+ * 격리된 `PdfRenderingStack` 의 `RenderingPipeline.renderPage` 로 페이지마다 그려 화면
  * 렌더링과 동일한 결과를 보장합니다. PDF 좌표계 차이 (DPI=72f, EMU→point 변환) 만
  * 존재하며, 텍스트 / 손글씨 / 도형 / 이미지 모두 화면과 동일한 위치·서식으로 출력됩니다.
  *
@@ -69,7 +70,7 @@ import java.io.OutputStream
  * // 사용자가 기존 파일을 골라 덮어쓸 수 있으므로 잘라 내기 모드("wt")로 연다 — "w" 는 제공자에 따라
  * // 잘라 내지 않아 기존 파일의 꼬리 바이트가 남는다
  * contentResolver.openOutputStream(outputUri, "wt")?.use { stream ->
- *     val result = pdfExporter.export(document, stream)
+ *     val result = pdfExporter.export(document, bodies, stream)  // bodies = document 와 한 쌍인 원본 조회
  *     if (result.isSuccess) {
  *         Toast.makeText(context, "PDF 내보내기 완료", Toast.LENGTH_SHORT).show()
  *     } else {
@@ -93,7 +94,8 @@ interface PdfExporter {
      *    `layoutEngine.layoutDocument(document)` 로 재-layout 을 수행해, 그 스택의 문서를
      *    유일한 렌더 대상으로 반환한다 (페이지 분리 = 이 재-layout 산출의 page sequence)
      * 2. 페이지별 PageSettings 기준 페이지 크기 결정 (EMU → point 변환)
-     * 3. `renderDocument` 호출 — 페이지마다 `startPage`(onPageBegin) → 렌더 → `finishPage`(onPageEnd)
+     * 3. 페이지마다 그 페이지의 획 · 이미지 원본을 확보한 뒤 `startPage` → `renderPage` → `finishPage`
+     *    (원본을 얻을 수 없으면 그 페이지를 시작하기 전에 실패해 [OutputStream] 에 아무것도 쓰지 않는다)
      * 4. `pdfDocument.writeTo(output)` 으로 호출자 제공 [OutputStream] 에 작성
      *
      * # OutputStream 생명주기
@@ -108,8 +110,10 @@ interface PdfExporter {
      * 호출자 (Repository / Editor / Library) 가 Toast 등으로 안내합니다.
      *
      * @param document 출력 대상 (이미 로드된 Document 도메인 모델)
+     * @param bodies [document] 의 획 · 이미지 원본을 찾을 본문 저장소 — [document] 와 한 쌍인 저장소. PDF 는 언제나
+     *   원본으로 그린다(원본을 얻을 수 없으면 실패)
      * @param output 호출자가 미리 획득한 [OutputStream] (사용 후 호출자가 close 책임)
      * @return Result.success(Unit) 성공, Result.failure(throwable) 실패
      */
-    suspend fun export(document: Document, output: OutputStream): Result<Unit>
+    suspend fun export(document: Document, bodies: BodyLookup, output: OutputStream): Result<Unit>
 }

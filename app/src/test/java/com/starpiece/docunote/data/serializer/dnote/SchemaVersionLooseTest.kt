@@ -17,19 +17,22 @@ import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import com.starpiece.docunote.deserializeDocument
+import com.starpiece.docunote.serialize
+import com.starpiece.docunote.TestImageLodEncoder
 
 /**
  * [DnoteDocumentSerializer] schemaVersion / formatVersion **loose 검증** 테스트
  *
  *
- * # 검증 정책 (Loose, Major 일치 — D10)
+ * # 검증 정책 (Loose — Major 로 reader 선택)
  *
- * .dnote 형식 Spec §8.2~§8.3 의 호환성 정책을 봉인합니다 (
- * 에서 reader CURRENT 2.1 → 2.3 minor bump — Loose Major 정책 동일):
+ * .dnote 형식 Spec §8.2~§8.3 의 호환성 정책을 봉인합니다. 앱(CURRENT 3.0)은 manifest 의 Major 로 reader 를 고른다:
  *
- * - reader v2.3 + file v1.x (major = 1) → [UnsupportedFormatVersionException]
- * - reader v2.3 + file v2.99 (major = 2, minor = 99) → 정상 로드 (loose)
- * - reader v2.3 + file v3.0 (major = 3) → [UnsupportedFormatVersionException]
+ * - file v1.x (major = 1) → [UnsupportedFormatVersionException]
+ * - file v2.x (major = 2, minor 무관) → 2.x reader 로 정상 로드
+ * - file v3.x (major = 3, minor 무관) → 3.0 reader 로 정상 로드
+ * - file v4.x (major = 4) → [UnsupportedFormatVersionException]
  *
  * 검증의 단일 진실 공급원은 `manifest.formatVersion` 입니다. `document.json` 의
  * `schemaVersion` 필드 (informational) 는 별도 검증을 수행하지 않으며
@@ -38,18 +41,19 @@ import java.util.zip.ZipOutputStream
  *
  * # 검증 매트릭스 (Acceptance Criteria 매핑)
  *
- * | Test | reader | file (formatVersion) | Expected |
- * |------|--------|----------------------|----------|
- * | major=1 거부 | v2.3 | "1.0" | [UnsupportedFormatVersionException] |
- * | major=1 minor 차이 거부 | v2.3 | "1.99" | [UnsupportedFormatVersionException] |
- * | 같은 major loose | v2.3 | "2.0" | 정상 로드 |
- * | minor=99 loose | v2.3 | "2.99" | 정상 로드 |
- * | major=3 거부 | v2.3 | "3.0" | [UnsupportedFormatVersionException] |
- * | major=3 minor 차이 거부 | v2.3 | "3.7" | [UnsupportedFormatVersionException] |
+ * | Test | file (formatVersion) | Expected |
+ * |------|----------------------|----------|
+ * | major=1 거부 | "1.0" | [UnsupportedFormatVersionException] |
+ * | major=1 minor 차이 거부 | "1.99" | [UnsupportedFormatVersionException] |
+ * | major=2 loose | "2.0" | 정상 로드 (2.x reader) |
+ * | major=2 minor=99 loose | "2.99" | 정상 로드 (2.x reader) |
+ * | major=3 loose | "3.0" | 정상 로드 (3.0 reader) |
+ * | major=3 minor=7 loose | "3.7" | 정상 로드 (3.0 reader) |
+ * | major=4 거부 | "4.0" | [UnsupportedFormatVersionException] |
  *
  * # 테스트 정책
  *
- * production [DnoteDocumentSerializer] 가 valid .dnote 를 직렬화한 뒤,
+ * production [DnoteDocumentSerializer] 가 valid .dnote(3.0 — 획 · 이미지 없는 빈 문서라 구조가 2.x 와 같다)를 직렬화한 뒤,
  * manifest.json 의 `formatVersion` 필드만 rewrite 한 ZIP 을 deserialize 시도하여
  * 정책을 검증합니다 (다른 entry 와 체크섬은 변경하지 않음).
  *
@@ -59,7 +63,7 @@ import java.util.zip.ZipOutputStream
  */
 class SchemaVersionLooseTest {
 
- private val serializer = DnoteDocumentSerializer()
+ private val serializer = DnoteDocumentSerializer(TestImageLodEncoder)
 
  /** manifest.json rewrite 용 Json (정렬 무관, encodeDefaults 보존). */
  private val rebuildJson = Json {
@@ -148,18 +152,18 @@ class SchemaVersionLooseTest {
  }
 
  // ============================================================
- // major = 1 거부 (v2.3 reader 가 v1.x 파일 거부)
+ // major = 1 거부
  // ============================================================
 
  @Test
- fun `v2_3 reader 가 v1_0 파일 (major=1) 로드 시 UnsupportedFormatVersionException`() {
+ fun `v1_0 파일 (major=1) 로드 시 UnsupportedFormatVersionException`() {
  // Given: 정상 .dnote 의 formatVersion 만 1.0 으로 rewrite
  val original = buildSampleDnote()
  val tampered = rewriteFormatVersion(original, "1.0")
 
  // When
  val ex = runCatching {
- serializer.deserialize(ByteArrayInputStream(tampered))
+ serializer.deserializeDocument(ByteArrayInputStream(tampered))
  }.exceptionOrNull()
 
  // Then — Major 불일치 (reader = 2, file = 1) → 거부
@@ -170,14 +174,14 @@ class SchemaVersionLooseTest {
  }
 
  @Test
- fun `v2_3 reader 가 v1_99 파일 (major=1, minor=99) 로드 시 UnsupportedFormatVersionException`() {
+ fun `v1_99 파일 (major=1, minor=99) 로드 시 UnsupportedFormatVersionException`() {
  // Given: file minor 가 매우 커도 major 가 다르면 거부 (Loose policy 의 strict 면)
  val original = buildSampleDnote()
  val tampered = rewriteFormatVersion(original, "1.99")
 
  // When
  val ex = runCatching {
- serializer.deserialize(ByteArrayInputStream(tampered))
+ serializer.deserializeDocument(ByteArrayInputStream(tampered))
  }.exceptionOrNull()
 
  // Then
@@ -191,68 +195,65 @@ class SchemaVersionLooseTest {
  // ============================================================
 
  @Test
- fun `v2_3 reader 가 v2_0 파일 (major=2, minor=0) 로드 시 정상 (loose)`() {
+ fun `v2_0 파일 (major=2, minor=0) 로드 시 정상 (loose)`() {
  // Given: 같은 major 안에서 minor 가 작아도 정상 로드
  val original = buildSampleDnote()
  val tampered = rewriteFormatVersion(original, "2.0")
 
  // When
- val restored = serializer.deserialize(ByteArrayInputStream(tampered))
+ val restored = serializer.deserializeDocument(ByteArrayInputStream(tampered))
 
  // Then — loose: 같은 major → 정상 로드
  assertThat(restored.pages).hasSize(1)
  }
 
  @Test
- fun `v2_3 reader 가 v2_99 파일 (major=2, minor=99) 로드 시 정상 (loose)`() {
+ fun `v2_99 파일 (major=2, minor=99) 로드 시 정상 (loose)`() {
  // Given: 같은 major 안에서 minor 가 매우 커도 정상 로드 (forward compat)
  val original = buildSampleDnote()
  val tampered = rewriteFormatVersion(original, "2.99")
 
  // When
- val restored = serializer.deserialize(ByteArrayInputStream(tampered))
+ val restored = serializer.deserializeDocument(ByteArrayInputStream(tampered))
 
  // Then — loose: 같은 major → 정상 로드 (Acceptance Criteria #2)
  assertThat(restored.pages).hasSize(1)
  }
 
  // ============================================================
- // major = 3 거부 (v2.3 reader 가 미래 v3.x 파일 거부)
+ // major = 3 loose (3.0 reader) · major = 4 거부
  // ============================================================
 
  @Test
- fun `v2_3 reader 가 v3_0 파일 (major=3) 로드 시 UnsupportedFormatVersionException`() {
- // Given: 미래 v3 형식은 reader 가 거부 (breaking change)
- val original = buildSampleDnote()
- val tampered = rewriteFormatVersion(original, "3.0")
+ fun `v3_0 파일 (major=3) 은 정상 로드`() {
+ val tampered = rewriteFormatVersion(buildSampleDnote(), "3.0")
 
- // When
- val ex = runCatching {
- serializer.deserialize(ByteArrayInputStream(tampered))
- }.exceptionOrNull()
+ val document = serializer.deserializeDocument(ByteArrayInputStream(tampered))
 
- // Then
- assertThat(ex).isInstanceOf(UnsupportedFormatVersionException::class.java)
- val versionEx = ex as UnsupportedFormatVersionException
- assertThat(versionEx.requiredMajor).isEqualTo(DnoteFormatVersion.CURRENT.major)
- assertThat(versionEx.actualVersion).isEqualTo(DnoteFormatVersion(3, 0))
+ assertThat(document.pages).isNotEmpty()
  }
 
  @Test
- fun `v2_3 reader 가 v3_7 파일 (major=3, minor=7) 로드 시 UnsupportedFormatVersionException`() {
- // Given: major 차이는 minor 와 무관하게 거부
- val original = buildSampleDnote()
- val tampered = rewriteFormatVersion(original, "3.7")
+ fun `v3_7 파일 (major=3, minor=7) 은 정상 로드 (loose)`() {
+ val tampered = rewriteFormatVersion(buildSampleDnote(), "3.7")
 
- // When
+ val document = serializer.deserializeDocument(ByteArrayInputStream(tampered))
+
+ assertThat(document.pages).isNotEmpty()
+ }
+
+ @Test
+ fun `v4_0 파일 (major=4) 로드 시 UnsupportedFormatVersionException`() {
+ val tampered = rewriteFormatVersion(buildSampleDnote(), "4.0")
+
  val ex = runCatching {
- serializer.deserialize(ByteArrayInputStream(tampered))
+ serializer.deserializeDocument(ByteArrayInputStream(tampered))
  }.exceptionOrNull()
 
- // Then
  assertThat(ex).isInstanceOf(UnsupportedFormatVersionException::class.java)
  val versionEx = ex as UnsupportedFormatVersionException
- assertThat(versionEx.actualVersion).isEqualTo(DnoteFormatVersion(3, 7))
+ assertThat(versionEx.requiredMajor).isEqualTo(DnoteFormatVersion.CURRENT.major)
+ assertThat(versionEx.actualVersion).isEqualTo(DnoteFormatVersion(4, 0))
  }
 
  // ============================================================
@@ -260,11 +261,8 @@ class SchemaVersionLooseTest {
  // ============================================================
 
  @Test
- fun `DnoteFormatVersion_CURRENT 가 v2_7 임을 확인 (회귀 가드)`() {
- // 본 테스트의 매트릭스는 reader = v2.x 가정 위에서 설계됨 (Loose Major 정책 — minor
- // 변동은 본 매트릭스 영향 없음). 매트릭스 자체는 minor 무관 (v2.x reader 가 v1.x /
- // v3.x 거부 + v2.x loose 흡수) 이므로 minor bump 마다 매트릭스 재설계 불필요.
- // 단, 회귀 가드 값은 CURRENT 와 정합 유지.
- assertThat(DnoteFormatVersion.CURRENT).isEqualTo(DnoteFormatVersion(2, 7))
+ fun `DnoteFormatVersion_CURRENT 가 v3_0 임을 확인 (회귀 가드)`() {
+ // 매트릭스는 앱이 Major 2 · 3 을 읽는 것을 전제로 설계됨 — minor 변동은 매트릭스 영향 없음.
+ assertThat(DnoteFormatVersion.CURRENT).isEqualTo(DnoteFormatVersion(3, 0))
  }
 }

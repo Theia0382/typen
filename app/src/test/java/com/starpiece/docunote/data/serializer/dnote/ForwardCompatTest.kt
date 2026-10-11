@@ -1,5 +1,6 @@
 package com.starpiece.docunote.data.serializer.dnote
 
+import com.starpiece.docunote.domain.document.version.DnoteFormatVersion
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.domain.document.model.Document
@@ -37,6 +38,10 @@ import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import com.starpiece.docunote.deserializeDocument
+import com.starpiece.docunote.deserializeForRecoveryDocument
+import com.starpiece.docunote.serialize
+import com.starpiece.docunote.TestImageLodEncoder
 
 /**
  * [DnoteDocumentSerializer] forward compatibility 테스트
@@ -91,7 +96,7 @@ import java.util.zip.ZipOutputStream
  */
 class ForwardCompatTest {
 
- private val serializer = DnoteDocumentSerializer()
+ private val serializer = DnoteDocumentSerializer(TestImageLodEncoder)
 
  /** rewrite 용 Json (정렬 무관, encodeDefaults 보존). */
  private val rebuildJson = Json {
@@ -259,7 +264,7 @@ class ForwardCompatTest {
  }
 
  // When
- val restored = serializer.deserialize(ByteArrayInputStream(tampered))
+ val restored = serializer.deserializeDocument(ByteArrayInputStream(tampered))
 
  // Then: 알 수 없는 필드 무시, 정상 로드
  assertThat(restored.pages).hasSize(1)
@@ -278,7 +283,7 @@ class ForwardCompatTest {
  }
 
  // When
- val restored = serializer.deserialize(ByteArrayInputStream(tampered))
+ val restored = serializer.deserializeDocument(ByteArrayInputStream(tampered))
 
  // Then: schemaVersion 자체는 검증 대상 아님 — 정상 로드
  assertThat(restored.pages).hasSize(1)
@@ -297,7 +302,7 @@ class ForwardCompatTest {
  }
 
  // When
- val restored = serializer.deserialize(ByteArrayInputStream(tampered))
+ val restored = serializer.deserializeDocument(ByteArrayInputStream(tampered))
 
  // Then: 정상 로드
  assertThat(restored.pages).hasSize(1)
@@ -332,7 +337,7 @@ class ForwardCompatTest {
 
  // When
  val ex = runCatching {
- serializer.deserialize(ByteArrayInputStream(tampered))
+ serializer.deserializeDocument(ByteArrayInputStream(tampered))
  }.exceptionOrNull()
 
  // Then: kotlinx.serialization 의 strict-fail (등록되지 않은 discriminator) →
@@ -388,7 +393,7 @@ class ForwardCompatTest {
 
  // When
  val ex = runCatching {
- serializer.deserialize(ByteArrayInputStream(tampered))
+ serializer.deserializeDocument(ByteArrayInputStream(tampered))
  }.exceptionOrNull()
 
  // Then: 미등록 PageElement discriminator → strict-fail
@@ -402,7 +407,7 @@ class ForwardCompatTest {
  @Test
  fun `정상 dnote 는 본 테스트 helper 변형 없이 정상 round-trip (sanity)`() {
  val original = buildSampleDnote()
- val restored = serializer.deserialize(ByteArrayInputStream(original))
+ val restored = serializer.deserializeDocument(ByteArrayInputStream(original))
  assertThat(restored.pages).hasSize(1)
  assertThat(restored.pages.first()).isInstanceOf(PermanentPage::class.java)
  }
@@ -523,7 +528,7 @@ class ForwardCompatTest {
  assertThat(manifestFormatVersion(legacyZip)).isEqualTo("2.6")
 
  // ⑵ deserialize — 두 page 모두 전치된 실효 치수로 정규화 + DocumentValidator(I-EP2 포함) 통과
- val firstLoad = serializer.deserialize(ByteArrayInputStream(legacyZip))
+ val firstLoad = serializer.deserializeDocument(ByteArrayInputStream(legacyZip))
  val firstPerm = firstLoad.pages[0] as PermanentPage
  val firstEph = firstLoad.pages[1] as EphemeralPage
  assertThat(firstPerm.pageSettings.pageSize).isEqualTo(wideA4)
@@ -531,12 +536,12 @@ class ForwardCompatTest {
  assertThat(firstPerm.pageSettings).isEqualTo(firstEph.pageSettings) // I-EP2
  assertThat(firstPerm.pageSettings.margins).isEqualTo(PageMargins.DEFAULT_40MM)
 
- // ⑶ 재직렬화 — orientation 키 소멸 + pageSize 는 wide 로 영속 + manifest 는 현재 버전(2.7)
+ // ⑶ 재직렬화 — orientation 키 소멸 + pageSize 는 wide 로 영속 + manifest 는 현재 버전(CURRENT)
  val resavedZip = ByteArrayOutputStream().also { serializer.serialize(firstLoad, it) }.toByteArray()
  assertThat(documentJsonText(resavedZip)).doesNotContain("orientation")
- assertThat(manifestFormatVersion(resavedZip)).isEqualTo("2.7")
+ assertThat(manifestFormatVersion(resavedZip)).isEqualTo(DnoteFormatVersion.CURRENT.toString())
 
- val secondLoad = serializer.deserialize(ByteArrayInputStream(resavedZip))
+ val secondLoad = serializer.deserializeDocument(ByteArrayInputStream(resavedZip))
  val secondPerm = secondLoad.pages[0] as PermanentPage
  val secondEph = secondLoad.pages[1] as EphemeralPage
  assertThat(secondPerm.pageSettings.pageSize).isEqualTo(wideA4)
@@ -555,8 +560,8 @@ class ForwardCompatTest {
  assertThat(manifestFormatVersion(legacyZip)).isEqualTo("2.6")
 
  // ⑵ deserializeForRecovery — DocumentValidator 자동 호출은 생략되나, PageSettings
- // 정규화(fromWire) 는 두 경로가 deserializeCommon 을 공유하므로 동일하게 적용된다.
- val firstLoad = serializer.deserializeForRecovery(ByteArrayInputStream(legacyZip))
+ // 정규화(fromWire) 는 두 경로가 같은 판 분기 · reader 를 지나므로 동일하게 적용된다.
+ val firstLoad = serializer.deserializeForRecoveryDocument(ByteArrayInputStream(legacyZip))
  val firstPerm = firstLoad.pages[0] as PermanentPage
  val firstEph = firstLoad.pages[1] as EphemeralPage
  assertThat(firstPerm.pageSettings.pageSize).isEqualTo(wideA4)
@@ -567,9 +572,9 @@ class ForwardCompatTest {
  // ⑶ 재직렬화 → 재역직렬화(같은 경로) — orientation 키 소멸 + 값 동일
  val resavedZip = ByteArrayOutputStream().also { serializer.serialize(firstLoad, it) }.toByteArray()
  assertThat(documentJsonText(resavedZip)).doesNotContain("orientation")
- assertThat(manifestFormatVersion(resavedZip)).isEqualTo("2.7")
+ assertThat(manifestFormatVersion(resavedZip)).isEqualTo(DnoteFormatVersion.CURRENT.toString())
 
- val secondLoad = serializer.deserializeForRecovery(ByteArrayInputStream(resavedZip))
+ val secondLoad = serializer.deserializeForRecoveryDocument(ByteArrayInputStream(resavedZip))
  val secondPerm = secondLoad.pages[0] as PermanentPage
  val secondEph = secondLoad.pages[1] as EphemeralPage
  assertThat(secondPerm.pageSettings.margins).isEqualTo(PageMargins.DEFAULT_40MM)
@@ -599,7 +604,7 @@ class ForwardCompatTest {
 
  // deserialize 가 예외 없이 반환 == DocumentValidator 통과 (단일 page 라 I-EP2 등 관계
  // invariant 는 자명하지만, 관계 invariant 검증 게이트 자체를 정상 통과함을 확인한다).
- val restored = serializer.deserialize(ByteArrayInputStream(zipBytes))
+ val restored = serializer.deserializeDocument(ByteArrayInputStream(zipBytes))
  val restoredPerm = restored.pages.single() as PermanentPage
  assertThat(restoredPerm.pageSettings.pageSize).isEqualTo(squarePageSize)
  assertThat(restoredPerm.pageSettings.margins).isEqualTo(PageMargins.DEFAULT_40MM)
@@ -635,7 +640,7 @@ class ForwardCompatTest {
  val belowFloorDoc = Document(id = DocumentId("doc-t20a"), pages = listOf(belowFloorPage), metadata = null)
  val belowFloorZip = ByteArrayOutputStream().also { serializer.serialize(belowFloorDoc, it) }.toByteArray()
  val belowFloorRestored =
- serializer.deserialize(ByteArrayInputStream(belowFloorZip)).pages.single() as PermanentPage
+ serializer.deserializeDocument(ByteArrayInputStream(belowFloorZip)).pages.single() as PermanentPage
 
  assertWithMessage(
  "본문 20mm 미만(18mm) page 의 pageSize 가 컨테이너 왕복에서 원값 그대로 보존되지 " +
@@ -661,7 +666,7 @@ class ForwardCompatTest {
  val outOfRangeDoc = Document(id = DocumentId("doc-t20b"), pages = listOf(outOfRangePage), metadata = null)
  val outOfRangeZip = ByteArrayOutputStream().also { serializer.serialize(outOfRangeDoc, it) }.toByteArray()
  val outOfRangeRestored =
- serializer.deserialize(ByteArrayInputStream(outOfRangeZip)).pages.single() as PermanentPage
+ serializer.deserializeDocument(ByteArrayInputStream(outOfRangeZip)).pages.single() as PermanentPage
 
  assertWithMessage(
  "UI 상한(54,000,000)을 넘는 page 의 pageSize(150,000,000 사방)가 컨테이너 왕복에서 " +

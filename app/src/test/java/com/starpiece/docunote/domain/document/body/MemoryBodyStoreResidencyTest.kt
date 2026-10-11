@@ -1,0 +1,63 @@
+package com.starpiece.docunote.domain.document.body
+
+import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.domain.handwriting.model.StrokePoint
+import com.starpiece.docunote.domain.image.model.MediaBytes
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertThrows
+import org.junit.Test
+
+/** 메모리 전용 저장소의 상주 포트 — 전부 고정이라 내릴 것이 없고, 무게는 고정 원본의 메모리 무게이며, 세대는 적재 · 고정마다 오른다. */
+class MemoryBodyStoreResidencyTest {
+
+    private val store = MemoryBodyStore()
+    private val stroke = BodyKeys.newStroke()
+    private val media = BodyKeys.newMedia("image/png")
+
+    init {
+        store.pin(stroke, StrokeBody(listOf(StrokePoint(0, 0, 0.5f, 0), StrokePoint(1, 1, 0.5f, 1), StrokePoint(2, 2, 0.5f, 2))))
+        store.pin(media, MediaBody(MediaBytes(byteArrayOf(1, 2, 3, 4, 5, 6, 7))))
+    }
+
+    @Test
+    fun weights_areMemoryWeightsOfPinnedBodies() {
+        // 점 3 개 × 40 B = 120, 이미지 7 B.
+        assertThat(store.weightOf(stroke)).isEqualTo(BodyWeight(120, pinned = true))
+        assertThat(store.weightOf(media)).isEqualTo(BodyWeight(7, pinned = true))
+        assertThat(store.weightOf(BodyKeys.newStroke())).isEqualTo(BodyWeight.NONE)
+        assertThat(store.pinnedBytes()).isEqualTo(127)
+    }
+
+    @Test
+    fun evictExcept_removesNothing() {
+        store.evictExcept(emptySet())
+
+        assertThat(store.peek(stroke)).isNotNull()
+        assertThat(store.peek(media)).isNotNull()
+    }
+
+    @Test
+    fun verify_passesPinnedKeys_failsUnknownKey() {
+        runBlocking { store.verify(listOf(stroke, media)) }
+
+        assertThrows(BodyUnavailableException::class.java) {
+            runBlocking { store.verify(listOf(BodyKeys.newStroke())) }
+        }
+    }
+
+    @Test
+    fun generation_countsLoadAndPin_evictRemovesNothing() {
+        // init 의 고정 둘.
+        assertThat(store.residencyGeneration()).isEqualTo(2)
+
+        runBlocking { store.load(listOf(stroke)) }
+        assertThat(store.residencyGeneration()).isEqualTo(3)
+        assertThrows(BodyUnavailableException::class.java) {
+            runBlocking { store.load(listOf(BodyKeys.newStroke())) }
+        }
+        assertThat(store.residencyGeneration()).isEqualTo(4)
+        runBlocking { store.verify(listOf(stroke)) }
+        assertThat(store.evictExcept(emptySet())).isEqualTo(0)
+        assertThat(store.residencyGeneration()).isEqualTo(4)
+    }
+}

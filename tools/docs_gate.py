@@ -278,7 +278,7 @@ class Ctx:
         if self._declared is None:
             syms = set()
             decl = re.compile(
-                r"(?:^|[\s({<])(?:class|interface|object|fun|val|var|typealias)\s+"
+                r"(?:^|[\s({<])(?:fun\s+interface|class|interface|object|fun|val|var|typealias)\s+"
                 r"(?:<[^>\n]{0,160}>\s*)?(?:[A-Za-z_][A-Za-z0-9_.<>?, ]{0,80}\.)?"
                 r"([A-Za-z_][A-Za-z0-9_]*)"
             )
@@ -895,6 +895,7 @@ SELF_TEST_FILES = {
 부재 심볼: `app/src/main/java/com/starpiece/docunote/domain/alpha/Alpha.kt:reflowPermanentPage`.
 부재 심볼 2: `app/src/main/java/com/starpiece/docunote/domain/alpha/Alpha.kt:beginTransaction`.
 부재 타입: `DefaultLineBreaker`.
+fun interface 타입: `AlphaEncoder` · `app/src/main/java/com/starpiece/docunote/domain/alpha/Alpha.kt:AlphaEncoder`.
 깨진 링크: [없음](/NoSuchDoc).
 동결 직링크: [구판](/Archives/Specs/alpha/alpha-spec-v0.1).
 버전 라벨: [Overview v1.2](/Overview).
@@ -1012,7 +1013,8 @@ wire 세대 라벨 x 변종: [wire v2.x 형상](/Overview).
 SELF_TEST_CODE = {
     "app/src/main/java/com/starpiece/docunote/domain/alpha/Alpha.kt":
         "package com.starpiece.docunote.domain.alpha\n\n"
-        "class Alpha {\n    fun computeAlpha(): Int = 0\n}\n",
+        "class Alpha {\n    fun computeAlpha(): Int = 0\n}\n\n"
+        "fun interface AlphaEncoder {\n    fun encode(): Int\n}\n",
     "app/src/main/java/com/starpiece/docunote/domain/beta/Beta.kt":
         "package com.starpiece.docunote.domain.beta\n\nclass Beta\n",
 }
@@ -1072,6 +1074,9 @@ SELF_TEST_FORBID = {
     ("G7", "Home.md", "missing-row:Specs/spec-template.md"),          # 템플릿은 S 밖
     ("G3", "Specs/alpha/alpha-spec.md",
      "sym:app/src/main/java/com/starpiece/docunote/domain/alpha/Alpha.kt:computeAlpha"),
+    ("G3", "Specs/alpha/alpha-spec.md", "pascal:AlphaEncoder"),          # fun interface 선언 인식(전역 선언 집합)
+    ("G3", "Specs/alpha/alpha-spec.md",
+     "sym:app/src/main/java/com/starpiece/docunote/domain/alpha/Alpha.kt:AlphaEncoder"),
     ("G8", "Specs/alpha/alpha-spec.md", "label:없음"),                   # ③ 무버전
     ("G8", "_Sidebar.md", "label:Overview"),                                  # ③ 무버전
     ("G8", "Specs/alpha/alpha-spec.md", "label:Ghost v9.9"),             # ④ 코드펜스 내부

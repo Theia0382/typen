@@ -49,6 +49,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.docunote.TestBodies
 
 /**
  * DOCUNOTE-264 P5 재-clamp compose 가드 — 문서·viewport 기하 변화가 [EditorCanvas] 의 재-clamp
@@ -517,7 +518,7 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
 
     private fun newEditorViewModel(document: Document): EditorViewModel {
         val engine = EditorEngineImpl(layoutEngine = newRealLayoutEngine())
-        return EditorViewModel(editorEngine = engine, initialDocument = document)
+        return EditorViewModel(editorEngine = engine, initialDocument = document, initialBodies = TestBodies.store)
     }
 
     private fun buildPermanentPage(widthPx: Int, heightPx: Int): PermanentPage {

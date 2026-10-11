@@ -36,7 +36,11 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertSame
 import org.junit.Before
 import org.junit.Test
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testImage
+import com.starpiece.docunote.TestImageLodEncoder
+import com.starpiece.docunote.domain.document.body.ImageLod
+import com.starpiece.docunote.domain.image.model.MediaBytes
 
 /**
  * [ImageViewModel] dispatch 정합 단위 테스트 — delete + transform + style path.
@@ -130,7 +134,8 @@ class ImageViewModelTest : BaseTest() {
  imageEngine = imageEngine,
  editorViewModel = editorViewModel,
  contentResolver = contentResolver,
- dpi = 160f
+ dpi = 160f,
+ imageLodEncoder = TestImageLodEncoder
  )
  }
 
@@ -339,8 +344,8 @@ class ImageViewModelTest : BaseTest() {
  val result = captured.captured.element
  check(result is ImageElement) { "expected ImageElement but got ${result::class.simpleName}" }
  assertEquals(image.id, result.id)
- assertEquals(image.referenceKey, result.referenceKey)
- assertSame(image.media, result.media)
+ assertEquals(image.body.raw, result.body.raw)
+ assertSame(image.body, result.body)
  assertEquals(image.mimeType, result.mimeType)
  assertEquals(image.style, result.style)
  assertEquals(RectEMU(0, 0, 1100, 1100), result.bounds)
@@ -685,7 +690,7 @@ class ImageViewModelTest : BaseTest() {
  * 완성 [ImageElement] 의 필드 단위 검증 helper.
  *
  * [ImageElement] 는 data class 가 아니라 reference equality 이므로 구조 비교 불가.
- * id / bounds / zOrder / referenceKey / media(같은 인스턴스) / mimeType 는 [expectedSource] 에서 보존되고,
+ * id / bounds / zOrder / 원본 키(`body` — 같은 인스턴스, `raw` = 참조 키) / LOD(같은 인스턴스) / mimeType 는 [expectedSource] 에서 보존되고,
  * transform 은 [expectedTransform] (data class — 구조 동등), style 은 [expectedStyle]
  * (기본 = source 보존, style path 는 교체 값 명시) 로 검증.
  */
@@ -699,8 +704,9 @@ class ImageViewModelTest : BaseTest() {
  assertEquals(expectedSource.id, actual.id)
  assertEquals(expectedSource.bounds, actual.bounds)
  assertEquals(expectedSource.zOrder, actual.zOrder)
- assertEquals(expectedSource.referenceKey, actual.referenceKey)
- assertSame(expectedSource.media, actual.media)
+ assertEquals(expectedSource.body.raw, actual.body.raw)
+ assertSame(expectedSource.body, actual.body)
+ assertSame(expectedSource.lod, actual.lod)
  assertEquals(expectedSource.mimeType, actual.mimeType)
  assertEquals(expectedTransform, actual.transform)
  assertEquals(expectedStyle, actual.style)
@@ -746,6 +752,9 @@ class ImageViewModelTest : BaseTest() {
  *
  * I-PE1 invariant (bounds.width > 0 && bounds.height > 0) 만족을 위해 right > left,
  * bottom > top 을 호출자가 보장해야 합니다.
+ *
+ * LOD 는 element 마다 새 [ImageLod.Encoded] 인스턴스다 — 단일 인스턴스인 [ImageLod.Undecodable] 이면 재생성이 LOD 를
+ * 버리고 `Undecodable` 로 바꿔도 [assertImageElementEquals] 의 LOD 동일성 단언이 통과한다.
  */
  private fun imageElementAt(
  left: Int,
@@ -757,13 +766,14 @@ class ImageViewModelTest : BaseTest() {
  require(bottom > top) { "bottom > top 필요 — I-PE1 정합" }
 
  // NOTE: left/top/right/bottom(Int) → RectEMU(Long) cascade로 .toLong() 변환.
- return ImageElement(
+ return testImage(
  id = ElementId.generate(),
  bounds = RectEMU(left = left.toLong(), top = top.toLong(), right = right.toLong(), bottom = bottom.toLong()),
  zOrder = 0,
- media = testImageMedia("media/img-test.png"),
+ media = testMedia("media/img-test.png"),
  mimeType = "image/png",
- transform = ElementTransform.IDENTITY
+ transform = ElementTransform.IDENTITY,
+ lod = ImageLod.Encoded(MediaBytes(byteArrayOf(9, 8, 7)), widthPx = 4, heightPx = 3)
  )
  }
 

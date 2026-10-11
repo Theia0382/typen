@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.util.Log
+import com.starpiece.docunote.domain.document.body.BodyLookup
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.layout.CoordinateSystem
@@ -14,6 +15,7 @@ import com.starpiece.docunote.presentation.rendering.ColorSpaceHint
 import com.starpiece.docunote.presentation.rendering.PageViewport
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderTarget
+import com.starpiece.docunote.presentation.rendering.pageScopedBodies
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -70,18 +72,23 @@ class CanvasThumbnailGenerator(
         require(webpQuality in 0..100) { "webpQuality must be in 0..100: $webpQuality" }
     }
 
-    override suspend fun generate(document: Document, outputFile: File): Boolean = withContext(dispatcher) {
+    override suspend fun generate(document: Document, bodies: BodyLookup, outputFile: File): Boolean = withContext(dispatcher) {
         var bitmap: Bitmap? = null
         try {
             // 1. 격리된 렌더링 스택 생성 — create() 내부에서 이미 재-layout 을 수행해
             //    stack.document 에 laid-out 산출(Layout 캐시 warm 포함)을 실어 반환한다.
             val stack = stackFactory.create(document)
 
+            // 1'. 첫 페이지의 획 · 이미지 원본만 확보해 쥔 조회 — 썸네일은 첫 페이지 원본으로 그리고, 다른 페이지의 본문은
+            //     읽지 않는다. 얻을 수 없으면 비트맵을 만들기 전에 실패한다.
+            //     페이지가 없는 문서는 그릴 원본이 없다(아래 렌더가 배경만 그린다).
+            val firstPageBodies = stack.document.pages.firstOrNull()?.let { pageScopedBodies(bodies, it) } ?: bodies
+
             // 2. 비트맵 + 캔버스 준비 + 첫 페이지 렌더링 — renderToCanvas seam 에 위임.
             //    렌더 대상은 항상 stack.document (표시 경계 자기정합).
             bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bitmap)
-            renderToCanvas(canvas, stack.document, stack)
+            renderToCanvas(canvas, stack.document, stack, firstPageBodies)
 
             // 3. 출력 디렉토리 자동 생성 + WEBP 압축 저장
             outputFile.parentFile?.mkdirs()
@@ -140,8 +147,9 @@ class CanvasThumbnailGenerator(
      *   보유한 `positionCalculator` 의 laid-out 문서와 렌더 대상이 갈려 교차 엔진 경계
      *   불일치가 재발한다.
      * @param stack [ThumbnailRenderingStackFactory.create] 가 생성한 격리 스택.
+     * @param bodies [document] 의 원본 본문 조회 — 렌더는 원본으로만 그린다.
      */
-    internal fun renderToCanvas(canvas: Canvas, document: Document, stack: ThumbnailRenderingStack) {
+    internal fun renderToCanvas(canvas: Canvas, document: Document, stack: ThumbnailRenderingStack, bodies: BodyLookup) {
         canvas.drawColor(Color.WHITE)
 
         // [RenderingPipeline.renderViewport] 는 viewportPages list 를 인자로 받아
@@ -155,6 +163,7 @@ class CanvasThumbnailGenerator(
             val mediaContext = RenderMediaContext(
                 target = RenderTarget.Thumbnail,
                 dpi = dpi,
+                bodies = bodies,
                 reservedColor = ColorSpaceHint.SRGB,
                 dirtyRect = null
             )

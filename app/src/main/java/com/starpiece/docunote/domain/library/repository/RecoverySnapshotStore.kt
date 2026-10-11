@@ -1,6 +1,8 @@
 package com.starpiece.docunote.domain.library.repository
 
+import com.starpiece.docunote.domain.document.body.BodyOrigins
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.repository.OpenedDocument
 import com.starpiece.docunote.domain.library.model.SaveFailureReason
 
 /**
@@ -57,10 +59,12 @@ interface RecoverySnapshotStore {
      *
      * @param itemId 저장 대상 항목 ID
      * @param document 실패 시점의 편집 문서 (도메인 관계 invariant 미검증 상태일 수 있음)
+     * @param origins [document] 의 획 · 이미지 원본 출처 — [document] 와 한 쌍인 저장소(메모리 원본은 부호화, 옛 컨테이너
+     *   원본은 옮겨 쓰기)
      * @param failedAt 실패 시각 (epoch millis)
      * @param reason 실패 원인 — 분류와 진단 코드 (실패 마커와 같은 값)
      */
-    suspend fun record(itemId: String, document: Document, failedAt: Long, reason: SaveFailureReason)
+    suspend fun record(itemId: String, document: Document, origins: BodyOrigins, failedAt: Long, reason: SaveFailureReason)
 
     /**
      * [itemId] 에 제시 가능한 복구 스냅샷이 있는지 조회한다.
@@ -104,8 +108,10 @@ interface RecoverySnapshotStore {
     /**
      * 사용자가 복구를 선택했을 때 사이드카 문서 본문을 읽는다.
      *
-     * 도메인 검증을 우회하는 read 표면을 경유한다 — 반환되는 [Document] 는 관계
-     * invariant 를 만족한다는 보장이 없다.
+     * 도메인 검증을 우회하는 read 표면을 경유한다 — 반환되는 문서 값은 관계
+     * invariant 를 만족한다는 보장이 없다. 문서 값과 그 원본 본문 저장소를 한 쌍으로 돌려주며, 닫는 책임은
+     * 받은 쪽에 있다. 원본은 본문 항목까지 읽어 검증하되 메모리에 올리지 않고 돌려준다 — 원본을 읽을 수 없는 payload 도 손상이고,
+     * 무엇을 메모리에 둘지는 받는 쪽이 정한다.
      *
      * # 예외 계약
      *
@@ -116,9 +122,9 @@ interface RecoverySnapshotStore {
      * 실패 사실 표출만 담당한다.
      *
      * @param itemId 대상 항목 ID
-     * @return 정상 읽기 시 [Document], 사이드카가 없거나 손상됐으면 `null`
+     * @return 정상 읽기 시 [OpenedDocument], 사이드카가 없거나 손상됐으면 `null`
      */
-    suspend fun readDocument(itemId: String): Document?
+    suspend fun readDocument(itemId: String): OpenedDocument?
 
     /**
      * [itemId] 의 사이드카를 소거한다 (멱등) — 저장 성공, 사용자의 복구 폐기 선택,

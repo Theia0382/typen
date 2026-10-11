@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.starpiece.docunote.application.autosave.AutoSaveController
 import com.starpiece.docunote.application.autosave.AutoSaveDeps
+import com.starpiece.docunote.application.residency.ReleasedBodyStore
+import com.starpiece.docunote.application.residency.ResidencyController
 import com.starpiece.docunote.application.viewmodel.text.TextContextMenuController
 import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.common.logging.NoOpLogger
@@ -11,6 +13,14 @@ import com.starpiece.docunote.domain.document.canDeletePage
 import com.starpiece.docunote.domain.document.exception.invariantIdOrNull
 import com.starpiece.docunote.domain.document.isPageContentEmpty
 import com.starpiece.docunote.domain.document.pageNumberOf
+import com.starpiece.docunote.domain.document.body.BodyLookup
+import com.starpiece.docunote.domain.document.body.BodyPinning
+import com.starpiece.docunote.domain.document.body.BodyStore
+import com.starpiece.docunote.domain.document.body.MediaBody
+import com.starpiece.docunote.domain.document.body.MediaBodyKey
+import com.starpiece.docunote.domain.document.body.MemoryBodyStore
+import com.starpiece.docunote.domain.document.body.StrokeBody
+import com.starpiece.docunote.domain.document.body.StrokeBodyKey
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.PageId
@@ -157,7 +167,7 @@ data class CurrentPageSettings(
  *
  * // document / cursor / selection 변경 시 자동 recomposition
  * Canvas(modifier = Modifier.fillMaxSize()) {
- * renderDocument(document, cursor, selection)
+ * // document · cursor · selection 으로 그린다
  * }
  * }
  *
@@ -169,6 +179,10 @@ data class CurrentPageSettings(
  * ```
  *
  * @property editorEngine [EditorCommand] 실행 위임 대상 (Domain Layer 의 [EditorEngine] 인터페이스).
+ * @param initialBodies 처음 문서([initialDocument])의 획 · 이미지 원본 본문 저장소 — 처음 문서와 같은 열기에서 온
+ *   저장소다. 기본값(빈 저장소)은 원본이 없는 빈 문서 · 테스트용이다.
+ * @param residencyBudgetBytes 보이는 페이지 밖에 미리 올려 두는 원본의 바이트 예산
+ *   ([com.starpiece.docunote.application.residency.ResidencyBudget]). 기본값(제한 없음)은 테스트용이다.
  * @property logger ViewModel 관측성 채록 대상 — 격상 outcome(실패는 invariantId + message 로, 성공은
  *   promotedPageId + 격상 전/후 시각 슬롯(`Document.pages` 인덱스) 으로), MoveCursor 미해상, 페이지
  *   설정 적용 guard([applyPageSettingsToCurrentPage]), 페이지 구조·문단 수 전이
@@ -184,8 +198,10 @@ data class CurrentPageSettings(
 class EditorViewModel(
  private val editorEngine: EditorEngine,
  initialDocument: Document = Document.createEmpty(),
+ initialBodies: BodyStore = MemoryBodyStore(),
  autoSaveDeps: AutoSaveDeps? = null,
  private val logger: Logger = NoOpLogger,
+ residencyBudgetBytes: Long = Long.MAX_VALUE,
 ) : ViewModel() {
 
  companion object {
@@ -223,6 +239,80 @@ class EditorViewModel(
  * 보존되어 구조적 sharing 이 유지됨).
  */
  val document: StateFlow<Document> = _document.asStateFlow()
+
+ /**
+ * 지금 설치된 문서의 원본 본문 저장소 — [document] 와 한 쌍이다. 설치([installDocument] ·
+ * [installRecoveredDocument])만 바꾸며, 설치는 Main 에서 이 값을 문서보다 먼저 바꾼다. 자동 저장 · PDF 처럼
+ * IO 에서 읽는 소비자가 있어 `@Volatile` 이다.
+ */
+ @Volatile
+ private var installedBodies: BodyStore = initialBodies
+
+ /**
+ * 원본 상주 관리자 — 보이는 페이지와 바이트 예산으로 설치된 저장소의 원본을 올리고 내린다. 설치마다 새 저장소에 묶이고,
+ * 편집 세션이 끝나면 저장소를 놓는다.
+ */
+ private val residency = ResidencyController(viewModelScope, residencyBudgetBytes, document, logger).also { it.bind(initialBodies) }
+
+ /**
+ * 편집 세션을 놓는다 — 설치된 저장소의 이 ViewModel 보유를 닫고, 저장소 참조를 놓는다. 아직 끝나지 않은 저장(화면 이탈 때
+ * 예약한 flush · 썸네일 생성)은 각자 얻은 보유로 세션을 붙잡고 있다가 끝나면 놓는다 — 마지막 보유가 닫힐 때 열린 컨테이너가
+ * 닫힌다.
+ *
+ * 해제된 뒤에도 화면 쪽 내부 상태가 이 ViewModel 을 붙들 수 있어, 설치된 저장소 대신 원본을 쥐지 않는 [ReleasedBodyStore] 를
+ * 쥐고 상주 관리자도 저장소를 놓는다 — 이 ViewModel 을 거쳐 문서 원본에 닿는 길이 남지 않는다. 대체가 닫힌 보유처럼
+ * 응답하므로 늦게 도는 자동 저장은 저장을 건너뛴다(빈 저장소로 진행해 실패로 기록되지 않는다).
+ */
+ override fun onCleared() {
+ val released = installedBodies
+ installedBodies = ReleasedBodyStore
+ residency.unbind()
+ released.close()
+ super.onCleared()
+ }
+
+ /**
+ * 현재 문서의 원본 조회 — 부를 때마다 지금 설치된 저장소([installedBodies])로 위임하는 고정 인스턴스다.
+ *
+ * 렌더 매체 문맥 · 지우개 · Editor PDF 가 이 인스턴스 하나를 쥔다(자동 저장은 조회 대신 설치된 저장소 자체를 받아 저장
+ * 시도마다 그 보유를 나눈다). 인스턴스가 이 ViewModel 수명 동안
+ * 같으므로, Activity 재생성으로 화면 쪽 의존 묶음이 다시 만들어져도 이 ViewModel 이 지금 쥔 문서의 원본을 본다.
+ */
+ val bodies: BodyLookup = object : BodyLookup {
+ override fun peek(key: StrokeBodyKey): StrokeBody? = installedBodies.peek(key)
+ override fun peek(key: MediaBodyKey): MediaBody? = installedBodies.peek(key)
+ override suspend fun require(key: StrokeBodyKey): StrokeBody = installedBodies.require(key)
+ override suspend fun require(key: MediaBodyKey): MediaBody = installedBodies.require(key)
+ }
+
+ /**
+ * 현재 문서의 원본 고정 — 부를 때마다 지금 설치된 저장소로 위임하는 고정 인스턴스다. 획 확정 · 이미지 배치
+ * 준비가 새 원본을 element 를 문서에 넣기 전에 여기 고정한다.
+ */
+ val bodyPinning: BodyPinning = object : BodyPinning {
+ override fun pin(key: StrokeBodyKey, body: StrokeBody) = installedBodies.pin(key, body)
+ override fun pin(key: MediaBodyKey, body: MediaBody) = installedBodies.pin(key, body)
+ }
+
+ /**
+ * 원본 상주가 늘어날 때마다 오르는 신호 — 화면이 이 값을 그리기에서 읽어, 원본이 올라오면 LOD 로 그리던 것을 다시
+ * 그린다. 문서 값 · [documentVersion] 과 무관하다.
+ */
+ val residencyEpoch: StateFlow<Long> = residency.epoch
+
+ /** 화면에 보이는 페이지가 바뀌었다 — 상주 관리자가 그 페이지부터 원본을 올리고 예산 밖을 내린다. */
+ fun onVisiblePagesChanged(pages: Set<PageId>) {
+ residency.onVisiblePages(pages)
+ }
+
+ /**
+ * [pages] 의 원본이 메모리에 오를 때까지 기다린다 — 원본으로 그린 그림이 필요한 연산(스포이드)이 그리기 전에 부른다.
+ *
+ * @throws com.starpiece.docunote.domain.document.body.BodyUnavailableException 원본을 읽을 수 없거나 편집 세션이 끝난 경우.
+ */
+ suspend fun awaitOriginals(pages: Set<PageId>) {
+ residency.awaitOriginals(pages)
+ }
 
  private val _cursor = MutableStateFlow(initialCursor)
  /**
@@ -279,6 +369,7 @@ class EditorViewModel(
  itemId = deps.itemId,
  documentVersion = documentVersion,
  currentDocument = { _document.value },
+ bodyStore = { installedBodies },
  libraryRepository = deps.libraryRepository,
  saveFailureStore = deps.saveFailureStore,
  recoverySnapshotStore = deps.recoverySnapshotStore,
@@ -878,17 +969,23 @@ class EditorViewModel(
  * 갈릴 여지가 없고, 이 진입로는 재바인딩을 수행하지 않는다. 재바인딩은 [adoptRelayout] 만
  * 수행한다.
  *
+ * 문서와 그 원본 본문 저장소를 한 쌍으로 설치한다 — 저장소를 먼저, 문서를 뒤에 바꾼다(같은 Main 호출 안이라
+ * 렌더가 두 값 사이를 보지 않는다). no-op 이면 [bodies] 를 쓰지 않는다 — 호출자가 그 열기를 닫는다.
+ *
  * @param sourceKey 설치 대상 문서의 식별자 (`LibraryItem.id`).
  * @param document 설치할 [Document] 인스턴스.
+ * @param bodies [document] 의 원본 본문 저장소.
  * @param cursor 설치 직후 [Cursor].
  * @param selection 설치 직후 [Selection].
  * @return 설치를 실제로 수행했으면 `true`, 이미 같은 [sourceKey] 로 설치돼 no-op 이었으면
  *   `false` — 호출자는 반환값과 무관하게 [EditorViewModel.document] (VM 의 현재 문서
  *   [StateFlow]) 를 기준으로 후속 처리해야 한다.
  */
- fun installDocument(sourceKey: String, document: Document, cursor: Cursor, selection: Selection): Boolean {
+ fun installDocument(sourceKey: String, document: Document, bodies: BodyStore, cursor: Cursor, selection: Selection): Boolean {
  if (installedSourceKey == sourceKey) return false
  installedSourceKey = sourceKey
+ installedBodies = bodies
+ residency.bind(bodies)
  setDocument(document, cursor, selection)
  // 로드본 = 저장된 상태로 dirty 초기화 — 로드 직후의 불필요한 재저장을 근본에서 차단한다.
  autoSave.markInstalled()
@@ -916,6 +1013,8 @@ class EditorViewModel(
  * @param sourceKey 설치 대상 문서의 식별자 (`LibraryItem.id`) — [installDocument] 와
  *   동일한 `installedSourceKey` 를 공유해 판별한다.
  * @param document 복구 스냅샷에서 읽은 [Document] 인스턴스.
+ * @param bodies [document] 의 원본 본문 저장소 — 복구 스냅샷을 연 저장소. [installDocument] 와 같은 순서로 문서보다
+ *   먼저 바꾼다.
  * @param cursor 설치 직후 [Cursor] — 복구본과 화면 직전 상태의 문단 집합이 다를 수 있어
  *   호출자가 새로 산출한 좌표를 전달해야 한다 (기존 cursor 재사용은 성립하지 않는다).
  * @param selection 설치 직후 [Selection].
@@ -923,9 +1022,11 @@ class EditorViewModel(
  *   `false` — 호출자는 반환값과 무관하게 [EditorViewModel.document] (VM 의 현재 문서
  *   [StateFlow]) 를 기준으로 후속 처리해야 한다.
  */
- fun installRecoveredDocument(sourceKey: String, document: Document, cursor: Cursor, selection: Selection): Boolean {
+ fun installRecoveredDocument(sourceKey: String, document: Document, bodies: BodyStore, cursor: Cursor, selection: Selection): Boolean {
  if (installedSourceKey == sourceKey) return false
  installedSourceKey = sourceKey
+ installedBodies = bodies
+ residency.bind(bodies)
  setDocument(document, cursor, selection)
  // markInstalled() 미호출 — 복구본은 dirty 로 남아 표준 자동 저장이 본 파일에 영속화한다.
  return true

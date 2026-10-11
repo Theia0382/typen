@@ -31,7 +31,9 @@ import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import org.junit.Test
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testStroke
+import com.starpiece.docunote.testImage
 
 /**
  * [Document.normalizedStacking] / [PermanentPage.normalizedStacking] 단위 테스트 — 이미
@@ -58,15 +60,15 @@ class OverlayStackNormalizationTest {
         style = ShapeStyle.DEFAULT
     )
 
-    private fun image(zOrder: Int, idHint: String): ImageElement = ImageElement(
+    private fun image(zOrder: Int, idHint: String): ImageElement = testImage(
         id = ElementId(idHint),
         bounds = sampleBounds,
         zOrder = zOrder,
-        media = testImageMedia("media/img-test.png"),
+        media = testMedia("media/img-test.png"),
         mimeType = "image/png"
     )
 
-    private fun stroke(zOrder: Int, idHint: String): StrokeElement = StrokeElement(
+    private fun stroke(zOrder: Int, idHint: String): StrokeElement = testStroke(
         id = ElementId(idHint),
         bounds = sampleBounds,
         zOrder = zOrder,
@@ -158,10 +160,10 @@ class OverlayStackNormalizationTest {
         assertThat(twice).isSameInstanceAs(once)
     }
 
-    // ===== T-S3-6: 구 손글씨 재생성 — id/bounds/penType/color/baseWidth 보존, points 참조 공유 =====
+    // ===== T-S3-6: 구 손글씨 재생성 — id/bounds/penType/color/baseWidth 보존, 원본 키 · LOD 참조 공유 =====
 
     @Test
-    fun `정규화가 필요한 StrokeElement 는 zOrder 만 바뀌고 나머지 필드와 points 참조는 보존된다`() {
+    fun `정규화가 필요한 StrokeElement 는 zOrder 만 바뀌고 나머지 필드와 원본 키 · LOD 참조는 보존된다`() {
         val original = stroke(zOrder = 0, idHint = "K")
         val originalPage = page("p1", listOf(original))
 
@@ -173,7 +175,8 @@ class OverlayStackNormalizationTest {
         assertThat(restored.color).isEqualTo(original.color)
         assertThat(restored.baseWidth).isEqualTo(original.baseWidth)
         assertThat(restored.zOrder).isEqualTo(1)
-        assertThat(restored.points).isSameInstanceAs(original.points)
+        assertThat(restored.body).isSameInstanceAs(original.body)
+        assertThat(restored.lod).isSameInstanceAs(original.lod)
     }
 
     // T-S3-6 대조 — 도형·이미지의 재생성도 zOrder 외 필드(기본값이 아닌 transform·style·
@@ -192,11 +195,11 @@ class OverlayStackNormalizationTest {
             style = ShapeStyle(lineStyle = LineStyle(color = 0xFF112233.toInt(), width = 4.0f)),
             transform = ElementTransform(offsetX = 1_000L, offsetY = 2_000L, rotation = 30f, scaleX = 1.5f, scaleY = 0.5f)
         )
-        val image = ImageElement(
+        val image = testImage(
             id = ElementId("I"),
             bounds = RectEMU(left = 0, top = 0, right = 50_000, bottom = 40_000),
             zOrder = 3,
-            media = testImageMedia("media/img-keep.jpg"),
+            media = testMedia("media/img-keep.jpg"),
             mimeType = "image/jpeg",
             transform = ElementTransform(offsetX = -500L, rotation = 90f),
             style = ImageStyle(
@@ -229,8 +232,8 @@ class OverlayStackNormalizationTest {
         assertThat(restoredImage).isNotSameInstanceAs(image)
         assertThat(restoredImage.zOrder).isEqualTo(0)
         assertThat(restoredImage.bounds).isEqualTo(RectEMU(left = 0, top = 0, right = 50_000, bottom = 40_000))
-        assertThat(restoredImage.referenceKey).isEqualTo("media/img-keep.jpg")
-        assertThat(restoredImage.media).isSameInstanceAs(image.media)
+        assertThat(restoredImage.body.raw).isEqualTo("media/img-keep.jpg")
+        assertThat(restoredImage.body).isSameInstanceAs(image.body)
         assertThat(restoredImage.mimeType).isEqualTo("image/jpeg")
         assertThat(restoredImage.transform).isEqualTo(ElementTransform(offsetX = -500L, rotation = 90f))
         assertThat(restoredImage.style).isEqualTo(

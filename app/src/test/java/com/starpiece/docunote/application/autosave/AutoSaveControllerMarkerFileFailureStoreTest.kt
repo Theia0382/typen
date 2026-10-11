@@ -32,6 +32,8 @@ import org.koin.core.context.stopKoin
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import com.starpiece.docunote.TestBodies
+import com.starpiece.docunote.saveDocument
 
 /**
  * [AutoSaveController] × 실 [MarkerFileSaveFailureStore] 통합 가드.
@@ -112,6 +114,7 @@ class AutoSaveControllerMarkerFileFailureStoreTest : BaseTest() {
             recoverySnapshotStore = NoOpRecoverySnapshotStore,
             logger = NoOpLogger,
             lockDispatcher = testDispatcher,
+            bodyStore = { TestBodies.store },
         )
     }
 
@@ -135,7 +138,7 @@ class AutoSaveControllerMarkerFileFailureStoreTest : BaseTest() {
         // 실 Dispatchers.IO 전환(writeAtomic 내부)이 advanceUntilIdle 로는 관측되지 않는
         // 별도 실행 스레드에서 일어나므로(가상시간 스케줄러가 추적하지 않는 경합), 직접
         // await 하는 호출만이 디스크 반영 완료를 결정론적으로 보장한다.
-        coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
+        coEvery { libraryRepository.saveDocument(any(), any(), any()) } throws RuntimeException("disk full")
         documentVersion.value = 1L
 
         controller.flushNow()
@@ -160,7 +163,7 @@ class AutoSaveControllerMarkerFileFailureStoreTest : BaseTest() {
         // 반대로 실 디스크 반영 완료 여부(File.exists 등)는 Dispatchers.IO 전환이 가상시간
         // 스케줄러 밖에서 일어나 advanceUntilIdle 로 경합 없이 보장되지 않으므로 여기서는
         // 검사하지 않는다(T5-iii/clear 테스트가 flushNow() 직접 호출로 그 경로를 커버).
-        coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
+        coEvery { libraryRepository.saveDocument(any(), any(), any()) } throws RuntimeException("disk full")
         val loopJob = controller.start(this)
 
         documentVersion.value = 1L
@@ -185,12 +188,12 @@ class AutoSaveControllerMarkerFileFailureStoreTest : BaseTest() {
     fun `real store clears marker file from disk after subsequent save succeeds`() = runTest(testDispatcher) {
         // T5-iii 와 동일한 이유로 flushNow() 를 직접(백그라운드 루프 미경유) 호출해 실 디스크
         // 반영을 결정론적으로 관측한다.
-        coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
+        coEvery { libraryRepository.saveDocument(any(), any(), any()) } throws RuntimeException("disk full")
         documentVersion.value = 1L
         controller.flushNow()
         assertThat(markerFile().exists()).isTrue()
 
-        coEvery { libraryRepository.saveDocument(any(), any()) } returns SaveDocumentOutcome.SAVED
+        coEvery { libraryRepository.saveDocument(any(), any(), any()) } returns SaveDocumentOutcome.SAVED
         documentVersion.value = 2L
         controller.flushNow()
 
@@ -207,7 +210,7 @@ class AutoSaveControllerMarkerFileFailureStoreTest : BaseTest() {
         // 실 구현의 record 는 writeAtomic 을 위임하므로 디스크 풀 등에서 던질 수 있다.
         // 그 예외가 saveLocked 의 catch 를 탈출하면 flush 경로(ON_PAUSE / onDispose)로 전파되어
         // 앱을 종료시킨다 — 저장 실패 비전파 계약(editor Spec §12.3)이 깨지는 지점이다.
-        coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
+        coEvery { libraryRepository.saveDocument(any(), any(), any()) } throws RuntimeException("disk full")
         coEvery {
             fileManager.writeAtomic(match { it.endsWith("$itemId.dnote.savefail") }, any())
         } throws java.io.IOException("marker write failed")
@@ -229,7 +232,7 @@ class AutoSaveControllerMarkerFileFailureStoreTest : BaseTest() {
         )
 
         // (iii) 후속 mutation 이 정상 진행된다 (컨트롤러가 죽지 않았다).
-        coEvery { libraryRepository.saveDocument(any(), any()) } returns SaveDocumentOutcome.SAVED
+        coEvery { libraryRepository.saveDocument(any(), any(), any()) } returns SaveDocumentOutcome.SAVED
         documentVersion.value = 2L
         controller.flushNow()
 
@@ -243,7 +246,7 @@ class AutoSaveControllerMarkerFileFailureStoreTest : BaseTest() {
     @Test
     fun `failure marker records classification and diagnostic code without the exception message`() = runTest(testDispatcher) {
         val longTail = "x".repeat(5_000)
-        coEvery { libraryRepository.saveDocument(any(), any()) } throws
+        coEvery { libraryRepository.saveDocument(any(), any(), any()) } throws
             RuntimeException("first line of failure\nsecond line $longTail")
         documentVersion.value = 1L
 

@@ -45,6 +45,13 @@ import org.koin.core.context.stopKoin
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import com.starpiece.docunote.openDocumentForTest
+import com.starpiece.docunote.readDocumentForTest
+import com.starpiece.docunote.generate
+import com.starpiece.docunote.record
+import com.starpiece.docunote.saveDocument
+import com.starpiece.docunote.TestImageLodEncoder
+import com.starpiece.docunote.domain.document.body.BodyLookup
 
 /**
  * 이름 변경과 복구 사이드카 계보 — 실 [LocalLibraryRepository] · 실 [SidecarRecoverySnapshotStore] ·
@@ -86,7 +93,7 @@ class RenameRecoveryLineageTest : BaseTest() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val fileManager = LocalFileManager(context)
         baseDir = File(fileManager.getDefaultDirectory()).apply { mkdirs() }
-        val serializer = DnoteDocumentSerializer()
+        val serializer = DnoteDocumentSerializer(TestImageLodEncoder)
         val json = Json {
             prettyPrint = false
             ignoreUnknownKeys = true
@@ -112,7 +119,7 @@ class RenameRecoveryLineageTest : BaseTest() {
             ),
             applicationScope = applicationScope,
             thumbnailGenerator = object : ThumbnailGenerator {
-                override suspend fun generate(document: Document, outputFile: File): Boolean = false
+                override suspend fun generate(document: Document, bodies: BodyLookup, outputFile: File): Boolean = false
             },
             thumbnailCache = ThumbnailCache(),
             cacheDir = context.cacheDir,
@@ -172,14 +179,14 @@ class RenameRecoveryLineageTest : BaseTest() {
         assertThat(repository.rename(item.id, NEW_NAME)).isTrue()
         assertThat(recoveryStore.findProposable(item.id)).isNotNull()
 
-        val recovered = checkNotNull(recoveryStore.readDocument(item.id))
+        val recovered = checkNotNull(recoveryStore.readDocumentForTest(item.id))
         assertThat(recovered.metadata?.displayName).isEqualTo(OLD_NAME)
         // 성공 저장의 본 파일 수정 시각이 이름 변경 재기록과 같은 밀리초에 들어가면 계보가 우연히 이어져 마지막
         // 단언이 흔들린다 — 실시간 20ms 를 두어 두 쓰기의 수정 시각을 가른다.
         Thread.sleep(20)
         assertThat(repository.saveDocument(item.id, recovered)).isEqualTo(SaveDocumentOutcome.SAVED)
 
-        val saved = documents.loadDocument(item.sourceUri)
+        val saved = documents.openDocumentForTest(item.sourceUri)
         assertThat(saved.metadata?.displayName).isEqualTo(NEW_NAME)
         assertThat(bodyText(saved)).isEqualTo(RECOVERED_TEXT)
         assertThat(recoveryStore.findProposable(item.id)).isNull()

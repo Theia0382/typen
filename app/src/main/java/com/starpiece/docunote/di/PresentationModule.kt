@@ -1,9 +1,11 @@
 package com.starpiece.docunote.di
 
+import com.starpiece.docunote.domain.document.body.ImageLodEncoder
 import com.starpiece.docunote.domain.export.PdfExporter
 import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
 import com.starpiece.docunote.presentation.export.PdfExporterImpl
 import com.starpiece.docunote.presentation.export.PdfRenderingStackFactory
+import com.starpiece.docunote.presentation.image.lod.BitmapImageLodEncoder
 import com.starpiece.docunote.presentation.library.thumbnail.CanvasThumbnailGenerator
 import com.starpiece.docunote.presentation.library.thumbnail.ThumbnailRenderingStackFactory
 import org.koin.dsl.module
@@ -60,7 +62,7 @@ val presentationModule = module {
  * 의존성:
  * - FontResolver: PaintPool 의존성, 앱 내장 폰트 + fallback chain
  *
- * 이미지 원본 바이트는 내보내는 문서의 이미지 element 가 가지므로 주입하지 않는다.
+ * 획 · 이미지 원본은 렌더 매체 문맥의 본문 조회가 운반하므로(PdfExporter.export 가 받은 저장소) 주입하지 않는다.
  */
  single<PdfRenderingStackFactory> {
  PdfRenderingStackFactory(
@@ -115,7 +117,7 @@ val presentationModule = module {
  * 의존성:
  * - FontResolver: PaintPool 의존성, 앱 내장 폰트 + fallback chain
  *
- * 이미지 원본 바이트는 렌더하는 문서의 이미지 element 가 가지므로 주입하지 않는다.
+ * 획 · 이미지 원본은 렌더 매체 문맥의 본문 조회가 운반하므로(ThumbnailGenerator.generate 가 받은 저장소) 주입하지 않는다.
  */
  single<ThumbnailRenderingStackFactory> {
  ThumbnailRenderingStackFactory(
@@ -140,4 +142,12 @@ val presentationModule = module {
  stackFactory = get(),
  )
  }
+
+ /**
+ * ImageLodEncoder (Domain port, single) — Bitmap 코덱으로 이미지 LOD 를 만드는 Presentation 구현.
+ *
+ * 소비자는 `.dnote` 읽기(Data 의 직렬화기 — 파일을 읽을 때 이미지 LOD 생성)와 이미지 배치 준비(ImageViewModel —
+ * 고르는 순간 LOD 생성)다. 상태가 없어 앱 하나로 충분하다.
+ */
+ single<ImageLodEncoder> { BitmapImageLodEncoder() }
 }

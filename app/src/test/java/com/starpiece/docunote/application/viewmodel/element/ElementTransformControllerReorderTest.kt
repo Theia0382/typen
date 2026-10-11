@@ -42,7 +42,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Before
 import org.junit.Test
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testStroke
+import com.starpiece.docunote.testImage
 
 /**
  * [ElementTransformController.enabledReorders] / [ElementTransformController.reorder] 단위 테스트.
@@ -286,11 +288,11 @@ class ElementTransformControllerReorderTest : BaseTest() {
     private fun imageElementAt(left: Int, top: Int, right: Int, bottom: Int): ImageElement {
         require(right > left)
         require(bottom > top)
-        return ImageElement(
+        return testImage(
             id = ElementId.generate(),
             bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
             zOrder = 0,
-            media = testImageMedia("media/img-fixture.png"),
+            media = testMedia("media/img-fixture.png"),
             mimeType = "image/png",
             transform = ElementTransform.IDENTITY,
             style = ImageStyle.DEFAULT
@@ -300,7 +302,7 @@ class ElementTransformControllerReorderTest : BaseTest() {
     private fun strokeElementAt(left: Int, top: Int, right: Int, bottom: Int): StrokeElement {
         require(right > left)
         require(bottom > top)
-        return StrokeElement(
+        return testStroke(
             id = ElementId.generate(),
             bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
             zOrder = 1,

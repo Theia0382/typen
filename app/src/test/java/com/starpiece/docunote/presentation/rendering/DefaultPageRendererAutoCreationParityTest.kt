@@ -36,6 +36,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.docunote.TestBodies
 
 /**
  * Auto-Creation (실 [LayoutEngineImpl] 구동) 산출 [EphemeralPage] 를 [DefaultPageRenderer] 로
@@ -138,7 +139,8 @@ class DefaultPageRendererAutoCreationParityTest : BaseTest() {
         target = RenderTarget.Screen,
         dpi = 320f,
         dirtyRect = null,
-        reservedColor = ColorSpaceHint.SRGB
+        reservedColor = ColorSpaceHint.SRGB,
+        bodies = TestBodies.store
     )
 
     /** [overflowedParentAndChildren] 반환 — [engine] 은 [layoutDocument] 로 이미 warm 된 실 인스턴스. */

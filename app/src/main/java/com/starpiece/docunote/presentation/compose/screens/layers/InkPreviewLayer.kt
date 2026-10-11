@@ -14,6 +14,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.starpiece.docunote.application.viewmodel.EraserCursorState
 import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
 import com.starpiece.docunote.application.viewmodel.LiveStrokeState
+import com.starpiece.docunote.domain.document.body.StrokePoints
 import com.starpiece.docunote.domain.document.findPage
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.PageId
@@ -135,8 +136,7 @@ import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
  *   `DpiConstants.densityToDpi(LocalDensity.current.density)`). [StrokePathGenerator] 의 dpi 인자
  *   SSoT 정합.
  * @param penConfig 현재 [PenConfig] — default 를 두지 않으며 caller 가 명시적으로 전달한다
- *   ([BrushPathBuilder.buildLiveStrokeElement] / [BrushPathBuilder.configureLivePaint] 의 인자
- *   SSoT).
+ *   ([BrushPathBuilder.buildPath] / [BrushPathBuilder.configureLivePaint] 의 인자 SSoT).
  * @param positionCalculator [PositionCalculator] 인스턴스 — ERASER 커서 중심 변환
  *   ([PositionCalculator.documentToScreenPixel]) + dpi 권위([PositionCalculator.getDPI]) SSoT.
  *   중심·반경이 서로 다른 dpi 권위를 쓰면 "커서 원 = 실제 지워지는 범위" 정합이 깨지므로,
@@ -289,20 +289,17 @@ internal fun drawInkPreviewContent(
     reusablePaint: android.graphics.Paint,
     dpi: Float
 ) {
-    // Step 1 — 임시 StrokeElement 산출 (매 frame 신규).
-    val liveStrokeElement = BrushPathBuilder.buildLiveStrokeElement(
-        points = liveStroke.points,
-        penType = penConfig.penType,
-        color = penConfig.color,
-        baseWidth = penConfig.baseWidth
-    )
+    // Step 1 — 진행 중 점 목록(page-local 절대 EMU)을 그대로 점 열로 — element · 원본 키 · LOD 를 만들지 않는다.
+    val livePoints = StrokePoints.ofAbsolute(liveStroke.points)
 
-    // Step 2 — Path 산출 (helper 활용 — DRY).
+    // Step 2 — Path 산출 (helper 활용 — 영구 획과 같은 경로 생성기).
     //   - PEN / HIGHLIGHTER → generateCenterPath (Catmull-Rom)
     //   - PRESSURE_PEN → generateOutlinePath (variable-width outline)
     //   - ERASER → null (본 함수 도달 0 — mutation 0 정합, KDoc 참조).
     val path = BrushPathBuilder.buildPath(
-        strokeElement = liveStrokeElement,
+        points = livePoints,
+        penType = penConfig.penType,
+        baseWidth = penConfig.baseWidth,
         strokePathGenerator = strokePathGenerator,
         reusePath = reusablePath
     ) ?: return

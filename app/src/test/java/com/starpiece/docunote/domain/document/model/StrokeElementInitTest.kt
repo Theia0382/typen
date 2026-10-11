@@ -6,6 +6,7 @@ import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import org.junit.Assert.assertThrows
 import org.junit.Test
+import com.starpiece.docunote.testStroke
 
 /**
  * [StrokeElement] init 블록 invariant 단위 테스트.
@@ -17,7 +18,7 @@ import org.junit.Test
  */
 class StrokeElementInitTest {
 
-    private fun newStroke(bounds: RectEMU): StrokeElement = StrokeElement(
+    private fun newStroke(bounds: RectEMU): StrokeElement = testStroke(
         id = ElementId.generate(),
         bounds = bounds,
         zOrder = 0,

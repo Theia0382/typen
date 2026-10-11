@@ -16,6 +16,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.lang.ref.WeakReference
+import com.starpiece.docunote.TestBodies
 
 /**
  * 통합 회귀 + 매체 비회귀 oracle.
@@ -61,7 +62,8 @@ class ShapeRendererImplMediaRegressionTest : BaseTest() {
         target = target,
         dpi = dpi,
         dirtyRect = null,
-        reservedColor = ColorSpaceHint.SRGB
+        reservedColor = ColorSpaceHint.SRGB,
+        bodies = TestBodies.store
     )
 
     private fun rectShape(

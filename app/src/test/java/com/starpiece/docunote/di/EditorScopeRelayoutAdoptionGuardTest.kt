@@ -1,5 +1,6 @@
 package com.starpiece.docunote.di
 
+import com.starpiece.docunote.domain.document.body.BodyStore
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
@@ -48,6 +49,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.InputStream
 import java.io.OutputStream
+import com.starpiece.docunote.saveDocument
+import com.starpiece.docunote.domain.document.body.BodyLookup
+import com.starpiece.docunote.domain.document.body.MemoryBodyStore
 
 /**
  * Editor 진입점의 **행위** 재-layout 채택 가드 (ADR-0038 규정 1) — `ViewModelModule` 의 scoped
@@ -167,7 +171,7 @@ class EditorScopeRelayoutAdoptionGuardTest : BaseTest() {
         override suspend fun createDocument(displayName: String?): LibraryItem = item
         override suspend fun delete(itemId: String): Boolean = true
         override suspend fun rename(itemId: String, newName: String): Boolean = true
-        override suspend fun saveDocument(itemId: String, document: Document) = SaveDocumentOutcome.SAVED
+        override suspend fun saveDocument(itemId: String, document: Document, bodies: BodyStore) = SaveDocumentOutcome.SAVED
         override suspend fun importFromStream(input: InputStream, displayName: String?): LibraryItem = item
         override suspend fun exportToStream(itemId: String, output: OutputStream): Boolean = true
         override suspend fun exportToPdfStream(itemId: String, output: OutputStream): Boolean = true
@@ -246,7 +250,7 @@ class EditorScopeRelayoutAdoptionGuardTest : BaseTest() {
         val koin = GlobalContext.get()
         scope = koin.getOrCreateScope("editor-guard-scope", EDITOR_SCOPE_QUALIFIER)
         val deps: EditorDependencies = scope.get { parametersOf(document) }
-        val vm: EditorViewModel = koin.get { parametersOf(deps, "guard-item") }
+        val vm: EditorViewModel = koin.get { parametersOf(deps, "guard-item", MemoryBodyStore()) }
 
         // ⑸ W2→W3 결선의 값 관측 — 조립 산출 = VM 초기 문서 동일 인스턴스.
         assertThat(deps.document).isSameInstanceAs(vm.document.value)

@@ -1,43 +1,43 @@
 package com.starpiece.docunote.presentation.image.cache
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.util.Log
 import android.util.LruCache
 import com.starpiece.docunote.BuildConfig
-import com.starpiece.docunote.application.viewmodel.ImageViewModel
-import com.starpiece.docunote.domain.image.model.ImageMedia
+import com.starpiece.docunote.domain.document.body.ImageLod
+import com.starpiece.docunote.domain.document.body.MediaBody
+import com.starpiece.docunote.domain.document.body.MediaBodyKey
+import com.starpiece.docunote.domain.image.ImageDownscale
 import com.starpiece.docunote.domain.image.model.MediaBytes
 import java.lang.ref.WeakReference
 
 /**
- * 이미지 미디어 → Bitmap 디코딩 + LRU 캐시.
+ * 이미지 원본 · 이미지 LOD → Bitmap 디코딩 + LRU 캐시.
  *
  * # 책임
  *
- * [com.starpiece.docunote.domain.document.model.ImageElement.referenceKey]
- * (`.dnote` media/ 파트 entry key) 를 키로 Bitmap 인스턴스를 LRU 캐시합니다. 동일 이미지의
- * 반복 디코딩을 방지합니다.
+ * 이미지 element 의 원본 키([MediaBodyKey])로 원본 비트맵([get])과 LOD 비트맵([getLod])을 LRU 캐시합니다. 동일
+ * 이미지의 반복 디코딩을 방지합니다.
  *
  * # 도메인 모델
  *
- * - [get] (이미지 element 의 [ImageMedia]) 로 Bitmap 을 조회한다. 캐시 미스 때 그 미디어의 원본
- *   바이트를 디코딩한다 — 바이트는 렌더하는 문서 값의 이미지 element 가 가진다.
- * - 캐시 키: `String` referenceKey (`media/img-{uuid}.{ext}` 명명 규칙 — `.dnote` 형식 Spec
- *   §6.6.4).
- * - hit 판정: 참조 키 일치 **그리고** 항목을 디코딩한 원본 바이트가 지금 조회한 미디어의 바이트와 같은
- *   인스턴스. 참조 키는 문서 사이에서 유일하지 않을 수 있다 — 같은 키에 다른 바이트를 실은 외부 파일을 열면
- *   키만으로는 다른 문서의 비트맵을 보여 준다. 원본은 약한 참조로만 기억하므로 캐시가 바이트를 붙들지 않는다
- *   (캐시가 강하게 쥐는 것은 비트맵뿐 — 상한 [MAX_CACHE_SIZE_BYTES]).
+ * - 원본 바이트는 문서 값 밖 본문 저장소가 원본 키로 쥔다 — 렌더러가 저장소에서 찾은 원본을 키와 함께 넘긴다.
+ * - 캐시 키: 종류(원본 / LOD) + 원본 키의 `raw`(`media/img-{uuid}.{ext}` 명명 규칙 — `.dnote` 형식 Spec §6.6.4).
+ * - hit 판정: 캐시 키 일치 **그리고** 항목을 디코딩할 때의 원본 키와 지금 조회한 원본 키가 같은 인스턴스. `raw` 는
+ *   문서 사이에서 유일하지 않을 수 있다 — 같은 항목 이름에 다른 바이트를 실은 외부 파일을 열면 `raw` 만으로는 다른
+ *   문서의 비트맵을 보여 준다. 원본 키 인스턴스는 한 열기 안에서 언제나 같은 원본을 가리키고 다른 열기와는 다른
+ *   인스턴스라, 이 판정이 열기(세션)를 가른다. 원본 키는 약한 참조로만 기억하므로 캐시가 키 — 그리고 본문 저장소의
+ *   원본 — 를 붙들지 않는다(캐시가 강하게 쥐는 것은 비트맵뿐 — 상한 [MAX_CACHE_SIZE_BYTES]).
  *
  * # 캐시 정책
  *
  * - 최대 크기: [MAX_CACHE_SIZE_BYTES] (50MB, Bitmap 바이트 크기 기준).
- * - 최대 렌더링 해상도: [ImageViewModel.MAX_RENDER_DIMENSION] (2048x2048).
- * - 다운샘플링: [BitmapFactory.Options.inSampleSize] 사용.
- * - LRU 정책으로 오래된 Bitmap 자동 제거. 캐시를 비우는 공개 API 는 없다 — 항목은 바이트 상한을 넘을 때
- *   LRU 로 밀려나거나 같은 참조 키를 다른 원본 바이트로 다시 디코딩할 때 교체될 뿐이고, 그 밖에는 캐시가 쥔
- *   비트맵이 인스턴스 수명 동안 남는다(원본 바이트는 약한 참조라 붙들지 않는다).
+ * - 디코드 크기: 원본은 긴 변 상한 [ImageDownscale.MAX_DIMENSION], LOD 는 [ImageLod.MAX_DIMENSION] 안으로
+ *   [DownscaleDecoder] 가 줄인다 — 삽입 배치 크기와 같은 산식이다.
+ * - LRU 정책으로 오래된 Bitmap 자동 제거. 항목은 바이트 상한을 넘을 때 LRU 로 밀려나거나 같은 캐시 키를
+ *   다른 원본 키로 다시 디코딩할 때 교체되고, [clear] 가 모두 비운다 — 편집 스택의 캐시는 편집 세션(ViewModel)이
+ *   해제될 때 비운다. 원본 키는 열기마다 새 인스턴스라 세션이 끝난 뒤 그 비트맵은 다시 hit 할 수 없다(원본 키는
+ *   약한 참조라 붙들지 않는다).
  *
  * # 성능 최적화
  *
@@ -54,22 +54,28 @@ class ImageBitmapCache {
         private const val TAG = "ImageBitmapCache"
 
         /**
-         * LRU 캐시 최대 크기 (바이트). 50MB = 약 12 장의 2048×2048 ARGB_8888 Bitmap
-         * (2048 × 2048 × 4 = ~16.7MB / 장).
+         * LRU 캐시 최대 크기 (바이트). 50 MiB — 긴 변 상한([ImageDownscale.MAX_DIMENSION])의 정사각 ARGB_8888
+         * Bitmap(16 MiB / 장)이면 3 장 남짓.
          */
         private const val MAX_CACHE_SIZE_BYTES = 50 * 1024 * 1024
+
+        /** 캐시 키의 종류 접두 — 원본 비트맵. */
+        private const val ORIGINAL_PREFIX = "original:"
+
+        /** 캐시 키의 종류 접두 — LOD 비트맵. */
+        private const val LOD_PREFIX = "lod:"
     }
 
     /**
-     * 캐시 항목 — 디코딩된 비트맵과 그 비트맵을 디코딩한 원본 바이트의 약한 참조.
+     * 캐시 항목 — 디코딩된 비트맵과 그 비트맵을 디코딩할 때의 원본 키의 약한 참조.
      *
      * @property bitmap 디코딩된 Bitmap.
-     * @property source 디코딩한 원본 바이트 — hit 판정의 정체성 확인용. 약한 참조라 캐시가 바이트를 붙들지 않는다.
+     * @property key 디코딩할 때의 원본 키 — hit 판정의 정체성 확인용. 약한 참조라 캐시가 키를 붙들지 않는다.
      */
-    private class Entry(val bitmap: Bitmap, val source: WeakReference<MediaBytes>)
+    private class Entry(val bitmap: Bitmap, val key: WeakReference<MediaBodyKey>)
 
     /**
-     * Bitmap LRU 캐시 — Key: referenceKey (`.dnote` media/ 파트 entry key) / Value: [Entry].
+     * Bitmap LRU 캐시 — Key: 종류 접두 + 원본 키 `raw` / Value: [Entry].
      */
     private val cache = object : LruCache<String, Entry>(MAX_CACHE_SIZE_BYTES) {
         override fun sizeOf(key: String, value: Entry): Int {
@@ -83,7 +89,7 @@ class ImageBitmapCache {
             newValue: Entry?
         ) {
             if (evicted && BuildConfig.DEBUG) {
-                Log.d(TAG, "entryRemoved: evicted bitmap for referenceKey=$key, " +
+                Log.d(TAG, "entryRemoved: evicted bitmap for $key, " +
                     "size=${oldValue.bitmap.allocationByteCount / 1024}KB")
             }
         }
@@ -93,61 +99,58 @@ class ImageBitmapCache {
     private var cacheMisses = 0
 
     /**
-     * [media] 의 Bitmap 을 조회하거나 디코딩하여 반환합니다.
+     * 캐시의 비트맵을 모두 놓는다. 편집 세션이 끝나면 부른다 — 다음 세션은 새 원본 키라 남은 비트맵을 다시 쓰지 못한다.
+     * 통계(hit · miss)는 그대로 둔다.
+     */
+    fun clear() {
+        cache.evictAll()
+    }
+
+    /**
+     * 원본 [body] 의 Bitmap 을 조회하거나 디코딩하여 반환합니다 — 긴 변 [ImageDownscale.MAX_DIMENSION] 이하.
      *
-     * 1. 캐시에서 조회 — 참조 키가 같고 그 항목의 원본 바이트가 [media] 의 바이트와 같은 인스턴스일 때만 hit.
-     * 2. 캐시 미스(원본이 다른 항목 포함) 시 [media] 의 원본 바이트를 스트림으로 디코딩.
-     * 3. 다운샘플링 적용 ([ImageViewModel.MAX_RENDER_DIMENSION] 초과 시).
-     * 4. 캐시에 저장.
+     * 캐시 키가 같고 그 항목을 디코딩할 때의 원본 키가 [key] 와 같은 인스턴스일 때만 hit 다. 디코드 · 축소가 실패하거나
+     * 메모리가 모자라면 `null` 을 돌려준다(렌더러가 대체 표시를 그린다).
      *
-     * 원본 바이트는 [MediaBytes] 가 배열을 내보내지 않으므로 [MediaBytes.openStream] 으로 읽는다.
-     *
-     * @param media 렌더하는 [com.starpiece.docunote.domain.document.model.ImageElement.media]
-     *              (참조 키 = 캐시 키).
+     * @param key 렌더하는 이미지 element 의 원본 키.
+     * @param body [key] 의 원본 — 본문 저장소에서 찾은 것.
      * @return 디코딩된 Bitmap, 디코딩 실패 시 null.
      */
-    fun get(media: ImageMedia): Bitmap? {
-        val referenceKey = media.referenceKey
-        val cached = cache.get(referenceKey)
-        if (cached != null && cached.source.get() === media.bytes) {
+    fun get(key: MediaBodyKey, body: MediaBody): Bitmap? =
+        lookupOrDecode(ORIGINAL_PREFIX, key, body.bytes, ImageDownscale.MAX_DIMENSION)
+
+    /**
+     * 이미지 LOD [lod] 의 Bitmap 을 조회하거나 디코딩하여 반환합니다 — 원본이 메모리에 없을 때 화면이 대신 그린다.
+     *
+     * hit 판정은 [get] 과 같고 캐시 키의 종류만 다르다(같은 원본 키의 원본 비트맵과 겹치지 않는다).
+     *
+     * @param key 렌더하는 이미지 element 의 원본 키.
+     * @param lod 그 element 의 LOD.
+     * @return 디코딩된 Bitmap, 디코딩 실패 시 null.
+     */
+    fun getLod(key: MediaBodyKey, lod: ImageLod.Encoded): Bitmap? =
+        lookupOrDecode(LOD_PREFIX, key, lod.bytes, ImageLod.MAX_DIMENSION)
+
+    private fun lookupOrDecode(prefix: String, key: MediaBodyKey, bytes: MediaBytes, maxDimension: Int): Bitmap? {
+        val cacheKey = prefix + key.raw
+        val cached = cache.get(cacheKey)
+        if (cached != null && cached.key.get() === key) {
             cacheHits++
             return cached.bitmap
         }
 
         cacheMisses++
 
-        val bytes = media.bytes
-        if (bytes.size == 0) {
-            if (BuildConfig.DEBUG) {
-                Log.w(TAG, "get: media bytes empty for referenceKey=$referenceKey")
-            }
-            return null
-        }
-
-        val sampleSize = calculateInSampleSize(bytes)
-
-        val bitmap = try {
-            val options = BitmapFactory.Options().apply {
-                inSampleSize = sampleSize
-                inPreferredConfig = Bitmap.Config.ARGB_8888
-            }
-            bytes.openStream().use { stream -> BitmapFactory.decodeStream(stream, null, options) }
-        } catch (e: Exception) {
-            Log.e(TAG, "get: Failed to decode bitmap for referenceKey=$referenceKey", e)
-            return null
-        }
-
-        if (bitmap == null) {
-            Log.w(TAG, "get: BitmapFactory returned null for referenceKey=$referenceKey")
-            return null
-        }
-
-        cache.put(referenceKey, Entry(bitmap, WeakReference(bytes)))
+        val decoded = DownscaleDecoder.decode(bytes, maxDimension, cacheKey) ?: return null
+        val bitmap = decoded.bitmap
+        cache.put(cacheKey, Entry(bitmap, WeakReference(key)))
 
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "get: decoded and cached bitmap for referenceKey=$referenceKey, " +
+            Log.d(TAG, "get: decoded and cached bitmap for $cacheKey, " +
+                "source=${decoded.source?.width}x${decoded.source?.height}, " +
+                "target=${decoded.target?.width}x${decoded.target?.height}, " +
+                "sampleSize=${decoded.sampleSize}, " +
                 "size=${bitmap.width}x${bitmap.height}, " +
-                "sampleSize=$sampleSize, " +
                 "bytes=${bitmap.allocationByteCount / 1024}KB")
         }
 
@@ -158,7 +161,7 @@ class ImageBitmapCache {
      * 캐시 통계 — `size`(쥔 비트맵의 바이트 합 — 항목 크기가 `allocationByteCount` 라 항목 수가 아니다) ·
      * `maxSize`(바이트 상한) · `hits` · `misses` · `hitRate`(hits / (hits + misses), 조회가 없으면 0).
      *
-     * hit 판정(참조 키 + 원본 바이트 정체성)을 관측하는 진단 · 테스트 seam 이다.
+     * hit 판정(캐시 키 + 원본 키 정체성)을 관측하는 진단 · 테스트 seam 이다.
      */
     fun getCacheStatistics(): Map<String, Any> {
         val total = cacheHits + cacheMisses
@@ -170,40 +173,5 @@ class ImageBitmapCache {
             "misses" to cacheMisses,
             "hitRate" to hitRate
         )
-    }
-
-    // ========== Private 헬퍼 ==========
-
-    /**
-     * 다운샘플링 비율 계산 — 이미지의 원본 크기가 [ImageViewModel.MAX_RENDER_DIMENSION] 을 초과하는 경우
-     * 적절한 inSampleSize 를 계산합니다 (2 의 거듭제곱).
-     */
-    private fun calculateInSampleSize(bytes: MediaBytes): Int {
-        val boundsOptions = BitmapFactory.Options().apply {
-            inJustDecodeBounds = true
-        }
-        bytes.openStream().use { stream -> BitmapFactory.decodeStream(stream, null, boundsOptions) }
-
-        val width = boundsOptions.outWidth
-        val height = boundsOptions.outHeight
-
-        if (width <= 0 || height <= 0) {
-            return 1
-        }
-
-        val maxDim = ImageViewModel.MAX_RENDER_DIMENSION
-        var inSampleSize = 1
-
-        if (width > maxDim || height > maxDim) {
-            val halfWidth = width / 2
-            val halfHeight = height / 2
-
-            while ((halfWidth / inSampleSize) >= maxDim ||
-                   (halfHeight / inSampleSize) >= maxDim) {
-                inSampleSize *= 2
-            }
-        }
-
-        return inSampleSize
     }
 }

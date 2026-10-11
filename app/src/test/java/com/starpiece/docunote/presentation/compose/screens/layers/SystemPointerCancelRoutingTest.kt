@@ -63,7 +63,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testImage
 
 /**
  * 편집 캔버스 입력 계층의 시스템 터치 취소 처분 — 실 [EditorInputLayer] 노드에 "누르기 → 끌기 → 취소" 를
@@ -127,11 +128,11 @@ class SystemPointerCancelRoutingTest : BaseTest() {
     )
 
     // 이미지 — px (100,300)~(300,450).
-    private val image = ImageElement(
+    private val image = testImage(
         id = ElementId.generate(),
         bounds = RectEMU(1_270_000L, 3_810_000L, 3_810_000L, 5_715_000L),
         zOrder = 0,
-        media = testImageMedia("media/img-test.png"),
+        media = testMedia("media/img-test.png"),
         mimeType = "image/png",
         transform = ElementTransform.IDENTITY,
         style = ImageStyle.DEFAULT

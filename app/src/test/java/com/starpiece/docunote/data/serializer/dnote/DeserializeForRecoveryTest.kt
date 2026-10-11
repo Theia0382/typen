@@ -17,27 +17,27 @@ import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import com.starpiece.docunote.deserializeDocument
+import com.starpiece.docunote.deserializeForRecoveryDocument
+import com.starpiece.docunote.serialize
+import com.starpiece.docunote.TestImageLodEncoder
 
 /**
- * [DnoteDocumentSerializer.deserializeForRecovery] 검증 테스트 (T-AC2-1).
+ * 복구 전용 읽기([DnoteDocumentSerializer.openForRecovery]) 검증 테스트 (T-AC2-1).
  *
  * # 검증 대상
  *
- * [DnoteDocumentSerializer.deserializeForRecovery] 는 [DnoteDocumentSerializer.deserialize]
- * 의 1~6 단계와 동일하게 컨테이너를 읽되, 7단계([com.starpiece.docunote.domain.document.validation.DocumentValidator.validate])
- * 만 생략합니다 — 도메인 관계 invariant 를 위반한 컨테이너도 예외 없이 [Document] 로
- * 복원됩니다.
+ * [DnoteDocumentSerializer.openForRecovery] 는 표준 읽기([DnoteDocumentSerializer.open])와 같은 단계로 컨테이너를
+ * 읽되, 관계 불변식 검증([com.starpiece.docunote.domain.document.validation.DocumentValidator.validate])만
+ * 생략합니다 — 도메인 관계 invariant 를 위반한 컨테이너도 예외 없이 [Document] 로 복원됩니다. 테스트는 바이트를
+ * 파일로 써서 여는 테스트 지원 어댑터(`deserializeForRecoveryDocument` · `deserializeDocument`)로 두 읽기를 부른다.
  *
- * # guard-first 라벨
- *
- * 본 파일 신설 시점의 RED 근거는 **`deserializeForRecovery` 심볼 부재로 인한 컴파일 실패**다
- * (신설 심볼 가드의 유일 가능 형태 — Planning §4.1 T-AC2-1). 같은 컨테이너에 대한 표준
- * `deserialize` 의 throw 단언(아래 `대조 GREEN 기준선` 테스트)은 이미 GREEN 인 현행 동작
- * 고정이며 RED 근거가 아니다.
+ * 같은 컨테이너에 대한 표준 읽기의 throw 단언(아래 `대조 GREEN 기준선` 테스트)은 두 읽기의 차이가 검증 생략
+ * 하나뿐임을 보이는 대조다.
  */
 class DeserializeForRecoveryTest {
 
-    private val serializer = DnoteDocumentSerializer()
+    private val serializer = DnoteDocumentSerializer(TestImageLodEncoder)
 
     /**
      * I-D2 위반 컨테이너 (Document 생성자는 단일 인스턴스 invariant 만 검증 — 관계
@@ -66,7 +66,7 @@ class DeserializeForRecoveryTest {
         val bytes = serializeInvalidDocument()
 
         // When: deserializeForRecovery 는 validate(7단계) 를 생략하므로 예외가 없어야 한다
-        val restored = serializer.deserializeForRecovery(ByteArrayInputStream(bytes))
+        val restored = serializer.deserializeForRecoveryDocument(ByteArrayInputStream(bytes))
 
         // Then: 위반 구조가 검증 없이 그대로 복원됨
         assertThat(restored.pages).hasSize(1)
@@ -80,7 +80,7 @@ class DeserializeForRecoveryTest {
         val bytes = serializeInvalidDocument()
 
         val ex = runCatching {
-            serializer.deserialize(ByteArrayInputStream(bytes))
+            serializer.deserializeDocument(ByteArrayInputStream(bytes))
         }.exceptionOrNull()
 
         assertThat(ex).isInstanceOf(DomainInvariantViolation::class.java)
@@ -97,8 +97,8 @@ class DeserializeForRecoveryTest {
         serializer.serialize(original, out)
         val bytes = out.toByteArray()
 
-        val viaRecovery = serializer.deserializeForRecovery(ByteArrayInputStream(bytes))
-        val viaStandard = serializer.deserialize(ByteArrayInputStream(bytes))
+        val viaRecovery = serializer.deserializeForRecoveryDocument(ByteArrayInputStream(bytes))
+        val viaStandard = serializer.deserializeDocument(ByteArrayInputStream(bytes))
 
         assertThat(viaRecovery.id).isEqualTo(original.id)
         assertThat(viaRecovery.pages).hasSize(1)
@@ -180,7 +180,7 @@ class DeserializeForRecoveryTest {
         val tampered = tamperDocumentJsonWithoutUpdatingChecksum(out.toByteArray())
 
         val ex = runCatching {
-            serializer.deserializeForRecovery(ByteArrayInputStream(tampered))
+            serializer.deserializeForRecoveryDocument(ByteArrayInputStream(tampered))
         }.exceptionOrNull()
 
         assertThat(ex).isInstanceOf(CorruptedContainerException::class.java)

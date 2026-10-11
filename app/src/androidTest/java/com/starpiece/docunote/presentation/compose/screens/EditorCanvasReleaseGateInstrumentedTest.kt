@@ -53,7 +53,12 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import com.starpiece.docunote.testing.testImageMedia
+import com.starpiece.docunote.domain.document.body.BodyKeys
+import com.starpiece.docunote.domain.document.body.ImageLod
+import com.starpiece.docunote.domain.document.body.MediaBody
+import com.starpiece.docunote.domain.document.body.MemoryBodyStore
+import com.starpiece.docunote.domain.image.model.MediaBytes
+import com.starpiece.docunote.presentation.image.lod.BitmapImageLodEncoder
 
 /**
  * 놓은 뒤(release/crop 커밋)에도 조작 layer 게이트가 유지되지 않고 합성 순서(committed 문서) 로
@@ -149,13 +154,15 @@ class EditorCanvasReleaseGateInstrumentedTest {
             layoutEngine = layoutEngine,
             undoStack = DefaultUndoStack(bufferWindowMs = 0L)
         )
-        editorViewModel = EditorViewModel(editorEngine = editorEngine, initialDocument = document)
+        val bodies = MemoryBodyStore()
+        editorViewModel = EditorViewModel(editorEngine = editorEngine, initialDocument = document, initialBodies = bodies)
         shapeViewModel = ShapeViewModel(shapeEngine = ShapeEngineImpl(), editorViewModel = editorViewModel)
         imageViewModel = ImageViewModel(
             imageEngine = ImageEngineImpl(),
             editorViewModel = editorViewModel,
             contentResolver = context.contentResolver,
-            dpi = 160f
+            dpi = 160f,
+            imageLodEncoder = BitmapImageLodEncoder()
         )
 
         val firstPageId: PageId = (editorViewModel.document.value.pages.first() as PermanentPage).id
@@ -169,12 +176,15 @@ class EditorCanvasReleaseGateInstrumentedTest {
             vertices = listOf(PointEMU(400_000L, 400_000L), PointEMU(600_000L, 600_000L)),
             style = ShapeStyle.DEFAULT
         )
+        val imageKey = BodyKeys.newMedia("image/png")
+        bodies.pin(imageKey, MediaBody(MediaBytes(byteArrayOf(1, 2, 3, 4))))
         image = ImageElement(
             id = ElementId.generate(),
             bounds = RectEMU(left = 800_000L, top = 800_000L, right = 1_000_000L, bottom = 1_100_000L),
             zOrder = 0,
-            media = testImageMedia("media/test-image.png"),
-            mimeType = "image/png"
+            body = imageKey,
+            mimeType = "image/png",
+            lod = ImageLod.Undecodable
         )
         editorViewModel.dispatch(
             EditorCommand.AddOverlay(EditorCommand.AddOverlay.Target.Page(firstPageId), s1)
@@ -457,15 +467,6 @@ private class RecordingRenderingPipeline : RenderingPipeline {
         mediaContext: RenderMediaContext
     ) {
         // 본 가드는 renderViewport 경로만 관측한다 — 전체 페이지 강제 출력 경로는 미사용.
-    }
-
-    override fun renderDocument(
-        document: Document,
-        mediaContext: RenderMediaContext,
-        onPageBegin: (page: com.starpiece.docunote.domain.document.model.Page, pageIndex: Int) -> Canvas,
-        onPageEnd: (page: com.starpiece.docunote.domain.document.model.Page, pageIndex: Int) -> Unit
-    ) {
-        // 본 가드는 renderViewport 경로만 관측한다 — 전체 문서 출력 경로는 미사용.
     }
 
     override fun renderViewport(

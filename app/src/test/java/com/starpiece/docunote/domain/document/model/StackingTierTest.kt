@@ -8,8 +8,10 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.ShapeEngineImpl
 import com.starpiece.docunote.domain.shape.model.ShapeType
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
 import org.junit.Test
+import com.starpiece.docunote.testCreateStroke
+import com.starpiece.docunote.buildImage
 
 /**
  * [StackingTier] 단위 테스트 — type → 겹침 층 분류(`of`)와 겹침 층 값(`zOrder`) 리터럴,
@@ -20,7 +22,7 @@ import org.junit.Test
  */
 class StackingTierTest {
 
-    private fun strokeElement(): StrokeElement = StrokeElement.create(
+    private fun strokeElement(): StrokeElement = testCreateStroke(
         points = listOf(
             StrokePoint(x = 0, y = 0, pressure = 0.5f, timestamp = 0L),
             StrokePoint(x = 100_000, y = 100_000, pressure = 0.5f, timestamp = 1L)
@@ -37,7 +39,7 @@ class StackingTierTest {
     )
 
     private fun imageElement(): ImageElement = ImageEngineImpl().buildImage(
-        media = testImageMedia("media/img-test.png"),
+        media = testMedia("media/img-test.png"),
         mimeType = "image/png",
         bounds = RectEMU(0, 0, 2_286_000, 1_714_500)
     )

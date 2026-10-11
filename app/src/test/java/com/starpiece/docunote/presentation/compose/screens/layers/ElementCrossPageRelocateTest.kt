@@ -56,7 +56,8 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import kotlin.math.abs
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testImage
 
 /**
  * cross-page element 이동 통합 정합 가드 (relocate commit · 포인터 기준 페이지 전환).
@@ -580,11 +581,11 @@ class ElementCrossPageRelocateTest : BaseTest() {
         )
 
     private fun imageAt(left: Int, top: Int, right: Int, bottom: Int): ImageElement =
-        ImageElement(
+        testImage(
             id = ElementId.generate(),
             bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
             zOrder = 0,
-            media = testImageMedia("media/test-image.png"),
+            media = testMedia("media/test-image.png"),
             mimeType = "image/png",
             transform = ElementTransform.IDENTITY
         )
@@ -592,11 +593,11 @@ class ElementCrossPageRelocateTest : BaseTest() {
     private fun imageAtCropped(
         left: Int, top: Int, right: Int, bottom: Int, crop: ImageCrop
     ): ImageElement =
-        ImageElement(
+        testImage(
             id = ElementId.generate(),
             bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
             zOrder = 0,
-            media = testImageMedia("media/test-image-cropped.png"),
+            media = testMedia("media/test-image-cropped.png"),
             mimeType = "image/png",
             transform = ElementTransform.IDENTITY,
             style = ImageStyle(border = null, crop = crop)

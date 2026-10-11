@@ -54,6 +54,8 @@ import com.starpiece.docunote.application.viewmodel.element.ElementTransformMode
 import com.starpiece.docunote.application.viewmodel.text.TextContextMenuRequest
 import com.starpiece.docunote.domain.common.logging.identityHex
 import com.starpiece.docunote.domain.document.OverlayReorder
+import com.starpiece.docunote.domain.document.body.BodyUnavailableException
+import com.starpiece.docunote.domain.document.body.MemoryBodyStore
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.findOwnerPageId
 import com.starpiece.docunote.domain.document.model.DocumentId
@@ -112,6 +114,7 @@ import com.starpiece.docunote.presentation.compose.screens.model.toOverlayReorde
 import com.starpiece.docunote.presentation.compose.screens.model.textContextMenuAnchors
 import com.starpiece.docunote.presentation.compose.toolbar.DocumentColorSnapshot
 import com.starpiece.docunote.presentation.compose.util.drawInvalidationIsolation
+import com.starpiece.docunote.presentation.compose.util.withMainResume
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.layout.ViewportPivot
 import com.starpiece.docunote.presentation.layout.screenLengthToPageLocalEmu
@@ -124,6 +127,7 @@ import com.starpiece.docunote.presentation.rendering.InputCoordinateResolver
 import com.starpiece.docunote.presentation.rendering.ShapeRenderer
 import com.starpiece.docunote.presentation.rendering.ViewportCalculator
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 
@@ -344,7 +348,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *   [CursorLayer] + [EditorInputLayer] 진입 0. [InkPreviewLayer] 는 `handwritingViewModel` 만으로
  *   게이트되어 cursor 와 무관하게 진입한다.
  * @param editorViewModel [com.starpiece.docunote.application.viewmodel.EditorViewModel].
- *   [EditorInputLayer] 의 dispatch 인자. nullable — null 시 [EditorInputLayer] 진입 0.
+ *   [EditorInputLayer] 의 dispatch 인자이자 렌더 매체 문맥의 원본 조회([EditorViewModel.bodies]). nullable — null 시
+ *   [EditorInputLayer] 진입 0, 원본 없는 빈 저장소로 그린다(획 · 이미지는 LOD).
  * @param onTapDispatched tap 후 세션 활성화 · IME 표시 폴백 · buffer reset callback (호출자가
  *   세션 활성 · SoftwareKeyboardController.show(폴백) · TextFieldValue reset 수행 — focus
  *   요청은 호스트의 세션 활성 전이 결선(`imeSessionActive` 키 [LaunchedEffect])이 담당).
@@ -453,9 +458,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *   지우라는 뜻이다(무기록 판정은 아예 호출되지 않는다). 기본값 `{}` 은 결선하지 않는 호출부
  *   (테스트 등)에서 무해하다.
  * @param onDocumentColorSnapshotProviderChanged 색상 팔레트 스포이드용 그림 provider 등록 통지 —
- *   컴포지션 진입 시 provider 를, 이탈 시 null 을 한 번씩 넘긴다. provider 는 부를 때마다 지금의
- *   viewport 로 효과 없는 문서 그림과 고를 영역을 새로 만든다([captureDocumentColorSnapshot] — main
- *   스레드에서 동기 호출). 기본값 `{}` 은 결선하지 않는 호출부(테스트 등)에서 무해하다.
+ *   컴포지션 진입 시 provider 를, 이탈 시 null 을 한 번씩 넘긴다. provider 는 부를 때마다 지금 보이는
+ *   페이지의 원본이 메모리에 오를 때까지 기다린 뒤(원본을 읽지 못하면 null) 지금의 viewport 로 효과 없는
+ *   문서 그림과 고를 영역을 새로 만든다([captureDocumentColorSnapshot] — 기다린 뒤 main 스레드에서 그린다).
+ *   기본값 `{}` 은 결선하지 않는 호출부(테스트 등)에서 무해하다.
  * @param modifier Compose [Modifier] (호출자가 [androidx.compose.foundation.layout.RowScope.weight]
  *   / [androidx.compose.foundation.layout.fillMaxHeight] 등으로 layout 결정).
  *
@@ -523,19 +529,26 @@ fun EditorCanvas(
     imeShrinkPx: () -> Int = { 0 },
     restoreAnchor: ViewportAnchor? = null,
     onViewportAnchorCaptured: (ViewportAnchor?) -> Unit = {},
-    onDocumentColorSnapshotProviderChanged: ((() -> DocumentColorSnapshot?)?) -> Unit = {},
+    onDocumentColorSnapshotProviderChanged: ((suspend () -> DocumentColorSnapshot?)?) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     // DPI SSoT — Editor 매체는 Compose LocalDensity 기반.
     //   ViewportCalculator.computeCumulativeContentHeightPx 호출 시 동일 dpi 명시 전달 — dpi SSoT 단일화.
     val density = LocalDensity.current
     val dpi = remember(density) { DpiConstants.densityToDpi(density.density) }
-    val mediaContext = remember(dpi) {
+    // 원본 조회 — 문서 값 보유자(EditorViewModel)의 위임 조회. 그 인스턴스는 ViewModel 수명 동안 같고 부를 때마다
+    //   지금 설치된 저장소를 보므로, 문맥을 다시 만들지 않아도 설치 · Activity 재생성 뒤의 문서 원본을 읽는다.
+    //   ViewModel 이 없는 합성(미리보기 · 테스트)은 원본 없는 빈 저장소 — 획 · 이미지는 LOD 로 그려진다.
+    val mediaContext = remember(dpi, editorViewModel) {
         RenderMediaContext(
             target = RenderTarget.Screen,
-            dpi = dpi
+            dpi = dpi,
+            bodies = editorViewModel?.bodies ?: MemoryBodyStore()
         )
     }
+    // 원본 상주 신호 — 원본이 메모리에 올라올 때마다 오른다. 콘텐츠 Canvas 의 그리기가 이 값을 읽어, LOD 로 그리던 페이지를
+    //   원본으로 다시 그린다. 값은 상주 관리자의 계획 스레드에서 바뀌므로 메인 문맥에서 수집한다.
+    val residencyEpoch = editorViewModel?.residencyEpoch?.collectAsState(context = Dispatchers.Main.immediate)
 
     // 적용 축 — 렌더 · 입력 · 파생이 모두 이 축의 인스턴스를 쓴다. 호스트의 유효 축([pageFlowAxis])과
     //   다를 수 있는 구간은 전환 프로토콜(아래 전환 writer)이 한 snapshot 에서 축과 변환을 함께 바꾸기
@@ -1115,18 +1128,32 @@ fun EditorCanvas(
         )
     }
 
+    // 보이는 페이지 집합 — 원본 상주 관리자의 입력. 목록은 스크롤 · 확대 프레임마다 새로 산출되지만 집합이 같으면 키가 같아
+    //   다시 넘기지 않는다.
+    val visiblePageIds = remember(viewportPages) { viewportPages.mapTo(HashSet()) { it.page.id } }
+    LaunchedEffect(editorViewModel, visiblePageIds) { editorViewModel?.onVisiblePagesChanged(visiblePageIds) }
+
     // ============================================================================
     // 스포이드 그림 provider 등록 — 색상 팔레트 스포이드가 진입 순간 한 번 부르면 지금 viewport 로
     //   효과 없는 문서 그림과 고를 영역을 만들어 준다(captureDocumentColorSnapshot). 람다는 부를 때마다
     //   최신 문서 · 가시 페이지 · 변환 · viewport 크기 · 화면 원점을 읽어 새 그림을 만든다 — 그림은
     //   팔레트가 모드를 나갈 때 해제하므로 캐시하지 않는다. 컴포지션을 나가면 null 로 해제한다.
-    //   main 스레드의 입력 처리(스포이드 항목 탭)에서 동기로 불린다.
+    //   팔레트의 코루틴(스포이드 항목 탭)에서 불린다 — 그림은 원본으로 그려야 색이 맞으므로, 보이는 페이지의 원본이
+    //   메모리에 오를 때까지 기다린 뒤(원본을 읽지 못하면 null — 팔레트는 격자 카드에 머문다) main 에서 그린다.
+    //   기다린 사이 화면이 바뀌었으면 그 시점의 값을 읽는다(current* 홀더).
     // ============================================================================
     val currentViewportPages by rememberUpdatedState(viewportPages)
     val currentMediaContext by rememberUpdatedState(mediaContext)
+    val currentEditorViewModel by rememberUpdatedState(editorViewModel)
     val currentOnDocumentColorSnapshotProviderChanged by rememberUpdatedState(onDocumentColorSnapshotProviderChanged)
     DisposableEffect(Unit) {
-        val provider: () -> DocumentColorSnapshot? = {
+        val provider: suspend () -> DocumentColorSnapshot? = provider@{
+            val pages = currentViewportPages.mapTo(HashSet()) { it.page.id }
+            try {
+                withMainResume { currentEditorViewModel?.awaitOriginals(pages) }
+            } catch (e: BodyUnavailableException) {
+                return@provider null
+            }
             captureDocumentColorSnapshot(
                 document = currentDocument,
                 viewportPages = currentViewportPages,
@@ -1671,6 +1698,9 @@ fun EditorCanvas(
                     .testTag(EditorCanvasTestTags.CONTENT_CANVAS)
                     .drawInvalidationIsolation()
             ) {
+                // 원본 상주 신호를 그리기 단계에서 읽는다 — 원본이 올라오면 이 Canvas 의 그리기만 다시 돌아 LOD 가 원본으로
+                //   바뀐다(문서 값 · 레이아웃은 그대로).
+                residencyEpoch?.value
                 drawIntoCanvas { canvas ->
                     val nativeCanvas = canvas.nativeCanvas
                     val saveCount = nativeCanvas.save()

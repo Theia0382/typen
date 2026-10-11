@@ -1,5 +1,6 @@
 package com.starpiece.docunote.data.library
 
+import com.starpiece.docunote.domain.document.body.BodyOrigins
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
@@ -46,6 +47,14 @@ import org.koin.core.context.stopKoin
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import com.starpiece.docunote.deserializeDocument
+import com.starpiece.docunote.generate
+import com.starpiece.docunote.saveDocument
+import com.starpiece.docunote.serialize
+import com.starpiece.docunote.TestImageLodEncoder
+import com.starpiece.docunote.domain.document.body.BodyLookup
+import com.starpiece.docunote.domain.document.repository.OpenedDocument
+import com.starpiece.docunote.TestBodies
 
 /**
  * 편집 저장과 Library 변경 연산(삭제 · 이름 변경)이 같은 항목에서 겹치지 않는다 — 편집 저장의 조회 · 본문 쓰기 ·
@@ -78,7 +87,7 @@ class LocalLibraryRepositorySaveSerializationTest : BaseTest() {
     private lateinit var applicationScope: CoroutineScope
     private lateinit var documents: GatedDocumentRepository
 
-    private val dnoteSerializer = DnoteDocumentSerializer()
+    private val dnoteSerializer = DnoteDocumentSerializer(TestImageLodEncoder)
 
     @Before
     fun setUp() {
@@ -109,7 +118,7 @@ class LocalLibraryRepositorySaveSerializationTest : BaseTest() {
             indexStore = indexStore,
             applicationScope = applicationScope,
             thumbnailGenerator = object : ThumbnailGenerator {
-                override suspend fun generate(document: Document, outputFile: File): Boolean = false
+                override suspend fun generate(document: Document, bodies: BodyLookup, outputFile: File): Boolean = false
             },
             thumbnailCache = ThumbnailCache(),
             cacheDir = context.cacheDir,
@@ -278,13 +287,15 @@ class LocalLibraryRepositorySaveSerializationTest : BaseTest() {
 
         override suspend fun createDocument(): Document = Document.createEmpty()
 
-        override suspend fun loadDocument(path: String): Document {
+        override suspend fun openDocument(path: String): OpenedDocument {
             val document = readFile(path)
             if (gated) bodyLoaded.complete(Unit)
-            return document
+            return OpenedDocument(document, TestBodies.store)
         }
 
-        override suspend fun saveDocument(document: Document, path: String) {
+        override suspend fun openForOperation(path: String): OpenedDocument = openDocument(path)
+
+        override suspend fun saveDocument(document: Document, origins: BodyOrigins, path: String) {
             val isRenameWrite = document.metadata?.displayName == NEW_NAME
             if (gated && !isRenameWrite) {
                 editWriteStarted.complete(Unit)
@@ -303,7 +314,7 @@ class LocalLibraryRepositorySaveSerializationTest : BaseTest() {
         }
 
         fun readFile(path: String): Document =
-            File(path).inputStream().use { input -> serializer.deserialize(input) }
+            File(path).inputStream().use { input -> serializer.deserializeDocument(input) }
 
         private fun writeFile(document: Document, path: String) {
             File(path).outputStream().use { output -> serializer.serialize(document, output) }

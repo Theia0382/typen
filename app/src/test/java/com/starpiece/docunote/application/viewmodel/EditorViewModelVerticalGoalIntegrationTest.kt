@@ -32,6 +32,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.docunote.TestBodies
 
 /**
  * [EditorViewModel] 이 실 [EditorEngineImpl] + 실 [LayoutEngineImpl] 을 관통해 수직 이동
@@ -124,7 +125,7 @@ class EditorViewModelVerticalGoalIntegrationTest {
                 cacheConfig = LayoutCacheConfig.default()
             )
         )
-        return EditorViewModel(editorEngine = engine, initialDocument = document)
+        return EditorViewModel(editorEngine = engine, initialDocument = document, initialBodies = TestBodies.store)
     }
 
     private fun moveCursor(direction: MoveDirection, granularity: MoveGranularity = MoveGranularity.Line) =

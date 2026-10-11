@@ -29,6 +29,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.docunote.TestBodies
 
 /**
  * [EditorViewModel] 의 [EditorViewModel.canUndo] / [EditorViewModel.canRedo] 진실한 boundary
@@ -75,7 +76,8 @@ class EditorViewModelUndoAvailabilityTest {
 
  viewModel = EditorViewModel(
  editorEngine = engine,
- initialDocument = initialDocument
+ initialDocument = initialDocument,
+ initialBodies = TestBodies.store
  )
  }
 

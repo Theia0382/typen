@@ -2,12 +2,14 @@ package com.starpiece.docunote.presentation.export
 
 import android.graphics.pdf.PdfDocument
 import android.util.Log
+import com.starpiece.docunote.domain.document.body.BodyLookup
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.export.PdfExporter
 import com.starpiece.docunote.presentation.rendering.ColorSpaceHint
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderTarget
+import com.starpiece.docunote.presentation.rendering.renderPagesScoped
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.OutputStream
@@ -22,13 +24,13 @@ import java.io.OutputStream
  * launcher) 의 책임입니다 — Domain Layer 의 Android Framework 의존을 제거하고 SRP 정합성을
  * 강화합니다.
  *
- * # [com.starpiece.docunote.presentation.rendering.RenderingPipeline.renderDocument] 진입점
+ * # 페이지 루프 — 페이지 단위 원본 조회
  *
- * 본 구현체는
- * [com.starpiece.docunote.presentation.rendering.RenderingPipeline.renderDocument] 진입점을
- * 사용합니다. `onPageBegin` 콜백이 매 페이지 [PdfDocument.startPage]
- * 를 호출하여 새 [android.graphics.Canvas] 를 반환하고, `onPageEnd` 콜백이
- * [PdfDocument.finishPage] 호출.
+ * 본 구현체는 [renderPagesScoped] 로 페이지를 차례로 돌며 페이지마다 그 페이지의 획 · 이미지 원본만 쥔 조회를 만들고,
+ * [PdfDocument.startPage] 의 새 [android.graphics.Canvas] 에
+ * [com.starpiece.docunote.presentation.rendering.RenderingPipeline.renderPage] 로 그린 뒤 [PdfDocument.finishPage] 합니다.
+ * 앞 페이지의 원본은 다음 페이지로 가면 놓으므로, 원본을 남기지 않는 단발 연산 저장소로 내보내면 원본 메모리가 한 페이지분으로
+ * 묶입니다.
  *
  * ## 매체 차이 — [RenderMediaContext]
  *
@@ -48,14 +50,13 @@ import java.io.OutputStream
  * # 페이지 크기
  *
  * 페이지별 PageSettings (EMU) → PDF point 변환 ([pdfPageSizePt], [PdfFormat.emuToPoint] 경유).
- * 1 point = 12,700 EMU. `onPageBegin` 이 전달하는 [Page] 로 페이지마다 독립 산출합니다 —
+ * 1 point = 12,700 EMU. 루프가 넘기는 [Page] 로 페이지마다 독립 산출합니다 —
  * 문서 안 페이지들이 서로 다른 PageSettings 를 가져도 각 PDF 페이지 박스가 정확히 반영됩니다.
  *
  * # 페이지 분리
  *
  * [PdfRenderingStack.document]`.pages` 는 `PermanentPage + EphemeralPage` 의 평탄 sequence
- * — [com.starpiece.docunote.presentation.rendering.RenderingPipeline.renderDocument] 가 본
- * sequence 를 그대로 순회합니다. 이 sequence 는 [PdfRenderingStackFactory.create] 가
+ * — 페이지 루프가 본 sequence 를 그대로 순회합니다. 이 sequence 는 [PdfRenderingStackFactory.create] 가
  * `layoutEngine.layoutDocument(document)` 로 재-layout 한 산출이며, Layout 캐시 (Tier 1
  * paragraph line layout, Tier 3 page measurement 등) 도 그 호출 시점에 함께 사전 계산됩니다.
  *
@@ -96,10 +97,9 @@ class PdfExporterImpl(
      * 1. 격리된 [PdfRenderingStack] 생성 (DPI=72f, FontResolver 자동 주입) — 스택 생성 안에서
      *    이미 재-layout 을 수행해 [PdfRenderingStack.document] 에 laid-out 산출을 실어
      *    반환한다 (Layout 캐시도 이 시점에 warm)
-     * 2. 진입점 [com.starpiece.docunote.presentation.rendering.RenderingPipeline.renderDocument]
-     *    — `stack.document` 를 렌더 대상으로, `onPageBegin` 이 전달하는 [Page] 로
-     *    [pdfPageSizePt] 를 매 페이지 산출해 [PdfDocument.startPage] 호출, `onPageEnd` 가
-     *    [PdfDocument.finishPage] 위임.
+     * 2. 페이지 루프 [renderPagesScoped] — `stack.document` 의 페이지마다 그 페이지 원본만 쥔 조회를 확보하고(얻을 수
+     *    없으면 그 페이지를 시작하기 전에 실패), [pdfPageSizePt] 로 [PdfDocument.startPage],
+     *    [com.starpiece.docunote.presentation.rendering.RenderingPipeline.renderPage], [PdfDocument.finishPage].
      * 3. `pdfDocument.writeTo(output)` 으로 호출자 제공 [OutputStream] 에 작성
      *
      * # OutputStream 생명주기
@@ -117,11 +117,13 @@ class PdfExporterImpl(
      * `try-finally` 로 [PdfDocument.close] 보장. writeTo 실패 시에도 리소스 누수 없음.
      *
      * @param document 출력 대상 (이미 로드된 Document 도메인 모델)
+     * @param bodies [document] 의 원본 본문 조회 — 페이지마다 그 페이지의 획 · 이미지 원본을 확보해 원본으로만 그린다
      * @param output 호출자가 미리 획득한 [OutputStream] (사용 후 호출자가 close 책임)
      * @return Result.success(Unit) 성공, Result.failure(throwable) 실패
      */
     override suspend fun export(
         document: Document,
+        bodies: BodyLookup,
         output: OutputStream,
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
@@ -141,37 +143,28 @@ class PdfExporterImpl(
                 val mediaContext = RenderMediaContext(
                     target = RenderTarget.Pdf,
                     dpi = PdfRenderingStackFactory.PDF_DPI,
+                    bodies = bodies,
                     reservedColor = ColorSpaceHint.SRGB,
                     dirtyRect = null
                 )
 
-                // 매 페이지 [PdfDocument.startPage] 를 호출하여 새 [Canvas] 반환.
-                // page-local origin 은 PdfDocument.startPage 의 캔버스가 자연 (0, 0) 좌상단
-                // 으로 설정되어 있다 — DefaultPageRenderer 의 좌표 계약 충족.
+                // 페이지마다 그 페이지의 획 · 이미지 원본만 확보해 쥔 조회로 그린다 — PDF 는 언제나 원본으로 그리고, 다음
+                // 페이지로 가면 앞 페이지의 원본을 놓는다(메모리가 한 페이지분). 원본을 얻을 수 없으면 그 페이지를 시작하기
+                // 전에 실패해 출력([output])에는 아무것도 쓰지 않는다(writeTo 는 루프 뒤).
                 //
-                // PdfDocument.finishPage 가 마지막 startPage 의 [PdfDocument.Page] 인스턴스를
-                // 인자로 요구하므로, onPageBegin / onPageEnd 람다 사이에서 closure 변수로 보존.
-                var currentPdfPage: PdfDocument.Page? = null
-
-                stack.pipeline.renderDocument(
-                    document = stack.document,
-                    mediaContext = mediaContext,
-                    onPageBegin = { page, pageIndex ->
-                        val (pageWidthPt, pageHeightPt) = pdfPageSizePt(page)
-                        val info = PdfDocument.PageInfo.Builder(
-                            pageWidthPt,
-                            pageHeightPt,
-                            pageIndex + 1,
-                        ).create()
-                        val pdfPage = pdfDocument.startPage(info)
-                        currentPdfPage = pdfPage
-                        pdfPage.canvas
-                    },
-                    onPageEnd = { _, _ ->
-                        currentPdfPage?.let { pdfDocument.finishPage(it) }
-                        currentPdfPage = null
-                    }
-                )
+                // 매 페이지 [PdfDocument.startPage] 가 새 [Canvas] 를 준다 — 캔버스 원점이 페이지 좌상단 (0, 0) 이라
+                // DefaultPageRenderer 의 page-local 좌표 계약을 충족한다.
+                renderPagesScoped(stack.document.pages, bodies) { page, pageIndex, scoped ->
+                    val (pageWidthPt, pageHeightPt) = pdfPageSizePt(page)
+                    val info = PdfDocument.PageInfo.Builder(
+                        pageWidthPt,
+                        pageHeightPt,
+                        pageIndex + 1,
+                    ).create()
+                    val pdfPage = pdfDocument.startPage(info)
+                    stack.pipeline.renderPage(pdfPage.canvas, stack.document, page, mediaContext.copy(bodies = scoped))
+                    pdfDocument.finishPage(pdfPage)
+                }
 
                 // 3. 호출자 제공 OutputStream 으로 작성
                 pdfDocument.writeTo(output)

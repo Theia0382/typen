@@ -41,6 +41,7 @@ import com.starpiece.docunote.presentation.layout.PaintPool
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import com.starpiece.docunote.domain.document.body.MemoryBodyStore
 
 /**
  * [ImeInputCoordinator] 의 실 `InputConnection` 종단 주입 instrumented 하니스.
@@ -157,7 +158,7 @@ class ImeInputCoordinatorInputConnectionTest {
             undoStack = DefaultUndoStack(bufferWindowMs = policy.insertBufferWindowMs)
         )
 
-        viewModel = EditorViewModel(editorEngine = editorEngine, initialDocument = document)
+        viewModel = EditorViewModel(editorEngine = editorEngine, initialDocument = document, initialBodies = MemoryBodyStore())
         coordinator = ImeInputCoordinator(
             dispatch = viewModel::dispatch,
             notifyComposing = viewModel::notifyComposingStateChanged,

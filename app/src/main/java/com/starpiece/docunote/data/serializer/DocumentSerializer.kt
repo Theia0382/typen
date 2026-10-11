@@ -1,19 +1,19 @@
 package com.starpiece.docunote.data.serializer
 
+import com.starpiece.docunote.domain.document.body.BodyOrigins
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.repository.OpenedDocument
 import com.starpiece.docunote.domain.exception.DeserializationException
 import com.starpiece.docunote.domain.exception.SerializationException
+import java.io.File
 import java.io.IOException
-import java.io.InputStream
 import java.io.OutputStream
 
 /**
  * Document 직렬화/역직렬화 인터페이스
  *
- * Document 객체와 파일 형식 간의 변환을 추상화합니다.
- * 본 인터페이스는 Stream API 로 표현되지만, 현재 유일한 구현체
- * ([com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer])는 ZIP entry 마다
- * 바이트를 메모리에 전량 읽어 처리한다 — 점진적(streaming) 처리는 아니다.
+ * Document 객체와 파일 형식 간의 변환을 추상화합니다. 쓰기는 스트림으로, 읽기는 파일로 한다 — 읽기는 컨테이너 항목을 필요할 때
+ * 골라 읽는(임의 접근) 열린 문서를 돌려주기 때문이다.
  *
  * 구현체:
  * - DnoteDocumentSerializer: .dnote 형식 (Docunote 독자 ZIP 컨테이너, 유일한 구현체)
@@ -21,10 +21,8 @@ import java.io.OutputStream
  * `.docx` 등 다른 형식은 지원하지 않는다 (ADR-0004 — 자체 `.dnote` 포맷 채택).
  *
  * 자원 관리 계약:
- * - 본 인터페이스의 어떤 메서드도 전달받은 [InputStream]/[OutputStream]을 close 하지 않습니다.
- * - 호출자가 `use {}` 블록 또는 명시적 close()로 자원을 해제해야 합니다.
- * - 이 계약은 `kotlinx.serialization.json.Json.encodeToStream`/`decodeFromStream`의
- *   기본 동작 및 표준 Java I/O 관례와 일치합니다.
+ * - [serialize] 는 전달받은 [OutputStream] 을 close 하지 않습니다 — 호출자가 해제합니다.
+ * - [open] 이 돌려준 [OpenedDocument] 는 그 파일의 핸들을 쥘 수 있다 — 받은 쪽이 닫는다.
  *
  * @see Document
  * @see com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
@@ -32,57 +30,39 @@ import java.io.OutputStream
 interface DocumentSerializer {
 
     /**
-     * Document를 OutputStream으로 직렬화합니다.
+     * Document 를 [output] 에 직렬화합니다 — 현행 형식(`.dnote` 3.0).
      *
-     * Document 객체를 파일 형식에 맞춰 [output] 스트림에 기록합니다.
-     * 실제 인코딩 형식은 구현체가 결정합니다(현재 유일한 구현체는 `.dnote`).
-     *
-     * 자원 관리:
-     * - 이 메서드는 [output] 스트림을 close 하지 않습니다.
-     * - 호출자는 `use {}` 패턴 등으로 명시적으로 자원을 해제해야 합니다.
-     * - 직렬화 도중 발생한 IOException은 그대로 전파됩니다.
-     *
-     * 예시:
-     * ```kotlin
-     * context.contentResolver.openOutputStream(uri, "wt")?.use { output ->
-     *     serializer.serialize(document, output)
-     * }
-     * ```
+     * 획 · 이미지 원본은 [origins] 에서 얻는다 — 메모리에 있으면 부호화해 쓰고, 옛 컨테이너에만 있으면 그 바이트를 옮겨 쓴다.
      *
      * @param document 직렬화할 Document 객체
+     * @param origins [document] 의 획 · 이미지 원본 출처 — [document] 와 한 쌍인 저장소
      * @param output 직렬화 결과를 기록할 OutputStream (호출자가 close 책임)
      * @throws SerializationException 도메인 직렬화 실패 시 (예: 잘못된 Document 구조)
      * @throws IOException 스트림 쓰기 실패 시 (디스크 가득 참, URI 오류 등)
      */
     @Throws(SerializationException::class, IOException::class)
-    fun serialize(document: Document, output: OutputStream)
+    fun serialize(document: Document, origins: BodyOrigins, output: OutputStream)
 
     /**
-     * InputStream으로부터 Document를 역직렬화합니다.
+     * [file] 을 열어 문서와 그 원본 본문 저장소의 한 쌍을 돌려줍니다 — 2.x 는 전체를 읽어 모든 원본을 메모리에 고정하고, 3.0 은
+     * 구조 · LOD 만 읽고 원본은 필요할 때 항목 단위로 읽는다.
      *
-     * [input] 스트림에서 데이터를 읽어 Document 객체로 복원합니다.
-     * 실제 디코딩 형식은 구현체가 결정합니다.
-     *
-     * 자원 관리:
-     * - 이 메서드는 [input] 스트림을 close 하지 않습니다.
-     * - 호출자는 `use {}` 패턴 등으로 명시적으로 자원을 해제해야 합니다.
-     * - 역직렬화 도중 발생한 IOException은 그대로 전파됩니다.
-     *
-     * 후처리:
-     * - 구현체는 역직렬화 후 양방향 부모 참조 등 도메인 무결성을 복원해야 합니다.
-     *
-     * 예시:
-     * ```kotlin
-     * val document = context.contentResolver.openInputStream(uri)?.use { input ->
-     *     serializer.deserialize(input)
-     * } ?: throw IOException("Failed to open input stream")
-     * ```
-     *
-     * @param input 직렬화된 데이터를 제공하는 InputStream (호출자가 close 책임)
-     * @return 복원된 Document 객체
+     * @param file 열 파일
+     * @param mode 원본을 읽은 뒤 남길지 — [OpenMode]
+     * @return 열린 문서 (닫는 책임은 받은 쪽)
      * @throws DeserializationException 역직렬화 실패 시 (잘못된 형식, 무결성 손상 등)
-     * @throws IOException 스트림 읽기 실패 시
+     * @throws IOException 파일 읽기 실패 시
      */
     @Throws(DeserializationException::class, IOException::class)
-    fun deserialize(input: InputStream): Document
+    fun open(file: File, mode: OpenMode): OpenedDocument
+}
+
+/** 열린 문서의 원본 저장소가 읽은 원본을 남길지. */
+enum class OpenMode {
+
+    /** 편집 세션 — 본문 저장소의 `load` 가 읽은 원본을 메모리에 상주로 남긴다(그 밖의 읽기는 남기지 않는다). */
+    EDIT,
+
+    /** Library 단발 연산(PDF · 썸네일 · 이름 변경 · Import 검증) — 읽은 원본을 돌려주기만 하고 남기지 않는다. */
+    SINGLE_OPERATION,
 }

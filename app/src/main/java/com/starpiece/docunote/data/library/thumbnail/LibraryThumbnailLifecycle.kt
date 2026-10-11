@@ -2,6 +2,8 @@ package com.starpiece.docunote.data.library.thumbnail
 
 import android.util.Log
 import com.starpiece.docunote.data.file.moveReplacingAtomically
+import com.starpiece.docunote.domain.document.body.BodyLookup
+import com.starpiece.docunote.domain.document.body.BodyStore
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
 import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
@@ -33,11 +35,11 @@ import java.util.concurrent.ConcurrentHashMap
  *
  * # 실패 기억
  *
- * 로드나 렌더가 실패한 항목은 [failed] 에 기억해 두고, [ensure] 가 본문을 다시 로드하지 않고 바로 `null` 을
- * 돌려준다 — Library 그리드는 화면 밖 카드를 버렸다가 다시 합성하므로, 기억이 없으면 손상된 문서를
- * 스크롤할 때마다 전체 로드 · 렌더를 반복한다. 기억은 새 생성 요청([launch] — 편집 저장 · 생성 · Import ·
- * 확보), 생성 성공, 삭제([discard])에서 버린다. 디스크에 남기지 않는다 — 프로세스가 다시 시작하면 한 번
- * 다시 시도한다.
+ * 로드(메모리 부족 같은 `Error` 포함)나 렌더가 실패한 항목은 [failed] 에 기억해 두고, [ensure] 가 본문을 다시
+ * 로드하지 않고 바로 `null` 을 돌려준다 — Library 그리드는 화면 밖 카드를 버렸다가 다시 합성하므로, 기억이
+ * 없으면 손상된 문서를 스크롤할 때마다 전체 로드 · 렌더를 반복한다. 기억은 새 생성 요청([launch] — 편집 저장 ·
+ * 생성 · Import · 확보), 생성 성공, 삭제([discard])에서 버린다. 디스크에 남기지 않는다 — 프로세스가 다시
+ * 시작하면 한 번 다시 시도한다.
  *
  * # 잠금 규칙
  *
@@ -149,9 +151,16 @@ internal class LibraryThumbnailLifecycle(
      *
      * @param itemId 대상 항목 ID
      * @param document 썸네일 소스 [Document]
+     * # 본문 저장소 보유
+     *
+     * [bodies] 는 호출자가 이 생성에 넘긴 보유(handle)다 — 생성이 끝나면(성공 · 실패 · 취소) 이 함수가 닫는다. 닫기는 생성
+     * 블록의 `finally` 가 아니라 [Job.invokeOnCompletion] 이다: 작업이 `LAZY` 이고, 이미 취소된 [applicationScope] 위에서는
+     * 블록이 한 번도 돌지 않은 채 완료될 수 있다(위 절). 호출자는 자기 보유를 따로 닫는다.
+     *
+     * @param bodies [document] 의 원본 본문 저장소 보유 — 첫 페이지 원본을 읽는다. 이 함수가 넘겨받아 생성이 끝나면 닫는다
      * @return 생성 작업을 감싼 [Job] (등록·chain 완료, 이미 기동됨)
      */
-    fun launch(itemId: String, document: Document): Job {
+    fun launch(itemId: String, document: Document, bodies: BodyStore): Job {
         // 새 문서로 다시 그리라는 요청 — 이전 실패 기억을 버린다.
         failed.remove(itemId)
         lateinit var job: Job
@@ -159,10 +168,13 @@ internal class LibraryThumbnailLifecycle(
         jobs.compute(itemId) { _, prev ->
             applicationScope.launch(dispatcher, start = CoroutineStart.LAZY) {
                 prev?.join()
-                generate(itemId, document)
+                generate(itemId, document, bodies)
             }.also { job = it }
         }
-        job.invokeOnCompletion { jobs.remove(itemId, job) } // 해제 등록 — compute 밖
+        job.invokeOnCompletion {
+            jobs.remove(itemId, job)
+            bodies.close()
+        } // 해제 등록 — compute 밖
         job.start() // 결선 완료 후 기동
         return job
     }
@@ -182,15 +194,16 @@ internal class LibraryThumbnailLifecycle(
      *    WEBP' 와 동치다.
      * 3. 부재 시 [failed] 에 기억된 실패가 있으면 로드하지 않고 `null` 을 반환한다(클래스 KDoc
      *    "# 실패 기억"). 아니면 [sourcePathOf] 로 항목을 찾고(없으면 `null`) [documentRepository] 로 문서를
-     *    로드하고(실패하면 기억하고 `null`), 로드(suspend 지점) 사이에 다른 진입자가 끝냈을 수 있으므로 1·2 를 한 번 더
+     *    열고(실패하면 기억하고 `null`), 열기(suspend 지점) 사이에 다른 진입자가 끝냈을 수 있으므로 1·2 를 한 번 더
      *    반복한 뒤, 여전히 부재면 [launch] 를 거쳐 생성을 완주하고(등록부 경유이므로 이 경로도
-     *    per-id 직렬화 안이다) 파일을 재확인한다.
+     *    per-id 직렬화 안이다) 파일을 재확인한다. 생성에는 연 문서 저장소의 보유를 하나 더 넘기고(생성이 끝나면 놓는다),
+     *    연 쪽의 보유는 기다림이 끝나거나(취소 포함) 생성 없이 돌아갈 때 닫는다.
      *
      * 동시 진입 2건이 모두 '부재' 로 판정하는 좁은 경합창은 등록부 chain 이 흡수한다 — 렌더가
      * 순차 2회가 될 수는 있으나 tmp 경로·최종 교체는 여전히 per-id 직렬화 안이다.
      *
-     * 문서 로드 실패 또는 렌더 실패 시 `null` 을 반환한다. 취소([CancellationException])는
-     * 삼키지 않고 그대로 전파한다.
+     * 문서 로드 실패(메모리 부족 같은 `Error` 포함) 또는 렌더 실패 시 `null` 을 반환한다.
+     * 취소([CancellationException])는 삼키지 않고 그대로 전파한다.
      *
      * # 교착 방지 규칙
      *
@@ -212,26 +225,32 @@ internal class LibraryThumbnailLifecycle(
         // (per-id 직렬화 안).
         if (itemId in failed) return null
         val sourcePath = sourcePathOf(itemId) ?: return null
-        val document = try {
-            documentRepository.loadDocument(sourcePath)
+        val opened = try {
+            // 단발 연산 — 썸네일은 첫 페이지 원본만 읽고 남기지 않는다.
+            documentRepository.openForOperation(sourcePath)
         } catch (e: CancellationException) {
             // 취소는 협조적으로 전파한다 — 카드가 화면 밖으로 나가 produceState 코루틴이 취소된
             // 경우 이를 삼키면 호출자가 '생성 실패' 로 오인하고 취소 전파가 끊긴다.
             throw e
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            // 메모리 부족(OutOfMemoryError) 같은 Error 도 로드 실패다 — 여기서 잡지 않으면 실패를 기억하지 못하고
+            // Library 카드의 코루틴까지 올라가 앱이 종료된다.
             Log.w(TAG, "ensureThumbnail: failed to load document for id=$itemId", e)
             failed.add(itemId)
             return null
         }
 
-        // 4. 문서 로드는 suspend 지점이다 — 그 사이 다른 진입자가 생성을 등록·완주했을 수 있으므로
-        // launch 직전에 한 번 더 합류하고 파일을 재확인한다 (동시 진입 시 중복 렌더 축소).
-        jobs[itemId]?.join()
-        if (withContext(dispatcher) { finalFile.exists() }) {
-            return finalFile.absolutePath
-        }
+        opened.use {
+            // 4. 문서 열기는 suspend 지점이다 — 그 사이 다른 진입자가 생성을 등록·완주했을 수 있으므로
+            // launch 직전에 한 번 더 합류하고 파일을 재확인한다 (동시 진입 시 중복 렌더 축소).
+            jobs[itemId]?.join()
+            if (withContext(dispatcher) { finalFile.exists() }) {
+                return finalFile.absolutePath
+            }
 
-        launch(itemId, document).join()
+            // 생성은 보유를 따로 쥔다 — 이 기다림이 취소되어 연 쪽 보유를 닫아도 생성은 원본을 읽는다.
+            launch(itemId, it.document, it.bodies.share()).join()
+        }
 
         return if (withContext(dispatcher) { finalFile.exists() }) finalFile.absolutePath else null
     }
@@ -341,11 +360,11 @@ internal class LibraryThumbnailLifecycle(
      *
      * 렌더 실패(생성기 `false`) · 원자 교체 실패는 [failed] 에 기억하고, 교체에 성공하면 기억을 버린다.
      */
-    private suspend fun generate(itemId: String, document: Document) {
+    private suspend fun generate(itemId: String, document: Document, bodies: BodyLookup) {
         val finalFile = thumbnailFileFor(itemId)
         val tmpFile = thumbnailTmpFileFor(itemId)
 
-        val ok = generator.generate(document, tmpFile)
+        val ok = generator.generate(document, bodies, tmpFile)
         if (!ok) {
             // 실패 시 항목의 썸네일 완료 시각은 그대로 (lazy fallback)
             failed.add(itemId)

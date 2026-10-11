@@ -1,5 +1,9 @@
 package com.starpiece.docunote.presentation.compose.screens.editor
 
+import com.starpiece.docunote.data.serializer.OpenMode
+import com.starpiece.docunote.domain.document.body.BodyOrigins
+import java.io.File
+import com.starpiece.docunote.domain.document.body.BodyStore
 import android.view.View
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
@@ -82,7 +86,13 @@ import org.koin.dsl.module
 import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.io.OutputStream
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testImage
+import com.starpiece.docunote.saveDocument
+import com.starpiece.docunote.serialize
+import com.starpiece.docunote.domain.document.body.BodyLookup
+import com.starpiece.docunote.domain.document.repository.OpenedDocument
+import com.starpiece.docunote.TestBodies
 
 /**
  * DOCUNOTE-228 페이지 네비게이션 가드 공용 하네스 — 실 [EditorScreenHost] 조립 + N-페이지 fixture +
@@ -221,8 +231,8 @@ internal object PageNavigationGuardHarness {
 
     /**
      * [buildStaticDocumentWithShape] 의 image 갈래 — 같은 기하(좌 100px·상 200px, 150×150px)에
-     * [ImageElement] 1 개를 둔다. `referenceKey` 의 바이트는 어디에도 등록하지 않으므로 렌더는
-     * placeholder 로 떨어지지만, 선택·grab 히트테스트는 `bounds` 만 보므로 element 트리거 가드의
+     * [ImageElement] 1 개를 둔다. 원본은 디코딩되지 않는 테스트 바이트(`testMedia` 기본값)이고 LOD 는
+     * `Undecodable` 이라 렌더는 placeholder 로 떨어지지만, 선택·grab 히트테스트는 `bounds` 만 보므로 element 트리거 가드의
      * image 갈래(`selectedImageId` 기반 release 관측)를 실호스팅으로 재는 데 충분하다.
      */
     fun buildStaticDocumentWithImage(): ImageFixture {
@@ -231,7 +241,7 @@ internal object PageNavigationGuardHarness {
         val topPx = 200L
         val rightPx = 250L
         val bottomPx = 350L
-        val image = ImageElement(
+        val image = testImage(
             id = imageId,
             bounds = RectEMU(
                 left = leftPx * EMU_PER_PX,
@@ -240,7 +250,7 @@ internal object PageNavigationGuardHarness {
                 bottom = bottomPx * EMU_PER_PX
             ),
             zOrder = 0,
-            media = testImageMedia("media/ime-session-trigger-guard.png"),
+            media = testMedia("media/ime-session-trigger-guard.png"),
             mimeType = "image/png"
         )
         val singlePage = PermanentPage(
@@ -452,7 +462,7 @@ internal object PageNavigationGuardHarness {
         override suspend fun createDocument(displayName: String?): LibraryItem = item
         override suspend fun delete(itemId: String): Boolean = true
         override suspend fun rename(itemId: String, newName: String): Boolean = true
-        override suspend fun saveDocument(itemId: String, document: Document) = SaveDocumentOutcome.SAVED
+        override suspend fun saveDocument(itemId: String, document: Document, bodies: BodyStore) = SaveDocumentOutcome.SAVED
         override suspend fun importFromStream(input: InputStream, displayName: String?): LibraryItem = item
         override suspend fun exportToStream(itemId: String, output: OutputStream): Boolean = true
         override suspend fun exportToPdfStream(itemId: String, output: OutputStream): Boolean = true
@@ -461,16 +471,15 @@ internal object PageNavigationGuardHarness {
 
     private class FakeFileManager : FileManager {
         override suspend fun writeAtomic(path: String, writer: (OutputStream) -> Unit) = Unit
-        override suspend fun <T> readStream(path: String, reader: (InputStream) -> T): T =
-            reader(ByteArrayInputStream(ByteArray(0)))
+        override suspend fun <T> readFile(path: String, reader: (File) -> T): T = reader(File(path))
         override suspend fun deleteFile(path: String) = Unit
         override suspend fun fileExists(path: String): Boolean = true
     }
 
     /** JSON decode 0회 — 항상 [document] 를 그대로 반환한다([EditorInsetSingleCountGuardTest] 동형 사유). */
     private class FakeDocumentSerializer(private val document: Document) : DocumentSerializer {
-        override fun serialize(document: Document, output: OutputStream) = Unit
-        override fun deserialize(input: InputStream): Document = document
+        override fun serialize(document: Document, origins: BodyOrigins, output: OutputStream) = Unit
+        override fun open(file: File, mode: OpenMode): OpenedDocument = OpenedDocument(document, TestBodies.store)
     }
 
     /**

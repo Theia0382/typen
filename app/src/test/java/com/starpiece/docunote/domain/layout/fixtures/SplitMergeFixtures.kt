@@ -21,6 +21,7 @@ import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.testStroke
 
 /**
  *   — Split / Merge 시나리오 표준 fixture ( 권장 A — 별도 파일).
@@ -137,7 +138,7 @@ internal object SplitMergeFixtures {
         bounds: RectEMU,
         id: ElementId = ElementId.generate(),
         zOrder: Int = 0
-    ): StrokeElement = StrokeElement(
+    ): StrokeElement = testStroke(
         id = id,
         bounds = bounds,
         zOrder = zOrder,

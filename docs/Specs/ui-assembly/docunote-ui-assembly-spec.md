@@ -203,7 +203,7 @@ sequenceDiagram
 | 앱 내장 폰트 자산 경로 상수 | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §9.2 | `app/src/main/java/com/starpiece/docunote/presentation/layout/FontResolver.kt:ASSET_NOTO_SANS_CJK_REGULAR` · `app/src/main/java/com/starpiece/docunote/presentation/layout/FontResolver.kt:ASSET_NOTO_SANS_CJK_BOLD` |
 | 포인터 입력 판정(제스처 엔진) · 입력 모드 `InputMode` | [Gesture Spec](/Specs/gesture/docunote-gesture-spec) | `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureEngine.kt:GestureEngine` · `app/src/main/java/com/starpiece/docunote/presentation/input/InputMode.kt:InputMode` |
 | Library 저장소 포트 `LibraryRepository` · 저장 실패 사실 `SaveFailureStore` · 복구 스냅샷 `RecoverySnapshotStore` · 항목 `LibraryItem` · 썸네일 메모리 캐시 `ThumbnailCache` (Library 화면이 Data 계층 구체 클래스를 직접 참조한다) | [Library Spec](/Specs/library/docunote-library-spec) §2.1 · §6.6 | `app/src/main/java/com/starpiece/docunote/domain/library/repository/LibraryRepository.kt:LibraryRepository` · `app/src/main/java/com/starpiece/docunote/domain/library/repository/SaveFailureStore.kt:SaveFailureStore` · `app/src/main/java/com/starpiece/docunote/domain/library/repository/RecoverySnapshotStore.kt:RecoverySnapshotStore` · `app/src/main/java/com/starpiece/docunote/domain/library/model/LibraryItem.kt:LibraryItem` · `app/src/main/java/com/starpiece/docunote/data/library/thumbnail/ThumbnailCache.kt:ThumbnailCache` |
-| 문서 로드 포트 `DocumentRepository.loadDocument` | [Storage Spec](/Specs/storage/docunote-storage-spec) §2.1 · §4.2 | `app/src/main/java/com/starpiece/docunote/domain/document/repository/DocumentRepository.kt:loadDocument` |
+| 문서 열기 포트 `DocumentRepository.openDocument`(문서와 그 본문 저장소의 한 쌍 `OpenedDocument`) | [Storage Spec](/Specs/storage/docunote-storage-spec) §2.1 · §4.2 | `app/src/main/java/com/starpiece/docunote/domain/document/repository/DocumentRepository.kt:openDocument` · `app/src/main/java/com/starpiece/docunote/domain/document/repository/OpenedDocument.kt:OpenedDocument` |
 | `.dnote` 확장자 상수 — Data 계층 구체 클래스를 직접 참조한다 | [Storage Spec](/Specs/storage/docunote-storage-spec) — 형식 상수의 wire 의미는 [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §13.1 | `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteFormat.kt:DnoteFormat` |
 | PDF 출력 포트 `PdfExporter` · PDF 확장자 · MIME 상수 `PdfFormat` | [Export Spec](/Specs/export/docunote-export-spec) §2.1 | `app/src/main/java/com/starpiece/docunote/domain/export/PdfExporter.kt:PdfExporter` · `app/src/main/java/com/starpiece/docunote/presentation/export/PdfFormat.kt:PdfFormat` |
 | 문서 예외 계층 `DocumentException` (Import 실패 분류 · 로드 실패 문면 분류의 입력) | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) | `app/src/main/java/com/starpiece/docunote/domain/exception/DocumentException.kt:DocumentException` |
@@ -230,6 +230,7 @@ sequenceDiagram
 | UI-INV5 | **Activity 재생성에서 보장되는 화면 상태는 ViewModel 이 보유한 상태, 저장 · 복원 대상으로 선언된(`rememberSaveable`) 화면 상태, 내비게이션 백 스택, 그리고 Library 가 영속한 항목별 뷰포트 앵커로 복원되는 뷰포트 위치와 같은 로드 경로가 다시 정하는 유효 페이지 배열 축이다.** 축은 메뉴에서 바꿀 때마다 문서별 값 보유자에 기록되므로 새 composition 의 로드 경로가 같은 축을 읽는다(§9.1). 위치는 재열기와 같은 경로 — 콘텐츠 캔버스의 이탈 캡처 → 앱 수명 보유자 → 새 composition 의 로드 경로 읽기(§9.1) → 초기 배치 입력 — 로 되살아나며, 배율은 진입 맞춤이다([Renderer Spec](/Specs/renderer/docunote-renderer-spec) §24). composition 수명 상태(뷰포트 변환 상태 자체 — 배율 포함, 위치는 앵커로 복원 · IME 조합 버퍼 · 대화상자 표시 여부 등)와 Activity 필드(외부 열기 대기 intent)는 재생성 경로에서 리셋되며, 이 리셋은 수용된 성질이다([ADR-0055](/Decisions/ADR-0055-Activity구성변경처리정책과잔여재생성경로보장범위) · [ADR-0104](/Decisions/ADR-0104-Dpad클래스키보드navigation축자체처리와관측축선언경계적용) · [ADR-0155](/Decisions/ADR-0155-잔여재생성경로뷰포트위치의재열기영속경로복원)). 재생성이 일어나는 축은 §4.3 | `app/src/main/AndroidManifest.xml` · `app/src/main/java/com/starpiece/docunote/presentation/view/MainActivity.kt:pendingViewIntent` · `app/src/main/java/com/starpiece/docunote/application/library/ViewportAnchorController.kt:ViewportAnchorController` · `app/src/main/java/com/starpiece/docunote/application/library/PageFlowAxisController.kt:PageFlowAxisController` · `app/src/test/java/com/starpiece/docunote/presentation/view/MainActivityConfigChangesGuardTest.kt` |
 | UI-INV6 | **CompositionLocal seam 의 기본값.** 호스팅하는 자리가 구현을 provide 해야 하는 seam(`LocalTextClipboardHost`)은 기본값이 즉시 실패다 — provide 없이 편집 화면을 조립하면 조용한 무동작 대신 composition 시점에 실패한다([ADR-0074](/Decisions/ADR-0074-텍스트클립보드host결선의CompositionLocalseam채택)). 프로덕션 값이 하나로 정해진 seam(`LocalUptimeClock` — 시스템 uptime 시계)은 그 값을 기본값으로 두고 테스트 하네스만 덮는다. 두 seam 모두 세션 중 값이 바뀌지 않아 static CompositionLocal 이다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/TextClipboardHost.kt:LocalTextClipboardHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/UptimeClock.kt:LocalUptimeClock` |
 | UI-INV7 | **composition 범위 코루틴이 메인이 아닌 스레드에서 끝나는 작업을 기다리면, 그 결과는 메인 스레드에서 상태에 반영한다.** composition 범위 코루틴은 상태 생산 효과 · 효과 · 화면 코루틴 스코프에서 시작한 코루틴이다. 메인이 아닌 스레드에서 끝나는 작업에는 화면이 직접 연 IO 구간뿐 아니라, 안에서 스레드를 바꾸는 포트 호출(저장소 · 출력 포트 · 썸네일 확보)도 든다. 결과를 받는 코드 형태는 공용 함수 `withMainResume` 하나다 — 그 블록 안에서 기다리고 블록 뒤에서 반영한다. 메인이 아닌 스레드에서 값을 내는 흐름은 수집 문맥을 메인으로 두고 모은다 — 수명 인지 수집도 수집 블록은 호출자 문맥에서 돌므로 같은 규칙을 따른다. 재개 스레드는 그 코루틴 문맥의 디스패처가 정하므로, 이 규칙은 문맥의 디스패처와 무관하게 코드로 성립시킨다([ADR-0194](/Decisions/ADR-0194-composition범위코루틴결과의메인스레드반영규약)) | `app/src/main/java/com/starpiece/docunote/presentation/compose/util/MainResume.kt:withMainResume` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorScreenHost` · `app/src/test/java/com/starpiece/docunote/presentation/compose/CompositionMainResumeSourceGateTest.kt` |
+| UI-INV8 | **Editor 진입이 연 문서는 설치되거나 정확히 한 번 닫힌다.** 연 문서(문서와 본문 저장소의 보유)는 편집 콘텐츠가 설치하면 ViewModel 이 쥐고(ViewModel 정리 때 닫는다), 설치 no-op(재생성)이면 편집 콘텐츠가 닫는다. 그 밖에는 호스트가 닫는다 — 복구 문서를 처분하면 쓰이지 않는 디스크 문서를 바로, 결과가 바뀌거나 호스트가 사라지면(복구 제안 중 이탈 등) 처분되지 않은 열기를, 열기가 끝난 뒤 메인 복귀 전에 취소돼 결과가 버려지면 그 자리에서. 호스트는 열기마다 처분(설치 · 닫기)을 기록해 두 번 닫지 않는다 — 열린 3.0 컨테이너 핸들을 남기지 않는다([Storage Spec](/Specs/storage/docunote-storage-spec) §13) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorScreenHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorContent` · `app/src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorOpenedDocumentReleaseTest.kt` · `app/src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorEntryBodyVerificationTest.kt` |
 
 **프레임 단위 상태의 구독 위치 — 현행.** 프레임마다 새 값이 나오는 상태(획 점 · element 드래그 · 도형 미리보기 · 뷰포트 변환)의 구독 위치는 일정하지 않다. 잉크 미리보기 레이어는 라이브 획 · 지우개 커서를 레이어 안에서 구독한다. 반면 Editor 화면 루트는 선택 도형 · 이미지 element(드래그 프레임마다 새 값)를 본문에서 읽고(IME 세션 계기로는 라이브 획 · 지우개 커서가 아니라 획마다 한 번 바뀌는 놓음 · 소멸 횟수를 읽는다 — §13.3), 콘텐츠 캔버스 본문은 도형 미리보기 상태 · 선택 element · 뷰포트 변환을 본문에서 읽는다 — 값이 바뀌는 프레임마다 그 본문이 재구성 대상이 된다. 재구성 비용은 측정되지 않았다. 목표는 §3.1 이다.
 
@@ -363,7 +364,7 @@ Editor 의 편집 ViewModel 은 그 백 스택 항목이 보유한다 — pop �
 | vendor MIME | VIEW · DEFAULT · BROWSABLE | MIME `application/vnd.docunote.document+zip`, scheme `content` · `file` |
 | 확장자 (vendor MIME 을 모르는 보내는 쪽 대비) | VIEW · DEFAULT · BROWSABLE | MIME 전체, scheme `content` · `file`, host 전체, 경로가 `.dnote` 로 끝나는 path 패턴 3종 |
 
-필터는 선택 게이트이지 형식 판정이 아니다 — 필터를 통과해 들어온 파일이 `.dnote` 인지는 Import 의 3단 게이트가 판정한다([Overview](/Overview) §5.2 import 판정 권위 행 · [ADR-0040](/Decisions/ADR-0040-Import필터하이브리드정책)).
+필터는 선택 게이트이지 형식 판정이 아니다 — 필터를 통과해 들어온 파일이 `.dnote` 인지는 Import 의 스테이징 앞부분 판정 · ZIP 검사 게이트 · 열기 · 본문 선검증이 판정한다([Overview](/Overview) §5.2 import 판정 권위 행 · [ADR-0040](/Decisions/ADR-0040-Import필터하이브리드정책)).
 
 코드 대응: `app/src/main/AndroidManifest.xml`
 
@@ -394,7 +395,7 @@ Editor 의 편집 ViewModel 은 그 백 스택 항목이 보유한다 — pop �
 
 ### 6.4 겹쳐 도착한 intent [계약]
 
-Import 가 진행 중일 때 새 intent 가 캡처되면, 대기 칸 값이 바뀌어 진행 중인 효과가 취소되고 새 intent 의 효과가 시작된다. 취소된 효과의 마지막 단계(§6.3 의 5)가 대기 칸을 현재 값과 무관하게 비우므로, 새 intent 의 효과도 곧바로 취소된다 — 두 문서 모두 Editor 로 열리지 않는다. 첫 Import 가 저장소 안에서 라이브러리 복사를 시작했으면 그 문서는 등록 · 인덱스 저장까지 끝나 Library 에 남고, 그 전에 취소됐으면 등재되지 않는다([Library Spec](/Specs/library/docunote-library-spec) LIB-INV13 · [ADR-0191](/Decisions/ADR-0191-Library변경연산의영속구간취소면역)).
+Import 가 진행 중일 때 새 intent 가 캡처되면, 대기 칸 값이 바뀌어 진행 중인 효과가 취소되고 새 intent 의 효과가 시작된다. 취소된 효과의 마지막 단계(§6.3 의 5)가 대기 칸을 현재 값과 무관하게 비우므로, 새 intent 의 효과도 곧바로 취소된다 — 두 문서 모두 Editor 로 열리지 않는다. 첫 Import 가 저장소 안에서 등재 쓰기(열린 문서를 라이브러리 파일에 다시 쓰기)를 시작했으면 그 문서는 등록 · 인덱스 저장까지 끝나 Library 에 남고, 그 전에 취소됐으면 등재되지 않는다([Library Spec](/Specs/library/docunote-library-spec) LIB-INV13 · [ADR-0191](/Decisions/ADR-0191-Library변경연산의영속구간취소면역)).
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/navigation/AppNavHost.kt:AppNavHost` · `app/src/main/java/com/starpiece/docunote/presentation/view/MainActivity.kt:pendingViewIntent`
 
@@ -436,7 +437,7 @@ chrome 은 SERIF · MONOSPACE 를 조립하지 않는다. 문서 본문의 폰�
 |---|---|---|
 | `formatFileSize(bytes)` | 1024 기반 자동 단위 — 1 KB 미만은 정수 B, 1 MB 미만은 소수 1자리 KB, 1 GB 미만은 소수 2자리 MB, 그 이상은 소수 2자리 GB. 소수 구분자는 기기 지역과 무관하게 `.` 이다. 입력이 없으면(null) 빈 문자열 | Library 카드의 크기 표기 |
 | `sanitizeForFileName(name)` | 파일명 금지 문자(슬래시 · 역슬래시 · 콜론 · 별표 · 물음표 · 큰따옴표 · 부등호 두 종 · 세로 막대 · NUL)를 `_` 로 바꾸고 앞뒤 공백을 떼며, 결과가 비면 `untitled`. 확장자는 붙이지 않는다 — 호출처가 붙인다 | 문서 선택기의 저장 제안 파일명 — Library 의 `.dnote` · PDF 내보내기, Editor 의 PDF 내보내기 |
-| `importFailureMessage(cause)` | Import 실패 원인을 세 문면으로 분류한다(아래). 모든 문면은 "Import 실패: " 로 시작한다 | Library 화면의 Import · 외부 열기(§6.3) |
+| `importFailureMessage(cause)` | Import 실패 원인을 다섯 문면으로 분류한다(아래). 모든 문면은 "Import 실패: " 로 시작한다 | Library 화면의 Import · 외부 열기(§6.3) |
 | `normalizeClipboardLineBreaks(text)` | `\r\n` 을 먼저 `\n` 으로, 남은 단독 `\r` 을 `\n` 으로 바꾼다 — 순서가 바뀌면 `\r\n` 이 두 번 바뀐다 | 클립보드 붙여넣기(§4.5) |
 | `exportResultNotice(completedMessage, suggestedName, actualName)` | 내보내기 성공 알림. 제안 파일명을 마지막 `.` 에서 이름부와 `.확장자`(없으면 빈 값)로 나눠, 실제 저장 이름이 정확히 `이름부 (n).확장자`(n 은 앞자리 0 없는 1 이상의 정수, 이름부 · 확장자는 문자 그대로)면 "같은 이름의 파일이 있어 '{실제 이름}'(으)로 저장했습니다" 충돌 안내, 아니면 완료 문면이다. 실제 이름이 없거나(조회 실패) 제안 파일명과 같거나 꼴이 다르면(사용자가 저장 화면에서 이름을 바꾼 경우 포함) 완료 문면 — 문서 제공자가 같은 이름의 파일이 있을 때 붙이는 `" (n)"` 꼴만 충돌로 본다 | Library 화면의 `.dnote` · PDF 내보내기, Editor 의 PDF 내보내기(§9.5) |
 
@@ -444,9 +445,11 @@ chrome 은 SERIF · MONOSPACE 를 조립하지 않는다. 문서 본문의 폰�
 
 | 분류 | 원인 | 문면의 뜻 |
 |---|---|---|
-| 형식 거부 | `InvalidDnoteFormatException` (magic 게이트 거부) | `.dnote` 파일이 아니라 가져올 수 없다 |
+| 형식 거부 | `InvalidDnoteFormatException` (스테이징 앞부분 판정 · magic 판정 거부) | `.dnote` 파일이 아니라 가져올 수 없다 |
 | 손상 · 비호환 | `CorruptedContainerException` · `DeserializationException` · `InvalidDocumentException` · `UnsupportedFormatVersionException` · `SerializationException` | 손상되었거나 호환되지 않는 `.dnote` 파일이다 |
-| 비형식 실패 | 도메인 파일 없음 · I/O · 저장 공간 부족 예외, 그리고 `DocumentException` 계열 밖의 모든 예외(스트림 열기 실패 · 권한 예외 등) | 파일을 열 수 없다 — 기기에 내려받은 뒤 다시 시도하라 |
+| 너무 큼 | `InputTooLargeException`(Import 검사 게이트의 기술 상한 초과), 그리고 메모리 부족 오류(OutOfMemoryError — 진입점이 `Throwable` 을 잡으므로 여기로 온다) | 파일이 너무 커서 가져올 수 없다 |
+| 저장 공간 부족 | `InsufficientStorageException`(스테이징 복사 · 본문 읽기 · 등재 쓰기) | 저장 공간이 부족하다 — 공간을 확보한 뒤 다시 시도하라 |
+| 비형식 실패 | 도메인 파일 없음 · I/O 예외, 그리고 `DocumentException` 계열 밖의 모든 예외(스트림 열기 실패 · 권한 예외 등 — 메모리 부족 제외) | 파일을 열 수 없다 — 기기에 내려받은 뒤 다시 시도하라 |
 
 `DocumentException` 하위 타입의 분류는 전 하위 타입을 열거하는 분기로 쓰여 있어, 하위 타입이 새로 생기면 분류 누락이 컴파일 오류로 드러난다.
 
@@ -474,11 +477,11 @@ Editor destination 은 편집 진입 호스트 하나로 들어온다. 호스트
 
 1. Library 저장소에서 항목을 조회한다 — 예외면 실패(항목 없음 · 복구 제안 없음 · 앵커 없음 — 편집 콘텐츠를 합성하지 않는 갈래라 축은 쓰이지 않는 자리값 상하를 싣는다), 결과가 없으면 항목 없음.
 2. 뷰포트 앵커 보유자의 `read` 로 그 항목의 마지막 뷰포트 앵커를 읽는다 — 영속이 아직 끝나지 않은 기록이 있으면 그 값, 없으면 Library 사이드카의 값이다. 보유자가 읽기 실패를 흡수해 앵커 없음으로 강등하므로 이 단계는 로드를 막지 않는다([Library Spec](/Specs/library/docunote-library-spec) §15). 이어서 유효 페이지 배열 축을 정한다 — 문서별 페이지 배열 축 보유자의 `read` 가 값을 주면 그것, `null` 이면 앱 기본 페이지 배열 축 보유자의 첫 값 대기 조회 `current` 다(`resolveEntryPageFlowAxis`). 두 보유자 모두 실패를 흡수하므로(문서별 → `null`, 기본값 → 상하) 이 해상도 로드를 막지 않는다([Library Spec](/Specs/library/docunote-library-spec) §16.3 · [사용자 설정 Spec](/Specs/preferences/docunote-preferences-spec) §6.4).
-3. 항목의 원본 경로로 `loadDocument` 를 부른다 — 성공이면 성공, 예외면 실패(항목 있음). 두 경우 모두 `findProposable` 로 제시 가능한 복구 스냅샷을 조회해 2 의 앵커 · 유효 축과 함께 결과에 싣는다.
+3. 항목의 원본 경로로 `openDocument` 를 부르고, 이어서 문서의 모든 원본을 읽어 검증만 한다(`EditorBodyVerification.verified` — 3.0 은 열기가 원본 항목을 읽지 않으므로 여기서 읽는다. 원본은 메모리에 남기지 않는다 — 설치 뒤 원본 상주 관리자가 보이는 페이지부터 올린다, §22 · [ADR-0226](/Decisions/ADR-0226-편집화면진입은전본문항목을검증만하고손상이면열지않는다)). 성공이면 성공(연 문서 = 문서와 그 본문 저장소의 한 쌍 — [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12.4), 열기 · 검증의 예외면 실패(항목 있음 — 검증이 실패하면 연 문서를 닫는다 — 본문 항목이 손상된 문서는 저장이 그 항목을 옮겨 쓰지 못하므로 편집 화면에 들이지 않는다). 두 경우 모두 `findProposable` 로 제시 가능한 복구 스냅샷을 조회해 2 의 앵커 · 유효 축과 함께 결과에 싣는다.
 
 결과가 나오기 전은 로딩이다. 편집 콘텐츠와 콘텐츠 캔버스는 결과가 나온 뒤에만 합성되므로, 앵커와 유효 축은 캔버스의 첫 측정 전에 확정된 입력으로 초기 배치에 들어간다 — 첫 프레임부터 그 축으로 배치한다([Renderer Spec](/Specs/renderer/docunote-renderer-spec) §24.5). 재열기 · Library 재진입 · 프로세스 사망 복귀 · Activity 재생성이 모두 이 한 경로로 위치와 축을 복원한다(UI-INV5). 유효 축의 해상은 진입 때 한 번이다 — 문서가 열린 동안 앱 기본값이 바뀌어도 열린 문서의 방향은 바뀌지 않는다. 문서는 도메인 포트로만 읽는다 — 호스트는 파일 I/O 나 직렬화를 조립하지 않는다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorScreenHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:LoadResult` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:resolveEntryPageFlowAxis` · `app/src/main/java/com/starpiece/docunote/domain/library/repository/LibraryRepository.kt:LibraryRepository` · `app/src/main/java/com/starpiece/docunote/domain/document/repository/DocumentRepository.kt:loadDocument` · `app/src/main/java/com/starpiece/docunote/domain/library/repository/RecoverySnapshotStore.kt:findProposable` · `app/src/main/java/com/starpiece/docunote/application/library/ViewportAnchorController.kt:read` · `app/src/main/java/com/starpiece/docunote/application/library/PageFlowAxisController.kt:read` · `app/src/main/java/com/starpiece/docunote/application/preferences/DefaultPageFlowAxisController.kt:current` · `app/src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/ResolveEntryPageFlowAxisTest.kt` · `app/src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorPageFlowAxisHostGuardTest.kt`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorScreenHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:LoadResult` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:resolveEntryPageFlowAxis` · `app/src/main/java/com/starpiece/docunote/domain/library/repository/LibraryRepository.kt:LibraryRepository` · `app/src/main/java/com/starpiece/docunote/domain/document/repository/DocumentRepository.kt:openDocument` · `app/src/main/java/com/starpiece/docunote/application/residency/EditorBodyVerification.kt:verified` · `app/src/main/java/com/starpiece/docunote/domain/library/repository/RecoverySnapshotStore.kt:findProposable` · `app/src/main/java/com/starpiece/docunote/application/library/ViewportAnchorController.kt:read` · `app/src/main/java/com/starpiece/docunote/application/library/PageFlowAxisController.kt:read` · `app/src/main/java/com/starpiece/docunote/application/preferences/DefaultPageFlowAxisController.kt:current` · `app/src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/ResolveEntryPageFlowAxisTest.kt` · `app/src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorPageFlowAxisHostGuardTest.kt`
 
 ### 9.2 로드 결과와 화면 분기 [계약]
 
@@ -497,7 +500,8 @@ Editor destination 은 편집 진입 호스트 하나로 들어온다. 호스트
 
 - 사용자 선택은 항목 id 를 키로 한 `rememberSaveable` 상태(미선택 · 복구 · 폐기를 문자열로 저장)라 Activity 재생성에서 복원된다(UI-INV5). 선택 전에는 편집 콘텐츠를 합성하지 않으므로 자동 저장도 기동하지 않는다.
 - 폐기는 앱 수명 스코프에서 스냅샷 소거를 시작하고(실패는 삼킨다) 선택을 폐기로 둔다.
-- 스냅샷 읽기는 복구가 선택됐을 때만 IO 에서 수행하며, 읽는 동안은 진행 표시다.
+- 스냅샷 읽기는 복구가 선택됐을 때만 IO 에서 수행하며, 읽는 동안은 진행 표시다. 정상이면 결과는 연 복구 문서(복구 문서와 그 본문 저장소의 한 쌍)다 — 저장소의 읽기가 본문 항목까지 검증하고 원본을 남기지 않은 채 돌려주므로 호스트는 다시 검증하지 않고, 원본은 설치 뒤 원본 상주 관리자가 보이는 페이지부터 올린다(§22). 손상 표출은 저장소가 사이드카 소거를 끝낸 상태다.
+- 연 문서(디스크 문서 · 복구 문서)는 편집 콘텐츠가 설치하면 ViewModel 이 쥐고, 그 밖에는 호스트가 정확히 한 번 닫는다(UI-INV8 — §9.4).
 - 복구 제안 문면의 실패 시각 · 사유는 저장 실패 기록이 있으면 그것을, 없으면 스냅샷 메타를 쓴다. 저장 실패 기록은 복구 제안이 있는 진입에서만 조회한다. 사유 줄은 실패 원인의 분류 문면 + 진단 코드다(분류가 없는 구 기록은 "원인을 알 수 없습니다") — 기록에 남은 예외 메시지는 쓰지 않는다([ADR-0189](/Decisions/ADR-0189-저장로드실패문면의표면별진단수준과분류운반)).
 - 열기 실패 사유 문면은 "문서 열기 실패: {사유} (진단: {진단 코드})" 다 — 사유는 원인 사슬에서 가장 구체적인 분류로 고른다(문서 구조 검증 실패 · 더 새로운 버전의 앱에서 만든 문서 · 문서 파일 손상 · 문서 파일 없음 · 문서 파일 읽기 실패 · 원인 미상, 앞쪽이 우선). 진단 코드는 원인 사슬의 클래스 이름 · 불변식 ID 만 담는다([Storage Spec](/Specs/storage/docunote-storage-spec) §4.3) — 예외 메시지 · 절대 경로 · 항목 id 는 이 표면에 나오지 않는다. 항목 없음의 문면도 고정 문구이며 항목 id 는 로그에만 남는다([ADR-0189](/Decisions/ADR-0189-저장로드실패문면의표면별진단수준과분류운반)).
 - 성공 · 실패(항목 있음) 두 결과 모두 로드 경로에서 읽은 뷰포트 앵커와 유효 페이지 배열 축을 싣는다. 편집 콘텐츠를 합성하는 네 자리(성공의 디스크 문서 · 복구 문서 · 복구 손상 폴백, 실패의 복구 문서)가 모두 그 앵커와 축을 편집 콘텐츠에 넘긴다 — 복구 문서로 들어와도 같은 해상 규칙(페이지 id, 없으면 순번)으로 위치를 복원하고 같은 축으로 연다.
@@ -509,8 +513,8 @@ Editor destination 은 편집 진입 호스트 하나로 들어온다. 호스트
 편집 콘텐츠가 합성되면 다음 순서로 편집 세션의 의존을 얻는다.
 
 1. 편집 스코프 — id `editor-{항목 id}` 와 한정자 `EDITOR_SCOPE_QUALIFIER` 로 Koin 스코프를 얻거나 만든다.
-2. 스코프 공유 의존 — 스코프에서 로드 문서를 인자로 `EditorDependencies` 를 얻는다. 이 묶음의 문서는 스코프의 LayoutEngine 이 재-layout 한 산출이다([Overview](/Overview) §5.2 렌더·install 대상 문서 산출 행).
-3. 편집 ViewModel — `koinViewModel` 로 (스코프 공유 의존, 항목 id)를 인자로 얻는다. 소유자는 합성 자리의 ViewModel 저장소 소유자, 즉 내비게이션 백 스택 항목이다(§5.2).
+2. 스코프 공유 의존 — 스코프에서 연 문서의 문서를 인자로 `EditorDependencies` 를 얻는다. 이 묶음의 문서는 스코프의 LayoutEngine 이 재-layout 한 산출이다([Overview](/Overview) §5.2 렌더·install 대상 문서 산출 행).
+3. 편집 ViewModel — `koinViewModel` 로 (스코프 공유 의존, 항목 id, 연 문서의 본문 저장소)를 인자로 얻는다 — 저장소는 ViewModel 을 처음 만들 때의 초기 저장소이고, 이미 있는 ViewModel 이면 쓰이지 않는다. 소유자는 합성 자리의 ViewModel 저장소 소유자, 즉 내비게이션 백 스택 항목이다(§5.2).
 
 두 수명은 다르다. 편집 스코프의 수명은 편집 콘텐츠 composition 이다 — composition 을 떠날 때 스코프를 닫는다. 편집 ViewModel 과 Editor 화면이 얻는 손글씨 · 도형 · 이미지 ViewModel(§10.1)은 백 스택 항목이 pop 될 때까지 산다. 그래서 Activity 재생성처럼 composition 만 새로 서면, 같은 ViewModel 이 새 스코프의 새 의존 묶음(새 LayoutEngine)과 만난다 — 그 처리는 §9.4 다.
 
@@ -522,8 +526,9 @@ Editor destination 은 편집 진입 호스트 하나로 들어온다. 호스트
 
 1. 설치 대상은 디스크에서 읽은 문서가 아니라 스코프 공유 의존의 문서(스코프 LayoutEngine 의 재-layout 산출)다([ADR-0038](/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅)).
 2. 초기 커서는 첫 페이지의 첫 문단 0 오프셋, 초기 선택은 그 커서로 접힌 선택이다. 첫 페이지가 영구 페이지가 아니면 즉시 실패한다.
-3. 복구 문서로 들어왔으면 `installRecoveredDocument`, 아니면 `installDocument` 를 부른다. 둘 다 같은 항목으로 이미 설치된 ViewModel 이면 아무것도 하지 않고 거짓을 돌려준다(두 진입로의 의미는 [Editor Spec](/Specs/editor/docunote-editor-spec) §21.4 · [ADR-0045](/Decisions/ADR-0045-복구실행의편집세션주입의미론)).
-4. 거짓이면(재생성으로 같은 ViewModel 을 다시 만난 경우) ViewModel 의 현재 문서를 새 스코프의 LayoutEngine 으로 재-layout 한 산출을 그 엔진과 함께 `adoptRelayout` 으로 채택한다. 디스크를 다시 읽지 않으므로 세션 편집분을 덮지 않고, 편집 엔진의 LayoutEngine 참조가 같은 엔진으로 바뀐다([ADR-0066](/Decisions/ADR-0066-편집엔진LayoutEngine참조의재생성시재바인딩)).
+3. 복구 문서로 들어왔으면 `installRecoveredDocument`, 아니면 `installDocument` 를 부른다 — 둘 다 연 문서의 본문 저장소를 함께 넘기고, ViewModel 의 원본 조회(`bodies` — 고정 인스턴스)가 그 저장소로 위임하게 된다. 둘 다 같은 항목으로 이미 설치된 ViewModel 이면 아무것도 하지 않고 거짓을 돌려준다(두 진입로의 의미는 [Editor Spec](/Specs/editor/docunote-editor-spec) §21.4 · [ADR-0045](/Decisions/ADR-0045-복구실행의편집세션주입의미론)).
+4. 거짓이면(재생성으로 같은 ViewModel 을 다시 만난 경우) ViewModel 의 현재 문서를 새 스코프의 LayoutEngine 으로 재-layout 한 산출을 그 엔진과 함께 `adoptRelayout` 으로 채택하고, 이번에 연 문서(설치되지 않았다)를 닫는다 — ViewModel 은 자기가 쥔 문서 · 저장소를 그대로 쓴다. 디스크를 다시 읽지 않으므로 세션 편집분을 덮지 않고, 편집 엔진의 LayoutEngine 참조가 같은 엔진으로 바뀐다([ADR-0066](/Decisions/ADR-0066-편집엔진LayoutEngine참조의재생성시재바인딩)).
+5. 설치했든 닫았든 그 열기의 처분을 호스트에 알린다. 복구 문서를 처분했으면 호스트는 쓰이지 않는 디스크 문서의 열기를 그 자리에서 닫는다(UI-INV8).
 
 설치 · 채택은 명령 dispatch 가 아니라 세션 주입이다(UI-INV1).
 
@@ -540,7 +545,7 @@ Editor destination 은 편집 진입 호스트 하나로 들어온다. 호스트
 | 수동 저장 위임 | 앱 수명 스코프에서 즉시 저장을 시작하고 실패를 삼킨다 — 화면 이탈이 진행 중인 저장을 끊지 않는다([ADR-0050](/Decisions/ADR-0050-사용자개시저장의장수명scope실행계약)). 앱 바 오류 팝업과 저장 실패 Snackbar 가 이 위임 하나를 공유한다 | [Editor Spec](/Specs/editor/docunote-editor-spec) §21.6 |
 | 저장 실패 알림 | 표출 seam 이 저장 상태를 호스트 Snackbar 에 표출한다. 복구를 채택해 들어온 진입이 아니면 진입 시 한 번 지난 세션의 저장 실패 기록을 같은 호스트에 표출한다 | [Editor Spec](/Specs/editor/docunote-editor-spec) §21.6 ② · ③ |
 | 되돌리기 가용 | 편집 ViewModel 의 되돌리기 · 다시 실행 가용 상태를 구독해 앱 바에 하향한다 | — |
-| PDF 내보내기 | 문서 선택기(생성, PDF MIME)로 저장 위치를 받으면 그 시점의 편집 문서를 PDF 출력 포트로 내보내고 결과를 Toast 로 알린다(§18.3). 제안 파일명은 표시명을 `sanitizeForFileName` 으로 정리한 뒤 `.pdf` 를 붙이고, 선택기를 열 때 대기 칸에 두었다가 결과가 오면 먼저 비운다(선택을 취소해도 비워진다). 출력 대상은 선택기가 새로 만든 문서이거나 사용자가 저장 화면에서 골라 "바꾸기" 한 기존 PDF 이며, 출력 스트림은 `openExportOutputStream`(잘라 내기 모드, §8)으로 연다. 출력 스트림을 열고 닫는 일은 호스트의 composition 코루틴 스코프(메인)에서, 출력 자체는 포트가 IO 에서 수행한다. 성공하면 결과 문서의 실제 표시 이름을 조회해(`queryDisplayName`, 메인) `exportResultNotice` 로 알림을 정하고 `showExportResultToast` 로 띄운다 — 대기 칸이 비어 있으면(재생성 등) 실제 이름을 조회하지 않고 완료 문면이다 | [Export Spec](/Specs/export/docunote-export-spec) §2.1 · §5 |
+| PDF 내보내기 | 문서 선택기(생성, PDF MIME)로 저장 위치를 받으면 그 시점의 편집 문서를 편집 ViewModel 의 원본 조회(`bodies`)와 함께 PDF 출력 포트로 내보내고 결과를 Toast 로 알린다(§18.3). 제안 파일명은 표시명을 `sanitizeForFileName` 으로 정리한 뒤 `.pdf` 를 붙이고, 선택기를 열 때 대기 칸에 두었다가 결과가 오면 먼저 비운다(선택을 취소해도 비워진다). 출력 대상은 선택기가 새로 만든 문서이거나 사용자가 저장 화면에서 골라 "바꾸기" 한 기존 PDF 이며, 출력 스트림은 `openExportOutputStream`(잘라 내기 모드, §8)으로 연다. 출력 스트림을 열고 닫는 일은 호스트의 composition 코루틴 스코프(메인)에서, 출력 자체는 포트가 IO 에서 수행한다. 성공하면 결과 문서의 실제 표시 이름을 조회해(`queryDisplayName`, 메인) `exportResultNotice` 로 알림을 정하고 `showExportResultToast` 로 띄운다 — 대기 칸이 비어 있으면(재생성 등) 실제 이름을 조회하지 않고 완료 문면이다 | [Export Spec](/Specs/export/docunote-export-spec) §2.1 · §5 |
 | 클립보드 host | `LocalTextClipboardHost` 를 읽어 다섯 동작을 편집 ViewModel 과 묶은 콜백으로 Editor 화면에 넘긴다(§4.5 · UI-INV6) | [Editor Spec](/Specs/editor/docunote-editor-spec) §24.4 |
 | 편집 창 focus 진입 | focus 진입 홀더(IME 기본 focus 소유자 요청자 · 편집형 양보 카운터)를 만들어 앱 바와 Editor 화면을 감싸는 Scaffold 에 진입 리다이렉트를 걸고, 같은 홀더를 Editor 화면에 기본값 없이 넘긴다 — Compose focus 가 빈 상태의 첫 진입이 양보가 없으면 IME 기본 소유자로, 양보가 있으면 취소된다 | [Editor Spec](/Specs/editor/docunote-editor-spec) §18.1 |
 | 최근 사용 색 | 앱 수명 보유자의 목록을 수명 인지 수집해 Editor 화면에 내리고, 기록 콜백으로 보유자의 기록 진입을 넘긴다 | [Editor Spec](/Specs/editor/docunote-editor-spec) §29.6 |
@@ -792,7 +797,7 @@ IME 세션 활성 상태는 Editor 화면의 `remember` 불리언이며 쓰는 �
 
 1. **viewport 노드** — 콘텐츠 캔버스가 받은 modifier 위에 viewport clip 과 크기 관측을 붙인다(clip 의 소유 — [ADR-0026](/Decisions/ADR-0026-캔버스콘텐츠의viewport경계클리핑소유)). 크기 콜백이 viewport 크기와 초기 배치 기준 크기(폭은 viewport 폭, 높이는 viewport 높이 + IME 추가 축소량 — §10.3)를 함께 갱신한다.
 2. **변환 노드** — TopStart 정렬 · 상한 없는 wrap 으로 layout 원점을 viewport 좌상단에 고정하고, 노드 치수를 `graphicsLayerSpec` 이 낸 padded 치수로 강제하며, 같은 산출의 배율 · 이동 · 변환 원점으로 graphicsLayer 를 건다(UI-INV2).
-3. **본문 Canvas** — 변환 노드를 채우며 draw 무효화 격리 layer 를 가진다([ADR-0028](/Decisions/ADR-0028-caret무효화격리철회및소비측단독격리)). 가시 크기만큼 평행 이동한 뒤 `renderViewport` 에 문서 · 가시 페이지 · 화면 매체 · 합성 제외 element(§14.3)를 넘겨 문서 본문을 그린다.
+3. **본문 Canvas** — 변환 노드를 채우며 draw 무효화 격리 layer 를 가진다([ADR-0028](/Decisions/ADR-0028-caret무효화격리철회및소비측단독격리)). 가시 크기만큼 평행 이동한 뒤 `renderViewport` 에 문서 · 가시 페이지 · 화면 매체(원본 조회는 편집 ViewModel 의 `bodies` — 편집 ViewModel 이 없는 합성은 빈 저장소) · 합성 제외 element(§14.3)를 넘겨 문서 본문을 그린다.
 4. **콘텐츠 앵커 노드** — 가시 크기만큼 offset 하고, 크기는 누적 콘텐츠 치수를 노드 extent 예산으로 절사한 값이다. 그 안에 맞춤 상자 측정 앵커 노드(그리지 않는다 — 크기는 상하 배열이면 문서 최대 폭 × 첫 페이지 높이, 좌우 배열이면 첫 페이지 폭 × 문서 최대 높이)와 시각 레이어(§14.2)가 놓인다.
 5. **입력 어댑터** — 변환 노드 밖, viewport 노드의 직접 자식이다(화면 px).
 6. **컨텍스트 메뉴** 두 종 — viewport 노드 안에서 화면 px anchor 로 연다(§14.4).
@@ -1170,6 +1175,12 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | [ADR-0210](/Decisions/ADR-0210-도형도구1회성무장의그리기완결소비와취소유지) | 도형 도구 1회성 무장의 그리기 완결 소비와 취소 유지 | §12.4 도형 도구 해제 행 — 완결 횟수 증가 관찰 |
 | [ADR-0213](/Decisions/ADR-0213-dnote내보내기선택기요청MIME분리와출력잘라내기모드) | `.dnote` 내보내기 선택기의 요청 MIME 분리와 내보내기 출력의 잘라 내기 모드 | SAF 출력 스트림을 잘라 내기 모드로 여는 출력 열기 함수와 그 빈 대상 한정 폴백(§8), Editor 의 PDF 내보내기 결선(§9.5) |
 | [ADR-0214](/Decisions/ADR-0214-손가락펜손가락의시간거리의도판정) | 손가락 펜 손가락의 시간 · 거리 의도 판정 | §13.3 손글씨 스트로크 · 지우개 행 — 라이브 획 · 지우개 커서의 있음 → 없음 전이가 아니라 손글씨 ViewModel 의 놓음 · 소멸 횟수 증가를 관측하는 결선(판정으로 거둔 획 · 커서는 세지 않는다). 판정 규칙 정본 [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §17, 세션 규칙 정본 [Editor Spec](/Specs/editor/docunote-editor-spec) §18.8 |
+| [ADR-0221](/Decisions/ADR-0221-원본조회는렌더매체문맥이운반한다) | 원본 조회는 렌더 매체 문맥이 운반한다 | §9.3 · §9.4 편집 ViewModel 이 연 문서의 본문 저장소를 받아 설치하고 원본 조회를 위임 고정 인스턴스로 내놓으며, 편집 캔버스 · Editor PDF 가 그 인스턴스를 쓰는 결선의 근거 |
+| [ADR-0217](/Decisions/ADR-0217-원본상주범위와LOD표시) | 원본 상주 범위와 LOD 표시 | §22 편집 캔버스가 보이는 페이지 집합을 상주 관리자에 넘기고, 원본이 오르면 콘텐츠를 다시 그리는 결선의 근거 |
+| [ADR-0225](/Decisions/ADR-0225-원본상주바이트예산은힙상한의16분의1) | 원본 상주 바이트 예산은 힙 상한의 1/16 | §22 상주 관리자가 받는 예산 — 편집 ViewModel 정의가 힙 상한으로 정한다 |
+| [ADR-0226](/Decisions/ADR-0226-편집화면진입은전본문항목을검증만하고손상이면열지않는다) | 편집 화면 진입은 전 본문 항목을 검증만 하고 손상이면 열지 않는다 | §9.1 3 단계의 진입 검증, §9.2 복구 진입이 다시 검증하지 않는 근거 |
+| [ADR-0227](/Decisions/ADR-0227-외부dnote입력은크기정책없이메모리에올릴수없는크기만기술상한으로거부한다) | 외부 .dnote 입력은 크기 정책 없이 메모리에 올릴 수 없는 크기만 기술 상한으로 거부한다 | §8 Import 실패 문면의 "너무 큼" 분류 — 기술 상한 초과와 메모리 부족을 같은 문면으로 안내하는 근거 |
+| [ADR-0230](/Decisions/ADR-0230-편집비트맵캐시는편집세션해제때비운다) | 편집 비트맵 캐시는 편집 세션 해제 때 비운다 | §22 편집 비트맵 캐시 항 — 편집 ViewModel 정의가 생성 때 한 번 해제 콜백을 등록하고 Activity 재생성은 비우지 않는 결선의 근거 |
 
 ---
 
@@ -1197,3 +1208,17 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | 페이지 패널 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/PageThumbnailPanel.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ThumbnailItem.kt` |
 | 텍스트 메뉴 항목 산출 · 렌더 게이트 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/TextContextMenuActions.kt` |
 | IME · focus 유틸 · 포인터 시스템 터치 취소 판별 · 슬라이더 취소 래치 · composition 코루틴의 메인 복귀 | `app/src/main/java/com/starpiece/docunote/presentation/compose/util/` |
+
+---
+
+## 22. 원본 상주 결선 [계약]
+
+편집 화면의 획 · 이미지 원본은 열 때 메모리에 올리지 않는다(§9.1 3 단계 — 검증만. 2.x 문서는 열기가 전부 고정한다 — [Editor Spec](/Specs/editor/docunote-editor-spec) §33.1). 무엇을 메모리에 둘지는 편집 ViewModel 이 소유한 원본 상주 관리자가 정하고([Editor Spec](/Specs/editor/docunote-editor-spec) §33), 화면은 입력 하나와 신호 하나를 주고받는다.
+
+- **보이는 페이지 하향** — 콘텐츠 캔버스는 가시 페이지 목록에서 페이지 id 집합을 만들어 ViewModel 의 `onVisiblePagesChanged` 로 넘긴다. 목록은 스크롤 · 확대 프레임마다 새로 산출되지만 집합이 같으면 다시 넘기지 않는다(효과의 키가 집합 값). 배율은 넘기지 않는다([ADR-0217](/Decisions/ADR-0217-원본상주범위와LOD표시) 1항).
+- **원본 적재 신호** — ViewModel 의 `residencyEpoch` 는 원본이 메모리에 오를 때마다 오른다. 콘텐츠 캔버스는 이 흐름을 메인 수집 문맥으로 모으고(UI-INV7) 콘텐츠 Canvas 의 그리기 단계에서 읽는다 — 원본이 오르면 그 Canvas 의 그리기만 다시 돌아, 원본이 없어 LOD 로 그린 획 · 이미지가 원본으로 바뀐다. 문서 값 · 레이아웃은 바뀌지 않는다. 다른 레이어(되돌림 강조 등)는 이 신호를 읽지 않는다 — 되돌림 강조는 강조 · 가시 페이지가 바뀌어 그릴 항목을 다시 만들 때 그 시점의 원본을 본다.
+- **원본이 필요한 화면 연산** — 색상 팔레트 스포이드의 그림 공급자는 suspend 다. 지금 보이는 페이지의 원본을 ViewModel 의 `awaitOriginals` 로 올린 뒤(그 대기는 `withMainResume` 안 — UI-INV7) 그림을 그린다. 원본을 읽을 수 없으면 그림 없이 끝나고 팔레트는 격자 카드에 머문다. 팔레트는 공급자를 코루틴에서 부르고, 기다리는 동안 다시 누른 것은 무시하며, 그림이 왔을 때 격자 카드를 이미 떠났으면(팔레트 닫힘 · 사용자 지정 색 카드) 그 그림을 쓰지 않고 해제한다.
+- **편집 비트맵 캐시** — 편집 스택이 공유하는 이미지 비트맵 캐시는 편집 ViewModel 이 해제될 때(백 스택에서 빠질 때) 비운다. 등록은 ViewModel 정의(DI)가 생성 때 한 번 한다 — Activity 재생성은 ViewModel 이 살아 같은 원본 키를 쓰므로 비우지 않는다([Image Spec](/Specs/image/docunote-image-spec) §5.3).
+- 편집 ViewModel 이 없는 합성(미리보기 · 테스트)은 셋을 모두 건너뛴다 — 원본이 없으면 LOD 로 그린다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPaletteSelector.kt:ColorPaletteSelector` · `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt:viewModelModule` · `app/src/test/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvasColorSnapshotProviderTest.kt` · `app/src/test/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPaletteEyedropperFlowTest.kt`

@@ -74,6 +74,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.docunote.TestBodies
+import com.starpiece.docunote.installDocument
+import com.starpiece.docunote.installRecoveredDocument
+import com.starpiece.docunote.saveDocument
 
 /**
  * [EditorViewModel] 단위 테스트
@@ -135,7 +139,8 @@ class EditorViewModelTest {
 
  viewModel = EditorViewModel(
  editorEngine = editorEngine,
- initialDocument = initialDocument
+ initialDocument = initialDocument,
+ initialBodies = TestBodies.store
  )
  }
 
@@ -511,6 +516,7 @@ class EditorViewModelTest {
  recoverySnapshotStore = NoOpRecoverySnapshotStore,
  logger = NoOpLogger,
  ),
+ initialBodies = TestBodies.store,
  )
 
  val loadedDocument = Document.createEmpty()
@@ -528,7 +534,7 @@ class EditorViewModelTest {
  // "로드 직후 불필요 저장" 이 근본에서 발생하지 않음을 직접 검증한다.
  vmWithAutoSave.autoSave.flushNow()
 
- coVerify(exactly = 0) { libraryRepository.saveDocument(any(), any()) }
+ coVerify(exactly = 0) { libraryRepository.saveDocument(any(), any(), any()) }
  }
 
  // ========================================
@@ -548,6 +554,7 @@ class EditorViewModelTest {
  recoverySnapshotStore = NoOpRecoverySnapshotStore,
  logger = NoOpLogger,
  ),
+ initialBodies = TestBodies.store,
  )
 
  val recoveredDocument = Document.createEmpty()
@@ -572,7 +579,7 @@ class EditorViewModelTest {
  // 복구 주입이 clean 판정돼 자동 저장 대상에서 탈락하는 회귀(복구본 재유실)를 이 오라클이 잡는다.
  vmWithAutoSave.autoSave.flushNow()
 
- coVerify(exactly = 1) { libraryRepository.saveDocument(any(), any()) }
+ coVerify(exactly = 1) { libraryRepository.saveDocument(any(), any(), any()) }
  }
 
  @Test
@@ -766,6 +773,7 @@ class EditorViewModelTest {
  recoverySnapshotStore = NoOpRecoverySnapshotStore,
  logger = NoOpLogger,
  ),
+ initialBodies = TestBodies.store,
  )
 
  val loadedDocument = Document.createEmpty()
@@ -785,7 +793,7 @@ class EditorViewModelTest {
 
  vmWithAutoSave.autoSave.flushNow()
 
- coVerify(exactly = 1) { libraryRepository.saveDocument(any(), any()) }
+ coVerify(exactly = 1) { libraryRepository.saveDocument(any(), any(), any()) }
  }
 
  @Test
@@ -1774,7 +1782,8 @@ class EditorViewModelTest {
  val vm = EditorViewModel(
  editorEngine = editorEngine,
  initialDocument = initialDocument,
- logger = loggerMock
+ logger = loggerMock,
+ initialBodies = TestBodies.store
  )
  val violation = DomainInvariantViolation(
  message = "staged validation rejected the promoted page",
@@ -1814,7 +1823,8 @@ class EditorViewModelTest {
  val vm = EditorViewModel(
  editorEngine = editorEngine,
  initialDocument = initialDocument,
- logger = loggerMock
+ logger = loggerMock,
+ initialBodies = TestBodies.store
  )
  val wrapper = PromotionFailureException(
  message = "promotion aborted at staged build",
@@ -1854,7 +1864,8 @@ class EditorViewModelTest {
  val vm = EditorViewModel(
  editorEngine = editorEngine,
  initialDocument = initialDocument,
- logger = loggerMock
+ logger = loggerMock,
+ initialBodies = TestBodies.store
  )
  val outcome = ExecutionOutcome.OverlayAdded(OverlayAddResult.AddedToPermanent)
  val command = EditorCommand.InsertText("a")
@@ -1903,7 +1914,8 @@ class EditorViewModelTest {
  val vm = EditorViewModel(
  editorEngine = editorEngine,
  initialDocument = previousDocument,
- logger = loggerMock
+ logger = loggerMock,
+ initialBodies = TestBodies.store
  )
  val resultCursor = Cursor(
  paragraphId = pagePromoted.flow.paragraphs.first().id,
@@ -1949,7 +1961,8 @@ class EditorViewModelTest {
  val vm = EditorViewModel(
  editorEngine = editorEngine,
  initialDocument = initialDocument,
- logger = loggerMock
+ logger = loggerMock,
+ initialBodies = TestBodies.store
  )
  val outcome = ExecutionOutcome.OverlayAdded(OverlayAddResult.AddedToPermanent)
  val command = EditorCommand.InsertText("a")
@@ -1981,7 +1994,8 @@ class EditorViewModelTest {
  val vm = EditorViewModel(
  editorEngine = editorEngine,
  initialDocument = initialDocument,
- logger = loggerMock
+ logger = loggerMock,
+ initialBodies = TestBodies.store
  )
  val wrapper = PromotionFailureException(
  message = "promotion aborted at stage 6",
@@ -2022,7 +2036,8 @@ class EditorViewModelTest {
  val vm = EditorViewModel(
  editorEngine = editorEngine,
  initialDocument = initialDocument,
- logger = loggerMock
+ logger = loggerMock,
+ initialBodies = TestBodies.store
  )
 
  val mergeCause = MergeFailureException(
@@ -2086,7 +2101,8 @@ class EditorViewModelTest {
  val vm = EditorViewModel(
  editorEngine = editorEngine,
  initialDocument = previousDocument,
- logger = loggerMock
+ logger = loggerMock,
+ initialBodies = TestBodies.store
  )
  val resultCursor = Cursor(pageA.flow.paragraphs.first().id, 0)
  val command = EditorCommand.DeletePage
@@ -2128,7 +2144,8 @@ class EditorViewModelTest {
  val vm = EditorViewModel(
  editorEngine = editorEngine,
  initialDocument = previousDocument,
- logger = loggerMock
+ logger = loggerMock,
+ initialBodies = TestBodies.store
  )
  val command = EditorCommand.InsertText("a")
  every {
@@ -2169,7 +2186,8 @@ class EditorViewModelTest {
  val vm = EditorViewModel(
  editorEngine = editorEngine,
  initialDocument = previousDocument,
- logger = loggerMock
+ logger = loggerMock,
+ initialBodies = TestBodies.store
  )
  val resultCursor = Cursor(pageA.flow.paragraphs.first().id, 0)
  val command = EditorCommand.MergeAdjacentPages(pageA.id, pageB.id)
@@ -2208,7 +2226,8 @@ class EditorViewModelTest {
  val vm = EditorViewModel(
  editorEngine = editorEngine,
  initialDocument = initialDocument,
- logger = loggerMock
+ logger = loggerMock,
+ initialBodies = TestBodies.store
  )
  val command = EditorCommand.MoveCursor(
  target = CursorTarget.Coordinate(pageId = PageId.generate(), pointPageLocal = PointEMU(0L, 0L))
@@ -2245,7 +2264,8 @@ class EditorViewModelTest {
  val vm = EditorViewModel(
  editorEngine = editorEngine,
  initialDocument = initialDocument,
- logger = loggerMock
+ logger = loggerMock,
+ initialBodies = TestBodies.store
  )
  val otherReasons = listOf(
  // production 리터럴 참조 — 하드코딩하면 Direction 갈래 문자열이 바뀌었을 때 이 음성

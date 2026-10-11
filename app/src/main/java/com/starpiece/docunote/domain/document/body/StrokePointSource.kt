@@ -1,0 +1,60 @@
+package com.starpiece.docunote.domain.document.body
+
+import com.starpiece.docunote.domain.handwriting.model.StrokePoint
+import com.starpiece.docunote.domain.layout.model.PointEMU
+
+/**
+ * 브러시 엔진이 읽는 점 열 — 위치는 page-local 절대 EMU 로 돌려준다.
+ *
+ * 원본([StrokeBody]) · LOD([StrokeLod]) · 진행 중 획(절대 점 목록)이 같은 엔진으로 그려지도록 출처를 감춘다.
+ * 상대 좌표 출처의 절대 위치는 원점과 상대 좌표를 `Long` 으로 한 번 더한 값이다 — 원점과 상대 좌표를 따로 매체
+ * 단위로 바꿔 더하지 않는다(반올림이 달라진다).
+ */
+interface StrokePointSource {
+
+    /** 점 수. */
+    val size: Int
+
+    /** [i] 번째 점의 page-local 절대 EMU X. */
+    fun xEmu(i: Int): Long
+
+    /** [i] 번째 점의 page-local 절대 EMU Y. */
+    fun yEmu(i: Int): Long
+
+    /** [i] 번째 점의 필압(0.0 ~ 1.0). */
+    fun pressure(i: Int): Float
+}
+
+/** [StrokePointSource] 를 만드는 자리. */
+object StrokePoints {
+
+    /** 원본 점 열 — [origin] 은 그 획 element 의 원점(bounds 좌상단). */
+    fun of(body: StrokeBody, origin: PointEMU): StrokePointSource = BodySource(body.points, origin)
+
+    /** LOD 점 열 — [origin] 은 그 획 element 의 원점(bounds 좌상단). */
+    fun of(lod: StrokeLod, origin: PointEMU): StrokePointSource = LodSource(lod, origin)
+
+    /** 절대 EMU 점 목록 그대로 — 진행 중 획. */
+    fun ofAbsolute(points: List<StrokePoint>): StrokePointSource = AbsoluteSource(points)
+
+    private class BodySource(private val points: List<StrokePoint>, private val origin: PointEMU) : StrokePointSource {
+        override val size: Int get() = points.size
+        override fun xEmu(i: Int): Long = origin.x + points[i].x
+        override fun yEmu(i: Int): Long = origin.y + points[i].y
+        override fun pressure(i: Int): Float = points[i].pressure
+    }
+
+    private class LodSource(private val lod: StrokeLod, private val origin: PointEMU) : StrokePointSource {
+        override val size: Int get() = lod.size
+        override fun xEmu(i: Int): Long = origin.x + lod.x(i)
+        override fun yEmu(i: Int): Long = origin.y + lod.y(i)
+        override fun pressure(i: Int): Float = lod.pressure(i)
+    }
+
+    private class AbsoluteSource(private val points: List<StrokePoint>) : StrokePointSource {
+        override val size: Int get() = points.size
+        override fun xEmu(i: Int): Long = points[i].x
+        override fun yEmu(i: Int): Long = points[i].y
+        override fun pressure(i: Int): Float = points[i].pressure
+    }
+}

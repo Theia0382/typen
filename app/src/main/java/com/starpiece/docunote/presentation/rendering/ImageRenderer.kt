@@ -54,7 +54,7 @@ interface ImageRenderer {
      * 정렬해 두어야 한다 (RenderingPipeline 책임).
      *
      * @param canvas 렌더링 대상 [Canvas]. 호출자가 page-local 좌표계로 정렬해야 한다.
-     * @param element 렌더링할 [ImageElement]. media reference / anchor / size 정보를 담는다.
+     * @param element 렌더링할 [ImageElement]. 원본 키 · LOD · bounds · 변환 · 스타일을 담는다 — 원본은 [mediaContext] 의 원본 조회에서 찾는다.
      * @param mediaContext 매체 (Editor / Thumbnail / PDF) 별 DPI / 색상 공간 / target context.
      */
     fun render(canvas: Canvas, element: ImageElement, mediaContext: RenderMediaContext)

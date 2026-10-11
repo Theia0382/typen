@@ -1,5 +1,7 @@
 package com.starpiece.docunote.application.autosave
 
+import com.starpiece.docunote.data.serializer.OpenMode
+import com.starpiece.docunote.domain.document.body.BodyOrigins
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
@@ -45,6 +47,14 @@ import java.time.Instant
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import com.starpiece.docunote.TestBodies
+import com.starpiece.docunote.deserializeDocument
+import com.starpiece.docunote.openDocumentForTest
+import com.starpiece.docunote.generate
+import com.starpiece.docunote.serialize
+import com.starpiece.docunote.TestImageLodEncoder
+import com.starpiece.docunote.domain.document.body.BodyLookup
+import com.starpiece.docunote.domain.document.repository.OpenedDocument
 
 /**
  * 실 저장 스택에서 자동 저장 루프의 취소가 "저장 실패" 로 기록되지 않는지 — AC1 의 Editor 축 가드.
@@ -71,14 +81,14 @@ class AutoSaveRealRepositoryCancellationTest : BaseTest() {
     private lateinit var applicationScope: CoroutineScope
     private lateinit var loopScope: CoroutineScope
 
-    private val dnoteSerializer = DnoteDocumentSerializer()
+    private val dnoteSerializer = DnoteDocumentSerializer(TestImageLodEncoder)
     private val hookArmed = AtomicBoolean(false)
     private val hookedSerializeCalls = AtomicInteger(0)
     private val jobToCancel = AtomicReference<Job?>(null)
 
     /** 실 직렬화기를 그대로 쓰되, 훅이 켜진 뒤에는 직렬화를 끝낸 직후 [jobToCancel] 을 취소한다. */
     private val hookedSerializer = object : DocumentSerializer {
-        override fun serialize(document: Document, output: OutputStream) {
+        override fun serialize(document: Document, origins: BodyOrigins, output: OutputStream) {
             dnoteSerializer.serialize(document, output)
             if (hookArmed.get()) {
                 hookedSerializeCalls.incrementAndGet()
@@ -86,7 +96,7 @@ class AutoSaveRealRepositoryCancellationTest : BaseTest() {
             }
         }
 
-        override fun deserialize(input: InputStream): Document = dnoteSerializer.deserialize(input)
+        override fun open(file: File, mode: OpenMode): OpenedDocument = dnoteSerializer.open(file, mode)
     }
 
     @Before
@@ -131,7 +141,7 @@ class AutoSaveRealRepositoryCancellationTest : BaseTest() {
             indexStore = indexStore,
             applicationScope = applicationScope,
             thumbnailGenerator = object : ThumbnailGenerator {
-                override suspend fun generate(document: Document, outputFile: File): Boolean {
+                override suspend fun generate(document: Document, bodies: BodyLookup, outputFile: File): Boolean {
                     outputFile.parentFile?.mkdirs()
                     outputFile.writeBytes(byteArrayOf(0x52, 0x49, 0x46, 0x46))
                     return true
@@ -176,7 +186,7 @@ class AutoSaveRealRepositoryCancellationTest : BaseTest() {
         // 전제 — 취소가 저장 안(직렬화 직후)에서 요청됐고, 쓰기는 끝까지 돌아 본 파일을 교체했다.
         // 이 전제가 없으면 취소가 debounce 대기 등 저장 밖에 착지해도 마커가 없어 공허 통과한다.
         assertThat(hookedSerializeCalls.get()).isEqualTo(1)
-        assertThat(plainDocumentRepository.loadDocument(item.sourceUri).metadata?.createdAt)
+        assertThat(plainDocumentRepository.openDocumentForTest(item.sourceUri).metadata?.createdAt)
             .isEqualTo(EDITED_MARKER)
 
         assertThat(saveFailureStore.get(item.id)).isNull()
@@ -197,7 +207,7 @@ class AutoSaveRealRepositoryCancellationTest : BaseTest() {
         libraryRepository.awaitThumbnailIdle()
 
         assertThat(hookedSerializeCalls.get()).isEqualTo(1)
-        assertThat(plainDocumentRepository.loadDocument(item.sourceUri).metadata?.createdAt)
+        assertThat(plainDocumentRepository.openDocumentForTest(item.sourceUri).metadata?.createdAt)
             .isEqualTo(EDITED_MARKER)
         assertThat(saveFailureStore.get(item.id)).isNull()
         assertThat(recoveryFilesFor(item.id)).isEmpty()
@@ -231,6 +241,7 @@ class AutoSaveRealRepositoryCancellationTest : BaseTest() {
             saveFailureStore = saveFailureStore,
             recoverySnapshotStore = recoverySnapshotStore,
             logger = NoOpLogger,
+            bodyStore = { TestBodies.store },
         )
     }
 

@@ -486,7 +486,7 @@ class ActionViewEditorIntegrationTest {
      */
     @Test
     fun avEditor1C_corruptActionViewThenRecreate_preservesLibraryWithoutImport() = runBlocking {
-        // (1) 손상된 fixture (ZIP 헤더 없음 → magic 게이트에서 NOT_A_ZIP 거부)
+        // (1) 손상된 fixture (ZIP 헤더 없음 → 스테이징 복사의 앞부분 판정에서 NOT_A_ZIP 거부)
         val corruptFile = helper.createTempFixture(
             name = "av-editor-1-c-corrupt.dnote",
             bytes = byteArrayOf(0x00, 0x01, 0x02, 0x03, 0x99.toByte(), 0xFF.toByte()),

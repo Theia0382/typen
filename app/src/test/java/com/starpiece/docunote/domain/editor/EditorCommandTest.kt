@@ -12,7 +12,8 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testImage
 
 /**
  * [EditorCommand] sealed interface 의 자식 구성 / data class equality / exhaustive when
@@ -180,11 +181,11 @@ class EditorCommandTest {
         assertNotEquals(commandA, commandC)
     }
 
-    private fun imageElement(elementId: ElementId): ImageElement = ImageElement(
+    private fun imageElement(elementId: ElementId): ImageElement = testImage(
         id = elementId,
         bounds = RectEMU(left = 0, top = 0, right = 100, bottom = 100),
         zOrder = 0,
-        media = testImageMedia("media/test.png"),
+        media = testMedia("media/test.png"),
         mimeType = "image/png"
     )
 

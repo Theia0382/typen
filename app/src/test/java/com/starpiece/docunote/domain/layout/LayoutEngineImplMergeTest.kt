@@ -29,6 +29,7 @@ import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import org.junit.Assert.assertThrows
 import org.junit.Test
+import com.starpiece.docunote.testStroke
 
 /**
  *   — `LayoutEngineImpl.merge` 6-step atomic transaction 자체 검증 단위 테스트.
@@ -110,7 +111,7 @@ class LayoutEngineImplMergeTest {
         bounds: RectEMU,
         id: ElementId = ElementId.generate(),
         zOrder: Int = 0
-    ): StrokeElement = StrokeElement(
+    ): StrokeElement = testStroke(
         id = id,
         bounds = bounds,
         zOrder = zOrder,

@@ -13,7 +13,10 @@ import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
+import com.starpiece.docunote.domain.document.body.BodyUnavailableException
+import com.starpiece.docunote.domain.document.body.ImageLod
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
+import com.starpiece.docunote.presentation.rendering.allowsLod
 import com.starpiece.docunote.presentation.rendering.ResolvedCropChrome
 import com.starpiece.docunote.presentation.rendering.ResolvedHandleChrome
 import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
@@ -31,7 +34,8 @@ import kotlin.math.roundToInt
  * [CanvasTransformHelper.withElementTransform]를 사용하여 이동/회전/스케일 변환을 적용합니다.
  *
  * 렌더링 경로:
- * 1. [ImageBitmapCache]에서 Bitmap 조회 (referenceKey -> raw byte -> Bitmap 디코딩 + LRU 캐시)
+ * 1. [ImageBitmapCache]에서 Bitmap 조회 (원본 키 -> 원본 바이트 -> Bitmap 디코딩 + LRU 캐시. 원본이 메모리에 없으면 화면은
+ *    LOD 를 디코딩하고, PDF · 썸네일은 실패한다)
  * 2. EMU 좌표 -> Pixel 좌표 변환
  * 3. [CanvasTransformHelper.withElementTransform]으로 transform 적용
  * 4. [Canvas.drawBitmap]으로 렌더링 ([com.starpiece.docunote.domain.image.model.ImageStyle.crop]
@@ -77,8 +81,8 @@ class ImageRendererImpl(
      * 동일함을 가정한다. DI Module 에서 매체별 DPI 가 정확히 주입되도록 wire 한다.
      *
      * @param canvas 렌더링 대상 [Canvas]. 호출자가 page-local 좌표계로 정렬한 상태.
-     * @param element 렌더링할 [ImageElement] (media reference / anchor / size).
-     * @param mediaContext 매체별 DPI / 색상 공간 / target context.
+     * @param element 렌더링할 [ImageElement] (원본 키 / LOD / anchor / size).
+     * @param mediaContext 매체별 DPI / 색상 공간 / target / 원본 본문 조회.
      */
     override fun render(
         canvas: Canvas,
@@ -86,7 +90,7 @@ class ImageRendererImpl(
         mediaContext: RenderMediaContext
     ) {
         // Bitmap 디코딩 + Transform + placeholder 알고리즘에 위임한다.
-        renderImageElement(canvas, element)
+        renderImageElement(canvas, element, mediaContext)
     }
 
 
@@ -304,18 +308,28 @@ class ImageRendererImpl(
      * @param element 렌더링할 ImageElement
      */
     /**
-     * bitmap 해석 단일 지점(SSoT) — [element] 의 미디어([ImageElement.media])로 [imageBitmapCache] 를
-     * 조회한다. cache miss 시에만 그 미디어의 원본 바이트를 디코딩한다. 디코딩에 실패하면 null →
-     * placeholder fallback.
+     * bitmap 해석 단일 지점(SSoT) — [element] 의 원본을 [RenderMediaContext.bodies] 에서 찾아 [imageBitmapCache] 를
+     * 조회한다. 원본이 없으면 화면([RenderMediaContext.target] = Screen)에서만 그 element 의 LOD 를 쓰고, PDF · 썸네일은
+     * [BodyUnavailableException] 을 던진다(그 매체는 언제나 원본). cache miss 시에만 디코딩하고, 디코딩에 실패하거나
+     * LOD 가 [ImageLod.Undecodable] 이면 null → placeholder fallback.
      *
      * committed 렌더([renderImageElement])와 crop 편집 프리뷰([renderCropPreview])가 동일 캐시를
      * 공유해 중복 디코딩 0 을 보장하며, bitmap 해석 idiom 이 한 곳에만 존재하도록 한다(DRY/SSoT).
      */
-    private fun resolveBitmap(element: ImageElement): Bitmap? =
-        imageBitmapCache.get(element.media)
+    private fun resolveBitmap(element: ImageElement, mediaContext: RenderMediaContext): Bitmap? {
+        val body = mediaContext.bodies.peek(element.body)
+        return when {
+            body != null -> imageBitmapCache.get(element.body, body)
+            !mediaContext.target.allowsLod -> throw BodyUnavailableException(element.body.raw)
+            else -> when (val lod = element.lod) {
+                is ImageLod.Encoded -> imageBitmapCache.getLod(element.body, lod)
+                ImageLod.Undecodable -> null
+            }
+        }
+    }
 
-    private fun renderImageElement(canvas: Canvas, element: ImageElement) {
-        // [ImageElement] 가 가진 미디어(참조 키 + 원본 바이트)를 [imageBitmapCache] 에 query — cache miss
+    private fun renderImageElement(canvas: Canvas, element: ImageElement, mediaContext: RenderMediaContext) {
+        // [ImageElement] 의 원본(없으면 화면에서 LOD)을 [imageBitmapCache] 에 query — cache miss
         //   시 그 바이트를 디코딩한다. 디코딩 실패 시 placeholder fallback.
 
         // EMU → Pixel 좌표 변환은 RectEMU 와 호환 (필드명 변경 없음).
@@ -327,7 +341,7 @@ class ImageRendererImpl(
         dstRect.set(left, top, right, bottom)
 
         // Bitmap 캐시 조회 (단일 해석 지점 SSoT — [resolveBitmap]).
-        val bitmap = resolveBitmap(element)
+        val bitmap = resolveBitmap(element, mediaContext)
 
         // Transform pivot 은 가시 crop-window 중심(element.bounds.center)이다. crop 이미지의
         // 회전/스케일이 가시 crop-window 중심을 돌아 편집 프리뷰([renderCropPreview])·핸들
@@ -450,7 +464,7 @@ class ImageRendererImpl(
         val frame = ImageCropGeometry.uncrop(element.bounds, element.style.crop)
 
         // Bitmap 캐시 조회 (committed 렌더와 동일 해석 지점 [resolveBitmap] 재사용 — 중복 디코딩 0).
-        val bitmap = resolveBitmap(element)
+        val bitmap = resolveBitmap(element, mediaContext)
 
         // F(pixel) — full source draw 대상.
         val fLeft = CoordinateSystem.emuToPixel(frame.left, dpi)

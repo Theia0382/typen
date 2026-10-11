@@ -154,7 +154,7 @@ class MainActivity : ComponentActivity() {
     /**
      * ACTION_VIEW + data != null 만 통과시키는 필터 (KISS).
      *
-     * 형식 검증(magic bytes → manifest → 본문 역직렬화 3단 게이트)은 importFromStream
+     * 형식 검증(앞부분 판정 → ZIP 검사 게이트 → 열기 → 본문 선검증)은 importFromStream
      * 단계에서 처리되므로 여기서는 최소 조건만 검사한다. LAUNCHER intent 등은 null 반환으로
      * 무시된다.
      */

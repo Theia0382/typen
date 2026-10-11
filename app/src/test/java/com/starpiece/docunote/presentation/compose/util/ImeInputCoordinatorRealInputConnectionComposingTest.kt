@@ -33,6 +33,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.docunote.TestBodies
 
 /**
  * 실 `InputConnection` 이 조합 갱신을 호출마다 [ImeInputCoordinator] 에 전달하는 구간의 봉인
@@ -118,7 +119,7 @@ class ImeInputCoordinatorRealInputConnectionComposingTest : BaseTest() {
             layoutEngine = stubLayoutEngine,
             undoStack = DefaultUndoStack(bufferWindowMs = 0L)
         )
-        viewModel = EditorViewModel(editorEngine = realEngine, initialDocument = built.document)
+        viewModel = EditorViewModel(editorEngine = realEngine, initialDocument = built.document, initialBodies = TestBodies.store)
         coordinator = ImeInputCoordinator(
             dispatch = viewModel::dispatch,
             notifyComposing = viewModel::notifyComposingStateChanged,

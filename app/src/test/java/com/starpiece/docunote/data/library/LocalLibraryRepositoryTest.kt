@@ -1,8 +1,10 @@
 package com.starpiece.docunote.data.library
 
+import com.starpiece.docunote.domain.document.body.BodyOrigins
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.data.serializer.OpenMode
 import com.starpiece.docunote.data.file.LocalFileManager
 import com.starpiece.docunote.data.library.index.LibraryIndexFile
 import com.starpiece.docunote.data.library.index.LibraryIndexStore
@@ -11,6 +13,7 @@ import com.starpiece.docunote.data.repository.LocalDocumentRepository
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
 import com.starpiece.docunote.data.serializer.dnote.FormatDetectorTestFixtures
+import com.starpiece.docunote.presentation.util.importFailureMessage
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.DocumentMetadata
@@ -30,6 +33,7 @@ import com.starpiece.docunote.domain.document.validation.DocumentValidator
 import com.starpiece.docunote.domain.exception.CorruptedContainerException
 import com.starpiece.docunote.domain.exception.DeserializationException
 import com.starpiece.docunote.domain.exception.FileNotFoundException
+import com.starpiece.docunote.domain.exception.InputTooLargeException
 import com.starpiece.docunote.domain.exception.InvalidDnoteFormatException
 import com.starpiece.docunote.domain.export.PdfExporter
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
@@ -53,6 +57,7 @@ import com.starpiece.docunote.domain.library.repository.SaveFailureRecord
 import com.starpiece.docunote.domain.library.repository.SaveFailureStore
 import com.starpiece.docunote.domain.library.repository.ViewportAnchorStore
 import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
+import com.starpiece.docunote.testing.ImportFixtureFiles
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -61,6 +66,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
@@ -70,6 +76,7 @@ import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Before
@@ -80,9 +87,22 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import com.starpiece.docunote.deserializeDocument
+import com.starpiece.docunote.openDocumentForTest
+import com.starpiece.docunote.export
+import com.starpiece.docunote.generate
+import com.starpiece.docunote.record
+import com.starpiece.docunote.saveDocument
+import com.starpiece.docunote.serialize
+import com.starpiece.docunote.TestImageLodEncoder
+import com.starpiece.docunote.domain.document.body.BodyLookup
+import com.starpiece.docunote.domain.document.repository.OpenedDocument
+import com.starpiece.docunote.domain.document.body.MemoryBodyStore
 
 /**
  * [LocalLibraryRepository] 단위 테스트
@@ -128,6 +148,9 @@ class LocalLibraryRepositoryTest : BaseTest() {
  private lateinit var fileManager: LocalFileManager
  private lateinit var documentRepository: DocumentRepository
  private lateinit var dnoteSerializer: DnoteDocumentSerializer
+
+ /** 스테이징 파일을 실제로 여는 문서 저장소 — Import 의 열기만 이쪽으로 보낸다(setUp). */
+ private lateinit var realDocumentRepository: LocalDocumentRepository
  private lateinit var indexStore: LibraryIndexStore
  private lateinit var applicationScope: CoroutineScope
  private lateinit var thumbnailGenerator: ThumbnailGenerator
@@ -185,23 +208,29 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  val context = ApplicationProvider.getApplicationContext<android.content.Context>()
  fileManager = LocalFileManager(context)
- dnoteSerializer = DnoteDocumentSerializer()
+ dnoteSerializer = DnoteDocumentSerializer(TestImageLodEncoder)
+ realDocumentRepository = LocalDocumentRepository(fileManager, dnoteSerializer)
  documentRepository = mockk(relaxed = true)
 
  // 기본 mock: createDocument → 빈 Document 반환
  coEvery { documentRepository.createDocument() } returns Document.createEmpty()
- // loadDocument → 빈 Document (rename 시 호출됨)
- coEvery { documentRepository.loadDocument(any()) } returns Document.createEmpty()
+ // 이름 변경 · 썸네일 확보 · PDF 는 단발 연산으로 연다 → 빈 Document
+ coEvery { documentRepository.openForOperation(any()) } returns OpenedDocument(Document.createEmpty(), MemoryBodyStore())
+ // Import 는 스테이징 파일(cacheDir/dnote-import/)을 실제로 연다 — 표시명 폴백(문서 metadata) · 다시 쓰기가 가져온 문서를
+ // 쓰므로, 빈 Document 를 돌려주면 Import 가 입력과 무관한 문서를 등재해 가드가 입력을 보지 않는다.
+ coEvery { documentRepository.openForOperation(match { it.contains("${File.separator}dnote-import${File.separator}") }) } coAnswers {
+ realDocumentRepository.openForOperation(firstArg())
+ }
  // LocalLibraryRepository.createDocument / rename 이
  // 더 이상 dnoteSerializer 직접 호출하지 않고 documentRepository.saveDocument 에 위임.
  // 본 mock 은 production LocalDocumentRepository.saveDocument 와 동등한 동작을 제공
- // (DnoteDocumentSerializer 1-arg 호출 → manifest.displayName SSoT 영속화). T15 / T18 /
+ // (표시명 인자 없는 DnoteDocumentSerializer 호출 → manifest.displayName SSoT 영속화). T15 / T18 /
  // T19 의 .dnote scan-based 자가 복구가 정상 동작합니다.
- coEvery { documentRepository.saveDocument(any(), any()) } answers {
+ coEvery { documentRepository.saveDocument(any(), any(), any()) } answers {
  val doc = firstArg<Document>()
- val path = secondArg<String>()
+ val path = thirdArg<String>()
  File(path).outputStream().use { os ->
- dnoteSerializer.serialize(doc, os)
+ dnoteSerializer.serialize(doc, secondArg(), os)
  }
  }
  // deleteDocument는 실제로 파일을 삭제
@@ -256,7 +285,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  generatedThumbnailFiles.clear()
  thumbnailGenerateResult = true
  thumbnailGenerator = object : ThumbnailGenerator {
- override suspend fun generate(document: Document, outputFile: File): Boolean {
+ override suspend fun generate(document: Document, bodies: BodyLookup, outputFile: File): Boolean {
  generatedThumbnailFiles.add(outputFile)
  return if (thumbnailGenerateResult) {
  outputFile.parentFile?.mkdirs()
@@ -275,7 +304,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  // PdfExporter mock — LR-1~3 에서 기본 success.
  // 개별 테스트가 필요 시 coEvery 로 재정의합니다.
  pdfExporter = mockk(relaxed = true) {
- coEvery { export(any(), any()) } returns Result.success(Unit)
+ coEvery { export(any(), any(), any()) } returns Result.success(Unit)
  }
 
  repository = LocalLibraryRepository(
@@ -324,10 +353,10 @@ class LocalLibraryRepositoryTest : BaseTest() {
  }
 
  /**
- * 빈 Document 에 [displayName] 을 metadata 로 사전 반영한 뒤 1-arg `serialize` 로
+ * 빈 Document 에 [displayName] 을 metadata 로 사전 반영한 뒤 표시명 인자 없는 `serialize` 로
  * .dnote 직렬화한 결과를 [target] 에 작성합니다
  *
- * 1-arg API 정합 — 2-arg `serialize(doc, out, displayName)` 폐기에 따라
+ * 표시명 인자 없는 API 정합 — 2-arg `serialize(doc, out, displayName)` 폐기에 따라
  * 본 헬퍼는 외부 .dnote 파일 시뮬레이션 (T17 orphan / T34 orphan / T26~ external import)
  * 의 단일 작성 진입점입니다 (DRY).
  */
@@ -345,7 +374,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  /**
  * mimetype 내용이 [DnoteFormat.MIME_TYPE] 과 다르면서 manifest.json 을 동봉한 .dnote ZIP.
  *
- * import 게이트의 magic(S2) 판정이 manifest(S3) 파싱보다 먼저 실행됨을 검증하는
+ * Import 검사 게이트의 magic 판정이 열기(manifest 해석)보다 먼저 실행됨을 검증하는
  * fixture — manifest.json 이 존재해도 mismatch 판정이 우선 거부한다 (T-R2).
  */
  private fun createMismatchedMimetypeWithManifestBytes(actualMime: String): ByteArray {
@@ -373,7 +402,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  * 정상 mimetype + 정상(빈 parts) manifest.json + 지정 document.json 내용을 가진 .dnote ZIP.
  *
  * manifest.parts 가 비어 있어 체크섬 검증을 통과하므로, [documentJsonContent] 만으로
- * 본문 선검증(S4) 게이트의 성공/실패를 가른다 (T-R5).
+ * 열기(document.json 해석)의 성공/실패를 가른다 (T-R5).
  */
  private fun createDnoteBytesWithDocumentJson(documentJsonContent: String): ByteArray {
  val baos = ByteArrayOutputStream()
@@ -389,8 +418,9 @@ class LocalLibraryRepositoryTest : BaseTest() {
  zos.write(mimeBytes)
  zos.closeEntry()
 
+ // 2.x 컨테이너 — 체크섬 part 없이 document.json 을 바로 해석하는 2.x reader 의 본문 게이트를 본다.
  zos.putNextEntry(ZipEntry(DnoteFormat.MANIFEST_ENTRY_NAME))
- zos.write("{}".toByteArray(Charsets.UTF_8))
+ zos.write("""{"formatVersion":"2.7"}""".toByteArray(Charsets.UTF_8))
  zos.closeEntry()
 
  zos.putNextEntry(ZipEntry(DnoteFormat.DOCUMENT_ENTRY_NAME))
@@ -1092,7 +1122,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val restored = newRepo.get(item.id)
  assertThat(restored).isNotNull()
  assertThat(restored!!.sourceUri).isEqualTo(File(fileManager.getDefaultDirectory(), "${item.id}.dnote").absolutePath)
- File(restored.sourceUri).inputStream().use { input -> dnoteSerializer.deserialize(input) }
+ File(restored.sourceUri).inputStream().use { input -> dnoteSerializer.deserializeDocument(input) }
  assertThat(indexFilePath().readText(Charsets.UTF_8)).doesNotContain(stalePath)
  } finally {
  newScope.cancel()
@@ -1179,7 +1209,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val orphanFile = File(fileManager.getDefaultDirectory(), orphanFileName)
 
  withContext(Dispatchers.IO) {
- // — 1-arg + metadata SSoT
+ // — 표시명 인자 없음 + metadata SSoT
  writeDnoteWithDisplayName(orphanFile, "T17 Orphan")
  }
  assertThat(orphanFile.exists()).isTrue()
@@ -1386,7 +1416,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val context = ApplicationProvider.getApplicationContext<android.content.Context>()
  val orphanFiles = java.util.concurrent.CopyOnWriteArrayList<File>()
  val slowGenerator = object : ThumbnailGenerator {
- override suspend fun generate(document: Document, outputFile: File): Boolean {
+ override suspend fun generate(document: Document, bodies: BodyLookup, outputFile: File): Boolean {
  // 100ms 지연 — delete 가 그 사이에 발생할 시간 확보
  kotlinx.coroutines.delay(100)
  orphanFiles.add(outputFile)
@@ -1484,13 +1514,12 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  assertThat(outcome).isEqualTo(SaveDocumentOutcome.SAVED)
  // 본문 write 위임 — createDocument(빈 문서) 1회 + saveDocument 1회 = sourceUri 로 2회
- coVerify(exactly = 2) { documentRepository.saveDocument(any(), eq(item.sourceUri)) }
+ coVerify(exactly = 2) { documentRepository.saveDocument(any(), any(), eq(item.sourceUri)) }
  // saveDocument 호출 시 전달 Document 의 본문이 그대로 위임됨 — 표시명은 항목 표시명으로 맞춰 쓴다
  coVerify(exactly = 1) {
  documentRepository.saveDocument(
- match { it.id == newDoc.id && it.pages === newDoc.pages && it.metadata?.displayName == "S5-1 위임" },
- eq(item.sourceUri),
- )
+ match { it.id == newDoc.id && it.pages === newDoc.pages && it.metadata?.displayName == "S5-1 위임" }, any(),
+ eq(item.sourceUri))
  }
  }
 
@@ -1505,7 +1534,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  // 별도 generator 를 주입한 전용 repo 로 순서를 관찰한다.
  val order = mutableListOf<String>()
  val orderingGenerator = object : ThumbnailGenerator {
- override suspend fun generate(document: Document, outputFile: File): Boolean {
+ override suspend fun generate(document: Document, bodies: BodyLookup, outputFile: File): Boolean {
  order.add("thumbnail")
  generatedThumbnailFiles.add(outputFile)
  outputFile.parentFile?.mkdirs()
@@ -1537,11 +1566,11 @@ class LocalLibraryRepositoryTest : BaseTest() {
  order.clear()
 
  // 본문 write 위임을 순서 리스트에 기록 (sourceUri 직렬화 유지)
- coEvery { documentRepository.saveDocument(any(), eq(item.sourceUri)) } answers {
+ coEvery { documentRepository.saveDocument(any(), any(), eq(item.sourceUri)) } answers {
  order.add("body-write")
  val doc = firstArg<Document>()
- val path = secondArg<String>()
- File(path).outputStream().use { os -> dnoteSerializer.serialize(doc, os) }
+ val path = thirdArg<String>()
+ File(path).outputStream().use { os -> dnoteSerializer.serialize(doc, secondArg(), os) }
  }
 
  orderingRepo.saveDocument(item.id, documentWithText("s5-2-doc", "S5-2 본문"))
@@ -1575,7 +1604,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  assertThat(outcome).isEqualTo(SaveDocumentOutcome.TARGET_ABSENT)
  // 미지의 itemId → 어떤 sourceUri 로도 추가 본문 write 없음 (createDocument 1회만)
- coVerify(exactly = 1) { documentRepository.saveDocument(any(), eq(item.sourceUri)) }
+ coVerify(exactly = 1) { documentRepository.saveDocument(any(), any(), eq(item.sourceUri)) }
  // 썸네일 생성도 추가 트리거 안 됨
  assertThat(generatedThumbnailFiles.size).isEqualTo(genCountBefore)
  }
@@ -1594,7 +1623,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  // 디스크 .dnote 를 실제 deserialize → 본문 복원 일치
  val restored = File(item.sourceUri).inputStream().use { input ->
- dnoteSerializer.deserialize(input)
+ dnoteSerializer.deserializeDocument(input)
  }
  val restoredText = (restored.pages.first() as PermanentPage)
  .flow.paragraphs.first().runs.first().text
@@ -1631,7 +1660,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  // 디스크 .dnote 를 실제 deserialize → 자식 chain 구조 왕복 일치
  val restored = File(item.sourceUri).inputStream().use { input ->
- dnoteSerializer.deserialize(input)
+ dnoteSerializer.deserializeDocument(input)
  }
  val restoredParent = restored.pages.first { it.id == page.id } as PermanentPage
  assertThat(restoredParent.ephemeralPageIds).isEqualTo(parent.ephemeralPageIds)
@@ -1839,7 +1868,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val item = repository.createDocument(displayName = "LLR-SAVE-3")
  repository.awaitThumbnailIdle()
  val before = repository.get(item.id)!!.modifiedAt
- coEvery { documentRepository.saveDocument(any(), eq(item.sourceUri)) } throws
+ coEvery { documentRepository.saveDocument(any(), any(), eq(item.sourceUri)) } throws
  java.io.IOException("simulated write failure")
 
  withContext(Dispatchers.IO) { Thread.sleep(20) }
@@ -1863,8 +1892,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val item = repository.createDocument(displayName = "LLR-SAVE-4")
  repository.awaitThumbnailIdle()
  val before = repository.get(item.id)!!.modifiedAt
- coEvery { documentRepository.saveDocument(any(), eq(item.sourceUri)) } answers {
- File(secondArg<String>()).outputStream().use { os -> dnoteSerializer.serialize(firstArg(), os) }
+ coEvery { documentRepository.saveDocument(any(), any(), eq(item.sourceUri)) } answers {
+ File(thirdArg<String>()).outputStream().use { os -> dnoteSerializer.serialize(firstArg(), secondArg(), os) }
  throw kotlinx.coroutines.CancellationException("simulated cancel after write")
  }
 
@@ -1972,7 +2001,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val generationCount = java.util.concurrent.atomic.AtomicInteger(0)
  val stagingTargets = java.util.concurrent.CopyOnWriteArrayList<File>()
  val serializingGenerator = object : ThumbnailGenerator {
- override suspend fun generate(document: Document, outputFile: File): Boolean {
+ override suspend fun generate(document: Document, bodies: BodyLookup, outputFile: File): Boolean {
  stagingTargets.add(outputFile)
  if (!inFlight.compareAndSet(false, true)) {
  concurrentViolation.set(true)
@@ -2173,7 +2202,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  val finalFile = File(context.cacheDir, "library/thumbnails/${item.id}.webp")
  assertThat(finalFile.delete()).isTrue()
- coEvery { documentRepository.loadDocument(any()) } throws
+ coEvery { documentRepository.openForOperation(any()) } throws
  FileNotFoundException("simulated load failure for ensureThumbnail")
  val baselineCount = generatedThumbnailFiles.size
 
@@ -2192,7 +2221,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val context = ApplicationProvider.getApplicationContext<android.content.Context>()
  val generationCount = java.util.concurrent.atomic.AtomicInteger(0)
  val delayedGenerator = object : ThumbnailGenerator {
- override suspend fun generate(document: Document, outputFile: File): Boolean {
+ override suspend fun generate(document: Document, bodies: BodyLookup, outputFile: File): Boolean {
  generationCount.incrementAndGet()
  kotlinx.coroutines.delay(50)
  outputFile.parentFile?.mkdirs()
@@ -2269,7 +2298,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val inFlight = java.util.concurrent.atomic.AtomicBoolean(false)
  val stagingTargets = java.util.concurrent.CopyOnWriteArrayList<File>()
  val serializingGenerator = object : ThumbnailGenerator {
- override suspend fun generate(document: Document, outputFile: File): Boolean {
+ override suspend fun generate(document: Document, bodies: BodyLookup, outputFile: File): Boolean {
  stagingTargets.add(outputFile)
  if (!inFlight.compareAndSet(false, true)) {
  concurrentViolation.set(true)
@@ -2336,7 +2365,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  val finalFile = File(context.cacheDir, "library/thumbnails/${item.id}.webp")
  assertThat(finalFile.delete()).isTrue()
- coEvery { documentRepository.loadDocument(any()) } throws
+ coEvery { documentRepository.openForOperation(any()) } throws
  FileNotFoundException("simulated load failure for remembered-failure guard")
 
  val first = repository.ensureThumbnail(item.id)
@@ -2344,7 +2373,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  assertThat(first).isNull()
  assertThat(second).isNull()
- coVerify(exactly = 1) { documentRepository.loadDocument(any()) }
+ coVerify(exactly = 1) { documentRepository.openForOperation(any()) }
  }
 
  /**
@@ -2365,12 +2394,12 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  val finalFile = File(context.cacheDir, "library/thumbnails/${item.id}.webp")
  assertThat(finalFile.delete()).isTrue()
- coEvery { documentRepository.loadDocument(any()) } throws
+ coEvery { documentRepository.openForOperation(any()) } throws
  FileNotFoundException("simulated load failure before save")
  assertThat(repository.ensureThumbnail(item.id)).isNull()
- coVerify(exactly = 1) { documentRepository.loadDocument(any()) }
+ coVerify(exactly = 1) { documentRepository.openForOperation(any()) }
 
- coEvery { documentRepository.loadDocument(any()) } returns Document.createEmpty()
+ coEvery { documentRepository.openForOperation(any()) } returns OpenedDocument(Document.createEmpty(), MemoryBodyStore())
  repository.saveDocument(item.id, Document.createEmpty())
  repository.awaitThumbnailIdle()
  assertThat(finalFile.delete()).isTrue()
@@ -2379,7 +2408,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  assertThat(path).isNotNull()
  assertThat(File(path!!).exists()).isTrue()
- coVerify(exactly = 2) { documentRepository.loadDocument(any()) }
+ coVerify(exactly = 2) { documentRepository.openForOperation(any()) }
  }
 
  /**
@@ -2403,7 +2432,30 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(first).isNull()
  assertThat(second).isNull()
  assertThat(generatedThumbnailFiles).hasSize(2)
- coVerify(exactly = 1) { documentRepository.loadDocument(any()) }
+ coVerify(exactly = 1) { documentRepository.openForOperation(any()) }
+ }
+
+ /**
+ * LLR-ET-10: 본문 로드가 메모리 부족([OutOfMemoryError])으로 끝나도 예외 로드 실패(LLR-ET-7)와 같이 실패를
+ * 기억하고 `null` 을 돌려준다 — `Error` 가 확보 밖으로 새면 Library 카드의 코루틴에서 앱이 종료된다.
+ */
+ @Test
+ fun LLR_ET_10_ensureThumbnail_outOfMemoryLoad_remembersFailure_loadsOnce() = runTest(testDispatcher) {
+ val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+ val item = repository.createDocument(displayName = "LLR-ET-10 메모리 부족")
+ repository.awaitThumbnailIdle()
+
+ val finalFile = File(context.cacheDir, "library/thumbnails/${item.id}.webp")
+ assertThat(finalFile.delete()).isTrue()
+ coEvery { documentRepository.openForOperation(any()) } throws
+ OutOfMemoryError("simulated out-of-memory load for ensureThumbnail")
+
+ val first = repository.ensureThumbnail(item.id)
+ val second = repository.ensureThumbnail(item.id)
+
+ assertThat(first).isNull()
+ assertThat(second).isNull()
+ coVerify(exactly = 1) { documentRepository.openForOperation(any()) }
  }
 
  // ================================================================
@@ -2717,13 +2769,13 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val context = ApplicationProvider.getApplicationContext<android.content.Context>()
  val externalDir = File(context.cacheDir, "external-test").apply { mkdirs() }
  val externalFile = File(externalDir, "external-${System.nanoTime()}.dnote")
- // — 1-arg + metadata SSoT
+ // — 표시명 인자 없음 + metadata SSoT
  writeDnoteWithDisplayName(externalFile, displayName)
  return externalFile to android.net.Uri.fromFile(externalFile)
  }
 
  /**
- * T26: importFromStream 성공 — 새 UUID + parsedItem.displayName 보존 + fileSize 측정
+ * T26: importFromStream 성공 — 새 UUID + 문서 metadata 표시명 폴백 + fileSize 측정
  *
  * 호출자가 InputStream 직접 보유 (file.inputStream() use 블록)하여 전달한다.
  */
@@ -2731,9 +2783,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  fun T26_importFromStream_success() = runTest(testDispatcher) {
  val (externalFile, _) = createExternalDnoteFile("T26 외부 문서")
  assertThat(externalFile.exists()).isTrue()
- val externalSize = externalFile.length()
 
- // displayName = null → manifest.displayName 폴백 ("T26 외부 문서")
+ // displayName = null → 문서 metadata 표시명 폴백 ("T26 외부 문서")
  val item = externalFile.inputStream().use { input ->
  repository.importFromStream(input, displayName = null)
  }
@@ -2742,7 +2793,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(item.id).isNotEmpty()
  assertThat(item.displayName).isEqualTo("T26 외부 문서")
 
- // 내부 baseDir 으로 복사됨 (D4)
+ // 내부 baseDir 에 다시 써서 등재됨 — 외부 파일과 내용은 같고 바이트는 다를 수 있다
  assertThat(item.sourceUri).isNotEqualTo(externalFile.absolutePath)
  assertThat(item.sourceUri).startsWith(fileManager.getDefaultDirectory())
  assertThat(File(item.sourceUri).exists()).isTrue()
@@ -2751,7 +2802,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(item.fileSize).isNotNull()
  assertThat(item.fileSize!!).isGreaterThan(0L)
  assertThat(item.fileSize).isEqualTo(File(item.sourceUri).length())
- assertThat(item.fileSize).isEqualTo(externalSize)
 
  // observeAll 추가
  val all = repository.observeAll().first()
@@ -2760,13 +2810,13 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  /**
  * T26b: importFromStream 의 displayName 우선순위 (D1) — 호출자 전달 displayName 우선,
- * null 시 manifest.displayName 폴백.
+ * null 시 문서 metadata 표시명 폴백.
  */
  @Test
  fun T26b_importFromStream_displayNamePriority() = runTest(testDispatcher) {
  val (externalFile, _) = createExternalDnoteFile("manifest 이름")
 
- // 호출자 displayName 명시 → manifest 무시하고 호출자 값 사용
+ // 호출자 displayName 명시 → 문서 표시명 무시하고 호출자 값 사용
  val item = externalFile.inputStream().use { input ->
  repository.importFromStream(input, displayName = "SAF 이름")
  }
@@ -2774,7 +2824,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  }
 
  /**
- * T26c: 인자 표시명이 없고 manifest 표시명도 비었으면 기본 표시명 생성기가 고른 이름을 쓴다 — 스테이징 파일
+ * T26c: 인자 표시명이 없고 문서 metadata 표시명도 비었으면 기본 표시명 생성기가 고른 이름을 쓴다 — 스테이징 파일
  * 이름(`import-…`)이 표시명이 되지 않는다.
  */
  @Test
@@ -2789,7 +2839,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(item.displayName).isEqualTo("새 문서")
  }
 
- /** T26d (대조): 인자 표시명이 없으면 비지 않은 manifest 표시명을 쓴다. */
+ /** T26d (대조): 인자 표시명이 없으면 비지 않은 문서 metadata 표시명을 쓴다. */
  @Test
  fun T26d_importFromStream_manifestNameUsedWhenArgumentAbsent() = runTest(testDispatcher) {
  val (externalFile, _) = createExternalDnoteFile("회의록")
@@ -2821,7 +2871,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  }
 
  /**
- * T28 (= Planning T-R3 강화): importFromStream 손상 .dnote (ZIP 형식 아님) → magic 게이트(S2) 가
+ * T28: importFromStream 손상 .dnote (ZIP 형식 아님) → 스테이징 복사의 앞부분 판정이
  * [InvalidDnoteFormatException] (reason=[InvalidDnoteFormatException.Reason.NOT_A_ZIP]) 로
  * 거부하고, 인덱스·library 디렉토리는 무변경이다.
  */
@@ -2856,12 +2906,11 @@ class LocalLibraryRepositoryTest : BaseTest() {
  }
 
  /**
- * T-R1 (magic 게이트 — MISSING_MIMETYPE_ENTRY): importFromStream 에 mimetype entry 가 없는 ZIP(manifest.json 만 보유) 을
- * 주입하면 magic 게이트(S2)가 [InvalidDnoteFormatException]
+ * T-R1 (첫 항목 판정 — MISSING_MIMETYPE_ENTRY): importFromStream 에 mimetype entry 가 없는 ZIP(manifest.json 만 보유) 을
+ * 주입하면 스테이징 복사의 앞부분 판정이 [InvalidDnoteFormatException]
  * (reason=[InvalidDnoteFormatException.Reason.MISSING_MIMETYPE_ENTRY]) 로 거부한다.
  *
- * manifest.json 이 실제로 존재해도 게이트 순서 불변식(S2 가 S3 보다 항상 먼저 실행)에
- * 따라 이 입력은 manifest 게이트에 도달하지 못한다.
+ * manifest.json 이 실제로 존재해도 첫 항목 판정이 열기(manifest 해석)보다 먼저라 이 입력은 열기에 도달하지 못한다.
  */
  @Test
  fun `T-R1 importFromStream missing mimetype entry rejected by magic gate`() = runTest(testDispatcher) {
@@ -2889,8 +2938,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  /**
  * T-R2: mimetype 내용이 다른 형식(EPUB)이면서 manifest.json 을 동봉한 ZIP 을 주입해도
- * magic 게이트(S2)가 [InvalidDnoteFormatException.Reason.MIMETYPE_CONTENT_MISMATCH] 로
- * 거부한다 — manifest 게이트(S3)로 넘어가지 않는다 (게이트 순서 불변식).
+ * Import 검사 게이트의 첫 단계(magic 판정)가 [InvalidDnoteFormatException.Reason.MIMETYPE_CONTENT_MISMATCH] 로
+ * 거부한다 — 열기(manifest 해석)로 넘어가지 않는다.
  */
  @Test
  fun `T-R2 importFromStream mismatched mimetype with manifest rejected by magic gate`() =
@@ -2919,10 +2968,12 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  /**
  * T-R4: magic 은 정상(mimetype entry 만 보유)이나 manifest.json 이 없는 ZIP 을 주입하면
- * manifest 게이트(S3)가 [CorruptedContainerException] 으로 거부한다.
+ * 열기가 거부한다 — 2.x 순차 reader 의 manifest 누락 [CorruptedContainerException] 을 문서 저장소가
+ * [DeserializationException] 으로 감싸 원인 사슬에 담는다(사슬의 몇 번째인지는 저장소 구현 소관이라 사슬 전체에서 찾는다).
+ * 사용자 문면은 손상 문구다.
  */
  @Test
- fun `T-R4 importFromStream missing manifest rejected by manifest gate`() = runTest(testDispatcher) {
+ fun `T-R4 importFromStream missing manifest rejected by open`() = runTest(testDispatcher) {
  val bytes = FormatDetectorTestFixtures.createValidDnoteBytes()
  // 첫 로드를 끝낸 뒤 기준을 잰다 — 인덱스 파일이 없으면 첫 로드가 재구성한 인덱스를 저장한다.
  repository.get("load-barrier")
@@ -2937,26 +2988,28 @@ class LocalLibraryRepositoryTest : BaseTest() {
  thrown = e
  }
 
- assertThat(thrown).isInstanceOf(CorruptedContainerException::class.java)
+ assertThat(thrown).isInstanceOf(DeserializationException::class.java)
+ assertThat(generateSequence(thrown) { it.cause }.any { it is CorruptedContainerException }).isTrue()
+ assertThat(importFailureMessage(thrown!!)).isEqualTo("Import 실패: 손상되었거나 호환되지 않는 .dnote 파일입니다")
  assertThat(repository.observeAll().first()).isEmpty()
  assertThat(File(fileManager.getDefaultDirectory()).listFiles()?.size ?: 0)
  .isEqualTo(baseDirCountBefore)
  }
 
  /**
- * T-R5 (D4 직접 가드): magic·manifest 는 정상이나 document.json 이 손상된 ZIP 을
- * 주입하면 본문 선검증(S4)이 [DeserializationException] 으로 거부하고, baseDir 에
+ * T-R5: magic·manifest 는 정상이나 document.json 이 손상된 ZIP 을
+ * 주입하면 열기가 [DeserializationException] 으로 거부하고, baseDir 에
  * 파일이 생성되지 않으며 tmp 파일도 잔존하지 않는다.
  *
- * `loadDocument` mock 은 실 [DnoteDocumentSerializer] 로 tmp 파일을 위임 역직렬화한다 —
+ * `openForOperation` mock 은 실 [DnoteDocumentSerializer] 로 tmp 파일을 위임 역직렬화한다 —
  * `throws` 로 재-stub 하면 fixture 내용과 무관하게 항상 예외가 던져져 이 게이트가 실제로
  * tmp 내용을 검사하는지 검증할 수 없다 (oracle 우회 금지).
  */
  @Test
  fun `T-R5 importFromStream corrupted document json rejected by content gate`() =
  runTest(testDispatcher) {
- coEvery { documentRepository.loadDocument(any()) } answers {
- File(firstArg<String>()).inputStream().use { dnoteSerializer.deserialize(it) }
+ coEvery { documentRepository.openForOperation(any()) } answers {
+ dnoteSerializer.open(File(firstArg<String>()), OpenMode.SINGLE_OPERATION)
  }
 
  val bytes = createDnoteBytesWithDocumentJson("not valid json {")
@@ -2979,23 +3032,17 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(repository.observeAll().first()).isEmpty()
  assertThat(File(fileManager.getDefaultDirectory()).listFiles()?.size ?: 0)
  .isEqualTo(baseDirCountBefore)
- // tmp 파일 무잔존 (finally 정리 — 거부 경로 포함, D4 방침 7)
+ // tmp 파일 무잔존 (finally 정리 — 거부 경로 포함)
  assertThat(tmpDir.listFiles()?.toList().orEmpty()).isEmpty()
  }
 
  /**
- * T-R6 (positive control, R5②): 정상 .dnote 는 3 단 게이트를 모두 통과해 import 에
- * 성공하고, 본문 선검증(S4)이 tmp 파일(경로에 "dnote-import" 포함)을 대상으로 정확히
- * 1 회 호출된다 — D4 전진 이동(baseDir 이 아닌 tmp 경로로 호출됨)과 S7 비용 중립
- * (loadDocument 총 호출 1 회)을 실행으로 고정한다.
+ * T-R6 (positive control): 정상 .dnote 는 Import 의 검사 · 열기 · 본문 선검증을 모두 통과해 import 에
+ * 성공하고, 열기([DocumentRepository.openForOperation])가 스테이징 파일(경로에 "dnote-import" 포함)을 대상으로 정확히
+ * 1 회 호출된다 — 라이브러리 경로가 아니라 스테이징 경로를 열고, 문서 열기는 Import 한 번에 1 회임을 실행으로 고정한다.
  */
  @Test
  fun `T-R6 importFromStream valid dnote succeeds and loads tmp path once`() = runTest(testDispatcher) {
- val realDocumentRepository = LocalDocumentRepository(fileManager, dnoteSerializer)
- coEvery { documentRepository.loadDocument(any()) } coAnswers {
- realDocumentRepository.loadDocument(firstArg())
- }
-
  val context = ApplicationProvider.getApplicationContext<android.content.Context>()
  val externalDir = File(context.cacheDir, "external-valid").apply { mkdirs() }
  val externalFile = File(externalDir, "valid-${System.nanoTime()}.dnote")
@@ -3007,9 +3054,183 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  assertThat(item.id).isNotEmpty()
  assertThat(File(item.sourceUri).exists()).isTrue()
- coVerify(exactly = 1) { documentRepository.loadDocument(any()) }
+ coVerify(exactly = 1) { documentRepository.openForOperation(any()) }
  coVerify(exactly = 1) {
- documentRepository.loadDocument(match { it.contains("dnote-import") })
+ documentRepository.openForOperation(match { it.contains("dnote-import") })
+ }
+ }
+
+ // ================================================================
+ // Import 의 잠금 · 줄 세움 · 앞부분 판정 · 남은 스테이징 정리
+ // ================================================================
+
+ /**
+ * Import 는 스테이징 복사 · 검사 동안 저장소 잠금을 쥐지 않는다 — 입력이 복사 도중 멈춘 사이에도 다른 Library 연산(문서
+ * 생성 — 저장소 잠금 안에서 돈다)이 끝난다. 막힌 입력이 풀리면 Import 도 끝난다.
+ */
+ @Test
+ fun `Import 복사 중에도 저장소 잠금을 쥐지 않아 문서 생성이 끝난다`() = runTest(testDispatcher) {
+ repository.get("load-barrier")
+ val (externalFile, _) = createExternalDnoteFile("잠금 밖 복사")
+ val gated = GatedInputStream(externalFile.readBytes(), gateAfter = 64)
+
+ val importJob = async { repository.importFromStream(gated, displayName = "가져옴") }
+ runCurrent()
+ withContext(Dispatchers.IO) { assertThat(gated.reachedGate.await(5, TimeUnit.SECONDS)).isTrue() }
+
+ val created = withContext(Dispatchers.Default) { withTimeout(2_000) { repository.createDocument("잠금 대조") } }
+ assertThat(created.displayName).isEqualTo("잠금 대조")
+
+ // 대조: 입력을 풀면 Import 도 끝나 항목이 둘이 된다
+ gated.release.countDown()
+ val imported = importJob.await()
+ assertThat(repository.observeAll().first().map { it.id }).containsExactly(created.id, imported.id)
+ }
+
+ /**
+ * Import 끼리는 줄 선다 — 첫 Import 가 복사 도중 멈춘 사이 띄운 둘째 Import 는 스테이징 파일을 만들지도, 남은 스테이징 정리로
+ * 첫 Import 의 스테이징 파일을 지우지도 않는다. 풀면 둘 다 끝난다.
+ */
+ @Test
+ fun `둘째 Import 는 첫 Import 가 끝날 때까지 스테이징을 만들거나 지우지 않는다`() = runTest(testDispatcher) {
+ repository.get("load-barrier")
+ val (externalFile, _) = createExternalDnoteFile("줄 세움")
+ val bytes = externalFile.readBytes()
+ val stagingDir = File(ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir, "dnote-import")
+ val first = GatedInputStream(bytes, gateAfter = 64)
+
+ val firstJob = async { repository.importFromStream(first, displayName = "첫째") }
+ runCurrent()
+ withContext(Dispatchers.IO) { assertThat(first.reachedGate.await(5, TimeUnit.SECONDS)).isTrue() }
+ val firstStaging = stagingDir.listFiles()!!.single()
+
+ val secondJob = async { repository.importFromStream(bytes.inputStream(), displayName = "둘째") }
+ runCurrent()
+ withContext(Dispatchers.IO) { Thread.sleep(200) }
+ assertThat(stagingDir.listFiles()!!.toList()).containsExactly(firstStaging)
+
+ first.release.countDown()
+ firstJob.await()
+ secondJob.await()
+ assertThat(repository.observeAll().first().map { it.displayName }).containsExactly("첫째", "둘째")
+ }
+
+ /** ZIP 이 아닌 큰 입력은 복사 앞부분에서 형식 거부로 멈춘다 — 끝까지 복사하지 않고, 스테이징 파일도 남지 않는다. */
+ @Test
+ fun `ZIP 이 아닌 10 MiB 입력은 앞부분만 읽고 NOT_A_ZIP 으로 거부한다`() = runTest(testDispatcher) {
+ repository.get("load-barrier")
+ val input = FormatDetectorTestFixtures.CountingInputStream(java.io.ByteArrayInputStream(ByteArray(10 * 1024 * 1024)))
+ val stagingDir = File(ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir, "dnote-import")
+
+ var thrown: Throwable? = null
+ try {
+ repository.importFromStream(input, displayName = null)
+ } catch (e: Throwable) {
+ thrown = e
+ }
+
+ assertThat(thrown).isInstanceOf(InvalidDnoteFormatException::class.java)
+ assertThat((thrown as InvalidDnoteFormatException).reason).isEqualTo(InvalidDnoteFormatException.Reason.NOT_A_ZIP)
+ assertThat(input.count).isAtMost(65_536L)
+ assertThat(stagingDir.listFiles()?.toList().orEmpty()).isEmpty()
+ assertThat(repository.observeAll().first()).isEmpty()
+ }
+
+ /** 대조 — 아래 고친 입력들의 원본은 Import 에 성공한다. 고친 입력의 거부는 고친 성질 하나에서 온다. */
+ @Test
+ fun `고친 입력들의 원본은 Import 에 성공한다`() = runTest(testDispatcher) {
+ val item = ImportFixtureFiles.bytes(ImportFixtureFiles.ORIGINAL).inputStream().use {
+ repository.importFromStream(it, displayName = null)
+ }
+
+ assertThat(item.displayName).isEqualTo("원본")
+ assertThat(repository.observeAll().first().map { it.id }).containsExactly(item.id)
+ }
+
+ @Test
+ fun `중앙 디렉터리의 크기 선언이 실제와 다른 입력은 손상으로 거부하고 아무것도 등재하지 않는다`() = runTest(testDispatcher) {
+ val thrown = importRejected(ImportFixtureFiles.DECLARED_SIZE_MISMATCH)
+
+ assertThat(thrown).isInstanceOf(CorruptedContainerException::class.java)
+ assertThat(importFailureMessage(thrown)).isEqualTo("Import 실패: 손상되었거나 호환되지 않는 .dnote 파일입니다")
+ }
+
+ @Test
+ fun `같은 이름의 항목이 둘인 입력은 손상으로 거부하고 아무것도 등재하지 않는다`() = runTest(testDispatcher) {
+ val thrown = importRejected(ImportFixtureFiles.DUPLICATE_NAME)
+
+ assertThat(thrown).isInstanceOf(CorruptedContainerException::class.java)
+ assertThat(importFailureMessage(thrown)).isEqualTo("Import 실패: 손상되었거나 호환되지 않는 .dnote 파일입니다")
+ }
+
+ @Test
+ fun `풀면 256 MiB 를 넘는 항목이 든 입력은 ENTRY_SIZE 로 거부하고 아무것도 등재하지 않는다`() = runTest(testDispatcher) {
+ val thrown = importRejected(ImportFixtureFiles.BOMB)
+
+ assertThat(thrown).isInstanceOf(InputTooLargeException::class.java)
+ assertThat((thrown as InputTooLargeException).limit).isEqualTo(InputTooLargeException.Limit.ENTRY_SIZE)
+ assertThat(importFailureMessage(thrown)).isEqualTo("Import 실패: 파일이 너무 커서 가져올 수 없습니다")
+ }
+
+ /**
+ * [ImportFixtureFiles] 의 [name] 을 Import 해 던져진 예외를 돌려준다 — 거부여야 하며, 인덱스 · library 디렉토리 · 스테이징
+ * 디렉토리에 아무것도 남지 않아야 한다. 열기는 부르지 않는다(검사 게이트가 열기 전에 거부한다).
+ */
+ private suspend fun importRejected(name: String): Throwable {
+ // 첫 로드를 끝낸 뒤 기준을 잰다 — 인덱스 파일이 없으면 첫 로드가 재구성한 인덱스를 저장한다.
+ repository.get("load-barrier")
+ val baseDirCountBefore = File(fileManager.getDefaultDirectory()).listFiles()?.size ?: 0
+ val stagingDir = File(ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir, "dnote-import")
+
+ val thrown = runCatching {
+ ImportFixtureFiles.bytes(name).inputStream().use { repository.importFromStream(it, displayName = null) }
+ }.exceptionOrNull()
+
+ assertThat(thrown).isNotNull()
+ assertThat(repository.observeAll().first()).isEmpty()
+ assertThat(File(fileManager.getDefaultDirectory()).listFiles()?.size ?: 0).isEqualTo(baseDirCountBefore)
+ assertThat(stagingDir.listFiles()?.toList().orEmpty()).isEmpty()
+ coVerify(exactly = 0) { documentRepository.openForOperation(any()) }
+ return thrown!!
+ }
+
+ /** 앞선 Import 가 지우지 못하고 남긴 스테이징 파일은 다음 Import 가 시작할 때 지운다. */
+ @Test
+ fun `남은 스테이징 파일은 다음 Import 시작 때 지운다`() = runTest(testDispatcher) {
+ val stagingDir = File(ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir, "dnote-import").apply { mkdirs() }
+ val stale = File(stagingDir, "import-stale.dnote").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+ val (externalFile, _) = createExternalDnoteFile("정리")
+
+ externalFile.inputStream().use { repository.importFromStream(it, displayName = null) }
+
+ assertThat(stale.exists()).isFalse()
+ }
+
+ /**
+ * [bytes] 를 내주되 앞 [gateAfter] 바이트 뒤에서 한 번 멈추는 입력 — 멈춘 순간 [reachedGate] 를 내리고 [release] 가 풀릴 때까지
+ * 블로킹 대기한다(`InputStream.read` 는 suspend 가 아니다).
+ */
+ private class GatedInputStream(private val bytes: ByteArray, private val gateAfter: Int) : java.io.InputStream() {
+ val reachedGate = CountDownLatch(1)
+ val release = CountDownLatch(1)
+ private var position = 0
+
+ override fun read(): Int {
+ val one = ByteArray(1)
+ return if (read(one, 0, 1) < 0) -1 else one[0].toInt() and 0xFF
+ }
+
+ override fun read(b: ByteArray, off: Int, len: Int): Int {
+ if (position >= bytes.size) return -1
+ if (position >= gateAfter && reachedGate.count > 0) {
+ reachedGate.countDown()
+ release.await(10, TimeUnit.SECONDS)
+ }
+ val limit = if (position < gateAfter) gateAfter else bytes.size
+ val count = minOf(len, limit - position)
+ System.arraycopy(bytes, position, b, off, count)
+ position += count
+ return count
  }
  }
 
@@ -3119,7 +3340,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val orphanFileName = fileManager.generateLibraryFileName(orphanId)
  val orphanFile = File(fileManager.getDefaultDirectory(), orphanFileName)
  withContext(Dispatchers.IO) {
- // — 1-arg + metadata SSoT
+ // — 표시명 인자 없음 + metadata SSoT
  writeDnoteWithDisplayName(orphanFile, "T34 Orphan")
  }
  val expectedSize = orphanFile.length()
@@ -3224,19 +3445,21 @@ class LocalLibraryRepositoryTest : BaseTest() {
  newScope.cancel()
  }
 
- /** T36: importFromStream 의 fileSize 측정 + 새 UUID 디스크 파일 검증 */
+ /**
+ * T36: importFromStream 의 fileSize 측정 + 새 UUID 디스크 파일 검증 — 등재 파일은 다시 쓴 파일이라 크기는 외부 파일이 아니라
+ * 라이브러리 파일의 실제 길이다.
+ */
  @Test
  fun T36_importFromStream_setsFileSize() = runTest(testDispatcher) {
  val (externalFile, _) = createExternalDnoteFile("T36 fileSize import")
- val externalSize = externalFile.length()
 
  val item = externalFile.inputStream().use { input ->
  repository.importFromStream(input, displayName = null)
  }
 
  assertThat(item.fileSize).isNotNull()
- assertThat(item.fileSize).isEqualTo(externalSize)
- assertThat(File(item.sourceUri).length()).isEqualTo(externalSize)
+ assertThat(item.fileSize!!).isGreaterThan(0L)
+ assertThat(item.fileSize).isEqualTo(File(item.sourceUri).length())
  }
 
  // ================================================================
@@ -3263,7 +3486,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  assertThat(result).isFalse()
  // PdfExporter 호출 안 됨
- coVerify(exactly = 0) { pdfExporter.export(any(), any()) }
+ coVerify(exactly = 0) { pdfExporter.export(any(), any(), any()) }
  // OutputStream 에 byte 미작성
  assertThat(baos.toByteArray()).isEmpty()
  // 인덱스 무변경
@@ -3273,7 +3496,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  /**
  * LR-2 (Planning §7.5): exportToPdfStream 의 정상 흐름.
  *
- * - 흐름: itemId 조회 → loadDocument → PdfExporter.export → success
+ * - 흐름: itemId 조회 → openForOperation → PdfExporter.export → success
  * - 검증 1: `true` 반환
  * - 검증 2: PdfExporter.export 정확히 1회 호출 (OutputStream 타입 정밀 검증)
  * - 검증 3: 원본 LibraryItem 무변경 (read-only)
@@ -3295,12 +3518,31 @@ class LocalLibraryRepositoryTest : BaseTest() {
  // 두 번째 인자가 OutputStream 임을 타입으로 검증
  // (Repository 가 호출자 OutputStream 을 그대로 PdfExporter 에 위임 — ContentResolver
  // 호출 사이트는 Presentation Layer LibraryScreen 의 pdfExportLauncher 콜백으로 단일화).
- coVerify(exactly = 1) { pdfExporter.export(any(), any<java.io.OutputStream>()) }
+ coVerify(exactly = 1) { pdfExporter.export(any(), any(), any<java.io.OutputStream>()) }
  // 원본 LibraryItem 무변경 (PDF Export 는 read-only)
  val unchanged = repository.get(item.id)
  assertThat(unchanged).isNotNull()
  assertThat(unchanged!!.id).isEqualTo(item.id)
  assertThat(unchanged.sourceUri).isEqualTo(item.sourceUri)
+ }
+
+ /**
+ * LR-2b: exportToPdfStream 은 연 문서와 그 본문 저장소를 한 쌍으로 PdfExporter 에 넘긴다 — 문서 값의 획 · 이미지
+ * element 는 원본 키만 가지므로, 다른 저장소를 넘기면 PDF 가 원본을 찾지 못한다.
+ */
+ @Test
+ fun LR2b_exportToPdfStream_passesOpenedDocumentWithItsBodies() = runTest(testDispatcher) {
+ val item = repository.createDocument(displayName = "LR2b PDF export")
+ val openedDocument = Document.createEmpty()
+ val openedBodies = MemoryBodyStore()
+ coEvery { documentRepository.openForOperation(item.sourceUri) } returns OpenedDocument(openedDocument, openedBodies)
+
+ val result = java.io.ByteArrayOutputStream().use { output -> repository.exportToPdfStream(item.id, output) }
+
+ assertThat(result).isTrue()
+ coVerify(exactly = 1) {
+ pdfExporter.export(match { it === openedDocument }, match { it === openedBodies }, any<java.io.OutputStream>())
+ }
  }
 
  /**
@@ -3315,7 +3557,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val item = repository.createDocument(displayName = "LR3 PDF fail")
 
  // PdfExporter 실패 시뮬레이션
- coEvery { pdfExporter.export(any(), any()) } returns
+ coEvery { pdfExporter.export(any(), any(), any()) } returns
  Result.failure(java.io.IOException("simulated PDF export failure"))
 
  val baos = java.io.ByteArrayOutputStream()
@@ -3325,7 +3567,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  assertThat(result).isFalse()
  // 호출은 발생함 (실패 응답) — OutputStream 타입 정밀 검증
- coVerify(exactly = 1) { pdfExporter.export(any(), any<java.io.OutputStream>()) }
+ coVerify(exactly = 1) { pdfExporter.export(any(), any(), any<java.io.OutputStream>()) }
  // 인덱스 무변경 — 항목은 여전히 존재
  val stillThere = repository.get(item.id)
  assertThat(stillThere).isNotNull()
@@ -3362,9 +3604,9 @@ private class GatedSaveFailureStore(private val gate: CompletableDeferred<Unit>)
 private class RecordingRecoverySnapshotStore : RecoverySnapshotStore {
     val clearCalls = mutableListOf<String>()
 
-    override suspend fun record(itemId: String, document: Document, failedAt: Long, reason: SaveFailureReason) {}
+    override suspend fun record(itemId: String, document: Document, origins: BodyOrigins, failedAt: Long, reason: SaveFailureReason) {}
     override suspend fun findProposable(itemId: String): RecoverySnapshotMeta? = null
-    override suspend fun readDocument(itemId: String): Document? = null
+    override suspend fun readDocument(itemId: String): OpenedDocument? = null
 
     override suspend fun clear(itemId: String) {
         coroutineContext.ensureActive()

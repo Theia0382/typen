@@ -27,7 +27,9 @@ import io.mockk.mockk
 import io.mockk.verify
 import io.mockk.verifyOrder
 import org.junit.Test
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testImage
+import com.starpiece.docunote.TestBodies
 
 /**
  * 이미지 배치 모드의 시각 레이어 — dim 구멍 산출([placementDimHoles])과 고스트 그리기 본문([drawPlacementGhost]).
@@ -83,7 +85,7 @@ class ImagePlacementLayersTest : BaseTest() {
         val canvas = mockk<android.graphics.Canvas>(relaxed = true)
         every { canvas.save() } returns 7
         val renderer = mockk<ImageRenderer>(relaxed = true)
-        val mediaContext = RenderMediaContext(target = RenderTarget.Screen, dpi = dpi)
+        val mediaContext = RenderMediaContext(target = RenderTarget.Screen, dpi = dpi, bodies = TestBodies.store)
         // page-local (1,270,000, 2,540,000)-(2,540,000, 3,810,000) EMU = (100, 200)-(200, 300) px
         val ghost = image(RectEMU(1_270_000L, 2_540_000L, 2_540_000L, 3_810_000L))
 
@@ -102,7 +104,7 @@ class ImagePlacementLayersTest : BaseTest() {
     fun `고스트 - 고스트나 페이지 원점이 없으면 아무것도 그리지 않는다`() {
         val canvas = mockk<android.graphics.Canvas>(relaxed = true)
         val renderer = mockk<ImageRenderer>(relaxed = true)
-        val mediaContext = RenderMediaContext(target = RenderTarget.Screen, dpi = dpi)
+        val mediaContext = RenderMediaContext(target = RenderTarget.Screen, dpi = dpi, bodies = TestBodies.store)
         val ghost = image(RectEMU(0L, 0L, 12_700L, 12_700L))
 
         drawPlacementGhost(canvas, null, PointPx(0f, 0f), mediaContext, renderer)
@@ -130,11 +132,11 @@ class ImagePlacementLayersTest : BaseTest() {
         )
     }
 
-    private fun image(bounds: RectEMU) = ImageElement(
+    private fun image(bounds: RectEMU) = testImage(
         id = ElementId.generate(),
         bounds = bounds,
         zOrder = StackingTier.GRAPHICS.zOrder,
-        media = testImageMedia("media/img-ghost.png"),
+        media = testMedia("media/img-ghost.png"),
         mimeType = "image/png"
     )
 }

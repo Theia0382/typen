@@ -309,7 +309,7 @@ data class PageMargins(
  *
  * 이 클래스가 wire 스키마의 유일 정의다 — [PageSettings] 데이터 클래스는 도메인 형상이고
  * wire 필드 목록은 이 서로게이트 한 곳에만 있다. [orientation] 은 writer 가 기록하지 않는다
- * (`@EncodeDefault(NEVER)`) — 2.7 wire 에는 이 키가 없다.
+ * (`@EncodeDefault(NEVER)`) — wire 2.7 · 3.0 에는 이 키가 없다.
  */
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable

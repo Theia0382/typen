@@ -46,7 +46,9 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testImage
+import com.starpiece.docunote.TestBodies
 
 /**
  * crop 커밋 관통 fused end-to-end 무점프 가드 (AC2 제약3, within-session) — `enterCropMode →
@@ -152,11 +154,11 @@ class ImageCropCommitFusedNoJumpTest : BaseTest() {
             scope = scope
         )
 
-    private fun baseElement(): ImageElement = ImageElement(
+    private fun baseElement(): ImageElement = testImage(
         id = ElementId("crop-fused"),
         bounds = baseBounds,
         zOrder = 0,
-        media = testImageMedia("media/img-crop-fused.png"),
+        media = testMedia("media/img-crop-fused.png"),
         mimeType = "image/png",
         transform = baseTransform,
         style = ImageStyle(border = null, crop = baseCrop)
@@ -195,7 +197,7 @@ class ImageCropCommitFusedNoJumpTest : BaseTest() {
 
     private fun renderer(): ImageRendererImpl {
         val cache = mockk<ImageBitmapCache>()
-        every { cache.get(any()) } returns Bitmap.createBitmap(100, 80, Bitmap.Config.ARGB_8888)
+        every { cache.get(any(), any()) } returns Bitmap.createBitmap(100, 80, Bitmap.Config.ARGB_8888)
         return ImageRendererImpl(imageBitmapCache = cache, dpi = dpi)
     }
 
@@ -203,7 +205,8 @@ class ImageCropCommitFusedNoJumpTest : BaseTest() {
         target = RenderTarget.Screen,
         dpi = dpi,
         dirtyRect = null,
-        reservedColor = ColorSpaceHint.SRGB
+        reservedColor = ColorSpaceHint.SRGB,
+        bodies = TestBodies.store
     )
 
     private fun captureCtm(render: (Canvas) -> Unit): CapturedCtm {

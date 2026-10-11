@@ -16,7 +16,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * `class` 라 auto `copy()` 가 없고 생성자도 상이합니다. 따라서 `E : PageElement` 로 bound 된
  * 제네릭 controller 는 generic 하게 element 를 재구성할 수 없으므로, move / resize / rotate
  * 산출 전부를 본 전략 구현이 책임집니다. 자식별 필드 보존(Shape = geometry / style /
- * shapeType / Image = referenceKey / mimeType)도 각 구현이 책임집니다.
+ * shapeType / Image = 원본 키 / mimeType / LOD)도 각 구현이 책임집니다.
  *
  * @param E 변환 대상 element 타입 ([com.starpiece.docunote.domain.document.model.ShapeElement] /
  *          [com.starpiece.docunote.domain.document.model.ImageElement]).

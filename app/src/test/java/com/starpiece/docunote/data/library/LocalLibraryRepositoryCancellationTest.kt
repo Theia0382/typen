@@ -1,5 +1,7 @@
 package com.starpiece.docunote.data.library
 
+import com.starpiece.docunote.data.serializer.OpenMode
+import com.starpiece.docunote.domain.document.body.BodyOrigins
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
@@ -47,6 +49,14 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import com.starpiece.docunote.deserializeDocument
+import com.starpiece.docunote.openDocumentForTest
+import com.starpiece.docunote.generate
+import com.starpiece.docunote.saveDocument
+import com.starpiece.docunote.serialize
+import com.starpiece.docunote.TestImageLodEncoder
+import com.starpiece.docunote.domain.document.body.BodyLookup
+import com.starpiece.docunote.domain.document.repository.OpenedDocument
 
 /**
  * [LocalLibraryRepository] 의 취소 처분 가드 — 실 [LocalDocumentRepository] · 실 [LocalFileManager] 결선.
@@ -74,7 +84,7 @@ class LocalLibraryRepositoryCancellationTest : BaseTest() {
     private lateinit var applicationScope: CoroutineScope
     private lateinit var callerScope: CoroutineScope
 
-    private val dnoteSerializer = DnoteDocumentSerializer()
+    private val dnoteSerializer = DnoteDocumentSerializer(TestImageLodEncoder)
 
     /** 이번 테스트가 취소할 호출 Job — 훅이 켜지면 훅 자리에서 이 Job 을 취소한다. */
     private val callerJob = AtomicReference<Job?>(null)
@@ -128,7 +138,7 @@ class LocalLibraryRepositoryCancellationTest : BaseTest() {
             // 썸네일 생성은 실패로 둔다 — 성공하면 완료 처리가 인덱스를 다시 저장해(같은 인덱스 파일 포트 훅을
             // 지난다) 변경 연산이 건너뛴 인덱스 저장을 대신 채우므로 G-L4 Import 가드가 공허해진다.
             thumbnailGenerator = object : ThumbnailGenerator {
-                override suspend fun generate(document: Document, outputFile: File): Boolean = false
+                override suspend fun generate(document: Document, bodies: BodyLookup, outputFile: File): Boolean = false
             },
             thumbnailCache = ThumbnailCache(),
             cacheDir = context.cacheDir,
@@ -289,11 +299,11 @@ class LocalLibraryRepositoryCancellationTest : BaseTest() {
     }
 
     /**
-     * 면역 진입 전 취소 (Import): 본문 선검증 로드가 끝난 직후 취소 → 라이브러리 디렉터리 · 목록 무변경,
-     * 호출자는 CE. 이 취소는 면역 구간 진입 직전의 활성 확인에서만 관측된다(로드 뒤 복사 전까지 정지점이 없다).
+     * 면역 진입 전 취소 (Import): 열기가 끝난 직후 취소 → 라이브러리 디렉터리 · 목록 무변경, 호출자는 CE. 이 취소는
+     * 본문 선검증 뒤 저장소 잠금 진입 또는 면역 구간 직전의 활성 확인에서 관측되고, 등재(다시 쓰기)는 일어나지 않는다.
      */
     @Test
-    fun import_cancelledAfterValidationBeforeCopy_writesNothing() = runBlocking {
+    fun import_cancelledAfterOpen_writesNothing() = runBlocking {
         repository.get("warm-up")
         val bytes = dnoteBytes()
         val itemsBefore = repository.observeAllSnapshot()
@@ -385,7 +395,7 @@ class LocalLibraryRepositoryCancellationTest : BaseTest() {
     }
 
     private suspend fun manifestName(item: LibraryItem): String? =
-        plainDocumentRepository.loadDocument(item.sourceUri).metadata?.displayName
+        plainDocumentRepository.openDocumentForTest(item.sourceUri).metadata?.displayName
 
     private suspend fun indexedName(item: LibraryItem): String? =
         indexStore.load()?.items?.firstOrNull { it.id == item.id }?.displayName
@@ -409,13 +419,13 @@ class LocalLibraryRepositoryCancellationTest : BaseTest() {
         private val afterSerialize: AtomicReference<(() -> Unit)?>,
         private val afterDeserialize: AtomicReference<(() -> Unit)?>,
     ) : DocumentSerializer {
-        override fun serialize(document: Document, output: OutputStream) {
-            delegate.serialize(document, output)
+        override fun serialize(document: Document, origins: BodyOrigins, output: OutputStream) {
+            delegate.serialize(document, origins, output)
             afterSerialize.get()?.invoke()
         }
 
-        override fun deserialize(input: InputStream): Document =
-            delegate.deserialize(input).also { afterDeserialize.get()?.invoke() }
+        override fun open(file: File, mode: OpenMode): OpenedDocument =
+            delegate.open(file, mode).also { afterDeserialize.get()?.invoke() }
     }
 
     private class HookedFileManager(
@@ -442,8 +452,11 @@ class LocalLibraryRepositoryCancellationTest : BaseTest() {
         override suspend fun createDocument(): Document =
             delegate.createDocument().also { afterCreate.get()?.invoke() }
 
-        override suspend fun loadDocument(path: String): Document =
-            delegate.loadDocument(path).also { afterLoad.get()?.invoke() }
+        override suspend fun openDocument(path: String): OpenedDocument =
+            delegate.openDocument(path).also { afterLoad.get()?.invoke() }
+
+        override suspend fun openForOperation(path: String): OpenedDocument =
+            delegate.openForOperation(path).also { afterLoad.get()?.invoke() }
     }
 
     private companion object {

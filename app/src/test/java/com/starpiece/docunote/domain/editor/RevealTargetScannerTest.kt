@@ -35,6 +35,7 @@ import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import org.junit.Test
+import com.starpiece.docunote.testStroke
 
 /**
  * 단위 테스트 — [computeRevealTarget].
@@ -75,7 +76,7 @@ class RevealTargetScannerTest {
     private fun document(pages: List<Page>): Document =
         Document(id = DocumentId.generate(), pages = pages, metadata = null)
 
-    private fun stroke(id: ElementId, bounds: RectEMU, zOrder: Int = 0): StrokeElement = StrokeElement(
+    private fun stroke(id: ElementId, bounds: RectEMU, zOrder: Int = 0): StrokeElement = testStroke(
         id = id,
         bounds = bounds,
         zOrder = zOrder,

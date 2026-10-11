@@ -19,6 +19,7 @@ import com.starpiece.docunote.presentation.rendering.RenderTarget
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.starpiece.docunote.TestBodies
 
 /**
  * 리사이즈 매 프레임 Path 재생성 성능 측정 oracle (D3 / T-PERF).
@@ -54,7 +55,8 @@ class ShapeRendererImplResizePerfTest : BaseTest() {
         target = RenderTarget.Screen,
         dpi = dpi,
         dirtyRect = null,
-        reservedColor = ColorSpaceHint.SRGB
+        reservedColor = ColorSpaceHint.SRGB,
+        bodies = TestBodies.store
     )
 
     private val canvas = Canvas()

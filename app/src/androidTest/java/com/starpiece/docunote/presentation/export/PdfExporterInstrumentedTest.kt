@@ -33,6 +33,7 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.system.measureTimeMillis
+import com.starpiece.docunote.domain.document.body.MemoryBodyStore
 
 /**
  * [PdfExporterImpl] 실 디바이스/에뮬레이터 검증.
@@ -124,7 +125,7 @@ class PdfExporterInstrumentedTest {
 
         // FileOutputStream 으로 export — close 책임은 호출자
         val result = FileOutputStream(outputFile).use { stream ->
-            exporter.export(document, stream)
+            exporter.export(document, MemoryBodyStore(), stream)
         }
 
         assertThat(result.isSuccess).isTrue()
@@ -163,7 +164,7 @@ class PdfExporterInstrumentedTest {
 
         // FileOutputStream export
         val result = FileOutputStream(outputFile).use { stream ->
-            exporter.export(document, stream)
+            exporter.export(document, MemoryBodyStore(), stream)
         }
         assertThat(result.isSuccess).isTrue()
 
@@ -204,7 +205,7 @@ class PdfExporterInstrumentedTest {
 
         // FileOutputStream export
         val result = FileOutputStream(outputFile).use { stream ->
-            exporter.export(document, stream)
+            exporter.export(document, MemoryBodyStore(), stream)
         }
         assertThat(result.isSuccess).isTrue()
 
@@ -245,7 +246,7 @@ class PdfExporterInstrumentedTest {
         val durationMs = measureTimeMillis {
             val result = runBlocking {
                 FileOutputStream(outputFile).use { stream ->
-                    exporter.export(document, stream)
+                    exporter.export(document, MemoryBodyStore(), stream)
                 }
             }
             assertThat(result.isSuccess).isTrue()
@@ -276,7 +277,7 @@ class PdfExporterInstrumentedTest {
 
         // FileOutputStream export
         val result = FileOutputStream(outputFile).use { stream ->
-            exporter.export(document, stream)
+            exporter.export(document, MemoryBodyStore(), stream)
         }
         assertThat(result.isSuccess).isTrue()
 
@@ -310,7 +311,7 @@ class PdfExporterInstrumentedTest {
 
         // FileOutputStream export
         val result = FileOutputStream(outputFile).use { stream ->
-            exporter.export(document, stream)
+            exporter.export(document, MemoryBodyStore(), stream)
         }
         assertThat(result.isSuccess).isTrue()
 
@@ -332,8 +333,7 @@ class PdfExporterInstrumentedTest {
      *
      * # 핵심 회귀 검증
      *
-     * `renderDocument` 직접 호출로 모든 PDF page 가 첫 페이지 콘텐츠와
-     * 동일하게 렌더된 버그가 재발하면 본 테스트가 즉시 실패한다.
+     * 모든 PDF page 가 첫 페이지 콘텐츠와 동일하게 렌더되면 본 테스트가 즉시 실패한다.
      *
      * # 검증 흐름
      *
@@ -356,7 +356,7 @@ class PdfExporterInstrumentedTest {
 
         // FileOutputStream export
         val result = FileOutputStream(outputFile).use { stream ->
-            exporter.export(document, stream)
+            exporter.export(document, MemoryBodyStore(), stream)
         }
         assertThat(result.isSuccess).isTrue()
 
@@ -398,7 +398,7 @@ class PdfExporterInstrumentedTest {
 
         // FileOutputStream export
         val result = FileOutputStream(outputFile).use { stream ->
-            exporter.export(document, stream)
+            exporter.export(document, MemoryBodyStore(), stream)
         }
         assertThat(result.isSuccess).isTrue()
 
@@ -451,7 +451,7 @@ class PdfExporterInstrumentedTest {
 
         // FileOutputStream export
         val result = FileOutputStream(outputFile).use { stream ->
-            exporter.export(document, stream)
+            exporter.export(document, MemoryBodyStore(), stream)
         }
         assertThat(result.isSuccess).isTrue()
 
@@ -502,7 +502,7 @@ class PdfExporterInstrumentedTest {
 
         // FileOutputStream export
         val result = FileOutputStream(outputFile).use { stream ->
-            exporter.export(document, stream)
+            exporter.export(document, MemoryBodyStore(), stream)
         }
         assertThat(result.isSuccess).isTrue()
 
@@ -543,7 +543,7 @@ class PdfExporterInstrumentedTest {
      *
      * # 의의 (D5)
      *
-     * PDF 경로는 `renderDocument` 가 페이지마다 새 Canvas 를 page-local origin 그대로 사용하므로
+     * PDF 경로는 페이지 루프가 페이지마다 새 Canvas 를 page-local origin 그대로 사용하므로
      * (별도 translate 없음), 1 페이지 문서 콘텐츠 (0..pageHeightPx) 가 캔버스 영역과 정확히
      * 일치한다 — 텍스트 블록 contentArea clip(순차 2블록 중 첫 블록)이 적용되어도 회귀 발생
      * 가능성 0. 본 테스트는 "fix 가 1 페이지 문서를 깨뜨리지 않았음" 의 회귀 0 검증.
@@ -555,7 +555,7 @@ class PdfExporterInstrumentedTest {
 
         // FileOutputStream export
         val result = FileOutputStream(outputFile).use { stream ->
-            exporter.export(document, stream)
+            exporter.export(document, MemoryBodyStore(), stream)
         }
         assertThat(result.isSuccess).isTrue()
 
@@ -612,7 +612,7 @@ class PdfExporterInstrumentedTest {
         val outputFile = File(tempDir, "pei-s1-straddle.pdf")
 
         val result = FileOutputStream(outputFile).use { stream ->
-            exporter.export(document, stream)
+            exporter.export(document, MemoryBodyStore(), stream)
         }
         assertThat(result.isSuccess).isTrue()
 

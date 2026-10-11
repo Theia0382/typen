@@ -26,7 +26,8 @@ import kotlin.math.abs
  * **inline 필드**: [shapeType] / [geometry] / [style] / [transform] 4 필드를 보유한다.
  * 좌표계는 모두 Page-local EMU.
  *
- * 직렬화: `@SerialName("shape")` 으로 [PageElement] sealed polymorphism discriminator 부여.
+ * 직렬화: 도형은 자기 serializer 그대로 쓴다. `document.json` 의 overlay 갈래 이름 `"shape"` 은 Data 의 overlay
+ * 직렬화기가 붙인다(`@SerialName("shape")` 은 그 이름과 같은 값을 적어 둔 것).
  *
  * **SSoT 정책**:
  * - [geometry] (꼭짓점 / 제어점) 가 도형의 **단일 진실 공급원 (SSoT)**.

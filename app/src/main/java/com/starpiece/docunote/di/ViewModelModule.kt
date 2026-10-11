@@ -6,6 +6,7 @@ import com.starpiece.docunote.application.library.PageFlowAxisController
 import com.starpiece.docunote.application.library.ViewportAnchorController
 import com.starpiece.docunote.application.preferences.DefaultPageFlowAxisController
 import com.starpiece.docunote.application.preferences.RecentColorController
+import com.starpiece.docunote.domain.document.body.BodyStore
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
 import com.starpiece.docunote.domain.image.ImageEngine
@@ -30,7 +31,7 @@ import com.starpiece.docunote.presentation.layout.FontResolver
 import com.starpiece.docunote.presentation.layout.PaintPool
 import com.starpiece.docunote.presentation.logging.AndroidLogger
 // - [RenderingPipeline] = 매체 무관 단일 진입점 (interface)
-// - [RenderingPipelineImpl] = 표준 구현체 (3 진입점 위임)
+// - [RenderingPipelineImpl] = 표준 구현체 (2 진입점 위임)
 // - [DefaultPageRenderer] = [PageRenderer] 표준 구현 (한 [Page] 의 합성 결정론)
 // - [TextRendererImpl] = paragraph 단위 sub-renderer 표준 구현
 // - [BackgroundRendererImpl] = Plain 흰색 fallback
@@ -47,6 +48,7 @@ import com.starpiece.docunote.presentation.rendering.StrokeRenderer as V2StrokeR
 import com.starpiece.docunote.presentation.rendering.ShapeRenderer
 import com.starpiece.docunote.presentation.rendering.ImageRenderer
 import com.starpiece.docunote.application.autosave.AutoSaveDeps
+import com.starpiece.docunote.application.residency.ResidencyBudget
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
@@ -333,11 +335,12 @@ val viewModelModule = module {
  /**
  * ImageBitmapCache Singleton
  *
- * 이미지 미디어의 인코딩 바이트(PNG / JPEG / WebP) -> Bitmap 디코딩 + LRU 캐시입니다.
- * 편집 스택의 이미지 렌더러가 이 앱 수명 인스턴스 하나를 공유합니다 — 비우는 경로는 없고 항목은 50MB 상한
- * LRU 로 밀려나거나 같은 참조 키를 다른 원본 바이트로 다시 디코딩할 때 교체될 뿐입니다. PDF · 썸네일 격리
+ * 이미지 원본 · LOD 의 인코딩 바이트(PNG / JPEG / WebP) -> Bitmap 디코딩 + LRU 캐시입니다.
+ * 편집 스택의 이미지 렌더러가 이 앱 수명 인스턴스 하나를 공유합니다 — 항목은 50MB 상한 LRU 로 밀려나거나 같은
+ * 항목 이름을 다른 원본 키로 다시 디코딩할 때 교체되고, 편집 세션(EditorViewModel)이 해제될 때 모두 비웁니다
+ * (EditorViewModel 정의의 해제 등록). PDF · 썸네일 격리
  * 스택은 호출마다 새 캐시를 만들어 이 인스턴스를 쓰지 않습니다.
- * 캐시된 Bitmap 은 같은 원본 바이트 인스턴스를 다시 그릴 때만 재사용됩니다 — 다른 문서를 열면 새 미디어 값이라
+ * 캐시된 Bitmap 은 같은 원본 키 인스턴스를 다시 그릴 때만 재사용됩니다 — 다른 문서를 열면 새 원본 키라
  * 다시 디코딩합니다.
  */
  single {
@@ -351,8 +354,8 @@ val viewModelModule = module {
  * RenderingPipeline에서 완성된 이미지 렌더링에 사용됩니다.
  * 패턴 참조: ShapeRenderer Factory
  *
- * 이미지 원본 바이트는 렌더하는 이미지 element 가 가진다([ImageBitmapCache.get] 이 element 의 미디어를
- * 받아 디코딩한다) — 바이트 출처를 주입하지 않는다.
+ * 이미지 원본은 렌더 매체 문맥의 본문 조회에서 읽는다([com.starpiece.docunote.presentation.rendering.RenderMediaContext.bodies])
+ * — 원본 출처를 주입하지 않는다.
  *
  * @param imageBitmapCache ImageBitmapCache 인스턴스
  * @param dpi DPI 값
@@ -409,9 +412,7 @@ val viewModelModule = module {
  *
  * # 매체 무관 단일 진입점
  *
- * - `renderPage(canvas, document, page, mediaContext)` — 단일 페이지
- * - `renderDocument(document, mediaContext, onPageBegin, onPageEnd)` — 전체 페이지
- * 순회 (PDF Export 등)
+ * - `renderPage(canvas, document, page, mediaContext)` — 단일 페이지 (PDF Export 는 페이지 루프에서 페이지마다)
  * - `renderViewport(canvas, document, viewportPages, mediaContext)` — 가시 페이지만
  * (Screen / Thumbnail 등)
  *
@@ -540,7 +541,7 @@ val viewModelModule = module {
  )
  }
 
- // RenderingPipeline (매체 무관 단일 진입점 — 3 메서드)
+ // RenderingPipeline (매체 무관 단일 진입점 — 2 메서드)
  val renderingPipeline: RenderingPipeline = get { parametersOf(pageRenderer) }
 
  // ViewportManagerImpl (ViewportCalculator + InputCoordinateResolver ISP 분리)
@@ -595,18 +596,27 @@ val viewModelModule = module {
  * `factory<EditorEngine>` 이 구성한다.
  * - initialDocument — [EditorDependencies.document] (Editor 진입 시 로드본을 scope 엔진
  * 격자로 재-layout 한 산출).
+ * - initialBodies — 그 로드본을 연 열기의 원본 본문 저장소(호출 site 가 `parametersOf` 로 전달). 처음 문서와
+ * 한 쌍이다 — 다른 저장소를 넘기면 처음 문서의 획 · 이미지 원본을 찾지 못한다.
  * - [AutoSaveDeps] — `libraryRepository`/`saveFailureStore`/`recoverySnapshotStore`/`logger` 는
  * root Koin 의 app singleton, `itemId` 는 호출 site([EditorScreenHost])가 `parametersOf` 로
  * 명시 전달.
+ * - residencyBudgetBytes — 앱 힙 상한에 비례한 원본 상주 예산([ResidencyBudget]).
+ *
+ * 만든 ViewModel 이 해제될 때(백 스택에서 빠질 때) 편집 비트맵 캐시([ImageBitmapCache])를 비우도록 생성 때 한 번
+ * 등록한다 — Activity 재생성은 ViewModel 이 살아 같은 원본 키를 쓰므로 비우지 않는다. 화면 쪽에서 진입마다 같은 키로
+ * 등록하면 `addCloseable(key, …)` 가 앞 등록을 닫으며 바꿔 재생성마다 비우게 되므로 여기서 한 번만 한다.
  *
  * @param deps [EditorDependencies] 인스턴스 (Editor scope 의 SSoT 의존성 묶음).
  * @param itemId 저장 대상 [com.starpiece.docunote.domain.library.model.LibraryItem.id]
  * (호출 site 가 `parametersOf` 로 전달).
+ * @param bodies 처음 문서의 원본 본문 저장소 (호출 site 가 `parametersOf` 로 전달).
  */
- viewModel { (deps: EditorDependencies, itemId: String) ->
+ viewModel { (deps: EditorDependencies, itemId: String, bodies: BodyStore) ->
  EditorViewModel(
  editorEngine = get { parametersOf(deps.layoutEngine) },
  initialDocument = deps.document,
+ initialBodies = bodies,
  autoSaveDeps = AutoSaveDeps(
  itemId = itemId,
  libraryRepository = get<LibraryRepository>(),
@@ -615,7 +625,11 @@ val viewModelModule = module {
  logger = get<Logger>(),
  ),
  logger = get<Logger>(),
- )
+ residencyBudgetBytes = ResidencyBudget.bytesFor(Runtime.getRuntime().maxMemory()),
+ ).also { editorViewModel ->
+ val imageBitmapCache = get<ImageBitmapCache>()
+ editorViewModel.addCloseable(BITMAP_CACHE_RELEASE_KEY, AutoCloseable { imageBitmapCache.clear() })
+ }
  }
 
  //
@@ -654,16 +668,20 @@ val viewModelModule = module {
  )
  }
 
- // ImageViewModel — (ImageEngine, EditorViewModel, ContentResolver, dpi) 의존.
- // SAF Content URI 에서 읽은 원본 바이트는 대기 이미지 · 삽입 element 의 미디어로 문서에 실린다.
+ // ImageViewModel — (ImageEngine, EditorViewModel, ContentResolver, dpi, ImageLodEncoder) 의존.
+ // SAF Content URI 에서 읽은 원본 바이트는 현재 문서의 본문 저장소에 고정되고, 문서에는 원본 키와 LOD 가 실린다.
  viewModel { (editorViewModel: EditorViewModel, dpi: Float) ->
  val context = androidContext()
  com.starpiece.docunote.application.viewmodel.ImageViewModel(
  imageEngine = get(),
  editorViewModel = editorViewModel,
  contentResolver = context.contentResolver,
- dpi = dpi
+ dpi = dpi,
+ imageLodEncoder = get()
  )
  }
 
 }
+
+/** 편집 ViewModel 해제에 붙이는 편집 비트맵 캐시 비움의 키 — ViewModel 하나에 한 번 등록한다. */
+private const val BITMAP_CACHE_RELEASE_KEY = "com.starpiece.docunote.di.EditorBitmapCacheRelease"

@@ -24,7 +24,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testImage
+import com.starpiece.docunote.TestBodies
 
 /**
  * crop 다중 세션 무드리프트 + within-session 무점프 실 경로 가드 (AC2 제약1·제약3 / R6 / R7) —
@@ -94,7 +96,7 @@ class ImageCropMultiSessionNoDriftTest : BaseTest() {
 
     private fun renderer(): ImageRendererImpl {
         val cache = mockk<ImageBitmapCache>()
-        every { cache.get(any()) } returns bitmap()
+        every { cache.get(any(), any()) } returns bitmap()
         return ImageRendererImpl(imageBitmapCache = cache, dpi = dpi)
     }
 
@@ -102,14 +104,15 @@ class ImageCropMultiSessionNoDriftTest : BaseTest() {
         target = RenderTarget.Screen,
         dpi = dpi,
         dirtyRect = null,
-        reservedColor = ColorSpaceHint.SRGB
+        reservedColor = ColorSpaceHint.SRGB,
+        bodies = TestBodies.store
     )
 
-    private fun baseElement(): ImageElement = ImageElement(
+    private fun baseElement(): ImageElement = testImage(
         id = ElementId("crop-multi"),
         bounds = bounds0,
         zOrder = 0,
-        media = testImageMedia("media/img-crop-multi.png"),
+        media = testMedia("media/img-crop-multi.png"),
         mimeType = "image/png",
         transform = transform0,
         style = ImageStyle(border = null, crop = crop0)
@@ -247,8 +250,9 @@ class ImageCropMultiSessionNoDriftTest : BaseTest() {
             id = e1.id,
             bounds = e1.bounds,
             zOrder = e1.zOrder,
-            media = e1.media,
+            body = e1.body,
             mimeType = e1.mimeType,
+            lod = e1.lod,
             transform = e1.transform.copy(offsetX = 0L, offsetY = 0L),
             style = e1.style
         )

@@ -11,7 +11,9 @@ import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import org.junit.Test
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testStroke
+import com.starpiece.docunote.testImage
 
 /**
  * [translatedIntoPage] 단위 테스트 — 용지 크기·방향 변경으로 새 페이지 사각형 밖에 놓이게 된 element 의
@@ -63,11 +65,11 @@ class PageElementTranslatedIntoPageTest {
      */
     @Test
     fun `image is placed by its display rect not by its bounds`() {
-        val image = ImageElement(
+        val image = testImage(
             id = ElementId.generate(),
             bounds = RectEMU(1_000_000L, 9_500_000L, 2_000_000L, 10_500_000L),
             zOrder = StackingTier.GRAPHICS.zOrder,
-            media = testImageMedia("media/fixture.png"),
+            media = testMedia("media/fixture.png"),
             mimeType = "image/png",
             transform = ElementTransform(scaleX = 2f, scaleY = 2f)
         )
@@ -78,8 +80,8 @@ class PageElementTranslatedIntoPageTest {
         assertThat(placed.transform).isEqualTo(ElementTransform(offsetY = -308_000L, scaleX = 2f, scaleY = 2f))
         assertThat(placed.id).isEqualTo(image.id)
         assertThat(placed.bounds).isEqualTo(RectEMU(1_000_000L, 9_500_000L, 2_000_000L, 10_500_000L))
-        assertThat(placed.referenceKey).isEqualTo("media/fixture.png")
-        assertThat(placed.media).isSameInstanceAs(image.media)
+        assertThat(placed.body.raw).isEqualTo("media/fixture.png")
+        assertThat(placed.body).isSameInstanceAs(image.body)
         assertThat(placed.mimeType).isEqualTo("image/png")
         assertThat(placed.style).isSameInstanceAs(image.style)
     }
@@ -90,11 +92,11 @@ class PageElementTranslatedIntoPageTest {
      */
     @Test
     fun `image wider than the page moves so that it covers the page`() {
-        val image = ImageElement(
+        val image = testImage(
             id = ElementId.generate(),
             bounds = RectEMU(1_000_000L, 1_000_000L, 10_560_000L, 2_000_000L),
             zOrder = StackingTier.GRAPHICS.zOrder,
-            media = testImageMedia("media/fixture.png"),
+            media = testMedia("media/fixture.png"),
             mimeType = "image/png"
         )
 
@@ -113,11 +115,11 @@ class PageElementTranslatedIntoPageTest {
             shapeType = ShapeType.RECTANGLE,
             geometry = ShapeGeometry(vertices = listOf(PointEMU(1_000_000L, 1_000_000L), PointEMU(2_000_000L, 2_000_000L)))
         )
-        val covering = ImageElement(
+        val covering = testImage(
             id = ElementId.generate(),
             bounds = RectEMU(-1_000_000L, 1_000_000L, 8_560_000L, 2_000_000L),
             zOrder = StackingTier.GRAPHICS.zOrder,
-            media = testImageMedia("media/fixture.png"),
+            media = testMedia("media/fixture.png"),
             mimeType = "image/png"
         )
 
@@ -128,7 +130,7 @@ class PageElementTranslatedIntoPageTest {
     /** 손글씨는 페이지 밖(x 10,000,000..10,500,000)이어도 옮기지 않는다. */
     @Test
     fun `stroke outside the page stays the same instance`() {
-        val stroke = StrokeElement(
+        val stroke = testStroke(
             id = ElementId.generate(),
             bounds = RectEMU(10_000_000L, 3_000_000L, 10_500_000L, 3_500_000L),
             zOrder = StackingTier.HANDWRITING.zOrder,

@@ -58,7 +58,8 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testImage
 
 /**
  * in-page 핸들 grab 회귀(캡처-이후-삽입 element)의 재발방지 가드 — gesture 클로저에 캡처된
@@ -385,11 +386,11 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
         transform = ElementTransform(offsetX = 0L, offsetY = 0L)
     )
 
-    private fun imageAt(left: Long, top: Long, right: Long, bottom: Long): ImageElement = ImageElement(
+    private fun imageAt(left: Long, top: Long, right: Long, bottom: Long): ImageElement = testImage(
         id = ElementId.generate(),
         bounds = RectEMU(left, top, right, bottom),
         zOrder = 0,
-        media = testImageMedia("media/img-${ElementId.generate().raw}.png"),
+        media = testMedia("media/img-${ElementId.generate().raw}.png"),
         mimeType = "image/png",
         transform = ElementTransform(offsetX = 0L, offsetY = 0L)
     )

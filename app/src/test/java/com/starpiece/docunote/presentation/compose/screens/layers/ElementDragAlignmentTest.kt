@@ -52,7 +52,8 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
-import com.starpiece.docunote.testImageMedia
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testImage
 
 /**
  * owner≠band element 이동 정합 통합 가드 — 실 [ViewportManagerImpl] resolver 를
@@ -565,11 +566,11 @@ class ElementDragAlignmentTest : BaseTest() {
      */
     @Test
     fun `G16-11 crop handle dragged above the first page follows to the frame edge`() = runTest {
-        val image = ImageElement(
+        val image = testImage(
             id = ElementId.generate(),
             bounds = RectEMU(1_000_000L, 600_000L, 3_000_000L, 1_100_000L),
             zOrder = 0,
-            media = testImageMedia("media/img.png"),
+            media = testMedia("media/img.png"),
             mimeType = "image/png",
             style = ImageStyle(crop = ImageCrop(0f, 0.5f, 1f, 1f))
         )

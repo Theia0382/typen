@@ -194,6 +194,8 @@ class CompositionMainResumeSourceGateTest {
             "screens/library/LibraryScreen.kt" to "libraryRepository.createDocument(",
             "screens/library/LibraryScreen.kt" to "libraryRepository.rename(",
             "screens/library/LibraryScreen.kt" to "libraryRepository.delete(",
+            "screens/EditorCanvas.kt" to "awaitOriginals(",
+            "toolbar/ColorPaletteSelector.kt" to "provider()",
         )
 
         /**
@@ -205,6 +207,7 @@ class CompositionMainResumeSourceGateTest {
             "screens/editor/EditorScreenHost.kt" to "recentColors.collectAsStateWithLifecycle(",
             "screens/editor/EditorScreenHost.kt" to "savingState.collectAsStateWithLifecycle(",
             "screens/library/LibraryScreen.kt" to ".collectAsStateWithLifecycle(",
+            "screens/EditorCanvas.kt" to "residencyEpoch?.collectAsState(",
         )
 
         /** [index] 위치를 둘러싼 중괄호 블록 사슬에 `withMainResume {` 블록이 있는가. */
