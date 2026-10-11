@@ -3,12 +3,12 @@ package com.starpiece.docunote.presentation.rendering
 import android.graphics.Canvas
 import android.graphics.Paint
 import com.google.common.truth.Truth.assertThat
-import io.mockk.slot
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.PageMargins
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PageSize
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.verify
 import org.junit.Assert.assertEquals
 import org.junit.Test

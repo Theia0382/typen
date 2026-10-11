@@ -168,7 +168,6 @@ class DocumentColorSnapshotCaptureTest : BaseTest() {
         assertCornersOpaque(snapshot)
     }
 
-    /** 대조 leg — viewport 미측정(0 × 0)이면 그림을 만들지 않는다. */
     /**
      * 페이지 그림자 · 테두리는 화면 전용 표시라 렌더 파이프라인이 그리지 않는다 — 그림의 고를 영역 가장자리
      * 화소는 흰 용지이고, 페이지 밖에는 그림자가 없다(투명).
@@ -204,6 +203,7 @@ class DocumentColorSnapshotCaptureTest : BaseTest() {
             .that(zoomedOut!!.bitmap.getPixel(398, 300)).isEqualTo(0x00000000)
     }
 
+    /** 대조 leg — viewport 미측정(0 × 0)이면 그림을 만들지 않는다. */
     @Test
     fun `viewport 가 측정되지 않았으면 null 이다`() {
         val stack = stackFactory.create(redSquareDocument())

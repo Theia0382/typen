@@ -1157,6 +1157,10 @@ fun EditorCanvas(
     val visiblePageIds = remember(viewportPages) { viewportPages.mapTo(HashSet()) { it.page.id } }
     LaunchedEffect(editorViewModel, visiblePageIds) { editorViewModel?.onVisiblePagesChanged(visiblePageIds) }
 
+    // 가시 페이지 사각형(content px) — 페이지 chrome 레이어와 이미지 배치 dim 이 함께 읽는다. 가시 페이지 · dpi 가 같으면 같은
+    //   목록 인스턴스를 넘겨, 다른 상태로 이 함수가 다시 구성될 때 chrome 레이어가 따라 다시 그리지 않는다.
+    val visiblePageRects = remember(viewportPages, dpi) { visiblePageRectsContentPx(viewportPages, dpi) }
+
     // ============================================================================
     // 스포이드 그림 provider 등록 — 색상 팔레트 스포이드가 진입 순간 한 번 부르면 지금 viewport 로
     //   효과 없는 문서 그림과 고를 영역을 만들어 준다(captureDocumentColorSnapshot). 람다는 부를 때마다
@@ -1764,7 +1768,7 @@ fun EditorCanvas(
             //   를 가져 오버레이 · caret 의 draw 무효화가 공유 transform layer 를 재기록시켜도 따라 그리지 않는다.
             // ============================================================================
             PageChromeLayer(
-                pageRects = visiblePageRectsContentPx(viewportPages, dpi),
+                pageRects = visiblePageRects,
                 contentOriginX = visibleWidthPx,
                 contentOriginY = visibleHeightPx,
                 modifier = Modifier
@@ -1774,7 +1778,8 @@ fun EditorCanvas(
             )
 
             // ============================================================================
-            // 안 Canvas (Z=0~2) — text + handwriting + shape + image 본문 렌더링.
+            // 안 Canvas (Z=0~2) — 용지 + text + handwriting + shape + image 본문 렌더링. 페이지 chrome 레이어 다음
+            //   자식이라 그 위에 합성된다 — 흰 용지가 chrome 레이어의 그림자 · 테두리 중 용지 영역에 걸친 부분을 덮는다.
             //
             // Canvas modifier `fillMaxSize` → Canvas (0, 0) = inner Box (0, 0) = padded origin.
             // drawIntoCanvas 안에서 `nativeCanvas.translate(visibleW, visibleH)` 적용 →
@@ -2114,7 +2119,7 @@ fun EditorCanvas(
                         right = cumulativeContentWidthPx + visibleWidthPx,
                         bottom = cumulativeContentHeightPx + visibleHeightPx
                     ),
-                    holes = visiblePageRectsContentPx(viewportPages, dpi),
+                    holes = visiblePageRects,
                     color = MaterialTheme.colorScheme.scrim.copy(alpha = PLACEMENT_DIM_ALPHA),
                     modifier = Modifier
                         .fillMaxSize()
