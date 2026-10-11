@@ -21,8 +21,8 @@ internal object FixtureDocuments {
     /**
      * assets 의 [assetPath] 를 `cacheDir/fixtures/` 로 복사하고 그 파일의 FileProvider URI 를 돌려준다.
      *
-     * 매번 복사한다 — 측정 APK 를 다시 설치해 assets 가 바뀌어도 이전 복사본을 넘기지 않는다(문서 2 MB 이하라
-     * 회차당 복사 비용은 측정 창 밖이다).
+     * 매번 복사한다 — 측정 APK 를 다시 설치해 assets 가 바뀌어도 이전 복사본을 넘기지 않는다. 복사는 회차 준비
+     * ([openFreshEditor])에서 일어나 측정 창 밖이다.
      */
     fun contentUri(context: Context, assetPath: String): Uri {
         val dir = File(context.cacheDir, "fixtures").apply { mkdirs() }

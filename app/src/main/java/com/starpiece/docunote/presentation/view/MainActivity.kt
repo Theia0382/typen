@@ -118,7 +118,8 @@ class MainActivity : ComponentActivity() {
             CompositionLocalProvider(LocalTextClipboardHost provides textClipboardHost) {
                 DocunoteTheme {
                     Surface(
-                        // 프레임 측정 모듈(UiAutomator)이 testTag 를 resource-id 로 찾는다 — 시각 · 레이아웃 무영향
+                        // 프레임 측정 모듈(UiAutomator)이 testTag 를 resource-id 로 찾는다 — 시각 · 레이아웃 무영향.
+                        // 모든 빌드 유형에 둔다 — 측정 빌드만 UI 트리가 달라지지 않게
                         modifier = Modifier
                             .fillMaxSize()
                             .semantics { testTagsAsResourceId = true },

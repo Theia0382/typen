@@ -41,13 +41,14 @@ internal data class EditorGeometry(val viewport: Rect, val firstPage: Rect) {
 }
 
 /**
- * 회차 준비 — 측정 앱 데이터를 지우고(`pm clear`) 시험 문서를 외부 열기로 넘긴 뒤, 편집 화면의 viewport · 첫 페이지
- * 앵커가 보일 때까지 기다리고 [SETTLE_MS] 안정 대기한다.
+ * 회차 준비 — 측정 앱 데이터를 지우고(`pm clear`) 시험 문서를 외부 열기로 넘긴 뒤, 편집 화면의 viewport 노드가 보일
+ * 때까지 기다리고 [SETTLE_MS] 안정 대기한 다음, viewport · 첫 페이지 앵커 노드의 보이는 영역을 읽는다.
  *
  * 데이터를 지우므로 회차마다 Library 는 이 문서 하나, 뷰포트는 진입 맞춤(앵커 사이드카 없음), 사용자 설정은 기본값이다.
  * 앱은 외부 열기를 가져온 뒤 편집 화면으로 들어간다.
  *
- * @throws IllegalStateException [OPEN_TIMEOUT_MS] 안에 편집 화면 노드가 보이지 않을 때
+ * @throws IllegalStateException [OPEN_TIMEOUT_MS] 안에 viewport 노드가 보이지 않거나, 안정 대기 뒤 viewport · 첫 페이지
+ *   앵커 노드를 찾지 못할 때
  */
 internal fun MacrobenchmarkScope.openFreshEditor(assetPath: String): EditorGeometry {
     device.executeShellCommand("pm clear ${TargetApp.PACKAGE}")
