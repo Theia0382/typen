@@ -80,8 +80,8 @@ graph TB
     IVM -->|uses, 원본 크기·삽입 사각형| IP
     IVM -->|creates · pins| IM
     IVM -->|encodes LOD| BLE
-    ETC -->|dispatches| EC[EditorCommand.AddOverlay<br/>EditorCommand.RemoveOverlay<br/>EditorCommand.ReplaceOverlay]
-    IVM -->|dispatches, 배치 확정 전용| EC
+    ETC -->|dispatches| EC[EditorCommand.ReplaceOverlay<br/>EditorCommand.RelocateOverlay<br/>EditorCommand.RemoveOverlay<br/>EditorCommand.ReorderOverlay]
+    IVM -->|dispatches, 배치 확정 전용| ECA[EditorCommand.AddOverlay]
 
     IRI -->|implements| IR
     IRI -->|peeks body via mediaContext.bodies| IM
@@ -380,7 +380,7 @@ data class ImageCrop(
 
 **패키지**: `app/src/main/java/com/starpiece/docunote/application/viewmodel/`
 
-**책임 분리**: 공통 조작(선택/이동/크기 조절/회전/crop/삭제/순서 조정 + dispatch 환류 + 선택 상태)은 `ElementTransformController<ImageElement>` 가 단일 소유(SSoT)하며, `ImageViewModel` 은 controller 를 멤버로 보유하고 공통 표면을 forwarding 한다. ViewModel 잔존 책임은 이미지 *고유* 영역이다 — 이미지 삽입(생성)과 선택 이미지 스타일 변경.
+**책임 분리**: 공통 조작(선택/이동/크기 조절/회전/crop/삭제/순서 조정 + dispatch 환류 + 선택 상태)은 `ElementTransformController<ImageElement>` 가 단일 소유(SSoT)하며, `ImageViewModel` 은 controller 를 멤버로 보유하고 선택 · 삭제 · crop · 순서 조정 표면을 forwarding 한다(이동 · 크기 조절 · 회전은 ViewModel 을 거치지 않고 입력 레이어가 controller 를 직접 구동한다 — §4.4). ViewModel 잔존 책임은 이미지 *고유* 영역이다 — 이미지 삽입(생성)과 선택 이미지 스타일 변경.
 
 ```kotlin
 class ImageViewModel(
@@ -484,7 +484,7 @@ stateDiagram-v2
 
 ### 4.4 공개 API [계약]
 
-**변형 dispatch 규범**: 이동/크기 조절/회전/crop 커밋 등 모든 element 변형은 `ElementTransformController` 의 begin → op → finish 라이프사이클을 거쳐 단일 `EditorCommand.ReplaceOverlay` dispatch 로 정합된다. dispatch 자체의 규범(4-step atomic transaction, Undo/Redo/autoSave/version 통합)은 [Overview](/Overview) §5.4 · [Editor Spec](/Specs/editor/docunote-editor-spec) §11 이 소유하며, 본 절은 재선언하지 않는다.
+**변형 dispatch 규범**: 이동/크기 조절/회전/crop/스타일 편집 등 모든 element 변형은 `ElementTransformController` 를 거쳐 커밋 한 번에 단일 dispatch(`EditorCommand.ReplaceOverlay` — 조작 중 owner 페이지가 바뀐 이동만 `EditorCommand.RelocateOverlay`)로 정합된다. 경로는 아래 `이동 / 크기 조절 / 회전` · `beginImageCrop / commitImageCrop / cancelImageCrop` · `updateSelectedImageStyle` 소절이 적는다. dispatch 자체의 규범(4-step atomic transaction, Undo/Redo/autoSave/version 통합)은 [Overview](/Overview) §5.4 · [Editor Spec](/Specs/editor/docunote-editor-spec) §11 이 소유하며, 본 절은 재선언하지 않는다.
 
 코드 대응(대표 앵커 — 하위 절 공개 API 의 소유 ViewModel): `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:ImageViewModel`.
 

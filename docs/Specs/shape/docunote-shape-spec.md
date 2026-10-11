@@ -69,6 +69,7 @@ graph TB
 
     subgraph Application["Application Layer"]
         ShapeViewModel["viewmodel/ShapeViewModel.kt<br/>상태 머신 + 도형 편집"]
+        ShapeController["viewmodel/element/ElementTransformController.kt<br/>공통 조작 controller"]
     end
 
     subgraph Presentation["Presentation Layer"]
@@ -93,7 +94,9 @@ graph TB
     ShapeGeometry -->|has| PointEMU
 
     ShapeViewModel -->|uses| ShapeEngine
-    ShapeViewModel -->|dispatches| EditorCommand["EditorCommand.AddOverlay<br/>EditorCommand.RemoveOverlay"]
+    ShapeViewModel -->|owns| ShapeController
+    ShapeViewModel -->|dispatches, 그리기 확정 전용| EditorCommand["EditorCommand.AddOverlay"]
+    ShapeController -->|dispatches| TransformCommand["EditorCommand.ReplaceOverlay<br/>EditorCommand.RelocateOverlay<br/>EditorCommand.RemoveOverlay<br/>EditorCommand.ReorderOverlay"]
 
     ShapeRendererImplClass -->|implements| ShapeRendererInterface
     ShapeRendererImplClass -->|uses| HandleRendererUtil
@@ -511,7 +514,7 @@ Shape Module 이 제공하는 API(Inbound)는 §3.3 입니다.
 - **선택 / 해제 wrap** (`selectShape` / `deselectShape`) — controller 의 선택/해제를 도형 고유 스타일 백업/복원으로 감쌉니다
 - **선택 element 스타일 변경** (`updateSelectedStyle`) — 도형 고유 액션, 내용-동일 dirty-guard 포함 (§4.5)
 
-히트 테스트는 본 ViewModel 이 소유하지 않습니다 — Outbound 의존 `LayoutEngine.hitTestOverlay`(§3.4)를 `ElementControllerSet.resolve` 가 소비합니다 (§4.6). 이동 / 크기 조절 / 회전 / 삭제 / 순서 조정은 controller 표면(§4.5)을 그대로 forward 하며 도형 고유 로직을 추가하지 않습니다.
+히트 테스트는 본 ViewModel 이 소유하지 않습니다 — Outbound 의존 `LayoutEngine.hitTestOverlay`(§3.4)를 `ElementControllerSet.resolve` 가 소비합니다 (§4.6). 삭제 / 순서 조정은 controller 표면(§4.5)을 그대로 forward 하며 도형 고유 로직을 추가하지 않고, 이동 / 크기 조절 / 회전은 ViewModel 을 거치지 않고 입력 레이어가 controller 를 직접 구동합니다(§4.5).
 
 **생성자 의존성**:
 
@@ -883,7 +886,7 @@ class EditorDependencies(
 |------|------|
 | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) | ShapeElement / PageElement sealed 계층, I-PE1 / I-SE1 invariant, 겹침 층 · 합성 순서 · 순서 연산 (§3.9) |
 | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) | ShapeRenderer interface, DefaultPageRenderer 통합, RenderMediaContext |
-| [Editor Spec](/Specs/editor/docunote-editor-spec) | EditorCommand.AddOverlay / RemoveOverlay / ReplaceOverlay / ReorderOverlay, EditorEngine 4-step atomic, element 순서 조정 (§28) |
+| [Editor Spec](/Specs/editor/docunote-editor-spec) | EditorCommand.AddOverlay / RemoveOverlay / ReplaceOverlay / RelocateOverlay / ReorderOverlay, EditorEngine 4-step atomic, element 순서 조정 (§28) |
 | [Layout Engine Spec](/Specs/layout-engine/docunote-layout-engine-spec) | translatedY (Split/Merge), CoordinateSystem, PointEMU / RectEMU, hitTestOverlay |
 | [Handwriting Spec](/Specs/handwriting/docunote-handwriting-spec) | 동일 PageElement 패턴 (StrokeElement), HandwritingViewModel copy-on-write 패턴 |
 
