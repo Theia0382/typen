@@ -36,7 +36,7 @@ import java.io.File
  * # 검증 전략
  *
  * - AV-7: cold start → 1차 import 완료 대기 → 2차 ACTION_VIEW intent 를 onNewIntent 로 전달
- *   (`activity.startActivity(intent)`) → 2차 import 도 발생하여 count +1 추가.
+ *   (`activity.startActivity(intent)`) → 2차 import 도 발생하여 count +1 추가, 원래 인스턴스는 RESUMED 그대로.
  * - AV-8: cold start ACTION_VIEW → import 완료 → count +1 (AV-4 와 동일 흐름이지만 onCreate 진입을
  *   강조하기 위한 별도 케이스).
  * - AV-9: cold start 후 import 완료 → `scenario.recreate()` → savedInstanceState != null →
@@ -79,7 +79,8 @@ class ActionViewLifecycleTest {
      * 1. cold start: ACTION_VIEW (intent A) → onCreate → import A 처리 (count +1)
      * 2. warm start: 같은 Activity 인스턴스에 ACTION_VIEW (intent B) → onNewIntent → import B 처리 (count +1)
      *
-     * 검증: 최종 count = baseline + 2 (= import A + import B).
+     * 검증: 최종 count = baseline + 2 (= import A + import B), 그리고 2차 import 뒤에도 시나리오의 원래 인스턴스가
+     * RESUMED — 새 인스턴스가 위에 떠서 가져왔다면 원래 인스턴스는 멈춰 RESUMED 가 아니다.
      */
     @Test
     fun av7_warmStart_singleTask_handlesSecondActionView() = runBlocking {
