@@ -18,13 +18,15 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.R
+import com.starpiece.docunote.application.operation.CompletingOperations
 import com.starpiece.docunote.presentation.compose.navigation.AppNavHost
+import com.starpiece.docunote.presentation.compose.navigation.ExternalOpenRequests
 import com.starpiece.docunote.presentation.compose.screens.editor.LocalTextClipboardHost
 import com.starpiece.docunote.presentation.compose.screens.editor.SystemTextClipboardHost
 import com.starpiece.docunote.presentation.compose.screens.editor.TextClipboardHost
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import com.starpiece.docunote.presentation.saf.SafDocumentTransfers
+import org.koin.android.ext.android.inject
 
 /**
  * 단일 Activity.
@@ -35,7 +37,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * - NavHost 호스팅 (AppNavHost 호출)
  * - Activity-level 시스템 통합:
  *   - System UI (statusBar/navigationBar) 색상 설정
- *   - ACTION_VIEW intent 캡처 → AppNavHost 로 hoist
+ *   - ACTION_VIEW intent 캡처 → 외부 열기 가져오기 제출
  * - `EditorScreenHost` 서브트리에 `LocalTextClipboardHost` provide (`setContent` 래핑 — 구현은
  *   [SystemTextClipboardHost]. 삭제 시 편집 화면 진입(`EditorScreenHost` 의 `EditorContent` 합성) 시점에
  *   `error` 로 발화)
@@ -43,14 +45,14 @@ import kotlinx.coroutines.flow.asStateFlow
  * back 콜백을 등록하지 않는다 — Library 루트의 back 은 플랫폼 기본 처분을 따른다(ADR-0243). 매니페스트의
  * `launchMode="singleTask"` 라 외부 열기는 언제나 앱의 기존 task 의 이 인스턴스가 받는다(ADR-0245).
  *
- * SAF Save/Load launcher 는 보유하지 않는다. Library 진입은 AppNavHost ACTION_VIEW +
- * LibraryScreen Import 로 흡수되며, 화면 구성은 AppNavHost + EditorScreenHost 가 담당한다.
+ * SAF launcher 는 보유하지 않는다 — 화면 구성은 AppNavHost + EditorScreenHost 가 담당한다.
  *
  * VIEW intent (.dnote 파일 열기) 흐름:
- * - cold start: [onCreate] 의 `savedInstanceState == null` 분기에서 [extractViewIntent] 후
- *   [pendingViewIntent] 로 hoist.
- * - warm start (singleTask): [onNewIntent] 가 호출되면 `setIntent(intent)` 후 동일하게 hoist.
- * - 실제 importFromStream + navigate 흐름은 [AppNavHost] 의 LaunchedEffect 가 담당한다.
+ * - cold start: [onCreate] 의 `savedInstanceState == null` 분기에서 [extractViewIntent] 후 [submitExternalOpen].
+ *   재생성된 onCreate 는 저장 상태가 있어 같은 intent 를 다시 제출하지 않는다.
+ * - warm start (singleTask): [onNewIntent] 가 호출되면 `setIntent(intent)` 후 동일하게 제출.
+ * - 제출한 가져오기는 앱 수명에서 끝까지 가고([CompletingOperations]), 등재되면 그 항목 id 가 [ExternalOpenRequests]
+ *   대기열에 들어가 [AppNavHost] 가 Editor 로 연다. 캡처한 intent 는 하나도 버리지 않는다.
  */
 class MainActivity : ComponentActivity() {
 
@@ -58,19 +60,9 @@ class MainActivity : ComponentActivity() {
         const val TAG = "MainActivity"
     }
 
-    /**
-     * ACTION_VIEW intent 를 AppNavHost 로 hoist 하기 위한 state holder.
-     *
-     * - cold start: [onCreate] 에서 `savedInstanceState == null` 일 때만 set (recreate 재처리 방지).
-     * - warm start: [onNewIntent] 에서 set (singleTask).
-     * - 소비: AppNavHost LaunchedEffect 가 importFromStream 성공/실패 후 `onViewIntentConsumed`
-     *   콜백으로 null 로 reset.
-     *
-     * `MutableStateFlow` 사용 근거: NavHost LaunchedEffect 가 Compose 외부에서 emit 되는
-     * intent 변화를 collectAsState 로 안정적으로 관찰하기 위함. `mutableStateOf` 도 가능하지만
-     * Activity 필드로서 lifecycle-friendly 한 Flow 가 더 자연스럽다.
-     */
-    private val pendingViewIntent: MutableStateFlow<Intent?> = MutableStateFlow(null)
+    private val operations: CompletingOperations by inject()
+    private val transfers: SafDocumentTransfers by inject()
+    private val externalOpenRequests: ExternalOpenRequests by inject()
 
     /**
      * 합성 루트에서 provide 하는 텍스트 클립보드 host — 구현 본체는 [SystemTextClipboardHost] 다.
@@ -92,10 +84,10 @@ class MainActivity : ComponentActivity() {
         // warm start 는 onNewIntent 에서 별도 처리.
         if (savedInstanceState == null) {
             extractViewIntent(intent)?.let { viewIntent ->
-                pendingViewIntent.value = viewIntent
                 if (BuildConfig.DEBUG) {
                     Log.d(TAG, "Cold start ACTION_VIEW captured: data=${viewIntent.data}")
                 }
+                submitExternalOpen(viewIntent)
             }
         }
 
@@ -111,10 +103,7 @@ class MainActivity : ComponentActivity() {
                             .semantics { testTagsAsResourceId = true },
                         color = MaterialTheme.colorScheme.background,
                     ) {
-                        AppNavHost(
-                            pendingViewIntent = pendingViewIntent.asStateFlow(),
-                            onViewIntentConsumed = { pendingViewIntent.value = null },
-                        )
+                        AppNavHost()
                     }
                 }
             }
@@ -129,24 +118,34 @@ class MainActivity : ComponentActivity() {
      * Warm start ACTION_VIEW 처리 (singleTask — 앱 task 의 기존 인스턴스가 새 intent 를 받는다).
      *
      * `setIntent(intent)` 는 onNewIntent 의 표준 패턴 — 이후 `getIntent()` 호출이 새 intent 를
-     * 반환하도록 보장한다. 이후 [extractViewIntent] 로 ACTION_VIEW 만 필터하여 [pendingViewIntent]
-     * 로 hoist.
+     * 반환하도록 보장한다. 이후 [extractViewIntent] 로 ACTION_VIEW 만 필터하여 [submitExternalOpen] 으로 제출한다.
      */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         extractViewIntent(intent)?.let { viewIntent ->
-            pendingViewIntent.value = viewIntent
             if (BuildConfig.DEBUG) {
                 Log.d(TAG, "Warm start ACTION_VIEW captured: data=${viewIntent.data}")
             }
+            submitExternalOpen(viewIntent)
+        }
+    }
+
+    /**
+     * 외부 열기 가져오기를 앱 수명에서 시작한다 — 등재되면 그 항목 id 를 [ExternalOpenRequests] 에 넣어 내비게이션 호스트가
+     * Library 위로 교체해 연다(ADR-0242). 실패는 가져오기가 알린다. Activity 가 사라져도 가져오기는 끝까지 간다.
+     */
+    private fun submitExternalOpen(viewIntent: Intent) {
+        val uri = viewIntent.data ?: return
+        operations.launch {
+            transfers.importForOpen(uri)?.let { item -> externalOpenRequests.offer(item.id) }
         }
     }
 
     /**
      * ACTION_VIEW + data != null 만 통과시키는 필터 (KISS).
      *
-     * 형식 검증(앞부분 판정 → ZIP 검사 게이트 → 열기 → 본문 선검증)은 importFromStream
+     * 형식 검증(앞부분 판정 → ZIP 검사 게이트 → 열기 → 본문 선검증)은 가져오기
      * 단계에서 처리되므로 여기서는 최소 조건만 검사한다. LAUNCHER intent 등은 null 반환으로
      * 무시된다.
      */

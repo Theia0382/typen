@@ -1,13 +1,20 @@
 package com.starpiece.docunote.di
 
+import com.starpiece.docunote.application.notice.UserNotifier
 import com.starpiece.docunote.domain.document.body.ImageLodEncoder
 import com.starpiece.docunote.domain.export.PdfExporter
 import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
+import com.starpiece.docunote.presentation.compose.navigation.ExternalOpenRequests
 import com.starpiece.docunote.presentation.export.PdfExporterImpl
 import com.starpiece.docunote.presentation.export.PdfRenderingStackFactory
 import com.starpiece.docunote.presentation.image.lod.BitmapImageLodEncoder
 import com.starpiece.docunote.presentation.library.thumbnail.CanvasThumbnailGenerator
 import com.starpiece.docunote.presentation.library.thumbnail.ThumbnailRenderingStackFactory
+import com.starpiece.docunote.presentation.notice.ToastUserNotifier
+import com.starpiece.docunote.presentation.saf.AndroidSafDocumentResolver
+import com.starpiece.docunote.presentation.saf.SafDocumentResolver
+import com.starpiece.docunote.presentation.saf.SafDocumentTransfers
+import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
 
 /**
@@ -150,4 +157,27 @@ val presentationModule = module {
  * 고르는 순간 LOD 생성)다. 상태가 없어 앱 하나로 충분하다.
  */
  single<ImageLodEncoder> { BitmapImageLodEncoder() }
+
+ /**
+ * UserNotifier (Singleton)
+ *
+ * 연산 결과 알림 포트의 Toast 구현 — 애플리케이션 문맥이라 지금 보이는 화면 위에 뜬다. 알림 문면의 단일 위치다.
+ */
+ single<UserNotifier> { ToastUserNotifier(androidContext()) }
+
+ /**
+ * SafDocumentResolver · SafDocumentTransfers (Singleton)
+ *
+ * 문서 선택기 · 외부 열기 문서의 제공자 호출 경계와, 그 위의 가져오기 · 내보내기 결선. 진입점(Library 가져오기 · 두 내보내기 ·
+ * 외부 열기 · Editor PDF)이 모두 결선 컴포넌트를 부르고, 연산은 앱 수명 실행기에서 끝까지 돈다.
+ */
+ single<SafDocumentResolver> { AndroidSafDocumentResolver(androidContext().contentResolver) }
+ single { SafDocumentTransfers(get(), get(), get(), get(), get()) }
+
+ /**
+ * ExternalOpenRequests (Singleton)
+ *
+ * 외부 열기로 등재된 항목 id 의 앱 수명 대기열 — MainActivity 가 넣고 내비게이션 호스트가 연다.
+ */
+ single { ExternalOpenRequests() }
 }

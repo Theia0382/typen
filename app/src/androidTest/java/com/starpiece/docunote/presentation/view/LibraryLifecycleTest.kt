@@ -461,9 +461,8 @@ class LibraryLifecycleTest {
                 Lifecycle.State.RESUMED,
                 scenario.state,
             )
-            // recreate 처리 안정화를 위해 짧은 대기 (AppNavHost LaunchedEffect 의 collectAsStateWithLifecycle
-            // 가 onResume 후 emit 처리 — pendingViewIntent 는 MainActivity 의 onCreate 에서
-            // savedInstanceState != null 가드로 set 되지 않음)
+            // recreate 처리 안정화를 위해 짧은 대기 (재생성된 onCreate 는 savedInstanceState != null 가드로
+            // 외부 열기를 다시 제출하지 않는다)
             delay(1_000L)
 
             // (d) 동일 intent 재처리 안 함 — count 변화 0

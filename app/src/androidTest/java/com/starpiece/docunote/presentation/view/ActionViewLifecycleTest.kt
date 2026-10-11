@@ -24,9 +24,8 @@ import java.io.File
 /**
  * Cold start / warm start / recreate 라이프사이클 검증.
  *
- * MainActivity 의 `pendingViewIntent` state 가 다음 라이프사이클 시점에서 올바르게 동작하는지
- * 검증한다 (`ActivityScenario.onActivity` 로 private 필드를 reflection 없이 검증할 수는 없으나,
- * 행동 결과 — Library count 또는 Activity state — 로 동등 검증 가능).
+ * MainActivity 의 외부 열기 제출(캡처한 intent 를 앱 수명 가져오기로 넘김)이 다음 라이프사이클 시점에서 올바르게
+ * 동작하는지 행동 결과 — Library count 또는 Activity state — 로 검증한다.
  *
  * # 케이스 매핑 (Planning §7.1.3)
  *
@@ -41,7 +40,7 @@ import java.io.File
  * - AV-8: cold start ACTION_VIEW → import 완료 → count +1 (AV-4 와 동일 흐름이지만 onCreate 진입을
  *   강조하기 위한 별도 케이스).
  * - AV-9: cold start 후 import 완료 → `scenario.recreate()` → savedInstanceState != null →
- *   `pendingViewIntent.value = null` 가드 → import 재발생 안 함 (count 변화 0).
+ *   cold start 캡처 분기를 건너뛴다 → import 재발생 안 함 (count 변화 0).
  *
  * 이 3 케이스는 R6 (recreate 재처리) 완화 정책의 검증 핵심이다.
  */
@@ -135,8 +134,7 @@ class ActionViewLifecycleTest {
 
     /**
      * AV-8: 앱 미실행 상태에서 ACTION_VIEW 진입 → onCreate(savedInstanceState=null) 가드 통과 →
-     * `extractViewIntent` → `pendingViewIntent.value = intent` → AppNavHost LaunchedEffect →
-     * importFromStream.
+     * `extractViewIntent` → 외부 열기 제출 → 앱 수명 가져오기(importFromStream).
      *
      * 검증: count + 1 (import 결과). cold start 자체는 ActivityScenario.launch(intent) 패턴으로 흉내.
      *
@@ -180,7 +178,7 @@ class ActionViewLifecycleTest {
     /**
      * AV-9: cold start → import 완료 → ActivityScenario.recreate() (configuration change 흉내) →
      * onCreate(savedInstanceState != null) → `if (savedInstanceState == null)` 가드에서 false →
-     * `pendingViewIntent.value` 변경 없음 → AppNavHost LaunchedEffect 트리거 안 함 → 중복 import 안 함.
+     * 외부 열기를 다시 제출하지 않음 → 중복 import 안 함.
      *
      * 검증: recreate 전후 Library count 동일 (delta 0).
      *

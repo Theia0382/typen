@@ -17,7 +17,8 @@ import java.io.File
  * 이 게이트는 2차 가드다. 1차 가드는 실행 오라클(`OffMainSnapshotProbe` 를 쓰는
  * `CompositionMainResumeGuardTest` · `LibraryItemCardTest` LIC-15)이고, 이 게이트는 단위 테스트가
  * 실행으로 확인하지 않는 지점(Library 화면의 목록 수집 · Import · 내보내기 · 생성 · 이름 변경 · 삭제,
- * 외부 열기, Editor 의 PDF 내보내기 · 최근 사용 색 수집)과 앞으로 생길 코드를 소스 구조로 본다.
+ * 외부 열기 대기열 수집, Editor 의 최근 사용 색 수집)과 앞으로 생길 코드를 소스 구조로 본다. 외부 열기 가져오기와
+ * Editor 의 PDF 내보내기는 앱 수명 실행기(composition 밖)에서 돌아 이 규칙의 대상이 아니다.
  *
  * # 판정
  *
@@ -179,8 +180,8 @@ class CompositionMainResumeSourceGateTest {
         /** 스캔 파일 수 하한(도입 시점 실측 100 — 정의 파일 제외). */
         const val MIN_SCANNED_FILES = 90
 
-        /** 스캔 범위의 `withContext(` 출현 하한(도입 시점 실측 8). */
-        const val MIN_WITH_CONTEXT_CALLS = 8
+        /** 스캔 범위의 `withContext(` 출현 하한(실측 6 — 외부 열기 · Library 가져오기가 SAF 결선 컴포넌트로 옮겨 2 줄었다). */
+        const val MIN_WITH_CONTEXT_CALLS = 6
 
         val WITH_CONTEXT_CALL = Regex("""\bwithContext\s*\(""")
 
@@ -189,7 +190,6 @@ class CompositionMainResumeSourceGateTest {
         /** 호출자에 `withContext` 가 없는 off-main 완료 지점 — (스캔 루트 기준 경로, 호출 문면). */
         val LEDGER = listOf(
             "screens/editor/EditorScreenHost.kt" to "saveFailureStore.get(item.id)",
-            "screens/editor/EditorScreenHost.kt" to "pdfExporter.export(",
             "screens/library/LibraryItemCard.kt" to "onEnsureThumbnail(item.id)",
             "screens/library/LibraryScreen.kt" to "libraryRepository.createDocument(",
             "screens/library/LibraryScreen.kt" to "libraryRepository.rename(",
@@ -207,6 +207,7 @@ class CompositionMainResumeSourceGateTest {
             "screens/editor/EditorScreenHost.kt" to "recentColors.collectAsStateWithLifecycle(",
             "screens/editor/EditorScreenHost.kt" to "savingState.collectAsStateWithLifecycle(",
             "screens/library/LibraryScreen.kt" to ".collectAsStateWithLifecycle(",
+            "navigation/AppNavHost.kt" to ".collectAsStateWithLifecycle(",
             "screens/EditorCanvas.kt" to "residencyEpoch?.collectAsState(",
         )
 

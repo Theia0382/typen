@@ -35,8 +35,8 @@ import java.io.File
  * 보강하여, ACTION_VIEW 외부 진입이 Library 인덱스 + Editor 백 스택을 자연스럽게 구성하고
  * 라이프사이클 변동 (recreate) 후에도 보존되는지를 검증한다.
  *
- * - **시나리오 #4 (ACTION_VIEW)**: 외부 .dnote → MainActivity ACTION_VIEW → AppNavHost
- *   LaunchedEffect → `LibraryRepository.importFromStream` → `navController.navigate(editor/{id})`
+ * - **시나리오 #4 (ACTION_VIEW)**: 외부 .dnote → MainActivity ACTION_VIEW → SAF 결선 컴포넌트의 앱 수명
+ *   가져오기(`LibraryRepository.importFromStream`) → 외부 열기 대기열 → AppNavHost 가 Library 위로 교체해 editor 진입
  * - **시나리오 #1 (Library 라운드트립)**: import 후 Library Repository 에 새 itemId 존재 +
  *   sourceUri 디스크 실재
  * - **시나리오 #5 (라이프사이클)**: ACTION_VIEW 진입 → `scenario.recreate()` → Library 항목
@@ -71,7 +71,7 @@ import java.io.File
  *   worker thread Toast NPE 연쇄.
  *
  * 본 클래스 (AV-EDITOR-1) 는 ACTION_VIEW intent 를 트리거로 **직접** Editor 라우트로 진입한다 —
- * `composeRule` UI 클릭이 아니라 `AppNavHost` LaunchedEffect 가 자동 navigate. 이 흐름에서도
+ * `composeRule` UI 클릭이 아니라 `AppNavHost` 의 외부 열기 대기열 소비가 자동 navigate. 이 흐름에서도
  * R7 2차 race 가 재현될 가능성이 있으므로, **옵션 C (ActivityScenario 단독)** 를
  * 채택한다:
  *
@@ -103,26 +103,21 @@ import java.io.File
  * 본 클래스는 **import 결과 LibraryItem 의 자세한 필드 (id / sourceUri / displayName) 의
  * Repository 영속성 + 라이프사이클 보존** 단위 검증으로 한 단계 deep 한 보강.
  *
- * # AppNavHost 흐름 인용 (production 코드)
+ * # 외부 열기 흐름 (production 코드)
  *
  * ```
- * LaunchedEffect(viewIntent) {
- *     val intent = viewIntent ?: return@LaunchedEffect
- *     val uri = intent.data ?: ...
- *     try {
- *         val item = resolver.openInputStream(uri).use { stream ->
- *             libraryRepository.importFromStream(stream, safDisplayName)  // (a) Library +1
- *         }
- *         navController.navigate(AppRoutes.editor(item.id))  // (b) editor 진입
- *     } catch (t: Throwable) {
- *         // (c) Toast(importFailureMessage(t)) + library 잔존
- *     } finally {
- *         onViewIntentConsumed()  // (d) MainActivity.pendingViewIntent.value = null
+ * MainActivity.submitExternalOpen(intent)            // cold: savedInstanceState == null 일 때만
+ *   → operations.launch {                            // 앱 수명 — Activity 가 사라져도 끝까지
+ *         transfers.importForOpen(uri)               // (a) Library +1 (실패면 알림 + null)
+ *             ?.let { externalOpenRequests.offer(it.id) }
  *     }
+ * AppNavHost: LaunchedEffect(pending) {
+ *     navController.openEditorReplacingStack(head)  // (b) [library, editor(id)]
+ *     externalOpenRequests.consumed(head)            // (c) 연 그 id 만 꺼낸다
  * }
  * ```
  *
- * 본 클래스는 (a), (b), (d) 영속 결과만 Repository 인스턴스 단위로 검증 — `composeRule` 미사용.
+ * 본 클래스는 (a), (b), (c) 영속 결과만 Repository 인스턴스 단위로 검증 — `composeRule` 미사용.
  *
  * # 검증 SSoT
  *
@@ -163,7 +158,8 @@ import java.io.File
  * @see com.starpiece.docunote.presentation.view.LibraryLifecycleTest recreate 베이스라인
  * @see com.starpiece.docunote.presentation.view.LibraryNewDocumentE2ETest R7 본격 검증
  * @see com.starpiece.docunote.testing.MainActivityTestHelper Tier 3 helper
- * @see com.starpiece.docunote.presentation.compose.navigation.AppNavHost L101~135 — ACTION_VIEW LaunchedEffect
+ * @see com.starpiece.docunote.presentation.compose.navigation.AppNavHost 외부 열기 대기열 소비
+ * @see com.starpiece.docunote.presentation.saf.SafDocumentTransfers.importForOpen 외부 열기 가져오기
  */
 @RunWith(AndroidJUnit4::class)
 @LargeTest
@@ -196,7 +192,7 @@ class ActionViewEditorIntegrationTest {
     // ─────────────────────────────────────────────────────────────
 
     /**
-     * AV-EDITOR-1-A: ACTION_VIEW intent → AppNavHost LaunchedEffect → importFromStream 성공 →
+     * AV-EDITOR-1-A: ACTION_VIEW intent → 앱 수명 가져오기(importFromStream) 성공 →
      * 신규 LibraryItem (id / sourceUri / displayName) 의 Repository 영속성 검증 (D3 #4+#1).
      *
      * # 검증 흐름
@@ -474,7 +470,7 @@ class ActionViewEditorIntegrationTest {
      *
      * 1. 손상된 fixture (`createTempFixture` + 임의 byte) 생성 — ActionViewE2ETest.av5 패턴
      * 2. ACTION_VIEW intent → cold start
-     * 3. catch 블록 실행 대기 (Toast + onViewIntentConsumed) — 2초 margin
+     * 3. 가져오기 실패 처리 대기 (실패 알림) — 2초 margin
      * 4. count 변화 0 확인 (import 실패)
      * 5. **`scenario.recreate()`** (configuration change)
      * 6. recreate 후 RESUMED 복귀 + count 변화 0 유지 확인
@@ -504,7 +500,7 @@ class ActionViewEditorIntegrationTest {
                 scenario.state,
             )
 
-            // (3) catch 블록 실행 대기 (Toast + onViewIntentConsumed) — av5 와 동일 정책
+            // (3) 가져오기 실패 처리 대기 (실패 알림) — av5 와 동일 정책
             Thread.sleep(2_000L)
 
             // (4) count 변화 0 — import 실패

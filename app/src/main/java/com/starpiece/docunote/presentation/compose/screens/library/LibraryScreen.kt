@@ -37,8 +37,8 @@ import com.starpiece.docunote.presentation.compose.screens.library.dialogs.Renam
 import com.starpiece.docunote.presentation.compose.util.withMainResume
 import com.starpiece.docunote.presentation.export.PdfFormat
 import com.starpiece.docunote.presentation.util.exportResultNotice
-import com.starpiece.docunote.presentation.util.importFailureMessage
 import com.starpiece.docunote.presentation.util.openExportOutputStream
+import com.starpiece.docunote.presentation.saf.SafDocumentTransfers
 import com.starpiece.docunote.presentation.util.queryDisplayName
 import com.starpiece.docunote.presentation.util.showExportResultToast
 import com.starpiece.docunote.presentation.util.sanitizeForFileName
@@ -62,7 +62,7 @@ private const val TAG = "LibraryScreen"
  * # 액션 결선
  *
  * - **AppBar Import** ([Icons.Outlined.FileDownload]) 클릭 → SAF
- *   [OpenableOpenDocument] launcher → [LibraryRepository.importFromStream]
+ *   [OpenableOpenDocument] launcher → [SafDocumentTransfers.importDocument] (앱 수명에서 끝까지 가고 결과를 알린다)
  * - **카드 ⋮ → "이름 변경"** → [RenameDialog] → [LibraryRepository.rename]
  * - **카드 ⋮ → "내보내기"** → SAF [ActivityResultContracts.CreateDocument] launcher
  *   ([DNOTE_GENERIC_MIME_TYPE]) → [LibraryRepository.exportToStream]
@@ -79,9 +79,8 @@ private const val TAG = "LibraryScreen"
  *
  * Domain Layer 순수성 회복을 위해 [LibraryRepository] interface 가 [java.io.InputStream] /
  * [java.io.OutputStream] 만 수신하도록 정제됨에 따라, SAF Uri ↔ stream 변환
- * (`context.contentResolver.openInputStream` / [openExportOutputStream] + `use` 블록) 책임은
- * 본 호출 사이트로 이관되었습니다. SAF 메타데이터에서 `displayName` 추출
- * ([dnoteImportDisplayName]) 도 호출자 책임입니다 — PdfExporter 패턴 일관.
+ * ([openExportOutputStream] + `use` 블록) 책임은 내보내기 호출 사이트에 있습니다. 가져오기의 입력 열기 ·
+ * 표시명 추출은 SAF 결선 컴포넌트([SafDocumentTransfers])가 맡습니다.
  *
  * # SAF launcher 2종
  *
@@ -102,9 +101,8 @@ private const val TAG = "LibraryScreen"
  *
  * 실패는 모두 Toast 로 단일 패턴. 두 내보내기의 성공 문면은 [exportResultNotice] 가 정한다 — 결과 문서의
  * 실제 이름([queryDisplayName])이 제안 이름에 이름 충돌 번호가 붙은 꼴(`새 문서 (1).dnote`)이면 "같은 이름의
- * 파일이 있어 '{실제 이름}'(으)로 저장했습니다"(긴 Toast), 아니면 완료 문면이다. Import 실패 문면은 [importFailureMessage] 가
- * 예외 타입별로 형식 거부 / 비형식 실패 / 손상·비호환 3종으로 분류해 생성한다 —
- * 상세 원인은 Logcat 으로 확인.
+ * 파일이 있어 '{실제 이름}'(으)로 저장했습니다"(긴 Toast), 아니면 완료 문면이다. 가져오기의 완료 · 실패 알림은
+ * SAF 결선 컴포넌트가 앱 수준 알림으로 띄운다.
  *
  * # Dialog 상태 관리
  *
@@ -144,10 +142,11 @@ fun LibraryScreen(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
-    // DI 2종 — Koin GlobalContext (EditorScreenHost 와 동일 패턴)
+    // DI — Koin GlobalContext (EditorScreenHost 와 동일 패턴)
     val koin = remember { GlobalContext.get() }
     val libraryRepository: LibraryRepository = remember { koin.get() }
     val thumbnailCache: ThumbnailCache = remember { koin.get() }
+    val transfers: SafDocumentTransfers = remember { koin.get() }
 
     // 카드가 소비하는 썸네일 확보 콜백 — 그리드 전 카드로 전파되므로 인스턴스를 고정한다
     // (미고정 시 LibraryScreen 재구성마다 새 람다가 내려가 카드 전량이 재구성된다).
@@ -175,46 +174,12 @@ fun LibraryScreen(
     var pendingPdfExport by remember { mutableStateOf<PendingExport?>(null) }
 
     // Import launcher (SAF OpenableOpenDocument, DNOTE_IMPORT_MIME_TYPES allowlist)
-    // ContentResolver.openInputStream + use 블록 책임은 호출자.
-    // SAF 메타데이터에서 displayName 추출하여 Repository 에 전달.
+    // 가져오기는 SAF 결선 컴포넌트가 앱 수명에서 끝까지 하고 결과를 알린다 — 화면을 떠나도 결과가 같다.
     val importLauncher = rememberLauncherForActivityResult(
         contract = OpenableOpenDocument(),
     ) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult // 사용자 취소
-        val resolver = context.contentResolver
-        coroutineScope.launch {
-            try {
-                // SAF 메타데이터에서 displayName 추출 (null 이면 Repository 가 문서 metadata 표시명으로 폴백)
-                val safDisplayName = dnoteImportDisplayName(resolver, uri)
-                val item = withMainResume {
-                    withContext(Dispatchers.IO) {
-                        val input = resolver.openInputStream(uri)
-                            ?: throw java.io.IOException("Cannot open input stream for URI: $uri")
-                        input.use { stream ->
-                            libraryRepository.importFromStream(stream, safDisplayName)
-                        }
-                    }
-                }
-                if (BuildConfig.DEBUG) {
-                    Log.d(TAG, "Imported document: id=${item.id}, displayName=${item.displayName}")
-                }
-                Toast.makeText(
-                    context,
-                    "Import 완료: ${item.displayName}",
-                    Toast.LENGTH_SHORT,
-                ).show()
-            } catch (c: kotlinx.coroutines.CancellationException) {
-                throw c
-            } catch (t: Throwable) {
-                Log.w(TAG, "Import failed", t)
-                // 예외 타입별 분류 문면 — 상세 원인은 Logcat
-                Toast.makeText(
-                    context,
-                    importFailureMessage(t),
-                    Toast.LENGTH_SHORT,
-                ).show()
-            }
-        }
+        transfers.importDocument(uri)
     }
 
     // Export launcher (SAF CreateDocument, 일반 바이너리 MIME — 형식 MIME 을 요청하면 제공자가 이름 충돌 번호를

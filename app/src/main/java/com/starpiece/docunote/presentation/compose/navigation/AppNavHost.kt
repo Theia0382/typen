@@ -1,14 +1,9 @@
 package com.starpiece.docunote.presentation.compose.navigation
 
-import android.content.Intent
-import android.util.Log
-import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -16,19 +11,10 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.starpiece.docunote.BuildConfig
-import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.presentation.compose.screens.editor.EditorScreenHost
 import com.starpiece.docunote.presentation.compose.screens.library.LibraryScreen
-import com.starpiece.docunote.presentation.compose.screens.library.dnoteImportDisplayName
-import com.starpiece.docunote.presentation.compose.util.withMainResume
-import com.starpiece.docunote.presentation.util.importFailureMessage
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.withContext
-import org.koin.core.context.GlobalContext
+import org.koin.compose.koinInject
 
 /**
  * 앱 전역 NavHost.
@@ -45,114 +31,41 @@ import org.koin.core.context.GlobalContext
  * 흐름이 `LibraryRepository.createDocument()` 를 선행한 후 발급된 id 로 navigate 한다.
  * itemId 누락 시 즉시 `error()` — 잘못된 호출 경로를 fail-fast 로 감지한다.
  *
- * # 외부 진입 결선
+ * # 이동 입력의 재진입 가드
  *
- * [pendingViewIntent], [onViewIntentConsumed] 파라미터로 MainActivity 가 hoist 한 ACTION_VIEW
- * intent state 를 NavHost 가 collect 한다. `pendingViewIntent` 가 emit 한 ACTION_VIEW intent 를
- * [collectAsStateWithLifecycle] 로 관찰하고, [LibraryRepository.importFromStream] suspend 호출 후
- * 성공 시 [AppRoutes.editor] 로 navigate, 실패 시 Toast 를 표시한다. try/catch/finally 구조에서
- * finally 의 [onViewIntentConsumed] 호출이 동일 intent 의 재처리를 차단한다 (recompose 시
- * LaunchedEffect 재실행 방지).
+ * Library 카드 선택과 Editor 의 위로 이동은 그 destination 이 RESUMED 일 때만 받는다([rememberResumedOnly]) —
+ * 이동 전환 동안 나가는 화면에 들어온 연타가 같은 Editor 를 두 번 쌓거나 시작 destination 까지 꺼내지 않는다.
  *
- * # InputStream 수신 계약
+ * # 외부 열기 (ACTION_VIEW)
  *
- * Domain Layer 순수성을 위해 [LibraryRepository.importFromStream] 은 [java.io.InputStream]
- * 만 수신한다. 따라서 ContentResolver.openInputStream 호출 + use 블록 close 책임이 본 NavHost 에
- * 있으며, SAF 메타데이터에서 displayName 추출 ([dnoteImportDisplayName]) 도 호출자 책임이다.
+ * MainActivity 가 캡처한 문서를 앱 수명에서 가져오고, 등재된 항목 id 를 [ExternalOpenRequests] 대기열에 넣는다. 이
+ * 호스트는 대기열을 수명 인지 방식으로 관찰해 머리 항목을 Library 위로 교체해 열고([openEditorReplacingStack] —
+ * 결과 백 스택 `[library, editor(id)]`, ADR-0242), 연 그 id 하나만 꺼낸다. 이 효과는 NavHost 바깥이라 destination
+ * 이동으로 취소되지 않고, 화면이 STARTED 아래일 때 끝난 가져오기는 대기열에 남았다가 다시 보일 때 열린다. 가져오기
+ * 실패는 가져오기 쪽이 알린다.
  *
- * ## ACTION_VIEW 흐름
- *
- * 1. MainActivity 가 cold/warm start 의 ACTION_VIEW intent 를 [pendingViewIntent]
- *    StateFlow 로 hoist.
- * 2. 본 NavHost 가 [collectAsStateWithLifecycle] 로 emit 을 관찰 → 변경 시 LaunchedEffect 트리거.
- * 3. ContentResolver.openInputStream(uri) → [LibraryRepository.importFromStream] 를 suspend
- *    호출 (Dispatchers.IO 처리). SAF 메타데이터 displayName 추출 후 인자 전달.
- * 4. 성공: [navController] 가 startDestination(library) 위에 editor/{itemId} push →
- *    백 스택 = [library, editor]. 사용자 "뒤로" → library 표시.
- * 5. 실패: Toast — [importFailureMessage] 가 예외 타입별로 생성한 문면 (LibraryScreen
- *    의 importLauncher 와 동일 매퍼 사용) + library 잔존 (startDestination 자동 — 별도
- *    navigate 없음).
- * 6. finally: [onViewIntentConsumed] 호출 → MainActivity 가 `pendingViewIntent.value = null`
- *    로 reset → 다음 LaunchedEffect 트리거에서 `viewIntent == null` 분기로 즉시 return.
- *
- * SRP: NavHost = 라우팅 + 외부 진입 결선 책임. ViewModel 초기화는 EditorScreenHost가, Activity-level
+ * SRP: NavHost = 라우팅 + 외부 열기 대기열 소비. ViewModel 초기화는 EditorScreenHost가, Activity-level
  * 책임(시스템 UI · ACTION_VIEW 캡처 · 텍스트 클립보드 host provide)은 MainActivity가 담당한다.
  *
  * @param navController NavController 인스턴스 (기본값: rememberNavController). 테스트/Preview 용이성.
- * @param pendingViewIntent MainActivity 가 hoist 한 ACTION_VIEW intent state.
- *   기본값은 항상 `null` 을 emit 하는 빈 StateFlow — Preview / 테스트 / 외부 진입 미사용 시 안전.
- * @param onViewIntentConsumed import 완료 후 (성공/실패 무관) 호출되는 콜백. MainActivity 의
- *   `pendingViewIntent.value = null` 로 mapping 되어 동일 intent 재처리를 방지한다.
  * @param modifier Compose Modifier
  */
 @Composable
 fun AppNavHost(
     navController: NavHostController = rememberNavController(),
-    pendingViewIntent: StateFlow<Intent?> = MutableStateFlow<Intent?>(null).asStateFlow(),
-    onViewIntentConsumed: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    // ACTION_VIEW intent 결선
-    // Koin DI — LibraryScreen / EditorScreenHost 와 동일 패턴.
-    val context = LocalContext.current
-    val libraryRepository: LibraryRepository = remember { GlobalContext.get().get() }
+    val externalOpenRequests: ExternalOpenRequests = koinInject()
 
-    // pendingViewIntent collect (lifecycle-aware). 값은 Activity 가 메인 스레드에서 쓰므로 수집 문맥을
-    // 따로 두지 않는다(메인이 아닌 스레드에서 값을 내는 흐름만 수집 문맥을 메인으로 — ui-assembly Spec UI-INV7).
-    val viewIntent: Intent? by pendingViewIntent.collectAsStateWithLifecycle()
+    // 대기열은 앱 수명 가져오기(IO)가 갱신한다 — 수집 문맥을 메인으로 둔다(ui-assembly Spec UI-INV7)
+    val pendingExternalOpens by externalOpenRequests.pending
+        .collectAsStateWithLifecycle(context = Dispatchers.Main.immediate)
 
-    // ACTION_VIEW intent 변경 시 importFromStream + navigate
-    // key = viewIntent: null → non-null 전이에서만 1회 트리거. finally 의 onViewIntentConsumed
-    // 가 즉시 null 로 reset 하므로 동일 intent 재처리는 발생하지 않는다.
-    //
-    // ContentResolver.openInputStream + use 블록 책임은 본 호출 사이트.
-    // SAF 메타데이터 displayName 추출 → Repository 인자 전달 (null 이면 문서 metadata 표시명 폴백).
-    LaunchedEffect(viewIntent) {
-        val intent = viewIntent ?: return@LaunchedEffect
-        val uri = intent.data ?: run {
-            // extractViewIntent 에서 이미 data != null 만 통과시키지만 방어적 분기.
-            onViewIntentConsumed()
-            return@LaunchedEffect
-        }
-        val resolver = context.contentResolver
-        try {
-            val safDisplayName = dnoteImportDisplayName(resolver, uri)
-            val item = withMainResume {
-                withContext(Dispatchers.IO) {
-                    val input = resolver.openInputStream(uri)
-                        ?: throw java.io.IOException("Cannot open input stream for URI: $uri")
-                    input.use { stream ->
-                        libraryRepository.importFromStream(stream, safDisplayName)
-                    }
-                }
-            }
-            if (BuildConfig.DEBUG) {
-                Log.d(
-                    TAG,
-                    "ACTION_VIEW import succeeded: id=${item.id}, " +
-                        "displayName=${item.displayName}",
-                )
-            }
-            // stack=[library] 위에 editor/{itemId} push → [library, editor].
-            // 사용자 "뒤로" → popBackStack → library 표시 (자연 동작, TaskStackBuilder 불필요).
-            navController.navigate(AppRoutes.editor(item.id))
-        } catch (c: kotlinx.coroutines.CancellationException) {
-            throw c
-        } catch (t: Throwable) {
-            // Library 잔존 (startDestination 자동, 별도 navigate 없음).
-            // LibraryScreen.importLauncher 와 동일 매퍼 사용 (DRY).
-            Log.w(TAG, "ACTION_VIEW import failed", t)
-            Toast.makeText(
-                context,
-                importFailureMessage(t),
-                Toast.LENGTH_SHORT,
-            ).show()
-        } finally {
-            // 성공/실패 무관 항상 consume → recompose 시 LaunchedEffect 재실행 방지.
-            // MainActivity 가 pendingViewIntent.value = null 로 reset 하므로 다음 트리거는
-            // viewIntent == null 분기로 즉시 return.
-            onViewIntentConsumed()
-        }
+    // 머리 항목을 열고 그 id 만 꺼낸다 — 이동과 꺼냄 사이에 중단점이 없어 연 id 를 잃거나 두 번 열지 않는다
+    LaunchedEffect(pendingExternalOpens) {
+        val head = pendingExternalOpens.firstOrNull() ?: return@LaunchedEffect
+        navController.openEditorReplacingStack(head)
+        externalOpenRequests.consumed(head)
     }
 
     NavHost(
@@ -186,5 +99,3 @@ fun AppNavHost(
         }
     }
 }
-
-private const val TAG = "AppNavHost"
