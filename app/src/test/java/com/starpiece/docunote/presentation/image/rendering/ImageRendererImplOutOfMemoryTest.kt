@@ -42,8 +42,8 @@ import org.robolectric.annotation.Config
  * (`inJustDecodeBounds`)는 100 × 100 을 채우고, 픽셀 디코드는 메모리 부족을 던지거나 `null`(손상)을 돌려준다. 캐시를
  * mock 하면 디코더 · 캐시를 거치는 실제 신호 경로를 건너뛰므로 쓰지 않는다.
  *
- * 오라클은 `RuntimeException` 과 원인 `OutOfMemoryError` 로만 쓴다 — 새 예외 타입을 이름으로 단언하지 않아, 메모리 부족을
- * 대체 표시로 삼키던 이전 코드에서도 이 테스트가 컴파일되고 그 동작(던지지 않음)에서 실패한다.
+ * 오라클은 예외 타입 이름이 아니라 `RuntimeException` 과 원인 `OutOfMemoryError` 로 쓴다 — PDF · 썸네일에서도 메모리
+ * 부족을 대체 표시로 그리는 구현에 이 테스트가 컴파일되어 그 구현(던지지 않음)을 실패로 잡는다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE)

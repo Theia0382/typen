@@ -29,8 +29,8 @@ import com.starpiece.docunote.TestMedia
  * `RuntimeException` 으로 알린다 — 처분은 렌더러가 매체에 따라 정한다. `Error` 자체는 새지 않는다(렌더 중 새면 앱이
  * 종료된다). 실패는 캐시에 남지 않아 다음 조회가 다시 디코딩한다. 축소 단계에서 실패하면 이미 디코딩한 표본 비트맵을 놓는다.
  *
- * 메모리 부족 단언은 `RuntimeException` 과 원인 `OutOfMemoryError` 로만 쓴다 — 새 예외 타입을 이름으로 단언하지 않아,
- * 메모리 부족을 `null` 로 삼키던 이전 코드에서도 컴파일되고 그 동작에서 실패한다.
+ * 메모리 부족 단언은 예외 타입 이름이 아니라 `RuntimeException` 과 원인 `OutOfMemoryError` 로 쓴다 — 메모리 부족을
+ * `null` 로 돌려주는 구현에도 이 테스트가 컴파일되어 그 구현을 실패로 잡는다.
  *
  * [BitmapFactory.decodeStream] 을 static mock 으로 바꿔, 크기만 읽는 디코드(`inJustDecodeBounds`)는 지정한 크기를 채우고
  * 픽셀 디코드는 던지거나 준비한 표본 비트맵을 돌려주게 한다. 축소 실패는 [Bitmap.createScaledBitmap] 을 static mock 으로
