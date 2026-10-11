@@ -25,6 +25,8 @@ internal const val VIEWPORT_BOX_TAG = "editor_canvas_viewport_box"
 
 /** 시험 문서의 용지 세로/가로 비(A4 297 / 210) — 화면에서 찾은 첫 페이지 사각형의 검산값. */
 private const val A4_ASPECT = 297.0 / 210.0
+
+/** [A4_ASPECT] 검산의 허용 상대 오차 — 넘으면 첫 페이지가 아닌 흰 영역을 잡은 것으로 보고 멈춘다. */
 private const val ASPECT_TOLERANCE = 0.03
 
 /**
@@ -92,8 +94,8 @@ internal fun MacrobenchmarkScope.openFreshEditor(assetPath: String): EditorGeome
 }
 
 /**
- * 흰 용지로 보는 채널 하한 — 용지는 `Color.WHITE`(255)다. 편집 화면 바탕은 (250, 250, 250), 페이지 테두리는
- * (221, 221, 221)이라(SM-X910 진입 화면 실측) 255 에 가까운 문턱이어야 바탕과 갈린다.
+ * 흰 용지로 보는 채널 하한 — 앱이 용지를 `Color.WHITE`(255)로, 밝은 테마 편집 화면 바탕을 (250, 250, 250)으로, 페이지
+ * 테두리를 (221, 221, 221)로 그리므로(앱 값의 사본 — 진입 스크린샷 화소로 확인) 255 에 가까운 문턱이어야 바탕과 갈린다.
  */
 private const val WHITE_MIN = 254
 
@@ -139,8 +141,7 @@ internal fun locateFirstPage(shot: Bitmap, viewport: Rect): Rect? {
 
 /**
  * 그 순간의 UI 계층(과 주어지면 [screenshot])을 측정 결과 디렉터리(instrument 인자 `additionalTestOutputDir`)에 남기고
- * [message] 로 멈춘다 —
- * 측정 앱은 테스트가 끝나면 종료되므로, 노드를 못 찾은 원인은 이 파일로만 볼 수 있다.
+ * [message] 로 멈춘다 — 측정 앱은 테스트가 끝나면 종료되므로, 노드 · 사각형을 못 찾은 원인은 이 파일로만 볼 수 있다.
  */
 private fun MacrobenchmarkScope.failWithHierarchy(message: String, screenshot: File? = null): Nothing {
     val dir = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")

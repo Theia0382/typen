@@ -58,12 +58,14 @@
 - (+) 측정 빌드는 release 를 이어받으므로 release 가 축소 · 최적화를 켜면 측정 빌드도 함께 켜진다 — 측정 대상이 배포 빌드에서 갈라지지 않는다
 - (−) debug APK 로 잰 과거 수치와 직접 비교할 수 없다 — 후속 이슈의 기준점은 이 측정 체계의 기준선으로 다시 잡는다
 - (−) 측정 빌드는 `BuildConfig.DEBUG` 로그를 내지 않는다 — 로그 앵커로 판정하는 실기기 검증은 계속 debug 앱으로 한다
+- (−) API 34 이상 기기에서 `CompilationMode.DEFAULT` 는 대상 앱의 기준 프로필 설치 라이브러리(profileinstaller)가 1.4.0 이상이어야 돈다 — 앱이 그 판을 직접 의존하므로 debug · release 앱도 같은 판을 싣는다
 - (−) Gradle 모듈 하나 · 빌드 유형 하나 · 측정 APK 설치와 결과 회수 절차가 늘고, 측정 앱은 비디버그라 `run-as` 로 앱 저장소에 접근할 수 없다 — 시험 문서는 앱의 외부 열기 경로로 넣는다
 
 ## 근거 기록
 
 - 이슈: [DOCUNOTE-44](https://starpiecenet.atlassian.net/browse/DOCUNOTE-44) / 분석 기점 commit: `9fd8c45af` (dev — 모듈 `:app` 하나, `<profileable>` 없음, release `isMinifyEnabled = false`, `BuildConfig.DEBUG` 분기 161 곳)
 - 빌드 호환 확인: AGP 9.4.0 · Gradle 9.6.0 에서 `com.android.test` + `benchmark-macro-junit4` 1.5.0 조합의 `:app:assembleBenchmark :benchmark:assembleBenchmark` 가 성공했다(설계 단계 시험 빌드, 미커밋). 측정 앱 병합 manifest 에 `package="com.starpiece.docunote.benchmark"` · `<profileable android:shell="true" />` · debuggable 속성 없음
+- 기기 확인: SM-X910 (Android 16, API 36) 에서 Compose 가 전이로 싣는 profileinstaller 1.3.1 로는 측정이 거부됐고(`isn't supported by the target app's copy of profileinstaller. Please use profileinstaller 1.4.0 or newer for API 34+ support`), 앱이 1.4.1 을 직접 의존한 뒤 한 회차 측정이 프레임 지표를 냈다
 - 사용자 확정: 2026-10-11 게이트 ① D1 = A · D2 = A (권장안 승인)
 - 등재 판정: 실질 대안 각 3(측정 수단 · 측정 대상 빌드) + 되돌리기 비쌈(Gradle 모듈 · 빌드 유형 · 측정 절차) + "왜 debug 로 재지 않나 · 왜 R8 을 켜지 않았나" 는 6개월 뒤 다시 물을 결정
 - 관련 결정: [ADR-0236](/Decisions/ADR-0236-120Hz목표판정은시나리오별frameOverrunMsP95와측정중120Hz유지다) (이 수단이 내는 지표의 판정 정의) · [ADR-0237](/Decisions/ADR-0237-프레임측정은게이트가아니고기준선과성능이슈AC와요청시에만잰다) (측정의 쓰임)

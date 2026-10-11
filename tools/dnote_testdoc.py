@@ -69,6 +69,7 @@ CONTENT_HEIGHT = PAGE_HEIGHT - 2 * MARGIN  # 7,812,000 = 217 mm
 BLACK = -16777216  # 0xFF000000 (ARGB, 부호 있는 Int)
 RECT_EPSILON = 1
 MIN_STROKE_POINTS = 2
+RUN_FONT_SIZE = 24  # wire 단위 half-points = 12 pt — TextFormat.DOCUMENT_DEFAULT 의 사본
 
 STROKES_PER_PAGE = 100
 POINTS_MIN, POINTS_MAX = 40, 160
@@ -83,7 +84,6 @@ JPEG_QUALITY = 90
 # 프레임 측정 문서 — 측정 모듈의 시나리오 좌표(페이지 비율)가 이 배치에 기댄다(QA 문서 "프레임 성능 측정" 시나리오 정의)
 FRAME_PAGES = 12
 FRAME_PARAGRAPHS_PER_PAGE = 14
-FRAME_FONT_SIZE = 24  # wire 단위 half-points = 12 pt (TextFormat.DOCUMENT_DEFAULT 와 같은 값)
 FRAME_PARAGRAPH_MIN_CHARS = 100
 FRAME_STROKES_PER_PAGE = 20
 FRAME_STROKE_TOP = CONTENT_TOP + CONTENT_HEIGHT * 6 // 10  # 본문 아래쪽 40 % — 첫 단락 · 사각형과 겹치지 않는다
@@ -132,7 +132,7 @@ class Ids:
 
 
 def empty_paragraph(ids: Ids) -> dict:
-    return text_paragraph(ids, "", 24)
+    return text_paragraph(ids, "", RUN_FONT_SIZE)
 
 
 def text_paragraph(ids: Ids, text: str, font_size: int) -> dict:
@@ -477,8 +477,8 @@ def build_frame_mixed(rng_seed: int, page_count: int = FRAME_PAGES) -> Built:
     pages = []
     media = []
     for number in range(1, page_count + 1):
-        paragraphs = [text_paragraph(ids, frame_heading(number), FRAME_FONT_SIZE)]
-        paragraphs += [text_paragraph(ids, frame_paragraph_text(rng), FRAME_FONT_SIZE)
+        paragraphs = [text_paragraph(ids, frame_heading(number), RUN_FONT_SIZE)]
+        paragraphs += [text_paragraph(ids, frame_paragraph_text(rng), RUN_FONT_SIZE)
                        for _ in range(FRAME_PARAGRAPHS_PER_PAGE - 1)]
         overlays = []
         if number == 1:

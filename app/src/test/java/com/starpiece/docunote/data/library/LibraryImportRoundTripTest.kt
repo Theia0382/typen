@@ -517,7 +517,7 @@ class LibraryImportRoundTripTest : BaseTest() {
 
  /**
  * **LIB-INT-IMPORT-1-G**: 프레임 측정 모듈이 측정 앱에 외부 열기로 넘기는 시험 문서(`tools/dnote_testdoc.py --set frame`
- * 이 만든 2.7 바이트, `benchmark/src/main/assets/fixtures/frame-mixed.dnote`)를 실 import 경로로 가져와 다시 읽는다.
+ * 이 만든 .dnote 2.7 바이트, `benchmark/src/main/assets/fixtures/frame-mixed.dnote`)를 실 import 경로로 가져와 다시 읽는다.
  *
  * 측정 시나리오의 좌표가 이 배치에 기대므로(1 쪽 사각형 · 쪽마다 첫 단락 · 획 띠), 생성기 출력이 import 검사에 걸리거나
  * 배치가 달라지면 측정이 엉뚱한 경로를 탄다. 파일은 test 소스셋 resources 에 연결한 측정 모듈 assets 디렉터리에서
