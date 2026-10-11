@@ -60,10 +60,11 @@ import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
  * Compose 최적화:
  * - liveShapeState / selectedShapeElement가 null이면 Canvas 그리기 연산 스킵
  * - ShapeRenderer의 Paint 풀링으로 GC 압력 제거
- * - 불필요한 recomposition 방지: 파라미터 변경 시에만 재렌더링
+ * - 드래그 점마다 바뀌는 두 값(도형 미리보기 · 선택 도형)은 provider 로 받아 그리기 단계에서 읽는다 — 값이 바뀌면
+ *   이 레이어(와 부모)가 다시 구성되지 않고 이 Canvas 만 다시 그린다
  *
- * @param liveShapeState 실시간 도형 프리뷰 상태 (null이면 그리기 중 아님).
- *   ShapeViewModel.liveShapeState를 collectAsState()로 수집하여 전달합니다.
+ * @param liveShapeState 실시간 도형 프리뷰 상태 provider — 그리기 단계에서 부른다(null이면 그리기 중 아님).
+ *   EditorCanvas 가 ShapeViewModel.liveShapeState 를 수집한 State 를 읽는 람다를 넘긴다.
  * @param liveShapeOwnerPageOriginContentPx [liveShapeState] 의
  *   [com.starpiece.docunote.application.viewmodel.LiveShapeState.ownerPageId](그리기 시작 시점
  *   각인된 owner)에 대한 페이지 원점(content pixel, X·Y) — EditorCanvas 가
@@ -73,9 +74,9 @@ import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
  *   선택 도형 owner 항([ownerPageOriginContentPx])과 별도 항인 이유는 선택 도형이 InputMode 전환
  *   후에도 유지돼(EditorCanvas 의 ShapeLayer 배치 규약) "선택 도형 owner ≠ 그리는 밴드 owner" 가
  *   동시 성립할 수 있기 때문이다 — 단일 항 재사용은 값 충돌.
- * @param selectedShapeElement 선택된 도형 요소 (null이면 선택 없음).
- *   ShapeViewModel.selectedShapeElement(= ElementTransformController.selectedElement)를
- *   collectAsState()로 수집하여 전달합니다.
+ * @param selectedShapeElement 선택된 도형 요소 provider — 그리기 단계에서 부른다(null이면 선택 없음).
+ *   EditorCanvas 가 ShapeViewModel.selectedShapeElement(= ElementTransformController.selectedElement)를
+ *   수집한 State 를 읽는 람다를 넘긴다.
  * @param shapeEphemeralActive ephemeral-body 게이팅 술어(EditorCanvas 가 선택 controller mode 의
  *   `isTransforming` 으로 산출한 값).
  *   true 인 동안에만 [selectedShapeElement] 를 ephemeral 소스로 본체까지 그립니다 — committed
@@ -107,9 +108,9 @@ import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
  */
 @Composable
 fun ShapeLayer(
-    liveShapeState: LiveShapeState?,
+    liveShapeState: () -> LiveShapeState?,
     liveShapeOwnerPageOriginContentPx: PointPx?,
-    selectedShapeElement: ShapeElement?,
+    selectedShapeElement: () -> ShapeElement?,
     shapeEphemeralActive: Boolean,
     ownerPageOriginContentPx: PointPx?,
     mediaContext: RenderMediaContext,
@@ -127,9 +128,9 @@ fun ShapeLayer(
             // Composable 인자로 직접 읽으면 zoom 프레임마다 recomposition 이 발생하므로 lambda 로 미룬다.
             drawShapeLayerContent(
                 canvas = drawContext.canvas.nativeCanvas,
-                liveShapeState = liveShapeState,
+                liveShapeState = liveShapeState(),
                 liveShapeOwnerPageOriginContentPx = liveShapeOwnerPageOriginContentPx,
-                selectedShapeElement = selectedShapeElement,
+                selectedShapeElement = selectedShapeElement(),
                 shapeEphemeralActive = shapeEphemeralActive,
                 ownerPageOriginContentPx = ownerPageOriginContentPx,
                 mediaContext = mediaContext,

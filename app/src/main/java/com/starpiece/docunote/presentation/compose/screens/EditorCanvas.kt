@@ -13,7 +13,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +50,8 @@ import com.starpiece.docunote.R
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
 import com.starpiece.docunote.application.viewmodel.ImageViewModel
+import com.starpiece.docunote.application.viewmodel.LiveShapeState
+import com.starpiece.docunote.application.viewmodel.PlacementGhost
 import com.starpiece.docunote.application.viewmodel.RevealRequest
 import com.starpiece.docunote.application.viewmodel.ShapeViewModel
 import com.starpiece.docunote.application.viewmodel.ViewportHoldRequest
@@ -682,13 +686,22 @@ fun EditorCanvas(
     //   전이보다 먼저, 같은 입력 처리 안에서 반영된다(editor Spec §11.6 `I-EE9`, editor Spec §28.6). 그래서
     //   게이트가 꺼지는 재구성은 이미 커밋된 문서를 본다 — 대기 상태를 두지 않는다.
     //
-    // 입력: shapeMode / imageMode(controller.mode) + 선택 element. shapeViewModel / imageViewModel
+    // 입력: shapeMode / imageMode(controller.mode) + 선택 element id. shapeViewModel / imageViewModel
     //   부재 시 IDLE·null 기본값 → ephemeral-active 0.
+    //
+    // 선택 element 값은 이동 · 크기 · 회전 · crop 드래그 프레임마다 새 값이 된다. 이 본문은 그 값을 읽지 않는다 —
+    //   읽으면 드래그 프레임마다 이 함수 전체가 다시 구성된다. 수집은 State 로만 받고, 본문이 쓰는 id 는 파생 상태로
+    //   좁힌다(같은 id 면 무효화하지 않는다). element 값은 그리는 레이어(ShapeLayer · ImageLayer)가 그리기 단계에서
+    //   같은 State 를 읽는다 — 한 프레임 안에서 composition(mode · id)이 먼저 끝나고 그리기가 뒤따르므로 게이트와
+    //   레이어는 같은 프레임 값을 본다.
     // ============================================================================
     val shapeMode by (shapeViewModel?.shapeMode
         ?: remember { MutableStateFlow(ElementTransformMode.IDLE) }).collectAsState()
-    val selectedShapeElement by (shapeViewModel?.selectedShapeElement
+    val selectedShapeElementState: State<ShapeElement?> = (shapeViewModel?.selectedShapeElement
         ?: remember { MutableStateFlow<ShapeElement?>(null) }).collectAsState()
+    val selectedShapeId: ElementId? by remember(selectedShapeElementState) {
+        derivedStateOf { selectedShapeElementState.value?.id }
+    }
     val shapeEphemeralActive = shapeMode.isTransforming
     // 선택 도형의 ephemeral owner override(cross-page 재귀속 채널). idle 은 null → 소비 site 가
     //   `?: document.findOwnerPageId(id)` 로 committed owner 로 fallback(단일 소스 결합).
@@ -697,8 +710,11 @@ fun EditorCanvas(
 
     val imageMode by (imageViewModel?.imageMode
         ?: remember { MutableStateFlow(ElementTransformMode.IDLE) }).collectAsState()
-    val selectedImageElement by (imageViewModel?.selectedImageElement
+    val selectedImageElementState: State<ImageElement?> = (imageViewModel?.selectedImageElement
         ?: remember { MutableStateFlow<ImageElement?>(null) }).collectAsState()
+    val selectedImageId: ElementId? by remember(selectedImageElementState) {
+        derivedStateOf { selectedImageElementState.value?.id }
+    }
     val imageEphemeralActive = imageMode.isTransforming
     // crop 편집(CROPPING) 프리뷰 게이트 — imageMode.isCropping 단일 참조. true 인 동안 ImageLayer 가
     //   committed·resize-핸들 대신 편집 전용 프리뷰(full source + dim + crop 창 + crop 핸들)를 그린다.
@@ -718,29 +734,29 @@ fun EditorCanvas(
     //       전달한다 — `?: PointPx.ORIGIN` 으로 접지 않는다(1페이지 밴드 오위치 재생산 통로
     //       폐쇄). 소비 레이어(ShapeLayer/ImageLayer)가 null 프레임을 그리지 않는다.
     val shapeOwnerPageOriginContentPx: PointPx? = remember(
-        selectedShapeElement?.id, shapeEphemeralOwnerPageId, document, dpi, appliedAxis
+        selectedShapeId, shapeEphemeralOwnerPageId, document, dpi, appliedAxis
     ) {
         val ownerId = shapeEphemeralOwnerPageId
-            ?: selectedShapeElement?.id?.let { document.findOwnerPageId(it) }
+            ?: selectedShapeId?.let { document.findOwnerPageId(it) }
         ownerId?.let { inputCoordinateResolver.pageOriginContentPx(document, it, dpi) }
     }
     val imageOwnerPageOriginContentPx: PointPx? = remember(
-        selectedImageElement?.id, imageEphemeralOwnerPageId, document, dpi, appliedAxis
+        selectedImageId, imageEphemeralOwnerPageId, document, dpi, appliedAxis
     ) {
         val ownerId = imageEphemeralOwnerPageId
-            ?: selectedImageElement?.id?.let { document.findOwnerPageId(it) }
+            ?: selectedImageId?.let { document.findOwnerPageId(it) }
         ownerId?.let { inputCoordinateResolver.pageOriginContentPx(document, it, dpi) }
     }
 
     // committed 합성에서 제외할 element id set — ephemeral-active 동안 해당 선택 element id 를
     //   포함한다. ephemeral-body 가 본체를 인계하는 구간이므로 committed 합성에서 제외(이중 렌더 회피).
     val skipElementIds: Set<ElementId> = remember(
-        shapeEphemeralActive, selectedShapeElement?.id,
-        imageEphemeralActive, selectedImageElement?.id
+        shapeEphemeralActive, selectedShapeId,
+        imageEphemeralActive, selectedImageId
     ) {
         buildSet {
-            if (shapeEphemeralActive) selectedShapeElement?.id?.let { add(it) }
-            if (imageEphemeralActive) selectedImageElement?.id?.let { add(it) }
+            if (shapeEphemeralActive) selectedShapeId?.let { add(it) }
+            if (imageEphemeralActive) selectedImageId?.let { add(it) }
         }
     }
 
@@ -810,9 +826,14 @@ fun EditorCanvas(
     //   계층의 배치 진입 provider 가 같은 권위를 읽는다(provider 는 호출 시점에 StateFlow 값을 직접 읽는다).
     val placementActive = imageViewModel?.pendingPlacement?.collectAsState()?.value != null
     // 배치 고스트 — 페이지를 누르고 있는 동안만 있다. 원점은 고스트 페이지의 content 원점이다.
-    val placementGhost = imageViewModel?.placementGhost?.collectAsState()?.value
-    val placementGhostOriginContentPx: PointPx? = remember(placementGhost?.pageId, document, dpi, appliedAxis) {
-        placementGhost?.pageId?.let { inputCoordinateResolver.pageOriginContentPx(document, it, dpi) }
+    //   고스트는 끄는 프레임마다 새 값이 된다. 이 본문은 고스트의 페이지 id 만 파생 상태로 읽고(같은 페이지면 무효화하지
+    //   않는다), 고스트 값은 [ImagePlacementGhostLayer] 가 그리기 단계에서 같은 State 를 읽는다.
+    val placementGhostState: State<PlacementGhost?>? = imageViewModel?.placementGhost?.collectAsState()
+    val placementGhostPageId: PageId? by remember(placementGhostState) {
+        derivedStateOf { placementGhostState?.value?.pageId }
+    }
+    val placementGhostOriginContentPx: PointPx? = remember(placementGhostPageId, document, dpi, appliedAxis) {
+        placementGhostPageId?.let { inputCoordinateResolver.pageOriginContentPx(document, it, dpi) }
     }
 
     // 재열기 복원 앵커·캡처 콜백의 fresh read — currentDocument 등과 동형(Compose stale closure
@@ -2034,10 +2055,10 @@ fun EditorCanvas(
             //
             // 책임: 도형 live preview + selected handles 시각화 (SRP). [ShapeViewModel.liveShapeState]
             // (도형 그리기 중 실시간 preview) + [ShapeViewModel.selectedShapeElement] (선택된 도형의
-            // 편집 핸들) 를 [collectAsState] 로 수집 후 [ShapeRenderer.renderLiveShape] /
-            // [ShapeRenderer.renderHandles] 위임. InputMode 결합 분기 부재 — StateFlow non-null
-            // 시 자연 시각화 (InputMode = ShapeDrawing 진입 시 liveShapeState 활성, 다른 InputMode
-            // 에서도 selectedShapeElement 핸들 표시 보존).
+            // 편집 핸들) 를 State 로 수집하고, 레이어가 그리기 단계에서 그 값을 읽어 [ShapeRenderer.renderLiveShape] /
+            // [ShapeRenderer.renderHandles] 에 위임한다 — 드래그 점마다 바뀌는 두 값이 이 본문을 다시 구성하지 않는다.
+            // InputMode 결합 분기 부재 — StateFlow non-null 시 자연 시각화 (InputMode = ShapeDrawing 진입 시
+            // liveShapeState 활성, 다른 InputMode 에서도 선택 도형 핸들 표시 보존).
             //
             // graphicsLayer transform 영역 안 → zoom + pan 시 도형 preview / 핸들 도 page 따라감.
             // [transformState] 인자 = [TransformState.IDENTITY] 명시 → `withViewportTransform` 의
@@ -2046,29 +2067,31 @@ fun EditorCanvas(
             // defensive guard — shapeViewModel + shapeRenderer 모두 non-null 시 진입.
             // ============================================================================
             if (shapeViewModel != null && shapeRenderer != null) {
-                val liveShapeState by shapeViewModel.liveShapeState.collectAsState()
+                val liveShapeStateState: State<LiveShapeState?> = shapeViewModel.liveShapeState.collectAsState()
                 // liveShape 프리뷰의 owner 원점 — LiveShapeState.ownerPageId(그리기 시작 시점
-                //   각인값)만을 소비한다(선택 도형 owner 항과 별도 SSoT). remember key 가
-                //   ownerPageId(stroke 중 불변)라 드래그 프레임마다 재해석하지 않는다(120Hz 예산
-                //   무접촉). null(owner 미해결)이면 ShapeLayer 의 liveShape 블록이 그 프레임
-                //   진입하지 않는다(원점 fallback 대입 경로 자체가 없다).
+                //   각인값)만을 소비한다(선택 도형 owner 항과 별도 SSoT). 이 본문은 그 페이지 id 만 파생 상태로
+                //   읽어(stroke 중 불변) 드래그 프레임마다 다시 구성되지 않는다(120Hz 예산 무접촉). null(owner
+                //   미해결)이면 ShapeLayer 의 liveShape 블록이 그 프레임 진입하지 않는다(원점 fallback 대입 경로 자체가 없다).
+                val liveShapeOwnerPageId: PageId? by remember(liveShapeStateState) {
+                    derivedStateOf { liveShapeStateState.value?.ownerPageId }
+                }
                 val liveShapeOwnerPageOriginContentPx: PointPx? = remember(
-                    liveShapeState?.ownerPageId, document, dpi, appliedAxis
+                    liveShapeOwnerPageId, document, dpi, appliedAxis
                 ) {
-                    liveShapeState?.ownerPageId?.let {
+                    liveShapeOwnerPageId?.let {
                         inputCoordinateResolver.pageOriginContentPx(document, it, dpi)
                     }
                 }
-                // selectedShapeElement / shapeEphemeralActive / mediaContext 는 상위 스코프에서
-                //   산출(게이팅 SSoT) — 동일 ephemeralActive 값을 본체 skip([renderViewport])과
-                //   ephemeral-body(본 Layer)가 단일 참조한다.
+                // shapeEphemeralActive / mediaContext 는 상위 스코프에서 산출(게이팅 SSoT) — 동일 ephemeralActive
+                //   값을 본체 skip([renderViewport])과 ephemeral-body(본 Layer)가 단일 참조한다. 선택 도형 · 미리보기
+                //   값은 provider 로 넘겨 레이어가 그리기 단계에서 읽는다.
                 ShapeLayer(
-                    liveShapeState = liveShapeState,
+                    liveShapeState = { liveShapeStateState.value },
                     // null 이면 ShapeLayer 의 liveShape 블록이 진입하지 않는다 — fallback 대입
                     //   경로 자체가 없다(호출부에서 liveShapeState 를 null 로 치환하는 "두 표현식
                     //   동기화" 규율에 맡기지 않는다).
                     liveShapeOwnerPageOriginContentPx = liveShapeOwnerPageOriginContentPx,
-                    selectedShapeElement = selectedShapeElement,
+                    selectedShapeElement = { selectedShapeElementState.value },
                     shapeEphemeralActive = shapeEphemeralActive,
                     ownerPageOriginContentPx = shapeOwnerPageOriginContentPx,
                     mediaContext = mediaContext,
@@ -2085,7 +2108,8 @@ fun EditorCanvas(
             // [ImageLayer] (Z=2.7) always-on placement — sub-Box sibling.
             //
             // 책임: 선택된 이미지의 편집 핸들 시각화 (SRP). [ImageViewModel.selectedImageElement]
-            // 를 [collectAsState] 로 수집 후 [ImageRenderer.renderHandles] 위임. 이미지 본문
+            // 를 State 로 수집하고, 레이어가 그리기 단계에서 그 값을 읽어 [ImageRenderer.renderHandles] 에 위임한다
+            // (드래그 프레임마다 바뀌는 값이 이 본문을 다시 구성하지 않는다). 이미지 본문
             // (image bitmap) 자체의 렌더링은 [RenderingPipeline.renderViewport] (Canvas Z=0~2
             // 영역) 가 담당 — 본 Layer 는 편집 핸들 책임만.
             //
@@ -2098,11 +2122,11 @@ fun EditorCanvas(
             // defensive guard — imageViewModel + imageRenderer 모두 non-null 시 진입.
             // ============================================================================
             if (imageViewModel != null && imageRenderer != null) {
-                // selectedImageElement / imageEphemeralActive / mediaContext 는 상위 스코프에서
-                //   산출(게이팅 SSoT) — 동일 ephemeralActive 값을 본체 skip([renderViewport])과
-                //   ephemeral-body(본 Layer)가 단일 참조한다.
+                // imageEphemeralActive / mediaContext 는 상위 스코프에서 산출(게이팅 SSoT) — 동일 ephemeralActive
+                //   값을 본체 skip([renderViewport])과 ephemeral-body(본 Layer)가 단일 참조한다. 선택 이미지 값은
+                //   provider 로 넘겨 레이어가 그리기 단계에서 읽는다.
                 ImageLayer(
-                    selectedImageElement = selectedImageElement,
+                    selectedImageElement = { selectedImageElementState.value },
                     imageEphemeralActive = imageEphemeralActive,
                     ownerPageOriginContentPx = imageOwnerPageOriginContentPx,
                     mediaContext = mediaContext,
@@ -2140,7 +2164,7 @@ fun EditorCanvas(
                         .zIndex(2.71f)
                 )
                 ImagePlacementGhostLayer(
-                    ghostElement = placementGhost?.element,
+                    ghostElement = { placementGhostState?.value?.element },
                     ghostPageOriginContentPx = placementGhostOriginContentPx,
                     mediaContext = mediaContext,
                     imageRenderer = imageRenderer,
@@ -2266,7 +2290,7 @@ fun EditorCanvas(
         // 선택 element context menu — window 좌표로 정변환해 상단 중앙 배치.
         //
         // [selectedElementContextMenuRequest] (대상 element id 만 전달 — 기하 무포함) 를 선택
-        // element SSoT([selectedShapeElement]/[selectedImageElement])와 타입 보존 id 대조해 그
+        // element SSoT(선택 도형 · 이미지 collect State)와 타입 보존 id 대조해 그
         // element 의 `(bounds, transform)` 을 얻고, [selectedElementMenuAnchors] (상·하 anchor 산출,
         // page-local EMU) → forward 2회([InputCoordinateResolver.pageLocalEmuToScreenPx],
         // EMU → viewport-local px) → [SelectedElementContextMenu] 의 provider(viewport-local px →
@@ -2285,8 +2309,9 @@ fun EditorCanvas(
         // forward 변환의 transformOrigin pivot 은 EditorInputLayer 의 inverse 가 소비하는 값과
         // 동일하게 [ViewportPivot.center] 를 공유한다 (forward/inverse 동일 SSoT). `transformState`
         // / `viewportSize` 는 snapshot state 이므로 zoom / pan 시 anchor 가 자동 재산출된다 — 선택
-        // element 의 기하 변화(이동·회전 commit)도 [selectedShapeElement]/[selectedImageElement]
-        // 재합성으로 동일하게 추종한다.
+        // element 의 기하 변화(이동·회전 commit)도 같은 State 를 읽어 동일하게 추종한다. 이 값들은
+        // [SelectedElementContextMenuHost] 안에서 읽는다 — 이 본문은 선택 element 값을 읽지 않으므로 메뉴의 재산출이
+        // 캔버스 본문을 다시 구성하지 않는다.
         //
         // ## Popup 은 graphicsLayer 영역 밖 (outer Box 직접 자식)
         // forward 산출값은 viewport-local px 다 — [SelectedElementContextMenu] 의 provider 가
@@ -2311,74 +2336,22 @@ fun EditorCanvas(
         // ============================================================================
         val contextMenuRequest = selectedElementContextMenuRequest
         if (contextMenuRequest != null) {
-            val geo: Pair<RectEMU, ElementTransform>? =
-                selectedShapeElement?.takeIf { it.id == contextMenuRequest.elementId }
-                    ?.let { it.bounds to it.transform }
-                    ?: selectedImageElement?.takeIf { it.id == contextMenuRequest.elementId }
-                        ?.let { it.bounds to it.transform }
-            if (geo != null) {
-                // 상·하 gap — 회전 핸들 원이 보이는 범위 전체를 비우는 상단(53dp 상당) / 핸들 원의
-                //   시각 바깥 반지름만 비우는 하단(13dp 상당)을 화면 dp 로 두고 표시 시점 배율로 EMU
-                //   화한다(텍스트 메뉴 여유 산출과 동형 3단 — dp → 화면 px(Density) → page-local
-                //   EMU(screenLengthToPageLocalEmu)). 두 값의 산식은 ElementHandleMetrics 가 소유한다.
-                val menuTopGapEmu = screenLengthToPageLocalEmu(
-                    screenPx = with(density) { ElementHandleMetrics.MENU_TOP_GAP_DP.dp.toPx() },
-                    scale = transformState.scale,
-                    dpi = dpi
-                )
-                val menuBottomGapEmu = screenLengthToPageLocalEmu(
-                    screenPx = with(density) { ElementHandleMetrics.MENU_BOTTOM_GAP_DP.dp.toPx() },
-                    scale = transformState.scale,
-                    dpi = dpi
-                )
-                val (anchorEmu, anchorBottomEmu) = selectedElementMenuAnchors(
-                    geo.first,
-                    geo.second,
-                    topGapEmu = menuTopGapEmu,
-                    bottomGapEmu = menuBottomGapEmu
-                )
-                val anchorScreenPx = inputCoordinateResolver.pageLocalEmuToScreenPx(
-                    document = document,
-                    elementId = contextMenuRequest.elementId,
-                    anchor = anchorEmu,
-                    dpi = dpi,
-                    transformStateProvider = { transformState },
-                    transformOriginScreenXProvider = { ViewportPivot.center(viewportSize).x },
-                    transformOriginScreenYProvider = { ViewportPivot.center(viewportSize).y }
-                )
-                val anchorBottomScreenPx = inputCoordinateResolver.pageLocalEmuToScreenPx(
-                    document = document,
-                    elementId = contextMenuRequest.elementId,
-                    anchor = anchorBottomEmu,
-                    dpi = dpi,
-                    transformStateProvider = { transformState },
-                    transformOriginScreenXProvider = { ViewportPivot.center(viewportSize).x },
-                    transformOriginScreenYProvider = { ViewportPivot.center(viewportSize).y }
-                )
-                if (anchorScreenPx != null && anchorBottomScreenPx != null) {
-                    SelectedElementContextMenu(
-                        anchorScreenPx = anchorScreenPx,
-                        anchorBottomScreenPx = anchorBottomScreenPx,
-                        actions = selectedElementMenuActions,
-                        isActionEnabled = isSelectedElementActionEnabled,
-                        onAction = { action ->
-                            when (action) {
-                                SelectedElementMenuAction.Crop -> onSelectedElementCrop()
-                                SelectedElementMenuAction.Delete -> onSelectedElementDelete()
-                                SelectedElementMenuAction.BringToFront ->
-                                    onSelectedElementReorder(checkNotNull(action.toOverlayReorder()))
-                                SelectedElementMenuAction.BringForward ->
-                                    onSelectedElementReorder(checkNotNull(action.toOverlayReorder()))
-                                SelectedElementMenuAction.SendBackward ->
-                                    onSelectedElementReorder(checkNotNull(action.toOverlayReorder()))
-                                SelectedElementMenuAction.SendToBack ->
-                                    onSelectedElementReorder(checkNotNull(action.toOverlayReorder()))
-                            }
-                        },
-                        onDismiss = { onSelectedElementDismiss() }
-                    )
-                }
-            }
+            SelectedElementContextMenuHost(
+                request = contextMenuRequest,
+                selectedShapeElement = selectedShapeElementState,
+                selectedImageElement = selectedImageElementState,
+                document = document,
+                dpi = dpi,
+                inputCoordinateResolver = inputCoordinateResolver,
+                transformState = { transformState },
+                viewportSize = { viewportSize },
+                actions = selectedElementMenuActions,
+                isActionEnabled = isSelectedElementActionEnabled,
+                onCrop = onSelectedElementCrop,
+                onDelete = onSelectedElementDelete,
+                onReorder = onSelectedElementReorder,
+                onDismiss = onSelectedElementDismiss,
+            )
         }
 
         // ============================================================================
@@ -2494,6 +2467,109 @@ fun EditorCanvas(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(top = 12.dp)
+            )
+        }
+    }
+}
+
+
+/**
+ * 선택 element context menu — 대상 element 의 기하와 anchor 를 이 스코프 안에서 산출한다.
+ *
+ * 콘텐츠 캔버스 본문은 선택 element 값을 읽지 않는다(드래그 프레임마다 바뀌는 값을 읽으면 본문 전체가 다시 구성된다).
+ * 그래서 메뉴가 쓰는 element 값 · 배율 · viewport 크기는 이 함수 안에서 읽는다 — 메뉴가 열려 있는 동안 그 값이 바뀌면
+ * 이 함수만 다시 구성된다. 이 함수는 레이아웃 노드를 만들지 않으므로 Popup 의 기준(anchor) 노드는 호출한 outer Box 그대로다.
+ * 산출 단계 · 기하 대조 · pivot 공유 · owner 전제는 호출부 블록 주석과 같다.
+ *
+ * @param request 메뉴 대상 element id 신호.
+ * @param selectedShapeElement 선택 도형 collect State — 그 값이 [request] 의 id 와 같을 때만 기하를 쓴다.
+ * @param selectedImageElement 선택 이미지 collect State — 같은 대조.
+ * @param transformState 뷰포트 변환 provider(호출 시점 값).
+ * @param viewportSize viewport 크기 provider(호출 시점 값).
+ */
+@Composable
+private fun SelectedElementContextMenuHost(
+    request: ContextMenuRequest,
+    selectedShapeElement: State<ShapeElement?>,
+    selectedImageElement: State<ImageElement?>,
+    document: Document,
+    dpi: Float,
+    inputCoordinateResolver: InputCoordinateResolver,
+    transformState: () -> TransformState,
+    viewportSize: () -> IntSize,
+    actions: List<SelectedElementMenuAction>,
+    isActionEnabled: (SelectedElementMenuAction) -> Boolean,
+    onCrop: () -> Unit,
+    onDelete: () -> Unit,
+    onReorder: (OverlayReorder) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val density = LocalDensity.current
+    val geo: Pair<RectEMU, ElementTransform>? =
+        selectedShapeElement.value?.takeIf { it.id == request.elementId }
+            ?.let { it.bounds to it.transform }
+            ?: selectedImageElement.value?.takeIf { it.id == request.elementId }
+                ?.let { it.bounds to it.transform }
+    if (geo != null) {
+        // 상·하 gap — 회전 핸들 원이 보이는 범위 전체를 비우는 상단(53dp 상당) / 핸들 원의
+        //   시각 바깥 반지름만 비우는 하단(13dp 상당)을 화면 dp 로 두고 표시 시점 배율로 EMU
+        //   화한다(텍스트 메뉴 여유 산출과 동형 3단 — dp → 화면 px(Density) → page-local
+        //   EMU(screenLengthToPageLocalEmu)). 두 값의 산식은 ElementHandleMetrics 가 소유한다.
+        val menuTopGapEmu = screenLengthToPageLocalEmu(
+            screenPx = with(density) { ElementHandleMetrics.MENU_TOP_GAP_DP.dp.toPx() },
+            scale = transformState().scale,
+            dpi = dpi
+        )
+        val menuBottomGapEmu = screenLengthToPageLocalEmu(
+            screenPx = with(density) { ElementHandleMetrics.MENU_BOTTOM_GAP_DP.dp.toPx() },
+            scale = transformState().scale,
+            dpi = dpi
+        )
+        val (anchorEmu, anchorBottomEmu) = selectedElementMenuAnchors(
+            geo.first,
+            geo.second,
+            topGapEmu = menuTopGapEmu,
+            bottomGapEmu = menuBottomGapEmu
+        )
+        val anchorScreenPx = inputCoordinateResolver.pageLocalEmuToScreenPx(
+            document = document,
+            elementId = request.elementId,
+            anchor = anchorEmu,
+            dpi = dpi,
+            transformStateProvider = transformState,
+            transformOriginScreenXProvider = { ViewportPivot.center(viewportSize()).x },
+            transformOriginScreenYProvider = { ViewportPivot.center(viewportSize()).y }
+        )
+        val anchorBottomScreenPx = inputCoordinateResolver.pageLocalEmuToScreenPx(
+            document = document,
+            elementId = request.elementId,
+            anchor = anchorBottomEmu,
+            dpi = dpi,
+            transformStateProvider = transformState,
+            transformOriginScreenXProvider = { ViewportPivot.center(viewportSize()).x },
+            transformOriginScreenYProvider = { ViewportPivot.center(viewportSize()).y }
+        )
+        if (anchorScreenPx != null && anchorBottomScreenPx != null) {
+            SelectedElementContextMenu(
+                anchorScreenPx = anchorScreenPx,
+                anchorBottomScreenPx = anchorBottomScreenPx,
+                actions = actions,
+                isActionEnabled = isActionEnabled,
+                onAction = { action ->
+                    when (action) {
+                        SelectedElementMenuAction.Crop -> onCrop()
+                        SelectedElementMenuAction.Delete -> onDelete()
+                        SelectedElementMenuAction.BringToFront ->
+                            onReorder(checkNotNull(action.toOverlayReorder()))
+                        SelectedElementMenuAction.BringForward ->
+                            onReorder(checkNotNull(action.toOverlayReorder()))
+                        SelectedElementMenuAction.SendBackward ->
+                            onReorder(checkNotNull(action.toOverlayReorder()))
+                        SelectedElementMenuAction.SendToBack ->
+                            onReorder(checkNotNull(action.toOverlayReorder()))
+                    }
+                },
+                onDismiss = onDismiss
             )
         }
     }

@@ -63,11 +63,12 @@ import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
  * Compose 최적화:
  * - selectedImageElement가 null이면 Canvas 그리기 연산 스킵
  * - ImageRenderer의 Paint 풀링으로 GC 압력 제거
- * - 불필요한 recomposition 방지: 파라미터 변경 시에만 재렌더링
+ * - 드래그 프레임마다 바뀌는 선택 이미지는 provider 로 받아 그리기 단계에서 읽는다 — 값이 바뀌면 이 레이어(와
+ *   부모)가 다시 구성되지 않고 이 Canvas 만 다시 그린다
  *
- * @param selectedImageElement 선택된 이미지 요소 (null이면 렌더링 스킵).
- *   ImageViewModel.selectedImageElement(= ElementTransformController.selectedElement)를
- *   collectAsState()로 수집하여 전달합니다.
+ * @param selectedImageElement 선택된 이미지 요소 provider — 그리기 단계에서 부른다(null이면 렌더링 스킵).
+ *   EditorCanvas 가 ImageViewModel.selectedImageElement(= ElementTransformController.selectedElement)를
+ *   수집한 State 를 읽는 람다를 넘긴다.
  * @param imageEphemeralActive ephemeral-body 게이팅 술어(EditorCanvas 가 선택 controller mode 의
  *   `isTransforming` 으로 산출한 값).
  *   true 인 동안에만 [selectedImageElement] 를 ephemeral 소스로 본체까지 그립니다 — committed
@@ -104,7 +105,7 @@ import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
  */
 @Composable
 fun ImageLayer(
-    selectedImageElement: ImageElement?,
+    selectedImageElement: () -> ImageElement?,
     imageEphemeralActive: Boolean,
     ownerPageOriginContentPx: PointPx?,
     mediaContext: RenderMediaContext,
@@ -125,7 +126,7 @@ fun ImageLayer(
             val scale = scaleProvider()
             drawImageLayerContent(
                 canvas = drawContext.canvas.nativeCanvas,
-                selectedImageElement = selectedImageElement,
+                selectedImageElement = selectedImageElement(),
                 imageEphemeralActive = imageEphemeralActive,
                 ownerPageOriginContentPx = ownerPageOriginContentPx,
                 mediaContext = mediaContext,

@@ -97,9 +97,9 @@ class ShapeLayerTest {
         composeTestRule.setContent {
             Box(modifier = Modifier.fillMaxSize().testTag("container")) {
                 ShapeLayer(
-                    liveShapeState = null,
+                    liveShapeState = { null },
                     liveShapeOwnerPageOriginContentPx = null,
-                    selectedShapeElement = null,
+                    selectedShapeElement = { null },
                     shapeEphemeralActive = false,
                     ownerPageOriginContentPx = PointPx.ORIGIN,
                     mediaContext = testMediaContext(),
@@ -139,9 +139,9 @@ class ShapeLayerTest {
         composeTestRule.setContent {
             Box(modifier = Modifier.fillMaxSize().testTag("container")) {
                 ShapeLayer(
-                    liveShapeState = liveState,
+                    liveShapeState = { liveState },
                     liveShapeOwnerPageOriginContentPx = PointPx.ORIGIN,
-                    selectedShapeElement = null,
+                    selectedShapeElement = { null },
                     shapeEphemeralActive = false,
                     ownerPageOriginContentPx = PointPx.ORIGIN,
                     mediaContext = testMediaContext(),
@@ -179,9 +179,9 @@ class ShapeLayerTest {
         composeTestRule.setContent {
             Box(modifier = Modifier.fillMaxSize().testTag("container")) {
                 ShapeLayer(
-                    liveShapeState = null,
+                    liveShapeState = { null },
                     liveShapeOwnerPageOriginContentPx = null,
-                    selectedShapeElement = selectedShape,
+                    selectedShapeElement = { selectedShape },
                     shapeEphemeralActive = false,
                     ownerPageOriginContentPx = PointPx.ORIGIN,
                     mediaContext = testMediaContext(),
@@ -228,9 +228,9 @@ class ShapeLayerTest {
         composeTestRule.setContent {
             Box(modifier = Modifier.fillMaxSize().testTag("container")) {
                 ShapeLayer(
-                    liveShapeState = liveState,
+                    liveShapeState = { liveState },
                     liveShapeOwnerPageOriginContentPx = PointPx.ORIGIN,
-                    selectedShapeElement = selectedShape,
+                    selectedShapeElement = { selectedShape },
                     shapeEphemeralActive = false,
                     ownerPageOriginContentPx = PointPx.ORIGIN,
                     mediaContext = testMediaContext(),
@@ -277,9 +277,9 @@ class ShapeLayerTest {
         composeTestRule.setContent {
             Box(modifier = Modifier.fillMaxSize().testTag("container")) {
                 ShapeLayer(
-                    liveShapeState = liveState,
+                    liveShapeState = { liveState },
                     liveShapeOwnerPageOriginContentPx = PointPx.ORIGIN,
-                    selectedShapeElement = null,
+                    selectedShapeElement = { null },
                     shapeEphemeralActive = false,
                     ownerPageOriginContentPx = PointPx.ORIGIN,
                     mediaContext = testMediaContext(),
@@ -318,15 +318,17 @@ class ShapeLayerTest {
             val type = current.value
             Box(modifier = Modifier.fillMaxSize().testTag("container_${type.name}")) {
                 ShapeLayer(
-                    liveShapeState = LiveShapeState(
-                        shapeType = type,
-                        start = PointEMU(100000, 100000),
-                        end = PointEMU(400000, 400000),
-                        style = ShapeStyle.DEFAULT,
-                        ownerPageId = PageId.generate()
-                    ),
+                    liveShapeState = {
+                        LiveShapeState(
+                            shapeType = type,
+                            start = PointEMU(100000, 100000),
+                            end = PointEMU(400000, 400000),
+                            style = ShapeStyle.DEFAULT,
+                            ownerPageId = PageId.generate()
+                        )
+                    },
                     liveShapeOwnerPageOriginContentPx = PointPx.ORIGIN,
-                    selectedShapeElement = null,
+                    selectedShapeElement = { null },
                     shapeEphemeralActive = false,
                     ownerPageOriginContentPx = PointPx.ORIGIN,
                     mediaContext = testMediaContext(),
@@ -369,9 +371,9 @@ class ShapeLayerTest {
         composeTestRule.setContent {
             Box(modifier = Modifier.fillMaxSize().testTag("container")) {
                 ShapeLayer(
-                    liveShapeState = null,
+                    liveShapeState = { null },
                     liveShapeOwnerPageOriginContentPx = null,
-                    selectedShapeElement = lineShape,
+                    selectedShapeElement = { lineShape },
                     shapeEphemeralActive = false,
                     ownerPageOriginContentPx = PointPx.ORIGIN,
                     mediaContext = testMediaContext(),
@@ -531,9 +533,9 @@ class ShapeLayerTest {
             CompositionLocalProvider(LocalDensity provides Density(2f)) {
                 Box(modifier = Modifier.fillMaxSize().testTag("container")) {
                     ShapeLayer(
-                        liveShapeState = null,
+                        liveShapeState = { null },
                         liveShapeOwnerPageOriginContentPx = null,
-                        selectedShapeElement = selected.value,
+                        selectedShapeElement = { selected.value },
                         shapeEphemeralActive = true,
                         ownerPageOriginContentPx = PointPx.ORIGIN,
                         mediaContext = media,
@@ -594,9 +596,9 @@ class ShapeLayerTest {
             CompositionLocalProvider(LocalDensity provides Density(2f)) {
                 Box(modifier = Modifier.fillMaxSize().testTag("container")) {
                     ShapeLayer(
-                        liveShapeState = null,
+                        liveShapeState = { null },
                         liveShapeOwnerPageOriginContentPx = null,
-                        selectedShapeElement = selected.value,
+                        selectedShapeElement = { selected.value },
                         shapeEphemeralActive = true,
                         ownerPageOriginContentPx = PointPx.ORIGIN,
                         mediaContext = media,

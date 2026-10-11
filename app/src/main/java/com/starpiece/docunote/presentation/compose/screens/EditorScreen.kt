@@ -21,7 +21,9 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,9 +80,11 @@ import com.starpiece.docunote.domain.document.OverlayReorder
 import com.starpiece.docunote.domain.document.findParagraph
 import com.starpiece.docunote.domain.document.findRunAtOffset
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.Cursor
@@ -303,8 +307,9 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  *   [resolveShapeStyleTarget] 판정 기반 분기 hub 다 — 도형 선택 중이면
  *   `shapeViewModel.updateSelectedStyle` (선택 element 의 style 교체), 비선택이면
  *   `shapeViewModel.setStyle` (다음-그리기 기본 스타일) 로 라우팅된다. 패널 표시값
- *   (`panelShapeStyle` / `panelShapeType`) 도 같은 [selectedShapeElement] collect 값에서
- *   derive 되어 표시 = builder base = 라우팅 판정의 동일-source 불변이 성립한다.
+ *   (`panelShapeStyle` / `panelShapeType`) 도 같은 선택 도형 collect State 에서 파생 상태로
+ *   derive 되어 표시 = builder base = 라우팅 판정의 동일-source 불변이 성립한다. 루트 본문은 선택 element 값을
+ *   읽지 않는다 — 드래그 프레임마다 바뀌는 값을 읽으면 프레임마다 이 함수 전체가 다시 구성되기 때문이다.
  *
  * - **Image**:
  *   [ImageViewModel] 인스턴스를 [koinViewModel] + [parametersOf] 로 hoist 한다 (dpi 인자 — EditorCanvas
@@ -323,7 +328,7 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  *   `imageViewModel.updateSelectedImageStyle` (선택 element 의 style 교체, ReplaceOverlay
  *   단일 dispatch), 비선택이면 no-op drop 으로 라우팅된다 (Image 는 다음-그리기 스타일
  *   상태가 없어 Shape 의 NEXT_DRAW 등가물이 부재 — emit↔deselect race 방어 분기).
- *   패널 표시값 (`panelImageStyle`) 도 같은 [selectedImageElement] collect 값에서
+ *   패널 표시값 (`panelImageStyle`) 도 같은 선택 이미지 collect State 에서 파생 상태로
  *   derive 되어 표시 = builder base = 라우팅 판정의 동일-source 불변이 성립하며,
  *   `panelImageStyle` 의 non-null 자체가 `InsertTab` 의 Image 테두리 섹션 전환 게이트다.
  *
@@ -776,10 +781,16 @@ fun EditorScreen(
     // [panelShapeStyle] / [panelShapeType] 은 [resolvePanelShapeStyle] /
     // [resolvePanelShapeType] 순수 helper 로 derive 한다. 라우팅 판정
     // ([resolveShapeStyleTarget] — onShapeStyleChanged hub) 과 표시값과 with* builder base
-    // 가 전부 [selectedShapeElement] 단일 collect 값에서 파생되므로 (동일-source 불변),
+    // 가 전부 [selectedShapeElementState] 단일 collect State 에서 파생되므로 (동일-source 불변),
     // "표시는 element 값인데 emit base 는 다음-그리기 값" 인 base 부정합이 구조적으로
     // 차단된다. [selectedShapeId] collect (선택 전이 소거 트리거) 는 별개 관심사라 따로
     // 둔다.
+    //
+    // ## 루트 본문은 선택 element 값을 읽지 않는다
+    // 선택 element 는 이동 · 크기 · 회전 · crop 드래그 프레임마다 새 값이 된다. 루트 본문이 그 값을 읽으면
+    // 프레임마다 이 함수 전체가 다시 구성된다. 그래서 수집은 State 로만 받고, 패널 값은 파생 상태로 좁힌다 —
+    // 파생 값(스타일 · 종류)은 구조 동등으로 비교돼, 드래그 중 바뀌지 않는 스타일 · 종류는 무효화를 일으키지 않는다.
+    // 라우팅 판정은 클릭 콜백 안에서 State 를 그 순간 읽는다(composition 구독이 아니다).
     //
     // ## 도형 타입 grid 강조 안전성 (InputMode 불변 의존)
     // panelShapeType cascading 이 InsertTab 도형 타입 grid 의 selected 강조
@@ -792,10 +803,14 @@ fun EditorScreen(
     // ============================================================================
     val selectedShapeType by shapeViewModel.selectedShapeType.collectAsState()
     val currentShapeStyle by shapeViewModel.currentStyle.collectAsState()
-    val selectedShapeElement by shapeViewModel.selectedShapeElement.collectAsState()
+    val selectedShapeElementState: State<ShapeElement?> = shapeViewModel.selectedShapeElement.collectAsState()
 
-    val panelShapeStyle = resolvePanelShapeStyle(selectedShapeElement, currentShapeStyle)
-    val panelShapeType = resolvePanelShapeType(selectedShapeElement, selectedShapeType)
+    val panelShapeStyle by remember(selectedShapeElementState) {
+        derivedStateOf { resolvePanelShapeStyle(selectedShapeElementState.value, currentShapeStyle) }
+    }
+    val panelShapeType by remember(selectedShapeElementState) {
+        derivedStateOf { resolvePanelShapeType(selectedShapeElementState.value, selectedShapeType) }
+    }
 
     // ============================================================================
     // 도형 그리기 1회 완결 시 자동 모드 해제.
@@ -831,16 +846,24 @@ fun EditorScreen(
     // Image 스타일 패널 표시값 derive (동일-source 불변) — Shape effective derive 블록 대칭.
     //
     // 판정([resolveImageStyleTarget] — onImageStyleChanged hub)과 표시값·with* builder base
-    // ([panelImageStyle]) 가 전부 [selectedImageElement] 단일 collect 값에서 파생된다 —
+    // ([panelImageStyle]) 가 전부 [selectedImageElementState] 단일 collect State 에서 파생된다 —
     // "표시는 element 값인데 emit base 는 다른 값" 인 base 부정합을 구조적으로 차단한다.
     // panelImageStyle 의 non-null 자체가 InsertTab 의 Image 스타일 섹션 전환 게이트다
     // (전환형 패널 — Image 선택 중 Shape 스타일 그룹 ↔ Image 테두리 섹션 전환).
     // EditorCanvas 의 기존 selectedImageElement collect (핸들/ephemeral 용) 와는 같은
     // StateFlow 의 병행 구독으로 SSoT 는 controller 단일이다. selectedImageId collect
     // (선택 전이 소거 트리거) 는 별개 관심사라 따로 둔다.
+    //
+    // 루트 본문은 선택 이미지 값을 읽지 않고 패널 값만 파생 상태로 좁힌다(도형 블록과 같은 이유). 패널 값은 스타일
+    // 전체다 — 표시값이 테두리 편집의 builder base 이기도 해서(InsertTab 의 `selectedImageStyle.withBorder…`) crop 을
+    // 빼면 crop 편집 중의 테두리 변경이 낡은 crop 으로 스타일을 덮어쓴다. 그래서 crop 드래그 프레임(스타일의 crop 이
+    // 바뀐다)에는 패널 값이 바뀌어 그 프레임마다 패널을 읽는 스코프가 다시 구성된다. 이동 · 크기 · 회전은 스타일을
+    // 바꾸지 않는다.
     // ============================================================================
-    val selectedImageElement by imageViewModel.selectedImageElement.collectAsState()
-    val panelImageStyle = resolvePanelImageStyle(selectedImageElement)
+    val selectedImageElementState: State<ImageElement?> = imageViewModel.selectedImageElement.collectAsState()
+    val panelImageStyle by remember(selectedImageElementState) {
+        derivedStateOf { resolvePanelImageStyle(selectedImageElementState.value) }
+    }
 
     // 이미지 배치 모드 — 권위는 [ImageViewModel.pendingPlacement](non-null = 배치 모드). 진입 정리
     //   effect · 배치 BackHandler · Esc · 도구 전환 취소가 이 값을 읽는다.
@@ -1959,7 +1982,7 @@ fun EditorScreen(
                     // selectedShapeType / currentShapeStyle 인자 effective 값 cascading.
                     //
                     //   EditorScreen 의 effective 산출 변수 ([panelShapeType] /
-                    //   [panelShapeStyle] — selectedShapeElement 기반 derive) 를 ToolbarPanel
+                    //   [panelShapeStyle] — 선택 도형 collect State 의 파생 상태) 를 ToolbarPanel
                     //   호출 site 에 명시 인자로 cascading 한다. 도형 선택 중이면 패널이 선택
                     //   element 의 타입/스타일을 표시·편집하고 (채우기 섹션 노출도 element 의
                     //   shapeType.isClosed 기준), 비선택이면 다음-그리기 값으로 fallback 한다.
@@ -1977,7 +2000,7 @@ fun EditorScreen(
                     // selectedImageStyle 인자 effective 값 cascading.
                     //
                     //   EditorScreen 의 derive 변수 ([panelImageStyle] —
-                    //   selectedImageElement 기반 derive) 를 ToolbarPanel 호출 site 에 명시
+                    //   선택 이미지 collect State 의 파생 상태) 를 ToolbarPanel 호출 site 에 명시
                     //   인자로 cascading 한다. non-null = Image 선택 중 (선택 element 의
                     //   style 이 패널 표시값 + with* builder base), null = Image 비선택.
                     //   ToolbarPanel 시그니처의 default 값 (`= null`) 은 명시 인자를
@@ -1998,18 +2021,18 @@ fun EditorScreen(
                     //   도형 선택 중이면 [ShapeViewModel.updateSelectedStyle] (ReplaceOverlay
                     //   단일 dispatch — 선택 element 의 style 교체), 아니면
                     //   [ShapeViewModel.setStyle] (다음-그리기 기본 스타일 — dispatch 0).
-                    //   판정/표시값/builder base 는 모두 [selectedShapeElement] 단일 collect
-                    //   값에서 파생된다 (동일-source 불변). Image 선택 중에는 패널이 Image
+                    //   판정/표시값/builder base 는 모두 [selectedShapeElementState] 단일 collect
+                    //   State 에서 파생된다 (동일-source 불변). Image 선택 중에는 패널이 Image
                     //   스타일 섹션으로 전환되어 Shape 스타일 emit 이 발생하지 않는다
-                    //   (selectedShapeElement == null 의 NEXT_DRAW 귀결은 방어 의미).
+                    //   (선택 도형 null 의 NEXT_DRAW 귀결은 방어 의미).
                     // - **onImageStyleChanged**: Image 선택-element 라우팅 hub.
                     //   [resolveImageStyleTarget] 순수 helper 로 라우팅 대상을 판정한다 —
                     //   Image 선택 중이면 [ImageViewModel.updateSelectedImageStyle]
                     //   (ReplaceOverlay 단일 dispatch — 선택 element 의 style 교체), 비선택이면
                     //   no-op drop (Image 는 다음-그리기 스타일 상태가 없어 NEXT_DRAW 등가물
                     //   부재 — 패널 게이트로 정상 도달 불가, emit↔deselect race 방어 분기).
-                    //   판정/표시값/builder base 는 모두 [selectedImageElement] 단일 collect
-                    //   값에서 파생된다 (동일-source 불변).
+                    //   판정/표시값/builder base 는 모두 [selectedImageElementState] 단일 collect
+                    //   State 에서 파생된다 (동일-source 불변).
                     // - **onImageInsertRequested**:
                     //   [imagePickerLauncher.launch]("image/*") 호출 결선. SAF GetContent 가
                     //   image/* MIME filter 로 시스템 image picker 호출 → URI 결과 → 상단의
@@ -2056,11 +2079,10 @@ fun EditorScreen(
                         }
                     },
                     onShapeStyleChanged = { shapeStyle ->
-                        // 판정 1회 바인딩 — collectAsState delegate 는 접근마다 State 를
-                        //   읽으므로 composition 밖 콜백에서 이중 read 하면 when 분기와
-                        //   DEBUG 로그가 별도 판정값을 가질 수 있다. 단일 val 바인딩이
-                        //   invocation-로컬 단일 snapshot (판정-로그 일치) 을 보장한다.
-                        val target = resolveShapeStyleTarget(selectedShapeElement)
+                        // 판정 1회 바인딩 — State 는 접근마다 값을 읽으므로 composition 밖 콜백에서
+                        //   이중 read 하면 when 분기와 DEBUG 로그가 별도 판정값을 가질 수 있다. 단일 val
+                        //   바인딩이 invocation-로컬 단일 snapshot (판정-로그 일치) 을 보장한다.
+                        val target = resolveShapeStyleTarget(selectedShapeElementState.value)
                         when (target) {
                             ShapeStyleTarget.SELECTED_ELEMENT ->
                                 shapeViewModel.updateSelectedStyle(shapeStyle)
@@ -2077,9 +2099,8 @@ fun EditorScreen(
                         }
                     },
                     onImageStyleChanged = { imageStyle ->
-                        // 판정 1회 바인딩 — collectAsState delegate 이중 read 방지
-                        //   (onShapeStyleChanged 동형).
-                        val target = resolveImageStyleTarget(selectedImageElement)
+                        // 판정 1회 바인딩 — State 이중 read 방지 (onShapeStyleChanged 동형).
+                        val target = resolveImageStyleTarget(selectedImageElementState.value)
                         when (target) {
                             ImageStyleTarget.SELECTED_ELEMENT ->
                                 imageViewModel.updateSelectedImageStyle(imageStyle)
