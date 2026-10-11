@@ -77,7 +77,6 @@ class EditorViewModelRevealRequestTest {
  every { editorEngine.canUndo } returns false
  every { editorEngine.canRedo } returns false
  justRun { editorEngine.rebindLayoutEngine(any()) }
- every { editorEngine.resolveDisplayPageId(any(), any(), any()) } returns null
 
  initialDocument = Document.createEmpty()
  val firstPage = initialDocument.pages.first() as PermanentPage

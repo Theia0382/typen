@@ -162,11 +162,11 @@ interface InputCoordinateResolver {
      * viewport 중앙을 [pageId] 페이지의 page-local 점으로 표현한 [ViewportAnchor] 를 캡처한다 —
      * 페이지 명령(삭제 · LAYOUT 적용) 뒤 화면 유지의 앵커.
      *
-     * [captureViewportAnchor] 는 화면 중앙을 품은(없으면 가장 가까운) 페이지를 고르지만, 이 질의는
-     * 호출자가 지정한 페이지(편집 화면은 사이드바 하이라이트 페이지)를 기준으로 삼는다 — 화면 중앙이
-     * 페이지 사이 간격에 있어도 앵커 페이지가 하이라이트와 갈리지 않는다. 점은 페이지 밖일 수 있고
-     * 자르지 않는다(배치 쪽 [ViewportCalculator.computeAnchorCenteredTransform] 이 page 사각형으로
-     * clamp 한다).
+     * [captureViewportAnchor] 는 화면 중앙을 품은(없으면 가장 가까운) 페이지를 스스로 고르지만, 이
+     * 질의는 호출자가 지정한 페이지를 기준으로 삼는다 — 편집 화면은 사이드바 하이라이트의 원천인 뷰포트
+     * 중앙 페이지를 넘기므로, 앵커 페이지가 두 소속 판정의 일치에 기대지 않고 하이라이트와 같은 값이
+     * 된다. 점은 페이지 밖(좁은 페이지 옆 교차축 회색 등)일 수 있고 자르지 않는다(배치 쪽
+     * [ViewportCalculator.computeAnchorCenteredTransform] 이 page 사각형으로 clamp 한다).
      *
      * @param document 대상 [Document].
      * @param pageId 앵커 기준 페이지.
