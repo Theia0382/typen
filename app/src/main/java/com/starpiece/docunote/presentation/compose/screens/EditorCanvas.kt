@@ -2580,7 +2580,6 @@ private fun SelectedElementContextMenuHost(
     }
 }
 
-
 /**
  * 텍스트 context menu — 메뉴 rect · anchor 를 이 스코프 안에서 산출한다.
  *
