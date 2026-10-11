@@ -1,14 +1,19 @@
 #!/usr/bin/env python3
-"""메모리 측정용 합성 시험 문서 생성기 — .dnote 2.7 세 파일을 결정론적으로 만든다.
+"""측정용 합성 시험 문서 생성기 — .dnote 2.7 파일을 결정론적으로 만든다. 묶음은 둘이다(--set).
 
 출력 (--out 디렉터리):
+  --set memory (기본) — 메모리 측정
   mem-handwriting.dnote  A4 100 페이지, 페이지마다 합성 손글씨 획 100 개(점 40 ~ 160 개, 120 Hz 프레임당 점 하나)
   mem-images.dnote       A4 40 페이지, 페이지마다 합성 사진 1 장(4000 × 3000 JPEG 품질 90)
   visual-images.dnote    A4 4 페이지, 합성 사진 2100 × 1400 · 4000 × 3000 · 5000 × 3000(crop 0.25 ~ 0.75) · 8000 × 6000
                          — 1 px 격자 · 크기 표기 문자 · 1 px 경사 선으로 디코드 선명도를 눈으로 볼 수 있다
+  --set frame — 프레임 시간 측정(측정 모듈 assets 로 커밋한다: benchmark/src/main/assets/fixtures/)
+  frame-mixed.dnote      A4 12 페이지, 페이지마다 첫 단락 "프레임 측정 시험 문서 — N 쪽" + 혼합 문장 단락 13 개(12 pt),
+                         본문 아래쪽 40 % 에 합성 손글씨 획 20 개, 1 쪽 가운데 위(중심 = 페이지 0.5, 0.45)에 사각형 하나,
+                         3 · 7 쪽 본문 위쪽에 합성 사진 1600 × 1200
 
 사용:
-  python3 tools/dnote_testdoc.py --out <디렉터리> [--rng-seed 346]
+  python3 tools/dnote_testdoc.py --out <디렉터리> [--set memory|frame] [--rng-seed 346]
   python3 tools/dnote_testdoc.py --self-test
 
 같은 --rng-seed 면 같은 실행 환경(Python · libm)에서 document.json 바이트가 같다 — 획 좌표 · 필압이 math.sin 을 거쳐
@@ -75,6 +80,32 @@ TIMESTAMP_START = 1_760_000_000_000
 
 JPEG_QUALITY = 90
 
+# 프레임 측정 문서 — 측정 모듈의 시나리오 좌표(페이지 비율)가 이 배치에 기댄다(QA 문서 "프레임 성능 측정" 시나리오 정의)
+FRAME_PAGES = 12
+FRAME_PARAGRAPHS_PER_PAGE = 14
+FRAME_FONT_SIZE = 24  # wire 단위 half-points = 12 pt (TextFormat.DOCUMENT_DEFAULT 와 같은 값)
+FRAME_PARAGRAPH_MIN_CHARS = 100
+FRAME_STROKES_PER_PAGE = 20
+FRAME_STROKE_TOP = CONTENT_TOP + CONTENT_HEIGHT * 6 // 10  # 본문 아래쪽 40 % — 첫 단락 · 사각형과 겹치지 않는다
+FRAME_STROKE_HEIGHT = CONTENT_HEIGHT - CONTENT_HEIGHT * 6 // 10
+FRAME_RECT_CENTER_Y = PAGE_HEIGHT * 45 // 100  # 페이지 높이의 0.45
+FRAME_RECT_WIDTH = CONTENT_WIDTH // 2  # 본문 폭의 50 %
+FRAME_RECT_HEIGHT = CONTENT_HEIGHT // 5  # 본문 높이의 20 %
+FRAME_IMAGE_PAGES = (3, 7)  # 1 부터 센 쪽 번호
+FRAME_IMAGE_SIZE = (1600, 1200)
+FRAME_NOISE_SIGMA = 2.0  # 장당 0.6 MB 이하가 되는 잡음 세기 — 측정 APK assets 로 커밋하므로 문서를 작게 둔다
+FRAME_MAX_BYTES = 2 * 1024 * 1024
+FRAME_SENTENCES = [
+    "강의 노트의 첫 단락은 오늘 다룰 개념을 짧게 정리한다. ",
+    "The derivative measures how fast a quantity changes over time. ",
+    "회의록에는 결정 사항과 담당자, 기한을 함께 적어 둔다. ",
+    "Sketches and typed text live together on the same page. ",
+    "손글씨 주석은 본문 위에 겹쳐 그려지고 따로 저장된다. ",
+    "Each paragraph flows to the next page when it overflows. ",
+    "도형과 이미지는 페이지 안에서 옮기고 크기를 바꿀 수 있다. ",
+    "Frame time is measured while the page scrolls and zooms. ",
+]
+
 
 class SelfCheckError(Exception):
     """쓰기 전 자기 검사 실패."""
@@ -101,6 +132,11 @@ class Ids:
 
 
 def empty_paragraph(ids: Ids) -> dict:
+    return text_paragraph(ids, "", 24)
+
+
+def text_paragraph(ids: Ids, text: str, font_size: int) -> dict:
+    """run 하나짜리 단락 — font_size 는 wire 값(half-points)."""
     return {
         "id": ids.new(),
         "format": {
@@ -115,10 +151,10 @@ def empty_paragraph(ids: Ids) -> dict:
         "runs": [
             {
                 "id": ids.new(),
-                "text": "",
+                "text": text,
                 "format": {
                     "fontFamily": "SANS_SERIF",
-                    "fontSize": 24,
+                    "fontSize": font_size,
                     "bold": False,
                     "italic": False,
                     "underline": False,
@@ -130,15 +166,22 @@ def empty_paragraph(ids: Ids) -> dict:
     }
 
 
-def page(ids: Ids, overlays: list[dict]) -> dict:
+def page(ids: Ids, overlays: list[dict], paragraphs: list[dict] | None = None) -> dict:
+    """permanent 페이지 — paragraphs 가 None 이면 빈 단락 하나.
+
+    페이지 id 를 단락 id 보다 먼저 발급한다 — 메모리 측정 문서의 id 열(같은 씨앗 → 같은 document.json)이 이 순서에 기댄다.
+    """
+    page_id = ids.new()
+    if paragraphs is None:
+        paragraphs = [empty_paragraph(ids)]
     return {
         "type": "permanent",
-        "id": ids.new(),
+        "id": page_id,
         "pageSettings": {
             "pageSize": {"widthEmu": PAGE_WIDTH, "heightEmu": PAGE_HEIGHT},
             "margins": {"top": MARGIN, "right": MARGIN, "bottom": MARGIN, "left": MARGIN},
         },
-        "flow": {"paragraphs": [empty_paragraph(ids)]},
+        "flow": {"paragraphs": paragraphs},
         "ephemeralPageIds": [],
         "overlays": overlays,
     }
@@ -169,6 +212,23 @@ def stroke(ids: Ids, points: list[dict]) -> dict:
     }
 
 
+def rect_shape(ids: Ids, left: int, top: int, right: int, bottom: int) -> dict:
+    """채움 없는 검은 2 pt 사각형 — format Spec 의 사각형 JSON 예시와 같은 형태."""
+    return {
+        "type": "shape",
+        "id": ids.new(),
+        "bounds": {"left": left, "top": top, "right": right, "bottom": bottom},
+        "zOrder": 0,
+        "shapeType": "RECTANGLE",
+        "geometry": {"vertices": [{"x": left, "y": top}, {"x": right, "y": bottom}], "controlPoints": []},
+        "style": {
+            "lineStyle": {"color": BLACK, "width": 2.0, "dashPattern": "SOLID", "capStyle": "ROUND", "joinStyle": "ROUND"},
+            "fillStyle": {"type": "NONE", "color": -1, "alpha": 255},
+        },
+        "transform": {"offsetX": 0, "offsetY": 0, "rotation": 0.0, "scaleX": 1.0, "scaleY": 1.0},
+    }
+
+
 def image_element(ids: Ids, reference_key: str, pixel_w: int, pixel_h: int, crop: dict | None) -> dict:
     # 본문 영역 안에 비율을 지켜 맞추고 왼쪽 위에 둔다.
     scale = min(CONTENT_WIDTH / pixel_w, CONTENT_HEIGHT / pixel_h)
@@ -196,12 +256,16 @@ def image_element(ids: Ids, reference_key: str, pixel_w: int, pixel_h: int, crop
 # ---------------------------------------------------------------------------
 
 
-def handwriting_page_strokes(rng: random.Random, ids: Ids, clock: list[int], count: int) -> list[dict]:
-    """본문 영역 안에 줄을 이루며 왼쪽에서 오른쪽으로 '낱말' 단위 획을 쓴다. 본문 높이를 넘으면 위에서 다시 시작한다."""
+def handwriting_page_strokes(rng: random.Random, ids: Ids, clock: list[int], count: int,
+                             top: int = CONTENT_TOP, height: int = CONTENT_HEIGHT) -> list[dict]:
+    """[top, top + height) 띠 안에 줄을 이루며 왼쪽에서 오른쪽으로 '낱말' 단위 획을 쓴다. 띠 높이를 넘으면 위에서 다시 시작한다.
+
+    기본값은 본문 영역 전체다 — 메모리 측정 문서의 바이트가 이 기본값에 기댄다.
+    """
     strokes = []
     x = CONTENT_LEFT
     line = 0
-    lines_per_page = CONTENT_HEIGHT // LINE_HEIGHT
+    lines_per_page = height // LINE_HEIGHT
     amplitude_max = LINE_HEIGHT * 0.4
     for _ in range(count):
         n = rng.randint(POINTS_MIN, POINTS_MAX)
@@ -211,7 +275,7 @@ def handwriting_page_strokes(rng: random.Random, ids: Ids, clock: list[int], cou
         if x + length > CONTENT_LEFT + CONTENT_WIDTH:
             x = CONTENT_LEFT
             line += 1
-        baseline = CONTENT_TOP + (line % lines_per_page) * LINE_HEIGHT + LINE_HEIGHT // 2
+        baseline = top + (line % lines_per_page) * LINE_HEIGHT + LINE_HEIGHT // 2
         a1 = rng.uniform(0.3, 1.0) * amplitude_max * 0.6
         a2 = rng.uniform(0.0, 1.0) * amplitude_max * 0.4
         w1 = rng.uniform(0.15, 0.35)
@@ -394,6 +458,47 @@ def build_images(name: str, rng_seed: int, specs: list[tuple[int, int, dict | No
     return finish(name, ids, pages, media, stats)
 
 
+def frame_paragraph_text(rng: random.Random) -> str:
+    """혼합 문장 풀에서 FRAME_PARAGRAPH_MIN_CHARS 자 이상이 될 때까지 고른다."""
+    text = ""
+    while len(text) < FRAME_PARAGRAPH_MIN_CHARS:
+        text += rng.choice(FRAME_SENTENCES)
+    return text.rstrip()
+
+
+def frame_heading(page_number: int) -> str:
+    return f"프레임 측정 시험 문서 — {page_number} 쪽"
+
+
+def build_frame_mixed(rng_seed: int, page_count: int = FRAME_PAGES) -> Built:
+    rng = random.Random(rng_seed * 1000 + 4)
+    ids = Ids(rng)
+    clock = [TIMESTAMP_START]
+    pages = []
+    media = []
+    for number in range(1, page_count + 1):
+        paragraphs = [text_paragraph(ids, frame_heading(number), FRAME_FONT_SIZE)]
+        paragraphs += [text_paragraph(ids, frame_paragraph_text(rng), FRAME_FONT_SIZE)
+                       for _ in range(FRAME_PARAGRAPHS_PER_PAGE - 1)]
+        overlays = []
+        if number == 1:
+            cx = PAGE_WIDTH // 2
+            overlays.append(rect_shape(ids, cx - FRAME_RECT_WIDTH // 2, FRAME_RECT_CENTER_Y - FRAME_RECT_HEIGHT // 2,
+                                       cx + FRAME_RECT_WIDTH // 2, FRAME_RECT_CENTER_Y + FRAME_RECT_HEIGHT // 2))
+        if number in FRAME_IMAGE_PAGES:
+            w, h = FRAME_IMAGE_SIZE
+            key = f"media/img-{ids.new()}.jpg"
+            media.append((key, synthetic_photo(w, h, seed=rng.getrandbits(32), noise_sigma=FRAME_NOISE_SIGMA,
+                                               label=f"frame-mixed p{number}  {w} x {h}")))
+            overlays.append(image_element(ids, key, w, h, None))
+        overlays += handwriting_page_strokes(rng, ids, clock, FRAME_STROKES_PER_PAGE,
+                                             top=FRAME_STROKE_TOP, height=FRAME_STROKE_HEIGHT)
+        pages.append(page(ids, overlays, paragraphs))
+    stats = {"pages": page_count, "paragraphs": page_count * FRAME_PARAGRAPHS_PER_PAGE,
+             "shapes": 1, "images": len(media), "strokes": page_count * FRAME_STROKES_PER_PAGE}
+    return finish("frame-mixed", ids, pages, media, stats)
+
+
 NOISE_SIGMA = 6.0  # 4000 × 3000 품질 90 에서 장당 약 3.2 MB 가 되는 잡음 세기(목표 장당 2.5 ~ 4 MB)
 MEM_IMAGE_SPECS = [(4000, 3000, None)] * 40
 VISUAL_IMAGE_SPECS = [
@@ -402,6 +507,10 @@ VISUAL_IMAGE_SPECS = [
     (5000, 3000, {"left": 0.25, "top": 0.25, "right": 0.75, "bottom": 0.75}),
     (8000, 6000, None),
 ]
+
+
+def build_set(name: str, rng_seed: int) -> list[Built]:
+    return build_all(rng_seed) if name == "memory" else [build_frame_mixed(rng_seed)]
 
 
 def build_all(rng_seed: int) -> list[Built]:
@@ -475,13 +584,36 @@ def run_self_test() -> int:
     except SelfCheckError as e:
         check("중복 id" in str(e), str(e))
 
+    # 프레임 측정 문서 — 결정론 · 배치 · 크기
+    frame = build_frame_mixed(346)
+    check(build_frame_mixed(346).document_json == frame.document_json, "프레임 문서: 같은 씨앗의 document.json 이 다르다")
+    frame_doc = json.loads(frame.document_json)
+    check(len(frame_doc["pages"]) == 12, f"프레임 문서 페이지 수: {len(frame_doc['pages'])}")
+    first = frame_doc["pages"][0]
+    check(len(first["flow"]["paragraphs"]) == 14, "프레임 문서 첫 페이지 단락 수")
+    check(first["flow"]["paragraphs"][0]["runs"][0]["text"] == "프레임 측정 시험 문서 — 1 쪽", "프레임 문서 첫 단락")
+    check(all(r["text"] and r["format"]["fontSize"] == 24
+              for p in frame_doc["pages"] for para in p["flow"]["paragraphs"] for r in para["runs"]),
+          "프레임 문서: 빈 run 또는 12 pt 아닌 run")
+    shapes = [e for e in first["overlays"] if e["type"] == "shape"]
+    check(len(shapes) == 1 and shapes[0]["bounds"] == {"left": 2610000, "top": 4030200, "right": 4950000, "bottom": 5592600},
+          f"프레임 문서 사각형: {shapes}")
+    check(sum(e["type"] == "image" for p in frame_doc["pages"] for e in p["overlays"]) == 2, "프레임 문서 이미지 수")
+    check(all(sum(e["type"] == "stroke" for e in p["overlays"]) == 20 for p in frame_doc["pages"]), "프레임 문서 획 수")
+    # 본문 아래쪽 40 % 띠 = [1,440,000 + 4,687,200, 1,440,000 + 7,812,000) EMU
+    check(all(6_127_200 <= pt["y"] < 9_252_000 for p in frame_doc["pages"] for e in p["overlays"] if e["type"] == "stroke"
+              for pt in e["points"]), "프레임 문서 획이 본문 아래쪽 40 % 밖에 있다")
+    frame_bytes = len(container_bytes(frame))
+    check(frame_bytes <= FRAME_MAX_BYTES, f"프레임 문서 크기 {frame_bytes} B > {FRAME_MAX_BYTES} B")
+
     print("self-test: OK")
     return 0
 
 
 def main(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(description="메모리 측정용 합성 .dnote 생성기")
+    parser = argparse.ArgumentParser(description="측정용 합성 .dnote 생성기 (메모리 · 프레임 시간)")
     parser.add_argument("--out", help="출력 디렉터리")
+    parser.add_argument("--set", choices=["memory", "frame"], default="memory", help="문서 묶음 (기본 memory)")
     parser.add_argument("--rng-seed", type=int, default=346)
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args(argv)
@@ -492,7 +624,7 @@ def main(argv: list[str]) -> int:
             parser.print_usage(sys.stderr)
             return 2
         os.makedirs(args.out, exist_ok=True)
-        built = build_all(args.rng_seed)
+        built = build_set(args.set, args.rng_seed)
         for b in built:
             print(json.dumps(write(b, args.out), ensure_ascii=False))
         return 0

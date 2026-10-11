@@ -51,6 +51,11 @@ android {
         compose = true      // Enable Jetpack Compose
     }
 
+    // 프레임 측정 시험 문서(측정 모듈 assets)를 단위 테스트 클래스패스에 연결한다 — 커밋된 바이트를 import 테스트가 그대로 읽는다
+    sourceSets {
+        getByName("test").resources.srcDir("../benchmark/src/main/assets")
+    }
+
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
@@ -208,6 +213,9 @@ dependencies {
     // Koin DI
     implementation(libs.koin.android)
     implementation(libs.koin.androidx.compose)
+
+    // 기준 프로필 설치 — Compose 전이 판(1.3.1)은 API 34 이상에서 설치를 못 한다(프레임 측정의 CompilationMode 가 쓴다)
+    implementation(libs.androidx.profileinstaller)
 
     // Navigation Compose (DOCUNOTE-132)
     implementation(libs.androidx.navigation.compose)

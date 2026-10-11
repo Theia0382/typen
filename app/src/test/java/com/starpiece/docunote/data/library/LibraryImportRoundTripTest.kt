@@ -9,7 +9,10 @@ import com.starpiece.docunote.data.repository.LocalDocumentRepository
 import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.ShapeElement
+import com.starpiece.docunote.domain.document.model.StrokeElement
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
 import com.starpiece.docunote.domain.export.PdfExporter
 import com.starpiece.docunote.domain.library.fixtures.InMemoryPageFlowAxisStore
@@ -90,6 +93,7 @@ import com.starpiece.docunote.TestImageLodEncoder
  * | D | 재시작 시뮬레이션 (인덱스 자가 복구) — 신규 Repository 가 import 항목 동일 발견 |
  * | E | 잘못된 .dnote (파일 손상) import — 인덱스 무변경 + 예외 전파 |
  * | F | import 후 export 라운드트립 — 내용은 source 와 같고, `exportToStream` 산출은 라이브러리 파일과 byte-equal |
+ * | G | 프레임 측정 시험 문서(측정 모듈 assets 에 커밋된 `fixtures/frame-mixed.dnote`)가 import 검사를 통과하고 생성기가 쓴 배치 그대로 열린다 |
  *
  * # Setup / Teardown (D7 — 메서드 단위 격리)
  *
@@ -505,6 +509,46 @@ class LibraryImportRoundTripTest : BaseTest() {
  assertThat(unchanged!!.id).isEqualTo(item.id)
  assertThat(unchanged.displayName).isEqualTo(displayName)
  assertThat(unchanged.sourceUri).isEqualTo(item.sourceUri)
+ }
+
+ // ════════════════════════════════════════════════════════════════
+ // LIB-INT-IMPORT-1-G: 프레임 측정 시험 문서
+ // ════════════════════════════════════════════════════════════════
+
+ /**
+ * **LIB-INT-IMPORT-1-G**: 프레임 측정 모듈이 측정 앱에 외부 열기로 넘기는 시험 문서(`tools/dnote_testdoc.py --set frame`
+ * 이 만든 2.7 바이트, `benchmark/src/main/assets/fixtures/frame-mixed.dnote`)를 실 import 경로로 가져와 다시 읽는다.
+ *
+ * 측정 시나리오의 좌표가 이 배치에 기대므로(1 쪽 사각형 · 쪽마다 첫 단락 · 획 띠), 생성기 출력이 import 검사에 걸리거나
+ * 배치가 달라지면 측정이 엉뚱한 경로를 탄다. 파일은 test 소스셋 resources 에 연결한 측정 모듈 assets 디렉터리에서
+ * 클래스패스로 읽는다(`app/build.gradle.kts`) — 커밋된 바이트가 바뀌면 이 테스트의 입력도 바뀐다.
+ * 기대값은 생성기 상수에서 손으로 옮긴 리터럴이다.
+ */
+ @Test
+ fun `LIB-INT-IMPORT-1-G frame measurement fixture imports with generator layout intact`() = runTest {
+ // arrange
+ val bytes = requireNotNull(javaClass.classLoader?.getResourceAsStream("fixtures/frame-mixed.dnote")) {
+ "시험 문서가 클래스패스에 없습니다: fixtures/frame-mixed.dnote"
+ }.use { it.readBytes() }
+ val (externalFile, _) = writeExternalDnote(label = "import-G", bytes = bytes)
+
+ // act
+ val item = externalFile.inputStream().use { input ->
+ repository.importFromStream(input, displayName = null)
+ }
+
+ // assert — 생성기 배치(A4 12 쪽, 쪽마다 단락 14 · 획 20, 1 쪽 사각형 1, 3 · 7 쪽 이미지)
+ val imported = File(item.sourceUri).inputStream().use { dnoteSerializer.deserializeDocument(it) }
+ val pages = imported.pages.filterIsInstance<PermanentPage>()
+ assertThat(pages).hasSize(12)
+ assertThat(pages.map { it.flow.paragraphs.size }.distinct()).containsExactly(14)
+ assertThat(pages.first().flow.paragraphs.first().runs.joinToString("") { it.text })
+ .isEqualTo("프레임 측정 시험 문서 — 1 쪽")
+ assertThat(pages.map { page -> page.overlays.count { it is StrokeElement } }.distinct()).containsExactly(20)
+ assertThat(pages.first().overlays.filterIsInstance<ShapeElement>()).hasSize(1)
+ assertThat(pages.drop(1).flatMap { it.overlays.filterIsInstance<ShapeElement>() }).isEmpty()
+ assertThat(pages.withIndex().filter { (_, page) -> page.overlays.any { it is ImageElement } }.map { it.index + 1 })
+ .containsExactly(3, 7).inOrder()
  }
 
  /** [document] 의 영구 페이지 단락 텍스트(런 텍스트를 이은 값)를 순서대로. */
