@@ -391,8 +391,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *   type-무관 단일 진입점으로 사용한다. nullable + default null — null 시 element 선택·변형 경로 비활성.
  * @param selectedElementContextMenuRequest EditorScreen 이 single-collect 한 선택 element context
  *   menu 통합 신호 (대상 element id 만 전달 — 기하 무포함). non-null + id 가 선택 element SSoT
- *   (`selectedShapeElement`/`selectedImageElement`) 와 대조 일치 시 그 element 의 bounds + transform
- *   에서 anchor 를 산출해 [SelectedElementContextMenu] Popup 을 표시한다. null 이거나 id 불일치(stale)
+ *   ([ShapeViewModel.selectedShapeElement] / [ImageViewModel.selectedImageElement] 의 collect State)와 대조 일치 시
+ *   그 element 의 bounds + transform 에서 anchor 를 산출해 [SelectedElementContextMenu] Popup 을 표시한다 — 대조 ·
+ *   산출은 [SelectedElementContextMenuHost] 스코프 안에서 한다. null 이거나 id 불일치(stale)
  *   시 메뉴 미표시.
  * @param selectedElementMenuActions context menu 에 노출할 액션 목록. EditorScreen 이 활성 신호의
  *   element type 에 따라 구성한다 (이미지 = 자르기 + 순서 4항목 + 삭제, 도형 = 순서 4항목 + 삭제).
@@ -2471,7 +2472,6 @@ fun EditorCanvas(
         }
     }
 }
-
 
 /**
  * 선택 element context menu — 대상 element 의 기하와 anchor 를 이 스코프 안에서 산출한다.
