@@ -48,7 +48,7 @@ import com.starpiece.docunote.domain.document.body.MemoryBodyStore
  * 정책에 따라 본 이슈에는 핵심 수용 기준만 포함하고, 정밀 폰트 임베딩 시각 회귀는 후속
  * 이슈로 분리한다.
  *
- * # 시나리오 (PEI-1 ~ PEI-6, PEI-S1)
+ * # 시나리오 (PEI-1 ~ PEI-6, PEI-S1, PEI-EDGE)
  *
  * | # | 시나리오 | 검증 내용 |
  * |:-:|---|---|
@@ -59,6 +59,7 @@ import com.starpiece.docunote.domain.document.body.MemoryBodyStore
  * | PEI-5 | A4 페이지 크기 | [PdfFormat.emuToPoint] 595 x 841 |
  * | PEI-6 | 손글씨 + 텍스트 통합 | 회귀 — 본 이슈는 텍스트 중심, 손글씨 통합 검증은 회귀 차원 |
  * | PEI-S1 | 걸침 문단 — cold 경로 정합 | 각 페이지 마지막 ink Y ≤ contentArea 하단 + `pageCount` == cold 재-layout chain 페이지 수 |
+ * | PEI-EDGE | 빈 A4 페이지 가장자리 | 래스터 네 변의 모든 화소가 흰색 — 페이지 그림자 · 테두리는 화면 전용이라 PDF 에 없다 |
  *
  * # PDF 검증 도구
  *
@@ -413,7 +414,7 @@ class PdfExporterInstrumentedTest {
     /**
      * PEI-COORD-1 (좌표 버그 fix):
      * 단일 paragraph 1 페이지 export → PdfRenderer 재오픈 → 첫 검은 픽셀 y 좌표가
-     * contentArea 상단 근방(페이지 chrome 배제)에 위치 검증.
+     * contentArea 상단 근방에 위치 검증(비트맵 전체 스캔 — PDF 에는 페이지 테두리가 없다, PEI-EDGE).
      *
      * # 핵심 회귀 검증
      *
@@ -425,7 +426,7 @@ class PdfExporterInstrumentedTest {
      *
      * 1. 단일 paragraph 문서 → export 성공 + pageCount == 1
      * 2. PdfRenderer 로 첫 페이지 비트맵 렌더 (DPI=72f → bitmap 크기 = pageWidth × pageHeight pt)
-     * 3. [findFirstNonWhitePixelY] (페이지 chrome 배제 스캔) → 첫 검은 픽셀 y 가
+     * 3. [findFirstNonWhitePixelY] (비트맵 전체 스캔) → 첫 검은 픽셀 y 가
      *    [contentAreaTopPt] 근방([LINE_TOP_ALLOWANCE_PT] 이내)에 위치함을 검증
      * 4. SSoT 위반 (160f) 시 첫 검은 픽셀 y 가 그 허용 폭을 훌쩍 넘거나 페이지 밖
      */
@@ -508,7 +509,7 @@ class PdfExporterInstrumentedTest {
             // 검증: 페이지 0, 1 의 첫 검은 픽셀 y 가 비슷한 절대 위치 (±10pt)
             // SSoT 위반 시 비례 누적 어긋남 발생 — 페이지별 차이가 큼
             assertThat(kotlin.math.abs(firstBlackY1 - firstBlackY0)).isLessThan(10)
-            // 추가 검증: 둘 다 contentArea 상단 근방 (chrome 배제 스캔 기준)
+            // 추가 검증: 둘 다 contentArea 상단 근방 (비트맵 전체 스캔 기준)
             assertThat(firstBlackY0.toFloat()).isAtLeast(expectedTopPt - 2f)
             assertThat(firstBlackY0.toFloat()).isLessThan(expectedTopPt + LINE_TOP_ALLOWANCE_PT)
             assertThat(firstBlackY1.toFloat()).isAtLeast(expectedTopPt - 2f)
@@ -528,7 +529,7 @@ class PdfExporterInstrumentedTest {
      * # 검증 흐름
      *
      * 1. 5 단락 문서 (충분히 페이지 차지) → 1 페이지 export
-     * 2. [findFirstNonWhitePixelY]/[findLastNonWhitePixelY] (페이지 chrome 배제 스캔)로
+     * 2. [findFirstNonWhitePixelY]/[findLastNonWhitePixelY] (비트맵 전체 스캔)로
      *    첫 ink 는 contentArea 상단 근방, 마지막 ink 는 그보다 충분히 아래에 위치함을 검증
      * 3. SSoT 위반 시 모든 콘텐츠가 페이지 상단부 (y/2.222 정도) 로 압축 → 두 값의 차이가 작아짐
      */
@@ -696,7 +697,7 @@ class PdfExporterInstrumentedTest {
 
                     assertThat(firstBlackY).isAtLeast(0)
                     assertThat(lastBlackY).isAtLeast(0)
-                    // PEI-S1 ③ — 첫 ink 는 contentArea 상단 근방 (chrome 배제 스캔 기준).
+                    // PEI-S1 ③ — 첫 ink 는 contentArea 상단 근방 (비트맵 전체 스캔 기준).
                     assertThat(firstBlackY.toFloat()).isAtLeast(contentAreaTopPt - 2f)
                     assertThat(firstBlackY.toFloat()).isLessThan(contentAreaTopPt + LINE_TOP_ALLOWANCE_PT)
                     // PEI-S1 ① — 마지막 ink Y 가 contentArea 하단을 넘지 않는다 (실기기 결함
