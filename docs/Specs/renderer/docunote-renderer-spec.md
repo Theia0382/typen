@@ -695,7 +695,7 @@ object LinePaintConfigurator {
 |--------|------|--------|
 | **outer Box (viewport)** | viewport pixel size 측정 (`onSizeChanged`), viewport clip (`clipToBounds()` — 콘텐츠는 viewport rect 를 넘지 않는다). content px ↔ screen px 변환을 모르는 screen space | screen px (viewport 좌표) |
 | **inner Box (graphicsLayer)** | `Modifier.requiredSize(padded — 노드 extent 예산 절사값, §21 ⑧)` + `Modifier.graphicsLayer(scale, translation, TransformOrigin(originFractionX, originFractionY))` — content px → screen px zoom/pan 변환 GPU 합성. `transformOrigin` 은 viewport 중앙 screen point `(Px, Py) = (viewport.w/2, viewport.h/2)` 를 padded layer 크기로 정규화한 fraction (center-pivot, §8.6) | content px → screen px |
-| **content Canvas** | Document content 출력 (`renderViewport`). content-anchored sub-Box 와 **같은 content origin 배치**(`offset(visibleW, visibleH).size(노드 extent 예산 절사값)`, §21 ⑧)라 노드 원점이 content origin 이고, 그리기 본문은 원점을 옮기지 않습니다. 노드 크기와 그리기 입력이 배율 · pan 위치와 무관하므로 zoom · pan 은 노드 배치만 바꾸고 본문을 다시 기록하지 않습니다(재기록 계기는 §10.2, [ADR-0240](/Decisions/ADR-0240-콘텐츠Canvas재기록은가시페이지집합과문서변경으로한정한다)). `drawInvalidationIsolation()` 로 draw 무효화 격리 layer 보유 (transform-neutral compositing 전용 — 기하 identity, 정변환 인자 0) | content px (zoom 무관) |
+| **content Canvas** | Document content 출력 (`renderViewport`). content-anchored sub-Box 와 **같은 content origin 배치**(`offset(visibleW, visibleH).size(노드 extent 예산 절사값)`, §21 ⑧)라 노드 원점이 content origin 이고, 그리기 본문은 원점을 옮기지 않습니다. 노드 크기와 그리기 입력이 배율 · pan 위치와 무관하므로, 가시 페이지가 그대로인 zoom 은 이 노드의 배치 offset 만, pan 은 inner Box 의 변환만 바꾸고 본문을 다시 기록하지 않습니다(재기록 계기는 §10.2, [ADR-0240](/Decisions/ADR-0240-콘텐츠Canvas재기록은가시페이지집합과문서변경으로한정한다)). `drawInvalidationIsolation()` 로 draw 무효화 격리 layer 보유 (transform-neutral compositing 전용 — 기하 identity, 정변환 인자 0) | content px (zoom 무관) |
 | **content-anchored sub-Box** | Cursor / Selection / Selection handle / Composing underline / InkPreview / Shape handle / Image handle / Image placement dim · ghost / Reveal highlight Layer. `offset(visibleW, visibleH).size(노드 extent 예산 절사값)` 로 content origin 정합 — 원값(cumW·cumH)은 좌표·pan·입력·컬링이 소비합니다 (§21 ⑧). handle Layer 가 그리는 선택 chrome 의 시각 크기는 이 content px 공간에 놓이되 **배율 역보정된 화면 상수**입니다 — 배율을 draw 시점에 읽어 dp 규격을 나눠 넣으므로 상위 `graphicsLayer` 가 zoom 을 다시 곱해도 화면 크기가 일정합니다 ([editor Spec](/Specs/editor/docunote-editor-spec) §27). Cursor Layer 의 blink draw 무효화는 inner Box 공유 layer 로 버블하되, 점멸이 이산 토글이라 반주기당 1회(초당 2회)로 한정됩니다 — content Canvas 는 자체 격리 layer 로 이 버블에서 재기록되지 않습니다 | content px (zoom 무관) |
 | **input Layer (EditorInputLayer)** | pointer 좌표 → page-local EMU 역변환 (graphicsLayer **외부**, outer Box 직접 자식). 역변환은 §11.9 InputCoordinateResolver 가 담당 | screen px → page-local EMU |
 
@@ -703,7 +703,7 @@ object LinePaintConfigurator {
 val mediaContext = RenderMediaContext(target = RenderTarget.Screen, dpi = dpi, bodies = editorViewModel.bodies)  // ViewModel 없는 합성은 빈 저장소
 // viewportCalculator = viewportCalculatorFor(appliedAxis) — 적용 축의 산출점 (§25)
 // 같은 page · 같은 원점 · 같은 순서면 직전 목록 인스턴스를 그대로 쓴다 — 목록 인스턴스가 content Canvas 그리기의
-//   재기록 키라, 가시 페이지가 그대로인 zoom · pan 프레임에 본문을 다시 기록하지 않는다 (ADR-0240)
+//   재기록 키 가운데 하나라, 가시 페이지가 그대로인 zoom · pan 프레임에 목록 때문에 본문을 다시 기록하지 않는다 (ADR-0240)
 val viewportPages: List<PageViewport> = viewportPagesReuse.reuseIfSame(
     viewportCalculator.getPageViewports(
         document = document,
@@ -1194,7 +1194,7 @@ LayoutEngine cache miss 시에는 Renderer 가 `getLineLayout` 호출로 강제 
 | **Bitmap cache** | §9.3 — 이미지 디코딩 비용 최소화 |
 | **LayoutEngine baseline cache** | §9.4 — line break / baseline 재계산 회피 |
 | **EphemeralPage 좌표 직접 산출** | LayoutEngine 의 paragraph cache 를 그대로 EphemeralPage contentArea 의 (0, 0) 부터 누적 — 매체별 변환 트릭 0 |
-| **무효화 격리 layer** | Screen 매체 — `drawInvalidationIsolation()` (§6.1.1) 이 content Canvas 에 compositing 전용 layer 를 부여해, caret·오버레이의 draw 무효화가 공유 layer 에 도달하더라도 content Canvas 의 재기록으로는 이어지지 않음. graphicsLayer zoom/pan 합성 항의 "Canvas 본문 재그리기 회피" 를 유휴 상태에서도 실효화 |
+| **무효화 격리 layer** | Screen 매체 — `drawInvalidationIsolation()` (§6.1.1) 이 content Canvas 에 compositing 전용 layer 를 부여해, caret·오버레이의 draw 무효화가 공유 layer 에 도달하더라도 content Canvas 의 재기록으로는 이어지지 않음. 배율 변경으로 content Canvas 의 배치 offset 만 바뀐 프레임에도 이 layer 는 옮겨질 뿐 다시 기록되지 않고, 위치 변경의 무효화는 inner Box layer 로 간다([ADR-0240](/Decisions/ADR-0240-콘텐츠Canvas재기록은가시페이지집합과문서변경으로한정한다) — 재기록 횟수의 1차 근거는 실기기 프레임 측정의 `Docunote:renderViewport` 구간 횟수). graphicsLayer zoom/pan 합성 항의 "Canvas 본문 재그리기 회피" 를 유휴 상태에서도 실효화 |
 
 본 명세는 최적화 기법의 적용 위치만 명시합니다. 구체 구현 (Compose `GraphicsLayer` / Bitmap reuse 등) 은 별도 영역.
 
@@ -1867,6 +1867,7 @@ fun EditorCanvas(
     var appliedAxis by remember(document.id) { mutableStateOf(pageFlowAxis) }
     val viewportCalculator = viewportCalculatorFor(appliedAxis)
 
+    // 목록 정체성 유지(같은 page · 같은 원점 · 같은 순서면 직전 인스턴스)는 §6.1.1 의사코드
     val viewportPages: List<PageViewport> = viewportCalculator.getPageViewports(
         document = document,
         transformState = transform,
@@ -2132,7 +2133,7 @@ currentPage 는 **뷰포트 중앙점을 포함하는 page** 로 정의됩니다
 | [ADR-0235](/Decisions/ADR-0235-프레임시간측정은Macrobenchmark와비디버그profileable측정빌드로한다) | 프레임 시간 측정은 Macrobenchmark 와 비디버그 · profileable 측정 빌드로 한다 | §10.1 Screen frame time 행이 지목하는 측정의 수단 — 화면 프레임 수치는 release 와 같은 코드(R8 없음)의 비디버그 측정 빌드에서 잰 것만 판정에 쓴다. 측정은 편집 화면 콘텐츠 Canvas 의 `renderViewport` 호출 횟수를 trace 구간으로 세지만, 그 구간은 Renderer 밖(호출부)에 있어 §3.4 의 진입점 계약 · 매체 무관성은 이 결정의 영향을 받지 않는다 |
 | [ADR-0236](/Decisions/ADR-0236-120Hz목표판정은시나리오별frameOverrunMsP95와측정중120Hz유지다) | 120Hz 목표의 판정은 시나리오별 frameOverrunMs P95 ≤ 0 이고, 측정 중 120Hz 유지가 전제다 | §10.1 Screen frame time 행의 판정 정의 — "프레임 예산 8.3 ms" 를 프레임 CPU 시간이 아니라 표시 데드라인 초과량의 시나리오별 P95 로 읽는다. §6.1 표의 목표 frame time 행은 §10.1 을 지목만 한다 |
 | [ADR-0237](/Decisions/ADR-0237-프레임측정은게이트가아니고기준선과성능이슈AC와요청시에만잰다) | 프레임 측정은 게이트가 아니고 기준선과 성능 이슈 AC 와 요청 시에만 잰다 | §10 의 목표가 렌더 변경의 완료 조건이 아님의 근거 — §10.2 최적화 기법의 적용 여부는 측정 기준선이 아니라 각 성능 이슈가 정한다 |
-| [ADR-0240](/Decisions/ADR-0240-콘텐츠Canvas재기록은가시페이지집합과문서변경으로한정한다) | 콘텐츠 Canvas 재기록은 가시 페이지 집합 · 문서 변경으로 한정한다 | §6.1.1 content Canvas 행 · 의사코드(content origin 배치 공유 · 가시 페이지 목록 정체성)·§10.2 graphicsLayer zoom/pan 합성 행의 재기록 계기 · §21 ⑧ 예산 바인딩 노드 목록 · §26 화면 디코드 실패의 다시 디코딩 시점의 근거 — 정변환 산식 · center-pivot · 노드 예산 · viewport clip 소유 · 격리 배치는 이 결정의 영향을 받지 않는다 |
+| [ADR-0240](/Decisions/ADR-0240-콘텐츠Canvas재기록은가시페이지집합과문서변경으로한정한다) | 콘텐츠 Canvas 재기록은 가시 페이지 집합 · 문서 변경으로 한정한다 | §6.1.1 content Canvas 행 · 의사코드(content origin 배치 공유 · 가시 페이지 목록 정체성)·§10.2 graphicsLayer zoom/pan 합성 행의 재기록 계기 · 무효화 격리 layer 행의 배치 offset 변경 · §21 ⑧ 예산 바인딩 노드 목록 · §26 화면 디코드 실패의 다시 디코딩 시점의 근거 — 정변환 산식 · center-pivot · 노드 예산 · viewport clip 소유 · 격리 배치는 이 결정의 영향을 받지 않는다 |
 
 ---
 
