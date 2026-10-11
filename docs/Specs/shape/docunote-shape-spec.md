@@ -604,7 +604,7 @@ data class LiveShapeState(
 
 ### 4.5 도형 선택/편집 [목표 설계]
 
-공통 조작(이동 / 크기 조절 / 회전 / 삭제)은 `ElementTransformController` 의 `beginTransform` → 조작(`move`/`resize`/`rotate`) → `finishTransform` 라이프사이클을 단발 호출로 수행해 단일 `EditorCommand.ReplaceOverlay` dispatch 로 정합됩니다(삭제는 `RemoveOverlay`). dispatch 규범 자체는 [Overview](/Overview) §5.4 · [Editor Spec](/Specs/editor/docunote-editor-spec) §11 이 소유하며 본 절은 재선언하지 않습니다. `setDocument()` 직접 호출로 Document 를 치환하는 우회는 SSoT 위반으로 금지됩니다 (Undo / Redo / snapshot / Auto-save 통합 손실).
+이동 / 크기 조절 / 회전은 `ShapeViewModel` 메서드가 아닙니다 — 입력 레이어가 `transformController` 를 grab 에서 `beginTransform`, 프레임마다 `move` · `resize` · `rotate`(ephemeral 갱신, dispatch 0), release 에서 `finishTransform` 으로 구동하고, 변환이 있었으면 단일 `EditorCommand.ReplaceOverlay`(조작 중 owner 페이지가 바뀐 이동은 `EditorCommand.RelocateOverlay`)로 커밋합니다(변환 0 이면 dispatch 0). 삭제는 `deleteSelectedShape` → `RemoveOverlay` 입니다. dispatch 규범 자체는 [Overview](/Overview) §5.4 · [Editor Spec](/Specs/editor/docunote-editor-spec) §11 이 소유하며 본 절은 재선언하지 않습니다. `setDocument()` 직접 호출로 Document 를 치환하는 우회는 SSoT 위반으로 금지됩니다 (Undo / Redo / snapshot / Auto-save 통합 손실).
 
 **스타일 변경** (`updateSelectedStyle`, 도형 고유 액션): 선택 도형의 style만 교체한 새 `ShapeElement` 를 산출해 `controller.replace()` 로 교체합니다. 현재 style 과 내용 동일이면 dispatch 를 생략합니다(내용-동일 dirty-guard). `replace` 는 커밋 직전 새 스타일의 잉크 경계를 owner 페이지 안으로 평행 이동합니다 — 두께 · cap · join 변경으로 선이 벽 밖이 되면 안으로 옮겨지고, 잉크가 이미 밖이던 도형은 색만 바꿔도 들어옵니다([Editor Spec](/Specs/editor/docunote-editor-spec) §30.6).
 
@@ -618,7 +618,7 @@ data class LiveShapeState(
 
 **순서 조정** (`reorderSelectedShape(reorder)`): `controller.reorder()` 위임 — 선택이 없거나 조작 중이면 no-op, 그 밖에는 선택 도형의 owner page 를 해상해 단일 `EditorCommand.ReorderOverlay` 를 dispatch 한다. 도형은 도형·이미지 겹침 층 안에서만 움직이며(손글씨 위로 올라가지 않는다), 선택은 id 로 유지된다. 명령의 연산 정의 · 무동작 조건 · Undo 입도와 진입 표면(INSERT 탭 순서 섹션 · 컨텍스트 메뉴)의 계약은 [Editor Spec](/Specs/editor/docunote-editor-spec) §28 이 소유한다.
 
-**코드 대응**: `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ShapeElementRebuilder.kt:ShapeElementRebuilder` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ShapeViewModel.kt:reorderSelectedShape`.
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ShapeElementRebuilder.kt:ShapeElementRebuilder` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:finishTransform` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ShapeViewModel.kt:reorderSelectedShape`.
 
 ### 4.6 히트 테스트 [계약]
 

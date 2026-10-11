@@ -319,7 +319,7 @@ data class ImageCrop(
 | `ImageBitmapCache.get(key, body)` · `getLod(key, lod)` · `clear()` | 원본 · LOD → 디코딩 비트맵(원본은 긴 변 `ImageDownscale.MAX_DIMENSION`, LOD 는 `ImageLod.MAX_DIMENSION` 안). hit = 캐시 키(종류 + `raw`) 일치 + 원본 키 인스턴스 정체성, 디코드 · 축소 실패면 null, 메모리 부족이면 `ImageDecodeOutOfMemoryException`(원인은 메모리 부족 오류) — 실패는 캐시에 남지 않는다. `clear()` 는 모든 비트맵을 놓는다 — 편집 세션 해제 때(§5.3) | `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache` |
 | `BitmapImageLodEncoder` (`ImageLodEncoder` 구현) | 원본 → 이미지 LOD — 긴 변 `ImageLod.MAX_DIMENSION` 이하로 디코드 · 축소(비트맵 캐시와 같은 산식) 뒤 WebP lossy(고정 품질 `WEBP_QUALITY`). 디코드 실패 · 인코딩 실패 · 메모리 부족이면 `Undecodable`, 예외를 던지지 않는다. 기기 코덱에 따라 바이트가 다를 수 있다 (§13.1) | `app/src/main/java/com/starpiece/docunote/presentation/image/lod/BitmapImageLodEncoder.kt:BitmapImageLodEncoder` |
 | `ImageRenderer` (render/renderHandles/renderCropPreview) | Page-local 좌표계 이미지 렌더링 — §5.1 이 계약 표 소유. 편집 chrome (핸들 · crop 마커) 의 크기 규격은 호출자가 표시 시점 배율로 역보정해 인자로 넘긴다 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ImageRenderer.kt:ImageRenderer` |
-| `ImageViewModel` 공개 API | 배치 모드(준비·고스트·확정·취소)/선택/변환/crop/스타일 편집/순서 조정 — 공개 메서드 목록은 §4.4 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:ImageViewModel` |
+| `ImageViewModel` 공개 API | 배치 모드(준비·고스트·확정·취소)/선택/crop/스타일 편집/순서 조정 — 공개 메서드 목록은 §4.4 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:ImageViewModel` |
 | `ImageViewModel.transformController` | 입력 레이어의 drag-loop 직접 구동 + `ElementControllerSet` 조립용 controller 노출 (§4.1) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:transformController` |
 
 ### 2.8 Outbound — 의존하는 타 모듈 API [계약]
@@ -584,19 +584,13 @@ fun dismissContextMenu()
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:dismissContextMenu`
 
-#### moveSelectedImage / resizeSelectedImage / rotateSelectedImage [계약]
+#### 이동 / 크기 조절 / 회전 [계약]
 
-```kotlin
-fun moveSelectedImage(deltaX: Long, deltaY: Long)
-fun resizeSelectedImage(handle: HandlePosition, deltaX: Long, deltaY: Long)
-fun rotateSelectedImage(angleDelta: Float)
-```
-
-toolbar / 비-drag 단일 호출용 — `beginTransform()` → op → `finishTransform()` 을 한 번에 수행해 단일 `ReplaceOverlay` dispatch 로 정합한다 (drag-loop 의 프레임별 ephemeral 갱신은 입력 레이어가 controller 를 직접 구동). resize 는 grab 스냅샷 기반 반대편 정점 고정 + 회전 이미지 로컬 역회전 + 회전보정으로 bounds 를 재산출한다 (scale identity 유지). `move` 의 산술은 domain `ImageElement.translated`(§2.3)에 위임한다.
+이미지의 이동 · 크기 조절 · 회전은 `ImageViewModel` 공개 API 가 아니다 — 입력 레이어가 `transformController`(§2.7)를 grab 에서 `beginTransform`, 프레임마다 `move` · `resize` · `rotate`(ephemeral 갱신, dispatch 0), release 에서 `finishTransform` 으로 구동한다. 변환이 있었으면 `finishTransform` 이 단일 `EditorCommand.ReplaceOverlay`(조작 중 owner 페이지가 바뀐 이동은 `EditorCommand.RelocateOverlay`)로 커밋하고, 변환이 없었으면 dispatch 하지 않는다. geometry 산술은 `ImageElementRebuilder` 가 전담한다 — resize 는 grab 스냅샷 기반 반대편 정점 고정 + 회전 이미지 로컬 역회전 + 회전보정으로 bounds 를 재산출하고(scale identity 유지), move 의 산술은 domain `ImageElement.translated`(§2.3)에 위임한다.
 
 **페이지 경계**: 판정은 잉크 경계(테두리 잉크 돌출량을 더한 경계 — 테두리가 없으면 표시 rect)로 한다 — 벽에 닿은 테두리가 잘리지 않는다. 이동은 잉크가 owner 페이지 변에 닿은 축에서 멈추고(페이지보다 큰 축은 페이지를 덮는 범위), 꼭짓점 리사이즈 · 회전 이미지 리사이즈 · crop 창 핸들은 변에 닿으면 벽 쪽으로 미는 손가락 성분만 멈추고 다른 성분은 손가락을 따라 벽을 따라 미끄러지며(종횡비를 지키는 꼭짓점은 회전이 없어도 변 앞에서 멈추지 않는다 · crop 창은 변이 원본 끝에 닿으면 그 변이 멈추고, 원본 끝과 벽에 함께 걸리면 창이 그대로 멈춘다), 회전은 놓는 순간 페이지 안으로 평행 이동한다. 규칙과 집행의 정본은 [Editor Spec](/Specs/editor/docunote-editor-spec) §30, 판정 산식은 `ElementPagePlacement`([LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §19)다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:moveSelectedImage` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:resizeSelectedImage` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:rotateSelectedImage`
+코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:beginTransform` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:move` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:resize` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:rotate` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:finishTransform` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ImageElementRebuilder.kt:ImageElementRebuilder`
 
 #### beginImageCrop / commitImageCrop / cancelImageCrop [계약]
 
