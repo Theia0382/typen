@@ -29,7 +29,6 @@ import com.starpiece.docunote.domain.image.PixelSize
 import com.starpiece.docunote.domain.image.model.ImageStyle
 import com.starpiece.docunote.domain.image.model.MediaBytes
 import com.starpiece.docunote.domain.layout.LayoutEngine
-import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import kotlinx.coroutines.CancellationException
@@ -121,11 +120,11 @@ data class PlacementGhost(
  *
  * - 선택 / 해제 ([selectImage] / [deselectImage]) 는 thin forward 입니다 (Image 는 Shape 와 달리
  *   선택 부가 hook 없음).
- * - 이동 / 크기 조절 / 회전 ([moveSelectedImage] / [resizeSelectedImage] / [rotateSelectedImage])
- *   은 toolbar / 단발 호출용 단일 변환으로, controller 의
- *   [ElementTransformController.beginTransform] → 변환 → [ElementTransformController.finishTransform]
- *   라이프사이클을 한 번에 수행하여 단일 [EditorCommand.ReplaceOverlay] dispatch 로 정합됩니다
- *   (drag-loop 의 프레임별 ephemeral 갱신은 입력 레이어가 controller 를 직접 호출).
+ * - 이동 / 크기 조절 / 회전은 ViewModel 메서드를 거치지 않습니다 — 입력 레이어가 [transformController] 를
+ *   grab 에서 [ElementTransformController.beginTransform], 프레임마다 `move` / `resize` / `rotate`
+ *   (ephemeral 갱신, dispatch 0), release 에서 [ElementTransformController.finishTransform] 으로 구동합니다.
+ *   변환이 있었으면 `finishTransform` 이 단일 [EditorCommand.ReplaceOverlay](조작 중 owner 페이지가 바뀐
+ *   이동은 [EditorCommand.RelocateOverlay])로 커밋하고, 변환이 없었으면 dispatch 하지 않습니다.
  * - 순서 조정 ([reorderSelectedImage]) 은 [ElementTransformController.reorder] 의 thin forward 로, 단일
  *   [EditorCommand.ReorderOverlay] dispatch 로 정합됩니다.
  *
@@ -491,52 +490,6 @@ class ImageViewModel(
      */
     fun dismissContextMenu() {
         controller.dismissContextMenu()
-    }
-
-    // ==================== 이미지 변환 ====================
-
-    /**
-     * 선택된 이미지 이동 — 단발 변환 (begin → move → finish) 으로 단일 ReplaceOverlay dispatch.
-     *
-     * toolbar / 비-drag 단일 호출용입니다. drag-loop 는 입력 레이어가 controller 를 프레임별로
-     * 직접 호출합니다.
-     */
-    fun moveSelectedImage(deltaX: Long, deltaY: Long) {
-        controller.beginTransform()
-        controller.move(deltaX, deltaY)
-        controller.finishTransform()
-        if (BuildConfig.DEBUG) {
-            Log.d(TAG, "moveSelectedImage: delta=($deltaX, $deltaY)")
-        }
-    }
-
-    /**
-     * 선택된 이미지 크기 조절 — 단발 변환 (begin → resize → finish) 으로 단일 ReplaceOverlay
-     * dispatch.
-     *
-     * grab 스냅샷은 [ElementTransformController.beginTransform] 이 선택 element 로 보관하므로,
-     * 단발 호출의 [deltaX] / [deltaY] 가 grab-base total-delta 로 적용됩니다 (bounds 모서리 재산출
-     * — 반대편 정점 고정 + 회전 이미지 로컬 역회전 + 회전보정 `(M−I)·중심차`, scale identity 유지).
-     */
-    fun resizeSelectedImage(handle: HandlePosition, deltaX: Long, deltaY: Long) {
-        controller.beginTransform()
-        controller.resize(handle, deltaX, deltaY)
-        controller.finishTransform()
-        if (BuildConfig.DEBUG) {
-            Log.d(TAG, "resizeSelectedImage: handle=$handle delta=($deltaX, $deltaY)")
-        }
-    }
-
-    /**
-     * 선택된 이미지 회전 — 단발 변환 (begin → rotate → finish) 으로 단일 ReplaceOverlay dispatch.
-     */
-    fun rotateSelectedImage(angleDelta: Float) {
-        controller.beginTransform()
-        controller.rotate(angleDelta)
-        controller.finishTransform()
-        if (BuildConfig.DEBUG) {
-            Log.d(TAG, "rotateSelectedImage: angleDelta=$angleDelta")
-        }
     }
 
     // ==================== 이미지 crop 편집 (진입/종료 forward) ====================

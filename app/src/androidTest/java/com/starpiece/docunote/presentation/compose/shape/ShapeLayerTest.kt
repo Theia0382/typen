@@ -1,11 +1,15 @@
 package com.starpiece.docunote.presentation.compose.shape
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -316,7 +320,7 @@ class ShapeLayerTest {
 
         composeTestRule.setContent {
             val type = current.value
-            Box(modifier = Modifier.fillMaxSize().testTag("container_${type.name}")) {
+            MeasurementSurface("container_${type.name}") {
                 ShapeLayer(
                     liveShapeState = {
                         LiveShapeState(
@@ -460,6 +464,8 @@ class ShapeLayerTest {
      *   안티에일리어싱 회색 오염을 줄이기 위해 테두리를 얇게 유지한다).
      * - 캡처 surface 는 fillMaxSize container 라 측정 가능 영역이 surface 폭에 의존한다. 호출부가 기대
      *   extent + 여유 이상의 폭을 사전 확인한 뒤 bbox 를 측정한다(타깃 10인치 landscape tablet 에서 여유).
+     * - container 는 불투명 흰 바탕([MeasurementSurface])이어야 한다. 투명이면 그 뒤의 바탕 · 창 배경이 함께
+     *   캡처되어, 어두운 바탕(다크 모드 창 배경 등)이 본체로 세어지고 bbox 가 캡처 전체가 된다.
      */
     private fun bodyPixelBounds(tag: String = "container"): Pair<Int, Int>? {
         val image = composeTestRule.onNodeWithTag(tag).captureToImage()
@@ -531,7 +537,7 @@ class ShapeLayerTest {
         val selected = mutableStateOf(squareAt(id, 457_200L))
         composeTestRule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(2f)) {
-                Box(modifier = Modifier.fillMaxSize().testTag("container")) {
+                MeasurementSurface("container") {
                     ShapeLayer(
                         liveShapeState = { null },
                         liveShapeOwnerPageOriginContentPx = null,
@@ -594,7 +600,7 @@ class ShapeLayerTest {
         val selected = mutableStateOf(squareAt(id, 914_400L))
         composeTestRule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(2f)) {
-                Box(modifier = Modifier.fillMaxSize().testTag("container")) {
+                MeasurementSurface("container") {
                     ShapeLayer(
                         liveShapeState = { null },
                         liveShapeOwnerPageOriginContentPx = null,
@@ -639,4 +645,56 @@ class ShapeLayerTest {
             assertThat(b.first).isLessThan(400)
         }
     }
+
+    // ========================================================================
+    // Test 10: 측정 바탕 비계수
+    // ========================================================================
+
+    /**
+     * 픽셀 측정 화면의 바탕이 본체로 세어지지 않는다.
+     *
+     * Given: [MeasurementSurface](어두운 바탕 위 불투명 흰 container) 안의 빈 ShapeLayer(도형 없음)
+     * When: container 를 캡처해 [bodyPixelBounds] 로 본체 픽셀을 센다
+     * Then: 본체 픽셀이 없다(null) — 흰 container 가 바탕을 가리므로 어두운 바탕이 세어지지 않는다.
+     *   흰 container 가 투명해지면 바탕 전체가 본체로 세어져 non-null 이 되므로, 기기 테마와 무관하게 실패한다
+     */
+    @Test
+    fun shapeLayer_measurementSurface_backdropIsNotCountedAsBody() {
+        val renderer = createTestRenderer()
+
+        composeTestRule.setContent {
+            MeasurementSurface("container") {
+                ShapeLayer(
+                    liveShapeState = { null },
+                    liveShapeOwnerPageOriginContentPx = null,
+                    selectedShapeElement = { null },
+                    shapeEphemeralActive = false,
+                    ownerPageOriginContentPx = PointPx.ORIGIN,
+                    mediaContext = testMediaContext(),
+                    shapeRenderer = renderer,
+                    transformState = TransformState.IDENTITY,
+                    scaleProvider = { 1f },
+                    modifier = Modifier.testTag("shapeLayer")
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        assertThat(bodyPixelBounds()).isNull()
+    }
+
+    /**
+     * 픽셀 측정 화면 — 어두운 바탕 위에 불투명 흰 container([tag])를 둔다. [bodyPixelBounds] 는 container
+     * 노드 영역만 캡처하므로 흰 바탕 위의 검정 본체만 센다. 바탕을 본체 판정 임계(0.35) 아래의 불투명 색으로
+     * 일부러 깔아, container 가 투명해지면 기기 테마와 무관하게 바탕이 본체로 세어져 측정이 실패하게 한다.
+     */
+    @Composable
+    private fun MeasurementSurface(tag: String, content: @Composable BoxScope.() -> Unit) {
+        Box(Modifier.fillMaxSize().background(MEASUREMENT_BACKDROP)) {
+            Box(Modifier.fillMaxSize().background(Color.White).testTag(tag), content = content)
+        }
+    }
 }
+
+/** 측정 바탕 — 채널값 약 0.07(본체 판정 임계 0.35 미만, 불투명). 다크 모드 창 배경으로 관측된 값과 같다. */
+private val MEASUREMENT_BACKDROP = Color(0xFF121212)

@@ -18,7 +18,6 @@ import com.starpiece.docunote.domain.shape.model.LineStyle
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
-import com.starpiece.docunote.domain.layout.model.HandlePosition
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
@@ -33,19 +32,18 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Before
 import org.junit.Test
 
 /**
- * [ShapeViewModel] dispatch 정합 단위 테스트 — delete + style/transform path.
+ * [ShapeViewModel] dispatch 정합 단위 테스트 — delete + style path.
  *
  * # 책임 영역
  *
  * `editorViewModel.setDocument(...)` 직접 우회 path 가 폐기되고:
  * - 선택된 [ShapeElement] 삭제는 단일 [EditorCommand.RemoveOverlay] dispatch (owner pageId
  *   식별 + RemoveOverlay) 로,
- * - 선택된 [ShapeElement] 의 스타일 변경 / 이동 / 크기 조절 / 회전은 완성 element 산출 후
+ * - 선택된 [ShapeElement] 의 스타일 변경은 완성 element 산출 후
  *   단일 [EditorCommand.ReplaceOverlay] dispatch (owner pageId 식별 + ReplaceOverlay) 로
  *
  * 정합됨을 검증합니다.
@@ -53,7 +51,7 @@ import org.junit.Test
  * # 검증 패턴 (동형 — ImageViewModelTest)
  *
  * - [EditorViewModel] 은 mockk(relaxed = true) — `dispatch` 호출만 verify.
- * - [ShapeEngine] 도 mockk(relaxed = true) — delete / style / transform path 는 ShapeEngine
+ * - [ShapeEngine] 도 mockk(relaxed = true) — delete / style path 는 ShapeEngine
  * 호출 없음 (builder 는 `commitShape` 의 영역).
  * - `editorViewModel.document` StateFlow 는 [MutableStateFlow] backed 로 stub —
  * [ShapeViewModel] init 시점의 `stateIn` eager subscription 정합 (`shapeEnabledReorders`).
@@ -69,28 +67,23 @@ import org.junit.Test
  * (findOwnerPageId null path).
  * 4. **multi-page 안 정상 dispatch** — 여러 page 중 정확한 owner page 식별 + 단일 dispatch.
  *
- * ## style/transform path (ReplaceOverlay)
+ * ## style path (ReplaceOverlay)
  * 5. **updateSelectedStyle** — updateSelectedStyle → style 교체 element 로 단일 ReplaceOverlay
  * dispatch + setDocument 0.
- * 6. **move** — moveSelectedShape → combine(offset) 산출 element 로 단일 ReplaceOverlay dispatch.
- * 7. **resize** — resizeSelectedShape → geometry/bounds 재산출 element 로 단일 ReplaceOverlay dispatch.
- * 8. **rotate** — rotateSelectedShape → combine(rotation) 산출 element 로 단일 ReplaceOverlay dispatch.
- * 9. **선택 영역 없음** — selectShape 호출 0 → style/transform → dispatch 0.
- * 10. **owner page 식별 실패** — transform 산출 후 owner page 없음 → ReplaceOverlay dispatch 0 + 핸들 캐시 무갱신.
- * 11. **핸들 캐시 갱신** — transform 직후 selectedShapeElement 가 완성 element 로 동기 갱신.
- * 12. **미존재 id 선택 백업 0** — 미존재 id selectShape 후 deselect 시 사용자 스타일 무revert.
+ * 6. **선택 영역 없음** — selectShape 호출 0 → updateSelectedStyle → dispatch 0.
+ * 7. **미존재 id 선택 백업 0** — 미존재 id selectShape 후 deselect 시 사용자 스타일 무revert.
  *
  * ## style 경로 dirty-guard / 비승계
- * 13. **내용-동일 dirty-guard** — 선택 element 의 style 과 내용 동일한 값 적용 → dispatch 0
+ * 8. **내용-동일 dirty-guard** — 선택 element 의 style 과 내용 동일한 값 적용 → dispatch 0
  * (구조적 equality), 내용 상이 값 → dispatch 1, 적용 직후 같은 값 재적용 → 추가 dispatch 0
  * (replace 핸들 캐시 동기 갱신 + 가드 결합).
- * 14. **deselect 후 silent no-op** — deselect 직후 updateSelectedStyle → dispatch 0 + 예외 0
+ * 9. **deselect 후 silent no-op** — deselect 직후 updateSelectedStyle → dispatch 0 + 예외 0
  * (선두 null-guard 최종 방어선).
- * 15. **비승계** — 선택 중 updateSelectedStyle 은 currentStyle(다음-그리기 기본 스타일) 무접촉.
- * 16. **deselect 복원** — 선택 중 updateSelectedStyle 후 deselect 시 선택 전 스타일 복원.
+ * 10. **비승계** — 선택 중 updateSelectedStyle 은 currentStyle(다음-그리기 기본 스타일) 무접촉.
+ * 11. **deselect 복원** — 선택 중 updateSelectedStyle 후 deselect 시 선택 전 스타일 복원.
  *
  * ## 순서 조정 forward (ReorderOverlay)
- * 17. **forward** — shapeEnabledReorders 가 controller 활성 집합을 그대로 노출(무선택 null ·
+ * 12. **forward** — shapeEnabledReorders 가 controller 활성 집합을 그대로 노출(무선택 null ·
  * 선택 후 집합), reorderSelectedShape → 단일 ReorderOverlay dispatch.
  *
  * # 비검증 영역 (책임 분리)
@@ -98,8 +91,8 @@ import org.junit.Test
  * - **`executeReplaceOverlay` / `executeRemoveOverlay` outcome** (EphemeralPage NoOp /
  * Element not found NoOp 등) — `EditorEngineImpl` 의 책임 영역. 본 test 는 ViewModel
  * dispatch 정확성만 검증.
- * - **transform 제스처 입력 배선 / drag 중 비동기 누적 race** — transform 메서드 직접 호출
- * (제스처 미경유) 로 검증하며, 입력 배선 + 누적 정책은 입력 영역.
+ * - **이동 / 크기 조절 / 회전** — ViewModel 메서드가 아니라 입력 레이어가 controller 를 직접 구동하는
+ * 경로 — `ElementTransformControllerTest` · `ElementRebuilderTest` 가 검증.
  * - **`commitShape` AddOverlay path** — ShapeEngine builder + AddOverlay dispatch 별도 영역.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -310,151 +303,20 @@ class ShapeViewModelTest : BaseTest() {
  }
 
  // ========================================
- // Test 6: move → ReplaceOverlay dispatch (setDocument 0)
+ // Test 6: 선택 영역 없음 → style dispatch 0
  // ========================================
 
  /**
- * 선택된 shape 의 moveSelectedShape → combine(offset) 산출 element 로 단일 ReplaceOverlay
- * dispatch. setDocument 직접 우회 0.
- *
- * combined transform = IDENTITY.combine(offset(dx, dy)). bounds / geometry / style 는 source
- * 보존 (move 는 transform 만 결합).
+ * `_selectedShapeId.value == null` (selectShape 호출 0) → style early return → dispatch 0.
  */
  @Test
- fun `moveSelectedShape — combine(offset) 산출 element 로 단일 ReplaceOverlay dispatch`() = runTest {
- // Arrange — single page + single shape overlay (IDENTITY transform).
- // 잉크(기본 2pt 돌출 12,700)가 왼쪽·위쪽 벽에 닿는 위치 — 벽과 무관한 검증이 잉크 벽 평행 이동에 가리지 않게.
- val shape = shapeElementAt(left = 12_700, top = 12_700, right = 13_700, bottom = 13_700)
- documentFlow.value = documentWithOverlays(listOf(shape))
- shapeViewModel.selectShape(shape.id)
-
- val captured = slot<EditorCommand.ReplaceOverlay>()
- every { editorViewModel.dispatch(capture(captured)) } returns Unit
-
- // Act — delta (300, -200) 이동.
- shapeViewModel.moveSelectedShape(deltaX = 300, deltaY = -200)
-
- // Assert — 단일 ReplaceOverlay dispatch + 완성 element 필드 검증.
- verify(exactly = 1) {
- editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>())
- }
- assertEquals(pageId, captured.captured.pageId)
- assertShapeElementEquals(
- expectedSource = shape,
- expectedGeometry = shape.geometry,
- expectedBounds = shape.bounds,
- expectedStyle = shape.style,
- expectedTransform = shape.transform.combine(ElementTransform(offsetX = 300, offsetY = 0)), // 잉크 벽 clamp: 잉크 top 12,700 − 200 − 12,700 = −200 → 0 (닿은 축만 멈춤 · 잉크 경계 판정)
- actual = captured.captured.element
- )
- // setDocument 직접 우회 path 폐기 — 호출 0.
- verify(exactly = 0) { editorViewModel.setDocument(any(), any(), any()) }
- }
-
- // ========================================
- // Test 7: resize → ReplaceOverlay dispatch (geometry/bounds 재산출)
- // ========================================
-
- /**
- * 선택된 shape 의 resizeSelectedShape → geometry 재계산 + bounds 재산출 element 로 단일
- * ReplaceOverlay dispatch.
- *
- * RECTANGLE, 정점 [(12,700,12,700),(13,700,13,700)] (잉크가 왼쪽·위쪽 벽에 닿는 위치 — 기본 2pt 돌출
- * 12,700), BOTTOM_RIGHT handle, delta(100, 100), rotation 0 → newTopLeft=(12,700,12,700),
- * newBottomRight=(13,800,13,800) → geometry 정점 [(12,700,12,700),(13,800,13,800)],
- * bounds (12,700,12,700,13,800,13,800). rotation 0 이고 잉크가 페이지 안이므로 transform 보정 없음
- * (IDENTITY 보존).
- */
- @Test
- fun `resizeSelectedShape — geometry∕bounds 재산출 element 로 단일 ReplaceOverlay dispatch`() = runTest {
- // Arrange — 정사각 RECTANGLE + IDENTITY transform.
- // 잉크(기본 2pt 돌출 12,700)가 왼쪽·위쪽 벽에 닿는 위치 — 벽과 무관한 검증이 잉크 벽 평행 이동에 가리지 않게.
- val shape = shapeElementAt(left = 12_700, top = 12_700, right = 13_700, bottom = 13_700)
- documentFlow.value = documentWithOverlays(listOf(shape))
- shapeViewModel.selectShape(shape.id)
-
- val captured = slot<EditorCommand.ReplaceOverlay>()
- every { editorViewModel.dispatch(capture(captured)) } returns Unit
-
- // Act — BOTTOM_RIGHT corner, delta (100, 100).
- shapeViewModel.resizeSelectedShape(HandlePosition.BOTTOM_RIGHT, deltaX = 100, deltaY = 100)
-
- // Assert — geometry 정점 [(12,700,12,700),(13,800,13,800)] + bounds (12,700,12,700,13,800,13,800).
- verify(exactly = 1) {
- editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>())
- }
- assertEquals(pageId, captured.captured.pageId)
- val expectedGeometry = ShapeGeometry(
- vertices = listOf(PointEMU(12_700L, 12_700L), PointEMU(13_800L, 13_800L))
- )
- assertShapeElementEquals(
- expectedSource = shape,
- expectedGeometry = expectedGeometry,
- expectedBounds = RectEMU(left = 12_700L, top = 12_700L, right = 13_800L, bottom = 13_800L),
- expectedStyle = shape.style,
- expectedTransform = shape.transform,
- actual = captured.captured.element
- )
- }
-
- // ========================================
- // Test 8: rotate → ReplaceOverlay dispatch
- // ========================================
-
- /**
- * 선택된 shape 의 rotateSelectedShape → combine(rotation) 산출 element 로 단일 ReplaceOverlay
- * dispatch.
- *
- * combined transform = IDENTITY.combine(rotation(angleDelta)). bounds / geometry / style 는
- * source 보존 (rotate 는 transform 만 결합).
- */
- @Test
- fun `rotateSelectedShape — combine(rotation) 산출 element 로 단일 ReplaceOverlay dispatch`() = runTest {
- // Arrange
- // 잉크(기본 2pt 돌출 12,700)가 왼쪽·위쪽 벽에 닿는 위치 — 벽과 무관한 검증이 잉크 벽 평행 이동에 가리지 않게.
- val shape = shapeElementAt(left = 12_700, top = 12_700, right = 13_700, bottom = 13_700)
- documentFlow.value = documentWithOverlays(listOf(shape))
- shapeViewModel.selectShape(shape.id)
-
- val captured = slot<EditorCommand.ReplaceOverlay>()
- every { editorViewModel.dispatch(capture(captured)) } returns Unit
-
- // Act — 45도 회전.
- shapeViewModel.rotateSelectedShape(angleDelta = 45f)
-
- // Assert — combine(rotation) 산출 element.
- verify(exactly = 1) {
- editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>())
- }
- assertEquals(pageId, captured.captured.pageId)
- assertShapeElementEquals(
- expectedSource = shape,
- expectedGeometry = shape.geometry,
- expectedBounds = shape.bounds,
- expectedStyle = shape.style,
- expectedTransform = shape.transform.combine(ElementTransform(offsetX = 208, offsetY = 208, rotation = 45f)), // 놓는 순간 page 안으로: 가시 (12,492, 12,492)-(13,907, 13,907) (12,492.89 절사), 잉크(돌출 12,700) (−208, −208, …) → (0, 0) (회전은 놓는 순간 page 안으로 · 잉크 경계 판정)
- actual = captured.captured.element
- )
- }
-
- // ========================================
- // Test 9: 선택 영역 없음 → style/transform dispatch 0
- // ========================================
-
- /**
- * `_selectedShapeId.value == null` (selectShape 호출 0) → style/transform early return → dispatch 0.
- */
- @Test
- fun `style∕transform — 선택 영역 없음 시 ReplaceOverlay dispatch 0`() = runTest {
+ fun `updateSelectedStyle — 선택 영역 없음 시 ReplaceOverlay dispatch 0`() = runTest {
  // Arrange — shape 가 document 에 존재하지만 selectShape 호출 0.
  val shape = shapeElementAt(left = 0, top = 0, right = 1000, bottom = 1000)
  documentFlow.value = documentWithOverlays(listOf(shape))
 
- // Act — 선택 없이 style/transform 시도.
+ // Act — 선택 없이 style 변경 시도.
  shapeViewModel.updateSelectedStyle(ShapeStyle(lineStyle = LineStyle(width = 8.0f)))
- shapeViewModel.moveSelectedShape(deltaX = 100, deltaY = 100)
- shapeViewModel.resizeSelectedShape(HandlePosition.BOTTOM_RIGHT, deltaX = 100, deltaY = 100)
- shapeViewModel.rotateSelectedShape(angleDelta = 45f)
 
  // Assert — ReplaceOverlay dispatch 0.
  verify(exactly = 0) {
@@ -463,68 +325,7 @@ class ShapeViewModelTest : BaseTest() {
  }
 
  // ========================================
- // Test 10: owner page 식별 실패 → ReplaceOverlay dispatch 0
- // ========================================
-
- /**
- * transform 산출 직전 document 에서 shape 가 제거되면 (선택과 document 의 비동기 race 등)
- * findShapeElement null → early return → ReplaceOverlay dispatch 0 (기존 거동 보존).
- */
- @Test
- fun `transform — shape 미존재 시 ReplaceOverlay dispatch 0`() = runTest {
- // Arrange — shape 선택 후 document 에서 shape 제거 (race 시나리오).
- val shape = shapeElementAt(left = 0, top = 0, right = 1000, bottom = 1000)
- documentFlow.value = documentWithOverlays(listOf(shape))
- shapeViewModel.selectShape(shape.id)
-
- // document 에서 shape 제거 — findShapeElement null.
- documentFlow.value = documentWithOverlays(emptyList())
-
- // Act
- shapeViewModel.moveSelectedShape(deltaX = 100, deltaY = 100)
-
- // Assert — ReplaceOverlay dispatch 0.
- verify(exactly = 0) {
- editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>())
- }
- }
-
- // ========================================
- // Test 11: 핸들 캐시 동기 갱신
- // ========================================
-
- /**
- * transform 직후 selectedShapeElement (핸들 SSoT) 가 완성 element 로 동기 갱신.
- *
- * 핸들 캐시는 dispatch 와 같은 호출 안에서 완성 element 로 갱신된다(이 테스트는
- * EditorViewModel 을 격리하므로 document 반영은 보지 않는다).
- */
- @Test
- fun `transform — 핸들 캐시(selectedShapeElement) 가 완성 element 로 동기 갱신`() = runTest {
- // Arrange
- // 잉크(기본 2pt 돌출 12,700)가 왼쪽·위쪽 벽에 닿는 위치 — 벽과 무관한 검증이 잉크 벽 평행 이동에 가리지 않게.
- val shape = shapeElementAt(left = 12_700, top = 12_700, right = 13_700, bottom = 13_700)
- documentFlow.value = documentWithOverlays(listOf(shape))
- shapeViewModel.selectShape(shape.id)
-
- // Act
- shapeViewModel.moveSelectedShape(deltaX = 300, deltaY = -200)
-
- // Assert — 핸들 캐시가 combine(offset) 산출 element 로 갱신 (필드 단위 검증).
- val cached = shapeViewModel.selectedShapeElement.value
- assertNotNull(cached)
- assertShapeElementEquals(
- expectedSource = shape,
- expectedGeometry = shape.geometry,
- expectedBounds = shape.bounds,
- expectedStyle = shape.style,
- expectedTransform = shape.transform.combine(ElementTransform(offsetX = 300, offsetY = 0)), // 잉크 벽 clamp: 잉크 top 12,700 − 200 − 12,700 = −200 → 0 (닿은 축만 멈춤 · 잉크 경계 판정)
- actual = cached!!
- )
- }
-
- // ========================================
- // Test 12: 미존재 id selectShape 시 스타일 백업 0 (deselect 시 currentStyle 무revert)
+ // Test 7: 미존재 id selectShape 시 스타일 백업 0 (deselect 시 currentStyle 무revert)
  // ========================================
 
  /**
@@ -570,7 +371,7 @@ class ShapeViewModelTest : BaseTest() {
  }
 
  // ========================================
- // Test 13: 내용-동일 dirty-guard → dispatch 0 / 내용-상이 → dispatch 1
+ // Test 8: 내용-동일 dirty-guard → dispatch 0 / 내용-상이 → dispatch 1
  // ========================================
 
  /**
@@ -625,7 +426,7 @@ class ShapeViewModelTest : BaseTest() {
  }
 
  // ========================================
- // Test 14: deselect 후 updateSelectedStyle → silent no-op (최종 방어선)
+ // Test 9: deselect 후 updateSelectedStyle → silent no-op (최종 방어선)
  // ========================================
 
  /**
@@ -654,7 +455,7 @@ class ShapeViewModelTest : BaseTest() {
  }
 
  // ========================================
- // Test 15: 비승계 — updateSelectedStyle 은 currentStyle 무접촉
+ // Test 10: 비승계 — updateSelectedStyle 은 currentStyle 무접촉
  // ========================================
 
  /**
@@ -686,7 +487,7 @@ class ShapeViewModelTest : BaseTest() {
  }
 
  // ========================================
- // Test 16: deselect 복원 — 선택 전 스타일 복원 거동 유지
+ // Test 11: deselect 복원 — 선택 전 스타일 복원 거동 유지
  // ========================================
 
  /**
@@ -718,7 +519,7 @@ class ShapeViewModelTest : BaseTest() {
  *
  * [ShapeElement] 는 data class 가 아니라 reference equality 이므로 구조 비교 불가.
  * id / zOrder / shapeType 는 [expectedSource] 에서 보존되고, geometry / bounds / style /
- * transform 은 각 caller (updateStyle / move / resize / rotate) 의 산출 기대값으로 검증.
+ * transform 은 caller (updateSelectedStyle) 의 산출 기대값으로 검증.
  */
  private fun assertShapeElementEquals(
  expectedSource: ShapeElement,
