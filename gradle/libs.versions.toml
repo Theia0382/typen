@@ -1,4 +1,8 @@
 [versions]
+# Android SDK — 앱 · 측정 모듈이 같은 값을 쓴다
+compileSdk = "36"
+minSdk = "31"
+targetSdk = "36"
 agp = "9.4.0"
 kotlin = "2.2.10"
 coreKtx = "1.17.0"

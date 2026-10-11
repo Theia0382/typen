@@ -8,11 +8,11 @@ plugins {
 android {
     // 측정 APK 의 package — 측정 앱 applicationId(com.starpiece.docunote.benchmark)와 겹치면 설치가 서로를 덮어쓴다
     namespace = "com.starpiece.docunote.macrobenchmark"
-    compileSdk = 36
+    compileSdk = libs.versions.compileSdk.get().toInt()
 
     defaultConfig {
-        minSdk = 31
-        targetSdk = 36
+        minSdk = libs.versions.minSdk.get().toInt()
+        targetSdk = libs.versions.targetSdk.get().toInt()
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
