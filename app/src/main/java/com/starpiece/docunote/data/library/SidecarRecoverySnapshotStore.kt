@@ -255,10 +255,10 @@ class SidecarRecoverySnapshotStore(
                     val path = payloadFile(itemId).absolutePath
                     // 3.0 payload 는 열기가 본문 항목을 읽지 않는다 — 전 원본을 읽어 본문 항목까지 검증해야 "손상 payload 는 소거
                     // 뒤 null" 이 본문 손상에도 성립한다. 검증은 단발 세션으로 해 원본을 남기지 않는다 — 무엇을 메모리에 둘지는
-                    // 돌려받는 쪽(편집 화면의 상주 규칙)이 정한다.
+                    // 돌려받는 쪽(편집 세션의 상주 관리자)이 정한다.
                     fileManager.readFile(path) { file ->
                         serializer.openForRecovery(file, OpenMode.SINGLE_OPERATION).also { opened = it }
-                    }.use { it.bodies.load(it.document.bodyKeys()) }
+                    }.use { it.bodies.verify(it.document.bodyKeys()) }
                     opened = null
                     fileManager.readFile(path) { file ->
                         serializer.openForRecovery(file).also { opened = it }

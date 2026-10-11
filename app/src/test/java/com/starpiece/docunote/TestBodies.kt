@@ -5,8 +5,10 @@ import com.starpiece.docunote.domain.document.body.BodyKey
 import com.starpiece.docunote.domain.document.body.BodyKeys
 import com.starpiece.docunote.domain.document.body.BodyLookup
 import com.starpiece.docunote.domain.document.body.BodyOrigin
+import com.starpiece.docunote.domain.document.body.BodyResidency
 import com.starpiece.docunote.domain.document.body.BodyStore
 import com.starpiece.docunote.domain.document.body.BodyUnavailableException
+import com.starpiece.docunote.domain.document.body.BodyWeight
 import com.starpiece.docunote.domain.document.body.ImageLod
 import com.starpiece.docunote.domain.document.body.LodFactory
 import com.starpiece.docunote.domain.document.body.MediaBody
@@ -15,6 +17,7 @@ import com.starpiece.docunote.domain.document.body.MemoryBodyStore
 import com.starpiece.docunote.domain.document.body.StrokeBody
 import com.starpiece.docunote.domain.document.body.StrokeBodyKey
 import com.starpiece.docunote.domain.document.body.StrokePoints
+import com.starpiece.docunote.domain.document.body.memoryWeight
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.ImageElement
@@ -26,6 +29,7 @@ import com.starpiece.docunote.domain.image.model.MediaBytes
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * 테스트 공용 본문 저장소 — 테스트 생성 도우미([testStroke] · [testImage] · [testMedia])가 원본을 여기에 고정하고, 원본이
@@ -39,6 +43,7 @@ object TestBodies {
 
     private val own = MemoryBodyStore()
     private val adopted = CopyOnWriteArrayList<BodyLookup>()
+    private val generation = AtomicLong()
 
     /** 테스트 공용 저장소. 고정은 자기 맵에, 조회는 자기 맵 → [adopt] 한 저장소 순서. */
     val store: BodyStore = object : BodyStore {
@@ -46,11 +51,20 @@ object TestBodies {
         override fun peek(key: MediaBodyKey): MediaBody? = own.peek(key) ?: adopted.firstNotNullOfOrNull { it.peek(key) }
         override suspend fun require(key: StrokeBodyKey): StrokeBody = peek(key) ?: throw BodyUnavailableException(key.raw)
         override suspend fun require(key: MediaBodyKey): MediaBody = peek(key) ?: throw BodyUnavailableException(key.raw)
-        override fun pin(key: StrokeBodyKey, body: StrokeBody) = own.pin(key, body)
-        override fun pin(key: MediaBodyKey, body: MediaBody) = own.pin(key, body)
+        override fun pin(key: StrokeBodyKey, body: StrokeBody) = own.pin(key, body).also { generation.incrementAndGet() }
+        override fun pin(key: MediaBodyKey, body: MediaBody) = own.pin(key, body).also { generation.incrementAndGet() }
         override suspend fun load(keys: Collection<BodyKey>) {
-            keys.firstOrNull { peekAny(it) == null }?.let { throw BodyUnavailableException(it.raw) }
+            // 포트 계약 — 호출마다 세대 1(던져도).
+            generation.incrementAndGet()
+            requirePresent(keys)
         }
+        override suspend fun verify(keys: Collection<BodyKey>) = requirePresent(keys)
+        override fun evictExcept(keep: Set<BodyKey>): Int = 0
+        override fun weightOf(key: BodyKey): BodyWeight =
+            peekAny(key)?.let { BodyWeight(it.memoryWeight(), pinned = true) } ?: BodyWeight.NONE
+        override fun pinnedBytes(): Long = own.pinnedBytes()
+        override val pinTransitions = BodyResidency.NO_PIN_TRANSITIONS
+        override fun residencyGeneration(): Long = generation.get()
         override fun originOf(key: StrokeBodyKey): BodyOrigin<StrokeBody> =
             BodyOrigin.InMemory(peek(key) ?: throw BodyUnavailableException(key.raw))
         override fun originOf(key: MediaBodyKey): BodyOrigin<MediaBody> =
@@ -59,6 +73,10 @@ object TestBodies {
         override fun rebindTo(path: String, saved: Document) = Unit
         override fun share(): BodyStore = this
         override fun close() = Unit
+
+        private fun requirePresent(keys: Collection<BodyKey>) {
+            keys.firstOrNull { peekAny(it) == null }?.let { throw BodyUnavailableException(it.raw) }
+        }
 
         private fun peekAny(key: BodyKey): Body? = when (key) {
             is StrokeBodyKey -> peek(key)

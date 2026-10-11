@@ -178,7 +178,7 @@ fun ToolbarPanel(
     onFingerAsPenEnabledChanged: (Boolean) -> Unit = {},
     recentColors: List<Int> = emptyList(),
     onRecentColorUsed: (Int) -> Unit = {},
-    documentColorSnapshotProvider: (() -> DocumentColorSnapshot?)? = null,
+    documentColorSnapshotProvider: (suspend () -> DocumentColorSnapshot?)? = null,
     modifier: Modifier = Modifier
 ) {
     // Recomposition 추적

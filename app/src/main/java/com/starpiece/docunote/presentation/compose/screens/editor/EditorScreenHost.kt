@@ -38,7 +38,7 @@ import com.starpiece.docunote.application.library.PageFlowAxisController
 import com.starpiece.docunote.application.library.ViewportAnchorController
 import com.starpiece.docunote.application.preferences.DefaultPageFlowAxisController
 import com.starpiece.docunote.application.preferences.RecentColorController
-import com.starpiece.docunote.application.residency.EditorBodyPreload
+import com.starpiece.docunote.application.residency.EditorBodyVerification
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.di.EDITOR_SCOPE_QUALIFIER
 import com.starpiece.docunote.di.EditorDependencies
@@ -208,8 +208,9 @@ fun EditorScreenHost(
                 // 페이지 넘김 방향 — 앵커와 같은 이유로 같은 IO 경로에서 캔버스 합성 전에 확정한다.
                 val pageFlowAxis = resolveEntryPageFlowAxis(itemId, pageFlowAxisController, defaultPageFlowAxisController)
                 try {
-                    // 설치 전에 전 원본을 올린다(편집 화면의 상주 규칙) — 원본을 읽을 수 없으면 연 문서를 닫고 열기 실패다.
-                    val opened = EditorBodyPreload.preloaded(documentRepository.openDocument(item.sourceUri))
+                    // 설치 전에 전 원본 항목을 읽어 검증만 한다(메모리에 남기지 않는다) — 원본을 읽을 수 없으면 연 문서를 닫고
+                    // 열기 실패다. 메모리에 둘 원본은 설치 뒤 상주 관리자가 보이는 페이지부터 올린다.
+                    val opened = EditorBodyVerification.verified(documentRepository.openDocument(item.sourceUri))
                     pending = opened
                     LoadResult.Success(item, opened, recoverySnapshotStore.findProposable(itemId), anchor, pageFlowAxis)
                 } catch (e: CancellationException) {
@@ -244,8 +245,7 @@ fun EditorScreenHost(
     }
 
     // 3. "복구" 선택 후 사이드카 본문 읽기 — 복구 선택 시에만 동작한다. 손상 payload
-    //    (readDocument == null)는 저장소가 이미 cull 을 끝낸 상태이며, 여기서는 표출만 한다. 읽은 뒤 원본을 올리지 못하면
-    //    여기서 사이드카를 소거하고 같은 손상으로 표출한다 — Corrupted 는 어느 갈래든 소거가 끝난 상태다.
+    //    (readDocument == null)는 저장소가 본문 항목까지 검증해 cull 을 끝낸 상태이며, 여기서는 표출만 한다.
     val recoveredSnapshotState = produceState<RecoveredSnapshotResult?>(
         initialValue = null,
         key1 = itemId,
@@ -256,20 +256,11 @@ fun EditorScreenHost(
         value = if (recoveryChoice == "accepted") {
             try { withMainResume {
                 withContext(Dispatchers.IO) {
+                    // 저장소가 본문 항목까지 검증하고 원본을 남기지 않은 채 돌려준다 — 진입 검증을 다시 하지 않는다. 메모리에 둘
+                    // 원본은 설치 뒤 상주 관리자가 보이는 페이지부터 올린다.
                     val opened = recoverySnapshotStore.readDocument(itemId)
                     if (opened != null) {
-                        // 열기와 같은 상주 규칙 — 설치 전에 전 원본을 올린다. 저장소가 본문 항목까지 검증했으므로 여기서의 실패는
-                        // 검증과 올리기 사이의 읽기 실패뿐이다 — 연 문서는 닫히고, 저장소의 손상 처분과 같게 사이드카를 소거한 뒤
-                        // "복구할 수 없음" 으로 표출한다(남기면 다음 진입에서 다시 제안된다).
-                        try {
-                            RecoveredSnapshotResult.Loaded(EditorBodyPreload.preloaded(opened).also { pending = it })
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Throwable) {
-                            Log.e(TAG, "Failed to load recovered snapshot bodies, culling: itemId=$itemId", e)
-                            recoverySnapshotStore.clear(itemId)
-                            RecoveredSnapshotResult.Corrupted
-                        }
+                        RecoveredSnapshotResult.Loaded(opened.also { pending = it })
                     } else {
                         RecoveredSnapshotResult.Corrupted
                     }
@@ -492,7 +483,7 @@ private fun RecoveredSnapshotContent(
     }
 }
 
-/** 복구 사이드카 읽기 결과 — [Corrupted] 는 사이드카 소거가 끝난 상태다(저장소의 손상 처분 또는 원본 올리기 실패 뒤 소거). */
+/** 복구 사이드카 읽기 결과 — [Corrupted] 는 저장소의 손상 처분으로 사이드카 소거가 끝난 상태다. */
 private sealed interface RecoveredSnapshotResult {
     data class Loaded(val opened: OpenedDocument) : RecoveredSnapshotResult
     data object Corrupted : RecoveredSnapshotResult

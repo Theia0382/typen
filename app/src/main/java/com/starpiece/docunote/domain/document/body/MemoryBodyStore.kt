@@ -13,14 +13,16 @@ import java.util.WeakHashMap
  *
  * [WeakHashMap] 은 읽기(`get`)도 내부 정리로 맵을 바꾸므로 읽기 · 쓰기 모두 한 잠금 안에서 한다.
  *
- * 컨테이너가 없으므로 원본은 언제나 메모리에 있다 — [originOf] 는 언제나 [BodyOrigin.InMemory], [load] 는 원본이 있는지만
- * 확인하고, [pinRetainedOutside] · [rebindTo] 는 할 일이 없다. [share] 는 같은 인스턴스를 돌려주고 [close] 는 아무것도
- * 하지 않는다 — 맵은 이 저장소 인스턴스와 함께 도달 불가가 된다.
+ * 컨테이너가 없으므로 원본은 언제나 메모리에 있다 — [originOf] 는 언제나 [BodyOrigin.InMemory], [load] · [verify] 는 원본이
+ * 있는지만 확인하고, 모든 원본이 고정이라 [evictExcept] 는 내릴 것이 없으며 [pinRetainedOutside] · [rebindTo] 는 할 일이
+ * 없다 — 고정 전환이 없으므로 [pinTransitions] 는 언제나 0 이고, [residencyGeneration] 은 [load] · [pin] 마다 오른다. [share] 는
+ * 같은 인스턴스를 돌려주고 [close] 는 아무것도 하지 않는다 — 맵은 이 저장소 인스턴스와 함께 도달 불가가 된다.
  */
 class MemoryBodyStore : BodyStore {
 
     private val lock = Any()
     private val bodies = WeakHashMap<BodyKey, Body>()
+    private var generation = 0L
 
     override fun peek(key: StrokeBodyKey): StrokeBody? = synchronized(lock) { bodies[key] as StrokeBody? }
 
@@ -36,9 +38,24 @@ class MemoryBodyStore : BodyStore {
 
     override suspend fun load(keys: Collection<BodyKey>) {
         synchronized(lock) {
-            keys.firstOrNull { bodies[it] == null }?.let { throw BodyUnavailableException(it.raw) }
+            // 호출마다 정확히 1 — 원본이 없어 던져도(포트 계약).
+            generation++
+            requirePresent(keys)
         }
     }
+
+    override suspend fun verify(keys: Collection<BodyKey>) = synchronized(lock) { requirePresent(keys) }
+
+    override fun evictExcept(keep: Set<BodyKey>): Int = 0
+
+    override fun weightOf(key: BodyKey): BodyWeight =
+        synchronized(lock) { bodies[key] }?.let { BodyWeight(it.memoryWeight(), pinned = true) } ?: BodyWeight.NONE
+
+    override fun pinnedBytes(): Long = synchronized(lock) { bodies.values.sumOf { it.memoryWeight() } }
+
+    override val pinTransitions = BodyResidency.NO_PIN_TRANSITIONS
+
+    override fun residencyGeneration(): Long = synchronized(lock) { generation }
 
     override fun originOf(key: StrokeBodyKey): BodyOrigin<StrokeBody> =
         BodyOrigin.InMemory(peek(key) ?: throw BodyUnavailableException(key.raw))
@@ -61,6 +78,12 @@ class MemoryBodyStore : BodyStore {
                 "이미 다른 원본으로 고정된 키입니다 (key=${key.raw})"
             }
             bodies[key] = body
+            generation++
         }
+    }
+
+    /** 잠금 안에서 부른다. */
+    private fun requirePresent(keys: Collection<BodyKey>) {
+        keys.firstOrNull { bodies[it] == null }?.let { throw BodyUnavailableException(it.raw) }
     }
 }

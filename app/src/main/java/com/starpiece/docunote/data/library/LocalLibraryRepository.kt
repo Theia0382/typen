@@ -1072,10 +1072,10 @@ class LocalLibraryRepository(
  /** Import 끼리 줄 세우는 잠금 — 편집 저장 · flush 는 기다리지 않는다(저장소 잠금의 Main 교착 조건 밖). */
  private val importMutex = Mutex()
 
- /** 열린 문서의 전 원본을 읽어 검증한다 — 실패를 원인대로 문서 예외로 바꾼다. */
+ /** 열린 문서의 전 원본을 읽어 검증만 한다(남기지 않는다) — 실패를 원인대로 문서 예외로 바꾼다. */
  private suspend fun verifyBodies(opened: OpenedDocument) {
  try {
- opened.bodies.load(opened.document.bodyKeys())
+ opened.bodies.verify(opened.document.bodyKeys())
  } catch (e: BodyUnavailableException) {
  throw importBodyFailure(e)
  }

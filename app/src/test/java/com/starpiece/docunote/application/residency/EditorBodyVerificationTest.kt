@@ -39,10 +39,10 @@ import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 
 /**
- * 편집 화면의 상주 규칙: 3.0 문서를 열면 설치 전에 모든 원본이 메모리에 오르고, 본문 항목 하나라도 손상이면 열기가
- * 실패하며 연 문서가 닫힌다(열린 컨테이너 핸들을 남기지 않는다).
+ * 편집 화면 진입의 원본 검증: 3.0 문서를 열면 설치 전에 모든 원본 항목을 읽어 검증하되 메모리에 남기지 않고, 본문 항목
+ * 하나라도 손상이면 열기가 실패하며 연 문서가 닫힌다(열린 컨테이너 핸들을 남기지 않는다).
  */
-class EditorBodyPreloadTest {
+class EditorBodyVerificationTest {
 
     @get:Rule
     val temp = TemporaryFolder()
@@ -53,34 +53,39 @@ class EditorBodyPreloadTest {
     private val photoBytes = byteArrayOf(0x50, 0x48, 0x4F, 0x54, 0x4F)
 
     @Test
-    fun preloaded_v3Document_hasEveryBodyInMemoryBeforeInstall() = runBlocking<Unit> {
+    fun verified_v3Document_readsEveryEntry_keepsNoBodyInMemory() = runBlocking<Unit> {
         val (document, file) = writeFixture()
         val opened = serializer.open(file, OpenMode.EDIT)
-        strokesOf(opened.document).forEach { assertThat(opened.bodies.peek(it.body)).isNull() }
+        val reads = (opened.bodies as SessionBodyStore).containerForTest!!.entryReads
 
-        val preloaded = EditorBodyPreload.preloaded(opened)
+        val verified = EditorBodyVerification.verified(opened)
 
-        assertThat(preloaded).isSameInstanceAs(opened)
-        val strokes = strokesOf(preloaded.document)
-        assertThat(strokes.map { absolute(preloaded.bodies.peek(it.body)!!, it) }).containsExactly(pointsA, pointsB).inOrder()
-        val image = preloaded.document.pages.flatMap { it.overlays }.filterIsInstance<ImageElement>().single()
-        assertThat(preloaded.bodies.peek(image.body)!!.bytes.contentEquals(MediaBytes(photoBytes))).isTrue()
+        assertThat(verified).isSameInstanceAs(opened)
+        // 페이지 획 본문 항목 둘 + 사진 항목 하나를 읽었다.
+        assertThat(reads.get()).isEqualTo(3)
+        val strokes = strokesOf(verified.document)
+        strokes.forEach { assertThat(verified.bodies.peek(it.body)).isNull() }
+        val image = verified.document.pages.flatMap { it.overlays }.filterIsInstance<ImageElement>().single()
+        assertThat(verified.bodies.peek(image.body)).isNull()
+        // 원본은 컨테이너에서 그대로 읽을 수 있다.
+        assertThat(strokes.map { absolute(verified.bodies.require(it.body), it) }).containsExactly(pointsA, pointsB).inOrder()
+        assertThat(verified.bodies.require(image.body).bytes.contentEquals(MediaBytes(photoBytes))).isTrue()
         assertThat(document.pages).hasSize(2)
-        preloaded.close()
+        verified.close()
     }
 
     @Test
-    fun preloaded_corruptBodyEntry_failsAndClosesTheOpenedDocument() = runBlocking<Unit> {
+    fun verified_corruptBodyEntry_failsAndClosesTheOpenedDocument() = runBlocking<Unit> {
         val (document, file) = writeFixture()
         val corrupt = corruptEntry(file, DnoteV3Entries.pageStrokes(document.pages[1].id))
         val opened = serializer.open(corrupt, OpenMode.EDIT)
         val store = opened.bodies as SessionBodyStore
         assertThat(store.containerForTest).isNotNull()
 
-        assertThrows(BodyUnavailableException::class.java) { runBlocking { EditorBodyPreload.preloaded(opened) } }
+        assertThrows(BodyUnavailableException::class.java) { runBlocking { EditorBodyVerification.verified(opened) } }
 
         assertThat(store.containerForTest).isNull()
-        // 손상 항목의 획은 올라가지 못했다 — 닫힌 저장소는 컨테이너를 읽지 않는다
+        // 손상 항목의 획은 메모리에 없다 — 닫힌 저장소는 컨테이너를 읽지 않는다
         val corrupted = strokesOf(opened.document).last()
         assertThat(opened.bodies.peek(corrupted.body)).isNull()
         assertThrows(BodyUnavailableException::class.java) { runBlocking { opened.bodies.require(corrupted.body) } }

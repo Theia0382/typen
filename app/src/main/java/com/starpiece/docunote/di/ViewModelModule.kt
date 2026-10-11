@@ -48,6 +48,7 @@ import com.starpiece.docunote.presentation.rendering.StrokeRenderer as V2StrokeR
 import com.starpiece.docunote.presentation.rendering.ShapeRenderer
 import com.starpiece.docunote.presentation.rendering.ImageRenderer
 import com.starpiece.docunote.application.autosave.AutoSaveDeps
+import com.starpiece.docunote.application.residency.ResidencyBudget
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
@@ -335,8 +336,9 @@ val viewModelModule = module {
  * ImageBitmapCache Singleton
  *
  * 이미지 원본 · LOD 의 인코딩 바이트(PNG / JPEG / WebP) -> Bitmap 디코딩 + LRU 캐시입니다.
- * 편집 스택의 이미지 렌더러가 이 앱 수명 인스턴스 하나를 공유합니다 — 비우는 경로는 없고 항목은 50MB 상한
- * LRU 로 밀려나거나 같은 항목 이름을 다른 원본 키로 다시 디코딩할 때 교체될 뿐입니다. PDF · 썸네일 격리
+ * 편집 스택의 이미지 렌더러가 이 앱 수명 인스턴스 하나를 공유합니다 — 항목은 50MB 상한 LRU 로 밀려나거나 같은
+ * 항목 이름을 다른 원본 키로 다시 디코딩할 때 교체되고, 편집 세션(EditorViewModel)이 해제될 때 모두 비웁니다
+ * (EditorViewModel 정의의 해제 등록). PDF · 썸네일 격리
  * 스택은 호출마다 새 캐시를 만들어 이 인스턴스를 쓰지 않습니다.
  * 캐시된 Bitmap 은 같은 원본 키 인스턴스를 다시 그릴 때만 재사용됩니다 — 다른 문서를 열면 새 원본 키라
  * 다시 디코딩합니다.
@@ -599,6 +601,11 @@ val viewModelModule = module {
  * - [AutoSaveDeps] — `libraryRepository`/`saveFailureStore`/`recoverySnapshotStore`/`logger` 는
  * root Koin 의 app singleton, `itemId` 는 호출 site([EditorScreenHost])가 `parametersOf` 로
  * 명시 전달.
+ * - residencyBudgetBytes — 앱 힙 상한에 비례한 원본 상주 예산([ResidencyBudget]).
+ *
+ * 만든 ViewModel 이 해제될 때(백 스택에서 빠질 때) 편집 비트맵 캐시([ImageBitmapCache])를 비우도록 생성 때 한 번
+ * 등록한다 — Activity 재생성은 ViewModel 이 살아 같은 원본 키를 쓰므로 비우지 않는다. 화면 쪽에서 진입마다 같은 키로
+ * 등록하면 `addCloseable(key, …)` 가 앞 등록을 닫으며 바꿔 재생성마다 비우게 되므로 여기서 한 번만 한다.
  *
  * @param deps [EditorDependencies] 인스턴스 (Editor scope 의 SSoT 의존성 묶음).
  * @param itemId 저장 대상 [com.starpiece.docunote.domain.library.model.LibraryItem.id]
@@ -618,7 +625,11 @@ val viewModelModule = module {
  logger = get<Logger>(),
  ),
  logger = get<Logger>(),
- )
+ residencyBudgetBytes = ResidencyBudget.bytesFor(Runtime.getRuntime().maxMemory()),
+ ).also { editorViewModel ->
+ val imageBitmapCache = get<ImageBitmapCache>()
+ editorViewModel.addCloseable(BITMAP_CACHE_RELEASE_KEY, AutoCloseable { imageBitmapCache.clear() })
+ }
  }
 
  //
@@ -671,3 +682,6 @@ val viewModelModule = module {
  }
 
 }
+
+/** 편집 ViewModel 해제에 붙이는 편집 비트맵 캐시 비움의 키 — ViewModel 하나에 한 번 등록한다. */
+private const val BITMAP_CACHE_RELEASE_KEY = "com.starpiece.docunote.di.EditorBitmapCacheRelease"

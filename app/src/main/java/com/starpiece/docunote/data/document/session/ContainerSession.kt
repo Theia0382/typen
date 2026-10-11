@@ -14,6 +14,7 @@ import kotlinx.serialization.json.Json
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.ZipException
 import java.util.zip.ZipFile
@@ -74,21 +75,37 @@ internal class ContainerSession(val file: File, private val zip: ZipFile, val in
         if (closeNow) closeQuietly()
     }
 
-    private inline fun <T> borrow(block: () -> T): T {
+    /**
+     * 핸들 대여를 시작한다 — 대여가 닫힐 때까지 [close] 가 와도 핸들을 닫지 않는다(진행 중 읽기와 같은 규칙). 대여를 닫을 때
+     * 닫기 요청이 와 있고 다른 대여 · 읽기가 없으면 그때 닫는다. 두 번 닫아도 한 번만 센다.
+     *
+     * 닫기 요청 뒤에도 대여 · 읽기가 남아 있는 동안은 핸들이 열려 있으므로 새 대여 · 읽기를 받는다 — 대여를 쥔 쪽이 그
+     * 대여 안에서 항목을 읽을 수 있어야 한다. 마지막 대여 · 읽기가 끝나 핸들이 닫힌 뒤에는 거절한다.
+     *
+     * @throws IOException 핸들이 이미 닫힌 경우.
+     */
+    fun lease(): AutoCloseable {
         synchronized(lock) {
-            if (closeRequested) throw IOException("닫힌 컨테이너입니다 (file=${file.name})")
+            if (closeRequested && activeReads == 0) throw IOException("닫힌 컨테이너입니다 (file=${file.name})")
             activeReads++
         }
+        val released = AtomicBoolean(false)
+        return AutoCloseable { if (released.compareAndSet(false, true)) release() }
+    }
+
+    private fun release() {
+        val closeNow = synchronized(lock) {
+            activeReads--
+            closeRequested && activeReads == 0
+        }
+        if (closeNow) closeQuietly()
+    }
+
+    private inline fun <T> borrow(block: () -> T): T = lease().use {
         try {
-            return block()
+            block()
         } catch (e: ZipException) {
             throw CorruptedContainerException("컨테이너 항목을 읽지 못했습니다 (file=${file.name})", e)
-        } finally {
-            val closeNow = synchronized(lock) {
-                activeReads--
-                closeRequested && activeReads == 0
-            }
-            if (closeNow) closeQuietly()
         }
     }
 
@@ -107,6 +124,12 @@ internal class ContainerSession(val file: File, private val zip: ZipFile, val in
         private const val TAG = "ContainerSession"
 
         private val manifestJson = Json { ignoreUnknownKeys = true }
+
+        /**
+         * [zip] 의 항목 [name] 의 원래 크기(바이트) — 중앙 디렉터리 값이라 항목을 읽지 않는다. 없는 항목 · 모르는 크기면 0.
+         * 세션 색인의 항목 크기([ContainerIndex.entrySizes])를 채우는 식 하나.
+         */
+        fun entrySizeIn(zip: ZipFile, name: String): Long = zip.getEntry(name)?.size?.coerceAtLeast(0) ?: 0
 
         /**
          * [zip] 의 항목 [name] 을 읽어 [checksums](manifest 의 항목 → 체크섬)와 대조한다 — 3.0 컨테이너 항목 검증 읽기의 지점
@@ -146,7 +169,8 @@ internal class ContainerSession(val file: File, private val zip: ZipFile, val in
                 val manifestEntry = zip.getEntry(DnoteFormat.MANIFEST_ENTRY_NAME)
                     ?: throw CorruptedContainerException("manifest.json 항목이 누락되었습니다 (file=${file.name})")
                 val manifest = DnoteManifest.parse(manifestJson, zip.getInputStream(manifestEntry).use { it.readBytes() })
-                return ContainerSession(file, zip, ContainerIndex.of(saved, manifest.parts.associate { it.name to it.checksum }))
+                val checksums = manifest.parts.associate { it.name to it.checksum }
+                return ContainerSession(file, zip, ContainerIndex.of(saved, checksums) { entrySizeIn(zip, it) })
             } catch (e: Throwable) {
                 zip.close()
                 throw e
@@ -162,19 +186,25 @@ internal class ContainerSession(val file: File, private val zip: ZipFile, val in
  * @property strokeEntryOf 획 원본 키 이름 → 그 획 본문이 있는 `pages/{pageId}/strokes` 항목.
  * @property mediaEntries 이미지 원본 항목 이름(= 이미지 원본 키 이름).
  * @property checksums 항목 이름 → manifest 의 `sha256:` 체크섬.
+ * @property entrySizes 원본 항목(획 본문 항목 · 이미지 항목) 이름 → 원래 크기(바이트, 중앙 디렉터리) — 상주 계획의 무게
+ *   추정이 핸들을 빌리지 않고 쓴다. 세션이 열린 동안 파일이 바뀌지 않으므로 세션을 만들 때 한 번 읽는다.
  */
 internal class ContainerIndex(
     val strokeEntryOf: Map<String, String>,
     val mediaEntries: Set<String>,
     val checksums: Map<String, String>,
+    val entrySizes: Map<String, Long>,
 ) {
+    /** 획 본문 항목 이름 → 그 항목에 든 획 수 — 컨테이너에만 있는 획의 무게를 항목 크기로 나눠 추정할 때 쓴다. */
+    val strokeCountOf: Map<String, Int> = strokeEntryOf.values.groupingBy { it }.eachCount()
+
     companion object {
 
         /**
          * [document] 가 그 컨테이너에 쓰인 모양대로의 색인 — 획 본문은 그 획 element 가 있는 페이지의 항목이다(writer 가 저장마다
-         * 지금 페이지 소속대로 쓴다).
+         * 지금 페이지 소속대로 쓴다). 원본 항목마다 [sizeOf] 를 한 번 불러 크기를 둔다(보통 [ContainerSession.entrySizeIn]).
          */
-        fun of(document: Document, checksums: Map<String, String>): ContainerIndex {
+        fun of(document: Document, checksums: Map<String, String>, sizeOf: (String) -> Long): ContainerIndex {
             val strokes = HashMap<String, String>()
             val media = HashSet<String>()
             for (page in document.pages) {
@@ -188,7 +218,9 @@ internal class ContainerIndex(
                     }
                 }
             }
-            return ContainerIndex(strokes, media, checksums)
+            val sizes = HashMap<String, Long>()
+            for (entry in strokes.values.toSet() + media) sizes[entry] = sizeOf(entry)
+            return ContainerIndex(strokes, media, checksums, sizes)
         }
     }
 }

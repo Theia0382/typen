@@ -1400,7 +1400,7 @@ fun EditorScreen(
     // 색상 팔레트 스포이드의 효과 없는 문서 그림 provider — 편집 캔버스가 등록하고(이탈 시 null),
     //   툴바 패널 → HOME · DRAW · INSERT → 팔레트 다섯 곳까지 그대로 내린다. 이 화면은 값을 만들지
     //   않고 중계만 한다.
-    var documentColorSnapshotProvider by remember { mutableStateOf<(() -> DocumentColorSnapshot?)?>(null) }
+    var documentColorSnapshotProvider by remember { mutableStateOf<(suspend () -> DocumentColorSnapshot?)?>(null) }
 
     // 자동 재획득(reclaim) path — 판정은 [ImeFocusReclaimEffect] 내부의 [shouldReclaimImeFocus]
     // 가 단독 소유하고, 본 결선은 원시 입력만 전달한다.

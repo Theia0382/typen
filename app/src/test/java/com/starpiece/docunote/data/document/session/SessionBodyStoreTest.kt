@@ -56,11 +56,11 @@ class SessionBodyStoreTest {
         val edit = fixture.open(file, retainLoaded = true)
         val single = fixture.open(file, retainLoaded = false)
 
+        // 상주로 올리는 것은 load 다 — 편집 세션은 남기고 단발 연산은 남기지 않는다(require 는 둘 다 남기지 않는다 —
+        // SessionBodyStoreRetentionTest).
         runBlocking {
-            edit.require(fixture.strokeA)
-            edit.require(fixture.media)
-            single.require(fixture.strokeA)
-            single.require(fixture.media)
+            edit.load(listOf(fixture.strokeA, fixture.media))
+            single.load(listOf(fixture.strokeA, fixture.media))
         }
 
         assertThat(edit.peek(fixture.strokeA)).isNotNull()
@@ -130,7 +130,8 @@ class SessionBodyStoreTest {
         assertThat(mediaOut).isEqualTo(mediaV1)
         assertThat((storedMedia as BodyOrigin.Stored).encoded.byteLength).isEqualTo(4)
 
-        runBlocking { store.require(fixture.strokeA) }
+        // 메모리로 올리는 것은 load 다(require 는 남기지 않는다).
+        runBlocking { store.load(listOf(fixture.strokeA)) }
         val fresh = BodyKeys.newStroke()
         val freshBody = StrokeBody(listOf(StrokePoint(1, 1, 0.5f, 0)))
         store.pin(fresh, freshBody)
@@ -161,7 +162,7 @@ class SessionBodyStoreTest {
     fun closedHandle_stillPeeksMemoryBodies_otherHandleKeepsReading() {
         val store = fixture.open(fixture.write(temp.newFile("a.dnote"), mediaV1), retainLoaded = true)
         val other = store.share()
-        runBlocking { store.require(fixture.strokeA) }
+        runBlocking { store.load(listOf(fixture.strokeA)) }
 
         store.close()
 

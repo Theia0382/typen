@@ -24,6 +24,12 @@ class StrokeBody(val points: List<StrokePoint>) : Body {
     companion object {
 
         /**
+         * 메모리 위 점 하나의 무게 추정(바이트) — `StrokePoint` 인스턴스와 목록이 쥔 참조 하나. 실측(SM-X910 힙 덤프, 100 쪽
+         * 합성 손글씨 문서): 점 999,321 개의 `StrokePoint` 와 점 목록 배열 합 40,292,840 B — 점 하나 약 40.3 B.
+         */
+        const val MEMORY_BYTES_PER_POINT: Long = 40
+
+        /**
          * 절대 EMU 점 목록에서 [origin] 기준 상대 점의 원본을 만든다 — [StrokePoints.of] 의 역방향(점마다 `Long` 뺄셈 한 번).
          *
          * @throws ArithmeticException 뺄셈이 `Long` 범위를 넘는 경우 — 호출자가 자기 문맥의 예외로 바꾼다.
@@ -39,3 +45,12 @@ class StrokeBody(val points: List<StrokePoint>) : Body {
  * @property bytes 원본 바이트 — 배열을 내보내지 않고 복사하지 않는다([MediaBytes]).
  */
 class MediaBody(val bytes: MediaBytes) : Body
+
+/**
+ * 이 원본이 메모리에서 차지하는 무게 추정(바이트) — 상주 계획이 쓴다. 획은 점 수 × [StrokeBody.MEMORY_BYTES_PER_POINT],
+ * 이미지는 원본 바이트 수.
+ */
+fun Body.memoryWeight(): Long = when (this) {
+    is StrokeBody -> points.size * StrokeBody.MEMORY_BYTES_PER_POINT
+    is MediaBody -> bytes.size.toLong()
+}

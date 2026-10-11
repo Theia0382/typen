@@ -195,11 +195,14 @@ class LibrarySessionWiringTest : BaseTest() {
         val after = (session.bodies as SessionBodyStore).containerForTest!!
         assertThat(after).isNotSameInstanceAs(before)
         assertThat(after.file).isEqualTo(File(item.sourceUri))
-        // 썸네일 생성이 첫 획(a1)을 새 파일에서 읽었다 — 아래 읽기는 그 뒤의 증분으로 본다
+        // 썸네일 생성이 첫 페이지 첫 획(a1)을 새 파일에서 읽었다 — 남기지 않는 읽기는 그 페이지 항목을 마지막 항목으로
+        // 두므로, 같은 항목의 a2 는 메모리에 없어도 새 파일의 그 항목에서 다시 읽지 않고 나온다
         val readsBefore = after.entryReads.get()
+        assertThat(readsBefore).isAtLeast(1)
         val kept = strokesOf(edited)[1]
+        assertThat(session.bodies.peek(kept.body)).isNull()
         assertThat(absolute(session.bodies.require(kept.body), kept)).isEqualTo(pointsA2)
-        assertThat(after.entryReads.get()).isEqualTo(readsBefore + 1)
+        assertThat(after.entryReads.get()).isEqualTo(readsBefore)
         assertThat((session.bodies as BodyOrigins).originOf(added.body))
             .isInstanceOf(com.starpiece.docunote.domain.document.body.BodyOrigin.InMemory::class.java)
         session.close()

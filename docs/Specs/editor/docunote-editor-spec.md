@@ -268,6 +268,7 @@ Editor 자신은 파일 I/O 를 수행하지 않습니다 — 저장은 `EditorV
 | `OverlayReorder` · `List<PageElement>.reordered(elementId, reorder)` · `Document.enabledReorders(elementId)` — 겹침 층 안 순서 연산과 그 활성 집합(명령의 NoOp 조건과 같은 판정, §28.1 · §28.2) · `List<PageElement>.inCompositionOrder()` — overlay 합성 순서(되돌림 대상 산출의 합성 순서 대조, §28.7) | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §10 | `app/src/main/java/com/starpiece/docunote/domain/document/OverlayReorder.kt:OverlayReorder` · `:reordered` · `:enabledReorders` · `app/src/main/java/com/starpiece/docunote/domain/document/OverlayComposition.kt:inCompositionOrder` |
 | `DocumentValidator.validate(document)` | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) | `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt:validate` |
 | `PageElement.translatedIntoPage(page)` — 용지 변경 명령이 새 치수 밖에 놓이게 된 도형·이미지를 페이지 안으로 옮기는 데 쓴다(§8.6.1 · §26.5 · §30.5) · `PageElement.inkBoundsEmu()` — 배치 판정 입력(잉크 경계, §30) | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §5.2 I-P6 · §10.1 | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:translatedIntoPage` · `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:inkBoundsEmu` |
+| `BodyStore`(`BodyLookup` · `BodyPinning` · `BodyResidency` · `BodyOrigins`) — 편집 세션의 설치 저장소(§11.2). 원본 상주 관리자가 `peek` · `load` · `evictExcept`(내린 수) · `weightOf` · `pinnedBytes` · `pinTransitions` · `residencyGeneration` 을 쓴다(§33.1) · `ResidencyPlanner.plan` — 남길 페이지 계산(§33.1) · `Page.bodyKeys()` — 원본 구성 · 원본 대기의 페이지 원본 키(§33) | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12.1 · §12.4 · §12.5 | `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyLookup.kt:BodyStore` · `app/src/main/java/com/starpiece/docunote/domain/document/body/ResidencyPlanner.kt:ResidencyPlanner` · `app/src/main/java/com/starpiece/docunote/domain/document/body/DocumentBodyKeys.kt:bodyKeys` |
 | `ElementPagePlacement.translationInto(visible, page)` · `.overflowNotIncreased(candidate, reference, page)` · `.wallSlideDelta(dx, dy, reference, page, boundsAt, previous)` — 선택 element 조작이 잉크 경계를 owner 페이지 안으로 들이고(이동 · 페이지 전환 · 커밋 · 스타일 변경 커밋) 리사이즈 · crop 핸들을 페이지 변에 닿아 벽을 따라 미끄러지게 하는 판정에 쓴다(§30.1 ~ §30.4 · §30.6) | [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §19 | `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:translationInto` · `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:overflowNotIncreased` · `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:wallSlideDelta` |
 | `AutoSaveDeps` (자동 저장 협력자 묶음 — `LibraryRepository.saveDocument`/`RecoverySnapshotStore`/`SaveFailureStore` 포함) | [Library Spec](/Specs/library/docunote-library-spec) §2.1 | `app/src/main/java/com/starpiece/docunote/application/autosave/AutoSaveDeps.kt:AutoSaveDeps` |
 | `LibraryRepository.saveDocument(itemId, document, bodies)` | [Library Spec](/Specs/library/docunote-library-spec) §2.1 · §2.3 | `app/src/main/java/com/starpiece/docunote/domain/library/repository/LibraryRepository.kt:saveDocument` |
@@ -2220,11 +2221,11 @@ enum class MoveGranularity { Character, Word, Line, Paragraph, Page }
 
 `EditorViewModel` 이 `StateFlow<Document>` 를 보유하고 EditorCommand dispatch 결과가 새 Document 인스턴스이면 그 인스턴스로 갱신합니다. 추가로 **`documentVersion: StateFlow<Long>`** 을 별도 `MutableStateFlow<Long>` 으로 보유하여 Document 인스턴스가 바뀌는 지점에서만 1 증가시킵니다 — dispatch 결과가 직전과 다른 인스턴스일 때(cursor · selection 만 바꾼 명령에서는 불변)와 외부 설치의 공통 위임 대상 `setDocument` 호출 때입니다. 이 값은 자동 저장의 dirty 판정과 IME 관측의 기대 상태가 기준으로 삼는 단조 신호이며, Compose 재구성은 이 값이 아니라 문서 · 커서 · 선택 상태 흐름이 일으킵니다(§11.3).
 
-**외부 install 진입점은 세 종류입니다.** 첫째는 `installDocument(sourceKey, document, bodies, cursor, selection): Boolean` — 같은 `sourceKey` 로의 재호출은 no-op 이며(멱등 가드), 상이한 `sourceKey` 일 때만 설치 저장소를 `bodies`(그 문서와 한 쌍인 본문 저장소)로 바꾸고 `setDocument` 로 위임한 뒤 자동 저장의 dirty 를 초기화합니다. 이 가드가 없으면 Activity 재생성(시스템 글꼴 크기·언어 변경 등 매니페스트 configChanges 에 선언되지 않은 구성 변경)으로 host composition 이 재구성될 때, ViewModelStore 에서 생존한 ViewModel 의 미저장 편집분이 디스크에서 다시 읽은 구 상태로 덮어써집니다. `sourceKey` 는 이 ViewModel 이 결속된 저장 대상 `itemId` 와 동일해야 합니다 (ViewModel 은 NavBackStackEntry 당 1 문서 결속).
+**외부 install 진입점은 세 종류입니다.** 첫째는 `installDocument(sourceKey, document, bodies, cursor, selection): Boolean` — 같은 `sourceKey` 로의 재호출은 no-op 이며(멱등 가드), 상이한 `sourceKey` 일 때만 설치 저장소를 `bodies`(그 문서와 한 쌍인 본문 저장소)로 바꾸고 원본 상주 관리자를 그 저장소에 묶어(§33) `setDocument` 로 위임한 뒤 자동 저장의 dirty 를 초기화합니다. 이 가드가 없으면 Activity 재생성(시스템 글꼴 크기·언어 변경 등 매니페스트 configChanges 에 선언되지 않은 구성 변경)으로 host composition 이 재구성될 때, ViewModelStore 에서 생존한 ViewModel 의 미저장 편집분이 디스크에서 다시 읽은 구 상태로 덮어써집니다. `sourceKey` 는 이 ViewModel 이 결속된 저장 대상 `itemId` 와 동일해야 합니다 (ViewModel 은 NavBackStackEntry 당 1 문서 결속).
 
 둘째는 `adoptRelayout(document: Document, layoutEngine: LayoutEngine)` — Activity 재생성 등으로 신규 조립된 LayoutEngine 이 **VM 의 현재 문서**(디스크가 아니라 `document.value`, 세션 편집분을 포함)를 재-layout 한 산출을 채택합니다([ADR-0038](/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅)). `setDocument` 위임에 앞서 편집 엔진의 `LayoutEngine` 참조를 그 엔진으로 재바인딩해([ADR-0066](/Decisions/ADR-0066-편집엔진LayoutEngine참조의재생성시재바인딩)) 편집·질의·렌더가 한 세대를 공유하며, `isCurrentPageContentEmpty` 의 caret 질의가 설치 도중 실행되더라도 신문서 × 구엔진 조합을 보지 않습니다. 디스크 재독이 아니므로 `installDocument` 의 `sourceKey` 멱등 가드를 우회하지 않고 별도 진입로로 존재하며, cursor 는 그대로 유지된 채 `setDocument` 로 위임합니다 — cursor 는 페이지 정체를 보유하지 않고(§3.1, [ADR-0037](/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약)) `layoutDocument` 가 문단·Run 을 보존하므로 `paragraphId` 는 불변입니다. selection 은 그 cursor 로 collapse 됩니다. 두 진입점 모두 `setDocument` 로 위임하는 것은 같지만, `installDocument` 는 성공 시 `markInstalled` 로 dirty 를 초기화하는 반면 `adoptRelayout` 은 `markInstalled` 를 호출하지 않아 dirty 가 유지됩니다 — 재-layout 이 정규화한 내용이 다음 저장에 자연히 영속되도록 하기 위함입니다.
 
-셋째는 `installRecoveredDocument(sourceKey, document, bodies, cursor, selection): Boolean` — 저장 실패 복구 스냅샷(과 그 본문 저장소)을 편집 세션에 주입하는 진입로입니다(§21.4). 두 축이 각각 앞의 둘과 갈라집니다. **멱등 가드 축은 `installDocument` 와 공유**합니다 — 같은 `installedSourceKey` 를 판별에 쓰므로, Activity 재생성으로 재호출돼도 세션 편집분이 스냅샷 당시 구 상태로 되감기지 않습니다(가드 발동 시 호출자는 `adoptRelayout` 폴백). **dirty 축은 `adoptRelayout` 과 동일**합니다 — `markInstalled` 를 호출하지 않아 `setDocument` 가 올린 `documentVersion` 증가가 그대로 dirty 로 남고, 표준 자동 저장이 복구본을 본 파일에 영속화합니다. 복구 스냅샷은 디스크 본 파일에 존재하지 않는 문서라 "로드본 = 저장된 상태" 전제가 성립하지 않기 때문입니다. cursor 는 복구본과 화면 직전 상태의 문단 집합이 다를 수 있어 호출자가 새로 산출해 전달합니다.
+셋째는 `installRecoveredDocument(sourceKey, document, bodies, cursor, selection): Boolean` — 저장 실패 복구 스냅샷(과 그 본문 저장소)을 편집 세션에 주입하는 진입로입니다(§21.4). 두 축이 각각 앞의 둘과 갈라집니다. 설치 저장소 교체와 원본 상주 관리자 묶기(§33)는 `installDocument` 와 같습니다. **멱등 가드 축은 `installDocument` 와 공유**합니다 — 같은 `installedSourceKey` 를 판별에 쓰므로, Activity 재생성으로 재호출돼도 세션 편집분이 스냅샷 당시 구 상태로 되감기지 않습니다(가드 발동 시 호출자는 `adoptRelayout` 폴백). **dirty 축은 `adoptRelayout` 과 동일**합니다 — `markInstalled` 를 호출하지 않아 `setDocument` 가 올린 `documentVersion` 증가가 그대로 dirty 로 남고, 표준 자동 저장이 복구본을 본 파일에 영속화합니다. 복구 스냅샷은 디스크 본 파일에 존재하지 않는 문서라 "로드본 = 저장된 상태" 전제가 성립하지 않기 때문입니다. cursor 는 복구본과 화면 직전 상태의 문단 집합이 다를 수 있어 호출자가 새로 산출해 전달합니다.
 
 세 진입점의 공통 위임 대상인 `setDocument` 는 주입된 selection 에서 텍스트 컨텍스트 메뉴 신호를 재파생하고 `Caret` 1 회성 신호를 소거합니다 — 문서 교체로 stale 해진 신호가 새 문서로 넘어가지 않습니다 (파생 규칙은 §24.4, 소거 트리거 전량은 §24.5).
 
@@ -2541,7 +2542,7 @@ class AutoSaveController(
 
 **ViewModel 배선**: `EditorViewModel(editorEngine, initialDocument, initialBodies, autoSaveDeps: AutoSaveDeps? = null)` — `autoSaveDeps` 가 `null` 이면 `AutoSaveController.noOp()` 로 대체되어 접근 계약이 항상 성립합니다. 자동 저장은 지금 설치된 저장소를 돌려주는 제공자(`{ installedBodies }`)를 받습니다([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12.4).
 
-**저장 시도의 보유**: 저장 시도(루프 · 두 flush · 수동 저장)는 잠금 안에서 편집 세션 저장소의 보유를 하나 더 얻어(`share`) 저장과 실패 시 복구 기록에 넘기고 시도가 끝나면 닫습니다 — 시도 도중 화면이 닫혀 다른 보유가 모두 닫혀도 저장이 메모리에 없는 원본을 컨테이너에서 옮겨 쓸 수 있습니다. 저장소가 이미 닫혔으면(ViewModel 정리 뒤) 그 시도는 저장 없이 끝나고(실패 전이 없음) 경고 로그만 남깁니다 — 남은 dirty 는 화면 이탈 때 예약한 flush 가 맡습니다(§12.2). `EditorViewModel.onCleared()` 는 설치된 저장소의 ViewModel 보유를 닫습니다 — 마지막 보유가 닫힐 때 열린 컨테이너가 닫힙니다. 프로덕션 배선은 Koin `viewModel` factory 가 실 `AutoSaveDeps` 를 전달하고, `EditorScreenHost` 가 `koinViewModel(parameters = { parametersOf(editorDeps, item.id, opened.bodies) })` 로 조립합니다.
+**저장 시도의 보유**: 저장 시도(루프 · 두 flush · 수동 저장)는 잠금 안에서 편집 세션 저장소의 보유를 하나 더 얻어(`share`) 저장과 실패 시 복구 기록에 넘기고 시도가 끝나면 닫습니다 — 시도 도중 화면이 닫혀 다른 보유가 모두 닫혀도 저장이 메모리에 없는 원본을 컨테이너에서 옮겨 쓸 수 있습니다. 저장소가 이미 닫혔으면(ViewModel 정리 뒤) 그 시도는 저장 없이 끝나고(실패 전이 없음) 경고 로그만 남깁니다 — 남은 dirty 는 화면 이탈 때 예약한 flush 가 맡습니다(§12.2). `EditorViewModel.onCleared()` 는 설치된 저장소의 ViewModel 보유를 닫고 그 참조를 원본을 쥐지 않는 닫힌 저장소로 바꿉니다(§33.3) — 마지막 보유가 닫힐 때 열린 컨테이너가 닫힙니다. 프로덕션 배선은 Koin `viewModel` factory 가 실 `AutoSaveDeps` 를 전달하고, `EditorScreenHost` 가 `koinViewModel(parameters = { parametersOf(editorDeps, item.id, opened.bodies) })` 로 조립합니다.
 
 **저장 경로 불변식 등재** — 저장·기록 사슬의 다른 절(§12.2 / §12.3 / §21.3 / §21.5 / §21.6)과 [Library Spec](/Specs/library/docunote-library-spec) `LIB-INV12` 가 인용하는 세 불변식의 정의처입니다.
 
@@ -3089,6 +3090,11 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | [ADR-0218](/Decisions/ADR-0218-Undo이력원본의메모리보유와Undo깊이상한) | Undo 이력 원본의 메모리 보유와 Undo 깊이 상한 | §10.5 깊이 상한(`I-EE14`)의 결정 근거 — 이력이 쥔 옛 원본은 메모리에 두고 항목 수에 상한을 둔다. 값의 정본은 Undo 스택 상수 하나다 |
 | [ADR-0221](/Decisions/ADR-0221-원본조회는렌더매체문맥이운반한다) | 원본 조회는 렌더 매체 문맥이 운반한다 | §11.2 의 `installDocument` · `installRecoveredDocument` 가 문서와 함께 본문 저장소를 받고, ViewModel 이 지금 설치된 저장소로 위임하는 고정 인스턴스(`bodies` · `bodyPinning`)를 내놓으며, §12.1 자동 저장이 지금 설치된 저장소의 보유를 얻어 원본을 찾는 근거 |
 | [ADR-0224](/Decisions/ADR-0224-저장은메모리에있는원본을새로부호화하고메모리에없는원본만옮겨쓴다) | 저장은 메모리에 있는 원본을 새로 부호화하고 메모리에 없는 원본만 옮겨 쓴다 | §12.1 저장 시도가 편집 세션 저장소의 보유를 하나 더 얻어 저장에 넘기고, §12.2 화면 이탈 flush 가 보유를 예약하는 근거 — 메모리에 없는 원본은 열린 컨테이너에서 옮겨 쓰므로 저장 동안 컨테이너가 열려 있어야 한다 |
+| [ADR-0217](/Decisions/ADR-0217-원본상주범위와LOD표시) | 원본 상주 범위와 LOD 표시 | §33 편집 세션의 원본 상주 — 보이는 페이지는 언제나 원본, 그 밖은 거리순으로 예산까지, 고정 원본은 내리지 않음, 원본이 없을 때만 LOD |
+| [ADR-0225](/Decisions/ADR-0225-원본상주바이트예산은힙상한의16분의1) | 원본 상주 바이트 예산은 힙 상한의 1/16 | §33 예산 값의 근거 |
+| [ADR-0226](/Decisions/ADR-0226-편집화면진입은전본문항목을검증만하고손상이면열지않는다) | 편집 화면 진입은 전 본문 항목을 검증만 하고 손상이면 열지 않는다 | §33 진입이 원본을 메모리에 올리지 않고 검증만 하는 근거, §21 복구 진입이 다시 검증하지 않는 것과 함께 |
+| [ADR-0231](/Decisions/ADR-0231-상주재계획계기는원본구성변화와저장소의고정전환신호다) | 상주 재계획 계기는 원본 구성 변화와 저장소의 고정 전환 신호다 | §33.1 계기 — 텍스트 · 서식 편집은 계획하지 않고, 저장 재결선 뒤에는 입력 없이 계획한다 |
+| [ADR-0232](/Decisions/ADR-0232-상주계획은지연계획과저장소세대로검증하는페이지기억을쓴다) | 상주 계획은 지연 계획과 저장소 세대로 검증하는 페이지 기억을 쓴다 | §33.1 계획 · 기억 행 — 방문 페이지만 무게를 묻고, 세대가 기대값일 때만 기억을 쓰며, 내릴 것이 생길 수 있을 때만 축출 |
 
 ---
 
@@ -3268,7 +3274,7 @@ IME 기본 focus 소유자(§18.1)의 focus 보유와 독립된 **IME 세션 활
 - **배치** — 두 팝업은 같은 배치 규칙을 쓴다. 카드 위치는 트리거의 화면 좌표에서 창 콘텐츠 원점의 화면 좌표를 뺀 자리라, 창 원점이 어디에 놓이든 카드는 트리거에 붙는다. 가로는 트리거 시작 정렬 → 끝 정렬 → 화면 안 clamp, 세로는 **항상 트리거 아래가 기준**이며 화면 하단 여백 48 dp 를 넘치는 만큼만 위로 올린다 — 뒤집지 않고, 위쪽이 화면 밖으로 잘리는 것을 허용하며, 그만큼 트리거를 덮을 수 있다(덮인 트리거 자리의 tap 은 카드 안 조작이다).
 - **키보드 가림** — 카드 안 노드가 focus 를 쥔 동안에만, 편집 화면 Activity window 의 IME 인셋이 카드를 가리면 카드 아랫변이 키보드 윗변에서 16 dp 떨어질 만큼만 위로 올린다(위쪽 잘림 허용 — 하단 여백과 별개의 간격). 키보드가 내려가면 제자리로 돌아온다. 창은 `ADJUST_NOTHING` 이라 키보드로 줄거나 밀리지 않으며, 창 자신의 IME 인셋은 읽지 않는다. 카드 밖 요인의 키보드(문서 키보드가 뜬 채 팝업을 여는 경우 등)는 배치에 반영하지 않는다.
 - **스포이드 카드** — 색상 팔레트 팝업의 "스포이드" 항목(편집 화면이 문서 그림 공급자를 내려 줄 때만 뜬다 — 다섯 색 표면 공통, 선행 아이콘 스포이드)이 같은 창 안에서 카드를 바꾼다.
-  - **원천 — 효과 없는 문서 색** — 항목을 누르는 순간 편집 화면이 지금의 viewport(배율 · 위치)로 문서만 다시 그린 그림 한 장과 고를 영역(가시 페이지 사각형을 안쪽으로 정수화해 viewport 와 교집합한 영역 — 용지 위 화소만)을 넘긴다. 그림은 렌더 파이프라인이 그리는 것만 담는다 — 선택 하이라이트 · 선택 핸들 · caret · 조합 구간 표지(§32) · 되돌림 강조 · 배치 dim/고스트 같은 화면 효과는 들어가지 않는다. 그림을 만들지 못하면(가시 페이지 없음 등) 팝업에 머문다. 모드 동안 문서 제스처가 모두 막혀 viewport 가 움직이지 않으므로 이 한 장을 모드 내내 쓴다.
+  - **원천 — 효과 없는 문서 색** — 항목을 누르면 편집 화면이 지금 보이는 페이지의 원본이 메모리에 오를 때까지 기다린 뒤(§33 — 원본으로 그려야 색이 맞다. 기다리는 동안 팝업 그대로이고 다시 누른 것은 무시하며, 그림이 왔을 때 팝업을 이미 떠났으면 그 그림을 쓰지 않는다. 원본을 읽지 못하면 팝업에 머문다) 지금의 viewport(배율 · 위치)로 문서만 다시 그린 그림 한 장과 고를 영역(가시 페이지 사각형을 안쪽으로 정수화해 viewport 와 교집합한 영역 — 용지 위 화소만)을 넘긴다. 그림은 렌더 파이프라인이 그리는 것만 담는다 — 선택 하이라이트 · 선택 핸들 · caret · 조합 구간 표지(§32) · 되돌림 강조 · 배치 dim/고스트 같은 화면 효과는 들어가지 않는다. 그림을 만들지 못하면(가시 페이지 없음 등) 팝업에 머문다. 모드 동안 문서 제스처가 모두 막혀 viewport 가 움직이지 않으므로 이 한 장을 모드 내내 쓴다.
   - **표시** — 창 콘텐츠 전체를 쓴다. 고를 영역에는 그 그림을 아래 편집 화면과 같은 자리에 덮고(두 창의 화면 좌표 차로 정합 — 창 원점은 창 골격이 이미 잰 값이라 교체 첫 프레임부터 그린다), 그 밖은 팔레트와 같은 dim(테마 scrim × 알파 0.2, 상태바 영역 제외)으로 덮는다. scrim · 카드 배치 · 바깥 tap 닫기 · scrim 의 "닫기" 의미 동작은 없다. 상단 중앙에 안내 배너("색을 가져올 곳을 누르세요" · 취소)를 띄운다.
   - **고르기 입력** — 포인터 종류와 무관하다(손가락 · 스타일러스 · 마우스). 첫 포인터의 누르기 · 끌기 · 떼기 한 번이 고르기다. 고를 영역 밖에서 누른 gesture 는 통째로 무시하고, 안에서 눌러 밖에서 떼면 고르지 않으며(카드에 남는다), 첫 포인터를 누르는 동안 두 번째 포인터가 닿으면(두 손가락 이동 · 확대 포함, 안내 배너를 누른 포인터 포함) 그 gesture 는 고르기가 아니다 — 돋보기를 거두고 카드에 남으며, 모든 포인터가 떨어진 뒤 다음 누르기부터 다시 고른다. 안내 배너가 소비한 누르기는 고르기가 아니고, 첫 포인터가 시스템 터치 취소(손바닥 거부 · 시스템 제스처 가로채기)로 끝나면 떼기가 아니라 고르지 않는다. 누르는 동안 돋보기(그림의 누른 점 주변 15 × 15 화소를 보간 없이 키운 120 dp 원 — 가운데 화소 십자 · 현재 색 칩, 고를 수 없는 곳이면 가운데 칸 X)가 포인터 위(위 가장자리에서는 아래)에 뜬다.
   - **적용 · 복귀** — 고른 화소의 RGB 를 그 표면의 알파로 합성해(형광펜은 반투명) 스와치 tap 과 같은 커밋 경로로 적용하고(선택 범위 글자색 · 선택된 도형/이미지는 되돌리기 1 항목, 펜 · 다음 그리기 · 선택 없는 글자색은 설정 · 서식 의도), 최근 사용 색에 기록한 뒤(§29.3) 색상 팔레트 팝업으로 돌아온다. 창이 닫히지 않으므로 양보와 선택이 이어진다 — 돌아온 팝업에서 이어 고른 색도 같은 선택 범위에 적용된다.
@@ -3509,7 +3515,7 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 
 선택 결과:
 
-- **복구** — `readDocument(item.id)` 로 읽은 문서(저장소가 본문 항목까지 검증하고 원본을 올리지 않은 채 돌려준다)의 모든 원본을 host 가 설치 전에 올린 뒤(편집 화면의 상주 규칙 — [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec)) `EditorContent(recoveredEntry = true)` 로 진입한다. 원본 올리기가 실패하면 host 가 사이드카를 소거하고 손상과 같게 표출한다. 이 문서는 `openForRecovery` 를 경유해 도메인 검증(`DocumentValidator.validate`)을 **생략**한 상태로 도착하지만, `EditorContent` 의 표준 재-layout 경로(로드본과 동일)를 그대로 타므로 표시 경계류 위반은 재-layout 이 자연 정규화한다(`Specs/domain-model/docunote-domain-model-spec` 의 검증 invariant 는 재저장 시 표준 게이트에서 다시 확인된다).
+- **복구** — `readDocument(item.id)` 로 읽은 문서(저장소가 본문 항목까지 검증하고 원본을 올리지 않은 채 돌려준다)로 `EditorContent(recoveredEntry = true)` 에 진입한다 — host 는 다시 검증하지 않고, 원본은 설치 뒤 원본 상주 관리자가 보이는 페이지부터 올린다(§33 · [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §9.2). 이 문서는 `openForRecovery` 를 경유해 도메인 검증(`DocumentValidator.validate`)을 **생략**한 상태로 도착하지만, `EditorContent` 의 표준 재-layout 경로(로드본과 동일)를 그대로 타므로 표시 경계류 위반은 재-layout 이 자연 정규화한다(`Specs/domain-model/docunote-domain-model-spec` 의 검증 invariant 는 재저장 시 표준 게이트에서 다시 확인된다).
   - 진입 효과가 `EditorViewModel.installRecoveredDocument(sourceKey, document, bodies, cursor, selection)` 을 호출한다 — `installDocument` 와 동일한 멱등 가드(`installedSourceKey`)를 공유해 재호출(Activity 재생성 등)이 세션 편집분을 되감지 않게 하되, **`markInstalled()` 를 호출하지 않는다**. 그 결과 복구본은 `documentVersion` 증가가 그대로 dirty 로 반영되어 표준 자동 저장이 본 파일에 영속화한다(§12.1 dirty 판정 재사용 — 별도 저장 경로 없음).
   - 스냅샷이 손상되어 `readDocument` 가 `null` 을 반환하면 저장소가 이미 양 파일을 소거한 상태이고, host 는 "복구할 수 없습니다" 표출만 하고 표준 경로(디스크 본 로드 또는 `LoadFailedDialog`)로 폴백한다.
 - **폐기** — `clear(item.id)` 호출(흡수) 후 표준 경로로 진입(`Error` 분기는 `onNavigateUp`).
@@ -3638,6 +3644,7 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 | 커서 앞 대체 (IME 대체 명령) | 커서 바로 앞 N자를 다른 텍스트로 바꾸는 단일 편집 명령 — IME 버퍼 차이에 제거와 삽입이 함께 있는 값(조합 갱신 자모 → 음절 · 자동 수정 · 추천 단어 대체)의 사상이다. 대체된 첫 글자의 서식을 잇고 대기 서식을 소비하며, 대기 서식 해제 대상이 아니다(§2.3.2 I-DIFF3 · §31 I-EE11) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:ReplaceTextBeforeCursor` |
 | 조합 구간 | IME 버퍼에서 IME 가 아직 확정하지 않은 글자 구간 — 버퍼 끝에 붙어 있고 버퍼와 모델이 정합하면 모델의 커서 앞 N자와 같은 글자다. 조합 중 서식 변경은 이 구간을 선택된 텍스트처럼 다뤄 서식을 바로 입힌다. 언어 · IME 와 무관하게 버퍼의 조합 구간 그대로다(§4.3.3.5 · §31 I-EE12) | `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeBufferGuards.kt:compositionFormatLength` |
 | 조합 구간 표지 | 조합 중인 글자(조합 구간이 판정으로 확인된 모델의 커서 앞 N자) 아래 줄 박스 아래 끝에 caret 과 같은 색 · 두께로 긋는 화면 전용 밑줄. 조합 중 서식 변경이 서식을 입히는 글자와 같은 글자를 가리키고, 판정이 서지 않으면 그리지 않는다. 문서 · 매체 출력에는 없다(§32 I-EE13) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ComposingUnderlineLayer.kt:ComposingUnderlineLayer` |
+| 원본 구성 | 상주 계획이 보는 문서의 모양 — 페이지 id 순서와 페이지별 원본 키 집합. 텍스트 · 서식만 바뀐 문서는 같은 원본 구성이라 다시 계획하지 않는다(§33.1) | `app/src/main/java/com/starpiece/docunote/application/residency/BodyLayout.kt:BodyLayout` |
 
 컨텍스트 횡단 용어의 정의는 [Overview](/Overview) 가 소유하며 여기서 중복 정의하지 않는다.
 
@@ -4589,6 +4596,47 @@ IME 가 아직 확정하지 않은 글자(조합 중인 글자 — §22 "조합 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt:composingRange` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeBufferGuards.kt:compositionFormatLength` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ComposingUnderlineLayer.kt:ComposingUnderlineLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ComposingUnderlineLayer.kt:computeComposingUnderlineSegments` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditingMarkStyle.kt:EditingMarkStyle` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/SelectionLayer.kt:computeSelectionScreenRects`
 
 관련 ADR: [ADR-0193](/Decisions/ADR-0193-IME조합구간표지의화면전용레이어와caret동형밑줄)(주 소유) · [ADR-0192](/Decisions/ADR-0192-IME조합갱신의단일대체명령과조합중서식변경의조합구간즉시적용)(조합 구간 판정 재사용) · [ADR-0070](/Decisions/ADR-0070-선택하이라이트렌더의전용레이어귀속과화면엔진세대결속)(전용 레이어 · 화면 엔진 결속 원칙의 확장 적용)(§17).
+
+
+---
+
+## 33. 편집 세션의 원본 상주 [계약]
+
+편집 화면은 3.0 문서의 획 · 이미지 원본을 열 때 메모리에 올리지 않는다 — 진입은 전 본문 항목을 읽어 검증만 하고([UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §9.1 · [ADR-0226](/Decisions/ADR-0226-편집화면진입은전본문항목을검증만하고손상이면열지않는다)), 메모리에 둘 원본은 `EditorViewModel` 이 소유한 원본 상주 관리자가 정한다([ADR-0217](/Decisions/ADR-0217-원본상주범위와LOD표시)).
+
+### 33.1 상주 계획 [계약]
+
+| 규칙 | 내용 |
+|---|---|
+| 입력 | 보이는 페이지 집합(편집 캔버스가 넘긴다 — 배율은 입력이 아니다) · 지금 문서의 원본 구성(페이지 id 순서와 페이지별 원본 키 집합 — `BodyLayout`) · 설치된 본문 저장소와 그 고정 전환 횟수 · 상주 세대 · 고정 원본 무게 합 · 바이트 예산 |
+| 예산 | 힙 상한(`Runtime.maxMemory()`)의 1/16 — 보이는 페이지 밖에 둘 원본(상주 + 고정)의 상한이다. 값의 정본은 `ResidencyBudget.HEAP_DIVISOR` 하나다([ADR-0225](/Decisions/ADR-0225-원본상주바이트예산은힙상한의16분의1)) |
+| 계획 | 보이는 페이지는 무게와 무관하게 언제나 둔다. 보이지 않는 곳의 고정 원본 무게(저장소 고정 합 − 보이는 페이지 고정, 0 아래면 0 — Undo 이력만 쥔 원본 · 보이지 않는 페이지의 고정)를 예산에서 먼저 뺀다(0 아래면 0). 보이지 않는 페이지를 가장 가까운 보이는 페이지까지의 순번 거리순으로(같은 거리는 뒤쪽 먼저) 방문하며, 내릴 수 있는 원본 무게가 남은 예산에 맞으면 두고 맞지 않으면 거기서 멈춘다 — 무게는 보이는 페이지와 방문한 페이지만 묻는다. 순수 함수 `ResidencyPlanner.plan` 이 정본이다 |
+| 기억 | 앞 계획의 페이지별 무게 · 다 올라 있음을 다음 계획에 다시 쓴다 — 저장소 세대(`residencyGeneration`)가 앞 계획이 끝났을 때 기대한 값(시작 세대 + 자기 축출 · 적재 호출 몫)과 같을 때만. 세대가 다르거나(편집 고정 · 스포이드 적재 · 상주를 옮긴 끌어올림) 앞 계획이 취소 · 실패했으면 기억을 버리고, 세대는 같고 고정 전환만 늘면(저장의 끌어올림 · 재결선) 고정이 있거나 덜 올라간 페이지 기억만 버린다. 축출은 창을 떠난 페이지가 있거나, 키 집합이 바뀐 페이지(지운 키의 상주)가 있거나, 기억을 전부 · 일부 버린 계획일 때만 한다 — 일부 버림 뒤에도 축출하는 것은 저장의 재결선이 창 밖 페이지의 편집 고정 원본을 상주로 바꿨을 수 있어서다. 다 올라 있다고 기억한 페이지는 적재 확인을 건너뛴다. 이 계획에서 적재가 있었으면 남길 페이지 무게를 다시 묻는다(같은 원본이 여러 페이지에 배치됨). 저장소를 바꾸거나 놓으면 기억을 비운다. 계획 결과는 기억이 없을 때와 같다([ADR-0232](/Decisions/ADR-0232-상주계획은지연계획과저장소세대로검증하는페이지기억을쓴다)) |
+| 순서 | 축출하는 계획은 계획 밖 상주 원본을 **먼저** 내리고, 보이는 페이지부터 거리순으로 페이지마다 올린다(다 올라 있다고 기억한 페이지는 건너뛴다) — 연속 스크롤 중 다음 계획이 올리기 도중의 계획을 버려도 내리기는 끝나 있다 |
+| 계기 | 보이는 페이지 집합 · 원본 구성 · 설치된 저장소 · 저장소의 고정 전환 횟수가 바뀔 때마다 다시 계획한다(앞 계획은 버린다). 텍스트 · 서식만 바뀐 문서는 원본 구성이 같아 다시 계획하지 않는다 — 획 · 이미지가 더해지거나 빠지거나(Undo 포함) 페이지 순서가 바뀔 때(흐름 넘침 포함) 계획한다. 고정 전환은 저장의 끌어올림 · 재결선처럼 문서 변경 없이 고정 ↔ 상주가 바뀐 것을 저장소가 알리는 것이다([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12.4 · [ADR-0231](/Decisions/ADR-0231-상주재계획계기는원본구성변화와저장소의고정전환신호다)). 보이는 페이지가 없거나 지금 문서에 없으면 아무것도 하지 않는다 — 전부 내리지 않는다 |
+| 실패 | 한 페이지의 원본을 읽지 못하면 그 페이지는 LOD 로 그리고(경고 로그) 나머지 페이지는 계속 올린다. 다음 계획 때 다시 시도한다 |
+| 신호 | 원본이 새로 올라온 페이지마다 `residencyEpoch` 가 오른다 — 화면이 다시 그릴 신호다. 내리기 · 올리기 · 신호는 문서 값을 바꾸지 않아 명령 · Undo · 자동 저장 dirty 와 무관하다 |
+| 관측 | 계획마다 디버그 로그 `residency plan visible= keep= evicted= loaded= failed= pinnedOutside= planMs= loadMs=` — `evicted` 는 저장소가 실제로 내린 수(레이아웃 밖 상주 포함), `pinnedOutside` 는 보이지 않는 곳의 고정 무게, `planMs` 는 무게 · 계획 · 내리기, `loadMs` 는 올리기(IO) 시간이다 |
+| 2.x 문서 | 열 때 원본이 전부 고정이라 내릴 것이 없다 — 고정 무게가 예산을 넘친 채 두고 미리 올리는 페이지가 없다. 편집이 3.0 으로 저장되면(재결선) 저장된 문서의 고정 원본이 상주로 바뀌어 그때부터 계획대로 내린다 — 재결선이 고정 전환을 알려 입력 · 스크롤 없이도 바로 다시 계획한다([Storage Spec](/Specs/storage/docunote-storage-spec) §13.3) |
+
+무게는 원본을 읽지 않고 안다 — 메모리에 있는 원본은 획 점 수 × 점 하나의 메모리 무게 · 이미지 원본 바이트 수, 컨테이너에만 있는 획은 그 페이지 획 본문 항목 크기 × 계수 ÷ 그 항목의 획 수, 컨테이너에만 있는 이미지는 항목 크기다([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12.4 · [Storage Spec](/Specs/storage/docunote-storage-spec) §13.2).
+
+### 33.2 원본이 필요한 연산 [계약]
+
+| 연산 | 원본이 메모리에 없을 때 |
+|---|---|
+| 화면 렌더 | 그 획 · 이미지의 LOD 를 그리고, 원본이 오르면 다시 그린다 |
+| 되돌림 강조 | 강조를 만들 때(강조 · 가시 페이지가 바뀔 때) 원본이 없던 획은 LOD 로 그리고, 강조가 떠 있는 동안 원본이 올라도 다시 만들지 않는다 |
+| 지우개 판정 | LOD 점으로 판정한다 |
+| 색상 팔레트 스포이드 | 지금 보이는 페이지의 원본이 오를 때까지 기다린 뒤 그림을 그린다(`awaitOriginals`) — 읽지 못하면 그림 없음(§18.9) |
+| 저장 · 복구 기록 | 메모리에 없는 원본은 옛 컨테이너 항목을 옮겨 쓴다([ADR-0224](/Decisions/ADR-0224-저장은메모리에있는원본을새로부호화하고메모리에없는원본만옮겨쓴다)) — 원본을 상주로 올리지 않는다 |
+| Editor PDF · 저장 뒤 썸네일 | 페이지마다 원본을 읽어 그리고 상주로 남기지 않는다 — 상주는 상주 관리자만 만든다 |
+
+### 33.3 세션 해제 [계약]
+
+ViewModel 이 해제되면(`onCleared`) 설치된 저장소의 보유를 닫고 그 참조를 원본을 쥐지 않는 닫힌 저장소로 바꾸며, 상주 관리자도 저장소 참조를 놓는다. 해제된 ViewModel 을 화면 쪽 내부 상태가 다음 편집 화면까지 붙들어도 문서 원본에 닿는 길이 남지 않는다. 대체 저장소는 닫힌 보유처럼 응답한다 — 해제 뒤 예약 없이 도는 자동 저장은 보유를 얻지 못해 저장을 건너뛰고(실패로 기록하지 않는다), 화면 이탈 flush 는 해제 전에 예약한 보유로 저장한다(§12.2).
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/application/residency/ResidencyController.kt:ResidencyController` · `app/src/main/java/com/starpiece/docunote/application/residency/BodyLayout.kt:BodyLayout` · `app/src/main/java/com/starpiece/docunote/application/residency/ResidencyBudget.kt:ResidencyBudget` · `app/src/main/java/com/starpiece/docunote/domain/document/body/ResidencyPlanner.kt:ResidencyPlanner` · `app/src/main/java/com/starpiece/docunote/application/residency/ReleasedBodyStore.kt:ReleasedBodyStore` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:EditorViewModel` · `app/src/test/java/com/starpiece/docunote/application/residency/ResidencyControllerTest.kt` · `app/src/test/java/com/starpiece/docunote/application/residency/ResidencyControllerMemoTest.kt` · `app/src/test/java/com/starpiece/docunote/domain/document/body/ResidencyPlannerTest.kt` · `app/src/test/java/com/starpiece/docunote/application/viewmodel/EditorViewModelReleaseGuardTest.kt`
 
 ---
 

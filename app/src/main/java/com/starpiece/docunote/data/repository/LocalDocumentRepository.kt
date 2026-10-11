@@ -72,7 +72,7 @@ class LocalDocumentRepository(
  *
  * 로드 과정:
  * 1. 파일 존재 확인
- * 2. FileManager.readFile 로 파일을 직렬화기에 넘겨 연다(편집 세션 모드 — 읽은 원본을 상주)
+ * 2. FileManager.readFile 로 파일을 직렬화기에 넘겨 연다(편집 세션 모드 — 본문 저장소의 `load` 가 읽은 원본을 상주로 남긴다)
  * 3. 문서 검증 ([DocumentValidator.validate]) — 실패하면 연 문서를 닫고 던진다
  * 4. 열린 문서(문서 값 + 본문 저장소) 반환
  *
