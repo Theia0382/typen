@@ -84,7 +84,8 @@ class ActionViewLifecycleTest {
      * 검증: 최종 count = baseline + 2 (= import A + import B), 그리고 2차 import 뒤 RESUMED 인 MainActivity 가
      * 원래 인스턴스 하나 — 새 인스턴스가 위에 떠서 가져왔다면 RESUMED 인 것은 새 인스턴스이고 원래 인스턴스는 멈춰 있다.
      * 원래 인스턴스는 수명주기 모니터로 본다 — ActivityScenario 는 onNewIntent 의 setIntent 뒤 그 인스턴스를 추적하지
-     * 못하므로 이 테스트만 Instrumentation 으로 직접 띄우고 직접 끝낸다.
+     * 못하므로 이 테스트만 Instrumentation 으로 직접 띄우고 직접 끝낸다. 첫 인텐트는 ActivityScenario 와 같이 앞 task 를
+     * 비우고 띄우며, 본문 단언이 모두 통과하면 끝낼 때 원래 인스턴스가 5 s 안에 DESTROYED 에 이르는지도 단언한다.
      */
     @Test
     fun av7_warmStart_singleTask_handlesSecondActionView() = runBlocking {
@@ -107,8 +108,12 @@ class ActionViewLifecycleTest {
         // 3. cold start with intent A — ActivityScenario 를 쓰지 않고 Instrumentation 으로 직접 띄워 인스턴스를 쥔다.
         //    ActivityScenario 는 Activity 의 현재 intent 가 처음 띄운 intent 와 맞을 때만 상태를 기록하는데,
         //    MainActivity.onNewIntent 가 setIntent 로 현재 intent 를 바꾸므로 2차 intent 뒤의 상태를 기록하지 못한다
+        //    앞 테스트가 남긴 task 를 비우고 새 인스턴스로 시작한다(ActivityScenario 와 같은 격리) — 남은 인스턴스가
+        //    받으면 새 Activity 가 만들어지지 않아 startActivitySync 가 끝없이 기다린다
         val intentA = createActionViewIntent(fileA, DnoteFormat.MIME_TYPE)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
         val original = instrumentation.startActivitySync(intentA) as MainActivity
+        var bodyPassed = false
         try {
             // 4. 1차 import 완료 대기
             val achievedFirst = waitForItemCount(expectedAfterFirst, timeoutMs = 5_000L)
@@ -143,9 +148,14 @@ class ActionViewLifecycleTest {
                 listOf(original),
                 resumedMainActivities(),
             )
+            bodyPassed = true
         } finally {
             instrumentation.runOnMainSync { original.finish() }
-            waitUntilDestroyed(original, timeoutMs = 5_000L)
+            val destroyed = waitUntilDestroyed(original, timeoutMs = 5_000L)
+            // 본문이 이미 실패했으면 그 실패를 덮지 않는다 — 정리 실패는 본문이 통과했을 때만 알린다
+            if (bodyPassed) {
+                assertTrue("AV-7: 정리 — 원래 인스턴스가 5 s 안에 DESTROYED", destroyed)
+            }
         }
     }
 
@@ -270,17 +280,18 @@ class ActionViewLifecycleTest {
         return resumed
     }
 
-    /** [activity] 가 DESTROYED 단계에 이를 때까지 기다린다 — 다음 테스트가 남은 인스턴스를 물려받지 않게 한다. */
-    private suspend fun waitUntilDestroyed(activity: MainActivity, timeoutMs: Long) {
+    /** [activity] 가 [timeoutMs] 안에 DESTROYED 단계에 이르면 `true`, 이르지 못하면 `false` 를 돌려준다. */
+    private suspend fun waitUntilDestroyed(activity: MainActivity, timeoutMs: Long): Boolean {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
             var stage: Stage? = null
             instrumentation.runOnMainSync {
                 stage = ActivityLifecycleMonitorRegistry.getInstance().getLifecycleStageOf(activity)
             }
-            if (stage == Stage.DESTROYED) return
+            if (stage == Stage.DESTROYED) return true
             kotlinx.coroutines.delay(100L)
         }
+        return false
     }
 
     private fun createTempFixture(name: String): File {
