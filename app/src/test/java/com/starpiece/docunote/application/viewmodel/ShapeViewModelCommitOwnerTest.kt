@@ -46,7 +46,7 @@ import org.junit.Test
  *
  * # 비검증 영역
  *
- * [ShapeViewModelTest] 가 다루는 delete / style / transform(ReplaceOverlay·RemoveOverlay) path 는
+ * [ShapeViewModelTest] 가 다루는 delete / style(ReplaceOverlay · RemoveOverlay) path 는
  * 본 test 영역 밖 — commitShape(AddOverlay) path 만 다룬다.
  */
 @OptIn(ExperimentalCoroutinesApi::class)

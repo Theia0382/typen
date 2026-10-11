@@ -22,19 +22,21 @@ internal const val PLACEMENT_DIM_ALPHA = 0.2f
  * 문서 누적 치수와 viewport 여유에서 직접 잡는다 — 콘텐츠 노드 치수는 치수 예산으로 절사될 수 있어 노드 크기로
  * 잡으면 긴 문서의 주축 끝 쪽이 dim 되지 않는다. 노드 밖으로 그려도 잘리지 않는다(이 영역에는 clip 이 없다).
  *
- * @param outer 칠할 바깥 사각형 (content px).
+ * @param outer 칠할 바깥 사각형 (content px) provider — 그리기 단계에서 부른다. 바깥 사각형은 배율에 따라 바뀌는 viewport 여유를
+ *   품어 pinch 프레임마다 달라지므로, 값으로 받으면 호출한 캔버스가 프레임마다 다시 구성된다.
  * @param holes 뚫을 페이지 사각형 목록 (content px) — [visiblePageRectsContentPx].
  * @param color dim 색 (호출자가 [PLACEMENT_DIM_ALPHA] 를 입힌 scrim 색을 준다).
  * @param modifier 배치 modifier.
  */
 @Composable
 internal fun ImagePlacementDimLayer(
-    outer: RectPx,
+    outer: () -> RectPx,
     holes: List<RectPx>,
     color: Color,
     modifier: Modifier = Modifier
 ) {
     Canvas(modifier = modifier) {
+        val outer = outer()
         val path = Path().apply {
             fillType = PathFillType.EvenOdd
             addRect(Rect(outer.left, outer.top, outer.right, outer.bottom))

@@ -4,16 +4,16 @@ import android.util.Log
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,12 +28,14 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -48,6 +50,8 @@ import com.starpiece.docunote.R
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
 import com.starpiece.docunote.application.viewmodel.ImageViewModel
+import com.starpiece.docunote.application.viewmodel.LiveShapeState
+import com.starpiece.docunote.application.viewmodel.PlacementGhost
 import com.starpiece.docunote.application.viewmodel.RevealRequest
 import com.starpiece.docunote.application.viewmodel.ShapeViewModel
 import com.starpiece.docunote.application.viewmodel.ViewportHoldRequest
@@ -74,6 +78,7 @@ import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.DpiConstants
+import com.starpiece.docunote.domain.layout.GraphicsLayerSpec
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.PositionCalculator
@@ -159,12 +164,13 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *
  * 2. **inner Box (graphicsLayer 묶음, viewport-padding cover) — 시각 Layer 영역.** outer Box 의
  *    자식으로 inner [Box] 가 placement 되며, 다음 modifier chain 적용:
- *    - [androidx.compose.foundation.layout.requiredSize] 로 padded size 강제 layout (부모
+ *    - padded size 고정 크기 측정(layout 블록 — `requiredSize` 와 같은 동작을 layout 단계에서 읽는다, 부모
  *      Constraints clamp 차단). padded size = `cumulativeContentSize + 2 * visibleSize`
  *      (좌상/우하 각 1 viewport-worth 시각 cover — viewport top/left 가 content origin 위/좌측
  *      으로 panning 가능한 영역에서 underdraw 차단).
- *    - [androidx.compose.ui.graphics.graphicsLayer] 로 [TransformState.scale] /
- *      [TransformState.offsetX] / [TransformState.offsetY] 가 GPU layer 수준 합성. translation
+ *    - 블록형 [androidx.compose.ui.graphics.graphicsLayer] 로 [TransformState.scale] /
+ *      [TransformState.offsetX] / [TransformState.offsetY] 가 GPU layer 수준 합성(layer 속성 갱신 단계에서 읽는다 —
+ *      pan · pinch 프레임이 이 Composable 을 다시 구성하지 않는다). translation
  *      산식 = `((-offsetX - visibleW) * scale, (-offsetY - visibleH) * scale)` — padded inner
  *      Box (0, 0) 이 viewport `(-visibleW * scale, -visibleH * scale)` 에 위치되어, padded 안
  *      `(visibleW, visibleH)` 위치 (= content origin) 이 viewport (0, 0) 에 정합 (offsetX/Y = 0
@@ -174,13 +180,13 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *      centroid 보정은 viewportCascade 의 pivot = centroid − Px / − Py 가 담당하고,
  *      [TransformState.zoom] 은 origin-relative pivot 순수 계약 (domain) 을 유지한다.
  *    - inner Box 의 자식으로 안 [Canvas] — content-anchored sub-Box 와 같은 content origin 배치
- *      (`offset(visibleW, visibleH).size(노드 예산 절사 cumulativeW, cumulativeH)`) 라 Canvas (0, 0) =
+ *      (`배치(visibleW, visibleH) · size(노드 예산 절사 cumulativeW, cumulativeH)`) 라 Canvas (0, 0) =
  *      content origin 이고, [RenderingPipeline.renderViewport] 의 content-pixel 좌표
  *      (`canvas.translate(o.x, o.y)`, 각 page 의 [PageViewport.pageOriginContentPx]) 가 원점 이동 없이
  *      자연 정합. 노드 크기와 그리기 본문이 배율과 무관하므로 pinch 는 배치 offset 만 바꾸고 본문을
  *      다시 기록하지 않는다.
  *    - inner Box 의 자식으로 content-anchored sub-Box (modifier = 같은 content origin 배치
- *      `offset(visibleW, visibleH).size(cumulativeW, cumulativeH)`) — sub-Box origin = inner
+ *      `배치(visibleW, visibleH) · size(cumulativeW, cumulativeH)`) — sub-Box origin = inner
  *      Box (visibleW, visibleH) = content origin, sub-Box size = (cumulativeW, cumulativeH).
  *      sub-Box 의 자식 시각 Layer ([CursorLayer] / [InkPreviewLayer] / [ShapeLayer] /
  *      [ImageLayer]) 의 fillMaxSize Layer (0, 0) = content origin → page-local pixel +
@@ -297,8 +303,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * | outer Box | viewport pixel size (screen space) + viewport clip 면 |
  * | outer pointerInput Layer | screen space (zoomed) — inverse 는 [InputCoordinateResolver.contentPixelToPageLocalEMU] 안 transformState 인자 cascading 으로 처리 |
  * | inner Box graphicsLayer translation | `((-offsetX - visibleW) * scale, (-offsetY - visibleH) * scale)` — content origin (= padded 안 (visibleW, visibleH)) 이 viewport (0, 0) 정합 (offsetX/Y = 0 시점) |
- * | 안 Canvas | content-anchored sub-Box 와 같은 `offset(visibleW, visibleH).size(cumulativeW, cumulativeH)` — Canvas (0, 0) = content origin → [RenderingPipeline.renderViewport] 의 content-pixel 좌표 자연 정합(그리기 본문은 원점을 옮기지 않는다) |
- * | content-anchored sub-Box | `offset(visibleW, visibleH).size(cumulativeW, cumulativeH)` — sub-Box origin = content origin, 자식 시각 Layer 의 fillMaxSize Layer (0, 0) = content origin |
+ * | 안 Canvas | content-anchored sub-Box 와 같은 `배치(visibleW, visibleH) · size(cumulativeW, cumulativeH)` — Canvas (0, 0) = content origin → [RenderingPipeline.renderViewport] 의 content-pixel 좌표 자연 정합(그리기 본문은 원점을 옮기지 않는다) |
+ * | content-anchored sub-Box | `배치(visibleW, visibleH) · size(cumulativeW, cumulativeH)` — sub-Box origin = content origin, 자식 시각 Layer 의 fillMaxSize Layer (0, 0) = content origin |
  *
  * # ShapeLayer / ImageLayer 의 transformState = IDENTITY (graphicsLayer 중복 적용 방지)
  *
@@ -387,8 +393,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *   type-무관 단일 진입점으로 사용한다. nullable + default null — null 시 element 선택·변형 경로 비활성.
  * @param selectedElementContextMenuRequest EditorScreen 이 single-collect 한 선택 element context
  *   menu 통합 신호 (대상 element id 만 전달 — 기하 무포함). non-null + id 가 선택 element SSoT
- *   (`selectedShapeElement`/`selectedImageElement`) 와 대조 일치 시 그 element 의 bounds + transform
- *   에서 anchor 를 산출해 [SelectedElementContextMenu] Popup 을 표시한다. null 이거나 id 불일치(stale)
+ *   ([ShapeViewModel.selectedShapeElement] / [ImageViewModel.selectedImageElement] 의 collect State)와 대조 일치 시
+ *   그 element 의 bounds + transform 에서 anchor 를 산출해 [SelectedElementContextMenu] Popup 을 표시한다 — 대조 ·
+ *   산출은 [SelectedElementContextMenuHost] 스코프 안에서 한다. null 이거나 id 불일치(stale)
  *   시 메뉴 미표시.
  * @param selectedElementMenuActions context menu 에 노출할 액션 목록. EditorScreen 이 활성 신호의
  *   element type 에 따라 구성한다 (이미지 = 자르기 + 순서 4항목 + 삭제, 도형 = 순서 4항목 + 삭제).
@@ -556,6 +563,8 @@ fun EditorCanvas(
     onDocumentColorSnapshotProviderChanged: ((suspend () -> DocumentColorSnapshot?)?) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    // 재구성 계측 — 이 본문이 실행될 때마다 구간 하나(프레임 측정 · 재구성 가드가 센다)
+    trace(TraceSectionNames.COMPOSE_EDITOR_CANVAS) {}
     // DPI SSoT — Editor 매체는 Compose LocalDensity 기반.
     //   ViewportCalculator.computeCumulativeContentHeightPx 호출 시 동일 dpi 명시 전달 — dpi SSoT 단일화.
     val density = LocalDensity.current
@@ -680,13 +689,22 @@ fun EditorCanvas(
     //   전이보다 먼저, 같은 입력 처리 안에서 반영된다(editor Spec §11.6 `I-EE9`, editor Spec §28.6). 그래서
     //   게이트가 꺼지는 재구성은 이미 커밋된 문서를 본다 — 대기 상태를 두지 않는다.
     //
-    // 입력: shapeMode / imageMode(controller.mode) + 선택 element. shapeViewModel / imageViewModel
+    // 입력: shapeMode / imageMode(controller.mode) + 선택 element id. shapeViewModel / imageViewModel
     //   부재 시 IDLE·null 기본값 → ephemeral-active 0.
+    //
+    // 선택 element 값은 이동 · 크기 · 회전 · crop 드래그 프레임마다 새 값이 된다. 이 본문은 그 값을 읽지 않는다 —
+    //   읽으면 드래그 프레임마다 이 함수 전체가 다시 구성된다. 수집은 State 로만 받고, 본문이 쓰는 id 는 파생 상태로
+    //   좁힌다(같은 id 면 무효화하지 않는다). element 값은 그리는 레이어(ShapeLayer · ImageLayer)가 그리기 단계에서
+    //   같은 State 를 읽는다 — 한 프레임 안에서 composition(mode · id)이 먼저 끝나고 그리기가 뒤따르므로 게이트와
+    //   레이어는 같은 프레임 값을 본다.
     // ============================================================================
     val shapeMode by (shapeViewModel?.shapeMode
         ?: remember { MutableStateFlow(ElementTransformMode.IDLE) }).collectAsState()
-    val selectedShapeElement by (shapeViewModel?.selectedShapeElement
+    val selectedShapeElementState: State<ShapeElement?> = (shapeViewModel?.selectedShapeElement
         ?: remember { MutableStateFlow<ShapeElement?>(null) }).collectAsState()
+    val selectedShapeId: ElementId? by remember(selectedShapeElementState) {
+        derivedStateOf { selectedShapeElementState.value?.id }
+    }
     val shapeEphemeralActive = shapeMode.isTransforming
     // 선택 도형의 ephemeral owner override(cross-page 재귀속 채널). idle 은 null → 소비 site 가
     //   `?: document.findOwnerPageId(id)` 로 committed owner 로 fallback(단일 소스 결합).
@@ -695,8 +713,11 @@ fun EditorCanvas(
 
     val imageMode by (imageViewModel?.imageMode
         ?: remember { MutableStateFlow(ElementTransformMode.IDLE) }).collectAsState()
-    val selectedImageElement by (imageViewModel?.selectedImageElement
+    val selectedImageElementState: State<ImageElement?> = (imageViewModel?.selectedImageElement
         ?: remember { MutableStateFlow<ImageElement?>(null) }).collectAsState()
+    val selectedImageId: ElementId? by remember(selectedImageElementState) {
+        derivedStateOf { selectedImageElementState.value?.id }
+    }
     val imageEphemeralActive = imageMode.isTransforming
     // crop 편집(CROPPING) 프리뷰 게이트 — imageMode.isCropping 단일 참조. true 인 동안 ImageLayer 가
     //   committed·resize-핸들 대신 편집 전용 프리뷰(full source + dim + crop 창 + crop 핸들)를 그린다.
@@ -716,29 +737,29 @@ fun EditorCanvas(
     //       전달한다 — `?: PointPx.ORIGIN` 으로 접지 않는다(1페이지 밴드 오위치 재생산 통로
     //       폐쇄). 소비 레이어(ShapeLayer/ImageLayer)가 null 프레임을 그리지 않는다.
     val shapeOwnerPageOriginContentPx: PointPx? = remember(
-        selectedShapeElement?.id, shapeEphemeralOwnerPageId, document, dpi, appliedAxis
+        selectedShapeId, shapeEphemeralOwnerPageId, document, dpi, appliedAxis
     ) {
         val ownerId = shapeEphemeralOwnerPageId
-            ?: selectedShapeElement?.id?.let { document.findOwnerPageId(it) }
+            ?: selectedShapeId?.let { document.findOwnerPageId(it) }
         ownerId?.let { inputCoordinateResolver.pageOriginContentPx(document, it, dpi) }
     }
     val imageOwnerPageOriginContentPx: PointPx? = remember(
-        selectedImageElement?.id, imageEphemeralOwnerPageId, document, dpi, appliedAxis
+        selectedImageId, imageEphemeralOwnerPageId, document, dpi, appliedAxis
     ) {
         val ownerId = imageEphemeralOwnerPageId
-            ?: selectedImageElement?.id?.let { document.findOwnerPageId(it) }
+            ?: selectedImageId?.let { document.findOwnerPageId(it) }
         ownerId?.let { inputCoordinateResolver.pageOriginContentPx(document, it, dpi) }
     }
 
     // committed 합성에서 제외할 element id set — ephemeral-active 동안 해당 선택 element id 를
     //   포함한다. ephemeral-body 가 본체를 인계하는 구간이므로 committed 합성에서 제외(이중 렌더 회피).
     val skipElementIds: Set<ElementId> = remember(
-        shapeEphemeralActive, selectedShapeElement?.id,
-        imageEphemeralActive, selectedImageElement?.id
+        shapeEphemeralActive, selectedShapeId,
+        imageEphemeralActive, selectedImageId
     ) {
         buildSet {
-            if (shapeEphemeralActive) selectedShapeElement?.id?.let { add(it) }
-            if (imageEphemeralActive) selectedImageElement?.id?.let { add(it) }
+            if (shapeEphemeralActive) selectedShapeId?.let { add(it) }
+            if (imageEphemeralActive) selectedImageId?.let { add(it) }
         }
     }
 
@@ -808,9 +829,14 @@ fun EditorCanvas(
     //   계층의 배치 진입 provider 가 같은 권위를 읽는다(provider 는 호출 시점에 StateFlow 값을 직접 읽는다).
     val placementActive = imageViewModel?.pendingPlacement?.collectAsState()?.value != null
     // 배치 고스트 — 페이지를 누르고 있는 동안만 있다. 원점은 고스트 페이지의 content 원점이다.
-    val placementGhost = imageViewModel?.placementGhost?.collectAsState()?.value
-    val placementGhostOriginContentPx: PointPx? = remember(placementGhost?.pageId, document, dpi, appliedAxis) {
-        placementGhost?.pageId?.let { inputCoordinateResolver.pageOriginContentPx(document, it, dpi) }
+    //   고스트는 끄는 프레임마다 새 값이 된다. 이 본문은 고스트의 페이지 id 만 파생 상태로 읽고(같은 페이지면 무효화하지
+    //   않는다), 고스트 값은 [ImagePlacementGhostLayer] 가 그리기 단계에서 같은 State 를 읽는다.
+    val placementGhostState: State<PlacementGhost?>? = imageViewModel?.placementGhost?.collectAsState()
+    val placementGhostPageId: PageId? by remember(placementGhostState) {
+        derivedStateOf { placementGhostState?.value?.pageId }
+    }
+    val placementGhostOriginContentPx: PointPx? = remember(placementGhostPageId, document, dpi, appliedAxis) {
+        placementGhostPageId?.let { inputCoordinateResolver.pageOriginContentPx(document, it, dpi) }
     }
 
     // 재열기 복원 앵커·캡처 콜백의 fresh read — currentDocument 등과 동형(Compose stale closure
@@ -1145,23 +1171,31 @@ fun EditorCanvas(
     }
 
     // 가시 [PageViewport] list — culling 의 주축 offset 은 [transformState] 에서 읽는다
-    //   (page scroll = TransformState 단독 SSoT). remember 키 중 하나가 바뀔 때마다 재산출하되, 같은 페이지 · 같은 원점이면
+    //   (page scroll = TransformState 단독 SSoT). 변환 · viewport 크기가 바뀌면 다시 산출하되, 같은 페이지 · 같은 원점이면
     //   직전 목록 인스턴스를 그대로 쓴다([ViewportPagesReuse]) — 목록 인스턴스가 콘텐츠 Canvas 그리기 람다의 키 가운데
     //   하나라, 가시 페이지가 그대로인 pan · 확대 프레임에 목록 때문에 본문을 다시 기록하지 않는다.
+    //
+    // 산출은 파생 상태다 — 변환은 pan · pinch 프레임마다 바뀌지만 이 본문은 변환을 읽지 않고 목록 값만 읽는다. 같은 인스턴스면
+    //   파생 값이 같아 본문을 무효화하지 않으므로, 가시 페이지가 그대로인 프레임에는 이 함수가 다시 구성되지 않는다. 목록은
+    //   위임(`by`)이 아니라 `.value` 로 한 번 읽어 지역 값으로 둔다 — 위임 지역값을 람다가 참조하면 람다는 목록이 아니라
+    //   State 객체를 캡처해, 콘텐츠 Canvas 그리기 람다의 키에서 목록 정체성이 빠진다.
     val viewportPagesReuse = remember { ViewportPagesReuse() }
-    val viewportPages = remember(document, transformState, viewportSize, dpi, appliedAxis) {
-        // 재산출 횟수가 프레임 측정의 지표다(구간은 remember 재계산 때만 생긴다)
-        trace(TraceSectionNames.PAGE_VIEWPORTS) {
-            viewportPagesReuse.reuseIfSame(
-                viewportCalculator.getPageViewports(
-                    document = document,
-                    transformState = transformState,
-                    viewportSize = viewportSize,
-                    dpi = dpi
+    val viewportPagesState: State<List<PageViewport>> = remember(document, dpi, appliedAxis, viewportCalculator) {
+        derivedStateOf {
+            // 재산출 횟수가 프레임 측정의 지표다(구간은 변환 · viewport 크기 · 문서 · dpi · 축이 바뀐 뒤 다시 산출할 때만 생긴다)
+            trace(TraceSectionNames.PAGE_VIEWPORTS) {
+                viewportPagesReuse.reuseIfSame(
+                    viewportCalculator.getPageViewports(
+                        document = document,
+                        transformState = transformState,
+                        viewportSize = viewportSize,
+                        dpi = dpi
+                    )
                 )
-            )
+            }
         }
     }
+    val viewportPages: List<PageViewport> = viewportPagesState.value
 
     // 보이는 페이지 집합 — 원본 상주 관리자의 입력. 가시 페이지가 그대로면 목록 인스턴스가 같아 다시 산출하지 않고, 페이지가
     //   바뀌어도 집합이 같으면 키가 같아 다시 넘기지 않는다.
@@ -1218,21 +1252,27 @@ fun EditorCanvas(
     //   Y, 좌우 = X). 교차축은 보지 않는다 — 크기가 작은 page 옆 교차축 회색도 그 page 소속이다. 중앙점이
     //   첫 가시 페이지 주축 시작보다 앞인 경우는 `?: first()` 로 첫 가시 페이지 귀속 — pan 경계가 화면
     //   중앙을 문서 범위 안에 두므로 방어 갈래다.
-    val currentVisiblePageId: PageId? = remember(viewportPages, transformState, viewportSize, appliedAxis) {
-        if (viewportPages.isEmpty()) null
-        else {
-            val pivot = ViewportPivot.center(viewportSize)
-            val (centerContentX, centerContentY) = transformState.screenToContent(
-                screenX = pivot.x,
-                screenY = pivot.y,
-                transformOriginX = pivot.x,
-                transformOriginY = pivot.y
-            )
-            val centerMain = appliedAxis.main(centerContentX, centerContentY)
-            (viewportPages.lastOrNull { appliedAxis.main(it.pageOriginContentPx.x, it.pageOriginContentPx.y) <= centerMain }
-                ?: viewportPages.first()).page.id
+    //   산출은 파생 상태다 — 변환이 바뀌는 프레임에도 이 본문은 결과 페이지 id 만 읽어, 같은 페이지면 다시 구성되지 않는다. 목록은 파생
+    //   목록 State 를 읽는다(지역 viewportPages 를 캡처하면 첫 구성의 목록에 고정된다).
+    val currentVisiblePageIdState: State<PageId?> = remember(viewportPagesState) {
+        derivedStateOf {
+            val pages = viewportPagesState.value
+            if (pages.isEmpty()) null
+            else {
+                val pivot = ViewportPivot.center(viewportSize)
+                val (centerContentX, centerContentY) = transformState.screenToContent(
+                    screenX = pivot.x,
+                    screenY = pivot.y,
+                    transformOriginX = pivot.x,
+                    transformOriginY = pivot.y
+                )
+                val centerMain = appliedAxis.main(centerContentX, centerContentY)
+                (pages.lastOrNull { appliedAxis.main(it.pageOriginContentPx.x, it.pageOriginContentPx.y) <= centerMain }
+                    ?: pages.first()).page.id
+            }
         }
     }
+    val currentVisiblePageId: PageId? = currentVisiblePageIdState.value
     // 변화 기반 상향 통지 — 페이지 경계 교차 시에만 발화 (keyed LaunchedEffect). pan 프레임마다
     //   EditorScreen (3단 레이아웃 조상) 재구성을 유발하지 않는다 (120Hz 목표 보존).
     LaunchedEffect(currentVisiblePageId) {
@@ -1670,10 +1710,21 @@ fun EditorCanvas(
         //   첫 page 원점(top-left, Y 성분 0) = viewport (0, visibleH) (top half = padding
         //                                              영역 자연 cover, 빈 영역 노출 0)
         // ============================================================================
-        val (visibleWidthPx, visibleHeightPx) = transformState.visibleSize(
-            viewportWidthPx = viewportSize.width.toFloat(),
-            viewportHeightPx = viewportSize.height.toFloat()
-        )
+        //
+        // ## 읽는 단계 — composition 밖
+        //
+        // 변환은 pan · pinch 프레임마다 바뀐다. 이 본문은 변환에서 나온 값을 읽지 않는다 — 읽으면 프레임마다 이 함수 전체가
+        //   다시 구성된다. 아래 세 값은 파생 상태이고, 읽는 곳은 layer 속성 갱신 블록(배율 · 이동 · transformOrigin) ·
+        //   layout 블록(padded 치수 · content origin 배치) · 그리기 단계(배치 dim 바깥 사각형)뿐이다. 산출 함수는 그대로다.
+        // ============================================================================
+        val visibleSizeState: State<Pair<Float, Float>> = remember {
+            derivedStateOf {
+                transformState.visibleSize(
+                    viewportWidthPx = viewportSize.width.toFloat(),
+                    viewportHeightPx = viewportSize.height.toFloat()
+                )
+            }
+        }
 
         // graphicsLayer 합성 스칼라의 단일 산출 권위 — scale / translation / transformOrigin /
         //   padded 치수를 [TransformState.graphicsLayerSpec] 한 번 호출로 묶어 받는다. 점변환
@@ -1681,24 +1732,37 @@ fun EditorCanvas(
         //   하므로 정변환 권위가 TransformState 단일점에 수렴한다
         //   (참고: renderer Spec §8.6.2 INV-B). IntSize → Float unwrap 은 presentation 잔류
         //   (Domain 순수성, DIP).
-        val gfx = transformState.graphicsLayerSpec(
-            viewportWidthPx = viewportSize.width.toFloat(),
-            viewportHeightPx = viewportSize.height.toFloat(),
-            cumulativeContentWidthPx = cumulativeContentWidthPx,
-            cumulativeContentHeightPx = cumulativeContentHeightPx,
-            maxNodeExtentPx = ContentCanvasNodeExtentBudget.MAX_NODE_EXTENT_PX
-        )
+        val graphicsLayerSpecState: State<GraphicsLayerSpec> = remember(cumulativeContentWidthPx, cumulativeContentHeightPx) {
+            derivedStateOf {
+                transformState.graphicsLayerSpec(
+                    viewportWidthPx = viewportSize.width.toFloat(),
+                    viewportHeightPx = viewportSize.height.toFloat(),
+                    cumulativeContentWidthPx = cumulativeContentWidthPx,
+                    cumulativeContentHeightPx = cumulativeContentHeightPx,
+                    maxNodeExtentPx = ContentCanvasNodeExtentBudget.MAX_NODE_EXTENT_PX
+                )
+            }
+        }
+        // padded 치수만 — 배율 · viewport 크기 · 문서 치수가 바뀔 때만 값이 바뀐다(pan 은 이동만 바꿔 같은 값이라 inner Box 를
+        //   다시 측정하지 않는다). inner Box 의 layout 블록이 읽는다.
+        val paddedSizeState: State<Pair<Float, Float>> = remember(graphicsLayerSpecState) {
+            derivedStateOf {
+                val gfx = graphicsLayerSpecState.value
+                gfx.paddedWidth to
+                    gfx.paddedHeight
+            }
+        }
 
         // ============================================================================
         // inner Box (graphicsLayer 묶음) — 시각 Layer 영역 (zoomed).
         //
         // ## modifier chain
         //
-        // - [androidx.compose.foundation.layout.requiredSize] — 부모 Constraints 무시 (override)
+        // - padded 고정 크기 layout 블록(`requiredSize` 와 같은 동작) — 부모 Constraints 무시 (override)
         //   하고 자식의 desired size (paddedW, paddedH) 강제 layout 보장. 부모 outer Box 의
         //   Constraints 가 [Modifier.width().height()] 에 `coerceIn(0, viewportW)` 적용되는
         //   path 차단 → padded 영역 보장.
-        // - [androidx.compose.ui.graphics.graphicsLayer] — [TransformState.scale] /
+        // - 블록형 [androidx.compose.ui.graphics.graphicsLayer] — [TransformState.scale] /
         //   translation / TransformOrigin 을 GPU layer 합성. translation 산식
         //   `((-offsetX - visibleW) * scale, (-offsetY - visibleH) * scale)` —
         //   offsetX/Y = 0 시점에 padded 안 (visibleW, visibleH) 위치 (= content origin) 가
@@ -1725,7 +1789,7 @@ fun EditorCanvas(
                 .testTag(EditorCanvasTestTags.GRAPHICS_LAYER_BOX)
                 // ## layout origin 을 viewport (0, 0) 에 고정 (overflow-centering override)
                 //
-                // 아래 requiredSize 의 padded 치수(gfx.paddedWidth × gfx.paddedHeight)는
+                // 아래 고정 크기 layout 블록의 padded 치수(paddedWidth × paddedHeight)는
                 // 부모 outer Box 의 incoming constraints(viewport 크기)를 초과한다. 자식이 constraints
                 // 를 어기면 layout system 은 이를 부모로부터 숨기고 부모가 할당한 공간 안에서 자식을
                 // **center 정렬**한다(문서화된 거동). 그 결과 layout origin 이 viewport(0,0)이 아니라
@@ -1735,8 +1799,8 @@ fun EditorCanvas(
                 // wrapContentSize(TopStart) 로 이 overflow-centering 을 override 하여 oversized
                 // placeable 을 TopStart(viewport 좌상단 = (0,0))에 배치한다. modifier chain 은
                 // constraints 를 outer→inner 로 하향 전달하므로 wrapContentSize 는 자신이 다스릴
-                // requiredSize 보다 **바깥쪽(먼저 선언)** 이어야 한다. graphicsLayer 는
-                // requiredSize 안쪽(나중)에 유지 — wrapContentSize 는 layout placement(origin)만
+                // 고정 크기 layout 블록보다 **바깥쪽(먼저 선언)** 이어야 한다. graphicsLayer 는
+                // 그 안쪽(나중)에 유지 — wrapContentSize 는 layout placement(origin)만
                 // 보정하고 transform 영역(scale/translation/transformOrigin)에는 개입하지 않는다.
                 //
                 // unbounded = true 의무: false 면 incoming max(viewport)가 재개입하여 padded cover
@@ -1745,20 +1809,29 @@ fun EditorCanvas(
                 // — 노드 치수는 래스터 절단면이 아니므로(clip 소유는 VIEWPORT_BOX 단독, ADR-0026) 시각
                 // 여유의 실효는 실기기 관측이 1차 근거다.
                 .wrapContentSize(align = Alignment.TopStart, unbounded = true)
-                .requiredSize(
-                    width = with(density) { gfx.paddedWidth.toDp() },
-                    height = with(density) { gfx.paddedHeight.toDp() }
-                )
-                .graphicsLayer(
-                    scaleX = gfx.scale,
-                    scaleY = gfx.scale,
+                // padded 치수로 고정 크기 측정 — padded 치수를 dp 로 넘긴 `requiredSize` 와 같은 동작(들어오는
+                //   constraints 를 무시하는 고정 constraints 로 자식을 재고 (0, 0) 에 놓는다)을 layout 단계 읽기로 한다.
+                //   dp 를 거쳐 정수 px 로 반올림하는 것도 같다. padded 치수만 읽으므로 pan 프레임(이동만 바뀐다)에는 다시
+                //   측정하지 않는다.
+                .layout { measurable, _ ->
+                    val (paddedWidth, paddedHeight) = paddedSizeState.value
+                    val width = paddedWidth.toDp().roundToPx().coerceAtLeast(0)
+                    val height = paddedHeight.toDp().roundToPx().coerceAtLeast(0)
+                    val placeable = measurable.measure(Constraints.fixed(width, height))
+                    layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
+                }
+                // 블록형 — 배율 · 이동 · transformOrigin 을 layer 속성 갱신 단계에서 읽는다(값은 graphicsLayerSpec 그대로).
+                .graphicsLayer {
+                    val gfx = graphicsLayerSpecState.value
+                    scaleX = gfx.scale
+                    scaleY = gfx.scale
                     // padded inner Box (0, 0) 이 viewport `(-visibleW * scale, -visibleH * scale)`
                     //   에 위치 → padded 안 (visibleW, visibleH) (= content origin) 이 viewport
                     //   `(-offsetX * scale, -offsetY * scale)` 정합. offsetX/Y = 0 시점에 content
                     //   origin = viewport (0, 0). offsetY = -visibleH 시점에 content origin =
                     //   viewport (0, visibleH) — 1 viewport 시각 여유 자연 cover.
-                    translationX = gfx.translationX,
-                    translationY = gfx.translationY,
+                    translationX = gfx.translationX
+                    translationY = gfx.translationY
                     // graphicsLayer pivot 을 viewport 중앙 screen point (Px, Py) 에 고정한다.
                     //   (Px, Py) = (originScreenX, originScreenY) = viewport / 2 (center-pivot SSoT).
                     //   fraction 은 동일 화면점을 layer-local 비율로 표현 → (Px / paddedW, Py / paddedH).
@@ -1770,12 +1843,12 @@ fun EditorCanvas(
                         pivotFractionX = gfx.originFractionX,
                         pivotFractionY = gfx.originFractionY
                     )
-                )
+                }
         ) {
             // ============================================================================
             // content origin 배치 — 페이지 chrome 레이어 · 안 Canvas · content-anchored sub-Box 가 같은 값 하나를 쓴다.
             //
-            //   .offset(visibleW, visibleH) — 노드 origin = inner Box (visibleW, visibleH) = content origin
+            //   배치 (visibleW, visibleH) — 노드 origin = inner Box (visibleW, visibleH) = content origin
             //   .size(노드 예산 절사 cumulativeW, cumulativeH) — 노드 크기 = content 영역
             //
             // 크기는 문서 · dpi · 축만의 함수라 배율과 무관하고, 배율이 바뀌면(pinch) 배치 offset 만 바뀐다. 배치만 바뀐
@@ -1784,10 +1857,15 @@ fun EditorCanvas(
             //   같은 origin).
             // ============================================================================
             val contentOriginPlacement = Modifier
-                .offset(
-                    x = with(density) { visibleWidthPx.toDp() },
-                    y = with(density) { visibleHeightPx.toDp() }
-                )
+                // visibleW · visibleH 를 dp 로 넘긴 `offset` 과 같은 배치(dp 를 거친 정수 px · placeRelative · layer 없음)를
+                //   layout 단계 읽기로 한다. 람다형 offset 은 배치 layer 를 더 만들어(placeRelativeWithLayer) 쓰지 않는다.
+                .layout { measurable, constraints ->
+                    val (visibleWidthPx, visibleHeightPx) = visibleSizeState.value
+                    val placeable = measurable.measure(constraints)
+                    layout(placeable.width, placeable.height) {
+                        placeable.placeRelative(visibleWidthPx.toDp().roundToPx(), visibleHeightPx.toDp().roundToPx())
+                    }
+                }
                 .size(
                     width = with(density) { nodeContentWidthPx.toDp() },
                     height = with(density) { nodeContentHeightPx.toDp() }
@@ -2032,10 +2110,10 @@ fun EditorCanvas(
             //
             // 책임: 도형 live preview + selected handles 시각화 (SRP). [ShapeViewModel.liveShapeState]
             // (도형 그리기 중 실시간 preview) + [ShapeViewModel.selectedShapeElement] (선택된 도형의
-            // 편집 핸들) 를 [collectAsState] 로 수집 후 [ShapeRenderer.renderLiveShape] /
-            // [ShapeRenderer.renderHandles] 위임. InputMode 결합 분기 부재 — StateFlow non-null
-            // 시 자연 시각화 (InputMode = ShapeDrawing 진입 시 liveShapeState 활성, 다른 InputMode
-            // 에서도 selectedShapeElement 핸들 표시 보존).
+            // 편집 핸들) 를 State 로 수집하고, 레이어가 그리기 단계에서 그 값을 읽어 [ShapeRenderer.renderLiveShape] /
+            // [ShapeRenderer.renderHandles] 에 위임한다 — 드래그 점마다 바뀌는 두 값이 이 본문을 다시 구성하지 않는다.
+            // InputMode 결합 분기 부재 — StateFlow non-null 시 자연 시각화 (InputMode = ShapeDrawing 진입 시
+            // liveShapeState 활성, 다른 InputMode 에서도 선택 도형 핸들 표시 보존).
             //
             // graphicsLayer transform 영역 안 → zoom + pan 시 도형 preview / 핸들 도 page 따라감.
             // [transformState] 인자 = [TransformState.IDENTITY] 명시 → `withViewportTransform` 의
@@ -2044,29 +2122,31 @@ fun EditorCanvas(
             // defensive guard — shapeViewModel + shapeRenderer 모두 non-null 시 진입.
             // ============================================================================
             if (shapeViewModel != null && shapeRenderer != null) {
-                val liveShapeState by shapeViewModel.liveShapeState.collectAsState()
+                val liveShapeStateState: State<LiveShapeState?> = shapeViewModel.liveShapeState.collectAsState()
                 // liveShape 프리뷰의 owner 원점 — LiveShapeState.ownerPageId(그리기 시작 시점
-                //   각인값)만을 소비한다(선택 도형 owner 항과 별도 SSoT). remember key 가
-                //   ownerPageId(stroke 중 불변)라 드래그 프레임마다 재해석하지 않는다(120Hz 예산
-                //   무접촉). null(owner 미해결)이면 ShapeLayer 의 liveShape 블록이 그 프레임
-                //   진입하지 않는다(원점 fallback 대입 경로 자체가 없다).
+                //   각인값)만을 소비한다(선택 도형 owner 항과 별도 SSoT). 이 본문은 그 페이지 id 만 파생 상태로
+                //   읽어(stroke 중 불변) 드래그 프레임마다 다시 구성되지 않는다(120Hz 예산 무접촉). null(owner
+                //   미해결)이면 ShapeLayer 의 liveShape 블록이 그 프레임 진입하지 않는다(원점 fallback 대입 경로 자체가 없다).
+                val liveShapeOwnerPageId: PageId? by remember(liveShapeStateState) {
+                    derivedStateOf { liveShapeStateState.value?.ownerPageId }
+                }
                 val liveShapeOwnerPageOriginContentPx: PointPx? = remember(
-                    liveShapeState?.ownerPageId, document, dpi, appliedAxis
+                    liveShapeOwnerPageId, document, dpi, appliedAxis
                 ) {
-                    liveShapeState?.ownerPageId?.let {
+                    liveShapeOwnerPageId?.let {
                         inputCoordinateResolver.pageOriginContentPx(document, it, dpi)
                     }
                 }
-                // selectedShapeElement / shapeEphemeralActive / mediaContext 는 상위 스코프에서
-                //   산출(게이팅 SSoT) — 동일 ephemeralActive 값을 본체 skip([renderViewport])과
-                //   ephemeral-body(본 Layer)가 단일 참조한다.
+                // shapeEphemeralActive / mediaContext 는 상위 스코프에서 산출(게이팅 SSoT) — 동일 ephemeralActive
+                //   값을 본체 skip([renderViewport])과 ephemeral-body(본 Layer)가 단일 참조한다. 선택 도형 · 미리보기
+                //   값은 provider 로 넘겨 레이어가 그리기 단계에서 읽는다.
                 ShapeLayer(
-                    liveShapeState = liveShapeState,
+                    liveShapeState = { liveShapeStateState.value },
                     // null 이면 ShapeLayer 의 liveShape 블록이 진입하지 않는다 — fallback 대입
                     //   경로 자체가 없다(호출부에서 liveShapeState 를 null 로 치환하는 "두 표현식
                     //   동기화" 규율에 맡기지 않는다).
                     liveShapeOwnerPageOriginContentPx = liveShapeOwnerPageOriginContentPx,
-                    selectedShapeElement = selectedShapeElement,
+                    selectedShapeElement = { selectedShapeElementState.value },
                     shapeEphemeralActive = shapeEphemeralActive,
                     ownerPageOriginContentPx = shapeOwnerPageOriginContentPx,
                     mediaContext = mediaContext,
@@ -2083,7 +2163,8 @@ fun EditorCanvas(
             // [ImageLayer] (Z=2.7) always-on placement — sub-Box sibling.
             //
             // 책임: 선택된 이미지의 편집 핸들 시각화 (SRP). [ImageViewModel.selectedImageElement]
-            // 를 [collectAsState] 로 수집 후 [ImageRenderer.renderHandles] 위임. 이미지 본문
+            // 를 State 로 수집하고, 레이어가 그리기 단계에서 그 값을 읽어 [ImageRenderer.renderHandles] 에 위임한다
+            // (드래그 프레임마다 바뀌는 값이 이 본문을 다시 구성하지 않는다). 이미지 본문
             // (image bitmap) 자체의 렌더링은 [RenderingPipeline.renderViewport] (Canvas Z=0~2
             // 영역) 가 담당 — 본 Layer 는 편집 핸들 책임만.
             //
@@ -2096,11 +2177,11 @@ fun EditorCanvas(
             // defensive guard — imageViewModel + imageRenderer 모두 non-null 시 진입.
             // ============================================================================
             if (imageViewModel != null && imageRenderer != null) {
-                // selectedImageElement / imageEphemeralActive / mediaContext 는 상위 스코프에서
-                //   산출(게이팅 SSoT) — 동일 ephemeralActive 값을 본체 skip([renderViewport])과
-                //   ephemeral-body(본 Layer)가 단일 참조한다.
+                // imageEphemeralActive / mediaContext 는 상위 스코프에서 산출(게이팅 SSoT) — 동일 ephemeralActive
+                //   값을 본체 skip([renderViewport])과 ephemeral-body(본 Layer)가 단일 참조한다. 선택 이미지 값은
+                //   provider 로 넘겨 레이어가 그리기 단계에서 읽는다.
                 ImageLayer(
-                    selectedImageElement = selectedImageElement,
+                    selectedImageElement = { selectedImageElementState.value },
                     imageEphemeralActive = imageEphemeralActive,
                     ownerPageOriginContentPx = imageOwnerPageOriginContentPx,
                     mediaContext = mediaContext,
@@ -2125,12 +2206,16 @@ fun EditorCanvas(
             // ============================================================================
             if (placementActive && imageRenderer != null) {
                 ImagePlacementDimLayer(
-                    outer = RectPx(
-                        left = -visibleWidthPx,
-                        top = -visibleHeightPx,
-                        right = cumulativeContentWidthPx + visibleWidthPx,
-                        bottom = cumulativeContentHeightPx + visibleHeightPx
-                    ),
+                    // 배율에 따라 바뀌는 visibleW · visibleH 를 dim 레이어가 그리기 단계에서 읽는다
+                    outer = {
+                        val (visibleWidthPx, visibleHeightPx) = visibleSizeState.value
+                        RectPx(
+                            left = -visibleWidthPx,
+                            top = -visibleHeightPx,
+                            right = cumulativeContentWidthPx + visibleWidthPx,
+                            bottom = cumulativeContentHeightPx + visibleHeightPx
+                        )
+                    },
                     holes = visiblePageRects,
                     color = MaterialTheme.colorScheme.scrim.copy(alpha = PLACEMENT_DIM_ALPHA),
                     modifier = Modifier
@@ -2138,7 +2223,7 @@ fun EditorCanvas(
                         .zIndex(2.71f)
                 )
                 ImagePlacementGhostLayer(
-                    ghostElement = placementGhost?.element,
+                    ghostElement = { placementGhostState?.value?.element },
                     ghostPageOriginContentPx = placementGhostOriginContentPx,
                     mediaContext = mediaContext,
                     imageRenderer = imageRenderer,
@@ -2264,7 +2349,7 @@ fun EditorCanvas(
         // 선택 element context menu — window 좌표로 정변환해 상단 중앙 배치.
         //
         // [selectedElementContextMenuRequest] (대상 element id 만 전달 — 기하 무포함) 를 선택
-        // element SSoT([selectedShapeElement]/[selectedImageElement])와 타입 보존 id 대조해 그
+        // element SSoT(선택 도형 · 이미지 collect State)와 타입 보존 id 대조해 그
         // element 의 `(bounds, transform)` 을 얻고, [selectedElementMenuAnchors] (상·하 anchor 산출,
         // page-local EMU) → forward 2회([InputCoordinateResolver.pageLocalEmuToScreenPx],
         // EMU → viewport-local px) → [SelectedElementContextMenu] 의 provider(viewport-local px →
@@ -2283,8 +2368,9 @@ fun EditorCanvas(
         // forward 변환의 transformOrigin pivot 은 EditorInputLayer 의 inverse 가 소비하는 값과
         // 동일하게 [ViewportPivot.center] 를 공유한다 (forward/inverse 동일 SSoT). `transformState`
         // / `viewportSize` 는 snapshot state 이므로 zoom / pan 시 anchor 가 자동 재산출된다 — 선택
-        // element 의 기하 변화(이동·회전 commit)도 [selectedShapeElement]/[selectedImageElement]
-        // 재합성으로 동일하게 추종한다.
+        // element 의 기하 변화(이동·회전 commit)도 같은 State 를 읽어 동일하게 추종한다. 이 값들은
+        // [SelectedElementContextMenuHost] 안에서 읽는다 — 이 본문은 선택 element 값을 읽지 않으므로 메뉴의 재산출이
+        // 캔버스 본문을 다시 구성하지 않는다.
         //
         // ## Popup 은 graphicsLayer 영역 밖 (outer Box 직접 자식)
         // forward 산출값은 viewport-local px 다 — [SelectedElementContextMenu] 의 provider 가
@@ -2309,74 +2395,22 @@ fun EditorCanvas(
         // ============================================================================
         val contextMenuRequest = selectedElementContextMenuRequest
         if (contextMenuRequest != null) {
-            val geo: Pair<RectEMU, ElementTransform>? =
-                selectedShapeElement?.takeIf { it.id == contextMenuRequest.elementId }
-                    ?.let { it.bounds to it.transform }
-                    ?: selectedImageElement?.takeIf { it.id == contextMenuRequest.elementId }
-                        ?.let { it.bounds to it.transform }
-            if (geo != null) {
-                // 상·하 gap — 회전 핸들 원이 보이는 범위 전체를 비우는 상단(53dp 상당) / 핸들 원의
-                //   시각 바깥 반지름만 비우는 하단(13dp 상당)을 화면 dp 로 두고 표시 시점 배율로 EMU
-                //   화한다(텍스트 메뉴 여유 산출과 동형 3단 — dp → 화면 px(Density) → page-local
-                //   EMU(screenLengthToPageLocalEmu)). 두 값의 산식은 ElementHandleMetrics 가 소유한다.
-                val menuTopGapEmu = screenLengthToPageLocalEmu(
-                    screenPx = with(density) { ElementHandleMetrics.MENU_TOP_GAP_DP.dp.toPx() },
-                    scale = transformState.scale,
-                    dpi = dpi
-                )
-                val menuBottomGapEmu = screenLengthToPageLocalEmu(
-                    screenPx = with(density) { ElementHandleMetrics.MENU_BOTTOM_GAP_DP.dp.toPx() },
-                    scale = transformState.scale,
-                    dpi = dpi
-                )
-                val (anchorEmu, anchorBottomEmu) = selectedElementMenuAnchors(
-                    geo.first,
-                    geo.second,
-                    topGapEmu = menuTopGapEmu,
-                    bottomGapEmu = menuBottomGapEmu
-                )
-                val anchorScreenPx = inputCoordinateResolver.pageLocalEmuToScreenPx(
-                    document = document,
-                    elementId = contextMenuRequest.elementId,
-                    anchor = anchorEmu,
-                    dpi = dpi,
-                    transformStateProvider = { transformState },
-                    transformOriginScreenXProvider = { ViewportPivot.center(viewportSize).x },
-                    transformOriginScreenYProvider = { ViewportPivot.center(viewportSize).y }
-                )
-                val anchorBottomScreenPx = inputCoordinateResolver.pageLocalEmuToScreenPx(
-                    document = document,
-                    elementId = contextMenuRequest.elementId,
-                    anchor = anchorBottomEmu,
-                    dpi = dpi,
-                    transformStateProvider = { transformState },
-                    transformOriginScreenXProvider = { ViewportPivot.center(viewportSize).x },
-                    transformOriginScreenYProvider = { ViewportPivot.center(viewportSize).y }
-                )
-                if (anchorScreenPx != null && anchorBottomScreenPx != null) {
-                    SelectedElementContextMenu(
-                        anchorScreenPx = anchorScreenPx,
-                        anchorBottomScreenPx = anchorBottomScreenPx,
-                        actions = selectedElementMenuActions,
-                        isActionEnabled = isSelectedElementActionEnabled,
-                        onAction = { action ->
-                            when (action) {
-                                SelectedElementMenuAction.Crop -> onSelectedElementCrop()
-                                SelectedElementMenuAction.Delete -> onSelectedElementDelete()
-                                SelectedElementMenuAction.BringToFront ->
-                                    onSelectedElementReorder(checkNotNull(action.toOverlayReorder()))
-                                SelectedElementMenuAction.BringForward ->
-                                    onSelectedElementReorder(checkNotNull(action.toOverlayReorder()))
-                                SelectedElementMenuAction.SendBackward ->
-                                    onSelectedElementReorder(checkNotNull(action.toOverlayReorder()))
-                                SelectedElementMenuAction.SendToBack ->
-                                    onSelectedElementReorder(checkNotNull(action.toOverlayReorder()))
-                            }
-                        },
-                        onDismiss = { onSelectedElementDismiss() }
-                    )
-                }
-            }
+            SelectedElementContextMenuHost(
+                request = contextMenuRequest,
+                selectedShapeElement = selectedShapeElementState,
+                selectedImageElement = selectedImageElementState,
+                document = document,
+                dpi = dpi,
+                inputCoordinateResolver = inputCoordinateResolver,
+                transformState = { transformState },
+                viewportSize = { viewportSize },
+                actions = selectedElementMenuActions,
+                isActionEnabled = isSelectedElementActionEnabled,
+                onCrop = onSelectedElementCrop,
+                onDelete = onSelectedElementDelete,
+                onReorder = onSelectedElementReorder,
+                onDismiss = onSelectedElementDismiss,
+            )
         }
 
         // ============================================================================
@@ -2384,7 +2418,8 @@ fun EditorCanvas(
         //   (editor Spec §24.4)로 수렴한다. 두 경로 모두 같은 [layoutEngine] 인스턴스에서 rect 를
         //   얻고, [InputCoordinateResolver.pageLocalEmuToScreenPx] 의 pageId 키 overload 로
         //   viewport-local px 로 forward 한다 — 선택 element context menu 블록과 동일한
-        //   정의(anchor helper) / 산출(이 블록) / 재기준(Popup provider) 3단 구조.
+        //   정의(anchor helper) / 산출([TextContextMenuHost]) / 재기준(Popup provider) 3단 구조. 산출을 host 로 뗀 것은
+        //   메뉴가 열린 채 pan · pinch 하는 동안 배율 · 변환 읽기가 이 본문을 다시 구성하지 않게 하려는 것이다.
         //
         // TextInput 게이트 — SelectionLayer 하이라이트와 같은 InputMode 조건. 이 조건은
         //   "하이라이트 없이 메뉴만" 뿐 아니라 그 역("메뉴 없이 하이라이트만") 도 트리거 단위로
@@ -2407,74 +2442,20 @@ fun EditorCanvas(
         if (textMenuRequest != null && inputMode is InputMode.TextInput &&
             textContextMenuActions.isNotEmpty() && !currentSelectionDragActive
         ) {
-            val textMenuRects: List<PageAnchoredRect> = when (textMenuRequest) {
-                TextContextMenuRequest.Selection ->
-                    selectionFragments.flatMap { fragment ->
-                        fragment.rects.map { PageAnchoredRect(fragment.pageId, it) }
-                    }
-                // caret 갈래는 본문 상단 hoist 된 [caretPosition](caret 위치 단일 산출점)을 그대로
-                //   소비한다 — 같은 키(cursor / document / layoutEngine)로 같은
-                //   [LayoutEngine.resolveCaretPosition] 을 이 블록에서 다시 질의하면 caret 해상이
-                //   두 곳에서 파생돼 SSoT 가 깨진다(CursorLayer·추종 키와 같은 값이어야 한다).
-                TextContextMenuRequest.Caret ->
-                    caretPosition?.let { listOf(PageAnchoredRect(it.pageId, it.rect)) } ?: emptyList()
-            }
-            // 하단 anchor 핸들 여유 — Selection 갈래만. 핸들은 마지막 rect 하단에서 화면 dp 로
-            //   드리우므로(배율 무관, SelectionHandleLayer) 여유도 화면 dp 를 표시 시점 배율로 EMU 화해
-            //   더한다 — 뒤집힌(flip) 배치의 Popup 상단이 핸들 시각 하단 아래에 놓인다. Caret 갈래는
-            //   핸들이 없어 0. 상단 anchor 는 이 값과 무관하다(위쪽 배치 불변).
-            val textMenuBottomClearanceEmu = when (textMenuRequest) {
-                TextContextMenuRequest.Selection -> screenLengthToPageLocalEmu(
-                    screenPx = with(density) { TEXT_CONTEXT_MENU_HANDLE_CLEARANCE_DP.dp.toPx() },
-                    scale = transformState.scale,
-                    dpi = dpi
-                )
-                TextContextMenuRequest.Caret -> 0L
-            }
-            val textMenuAnchors = textContextMenuAnchors(textMenuRects, textMenuBottomClearanceEmu)
-            if (textMenuAnchors != null &&
-                anyTextMenuRectIntersectsViewport(textMenuRects, viewportSize) { pageId, point ->
-                    inputCoordinateResolver.pageLocalEmuToScreenPx(
-                        document = document,
-                        pageId = pageId,
-                        anchor = point,
-                        dpi = dpi,
-                        transformStateProvider = { transformState },
-                        transformOriginScreenXProvider = { ViewportPivot.center(viewportSize).x },
-                        transformOriginScreenYProvider = { ViewportPivot.center(viewportSize).y }
-                    )
-                }
-            ) {
-                val (topAnchor, bottomAnchor) = textMenuAnchors
-                val textMenuAnchorScreenPx = inputCoordinateResolver.pageLocalEmuToScreenPx(
-                    document = document,
-                    pageId = topAnchor.pageId,
-                    anchor = topAnchor.point,
-                    dpi = dpi,
-                    transformStateProvider = { transformState },
-                    transformOriginScreenXProvider = { ViewportPivot.center(viewportSize).x },
-                    transformOriginScreenYProvider = { ViewportPivot.center(viewportSize).y }
-                )
-                val textMenuAnchorBottomScreenPx = inputCoordinateResolver.pageLocalEmuToScreenPx(
-                    document = document,
-                    pageId = bottomAnchor.pageId,
-                    anchor = bottomAnchor.point,
-                    dpi = dpi,
-                    transformStateProvider = { transformState },
-                    transformOriginScreenXProvider = { ViewportPivot.center(viewportSize).x },
-                    transformOriginScreenYProvider = { ViewportPivot.center(viewportSize).y }
-                )
-                if (textMenuAnchorScreenPx != null && textMenuAnchorBottomScreenPx != null) {
-                    TextContextMenu(
-                        anchorScreenPx = textMenuAnchorScreenPx,
-                        anchorBottomScreenPx = textMenuAnchorBottomScreenPx,
-                        actions = textContextMenuActions,
-                        onAction = onTextContextMenuAction,
-                        onDismiss = onTextContextMenuDismiss,
-                        isActionEnabled = isTextContextMenuActionEnabled
-                    )
-                }
-            }
+            TextContextMenuHost(
+                request = textMenuRequest,
+                selectionFragments = selectionFragments,
+                caretPosition = caretPosition,
+                document = document,
+                dpi = dpi,
+                inputCoordinateResolver = inputCoordinateResolver,
+                transformState = { transformState },
+                viewportSize = { viewportSize },
+                actions = textContextMenuActions,
+                isActionEnabled = isTextContextMenuActionEnabled,
+                onAction = onTextContextMenuAction,
+                onDismiss = onTextContextMenuDismiss,
+            )
         }
 
         // ============================================================================
@@ -2492,6 +2473,209 @@ fun EditorCanvas(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(top = 12.dp)
+            )
+        }
+    }
+}
+
+/**
+ * 선택 element context menu — 대상 element 의 기하와 anchor 를 이 스코프 안에서 산출한다.
+ *
+ * 콘텐츠 캔버스 본문은 선택 element 값을 읽지 않는다(드래그 프레임마다 바뀌는 값을 읽으면 본문 전체가 다시 구성된다).
+ * 그래서 메뉴가 쓰는 element 값 · 배율 · viewport 크기는 이 함수 안에서 읽는다 — 메뉴가 열려 있는 동안 그 값이 바뀌면
+ * 이 함수만 다시 구성된다. 이 함수는 레이아웃 노드를 만들지 않으므로 Popup 의 기준(anchor) 노드는 호출한 outer Box 그대로다.
+ * 산출 단계 · 기하 대조 · pivot 공유 · owner 전제는 호출부 블록 주석과 같다.
+ *
+ * @param request 메뉴 대상 element id 신호.
+ * @param selectedShapeElement 선택 도형 collect State — 그 값이 [request] 의 id 와 같을 때만 기하를 쓴다.
+ * @param selectedImageElement 선택 이미지 collect State — 같은 대조.
+ * @param transformState 뷰포트 변환 provider(호출 시점 값).
+ * @param viewportSize viewport 크기 provider(호출 시점 값).
+ */
+@Composable
+private fun SelectedElementContextMenuHost(
+    request: ContextMenuRequest,
+    selectedShapeElement: State<ShapeElement?>,
+    selectedImageElement: State<ImageElement?>,
+    document: Document,
+    dpi: Float,
+    inputCoordinateResolver: InputCoordinateResolver,
+    transformState: () -> TransformState,
+    viewportSize: () -> IntSize,
+    actions: List<SelectedElementMenuAction>,
+    isActionEnabled: (SelectedElementMenuAction) -> Boolean,
+    onCrop: () -> Unit,
+    onDelete: () -> Unit,
+    onReorder: (OverlayReorder) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val density = LocalDensity.current
+    val geo: Pair<RectEMU, ElementTransform>? =
+        selectedShapeElement.value?.takeIf { it.id == request.elementId }
+            ?.let { it.bounds to it.transform }
+            ?: selectedImageElement.value?.takeIf { it.id == request.elementId }
+                ?.let { it.bounds to it.transform }
+    if (geo != null) {
+        // 상·하 gap — 회전 핸들 원이 보이는 범위 전체를 비우는 상단(53dp 상당) / 핸들 원의
+        //   시각 바깥 반지름만 비우는 하단(13dp 상당)을 화면 dp 로 두고 표시 시점 배율로 EMU
+        //   화한다(텍스트 메뉴 여유 산출과 동형 3단 — dp → 화면 px(Density) → page-local
+        //   EMU(screenLengthToPageLocalEmu)). 두 값의 산식은 ElementHandleMetrics 가 소유한다.
+        val menuTopGapEmu = screenLengthToPageLocalEmu(
+            screenPx = with(density) { ElementHandleMetrics.MENU_TOP_GAP_DP.dp.toPx() },
+            scale = transformState().scale,
+            dpi = dpi
+        )
+        val menuBottomGapEmu = screenLengthToPageLocalEmu(
+            screenPx = with(density) { ElementHandleMetrics.MENU_BOTTOM_GAP_DP.dp.toPx() },
+            scale = transformState().scale,
+            dpi = dpi
+        )
+        val (anchorEmu, anchorBottomEmu) = selectedElementMenuAnchors(
+            geo.first,
+            geo.second,
+            topGapEmu = menuTopGapEmu,
+            bottomGapEmu = menuBottomGapEmu
+        )
+        val anchorScreenPx = inputCoordinateResolver.pageLocalEmuToScreenPx(
+            document = document,
+            elementId = request.elementId,
+            anchor = anchorEmu,
+            dpi = dpi,
+            transformStateProvider = transformState,
+            transformOriginScreenXProvider = { ViewportPivot.center(viewportSize()).x },
+            transformOriginScreenYProvider = { ViewportPivot.center(viewportSize()).y }
+        )
+        val anchorBottomScreenPx = inputCoordinateResolver.pageLocalEmuToScreenPx(
+            document = document,
+            elementId = request.elementId,
+            anchor = anchorBottomEmu,
+            dpi = dpi,
+            transformStateProvider = transformState,
+            transformOriginScreenXProvider = { ViewportPivot.center(viewportSize()).x },
+            transformOriginScreenYProvider = { ViewportPivot.center(viewportSize()).y }
+        )
+        if (anchorScreenPx != null && anchorBottomScreenPx != null) {
+            SelectedElementContextMenu(
+                anchorScreenPx = anchorScreenPx,
+                anchorBottomScreenPx = anchorBottomScreenPx,
+                actions = actions,
+                isActionEnabled = isActionEnabled,
+                onAction = { action ->
+                    when (action) {
+                        SelectedElementMenuAction.Crop -> onCrop()
+                        SelectedElementMenuAction.Delete -> onDelete()
+                        SelectedElementMenuAction.BringToFront ->
+                            onReorder(checkNotNull(action.toOverlayReorder()))
+                        SelectedElementMenuAction.BringForward ->
+                            onReorder(checkNotNull(action.toOverlayReorder()))
+                        SelectedElementMenuAction.SendBackward ->
+                            onReorder(checkNotNull(action.toOverlayReorder()))
+                        SelectedElementMenuAction.SendToBack ->
+                            onReorder(checkNotNull(action.toOverlayReorder()))
+                    }
+                },
+                onDismiss = onDismiss
+            )
+        }
+    }
+}
+
+/**
+ * 텍스트 context menu — 메뉴 rect · anchor 를 이 스코프 안에서 산출한다.
+ *
+ * 메뉴는 밖 터치로 닫히지 않아(`TextContextMenu` 의 `dismissOnClickOutside = false`) 열린 채 pan · pinch 할 수 있다.
+ * 그때마다 배율 · 변환이 바뀌어 anchor 를 다시 산출해야 하는데, 그 읽기를 콘텐츠 캔버스 본문에 두면 프레임마다 본문 전체가
+ * 다시 구성된다. 그래서 배율 · 변환 · viewport 크기는 이 함수 안에서 읽는다 — 메뉴가 열려 있는 동안의 pan · pinch 는 이
+ * 함수만 다시 구성한다. 이 함수는 레이아웃 노드를 만들지 않으므로 Popup 의 기준(anchor) 노드는 호출한 outer Box 그대로다.
+ * 게이트(요청 · 입력 모드 · 항목 · 선택 드래그)는 호출부가 판정하고, 산출 단계 · 뷰포트 이탈 게이트는 호출부 블록 주석과 같다.
+ *
+ * @param request 메뉴 요청 — 선택 갈래 / caret 갈래.
+ * @param selectionFragments 선택 fragment(선택 갈래의 rect 원천).
+ * @param caretPosition caret 위치(caret 갈래의 rect 원천 — 캔버스 본문의 단일 산출점).
+ * @param transformState 뷰포트 변환 provider(호출 시점 값).
+ * @param viewportSize viewport 크기 provider(호출 시점 값).
+ */
+@Composable
+private fun TextContextMenuHost(
+    request: TextContextMenuRequest,
+    selectionFragments: List<SelectionFragment>,
+    caretPosition: CaretPosition?,
+    document: Document,
+    dpi: Float,
+    inputCoordinateResolver: InputCoordinateResolver,
+    transformState: () -> TransformState,
+    viewportSize: () -> IntSize,
+    actions: List<TextContextMenuAction>,
+    isActionEnabled: (TextContextMenuAction) -> Boolean,
+    onAction: (TextContextMenuAction) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val density = LocalDensity.current
+    val textMenuRects: List<PageAnchoredRect> = when (request) {
+        TextContextMenuRequest.Selection ->
+            selectionFragments.flatMap { fragment ->
+                fragment.rects.map { PageAnchoredRect(fragment.pageId, it) }
+            }
+        // caret 갈래는 본문 상단 hoist 된 [caretPosition](caret 위치 단일 산출점)을 그대로
+        //   소비한다 — 같은 키(cursor / document / layoutEngine)로 같은
+        //   [LayoutEngine.resolveCaretPosition] 을 이 블록에서 다시 질의하면 caret 해상이
+        //   두 곳에서 파생돼 SSoT 가 깨진다(CursorLayer·추종 키와 같은 값이어야 한다).
+        TextContextMenuRequest.Caret ->
+            caretPosition?.let { listOf(PageAnchoredRect(it.pageId, it.rect)) } ?: emptyList()
+    }
+    // 하단 anchor 핸들 여유 — Selection 갈래만. 핸들은 마지막 rect 하단에서 화면 dp 로
+    //   드리우므로(배율 무관, SelectionHandleLayer) 여유도 화면 dp 를 표시 시점 배율로 EMU 화해
+    //   더한다 — 뒤집힌(flip) 배치의 Popup 상단이 핸들 시각 하단 아래에 놓인다. Caret 갈래는
+    //   핸들이 없어 0. 상단 anchor 는 이 값과 무관하다(위쪽 배치 불변).
+    val textMenuBottomClearanceEmu = when (request) {
+        TextContextMenuRequest.Selection -> screenLengthToPageLocalEmu(
+            screenPx = with(density) { TEXT_CONTEXT_MENU_HANDLE_CLEARANCE_DP.dp.toPx() },
+            scale = transformState().scale,
+            dpi = dpi
+        )
+        TextContextMenuRequest.Caret -> 0L
+    }
+    val textMenuAnchors = textContextMenuAnchors(textMenuRects, textMenuBottomClearanceEmu)
+    if (textMenuAnchors != null &&
+        anyTextMenuRectIntersectsViewport(textMenuRects, viewportSize()) { pageId, point ->
+            inputCoordinateResolver.pageLocalEmuToScreenPx(
+                document = document,
+                pageId = pageId,
+                anchor = point,
+                dpi = dpi,
+                transformStateProvider = transformState,
+                transformOriginScreenXProvider = { ViewportPivot.center(viewportSize()).x },
+                transformOriginScreenYProvider = { ViewportPivot.center(viewportSize()).y }
+            )
+        }
+    ) {
+        val (topAnchor, bottomAnchor) = textMenuAnchors
+        val textMenuAnchorScreenPx = inputCoordinateResolver.pageLocalEmuToScreenPx(
+            document = document,
+            pageId = topAnchor.pageId,
+            anchor = topAnchor.point,
+            dpi = dpi,
+            transformStateProvider = transformState,
+            transformOriginScreenXProvider = { ViewportPivot.center(viewportSize()).x },
+            transformOriginScreenYProvider = { ViewportPivot.center(viewportSize()).y }
+        )
+        val textMenuAnchorBottomScreenPx = inputCoordinateResolver.pageLocalEmuToScreenPx(
+            document = document,
+            pageId = bottomAnchor.pageId,
+            anchor = bottomAnchor.point,
+            dpi = dpi,
+            transformStateProvider = transformState,
+            transformOriginScreenXProvider = { ViewportPivot.center(viewportSize()).x },
+            transformOriginScreenYProvider = { ViewportPivot.center(viewportSize()).y }
+        )
+        if (textMenuAnchorScreenPx != null && textMenuAnchorBottomScreenPx != null) {
+            TextContextMenu(
+                anchorScreenPx = textMenuAnchorScreenPx,
+                anchorBottomScreenPx = textMenuAnchorBottomScreenPx,
+                actions = actions,
+                onAction = onAction,
+                onDismiss = onDismiss,
+                isActionEnabled = isActionEnabled
             )
         }
     }
@@ -2765,7 +2949,7 @@ internal object ContentWidthReclampDecision {
 object EditorCanvasTestTags {
     /**
      * content-anchored sub-Box 태그 — graphicsLayer 가 적용된 inner Box 의 자식으로,
-     * `offset(visibleW, visibleH)` 에 의해 origin 이 content origin (= 콘텐츠 좌상단 — 주축 시작 ·
+     * content origin 배치(visibleW, visibleH)에 의해 origin 이 content origin (= 콘텐츠 좌상단 — 주축 시작 ·
      * 교차축 최대 page 의 교차축 시작) 에 정합한다. 따라서 이 노드의 root 기준 top-left 는 화면상
      * content 공간 원점의 위치와 동일하다 — 중앙 정렬 여부(문서 전체 대칭 vs 좌상단)와 변환 결과를
      * 결정적으로 측정하는 단일 지점. 크기는 누적 치수(상하 = (최대 폭, 높이 합), 좌우 = (폭 합, 최대
@@ -2792,7 +2976,7 @@ object EditorCanvasTestTags {
     const val PAGE_CHROME: String = "editor_canvas_page_chrome"
 
     /**
-     * graphicsLayer 가 적용된 inner Box 태그 — `requiredSize(paddedW, paddedH)` 로 padded 강제
+     * graphicsLayer 가 적용된 inner Box 태그 — padded 치수(paddedW, paddedH) 고정 크기로 강제
      * layout 되는 노드. 이 노드의 root 기준 위치는 (inner Box layout placement + graphicsLayer
      * translation) 의 합이다. [CONTENT_ANCHOR] 와의 차이를 통해 layout-placement 항 과
      * graphicsLayer-translation 항 을 분리 측정할 수 있다.

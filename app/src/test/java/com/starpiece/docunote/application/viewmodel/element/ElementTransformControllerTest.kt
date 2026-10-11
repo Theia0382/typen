@@ -686,6 +686,43 @@ class ElementTransformControllerTest : BaseTest() {
         assertEquals(ElementTransform.IDENTITY, controller.selectedElement.value?.transform)
     }
 
+    /**
+     * 선택 없이 grab → 조작 → release 해도 어떤 명령도 나가지 않고 mode 가 IDLE 로 남는다 — 조작 대상이
+     * 없으면 move / resize / rotate 가 조작 상태로 들어가지 않는다.
+     */
+    @Test
+    fun `transform — 선택 없음 시 begin∕move∕resize∕rotate∕finish 가 dispatch 0 + mode IDLE 유지`() = runTest {
+        documentFlow.value = documentWithOverlays(listOf(shapeElementAt(0, 0, 1000, 1000)))
+        val controller = newController(backgroundScope)
+
+        controller.beginTransform()
+        controller.move(100, 100)
+        controller.resize(HandlePosition.BOTTOM_RIGHT, 100, 100)
+        controller.rotate(45f)
+        controller.finishTransform()
+
+        verify(exactly = 0) { editorViewModel.dispatch(any()) }
+        assertEquals(ElementTransformMode.IDLE, controller.mode.value)
+        assertNull(controller.selectedElement.value)
+    }
+
+    /** 이미지 controller 도 같다 — 선택 없는 grab → 조작 → release 는 명령 0 · mode IDLE. */
+    @Test
+    fun `transform (Image) — 선택 없음 시 begin∕move∕resize∕rotate∕finish 가 dispatch 0 + mode IDLE 유지`() = runTest {
+        documentFlow.value = documentWithImageOverlays(listOf(imageElementAt(0, 0, 1000, 1000)))
+        val controller = newImageController(backgroundScope)
+
+        controller.beginTransform()
+        controller.move(100, 100)
+        controller.resize(HandlePosition.BOTTOM_RIGHT, 100, 100)
+        controller.rotate(45f)
+        controller.finishTransform()
+
+        verify(exactly = 0) { editorViewModel.dispatch(any()) }
+        assertEquals(ElementTransformMode.IDLE, controller.mode.value)
+        assertNull(controller.selectedElement.value)
+    }
+
     // ========================================
     // delete
     // ========================================

@@ -75,7 +75,7 @@ class ElementRebuilderTest : BaseTest() {
 
     @Test
     fun `Shape rebuildResized — BOTTOM_RIGHT geometry∕bounds 재산출 골든`() {
-        // ShapeViewModelTest Test 7 과 동일 골든.
+        // BOTTOM_RIGHT (100, 100) 확대 — 맞은편 정점 (0, 0) 고정.
         val shape = squareShape()
         val resized = shapeRebuilder.rebuildResized(shape, HandlePosition.BOTTOM_RIGHT, 100, 100)
 

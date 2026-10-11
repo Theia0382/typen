@@ -40,7 +40,17 @@ RENDER_VIEWPORT = "Docunote:renderViewport"
 PAGE_VIEWPORTS = "Docunote:pageViewports"
 INK_PREVIEW = "Docunote:inkPreview"
 DISPATCH = "Docunote:dispatch"
+# 재구성 구간 — 재구성 스코프 본문이 실행된 횟수. 기록용이라 유효성 판정(SCENARIO_SECTIONS)에 쓰지 않는다
+COMPOSE_EDITOR_SCREEN = "Docunote:composeEditorScreen"
+COMPOSE_EDITOR_SCREEN_CONTENT = "Docunote:composeEditorScreenContent"
+COMPOSE_EDITOR_CANVAS = "Docunote:composeEditorCanvas"
+# Compose 런타임 1.7.3 이 찍는 구간 — 앱 사본이 아니다. composition 하나를 구성 · 재구성할 때마다(새 composition 의 첫 구성,
+# 파생 상태 값만 다시 셈해 스코프를 다시 실행하지 않는 처리 포함) 하나 — 스코프의 재실행은 앱 재구성 구간으로 읽는다
+COMPOSITION_RECOMPOSE = "Compose:recompose"
+# 프레임마다 그 프레임의 재구성 처리 전체를 감싸는 구간 — 횟수가 아니라 프레임당 시간으로 적는다
+RECOMPOSER_RECOMPOSE = "Recomposer:recompose"
 SECTIONS = [RENDER_VIEWPORT, PAGE_VIEWPORTS, INK_PREVIEW, DISPATCH]
+RECOMPOSITION_SECTIONS = [COMPOSE_EDITOR_SCREEN, COMPOSE_EDITOR_SCREEN_CONTENT, COMPOSE_EDITOR_CANVAS, COMPOSITION_RECOMPOSE]
 
 # 시나리오별 유효성 구간 — (필수: 횟수 중앙값 ≥ 1, 금지: 횟수 중앙값 = 0). 키는 측정 메서드 이름이다.
 SCENARIO_SECTIONS: dict[str, tuple[list[str], list[str]]] = {
@@ -75,6 +85,18 @@ def median_of(metrics: dict, name: str) -> float | None:
 def section_count(metrics: dict, section: str) -> float:
     """구간 횟수의 회차 중앙값 — 지표가 없으면 0(구간이 한 번도 열리지 않은 것과 같다)."""
     return median_of(metrics, section + "Count") or 0.0
+
+
+def per_frame_ms(metrics: dict, section: str) -> float | None:
+    """구간 합계 시간 ÷ 프레임 수의 회차 중앙값 — 구간 · 프레임 지표가 없거나 프레임이 0 인 회차뿐이면 None."""
+    sums, frames = metrics.get(section + "SumMs"), metrics.get("frameCount")
+    if sums is None or frames is None or "runs" not in sums or "runs" not in frames:
+        return None
+    values = sorted(float(s) / float(f) for s, f in zip(sums["runs"], frames["runs"]) if float(f) > 0)
+    if not values:
+        return None
+    mid = len(values) // 2
+    return values[mid] if len(values) % 2 else (values[mid - 1] + values[mid]) / 2
 
 
 def expected_frame_ms(metrics: dict) -> float | None:
@@ -125,6 +147,8 @@ def rows(data: dict) -> list[dict]:
             "cpu": sampled.get("frameDurationCpuMs"),
             "expected": expected_frame_ms(metrics),
             "sections": {s: section_count(metrics, s) for s in SECTIONS},
+            "recompositions": {s: section_count(metrics, s) for s in RECOMPOSITION_SECTIONS},
+            "recomposeMsPerFrame": per_frame_ms(metrics, RECOMPOSER_RECOMPOSE),
             "verdict": verdict(name, metrics, sampled),
         })
     return out
@@ -132,6 +156,10 @@ def rows(data: dict) -> list[dict]:
 
 def fmt(value) -> str:
     return "—" if value is None else f"{value:.1f}"
+
+
+def fmt2(value) -> str:
+    return "—" if value is None else f"{value:.2f}"
 
 
 def percentiles(sample: dict | None, keys: list[str]) -> str:
@@ -149,17 +177,21 @@ def render(data: dict, source: str) -> str:
         f"{EXPECTED_FRAME_MS_RANGE[1]} ms 일 때)",
         "",
         "| 시나리오 | 회차 | 프레임 | overrun P50 · P90 · P95 · P99 (ms) | CPU P50 · P95 · P99 (ms) | 기대 프레임 회차 최대 (ms) "
-        "| renderViewport · pageViewports · inkPreview · dispatch (횟수) | 판정 |",
-        "|---|---|---|---|---|---|---|---|",
+        "| renderViewport · pageViewports · inkPreview · dispatch (횟수) "
+        "| composeEditorScreen · composeEditorScreenContent · composeEditorCanvas · Compose:recompose (횟수) "
+        "| Recomposer:recompose (ms/프레임) | 판정 |",
+        "|---|---|---|---|---|---|---|---|---|---|",
     ]
     for r in rows(data):
         if r["verdict"] == NOT_MEASURED:
-            lines.append(f"| {r['name']} | — | — | — | — | — | — | {NOT_MEASURED} |")
+            lines.append(f"| {r['name']} | — | — | — | — | — | — | — | — | {NOT_MEASURED} |")
             continue
         counts = " · ".join(f"{r['sections'][s]:.0f}" for s in SECTIONS)
+        recompositions = " · ".join(f"{r['recompositions'][s]:.0f}" for s in RECOMPOSITION_SECTIONS)
         lines.append(
             f"| {r['name']} | {r['iterations']} | {fmt(r['frames'])} | {percentiles(r['overrun'], ['P50', 'P90', 'P95', 'P99'])} "
-            f"| {percentiles(r['cpu'], ['P50', 'P95', 'P99'])} | {fmt(r['expected'])} | {counts} | {r['verdict']} |")
+            f"| {percentiles(r['cpu'], ['P50', 'P95', 'P99'])} | {fmt(r['expected'])} | {counts} | {recompositions} "
+            f"| {fmt2(r['recomposeMsPerFrame'])} | {r['verdict']} |")
     return "\n".join(lines) + "\n"
 
 
@@ -243,9 +275,22 @@ def run_self_test() -> int:
     # 보고 표 — 판정 문자열과 경계 수치가 그대로 실린다
     text = render({"context": {"build": {"model": "SM-X910", "version": {"sdk": 36}, "fingerprint": "f"}},
                    "benchmarks": [_bench("s1Pan", p95=0.0, counts=pan)]}, "self-test.json")
-    check("| s1Pan | 5 | 600.0 | -4.0 · -2.0 · 0.0 · 1.0 | 4.0 · 6.0 · 7.0 | 8.3 | 0 · 30 · 0 · 0 | 달성 |" in text,
-          f"보고 표 행:\n{text}")
-    check("| s7Idle | — | — | — | — | — | — | 미측정 |" in text, "미측정 행")
+    check("| s1Pan | 5 | 600.0 | -4.0 · -2.0 · 0.0 · 1.0 | 4.0 · 6.0 · 7.0 | 8.3 | 0 · 30 · 0 · 0 | 0 · 0 · 0 · 0 | — | 달성 |"
+          in text, f"보고 표 행:\n{text}")
+    check("| s7Idle | — | — | — | — | — | — | — | — | 미측정 |" in text, "미측정 행")
+
+    # 재구성 구간 — 횟수 열과 프레임당 시간(회차별 합계 ÷ 프레임 수의 중앙값). 기록용이라 판정을 바꾸지 않는다
+    recompose = _bench("s1Pan", p95=0.0, counts={PAGE_VIEWPORTS: 30, COMPOSE_EDITOR_CANVAS: 7, COMPOSITION_RECOMPOSE: 12})
+    recompose["metrics"]["frameCount"]["runs"] = [600, 400, 300]
+    recompose["metrics"][RECOMPOSER_RECOMPOSE + "SumMs"] = {"median": 12.0, "runs": [12.0, 20.0, 9.0]}
+    text = render({"benchmarks": [recompose]}, "self-test.json")
+    # 회차별 0.02 · 0.05 · 0.03 → 중앙값 0.03
+    check("| 0 · 30 · 0 · 0 | 0 · 0 · 7 · 12 | 0.03 | 달성 |" in text, f"재구성 열:\n{text}")
+    even = {"frameCount": {"median": 1, "runs": [100, 100]}, RECOMPOSER_RECOMPOSE + "SumMs": {"median": 0, "runs": [10.0, 30.0]}}
+    check(per_frame_ms(even, RECOMPOSER_RECOMPOSE) == 0.2, "짝수 회차 중앙값은 가운데 둘의 평균(0.1 · 0.3 → 0.2)")
+    check(per_frame_ms({"frameCount": {"median": 0, "runs": [0, 0]},
+                        RECOMPOSER_RECOMPOSE + "SumMs": {"median": 0, "runs": [0.0, 0.0]}}, RECOMPOSER_RECOMPOSE) is None,
+          "프레임 0 회차뿐이면 None")
 
     print("self-test: OK")
     return 0
