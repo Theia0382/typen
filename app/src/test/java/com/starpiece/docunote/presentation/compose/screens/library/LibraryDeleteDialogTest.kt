@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.compose.screens.library
 
+import com.starpiece.docunote.application.library.LibraryUiState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -51,7 +52,7 @@ import org.robolectric.annotation.Config
  * - **Repository**: [InMemoryLibraryRepositoryFake] — `MutableStateFlow<List<LibraryItem>>` 보유,
  *   `delete(itemId)` 호출 시 항목 제거 + emit. 멱등성 정책 ([LocalLibraryRepository.delete])
  *   동일 — 이미 없으면 false 반환.
- * - **ThumbnailCache**: `mockk(relaxed = true)` (메모리 miss 강제) / `onEnsureThumbnail`: `{ null }`.
+ * - **ThumbnailBitmapCache**: `mockk(relaxed = true)` (메모리 miss 강제) / `onEnsureThumbnail`: `{ null }`.
  *
  * # Cleanup (D7)
  *
@@ -293,15 +294,15 @@ class LibraryDeleteDialogTest : BaseTest() {
         var deleteTarget by remember { mutableStateOf<LibraryItem?>(null) }
 
         val thumbnailCache = remember {
-            mockk<com.starpiece.docunote.data.library.thumbnail.ThumbnailCache>(relaxed = true)
-                .also { every { it.get(any()) } returns null }
+            mockk<com.starpiece.docunote.presentation.compose.screens.library.ThumbnailBitmapCache>(relaxed = true)
+                .also { every { it.get(any(), any()) } returns null }
         }
 
         // LibraryScreen 의 sortedItems (modifiedAt 내림차순) 와 동일
         val sortedItems = items.sortedByDescending { it.modifiedAt }
 
         LibraryScreenContent(
-            items = sortedItems,
+            uiState = LibraryUiState.Ready(sortedItems),
             onOpenEditor = {},
             onCreateDocument = {},
             onImport = {},

@@ -60,8 +60,8 @@ import java.io.OutputStream
  * # 스레드 / 예외 정책
  *
  * 구현체는 `Dispatchers.IO` 에서 실행되어야 하며 (suspend), 예외를 전파하지 않고
- * [Result.failure] 로 래핑해야 합니다. 호출자는 `result.isSuccess` 로 분기하여
- * Toast 등으로 사용자에게 안내합니다.
+ * [Result.failure] 로 래핑해야 합니다. 호출자는 `result.isSuccess` 로 성공을 가립니다 — 앱의 진입점(Editor PDF ·
+ * Library PDF 내보내기)은 SAF 결선 컴포넌트가 출력 스트림 열기 · 결과 알림 · 실패 대상 처분을 맡습니다.
  *
  * # 사용 예
  *
@@ -70,12 +70,7 @@ import java.io.OutputStream
  * // 사용자가 기존 파일을 골라 덮어쓸 수 있으므로 잘라 내기 모드("wt")로 연다 — "w" 는 제공자에 따라
  * // 잘라 내지 않아 기존 파일의 꼬리 바이트가 남는다
  * contentResolver.openOutputStream(outputUri, "wt")?.use { stream ->
- *     val result = pdfExporter.export(document, bodies, stream)  // bodies = document 와 한 쌍인 원본 조회
- *     if (result.isSuccess) {
- *         Toast.makeText(context, "PDF 내보내기 완료", Toast.LENGTH_SHORT).show()
- *     } else {
- *         Toast.makeText(context, "PDF 내보내기 실패", Toast.LENGTH_SHORT).show()
- *     }
+ *     val ok = pdfExporter.export(document, bodies, stream).isSuccess  // bodies = document 와 한 쌍인 원본 조회
  * }
  * ```
  *
@@ -107,7 +102,7 @@ interface PdfExporter {
      * # 예외 정책
      *
      * 본 메서드는 예외를 전파하지 않고 [Result.failure] 로 래핑합니다.
-     * 호출자 (Repository / Editor / Library) 가 Toast 등으로 안내합니다.
+     * 실패의 사용자 안내는 호출자(Library 저장소 · SAF 결선 컴포넌트)의 몫이다.
      *
      * @param document 출력 대상 (이미 로드된 Document 도메인 모델)
      * @param bodies [document] 의 획 · 이미지 원본을 찾을 본문 저장소 — [document] 와 한 쌍인 저장소. PDF 는 언제나

@@ -37,7 +37,7 @@ import androidx.compose.ui.test.performTextInput
  * | RenameDialog 취소 / DeleteDialog 취소 | `text = "취소"` | Both dialogs |
  * | DeleteConfirmDialog 삭제 | `text = "삭제"` | DeleteConfirmDialog.kt L52 |
  * | AppBar Import | `contentDescription = "가져오기"` | LibraryAppBar.kt |
- * | FAB 새 문서 | `contentDescription = "새 문서"` | LibraryScreen.kt L382 |
+ * | FAB 새 문서 | `contentDescription = "새 문서"` | `LibraryScreenContent` (LibraryScreen.kt) |
  *
  * # 다중 카드의 메뉴 조작
  *

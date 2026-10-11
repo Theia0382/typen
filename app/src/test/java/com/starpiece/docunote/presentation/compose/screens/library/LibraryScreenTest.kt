@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.compose.screens.library
 
+import com.starpiece.docunote.application.library.LibraryUiState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -12,7 +13,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
-import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 import io.mockk.every
@@ -66,7 +66,7 @@ class LibraryScreenTest : BaseTest() {
     @get:Rule
     val composeTestRule = createComposeRule()
 
-    private lateinit var thumbnailCache: ThumbnailCache
+    private lateinit var thumbnailCache: ThumbnailBitmapCache
 
     /** 콜백 결선 자체를 검증하는 테스트라 항상 null 반환 — Repository 를 거치지 않는다. */
     private val onEnsureThumbnail: suspend (String) -> String? = { null }
@@ -76,7 +76,7 @@ class LibraryScreenTest : BaseTest() {
         thumbnailCache = mockk(relaxed = true)
 
         // 모든 카드의 썸네일 lookup 은 메모리 miss 로 통일 — placeholder 렌더 (테스트 안정성)
-        every { thumbnailCache.get(any()) } returns null
+        every { thumbnailCache.get(any(), any()) } returns null
     }
 
     /**
@@ -122,7 +122,7 @@ class LibraryScreenTest : BaseTest() {
         composeTestRule.setContent {
             DocunoteTheme {
                 LibraryScreenContent(
-                    items = emptyList(),
+                    uiState = LibraryUiState.Ready(emptyList()),
                     onOpenEditor = {},
                     onCreateDocument = {},
                     onImport = {},
@@ -151,7 +151,7 @@ class LibraryScreenTest : BaseTest() {
         composeTestRule.setContent {
             DocunoteTheme {
                 LibraryScreenContent(
-                    items = listOf(item),
+                    uiState = LibraryUiState.Ready(listOf(item)),
                     onOpenEditor = {},
                     onCreateDocument = {},
                     onImport = {},
@@ -193,7 +193,7 @@ class LibraryScreenTest : BaseTest() {
             DocunoteTheme {
                 TabletViewport {
                     LibraryScreenContent(
-                        items = sorted,
+                        uiState = LibraryUiState.Ready(sorted),
                         onOpenEditor = {},
                         onCreateDocument = {},
                         onImport = {},
@@ -225,7 +225,7 @@ class LibraryScreenTest : BaseTest() {
         composeTestRule.setContent {
             DocunoteTheme {
                 LibraryScreenContent(
-                    items = listOf(item),
+                    uiState = LibraryUiState.Ready(listOf(item)),
                     onOpenEditor = { capturedIds.add(it) },
                     onCreateDocument = {},
                     onImport = {},
@@ -260,7 +260,7 @@ class LibraryScreenTest : BaseTest() {
         composeTestRule.setContent {
             DocunoteTheme {
                 LibraryScreenContent(
-                    items = emptyList(),
+                    uiState = LibraryUiState.Ready(emptyList()),
                     onOpenEditor = {},
                     onCreateDocument = { createCount++ },
                     onImport = {},
@@ -291,7 +291,7 @@ class LibraryScreenTest : BaseTest() {
         composeTestRule.setContent {
             DocunoteTheme {
                 LibraryScreenContent(
-                    items = emptyList(),
+                    uiState = LibraryUiState.Ready(emptyList()),
                     onOpenEditor = {},
                     onCreateDocument = {},
                     onImport = {},
@@ -325,7 +325,7 @@ class LibraryScreenTest : BaseTest() {
         composeTestRule.setContent {
             DocunoteTheme {
                 LibraryScreenContent(
-                    items = emptyList(),
+                    uiState = LibraryUiState.Ready(emptyList()),
                     onOpenEditor = {},
                     onCreateDocument = {},
                     onImport = { importCount++ },
@@ -365,7 +365,7 @@ class LibraryScreenTest : BaseTest() {
             DocunoteTheme {
                 TabletViewport {
                     LibraryScreenContent(
-                        items = listOf(item),
+                        uiState = LibraryUiState.Ready(listOf(item)),
                         onOpenEditor = {},
                         onCreateDocument = {},
                         onImport = {},
@@ -405,7 +405,7 @@ class LibraryScreenTest : BaseTest() {
             DocunoteTheme {
                 TabletViewport {
                     LibraryScreenContent(
-                        items = listOf(item),
+                        uiState = LibraryUiState.Ready(listOf(item)),
                         onOpenEditor = {},
                         onCreateDocument = {},
                         onImport = {},
@@ -442,7 +442,7 @@ class LibraryScreenTest : BaseTest() {
             DocunoteTheme {
                 TabletViewport {
                     LibraryScreenContent(
-                        items = listOf(item),
+                        uiState = LibraryUiState.Ready(listOf(item)),
                         onOpenEditor = {},
                         onCreateDocument = {},
                         onImport = {},
@@ -484,7 +484,7 @@ class LibraryScreenTest : BaseTest() {
             DocunoteTheme {
                 TabletViewport {
                     LibraryScreenContent(
-                        items = listOf(item),
+                        uiState = LibraryUiState.Ready(listOf(item)),
                         onOpenEditor = {},
                         onCreateDocument = {},
                         onImport = {},

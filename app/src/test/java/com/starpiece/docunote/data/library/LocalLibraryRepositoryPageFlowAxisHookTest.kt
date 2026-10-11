@@ -5,7 +5,6 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.data.file.LocalFileManager
 import com.starpiece.docunote.data.library.index.LibraryIndexStore
-import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
@@ -66,7 +65,6 @@ class LocalLibraryRepositoryPageFlowAxisHookTest : BaseTest() {
     private lateinit var indexStore: LibraryIndexStore
     private lateinit var applicationScope: CoroutineScope
     private lateinit var thumbnailGenerator: ThumbnailGenerator
-    private lateinit var thumbnailCache: ThumbnailCache
     private lateinit var defaultFileNameGenerator: DefaultFileNameGenerator
     private lateinit var pdfExporter: PdfExporter
     private lateinit var pageFlowAxisStore: SidecarPageFlowAxisStore
@@ -138,7 +136,6 @@ class LocalLibraryRepositoryPageFlowAxisHookTest : BaseTest() {
                 return true
             }
         }
-        thumbnailCache = ThumbnailCache()
         defaultFileNameGenerator = DefaultFileNameGeneratorImpl()
         pdfExporter = mockk(relaxed = true)
 
@@ -148,7 +145,6 @@ class LocalLibraryRepositoryPageFlowAxisHookTest : BaseTest() {
             indexStore = indexStore,
             applicationScope = applicationScope,
             thumbnailGenerator = thumbnailGenerator,
-            thumbnailCache = thumbnailCache,
             cacheDir = context.cacheDir,
             defaultFileNameGenerator = defaultFileNameGenerator,
             pdfExporter = pdfExporter,
@@ -212,7 +208,6 @@ class LocalLibraryRepositoryPageFlowAxisHookTest : BaseTest() {
             indexStore = indexStore,
             applicationScope = newScope,
             thumbnailGenerator = thumbnailGenerator,
-            thumbnailCache = thumbnailCache,
             cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
             defaultFileNameGenerator = defaultFileNameGenerator,
             pdfExporter = pdfExporter,
@@ -246,7 +241,6 @@ class LocalLibraryRepositoryPageFlowAxisHookTest : BaseTest() {
             indexStore = indexStore,
             applicationScope = newScope,
             thumbnailGenerator = thumbnailGenerator,
-            thumbnailCache = thumbnailCache,
             cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
             defaultFileNameGenerator = defaultFileNameGenerator,
             pdfExporter = pdfExporter,
@@ -276,7 +270,6 @@ class LocalLibraryRepositoryPageFlowAxisHookTest : BaseTest() {
             indexStore = indexStore,
             applicationScope = newScope,
             thumbnailGenerator = thumbnailGenerator,
-            thumbnailCache = thumbnailCache,
             cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
             defaultFileNameGenerator = defaultFileNameGenerator,
             pdfExporter = pdfExporter,
@@ -310,7 +303,6 @@ class LocalLibraryRepositoryPageFlowAxisHookTest : BaseTest() {
             indexStore = indexStore,
             applicationScope = newScope,
             thumbnailGenerator = thumbnailGenerator,
-            thumbnailCache = thumbnailCache,
             cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
             defaultFileNameGenerator = defaultFileNameGenerator,
             pdfExporter = pdfExporter,

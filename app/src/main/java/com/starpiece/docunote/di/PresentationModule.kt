@@ -9,6 +9,7 @@ import com.starpiece.docunote.presentation.export.PdfExporterImpl
 import com.starpiece.docunote.presentation.export.PdfRenderingStackFactory
 import com.starpiece.docunote.presentation.image.lod.BitmapImageLodEncoder
 import com.starpiece.docunote.presentation.library.thumbnail.CanvasThumbnailGenerator
+import com.starpiece.docunote.presentation.compose.screens.library.ThumbnailBitmapCache
 import com.starpiece.docunote.presentation.library.thumbnail.ThumbnailRenderingStackFactory
 import com.starpiece.docunote.presentation.notice.ToastUserNotifier
 import com.starpiece.docunote.presentation.saf.AndroidSafDocumentResolver
@@ -29,8 +30,7 @@ import org.koin.dsl.module
  * 분리하여 모듈 위치 ↔ 아키텍처 Layer 의 응집성을 향상합니다.
  *
  * PDF Export 관련 의존성과 Thumbnail Rendering (CanvasThumbnailGenerator,
- * ThumbnailRenderingStackFactory) 이 본 모듈에 등록됩니다 — Cache (ThumbnailCache)
- * 는 Data Layer 에 잔존합니다 (메타데이터 양방향 캐시 책임).
+ * ThumbnailRenderingStackFactory)과 썸네일 비트맵 메모리 캐시(ThumbnailBitmapCache)가 본 모듈에 등록됩니다.
  *
  * # ViewModelModule 와의 차이
  *
@@ -140,8 +140,7 @@ val presentationModule = module {
  *
  * # Layer 이동 근거
  *
- * Bitmap 렌더링 책임은 Presentation Layer 정합 — Cache (ThumbnailCache) 만 Data Layer
- * 에 잔존합니다. LocalLibraryRepository 는 Domain interface (ThumbnailGenerator) 에 의존하므로
+ * Bitmap 렌더링 책임은 Presentation Layer 정합. LocalLibraryRepository 는 Domain interface (ThumbnailGenerator) 에 의존하므로
  * Layer 이동에도 호출자 변경 0 (DIP 보존).
  */
  single<ThumbnailGenerator> {
@@ -180,4 +179,12 @@ val presentationModule = module {
  * 외부 열기로 등재된 항목 id 의 앱 수명 대기열 — MainActivity 가 넣고 내비게이션 호스트가 연다.
  */
  single { ExternalOpenRequests() }
+
+ /**
+ * ThumbnailBitmapCache (Singleton)
+ *
+ * Library 카드 썸네일 비트맵의 메모리 LRU — 키에 썸네일 완료 시각을 넣어, 썸네일이 다시 만들어지면 옛 비트맵을 돌려주지
+ * 않는다(저장소의 무효화 호출 없음).
+ */
+ single { ThumbnailBitmapCache() }
 }

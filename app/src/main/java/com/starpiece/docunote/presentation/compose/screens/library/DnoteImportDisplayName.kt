@@ -1,6 +1,6 @@
 package com.starpiece.docunote.presentation.compose.screens.library
 
-import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
+import com.starpiece.docunote.domain.document.format.DnoteFileType
 
 /**
  * 가져올 `.dnote` 문서의 표시명 — 문서 선택기 표시 이름에서 끝의 `.dnote` 를 뗀 값.
@@ -18,5 +18,5 @@ import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
  */
 internal fun dnoteImportDisplayName(displayName: String?): String? =
     displayName
-        ?.removeSuffix(DnoteFormat.EXTENSION_WITH_DOT)
+        ?.removeSuffix(DnoteFileType.EXTENSION_WITH_DOT)
         ?.takeIf { it.isNotBlank() }

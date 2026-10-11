@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.compose.screens.library
 
+import com.starpiece.docunote.application.library.LibraryUiState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -52,7 +53,7 @@ import org.robolectric.annotation.Config
  *
  * - **Repository**: [InMemoryLibraryRepositoryFake] — `MutableStateFlow<List<LibraryItem>>` 보유,
  *   `simulateCreateDocument(item)` 으로 FAB 클릭 → Repository.createDocument 성공 흐름을 시뮬레이션
- * - **ThumbnailCache**: `mockk(relaxed = true)` (메모리 miss 강제) / `onEnsureThumbnail`: `{ null }`
+ * - **ThumbnailBitmapCache**: `mockk(relaxed = true)` (메모리 miss 강제) / `onEnsureThumbnail`: `{ null }`
  *
  * # Cleanup (D7)
  *
@@ -386,15 +387,15 @@ class LibraryEmptyStateScenarioTest : BaseTest() {
         val items by repository.observeAll().collectAsState(initial = emptyList())
 
         val thumbnailCache = remember {
-            mockk<com.starpiece.docunote.data.library.thumbnail.ThumbnailCache>(relaxed = true)
-                .also { every { it.get(any()) } returns null }
+            mockk<com.starpiece.docunote.presentation.compose.screens.library.ThumbnailBitmapCache>(relaxed = true)
+                .also { every { it.get(any(), any()) } returns null }
         }
 
         // Production [LibraryScreen] L134~136 의 정렬 패턴 동일 적용
         val sortedItems = items.sortedByDescending { it.modifiedAt }
 
         LibraryScreenContent(
-            items = sortedItems,
+            uiState = LibraryUiState.Ready(sortedItems),
             onOpenEditor = {},
             onCreateDocument = onCreateClick,
             onImport = {},

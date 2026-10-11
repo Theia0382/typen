@@ -7,7 +7,6 @@ import com.starpiece.docunote.data.file.LocalFileManager
 import com.starpiece.docunote.data.library.LocalLibraryRepository
 import com.starpiece.docunote.data.library.MarkerFileSaveFailureStore
 import com.starpiece.docunote.data.library.index.LibraryIndexStore
-import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
 import com.starpiece.docunote.data.repository.LocalDocumentRepository
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.domain.common.logging.NoOpLogger
@@ -134,7 +133,6 @@ class AutoSaveOverflowPersistenceIntegrationTest : BaseTest() {
                     return true
                 }
             },
-            thumbnailCache = ThumbnailCache(),
             cacheDir = context.cacheDir,
             defaultFileNameGenerator = DefaultFileNameGeneratorImpl(),
             pdfExporter = mockk<PdfExporter>(relaxed = true),

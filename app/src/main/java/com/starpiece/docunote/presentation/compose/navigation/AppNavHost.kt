@@ -78,7 +78,12 @@ fun AppNavHost(
             val openEditor = rememberResumedOnly<String> { itemId ->
                 navController.navigate(AppRoutes.editor(itemId))
             }
-            LibraryScreen(onOpenEditor = openEditor)
+            LibraryScreen(
+                onOpenEditor = openEditor,
+                // 생성 완료 이동은 상태 보유자의 단일 사건이라 가드를 지나지 않는다 — 생성이 끝나는 순간 이 항목이
+                // RESUMED 가 아니어도(화면이 다시 보일 때 받는다) 버려지지 않게
+                onOpenCreated = { itemId -> navController.navigate(AppRoutes.editor(itemId)) },
+            )
         }
         composable(
             route = AppRoutes.EDITOR_PATTERN,

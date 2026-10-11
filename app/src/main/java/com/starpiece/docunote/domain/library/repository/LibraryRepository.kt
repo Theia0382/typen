@@ -58,6 +58,14 @@ interface LibraryRepository {
     fun observeAll(): Flow<List<LibraryItem>>
 
     /**
+     * 첫 로드(인덱스 로드 · 자가 복구)가 끝날 때까지 기다린다. 이미 끝났으면 바로 돌아온다.
+     *
+     * [observeAll] 은 첫 로드가 끝나기 전에도 빈 목록을 방출하므로, 화면이 "아직 불러오는 중" 과 "문서가 없음" 을
+     * 구분하려면 이 대기가 끝난 뒤의 목록을 본다. 취소는 전파한다.
+     */
+    suspend fun awaitLoaded()
+
+    /**
      * 단일 항목을 ID로 조회한다.
      *
      * `EditorScreenHost`가 `itemId`로 `sourceUri`를 얻기 위해 사용한다.

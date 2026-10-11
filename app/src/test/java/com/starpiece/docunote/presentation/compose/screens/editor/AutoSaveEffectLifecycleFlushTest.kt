@@ -196,6 +196,7 @@ private class FlushCountingLibraryRepository : LibraryRepository {
     private fun unused(): Nothing = error("AutoSaveEffect 결선 가드 영역 밖 호출")
 
     override fun observeAll(): Flow<List<LibraryItem>> = unused()
+    override suspend fun awaitLoaded() = Unit
     override suspend fun get(itemId: String): LibraryItem? = unused()
     override suspend fun createDocument(displayName: String?): LibraryItem = unused()
     override suspend fun delete(itemId: String): Boolean = unused()

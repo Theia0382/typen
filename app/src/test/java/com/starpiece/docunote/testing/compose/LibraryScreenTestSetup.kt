@@ -1,12 +1,13 @@
 package com.starpiece.docunote.testing.compose
 
+import com.starpiece.docunote.application.library.LibraryUiState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.unit.dp
-import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
+import com.starpiece.docunote.presentation.compose.screens.library.ThumbnailBitmapCache
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.presentation.compose.screens.library.LibraryScreenContent
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
@@ -56,7 +57,7 @@ import io.mockk.mockk
  *
  * # 의존성 (mockk relaxed)
  *
- * - [ThumbnailCache] 는 `mockk(relaxed = true)` 기본값. 메모리 cache lookup 은 항상 null
+ * - [ThumbnailBitmapCache] 는 `mockk(relaxed = true)` 기본값. 메모리 cache lookup 은 항상 null
  *   (placeholder 렌더). `onEnsureThumbnail` 콜백은 기본값 `{ null }` — 호출자가 필요 시 override 가능.
  */
 object LibraryScreenTestSetup {
@@ -75,14 +76,14 @@ object LibraryScreenTestSetup {
         rule: ComposeContentTestRule,
         items: List<LibraryItem>,
         callbacks: LibraryScreenCallbacks = LibraryScreenCallbacks(),
-        thumbnailCache: ThumbnailCache = defaultThumbnailCache(),
+        thumbnailCache: ThumbnailBitmapCache = defaultThumbnailCache(),
         onEnsureThumbnail: suspend (String) -> String? = { null },
     ) {
         rule.setContent {
             DocunoteTheme {
                 TabletViewport {
                     LibraryScreenContent(
-                        items = items,
+                        uiState = LibraryUiState.Ready(items),
                         onOpenEditor = callbacks.onOpenEditor,
                         onCreateDocument = callbacks.onCreateDocument,
                         onImport = callbacks.onImport,
@@ -99,11 +100,11 @@ object LibraryScreenTestSetup {
     }
 
     /**
-     * 기본 [ThumbnailCache] mockk — 모든 lookup 이 null 을 반환 (placeholder 렌더 유지, R4).
+     * 기본 [ThumbnailBitmapCache] mockk — 모든 lookup 이 null 을 반환 (placeholder 렌더 유지, R4).
      */
-    private fun defaultThumbnailCache(): ThumbnailCache {
-        val cache = mockk<ThumbnailCache>(relaxed = true)
-        every { cache.get(any()) } returns null
+    private fun defaultThumbnailCache(): ThumbnailBitmapCache {
+        val cache = mockk<ThumbnailBitmapCache>(relaxed = true)
+        every { cache.get(any(), any()) } returns null
         return cache
     }
 

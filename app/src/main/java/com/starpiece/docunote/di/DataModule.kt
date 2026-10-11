@@ -9,7 +9,6 @@ import com.starpiece.docunote.data.library.SidecarPageFlowAxisStore
 import com.starpiece.docunote.data.library.SidecarRecoverySnapshotStore
 import com.starpiece.docunote.data.library.SidecarViewportAnchorStore
 import com.starpiece.docunote.data.library.index.LibraryIndexStore
-import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
 import com.starpiece.docunote.data.preferences.DataStoreDefaultPageFlowAxisRepository
 import com.starpiece.docunote.data.preferences.DataStoreRecentColorRepository
 import com.starpiece.docunote.data.preferences.UserPreferencesRecord
@@ -72,7 +71,7 @@ import java.io.File
  * │ ├── Json (named "dnoteManifestJson", ignoreUnknownKeys=true)
  * │ └── baseDirProvider: () -> File
  * ├── CoroutineScope (named "applicationScope", SupervisorJob+IO)
- * ├── ThumbnailGenerator / ThumbnailCache
+ * ├── ThumbnailGenerator
  * ├── File (named "appCacheDir", Context.cacheDir SSoT)
  * ├── DefaultFileNameGenerator
  * ├── PdfExporter (presentationModule 에서 등록)
@@ -262,29 +261,6 @@ val dataModule = module {
  }
 
  // ============================================================
- // 썸네일 캐시
- // ============================================================
-
- /**
- * ThumbnailCache (Singleton).
- *
- * 라이브러리 화면이 표시할 비트맵을 메모리에 LRU 캐싱합니다 (기본 32 항목).
- * 디스크 → 메모리 디코딩 자체와 UI 표시는 이 캐시의 책임이 아닙니다.
- *
- * # 위치 근거
- *
- * 항목 id 를 키로 한 비트맵 메모리 보관(LRU)은 Data Layer 의 캐시 책임이라 본 모듈이
- * 등록합니다.
- *
- * 썸네일 렌더는 Presentation Layer 의
- * [com.starpiece.docunote.presentation.library.thumbnail.CanvasThumbnailGenerator] 가
- * 맡으며 [presentationModule] 에서 등록됩니다.
- */
- single<ThumbnailCache> {
- ThumbnailCache()
- }
-
- // ============================================================
  // 표시명 생성
  // ============================================================
 
@@ -394,7 +370,6 @@ val dataModule = module {
  indexStore = get(),
  applicationScope = get(named("applicationScope")),
  thumbnailGenerator = get(),
- thumbnailCache = get(),
  // context = androidContext() → cacheDir 직접 주입
  cacheDir = get(named("appCacheDir")),
  defaultFileNameGenerator = get(),

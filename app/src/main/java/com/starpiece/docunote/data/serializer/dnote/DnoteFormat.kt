@@ -1,5 +1,7 @@
 package com.starpiece.docunote.data.serializer.dnote
 
+import com.starpiece.docunote.domain.document.format.DnoteFileType
+
 import com.starpiece.docunote.domain.document.version.DnoteFormatVersion
 
 /**
@@ -22,20 +24,16 @@ object DnoteFormat {
 
     // ─────────── 파일 확장자 ───────────
 
-    /** 확장자 (dot 제외): "dnote" */
-    const val EXTENSION: String = "dnote"
+    /** 확장자 (dot 제외) — 값의 정의는 [DnoteFileType.EXTENSION]. */
+    const val EXTENSION: String = DnoteFileType.EXTENSION
 
-    /** 확장자 (dot 포함): ".dnote" — SAF intent filter 등에서 사용 */
-    const val EXTENSION_WITH_DOT: String = ".dnote"
+    /** 확장자 (dot 포함) — 값의 정의는 [DnoteFileType.EXTENSION_WITH_DOT]. */
+    const val EXTENSION_WITH_DOT: String = DnoteFileType.EXTENSION_WITH_DOT
 
     // ─────────── MIME 타입 ───────────
 
-    /**
-     * .dnote 파일의 MIME 타입.
-     *
-     * RFC 6838 vendor tree (`vnd.docunote`) 사용. ZIP 컨테이너이므로 `+zip` suffix 부여.
-     */
-    const val MIME_TYPE: String = "application/vnd.docunote.document+zip"
+    /** .dnote 파일의 MIME 타입 — 값의 정의는 [DnoteFileType.MIME_TYPE]. */
+    const val MIME_TYPE: String = DnoteFileType.MIME_TYPE
 
     // ─────────── ZIP Entry 명명 ───────────
 

@@ -6,7 +6,6 @@ import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.data.file.LocalFileManager
 import com.starpiece.docunote.data.library.index.LibraryIndexStore
 import com.starpiece.docunote.data.repository.LocalDocumentRepository
-import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ImageElement
@@ -115,7 +114,6 @@ class LibraryImportRoundTripTest : BaseTest() {
  private lateinit var indexStore: LibraryIndexStore
  private lateinit var applicationScope: CoroutineScope
  private lateinit var thumbnailGenerator: FakeThumbnailGenerator
- private lateinit var thumbnailCache: ThumbnailCache
  private lateinit var defaultFileNameGenerator: DefaultFileNameGenerator
  private lateinit var pdfExporter: PdfExporter
  private lateinit var repository: LocalLibraryRepository
@@ -164,7 +162,6 @@ class LibraryImportRoundTripTest : BaseTest() {
 
  // 산출 helper.
  thumbnailGenerator = FakeThumbnailGenerator()
- thumbnailCache = ThumbnailCache()
  defaultFileNameGenerator = DefaultFileNameGeneratorImpl()
 
  pdfExporter = mockk(relaxed = true) {
@@ -177,7 +174,6 @@ class LibraryImportRoundTripTest : BaseTest() {
  indexStore = indexStore,
  applicationScope = applicationScope,
  thumbnailGenerator = thumbnailGenerator,
- thumbnailCache = thumbnailCache,
  cacheDir = context.cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
@@ -384,7 +380,6 @@ class LibraryImportRoundTripTest : BaseTest() {
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = FakeThumbnailGenerator(),
- thumbnailCache = ThumbnailCache(),
  cacheDir = context.cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,

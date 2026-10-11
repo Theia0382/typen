@@ -2,6 +2,7 @@ package com.starpiece.docunote.di
 
 import android.content.Context
 import android.view.View
+import com.starpiece.docunote.application.library.LibraryViewModel
 import com.starpiece.docunote.application.library.PageFlowAxisController
 import com.starpiece.docunote.application.library.ViewportAnchorController
 import com.starpiece.docunote.application.operation.CompletingOperations
@@ -156,6 +157,18 @@ val viewModelModule = module {
  */
  single {
  CompletingOperations(get(named("applicationScope")))
+ }
+
+ /**
+ * LibraryViewModel (Library 라우트 백 스택 항목 수명)
+ *
+ * Library 화면의 상태 보유자 — 목록 · 첫 로드 · 생성 진행 중 · 내보내기 대기 칸. 대기 칸은 `koinViewModel()` 이 넘기는
+ * `SavedStateHandle` 에 둔다.
+ *
+ * @see com.starpiece.docunote.application.library.LibraryViewModel
+ */
+ viewModel {
+ LibraryViewModel(get(), get(), get(), get(), get())
  }
 
  // ========================================

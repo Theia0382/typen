@@ -12,7 +12,7 @@ import com.starpiece.docunote.domain.document.version.DnoteFormatVersion
  * - 파일이 ZIP 형식이 아님 (PK\x03\x04 헤더 누락)
  * - 빈 파일 또는 ZIP 헤더 미만
  * - 첫 entry 이름이 "mimetype"이 아님
- * - mimetype entry 내용이 [com.starpiece.docunote.data.serializer.dnote.DnoteFormat.MIME_TYPE]과 다름
+ * - mimetype entry 내용이 [com.starpiece.docunote.domain.document.format.DnoteFileType.MIME_TYPE]과 다름
  *
  * 처리 방법:
  * - UI에 reason별 한국어 메시지 표시
@@ -34,7 +34,7 @@ class InvalidDnoteFormatException(
      * - [EMPTY_FILE]: 0 bytes 또는 헤더 읽기 미만 (4 bytes 미만)
      * - [MISSING_MIMETYPE_ENTRY]: ZIP 첫 entry가 없거나 이름이 "mimetype"이 아님
      * - [MIMETYPE_CONTENT_MISMATCH]: mimetype entry 내용이
-     *   [com.starpiece.docunote.data.serializer.dnote.DnoteFormat.MIME_TYPE]과 다름
+     *   [com.starpiece.docunote.domain.document.format.DnoteFileType.MIME_TYPE]과 다름
      */
     enum class Reason {
         NOT_A_ZIP,

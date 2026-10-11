@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.compose.screens.library
 
+import com.starpiece.docunote.application.library.LibraryUiState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -55,7 +56,7 @@ import org.robolectric.annotation.Config
  *
  * - **Repository**: [InMemoryLibraryRepositoryFake] — `MutableStateFlow<List<LibraryItem>>` 보유,
  *   외부 트리거 (`simulateImportSuccess` / `simulateImportFailure`) 로 Repository 결과 시뮬레이션
- * - **ThumbnailCache**: `mockk(relaxed = true)` (메모리 miss 강제) / `onEnsureThumbnail`: `{ null }`
+ * - **ThumbnailBitmapCache**: `mockk(relaxed = true)` (메모리 miss 강제) / `onEnsureThumbnail`: `{ null }`
  *
  * # Cleanup (D7)
  *
@@ -240,14 +241,14 @@ class LibraryImportFlowTest : BaseTest() {
         rememberCoroutineScope() // wrapper 가 launch 를 트리거하지 않더라도 production 패턴 유지
 
         val thumbnailCache = remember {
-            mockk<com.starpiece.docunote.data.library.thumbnail.ThumbnailCache>(relaxed = true)
-                .also { every { it.get(any()) } returns null }
+            mockk<com.starpiece.docunote.presentation.compose.screens.library.ThumbnailBitmapCache>(relaxed = true)
+                .also { every { it.get(any(), any()) } returns null }
         }
 
         val sortedItems = items.sortedByDescending { it.modifiedAt }
 
         LibraryScreenContent(
-            items = sortedItems,
+            uiState = LibraryUiState.Ready(sortedItems),
             onOpenEditor = {},
             onCreateDocument = {},
             onImport = onImportClick,
