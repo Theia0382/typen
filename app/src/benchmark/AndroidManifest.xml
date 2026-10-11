@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 프레임 측정 빌드(benchmark 빌드 유형) 전용 — Macrobenchmark 가 셸에서 프로필링할 수 있게 한다. debug · release manifest 는 바뀌지 않는다 -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <profileable android:shell="true" />
+    </application>
+</manifest>
