@@ -1142,6 +1142,8 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | [ADR-0074](/Decisions/ADR-0074-텍스트클립보드host결선의CompositionLocalseam채택) | 텍스트 클립보드 host 결선의 CompositionLocal seam 채택 | 클립보드 host 의 배치 · 제공 의무 · 즉시 실패 기본값(§4.5 · UI-INV6) |
 | [ADR-0078](/Decisions/ADR-0078-컨텍스트메뉴Popup의nonfocusable전역규약) | 컨텍스트 메뉴 Popup 의 non-focusable 전역 규약 | 메뉴 골격의 focus 무보유(§14.4). "별도 창은 focus 를 갖지 않는다" 원칙의 적용 범위는 색상 팔레트 모달 창을 예외로 [ADR-0153](/Decisions/ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회) 이 부분 대체 — 컨텍스트 메뉴 골격 규약은 유효 |
 | [ADR-0079](/Decisions/ADR-0079-초기배치기준높이의IME인셋이전측정높이채택) | 초기 배치 기준 높이의 IME 인셋 이전 측정 높이 채택 | IME 추가 축소량 람다와 초기 배치 기준 크기(§10.3 · §15.2) |
+| [ADR-0091](/Decisions/ADR-0091-임의페이지치수입력UI노출과용지의도채널수명) | 임의 페이지 치수 입력 UI 노출 | 용지 프리셋 의도의 일회성 수명 — owner 페이지 · 용지 치수가 바뀌면 초기화(§17.3). owner 페이지가 바뀌는 계기는 [ADR-0233](/Decisions/ADR-0233-페이지단위명령의대상은사이드바하이라이트페이지) 이 사이드바 하이라이트의 소유 페이지 전환으로 부분 대체한다 |
+| [ADR-0098](/Decisions/ADR-0098-페이지삭제확인문면의대상번호표기) | 페이지 삭제 확인 문면의 대상 번호 표기 | §18.2 삭제 확인 행의 문면 번호(페이지 패널과 같은 평탄 순번). 번호의 입력과 대상이 문서에 없을 때의 처분은 [ADR-0233](/Decisions/ADR-0233-페이지단위명령의대상은사이드바하이라이트페이지) 이 부분 대체한다 |
 | [ADR-0099](/Decisions/ADR-0099-콘텐츠캔버스노드extent예산절사채택) | 콘텐츠 캔버스 노드 extent 의 플랫폼 예산 절사 채택 | 노드 치수 절사와 원값의 분리(§14.1) |
 | [ADR-0100](/Decisions/ADR-0100-미해상tap접기착지의추종마크제외와포인터배치정의역한정) | 미해상 tap 접기 착지의 추종 마크 제외 | 포인터 배치 마크의 제외 조건(§15.2) |
 | [ADR-0104](/Decisions/ADR-0104-Dpad클래스키보드navigation축자체처리와관측축선언경계적용) | D-pad 클래스 하드웨어 키보드의 navigation 축 자체 처리 | 구성 변경 선언의 navigation 축(§4.3) |
