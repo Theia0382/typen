@@ -201,7 +201,7 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/PresentationModule.kt:pr
 - **PDF 문서** — `try-finally` 로 성공 · 실패 모두에서 닫는다.
 - **출력 스트림** — 닫지 않는다. 스트림을 연 쪽이 닫는다 — Editor 는 진입 호스트가, Library 는 Library 화면이 문서 생성 선택기의 결과로 스트림을 열어 저장소 구현에 넘긴다. 둘 다 내보내기 출력 열기 함수 `openExportOutputStream`(잘라 내기 모드 `"wt"`, 그 모드를 받지 않는 제공자에서는 빈 대상에 한해 `"w"` — [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §8)로 열고 `use` 블록으로 닫는다 — 잘라 내지 않고 열면 기존 PDF 를 "바꾸기" 한 대상에서 새 PDF 가 기존보다 짧을 때 기존 파일의 꼬리가 뒤에 남고, PDF 판독기는 파일 끝에서 trailer 를 찾으므로 그 옛 trailer 를 읽을 수 있다.
 - **스택** — 호출 지역 값이라 호출이 끝나면 참조가 사라지며, 명시적 해제 연산은 없다. 스택이 노출하는 필드 넷(파이프라인 · LayoutEngine · 위치 계산 · 재-layout 문서) 가운데 포트 구현이 읽는 것은 파이프라인과 재-layout 문서 둘이다 — LayoutEngine · 위치 계산 필드는 생산 코드 소비자가 없고 테스트가 경계 검증에 쓴다.
-- **이미지** — 디코딩된 비트맵은 호출마다 새로 만드는 비트맵 캐시에 담겨 호출과 함께 버려진다. 원본 바이트는 그 페이지의 페이지 단위 조회에서 원본 키로 찾는다 — 그 조회가 페이지를 그리는 동안 원본을 쥐고, 다음 페이지로 가면 놓는다(원본 수명은 [Image Spec](/Specs/image/docunote-image-spec) §13 소관). 디코딩된 비트맵 캐시는 호출 동안 페이지를 넘어 남는다. 디코딩에 실패한 이미지는 실패가 아니라 대체 표시로 그려진다([Image Spec](/Specs/image/docunote-image-spec) §5.2).
+- **이미지** — 디코딩된 비트맵은 호출마다 새로 만드는 비트맵 캐시에 담겨 호출과 함께 버려진다. 원본 바이트는 그 페이지의 페이지 단위 조회에서 원본 키로 찾는다 — 그 조회가 페이지를 그리는 동안 원본을 쥐고, 다음 페이지로 가면 놓는다(원본 수명은 [Image Spec](/Specs/image/docunote-image-spec) §13 소관). 디코딩된 비트맵 캐시는 호출 동안 페이지를 넘어 남는다. 디코딩되지 않는 원본(손상 · 미지원 형식)의 이미지는 실패가 아니라 대체 표시로 그려진다([Image Spec](/Specs/image/docunote-image-spec) §5.2). 디코드 · 축소 중 메모리가 모자라면 대체 표시를 담은 PDF 를 내지 않고 그 내보내기가 실패한다(§5.2 — [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §26 · [ADR-0239](/Decisions/ADR-0239-원본으로만그리는매체의이미지디코드메모리부족은출력실패다)).
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/util/SafDocuments.kt:openExportOutputStream` · `app/src/main/java/com/starpiece/docunote/presentation/export/PdfRenderingStack.kt:PdfRenderingStack` · `app/src/main/java/com/starpiece/docunote/presentation/export/PdfRenderingStack.kt:pipeline` · `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/BodyResolution.kt:pageScopedBodies`
 
@@ -234,6 +234,7 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/PresentationModule.kt:pr
 | [ADR-0217](/Decisions/ADR-0217-원본상주범위와LOD표시) | 원본 상주 범위와 LOD 표시 | PDF 가 원본으로만 그리고 페이지마다 그 페이지 원본을 확보한 뒤 그리는 근거(§4 4단계) |
 | [ADR-0221](/Decisions/ADR-0221-원본조회는렌더매체문맥이운반한다) | 원본 조회는 렌더 매체 문맥이 운반한다 | 내보내기 포트가 원본 조회를 인자로 받아 PDF 매체 문맥에 넣는 근거 — 렌더 스택에 원본 출처를 주입하지 않는다 |
 | [ADR-0213](/Decisions/ADR-0213-dnote내보내기선택기요청MIME분리와출력잘라내기모드) | `.dnote` 내보내기 선택기의 요청 MIME 분리와 내보내기 출력의 잘라 내기 모드 | 두 PDF 진입점이 출력 대상을 잘라 내기 모드로 여는 근거와, 기존 PDF 를 "바꾸기" 한 대상의 실패 귀결(§5.2 · §5.4) |
+| [ADR-0239](/Decisions/ADR-0239-원본으로만그리는매체의이미지디코드메모리부족은출력실패다) | 원본으로만 그리는 매체의 이미지 디코드 메모리 부족은 출력 실패다 | 내보내기 중 이미지 원본 디코드가 메모리 부족이면 대체 표시를 담은 PDF 를 내지 않고 내보내기 실패로 돌려주는 근거(§5.4 이미지 항 · §5.2 실패 경로) |
 
 ---
 

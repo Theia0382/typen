@@ -316,7 +316,7 @@ data class ImageCrop(
 | `PixelSize` | 두 변 1 이상의 픽셀 크기 값 (§6.2) | `app/src/main/java/com/starpiece/docunote/domain/image/ImageDownscale.kt:PixelSize` |
 | `ImagePlacement.place` | 원본 크기 · 중심점 · 페이지 사각형 · 본문 영역 → 삽입 사각형. 맞춤 기준 = 본문 영역 중 페이지 안 부분(페이지와 겹치지 않으면 페이지 전체 — 음수 여백으로 본문이 페이지 밖에 나간 입력도 받는다), 확대 없음, 중심점은 페이지 밖(음수 포함)도 받는다, 결과는 페이지 안 (§12.2) | `app/src/main/java/com/starpiece/docunote/domain/image/ImagePlacement.kt:place` |
 | `MediaBytes` | 읽기 전용 원본 바이트(`size` · `openStream` · `writeTo` · `contentEquals`), 정체성 동등 (§13) | `app/src/main/java/com/starpiece/docunote/domain/image/model/MediaBytes.kt:MediaBytes` |
-| `ImageBitmapCache.get(key, body)` · `getLod(key, lod)` · `clear()` | 원본 · LOD → 디코딩 비트맵(원본은 긴 변 `ImageDownscale.MAX_DIMENSION`, LOD 는 `ImageLod.MAX_DIMENSION` 안). hit = 캐시 키(종류 + `raw`) 일치 + 원본 키 인스턴스 정체성, 디코드 · 축소 실패(메모리 부족 포함)면 null. `clear()` 는 모든 비트맵을 놓는다 — 편집 세션 해제 때(§5.3) | `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache` |
+| `ImageBitmapCache.get(key, body)` · `getLod(key, lod)` · `clear()` | 원본 · LOD → 디코딩 비트맵(원본은 긴 변 `ImageDownscale.MAX_DIMENSION`, LOD 는 `ImageLod.MAX_DIMENSION` 안). hit = 캐시 키(종류 + `raw`) 일치 + 원본 키 인스턴스 정체성, 디코드 · 축소 실패면 null, 메모리 부족이면 `ImageDecodeOutOfMemoryException`(원인은 메모리 부족 오류) — 실패는 캐시에 남지 않는다. `clear()` 는 모든 비트맵을 놓는다 — 편집 세션 해제 때(§5.3) | `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache` |
 | `BitmapImageLodEncoder` (`ImageLodEncoder` 구현) | 원본 → 이미지 LOD — 긴 변 `ImageLod.MAX_DIMENSION` 이하로 디코드 · 축소(비트맵 캐시와 같은 산식) 뒤 WebP lossy(고정 품질 `WEBP_QUALITY`). 디코드 실패 · 인코딩 실패 · 메모리 부족이면 `Undecodable`, 예외를 던지지 않는다. 기기 코덱에 따라 바이트가 다를 수 있다 (§13.1) | `app/src/main/java/com/starpiece/docunote/presentation/image/lod/BitmapImageLodEncoder.kt:BitmapImageLodEncoder` |
 | `ImageRenderer` (render/renderHandles/renderCropPreview) | Page-local 좌표계 이미지 렌더링 — §5.1 이 계약 표 소유. 편집 chrome (핸들 · crop 마커) 의 크기 규격은 호출자가 표시 시점 배율로 역보정해 인자로 넘긴다 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ImageRenderer.kt:ImageRenderer` |
 | `ImageViewModel` 공개 API | 배치 모드(준비·고스트·확정·취소)/선택/변환/crop/스타일 편집/순서 조정 — 공개 메서드 목록은 §4.4 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:ImageViewModel` |
@@ -710,7 +710,7 @@ class ImageRendererImpl(
 #### 5.2.1 렌더링 알고리즘 (render / renderImageElement) [목표 설계]
 
 1. **좌표 변환**: `CoordinateSystem.emuToPixel`로 `ImageElement.bounds` (RectEMU, Long) -> pixel (Float) 변환
-2. **Bitmap 해석**: 원본을 렌더 문맥의 원본 조회에서 `peek(element.body)` 로 찾는다 — 있으면 `imageBitmapCache.get(element.body, 원본)`, 없고 화면이면 LOD(`Encoded` → `getLod`, `Undecodable` → 비트맵 없음 → placeholder), 없고 PDF · 썸네일이면 `BodyUnavailableException`(그 매체는 페이지를 그리기 전에 그 페이지 원본을 확보한다 — [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §26). cache miss 시에만 디코딩한다(§5.3). committed 렌더와 crop 프리뷰가 같은 해석 함수를 쓴다
+2. **Bitmap 해석**: 원본을 렌더 문맥의 원본 조회에서 `peek(element.body)` 로 찾는다 — 있으면 `imageBitmapCache.get(element.body, 원본)`, 없고 화면이면 LOD(`Encoded` → `getLod`, `Undecodable` → 비트맵 없음 → placeholder), 없고 PDF · 썸네일이면 `BodyUnavailableException`(그 매체는 페이지를 그리기 전에 그 페이지 원본을 확보한다 — [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §26). cache miss 시에만 디코딩한다(§5.3). 디코드 · 축소가 메모리 부족이면(`ImageDecodeOutOfMemoryException`) 매체에 따라 처분한다 — 화면은 비트맵 없음 → placeholder(다음 그리기에서 다시 디코딩), PDF · 썸네일은 예외를 그대로 던져 그 출력을 실패로 돌린다(`RenderTarget.drawsPlaceholderOnOutOfMemory` — [ADR-0239](/Decisions/ADR-0239-원본으로만그리는매체의이미지디코드메모리부족은출력실패다)) committed 렌더와 crop 프리뷰가 같은 해석 함수를 쓴다
 3. **Transform 적용**: `CanvasTransformHelper.withElementTransform`으로 `element.transform` Canvas 적용 (pivot = `element.bounds` 중심 — crop 적용 시에도 가시 crop-window 중심이 pivot이라 편집 프리뷰·핸들·hit 판정과 정합)
 4. **crop 클립**: `element.style.crop` non-null 이면 정규화 분율을 소스 픽셀 `Rect` 로 사상(`cropToSrcRect`)해 `drawBitmap` 의 `src` 인자로 넘긴다 — null 이면 `src == null` (전체 소스)
 5. **렌더링**: Bitmap 존재 시 `Canvas.drawBitmap(bitmap, src, dstRect, bitmapPaint)`, null 시 placeholder 렌더링
@@ -721,7 +721,7 @@ class ImageRendererImpl(
 
 #### 5.2.2 Placeholder 렌더링 [목표 설계]
 
-Bitmap 디코딩 실패 시 시각적 fallback.
+원본이 디코딩되지 않을 때(손상 · 미지원 형식 · 화면의 `Undecodable` LOD)의 대체 표시. 문서 상태(그 원본이 디코딩되지 않는다)의 표시라 문서 렌더에 들어 모든 매체(화면 · PDF · 썸네일)에 그려진다 — 출력물에서 그 자리에 이미지가 있다는 사실을 숨기지 않는다([ADR-0238](/Decisions/ADR-0238-렌더파이프라인은문서만그리고화면표시효과는형제레이어가그린다)). 디코드 메모리 부족은 문서 상태가 아니라 PDF · 썸네일에서는 placeholder 가 아니라 출력 실패다(§5.2.1).
 
 **스타일 미적용 정책**: placeholder 경로에는 `style.border` 를 적용하지 않습니다 — 테두리 drawRect 가 bitmap non-null 분기 내부에만 존재합니다. placeholder 의 오류 진단 시각 (회색 박스 + X) 이 사용자 스타일과 결합하지 않습니다.
 
@@ -795,7 +795,7 @@ class ImageBitmapCache {
 4. `BitmapFactory.decodeStream(bytes.openStream(), null, options)` -- 표본 배율로 디코딩
 5. 디코딩 결과가 목표 크기와 다르면 `Bitmap.createScaledBitmap` 으로 목표 크기에 정확히 맞춘다 — 반환이 다른 인스턴스일 때만 표본 비트맵을 놓는다(같은 크기면 원본 인스턴스를 돌려주므로)
 6. `cache.put(접두 + key.raw, Entry(bitmap, WeakReference(key)))` -- 캐시 저장(같은 캐시 키의 앞 항목 교체)
-7. Bitmap 반환. 디코딩 · 축소가 실패하면(예외 · 메모리 부족 `OutOfMemoryError` 모두) 이미 디코딩한 표본 비트맵을 놓고 null — 렌더러가 대체 표시를 그린다
+7. Bitmap 반환. 디코딩 · 축소가 예외로 실패하면 이미 디코딩한 표본 비트맵을 놓고 null — 렌더러가 대체 표시를 그린다. 메모리 부족(`OutOfMemoryError`)이면 표본 비트맵을 놓고 `ImageDecodeOutOfMemoryException` 을 던진다 — 원본 손상이 아니라 기기 상태라 처분(대체 표시 / 출력 실패)은 렌더러가 매체에 따라 정한다(§5.2.1). 실패는 어느 쪽이든 캐시에 넣지 않는다
 
 **원본 키 정체성 확인**: 참조 키(`raw`)는 문서 사이에서 유일하지 않을 수 있다(같은 키에 다른 바이트를 실은 외부 파일). `raw` 만으로 hit 하면 다른 문서의 비트맵을 보여 주므로 원본 키 인스턴스의 정체성을 함께 본다 — 원본 키는 한 열기 안에서 언제나 같은 원본을 가리키고 다른 열기와는 다른 인스턴스다([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12.1). 원본이 메모리에서 내려갔다 다시 올라와도(새 바이트 인스턴스) 같은 키면 다시 디코딩하지 않는다. 원본 키는 약한 참조로만 기억해 캐시가 키 — 그리고 본문 저장소의 원본 — 를 붙들지 않는다(I-BK4) — 캐시가 강하게 쥐는 것은 비트맵뿐이다(상한 50MB). 원본 비트맵과 LOD 비트맵은 같은 원본 키여도 서로 다른 항목이다.
 
@@ -1081,7 +1081,9 @@ graph LR
 | [ADR-0204](/Decisions/ADR-0204-렌더파이프라인전역캐시무효화진입점의폐지) | 직접 (적용 형태 2항 부분 대체 — ADR-0230) — §5.3 비트맵 캐시가 상한 LRU · 같은 키 다른 원본 교체로 항목을 바꾸고 렌더 파이프라인이 캐시를 무효화하지 않는 근거. 공개 표면에 전체 비우기를 두는 것은 ADR-0230 |
 | [ADR-0230](/Decisions/ADR-0230-편집비트맵캐시는편집세션해제때비운다) | 직접 — §5.3 `clear()` 와 캐시 정책 "비우는 경로" · "인스턴스 수명" — 편집 스택의 캐시를 편집 ViewModel 해제 때 비우고, 그 호출자가 편집 ViewModel 정의(DI)의 해제 등록 하나이며 Activity 재생성은 비우지 않는 근거 |
 | [ADR-0168](/Decisions/ADR-0168-배치판정입력의잉크경계와선폭반영) | 직접 — §2.3 `inkOutsetEmu`(테두리 잉크 돌출량), §4.4 "페이지 경계" 항의 판정 입력(잉크 경계), `updateSelectedImageStyle` · `commitImageCrop` 커밋의 페이지 안 평행 이동 근거 |
-| [ADR-0219](/Decisions/ADR-0219-이미지긴변상한산식의Domain단일권위와표본정확축소디코드) | 직접 — §5.3 · §6.2 의 표본 + 정확 축소 디코드와 §2.7 · §11 의 긴 변 상한 산식 단일 권위(`ImageDownscale`)의 근거 |
+| [ADR-0219](/Decisions/ADR-0219-이미지긴변상한산식의Domain단일권위와표본정확축소디코드) | 직접 — §5.3 · §6.2 의 표본 + 정확 축소 디코드와 §2.7 · §11 의 긴 변 상한 산식 단일 권위(`ImageDownscale`)의 근거. 적용 형태 4항(메모리 부족은 대체 표시)은 PDF · 썸네일 매체에 한해 ADR-0239 가 부분 대체 |
+| [ADR-0238](/Decisions/ADR-0238-렌더파이프라인은문서만그리고화면표시효과는형제레이어가그린다) | 직접 — §5.2.2 디코딩 불가 원본의 대체 표시가 문서 렌더(모든 매체)에 든다는 귀속의 근거 |
+| [ADR-0239](/Decisions/ADR-0239-원본으로만그리는매체의이미지디코드메모리부족은출력실패다) | 직접 — §2.7 표의 `get` · `getLod` 메모리 부족 예외, §5.2.1 의 매체별 메모리 부족 처분, §5.2.2 의 대체 표시 귀속, §5.3 7 단계의 근거. ADR-0219 적용 형태 4항을 PDF · 썸네일 매체에 한해 부분 대체 |
 
 ## 11. 관련 코드 위치 [계약]
 
@@ -1156,7 +1158,7 @@ graph LR
 - **페이지 바깥 dim** — scrim 0.2. 이미지를 놓을 수 없는 곳(교차축이 작은 페이지 옆 회색 · 문서 교차축 바깥 · 문서 주축 범위 밖)을 어둡게 하고, 가시 페이지 사각형 **전체**(여백 포함 — 여백에도 놓을 수 있다)를 뚫는다. 바깥 사각형은 문서 누적 치수 + viewport 여유에서 직접 잡는다(콘텐츠 노드 치수 예산과 무관 — 긴 문서의 주축 끝까지 덮는다).
 - 레이어 배치(z 순서 · 마운트 조건 · 결선)의 정본은 [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §14 다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/components/ModeHintBanner.kt:ModeHintBanner` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImagePlacementGhostLayer.kt:drawPlacementGhost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImagePlacementDimLayer.kt:placementDimHoles`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/components/ModeHintBanner.kt:ModeHintBanner` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImagePlacementGhostLayer.kt:drawPlacementGhost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/VisiblePageRects.kt:visiblePageRectsContentPx`
 
 ---
 

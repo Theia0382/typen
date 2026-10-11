@@ -7,6 +7,7 @@ import com.starpiece.docunote.domain.document.body.ImageLodEncoder
 import com.starpiece.docunote.domain.document.body.MediaBody
 import com.starpiece.docunote.domain.image.model.MediaBytes
 import com.starpiece.docunote.presentation.image.cache.DownscaleDecoder
+import com.starpiece.docunote.presentation.image.cache.ImageDecodeOutOfMemoryException
 import java.io.ByteArrayOutputStream
 
 /**
@@ -22,7 +23,12 @@ import java.io.ByteArrayOutputStream
 class BitmapImageLodEncoder : ImageLodEncoder {
 
     override fun encode(body: MediaBody): ImageLod {
-        val decoded = DownscaleDecoder.decode(body.bytes, ImageLod.MAX_DIMENSION, label = "lod") ?: return ImageLod.Undecodable
+        // 디코드 중 메모리 부족도 디코드 실패처럼 Undecodable 로 둔다 — LOD 생성은 출력물이 아니라 문서를 막지 않는다.
+        val decoded = try {
+            DownscaleDecoder.decode(body.bytes, ImageLod.MAX_DIMENSION, label = "lod")
+        } catch (e: ImageDecodeOutOfMemoryException) {
+            null
+        } ?: return ImageLod.Undecodable
         val bitmap = decoded.bitmap
         return try {
             val out = ByteArrayOutputStream()

@@ -93,7 +93,8 @@ import com.starpiece.docunote.presentation.compose.screens.layers.ImageLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.ImagePlacementDimLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.ImagePlacementGhostLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.PLACEMENT_DIM_ALPHA
-import com.starpiece.docunote.presentation.compose.screens.layers.placementDimHoles
+import com.starpiece.docunote.presentation.compose.screens.layers.PageChromeLayer
+import com.starpiece.docunote.presentation.compose.screens.layers.visiblePageRectsContentPx
 import com.starpiece.docunote.presentation.compose.screens.layers.ShapeLayer
 import com.starpiece.docunote.presentation.compose.screens.components.SelectedElementContextMenu
 import com.starpiece.docunote.presentation.compose.screens.components.TextContextMenu
@@ -231,7 +232,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *
  *    | zIndex | Layer | 책임 | 진입 조건 |
  *    |:------:|-------|------|----------|
- *    | Z=0~2 | [Canvas] (RenderingPipeline.renderViewport) | text + handwriting + shape + image 본문 | 항상 |
+ *    | Z<0 | [PageChromeLayer] (inner Box 첫 자식 — content Canvas 앞) | 페이지 그림자 · 테두리 — 페이지를 캔버스 배경과 구분하는 화면 전용 표시 | 항상 |
+ *    | Z=0~2 | [Canvas] (RenderingPipeline.renderViewport) | 용지 + text + handwriting + shape + image 본문 | 항상 |
  *    | Z=2 | [InkPreviewLayer] | live stroke preview (PenType 분기) + ERASER 시각 커서 | always-on (handwritingViewModel non-null) |
  *    | Z=2.5 | [ShapeLayer] | liveShapeState preview + selected handles | always-on (shapeViewModel + shapeRenderer non-null) |
  *    | Z=2.7 | [ImageLayer] | selected image handles | always-on (imageViewModel + imageRenderer non-null) |
@@ -1159,6 +1161,10 @@ fun EditorCanvas(
     val visiblePageIds = remember(viewportPages) { viewportPages.mapTo(HashSet()) { it.page.id } }
     LaunchedEffect(editorViewModel, visiblePageIds) { editorViewModel?.onVisiblePagesChanged(visiblePageIds) }
 
+    // 가시 페이지 사각형(content px) — 페이지 chrome 레이어와 이미지 배치 dim 이 함께 읽는다. 가시 페이지 · dpi 가 같으면 같은
+    //   목록 인스턴스를 넘겨, 다른 상태로 이 함수가 다시 구성될 때 chrome 레이어가 따라 다시 그리지 않는다.
+    val visiblePageRects = remember(viewportPages, dpi) { visiblePageRectsContentPx(viewportPages, dpi) }
+
     // ============================================================================
     // 스포이드 그림 provider 등록 — 색상 팔레트 스포이드가 진입 순간 한 번 부르면 지금 viewport 로
     //   효과 없는 문서 그림과 고를 영역을 만들어 준다(captureDocumentColorSnapshot). 람다는 부를 때마다
@@ -1699,8 +1705,9 @@ fun EditorCanvas(
         //
         // ## 시각 Layer 묶음 (graphicsLayer transform 영역 안)
         //
-        // 안 [Canvas] (Z=0~2 — text + handwriting + shape + image 본문) + content-anchored
-        // sub-Box (자식 시각 Layer wrapping) 가 inner Box 자식. zoom + pan 시 모두 동일 transform
+        // 페이지 chrome 레이어(그림자 · 테두리 — 화면 전용) + 안 [Canvas] (Z=0~2 — 용지 + text +
+        // handwriting + shape + image 본문) + content-anchored sub-Box (자식 시각 Layer wrapping) 가
+        // inner Box 자식이며, 이 선언 순서가 곧 합성 순서다. zoom + pan 시 모두 동일 transform
         // 영역에 합성 (Cursor / InkPreview / 도형 핸들 / 이미지 핸들 도 page 따라감).
         // outer pointerInput Layer ([EditorInputLayer]) 는 outer Box 직접 자식 보존 → unzoomed
         // input space (좌표 inverse 는 [InputCoordinateResolver.contentPixelToPageLocalEMU] 안에서
@@ -1759,7 +1766,24 @@ fun EditorCanvas(
                 )
         ) {
             // ============================================================================
-            // 안 Canvas (Z=0~2) — text + handwriting + shape + image 본문 렌더링.
+            // 페이지 chrome 레이어 — 페이지 그림자 · 테두리(화면 전용 표시). inner Box 의 첫 자식이라 아래
+            //   content Canvas 의 흰 용지 · 내용보다 먼저(아래) 합성된다. 렌더 파이프라인 밖이므로 PDF ·
+            //   썸네일 · 스포이드 그림에 나타나지 않는다(Renderer Spec §27). content Canvas 와 같은 격리 layer
+            //   를 가져 오버레이 · caret 의 draw 무효화가 공유 transform layer 를 재기록시켜도 따라 그리지 않는다.
+            // ============================================================================
+            PageChromeLayer(
+                pageRects = visiblePageRects,
+                contentOriginX = visibleWidthPx,
+                contentOriginY = visibleHeightPx,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag(EditorCanvasTestTags.PAGE_CHROME)
+                    .drawInvalidationIsolation()
+            )
+
+            // ============================================================================
+            // 안 Canvas (Z=0~2) — 용지 + text + handwriting + shape + image 본문 렌더링. 페이지 chrome 레이어 다음
+            //   자식이라 그 위에 합성된다 — 흰 용지가 chrome 레이어의 그림자 · 테두리 중 용지 영역에 걸친 부분을 덮는다.
             //
             // Canvas modifier `fillMaxSize` → Canvas (0, 0) = inner Box (0, 0) = padded origin.
             // drawIntoCanvas 안에서 `nativeCanvas.translate(visibleW, visibleH)` 적용 →
@@ -2103,7 +2127,7 @@ fun EditorCanvas(
                         right = cumulativeContentWidthPx + visibleWidthPx,
                         bottom = cumulativeContentHeightPx + visibleHeightPx
                     ),
-                    holes = placementDimHoles(viewportPages, dpi),
+                    holes = visiblePageRects,
                     color = MaterialTheme.colorScheme.scrim.copy(alpha = PLACEMENT_DIM_ALPHA),
                     modifier = Modifier
                         .fillMaxSize()
@@ -2755,6 +2779,13 @@ object EditorCanvasTestTags {
      * 단언하는 구조 가드의 단일 대상 노드다.
      */
     const val CONTENT_CANVAS: String = "editor_canvas_content_canvas"
+
+    /**
+     * 페이지 chrome 레이어 태그 — 페이지 그림자 · 테두리(화면 전용 표시)를 그리는 노드. graphicsLayer 가 적용된
+     * inner Box 의 첫 자식이라 [CONTENT_CANVAS] 보다 아래에 합성되고, [CONTENT_CANVAS] 와 같은 draw 무효화 격리
+     * layer 를 가진다.
+     */
+    const val PAGE_CHROME: String = "editor_canvas_page_chrome"
 
     /**
      * graphicsLayer 가 적용된 inner Box 태그 — `requiredSize(paddedW, paddedH)` 로 padded 강제

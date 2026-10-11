@@ -216,7 +216,7 @@ val viewModelModule = module {
  * Page 배경 sub-renderer 의 표준 구현 [BackgroundRendererImpl] 을
  * [BackgroundRenderer] interface bind 로 등록합니다.
  *
- * Plain 흰색 + 그림자 + 테두리 fallback (PageSettings 의 background
+ * Plain 흰색 용지 fallback (PageSettings 의 background
  * 필드 부재로 Grid / Lined / Dotted 분기는 도메인 모델 확장 영역).
  */
  factory<BackgroundRenderer> {

@@ -7,7 +7,7 @@ import androidx.compose.ui.graphics.graphicsLayer
  * draw 무효화 전파를 절단하는 compositing layer 를 부여한다 — 이 layer 를 보유한 노드의 draw-only
  * 재기록은 layer 안에서 정지해 조상 layer 로 전파되지 않고, 역으로 형제 노드(오버레이 Layer /
  * caret)의 draw 무효화가 공유 transform layer 를 재기록시킬 때도 이 노드는 그 재기록에 동반되지
- * 않는다. 현 소비처는 EditorCanvas 의 main 렌더 Canvas 단독이다.
+ * 않는다. 현 소비처는 EditorCanvas 의 main 렌더 Canvas 와 페이지 chrome 레이어(그림자 · 테두리) 둘이다.
  *
  * # 계약 — compositing 전용, 기하 identity
  *
@@ -15,7 +15,7 @@ import androidx.compose.ui.graphics.graphicsLayer
  * 넣지 말 것** — `scaleX`/`scaleY`/`translationX`/`translationY`/`transformOrigin` 등 정변환
  * 인자를 하나라도 넣으면 renderer Spec §8.6.2 INV-B(정변환 산출 권위 단일점)를 위반한다. 무인자
  * 파라미터 overload(전 필드 identity 기본값)만 쓴다 — 값 동치 가드(`EditorCanvasDrawIsolationGuardTest`,
- * `getModifierInfo().contains(Modifier.graphicsLayer())`)가 소비처(main 렌더 Canvas)의 전 인자
+ * `getModifierInfo().contains(Modifier.graphicsLayer())`, 페이지 chrome 레이어는 `EditorCanvasPageChromeWiringTest`)가 두 소비처의 전 인자
  * identity 를 상시 봉인하고, caret 노드에 격리 원소가 부여되지 않음은 타입 판별 가드
  * (`CursorLayerIsolationAbsenceGuardTest`,
  * `getModifierInfo().none { it.modifier.javaClass.simpleName.endsWith("GraphicsLayerElement") }`

@@ -168,6 +168,41 @@ class DocumentColorSnapshotCaptureTest : BaseTest() {
         assertCornersOpaque(snapshot)
     }
 
+    /**
+     * 페이지 그림자 · 테두리는 화면 전용 표시라 렌더 파이프라인이 그리지 않는다 — 그림의 고를 영역 가장자리
+     * 화소는 흰 용지이고, 페이지 밖에는 그림자가 없다(투명).
+     *
+     * scale 2 · offset (−150, −125) · viewport 400 × 300 — 페이지 좌상단 screen (100, 100).
+     * - 가장자리 표본 (100, 200) · (300, 100): 고를 영역의 왼쪽 열 · 위 행. 테두리(content [−0.5, 0.5] ×
+     *   scale 2 = screen [99, 101])가 그려지면 이 화소가 `#DDDDDD` 가 된다.
+     * - 안쪽 이웃 (102, 200) · (300, 102): 테두리가 그려지든 아니든 흰 용지 — 하네스 정상 대조.
+     *
+     * scale 0.5 · offset (0, 0) · viewport 400 × 600 — 페이지 screen (100, 150) ~ (397.6378, 570.9449).
+     * - 페이지 오른쪽 밖 (398, 300): 그림자(content 오프셋 4 × scale 0.5 = screen 2 — (102, 152) ~
+     *   (399.6378, 572.9449))가 그려지면 `#CCCCCC` 가 된다.
+     */
+    @Test
+    fun `그림에는 페이지 테두리와 그림자가 없다 — 가장자리는 흰 용지 · 페이지 밖은 투명`() {
+        val stack = stackFactory.create(redSquareDocument())
+
+        val zoomedIn = capture(
+            stack, TransformState(scale = 2f, offsetX = -150f, offsetY = -125f), IntSize(400, 300), origin = IntOffset(0, 0)
+        )
+        assertWithMessage("스냅샷이 만들어져야 한다").that(zoomedIn).isNotNull()
+        val edge = zoomedIn!!.bitmap
+        assertWithMessage("안쪽 이웃 (102,200)").that(edge.getPixel(102, 200)).isEqualTo(0xFFFFFFFF.toInt())
+        assertWithMessage("안쪽 이웃 (300,102)").that(edge.getPixel(300, 102)).isEqualTo(0xFFFFFFFF.toInt())
+        assertWithMessage("고를 영역 왼쪽 열 (100,200)").that(edge.getPixel(100, 200)).isEqualTo(0xFFFFFFFF.toInt())
+        assertWithMessage("고를 영역 위 행 (300,100)").that(edge.getPixel(300, 100)).isEqualTo(0xFFFFFFFF.toInt())
+
+        val zoomedOut = capture(
+            stack, TransformState(scale = 0.5f, offsetX = 0f, offsetY = 0f), IntSize(400, 600), origin = IntOffset(0, 0)
+        )
+        assertWithMessage("스냅샷이 만들어져야 한다").that(zoomedOut).isNotNull()
+        assertWithMessage("페이지 오른쪽 밖 (398,300)")
+            .that(zoomedOut!!.bitmap.getPixel(398, 300)).isEqualTo(0x00000000)
+    }
+
     /** 대조 leg — viewport 미측정(0 × 0)이면 그림을 만들지 않는다. */
     @Test
     fun `viewport 가 측정되지 않았으면 null 이다`() {

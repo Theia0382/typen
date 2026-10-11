@@ -7,9 +7,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
-import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.model.RectPx
-import com.starpiece.docunote.presentation.rendering.PageViewport
 
 /**
  * 이미지 배치 모드의 페이지 바깥 dim 농도 — 색상 팔레트 모달의 화면 dim 과 같은 값이다.
@@ -25,7 +23,7 @@ internal const val PLACEMENT_DIM_ALPHA = 0.2f
  * 잡으면 긴 문서의 주축 끝 쪽이 dim 되지 않는다. 노드 밖으로 그려도 잘리지 않는다(이 영역에는 clip 이 없다).
  *
  * @param outer 칠할 바깥 사각형 (content px).
- * @param holes 뚫을 페이지 사각형 목록 (content px) — [placementDimHoles].
+ * @param holes 뚫을 페이지 사각형 목록 (content px) — [visiblePageRectsContentPx].
  * @param color dim 색 (호출자가 [PLACEMENT_DIM_ALPHA] 를 입힌 scrim 색을 준다).
  * @param modifier 배치 modifier.
  */
@@ -45,23 +43,3 @@ internal fun ImagePlacementDimLayer(
         drawPath(path, color)
     }
 }
-
-/**
- * dim 레이어의 구멍 — 가시 페이지마다 그 페이지 사각형(content px). 원점은 [PageViewport.pageOriginContentPx]
- * (주축은 누적, 교차축은 문서 교차축 최대 길이 중심축 정렬)이고 크기는 그 페이지 용지 치수를 [dpi] 로 환산한 값이다.
- *
- * @param viewportPages 가시 페이지와 그 content 원점.
- * @param dpi 화면 dpi.
- * @return 페이지 사각형 목록 (content px) — [viewportPages] 순서.
- */
-internal fun placementDimHoles(viewportPages: List<PageViewport>, dpi: Float): List<RectPx> =
-    viewportPages.map { viewport ->
-        val origin = viewport.pageOriginContentPx
-        val size = viewport.page.pageSettings.pageSize
-        RectPx(
-            left = origin.x,
-            top = origin.y,
-            right = origin.x + CoordinateSystem.emuToPixel(size.widthEmu, dpi),
-            bottom = origin.y + CoordinateSystem.emuToPixel(size.heightEmu, dpi)
-        )
-    }

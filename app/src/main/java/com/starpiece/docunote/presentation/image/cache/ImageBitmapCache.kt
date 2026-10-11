@@ -109,12 +109,14 @@ class ImageBitmapCache {
     /**
      * 원본 [body] 의 Bitmap 을 조회하거나 디코딩하여 반환합니다 — 긴 변 [ImageDownscale.MAX_DIMENSION] 이하.
      *
-     * 캐시 키가 같고 그 항목을 디코딩할 때의 원본 키가 [key] 와 같은 인스턴스일 때만 hit 다. 디코드 · 축소가 실패하거나
-     * 메모리가 모자라면 `null` 을 돌려준다(렌더러가 대체 표시를 그린다).
+     * 캐시 키가 같고 그 항목을 디코딩할 때의 원본 키가 [key] 와 같은 인스턴스일 때만 hit 다. 디코드 · 축소가 실패하면
+     * `null` 을 돌려준다(렌더러가 대체 표시를 그린다). 실패는 캐시에 넣지 않으므로 다음 조회가 다시 디코딩한다.
      *
      * @param key 렌더하는 이미지 element 의 원본 키.
      * @param body [key] 의 원본 — 본문 저장소에서 찾은 것.
      * @return 디코딩된 Bitmap, 디코딩 실패 시 null.
+     * @throws ImageDecodeOutOfMemoryException 디코드 · 축소 중 메모리가 모자란 경우 — 처분(대체 표시 / 출력 실패)은 렌더러가
+     *   매체에 따라 정한다.
      */
     fun get(key: MediaBodyKey, body: MediaBody): Bitmap? =
         lookupOrDecode(ORIGINAL_PREFIX, key, body.bytes, ImageDownscale.MAX_DIMENSION)
@@ -127,6 +129,7 @@ class ImageBitmapCache {
      * @param key 렌더하는 이미지 element 의 원본 키.
      * @param lod 그 element 의 LOD.
      * @return 디코딩된 Bitmap, 디코딩 실패 시 null.
+     * @throws ImageDecodeOutOfMemoryException 디코드 · 축소 중 메모리가 모자란 경우.
      */
     fun getLod(key: MediaBodyKey, lod: ImageLod.Encoded): Bitmap? =
         lookupOrDecode(LOD_PREFIX, key, lod.bytes, ImageLod.MAX_DIMENSION)

@@ -13,10 +13,12 @@ import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
+import com.starpiece.docunote.presentation.image.cache.ImageDecodeOutOfMemoryException
 import com.starpiece.docunote.domain.document.body.BodyUnavailableException
 import com.starpiece.docunote.domain.document.body.ImageLod
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.allowsLod
+import com.starpiece.docunote.presentation.rendering.drawsPlaceholderOnOutOfMemory
 import com.starpiece.docunote.presentation.rendering.ResolvedCropChrome
 import com.starpiece.docunote.presentation.rendering.ResolvedHandleChrome
 import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
@@ -101,20 +103,12 @@ class ImageRendererImpl(
         // ImageRendererImpl 가 Bitmap 디코딩 실패 시 placeholder 로 그리는 회색 박스 + X
         // 표시의 시각적 표현을 단일 진실 공급원으로 응집.
         //
-        // # BackgroundRenderer.companion 과의 의미 분리
+        // # 페이지 그림자 색과의 의미 분리
         //
-        // - PLACEHOLDER_STROKE_COLOR_HEX (#CCCCCC) 는
-        //   [com.starpiece.docunote.presentation.rendering.BackgroundRenderer.SHADOW_COLOR_HEX]
-        //   와 hex 값이 우연히 일치하지만 의미 분류가 다르다:
-        //   * BackgroundRenderer.SHADOW_COLOR_HEX = 페이지 그림자 (페이지 도메인)
-        //   * ImageRendererImpl.PLACEHOLDER_STROKE_COLOR_HEX = 디코딩 실패 fallback (이미지 도메인)
-        // - 향후 한쪽 도메인의 색상 정책이 변경되어도 다른 도메인에 영향 0
-        //   (의미적 결합 차단)
-        //
-        // # 패턴 미러링
-        //
-        // BackgroundRenderer.companion 에서 색상 / 치수 SSoT 를 응집한 정책을 본
-        // 위치에서도 동일 패턴 적용 — 모든 Renderer 의 SSoT 위치 정책 통일.
+        // PLACEHOLDER_STROKE_COLOR_HEX (#CCCCCC) 는 편집 화면의 페이지 그림자 색
+        // ([com.starpiece.docunote.presentation.compose.screens.layers.PageChromeStyle.SHADOW_COLOR])
+        // 과 값이 같지만 의미가 다르다 — placeholder 는 문서 렌더(모든 매체)의 대체 표시이고, 페이지
+        // 그림자는 화면 전용 표시 효과다. 한쪽 값을 바꿔도 다른 쪽은 따라가지 않는다.
         //
         // # 정책
         //
@@ -140,13 +134,8 @@ class ImageRendererImpl(
         /**
          * 이미지 placeholder 테두리 / X 표시 색상 (hex)
          *
-         * Bitmap 디코딩 실패 시 placeholder 박스 외곽선 + 내부 X 표시 (회색).
-         *
-         * # 의미 분리
-         *
-         * BackgroundRenderer.SHADOW_COLOR_HEX 와 hex 우연 일치하나 의미 분류 다름.
-         * 페이지 그림자 도메인과 이미지 placeholder 도메인의 시각적 응집은 우연이며
-         * 향후 한쪽이 변경되어도 다른 쪽 영향 0.
+         * Bitmap 디코딩 실패 시 placeholder 박스 외곽선 + 내부 X 표시 (회색). 화면 전용 페이지 그림자 색과
+         * 값이 같지만 의미가 달라 서로 따라가지 않는다(위 블록 주석).
          */
         const val PLACEHOLDER_STROKE_COLOR_HEX = "#CCCCCC"
 
@@ -313,18 +302,26 @@ class ImageRendererImpl(
      * [BodyUnavailableException] 을 던진다(그 매체는 언제나 원본). cache miss 시에만 디코딩하고, 디코딩에 실패하거나
      * LOD 가 [ImageLod.Undecodable] 이면 null → placeholder fallback.
      *
+     * 디코드 · 축소 중 메모리가 모자라면([ImageDecodeOutOfMemoryException]) 매체에 따라 다르다
+     * ([drawsPlaceholderOnOutOfMemory]) — 화면은 null(placeholder, 다음 그리기에서 다시 디코딩)이고, 원본으로만 그리는
+     * PDF · 썸네일은 예외를 그대로 던져 그 출력을 실패로 돌린다(대체 표시를 담은 출력물을 내지 않는다).
+     *
      * committed 렌더([renderImageElement])와 crop 편집 프리뷰([renderCropPreview])가 동일 캐시를
      * 공유해 중복 디코딩 0 을 보장하며, bitmap 해석 idiom 이 한 곳에만 존재하도록 한다(DRY/SSoT).
      */
     private fun resolveBitmap(element: ImageElement, mediaContext: RenderMediaContext): Bitmap? {
         val body = mediaContext.bodies.peek(element.body)
-        return when {
-            body != null -> imageBitmapCache.get(element.body, body)
-            !mediaContext.target.allowsLod -> throw BodyUnavailableException(element.body.raw)
-            else -> when (val lod = element.lod) {
-                is ImageLod.Encoded -> imageBitmapCache.getLod(element.body, lod)
-                ImageLod.Undecodable -> null
+        return try {
+            when {
+                body != null -> imageBitmapCache.get(element.body, body)
+                !mediaContext.target.allowsLod -> throw BodyUnavailableException(element.body.raw)
+                else -> when (val lod = element.lod) {
+                    is ImageLod.Encoded -> imageBitmapCache.getLod(element.body, lod)
+                    ImageLod.Undecodable -> null
+                }
             }
+        } catch (e: ImageDecodeOutOfMemoryException) {
+            if (mediaContext.target.drawsPlaceholderOnOutOfMemory) null else throw e
         }
     }
 

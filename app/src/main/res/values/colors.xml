@@ -18,7 +18,6 @@
 
     <!-- Border colors -->
     <color name="border_light">#E0E0E0</color>
-    <color name="border_dark">#DDDDDD</color>
     <color name="border_panel">#1A1A1A</color>
 
     <!-- Text colors -->

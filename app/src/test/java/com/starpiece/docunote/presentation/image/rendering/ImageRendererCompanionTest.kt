@@ -15,20 +15,11 @@ import org.robolectric.RobolectricTestRunner
  *   - PLACEHOLDER_STROKE_COLOR_HEX = "#CCCCCC"
  *   - PLACEHOLDER_STROKE_WIDTH_PX = 2f
  * - hex 색상의 [android.graphics.Color.parseColor] 파싱 가능성
- * - BackgroundRenderer.SHADOW_COLOR_HEX 와의 의도적 우연 일치 추적
- *   (의미 분리 정책: 한쪽 변경 시 본 테스트 fail → review 트리거)
- *
- * 패턴 미러링: [com.starpiece.docunote.presentation.rendering.BackgroundRendererTest]
- * (UDQ-1 BackgroundRenderer companion 패턴 계승)
  *
  * 정책:
  * - 본 테스트는 hex 리터럴 / strokeWidth 값 변경 회귀를 즉시 감지.
  * - placeholder 색상 / 두께 변경 시 ImageRendererImpl.companion 1 곳만 수정 후
  *   본 테스트 값을 동기화. 외부 호출자 영향 0.
- *
- * 설계 보고서:
- * - 2차 Planning §3.2 (ImageRendererImpl companion 확장)
- * - 2차 Planning §6.3
  */
 @RunWith(RobolectricTestRunner::class)
 class ImageRendererCompanionTest : BaseTest() {
@@ -73,22 +64,5 @@ class ImageRendererCompanionTest : BaseTest() {
             .isEqualTo(android.graphics.Color.green(strokeColor))
         assertThat(android.graphics.Color.green(strokeColor))
             .isEqualTo(android.graphics.Color.blue(strokeColor))
-    }
-
-    // ─────────────────────────────────────────────────────────────────────────
-    // BackgroundRenderer 와의 의도적 우연 일치 추적 (의미 분리)
-    //
-    // ImageRendererImpl.PLACEHOLDER_STROKE_COLOR_HEX 와 BackgroundRenderer.SHADOW_COLOR_HEX
-    // 는 hex 값이 우연히 일치하지만 의미 분류가 다르다 (이미지 도메인 vs 페이지 도메인).
-    // 본 sync 테스트는 우연 일치를 기록 + 향후 한쪽 변경 시 fail → 의미 분리 review 트리거.
-    // ─────────────────────────────────────────────────────────────────────────
-
-    @Test
-    fun `IRC-Sync — PLACEHOLDER_STROKE_COLOR_HEX hex 리터럴 회귀 차단`() {
-        // 정합: BackgroundRenderer.SHADOW_COLOR_HEX 폐기.
-        // 의도적 우연 일치 추적 목적은 BackgroundRenderer const SSoT 일원화 결정으로
-        // 자연 해소. 본 테스트는 ImageRendererImpl.PLACEHOLDER_STROKE_COLOR_HEX 자체의 hex
-        // 리터럴 회귀만 감지한다 (#CCCCCC 회귀 차단).
-        assertThat(ImageRendererImpl.PLACEHOLDER_STROKE_COLOR_HEX).isEqualTo("#CCCCCC")
     }
 }

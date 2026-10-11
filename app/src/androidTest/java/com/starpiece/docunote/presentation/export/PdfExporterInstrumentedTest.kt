@@ -24,7 +24,6 @@ import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.presentation.layout.FontResolver
-import com.starpiece.docunote.presentation.rendering.BackgroundRendererImpl
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -49,17 +48,18 @@ import com.starpiece.docunote.domain.document.body.MemoryBodyStore
  * 정책에 따라 본 이슈에는 핵심 수용 기준만 포함하고, 정밀 폰트 임베딩 시각 회귀는 후속
  * 이슈로 분리한다.
  *
- * # 시나리오 (PEI-1 ~ PEI-6, PEI-S1)
+ * # 시나리오 (PEI-1 ~ PEI-6, PEI-S1, PEI-EDGE)
  *
  * | # | 시나리오 | 검증 내용 |
  * |:-:|---|---|
  * | PEI-1 | 실 디바이스 PDF export | 출력 파일 존재 + [PdfRenderer] 페이지 수 검증 |
- * | PEI-2 | 한글 텍스트 export | [PdfRenderer] 페이지 비트맵 픽셀 검증 (검은 픽셀 > 1%) |
+ * | PEI-2 | 한글 텍스트 export | [PdfRenderer] 페이지 비트맵 픽셀 검증 (비-흰색 표본 비율 > [GLYPH_INK_MIN_RATIO]) |
  * | PEI-3 | MONOSPACE 한글 fallback | NotoSansKR fallback chain 작동 (R7) |
  * | PEI-4 | 10페이지 < 3초 | Jira 수용 기준 — `assertThat(durationMs).isLessThan(3000)` |
  * | PEI-5 | A4 페이지 크기 | [PdfFormat.emuToPoint] 595 x 841 |
  * | PEI-6 | 손글씨 + 텍스트 통합 | 회귀 — 본 이슈는 텍스트 중심, 손글씨 통합 검증은 회귀 차원 |
  * | PEI-S1 | 걸침 문단 — cold 경로 정합 | 각 페이지 마지막 ink Y ≤ contentArea 하단 + `pageCount` == cold 재-layout chain 페이지 수 |
+ * | PEI-EDGE | 빈 A4 페이지 가장자리 | 래스터 네 변의 모든 화소가 흰색 — 페이지 그림자 · 테두리는 화면 전용이라 PDF 에 없다. 비-흰색 표본 비율 0(글리프 하한의 대조) |
  *
  * # PDF 검증 도구
  *
@@ -144,8 +144,8 @@ class PdfExporterInstrumentedTest {
      * # 검증
      *
      * - 한글 + 영문 혼합 문서 → PDF 출력 성공
-     * - [PdfRenderer] 가 첫 페이지를 비트맵으로 렌더 → 검은 픽셀 비율 > 1%
-     *   (글리프가 실제로 그려졌음을 보장 — tofu / blank 페이지 미발생)
+     * - [PdfRenderer] 가 첫 페이지를 비트맵으로 렌더 → 비-흰색 표본 비율 > [GLYPH_INK_MIN_RATIO]
+     *   (빈 페이지가 아니라 잉크가 그려졌음을 본다 — 없는 글자 대신 그려지는 tofu 상자도 잉크라 이 지표로는 가르지 못한다)
      *
      * # 한계 (사용자 결정 §2.3)
      *
@@ -175,8 +175,8 @@ class PdfExporterInstrumentedTest {
                 page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                 val nonWhiteRatio = countNonWhitePixels(bitmap).toDouble() / sampledPixelCount(bitmap)
                 bitmap.recycle()
-                // 글리프가 실제로 렌더됨을 보장 — 1% 이상 비-흰색 픽셀
-                assertThat(nonWhiteRatio).isGreaterThan(0.01)
+                // 글리프가 실제로 렌더됨을 보장 — 빈 페이지(0)와 가르는 잉크 하한
+                assertThat(nonWhiteRatio).isGreaterThan(GLYPH_INK_MIN_RATIO)
             }
         }
     }
@@ -187,7 +187,7 @@ class PdfExporterInstrumentedTest {
      * # 검증
      *
      * - MONOSPACE family 로 한글 텍스트 export → NotoSansMono → NotoSansKR fallback 작동
-     * - PEI-2 와 동일하게 검은 픽셀 비율 > 1% (한글 글리프 미실종)
+     * - PEI-2 와 동일하게 비-흰색 표본 비율 > [GLYPH_INK_MIN_RATIO] (빈 페이지가 아님 — tofu 상자와는 가르지 못한다)
      *
      * # R7 (사용자 결정 §2.3)
      *
@@ -215,8 +215,8 @@ class PdfExporterInstrumentedTest {
                 page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                 val nonWhiteRatio = countNonWhitePixels(bitmap).toDouble() / sampledPixelCount(bitmap)
                 bitmap.recycle()
-                // fallback 정상 작동 → tofu 미발생 → 검은 픽셀 존재
-                assertThat(nonWhiteRatio).isGreaterThan(0.01)
+                // 빈 페이지가 아니라 잉크가 그려짐 — tofu 상자도 잉크라 fallback 성공 여부는 이 지표로 가르지 못한다
+                assertThat(nonWhiteRatio).isGreaterThan(GLYPH_INK_MIN_RATIO)
             }
         }
     }
@@ -328,6 +328,51 @@ class PdfExporterInstrumentedTest {
     }
 
     /**
+     * PEI-EDGE: PDF 페이지 가장자리에 페이지 테두리 · 그림자가 출력되지 않는다.
+     *
+     * 페이지를 캔버스 배경과 구분하는 그림자 · 테두리는 편집 화면 전용 표시라 렌더 파이프라인이 그리지 않는다
+     * (Renderer Spec §27). 빈 A4 문서를 내보내 [PdfRenderer] 로 래스터화하면 네 변의 모든 화소가 흰 용지다 —
+     * 페이지 가장자리 중심선의 1 pt 테두리가 출력되면 안쪽 절반이 가장자리 화소를 회색으로 물들인다.
+     *
+     * 같은 래스터에서 글리프 판정 지표(비-흰색 표본 비율)가 0 임도 본다 — PEI-2 · PEI-3 · PEI-PAGE-2 의 하한
+     * [GLYPH_INK_MIN_RATIO] 가 빈 페이지를 통과시키지 않는다는 대조다.
+     */
+    @Test
+    fun peiEdge_blankA4_pageEdgesAreWhitePaper() = runBlocking {
+        val document = Document.createEmpty()
+        val outputFile = File(tempDir, "pei-edge-blank.pdf")
+
+        val result = FileOutputStream(outputFile).use { stream ->
+            exporter.export(document, MemoryBodyStore(), stream)
+        }
+        assertThat(result.isSuccess).isTrue()
+
+        openPdfRenderer(outputFile).use { renderer ->
+            renderer.openPage(0).use { page ->
+                val bitmap = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
+                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                val lastX = bitmap.width - 1
+                val lastY = bitmap.height - 1
+                val nonWhiteEdge = mutableListOf<String>()
+                for (x in 0..lastX) {
+                    if (bitmap.getPixel(x, 0) != Color.WHITE) nonWhiteEdge += "($x,0)"
+                    if (bitmap.getPixel(x, lastY) != Color.WHITE) nonWhiteEdge += "($x,$lastY)"
+                }
+                for (y in 0..lastY) {
+                    if (bitmap.getPixel(0, y) != Color.WHITE) nonWhiteEdge += "(0,$y)"
+                    if (bitmap.getPixel(lastX, y) != Color.WHITE) nonWhiteEdge += "($lastX,$y)"
+                }
+                // 글리프 판정 지표의 대조 — 빈 페이지는 비-흰색 표본 비율이 0 이라 GLYPH_INK_MIN_RATIO 아래다
+                val blankInkRatio = countNonWhitePixels(bitmap).toDouble() / sampledPixelCount(bitmap)
+                bitmap.recycle()
+                assertWithMessage("흰색이 아닌 가장자리 화소 (앞 10개): ${nonWhiteEdge.take(10)}")
+                    .that(nonWhiteEdge).isEmpty()
+                assertWithMessage("빈 A4 의 비-흰색 표본 비율").that(blankInkRatio).isEqualTo(0.0)
+            }
+        }
+    }
+
+    /**
      * PEI-PAGE-1:
      * 다중 페이지 문서 export → PdfRenderer 재오픈 → 페이지별 콘텐츠 차이 검증.
      *
@@ -375,7 +420,7 @@ class PdfExporterInstrumentedTest {
     /**
      * PEI-COORD-1 (좌표 버그 fix):
      * 단일 paragraph 1 페이지 export → PdfRenderer 재오픈 → 첫 검은 픽셀 y 좌표가
-     * contentArea 상단 근방(페이지 chrome 배제)에 위치 검증.
+     * contentArea 상단 근방에 위치 검증(비트맵 전체 스캔 — PDF 에는 페이지 테두리가 없다, PEI-EDGE).
      *
      * # 핵심 회귀 검증
      *
@@ -387,7 +432,7 @@ class PdfExporterInstrumentedTest {
      *
      * 1. 단일 paragraph 문서 → export 성공 + pageCount == 1
      * 2. PdfRenderer 로 첫 페이지 비트맵 렌더 (DPI=72f → bitmap 크기 = pageWidth × pageHeight pt)
-     * 3. [findFirstNonWhitePixelY] (페이지 chrome 배제 스캔) → 첫 검은 픽셀 y 가
+     * 3. [findFirstNonWhitePixelY] (비트맵 전체 스캔) → 첫 검은 픽셀 y 가
      *    [contentAreaTopPt] 근방([LINE_TOP_ALLOWANCE_PT] 이내)에 위치함을 검증
      * 4. SSoT 위반 (160f) 시 첫 검은 픽셀 y 가 그 허용 폭을 훌쩍 넘거나 페이지 밖
      */
@@ -470,7 +515,7 @@ class PdfExporterInstrumentedTest {
             // 검증: 페이지 0, 1 의 첫 검은 픽셀 y 가 비슷한 절대 위치 (±10pt)
             // SSoT 위반 시 비례 누적 어긋남 발생 — 페이지별 차이가 큼
             assertThat(kotlin.math.abs(firstBlackY1 - firstBlackY0)).isLessThan(10)
-            // 추가 검증: 둘 다 contentArea 상단 근방 (chrome 배제 스캔 기준)
+            // 추가 검증: 둘 다 contentArea 상단 근방 (비트맵 전체 스캔 기준)
             assertThat(firstBlackY0.toFloat()).isAtLeast(expectedTopPt - 2f)
             assertThat(firstBlackY0.toFloat()).isLessThan(expectedTopPt + LINE_TOP_ALLOWANCE_PT)
             assertThat(firstBlackY1.toFloat()).isAtLeast(expectedTopPt - 2f)
@@ -490,7 +535,7 @@ class PdfExporterInstrumentedTest {
      * # 검증 흐름
      *
      * 1. 5 단락 문서 (충분히 페이지 차지) → 1 페이지 export
-     * 2. [findFirstNonWhitePixelY]/[findLastNonWhitePixelY] (페이지 chrome 배제 스캔)로
+     * 2. [findFirstNonWhitePixelY]/[findLastNonWhitePixelY] (비트맵 전체 스캔)로
      *    첫 ink 는 contentArea 상단 근방, 마지막 ink 는 그보다 충분히 아래에 위치함을 검증
      * 3. SSoT 위반 시 모든 콘텐츠가 페이지 상단부 (y/2.222 정도) 로 압축 → 두 값의 차이가 작아짐
      */
@@ -525,8 +570,8 @@ class PdfExporterInstrumentedTest {
                 assertThat(firstBlackY.toFloat()).isAtLeast(expectedTopPt - 2f)
                 assertThat(firstBlackY.toFloat()).isLessThan(expectedTopPt + LINE_TOP_ALLOWANCE_PT)
                 // 검증: 마지막 픽셀이 첫 픽셀보다 충분히 아래 (> 50pt 차이)
-                // SSoT 위반 시 모든 콘텐츠가 압축되어 차이가 작아짐. chrome 배제 스캔이라
-                // 테두리에 의한 항진(과거 결함)이 아니라 실 콘텐츠 분포를 잰다.
+                // SSoT 위반 시 모든 콘텐츠가 압축되어 차이가 작아짐. PDF 에는 페이지 테두리가
+                // 없어(PEI-EDGE) 스캔이 실 콘텐츠 분포를 잰다.
                 assertThat(lastBlackY - firstBlackY).isAtLeast(50)
             }
         }
@@ -539,7 +584,7 @@ class PdfExporterInstrumentedTest {
      * # 검증
      *
      * - 단일 단락 문서 → export 성공 + pageCount == 1
-     * - 첫 페이지의 검은 픽셀 비율 > 1% (글리프 정상 렌더)
+     * - 첫 페이지의 비-흰색 표본 비율 > [GLYPH_INK_MIN_RATIO] (글리프 정상 렌더)
      *
      * # 의의 (D5)
      *
@@ -568,8 +613,8 @@ class PdfExporterInstrumentedTest {
                 page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                 val nonWhiteRatio = countNonWhitePixels(bitmap).toDouble() / sampledPixelCount(bitmap)
                 bitmap.recycle()
-                // 글리프 정상 렌더 — 1% 이상 비-흰색 픽셀 (PEI-2 동등 기준)
-                assertThat(nonWhiteRatio).isGreaterThan(0.01)
+                // 글리프 정상 렌더 — PEI-2 와 같은 잉크 하한
+                assertThat(nonWhiteRatio).isGreaterThan(GLYPH_INK_MIN_RATIO)
             }
         }
     }
@@ -658,7 +703,7 @@ class PdfExporterInstrumentedTest {
 
                     assertThat(firstBlackY).isAtLeast(0)
                     assertThat(lastBlackY).isAtLeast(0)
-                    // PEI-S1 ③ — 첫 ink 는 contentArea 상단 근방 (chrome 배제 스캔 기준).
+                    // PEI-S1 ③ — 첫 ink 는 contentArea 상단 근방 (비트맵 전체 스캔 기준).
                     assertThat(firstBlackY.toFloat()).isAtLeast(contentAreaTopPt - 2f)
                     assertThat(firstBlackY.toFloat()).isLessThan(contentAreaTopPt + LINE_TOP_ALLOWANCE_PT)
                     // PEI-S1 ① — 마지막 ink Y 가 contentArea 하단을 넘지 않는다 (실기기 결함
@@ -790,24 +835,16 @@ class PdfExporterInstrumentedTest {
     /**
      * PEI-COORD-1, 3 / PEI-S1 헬퍼: 비트맵 상단부터 스캔하여 첫 비-흰색 픽셀의 y 좌표 반환.
      *
-     * # 페이지 chrome 배제
-     *
-     * [BackgroundRendererImpl] 이 매체 무분기로 `(0,0)`~`(pageWidth,pageHeight)` 외곽선을
-     * 긋는다(`BORDER_COLOR_HEX` #DDDDDD, 비-흰색). PDF_DPI=72f 정합으로 bitmap 1px == 1pt 라
-     * 그 테두리가 x=0 열·y=0 행 근방에 그대로 검은 픽셀로 잡힌다 — inset 없이 스캔하면
-     * 콘텐츠 유무와 무관하게 상단 테두리만으로 firstBlackY 가 항상 0 근방으로 공허해진다.
-     * [INK_SCAN_INSET_PX] 만큼 x·y 양방향 inset 해 테두리 stroke 폭(anti-alias 없는 1px
-     * stroke 는 중심선 기준으로 그려져 절반이 페이지 안쪽을 침범)을 스캔 창 밖으로 배제한다.
+     * PDF 에는 페이지 테두리 · 그림자가 출력되지 않으므로(PEI-EDGE) 비트맵 전체를 스캔한다 — 첫 비-흰색 화소는
+     * 콘텐츠다.
      *
      * @return 첫 비-흰색 픽셀 y 좌표 (pt). 발견 실패 시 -1.
      *
      * PDF DPI=72f 정합 -> bitmap 좌표가 곧 pt 좌표 (1:1).
      */
     private fun findFirstNonWhitePixelY(bitmap: Bitmap): Int {
-        val insetX = INK_SCAN_INSET_PX
-        val insetY = INK_SCAN_INSET_PX
-        for (y in insetY until (bitmap.height - insetY)) {
-            for (x in insetX until (bitmap.width - insetX) step 2) {
+        for (y in 0 until bitmap.height) {
+            for (x in 0 until bitmap.width step 2) {
                 val pixel = bitmap.getPixel(x, y)
                 if (pixel != Color.TRANSPARENT && pixel != Color.WHITE) {
                     return y
@@ -820,17 +857,14 @@ class PdfExporterInstrumentedTest {
     /**
      * PEI-COORD-3 / PEI-S1 헬퍼: 비트맵 하단부터 스캔하여 마지막 비-흰색 픽셀의 y 좌표 반환.
      *
-     * [findFirstNonWhitePixelY] 와 동일하게 [INK_SCAN_INSET_PX] 로 페이지 chrome(하단 테두리)
-     * 을 스캔 창 밖으로 배제한다 — inset 없이는 lastBlackY 가 콘텐츠 유무와 무관하게 항상
-     * 페이지 하단 테두리 근방(≈ pageHeight-1)으로 공허해진다.
+     * [findFirstNonWhitePixelY] 와 같이 비트맵 전체를 스캔한다 — PDF 에는 페이지 테두리가 없어 마지막 비-흰색
+     * 화소는 콘텐츠다.
      *
      * @return 마지막 비-흰색 픽셀 y 좌표 (pt). 발견 실패 시 -1.
      */
     private fun findLastNonWhitePixelY(bitmap: Bitmap): Int {
-        val insetX = INK_SCAN_INSET_PX
-        val insetY = INK_SCAN_INSET_PX
-        for (y in (bitmap.height - 1 - insetY) downTo insetY) {
-            for (x in insetX until (bitmap.width - insetX) step 2) {
+        for (y in (bitmap.height - 1) downTo 0) {
+            for (x in 0 until bitmap.width step 2) {
                 val pixel = bitmap.getPixel(x, y)
                 if (pixel != Color.TRANSPARENT && pixel != Color.WHITE) {
                     return y
@@ -869,14 +903,14 @@ class PdfExporterInstrumentedTest {
 
     companion object {
         /**
-         * ink 스캔 시 x·y 양방향으로 배제하는 페이지 가장자리 폭 (px == pt, PDF_DPI=72f).
+         * 글리프가 그려졌다고 보는 비-흰색 표본 비율의 하한 — [countNonWhitePixels] / [sampledPixelCount].
          *
-         * [BackgroundRendererImpl.BORDER_STROKE_WIDTH_PX] (1f, 중심선 기준 stroke) 를 올림한
-         * 값에 1px 여유를 더한다 — anti-alias 없는 stroke 의 경계 픽셀까지 스캔 창 밖으로
-         * 확실히 밀어낸다.
+         * PDF 에는 페이지 테두리 · 그림자가 없으므로 빈 페이지의 비율은 0 이다(PEI-EDGE). 짧은 한두 줄 문서의 글자 잉크는
+         * 실기기(2026-10-11)에서 0.11 ~ 0.46 % 였다 — 하한은 그 최솟값의 절반 아래인 0.05 % 로 둔다. 1 % 같은 하한은
+         * 글자 잉크만으로는 넘지 못한다(4 칸 표본이 0 행 · 0 열을 늘 포함해, 페이지 가장자리에 무엇이 그려지면 그것만으로
+         * 1 % 를 넘긴다).
          */
-        private val INK_SCAN_INSET_PX: Int =
-            kotlin.math.ceil(BackgroundRendererImpl.BORDER_STROKE_WIDTH_PX).toInt() + 1
+        private const val GLYPH_INK_MIN_RATIO: Double = 0.0005
 
         /**
          * contentArea 상단부터 첫 ink 가 나타날 것으로 기대하는 허용 폭 (pt) — 기본 12pt 안팎

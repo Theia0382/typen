@@ -8,6 +8,7 @@ import com.starpiece.docunote.domain.document.model.PageMargins
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PageSize
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.verify
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -19,14 +20,16 @@ import com.starpiece.docunote.TestBodies
 /**
  * [BackgroundRendererImpl] 단위 테스트.
  *
- * # 검증 매트릭스 (BRI-1 ~ BRI-4)
+ * # 검증 매트릭스 (BRI-1 ~ BRI-3)
  *
  * | ID | 시나리오 | 검증 |
  * |:-:|---|---|
- * | **BRI-1** | Plain background — 그림자 / 용지 / 테두리 3 회 drawRect 호출 (UDQ-2 = A) | mockk verify |
+ * | **BRI-1** | Plain background — 흰 용지 drawRect 정확히 1 회, 그림자 · 테두리 없음 (dpi 72 · 160) | 호출 수 + 인자 리터럴 + Paint 색 · 스타일 |
  * | **BRI-2** | 세로 pageSize — widthEmu / heightEmu 정의 그대로 사용 | 용지 drawRect 인자 리터럴 |
  * | **BRI-3** | 가로(wide) pageSize — 실효 치수(width > height)를 그대로 소비 | 용지 drawRect 인자 리터럴 + 세로 대비 swap 관계 |
- * | **BRI-4** | SSoT const 회귀 차단 — SHADOW_OFFSET / BORDER_STROKE / 색상 hex | companion 값 |
+ *
+ * 페이지 그림자 · 테두리는 렌더 파이프라인이 그리지 않는다 — 화면 전용 페이지 chrome 레이어 몫이라
+ * 그 시각 값은 `PageChromePainterTest` 가 고정한다.
  *
  * # 격리 / 검증 전략
  *
@@ -41,24 +44,35 @@ import com.starpiece.docunote.TestBodies
 class BackgroundRendererImplTest : BaseTest() {
 
     /**
-     * BRI-1: Plain background — 그림자 + 흰색 용지 + 테두리 → drawRect 3 회 호출.
+     * BRI-1: Plain background — 흰 용지만 그린다. `drawRect` 정확히 1 회, 인자는 page-local
+     * `(0, 0, 폭, 높이)` 이고 Paint 는 흰색 · FILL 이다. 그림자 · 테두리(화면 전용 표시)는 그리지 않는다.
      *
-     * UDQ-2 = A 정합 — Grid / Lined / Dotted 분기는 도메인 모델 확장 후속 영역.
+     * A4 7,560,000 × 10,692,000 EMU — dpi 72: 7560000 / 914400 × 72 = 595.2756,
+     * 10692000 / 914400 × 72 = 841.8898. dpi 160: 1322.8346 · 1870.8661.
      */
     @Test
-    fun bri1_plainBackground_drawsShadowPageBorder() {
-        val canvas = mockk<Canvas>(relaxed = true)
-        val renderer = BackgroundRendererImpl()
+    fun bri1_plainBackground_drawsOnlyWhitePaper() {
+        listOf(
+            72f to floatArrayOf(595.2756f, 841.8898f),
+            160f to floatArrayOf(1322.8346f, 1870.8661f),
+        ).forEach { (dpi, expected) ->
+            val canvas = mockk<Canvas>(relaxed = true)
+            val paint = slot<Paint>()
 
-        renderer.render(
-            canvas = canvas,
-            pageSettings = PageSettings.DEFAULT,
-            mediaContext = makeMediaContext()
-        )
+            BackgroundRendererImpl().render(
+                canvas = canvas,
+                pageSettings = PageSettings.DEFAULT,
+                mediaContext = makeMediaContext(dpi)
+            )
 
-        // 그림자 + 용지 + 테두리 → drawRect 정확히 3 회 호출.
-        verify(exactly = 3) {
-            canvas.drawRect(any<Float>(), any(), any(), any(), any<Paint>())
+            val paper = capturePaperRect(canvas)
+            assertEquals("dpi $dpi left", 0f, paper[0], 0.01f)
+            assertEquals("dpi $dpi top", 0f, paper[1], 0.01f)
+            assertEquals("dpi $dpi right", expected[0], paper[2], 0.01f)
+            assertEquals("dpi $dpi bottom", expected[1], paper[3], 0.01f)
+            verify { canvas.drawRect(any<Float>(), any(), any(), any(), capture(paint)) }
+            assertThat(paint.captured.color).isEqualTo(0xFFFFFFFF.toInt())
+            assertThat(paint.captured.style).isEqualTo(Paint.Style.FILL)
         }
     }
 
@@ -82,7 +96,7 @@ class BackgroundRendererImplTest : BaseTest() {
             mediaContext = makeMediaContext()
         )
 
-        // 용지 rect (2번째 drawRect) 는 (0, 0, pageW, pageH).
+        // 용지 rect 는 (0, 0, pageW, pageH).
         // A4 = 7,560,000 x 10,692,000 EMU, dpi = 320 → 914400 EMU/inch 기준
         // 7560000/914400*320 = 2645.6693 / 10692000/914400*320 = 3741.7323
         val paper = capturePaperRect(canvas)
@@ -137,16 +151,14 @@ class BackgroundRendererImplTest : BaseTest() {
     }
 
     /**
-     * 3 회 `drawRect` 중 2번째(흰색 용지) 호출의 `(left, top, right, bottom)` 를 반환한다.
-     *
-     * 1번째는 그림자(offset 적용), 3번째는 테두리(용지와 동일 rect)다.
+     * `drawRect` 가 정확히 1 회(흰 용지)임을 단언하고 그 `(left, top, right, bottom)` 를 반환한다.
      */
     private fun capturePaperRect(canvas: Canvas): FloatArray {
         val lefts = mutableListOf<Float>()
         val tops = mutableListOf<Float>()
         val rights = mutableListOf<Float>()
         val bottoms = mutableListOf<Float>()
-        verify(exactly = 3) {
+        verify(exactly = 1) {
             canvas.drawRect(
                 capture(lefts),
                 capture(tops),
@@ -155,28 +167,14 @@ class BackgroundRendererImplTest : BaseTest() {
                 any<Paint>()
             )
         }
-        return floatArrayOf(lefts[1], tops[1], rights[1], bottoms[1])
-    }
-
-    /**
-     * BRI-4: companion const SSoT 회귀 차단.
-     *
-     * 시각 상수 (SHADOW_OFFSET / BORDER_STROKE / 색상 hex) 변경 회귀를 즉시 감지한다.
-     */
-    @Test
-    fun bri4_companionConstants_regressionGuard() {
-        // SSoT 값 — LegacyBackgroundRenderer 와 수치 동등.
-        assertThat(BackgroundRendererImpl.SHADOW_OFFSET_PX).isEqualTo(4f)
-        assertThat(BackgroundRendererImpl.BORDER_STROKE_WIDTH_PX).isEqualTo(1f)
-        assertThat(BackgroundRendererImpl.SHADOW_COLOR_HEX).isEqualTo("#CCCCCC")
-        assertThat(BackgroundRendererImpl.BORDER_COLOR_HEX).isEqualTo("#DDDDDD")
+        return floatArrayOf(lefts[0], tops[0], rights[0], bottoms[0])
     }
 
     // ==================== Test fixtures ====================
 
-    private fun makeMediaContext(): RenderMediaContext = RenderMediaContext(
+    private fun makeMediaContext(dpi: Float = 320f): RenderMediaContext = RenderMediaContext(
         target = RenderTarget.Screen,
-        dpi = 320f,
+        dpi = dpi,
         dirtyRect = null,
         reservedColor = ColorSpaceHint.SRGB,
         bodies = TestBodies.store

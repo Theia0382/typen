@@ -285,13 +285,13 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
     private val pageBoundsClip = RectF(0f, 0f, 595.2756f, 841.8898f)
 
     /**
-     * CTG-DPI-1: 배경 흰 용지 `drawRect` 기록 [1] 과 2블록 clip 을 72dpi page-local 리터럴로
+     * CTG-DPI-1: 배경 흰 용지 `drawRect` 기록 [0] 과 2블록 clip 을 72dpi page-local 리터럴로
      * 봉인한다 — `clipRect` 는 [0] 텍스트 블록 다음 [1] element 블록 순으로 정확히 2회
      * 기록되며, 두 블록 모두 page bounds 로 clip extent 가 같다(D17=A) — extent 만으로는
      * 2블록 구조가 관측되지 않으므로 `hasSize(2)` 가 유일 판별자다.
      *
-     * 배경 `drawRect` 3회(그림자[0] / 흰 용지[1] / 테두리[2]) 중 [1] 의 4성분이 A4 세로
-     * 595.2756×841.8898px 리터럴과 일치함을 함께 봉인해, page-local px 좌표계(72dpi) 자체가
+     * 배경 `drawRect` 는 흰 용지 1회다(페이지 그림자 · 테두리는 화면 전용이라 렌더 파이프라인이 그리지
+     * 않는다). 그 4성분이 A4 세로 595.2756×841.8898px 리터럴과 일치함을 함께 봉인해, page-local px 좌표계(72dpi) 자체가
      * 흔들리면 clip 리터럴과 배경 리터럴이 동시에 깨지도록 한다.
      *
      * # pre-fix RED
@@ -320,10 +320,9 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         // 구동 치수는 실 결선 400×560 로 고정한다 (§2.14 4항) — 100×140 은 인코딩 스모크 전용.
         fitGenerator.renderToCanvas(canvas, stack.document, stack, bodies = TestBodies.store)
 
-        // 배경 drawRect 는 그림자[0] / 흰 용지[1] / 테두리[2] 순 3회 — 기록 [1] 대조
-        // (§2.14 배경 drawRect 호출 식별 규칙 — 첫 호출[0]은 SHADOW_OFFSET_PX 만큼 offset 되어 있다).
-        assertThat(backgroundRects).hasSize(3)
-        val whitePaper = backgroundRects[1]
+        // 배경 drawRect 는 흰 용지 1회 — 그림자 · 테두리(화면 전용)는 썸네일에 그려지지 않는다.
+        assertThat(backgroundRects).hasSize(1)
+        val whitePaper = backgroundRects[0]
         assertThat(whitePaper.left).isWithin(0.01f).of(0f)
         assertThat(whitePaper.top).isWithin(0.01f).of(0f)
         assertThat(whitePaper.right).isWithin(0.01f).of(595.2756f)
@@ -837,8 +836,8 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         assertThat(dx!!).isWithin(0.01f).of(0f)
         assertThat(dy!!).isWithin(0.01f).of(138.5859f)
 
-        assertThat(backgroundRects).hasSize(3)
-        val whitePaper = backgroundRects[1]
+        assertThat(backgroundRects).hasSize(1)
+        val whitePaper = backgroundRects[0]
         assertThat(whitePaper.left).isWithin(0.01f).of(0f)
         assertThat(whitePaper.top).isWithin(0.01f).of(0f)
         assertThat(whitePaper.right).isWithin(0.01f).of(841.8898f)
@@ -912,8 +911,8 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         assertThat(dx!!).isWithin(0.01f).of(0f)
         assertThat(dy!!).isWithin(0.01f).of(80.0f)
 
-        assertThat(backgroundRects).hasSize(3)
-        val whitePaper = backgroundRects[1]
+        assertThat(backgroundRects).hasSize(1)
+        val whitePaper = backgroundRects[0]
         assertThat(whitePaper.left).isWithin(0.01f).of(0f)
         assertThat(whitePaper.top).isWithin(0.01f).of(0f)
         assertThat(whitePaper.right).isWithin(0.01f).of(566.9291f)
@@ -963,7 +962,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
      * # 두 표본의 역할
      *
      * - **element 표본**: 채움 사각형 중심 → [Color.RED] 순색. "흰색이 아님" 이 아니라 채움
-     *   색과의 동등성을 요구해, 테두리·그림자 등 다른 비-흰색 산출에 걸리는 통과를 배제한다.
+     *   색과의 동등성을 요구해, 다른 비-흰색 산출에 걸리는 통과를 배제한다.
      * - **대조 표본**: 같은 페이지의 빈 contentArea 지점(page-local `(150, 300)px`) → 흰 용지.
      *   전면 도색류 회귀(clip 소멸로 페이지 전체가 채워지는 구현)를 배제한다.
      *
@@ -1068,19 +1067,17 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
      * 보이지 않는다 (AC1 — page 경계 **상한** 방향의 픽셀 증거, CTG-VIS-1 의 대칭 케이스).
      *
      * fixture: page-local `(-78.74, 472.44)`~`(511.81, 669.29)`px 채움 RECTANGLE — page
-     * **좌측** 경계(`x = 0`)를 넘어 page 밖(음수 page-local x)까지 뻗어 있다. 우측 경계
-     * 밖(`x > 595.2756`)은 [BackgroundRendererImpl] 의 그림자(`(4,4)` ~
-     * `(pageWidth+4, pageHeight+4)`, `SHADOW_OFFSET_PX = 4f`)가 무clip 으로 먼저 깔려
-     * 있어(P2/R11) 표본이 항상 회색이 되므로, 그림자가 닿지 않는 좌측(`x < 4`)을 택했다.
+     * **좌측** 경계(`x = 0`)를 넘어 page 밖(음수 page-local x)까지 뻗어 있다.
      *
      * # 표본 좌표 산출 (독립 리터럴 — production 산식 미호출)
      *
-     * page 원점을 막 벗어난 page-local `x = -3f`(< 0, element 범위 안이자 그림자 범위
-     * `x ≥ 4` 밖) 를 CTG-FIT-1 표면 리터럴(`scale = 0.665170f`, `translate = (2.0202f,
+     * page 원점을 막 벗어난 page-local `x = -3f`(< 0, element 범위 안) 를 CTG-FIT-1 표면 리터럴(`scale = 0.665170f`, `translate = (2.0202f,
      * 0f)`)로 환산하면 표면 `x ≈ 0px` — 400px 폭 안에 남는 극히 좁은 contain-fit **좌측
      * 여백 밴드**(약 2.02px, [CanvasThumbnailGenerator.renderToCanvas] 의
      * `computeContainPlacement` 산출) 안이다. `y = 550f` 는 element 세로 범위 안에서
      * 임의로 고른 값이다.
+     *
+     * 표면은 투명으로 시작하고 페이지 영역만 흰 용지가 칠하므로, 잘린 초과분 자리의 여백 밴드 표본은 투명이다.
      *
      * # 검출력 (본 가드는 216 수정 이후 추가된 보강 가드라 pre-fix RED 대상이 아니다)
      *
@@ -1113,7 +1110,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         val bitmap = Bitmap.createBitmap(400, 560, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         // page 좌측 경계(x=0)를 막 벗어난 page-local 표본 → CTG-FIT-1 표면 리터럴로 환산한
-        // 표면 px 는 여전히 400px 폭 안(contain-fit 좌측 여백 밴드, 그림자 미도달 구간)이다.
+        // 표면 px 는 여전히 400px 폭 안(contain-fit 좌측 여백 밴드)이다.
         val marginBandPageLocalX = -3f
         val marginBandPageLocalY = 550f
         val bandSurfaceX = (marginBandPageLocalX * 0.665170f + 2.0202f).toInt()
@@ -1124,6 +1121,85 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         val bandPixel = bitmap.getPixel(bandSurfaceX, bandSurfaceY)
         bitmap.recycle()
 
-        assertWithMessage("page 경계 밖 contain-fit 여백 밴드 표본").that(bandPixel).isEqualTo(Color.WHITE)
+        assertWithMessage("page 경계 밖 contain-fit 여백 밴드 표본").that(bandPixel).isEqualTo(Color.TRANSPARENT)
+    }
+
+    /**
+     * CTG-SURF-1: 썸네일 표면은 페이지 밖이 투명이고 페이지 영역만 흰 용지다 — 페이지를 표면과 구분하는 그림자 ·
+     * 테두리가 없으므로, Library 카드의 바탕이 페이지 모양을 드러낸다.
+     *
+     * 가로 A4(10,692,000 × 7,560,000 EMU = 72 dpi 841.8898 × 595.2756 px)를 400 × 560 표면에 contain-fit 하면
+     * CTG-FIT-3 리터럴대로 scale 0.475122 · translate (0, 138.5859) — 페이지는 표면 행 138.59 ~ 421.41 이다.
+     * - 위 여백 표본 (200, 20) · 아래 여백 표본 (200, 540): 투명 `0x00000000`
+     * - 페이지 안 표본 (200, 280): 흰 용지 `0xFFFFFFFF`
+     */
+    @Test
+    fun CTG_SURF_1_wideA4_marginsTransparentAndPageWhite() {
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(
+                PermanentPage(
+                    id = PageId.generate(),
+                    pageSettings = PageSettings(
+                        pageSize = PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L),
+                        margins = PageMargins.DEFAULT_40MM
+                    ),
+                    overlays = emptyList(),
+                    flow = TextFlow(paragraphs = emptyList())
+                )
+            ),
+            metadata = null
+        )
+        val stack = stackFactory.create(document)
+        val bitmap = Bitmap.createBitmap(400, 560, Bitmap.Config.ARGB_8888)
+
+        fitGenerator.renderToCanvas(Canvas(bitmap), stack.document, stack, bodies = TestBodies.store)
+
+        val top = bitmap.getPixel(200, 20)
+        val bottom = bitmap.getPixel(200, 540)
+        val page = bitmap.getPixel(200, 280)
+        bitmap.recycle()
+        assertWithMessage("페이지 안 (200,280)").that(page).isEqualTo(0xFFFFFFFF.toInt())
+        assertWithMessage("위 여백 (200,20)").that(top).isEqualTo(0x00000000)
+        assertWithMessage("아래 여백 (200,540)").that(bottom).isEqualTo(0x00000000)
+    }
+
+    /**
+     * CTG-SURF-2: 투명 여백은 WEBP 손실 부호화 뒤에도 투명이다 — 생성 파일을 다시 디코드해 CTG-SURF-1 의 표본을 읽는다.
+     *
+     * 손실 부호화라 페이지 안 색은 정확히 흰색이 아닐 수 있어 불투명(알파 `0xFF`)과 RGB 각 채널 `0xF0` 이상으로
+     * 본다. 여백은 알파 0 이어야 한다 — 알파가 버려지면 카드 바탕이 페이지 모양을 드러내지 못한다.
+     */
+    @Test
+    fun CTG_SURF_2_encodedThumbnail_keepsTransparentMargins() = runTest {
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(
+                PermanentPage(
+                    id = PageId.generate(),
+                    pageSettings = PageSettings(
+                        pageSize = PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L),
+                        margins = PageMargins.DEFAULT_40MM
+                    ),
+                    overlays = emptyList(),
+                    flow = TextFlow(paragraphs = emptyList())
+                )
+            ),
+            metadata = null
+        )
+        val outputFile = File(tempDir, "wide-surface.webp")
+
+        assertThat(fitGenerator.generate(document, TestBodies.store, outputFile)).isTrue()
+
+        val decoded = android.graphics.BitmapFactory.decodeFile(outputFile.absolutePath)
+        assertWithMessage("생성 파일이 디코드돼야 한다").that(decoded).isNotNull()
+        val top = decoded.getPixel(200, 20)
+        val page = decoded.getPixel(200, 280)
+        decoded.recycle()
+        assertWithMessage("페이지 안 (200,280) 알파").that(Color.alpha(page)).isEqualTo(0xFF)
+        assertWithMessage("페이지 안 (200,280) 빨강").that(Color.red(page)).isAtLeast(0xF0)
+        assertWithMessage("페이지 안 (200,280) 초록").that(Color.green(page)).isAtLeast(0xF0)
+        assertWithMessage("페이지 안 (200,280) 파랑").that(Color.blue(page)).isAtLeast(0xF0)
+        assertWithMessage("위 여백 (200,20) 알파").that(Color.alpha(top)).isEqualTo(0)
     }
 }

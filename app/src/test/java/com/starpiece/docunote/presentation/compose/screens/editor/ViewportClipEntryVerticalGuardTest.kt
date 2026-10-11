@@ -39,8 +39,8 @@ import org.robolectric.annotation.Config
  *
  * # 관측 범위 — 레이아웃 대리 관측
  *
- * 이 가드가 재는 것은 CONTENT_ANCHOR 의 clipped **layout bounds** 이며, 실제로 흰 용지·그림자를
- * 그리는 본문 Canvas 는 CONTENT_ANCHOR 의 형제 노드다. "패널을 덮는 화면이 실제로 잘려 그려진다"
+ * 이 가드가 재는 것은 CONTENT_ANCHOR 의 clipped **layout bounds** 이며, 실제로 흰 용지를 그리는
+ * 본문 Canvas 와 그림자 · 테두리를 그리는 페이지 chrome 레이어는 CONTENT_ANCHOR 의 형제 노드다. "패널을 덮는 화면이 실제로 잘려 그려진다"
  * 는 명제는 이 가드가 직접 관측하지 않으며, 공통 조상의 clip 면을 공유한다는 사실로만 연결된다 —
  * 래스터(픽셀) 효력의 1차 근거는 실기기 확인이다.
  *
