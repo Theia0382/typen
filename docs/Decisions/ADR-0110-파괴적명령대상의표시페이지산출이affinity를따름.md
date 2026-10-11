@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted (Decision Outcome 1항 — 이미지 삽입의 caret 표시 페이지 대상 — [ADR-0165](/Decisions/ADR-0165-이미지삽입의탭배치모드와누른페이지대상) 로 대체 · 2~4항은 유효) |
+| 상태 | Accepted (Decision Outcome 1항 — 이미지 삽입의 caret 표시 페이지 대상 — [ADR-0165](/Decisions/ADR-0165-이미지삽입의탭배치모드와누른페이지대상) 로 대체 · 2항 · 3항의 페이지 삭제 부분 — 삭제 대상이 커서를 읽지 않게 되어 [ADR-0233](/Decisions/ADR-0233-페이지단위명령의대상은사이드바하이라이트페이지) 로 부분 대체 · 2항 · 3항의 전체 선택 부분과 4항은 유효) |
 | 결정일 | 2026-09-18 |
 | 이슈 | DOCUNOTE-277 |
 | 관련 모듈 | Text Editor, Layout, UI 조립 (Editor), Image |
