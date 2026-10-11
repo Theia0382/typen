@@ -9,8 +9,8 @@ package com.starpiece.docunote.macrobenchmark
  * 0 으로 기록될 뿐이다.
  *
  * [RECOMPOSER_RECOMPOSE] · [COMPOSITION_RECOMPOSE] 는 앱 사본이 아니라 Compose 런타임 1.7.3 이 찍는 구간이다 — 앞의 것은
- * 프레임마다 그 프레임의 재구성 처리 전체를 감싸고(frame clock 대기자만 있어도 생긴다), 뒤의 것은 composition 하나가 다시
- * 구성될 때마다 하나다. 재구성의 증거는 뒤의 것의 횟수다.
+ * 프레임마다 그 프레임의 재구성 처리 전체를 감싸고(frame clock 대기자만 있어도 생긴다), 뒤의 것은 composition 하나를
+ * 구성할 때마다(새 composition 의 첫 구성 포함) 하나다. 재구성의 증거는 뒤의 것의 횟수다.
  */
 internal object TraceSections {
     const val RENDER_VIEWPORT = "Docunote:renderViewport"

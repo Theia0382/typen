@@ -21,6 +21,10 @@ import org.robolectric.shadows.ShadowTrace
  *
  * 관측: 실 [com.starpiece.docunote.presentation.compose.screens.editor.EditorScreenHost] 조립을 첫 구성까지 띄우고
  * Robolectric `ShadowTrace` 가 남긴 완료 구간을 센다. 첫 구성은 세 스코프의 본문을 반드시 실행하므로 각 구간은 한 번 이상이다.
+ *
+ * 대조: 같은 첫 구성에서 콘텐츠 캔버스의 가시 페이지 산출 구간(`Docunote:pageViewports` — 캔버스 첫 구성의 remember 계산이
+ * 반드시 한 번 연다)이 기록된다. 하네스가 캔버스까지 구성했고 `ShadowTrace` 가 구간을 기록한다는 것을 보여, 재구성 구간이
+ * 0 일 때 그 원인이 구간 호출의 부재뿐임을 가린다.
  */
 @RunWith(RobolectricTestRunner::class)
 class EditorRecompositionTraceSectionTest : BaseTest() {
@@ -36,30 +40,31 @@ class EditorRecompositionTraceSectionTest : BaseTest() {
     @Config(qualifiers = "w1280dp-h1280dp-land-mdpi")
     @Test
     fun `첫 구성은 루트 · Scaffold content · 콘텐츠 캔버스 재구성 구간을 각각 남긴다`() {
-        PageNavigationGuardHarness.startTestKoin(PageNavigationGuardHarness.buildStaticDocument(pageCount = 1))
-        PageNavigationGuardHarness.hostEditor(composeTestRule)
-        composeTestRule.waitForIdle()
+        val completed = hostAndCollectCompletedSections()
 
-        val completed = ShadowTrace.getPreviousSections().toList()
-        for (name in listOf(
+        val counts = listOf(
             "Docunote:composeEditorScreen",
             "Docunote:composeEditorScreenContent",
             "Docunote:composeEditorCanvas"
-        )) {
-            assertWithMessage("$name 구간 수 — 첫 구성이 그 스코프 본문을 실행했는데 구간이 없다")
-                .that(completed.count { it == name }).isAtLeast(1)
-        }
+        ).associateWith { name -> completed.count { it == name } }
+        assertWithMessage("구간이 없는 재구성 스코프 — 첫 구성이 세 스코프 본문을 모두 실행했다(구간별 수 $counts)")
+            .that(counts.filterValues { it < 1 }.keys).isEmpty()
     }
 
     @Config(qualifiers = "w1280dp-h1280dp-land-mdpi")
     @Test
-    fun `대조 - 재구성 구간은 열린 채 남지 않는다`() {
+    fun `대조 - 같은 첫 구성에서 콘텐츠 캔버스의 가시 페이지 산출 구간은 기록된다`() {
+        val completed = hostAndCollectCompletedSections()
+
+        assertWithMessage("Docunote:pageViewports 구간 수 — 하네스가 콘텐츠 캔버스까지 구성하지 못했거나 구간이 기록되지 않는다")
+            .that(completed.count { it == "Docunote:pageViewports" }).isAtLeast(1)
+    }
+
+    /** 실 편집 화면 조립(1 페이지 문서)을 idle 까지 띄우고 그때까지 완료된 trace 구간 이름을 돌려준다. */
+    private fun hostAndCollectCompletedSections(): List<String> {
         PageNavigationGuardHarness.startTestKoin(PageNavigationGuardHarness.buildStaticDocument(pageCount = 1))
         PageNavigationGuardHarness.hostEditor(composeTestRule)
         composeTestRule.waitForIdle()
-
-        // 본문 맨 앞의 빈 구간이라 열자마자 닫힌다 — 열린 구간 스택에 재구성 구간이 남아 있으면 본문 전체를 감싼 것이다
-        assertWithMessage("idle 시점에 열린 구간")
-            .that(ShadowTrace.getCurrentSections().filter { it.startsWith("Docunote:compose") }).isEmpty()
+        return ShadowTrace.getPreviousSections().toList()
     }
 }

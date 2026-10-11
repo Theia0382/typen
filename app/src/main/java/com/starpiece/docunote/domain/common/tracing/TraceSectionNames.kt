@@ -29,7 +29,7 @@ object TraceSectionNames {
     /** 편집 명령 실행(`EditorEngine.execute` — 텍스트 재배치 · 레이아웃 갱신 포함). */
     const val DISPATCH = "Docunote:dispatch"
 
-    /** 편집 화면 루트 Composable(`EditorScreen`) 본문의 실행 — 루트 재구성 스코프가 다시 구성될 때마다 한 번. */
+    /** 편집 화면 루트 Composable(`EditorScreen`) 본문의 실행 — 루트 재구성 스코프가 구성될 때마다(첫 구성 포함) 한 번. */
     const val COMPOSE_EDITOR_SCREEN = "Docunote:composeEditorScreen"
 
     /** 편집 화면 Scaffold content 람다 본문의 실행 — 콘텐츠 캔버스 · 툴바를 담는 재구성 스코프. */
