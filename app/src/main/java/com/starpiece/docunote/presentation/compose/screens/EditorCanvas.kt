@@ -203,9 +203,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *    [RenderingPipeline.renderViewport] 위임 (page-level culling).
  *
  * 5. **cumulative content size 산출** ([ViewportCalculator.computeCumulativeContentHeightPx] +
- *    `computeCumulativeContentWidthPx`) — 모든 page width / height 누적 → padded size + sub-Box
- *    size 의 인자 source (원값). 좌표·pan·입력·컬링은 이 원값을 그대로 소비하고, 두 sub-Box
- *    자신의 노드 치수만 [ContentCanvasNodeExtentBudget] 으로 절사한 파생값을 바인딩한다 —
+ *    `computeCumulativeContentWidthPx`) — 모든 page width / height 누적 → padded size + content
+ *    origin 배치(안 Canvas · content-anchored sub-Box) size 의 인자 source (원값). 좌표·pan·입력·컬링은
+ *    이 원값을 그대로 소비하고, 노드 치수(안 Canvas · 두 sub-Box)만 [ContentCanvasNodeExtentBudget] 으로
+ *    절사한 파생값을 바인딩한다 —
  *    Compose `Constraints` 가 표현 가능한 값으로 노드 layout 을 한정하는 조치이며 절사 발동
  *    구간에서도 그리기·입력은 원값 좌표로 그대로 도달한다.
  *
@@ -891,9 +892,9 @@ fun EditorCanvas(
     }
 
     // cumulative content size — Document 의 모든 page width / height 누적 ([ViewportCalculator]
-    //   helper SSoT 위임). 본 산출은 padded inner Box size + content-anchored sub-Box size 의
-    //   인자 source (원값 — 좌표·pan·컬링이 그대로 소비). [ViewportCalculator.getPageViewports]
-    //   본문 안 동일 누적과 SSoT 정합 (DRY).
+    //   helper SSoT 위임). 본 산출은 padded inner Box size + content origin 배치(안 Canvas ·
+    //   content-anchored sub-Box) size 의 인자 source (원값 — 좌표·pan·컬링이 그대로 소비).
+    //   [ViewportCalculator.getPageViewports] 본문 안 동일 누적과 SSoT 정합 (DRY).
     val cumulativeContentHeightPx = remember(document, dpi, appliedAxis) {
         viewportCalculator.computeCumulativeContentHeightPx(document, dpi)
     }

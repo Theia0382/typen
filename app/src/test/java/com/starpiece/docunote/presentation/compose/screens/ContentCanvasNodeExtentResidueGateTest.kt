@@ -6,8 +6,8 @@ import org.junit.Test
 import java.io.File
 
 /**
- * 콘텐츠 캔버스 노드 extent 예산 clamp(D11=A, `ContentCanvasNodeExtentBudget`)가 도입한 원값 / 노드
- * 바인딩 파생값 두 계보의 분리(AC-P2)가 무너지지 않았음을 상시 검사하는 구조 게이트(G-C)다.
+ * 콘텐츠 캔버스 노드 extent 예산 clamp(`ContentCanvasNodeExtentBudget`)가 도입한 원값 / 노드
+ * 바인딩 파생값 두 계보의 분리가 무너지지 않았음을 상시 검사하는 구조 게이트다.
  *
  * # F1~F8 여덟 축
  *
@@ -37,11 +37,11 @@ import java.io.File
  * - **F6** — domain 산출점 `TransformState.graphicsLayerSpec` 의 호출형(`.graphicsLayerSpec(`)이
  *   `main` 전역에서 정확히 1곳(EditorCanvas)뿐이라는 단일 호출부 pin. 선언 `fun graphicsLayerSpec(`
  *   은 앞에 `.` 이 없어 이 정규식에 걸리지 않는다.
- * - **F7 (역방향 pin, AC-P2 대칭)** — 파생값이 좌표·pan 산식으로 새지 않았음을 F1과 반대 방향으로
+ * - **F7 (역방향 pin, F1 대칭)** — 파생값이 좌표·pan 산식으로 새지 않았음을 F1과 반대 방향으로
  *   확인한다: 노드 바인딩 전용 파생 지역값 4종의 `main` 전역 출현이 `EditorCanvas.kt` 소유로 정확한
  *   개수(선언 + 코드 바인딩 + KDoc 서술을 모두 포함한 실측 총합)이고, `gfx.padded*` 의 **코드**
  *   출현(주석 제외)이 노드 ① 바인딩 2행 정확이어야 한다.
- * - **F8 (domain 순수성 pin, AC-P3)** — 예산 상수·객체가 `domain` 하위 어디에도 나타나지
+ * - **F8 (domain 순수성 pin)** — 예산 상수·객체가 `domain` 하위 어디에도 나타나지
  *   않고, `TransformState.kt` 가 `androidx.compose`/`android.` import 를 하나도 갖지 않아야 한다.
  *   domain 은 `Float` 인자 하나만 알고 Compose·density 를 모른다.
  *
@@ -146,7 +146,7 @@ class ContentCanvasNodeExtentResidueGateTest {
     /**
      * `EditorCanvas.kt` 의 CONTENT_CANVAS `Canvas { ... }` 본문만 추출한다 — 파일 전체를 F4 로
      * 스캔하면 클래스 KDoc 의 "viewport size" · "center" 같은 자연어 서술이 대량으로 걸려
-     * 게이트가 무의미해진다(§2.7 우주 한정 근거). `.testTag(EditorCanvasTestTags.CONTENT_CANVAS)`
+     * 게이트가 무의미해진다(우주를 이 본문으로 한정하는 근거). `.testTag(EditorCanvasTestTags.CONTENT_CANVAS)`
      * 마커 직후 첫 `{` 를 Canvas 람다의 여는 중괄호로 보고, 중괄호 깊이 균형으로 닫는 지점까지
      * 스캔한다 — 줄 번호 하드코딩 없이 리팩터에도 견딘다.
      */
@@ -474,7 +474,7 @@ class ContentCanvasNodeExtentResidueGateTest {
         private val DRAWING_CONSTRUCT_REGEX =
             Regex("""\bCanvas\(|\bDrawScope\b|\bdrawBehind\b|\bdrawWithContent\b|\bdrawWithCache\b""")
 
-        /** F4 허용 예외 — (파일명, trim 된 줄 텍스트) 쌍. 개수까지 pin(§2.7). */
+        /** F4 허용 예외 — (파일명, trim 된 줄 텍스트) 쌍. 개수까지 pin 한다. */
         private val ALLOWED_F4_EXCEPTIONS: List<Pair<String, String>> = listOf(
             // drawRect 의 명명 인자 `size =` — DrawScope 크기 read 가 아니다.
             "SelectionLayer.kt" to "size = Size(rect.width, rect.height)",
@@ -497,20 +497,20 @@ class ContentCanvasNodeExtentResidueGateTest {
 
         // ---- F5 ----
         private val CLAMP_NODE_EXTENT_CALL_REGEX = Regex("""clampNodeExtentPx\(""")
-        /** 노드 ② 의 누적 폭 · 높이 2회 + 노드 ③(fit 상자 측정 앵커)의 fit 상자 폭 · 높이 2회 = 4. */
+        /**
+         * 노드 ②(content origin 배치 — 콘텐츠 Canvas 와 content anchor 가 같은 배치 값 하나를 쓴다)의 누적 폭 · 높이
+         * 2회 + 노드 ③(fit 상자 측정 앵커)의 fit 상자 폭 · 높이 2회 = 4.
+         */
         private const val EXPECTED_CLAMP_CALLS_IN_EDITOR_CANVAS = 4
         private val MAX_NODE_EXTENT_PX_REGEX = Regex("""MAX_NODE_EXTENT_PX""")
         private const val EXPECTED_BUDGET_CONSTANT_REFS_IN_EDITOR_CANVAS = 1
         private val TO_DP_CALL_REGEX = Regex("""\.toDp\(\)""")
 
         /**
-         * `EditorCanvas.kt` 안 `.toDp()` 출현 행 수(2026-09 Stage 18 실측) — 노드 ①
-         * (`gfx.paddedWidth/Height.toDp()`) 2행 + ② `.offset` 2행 + ② `.size`
-         * (`nodeContentWidthPx/HeightPx.toDp()`) 2행 + ③ `.size`
-         * (`nodeFitBoxWidthPx.toDp()`·`nodeFitBoxHeightPx.toDp()`) 2행 = 8. Stage 16 의 ④
-         * 제거(2행)와 노드 치수 절사 서술 KDoc 의 코드스팬 재작성(1행, pre-fix `089dc01f~1` 기준
-         * `:146`) 이후 값이며, D11=A 이전(pre-fix, `ce5e582c`) 실측은 11행(EditorCanvas) +
-         * 1행(`ViewportManager.kt:151`) = 12행이었다.
+         * `EditorCanvas.kt` 안 `.toDp()` 출현 행 수 — 노드 ①(`gfx.paddedWidth/Height.toDp()`) 2행 + ②(content
+         * origin 배치 값 하나 — 콘텐츠 Canvas 와 content anchor 가 공유) `.offset` 2행 + ② `.size`
+         * (`nodeContentWidthPx/HeightPx.toDp()`) 2행 + ③ `.size`(`nodeFitBoxWidthPx.toDp()`·`nodeFitBoxHeightPx.toDp()`)
+         * 2행 = 8.
          */
         private const val EXPECTED_TO_DP_LINES_IN_EDITOR_CANVAS = 8
 
@@ -534,7 +534,7 @@ class ContentCanvasNodeExtentResidueGateTest {
 
         /**
          * `nodeContentWidthPx`/`nodeContentHeightPx`/`nodeFitBoxWidthPx`/`nodeFitBoxHeightPx` 의
-         * `app/src/main` 전역 출현 행 수(전부 `EditorCanvas.kt`) — 선언부 4행 + 노드②(누적 폭 · 높이) ·
+         * `app/src/main` 전역 출현 행 수(전부 `EditorCanvas.kt`) — 선언부 4행 + 노드②(content origin 배치의 누적 폭 · 높이) ·
          * 노드③(fit 상자 폭 · 높이) 바인딩 4행 + 노드③ 절사 서술 KDoc 2행(주석도 포함해서 센다 — 클래스
          * 상단 규율 참고) = 10. 노드③ 의 폭은 fit 상자 폭이다 — 상하에서는 문서 최대 폭(노드②의 폭과
          * 같은 값), 좌우에서는 첫 page 폭이라 노드②의 폭을 재사용할 수 없다.
