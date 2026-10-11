@@ -53,7 +53,7 @@ import com.starpiece.docunote.domain.document.body.MemoryBodyStore
  * | # | 시나리오 | 검증 내용 |
  * |:-:|---|---|
  * | PEI-1 | 실 디바이스 PDF export | 출력 파일 존재 + [PdfRenderer] 페이지 수 검증 |
- * | PEI-2 | 한글 텍스트 export | [PdfRenderer] 페이지 비트맵 픽셀 검증 (검은 픽셀 > 1%) |
+ * | PEI-2 | 한글 텍스트 export | [PdfRenderer] 페이지 비트맵 픽셀 검증 (비-흰색 표본 비율 > [GLYPH_INK_MIN_RATIO]) |
  * | PEI-3 | MONOSPACE 한글 fallback | NotoSansKR fallback chain 작동 (R7) |
  * | PEI-4 | 10페이지 < 3초 | Jira 수용 기준 — `assertThat(durationMs).isLessThan(3000)` |
  * | PEI-5 | A4 페이지 크기 | [PdfFormat.emuToPoint] 595 x 841 |
@@ -175,8 +175,8 @@ class PdfExporterInstrumentedTest {
                 page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                 val nonWhiteRatio = countNonWhitePixels(bitmap).toDouble() / sampledPixelCount(bitmap)
                 bitmap.recycle()
-                // 글리프가 실제로 렌더됨을 보장 — 1% 이상 비-흰색 픽셀
-                assertThat(nonWhiteRatio).isGreaterThan(0.01)
+                // 글리프가 실제로 렌더됨을 보장 — 빈 페이지(0)와 가르는 잉크 하한
+                assertThat(nonWhiteRatio).isGreaterThan(GLYPH_INK_MIN_RATIO)
             }
         }
     }
@@ -187,7 +187,7 @@ class PdfExporterInstrumentedTest {
      * # 검증
      *
      * - MONOSPACE family 로 한글 텍스트 export → NotoSansMono → NotoSansKR fallback 작동
-     * - PEI-2 와 동일하게 검은 픽셀 비율 > 1% (한글 글리프 미실종)
+     * - PEI-2 와 동일하게 비-흰색 표본 비율 > [GLYPH_INK_MIN_RATIO] (한글 글리프 미실종)
      *
      * # R7 (사용자 결정 §2.3)
      *
@@ -216,7 +216,7 @@ class PdfExporterInstrumentedTest {
                 val nonWhiteRatio = countNonWhitePixels(bitmap).toDouble() / sampledPixelCount(bitmap)
                 bitmap.recycle()
                 // fallback 정상 작동 → tofu 미발생 → 검은 픽셀 존재
-                assertThat(nonWhiteRatio).isGreaterThan(0.01)
+                assertThat(nonWhiteRatio).isGreaterThan(GLYPH_INK_MIN_RATIO)
             }
         }
     }
@@ -578,7 +578,7 @@ class PdfExporterInstrumentedTest {
      * # 검증
      *
      * - 단일 단락 문서 → export 성공 + pageCount == 1
-     * - 첫 페이지의 검은 픽셀 비율 > 1% (글리프 정상 렌더)
+     * - 첫 페이지의 비-흰색 표본 비율 > [GLYPH_INK_MIN_RATIO] (글리프 정상 렌더)
      *
      * # 의의 (D5)
      *
@@ -607,8 +607,8 @@ class PdfExporterInstrumentedTest {
                 page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                 val nonWhiteRatio = countNonWhitePixels(bitmap).toDouble() / sampledPixelCount(bitmap)
                 bitmap.recycle()
-                // 글리프 정상 렌더 — 1% 이상 비-흰색 픽셀 (PEI-2 동등 기준)
-                assertThat(nonWhiteRatio).isGreaterThan(0.01)
+                // 글리프 정상 렌더 — PEI-2 와 같은 잉크 하한
+                assertThat(nonWhiteRatio).isGreaterThan(GLYPH_INK_MIN_RATIO)
             }
         }
     }
@@ -896,6 +896,16 @@ class PdfExporterInstrumentedTest {
     }
 
     companion object {
+        /**
+         * 글리프가 그려졌다고 보는 비-흰색 표본 비율의 하한 — [countNonWhitePixels] / [sampledPixelCount].
+         *
+         * PDF 에는 페이지 테두리 · 그림자가 없으므로 빈 페이지의 비율은 0 이다(PEI-EDGE). 짧은 한두 줄 문서의 글자 잉크는
+         * 실기기(2026-10-11)에서 0.11 ~ 0.46 % 였다 — 하한은 그 최솟값의 절반 아래인 0.05 % 로 둔다. 1 % 같은 하한은
+         * 글자 잉크만으로는 넘지 못한다(4 칸 표본이 0 행 · 0 열을 늘 포함해, 페이지 가장자리에 무엇이 그려지면 그것만으로
+         * 1 % 를 넘긴다).
+         */
+        private const val GLYPH_INK_MIN_RATIO: Double = 0.0005
+
         /**
          * contentArea 상단부터 첫 ink 가 나타날 것으로 기대하는 허용 폭 (pt) — 기본 12pt 안팎
          * 폰트 한 줄의 ascent + leading 을 넉넉히 덮는 값이다.
