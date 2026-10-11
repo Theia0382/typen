@@ -696,5 +696,8 @@ class ShapeLayerTest {
     }
 }
 
-/** 측정 바탕 — 채널값 약 0.07(본체 판정 임계 0.35 미만, 불투명). 다크 모드 창 배경으로 관측된 값과 같다. */
+/**
+ * 측정 바탕 — 채널값 약 0.07(본체 판정 임계 0.35 미만, 불투명). 다크 모드 창 배경(DayNight 테마 night 판의
+ * `colorBackground`)과 같은 값이다.
+ */
 private val MEASUREMENT_BACKDROP = Color(0xFF121212)

@@ -162,7 +162,7 @@ class ShapeViewModelTest : BaseTest() {
  // ========================================
 
  /**
- * `_selectedShapeId.value == null` (selectShape 호출 0) → early return → dispatch 0.
+ * 선택 없음(selectShape 호출 0 — controller 의 selectedId null) → controller `delete` 의 선두 null-guard 반환 → dispatch 0.
  */
  @Test
  fun `deleteSelectedShape — 선택 영역 없음 시 dispatch 0`() = runTest {
@@ -307,7 +307,7 @@ class ShapeViewModelTest : BaseTest() {
  // ========================================
 
  /**
- * `_selectedShapeId.value == null` (selectShape 호출 0) → style early return → dispatch 0.
+ * 선택 없음(selectShape 호출 0 — controller 의 selectedElement null) → `updateSelectedStyle` 의 선두 null-guard 반환 → dispatch 0.
  */
  @Test
  fun `updateSelectedStyle — 선택 영역 없음 시 ReplaceOverlay dispatch 0`() = runTest {

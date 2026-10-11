@@ -167,7 +167,7 @@ class ImageViewModelTest : BaseTest() {
  // ========================================
 
  /**
- * `_selectedImageId.value == null` (selectImage 호출 0) → early return → dispatch 0.
+ * 선택 없음(selectImage 호출 0 — controller 의 selectedId null) → controller `delete` 의 선두 null-guard 반환 → dispatch 0.
  */
  @Test
  fun `deleteSelectedImage — 선택 영역 없음 시 dispatch 0`() = runTest {
