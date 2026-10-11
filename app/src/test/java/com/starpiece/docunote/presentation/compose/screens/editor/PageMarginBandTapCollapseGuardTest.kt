@@ -118,6 +118,15 @@ class PageMarginBandTapCollapseGuardTest : BaseTest() {
         composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertDoesNotExist()
     }
 
+    /**
+     * 페이지를 걸친 선택 뒤 첫 페이지 하단 여백 띠 tap — 커서가 선택의 Document 순서 시작점(첫 페이지
+     * 첫 단락)에 착지하고, 이어 연 삭제 확인 문면이 "1 페이지" 를 지목한다.
+     *
+     * 삭제 대상은 커서가 아니라 사이드바 하이라이트 페이지다(ADR-0233) — 이 하네스에서 화면은 첫 페이지에
+     * 머무르므로 하이라이트도 1 페이지다. 따라서 대상 번호 단언은 접기 착지를 판별하지 않는다(커서가 어디에
+     * 착지해도 1 이다). 접기 착지는 같은 테스트의 커서 단언이 맡고, 번호 단언은 "탭으로 화면이 움직이지
+     * 않아 대화상자가 보이는 페이지를 지목한다" 는 연결을 본다.
+     */
     @Test
     fun `tap on the first page bottom margin band after a cross-page selection targets the first page for delete confirmation`() {
         val document = PageNavigationGuardHarness.buildOverflowingDocumentWithBottomMargin(100f)
@@ -148,8 +157,8 @@ class PageMarginBandTapCollapseGuardTest : BaseTest() {
 
         assertWithMessage("전제 — 주입 직후 selection 이 비-collapsed 여야 한다")
             .that(editorViewModel.selection.value.isCollapsed).isFalse()
-        assertWithMessage("전제 — 접기 전 삭제 대상 페이지 번호가 1(첫 페이지)이어야 한다")
-            .that(editorViewModel.deleteTargetPageNumber.value).isEqualTo(1)
+        assertWithMessage("전제 — 접기 전 삭제 대상(하이라이트) 페이지 번호가 1(첫 페이지)이어야 한다")
+            .that(editorViewModel.deletePageTarget.value?.pageNumber).isEqualTo(1)
 
         // 페이지 사각형 밖(좌우 회색)은 세션 종료 tap 이므로(editor Spec §18.8·§24.5) 실측
         //   페이지 사각형 좌변(contentAnchorRootX)을 기준으로 앵커한다.
@@ -172,8 +181,8 @@ class PageMarginBandTapCollapseGuardTest : BaseTest() {
         assertWithMessage("탭 뒤 cursor 가 selection 의 Document 순서 시작점(첫 페이지 첫 단락)에 착지해야 한다")
             .that(editorViewModel.cursor.value).isEqualTo(firstCursor)
 
-        assertWithMessage("탭 뒤 삭제 대상 페이지 번호가 1(첫 페이지)로 유지돼야 한다")
-            .that(editorViewModel.deleteTargetPageNumber.value).isEqualTo(1)
+        assertWithMessage("탭 뒤 삭제 대상(하이라이트) 페이지 번호가 1(첫 페이지)로 유지돼야 한다")
+            .that(editorViewModel.deletePageTarget.value?.pageNumber).isEqualTo(1)
 
         composeTestRule.onNodeWithContentDescription("삽입").performClick()
         composeTestRule.waitForIdle()

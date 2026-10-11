@@ -1,6 +1,5 @@
 package com.starpiece.docunote.domain.editor
 
-import com.starpiece.docunote.domain.document.findOwningPermanentPage
 import com.starpiece.docunote.domain.document.findPage
 import com.starpiece.docunote.domain.document.findParentPermanentPage
 import com.starpiece.docunote.domain.document.flowSegmentsBetween
@@ -44,20 +43,6 @@ internal object PageTextSelection {
         } else {
             orderSelectionByDocumentPosition(document, selection).start.copy(affinity = CursorAffinity.Downstream)
         }
-
-    /**
-     * 선택 중 페이지 단위 비파괴 명령(LAYOUT 표시·적용·새 [PermanentPage] 삽입의 anchor)의
-     * 대상 — [anchorPoint] 가 가리키는 문단의 소유 [PermanentPage].
-     *
-     * [selection] 이 collapsed 면 [cursor] 소유 페이지, 흐름을 걸친 선택이면 언제나 선택
-     * 시작점(Document 순서 정렬 start) 소유 페이지다 — focus 가 어느 흐름에 있든 대상은
-     * 하나로 고정된다. [anchorPoint] 자체가 [Document] 와 [Selection] 만으로 닫혀 있으므로
-     * `LayoutEngine` 을 부르지 않는다.
-     *
-     * @see <a href="/Decisions/ADR-0135-선택중페이지단위비파괴명령의대상은선택시작점소유페이지">ADR-0135</a>
-     */
-    fun anchorOwner(document: Document, cursor: Cursor, selection: Selection): PermanentPage? =
-        document.findOwningPermanentPage(anchorPoint(document, cursor, selection).paragraphId)?.first
 
     /**
      * [rangeOf] 의 페이지 정규형 산식 본체 — owner + owner-local `(문단 index, char offset)`

@@ -165,7 +165,7 @@ class ViewportWriterAxisGuardTest : BaseTest() {
         assertThat(anchor.pageIndex).isEqualTo(1)
         assertThat(anchor.point).isEqualTo(PointEMU(3_780_000L, 5_346_000L))
 
-        val after = horizontal.computeAxisSwitchTransform(doc, anchor, before.scale, viewportSize, dpi)
+        val after = horizontal.computeAnchorCenteredTransform(doc, anchor, before.scale, viewportSize, dpi)
         assertThat(after.scale).isEqualTo(0.5f)
         assertThat(after.offsetX).isWithin(TOL).of(2150f)
         assertThat(after.offsetY).isWithin(TOL).of(735f)

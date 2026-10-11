@@ -550,6 +550,12 @@ class CaretFollowScrollGuardTest : BaseTest() {
         ).that(actualRootY.toDouble()).isWithin(1.0).of(expectedRootY.toDouble())
     }
 
+    /**
+     * 화면 유지 요청 없는 페이지 삭제(앵커 provider 미등록 경로 — 측정 전 등)는 커서 좌표 변화로
+     * 추종한다. 편집 화면의 삭제는 provider 가 있으면 언제나 화면 유지 요청을 실어 추종을 건너뛰므로
+     * (그 갈래의 가드는 `ViewportHoldGuardTest`), 이 leg 는 [EditorViewModel.dispatch] 로 요청 없이
+     * 지워 추종 계약 자체를 본다.
+     */
     @Test
     fun `L8b AC2-c 삭제`() {
         val document = PageNavigationGuardHarness.buildStaticDocument(4)

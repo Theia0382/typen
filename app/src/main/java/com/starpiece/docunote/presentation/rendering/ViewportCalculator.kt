@@ -35,15 +35,16 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * 8. **사각형 bring-into-view transform 산출** ([computeBringIntoViewTransform]) -- page-local
  *    EMU 사각형을 여백 밴드(각 축 양 끝 [TransformState.FOLLOW_EDGE_INSET_FACTOR] 만큼 들여놓은
  *    가시 영역) 안으로 축별 최소 이동으로 들여오는 transform + clamp 를 합성한 얇은 위임.
- * 8-b. **축 전환 transform 산출** ([computeAxisSwitchTransform]) -- 전환 직전 화면 중앙 앵커를 이
- *    축 배치의 화면 중앙에 두고 배율을 유지하는 transform + clamp.
+ * 8-b. **앵커 중앙 배치 transform 산출** ([computeAnchorCenteredTransform]) -- 화면 중앙 앵커를 이
+ *    축 배치의 화면 중앙에 두고 배율을 유지하는 transform + clamp (방향 전환 · 페이지 명령 뒤 화면 유지).
  * 9. **중심축 보존 재-clamp** ([constrainTransformKeepingCenterAxis]) -- 문서 교차축 최대 길이가
  *    바뀐 확대 상태에서, 옛 길이 기준 교차축 offset 을 새 중심축으로 이동시키는 보정을 더한 뒤
  *    [constrainTransform] 으로 clamp 하는 얇은 위임.
  *
  * # ISP 소비자 매트릭스 (수용된 긴장)
  *
- * [EditorCanvas] 는 10 메서드 모두를 소비한다([computeAxisSwitchTransform] 은 방향 전환 writer).
+ * [EditorCanvas] 는 10 메서드 모두를 소비한다([computeAnchorCenteredTransform] 은 방향 전환 writer 와
+ * 페이지 명령 뒤 화면 유지 effect).
  * [constrainTransform] 의 직접 호출자는 셋이다 —
  * [EditorInputLayer]
  * [com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer] (제스처 cascade
@@ -296,17 +297,23 @@ interface ViewportCalculator {
     ): TransformState
 
     /**
-     * 페이지 배열 축을 바꾼 직후의 배치 — [anchor] 지점을 **이 산출점의 축** 배치에서 화면 중앙에 두고
-     * 배율은 [scale] 그대로 쓴다. 호출자는 전환 전 축의 산출점으로 화면 중앙을 캡처한 앵커
-     * ([InputCoordinateResolver.captureViewportAnchor] — 축과 무관한 page-local 값)를 전환 뒤 축의
-     * 산출점에 넘긴다.
+     * 앵커 중앙 배치 — [anchor] 지점을 **이 산출점의 축** 배치에서 화면 중앙에 두고 배율은 [scale]
+     * 그대로 쓴다. 호출자는 둘이다:
+     *
+     * - 페이지 배열 축 전환 — 전환 전 축의 산출점으로 화면 중앙을 캡처한 앵커
+     *   ([InputCoordinateResolver.captureViewportAnchor] — 축과 무관한 page-local 값)를 전환 뒤 축의
+     *   산출점에 넘긴다.
+     * - 페이지 명령(삭제 · LAYOUT 적용) 뒤 화면 유지 — 명령 직전 화면 중앙 앵커
+     *   ([InputCoordinateResolver.captureViewportAnchorOn], 내용 기준이면 새 문서에서 다시 해상한 값)를
+     *   같은 축의 산출점에 명령 뒤 문서와 함께 넘긴다. 앵커 페이지가 사라졌으면 평탄 순번 폴백이 그
+     *   슬롯의 페이지를 가리킨다.
      *
      * 앵커 해상과 목표점 산식은 [computeInitialTransform] 의 앵커 갈래와 같다(pageId → pageIndex 폴백 →
      * page 사각형 clamp → 주축 끝 1 px 안쪽 → content px, 목표점 = pivot). 결과는 [constrainTransform] 을
      * 지난다 — 앵커 지점이 문서 교차축 끝 가까이면 교차축 clamp 가 그 점을 중앙에서 비켜 놓을 수 있다.
      *
      * @param document 대상 [Document].
-     * @param anchor 전환 직전 화면 중앙의 [ViewportAnchor].
+     * @param anchor 화면 중앙에 둘 [ViewportAnchor].
      * @param scale 유지할 배율 (`[MIN_SCALE, MAX_SCALE]` 로 자른다).
      * @param viewportSize viewport pixel 크기 (유효 크기 — 소프트 키보드 반영). width 또는 height <= 0 이면
      *   [TransformState.IDENTITY].
@@ -316,7 +323,7 @@ interface ViewportCalculator {
      *
      * @see computeInitialTransform
      */
-    fun computeAxisSwitchTransform(
+    fun computeAnchorCenteredTransform(
         document: Document,
         anchor: ViewportAnchor,
         scale: Float,

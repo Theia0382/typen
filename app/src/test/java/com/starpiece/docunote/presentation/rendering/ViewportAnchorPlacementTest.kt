@@ -29,7 +29,8 @@ import kotlin.math.abs
 
 /**
  * [ViewportAnchor] 를 입력받는 [ViewportManagerImpl.computeInitialTransform] 목표점 교체와
- * [ViewportManagerImpl.captureViewportAnchor] 캡처 산식의 순수 함수 테스트.
+ * [ViewportManagerImpl.captureViewportAnchor] · [ViewportManagerImpl.captureViewportAnchorOn] 캡처
+ * 산식의 순수 함수 테스트.
  *
  * 오라클은 EMU 리터럴에서 손 계산한 독립값이다 — production 산식을 재호출해 기대값을 만들지
  * 않는다. 허용 오차: px ±0.01 · scale ±0.001(순수 산식), EMU ±10(1 px = 5,715 EMU @160dpi).
@@ -258,6 +259,69 @@ class ViewportAnchorPlacementTest : BaseTest() {
         )
 
         assertThat(anchor).isNull()
+    }
+
+    // ==============================
+    // captureViewportAnchorOn — 지정 페이지 기준 캡처 (페이지 명령 뒤 화면 유지)
+    // ==============================
+
+    /** 화면 중앙을 품은 페이지를 지정하면 [captureViewportAnchor] 와 같은 페이지 · 같은 점이다. */
+    @Test
+    fun `captureViewportAnchorOn on the page under the center matches the center point`() {
+        val document = buildF5Document()
+        val transform = TransformState(scale = 2.0f, offsetX = -300f, offsetY = 3000f)
+
+        val anchor = viewportManager.captureViewportAnchorOn(document, document.pages[1].id, transform, VIEWPORT, DPI)
+
+        assertThat(anchor).isNotNull()
+        assertThat(anchor!!.pageId).isEqualTo(document.pages[1].id)
+        assertThat(anchor.pageIndex).isEqualTo(1)
+        assertThat(abs(anchor.point.x - 4_000_500L)).isAtMost(EMU_TOLERANCE)
+        assertThat(abs(anchor.point.y - 10_453_500L)).isAtMost(EMU_TOLERANCE)
+    }
+
+    /**
+     * 화면 중앙이 좁은 페이지 옆 회색 여백이면 [captureViewportAnchor] 는 X 를 페이지 경계(0)로
+     * 자르지만, 지정 페이지 캡처는 자르지 않는다 — 배치 쪽이 clamp 하므로 캡처는 화면 중앙 그대로를
+     * 나른다.
+     */
+    @Test
+    fun `captureViewportAnchorOn keeps the unclamped point when the center is over gray margin`() {
+        val document = buildFMixDocument()
+        val transform = TransformState(scale = 4.0f, offsetX = -750f, offsetY = 1300f)
+
+        val anchor = viewportManager.captureViewportAnchorOn(document, document.pages[1].id, transform, VIEWPORT, DPI)
+
+        assertThat(anchor).isNotNull()
+        assertThat(anchor!!.pageId).isEqualTo(document.pages[1].id)
+        assertThat(anchor.point.x).isLessThan(0L)
+        assertThat(abs(anchor.point.y - 3_870_000L)).isAtMost(EMU_TOLERANCE)
+    }
+
+    /** 지정 페이지 캡처를 같은 문서 · 같은 배율로 중앙 배치하면 원래 화면 중앙 점으로 왕복한다. */
+    @Test
+    fun `captureViewportAnchorOn round-trips through computeAnchorCenteredTransform`() {
+        val document = buildF5Document()
+        val transform = TransformState(scale = 2.0f, offsetX = -300f, offsetY = 3000f)
+        val anchor = viewportManager.captureViewportAnchorOn(document, document.pages[1].id, transform, VIEWPORT, DPI)!!
+
+        val placed = viewportManager.computeAnchorCenteredTransform(document, anchor, transform.scale, VIEWPORT, DPI)
+        val recaptured = viewportManager.captureViewportAnchorOn(document, document.pages[1].id, placed, VIEWPORT, DPI)!!
+
+        assertThat(abs(recaptured.point.x - anchor.point.x)).isAtMost(EMU_TOLERANCE)
+        assertThat(abs(recaptured.point.y - anchor.point.y)).isAtMost(EMU_TOLERANCE)
+    }
+
+    /** 대조 — 문서에 없는 페이지 · 측정 전 viewport 는 null. */
+    @Test
+    fun `captureViewportAnchorOn returns null for an absent page or before measurement`() {
+        val document = buildF5Document()
+        val transform = TransformState(scale = 2.0f, offsetX = -300f, offsetY = 3000f)
+
+        assertThat(viewportManager.captureViewportAnchorOn(document, PageId.generate(), transform, VIEWPORT, DPI)).isNull()
+        assertThat(
+            viewportManager.captureViewportAnchorOn(document, document.pages[1].id, transform, IntSize(0, 0), DPI)
+        ).isNull()
     }
 
     // ==============================

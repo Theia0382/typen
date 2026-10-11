@@ -36,9 +36,9 @@ import com.starpiece.docunote.TestBodies
 
 /**
  * [EditorViewModel] 이 실 [EditorEngineImpl] + 실 [LayoutEngineImpl] 을 관통해 수직 이동
- * (Up/Down) 의 goal X 를 dispatch 경계 너머로 보존하는지, 그리고 흐름 횡단(D3=C) 뒤
- * [EditorViewModel.currentPageSettings] / [EditorViewModel.isCurrentPageContentEmpty] 가 새
- * 표시 페이지 기준으로 재산출되는지 검증한다(T-V2·T-V4 VM 축, AC2·AC5·AC6·AC9 ⓐ).
+ * (Up/Down) 의 goal X 를 dispatch 경계 너머로 보존하는지, 그리고 흐름 횡단 뒤에도
+ * [EditorViewModel.currentPageSettings] / [EditorViewModel.deletePageTarget] 이 커서가 아니라
+ * 사이드바 하이라이트 페이지 기준으로 남는지 검증한다.
  *
  * # 검증 전략
  *
@@ -95,8 +95,8 @@ class EditorViewModelVerticalGoalIntegrationTest {
 
     /**
      * 2 PermanentPage 문서 — P1(margins 0, 비어있지 않은 3 자 문단) / P2(left margin
-     * 500,000 EMU, 빈 문단). Down 흐름 횡단(D3=C) 이 `currentPageSettings` /
-     * `isCurrentPageContentEmpty` 를 P2 기준으로 재산출하는지 검증하는 전용 조립.
+     * 500,000 EMU, 빈 문단). Down 흐름 횡단 뒤 `currentPageSettings` / `deletePageTarget` 이
+     * 하이라이트 기준으로 남는지 검증하는 전용 조립.
      */
     private fun twoPagesWithDistinctMarginsDocument(breaker: RegistryLineBreaker):
         Triple<com.starpiece.docunote.domain.document.model.Document, Paragraph, Paragraph> {
@@ -433,34 +433,37 @@ class EditorViewModelVerticalGoalIntegrationTest {
     }
 
     // =================================================================================
-    // 흐름 횡단 (D3=C) — currentPageSettings / isCurrentPageContentEmpty 재산출 (T-V4 VM 축)
+    // 흐름 횡단 — 커서가 다음 페이지로 넘어가도 페이지 명령 대상(하이라이트)은 그대로
     // =================================================================================
 
     /**
      * P1(margins 0, 3 자 문단) → Down → P2(left margin 500,000, 빈 문단)로 흐름 횡단.
      *
-     * 선택이 없으므로 `currentPageSettings` 는 커서 소유 [com.starpiece.docunote.domain.document.model.PermanentPage]
-     * 파생이므로 소유가 P1 → P2 로 바뀌면 즉시 P2 의 margins 로 재산출돼야 하고,
-     * `isCurrentPageContentEmpty` 도 표시 페이지가 P2 로 바뀌면서 "빈 문단만 보유" 판정으로
-     * 재산출돼야 한다(P1 은 비어있지 않아 false, P2 는 비어있어 true).
+     * `currentPageSettings` 와 `deletePageTarget` 은 커서가 아니라 사이드바 하이라이트 페이지에서
+     * 파생된다(ADR-0233). 커서가 P2 로 넘어가도 하이라이트(첫 페이지 — 화면 통지 없음)가 그대로면
+     * 두 값은 P1 기준을 유지한다 — 하이라이트가 P2 로 바뀌어야 비로소 P2 기준으로 재산출된다.
      */
     @Test
-    fun `Down 흐름 횡단 — currentPageSettings 와 isCurrentPageContentEmpty 가 P2 기준으로 재산출된다`() = runTest {
+    fun `Down 흐름 횡단 — 커서가 P2 로 가도 하이라이트가 P1 이면 currentPageSettings 와 deletePageTarget 은 P1 기준`() = runTest {
         val breaker = RegistryLineBreaker()
         val (document, p1, p2) = twoPagesWithDistinctMarginsDocument(breaker)
         val viewModel = newViewModel(document, breaker)
         val startCursor = Cursor(p1.id, 1)
         viewModel.setDocument(document, startCursor, Selection.collapsed(startCursor))
 
-        assertThat(viewModel.currentPageSettings.value.ownerPageId).isEqualTo(document.pages[0].id)
-        assertThat(viewModel.currentPageSettings.value.pageSettings.margins.left).isEqualTo(0L)
-        assertThat(viewModel.isCurrentPageContentEmpty.value).isFalse()
-
         viewModel.dispatch(moveCursor(MoveDirection.Down))
 
+        // non-vacuity — 커서가 실제로 P2 로 넘어갔다.
         assertThat(viewModel.cursor.value.paragraphId).isEqualTo(p2.id)
+        assertThat(viewModel.currentPageSettings.value.ownerPageId).isEqualTo(document.pages[0].id)
+        assertThat(viewModel.currentPageSettings.value.pageSettings.margins.left).isEqualTo(0L)
+        assertThat(viewModel.deletePageTarget.value?.pageId).isEqualTo(document.pages[0].id)
+        assertThat(viewModel.deletePageTarget.value?.contentEmpty).isFalse()
+
+        viewModel.onHighlightedPageChanged(document.pages[1].id)
+
         assertThat(viewModel.currentPageSettings.value.ownerPageId).isEqualTo(document.pages[1].id)
         assertThat(viewModel.currentPageSettings.value.pageSettings.margins.left).isEqualTo(500_000L)
-        assertThat(viewModel.isCurrentPageContentEmpty.value).isTrue()
+        assertThat(viewModel.deletePageTarget.value?.contentEmpty).isTrue()
     }
 }

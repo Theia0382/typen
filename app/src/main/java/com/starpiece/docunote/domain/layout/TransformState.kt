@@ -211,7 +211,7 @@ data class TransformState(
          *
          * 소비자는 세 범주다 — ① 초기 배치 · 방향 전환: [centered] (fit 상자 중앙), 그리고
          * `ViewportManagerImpl.computeInitialTransform` 의 뷰포트 앵커 목표점과
-         * `ViewportManagerImpl.computeAxisSwitchTransform` 의 방향 전환 목표점 (두 목표점은 두 축 모두
+         * `ViewportManagerImpl.computeAnchorCenteredTransform` 의 방향 전환 목표점 (두 목표점은 두 축 모두
          * 구간 시작 = 그 점의 content 좌표 · 길이 0f — 점 자체가 목표이므로 구간 길이가 없다) ② 페이지
          * 점프 (대상 page) ③ pan 경계의 교차축 중앙 수렴 ([clampCrossAxisOffset] — 문서 교차축 전체). 세 범주는
          * 목표점 = pivot 인 중앙 배치를 **의도적으로 공유**한다 — 추종([bringRectIntoViewOffset])은
