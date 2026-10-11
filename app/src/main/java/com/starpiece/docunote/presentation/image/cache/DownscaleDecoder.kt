@@ -28,10 +28,12 @@ internal object DownscaleDecoder {
     class Decoded(val bitmap: Bitmap, val source: PixelSize?, val target: PixelSize?, val sampleSize: Int)
 
     /**
-     * [bytes] 를 긴 변 [maxDimension] 이하로 디코드한다. 디코드 · 축소가 실패하거나 메모리가 모자라면
-     * ([OutOfMemoryError]) `null` 이다.
+     * [bytes] 를 긴 변 [maxDimension] 이하로 디코드한다. 디코드 · 축소가 실패하면(빈 바이트 · 손상 · 미지원 형식 ·
+     * 그 밖의 예외) `null` 이다.
      *
      * @param label 로그에 남길 식별자(참조 키 등).
+     * @throws ImageDecodeOutOfMemoryException 디코드 · 축소 중 메모리가 모자란 경우 — 원본 손상이 아니라 기기 상태라
+     *   실패와 구별해 알린다. 이미 디코딩한 표본 비트맵은 놓은 뒤 던진다.
      */
     fun decode(bytes: MediaBytes, maxDimension: Int, label: String): Decoded? {
         if (bytes.size == 0) {
@@ -57,7 +59,7 @@ internal object DownscaleDecoder {
             // 축소 단계에서 났으면 이미 디코딩한 표본 비트맵을 놓는다.
             decoded?.recycle()
             Log.e(TAG, "decode: Out of memory decoding bitmap for $label", e)
-            null
+            throw ImageDecodeOutOfMemoryException(label, e)
         } catch (e: Exception) {
             decoded?.recycle()
             Log.e(TAG, "decode: Failed to decode bitmap for $label", e)

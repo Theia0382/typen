@@ -17,3 +17,14 @@ enum class RenderTarget {
     Pdf,
     Thumbnail
 }
+
+/**
+ * 이미지 디코드가 메모리 부족이면 대체 표시를 그리는가 — 다시 그리는 화면만 그린다(다음 그리기에서 다시 디코딩한다).
+ * PDF · 썸네일은 원본으로만 그리는 출력물이라 대체 표시를 담은 출력을 내지 않고 그 출력을 실패로 돌린다. 그리는 것을
+ * 가르는 분기가 아니라 실패를 다루는 분기다. 매체 종류마다 정한다(새 매체는 이 분기를 채워야 컴파일된다).
+ */
+internal val RenderTarget.drawsPlaceholderOnOutOfMemory: Boolean
+    get() = when (this) {
+        RenderTarget.Screen -> true
+        RenderTarget.Pdf, RenderTarget.Thumbnail -> false
+    }

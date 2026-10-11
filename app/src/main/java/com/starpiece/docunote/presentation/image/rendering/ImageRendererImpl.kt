@@ -13,10 +13,12 @@ import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
+import com.starpiece.docunote.presentation.image.cache.ImageDecodeOutOfMemoryException
 import com.starpiece.docunote.domain.document.body.BodyUnavailableException
 import com.starpiece.docunote.domain.document.body.ImageLod
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.allowsLod
+import com.starpiece.docunote.presentation.rendering.drawsPlaceholderOnOutOfMemory
 import com.starpiece.docunote.presentation.rendering.ResolvedCropChrome
 import com.starpiece.docunote.presentation.rendering.ResolvedHandleChrome
 import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
@@ -300,18 +302,26 @@ class ImageRendererImpl(
      * [BodyUnavailableException] 을 던진다(그 매체는 언제나 원본). cache miss 시에만 디코딩하고, 디코딩에 실패하거나
      * LOD 가 [ImageLod.Undecodable] 이면 null → placeholder fallback.
      *
+     * 디코드 · 축소 중 메모리가 모자라면([ImageDecodeOutOfMemoryException]) 매체에 따라 다르다
+     * ([drawsPlaceholderOnOutOfMemory]) — 화면은 null(placeholder, 다음 그리기에서 다시 디코딩)이고, 원본으로만 그리는
+     * PDF · 썸네일은 예외를 그대로 던져 그 출력을 실패로 돌린다(대체 표시를 담은 출력물을 내지 않는다).
+     *
      * committed 렌더([renderImageElement])와 crop 편집 프리뷰([renderCropPreview])가 동일 캐시를
      * 공유해 중복 디코딩 0 을 보장하며, bitmap 해석 idiom 이 한 곳에만 존재하도록 한다(DRY/SSoT).
      */
     private fun resolveBitmap(element: ImageElement, mediaContext: RenderMediaContext): Bitmap? {
         val body = mediaContext.bodies.peek(element.body)
-        return when {
-            body != null -> imageBitmapCache.get(element.body, body)
-            !mediaContext.target.allowsLod -> throw BodyUnavailableException(element.body.raw)
-            else -> when (val lod = element.lod) {
-                is ImageLod.Encoded -> imageBitmapCache.getLod(element.body, lod)
-                ImageLod.Undecodable -> null
+        return try {
+            when {
+                body != null -> imageBitmapCache.get(element.body, body)
+                !mediaContext.target.allowsLod -> throw BodyUnavailableException(element.body.raw)
+                else -> when (val lod = element.lod) {
+                    is ImageLod.Encoded -> imageBitmapCache.getLod(element.body, lod)
+                    ImageLod.Undecodable -> null
+                }
             }
+        } catch (e: ImageDecodeOutOfMemoryException) {
+            if (mediaContext.target.drawsPlaceholderOnOutOfMemory) null else throw e
         }
     }
 
