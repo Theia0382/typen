@@ -147,8 +147,8 @@ class LibraryNewDocumentE2ETest {
      *
      * ## R7 2차 — FAB UI 클릭 → navigate(editor/{id}) 경로: **실패 관측** ⚠️
      *
-     * 1차 시도: `composeRule.onNodeWithContentDescription("새 문서").performClick()` →
-     * `LibraryScreen.onCreateDocument` 콜백 진입 → `repository.createDocument()` 성공 →
+     * 1차 시도(당시 화면은 생성 콜백에서 저장소를 직접 불렀다): `composeRule.onNodeWithContentDescription("새 문서").performClick()` →
+     * 생성 콜백 진입 → `repository.createDocument()` 성공 →
      * `onOpenEditor(item.id)` 호출 → `navController.navigate(editor/{id})` 뒤에
      * `LifecycleRegistry.IllegalStateException` 과, worker thread 의 catch 블록에서
      * `Toast.makeText` → `NullPointerException(Looper.prepare)` 연쇄가 관측됐다.
@@ -158,15 +158,15 @@ class LibraryNewDocumentE2ETest {
      * 생성 콜백의 catch 블록이 worker 스레드에서 돌았다는 것은, Compose 테스트 하니스의 effect
      * 디스패처(완료 스레드에서 재개를 그대로 이어 간다) 아래에서 composition 코루틴이 저장소 IO 완료
      * 뒤 그 worker 스레드에서 이어졌다는 뜻이다 — 메인 스레드 전용인 navigate · Toast 가 worker 에서
-     * 불렸다. 지금 생성 콜백은 생성 결과를 `withMainResume` 안에서 돌려받아 메인 스레드에서 이어 간다
-     * (ui-assembly Spec UI-INV7). 이 경로를 FAB 클릭으로 다시 실행해 확인하지는 않았으므로 아래 회피를
-     * 유지한다.
+     * 불렸다. 지금 새 문서 버튼은 Library 화면 상태 보유자의 생성을 부르고, 상태 보유자가 앱 수명 실행기에서
+     * 저장소를 부른 뒤 ViewModel 범위(메인)에서 생성 완료 사건을 내 화면이 이동한다. 이 경로를 FAB 클릭으로
+     * 다시 실행해 확인하지는 않았으므로 아래 회피를 유지한다.
      *
      * ## 회피 채택: FAB UI 클릭 우회, Repository 직접 호출
      *
-     * `repository.createDocument()` 직접 호출은 FAB onClick 콜백(`LibraryScreen.kt` 의
-     * `onCreateDocument`)과 동등 흐름이다. `onOpenEditor` 콜백 (navigate 트리거) 만 회피하여
-     * 위 실패 경로를 피한다 — Compose semantics + Koin + Repository 통합 검증의 본질은 보존.
+     * `repository.createDocument()` 직접 호출은 새 문서 버튼의 결과 가운데 저장소 등재만 재현한다 — 상태 보유자와
+     * 생성 완료 이동은 거치지 않는다(그 결선은 실제 Library 화면을 합성하는 단위 테스트가 본다). 이동(navigate)을
+     * 피해 위 실패 경로를 피한다 — Compose semantics + Koin + Repository 통합 검증의 본질은 보존.
      *
      * AV-EDITOR-1 가 navigate 흐름을 본격 검증할 때는 본 회피 패턴 + popBackStack
      * 결합 또는 별도 LifecycleObserver 동기화 필요 (Worklog §3 권고 사항).
@@ -402,8 +402,8 @@ class LibraryNewDocumentE2ETest {
             reloaded!!.displayName,
         )
 
-        // modifiedAt 보존 — strict equality 대신 정상 범위 (recreate 시 LibraryScreen 의 LaunchedEffect
-        // 가 재구성되며 인덱스 atomic write rewrite 가 발생할 수 있어 ms 수준 변동 가능 (관찰값 ~14ms).
+        // modifiedAt 보존 — strict equality 대신 정상 범위 (recreate 뒤 인덱스 atomic write rewrite 가
+        // 관측돼 ms 수준 변동 가능 — 관찰값 ~14ms, 재기록의 원인은 특정하지 않았다).
         // modifiedAt 정렬 정책은 분/시 단위 비교가 본질이므로 50ms
         // 이내 변동은 허용 — 인덱스 영속성 자체는 displayName / id 일치로 검증됨.
         val modifiedAtDelta = kotlin.math.abs(reloaded.modifiedAt - newModifiedAt)

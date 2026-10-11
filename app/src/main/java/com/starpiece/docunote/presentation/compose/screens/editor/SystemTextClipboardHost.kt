@@ -21,8 +21,8 @@ import com.starpiece.docunote.presentation.util.normalizeClipboardLineBreaks
  * 지역값만 읽는다 — 화면은 Activity 타입도 이 클래스도 알지 않는다(ADR-0074).
  *
  * Copy/Cut 은 [EditorViewModel.selectedText] (domain 순수 추출)로 얻은 텍스트를 [clipboardWriter] 로 시스템
- * 클립보드에 쓴다. Cut/Delete 는 [EditorCommand.DeleteSelection] 을 dispatch 해 선택 범위를 삭제한다(editor Spec
- * §4.2.4 — 단일 transaction, reflow 포함). Paste 는 클립보드 개행을 [normalizeClipboardLineBreaks] 로 도메인
+ * 클립보드에 쓴다. Cut/Delete 는 [EditorCommand.DeleteSelection] 을 dispatch 해 선택 범위를 삭제한다
+ * (editor Spec §4.2.4 — 단일 transaction, reflow 포함). Paste 는 클립보드 개행을 [normalizeClipboardLineBreaks] 로 도메인
  * 개행(`\n` 단일)으로 정규화한 뒤 [EditorCommand.InsertText] 로 dispatch 한다.
  *
  * @param context 클립보드 서비스 조회와 확인 Toast 의 문맥

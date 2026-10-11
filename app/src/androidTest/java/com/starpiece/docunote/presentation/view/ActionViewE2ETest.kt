@@ -47,7 +47,7 @@ import java.io.File
  *
  * 외부 .dnote URI 를 흉내내기 위해 instrumentation cache 의 임시 파일을 `file://` scheme 으로
  * 전달한다. AndroidManifest 의 두 번째 ACTION_VIEW intent-filter 가 `android:scheme="file"` 을
- * 지원하므로 (D7 — line 39, 49), 시스템 매칭 + 외부 열기 가져오기 모두 동일하게 작동한다.
+ * 지원하므로, 시스템 매칭 + 외부 열기 가져오기 모두 동일하게 작동한다.
  *
  * 실제 OEM 환경에서는 대부분 `content://` 가 전달되지만, 자동화 테스트에서는 FileProvider 추가
  * 의존성을 회피하고 `file://` 으로 검증한다 (인스트루멘테이션 프로세스 내부 호출이므로
@@ -127,7 +127,7 @@ class ActionViewE2ETest {
     /**
      * AV-5: 손상된 .dnote (random bytes — ZIP 헤더 없음) ACTION_VIEW → importFromStream 이
      * [com.starpiece.docunote.domain.exception.InvalidDnoteFormatException] 을 throw →
-     * AppNavHost catch 블록에서 Toast 표시 + Library 잔존.
+     * SAF 결선 컴포넌트가 가져오기 실패를 알리고 Library 에 남는다(등재 없음).
      *
      * 검증 방식: 실패 시 LibraryItem 추가되지 않으므로 Library count 변화 0.
      */

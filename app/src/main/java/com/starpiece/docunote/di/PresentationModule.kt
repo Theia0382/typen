@@ -86,10 +86,10 @@ val presentationModule = module {
  *
  * # OutputStream 추상화
  *
- * 본 구현체는 [java.io.OutputStream] 을 직접 수신합니다. 호출자
- * (LocalLibraryRepository.exportToPdfStream) 는 본 stream 을 그대로 위임받아 PdfExporter 에
- * 전달합니다. SAF Uri ↔ OutputStream 변환 (ContentResolver.openOutputStream + use block)
- * 책임은 다시 그 호출자 (Presentation Layer SAF launcher — LibraryScreen) 가 가집니다
+ * 본 구현체는 [java.io.OutputStream] 을 직접 수신합니다. 호출자는 둘이다 — Library 항목의 PDF
+ * 내보내기는 LocalLibraryRepository.exportToPdfStream 이 받은 stream 을 그대로 넘기고, Editor 의 PDF
+ * 내보내기는 SafDocumentTransfers.exportDocumentPdf 가 직접 부릅니다. SAF Uri ↔ OutputStream 변환
+ * (출력 열기 + use block)은 두 경로 모두 SafDocumentTransfers 가 맡습니다
  *
  *
  * # Context 의존 제거

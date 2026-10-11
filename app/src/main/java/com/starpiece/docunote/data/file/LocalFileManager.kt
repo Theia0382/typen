@@ -21,7 +21,7 @@ import java.util.UUID
  * # Path 전용 포트
  *
  * Path-only Stream API 만 제공합니다. SAF Uri ↔ 스트림 변환은 호출자(Presentation
- * Layer 의 SAF launcher)가 맡습니다. Atomic 정책 봉인 메커니즘: tmp 디렉토리 / 신규
+ * Layer 의 SAF 결선 컴포넌트)가 맡습니다. Atomic 정책 봉인 메커니즘: tmp 디렉토리 / 신규
  * tmp 파일 발급은 [newTmpFile] / [tmpDir] (private, `writeAtomic` 내부 전용).
  *
  * # MVP 기능

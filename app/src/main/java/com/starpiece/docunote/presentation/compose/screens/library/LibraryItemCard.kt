@@ -133,12 +133,12 @@ import java.util.Locale
  * @param onClick 카드 클릭 콜백 — LibraryScreen 이 Editor 진입으로 라우팅
  * @param onRename "이름 변경" 메뉴 콜백 — LibraryScreen 이 [com.starpiece.docunote
  *   .presentation.compose.screens.library.dialogs.RenameDialog] 표시
- * @param onExport "내보내기" 메뉴 콜백 — LibraryScreen 이 SAF CreateDocument launcher
- *   ([DNOTE_GENERIC_MIME_TYPE])를 런칭하여
- *   [com.starpiece.docunote.domain.library.repository.LibraryRepository.exportToStream] 호출
+ * @param onExport "내보내기" 메뉴 콜백 — LibraryScreen 이 SAF CreateDocument 선택기
+ *   ([DNOTE_GENERIC_MIME_TYPE])를 띄우고, 선택기 결과를 SAF 결선 컴포넌트가
+ *   [com.starpiece.docunote.domain.library.repository.LibraryRepository.exportToStream] 으로 내보낸다
  * @param onPdfExport "PDF로 내보내기" 메뉴 콜백 — LibraryScreen 이 SAF
- *   CreateDocument(application/pdf) launcher 를 런칭하여
- *   [com.starpiece.docunote.domain.library.repository.LibraryRepository.exportToPdfStream] 호출
+ *   CreateDocument(application/pdf) 선택기를 띄우고, 선택기 결과를 SAF 결선 컴포넌트가
+ *   [com.starpiece.docunote.domain.library.repository.LibraryRepository.exportToPdfStream] 으로 내보낸다
  * @param onDelete "삭제" 메뉴 콜백 — LibraryScreen 이 [com.starpiece.docunote
  *   .presentation.compose.screens.library.dialogs.DeleteConfirmDialog] 표시
  * @param modifier Compose Modifier (호출자가 그리드 cell padding 적용)

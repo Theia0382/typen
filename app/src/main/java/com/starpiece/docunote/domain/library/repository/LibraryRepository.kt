@@ -17,11 +17,11 @@ import java.io.OutputStream
  * 본 interface 는 Android Framework (`android.net.Uri` 등) 에 의존하지 않는다.
  * Import / Export 는 Java 표준 [java.io.InputStream] / [java.io.OutputStream] 만 수신하며,
  * SAF Uri ↔ stream 변환 ([android.content.ContentResolver.openInputStream] /
- * [android.content.ContentResolver.openOutputStream]) 책임은 호출자
- * (Presentation Layer 의 SAF launcher) 가 부담한다 — PdfExporter 패턴 일관.
+ * [android.content.ContentResolver.openOutputStream]) 책임은 호출자인 Presentation Layer 의 SAF 결선
+ * 컴포넌트(`SafDocumentTransfers`)가 부담한다 — PdfExporter 패턴 일관.
  *
  * 이를 통해 Domain Layer 는 Platform-agnostic 으로 유지되며 (KMP 친화), Android Uri 의존성은
- * 호출 사이트 (LibraryScreen / AppNavHost) 에만 한정된다.
+ * Presentation Layer(선택기 결과를 넘기는 화면 · 외부 열기를 받는 Activity · SAF 결선 컴포넌트)에만 한정된다.
  *
  * # Threading
  *
@@ -157,7 +157,7 @@ interface LibraryRepository {
      *
      * 본 메서드는 [java.io.InputStream] 만 수신합니다. SAF Uri →
      * [android.content.ContentResolver.openInputStream] 변환은 호출자 (Presentation Layer
-     * SAF launcher) 의 책임입니다. `displayName` 도 호출자가 SAF 메타데이터
+     * SAF 결선 컴포넌트) 의 책임입니다. `displayName` 도 호출자가 SAF 메타데이터
      * (예: [android.provider.OpenableColumns.DISPLAY_NAME]) 에서 추출하여 전달합니다.
      *
      * # 동작
@@ -235,7 +235,7 @@ interface LibraryRepository {
      *
      * 본 메서드는 [java.io.OutputStream] 만 수신합니다. SAF Uri →
      * [android.content.ContentResolver.openOutputStream] 변환은 호출자 (Presentation Layer
-     * SAF launcher) 의 책임입니다.
+     * SAF 결선 컴포넌트) 의 책임입니다.
      *
      * # 동작
      *
@@ -255,8 +255,8 @@ interface LibraryRepository {
      *
      * # 예외 정책
      *
-     * 본 메서드는 실패를 예외로 전파하지 않습니다. 실패 시 false 를 반환하며 호출자 (UI) 가 Toast 등으로
-     * 안내합니다. 상세 원인은 Logcat 의 stack trace 로 확인 가능합니다. 취소는 실패가 아니라
+     * 본 메서드는 실패를 예외로 전파하지 않습니다. 실패 시 false 를 반환하며 호출자 (SAF 결선 컴포넌트) 가
+     * 대상을 처분하고 결과 알림 포트로 안내합니다. 상세 원인은 Logcat 의 stack trace 로 확인 가능합니다. 취소는 실패가 아니라
      * `CancellationException` 으로 전파합니다(클래스 KDoc "취소").
      *
      * @param itemId Export 대상 항목 ID
@@ -271,7 +271,7 @@ interface LibraryRepository {
      *
      * 본 메서드는 [java.io.OutputStream] 만 수신합니다. SAF Uri →
      * [android.content.ContentResolver.openOutputStream] 변환은 호출자 (Presentation Layer
-     * SAF launcher) 의 책임입니다 — PdfExporter 패턴 일관.
+     * SAF 결선 컴포넌트) 의 책임입니다 — PdfExporter 패턴 일관.
      *
      * # 동작
      *
@@ -297,7 +297,7 @@ interface LibraryRepository {
      * # 예외 정책
      *
      * 본 메서드는 실패를 예외로 전파하지 않습니다. 실패 (항목 부재 / .dnote 손상 / PDF 변환 실패 /
-     * I/O 실패) 시 false 반환 — 호출자 (UI) 가 Toast 등으로 안내합니다. 취소는 실패가 아니라
+     * I/O 실패) 시 false 반환 — 호출자 (SAF 결선 컴포넌트) 가 대상을 처분하고 결과 알림 포트로 안내합니다. 취소는 실패가 아니라
      * `CancellationException` 으로 전파합니다(클래스 KDoc "취소").
      *
      * @param itemId Export 대상 항목 ID

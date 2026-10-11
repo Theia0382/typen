@@ -432,8 +432,8 @@ class ActionViewEditorIntegrationTest {
             )
 
             // Repository SSoT — fileSize > 0 보존 (Repository 영속성).
-            // strict equality 가 아닌 delta 허용: recreate 시 LibraryScreen 의 LaunchedEffect 가
-            // 재구성되며 인덱스 atomic write rewrite 가 발생하여 fileSize 가 byte 수준 변동 가능
+            // strict equality 가 아닌 delta 허용: recreate 뒤 인덱스 atomic write rewrite 가 관측됐고
+            // (재기록의 원인은 특정하지 않았다) fileSize 가 byte 수준 변동 가능
             // (modifiedAt 변동 메커니즘 — 관찰값 ~1 byte).
             // fileSize 본질은 "byte 가 정상 전달되어 측정 가능한가" 이므로
             // 본 케이스는 (a) non-null + (b) 양수 + (c) 변동이 ±1 KB 이내 인지를 검증한다.

@@ -940,7 +940,7 @@ class LocalLibraryRepository(
 
  // ============================================================
  // Import / Export — InputStream / OutputStream 추상화
- // SAF Uri ↔ 스트림 변환(ContentResolver)은 호출자 (Presentation Layer SAF launcher) 가 맡는다
+ // SAF Uri ↔ 스트림 변환(ContentResolver)은 호출자 (Presentation Layer SAF 결선 컴포넌트) 가 맡는다
  // ============================================================
 
  /**
@@ -1187,7 +1187,7 @@ class LocalLibraryRepository(
  *
  * 본 메서드는 호출자가 이미 ContentResolver.openOutputStream 으로 획득한 [output] 을
  * 직접 수신합니다. SAF Uri ↔ OutputStream 변환 책임은 호출자 (Presentation Layer
- * SAF launcher) 에 있습니다 — PdfExporter 패턴 일관.
+ * SAF 결선 컴포넌트) 에 있습니다 — PdfExporter 패턴 일관.
  *
  * # exportToStream 와의 차이
  *

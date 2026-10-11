@@ -3462,8 +3462,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(result).isTrue()
  // PdfExporter.export 1회 호출 (mock 은 setup 에서 Result.success 반환)
  // 두 번째 인자가 OutputStream 임을 타입으로 검증
- // (Repository 가 호출자 OutputStream 을 그대로 PdfExporter 에 위임 — ContentResolver
- // 호출 사이트는 Presentation Layer LibraryScreen 의 pdfExportLauncher 콜백으로 단일화).
+ // (Repository 가 호출자 OutputStream 을 그대로 PdfExporter 에 위임 — 출력 스트림은
+ // Presentation Layer 의 SAF 결선 컴포넌트가 선택기 결과로 연다).
  coVerify(exactly = 1) { pdfExporter.export(any(), any(), any<java.io.OutputStream>()) }
  // 원본 LibraryItem 무변경 (PDF Export 는 read-only)
  val unchanged = repository.get(item.id)

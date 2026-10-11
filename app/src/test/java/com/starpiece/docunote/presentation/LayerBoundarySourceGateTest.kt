@@ -13,7 +13,7 @@ import java.io.File
  * - **data 참조 0**: presentation · application 은 domain 포트에만 의존한다. data 패키지 이름은 import 줄에도, 코드 안
  *   완전한 이름으로도 나오지 않는다. data 의 구체(캐시 · 형식 정의 등)가 필요하면 domain 으로 옮기거나 소비 계층이 소유한다
  * - **`GlobalContext` 0**: 화면은 `koinViewModel` · `koinInject` 로 의존성을 받는다. 예외는 Editor 진입 호스트 한 파일 —
- *   Editor 화면 조립(편집 scope · ViewModel)을 아직 전역 컨텍스트에서 얻는다
+ *   Editor 화면 조립(편집 scope · ViewModel)을 전역 컨텍스트에서 얻는다
  *
  * 판정 전에 주석을 걷어낸다([stripKotlinComments]). 스캔 범위가 비어 공허하게 통과하지 않도록 파일 수 하한을 먼저 단언한다.
  */

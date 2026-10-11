@@ -15,7 +15,7 @@ import java.io.OutputStream
  * # Path 전용 포트
  *
  * 본 interface 는 **로컬 파일 path 기반** Stream API 만 제공합니다. SAF Uri ↔
- * 스트림 변환은 호출자(Presentation Layer 의 SAF launcher)가 맡습니다 — Import 와
+ * 스트림 변환은 호출자(Presentation Layer 의 SAF 결선 컴포넌트)가 맡습니다 — Import 와
  * `.dnote` · PDF 내보내기는 호출자가 연 스트림을 Library 가 받아 처리합니다.
  *
  * 인터페이스는 Path 기반 API 만 노출하여 순수성을 유지합니다 (Uri 오버로드 없음).
