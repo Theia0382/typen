@@ -3185,7 +3185,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  /**
  * T29: exportToStream 성공 — byte copy, true 반환, 원본 LibraryItem 무변경.
  *
- * : exportToUri → exportToStream 시그니처 변경.
  * 호출자가 OutputStream 직접 보유 (java.io.ByteArrayOutputStream / FileOutputStream use 블록).
  */
  @Test
@@ -3419,8 +3418,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  * - 검증 1: `false` 반환
  * - 검증 2: PdfExporter.export 호출되지 않음 (`coVerify(exactly = 0)`)
  * - 검증 3: 인덱스 무변경 (read-only)
- *
- * : exportToPdfUri → exportToPdfStream 시그니처 변경.
  */
  @Test
  fun LR1_exportToPdfStream_unknownId_returnsFalse() = runTest(testDispatcher) {

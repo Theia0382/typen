@@ -159,7 +159,7 @@ class LibraryNewDocumentE2ETest {
      * 디스패처(완료 스레드에서 재개를 그대로 이어 간다) 아래에서 composition 코루틴이 저장소 IO 완료
      * 뒤 그 worker 스레드에서 이어졌다는 뜻이다 — 메인 스레드 전용인 navigate · Toast 가 worker 에서
      * 불렸다. 지금 새 문서 버튼은 Library 화면 상태 보유자의 생성을 부르고, 상태 보유자가 앱 수명 실행기에서
-     * 저장소를 부른 뒤 ViewModel 범위(메인)에서 생성 완료 사건을 내 화면이 이동한다. 이 경로를 FAB 클릭으로
+     * 저장소를 부른 뒤 ViewModel 범위(메인)에서 생성 완료 사건을 내면 화면이 그 사건을 받아 이동한다. 이 경로를 FAB 클릭으로
      * 다시 실행해 확인하지는 않았으므로 아래 회피를 유지한다.
      *
      * ## 회피 채택: FAB UI 클릭 우회, Repository 직접 호출

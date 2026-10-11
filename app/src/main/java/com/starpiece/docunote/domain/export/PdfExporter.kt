@@ -10,7 +10,7 @@ import java.io.OutputStream
  * # 책임
  *
  * 메모리 [Document] 도메인 모델을 PDF 로 변환하여 호출자가 제공한 [OutputStream] 에
- * 작성합니다. 호출자 (Repository / Editor / Library UI) 는 본 인터페이스에만 의존하며,
+ * 작성합니다. 호출자 (Library 저장소 구현 · Presentation 의 SAF 결선 컴포넌트) 는 본 인터페이스에만 의존하며,
  * 구체 구현 (Android `PdfDocument`, 격리된 RenderingPipeline 등) 은 알지 못합니다 (DIP).
  *
  * # Domain Layer 순수성
