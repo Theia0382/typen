@@ -26,14 +26,15 @@ import androidx.compose.runtime.Composable
  * 취소 / 외부 클릭 시 [onDismiss].
  *
  * @param targetPageNumber 대상 페이지의 1-based 평탄 번호(같은 스냅숏의 `DeletePageTarget.pageNumber`).
- *   `null` 이면 번호 없는 문면으로 낙하한다.
+ *   호출자는 삭제 대상이 문서에 있을 때만 본 대화상자를 연다 — 대상이 없으면 대화상자 없이 삭제를
+ *   진행하지 않는다(editor Spec §8.7.7).
  * @param onConfirm 삭제 확정 콜백 — 호출자가 같은 스냅숏의 페이지로 `EditorViewModel.deletePage` 를
  *   부른다.
  * @param onDismiss 취소 / 외부 클릭 콜백.
  */
 @Composable
 fun DeletePageConfirmDialog(
-    targetPageNumber: Int?,
+    targetPageNumber: Int,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -41,8 +42,7 @@ fun DeletePageConfirmDialog(
         onDismissRequest = onDismiss,
         title = { Text("페이지 삭제") },
         text = {
-            val target = if (targetPageNumber != null) "$targetPageNumber 페이지" else "이 페이지"
-            Text("${target}를 삭제하시겠습니까?\n페이지에 표시된 텍스트와 그림이 함께 삭제됩니다.\n이 작업은 Undo 로만 되돌릴 수 있습니다.")
+            Text("$targetPageNumber 페이지를 삭제하시겠습니까?\n페이지에 표시된 텍스트와 그림이 함께 삭제됩니다.\n이 작업은 Undo 로만 되돌릴 수 있습니다.")
         },
         confirmButton = {
             TextButton(
