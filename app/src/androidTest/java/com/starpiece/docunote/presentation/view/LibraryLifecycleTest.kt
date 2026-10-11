@@ -497,7 +497,8 @@ class LibraryLifecycleTest {
      * file:// URI 기반 ACTION_VIEW intent 생성 ([ActionViewE2ETest.createActionViewIntent] 패턴).
      *
      * AndroidManifest 가 file scheme 을 지원하므로 content:// 와 동등 매칭.
-     * 인스트루멘테이션 프로세스 내부 호출이라 StrictMode 미적용.
+     * `ActivityScenario.launch` 는 인텐트에 명시 component 를 붙여 보내 패키지를 떠나지 않으므로 file Uri 노출
+     * 검사가 돌지 않는다.
      */
     private fun createActionViewIntent(file: File, mimeType: String): Intent {
         val uri: Uri = Uri.fromFile(file)

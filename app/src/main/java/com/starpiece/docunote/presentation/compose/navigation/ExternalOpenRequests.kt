@@ -12,7 +12,8 @@ import kotlinx.coroutines.flow.update
  * 호스트는 머리부터 하나씩 Editor 로 열고([openEditorReplacingStack]), 연 그 id 하나만 꺼낸다([consumed]) — 대기열 전체를 비우지
  * 않으므로 처리하는 동안 들어온 id 가 사라지지 않는다. 여러 문서가 끝난 순서대로 열려 마지막에 끝난 문서가 화면에 남는다.
  *
- * 앱 수명이라 Activity 가 없을 때 끝난 가져오기의 id 도 남는다 — 다음에 호스트가 수집을 시작하면 그 문서가 열린다.
+ * 앱 수명이라 Activity 가 없을 때 끝난 가져오기의 id 도 남는다 — 다음에 호스트가 수집을 시작하면 그 문서가 열린다. 대기열은
+ * 프로세스 메모리에 있어 프로세스가 끝나면 남은 id 도 사라진다.
  */
 class ExternalOpenRequests {
 

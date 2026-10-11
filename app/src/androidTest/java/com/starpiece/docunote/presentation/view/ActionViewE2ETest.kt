@@ -50,8 +50,8 @@ import java.io.File
  * 지원하므로, 시스템 매칭 + 외부 열기 가져오기 모두 동일하게 작동한다.
  *
  * 실제 OEM 환경에서는 대부분 `content://` 가 전달되지만, 자동화 테스트에서는 FileProvider 추가
- * 의존성을 회피하고 `file://` 으로 검증한다 (인스트루멘테이션 프로세스 내부 호출이므로
- * StrictMode 의 FileUriExposed 검사는 적용되지 않는다).
+ * 의존성을 회피하고 `file://` 으로 검증한다 (`ActivityScenario.launch` 는 인텐트에 명시 component 를 붙여 보내
+ * 패키지를 떠나지 않으므로 file Uri 노출 검사가 돌지 않는다).
  */
 @RunWith(AndroidJUnit4::class)
 @LargeTest
@@ -234,8 +234,9 @@ class ActionViewE2ETest {
     }
 
     /**
-     * file:// URI 기반 ACTION_VIEW intent 생성. AndroidManifest 가 file scheme 을 지원하므로 (D7)
-     * content:// 와 동등하게 매칭되며, 인스트루멘테이션 프로세스 내부 호출이라 StrictMode 도 미적용.
+     * file:// URI 기반 ACTION_VIEW intent 생성. AndroidManifest 가 file scheme 을 지원하므로
+     * content:// 와 동등하게 매칭되며, `ActivityScenario.launch` 는 인텐트에 명시 component 를 붙여 보내 패키지를
+     * 떠나지 않으므로 file Uri 노출 검사가 돌지 않는다.
      */
     private fun createActionViewIntent(file: File, mimeType: String): Intent {
         val uri: Uri = Uri.fromFile(file)

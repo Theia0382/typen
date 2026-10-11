@@ -551,9 +551,9 @@ class ActionViewEditorIntegrationTest {
     }
 
     /**
-     * file:// URI 기반 ACTION_VIEW intent 생성. AndroidManifest 가 file scheme 을 지원하므로 (D7
-     * — AndroidManifest.xml L39, L49) content:// 와 동등하게 매칭되며, 인스트루멘테이션 프로세스
-     * 내부 호출이라 StrictMode FileUriExposed 도 미적용 — ActionViewE2ETest L240~250 동일 패턴.
+     * file:// URI 기반 ACTION_VIEW intent 생성. AndroidManifest 가 file scheme 을 지원하므로
+     * content:// 와 동등하게 매칭되며, `ActivityScenario.launch` 는 인텐트에 명시 component 를 붙여 보내 패키지를
+     * 떠나지 않으므로 file Uri 노출 검사가 돌지 않는다 — ActionViewE2ETest 의 같은 이름 함수와 같은 패턴.
      */
     private fun createActionViewIntent(file: File, mimeType: String): Intent {
         val uri: Uri = Uri.fromFile(file)

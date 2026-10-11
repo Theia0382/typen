@@ -112,7 +112,10 @@ class ActionViewLifecycleTest {
 
             // 5. warm start: Activity 가 RESUMED 상태에서 두 번째 ACTION_VIEW 발사
             //    `Activity.startActivity(intent)` + singleTask → onNewIntent 호출
-            val intentB = createActionViewIntent(fileB, DnoteFormat.MIME_TYPE)
+            //    대상 패키지를 앱으로 한정한다 — 대상 패키지 · component 가 없는 file:// 인텐트를 Activity 에서 보내면
+            //    패키지를 떠나는 인텐트로 판정돼 file Uri 노출 검사가 막는다. component 는 두지 않아 매니페스트 필터로
+            //    대상을 찾는다 — 확인하려는 것은 기존 인스턴스의 새 intent 처리다
+            val intentB = createActionViewIntent(fileB, DnoteFormat.MIME_TYPE).setPackage(context.packageName)
             scenario.onActivity { activity ->
                 // launchMode=singleTask: 앱 task 의 기존 인스턴스가 onNewIntent 로 받는다.
                 activity.startActivity(intentB)
@@ -124,6 +127,14 @@ class ActionViewLifecycleTest {
                 "AV-7: warm start onNewIntent 후 2차 import 완료 대기 " +
                     "(current=${currentItemCount()}, expected=$expectedAfterSecond)",
                 achievedSecond,
+            )
+
+            // 7. 2차 intent 를 받은 것이 시나리오의 원래 인스턴스인지 — 새 인스턴스가 위에 떠서 가져왔다면
+            //    원래 인스턴스는 멈춰 RESUMED 가 아니다(항목 수만으로는 두 경로를 가르지 못한다)
+            assertEquals(
+                "AV-7: 2차 ACTION_VIEW 뒤에도 원래 인스턴스가 RESUMED (singleTask — onNewIntent 로 받음)",
+                Lifecycle.State.RESUMED,
+                scenario.state,
             )
         }
     }
