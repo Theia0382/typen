@@ -850,7 +850,7 @@ graph TB
     end
 
     ShapeLayerUI -->|param| ShapeRendererFactory
-    ShapeLayerUI -->|collectAsState| ShapeVM
+    ShapeLayerUI -->|provider · 캔버스가 State 로 수집| ShapeVM
 ```
 
 **DI 등록 상세**:
