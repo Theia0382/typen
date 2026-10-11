@@ -4508,7 +4508,7 @@ class EditorEngineImpl(
      *
      * [Document.findParentPermanentPage] 가 null 이면 (I-D3 위반 — 유효한 Document 에서는
      * 도달 불가한 방어적 분기) [ExecutionOutcome.NoOp] 으로 즉시 종료한다. reason 문자열은
-     * [executeDeletePage] 의 표시 페이지 해상 실패와 **구분되는 고유 문자열**이다 — 계측
+     * [executeDeletePage] 의 대상 페이지 미발견(`DeletePage target unresolvable`)과 **구분되는 고유 문자열**이다 — 계측
      * (ADR-0029 착지점)이 갈래를 판별할 수 있어야 한다.
      *
      * @throws DomainInvariantViolation 삭제 후 [DocumentValidator.validate] 위반 시.

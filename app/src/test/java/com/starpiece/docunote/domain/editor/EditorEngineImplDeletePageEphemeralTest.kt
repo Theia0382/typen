@@ -17,8 +17,7 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * 단위 테스트 — `EditorEngineImpl.execute(DeletePage)` 의 (c) 경로 (StubLayoutEngine 경유,
- * Stage 6).
+ * 단위 테스트 — `EditorEngineImpl.execute(DeletePage)` 의 (c) 경로 (StubLayoutEngine 경유).
  *
  * # 검증 영역
  *
@@ -30,8 +29,11 @@ import org.junit.Test
  *   증거다.
  * - orphan fail-safe — 대상 [EphemeralPage] 가 어떤 [PermanentPage] 의 `ephemeralPageIds` 에도
  *   등록되어 있지 않으면 (I-D3 위반, 유효 Document 에서는 도달 불가) `NoOp` + 원본 무변동.
+ * - 삭제 뒤 커서 — 밴드 앞 문단의 커서는 그대로, 밴드 끝 문단 꼬리의 커서는 접합 문단의 같은
+ *   글자 앞, 밴드 안의 커서는 접합점. 밴드 끝 문단 뒤 문단의 커서(그대로)는 chain 재계산이
+ *   필요해 실엔진 통합 테스트가 맡는다.
  *
- * 경계 4 케이스(T18)의 실제 산출 정합성 · Undo 왕복(T20(c)) · fit 경계 대상 해상(T30) 은
+ * 경계 4 케이스(T18)의 실제 산출 정합성 · Undo 왕복(T20(c)) · fit 경계 offset 의 표시 페이지(T30) 는
  * `StubLayoutEngine.resolveCaretPosition` 이 입력과 무관하게 고정 응답을 반환해 실제 fit 계산을
  * 표현할 수 없으므로 실엔진 통합 테스트
  * ([com.starpiece.docunote.domain.editor.integration.EditorEngineImplRealLayoutEngineDeletePageIntegrationTest])

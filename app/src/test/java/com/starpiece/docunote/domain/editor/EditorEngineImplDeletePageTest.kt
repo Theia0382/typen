@@ -24,10 +24,12 @@ import org.junit.Test
 /**
  * 단위 테스트 — `EditorEngineImpl.execute(DeletePage)` 의 §8.7 본문 (StubLayoutEngine 경유).
  *
- * # 검증 영역 (Stage 5 — (b)/(d)/무자식 경로)
+ * # 검증 영역 ((b)/(d)/무자식 경로)
  *
  * - **T17** 무자식 [PermanentPage] 삭제 — 격상 없이 단순 제거 + 다음 [PermanentPage] 선두로
  *   커서 착지.
+ * - **대상 · 삭제 뒤 커서** — 대상은 명령이 실은 페이지(커서 위치와 무관)이고, 지워지는 페이지
+ *   밖의 커서는 그대로 남으며 안의 커서만 슬롯 승계 페이지 선두로 옮겨진다.
  * - **T19** D1(d) 마지막 page 가드 — `canDeletePage() == false` 시 [ExecutionOutcome.NoOp] +
  *   Document 무변동 + [LayoutEngine.promote] 미호출.
  * - **T21** [ExecutionOutcome.DeletePageFailed] — promote 실패 주입 / validator 위반 주입 각각

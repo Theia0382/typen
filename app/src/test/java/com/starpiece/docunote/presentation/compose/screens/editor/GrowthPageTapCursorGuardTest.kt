@@ -48,7 +48,7 @@ import org.robolectric.annotation.Config
  * # 무엇을 재는가
  *
  * 3페이지 문서(`page0` = 1 단락 `P0A`, `victim` = 1 단락, `page1` = 1 단락 `P1A`) 를 부팅한다.
- * 커서를 `victim` 의 문단에 두고 [EditorCommand.DeletePage] 를 dispatch 하면 `victim` 이
+ * 커서를 `victim` 의 문단에 두고 `victim` 을 실은 [EditorCommand.DeletePage] 를 dispatch 하면 `victim` 이
  * 무자식 단순 제거로 삭제되고 `page1` 이 그 id 를 그대로 유지한 채 `victim` 이 있던 content
  * 범위로 슬라이드한다. 초기 fit 배치(첫 page 세로 중앙)만으로 그 범위의 위쪽 일부가 이미 화면
  * 안에 들어오므로 pan 없이 그 범위를 탭한다. 탭이 `dispatchTapAtContentPixel` 를

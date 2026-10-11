@@ -395,8 +395,8 @@ internal object PageNavigationGuardHarness {
      * 대신 `DeletePage` 를 구동기로 쓰는 fixture.
      *
      * `[page0(P0A), victim(Victim), page1(P1A)]` 순서로 배치한다. [victimCursor] 는 `victim` 의
-     * 유일 문단을 가리켜 `DeletePage` 의 표시 페이지 해상(`resolveCaretPosition`)이 `victim` 을
-     * 대상으로 삼게 한다. `victim` 삭제(무자식 단순 제거) 후 `page1` 은 그대로 id 승계되어
+     * 유일 문단을 가리킨다 — 커서가 지워지는 `victim` 안이라 `DeletePage(victim)` 뒤 커서가 승계
+     * 페이지로 옮겨진다. `victim` 삭제(무자식 단순 제거) 후 `page1` 은 그대로 id 승계되어
      * `victim` 이 차지하던 content 범위(`[PAGE_HEIGHT_PX, 2×PAGE_HEIGHT_PX)`)로 슬라이드한다 —
      * 이 위치 이동이 [buildFrontSplitGrowableDocument] 의 성장 축과 대칭인 축소 축(shrink)이다.
      *
