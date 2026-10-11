@@ -20,7 +20,7 @@ object TraceSectionNames {
      */
     const val RENDER_VIEWPORT = "Docunote:renderViewport"
 
-    /** 편집 화면의 가시 페이지 목록 재산출(그 목록의 remember 키가 바뀔 때만). */
+    /** 편집 화면의 가시 페이지 목록 재산출(문서 · 변환 · viewport 크기 · dpi · 축이 바뀐 뒤 목록을 다시 산출할 때만). */
     const val PAGE_VIEWPORTS = "Docunote:pageViewports"
 
     /** 진행 중 손글씨 획의 미리보기 그리기(획이 있을 때만 — 지우개 커서만 그릴 때는 세지 않는다). */

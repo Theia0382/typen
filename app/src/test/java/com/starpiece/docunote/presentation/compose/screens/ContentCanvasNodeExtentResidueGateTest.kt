@@ -503,12 +503,14 @@ class ContentCanvasNodeExtentResidueGateTest {
         private val TO_DP_CALL_REGEX = Regex("""\.toDp\(\)""")
 
         /**
-         * `EditorCanvas.kt` 안 `.toDp()` 출현 행 수 — 노드 ①(`gfx.paddedWidth/Height.toDp()`) 2행 + ②(content
-         * origin 배치 값 하나 — 콘텐츠 Canvas 와 content anchor 가 공유) `.offset` 2행 + ② `.size`
-         * (`nodeContentWidthPx/HeightPx.toDp()`) 2행 + ③ `.size`(`nodeFitBoxWidthPx.toDp()`·`nodeFitBoxHeightPx.toDp()`)
-         * 2행 = 8.
+         * `EditorCanvas.kt` 안 `.toDp()` 출현 행 수 — 노드 ①(padded 고정 크기 layout 블록의 `paddedWidth/Height.toDp()`)
+         * 2행 + ②(content origin 배치 값 하나 — 콘텐츠 Canvas 와 content anchor 가 공유) 배치 layout 블록 1행(x · y 가 한 행의
+         * `placeRelative` 인자) + ② `.size`(`nodeContentWidthPx/HeightPx.toDp()`) 2행 + ③ `.size`
+         * (`nodeFitBoxWidthPx.toDp()`·`nodeFitBoxHeightPx.toDp()`) 2행 = 7. 노드 ①·② 배치는 변환을 layout 단계에서 읽는
+         * 블록이다(값형 `requiredSize` · `offset` 은 composition 에서 변환을 읽어 pan · pinch 프레임마다 캔버스를 다시
+         * 구성했다).
          */
-        private const val EXPECTED_TO_DP_LINES_IN_EDITOR_CANVAS = 8
+        private const val EXPECTED_TO_DP_LINES_IN_EDITOR_CANVAS = 7
 
         /**
          * `32_?766` 원값 리터럴 조각 — 숫자 경계 앵커(`(?<![0-9_])`·`(?![0-9_])`)로 `132766`·
@@ -540,7 +542,7 @@ class ContentCanvasNodeExtentResidueGateTest {
 
         private val GFX_PADDED_REGEX = Regex("""gfx\.padded""")
 
-        /** 노드 ①(`GRAPHICS_LAYER_BOX`) `.requiredSize` 인자 2행(`gfx.paddedWidth`/`gfx.paddedHeight`). */
+        /** 노드 ①(`GRAPHICS_LAYER_BOX`) padded 치수 파생 상태의 2행(`gfx.paddedWidth`/`gfx.paddedHeight` — 고정 크기 layout 블록이 읽는다). */
         private const val EXPECTED_GFX_PADDED_CODE_HITS = 2
 
         // ---- F8 ----

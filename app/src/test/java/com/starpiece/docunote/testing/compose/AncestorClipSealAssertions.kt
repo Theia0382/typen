@@ -1,6 +1,12 @@
 package com.starpiece.docunote.testing.compose
 
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.DefaultCameraDistance
+import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.platform.InspectableValue
 import androidx.compose.ui.semantics.SemanticsNode
@@ -9,8 +15,11 @@ import com.google.common.truth.Truth.assertWithMessage
 /** [ValueElement][androidx.compose.ui.platform.ValueElement] 판별에 쓰는 clip 프로퍼티 이름. */
 private const val CLIP_PROPERTY_NAME = "clip"
 
-/** [BlockGraphicsLayerElement][androidx.compose.ui.graphics.BlockGraphicsLayerElement] 등 clip 판정불능 원소의 inspector 이름. */
+/** [BlockGraphicsLayerElement][androidx.compose.ui.graphics.BlockGraphicsLayerElement](람다형 graphicsLayer)의 inspector 이름. */
 private const val GRAPHICS_LAYER_INSPECTOR_NAME = "graphicsLayer"
+
+/** 람다형 graphicsLayer 원소가 inspector 에 싣는 블록 프로퍼티 이름. */
+private const val BLOCK_PROPERTY_NAME = "block"
 
 /** `InspectableValue` 미구현 원소의 폴백 판별에 쓰는 `toString()` 부분 문자열. */
 private const val CLIP_TRUE_TOSTRING_FALLBACK = ", clip=true"
@@ -27,8 +36,8 @@ private const val CLIP_TRUE_TOSTRING_FALLBACK = ", clip=true"
  * @property nodeDescription 실패 메시지에 싣는 노드 서술(depth·semanticsId·modifier 원소 이름 목록).
  * @property clipOwningElements 그 노드에서 clip 을 표명한 것으로 판별된 원소들의 서술. 비어 있지
  *   않으면 봉인 위반이다.
- * @property indeterminateElements clip 표명 여부를 판정할 수 없는 원소들의 서술(람다형
- *   `graphicsLayer` 계열). 비어 있지 않으면 보수적으로 봉인 위반으로 처분한다.
+ * @property indeterminateElements clip 표명 여부를 판정할 수 없는 원소들의 서술(블록을 관측 scope 에서 실행하지
+ *   못한 람다형 `graphicsLayer`). 비어 있지 않으면 보수적으로 봉인 위반으로 처분한다.
  */
 data class AncestorClipObservation(
     val depth: Int,
@@ -71,8 +80,9 @@ fun collectAncestorClipObservations(node: SemanticsNode): List<AncestorClipObser
         val elementNames = mutableListOf<String>()
         val clipOwning = mutableListOf<String>()
         val indeterminate = mutableListOf<String>()
+        val nodeSize = Size(currentInfo.width.toFloat(), currentInfo.height.toFloat())
         for (element in elements) {
-            val descriptor = classifyClipElement(element)
+            val descriptor = classifyClipElement(element, nodeSize, currentInfo.density.density, currentInfo.density.fontScale)
             elementNames += descriptor.inspectorName
             when (descriptor.classification) {
                 ClipClassification.CLIP_OWNING -> clipOwning += descriptor.detail
@@ -131,24 +141,28 @@ fun collectAncestorClipObservations(node: SemanticsNode): List<AncestorClipObser
  * 세 판별식이 같은 원소군(GraphicsLayerElement 계열)을 다르게 분류하며 `testing.compose` 한
  * 패키지 안에 공존한다 — 표류를 막기 위해 관계를 명기한다.
  * 가로 가드 B형 값 동치(`contains(Modifier.clipToBounds())` — **결선 명제**에 정확) ⊂ 본 파일의
- * 봉인 clip family(`name == "clip" && value == true` — **전제 명제**에 정확) ⊂
+ * 봉인 clip family(`name == "clip" && value == true`, 람다형은 블록 실행 결과의 `clip == true` — **전제 명제**에 정확) ⊂
  * [isDrawInvalidationIsolationElement] 의 `GraphicsLayerElement` 타입 family(**격리 명제**에
  * 정확). 세 판별식 중 하나를 다른 명제에 쓰면 그 명제에 대해 과소·과잉 판별이 된다.
  *
  * # 사각 열거 — 관측 가능한 불확정은 FAIL, 관측 불가능한 사각은 KDoc
  *
- * (i) **람다형 `Modifier.graphicsLayer { clip = true }`** — `BlockGraphicsLayerElement` 를
- * 만드는데, 그 `inspectableProperties` 는 이름 "graphicsLayer" + 프로퍼티 "block" 하나만 실어
- * clip 값이 관측면에서 불가시다(1.7.3 바이트코드 실측 — 파라미터형 `GraphicsLayerElement` 는
- * "clip" 프로퍼티를 싣지만 block 형은 싣지 않는다). 이 형태는 정확히 그 조용한 clip 을 만들 수
- * 있는 **관측 가능한 신호**이므로 [collectAncestorClipObservations] 는 이를 `indeterminate` 로
- * 분류하고 이 단언은 **보수적으로 FAIL** 한다(처분 안내 문구 동반). false-RED 실질 비용은 0 이다 —
- * 대상 노드의 조상은 가드 하네스 자신이 통제하는 Box + root 뿐이라, 조상에 람다형 `graphicsLayer`
- * 가 들어오는 유일한 경로는 가드 하네스 편집 자체이고, 그때의 RED 는 소음이 아니라 정보다.
+ * (i) **람다형 `Modifier.graphicsLayer { … }`** — `BlockGraphicsLayerElement` 를 만드는데, 그
+ * `inspectableProperties` 는 이름 "graphicsLayer" + 프로퍼티 "block"(그 람다) 하나만 실어 clip 값을 값으로 싣지 않는다
+ * (1.7.3 바이트코드 실측 — 파라미터형 `GraphicsLayerElement` 는 "clip" 프로퍼티를 싣지만 block 형은 싣지 않는다).
+ * 그래서 [collectAncestorClipObservations] 는 그 블록을 **실행해** clip 값을 읽는다 — 실제 layer 갱신처럼 그 조상 노드의
+ * 측정 크기 · 밀도를 실은 관측 scope([ClipObservationGraphicsLayerScope])를 만들어 블록을 부르고, 실행 뒤 `clip` 이
+ * 참이면 clip 소유, 거짓이면 무해로 분류한다. 블록 실행이 예외를 던지거나 "block" 값이 함수가 아니면 `indeterminate` 로
+ * 두고 이 단언은 **보수적으로 FAIL** 한다(처분 안내 문구 동반). 콘텐츠 캔버스의 inner Box 는 변환을 layer 속성 갱신
+ * 단계에서 읽는 람다형 `graphicsLayer` 를 가진다 — 그 블록은 clip 을 켜지 않으므로 무해로 분류된다.
  * (ii) **`placeWithLayer { clip = true }`**(부모 Layout 의 배치 경로) — modifier 원소가 아예
  * 아니라 `getModifierInfo()` 로 원리상 관측 불가하다. 이 사각은 KDoc 명기로만 처분한다.
  * (iii) **caller 주입 clip** — 조상이 아니라 대상 노드의 자기 체인이라 이 봉인(조상 한정)의
  * 반경 밖이다. 그 노드의 결선은 각 소비 가드의 B형 단언이 소유한다.
+ * (iv) **관측 scope 와 실제 layer 갱신의 입력 차이** — 관측 scope 는 노드 크기 · 밀도를 싣지만, 블록이 읽는 State 는
+ * 관측 시점의 값이다. 관측 뒤에 바뀌는 State 로 clip 을 켜는 블록(예: 어떤 모드에서만 `clip = true`)은 그 순간의 값만
+ * 보인다. 이 사각은 KDoc 명기로만 처분한다 — 블록이 clip 을 State 에 기대어 켜는 형태를 들일 때는 소비 가드가 그 State 의
+ * 양쪽 값에서 관측하는 레그를 함께 둔다.
  *
  * # 양성 대조 레그가 필요한 이유 (소비 가드가 지목하는 채택 사유)
  *
@@ -167,9 +181,9 @@ fun collectAncestorClipObservations(node: SemanticsNode): List<AncestorClipObser
  * 조상 순회의 일반 도달성 전제는 [isDrawInvalidationIsolationElement] 가 있는
  * `DrawInvalidationIsolationAssertions.kt` 의 "Compose UI 버전 전제" 절이 이미 소유하므로 여기서
  * 재서술하지 않는다. 이 파일이 새로 결합하는 것은 `InspectableValue.inspectableElements` 가 clip
- * 프로퍼티를 싣는 형태(이름 "clip", 값 `Boolean`)와 `GraphicsLayerElement.toString()` 이 `", clip="`
- * + boolean 을 잇는 형식뿐이다 — 둘 다 Compose UI 1.7.3(Compose BOM 2024.09.03) 기준 바이트코드
- * 실측이다. BOM 상향 시 이 결합이 유지되는지 재확인한다 — 재확인의 방아쇠는 각 소비 가드가 같은
+ * 프로퍼티를 싣는 형태(이름 "clip", 값 `Boolean`), 람다형 원소가 블록을 싣는 형태(이름 "block", 값
+ * `(GraphicsLayerScope) -> Unit`)와 `GraphicsLayerElement.toString()` 이 `", clip="` + boolean 을 잇는 형식뿐이다 —
+ * 셋 다 Compose UI 1.7.3(Compose BOM 2024.09.03) 기준 바이트코드 실측이다. BOM 상향 시 이 결합이 유지되는지 재확인한다 — 재확인의 방아쇠는 각 소비 가드가 같은
  * 실행 안에 두는 양성·판정불능 대조 레그다.
  */
 fun assertNoClipOwningAncestors(nodeLabel: String, node: SemanticsNode) {
@@ -198,7 +212,7 @@ fun assertNoClipOwningAncestors(nodeLabel: String, node: SemanticsNode) {
             add("clip 을 표명한 조상이 발견됐다 — $nodeLabel 콘텐츠가 이 조상의 clip 면으로 선절단될 수 있다")
         }
         if (violating.any { it.indeterminateElements.isNotEmpty() }) {
-            add("판정 불능 — 람다형 graphicsLayer 조상 발견, clip 표명 불가시. 조상 체인 검토 후 처분하라")
+            add("판정 불능 — 람다형 graphicsLayer 조상의 블록을 관측 scope 에서 실행하지 못했다(예외 · 블록 부재). 조상 체인 검토 후 처분하라")
         }
     }
     assertWithMessage(
@@ -257,7 +271,7 @@ fun assertOnlyClipOwningAncestorIs(
         }
     }
     assertWithMessage(
-        "$nodeLabel 의 조상에 판정 불능(람다형 graphicsLayer) 원소가 있다 — clip 표명 불가시라" +
+        "$nodeLabel 의 조상에 판정 불능(블록을 실행하지 못한 람다형 graphicsLayer) 원소가 있다 — clip 값을 몰라" +
             " 아래 등호 단언이 신뢰할 수 없다. 조상 체인 검토 후 처분하라.\n조상 체인(depth 순, root" +
             " 방향):\n$chain"
     ).that(indeterminate).isEmpty()
@@ -292,10 +306,17 @@ private data class ClipElementDescriptor(
  *    에서 clip 가능 원소는 전부 `ModifierNodeElement`(= `InspectableValue`)라 실질 도달이 없다
  *    (버전 전제 절에 귀속).
  * 3. inspector 이름이 "graphicsLayer" 인데 "clip" 프로퍼티가 없으면(= `BlockGraphicsLayerElement`,
- *    람다형) [INDETERMINATE] — clip 값이 관측 불가라 보수적으로 판정불능 처리한다.
+ *    람다형) "block" 프로퍼티의 람다를 [ClipObservationGraphicsLayerScope]([nodeSize] · [density] · [fontScale] — 그
+ *    조상 노드의 값)에서 실행해 `clip` 이 참이면 [CLIP_OWNING], 거짓이면 [INERT]. 실행이 예외를 던지거나 "block" 이
+ *    함수가 아니면 [INDETERMINATE] — 보수적으로 판정불능 처리한다.
  * 4. 그 밖은 [INERT].
  */
-private fun classifyClipElement(modifier: Modifier): ClipElementDescriptor {
+private fun classifyClipElement(
+    modifier: Modifier,
+    nodeSize: Size,
+    density: Float,
+    fontScale: Float
+): ClipElementDescriptor {
     val inspectableValue = modifier as? InspectableValue
     if (inspectableValue == null) {
         val text = modifier.toString()
@@ -317,11 +338,65 @@ private fun classifyClipElement(modifier: Modifier): ClipElementDescriptor {
         clipProperty != null ->
             ClipElementDescriptor(inspectorName, ClipClassification.INERT, "$inspectorName(clip=false)")
         inspectorName == GRAPHICS_LAYER_INSPECTOR_NAME ->
-            ClipElementDescriptor(
-                inspectorName = inspectorName,
-                classification = ClipClassification.INDETERMINATE,
-                detail = "$inspectorName(clip 프로퍼티 부재 — 판정불능, 람다형 graphicsLayer 의심)"
-            )
+            classifyBlockGraphicsLayer(inspectorName, inspectableValue, nodeSize, density, fontScale)
         else -> ClipElementDescriptor(inspectorName, ClipClassification.INERT, inspectorName)
     }
+}
+
+/** 람다형 graphicsLayer 의 블록을 관측 scope 에서 실행해 clip 값으로 분류한다 — [classifyClipElement] 3항. */
+private fun classifyBlockGraphicsLayer(
+    inspectorName: String,
+    inspectableValue: InspectableValue,
+    nodeSize: Size,
+    density: Float,
+    fontScale: Float
+): ClipElementDescriptor {
+    @Suppress("UNCHECKED_CAST")
+    val block = inspectableValue.inspectableElements
+        .firstOrNull { it.name == BLOCK_PROPERTY_NAME }?.value as? Function1<GraphicsLayerScope, Unit>
+        ?: return ClipElementDescriptor(
+            inspectorName = inspectorName,
+            classification = ClipClassification.INDETERMINATE,
+            detail = "$inspectorName(clip · block 프로퍼티 부재 — 판정불능)"
+        )
+    val scope = ClipObservationGraphicsLayerScope(nodeSize, density, fontScale)
+    try {
+        block(scope)
+    } catch (e: Exception) {
+        return ClipElementDescriptor(
+            inspectorName = inspectorName,
+            classification = ClipClassification.INDETERMINATE,
+            detail = "$inspectorName(블록 실행 실패 ${e.javaClass.simpleName} — 판정불능, 람다형 graphicsLayer)"
+        )
+    }
+    return if (scope.clip) {
+        ClipElementDescriptor(inspectorName, ClipClassification.CLIP_OWNING, "$inspectorName(블록 실행 clip=true)")
+    } else {
+        ClipElementDescriptor(inspectorName, ClipClassification.INERT, "$inspectorName(블록 실행 clip=false)")
+    }
+}
+
+/**
+ * 람다형 graphicsLayer 블록의 clip 관측 scope — 실제 layer 갱신이 블록에 싣는 노드 크기 · 밀도를 싣는다(공개 팩토리
+ * `GraphicsLayerScope()` 의 scope 는 `size` 가 지정되지 않아, 크기에 기대어 clip 을 정하는 블록을 다르게 관측한다).
+ * 나머지 속성의 초기값은 layer 의 기본값이다.
+ */
+internal class ClipObservationGraphicsLayerScope(
+    override val size: Size,
+    override val density: Float,
+    override val fontScale: Float
+) : GraphicsLayerScope {
+    override var scaleX: Float = 1f
+    override var scaleY: Float = 1f
+    override var alpha: Float = 1f
+    override var translationX: Float = 0f
+    override var translationY: Float = 0f
+    override var shadowElevation: Float = 0f
+    override var rotationX: Float = 0f
+    override var rotationY: Float = 0f
+    override var rotationZ: Float = 0f
+    override var cameraDistance: Float = DefaultCameraDistance
+    override var transformOrigin: TransformOrigin = TransformOrigin.Center
+    override var shape: Shape = RectangleShape
+    override var clip: Boolean = false
 }
