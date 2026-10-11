@@ -455,6 +455,8 @@ class ViewportClipFitFloorVerticalGuardTest : BaseTest() {
         val node = hostBlockAncestorProbe { alpha = 0.5f }
 
         val observations = collectAncestorClipObservations(node)
+        assertWithMessage("전제 — 람다형 graphicsLayer 조상이 관측되어야 아래 '없음' 단언이 공허하지 않다. 관측=$observations")
+            .that(observations.count { "graphicsLayer" in it.nodeDescription }).isEqualTo(1)
         assertWithMessage("clip 을 켜지 않는 블록의 조상이 clip 소유 · 판정불능으로 분류됐다. 관측=$observations")
             .that(observations.filter { it.clipOwningElements.isNotEmpty() || it.indeterminateElements.isNotEmpty() })
             .isEmpty()

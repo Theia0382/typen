@@ -105,7 +105,7 @@ private const val ISOLATION_PROBE_TAG = "caret_transition_isolation_probe_canvas
  * CONTENT_ANCHOR 보다 위의 조상 두 곳은 layer 를 **정당하게 소유하는 자리**다.
  *
  * - inner Box([EditorCanvasTestTags.GRAPHICS_LAYER_BOX]) — zoom·pan 공유 transform 의 소유
- *   지점. `graphicsLayer(scaleX, translationX, transformOrigin, ...)` 로 인코딩하며, family
+ *   지점. 블록형 `graphicsLayer { scaleX · translationX · transformOrigin … }` 로 인코딩하며, family
  *   판별식은 정변환 인자 소비와 무효화 격리를 구분하지 못해 이 layer 를 항상 오검출한다(그 Box 의
  *   정변환 인자 정합은 값 동치 판별의 별도 규약이 전담한다).
  * - outer Box([EditorCanvasTestTags.VIEWPORT_BOX]) — viewport 경계 클리핑의 소유 지점

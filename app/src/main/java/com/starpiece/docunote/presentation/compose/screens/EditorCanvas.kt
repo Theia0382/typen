@@ -2950,7 +2950,7 @@ internal object ContentWidthReclampDecision {
 object EditorCanvasTestTags {
     /**
      * content-anchored sub-Box 태그 — graphicsLayer 가 적용된 inner Box 의 자식으로,
-     * `offset(visibleW, visibleH)` 에 의해 origin 이 content origin (= 콘텐츠 좌상단 — 주축 시작 ·
+     * content origin 배치(visibleW, visibleH)에 의해 origin 이 content origin (= 콘텐츠 좌상단 — 주축 시작 ·
      * 교차축 최대 page 의 교차축 시작) 에 정합한다. 따라서 이 노드의 root 기준 top-left 는 화면상
      * content 공간 원점의 위치와 동일하다 — 중앙 정렬 여부(문서 전체 대칭 vs 좌상단)와 변환 결과를
      * 결정적으로 측정하는 단일 지점. 크기는 누적 치수(상하 = (최대 폭, 높이 합), 좌우 = (폭 합, 최대

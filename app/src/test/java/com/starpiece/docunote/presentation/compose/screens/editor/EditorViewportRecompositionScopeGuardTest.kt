@@ -42,6 +42,8 @@ import org.robolectric.shadows.ShadowTrace
  *
  * # 대조
  *
+ * 대조는 재구성 0 단언보다 먼저 판정한다 — 수정 전 코드에서도 대조는 통과하고 재구성 단언만 실패해야 한다.
+ *
  * - 창 안에서 가시 페이지 산출 구간(`Docunote:pageViewports`)이 1 이상 늘어난다 — 변환이 실제로 바뀌었다
  * - 창 전후로 콘텐츠 원점(CONTENT_ANCHOR)의 화면 위치가 달라진다 — pan 이 실제로 화면을 옮겼다
  * - pinch: 창 전후로 콘텐츠 원점 노드의 화면상 폭([PageNavigationGuardHarness.contentAnchorWidth] — layer 배율을 반영한
@@ -70,20 +72,19 @@ class EditorViewportRecompositionScopeGuardTest : BaseTest() {
         val window = panWindow(downAt)
         val anchorAfter = contentAnchorRoot()
 
-        window.assertTransformChangedAndNoRecomposition()
         assertWithMessage("대조 — 창 전후로 콘텐츠 원점의 화면 위치가 같다(pan 이 화면을 옮기지 않았다)")
             .that(anchorAfter).isNotEqualTo(anchorBefore)
+        window.assertTransformChangedAndNoRecomposition()
         composeTestRule.onRoot().performTouchInput { up() }
         composeTestRule.waitForIdle()
     }
 
     @Test
-    fun `두 손가락 pinch 의 프레임은 콘텐츠 캔버스를 다시 구성하지 않는다`() {
+    fun `두 손가락 pinch 의 프레임은 콘텐츠 캔버스 · 루트 · content 를 다시 구성하지 않는다`() {
         hostOnePageEditor()
         val center = pageInterior()
 
         val widthBefore = PageNavigationGuardHarness.contentAnchorWidth(composeTestRule)
-        val before = sectionCounts()
         composeTestRule.onRoot().performTouchInput {
             down(0, center - Offset(PINCH_HALF_SPAN_PX, 0f))
             down(1, center + Offset(PINCH_HALF_SPAN_PX, 0f))
@@ -105,9 +106,9 @@ class EditorViewportRecompositionScopeGuardTest : BaseTest() {
         val windowEnd = sectionCounts()
         val widthAfter = PageNavigationGuardHarness.contentAnchorWidth(composeTestRule)
 
-        Window(before, windowStart, windowEnd).assertTransformChangedAndNoRecomposition()
         assertWithMessage("대조 — 창 전후로 콘텐츠의 화면상 폭이 같다(배율이 바뀌지 않았다)")
             .that(widthAfter).isNotEqualTo(widthBefore)
+        Window(windowStart, windowEnd).assertTransformChangedAndNoRecomposition()
         composeTestRule.onRoot().performTouchInput {
             up(0)
             up(1)
@@ -116,7 +117,7 @@ class EditorViewportRecompositionScopeGuardTest : BaseTest() {
     }
 
     @Test
-    fun `텍스트 메뉴를 연 채 pan 하는 프레임은 콘텐츠 캔버스를 다시 구성하지 않는다`() {
+    fun `텍스트 메뉴를 연 채 pan 하는 프레임은 콘텐츠 캔버스 · 루트 · content 를 다시 구성하지 않는다`() {
         val store = hostOnePageEditor()
         val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
         PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
@@ -133,51 +134,46 @@ class EditorViewportRecompositionScopeGuardTest : BaseTest() {
             .that(editorViewModel.textContextMenu.request.value).isEqualTo(TextContextMenuRequest.Selection)
         val menuBefore = copyItemPosition()
 
-        val window = panWindow(downAt = pageInterior(), root = { PageNavigationGuardHarness.mainContentRootNode(composeTestRule) })
+        val window = panWindow(downAt = pageInterior())
         val menuAfter = copyItemPosition()
 
-        window.assertTransformChangedAndNoRecomposition(screenScopes = false)
         assertWithMessage("대조 — 창 전후로 텍스트 메뉴의 화면 위치가 같다(메뉴가 pan 을 따라가지 않았다)")
             .that(menuAfter).isNotEqualTo(menuBefore)
-        PageNavigationGuardHarness.mainContentRootNode(composeTestRule).performTouchInput { up() }
+        window.assertTransformChangedAndNoRecomposition()
+        composeTestRule.onRoot().performTouchInput { up() }
         composeTestRule.waitForIdle()
     }
 
     // ==================== 측정 창 ====================
 
     private class Window(
-        val beforeDown: Map<String, Int>,
         val windowStart: Map<String, Int>,
         val windowEnd: Map<String, Int>,
     ) {
         /**
-         * @param screenScopes true 면 루트 · content 구간도 0 을 단언한다. 텍스트 메뉴 레그는 메뉴가 루트 상태(선택)와 얽혀
-         *   있어 캔버스만 본다 — 이 가드가 겨냥한 것은 캔버스 본문의 변환 읽기다.
+         * 대조(가시 페이지 산출 구간 증가)를 먼저 단언한다 — 재구성 0 이 아무 변환도 없는 창의 공허한 0 이 아니게 한다.
+         * 그다음 루트 · content · 캔버스 세 구간의 창 안 증가가 모두 0 인지 본다.
          */
-        fun assertTransformChangedAndNoRecomposition(screenScopes: Boolean = true) {
+        fun assertTransformChangedAndNoRecomposition() {
             assertWithMessage("대조 — 창 안에서 가시 페이지 산출 구간이 늘지 않았다(변환이 바뀌지 않았다)")
                 .that(windowEnd.getValue(PAGE_VIEWPORTS) - windowStart.getValue(PAGE_VIEWPORTS)).isAtLeast(1)
-            val names = if (screenScopes) listOf(SCREEN, SCREEN_CONTENT, CANVAS) else listOf(CANVAS)
+            val names = listOf(SCREEN, SCREEN_CONTENT, CANVAS)
             val grown = names.associateWith { windowEnd.getValue(it) - windowStart.getValue(it) }
             assertWithMessage("창 안 재구성 구간 증가(구간별) — 변환이 상위 재구성 스코프를 다시 구성했다")
                 .that(grown).isEqualTo(names.associateWith { 0 })
         }
     }
 
-    private fun panWindow(
-        downAt: Offset,
-        root: () -> androidx.compose.ui.test.SemanticsNodeInteraction = { composeTestRule.onRoot() }
-    ): Window {
-        val beforeDown = sectionCounts()
-        root().performTouchInput { down(downAt) }
-        root().performTouchInput { moveBy(Offset(0f, -WARM_UP_PX)) }
+    private fun panWindow(downAt: Offset): Window {
+        composeTestRule.onRoot().performTouchInput { down(downAt) }
+        composeTestRule.onRoot().performTouchInput { moveBy(Offset(0f, -WARM_UP_PX)) }
         composeTestRule.waitForIdle()
         val windowStart = sectionCounts()
         repeat(K) {
-            root().performTouchInput { moveBy(Offset(0f, -STEP_PX)) }
+            composeTestRule.onRoot().performTouchInput { moveBy(Offset(0f, -STEP_PX)) }
             composeTestRule.waitForIdle()
         }
-        return Window(beforeDown, windowStart, sectionCounts())
+        return Window(windowStart, sectionCounts())
     }
 
     private fun hostOnePageEditor(): androidx.lifecycle.ViewModelStore {
@@ -207,6 +203,7 @@ class EditorViewportRecompositionScopeGuardTest : BaseTest() {
         return listOf(SCREEN, SCREEN_CONTENT, CANVAS, PAGE_VIEWPORTS).associateWith { name -> completed.count { it == name } }
     }
 
+    /** 메인 콘텐츠 root — 텍스트 메뉴 Popup 이 열려 root 가 둘 이상이어도 모호하지 않다. */
     private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.onRoot() =
         PageNavigationGuardHarness.mainContentRootNode(this)
 

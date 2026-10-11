@@ -653,7 +653,7 @@ internal object PageNavigationGuardHarness {
     /**
      * [EditorCanvasTestTags.CONTENT_ANCHOR] 의 화면(root) 상 실제 폭 — 배율 불변/재-fit 판별에
      * 공용으로 쓰는 실측 폭이다. `fetchSemanticsNode().size.width` 는 layout 단계 측정치라 조상
-     * `graphicsLayer(scaleX=...)` 의 draw-time scale 을 반영하지 않으므로, 좌·우 두 local 점을
+     * `graphicsLayer` 의 draw-time scale(`scaleX`)을 반영하지 않으므로, 좌·우 두 local 점을
      * `localToRoot` 로 사상해 그 차분을 폭으로 쓴다.
      */
     fun contentAnchorWidth(composeTestRule: ComposeContentTestRule): Float {

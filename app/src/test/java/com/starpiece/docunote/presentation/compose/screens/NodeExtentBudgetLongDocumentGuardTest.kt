@@ -56,8 +56,8 @@ import org.robolectric.annotation.Config
  *
  * 실 [EditorCanvas] 를 [layoutEngine]·VM 전부 null(`EditorCanvasRealHostingPlacementTest.kt:189-232`
  * 하네스와 동형 — [NoOpRenderingPipeline] + relaxed mock [PositionCalculator])로 호스팅하고, 페이지
- * 개수만 다른 N-페이지 문서를 태워 [EditorCanvasTestTags.GRAPHICS_LAYER_BOX](①)의 `requiredSize`
- * 가 Compose `Constraints` 축쌍 비트 예산(절사 도입 전 자연 상한)을 넘는 지점을
+ * 개수만 다른 N-페이지 문서를 태워 [EditorCanvasTestTags.GRAPHICS_LAYER_BOX](①)의 padded 고정 크기 측정
+ * (`Constraints.fixed`)이 Compose `Constraints` 축쌍 비트 예산(절사 도입 전 자연 상한)을 넘는 지점을
  * 실측한다.
  *
  * # pre-fix 관측 형태 (R35 — 실행 확인 결과)
@@ -75,7 +75,7 @@ import org.robolectric.annotation.Config
  *
  * # viewport 20×20 px 고정 — padding 오염 차단
  *
- * `GRAPHICS_LAYER_BOX` 의 `requiredSize` 인자는 padded 값(`cumulative + 2·visible`)이다.
+ * `GRAPHICS_LAYER_BOX` 의 고정 크기는 padded 값(`cumulative + 2·visible`)이다.
  * `visibleHeightPx = viewportHeightPx / scale` 이고 [TransformState.computeFitScale] 은
  * [TransformState.MIN_SCALE](0.25)로 바닥 고정되므로, viewport 가 클수록 padding 이 커져 141/140
  * 페이지처럼 **단 한 페이지(1,870.87px) 차이인 절벽**의 판별력을 padding 이 집어삼킨다(실측
