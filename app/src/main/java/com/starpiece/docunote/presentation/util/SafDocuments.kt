@@ -38,6 +38,19 @@ fun queryDisplayName(resolver: ContentResolver, uri: Uri): String? =
         ?.takeIf { it.isNotBlank() }
 
 /**
+ * 문서 선택기(SAF)가 돌려준 문서의 크기([OpenableColumns.SIZE], 바이트)를 조회한다.
+ *
+ * 조회 결과가 없거나 크기 컬럼이 없거나 값이 null 이면 `null`, 조회 중 예외는 로그 후 `null` 이다 — 크기를 모르는 것과
+ * 0 바이트를 구분한다. 제공자 IPC 를 하므로 호출처가 스레드를 고른다.
+ *
+ * @param resolver `context.contentResolver`
+ * @param uri 문서 Uri
+ * @return 크기(바이트), 모르면 `null`
+ */
+fun querySize(resolver: ContentResolver, uri: Uri): Long? =
+    queryFirstRow(resolver, uri, OpenableColumns.SIZE) { cursor, index -> cursor.getLong(index) }
+
+/**
  * 내보내기 출력 대상을 여는 모드 — 쓰기 + 잘라 내기.
  *
  * 모드 `"w"` 는 잘라 내기 여부가 제공자 재량이다 — 로컬 저장소 제공자는 `"w"` 를 잘라 내지 않고 연다.
@@ -54,7 +67,7 @@ private const val EMPTY_TARGET_FALLBACK_MODE = "w"
  *
  * 1. [EXPORT_OUTPUT_MODE](`"wt"`)로 연다. 제공자가 `null` 을 돌려주면 그대로 `null` 이다
  * 2. 제공자가 그 모드를 받지 않으면(`FileNotFoundException` · `IllegalArgumentException` ·
- *    `UnsupportedOperationException`) 대상 크기([OpenableColumns.SIZE])를 조회해, **정확히 0 바이트**일 때만
+ *    `UnsupportedOperationException`) 대상 크기([querySize])를 조회해, **정확히 0 바이트**일 때만
  *    `"w"` 로 다시 연다 — 빈 대상에서는 잘라 내기 유무가 결과를 바꾸지 않는다. 크기를 모르거나 0 이 아니면
  *    1 의 예외를 다시 던진다 — 기존 내용 위에 잘라 내지 않고 쓰지 않는다
  * 3. 그 밖의 예외(`SecurityException` 등)는 그대로 전파한다
@@ -73,7 +86,7 @@ fun openExportOutputStream(resolver: ContentResolver, uri: Uri): OutputStream? =
             e is IllegalArgumentException ||
             e is UnsupportedOperationException
         if (!modeRejected) throw e
-        val size = queryFirstRow(resolver, uri, OpenableColumns.SIZE) { cursor, index -> cursor.getLong(index) }
+        val size = querySize(resolver, uri)
         if (size != 0L) throw e
         Log.w(TAG, "Provider rejected mode $EXPORT_OUTPUT_MODE for empty target $uri — reopening with $EMPTY_TARGET_FALLBACK_MODE", e)
         resolver.openOutputStream(uri, EMPTY_TARGET_FALLBACK_MODE)

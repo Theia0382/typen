@@ -5,7 +5,6 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.data.file.LocalFileManager
 import com.starpiece.docunote.data.library.index.LibraryIndexStore
-import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
 import com.starpiece.docunote.data.repository.LocalDocumentRepository
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.domain.document.model.Document
@@ -121,7 +120,6 @@ class RenameRecoveryLineageTest : BaseTest() {
             thumbnailGenerator = object : ThumbnailGenerator {
                 override suspend fun generate(document: Document, bodies: BodyLookup, outputFile: File): Boolean = false
             },
-            thumbnailCache = ThumbnailCache(),
             cacheDir = context.cacheDir,
             defaultFileNameGenerator = DefaultFileNameGeneratorImpl(),
             pdfExporter = mockk<PdfExporter>(relaxed = true),

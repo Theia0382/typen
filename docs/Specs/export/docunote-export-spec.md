@@ -98,11 +98,11 @@ sequenceDiagram
 
 ### 2.1 Inbound — 제공하는 API [계약]
 
-포트의 소비자는 Library 저장소 구현과 Editor 진입 호스트 둘이다. 구현은 DI 가 앱 수명 단일 인스턴스로 결선하며(스택 팩토리도 단일 인스턴스), 상태를 갖지 않아 호출마다 독립이다(§3 INV-EX1).
+포트의 소비자는 Library 저장소 구현과 SAF 결선 컴포넌트(Editor 의 PDF 내보내기 — [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §8 · §9.5) 둘이다. 구현은 DI 가 앱 수명 단일 인스턴스로 결선하며(스택 팩토리도 단일 인스턴스), 상태를 갖지 않아 호출마다 독립이다(§3 INV-EX1).
 
 | API | 계약 요약 | 코드 대응 |
 |---|---|---|
-| `PdfExporter.export(document, bodies, output)` (suspend) | 문서를 PDF 로 `output` 에 기록한다. `bodies` 는 그 문서의 원본 조회(문서와 한 쌍인 본문 저장소 — Library 는 단발 연산으로 연 문서의 저장소, Editor 는 편집 ViewModel 의 위임 조회)다. 내보내기는 페이지마다 그 페이지 원본만 확보해 그린다 — 원본을 남기지 않는 단발 연산 저장소로 부르면 원본 메모리가 한 페이지분이다(§4). 성공은 `Result.success(Unit)`, 취소가 아닌 실패는 `Result.failure(원인)` 으로 돌려주고 던지지 않는다(§5.2). 취소는 결과가 아니라 코루틴 취소 예외로 전파된다(§5.3). `output` 을 닫지 않는다 — 스트림을 연 쪽이 닫는다(§5.4) | `app/src/main/java/com/starpiece/docunote/domain/export/PdfExporter.kt:export` · `app/src/main/java/com/starpiece/docunote/presentation/export/PdfExporterImpl.kt:export` |
+| `PdfExporter.export(document, bodies, output)` (suspend) | 문서를 PDF 로 `output` 에 기록한다. `bodies` 는 그 문서의 원본 조회(문서와 한 쌍인 본문 저장소 — Library 는 단발 연산으로 연 문서의 저장소, Editor 는 편집 ViewModel 이 넘긴 본문 저장소 보유 — 내보내기가 끝나면 결선 컴포넌트가 닫는다)다. 내보내기는 페이지마다 그 페이지 원본만 확보해 그린다 — 원본을 남기지 않는 단발 연산 저장소로 부르면 원본 메모리가 한 페이지분이다(§4). 성공은 `Result.success(Unit)`, 취소가 아닌 실패는 `Result.failure(원인)` 으로 돌려주고 던지지 않는다(§5.2). 취소는 결과가 아니라 코루틴 취소 예외로 전파된다(§5.3). `output` 을 닫지 않는다 — 스트림을 연 쪽이 닫는다(§5.4) | `app/src/main/java/com/starpiece/docunote/domain/export/PdfExporter.kt:export` · `app/src/main/java/com/starpiece/docunote/presentation/export/PdfExporterImpl.kt:export` |
 | `PdfFormat.MIME_TYPE` · `PdfFormat.EXTENSION_WITH_DOT` | 문서 생성 선택기 계약의 MIME `application/pdf` 와 제안 파일명 접미 `.pdf` — 두 진입점의 선택기 결선이 쓴다 | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfFormat.kt:MIME_TYPE` · `app/src/main/java/com/starpiece/docunote/presentation/export/PdfFormat.kt:EXTENSION_WITH_DOT` |
 | `PdfFormat.EXTENSION` | 점 없는 확장자 `pdf` — 생산 코드 소비자가 없다 | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfFormat.kt:EXTENSION` |
 | `PdfFormat.emuToPoint(emu)` | EMU → PDF point 정수 버림 변환(§3 INV-EX5) — [Overview](/Overview) §5.2 가 이 변환의 유일 권위로 지정한다 | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfFormat.kt:emuToPoint` |
@@ -176,9 +176,9 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/PresentationModule.kt:pr
 
 `export` 는 호출 스레드와 무관하게 본문 전체를 IO 디스패처에서 실행한다 — 스택 조립 · 재-layout · 페이지 렌더라는 CPU 작업과 `writeTo` 의 기록이 같은 디스패처 위에 있다. 본문의 정지점은 페이지마다의 원본 확보뿐이고, 그 안의 IO 전환은 같은 디스패처라 다른 스레드로 재배정되지 않는다 — 한 호출의 스택은 처음부터 끝까지 한 스레드에서만 쓰인다. Paint 풀의 단일 스레드 전제([Renderer Spec](/Specs/renderer/docunote-renderer-spec) §9.1)는 이 호출 단위 격리(§3 INV-EX1)로 성립한다.
 
-출력 스트림을 여닫는 스레드는 스트림을 여는 쪽이 정한다 — Editor 는 [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §9.5, Library 는 [Library Spec](/Specs/library/docunote-library-spec) §11.4 다.
+출력 스트림을 여닫는 스레드는 스트림을 여는 쪽이 정한다 — Editor · Library 모두 SAF 결선 컴포넌트가 IO 에서 연다([UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §8).
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/export/PdfExporterImpl.kt:export` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:pdfExportLauncher` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/library/LibraryScreen.kt:pdfExportLauncher`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/export/PdfExporterImpl.kt:export` · `app/src/main/java/com/starpiece/docunote/presentation/saf/SafDocumentTransfers.kt:exportDocumentPdf` · `app/src/main/java/com/starpiece/docunote/presentation/saf/SafDocumentTransfers.kt:exportLibraryItem`
 
 ### 5.2 실패 [계약]
 
@@ -192,14 +192,14 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/PresentationModule.kt:pr
 
 - **본문은 페이지마다의 원본 확보에서만 취소를 관측한다.** 스택 조립(`create`) · 페이지 합성(`renderPage`) · 기록(`writeTo`)은 정지하지 않는 호출이다. 원본 확보가 컨테이너를 읽으려고 IO 전환에 들어갈 때 취소가 관측되면 그 페이지에서 본문이 멈춘다(출력에는 아무것도 쓰지 않는다) — 메모리에서 바로 찾는 원본(편집 세션)은 정지하지 않는다.
 - **취소는 `Result` 가 아니라 코루틴 취소 예외로 호출자에게 전파된다.** IO 디스패처로 옮기는 경계가 진입 시 취소 여부를 검사하고(이미 취소됐으면 본문을 시작하지 않는다), 결과를 돌려줄 때 호출자가 그사이 취소됐으면 결과를 버리고 취소 예외를 던진다. 원본 확보에서 관측된 취소는 `runCatching` 이 실패 값으로 담지만, 결과를 돌려주는 경계가 호출자의 취소를 다시 검사해 그 값을 버리고 취소 예외를 던진다.
-- **Library 저장소 구현은 이 취소 예외를 실패 값으로 바꾸지 않고 다시 던진다** — `false` 는 취소가 아닌 실패에만 쓴다([Library Spec](/Specs/library/docunote-library-spec) §2.3 · §8.2). 그 위의 화면 호출자 — Library 화면의 PDF 내보내기 결선과 Editor 진입 호스트 — 는 `Throwable` 을 잡아 취소도 실패 Toast 로 띄운다.
+- **Library 저장소 구현은 이 취소 예외를 실패 값으로 바꾸지 않고 다시 던진다** — `false` 는 취소가 아닌 실패에만 쓴다([Library Spec](/Specs/library/docunote-library-spec) §2.3 · §8.2). 그 위의 호출자는 화면이 아니라 SAF 결선 컴포넌트다 — Library 화면의 PDF 내보내기와 Editor 의 PDF 내보내기가 모두 이것을 앱 수명 실행기에서 부르므로 화면을 떠나도 내보내기는 취소되지 않는다. 결선 컴포넌트도 취소를 실패로 알리지 않고 다시 던지며, 취소 외 실패만 실패 알림으로 낸다([UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §8 · [ADR-0241](/Decisions/ADR-0241-사용자가확인한문서연산은앱수명에서완주하고결과는앱수준알림으로뜬다)).
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/export/PdfExporterImpl.kt:export` · `app/src/main/java/com/starpiece/docunote/presentation/export/PdfRenderingStackFactory.kt:create` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/BodyResolution.kt:renderPagesScoped` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:exportToPdfStream` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/library/LibraryScreen.kt:pdfExportLauncher` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:pdfExportLauncher`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/export/PdfExporterImpl.kt:export` · `app/src/main/java/com/starpiece/docunote/presentation/export/PdfRenderingStackFactory.kt:create` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/BodyResolution.kt:renderPagesScoped` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:exportToPdfStream` · `app/src/main/java/com/starpiece/docunote/presentation/saf/SafDocumentTransfers.kt:exportLibraryItem` · `app/src/main/java/com/starpiece/docunote/presentation/saf/SafDocumentTransfers.kt:exportDocumentPdf`
 
 ### 5.4 자원 [계약]
 
 - **PDF 문서** — `try-finally` 로 성공 · 실패 모두에서 닫는다.
-- **출력 스트림** — 닫지 않는다. 스트림을 연 쪽이 닫는다 — Editor 는 진입 호스트가, Library 는 Library 화면이 문서 생성 선택기의 결과로 스트림을 열어 저장소 구현에 넘긴다. 둘 다 내보내기 출력 열기 함수 `openExportOutputStream`(잘라 내기 모드 `"wt"`, 그 모드를 받지 않는 제공자에서는 빈 대상에 한해 `"w"` — [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §8)로 열고 `use` 블록으로 닫는다 — 잘라 내지 않고 열면 기존 PDF 를 "바꾸기" 한 대상에서 새 PDF 가 기존보다 짧을 때 기존 파일의 꼬리가 뒤에 남고, PDF 판독기는 파일 끝에서 trailer 를 찾으므로 그 옛 trailer 를 읽을 수 있다.
+- **출력 스트림** — 닫지 않는다. 스트림을 연 쪽이 닫는다 — Editor · Library 모두 SAF 결선 컴포넌트가 문서 생성 선택기의 결과로 스트림을 열어 포트(Editor) · 저장소 구현(Library)에 넘기고, 실패하면 대상 문서를 처분한다([ADR-0244](/Decisions/ADR-0244-내보내기실패시내용이비워진대상문서는지운다)). 내보내기 출력 열기 함수 `openExportOutputStream`(잘라 내기 모드 `"wt"`, 그 모드를 받지 않는 제공자에서는 빈 대상에 한해 `"w"` — [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §8)로 열고 `use` 블록으로 닫는다 — 잘라 내지 않고 열면 기존 PDF 를 "바꾸기" 한 대상에서 새 PDF 가 기존보다 짧을 때 기존 파일의 꼬리가 뒤에 남고, PDF 판독기는 파일 끝에서 trailer 를 찾으므로 그 옛 trailer 를 읽을 수 있다.
 - **스택** — 호출 지역 값이라 호출이 끝나면 참조가 사라지며, 명시적 해제 연산은 없다. 스택이 노출하는 필드 넷(파이프라인 · LayoutEngine · 위치 계산 · 재-layout 문서) 가운데 포트 구현이 읽는 것은 파이프라인과 재-layout 문서 둘이다 — LayoutEngine · 위치 계산 필드는 생산 코드 소비자가 없고 테스트가 경계 검증에 쓴다.
 - **이미지** — 디코딩된 비트맵은 호출마다 새로 만드는 비트맵 캐시에 담겨 호출과 함께 버려진다. 원본 바이트는 그 페이지의 페이지 단위 조회에서 원본 키로 찾는다 — 그 조회가 페이지를 그리는 동안 원본을 쥐고, 다음 페이지로 가면 놓는다(원본 수명은 [Image Spec](/Specs/image/docunote-image-spec) §13 소관). 디코딩된 비트맵 캐시는 호출 동안 페이지를 넘어 남는다. 디코딩되지 않는 원본(손상 · 미지원 형식)의 이미지는 실패가 아니라 대체 표시로 그려진다([Image Spec](/Specs/image/docunote-image-spec) §5.2). 디코드 · 축소 중 메모리가 모자라면 대체 표시를 담은 PDF 를 내지 않고 그 내보내기가 실패한다(§5.2 — [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §26 · [ADR-0239](/Decisions/ADR-0239-원본으로만그리는매체의이미지디코드메모리부족은출력실패다)).
 
@@ -217,7 +217,7 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/PresentationModule.kt:pr
 | 격리 스택 (PDF 스택) | 내보내기 한 번을 위해 조립되는 렌더 · 레이아웃 인스턴스 묶음과 그 스택이 재-layout 한 문서 | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfRenderingStack.kt:PdfRenderingStack` |
 | 렌더 대상 문서 | 격리 스택이 입력 문서를 자기 LayoutEngine 으로 재-layout 한 산출 — PDF 로 그려지는 유일한 문서 | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfRenderingStack.kt:document` |
 | 페이지 박스 | PDF 페이지의 폭 · 높이(pt) — 그 페이지 실효 치수를 정수 버림으로 환산한 값 | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfExporterImpl.kt:pdfPageSizePt` |
-| 진입점 | 포트를 부르는 자리 — Library 저장소 구현의 PDF 내보내기와 Editor 진입 호스트의 PDF 내보내기 | `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:exportToPdfStream` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:pdfExportLauncher` |
+| 진입점 | 포트를 부르는 자리 — Library 저장소 구현의 PDF 내보내기와 SAF 결선 컴포넌트의 Editor PDF 내보내기 | `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:exportToPdfStream` · `app/src/main/java/com/starpiece/docunote/presentation/saf/SafDocumentTransfers.kt:exportDocumentPdf` |
 
 ---
 
@@ -235,6 +235,8 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/PresentationModule.kt:pr
 | [ADR-0221](/Decisions/ADR-0221-원본조회는렌더매체문맥이운반한다) | 원본 조회는 렌더 매체 문맥이 운반한다 | 내보내기 포트가 원본 조회를 인자로 받아 PDF 매체 문맥에 넣는 근거 — 렌더 스택에 원본 출처를 주입하지 않는다 |
 | [ADR-0213](/Decisions/ADR-0213-dnote내보내기선택기요청MIME분리와출력잘라내기모드) | `.dnote` 내보내기 선택기의 요청 MIME 분리와 내보내기 출력의 잘라 내기 모드 | 두 PDF 진입점이 출력 대상을 잘라 내기 모드로 여는 근거와, 기존 PDF 를 "바꾸기" 한 대상의 실패 귀결(§5.2 · §5.4) |
 | [ADR-0239](/Decisions/ADR-0239-원본으로만그리는매체의이미지디코드메모리부족은출력실패다) | 원본으로만 그리는 매체의 이미지 디코드 메모리 부족은 출력 실패다 | 내보내기 중 이미지 원본 디코드가 메모리 부족이면 대체 표시를 담은 PDF 를 내지 않고 내보내기 실패로 돌려주는 근거(§5.4 이미지 항 · §5.2 실패 경로) |
+| [ADR-0241](/Decisions/ADR-0241-사용자가확인한문서연산은앱수명에서완주하고결과는앱수준알림으로뜬다) | 사용자가 확인한 문서 연산은 앱 수명에서 완주하고 결과는 앱 수준 알림으로 뜬다 | 두 PDF 내보내기가 SAF 결선 컴포넌트를 거쳐 앱 수명에서 돌아, 화면을 떠나도 포트 호출이 취소되지 않는 근거(§5.3) |
+| [ADR-0244](/Decisions/ADR-0244-내보내기실패시내용이비워진대상문서는지운다) | 내보내기 실패 시 내용이 비워진 대상 문서는 지운다 | 포트가 출력 스트림을 닫지 않고 대상을 처분하지 않는 대신, 스트림을 연 결선 컴포넌트가 실패한 대상을 처분하는 근거(§5.4) |
 
 ---
 
@@ -249,7 +251,7 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/PresentationModule.kt:pr
 | 형식 상수 · EMU → point 변환 | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfFormat.kt` |
 | DI 결선 | `app/src/main/java/com/starpiece/docunote/di/PresentationModule.kt` |
 | 진입점 — Library | `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt` |
-| 진입점 — Editor | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt` |
+| 진입점 — Editor | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt`(선택기) · `app/src/main/java/com/starpiece/docunote/presentation/saf/SafDocumentTransfers.kt`(포트 호출) |
 | 단위 테스트 (스택 조립 · 재-layout · 페이지 박스 · 결선) | `app/src/test/java/com/starpiece/docunote/presentation/export/` |
 | 교차 매체 줄바꿈 사슬 가드 | `app/src/test/java/com/starpiece/docunote/di/CrossMediaLayoutChainGuardTest.kt` |
 | 기기 테스트 (PDF 산출 검증) | `app/src/androidTest/java/com/starpiece/docunote/presentation/export/PdfExporterInstrumentedTest.kt` |

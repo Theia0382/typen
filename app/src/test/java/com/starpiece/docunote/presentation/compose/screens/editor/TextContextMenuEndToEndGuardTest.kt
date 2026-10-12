@@ -498,7 +498,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
 
     /**
      * [TextClipboardHost] 로컬 fake — 아래 `E2E-S12` 전용. [RecordingTextClipboardHost] 는 호출
-     * 횟수만 기록하고 문서를 건드리지 않으므로(host 는 프로덕션에서 `MainActivity` 가 클립보드
+     * 횟수만 기록하고 문서를 건드리지 않으므로(host 는 프로덕션에서 `SystemTextClipboardHost` 가 클립보드
      * 기록 뒤 별도로 `EditorCommand.DeleteSelection` 을 dispatch 한다), 그 host 만으로는 키
      * 사슬을 관통한 뒤의 선택 collapse·텍스트 소실을 관측할 수 없다. 이 fake 는 호출 기록에 더해
      * 프로덕션 host 와 동형으로 `DeleteSelection` 을 직접 dispatch 해, 사슬 종단 뒤의 문서
@@ -534,7 +534,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
      * 버튼에는 `SetText` 액션이 없다 — 그 배제가 무너지는 회귀와 텍스트 필드를 섞지 않는다).
      *
      * 사슬 관통의 오라클은 `host.cutCalls == 1` 하나뿐이다 — 뒤따르는 선택 collapse·텍스트
-     * 소실 2단언은 프로덕션이 아니라 [CuttingTextClipboardHost] 가 `MainActivity.handleCutFromHost`
+     * 소실 2단언은 프로덕션이 아니라 [CuttingTextClipboardHost] 가 `SystemTextClipboardHost.cut`
      * 를 모사해 dispatch 한 [EditorCommand.DeleteSelection] 의 귀결(host 계약의 재현 확인)이다.
      */
     @OptIn(ExperimentalTestApi::class)

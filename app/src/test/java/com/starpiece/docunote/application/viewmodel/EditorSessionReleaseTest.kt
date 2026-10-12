@@ -111,6 +111,38 @@ class EditorSessionReleaseTest {
         assertThat(viewModel.autoSave.savingState.value).isEqualTo(SavingState.Idle)
     }
 
+    /**
+     * 앱 수명 PDF 내보내기의 보유 — Main 에서 얻은 보유는 ViewModel 정리 뒤에도 메모리에 없는 원본을 컨테이너에서 읽고,
+     * 그 보유를 닫아야 세션이 닫힌다.
+     */
+    @Test
+    fun sharedBodies_afterTheViewModelIsCleared_stillReadFromTheContainer_thenCloseTheSession() = runBlocking<Unit> {
+        val session = openLazySession()
+        val (store, viewModel) = viewModelOn(session, writingRepository())
+        val strokeKey = (session.document.pages[0].overlays.single() as StrokeElement).body
+
+        val shared = viewModel.shareBodies()
+        store.clear()
+        assertThat(shared).isNotNull()
+        assertThat((session.bodies as SessionBodyStore).containerForTest).isNotNull()
+
+        assertThat(shared!!.require(strokeKey).points).hasSize(2)
+        shared.close()
+
+        assertThat((session.bodies as SessionBodyStore).containerForTest).isNull()
+    }
+
+    /** 대조 — ViewModel 정리 뒤에는 보유를 더 얻을 수 없다. */
+    @Test
+    fun shareBodies_afterTheViewModelIsCleared_isNull() = runBlocking<Unit> {
+        val session = openLazySession()
+        val (store, viewModel) = viewModelOn(session, writingRepository())
+
+        store.clear()
+
+        assertThat(viewModel.shareBodies()).isNull()
+    }
+
     // ============================================================
     // 픽스처
     // ============================================================

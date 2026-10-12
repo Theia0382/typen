@@ -6,7 +6,6 @@ import com.starpiece.docunote.data.file.LocalFileManager
 import com.starpiece.docunote.data.library.index.LibraryIndexFile
 import com.starpiece.docunote.data.library.index.LibraryIndexStore
 import com.starpiece.docunote.data.library.thumbnail.LibraryThumbnailLifecycle
-import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
 import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
 import com.starpiece.docunote.data.serializer.dnote.DnoteImportInspector
 import com.starpiece.docunote.domain.document.body.BodyStore
@@ -139,7 +138,7 @@ import java.util.UUID
  * - [saveDocument]: 본문 write · 항목 반영 후 [applicationScope] 에서 백그라운드 썸네일 생성 (완료 시
  * thumbnailUpdatedAt 반영)
  * - `createDocument`: 빈 문서 저장 직후 자체적으로 썸네일 생성 시작 (첫 카드 인상 보장)
- * - `delete`: 디스크 썸네일 (`cacheDir/library/thumbnails/{id}.webp`) + 메모리 캐시 + 썸네일 실패
+ * - `delete`: 디스크 썸네일 (`cacheDir/library/thumbnails/{id}.webp`) + 썸네일 실패
  * 기억([LibraryThumbnailLifecycle.discard]) + 저장 실패 마커 ([SaveFailureStore.clear]) + 복구 스냅샷 ([RecoverySnapshotStore.clear]) + 마지막
  * 뷰포트 앵커 ([ViewportAnchorStore.clear]) + 문서별 페이지 배열 축 ([PageFlowAxisStore.clear]) 정리
  * ([clearItemSidecars])
@@ -151,7 +150,6 @@ import java.util.UUID
  * @property indexStore `library_index.json` 영속화 + 자가 복구 스토어
  * @property applicationScope init 비동기 로드 + 썸네일 백그라운드 생성용 scope (Koin SupervisorJob+Dispatchers.IO)
  * @property thumbnailGenerator [Document] → WEBP 비트맵 생성기
- * @property thumbnailCache 썸네일 LRU 메모리 캐시
  * @property cacheDir 앱 캐시 디렉토리 ([android.content.Context.cacheDir] SSoT).
  * 썸네일 디스크 캐시 (`cacheDir/library/thumbnails/{id}.webp`) + import tmp 디렉토리
  * (`cacheDir/dnote-import/`) 의 루트로 사용됩니다. 시스템 캐시 정리 시 자동 제거 대상이며,
@@ -202,7 +200,6 @@ class LocalLibraryRepository(
  private val indexStore: LibraryIndexStore,
  private val applicationScope: CoroutineScope,
  private val thumbnailGenerator: ThumbnailGenerator,
- private val thumbnailCache: ThumbnailCache,
  private val cacheDir: File,
  private val defaultFileNameGenerator: DefaultFileNameGenerator,
  private val pdfExporter: PdfExporter,
@@ -262,7 +259,6 @@ class LocalLibraryRepository(
  private val thumbnails = LibraryThumbnailLifecycle(
  applicationScope = applicationScope,
  generator = thumbnailGenerator,
- cache = thumbnailCache,
  cacheDir = cacheDir,
  dispatcher = thumbnailDispatcher,
  documentRepository = documentRepository,
@@ -297,6 +293,8 @@ class LocalLibraryRepository(
  }
 
  override fun observeAll(): Flow<List<LibraryItem>> = _items.asStateFlow()
+
+ override suspend fun awaitLoaded() = ensureLoaded()
 
  override suspend fun get(itemId: String): LibraryItem? {
  ensureLoaded()
@@ -385,7 +383,7 @@ class LocalLibraryRepository(
  Log.w(TAG, "File already deleted: ${item.sourceUri}")
  }
 
- // 썸네일 디스크 파일 · 메모리 캐시 · 실패 기억 정리 (멱등)
+ // 썸네일 디스크 파일 · 실패 기억 정리 (멱등)
  thumbnails.discard(itemId)
 
  // 저장 실패 마커 + 복구 스냅샷 + 마지막 뷰포트 앵커 + 문서별 페이지 배열 축 정리 (orphan 방지) — 문서
@@ -942,7 +940,7 @@ class LocalLibraryRepository(
 
  // ============================================================
  // Import / Export — InputStream / OutputStream 추상화
- // SAF Uri ↔ 스트림 변환(ContentResolver)은 호출자 (Presentation Layer SAF launcher) 가 맡는다
+ // SAF Uri ↔ 스트림 변환(ContentResolver)은 호출자 (Presentation Layer SAF 결선 컴포넌트) 가 맡는다
  // ============================================================
 
  /**
@@ -1114,8 +1112,8 @@ class LocalLibraryRepository(
  * # 비원자 복사
  *
  * 본 메서드는 단순 byte copy 다 — [output] 목적지에 대한 원자적 교체를 제공하지 않는다.
- * 복사 도중 실패하면 SAF 대상 파일에 부분 내용이 남을 수 있고, 본 메서드도 호출자도 그
- * 대상 파일을 정리하지 않는다.
+ * 복사 도중 실패하면 SAF 대상 파일에 부분 내용이 남을 수 있고, 본 메서드는 그 대상 파일을
+ * 정리하지 않는다 — `false` 를 받은 호출자(SAF 결선 컴포넌트)가 대상을 처분한다.
  *
  * # 자원 관리
  *
@@ -1189,7 +1187,7 @@ class LocalLibraryRepository(
  *
  * 본 메서드는 호출자가 이미 ContentResolver.openOutputStream 으로 획득한 [output] 을
  * 직접 수신합니다. SAF Uri ↔ OutputStream 변환 책임은 호출자 (Presentation Layer
- * SAF launcher) 에 있습니다 — PdfExporter 패턴 일관.
+ * SAF 결선 컴포넌트) 에 있습니다 — PdfExporter 패턴 일관.
  *
  * # exportToStream 와의 차이
  *

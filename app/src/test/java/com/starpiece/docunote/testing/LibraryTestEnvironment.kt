@@ -62,7 +62,7 @@ import java.nio.file.Files
  *   ├── files/         (filesDir 모방, library 항목 .dnote 저장 위치)
  *   │   └── library/   (LocalFileManager.baseDir 모방)
  *   └── cache/         (cacheDir 모방, 썸네일 / dnote-tmp 위치)
- *       └── library/   (ThumbnailCache 디스크 캐시 모방)
+ *       └── library/   (썸네일 디스크 캐시 모방)
  * ```
  *
  * @param namePrefix `Files.createTempDirectory` prefix (디버깅 친화)

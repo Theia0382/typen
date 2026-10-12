@@ -39,7 +39,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.presentation.compose.util.withMainResume
 import com.starpiece.docunote.presentation.util.formatFileSize
@@ -95,7 +94,7 @@ import java.util.Locale
  *
  * # 썸네일 2단 폴백
  *
- * 1. **메모리 LRU hit**: [produceState] `initialValue = thumbnailCache.get(item.id)` —
+ * 1. **메모리 LRU hit**: [produceState] `initialValue = thumbnailCache.get(item.id, item.thumbnailUpdatedAt)` —
  *    동기 lookup, 메인 스레드 안전. hit 시 즉시 표시 + 후속 작업 skip.
  * 2. **[onEnsureThumbnail] 위임**: 카드는 디스크 경로도, 문서 로더도, 생성기도 직접 알지 못한다.
  *    `id` 를 콜백에 넘기면 [com.starpiece.docunote.domain.library.repository.LibraryRepository
@@ -121,25 +120,25 @@ import java.util.Locale
  * 반환하므로 key 가 될 필요가 없다.
  *
  * `produceState` 의 `value` 는 key 가 바뀌어도 보존되므로(내부 `remember` 에 key 가 없다),
- * producer 는 재실행될 때마다 메모리 LRU 를 **다시 읽어** 현재 세대 값으로 맞춘다. 캐시가
- * miss 면(재생성 시 Repository 가 무효화했다는 뜻) `value = null` 로 구세대 비트맵을 먼저
+ * producer 는 재실행될 때마다 메모리 LRU 를 그 세대의 키(항목 id + 썸네일 완료 시각)로 **다시 읽어** 현재 세대 값으로
+ * 맞춘다. 재생성으로 완료 시각이 바뀌면 새 키는 miss 이므로 `value = null` 로 구세대 비트맵을 먼저
  * 걷어낸 뒤 [onEnsureThumbnail] 로 최신 썸네일을 확보한다 — 이 두 절차가 없으면 갱신된
  * 썸네일이 있어도 화면에는 구 비트맵이 그대로 남는다.
  *
  * @param item 표시 대상 라이브러리 항목
- * @param thumbnailCache 메모리 LRU 캐시 (DI by LibraryScreen)
+ * @param thumbnailCache 메모리 LRU 캐시 — 키는 (항목 id, 썸네일 완료 시각) (DI by LibraryScreen)
  * @param onEnsureThumbnail `id` → 썸네일 절대 경로(또는 `null`) 콜백. LibraryScreen 이
  *   [com.starpiece.docunote.domain.library.repository.LibraryRepository.ensureThumbnail] 을
  *   닫아 전달한다 (단일 writer — 카드는 Repository 표면을 직접 쥐지 않는다)
  * @param onClick 카드 클릭 콜백 — LibraryScreen 이 Editor 진입으로 라우팅
  * @param onRename "이름 변경" 메뉴 콜백 — LibraryScreen 이 [com.starpiece.docunote
  *   .presentation.compose.screens.library.dialogs.RenameDialog] 표시
- * @param onExport "내보내기" 메뉴 콜백 — LibraryScreen 이 SAF CreateDocument launcher
- *   ([DNOTE_GENERIC_MIME_TYPE])를 런칭하여
- *   [com.starpiece.docunote.domain.library.repository.LibraryRepository.exportToStream] 호출
+ * @param onExport "내보내기" 메뉴 콜백 — LibraryScreen 이 SAF CreateDocument 선택기
+ *   ([DNOTE_GENERIC_MIME_TYPE])를 띄우고, 선택기 결과를 SAF 결선 컴포넌트가
+ *   [com.starpiece.docunote.domain.library.repository.LibraryRepository.exportToStream] 으로 내보낸다
  * @param onPdfExport "PDF로 내보내기" 메뉴 콜백 — LibraryScreen 이 SAF
- *   CreateDocument(application/pdf) launcher 를 런칭하여
- *   [com.starpiece.docunote.domain.library.repository.LibraryRepository.exportToPdfStream] 호출
+ *   CreateDocument(application/pdf) 선택기를 띄우고, 선택기 결과를 SAF 결선 컴포넌트가
+ *   [com.starpiece.docunote.domain.library.repository.LibraryRepository.exportToPdfStream] 으로 내보낸다
  * @param onDelete "삭제" 메뉴 콜백 — LibraryScreen 이 [com.starpiece.docunote
  *   .presentation.compose.screens.library.dialogs.DeleteConfirmDialog] 표시
  * @param modifier Compose Modifier (호출자가 그리드 cell padding 적용)
@@ -147,7 +146,7 @@ import java.util.Locale
 @Composable
 fun LibraryItemCard(
     item: LibraryItem,
-    thumbnailCache: ThumbnailCache,
+    thumbnailCache: ThumbnailBitmapCache,
     onEnsureThumbnail: suspend (String) -> String?,
     onClick: () -> Unit,
     onRename: () -> Unit,
@@ -160,14 +159,16 @@ fun LibraryItemCard(
 
     // 썸네일 2단 폴백 (메모리 LRU → onEnsureThumbnail 위임)
     val bitmap: Bitmap? by produceState<Bitmap?>(
-        initialValue = thumbnailCache.get(item.id),
+        initialValue = thumbnailCache.get(item.id, item.thumbnailUpdatedAt),
         key1 = item.id,
         key2 = item.thumbnailUpdatedAt,
     ) {
         // Step 1: 메모리 LRU 재조회. `produceState` 의 value 는 key 가 바뀌어도 보존되므로
         // (내부적으로 key 없는 remember), key 변경 시 initialValue 는 다시 반영되지 않는다.
         // 따라서 세대가 바뀔 때마다 현재 세대의 캐시 상태를 producer 안에서 직접 읽는다.
-        val cached = thumbnailCache.get(item.id)
+        // 이 producer 가 시작된 세대의 키 — 적재도 같은 키로 해 키와 비트맵 세대가 어긋나지 않는다
+        val generation = item.thumbnailUpdatedAt
+        val cached = thumbnailCache.get(item.id, generation)
         if (cached != null) {
             value = cached
             return@produceState
@@ -185,7 +186,7 @@ fun LibraryItemCard(
             }
         }
         if (decoded != null) {
-            thumbnailCache.put(item.id, decoded)
+            thumbnailCache.put(item.id, generation, decoded)
             value = decoded
         }
         // path == null 또는 decode 실패 시 placeholder 유지 (무한 루프 방지)

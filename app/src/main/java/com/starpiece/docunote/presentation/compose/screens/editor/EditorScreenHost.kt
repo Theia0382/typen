@@ -24,7 +24,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,7 +49,6 @@ import com.starpiece.docunote.domain.document.repository.OpenedDocument
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.exception.failureDiagnosticCode
-import com.starpiece.docunote.domain.export.PdfExporter
 import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.ViewportAnchor
 import com.starpiece.docunote.domain.library.model.LibraryItem
@@ -63,13 +61,10 @@ import com.starpiece.docunote.domain.library.repository.SaveFailureStore
 import com.starpiece.docunote.presentation.compose.editor.EditorScreen
 import com.starpiece.docunote.presentation.compose.util.withMainResume
 import com.starpiece.docunote.presentation.export.PdfFormat
-import com.starpiece.docunote.presentation.util.exportResultNotice
+import com.starpiece.docunote.presentation.saf.SafDocumentTransfers
 import com.starpiece.docunote.presentation.util.loadFailureReasonText
-import com.starpiece.docunote.presentation.util.openExportOutputStream
-import com.starpiece.docunote.presentation.util.queryDisplayName
 import com.starpiece.docunote.presentation.util.sanitizeForFileName
 import com.starpiece.docunote.presentation.util.saveFailureReasonText
-import com.starpiece.docunote.presentation.util.showExportResultToast
 import com.starpiece.docunote.presentation.util.withDiagnostic
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -508,12 +503,10 @@ private fun EditorContent(
 ) {
     // 문서 값과 그 원본 본문 저장소는 한 쌍이다 — 문서는 화면 의존 묶음 · ViewModel 에, 저장소는 ViewModel 에 함께 넘긴다.
     val document = opened.document
-    val context = LocalContext.current
     val clipboardHost = LocalTextClipboardHost.current
-    val coroutineScope = rememberCoroutineScope()
 
     val koin = remember { GlobalContext.get() }
-    val pdfExporter: PdfExporter = remember { koin.get() }
+    val transfers: SafDocumentTransfers = remember { koin.get() }
 
     // 1-b. 최근 사용 색 앱 수명 보유자 — 문서·scope 와 무관한 앱 전역 singleton 이므로 item.id
     //   재구성에도 재조회하지 않는다(remember(Unit) 동형의 무열쇠 remember).
@@ -684,10 +677,10 @@ private fun EditorContent(
     val canRedo by editorViewModel.canRedo.collectAsStateWithLifecycle()
 
     // 10. PDF Export launcher
-    //   제안 파일 이름을 대기 칸에 두었다가 결과 문서의 실제 이름과 비교해 이름 충돌 안내를 정한다. 콜백 진입
-    //   즉시 비운다(선택을 취소해도 비워진다). 대기 이름이 없으면(재생성 등) 안내 판별 없이 완료 문면을 쓴다.
-    //   출력 대상은 openExportOutputStream(잘라 내기 모드)으로 연다 — 저장 화면에서 기존 PDF 를 골라
-    //   "바꾸기" 하면 그 기존 문서가 대상이 된다.
+    //   제안 파일 이름을 대기 칸에 두었다가 선택기 결과와 함께 결선 컴포넌트에 넘긴다 — 실제 저장 이름과 견줘 이름 충돌을
+    //   알린다. 콜백 진입 즉시 비운다(선택을 취소해도 비워진다). 대기 이름이 없으면(재생성 등) 완료 문면만 쓴다.
+    //   내보내기는 앱 수명에서 끝까지 간다 — 문서 값과 본문 저장소 보유를 이 Main 콜백에서 한 쌍으로 얻어 넘기므로,
+    //   내보내기 중 위로 이동해 이 ViewModel 이 정리돼도 보유가 원본을 붙든다(보유는 결선 컴포넌트가 닫는다).
     var pendingPdfExportName by remember { mutableStateOf<String?>(null) }
     val pdfExportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument(PdfFormat.MIME_TYPE),
@@ -695,34 +688,7 @@ private fun EditorContent(
         val suggestedName = pendingPdfExportName
         pendingPdfExportName = null
         if (uri == null) return@rememberLauncherForActivityResult
-        val currentDocument = editorViewModel.document.value
-        coroutineScope.launch {
-            val notice = try {
-                val outputStream = openExportOutputStream(context.contentResolver, uri)
-                if (outputStream == null) {
-                    Log.w(TAG, "PDF Export failed (Editor): cannot open OutputStream uri=$uri")
-                    null
-                } else {
-                    val ok = outputStream.use { stream ->
-                        withMainResume { pdfExporter.export(currentDocument, editorViewModel.bodies, stream) }.isSuccess
-                    }
-                    if (ok) {
-                        // 대기 이름이 없으면 실제 이름을 조회하지 않는다 — 판별할 기준이 없어 완료 문면이 된다
-                        exportResultNotice(
-                            "PDF 내보내기 완료",
-                            suggestedName.orEmpty(),
-                            suggestedName?.let { queryDisplayName(context.contentResolver, uri) },
-                        )
-                    } else {
-                        null
-                    }
-                }
-            } catch (t: Throwable) {
-                Log.w(TAG, "PDF Export failed (Editor)", t)
-                null
-            }
-            showExportResultToast(context, notice, failureMessage = "PDF 내보내기 실패")
-        }
+        transfers.exportDocumentPdf(editorViewModel.document.value, editorViewModel.shareBodies(), uri, suggestedName)
     }
 
     // 소프트 키보드가 뜨면 에디터 전체(이 호스트가 감싸는 화면 전부)가 그 위로

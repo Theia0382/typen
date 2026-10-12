@@ -148,6 +148,7 @@ class EditorInsetSingleCountGuardTest : BaseTest() {
 
     private class FakeLibraryRepository(private val item: LibraryItem) : LibraryRepository {
         override fun observeAll(): Flow<List<LibraryItem>> = flowOf(listOf(item))
+        override suspend fun awaitLoaded() = Unit
         override suspend fun get(itemId: String): LibraryItem? = item
         override suspend fun createDocument(displayName: String?): LibraryItem = item
         override suspend fun delete(itemId: String): Boolean = true

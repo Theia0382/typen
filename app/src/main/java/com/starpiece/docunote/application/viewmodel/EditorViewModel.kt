@@ -304,6 +304,22 @@ class EditorViewModel(
  }
 
  /**
+ * 지금 설치된 본문 저장소의 보유를 하나 더 얻는다 — 받은 쪽이 닫는다.
+ *
+ * 편집 세션이 끝난 뒤에도 원본을 읽어야 하는 연산(앱 수명에서 끝까지 도는 Editor PDF 내보내기)이 부른다. [bodies] 는 부를 때마다
+ * 지금 설치된 저장소에 위임하므로 위로 이동으로 이 ViewModel 이 정리되면([onCleared]) 원본을 잃지만, 이 보유는 받은 쪽이 닫을
+ * 때까지 열린 컨테이너를 붙든다. Main 에서 부르므로 같은 Main 의 ViewModel 정리보다 앞선다 — [document] 값과 같은 Main 콜백에서
+ * 함께 얻으면 한 쌍이 어긋나지 않는다.
+ *
+ * @return 저장소 보유. 이 ViewModel 이 이미 정리돼 보유를 얻을 수 없으면 `null`
+ */
+ fun shareBodies(): BodyStore? = try {
+ installedBodies.share()
+ } catch (e: IllegalStateException) {
+ null
+ }
+
+ /**
  * 현재 문서의 원본 고정 — 부를 때마다 지금 설치된 저장소로 위임하는 고정 인스턴스다. 획 확정 · 이미지 배치
  * 준비가 새 원본을 element 를 문서에 넣기 전에 여기 고정한다.
  */

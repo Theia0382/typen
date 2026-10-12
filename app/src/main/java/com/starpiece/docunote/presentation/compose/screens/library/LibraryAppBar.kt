@@ -26,10 +26,10 @@ import androidx.compose.ui.Modifier
  *
  * # SRP
  *
- * 본 Composable 은 정적 UI 만 표시한다 — `onImport` 콜백 호출까지만 담당하며,
- * SAF launcher 결선 및 [com.starpiece.docunote.domain.library.repository.LibraryRepository
- * .importFromStream] 호출은 호출자([com.starpiece.docunote.presentation.compose.screens
- * .library.LibraryScreen]) 의 책임.
+ * 본 Composable 은 정적 UI 만 표시한다 — `onImport` 콜백 호출까지만 담당한다. 선택기를 띄우는 것은
+ * 호출자([com.starpiece.docunote.presentation.compose.screens.library.LibraryScreen])이고, 선택기 결과의
+ * [com.starpiece.docunote.domain.library.repository.LibraryRepository.importFromStream] 호출은 SAF 결선
+ * 컴포넌트([com.starpiece.docunote.presentation.saf.SafDocumentTransfers])의 몫이다.
  *
  * @param onImport AppBar 의 Import 액션 클릭 콜백 — 호출자가 SAF [OpenableOpenDocument]
  *   launcher 트리거

@@ -8,11 +8,9 @@ import com.starpiece.docunote.application.viewmodel.EditorViewModel
  * `EditorScreenHost` 가 텍스트 클립보드 액션(Cut/Copy/Paste/Delete + 붙여넣기 활성 술어)을
  * 라우팅하는 대상 계약.
  *
- * `EditorScreenHost` 가 `context as? MainActivity` 캐스트로 구체 Activity 에 직접 의존하던
- * 경로를 제거하기 위한 seam 이다 — Activity 를 값이 아니라 [EditorViewModel] 을 인자로 받는
- * 형태로 유지하는 이유는 Cut/Copy/Paste/Delete/canPaste helper 본체를 `MainActivity` 에
- * 무변경으로 남기고, 이 인터페이스는 그 5개 helper 로만 위임하는 얇은 라우팅 계층이기
- * 때문이다.
+ * 편집 화면은 이 계약만 알고 Activity 타입도 구현 클래스도 알지 않는다(ADR-0074). 네 액션은 편집
+ * 상태 보유자([EditorViewModel])를 인자로 받아 그 위에서 dispatch 하고, 붙여넣기 가능 여부만 무인자다.
+ * 프로덕션 구현은 [SystemTextClipboardHost] 다.
  *
  * editor Spec §24.4 참조.
  */

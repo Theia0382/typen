@@ -461,9 +461,8 @@ class LibraryLifecycleTest {
                 Lifecycle.State.RESUMED,
                 scenario.state,
             )
-            // recreate 처리 안정화를 위해 짧은 대기 (AppNavHost LaunchedEffect 의 collectAsStateWithLifecycle
-            // 가 onResume 후 emit 처리 — pendingViewIntent 는 MainActivity 의 onCreate 에서
-            // savedInstanceState != null 가드로 set 되지 않음)
+            // recreate 처리 안정화를 위해 짧은 대기 (재생성된 onCreate 는 savedInstanceState != null 가드로
+            // 외부 열기를 다시 제출하지 않는다)
             delay(1_000L)
 
             // (d) 동일 intent 재처리 안 함 — count 변화 0
@@ -498,7 +497,8 @@ class LibraryLifecycleTest {
      * file:// URI 기반 ACTION_VIEW intent 생성 ([ActionViewE2ETest.createActionViewIntent] 패턴).
      *
      * AndroidManifest 가 file scheme 을 지원하므로 content:// 와 동등 매칭.
-     * 인스트루멘테이션 프로세스 내부 호출이라 StrictMode 미적용.
+     * `ActivityScenario.launch` 는 인텐트에 명시 component 를 붙여 보내 패키지를 떠나지 않으므로 file Uri 노출
+     * 검사가 돌지 않는다.
      */
     private fun createActionViewIntent(file: File, mimeType: String): Intent {
         val uri: Uri = Uri.fromFile(file)

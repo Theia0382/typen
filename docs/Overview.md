@@ -177,8 +177,8 @@ flowchart TB
 ### 4.1 지도를 읽는 법
 
 - **화살표는 실측 import 의존이다.** 코드 저장소의 `import com.starpiece.docunote.*` 를 모듈 단위로 집계해 그렸다. 화살표는 의존이 **있다**는 사실만 뜻하며, 관계의 성격(제공 / 소비 / 준수 등)을 분류하지 않는다.
-- **가독을 위해 모듈 쌍 import 5건 이상만 그린다.** 임계 미만 의존이 28쌍(각 1~4건) 더 있다 — 예: 렌더 파이프라인 → 손글씨·이미지(렌더 위임), Export → 손글씨·도형·이미지, UI 조립 → Export·저장·사용자 설정. 의존 관계의 정본은 코드이며 지도는 조망용 요약이다.
-- **사용자 설정은 화살표가 없다.** 모듈 밖에서 이 모듈을 import 하는 것은 UI 조립(편집 화면 호스트가 최근 사용 색 · 앱 기본 페이지 배열 축의 앱 수명 보유자를 얻는 2건)과 배선 모듈뿐이고, 이 모듈이 모듈 밖에서 import 하는 것은 로깅 추상과 페이지 배열 축 — Layout 의 축 값 타입(3건) · 저장·직렬화의 축 저장 문자열 사상(2건) — 이며 모두 임계 미만이다. 순수 정책 · 저장소 포트(Domain)를 저장소 구현(Data)과 앱 수명 보유자(Application)가 쓰는 관계는 모듈 내부 구조라 그리지 않는다.
+- **가독을 위해 모듈 쌍 import 5건 이상만 그린다.** 임계 미만 의존이 28쌍(각 1~4건) 더 있다 — 예: 렌더 파이프라인 → 손글씨·이미지(렌더 위임), Export → 손글씨·도형·이미지, UI 조립 → Export·사용자 설정, Library → UI 조립(Library 화면 상태 보유자가 앱 수명 연산 실행기 · 결과 알림 포트를 쓴다). 의존 관계의 정본은 코드이며 지도는 조망용 요약이다.
+- **사용자 설정은 화살표가 없다.** 모듈 밖에서 이 모듈을 import 하는 것은 UI 조립(편집 화면 호스트가 최근 사용 색 · 앱 기본 페이지 배열 축의 앱 수명 보유자를 얻는 2건, 콘텐츠 캔버스가 앱 기본 축의 초기값을 기본 인자로 쓰는 1건)과 배선 모듈뿐이고, 이 모듈이 모듈 밖에서 import 하는 것은 로깅 추상과 페이지 배열 축 — Layout 의 축 값 타입(3건) · 저장·직렬화의 축 저장 문자열 사상(2건) — 이며 모두 임계 미만이다. 순수 정책 · 저장소 포트(Domain)를 저장소 구현(Data)과 앱 수명 보유자(Application)가 쓰는 관계는 모듈 내부 구조라 그리지 않는다.
 - **APP → LB 는 자동 저장 오케스트레이션이 만든다.** `application/autosave` 의 `AutoSaveController`/`AutoSaveDeps`/`SavingState` 가 `LibraryRepository`·`SaveFailureStore`·`RecoverySnapshotStore`(저장 실패 시점 편집 스냅샷의 격리 보존 포트)·`LibraryItem`·`SaveFailureReason`(저장 실패 원인 — 분류 · 진단 코드) 을 import 한다(13건).
 - **DI·로깅 기반은 화살표를 그리지 않는다.** 배선 모듈은 거의 모든 모듈을 참조하므로 선을 그리면 지도가 읽히지 않는다.
 - **Layout ↔ Document Model 은 양방향이다.** 문서 모델이 Layout 의 좌표 값 타입과 변형 표현을 쓰고, Layout 이 문서 구조를 읽는다 (좌표 값 타입·변형 표현의 정의 정본은 §4.2 하단 참조 — 각각 Domain Model Spec §3.13 · Shape Spec §2.6).
@@ -191,7 +191,7 @@ flowchart TB
 
 | 모듈 | 책임 요약 | 코드 패키지 경로 | 문서 |
 |---|---|---|---|
-| UI 조립 | 화면 조립 · 내비게이션 · 진입점 · IME 연동 · 표시 서식 유틸 | `presentation/compose`, `presentation/view`, `presentation/util` | [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) (합성 · 상태 소유 · 명령 경로 · 결선). 화면의 행동 계약은 기능 Spec 이 소유하며 위임 목록은 그 문서 §1.2 가 가진다 — 그중 색상 팔레트 최근 사용 색(팝업 행의 표시 · 탭 커밋 · 커스텀 색 편집 팝업 닫힘과 스포이드 고르기의 기록)은 [Editor Spec](/Specs/editor/docunote-editor-spec) §29 가 규정 |
+| UI 조립 | 화면 조립 · 내비게이션 · 진입점 · IME 연동 · 표시 서식 유틸 · 문서 선택기 · 외부 열기의 가져오기 · 내보내기 결선 · 사용자가 확인한 문서 연산의 앱 수명 실행과 결과 알림 | `presentation/compose`, `presentation/view`, `presentation/util`, `presentation/saf`, `presentation/notice`, `application/operation`, `application/notice` | [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) (합성 · 상태 소유 · 명령 경로 · 결선). 화면의 행동 계약은 기능 Spec 이 소유하며 위임 목록은 그 문서 §1.2 가 가진다 — 그중 색상 팔레트 최근 사용 색(팝업 행의 표시 · 탭 커밋 · 커스텀 색 편집 팝업 닫힘과 스포이드 고르기의 기록)은 [Editor Spec](/Specs/editor/docunote-editor-spec) §29 가 규정 |
 | 제스처 엔진 | 포인터 입력의 순수 판정(잡기 · 이동 · 확정 · 충돌 해소). 액션 실행은 하지 않는다 | `presentation/gesture`, `presentation/input`, `domain/common/input` | [Gesture Spec](/Specs/gesture/docunote-gesture-spec) |
 | 렌더 파이프라인 | 텍스트 · 손글씨 · 도형 · 이미지의 z-order 합성, viewport / 페이지 / 문서 단위 렌더, 뷰포트 변환 소비 | `presentation/rendering` | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) |
 | Export | 문서를 PDF 로 출력 — 격리된 렌더 스택으로 화면과 시각 동등성 유지 | `domain/export`, `presentation/export` | [Export Spec](/Specs/export/docunote-export-spec) |
@@ -202,7 +202,7 @@ flowchart TB
 | Handwriting | 스트로크 모델 · 브러시 종류 · 필압 처리 · 결정론적 path 생성과 렌더 | `domain/handwriting`, `presentation/handwriting` | [Handwriting Spec](/Specs/handwriting/docunote-handwriting-spec) |
 | Shape | 도형 6종 모델 · 스타일(선 · 채우기 · cap / join) · 변형 · 렌더 | `domain/shape`, `presentation/shape` | [Shape Spec](/Specs/shape/docunote-shape-spec) |
 | Image | 이미지 element 모델 · 이미지 원본 · LOD(원본은 본문 저장소) · crop · 테두리 · 비트맵 캐시 | `domain/image`, `presentation/image` | [Image Spec](/Specs/image/docunote-image-spec) |
-| Library | 다중 문서 관리(CRUD · Import / Export) · 자가 복구 인덱스 · 썸네일 생성과 캐시 · 저장 실패 사실 기록(SaveFailureStore) · 저장 실패 시점 편집 스냅샷 격리 보존(RecoverySnapshotStore — 본 `.dnote` 와 분리된 사이드카) · 항목별 마지막 뷰포트 앵커의 앱 로컬 영속(ViewportAnchorStore — 본 `.dnote` 와 분리된 사이드카)과 그 앱 수명 보유(ViewportAnchorController) · 항목별 페이지 배열 축(이 문서만의 방향)의 앱 로컬 영속(PageFlowAxisStore — 사이드카)과 그 앱 수명 보유(PageFlowAxisController) | `domain/library`, `data/library`, `application/library`, `presentation/library` | [Library Spec](/Specs/library/docunote-library-spec) — 저장 실패 스냅샷 복구 사슬의 재진입 게이트·표출 계약은 [Editor Spec](/Specs/editor/docunote-editor-spec) §21 이, 뷰포트 앵커의 캡처·초기 배치 복원은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §24 가 규정 |
+| Library | 다중 문서 관리(CRUD · Import / Export) · 자가 복구 인덱스 · 썸네일 생성과 캐시 · 저장 실패 사실 기록(SaveFailureStore) · 저장 실패 시점 편집 스냅샷 격리 보존(RecoverySnapshotStore — 본 `.dnote` 와 분리된 사이드카) · 항목별 마지막 뷰포트 앵커의 앱 로컬 영속(ViewportAnchorStore — 본 `.dnote` 와 분리된 사이드카)과 그 앱 수명 보유(ViewportAnchorController) · 항목별 페이지 배열 축(이 문서만의 방향)의 앱 로컬 영속(PageFlowAxisStore — 사이드카)과 그 앱 수명 보유(PageFlowAxisController) | `domain/library`, `data/library`, `application/library`(Library 화면 상태 보유자 포함), `presentation/library`, 썸네일 메모리 캐시는 Library 화면 패키지 `presentation/compose/screens/library` | [Library Spec](/Specs/library/docunote-library-spec) — 저장 실패 스냅샷 복구 사슬의 재진입 게이트·표출 계약은 [Editor Spec](/Specs/editor/docunote-editor-spec) §21 이, 뷰포트 앵커의 캡처·초기 배치 복원은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §24 가 규정 |
 | 저장·직렬화 | `.dnote` 컨테이너 읽기 / 쓰기(3.0 쓰기 · 2.x / 3.0 읽기), 원자적 쓰기 · 체크섬, 경로 기반 파일 I/O, 문서 저장소 구현, 열린 3.0 컨테이너의 세션과 세션 본문 저장소 | `data/serializer`, `data/file`, `data/repository`, `data/document` | [Storage Spec](/Specs/storage/docunote-storage-spec) (문서 저장소 · 파일 연산 · 원자 쓰기 · 직렬화기 구현). wire 형식은 [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) |
 | 사용자 설정 | 문서와 무관하게 앱 재시작을 넘어 유지되는 앱 전역 값의 영속(팔레트 최근 사용 색 · 문서별 값이 없는 문서를 여는 앱 기본 페이지 배열 축) — 목록 규칙의 순수 정책과 설정별 저장소 포트, 사용자 설정 파일의 typed DataStore 구현, 관찰 공유 · 기록 수명 · I/O 예외 흡수를 맡는 설정별 앱 수명 보유자. 문서 상태가 아니며 편집 명령을 거치지 않는다 | `domain/preferences`, `data/preferences`, `application/preferences` | [사용자 설정 Spec](/Specs/preferences/docunote-preferences-spec) (목록 규칙 · 영속 · 앱 수명 보유자). 팔레트 최근 사용 색의 표시 · 기록 시점 · 공급 경로는 [Editor Spec](/Specs/editor/docunote-editor-spec) §29 가 규정 |
 | DI·로깅 기반 | Koin 모듈 배선과 편집기 스코프, 로깅 추상과 그 Android 구현 | `di`, `domain/common/logging`, `presentation/logging` | [Foundation Spec](/Specs/foundation/docunote-foundation-spec) |
@@ -300,7 +300,7 @@ Import 의 선택 게이트와 형식 판정을 분리하는 정책의 근거는
 | Paint 풀 · Typeface LRU | `app/src/main/java/com/starpiece/docunote/presentation/layout/PaintPool.kt:PaintPool` |
 | 이미지 비트맵 캐시 (원본 · LOD 비트맵 — hit 는 원본 키 인스턴스 정체성) | `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache` |
 | 본문 저장소 (획 · 이미지 원본 — 원본 키를 약하게 쥐고 고정, 문서와 한 쌍인 열기 수명) | `app/src/main/java/com/starpiece/docunote/domain/document/body/MemoryBodyStore.kt:MemoryBodyStore` |
-| 썸네일 메모리 캐시 (항목별 비트맵 LRU) | `app/src/main/java/com/starpiece/docunote/data/library/thumbnail/ThumbnailCache.kt:ThumbnailCache` |
+| 썸네일 메모리 캐시 (Library 화면 소유 — 항목 id · 썸네일 완료 시각을 키로 한 비트맵 LRU) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/library/ThumbnailBitmapCache.kt:ThumbnailBitmapCache` |
 | 썸네일 디스크 캐시 (Library 저장소 소유 — 항목별 부호화 파일) | `app/src/main/java/com/starpiece/docunote/data/library/thumbnail/LibraryThumbnailLifecycle.kt:thumbnailDir` |
 | 원자적 파일 이동 (tmp → 최종) | `app/src/main/java/com/starpiece/docunote/data/file/AtomicFileMove.kt:moveReplacingAtomically` |
 | 원자적 쓰기 내구성 (rename 전 파일 fsync) | `app/src/main/java/com/starpiece/docunote/data/file/LocalFileManager.kt:writeAtomic` |

@@ -9,7 +9,6 @@ import com.starpiece.docunote.data.library.SidecarPageFlowAxisStore
 import com.starpiece.docunote.data.library.SidecarRecoverySnapshotStore
 import com.starpiece.docunote.data.library.SidecarViewportAnchorStore
 import com.starpiece.docunote.data.library.index.LibraryIndexStore
-import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
 import com.starpiece.docunote.data.preferences.DataStoreDefaultPageFlowAxisRepository
 import com.starpiece.docunote.data.preferences.DataStoreRecentColorRepository
 import com.starpiece.docunote.data.preferences.UserPreferencesRecord
@@ -72,7 +71,7 @@ import java.io.File
  * │ ├── Json (named "dnoteManifestJson", ignoreUnknownKeys=true)
  * │ └── baseDirProvider: () -> File
  * ├── CoroutineScope (named "applicationScope", SupervisorJob+IO)
- * ├── ThumbnailGenerator / ThumbnailCache
+ * ├── ThumbnailGenerator
  * ├── File (named "appCacheDir", Context.cacheDir SSoT)
  * ├── DefaultFileNameGenerator
  * ├── PdfExporter (presentationModule 에서 등록)
@@ -215,10 +214,12 @@ val dataModule = module {
  }
 
  /**
- * applicationScope (Singleton).
+ * applicationScope (Singleton) — 앱 수명 스코프.
  *
- * SupervisorJob + Dispatchers.IO. [LocalLibraryRepository] init 비동기 로드용.
- * Koin single + SupervisorJob 으로 앱 종료까지 유지됩니다.
+ * SupervisorJob + Dispatchers.IO. 화면 · ViewModel 수명과 무관하게 끝까지 가야 하는 작업을 띄우는 스코프다.
+ * 예외 처리기가 없어 자식에서 새는 예외는 앱을 종료시킨다 — 이 스코프에 작업을 띄우는 자리가 예외를 흡수한다.
+ * 작업을 띄우는 자리와 각 자리의 예외 흡수는 foundation Spec §3 FND-INV5 가 정본이다.
+ * 프로덕션 코드는 이 스코프를 취소하지 않아 앱 프로세스와 함께 끝난다.
  */
  single<CoroutineScope>(named("applicationScope")) {
  CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -259,29 +260,6 @@ val dataModule = module {
  manifestJson = get(named("dnoteManifestJson")),
  baseDirProvider = { File(get<LocalFileManager>().getDefaultDirectory()) }
  )
- }
-
- // ============================================================
- // 썸네일 캐시
- // ============================================================
-
- /**
- * ThumbnailCache (Singleton).
- *
- * 라이브러리 화면이 표시할 비트맵을 메모리에 LRU 캐싱합니다 (기본 32 항목).
- * 디스크 → 메모리 디코딩 자체와 UI 표시는 이 캐시의 책임이 아닙니다.
- *
- * # 위치 근거
- *
- * 항목 id 를 키로 한 비트맵 메모리 보관(LRU)은 Data Layer 의 캐시 책임이라 본 모듈이
- * 등록합니다.
- *
- * 썸네일 렌더는 Presentation Layer 의
- * [com.starpiece.docunote.presentation.library.thumbnail.CanvasThumbnailGenerator] 가
- * 맡으며 [presentationModule] 에서 등록됩니다.
- */
- single<ThumbnailCache> {
- ThumbnailCache()
  }
 
  // ============================================================
@@ -394,7 +372,6 @@ val dataModule = module {
  indexStore = get(),
  applicationScope = get(named("applicationScope")),
  thumbnailGenerator = get(),
- thumbnailCache = get(),
  // context = androidContext() → cacheDir 직접 주입
  cacheDir = get(named("appCacheDir")),
  defaultFileNameGenerator = get(),

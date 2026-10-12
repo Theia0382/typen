@@ -8,7 +8,6 @@ import com.starpiece.docunote.data.serializer.OpenMode
 import com.starpiece.docunote.data.file.LocalFileManager
 import com.starpiece.docunote.data.library.index.LibraryIndexFile
 import com.starpiece.docunote.data.library.index.LibraryIndexStore
-import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
 import com.starpiece.docunote.data.repository.LocalDocumentRepository
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
@@ -154,7 +153,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  private lateinit var indexStore: LibraryIndexStore
  private lateinit var applicationScope: CoroutineScope
  private lateinit var thumbnailGenerator: ThumbnailGenerator
- private lateinit var thumbnailCache: ThumbnailCache
  private lateinit var defaultFileNameGenerator: DefaultFileNameGenerator
  private lateinit var pdfExporter: PdfExporter
  private lateinit var saveFailureStore: SaveFailureStore
@@ -168,7 +166,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
   *
   * 주입 대상은 썸네일 생성을 실제로 launch 하는 인스턴스다 — [repository](주 인스턴스),
   * 순서 검증용 `orderingRepo`, purge 격리 검증용 LLR-PURGE-1~3·5 의 `newRepo` 4곳(각자
-  * 전용 [ThumbnailCache]·격리 디렉터리를 쓰되 결정화를 위해 동일 [testDispatcher] 공유)
+  * 격리 디렉터리를 쓰되 결정화를 위해 동일 [testDispatcher] 공유)
   * 총 6곳이다. 재시작·인덱스 자가 복구만 관측하고 썸네일을 launch 하지 않는 그 외
   * `newRepo` 계열(예: LLR-IDX-1)은 주입하지 않는다.
   *
@@ -296,7 +294,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  }
  }
  }
- thumbnailCache = ThumbnailCache()
 
  // D5: DefaultFileNameGenerator 의존성 주입
  defaultFileNameGenerator = DefaultFileNameGeneratorImpl()
@@ -313,7 +310,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  indexStore = indexStore,
  applicationScope = applicationScope,
  thumbnailGenerator = thumbnailGenerator,
- thumbnailCache = thumbnailCache,
  cacheDir = context.cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
@@ -552,7 +548,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  indexStore = indexStore,
  applicationScope = applicationScope,
  thumbnailGenerator = thumbnailGenerator,
- thumbnailCache = thumbnailCache,
  cacheDir = context.cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
@@ -611,7 +606,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
- thumbnailCache = thumbnailCache,
  cacheDir = context.cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
@@ -664,7 +658,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  indexStore = indexStore,
  applicationScope = applicationScope,
  thumbnailGenerator = thumbnailGenerator,
- thumbnailCache = thumbnailCache,
  cacheDir = context.cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
@@ -738,7 +731,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
- thumbnailCache = thumbnailCache,
  cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
@@ -782,7 +774,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  indexStore = indexStore,
  applicationScope = applicationScope,
  thumbnailGenerator = thumbnailGenerator,
- thumbnailCache = thumbnailCache,
  cacheDir = context.cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
@@ -830,7 +821,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
- thumbnailCache = thumbnailCache,
  cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
@@ -883,7 +873,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
- thumbnailCache = thumbnailCache,
  cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
@@ -1022,7 +1011,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
- thumbnailCache = thumbnailCache,
  cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
@@ -1068,7 +1056,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
- thumbnailCache = thumbnailCache,
  cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
@@ -1095,7 +1082,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
- thumbnailCache = thumbnailCache,
  cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
@@ -1185,7 +1171,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
- thumbnailCache = thumbnailCache,
  cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
@@ -1226,7 +1211,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
- thumbnailCache = thumbnailCache,
  cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
@@ -1263,7 +1247,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
- thumbnailCache = thumbnailCache,
  cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
@@ -1310,7 +1293,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
- thumbnailCache = thumbnailCache,
  cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
@@ -1373,9 +1355,9 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(indexText).contains("\"thumbnailUpdatedAt\": $updatedAt")
  }
 
- /** T23: delete 시 썸네일 파일 + 메모리 캐시 정리 */
+ /** T23: delete 시 썸네일 파일 정리 (메모리 캐시는 표시 계층 소유 — 키에 완료 시각을 넣어 무효화가 필요 없다) */
  @Test
- fun T23_delete_cleansThumbnailFileAndCache() = runTest(testDispatcher) {
+ fun T23_delete_cleansThumbnailFile() = runTest(testDispatcher) {
  val item = repository.createDocument(displayName = "T23 삭제")
  repository.awaitThumbnailIdle()
 
@@ -1383,16 +1365,10 @@ class LocalLibraryRepositoryTest : BaseTest() {
  val thumbFile = File(context.cacheDir, "library/thumbnails/${item.id}.webp")
  assertThat(thumbFile.exists()).isTrue()
 
- // 메모리 캐시 시뮬레이션
- val fakeBitmap = android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888)
- thumbnailCache.put(item.id, fakeBitmap)
- assertThat(thumbnailCache.get(item.id)).isNotNull()
-
- // 삭제 → 디스크 + 캐시 정리
+ // 삭제 → 디스크 정리
  repository.delete(item.id)
 
  assertThat(thumbFile.exists()).isFalse()
- assertThat(thumbnailCache.get(item.id)).isNull()
  }
 
  /** T24: 생성 실패 시 thumbnailUpdatedAt null 유지 (lazy fallback) */
@@ -1435,7 +1411,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  indexStore = indexStore,
  applicationScope = applicationScope,
  thumbnailGenerator = slowGenerator,
- thumbnailCache = thumbnailCache,
  cacheDir = context.cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
@@ -1552,7 +1527,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  indexStore = indexStore,
  applicationScope = applicationScope,
  thumbnailGenerator = orderingGenerator,
- thumbnailCache = thumbnailCache,
  cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
@@ -1708,23 +1682,17 @@ class LocalLibraryRepositoryTest : BaseTest() {
  // ================================================================
 
  /**
- * LLR-S1-1 (S1 요인 1·2): 재생성(두 번째 썸네일 생성) 완료 시
- * - 메모리 캐시가 itemId 기준으로 무효화되고 ([ThumbnailCache.remove])
- * - [LibraryItem.thumbnailUpdatedAt] 이 재생성 시각으로 갱신된다.
+ * LLR-S1-1 (S1 요인 1·2): 재생성(두 번째 썸네일 생성) 완료 시 [LibraryItem.thumbnailUpdatedAt] 이 재생성 시각으로
+ * 갱신된다 — 표시 계층의 메모리 캐시는 이 완료 시각을 키에 넣어 옛 비트맵을 돌려주지 않는다.
  *
  * [LocalLibraryRepository.awaitThumbnailIdle] 로 생성 완료를 정확히 대기한다 — generate()
- * 호출 **진입** 시점만 관측하는 폴링(완료가 아님) 은 그 뒤 캐시 무효화·인덱스 갱신 mutex
+ * 호출 **진입** 시점만 관측하는 폴링(완료가 아님) 은 그 뒤 인덱스 갱신 mutex
  * 블록 실행 전에 assertion 이 실행되는 race 가 있어 결정성이 실완료 join API 로 확립된다.
  */
  @Test
- fun LLR_S1_1_regeneration_invalidatesCacheAndBumpsThumbnailUpdatedAt() = runTest(testDispatcher) {
+ fun LLR_S1_1_regeneration_bumpsThumbnailUpdatedAt() = runTest(testDispatcher) {
  val item = repository.createDocument(displayName = "LLR-S1-1")
  repository.awaitThumbnailIdle()
-
- // 첫 생성 이후 캐시에 비트맵을 채워둔다 — 재생성이 이를 무효화해야 한다.
- val fakeBitmap = android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888)
- thumbnailCache.put(item.id, fakeBitmap)
- assertThat(thumbnailCache.get(item.id)).isNotNull()
 
  val beforeUpdatedAt = repository.get(item.id)!!.thumbnailUpdatedAt
 
@@ -1736,7 +1704,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  repository.saveDocument(item.id, Document.createEmpty())
  repository.awaitThumbnailIdle()
 
- assertThat(thumbnailCache.get(item.id)).isNull()
  val afterUpdatedAt = repository.get(item.id)!!.thumbnailUpdatedAt
  assertThat(afterUpdatedAt).isNotNull()
  assertThat(afterUpdatedAt).isNotEqualTo(beforeUpdatedAt)
@@ -1830,7 +1797,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
- thumbnailCache = thumbnailCache,
  cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
@@ -2027,7 +1993,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  indexStore = indexStore,
  applicationScope = applicationScope,
  thumbnailGenerator = serializingGenerator,
- thumbnailCache = thumbnailCache,
  cacheDir = context.cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
@@ -2081,7 +2046,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  indexStore = indexStore,
  applicationScope = cancelledScope,
  thumbnailGenerator = thumbnailGenerator,
- thumbnailCache = thumbnailCache,
  cacheDir = context.cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
@@ -2132,7 +2096,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
- thumbnailCache = thumbnailCache,
  cacheDir = context.cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
@@ -2239,7 +2202,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  indexStore = indexStore,
  applicationScope = applicationScope,
  thumbnailGenerator = delayedGenerator,
- thumbnailCache = thumbnailCache,
  cacheDir = context.cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
@@ -2323,7 +2285,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  indexStore = indexStore,
  applicationScope = applicationScope,
  thumbnailGenerator = serializingGenerator,
- thumbnailCache = thumbnailCache,
  cacheDir = context.cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
@@ -2466,10 +2427,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  // 별도 Repository 인스턴스를 사용한다 — repository 자신의 initJob 도 동일 purge 로직을
  // 수행하므로, 같은 cacheDir 를 공유하면 두 purge 호출이 경합해 테스트가 세팅한 파일을
  // 의도하지 않은 시점에 지워 버릴 수 있다.
- //
- // 메모리 LRU 도 같은 이유로 격리한다 — shared `thumbnailCache` 를 그대로 쓰면 shared
- // repository 의 purge 가 호출하는 clear() 가 '이 테스트의 purge 가 지웠다' 와 구분되지
- // 않아 캐시 단언이 대상 인스턴스에 귀속되지 않는다.
  // ================================================================
 
  private fun isolatedThumbnailCacheDir(context: android.content.Context): File =
@@ -2477,20 +2434,17 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  /**
  * LLR-PURGE-1: 마커 파일이 없으면(렌더 규약 축 도입 이전 세대 = 1 로 간주) 최초 로드 시
- * 썸네일 디스크 캐시 전체가 purge 되고 메모리 LRU 도 clear 되며, 마커가 현재 렌더
+ * 썸네일 디스크 캐시 전체가 purge 되고, 마커가 현재 렌더
  * 규약 버전으로 새로 기록된다.
  */
  @Test
- fun LLR_PURGE_1_noMarker_purgesDiskAndMemoryAndWritesMarker() = runTest(testDispatcher) {
+ fun LLR_PURGE_1_noMarker_purgesDiskAndWritesMarker() = runTest(testDispatcher) {
  val context = ApplicationProvider.getApplicationContext<android.content.Context>()
  val isolatedCacheDir = isolatedThumbnailCacheDir(context)
  val thumbDir = File(isolatedCacheDir, "library/thumbnails")
  thumbDir.mkdirs()
  val staleFile = File(thumbDir, "stale-item.webp")
  staleFile.writeBytes(byteArrayOf(1, 2, 3))
- val isolatedCache = ThumbnailCache()
- val staleBitmap = android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888)
- isolatedCache.put("stale-item", staleBitmap)
 
  val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
  val newRepo = LocalLibraryRepository(
@@ -2503,7 +2457,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
- thumbnailCache = isolatedCache,
  cacheDir = isolatedCacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
@@ -2515,7 +2468,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  newRepo.get("무관한-id")
 
  assertThat(staleFile.exists()).isFalse()
- assertThat(isolatedCache.get("stale-item")).isNull()
  val marker = File(thumbDir, ".render-contract")
  assertThat(marker.exists()).isTrue()
  assertThat(marker.readText().trim()).isEqualTo("6")
@@ -2547,7 +2499,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
- thumbnailCache = ThumbnailCache(),
  cacheDir = isolatedCacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
@@ -2587,7 +2538,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
- thumbnailCache = ThumbnailCache(),
  cacheDir = isolatedCacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
@@ -2645,7 +2595,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
- thumbnailCache = ThumbnailCache(),
  cacheDir = isolatedCacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
@@ -2708,7 +2657,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
- thumbnailCache = ThumbnailCache(),
  cacheDir = isolatedCacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
@@ -3237,7 +3185,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  /**
  * T29: exportToStream 성공 — byte copy, true 반환, 원본 LibraryItem 무변경.
  *
- * : exportToUri → exportToStream 시그니처 변경.
  * 호출자가 OutputStream 직접 보유 (java.io.ByteArrayOutputStream / FileOutputStream use 블록).
  */
  @Test
@@ -3358,7 +3305,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
- thumbnailCache = thumbnailCache,
  cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
@@ -3425,7 +3371,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
- thumbnailCache = thumbnailCache,
  cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
@@ -3473,8 +3418,6 @@ class LocalLibraryRepositoryTest : BaseTest() {
  * - 검증 1: `false` 반환
  * - 검증 2: PdfExporter.export 호출되지 않음 (`coVerify(exactly = 0)`)
  * - 검증 3: 인덱스 무변경 (read-only)
- *
- * : exportToPdfUri → exportToPdfStream 시그니처 변경.
  */
  @Test
  fun LR1_exportToPdfStream_unknownId_returnsFalse() = runTest(testDispatcher) {
@@ -3516,8 +3459,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(result).isTrue()
  // PdfExporter.export 1회 호출 (mock 은 setup 에서 Result.success 반환)
  // 두 번째 인자가 OutputStream 임을 타입으로 검증
- // (Repository 가 호출자 OutputStream 을 그대로 PdfExporter 에 위임 — ContentResolver
- // 호출 사이트는 Presentation Layer LibraryScreen 의 pdfExportLauncher 콜백으로 단일화).
+ // (Repository 가 호출자 OutputStream 을 그대로 PdfExporter 에 위임 — 출력 스트림은
+ // Presentation Layer 의 SAF 결선 컴포넌트가 선택기 결과로 연다).
  coVerify(exactly = 1) { pdfExporter.export(any(), any(), any<java.io.OutputStream>()) }
  // 원본 LibraryItem 무변경 (PDF Export 는 read-only)
  val unchanged = repository.get(item.id)

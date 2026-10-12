@@ -650,6 +650,7 @@ private object UnreachableLibraryRepository : LibraryRepository {
     )
 
     override fun observeAll(): Flow<List<LibraryItem>> = unreachable()
+    override suspend fun awaitLoaded(): Unit = unreachable()
     override suspend fun get(itemId: String): LibraryItem? = unreachable()
     override suspend fun createDocument(displayName: String?): LibraryItem = unreachable()
     override suspend fun delete(itemId: String): Boolean = unreachable()

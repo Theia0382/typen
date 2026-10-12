@@ -13,12 +13,12 @@ import androidx.compose.ui.test.performClick
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
-import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 import com.starpiece.docunote.testing.compose.OffMainSnapshotProbe
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.junit.Before
@@ -59,7 +59,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * # 테스트 환경
  *
  * Robolectric `RobolectricTestRunner` + 전역 SDK(`robolectric.properties`) + Theme [DocunoteTheme].
- * MockK: `ThumbnailCache` stub. `onEnsureThumbnail` 은 카드가 2단 폴백으로 위임하는 콜백이라
+ * MockK: `ThumbnailBitmapCache` stub. `onEnsureThumbnail` 은 카드가 2단 폴백으로 위임하는 콜백이라
  * Repository 를 거치지 않고 시나리오별 람다로 직접 주입한다.
  *
  * @see LibraryItemCard
@@ -71,7 +71,7 @@ class LibraryItemCardTest : BaseTest() {
     @get:Rule
     val composeTestRule = createComposeRule()
 
-    private lateinit var thumbnailCache: ThumbnailCache
+    private lateinit var thumbnailCache: ThumbnailBitmapCache
 
     /** 콜백 결선 자체를 검증하는 시나리오(LIC-5~LIC-PDF2)용 no-op — 항상 null 반환. */
     private val noopEnsureThumbnail: suspend (String) -> String? = { null }
@@ -97,7 +97,7 @@ class LibraryItemCardTest : BaseTest() {
     @Test
     fun LIC1_memoryCacheHitDisplaysImageImmediately() {
         val cachedBitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
-        every { thumbnailCache.get(sampleItem.id) } returns cachedBitmap
+        every { thumbnailCache.get(sampleItem.id, sampleItem.thumbnailUpdatedAt) } returns cachedBitmap
 
         val ensureCallCount = AtomicInteger(0)
         val onEnsureThumbnail: suspend (String) -> String? = {
@@ -154,7 +154,7 @@ class LibraryItemCardTest : BaseTest() {
      */
     @Test
     fun LIC4_ensureThumbnailNullKeepsPlaceholder() {
-        every { thumbnailCache.get(sampleItem.id) } returns null
+        every { thumbnailCache.get(any(), any()) } returns null
         val ensureCallCount = AtomicInteger(0)
         val onEnsureThumbnail: suspend (String) -> String? = {
             ensureCallCount.incrementAndGet()
@@ -211,17 +211,17 @@ class LibraryItemCardTest : BaseTest() {
      * 표시 비트맵이 있는 이 시나리오가 그 결함이 드러나는 유일한 경로다. `onEnsureThumbnail`
      * 이 항상 `null` 을 돌려주는 구성은 이 사각을 덮지 못하므로 유효 경로를 반환시킨다.
      *
-     * 메모리 LRU 는 항상 miss 로 고정한다 — 재생성 시 Repository 가 캐시를 무효화한
-     * 상태(S1 요인 (1))를 모사한다.
+     * 메모리 LRU 는 항상 miss 로 고정한다 — 완료 시각이 바뀐 새 세대의 키는 캐시에 없다. 카드가 조회 · 적재에 그 세대의
+     * 키(항목 id + 썸네일 완료 시각)를 쓰는지도 함께 본다 — 적재 키가 세대와 어긋나면 옛 비트맵이 새 세대 키로 조회된다.
      */
     @Test
     fun LIC13_thumbnailUpdatedAtChangeRefetchesAndReplacesBitmap() {
-        every { thumbnailCache.get(sampleItem.id) } returns null
+        every { thumbnailCache.get(any(), any()) } returns null
         // 디코드는 Dispatchers.IO 에서 일어나 Compose idling 밖이다 — 캐시 기록은 결과를 메인에서
         // 돌려받은 뒤라 메인 스레드지만, 관측 목록은 동기화 리스트로 두고 관측은 awaitUntil 로 대기한다.
         val decodedAndCached: MutableList<Bitmap> =
             java.util.Collections.synchronizedList(mutableListOf())
-        every { thumbnailCache.put(any(), capture(decodedAndCached)) } returns Unit
+        every { thumbnailCache.put(any(), any(), capture(decodedAndCached)) } returns Unit
 
         val firstPath = writeThumbnailFile("lic13-first.png")
         val secondPath = writeThumbnailFile("lic13-second.png")
@@ -274,6 +274,9 @@ class LibraryItemCardTest : BaseTest() {
         composeTestRule
             .onAllNodesWithContentDescription(sampleItem.displayName)
             .assertCountEquals(1)
+        verify { thumbnailCache.get(sampleItem.id, 1_700_000_002_000L) }
+        verify { thumbnailCache.put(sampleItem.id, null, decodedAndCached[0]) }
+        verify { thumbnailCache.put(sampleItem.id, 1_700_000_002_000L, decodedAndCached[1]) }
     }
 
     /**
@@ -282,7 +285,7 @@ class LibraryItemCardTest : BaseTest() {
      */
     @Test
     fun LIC14_ensureThumbnailNullDoesNotLoop() {
-        every { thumbnailCache.get(sampleItem.id) } returns null
+        every { thumbnailCache.get(any(), any()) } returns null
         val ensureCallCount = AtomicInteger(0)
         val onEnsureThumbnail: suspend (String) -> String? = {
             ensureCallCount.incrementAndGet()
@@ -324,10 +327,10 @@ class LibraryItemCardTest : BaseTest() {
      */
     @Test
     fun LIC15_offMainThumbnailResultIsAppliedOnMainThread() {
-        every { thumbnailCache.get(sampleItem.id) } returns null
+        every { thumbnailCache.get(any(), any()) } returns null
         val decodedAndCached: MutableList<Bitmap> =
             java.util.Collections.synchronizedList(mutableListOf())
-        every { thumbnailCache.put(any(), capture(decodedAndCached)) } returns Unit
+        every { thumbnailCache.put(any(), any(), capture(decodedAndCached)) } returns Unit
 
         val path = writeThumbnailFile("lic15.png")
         val onEnsureThumbnail: suspend (String) -> String? = {
@@ -382,7 +385,7 @@ class LibraryItemCardTest : BaseTest() {
     @Test
     fun LIC16_memoryCacheHitLeavesNoOffMainSnapshotActivity() {
         val cachedBitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
-        every { thumbnailCache.get(sampleItem.id) } returns cachedBitmap
+        every { thumbnailCache.get(sampleItem.id, sampleItem.thumbnailUpdatedAt) } returns cachedBitmap
         val ensureCallCount = AtomicInteger(0)
         val onEnsureThumbnail: suspend (String) -> String? = {
             ensureCallCount.incrementAndGet()
@@ -476,7 +479,7 @@ class LibraryItemCardTest : BaseTest() {
      */
     @Test
     fun LIC5_clickInvokesCallbackOnce() {
-        every { thumbnailCache.get(sampleItem.id) } returns null
+        every { thumbnailCache.get(any(), any()) } returns null
 
         var clickCount = 0
         var renameCount = 0
@@ -520,7 +523,7 @@ class LibraryItemCardTest : BaseTest() {
      */
     @Test
     fun LIC6_overflowClickShowsDropdownMenu() {
-        every { thumbnailCache.get(sampleItem.id) } returns null
+        every { thumbnailCache.get(any(), any()) } returns null
 
         composeTestRule.setContent {
             DocunoteTheme {
@@ -558,7 +561,7 @@ class LibraryItemCardTest : BaseTest() {
      */
     @Test
     fun LIC7_overflowClickDoesNotPropagateToCardOnClick() {
-        every { thumbnailCache.get(sampleItem.id) } returns null
+        every { thumbnailCache.get(any(), any()) } returns null
         var clickCount = 0
 
         composeTestRule.setContent {
@@ -596,7 +599,7 @@ class LibraryItemCardTest : BaseTest() {
      */
     @Test
     fun LIC8_renameItemInvokesOnRename() {
-        every { thumbnailCache.get(sampleItem.id) } returns null
+        every { thumbnailCache.get(any(), any()) } returns null
 
         var clickCount = 0
         var renameCount = 0
@@ -638,7 +641,7 @@ class LibraryItemCardTest : BaseTest() {
      */
     @Test
     fun LIC9_exportItemInvokesOnExport() {
-        every { thumbnailCache.get(sampleItem.id) } returns null
+        every { thumbnailCache.get(any(), any()) } returns null
 
         var clickCount = 0
         var renameCount = 0
@@ -684,7 +687,7 @@ class LibraryItemCardTest : BaseTest() {
      */
     @Test
     fun LIC10_deleteItemInvokesOnDelete() {
-        every { thumbnailCache.get(sampleItem.id) } returns null
+        every { thumbnailCache.get(any(), any()) } returns null
 
         var clickCount = 0
         var renameCount = 0
@@ -726,7 +729,7 @@ class LibraryItemCardTest : BaseTest() {
      */
     @Test
     fun LIC11_fileSizeIsDisplayed() {
-        every { thumbnailCache.get(any()) } returns null
+        every { thumbnailCache.get(any(), any()) } returns null
 
         val item = sampleItem.copy(fileSize = 1024L)
 
@@ -759,7 +762,7 @@ class LibraryItemCardTest : BaseTest() {
      */
     @Test
     fun LIC12_nullFileSizeShowsNoSizeText() {
-        every { thumbnailCache.get(any()) } returns null
+        every { thumbnailCache.get(any(), any()) } returns null
 
         val item = sampleItem.copy(fileSize = null)
 
@@ -806,7 +809,7 @@ class LibraryItemCardTest : BaseTest() {
      */
     @Test
     fun LIC_PDF1_overflowMenuShowsPdfExportItem() {
-        every { thumbnailCache.get(sampleItem.id) } returns null
+        every { thumbnailCache.get(any(), any()) } returns null
 
         composeTestRule.setContent {
             DocunoteTheme {
@@ -838,7 +841,7 @@ class LibraryItemCardTest : BaseTest() {
      */
     @Test
     fun LIC_PDF2_pdfExportItemInvokesOnPdfExport() {
-        every { thumbnailCache.get(sampleItem.id) } returns null
+        every { thumbnailCache.get(any(), any()) } returns null
 
         var clickCount = 0
         var renameCount = 0

@@ -110,7 +110,8 @@ class PdfExporterImpl(
      * # 예외 정책
      *
      * 본 메서드는 예외를 전파하지 않고 [Result.failure] 로 래핑합니다 (KDoc 인터페이스
-     * 참조). 호출자 (Repository / UI) 가 Toast 등으로 안내합니다.
+     * 참조). 호출자 (Library 저장소 · SAF 결선 컴포넌트) 가 실패를 다루고, 사용자 안내는 SAF 결선 컴포넌트가 결과 알림
+     * 포트로 냅니다.
      *
      * # 리소스 안전성
      *

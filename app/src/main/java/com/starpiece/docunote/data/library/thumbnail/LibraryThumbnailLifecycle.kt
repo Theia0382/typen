@@ -49,7 +49,6 @@ import java.util.concurrent.ConcurrentHashMap
  *
  * @property applicationScope 생성 작업을 띄우는 앱 수명 스코프 — 요청한 화면 · 연산이 끝나도 생성은 끝까지 간다
  * @property generator [Document] → WEBP 생성기 (렌더 + 부호화)
- * @property cache 썸네일 비트맵 메모리 LRU — 재생성 · 삭제 · 렌더 규약 폐기 때 무효화한다
  * @property cacheDir 앱 캐시 디렉터리 — 썸네일 디스크 캐시의 루트
  * @property dispatcher 생성 작업과 [ensure] 의 파일 존재 확인 I/O 디스패처
  * @property documentRepository [ensure] 가 디스크 파일이 없을 때 본문을 로드하는 문서 저장소
@@ -60,7 +59,6 @@ import java.util.concurrent.ConcurrentHashMap
 internal class LibraryThumbnailLifecycle(
     private val applicationScope: CoroutineScope,
     private val generator: ThumbnailGenerator,
-    private val cache: ThumbnailCache,
     private val cacheDir: File,
     private val dispatcher: CoroutineDispatcher,
     private val documentRepository: DocumentRepository,
@@ -275,8 +273,7 @@ internal class LibraryThumbnailLifecycle(
      *
      * [thumbnailDir] 하위 마커 파일([THUMBNAIL_RENDER_CONTRACT_MARKER])의 내용이 현재
      * [THUMBNAIL_RENDER_CONTRACT_VERSION] 과 일치하면 아무 것도 하지 않는다. 마커가 없거나
-     * (구세대 또는 최초 실행) 값이 다르면(향후 규약 변경) 디렉터리 전체를 지우고 메모리
-     * LRU 도 함께 비운 뒤 새 마커를 기록한다.
+     * (구세대 또는 최초 실행) 값이 다르면(향후 규약 변경) 디렉터리 전체를 지운 뒤 새 마커를 기록한다.
      *
      * # 멱등성 · 실패 흡수
      *
@@ -308,7 +305,6 @@ internal class LibraryThumbnailLifecycle(
                 return@withContext
             }
             dir.deleteRecursively()
-            cache.clear()
             dir.mkdirs()
             marker.writeText(THUMBNAIL_RENDER_CONTRACT_VERSION.toString())
         } catch (e: CancellationException) {
@@ -320,7 +316,7 @@ internal class LibraryThumbnailLifecycle(
     }
 
     /**
-     * 항목 삭제 훅 — [itemId] 의 디스크 썸네일 · 메모리 캐시 · 실패 기억을 지운다 (멱등). 파일 정리 실패는
+     * 항목 삭제 훅 — [itemId] 의 디스크 썸네일 · 실패 기억을 지운다 (멱등). 파일 정리 실패는
      * 로그만 남긴다(삭제의 핵심 흐름과 무관).
      */
     fun discard(itemId: String) {
@@ -333,7 +329,6 @@ internal class LibraryThumbnailLifecycle(
             // 썸네일 정리 실패는 핵심 흐름과 무관 — 로그만
             Log.w(TAG, "Thumbnail cleanup failed for id=$itemId", e)
         }
-        cache.remove(itemId)
         failed.remove(itemId)
     }
 
@@ -352,9 +347,8 @@ internal class LibraryThumbnailLifecycle(
      *
      * # 재생성 staleness 무효화
      *
-     * (1) [cache] 메모리 LRU 를 [itemId] 기준으로 무효화한다 — 재생성된 최신 비트맵을 다음
-     * 조회가 강제로 디코드하게 한다. (2) [commitGenerated] 로 저장소가 항목의 썸네일 완료 시각을
-     * 갱신한다 — 카드 표시 계층이 (경로가 같아도) 이 필드 변화만으로 재조회를 트리거할 수 있다.
+     * [commitGenerated] 로 저장소가 항목의 썸네일 완료 시각을 갱신한다 — 카드 표시 계층은 (경로가 같아도) 이 필드
+     * 변화로 재조회하고, 메모리 캐시는 이 완료 시각을 키에 넣어 옛 세대를 돌려주지 않는다.
      *
      * # 실패 기억
      *
@@ -390,10 +384,7 @@ internal class LibraryThumbnailLifecycle(
 
         failed.remove(itemId)
 
-        // 재생성 staleness 무효화 (1) — 메모리 LRU 무효화 (delete 경로와 이 재생성 경로가 모두 호출)
-        cache.remove(itemId)
-
-        // 재생성 staleness 무효화 (2) — 저장소가 자기 잠금 안에서 항목에 반영한다.
+        // 재생성 staleness 무효화 — 저장소가 자기 잠금 안에서 항목의 완료 시각을 갱신한다.
         if (!commitGenerated(itemId)) {
             // 생성 도중 삭제됨 → orphan 파일 정리
             Log.i(TAG, "Item $itemId removed during thumbnail generation; cleaning up orphan file")

@@ -22,7 +22,6 @@ import com.starpiece.docunote.data.file.FileManager
 import com.starpiece.docunote.data.file.LocalFileManager
 import com.starpiece.docunote.data.library.index.LibraryIndexStore
 import com.starpiece.docunote.data.library.thumbnail.LibraryThumbnailLifecycle
-import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
 import com.starpiece.docunote.data.repository.LocalDocumentRepository
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
@@ -473,7 +472,6 @@ class LibrarySessionWiringTest : BaseTest() {
         val lifecycle = LibraryThumbnailLifecycle(
             applicationScope = cancelled,
             generator = thumbnailGenerator,
-            cache = ThumbnailCache(),
             cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
             dispatcher = Dispatchers.IO,
             documentRepository = documentRepository,
@@ -832,7 +830,6 @@ class LibrarySessionWiringTest : BaseTest() {
         indexStore = LibraryIndexStore(fileManager = fileManager, json = json, manifestJson = json, baseDirProvider = { baseDir }),
         applicationScope = scope,
         thumbnailGenerator = thumbnailGenerator,
-        thumbnailCache = ThumbnailCache(),
         cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
         defaultFileNameGenerator = DefaultFileNameGeneratorImpl(),
         pdfExporter = pdfExporter,

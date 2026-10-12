@@ -374,6 +374,7 @@ class CompositionMainResumeGuardTest : BaseTest() {
         val saveCount = AtomicInteger(0)
 
         override fun observeAll(): Flow<List<LibraryItem>> = items
+        override suspend fun awaitLoaded() = Unit
         override suspend fun get(itemId: String): LibraryItem? = item
         override suspend fun createDocument(displayName: String?): LibraryItem = item
         override suspend fun delete(itemId: String): Boolean = true

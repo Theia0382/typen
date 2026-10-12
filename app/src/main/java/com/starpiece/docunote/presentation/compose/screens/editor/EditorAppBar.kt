@@ -106,8 +106,8 @@ import com.starpiece.docunote.domain.layout.PageFlowAxis
  * @param onUndo Undo 버튼 콜백 — 호출자가 단일 Undo dispatch 로 연결
  * @param onRedo Redo 버튼 콜백 — 호출자가 단일 Redo dispatch 로 연결
  * @param onNavigateUp 뒤로가기 액션 (NavController.popBackStack)
- * @param onPdfExport "PDF로 내보내기" 메뉴 콜백 — 호출자가 SAF
- *   `CreateDocument(application/pdf)` launcher 를 트리거하고 [PdfExporter.export] 직접 호출
+ * @param onPdfExport "PDF로 내보내기" 메뉴 콜백 — 호출자가 SAF `CreateDocument(application/pdf)` launcher 를 트리거하고,
+ *   선택기 결과를 메모리의 현재 문서와 함께 SAF 결선 컴포넌트(`SafDocumentTransfers.exportDocumentPdf`)에 넘긴다
  * @param saveFailureMessage [SavingState.Error] 팝업 "에러 전문 보기" 다이얼로그 문면 —
  *   Error 일 때만 host 가 상세 표면 정본 함수(`composeSaveFailureDetail` — 분류 문면 + 진단 코드)로
  *   산출해 내려준다 (null = Error 아님)
