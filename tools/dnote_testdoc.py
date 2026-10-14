@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""측정용 합성 시험 문서 생성기 — .dnote 2.7 파일을 결정론적으로 만든다. 묶음은 둘이다(--set).
+"""측정용 합성 시험 문서 생성기 — .dnote 2.7 · 3.0 파일을 결정론적으로 만든다. 묶음은 셋이다(--set).
 
 출력 (--out 디렉터리):
   --set memory (기본) — 메모리 측정
@@ -11,16 +11,23 @@
   frame-mixed.dnote      A4 12 페이지, 페이지마다 첫 단락 "프레임 측정 시험 문서 — N 쪽" + 혼합 문장 단락 13 개(12 pt),
                          본문 아래쪽 40 % 에 합성 손글씨 획 20 개, 1 쪽 가운데 위(중심 = 페이지 0.5, 0.45)에 사각형 하나,
                          3 · 7 쪽 본문 위쪽에 합성 사진 1600 × 1200
+  --set scale — 규모 목표 메모리 측정(사진 축은 memory 묶음의 mem-images 를 함께 쓴다)
+  scale-text.dnote       A4 1,000 페이지, 페이지마다 첫 단락 "메모리 측정 시험 문서 — N 쪽" + 혼합 문장 단락 9 개(12 pt) —
+                         단락 10,000 개, 한 페이지 본문 안에 드는 분량, 획 · 이미지 없음 (2.7)
+  scale-handwriting.dnote  A4 1,000 페이지, 페이지마다 합성 손글씨 획 100 개(점 40 ~ 160 개) — 획 100,000 개 (3.0 — 2.7 이면
+                         document.json 이 Import 게이트의 2.x 합 상한을 넘는다)
+  scale-mixed.dnote      A4 100 페이지, 페이지마다 scale-text 와 같은 단락 10 개 + 본문 아래쪽 40 % 에 합성 손글씨 획 20 개,
+                         10 · 20 · … · 100 쪽에 합성 사진 1600 × 1200, 1 쪽에 사각형 하나 (2.7)
 
 사용:
-  python3 tools/dnote_testdoc.py --out <디렉터리> [--set memory|frame] [--rng-seed 346]
+  python3 tools/dnote_testdoc.py --out <디렉터리> [--set memory|frame|scale] [--rng-seed 346]
   python3 tools/dnote_testdoc.py --self-test
 
 같은 --rng-seed 면 같은 실행 환경(Python · libm)에서 document.json 바이트가 같다 — 획 좌표 · 필압이 math.sin 을 거쳐
 버림 · 반올림되므로 libm 이 다른 호스트에서는 드물게 끝자리가 어긋날 수 있다. JPEG 바이트는 NumPy · Pillow · libjpeg 판에 따라 다를
 수 있어 .dnote 파일 전체의 바이트 동일은 보장하지 않는다(픽셀 크기 · 장 수 · 획 수 · 점 수는 같다).
 
-wire 형태의 정본은 docs/Specs/dnote/dnote-format-spec.md(§2 · §3 · §4 · §5 · §6)다 — 이 생성기는 그 Spec 을 따르는 별개의
+wire 형태의 정본은 docs/Specs/dnote/dnote-format-spec.md(§2 · §3 · §4 · §5 · §6, 3.0 항목 · 레코드 부호는 §16 · §17)다 — 이 생성기는 그 Spec 을 따르는 별개의
 writer 이고, 앱이 실제로 읽는지는 실기기에서 확인한다. §3.2 의 UTF-8 이름 플래그(bit 11)는 Python zipfile 이 ASCII
 이름에서 끄므로 싣지 않는다 — 항목 이름이 모두 ASCII 라 reader 가 읽는 이름은 같다. 아래 리터럴은 앱 기본값의 사본이며
 시험 데이터의 값이다(앱 쪽 값이 바뀌어도 생성 문서는 여전히 유효하고, 측정 비교성을 위해 따라 바꾸지 않는다):
@@ -28,6 +35,9 @@ writer 이고, 앱이 실제로 읽는지는 실기기에서 확인한다. §3.2
   빈 문단 · run 서식   — Document.createEmpty (Document.kt) · TextFormat.DOCUMENT_DEFAULT (TextFormat.kt, fontSize 24)
   획 bounds 의 +1      — StrokeElement.create · RectEMU.EPSILON (RectEMU.kt)
   획 최소 점 수 2      — HandwritingViewModel MIN_VALID_POINT_COUNT
+  획 LOD 허용 오차 1,440 EMU · 필압 255 단계 — LodFactory.STROKE_TOLERANCE_EMU · PRESSURE_STEPS
+                       (app/src/main/java/com/starpiece/docunote/domain/document/body/LodFactory.kt — 3.0 의 LOD 레코드는
+                       앱이 만드는 LOD 와 같아야 하므로 이 둘과 솎기 산술을 그대로 옮겼다. 앱이 바꾸면 따라 바꾼다)
 
 요구: Python 3.10+, Pillow 10.1+(FreeType — 크기를 받는 기본 글꼴), NumPy(사용자 site-packages 에 있으면 `python3 -I` 로
 돌리지 않는다).
@@ -44,16 +54,18 @@ import json
 import math
 import os
 import random
+import struct
 import sys
 import uuid
 import zipfile
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 MIMETYPE = b"application/vnd.docunote.document+zip"
-FORMAT_VERSION = "2.7"
+FORMAT_V27 = "2.7"
+FORMAT_V30 = "3.0"
 FIXED_TIMESTAMP = "2026-10-09T00:00:00Z"
 ZIP_DATE_TIME = (2026, 10, 9, 0, 0, 0)
 
@@ -105,6 +117,23 @@ FRAME_SENTENCES = [
     "도형과 이미지는 페이지 안에서 옮기고 크기를 바꿀 수 있다. ",
     "Frame time is measured while the page scrolls and zooms. ",
 ]
+
+# 규모 목표 메모리 측정 문서 — 규모의 정본은 tech-stack 의 목표(문서당 10,000 단락 · 획 100,000 개), 측정 정의는 QA 문서 "메모리 측정"
+SCALE_PAGES = 1_000
+SCALE_PARAGRAPHS_PER_PAGE = 10  # 머리 1 + 문장 9 — 1,000 쪽 × 10 = 단락 10,000
+SCALE_PARAGRAPH_MIN_CHARS = 50  # 문장 한두 개(한두 줄) — 10 단락이 한 페이지 본문(130 × 217 mm) 안에 든다
+SCALE_STROKES_PER_PAGE = STROKES_PER_PAGE  # 1,000 쪽 × 100 = 획 100,000
+SCALE_MIXED_PAGES = 100
+SCALE_MIXED_IMAGE_EVERY = 10  # 10 · 20 · … 쪽에 사진
+
+# 3.0 레코드 · LOD (형식 Spec §16 · §17, LodFactory 의 사본 — 머리 주석)
+STROKE_BODY_MAGIC = b"DNSB"
+STROKE_LOD_MAGIC = b"DNSL"
+RECORD_CODEC_VERSION = 1
+STROKE_TOLERANCE_EMU = 1_440
+PRESSURE_STEPS = 255
+STROKES_PART_TYPE = "application/vnd.docunote.strokes"
+STROKE_LOD_PART_TYPE = "application/vnd.docunote.stroke-lod"
 
 
 class SelfCheckError(Exception):
@@ -335,6 +364,132 @@ def synthetic_photo(width: int, height: int, seed: int, noise_sigma: float, labe
 
 
 # ---------------------------------------------------------------------------
+# 3.0 레코드 부호 (형식 Spec §17) · 획 LOD (LodFactory.strokeLod 이식)
+# ---------------------------------------------------------------------------
+
+
+def varint(value: int) -> bytes:
+    """부호 없는 LEB128 — 7 bit 씩, 최상위 비트 = 이어짐. 0 ≤ value < 2**64."""
+    if not 0 <= value < 1 << 64:
+        raise ValueError(f"varint 범위 밖: {value}")
+    out = bytearray()
+    while True:
+        byte = value & 0x7F
+        value >>= 7
+        if value:
+            out.append(byte | 0x80)
+        else:
+            out.append(byte)
+            return bytes(out)
+
+
+def zigzag(value: int) -> int:
+    """부호 있는 값 → 부호 없는 값: 0 → 0, −1 → 1, 1 → 2, −2 → 3 …"""
+    return value << 1 if value >= 0 else ((-value) << 1) - 1
+
+
+def record_entry(magic: bytes, records: list[tuple[str, bytes]]) -> bytes:
+    """항목 = 매직 4 B · 부호 판 1 B · 레코드 수 varint · (keyLen varint · key UTF-8 · payloadLen varint · payload) × 수."""
+    out = bytearray(magic)
+    out.append(RECORD_CODEC_VERSION)
+    out += varint(len(records))
+    for key, payload in records:
+        key_bytes = key.encode("utf-8")
+        out += varint(len(key_bytes)) + key_bytes + varint(len(payload)) + payload
+    return bytes(out)
+
+
+def stroke_body_payload(rel_points: list[tuple[int, int, float, int]]) -> bytes:
+    """원본 payload = n varint · n × (zigzag Δx · zigzag Δy · 필압 f32 big-endian · zigzag Δt) — 차분은 직전 점 기준(첫 점은 0)."""
+    out = bytearray(varint(len(rel_points)))
+    px = py = pt = 0
+    for x, y, pressure, t in rel_points:
+        out += varint(zigzag(x - px)) + varint(zigzag(y - py)) + struct.pack(">f", pressure) + varint(zigzag(t - pt))
+        px, py, pt = x, y, t
+    return bytes(out)
+
+
+def quantize_pressure(pressure: float) -> int:
+    """LodFactory.quantizePressure — f32 필압을 [0, 1] 로 자르고 f32 로 255 를 곱해 0.5 올림(Kotlin roundToInt)."""
+    p = min(max(np.float32(pressure), np.float32(0.0)), np.float32(1.0))
+    return math.floor(float(np.float32(p) * np.float32(PRESSURE_STEPS)) + 0.5)
+
+
+def stroke_lod(rel_points: list[tuple[int, int, float, int]]) -> list[tuple[int, int, int]]:
+    """LodFactory.strokeLod — 양 끝을 남기고 Douglas–Peucker(허용 오차 STROKE_TOLERANCE_EMU)로 솎는다.
+
+    산술은 앱과 같은 순서의 Double(float) 이다 — cross² ≤ tol² × len² 비교, 가장 먼 점은 엄격한 > 로 갱신(같으면 앞 점).
+    """
+    n = len(rel_points)
+    xs = [p[0] for p in rel_points]
+    ys = [p[1] for p in rel_points]
+    for v in xs + ys:
+        if not -(1 << 31) <= v < 1 << 31:
+            raise SelfCheckError(f"획 상대 좌표가 Int 범위를 넘는다: {v}")
+    keep = [False] * n
+    if n > 0:
+        keep[0] = True
+        keep[n - 1] = True
+        tolerance = float(STROKE_TOLERANCE_EMU)
+        tolerance_squared = tolerance * tolerance
+        stack = [(0, n - 1)]
+        while stack:
+            start, end = stack.pop()
+            if end - start < 2:
+                continue
+            ax = float(xs[start])
+            ay = float(ys[start])
+            dx = float(xs[end]) - ax
+            dy = float(ys[end]) - ay
+            length_squared = dx * dx + dy * dy
+            farthest = -1
+            farthest_value = -1.0
+            for i in range(start + 1, end):
+                px = float(xs[i]) - ax
+                py = float(ys[i]) - ay
+                if length_squared == 0.0:
+                    value = px * px + py * py
+                else:
+                    cross = dx * py - dy * px
+                    value = cross * cross
+                if value > farthest_value:
+                    farthest_value = value
+                    farthest = i
+            threshold = tolerance_squared if length_squared == 0.0 else tolerance_squared * length_squared
+            if farthest_value <= threshold:
+                continue
+            keep[farthest] = True
+            stack.append((start, farthest))
+            stack.append((farthest, end))
+    return [(xs[i], ys[i], quantize_pressure(rel_points[i][2])) for i in range(n) if keep[i]]
+
+
+def stroke_lod_payload(lod: list[tuple[int, int, int]]) -> bytes:
+    """LOD payload = n varint · n × (zigzag Δx · zigzag Δy · 필압 단계 u8) — 차분은 직전 점 기준(첫 점은 0)."""
+    out = bytearray(varint(len(lod)))
+    px = py = 0
+    for x, y, step in lod:
+        out += varint(zigzag(x - px)) + varint(zigzag(y - py)) + bytes([step])
+        px, py = x, y
+    return bytes(out)
+
+
+def to_v3_stroke(ids: Ids, stroke_json: dict) -> tuple[dict, str, bytes, bytes, int]:
+    """2.7 획 객체(절대 점) → (3.0 획 머리, 원본 키, 원본 payload, LOD payload, LOD 점 수).
+
+    원본 · LOD 점은 bounds 좌상단 기준 상대 EMU 다(형식 Spec §6.6.2 · §17.2).
+    """
+    bounds = stroke_json["bounds"]
+    left, top = bounds["left"], bounds["top"]
+    rel = [(p["x"] - left, p["y"] - top, p["pressure"], p["timestamp"]) for p in stroke_json["points"]]
+    key = f"stroke-{ids.new()}"
+    head = {k: v for k, v in stroke_json.items() if k != "points"}
+    head["body"] = key
+    lod = stroke_lod(rel)
+    return head, key, stroke_body_payload(rel), stroke_lod_payload(lod), len(lod)
+
+
+# ---------------------------------------------------------------------------
 # 컨테이너
 # ---------------------------------------------------------------------------
 
@@ -345,14 +500,18 @@ class Built:
     document_json: bytes
     media: list[tuple[str, bytes]]
     stats: dict
+    format_version: str = FORMAT_V27
+    page_entries: list[tuple[str, bytes, bytes]] = field(default_factory=list)  # (pageId, 원본 항목, LOD 항목) — 3.0 만
 
 
 def sha256_hex(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def self_check(document: dict, media_keys: set[str]) -> None:
+def self_check(document: dict, media_keys: set[str], stroke_bodies: set[str] | None = None) -> None:
+    """stroke_bodies 가 있으면 3.0 — 획 객체는 점 대신 body 를 싣고, body 는 문서 안에서 유일하며 레코드가 있어야 한다."""
     seen: set[str] = set()
+    seen_bodies: set[str] = set()
 
     def unique(kind: str, value: str) -> None:
         if value in seen:
@@ -373,7 +532,15 @@ def self_check(document: dict, media_keys: set[str]) -> None:
                 unique("run", run["id"])
         for e in p["overlays"]:
             unique("element", e["id"])
-            if e["type"] == "stroke":
+            if e["type"] == "stroke" and stroke_bodies is not None:
+                if "points" in e:
+                    raise SelfCheckError(f"3.0 획 객체가 점을 싣는다: {e['id']}")
+                if e["body"] in seen_bodies:
+                    raise SelfCheckError(f"중복 body: {e['body']}")
+                seen_bodies.add(e["body"])
+                if e["body"] not in stroke_bodies:
+                    raise SelfCheckError(f"body 레코드 없음: {e['body']}")
+            elif e["type"] == "stroke":
                 if len(e["points"]) < MIN_STROKE_POINTS:
                     raise SelfCheckError(f"점 수 부족: {e['id']}")
                 if e["bounds"] != stroke_bounds(e["points"]):
@@ -399,6 +566,13 @@ def container_bytes(built: Built) -> bytes:
         for key, data in built.media:
             put(key, data, zipfile.ZIP_STORED)
             parts.append({"name": key, "type": "image/jpeg", "required": False, "checksum": "sha256:" + sha256_hex(data)})
+        if built.page_entries and built.format_version != FORMAT_V30:
+            raise SelfCheckError("페이지 획 항목은 3.0 문서에만 있다")
+        for page_id, strokes_entry, lod_entry in built.page_entries:
+            for name, data, part_type in ((f"pages/{page_id}/strokes", strokes_entry, STROKES_PART_TYPE),
+                                          (f"pages/{page_id}/lod", lod_entry, STROKE_LOD_PART_TYPE)):
+                put(name, data, zipfile.ZIP_STORED)
+                parts.append({"name": name, "type": part_type, "required": True, "checksum": "sha256:" + sha256_hex(data)})
         put("document.json", built.document_json, zipfile.ZIP_DEFLATED)
         parts.insert(0, {
             "name": "document.json",
@@ -408,7 +582,7 @@ def container_bytes(built: Built) -> bytes:
         })
         manifest = {
             "format": "dnote",
-            "formatVersion": FORMAT_VERSION,
+            "formatVersion": built.format_version,
             "appVersion": "dnote_testdoc",
             "displayName": built.name,
             "createdAt": FIXED_TIMESTAMP,
@@ -420,11 +594,15 @@ def container_bytes(built: Built) -> bytes:
     return out.getvalue()
 
 
-def finish(name: str, ids: Ids, pages: list[dict], media: list[tuple[str, bytes]], stats: dict) -> Built:
+def finish(name: str, ids: Ids, pages: list[dict], media: list[tuple[str, bytes]], stats: dict,
+           page_entries: list[tuple[str, bytes, bytes]] | None = None, stroke_bodies: set[str] | None = None) -> Built:
+    """page_entries 가 있으면 3.0 문서다(stroke_bodies = 레코드를 쓴 원본 키 전부)."""
     document = {"id": ids.new(), "pages": pages, "metadata": None}
-    self_check(document, {key for key, _ in media})
+    self_check(document, {key for key, _ in media}, stroke_bodies if page_entries is not None else None)
     document_json = json.dumps(document, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    return Built(name, document_json, media, stats)
+    if page_entries is None:
+        return Built(name, document_json, media, stats)
+    return Built(name, document_json, media, stats, FORMAT_V30, page_entries)
 
 
 # ---------------------------------------------------------------------------
@@ -499,6 +677,88 @@ def build_frame_mixed(rng_seed: int, page_count: int = FRAME_PAGES) -> Built:
     return finish("frame-mixed", ids, pages, media, stats)
 
 
+def scale_paragraphs(rng: random.Random, ids: Ids, page_number: int) -> list[dict]:
+    """머리 단락 1 + 문장 단락 9 — 문장 단락은 SCALE_PARAGRAPH_MIN_CHARS 자 이상이 될 때까지 문장을 쌓는다(한두 줄)."""
+    paragraphs = [text_paragraph(ids, f"메모리 측정 시험 문서 — {page_number} 쪽", RUN_FONT_SIZE)]
+    for _ in range(SCALE_PARAGRAPHS_PER_PAGE - 1):
+        text = ""
+        while len(text) < SCALE_PARAGRAPH_MIN_CHARS:
+            text += rng.choice(FRAME_SENTENCES)
+        paragraphs.append(text_paragraph(ids, text.rstrip(), RUN_FONT_SIZE))
+    return paragraphs
+
+
+def build_scale_text(rng_seed: int, page_count: int = SCALE_PAGES) -> Built:
+    rng = random.Random(rng_seed * 1000 + 5)
+    ids = Ids(rng)
+    pages = [page(ids, [], scale_paragraphs(rng, ids, number)) for number in range(1, page_count + 1)]
+    chars = sum(len(r["text"]) for p in pages for para in p["flow"]["paragraphs"] for r in para["runs"])
+    stats = {"pages": page_count, "paragraphs": page_count * SCALE_PARAGRAPHS_PER_PAGE, "chars": chars}
+    return finish("scale-text", ids, pages, [], stats)
+
+
+def build_scale_handwriting(rng_seed: int, page_count: int = SCALE_PAGES,
+                            strokes_per_page: int = SCALE_STROKES_PER_PAGE) -> Built:
+    """3.0 — 페이지마다 획을 만들고 바로 원본 · LOD 레코드로 부호화해 점 dict 를 페이지 단위로만 쥔다."""
+    rng = random.Random(rng_seed * 1000 + 6)
+    ids = Ids(rng)
+    clock = [TIMESTAMP_START]
+    pages = []
+    page_entries = []
+    bodies: set[str] = set()
+    points = lod_points = 0
+    for _ in range(page_count):
+        heads = []
+        body_records = []
+        lod_records = []
+        for stroke_json in handwriting_page_strokes(rng, ids, clock, strokes_per_page):
+            head, key, body_payload, lod_payload, lod_count = to_v3_stroke(ids, stroke_json)
+            heads.append(head)
+            body_records.append((key, body_payload))
+            lod_records.append((key, lod_payload))
+            bodies.add(key)
+            points += len(stroke_json["points"])
+            lod_points += lod_count
+        p = page(ids, heads)
+        pages.append(p)
+        page_entries.append((p["id"], record_entry(STROKE_BODY_MAGIC, body_records),
+                             record_entry(STROKE_LOD_MAGIC, lod_records)))
+    stats = {"pages": page_count, "strokes": len(bodies), "points": points, "lodPoints": lod_points,
+             "bodyEntryBytes": sum(len(b) for _, b, _ in page_entries),
+             "lodEntryBytes": sum(len(lod) for _, _, lod in page_entries),
+             "maxEntryBytes": max((max(len(b), len(lod)) for _, b, lod in page_entries), default=0)}
+    built = finish("scale-handwriting", ids, pages, [], stats, page_entries, bodies)
+    built.stats["documentJsonBytes"] = len(built.document_json)
+    return built
+
+
+def build_scale_mixed(rng_seed: int, page_count: int = SCALE_MIXED_PAGES) -> Built:
+    rng = random.Random(rng_seed * 1000 + 7)
+    ids = Ids(rng)
+    clock = [TIMESTAMP_START]
+    pages = []
+    media = []
+    for number in range(1, page_count + 1):
+        paragraphs = scale_paragraphs(rng, ids, number)
+        overlays = []
+        if number == 1:
+            cx = PAGE_WIDTH // 2
+            overlays.append(rect_shape(ids, cx - FRAME_RECT_WIDTH // 2, FRAME_RECT_CENTER_Y - FRAME_RECT_HEIGHT // 2,
+                                       cx + FRAME_RECT_WIDTH // 2, FRAME_RECT_CENTER_Y + FRAME_RECT_HEIGHT // 2))
+        if number % SCALE_MIXED_IMAGE_EVERY == 0:
+            w, h = FRAME_IMAGE_SIZE
+            key = f"media/img-{ids.new()}.jpg"
+            media.append((key, synthetic_photo(w, h, seed=rng.getrandbits(32), noise_sigma=FRAME_NOISE_SIGMA,
+                                               label=f"scale-mixed p{number}  {w} x {h}")))
+            overlays.append(image_element(ids, key, w, h, None))
+        overlays += handwriting_page_strokes(rng, ids, clock, FRAME_STROKES_PER_PAGE,
+                                             top=FRAME_STROKE_TOP, height=FRAME_STROKE_HEIGHT)
+        pages.append(page(ids, overlays, paragraphs))
+    stats = {"pages": page_count, "paragraphs": page_count * SCALE_PARAGRAPHS_PER_PAGE, "shapes": 1,
+             "images": len(media), "strokes": page_count * FRAME_STROKES_PER_PAGE}
+    return finish("scale-mixed", ids, pages, media, stats)
+
+
 NOISE_SIGMA = 6.0  # 4000 × 3000 품질 90 에서 장당 약 3.2 MB 가 되는 잡음 세기(목표 장당 2.5 ~ 4 MB)
 MEM_IMAGE_SPECS = [(4000, 3000, None)] * 40
 VISUAL_IMAGE_SPECS = [
@@ -510,7 +770,11 @@ VISUAL_IMAGE_SPECS = [
 
 
 def build_set(name: str, rng_seed: int) -> list[Built]:
-    return build_all(rng_seed) if name == "memory" else [build_frame_mixed(rng_seed)]
+    if name == "memory":
+        return build_all(rng_seed)
+    if name == "scale":
+        return [build_scale_text(rng_seed), build_scale_handwriting(rng_seed), build_scale_mixed(rng_seed)]
+    return [build_frame_mixed(rng_seed)]
 
 
 def build_all(rng_seed: int) -> list[Built]:
@@ -565,7 +829,7 @@ def run_self_test() -> int:
                 else zipfile.ZIP_DEFLATED
             check(info.compress_type == expected, f"압축 방식: {info.filename}")
         manifest = json.loads(zf.read("manifest.json"))
-        check(manifest["formatVersion"] == FORMAT_VERSION and manifest["format"] == "dnote", "manifest 머리")
+        check(manifest["formatVersion"] == FORMAT_V27 and manifest["format"] == "dnote", "manifest 머리")
         for part in manifest["parts"]:
             check(part["checksum"] == "sha256:" + sha256_hex(zf.read(part["name"])), f"체크섬: {part['name']}")
         check(manifest["parts"][0]["name"] == "document.json" and manifest["parts"][0]["required"] is True,
@@ -606,14 +870,122 @@ def run_self_test() -> int:
     frame_bytes = len(container_bytes(frame))
     check(frame_bytes <= FRAME_MAX_BYTES, f"프레임 문서 크기 {frame_bytes} B > {FRAME_MAX_BYTES} B")
 
+    run_v3_self_test(check)
     print("self-test: OK")
     return 0
+
+
+def run_v3_self_test(check) -> None:
+    """3.0 레코드 부호 · LOD 이식 · 컨테이너 · 기존 산출 무변경 · 규모 문서. 오라클은 손으로 얻은 독립 리터럴이다."""
+    # T1 varint
+    for value, expected in ((0, b"\x00"), (127, b"\x7f"), (128, b"\x80\x01"), (300, b"\xac\x02")):
+        check(varint(value) == expected, f"T1 varint({value}) = {varint(value).hex()}")
+    # T2 zigzag
+    for value, expected in ((0, 0), (-1, 1), (1, 2), (-2, 3), (2147483647, 4294967294)):
+        check(zigzag(value) == expected, f"T2 zigzag({value}) = {zigzag(value)}")
+
+    # T3 LOD 솎기 — 손으로 계산한 입력
+    def lod_xy(points: list[tuple[int, int]]) -> list[tuple[int, int]]:
+        return [(x, y) for x, y, _ in stroke_lod([(x, y, 0.5, 0) for x, y in points])]
+    line = [(0, 0), (1000, 0), (2000, 0), (3000, 0), (4000, 0)]
+    check(lod_xy(line) == [(0, 0), (4000, 0)], f"T3 일직선: {lod_xy(line)}")
+    bent = [(0, 0), (5000, 2000), (10000, 0)]
+    check(lod_xy(bent) == bent, f"T3 꺾임 2,000: {lod_xy(bent)}")
+    shallow = [(0, 0), (5000, 1000), (10000, 0)]
+    check(lod_xy(shallow) == [(0, 0), (10000, 0)], f"T3 꺾임 1,000: {lod_xy(shallow)}")
+
+    # T4 필압 양자화 — 0.7 · 0.9 는 f32 필압을 f64 로 곱한 잘못된 이식(178 · 229)을 가르는 leg
+    for pressure, expected in ((0.5, 128), (0.3, 77), (0.7, 179), (0.9, 230)):
+        check(quantize_pressure(pressure) == expected, f"T4 필압 {pressure} → {quantize_pressure(pressure)}")
+
+    # T8 레코드 바이트 — 형식 Spec §17 문면에서 손으로 부호화한 리터럴
+    check(record_entry(b"DNSB", [("k", b"\x01")]) == b"DNSB\x01\x01\x01k\x01\x01", "T8 항목 틀")
+    payload = stroke_body_payload([(0, 0, 0.5, 1000), (10, -3, 0.25, 1008)])
+    check(payload == bytes.fromhex("0200003f000000d00f14053e80000010"), f"T8 원본 payload: {payload.hex()}")
+
+    # T5 3.0 컨테이너
+    small = build_scale_handwriting(346, page_count=3, strokes_per_page=5)
+    data = container_bytes(small)
+    with zipfile.ZipFile(io.BytesIO(data)) as zf:
+        infos = zf.infolist()
+        names = [i.filename for i in infos]
+        check(names[0] == "mimetype" and names[-2:] == ["document.json", "manifest.json"], f"T5 항목 순서: {names}")
+        page_names = names[1:-2]
+        check(len(page_names) == 6, f"T5 페이지 항목 수: {page_names}")
+        for i in range(0, 6, 2):
+            check(page_names[i].endswith("/strokes") and page_names[i + 1] == page_names[i][:-len("strokes")] + "lod",
+                  f"T5 페이지 항목 쌍: {page_names[i:i + 2]}")
+        for info in infos:
+            expected = zipfile.ZIP_DEFLATED if info.filename.endswith(".json") else zipfile.ZIP_STORED
+            check(info.compress_type == expected, f"T5 압축 방식: {info.filename}")
+        manifest = json.loads(zf.read("manifest.json"))
+        check(manifest["formatVersion"] == FORMAT_V30, "T5 formatVersion")
+        check({p["name"] for p in manifest["parts"]} == set(names[1:-1]), "T5 parts 이름")
+        for part in manifest["parts"]:
+            check(part["checksum"] == "sha256:" + sha256_hex(zf.read(part["name"])), f"T5 체크섬: {part['name']}")
+            check(part["required"] is True, f"T5 required: {part['name']}")
+        document = json.loads(zf.read("document.json"))
+        heads = [e for p in document["pages"] for e in p["overlays"]]
+        check(len(heads) == 15 and all("points" not in e and e["body"].startswith("stroke-") for e in heads),
+              "T5 획 머리")
+        check(len({e["body"] for e in heads}) == 15, "T5 body 유일")
+        for p in document["pages"]:
+            for name, magic in (("strokes", STROKE_BODY_MAGIC), ("lod", STROKE_LOD_MAGIC)):
+                entry = zf.read(f"pages/{p['id']}/{name}")
+                check(entry[:4] == magic and entry[4] == RECORD_CODEC_VERSION, f"T5 매직 · 판: {p['id']}/{name}")
+                check(entry[5] == 5, f"T5 레코드 수: {p['id']}/{name}")
+                pos = 6
+                keys = []
+                for _ in range(5):
+                    key_len = entry[pos]
+                    keys.append(entry[pos + 1:pos + 1 + key_len].decode("utf-8"))
+                    pos += 1 + key_len
+                    payload_len, shift = 0, 0
+                    while True:
+                        byte = entry[pos]
+                        pos += 1
+                        payload_len |= (byte & 0x7F) << shift
+                        shift += 7
+                        if not byte & 0x80:
+                            break
+                    pos += payload_len
+                check(pos == len(entry), f"T5 항목 끝 남는 바이트: {p['id']}/{name}")
+                check(keys == [e["body"] for e in p["overlays"]], f"T5 레코드 key 순서: {p['id']}/{name}")
+    check(build_scale_handwriting(346, page_count=3, strokes_per_page=5).document_json == small.document_json,
+          "T5 같은 씨앗의 document.json 이 다르다")
+
+    # T6 기존 산출 무변경 — 커밋된 프레임 측정 fixture 안 document.json 과 대조
+    fixture = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "benchmark", "src", "main", "assets",
+                           "fixtures", "frame-mixed.dnote")
+    with zipfile.ZipFile(fixture) as zf:
+        fixture_json = zf.read("document.json")
+    check(sha256_hex(build_frame_mixed(346).document_json) == sha256_hex(fixture_json),
+          "T6 프레임 문서의 document.json 이 커밋된 fixture 와 다르다 — 회귀이거나, 획 좌표가 libm 에 따라 끝자리가 어긋나는 "
+          "다른 호스트에서 실행한 것이다")
+
+    # T7 규모
+    text = build_scale_text(346)
+    text_doc = json.loads(text.document_json)
+    check(len(text_doc["pages"]) == SCALE_PAGES, "T7 텍스트 쪽 수")
+    check(sum(len(p["flow"]["paragraphs"]) for p in text_doc["pages"]) == 10_000, "T7 텍스트 단락 수")
+    check(text_doc["pages"][0]["flow"]["paragraphs"][0]["runs"][0]["text"] == "메모리 측정 시험 문서 — 1 쪽", "T7 머리 단락")
+    check(all(p["overlays"] == [] for p in text_doc["pages"]), "T7 텍스트 문서에 overlay 가 있다")
+    hand = json.loads(small.document_json)  # 쪽당 획 수만 — 전체 규모는 실행 출력 stats
+    check(all(len(p["overlays"]) == 5 for p in hand["pages"]), "T7 손글씨 축소판 쪽당 획 수")
+    check(sum(len(p["overlays"]) for p in json.loads(build_scale_handwriting(346, page_count=1).document_json)["pages"])
+          == 100, "T7 손글씨 쪽당 획 100")
+    mixed = build_scale_mixed(346)
+    mixed_doc = json.loads(mixed.document_json)
+    check(len(mixed_doc["pages"]) == SCALE_MIXED_PAGES and len(mixed.media) == 10, "T7 혼합 쪽 수 · 사진 수")
+    check([n for n, p in enumerate(mixed_doc["pages"], 1) if any(e["type"] == "image" for e in p["overlays"])]
+          == list(range(10, 101, 10)), "T7 혼합 사진 쪽")
+    check(all(len(p["flow"]["paragraphs"]) == 10 for p in mixed_doc["pages"]), "T7 혼합 쪽당 단락 수")
 
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description="측정용 합성 .dnote 생성기 (메모리 · 프레임 시간)")
     parser.add_argument("--out", help="출력 디렉터리")
-    parser.add_argument("--set", choices=["memory", "frame"], default="memory", help="문서 묶음 (기본 memory)")
+    parser.add_argument("--set", choices=["memory", "frame", "scale"], default="memory", help="문서 묶음 (기본 memory)")
     parser.add_argument("--rng-seed", type=int, default=346)
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args(argv)
