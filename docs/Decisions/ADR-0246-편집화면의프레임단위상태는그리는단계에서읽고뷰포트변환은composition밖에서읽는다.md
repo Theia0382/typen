@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted (3항의 배율 · 이동 · 변환 원점을 블록형 graphicsLayer 가 layer 속성 갱신 단계에서 읽는 부분 · 5항 — [ADR-0248](/Decisions/ADR-0248-편집화면뷰포트변환은명시GraphicsLayer속성으로배치단계에서반영한다) 로 부분 대체) |
+| 상태 | Accepted (3항의 배율 · 이동 · 변환 원점을 블록형 graphicsLayer 가 layer 속성 갱신 단계에서 읽는 부분 · 5항 — [ADR-0248](/Decisions/ADR-0248-편집화면뷰포트변환은명시GraphicsLayer속성으로배치단계에서반영한다) 로, 3항의 나머지(padded 크기와 content origin 배치의 가시 크기를 layout 블록이 읽는 부분) — [ADR-0250](/Decisions/ADR-0250-편집화면변환노드의여백은viewport를최소배율로나눈값으로배율과무관하게둔다) 로 부분 대체) |
 | 결정일 | 2026-10-11 |
 | 이슈 | DOCUNOTE-309 |
 | 관련 모듈 | UI 조립 (Editor 화면 · 콘텐츠 캔버스), Rendering (화면 합성층) |

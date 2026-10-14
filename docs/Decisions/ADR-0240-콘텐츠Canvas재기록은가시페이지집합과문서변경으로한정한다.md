@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted |
+| 상태 | Accepted (2항의 배치 값(가시 크기 offset) — [ADR-0250](/Decisions/ADR-0250-편집화면변환노드의여백은viewport를최소배율로나눈값으로배율과무관하게둔다) 로 부분 대체) |
 | 결정일 | 2026-10-11 |
 | 이슈 | DOCUNOTE-290 |
 | 관련 모듈 | Rendering (화면 합성층), UI 조립 (Editor 콘텐츠 캔버스) |
