@@ -7,13 +7,12 @@ import org.junit.Test
 /**
  * [TransformState.graphicsLayerSpec] 의 `maxNodeExtentPx` 절사 단위 테스트.
  *
- * padded 치수(`cumulativeContentPx + 2 * visibleSize`)가 예산을 초과하는 구간에서
- * [GraphicsLayerSpec.paddedWidth]/[GraphicsLayerSpec.paddedHeight] 가 예산으로 절사되고,
- * `originFractionX/Y`(= `Px/paddedW`, `Py/paddedH`) 는 절사된 padded 를 분모로 삼아
- * `fraction * padded == Px/Py` 등식을 유지함을 봉인한다. translation 은 padded 를 참조하지
- * 않으므로 절사 발동 여부와 무관하게 원래 산식 그대로다.
+ * padded 치수(`cumulativeContentPx + 2 * 여백`, 여백 = `ceil(viewport / MIN_SCALE)`)가 예산을
+ * 초과하는 구간에서 [GraphicsLayerSpec.paddedWidth]/[GraphicsLayerSpec.paddedHeight] 가 예산으로
+ * 절사됨을 봉인한다. pivot(`originScreenX/Y` — layer-local px) · content origin(`contentOriginX/Y`) ·
+ * translation 은 padded 를 참조하지 않으므로 절사 발동 여부와 무관하게 원래 값 그대로다.
  *
- * 오라클은 독립 손계산 리터럴이다 — production 산식(`min(cum + 2*visible, budget)`)을 테스트
+ * 오라클은 독립 손계산 리터럴이다 — production 산식(`min(cum + 2*margin, budget)`)을 테스트
  * 안에서 재유도하지 않는다.
  */
 class TransformStateNodeExtentClampTest : BaseTest() {
@@ -26,8 +25,8 @@ class TransformStateNodeExtentClampTest : BaseTest() {
     }
 
     @Test
-    fun `절사 발동 구간 — paddedWidth Height 가 예산으로 절사되고 fraction 은 padded 를 분모로 유지`() {
-        // cum 20,000 x 50,000, viewport 2000 x 1000, scale=1 → padded raw = 24,000 x 52,000
+    fun `절사 발동 구간 — paddedWidth Height 가 예산으로 절사되고 pivot 과 content origin 은 그대로`() {
+        // cum 20,000 x 50,000, viewport 2000 x 1000 → 여백 8,000 x 4,000, padded raw = 36,000 x 58,000
         //   (둘 다 예산 10,000 초과) → 절사 후 10,000 x 10,000.
         val offsetX = 300f
         val offsetY = 150f
@@ -46,34 +45,23 @@ class TransformStateNodeExtentClampTest : BaseTest() {
         // originScreenX/Y = viewport/2 (절사 무관 원값).
         assertEquals("originScreenX == viewportW/2", 1000f, spec.originScreenX, 0.0001f)
         assertEquals("originScreenY == viewportH/2", 500f, spec.originScreenY, 0.0001f)
-        // fraction = Px / paddedWidth(절사값) — 절사된 분모를 그대로 반영.
-        assertEquals("originFractionX == 1000/10000", 0.1f, spec.originFractionX, 0.000001f)
-        assertEquals("originFractionY == 500/10000", 0.05f, spec.originFractionY, 0.000001f)
-        // translation 은 padded 무의존 — visibleW/H = viewport/scale = (2000, 1000) 그대로 소비.
-        assertEquals("translationX padded 무의존", -2300f, spec.translationX, 0.0001f)
-        assertEquals("translationY padded 무의존", -1150f, spec.translationY, 0.0001f)
-
-        // fraction * padded == Px/Py 보존 — 절사가 양쪽(분자 유래 padded, 분모 padded)에 같은 값으로
-        //   걸려 이 등식이 절사 발동 구간에서도 그대로 성립한다(keystone 오라클의 절사 발동 leg).
-        assertEquals(
-            "fraction * padded == Px",
-            spec.originScreenX, spec.originFractionX * spec.paddedWidth, 0.0001f
-        )
-        assertEquals(
-            "fraction * padded == Py",
-            spec.originScreenY, spec.originFractionY * spec.paddedHeight, 0.0001f
-        )
+        // content origin = 여백 — 절사 무관.
+        assertEquals("contentOriginX == 8000", 8_000f, spec.contentOriginX, 0.0001f)
+        assertEquals("contentOriginY == 4000", 4_000f, spec.contentOriginY, 0.0001f)
+        // translation 은 padded 무의존 — (-offset - 여백) × scale = (-300 - 8000, -150 - 4000).
+        assertEquals("translationX padded 무의존", -8_300f, spec.translationX, 0.0001f)
+        assertEquals("translationY padded 무의존", -4_150f, spec.translationY, 0.0001f)
     }
 
     @Test
     fun `inert leg — padded 가 예산 미만이면 절사 없이 원식 그대로`() {
-        // cum 3,000 x 4,000, viewport 2000 x 1000, scale=1 → padded raw = 7,000 x 6,000
+        // cum 3,000 x 4,000, viewport 500 x 250 → 여백 2,000 x 1,000, padded raw = 7,000 x 6,000
         //   (둘 다 예산 10,000 미만) → 절사 미발동, 원식과 동일.
         val state = TransformState(scale = 1f, offsetX = 0f, offsetY = 0f)
 
         val spec = state.graphicsLayerSpec(
-            viewportWidthPx = VIEWPORT_W,
-            viewportHeightPx = VIEWPORT_H,
+            viewportWidthPx = 500f,
+            viewportHeightPx = 250f,
             cumulativeContentWidthPx = 3_000f,
             cumulativeContentHeightPx = 4_000f,
             maxNodeExtentPx = BUDGET
@@ -86,7 +74,7 @@ class TransformStateNodeExtentClampTest : BaseTest() {
     @Test
     fun `P-EQ3 합성 오라클 — 절사 발동 리터럴에서도 graphicsLayer 합성이 contentToScreen 과 동치다`() {
         // cum 20,000 x 50,000 은 예산(10,000) 을 넘으므로 아래 전 scale 에서 절사가 발동한다
-        //   (visibleW/H 의 scale 기여와 무관 — cum 자체가 이미 예산을 넘는다).
+        //   (여백과 무관 — cum 자체가 이미 예산을 넘는다).
         val cumulativeW = 20_000f
         val cumulativeH = 50_000f
         val offsetX = -120f
@@ -114,16 +102,13 @@ class TransformStateNodeExtentClampTest : BaseTest() {
                 BUDGET, spec.paddedHeight, 0.0001f
             )
 
-            val visibleW = VIEWPORT_W / scale
-            val visibleH = VIEWPORT_H / scale
-            // pivot = fraction * padded — 절사된 padded 를 분모로 나눴다가 다시 곱해도 Px/Py 로
-            //   복원된다(위 테스트가 등식으로 확인한 성질의 재사용).
-            val pivotX = spec.originFractionX * spec.paddedWidth
-            val pivotY = spec.originFractionY * spec.paddedHeight
+            // pivot = layer-local px(originScreen) — 절사와 무관.
+            val pivotX = spec.originScreenX
+            val pivotY = spec.originScreenY
 
             for (c in contentPoints) {
-                val layerLocalX = c + visibleW
-                val layerLocalY = c + visibleH
+                val layerLocalX = c + spec.contentOriginX
+                val layerLocalY = c + spec.contentOriginY
                 val composedX = spec.translationX + spec.scale * layerLocalX + pivotX * (1f - spec.scale)
                 val composedY = spec.translationY + spec.scale * layerLocalY + pivotY * (1f - spec.scale)
 

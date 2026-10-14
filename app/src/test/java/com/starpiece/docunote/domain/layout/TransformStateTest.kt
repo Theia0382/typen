@@ -982,8 +982,9 @@ class TransformStateTest : BaseTest() {
     // ========================================================================
     // visibleSize 단일 산출 Tests (C1 — 가시 영역 content 치수 SSoT)
     //
-    // [TransformState.visibleSize] 가 `viewport / scale` 을 단일 산출하고, 동일 산식을
-    // [TransformState.graphicsLayerSpec] 가 경유하여 padded 치수를 도출함을 봉인한다.
+    // [TransformState.visibleSize] 가 `viewport / scale` 을 단일 산출함을 봉인하고,
+    // [TransformState.graphicsLayerSpec] 의 여백(padded 치수 · content origin · 이동량)은 가시 치수가
+    // 아니라 배율 무관 여백 `ceil(viewport / MIN_SCALE)` 임을 봉인한다.
     // 독립 리터럴 기대값으로 production 산식 재유도(replica) 없이 대조한다.
     // ========================================================================
 
@@ -1028,9 +1029,10 @@ class TransformStateTest : BaseTest() {
     }
 
     @Test
-    fun `graphicsLayerSpec padded dimensions are derived from visibleSize (SSoT)`() {
-        // graphicsLayerSpec 의 padded 치수가 visibleSize 단일 산출점을 경유함을 봉인 —
-        //   paddedW == cumulativeW + 2 * visibleSize().first (동일 산식 SSoT).
+    fun `graphicsLayerSpec 여백은 배율과 무관하게 viewport 를 최소 배율로 나눈 값이다`() {
+        // 여백 = ceil(viewport / MIN_SCALE) — viewport 2560 × 1600 이면 10,240 × 6,400 (수기 리터럴).
+        //   padded = 문서 + 2 × 여백, content origin = 여백, 이동량 = (-offset - 여백) × scale.
+        //   배율을 바꿔도 padded · content origin 은 같은 리터럴이다.
         val viewportW = 2560f
         val viewportH = 1600f
         val cumulativeW = 2314.96f
@@ -1038,7 +1040,6 @@ class TransformStateTest : BaseTest() {
 
         for (scale in floatArrayOf(0.25f, 0.42f, 0.5f, 1.0f, 2.0f, 4.0f)) {
             val state = TransformState(scale = scale, offsetX = 12.3f, offsetY = -45.6f)
-            val (visibleW, visibleH) = state.visibleSize(viewportW, viewportH)
             val spec = state.graphicsLayerSpec(
                 viewportWidthPx = viewportW,
                 viewportHeightPx = viewportH,
@@ -1047,24 +1048,33 @@ class TransformStateTest : BaseTest() {
                 maxNodeExtentPx = ContentCanvasNodeExtentBudget.MAX_NODE_EXTENT_PX
             )
 
+            assertEquals("contentOriginX == 10240 at scale=$scale", 10_240f, spec.contentOriginX, 0.0001f)
+            assertEquals("contentOriginY == 6400 at scale=$scale", 6_400f, spec.contentOriginY, 0.0001f)
+            assertEquals("paddedWidth == 2314.96 + 20480 at scale=$scale", 22_794.96f, spec.paddedWidth, 0.01f)
+            assertEquals("paddedHeight == 3274.02 + 12800 at scale=$scale", 16_074.02f, spec.paddedHeight, 0.01f)
             assertEquals(
-                "paddedWidth == cumulativeW + 2 * visibleSize.W at scale=$scale",
-                cumulativeW + 2f * visibleW, spec.paddedWidth, 0.01f
+                "translationX == (-12.3 - 10240) * scale at scale=$scale",
+                -10_252.3f * scale, spec.translationX, 0.01f
             )
             assertEquals(
-                "paddedHeight == cumulativeH + 2 * visibleSize.H at scale=$scale",
-                cumulativeH + 2f * visibleH, spec.paddedHeight, 0.01f
-            )
-            // translation 도 동일 visibleSize 를 소비함을 봉인.
-            assertEquals(
-                "translationX consumes visibleSize.W at scale=$scale",
-                (-state.offsetX - visibleW) * scale, spec.translationX, 0.01f
-            )
-            assertEquals(
-                "translationY consumes visibleSize.H at scale=$scale",
-                (-state.offsetY - visibleH) * scale, spec.translationY, 0.01f
+                "translationY == (45.6 - 6400) * scale at scale=$scale",
+                -6_354.4f * scale, spec.translationY, 0.01f
             )
         }
+    }
+
+    @Test
+    fun `graphicsLayerSpec 여백은 정수 px 로 올림한다`() {
+        // 소수 viewport — 1000.3 / 0.25 = 4001.2 → 4002, 700.1 / 0.25 = 2800.4 → 2801 (수기 리터럴).
+        val spec = TransformState(scale = 1.0f).graphicsLayerSpec(
+            viewportWidthPx = 1000.3f,
+            viewportHeightPx = 700.1f,
+            cumulativeContentWidthPx = 100f,
+            cumulativeContentHeightPx = 100f,
+            maxNodeExtentPx = ContentCanvasNodeExtentBudget.MAX_NODE_EXTENT_PX
+        )
+        assertEquals("contentOriginX == 4002", 4_002f, spec.contentOriginX, 0.0001f)
+        assertEquals("contentOriginY == 2801", 2_801f, spec.contentOriginY, 0.0001f)
     }
 
     // ========================================================================
@@ -1075,16 +1085,16 @@ class TransformStateTest : BaseTest() {
     // 동일 forward 모델을 인코딩함을 봉인한다 (정변환 단일 권위 INV-B).
     //
     // graphicsLayer 합성 의미론: layer-local 점 L 은 화면 screen = T + S·L + p·(1 − S) 로 매핑된다
-    //   (T = translation, S = scale, p = transformOrigin 의 layer-local pivot = originFraction·padded
-    //   = originScreen). content 점 c 는 layer-local 에서 content origin (visibleW/H) 만큼 이동한
-    //   L = c + visibleW 에 위치한다. 본 oracle 은 graphicsLayerSpec 산출 필드로 이 합성 의미론을
+    //   (T = translation, S = scale, p = layer-local pivot px = originScreen — 변환 layer 를 담는 노드가
+    //   viewport (0, 0) 에 놓인다). content 점 c 는 layer-local 에서 content origin(contentOriginX/Y)
+    //   만큼 이동한 L = c + contentOrigin 에 위치한다. 본 oracle 은 graphicsLayerSpec 산출 필드로 이 합성 의미론을
     //   적용한 결과가 production [contentToScreen] (4-arg) 와 동치임을 단정한다 — production 점변환
     //   산식 재유도(replica) 없이 graphicsLayer 합성 의미론 ↔ production 점변환을 직접 대조한다.
     // ========================================================================
 
     @Test
     fun `P-EQ3 graphicsLayerSpec composition matches contentToScreen across scale (both axes)`() {
-        // P-EQ3 — graphicsLayer 합성 (translation/scale/transformOrigin pivot) 결과 좌표가
+        // P-EQ3 — 변환 layer 합성 (translation/scale/pivot) 결과 좌표가
         // production contentToScreen (center-pivot, transformOrigin = Px/Py) 와 동치.
         val viewportW = 2330f
         val viewportH = 1494f
@@ -1103,20 +1113,15 @@ class TransformStateTest : BaseTest() {
                 cumulativeContentHeightPx = cumulativeH,
                 maxNodeExtentPx = ContentCanvasNodeExtentBudget.MAX_NODE_EXTENT_PX
             )
-            // content origin 의 layer-local 위치 = (visibleW, visibleH) = viewport/scale.
-            val visibleW = viewportW / scale
-            val visibleH = viewportH / scale
-            // graphicsLayer 합성 pivot (layer-local) — live EditorCanvas 는 transformOrigin 으로
-            //   fraction (originFractionX/Y) 을 전달하고 Compose 가 내부적으로 fraction · layerSize
-            //   로 환산한다. 본 oracle 도 그 fraction 경로 (originFraction · padded) 를 직접 환산해
-            //   live graphicsLayer 의 fraction 소비를 폐루프로 봉인한다 (originScreen 직접 사용 회피).
-            val pivotX = spec.originFractionX * spec.paddedWidth
-            val pivotY = spec.originFractionY * spec.paddedHeight
+            // 변환 layer pivot (layer-local px) — live EditorCanvas 는 명시 GraphicsLayer 의 pivotOffset 에
+            //   originScreen 을 그대로 준다.
+            val pivotX = spec.originScreenX
+            val pivotY = spec.originScreenY
 
             for (c in contentPoints) {
-                // content 점 c 의 layer-local 좌표.
-                val layerLocalX = c + visibleW
-                val layerLocalY = c + visibleH
+                // content 점 c 의 layer-local 좌표 — content origin 은 노드 안 (contentOriginX, contentOriginY).
+                val layerLocalX = c + spec.contentOriginX
+                val layerLocalY = c + spec.contentOriginY
                 // graphicsLayer 합성 의미론: screen = T + S·L + p·(1 − S).
                 val composedX = spec.translationX + spec.scale * layerLocalX + pivotX * (1f - spec.scale)
                 val composedY = spec.translationY + spec.scale * layerLocalY + pivotY * (1f - spec.scale)
@@ -1139,7 +1144,7 @@ class TransformStateTest : BaseTest() {
     @Test
     fun `P-EQ3 graphicsLayerSpec scalar fields match center-pivot forward components`() {
         // P-EQ3 보강 — spec 개별 필드가 center-pivot forward 구성요소와 일치.
-        // scale / translation / padded / originScreen / originFraction 을 독립 리터럴로 봉인한다.
+        // scale / translation / padded / contentOrigin / originScreen 을 독립 리터럴로 봉인한다.
         val viewportW = 2330f
         val viewportH = 1494f
         val cumulativeW = 2314.96f
@@ -1157,21 +1162,18 @@ class TransformStateTest : BaseTest() {
                 maxNodeExtentPx = ContentCanvasNodeExtentBudget.MAX_NODE_EXTENT_PX
             )
 
-        // 독립 산출 기대값 (production 호출과 동일 식이 아닌 분리 계산).
-        val visibleW = viewportW / scale          // 5547.619...
-        val visibleH = viewportH / scale          // 3557.142...
-        val paddedW = cumulativeW + 2f * visibleW
-        val paddedH = cumulativeH + 2f * visibleH
-
+        // 수기 리터럴 — 여백 2330 / 0.25 = 9320, 1494 / 0.25 = 5976.
+        //   translationX = (7.52 - 9320) × 0.42 = -3911.2416, translationY = (-890.01 - 5976) × 0.42 = -2883.7242
+        //   padded = 2314.96 + 18640 = 20954.96, 3274.02 + 11952 = 15226.02
         assertEquals("scale", scale, spec.scale, 0.0001f)
-        assertEquals("translationX", (-offsetX - visibleW) * scale, spec.translationX, 0.01f)
-        assertEquals("translationY", (-offsetY - visibleH) * scale, spec.translationY, 0.01f)
-        assertEquals("paddedWidth", paddedW, spec.paddedWidth, 0.01f)
-        assertEquals("paddedHeight", paddedH, spec.paddedHeight, 0.01f)
+        assertEquals("translationX", -3911.2416f, spec.translationX, 0.01f)
+        assertEquals("translationY", -2883.7242f, spec.translationY, 0.01f)
+        assertEquals("paddedWidth", 20_954.96f, spec.paddedWidth, 0.01f)
+        assertEquals("paddedHeight", 15_226.02f, spec.paddedHeight, 0.01f)
+        assertEquals("contentOriginX", 9_320f, spec.contentOriginX, 0.0001f)
+        assertEquals("contentOriginY", 5_976f, spec.contentOriginY, 0.0001f)
         assertEquals("originScreenX", 1165f, spec.originScreenX, 0.0001f)
         assertEquals("originScreenY", 747f, spec.originScreenY, 0.0001f)
-        assertEquals("originFractionX", 1165f / paddedW, spec.originFractionX, 0.000001f)
-        assertEquals("originFractionY", 747f / paddedH, spec.originFractionY, 0.000001f)
     }
 
     // ========================================================================
