@@ -390,7 +390,7 @@ class ImageBitmapCacheScreenOriginalTest : BaseTest() {
         val previous = MemoryBodyStore()
         cache.begin(previous)
         cache.screenOriginal(key("large-previous"), LARGE, previous)
-        cache.begin(MemoryBodyStore())
+        cache.begin(NEXT_SESSION)
 
         cache.release(previous)
         runWorker()
@@ -405,7 +405,7 @@ class ImageBitmapCacheScreenOriginalTest : BaseTest() {
         val previous = MemoryBodyStore()
         cache.begin(previous)
         cache.screenOriginal(key("large-previous"), LARGE, previous)
-        cache.begin(MemoryBodyStore())
+        cache.begin(NEXT_SESSION)
         mockkStatic(BitmapFactory::class)
         try {
             // 픽셀 디코드 직전에 앞 세션을 해제한다 — 작업자는 이미 시작 확인을 지났다
@@ -477,7 +477,7 @@ class ImageBitmapCacheScreenOriginalTest : BaseTest() {
         cache.retain(setOf(previousShown))
         cache.screenOriginal(previousShown, LARGE, previous)
         runWorker()
-        cache.begin(MemoryBodyStore())
+        cache.begin(NEXT_SESSION)
 
         cache.release(previous)
 
@@ -501,6 +501,13 @@ class ImageBitmapCacheScreenOriginalTest : BaseTest() {
     private companion object {
         /** 세션 표지 하나만 쓰는 테스트의 표지 — 정체성만 쓰인다. */
         val SESSION = MemoryBodyStore()
+
+        /**
+         * 앞 세션 해제 테스트의 다음 세션 표지. 캐시는 지금 세션 표지를 약한 참조로 쥐어 수거된 표지를 "지금 세션 없음" 으로
+         * 읽으므로(그 해제는 전부 비운다) 컴패니언이 붙든다 — 그 자리에서 만든 표지는 GC 가 앞 세션 해제를 전부 비우기로 바꿔
+         * 단언이 그 해제 갈래를 보지 못한다.
+         */
+        val NEXT_SESSION = MemoryBodyStore()
         val SMALL = MediaBody(MediaBytes(png(4, 4)))
         val LARGE = MediaBody(MediaBytes(png(4000, 3000)))
         val CORRUPT = MediaBody(MediaBytes(byteArrayOf(1, 2, 3, 4)))

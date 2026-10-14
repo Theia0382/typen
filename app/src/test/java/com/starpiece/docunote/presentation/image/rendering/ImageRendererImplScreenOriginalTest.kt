@@ -50,6 +50,12 @@ class ImageRendererImplScreenOriginalTest : BaseTest() {
     private val cache = ImageBitmapCache(dispatcher)
     private val renderer = ImageRendererImpl(imageBitmapCache = cache, dpi = dpi)
 
+    /**
+     * 앞 세션 해제 테스트의 다음 세션 표지 — 캐시는 지금 세션 표지를 약한 참조로 쥐어 수거된 표지를 "지금 세션 없음"(해제가
+     * 전부 비운다)으로 읽으므로 테스트 인스턴스가 붙든다.
+     */
+    private val nextSession = MemoryBodyStore()
+
     private fun runWorker() = dispatcher.scheduler.advanceUntilIdle()
 
     private fun screenDecodes(): Any? = cache.getCacheStatistics()["screenDecodes"]
@@ -127,7 +133,7 @@ class ImageRendererImplScreenOriginalTest : BaseTest() {
         val (element, bodies) = imageWithOriginal("session", ORIGINAL)
         cache.begin(bodies)
         drawnWidths(RenderTarget.Screen, element, bodies)
-        cache.begin(MemoryBodyStore())
+        cache.begin(nextSession)
 
         cache.release(bodies)
         runWorker()
@@ -140,7 +146,7 @@ class ImageRendererImplScreenOriginalTest : BaseTest() {
         val (element, bodies) = imageWithOriginal("other-session", ORIGINAL)
         cache.begin(bodies)
         drawnWidths(RenderTarget.Screen, element, bodies)
-        cache.begin(MemoryBodyStore())
+        cache.begin(nextSession)
 
         cache.release(MemoryBodyStore())
         runWorker()
