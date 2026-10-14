@@ -176,20 +176,23 @@ def build_table(directory: str, heap_limit_mib: float | None) -> str:
             cycles[int(m.group("cycle"))] = read_meminfo(path)
         elif m := FILE_PATTERN.match(name):
             samples[(m.group("doc"), m.group("point"), int(m.group("round")))] = read_meminfo(path)
+        elif name.endswith(".txt"):
+            print(f"규약 밖 파일 — 표에 넣지 않는다: {name}", file=sys.stderr)
     if not samples and not cycles:
         raise ParseError(f"규약에 맞는 측정 파일이 없다: {directory}")
 
     out = []
     if samples:
         out.append("| 문서 | 시점 | 회차 | 증분 PSS 중앙값 KiB (MiB) | 회차 범위 | idle PSS 중앙값 | Dalvik Heap Alloc 중앙값 "
-                   "| Graphics 증분 중앙값 | Native Heap Alloc 중앙값 |" + (" Dalvik ÷ 힙 상한 |" if heap_limit_mib else ""))
-        out.append("|---|---|---|---|---|---|---|---|---|" + ("---|" if heap_limit_mib else ""))
+                   "| Dalvik Heap Alloc 증분 중앙값 | Graphics 증분 중앙값 | Native Heap Alloc 중앙값 |"
+                   + (" Dalvik ÷ 힙 상한 |" if heap_limit_mib else ""))
+        out.append("|---|---|---|---|---|---|---|---|---|---|" + ("---|" if heap_limit_mib else ""))
         docs = sorted({d for d, _, _ in samples})
         for doc in docs:
             points = sorted({p for d, p, _ in samples if d == doc and p != IDLE_POINT})
             for point in points:
                 rounds = sorted(r for d, p, r in samples if d == doc and p == point)
-                increments, idles, dalvik, graphics, native = [], [], [], [], []
+                increments, idles, dalvik, dalvik_increments, graphics, native = [], [], [], [], [], []
                 for r in rounds:
                     idle = samples.get((doc, IDLE_POINT, r))
                     if idle is None:
@@ -198,11 +201,13 @@ def build_table(directory: str, heap_limit_mib: float | None) -> str:
                     increments.append(sample["totalPss"] - idle["totalPss"])
                     idles.append(idle["totalPss"])
                     dalvik.append(sample["dalvikHeapRow"]["heapAlloc"])
+                    dalvik_increments.append(sample["dalvikHeapRow"]["heapAlloc"] - idle["dalvikHeapRow"]["heapAlloc"])
                     graphics.append(sample["summary"]["graphics"] - idle["summary"]["graphics"])
                     native.append(sample["nativeHeapRow"]["heapAlloc"])
                 inc = statistics.median(increments)
                 row = (f"| {doc} | {point} | {len(rounds)} | {inc:,.0f} ({_mib(inc)}) | {_spread(increments)} "
                        f"| {statistics.median(idles):,.0f} | {statistics.median(dalvik):,.0f} "
+                       f"| {statistics.median(dalvik_increments):,.0f} "
                        f"| {statistics.median(graphics):,.0f} | {statistics.median(native):,.0f} |")
                 if heap_limit_mib:
                     row += f" {statistics.median(dalvik) / (heap_limit_mib * 1024) * 100:.1f} % |"
@@ -489,19 +494,20 @@ def run_self_test() -> int:
     except ParseError as e:
         check("열에 맞지 않는 값" in str(e), str(e))
 
-    # table — 회차 3 · 시점 open, 증분 중앙값 = 중앙(100, 300, 200) = 200
+    # table — 회차 3 · 시점 open, 증분 중앙값 = 중앙(100, 300, 200) = 200, Dalvik Heap Alloc 증분 = 중앙(300, 100, 200) = 200
     with tempfile.TemporaryDirectory() as d:
-        def put(name: str, total: int, graphics: int = 142460) -> None:
-            text = SELF_TEST_MEMINFO.replace("341344", f"{total:>6}").replace("   142460", f"{graphics:>9}")
+        def put(name: str, total: int, graphics: int = 142460, dalvik_alloc: int = 12213) -> None:
+            text = SELF_TEST_MEMINFO.replace("341344", f"{total:>6}").replace("   142460", f"{graphics:>9}") \
+                .replace(" 12213 ", f" {dalvik_alloc:>5} ")
             with open(os.path.join(d, name), "w", encoding="utf-8") as f:
                 f.write(text)
-        for r, (idle, opened) in enumerate(((1000, 1100), (1010, 1310), (990, 1190)), 1):
+        for r, (idle, opened, alloc) in enumerate(((1000, 1100, 12513), (1010, 1310, 12313), (990, 1190, 12413)), 1):
             put(f"scale-text-idle-r{r}.txt", idle)
-            put(f"scale-text-open-r{r}.txt", opened, graphics=142460 + 10 * r)
+            put(f"scale-text-open-r{r}.txt", opened, graphics=142460 + 10 * r, dalvik_alloc=alloc)
         put("cycle-01.txt", 2000)
         put("cycle-20.txt", 2100)
         table = build_table(d, heap_limit_mib=512)
-        check("| scale-text | open | 3 | 200 (0.2) | 100 ~ 300 | 1,000 | 12,213 | 20 | 30,123 | 2.3 % |" in table,
+        check("| scale-text | open | 3 | 200 (0.2) | 100 ~ 300 | 1,000 | 12,413 | 200 | 20 | 30,123 | 2.4 % |" in table,
               f"table 행:\n{table}")
         check("장시간 증가율 (주기 1 → 20): +5.00 % (2,000 → 2,100 KiB)" in table, f"장시간 줄:\n{table}")
         os.remove(os.path.join(d, "scale-text-idle-r2.txt"))

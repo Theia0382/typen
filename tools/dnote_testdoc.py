@@ -30,7 +30,8 @@
 wire 형태의 정본은 docs/Specs/dnote/dnote-format-spec.md(§2 · §3 · §4 · §5 · §6, 3.0 항목 · 레코드 부호는 §16 · §17)다 — 이 생성기는 그 Spec 을 따르는 별개의
 writer 이고, 앱이 실제로 읽는지는 실기기에서 확인한다. §3.2 의 UTF-8 이름 플래그(bit 11)는 Python zipfile 이 ASCII
 이름에서 끄므로 싣지 않는다 — 항목 이름이 모두 ASCII 라 reader 가 읽는 이름은 같다. 아래 리터럴은 앱 기본값의 사본이며
-시험 데이터의 값이다(앱 쪽 값이 바뀌어도 생성 문서는 여전히 유효하고, 측정 비교성을 위해 따라 바꾸지 않는다):
+시험 데이터의 값이다(앱 쪽 값이 바뀌어도 생성 문서는 여전히 유효하고, 측정 비교성을 위해 따라 바꾸지 않는다 — 마지막 줄의
+획 LOD 두 값만 예외로 앱을 따른다):
   A4 · 여백 40 mm      — app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt
   빈 문단 · run 서식   — Document.createEmpty (Document.kt) · TextFormat.DOCUMENT_DEFAULT (TextFormat.kt, fontSize 24)
   획 bounds 의 +1      — StrokeElement.create · RectEMU.EPSILON (RectEMU.kt)
@@ -118,7 +119,8 @@ FRAME_SENTENCES = [
     "Frame time is measured while the page scrolls and zooms. ",
 ]
 
-# 규모 목표 메모리 측정 문서 — 규모의 정본은 tech-stack 의 목표(문서당 10,000 단락 · 획 100,000 개), 측정 정의는 QA 문서 "메모리 측정"
+# 규모 목표 메모리 측정 문서 — 규모는 메모리 품질 목표 ADR-0251 이 인용하는 규모 목표(문서당 10,000 단락 · 획 100,000 개),
+# 기준 문서 · 측정 정의는 QA 문서 "메모리 측정"
 SCALE_PAGES = 1_000
 SCALE_PARAGRAPHS_PER_PAGE = 10  # 머리 1 + 문장 9 — 1,000 쪽 × 10 = 단락 10,000
 SCALE_PARAGRAPH_MIN_CHARS = 50  # 문장 한두 개(한두 줄) — 10 단락이 한 페이지 본문(130 × 217 mm) 안에 든다
@@ -562,6 +564,8 @@ def container_bytes(built: Built) -> bytes:
             else:
                 zf.writestr(info, data)
 
+        if built.format_version == FORMAT_V30 and built.media:
+            raise SelfCheckError("3.0 이미지는 lod/ 항목이 함께 있어야 하는데 이 생성기는 이미지 LOD 를 쓰지 않는다")
         put("mimetype", MIMETYPE, zipfile.ZIP_STORED)
         for key, data in built.media:
             put(key, data, zipfile.ZIP_STORED)
@@ -636,16 +640,23 @@ def build_images(name: str, rng_seed: int, specs: list[tuple[int, int, dict | No
     return finish(name, ids, pages, media, stats)
 
 
-def frame_paragraph_text(rng: random.Random) -> str:
-    """혼합 문장 풀에서 FRAME_PARAGRAPH_MIN_CHARS 자 이상이 될 때까지 고른다."""
+def mixed_paragraph_text(rng: random.Random, min_chars: int) -> str:
+    """혼합 문장 풀에서 min_chars 자 이상이 될 때까지 고른다."""
     text = ""
-    while len(text) < FRAME_PARAGRAPH_MIN_CHARS:
+    while len(text) < min_chars:
         text += rng.choice(FRAME_SENTENCES)
     return text.rstrip()
 
 
 def frame_heading(page_number: int) -> str:
     return f"프레임 측정 시험 문서 — {page_number} 쪽"
+
+
+def frame_rect(ids: Ids) -> dict:
+    """1 쪽 사각형 — 중심 (페이지 0.5, 0.45), 본문 폭 50 % × 높이 20 %."""
+    cx = PAGE_WIDTH // 2
+    return rect_shape(ids, cx - FRAME_RECT_WIDTH // 2, FRAME_RECT_CENTER_Y - FRAME_RECT_HEIGHT // 2,
+                      cx + FRAME_RECT_WIDTH // 2, FRAME_RECT_CENTER_Y + FRAME_RECT_HEIGHT // 2)
 
 
 def build_frame_mixed(rng_seed: int, page_count: int = FRAME_PAGES) -> Built:
@@ -656,13 +667,11 @@ def build_frame_mixed(rng_seed: int, page_count: int = FRAME_PAGES) -> Built:
     media = []
     for number in range(1, page_count + 1):
         paragraphs = [text_paragraph(ids, frame_heading(number), RUN_FONT_SIZE)]
-        paragraphs += [text_paragraph(ids, frame_paragraph_text(rng), RUN_FONT_SIZE)
+        paragraphs += [text_paragraph(ids, mixed_paragraph_text(rng, FRAME_PARAGRAPH_MIN_CHARS), RUN_FONT_SIZE)
                        for _ in range(FRAME_PARAGRAPHS_PER_PAGE - 1)]
         overlays = []
         if number == 1:
-            cx = PAGE_WIDTH // 2
-            overlays.append(rect_shape(ids, cx - FRAME_RECT_WIDTH // 2, FRAME_RECT_CENTER_Y - FRAME_RECT_HEIGHT // 2,
-                                       cx + FRAME_RECT_WIDTH // 2, FRAME_RECT_CENTER_Y + FRAME_RECT_HEIGHT // 2))
+            overlays.append(frame_rect(ids))
         if number in FRAME_IMAGE_PAGES:
             w, h = FRAME_IMAGE_SIZE
             key = f"media/img-{ids.new()}.jpg"
@@ -680,11 +689,8 @@ def build_frame_mixed(rng_seed: int, page_count: int = FRAME_PAGES) -> Built:
 def scale_paragraphs(rng: random.Random, ids: Ids, page_number: int) -> list[dict]:
     """머리 단락 1 + 문장 단락 9 — 문장 단락은 SCALE_PARAGRAPH_MIN_CHARS 자 이상이 될 때까지 문장을 쌓는다(한두 줄)."""
     paragraphs = [text_paragraph(ids, f"메모리 측정 시험 문서 — {page_number} 쪽", RUN_FONT_SIZE)]
-    for _ in range(SCALE_PARAGRAPHS_PER_PAGE - 1):
-        text = ""
-        while len(text) < SCALE_PARAGRAPH_MIN_CHARS:
-            text += rng.choice(FRAME_SENTENCES)
-        paragraphs.append(text_paragraph(ids, text.rstrip(), RUN_FONT_SIZE))
+    paragraphs += [text_paragraph(ids, mixed_paragraph_text(rng, SCALE_PARAGRAPH_MIN_CHARS), RUN_FONT_SIZE)
+                   for _ in range(SCALE_PARAGRAPHS_PER_PAGE - 1)]
     return paragraphs
 
 
@@ -742,9 +748,7 @@ def build_scale_mixed(rng_seed: int, page_count: int = SCALE_MIXED_PAGES) -> Bui
         paragraphs = scale_paragraphs(rng, ids, number)
         overlays = []
         if number == 1:
-            cx = PAGE_WIDTH // 2
-            overlays.append(rect_shape(ids, cx - FRAME_RECT_WIDTH // 2, FRAME_RECT_CENTER_Y - FRAME_RECT_HEIGHT // 2,
-                                       cx + FRAME_RECT_WIDTH // 2, FRAME_RECT_CENTER_Y + FRAME_RECT_HEIGHT // 2))
+            overlays.append(frame_rect(ids))
         if number % SCALE_MIXED_IMAGE_EVERY == 0:
             w, h = FRAME_IMAGE_SIZE
             key = f"media/img-{ids.new()}.jpg"
@@ -893,6 +897,9 @@ def run_v3_self_test(check) -> None:
     check(lod_xy(bent) == bent, f"T3 꺾임 2,000: {lod_xy(bent)}")
     shallow = [(0, 0), (5000, 1000), (10000, 0)]
     check(lod_xy(shallow) == [(0, 0), (10000, 0)], f"T3 꺾임 1,000: {lod_xy(shallow)}")
+    # 같은 거리(2,000)의 두 점 — 앞 점을 고르고, 뒤 구간에서 뒤 점은 선분 (3000,2000)–(10000,0) 에서 약 1,099 라 버린다
+    tie = [(0, 0), (3000, 2000), (7000, 2000), (10000, 0)]
+    check(lod_xy(tie) == [(0, 0), (3000, 2000), (10000, 0)], f"T3 같은 거리: {lod_xy(tie)}")
 
     # T4 필압 양자화 — 0.7 · 0.9 는 f32 필압을 f64 로 곱한 잘못된 이식(178 · 229)을 가르는 leg
     for pressure, expected in ((0.5, 128), (0.3, 77), (0.7, 179), (0.9, 230)):
