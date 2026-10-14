@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- largeHeap: Runtime.maxMemory() 가 기기의 dalvik.vm.heapsize 가 되고, 원본 상주 예산(ResidencyBudget)이 그 값에 비례한다 (ADR-0253) -->
     <application
         android:name=".DocunoteApplication"
         android:allowBackup="true"
@@ -9,6 +10,7 @@
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:largeHeap="true"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.Docunote">
