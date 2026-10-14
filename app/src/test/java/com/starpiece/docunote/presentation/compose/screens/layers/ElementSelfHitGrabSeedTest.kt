@@ -252,7 +252,7 @@ class ElementSelfHitGrabSeedTest : BaseTest() {
     /**
      * self-hit grab-loop 구동 컨텍스트 — 실 resolver 로 [resolveHit] → [executeElementGrab] →
      * [executeElementDrag] seam 을 구동하고, 활성 controller 의 move Δ 를 캡처한다. IDENTITY
-     * transform (scale=1) 에서 content pixel == content 좌표라 origin pivot 항이 0 이다.
+     * transform (scale=1) 에서 screen pixel == content 좌표라 origin pivot 항이 0 이다.
      */
     private inner class SelfHitContext(
         val shapeController: ElementTransformController<ShapeElement>,

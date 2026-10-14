@@ -50,7 +50,7 @@ class OwnerPageLocalEmuConversionTest : BaseTest() {
 
     private val dpi = CoordinateSystem.DEFAULT_DPI
 
-    /** scale = 1.0 → screenToContent 이 identity (pivot 항 0) — content pixel == content 좌표. */
+    /** scale = 1.0 → screenToContent 이 identity (pivot 항 0) — screen pixel == content 좌표. */
     private val identity = TransformState.IDENTITY
 
     @Before
@@ -166,7 +166,7 @@ class OwnerPageLocalEmuConversionTest : BaseTest() {
     // Helpers
     // ==============================
 
-    /** IDENTITY (scale = 1) owner-page-local inverse — content pixel == content 좌표 (pivot 항 0). */
+    /** IDENTITY (scale = 1) owner-page-local inverse — screen pixel == content 좌표 (pivot 항 0). */
     private fun ownerLocalAt(
         document: Document,
         cx: Float,

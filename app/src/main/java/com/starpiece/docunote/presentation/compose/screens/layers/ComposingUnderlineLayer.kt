@@ -20,7 +20,7 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
  * [com.starpiece.docunote.presentation.compose.screens.EditorCanvas] 의 content-anchored sub-Box 안
  * 자식(다른 시각 Layer 와 sibling)으로 Z 슬롯 2.95(선택 핸들 위 · caret 아래)에 놓여 다음을 한다:
  *
- * 1. **fragment → 화면 rect 변환** — 조합 중인 글자 범위의 줄 사각형([fragments], page-local EMU)을
+ * 1. **fragment → content rect 변환** — 조합 중인 글자 범위의 줄 사각형([fragments], page-local EMU)을
  *    선택 하이라이트와 같은 함수 [computeSelectionContentRects] 로 content px 사각형으로 바꾼다.
  *    범위의 기하 질의(화면 `LayoutEngine.resolveSelectionBounds`)는 호출자가 hoist 하며, 이 Layer 는
  *    이미 산출된 [fragments] 만 소비한다. 좌표 산식은 이 파일에 없다.

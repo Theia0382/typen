@@ -39,7 +39,7 @@ import com.starpiece.docunote.testImage
  * content-global unzoomed EMU 변환 단위 검증.
  *
  * 네 성질을 봉인한다:
- * - **연속성**: page 경계를 넘는 content pixel 이 좌표공간 전환 없이 단조 연속 EMU 를 낸다
+ * - **연속성**: page 경계를 넘는 screen pixel 이 좌표공간 전환 없이 단조 연속 EMU 를 낸다
  *   (per-page banding 이 있는 `screenPixelToPageLocalEMU` 는 경계에서 pageId 전환 + local Y
  *   리셋으로 불연속임을 대비 관측).
  * - **round-trip**: forward(`pageLocalToContentGlobalEMU`) ∘ inverse 산출점이 inverse
@@ -59,7 +59,7 @@ class ContentGlobalEmuConversionTest : BaseTest() {
 
     private val dpi = CoordinateSystem.DEFAULT_DPI
 
-    /** scale = 1.0 → screenToContent 이 identity (pivot 항 0) — content pixel == content 좌표. */
+    /** scale = 1.0 → screenToContent 이 identity (pivot 항 0) — screen pixel == content 좌표. */
     private val identity = TransformState.IDENTITY
 
     @Before
@@ -72,7 +72,7 @@ class ContentGlobalEmuConversionTest : BaseTest() {
     // ==============================
 
     /**
-     * A4→A5 이종 두 page 경계를 넘는 두 content pixel 이 content-global EMU 에서 단조 연속.
+     * A4→A5 이종 두 page 경계를 넘는 두 screen pixel 이 content-global EMU 에서 단조 연속.
      * 동일 지점에서 `screenPixelToPageLocalEMU` 는 pageId 전환 + local Y 리셋(불연속)임을 대비 관측.
      */
     @Test
@@ -332,7 +332,7 @@ class ContentGlobalEmuConversionTest : BaseTest() {
     // Helpers
     // ==============================
 
-    /** IDENTITY (scale = 1) inverse — content pixel == content 좌표 (pivot 항 0). */
+    /** IDENTITY (scale = 1) inverse — screen pixel == content 좌표 (pivot 항 0). */
     private fun globalAt(document: Document, cx: Float, cy: Float): PointEMU? =
         viewportManager.screenPixelToContentGlobalEMU(
             document = document,
@@ -342,7 +342,7 @@ class ContentGlobalEmuConversionTest : BaseTest() {
             transformStateProvider = { identity }
         )
 
-    /** IDENTITY (scale = 1) page-local inverse — content pixel == content 좌표 (pivot 항 0). */
+    /** IDENTITY (scale = 1) page-local inverse — screen pixel == content 좌표 (pivot 항 0). */
     private fun localAt(document: Document, cx: Float, cy: Float): PageLocalHit? =
         viewportManager.screenPixelToPageLocalEMU(
             document = document,

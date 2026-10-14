@@ -167,7 +167,7 @@ class CropGestureRoutingTest : BaseTest() {
 
     /**
      * grab-loop 구동 컨텍스트 — image controller spy + set + session + crop Δ 캡처를 묶어 seam 을
-     * 구동한다. IDENTITY transform (scale=1) 에서 content pixel == content 좌표라 origin pivot 항이 0 이다.
+     * 구동한다. IDENTITY transform (scale=1) 에서 screen pixel == content 좌표라 origin pivot 항이 0 이다.
      */
     private inner class GrabContext(
         val imageSpy: ElementTransformController<ImageElement>,

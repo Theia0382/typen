@@ -1057,7 +1057,7 @@ class ViewportManagerImpl(
     }
 
     /**
-     * Content-space pixel -> [ownerPageId] 기준 page-local unclamped EMU (inverse).
+     * Screen pixel(viewport-local) -> [ownerPageId] 기준 page-local unclamped EMU (inverse).
      *
      * [screenPixelToContentGlobalEMU] (연속 content-global 공간) 에서 [ownerPageId] 의 원점
      * ([pageOriginContentPx]) 을 EMU 로 감산하는 순수 합성이다 (신규 산식 없음, X·Y 모두

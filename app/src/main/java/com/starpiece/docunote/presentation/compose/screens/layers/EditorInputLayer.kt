@@ -1987,7 +1987,7 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
  * 위 1~4 의 흐름으로 갱신된다.
  *
  * **정합** — eraseStrokeElementsAt / updateEraserCursor 의 좌표 인자는 page-local EMU
- * (firstHit.point.x / firstHit.point.y / hit.point.x / hit.point.y) — content pixel 사용 0.
+ * (firstHit.point.x / firstHit.point.y / hit.point.x / hit.point.y) — screen · content pixel 사용 0.
  * eraserRadius 도 EMU 단위([EraserSize.radiusEmu] 가 pt → EMU 를 맡는다).
  *
  * # firstDown.consume() — caller 책임
@@ -2844,7 +2844,7 @@ private fun isTapOutsidePageRect(
 }
 
 /**
- * 텍스트 영역 지점 기반 선택(long-press 단어 · 더블탭 문장 · 트리플탭 문단)의 content pixel
+ * 텍스트 영역 지점 기반 선택(long-press 단어 · 더블탭 문장 · 트리플탭 문단)의 screen pixel
  * 좌표를 page-local EMU 로 변환하고 [unit] 에 맞는 도메인 명령 dispatch + [onDispatched] callback
  * 호출의 본문을 분리한다. `internal` — [executeElementContextMenu] 와 같은 이유로 테스트가
  * 직접 호출한다.

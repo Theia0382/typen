@@ -126,7 +126,7 @@ class ElementDragAlignmentTest : BaseTest() {
         val ctx = grabContext(document, backgroundScope)
         ctx.selectShape(shape.id)
 
-        // grab content pixel (page0 band 내부).
+        // grab screen pixel (page0 band 내부).
         val frames = listOf(
             PointPx(300f, 1600f),
             PointPx(300f, page0HeightPx - 40f),
@@ -220,7 +220,7 @@ class ElementDragAlignmentTest : BaseTest() {
         val ctx = grabContext(document, backgroundScope)
         ctx.selectShape(shape.id)
 
-        // grab band = page1 (owner≠band), page1 band content pixel 로 drag.
+        // grab band = page1 (owner≠band), page1 band screen pixel 로 drag.
         val down = PointPx(300f, page0HeightPx + 200f)
         val frames = listOf(down, PointPx(360f, page0HeightPx + 320f), PointPx(420f, page0HeightPx + 460f))
         ctx.grab(document, shape.id, pageId = document.pages[1].id, downPx = down)
@@ -256,7 +256,7 @@ class ElementDragAlignmentTest : BaseTest() {
         val ctx = grabContext(document, backgroundScope)
         ctx.selectShape(shape.id)
 
-        // owner=page1 band content pixel (owner cumulativeTop>0 이라 seed cumulativeTop 누락 회귀 RED).
+        // owner=page1 band screen pixel (owner cumulativeTop>0 이라 seed cumulativeTop 누락 회귀 RED).
         val baseY = page0HeightPx + 300f
         val down = PointPx(500f, baseY)
         val frames = listOf(down, PointPx(560f, baseY + 60f), PointPx(640f, baseY + 140f))
@@ -612,7 +612,7 @@ class ElementDragAlignmentTest : BaseTest() {
 
     /**
      * grab-loop 구동 컨텍스트 — controller spy + set + session + move Δ 캡처를 묶어 seam 을 구동한다.
-     * IDENTITY transform (scale=1) 에서 content pixel == content 좌표라 origin pivot 항이 0 이다.
+     * IDENTITY transform (scale=1) 에서 screen pixel == content 좌표라 origin pivot 항이 0 이다.
      */
     private inner class GrabContext(
         val shapeSpy: ElementTransformController<ShapeElement>,
