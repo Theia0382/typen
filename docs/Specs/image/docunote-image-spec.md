@@ -128,7 +128,7 @@ sequenceDiagram
     Note over User,Canvas: === 렌더링 흐름 ===
     EVM-->>IRI: RenderingPipeline 경유
     IRI->>IRI: mediaContext.bodies.peek(element.body)<br/>(없으면 화면은 element.lod, PDF · 썸네일은 실패)
-    IRI->>IBC: 화면 원본 있음 → screenOriginal(element.body, 원본)<br/>(기다리지 않음 — 준비 전이면 작업자에 요청, LOD 로 그림)<br/>PDF · 썸네일 → get(element.body, 원본) · 원본 없거나 준비 전 → getLod(element.body, lod)
+    IRI->>IBC: 화면 원본 있음 → screenOriginal(element.body, 원본, 문맥 원본 조회)<br/>(기다리지 않음 — 준비 전이면 작업자에 요청, LOD 로 그림)<br/>PDF · 썸네일 → get(element.body, 원본) · 원본 없거나 준비 전 → getLod(element.body, lod)
     Note over IBC: hit = 캐시 키 + 원본 키 인스턴스 정체성<br/>miss 시 바이트를 디코딩
     IBC-->>IRI: Bitmap (decoded + cached)
     IRI->>Canvas: drawBitmap (crop non-null 시 src Rect 부분영역 clip)
@@ -316,9 +316,10 @@ data class ImageCrop(
 | `PixelSize` | 두 변 1 이상의 픽셀 크기 값 (§6.2) | `app/src/main/java/com/starpiece/docunote/domain/image/ImageDownscale.kt:PixelSize` |
 | `ImagePlacement.place` | 원본 크기 · 중심점 · 페이지 사각형 · 본문 영역 → 삽입 사각형. 맞춤 기준 = 본문 영역 중 페이지 안 부분(페이지와 겹치지 않으면 페이지 전체 — 음수 여백으로 본문이 페이지 밖에 나간 입력도 받는다), 확대 없음, 중심점은 페이지 밖(음수 포함)도 받는다, 결과는 페이지 안 (§12.2) | `app/src/main/java/com/starpiece/docunote/domain/image/ImagePlacement.kt:place` |
 | `MediaBytes` | 읽기 전용 원본 바이트(`size` · `openStream` · `writeTo` · `contentEquals`), 정체성 동등 (§13) | `app/src/main/java/com/starpiece/docunote/domain/image/model/MediaBytes.kt:MediaBytes` |
-| `ImageBitmapCache.get(key, body)` · `getLod(key, lod)` · `clear()` | 원본 · LOD → 그 자리에서 디코딩한 비트맵(원본은 긴 변 `ImageDownscale.MAX_DIMENSION`, LOD 는 `ImageLod.MAX_DIMENSION` 안). hit = 캐시 키(종류 + `raw`) 일치 + 원본 키 인스턴스 정체성, 디코드 · 축소 실패면 null, 메모리 부족이면 `ImageDecodeOutOfMemoryException`(원인은 메모리 부족 오류) — 실패는 캐시에 남지 않는다. `clear()` 는 비트맵 · 실패 기억 · 보존 범위를 모두 놓고 그 전에 낸 화면 디코드 요청의 결과를 넣지 않는다 — 편집 세션 해제 때(§5.3) | `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache` |
-| `ImageBitmapCache.screenOriginal(key, body)` → `ScreenOriginal` (`Ready(bitmap)` · `Pending` · `Undecodable`) | 화면의 원본 비트맵 — 기다리지 않는다. 캐시에 있으면 `Ready`, 같은 원본 키 인스턴스가 손상으로 확정됐으면 `Undecodable`, 그 밖은 디코드 작업자에 요청하고 `Pending`(§5.3 화면 원본 디코드) | `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:screenOriginal` · `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ScreenOriginal.kt:ScreenOriginal` |
-| `ScreenOriginalBitmaps` — `readyEpoch: StateFlow<Long>` · `retain(keys)` · `suspend awaitDecoded(bodies)` (구현 `ImageBitmapCache`) | 편집 화면이 쓰는 면 — 원본 비트맵이 준비되거나 손상으로 확정될 때마다 오르는 준비 신호(작업자 스레드에서 오른다), 보존 범위 지정(같은 집합이면 무동작), 요청한 원본 비트맵의 모든 결말(준비 · 손상 · 메모리 부족 · 버림 · 해제)까지 대기([UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §22) | `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ScreenOriginalBitmaps.kt:ScreenOriginalBitmaps` |
+| `ImageBitmapCache.get(key, body)` · `getLod(key, lod)` | 원본 · LOD → 그 자리에서 디코딩한 비트맵(원본은 긴 변 `ImageDownscale.MAX_DIMENSION`, LOD 는 `ImageLod.MAX_DIMENSION` 안). hit = 캐시 키(종류 + `raw`) 일치 + 원본 키 인스턴스 정체성, 디코드 · 축소 실패면 null, 메모리 부족이면 `ImageDecodeOutOfMemoryException`(원인은 메모리 부족 오류) — 실패는 캐시에 남지 않는다 | `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache` |
+| `ImageBitmapCache.begin(session)` · `release(session)` (`session: BodyLookup` — 편집 ViewModel 의 원본 조회) | 편집 세션의 시작 · 해제 — 호출자는 편집 ViewModel 정의(DI) 하나다. `begin` 은 지금 세션을 바꾸고 아무것도 비우지 않는다. `release` 는 해제한 세션이 지금 세션이면(또는 지금 세션이 없으면) 비트맵 · 실패 기억 · 보존 범위 · 진행 중 요청을 모두 놓고 그 전에 낸 화면 디코드 요청의 결과를 넣지 않는다. 다음 세션이 이미 시작했으면 해제한 세션이 낸 요청만 버리고(결과도 넣지 않는다) LRU 를 비우며, 지금 세션의 보존 범위 · 보존 비트맵 · 진행 중 요청 · 실패 기억은 둔다(§5.3, [ADR-0249](/Decisions/ADR-0249-편집이미지비트맵캐시는지금편집세션의해제에서만전부비운다)) | `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:begin` · `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:release` |
+| `ImageBitmapCache.screenOriginal(key, body, session)` → `ScreenOriginal` (`Ready(bitmap)` · `Pending` · `Undecodable`) | 화면의 원본 비트맵 — 기다리지 않는다. 캐시에 있으면 `Ready`, 같은 원본 키 인스턴스가 손상으로 확정됐으면 `Undecodable`, 그 밖은 디코드 작업자에 요청하고 `Pending`(§5.3 화면 원본 디코드). `session` 은 요청을 낸 화면의 세션 표지(화면 매체 문맥의 `bodies`) — 그 세션의 해제가 요청을 버린다 | `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:screenOriginal` · `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ScreenOriginal.kt:ScreenOriginal` |
+| `ScreenOriginalBitmaps` — `readyEpoch: StateFlow<Long>` · `retain(keys)` · `suspend awaitDecoded(bodies, session)` (구현 `ImageBitmapCache`) | 편집 화면이 쓰는 면 — 원본 비트맵이 준비되거나 손상으로 확정될 때마다 오르는 준비 신호(작업자 스레드에서 오른다), 보존 범위 지정(같은 집합이면 무동작), 요청한 원본 비트맵의 모든 결말(준비 · 손상 · 메모리 부족 · 버림 · 해제)까지 대기([UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §22) | `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ScreenOriginalBitmaps.kt:ScreenOriginalBitmaps` |
 | `BitmapImageLodEncoder` (`ImageLodEncoder` 구현) | 원본 → 이미지 LOD — 긴 변 `ImageLod.MAX_DIMENSION` 이하로 디코드 · 축소(비트맵 캐시와 같은 산식) 뒤 WebP lossy(고정 품질 `WEBP_QUALITY`). 디코드 실패 · 인코딩 실패 · 메모리 부족이면 `Undecodable`, 예외를 던지지 않는다. 기기 코덱에 따라 바이트가 다를 수 있다 (§13.1) | `app/src/main/java/com/starpiece/docunote/presentation/image/lod/BitmapImageLodEncoder.kt:BitmapImageLodEncoder` |
 | `ImageRenderer` (render/renderHandles/renderCropPreview) | Page-local 좌표계 이미지 렌더링 — §5.1 이 계약 표 소유. 편집 chrome (핸들 · crop 마커) 의 크기 규격은 호출자가 표시 시점 배율로 역보정해 인자로 넘긴다 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ImageRenderer.kt:ImageRenderer` |
 | `ImageViewModel` 공개 API | 배치 모드(준비·고스트·확정·취소)/선택/crop/스타일 편집/순서 조정 — 공개 메서드 목록은 §4.4 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:ImageViewModel` |
@@ -706,7 +707,7 @@ class ImageRendererImpl(
 #### 5.2.1 렌더링 알고리즘 (render / renderImageElement) [목표 설계]
 
 1. **좌표 변환**: `CoordinateSystem.emuToPixel`로 `ImageElement.bounds` (RectEMU, Long) -> pixel (Float) 변환
-2. **Bitmap 해석**: 원본을 렌더 문맥의 원본 조회에서 `peek(element.body)` 로 찾는다 — 있고 화면이면(`RenderTarget.decodesOriginalOffDraw`) `imageBitmapCache.screenOriginal(element.body, 원본)` 으로 기다리지 않고 조회한다 — `Ready` 면 원본 비트맵, `Pending` 이면 LOD(`Encoded` → `getLod`, `Undecodable` → 비트맵 없음 → placeholder — 원본 비트맵이 준비되면 준비 신호로 다시 그린다), `Undecodable`(손상 확정)이면 비트맵 없음 → placeholder. 있고 PDF · 썸네일이면 `imageBitmapCache.get(element.body, 원본)` 으로 그 자리에서 디코드한다. 없고 화면이면 LOD, 없고 PDF · 썸네일이면 `BodyUnavailableException`(그 매체는 페이지를 그리기 전에 그 페이지 원본을 확보한다 — [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §26 · [ADR-0247](/Decisions/ADR-0247-편집화면원본이미지비트맵은그리기밖에서디코드하고준비전에는LOD를그린다)). cache miss 시에만 디코딩한다(§5.3). 그 자리에서 한 디코드 · 축소가 메모리 부족이면(`ImageDecodeOutOfMemoryException`) 매체에 따라 처분한다 — 화면(LOD 디코드)은 비트맵 없음 → placeholder(다음 그리기에서 다시 디코딩), PDF · 썸네일은 예외를 그대로 던져 그 출력을 실패로 돌린다(`RenderTarget.drawsPlaceholderOnOutOfMemory` — [ADR-0239](/Decisions/ADR-0239-원본으로만그리는매체의이미지디코드메모리부족은출력실패다)). 화면 원본 디코드의 메모리 부족은 작업자가 받으므로 화면은 LOD 를 계속 그린다(§5.3). committed 렌더와 crop 프리뷰가 같은 해석 함수를 쓴다
+2. **Bitmap 해석**: 원본을 렌더 문맥의 원본 조회에서 `peek(element.body)` 로 찾는다 — 있고 화면이면(`RenderTarget.decodesOriginalOffDraw`) `imageBitmapCache.screenOriginal(element.body, 원본, 문맥의 원본 조회)` 로 기다리지 않고 조회한다(문맥의 원본 조회 = 요청의 세션 표지) — `Ready` 면 원본 비트맵, `Pending` 이면 LOD(`Encoded` → `getLod`, `Undecodable` → 비트맵 없음 → placeholder — 원본 비트맵이 준비되면 준비 신호로 다시 그린다), `Undecodable`(손상 확정)이면 비트맵 없음 → placeholder. 있고 PDF · 썸네일이면 `imageBitmapCache.get(element.body, 원본)` 으로 그 자리에서 디코드한다. 없고 화면이면 LOD, 없고 PDF · 썸네일이면 `BodyUnavailableException`(그 매체는 페이지를 그리기 전에 그 페이지 원본을 확보한다 — [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §26 · [ADR-0247](/Decisions/ADR-0247-편집화면원본이미지비트맵은그리기밖에서디코드하고준비전에는LOD를그린다)). cache miss 시에만 디코딩한다(§5.3). 그 자리에서 한 디코드 · 축소가 메모리 부족이면(`ImageDecodeOutOfMemoryException`) 매체에 따라 처분한다 — 화면(LOD 디코드)은 비트맵 없음 → placeholder(다음 그리기에서 다시 디코딩), PDF · 썸네일은 예외를 그대로 던져 그 출력을 실패로 돌린다(`RenderTarget.drawsPlaceholderOnOutOfMemory` — [ADR-0239](/Decisions/ADR-0239-원본으로만그리는매체의이미지디코드메모리부족은출력실패다)). 화면 원본 디코드의 메모리 부족은 작업자가 받으므로 화면은 LOD 를 계속 그린다(§5.3). committed 렌더와 crop 프리뷰가 같은 해석 함수를 쓴다
 3. **Transform 적용**: `CanvasTransformHelper.withElementTransform`으로 `element.transform` Canvas 적용 (pivot = `element.bounds` 중심 — crop 적용 시에도 가시 crop-window 중심이 pivot이라 편집 프리뷰·핸들·hit 판정과 정합)
 4. **crop 클립**: `element.style.crop` non-null 이면 정규화 분율을 소스 픽셀 `Rect` 로 사상(`cropToSrcRect`)해 `drawBitmap` 의 `src` 인자로 넘긴다 — null 이면 `src == null` (전체 소스)
 5. **렌더링**: Bitmap 존재 시 `Canvas.drawBitmap(bitmap, src, dstRect, bitmapPaint)`, null 시 placeholder 렌더링
@@ -768,12 +769,13 @@ class ImageBitmapCache(
 ) : ScreenOriginalBitmaps {
     fun get(key: MediaBodyKey, body: MediaBody): Bitmap?     // 원본 — 그 자리에서 디코드, 긴 변 ImageDownscale.MAX_DIMENSION
     fun getLod(key: MediaBodyKey, lod: ImageLod.Encoded): Bitmap?   // LOD — 그 자리에서 디코드, 긴 변 ImageLod.MAX_DIMENSION
-    fun screenOriginal(key: MediaBodyKey, body: MediaBody): ScreenOriginal   // 화면 원본 — 기다리지 않는다
+    fun screenOriginal(key: MediaBodyKey, body: MediaBody, session: BodyLookup): ScreenOriginal   // 화면 원본 — 기다리지 않는다, session = 요청을 낸 화면의 세션
     override val readyEpoch: StateFlow<Long>                  // 화면 원본 비트맵 준비 · 손상 확정마다 +1
     override fun retain(keys: Set<MediaBodyKey>)              // 보존 범위 — LRU 가 밀어내지 않는다
-    override suspend fun awaitDecoded(bodies: Map<MediaBodyKey, MediaBody>)  // 요청의 모든 결말까지 대기
+    override suspend fun awaitDecoded(bodies: Map<MediaBodyKey, MediaBody>, session: BodyLookup)  // 요청의 모든 결말까지 대기
     fun getCacheStatistics(): Map<String, Any>
-    fun clear()                                                      // 모든 비트맵 · 실패 기억 · 보존 범위를 놓는다 — 편집 세션 해제 때
+    fun begin(session: BodyLookup)                                   // 편집 세션 시작 — 지금 세션을 바꾼다, 비우지 않는다
+    fun release(session: BodyLookup)                                 // 편집 세션 해제 — 지금 세션이면 모두 놓고, 아니면 그 세션 요청 · LRU 만
 }
 ```
 
@@ -785,7 +787,7 @@ class ImageBitmapCache(
 | 크기 기준 | `Bitmap.allocationByteCount` |
 | LRU 구현 | `android.util.LruCache<String, Entry>` — 열쇠 = 종류 접두(`original:` / `lod:`) + 원본 키 `raw`, 항목 = 비트맵 + 원본 키의 약한 참조 |
 | Bitmap Config | `ARGB_8888` (4 bytes/pixel) |
-| 비우는 경로 | 항목은 바이트 상한을 넘을 때 LRU 로 밀려나거나, 같은 캐시 키를 다른 원본 키 인스턴스로 조회해 디코딩에 성공할 때 새 항목으로 교체된다(디코딩에 실패하면 앞 항목이 그대로 남는다). `clear()` 는 모든 비트맵을 놓는다(통계는 그대로) — 호출자는 편집 ViewModel 의 해제 하나다(아래 "인스턴스 수명"). 원본 키는 열기마다 새 인스턴스라 편집 세션이 끝난 뒤 그 비트맵은 다시 hit 할 수 없다 |
+| 비우는 경로 | 항목은 바이트 상한을 넘을 때 LRU 로 밀려나거나, 같은 캐시 키를 다른 원본 키 인스턴스로 조회해 디코딩에 성공할 때 새 항목으로 교체된다(디코딩에 실패하면 앞 항목이 그대로 남는다). 편집 세션 해제 `release(session)` 가 지금 세션의 해제면 모든 비트맵을 놓고(통계는 그대로), 다음 세션이 이미 시작한 뒤 온 앞 세션의 해제면 LRU 만 놓는다(보존 저장은 언제나 지금 보존 범위 안 항목이다) — 호출자는 편집 ViewModel 의 해제 하나다(아래 "인스턴스 수명", [ADR-0249](/Decisions/ADR-0249-편집이미지비트맵캐시는지금편집세션의해제에서만전부비운다)). 원본 키는 열기마다 새 인스턴스라 편집 세션이 끝난 뒤 그 비트맵은 다시 hit 할 수 없다 |
 
 **디코드 크기**: 원본의 긴 변이 상한을 넘으면 `ImageDownscale.targetSize` 의 목표 크기로 디코드한다 — 삽입 배치 크기와 같은 산식이다(§6.2). `BitmapFactory.Options.inSampleSize` 표본(`ImageDownscale.sampleSize`)으로 먼저 읽고 목표 크기로 정확히 줄인다.
 
@@ -802,21 +804,21 @@ class ImageBitmapCache(
 **화면 원본 디코드** (`screenOriginal` — 편집 화면의 렌더러가 부른다, [ADR-0247](/Decisions/ADR-0247-편집화면원본이미지비트맵은그리기밖에서디코드하고준비전에는LOD를그린다)):
 
 1. 보존 저장 → LRU 에서 hit 면 `Ready(bitmap)`. 같은 원본 키 인스턴스가 손상으로 확정돼 있으면 `Undecodable`.
-2. 아니면 디코드를 요청한다 — 같은 원본 키 인스턴스의 진행 중 요청이 있으면 그것에 합치고(요청 때의 보존 범위 판을 지금 판으로 갱신), 없으면 새 요청(세션 세대 · 보존 범위 판을 기록)을 작업자에 띄운다. 띄우기는 잠금을 놓은 뒤 한다. 요청 자리에서 끝나는 디스패처면 끝난 결과를, 아니면 `Pending` 을 돌려준다.
-3. 작업자(`decodeDispatcher` — 한 번에 하나)는 요청마다: 세대가 다르거나(해제 뒤) **요청 뒤 보존 범위가 바뀌었고** 그 키가 범위 밖이면 디코드하지 않고 버린다(요청 뒤 범위가 바뀌지 않았으면 범위 밖이어도 디코드한다 — 보존 범위는 그리기 뒤에 갱신되므로 새로 보이는 이미지의 요청이 갱신보다 먼저 올 수 있다). 디코드는 `get` 과 같은 `DownscaleDecoder` 산식이고 결과에 `prepareToDraw()` 를 부른다.
-4. 결과 — 세대가 다르면 넣지 않는다. 성공이면 보존 범위 안이면 보존 저장, 밖이면 LRU 에 넣고 `readyEpoch` +1. `null`(손상 · 미지원)이면 그 원본 키 인스턴스를 실패로 기억하고 `readyEpoch` +1(LOD 를 placeholder 로 바꿔 그리게). 메모리 부족이면 아무것도 기억하지 않고 신호도 올리지 않는다 — 화면은 LOD 를 계속 그리고 다음 그리기의 조회가 다시 요청한다. 어느 결말에도 진행 중 표시를 지우고 대기자(`awaitDecoded`)를 깨운다.
+2. 아니면 디코드를 요청한다 — 같은 원본 키 인스턴스의 진행 중 요청이 있으면 그것에 합치고(요청 때의 보존 범위 판을 지금 판으로 갱신), 없으면 새 요청(요청을 낸 화면의 세션 표지 · 세대 · 보존 범위 판을 기록)을 작업자에 띄운다. 원본 키 인스턴스는 열기마다 새 것이라 합치기는 세션을 넘지 않는다. 띄우기는 잠금을 놓은 뒤 한다. 요청 자리에서 끝나는 디스패처면 끝난 결과를, 아니면 `Pending` 을 돌려준다.
+3. 작업자(`decodeDispatcher` — 한 번에 하나)는 요청마다: 진행 중 표에 없거나(그 요청을 낸 세션이 해제됐다) 세대가 다르거나(지금 세션의 해제 뒤) **요청 뒤 보존 범위가 바뀌었고** 그 키가 범위 밖이면 디코드하지 않고 버린다(요청 뒤 범위가 바뀌지 않았으면 범위 밖이어도 디코드한다 — 보존 범위는 그리기 뒤에 갱신되므로 새로 보이는 이미지의 요청이 갱신보다 먼저 올 수 있다). 디코드는 `get` 과 같은 `DownscaleDecoder` 산식이고 결과에 `prepareToDraw()` 를 부른다.
+4. 결과 — 진행 중 표에 없거나(디코드 중 그 세션이 해제됐다) 세대가 다르면 넣지 않는다. 성공이면 보존 범위 안이면 보존 저장, 밖이면 LRU 에 넣고 `readyEpoch` +1. `null`(손상 · 미지원)이면 그 원본 키 인스턴스를 실패로 기억하고 `readyEpoch` +1(LOD 를 placeholder 로 바꿔 그리게). 메모리 부족이면 아무것도 기억하지 않고 신호도 올리지 않는다 — 화면은 LOD 를 계속 그리고 다음 그리기의 조회가 다시 요청한다. 어느 결말에도 진행 중 표시를 지우고 대기자(`awaitDecoded`)를 깨운다.
 
 요청은 기다리는 동안 원본 바이트를 쥔다 — 버림 · 완료 때 놓는다. 동기 `get` 은 실패를 기억하지 않는다(PDF · 썸네일은 호출마다 새 캐시).
 
 **보존 범위** (`retain`): 편집 화면이 넘기는 원본 키 집합(가시 페이지의 이미지 전부 · 화면 주축 구간을 양쪽으로 화면 1 개만큼 넓힌 띠의 이미지 · 이미지 배치 고스트 — [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §26). 그 원본 비트맵은 LRU 상한 밖의 보존 저장에 두어 밀려나지 않는다 — 그리는 이미지의 비트맵이 밀려나면 디코드 → 다시 그리기 → 다른 이미지가 밀려 다시 디코드가 끝없이 돈다. 범위가 바뀌면 판을 올리고, 범위 밖이 된 보존 항목은 LRU 로 옮기며(LRU 가 상한을 맞춘다) 범위 안이 된 LRU 항목은 보존으로 옮긴다. 같은 집합(원본 키 인스턴스 기준)이면 아무것도 하지 않는다. 키는 약한 참조로만 기억한다. 보존 저장에는 상한이 없다.
 
-**스레드**: 두 저장 · 실패 기억 · 진행 중 요청 · 보존 범위 · 판 · 세대 · 통계는 잠금 하나로 지킨다 — 조회는 메인(화면) 또는 매체 스레드(PDF · 썸네일), 화면 결과 넣기는 작업자. 디코드 · 대기자 완료 · 준비 신호 갱신은 잠금 밖이다. 비트맵은 재활용하지 않는다(작업자와 메인이 같은 비트맵을 볼 수 있다 — [ADR-0230](/Decisions/ADR-0230-편집비트맵캐시는편집세션해제때비운다)).
+**스레드**: 두 저장 · 실패 기억 · 진행 중 요청 · 보존 범위 · 판 · 세대 · 지금 세션 표지 · 통계는 잠금 하나로 지킨다 — 조회는 메인(화면) 또는 매체 스레드(PDF · 썸네일), 화면 결과 넣기는 작업자. 디코드 · 대기자 완료 · 준비 신호 갱신은 잠금 밖이다. 비트맵은 재활용하지 않는다(작업자와 메인이 같은 비트맵을 볼 수 있다 — [ADR-0230](/Decisions/ADR-0230-편집비트맵캐시는편집세션해제때비운다)).
 
 **원본 키 정체성 확인**: 참조 키(`raw`)는 문서 사이에서 유일하지 않을 수 있다(같은 키에 다른 바이트를 실은 외부 파일). `raw` 만으로 hit 하면 다른 문서의 비트맵을 보여 주므로 원본 키 인스턴스의 정체성을 함께 본다 — 원본 키는 한 열기 안에서 언제나 같은 원본을 가리키고 다른 열기와는 다른 인스턴스다([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12.1). 원본이 메모리에서 내려갔다 다시 올라와도(새 바이트 인스턴스) 같은 키면 다시 디코딩하지 않는다. 원본 키는 약한 참조로만 기억해 캐시가 키 — 그리고 본문 저장소의 원본 — 를 붙들지 않는다(I-BK4) — 캐시가 강하게 쥐는 것은 비트맵뿐이다(상한 50MB). 원본 비트맵과 LOD 비트맵은 같은 원본 키여도 서로 다른 항목이다.
 
 **캐시 통계**: `getCacheStatistics()` 로 `size`(LRU 가 쥔 비트맵의 바이트 합 — 크기 기준이 `allocationByteCount`) · `maxSize`(LRU 바이트 상한) · `retainedSize`(보존 저장의 바이트 합) · `hits` · `misses` · `hitRate` · `screenDecodes`(작업자가 실제로 디코드한 화면 원본 수 — 합친 요청 · 버린 요청 제외)를 조회한다. hit 판정과 작업자의 합치기 · 버림 · 보존을 관측하는 진단 · 테스트 seam 이다.
 
-**인스턴스 수명**: 편집 스택의 이미지 렌더러와 편집 화면(`ScreenOriginalBitmaps`)은 DI `single` 인스턴스 하나를 공유한다(앱 수명 — 작업자도 그 수명). 그 인스턴스의 비트맵은 편집 ViewModel 이 해제될 때(백 스택에서 빠질 때) 비우고, 해제 전에 낸 화면 디코드 요청의 결과는 세대가 달라 넣지 않는다 — 편집 ViewModel 정의(DI)가 생성 때 한 번 해제 콜백을 등록하고, Activity 재생성은 ViewModel 이 살아 같은 원본 키를 쓰므로 비우지 않는다([UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §22). PDF · 썸네일 격리 스택은 호출마다 새 캐시를 만들어 호출과 함께 버린다. 수명 배치의 정본은 [Foundation Spec](/Specs/foundation/docunote-foundation-spec) §4.1(앱 수명 single) · [Export Spec](/Specs/export/docunote-export-spec) §3 INV-EX1(PDF 호출마다 조립) · [Library Spec](/Specs/library/docunote-library-spec) §6.3(썸네일 호출마다 조립)이다.
+**인스턴스 수명**: 편집 스택의 이미지 렌더러와 편집 화면(`ScreenOriginalBitmaps`)은 DI `single` 인스턴스 하나를 공유한다(앱 수명 — 작업자도 그 수명). 편집 ViewModel 정의(DI)가 ViewModel 을 만들 때 그 원본 조회(`EditorViewModel.bodies` — ViewModel 수명 동안 하나, 화면 매체 문맥의 `bodies` 와 같은 인스턴스)로 `begin` 하고, 해제될 때(백 스택에서 빠질 때) 같은 표지로 `release` 하도록 한 번 등록한다. 지금 세션의 해제는 비트맵을 모두 비우고 그 전에 낸 화면 디코드 요청의 결과는 넣지 않는다. 외부 열기의 편집 화면 교체처럼 다음 세션이 시작한 뒤 앞 세션의 해제가 오면 앞 세션의 요청과 LRU 만 놓아 다음 세션의 보존 범위 · 진행 중 디코드가 살아남는다([ADR-0249](/Decisions/ADR-0249-편집이미지비트맵캐시는지금편집세션의해제에서만전부비운다)). Activity 재생성은 ViewModel 이 살아 같은 원본 키를 쓰므로 다시 시작하지도 해제하지도 않는다([UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §22). PDF · 썸네일 격리 스택은 호출마다 새 캐시를 만들어 호출과 함께 버린다. 수명 배치의 정본은 [Foundation Spec](/Specs/foundation/docunote-foundation-spec) §4.1(앱 수명 single) · [Export Spec](/Specs/export/docunote-export-spec) §3 INV-EX1(PDF 호출마다 조립) · [Library Spec](/Specs/library/docunote-library-spec) §6.3(썸네일 호출마다 조립)이다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache` · `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ScreenOriginalBitmaps.kt:ScreenOriginalBitmaps` · `app/src/main/java/com/starpiece/docunote/presentation/image/cache/DownscaleDecoder.kt:DownscaleDecoder` · `app/src/test/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCacheScreenOriginalTest.kt`
 
@@ -1095,8 +1097,9 @@ graph LR
 | [ADR-0220](/Decisions/ADR-0220-LOD는원본이생기는순간만든다) | 직접 — §4.4 배치 준비 · §3.2 읽기가 이미지 LOD 를 원본이 생기는 순간 만드는 근거 |
 | [ADR-0221](/Decisions/ADR-0221-원본조회는렌더매체문맥이운반한다) | 직접 — §5.1 · §5.2 렌더러가 원본 출처를 주입받지 않고 렌더 문맥(`RenderMediaContext.bodies`)에서 읽는 근거 |
 | [ADR-0222](/Decisions/ADR-0222-획본문LOD의이진부호와무압축항목) | 직접 — 3.0 이 이미지 원본 · LOD 를 무압축(STORED) 항목으로 담고 `document.json` 에 LOD 크기를 싣는 근거 |
-| [ADR-0204](/Decisions/ADR-0204-렌더파이프라인전역캐시무효화진입점의폐지) | 직접 (적용 형태 2항 부분 대체 — ADR-0230) — §5.3 비트맵 캐시가 상한 LRU · 같은 키 다른 원본 교체로 항목을 바꾸고 렌더 파이프라인이 캐시를 무효화하지 않는 근거. 공개 표면에 전체 비우기를 두는 것은 ADR-0230 |
-| [ADR-0230](/Decisions/ADR-0230-편집비트맵캐시는편집세션해제때비운다) | 직접 — §5.3 `clear()` 와 캐시 정책 "비우는 경로" · "인스턴스 수명" — 편집 스택의 캐시를 편집 ViewModel 해제 때 비우고, 그 호출자가 편집 ViewModel 정의(DI)의 해제 등록 하나이며 Activity 재생성은 비우지 않는 근거 |
+| [ADR-0204](/Decisions/ADR-0204-렌더파이프라인전역캐시무효화진입점의폐지) | 직접 (적용 형태 2항 부분 대체 — ADR-0230) — §5.3 비트맵 캐시가 상한 LRU · 같은 키 다른 원본 교체로 항목을 바꾸고 렌더 파이프라인이 캐시를 무효화하지 않는 근거. 편집 세션 해제의 비우기는 ADR-0230 · ADR-0249(지금 세션의 해제에서만 전부) |
+| [ADR-0230](/Decisions/ADR-0230-편집비트맵캐시는편집세션해제때비운다) | 직접 (적용 형태 1 · 2항 부분 대체 — ADR-0249) — §5.3 캐시 정책 "비우는 경로" · "인스턴스 수명" — 편집 스택의 캐시를 편집 ViewModel 해제 때 비우고, 그 호출자가 편집 ViewModel 정의(DI)의 해제 등록 하나이며 Activity 재생성은 비우지 않는 근거 |
+| [ADR-0249](/Decisions/ADR-0249-편집이미지비트맵캐시는지금편집세션의해제에서만전부비운다) | 직접 — §2.7 `begin` · `release` 행과 세션 인자, §5.3 "비우는 경로" · 화면 원본 디코드 2 ~ 4 단계(요청의 세션 표지 · 해제한 세션 요청의 결과 버림) · "스레드" · "인스턴스 수명" — 지금 편집 세션의 해제에서만 전부 비우고, 다음 세션이 시작한 뒤 온 앞 세션의 해제는 그 세션 요청과 LRU 만 놓는 근거 |
 | [ADR-0168](/Decisions/ADR-0168-배치판정입력의잉크경계와선폭반영) | 직접 — §2.3 `inkOutsetEmu`(테두리 잉크 돌출량), §4.4 "페이지 경계" 항의 판정 입력(잉크 경계), `updateSelectedImageStyle` · `commitImageCrop` 커밋의 페이지 안 평행 이동 근거 |
 | [ADR-0219](/Decisions/ADR-0219-이미지긴변상한산식의Domain단일권위와표본정확축소디코드) | 직접 — §5.3 · §6.2 의 표본 + 정확 축소 디코드와 §2.7 · §11 의 긴 변 상한 산식 단일 권위(`ImageDownscale`)의 근거. 적용 형태 4항(메모리 부족은 대체 표시)은 PDF · 썸네일 매체에 한해 ADR-0239 가, 편집 화면 원본 디코드 몫은 ADR-0247 이(LOD 유지) 부분 대체 |
 | [ADR-0238](/Decisions/ADR-0238-렌더파이프라인은문서만그리고화면표시효과는형제레이어가그린다) | 직접 — §5.2.2 디코딩 불가 원본의 대체 표시가 문서 렌더(모든 매체)에 든다는 귀속의 근거 |

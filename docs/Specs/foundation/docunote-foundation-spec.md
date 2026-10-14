@@ -203,7 +203,7 @@ ViewModel 은 `koinViewModel` 로 얻는다(Library 화면의 상태 보유자, 
 
 | 인스턴스 | 보유 상태 | 크기 한계 | 코드 대응 |
 |---|---|---|---|
-| 이미지 비트맵 캐시 | 디코딩된 원본 · LOD 비트맵(LRU)과 편집 화면 보존 범위의 원본 비트맵, 손상 확정 원본 키, 진행 중 화면 디코드 요청(원본 바이트를 쥔다) — 원본 키는 약한 참조로만 기억해 키 · 원본을 붙들지 않는다([Image Spec](/Specs/image/docunote-image-spec) §5.3) | LRU 비트맵 바이트 합 50MB. 보존 범위의 원본 비트맵은 이 상한 밖이고 상한이 없다 — 크기는 편집 화면의 보존 범위(가시 페이지 · 띠 · 배치 고스트의 이미지)가 정한다. 진행 중 요청은 끝나거나 버려지면 원본을 놓는다 | `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:MAX_CACHE_SIZE_BYTES` |
+| 이미지 비트맵 캐시 | 디코딩된 원본 · LOD 비트맵(LRU)과 편집 화면 보존 범위의 원본 비트맵, 손상 확정 원본 키, 진행 중 화면 디코드 요청(원본 바이트를 쥔다), 지금 편집 세션 표지 — 원본 키와 세션 표지는 약한 참조로만 기억해 키 · 원본 · 편집 ViewModel 을 붙들지 않는다([Image Spec](/Specs/image/docunote-image-spec) §5.3) | LRU 비트맵 바이트 합 50MB. 보존 범위의 원본 비트맵은 이 상한 밖이고 상한이 없다 — 크기는 편집 화면의 보존 범위(가시 페이지 · 띠 · 배치 고스트의 이미지)가 정한다. 진행 중 요청은 끝나거나 버려지면 원본을 놓는다 | `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:MAX_CACHE_SIZE_BYTES` |
 | 썸네일 메모리 캐시 | 카드 썸네일 비트맵(LRU, 키는 항목 id · 썸네일 완료 시각) | 32 항목 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/library/ThumbnailBitmapCache.kt:DEFAULT_MAX_ENTRIES` |
 | 외부 열기 대기열 | 외부 열기 가져오기가 등재했으나 아직 열지 않은 항목 id 목록 | 등재됐으나 열지 않은 외부 열기 수 — 내비게이션 호스트가 열면 그 id 를 꺼낸다([UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §6.3) | `app/src/main/java/com/starpiece/docunote/presentation/compose/navigation/ExternalOpenRequests.kt:ExternalOpenRequests` |
 | 폰트 해석기 | 내장 폰트 패밀리(처음 쓸 때 한 번 빌드) | 내장 폰트 자산 집합으로 고정 | `app/src/main/java/com/starpiece/docunote/presentation/layout/FontResolver.kt:FontResolver` |
