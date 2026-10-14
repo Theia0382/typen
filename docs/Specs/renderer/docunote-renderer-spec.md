@@ -1210,7 +1210,7 @@ LayoutEngine cache miss 시에는 Renderer 가 `getLineLayout` 호출로 강제 
 | 항목 | 목표 |
 |------|------|
 | Screen frame time | 120Hz (프레임 예산 8.3 ms) — 판정 정의(시나리오별 `frameOverrunMs` P95 ≤ 0, 측정 중 120Hz 유지 전제) · 측정 조건 · 현행 기준선은 [프레임 성능 측정](/QA/프레임성능측정)이 소유한다 |
-| 메모리 사용량 | < 200 MB (전체 앱) |
+| 메모리 사용량 | 지표는 같은 회차 Library 유휴 대비 증분 PSS(GC 직후)이고 상한 수치는 기준선을 본 뒤 정한다 — 지표 정의 · 측정 조건 · 누수 판정 · 현행 기준선은 [메모리 측정](/QA/메모리측정)이 소유한다 |
 | PDF Export | 10 페이지 < 3 초 |
 | Thumbnail 생성 | < 100 ms (첫 PermanentPage) |
 
@@ -2191,6 +2191,8 @@ currentPage 는 **뷰포트 중앙점을 포함하는 page** 로 정의됩니다
 | [ADR-0246](/Decisions/ADR-0246-편집화면의프레임단위상태는그리는단계에서읽고뷰포트변환은composition밖에서읽는다) | 편집 화면의 프레임 단위 상태는 그리는 단계에서 읽고 뷰포트 변환은 composition 밖에서 읽는다 | §6.1.1 inner Box · content origin 배치 · 가시 페이지 목록 산출의 읽기 단계(composition 밖 · 파생 상태). 3항의 블록형 graphicsLayer 와 가시 크기 배치 · 5항은 ADR-0248 · ADR-0250 으로 부분 대체 |
 | [ADR-0247](/Decisions/ADR-0247-편집화면원본이미지비트맵은그리기밖에서디코드하고준비전에는LOD를그린다) | 편집 화면 원본 이미지 비트맵은 그리기 밖에서 디코드하고 준비 전에는 LOD 를 그린다 | §26 화면 이미지의 원본 · LOD 선택(원본 비트맵 준비 여부) · 원본 디코드 자리(`decodesOriginalOffDraw`) · 화면 원본 디코드 메모리 부족은 LOD 유지 · 손상 원본 기억 · 원본 비트맵 보존 범위, §9.3 화면 조회 · 준비 신호, §10.2 재기록 계기의 준비 신호, §11.9.1 주축 구간 메서드 2 개, §27 디코드 자리 분기 분류의 근거 — ADR-0217 LOD 표시 문면 · ADR-0219 4항 · ADR-0239 2항의 편집 화면 몫을 부분 대체 |
 | [ADR-0248](/Decisions/ADR-0248-편집화면뷰포트변환은명시GraphicsLayer속성으로배치단계에서반영한다) | 편집 화면의 뷰포트 변환은 명시 GraphicsLayer 속성으로 배치 단계에서 반영한다 | §6.1.1 inner Box 행 · 의사코드(배치 단계의 `applyContentTransform` · `placeWithLayer`) · §6.1.1.1 pivot px · §8.6.2 INV-B 필드 계약 · INV-D 의 layer-local pivot · §12.1 합성 구조 주석의 근거 — 산출 권위 · 화면 변환식 · viewport clip 소유는 그대로다 |
+| [ADR-0251](/Decisions/ADR-0251-메모리품질목표의지표는Library유휴대비증분PSS이고수치는기준선뒤에정한다) | 메모리 품질 목표의 지표는 Library 유휴 대비 증분 PSS 이고 수치는 기준선 뒤에 정한다 | §10.1 메모리 사용량 행의 지표 — 전체 앱 PSS 절대값이 아니라 증분이고, 상한 수치를 비워 둔 근거 |
+| [ADR-0252](/Decisions/ADR-0252-메모리측정은dumpsysmeminfo와반복전후힙덤프의호스트비교로한다) | 메모리 측정은 dumpsys meminfo 와 반복 전후 힙 덤프의 호스트 비교로 한다 | §10.1 메모리 사용량 행의 측정 수단 — 측정이 게이트가 아니어서 §10 의 메모리 목표도 렌더 변경의 완료 조건이 아니다 |
 | [ADR-0250](/Decisions/ADR-0250-편집화면변환노드의여백은viewport를최소배율로나눈값으로배율과무관하게둔다) | 편집 화면 변환 노드의 여백은 viewport 를 최소 배율로 나눈 값으로 배율과 무관하게 둔다 | §6.1.1 inner Box · content Canvas · sub-Box 행 · 의사코드(content origin 배치) · §6.1.1.1 여백 산식 · §8.6.2 INV-C 의 여백과 가시 치수 분리 · §21 ⑨ ⒝ 절사 발동 조건의 근거 — ADR-0240 2항의 배치 값 부분 대체 |
 
 ---
