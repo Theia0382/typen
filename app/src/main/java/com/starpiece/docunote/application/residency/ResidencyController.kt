@@ -90,7 +90,7 @@ class ResidencyController(
         // collectLatest 가 안쪽 수집(진행 중 계획 포함)을 버리고 새 저장소의 고정 전환으로 다시 수집한다.
         scope.launch(planDispatcher) {
             bound.collectLatest { store ->
-                // 기억은 키를, 토큰은 저장소를 쥔다 — 저장소를 바꾸거나 놓으면 비워 놓은 저장소 · 원본을 붙들지 않는다.
+                // 기억은 키를 쥐고 토큰은 저장소를 약하게 쥔다 — 저장소를 바꾸거나 놓으면 비워 놓은 저장소의 키 · 원본 수명을 늘리지 않는다.
                 forget()
                 if (store == null) return@collectLatest
                 combine(visible, layout, store.pinTransitions) { pages, shape, _ -> pages to shape }

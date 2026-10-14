@@ -53,6 +53,9 @@ import java.lang.ref.WeakReference
  *
  * 테스트는 ViewModel 을 끝까지 강하게 쥔다 — 화면 쪽 내부 상태가 해제된 편집 화면을 다음 배치까지 붙드는 상황의 모사다.
  * 원본의 회수는 [ReachabilityProbe] 로 관측한다.
+ *
+ * 보이는 페이지를 주지 않아 상주 관리자의 계획이 돌지 않는다 — 계획을 한 번 끝낸 상주 관리자가 해제 뒤 놓은 저장소를 붙들지
+ * 않는지는 [com.starpiece.docunote.application.residency.ResidencyControllerReleaseGuardTest] 가 본다.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class EditorViewModelReleaseGuardTest {
