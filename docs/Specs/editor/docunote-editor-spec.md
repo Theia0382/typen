@@ -3115,6 +3115,7 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | [ADR-0233](/Decisions/ADR-0233-페이지단위명령의대상은사이드바하이라이트페이지) | 페이지 단위 명령의 대상은 사이드바 하이라이트 페이지 | §8.1(새 페이지 삽입 anchor)·§8.6.4(LAYOUT 대상)·§8.7 도입·§8.7.1(삭제 대상)·§8.7.7(게이트 대상)·§11.2(`highlightedPageId` · `deletePageTarget` · `currentPageSettings`)·흐름 횡단 표의 "페이지 단위 명령" 행·§24.8(전체 선택은 커서 기준 유지)의 결정 근거 — 대상은 커서 · selection 이 아니라 화면이 통지하는 하이라이트 페이지이고, EphemeralPage 하이라이트에서 삭제는 그 밴드, LAYOUT · 삽입은 그 소유 PermanentPage 다 |
 | [ADR-0234](/Decisions/ADR-0234-페이지명령뒤커서보존과적용전화면중앙자리유지) | 페이지 명령 뒤 커서 보존과 적용 전 화면 중앙 자리 유지 | §8.7.5(지워지지 않는 커서는 같은 글자 앞에)·§8.6.4 말미 · §8.7.5 말미(화면 유지)·§11.2(`viewportHoldRequest`)의 결정 근거 — 배치 계약의 정본은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §20.4 8 항 ⑩ · §24.8 |
 | [ADR-0247](/Decisions/ADR-0247-편집화면원본이미지비트맵은그리기밖에서디코드하고준비전에는LOD를그린다) | 편집 화면 원본 이미지 비트맵은 그리기 밖에서 디코드하고 준비 전에는 LOD 를 그린다 | §33.2 화면 렌더(원본이 오른 뒤에도 원본 비트맵 준비 전에는 LOD) · 색상 팔레트 스포이드(원본 비트맵 준비 대기) |
+| [ADR-0254](/Decisions/ADR-0254-pagelocal좌표를content픽셀에놓는위치계산은공개위치합성함수하나가맡는다) | page-local 좌표를 content 픽셀에 놓는 위치 계산은 공개 위치 합성 함수 하나가 맡는다 | §24.3 선택 하이라이트 fragment rect 가 위치 합성 함수로 page 원점 위 content px 에 놓이는 근거와 §2.5 Outbound 의 위치 합성 행 |
 
 ---
 

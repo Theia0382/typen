@@ -856,7 +856,7 @@ val pageRenderer: PageRenderer = get {
 }
 ```
 
-**DPI 정합**: `DpiConstants.densityToDpi(screenDensity)` SSoT → HandwritingRenderer / StrokePathGenerator / BrushPathBuilder 모두 동일 dpi 사용.
+**DPI 정합**: 렌더 시점 매체 문맥의 `dpi` 하나 → HandwritingRenderer 가 그 dpi 의 StrokePathGenerator 로 경로를, BrushPathBuilder 가 같은 dpi 로 Paint 를 만든다. 화면 매체의 dpi 는 콘텐츠 캔버스가 `DpiConstants.densityToDpi` 로 산출한다.
 
 ### 7.3 의존성 그래프 요약 [목표 설계]
 
@@ -869,8 +869,8 @@ graph TD
     HVM -->|parametersOf 주입| EVM
 
     ES --> ED["EditorDependencies<br/>(Editor scope)"]
-    ED --> HR["HandwritingRenderer<br/>(factory, dpi 주입)"]
-    HR --> SPG["StrokePathGenerator<br/>(내부 생성, dpi 전달)"]
+    ED --> HR["HandwritingRenderer<br/>(factory)"]
+    HR --> SPG["StrokePathGenerator<br/>(매체 문맥 dpi 로 내부 생성)"]
 
     ED --> PR["PageRenderer<br/>(DefaultPageRenderer)"]
     PR -->|StrokeRenderer = HandwritingRenderer<br/>interface cast| HR

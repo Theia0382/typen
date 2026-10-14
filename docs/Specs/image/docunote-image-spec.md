@@ -1009,7 +1009,7 @@ graph LR
     subgraph "ViewModelModule (factory / single / scoped)"
         IE_F["ImageEngine<br/>(factory → ImageEngineImpl)"]
         IBC_S["ImageBitmapCache<br/>(singleton)"]
-        IRI_F["ImageRendererImpl<br/>(factory: IBC + dpi)"]
+        IRI_F["ImageRendererImpl<br/>(factory: IBC)"]
         IVM_VM["ImageViewModel<br/>(viewModel: IE + EVM + CR + dpi + ImageLodEncoder)"]
     end
 

@@ -31,8 +31,8 @@ internal fun retentionBand(visible: ClosedFloatingPointRange<Float>): ClosedFloa
  *   주축 구간이 [band] 와 겹치는(교차 길이 > 0) 것.
  *
  * 주축만 본다 — 가시 페이지 culling 도 주축 구간 교차만 보고, 페이지는 통째로 그려져 교차축 위치는 그리기 여부와 무관하다.
- * 표시 범위(page-local EMU)는 [CoordinateSystem.emuToPixel] 로 px 로 바꾸고 그 페이지 원점의 주축 성분을 더해 [band] 와 같은
- * content px 로 비교한다.
+ * 표시 범위(page-local EMU)는 위치 합성 함수 [pageLocalRectToContentPx] 로 그 페이지 원점 위 content px 사각형에 놓고, 그 주축
+ * 구간을 [band] 와 비교한다.
  *
  * element 종류 분기에 포괄 갈래가 없다 — 원본 비트맵을 가지는 새 종류는 보존 참여 여부를 정해야 컴파일된다.
  *

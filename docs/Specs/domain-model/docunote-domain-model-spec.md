@@ -908,10 +908,10 @@ data class PointPx(
 
 | 속성 | 타입 | 단위 | 의미 |
 |------|------|------|------|
-| `x` | `Float` | Pixel | X 좌표 (content pixel space) |
+| `x` | `Float` | Pixel | X 좌표 (좌표 공간은 아래 "좌표계") |
 | `y` | `Float` | Pixel | Y 좌표 |
 
-**좌표계**: content pixel space (DPI 변환 후 · 페이지 원점 가산).
+**좌표계**: 타입이 좌표 공간을 정하지 않고 쓰는 쪽이 정한다 — 위치 합성 함수의 반환과 페이지 원점은 content pixel space(DPI 변환 후 · 페이지 원점 가산), 입력 포인터 위치(입력 어댑터가 Compose `Offset` 을 그대로 옮겨 제스처 엔진에 넘기는 값 — `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/GestureBoundaryConversions.kt:toPointPx`)는 screen pixel space(viewport 좌표)다.
 
 **책임**: 위치 합성 함수 `pageLocalToContentPx` 의 반환 타입(`app/src/main/java/com/starpiece/docunote/presentation/layout/PageLocalContentConversions.kt:pageLocalToContentPx`) · 페이지 원점(`pageOriginContentPx`)의 값 타입. content↔screen 변환은 `TransformState.contentToScreen` / `screenToContent`(`app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:TransformState`) 가 `Float` 쌍으로 다루며 `PointPx` 를 반환하지 않는다. `screenToDocumentPixel` 은 없다. `RectPx.center` 반환 타입.
 
@@ -937,16 +937,16 @@ data class PointPx(
 | 좌표 타입 (EMU) | **`Long`** — `RectEMU` / `PointEMU` / `StrokePoint` |
 | 좌표 타입 (Pixel) | `Float` — `RectPx` / `PointPx` |
 | 좌표 범위 (Long) | `Long.MIN_VALUE` ~ `Long.MAX_VALUE` (`RectEMU` · `PointEMU` · `StrokePoint` 모두 범위 검증 없음 — 음수는 owner page 밖 돌출) |
-| 좌표 범위 (Float) | `Float.MIN_VALUE` ~ `Float.MAX_VALUE` (content pixel space — 강제 검증 없음) |
+| 좌표 범위 (Float) | `Float.MIN_VALUE` ~ `Float.MAX_VALUE` (강제 검증 없음) |
 | 변환 상수 | `EMU_PER_INCH: Int = 914,400`, `EMU_PER_CM: Int = 360,000`, `EMU_PER_PT: Int = 12,700` (`app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem`) |
 | 변환 함수 | `CoordinateSystem.emuToPixel(emu: Long, dpi: Float): Float`, `CoordinateSystem.pixelToEMU(pixel: Float, dpi: Float): Long`, `CoordinateSystem.pointToEMU(point: Float): Long` 등 |
 | 좌표 원점 (Page-local EMU) | Page 좌상단 = `(0L, 0L)` — `RectEMU` / `PointEMU` / `StrokePoint` |
-| 좌표 원점 (content Pixel) | 콘텐츠 캔버스 좌상단 = `(0f, 0f)` — `RectPx` / `PointPx` |
+| 좌표 원점 (Pixel) | content px = 콘텐츠 캔버스 좌상단 `(0f, 0f)` — `RectPx` / `PointPx`(위치 합성 반환 · 페이지 원점), screen px = viewport 좌상단 `(0f, 0f)` — `PointPx`(입력 포인터 위치) |
 
 **2 좌표계 요약** (본 절은 타입 관점만 다룬다 — page-local ↔ TextBlock-local ↔ … 의 전체 좌표 공간 체인 정본은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §1.5):
 
 1. **Page-local EMU** (`Long`) — `RectEMU` / `PointEMU` / `StrokePoint` — Page 좌상단 = `(0L, 0L)`
-2. **content Pixel** (`Float`) — `RectPx` / `PointPx` — 콘텐츠 캔버스 좌상단 = `(0f, 0f)`, DPI 변환 · 페이지 원점 가산 후
+2. **Pixel** (`Float`) — `RectPx` / `PointPx` — content px(콘텐츠 캔버스 좌상단 = `(0f, 0f)`, DPI 변환 · 페이지 원점 가산 후) 또는 screen px(viewport 좌상단 = `(0f, 0f)` — `PointPx` 의 입력 포인터 위치). 픽셀 타입은 공간을 구분하지 않는다
 
 **상세 구현 위치**:
 
@@ -1208,6 +1208,7 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 | [ADR-0231](/Decisions/ADR-0231-상주재계획계기는원본구성변화와저장소의고정전환신호다) | 상주 재계획 계기는 원본 구성 변화와 저장소의 고정 전환 신호다 | §12.4 `pinTransitions`(문서 변경 없는 고정 ↔ 상주 전환 횟수)가 포트에 있는 근거 |
 | [ADR-0232](/Decisions/ADR-0232-상주계획은지연계획과저장소세대로검증하는페이지기억을쓴다) | 상주 계획은 지연 계획과 저장소 세대로 검증하는 페이지 기억을 쓴다 | §12.4 `residencyGeneration` · `evictExcept` 반환값, §12.5 무게 함수 · `pinnedTotal` 입력이 있는 근거 |
 | [ADR-0247](/Decisions/ADR-0247-편집화면원본이미지비트맵은그리기밖에서디코드하고준비전에는LOD를그린다) | 편집 화면 원본 이미지 비트맵은 그리기 밖에서 디코드하고 준비 전에는 LOD 를 그린다 | §12.3 이미지 LOD 를 원본 비트맵이 준비되기 전에도 화면이 쓴다는 쓰임, §3.9.3 `ImageElement.lod` 행 · §11 LOD 용어의 쓰임 문면 |
+| [ADR-0254](/Decisions/ADR-0254-pagelocal좌표를content픽셀에놓는위치계산은공개위치합성함수하나가맡는다) | page-local 좌표를 content 픽셀에 놓는 위치 계산은 공개 위치 합성 함수 하나가 맡는다 | §3.13.1 `RectEMU` 에 값 범위 검증이 없고(음수 = owner page 밖 돌출) §3.13.6 에 최대 EMU 좌표가 없는 근거, §3.13.4 · §3.13.5 픽셀 타입이 위치 합성 함수의 반환 타입인 근거 |
 
 ---
 

@@ -1255,7 +1255,7 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | [ADR-0248](/Decisions/ADR-0248-편집화면뷰포트변환은명시GraphicsLayer속성으로배치단계에서반영한다) | 편집 화면의 뷰포트 변환은 명시 GraphicsLayer 속성으로 배치 단계에서 반영한다 | UI-INV9 · §3.1 의 변환 읽기 위치, §14.1 2항의 명시 변환 layer · 쓰기 지점 하나, §15.1 변환 노드 인자의 소비 방식 |
 | [ADR-0249](/Decisions/ADR-0249-편집이미지비트맵캐시는지금편집세션의해제에서만전부비운다) | 편집 이미지 비트맵 캐시는 지금 편집 세션의 해제에서만 전부 비운다 | §22 편집 비트맵 캐시 항의 세션 시작 · 해제 결선과 스포이드 대기의 세션 표지 |
 | [ADR-0250](/Decisions/ADR-0250-편집화면변환노드의여백은viewport를최소배율로나눈값으로배율과무관하게둔다) | 편집 화면 변환 노드의 여백은 viewport 를 최소 배율로 나눈 값으로 배율과 무관하게 둔다 | §3.1 의 content origin 배치, §14.1 2항 · 3항 · 4항 · 5항의 여백 offset, §15.1 변환 노드 인자 |
-| [ADR-0254](/Decisions/ADR-0254-pagelocal좌표를content픽셀에놓는위치계산은공개위치합성함수하나가맡는다) | page-local 좌표를 content 픽셀에 놓는 위치 계산은 공개 위치 합성 함수 하나가 맡는다 | UI-INV3 · §16 · §16.1 의 위치 환산 경로와 §2 Outbound 의 위치 합성 행 |
+| [ADR-0254](/Decisions/ADR-0254-pagelocal좌표를content픽셀에놓는위치계산은공개위치합성함수하나가맡는다) | page-local 좌표를 content 픽셀에 놓는 위치 계산은 공개 위치 합성 함수 하나가 맡는다 | UI-INV3 · §16 · §16.1 의 위치 환산 경로와 §2.2 Outbound 의 위치 합성 행 |
 | [ADR-0255](/Decisions/ADR-0255-렌더경로의dpi는매체문맥하나에서읽고렌더러는dpi를생성인자로받지않는다) | 렌더 경로의 dpi 는 매체 문맥 하나에서 읽고 렌더러는 dpi 를 생성 인자로 받지 않는다 | §16.3 dpi 의 출처 · UI-INV3 의 단일 화면 dpi |
 
 ---

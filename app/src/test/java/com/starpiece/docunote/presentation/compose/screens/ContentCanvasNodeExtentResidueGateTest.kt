@@ -17,8 +17,8 @@ import java.io.File
  *   거친 파생값만 받는다.
  * - **F2** — 제거된 `EditorInputLayer` 크기 modifier `layerWidthHeightModifier` 가 `main`·`test`
  *   어디에도 남지 않아야 한다(입력 레이어는 viewport 전체를 hit-test 한다).
- * - **F3** — 제거된 `CoordinateValidator.MAX_SCREEN_DIMENSION` DEBUG 상한 방어와, 프로덕션 호출자 없이
- *   남아 있다 삭제된 `requireValidPixelCoordinate` 선언이 `main` 에 남지 않아야 한다(px 좌표 값 검증은
+ * - **F3** — 제거된 `CoordinateValidator.MAX_SCREEN_DIMENSION` DEBUG 상한 방어와 제거된
+ *   `requireValidPixelCoordinate` 선언이 `main` 에 남지 않아야 한다(px 좌표 값 검증은
  *   [com.starpiece.docunote.domain.layout.CoordinateSystem.pixelToEMU] 의 인라인 NaN/Infinite 검사가 맡는다).
  * - **F4** — 자식 시각 Layer 전부 + `EditorCanvas` 의 CONTENT_CANVAS 본문이 자기 노드의 DrawScope
  *   크기(`size`/`drawContext`/`center`/`clipRect`/`clipPath`)를 읽지 않는다는 구조 family 판정.
