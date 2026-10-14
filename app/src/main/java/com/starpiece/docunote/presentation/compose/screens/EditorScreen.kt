@@ -1897,6 +1897,7 @@ fun EditorScreen(
                     onCurrentPageChanged = { currentPageId = it },
                     shapeRenderer = editorDependencies.shapeRenderer,
                     imageRenderer = editorDependencies.imageRenderer,
+                    screenOriginalBitmaps = editorDependencies.screenOriginalBitmaps,
                     imeShrinkPx = imeShrinkPx,
                     // 뷰포트 앵커 재열기 복원 — 값·콜백 모두 이 화면은 만들지 않고 그대로
                     //   중계한다(recentColors/onRecentColorUsed 와 동형).

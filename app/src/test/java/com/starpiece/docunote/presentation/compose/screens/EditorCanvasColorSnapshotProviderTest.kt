@@ -23,14 +23,19 @@ import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.domain.document.body.BodyKey
 import com.starpiece.docunote.domain.document.body.BodyStore
 import com.starpiece.docunote.domain.document.body.BodyUnavailableException
+import com.starpiece.docunote.domain.document.body.MediaBody
+import com.starpiece.docunote.domain.document.body.MediaBodyKey
 import com.starpiece.docunote.domain.document.body.StrokeBody
 import com.starpiece.docunote.domain.document.body.StrokeBodyKey
 import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.editor.EditorEngineImpl
 import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.testImage
+import com.starpiece.docunote.testMedia
 import com.starpiece.docunote.testStroke
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
@@ -49,6 +54,7 @@ import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.presentation.compose.toolbar.DocumentColorSnapshot
+import com.starpiece.docunote.presentation.image.cache.ScreenOriginalBitmaps
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
 import com.starpiece.docunote.presentation.rendering.fixtures.NoOpRenderingPipeline
@@ -58,6 +64,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.runBlocking
 import kotlin.math.roundToInt
 import org.junit.Rule
@@ -112,6 +120,7 @@ class EditorCanvasColorSnapshotProviderTest : BaseTest() {
         registerCallback: Boolean = true,
         document: Document = singleA4Document(),
         editorViewModel: EditorViewModel? = null,
+        screenOriginalBitmaps: ScreenOriginalBitmaps? = null,
     ) {
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
@@ -132,6 +141,7 @@ class EditorCanvasColorSnapshotProviderTest : BaseTest() {
                             inputCoordinateResolverFor = { viewportManager },
                             positionCalculator = positionCalculator,
                             editorViewModel = editorViewModel,
+                            screenOriginalBitmaps = screenOriginalBitmaps,
                             onDocumentColorSnapshotProviderChanged = { notifications += it },
                             modifier = size
                         )
@@ -316,6 +326,65 @@ class EditorCanvasColorSnapshotProviderTest : BaseTest() {
 
         assertThat(result.isCompleted).isTrue()
         assertThat(runBlocking { result.await() }).isNull()
+    }
+
+    // ============================================================
+    // 원본 비트맵 대기 — 보이는 이미지의 원본 비트맵이 준비될 때까지 그리지 않는다
+    // ============================================================
+
+    @Test
+    fun `provider는 보이는 이미지의 원본 비트맵이 준비될 때까지 그리지 않는다`() {
+        val gate = CompletableDeferred<Unit>()
+        val bitmaps = GatedOriginalBitmaps(gate)
+        val first = testMedia("media/img-snapshot-1.png")
+        val second = testMedia("media/img-snapshot-2.png")
+        val (document, viewModel) = documentWithOverlays(
+            TestBodies.store,
+            listOf(
+                testImage(ElementId("i1"), RectEMU(100_000, 100_000, 400_000, 400_000), 1, first, "image/png"),
+                testImage(ElementId("i2"), RectEMU(500_000, 100_000, 800_000, 400_000), 2, second, "image/png"),
+            ),
+        )
+        host(document = document, editorViewModel = viewModel, screenOriginalBitmaps = bitmaps)
+        val provider = provider()
+
+        val result = CoroutineScope(Dispatchers.Unconfined).async { provider() }
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("원본 비트맵이 준비되기 전에 그림을 냈다").that(result.isCompleted).isFalse()
+        assertWithMessage("기다린 원본 키").that(bitmaps.awaited).containsExactly(first.key, second.key)
+        gate.complete(Unit)
+        composeTestRule.waitForIdle()
+        assertWithMessage("원본 비트맵이 준비된 뒤에도 그림을 내지 않았다").that(result.isCompleted).isTrue()
+        assertThat(runBlocking { result.await() }).isNotNull()
+    }
+
+    /** 원본 비트맵 대기가 [gate] 가 열릴 때까지 멈추고, 기다린 원본 키를 모으는 화면 원본 비트맵 면. */
+    private class GatedOriginalBitmaps(private val gate: CompletableDeferred<Unit>) : ScreenOriginalBitmaps {
+        val awaited = mutableListOf<MediaBodyKey>()
+        override val readyEpoch: StateFlow<Long> = MutableStateFlow(0L)
+        override fun retain(keys: Set<MediaBodyKey>) = Unit
+        override suspend fun awaitDecoded(bodies: Map<MediaBodyKey, MediaBody>) {
+            awaited += bodies.keys
+            gate.await()
+        }
+    }
+
+    /** 첫 페이지에 [overlays] 를 둔 문서와, 그 문서를 [bodies] 와 함께 설치한 실 ViewModel. */
+    private fun documentWithOverlays(bodies: BodyStore, overlays: List<PageElement>): Pair<Document, EditorViewModel> {
+        val base = singleA4Document()
+        val page = base.pages.single() as PermanentPage
+        val withOverlays = PermanentPage(
+            id = page.id, pageSettings = page.pageSettings, overlays = overlays, flow = page.flow,
+            ephemeralPageIds = page.ephemeralPageIds,
+        )
+        val document = Document(id = base.id, pages = listOf(withOverlays), metadata = null)
+        val viewModel = EditorViewModel(
+            editorEngine = EditorEngineImpl(layoutEngine = StubLayoutEngine()),
+            initialDocument = document,
+            initialBodies = bodies,
+        )
+        return document to viewModel
     }
 
     /** 첫 페이지에 획 하나를 둔 문서와, 그 문서를 [bodies] 와 함께 설치한 실 ViewModel. */

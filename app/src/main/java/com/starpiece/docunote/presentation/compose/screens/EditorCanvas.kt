@@ -62,6 +62,8 @@ import com.starpiece.docunote.application.viewmodel.text.TextContextMenuRequest
 import com.starpiece.docunote.domain.common.logging.identityHex
 import com.starpiece.docunote.domain.document.OverlayReorder
 import com.starpiece.docunote.domain.document.body.BodyUnavailableException
+import com.starpiece.docunote.domain.document.body.MediaBody
+import com.starpiece.docunote.domain.document.body.MediaBodyKey
 import com.starpiece.docunote.domain.document.body.MemoryBodyStore
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.findOwnerPageId
@@ -128,11 +130,14 @@ import com.starpiece.docunote.presentation.compose.util.withMainResume
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.layout.ViewportPivot
 import com.starpiece.docunote.presentation.layout.screenLengthToPageLocalEmu
+import com.starpiece.docunote.presentation.image.cache.ScreenOriginalBitmaps
 import com.starpiece.docunote.presentation.rendering.ImageRenderer
 import com.starpiece.docunote.presentation.rendering.PageViewport
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderTarget
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
+import com.starpiece.docunote.presentation.rendering.originalBitmapRetentionKeys
+import com.starpiece.docunote.presentation.rendering.retentionBand
 import com.starpiece.docunote.presentation.rendering.InputCoordinateResolver
 import com.starpiece.docunote.presentation.rendering.ShapeRenderer
 import com.starpiece.docunote.presentation.rendering.captureTextViewportAnchor
@@ -470,6 +475,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *   null 시 [ShapeLayer] 진입 0.
  * @param imageRenderer [ImageRenderer] 인스턴스 (renderHandles · 배치 고스트 render). nullable — null 시
  *   [ImageLayer] · [ImagePlacementDimLayer] · [ImagePlacementGhostLayer] 진입 0.
+ * @param screenOriginalBitmaps 화면 원본 이미지 비트맵의 준비 신호 · 보존 범위 · 준비 대기. 화면은 원본 비트맵을 그리기 밖
+ *   작업자에서 디코드하므로, 준비 신호를 콘텐츠 Canvas · 선택 이미지 레이어 · 배치 고스트가 그리기 단계에서 읽어 LOD 를
+ *   원본으로 다시 그린다. 보존 범위(가시 페이지의 이미지 + 화면을 주축 양쪽으로 넓힌 띠의 이미지)를 넘기고, 스포이드 그림은
+ *   보이는 이미지의 원본 비트맵을 기다린 뒤 그린다. null(ViewModel 없는 합성 · 테스트)이면 셋 다 하지 않는다.
  * @param imeShrinkPx 호스트가 소프트 키보드 표출로 **추가로** 소비한 bottom px 를 되읽는 지연
  *   람다. `onSizeChanged` 콜백 안에서만 호출한다 — 그 프레임의 layout 과 같은 시점의 값을 읽어
  *   `centerBasisSize`(IME 이전 측정 높이)를 산출하기 위해서다. 초기 center(fit) 산식만 이
@@ -557,6 +566,7 @@ fun EditorCanvas(
     onCurrentPageChanged: (PageId) -> Unit = {},
     shapeRenderer: ShapeRenderer? = null,
     imageRenderer: ImageRenderer? = null,
+    screenOriginalBitmaps: ScreenOriginalBitmaps? = null,
     imeShrinkPx: () -> Int = { 0 },
     restoreAnchor: ViewportAnchor? = null,
     onViewportAnchorCaptured: (ViewportAnchor?) -> Unit = {},
@@ -582,6 +592,10 @@ fun EditorCanvas(
     // 원본 상주 신호 — 원본이 메모리에 올라올 때마다 오른다. 콘텐츠 Canvas 의 그리기가 이 값을 읽어, LOD 로 그리던 페이지를
     //   원본으로 다시 그린다. 값은 상주 관리자의 계획 스레드에서 바뀌므로 메인 문맥에서 수집한다.
     val residencyEpoch = editorViewModel?.residencyEpoch?.collectAsState(context = Dispatchers.Main.immediate)
+    // 원본 비트맵 준비 신호 — 작업자가 원본 이미지 비트맵 하나를 준비할 때마다 오른다. 콘텐츠 Canvas · 선택 이미지 레이어 ·
+    //   배치 고스트의 그리기가 이 값을 읽어, 준비 전에 LOD 로 그린 이미지를 원본으로 다시 그린다. 값은 작업자 스레드에서
+    //   바뀌므로 메인 문맥에서 수집한다.
+    val originalBitmapEpoch = screenOriginalBitmaps?.readyEpoch?.collectAsState(context = Dispatchers.Main.immediate)
 
     // 적용 축 — 렌더 · 입력 · 파생이 모두 이 축의 인스턴스를 쓴다. 호스트의 유효 축([pageFlowAxis])과
     //   다를 수 있는 구간은 전환 프로토콜(아래 전환 writer)이 한 snapshot 에서 축과 변환을 함께 바꾸기
@@ -1202,6 +1216,31 @@ fun EditorCanvas(
     val visiblePageIds = remember(viewportPages) { viewportPages.mapTo(HashSet()) { it.page.id } }
     LaunchedEffect(editorViewModel, visiblePageIds) { editorViewModel?.onVisiblePagesChanged(visiblePageIds) }
 
+    // 원본 비트맵 보존 범위 — 가시 페이지의 이미지 전부 + 화면 주축 구간을 양쪽으로 넓힌 띠에 걸친 이미지 + 배치 고스트의
+    //   이미지. 보존 범위의 원본 비트맵은 캐시의 LRU 가 밀어내지 않아, 조금 스크롤했다 돌아와도 LOD 가 다시 보이지 않는다.
+    //   변환 · viewport 크기 · 문서 · 가시 페이지 · 고스트가 바뀔 때마다 다시 계산하되 집합이 같으면 넘기지 않는다. 문서는
+    //   편집마다 효과를 다시 띄우지 않게 키가 아니라 State 로 읽고, 가시 페이지는 콘텐츠 Canvas 가 그리는 목록을 그대로 읽는다.
+    //   그리기 State 를 쓰지 않으므로 재구성 · 재기록을 만들지 않는다.
+    LaunchedEffect(screenOriginalBitmaps, dpi, viewportCalculator) {
+        val bitmaps = screenOriginalBitmaps ?: return@LaunchedEffect
+        snapshotFlow {
+            val visiblePages = viewportPagesState.value
+            val keys = viewportCalculator.visibleMainRangeContentPx(transformState, viewportSize)?.let { visible ->
+                val band = retentionBand(visible)
+                originalBitmapRetentionKeys(
+                    visiblePages = visiblePages,
+                    bandPages = viewportCalculator.getPageViewportsInMainRange(currentDocument, band, dpi),
+                    band = band,
+                    axis = viewportCalculator.axis,
+                    dpi = dpi,
+                )
+            } ?: emptySet()
+            placementGhostState?.value?.element?.body?.let { keys + it } ?: keys
+        }
+            .distinctUntilChanged()
+            .collect { bitmaps.retain(it) }
+    }
+
     // 가시 페이지 사각형(content px) — 페이지 chrome 레이어와 이미지 배치 dim 이 함께 읽는다. 가시 페이지 · dpi 가 같으면 같은
     //   목록 인스턴스를 넘겨, 다른 상태로 이 함수가 다시 구성될 때 chrome 레이어가 따라 다시 그리지 않는다.
     val visiblePageRects = remember(viewportPages, dpi) { visiblePageRectsContentPx(viewportPages, dpi) }
@@ -1219,11 +1258,18 @@ fun EditorCanvas(
     val currentMediaContext by rememberUpdatedState(mediaContext)
     val currentEditorViewModel by rememberUpdatedState(editorViewModel)
     val currentOnDocumentColorSnapshotProviderChanged by rememberUpdatedState(onDocumentColorSnapshotProviderChanged)
+    val currentScreenOriginalBitmaps by rememberUpdatedState(screenOriginalBitmaps)
     DisposableEffect(Unit) {
         val provider: suspend () -> DocumentColorSnapshot? = provider@{
             val pages = currentViewportPages.mapTo(HashSet()) { it.page.id }
             try {
-                withMainResume { currentEditorViewModel?.awaitOriginals(pages) }
+                withMainResume {
+                    currentEditorViewModel?.awaitOriginals(pages)
+                    // 원본이 오른 뒤 보이는 이미지의 원본 비트맵 준비를 기다린다 — 준비 전이면 그림이 LOD 색을 담는다
+                    currentScreenOriginalBitmaps?.awaitDecoded(
+                        visibleImageOriginals(currentViewportPages, currentMediaContext, currentAppliedAxis)
+                    )
+                }
             } catch (e: BodyUnavailableException) {
                 return@provider null
             }
@@ -1913,9 +1959,10 @@ fun EditorCanvas(
                     .testTag(EditorCanvasTestTags.CONTENT_CANVAS)
                     .drawInvalidationIsolation()
             ) {
-                // 원본 상주 신호를 그리기 단계에서 읽는다 — 원본이 올라오면 이 Canvas 의 그리기만 다시 돌아 LOD 가 원본으로
-                //   바뀐다(문서 값 · 레이아웃은 그대로).
+                // 원본 상주 신호와 원본 비트맵 준비 신호를 그리기 단계에서 읽는다 — 원본이 올라오거나 원본 비트맵이 준비되면
+                //   이 Canvas 의 그리기만 다시 돌아 LOD 가 원본으로 바뀐다(문서 값 · 레이아웃은 그대로).
                 residencyEpoch?.value
+                originalBitmapEpoch?.value
                 drawIntoCanvas { canvas ->
                     // 콘텐츠 재기록이 프레임 측정의 지표다 — 구간을 이 호출부에 두어 같은 렌더 진입을 쓰는 썸네일 ·
                     //   스포이드 색 캡처는 세지 않는다
@@ -2189,6 +2236,7 @@ fun EditorCanvas(
                     transformState = TransformState.IDENTITY,
                     cropPreviewActive = imageCropPreviewActive,
                     scaleProvider = { transformState.scale },
+                    originalBitmapEpoch = { originalBitmapEpoch?.value ?: 0L },
                     modifier = Modifier
                         .fillMaxSize()
                         .zIndex(2.7f)
@@ -2227,6 +2275,7 @@ fun EditorCanvas(
                     ghostPageOriginContentPx = placementGhostOriginContentPx,
                     mediaContext = mediaContext,
                     imageRenderer = imageRenderer,
+                    originalBitmapEpoch = { originalBitmapEpoch?.value ?: 0L },
                     modifier = Modifier
                         .fillMaxSize()
                         .zIndex(2.72f)
@@ -3012,3 +3061,16 @@ object EditorCanvasTestTags {
      */
     const val VIEWPORT_BOX: String = "editor_canvas_viewport_box"
 }
+
+/**
+ * 가시 페이지 이미지의 원본 — 원본이 메모리에 있는 것만. 스포이드 그림이 원본 비트맵 준비를 기다릴 대상이다. 가시 페이지의
+ * 이미지 집합은 원본 비트맵 보존 범위와 같은 산출([originalBitmapRetentionKeys] 의 가시 페이지 몫)로 얻는다.
+ */
+private fun visibleImageOriginals(
+    viewportPages: List<PageViewport>,
+    mediaContext: RenderMediaContext,
+    axis: PageFlowAxis,
+): Map<MediaBodyKey, MediaBody> =
+    originalBitmapRetentionKeys(viewportPages, emptyList(), 0f..0f, axis, mediaContext.dpi)
+        .mapNotNull { key -> mediaContext.bodies.peek(key)?.let { key to it } }
+        .toMap()

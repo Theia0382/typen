@@ -361,10 +361,12 @@ val viewModelModule = module {
  /**
  * ImageBitmapCache Singleton
  *
- * 이미지 원본 · LOD 의 인코딩 바이트(PNG / JPEG / WebP) -> Bitmap 디코딩 + LRU 캐시입니다.
- * 편집 스택의 이미지 렌더러가 이 앱 수명 인스턴스 하나를 공유합니다 — 항목은 50MB 상한 LRU 로 밀려나거나 같은
- * 항목 이름을 다른 원본 키로 다시 디코딩할 때 교체되고, 편집 세션(EditorViewModel)이 해제될 때 모두 비웁니다
- * (EditorViewModel 정의의 해제 등록). PDF · 썸네일 격리
+ * 이미지 원본 · LOD 의 인코딩 바이트(PNG / JPEG / WebP) -> Bitmap 디코딩 + 캐시입니다.
+ * 편집 스택의 이미지 렌더러와 편집 화면(EditorDependencies.screenOriginalBitmaps)이 이 앱 수명 인스턴스 하나를
+ * 공유합니다. 화면 원본 비트맵은 기본 작업자(한 번에 하나)가 그리기 밖에서 디코드합니다. 편집 화면이 넘기는 보존
+ * 범위의 원본 비트맵은 상한 밖에 쥐고, 그 밖의 항목은 50MB 상한 LRU 로 밀려나거나 같은 항목 이름을 다른 원본 키로
+ * 다시 디코딩할 때 교체되며, 편집 세션(EditorViewModel)이 해제될 때 모두 비웁니다 — 해제 전에 낸 디코드 요청의
+ * 결과는 넣지 않습니다(EditorViewModel 정의의 해제 등록). PDF · 썸네일 격리
  * 스택은 호출마다 새 캐시를 만들어 이 인스턴스를 쓰지 않습니다.
  * 캐시된 Bitmap 은 같은 원본 키 인스턴스를 다시 그릴 때만 재사용됩니다 — 다른 문서를 열면 새 원본 키라
  * 다시 디코딩합니다.
@@ -596,6 +598,7 @@ val viewModelModule = module {
  handwritingRenderer = handwritingRenderer,
  shapeRenderer = shapeRendererInstance,
  imageRenderer = imageRendererInstance,
+ screenOriginalBitmaps = imageBitmapCache,
  renderingPipeline = renderingPipeline,
  viewportCalculators = viewportManagers,
  inputCoordinateResolvers = viewportManagers
