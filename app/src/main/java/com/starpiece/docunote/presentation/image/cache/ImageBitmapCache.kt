@@ -58,8 +58,8 @@ import java.lang.ref.WeakReference
  *
  * - 작업자는 [decodeDispatcher] 위에서 요청을 하나씩 차례로 디코드한다 — 여러 장을 함께 디코드하면 디코드 순간의 메모리
  *   (원본 화소 전부 + 결과)가 곱해진다. 같은 원본 키의 요청은 진행 중인 것에 합친다.
- * - 요청 뒤 보존 범위가 바뀌어 그 키가 밖이 되면 디코드하지 않고 버린다. 세션 해제([clear]) 전에 낸 요청의 결과는 넣지
- *   않는다.
+ * - 요청 뒤 보존 범위가 바뀌어 그 키가 밖이 되면 디코드하지 않고 버린다 — 진행 중인 요청에 합친 요청도 요청이라 그
+ *   뒤의 변화로 판정한다. 세션 해제([clear]) 전에 낸 요청의 결과는 넣지 않는다.
  * - 손상 · 미지원 형식은 같은 원본 키 인스턴스로 기억해 다시 디코드하지 않는다([ScreenOriginal.Undecodable]). 메모리
  *   부족은 기억하지 않는다 — 다음 조회가 다시 요청한다.
  *
@@ -107,13 +107,13 @@ class ImageBitmapCache(
      *
      * @property key 요청한 원본 키 — 합치기 판정의 정체성 확인용.
      * @property generation 요청 때의 세션 세대 — 해제 뒤 결과를 버린다.
-     * @property retainVersion 요청 때의 보존 범위 판 — 요청 뒤 범위가 바뀌었을 때만 버림을 판정한다.
+     * @property retainVersion 마지막 요청(합친 요청 포함) 때의 보존 범위 판 — 그 뒤 범위가 바뀌었을 때만 버림을 판정한다.
      * @property done 결말(준비 · 손상 · 메모리 부족 · 버림 · 해제)에 완료된다 — [awaitDecoded] 가 기다린다.
      */
     private class InFlight(
         val key: WeakReference<MediaBodyKey>,
         val generation: Int,
-        val retainVersion: Long,
+        var retainVersion: Long,
         val done: CompletableDeferred<Unit> = CompletableDeferred(),
     )
 
@@ -283,7 +283,11 @@ class ImageBitmapCache(
     private fun request(cacheKey: String, key: MediaBodyKey, body: MediaBody): InFlight {
         val created = synchronized(lock) {
             inFlight[cacheKey]?.let { existing ->
-                if (existing.generation == generation && existing.key.get() === key) return existing
+                if (existing.generation == generation && existing.key.get() === key) {
+                    // 합친 요청도 지금 그리는 요청이다 — 버림 판정은 이 요청 뒤의 범위 변화로 한다
+                    existing.retainVersion = retainVersion
+                    return existing
+                }
             }
             cacheMisses++
             InFlight(WeakReference(key), generation, retainVersion).also { inFlight[cacheKey] = it }

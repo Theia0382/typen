@@ -31,7 +31,8 @@ import java.io.InputStream
  *
  * 작업자 디스패처를 [StandardTestDispatcher] 로 넣어 디코드 시점을 정한다 — `advanceUntilIdle` 전에는 작업자가 돌지 않는다.
  * 실 디코드(NATIVE 그래픽)와 실 크기로 본다. 4000 × 3000 원본은 긴 변 2048 로 줄어 2048 × 1536 ARGB_8888 =
- * 12,582,912 B 이고, 6 장(75,497,472 B)이면 LRU 상한 52,428,800 B 를 넘는다.
+ * 12,582,912 B 이고, 6 장(75,497,472 B)이면 LRU 상한 52,428,800 B 를 넘는다. 디코드 도중의 개입(세션 해제 · 같은 키
+ * 재요청)은 [BitmapFactory.decodeStream] 을 static mock 으로 감싸 픽셀 디코드 직전에 넣고 실제 디코드는 원래대로 돈다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE)
@@ -79,6 +80,32 @@ class ImageBitmapCacheScreenOriginalTest : BaseTest() {
         cache.screenOriginal(a, SMALL)
         runWorker()
 
+        assertThat(stats(cache, "screenDecodes")).isEqualTo(1)
+        assertWithMessage("새로 띄운 요청 수").that(stats(cache, "misses")).isEqualTo(1)
+        assertThat(cache.screenOriginal(a, SMALL)).isInstanceOf(ScreenOriginal.Ready::class.java)
+    }
+
+    @Test
+    fun `디코드 중에 같은 키를 다시 요청하면 그 디코드에 합쳐 다시 디코드하지 않는다`() {
+        val cache = ImageBitmapCache(dispatcher)
+        val a = key("a")
+        val duringDecode = mutableListOf<ScreenOriginal>()
+        cache.screenOriginal(a, SMALL)
+        mockkStatic(BitmapFactory::class)
+        try {
+            // 첫 픽셀 디코드 직전에 같은 키를 다시 조회한다 — 작업자는 이미 시작 확인을 지났다
+            every { BitmapFactory.decodeStream(any<InputStream>(), any(), any()) } answers {
+                if (arg<BitmapFactory.Options?>(2)?.inJustDecodeBounds != true && duringDecode.isEmpty()) {
+                    duringDecode += cache.screenOriginal(a, SMALL)
+                }
+                callOriginal()
+            }
+            runWorker()
+        } finally {
+            unmockkStatic(BitmapFactory::class)
+        }
+
+        assertThat(duringDecode).containsExactly(ScreenOriginal.Pending)
         assertThat(stats(cache, "screenDecodes")).isEqualTo(1)
         assertThat(cache.screenOriginal(a, SMALL)).isInstanceOf(ScreenOriginal.Ready::class.java)
     }
@@ -139,6 +166,37 @@ class ImageBitmapCacheScreenOriginalTest : BaseTest() {
         assertThat(stats(cache, "screenDecodes")).isEqualTo(0)
         assertThat(cache.readyEpoch.value).isEqualTo(0L)
         assertThat(cache.screenOriginal(b, SMALL)).isEqualTo(ScreenOriginal.Pending)
+    }
+
+    @Test
+    fun `보존 범위가 바뀐 뒤 같은 키를 다시 요청하면 진행 중인 요청에 합쳐도 버리지 않는다`() {
+        val cache = ImageBitmapCache(dispatcher)
+        val a = key("a")
+        val b = key("b")
+        cache.retain(setOf(a, b))
+
+        cache.screenOriginal(b, SMALL)
+        cache.retain(setOf(a))
+        // 범위가 바뀐 뒤 B 를 다시 그린다 — 그 그리기 뒤의 범위 갱신은 아직 오지 않았다
+        cache.screenOriginal(b, SMALL)
+        runWorker()
+
+        assertThat(stats(cache, "screenDecodes")).isEqualTo(1)
+        assertThat(cache.screenOriginal(b, SMALL)).isInstanceOf(ScreenOriginal.Ready::class.java)
+    }
+
+    @Test
+    fun `같은 보존 범위를 다시 받으면 범위가 바뀐 것이 아니라 범위 밖 요청도 버리지 않는다`() {
+        val cache = ImageBitmapCache(dispatcher)
+        val a = key("a")
+        val b = key("b")
+        cache.retain(setOf(a))
+
+        cache.screenOriginal(b, SMALL)
+        cache.retain(setOf(a))
+        runWorker()
+
+        assertThat(stats(cache, "screenDecodes")).isEqualTo(1)
     }
 
     @Test
@@ -225,6 +283,31 @@ class ImageBitmapCacheScreenOriginalTest : BaseTest() {
         cache.clear()
         runWorker()
 
+        assertWithMessage("해제 전 요청은 디코드하지 않는다").that(stats(cache, "screenDecodes")).isEqualTo(0)
+        assertThat(stats(cache, "size")).isEqualTo(0)
+        assertThat(stats(cache, "retainedSize")).isEqualTo(0)
+        assertThat(cache.readyEpoch.value).isEqualTo(0L)
+    }
+
+    @Test
+    fun `디코드 중에 세션이 해제되면 그 결과는 넣지 않고 준비 신호도 올리지 않는다`() {
+        val cache = ImageBitmapCache(dispatcher)
+        val a = key("large-a")
+        cache.retain(setOf(a))
+        cache.screenOriginal(a, LARGE)
+        mockkStatic(BitmapFactory::class)
+        try {
+            // 픽셀 디코드 직전에 해제한다 — 작업자는 이미 시작 확인을 지났다
+            every { BitmapFactory.decodeStream(any<InputStream>(), any(), any()) } answers {
+                if (arg<BitmapFactory.Options?>(2)?.inJustDecodeBounds != true) cache.clear()
+                callOriginal()
+            }
+            runWorker()
+        } finally {
+            unmockkStatic(BitmapFactory::class)
+        }
+
+        assertWithMessage("디코드가 실제로 돌았다").that(stats(cache, "screenDecodes")).isEqualTo(1)
         assertThat(stats(cache, "size")).isEqualTo(0)
         assertThat(stats(cache, "retainedSize")).isEqualTo(0)
         assertThat(cache.readyEpoch.value).isEqualTo(0L)

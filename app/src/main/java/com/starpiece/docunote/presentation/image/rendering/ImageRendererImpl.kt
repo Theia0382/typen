@@ -276,30 +276,6 @@ class ImageRendererImpl(
     // ========== 공개 API: 이미지 렌더링 ==========
 
     /**
-     * 단일 이미지 요소 렌더링 (RenderingPipeline에서 호출)
-     *
-     * 호출 경로:
-     *   RenderingPipeline.renderPage() (PDF / Bitmap 매체) 또는 renderViewport() (화면 viewport)
-     *   -> DefaultPageRenderer.render() -> renderOverlays()
-     *   -> ImageRenderer.render() -> 본 메서드
-     *
-     * Canvas Transform은 RenderingPipeline이 이미 적용한 상태입니다.
-     *
-     * 렌더링 순서:
-     * 1. Bitmap 캐시 조회/디코딩
-     * 2. EMU -> Pixel 좌표 변환
-     * 3. [CanvasTransformHelper.withElementTransform]으로 transform 적용
-     * 4. [Canvas.drawBitmap] 또는 플레이스홀더 렌더링 — crop non-null 시 정규화 분율을 소스 픽셀
-     *    src Rect 로 사상해 부분영역만 그리고 (crop null 이면 src=null 로 전체 소스), 3 committed
-     *    인스턴스(Editor/PDF/Thumbnail)가 동일 코드로 공유
-     * 5. 사용자 테두리 ([com.starpiece.docunote.domain.image.model.ImageStyle.border]
-     *    non-null 시) — drawBitmap 직후 [borderPaint] 로 [Canvas.drawRect].
-     *    플레이스홀더 경로에는 적용하지 않음 (오류 진단 시각과 스타일 비결합).
-     *
-     * @param canvas Android Canvas (nativeCanvas)
-     * @param element 렌더링할 ImageElement
-     */
-    /**
      * bitmap 해석 단일 지점(SSoT) — [element] 의 원본을 [RenderMediaContext.bodies] 에서 찾아 [imageBitmapCache] 를
      * 조회한다.
      *
@@ -349,10 +325,31 @@ class ImageRendererImpl(
         ImageLod.Undecodable -> null
     }
 
+    /**
+     * 단일 이미지 요소 렌더링 (RenderingPipeline에서 호출)
+     *
+     * 호출 경로:
+     *   RenderingPipeline.renderPage() (PDF / Bitmap 매체) 또는 renderViewport() (화면 viewport)
+     *   -> DefaultPageRenderer.render() -> renderOverlays()
+     *   -> ImageRenderer.render() -> 본 메서드
+     *
+     * Canvas Transform은 RenderingPipeline이 이미 적용한 상태입니다.
+     *
+     * 렌더링 순서:
+     * 1. Bitmap 해석 ([resolveBitmap] — 매체에 따라 원본 · LOD, 해석 실패 시 플레이스홀더)
+     * 2. EMU -> Pixel 좌표 변환
+     * 3. [CanvasTransformHelper.withElementTransform]으로 transform 적용
+     * 4. [Canvas.drawBitmap] 또는 플레이스홀더 렌더링 — crop non-null 시 정규화 분율을 소스 픽셀
+     *    src Rect 로 사상해 부분영역만 그리고 (crop null 이면 src=null 로 전체 소스), 3 committed
+     *    인스턴스(Editor/PDF/Thumbnail)가 동일 코드로 공유
+     * 5. 사용자 테두리 ([com.starpiece.docunote.domain.image.model.ImageStyle.border]
+     *    non-null 시) — drawBitmap 직후 [borderPaint] 로 [Canvas.drawRect].
+     *    플레이스홀더 경로에는 적용하지 않음 (오류 진단 시각과 스타일 비결합).
+     *
+     * @param canvas Android Canvas (nativeCanvas)
+     * @param element 렌더링할 ImageElement
+     */
     private fun renderImageElement(canvas: Canvas, element: ImageElement, mediaContext: RenderMediaContext) {
-        // [ImageElement] 의 원본(없으면 화면에서 LOD)을 [imageBitmapCache] 에 query — cache miss
-        //   시 그 바이트를 디코딩한다. 디코딩 실패 시 placeholder fallback.
-
         // EMU → Pixel 좌표 변환은 RectEMU 와 호환 (필드명 변경 없음).
         //   emuToPixel(Long) 시그니처와 RectEMU(Long) 동형 호출.
         val left = CoordinateSystem.emuToPixel(element.bounds.left, dpi)
