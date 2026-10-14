@@ -361,10 +361,13 @@ val viewModelModule = module {
  /**
  * ImageBitmapCache Singleton
  *
- * 이미지 원본 · LOD 의 인코딩 바이트(PNG / JPEG / WebP) -> Bitmap 디코딩 + LRU 캐시입니다.
- * 편집 스택의 이미지 렌더러가 이 앱 수명 인스턴스 하나를 공유합니다 — 항목은 50MB 상한 LRU 로 밀려나거나 같은
- * 항목 이름을 다른 원본 키로 다시 디코딩할 때 교체되고, 편집 세션(EditorViewModel)이 해제될 때 모두 비웁니다
- * (EditorViewModel 정의의 해제 등록). PDF · 썸네일 격리
+ * 이미지 원본 · LOD 의 인코딩 바이트(PNG / JPEG / WebP) -> Bitmap 디코딩 + 캐시입니다.
+ * 편집 스택의 이미지 렌더러와 편집 화면(EditorDependencies.screenOriginalBitmaps)이 이 앱 수명 인스턴스 하나를
+ * 공유합니다. 화면 원본 비트맵은 기본 작업자(한 번에 하나)가 그리기 밖에서 디코드합니다. 편집 화면이 넘기는 보존
+ * 범위의 원본 비트맵은 상한 밖에 쥐고, 그 밖의 항목은 50MB 상한 LRU 로 밀려나거나 같은 항목 이름을 다른 원본 키로
+ * 다시 디코딩할 때 교체됩니다. 편집 세션(EditorViewModel)이 시작될 때 지금 세션을 알리고(begin), 해제될 때 끝냅니다
+ * (release — EditorViewModel 정의의 등록) — 지금 세션의 해제면 모두 비우고, 다음 세션이 이미 시작한 뒤 온 앞 세션의
+ * 해제면 그 세션이 낸 디코드 요청과 LRU 만 놓습니다. 해제한 세션이 낸 디코드 요청의 결과는 넣지 않습니다. PDF · 썸네일 격리
  * 스택은 호출마다 새 캐시를 만들어 이 인스턴스를 쓰지 않습니다.
  * 캐시된 Bitmap 은 같은 원본 키 인스턴스를 다시 그릴 때만 재사용됩니다 — 다른 문서를 열면 새 원본 키라
  * 다시 디코딩합니다.
@@ -596,6 +599,7 @@ val viewModelModule = module {
  handwritingRenderer = handwritingRenderer,
  shapeRenderer = shapeRendererInstance,
  imageRenderer = imageRendererInstance,
+ screenOriginalBitmaps = imageBitmapCache,
  renderingPipeline = renderingPipeline,
  viewportCalculators = viewportManagers,
  inputCoordinateResolvers = viewportManagers
@@ -629,8 +633,9 @@ val viewModelModule = module {
  * 명시 전달.
  * - residencyBudgetBytes — 앱 힙 상한에 비례한 원본 상주 예산([ResidencyBudget]).
  *
- * 만든 ViewModel 이 해제될 때(백 스택에서 빠질 때) 편집 비트맵 캐시([ImageBitmapCache])를 비우도록 생성 때 한 번
- * 등록한다 — Activity 재생성은 ViewModel 이 살아 같은 원본 키를 쓰므로 비우지 않는다. 화면 쪽에서 진입마다 같은 키로
+ * 만든 ViewModel 을 편집 비트맵 캐시([ImageBitmapCache])의 지금 세션으로 알리고(`begin` — 표지는 ViewModel 의 원본 조회
+ * `bodies`), 해제될 때(백 스택에서 빠질 때) 그 세션을 끝내도록(`release`) 생성 때 한 번 등록한다 — Activity 재생성은
+ * ViewModel 이 살아 같은 원본 키를 쓰므로 다시 시작하지도 끝내지도 않는다. 화면 쪽에서 진입마다 같은 키로
  * 등록하면 `addCloseable(key, …)` 가 앞 등록을 닫으며 바꿔 재생성마다 비우게 되므로 여기서 한 번만 한다.
  *
  * @param deps [EditorDependencies] 인스턴스 (Editor scope 의 SSoT 의존성 묶음).
@@ -653,8 +658,10 @@ val viewModelModule = module {
  logger = get<Logger>(),
  residencyBudgetBytes = ResidencyBudget.bytesFor(Runtime.getRuntime().maxMemory()),
  ).also { editorViewModel ->
+ // 편집 세션 표지 = 이 ViewModel 의 원본 조회(화면 매체 문맥의 bodies 와 같은 인스턴스) — 생성 때 시작, 해제 때 끝낸다
  val imageBitmapCache = get<ImageBitmapCache>()
- editorViewModel.addCloseable(BITMAP_CACHE_RELEASE_KEY, AutoCloseable { imageBitmapCache.clear() })
+ imageBitmapCache.begin(editorViewModel.bodies)
+ editorViewModel.addCloseable(BITMAP_CACHE_RELEASE_KEY, AutoCloseable { imageBitmapCache.release(editorViewModel.bodies) })
  }
  }
 
@@ -709,5 +716,5 @@ val viewModelModule = module {
 
 }
 
-/** 편집 ViewModel 해제에 붙이는 편집 비트맵 캐시 비움의 키 — ViewModel 하나에 한 번 등록한다. */
+/** 편집 ViewModel 해제에 붙이는 편집 비트맵 캐시 세션 해제의 키 — ViewModel 하나에 한 번 등록한다. */
 private const val BITMAP_CACHE_RELEASE_KEY = "com.starpiece.docunote.di.EditorBitmapCacheRelease"

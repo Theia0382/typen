@@ -396,4 +396,30 @@ class ViewportManagerPageFlowAxisTest : BaseTest() {
         const val TOL = 1e-3f
         const val DPI_280 = 280f
     }
+
+    // ── 화면 주축 구간 — 가시 페이지 culling 구간과 원본 비트맵 보존 띠의 기준 ──────────────────────────────
+    // viewport 1000 × 800, pivot = 중앙(500, 400). 시작 = 주축 offset − pivot주축 × (1 − 배율) / 배율, 길이 = viewport 주축 / 배율.
+
+    @Test
+    fun `세로 축 화면 주축 구간 - 배율 1 · 2 · 0_5`() {
+        val viewport = IntSize(1000, 800)
+
+        assertThat(vertical.visibleMainRangeContentPx(TransformState(scale = 1f, offsetY = 1000f), viewport))
+            .isEqualTo(1000f..1800f)
+        assertThat(vertical.visibleMainRangeContentPx(TransformState(scale = 2f, offsetY = 1000f), viewport))
+            .isEqualTo(1200f..1600f)
+        assertThat(vertical.visibleMainRangeContentPx(TransformState(scale = 0.5f, offsetY = 1000f), viewport))
+            .isEqualTo(600f..2200f)
+    }
+
+    @Test
+    fun `가로 축 화면 주축 구간은 x 성분으로 잰다`() {
+        assertThat(horizontal.visibleMainRangeContentPx(TransformState(scale = 1f, offsetX = 1000f), IntSize(1000, 800)))
+            .isEqualTo(1000f..2000f)
+    }
+
+    @Test
+    fun `빈 viewport 의 화면 주축 구간은 없다`() {
+        assertThat(vertical.visibleMainRangeContentPx(TransformState(), IntSize(0, 800))).isNull()
+    }
 }

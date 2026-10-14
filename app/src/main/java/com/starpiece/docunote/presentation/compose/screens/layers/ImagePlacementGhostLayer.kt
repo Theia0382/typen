@@ -34,6 +34,8 @@ internal const val PLACEMENT_GHOST_ALPHA = 0.5f
  * @param ghostPageOriginContentPx 고스트 페이지의 content 원점 — null 이면 아무것도 그리지 않는다.
  * @param mediaContext 렌더 매체 문맥(화면 dpi).
  * @param imageRenderer 이미지 렌더러.
+ * @param originalBitmapEpoch 원본 이미지 비트맵 준비 신호 — 그리기 단계에서 읽는다. 고스트 원본 비트맵이 준비 전이면 LOD 로
+ *   그리고, 준비되면 이 값이 올라 이 Canvas 만 다시 그린다. 기본 `{ 0L }`(신호 없음).
  * @param modifier 배치 modifier (호출자가 fillMaxSize · zIndex 를 준다).
  */
 @Composable
@@ -42,9 +44,11 @@ internal fun ImagePlacementGhostLayer(
     ghostPageOriginContentPx: PointPx?,
     mediaContext: RenderMediaContext,
     imageRenderer: ImageRenderer,
+    originalBitmapEpoch: () -> Long = { 0L },
     modifier: Modifier = Modifier
 ) {
     Canvas(modifier = modifier) {
+        originalBitmapEpoch()
         drawIntoCanvas { canvas ->
             drawPlacementGhost(
                 canvas = canvas.nativeCanvas,

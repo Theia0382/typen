@@ -96,6 +96,8 @@ import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
  *   핸들·테두리·crop chrome 의 화면 dp 규격을 역보정한다(zoom 이 몇이든 화면에서 항상 같은 크기).
  *   기본값을 두지 않는다 — 배선을 잊으면 핸들이 zoom 에 비례해 확대되는, 본 파라미터가 고치려는
  *   바로 그 증상이 조용히 되살아난다.
+ * @param originalBitmapEpoch 원본 이미지 비트맵 준비 신호 — 그리기 단계에서 읽는다. 조작 중인 이미지의 원본 비트맵이 준비
+ *   전이면 LOD 로 그리고, 준비되면 이 값이 올라 이 레이어만 다시 그린다. 기본 `{ 0L }`(신호 없음).
  * @param modifier Compose Modifier (zIndex 등 외부에서 설정)
  *
  * @see com.starpiece.docunote.presentation.compose.screens.layers.ShapeLayer ShapeLayer 패턴 참조
@@ -113,10 +115,13 @@ fun ImageLayer(
     transformState: TransformState = TransformState.IDENTITY,
     cropPreviewActive: Boolean = false,
     scaleProvider: () -> Float,
+    originalBitmapEpoch: () -> Long = { 0L },
     modifier: Modifier = Modifier
 ) {
     Box(modifier = modifier.fillMaxSize()) {
         Canvas(modifier = Modifier.fillMaxSize()) {
+            // 원본 비트맵 준비 신호를 그리기 단계에서 읽는다 — 준비되면 이 Canvas 만 다시 그려 LOD 가 원본으로 바뀐다.
+            originalBitmapEpoch()
             // 실 draw 본체를 순수 함수([drawImageLayerContent])에 위임한다 — @Composable plumbing 과
             // draw 로직을 분리(SRP)하여, owner 원점 주입 정합을 recording Canvas 로 구동·검증할 수
             // 있게 한다(테스트 가드가 replica 아닌 실 draw 경로를 구동).

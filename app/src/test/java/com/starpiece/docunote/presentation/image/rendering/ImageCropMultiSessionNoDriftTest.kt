@@ -13,6 +13,7 @@ import com.starpiece.docunote.domain.image.model.ImageStyle
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
+import com.starpiece.docunote.presentation.image.cache.ScreenOriginal
 import com.starpiece.docunote.presentation.rendering.ColorSpaceHint
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderTarget
@@ -96,7 +97,9 @@ class ImageCropMultiSessionNoDriftTest : BaseTest() {
 
     private fun renderer(): ImageRendererImpl {
         val cache = mockk<ImageBitmapCache>()
-        every { cache.get(any(), any()) } returns bitmap()
+        val bitmap = bitmap()
+        every { cache.get(any(), any()) } returns bitmap
+        every { cache.screenOriginal(any(), any(), any()) } returns ScreenOriginal.Ready(bitmap)
         return ImageRendererImpl(imageBitmapCache = cache, dpi = dpi)
     }
 

@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted (Decision Outcome 적용 형태 4항의 PDF · 썸네일 매체 — [ADR-0239](/Decisions/ADR-0239-원본으로만그리는매체의이미지디코드메모리부족은출력실패다) 로 부분 대체 · 1 ~ 3항과 편집 화면의 4항은 유효) |
+| 상태 | Accepted (Decision Outcome 적용 형태 4항의 PDF · 썸네일 매체 — [ADR-0239](/Decisions/ADR-0239-원본으로만그리는매체의이미지디코드메모리부족은출력실패다) 로, 편집 화면의 원본 디코드 몫 — [ADR-0247](/Decisions/ADR-0247-편집화면원본이미지비트맵은그리기밖에서디코드하고준비전에는LOD를그린다) 로 부분 대체 · 1 ~ 3항과 편집 화면 LOD 디코드의 4항은 유효) |
 | 결정일 | 2026-10-09 |
 | 이슈 | DOCUNOTE-346 |
 | 관련 모듈 | Image (domain/image — 축소 산식, application/viewmodel — 삽입 배치 크기, presentation/image/cache — 비트맵 디코드), Rendering (편집 화면 · PDF · 썸네일 이미지 래스터) |

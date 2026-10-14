@@ -184,7 +184,7 @@ Screen 매체에서는 추가로 Compose `Modifier.graphicsLayer` 가 content px
 | `ShapeType` / `ShapeStyle` | [shape Spec](/Specs/shape/docunote-shape-spec) | `app/src/main/java/com/starpiece/docunote/domain/shape/model/ShapeType.kt:ShapeType` |
 | `LineInkExtent.MITER_LIMIT` (§5.6 — 선 Paint 의 `strokeMiter`. 배치 판정의 선 잉크 돌출 산식과 같은 miter 한도) | [shape Spec](/Specs/shape/docunote-shape-spec) §2.8 | `app/src/main/java/com/starpiece/docunote/domain/shape/model/LineInkExtent.kt:MITER_LIMIT` |
 | `ElementTransform.transformedCorners(bounds)` (§23.4 — 이미지 강조의 회전 사각형 꼭짓점, 둘레 순서) | [shape Spec](/Specs/shape/docunote-shape-spec) §2.6 | `app/src/main/java/com/starpiece/docunote/domain/layout/model/ElementTransform.kt:transformedCorners` |
-| `ImageBitmapCache` (원본 · LOD 비트맵) | [image Spec](/Specs/image/docunote-image-spec) §5.3 · §13 | `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache` |
+| `ImageBitmapCache` (원본 · LOD 비트맵 — PDF · 썸네일은 동기 `get`, 화면은 기다리지 않는 `screenOriginal`) · `ScreenOriginal` | [image Spec](/Specs/image/docunote-image-spec) §5.3 · §13 | `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache` |
 | `BodyLookup` (원본 조회 — `peek` · `require`) · `StrokePoints` / `StrokePointSource` (그릴 점 열) · `StrokeLod` / `ImageLod` · `BodyUnavailableException` (§26) | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12 | `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyLookup.kt:BodyLookup` · `app/src/main/java/com/starpiece/docunote/domain/document/body/StrokePointSource.kt:StrokePoints` |
 | `LinePaintConfigurator` (본 명세 자체 소유 — §5.6) | 본 명세 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/LinePaintConfigurator.kt:LinePaintConfigurator` |
 | `EditorViewModel.lastOutcome` / `ExecutionOutcome.isMoveCursorCoordinateUnresolvable()` (§20.1 제외 경로 판별 — 탭 dispatch 가 커서를 찍은 지점에 놓았는지) | [Editor Spec](/Specs/editor/docunote-editor-spec) §13.5·§24.5 | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:isMoveCursorCoordinateUnresolvable` |
@@ -585,15 +585,16 @@ fun configureLinePaint(lineStyle: LineStyle, strokeWidthMarginPt: Float)
 
 ### 5.4 ImageRenderer [목표 설계]
 
-`ImageElement` 의 시각화. 원본 바이트(문맥의 원본 조회에서 element 의 원본 키로 찾는다 — [Image Spec](/Specs/image/docunote-image-spec) §13) 또는 화면에서 원본이 없을 때 LOD 를 디코딩한 Bitmap 을 그리고, `style.border` 가 설정된 경우 테두리를 함께 그립니다.
+`ImageElement` 의 시각화. 원본 바이트(문맥의 원본 조회에서 element 의 원본 키로 찾는다 — [Image Spec](/Specs/image/docunote-image-spec) §13) 또는 화면에서 원본이 없거나 원본 비트맵이 준비되기 전에 LOD 를 디코딩한 Bitmap 을 그리고(§26), `style.border` 가 설정된 경우 테두리를 함께 그립니다.
 
 ```
 fun render(canvas: Canvas, element: ImageElement, mediaContext: RenderMediaContext)
     dstRect.set(   // 풀링 RectF 재사용 — §8.4 스칼라 변환 4회 (CoordinateSystem.emuToPixel, dpi = mediaContext.dpi)
         emuToPixel(element.bounds.left, dpi), emuToPixel(element.bounds.top, dpi),
         emuToPixel(element.bounds.right, dpi), emuToPixel(element.bounds.bottom, dpi))
-    val bitmap = resolveBitmap(element, mediaContext)  // §26 — 원본 → get, 화면 LOD → getLod, Undecodable → null, PDF · 썸네일 원본 없음 → 실패,
-                                                       //   디코드 메모리 부족 → 화면 null · PDF · 썸네일 실패
+    val bitmap = resolveBitmap(element, mediaContext)  // §26 — 화면 원본 → screenOriginal(Ready → 원본 · Pending → LOD · Undecodable → null),
+                                                       //   PDF · 썸네일 원본 → get, 화면 원본 없음 → getLod, LOD Undecodable → null, PDF · 썸네일 원본 없음 → 실패,
+                                                       //   그 자리 디코드 메모리 부족 → 화면 null · PDF · 썸네일 실패
     withElementTransform(canvas, element.transform, element.bounds, dpi) {
         if (bitmap != null) {
             canvas.drawBitmap(bitmap, null, dstRect, bitmapPaint)
@@ -617,7 +618,7 @@ fun render(canvas: Canvas, element: ImageElement, mediaContext: RenderMediaConte
 - **placeholder 미적용**: 테두리 drawRect 가 bitmap non-null 분기 내부에만 존재하므로 placeholder (회색 박스 + X 오류 진단 시각) 에는 스타일이 결합하지 않습니다.
 - **매체 동등성**: Editor / PDF / Thumbnail / ephemeral 매체가 동일 본문을 공유하며 래스터 DPI 만 매체별 주입됩니다 (§8.2 래스터 DPI SSoT) — 테두리도 본문 단일성으로 매체 시각 동등이 보장됩니다.
 
-비트맵 해석(`ImageBitmapCache.get` · `getLod` — `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache`)은 §9.3 의 정책을 따릅니다. committed 렌더와 crop 편집 프리뷰가 같은 해석 함수를 씁니다. 디코드 · 축소가 실패하면(손상 · 미지원 형식) 비트맵은 null 이고 placeholder 를 그립니다. 디코드 · 축소 중 메모리가 모자라면 캐시가 `ImageDecodeOutOfMemoryException` 으로 알리고, 렌더러가 매체에 따라 처분합니다(§26) — 화면은 placeholder(다음 그리기에서 다시 디코딩), 원본으로만 그리는 PDF · 썸네일은 예외를 그대로 던져 그 출력을 실패로 돌립니다([ADR-0239](/Decisions/ADR-0239-원본으로만그리는매체의이미지디코드메모리부족은출력실패다)). 참조 키(원본 키의 `raw`)의 의미와 `.dnote` `media/` 디렉터리 구조는 [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) 영역.
+비트맵 해석(`ImageBitmapCache.get` · `getLod` · `screenOriginal` — `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache`)은 §9.3 의 정책을 따릅니다. committed 렌더와 crop 편집 프리뷰가 같은 해석 함수를 씁니다. 디코드 · 축소가 실패하면(손상 · 미지원 형식) 비트맵은 null 이고 placeholder 를 그립니다. 그리는 자리에서 한 디코드 · 축소 중 메모리가 모자라면 캐시가 `ImageDecodeOutOfMemoryException` 으로 알리고, 렌더러가 매체에 따라 처분합니다(§26) — 화면(LOD 디코드)은 placeholder(다음 그리기에서 다시 디코딩), 원본으로만 그리는 PDF · 썸네일은 예외를 그대로 던져 그 출력을 실패로 돌립니다([ADR-0239](/Decisions/ADR-0239-원본으로만그리는매체의이미지디코드메모리부족은출력실패다)). 화면 원본 디코드는 그리기 밖 작업자가 하므로 그 메모리 부족은 렌더러에 오지 않고 화면은 LOD 를 계속 그립니다([ADR-0247](/Decisions/ADR-0247-편집화면원본이미지비트맵은그리기밖에서디코드하고준비전에는LOD를그린다)). 참조 키(원본 키의 `raw`)의 의미와 `.dnote` `media/` 디렉터리 구조는 [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) 영역.
 
 `ImageStyle.crop` 은 `src` Rect 부분영역 클립으로 렌더에 적용됩니다 — 계약 정본은 [Image Spec](/Specs/image/docunote-image-spec) §2.4·§5.1.
 
@@ -1129,7 +1130,7 @@ ReplaceOverlay (editor-spec §5.5) 가 다루는 element 의 EMU 좌표는 §8.5
 
 ## 9. 캐싱 정책 [계약]
 
-렌더 파이프라인 전역의 캐시 무효화 진입점은 없습니다 — 항목은 각 캐시가 정한 경로(상한 LRU, 비트맵 캐시는 같은 키 다른 원본의 교체와 편집 세션 해제 때의 `clear()` 도 — [Image Spec](/Specs/image/docunote-image-spec) §5.3)로만 바뀌고, 매체 파라미터(래스터 DPI · 폰트 자산 · 측정 정준 DPI) 변경은 캐시 무효화가 아니라 스택 재조립 사건입니다. Paint 풀(§9.1 · §9.2)의 캐시 수명은 풀 인스턴스(소유 스택 — 래스터 풀은 렌더 스택, 측정 풀은 측정 스택)의 수명이고, 비트맵 캐시(§9.3)는 편집 스택에서 앱 수명 단일 인스턴스, PDF · 썸네일 스택에서 호출마다 새 인스턴스입니다(수명 배치의 정본은 [Foundation Spec](/Specs/foundation/docunote-foundation-spec) §4.1). §9.4 baseline 캐시는 LayoutEngine 소유입니다. 렌더 파이프라인은 캐시를 보유하지 않습니다([ADR-0204](/Decisions/ADR-0204-렌더파이프라인전역캐시무효화진입점의폐지)).
+렌더 파이프라인 전역의 캐시 무효화 진입점은 없습니다 — 항목은 각 캐시가 정한 경로(상한 LRU, 비트맵 캐시는 같은 키 다른 원본의 교체와 편집 세션 해제 `release` 도 — [Image Spec](/Specs/image/docunote-image-spec) §5.3)로만 바뀌고, 매체 파라미터(래스터 DPI · 폰트 자산 · 측정 정준 DPI) 변경은 캐시 무효화가 아니라 스택 재조립 사건입니다. Paint 풀(§9.1 · §9.2)의 캐시 수명은 풀 인스턴스(소유 스택 — 래스터 풀은 렌더 스택, 측정 풀은 측정 스택)의 수명이고, 비트맵 캐시(§9.3)는 편집 스택에서 앱 수명 단일 인스턴스, PDF · 썸네일 스택에서 호출마다 새 인스턴스입니다(수명 배치의 정본은 [Foundation Spec](/Specs/foundation/docunote-foundation-spec) §4.1). §9.4 baseline 캐시는 LayoutEngine 소유입니다. 렌더 파이프라인은 캐시를 보유하지 않습니다([ADR-0204](/Decisions/ADR-0204-렌더파이프라인전역캐시무효화진입점의폐지)).
 
 ### 9.1 Paint Pool [계약]
 
@@ -1187,13 +1188,13 @@ Stroke / Shape / Image 는 서식 조합의 카디널리티가 낮아 인스턴�
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache`
 
-이미지 원본 키로 디코딩된 원본 · LOD Bitmap 을 캐시하는 `ImageBitmapCache` (무인자 생성자). 원본 바이트를 디코딩하는 비용을 element 그릴 때마다 반복 발생하지 않도록 합니다. 렌더러는 `get(element.body, 원본)` 또는 `getLod(element.body, lod)` 로 비트맵을 얻고(§5.4 · §26), 실패하면 null 을 받습니다. hit 는 원본 키 인스턴스 정체성으로 판정합니다.
+이미지 원본 키로 디코딩된 원본 · LOD Bitmap 을 캐시하는 `ImageBitmapCache` (생성 인자는 화면 원본 디코드 작업자 디스패처 하나 — 기본값이 한 번에 하나만 도는 작업자라 PDF · 썸네일 스택은 인자 없이 만든다). 원본 바이트를 디코딩하는 비용을 element 그릴 때마다 반복 발생하지 않도록 합니다. 렌더러는 PDF · 썸네일에서 `get(element.body, 원본)`(그 자리에서 디코드), 화면에서 `screenOriginal(element.body, 원본, 문맥의 원본 조회)`(기다리지 않는다 — 준비 전이면 작업자에 디코드를 요청하고 `Pending`. 문맥의 원본 조회가 요청의 세션 표지다), 그리고 `getLod(element.body, lod)` 로 비트맵을 얻고(§5.4 · §26), 실패하면 null 을 받습니다. hit 는 원본 키 인스턴스 정체성으로 판정합니다. 편집 화면은 같은 인스턴스를 `ScreenOriginalBitmaps`(준비 신호 `readyEpoch` · 보존 범위 `retain` · 준비 대기 `awaitDecoded`)로도 씁니다(§26 · [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §22, [ADR-0247](/Decisions/ADR-0247-편집화면원본이미지비트맵은그리기밖에서디코드하고준비전에는LOD를그린다)).
 
-**정본**: 공개 표면 · 바이트 예산 LRU(상한 50MB, 크기 기준 `allocationByteCount`) · `get` · `getLod` 알고리즘 · 원본 키 정체성 확인 · 항목이 밀려나고 교체되는 경로는 [Image Spec](/Specs/image/docunote-image-spec) §5.3 이 정본입니다. 이 절은 렌더 캐시로서의 자리만 적습니다.
+**정본**: 공개 표면 · 바이트 예산 LRU(상한 50MB, 크기 기준 `allocationByteCount`) · 보존 범위 저장(LRU 상한 밖) · `get` · `getLod` · `screenOriginal` 알고리즘 · 디코드 작업자(합치기 · 버림 · 세대 · 실패 기억) · 원본 키 정체성 확인 · 항목이 밀려나고 교체되는 경로는 [Image Spec](/Specs/image/docunote-image-spec) §5.3 이 정본입니다. 이 절은 렌더 캐시로서의 자리만 적습니다.
 
 **디스크 cache**: 본 cache 는 메모리 LRU 만. 디스크 cache 는 .dnote `media/` 자체 (디스크 cache 별도 운용 안 함).
 
-**수명**: 편집 스택 인스턴스의 비트맵은 편집 ViewModel 이 해제될 때 `clear()` 로 비웁니다 — 호출자는 그 해제 하나입니다([Image Spec](/Specs/image/docunote-image-spec) §5.3 · [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §22). 인스턴스 수명은 §9 머리가 적습니다.
+**수명**: 편집 스택 인스턴스는 편집 ViewModel 이 만들어질 때 그 원본 조회로 세션을 시작(`begin`)하고 해제될 때 끝냅니다(`release`) — 지금 세션의 해제는 비트맵을 모두 비우고 그 전에 낸 화면 디코드 요청의 결과를 넣지 않으며, 다음 세션이 시작한 뒤 온 앞 세션의 해제는 그 세션 요청과 LRU 만 놓습니다([ADR-0249](/Decisions/ADR-0249-편집이미지비트맵캐시는지금편집세션의해제에서만전부비운다)). 호출자는 그 해제 하나입니다([Image Spec](/Specs/image/docunote-image-spec) §5.3 · [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §22). 인스턴스 수명은 §9 머리가 적습니다.
 
 ### 9.4 Baseline 캐시 (LayoutEngine 위임) [계약]
 
@@ -1222,7 +1223,7 @@ LayoutEngine cache miss 시에는 Renderer 가 `getLineLayout` 호출로 강제 
 |------|----------|
 | **Viewport 기반 렌더링** | Screen 매체 — `ViewportCalculator.getPageViewports` 가 viewport 와 교차하는(membership) 페이지만 `List<PageViewport>` 로 산출해 `RenderingPipeline.renderViewport` 에 전달 |
 | **Dirty rect culling** | Sub-renderer 가 자기 bounds ∩ dirtyRect 만 그림. dirtyRect 미교차 element / paragraph 는 skip |
-| **graphicsLayer zoom/pan 합성** | Screen 매체 — content px → screen px 변환을 GPU layer 단독 합성 (§6.1 / §8.6). page-local 그리기 (Canvas)와 직교 → zoom/pan 시 Canvas 본문 재그리기 회피. content Canvas 의 노드 크기 · 그리기 입력은 배율 · pan 위치와 무관하고(§6.1.1) 가시 페이지 목록은 같은 page · 같은 원점이면 같은 인스턴스라, 본문 재기록 계기는 가시 페이지 집합 · 원점 변경, 문서 인스턴스 변경, 원본 상주 신호(그리기 단계의 State 읽기), 합성 제외 집합 · 매체 문맥 변경, 노드 크기 변경(문서 extent) 뿐입니다 ([ADR-0240](/Decisions/ADR-0240-콘텐츠Canvas재기록은가시페이지집합과문서변경으로한정한다)) |
+| **graphicsLayer zoom/pan 합성** | Screen 매체 — content px → screen px 변환을 GPU layer 단독 합성 (§6.1 / §8.6). page-local 그리기 (Canvas)와 직교 → zoom/pan 시 Canvas 본문 재그리기 회피. content Canvas 의 노드 크기 · 그리기 입력은 배율 · pan 위치와 무관하고(§6.1.1) 가시 페이지 목록은 같은 page · 같은 원점이면 같은 인스턴스라, 본문 재기록 계기는 가시 페이지 집합 · 원점 변경, 문서 인스턴스 변경, 원본 상주 신호 · 원본 비트맵 준비 신호(둘 다 그리기 단계의 State 읽기 — 준비 신호는 [ADR-0247](/Decisions/ADR-0247-편집화면원본이미지비트맵은그리기밖에서디코드하고준비전에는LOD를그린다)), 합성 제외 집합 · 매체 문맥 변경, 노드 크기 변경(문서 extent) 뿐입니다 ([ADR-0240](/Decisions/ADR-0240-콘텐츠Canvas재기록은가시페이지집합과문서변경으로한정한다)) |
 | **Paint pool** | §9.1 — 동일 format 의 Paint 재사용 |
 | **Typeface LRU** | §9.2 — Typeface 로딩 비용 최소화 (95%+ hit rate) |
 | **Bitmap cache** | §9.3 — 이미지 디코딩 비용 최소화 |
@@ -1438,17 +1439,17 @@ PageViewport 의 산출 책임은 외부 (ViewportCalculator — `ViewportManage
 
 | 소비자 | ViewportCalculator | InputCoordinateResolver |
 |--------|:------------------:|:-----------------------:|
-| EditorCanvas (렌더링 viewport 산출 + content size + 초기/점프/추종/되돌림/방향 전환/화면 유지 배치 + 재-clamp — 주 책임) | O (주 — 10 메서드 전부) | O (부 — `pageOriginContentPx`, 도형 liveShape 프리뷰 owner 원점 주입 + 선택 도형/이미지 ephemeral 렌더 레이어 owner 원점 주입 + 이미지 배치 고스트 원점 + 커서 추종 트리거 키의 원점 주축 성분 / `pageLocalEmuToScreenPx`, element · 텍스트 컨텍스트 메뉴 anchor 정변환 + 스포이드 그림 provider 의 고를 영역 — §12.4 / `captureViewportAnchor`, 뷰포트 이탈 시점의 앵커 캡처 — §24.3 — 와 방향 전환 직전 화면 중앙 캡처 — §25 / `captureViewportAnchorOn`, 페이지 명령 직전 화면 중앙 캡처 — §24.8) |
+| EditorCanvas (렌더링 viewport 산출 + content size + 초기/점프/추종/되돌림/방향 전환/화면 유지 배치 + 재-clamp — 주 책임) | O (주 — 12 메서드 전부) | O (부 — `pageOriginContentPx`, 도형 liveShape 프리뷰 owner 원점 주입 + 선택 도형/이미지 ephemeral 렌더 레이어 owner 원점 주입 + 이미지 배치 고스트 원점 + 커서 추종 트리거 키의 원점 주축 성분 / `pageLocalEmuToScreenPx`, element · 텍스트 컨텍스트 메뉴 anchor 정변환 + 스포이드 그림 provider 의 고를 영역 — §12.4 / `captureViewportAnchor`, 뷰포트 이탈 시점의 앵커 캡처 — §24.3 — 와 방향 전환 직전 화면 중앙 캡처 — §25 / `captureViewportAnchorOn`, 페이지 명령 직전 화면 중앙 캡처 — §24.8) |
 | EditorInputLayer (터치 좌표 변환 — 주 책임) | O (부 — `constrainTransform` 단독, pan/pinch cascade 매 step) | O (주 — 역·정변환 + element 재귀속의 원점 차 `pageOriginDeltaEmu` + 조작 중 element band 의 최근접 해상 `contentPixelToNearestPageLocalEMU` + `axis` — 교차축 게이트 · 입력 세션 재시작 키) |
 | InkPreviewLayer (진행 중 손글씨 stroke / ERASER 커서 프리뷰 — §18.1) | — | O (주 — `pageOriginContentPx` 직접 호출, 레이어 내부 해석. owner 원점 캐시의 키에 `axis`) |
 
-두 주 소비자 모두 자신의 주 책임 interface 외에 상대 interface 도 일부 사용합니다. EditorInputLayer 는 `constrainTransform` 하나만을 목적으로 `ViewportCalculator` 에 의존하며 (10 메서드 중 다른 메서드는 쓰지 않음), EditorCanvas 는 owner 원점 주입 · 배치 고스트 원점 · 커서 추종 트리거 키의 주축 성분 산출에 `InputCoordinateResolver.pageOriginContentPx` 를, 컨텍스트 메뉴 anchor 배치와 스포이드 그림 provider 의 고를 영역 산출에 `pageLocalEmuToScreenPx` 를, 뷰포트 이탈 시점의 앵커 캡처와 방향 전환 직전의 화면 중앙 캡처에 `captureViewportAnchor` 를 사용합니다. **InkPreviewLayer 는 예외로 resolver 를 생성 인자로 직접 주입받아 레이어 안에서 owner 원점을 해석합니다** — 진행 중 stroke 의 per-point 갱신이 EditorCanvas 재구성을 유발하지 않게 하기 위한 배치이며, 산출원은 EditorCanvas 경로와 동일한 `pageOriginContentPx` 하나입니다 (SSoT 는 하나). 이 교차 의존은 ISP 순도를 완전히 만족시키지 않는 **수용된 긴장**입니다 — 구현체가 `ViewportManagerImpl` 단일이라 인터페이스 추가 분할의 LSP 대체 후보가 없고, 분할 시 DI 등록·양쪽 배선·테스트 fake 가 3중화되는 비용이 ISP 순도보다 크다고 판단해 분할하지 않습니다.
+두 주 소비자 모두 자신의 주 책임 interface 외에 상대 interface 도 일부 사용합니다. EditorInputLayer 는 `constrainTransform` 하나만을 목적으로 `ViewportCalculator` 에 의존하며 (12 메서드 중 다른 메서드는 쓰지 않음), EditorCanvas 는 owner 원점 주입 · 배치 고스트 원점 · 커서 추종 트리거 키의 주축 성분 산출에 `InputCoordinateResolver.pageOriginContentPx` 를, 컨텍스트 메뉴 anchor 배치와 스포이드 그림 provider 의 고를 영역 산출에 `pageLocalEmuToScreenPx` 를, 뷰포트 이탈 시점의 앵커 캡처와 방향 전환 직전의 화면 중앙 캡처에 `captureViewportAnchor` 를 사용합니다. **InkPreviewLayer 는 예외로 resolver 를 생성 인자로 직접 주입받아 레이어 안에서 owner 원점을 해석합니다** — 진행 중 stroke 의 per-point 갱신이 EditorCanvas 재구성을 유발하지 않게 하기 위한 배치이며, 산출원은 EditorCanvas 경로와 동일한 `pageOriginContentPx` 하나입니다 (SSoT 는 하나). 이 교차 의존은 ISP 순도를 완전히 만족시키지 않는 **수용된 긴장**입니다 — 구현체가 `ViewportManagerImpl` 단일이라 인터페이스 추가 분할의 LSP 대체 후보가 없고, 분할 시 DI 등록·양쪽 배선·테스트 fake 가 3중화되는 비용이 ISP 순도보다 크다고 판단해 분할하지 않습니다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageOriginContentPx` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageLocalEmuToScreenPx` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:captureViewportAnchor` · `app/src/main/java/com/starpiece/docunote/di/EditorDependencies.kt:viewportCalculatorFor` · `app/src/main/java/com/starpiece/docunote/di/EditorDependencies.kt:inputCoordinateResolverFor`
 
 #### 11.9.1 ViewportCalculator [계약]
 
-EditorCanvas 가 주로 의존하는 viewport 산출 + cumulative content size · fit 상자 산출 + 초기/점프/추종·되돌림/방향 전환·화면 유지 배치 transform 산출 + transform clamp (`constrainTransform` · `constrainTransformKeepingCenterAxis`) interface (10 메서드 + `axis`). `constrainTransform` 의 직접 호출자는 **둘**, 직접 호출 사이트는 **셋**입니다. **EditorInputLayer** 는 pan/pinch 제스처 매 step 의 `TransformState.zoom`/`pan` cascade 직후 1 곳에서 호출합니다. **EditorCanvas** 안의 직접 호출 사이트는 **2 곳**입니다.
+EditorCanvas 가 주로 의존하는 viewport 산출 + cumulative content size · fit 상자 산출 + 초기/점프/추종·되돌림/방향 전환·화면 유지 배치 transform 산출 + transform clamp (`constrainTransform` · `constrainTransformKeepingCenterAxis`) interface (12 메서드 + `axis`). `constrainTransform` 의 직접 호출자는 **둘**, 직접 호출 사이트는 **셋**입니다. **EditorInputLayer** 는 pan/pinch 제스처 매 step 의 `TransformState.zoom`/`pan` cascade 직후 1 곳에서 호출합니다. **EditorCanvas** 안의 직접 호출 사이트는 **2 곳**입니다.
 
 1. **재-clamp write effect** — 문서·viewport 기하가 바뀌었을 때 이미 보유한 `transformState` 를 재-clamp 합니다. `LaunchedEffect(cumulativeContentHeightPx, cumulativeContentWidthPx, viewportSize, appliedAxis)` (clamp 밴드 산출 입력의 4-키 전집합, `transformState` 자신은 키가 아니다 — 제스처·center·pageJump write 재발화 차단). 주축 clamp 밴드는 주축 누적 길이에서, 교차축 clamp 는 교차축 최대 길이에서만 파생하므로 fit 상자는 이 키 집합에 들지 않습니다. 적용 축이 키인 이유: page 가 한 장이면 두 축의 누적 치수가 같아(상하 (최대 폭, 높이 합) = 좌우 (폭 합, 최대 높이)) 방향 전환이 누적 치수로는 재발화를 일으키지 않으므로, 아래 직전 기준이 옛 축 스냅숏으로 남아 다음 교차축 크기 변화의 중심축 보정이 한 번 빠지는 것을 막습니다. 문서 축소나 viewport 리사이즈로 기존 transform 이 새 clamp 밴드 밖으로 벗어난 stale 상태를, 사용자의 다음 제스처 없이도 그 프레임 안에서 정정합니다. 방향 전환 직후의 재발화는 전환 writer 결과(이미 clamp 를 지남)에 대해 항등입니다.
 
@@ -1506,6 +1507,25 @@ interface ViewportCalculator {
         document: Document,
         transformState: TransformState,
         viewportSize: IntSize,
+        dpi: Float
+    ): List<PageViewport>
+
+    /**
+     * 화면이 덮는 주축 구간 (content px) — getPageViewports 의 culling 구간(위 시작 · 길이 산식).
+     * viewport 가 비면 null. 편집 화면의 원본 비트맵 보존 띠의 기준이다(§26).
+     */
+    fun visibleMainRangeContentPx(
+        transformState: TransformState,
+        viewportSize: IntSize
+    ): ClosedFloatingPointRange<Float>?
+
+    /**
+     * 주축 구간 range 와 겹치는(교차 길이 > 0) page 와 그 원점 — 원점 규칙은 getPageViewports 와 같다.
+     * getPageViewports = getPageViewportsInMainRange(visibleMainRangeContentPx(…)).
+     */
+    fun getPageViewportsInMainRange(
+        document: Document,
+        range: ClosedFloatingPointRange<Float>,
         dpi: Float
     ): List<PageViewport>
 
@@ -1823,7 +1843,7 @@ data class PageLocalHit(
 
 ```kotlin
 class ViewportManagerImpl(override val axis: PageFlowAxis) : ViewportCalculator, InputCoordinateResolver {
-    // ViewportCalculator 10 메서드 + InputCoordinateResolver 10 선언(9 이름) 구현 — 축은 생성 인자 (기본값 없음)
+    // ViewportCalculator 12 메서드 + InputCoordinateResolver 10 선언(9 이름) 구현 — 축은 생성 인자 (기본값 없음)
 }
 ```
 
@@ -1845,7 +1865,7 @@ class ViewportManagerImpl(override val axis: PageFlowAxis) : ViewportCalculator,
 | `ShapeRenderer.render(canvas, element, mediaContext, strokeWidthMarginPt = 0f)` | ShapeElement 렌더 (§5.3) — 선 폭 여유는 선 두께에만 더하고 경로 · 화살촉 길이 · dash 간격은 원본 선 폭으로 산출 (§5.3 · §23.4) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ShapeRenderer.kt:render` |
 | `ImageRenderer.render(canvas, element, mediaContext)` | ImageElement 렌더 (§5.4) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ImageRenderer.kt:render` |
 | `BackgroundRenderer.render(canvas, pageSettings, mediaContext)` | Page 배경 렌더 (§5.5) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/BackgroundRenderer.kt:render` |
-| `ViewportCalculator.axis` + 10 메서드 (`getPageViewports` / `constrainTransform` / `computeCumulativeContentHeightPx` / `computeCumulativeContentWidthPx` / `computeFitBoxPx` / `computeInitialTransform` / `computePageJumpTransform` / `computeBringIntoViewTransform` / `computeAnchorCenteredTransform` / `constrainTransformKeepingCenterAxis`) | 페이지 배열 축(§25)에 묶인 viewport 산출(가시 page 와 그 페이지 원점) + transform clamp(pan 경계 — 주축 화면 중앙 · 교차축 여유 중앙 수렴, 교차축 최대 길이 변화 시 중심축 보존 보정 포함) + fit 상자 + 배치 transform 산출 (초기·점프·추종/되돌림·방향 전환·화면 유지, §11.9.1·§16.1·§20.3·§25·§24.8 — 초기 배치 · 방향 전환 · 화면 유지는 뷰포트 앵커를 목표점 입력으로 받는다, §24.4) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:ViewportCalculator` |
+| `ViewportCalculator.axis` + 12 메서드 (`getPageViewports` / `visibleMainRangeContentPx` / `getPageViewportsInMainRange` / `constrainTransform` / `computeCumulativeContentHeightPx` / `computeCumulativeContentWidthPx` / `computeFitBoxPx` / `computeInitialTransform` / `computePageJumpTransform` / `computeBringIntoViewTransform` / `computeAnchorCenteredTransform` / `constrainTransformKeepingCenterAxis`) | 페이지 배열 축(§25)에 묶인 viewport 산출(가시 page 와 그 페이지 원점) + transform clamp(pan 경계 — 주축 화면 중앙 · 교차축 여유 중앙 수렴, 교차축 최대 길이 변화 시 중심축 보존 보정 포함) + fit 상자 + 배치 transform 산출 (초기·점프·추종/되돌림·방향 전환·화면 유지, §11.9.1·§16.1·§20.3·§25·§24.8 — 초기 배치 · 방향 전환 · 화면 유지는 뷰포트 앵커를 목표점 입력으로 받는다, §24.4) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:ViewportCalculator` |
 | `InputCoordinateResolver.contentPixelToPageLocalEMU(...)` | screen px → page-local EMU 입력 역변환 (§11.9.2) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:contentPixelToPageLocalEMU` |
 | `InputCoordinateResolver.pageLocalEmuToScreenPx(document, pageId, anchor, dpi, …)` — `elementId` 키 overload 포함 2 선언 | page-local EMU anchor → viewport-local px 정변환 — element 핸들·컨텍스트 메뉴 anchor 배치의 유일 산출원 (§11.9.2) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageLocalEmuToScreenPx` |
 | `InputCoordinateResolver.captureViewportAnchor(document, transformState, viewportSize, dpi)` | viewport 중앙이 가리키는 문서 지점을 `ViewportAnchor` 로 캡처(최근접 page 해상 — 화면 중앙이 문서 주축 범위 밖이면 가까운 끝 page. 측정 전 · 빈 문서만 `null`) — 재열기 뷰포트 복원의 저장 단위이자 방향 전환의 기준점 산출원 (§11.9.2·§24.2·§25) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:captureViewportAnchor` |
@@ -2158,19 +2178,21 @@ currentPage 는 **뷰포트 중앙점을 포함하는 page** 로 정의됩니다
 | [ADR-0202](/Decisions/ADR-0202-커서추종과되돌림노출의양축최소이동) | 커서 추종 · 되돌림 노출의 양축 최소 이동 | §20 전체의 2D 산식(`FOLLOW-2D` · `bringRectIntoViewOffset`)·§20.1 트리거 키의 주축 원점 성분 · §20.6 여백의 축별 분모 · §23.3 의 2D 배치의 근거 — 두 페이지 배열 축 모두에서 대상 사각형을 축마다 같은 여백 밴드 규칙으로 최소 이동시키고(둘 다 이탈하면 시작 변 우선), 페이지 점프만 교차축을 보존하기로 한 결정이다. 세로 성분의 산식은 `FOLLOW-Y′` 그대로다. [ADR-0145](/Decisions/ADR-0145-폭이다른페이지의가로중심축정렬과페이지원점2D단일권위) 6항과 [ADR-0130](/Decisions/ADR-0130-UndoRedo프레임의뷰포트배치소유를커서추종에서되돌림노출로이전) 의 가로 위치 보존 부분을 대체한다 |
 | [ADR-0203](/Decisions/ADR-0203-이미지원본바이트의문서값운반과도달성회수) | 이미지 원본 바이트의 문서 값 운반과 도달성 회수 | (부분 대체 — ADR-0215) §9.3 캐시가 원본을 약한 참조로만 기억해 붙들지 않는 원칙의 근거 |
 | [ADR-0215](/Decisions/ADR-0215-문서원본의문서값밖보유와페이지단위컨테이너형식30) | 문서 원본의 문서 값 밖 보유와 페이지 단위 컨테이너 형식 3.0 | §26 렌더가 획 점 · 이미지 원본을 element 가 아니라 원본 조회에서 원본 키로 찾고, §9.3 캐시 hit 의 정체성 단위가 원본 키라는 근거 |
-| [ADR-0217](/Decisions/ADR-0217-원본상주범위와LOD표시) | 원본 상주 범위와 LOD 표시 | §26 원본이 없을 때 화면만 LOD 를 그리고 PDF · 썸네일은 원본으로만 그리는 매체별 처분의 근거 |
+| [ADR-0217](/Decisions/ADR-0217-원본상주범위와LOD표시) | 원본 상주 범위와 LOD 표시 | §26 원본이 없을 때 화면만 LOD 를 그리고 PDF · 썸네일은 원본으로만 그리는 매체별 처분의 근거 — 화면 이미지의 "원본이 없을 때만 LOD" 문면은 ADR-0247 이 부분 대체(원본 비트맵 준비 전에도 LOD) |
 | [ADR-0221](/Decisions/ADR-0221-원본조회는렌더매체문맥이운반한다) | 원본 조회는 렌더 매체 문맥이 운반한다 | §3.2 `RenderMediaContext.bodies` 와 §26 — 렌더러가 원본 출처를 주입받지 않고 문맥에서 읽으며, 편집 화면은 ViewModel 의 위임 조회를 넣는 결선의 근거 |
 | [ADR-0204](/Decisions/ADR-0204-렌더파이프라인전역캐시무효화진입점의폐지) | 렌더 파이프라인 전역 캐시 무효화 진입점의 폐지 | (적용 형태 2항 부분 대체 — ADR-0230) §9 머리 · §9.2 · §9.3 · §11.1 · §11.10 에 렌더 파이프라인 전역의 캐시 무효화 진입점과 Paint 풀을 비우는 공개 API 가 없는 근거 — 매체 파라미터 변경은 스택 재조립으로 흡수되고, 캐시 항목은 각 캐시가 정한 경로로만 바뀐다 |
-| [ADR-0230](/Decisions/ADR-0230-편집비트맵캐시는편집세션해제때비운다) | 편집 비트맵 캐시는 편집 세션 해제 때 비운다 | §9 머리 · §9.3 비트맵 캐시가 비는 경로에 편집 세션 해제 때의 `clear()` 가 드는 근거 — 호출자는 편집 ViewModel 해제 하나이고 Activity 재생성 · PDF · 썸네일 스택은 무관하다 |
+| [ADR-0230](/Decisions/ADR-0230-편집비트맵캐시는편집세션해제때비운다) | 편집 비트맵 캐시는 편집 세션 해제 때 비운다 | §9 머리 · §9.3 비트맵 캐시가 비는 경로에 편집 세션 해제가 드는 근거 — 호출자는 편집 ViewModel 해제 하나이고 Activity 재생성 · PDF · 썸네일 스택은 무관하다(적용 형태 1 · 2항 부분 대체 — ADR-0249) |
+| [ADR-0249](/Decisions/ADR-0249-편집이미지비트맵캐시는지금편집세션의해제에서만전부비운다) | 편집 이미지 비트맵 캐시는 지금 편집 세션의 해제에서만 전부 비운다 | §9 머리 · §9.3 수명 · §26 이미지 비트맵 항의 편집 세션 시작 · 해제와 화면 요청의 세션 표지 — 다음 세션이 시작한 뒤 온 앞 세션의 해제는 그 세션 요청과 LRU 만 놓는 근거 |
 | [ADR-0233](/Decisions/ADR-0233-페이지단위명령의대상은사이드바하이라이트페이지) | 페이지 단위 명령의 대상은 사이드바 하이라이트 페이지 | §16.5 "명령 대상은 표시값을 따른다" 의 근거 — 하이라이트 판정(§16.2)은 그대로이고, 사이드바가 그리는 1-based 사상값이 페이지 삭제 · LAYOUT · 새 페이지 삽입의 대상으로 ViewModel 에 통지된다 |
 | [ADR-0234](/Decisions/ADR-0234-페이지명령뒤커서보존과적용전화면중앙자리유지) | 페이지 명령 뒤 커서 보존과 적용 전 화면 중앙 자리 유지 | §24.8 전체(앵커 · 채널 · 배치 effect)와 §20.1 제외 경로 · §20.4 8 항 ⑩ · §12.1 Inbound 3종 · §11.9.1 선언 순서의 근거 |
 | [ADR-0235](/Decisions/ADR-0235-프레임시간측정은Macrobenchmark와비디버그profileable측정빌드로한다) | 프레임 시간 측정은 Macrobenchmark 와 비디버그 · profileable 측정 빌드로 한다 | §10.1 Screen frame time 행이 지목하는 측정의 수단 — 화면 프레임 수치는 release 와 같은 코드(R8 없음)의 비디버그 측정 빌드에서 잰 것만 판정에 쓴다. 측정은 편집 화면 콘텐츠 Canvas 의 `renderViewport` 호출 횟수를 trace 구간으로 세지만, 그 구간은 Renderer 밖(호출부)에 있어 §3.4 의 진입점 계약 · 매체 무관성은 이 결정의 영향을 받지 않는다 |
 | [ADR-0236](/Decisions/ADR-0236-120Hz목표판정은시나리오별frameOverrunMsP95와측정중120Hz유지다) | 120Hz 목표의 판정은 시나리오별 frameOverrunMs P95 ≤ 0 이고, 측정 중 120Hz 유지가 전제다 | §10.1 Screen frame time 행의 판정 정의 — "프레임 예산 8.3 ms" 를 프레임 CPU 시간이 아니라 표시 데드라인 초과량의 시나리오별 P95 로 읽는다. §6.1 표의 목표 frame time 행은 §10.1 을 지목만 한다 |
 | [ADR-0237](/Decisions/ADR-0237-프레임측정은게이트가아니고기준선과성능이슈AC와요청시에만잰다) | 프레임 측정은 게이트가 아니고 기준선과 성능 이슈 AC 와 요청 시에만 잰다 | §10 의 목표가 렌더 변경의 완료 조건이 아님의 근거 — §10.2 최적화 기법의 적용 여부는 측정 기준선이 아니라 각 성능 이슈가 정한다 |
 | [ADR-0238](/Decisions/ADR-0238-렌더파이프라인은문서만그리고화면표시효과는형제레이어가그린다) | 렌더 파이프라인은 문서만 그리고 화면 표시 효과는 형제 레이어가 그린다 | §27 전체(경계 규칙 · 판정 목록 · 파이프라인 안 매체 입력의 분류)와 §3.3 · §4.1 · §5.5 · §11.3 의 "용지만", §6.1.1 page chrome layer 행 · 의사코드, §6.3 페이지 밖 투명, §10.2 격리 layer 두 소비처, §12.4 매체 문맥, §19 용어의 근거 |
-| [ADR-0239](/Decisions/ADR-0239-원본으로만그리는매체의이미지디코드메모리부족은출력실패다) | 원본으로만 그리는 매체의 이미지 디코드 메모리 부족은 출력 실패다 | §5.4 · §26 의 매체별 메모리 부족 처분(`drawsPlaceholderOnOutOfMemory`)과 §27 의 실패 처리 분기 분류의 근거 — ADR-0219 적용 형태 4항을 PDF · 썸네일 매체에 한해 부분 대체 |
+| [ADR-0239](/Decisions/ADR-0239-원본으로만그리는매체의이미지디코드메모리부족은출력실패다) | 원본으로만 그리는 매체의 이미지 디코드 메모리 부족은 출력 실패다 | §5.4 · §26 의 매체별 메모리 부족 처분(`drawsPlaceholderOnOutOfMemory`)과 §27 의 실패 처리 분기 분류의 근거 — ADR-0219 적용 형태 4항을 PDF · 썸네일 매체에 한해 부분 대체. 적용 형태 2항의 편집 화면 원본 디코드 몫은 ADR-0247 이 부분 대체(LOD 유지) |
 | [ADR-0240](/Decisions/ADR-0240-콘텐츠Canvas재기록은가시페이지집합과문서변경으로한정한다) | 콘텐츠 Canvas 재기록은 가시 페이지 집합 · 문서 변경으로 한정한다 | §6.1.1 content Canvas 행 · 의사코드(content origin 배치 공유 · 가시 페이지 목록 정체성)·§10.2 graphicsLayer zoom/pan 합성 행의 재기록 계기 · 무효화 격리 layer 행의 배치 offset 변경 · §21 ⑧ 예산 바인딩 노드 목록 · §26 화면 디코드 실패의 다시 디코딩 시점의 근거 — 정변환 산식 · center-pivot · 노드 예산 · viewport clip 소유 · 격리 배치는 이 결정의 영향을 받지 않는다 |
 | [ADR-0246](/Decisions/ADR-0246-편집화면의프레임단위상태는그리는단계에서읽고뷰포트변환은composition밖에서읽는다) | 편집 화면의 프레임 단위 상태는 그리는 단계에서 읽고 뷰포트 변환은 composition 밖에서 읽는다 | §6.1.1 inner Box · content origin 배치 · 가시 페이지 목록 산출의 읽기 단계(layout · layer 속성 갱신 · 파생 상태). 산식 · INV-B · C · D · §21 ⑧ 노드 예산은 그대로다 |
+| [ADR-0247](/Decisions/ADR-0247-편집화면원본이미지비트맵은그리기밖에서디코드하고준비전에는LOD를그린다) | 편집 화면 원본 이미지 비트맵은 그리기 밖에서 디코드하고 준비 전에는 LOD 를 그린다 | §26 화면 이미지의 원본 · LOD 선택(원본 비트맵 준비 여부) · 원본 디코드 자리(`decodesOriginalOffDraw`) · 화면 원본 디코드 메모리 부족은 LOD 유지 · 손상 원본 기억 · 원본 비트맵 보존 범위, §9.3 화면 조회 · 준비 신호, §10.2 재기록 계기의 준비 신호, §11.9.1 주축 구간 메서드 2 개, §27 디코드 자리 분기 분류의 근거 — ADR-0217 LOD 표시 문면 · ADR-0219 4항 · ADR-0239 2항의 편집 화면 몫을 부분 대체 |
 
 ---
 
@@ -2220,7 +2242,8 @@ owner 는 **입력 시작 시점의 first-hit band 가 1회 각인**되고 진�
 | 노드 extent 예산 | 콘텐츠 캔버스 노드 한 축의 px 상한(32,766) — Compose `Constraints` 의 비트 패킹 한계에서 유도한 플랫폼 상수다. 노드 치수 바인딩에만 쓰이며 좌표 공간의 extent 가 아니다 (§21 ⑧) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ContentCanvasNodeExtentBudget.kt:MAX_NODE_EXTENT_PX` |
 | 측정 정준 DPI | 텍스트 측정 풀(§9.1)의 Paint 격자 DPI (72) — 기기 · 매체와 무관하게 고정되며 `RenderMediaContext.dpi` 와 역할이 다르다. 정의 정본은 [Overview](/Overview) §5.6 | `app/src/main/java/com/starpiece/docunote/presentation/layout/CanonicalLayoutDpi.kt:CanonicalLayoutDpi` |
 | 원본 조회 (bodies) | 렌더 문맥이 운반하는 렌더 문서의 원본 조회(`BodyLookup`) — 획 점 열 · 이미지 원본을 원본 키로 찾는다. 매체 차이가 아니라 원본 출처다(§3.2 · §26) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderMediaContext.kt:RenderMediaContext` |
-| LOD 허용 매체 | 원본이 메모리에 없을 때 LOD 를 그려도 되는 매체 — 화면만. PDF · 썸네일은 원본으로만 그린다(§26) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/BodyResolution.kt:allowsLod` |
+| LOD 허용 매체 | 원본이 메모리에 없거나 원본 비트맵이 준비되기 전에 LOD 를 그려도 되는 매체 — 화면만. PDF · 썸네일은 원본으로만 그린다(§26) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/BodyResolution.kt:allowsLod` |
+| 원본 비트맵 보존 범위 | 편집 화면의 이미지 비트맵 캐시가 LRU 상한 밖에 쥐는 원본 비트맵의 범위 — 가시 페이지의 이미지 전부 · 화면 주축 구간을 양쪽으로 화면 1 개만큼 넓힌 띠에 표시 범위가 걸친 이미지 · 이미지 배치 고스트(§26) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/OriginalBitmapRetention.kt:originalBitmapRetentionKeys` |
 | 래스터 DPI | `RenderMediaContext.dpi` — EMU → 매체 단위 래스터 변환의 유일한 스칼라이며 래스터 풀(§9.1)의 `textSize` 산출에 쓰인다. 매체별 값의 정의 위치는 §8.2, 정의 정본은 [Overview](/Overview) §5.6 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderMediaContext.kt:RenderMediaContext` |
 | 되돌림 지점 노출 (reveal) | Undo·Redo 가 복원한 변경 지점을 뷰포트 안으로 들여오고 그 영역을 일시 강조하는 단발 동작 — 문서 모델을 변경하지 않으며 편집 명령 진입점을 경유하지 않는다 (§23) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/RevealGeometryResolver.kt:resolveRevealGeometry` |
 | 되돌림 대상 | 되돌림이 문서의 어디를 바꿨는지를 owner PermanentPage 와 영역(변경 요소 자체 — 표시 자리가 오버플로 자식이면 그 오버플로 자식 순번과 함께 · 실제로 바뀐 문자 범위와 그 범위에서 사라진 조각 · 페이지 본문 영역 전체)으로 기술하는 값 — 요소와 문단은 문서 전역 식별자로 대조되어, 다른 page 로 옮겨진 요소는 도착 page 의 변경이다. 표시 좌표·형상을 골라 싣지 않으며(요소는 자기 기하를 가진 채 그대로 실립니다), 착지 사각형과 강조의 표시 기하는 재계산 후 문서에 대한 해상(§23.2·§23.4)이 정한다. 정의 정본은 [Editor Spec](/Specs/editor/docunote-editor-spec) §10.4 이며 본 명세는 소비 계약(§23.2·§23.3)만 규정한다 | `app/src/main/java/com/starpiece/docunote/domain/editor/RevealTarget.kt:RevealTarget` |
@@ -2813,24 +2836,26 @@ DEBUG 빌드에서 `EditorCanvas` 태그로 두 로그를 남깁니다 — 실�
 
 ## 26. 원본 해석 — 원본 · LOD [계약]
 
-획 · 이미지 element 는 원본 대신 원본 키와 LOD 를 갖는다([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12). 렌더는 문맥의 원본 조회(`RenderMediaContext.bodies`)에서 원본을 찾고, 없으면 매체에 따라 LOD 를 그리거나 실패한다.
+획 · 이미지 element 는 원본 대신 원본 키와 LOD 를 갖는다([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12). 렌더는 문맥의 원본 조회(`RenderMediaContext.bodies`)에서 원본을 찾고, 없으면 매체에 따라 LOD 를 그리거나 실패한다. 화면의 이미지는 원본이 있어도 원본 비트맵이 준비되기 전이면 LOD 를 그린다 — 원본 디코드를 그리기 밖 작업자가 하기 때문이다([ADR-0247](/Decisions/ADR-0247-편집화면원본이미지비트맵은그리기밖에서디코드하고준비전에는LOD를그린다)).
 
 | 매체 | 원본이 있을 때 | 원본이 없을 때 |
 |---|---|---|
-| Screen (편집 화면 · 되돌림 강조) | 원본 | 획 = LOD 점 열, 이미지 = LOD 비트맵(`Undecodable` 이면 placeholder) |
+| Screen (편집 화면 · 되돌림 강조) | 획 = 원본 점 열. 이미지 = 원본 비트맵이 준비됐으면 원본, 준비 전이면 LOD 비트맵(작업자에 디코드를 요청한다), 손상 · 미지원 형식으로 확정됐으면 placeholder | 획 = LOD 점 열, 이미지 = LOD 비트맵(`Undecodable` 이면 placeholder) |
 | Pdf · Thumbnail | 원본 | `BodyUnavailableException` — 그 페이지를 그리기 전에 원본을 확보하므로 정상 경로에서는 나오지 않는다 |
 
 - **LOD 허용 판정** `RenderTarget.allowsLod` — 매체 종류 전체 분기(포괄 갈래 없음)라 새 매체는 처분을 정해야 컴파일된다.
 - **획 점 열** `strokePointsToDraw(element, bodies, lodAllowed)` — 원본 `peek` → 있으면 원본 점 열, 없고 허용이면 LOD 점 열, 아니면 `BodyUnavailableException`. 점 열의 `size` 가 0 이면 그리지 않는다(점 0 개 획). 획 렌더러와 되돌림 강조 기하(§23.4)가 같은 함수를 쓴다.
-- **이미지 비트맵** — 원본 `peek` → 있으면 `ImageBitmapCache.get(key, 원본)`, 없고 화면이면 LOD(`Encoded` → `getLod`, `Undecodable` → null → placeholder), 아니면 `BodyUnavailableException`. committed 렌더와 crop 편집 프리뷰가 같은 해석 함수를 쓴다.
-- **이미지 디코드 메모리 부족** `RenderTarget.drawsPlaceholderOnOutOfMemory` — 비트맵 캐시의 디코드 · 축소가 메모리 부족이면 `ImageDecodeOutOfMemoryException` 이 나고, 화면(true)은 placeholder 를 그린 뒤 다음 재기록에서 다시 디코딩하며(캐시는 실패를 담지 않는다 — 다시 디코딩하는 시점은 아래 항목) PDF · 썸네일(false)은 예외를 그대로 던져 그 출력을 실패로 돌린다 — PDF 는 내보내기 결과 실패, 썸네일은 생성 실패. 매체 종류 전체 분기(포괄 갈래 없음)다. 손상 · 미지원 형식은 메모리 부족이 아니라 어느 매체에서나 placeholder 다 ([ADR-0239](/Decisions/ADR-0239-원본으로만그리는매체의이미지디코드메모리부족은출력실패다)).
-- **화면 디코드 실패의 다시 디코딩** — 비트맵 캐시는 디코드 · 축소 실패(손상 · 미지원 형식 · 메모리 부족)를 담지 않으므로, 화면은 placeholder 를 그린 뒤 다음 재기록에서 다시 디코딩한다. content Canvas 는 §10.2 의 재기록 계기에서만 다시 기록되므로, 가시 페이지가 그대로인 pan · 확대 중에는 다시 시도하지 않고 페이지 넘김 · 편집 · 원본 상주 신호에서 다시 시도한다 ([ADR-0240](/Decisions/ADR-0240-콘텐츠Canvas재기록은가시페이지집합과문서변경으로한정한다)).
+- **원본 디코드 자리 판정** `RenderTarget.decodesOriginalOffDraw` — 화면(true)은 원본 이미지 비트맵을 그리기 밖 작업자가 디코드하고, PDF · 썸네일(false)은 그리는 자리(매체 스레드)에서 동기로 디코드한다. 매체 종류 전체 분기(포괄 갈래 없음)다.
+- **이미지 비트맵** — 원본 `peek` → 있고 화면이면 `ImageBitmapCache.screenOriginal(key, 원본, 문맥의 원본 조회)`(기다리지 않는다 — 문맥의 원본 조회가 요청의 세션 표지라 그 편집 세션이 해제되면 캐시가 요청을 버린다 — `Ready` 면 원본 비트맵, `Pending` 이면 LOD(`Encoded` → `getLod`, `Undecodable` → null → placeholder), `Undecodable` 이면 null → placeholder), 있고 PDF · 썸네일이면 `ImageBitmapCache.get(key, 원본)`(그 자리에서 디코드), 없고 화면이면 LOD, 아니면 `BodyUnavailableException`. LOD 는 어느 경우나 그 자리에서 디코드한다(긴 변 `ImageLod.MAX_DIMENSION` 이하). 디코더 · 디코드 산식은 매체와 무관하게 같다 — 정지 화면의 원본 비트맵과 PDF 의 비트맵이 같다. committed 렌더와 crop 편집 프리뷰가 같은 해석 함수를 쓴다(선택 이미지 레이어 · 배치 고스트 · 스포이드 그림도).
+- **이미지 디코드 메모리 부족** `RenderTarget.drawsPlaceholderOnOutOfMemory` — 그리는 자리에서 한 디코드 · 축소가 메모리 부족이면 `ImageDecodeOutOfMemoryException` 이 나고, 화면(true — 그 자리에서 디코드하는 것은 LOD 뿐이다)은 placeholder 를 그린 뒤 다음 재기록에서 다시 디코딩하며 PDF · 썸네일(false)은 예외를 그대로 던져 그 출력을 실패로 돌린다 — PDF 는 내보내기 결과 실패, 썸네일은 생성 실패. 매체 종류 전체 분기(포괄 갈래 없음)다. 화면 원본의 디코드 메모리 부족은 작업자가 받아 렌더러에 오지 않는다 — 화면은 LOD 를 계속 그리고, 캐시가 실패를 기억하지 않으므로 다음 재기록의 조회가 다시 요청한다([ADR-0247](/Decisions/ADR-0247-편집화면원본이미지비트맵은그리기밖에서디코드하고준비전에는LOD를그린다) 4항). 손상 · 미지원 형식은 메모리 부족이 아니라 어느 매체에서나 placeholder 다 ([ADR-0239](/Decisions/ADR-0239-원본으로만그리는매체의이미지디코드메모리부족은출력실패다)).
+- **화면 디코드 실패의 다시 디코딩** — 화면 원본이 손상 · 미지원 형식이면 캐시가 그 원본 키 인스턴스를 기억해 같은 편집 세션에서 다시 디코드하지 않는다(placeholder 로 고정 — 원본이 바뀌지 않으므로 결과가 같다). 화면 원본 디코드 메모리 부족과 화면 LOD 디코드 실패는 기억하지 않아 다음 재기록에서 다시 시도한다. content Canvas 는 §10.2 의 재기록 계기에서만 다시 기록되므로, 가시 페이지가 그대로인 pan · 확대 중에는 다시 시도하지 않고 페이지 넘김 · 편집 · 원본 상주 신호 · 원본 비트맵 준비 신호에서 다시 시도한다 ([ADR-0240](/Decisions/ADR-0240-콘텐츠Canvas재기록은가시페이지집합과문서변경으로한정한다)). PDF · 썸네일은 호출마다 새 캐시라 매번 디코드를 시도한다.
 - **원본만 쓰는 매체의 페이지 단위 확보** `pageScopedBodies(bodies, page)` — 그 page 의 획 · 이미지 원본을 `require` 해 쥔 조회를 만든다. 그 조회는 그 page 의 원본만 `peek` 으로 돌려주고(밖의 키는 null) `require` 는 원래 조회에 넘긴다. 얻을 수 없으면 그 page 를 그리기 전에 실패한다. PDF 는 페이지 루프 `renderPagesScoped(pages, bodies, renderPage)` 로 페이지마다 조회를 만들어 넘기고 다음 페이지로 가면 놓는다 — `require` 는 읽은 원본을 저장소에 남기지 않으므로(편집 세션 저장소도 — [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) I-BK5) PDF 가 더 쥐는 원본 메모리가 한 페이지분이다(편집 세션 저장소에 이미 상주한 원본은 그대로 남는다). 썸네일은 첫 page 의 조회 하나만 만든다(둘째 page 이후의 본문 항목을 읽지 않는다).
 - **진행 중 획** — element 가 아니므로 원본 조회를 거치지 않는다. 절대 점 그대로의 점 열(`StrokePoints.ofAbsolute`)로 그린다(§18).
 - **편집 화면의 원본 조회** — 문맥은 편집 ViewModel 의 위임 조회(`EditorViewModel.bodies` — 지금 설치된 저장소로 위임하는 고정 인스턴스)를 넣는다. 화면 쪽 의존 묶음이 다시 만들어져도 지금 문서의 원본을 본다. ViewModel 이 없는 합성(미리보기 · 테스트)은 빈 저장소를 넣는다 — 원본이 없으므로 LOD 를 그린다.
-- **원본이 올라온 뒤의 다시 그리기** — 편집 화면에서 어느 원본이 메모리에 있을지는 원본 상주 관리자가 정한다([Editor Spec](/Specs/editor/docunote-editor-spec) §33). 원본이 올라오면 편집 캔버스가 상주 신호를 그리기 단계에서 읽어 콘텐츠를 다시 그린다([UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §22) — 렌더러는 그리는 순간의 `peek` 결과만 따르고 신호를 모른다. 정지 화면은 보이는 페이지가 언제나 원본이라 원본으로 그려진다([ADR-0217](/Decisions/ADR-0217-원본상주범위와LOD표시)). 원본이 내려간 이미지는 캐시에 원본 비트맵이 남아 있어도 LOD 를 그린다 — 원본 · LOD 선택은 본문 저장소의 원본 유무로만 정하고 캐시 내용에 기대지 않는다(캐시는 파생 데이터라 비워도 화면이 같아야 한다).
+- **원본이 올라온 뒤 · 원본 비트맵이 준비된 뒤의 다시 그리기** — 편집 화면에서 어느 원본이 메모리에 있을지는 원본 상주 관리자가 정한다([Editor Spec](/Specs/editor/docunote-editor-spec) §33). 원본이 올라오면 편집 캔버스가 상주 신호를, 원본 비트맵이 준비되면 캐시의 준비 신호를 그리기 단계에서 읽어 다시 그린다([UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §22) — 렌더러는 그리는 순간의 `peek` 과 캐시 조회 결과만 따르고 신호를 모른다. 정지 화면은 보이는 페이지가 언제나 원본이고 그 원본 비트맵이 결국 준비되므로 원본으로 그려진다([ADR-0217](/Decisions/ADR-0217-원본상주범위와LOD표시) · [ADR-0247](/Decisions/ADR-0247-편집화면원본이미지비트맵은그리기밖에서디코드하고준비전에는LOD를그린다)). 원본이 내려간 이미지는 캐시에 원본 비트맵이 남아 있어도 LOD 를 그린다. 화면의 원본 · LOD 선택이 원본 비트맵 준비 여부에 기대므로 "캐시는 파생 데이터라 비워도 화면이 같아야 한다" 는 정지 화면 단위로 읽는다 — 캐시를 비우면 다시 디코드될 때까지의 프레임이 LOD 이고, 정지 화면은 같다.
+- **화면 원본 비트맵 보존 범위** — 편집 화면은 가시 페이지의 이미지 전부 · 화면 주축 구간을 양쪽으로 화면 주축 길이 1 개만큼 넓힌 띠에 표시 범위(회전 반영)가 걸친 이미지 · 이미지 배치 고스트를 보존 범위로 캐시에 넘기고, 캐시는 그 원본 비트맵을 LRU 상한 밖에 쥔다(§9.3). 산출은 `originalBitmapRetentionKeys` · `retentionBand` 이고 띠의 기준 구간은 가시 페이지 culling 과 같은 `ViewportCalculator.visibleMainRangeContentPx`(§11.9.1)다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/BodyResolution.kt:allowsLod` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderTarget.kt:drawsPlaceholderOnOutOfMemory` · `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageDecodeOutOfMemoryException.kt:ImageDecodeOutOfMemoryException` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/BodyResolution.kt:strokePointsToDraw` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/BodyResolution.kt:pageScopedBodies` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/BodyResolution.kt:renderPagesScoped` · `app/src/test/java/com/starpiece/docunote/presentation/rendering/PageScopedBodiesTest.kt` · `app/src/main/java/com/starpiece/docunote/presentation/handwriting/rendering/HandwritingRenderer.kt:HandwritingRenderer` · `app/src/main/java/com/starpiece/docunote/presentation/image/rendering/ImageRendererImpl.kt:ImageRendererImpl` · `app/src/main/java/com/starpiece/docunote/presentation/export/PdfExporterImpl.kt:PdfExporterImpl` · `app/src/main/java/com/starpiece/docunote/presentation/library/thumbnail/CanvasThumbnailGenerator.kt:CanvasThumbnailGenerator` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/BodyResolution.kt:allowsLod` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/BodyResolution.kt:decodesOriginalOffDraw` · `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:screenOriginal` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/OriginalBitmapRetention.kt:originalBitmapRetentionKeys` · `app/src/test/java/com/starpiece/docunote/presentation/image/rendering/ImageRendererImplScreenOriginalTest.kt` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderTarget.kt:drawsPlaceholderOnOutOfMemory` · `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageDecodeOutOfMemoryException.kt:ImageDecodeOutOfMemoryException` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/BodyResolution.kt:strokePointsToDraw` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/BodyResolution.kt:pageScopedBodies` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/BodyResolution.kt:renderPagesScoped` · `app/src/test/java/com/starpiece/docunote/presentation/rendering/PageScopedBodiesTest.kt` · `app/src/main/java/com/starpiece/docunote/presentation/handwriting/rendering/HandwritingRenderer.kt:HandwritingRenderer` · `app/src/main/java/com/starpiece/docunote/presentation/image/rendering/ImageRendererImpl.kt:ImageRendererImpl` · `app/src/main/java/com/starpiece/docunote/presentation/export/PdfExporterImpl.kt:PdfExporterImpl` · `app/src/main/java/com/starpiece/docunote/presentation/library/thumbnail/CanvasThumbnailGenerator.kt:CanvasThumbnailGenerator` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas`
 
 ---
 
@@ -2850,7 +2875,8 @@ DEBUG 빌드에서 `EditorCanvas` 태그로 두 로그를 남깁니다 — 실�
 **파이프라인 안에 남는 매체 입력의 분류** — 다음은 "무엇을 그릴지" 를 가르지 않으므로 이 규칙을 어기지 않습니다:
 
 - `RenderTarget.allowsLod`(§26) — **원본 선택**. 같은 문서 그림을 원본으로 그릴지 LOD 로 그릴지를 정합니다.
-- `RenderTarget.drawsPlaceholderOnOutOfMemory`(§26) — **실패 처리**. 디코드 메모리 부족은 문서 상태가 아니라 기기 상태라, 화면은 placeholder 로 넘겨 다시 그리고 원본으로만 그리는 PDF · 썸네일은 그 출력을 실패로 돌립니다 — 출력물의 대체 표시가 문서 상태만 나타내게 합니다 ([ADR-0239](/Decisions/ADR-0239-원본으로만그리는매체의이미지디코드메모리부족은출력실패다)).
+- `RenderTarget.decodesOriginalOffDraw`(§26) — **디코드 자리**. 같은 문서 그림의 원본 비트맵을 그리기 밖에서 준비할지 그 자리에서 디코드할지를 정합니다. 준비 전 화면 프레임은 원본 선택과 같이 LOD 로 그려집니다.
+- `RenderTarget.drawsPlaceholderOnOutOfMemory`(§26) — **실패 처리**. 그리는 자리에서 한 디코드의 메모리 부족은 문서 상태가 아니라 기기 상태라, 화면(LOD 디코드)은 placeholder 로 넘겨 다시 그리고 원본으로만 그리는 PDF · 썸네일은 그 출력을 실패로 돌립니다 — 출력물의 대체 표시가 문서 상태만 나타내게 합니다 ([ADR-0239](/Decisions/ADR-0239-원본으로만그리는매체의이미지디코드메모리부족은출력실패다)). 화면 원본 디코드의 메모리 부족은 그리기 밖 작업자가 받아 이 분기에 오지 않습니다(화면은 LOD 유지 — [ADR-0247](/Decisions/ADR-0247-편집화면원본이미지비트맵은그리기밖에서디코드하고준비전에는LOD를그린다)).
 - `skipElementIds`(§3.3) — **그리기 위임**. 조작 중인 element 를 형제 레이어가 대신 그리는 동안 committed 그림에서 뺍니다(편집 화면 호출만 넘김).
 - `RenderMediaContext.dpi` 등 매체 파라미터(§3.2) — **래스터 변환**.
 

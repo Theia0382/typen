@@ -101,8 +101,16 @@ class ViewportManagerImpl(
         viewportSize: IntSize,
         dpi: Float
     ): List<PageViewport> {
+        val range = visibleMainRangeContentPx(transformState, viewportSize) ?: return emptyList()
+        return getPageViewportsInMainRange(document, range, dpi)
+    }
+
+    override fun visibleMainRangeContentPx(
+        transformState: TransformState,
+        viewportSize: IntSize
+    ): ClosedFloatingPointRange<Float>? {
         if (viewportSize.width <= 0 || viewportSize.height <= 0) {
-            return emptyList()
+            return null
         }
 
         val clampedScale = transformState.scale.coerceIn(TransformState.MIN_SCALE, TransformState.MAX_SCALE)
@@ -127,16 +135,22 @@ class ViewportManagerImpl(
         val viewportMainLength = axis.main(visibleWidth, visibleHeight)
 
         val viewportStartContent = axis.main(transformState.offsetX, transformState.offsetY) - pivotShiftContent
-        val viewportEndContent = viewportStartContent + viewportMainLength
+        return viewportStartContent..(viewportStartContent + viewportMainLength)
+    }
 
+    override fun getPageViewportsInMainRange(
+        document: Document,
+        range: ClosedFloatingPointRange<Float>,
+        dpi: Float
+    ): List<PageViewport> {
         val result = mutableListOf<PageViewport>()
 
         forEachPageOrigin(document, dpi) { page, originXPx, originYPx, widthPx, heightPx ->
             val pageStart = axis.main(originXPx, originYPx)
             val pageEnd = pageStart + axis.main(widthPx, heightPx)
 
-            val intersectionStart = max(viewportStartContent, pageStart)
-            val intersectionEnd = min(viewportEndContent, pageEnd)
+            val intersectionStart = max(range.start, pageStart)
+            val intersectionEnd = min(range.endInclusive, pageEnd)
 
             if (intersectionStart < intersectionEnd) {
                 result.add(

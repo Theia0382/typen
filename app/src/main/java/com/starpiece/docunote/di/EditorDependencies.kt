@@ -7,6 +7,7 @@ import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.image.ImageEngine
 import com.starpiece.docunote.domain.shape.ShapeEngine
+import com.starpiece.docunote.presentation.image.cache.ScreenOriginalBitmaps
 import com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer
 import com.starpiece.docunote.presentation.layout.PaintPool
 import com.starpiece.docunote.presentation.rendering.ImageRenderer
@@ -64,6 +65,8 @@ import com.starpiece.docunote.presentation.rendering.ViewportCalculator
  * @property handwritingRenderer 손글씨 렌더러 ([com.starpiece.docunote.presentation.rendering.StrokeRenderer])
  * @property shapeRenderer 도형 렌더러 ([ShapeRenderer])
  * @property imageRenderer 이미지 렌더러 ([ImageRenderer])
+ * @property screenOriginalBitmaps 화면 원본 이미지 비트맵의 준비 신호 · 보존 범위 · 준비 대기 ([ScreenOriginalBitmaps]) —
+ * [imageRenderer] 가 쓰는 이미지 비트맵 캐시와 같은 인스턴스. EditorCanvas 가 결선한다.
  * @property renderingPipeline [RenderingPipeline] interface — 매체 무관 단일 진입점
  * @property viewportCalculators 페이지 배열 축별 가시 영역 산출 + zoom/pan transform clamp +
  * content size 산출 책임 ([ViewportCalculator] ISP interface) — 축마다 하나. EditorCanvas 가
@@ -85,6 +88,7 @@ data class EditorDependencies(
  val handwritingRenderer: HandwritingRenderer,
  val shapeRenderer: ShapeRenderer,
  val imageRenderer: ImageRenderer,
+ val screenOriginalBitmaps: ScreenOriginalBitmaps,
  val renderingPipeline: RenderingPipeline,
  val viewportCalculators: Map<PageFlowAxis, ViewportCalculator>,
  val inputCoordinateResolvers: Map<PageFlowAxis, InputCoordinateResolver>

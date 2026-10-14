@@ -480,7 +480,7 @@ class ImageElement(
 |------|------|------|
 | `body` | `MediaBodyKey` | 원본 키 — 이 이미지의 원본 바이트(`MediaBody`)를 본문 저장소에서 찾는 키. `raw` 가 `.dnote` media/ 파트 entry key(예: `media/img-{uuid}.png`)다. 같음은 인스턴스 정체성이다(§12.1). 같은 원본을 공유하는 배치들은 키 하나를 공유한다. 기본값 없음 |
 | `mimeType` | `String` | MIME 타입 (`image/png` / `image/jpeg` / `image/webp`) |
-| `lod` | `ImageLod` | 저용량 상세판 — 긴 변을 줄여 인코딩한 이미지(`Encoded`) 또는 디코드 불가 표지(`Undecodable`). 원본이 메모리에 없을 때 화면이 쓴다. 원본이 생기는 순간 만든다([ADR-0220](/Decisions/ADR-0220-LOD는원본이생기는순간만든다)). 기본값 없음 |
+| `lod` | `ImageLod` | 저용량 상세판 — 긴 변을 줄여 인코딩한 이미지(`Encoded`) 또는 디코드 불가 표지(`Undecodable`). 원본이 메모리에 없거나 원본 비트맵이 준비되기 전에 화면이 쓴다. 원본이 생기는 순간 만든다([ADR-0220](/Decisions/ADR-0220-LOD는원본이생기는순간만든다)). 기본값 없음 |
 | `transform` | `ElementTransform` | 보조 affine 변환 (Scale → Rotate → Translate). 기본값: `ElementTransform.IDENTITY` |
 | `style` | `ImageStyle` | 이미지 시각 스타일 (테두리 + crop). 기본값: `ImageStyle.DEFAULT` |
 
@@ -1206,7 +1206,7 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 | [ADR-0203](/Decisions/ADR-0203-이미지원본바이트의문서값운반과도달성회수) | 이미지 원본 바이트의 문서 값 운반과 도달성 회수 | (부분 대체 — [ADR-0215](/Decisions/ADR-0215-문서원본의문서값밖보유와페이지단위컨테이너형식30)) 원본 해제를 앱 수명 저장소가 아니라 도달성으로 하는 원칙(§12.4 I-BK4)이 유지된 항의 근거. element 가 바이트를 직접 갖던 형태는 대체되었다 |
 | [ADR-0215](/Decisions/ADR-0215-문서원본의문서값밖보유와페이지단위컨테이너형식30) | 문서 원본의 문서 값 밖 보유와 페이지 단위 컨테이너 형식 3.0 | §3.9.1 · §3.9.3 · §12 의 머리 · 원본 분리 — 획 · 이미지 element 가 원본 대신 원본 키와 LOD 를 갖고, 원본은 본문 저장소가 쥐며, 정체성 단위가 원본 키 인스턴스라는 규정의 근거. §12.4 의 끌어올림 · 재결선(3항 — 교체 뒤 출처 전환 · 이력이 쥔 옛 원본 고정)과 보유 공유(`share` — 6항 컨테이너 세션)의 근거 |
 | [ADR-0216](/Decisions/ADR-0216-획LOD의element별벡터형태) | 획 LOD 의 element 별 벡터 형태 | §12.3 획 LOD(element 마다 솎은 점 · 정수 상대 좌표 · 필압 단계)의 근거 |
-| [ADR-0217](/Decisions/ADR-0217-원본상주범위와LOD표시) | 원본 상주 범위와 LOD 표시 | §12.3 LOD 를 원본이 메모리에 없을 때 화면이 쓰고 PDF · 썸네일은 원본으로만 그린다는 규정, §12.4 `evictExcept` 가 고정 원본을 내리지 않는다는 규정, §12.5 상주 계획(보이는 페이지 언제나 · 거리순 · 예산)의 근거 |
+| [ADR-0217](/Decisions/ADR-0217-원본상주범위와LOD표시) | 원본 상주 범위와 LOD 표시 | §12.3 LOD 를 원본이 메모리에 없을 때 화면이 쓰고 PDF · 썸네일은 원본으로만 그린다는 규정(이미지의 "원본이 없을 때만" 은 ADR-0247 이 부분 대체), §12.4 `evictExcept` 가 고정 원본을 내리지 않는다는 규정, §12.5 상주 계획(보이는 페이지 언제나 · 거리순 · 예산)의 근거 |
 | [ADR-0218](/Decisions/ADR-0218-Undo이력원본의메모리보유와Undo깊이상한) | Undo 이력 원본의 메모리 보유와 Undo 깊이 상한 | §12.4 I-BK4 의 "Undo/redo 스냅샷이 쥔 키의 원본은 남는다" 의 근거 |
 | [ADR-0220](/Decisions/ADR-0220-LOD는원본이생기는순간만든다) | LOD 는 원본이 생기는 순간 만든다 | §3.9.1 · §3.9.3 의 `lod` 가 기본값 없는 필수 값이고, 획 확정 · 이미지 고름 · 2.x 읽기에서 만든다는 §12.3 규정의 근거 |
 | [ADR-0221](/Decisions/ADR-0221-원본조회는렌더매체문맥이운반한다) | 원본 조회는 렌더 매체 문맥이 운반한다 | §12.4 원본 조회 포트(`BodyLookup`)를 모델 · 렌더러가 주입받지 않고 렌더 문맥 · 호출 인자로 받는 결선의 근거 |
@@ -1215,6 +1215,7 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 | [ADR-0226](/Decisions/ADR-0226-편집화면진입은전본문항목을검증만하고손상이면열지않는다) | 편집 화면 진입은 전 본문 항목을 검증만 하고 손상이면 열지 않는다 | §12.4 `verify`(읽어 검증만 하고 남기지 않음)가 포트에 있는 근거 |
 | [ADR-0231](/Decisions/ADR-0231-상주재계획계기는원본구성변화와저장소의고정전환신호다) | 상주 재계획 계기는 원본 구성 변화와 저장소의 고정 전환 신호다 | §12.4 `pinTransitions`(문서 변경 없는 고정 ↔ 상주 전환 횟수)가 포트에 있는 근거 |
 | [ADR-0232](/Decisions/ADR-0232-상주계획은지연계획과저장소세대로검증하는페이지기억을쓴다) | 상주 계획은 지연 계획과 저장소 세대로 검증하는 페이지 기억을 쓴다 | §12.4 `residencyGeneration` · `evictExcept` 반환값, §12.5 무게 함수 · `pinnedTotal` 입력이 있는 근거 |
+| [ADR-0247](/Decisions/ADR-0247-편집화면원본이미지비트맵은그리기밖에서디코드하고준비전에는LOD를그린다) | 편집 화면 원본 이미지 비트맵은 그리기 밖에서 디코드하고 준비 전에는 LOD 를 그린다 | §12.3 이미지 LOD 를 원본 비트맵이 준비되기 전에도 화면이 쓴다는 쓰임, §3.9.3 `ImageElement.lod` 행 · §11 LOD 용어의 쓰임 문면 |
 
 ---
 
@@ -1286,7 +1287,7 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 | 본문 저장소 (body store) | 원본 키 → 원본을 쥐는 문서 하나(한 열기)의 저장소 — 키를 약하게 쥐고(I-BK4), 문서 값과 열기마다 한 쌍이다(§12.4) | `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyLookup.kt:BodyStore` |
 | 고정 전환 (pin transition) | 문서 값을 바꾸지 않고 원본의 고정 ↔ 상주 구분이 바뀌는 일 — 저장의 끌어올림 · 재결선. 본문 저장소가 그 횟수를 `pinTransitions` 로 내고 상주 계획은 그 변화에 다시 계획한다(§12.4) | `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyLookup.kt:BodyResidency` |
 | 상주 세대 (residency generation) | 본문 저장소의 고정 · 상주 맵이 고정 전환(끌어올림 · 재결선) 밖에서 바뀌었을 수 있는 호출의 횟수 — 적재 · 하나 이상 내린 축출 · 고정 · 상주를 고정으로 옮긴 끌어올림이 올리고 읽기는 올리지 않는다. 상주 계획은 이 값이 자기 동작으로 기대한 값과 같을 때만 앞 계획의 페이지 기억을 다시 쓴다(§12.4) | `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyLookup.kt:BodyResidency` |
-| LOD (level of detail) | 원본에서 만든 저용량 상세판 — 획은 솎은 정수 상대 점 · 필압 단계, 이미지는 긴 변을 줄여 인코딩한 이미지 또는 디코드 불가 표지. 원본이 메모리에 없을 때 화면이 쓴다(§12.3). 횡단 용어 — [Overview](/Overview) §5 | `app/src/main/java/com/starpiece/docunote/domain/document/body/LodFactory.kt:LodFactory` |
+| LOD (level of detail) | 원본에서 만든 저용량 상세판 — 획은 솎은 정수 상대 점 · 필압 단계, 이미지는 긴 변을 줄여 인코딩한 이미지 또는 디코드 불가 표지. 원본이 메모리에 없을 때(이미지는 원본 비트맵이 준비되기 전에도) 화면이 쓴다(§12.3). 횡단 용어 — [Overview](/Overview) §5 | `app/src/main/java/com/starpiece/docunote/domain/document/body/LodFactory.kt:LodFactory` |
 | 표시 rect (display bounds) | element 가 화면에 실제로 보이는 축 정렬 외접 사각형(Page-local EMU, §3.9) — `bounds` 네 꼭짓점에 `transform` 을 적용한 점들의 외접 사각형이며, 변환이 없는 `StrokeElement` 에서는 `bounds` 와 같다. `bounds`(변환 이전 기준 사각형)와 다른 좌표 사실이므로 사용자가 보는 위치가 필요한 소비자는 이 값을 읽는다 | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:displayBoundsEmu` |
 
 ---
@@ -1318,7 +1319,7 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 - **획 LOD** `StrokeLod` — `LodFactory.strokeLod(body)` 가 만든다. Ramer–Douglas–Peucker 점 솎기(두 끝점 보존, 허용 오차 `LodFactory.STROKE_TOLERANCE_EMU` — 값과 선정 근거는 그 상수의 KDoc, 가장 먼 점이 같으면 앞 점, 거리 비교는 나눗셈 없이 `cross² ≤ tol² × len²`) 뒤 남은 점의 상대 좌표를 `Int` 로, 필압을 `LodFactory.PRESSURE_STEPS` 단계(`round(clamp(p, 0, 1) × PRESSURE_STEPS)`)로 담는다. 산술은 정수 · IEEE 기본 연산(`+` · `−` · `×`) · 비교 · 반올림뿐이고 나눗셈 · 제곱근 · 초월 함수를 쓰지 않아 같은 원본 → 같은 LOD 다(I-LOD1). 상대 좌표가 `Int` 를 넘는 점이 있으면 `IllegalArgumentException` — 잘라서 모양을 바꾸지 않는다(`.dnote` 읽기는 이를 손상 문서로 거부한다 — [Storage Spec](/Specs/storage/docunote-storage-spec)). 빈 원본 → 빈 LOD.
 - **이미지 LOD** `ImageLod` — `Encoded(bytes, widthPx, heightPx)`(긴 변 `ImageLod.MAX_DIMENSION` 이하로 줄여 인코딩한 이미지 — 값과 근거는 그 상수의 KDoc) 또는 `Undecodable`(원본을 디코드할 수 없음 — 화면은 원본 디코드 실패와 같은 대체 표시를 그리고, 문서는 그대로 열린다). 만드는 포트는 `ImageLodEncoder.encode(body)` 이고 구현(디코드 · 축소 · 인코딩)은 Presentation 이 소유한다([Image Spec](/Specs/image/docunote-image-spec)) — 기기 코덱에 따라 바이트가 다를 수 있다.
 - **생성 시점** — 원본이 생기는 순간이다: 획 확정(`StrokeElement.create`), 이미지 고름(배치 준비), `.dnote` 2.x 읽기([ADR-0220](/Decisions/ADR-0220-LOD는원본이생기는순간만든다)). `.dnote` 3.0 은 LOD 를 파일에 담으므로 읽기가 그 LOD 를 그대로 단다. 그래서 element 의 `lod` 는 언제나 채워진 값이고 기본값이 없다.
-- **쓰임** — 원본이 메모리에 없을 때 화면 렌더와 지우개 판정이 쓴다. PDF · 썸네일은 원본으로만 그린다([ADR-0217](/Decisions/ADR-0217-원본상주범위와LOD표시) — 매체별 처분은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec)).
+- **쓰임** — 원본이 메모리에 없을 때 화면 렌더와 지우개 판정이 쓴다. 이미지는 원본이 메모리에 있어도 화면의 원본 비트맵이 그리기 밖에서 준비되기 전에는 화면 렌더가 LOD 를 쓴다([ADR-0247](/Decisions/ADR-0247-편집화면원본이미지비트맵은그리기밖에서디코드하고준비전에는LOD를그린다)). PDF · 썸네일은 원본으로만 그린다([ADR-0217](/Decisions/ADR-0217-원본상주범위와LOD표시) — 매체별 처분은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §26).
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/body/StrokeLod.kt:StrokeLod` · `app/src/main/java/com/starpiece/docunote/domain/document/body/LodFactory.kt:LodFactory` · `app/src/main/java/com/starpiece/docunote/domain/document/body/ImageLod.kt:ImageLod` · `app/src/main/java/com/starpiece/docunote/domain/document/body/ImageLodEncoder.kt:ImageLodEncoder`
 

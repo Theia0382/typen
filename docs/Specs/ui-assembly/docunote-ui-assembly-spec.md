@@ -875,7 +875,7 @@ IME 세션 활성 상태는 Editor 화면의 `remember` 불리언이며 쓰는 �
 | 변환 노드 밖 | `EditorInputLayer` | 손글씨 ViewModel · 커서 · 편집 ViewModel 인자가 모두 있음 | — (포인터 입력) |
 
 - 도형 그리기 모드에는 그 모드 전용 레이어가 없다 — 텍스트 입력 전용 네 레이어가 빠질 뿐이다.
-- 콘텐츠 캔버스의 파라미터 51개 중 45개가 기본값을 가진다(페이지 배열 축 `pageFlowAxis` 의 기본값은 상하다 — Editor 화면은 호스트가 정한 유효 축을 넘긴다). ViewModel · 렌더러 · 커서는 기본값이 null 이라 호출부가 빠뜨리면 위 조건에 따라 해당 레이어가 조용히 마운트되지 않는다(입력 어댑터 포함). Editor 화면은 전부 넘긴다.
+- 콘텐츠 캔버스의 파라미터 52개 중 46개가 기본값을 가진다(페이지 배열 축 `pageFlowAxis` 의 기본값은 상하다 — Editor 화면은 호스트가 정한 유효 축을 넘긴다). ViewModel · 렌더러 · 커서는 기본값이 null 이라 호출부가 빠뜨리면 위 조건에 따라 해당 레이어가 조용히 마운트되지 않는다(입력 어댑터 포함). Editor 화면은 전부 넘긴다.
 - 선택 fragment · 조합 fragment 와 caret 위치는 캔버스가 편집 스코프의 LayoutEngine 에 직접 질의해 한 곳에서 산출한다(조합 fragment 는 선택 fragment 와 같은 질의 함수로 조합 범위를 질의한다) — ViewModel 파생 상태를 두지 않는다([Editor Spec](/Specs/editor/docunote-editor-spec) §24.3). caret 위치는 입력 모드와 무관하게 늘 산출된다(커서 추종 키의 원천 — §15.2).
 - chrome 을 그리는 레이어는 배율을 draw 시점에 provider 로 읽는다(§16.2). 도형 · 이미지 레이어에는 뷰포트 변환 인자를 항등 변환으로 고정해 넘긴다([Shape Spec](/Specs/shape/docunote-shape-spec) §5.3 · [Image Spec](/Specs/image/docunote-image-spec) §5.4).
 
@@ -1238,7 +1238,7 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | [ADR-0225](/Decisions/ADR-0225-원본상주바이트예산은힙상한의16분의1) | 원본 상주 바이트 예산은 힙 상한의 1/16 | §22 상주 관리자가 받는 예산 — 편집 ViewModel 정의가 힙 상한으로 정한다 |
 | [ADR-0226](/Decisions/ADR-0226-편집화면진입은전본문항목을검증만하고손상이면열지않는다) | 편집 화면 진입은 전 본문 항목을 검증만 하고 손상이면 열지 않는다 | §9.1 3 단계의 진입 검증, §9.2 복구 진입이 다시 검증하지 않는 근거 |
 | [ADR-0227](/Decisions/ADR-0227-외부dnote입력은크기정책없이메모리에올릴수없는크기만기술상한으로거부한다) | 외부 .dnote 입력은 크기 정책 없이 메모리에 올릴 수 없는 크기만 기술 상한으로 거부한다 | §8 Import 실패 문면의 "너무 큼" 분류 — 기술 상한 초과와 메모리 부족을 같은 문면으로 안내하는 근거 |
-| [ADR-0230](/Decisions/ADR-0230-편집비트맵캐시는편집세션해제때비운다) | 편집 비트맵 캐시는 편집 세션 해제 때 비운다 | §22 편집 비트맵 캐시 항 — 편집 ViewModel 정의가 생성 때 한 번 해제 콜백을 등록하고 Activity 재생성은 비우지 않는 결선의 근거 |
+| [ADR-0230](/Decisions/ADR-0230-편집비트맵캐시는편집세션해제때비운다) | 편집 비트맵 캐시는 편집 세션 해제 때 비운다 | §22 편집 비트맵 캐시 항 — 편집 ViewModel 정의가 생성 때 한 번 해제 콜백을 등록하고 Activity 재생성은 비우지 않는 결선의 근거(적용 형태 1 · 2항 부분 대체 — ADR-0249) |
 | [ADR-0233](/Decisions/ADR-0233-페이지단위명령의대상은사이드바하이라이트페이지) | 페이지 단위 명령의 대상은 사이드바 하이라이트 페이지 | §12 INSERT · LAYOUT 행 · §18.2 삭제 확인 행 · §18.5 강조 항목의 통지 — 편집 화면이 하이라이트 페이지를 ViewModel 에 통지하고, 삭제는 tap 시점 스냅숏으로 문면과 대상을 정한다 |
 | [ADR-0234](/Decisions/ADR-0234-페이지명령뒤커서보존과적용전화면중앙자리유지) | 페이지 명령 뒤 커서 보존과 적용 전 화면 중앙 자리 유지 | §15.2 writer 7(화면 유지) · 커서 추종 무동작 규칙의 미처리 화면 유지 요청 |
 | [ADR-0241](/Decisions/ADR-0241-사용자가확인한문서연산은앱수명에서완주하고결과는앱수준알림으로뜬다) | 사용자가 확인한 문서 연산은 앱 수명에서 완주하고 결과는 앱 수준 알림으로 뜬다 | UI-INV12 · §6.3 외부 열기 가져오기 · §8 SAF 결선과 결과 알림 · §9.5 Editor PDF 내보내기 · §18.3 PDF 내보내기 결과 행 |
@@ -1249,6 +1249,8 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | [ADR-0238](/Decisions/ADR-0238-렌더파이프라인은문서만그리고화면표시효과는형제레이어가그린다) | 렌더 파이프라인은 문서만 그리고 화면 표시 효과는 형제 레이어가 그린다 | §14.1 3항 페이지 chrome 레이어 · §14.2 본문 Canvas 아래 행의 근거 — 페이지 그림자 · 테두리는 변환 노드 첫 자식의 화면 전용 레이어가 그린다 |
 | [ADR-0240](/Decisions/ADR-0240-콘텐츠Canvas재기록은가시페이지집합과문서변경으로한정한다) | 콘텐츠 Canvas 재기록은 가시 페이지 집합 · 문서 변경으로 한정한다 | §14.1 3항 · 4항 · 5항의 페이지 chrome 레이어 · 본문 Canvas · 콘텐츠 앵커 노드의 같은 배치 · 가시 페이지가 그대로인 pan · 확대의 재기록 없음 |
 | [ADR-0246](/Decisions/ADR-0246-편집화면의프레임단위상태는그리는단계에서읽고뷰포트변환은composition밖에서읽는다) | 편집 화면의 프레임 단위 상태는 그리는 단계에서 읽고 뷰포트 변환은 composition 밖에서 읽는다 | UI-INV9 · §3.1 의 근거, §14.1 2항 · 5항의 읽기 단계, §14.4 의 메뉴 host, §15.1 의 소비 방식 |
+| [ADR-0247](/Decisions/ADR-0247-편집화면원본이미지비트맵은그리기밖에서디코드하고준비전에는LOD를그린다) | 편집 화면 원본 이미지 비트맵은 그리기 밖에서 디코드하고 준비 전에는 LOD 를 그린다 | §22 원본 비트맵 준비 신호 · 보존 범위 하향 · 스포이드의 원본 비트맵 대기 결선 |
+| [ADR-0249](/Decisions/ADR-0249-편집이미지비트맵캐시는지금편집세션의해제에서만전부비운다) | 편집 이미지 비트맵 캐시는 지금 편집 세션의 해제에서만 전부 비운다 | §22 편집 비트맵 캐시 항의 세션 시작 · 해제 결선과 스포이드 대기의 세션 표지 |
 
 ---
 
@@ -1283,12 +1285,14 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 
 ## 22. 원본 상주 결선 [계약]
 
-편집 화면의 획 · 이미지 원본은 열 때 메모리에 올리지 않는다(§9.1 3 단계 — 검증만. 2.x 문서는 열기가 전부 고정한다 — [Editor Spec](/Specs/editor/docunote-editor-spec) §33.1). 무엇을 메모리에 둘지는 편집 ViewModel 이 소유한 원본 상주 관리자가 정하고([Editor Spec](/Specs/editor/docunote-editor-spec) §33), 화면은 입력 하나와 신호 하나를 주고받는다.
+편집 화면의 획 · 이미지 원본은 열 때 메모리에 올리지 않는다(§9.1 3 단계 — 검증만. 2.x 문서는 열기가 전부 고정한다 — [Editor Spec](/Specs/editor/docunote-editor-spec) §33.1). 무엇을 메모리에 둘지는 편집 ViewModel 이 소유한 원본 상주 관리자가 정하고([Editor Spec](/Specs/editor/docunote-editor-spec) §33), 화면은 입력 하나와 신호 하나를 주고받는다. 이미지 원본은 메모리에 오른 뒤 편집 비트맵 캐시의 작업자가 그리기 밖에서 비트맵으로 디코드하며, 화면은 그 캐시와도 입력 하나(보존 범위)와 신호 하나(준비 신호)를 주고받는다([ADR-0247](/Decisions/ADR-0247-편집화면원본이미지비트맵은그리기밖에서디코드하고준비전에는LOD를그린다)).
 
 - **보이는 페이지 하향** — 콘텐츠 캔버스는 가시 페이지 목록에서 페이지 id 집합을 만들어 ViewModel 의 `onVisiblePagesChanged` 로 넘긴다. 목록은 스크롤 · 확대 프레임마다 새로 산출되지만 집합이 같으면 다시 넘기지 않는다(효과의 키가 집합 값). 배율은 넘기지 않는다([ADR-0217](/Decisions/ADR-0217-원본상주범위와LOD표시) 1항).
 - **원본 적재 신호** — ViewModel 의 `residencyEpoch` 는 원본이 메모리에 오를 때마다 오른다. 콘텐츠 캔버스는 이 흐름을 메인 수집 문맥으로 모으고(UI-INV7) 콘텐츠 Canvas 의 그리기 단계에서 읽는다 — 원본이 오르면 그 Canvas 의 그리기만 다시 돌아, 원본이 없어 LOD 로 그린 획 · 이미지가 원본으로 바뀐다. 문서 값 · 레이아웃은 바뀌지 않는다. 다른 레이어(되돌림 강조 등)는 이 신호를 읽지 않는다 — 되돌림 강조는 강조 · 가시 페이지가 바뀌어 그릴 항목을 다시 만들 때 그 시점의 원본을 본다.
-- **원본이 필요한 화면 연산** — 색상 팔레트 스포이드의 그림 공급자는 suspend 다. 지금 보이는 페이지의 원본을 ViewModel 의 `awaitOriginals` 로 올린 뒤(그 대기는 `withMainResume` 안 — UI-INV7) 그림을 그린다. 원본을 읽을 수 없으면 그림 없이 끝나고 팔레트는 격자 카드에 머문다. 팔레트는 공급자를 코루틴에서 부르고, 기다리는 동안 다시 누른 것은 무시하며, 그림이 왔을 때 격자 카드를 이미 떠났으면(팔레트 닫힘 · 사용자 지정 색 카드) 그 그림을 쓰지 않고 해제한다.
-- **편집 비트맵 캐시** — 편집 스택이 공유하는 이미지 비트맵 캐시는 편집 ViewModel 이 해제될 때(백 스택에서 빠질 때) 비운다. 등록은 ViewModel 정의(DI)가 생성 때 한 번 한다 — Activity 재생성은 ViewModel 이 살아 같은 원본 키를 쓰므로 비우지 않는다([Image Spec](/Specs/image/docunote-image-spec) §5.3).
-- 편집 ViewModel 이 없는 합성(미리보기 · 테스트)은 셋을 모두 건너뛴다 — 원본이 없으면 LOD 로 그린다.
+- **원본 비트맵 준비 신호** — 편집 비트맵 캐시의 `readyEpoch`(`ScreenOriginalBitmaps` — 의존 묶음 `EditorDependencies.screenOriginalBitmaps` 로 편집 캔버스에 하향, 이미지 렌더러가 쓰는 캐시와 같은 인스턴스)는 원본 이미지 비트맵 하나가 준비되거나 손상으로 확정될 때마다 오른다. 값은 작업자 스레드에서 오르므로 콘텐츠 캔버스가 메인 수집 문맥으로 모으고(UI-INV7), 콘텐츠 Canvas · 선택 이미지 레이어 · 배치 고스트가 각자 그리기 단계에서 읽는다 — 준비되면 그 Canvas 들의 그리기만 다시 돌아, 원본 비트맵이 준비되기 전에 LOD 로 그린 이미지가 원본으로 바뀐다([Renderer Spec](/Specs/renderer/docunote-renderer-spec) §26).
+- **원본 비트맵 보존 범위 하향** — 콘텐츠 캔버스는 가시 페이지의 이미지 전부 · 화면 주축 구간을 양쪽으로 화면 주축 길이 1 개만큼 넓힌 띠에 표시 범위가 걸친 이미지 · 이미지 배치 고스트의 원본 키 집합을 캐시의 `retain` 으로 넘긴다. 변환 · viewport 크기 · 문서 · 가시 페이지 · 고스트가 바뀔 때마다 그리기 밖에서 다시 계산하되 집합이 같으면 넘기지 않는다(재구성 · 재기록 없음). 문서 · 가시 페이지 · 고스트는 효과가 뜬 때의 인스턴스에 묶이지 않게 갱신 홀더로 읽는다([Renderer Spec](/Specs/renderer/docunote-renderer-spec) §26 · [Image Spec](/Specs/image/docunote-image-spec) §5.3).
+- **원본이 필요한 화면 연산** — 색상 팔레트 스포이드의 그림 공급자는 suspend 다. 지금 보이는 페이지의 원본을 ViewModel 의 `awaitOriginals` 로 올리고, 이어 보이는 이미지의 원본 비트맵 준비를 캐시의 `awaitDecoded` 로 기다린 뒤(세션 표지는 화면 매체 문맥의 원본 조회, 두 대기 모두 `withMainResume` 안 — UI-INV7) 그림을 그린다 — 그림이 LOD 색을 담지 않게. 원본을 읽을 수 없으면 그림 없이 끝나고 팔레트는 격자 카드에 머문다. 팔레트는 공급자를 코루틴에서 부르고, 기다리는 동안 다시 누른 것은 무시하며, 그림이 왔을 때 격자 카드를 이미 떠났으면(팔레트 닫힘 · 사용자 지정 색 카드) 그 그림을 쓰지 않고 해제한다.
+- **편집 비트맵 캐시** — 편집 스택이 공유하는 이미지 비트맵 캐시에 편집 ViewModel 정의(DI)가 ViewModel 을 만들 때 그 원본 조회(`EditorViewModel.bodies`)로 세션을 시작하고(`begin`), ViewModel 이 해제될 때(백 스택에서 빠질 때) 같은 표지로 끝낸다(`release`) — 등록은 생성 때 한 번이다. 지금 세션의 해제는 캐시를 모두 비우고 그 전에 낸 디코드 요청의 결과를 넣지 않는다. 외부 열기로 편집 화면이 교체돼 다음 세션이 시작한 뒤 앞 세션의 해제가 오면 앞 세션의 요청과 LRU 만 놓아, 다음 화면이 넘긴 보존 범위 · 진행 중 디코드가 살아남는다([ADR-0249](/Decisions/ADR-0249-편집이미지비트맵캐시는지금편집세션의해제에서만전부비운다)). Activity 재생성은 ViewModel 이 살아 같은 원본 키를 쓰므로 다시 시작하지도 해제하지도 않는다([Image Spec](/Specs/image/docunote-image-spec) §5.3).
+- 편집 ViewModel 이 없는 합성(미리보기 · 테스트)은 상주 결선 셋을 모두 건너뛴다 — 원본이 없으면 LOD 로 그린다. 화면 원본 비트맵 면을 넘기지 않은 합성은 준비 신호 · 보존 범위 · 비트맵 대기를 건너뛴다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPaletteSelector.kt:ColorPaletteSelector` · `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt:viewModelModule` · `app/src/test/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvasColorSnapshotProviderTest.kt` · `app/src/test/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPaletteEyedropperFlowTest.kt`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ScreenOriginalBitmaps.kt:ScreenOriginalBitmaps` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/OriginalBitmapRetention.kt:originalBitmapRetentionKeys` · `app/src/test/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvasOriginalBitmapRetentionTest.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPaletteSelector.kt:ColorPaletteSelector` · `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt:viewModelModule` · `app/src/test/java/com/starpiece/docunote/di/EditorBitmapCacheSessionWiringTest.kt` · `app/src/test/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvasColorSnapshotProviderTest.kt` · `app/src/test/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPaletteEyedropperFlowTest.kt`

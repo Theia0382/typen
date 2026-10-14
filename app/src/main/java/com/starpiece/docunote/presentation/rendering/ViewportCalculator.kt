@@ -12,14 +12,16 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * Viewport 산출 + transform clamp + cumulative content size 산출 interface.
  *
  * [EditorCanvas][com.starpiece.docunote.presentation.compose.screens.EditorCanvas] 를 주 소비자로
- * 하는 10 메서드를 분리한 ISP (Interface Segregation Principle) 정합 interface.
+ * 하는 12 메서드를 분리한 ISP (Interface Segregation Principle) 정합 interface.
  *
  * # 책임
  *
  * 0. **페이지 배열 축** ([axis]) -- 이 산출점이 묶인 축(상하 / 좌우). 아래 모든 산출이 이 축의
  *    주축(page 누적) · 교차축(중심축 정렬) 역할로 계산된다. 화면은 현재 축의 산출점을 고른다.
  * 1. **가시 page 산출** ([getPageViewports]) -- [TransformState] + viewport pixel size 인자 ->
- *    가시 [PageViewport] list 산출.
+ *    가시 [PageViewport] list 산출. 두 단계로도 쓴다 — 화면이 덮는 주축 구간([visibleMainRangeContentPx])과
+ *    주축 구간에 걸친 page 산출([getPageViewportsInMainRange]). 편집 화면의 원본 비트맵 보존 범위가 화면 구간을
+ *    넓힌 띠의 page 를 이 둘로 얻는다(가시 page culling 과 같은 산식).
  * 2. **transform boundary clamp** ([constrainTransform]) -- Document content 영역 +
  *    viewport size 기반으로 [TransformState] 의 scale / offset 을 clamp.
  * 3. **content 세로 크기 산출** ([computeCumulativeContentHeightPx]) -- 상하는 page height
@@ -43,7 +45,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  *
  * # ISP 소비자 매트릭스 (수용된 긴장)
  *
- * [EditorCanvas] 는 10 메서드 모두를 소비한다([computeAnchorCenteredTransform] 은 방향 전환 writer 와
+ * [EditorCanvas] 는 12 메서드 모두를 소비한다([computeAnchorCenteredTransform] 은 방향 전환 writer 와
  * 페이지 명령 뒤 화면 유지 effect).
  * [constrainTransform] 의 직접 호출자는 셋이다 —
  * [EditorInputLayer]
@@ -57,7 +59,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * 그 한 메서드만을 목적으로 본 인터페이스에 의존한다 — content-pixel -> page-local EMU 변환
  * ([InputCoordinateResolver.contentPixelToPageLocalEMU]) 은 별도로 [InputCoordinateResolver] 를
  * 사용하지만, transform clamp 자체는 본 인터페이스가 유일한 공급원이기 때문이다 (ISP 긴장은
- * [EditorInputLayer] 쪽에만 남는다 — [EditorCanvas] 는 10 메서드 전부의 실 소비자). 단일
+ * [EditorInputLayer] 쪽에만 남는다 — [EditorCanvas] 는 12 메서드 전부의 실 소비자). 단일
  * [ViewportManagerImpl] 이 두 interface 를 구현하며, 이 긴장은 추가 인터페이스 분할 없이 수용한다
  * (구현체 단일 — LSP 대체 후보 0, 분할 시 DI/배선/fake 3중화 비용이 ISP 순도보다 크다).
  *
@@ -87,6 +89,35 @@ interface ViewportCalculator {
         document: Document,
         transformState: TransformState,
         viewportSize: IntSize,
+        dpi: Float
+    ): List<PageViewport>
+
+    /**
+     * 화면이 덮는 주축 구간 (content px) — [getPageViewports] 의 culling 구간. 시작은 화면 시작 변, 끝은 화면 끝 변의
+     * 주축 content 좌표다(viewport 중앙 pivot 정합 · 배율은 [TransformState.MIN_SCALE] ~ [TransformState.MAX_SCALE] 로
+     * 묶는다).
+     *
+     * @param transformState 현재 transform 상태 — 주축 offset · 배율의 source.
+     * @param viewportSize viewport 의 pixel 크기.
+     * @return 주축 구간, viewport 가 비면(폭 · 높이 0 이하) `null`.
+     */
+    fun visibleMainRangeContentPx(
+        transformState: TransformState,
+        viewportSize: IntSize
+    ): ClosedFloatingPointRange<Float>?
+
+    /**
+     * 주축 구간 [range] 와 겹치는(교차 길이 > 0) page 들을 각 page 의 content space 원점과 함께 산출한다 — 원점 규칙은
+     * [getPageViewports] 와 같다.
+     *
+     * @param document 대상 [Document].
+     * @param range 주축 구간 (content px).
+     * @param dpi 매체 dpi.
+     * @return 구간에 걸친 [PageViewport] list (문서 순서).
+     */
+    fun getPageViewportsInMainRange(
+        document: Document,
+        range: ClosedFloatingPointRange<Float>,
         dpi: Float
     ): List<PageViewport>
 

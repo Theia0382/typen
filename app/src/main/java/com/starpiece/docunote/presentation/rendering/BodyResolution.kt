@@ -27,6 +27,17 @@ internal val RenderTarget.allowsLod: Boolean
     }
 
 /**
+ * 매체가 원본 이미지 비트맵을 그리기 밖에서 디코드하는가 — 화면만 그렇다. 화면은 원본 비트맵이 준비되기 전이면 LOD 를
+ * 그리고 준비되면 다시 그린다(디코드가 그 프레임에 실리지 않게). PDF · 썸네일은 매체 스레드에서 그 자리에서 디코드해
+ * 원본으로 그린다. 매체 종류마다 정한다(새 매체는 이 분기를 채워야 컴파일된다).
+ */
+internal val RenderTarget.decodesOriginalOffDraw: Boolean
+    get() = when (this) {
+        RenderTarget.Screen -> true
+        RenderTarget.Pdf, RenderTarget.Thumbnail -> false
+    }
+
+/**
  * [element] 를 그릴 점 열 — 원본이 [bodies] 에 있으면 원본, 없으면 [lodAllowed] 일 때 그 획의 LOD.
  *
  * @throws BodyUnavailableException 원본이 없고 LOD 를 쓸 수 없는 경우.
