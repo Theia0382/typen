@@ -25,9 +25,9 @@ package com.starpiece.docunote.domain.layout
  *
  * # 사용 위치 (코드 호출 사이트)
  *
- * - `di/ViewModelModule.kt` — Editor scope 래스터 DPI 계산
- * - `presentation/compose/screens/EditorScreen.kt` — Compose 래스터 DPI 계산
- * - `presentation/compose/screens/EditorCanvas.kt` — Canvas 래스터 DPI 계산
+ * - `presentation/compose/screens/EditorCanvas.kt` — 화면 래스터 DPI(매체 문맥의 dpi — 렌더 경로의 유일한 화면 dpi
+ *   출처)
+ * - `presentation/compose/screens/EditorScreen.kt` — 이미지 삽입 크기 환산용 DPI(같은 `LocalDensity` 에서)
  *
  * 위 사용처는 모두 **래스터** DPI(화면·PDF·썸네일 좌표 변환) 축이다. 텍스트 줄바꿈 측정은
  * `domain/layout/LayoutEngineImpl.kt` 가 `ITextMeasurement` 로 위임하되, 측정 풀은 본

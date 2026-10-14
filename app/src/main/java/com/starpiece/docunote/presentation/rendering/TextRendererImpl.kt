@@ -71,22 +71,33 @@ import com.starpiece.docunote.presentation.layout.PaintPoolRole
  *
  * 약식 식별자 (`TR`, `Renderer`) 사용 금지. Renderer spec §11.3 의 도메인 명명 강제.
  *
- * @property paintPool 래스터 풀 ([PaintPoolRole.RASTER]) — [Paint] / Typeface / FontMetric
- *                     풀링 위임. 이미 fake italic / underline / strikethrough / color 처리를
- *                     단일 책임으로 흡수한다.
+ * @property rasterPoolFor 매체 dpi 의 래스터 풀([PaintPoolRole.RASTER])을 만드는 공급 함수 — [Paint] /
+ *                     Typeface / FontMetric 풀링을 그 풀에 위임한다(fake italic / underline / strikethrough /
+ *                     color 처리를 풀이 단일 책임으로 흡수). 래스터 풀은 dpi 를 생성 인자로 받는 인스턴스라
+ *                     (글자 크기 = pt × dpi / 72), 본 클래스가 [RenderMediaContext.dpi] 의 풀을 보유하고 dpi 가
+ *                     바뀔 때만 이 함수로 새로 만든다 — 한 프레임에서 글자 위치와 글자 크기가 같은 dpi 를 쓴다.
  *
  * @see TextRenderer
  * @see PaintPool
  * @see DefaultPageRenderer
  */
 class TextRendererImpl(
-    private val paintPool: PaintPool
+    private val rasterPoolFor: (Float) -> PaintPool
 ) : TextRenderer {
 
-    init {
-        require(paintPool.role == PaintPoolRole.RASTER) {
-            "TextRendererImpl requires a RASTER pool, got ${paintPool.role}"
+    /** 마지막으로 쓴 매체 dpi 의 래스터 풀 — [rasterPoolOf] 가 dpi 가 바뀔 때만 교체한다. */
+    private var rasterPool: PaintPool? = null
+
+    /** [dpi] 의 래스터 풀 — 직전과 같은 dpi 면 그 풀을 그대로 쓰고, 다르면(최초 포함) 새로 만든다. */
+    private fun rasterPoolOf(dpi: Float): PaintPool {
+        val current = rasterPool
+        if (current != null && current.dpi == dpi) return current
+        val created = rasterPoolFor(dpi)
+        require(created.role == PaintPoolRole.RASTER) {
+            "TextRendererImpl requires a RASTER pool, got ${created.role}"
         }
+        rasterPool = created
+        return created
     }
 
     override fun renderParagraph(
@@ -109,6 +120,7 @@ class TextRendererImpl(
         val endIndex = visibleLines.last.coerceIn(0, lineLayout.lines.lastIndex)
 
         val dpi = mediaContext.dpi
+        val paintPool = rasterPoolOf(dpi)
 
         // paragraph-local origin 산출 (page-local EMU → pixel).
         //   emuToPixel(Long) 시그니처와 PointEMU(Long) 동형 호출.

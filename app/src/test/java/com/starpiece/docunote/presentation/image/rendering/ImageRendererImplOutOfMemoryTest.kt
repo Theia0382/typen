@@ -167,7 +167,7 @@ class ImageRendererImplOutOfMemoryTest : BaseTest() {
     }
 
     private fun render(target: RenderTarget, canvas: Canvas) {
-        val renderer = ImageRendererImpl(imageBitmapCache = cache, dpi = dpi)
+        val renderer = ImageRendererImpl(imageBitmapCache = cache)
         renderer.render(canvas, imageElement, RenderMediaContext(target = target, dpi = dpi, bodies = TestBodies.store))
     }
 

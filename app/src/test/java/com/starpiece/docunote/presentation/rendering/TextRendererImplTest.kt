@@ -50,7 +50,9 @@ import com.starpiece.docunote.TestBodies
  *
  * # 격리 / 검증 전략
  *
- * - [PaintPool] / [Canvas] 모두 mockk relaxed mock — TextRendererImpl 의 위임 책임만 검증.
+ * - [PaintPool] / [Canvas] 모두 mockk relaxed mock — TextRendererImpl 의 위임 책임만 검증. 래스터 풀 공급
+ *   함수는 그 mock 풀(dpi 320 — 매체 문맥과 같은 값)을 돌려준다. 매체 dpi 에 따른 풀 교체는
+ *   [TextRendererImplRasterPoolDpiTest] 가 실 풀로 단언한다.
  * - PaintPool.acquirePaint 는 stub Paint return — TextRendererImpl 은 Paint 결과를 그대로
  *   Canvas.drawText 에 전달하는지만 검증 (Paint 자체 설정은 PaintPool 책임 — 본 영역 외).
  *
@@ -70,8 +72,9 @@ class TextRendererImplTest : BaseTest() {
         paintPool = mockk(relaxed = true)
         stubPaint = mockk(relaxed = true)
         every { paintPool.role } returns PaintPoolRole.RASTER
+        every { paintPool.dpi } returns 320f
         every { paintPool.acquirePaint(any()) } returns stubPaint
-        renderer = TextRendererImpl(paintPool = paintPool)
+        renderer = TextRendererImpl(rasterPoolFor = { paintPool })
     }
 
     /**

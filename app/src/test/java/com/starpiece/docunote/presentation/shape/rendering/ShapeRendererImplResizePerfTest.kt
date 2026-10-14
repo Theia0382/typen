@@ -49,7 +49,7 @@ import com.starpiece.docunote.TestBodies
 class ShapeRendererImplResizePerfTest : BaseTest() {
 
     private val dpi = 320f
-    private val renderer = ShapeRendererImpl(dpi = dpi)
+    private val renderer = ShapeRendererImpl()
 
     private val mediaContext = RenderMediaContext(
         target = RenderTarget.Screen,
@@ -67,13 +67,13 @@ class ShapeRendererImplResizePerfTest : BaseTest() {
     // ========== reflection 접근 (공통 support 위임) ==========
 
     private fun createPathForElement(element: ShapeElement): Path =
-        ShapeRendererImplTestSupport.createPathForElement(renderer, element)
+        ShapeRendererImplTestSupport.createPathForElement(renderer, element, dpi)
 
     private fun geometrySignature(element: ShapeElement): String =
         ShapeRendererImplTestSupport.geometrySignature(renderer, element)
 
     private fun getOrCreatePath(element: ShapeElement): Path =
-        ShapeRendererImplTestSupport.getOrCreatePath(renderer, element)
+        ShapeRendererImplTestSupport.getOrCreatePath(renderer, element, dpi)
 
     // ========== ShapeElement 빌더 (리사이즈 프레임 모사) ==========
 

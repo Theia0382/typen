@@ -174,7 +174,7 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
             canvas.save()
             canvas.translate(ownerP2LeftPx, ownerP2TopPx)
             shapeRenderer.render(canvas, shape, mediaContext)
-            shapeRenderer.renderHandles(canvas, shape, handleChrome)
+            shapeRenderer.renderHandles(canvas, shape, handleChrome, mediaContext)
             canvas.restore()
         }
         assertCapturedOrigin(canvas)
@@ -203,7 +203,7 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
         verifyOrder {
             canvas.save()
             canvas.translate(ownerP2LeftPx, ownerP2TopPx)
-            shapeRenderer.renderHandles(canvas, shape, handleChrome)
+            shapeRenderer.renderHandles(canvas, shape, handleChrome, mediaContext)
             canvas.restore()
         }
         // 본체는 그리지 않는다(선택 순간엔 핸들만).
@@ -239,7 +239,7 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
         verifyOrder {
             canvas.save()
             canvas.translate(liveShapeOriginPx.x, liveShapeOriginPx.y)
-            shapeRenderer.renderLiveShape(canvas, liveState.shapeType, liveState.start, liveState.end, liveState.style)
+            shapeRenderer.renderLiveShape(canvas, liveState.shapeType, liveState.start, liveState.end, liveState.style, mediaContext)
             canvas.restore()
         }
     }
@@ -277,13 +277,13 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
         // liveShape 블록은 liveShapeOwnerPageOriginContentPx(liveShapeOriginPx)만 소비.
         verifyOrder {
             canvas.translate(liveShapeOriginPx.x, liveShapeOriginPx.y)
-            shapeRenderer.renderLiveShape(canvas, liveState.shapeType, liveState.start, liveState.end, liveState.style)
+            shapeRenderer.renderLiveShape(canvas, liveState.shapeType, liveState.start, liveState.end, liveState.style, mediaContext)
         }
         // 선택 블록은 ownerPageOriginContentPx(selectedOriginPx)만 소비 — liveShape 항과 값이 달라
         //   블록 혼동 시 이 순서가 성립하지 않는다.
         verifyOrder {
             canvas.translate(selectedOriginPx.x, selectedOriginPx.y)
-            shapeRenderer.renderHandles(canvas, selected, handleChrome)
+            shapeRenderer.renderHandles(canvas, selected, handleChrome, mediaContext)
         }
     }
 
@@ -310,7 +310,7 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
             handleChrome = handleChrome
         )
 
-        verify(exactly = 0) { shapeRenderer.renderLiveShape(any(), any(), any(), any(), any()) }
+        verify(exactly = 0) { shapeRenderer.renderLiveShape(any(), any(), any(), any(), any(), any()) }
     }
 
     // ==================== InkPreviewLayer 프리뷰 (D5-(iii) — 손글씨 축) ====================
@@ -429,7 +429,7 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
             canvas.save()
             canvas.translate(ownerP2LeftPx, ownerP2TopPx)
             imageRenderer.render(canvas, image, mediaContext)
-            imageRenderer.renderHandles(canvas, image, handleChrome)
+            imageRenderer.renderHandles(canvas, image, handleChrome, mediaContext)
             canvas.restore()
         }
         assertCapturedOrigin(canvas)
@@ -456,7 +456,7 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
         verifyOrder {
             canvas.save()
             canvas.translate(ownerP2LeftPx, ownerP2TopPx)
-            imageRenderer.renderHandles(canvas, image, handleChrome)
+            imageRenderer.renderHandles(canvas, image, handleChrome, mediaContext)
             canvas.restore()
         }
         verify(exactly = 0) { imageRenderer.render(any(), any(), any()) }

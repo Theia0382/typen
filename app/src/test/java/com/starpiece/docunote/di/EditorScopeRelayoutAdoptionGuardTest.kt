@@ -296,17 +296,16 @@ class EditorScopeRelayoutAdoptionGuardTest : BaseTest() {
     }
 
     /**
-     * G1' — [EditorDependencies.measurementPaintPool]/[EditorDependencies.rasterPaintPool] 의
-     * 존재 이유(두 필드 KDoc "가드 관측 전용")를 오라클로 고정한다. 이 scoped factory 결선이
-     * 실수로 두 풀의 역할·DPI 를 뒤바꿔 조립해도(예: 측정 풀에 매체 DPI 를 먹이거나 래스터
-     * 풀을 정준 DPI 로 고정) 어떤 소스 게이트도 잡지 못하므로 이 값 관측이 유일 커버리지다.
+     * G1' — [EditorDependencies.measurementPaintPool] 의 존재 이유(필드 KDoc "가드 관측 전용")를
+     * 오라클로 고정한다. 이 scoped factory 결선이 실수로 측정 풀에 매체 DPI 를 먹여도 어떤 소스 게이트도
+     * 잡지 못하므로 이 값 관측이 유일 커버리지다.
      *
      * measurementPaintPool: role == [PaintPoolRole.MEASUREMENT] ∧ dpi == [CanonicalLayoutDpi.DPI]
-     * (72f, 매체 무관 정준 격자). rasterPaintPool: role == [PaintPoolRole.RASTER] ∧
-     * dpi == 160f(mdpi qualifier — 위 밀도 전제와 동일 근거, [com.starpiece.docunote.domain.layout.DpiConstants.densityToDpi]).
+     * (72f, 매체 무관 정준 격자). 래스터 풀은 scope 가 만들지 않는다 — 텍스트 렌더러가 렌더 시점의 매체
+     * 문맥 dpi 로 만든다(`TextRendererImplTest` 가 그 dpi 추종을 단언한다).
      */
     @Test
-    fun editorDependenciesExposesMeasurementAndRasterPoolsWithCanonicalRoleAndDpi() {
+    fun editorDependenciesExposesMeasurementPoolWithCanonicalRoleAndDpi() {
         val document = underProvisionedDocument()
         val koin = GlobalContext.get()
         scope = koin.getOrCreateScope("editor-guard-scope-g1prime", EDITOR_SCOPE_QUALIFIER)
@@ -316,11 +315,6 @@ class EditorScopeRelayoutAdoptionGuardTest : BaseTest() {
             .that(deps.measurementPaintPool.role).isEqualTo(PaintPoolRole.MEASUREMENT)
         assertWithMessage("measurementPaintPool 의 dpi 는 정준 측정 dpi 로 고정돼야 한다")
             .that(deps.measurementPaintPool.dpi).isEqualTo(CanonicalLayoutDpi.DPI)
-
-        assertWithMessage("rasterPaintPool 은 역할이 RASTER 여야 한다")
-            .that(deps.rasterPaintPool.role).isEqualTo(PaintPoolRole.RASTER)
-        assertWithMessage("rasterPaintPool 의 dpi 는 매체 dpi(mdpi qualifier)여야 한다")
-            .that(deps.rasterPaintPool.dpi).isEqualTo(160f)
     }
 
     private companion object {

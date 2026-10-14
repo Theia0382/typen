@@ -56,47 +56,32 @@ import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
  *
  * # DPI SSoT 정책 — 래스터·측정 2 역할
  *
- * 본 팩토리는 PDF 경로의 **래스터 DPI** 를 **단일 변수 `targetDPI = PDF_DPI = 72f`** 에서
- * 파생합니다. **측정 DPI** 는 이와 독립인 정준 상수
- * ([com.starpiece.docunote.presentation.layout.CanonicalLayoutDpi.DPI], 값은 같은 72f 이지만
- * 다른 SSoT)로 [PaintPool.measurement] 가 고정하며, `targetDPI` 에서 파생되지
- * 않습니다 — PDF 매체는 측정 DPI == 래스터 DPI (둘 다 72) 라 이 분리가 화면(160)과 달리
- * 관측되지 않을 뿐입니다.
+ * PDF 경로의 **래스터 DPI** 는 [PDF_DPI](72f) 하나다 — [PdfExporterImpl] 이 그 값을 매체 문맥
+ * ([com.starpiece.docunote.presentation.rendering.RenderMediaContext.dpi])에 실어 렌더 진입점에 넘긴다. 본 팩토리가
+ * 조립하는 렌더러는 DPI 를 생성 인자로 받지 않고 렌더 시점의 매체 문맥 dpi 를 쓴다 — [TextRendererImpl] 은 그
+ * dpi 로 래스터 [PaintPool] 을 만들고(글자 크기), [HandwritingRenderer] / [ShapeRendererImpl] /
+ * [ImageRendererImpl] / [BackgroundRendererImpl] / [DefaultPageRenderer] 는 좌표 · 두께를 그 dpi 로 환산한다.
+ * 화면 · 썸네일과 같은 경로다.
  *
- * 실코드 기준 3 계층으로 나뉜다:
- *
- * - **1 계층 — `targetDPI` 직접 주입 (4 곳, 래스터 축)**: 래스터 [PaintPool] /
- *   [HandwritingRenderer] / [ShapeRendererImpl] / [ImageRendererImpl] (생성자 인자). [AndroidTextMeasurement]
- *   는 `targetDPI` 가 아니라 측정 [PaintPool] (`PaintPool.measurement`, 정준 DPI)에서
- *   생성한다 — 별도 소유
- * - **2 계층 — 간접 (PaintPool 경유)**: [TextRendererImpl] — `TextRendererImpl(rasterPaintPool)`
- *   로 DPI 를 직접 받지 않는다
- * - **3 계층 — DPI 미보유**: [BackgroundRendererImpl] / [DefaultPageRenderer] /
- *   [RenderingPipelineImpl] + [LayoutEngineImpl](`textMeasurement`/`lineBreaker` 경유,
- *   DPI 인자 없음). 호출 시점에
- *   [com.starpiece.docunote.presentation.rendering.RenderMediaContext.dpi] 를 통해
- *   매체별 DPI 가 흡수됩니다 (Renderer spec §3.2 / §11.4).
- *
- * **래스터 컴포넌트는 DPI 를 자체 계산/하드코딩하지 않습니다.** 향후 PDF Print, 고해상도
- * export 등의 매체가 추가되면 `targetDPI` 단일 변수만 변경하면 됩니다. 측정 DPI 는 매체와
- * 무관하게 항상 정준값입니다.
+ * **측정 DPI** 는 이와 독립인 정준 상수([com.starpiece.docunote.presentation.layout.CanonicalLayoutDpi.DPI], 값은 같은
+ * 72f 이지만 다른 SSoT)로 [PaintPool.measurement] 가 고정하며 [AndroidTextMeasurement] 가 그 풀에서 측정한다 —
+ * PDF 매체는 측정 DPI == 래스터 DPI (둘 다 72) 라 이 분리가 화면과 달리 관측되지 않을 뿐이다.
  *
  * # ThumbnailRenderingStackFactory 와의 차이
  *
- * 두 팩토리는 `targetDPI = 72f` 파생 SSoT 정책·`create(document)` 시그니처·조립 순서까지
- * 동형이다 — [com.starpiece.docunote.presentation.library.thumbnail.ThumbnailRenderingStackFactory]
+ * 두 팩토리는 `create(document)` 시그니처·조립 순서까지 동형이다(래스터 DPI 는 둘 다 매체 문맥으로만 흐른다) — [com.starpiece.docunote.presentation.library.thumbnail.ThumbnailRenderingStackFactory]
  * 가 같은 조립을 독립 소유한다. 실질적인 차이는 산출 표면과 좌표 단위뿐이다:
  *
  * | 항목 | Thumbnail | PDF |
  * |---|---|---|
- * | targetDPI | `THUMBNAIL_DPI` = 72f (companion 독립 소유) | `PDF_DPI` = 72f (companion 독립 소유) |
+ * | 래스터 DPI | `THUMBNAIL_DPI` = 72f (companion 독립 소유, [com.starpiece.docunote.presentation.library.thumbnail.CanvasThumbnailGenerator] 가 매체 문맥에) | `PDF_DPI` = 72f (companion 독립 소유, [PdfExporterImpl] 이 매체 문맥에) |
  * | 산출 표면 | Bitmap (400×560 px 고정, fit 은 호출자 [com.starpiece.docunote.presentation.library.thumbnail.CanvasThumbnailGenerator] 소유) | PDF 페이지 (pageWidthPt × pageHeightPt, [PdfExporterImpl] 소유) |
  * | 출력 | Bitmap → WEBP_LOSSY | PDF text/path operator |
  * | 좌표 단위 | pixel | point |
  *
  * # FontResolver
  *
- * `PaintPool.measurement(fontResolver)` / `PaintPool.raster(dpi, fontResolver)` 양쪽에
+ * `PaintPool.measurement(fontResolver)` 와 텍스트 렌더러의 래스터 풀 공급 함수(`PaintPool.raster(dpi, fontResolver)`) 양쪽에
  * 주입되어 앱 내장 NotoSansKR / NotoSerifKR / NotoSansMono 가 디바이스 무관 동일하게
  * 사용됩니다. PDF 에 글리프가 자동 임베딩됩니다.
  *
@@ -152,13 +137,10 @@ class PdfRenderingStackFactory(
      * @return 격리된 PDF 렌더링 스택 — 렌더 대상은 [PdfRenderingStack.document] 뿐이다
      */
     fun create(document: Document): PdfRenderingStack {
-        // === SSoT: PDF 경로의 래스터 DPI 는 본 변수에서 파생 (측정 DPI 는 CanonicalLayoutDpi 별도 소유) ===
-        val targetDPI: Float = PDF_DPI                                       // 72f — 진실의 단일 공급원
-
-        // ThumbnailRenderingStackFactory 시그니처 1:1 미러링 (의존성 순서 동일)
+        // ThumbnailRenderingStackFactory 시그니처 1:1 미러링 (의존성 순서 동일). 래스터 DPI(PDF_DPI)는
+        // PdfExporterImpl 이 매체 문맥으로 넘기고, 텍스트 렌더러가 그 dpi 로 래스터 풀을 만든다.
         val measurementPaintPool = PaintPool.measurement(fontResolver)
-        val rasterPaintPool = PaintPool.raster(targetDPI, fontResolver)
-        val textRenderer = TextRendererImpl(rasterPaintPool)
+        val textRenderer = TextRendererImpl { dpi -> PaintPool.raster(dpi, fontResolver) }
         val textMeasurement = AndroidTextMeasurement(measurementPaintPool)
         val lineBreaker = AndroidLineBreaker(textMeasurement)
 
@@ -171,9 +153,9 @@ class PdfRenderingStackFactory(
         val laidOutDocument = layoutEngine.layoutDocument(document)
 
         // 5 sub-renderer 인스턴스 (interface 정합)
-        val handwritingRenderer = HandwritingRenderer(targetDPI)
-        val shapeRenderer = ShapeRendererImpl(targetDPI)
-        val imageRenderer = ImageRendererImpl(ImageBitmapCache(), targetDPI)
+        val handwritingRenderer = HandwritingRenderer()
+        val shapeRenderer = ShapeRendererImpl()
+        val imageRenderer = ImageRendererImpl(ImageBitmapCache())
         val backgroundRenderer = BackgroundRendererImpl()
 
         // PageRenderer 표준 구현 — 한 Page 의 합성 (Background → TextFlow → overlays).

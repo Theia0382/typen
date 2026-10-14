@@ -22,9 +22,9 @@ import kotlin.math.abs
  * # 정준 측정 DPI
  *
  * [paintPool] 은 항상 [PaintPoolRole.MEASUREMENT] 역할이어야 한다 — [init] 이 이를 강제한다.
- * DPI 는 [paintPool]`.dpi`(항상 [CanonicalLayoutDpi.DPI])에서만 읽으며, 매체 DPI (화면
- * densityDpi / PDF·썸네일 targetDPI) 는 이 클래스에 들어오지 않는다. 매체 DPI 는 래스터 풀·
- * [com.starpiece.docunote.presentation.rendering.TextRendererImpl] 이 별도로 소비한다.
+ * DPI 는 [paintPool]`.dpi`(항상 [CanonicalLayoutDpi.DPI])에서만 읽으며, 매체 DPI(렌더 시점의 매체 문맥
+ * dpi) 는 이 클래스에 들어오지 않는다. 매체 DPI 는
+ * [com.starpiece.docunote.presentation.rendering.TextRendererImpl] 이 그 dpi 로 만든 래스터 풀에서 소비한다.
  *
  * 사용 예:
  * ```kotlin

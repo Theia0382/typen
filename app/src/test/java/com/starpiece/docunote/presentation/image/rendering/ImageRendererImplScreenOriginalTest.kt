@@ -48,7 +48,7 @@ class ImageRendererImplScreenOriginalTest : BaseTest() {
     private val dpi = 160f
     private val dispatcher = StandardTestDispatcher()
     private val cache = ImageBitmapCache(dispatcher)
-    private val renderer = ImageRendererImpl(imageBitmapCache = cache, dpi = dpi)
+    private val renderer = ImageRendererImpl(imageBitmapCache = cache)
 
     /**
      * 앞 세션 해제 테스트의 다음 세션 표지 — 캐시는 지금 세션 표지를 약한 참조로 쥐어 수거된 표지를 "지금 세션 없음"(해제가

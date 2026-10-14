@@ -90,7 +90,7 @@ class ImageCropRotateThreeConstraintGuardTest : BaseTest() {
         val bitmap = bitmap()
         every { cache.get(any(), any()) } returns bitmap
         every { cache.screenOriginal(any(), any(), any()) } returns ScreenOriginal.Ready(bitmap)
-        return ImageRendererImpl(imageBitmapCache = cache, dpi = dpi)
+        return ImageRendererImpl(imageBitmapCache = cache)
     }
 
     private fun mediaContext() = RenderMediaContext(

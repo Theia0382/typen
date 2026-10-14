@@ -36,7 +36,7 @@ import com.starpiece.docunote.TestBodies
 @RunWith(RobolectricTestRunner::class)
 class ShapeRendererImplCurrentKeyLifetimeTest : BaseTest() {
 
-    private val renderer = ShapeRendererImpl(dpi = 320f)
+    private val renderer = ShapeRendererImpl()
 
     private val mediaContext = RenderMediaContext(
         target = RenderTarget.Screen,
@@ -56,7 +56,7 @@ class ShapeRendererImplCurrentKeyLifetimeTest : BaseTest() {
         ShapeRendererImplTestSupport.rectShape(id, left, top, right, bottom)
 
     private fun cacheKey(element: ShapeElement): String =
-        ShapeRendererImplTestSupport.cacheKey(renderer, element)
+        ShapeRendererImplTestSupport.cacheKey(renderer, element, 320f)
 
     private fun pathCache(): LruCache<String, WeakReference<Path>> =
         ShapeRendererImplTestSupport.pathCache(renderer)

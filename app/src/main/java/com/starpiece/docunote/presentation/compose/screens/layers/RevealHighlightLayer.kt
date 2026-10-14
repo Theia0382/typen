@@ -141,7 +141,8 @@ object RevealHighlightLayerTestTags {
  *
  * 1. **page-local EMU → content pixel 변환** ([buildRevealDrawItems] 위임, 1회 산출 — [remember]
  *    가 프레임마다 재변환하지 않는다). rect 항 · 이미지 quad 꼭짓점 · 획 path · 글로우 폭이 모두
- *    [dpi] 하나를 쓰고, 도형은 [shapeRenderer] 가 자기 dpi 로 그린다. element 표시 기하는 owner page
+ *    [dpi] 하나를 쓰고, 도형은 [shapeRenderer] 가 매체 문맥([mediaContext])의 dpi 로 그린다 — 콘텐츠 캔버스가 같은 dpi
+ *    로 둘을 만든다. element 표시 기하는 owner page
  *    밖(음수 page-local EMU)으로 돌출할 수 있고, 그 환산은 음수를 자르거나 거부하지 않는다
  *    ([buildRevealDrawItems] KDoc).
  * 2. **시간 축 구동** — `LaunchedEffect(highlight?.sequence)` 안 `withFrameNanos` 프레임 클록

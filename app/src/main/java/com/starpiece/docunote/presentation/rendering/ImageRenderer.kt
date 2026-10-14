@@ -69,8 +69,9 @@ interface ImageRenderer {
      * @param canvas Android Canvas (nativeCanvas)
      * @param element 선택된 [ImageElement]
      * @param chrome 표시 시점 배율로 역보정된 핸들·테두리 시각 규격.
+     * @param mediaContext 매체 문맥 — 핸들 위치의 픽셀 환산은 그 dpi([RenderMediaContext.dpi]).
      */
-    fun renderHandles(canvas: Canvas, element: ImageElement, chrome: ResolvedHandleChrome)
+    fun renderHandles(canvas: Canvas, element: ImageElement, chrome: ResolvedHandleChrome, mediaContext: RenderMediaContext)
 
     /**
      * crop 편집-중 프리뷰를 렌더링한다 (편집 전용 경로).

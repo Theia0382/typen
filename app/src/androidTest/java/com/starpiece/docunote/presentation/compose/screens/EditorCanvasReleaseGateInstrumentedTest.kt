@@ -202,7 +202,7 @@ class EditorCanvasReleaseGateInstrumentedTest {
 
         val dpi = DpiConstants.densityToDpi(composeTestRule.density.density)
         recordingPipeline = RecordingRenderingPipeline()
-        recordingShapeRenderer = RecordingShapeRenderer(ShapeRendererImpl(dpi))
+        recordingShapeRenderer = RecordingShapeRenderer(ShapeRendererImpl())
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
 
         composeTestRule.setContent {
@@ -512,15 +512,21 @@ private class RecordingShapeRenderer(private val delegate: ShapeRenderer) : Shap
         type: ShapeType,
         start: PointEMU,
         end: PointEMU,
-        style: ShapeStyle
+        style: ShapeStyle,
+        mediaContext: RenderMediaContext
     ) {
-        delegate.renderLiveShape(canvas, type, start, end, style)
+        delegate.renderLiveShape(canvas, type, start, end, style, mediaContext)
     }
 
-    override fun renderHandles(canvas: Canvas, element: ShapeElement, chrome: ResolvedHandleChrome) {
+    override fun renderHandles(
+        canvas: Canvas,
+        element: ShapeElement,
+        chrome: ResolvedHandleChrome,
+        mediaContext: RenderMediaContext
+    ) {
         lastFrameDrewBody = bodyInFrame
         bodyInFrame = false
-        delegate.renderHandles(canvas, element, chrome)
+        delegate.renderHandles(canvas, element, chrome, mediaContext)
     }
 
     override fun invalidatePath(id: ElementId) {

@@ -412,12 +412,18 @@ object RenderingFixtures {
             type: ShapeType,
             start: PointEMU,
             end: PointEMU,
-            style: ShapeStyle
+            style: ShapeStyle,
+            mediaContext: RenderMediaContext
         ) {
             // no-op for testing
         }
 
-        override fun renderHandles(canvas: Canvas, element: ShapeElement, chrome: ResolvedHandleChrome) {
+        override fun renderHandles(
+            canvas: Canvas,
+            element: ShapeElement,
+            chrome: ResolvedHandleChrome,
+            mediaContext: RenderMediaContext
+        ) {
             // no-op for testing
         }
 
@@ -449,7 +455,12 @@ object RenderingFixtures {
             callHistory.add(element)
         }
 
-        override fun renderHandles(canvas: Canvas, element: ImageElement, chrome: ResolvedHandleChrome) {
+        override fun renderHandles(
+            canvas: Canvas,
+            element: ImageElement,
+            chrome: ResolvedHandleChrome,
+            mediaContext: RenderMediaContext
+        ) {
             // no-op for testing
         }
 

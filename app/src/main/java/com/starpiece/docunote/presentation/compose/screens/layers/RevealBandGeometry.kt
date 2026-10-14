@@ -187,7 +187,7 @@ internal sealed interface RevealDrawItem {
  * 이미지 quad 꼭짓점은 원점 없이 page-local px 로 path 를 만든 뒤 원점을 [RevealDrawItem.QuadItem] 이
  * 운반해 그릴 때 평행 이동하므로 [CoordinateSystem.emuToPixel] 로 직접 환산한다(캔버스 안 스칼라
  * 환산). 획 path · 글로우 폭도 같은 [dpi] 다([StrokePathGenerator] · [CoordinateSystem.pointToPixel]).
- * 도형 항은 [ShapeRenderer] 가 자기 dpi 로 변환하므로 여기서 변환하지 않는다.
+ * 도형 항은 [ShapeRenderer] 가 그릴 때 매체 문맥의 dpi 로 환산하므로 여기서 변환하지 않는다.
  *
  * 강조 대상 element 는 이동 · 회전에 clamp 가 없어 owner page 왼쪽 · 위로 돌출할 수 있다(표시 rect ·
  * 회전 꼭짓점 · 폴백 사각형이 음수 page-local EMU). 위 두 환산은 음수를 자르거나 거부하지 않는다.

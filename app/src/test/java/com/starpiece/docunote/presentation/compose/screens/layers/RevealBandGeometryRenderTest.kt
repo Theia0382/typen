@@ -532,7 +532,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
         val band = RevealHighlightBand(pageId, revealBandShapes(listOf(shape)))
         val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store)
 
-        val realRenderer = ShapeRendererImpl(dpi = dpi)
+        val realRenderer = ShapeRendererImpl()
         val paths = mutableListOf<Path>()
         val strokeWidths = mutableListOf<Float>()
         val canvas = mockk<Canvas>(relaxed = true)
@@ -563,7 +563,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
         val band = RevealHighlightBand(pageId, revealBandShapes(listOf(shape)))
         val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store)
 
-        val realRenderer = ShapeRendererImpl(dpi = dpi)
+        val realRenderer = ShapeRendererImpl()
         val strokeWidths = mutableListOf<Float>()
         val canvas = mockk<Canvas>(relaxed = true)
         every { canvas.drawPath(any<Path>(), any()) } answers {

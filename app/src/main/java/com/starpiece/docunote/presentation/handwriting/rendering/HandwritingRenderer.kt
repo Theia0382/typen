@@ -50,15 +50,14 @@ import com.starpiece.docunote.presentation.rendering.strokePointsToDraw
  * - Paint 풀 (per-PenType reusable [Paint]) GC 압력 0
  * - [reusablePath] in-place reset 활용으로 Path 인스턴스 생성 0
  *
- * @property dpi 매체 DPI (화면 densityDpi / PDF·썸네일 targetDPI = 72f). EMU → Pixel 변환용.
+ * DPI 는 생성 인자로 받지 않는다 — 진입점마다 매체 문맥([RenderMediaContext.dpi])에서 읽는다(화면 · PDF ·
+ * 썸네일이 같은 클래스를 쓰고, 한 프레임의 dpi 출처가 매체 문맥 하나다).
  *
  * @see StrokeElement
  * @see StrokeRenderer
  * @see BrushPathBuilder
  */
-class HandwritingRenderer(
-    private val dpi: Float
-) : StrokeRenderer {
+class HandwritingRenderer : StrokeRenderer {
 
     /**
      * [StrokeRenderer] interface override — 영구 stroke 렌더링 진입점.
@@ -92,9 +91,8 @@ class HandwritingRenderer(
      *
      * # mediaContext 흡수
      *
-     * [RenderMediaContext.dpi] 가 EMU → pixel 변환의 단일 스칼라. [StrokePathGenerator] 인스턴스는
-     * 생성자 주입 dpi 기반이므로 본 method 는 본 클래스의 `dpi` 필드와 [mediaContext.dpi] 가
-     * 동일함을 가정한다 — DI wiring 에서 매체별 DPI 가 정확히 주입되도록 보장한다.
+     * [RenderMediaContext.dpi] 가 EMU → pixel 변환의 단일 스칼라다 — 경로 생성기([strokePathGeneratorFor])와
+     * Paint 두께가 같은 값을 쓴다.
      *
      * @param canvas 렌더링 대상 [Canvas]. 호출자가 page-local 좌표계로 정렬한 상태.
      * # 원본 / LOD
@@ -125,7 +123,7 @@ class HandwritingRenderer(
             points = points,
             penType = element.penType,
             baseWidth = element.baseWidth,
-            strokePathGenerator = strokePathGenerator,
+            strokePathGenerator = strokePathGeneratorFor(mediaContext.dpi),
             reusePath = reusablePath
         ) ?: return  // ERASER 분기 — buildPath null → 본 영구 stroke 진입점에서 도달 0.
 
@@ -181,13 +179,25 @@ class HandwritingRenderer(
     private val reusablePath: Path = Path()
 
     /**
-     * Catmull-Rom 보간 + variable-width outline Path 생성기.
+     * Catmull-Rom 보간 + variable-width outline Path 생성기 — 마지막으로 쓴 매체 dpi 의 인스턴스.
      *
-     * [BrushPathBuilder.buildPath] 에 전달되어 PenType 별 Path 를 생성합니다.
+     * [BrushPathBuilder.buildPath] 에 전달되어 PenType 별 Path 를 생성합니다. 생성기는 dpi 를 생성 인자로
+     * 받으므로, 매체 문맥의 dpi 가 바뀔 때만 다시 만든다([strokePathGeneratorFor]) — 프레임마다 할당하지 않는다.
      *
      * @see StrokePathGenerator
      */
-    private val strokePathGenerator = StrokePathGenerator(dpi)
+    private var strokePathGenerator: StrokePathGenerator? = null
+    private var strokePathGeneratorDpi: Float = Float.NaN
+
+    /** [dpi] 의 [StrokePathGenerator] — 직전과 같은 dpi 면 그 인스턴스를 그대로 쓴다. */
+    private fun strokePathGeneratorFor(dpi: Float): StrokePathGenerator {
+        val cached = strokePathGenerator
+        if (cached != null && strokePathGeneratorDpi == dpi) return cached
+        return StrokePathGenerator(dpi).also {
+            strokePathGenerator = it
+            strokePathGeneratorDpi = dpi
+        }
+    }
 
     /**
      * Paint 객체 풀 (재사용).

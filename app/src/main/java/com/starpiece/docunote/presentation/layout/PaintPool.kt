@@ -48,7 +48,7 @@ import com.starpiece.docunote.domain.layout.CoordinateSystem
  * [PaintPoolRole.MEASUREMENT] 풀은 [companion] 의 [measurement] 로만 만들며 [init] 이
  * `dpi == `[CanonicalLayoutDpi.DPI] 를 강제한다 — 줄바꿈·fit·caret 측정은 매체 DPI 와
  * 무관한 정준 격자에서만 이뤄진다. [PaintPoolRole.RASTER] 풀은 [raster] 로 만들며 매체 DPI
- * (화면 densityDpi / PDF·썸네일 targetDPI)를 그대로 받는다.
+ * (렌더 시점의 매체 문맥 dpi — 텍스트 렌더러가 그 dpi 로 만든다)를 그대로 받는다.
  *
  * @property role 이 풀의 역할 — [PaintPoolRole.MEASUREMENT] 는 DPI 가 정준값으로 고정된다
  * @property dpi 이 풀의 DPI (측정 풀은 항상 [CanonicalLayoutDpi.DPI], 래스터 풀은 매체 DPI)
