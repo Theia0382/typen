@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted |
+| 상태 | Accepted (3항의 배율 · 이동 · 변환 원점을 블록형 graphicsLayer 가 layer 속성 갱신 단계에서 읽는 부분 · 5항 — [ADR-0248](/Decisions/ADR-0248-편집화면뷰포트변환은명시GraphicsLayer속성으로배치단계에서반영한다) 로 부분 대체) |
 | 결정일 | 2026-10-11 |
 | 이슈 | DOCUNOTE-309 |
 | 관련 모듈 | UI 조립 (Editor 화면 · 콘텐츠 캔버스), Rendering (화면 합성층) |
