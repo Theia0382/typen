@@ -70,7 +70,6 @@ import org.koin.dsl.module
  */
 private val MEASUREMENT_PAINT_POOL: Qualifier = named("measurementPaintPool")
 
-
 /**
  * ViewModel Layer 의존성 모듈
  *

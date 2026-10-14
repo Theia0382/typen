@@ -27,7 +27,7 @@ internal object CoordinateValidator {
      *
      * **의미**: 72 DPI 미만의 DPI 는 비정상적인 값으로 간주합니다. 화면 렌더링 경로와,
      * 72 를 하한 경계값으로 그대로 쓰는 매체 팩토리들(PDF Export, Library 썸네일 등 —
-     * 각자 독립 `targetDPI` companion 상수 소유)이 모두 단일 검증 경계를 공유합니다.
+     * 각자 독립 companion 상수 `PDF_DPI` · `THUMBNAIL_DPI` 소유)이 모두 단일 검증 경계를 공유합니다.
      * 화면 디스플레이 DPI 는 항상 100 DPI 이상이므로 화면 경로에는 영향 없음 (안전 마진 유지).
      *
      * @see requireValidDPI

@@ -154,12 +154,13 @@ class ShapeRendererImpl : ShapeRenderer {
     /**
      * 도형 Path 캐시
      *
-     * Key: 합성 String (포맷은 [cacheKey] SSoT — `id.raw` + [CACHE_KEY_DELIMITER] + geometrySignature)
+     * Key: 합성 String (포맷은 [cacheKey] SSoT — `id.raw` + [CACHE_KEY_DELIMITER] + geometrySignature +
+     *   [CACHE_KEY_DELIMITER] + dpi 비트)
      * Value: WeakReference<Path> (메모리 압박 시 GC 회수 가능)
      *
-     * key 에 geometry 서명을 포함하므로 cache HIT 의 정의가 "동일 id·동일 geometry" 다.
-     * 같은 id 도형의 geometry(vertices)가 바뀌면(예: 리사이즈) 합성 key 가 달라져 구조적으로
-     * cache miss 가 발생, 항상 신 geometry 의 Path 가 재생성된다. 이동·회전은 geometry 가
+     * key 에 geometry 서명과 dpi 를 포함하므로 cache HIT 의 정의가 "동일 id·동일 geometry·동일 dpi" 다.
+     * 같은 id 도형의 geometry(vertices)가 바뀌면(예: 리사이즈) 또는 매체 문맥의 dpi 가 바뀌면 합성 key 가
+     * 달라져 구조적으로 cache miss 가 발생, 항상 그 geometry · dpi 의 Path 가 재생성된다. 이동·회전은 geometry 가
      * 불변(transform 만 변경)이라 같은 key·같은 Path 가 유지되어 매 프레임 Canvas matrix 만 적용된다.
      *
      * `entryRemoved` 를 override 하여 엔트리가 LRU 축출/명시 제거될 때 [currentKeyById] 를 self-prune
@@ -411,7 +412,7 @@ class ShapeRendererImpl : ShapeRenderer {
     }
 
     override fun invalidatePath(id: ElementId) {
-        // pathCache 의 String key 는 합성 key("${id.raw}#${geometrySignature}") 이므로 id 단독으로는
+        // pathCache 의 String key 는 합성 key("${id.raw}#${geometrySignature}#${dpi 비트}") 이므로 id 단독으로는
         // 직접 조회할 수 없다. currentKeyById 에서 해당 id 의 현재 합성 key 를 찾아 pathCache 와
         // 보조 맵 양쪽에서 동기 제거한다. 부재 시(미적재 / 이미 제거) no-op → 멱등 (반복 / stale id 호출 안전).
         // WeakReference 기반 캐시라 명시 evict 없이는 GC 타이밍까지 stale Path 가 반환될 수 있으므로,
@@ -428,11 +429,12 @@ class ShapeRendererImpl : ShapeRenderer {
      * WeakReference를 사용하여 GC가 메모리 압박 시 회수할 수 있습니다.
      *
      * @param element ShapeElement
+     * @param dpi 경로를 환산할 매체 dpi — cache key 의 일부
      * @return Android Path
      */
     private fun getOrCreatePath(element: ShapeElement, dpi: Float): Path {
-        // key = "${id.raw}#${geometrySignature}". geometry 가 key 에 포함되므로 같은 id 라도 geometry 가
-        // 다르면(예: 리사이즈) 다른 key → 구조적 cache miss → 신 geometry Path 재생성.
+        // key = "${id.raw}#${geometrySignature}#${dpi 비트}". geometry · dpi 가 key 에 포함되므로 같은 id 라도
+        // geometry(예: 리사이즈)나 매체 dpi 가 다르면 다른 key → 구조적 cache miss → 그 geometry · dpi 의 Path 재생성.
         val key = cacheKey(element, dpi)
         val cached = pathCache.get(key)?.get()
         if (cached != null) {

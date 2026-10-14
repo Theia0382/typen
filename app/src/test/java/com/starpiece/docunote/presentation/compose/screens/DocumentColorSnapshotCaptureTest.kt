@@ -56,8 +56,8 @@ import com.starpiece.docunote.TestBodies
  *
  * # 렌더 스택과 DPI
  *
- * 렌더러 DPI 는 생성자 고정이므로 실 렌더 스택은 [ThumbnailRenderingStackFactory](래스터 DPI 72)로
- * 조립하고 [RenderMediaContext] 의 dpi 도 72 로 맞춘다. 72 dpi 에서 1 px = 12,700 EMU 다.
+ * 실 렌더 스택은 [ThumbnailRenderingStackFactory] 로 조립하고 렌더러가 읽는 [RenderMediaContext] 의 dpi 를
+ * 72 로 둔다(썸네일 매체의 래스터 DPI 와 같은 값). 72 dpi 에서 1 px = 12,700 EMU 다.
  * A4(7,560,000 × 10,692,000 EMU) = 595.2756 × 841.8898 px. 단일 페이지 문서의 페이지 원점은
  * content `(0, 0)` 이다(페이지 간격 없음 · 가로 중심축 정렬에서 최대 폭 = 자기 폭).
  *
@@ -351,7 +351,7 @@ class DocumentColorSnapshotCaptureTest : BaseTest() {
     }
 
     private companion object {
-        /** 썸네일 렌더 스택의 래스터 DPI 와 같은 값 — 렌더러 생성자 DPI 와 맞춘다. */
+        /** 그림의 매체 문맥 dpi — 썸네일 매체의 래스터 DPI 와 같은 값. */
         const val DPI = 72f
     }
 }

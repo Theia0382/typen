@@ -86,7 +86,7 @@ class PaintPool(
             PaintPool(PaintPoolRole.MEASUREMENT, CanonicalLayoutDpi.DPI, fontResolver)
 
         /**
-         * 매체 래스터 전용 풀을 만든다. [dpi] 는 화면 densityDpi 또는 PDF·썸네일 targetDPI —
+         * 매체 래스터 전용 풀을 만든다. [dpi] 는 렌더 시점의 매체 문맥 dpi(화면 · PDF · 썸네일) —
          * 매체마다 다른 값을 받는다.
          */
         fun raster(dpi: Float, fontResolver: FontResolver): PaintPool =

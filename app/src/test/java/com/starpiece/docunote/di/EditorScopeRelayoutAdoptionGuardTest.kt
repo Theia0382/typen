@@ -241,13 +241,6 @@ class EditorScopeRelayoutAdoptionGuardTest : BaseTest() {
         assertWithMessage("fixture precondition: 입력은 0건 저장 chain 이어야 한다")
             .that(inputParent.ephemeralPageIds).isEmpty()
 
-        val density = ApplicationProvider.getApplicationContext<Context>()
-            .resources.displayMetrics.density.toDouble()
-        assertWithMessage(
-            "전제 — 밀도가 1.0 이어야 한다(qualifiers=mdpi) — scoped factory 의 dpi 파생과 기대값이" +
-                " 이 전제 위에서만 성립한다"
-        ).that(density).isWithin(0.0001).of(1.0)
-
         val koin = GlobalContext.get()
         scope = koin.getOrCreateScope("editor-guard-scope", EDITOR_SCOPE_QUALIFIER)
         val deps: EditorDependencies = scope.get { parametersOf(document) }
@@ -302,7 +295,8 @@ class EditorScopeRelayoutAdoptionGuardTest : BaseTest() {
      *
      * measurementPaintPool: role == [PaintPoolRole.MEASUREMENT] ∧ dpi == [CanonicalLayoutDpi.DPI]
      * (72f, 매체 무관 정준 격자). 래스터 풀은 scope 가 만들지 않는다 — 텍스트 렌더러가 렌더 시점의 매체
-     * 문맥 dpi 로 만든다(`TextRendererImplTest` 가 그 dpi 추종을 단언한다).
+     * 문맥 dpi 로 만든다(`TextRendererImplRasterPoolDpiTest` 가 그 dpi 추종을, `TextRendererImplTest` 가 래스터 역할
+     * 검사를 단언한다).
      */
     @Test
     fun editorDependenciesExposesMeasurementPoolWithCanonicalRoleAndDpi() {
@@ -323,8 +317,7 @@ class EditorScopeRelayoutAdoptionGuardTest : BaseTest() {
         /**
          * 문단당 2~4 line(`unit.repeat((i % 3) + 2)`) × 150 문단 ≈ 450 line — 46 line/page
          * 개연 추정치로 10페이지 안팎이라 어떤 실 측정에서도 2페이지를 넘는다(정준 측정
-         * dpi=72f · 래스터 mdpi=160f 경로 재실측 pages=11 로 재확인 — 측정 DPI 전환 전과
-         * 동일한 쪽수).
+         * dpi=72f 에서 실측 pages=11).
          */
         private const val PARAGRAPH_COUNT = 150
     }

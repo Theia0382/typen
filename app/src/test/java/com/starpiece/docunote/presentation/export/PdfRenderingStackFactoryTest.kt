@@ -34,7 +34,7 @@ import org.robolectric.annotation.Config
  *
  * # ThumbnailRenderingStackFactoryTest 와의 차이
  *
- * 두 factory 모두 `targetDPI = 72f` 를 쓰고 `create(document)` 로
+ * 두 매체의 래스터 DPI 는 모두 72f 이고 두 factory 는 `create(document)` 로
  * 동일 시그니처다 — DPI 값 자체는 더 이상 구분점이 아니다. 실질 차이는 산출 표면과
  * companion 상수 소유뿐이다: `PdfRenderingStackFactory.PDF_DPI`(PDF 페이지 point 좌표계)와
  * `ThumbnailRenderingStackFactory.THUMBNAIL_DPI`(비트맵 pixel 좌표계)는 각 팩토리가 따로 소유한다

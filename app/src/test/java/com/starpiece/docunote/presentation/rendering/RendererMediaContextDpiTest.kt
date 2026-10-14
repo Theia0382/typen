@@ -12,6 +12,7 @@ import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer
 import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
+import com.starpiece.docunote.presentation.image.cache.ScreenOriginal
 import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
 import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
 import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImplTestSupport
@@ -34,7 +35,8 @@ import org.robolectric.annotation.Config
  * 오라클(손계산): 1 inch = 914,400 EMU — 914,400 EMU 는 dpi 160 에서 160 px, dpi 320 에서 320 px.
  *
  * - 도형: (0,0)-(914,400, 914,400) 사각형의 그려진 경로 우하단
- * - 이미지: 같은 bounds 의 선택 테두리 `drawRect` 우하단(핸들 렌더)
+ * - 이미지: 같은 bounds 의 선택 테두리 `drawRect` 우하단(핸들 렌더), 비트맵이 없을 때 그리는 placeholder 대각선
+ *   `drawLine` 끝점(본체 렌더), crop 편집 프리뷰의 crop 창 outline `drawRect` 우하단
  * - 획: (0,0) → (914,400, 914,400) PEN 획의 그려진 경로 우하단
  *
  * 경로 · Paint 는 렌더러가 재사용하므로 그리기 호출 시점에 bounds 를 읽는다.
@@ -86,6 +88,35 @@ class RendererMediaContextDpiTest : BaseTest() {
     }
 
     @Test
+    fun `image renderer body converts with the media context dpi of each render`() {
+        val renderer = ImageRendererImpl(undecodableCache())
+        val image = probeImage()
+
+        val first = mockk<Canvas>(relaxed = true)
+        renderer.render(first, image, mediaContext(160f))
+        val second = mockk<Canvas>(relaxed = true)
+        renderer.render(second, image, mediaContext(320f))
+
+        verify(exactly = 1) { first.drawLine(0f, 0f, 160f, 160f, any()) }
+        verify(exactly = 1) { second.drawLine(0f, 0f, 320f, 320f, any()) }
+    }
+
+    @Test
+    fun `image renderer crop preview converts with the media context dpi of each render`() {
+        val renderer = ImageRendererImpl(undecodableCache())
+        val image = probeImage()
+        val cropChrome = ResolvedCropChrome(outlineStrokeWidthPx = 1.5f, markLengthPx = 16f, markThicknessPx = 3f)
+
+        val first = mockk<Canvas>(relaxed = true)
+        renderer.renderCropPreview(first, image, mediaContext(160f), cropChrome)
+        val second = mockk<Canvas>(relaxed = true)
+        renderer.renderCropPreview(second, image, mediaContext(320f), cropChrome)
+
+        verify(exactly = 1) { first.drawRect(0f, 0f, 160f, 160f, any()) }
+        verify(exactly = 1) { second.drawRect(0f, 0f, 320f, 320f, any()) }
+    }
+
+    @Test
     fun `stroke renderer converts with the media context dpi of each render`() {
         val renderer = HandwritingRenderer()
         val stroke = testStroke(
@@ -109,6 +140,21 @@ class RendererMediaContextDpiTest : BaseTest() {
         assertThat(second.right).isWithin(1e-3f).of(320f)
         assertThat(second.bottom).isWithin(1e-3f).of(320f)
     }
+
+    /** 원본 비트맵을 내지 못하는 캐시 — 본체는 placeholder 로, crop 프리뷰는 비트맵 없이 그려진다. */
+    private fun undecodableCache(): ImageBitmapCache = mockk<ImageBitmapCache>().also { cache ->
+        every { cache.get(any(), any()) } returns null
+        every { cache.screenOriginal(any(), any(), any()) } returns ScreenOriginal.Undecodable
+    }
+
+    /** (0,0)-(914,400, 914,400) EMU 이미지 — LOD 없음(디코딩 불가). */
+    private fun probeImage() = testImage(
+        id = ElementId.generate(),
+        bounds = RectEMU(0L, 0L, inch, inch),
+        zOrder = 0,
+        media = testMedia("dpi-probe.png"),
+        mimeType = "image/png"
+    )
 
     private fun mediaContext(dpi: Float) =
         RenderMediaContext(target = RenderTarget.Screen, dpi = dpi, bodies = TestBodies.store)
