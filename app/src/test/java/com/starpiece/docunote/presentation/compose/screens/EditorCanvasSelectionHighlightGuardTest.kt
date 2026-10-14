@@ -55,7 +55,7 @@ import org.robolectric.annotation.Config
  * `resolveSelectionBounds` stub 이 선택 범위 그대로 한 번 불렸고, [SelectionLayer][com.starpiece.docunote.presentation.compose.screens.layers.SelectionLayer]
  * 본문이 실행됐으며([CompositionCountTracer] — Compose 추적 후크, 프로덕션 후크 없음), 그 Canvas 노드가 있다.
  * fragment 의 page-local rect 가 content px 로 어떻게 환산되는지(값)는 그 순수 함수의 단위 테스트
- * (`PageLocalScreenRectsTest` · `SelectionLayerScreenRectTest`)가 리터럴로 덮는다 — EditorCanvas 는 hoist 한
+ * (`PageLocalContentRectsTest` · `SelectionLayerContentRectTest`)가 리터럴로 덮는다 — EditorCanvas 는 hoist 한
  * fragment 를 재계산 · 필터 없이 인자로 넘긴다.
  *
  * **pre-fix RED**: EditorCanvas 시그니처(파라미터)만 선반영되고 `SelectionLayer` 배치·caret 숨김

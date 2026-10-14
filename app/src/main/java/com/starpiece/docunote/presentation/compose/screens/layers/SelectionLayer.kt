@@ -25,7 +25,7 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
  * sub-Box(`EditorCanvasTestTags.CONTENT_ANCHOR`) 안 자식(다른 시각 Layer 와 sibling)으로
  * placement 되어 다음을 책임진다:
  *
- * 1. **fragment → 화면 rect 변환** ([computeSelectionScreenRects]) — page-local EMU 좌표인
+ * 1. **fragment → content rect 변환** ([computeSelectionContentRects]) — page-local EMU 좌표인
  *    [fragments] 를 [pageViewports] 의 `pageOriginContentPx` 위에 위치 계산 권위
  *    [com.starpiece.docunote.presentation.layout.pageLocalRectToContentPx] 로 놓아 content space pixel
  *    rect list 로 바꾼다.
@@ -38,8 +38,8 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
  * # 위임 계약 (좌표 산식 단일화)
  *
  * 본 Composable 본문에는 좌표 산식이 존재하지 않는다 — 위치 계산 함수 호출, viewport 검색은
- * 전량 [computePageLocalScreenRects] 안이며, 본문은 그
- * 호출([computeSelectionScreenRects] 경유)과 하이라이트 색상 읽기(composition),
+ * 전량 [computePageLocalContentRects] 안이며, 본문은 그
+ * 호출([computeSelectionContentRects] 경유)과 하이라이트 색상 읽기(composition),
  * `Canvas { drawSelectionHighlightContent(...) }` 로 구성된다. 좌표 산식이 이 파일 밖으로, 또는
  * 이 Composable 본문 안으로 복제되지 않는다.
  *
@@ -60,7 +60,7 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
  * @param dpi 매체 래스터 DPI — 원점을 낸 콘텐츠 캔버스의 dpi 와 같은 값.
  * @param modifier Compose [Modifier] (호출자가 [Modifier.fillMaxSize] 등으로 layout 결정).
  *
- * @see computeSelectionScreenRects
+ * @see computeSelectionContentRects
  * @see drawSelectionHighlightContent
  * @see SelectionFragment
  * @see PageViewport
@@ -77,7 +77,7 @@ fun SelectionLayer(
     modifier: Modifier = Modifier
 ) {
     val rects = remember(fragments, pageViewports, dpi) {
-        computeSelectionScreenRects(fragments, pageViewports, dpi)
+        computeSelectionContentRects(fragments, pageViewports, dpi)
     }
     val highlightColor = TextSelectionColors.highlight()
 
@@ -95,20 +95,20 @@ fun SelectionLayer(
  * [SelectionLayer] 좌표 산식의 전부. 조합 구간 표지([ComposingUnderlineLayer])도 같은 텍스트 범위
  * 단편을 이 함수로 변환한다.
  *
- * 산식 자체는 [computePageLocalScreenRects] 에 위임한다(page culling · 위치 계산 함수 호출 포함) — fragment 별로 그 함수를 호출해 결과를 이어붙일 뿐이다.
+ * 산식 자체는 [computePageLocalContentRects] 에 위임한다(page culling · 위치 계산 함수 호출 포함) — fragment 별로 그 함수를 호출해 결과를 이어붙일 뿐이다.
  *
  * @return 변환된 [RectPx] list. 순서는 [fragments] → 각 fragment 의 [SelectionFragment.rects]
  *   순서를 보존한다.
  *
- * @see computePageLocalScreenRects
+ * @see computePageLocalContentRects
  */
-internal fun computeSelectionScreenRects(
+internal fun computeSelectionContentRects(
     fragments: List<SelectionFragment>,
     pageViewports: List<PageViewport>,
     dpi: Float
 ): List<RectPx> {
     return fragments.flatMap { fragment ->
-        computePageLocalScreenRects(fragment.pageId, fragment.rects, pageViewports, dpi)
+        computePageLocalContentRects(fragment.pageId, fragment.rects, pageViewports, dpi)
     }
 }
 

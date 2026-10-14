@@ -143,7 +143,7 @@ class ElementSelfHitGrabSeedTest : BaseTest() {
 
     /**
      * 혼합 용지 X 점프: owner=page0(A4, W=7,560,000) shape 를 band=page1(A5, W=5,328,000) 우측
-     * 경계에 걸치도록 둔다. page-local 변환([ViewportManagerImpl.contentPixelToPageLocalEMU])은 band
+     * 경계에 걸치도록 둔다. page-local 변환([ViewportManagerImpl.screenPixelToPageLocalEMU])은 band
      * 원점 X(A5 는 문서 최대 폭 A4 중심축 정렬로 195.27557px → 1,115,999 EMU)를 감산한 뒤 band 폭으로
      * X 를 절단하므로, grabBase 가 (band pageId + band-local X, X 절단됨) 쌍이면 down 의 참
      * content-global X(6,858,000)와 ≈414,001 EMU(= 6,858,000 − (5,328,000 + 1,115,999)) 어긋나 첫
@@ -169,7 +169,7 @@ class ElementSelfHitGrabSeedTest : BaseTest() {
 
         // 전제 — down 은 band=page1 대역에서 band 폭으로 X 가 절단되는 위치다(이 절단이 없으면 band
         //   쌍 grabBase 도 점프를 내지 않아 이 leg 의 판별력이 사라진다).
-        val bandHit = viewportManager.contentPixelToPageLocalEMU(document, down.x, down.y, dpi)
+        val bandHit = viewportManager.screenPixelToPageLocalEMU(document, down.x, down.y, dpi)
         assertThat(bandHit).isNotNull()
         assertThat(bandHit!!.pageId).isEqualTo(document.pages[1].id)
         assertThat(bandHit.point.x).isEqualTo(5_328_000L)
@@ -211,7 +211,7 @@ class ElementSelfHitGrabSeedTest : BaseTest() {
         val down = PointPx(downX, downY)
 
         // 전제 — down 은 page1 좌우 회색이 아닌 page1 사각형 안이다(band-local X ≈ 600,000).
-        val bandHit = viewportManager.contentPixelToPageLocalEMU(document, down.x, down.y, dpi)
+        val bandHit = viewportManager.screenPixelToPageLocalEMU(document, down.x, down.y, dpi)
         assertThat(bandHit).isNotNull()
         assertThat(bandHit!!.pageId).isEqualTo(document.pages[1].id)
         assertThat(abs(bandHit.point.x - bandLocalEmu)).isAtMost(2L)

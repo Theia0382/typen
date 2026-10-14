@@ -56,8 +56,8 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * 그리고 [EditorCanvas] 자신의 초기 center
  * write (`LaunchedEffect` 안 [computeInitialTransform] 호출 결과를 유효 viewport 로 한 번 더
  * clamp 합성 — basis 높이로 산출된 fit 결과를 유효 밴드 안으로 접어 넣는다). [EditorInputLayer] 는
- * 그 한 메서드만을 목적으로 본 인터페이스에 의존한다 — content-pixel -> page-local EMU 변환
- * ([InputCoordinateResolver.contentPixelToPageLocalEMU]) 은 별도로 [InputCoordinateResolver] 를
+ * 그 한 메서드만을 목적으로 본 인터페이스에 의존한다 — screen-pixel -> page-local EMU 변환
+ * ([InputCoordinateResolver.screenPixelToPageLocalEMU]) 은 별도로 [InputCoordinateResolver] 를
  * 사용하지만, transform clamp 자체는 본 인터페이스가 유일한 공급원이기 때문이다 (ISP 긴장은
  * [EditorInputLayer] 쪽에만 남는다 — [EditorCanvas] 는 12 메서드 전부의 실 소비자). 단일
  * [ViewportManagerImpl] 이 두 interface 를 구현하며, 이 긴장은 추가 인터페이스 분할 없이 수용한다

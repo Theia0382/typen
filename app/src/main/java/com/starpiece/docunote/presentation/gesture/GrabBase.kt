@@ -19,7 +19,7 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
  *
  * **선택 element 재-grab의 owner 쌍**: 선택 element 재-grab 경로(핸들 `resolveSelfHandle`, 본체
  * `resolveSelfBody`)는 둘 다 `GrabBase(pageId = element owner page, point = owner-local point)`
- * 로 baking 한다 — `contentPixelToOwnerPageLocalEMU` 가 산출하는 clean owner 쌍이다. **첫 선택**
+ * 로 baking 한다 — `screenPixelToOwnerPageLocalEMU` 가 산출하는 clean owner 쌍이다. **첫 선택**
  * (미선택 element 의 최초 tap)만 `GrabBase(pageId = down 이 hit 한 band, point = band-local point)`
  * (= `firstHit.toGrabBase()`) 로 baking 한다. 어느 경로든 pageId 와 point 는 **같은 좌표계** 라 grab
  * POINT 승격(`pageLocalToContentGlobalEMU`)이 grab pointer 의 참 content-global 과 정합(오차 0)한다.

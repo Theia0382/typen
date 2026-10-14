@@ -22,7 +22,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.junit.Test
 
 /**
- * [dispatchSelectTextAtContentPixel] 단위 검증(G31, `unit = Word` 개명 호출) —
+ * [dispatchSelectTextAtScreenPixel] 단위 검증(G31, `unit = Word` 개명 호출) —
  * `EditorInputLayer` pointer pump 전체를 호스팅하지 않고, resolver 를 stub 해 이 함수 하나만
  * 관측한다.
  *
@@ -50,10 +50,10 @@ class SelectWordAtDispatchTest : BaseTest() {
         every { editorViewModel.lastOutcome } returns
             MutableStateFlow<ExecutionOutcome>(ExecutionOutcome.WordSelected).asStateFlow()
         every {
-            resolver.contentPixelToPageLocalEMU(
+            resolver.screenPixelToPageLocalEMU(
                 document = document,
-                contentX = 40f,
-                contentY = 50f,
+                screenX = 40f,
+                screenY = 50f,
                 dpi = dpi,
                 transformStateProvider = any(),
                 transformOriginScreenXProvider = any(),
@@ -61,10 +61,10 @@ class SelectWordAtDispatchTest : BaseTest() {
             )
         } returns PageLocalHit(pageId, expectedPoint)
         every {
-            resolver.contentPixelToOwnerPageLocalEMU(
+            resolver.screenPixelToOwnerPageLocalEMU(
                 document = document,
-                contentX = 40f,
-                contentY = 50f,
+                screenX = 40f,
+                screenY = 50f,
                 ownerPageId = pageId,
                 dpi = dpi,
                 transformStateProvider = any(),
@@ -75,7 +75,7 @@ class SelectWordAtDispatchTest : BaseTest() {
 
         var onDispatchedCalls = 0
 
-        val outcome = dispatchSelectTextAtContentPixel(
+        val outcome = dispatchSelectTextAtScreenPixel(
             documentProvider = { document },
             editorViewModel = editorViewModel,
             inputCoordinateResolver = resolver,
@@ -83,8 +83,8 @@ class SelectWordAtDispatchTest : BaseTest() {
             transformOriginScreenXProvider = { 0f },
             transformOriginScreenYProvider = { 0f },
             dpi = dpi,
-            contentX = 40f,
-            contentY = 50f,
+            screenX = 40f,
+            screenY = 50f,
             pointerType = PointerType.Touch,
             unit = TextSelectionUnit.Word,
             onDispatched = { onDispatchedCalls++ }
@@ -113,10 +113,10 @@ class SelectWordAtDispatchTest : BaseTest() {
         every { editorViewModel.lastOutcome } returns
             MutableStateFlow<ExecutionOutcome>(ExecutionOutcome.Success).asStateFlow()
         every {
-            resolver.contentPixelToPageLocalEMU(
+            resolver.screenPixelToPageLocalEMU(
                 document = document,
-                contentX = 40f,
-                contentY = 50f,
+                screenX = 40f,
+                screenY = 50f,
                 dpi = dpi,
                 transformStateProvider = any(),
                 transformOriginScreenXProvider = any(),
@@ -124,10 +124,10 @@ class SelectWordAtDispatchTest : BaseTest() {
             )
         } returns PageLocalHit(pageId, expectedPoint)
         every {
-            resolver.contentPixelToOwnerPageLocalEMU(
+            resolver.screenPixelToOwnerPageLocalEMU(
                 document = document,
-                contentX = 40f,
-                contentY = 50f,
+                screenX = 40f,
+                screenY = 50f,
                 ownerPageId = pageId,
                 dpi = dpi,
                 transformStateProvider = any(),
@@ -138,7 +138,7 @@ class SelectWordAtDispatchTest : BaseTest() {
 
         var onDispatchedCalls = 0
 
-        val outcome = dispatchSelectTextAtContentPixel(
+        val outcome = dispatchSelectTextAtScreenPixel(
             documentProvider = { document },
             editorViewModel = editorViewModel,
             inputCoordinateResolver = resolver,
@@ -146,8 +146,8 @@ class SelectWordAtDispatchTest : BaseTest() {
             transformOriginScreenXProvider = { 0f },
             transformOriginScreenYProvider = { 0f },
             dpi = dpi,
-            contentX = 40f,
-            contentY = 50f,
+            screenX = 40f,
+            screenY = 50f,
             pointerType = PointerType.Touch,
             unit = TextSelectionUnit.Sentence,
             onDispatched = { onDispatchedCalls++ }
@@ -177,10 +177,10 @@ class SelectWordAtDispatchTest : BaseTest() {
         every { editorViewModel.lastOutcome } returns
             MutableStateFlow<ExecutionOutcome>(ExecutionOutcome.Success).asStateFlow()
         every {
-            resolver.contentPixelToPageLocalEMU(
+            resolver.screenPixelToPageLocalEMU(
                 document = document,
-                contentX = 40f,
-                contentY = 50f,
+                screenX = 40f,
+                screenY = 50f,
                 dpi = dpi,
                 transformStateProvider = any(),
                 transformOriginScreenXProvider = any(),
@@ -188,10 +188,10 @@ class SelectWordAtDispatchTest : BaseTest() {
             )
         } returns PageLocalHit(pageId, expectedPoint)
         every {
-            resolver.contentPixelToOwnerPageLocalEMU(
+            resolver.screenPixelToOwnerPageLocalEMU(
                 document = document,
-                contentX = 40f,
-                contentY = 50f,
+                screenX = 40f,
+                screenY = 50f,
                 ownerPageId = pageId,
                 dpi = dpi,
                 transformStateProvider = any(),
@@ -202,7 +202,7 @@ class SelectWordAtDispatchTest : BaseTest() {
 
         var onDispatchedCalls = 0
 
-        val outcome = dispatchSelectTextAtContentPixel(
+        val outcome = dispatchSelectTextAtScreenPixel(
             documentProvider = { document },
             editorViewModel = editorViewModel,
             inputCoordinateResolver = resolver,
@@ -210,8 +210,8 @@ class SelectWordAtDispatchTest : BaseTest() {
             transformOriginScreenXProvider = { 0f },
             transformOriginScreenYProvider = { 0f },
             dpi = dpi,
-            contentX = 40f,
-            contentY = 50f,
+            screenX = 40f,
+            screenY = 50f,
             pointerType = PointerType.Touch,
             unit = TextSelectionUnit.Paragraph,
             onDispatched = { onDispatchedCalls++ }
@@ -238,10 +238,10 @@ class SelectWordAtDispatchTest : BaseTest() {
         every { resolver.axis } returns PageFlowAxis.VERTICAL
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)
         every {
-            resolver.contentPixelToPageLocalEMU(
+            resolver.screenPixelToPageLocalEMU(
                 document = document,
-                contentX = any(),
-                contentY = any(),
+                screenX = any(),
+                screenY = any(),
                 dpi = dpi,
                 transformStateProvider = any(),
                 transformOriginScreenXProvider = any(),
@@ -251,7 +251,7 @@ class SelectWordAtDispatchTest : BaseTest() {
 
         var onDispatchedCalls = 0
 
-        val outcome = dispatchSelectTextAtContentPixel(
+        val outcome = dispatchSelectTextAtScreenPixel(
             documentProvider = { document },
             editorViewModel = editorViewModel,
             inputCoordinateResolver = resolver,
@@ -259,8 +259,8 @@ class SelectWordAtDispatchTest : BaseTest() {
             transformOriginScreenXProvider = { 0f },
             transformOriginScreenYProvider = { 0f },
             dpi = dpi,
-            contentX = 999f,
-            contentY = 999f,
+            screenX = 999f,
+            screenY = 999f,
             pointerType = PointerType.Touch,
             unit = TextSelectionUnit.Word,
             onDispatched = { onDispatchedCalls++ }
@@ -278,10 +278,10 @@ class SelectWordAtDispatchTest : BaseTest() {
         every { resolver.axis } returns PageFlowAxis.VERTICAL
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)
         every {
-            resolver.contentPixelToPageLocalEMU(
+            resolver.screenPixelToPageLocalEMU(
                 document = document,
-                contentX = -10f,
-                contentY = 100f,
+                screenX = -10f,
+                screenY = 100f,
                 dpi = dpi,
                 transformStateProvider = any(),
                 transformOriginScreenXProvider = any(),
@@ -289,10 +289,10 @@ class SelectWordAtDispatchTest : BaseTest() {
             )
         } returns PageLocalHit(pageId, PointEMU(0L, 500_000L))
         every {
-            resolver.contentPixelToOwnerPageLocalEMU(
+            resolver.screenPixelToOwnerPageLocalEMU(
                 document = document,
-                contentX = -10f,
-                contentY = 100f,
+                screenX = -10f,
+                screenY = 100f,
                 ownerPageId = pageId,
                 dpi = dpi,
                 transformStateProvider = any(),
@@ -303,7 +303,7 @@ class SelectWordAtDispatchTest : BaseTest() {
 
         var onDispatchedCalls = 0
 
-        val outcome = dispatchSelectTextAtContentPixel(
+        val outcome = dispatchSelectTextAtScreenPixel(
             documentProvider = { document },
             editorViewModel = editorViewModel,
             inputCoordinateResolver = resolver,
@@ -311,8 +311,8 @@ class SelectWordAtDispatchTest : BaseTest() {
             transformOriginScreenXProvider = { 0f },
             transformOriginScreenYProvider = { 0f },
             dpi = dpi,
-            contentX = -10f,
-            contentY = 100f,
+            screenX = -10f,
+            screenY = 100f,
             pointerType = PointerType.Touch,
             unit = TextSelectionUnit.Word,
             onDispatched = { onDispatchedCalls++ }

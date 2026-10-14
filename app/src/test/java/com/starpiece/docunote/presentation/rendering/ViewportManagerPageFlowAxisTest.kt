@@ -141,10 +141,10 @@ class ViewportManagerPageFlowAxisTest : BaseTest() {
      * 900 px = 3,240,000 EMU, 교차축 Y = 1000·3600 − 435·3600 = 2,034,000 EMU.
      */
     @Test
-    fun horizontal_contentPixelToPageLocal_bandsOnX() {
+    fun horizontal_screenPixelToPageLocal_bandsOnX() {
         val doc = buildDocument(a4Portrait, a4Landscape, a5Portrait)
 
-        val hit = horizontal.contentPixelToPageLocalEMU(doc, 3000f, 1000f, dpi, identity, zeroPivot, zeroPivot)
+        val hit = horizontal.screenPixelToPageLocalEMU(doc, 3000f, 1000f, dpi, identity, zeroPivot, zeroPivot)
 
         assertThat(hit).isNotNull()
         assertThat(hit!!.pageId).isEqualTo(doc.pages[1].id)
@@ -153,11 +153,11 @@ class ViewportManagerPageFlowAxisTest : BaseTest() {
 
     /** 좌우 문서 주축 밖(x < 0 · x ≥ 6550)은 null — "포인터가 문서 밖" 판정은 그대로다. */
     @Test
-    fun horizontal_contentPixelToPageLocal_nullOutsideMainExtent() {
+    fun horizontal_screenPixelToPageLocal_nullOutsideMainExtent() {
         val doc = buildDocument(a4Portrait, a4Landscape, a5Portrait)
 
-        assertThat(horizontal.contentPixelToPageLocalEMU(doc, -50f, 1000f, dpi, identity, zeroPivot, zeroPivot)).isNull()
-        assertThat(horizontal.contentPixelToPageLocalEMU(doc, 6600f, 1000f, dpi, identity, zeroPivot, zeroPivot)).isNull()
+        assertThat(horizontal.screenPixelToPageLocalEMU(doc, -50f, 1000f, dpi, identity, zeroPivot, zeroPivot)).isNull()
+        assertThat(horizontal.screenPixelToPageLocalEMU(doc, 6600f, 1000f, dpi, identity, zeroPivot, zeroPivot)).isNull()
     }
 
     // ==============================
@@ -166,23 +166,23 @@ class ViewportManagerPageFlowAxisTest : BaseTest() {
 
     /**
      * 좌우: x −50 → 첫 page(점 x 는 0 으로 clamp), x 6600 → 마지막 page(점 x 는 그 page 폭 5,328,000 EMU
-     * 로 clamp), x 3000 → band page(page 2, [contentPixelToPageLocalEMU] 와 같은 값).
+     * 로 clamp), x 3000 → band page(page 2, [screenPixelToPageLocalEMU] 와 같은 값).
      */
     @Test
     fun horizontal_nearestPage_attributesOutsideByMainAxisSign() {
         val doc = buildDocument(a4Portrait, a4Landscape, a5Portrait)
 
-        val before = horizontal.contentPixelToNearestPageLocalEMU(doc, -50f, 1000f, dpi, identity, zeroPivot, zeroPivot)!!
+        val before = horizontal.screenPixelToNearestPageLocalEMU(doc, -50f, 1000f, dpi, identity, zeroPivot, zeroPivot)!!
         assertThat(before.pageId).isEqualTo(doc.pages[0].id)
         assertThat(before.point.x).isEqualTo(0L)
 
-        val after = horizontal.contentPixelToNearestPageLocalEMU(doc, 6600f, 1000f, dpi, identity, zeroPivot, zeroPivot)!!
+        val after = horizontal.screenPixelToNearestPageLocalEMU(doc, 6600f, 1000f, dpi, identity, zeroPivot, zeroPivot)!!
         assertThat(after.pageId).isEqualTo(doc.pages[2].id)
         assertThat(after.point.x).isEqualTo(5_328_000L)
 
-        val inside = horizontal.contentPixelToNearestPageLocalEMU(doc, 3000f, 1000f, dpi, identity, zeroPivot, zeroPivot)!!
+        val inside = horizontal.screenPixelToNearestPageLocalEMU(doc, 3000f, 1000f, dpi, identity, zeroPivot, zeroPivot)!!
         assertThat(inside).isEqualTo(
-            horizontal.contentPixelToPageLocalEMU(doc, 3000f, 1000f, dpi, identity, zeroPivot, zeroPivot)
+            horizontal.screenPixelToPageLocalEMU(doc, 3000f, 1000f, dpi, identity, zeroPivot, zeroPivot)
         )
     }
 
@@ -191,10 +191,10 @@ class ViewportManagerPageFlowAxisTest : BaseTest() {
     fun vertical_nearestPage_attributesOutsideByMainAxisSign() {
         val doc = buildDocument(a4Portrait, a4Landscape, a5Portrait)
 
-        val before = vertical.contentPixelToNearestPageLocalEMU(doc, 1000f, -50f, dpi, identity, zeroPivot, zeroPivot)!!
+        val before = vertical.screenPixelToNearestPageLocalEMU(doc, 1000f, -50f, dpi, identity, zeroPivot, zeroPivot)!!
         assertThat(before.pageId).isEqualTo(doc.pages[0].id)
 
-        val after = vertical.contentPixelToNearestPageLocalEMU(doc, 1000f, 7200f, dpi, identity, zeroPivot, zeroPivot)!!
+        val after = vertical.screenPixelToNearestPageLocalEMU(doc, 1000f, 7200f, dpi, identity, zeroPivot, zeroPivot)!!
         assertThat(after.pageId).isEqualTo(doc.pages[2].id)
         assertThat(after.point.y).isEqualTo(7_560_000L)
     }
@@ -204,8 +204,8 @@ class ViewportManagerPageFlowAxisTest : BaseTest() {
     fun nearestPage_mainExtentEndBelongsToLastPage() {
         val doc = buildDocument(a4Portrait, a4Portrait)
 
-        assertThat(vertical.contentPixelToPageLocalEMU(doc, 1000f, 5940f, dpi, identity, zeroPivot, zeroPivot)).isNull()
-        val end = vertical.contentPixelToNearestPageLocalEMU(doc, 1000f, 5940f, dpi, identity, zeroPivot, zeroPivot)!!
+        assertThat(vertical.screenPixelToPageLocalEMU(doc, 1000f, 5940f, dpi, identity, zeroPivot, zeroPivot)).isNull()
+        val end = vertical.screenPixelToNearestPageLocalEMU(doc, 1000f, 5940f, dpi, identity, zeroPivot, zeroPivot)!!
         assertThat(end.pageId).isEqualTo(doc.pages[1].id)
         assertThat(end.point.y).isEqualTo(10_692_000L)
     }
@@ -299,10 +299,10 @@ class ViewportManagerPageFlowAxisTest : BaseTest() {
      * **1,342,285**(px 차 후 EMU 화). 순서를 바꾸면 (2,327,143, 1,342,286) 이다.
      */
     @Test
-    fun vertical_contentPixelToPageLocal_convertsCrossBeforeAndMainAfterSubtraction() {
+    fun vertical_screenPixelToPageLocal_convertsCrossBeforeAndMainAfterSubtraction() {
         val doc = buildDocument(a4Portrait, a5Portrait, b5Portrait)
 
-        val hit = vertical.contentPixelToPageLocalEMU(doc, 900f, 6000f, DPI_280, identity, zeroPivot, zeroPivot)
+        val hit = vertical.screenPixelToPageLocalEMU(doc, 900f, 6000f, DPI_280, identity, zeroPivot, zeroPivot)
 
         assertThat(hit).isNotNull()
         assertThat(hit!!.pageId).isEqualTo(doc.pages[2].id)
@@ -315,10 +315,10 @@ class ViewportManagerPageFlowAxisTest : BaseTest() {
      * **788,490**(각자 EMU 화 후 차). 순서를 바꾸면 (184,654, 788,489) 다.
      */
     @Test
-    fun horizontal_contentPixelToPageLocal_convertsCrossBeforeAndMainAfterSubtraction() {
+    fun horizontal_screenPixelToPageLocal_convertsCrossBeforeAndMainAfterSubtraction() {
         val doc = buildDocument(a4Portrait, a5Portrait, b5Portrait)
 
-        val hit = horizontal.contentPixelToPageLocalEMU(doc, 4003f, 500.5f, DPI_280, identity, zeroPivot, zeroPivot)
+        val hit = horizontal.screenPixelToPageLocalEMU(doc, 4003f, 500.5f, DPI_280, identity, zeroPivot, zeroPivot)
 
         assertThat(hit).isNotNull()
         assertThat(hit!!.pageId).isEqualTo(doc.pages[2].id)

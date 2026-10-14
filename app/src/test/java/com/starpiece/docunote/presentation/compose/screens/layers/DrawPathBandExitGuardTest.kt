@@ -51,7 +51,7 @@ import org.robolectric.annotation.Config
  * # 규칙 요지
  *
  * - **손글씨** — drag 가 owner band(첫 hit page)를 벗어나도 매 프레임
- *   `contentPixelToOwnerPageLocalEMU(owner = firstHit.pageId)` 로 무clamp 연장한다. page 밖
+ *   `screenPixelToOwnerPageLocalEMU(owner = firstHit.pageId)` 로 무clamp 연장한다. page 밖
  *   (음수 포함) 좌표가 그대로 누적되며, 표시(렌더 clip)만 owner page 사각형으로 잘린다 — 이 클래스는
  *   좌표 누적만 본다.
  * - **도형** — 같은 사상 뒤 owner page 사각형으로 축별 clamp 한다(이탈한 축만 경계에 고정,

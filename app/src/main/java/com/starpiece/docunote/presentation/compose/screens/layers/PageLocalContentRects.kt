@@ -9,7 +9,7 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
 /**
  * page-local EMU 좌표 [rects] 를 content space pixel [RectPx] list 로 변환한다 — [SelectionLayer]
  * 의 텍스트 선택 rect, [ComposingUnderlineLayer] 의 조합 구간 rect(둘 다
- * [computeSelectionScreenRects] 경유), [CursorLayer] 의 caret rect 가 공유하는 진입점이다. 세 Layer
+ * [computeSelectionContentRects] 경유), [CursorLayer] 의 caret rect 가 공유하는 진입점이다. 세 Layer
  * 본문에는 page 원점 가산이 없다.
  *
  * [pageViewports] 안에서 [pageId] 와 일치하는 [PageViewport] 를 찾아, 없으면 결과를 빈 list 로
@@ -18,7 +18,7 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
  * 원점은 주축 누적 · 교차축 중심축 정렬이고, 축 사상은 원점 산출점의 몫이다.
  *
  * 본 함수를 `SelectionLayer.kt` 안이 아니라 전용 파일에 두는 것은 draw 책임과 분리된 순수 좌표
- * 변환이기 때문이다(SRP — `PageLocalScreenRectsTest` 가 Compose 없이 독립 검증한다). `UptimeClock.kt`
+ * 변환이기 때문이다(SRP — `PageLocalContentRectsTest` 가 Compose 없이 독립 검증한다). `UptimeClock.kt`
  * 와 같은 전용 소형 파일 선례를 따른다.
  *
  * @param pageId [rects] 가 속한 Page 의 식별자.
@@ -32,7 +32,7 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
  * @see CursorLayer
  * @see pageLocalRectToContentPx
  */
-internal fun computePageLocalScreenRects(
+internal fun computePageLocalContentRects(
     pageId: PageId,
     rects: List<RectEMU>,
     pageViewports: List<PageViewport>,

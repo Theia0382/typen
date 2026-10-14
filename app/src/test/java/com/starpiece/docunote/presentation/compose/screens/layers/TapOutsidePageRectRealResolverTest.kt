@@ -22,13 +22,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.junit.Test
 
 /**
- * [dispatchTapAtContentPixel] / [dispatchSelectTextAtContentPixel](`unit = Word`) 의 페이지
+ * [dispatchTapAtScreenPixel] / [dispatchSelectTextAtScreenPixel](`unit = Word`) 의 페이지
  * 사각형 밖
  * (editor Spec §18.8·§24.5 — 문서 세로 extent 밖 또는 페이지 안이나 좌우 회색) 판정을 실
  * [ViewportManagerImpl] 좌표 변환으로
  * 검증한다([TapOutsidePageCollapseGuardTest]/[SelectWordAtDispatchTest] 는 resolver 를 stub 해
- * 판정 함수 자체를 단위 검증하는 반면, 이 클래스는 `contentPixelToPageLocalEMU` +
- * `contentPixelToOwnerPageLocalEMU` 두 실 변환의 합성이 fixture 기하에서 실제로 정합하는지
+ * 판정 함수 자체를 단위 검증하는 반면, 이 클래스는 `screenPixelToPageLocalEMU` +
+ * `screenPixelToOwnerPageLocalEMU` 두 실 변환의 합성이 fixture 기하에서 실제로 정합하는지
  * end-to-end 로 확인한다).
  *
  * fixture — [PageNavigationGuardHarness.buildStaticDocument] 1페이지(400×900px, dpi 160,
@@ -41,11 +41,11 @@ class TapOutsidePageRectRealResolverTest : BaseTest() {
     private val document: Document = PageNavigationGuardHarness.buildStaticDocument(1)
     private val resolver = ViewportManagerImpl(PageFlowAxis.VERTICAL)
 
-    private fun tap(contentX: Float, contentY: Float): TapResult {
+    private fun tap(screenX: Float, screenY: Float): TapResult {
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)
         var onTapDispatchedCalls = 0
         var onTapOutsidePageCalls = 0
-        dispatchTapAtContentPixel(
+        dispatchTapAtScreenPixel(
             documentProvider = { document },
             editorViewModel = editorViewModel,
             inputCoordinateResolver = resolver,
@@ -53,8 +53,8 @@ class TapOutsidePageRectRealResolverTest : BaseTest() {
             transformOriginScreenXProvider = { 0f },
             transformOriginScreenYProvider = { 0f },
             dpi = dpi,
-            contentX = contentX,
-            contentY = contentY,
+            screenX = screenX,
+            screenY = screenY,
             pointerType = PointerType.Touch,
             onTapDispatched = { onTapDispatchedCalls++ },
             onTapOutsidePage = { onTapOutsidePageCalls++ },
@@ -69,16 +69,16 @@ class TapOutsidePageRectRealResolverTest : BaseTest() {
         val onTapOutsidePageCalls: Int
     )
 
-    private fun assertOutsideTap(contentX: Float, contentY: Float) {
-        val result = tap(contentX, contentY)
+    private fun assertOutsideTap(screenX: Float, screenY: Float) {
+        val result = tap(screenX, screenY)
         verify(exactly = 1) { result.editorViewModel.collapseSelectionIfActive() }
         verify(exactly = 0) { result.editorViewModel.dispatch(any()) }
         assertThat(result.onTapDispatchedCalls).isEqualTo(0)
         assertThat(result.onTapOutsidePageCalls).isEqualTo(1)
     }
 
-    private fun assertInsideTap(contentX: Float, contentY: Float, expected: PointEMU) {
-        val result = tap(contentX, contentY)
+    private fun assertInsideTap(screenX: Float, screenY: Float, expected: PointEMU) {
+        val result = tap(screenX, screenY)
         verify(exactly = 1) {
             result.editorViewModel.dispatch(
                 EditorCommand.MoveCursor(CursorTarget.Coordinate(document.pages.first().id, expected))
@@ -111,7 +111,7 @@ class TapOutsidePageRectRealResolverTest : BaseTest() {
         for ((x, y) in listOf(-10f to 100f, 410f to 100f)) {
             val editorViewModel = mockk<EditorViewModel>(relaxed = true)
             var onDispatchedCalls = 0
-            val outcome = dispatchSelectTextAtContentPixel(
+            val outcome = dispatchSelectTextAtScreenPixel(
                 documentProvider = { document },
                 editorViewModel = editorViewModel,
                 inputCoordinateResolver = resolver,
@@ -119,8 +119,8 @@ class TapOutsidePageRectRealResolverTest : BaseTest() {
                 transformOriginScreenXProvider = { 0f },
                 transformOriginScreenYProvider = { 0f },
                 dpi = dpi,
-                contentX = x,
-                contentY = y,
+                screenX = x,
+                screenY = y,
                 pointerType = PointerType.Touch,
                 unit = TextSelectionUnit.Word,
                 onDispatched = { onDispatchedCalls++ }
@@ -137,7 +137,7 @@ class TapOutsidePageRectRealResolverTest : BaseTest() {
         every { editorViewModel.lastOutcome } returns
             MutableStateFlow<ExecutionOutcome>(ExecutionOutcome.WordSelected).asStateFlow()
         var onDispatchedCalls = 0
-        val outcome = dispatchSelectTextAtContentPixel(
+        val outcome = dispatchSelectTextAtScreenPixel(
             documentProvider = { document },
             editorViewModel = editorViewModel,
             inputCoordinateResolver = resolver,
@@ -145,8 +145,8 @@ class TapOutsidePageRectRealResolverTest : BaseTest() {
             transformOriginScreenXProvider = { 0f },
             transformOriginScreenYProvider = { 0f },
             dpi = dpi,
-            contentX = 200f,
-            contentY = 100f,
+            screenX = 200f,
+            screenY = 100f,
             pointerType = PointerType.Touch,
             unit = TextSelectionUnit.Word,
             onDispatched = { onDispatchedCalls++ }

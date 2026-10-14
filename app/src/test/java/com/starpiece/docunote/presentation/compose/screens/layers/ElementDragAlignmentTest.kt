@@ -277,7 +277,7 @@ class ElementDragAlignmentTest : BaseTest() {
 
     /**
      * modality (ii) rotate owner≠band: owner=page1 shape 의 rotation handle 이 owner 위쪽 band(page0)로
-     * 돌출한 상태에서 grab. down content-pixel 은 page0 band 에 물리적으로 놓이나(page-out 핸들 = 버그 Y),
+     * 돌출한 상태에서 grab. down screen-pixel 은 page0 band 에 물리적으로 놓이나(page-out 핸들 = 버그 Y),
      * 실 [resolveSelfHandle] 은 핸들 grab 의 `grabBase.pageId` 를 **owner(page1)** 로 seed 한다
      * (`GrabBase(ownerPageId, ownerLocal)`, ownerPageId = [ElementTransformController.ephemeralOwnerPageId]).
      * 즉 핸들 grab 의 grabBase 는 band 가 아니라 owner 다 — [executeElementGrab] 의 grab seed·rotation
@@ -301,14 +301,14 @@ class ElementDragAlignmentTest : BaseTest() {
         val ctx = grabContext(document, backgroundScope)
         ctx.selectShape(shape.id)
 
-        // down content-pixel 은 page0 band 에 놓이나(owner=page1 위쪽 돌출 = page-out 핸들), 핸들 grab 은
+        // down screen-pixel 은 page0 band 에 놓이나(owner=page1 위쪽 돌출 = page-out 핸들), 핸들 grab 은
         // resolveSelfHandle 과 동형으로 grabBase.pageId = owner(page1) 를 seed 한다. rotation center 주위를
         // 도는 궤적 — 각도 frame-delta 비영.
         val down = PointPx(700f, 200f)
         // page-out 전제 봉인: down 은 물리적으로 owner(page1) 밖 band(page0)에 놓인다(owner≠band). 좌표/page
         // 높이 변경으로 down 이 owner band 안으로 들어와 owner=band 로 붕괴하면 값-oracle(Y>page0 높이)이 조용히
         // GREEN 이 되므로, 실 band pageId 가 owner 와 다름을 여기서 못박는다.
-        val downBand = viewportManager.contentPixelToPageLocalEMU(document, down.x, down.y, dpi)
+        val downBand = viewportManager.screenPixelToPageLocalEMU(document, down.x, down.y, dpi)
         assertThat(downBand).isNotNull()
         assertThat(downBand!!.pageId).isNotEqualTo(document.pages[1].id)
         val frames = listOf(down, PointPx(760f, 300f), PointPx(700f, 400f))
@@ -640,10 +640,10 @@ class ElementDragAlignmentTest : BaseTest() {
         ) {
             // 실 band-resolution 구동 — 손 산식 복제(cumulativeTop 감산) 대신 실 resolver 로 band-local
             // seed 를 얻는다. IDENTITY transform 이라 origin pivot 항 0 (resolver default).
-            val resolved = viewportManager.contentPixelToPageLocalEMU(
+            val resolved = viewportManager.screenPixelToPageLocalEMU(
                 document = document,
-                contentX = downPx.x,
-                contentY = downPx.y,
+                screenX = downPx.x,
+                screenY = downPx.y,
                 dpi = dpi
             )
             // 의도한 band 를 실 resolver 가 산출하는지 봉인 — banding(cumulativeTop 감산) 산식 회귀 시 RED.
@@ -656,7 +656,7 @@ class ElementDragAlignmentTest : BaseTest() {
         /**
          * 핸들 grab 을 실 [resolveSelfHandle] 산출과 동형으로 구동한다 — grabBase.pageId 를 band 가 아니라
          * **owner** 로 seed 한다(`GrabBase(ownerPageId, ownerLocal)`). owner-local down 은 실
-         * [ViewportManagerImpl.contentPixelToOwnerPageLocalEMU](unclamped, page-out 허용)로 사상한다.
+         * [ViewportManagerImpl.screenPixelToOwnerPageLocalEMU](unclamped, page-out 허용)로 사상한다.
          * body/first-select grab([grab])과 달리 핸들 grab 은 owner pageId 를 grabBase 에 실으므로,
          * [executeElementGrab] 의 grab seed·rotation center owner 소스가 이 단일 owner grabBase 로 통일된다.
          */
@@ -667,10 +667,10 @@ class ElementDragAlignmentTest : BaseTest() {
             downPx: PointPx,
             handle: HandlePosition
         ) {
-            val ownerLocal = viewportManager.contentPixelToOwnerPageLocalEMU(
+            val ownerLocal = viewportManager.screenPixelToOwnerPageLocalEMU(
                 document = document,
-                contentX = downPx.x,
-                contentY = downPx.y,
+                screenX = downPx.x,
+                screenY = downPx.y,
                 ownerPageId = ownerPageId,
                 dpi = dpi
             )
@@ -691,10 +691,10 @@ class ElementDragAlignmentTest : BaseTest() {
             downPx: PointPx,
             handle: HandlePosition
         ) {
-            val ownerLocal = viewportManager.contentPixelToOwnerPageLocalEMU(
+            val ownerLocal = viewportManager.screenPixelToOwnerPageLocalEMU(
                 document = document,
-                contentX = downPx.x,
-                contentY = downPx.y,
+                screenX = downPx.x,
+                screenY = downPx.y,
                 ownerPageId = ownerPageId,
                 dpi = dpi
             )

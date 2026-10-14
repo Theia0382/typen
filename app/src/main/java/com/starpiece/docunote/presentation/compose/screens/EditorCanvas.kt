@@ -201,7 +201,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *    따라 손글씨 / 도형 / 텍스트 tap / element 조작 / viewport 변형으로 routing 한다. viewport 변형
  *    (1-finger Touch pan + 2-finger pinch zoom + pan)은 `onViewportTransform` 콜백으로 본 Composable
  *    의 [TransformState] 를 갱신한다. 좌표 inverse 는
- *    [InputCoordinateResolver.contentPixelToPageLocalEMU] 의 transformState 인자 cascading 으로 처리.
+ *    [InputCoordinateResolver.screenPixelToPageLocalEMU] 의 transformState 인자 cascading 으로 처리.
  *    자신의 [androidx.compose.foundation.layout.fillMaxSize] 그대로 outer Box(viewport) 전체를
  *    hit-test 한다 — content 영역으로 좁히는 별도 치수 modifier 는 두지 않는다.
  *    이미지 배치 모드([ImageViewModel.pendingPlacement] non-null)인 동안은 outer Box 의 마지막 자식으로
@@ -304,7 +304,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * | 영역 | 좌표 의미 |
  * |------|----------|
  * | outer Box | viewport pixel size (screen space) + viewport clip 면 |
- * | outer pointerInput Layer | screen space (zoomed) — inverse 는 [InputCoordinateResolver.contentPixelToPageLocalEMU] 안 transformState 인자 cascading 으로 처리 |
+ * | outer pointerInput Layer | screen space (zoomed) — inverse 는 [InputCoordinateResolver.screenPixelToPageLocalEMU] 안 transformState 인자 cascading 으로 처리 |
  * | inner Box 변환 layer translation | `((-offsetX - 여백W) * scale, (-offsetY - 여백H) * scale)` — content origin (= padded 안 (여백W, 여백H)) 이 viewport (-offsetX, -offsetY) 정합 (scale = 1 기준) |
  * | 안 Canvas | content-anchored sub-Box 와 같은 `배치(여백W, 여백H) · size(cumulativeW, cumulativeH)` — Canvas (0, 0) = content origin → [RenderingPipeline.renderViewport] 의 content-pixel 좌표 자연 정합(그리기 본문은 원점을 옮기지 않는다) |
  * | content-anchored sub-Box | `배치(여백W, 여백H) · size(cumulativeW, cumulativeH)` — sub-Box origin = content origin, 자식 시각 Layer 의 fillMaxSize Layer (0, 0) = content origin |
@@ -338,7 +338,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *   [ViewportCalculator.computeCumulativeContentHeightPx] / `computeCumulativeContentWidthPx`)로 쓴다 —
  *   Compose unidirectional data flow 정합. [ViewportCalculator.constrainTransform] 은 [EditorInputLayer]
  *   로의 cascading(간접) 뿐 아니라 본 Composable 의 재-clamp write effect 로도 직접 호출된다.
- * @param inputCoordinateResolverFor 페이지 배열 축 → content-pixel ↔ page-local EMU 변환 책임 접근자
+ * @param inputCoordinateResolverFor 페이지 배열 축 → screen-pixel ↔ page-local EMU 변환 책임 접근자
  *   ([com.starpiece.docunote.di.EditorDependencies.inputCoordinateResolverFor]). 적용 축의 인스턴스를
  *   쓴다.
  * @param pageFlowAxis 호스트가 정한 유효 페이지 배열 축(상하 · 좌우). 값이 바뀌면 전환 프로토콜이 화면
@@ -368,7 +368,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *   요청은 호스트의 세션 활성 전이 결선(`imeSessionActive` 키 [LaunchedEffect])이 담당).
  *   default `{}` — 호출자 생략 시 세션 활성화 0.
  * @param onTapOutsidePage 페이지 사각형 밖 tap 통지 callback ([EditorInputLayer] 의
- *   `dispatchTapAtContentPixel` 이 문서 주축 범위 밖이거나 주축으로는 페이지 안이나 교차축 회색일 때 호출,
+ *   `dispatchTapAtScreenPixel` 이 문서 주축 범위 밖이거나 주축으로는 페이지 안이나 교차축 회색일 때 호출,
  *   `onTapDispatched` 와 상호배타). 마크 래핑 없이 그대로 하향 전달 — 이 콜백은 커서를 옮기지
  *   않으므로 추종([caretFollowKey]) 대상이 아니다. default `{}` — 호출자 생략 시 통지 0.
  * @param fingerAsPenEnabled DrawTab Switch toggle state. [EditorInputLayer] 안 PointerType.Touch
@@ -891,7 +891,7 @@ fun EditorCanvas(
     }
 
     // 포인터 배치 마크 래핑 — [EditorInputLayer.onTapDispatched] 하향 콜백을 지역 래핑해
-    //   파라미터 추가 0 으로 마크를 얻는다. `dispatchTapAtContentPixel` 은 `MoveCursor` dispatch
+    //   파라미터 추가 0 으로 마크를 얻는다. `dispatchTapAtScreenPixel` 은 `MoveCursor` dispatch
     //   직후 무조건 [onTapDispatched] 를 호출하므로(`EditorInputLayer.kt` `awaitEachGesture` tap
     //   분기), 콜백 호출 시점의 VM `cursor`/`lastOutcome` 이 곧 이 tap 의 결과다(dispatch 는
     //   suspend 지점 0 으로 Main.immediate 완주). 커서가 바뀌었고 히트 실패로 인한 접기 착지가
@@ -910,7 +910,7 @@ fun EditorCanvas(
     // long-press 배치 마크 래핑 — [EditorInputLayer] 하향 [onTextSelectionDispatched] 를
     //   [onTapDispatchedWithFollowMark] 와 **동형**으로 지역 래핑한다. 포인터 배치의 정의는
     //   탭에 한정되지 않는다 — "화면을 직접 찍어(탭·long-press) 커서를 놓는 경로" 전체가 추종
-    //   트리거 집합에서 제외된다(renderer Spec §20.1). `dispatchSelectTextAtContentPixel` 은
+    //   트리거 집합에서 제외된다(renderer Spec §20.1). `dispatchSelectTextAtScreenPixel` 은
     //   `SelectWordAt` dispatch **직후** 이 콜백을 호출하므로(`EditorInputLayer.kt`), 호출 시점의
     //   VM `cursor.value` 가 곧 "포인터가 놓은 커서" 다 — `SelectWordAt` 은 단어를 찾으면 그
     //   끝으로, 글자 밖이면 hit 지점으로 커서를 옮긴다.
@@ -1825,7 +1825,7 @@ fun EditorCanvas(
         // inner Box 자식이며, 이 선언 순서가 곧 합성 순서다. zoom + pan 시 모두 동일 transform
         // 영역에 합성 (Cursor / InkPreview / 도형 핸들 / 이미지 핸들 도 page 따라감).
         // outer pointerInput Layer ([EditorInputLayer]) 는 outer Box 직접 자식 보존 → unzoomed
-        // input space (좌표 inverse 는 [InputCoordinateResolver.contentPixelToPageLocalEMU] 안에서
+        // input space (좌표 inverse 는 [InputCoordinateResolver.screenPixelToPageLocalEMU] 안에서
         // transformState 인자 cascading 으로 처리).
         // ============================================================================
         Box(
@@ -2290,7 +2290,7 @@ fun EditorCanvas(
         //
         // 단일 [EditorInputLayer] always-on placement (outer Box 직접 자식 — graphicsLayer 외부).
         // pointer event 좌표 = screen space (zoomed) — inverse 는
-        // [InputCoordinateResolver.contentPixelToPageLocalEMU] 안 transformState 인자 cascading 으로 처리.
+        // [InputCoordinateResolver.screenPixelToPageLocalEMU] 안 transformState 인자 cascading 으로 처리.
         //
         // 책임 흡수: tap → MoveCursor / stylus stroke → AddOverlay / shape drawing →
         // shape commit. 단일 awaitEachGesture body 안 firstDown.type + inputMode inner when

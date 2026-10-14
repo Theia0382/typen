@@ -2177,7 +2177,7 @@ class ViewportManagerTest : BaseTest() {
     }
 
     // ==============================
-    // contentPixelToPageLocalEMU hit-test (T10 — 양축 정합, R1)
+    // screenPixelToPageLocalEMU hit-test (T10 — 양축 정합, R1)
     //
     // viewport 중앙 screen pivot forward 모델
     //   screenX = (contentX − offsetX)·scale + Px·(1 − scale)   (Px = viewportW/2)
@@ -2203,7 +2203,7 @@ class ViewportManagerTest : BaseTest() {
     }
 
     @Test
-    fun `contentPixelToPageLocalEMU recovers page-local EMU across scale with center pivot supply`() {
+    fun `screenPixelToPageLocalEMU recovers page-local EMU across scale with center pivot supply`() {
         // T10 — Px/Py 공급 하에 hit-test inverse 가 scale 전반 정확한 page-local EMU 산출 (R1).
         val document = buildSinglePagePortraitA4Document()
         val dpi = CoordinateSystem.DEFAULT_DPI // 160f
@@ -2226,10 +2226,10 @@ class ViewportManagerTest : BaseTest() {
             val screenX = forwardScreen(targetEmuX, dpi, offsetX, px, scale)
             val screenY = forwardScreen(targetEmuY, dpi, offsetY, py, scale)
 
-            val hit = viewportManager.contentPixelToPageLocalEMU(
+            val hit = viewportManager.screenPixelToPageLocalEMU(
                 document = document,
-                contentX = screenX,
-                contentY = screenY,
+                screenX = screenX,
+                screenY = screenY,
                 dpi = dpi,
                 transformStateProvider = { state },
                 transformOriginScreenXProvider = { px },
@@ -2247,7 +2247,7 @@ class ViewportManagerTest : BaseTest() {
     }
 
     @Test
-    fun `contentPixelToPageLocalEMU zero-pivot supply mismatches forward at non-unit scale (R1 negative oracle)`() {
+    fun `screenPixelToPageLocalEMU zero-pivot supply mismatches forward at non-unit scale (R1 negative oracle)`() {
         // T10 negative oracle — pivot (Px/Py) 을 공급하지 않으면 (0 공급) 동일 화면 입력이
         // scale ≠ 1.0 에서 다른 page-local EMU 를 산출함을 단정 (pivot 항이 inverse 에 실재).
         val document = buildSinglePagePortraitA4Document()
@@ -2265,20 +2265,20 @@ class ViewportManagerTest : BaseTest() {
         val screenY = forwardScreen(targetEmuY, dpi, offsetY, py, scale)
 
         // 올바른 pivot 공급: 타겟 복원.
-        val correct = viewportManager.contentPixelToPageLocalEMU(
+        val correct = viewportManager.screenPixelToPageLocalEMU(
             document = document,
-            contentX = screenX,
-            contentY = screenY,
+            screenX = screenX,
+            screenY = screenY,
             dpi = dpi,
             transformStateProvider = { state },
             transformOriginScreenXProvider = { px },
             transformOriginScreenYProvider = { py }
         )
         // 잘못된 0 pivot 공급: 타겟에서 벗어남.
-        val wrong = viewportManager.contentPixelToPageLocalEMU(
+        val wrong = viewportManager.screenPixelToPageLocalEMU(
             document = document,
-            contentX = screenX,
-            contentY = screenY,
+            screenX = screenX,
+            screenY = screenY,
             dpi = dpi,
             transformStateProvider = { state },
             transformOriginScreenXProvider = { 0f },

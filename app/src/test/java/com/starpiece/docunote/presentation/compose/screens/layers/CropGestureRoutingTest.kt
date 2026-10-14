@@ -184,10 +184,10 @@ class CropGestureRoutingTest : BaseTest() {
             downPx: PointPx,
             handle: HandlePosition?
         ) {
-            val resolved = viewportManager.contentPixelToPageLocalEMU(
+            val resolved = viewportManager.screenPixelToPageLocalEMU(
                 document = document,
-                contentX = downPx.x,
-                contentY = downPx.y,
+                screenX = downPx.x,
+                screenY = downPx.y,
                 dpi = dpi
             )
             assertThat(resolved).isNotNull()

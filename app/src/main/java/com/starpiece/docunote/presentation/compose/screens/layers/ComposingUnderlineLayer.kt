@@ -21,7 +21,7 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
  * 자식(다른 시각 Layer 와 sibling)으로 Z 슬롯 2.95(선택 핸들 위 · caret 아래)에 놓여 다음을 한다:
  *
  * 1. **fragment → 화면 rect 변환** — 조합 중인 글자 범위의 줄 사각형([fragments], page-local EMU)을
- *    선택 하이라이트와 같은 함수 [computeSelectionScreenRects] 로 content px 사각형으로 바꾼다.
+ *    선택 하이라이트와 같은 함수 [computeSelectionContentRects] 로 content px 사각형으로 바꾼다.
  *    범위의 기하 질의(화면 `LayoutEngine.resolveSelectionBounds`)는 호출자가 hoist 하며, 이 Layer 는
  *    이미 산출된 [fragments] 만 소비한다. 좌표 산식은 이 파일에 없다.
  * 2. **밑줄 기하** — [computeComposingUnderlineSegments] 가 줄 사각형마다 아래 변 안쪽에 선 하나를 낸다
@@ -33,7 +33,7 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
  * 거치지 않는다. 점멸하지 않으므로 caret 의 점멸 · 무효화 규약과 무관하고, draw 무효화 격리 layer 를
  * 두지 않는다([SelectionLayer] 와 같다).
  *
- * page 가 가시 목록 밖이면 그 page 의 선은 그리지 않는다(page culling — [computePageLocalScreenRects]).
+ * page 가 가시 목록 밖이면 그 page 의 선은 그리지 않는다(page culling — [computePageLocalContentRects]).
  *
  * @param fragments 조합 중인 글자 범위의 줄 사각형 단편(page-local EMU, 호출자가 질의해 hoist 한 결과).
  * @param pageViewports 현재 가시 영역 안 [PageViewport] list.
@@ -49,7 +49,7 @@ fun ComposingUnderlineLayer(
 ) {
     val segments = remember(fragments, pageViewports, dpi) {
         computeComposingUnderlineSegments(
-            computeSelectionScreenRects(fragments, pageViewports, dpi),
+            computeSelectionContentRects(fragments, pageViewports, dpi),
             EditingMarkStyle.STROKE_WIDTH_PX
         )
     }

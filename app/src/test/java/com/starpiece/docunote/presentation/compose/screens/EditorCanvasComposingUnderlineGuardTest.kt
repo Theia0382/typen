@@ -60,7 +60,7 @@ import org.robolectric.annotation.Config
  * [ComposingUnderlineLayer][com.starpiece.docunote.presentation.compose.screens.layers.ComposingUnderlineLayer]
  * 본문 실행 수([CompositionCountTracer] — Compose 추적 후크, 프로덕션 후크 없음). 레이어는 조합 구간이
  * 비어 있지 않을 때만 붙으므로 노드 존재가 곧 구간이 흘러왔다는 증거다. 질의된 줄 사각형이 content px 로
- * 어떻게 환산되는지(값)는 그 순수 함수의 단위 테스트(`PageLocalScreenRectsTest` · `SelectionLayerScreenRectTest`)가
+ * 어떻게 환산되는지(값)는 그 순수 함수의 단위 테스트(`PageLocalContentRectsTest` · `SelectionLayerContentRectTest`)가
  * 리터럴로 덮는다.
  *
  * # 다리

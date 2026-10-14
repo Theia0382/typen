@@ -142,7 +142,7 @@ internal fun revealHighlightShapeStyle(source: ShapeStyle, argb: Int): ShapeStyl
  * [RevealBandShape] 를 [buildRevealDrawItems] 가 1회 변환한 결과([RevealHighlightLayer] 의
  * `remember` 가 보존해 프레임마다 재변환하지 않는다).
  *
- * [RectItem] 은 [rect] 에 owner page 원점이 이미 가산돼 있다([computePageLocalScreenRects] 와
+ * [RectItem] 은 [rect] 에 owner page 원점이 이미 가산돼 있다([computePageLocalContentRects] 와
  * 같은 관용구). [StrokeItem]/[QuadItem]/[ShapeItem] 의 `path`/`element` 좌표는 page-local(owner
  * page 원점 미가산)이며, [drawRevealHighlightContent] 가 `canvas.translate` 로 그 차이를 흡수한다
  * ([InkPreviewLayer]/[ShapeLayer] 와 같은 관용구).

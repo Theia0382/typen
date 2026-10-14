@@ -35,7 +35,7 @@ private const val CARET_BLINK_HALF_PERIOD_MS = 500L
  *    ([com.starpiece.docunote.presentation.compose.screens.EditorCanvas])가 단일 산출점으로
  *    hoist 해 [caretPosition] 인자로 넘긴다(본 Layer 는 질의하지 않는다 — DRY: 동일 질의를 caller
  *    가 다른 목적으로도 재사용하는 소비 site 가 늘어나도 프로덕션 호출 site 는 1곳으로 유지).
- * 2. **page-local EMU → content space pixel 변환** — [computePageLocalScreenRects] 단일 호출로
+ * 2. **page-local EMU → content space pixel 변환** — [computePageLocalContentRects] 단일 호출로
  *    위임한다(page 원점 위 위치 계산을 그 함수 안에서 수행 —
  *    본 Layer 본문에는 좌표 산식이 없다). 본 Layer 는 sub-Box 의 자식으로 placement 되어
  *    layout-local = content space 가 정합한다.
@@ -121,17 +121,17 @@ fun CursorLayer(
     modifier: Modifier = Modifier
 ) {
     // Step 2·3 — page-local EMU → content space pixel 변환 (page culling 포함).
-    //   computePageLocalScreenRects 하나로 위임한다 — pageViewports 안에 caretPosition.pageId 와
+    //   computePageLocalContentRects 하나로 위임한다 — pageViewports 안에 caretPosition.pageId 와
     //   일치하는 PageViewport 가 없으면(viewport 외 page) 빈 list 를 반환해 caret 표시 0 이 된다.
-    val screenRect = computePageLocalScreenRects(
+    val contentRect = computePageLocalContentRects(
         caretPosition.pageId,
         listOf(caretPosition.rect),
         pageViewports,
         dpi
     ).firstOrNull() ?: return
-    val caretLeftPx = screenRect.left
-    val caretTopPx = screenRect.top
-    val caretBottomPx = screenRect.bottom
+    val caretLeftPx = contentRect.left
+    val caretTopPx = contentRect.top
+    val caretBottomPx = contentRect.bottom
 
     // Step 4 — blink 구동 (이산 토글 — 플랫폼 표준 하드 점멸, 1000ms 주기 = 500ms 반주기).
     //   cursor 변경(타이핑·이동) 시 LaunchedEffect 취소·재기동이 곧 "즉시 solid 후 재점멸" 리셋이다.

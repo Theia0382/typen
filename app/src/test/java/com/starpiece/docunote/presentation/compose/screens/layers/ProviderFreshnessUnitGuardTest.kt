@@ -76,7 +76,7 @@ class ProviderFreshnessUnitGuardTest : BaseTest() {
         val handedToLeaf = mutableListOf<PageId>()
         val resolver = mockk<InputCoordinateResolver>(relaxed = true)
         every {
-            resolver.contentPixelToPageLocalEMU(any(), any(), any(), any(), any(), any(), any())
+            resolver.screenPixelToPageLocalEMU(any(), any(), any(), any(), any(), any(), any())
         } answers {
             val handed = firstArg<Document>()
             handedToLeaf += handed.pages.first().id

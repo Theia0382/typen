@@ -27,19 +27,19 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * `contentPixelToOwnerPageLocalEMU` — owner page 기준 page-local unclamped EMU 변환 보조 검증.
+ * `screenPixelToOwnerPageLocalEMU` — owner page 기준 page-local unclamped EMU 변환 보조 검증.
  *
  * 세 성질을 봉인한다:
- * - **in-page 동치 (≤1 EMU)**: pointer 가 owner band 안이면 기존 `contentPixelToPageLocalEMU` 의
+ * - **in-page 동치 (≤1 EMU)**: pointer 가 owner band 안이면 기존 `screenPixelToPageLocalEMU` 의
  *   `point` 와 ±1 EMU 이내로 동치 (convert-then-subtract vs subtract-then-convert 절삭 순서차 →
  *   strict equality 아님).
  * - **cross-band 음수 Y**: pointer 가 owner page **위** (앞선 band) 를 가리키면 clamp 없이 음수
  *   owner-local Y 를 산출 (page-local 이 0 으로 절단하는 것과 대비).
  * - **null 경계**: owner page 미소속(과 빈 pages)만 null — 문서 위 · 아래 밖도 owner 기준 좌표
- *   (`contentPixelToContentGlobalEMU` 와 같은 연속 좌표 — 핸들 grab 과 drag 가 문서 밖에서도 같은
+ *   (`screenPixelToContentGlobalEMU` 와 같은 연속 좌표 — 핸들 grab 과 drag 가 문서 밖에서도 같은
  *   좌표계를 쓴다).
  *
- * **replica 금지**: 합성 forward 산식을 재유도하지 않는다. 기존 `contentPixelToPageLocalEMU` 와의
+ * **replica 금지**: 합성 forward 산식을 재유도하지 않는다. 기존 `screenPixelToPageLocalEMU` 와의
  * 구조적 대비 · 부호 · null 경계를 단언하고, 문서 위 · 아래 밖 두 leg 는 수기 리터럴(원점 px 왕복
  * 절삭 ±1 EMU)로 좌표를 단언한다 — 문서 밖 연속 좌표 계약의 가드다(`resolveHit` 경유 핸들 가드는 별도).
  */
@@ -64,11 +64,11 @@ class OwnerPageLocalEmuConversionTest : BaseTest() {
 
     /**
      * owner (두 번째 page) band 안 strict-interior pointer: owner-page-local 이 기존
-     * `contentPixelToPageLocalEMU` 의 point 와 ±1 EMU 이내로 동치. clamp no-op 영역이라 두 경로가
+     * `screenPixelToPageLocalEMU` 의 point 와 ±1 EMU 이내로 동치. clamp no-op 영역이라 두 경로가
      * 절삭 순서차만큼만 갈린다 (strict equality 금지).
      */
     @Test
-    fun `contentPixelToOwnerPageLocalEMU matches page-local within 1 EMU for in-page pointer`() {
+    fun `screenPixelToOwnerPageLocalEMU matches page-local within 1 EMU for in-page pointer`() {
         val document = twoPageDocument(PageSize.A4, PageSize.A5)
         val ownerPageId = document.pages[1].id
         val page0HeightPx = CoordinateSystem.emuToPixel(PageSize.A4.heightEmu, dpi)
@@ -78,10 +78,10 @@ class OwnerPageLocalEmuConversionTest : BaseTest() {
         val cy = page0HeightPx + 400f
 
         val ownerLocal = ownerLocalAt(document, cx, cy, ownerPageId)
-        val firstHit = viewportManager.contentPixelToPageLocalEMU(
+        val firstHit = viewportManager.screenPixelToPageLocalEMU(
             document = document,
-            contentX = cx,
-            contentY = cy,
+            screenX = cx,
+            screenY = cy,
             dpi = dpi,
             transformStateProvider = { identity }
         )
@@ -105,7 +105,7 @@ class OwnerPageLocalEmuConversionTest : BaseTest() {
      * 기준 사상은 owner page top 을 감산해 음수 Y 를 낸다 (page 밖 핸들 grab 좌표).
      */
     @Test
-    fun `contentPixelToOwnerPageLocalEMU yields negative Y for cross-band pointer above owner page`() {
+    fun `screenPixelToOwnerPageLocalEMU yields negative Y for cross-band pointer above owner page`() {
         val document = twoPageDocument(PageSize.A4, PageSize.A5)
         val ownerPageId = document.pages[1].id
 
@@ -129,7 +129,7 @@ class OwnerPageLocalEmuConversionTest : BaseTest() {
      * (1,116,000, 10,692,000) = (598,500, 8,167,500). 원점 EMU 는 px 왕복 절삭이라 ±1 허용.
      */
     @Test
-    fun `contentPixelToOwnerPageLocalEMU continues below cumulative extent`() {
+    fun `screenPixelToOwnerPageLocalEMU continues below cumulative extent`() {
         val document = twoPageDocument(PageSize.A4, PageSize.A5)
 
         val result = ownerLocalAt(document, 300f, 3300f, document.pages[1].id)
@@ -141,7 +141,7 @@ class OwnerPageLocalEmuConversionTest : BaseTest() {
 
     /** 누적 세로 extent 위(첫 page 상단 위)도 owner 기준 좌표다 — (300, −100) px → (598,500, −11,263,500) ±1. */
     @Test
-    fun `contentPixelToOwnerPageLocalEMU continues above cumulative extent`() {
+    fun `screenPixelToOwnerPageLocalEMU continues above cumulative extent`() {
         val document = twoPageDocument(PageSize.A4, PageSize.A5)
 
         val result = ownerLocalAt(document, 300f, -100f, document.pages[1].id)
@@ -153,7 +153,7 @@ class OwnerPageLocalEmuConversionTest : BaseTest() {
 
     /** owner page 가 [Document.pages] 에 없으면 null (pageOriginContentPx null → 전파). */
     @Test
-    fun `contentPixelToOwnerPageLocalEMU returns null for owner page absent from document`() {
+    fun `screenPixelToOwnerPageLocalEMU returns null for owner page absent from document`() {
         val document = twoPageDocument(PageSize.A4, PageSize.A5)
         val alienPageId = PageId.generate()
 
@@ -173,10 +173,10 @@ class OwnerPageLocalEmuConversionTest : BaseTest() {
         cy: Float,
         ownerPageId: PageId
     ): PointEMU? =
-        viewportManager.contentPixelToOwnerPageLocalEMU(
+        viewportManager.screenPixelToOwnerPageLocalEMU(
             document = document,
-            contentX = cx,
-            contentY = cy,
+            screenX = cx,
+            screenY = cy,
             ownerPageId = ownerPageId,
             dpi = dpi,
             transformStateProvider = { identity }

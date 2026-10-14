@@ -163,10 +163,10 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
                 "(컬링 입력이 원값이어야 한다)."
         ).that(pageViewports.last().pageOriginContentPx.y.toDouble()).isGreaterThan(MAX_NODE_EXTENT_PX_LITERAL.toDouble())
 
-        val hit = viewportManager.contentPixelToPageLocalEMU(
+        val hit = viewportManager.screenPixelToPageLocalEMU(
             document = document,
-            contentX = 10f,
-            contentY = MAX_NODE_EXTENT_PX_LITERAL + 1000f,
+            screenX = 10f,
+            screenY = MAX_NODE_EXTENT_PX_LITERAL + 1000f,
             dpi = dpi,
             transformStateProvider = { TransformState(scale = 1f, offsetY = MAX_NODE_EXTENT_PX_LITERAL + 1000f) }
         )
@@ -176,7 +176,7 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
         ).that(hit).isNotNull()
 
         // 원값 소비 보조 — CONTENT_ANCHOR 의 layer 변환(localToRoot) 확인. 원값 소비의 1차 증거는
-        //   위 constrainTransform / getPageViewports / contentPixelToPageLocalEMU 3종이며, 이
+        //   위 constrainTransform / getPageViewports / screenPixelToPageLocalEMU 3종이며, 이
         //   항은 layer 변환 자체가 노드 크기(절사 여부)에 무의존임을 보조로 확인한다. scale 은
         //   전제 단언으로 먼저 고정한다 — rawFit(20px viewport, A4 세로 폭 1,323 × 높이 1,870.866,
         //   TransformState.MARGIN_FACTOR) 이 MIN_SCALE(0.25) 미만이라 진입 scale 이 바닥 고정된다

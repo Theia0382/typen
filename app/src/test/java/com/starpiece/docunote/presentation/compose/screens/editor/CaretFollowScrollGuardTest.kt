@@ -961,7 +961,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
      * # 이 leg 이 필요한 이유 (병합 교차 결함)
      *
      * DOCUNOTE-252 는 포인터 배치 마크를 `onTapDispatched` 래핑에서만 세웠고, DOCUNOTE-242 의
-     * long-press 경로는 `onTapDispatched` 를 호출하지 않는다(`dispatchSelectWordAtContentPixel` 은
+     * long-press 경로는 `onTapDispatched` 를 호출하지 않는다(`dispatchSelectTextAtScreenPixel` 은
      * `onTextSelectionDispatching`/`onTextSelectionDispatched` 만 호출하며, 242 의 `TextLongPress`
      * 라우팅 가드가 "`onTapDispatched` 0 회"를 명시 단언한다). 그런데 `SelectWordAt` 은 커서를
      * 이동시키므로(`WordSelected` 면 단어 끝, `WordAbsentCaretPlaced` 면 hit 지점) 마크 없이는
@@ -1352,7 +1352,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
      * 낙하하고, 그 낙하는 IME 세션을 비활성화한다(254 `tapOutsidePage_deactivates` 동형).
      * 첫 tap 은 페이지 우측 안쪽(세션 활성 + 사슬 시작)에 두고, 둘째 tap 은 그로부터 80px
      * (< 슬롭 100px) 떨어진 우 회색을 사슬 창 안에서 두드린다 — `TextMultiTap` 이 산출되어
-     * `dispatchSelectTextAtContentPixel` 이 미발생으로 낙하하는 경로를 실제로 태운다(mock VM
+     * `dispatchSelectTextAtScreenPixel` 이 미발생으로 낙하하는 경로를 실제로 태운다(mock VM
      * leg 은 [com.starpiece.docunote.presentation.compose.screens.layers.TextMultiTapRoutingTest]
      * 가 담당).
      */

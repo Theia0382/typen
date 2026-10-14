@@ -65,7 +65,7 @@ import com.starpiece.docunote.presentation.rendering.ViewportCalculator
  * @property viewportCalculators 페이지 배열 축별 가시 영역 산출 + zoom/pan transform clamp +
  * content size 산출 책임 ([ViewportCalculator] ISP interface) — 축마다 하나. EditorCanvas 가
  * [viewportCalculatorFor] 로 현재 축의 것을 고른다.
- * @property inputCoordinateResolvers 페이지 배열 축별 content-pixel -> page-local EMU 변환 책임
+ * @property inputCoordinateResolvers 페이지 배열 축별 screen-pixel -> page-local EMU 변환 책임
  * ([InputCoordinateResolver] ISP interface) — 축마다 하나. 입력 계층이 [inputCoordinateResolverFor]
  * 로 현재 축의 것을 받는다.
  */
