@@ -121,8 +121,8 @@ class EditorCanvasContentRedrawIdentityGuardTest : BaseTest() {
         pinchOut(viewport, fromHalfSpanPx = PINCH_HALF_SPAN_PX, toHalfSpanPx = PINCH_HALF_SPAN_PX * PINCH_RATIO)
 
         val scaleAfter = screenScale()
-        // 배율이 바뀌면 content origin 보정량 visibleW · visibleH(= viewport ÷ 배율)도 바뀐다 — 그리기 람다가 그 값을
-        //   캡처하거나 노드 크기가 padded(= content + 2 × visible)를 따르면 아래 판별 단언이 실패한다.
+        // 배율이 바뀌면 가시 치수 visibleW · visibleH(= viewport ÷ 배율)가 바뀐다 — 그리기 람다가 배율에 따라 바뀌는 값을
+        //   캡처하거나 노드 크기가 배율을 따르면 아래 판별 단언이 실패한다.
         assertWithMessage("전제 — pinch 가 배율을 바꾸지 않았다(화면 배율 $scaleBefore → $scaleAfter)")
             .that(Math.abs(scaleAfter - scaleBefore).toDouble()).isGreaterThan(0.01)
         assertWithMessage("전제 — 작은 확대 pinch 는 가시 페이지 집합을 바꾸지 않아야 한다")

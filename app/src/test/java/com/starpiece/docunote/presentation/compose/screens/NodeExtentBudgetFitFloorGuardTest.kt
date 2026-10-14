@@ -71,7 +71,8 @@ import org.robolectric.annotation.Config
  *
  * # 동적 전이 leg — padded 가 viewport 크기 재평가마다 다시 계산돼야 함을 잰다
  *
- * ⓓ 의 실경로는 진입 fit-floor 가 아니라 **사용자 줌아웃**이다. 이 leg 는 세로가 더 짧은 전용
+ * padded 의 여백은 배율과 무관해 사용자 줌아웃은 padded 를 바꾸지 않는다 — padded 를 다시 계산시키는 실경로는
+ * viewport 크기 변화다. 이 leg 는 세로가 더 짧은 전용
  * 픽스처(2000×5000px, N=4 페이지 — N=10/N=9 절벽 leg 의 6000px 픽스처와 별개)를 먼저 널찍한
  * 호스트(3000×7000px, `rawFit = min(3000×0.92/2000, 7000×0.92/5000) = min(1.38, 1.288) =
  * 1.288 → cap DEFAULT_SCALE(1.0)` → scale=1.0)에서 1 차 측정한 뒤, 호스트 크기를 1280×1280 으로

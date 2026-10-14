@@ -167,7 +167,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *    - padded size 고정 크기 측정(layout 블록 — `requiredSize` 와 같은 동작을 layout 단계에서 읽는다, 부모
  *      Constraints clamp 차단). padded size = `cumulativeContentSize + 2 * 여백`, 여백 =
  *      `ceil(viewport / MIN_SCALE)` — 모든 배율의 가시 치수 이상이라 어느 방향으로 밀어도 viewport 안이 노드 범위로
- *      덮이고, 배율과 무관하라 pinch 에 다시 측정하지 않는다.
+ *      덮이고, 배율과 무관해 pinch 에 다시 측정하지 않는다.
  *    - 같은 layout 블록의 배치 단계에서 명시 [androidx.compose.ui.graphics.layer.GraphicsLayer]
  *      (`rememberGraphicsLayer`)에 [TransformState.scale] / 이동 / pivot 을 직접 쓰고([applyContentTransform])
  *      `placeWithLayer` 로 놓는다 — pan · pinch 프레임은 재배치만 일으키고(같은 layer · 같은 위치) 이 Composable
@@ -1654,9 +1654,10 @@ fun EditorCanvas(
             //   원소가 잔존하는지를 값 동치(equals — 필드별 비교)로 단언한다. `clipToBounds()` 는
             //   `graphicsLayer(clip = true)` 의 별칭이므로(1.7.3 바이트코드 실측: ClipKt →
             //   GraphicsLayerModifierKt.graphicsLayer, clip 만 비-기본값) 그 둘 사이의 재작성은
-            //   값이 같아 가드가 GREEN 을 유지한다. 반면 아래 inner graphicsLayer 에 `clip = true`
-            //   를 접어 넣는 재작성은 소유 노드와 파라미터 조합이 모두 달라 가드가 RED 다 —
-            //   금지 조건(inner graphicsLayer 인자 삽입 금지)의 실효 근거는 이쪽이다.
+            //   값이 같아 가드가 GREEN 을 유지한다. 반면 clip 을 아래 inner Box 의 명시 변환 layer 로
+            //   옮기는 재작성은 이 노드의 원소가 사라져 가드가 RED 다. 그 명시 layer 는 modifier 원소가
+            //   아니라 이 가드가 보지 못하므로, 그 layer 에 clip 을 켜는 재작성은 명시 layer 봉인
+            //   (`ContentTransformLayerSealTest` — 속성 쓰기 지점 단일 · clip 꺼짐)이 잡는다.
             //   기제: layout 무부작용(constraints 통과·identity transform) + 하드웨어 RenderNode
             //   rect clip(offscreen 버퍼 아님) + 자식 hit-test 동시 게이트 + 자기 clip 은 자기
             //   bounds 에 무영향(`rectInParent` 의 자기 교집합 = 항등 — clipped/unclipped 분기는
@@ -1691,7 +1692,7 @@ fun EditorCanvas(
         // padded 치수 (= cumulativeContent + 2 * 여백) 와 content origin 배치 (= 여백) 는
         //   [TransformState.graphicsLayerSpec] 가 여백 `ceil(viewport / MIN_SCALE)` 로 산출한다 — 모든 배율의
         //   가시 치수 이상이라 viewport top/left 가 content origin 위/좌측으로 밀린 어떤 위치에서도 viewport 안이
-        //   노드 범위로 덮이고(underdraw 차단), 배율과 무관하라 pinch 에 노드 크기 · 배치가 바뀌지 않는다.
+        //   노드 범위로 덮이고(underdraw 차단), 배율과 무관해 pinch 에 노드 크기 · 배치가 바뀌지 않는다.
         //
         // ## 좌표 정합 매트릭스 (offsetX/Y = 0 시점, scale = 1)
         //
@@ -1885,7 +1886,7 @@ fun EditorCanvas(
             // 이 Canvas 는 draw 무효화 격리 layer 를 보유한다(drawInvalidationIsolation() —
             // transform-neutral, 정변환 인자 0). 오버레이·caret 의 draw 무효화가 이 Canvas 의
             // display list 재기록을 유발하지 않는다 — caret 의 무효화는 공유 transform layer
-            // (inner Box graphicsLayer) 로 버블해 그 layer 를 재기록시키지만, 이 Canvas 는 자체
+            // (inner Box 명시 변환 layer) 로 버블해 그 layer 를 재기록시키지만, 이 Canvas 는 자체
             // 격리로 그 재기록에 동반되지 않는다.
             // ============================================================================
             Canvas(

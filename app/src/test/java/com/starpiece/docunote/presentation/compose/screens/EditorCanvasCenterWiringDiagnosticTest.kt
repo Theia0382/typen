@@ -10,11 +10,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
@@ -38,6 +39,7 @@ import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.distinctUntilChanged
 import org.junit.Rule
 import org.junit.Test
@@ -59,7 +61,7 @@ import org.robolectric.annotation.Config
  * - **가드 SSoT**: 진입 가드 [CenterTriggerDecision.shouldCenter] (viewportWidth>0 &&
  *   viewportHeight>0 && cumulativeContentWidthPx>0 && !userHasTransformed) 가 collect 본문에서
  *   fresh 평가되어 측정 프레임 차단 후에도 가드 충족 시점에 재발화·commit.
- * - **렌더 반영**: transformState.offsetX 가 graphicsLayer translationX 에 반영.
+ * - **렌더 반영**: transformState.offsetX 가 변환 layer translationX 에 반영.
  *
  * # 재현 충실성
  *
@@ -72,7 +74,8 @@ import org.robolectric.annotation.Config
  * - 동일한 가드 SSoT [CenterTriggerDecision.shouldCenter] (width>0 AND height>0 AND
  *   contentWidthPx>0 AND !userHasTransformed),
  * - 동일한 `Box.onSizeChanged { viewportSize = it }` 측정 SSoT,
- * - 동일한 `graphicsLayer { translationX = (-offsetX - visibleW) * scale }`,
+ * - 동일한 변환 layer 결선 — 프로덕션 [TransformState.graphicsLayerSpec] 산출을 프로덕션
+ *   [applyContentTransform] 으로 명시 layer 에 쓰고 배치 단계에서 그 layer 로 놓는다,
  * - **실제 프로덕션 함수** [ViewportManagerImpl.computeInitialTransform] /
  *   [TransformState.centered] 호출
  *
@@ -86,7 +89,8 @@ import org.robolectric.annotation.Config
  * - `lastGuard`: effect 본문 진입 시점의 가드 3값(viewportSize / contentWidthPx / userHasTransformed)
  * - `lastComputedOffsetX`: computeInitialTransform 반환 offsetX
  * - `committedOffsetX`: transformState 에 실제 set 된 offsetX
- * - `lastTranslationX`: graphicsLayer 람다가 렌더 시점에 read 한 translationX
+ * - `lastTranslationX`: 배치 단계에서 변환 layer 에 실린 translationX
+ * - `lastContentOriginX`: 같은 시점 spec 의 content origin X(여백)
  *
  * # 환경
  *
@@ -101,7 +105,7 @@ class EditorCanvasCenterWiringDiagnosticTest : BaseTest() {
     val composeTestRule = createComposeRule()
 
     /**
-     * center effect 결선 + graphicsLayer 소비의 런타임 관찰값을 모으는 진단 컨테이너.
+     * center effect 결선 + 변환 layer 소비의 런타임 관찰값을 모으는 진단 컨테이너.
      * 모든 필드는 Compose 외부(테스트 스레드 / effect 스레드)에서 읽히므로 가시성 안전 타입 사용.
      */
     class Diagnostics {
@@ -114,12 +118,12 @@ class EditorCanvasCenterWiringDiagnosticTest : BaseTest() {
 
         @Volatile var lastComputedOffsetX: Float = Float.NaN
 
-        // transformState 에 실제 commit 된 offsetX (graphicsLayer 가 read 하는 그 값).
+        // transformState 에 실제 commit 된 offsetX (변환 layer 산출이 read 하는 그 값).
         @Volatile var committedOffsetX: Float = Float.NaN
 
-        // graphicsLayer 람다가 렌더 시점 read 한 translationX (렌더에 실제 반영된 변환).
+        // 배치 단계에서 변환 layer 에 실린 translationX (렌더에 실제 반영된 변환).
         @Volatile var lastTranslationX: Float = Float.NaN
-        @Volatile var lastVisibleWidthPx: Float = Float.NaN
+        @Volatile var lastContentOriginX: Float = Float.NaN
 
         // center commit 1 회 발생 후 추가 commit 여부 봉인용 — center write 진입 횟수.
         val commitCount = AtomicInteger(0)
@@ -225,38 +229,29 @@ class EditorCanvasCenterWiringDiagnosticTest : BaseTest() {
                 viewportSize = newSize
             }
         ) {
-            // EditorCanvas.kt visibleSize 산출과 동일.
-            val clampedScale = transformState.scale.coerceIn(
-                TransformState.MIN_SCALE,
-                TransformState.MAX_SCALE
-            )
-            val visibleWidthPx = viewportSize.width.toFloat() / clampedScale
-            val visibleHeightPx = viewportSize.height.toFloat() / clampedScale
-
-            // EditorCanvas.kt graphicsLayer translationX 소비와 동일 (렌더 반영 관측).
-            val paddedInnerWidthPx = cumulativeContentWidthPx + 2f * visibleWidthPx
-            val paddedInnerHeightPx = 1f + 2f * visibleHeightPx
+            // EditorCanvas.kt 변환 layer 결선과 동일 — 산출은 프로덕션 [TransformState.graphicsLayerSpec], layer 에 쓰는
+            //   것은 프로덕션 [applyContentTransform], 배치 단계에서 명시 layer 로 놓는다. 세로 축은 이 진단의 관심 밖이라
+            //   문서 높이 대신 1 px 을 준다.
+            val hostTransformLayer = rememberGraphicsLayer()
             Box(
-                modifier = Modifier
-                    .requiredSize(
-                        width = with(density) { paddedInnerWidthPx.toDp() },
-                        height = with(density) { paddedInnerHeightPx.toDp() }
+                modifier = Modifier.layout { measurable, _ ->
+                    val gfx = transformState.graphicsLayerSpec(
+                        viewportWidthPx = viewportSize.width.toFloat(),
+                        viewportHeightPx = viewportSize.height.toFloat(),
+                        cumulativeContentWidthPx = cumulativeContentWidthPx,
+                        cumulativeContentHeightPx = 1f,
+                        maxNodeExtentPx = ContentCanvasNodeExtentBudget.MAX_NODE_EXTENT_PX
                     )
-                    .graphicsLayer {
-                        val tx = (-transformState.offsetX - visibleWidthPx) * transformState.scale
-                        diag.lastTranslationX = tx
-                        diag.lastVisibleWidthPx = visibleWidthPx
-                        translationX = tx
-                        translationY = (-transformState.offsetY - visibleHeightPx) * transformState.scale
-                        scaleX = transformState.scale
-                        scaleY = transformState.scale
-                        // EditorCanvas.kt 와 동일 — graphicsLayer pivot 을 viewport 중앙 screen
-                        //   point (Px, Py) 에 고정 (Px/paddedW, Py/paddedH fraction). scale-불변 중앙.
-                        transformOrigin = TransformOrigin(
-                            pivotFractionX = (viewportSize.width.toFloat() / 2f) / paddedInnerWidthPx,
-                            pivotFractionY = (viewportSize.height.toFloat() / 2f) / paddedInnerHeightPx
-                        )
+                    val placeable = measurable.measure(
+                        Constraints.fixed(gfx.paddedWidth.roundToInt(), gfx.paddedHeight.roundToInt())
+                    )
+                    layout(placeable.width, placeable.height) {
+                        hostTransformLayer.applyContentTransform(gfx)
+                        diag.lastTranslationX = hostTransformLayer.translationX
+                        diag.lastContentOriginX = gfx.contentOriginX
+                        placeable.placeWithLayer(0, 0, hostTransformLayer)
                     }
+                }
             ) {}
         }
     }
@@ -310,10 +305,9 @@ class EditorCanvasCenterWiringDiagnosticTest : BaseTest() {
             fitWidthPx = contentWidthPx,
             fitHeightPx = firstPageHeightPx
         )
-        // graphicsLayer translationX @ fit-whole center = (-offsetX − visibleW) * scale,
-        //   visibleW = viewportWidth / scale → (-offsetX * scale − viewportWidth).
-        val visibleWidthAtFit = viewportWidth.toFloat() / expectedScale
-        val expectedTranslationX = (-expectedCenterOffsetX - visibleWidthAtFit) * expectedScale
+        // 변환 layer translationX @ fit-whole center = (-offsetX − 여백) * scale, 여백 = ceil(2000 / 0.25) = 8,000
+        //   (수기 리터럴 — 배율과 무관).
+        val expectedTranslationX = (-expectedCenterOffsetX - 8_000f) * expectedScale
 
         // === 진단 리포트 (테스트 로그로 캡처) ===
         println("=== DOCUNOTE-205 center wiring 진단 ===")
@@ -327,7 +321,7 @@ class EditorCanvasCenterWiringDiagnosticTest : BaseTest() {
         println("computedOffsetX          = ${diag.lastComputedOffsetX} (기대 center ≈ $expectedCenterOffsetX)")
         println("committedOffsetX         = ${diag.committedOffsetX}")
         println("renderedTranslationX     = ${diag.lastTranslationX} (기대 center ≈ $expectedTranslationX)")
-        println("renderedVisibleWidthPx   = ${diag.lastVisibleWidthPx}")
+        println("renderedContentOriginX   = ${diag.lastContentOriginX}")
 
         // === (a)/(b)/(c) 분별 단언 ===
         // 본 테스트는 "증상 재현"이 아니라 "결선이 정상 동작함"을 기대값으로 단언한다.
@@ -347,7 +341,8 @@ class EditorCanvasCenterWiringDiagnosticTest : BaseTest() {
         assertThat(diag.committedScale).isWithin(0.0001f).of(expectedScale)
         assertThat(diag.committedScale).isLessThan(1.0f)
 
-        // (c) graphicsLayer 렌더 반영
+        // (c) 변환 layer 렌더 반영
+        assertThat(diag.lastContentOriginX).isEqualTo(8_000f)
         assertThat(diag.lastTranslationX).isWithin(0.5f).of(expectedTranslationX)
     }
 

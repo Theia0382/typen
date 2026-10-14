@@ -20,9 +20,9 @@ import org.robolectric.RobolectricTestRunner
  * inner Box 의 변환은 modifier 원소가 아니라 배치 단계의 명시 `GraphicsLayer` 라서, modifier 원소를 관측하는 조상 clip
  * 봉인(`AncestorClipSealAssertions`)이 이 layer 의 clip 을 보지 못한다. 그 사각을 두 관측으로 맡는다.
  *
- * - **쓰기 지점 단일**: `EditorCanvas.kt` 에서 명시 layer 식별자 `contentTransformLayer` 는 선언 · [applyContentTransform]
- *   수신 · `placeWithLayer` 인자 세 자리에만 나오고, 그 식별자의 속성 대입은 없다(소스 스캔 — 주석 줄 제외). 다른 곳에서
- *   clip 을 켜는 회귀를 잡는다
+ * - **쓰기 지점 단일**: `EditorCanvas.kt` 에서 명시 layer 식별자 `contentTransformLayer` 는 선언(줄 전체가
+ *   `rememberGraphicsLayer()` 호출뿐) · [applyContentTransform] 수신 · `placeWithLayer` 인자 세 자리에만 나오고, 그 식별자의
+ *   다른 멤버 접근은 없다(소스 스캔 — 주석 줄 제외). 다른 곳에서 clip 을 켜는 회귀를 잡는다
  * - **값**: 실제 `GraphicsLayer` 에 [applyContentTransform] 을 적용하면 spec 의 배율 · 이동 · pivot 이 그대로 실리고
  *   clip 은 꺼져 있다. 함수 안에서 clip 을 켜는 회귀를 잡는다
  *
@@ -99,7 +99,9 @@ class ContentTransformLayerSealTest : BaseTest() {
         const val EDITOR_CANVAS_PATH =
             "app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt"
         val IDENTIFIER = Regex("""\bcontentTransformLayer\b""")
-        val DECLARATION = Regex("""\bval\s+contentTransformLayer\s*=\s*rememberGraphicsLayer\(\)""")
+        // 선언 줄 전체가 `rememberGraphicsLayer()` 호출뿐이어야 한다 — `.apply { clip = true }` 같은 꼬리를 붙인 선언은
+        //   식별자 출현 수도 멤버 접근도 바꾸지 않아 줄 앵커 없이는 빠져나간다.
+        val DECLARATION = Regex("""^\s*val\s+contentTransformLayer\s*=\s*rememberGraphicsLayer\(\)\s*$""")
         val RECEIVER = Regex("""\bcontentTransformLayer\s*\.\s*applyContentTransform\(""")
         val PLACE_ARGUMENT = Regex("""placeWithLayer\([^)]*\bcontentTransformLayer\b""")
         val MEMBER_ACCESS = Regex("""\bcontentTransformLayer\s*\.\s*(\w+)""")

@@ -89,7 +89,7 @@ import org.robolectric.annotation.Config
  *
  * # 측정 기준점 (CONTENT_ANCHOR = 첫 페이지 content origin)
  *
- * CONTENT_ANCHOR 노드는 graphicsLayer 안에서 content origin 배치(visibleW, visibleH)로 padded inner Box
+ * CONTENT_ANCHOR 노드는 변환 layer 안에서 content origin 배치(여백 = viewport ÷ 최소 배율)로 padded inner Box
  * 의 content origin 위치에 놓이고 `.size(cumulativeW, cumulativeH)` 로 content 영역 크기를
  * 가진다. 즉 그 노드의 root top-left = 첫 페이지 (content (0,0)) 의 화면 위치, bottom-right =
  * (content (cumW, cumH)) 의 화면 위치다. `localToRoot` 가 graphicsLayer transform 까지 합성하므로

@@ -61,10 +61,10 @@ class EditorCanvasGraphicsLayerBlockEquivalenceTest : BaseTest() {
         val t = viewport.top
         assertWithMessage("전제 — viewport 높이가 정수 px(여백 4H 가 올림 없이 정수)").that(h % 1f).isEqualTo(0f)
 
-        assertWithMessage("inner Box 의 graphicsLayer 원소(블록형 · 값형)는 0 개여야 한다")
-            .that(graphicsLayerElementCount(EditorCanvasTestTags.GRAPHICS_LAYER_BOX)).isEqualTo(0)
         assertWithMessage("대조 — viewport Box 의 clipToBounds(graphicsLayer clip) 원소는 그대로 1 개")
             .that(graphicsLayerElementCount(EditorCanvasTestTags.VIEWPORT_BOX)).isEqualTo(1)
+        assertWithMessage("inner Box 의 graphicsLayer 원소(블록형 · 값형)는 0 개여야 한다")
+            .that(graphicsLayerElementCount(EditorCanvasTestTags.GRAPHICS_LAYER_BOX)).isEqualTo(0)
 
         val innerBox = composeTestRule.onNodeWithTag(EditorCanvasTestTags.GRAPHICS_LAYER_BOX).fetchSemanticsNode()
         val innerRoot = innerBox.layoutInfo.coordinates.localToRoot(Offset.Zero)
