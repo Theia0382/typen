@@ -160,7 +160,7 @@ Renderer 는 Android `Canvas`, `Paint`, `Path`, `Matrix`, `Typeface` API 를 직
 
 PDF 매체에서는 `Canvas` 가 `PdfDocument.Page.getCanvas()` 로 반환된 Canvas 인스턴스이며, 동일 API 호출이 PDF stream 으로 기록됩니다. Thumbnail 매체에서는 Bitmap-backed Canvas 를 사용합니다.
 
-Screen 매체에서는 추가로 Compose `Modifier.graphicsLayer` 가 content px ↔ screen px 의 zoom/pan 변환을 GPU layer 수준에서 합성합니다 (§6.1 / §8.6). graphicsLayer 는 Canvas drawCall 의 page-local 변환과 직교하며 (§8.5 의 2단계 분리), Renderer 의 `renderViewport` / `renderPage` 시그니처에는 노출되지 않습니다 (매체 무관 단일 진입점 보존).
+Screen 매체에서는 추가로 편집 캔버스의 변환 layer(Compose 명시 GraphicsLayer)가 content px ↔ screen px 의 zoom/pan 변환을 GPU layer 수준에서 합성합니다 (§6.1 / §8.6). 변환 layer 는 Canvas drawCall 의 page-local 변환과 직교하며 (§8.5 의 2단계 분리), Renderer 의 `renderViewport` / `renderPage` 시그니처에는 노출되지 않습니다 (매체 무관 단일 진입점 보존).
 
 ### 2.4 Outbound — 의존하는 타 모듈 API [계약]
 
@@ -690,7 +690,7 @@ object LinePaintConfigurator {
 
 #### 6.1.1 Compose 레이어 합성 모델 [목표 설계]
 
-화면 측 Compose 레이어는 **outer Box (viewport) → inner Box (graphicsLayer) → {page chrome layer + content Canvas + content-anchored sub-Box}** 구조로 합성됩니다. content px ↔ screen px 의 zoom/pan 변환은 inner Box 의 `Modifier.graphicsLayer` 가 GPU layer 수준에서 단독 전담하며, page chrome layer / content Canvas / sub-Box 본문은 zoom/pan 을 모르는 content px 공간에서 그립니다 (§8.5 의 2단계 분리). 가역 Viewport 변환의 형식 계약은 §8.6 입니다.
+화면 측 Compose 레이어는 **outer Box (viewport) → inner Box (변환 layer) → {page chrome layer + content Canvas + content-anchored sub-Box}** 구조로 합성됩니다. content px ↔ screen px 의 zoom/pan 변환은 inner Box 의 명시 변환 layer 가 GPU layer 수준에서 단독 전담하며, page chrome layer / content Canvas / sub-Box 본문은 zoom/pan 을 모르는 content px 공간에서 그립니다 (§8.5 의 2단계 분리). 가역 Viewport 변환의 형식 계약은 §8.6 입니다.
 
 | 레이어 | 책임 | 좌표계 |
 |--------|------|--------|
@@ -699,7 +699,7 @@ object LinePaintConfigurator {
 | **page chrome layer** | 페이지 그림자 · 테두리 — 페이지를 캔버스 배경과 구분하는 화면 전용 표시(§27). inner Box 의 첫 자식이라 content Canvas 아래에 합성됩니다. 가시 페이지 사각형(`visiblePageRectsContentPx` — 배치 dim 과 같은 산출)마다 그림자(오른쪽 · 아래로 민 채움)와 선 전체가 용지 바깥에 놓이는 테두리를 그리며, 시각 값(content px · 색)의 출처는 `PageChromeStyle` 하나입니다. content Canvas 와 **같은 content origin 배치**라 원점 이동 없이 그리고, 그림자 · 테두리 바깥 절반은 노드 범위 밖에 그려집니다(§21 ⑧ — 노드 치수는 래스터 절단면이 아님). content Canvas 와 같은 `drawInvalidationIsolation()` 격리 layer 를 가집니다 | content px (zoom 무관) |
 | **content Canvas** | 문서 출력 (`renderViewport` — 용지 · 텍스트 · 손글씨 · 도형 · 이미지). page chrome layer 다음 자식이라 그 위에 합성됩니다. content-anchored sub-Box 와 **같은 content origin 배치**(배치 = 정수 px 여백 `(contentOriginX, contentOriginY)` — layout 블록의 배치 람다가 `placeRelative`(배치 layer 없음)로 놓는다 · `size(노드 extent 예산 절사값)`, §21 ⑧)라 노드 원점이 content origin 이고, 그리기 본문은 원점을 옮기지 않습니다. 노드 크기 · 배치와 그리기 입력이 배율 · pan 위치와 무관하므로, 가시 페이지가 그대로인 zoom · pan 은 inner Box 의 변환만 바꾸고 본문을 다시 기록하지 않습니다(재기록 계기는 §10.2, [ADR-0240](/Decisions/ADR-0240-콘텐츠Canvas재기록은가시페이지집합과문서변경으로한정한다)). `drawInvalidationIsolation()` 로 draw 무효화 격리 layer 보유 (transform-neutral compositing 전용 — 기하 identity, 정변환 인자 0) | content px (zoom 무관) |
 | **content-anchored sub-Box** | Cursor / Selection / Selection handle / Composing underline / InkPreview / Shape handle / Image handle / Image placement dim · ghost / Reveal highlight Layer. 배치 `(contentOriginX, contentOriginY)`(정수 px 여백) · `size(노드 extent 예산 절사값)` 로 content origin 정합 — 원값(cumW·cumH)은 좌표·pan·입력·컬링이 소비합니다 (§21 ⑧). handle Layer 가 그리는 선택 chrome 의 시각 크기는 이 content px 공간에 놓이되 **배율 역보정된 화면 상수**입니다 — 배율을 draw 시점에 읽어 dp 규격을 나눠 넣으므로 상위 변환 layer 가 zoom 을 다시 곱해도 화면 크기가 일정합니다 ([editor Spec](/Specs/editor/docunote-editor-spec) §27). Cursor Layer 의 blink draw 무효화는 inner Box 공유 layer 로 버블하되, 점멸이 이산 토글이라 반주기당 1회(초당 2회)로 한정됩니다 — content Canvas 는 자체 격리 layer 로 이 버블에서 재기록되지 않습니다 | content px (zoom 무관) |
-| **input Layer (EditorInputLayer)** | pointer 좌표 → page-local EMU 역변환 (graphicsLayer **외부**, outer Box 직접 자식). 역변환은 §11.9 InputCoordinateResolver 가 담당 | screen px → page-local EMU |
+| **input Layer (EditorInputLayer)** | pointer 좌표 → page-local EMU 역변환 (변환 layer **외부**, outer Box 직접 자식). 역변환은 §11.9 InputCoordinateResolver 가 담당 | screen px → page-local EMU |
 
 ```kotlin
 val mediaContext = RenderMediaContext(target = RenderTarget.Screen, dpi = dpi, bodies = editorViewModel.bodies)  // ViewModel 없는 합성은 빈 저장소
@@ -794,7 +794,7 @@ Box(
         }
         // content-anchored sub-Box (Cursor / Selection / Composing underline / InkPreview / handle Layer) — content origin 정합
         Box(modifier = contentOriginPlacement) {
-            // 자식 Layer (Cursor 등) 의 draw 무효화는 최근접 조상 layer (inner Box graphicsLayer)
+            // 자식 Layer (Cursor 등) 의 draw 무효화는 최근접 조상 layer (inner Box 변환 layer)
             //   까지 버블한다 — blink 은 이산 토글이라 반주기당 1회(초당 2회)로 한정된다.
             //   content Canvas 는 자체 drawInvalidationIsolation() 격리 layer 를 보유해
             //   이 버블로는 재기록되지 않는다
@@ -828,7 +828,7 @@ originScreenX       = viewport.w / 2 = Px      // center-pivot screen-px = layer
 originScreenY       = viewport.h / 2 = Py
 ```
 
-여백은 최소 배율의 가시 치수(`viewport / MIN_SCALE`) 이상이라 어느 배율 · 어느 방향으로 밀어도 viewport 안이 노드 범위로 덮이고, 배율과 무관하라 pinch 에 노드 크기 · content origin 배치가 바뀌지 않습니다([ADR-0250](/Decisions/ADR-0250-편집화면변환노드의여백은viewport를최소배율로나눈값으로배율과무관하게둔다)). `paddedWidth/Height` 는 §21 ⑧ 의 노드 extent 예산으로 절사된 값이지만, pivot 은 layer-local px 이고 `translationX/Y` · `contentOriginX/Y` 는 padded 무의존이라 절사가 정변환 모델에 닿지 않습니다.
+여백은 최소 배율의 가시 치수(`viewport / MIN_SCALE`) 이상이라 어느 배율 · 어느 방향으로 밀어도 viewport 안이 노드 범위로 덮이고, 배율과 무관해 pinch 에 노드 크기 · content origin 배치가 바뀌지 않습니다([ADR-0250](/Decisions/ADR-0250-편집화면변환노드의여백은viewport를최소배율로나눈값으로배율과무관하게둔다)). `paddedWidth/Height` 는 §21 ⑧ 의 노드 extent 예산으로 절사된 값이지만, pivot 은 layer-local px 이고 `translationX/Y` · `contentOriginX/Y` 는 padded 무의존이라 절사가 정변환 모델에 닿지 않습니다.
 
 `GraphicsLayerSpec` 필드 계약명 (`scale` / `translationX/Y` / `paddedWidth/Height` / `contentOriginX/Y` / `originScreenX/Y`) 은 산출 함수가 반환하는 Domain data class 의 필드명과 1:1 대응합니다 (`originScreenX/Y` 는 screen-px 이자 layer-local px pivot). content Canvas / sub-Box 의 content origin 정합은 `contentOriginX/Y`(content px 공간, layer scale 미적용, 정수)를 참조하며, 변환 layer `translationX/Y` 의 `-margin * scale` (screen px 공간) 과 content origin 에서 상쇄됩니다 (§8.6.2 INV-C 의 2단계 분리).
 
@@ -1111,7 +1111,7 @@ screen → content → screen
 
 #### 8.6.3 입력 역변환과의 일관성 [목표 설계]
 
-§11.9 의 `InputCoordinateResolver.contentPixelToPageLocalEMU` 가 수행하는 입력 역변환은 본 절의 정변환과 **동일 `TransformState` 인스턴스의 정/역** 이다. 역변환의 진입점은 §8.5 6 공간 체인의 6번째 공간 (Compose Offset, `pointerInput` event) 이다. EditorInputLayer 가 `pointerInput` 좌표를 graphicsLayer **외부** (outer Box 직접 자식, §6.1.1) 에서 받으므로, 그 Compose Offset 은 screen px (viewport 좌표) 와 동일 좌표계다 (체인 5↔6 는 항등 — graphicsLayer 변환을 거치지 않은 raw viewport 좌표). 따라서 역변환은 screen px 진입점에서 시작한다. 역변환은 `transformState.screenToContent` (center-pivot pivot `(Px, Py)` 공급 — INV-D) 로 screen px → content px 환산 후 `CoordinateSystem.pixelToEMU` 로 page-local EMU 환산한다 (§8.5.1 의 단일 함수 합성). 정변환 (graphicsLayer) 과 역변환이 동일 pivot `(Px, Py) = ViewportPivot.center` 와 동일 `TransformState` 의 `scale` / `offset` 을 공유하므로 round-trip (INV-E) 이 성립한다. zoom centroid 보정은 `TransformState` 단일 인스턴스가 offset 으로 흡수하고 scale-불변 중앙 기준점은 공유 pivot `(Px, Py)` 가 담당하므로, 정·역 양측이 모두 "offset 결과 + 공유 pivot" 만 소비한다 (centroid 를 직접 보지 않음).
+§11.9 의 `InputCoordinateResolver.contentPixelToPageLocalEMU` 가 수행하는 입력 역변환은 본 절의 정변환과 **동일 `TransformState` 인스턴스의 정/역** 이다. 역변환의 진입점은 §8.5 6 공간 체인의 6번째 공간 (Compose Offset, `pointerInput` event) 이다. EditorInputLayer 가 `pointerInput` 좌표를 변환 layer **외부** (outer Box 직접 자식, §6.1.1) 에서 받으므로, 그 Compose Offset 은 screen px (viewport 좌표) 와 동일 좌표계다 (체인 5↔6 는 항등 — 변환 layer 를 거치지 않은 raw viewport 좌표). 따라서 역변환은 screen px 진입점에서 시작한다. 역변환은 `transformState.screenToContent` (center-pivot pivot `(Px, Py)` 공급 — INV-D) 로 screen px → content px 환산 후 `CoordinateSystem.pixelToEMU` 로 page-local EMU 환산한다 (§8.5.1 의 단일 함수 합성). 정변환 (변환 layer) 과 역변환이 동일 pivot `(Px, Py) = ViewportPivot.center` 와 동일 `TransformState` 의 `scale` / `offset` 을 공유하므로 round-trip (INV-E) 이 성립한다. zoom centroid 보정은 `TransformState` 단일 인스턴스가 offset 으로 흡수하고 scale-불변 중앙 기준점은 공유 pivot `(Px, Py)` 가 담당하므로, 정·역 양측이 모두 "offset 결과 + 공유 pivot" 만 소비한다 (centroid 를 직접 보지 않음).
 
 #### 8.6.4 editor-spec §5.5 와의 직교 분담 [목표 설계]
 
@@ -1225,7 +1225,7 @@ LayoutEngine cache miss 시에는 Renderer 가 `getLineLayout` 호출로 강제 
 | **Bitmap cache** | §9.3 — 이미지 디코딩 비용 최소화 |
 | **LayoutEngine baseline cache** | §9.4 — line break / baseline 재계산 회피 |
 | **EphemeralPage 좌표 직접 산출** | LayoutEngine 의 paragraph cache 를 그대로 EphemeralPage contentArea 의 (0, 0) 부터 누적 — 매체별 변환 트릭 0 |
-| **무효화 격리 layer** | Screen 매체 — `drawInvalidationIsolation()` (§6.1.1) 이 content Canvas 와 page chrome layer 에 compositing 전용 layer 를 부여해, caret·오버레이의 draw 무효화가 공유 layer 에 도달하더라도 두 노드의 재기록으로는 이어지지 않음. 배율 변경으로 두 노드의 배치 offset 만 바뀐 프레임에도 이 layer 는 옮겨질 뿐 다시 기록되지 않고, 위치 변경의 무효화는 inner Box layer 로 간다([ADR-0240](/Decisions/ADR-0240-콘텐츠Canvas재기록은가시페이지집합과문서변경으로한정한다) — 재기록 횟수의 1차 근거는 실기기 프레임 측정의 `Docunote:renderViewport` 구간 횟수). graphicsLayer zoom/pan 합성 항의 "Canvas 본문 재그리기 회피" 를 유휴 상태에서도 실효화 |
+| **무효화 격리 layer** | Screen 매체 — `drawInvalidationIsolation()` (§6.1.1) 이 content Canvas 와 page chrome layer 에 compositing 전용 layer 를 부여해, caret·오버레이의 draw 무효화가 공유 layer 에 도달하더라도 두 노드의 재기록으로는 이어지지 않음. 두 노드의 크기 · 배치는 배율 · pan 위치와 무관해 zoom · pan 프레임에는 inner Box 변환 layer 의 속성만 바뀌고 이 layer 는 옮겨지지도 다시 기록되지도 않는다([ADR-0240](/Decisions/ADR-0240-콘텐츠Canvas재기록은가시페이지집합과문서변경으로한정한다) — 재기록 횟수의 1차 근거는 실기기 프레임 측정의 `Docunote:renderViewport` 구간 횟수). graphicsLayer zoom/pan 합성 항의 "Canvas 본문 재그리기 회피" 를 유휴 상태에서도 실효화 |
 
 본 명세는 최적화 기법의 적용 위치만 명시합니다. 구체 구현 (Compose `GraphicsLayer` / Bitmap reuse 등) 은 별도 영역.
 
@@ -1865,7 +1865,7 @@ Renderer 가 의존하는 API (Outbound) 는 §2.4 입니다.
 
 ViewModel 은 도메인 state (`StateFlow<Document>` 등) 를 보유합니다. `TransformState` (scroll / zoom / pan) 는 ViewModel 이 보유하지 않고 **EditorCanvas Composable 이 `remember { mutableStateOf(TransformState.IDENTITY) }` 로 보유하는 UI-only state** 입니다 (State Hoisting — UI 모드 상태가 Domain 에 침투하지 않음). EditorCanvas 는 ViewModel 의 도메인 state 를 collect 하고 자신이 보유한 `TransformState` 를 결합하여 ViewportCalculator + RenderingPipeline 을 호출합니다. 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas`
 
-**호출 패턴 (의사코드)**: §6.1 의 합성 모델 (outer Box → inner Box graphicsLayer → page chrome layer + content Canvas + sub-Box) 참조.
+**호출 패턴 (의사코드)**: §6.1 의 합성 모델 (outer Box → inner Box 변환 layer → page chrome layer + content Canvas + sub-Box) 참조.
 
 ```kotlin
 @Composable
@@ -1926,7 +1926,7 @@ fun EditorCanvas(
 | 레이어 | 책임 | 좌표계 |
 |--------|------|--------|
 | **outer Box (viewport)** | viewport size 측정 / viewport clip (`clipToBounds()`) | screen px (viewport 좌표) |
-| **inner Box (graphicsLayer)** | content px → screen px zoom/pan 변환 GPU 합성 (TransformState 도출 인자, §8.6) | content px → screen px |
+| **inner Box (변환 layer)** | content px → screen px zoom/pan 변환 GPU 합성 (TransformState 도출 인자, §8.6) | content px → screen px |
 | **page chrome layer** | 페이지 그림자 · 테두리 — 화면 전용 표시(§27). content Canvas 아래에 합성. draw 무효화 격리 layer 보유 (§6.1.1) | content px (zoom 무관 — §8.5) |
 | **content Canvas** | Document content 출력. RenderingPipeline 이 page 별 `canvas.translate(o.x, o.y)` (페이지 원점, §3.4) 로 좌표계 분리. draw 무효화 격리 layer 보유 (§6.1.1) | content px (zoom 무관 — §8.5) |
 
@@ -2166,7 +2166,7 @@ currentPage 는 **뷰포트 중앙점을 포함하는 page** 로 정의됩니다
 | [ADR-0237](/Decisions/ADR-0237-프레임측정은게이트가아니고기준선과성능이슈AC와요청시에만잰다) | 프레임 측정은 게이트가 아니고 기준선과 성능 이슈 AC 와 요청 시에만 잰다 | §10 의 목표가 렌더 변경의 완료 조건이 아님의 근거 — §10.2 최적화 기법의 적용 여부는 측정 기준선이 아니라 각 성능 이슈가 정한다 |
 | [ADR-0238](/Decisions/ADR-0238-렌더파이프라인은문서만그리고화면표시효과는형제레이어가그린다) | 렌더 파이프라인은 문서만 그리고 화면 표시 효과는 형제 레이어가 그린다 | §27 전체(경계 규칙 · 판정 목록 · 파이프라인 안 매체 입력의 분류)와 §3.3 · §4.1 · §5.5 · §11.3 의 "용지만", §6.1.1 page chrome layer 행 · 의사코드, §6.3 페이지 밖 투명, §10.2 격리 layer 두 소비처, §12.4 매체 문맥, §19 용어의 근거 |
 | [ADR-0239](/Decisions/ADR-0239-원본으로만그리는매체의이미지디코드메모리부족은출력실패다) | 원본으로만 그리는 매체의 이미지 디코드 메모리 부족은 출력 실패다 | §5.4 · §26 의 매체별 메모리 부족 처분(`drawsPlaceholderOnOutOfMemory`)과 §27 의 실패 처리 분기 분류의 근거 — ADR-0219 적용 형태 4항을 PDF · 썸네일 매체에 한해 부분 대체 |
-| [ADR-0240](/Decisions/ADR-0240-콘텐츠Canvas재기록은가시페이지집합과문서변경으로한정한다) | 콘텐츠 Canvas 재기록은 가시 페이지 집합 · 문서 변경으로 한정한다 | §6.1.1 content Canvas 행 · 의사코드(content origin 배치 공유 · 가시 페이지 목록 정체성)·§10.2 graphicsLayer zoom/pan 합성 행의 재기록 계기 · 무효화 격리 layer 행의 배치 offset 변경 · §21 ⑧ 예산 바인딩 노드 목록 · §26 화면 디코드 실패의 다시 디코딩 시점의 근거 — 정변환 산식 · center-pivot · 노드 예산 · viewport clip 소유 · 격리 배치는 이 결정의 영향을 받지 않는다 |
+| [ADR-0240](/Decisions/ADR-0240-콘텐츠Canvas재기록은가시페이지집합과문서변경으로한정한다) | 콘텐츠 Canvas 재기록은 가시 페이지 집합 · 문서 변경으로 한정한다 | §6.1.1 content Canvas 행 · 의사코드(content origin 배치 공유 · 가시 페이지 목록 정체성)·§10.2 graphicsLayer zoom/pan 합성 행의 재기록 계기 · 무효화 격리 layer 행의 zoom · pan 재기록 없음 · §21 ⑧ 예산 바인딩 노드 목록 · §26 화면 디코드 실패의 다시 디코딩 시점의 근거 — 정변환 산식 · center-pivot · 노드 예산 · viewport clip 소유 · 격리 배치는 이 결정의 영향을 받지 않는다 |
 | [ADR-0246](/Decisions/ADR-0246-편집화면의프레임단위상태는그리는단계에서읽고뷰포트변환은composition밖에서읽는다) | 편집 화면의 프레임 단위 상태는 그리는 단계에서 읽고 뷰포트 변환은 composition 밖에서 읽는다 | §6.1.1 inner Box · content origin 배치 · 가시 페이지 목록 산출의 읽기 단계(composition 밖 · 파생 상태). 3항의 블록형 graphicsLayer 와 가시 크기 배치 · 5항은 ADR-0248 · ADR-0250 으로 부분 대체 |
 | [ADR-0248](/Decisions/ADR-0248-편집화면뷰포트변환은명시GraphicsLayer속성으로배치단계에서반영한다) | 편집 화면의 뷰포트 변환은 명시 GraphicsLayer 속성으로 배치 단계에서 반영한다 | §6.1.1 inner Box 행 · 의사코드(배치 단계의 `applyContentTransform` · `placeWithLayer`) · §6.1.1.1 pivot px · §8.6.2 INV-B 필드 계약 · INV-D 의 layer-local pivot · §12.1 합성 구조 주석의 근거 — 산출 권위 · 화면 변환식 · viewport clip 소유는 그대로다 |
 | [ADR-0250](/Decisions/ADR-0250-편집화면변환노드의여백은viewport를최소배율로나눈값으로배율과무관하게둔다) | 편집 화면 변환 노드의 여백은 viewport 를 최소 배율로 나눈 값으로 배율과 무관하게 둔다 | §6.1.1 inner Box · content Canvas · sub-Box 행 · 의사코드(content origin 배치) · §6.1.1.1 여백 산식 · §8.6.2 INV-C 의 여백과 가시 치수 분리 · §21 ⑨ ⒝ 절사 발동 조건의 근거 — ADR-0240 2항의 배치 값 부분 대체 |

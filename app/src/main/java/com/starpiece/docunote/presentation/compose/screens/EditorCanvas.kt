@@ -1742,7 +1742,7 @@ fun EditorCanvas(
                     gfx.paddedHeight
             }
         }
-        // content origin 배치만 — padded 치수와 같은 조건에서만 바뀐다. 세 content origin 노드의 배치 람다가 읽는다
+        // content origin 배치만 — padded 치수와 같은 조건에서만 바뀐다. 세 content origin 노드의 layout 블록(측정 람다)이 읽는다
         //   (spec 전체를 읽으면 이동이 바뀌는 pan 프레임마다 세 노드가 다시 배치된다).
         val contentOriginState: State<Pair<Int, Int>> = remember(graphicsLayerSpecState) {
             derivedStateOf {

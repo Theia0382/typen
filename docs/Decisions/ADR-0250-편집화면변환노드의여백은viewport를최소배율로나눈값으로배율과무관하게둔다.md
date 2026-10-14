@@ -6,7 +6,7 @@
 | 결정일 | 2026-10-14 |
 | 이슈 | DOCUNOTE-362 |
 | 관련 모듈 | UI 조립 (Editor 콘텐츠 캔버스), Rendering (화면 합성층), Layout (TransformState) |
-| 대체 | [ADR-0240](/Decisions/ADR-0240-콘텐츠Canvas재기록은가시페이지집합과문서변경으로한정한다) 2항의 배치 값(가시 크기 offset) · [ADR-0246](/Decisions/ADR-0246-편집화면의프레임단위상태는그리는단계에서읽고뷰포트변환은composition밖에서읽는다) 3항의 나머지(padded 크기와 content origin 배치의 가시 크기를 layout 블록이 읽는 부분) 부분 대체 |
+| 대체 | [ADR-0240](/Decisions/ADR-0240-콘텐츠Canvas재기록은가시페이지집합과문서변경으로한정한다) 2항의 배치 값(가시 크기 offset) · [ADR-0246](/Decisions/ADR-0246-편집화면의프레임단위상태는그리는단계에서읽고뷰포트변환은composition밖에서읽는다) 3항의 content origin 배치 값(가시 크기) 부분 대체 |
 
 ## Context
 
