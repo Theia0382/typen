@@ -288,7 +288,7 @@ Import 의 선택 게이트와 형식 판정을 분리하는 정책의 근거는
 
 두 계약은 모듈을 가로지르며, 위반이 조용한 시각 · 상태 붕괴로 나타나므로 단일 권위를 문서와 테스트가 함께 강제한다.
 
-- **가역 Viewport 변환** — 뷰포트 정변환의 유일 권위는 `TransformState` 이고, 렌더 합성 · 입력 좌표 해석 · 컬링은 모두 이 권위를 소비한다. 역변환은 정변환의 역이어야 하며 가역성은 단위 테스트가 강제한다. 합성층 노드 치수는 플랫폼 예산으로 절사된 파생값이고 좌표 공간 자체는 절사되지 않는다 — 정변환 권위가 그 절사값을 padded · fraction 양쪽에 같은 값으로 인코딩한다. → [ADR-0011](/Decisions/ADR-0011-가역Viewport변환계약), [ADR-0013](/Decisions/ADR-0013-ViewportCenterPivot채택)(pivot 정책), [ADR-0099](/Decisions/ADR-0099-콘텐츠캔버스노드extent예산절사채택)(노드 extent 예산)
+- **가역 Viewport 변환** — 뷰포트 정변환의 유일 권위는 `TransformState` 이고, 렌더 합성 · 입력 좌표 해석 · 컬링은 모두 이 권위를 소비한다. 역변환은 정변환의 역이어야 하며 가역성은 단위 테스트가 강제한다. 합성층 노드 치수는 플랫폼 예산으로 절사된 파생값이고 좌표 공간 자체는 절사되지 않는다 — 변환 layer 의 원점(pivot)은 노드 치수와 무관한 화면 px 라 절사가 정변환에 닿지 않는다. → [ADR-0011](/Decisions/ADR-0011-가역Viewport변환계약), [ADR-0013](/Decisions/ADR-0013-ViewportCenterPivot채택)(pivot 정책), [ADR-0099](/Decisions/ADR-0099-콘텐츠캔버스노드extent예산절사채택)(노드 extent 예산)
 - **명령 dispatch SSoT** — 모든 편집 · 변형 · 스타일 변경은 명령으로 표현되어 `EditorViewModel.dispatch` 단일 관문을 통과한다. 제스처 엔진은 판정만 하고 실행은 Application 이 명령으로 수행한다. 이 관문을 우회하면 Undo / 스냅숏 / 자동 저장 통합이 손실된다. → [ADR-0012](/Decisions/ADR-0012-명령dispatchSSoT), [ADR-0014](/Decisions/ADR-0014-제스처엔진presentation귀속)
 
 ### 5.5 캐싱과 원자적 쓰기
