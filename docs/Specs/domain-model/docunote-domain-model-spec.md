@@ -52,7 +52,7 @@ Docunote 의 **Domain Model 정적 구조**를 정의합니다. 본 명세는 Do
 - **Permanent-scoped TextFlow**: 텍스트 흐름은 PermanentPage 단위로 격리. PermanentPage 간 텍스트 영향 없음. EphemeralPage 는 부모 흐름의 viewport.
 - **Sealed class 분기**: Page 의 분류는 `sealed class Page` + `PermanentPage` / `EphemeralPage` 로 표현. **enum 으로 분류 표현하지 않음**. 직렬화 discriminator 는 `@Serializable` + `@SerialName("permanent")` / `@SerialName("ephemeral")` 자동 생성.
 - **단방향 부모→자식 참조**: Page → 자식 EphemeralPage 는 `PageId` 기반 단방향. 자식 → 부모 참조 미보유. 부모 도출이 필요하면 호출자가 컨텍스트 명시 인자로 전달.
-- **Domain Layer 순수성**: Domain Layer 는 `android.graphics.*` 등 플랫폼 타입에 의존하지 않음. 자체 EMU 좌표 타입 (`RectEMU` / `PointEMU` / `StrokePoint`, §3.13.1 / §3.13.2 / §3.13.3) 과 Pixel 좌표 타입 (`RectPx` / `PointPx`, §3.13.4 / §3.13.5 — 코드 소재는 Layout 모듈 패키지) 만 사용. EMU ↔ Pixel 변환 책임은 Layout 모듈의 `app/src/main/java/com/starpiece/docunote/domain/layout/PositionCalculator.kt:PositionCalculator` 와 `app/src/main/java/com/starpiece/docunote/presentation/layout/AndroidGeometryConversions.kt` 에 위임.
+- **Domain Layer 순수성**: Domain Layer 는 `android.graphics.*` 등 플랫폼 타입에 의존하지 않음. 자체 EMU 좌표 타입 (`RectEMU` / `PointEMU` / `StrokePoint`, §3.13.1 / §3.13.2 / §3.13.3) 과 Pixel 좌표 타입 (`RectPx` / `PointPx`, §3.13.4 / §3.13.5 — 코드 소재는 Layout 모듈 패키지) 만 사용. EMU ↔ Pixel 변환 책임은 Layout 모듈의 `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem`(스칼라 · 길이 환산) · `app/src/main/java/com/starpiece/docunote/presentation/layout/PageLocalContentConversions.kt:pageLocalToContentPx`(page-local 점 · 사각형을 page 원점 위 content px 로 놓는 위치 합성) 와 `app/src/main/java/com/starpiece/docunote/presentation/layout/AndroidGeometryConversions.kt` 에 위임.
 - **EMU 단위**: 모든 좌표 / 기하 값은 ISO/IEC 29500 EMU 단위 (`914,400 EMU = 1 inch`).
 - **식별자 = value class**: 모든 ID 는 `@JvmInline value class` 로 컴파일 타임 typing 강화 + 런타임 box 비용 0.
 
@@ -710,10 +710,6 @@ data class RectEMU(
     fun intersects(other: RectEMU): Boolean
     fun isEmpty(): Boolean
 
-    // 유효성 검증
-    fun validate()       // 위반 시 IllegalArgumentException (Fail-Fast)
-    fun isValid(): Boolean
-
     // 파생 연산
     fun expand(delta: Long): RectEMU
     fun intersect(other: RectEMU): RectEMU
@@ -739,11 +735,7 @@ data class RectEMU(
 
 **책임**: Page-local 사각형 표현 + **hit test SSoT** (EMU 도메인의 `RectEMU.contains` 가 단일 진입점. Pixel 도메인의 `RectPx` 는 `contains` 를 제공하지 않음 — §3.13.4).
 
-**유효성 검증**: `validate()` 는 다음 항목을 모두 검증합니다 — 위반 시 `IllegalArgumentException` 을 throw 하는 Fail-Fast 정책. `isValid()` 는 동일 검증을 boolean 으로 반환합니다 (복구 가능 경로용).
-
-1. 좌표 음수 금지 (`left >= 0L && top >= 0L && right >= 0L && bottom >= 0L`)
-2. 좌표 순서 (`left <= right && top <= bottom`)
-3. 최대값 (`<= MAX_EMU_COORDINATE`, `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateValidator.kt:CoordinateValidator`)
+**유효성 검증**: 값 범위를 검증하지 않습니다 — element 는 owner page 왼쪽 · 위로 돌출할 수 있어(음수 page-local EMU) 음수 좌표도 그대로 담습니다. 폭 · 높이가 0 인 사각형을 양수로 보정하는 것은 `ensurePositive()` 이며, 모델 불변식(§5)의 검사는 각 모델의 `init` 블록과 `DocumentValidator` 가 맡습니다.
 
 **기하 연산**:
 - `contains(x, y)`: **반열림 구간** — `left <= x < right && top <= y < bottom` (인접 영역 hit test 중복 방지)
@@ -865,7 +857,7 @@ data class RectPx(
 
 | 속성 | 타입 | 단위 | 의미 |
 |------|------|------|------|
-| `left` | `Float` | Pixel | 왼쪽 X 좌표 (Screen pixel space) |
+| `left` | `Float` | Pixel | 왼쪽 X 좌표 (content pixel space) |
 | `top` | `Float` | Pixel | 위쪽 Y 좌표 |
 | `right` | `Float` | Pixel | 오른쪽 X 좌표 |
 | `bottom` | `Float` | Pixel | 아래쪽 Y 좌표 |
@@ -875,9 +867,9 @@ data class RectPx(
 | `centerY` (파생) | `Float` | Pixel | `(top + bottom) / 2f` |
 | `center` (파생) | `PointPx` | Pixel | `PointPx(centerX, centerY)` |
 
-**좌표계**: Screen pixel space (DPI 변환 후). Domain Layer 는 EMU (`RectEMU`) 가 SSoT 이며, Pixel 표현이 필요한 경계 (Renderer / Compose 등) 에서 `RectPx` 사용.
+**좌표계**: content pixel space (DPI 변환 후 · 페이지 원점 가산 — 뷰포트 확대 · 이동 전의 캔버스 좌표). Domain Layer 는 EMU (`RectEMU`) 가 SSoT 이며, Pixel 표현이 필요한 경계 (Renderer / Compose 등) 에서 `RectPx` 사용.
 
-**책임**: 픽셀 사각형 표현 — `PositionCalculator.documentToScreenRect` 의 반환 SSoT(`app/src/main/java/com/starpiece/docunote/domain/layout/PositionCalculator.kt:documentToScreenRect`). Hit test 는 **제공하지 않음** — `RectEMU.contains` (EMU 도메인) 가 hit test SSoT.
+**책임**: 픽셀 사각형 표현 — 위치 합성 함수 `pageLocalRectToContentPx` 의 반환 타입(`app/src/main/java/com/starpiece/docunote/presentation/layout/PageLocalContentConversions.kt:pageLocalRectToContentPx`). Hit test 는 **제공하지 않음** — `RectEMU.contains` (EMU 도메인) 가 hit test SSoT.
 
 **Platform-agnostic**: `android.graphics.*` 의존 0. `android.graphics.RectF` / `Rect` 변환은 Presentation Layer extension 이 담당.
 
@@ -916,12 +908,12 @@ data class PointPx(
 
 | 속성 | 타입 | 단위 | 의미 |
 |------|------|------|------|
-| `x` | `Float` | Pixel | X 좌표 (Screen pixel space) |
+| `x` | `Float` | Pixel | X 좌표 (좌표 공간은 아래 "좌표계") |
 | `y` | `Float` | Pixel | Y 좌표 |
 
-**좌표계**: Screen pixel space (DPI 변환 후).
+**좌표계**: 타입이 좌표 공간을 정하지 않고 쓰는 쪽이 정한다 — 위치 합성 함수의 반환과 페이지 원점은 content pixel space(DPI 변환 후 · 페이지 원점 가산), 입력 포인터 위치(입력 어댑터가 Compose `Offset` 을 그대로 옮겨 제스처 엔진에 넘기는 값 — `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/GestureBoundaryConversions.kt:toPointPx`)는 screen pixel space(viewport 좌표)다.
 
-**책임**: `PositionCalculator.documentToScreenPixel` 의 반환 SSoT(`app/src/main/java/com/starpiece/docunote/domain/layout/PositionCalculator.kt:documentToScreenPixel`). content↔screen 변환은 `TransformState.contentToScreen` / `screenToContent`(`app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:TransformState`) 가 `Float` 쌍으로 다루며 `PointPx` 를 반환하지 않는다. `screenToDocumentPixel` 은 없다. `RectPx.center` 반환 타입.
+**책임**: 위치 합성 함수 `pageLocalToContentPx` 의 반환 타입(`app/src/main/java/com/starpiece/docunote/presentation/layout/PageLocalContentConversions.kt:pageLocalToContentPx`) · 페이지 원점(`pageOriginContentPx`)의 값 타입. content↔screen 변환은 `TransformState.contentToScreen` / `screenToContent`(`app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:TransformState`) 가 `Float` 쌍으로 다루며 `PointPx` 를 반환하지 않는다. `screenToDocumentPixel` 은 없다. `RectPx.center` 반환 타입.
 
 **Platform-agnostic**: `android.graphics.*` 의존 0. `android.graphics.PointF` 변환은 Presentation Layer extension 이 담당.
 
@@ -944,25 +936,25 @@ data class PointPx(
 |------|-----|
 | 좌표 타입 (EMU) | **`Long`** — `RectEMU` / `PointEMU` / `StrokePoint` |
 | 좌표 타입 (Pixel) | `Float` — `RectPx` / `PointPx` |
-| 좌표 범위 (Long) | `Long.MIN_VALUE` ~ `Long.MAX_VALUE` (StrokePoint 전 범위 허용. `RectEMU` 는 `validate()` 로 `[0, MAX_EMU_COORDINATE]` 제한) |
-| 좌표 범위 (Float) | `Float.MIN_VALUE` ~ `Float.MAX_VALUE` (Screen pixel space — 비음수 권장, 강제 검증 없음) |
+| 좌표 범위 (Long) | `Long.MIN_VALUE` ~ `Long.MAX_VALUE` (`RectEMU` · `PointEMU` · `StrokePoint` 모두 범위 검증 없음 — 음수는 owner page 밖 돌출) |
+| 좌표 범위 (Float) | `Float.MIN_VALUE` ~ `Float.MAX_VALUE` (강제 검증 없음) |
 | 변환 상수 | `EMU_PER_INCH: Int = 914,400`, `EMU_PER_CM: Int = 360,000`, `EMU_PER_PT: Int = 12,700` (`app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem`) |
 | 변환 함수 | `CoordinateSystem.emuToPixel(emu: Long, dpi: Float): Float`, `CoordinateSystem.pixelToEMU(pixel: Float, dpi: Float): Long`, `CoordinateSystem.pointToEMU(point: Float): Long` 등 |
-| 최대 좌표 (EMU) | `MAX_EMU_COORDINATE` (`app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateValidator.kt:MAX_EMU_COORDINATE`, `Long`) |
 | 좌표 원점 (Page-local EMU) | Page 좌상단 = `(0L, 0L)` — `RectEMU` / `PointEMU` / `StrokePoint` |
-| 좌표 원점 (Screen Pixel) | Screen 좌상단 = `(0f, 0f)` — `RectPx` / `PointPx` |
+| 좌표 원점 (Pixel) | content px = 콘텐츠 캔버스 좌상단 `(0f, 0f)` — `RectPx` / `PointPx`(위치 합성 반환 · 페이지 원점), screen px = viewport 좌상단 `(0f, 0f)` — `PointPx`(입력 포인터 위치) |
 
 **2 좌표계 요약** (본 절은 타입 관점만 다룬다 — page-local ↔ TextBlock-local ↔ … 의 전체 좌표 공간 체인 정본은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §1.5):
 
 1. **Page-local EMU** (`Long`) — `RectEMU` / `PointEMU` / `StrokePoint` — Page 좌상단 = `(0L, 0L)`
-2. **Screen Pixel** (`Float`) — `RectPx` / `PointPx` — Screen 좌상단 = `(0f, 0f)`, DPI 변환 후
+2. **Pixel** (`Float`) — `RectPx` / `PointPx` — content px(콘텐츠 캔버스 좌상단 = `(0f, 0f)`, DPI 변환 · 페이지 원점 가산 후) 또는 screen px(viewport 좌상단 = `(0f, 0f)` — `PointPx` 의 입력 포인터 위치). 픽셀 타입은 공간을 구분하지 않는다
 
 **상세 구현 위치**:
 
 - EMU (Page-local): `app/src/main/java/com/starpiece/docunote/domain/layout/model/RectEMU.kt:RectEMU`, `app/src/main/java/com/starpiece/docunote/domain/layout/model/PointEMU.kt:PointEMU`, `app/src/main/java/com/starpiece/docunote/domain/handwriting/model/StrokePoint.kt:StrokePoint`
 - Pixel: `app/src/main/java/com/starpiece/docunote/domain/layout/model/RectPx.kt:RectPx`, `app/src/main/java/com/starpiece/docunote/domain/layout/model/PointPx.kt:PointPx`
 - 변환 상수 SSoT: `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem`
-- 검증: `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateValidator.kt:CoordinateValidator`
+- 위치 합성: `app/src/main/java/com/starpiece/docunote/presentation/layout/PageLocalContentConversions.kt:pageLocalToContentPx`
+- DPI 인자 검증: `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateValidator.kt:CoordinateValidator`
 - Presentation 변환: `app/src/main/java/com/starpiece/docunote/presentation/layout/AndroidGeometryConversions.kt`
 
 ---
@@ -1216,6 +1208,7 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 | [ADR-0231](/Decisions/ADR-0231-상주재계획계기는원본구성변화와저장소의고정전환신호다) | 상주 재계획 계기는 원본 구성 변화와 저장소의 고정 전환 신호다 | §12.4 `pinTransitions`(문서 변경 없는 고정 ↔ 상주 전환 횟수)가 포트에 있는 근거 |
 | [ADR-0232](/Decisions/ADR-0232-상주계획은지연계획과저장소세대로검증하는페이지기억을쓴다) | 상주 계획은 지연 계획과 저장소 세대로 검증하는 페이지 기억을 쓴다 | §12.4 `residencyGeneration` · `evictExcept` 반환값, §12.5 무게 함수 · `pinnedTotal` 입력이 있는 근거 |
 | [ADR-0247](/Decisions/ADR-0247-편집화면원본이미지비트맵은그리기밖에서디코드하고준비전에는LOD를그린다) | 편집 화면 원본 이미지 비트맵은 그리기 밖에서 디코드하고 준비 전에는 LOD 를 그린다 | §12.3 이미지 LOD 를 원본 비트맵이 준비되기 전에도 화면이 쓴다는 쓰임, §3.9.3 `ImageElement.lod` 행 · §11 LOD 용어의 쓰임 문면 |
+| [ADR-0254](/Decisions/ADR-0254-pagelocal좌표를content픽셀에놓는위치계산은공개위치합성함수하나가맡는다) | page-local 좌표를 content 픽셀에 놓는 위치 계산은 공개 위치 합성 함수 하나가 맡는다 | §3.13.1 `RectEMU` 에 값 범위 검증이 없고(음수 = owner page 밖 돌출) §3.13.6 에 최대 EMU 좌표가 없는 근거, §3.13.4 · §3.13.5 픽셀 타입이 위치 합성 함수의 반환 타입인 근거 |
 
 ---
 
@@ -1264,7 +1257,7 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 | `ElementPagePlacement` (배치 경계의 페이지 사각형 평행 이동 산식) | Layout ([LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §19) | `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:ElementPagePlacement` |
 | `LineInkExtent` (선 잉크 돌출량 산식) | Shape ([Shape Spec](/Specs/shape/docunote-shape-spec) §2.8) | `app/src/main/java/com/starpiece/docunote/domain/shape/model/LineInkExtent.kt:LineInkExtent` |
 
-`RectPx` / `PointPx` (§3.13.4 / §3.13.5) 는 본 문서가 정의 정본이나 `domain/document` 코드가 import 하지 않으므로 Outbound 가 아니다. `PositionCalculator` / `TransformState` 도 import 0 건이며, `PositionCalculator` 의 규정은 [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec), `TransformState` 의 규정은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §8.6·§20 소관이다.
+`RectPx` / `PointPx` (§3.13.4 / §3.13.5) 는 본 문서가 정의 정본이나 `domain/document` 코드가 import 하지 않으므로 Outbound 가 아니다. `TransformState` 도 import 0 건이며, 위치 합성 함수의 규정은 [Overview](/Overview) §5.2 · [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §8.5.1, `TransformState` 의 규정은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §8.6·§20 소관이다.
 
 `domain/model`(`FontSizePresets`) 과 `domain/exception` 계열도 import 되나, [Overview](/Overview) §4.2 모듈 지도가 두 패키지를 본 모듈(Document Model)에 배정하므로 Outbound 가 아니다. `Logger` 등 로깅 추상에 대한 의존은 없다 (`domain/document` 는 로깅을 호출하지 않는다).
 

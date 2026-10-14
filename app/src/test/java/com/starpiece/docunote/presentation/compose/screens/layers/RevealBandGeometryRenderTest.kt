@@ -29,8 +29,6 @@ import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
-import com.starpiece.docunote.domain.layout.PositionCalculator
-import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
@@ -77,10 +75,8 @@ import com.starpiece.docunote.TestBodies
  * 재사용하므로, `drawPath` 호출 시점에 `Path` 사본과 두께를 뜬다.
  *
  * dpi 는 72f 로 고정한다 — `CoordinateSystem.emuToPixel`/`pointToPixel` 이 `emu / 12,700`·pt 항등이
- * 되어 기대값이 손계산 리터럴로 닫힌다. `positionCalculator` 는 dpi=72 를 그대로 갖는
- * fake([FixedDpiPositionCalculator] — rect·quad 변환이 소비하는 것은 `getDPI()` 뿐이다). fake 는 실
- * 구현체의 음수 EMU 거부를 재현하지 않으므로, owner page 밖 돌출(음수 page-local) 축은 L-S8 이 실
- * [PositionCalculatorImpl] 로 따로 판별한다.
+ * 되어 기대값이 손계산 리터럴로 닫힌다. rect · quad · 획 항이 모두 이 dpi 하나로 환산된다. owner page 밖
+ * 돌출(음수 page-local) 축은 L-S8 이 판별한다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE)
@@ -88,7 +84,6 @@ class RevealBandGeometryRenderTest : BaseTest() {
 
     private val dpi = 72f
     private val mediaContext = RenderMediaContext(target = RenderTarget.Screen, dpi = dpi, bodies = TestBodies.store)
-    private val positionCalculator = FixedDpiPositionCalculator(dpi)
 
     private val pageId = PageId.generate()
     private val ownerTopPx = 500f
@@ -193,7 +188,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
     fun `L-S4 Rect band 는 drawRect 로 그려지고 좌표는 손계산 리터럴과 일치`() {
         val rect = RectEMU(left = 0L, top = 0L, right = 127_000L, bottom = 254_000L)
         val band = RevealHighlightBand(pageId, listOf(RevealBandShape.Rect(rect)))
-        val items = buildRevealDrawItems(listOf(band), pageViewports, positionCalculator, dpi, bodies = TestBodies.store)
+        val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store)
 
         val canvas = mockk<Canvas>(relaxed = true)
         drawRevealHighlightContent(
@@ -217,7 +212,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
     fun `L-S5 factor 가 0 이면 아무것도 그리지 않고, 0 초과면 alpha 가 factor 로 스케일된다`() {
         val rect = RectEMU(left = 0L, top = 0L, right = 127_000L, bottom = 254_000L)
         val band = RevealHighlightBand(pageId, listOf(RevealBandShape.Rect(rect)))
-        val items = buildRevealDrawItems(listOf(band), pageViewports, positionCalculator, dpi, bodies = TestBodies.store)
+        val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store)
 
         val zeroCanvas = mockk<Canvas>(relaxed = true)
         drawRevealHighlightContent(zeroCanvas, items, factor = 0f, peakArgb, Paint(), null, mediaContext)
@@ -235,7 +230,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
     fun `L-S5b 획 경로 alpha 도 factor 로 스케일된다`() {
         val stroke = strokeAt(RectEMU(left = 0L, top = 0L, right = 100_000L, bottom = 100_000L))
         val band = RevealHighlightBand(pageId, revealBandShapes(listOf(stroke)))
-        val items = buildRevealDrawItems(listOf(band), pageViewports, positionCalculator, dpi, bodies = TestBodies.store)
+        val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store)
 
         val paint = Paint()
         val canvas = mockk<Canvas>(relaxed = true)
@@ -248,7 +243,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
     fun `L-S5c 도형 강조 스타일 사본의 fillStyle alpha 도 factor 로 스케일된다`() {
         val shape = rectangleShape(RectEMU(left = 0L, top = 0L, right = 200_000L, bottom = 200_000L))
         val band = RevealHighlightBand(pageId, revealBandShapes(listOf(shape)))
-        val items = buildRevealDrawItems(listOf(band), pageViewports, positionCalculator, dpi, bodies = TestBodies.store)
+        val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store)
 
         val shapeRenderer = mockk<ShapeRenderer>(relaxed = true)
         val elementSlot = slot<ShapeElement>()
@@ -305,7 +300,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
             PageViewport(firstPage, PointPx.ORIGIN),
             PageViewport(afterSecond, PointPx(0f, ownerSecondTopPx))
         )
-        val items = buildRevealDrawItems(geometry!!.bands, viewports, positionCalculator, dpi, bodies = TestBodies.store)
+        val items = buildRevealDrawItems(geometry!!.bands, viewports, dpi, bodies = TestBodies.store)
 
         val canvas = mockk<Canvas>(relaxed = true)
         drawRevealHighlightContent(canvas, items, factor = 1f, peakArgb, Paint(), null, mediaContext)
@@ -323,7 +318,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
             baseWidth = 2f
         )
         val band = RevealHighlightBand(pageId, revealBandShapes(listOf(stroke)))
-        val items = buildRevealDrawItems(listOf(band), pageViewports, positionCalculator, dpi, bodies = TestBodies.store)
+        val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store)
 
         val paint = Paint()
         val canvas = mockk<Canvas>(relaxed = true)
@@ -352,7 +347,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
                 penType = penType
             )
             val band = RevealHighlightBand(pageId, revealBandShapes(listOf(stroke)))
-            val items = buildRevealDrawItems(listOf(band), pageViewports, positionCalculator, dpi, bodies = TestBodies.store)
+            val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store)
 
             val paint = Paint()
             val canvas = mockk<Canvas>(relaxed = true)
@@ -371,7 +366,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
             lineStyle = LineStyle(width = 2f, dashPattern = LineDash.DASH)
         )
         val band = RevealHighlightBand(pageId, revealBandShapes(listOf(shape)))
-        val items = buildRevealDrawItems(listOf(band), pageViewports, positionCalculator, dpi, bodies = TestBodies.store)
+        val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store)
 
         val shapeRenderer = mockk<ShapeRenderer>(relaxed = true)
         val elementSlot = slot<ShapeElement>()
@@ -410,7 +405,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
             transform = ElementTransform(rotation = 90f)
         )
         val band = RevealHighlightBand(pageId, revealBandShapes(listOf(image)))
-        val items = buildRevealDrawItems(listOf(band), pageViewports, positionCalculator, dpi, bodies = TestBodies.store)
+        val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store)
 
         val shapeRenderer = mockk<ShapeRenderer>(relaxed = true)
         val canvas = mockk<Canvas>(relaxed = true)
@@ -462,7 +457,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
     fun `L-S6a shapeRenderer 가 null 이면 도형도 폴백 사각형으로 그려진다`() {
         val shape = rectangleShape(RectEMU(left = 0L, top = 0L, right = 127_000L, bottom = 254_000L))
         val band = RevealHighlightBand(pageId, revealBandShapes(listOf(shape)))
-        val items = buildRevealDrawItems(listOf(band), pageViewports, positionCalculator, dpi, bodies = TestBodies.store)
+        val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store)
 
         val canvas = mockk<Canvas>(relaxed = true)
         drawRevealHighlightContent(canvas, items, factor = 1f, peakArgb, Paint(), null, mediaContext)
@@ -479,7 +474,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
         assertThat(shape.geometry.validate(shape.shapeType)).isFalse()
 
         val band = RevealHighlightBand(pageId, revealBandShapes(listOf(shape)))
-        val items = buildRevealDrawItems(listOf(band), pageViewports, positionCalculator, dpi, bodies = TestBodies.store)
+        val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store)
 
         val shapeRenderer = mockk<ShapeRenderer>(relaxed = true)
         val canvas = mockk<Canvas>(relaxed = true)
@@ -495,7 +490,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
         val stroke = strokeAt(bounds, penType = PenType.ERASER)
 
         val band = RevealHighlightBand(pageId, revealBandShapes(listOf(stroke)))
-        val items = buildRevealDrawItems(listOf(band), pageViewports, positionCalculator, dpi, bodies = TestBodies.store)
+        val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store)
 
         val canvas = mockk<Canvas>(relaxed = true)
         drawRevealHighlightContent(canvas, items, factor = 1f, peakArgb, Paint(), null, mediaContext)
@@ -535,9 +530,9 @@ class RevealBandGeometryRenderTest : BaseTest() {
     fun `L-A1 실 렌더러로 그려지는 ARROW 강조 화살촉은 원본 선 폭 기준 길이를 갖는다`() {
         val shape = arrowShape(lineStyle = LineStyle(width = 2f))
         val band = RevealHighlightBand(pageId, revealBandShapes(listOf(shape)))
-        val items = buildRevealDrawItems(listOf(band), pageViewports, positionCalculator, dpi, bodies = TestBodies.store)
+        val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store)
 
-        val realRenderer = ShapeRendererImpl(dpi = dpi)
+        val realRenderer = ShapeRendererImpl()
         val paths = mutableListOf<Path>()
         val strokeWidths = mutableListOf<Float>()
         val canvas = mockk<Canvas>(relaxed = true)
@@ -566,9 +561,9 @@ class RevealBandGeometryRenderTest : BaseTest() {
     fun `L-A0 대조 — 같은 기하 LINE 은 drawPath 1 회 두께 8`() {
         val shape = arrowShape(lineStyle = LineStyle(width = 2f), shapeType = ShapeType.LINE)
         val band = RevealHighlightBand(pageId, revealBandShapes(listOf(shape)))
-        val items = buildRevealDrawItems(listOf(band), pageViewports, positionCalculator, dpi, bodies = TestBodies.store)
+        val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store)
 
-        val realRenderer = ShapeRendererImpl(dpi = dpi)
+        val realRenderer = ShapeRendererImpl()
         val strokeWidths = mutableListOf<Float>()
         val canvas = mockk<Canvas>(relaxed = true)
         every { canvas.drawPath(any<Path>(), any()) } answers {
@@ -582,20 +577,16 @@ class RevealBandGeometryRenderTest : BaseTest() {
     }
 
     // =================================================================================
-    // L-S8 — owner page 밖(음수 page-local) 돌출 element — 실 PositionCalculator
+    // L-S8 — owner page 밖(음수 page-local) 돌출 element
     // =================================================================================
     //
     // element 는 이동·회전에 clamp 가 없어 owner page 밖으로 돌출할 수 있다(표시 기하가 음수
-    // page-local EMU 가 된다). 실 [PositionCalculatorImpl.documentToScreenPixel] 은 음수 EMU 를
-    // `IllegalArgumentException` 으로 거부하므로, 강조 변환이 그 경로를 타면 Layer 의 `remember` 에서
-    // 예외가 난다. [FixedDpiPositionCalculator] 는 그 전제를 재현하지 않으므로 이 절만 실 구현체를
-    // 쓴다(density 0.45 → dpi 72 — 전제로 단언).
+    // page-local EMU 가 된다). 강조 변환은 그 값을 자르거나 거부하지 않고 음수 px 로 그대로 환산해야
+    // 한다 — 거부하면 Layer 의 `remember` 에서 예외가 나 앱이 멈춘다.
 
     /** L-S8a — 회전으로 page 왼쪽 밖까지 돌출한 이미지 quad. */
     @Test
-    fun `L-S8a page 왼쪽 밖으로 회전 돌출한 이미지 quad 는 실 PositionCalculator 로도 예외 없이 그려진다`() {
-        val realPositionCalculator = PositionCalculatorImpl(screenDensity = 0.45f)
-        assertThat(realPositionCalculator.getDPI()).isEqualTo(72f)
+    fun `L-S8a page 왼쪽 밖으로 회전 돌출한 이미지 quad 는 음수 꼭짓점 그대로 예외 없이 그려진다`() {
         // bounds (0, 2_000_000)-(2_000_000, 5_000_000) 을 90° 회전 — 표시 x 범위는
         // center 1_000_000 ± 반높이 1_500_000 = −500_000 .. 2_500_000 (손계산).
         val image = imageAt(
@@ -606,7 +597,12 @@ class RevealBandGeometryRenderTest : BaseTest() {
         // 판별 전제 — 분류된 quad 에 음수 page-local 꼭짓점이 실제로 있다.
         assertThat((band.shapes.single() as RevealBandShape.Quad).corners.minOf { it.x }).isLessThan(0L)
 
-        val items = buildRevealDrawItems(listOf(band), pageViewports, realPositionCalculator, dpi, bodies = TestBodies.store)
+        val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store)
+        // 손계산: 최소 x 꼭짓점 −500_000 EMU → dpi 72 에서 −500_000 / 12,700 = −39.37008 px(float32 실값).
+        val quadBounds = RectF()
+        (items.single() as RevealDrawItem.QuadItem).path.computeBounds(quadBounds, true)
+        assertThat(quadBounds.left).isWithin(1e-3f).of(-39.37008f)
+
         val canvas = mockk<Canvas>(relaxed = true)
         drawRevealHighlightContent(canvas, items, factor = 1f, peakArgb, Paint(), null, mediaContext)
 
@@ -617,14 +613,12 @@ class RevealBandGeometryRenderTest : BaseTest() {
     /** L-S8b — page 왼쪽 밖으로 이동한 도형의 폴백 사각형(renderer 부재). */
     @Test
     fun `L-S8b page 왼쪽 밖으로 이동한 도형의 폴백 사각형은 음수 좌표 그대로 그려진다`() {
-        val realPositionCalculator = PositionCalculatorImpl(screenDensity = 0.45f)
-        assertThat(realPositionCalculator.getDPI()).isEqualTo(72f)
         val shape = rectangleShape(
             RectEMU(left = 0L, top = 0L, right = 127_000L, bottom = 254_000L),
             transform = ElementTransform(offsetX = -254_000L)
         )
         val band = RevealHighlightBand(pageId, revealBandShapes(listOf(shape)))
-        val items = buildRevealDrawItems(listOf(band), pageViewports, realPositionCalculator, dpi, bodies = TestBodies.store)
+        val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store)
 
         val canvas = mockk<Canvas>(relaxed = true)
         drawRevealHighlightContent(canvas, items, factor = 1f, peakArgb, Paint(), null, mediaContext)
@@ -658,7 +652,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
             pageId,
             listOf(RevealBandShape.Rect(rect)) + revealBandShapes(listOf(stroke, image, shape))
         )
-        val items = buildRevealDrawItems(listOf(band), originViewports, positionCalculator, dpi, bodies = TestBodies.store)
+        val items = buildRevealDrawItems(listOf(band), originViewports, dpi, bodies = TestBodies.store)
 
         val shapeRenderer = mockk<ShapeRenderer>(relaxed = true)
         val canvas = mockk<Canvas>(relaxed = true)
@@ -669,24 +663,4 @@ class RevealBandGeometryRenderTest : BaseTest() {
         verify(exactly = 0) { canvas.translate(0f, any()) }
         verify(exactly = 1) { shapeRenderer.render(canvas, any(), mediaContext, 6f) }
     }
-}
-
-/**
- * dpi 를 그대로 갖는 [PositionCalculator] fake — [CoordinateSystem.emuToPixel] 로 직접 계산한다
- * (`PositionCalculatorImpl` 의 `densityToDpi` 역산 없이 dpi=72 리터럴을 그대로 쓴다).
- */
-private class FixedDpiPositionCalculator(private val dpi: Float) : PositionCalculator {
-    override fun getDPI(): Float = dpi
-
-    override fun documentToScreenPixel(emuX: Long, emuY: Long): PointPx = PointPx(
-        x = CoordinateSystem.emuToPixel(emuX, dpi),
-        y = CoordinateSystem.emuToPixel(emuY, dpi)
-    )
-
-    override fun documentToScreenRect(rect: RectEMU): RectPx = RectPx(
-        left = CoordinateSystem.emuToPixel(rect.left, dpi),
-        top = CoordinateSystem.emuToPixel(rect.top, dpi),
-        right = CoordinateSystem.emuToPixel(rect.right, dpi),
-        bottom = CoordinateSystem.emuToPixel(rect.bottom, dpi)
-    )
 }

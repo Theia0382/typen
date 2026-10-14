@@ -1,11 +1,8 @@
 package com.starpiece.docunote.presentation.library.thumbnail
 
 import com.starpiece.docunote.domain.document.model.Document
-import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
-import com.starpiece.docunote.domain.layout.PositionCalculator
-import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
 import com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer
 import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
 import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
@@ -27,7 +24,7 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
  *
  * # 책임
  *
- * Editor 의 활성 [RenderingPipeline] / [PositionCalculator] / [LayoutEngine] 인스턴스를
+ * Editor 의 활성 [RenderingPipeline] / [LayoutEngine] 인스턴스를
  * 직접 재사용하면 viewport / screenSize / scale 상태가 오염될 위험이 있다.
  * 본 팩토리는 [create] 호출마다 격리된 새 인스턴스 그래프를 생성하여 동시성/멱등성을 보장한다.
  *
@@ -42,24 +39,16 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
  *
  * # DPI SSoT 정책 — 래스터·측정 2 역할
  *
- * 본 팩토리는 썸네일 경로의 **래스터 DPI** 를 **단일 변수 `targetDPI = THUMBNAIL_DPI = 72f`**
- * 에서 파생합니다 — 출력 비트맵의 실제 표면 px 는 이 DPI 와 무관하게 [CanvasThumbnailGenerator]
- * 의 출력 치수(기본 400×560) 로 고정되고, `72f` 는 EMU → page-local px 변환의 DPI 스칼라일 뿐입니다 (표면-정합 fit 은
- * [CanvasThumbnailGenerator] 가 소비, 본 팩토리는 관여하지 않는다 — [com.starpiece.docunote.presentation.export.PdfRenderingStackFactory]
- * 와 동형: 표면 정합은 팩토리 밖 호출자 소유). **측정 DPI** 는 이와 독립인 정준 상수
- * ([com.starpiece.docunote.presentation.layout.CanonicalLayoutDpi.DPI], 값은 같은 72f 이지만
- * 다른 SSoT)로 [PaintPool.measurement] 가 고정하며, `targetDPI` 에서 파생되지 않습니다.
+ * 썸네일 경로의 **래스터 DPI** 는 [THUMBNAIL_DPI](72f) 하나다 — [CanvasThumbnailGenerator] 가 그 값을 매체 문맥
+ * ([com.starpiece.docunote.presentation.rendering.RenderMediaContext.dpi])에 실어 렌더 진입점에 넘긴다. 출력
+ * 비트맵의 실제 표면 px 는 이 DPI 와 무관하게 [CanvasThumbnailGenerator] 의 출력 치수(기본 400×560)로 고정되고,
+ * `72f` 는 EMU → page-local px 변환의 DPI 스칼라일 뿐이다(표면-정합 fit 은 [CanvasThumbnailGenerator] 가 소비, 본
+ * 팩토리는 관여하지 않는다 — [com.starpiece.docunote.presentation.export.PdfRenderingStackFactory] 와 동형). 본
+ * 팩토리가 조립하는 렌더러는 DPI 를 생성 인자로 받지 않고 렌더 시점의 매체 문맥 dpi 를 쓴다 — [TextRendererImpl] 은
+ * 그 dpi 로 래스터 [PaintPool] 을 만들고(글자 크기), 나머지 렌더러는 좌표 · 두께를 그 dpi 로 환산한다.
  *
- * - 1계층 — 래스터 [PaintPool] / [HandwritingRenderer] / [ShapeRendererImpl] /
- *   [ImageRendererImpl] → `targetDPI` 직접 주입 (생성자 인자). [AndroidTextMeasurement] 는
- *   `targetDPI` 가 아니라 측정 [PaintPool] (`PaintPool.measurement`, 정준 DPI)에서 생성한다
- *   — 별도 소유
- * - 2계층 — [TextRendererImpl] → DPI 를 직접 받지 않고 래스터 [PaintPool] 경유로 간접 반영
- * - [PositionCalculatorImpl] → `screenDensity = DpiConstants.dpiToDensity(targetDPI)` 로
- *   등식 역산 주입 → `getDPI() = screenDensity × 160 = targetDPI` 자동 정합
- * - 3계층 — [BackgroundRendererImpl] / [DefaultPageRenderer] / [RenderingPipelineImpl] → DPI 자체
- *   미보유. 호출 시점에 [com.starpiece.docunote.presentation.rendering.RenderMediaContext.dpi]
- *   를 통해 매체별 DPI 가 흡수됩니다.
+ * **측정 DPI** 는 이와 독립인 정준 상수([com.starpiece.docunote.presentation.layout.CanonicalLayoutDpi.DPI], 값은 같은
+ * 72f 이지만 다른 SSoT)로 [PaintPool.measurement] 가 고정하며 [AndroidTextMeasurement] 가 그 풀에서 측정한다.
  *
  * `THUMBNAIL_DPI = 72f` 는 본 팩토리 companion 의 단일 소유이며 [com.starpiece.docunote.presentation.export.PdfRenderingStackFactory.PDF_DPI]
  * 를 import/재사용하지 않는다 — Library → Export 횡단 의존을 막는다. 두 매체의 72 는 각각
@@ -68,15 +57,14 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
  *
  * # PDF 팩토리와의 동형성
  *
- * 조립 순서 18단계 중 12단계는 [com.starpiece.docunote.presentation.export.PdfRenderingStackFactory] 와 문자 단위 동일하다. 위 3계층 분류
- * (1계층 = targetDPI 직접 주입 5곳, 2계층 = PaintPool 경유 간접, 3계층 = DPI 미보유) 역시
- * 두 팩토리가 동형이며, 다른 것은 `targetDPI` 상수의 소유자뿐이다.
+ * 조립 순서는 [com.starpiece.docunote.presentation.export.PdfRenderingStackFactory] 와 동형이고, 두 팩토리 모두
+ * DPI 를 조립에 쓰지 않는다 — 다른 것은 매체 문맥에 실을 래스터 DPI 상수의 소유자뿐이다.
  *
  * # 격리 보장
  *
  * 호출 시마다 새로 생성되는 인스턴스:
  * - [PaintPool], [TextRendererImpl], [AndroidTextMeasurement], [AndroidLineBreaker]
- * - [LayoutEngineImpl], [PositionCalculatorImpl]
+ * - [LayoutEngineImpl]
  * - [HandwritingRenderer], [ShapeRendererImpl], [ImageRendererImpl], [BackgroundRendererImpl]
  * - [DefaultPageRenderer], [RenderingPipelineImpl]
  *
@@ -127,14 +115,10 @@ class ThumbnailRenderingStackFactory(
      * @return 격리된 렌더링 스택 — 렌더 대상은 [ThumbnailRenderingStack.document] 뿐이다
      */
     fun create(document: Document): ThumbnailRenderingStack {
-        // === SSoT: 썸네일 경로의 래스터 DPI 는 본 변수에서 파생 (측정 DPI 는 CanonicalLayoutDpi 별도 소유) ===
-        val targetDPI: Float = THUMBNAIL_DPI                                    // 72f — 진실의 단일 공급원
-        val virtualScreenDensity: Float = DpiConstants.dpiToDensity(targetDPI)  // 0.45f (= 72 / 160)
-
-        // PdfRenderingStackFactory 시그니처 1:1 미러링 (의존성 순서 동일)
+        // PdfRenderingStackFactory 시그니처 1:1 미러링 (의존성 순서 동일). 래스터 DPI(THUMBNAIL_DPI)는
+        // CanvasThumbnailGenerator 가 매체 문맥으로 넘기고, 텍스트 렌더러가 그 dpi 로 래스터 풀을 만든다.
         val measurementPaintPool = PaintPool.measurement(fontResolver)
-        val rasterPaintPool = PaintPool.raster(targetDPI, fontResolver)
-        val textRenderer = TextRendererImpl(rasterPaintPool)
+        val textRenderer = TextRendererImpl { dpi -> PaintPool.raster(dpi, fontResolver) }
         val textMeasurement = AndroidTextMeasurement(measurementPaintPool)
         val lineBreaker = AndroidLineBreaker(textMeasurement)
 
@@ -145,14 +129,11 @@ class ThumbnailRenderingStackFactory(
         // 재-layout 을 렌더 스택 조립 이전으로 — 이 스택의 렌더 대상은 laid-out 문서 하나만이다
         // (표시 경계 자기정합, ADR-0038).
         val laidOutDocument = layoutEngine.layoutDocument(document)
-        val positionCalculator: PositionCalculator = PositionCalculatorImpl(
-            screenDensity = virtualScreenDensity, // SSoT 에서 derive (0.45f) → getDPI() = 72f
-        )
 
         // 5 sub-renderer 인스턴스 (interface 정합)
-        val handwritingRenderer = HandwritingRenderer(targetDPI)
-        val shapeRenderer = ShapeRendererImpl(targetDPI)
-        val imageRenderer = ImageRendererImpl(ImageBitmapCache(), targetDPI)
+        val handwritingRenderer = HandwritingRenderer()
+        val shapeRenderer = ShapeRendererImpl()
+        val imageRenderer = ImageRendererImpl(ImageBitmapCache())
         val backgroundRenderer = BackgroundRendererImpl()
 
         // PageRenderer 표준 구현 — 한 Page 의 합성 (Background → TextFlow → overlays).
@@ -171,7 +152,6 @@ class ThumbnailRenderingStackFactory(
         return ThumbnailRenderingStack(
             pipeline = pipeline,
             layoutEngine = layoutEngine,
-            positionCalculator = positionCalculator,
             document = laidOutDocument,
         )
     }
@@ -195,14 +175,11 @@ class ThumbnailRenderingStackFactory(
  *
  * @property pipeline 격리된 [RenderingPipeline] 인스턴스
  * @property layoutEngine 격리된 [LayoutEngine] 인스턴스 ([RenderingPipeline] 과 의존성 공유)
- * @property positionCalculator 격리된 [PositionCalculator] 인스턴스 (`getDPI() ==`
- *   [ThumbnailRenderingStackFactory.THUMBNAIL_DPI]) — [document] 와 동일 인스턴스를 hold
  * @property document [create] 인자를 [layoutEngine]`.layoutDocument` 로 재-layout 한 산출
  *   — 이 스택의 유일한 렌더 대상
  */
 data class ThumbnailRenderingStack(
     val pipeline: RenderingPipeline,
     val layoutEngine: LayoutEngine,
-    val positionCalculator: PositionCalculator,
     val document: Document,
 )

@@ -166,7 +166,7 @@ private const val TAG = "EditorInputLayer"
  *
  * 본 Composable 은 [com.starpiece.docunote.presentation.compose.screens.EditorCanvas] 의 outer Box
  * 직접 자식으로 placement 된다 — graphicsLayer 외부 → pointer event 좌표가 screen space(zoomed).
- * 좌표 inverse transform 은 [InputCoordinateResolver.contentPixelToPageLocalEMU] 의 transformState /
+ * 좌표 inverse transform 은 [InputCoordinateResolver.screenPixelToPageLocalEMU] 의 transformState /
  * transformOriginScreen pivot lambda cascading 으로 매 호출 fresh read 한다([pointerInput] key 미포함 —
  * key 에 추가하면 gesture 진행 중 awaitEachGesture coroutine 이 self-cancel 된다). [transformStateProvider] /
  * [viewportSizeProvider] 도 같은 이유로 lambda fresh read 만 사용하고 key 에 포함하지 않는다.
@@ -196,10 +196,10 @@ private const val TAG = "EditorInputLayer"
  * @param editorViewModel [EditorViewModel] 인스턴스 — `TextTap` 의 [EditorCommand.MoveCursor] dispatch
  *   진입점, `TextLongPress` 의 [EditorCommand.SelectWordAt] dispatch 진입점, 잉크 스트로크 시작(손글씨
  *   pre-gate)·여백 tap 의 `EditorViewModel.collapseSelectionIfActive` 진입점.
- * @param inputCoordinateResolver [InputCoordinateResolver] 인스턴스 — content-pixel → page-local EMU
+ * @param inputCoordinateResolver [InputCoordinateResolver] 인스턴스 — screen-pixel → page-local EMU
  *   변환의 SSoT 단일 위치 ([resolveHit] / 각 path 가 위임).
  * @param transformStateProvider 현재 [TransformState] 를 제공하는 lambda. outer Box (graphicsLayer
- *   외부) 좌표가 screen space (zoomed) 이므로, [InputCoordinateResolver.contentPixelToPageLocalEMU] 가
+ *   외부) 좌표가 screen space (zoomed) 이므로, [InputCoordinateResolver.screenPixelToPageLocalEMU] 가
  *   호출 시점마다 `transformStateProvider()` 로 fresh read 해 inverse transform 을 적용한다. closure
  *   stale capture 차단을 위해 [pointerInput] key 에 미포함한다(추가 시 gesture 진행 중 self-cancel).
  *   `ViewportTransform` 액션 실행 시 cascade 의 base [TransformState] source 로도 사용한다(매 프레임 fresh
@@ -280,7 +280,7 @@ private const val TAG = "EditorInputLayer"
  * @see ShapeViewModel
  * @see EditorCommand.MoveCursor
  * @see EditorCommand.SelectWordAt
- * @see InputCoordinateResolver.contentPixelToPageLocalEMU
+ * @see InputCoordinateResolver.screenPixelToPageLocalEMU
  * @see com.starpiece.docunote.presentation.compose.screens.EditorCanvas
  */
 @Composable
@@ -1220,12 +1220,12 @@ internal fun textMultiTapUnit(count: Int): TextSelectionUnit = when (count) {
  * 현 element 조작 path 의 handle-우선 → body-resolve → miss 순서를 select 부작용 없이 재현한다.
  * controller 선택과 `select()` 실행은 `ElementGrab` / `ElementTap` 실행 시점에 한다(여기서 미수행).
  *
- * 1. page-agnostic 핸들 판정 — content-pixel → page-local EMU 변환(step2) **앞**에서, 선택된 element 의
+ * 1. page-agnostic 핸들 판정 — screen-pixel → page-local EMU 변환(step2) **앞**에서, 선택된 element 의
  *    owner page 기준 unclamped 좌표([resolveSelfHandle])로 [ElementTransformController.findHandleAt]
  *    를 호출한다. owner page 밖(cross-band — owner 의 주축 앞 · 뒤 page · 문서 주축 범위 밖 / 교차축
  *    page-out)으로 돌출한 핸들도 포착한다. 핸들이 잡히면 [HitTarget.Element] (grabbedHandle non-null).
  *    shape → image 순서 무영향(전역 단일 선택).
- * 2. content-pixel → page-local EMU 변환. miss(어느 page 도 hit X — 문서 주축 범위 밖) → [HitTarget.Empty].
+ * 2. screen-pixel → page-local EMU 변환. miss(어느 page 도 hit X — 문서 주축 범위 밖) → [HitTarget.Empty].
  * 3. self-body 판정 — 선택된 element 의 재-grab body([resolveSelfBody], handle 과 동일한 owner-local
  *    unclamped 사상). hit → [HitTarget.Element] (grabbedHandle null). page 를 넘어선 돌출부(세로·
  *    수평)도 실 기하 안이면 재-grab 된다. 단 문서 주축 범위 밖 down 은 step2 에서 이미 Empty 라 본체는
@@ -1342,10 +1342,10 @@ internal fun resolveHit(
 
     // 2. firstHit — page-local(band-search + page clamp + band-null). 핸들은 위에서 처리됐으므로
     //    이하 body/first-select 전용. page hit 자체가 miss(null) 면 배치할 대상이 없어 Empty.
-    val firstHit = inputCoordinateResolver.contentPixelToPageLocalEMU(
+    val firstHit = inputCoordinateResolver.screenPixelToPageLocalEMU(
         document = documentProvider(),
-        contentX = downPosition.x,
-        contentY = downPosition.y,
+        screenX = downPosition.x,
+        screenY = downPosition.y,
         dpi = dpi,
         transformStateProvider = transformStateProvider,
         transformOriginScreenXProvider = transformOriginScreenXProvider,
@@ -1474,7 +1474,7 @@ private fun resolveSelectionHandle(
  * owner 쌍 산출.
  *
  * owner pageId 는 [ElementTransformController.ephemeralOwnerPageId](render 와 동일 라이브 SSoT
- * 인스턴스)로 식별하고, 좌표는 [InputCoordinateResolver.contentPixelToOwnerPageLocalEMU](clamp
+ * 인스턴스)로 식별하고, 좌표는 [InputCoordinateResolver.screenPixelToOwnerPageLocalEMU](clamp
  * 없음)로 그 owner page 기준 unclamped 로 사상한다. 반환값 자체가 이미 `(pageId, point)` 가 같은
  * 좌표계를 공유하는 clean 쌍이므로, 호출부가 이를 그대로 [GrabBase] 로 소비하면 하류 grab
  * seed([InputCoordinateResolver.pageLocalToContentGlobalEMU])가 pageId 의 페이지 원점을 가산할 때
@@ -1485,9 +1485,9 @@ private fun resolveSelectionHandle(
  *
  * @param controller owner 식별원([ephemeralOwnerPageId])을 제공하는 선택 SSoT controller (shape 또는 image).
  * @param documentProvider 좌표 사상 대상을 제공하는 lambda. 호출 시점 평가 — leaf 인자
- *   위치([InputCoordinateResolver.contentPixelToOwnerPageLocalEMU] 호출식)에서만 `documentProvider()`
+ *   위치([InputCoordinateResolver.screenPixelToOwnerPageLocalEMU] 호출식)에서만 `documentProvider()`
  *   로 역참조하고 지역 고정하지 않는다.
- * @param downPosition down content-pixel 좌표.
+ * @param downPosition down screen-pixel 좌표.
  * @param inputCoordinateResolver owner-page-local unclamped 좌표 사상.
  * @return clean owner 쌍 [GrabBase], owner 미발견이면 null.
  */
@@ -1502,10 +1502,10 @@ private fun resolveSelfOwnerLocal(
     dpi: Float
 ): GrabBase? {
     val ownerPageId = controller.ephemeralOwnerPageId.value ?: return null
-    val ownerLocal = inputCoordinateResolver.contentPixelToOwnerPageLocalEMU(
+    val ownerLocal = inputCoordinateResolver.screenPixelToOwnerPageLocalEMU(
         document = documentProvider(),
-        contentX = downPosition.x,
-        contentY = downPosition.y,
+        screenX = downPosition.x,
+        screenY = downPosition.y,
         ownerPageId = ownerPageId,
         dpi = dpi,
         transformStateProvider = transformStateProvider,
@@ -1524,7 +1524,7 @@ private fun resolveSelfOwnerLocal(
  * 선택 chrome 은 조작 가능). owner pageId 는 [ElementTransformController.ephemeralOwnerPageId](render 와
  * 동일 라이브 SSoT 인스턴스)로 식별한다 — 좌표 **사상 대상**([documentProvider])과 **owner 식별원**(controller 라이브
  * 소스)이 분리돼 있으며, 이 분리는 provider 승격(ADR-0024) 이후에도 유지된다. 선택 element 의 owner
- * page 기준 [InputCoordinateResolver.contentPixelToOwnerPageLocalEMU](clamp 없음)로 down 을 사상해
+ * page 기준 [InputCoordinateResolver.screenPixelToOwnerPageLocalEMU](clamp 없음)로 down 을 사상해
  * [ElementTransformController.findHandleAt] 에 넘긴다. `findHandleAt` 이 mode 로 crop / resize /
  * rotation 핸들을 이미 택일하므로 세 핸들 family 를 1지점에서 공통 커버한다.
  *
@@ -1541,9 +1541,9 @@ private fun resolveSelfOwnerLocal(
  *
  * @param controller 핸들 grab 대상 controller (shape 또는 image). [selectedId] / [ephemeralOwnerPageId](라이브 owner 식별) / [findHandleAt] SSoT.
  * @param documentProvider owner-page-local 좌표 사상 대상을 제공하는 lambda(owner 식별은 controller
- *   라이브 소스가 담당). 호출 시점 평가 — leaf 인자 위치([InputCoordinateResolver.contentPixelToOwnerPageLocalEMU]
+ *   라이브 소스가 담당). 호출 시점 평가 — leaf 인자 위치([InputCoordinateResolver.screenPixelToOwnerPageLocalEMU]
  *   호출식)에서만 `documentProvider()` 로 역참조하고 지역 고정하지 않는다.
- * @param downPosition down content-pixel 좌표.
+ * @param downPosition down screen-pixel 좌표.
  * @param inputCoordinateResolver owner-page-local unclamped 좌표 사상.
  * @param handleRadiusEmu 핸들 판정 반경(EMU) — 호출부가 24 dp 화면 상수를 표시 시점 배율로
  *   역보정([screenLengthToPageLocalEmu])해 넘긴다. 저배율에서 커지고 고배율에서 작아져
@@ -1617,7 +1617,7 @@ private fun resolveSelfHandle(
  *   호출되며, cross-type 단일 선택 불변(전역 최대 1개 선택)으로 동시 hit 후보는 없다.
  * @param documentProvider owner-page-local 좌표 사상 대상을 제공하는 lambda. 호출 시점 평가 — leaf
  *   인자 위치에서만 `documentProvider()` 로 역참조하고 지역 고정하지 않는다.
- * @param downPosition down content-pixel 좌표.
+ * @param downPosition down screen-pixel 좌표.
  * @param inputCoordinateResolver owner-page-local unclamped 좌표 사상.
  * @return self-hit [HitTarget.Element] (`selected = true` — 이미 선택된 element 의 본체), 미발화 시 null.
  */
@@ -1913,7 +1913,7 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
  *
  * # 본문 흡수 path — PEN / PRESSURE_PEN / HIGHLIGHTER
  *
- * 1. **first hit + 시작 게이트** — inputCoordinateResolver.contentPixelToPageLocalEMU 위임. hit
+ * 1. **first hit + 시작 게이트** — inputCoordinateResolver.screenPixelToPageLocalEMU 위임. hit
  *    miss 시 gesture 종료. hit 이 성립해도 그 지점이 [isTapOutsidePageRect] 로 페이지 사각형
  *    밖이면 [onTapOutsidePage] 를 호출하고 gesture 를 종료한다 — 그리기·지우기 시작은 페이지
  *    사각형 안 down 에서만 일어난다. 이 게이트는 ERASER 분기 진입 **앞** 이라 지우개도 함께
@@ -1937,7 +1937,7 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
  *      끝내고 아래 처리를 잇는다. 잉크는 판정과 무관하게 down 에서 바로 그린다.
  *    - **입력 코루틴 취소**(pointerInput key 변경 · composition 이탈 — 위 어느 종료에도 닿지 않고 루프를 벗어남) →
  *      `finally` 의 [HandwritingViewModel.cancelLiveStroke] 로 그리던 획을 거둔다.
- *    - **drag** → [InputCoordinateResolver.contentPixelToOwnerPageLocalEMU](owner=firstHit.pageId)
+ *    - **drag** → [InputCoordinateResolver.screenPixelToOwnerPageLocalEMU](owner=firstHit.pageId)
  *      로 매 프레임 owner-local 로 사상해 절단 없이 continueLiveStroke 한다 — page 밖(음수 포함)
  *      좌표도 그대로 누적된다 — 문서 주축 범위 밖 프레임도 같다(보이지 않는 구간의 점도 누적해 밖으로
  *      나갔다 들어온 획 모양이 남는다). null(owner page 미발견)인 프레임만 건너뛴다. 표시(렌더
@@ -1987,7 +1987,7 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
  * 위 1~4 의 흐름으로 갱신된다.
  *
  * **정합** — eraseStrokeElementsAt / updateEraserCursor 의 좌표 인자는 page-local EMU
- * (firstHit.point.x / firstHit.point.y / hit.point.x / hit.point.y) — content pixel 사용 0.
+ * (firstHit.point.x / firstHit.point.y / hit.point.x / hit.point.y) — screen · content pixel 사용 0.
  * eraserRadius 도 EMU 단위([EraserSize.radiusEmu] 가 pt → EMU 를 맡는다).
  *
  * # firstDown.consume() — caller 책임
@@ -2006,18 +2006,18 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
  * @param handwritingViewModel [HandwritingViewModel] 인스턴스.
  * @param inputCoordinateResolver [InputCoordinateResolver] 인스턴스.
  * @param transformStateProvider 현재 [TransformState] 를 제공하는 lambda (snapshot
- *   `transformState: TransformState` 인자 대신 매 호출 fresh read 를 보장). [InputCoordinateResolver.contentPixelToPageLocalEMU] 의 inverse
+ *   `transformState: TransformState` 인자 대신 매 호출 fresh read 를 보장). [InputCoordinateResolver.screenPixelToPageLocalEMU] 의 inverse
  *   transform 결선을 매 호출 fresh read 로 보장 — closure 안 capture 된 stale snapshot 차단.
  *   본 helper 안 firstHit + drag loop 의 두 호출 site 에 lambda
- *   자체가 cascading 되며, [InputCoordinateResolver.contentPixelToPageLocalEMU] 본문 첫 줄에서
+ *   자체가 cascading 되며, [InputCoordinateResolver.screenPixelToPageLocalEMU] 본문 첫 줄에서
  *   `transformStateProvider()` invoke 가 fresh TransformState 를 산출.
  * @param transformOriginScreenXProvider 화면 변환 layer pivot X in screen pixels
  *   (Px = viewportWidth / 2) 의 fresh read lambda. 본 helper 안 firstHit + drag loop 의 두 호출
- *   site 에 lambda 자체가 cascading — [InputCoordinateResolver.contentPixelToPageLocalEMU] 가
+ *   site 에 lambda 자체가 cascading — [InputCoordinateResolver.screenPixelToPageLocalEMU] 가
  *   [TransformState.screenToContent] inverse pivot 에 직접 공급.
  * @param transformOriginScreenYProvider 화면 변환 layer pivot Y in screen pixels
  *   (Py = viewportHeight / 2) 의 fresh read lambda. 본 helper 안 firstHit + drag loop 의 두 호출
- *   site 에 lambda 자체가 cascading — [InputCoordinateResolver.contentPixelToPageLocalEMU] 가
+ *   site 에 lambda 자체가 cascading — [InputCoordinateResolver.screenPixelToPageLocalEMU] 가
  *   [TransformState.screenToContent] inverse pivot 에 직접 공급.
  * @param dpi content space pixel ↔ EMU 변환의 dpi.
  * @param onTapOutsidePage first hit 이 페이지 사각형 밖(시작 게이트)일 때 호출되는 callback — 호출자가
@@ -2045,16 +2045,16 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
     onTapOutsidePage: () -> Unit,
     fingerPenJudge: FingerPenJudge?
 ): DrawPathEnd {
-    // first hit — content-pixel → page-local EMU 변환.
+    // first hit — screen-pixel → page-local EMU 변환.
     //   outer pointerInput Layer(이 EditorInputLayer — outer Box 직접 자식) 좌표 = screen space (zoomed)
-    //   → InputCoordinateResolver.contentPixelToPageLocalEMU
+    //   → InputCoordinateResolver.screenPixelToPageLocalEMU
     //   의 본문 첫 줄 `transformStateProvider()` invoke 가 fresh TransformState 산출 +
     //   `transformOriginScreenXProvider()` / `transformOriginScreenYProvider()` invoke 가 fresh
     //   screen-px pivot (Px/Py) 산출 → screenToContent inverse 정확 적용 (closure stale capture 차단).
-    val firstHit: PageLocalHit = inputCoordinateResolver.contentPixelToPageLocalEMU(
+    val firstHit: PageLocalHit = inputCoordinateResolver.screenPixelToPageLocalEMU(
         document = documentProvider(),
-        contentX = firstDown.position.x,
-        contentY = firstDown.position.y,
+        screenX = firstDown.position.x,
+        screenY = firstDown.position.y,
         dpi = dpi,
         transformStateProvider = transformStateProvider,
         transformOriginScreenXProvider = transformOriginScreenXProvider,
@@ -2161,10 +2161,10 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
     //   read → screen-px pivot (Px/Py) 로 inverse transform 정확 적용 (gesture 진행 중 zoom
     //   anchor 변화 시점에도 closure stale capture 차단).
     fun appendPoint(change: PointerInputChange, pressure: Float) {
-        val ownerLocal = inputCoordinateResolver.contentPixelToOwnerPageLocalEMU(
+        val ownerLocal = inputCoordinateResolver.screenPixelToOwnerPageLocalEMU(
             document = documentProvider(),
-            contentX = change.position.x,
-            contentY = change.position.y,
+            screenX = change.position.x,
+            screenY = change.position.y,
             ownerPageId = firstHit.pageId,
             dpi = dpi,
             transformStateProvider = transformStateProvider,
@@ -2350,17 +2350,17 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
  *   cancelLiveStroke / updateEraserCursor / clearEraserCursor dispatch 진입점.
  * @param inputCoordinateResolver [InputCoordinateResolver] 인스턴스.
  * @param transformStateProvider 현재 [TransformState] 를 제공하는 lambda (snapshot
- *   `transformState: TransformState` 인자 대신 매 호출 fresh read 를 보장). [InputCoordinateResolver.contentPixelToPageLocalEMU] 의 inverse
+ *   `transformState: TransformState` 인자 대신 매 호출 fresh read 를 보장). [InputCoordinateResolver.screenPixelToPageLocalEMU] 의 inverse
  *   transform 결선을 매 호출 fresh read 로 보장 — 본 helper 안 drag loop 의 호출 site 에 lambda
  *   자체가 cascading. firstHit 산출 시점은 caller ([runStrokePath]) 가 자체 cascading 적용.
  *   gesture 진행 중 zoom / pan 변화 시점에도 closure stale capture 를 차단한다.
  * @param transformOriginScreenXProvider 화면 변환 layer pivot X in screen pixels
  *   (Px = viewportWidth / 2) 의 fresh read lambda. 본 helper 안 drag loop 의 호출 site 에 lambda
- *   자체가 cascading — [InputCoordinateResolver.contentPixelToPageLocalEMU] 가
+ *   자체가 cascading — [InputCoordinateResolver.screenPixelToPageLocalEMU] 가
  *   [TransformState.screenToContent] inverse pivot 에 직접 공급.
  * @param transformOriginScreenYProvider 화면 변환 layer pivot Y in screen pixels
  *   (Py = viewportHeight / 2) 의 fresh read lambda. 본 helper 안 drag loop 의 호출 site 에 lambda
- *   자체가 cascading — [InputCoordinateResolver.contentPixelToPageLocalEMU] 가
+ *   자체가 cascading — [InputCoordinateResolver.screenPixelToPageLocalEMU] 가
  *   [TransformState.screenToContent] inverse pivot 에 직접 공급.
  * @param dpi content space pixel ↔ EMU 변환의 dpi.
  * @param pointerKind 첫 down 의 포인터 종류 — 핸드오프 진행 상태([GestureState.Handwriting])에 싣는다.
@@ -2551,10 +2551,10 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
             //   `transformOriginScreenXProvider()` / `transformOriginScreenYProvider()` invoke fresh
             //   read → screen-px pivot (Px/Py) 로 inverse transform 정확 적용 (gesture 진행 중 zoom
             //   anchor 변화 시점에도 closure stale capture 차단).
-            val hit = inputCoordinateResolver.contentPixelToPageLocalEMU(
+            val hit = inputCoordinateResolver.screenPixelToPageLocalEMU(
                 document = documentProvider(),
-                contentX = change.position.x,
-                contentY = change.position.y,
+                screenX = change.position.x,
+                screenY = change.position.y,
                 dpi = dpi,
                 transformStateProvider = transformStateProvider,
                 transformOriginScreenXProvider = transformOriginScreenXProvider,
@@ -2593,7 +2593,7 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
 }
 
 /**
- * Touch tap 의 content pixel 좌표를 page-local EMU 로 변환하고
+ * Touch tap 의 screen pixel 좌표를 page-local EMU 로 변환하고
  * [EditorCommand.MoveCursor] dispatch + [onTapDispatched] callback 호출의 본문을 분리한다.
  * EditorInputLayer(tap 경로) 가 흡수한다. 페이지 밖 tap — 문서 주축 범위 밖(hit == null) 이거나
  * hit 은 성립하되 페이지 사각형 교차축 밖(editor Spec §18.8·§24.5, [isTapOutsidePageRect]) — 은 [EditorCommand.MoveCursor]
@@ -2603,31 +2603,31 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
  * [EditorCommand.MoveCursor] 가 dispatch 되고 엔진이 활성 selection 을 시작점으로 접으며, 콜백은
  * 결과 무관 호출된다(editor Spec §24.5).
  *
- * `internal` — [dispatchSelectTextAtContentPixel] 과 같은 이유로 테스트가 직접 호출한다.
+ * `internal` — [dispatchSelectTextAtScreenPixel] 과 같은 이유로 테스트가 직접 호출한다.
  *
  * @param documentProvider 현재 [Document] 를 제공하는 lambda. 호출 시점 평가 — leaf 인자 위치에서만
  *   `documentProvider()` 로 역참조하고 지역 고정하지 않는다.
  * @param editorViewModel [EditorViewModel] 인스턴스.
  * @param inputCoordinateResolver [InputCoordinateResolver] 인스턴스.
  * @param transformStateProvider 현재 [TransformState] 를 제공하는 lambda (snapshot
- *   `transformState: TransformState` 인자 대신 매 호출 fresh read 를 보장). [InputCoordinateResolver.contentPixelToPageLocalEMU] 의 inverse
- *   transform 결선을 매 호출 fresh read 로 보장 — tap 의 [contentX] / [contentY] (screen space,
+ *   `transformState: TransformState` 인자 대신 매 호출 fresh read 를 보장). [InputCoordinateResolver.screenPixelToPageLocalEMU] 의 inverse
+ *   transform 결선을 매 호출 fresh read 로 보장 — tap 의 [screenX] / [screenY] (screen space,
  *   zoomed) → content space (unzoomed) 환산 시점에 `transformStateProvider()` invoke 가 fresh
  *   TransformState 산출 (closure stale capture 차단).
  * @param transformOriginScreenXProvider 화면 변환 layer pivot X in screen pixels
- *   (Px = viewportWidth / 2) 의 fresh read lambda — [InputCoordinateResolver.contentPixelToPageLocalEMU]
+ *   (Px = viewportWidth / 2) 의 fresh read lambda — [InputCoordinateResolver.screenPixelToPageLocalEMU]
  *   가 [TransformState.screenToContent] inverse pivot 에 직접 공급.
  * @param transformOriginScreenYProvider 화면 변환 layer pivot Y in screen pixels
- *   (Py = viewportHeight / 2) 의 fresh read lambda — [InputCoordinateResolver.contentPixelToPageLocalEMU]
+ *   (Py = viewportHeight / 2) 의 fresh read lambda — [InputCoordinateResolver.screenPixelToPageLocalEMU]
  *   가 [TransformState.screenToContent] inverse pivot 에 직접 공급.
  * @param dpi content space pixel ↔ EMU 변환의 dpi.
- * @param contentX tap 의 content space x (px). outer Box (graphicsLayer
+ * @param screenX tap 의 screen space x (px). outer Box (graphicsLayer
  *   외부) 의 screen space (zoomed) 좌표를 본 함수가
- *   [inputCoordinateResolver.contentPixelToPageLocalEMU] 에 [transformStateProvider] lambda cascading 으로
+ *   [inputCoordinateResolver.screenPixelToPageLocalEMU] 에 [transformStateProvider] lambda cascading 으로
  *   inverse transform 위임 (fresh read 정합).
- * @param contentY tap 의 content space y (px). outer Box (graphicsLayer
+ * @param screenY tap 의 screen space y (px). outer Box (graphicsLayer
  *   외부) 의 screen space (zoomed) 좌표를 본 함수가
- *   [inputCoordinateResolver.contentPixelToPageLocalEMU] 에 [transformStateProvider] lambda cascading 으로
+ *   [inputCoordinateResolver.screenPixelToPageLocalEMU] 에 [transformStateProvider] lambda cascading 으로
  *   inverse transform 위임 (fresh read 정합).
  * @param pointerType 호출부의 `PointerInputChange.type` — 실제 tap 을 발생시킨 포인터 종류
  *   (Touch / Stylus / Eraser 등). debug 로그에만 소비되며 dispatch 되는 [EditorCommand.MoveCursor]
@@ -2643,7 +2643,7 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
  * @return [EditorCommand.MoveCursor] 를 실제로 dispatch 했으면 `true`(tap 사슬 연결 판정에
  *   쓰인다), 미발생(hit null · 페이지 사각형 밖) 이면 `false`.
  */
-internal fun dispatchTapAtContentPixel(
+internal fun dispatchTapAtScreenPixel(
     documentProvider: () -> Document,
     editorViewModel: EditorViewModel,
     inputCoordinateResolver: InputCoordinateResolver,
@@ -2651,17 +2651,17 @@ internal fun dispatchTapAtContentPixel(
     transformOriginScreenXProvider: () -> Float,
     transformOriginScreenYProvider: () -> Float,
     dpi: Float,
-    contentX: Float,
-    contentY: Float,
+    screenX: Float,
+    screenY: Float,
     pointerType: PointerType,
     onTapDispatched: () -> Unit,
     onTapOutsidePage: () -> Unit,
     resumesEditing: Boolean
 ): Boolean {
-    val hit: PageLocalHit? = inputCoordinateResolver.contentPixelToPageLocalEMU(
+    val hit: PageLocalHit? = inputCoordinateResolver.screenPixelToPageLocalEMU(
         document = documentProvider(),
-        contentX = contentX,
-        contentY = contentY,
+        screenX = screenX,
+        screenY = screenY,
         dpi = dpi,
         transformStateProvider = transformStateProvider,
         transformOriginScreenXProvider = transformOriginScreenXProvider,
@@ -2675,7 +2675,7 @@ internal fun dispatchTapAtContentPixel(
         if (BuildConfig.DEBUG) {
             Log.d(
                 TAG,
-                "tap ignored: no PageLocalHit at content ($contentX, $contentY) — selLifecycle trigger=marginTap collapseIfActive"
+                "tap ignored: no PageLocalHit at screen ($screenX, $screenY) — selLifecycle trigger=marginTap collapseIfActive"
             )
         }
         editorViewModel.collapseSelectionIfActive()
@@ -2685,11 +2685,11 @@ internal fun dispatchTapAtContentPixel(
 
     // 페이지 사각형 밖(editor Spec §24.5 ①) — hit 은 성립(문서 주축 범위 안)하되 교차축 회색인 tap. 주축은
     // hit 성립으로 이미 안이므로 교차축만 판정한다.
-    if (isTapOutsidePageRect(documentProvider, inputCoordinateResolver, hit.pageId, contentX, contentY, dpi, transformStateProvider, transformOriginScreenXProvider, transformOriginScreenYProvider)) {
+    if (isTapOutsidePageRect(documentProvider, inputCoordinateResolver, hit.pageId, screenX, screenY, dpi, transformStateProvider, transformOriginScreenXProvider, transformOriginScreenYProvider)) {
         if (BuildConfig.DEBUG) {
             Log.d(
                 TAG,
-                "tap ignored: outside page rect at content ($contentX, $contentY) — selLifecycle trigger=marginTap collapseIfActive"
+                "tap ignored: outside page rect at screen ($screenX, $screenY) — selLifecycle trigger=marginTap collapseIfActive"
             )
         }
         editorViewModel.collapseSelectionIfActive()
@@ -2725,23 +2725,23 @@ internal fun dispatchTapAtContentPixel(
  * 이미지 배치 누르기의 시작 점 — 누른 곳이 페이지 사각형 안이면 그 페이지와 page-local 점, 밖이면
  * null(그 gesture 는 배치하지 않는다 — 페이지 밖 누르기 무시).
  *
- * "문서 밖인가" 는 band 판정 [InputCoordinateResolver.contentPixelToPageLocalEMU] 의 null 이, 교차축
+ * "문서 밖인가" 는 band 판정 [InputCoordinateResolver.screenPixelToPageLocalEMU] 의 null 이, 교차축
  * 회색은 [isTapOutsidePageRect] 가 가린다 — 도형 그리기 시작 게이트와 같은 판정이다.
  */
 internal fun resolvePlacementStart(
     documentProvider: () -> Document,
     resolver: InputCoordinateResolver,
-    contentX: Float,
-    contentY: Float,
+    screenX: Float,
+    screenY: Float,
     dpi: Float,
     transformStateProvider: () -> TransformState,
     transformOriginScreenXProvider: () -> Float,
     transformOriginScreenYProvider: () -> Float
 ): PlacementPoint? {
-    val hit = resolver.contentPixelToPageLocalEMU(
+    val hit = resolver.screenPixelToPageLocalEMU(
         document = documentProvider(),
-        contentX = contentX,
-        contentY = contentY,
+        screenX = screenX,
+        screenY = screenY,
         dpi = dpi,
         transformStateProvider = transformStateProvider,
         transformOriginScreenXProvider = transformOriginScreenXProvider,
@@ -2751,8 +2751,8 @@ internal fun resolvePlacementStart(
         documentProvider = documentProvider,
         resolver = resolver,
         pageId = hit.pageId,
-        contentX = contentX,
-        contentY = contentY,
+        screenX = screenX,
+        screenY = screenY,
         dpi = dpi,
         transformStateProvider = transformStateProvider,
         transformOriginScreenXProvider = transformOriginScreenXProvider,
@@ -2766,34 +2766,34 @@ internal fun resolvePlacementStart(
  * 페이지 기준 무절단 page-local 점. 빈 문서거나 그 페이지를 찾지 못하면 null(그 프레임을 건너뛴다).
  *
  * 페이지는 element 이동이 쓰는 [pointerBandOf] 로 고른다 — "문서 밖 포인터는 가까운 끝 페이지" 규칙
- * (ADR-0172)을 두 곳에 두지 않는다. 점은 [InputCoordinateResolver.contentPixelToOwnerPageLocalEMU] 로
+ * (ADR-0172)을 두 곳에 두지 않는다. 점은 [InputCoordinateResolver.screenPixelToOwnerPageLocalEMU] 로
  * 자르지 않고 낸다 — 교차축 회색이나 문서 밖에서도 벗어난 축만 배치 산식이 페이지 변에 붙이고 다른 축은
  * 포인터를 따른다.
  */
 internal fun resolvePlacementMove(
     documentProvider: () -> Document,
     resolver: InputCoordinateResolver,
-    contentX: Float,
-    contentY: Float,
+    screenX: Float,
+    screenY: Float,
     dpi: Float,
     transformStateProvider: () -> TransformState,
     transformOriginScreenXProvider: () -> Float,
     transformOriginScreenYProvider: () -> Float
 ): PlacementPoint? {
-    val pointerGlobal = resolver.contentPixelToContentGlobalEMU(
+    val pointerGlobal = resolver.screenPixelToContentGlobalEMU(
         document = documentProvider(),
-        contentX = contentX,
-        contentY = contentY,
+        screenX = screenX,
+        screenY = screenY,
         dpi = dpi,
         transformStateProvider = transformStateProvider,
         transformOriginScreenXProvider = transformOriginScreenXProvider,
         transformOriginScreenYProvider = transformOriginScreenYProvider
     ) ?: return null
     val pageId = pointerBandOf(pointerGlobal, documentProvider, resolver, dpi) ?: return null
-    val point = resolver.contentPixelToOwnerPageLocalEMU(
+    val point = resolver.screenPixelToOwnerPageLocalEMU(
         document = documentProvider(),
-        contentX = contentX,
-        contentY = contentY,
+        screenX = screenX,
+        screenY = screenY,
         ownerPageId = pageId,
         dpi = dpi,
         transformStateProvider = transformStateProvider,
@@ -2804,12 +2804,12 @@ internal fun resolvePlacementMove(
 }
 
 /**
- * hit 이 성립한 지점이 그 페이지 사각형의 **교차축** 밖인지 — [InputCoordinateResolver.contentPixelToOwnerPageLocalEMU]
+ * hit 이 성립한 지점이 그 페이지 사각형의 **교차축** 밖인지 — [InputCoordinateResolver.screenPixelToOwnerPageLocalEMU]
  * (clamp 없음)의 교차축 성분([InputCoordinateResolver.axis] — 상하 = X, 좌우 = Y)을 그 페이지의 교차축
  * 길이와 비교한다. 주축은 hit 성립(소속 판정)으로 이미 안이다 — 주축 성분까지 비교하면 owner 역변환과
  * 소속 판정의 환산 순서 차로 page 경계에서 수 EMU 어긋나 경계 탭 판정이 바뀐다. [Document.findPage] 가
  * null 이면(production 도달 불가 — [pageId] 는 같은 문서에서 나온 hit 의 소속 page 다) false 를 반환한다.
- * [InputCoordinateResolver.contentPixelToOwnerPageLocalEMU] 가 null(빈 pages · owner 미발견)이어도
+ * [InputCoordinateResolver.screenPixelToOwnerPageLocalEMU] 가 null(빈 pages · owner 미발견)이어도
  * false 를 반환한다 — 호출부는 hit == null 선반환 뒤라 production 에서는 도달하지 않는다.
  *
  * @see isPageLocalOutsideSpan
@@ -2818,17 +2818,17 @@ private fun isTapOutsidePageRect(
     documentProvider: () -> Document,
     resolver: InputCoordinateResolver,
     pageId: PageId,
-    contentX: Float,
-    contentY: Float,
+    screenX: Float,
+    screenY: Float,
     dpi: Float,
     transformStateProvider: () -> TransformState,
     transformOriginScreenXProvider: () -> Float,
     transformOriginScreenYProvider: () -> Float
 ): Boolean {
-    val local = resolver.contentPixelToOwnerPageLocalEMU(
+    val local = resolver.screenPixelToOwnerPageLocalEMU(
         document = documentProvider(),
-        contentX = contentX,
-        contentY = contentY,
+        screenX = screenX,
+        screenY = screenY,
         ownerPageId = pageId,
         dpi = dpi,
         transformStateProvider = transformStateProvider,
@@ -2844,17 +2844,17 @@ private fun isTapOutsidePageRect(
 }
 
 /**
- * 텍스트 영역 지점 기반 선택(long-press 단어 · 더블탭 문장 · 트리플탭 문단)의 content pixel
+ * 텍스트 영역 지점 기반 선택(long-press 단어 · 더블탭 문장 · 트리플탭 문단)의 screen pixel
  * 좌표를 page-local EMU 로 변환하고 [unit] 에 맞는 도메인 명령 dispatch + [onDispatched] callback
  * 호출의 본문을 분리한다. `internal` — [executeElementContextMenu] 와 같은 이유로 테스트가
  * 직접 호출한다.
  *
  * [unit] 이 [TextSelectionUnit.Word] 이면 [EditorCommand.SelectWordAt](long-press 어휘 유지 —
  * main/test 호출부 개명을 피한다), 그 밖(Sentence/Paragraph)이면 [EditorCommand.SelectTextUnitAt]
- * 을 dispatch 한다. [dispatchTapAtContentPixel] 과 미발생 두 술어(hit null · 페이지 사각형 밖)가
+ * 을 dispatch 한다. [dispatchTapAtScreenPixel] 과 미발생 두 술어(hit null · 페이지 사각형 밖)가
  * 동일하다 — 미발생 다중 tap 을 단일 tap 처분으로 낙하시키는 호출부가 이 대칭에 기댄다.
  *
- * [dispatchTapAtContentPixel] 과 동형이나, 커서 이동이 아닌 선택 명령을 dispatch 하고
+ * [dispatchTapAtScreenPixel] 과 동형이나, 커서 이동이 아닌 선택 명령을 dispatch 하고
  * `onTapDispatched` 를 호출하지 않는다 — long-press·다중 tap 은 키보드 show/hide 를 하지 않는다
  * (포인터 종류 무관). focus 는 tap 과 같이 호스트의 세션 활성 전이 결선이 요청한다.
  *
@@ -2869,8 +2869,8 @@ private fun isTapOutsidePageRect(
  * @param transformOriginScreenYProvider 화면 변환 layer pivot Y in screen pixels 의
  *   fresh read lambda.
  * @param dpi content space pixel ↔ EMU 변환의 dpi.
- * @param contentX 지점 기반 선택의 content space x (px).
- * @param contentY 지점 기반 선택의 content space y (px).
+ * @param screenX 지점 기반 선택의 screen space x (px).
+ * @param screenY 지점 기반 선택의 screen space y (px).
  * @param pointerType 호출부의 `PointerInputChange.type`. debug 로그에만 소비된다.
  * @param unit 산출할 선택 범위 단위.
  * @param onDispatched 도메인 명령 dispatch 직후 호출되는 callback. hit miss
@@ -2880,7 +2880,7 @@ private fun isTapOutsidePageRect(
  *   밖) 이면 `null`(dispatch 는 suspend 지점 0 으로 Main.immediate 완주하므로 이 반환값은 이
  *   dispatch 하나의 결과다).
  */
-internal fun dispatchSelectTextAtContentPixel(
+internal fun dispatchSelectTextAtScreenPixel(
     documentProvider: () -> Document,
     editorViewModel: EditorViewModel,
     inputCoordinateResolver: InputCoordinateResolver,
@@ -2888,16 +2888,16 @@ internal fun dispatchSelectTextAtContentPixel(
     transformOriginScreenXProvider: () -> Float,
     transformOriginScreenYProvider: () -> Float,
     dpi: Float,
-    contentX: Float,
-    contentY: Float,
+    screenX: Float,
+    screenY: Float,
     pointerType: PointerType,
     unit: TextSelectionUnit,
     onDispatched: () -> Unit
 ): ExecutionOutcome? {
-    val hit: PageLocalHit? = inputCoordinateResolver.contentPixelToPageLocalEMU(
+    val hit: PageLocalHit? = inputCoordinateResolver.screenPixelToPageLocalEMU(
         document = documentProvider(),
-        contentX = contentX,
-        contentY = contentY,
+        screenX = screenX,
+        screenY = screenY,
         dpi = dpi,
         transformStateProvider = transformStateProvider,
         transformOriginScreenXProvider = transformOriginScreenXProvider,
@@ -2911,7 +2911,7 @@ internal fun dispatchSelectTextAtContentPixel(
         if (BuildConfig.DEBUG) {
             Log.d(
                 TAG,
-                "text unit selection ignored: no PageLocalHit at content ($contentX, $contentY) unit=$unit"
+                "text unit selection ignored: no PageLocalHit at screen ($screenX, $screenY) unit=$unit"
             )
         }
         return null
@@ -2920,11 +2920,11 @@ internal fun dispatchSelectTextAtContentPixel(
     // 페이지 사각형 밖 지점 기반 선택은 무시한다(editor Spec §18.8, ADR-0105) — 같은 회색 지점에서
     // tap 은 세션을 종료하는데 지점 기반 선택이 성립해 세션을 활성화하면 가시 모순이 된다.
     // 세션·선택 모두 무변경(collapse 도 호출하지 않는다 — 종료 의도의 표현이 아니다).
-    if (isTapOutsidePageRect(documentProvider, inputCoordinateResolver, hit.pageId, contentX, contentY, dpi, transformStateProvider, transformOriginScreenXProvider, transformOriginScreenYProvider)) {
+    if (isTapOutsidePageRect(documentProvider, inputCoordinateResolver, hit.pageId, screenX, screenY, dpi, transformStateProvider, transformOriginScreenXProvider, transformOriginScreenYProvider)) {
         if (BuildConfig.DEBUG) {
             Log.d(
                 TAG,
-                "text unit selection ignored: outside page rect at content ($contentX, $contentY) unit=$unit"
+                "text unit selection ignored: outside page rect at screen ($screenX, $screenY) unit=$unit"
             )
         }
         return null
@@ -2954,7 +2954,7 @@ internal fun dispatchSelectTextAtContentPixel(
 
 /**
  * 페이지 사각형 한 축 술어 — page-local 한 축 성분이 `[0, spanEmu]`(그 축의 페이지 길이) 밖이면 true.
- * 경계값(`0`·`spanEmu` 자신)은 안. 페이지 원점 차감은 [InputCoordinateResolver.contentPixelToOwnerPageLocalEMU]
+ * 경계값(`0`·`spanEmu` 자신)은 안. 페이지 원점 차감은 [InputCoordinateResolver.screenPixelToOwnerPageLocalEMU]
  * 가 소유한다 — 이 술어는 그 결과를 길이와 비교만 한다.
  */
 internal fun isPageLocalOutsideSpan(localEmu: Long, spanEmu: Long): Boolean =
@@ -2979,7 +2979,7 @@ internal fun isPageLocalOutsideSpan(localEmu: Long, spanEmu: Long): Boolean =
  *
  * # 본문
  *
- * 1. **first hit + 시작 게이트** — [InputCoordinateResolver.contentPixelToPageLocalEMU] 위임. hit
+ * 1. **first hit + 시작 게이트** — [InputCoordinateResolver.screenPixelToPageLocalEMU] 위임. hit
  *    miss 시 gesture 종료(cumulative content 영역 밖 — 도형 그리기 시작 0). hit 이 성립해도 그
  *    지점이 [isTapOutsidePageRect] 로 페이지 사각형 밖이면 [onTapOutsidePage] 를 호출하고
  *    gesture 를 종료한다 — 그리기 시작은 페이지 사각형 안 down 에서만 일어난다.
@@ -3002,7 +3002,7 @@ internal fun isPageLocalOutsideSpan(localEmu: Long, spanEmu: Long): Boolean =
  *      시작한다.
  *    - **입력 코루틴 취소**(pointerInput key 변경 · composition 이탈 — 위 어느 종료에도 닿지 않고 루프를 벗어남) →
  *      `finally` 의 [ShapeViewModel.cancelDrawing] 으로 그리던 도형을 거둔다(취소 — 도형 도구 무장 유지).
- *    - **drag** → [InputCoordinateResolver.contentPixelToOwnerPageLocalEMU](owner=firstHit.pageId)
+ *    - **drag** → [InputCoordinateResolver.screenPixelToOwnerPageLocalEMU](owner=firstHit.pageId)
  *      로 owner-local 무clamp 사상 뒤 owner page 사각형(`ownerPageRectEmu`)으로 축별
  *      `clampTo` — 이탈한 축만 경계에 고정되고 다른 축은 포인터를 그대로 따른다(in-band 는
  *      항등). [ShapeViewModel.updateDrawing] dispatch. 문서 주축 범위 밖 프레임도 같은 축별 clamp —
@@ -3032,17 +3032,17 @@ internal fun isPageLocalOutsideSpan(localEmu: Long, spanEmu: Long): Boolean =
  *   cancelDrawing dispatch 진입점.
  * @param inputCoordinateResolver [InputCoordinateResolver] 인스턴스.
  * @param transformStateProvider 현재 [TransformState] 를 제공하는 lambda (snapshot
- *   `transformState: TransformState` 인자 대신 매 호출 fresh read 를 보장). [InputCoordinateResolver.contentPixelToPageLocalEMU] 의 inverse
+ *   `transformState: TransformState` 인자 대신 매 호출 fresh read 를 보장). [InputCoordinateResolver.screenPixelToPageLocalEMU] 의 inverse
  *   transform 결선을 매 호출 fresh read 로 보장 — 본 helper 안 firstHit + drag loop 의 두 호출
  *   site 에 lambda 자체가 cascading. gesture 진행 중 zoom / pan 변화 시점에도 closure stale
  *   capture 를 차단한다.
  * @param transformOriginScreenXProvider 화면 변환 layer pivot X in screen pixels
  *   (Px = viewportWidth / 2) 의 fresh read lambda. 본 helper 안 firstHit + drag loop 의 두 호출
- *   site 에 lambda 자체가 cascading — [InputCoordinateResolver.contentPixelToPageLocalEMU] 가
+ *   site 에 lambda 자체가 cascading — [InputCoordinateResolver.screenPixelToPageLocalEMU] 가
  *   [TransformState.screenToContent] inverse pivot 에 직접 공급.
  * @param transformOriginScreenYProvider 화면 변환 layer pivot Y in screen pixels
  *   (Py = viewportHeight / 2) 의 fresh read lambda. 본 helper 안 firstHit + drag loop 의 두 호출
- *   site 에 lambda 자체가 cascading — [InputCoordinateResolver.contentPixelToPageLocalEMU] 가
+ *   site 에 lambda 자체가 cascading — [InputCoordinateResolver.screenPixelToPageLocalEMU] 가
  *   [TransformState.screenToContent] inverse pivot 에 직접 공급.
  * @param dpi content space pixel ↔ EMU 변환의 dpi.
  * @param onTapOutsidePage first hit 이 페이지 사각형 밖(시작 게이트)일 때 호출되는 callback — 호출자가
@@ -3069,16 +3069,16 @@ private suspend fun AwaitPointerEventScope.runShapePath(
     touchSlop: Float,
     onTapOutsidePage: () -> Unit
 ): DrawPathEnd {
-    // 1. first hit — content-pixel → page-local EMU 변환.
+    // 1. first hit — screen-pixel → page-local EMU 변환.
     //   outer pointerInput Layer(이 EditorInputLayer — outer Box 직접 자식) 좌표 = screen space (zoomed)
-    //   → InputCoordinateResolver.contentPixelToPageLocalEMU
+    //   → InputCoordinateResolver.screenPixelToPageLocalEMU
     //   의 본문 첫 줄 `transformStateProvider()` invoke 가 fresh TransformState 산출 +
     //   `transformOriginScreenXProvider()` / `transformOriginScreenYProvider()` invoke 가 fresh
     //   screen-px pivot (Px/Py) 산출 → screenToContent inverse 정확 적용 (closure stale capture 차단).
-    val firstHit: PageLocalHit = inputCoordinateResolver.contentPixelToPageLocalEMU(
+    val firstHit: PageLocalHit = inputCoordinateResolver.screenPixelToPageLocalEMU(
         document = documentProvider(),
-        contentX = firstDown.position.x,
-        contentY = firstDown.position.y,
+        screenX = firstDown.position.x,
+        screenY = firstDown.position.y,
         dpi = dpi,
         transformStateProvider = transformStateProvider,
         transformOriginScreenXProvider = transformOriginScreenXProvider,
@@ -3195,10 +3195,10 @@ private suspend fun AwaitPointerEventScope.runShapePath(
                 //   `transformOriginScreenXProvider()` / `transformOriginScreenYProvider()` invoke fresh
                 //   read → screen-px pivot (Px/Py) 로 inverse transform 정확 적용 (gesture 진행 중 zoom
                 //   anchor 변화 시점에도 closure stale capture 차단).
-                val ownerLocal = inputCoordinateResolver.contentPixelToOwnerPageLocalEMU(
+                val ownerLocal = inputCoordinateResolver.screenPixelToOwnerPageLocalEMU(
                     document = documentProvider(),
-                    contentX = change.position.x,
-                    contentY = change.position.y,
+                    screenX = change.position.x,
+                    screenY = change.position.y,
                     ownerPageId = firstHit.pageId,
                     dpi = dpi,
                     transformStateProvider = transformStateProvider,
@@ -3249,7 +3249,7 @@ private fun ownerPageRectEmu(documentProvider: () -> Document, pageId: PageId): 
  * - `ElementCancel` → cancelTransform(원복). consume 0 — 2-finger 승격이면 직후 같은 프레임에서 합성되는
  *   `ViewportTransform` 이 입력을 consume 하고(2-finger 흡수), 시스템 터치 취소([GestureEvent.Cancel])면
  *   떨어짐이 이미 소비된 채 도착한다.
- * - `Deselect` → deselectAll + `dispatchTapAtContentPixel`(해제 + 커서이동) → consume
+ * - `Deselect` → deselectAll + `dispatchTapAtScreenPixel`(해제 + 커서이동) → consume
  *   (`TextTap` 과 동일하게 실효 커서 배치를 확정).
  * - `ElementContextMenu` / `TextLongPress` / `ElementDeselect` → 실행(신호 emit / `SelectWordAt`
  *   dispatch / 해제) 후 consume 0.
@@ -3258,9 +3258,9 @@ private fun ownerPageRectEmu(documentProvider: () -> Document, pageId: PageId): 
  * # 좌표 비대칭 (진행 좌표 = raw px / grab base = EMU)
  *
  * `ElementDragTo.pos` 는 raw screen px 이며, EMU 변환은 본 함수가 실행 시점에 fresh read 한다
- * (drag 중 외부 zoom 변경에도 정확). element drag 는 `contentPixelToContentGlobalEMU`(per-page
+ * (drag 중 외부 zoom 변경에도 정확). element drag 는 `screenPixelToContentGlobalEMU`(per-page
  * clamp 없는 content-global unzoomed EMU 단일 연속 공간)로, 그 외 hit(Text / Handwriting /
- * ShapeDraw)은 `contentPixelToPageLocalEMU`(per-page band-local)로 변환한다. grab base 만 down 시점
+ * ShapeDraw)은 `screenPixelToPageLocalEMU`(per-page band-local)로 변환한다. grab base 만 down 시점
  * 1회 baking 한다.
  *
  * @param event 현재 프레임의 [PointerEvent] (2-finger `ViewportTransform` consume 시 모든 change 를
@@ -3374,14 +3374,14 @@ private fun executeActions(
                 // baking, PointerUp) + TextWithElementSelected(page 안·element 선택, long-press
                 // 로 번지기 전 손을 뗀 tap, PointerUp). 두 갈래 모두 선택을 해제하고 동시에 그
                 // 위치로 텍스트 커서를 이동한다. Deselect(GestureAction.kt) 는 좌표 미보유 data
-                // object 이므로 up 위치 (change.position, PointerUp 의 content-pixel) 를 좌표원으로
+                // object 이므로 up 위치 (change.position, PointerUp 의 screen-pixel) 를 좌표원으로
                 // 사용한다. 이 up-position 은 엔진이 TextTap 에 baking 하는 event.pos 와 동일하므로
                 // TextTap 경로와 좌표원 정합.
-                // dispatchTapAtContentPixel 은 page 밖(hit==null) 시 MoveCursor dispatch 는 0 이지만
+                // dispatchTapAtScreenPixel 은 page 밖(hit==null) 시 MoveCursor dispatch 는 0 이지만
                 // 조건 없이 collapseSelectionIfActive() 를 호출하므로, page 밖 Empty 는
                 // 해제(element) + 텍스트 선택·메뉴 소거(collapse) 가 한 탭에 함께 성립한다.
                 elementControllers?.deselectAll()
-                val deselectDispatched = dispatchTapAtContentPixel(
+                val deselectDispatched = dispatchTapAtScreenPixel(
                     documentProvider = documentProvider,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = inputCoordinateResolver,
@@ -3389,8 +3389,8 @@ private fun executeActions(
                     transformOriginScreenXProvider = transformOriginScreenXProvider,
                     transformOriginScreenYProvider = transformOriginScreenYProvider,
                     dpi = dpi,
-                    contentX = change.position.x,
-                    contentY = change.position.y,
+                    screenX = change.position.x,
+                    screenY = change.position.y,
                     pointerType = change.type,
                     onTapDispatched = onTapDispatched,
                     onTapOutsidePage = onTapOutsidePage,
@@ -3405,7 +3405,7 @@ private fun executeActions(
 
             // ── Text ────────────────────────────────────────────────────────────────
             is GestureAction.TextTap -> {
-                val tapDispatched = dispatchTapAtContentPixel(
+                val tapDispatched = dispatchTapAtScreenPixel(
                     documentProvider = documentProvider,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = inputCoordinateResolver,
@@ -3413,8 +3413,8 @@ private fun executeActions(
                     transformOriginScreenXProvider = transformOriginScreenXProvider,
                     transformOriginScreenYProvider = transformOriginScreenYProvider,
                     dpi = dpi,
-                    contentX = action.pos.x,
-                    contentY = action.pos.y,
+                    screenX = action.pos.x,
+                    screenY = action.pos.y,
                     pointerType = change.type,
                     onTapDispatched = onTapDispatched,
                     onTapOutsidePage = onTapOutsidePage,
@@ -3429,7 +3429,7 @@ private fun executeActions(
 
             is GestureAction.TextLongPress -> {
                 onTextSelectionDispatching()
-                val outcome = dispatchSelectTextAtContentPixel(
+                val outcome = dispatchSelectTextAtScreenPixel(
                     documentProvider = documentProvider,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = inputCoordinateResolver,
@@ -3437,8 +3437,8 @@ private fun executeActions(
                     transformOriginScreenXProvider = transformOriginScreenXProvider,
                     transformOriginScreenYProvider = transformOriginScreenYProvider,
                     dpi = dpi,
-                    contentX = action.pos.x,
-                    contentY = action.pos.y,
+                    screenX = action.pos.x,
+                    screenY = action.pos.y,
                     pointerType = change.type,
                     unit = TextSelectionUnit.Word,
                     onDispatched = onTextSelectionDispatched
@@ -3514,8 +3514,8 @@ private fun executeActions(
                 val start = resolvePlacementStart(
                     documentProvider = documentProvider,
                     resolver = inputCoordinateResolver,
-                    contentX = action.pos.x,
-                    contentY = action.pos.y,
+                    screenX = action.pos.x,
+                    screenY = action.pos.y,
                     dpi = dpi,
                     transformStateProvider = transformStateProvider,
                     transformOriginScreenXProvider = transformOriginScreenXProvider,
@@ -3529,8 +3529,8 @@ private fun executeActions(
                     resolvePlacementMove(
                         documentProvider = documentProvider,
                         resolver = inputCoordinateResolver,
-                        contentX = action.pos.x,
-                        contentY = action.pos.y,
+                        screenX = action.pos.x,
+                        screenY = action.pos.y,
                         dpi = dpi,
                         transformStateProvider = transformStateProvider,
                         transformOriginScreenXProvider = transformOriginScreenXProvider,
@@ -3615,7 +3615,7 @@ private fun executeActions(
             is GestureAction.TextMultiTap -> {
                 val unit = textMultiTapUnit(action.count)
                 onTextSelectionDispatching()
-                val outcome = dispatchSelectTextAtContentPixel(
+                val outcome = dispatchSelectTextAtScreenPixel(
                     documentProvider = documentProvider,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = inputCoordinateResolver,
@@ -3623,8 +3623,8 @@ private fun executeActions(
                     transformOriginScreenXProvider = transformOriginScreenXProvider,
                     transformOriginScreenYProvider = transformOriginScreenYProvider,
                     dpi = dpi,
-                    contentX = action.pos.x,
-                    contentY = action.pos.y,
+                    screenX = action.pos.x,
+                    screenY = action.pos.y,
                     pointerType = change.type,
                     unit = unit,
                     onDispatched = onTextSelectionDispatched
@@ -3636,11 +3636,11 @@ private fun executeActions(
                         Log.d(TAG, "TextMultiTap count=${action.count} unit=$unit")
                     }
                 } else {
-                    // 미발생(hit null · 페이지 사각형 밖) — dispatchTapAtContentPixel 과 같은 두
+                    // 미발생(hit null · 페이지 사각형 밖) — dispatchTapAtScreenPixel 과 같은 두
                     //   술어라 단일 tap 처분(collapseSelectionIfActive + onTapOutsidePage)으로
                     //   낙하한다. 이 낙하는 tap 사슬을 잇지 않는다(같은 두 술어에서 이 함수도
                     //   항상 false 를 반환한다).
-                    dispatchTapAtContentPixel(
+                    dispatchTapAtScreenPixel(
                         documentProvider = documentProvider,
                         editorViewModel = editorViewModel,
                         inputCoordinateResolver = inputCoordinateResolver,
@@ -3648,8 +3648,8 @@ private fun executeActions(
                         transformOriginScreenXProvider = transformOriginScreenXProvider,
                         transformOriginScreenYProvider = transformOriginScreenYProvider,
                         dpi = dpi,
-                        contentX = action.pos.x,
-                        contentY = action.pos.y,
+                        screenX = action.pos.x,
+                        screenY = action.pos.y,
                         pointerType = change.type,
                         onTapDispatched = onTapDispatched,
                         onTapOutsidePage = onTapOutsidePage,
@@ -3867,10 +3867,10 @@ internal fun executeSelectionDragFrame(
 
     // ③ grab 오프셋 보상 → ExtendSelection (② 의 pan 이 있었다면 그 뒤 transform 을 fresh read).
     val target = PointPx(pointerPx.x - grabOffset.x, pointerPx.y - grabOffset.y)
-    val hit = inputCoordinateResolver.contentPixelToPageLocalEMU(
+    val hit = inputCoordinateResolver.screenPixelToPageLocalEMU(
         document = documentProvider(),
-        contentX = target.x,
-        contentY = target.y,
+        screenX = target.x,
+        screenY = target.y,
         dpi = dpi,
         transformStateProvider = transformStateProvider,
         transformOriginScreenXProvider = transformOriginScreenXProvider,
@@ -4210,10 +4210,10 @@ internal fun executeElementDrag(
     val previousHit = session.previousHit ?: return
     val grabHit = session.grabHit ?: return
 
-    val curHit = inputCoordinateResolver.contentPixelToContentGlobalEMU(
+    val curHit = inputCoordinateResolver.screenPixelToContentGlobalEMU(
         document = documentProvider(),
-        contentX = pos.x,
-        contentY = pos.y,
+        screenX = pos.x,
+        screenY = pos.y,
         dpi = dpi,
         transformStateProvider = transformStateProvider,
         transformOriginScreenXProvider = transformOriginScreenXProvider,
@@ -4292,7 +4292,7 @@ internal fun executeElementDrag(
  * (grab 시점 grab 지점 band 로 seed)이며 매 프레임 갱신한다.
  *
  * Δ원점은 [InputCoordinateResolver.pageOriginDeltaEmu] 가 낸다 — 다른 원점 소비 경로
- * ([InputCoordinateResolver.contentPixelToOwnerPageLocalEMU] / [InputCoordinateResolver.pageLocalToContentGlobalEMU])와
+ * ([InputCoordinateResolver.screenPixelToOwnerPageLocalEMU] / [InputCoordinateResolver.pageLocalToContentGlobalEMU])와
  * 같은 역할 기준 환산 순서(교차축은 각 원점을 EMU 화한 뒤 감산, 주축은 px 차를 먼저 구한 뒤 EMU 화)라
  * 입력 계층에 좌표 환산 순서가 없다. session anchor
  * ([ElementManipulationSession.grabHit] / [ElementManipulationSession.previousHit] /
@@ -4324,7 +4324,7 @@ private fun reattributeOwnerToPointerBand(
 }
 
 /**
- * content-global EMU 점이 놓인 band(주축 누적으로 고른 page) — [InputCoordinateResolver.contentPixelToNearestPageLocalEMU]
+ * content-global EMU 점이 놓인 band(주축 누적으로 고른 page) — [InputCoordinateResolver.screenPixelToNearestPageLocalEMU]
  * 를 IDENTITY transform 으로 불러(content pixel 이 곧 content-global) 그 `pageId` 를 돌려준다. band 는
  * 주축 위치로만 정해지므로 교차축이 크기가 작은 페이지 옆 회색이어도 그 줄의 페이지다. 점이 문서 주축 범위
  * 밖이면 가까운 끝 페이지(주축 시작 앞 → 첫 page, 끝 뒤 → 마지막 page)다 — 이동 중 포인터가 한 프레임에
@@ -4337,10 +4337,10 @@ private fun pointerBandOf(
     inputCoordinateResolver: InputCoordinateResolver,
     dpi: Float
 ): PageId? =
-    inputCoordinateResolver.contentPixelToNearestPageLocalEMU(
+    inputCoordinateResolver.screenPixelToNearestPageLocalEMU(
         document = documentProvider(),
-        contentX = CoordinateSystem.emuToPixel(pointGlobal.x, dpi),
-        contentY = CoordinateSystem.emuToPixel(pointGlobal.y, dpi),
+        screenX = CoordinateSystem.emuToPixel(pointGlobal.x, dpi),
+        screenY = CoordinateSystem.emuToPixel(pointGlobal.y, dpi),
         dpi = dpi,
         transformStateProvider = { TransformState.IDENTITY },
         transformOriginScreenXProvider = { 0f },

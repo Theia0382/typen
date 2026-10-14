@@ -2,7 +2,6 @@ package com.starpiece.docunote.presentation.export
 
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.layout.LayoutEngine
-import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 
 /**
@@ -19,8 +18,8 @@ import com.starpiece.docunote.presentation.rendering.RenderingPipeline
  * # 격리 보장
  *
  * - 매 PDF Export 호출마다 [PdfRenderingStackFactory.create] 가 새 인스턴스 그래프를
- *   생성합니다. Editor 의 활성 [RenderingPipeline] / [PositionCalculator] /
- *   [LayoutEngine] 인스턴스는 절대 재사용하지 않습니다.
+ *   생성합니다. Editor 의 활성 [RenderingPipeline] / [LayoutEngine] 인스턴스는 절대 재사용하지
+ *   않습니다.
  * - viewport / screenSize / scale 상태가 격리되어 동시성 / 멱등성을 보장합니다.
  *
  * # [document] — 유일한 렌더 대상
@@ -42,8 +41,6 @@ import com.starpiece.docunote.presentation.rendering.RenderingPipeline
  *
  * @property pipeline 격리된 [RenderingPipeline] 인스턴스
  * @property layoutEngine 격리된 [LayoutEngine] 인스턴스 ([RenderingPipeline] 과 의존성 공유)
- * @property positionCalculator 격리된 [PositionCalculator] 인스턴스 (`getDPI() ==`
- *   [PdfRenderingStackFactory.PDF_DPI]) — 문서를 보유하지 않고 density 만 보유한다
  * @property document [create] 인자를 [layoutEngine]`.layoutDocument` 로 재-layout 한 산출
  *   — 이 스택의 유일한 렌더 대상
  *
@@ -53,6 +50,5 @@ import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 data class PdfRenderingStack(
     val pipeline: RenderingPipeline,
     val layoutEngine: LayoutEngine,
-    val positionCalculator: PositionCalculator,
     val document: Document,
 )

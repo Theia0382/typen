@@ -3,7 +3,6 @@ package com.starpiece.docunote.presentation.compose.screens.layers
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.PageId
-import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
 import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.rendering.PageViewport
@@ -13,17 +12,17 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * [computePageLocalScreenRects] 좌표 산식 검증(리터럴 오라클) — [SelectionLayer] 가 쓰는 page
+ * [computePageLocalContentRects] 좌표 산식 검증(리터럴 오라클) — [SelectionLayer] 가 쓰는 page
  * culling·`pageOriginContentPx` 가산 산식의 단일 소유처.
  *
- * `PositionCalculatorImpl` 는 실 프로덕션 구현을 그대로 쓰되, 기대 픽셀 값은 dpi 160 전제
- * 하에서 미리 계산한 상수로 고정한다 — `SelectionLayerScreenRectTest`(`computeSelectionScreenRects`
+ * 위치 계산은 실 프로덕션 함수를 그대로 쓰되, 기대 픽셀 값은 dpi 160 전제
+ * 하에서 미리 계산한 상수로 고정한다 — `SelectionLayerContentRectTest`(`computeSelectionContentRects`
  * 가 본 함수로 위임하기 전부터 있던 동형 리터럴 오라클)와 같은 기하·리터럴을 쓴다.
  */
 @RunWith(RobolectricTestRunner::class)
-class PageLocalScreenRectsTest : BaseTest() {
+class PageLocalContentRectsTest : BaseTest() {
 
-    private val positionCalculator = PositionCalculatorImpl(screenDensity = 1.0f)
+    private val dpi = 160f
 
     /** 1,000,000 EMU / 500,000 EMU 를 dpi 160 으로 미리 계산한 리터럴(허용 오차 0.01px). */
     private val rightPx = 174.97813f
@@ -35,19 +34,19 @@ class PageLocalScreenRectsTest : BaseTest() {
         val page1Viewport = PageViewport(page = document.pages[0], pageOriginContentPx = PointPx.ORIGIN)
         val rect = RectEMU(left = 0L, top = 0L, right = 1_000_000L, bottom = 500_000L)
 
-        val result = computePageLocalScreenRects(
+        val result = computePageLocalContentRects(
             pageId = document.pages[0].id,
             rects = listOf(rect),
             pageViewports = listOf(page1Viewport),
-            positionCalculator = positionCalculator
+            dpi = dpi
         )
 
         assertThat(result).hasSize(1)
-        val screenRect = result.single()
-        assertThat(screenRect.left).isWithin(0.01f).of(0f)
-        assertThat(screenRect.top).isWithin(0.01f).of(0f)
-        assertThat(screenRect.right).isWithin(0.01f).of(rightPx)
-        assertThat(screenRect.bottom).isWithin(0.01f).of(bottomPx)
+        val contentRect = result.single()
+        assertThat(contentRect.left).isWithin(0.01f).of(0f)
+        assertThat(contentRect.top).isWithin(0.01f).of(0f)
+        assertThat(contentRect.right).isWithin(0.01f).of(rightPx)
+        assertThat(contentRect.bottom).isWithin(0.01f).of(bottomPx)
     }
 
     /**
@@ -64,17 +63,17 @@ class PageLocalScreenRectsTest : BaseTest() {
         )
         val sameRect = RectEMU(left = 0L, top = 0L, right = 1_000_000L, bottom = 500_000L)
 
-        val resultPage1 = computePageLocalScreenRects(
+        val resultPage1 = computePageLocalContentRects(
             pageId = document.pages[0].id,
             rects = listOf(sameRect),
             pageViewports = pageViewports,
-            positionCalculator = positionCalculator
+            dpi = dpi
         )
-        val resultPage2 = computePageLocalScreenRects(
+        val resultPage2 = computePageLocalContentRects(
             pageId = document.pages[1].id,
             rects = listOf(sameRect),
             pageViewports = pageViewports,
-            positionCalculator = positionCalculator
+            dpi = dpi
         )
 
         assertThat(resultPage1).hasSize(1)
@@ -110,19 +109,19 @@ class PageLocalScreenRectsTest : BaseTest() {
         val pageViewport = PageViewport(page = document.pages[0], pageOriginContentPx = origin)
         val rect = RectEMU(left = 0L, top = 0L, right = 1_000_000L, bottom = 500_000L)
 
-        val result = computePageLocalScreenRects(
+        val result = computePageLocalContentRects(
             pageId = document.pages[0].id,
             rects = listOf(rect),
             pageViewports = listOf(pageViewport),
-            positionCalculator = positionCalculator
+            dpi = dpi
         )
 
         assertThat(result).hasSize(1)
-        val screenRect = result.single()
-        assertThat(screenRect.left).isWithin(0.01f).of(37f)
-        assertThat(screenRect.top).isWithin(0.01f).of(500f)
-        assertThat(screenRect.right).isWithin(0.01f).of(rightPx + 37f)
-        assertThat(screenRect.bottom).isWithin(0.01f).of(bottomPx + 500f)
+        val contentRect = result.single()
+        assertThat(contentRect.left).isWithin(0.01f).of(37f)
+        assertThat(contentRect.top).isWithin(0.01f).of(500f)
+        assertThat(contentRect.right).isWithin(0.01f).of(rightPx + 37f)
+        assertThat(contentRect.bottom).isWithin(0.01f).of(bottomPx + 500f)
     }
 
     @Test
@@ -130,11 +129,11 @@ class PageLocalScreenRectsTest : BaseTest() {
         val document = RenderingFixtures.buildMultiPermanentPageDocument(pageCount = 1)
         val page1Viewport = PageViewport(page = document.pages[0], pageOriginContentPx = PointPx.ORIGIN)
 
-        val result = computePageLocalScreenRects(
+        val result = computePageLocalContentRects(
             pageId = PageId.generate(), // pageViewports 에 없는 pageId
             rects = listOf(RectEMU(left = 0L, top = 0L, right = 1_000_000L, bottom = 500_000L)),
             pageViewports = listOf(page1Viewport),
-            positionCalculator = positionCalculator
+            dpi = dpi
         )
 
         assertThat(result).isEmpty()
@@ -145,11 +144,11 @@ class PageLocalScreenRectsTest : BaseTest() {
         val document = RenderingFixtures.buildMultiPermanentPageDocument(pageCount = 1)
         val page1Viewport = PageViewport(page = document.pages[0], pageOriginContentPx = PointPx.ORIGIN)
 
-        val result = computePageLocalScreenRects(
+        val result = computePageLocalContentRects(
             pageId = document.pages[0].id,
             rects = emptyList(),
             pageViewports = listOf(page1Viewport),
-            positionCalculator = positionCalculator
+            dpi = dpi
         )
 
         assertThat(result).isEmpty()

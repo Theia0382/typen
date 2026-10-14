@@ -2,6 +2,7 @@ package com.starpiece.docunote.presentation.shape.rendering
 
 import android.graphics.Canvas
 import android.graphics.Path
+import android.graphics.RectF
 import android.util.LruCache
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
@@ -32,7 +33,7 @@ import com.starpiece.docunote.TestBodies
 @RunWith(RobolectricTestRunner::class)
 class ShapeRendererImplCacheKeyTest : BaseTest() {
 
-    private val renderer = ShapeRendererImpl(dpi = 320f)
+    private val renderer = ShapeRendererImpl()
 
     private val mediaContext = RenderMediaContext(
         target = RenderTarget.Screen,
@@ -51,8 +52,8 @@ class ShapeRendererImplCacheKeyTest : BaseTest() {
     private fun geometrySignature(element: ShapeElement): String =
         ShapeRendererImplTestSupport.geometrySignature(renderer, element)
 
-    private fun cacheKey(element: ShapeElement): String =
-        ShapeRendererImplTestSupport.cacheKey(renderer, element)
+    private fun cacheKey(element: ShapeElement, dpi: Float = 320f): String =
+        ShapeRendererImplTestSupport.cacheKey(renderer, element, dpi)
 
     private fun pathCache(): LruCache<String, WeakReference<Path>> =
         ShapeRendererImplTestSupport.pathCache(renderer)
@@ -102,11 +103,34 @@ class ShapeRendererImplCacheKeyTest : BaseTest() {
     // ========== cacheKey ==========
 
     @Test
-    fun `cacheKey 는 id 와 geometry 서명을 결합한다`() {
+    fun `cacheKey 는 id 와 geometry 서명과 dpi 비트를 결합한다`() {
         val id = ElementId.generate()
         val element = rectShape(id, 0, 0, 1000, 1000)
 
-        assertThat(cacheKey(element)).isEqualTo("${id.raw}#${geometrySignature(element)}")
+        // 320f 의 IEEE 754 비트 = 0x43A00000 = 1134559232 (손계산 리터럴).
+        assertThat(cacheKey(element, dpi = 320f)).isEqualTo("${id.raw}#${geometrySignature(element)}#1134559232")
+    }
+
+    /**
+     * 같은 도형 · 같은 인스턴스라도 dpi 가 다르면 key 가 다르고, 경로는 그 dpi 로 환산된다 — 매체 문맥의 dpi 가
+     * 바뀌면 이전 dpi 로 만든 경로를 내지 않는다. 사각형 (0,0)-(914,400, 914,400) EMU = 1 inch 정사각:
+     * dpi 160 에서 우하단 (160, 160) px, 320 에서 (320, 320) px(손계산).
+     */
+    @Test
+    fun `같은 도형을 dpi 160 320 160 으로 차례로 렌더하면 경로가 매번 그 dpi 로 환산된다`() {
+        val id = ElementId.generate()
+        val element = rectShape(id, 0, 0, 914_400, 914_400)
+
+        assertThat(cacheKey(element, dpi = 160f)).isNotEqualTo(cacheKey(element, dpi = 320f))
+        val bounds = listOf(160f, 320f, 160f).map { dpi ->
+            RectF().also { ShapeRendererImplTestSupport.getOrCreatePath(renderer, element, dpi).computeBounds(it, true) }
+        }
+        assertThat(bounds[0].right).isEqualTo(160f)
+        assertThat(bounds[0].bottom).isEqualTo(160f)
+        assertThat(bounds[1].right).isEqualTo(320f)
+        assertThat(bounds[1].bottom).isEqualTo(320f)
+        assertThat(bounds[2].right).isEqualTo(160f)
+        assertThat(bounds[2].bottom).isEqualTo(160f)
     }
 
     @Test

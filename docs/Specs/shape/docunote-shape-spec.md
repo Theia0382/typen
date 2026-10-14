@@ -130,7 +130,7 @@ sequenceDiagram
         User->>InputLayer: Touch Move
         InputLayer->>ShapeVM: updateDrawing(currentEMU)
         ShapeVM->>ShapeVM: liveShapeState.end 갱신
-        ShapeLayer->>Renderer: renderLiveShape(canvas, type, start, end, style)
+        ShapeLayer->>Renderer: renderLiveShape(canvas, type, start, end, style, mediaContext)
         Note right of Renderer: 실시간 프리뷰<br/>(캐시 미사용)
     end
 
@@ -644,8 +644,8 @@ data class LiveShapeState(
 ```kotlin
 interface ShapeRenderer {
     fun render(canvas: Canvas, element: ShapeElement, mediaContext: RenderMediaContext, strokeWidthMarginPt: Float = 0f)
-    fun renderLiveShape(canvas: Canvas, type: ShapeType, start: PointEMU, end: PointEMU, style: ShapeStyle)
-    fun renderHandles(canvas: Canvas, element: ShapeElement, chrome: ResolvedHandleChrome)
+    fun renderLiveShape(canvas: Canvas, type: ShapeType, start: PointEMU, end: PointEMU, style: ShapeStyle, mediaContext: RenderMediaContext)
+    fun renderHandles(canvas: Canvas, element: ShapeElement, chrome: ResolvedHandleChrome, mediaContext: RenderMediaContext)
     fun invalidatePath(id: ElementId)
 }
 ```
@@ -672,20 +672,22 @@ interface ShapeRenderer {
 **파일**: `app/src/main/java/com/starpiece/docunote/presentation/shape/rendering/ShapeRendererImpl.kt`
 
 ```kotlin
-class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer
+class ShapeRendererImpl : ShapeRenderer
 ```
+
+dpi 는 생성 인자가 아니라 세 진입점(`render` · `renderLiveShape` · `renderHandles`)이 받는 매체 문맥의 `dpi` 다 — 아래 환산의 `dpi` 는 모두 그 값이다.
 
 **성능 최적화**:
 
 | 기법 | 구현 | 효과 |
 |------|------|------|
-| **Path 캐시** | `id` + geometry 서명 합성 key 의 LRU 캐시(상한 100). 값은 약한 참조로 보관해 메모리 압박 시 GC 회수를 허용(`getOrCreatePath`) | 동일 geometry Path 재생성 방지 — geometry 가 바뀌면(리사이즈) key 가 달라져 구조적 auto-miss |
+| **Path 캐시** | `id` + geometry 서명 + dpi 합성 key 의 LRU 캐시(상한 100). 값은 약한 참조로 보관해 메모리 압박 시 GC 회수를 허용(`getOrCreatePath`) | 동일 geometry Path 재생성 방지 — geometry 나 dpi 가 바뀌면(리사이즈 · 다른 dpi 매체 문맥) key 가 달라져 구조적 auto-miss. 같은 도형 항목은 하나라 dpi 가 번갈아 오면 서로 밀어낸다 |
 | **Paint 풀링** | `linePaint` / `fillPaint` 재사용 | GC 압력 제거 |
 
 **렌더링 순서** (renderShapeElement):
 
 1. 선 폭 여유 음수 거부 후 Geometry 유효성 검증 (`geometry.validate(shapeType)`)
-2. Path 캐시 조회 또는 생성 (`getOrCreatePath`)
+2. Path 캐시 조회 또는 생성 (`getOrCreatePath(element, dpi)`)
 3. `CanvasTransformHelper.withElementTransform()` 적용 (pivot = bounds 중심)
 4. 채우기 렌더링 (닫힌 도형 + SOLID 채우기인 경우)
 5. 선 렌더링 — 원본 `lineStyle` 로 선 Paint 를 구성한 뒤 두께에만 선 폭 여유를 더한다
@@ -833,7 +835,7 @@ graph TB
 
     subgraph "Factory (매번 새 인스턴스)"
         ShapeEngineFactory["ShapeEngine<br/>factory { ShapeEngineImpl() }"]
-        ShapeRendererFactory["ShapeRendererImpl<br/>factory { (dpi) -> ShapeRendererImpl(dpi) }"]
+        ShapeRendererFactory["ShapeRendererImpl<br/>factory { ShapeRendererImpl() }"]
     end
 
     EditorDeps -->|property| ShapeEngineFactory
@@ -861,7 +863,7 @@ graph TB
 | 컴포넌트 | Scope | 등록 | 의존성 |
 |----------|-------|------|--------|
 | `ShapeEngine` | `factory` | `factory<ShapeEngine> { ShapeEngineImpl() }` | 없음 (stateless) |
-| `ShapeRendererImpl` | `factory` | `factory { (dpi: Float) -> ShapeRendererImpl(dpi) }` | `dpi` (매체별 주입) |
+| `ShapeRendererImpl` | `factory` | `factory { ShapeRendererImpl() }` | 없음 — dpi 는 렌더 시점의 매체 문맥에서 읽는다 |
 | `ShapeViewModel` | EditorScope | `scoped` viewModel | `ShapeEngine`, `EditorViewModel` |
 | `DefaultPageRenderer` | EditorScope | `factory { parametersOf(...) }` | `ShapeRenderer` (ShapeRendererImpl as) |
 
@@ -929,6 +931,7 @@ class EditorDependencies(
 | [ADR-0200](/Decisions/ADR-0200-페이지배열축의선택과영속과전환) | 페이지 배열 축(상하 · 좌우)의 선택 · 영속 · 전환 | §4.3 `shapeEphemeralOwnerPageId` 의 포인터 band 가 주축 기준이고 §4.4 `updateDrawing` 의 문서 밖이 문서 주축 범위 밖인 근거 — 좌우 배열은 상하 배열의 거울이다. 도형 모델 · 렌더 · 축별 clamp 산식은 축과 무관하다 |
 | [ADR-0208](/Decisions/ADR-0208-그리기경로와조기종결뒤남은포인터의엔진승격양보) | 그리기 경로와 조기 종결 뒤 남은 포인터의 엔진 승격 양보 | §4.4 `cancelDrawing` 의 두 번째 손가락 계기 — 손가락으로 그리는 중이면 시작 창 안의 두 번째 손가락에서 제스처 엔진이 낸 도형 취소, 같은 gesture 가 viewport 조작으로 이어진다(창이 닫힌 뒤 손가락은 무시) |
 | [ADR-0210](/Decisions/ADR-0210-도형도구1회성무장의그리기완결소비와취소유지) | 도형 도구 1회성 무장의 그리기 완결 소비와 취소 유지 | §4.2 완결 횟수 `completedDrawings` · §4.3 StateFlow · §4.4 완결 / 취소의 구별 |
+| [ADR-0255](/Decisions/ADR-0255-렌더경로의dpi는매체문맥하나에서읽고렌더러는dpi를생성인자로받지않는다) | 렌더 경로의 dpi 는 매체 문맥 하나에서 읽고 렌더러는 dpi 를 생성 인자로 받지 않는다 | §5.1 `renderLiveShape` · `renderHandles` 의 매체 문맥 인자, §5.2 생성 인자 없는 `ShapeRendererImpl` 과 Path 캐시 key 의 dpi, §7 DI 등록 |
 
 그리기 drag 의 owner 기준 clamp 와 시작 정의역은 ADR-0127 이, 선택 chrome 의 화면 dp 규격은 ADR-0128 이, 도형의 겹침 층 배정과 층 안 순서 조정은 ADR-0132 가, 첫 선택 hit 의 합성 역순과 후보 한정은 ADR-0133 이, 변환 꼭짓점 산식의 단일 소유와 되돌림 강조의 도형 renderer 재사용은 ADR-0139 가, `render` 의 선 폭 여유 입력은 ADR-0141 이, 조작 중 표시의 owner 페이지 원점 2 차원 주입과 재귀속의 원점 차(가로 · 세로) 누적은 ADR-0145 가, 도형의 페이지 경계(이동 · 놓는 순간 평행 이동 · 포인터 기준 페이지 전환)는 ADR-0162 가, 리사이즈 핸들의 벽 따라 미끄러짐은 ADR-0169 가, 다각형 리사이즈의 거울상 뒤집힘은 ADR-0170 이, 판정 입력의 잉크 경계 · 돌출량 산식 · 그리기와 스타일 변경 커밋의 잉크 집행은 ADR-0168 이, 용지 변경의 밀어 넣기와 `translated` 는 ADR-0163 이 규정한다. 문서 밖 그리기 끝점의 축별 clamp 는 ADR-0172 가, 포인터 band 와 문서 밖이 페이지 배열 축의 주축 기준이라는 점은 ADR-0200 이, 손가락으로 그리는 중이면 시작 창 안의 두 번째 손가락이 진행 도형을 거두고 viewport 조작으로 잇는 것은 ADR-0208 이, 도형 도구의 1회성 무장이 그리기 완결에서만 풀리는 것은 ADR-0210 이 규정한다. 그 밖에 Shape 모듈을 직접 규정하는 ADR 은 없다.
 

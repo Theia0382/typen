@@ -17,7 +17,7 @@ import org.koin.core.qualifier.named
  *
  * # 의존성 그래프
  *
- * - [EditorDependencies] + 그 안의 협력자 14개 (PaintPool, TextRenderer, PositionCalculator, ...)
+ * - [EditorDependencies] + 그 안의 협력자 (PaintPool, TextRenderer, LayoutEngine, ...)
  *
  * 이 scope 내에서 `scoped`로 등록되어 동일 라이프사이클을 공유한다.
  *

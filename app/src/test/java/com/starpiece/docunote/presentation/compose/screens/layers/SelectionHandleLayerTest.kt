@@ -4,10 +4,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
-import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.RectEMU
-import com.starpiece.docunote.domain.layout.model.RectPx
 import com.starpiece.docunote.domain.layout.model.SelectionFragment
 import com.starpiece.docunote.presentation.compose.screens.model.selectionHandleDrawSpec
 import com.starpiece.docunote.presentation.rendering.PageViewport
@@ -22,9 +20,9 @@ import org.robolectric.RobolectricTestRunner
  * [computeSelectionHandleCenters] 좌표 산식(리터럴 오라클) + [SelectionHandleLayer] 단독
  * 호스팅 가드.
  *
- * anchor→중심 변환은 `positionCalculator` 항등 스텁(EMU 값을 그대로 pixel 로 반환)으로
- * isolate 한다 — 실 [com.starpiece.docunote.domain.layout.PositionCalculatorImpl] 의 DPI
- * 변환 산식과는 무관하게 이 파일이 검증하는 것은 anchor→중심 합성 산식 자체다.
+ * anchor 좌표는 [pxRect] 로 만든다 — dpi 72 에서 1 px = 12,700 EMU 이므로 입력 숫자가 곧 page-local
+ * px 이고(float32 로 정확 — 10 · 20 · 30 · 50 · 100 px 를 재현 확인), 이 파일이 검증하는 것은 그 위의
+ * anchor→중심 합성 산식 자체다.
  */
 @RunWith(RobolectricTestRunner::class)
 class SelectionHandleLayerTest : BaseTest() {
@@ -32,14 +30,15 @@ class SelectionHandleLayerTest : BaseTest() {
     @get:Rule
     val composeTestRule = createComposeRule()
 
-    private val identityPositionCalculator = object : PositionCalculator {
-        override fun documentToScreenPixel(emuX: Long, emuY: Long): PointPx = PointPx(emuX.toFloat(), emuY.toFloat())
-        override fun documentToScreenRect(rect: RectEMU): RectPx =
-            RectPx(rect.left.toFloat(), rect.top.toFloat(), rect.right.toFloat(), rect.bottom.toFloat())
-    }
+    /** dpi 72 — 1 px = 914,400 EMU ÷ 72 = 12,700 EMU. */
+    private val dpi = 72f
+
+    /** page-local px 숫자를 dpi 72 의 EMU 사각형으로 — `(l, t, r, b)` px 가 그대로 환산 결과가 된다. */
+    private fun pxRect(left: Long, top: Long, right: Long, bottom: Long): RectEMU =
+        RectEMU(left * EMU_PER_PX, top * EMU_PER_PX, right * EMU_PER_PX, bottom * EMU_PER_PX)
 
     /**
-     * 단일 page, rect `(10,20,50,30)`(EMU 스케일 입력) · pageTop=100 · sizePx=12.5(반지름
+     * 단일 page, rect `(10,20,50,30)` px([pxRect]) · pageTop=100 · sizePx=12.5(반지름
      * 6.25). 시작 anchor(좌하)=(10,30)→pageTop 가산(10,130)→중심 Start=(10−6.25,130+6.25).
      * 끝 anchor(우하)=(50,30)→(50,130)→중심 End=(50+6.25,130+6.25)(손계산).
      */
@@ -47,13 +46,13 @@ class SelectionHandleLayerTest : BaseTest() {
     fun `computeSelectionHandleCenters converts anchor to content px center with pageTop offset`() {
         val document = RenderingFixtures.buildMultiPermanentPageDocument(pageCount = 1)
         val pageId = document.pages[0].id
-        val fragment = SelectionFragment(pageId = pageId, rects = listOf(RectEMU(10L, 20L, 50L, 30L)))
+        val fragment = SelectionFragment(pageId = pageId, rects = listOf(pxRect(10L, 20L, 50L, 30L)))
         val pageViewport = PageViewport(page = document.pages[0], pageOriginContentPx = PointPx(0f, 100f))
 
         val centers = computeSelectionHandleCenters(
             fragments = listOf(fragment),
             pageViewports = listOf(pageViewport),
-            positionCalculator = identityPositionCalculator,
+            dpi = dpi,
             sizePx = 12.5f
         )
 
@@ -79,13 +78,13 @@ class SelectionHandleLayerTest : BaseTest() {
     fun `computeSelectionHandleCenters adds page origin x to handle centers`() {
         val document = RenderingFixtures.buildMultiPermanentPageDocument(pageCount = 1)
         val pageId = document.pages[0].id
-        val fragment = SelectionFragment(pageId = pageId, rects = listOf(RectEMU(10L, 20L, 50L, 30L)))
+        val fragment = SelectionFragment(pageId = pageId, rects = listOf(pxRect(10L, 20L, 50L, 30L)))
         val pageViewport = PageViewport(page = document.pages[0], pageOriginContentPx = PointPx(37f, 100f))
 
         val centers = computeSelectionHandleCenters(
             fragments = listOf(fragment),
             pageViewports = listOf(pageViewport),
-            positionCalculator = identityPositionCalculator,
+            dpi = dpi,
             sizePx = 12.5f
         )
 
@@ -109,13 +108,13 @@ class SelectionHandleLayerTest : BaseTest() {
     fun `selectionHandleDrawSpecs divides handleSizePx by scale before computing draw specs`() {
         val document = RenderingFixtures.buildMultiPermanentPageDocument(pageCount = 1)
         val pageId = document.pages[0].id
-        val fragment = SelectionFragment(pageId = pageId, rects = listOf(RectEMU(10L, 20L, 50L, 30L)))
+        val fragment = SelectionFragment(pageId = pageId, rects = listOf(pxRect(10L, 20L, 50L, 30L)))
         val pageViewport = PageViewport(page = document.pages[0], pageOriginContentPx = PointPx(0f, 100f))
 
         val scaled = selectionHandleDrawSpecs(
             fragments = listOf(fragment),
             pageViewports = listOf(pageViewport),
-            positionCalculator = identityPositionCalculator,
+            dpi = dpi,
             handleSizePx = 25f,
             scale = 2f
         )
@@ -132,7 +131,7 @@ class SelectionHandleLayerTest : BaseTest() {
         val unscaled = selectionHandleDrawSpecs(
             fragments = listOf(fragment),
             pageViewports = listOf(pageViewport),
-            positionCalculator = identityPositionCalculator,
+            dpi = dpi,
             handleSizePx = 25f,
             scale = 1f
         )
@@ -157,15 +156,15 @@ class SelectionHandleLayerTest : BaseTest() {
         val pageA = document.pages[0].id
         val pageB = document.pages[1].id
         val fragments = listOf(
-            SelectionFragment(pageId = pageA, rects = listOf(RectEMU(10L, 20L, 50L, 30L))),
-            SelectionFragment(pageId = pageB, rects = listOf(RectEMU(0L, 0L, 100L, 100L)))
+            SelectionFragment(pageId = pageA, rects = listOf(pxRect(10L, 20L, 50L, 30L))),
+            SelectionFragment(pageId = pageB, rects = listOf(pxRect(0L, 0L, 100L, 100L)))
         )
         val pageViewports = listOf(PageViewport(page = document.pages[0], pageOriginContentPx = PointPx.ORIGIN))
 
         val centers = computeSelectionHandleCenters(
             fragments = fragments,
             pageViewports = pageViewports,
-            positionCalculator = identityPositionCalculator,
+            dpi = dpi,
             sizePx = 12.5f
         )
 
@@ -185,7 +184,7 @@ class SelectionHandleLayerTest : BaseTest() {
             SelectionHandleLayer(
                 fragments = emptyList(),
                 pageViewports = emptyList(),
-                positionCalculator = identityPositionCalculator,
+                dpi = dpi,
                 scaleProvider = { 1f }
             )
         }
@@ -194,3 +193,5 @@ class SelectionHandleLayerTest : BaseTest() {
         composeTestRule.onNodeWithTag(SelectionHandleLayerTestTags.HANDLE_CANVAS).assertExists()
     }
 }
+
+private const val EMU_PER_PX = 12_700L

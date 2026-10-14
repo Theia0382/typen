@@ -32,7 +32,6 @@ import com.starpiece.docunote.domain.editor.ExecutionOutcome
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.TextSelectionUnit
 import com.starpiece.docunote.domain.editor.isMoveCursorCoordinateUnresolvable
-import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.presentation.compose.screens.EditorCanvasTestTags
@@ -696,7 +695,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
     }
 
     // ============================================================
-    // L10 / L11 — 구조 증거·전제 봉인
+    // L10 — 구조 증거
     // ============================================================
 
     /**
@@ -747,20 +746,6 @@ class CaretFollowScrollGuardTest : BaseTest() {
             .that(documentVersionAfterIdle).isEqualTo(documentVersionRightAfter)
         assertWithMessage("L10 AC3-d — waitForIdle(추종 반영) 전후로 canUndo 가 달라졌다")
             .that(canUndoAfterIdle).isEqualTo(canUndoRightAfter)
-    }
-
-    @Test
-    fun `L11 C16 등식`() {
-        val document = PageNavigationGuardHarness.buildStaticDocument(3)
-        PageNavigationGuardHarness.startTestKoin(document)
-        PageNavigationGuardHarness.hostEditor(composeTestRule)
-
-        val scope = GlobalContext.get().getScopeOrNull("editor-${PageNavigationGuardHarness.ITEM_ID}")
-            ?: error("전제 — editor scope 를 찾지 못했다")
-        val positionCalculator = scope.get<EditorDependencies>().positionCalculator
-        val expectedDpi = DpiConstants.densityToDpi(composeTestRule.density.density)
-        assertWithMessage("L11 자명 GREEN(전제 봉인) — dpi 단일 권위(C16) 가 어긋난다")
-            .that(positionCalculator.getDPI()).isEqualTo(expectedDpi)
     }
 
     // ============================================================
@@ -976,7 +961,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
      * # 이 leg 이 필요한 이유 (병합 교차 결함)
      *
      * DOCUNOTE-252 는 포인터 배치 마크를 `onTapDispatched` 래핑에서만 세웠고, DOCUNOTE-242 의
-     * long-press 경로는 `onTapDispatched` 를 호출하지 않는다(`dispatchSelectWordAtContentPixel` 은
+     * long-press 경로는 `onTapDispatched` 를 호출하지 않는다(`dispatchSelectTextAtScreenPixel` 은
      * `onTextSelectionDispatching`/`onTextSelectionDispatched` 만 호출하며, 242 의 `TextLongPress`
      * 라우팅 가드가 "`onTapDispatched` 0 회"를 명시 단언한다). 그런데 `SelectWordAt` 은 커서를
      * 이동시키므로(`WordSelected` 면 단어 끝, `WordAbsentCaretPlaced` 면 hit 지점) 마크 없이는
@@ -1367,7 +1352,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
      * 낙하하고, 그 낙하는 IME 세션을 비활성화한다(254 `tapOutsidePage_deactivates` 동형).
      * 첫 tap 은 페이지 우측 안쪽(세션 활성 + 사슬 시작)에 두고, 둘째 tap 은 그로부터 80px
      * (< 슬롭 100px) 떨어진 우 회색을 사슬 창 안에서 두드린다 — `TextMultiTap` 이 산출되어
-     * `dispatchSelectTextAtContentPixel` 이 미발생으로 낙하하는 경로를 실제로 태운다(mock VM
+     * `dispatchSelectTextAtScreenPixel` 이 미발생으로 낙하하는 경로를 실제로 태운다(mock VM
      * leg 은 [com.starpiece.docunote.presentation.compose.screens.layers.TextMultiTapRoutingTest]
      * 가 담당).
      */

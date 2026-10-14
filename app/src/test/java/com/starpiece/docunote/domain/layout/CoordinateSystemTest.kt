@@ -444,7 +444,7 @@ class CoordinateSystemTest : BaseTest() {
         val emu = CoordinateSystem.pixelToEMU(negativePixel, dpi)
 
         // Then: 예외 없이 변환 (음수 EMU 반환 가능)
-        // 주의: 음수 EMU는 documentToScreenPixel()에서 거부됨
+        // 음수 EMU 는 page-local 좌표의 합법 값이다(owner page 왼쪽 · 위로 돌출한 element)
         assertThat(emu).isLessThan(0)
     }
 

@@ -54,7 +54,9 @@ import kotlin.math.roundToInt
  * - 편집 핸들 렌더링 ([HandlePosition] 기반)
  *
  * @property imageBitmapCache Bitmap 캐시 (생성자 주입)
- * @property dpi 매체 DPI (화면 densityDpi / PDF·썸네일 targetDPI = 72f). EMU -> Pixel 변환용
+ *
+ * DPI 는 생성 인자로 받지 않는다 — 진입점마다 매체 문맥([RenderMediaContext.dpi])에서 읽는다(화면 · PDF ·
+ * 썸네일이 같은 클래스를 쓰고, 한 프레임의 dpi 출처가 매체 문맥 하나다).
  *
  * @see ImageElement
  * @see ImageBitmapCache
@@ -62,8 +64,7 @@ import kotlin.math.roundToInt
  * @see com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
  */
 class ImageRendererImpl(
-    private val imageBitmapCache: ImageBitmapCache,
-    private val dpi: Float
+    private val imageBitmapCache: ImageBitmapCache
 ) : ImageRenderer {
 
     /**
@@ -82,8 +83,7 @@ class ImageRendererImpl(
      *
      * # mediaContext 흡수 (Renderer spec §3.2 / §11.4)
      *
-     * 본 클래스의 `dpi` 필드 (생성자 주입) 와 [RenderMediaContext.dpi] 가
-     * 동일함을 가정한다. DI Module 에서 매체별 DPI 가 정확히 주입되도록 wire 한다.
+     * 픽셀 환산 · 테두리 두께는 [RenderMediaContext.dpi] 하나로 한다.
      *
      * @param canvas 렌더링 대상 [Canvas]. 호출자가 page-local 좌표계로 정렬한 상태.
      * @param element 렌더링할 [ImageElement] (원본 키 / LOD / anchor / size).
@@ -352,6 +352,7 @@ class ImageRendererImpl(
      * @param element 렌더링할 ImageElement
      */
     private fun renderImageElement(canvas: Canvas, element: ImageElement, mediaContext: RenderMediaContext) {
+        val dpi = mediaContext.dpi
         // EMU → Pixel 좌표 변환은 RectEMU 와 호환 (필드명 변경 없음).
         //   emuToPixel(Long) 시그니처와 RectEMU(Long) 동형 호출.
         val left = CoordinateSystem.emuToPixel(element.bounds.left, dpi)
@@ -389,7 +390,7 @@ class ImageRendererImpl(
                 // 사용자 테두리 — drawBitmap 직후 이미지 위에 그린다 (테두리 의미 정합).
                 // withElementTransform 블록 내부라 회전된 이미지의 테두리가 자동 회전 정합.
                 // STROKE drawRect 는 stroke 중심 정렬 (Shape 외곽선 / HandleRenderer 와 동일 거동).
-                // 두께는 pt -> pointToPixel(생성자 주입 dpi) — LinePaintConfigurator 가 단일
+                // 두께는 pt -> pointToPixel(매체 문맥 dpi) — LinePaintConfigurator 가 단일
                 // 변환 지점 (매체 DPI 동등성: Editor / PDF / Thumbnail / ephemeral 공유 본문).
                 element.style.border?.let { border ->
                     LinePaintConfigurator.configure(borderPaint, border, dpi)
@@ -427,11 +428,17 @@ class ImageRendererImpl(
      * @param canvas Android Canvas (nativeCanvas)
      * @param element 선택된 [ImageElement]
      * @param chrome 표시 시점 배율로 역보정된 핸들·테두리 시각 규격.
+     * @param mediaContext 매체 문맥 — 핸들 위치의 픽셀 환산은 그 [RenderMediaContext.dpi].
      *
      * @see HandleRenderer.renderHandles
      * @see com.starpiece.docunote.domain.layout.model.HandlePosition.boundsHandlePositions
      */
-    override fun renderHandles(canvas: Canvas, element: ImageElement, chrome: ResolvedHandleChrome) {
+    override fun renderHandles(
+        canvas: Canvas,
+        element: ImageElement,
+        chrome: ResolvedHandleChrome,
+        mediaContext: RenderMediaContext
+    ) {
         // 핸들 위치·선택 테두리·transform pivot 모두 가시 crop-window 중심(element.bounds) 기준이다 —
         // committed 본체 렌더([renderImageElement])와 동일 pivot 이라 본체·핸들이 정합한다. crop==null
         // 이면 bounds 가 곧 full frame 이라 무-crop 무회귀.
@@ -439,7 +446,7 @@ class ImageRendererImpl(
             canvas = canvas,
             bounds = element.bounds,
             transform = element.transform,
-            dpi = dpi,
+            dpi = mediaContext.dpi,
             chrome = chrome
         )
     }
@@ -466,9 +473,8 @@ class ImageRendererImpl(
      *
      * @param canvas 렌더링 대상 [Canvas]. 호출자가 page-local 좌표계로 정렬한 상태.
      * @param element crop 편집 중인 ephemeral [ImageElement].
-     * @param mediaContext 매체 target context. EMU→Pixel 변환의 실제 DPI 원천은 생성자 주입
-     *                     `this.dpi`(committed `render()` 와 동일 규약: `this.dpi == mediaContext.dpi`
-     *                     가정, DPI SSoT)이며 본 파라미터를 직접 참조하지 않는다.
+     * @param mediaContext 매체 문맥 — EMU→Pixel 변환은 그 [RenderMediaContext.dpi](committed [render] 와
+     *                     같은 출처).
      * @param cropChrome 표시 시점 배율로 역보정된 crop outline·조정 핸들 마커의 시각 규격.
      */
     override fun renderCropPreview(
@@ -477,6 +483,7 @@ class ImageRendererImpl(
         mediaContext: RenderMediaContext,
         cropChrome: ResolvedCropChrome
     ) {
+        val dpi = mediaContext.dpi
         // outline 두께는 화면 상수라 호출마다 주입값으로 재설정한다(색·style 은 필드 초기화 시점 고정).
         cropOutlinePaint.strokeWidth = cropChrome.outlineStrokeWidthPx
 
@@ -521,7 +528,7 @@ class ImageRendererImpl(
             // crop 창 outline.
             canvas.drawRect(cLeft, cTop, cRight, cBottom, cropOutlinePaint)
             // crop 조정 핸들 (Word 식 코너/변 마커).
-            drawCropHandles(canvas, element.bounds, cropChrome)
+            drawCropHandles(canvas, element.bounds, cropChrome, dpi)
         }
     }
 
@@ -550,7 +557,7 @@ class ImageRendererImpl(
      *
      * @param cropChrome 표시 시점 배율로 역보정된 마커 길이·두께 시각 규격.
      */
-    private fun drawCropHandles(canvas: Canvas, cropRect: RectEMU, cropChrome: ResolvedCropChrome) {
+    private fun drawCropHandles(canvas: Canvas, cropRect: RectEMU, cropChrome: ResolvedCropChrome, dpi: Float) {
         val handles = HandlePosition.cropHandlePositions(cropRect)
         val half = cropChrome.markThicknessPx / 2f
         val len = cropChrome.markLengthPx

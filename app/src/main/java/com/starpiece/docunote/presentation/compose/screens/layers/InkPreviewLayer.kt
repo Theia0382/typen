@@ -22,8 +22,8 @@ import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.layout.CoordinateSystem
-import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.model.PointPx
+import com.starpiece.docunote.presentation.layout.pageLocalToContentPx
 import com.starpiece.docunote.presentation.layout.toMediaRectF
 import com.starpiece.docunote.presentation.rendering.InputCoordinateResolver
 import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
@@ -67,8 +67,8 @@ import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
  *      [android.graphics.Paint.Join.ROUND].
  *    - **PRESSURE_PEN** → [StrokePathGenerator.generateOutlinePath] (variable-width outline path —
  *      필압 반영) + [android.graphics.Paint.Style.FILL] (path 안 width 인코딩).
- * 5. **ERASER 커서 시각화** ([drawEraserCursorContent] 위임) — 중심은
- *    [PositionCalculator.documentToScreenPixel] + owner 원점 가산, 반경은
+ * 5. **ERASER 커서 시각화** ([drawEraserCursorContent] 위임) — 중심은 위치 계산 권위
+ *    [com.starpiece.docunote.presentation.layout.pageLocalToContentPx] 로 owner 원점 위에, 반경은
  *    [com.starpiece.docunote.domain.layout.CoordinateSystem.emuToPixel] 로
  *    [com.starpiece.docunote.application.viewmodel.EraserCursorState.radiusEmu](실제 히트 반경)
  *    를 그대로 환산한다 — 시각 원과 실제 지워지는 범위가 동일 값 소비로 일치한다(SSoT).
@@ -93,7 +93,7 @@ import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
  *   clearEraserCursor dispatch.
  * - **InkPreviewLayer (본 Composable)**: [HandwritingViewModel.liveStroke] +
  *   [HandwritingViewModel.eraserCursor] 구독 + owner 원점·owner page 사각형 clip 해석 +
- *   [BrushPathBuilder] / [PositionCalculator] 활용 path / paint 산출 + drawIntoCanvas →
+ *   [BrushPathBuilder] 활용 path / paint 산출 + 위치 계산 + drawIntoCanvas →
  *   nativeCanvas.clipRect / drawPath / drawCircle.
  *
  * 두 Layer 는 EditorCanvas 의 Box 안 sibling 으로 placement 되며, [HandwritingViewModel] 의
@@ -109,8 +109,8 @@ import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
  * | page-local pixel ([android.graphics.Path] 안) | nativeCanvas.translate(ownerPageOriginContentPx.x, ownerPageOriginContentPx.y) | [InputCoordinateResolver.pageOriginContentPx] SSoT |
  * | content space pixel ([android.graphics.Canvas.drawPath] 적용) | 결과 좌표 = ownerPageOriginContentPx + page-local pixel | [InputCoordinateResolver.pageOriginContentPx] SSoT |
  * | owner page 사각형 clip(page-local EMU `[0,W]×[0,H]` → pixel) | [resolveOwnerPageClipPx] → [com.starpiece.docunote.presentation.layout.toMediaRectF], translate 뒤 [android.graphics.Canvas.clipRect] | committed clip([com.starpiece.docunote.presentation.rendering.DefaultPageRenderer])과 같은 `toMediaRectF` 산출점·같은 dpi |
- * | ERASER 커서 중심(page-local EMU, [com.starpiece.docunote.application.viewmodel.EraserCursorState.center]) | [PositionCalculator.documentToScreenPixel] + ownerPageOriginContentPx 가산 | [PositionCalculator] SSoT |
- * | ERASER 커서 반경(EMU, [com.starpiece.docunote.application.viewmodel.EraserCursorState.radiusEmu]) | [com.starpiece.docunote.domain.layout.CoordinateSystem.emuToPixel] with [PositionCalculator.getDPI] | [PositionCalculator] dpi 단일 권위 |
+ * | ERASER 커서 중심(page-local EMU, [com.starpiece.docunote.application.viewmodel.EraserCursorState.center]) | [com.starpiece.docunote.presentation.layout.pageLocalToContentPx] (ownerPageOriginContentPx · 레이어 dpi) | 위치 계산 권위 |
+ * | ERASER 커서 반경(EMU, [com.starpiece.docunote.application.viewmodel.EraserCursorState.radiusEmu]) | [com.starpiece.docunote.domain.layout.CoordinateSystem.emuToPixel] with 레이어 dpi | 길이 환산 — 중심 · 원점과 같은 dpi |
  *
  * # 진입 가드 (defensive — 타입 강제)
  *
@@ -139,11 +139,6 @@ import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
  *   SSoT 정합.
  * @param penConfig 현재 [PenConfig] — default 를 두지 않으며 caller 가 명시적으로 전달한다
  *   ([BrushPathBuilder.buildPath] / [BrushPathBuilder.configureLivePaint] 의 인자 SSoT).
- * @param positionCalculator [PositionCalculator] 인스턴스 — ERASER 커서 중심 변환
- *   ([PositionCalculator.documentToScreenPixel]) + dpi 권위([PositionCalculator.getDPI]) SSoT.
- *   중심·반경이 서로 다른 dpi 권위를 쓰면 "커서 원 = 실제 지워지는 범위" 정합이 깨지므로,
- *   반경도 이 인스턴스의 dpi 로 산출한다([drawEraserCursorContent] 참조 — 레이어의 [dpi] 파라미터
- *   가 아니다).
  * @param modifier Compose [Modifier] (호출자 EditorCanvas 가 [Modifier.fillMaxSize] 등으로 layout
  *   결정).
  *
@@ -162,7 +157,6 @@ fun InkPreviewLayer(
     inputCoordinateResolver: InputCoordinateResolver,
     dpi: Float,
     penConfig: PenConfig,
-    positionCalculator: PositionCalculator,
     modifier: Modifier = Modifier
 ) {
     // Step 1 — liveStroke / eraserCursor StateFlow 구독 (Compose collectAsStateWithLifecycle —
@@ -251,7 +245,7 @@ fun InkPreviewLayer(
                     canvas = nativeCanvas,
                     eraserCursor = cursor,
                     ownerPageOriginContentPx = ownerPageOriginContentPx,
-                    positionCalculator = positionCalculator,
+                    dpi = dpi,
                     reusablePaint = reusablePaint
                 )
             }
@@ -336,27 +330,18 @@ internal fun drawInkPreviewContent(
  *
  * # dpi 권위
  *
- * **원 자체(중심 오프셋 + 반경)** 는 [positionCalculator] 한 권위만 소비한다 — 중심은
- * [PositionCalculator.documentToScreenPixel] 로 산출한 content-space pixel 이고, 반경은
- * [com.starpiece.docunote.domain.layout.CoordinateSystem.emuToPixel] 에 그 인스턴스의
- * [PositionCalculator.getDPI] 를 넣어 산출한다([InkPreviewLayer] 의 `dpi` 레이어 파라미터가
- * 아니다). 중심·반경이 서로 다른 dpi 권위를 쓰면 "커서 원 = 실제 지워지는 범위" 라는 취지가
- * 조용히 깨지기 때문이다.
- *
- * 최종 좌표에 가산되는 [ownerPageOriginContentPx] 는 그와 별개로 호출자
- * ([InkPreviewLayer] → [InputCoordinateResolver.pageOriginContentPx])가 레이어 `dpi` 파라미터로
- * 산출한 값이다. 두 권위는 구성상 일치한다 — 레이어 `dpi` 는
- * `DpiConstants.densityToDpi(LocalDensity.current.density)` 이고
- * [PositionCalculator.getDPI] 는 같은 함수에 `resources.displayMetrics.density` 를 넣은 값이라
- * 같은 화면 density 에서 유래한다. 즉 원의 형태는 단일 권위로 봉인되고, 원점만 프리뷰
- * 공통 산출원을 따른다.
+ * 중심 · owner 원점 · 반경이 모두 [dpi] 하나를 쓴다 — 중심은 위치 계산 권위
+ * [com.starpiece.docunote.presentation.layout.pageLocalToContentPx] 로 [ownerPageOriginContentPx] 위에
+ * 놓고, 반경은 길이라 [com.starpiece.docunote.domain.layout.CoordinateSystem.emuToPixel] 로 환산한다.
+ * 원점도 호출자([InkPreviewLayer] → [InputCoordinateResolver.pageOriginContentPx])가 같은 레이어 dpi 로
+ * 산출하므로 한 원 안에서 dpi 출처가 섞이지 않는다 — "커서 원 = 실제 지워지는 범위" 가 한 dpi 위에서
+ * 성립한다.
  *
  * @param canvas draw 대상 native [android.graphics.Canvas].
  * @param eraserCursor 진행 중 ERASER drag 의 owner + 중심(page-local EMU) + 히트 반경(EMU).
  * @param ownerPageOriginContentPx [eraserCursor] 의 owner page 원점(content pixel, X·Y) — 호출자
  *   ([InkPreviewLayer]) 가 owner 미해결 시 이 함수 자체를 호출하지 않는다(fallback 대입 경로 없음).
- * @param positionCalculator 중심 변환([PositionCalculator.documentToScreenPixel]) + dpi 권위
- *   ([PositionCalculator.getDPI]) SSoT.
+ * @param dpi 매체 래스터 DPI — [ownerPageOriginContentPx] 를 낸 레이어 dpi 와 같은 값.
  * @param reusablePaint in-place reset + reconfigure 되는 재사용 [android.graphics.Paint]
  *   ([EraserCursorDefaults] 3항 소비).
  */
@@ -364,11 +349,11 @@ internal fun drawEraserCursorContent(
     canvas: android.graphics.Canvas,
     eraserCursor: EraserCursorState,
     ownerPageOriginContentPx: PointPx,
-    positionCalculator: PositionCalculator,
+    dpi: Float,
     reusablePaint: android.graphics.Paint
 ) {
-    val centerPx = positionCalculator.documentToScreenPixel(eraserCursor.center.x, eraserCursor.center.y)
-    val radiusPx = CoordinateSystem.emuToPixel(eraserCursor.radiusEmu, positionCalculator.getDPI())
+    val centerPx = pageLocalToContentPx(eraserCursor.center, ownerPageOriginContentPx, dpi)
+    val radiusPx = CoordinateSystem.emuToPixel(eraserCursor.radiusEmu, dpi)
 
     reusablePaint.reset()
     reusablePaint.isAntiAlias = true
@@ -378,8 +363,8 @@ internal fun drawEraserCursorContent(
     reusablePaint.alpha = (EraserCursorDefaults.ALPHA * MAX_ALPHA_255).toInt()
 
     canvas.drawCircle(
-        centerPx.x + ownerPageOriginContentPx.x,
-        centerPx.y + ownerPageOriginContentPx.y,
+        centerPx.x,
+        centerPx.y,
         radiusPx,
         reusablePaint
     )

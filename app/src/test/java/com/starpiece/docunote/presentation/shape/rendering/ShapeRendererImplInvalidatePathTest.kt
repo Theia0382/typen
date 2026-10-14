@@ -31,7 +31,7 @@ import com.starpiece.docunote.TestBodies
 @RunWith(RobolectricTestRunner::class)
 class ShapeRendererImplInvalidatePathTest : BaseTest() {
 
-    private val renderer = ShapeRendererImpl(dpi = 320f)
+    private val renderer = ShapeRendererImpl()
 
     private val mediaContext = RenderMediaContext(
         target = RenderTarget.Screen,

@@ -29,7 +29,6 @@ import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.PageFlowAxis
-import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
@@ -55,7 +54,7 @@ import org.robolectric.annotation.Config
  * # 무엇을 재는가
  *
  * 실 [EditorCanvas] 를 [layoutEngine]·VM 전부 null(`EditorCanvasRealHostingPlacementTest.kt:189-232`
- * 하네스와 동형 — [NoOpRenderingPipeline] + relaxed mock [PositionCalculator])로 호스팅하고, 페이지
+ * 하네스와 동형 — [NoOpRenderingPipeline])로 호스팅하고, 페이지
  * 개수만 다른 N-페이지 문서를 태워 [EditorCanvasTestTags.GRAPHICS_LAYER_BOX](①)의 padded 고정 크기 측정
  * (`Constraints.fixed`)이 Compose `Constraints` 축쌍 비트 예산(절사 도입 전 자연 상한)을 넘는 지점을
  * 실측한다.
@@ -164,10 +163,10 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
                 "(컬링 입력이 원값이어야 한다)."
         ).that(pageViewports.last().pageOriginContentPx.y.toDouble()).isGreaterThan(MAX_NODE_EXTENT_PX_LITERAL.toDouble())
 
-        val hit = viewportManager.contentPixelToPageLocalEMU(
+        val hit = viewportManager.screenPixelToPageLocalEMU(
             document = document,
-            contentX = 10f,
-            contentY = MAX_NODE_EXTENT_PX_LITERAL + 1000f,
+            screenX = 10f,
+            screenY = MAX_NODE_EXTENT_PX_LITERAL + 1000f,
             dpi = dpi,
             transformStateProvider = { TransformState(scale = 1f, offsetY = MAX_NODE_EXTENT_PX_LITERAL + 1000f) }
         )
@@ -177,7 +176,7 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
         ).that(hit).isNotNull()
 
         // 원값 소비 보조 — CONTENT_ANCHOR 의 layer 변환(localToRoot) 확인. 원값 소비의 1차 증거는
-        //   위 constrainTransform / getPageViewports / contentPixelToPageLocalEMU 3종이며, 이
+        //   위 constrainTransform / getPageViewports / screenPixelToPageLocalEMU 3종이며, 이
         //   항은 layer 변환 자체가 노드 크기(절사 여부)에 무의존임을 보조로 확인한다. scale 은
         //   전제 단언으로 먼저 고정한다 — rawFit(20px viewport, A4 세로 폭 1,323 × 높이 1,870.866,
         //   TransformState.MARGIN_FACTOR) 이 MIN_SCALE(0.25) 미만이라 진입 scale 이 바닥 고정된다
@@ -493,8 +492,6 @@ private fun hostAndMeasure(
     viewportHeightPx: Float
 ): NodeExtentMeasurement {
     val pipeline = NoOpRenderingPipeline()
-    val positionCalculator = mockk<PositionCalculator>(relaxed = true)
-
     composeTestRule.setContent {
         val density = LocalDensity.current
         Box(
@@ -509,7 +506,6 @@ private fun hostAndMeasure(
                 renderingPipeline = pipeline,
                 viewportCalculatorFor = { viewportManager },
                 inputCoordinateResolverFor = { viewportManager },
-                positionCalculator = positionCalculator,
                 handwritingViewModel = null,
                 cursor = null,
                 editorViewModel = null,

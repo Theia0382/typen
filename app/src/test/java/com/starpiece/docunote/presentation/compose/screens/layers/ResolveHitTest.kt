@@ -110,13 +110,13 @@ class ResolveHitTest : BaseTest() {
 
     private fun stubResolver(hit: PageLocalHit?) {
         every {
-            resolver.contentPixelToPageLocalEMU(any(), any(), any(), any(), any(), any(), any())
+            resolver.screenPixelToPageLocalEMU(any(), any(), any(), any(), any(), any(), any())
         } returns hit
         // page-agnostic 핸들 grab 경로(resolveSelfHandle)는 owner-page-local unclamped 사상을 쓴다.
         // owner==band(단일 page) 최빈 케이스에서 owner-local 은 page-local 과 ≤1 EMU 동치이므로
         // hit.point 로 스텁한다. page-out 확장 케이스는 개별 테스트에서 이 스텁을 override 한다.
         every {
-            resolver.contentPixelToOwnerPageLocalEMU(
+            resolver.screenPixelToOwnerPageLocalEMU(
                 any(), any(), any(), any(), any(), any(), any(), any()
             )
         } returns hit?.point
@@ -899,7 +899,7 @@ class ResolveHitTest : BaseTest() {
     /** owner-page-local 좌표 스텁 override — page-local(null 등)과 독립으로 핸들 좌표를 주입한다. */
     private fun stubOwnerLocal(point: PointEMU?) {
         every {
-            resolver.contentPixelToOwnerPageLocalEMU(
+            resolver.screenPixelToOwnerPageLocalEMU(
                 any(), any(), any(), any(), any(), any(), any(), any()
             )
         } returns point
@@ -1090,7 +1090,7 @@ class ResolveHitTest : BaseTest() {
         assertEquals(HitTarget.Text, resolve(set))
         // 선택 없음 → resolveSelfHandle 즉시 skip(owner-local 사상 미호출) 봉인.
         verify(exactly = 0) {
-            resolver.contentPixelToOwnerPageLocalEMU(
+            resolver.screenPixelToOwnerPageLocalEMU(
                 any(), any(), any(), any(), any(), any(), any(), any()
             )
         }

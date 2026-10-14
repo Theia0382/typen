@@ -34,7 +34,6 @@ import com.starpiece.docunote.domain.editor.EditorEngineImpl
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.PageFlowAxis
-import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
@@ -131,7 +130,6 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
     /** dpi=160 (mdpi, `@Config` 에 qualifiers 미지정 시 기본 density=1.0) 환산 — 1 px = 914_400/160 EMU. */
     private val emuPerPx = 5_715L
 
-    private val positionCalculator = mockk<PositionCalculator>(relaxed = true)
 
     // ============================================================
     // ②-a — Y leg: 페이지 삭제(문서 세로 축소) → 재-clamp
@@ -158,7 +156,6 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = null,
                     editorViewModel = editorViewModel,
@@ -249,7 +246,6 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = null,
                     editorViewModel = editorViewModel,
@@ -334,7 +330,6 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = null,
                     editorViewModel = editorViewModel,
@@ -401,7 +396,6 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = null,
                     editorViewModel = editorViewModel,
@@ -452,7 +446,6 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = null,
                     editorViewModel = editorViewModel,

@@ -200,7 +200,8 @@ internal fun drawShapeLayerContent(
                 type = liveShapeState.shapeType,
                 start = liveShapeState.start,
                 end = liveShapeState.end,
-                style = liveShapeState.style
+                style = liveShapeState.style,
+                mediaContext = mediaContext
             )
             canvas.restore()
         }
@@ -234,7 +235,7 @@ internal fun drawShapeLayerContent(
             if (shapeEphemeralActive) {
                 shapeRenderer.render(canvas, selectedShapeElement, mediaContext)
             }
-            shapeRenderer.renderHandles(canvas, selectedShapeElement, handleChrome)
+            shapeRenderer.renderHandles(canvas, selectedShapeElement, handleChrome, mediaContext)
             canvas.restore()
         }
     }

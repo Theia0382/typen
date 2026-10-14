@@ -49,18 +49,19 @@ import com.starpiece.docunote.presentation.rendering.ShapeRenderer
  * - 선 두께 변환은 [CoordinateSystem.pointToPixel] 사용 (Points -> Pixel)
  *
  * 성능 최적화:
- * - id + geometry 서명 합성 key LRU 캐시로 동일 geometry 재생성 방지 (geometry 변경 시 key 불일치로 구조적 auto-miss)
+ * - id + geometry 서명 + dpi 합성 key LRU 캐시로 동일 geometry 재생성 방지 (geometry · dpi 변경 시 key 불일치로 구조적 auto-miss)
  * - Paint 풀링으로 GC 압력 제거
  * - WeakReference로 메모리 압박 시 GC 회수 허용
  *
- * @property dpi 매체 DPI (화면 densityDpi / PDF·썸네일 targetDPI = 72f). EMU -> Pixel 변환용
+ * DPI 는 생성 인자로 받지 않는다 — 진입점마다 매체 문맥([RenderMediaContext.dpi])에서 읽는다(화면 · PDF ·
+ * 썸네일이 같은 클래스를 쓰고, 한 프레임의 dpi 출처가 매체 문맥 하나다).
  *
  * @see com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer
  * @see com.starpiece.docunote.presentation.rendering.RenderingPipeline
  * @see ShapeElement
  * @see CoordinateSystem
  */
-class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
+class ShapeRendererImpl : ShapeRenderer {
 
     /**
      * [ShapeRenderer] interface method.
@@ -79,8 +80,7 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      *
      * # mediaContext 흡수 (Renderer spec §3.2 / §11.4)
      *
-     * 본 클래스의 `dpi` 필드 (생성자 주입) 와 [RenderMediaContext.dpi] 가
-     * 동일함을 가정한다. DI Module 에서 매체별 DPI 가 정확히 주입되도록 wire 한다.
+     * 픽셀 환산은 [RenderMediaContext.dpi] 하나로 한다 — [renderShapeElement] 에 그 값을 넘긴다.
      *
      * @param canvas 렌더링 대상 [Canvas]. 호출자가 page-local 좌표계로 정렬한 상태.
      * @param element 렌더링할 [ShapeElement] (shapeType / geometry / style / transform).
@@ -93,9 +93,8 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
         mediaContext: RenderMediaContext,
         strokeWidthMarginPt: Float
     ) {
-        // Path 캐싱 + ShapeStyle + arrow head 알고리즘에 위임한다.
-        // mediaContext.dpi 와 본 클래스의 dpi 가 동일 가정 (DI Module 책임).
-        renderShapeElement(canvas, element, strokeWidthMarginPt)
+        // Path 캐싱 + ShapeStyle + arrow head 알고리즘에 위임한다 — 픽셀 환산은 매체 문맥의 dpi 하나.
+        renderShapeElement(canvas, element, mediaContext.dpi, strokeWidthMarginPt)
     }
 
 
@@ -108,7 +107,7 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
         private const val PATH_CACHE_SIZE = 100
 
         /**
-         * 합성 cache key `"${'$'}{id.raw}${'$'}CACHE_KEY_DELIMITER${'$'}{geometrySignature}"` 의 구분자.
+         * 합성 cache key `"${'$'}{id.raw}${'$'}CACHE_KEY_DELIMITER${'$'}{geometrySignature}${'$'}CACHE_KEY_DELIMITER${'$'}{dpi 비트}"` 의 구분자.
          *
          * [cacheKey] 생성부와 `entryRemoved` 의 역파싱(`substringBefore`)이 **동일 출처**를 참조하도록
          * 단일 상수로 승격한다 (SSoT) — 리터럴 이중 표현 시 key 포맷 변경이 역파싱을 조용한 no-op 으로
@@ -155,12 +154,13 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
     /**
      * 도형 Path 캐시
      *
-     * Key: 합성 String (포맷은 [cacheKey] SSoT — `id.raw` + [CACHE_KEY_DELIMITER] + geometrySignature)
+     * Key: 합성 String (포맷은 [cacheKey] SSoT — `id.raw` + [CACHE_KEY_DELIMITER] + geometrySignature +
+     *   [CACHE_KEY_DELIMITER] + dpi 비트)
      * Value: WeakReference<Path> (메모리 압박 시 GC 회수 가능)
      *
-     * key 에 geometry 서명을 포함하므로 cache HIT 의 정의가 "동일 id·동일 geometry" 다.
-     * 같은 id 도형의 geometry(vertices)가 바뀌면(예: 리사이즈) 합성 key 가 달라져 구조적으로
-     * cache miss 가 발생, 항상 신 geometry 의 Path 가 재생성된다. 이동·회전은 geometry 가
+     * key 에 geometry 서명과 dpi 를 포함하므로 cache HIT 의 정의가 "동일 id·동일 geometry·동일 dpi" 다.
+     * 같은 id 도형의 geometry(vertices)가 바뀌면(예: 리사이즈) 또는 매체 문맥의 dpi 가 바뀌면 합성 key 가
+     * 달라져 구조적으로 cache miss 가 발생, 항상 그 geometry · dpi 의 Path 가 재생성된다. 이동·회전은 geometry 가
      * 불변(transform 만 변경)이라 같은 key·같은 Path 가 유지되어 매 프레임 Canvas matrix 만 적용된다.
      *
      * `entryRemoved` 를 override 하여 엔트리가 LRU 축출/명시 제거될 때 [currentKeyById] 를 self-prune
@@ -266,12 +266,13 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      *
      * @param canvas Android Canvas (nativeCanvas)
      * @param element 렌더링할 ShapeElement
+     * @param dpi 매체 래스터 DPI — 경로 · 선 두께 · 변환 pivot 의 픽셀 환산에 쓴다.
      * @param strokeWidthMarginPt 선(외곽선·화살촉)의 **두께에만** 더하는 여유(pt). 경로 형상·화살촉
      *   길이·dash 간격은 [element] 의 원본 `style.lineStyle.width` 기준으로 산출되며 이 값의 영향을
      *   받지 않는다 — `configureLinePaint` 가 원본 폭으로 Paint 를 구성한 **뒤** `strokeWidth` 에만
      *   가산한다. 음수는 거부한다.
      */
-    fun renderShapeElement(canvas: Canvas, element: ShapeElement, strokeWidthMarginPt: Float = 0f) {
+    fun renderShapeElement(canvas: Canvas, element: ShapeElement, dpi: Float, strokeWidthMarginPt: Float = 0f) {
         require(strokeWidthMarginPt >= 0f) {
             "strokeWidthMarginPt must be non-negative, was $strokeWidthMarginPt"
         }
@@ -280,7 +281,7 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
         }
 
         // 캐시에서 Path 조회 또는 생성
-        val path = getOrCreatePath(element)
+        val path = getOrCreatePath(element, dpi)
 
         // Transform 적용 후 렌더링 (DRY: CanvasTransformHelper 공유 유틸리티 사용)
         // pivot SSoT 통일 — element.bounds 사용.
@@ -298,12 +299,12 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
             }
 
             // 2. 선 렌더링 — 여유는 configure 뒤 두께에만 가산된다(dash 간격은 원본 폭 기준).
-            configureLinePaint(element.style.lineStyle, strokeWidthMarginPt)
+            configureLinePaint(element.style.lineStyle, dpi, strokeWidthMarginPt)
             canvas.drawPath(path, linePaint)
 
             // 3. 화살표 머리 (ARROW 타입)
             if (element.shapeType == ShapeType.ARROW) {
-                renderArrowHead(canvas, element, strokeWidthMarginPt)
+                renderArrowHead(canvas, element, dpi, strokeWidthMarginPt)
             }
         }
     }
@@ -328,15 +329,18 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      * @param start 시작점 (EMU)
      * @param end 현재 끝점 (EMU)
      * @param style 도형 스타일
+     * @param mediaContext 매체 문맥 — 픽셀 환산은 그 [RenderMediaContext.dpi].
      */
     override fun renderLiveShape(
         canvas: Canvas,
         type: ShapeType,
         start: PointEMU,
         end: PointEMU,
-        style: ShapeStyle
+        style: ShapeStyle,
+        mediaContext: RenderMediaContext
     ) {
-        val path = createPathForType(type, start, end)
+        val dpi = mediaContext.dpi
+        val path = createPathForType(type, start, end, dpi)
 
         // 1. 채우기 (반투명 프리뷰)
         if (type.isClosed && style.fillStyle.type == FillType.SOLID) {
@@ -346,12 +350,12 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
         }
 
         // 2. 선
-        configureLinePaint(style.lineStyle)
+        configureLinePaint(style.lineStyle, dpi)
         canvas.drawPath(path, linePaint)
 
         // 3. 화살표 머리
         if (type == ShapeType.ARROW) {
-            renderArrowHeadFromPoints(canvas, start, end, style.lineStyle)
+            renderArrowHeadFromPoints(canvas, start, end, style.lineStyle, dpi)
         }
     }
 
@@ -386,23 +390,29 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      * @param canvas Android Canvas (nativeCanvas)
      * @param element 선택된 [ShapeElement]
      * @param chrome 표시 시점 배율로 역보정된 핸들·테두리 시각 규격.
+     * @param mediaContext 매체 문맥 — 핸들 위치의 픽셀 환산은 그 [RenderMediaContext.dpi].
      *
      * @see HandleRenderer.renderHandles
      * @see com.starpiece.docunote.domain.layout.model.HandlePosition.boundsHandlePositions
      */
-    override fun renderHandles(canvas: Canvas, element: ShapeElement, chrome: ResolvedHandleChrome) {
+    override fun renderHandles(
+        canvas: Canvas,
+        element: ShapeElement,
+        chrome: ResolvedHandleChrome,
+        mediaContext: RenderMediaContext
+    ) {
         // HandleRenderer 위임
         handleRenderer.renderHandles(
             canvas = canvas,
             bounds = element.bounds,
             transform = element.transform,
-            dpi = dpi,
+            dpi = mediaContext.dpi,
             chrome = chrome
         )
     }
 
     override fun invalidatePath(id: ElementId) {
-        // pathCache 의 String key 는 합성 key("${id.raw}#${geometrySignature}") 이므로 id 단독으로는
+        // pathCache 의 String key 는 합성 key("${id.raw}#${geometrySignature}#${dpi 비트}") 이므로 id 단독으로는
         // 직접 조회할 수 없다. currentKeyById 에서 해당 id 의 현재 합성 key 를 찾아 pathCache 와
         // 보조 맵 양쪽에서 동기 제거한다. 부재 시(미적재 / 이미 제거) no-op → 멱등 (반복 / stale id 호출 안전).
         // WeakReference 기반 캐시라 명시 evict 없이는 GC 타이밍까지 stale Path 가 반환될 수 있으므로,
@@ -419,18 +429,19 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      * WeakReference를 사용하여 GC가 메모리 압박 시 회수할 수 있습니다.
      *
      * @param element ShapeElement
+     * @param dpi 경로를 환산할 매체 dpi — cache key 의 일부
      * @return Android Path
      */
-    private fun getOrCreatePath(element: ShapeElement): Path {
-        // key = "${id.raw}#${geometrySignature}". geometry 가 key 에 포함되므로 같은 id 라도 geometry 가
-        // 다르면(예: 리사이즈) 다른 key → 구조적 cache miss → 신 geometry Path 재생성.
-        val key = cacheKey(element)
+    private fun getOrCreatePath(element: ShapeElement, dpi: Float): Path {
+        // key = "${id.raw}#${geometrySignature}#${dpi 비트}". geometry · dpi 가 key 에 포함되므로 같은 id 라도
+        // geometry(예: 리사이즈)나 매체 dpi 가 다르면 다른 key → 구조적 cache miss → 그 geometry · dpi 의 Path 재생성.
+        val key = cacheKey(element, dpi)
         val cached = pathCache.get(key)?.get()
         if (cached != null) {
             return cached
         }
 
-        val path = createPathForElement(element)
+        val path = createPathForElement(element, dpi)
         // 같은 id 의 옛 합성 key 엔트리를 put 직전에 명시 remove → 도형당 1엔트리 유지(LRU 오염 차단).
         // currentKeyById 가 직전 합성 key 를 반환하면, 그 key 가 신 key 와 다를 때만 pathCache 에서 제거한다.
         currentKeyById.put(element.id.raw, key)?.let { prevKey ->
@@ -443,14 +454,18 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
     /**
      * 도형의 합성 cache key 산출.
      *
-     * `"${id.raw}#${geometrySignature(element)}"` 로 id 와 geometry 서명을 결합한다. cache HIT 정의를
-     * "동일 id" 에서 "동일 id·동일 geometry" 로 격상하여 geometry 변화 시 자동 cache miss 를 보장한다.
+     * `"${id.raw}#${geometrySignature(element)}#${dpi 비트}"` 로 id · geometry 서명 · dpi 를 결합한다. cache
+     * HIT 정의는 "동일 id · 동일 geometry · 동일 dpi" 다 — 경로는 dpi 로 픽셀 환산한 결과라, 같은 인스턴스에
+     * 다른 dpi 의 매체 문맥이 오면 구조적 cache miss 로 다시 만든다(오염된 경로를 내지 않는다). id 는 첫
+     * 구분자 앞이라 `entryRemoved` 의 역파싱은 그대로다. 도형당 1엔트리 상한([currentKeyById])도 그대로라 한
+     * 인스턴스에 dpi 가 번갈아 오면 서로 밀어내지만, 인스턴스는 매체마다 따로다(화면 · PDF · 썸네일).
      *
      * @param element 대상 [ShapeElement]
+     * @param dpi 경로를 환산한 매체 dpi
      * @return 합성 String cache key
      */
-    private fun cacheKey(element: ShapeElement): String =
-        "${element.id.raw}$CACHE_KEY_DELIMITER${geometrySignature(element)}"
+    private fun cacheKey(element: ShapeElement, dpi: Float): String =
+        "${element.id.raw}$CACHE_KEY_DELIMITER${geometrySignature(element)}$CACHE_KEY_DELIMITER${dpi.toRawBits()}"
 
     /**
      * [ShapeElement.geometry] 의 결정적 순서 보존 서명(geometry 안정 hash) 산출.
@@ -497,10 +512,10 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      * @param element ShapeElement
      * @return 생성된 Path
      */
-    private fun createPathForElement(element: ShapeElement): Path {
+    private fun createPathForElement(element: ShapeElement, dpi: Float): Path {
         // POLYGON은 N개 꼭짓점을 전부 사용해야 하므로 별도 처리
         if (element.shapeType == ShapeType.POLYGON) {
-            return createPolygonPath(element.geometry.vertices)
+            return createPolygonPath(element.geometry.vertices, dpi)
         }
 
         // 2-vertex 도형: LINE/ARROW는 원본 좌표 사용 (기울기 보존), 그 외는 정규화
@@ -511,7 +526,7 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
         if (verts.size < 2) {
             return Path()
         }
-        return createPathForType(element.shapeType, verts[0], verts[1])
+        return createPathForType(element.shapeType, verts[0], verts[1], dpi)
     }
 
     /**
@@ -527,7 +542,7 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      * @param end 끝점 (EMU)
      * @return 생성된 Path
      */
-    private fun createPathForType(type: ShapeType, start: PointEMU, end: PointEMU): Path {
+    private fun createPathForType(type: ShapeType, start: PointEMU, end: PointEMU, dpi: Float): Path {
         //   emuToPixel(Long) 시그니처와 PointEMU(Long) 동형 호출.
         val sx = CoordinateSystem.emuToPixel(start.x, dpi)
         val sy = CoordinateSystem.emuToPixel(start.y, dpi)
@@ -576,7 +591,7 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      * @param vertices 꼭짓점 리스트 (EMU 좌표, 최소 3개)
      * @return 닫힌 다각형 Path
      */
-    private fun createPolygonPath(vertices: List<PointEMU>): Path {
+    private fun createPolygonPath(vertices: List<PointEMU>, dpi: Float): Path {
         if (vertices.size < 3) {
             return Path()
         }
@@ -618,7 +633,7 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      * @param lineStyle 적용할 선 스타일
      * @param strokeWidthMarginPt 두께에만 더하는 여유(pt, 0 이상 — 음수 거부는 [renderShapeElement]).
      */
-    private fun configureLinePaint(lineStyle: LineStyle, strokeWidthMarginPt: Float = 0f) {
+    private fun configureLinePaint(lineStyle: LineStyle, dpi: Float, strokeWidthMarginPt: Float = 0f) {
         LinePaintConfigurator.configure(linePaint, lineStyle, dpi)
         if (strokeWidthMarginPt > 0f) {
             linePaint.strokeWidth += CoordinateSystem.pointToPixel(strokeWidthMarginPt, dpi)
@@ -649,11 +664,11 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      * @param element ARROW 타입 ShapeElement
      * @param strokeWidthMarginPt 머리 두께에만 더하는 여유(pt). 길이 산식은 원본 폭 기준 무영향.
      */
-    private fun renderArrowHead(canvas: Canvas, element: ShapeElement, strokeWidthMarginPt: Float) {
+    private fun renderArrowHead(canvas: Canvas, element: ShapeElement, dpi: Float, strokeWidthMarginPt: Float) {
         val vertices = element.geometry.vertices
         if (vertices.size < 2) return
         renderArrowHeadFromPoints(
-            canvas, vertices[0], vertices[1], element.style.lineStyle, strokeWidthMarginPt
+            canvas, vertices[0], vertices[1], element.style.lineStyle, dpi, strokeWidthMarginPt
         )
     }
 
@@ -679,6 +694,7 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
         start: PointEMU,
         end: PointEMU,
         lineStyle: LineStyle,
+        dpi: Float,
         strokeWidthMarginPt: Float = 0f
     ) {
         //   emuToPixel(Long) 시그니처와 PointEMU(Long) 동형 호출.
@@ -714,7 +730,7 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
         }
 
         // 화살표 머리에는 DashPathEffect를 적용하지 않음 (항상 실선)
-        configureLinePaint(lineStyle, strokeWidthMarginPt)
+        configureLinePaint(lineStyle, dpi, strokeWidthMarginPt)
         linePaint.pathEffect = null
         canvas.drawPath(arrowPath, linePaint)
     }

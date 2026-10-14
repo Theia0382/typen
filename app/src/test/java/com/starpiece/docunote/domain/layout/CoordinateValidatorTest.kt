@@ -6,86 +6,9 @@ import org.junit.Test
 /**
  * CoordinateValidator 단위 테스트
  *
- * 모든 검증 함수의 정상 케이스 및 예외 케이스를 검증합니다.
+ * DPI 검증의 정상 케이스 및 예외 케이스를 검증합니다.
  */
 class CoordinateValidatorTest {
-
-    // ========================================================================
-    // requireValidPixelCoordinate() 테스트
-    // ========================================================================
-
-    @Test
-    fun `requireValidPixelCoordinate - 정상 범위 값`() {
-        // 예외 발생하지 않아야 함
-        CoordinateValidator.requireValidPixelCoordinate(0f, "test")
-        CoordinateValidator.requireValidPixelCoordinate(100f, "test")
-        CoordinateValidator.requireValidPixelCoordinate(1920f, "test")
-        CoordinateValidator.requireValidPixelCoordinate(3840f, "test")
-        CoordinateValidator.requireValidPixelCoordinate(10000f, "test")
-        // 구 DEBUG 한정 분기 `require(value <= MAX_SCREEN_DIMENSION)`(=10_000f) 아래에서
-        // `IllegalArgumentException` 이었을 값 — P40 행동 pin
-        CoordinateValidator.requireValidPixelCoordinate(50000f, "test")
-    }
-
-    @Test
-    fun `requireValidPixelCoordinate - NaN 입력 시 예외 발생`() {
-        val exception = assertThrows(IllegalArgumentException::class.java) {
-            CoordinateValidator.requireValidPixelCoordinate(Float.NaN, "testParam")
-        }
-        assertTrue(exception.message!!.contains("testParam must not be NaN"))
-    }
-
-    @Test
-    fun `requireValidPixelCoordinate - 양의 무한대 입력 시 예외 발생`() {
-        val exception = assertThrows(IllegalArgumentException::class.java) {
-            CoordinateValidator.requireValidPixelCoordinate(Float.POSITIVE_INFINITY, "testParam")
-        }
-        assertTrue(exception.message!!.contains("testParam must not be Infinite"))
-    }
-
-    @Test
-    fun `requireValidPixelCoordinate - 음의 무한대 입력 시 예외 발생`() {
-        val exception = assertThrows(IllegalArgumentException::class.java) {
-            CoordinateValidator.requireValidPixelCoordinate(Float.NEGATIVE_INFINITY, "testParam")
-        }
-        assertTrue(exception.message!!.contains("testParam must not be Infinite"))
-    }
-
-    // ========================================================================
-    // requireValidEMU() 테스트
-    // ========================================================================
-
-    @Test
-    fun `requireValidEMU - 정상 범위 값`() {
-        // 예외 발생하지 않아야 함
-        CoordinateValidator.requireValidEMU(0, "test")
-        CoordinateValidator.requireValidEMU(1000, "test")
-        CoordinateValidator.requireValidEMU(1_000_000, "test")
-        CoordinateValidator.requireValidEMU(10_000_000, "test")
-        CoordinateValidator.requireValidEMU(100_000_000, "test")
-    }
-
-    @Test
-    fun `requireValidEMU - 음수 입력 시 예외 발생`() {
-        val exception = assertThrows(IllegalArgumentException::class.java) {
-            CoordinateValidator.requireValidEMU(-1, "testEMU")
-        }
-        assertTrue(exception.message!!.contains("testEMU must be non-negative: -1"))
-    }
-
-    @Test
-    fun `requireValidEMU - 경계값 테스트 - 0은 허용`() {
-        // 예외 발생하지 않아야 함
-        CoordinateValidator.requireValidEMU(0, "test")
-    }
-
-    @Test
-    fun `requireValidEMU - 경계값 테스트 - MAX_EMU_COORDINATE는 허용`() {
-        // 예외 발생하지 않아야 함
-        CoordinateValidator.requireValidEMU(CoordinateValidator.MAX_EMU_COORDINATE, "test")
-    }
-
-    // 주의: DEBUG 빌드에서만 최대값 검증 수행
 
     // ========================================================================
     // requireValidDPI() 테스트

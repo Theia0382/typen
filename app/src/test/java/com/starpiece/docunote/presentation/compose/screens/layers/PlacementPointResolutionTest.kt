@@ -148,8 +148,8 @@ class PlacementPointResolutionTest : BaseTest() {
     private fun move(x: Float, y: Float): PlacementPoint? = resolvePlacementMove(
         documentProvider = { document },
         resolver = resolver,
-        contentX = x,
-        contentY = y,
+        screenX = x,
+        screenY = y,
         dpi = dpi,
         transformStateProvider = { TransformState.IDENTITY },
         transformOriginScreenXProvider = { 0f },
@@ -159,8 +159,8 @@ class PlacementPointResolutionTest : BaseTest() {
     private fun start(x: Float, y: Float): PlacementPoint? = resolvePlacementStart(
         documentProvider = { document },
         resolver = resolver,
-        contentX = x,
-        contentY = y,
+        screenX = x,
+        screenY = y,
         dpi = dpi,
         transformStateProvider = { TransformState.IDENTITY },
         transformOriginScreenXProvider = { 0f },

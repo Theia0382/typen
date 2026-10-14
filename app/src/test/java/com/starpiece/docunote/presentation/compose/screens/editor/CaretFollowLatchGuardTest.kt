@@ -25,7 +25,6 @@ import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.PageFlowAxis
-import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
@@ -159,8 +158,6 @@ class CaretFollowLatchGuardTest : BaseTest() {
         var cursorState by mutableStateOf<Cursor?>(Cursor(paragraphId = page0.flow.paragraphs.first().id, charOffset = 0))
         var boxHeightPx by mutableStateOf(1000f)
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
-
         composeTestRule.setContent {
             Box(Modifier.requiredSize(width = 500.dp, height = boxHeightPx.dp)) {
                 EditorCanvas(
@@ -169,7 +166,6 @@ class CaretFollowLatchGuardTest : BaseTest() {
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = cursorState,
                     editorViewModel = null,
@@ -224,8 +220,6 @@ class CaretFollowLatchGuardTest : BaseTest() {
         var cursorState by mutableStateOf<Cursor?>(Cursor(paragraphId = page0.flow.paragraphs.first().id, charOffset = 0))
         var boxHeightPx by mutableStateOf(1200f)
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
-
         composeTestRule.setContent {
             Box(Modifier.requiredSize(width = 500.dp, height = boxHeightPx.dp)) {
                 EditorCanvas(
@@ -234,7 +228,6 @@ class CaretFollowLatchGuardTest : BaseTest() {
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = cursorState,
                     editorViewModel = null,
@@ -306,8 +299,6 @@ class CaretFollowLatchGuardTest : BaseTest() {
         //   재현하려면 마운트는 IME 없는 상태(0)여야 한다. 이후 리사이즈와 함께 270 으로 올린다.
         var imeShrinkPxState by mutableStateOf(0)
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
-
         composeTestRule.setContent {
             Box(Modifier.requiredSize(width = 500.dp, height = boxHeightPx.dp)) {
                 EditorCanvas(
@@ -316,7 +307,6 @@ class CaretFollowLatchGuardTest : BaseTest() {
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = cursorState,
                     editorViewModel = null,
@@ -358,8 +348,6 @@ class CaretFollowLatchGuardTest : BaseTest() {
         val cursorState = Cursor(paragraphId = page0.flow.paragraphs.first().id, charOffset = 0)
         var boxHeightPx by mutableStateOf(1200f)
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
-
         composeTestRule.setContent {
             Box(Modifier.requiredSize(width = 500.dp, height = boxHeightPx.dp)) {
                 EditorCanvas(
@@ -368,7 +356,6 @@ class CaretFollowLatchGuardTest : BaseTest() {
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = cursorState,
                     editorViewModel = null,
@@ -417,8 +404,6 @@ class CaretFollowLatchGuardTest : BaseTest() {
         var cursorState by mutableStateOf<Cursor?>(Cursor(paragraphId = page0.flow.paragraphs.first().id, charOffset = 0))
         var inputModeState by mutableStateOf<InputMode>(InputMode.ShapeDrawing)
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
-
         composeTestRule.setContent {
             Box(Modifier.requiredSize(width = 500.dp, height = 1000.dp)) {
                 EditorCanvas(
@@ -427,7 +412,6 @@ class CaretFollowLatchGuardTest : BaseTest() {
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = cursorState,
                     editorViewModel = null,
@@ -503,8 +487,6 @@ class CaretFollowLatchGuardTest : BaseTest() {
         var cursorState by mutableStateOf<Cursor?>(Cursor(paragraphId = page2.flow.paragraphs.first().id, charOffset = 0))
         var pageJumpRequestState by mutableStateOf<PageId?>(null)
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
-
         composeTestRule.setContent {
             Box(Modifier.requiredSize(width = 500.dp, height = 1000.dp)) {
                 EditorCanvas(
@@ -513,7 +495,6 @@ class CaretFollowLatchGuardTest : BaseTest() {
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = cursorState,
                     editorViewModel = null,
@@ -577,8 +558,6 @@ class CaretFollowLatchGuardTest : BaseTest() {
 
         var cursorState by mutableStateOf<Cursor?>(page2Cursor)
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
-
         composeTestRule.setContent {
             Box(Modifier.requiredSize(width = 500.dp, height = 1000.dp)) {
                 EditorCanvas(
@@ -587,7 +566,6 @@ class CaretFollowLatchGuardTest : BaseTest() {
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = cursorState,
                     editorViewModel = null,
@@ -647,8 +625,6 @@ class CaretFollowLatchGuardTest : BaseTest() {
 
         var documentState by mutableStateOf(document)
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
-
         composeTestRule.setContent {
             Box(Modifier.requiredSize(width = 500.dp, height = 1000.dp)) {
                 EditorCanvas(
@@ -657,7 +633,6 @@ class CaretFollowLatchGuardTest : BaseTest() {
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = cursor,
                     editorViewModel = null,

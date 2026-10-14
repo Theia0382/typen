@@ -26,8 +26,6 @@ import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.PageFlowAxis
-import com.starpiece.docunote.domain.layout.PositionCalculator
-import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
 import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.RectEMU
@@ -38,6 +36,9 @@ import com.starpiece.docunote.presentation.compose.screens.layers.CursorLayerTes
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
 import com.starpiece.docunote.presentation.rendering.fixtures.NoOpRenderingPipeline
+import com.starpiece.docunote.presentation.compose.screens.fixtures.CompositionCountTracer
+import org.junit.After
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -50,21 +51,23 @@ import org.robolectric.annotation.Config
  * 의 결선을 봉인하는 guard-first 테스트.
  *
  * 조합 범위가 주어지면 [EditorCanvas] 가 화면 `LayoutEngine` 의 `resolveSelectionBounds` 로 그 범위의
- * 줄 사각형을 질의하고, 레이어가 그 사각형을 선택 하이라이트와 같은 좌표 변환
- * (`documentToScreenRect`)으로 흘려 밑줄을 긋는다. caret 은 함께 그려진다.
+ * 줄 사각형을 질의하고, 레이어가 그 사각형을 선택 하이라이트와 같은 위치 계산으로 content px 에 놓아
+ * 밑줄을 긋는다. caret 은 함께 그려진다.
  *
  * # 오라클
  *
  * 레이어 노드 태그의 존재/부재, `resolveSelectionBounds` 호출 인자(시작 · 끝 offset) 리터럴,
- * [RecordingPositionCalculator] 가 기록한 `documentToScreenRect` 인자에 stub 사각형이 포함되는가.
- * 기록은 전량 일치로 단언하지 않는다 — caret 이 함께 그려져 `CursorLayer` 가 caret 사각형도 같은
- * 계산기로 넘긴다. stub 사각형과 caret 사각형은 다른 리터럴이라 포함 여부로 표지 경로를 가른다.
+ * [ComposingUnderlineLayer][com.starpiece.docunote.presentation.compose.screens.layers.ComposingUnderlineLayer]
+ * 본문 실행 수([CompositionCountTracer] — Compose 추적 후크, 프로덕션 후크 없음). 레이어는 조합 구간이
+ * 비어 있지 않을 때만 붙으므로 노드 존재가 곧 구간이 흘러왔다는 증거다. 질의된 줄 사각형이 content px 로
+ * 어떻게 환산되는지(값)는 그 순수 함수의 단위 테스트(`PageLocalContentRectsTest` · `SelectionLayerContentRectTest`)가
+ * 리터럴로 덮는다.
  *
  * # 다리
  *
- * - **C-1**: TextInput · 조합 범위 `(p,2)~(p,3)` — 레이어 존재 · 질의 1건(2, 3) · stub 사각형 기록 ·
+ * - **C-1**: TextInput · 조합 범위 `(p,2)~(p,3)` — 레이어 존재 · 질의 1건(2, 3) · 레이어 본문 실행 ·
  *   caret 존재.
- * - **C-2** (대조): 조합 범위 없음 — 레이어 부재 · 질의 0건 · stub 사각형 미기록 · caret 존재.
+ * - **C-2** (대조): 조합 범위 없음 — 레이어 부재 · 질의 0건 · 레이어 본문 미실행 · caret 존재.
  * - **C-3** (대조): ShapeDrawing 모드 — 레이어 부재.
  *
  * **pre-fix RED**: [EditorCanvas] 에 `composingRange` 매개변수만 선반영되고 레이어 배치 · 기하 질의가
@@ -81,6 +84,14 @@ class EditorCanvasComposingUnderlineGuardTest : BaseTest() {
     private val viewportWidth = 2000
     private val viewportHeight = 1400
 
+    private val tracer = CompositionCountTracer(listOf(COMPOSING_UNDERLINE_LAYER_FQN))
+
+    @Before
+    fun installTracer() = tracer.install()
+
+    @After
+    fun uninstallTracer() = tracer.uninstall()
+
     private val stubRect = RectEMU(left = 100_000L, top = 200_000L, right = 300_000L, bottom = 400_000L)
     private val caretRect = RectEMU(left = 0L, top = 0L, right = 10_000L, bottom = 100_000L)
 
@@ -96,13 +107,11 @@ class EditorCanvasComposingUnderlineGuardTest : BaseTest() {
         val page = document.pages.first() as PermanentPage
         val paragraphId = page.flow.paragraphs.first().id
         val layoutEngine = layoutEngineFor(page)
-        val recordingCalculator = RecordingPositionCalculator(density = 1.0f)
 
         host(
             document = document,
             inputMode = InputMode.TextInput,
             layoutEngine = layoutEngine,
-            positionCalculator = recordingCalculator,
             cursor = Cursor(paragraphId, 3),
             composingRange = Selection(anchor = Cursor(paragraphId, 2), focus = Cursor(paragraphId, 3))
         )
@@ -114,7 +123,7 @@ class EditorCanvasComposingUnderlineGuardTest : BaseTest() {
         assertThat(call.startCharOffset).isEqualTo(2)
         assertThat(call.endParagraphId).isEqualTo(paragraphId)
         assertThat(call.endCharOffset).isEqualTo(3)
-        assertThat(recordingCalculator.documentToScreenRectCalls).contains(stubRect)
+        assertThat(tracer.count(COMPOSING_UNDERLINE_LAYER_FQN)).isAtLeast(1)
         composeTestRule.onNodeWithTag(CursorLayerTestTags.CARET_CANVAS).assertExists()
     }
 
@@ -124,20 +133,18 @@ class EditorCanvasComposingUnderlineGuardTest : BaseTest() {
         val page = document.pages.first() as PermanentPage
         val paragraphId = page.flow.paragraphs.first().id
         val layoutEngine = layoutEngineFor(page)
-        val recordingCalculator = RecordingPositionCalculator(density = 1.0f)
 
         host(
             document = document,
             inputMode = InputMode.TextInput,
             layoutEngine = layoutEngine,
-            positionCalculator = recordingCalculator,
             cursor = Cursor(paragraphId, 3),
             composingRange = null
         )
 
         composeTestRule.onNodeWithTag(ComposingUnderlineLayerTestTags.UNDERLINE_CANVAS).assertDoesNotExist()
         assertThat(layoutEngine.resolveSelectionBoundsCalls).isEmpty()
-        assertThat(recordingCalculator.documentToScreenRectCalls).doesNotContain(stubRect)
+        assertThat(tracer.count(COMPOSING_UNDERLINE_LAYER_FQN)).isEqualTo(0)
         composeTestRule.onNodeWithTag(CursorLayerTestTags.CARET_CANVAS).assertExists()
     }
 
@@ -151,7 +158,6 @@ class EditorCanvasComposingUnderlineGuardTest : BaseTest() {
             document = document,
             inputMode = InputMode.ShapeDrawing,
             layoutEngine = layoutEngineFor(page),
-            positionCalculator = RecordingPositionCalculator(density = 1.0f),
             cursor = Cursor(paragraphId, 3),
             composingRange = Selection(anchor = Cursor(paragraphId, 2), focus = Cursor(paragraphId, 3))
         )
@@ -159,27 +165,10 @@ class EditorCanvasComposingUnderlineGuardTest : BaseTest() {
         composeTestRule.onNodeWithTag(ComposingUnderlineLayerTestTags.UNDERLINE_CANVAS).assertDoesNotExist()
     }
 
-    /** 실 [PositionCalculatorImpl] 위임 + [documentToScreenRect] 호출 인자 기록. */
-    private class RecordingPositionCalculator(density: Float) : PositionCalculator {
-        private val delegate = PositionCalculatorImpl(density)
-        val documentToScreenRectCalls = mutableListOf<RectEMU>()
-
-        override fun getDPI(): Float = delegate.getDPI()
-
-        override fun documentToScreenPixel(emuX: Long, emuY: Long): PointPx =
-            delegate.documentToScreenPixel(emuX, emuY)
-
-        override fun documentToScreenRect(rect: RectEMU): RectPx {
-            documentToScreenRectCalls.add(rect)
-            return delegate.documentToScreenRect(rect)
-        }
-    }
-
     private fun host(
         document: Document,
         inputMode: InputMode,
         layoutEngine: StubLayoutEngine,
-        positionCalculator: PositionCalculator,
         cursor: Cursor?,
         composingRange: Selection?
     ) {
@@ -201,7 +190,6 @@ class EditorCanvasComposingUnderlineGuardTest : BaseTest() {
                     renderingPipeline = pipeline,
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = cursor,
                     editorViewModel = null,
@@ -238,3 +226,5 @@ class EditorCanvasComposingUnderlineGuardTest : BaseTest() {
         return Document(id = id, pages = listOf(page), metadata = null)
     }
 }
+
+private const val COMPOSING_UNDERLINE_LAYER_FQN = "com.starpiece.docunote.presentation.compose.screens.layers.ComposingUnderlineLayer"

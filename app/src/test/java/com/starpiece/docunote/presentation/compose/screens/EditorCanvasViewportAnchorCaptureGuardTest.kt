@@ -27,7 +27,6 @@ import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.PageFlowAxis
-import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.ViewportAnchor
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.presentation.input.InputMode
@@ -89,7 +88,6 @@ class EditorCanvasViewportAnchorCaptureGuardTest : BaseTest() {
         val document = buildF5Document()
         val targetPageId = document.pages[3].id
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
         val captured = mutableListOf<ViewportAnchor?>()
         var pageJumpRequest by mutableStateOf<PageId?>(targetPageId)
         val attached = mutableStateOf(true)
@@ -109,7 +107,6 @@ class EditorCanvasViewportAnchorCaptureGuardTest : BaseTest() {
                         renderingPipeline = NoOpRenderingPipeline(),
                         viewportCalculatorFor = { viewportManager },
                         inputCoordinateResolverFor = { viewportManager },
-                        positionCalculator = positionCalculator,
                         pageJumpRequest = pageJumpRequest,
                         onPageJumpHandled = { pageJumpRequest = null },
                         onViewportAnchorCaptured = { captured.add(it) },
@@ -140,7 +137,6 @@ class EditorCanvasViewportAnchorCaptureGuardTest : BaseTest() {
         val document = buildF5Document()
         val anchor = buildF5AnchorForPageTwo(document)
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
         val captured = mutableListOf<ViewportAnchor?>()
         val attached = mutableStateOf(true)
 
@@ -159,7 +155,6 @@ class EditorCanvasViewportAnchorCaptureGuardTest : BaseTest() {
                         renderingPipeline = NoOpRenderingPipeline(),
                         viewportCalculatorFor = { viewportManager },
                         inputCoordinateResolverFor = { viewportManager },
-                        positionCalculator = positionCalculator,
                         restoreAnchor = anchor,
                         onViewportAnchorCaptured = { captured.add(it) },
                         modifier = Modifier.requiredSize(
@@ -187,7 +182,6 @@ class EditorCanvasViewportAnchorCaptureGuardTest : BaseTest() {
     fun `사용자 미조작 구간에 진입 앵커도 없으면 이탈 시 지운다`() {
         val document = buildF5Document()
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
         val captured = mutableListOf<ViewportAnchor?>()
         val attached = mutableStateOf(true)
 
@@ -206,7 +200,6 @@ class EditorCanvasViewportAnchorCaptureGuardTest : BaseTest() {
                         renderingPipeline = NoOpRenderingPipeline(),
                         viewportCalculatorFor = { viewportManager },
                         inputCoordinateResolverFor = { viewportManager },
-                        positionCalculator = positionCalculator,
                         onViewportAnchorCaptured = { captured.add(it) },
                         modifier = Modifier.requiredSize(
                             width = with(density) { fullW.toDp() },
@@ -234,7 +227,6 @@ class EditorCanvasViewportAnchorCaptureGuardTest : BaseTest() {
         val document = buildF5Document()
         val targetPageId = document.pages[3].id
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
         val captured = mutableListOf<ViewportAnchor?>()
         var pageJumpRequest by mutableStateOf<PageId?>(targetPageId)
         val owner = TestLifecycleOwner().apply { registry.currentState = Lifecycle.State.RESUMED }
@@ -254,7 +246,6 @@ class EditorCanvasViewportAnchorCaptureGuardTest : BaseTest() {
                         renderingPipeline = NoOpRenderingPipeline(),
                         viewportCalculatorFor = { viewportManager },
                         inputCoordinateResolverFor = { viewportManager },
-                        positionCalculator = positionCalculator,
                         pageJumpRequest = pageJumpRequest,
                         onPageJumpHandled = { pageJumpRequest = null },
                         onViewportAnchorCaptured = { captured.add(it) },

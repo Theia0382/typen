@@ -153,7 +153,7 @@ class ImageBodyOpenGuardTest : BaseTest() {
     private fun renderWithoutOriginal(element: ImageElement, target: RenderTarget): Bitmap {
         val bitmap = Bitmap.createBitmap(160, 160, Bitmap.Config.ARGB_8888)
         bitmap.eraseColor(Color.WHITE)
-        ImageRendererImpl(ImageBitmapCache(), dpi = 160f)
+        ImageRendererImpl(ImageBitmapCache())
             .render(Canvas(bitmap), element, RenderMediaContext(target = target, dpi = 160f, bodies = MemoryBodyStore()))
         return bitmap
     }

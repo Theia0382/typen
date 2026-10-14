@@ -26,8 +26,6 @@ import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.PageFlowAxis
-import com.starpiece.docunote.domain.layout.PositionCalculator
-import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
 import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.RectEMU
@@ -39,6 +37,9 @@ import com.starpiece.docunote.presentation.compose.screens.layers.SelectionLayer
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
 import com.starpiece.docunote.presentation.rendering.fixtures.NoOpRenderingPipeline
+import com.starpiece.docunote.presentation.compose.screens.fixtures.CompositionCountTracer
+import org.junit.After
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -50,9 +51,12 @@ import org.robolectric.annotation.Config
  * 배치·[CursorLayer][com.starpiece.docunote.presentation.compose.screens.layers.CursorLayer] 숨김(P20)·
  * 비-TextInput 모드(ShapeDrawing) 게이팅을 봉인하는 guard-first 테스트.
  *
- * `resolveSelectionBounds` stub 이 반환하는 rect 가 [RecordingPositionCalculator] 로 실제 흘러
- * `documentToScreenRect` 인자로 기록됨을 단언해, 하이라이트가 EditorCanvas 가 hoist 한 fragment 를
- * 공유 좌표 경로([SelectionLayer.computeSelectionScreenRects])로 실제 소비했음을 확인한다.
+ * 하이라이트가 EditorCanvas 가 hoist 한 fragment 를 실제로 소비했는지는 흐름으로 단언한다 —
+ * `resolveSelectionBounds` stub 이 선택 범위 그대로 한 번 불렸고, [SelectionLayer][com.starpiece.docunote.presentation.compose.screens.layers.SelectionLayer]
+ * 본문이 실행됐으며([CompositionCountTracer] — Compose 추적 후크, 프로덕션 후크 없음), 그 Canvas 노드가 있다.
+ * fragment 의 page-local rect 가 content px 로 어떻게 환산되는지(값)는 그 순수 함수의 단위 테스트
+ * (`PageLocalContentRectsTest` · `SelectionLayerContentRectTest`)가 리터럴로 덮는다 — EditorCanvas 는 hoist 한
+ * fragment 를 재계산 · 필터 없이 인자로 넘긴다.
  *
  * **pre-fix RED**: EditorCanvas 시그니처(파라미터)만 선반영되고 `SelectionLayer` 배치·caret 숨김
  * 게이트가 아직 결선되지 않은 상태에서는 [SelectionLayerTestTags.SELECTION_CANVAS] 노드가
@@ -64,6 +68,14 @@ class EditorCanvasSelectionHighlightGuardTest : BaseTest() {
 
     @get:Rule
     val composeTestRule = createComposeRule()
+
+    private val tracer = CompositionCountTracer(listOf(SELECTION_LAYER_FQN))
+
+    @Before
+    fun installTracer() = tracer.install()
+
+    @After
+    fun uninstallTracer() = tracer.uninstall()
 
     private val viewportWidth = 2000
     private val viewportHeight = 1400
@@ -87,13 +99,10 @@ class EditorCanvasSelectionHighlightGuardTest : BaseTest() {
             baselineOffsetEmu = 0L
         )
 
-        val recordingCalculator = RecordingPositionCalculator(density = 1.0f)
-
         host(
             document = document,
             inputMode = InputMode.TextInput,
             layoutEngine = layoutEngine,
-            positionCalculator = recordingCalculator,
             cursor = Cursor(paragraphId, 3),
             selection = Selection(anchor = Cursor(paragraphId, 0), focus = Cursor(paragraphId, 3))
         )
@@ -102,8 +111,11 @@ class EditorCanvasSelectionHighlightGuardTest : BaseTest() {
         composeTestRule.onNodeWithTag(CursorLayerTestTags.CARET_CANVAS).assertDoesNotExist()
         // G29 — 비-collapsed 선택이면 핸들 Layer 도 함께 마운트된다(SelectionLayer 와 동형 게이트).
         composeTestRule.onNodeWithTag(SelectionHandleLayerTestTags.HANDLE_CANVAS).assertExists()
-        // 기록된 rect == stub fragment rect 전량 — 레이어가 fragment 를 공유 좌표 경로로 실제 흘렸음.
-        assertThat(recordingCalculator.documentToScreenRectCalls).containsExactly(stubRect)
+        // 흐름 — stub 이 선택 범위 그대로 한 번 불렸고 SelectionLayer 본문이 실행됐다.
+        val call = layoutEngine.resolveSelectionBoundsCalls.single()
+        assertThat(call.startCharOffset).isEqualTo(0)
+        assertThat(call.endCharOffset).isEqualTo(3)
+        assertThat(tracer.count(SELECTION_LAYER_FQN)).isAtLeast(1)
     }
 
     @Test
@@ -121,7 +133,6 @@ class EditorCanvasSelectionHighlightGuardTest : BaseTest() {
             document = document,
             inputMode = InputMode.TextInput,
             layoutEngine = layoutEngine,
-            positionCalculator = RecordingPositionCalculator(density = 1.0f),
             cursor = Cursor(paragraphId, 3),
             // 역순 selection — anchor(3) 가 focus(0) 보다 뒤. Planning §2.2.6: resolveSelectionBounds
             // 는 역순 입력에 빈 결과를 돌려주므로 호출 전 정렬(orderSelectionByDocumentPosition)이
@@ -154,7 +165,6 @@ class EditorCanvasSelectionHighlightGuardTest : BaseTest() {
             document = document,
             inputMode = InputMode.TextInput,
             layoutEngine = layoutEngine,
-            positionCalculator = RecordingPositionCalculator(density = 1.0f),
             cursor = cursor,
             selection = Selection(anchor = cursor, focus = cursor)
         )
@@ -190,7 +200,6 @@ class EditorCanvasSelectionHighlightGuardTest : BaseTest() {
             document = document,
             inputMode = InputMode.TextInput,
             layoutEngine = layoutEngine,
-            positionCalculator = RecordingPositionCalculator(density = 1.0f),
             cursor = cursor,
             selection = Selection(anchor = cursor, focus = cursor),
             imeSessionActive = false
@@ -223,7 +232,6 @@ class EditorCanvasSelectionHighlightGuardTest : BaseTest() {
             document = document,
             inputMode = InputMode.TextInput,
             layoutEngine = layoutEngine,
-            positionCalculator = RecordingPositionCalculator(density = 1.0f),
             cursor = Cursor(paragraphId, 3),
             selection = Selection(anchor = Cursor(paragraphId, 0), focus = Cursor(paragraphId, 3)),
             imeSessionActive = false
@@ -253,7 +261,6 @@ class EditorCanvasSelectionHighlightGuardTest : BaseTest() {
             document = document,
             inputMode = InputMode.ShapeDrawing,
             layoutEngine = layoutEngine,
-            positionCalculator = RecordingPositionCalculator(density = 1.0f),
             cursor = null,
             selection = Selection(anchor = Cursor(paragraphId, 0), focus = Cursor(paragraphId, 3))
         )
@@ -268,27 +275,10 @@ class EditorCanvasSelectionHighlightGuardTest : BaseTest() {
     // Harness
     // ==============================
 
-    /** 실 [PositionCalculatorImpl] 위임 + [documentToScreenRect] 호출 인자 기록. */
-    private class RecordingPositionCalculator(density: Float) : PositionCalculator {
-        private val delegate = PositionCalculatorImpl(density)
-        val documentToScreenRectCalls = mutableListOf<RectEMU>()
-
-        override fun getDPI(): Float = delegate.getDPI()
-
-        override fun documentToScreenPixel(emuX: Long, emuY: Long): PointPx =
-            delegate.documentToScreenPixel(emuX, emuY)
-
-        override fun documentToScreenRect(rect: RectEMU): RectPx {
-            documentToScreenRectCalls.add(rect)
-            return delegate.documentToScreenRect(rect)
-        }
-    }
-
     private fun host(
         document: Document,
         inputMode: InputMode,
         layoutEngine: StubLayoutEngine,
-        positionCalculator: PositionCalculator,
         cursor: Cursor?,
         selection: Selection?,
         imeSessionActive: Boolean = true
@@ -311,7 +301,6 @@ class EditorCanvasSelectionHighlightGuardTest : BaseTest() {
                     renderingPipeline = pipeline,
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = cursor,
                     editorViewModel = null,
@@ -347,3 +336,5 @@ class EditorCanvasSelectionHighlightGuardTest : BaseTest() {
         return Document(id = id, pages = listOf(page), metadata = null)
     }
 }
+
+private const val SELECTION_LAYER_FQN = "com.starpiece.docunote.presentation.compose.screens.layers.SelectionLayer"

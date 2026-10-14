@@ -25,7 +25,6 @@ import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.PageFlowAxis
-import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
@@ -175,7 +174,7 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
             canvas.save()
             canvas.translate(ownerP2LeftPx, ownerP2TopPx)
             shapeRenderer.render(canvas, shape, mediaContext)
-            shapeRenderer.renderHandles(canvas, shape, handleChrome)
+            shapeRenderer.renderHandles(canvas, shape, handleChrome, mediaContext)
             canvas.restore()
         }
         assertCapturedOrigin(canvas)
@@ -204,7 +203,7 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
         verifyOrder {
             canvas.save()
             canvas.translate(ownerP2LeftPx, ownerP2TopPx)
-            shapeRenderer.renderHandles(canvas, shape, handleChrome)
+            shapeRenderer.renderHandles(canvas, shape, handleChrome, mediaContext)
             canvas.restore()
         }
         // 본체는 그리지 않는다(선택 순간엔 핸들만).
@@ -240,7 +239,7 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
         verifyOrder {
             canvas.save()
             canvas.translate(liveShapeOriginPx.x, liveShapeOriginPx.y)
-            shapeRenderer.renderLiveShape(canvas, liveState.shapeType, liveState.start, liveState.end, liveState.style)
+            shapeRenderer.renderLiveShape(canvas, liveState.shapeType, liveState.start, liveState.end, liveState.style, mediaContext)
             canvas.restore()
         }
     }
@@ -278,13 +277,13 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
         // liveShape 블록은 liveShapeOwnerPageOriginContentPx(liveShapeOriginPx)만 소비.
         verifyOrder {
             canvas.translate(liveShapeOriginPx.x, liveShapeOriginPx.y)
-            shapeRenderer.renderLiveShape(canvas, liveState.shapeType, liveState.start, liveState.end, liveState.style)
+            shapeRenderer.renderLiveShape(canvas, liveState.shapeType, liveState.start, liveState.end, liveState.style, mediaContext)
         }
         // 선택 블록은 ownerPageOriginContentPx(selectedOriginPx)만 소비 — liveShape 항과 값이 달라
         //   블록 혼동 시 이 순서가 성립하지 않는다.
         verifyOrder {
             canvas.translate(selectedOriginPx.x, selectedOriginPx.y)
-            shapeRenderer.renderHandles(canvas, selected, handleChrome)
+            shapeRenderer.renderHandles(canvas, selected, handleChrome, mediaContext)
         }
     }
 
@@ -311,7 +310,7 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
             handleChrome = handleChrome
         )
 
-        verify(exactly = 0) { shapeRenderer.renderLiveShape(any(), any(), any(), any(), any()) }
+        verify(exactly = 0) { shapeRenderer.renderLiveShape(any(), any(), any(), any(), any(), any()) }
     }
 
     // ==================== InkPreviewLayer 프리뷰 (D5-(iii) — 손글씨 축) ====================
@@ -369,42 +368,37 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
      * ERASER 커서 draw 본체([drawEraserCursorContent]) — owner 원점(X·Y) 가산 + 히트 반경 그대로
      * 소비를 한 단언 안에서 동시 검사한다.
      *
-     * **기대값 규율**: 반경 기대값은 [CoordinateSystem.emuToPixel] 단일 변환 리터럴을 허용한다 —
-     * 금지 대상은 누적 loop 재유도·프로덕션 산출점 재호출이지 단일 변환이 아니다([ownerP2OriginPx] 와
-     * 동형).
-     * **dpi 단일 권위 확인**: [positionCalculator] 의 `getDPI()` 가 이 테스트의 [dpi] 필드와 같은
-     * 값을 반환하도록 stub 해, 중심 y 와 반경이 같은 dpi 기준으로 동시 성립함을 이 한 캡처
-     * 안에서 검사한다 — 서로 다른 dpi 권위였다면 이 값들이 우연히 일치할 근거가 없다.
+     * **기대값 규율**: 중심 · 반경 기대값은 손계산 float32 리터럴이다 — 중심 합성(환산 + owner 원점 가산)이
+     * 곧 검사 대상이라 그 산식을 테스트 안에서 다시 세우지 않는다. 손계산(dpi 160, 1 px = 914,400 ÷ 160 EMU):
+     * 중심 x = 500,000 EMU → 87.48906 px + [ownerP2LeftPx] 195.27557 = 282.76465, 중심 y = 300,000 EMU →
+     * 52.493435 px + [ownerP2TopPx](A4 높이 10,692,000 EMU → 1870.8661 px) = 1923.3595, 반경 101,600 EMU →
+     * 17.777777 px. 중심 · 원점 · 반경이 한 인자 [dpi] 를 쓰므로 세 값이 같은 dpi 위에서 동시 성립한다.
      */
     @Test
     fun inkPreview_eraserCursor_drawsAtOwnerOriginWithHitRadius() {
         val canvas = mockk<Canvas>(relaxed = true)
-        val positionCalculator = mockk<PositionCalculator>()
         val reusablePaint = android.graphics.Paint()
         val cursor = EraserCursorState(
             ownerPageId = PageId.generate(),
             center = PointEMU(500_000L, 300_000L),
             radiusEmu = 101_600L
         )
-        val centerPx = PointPx(x = 123.4f, y = 56.7f)
-        every {
-            positionCalculator.documentToScreenPixel(cursor.center.x, cursor.center.y)
-        } returns centerPx
-        every { positionCalculator.getDPI() } returns dpi
-        val expectedRadiusPx = CoordinateSystem.emuToPixel(cursor.radiusEmu, dpi)
+        val expectedCenterX = 282.76465f
+        val expectedCenterY = 1923.3595f
+        val expectedRadiusPx = 17.777777f
 
         drawEraserCursorContent(
             canvas = canvas,
             eraserCursor = cursor,
             ownerPageOriginContentPx = ownerP2OriginPx,
-            positionCalculator = positionCalculator,
+            dpi = dpi,
             reusablePaint = reusablePaint
         )
 
         verify {
             canvas.drawCircle(
-                centerPx.x + ownerP2LeftPx,
-                centerPx.y + ownerP2TopPx,
+                expectedCenterX,
+                expectedCenterY,
                 expectedRadiusPx,
                 reusablePaint
             )
@@ -435,7 +429,7 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
             canvas.save()
             canvas.translate(ownerP2LeftPx, ownerP2TopPx)
             imageRenderer.render(canvas, image, mediaContext)
-            imageRenderer.renderHandles(canvas, image, handleChrome)
+            imageRenderer.renderHandles(canvas, image, handleChrome, mediaContext)
             canvas.restore()
         }
         assertCapturedOrigin(canvas)
@@ -462,7 +456,7 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
         verifyOrder {
             canvas.save()
             canvas.translate(ownerP2LeftPx, ownerP2TopPx)
-            imageRenderer.renderHandles(canvas, image, handleChrome)
+            imageRenderer.renderHandles(canvas, image, handleChrome, mediaContext)
             canvas.restore()
         }
         verify(exactly = 0) { imageRenderer.render(any(), any(), any()) }

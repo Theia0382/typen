@@ -4,7 +4,6 @@ import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.layout.ITextMeasurement
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.PageFlowAxis
-import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.image.ImageEngine
 import com.starpiece.docunote.domain.shape.ShapeEngine
 import com.starpiece.docunote.presentation.image.cache.ScreenOriginalBitmaps
@@ -36,29 +35,24 @@ import com.starpiece.docunote.presentation.rendering.ViewportCalculator
  * ```
  * EditorDependencies (Document 기반)
  * ├── PaintPool.measurement ← () // 정준 DPI 고정
- * ├── PaintPool.raster ← (dpi)
  * ├── AndroidTextMeasurement ← (measurementPaintPool)
- * ├── TextRendererImpl ← (rasterPaintPool) // [TextRenderer] interface 표준 구현
- * ├── PositionCalculator ← (screenDensity)
+ * ├── TextRendererImpl ← (래스터 풀 공급 함수) // [TextRenderer] interface 표준 구현 — 풀은 매체 문맥 dpi 로
  * ├── LayoutEngine ← (TextMeasurement, LineBreaker, LayoutCacheConfig)
  * ├── ShapeEngine ← (Document)
  * ├── ImageEngine ← (Document)
- * ├── HandwritingRenderer ← (dpi) // [StrokeRenderer] interface
- * ├── ShapeRenderer ← (dpi)
- * ├── ImageRenderer ← (ImageBitmapCache, dpi)
+ * ├── HandwritingRenderer ← () // [StrokeRenderer] interface — dpi 는 매체 문맥
+ * ├── ShapeRenderer ← ()
+ * ├── ImageRenderer ← (ImageBitmapCache)
  * └── RenderingPipeline ← (DefaultPageRenderer ← 5 sub-renderer)
  * ```
  *
  * @property document 이 scope 의 유일한 렌더·install 대상이며, scope 엔진 격자로 재-layout 된
  * 산출이다 ([LayoutEngine.layoutDocument] 산출 — 디스크 원본이 아니다).
  * @property measurementPaintPool 측정 전용 Paint 객체 풀 (정준 DPI 고정) — **가드 관측
- * 전용**이다. 렌더는 [rasterPaintPool] 경유만, 측정은 [textMeasurement] 경유만 허용한다 —
- * 이 필드에서 직접 Paint 를 꺼내 측정/래스터를 섞는 소비자를 붙이지 않는다.
- * @property rasterPaintPool 래스터 전용 Paint 객체 풀 (매체 DPI 기반) — **가드 관측 전용**
- * (위와 동일 원칙).
+ * 전용**이다. 측정은 [textMeasurement] 경유만, 렌더는 [textRenderer] 가 매체 문맥 dpi 로 만든 래스터
+ * 풀 경유만 허용한다 — 이 필드에서 직접 Paint 를 꺼내 측정/래스터를 섞는 소비자를 붙이지 않는다.
  * @property textMeasurement 텍스트 측정기 ([measurementPaintPool] 경유)
- * @property textRenderer 텍스트 렌더러 ([TextRendererImpl] — 표준 구현, [rasterPaintPool] 경유)
- * @property positionCalculator 좌표 변환
+ * @property textRenderer 텍스트 렌더러 ([TextRendererImpl] — 표준 구현, 매체 문맥 dpi 의 래스터 풀을 스스로 보유)
  * @property layoutEngine 레이아웃 계산기
  * @property shapeEngine 도형 CRUD 엔진
  * @property imageEngine 이미지 CRUD 엔진
@@ -71,17 +65,15 @@ import com.starpiece.docunote.presentation.rendering.ViewportCalculator
  * @property viewportCalculators 페이지 배열 축별 가시 영역 산출 + zoom/pan transform clamp +
  * content size 산출 책임 ([ViewportCalculator] ISP interface) — 축마다 하나. EditorCanvas 가
  * [viewportCalculatorFor] 로 현재 축의 것을 고른다.
- * @property inputCoordinateResolvers 페이지 배열 축별 content-pixel -> page-local EMU 변환 책임
+ * @property inputCoordinateResolvers 페이지 배열 축별 screen-pixel -> page-local EMU 변환 책임
  * ([InputCoordinateResolver] ISP interface) — 축마다 하나. 입력 계층이 [inputCoordinateResolverFor]
  * 로 현재 축의 것을 받는다.
  */
 data class EditorDependencies(
  val document: Document,
  val measurementPaintPool: PaintPool,
- val rasterPaintPool: PaintPool,
  val textMeasurement: ITextMeasurement,
  val textRenderer: TextRendererImpl,
- val positionCalculator: PositionCalculator,
  val layoutEngine: LayoutEngine,
  val shapeEngine: ShapeEngine,
  val imageEngine: ImageEngine,

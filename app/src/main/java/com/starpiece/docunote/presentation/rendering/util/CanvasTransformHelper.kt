@@ -116,7 +116,7 @@ object CanvasTransformHelper {
      * 사용 예시:
      * ```kotlin
      * CanvasTransformHelper.withViewportTransform(canvas, transformState) {
-     *     shapeRenderer.renderLiveShape(canvas, type, start, end, style)
+     *     shapeRenderer.renderLiveShape(canvas, type, start, end, style, mediaContext)
      * }
      * ```
      *

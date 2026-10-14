@@ -28,7 +28,6 @@ import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.PageFlowAxis
-import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
@@ -84,8 +83,6 @@ import org.robolectric.annotation.Config
  * - no-op [RenderingPipeline] — 페이지 본문 draw 경로는 가로/세로 위치에 무관 (X/Y agnostic)
  *   하므로, 실제 glyph draw 없이도 배치 토폴로지 (graphicsLayer scale/translation/pivot) 는 100%
  *   실 프로덕션 코드로 구동된다. 따라서 본 테스트의 페이지 위치 단언은 충실하다.
- * - relaxed mock [PositionCalculator] — cursor/layoutEngine 이 null 이라 CursorLayer 진입 0,
- *   handwritingViewModel 이 null 이라 InkPreviewLayer 진입 0 → 호출되지 않음(구조 인자로만 전달).
  *
  * # 측정 기준점 (CONTENT_ANCHOR = 첫 페이지 content origin)
  *
@@ -122,8 +119,6 @@ class EditorCanvasRealHostingPlacementTest : BaseTest() {
         val document = buildSinglePagePortraitA4Document()
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
-
         val viewportWidth = 2000
         val viewportHeight = 1400
 
@@ -131,7 +126,6 @@ class EditorCanvasRealHostingPlacementTest : BaseTest() {
             document = document,
             viewportManager = viewportManager,
             pipeline = pipeline,
-            positionCalculator = positionCalculator,
             viewportWidth = viewportWidth,
             viewportHeight = viewportHeight
         )
@@ -193,7 +187,6 @@ class EditorCanvasRealHostingPlacementTest : BaseTest() {
         document: Document,
         viewportManager: ViewportManagerImpl,
         pipeline: RenderingPipeline,
-        positionCalculator: PositionCalculator,
         viewportWidth: Int,
         viewportHeight: Int
     ): RealPagePlacement {
@@ -213,7 +206,6 @@ class EditorCanvasRealHostingPlacementTest : BaseTest() {
                     renderingPipeline = pipeline,
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = null,
                     editorViewModel = null,
@@ -263,7 +255,6 @@ class EditorCanvasRealHostingPlacementTest : BaseTest() {
         val document = buildSinglePagePortraitA4Document()
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
         val viewportWidth = 2000
         val viewportHeight = 1400
         val hostChildPosition = AtomicReference<Offset>(Offset.Unspecified)
@@ -284,7 +275,6 @@ class EditorCanvasRealHostingPlacementTest : BaseTest() {
                     renderingPipeline = pipeline,
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = null,
                     editorViewModel = null,

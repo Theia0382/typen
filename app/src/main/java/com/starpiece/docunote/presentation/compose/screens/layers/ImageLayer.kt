@@ -208,7 +208,7 @@ internal fun drawImageLayerContent(
                 if (imageEphemeralActive) {
                     imageRenderer.render(canvas, selectedImageElement, mediaContext)
                 }
-                imageRenderer.renderHandles(canvas, selectedImageElement, handleChrome)
+                imageRenderer.renderHandles(canvas, selectedImageElement, handleChrome, mediaContext)
             }
             canvas.restore()
         }

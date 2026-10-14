@@ -19,7 +19,6 @@ import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.TextFormatPatch
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.PageFlowAxis
-import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
@@ -125,8 +124,8 @@ class EphemeralIdReflowNotificationGuardTest : BaseTest() {
     /**
      * [EditorCanvas] 단독 호스팅 조립 — Koin·`PageNavigationGuardHarness` 무경유(DP-5). 문서 /
      * 점프 요청 provider 와 통지 콜백을 인자로 받아, 이 조립 형태를 재사용하는 모든 leg(축 2
-     * 통지 가드 + 점프 소비 경합 가드)가 동일한 [ViewportManagerImpl] / [NoOpRenderingPipeline] /
-     * [PositionCalculator] mock 구성을 공유하게 한다(중복 배선 방지).
+     * 통지 가드 + 점프 소비 경합 가드)가 동일한 [ViewportManagerImpl] / [NoOpRenderingPipeline]
+     * 구성을 공유하게 한다(중복 배선 방지).
      */
     private fun hostEditorCanvas(
         documentProvider: () -> Document,
@@ -136,8 +135,6 @@ class EphemeralIdReflowNotificationGuardTest : BaseTest() {
     ) {
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
-
         composeTestRule.setContent {
             Box(modifier = Modifier.requiredSize(width = 500.dp, height = 250.dp)) {
                 EditorCanvas(
@@ -146,7 +143,6 @@ class EphemeralIdReflowNotificationGuardTest : BaseTest() {
                     renderingPipeline = pipeline,
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = null,
                     editorViewModel = null,

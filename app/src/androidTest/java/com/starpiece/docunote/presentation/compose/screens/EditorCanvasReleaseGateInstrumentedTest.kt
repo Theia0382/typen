@@ -30,7 +30,6 @@ import com.starpiece.docunote.domain.image.ImageEngineImpl
 import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.PageFlowAxis
-import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.ShapeEngineImpl
@@ -203,9 +202,8 @@ class EditorCanvasReleaseGateInstrumentedTest {
 
         val dpi = DpiConstants.densityToDpi(composeTestRule.density.density)
         recordingPipeline = RecordingRenderingPipeline()
-        recordingShapeRenderer = RecordingShapeRenderer(ShapeRendererImpl(dpi))
+        recordingShapeRenderer = RecordingShapeRenderer(ShapeRendererImpl())
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
-        val positionCalculator = PositionCalculatorImpl(composeTestRule.density.density)
 
         composeTestRule.setContent {
             val document by editorViewModel.document.collectAsState()
@@ -216,7 +214,6 @@ class EditorCanvasReleaseGateInstrumentedTest {
                     renderingPipeline = recordingPipeline,
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = null,
                     editorViewModel = editorViewModel,
@@ -515,15 +512,21 @@ private class RecordingShapeRenderer(private val delegate: ShapeRenderer) : Shap
         type: ShapeType,
         start: PointEMU,
         end: PointEMU,
-        style: ShapeStyle
+        style: ShapeStyle,
+        mediaContext: RenderMediaContext
     ) {
-        delegate.renderLiveShape(canvas, type, start, end, style)
+        delegate.renderLiveShape(canvas, type, start, end, style, mediaContext)
     }
 
-    override fun renderHandles(canvas: Canvas, element: ShapeElement, chrome: ResolvedHandleChrome) {
+    override fun renderHandles(
+        canvas: Canvas,
+        element: ShapeElement,
+        chrome: ResolvedHandleChrome,
+        mediaContext: RenderMediaContext
+    ) {
         lastFrameDrewBody = bodyInFrame
         bodyInFrame = false
-        delegate.renderHandles(canvas, element, chrome)
+        delegate.renderHandles(canvas, element, chrome, mediaContext)
     }
 
     override fun invalidatePath(id: ElementId) {

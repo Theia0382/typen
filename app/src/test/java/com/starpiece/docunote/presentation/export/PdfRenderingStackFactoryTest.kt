@@ -4,7 +4,6 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Document
-import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
 import com.starpiece.docunote.presentation.layout.FontResolver
 import org.junit.Before
 import org.junit.Test
@@ -18,20 +17,14 @@ import org.robolectric.annotation.Config
  * # 검증 시나리오
  *
  * - **PRSF-1**: `create()` → 매 호출마다 격리된 [PdfRenderingStack] 인스턴스 반환
- *   - 두 번 호출 시 다른 RenderingPipeline / LayoutEngine / PositionCalculator 인스턴스
+ *   - 두 번 호출 시 다른 RenderingPipeline / LayoutEngine 인스턴스
  *   - 호출 간 viewport / scale 상태 공유 없음
  * - **PRSF-2**: FontResolver 주입 검증
  *   - `FontResolver(assets)` 가 PaintPool 에 자동 주입되어
  *   - 격리된 PdfRenderingStack 이 정상 생성됨
- * - **PRSF-DPI-1**: SSoT 일관성 — `PositionCalculator.getDPI()` == `PDF_DPI`
- *   - 단일 변수 `targetDPI = PDF_DPI = 72f` 에서 PositionCalculator DPI 가 파생됨을 검증
- *   - 좌표 버그 (PositionCalculator 160f → PDF_DPI 72f 미정합) 회귀 방지
- *   - (참고: RenderingPipeline 의 interface 격상 후 `actualDPI` 필드 폐기 — DPI 는
- *     [com.starpiece.docunote.presentation.rendering.RenderMediaContext.dpi] 로 동적 주입.
- *     정정)
- * - **PRSF-DPI-2**: virtualScreenDensity derive 정확성
- *   - `(positionCalculator as PositionCalculatorImpl).getDPI() == PDF_DPI` 검증
- *   - `screenDensity × 160 = targetDPI` 등식 역산이 정확히 만족됨을 보장
+ *
+ * 스택은 dpi 를 들지 않는다 — PDF 래스터 dpi 는 매체 문맥([com.starpiece.docunote.presentation.rendering.RenderMediaContext.dpi])
+ * 하나로 렌더 경로에 흐른다.
  *
  * # Robolectric 환경
  *
@@ -41,13 +34,12 @@ import org.robolectric.annotation.Config
  *
  * # ThumbnailRenderingStackFactoryTest 와의 차이
  *
- * D1=B 재구성 이후 두 factory 모두 `targetDPI = 72f` 를 쓰고 `create(document)` 로
+ * 두 매체의 래스터 DPI 는 모두 72f 이고 두 factory 는 `create(document)` 로
  * 동일 시그니처다 — DPI 값 자체는 더 이상 구분점이 아니다. 실질 차이는 산출 표면과
- * companion 상수 소유뿐이다: 본 테스트는 `PdfRenderingStackFactory.PDF_DPI`(PDF 페이지
- * point 좌표계), [ThumbnailRenderingStackFactoryTest] 는
- * `ThumbnailRenderingStackFactory.THUMBNAIL_DPI`(비트맵 pixel 좌표계)를 각각 독립
- * companion 상수로 검증한다 (Library → Export 횡단 의존 금지, 두 상수는 값만 같고
- * SSoT 는 별개).
+ * companion 상수 소유뿐이다: `PdfRenderingStackFactory.PDF_DPI`(PDF 페이지 point 좌표계)와
+ * `ThumbnailRenderingStackFactory.THUMBNAIL_DPI`(비트맵 pixel 좌표계)는 각 팩토리가 따로 소유한다
+ * (Library → Export 횡단 의존 금지, 두 상수는 값만 같고 SSoT 는 별개). 두 스택 모두 dpi 를 들지
+ * 않으므로 두 팩토리 테스트는 dpi 를 단언하지 않는다.
  *
  * @see PdfRenderingStackFactory
  * @see com.starpiece.docunote.presentation.library.thumbnail.ThumbnailRenderingStackFactoryTest
@@ -75,7 +67,7 @@ class PdfRenderingStackFactoryTest : BaseTest() {
      *
      * # 검증 항목
      *
-     * - 두 번 호출 시 RenderingPipeline / LayoutEngine / PositionCalculator 모두 다른 인스턴스
+     * - 두 번 호출 시 RenderingPipeline / LayoutEngine 모두 다른 인스턴스
      * - 호출 간 상태 공유 없음 (viewport / scale 오염 회피)
      */
     @Test
@@ -90,7 +82,6 @@ class PdfRenderingStackFactoryTest : BaseTest() {
         // Then: 모든 컴포넌트가 다른 인스턴스 (격리 보장)
         assertThat(stack1.pipeline).isNotSameInstanceAs(stack2.pipeline)
         assertThat(stack1.layoutEngine).isNotSameInstanceAs(stack2.layoutEngine)
-        assertThat(stack1.positionCalculator).isNotSameInstanceAs(stack2.positionCalculator)
     }
 
     /**
@@ -113,89 +104,8 @@ class PdfRenderingStackFactoryTest : BaseTest() {
         // Then: PdfRenderingStack 정상 생성 (FontResolver 주입 실패 시 ctor 단계에서 NPE)
         assertThat(stack.pipeline).isNotNull()
         assertThat(stack.layoutEngine).isNotNull()
-        assertThat(stack.positionCalculator).isNotNull()
 
         // 추가 검증: FontResolver 자체가 비-null (PRSF-1 보강)
         assertThat(fontResolver).isNotNull()
-    }
-
-    /**
-     * PRSF-DPI-1 (좌표 버그 fix):
-     * SSoT 일관성 — `PositionCalculator.getDPI()` == [PdfRenderingStackFactory.PDF_DPI].
-     *
-     * # 검증 항목
-     *
-     * 단일 변수 `targetDPI = PDF_DPI = 72f` 에서 PositionCalculator DPI 가 파생됨을 보장한다:
-     * 1. `PositionCalculatorImpl.getDPI()` == 72f (fix 핵심 — 이전 160f)
-     *    - `screenDensity = PDF_DPI / 160 = 0.45f` 로 등식 역산 주입
-     *    - `getDPI() = screenDensity × 160 = 72f` 자동 정합
-     *
-     * # 회귀 방지
-     *
-     * 미래에 `screenDensity = 1f` 등의 SSoT 위반 하드코딩이 재도입되면 본 테스트가 즉시 실패.
-     * SSoT 위반의 구조적 차단 효과를 보장한다.
-     *
-     * # reflection 폐기
-     *
-     * 현재 [com.starpiece.docunote.presentation.rendering.RenderingPipeline] 가 interface 로
-     * 격상되면서 `actualDPI` lazy delegate 필드가 부재해졌다 (NoSuchFieldException). DPI 는
-     * [com.starpiece.docunote.presentation.rendering.RenderMediaContext.dpi] 로 동적 주입되는
-     * 의도된 SRP / DIP 정합 (Renderer spec §11.4 — DPI 는 매체 context 주입 SSoT).
-     * reflection 의존 검증은 폐기하고
-     * `PositionCalculator.getDPI() == PDF_DPI` 단순 검증으로 SSoT 회귀 차단 효과를 보존한다.
-     * PaintPool DPI 는  PDF_DPI 직접 주입이 보장되므로 본 testcase 의 SSoT 회귀
-     * 차단 책임은 `getDPI() == PDF_DPI` 만으로 충분하다.
-     */
-    @Test
-    fun PRSF_DPI_1_ssotConsistency_positionCalculatorDpiEqualsPdfDpi() {
-        // Given: 빈 문서 — SSoT 검증 대상
-        val document = Document.createEmpty()
-
-        // When: factory.create() 호출 → PdfRenderingStack 생성
-        val stack = factory.create(document)
-
-        // Then: PositionCalculator.getDPI() == PDF_DPI (fix — 이전 160f)
-        val positionCalcImpl = stack.positionCalculator as? PositionCalculatorImpl
-        assertThat(positionCalcImpl).isNotNull()
-        val positionCalcDpi = positionCalcImpl!!.getDPI()
-
-        // SSoT 검증: PositionCalculator.getDPI() == PdfRenderingStackFactory.PDF_DPI
-        assertThat(positionCalcDpi).isEqualTo(PdfRenderingStackFactory.PDF_DPI)
-    }
-
-    /**
-     * PRSF-DPI-2 (좌표 버그 fix):
-     * `virtualScreenDensity = targetDPI / DEFAULT_DENSITY_DPI` derive 정확성.
-     *
-     * # 검증 항목
-     *
-     * 1. `screenDensity` 가 `1f` 가 아닌 derive 값임을 검증 (회귀 방지)
-     * 2. `screenDensity × 160 = PDF_DPI` 등식 만족 검증 — derive 정확성
-     *
-     * # PRSF-DPI-1 과의 차이
-     *
-     * - PRSF-DPI-1: getDPI() 결과의 일관성 (간접적 SSoT 검증, "결과가 맞는가?")
-     * - PRSF-DPI-2: screenDensity 가 derive 값임을 직접 확인 (구조적 SSoT 검증, "원천이 derive 인가?")
-     */
-    @Test
-    fun PRSF_DPI_2_virtualScreenDensityDerive_isNotHardcodedAndSatisfiesEquation() {
-        // Given: 빈 문서
-        val document = Document.createEmpty()
-
-        // When: factory.create() 호출
-        val stack = factory.create(document)
-        val positionCalcImpl = stack.positionCalculator as? PositionCalculatorImpl
-        assertThat(positionCalcImpl).isNotNull()
-        val screenDensity = positionCalcImpl!!.screenDensity
-
-        // Then (1): screenDensity 가 1f 가 아님 — 회귀 방지
-        assertThat(screenDensity).isNotEqualTo(1f)
-
-        // Then (2): screenDensity 가 PDF_DPI 의 derive 값 — `PDF_DPI / 160f = 0.45f`
-        val expectedDensity = PdfRenderingStackFactory.PDF_DPI / 160f
-        assertThat(screenDensity).isEqualTo(expectedDensity)
-
-        // Then (3): 등식 `screenDensity × 160 = PDF_DPI` 만족
-        assertThat(screenDensity * 160f).isEqualTo(PdfRenderingStackFactory.PDF_DPI)
     }
 }

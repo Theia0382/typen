@@ -21,6 +21,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
+import org.junit.Assert.assertThrows
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,7 +32,7 @@ import com.starpiece.docunote.TestBodies
 /**
  * [TextRendererImpl] 단위 테스트.
  *
- * # 검증 매트릭스 (TRI-1 ~ TRI-8)
+ * # 검증 매트릭스 (TRI-1 ~ TRI-9)
  *
  * | ID | 시나리오 | 검증 |
  * |:-:|---|---|
@@ -47,10 +48,14 @@ import com.starpiece.docunote.TestBodies
  * | **TRI-8** | `lines.size == 1`(비어있지 않음) + `visibleLines == IntRange.EMPTY` → 즉시 return
  *   (canvas / paint 호출 0) — TRI-1 과 달리 `lines.isEmpty()` 절이 아닌 `visibleLines.isEmpty()`
  *   절 단독의 판별력을 pin | mockk verify(exactly = 0) |
+ * | **TRI-9** | 래스터 풀 공급 함수가 측정 역할 풀을 돌려줌 → 그리기 전에 거부 | `IllegalArgumentException` +
+ *   drawText · acquirePaint 0 |
  *
  * # 격리 / 검증 전략
  *
- * - [PaintPool] / [Canvas] 모두 mockk relaxed mock — TextRendererImpl 의 위임 책임만 검증.
+ * - [PaintPool] / [Canvas] 모두 mockk relaxed mock — TextRendererImpl 의 위임 책임만 검증. 래스터 풀 공급
+ *   함수는 그 mock 풀(dpi 320 — 매체 문맥과 같은 값)을 돌려준다. 매체 dpi 에 따른 풀 교체는
+ *   [TextRendererImplRasterPoolDpiTest] 가 실 풀로 단언한다.
  * - PaintPool.acquirePaint 는 stub Paint return — TextRendererImpl 은 Paint 결과를 그대로
  *   Canvas.drawText 에 전달하는지만 검증 (Paint 자체 설정은 PaintPool 책임 — 본 영역 외).
  *
@@ -70,8 +75,9 @@ class TextRendererImplTest : BaseTest() {
         paintPool = mockk(relaxed = true)
         stubPaint = mockk(relaxed = true)
         every { paintPool.role } returns PaintPoolRole.RASTER
+        every { paintPool.dpi } returns 320f
         every { paintPool.acquirePaint(any()) } returns stubPaint
-        renderer = TextRendererImpl(paintPool = paintPool)
+        renderer = TextRendererImpl(rasterPoolFor = { paintPool })
     }
 
     /**
@@ -340,6 +346,43 @@ class TextRendererImplTest : BaseTest() {
 
         verify(exactly = 0) { canvas.drawText(any<String>(), any(), any(), any()) }
         verify(exactly = 0) { paintPool.acquirePaint(any()) }
+    }
+
+    /**
+     * TRI-9: 래스터 풀 공급 함수가 측정 역할([PaintPoolRole.MEASUREMENT]) 풀을 돌려주면 그리기 전에 거부한다.
+     *
+     * 글자 크기는 래스터 풀의 dpi 로 정해지므로, 조립부가 공급 함수에 측정 풀(정준 72 dpi 고정)을 잘못 결선하면
+     * 화면 글자가 매체 dpi 를 따르지 않는다. 역할 검사는 풀을 받아 쓰기 직전에 하므로 첫 렌더에서 예외로 드러나고,
+     * 그 풀로는 Paint 를 하나도 꺼내지 않는다.
+     */
+    @Test
+    fun tri9_measurementPoolFromSupplier_isRejectedBeforeDrawing() {
+        val measurementPool = mockk<PaintPool>(relaxed = true)
+        every { measurementPool.role } returns PaintPoolRole.MEASUREMENT
+        every { measurementPool.dpi } returns 320f
+        val misWired = TextRendererImpl(rasterPoolFor = { measurementPool })
+        val canvas = mockk<Canvas>(relaxed = true)
+        val paragraph = makeParagraph(TextAlignment.LEFT)
+        val lineLayout = makeSingleLineLayout(
+            paragraphId = paragraph.id,
+            run = paragraph.runs.first(),
+            lineWidthEmu = 100_000
+        )
+
+        val error = assertThrows(IllegalArgumentException::class.java) {
+            misWired.renderParagraph(
+                canvas = canvas,
+                paragraph = paragraph,
+                lineLayout = lineLayout,
+                visibleLines = 0..lineLayout.lines.lastIndex,
+                paragraphTopPageLocal = PointEMU(x = 0, y = 0),
+                mediaContext = makeMediaContext()
+            )
+        }
+
+        assertThat(error).hasMessageThat().contains("got MEASUREMENT")
+        verify(exactly = 0) { canvas.drawText(any<String>(), any(), any(), any()) }
+        verify(exactly = 0) { measurementPool.acquirePaint(any()) }
     }
 
     // ==================== Test fixtures ====================

@@ -56,8 +56,8 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * 그리고 [EditorCanvas] 자신의 초기 center
  * write (`LaunchedEffect` 안 [computeInitialTransform] 호출 결과를 유효 viewport 로 한 번 더
  * clamp 합성 — basis 높이로 산출된 fit 결과를 유효 밴드 안으로 접어 넣는다). [EditorInputLayer] 는
- * 그 한 메서드만을 목적으로 본 인터페이스에 의존한다 — content-pixel -> page-local EMU 변환
- * ([InputCoordinateResolver.contentPixelToPageLocalEMU]) 은 별도로 [InputCoordinateResolver] 를
+ * 그 한 메서드만을 목적으로 본 인터페이스에 의존한다 — screen-pixel -> page-local EMU 변환
+ * ([InputCoordinateResolver.screenPixelToPageLocalEMU]) 은 별도로 [InputCoordinateResolver] 를
  * 사용하지만, transform clamp 자체는 본 인터페이스가 유일한 공급원이기 때문이다 (ISP 긴장은
  * [EditorInputLayer] 쪽에만 남는다 — [EditorCanvas] 는 12 메서드 전부의 실 소비자). 단일
  * [ViewportManagerImpl] 이 두 interface 를 구현하며, 이 긴장은 추가 인터페이스 분할 없이 수용한다
@@ -280,8 +280,9 @@ interface ViewportCalculator {
      * 커서 추종과 Undo/Redo 되돌림 노출의 공통 산출점이다. 두 페이지 배열 축 모두 가로 · 세로 양축으로
      * 움직인다.
      *
-     * 사각형 px = page 원점([pageOriginContentPx][InputCoordinateResolver.pageOriginContentPx] 의 2D 값) +
-     * `emuLongToPixel(rectPageLocal 의 네 변, dpi)` (page 치수 환산과 동일 dpi 권위).
+     * 사각형 px = 위치 계산 권위 [pageLocalRectToContentPx][com.starpiece.docunote.presentation.layout.pageLocalRectToContentPx]
+     * 로 rectPageLocal 을 page 원점([pageOriginContentPx][InputCoordinateResolver.pageOriginContentPx] 의 2D 값)
+     * 위에 놓은 content px(page 치수 환산과 같은 dpi).
      * [TransformState.bringRectIntoViewOffset] 에 사각형 px + viewport 크기 +
      * [ViewportPivot.center][com.starpiece.docunote.presentation.layout.ViewportPivot.center] pivot 을
      * 전달해 축별 정렬 offset 을 얻고, 이탈한 축의 offset 만 바꾼 뒤(scale 보존) [constrainTransform] 으로

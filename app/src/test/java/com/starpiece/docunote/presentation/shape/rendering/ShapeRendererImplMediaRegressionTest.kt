@@ -32,11 +32,12 @@ import com.starpiece.docunote.TestBodies
  *   엔트리, 매 프레임 Canvas matrix 만 적용). oracle 은 인스턴스 동일성을 단언하지 않고 key 불변 +
  *   단일 엔트리로 구조 관찰한다(referent GC 무관). 리사이즈만 geometry 를 바꾸므로 transform-only
  *   경로는 key 격상 후에도 무변경이다.
- * - **T-MEDIA**: PDF Export·Thumbnail 은 Editor 와 **별도 ShapeRendererImpl 인스턴스**(별도 dpi·별도
- *   pathCache)지만, geometrySignature 입력이 **EMU 정수**(EMU→Pixel 변환 이전)라 dpi 무관 → 같은 geometry 는
- *   매체(인스턴스)마다 같은 합성 key 를 산출한다. 본 oracle 이 측정하는 비회귀 불변식은 **EMU 정수 서명의
- *   dpi 무관 cache key 안정성**(매체별 별도 인스턴스라도 같은 geometry → 같은 합성 key → 매 프레임 spurious
- *   cache miss·Path 재생성 강제 없음) + **매체별 pathCache 도형당 1엔트리 격리**(cross-cache 오염 0)다.
+ * - **T-MEDIA**: PDF Export·Thumbnail 은 Editor 와 **별도 ShapeRendererImpl 인스턴스**(별도 pathCache)이고
+ *   dpi 는 렌더 시점의 매체 문맥에서 온다. geometrySignature 입력이 **EMU 정수**(EMU→Pixel 변환 이전)라 서명은
+ *   dpi 무관 → 같은 geometry 는 매체마다 같은 서명을 내고, 합성 key 는 id · 서명이 같고 **dpi 비트만** 다르다
+ *   (경로가 dpi 로 환산된 결과라 dpi 가 key 에 든다). 본 oracle 이 측정하는 비회귀 불변식은 **EMU 정수 서명의
+ *   dpi 무관 안정성**(한 매체 안에서 같은 geometry → 같은 key → 매 프레임 spurious cache miss·Path 재생성 강제
+ *   없음) + **매체별 pathCache 도형당 1엔트리 격리**(cross-cache 오염 0)다.
  *   매체 간 실제 Path 픽셀 좌표는 `emuToPixel(dpi)` 로 매체마다 다르게 스케일되며(의도된 동작) 인스턴스마다
  *   자기 pathCache 를 보유하므로 Path 인스턴스 자체를 공유하지 않는다 — 픽셀 수준 매체 시각 동등성은 본 JVM
  *   oracle 의 측정 대상이 아니라 매체 파이프라인(render-output)의 결과다.
@@ -77,8 +78,8 @@ class ShapeRendererImplMediaRegressionTest : BaseTest() {
 
     // ========== reflection accessor (공통 support 위임) ==========
 
-    private fun cacheKey(renderer: ShapeRendererImpl, element: ShapeElement): String =
-        ShapeRendererImplTestSupport.cacheKey(renderer, element)
+    private fun cacheKey(renderer: ShapeRendererImpl, element: ShapeElement, dpi: Float = screenDpi): String =
+        ShapeRendererImplTestSupport.cacheKey(renderer, element, dpi)
 
     private fun geometrySignature(renderer: ShapeRendererImpl, element: ShapeElement): String =
         ShapeRendererImplTestSupport.geometrySignature(renderer, element)
@@ -114,7 +115,7 @@ class ShapeRendererImplMediaRegressionTest : BaseTest() {
      */
     @Test
     fun `Shape 리사이즈가 Shape pathCache 도형당 1엔트리를 유지한다`() {
-        val renderer = ShapeRendererImpl(dpi = screenDpi)
+        val renderer = ShapeRendererImpl()
         val canvas = Canvas()
         val id = ElementId.generate()
 
@@ -140,7 +141,7 @@ class ShapeRendererImplMediaRegressionTest : BaseTest() {
      */
     @Test
     fun `이동 transform 만 바뀌면 geometry 불변이라 같은 key 로 단일 엔트리를 유지한다`() {
-        val renderer = ShapeRendererImpl(dpi = screenDpi)
+        val renderer = ShapeRendererImpl()
         val canvas = Canvas()
         val id = ElementId.generate()
 
@@ -174,7 +175,7 @@ class ShapeRendererImplMediaRegressionTest : BaseTest() {
      */
     @Test
     fun `회전 transform 만 바뀌면 geometry 불변이라 같은 key 로 단일 엔트리를 유지한다`() {
-        val renderer = ShapeRendererImpl(dpi = screenDpi)
+        val renderer = ShapeRendererImpl()
         val canvas = Canvas()
         val id = ElementId.generate()
 
@@ -197,20 +198,19 @@ class ShapeRendererImplMediaRegressionTest : BaseTest() {
         assertThat(pathCache(renderer).size()).isEqualTo(1)
     }
 
-    // ========== T-MEDIA — 매체 간 같은 geometry = 같은 key (dpi 무관) ==========
+    // ========== T-MEDIA — 매체 간 같은 geometry = 같은 서명, key 는 dpi 비트만 다르다 ==========
 
     /**
-     * geometrySignature 는 EMU 정수 좌표로 산출되므로 dpi 무관이다. Screen/PDF/Thumbnail 의 서로 다른 dpi
-     * ShapeRendererImpl 인스턴스라도 같은 geometry 면 같은 서명·같은 합성 key 를 산출한다 → 매체(인스턴스) 간
-     * **합성 cache key 안정성**(= dpi 무관 geometry 서명). 매체별 Path 픽셀 좌표는 `emuToPixel(dpi)` 로
-     * 다르게 스케일되며 인스턴스마다 별도 pathCache 라 Path 인스턴스는 공유하지 않는다 — 본 테스트는 key
-     * 안정성만 측정하며 픽셀 수준 시각 동등성은 render-output 책임이다.
+     * geometrySignature 는 EMU 정수 좌표로 산출되므로 dpi 무관이다. Screen/PDF/Thumbnail 인스턴스가 서로 다른
+     * 매체 dpi 로 같은 geometry 를 다루면 서명은 같고, 합성 key 는 id · 서명 부분이 같고 dpi 비트만 다르다 — 매체
+     * 사이에 경로를 섞어 쓰지 않는다. 매체별 Path 픽셀 좌표는 `emuToPixel(dpi)` 로 다르게 스케일되며 인스턴스마다
+     * 별도 pathCache 라 Path 인스턴스는 공유하지 않는다.
      */
     @Test
-    fun `geometrySignature 와 cacheKey 는 매체별 dpi 가 달라도 같은 geometry 에 대해 동일하다`() {
-        val screenRenderer = ShapeRendererImpl(dpi = screenDpi)
-        val pdfRenderer = ShapeRendererImpl(dpi = pdfDpi)
-        val thumbnailRenderer = ShapeRendererImpl(dpi = thumbnailDpi)
+    fun `geometrySignature 는 매체별 dpi 가 달라도 같고 cacheKey 는 dpi 비트만 다르다`() {
+        val screenRenderer = ShapeRendererImpl()
+        val pdfRenderer = ShapeRendererImpl()
+        val thumbnailRenderer = ShapeRendererImpl()
 
         val id = ElementId.generate()
         val shape = rectShape(id, 0, 0, 1_828_800, 914_400)
@@ -223,23 +223,27 @@ class ShapeRendererImplMediaRegressionTest : BaseTest() {
         assertThat(pdfSig).isEqualTo(screenSig)
         assertThat(thumbnailSig).isEqualTo(screenSig)
 
-        // 합성 key 도 동일(같은 id·같은 geometry).
-        assertThat(cacheKey(pdfRenderer, shape)).isEqualTo(cacheKey(screenRenderer, shape))
-        assertThat(cacheKey(thumbnailRenderer, shape)).isEqualTo(cacheKey(screenRenderer, shape))
+        // 합성 key — id · 서명 접두는 같고 dpi 비트만 다르다.
+        val screenKey = cacheKey(screenRenderer, shape, screenDpi)
+        val pdfKey = cacheKey(pdfRenderer, shape, pdfDpi)
+        val thumbnailKey = cacheKey(thumbnailRenderer, shape, thumbnailDpi)
+        assertThat(pdfKey.substringBeforeLast('#')).isEqualTo(screenKey.substringBeforeLast('#'))
+        assertThat(thumbnailKey.substringBeforeLast('#')).isEqualTo(screenKey.substringBeforeLast('#'))
+        assertThat(pdfKey).isNotEqualTo(screenKey)
+        assertThat(thumbnailKey).isNotEqualTo(screenKey)
     }
 
     /**
-     * 매체별 인스턴스가 같은 도형을 committed render(1회) 하면, 각 인스턴스 pathCache 의 현재 key 가 동일하다.
-     * 같은 geometry 가 같은 합성 key 로 캐시되므로(인스턴스마다 첫 miss→put) PDF Export·Thumbnail 이 Editor 와
-     * 같은 도형에 대해 같은 key 구조로 캐싱한다 — **매체 간 합성 cache key 안정성 + 도형당 1엔트리 격리**
-     * (cross-cache 오염 0). 인스턴스마다 별도 pathCache 라 Path 인스턴스 자체는 공유하지 않으며, 매체 픽셀
-     * 시각 동등성은 본 key 안정성 oracle 의 측정 대상이 아니다.
+     * 매체별 인스턴스가 같은 도형을 committed render(1회) 하면, 각 인스턴스 pathCache 의 현재 key 는 id · 서명
+     * 접두가 같고 그 매체 문맥의 dpi 비트만 다르다 — PDF Export·Thumbnail 이 Editor 와 같은 key 구조로 캐싱한다
+     * (**매체 간 서명 안정성 + 도형당 1엔트리 격리** — cross-cache 오염 0). 인스턴스마다 별도 pathCache 라 Path
+     * 인스턴스 자체는 공유하지 않으며, 매체 픽셀 시각 동등성은 본 oracle 의 측정 대상이 아니다.
      */
     @Test
-    fun `같은 도형을 매체별 인스턴스로 render 하면 각 pathCache 의 현재 key 가 동일하다`() {
-        val screenRenderer = ShapeRendererImpl(dpi = screenDpi)
-        val pdfRenderer = ShapeRendererImpl(dpi = pdfDpi)
-        val thumbnailRenderer = ShapeRendererImpl(dpi = thumbnailDpi)
+    fun `같은 도형을 매체별 인스턴스로 render 하면 각 pathCache 의 현재 key 가 dpi 비트만 다르다`() {
+        val screenRenderer = ShapeRendererImpl()
+        val pdfRenderer = ShapeRendererImpl()
+        val thumbnailRenderer = ShapeRendererImpl()
         val canvas = Canvas()
 
         val id = ElementId.generate()
@@ -255,9 +259,12 @@ class ShapeRendererImplMediaRegressionTest : BaseTest() {
         val thumbnailKey = currentKeyById(thumbnailRenderer)[id.raw]
 
         assertThat(screenKey).isNotNull()
-        // 같은 geometry = 같은 합성 key → 매체 간 cache key 안정(dpi 무관 서명).
-        assertThat(pdfKey).isEqualTo(screenKey)
-        assertThat(thumbnailKey).isEqualTo(screenKey)
+        // 같은 geometry = 같은 id · 서명 접두, 매체 문맥 dpi 비트만 다르다.
+        assertThat(pdfKey!!.substringBeforeLast('#')).isEqualTo(screenKey!!.substringBeforeLast('#'))
+        assertThat(thumbnailKey!!.substringBeforeLast('#')).isEqualTo(screenKey.substringBeforeLast('#'))
+        assertThat(screenKey).isEqualTo(cacheKey(screenRenderer, shape, screenDpi))
+        assertThat(pdfKey).isEqualTo(cacheKey(pdfRenderer, shape, pdfDpi))
+        assertThat(thumbnailKey).isEqualTo(cacheKey(thumbnailRenderer, shape, thumbnailDpi))
 
         // 각 인스턴스는 자기 pathCache 에 도형당 1엔트리만 보유(매체 간 cross-cache 오염 0).
         assertThat(pathCache(screenRenderer).size()).isEqualTo(1)

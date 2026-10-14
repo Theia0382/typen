@@ -8,11 +8,11 @@ package com.starpiece.docunote.domain.layout.model
  * - android.graphics.PointF 대체용 도메인 타입
  * - **변환 책임은 Presentation Layer** (`presentation/layout/AndroidGeometryConversions.kt`)
  *
- * 픽셀 좌표 SSoT — 단일 타입으로 `PositionCalculator` 의 화면 픽셀 반환 / Transform 변환 결과를 모두 표현한다.
+ * 픽셀 좌표 SSoT — 단일 타입으로 page-local → content px 위치 계산의 반환 / Transform 변환 결과를 모두 표현한다.
  *
  * 용도:
  * - 화면 픽셀 좌표 표현
- * - PositionCalculator 반환 타입
+ * - page-local → content px 위치 계산(`presentation/layout/PageLocalContentConversions.kt`)의 반환 타입
  *
  * 변환 (Presentation Layer 책임):
  * - `PointPx.toAndroidPointF()` (extension): `presentation/layout/AndroidGeometryConversions.kt`
@@ -21,7 +21,7 @@ package com.starpiece.docunote.domain.layout.model
  * 사용 예:
  * ```kotlin
  * // Domain Layer (변환 없음)
- * val position: PointPx = positionCalculator.documentToScreenPixel(emuX, emuY)
+ * val position = PointPx(x = 160f, y = 80f)
  *
  * // Presentation Layer (extension import 후 변환)
  * import com.starpiece.docunote.presentation.layout.toAndroidPointF

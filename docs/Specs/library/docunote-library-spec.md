@@ -467,7 +467,7 @@ reconcile:
 3. 교체에 성공했으므로 그 항목의 실패 기억을 버린다. 메모리 캐시는 건드리지 않는다 — 4 의 완료 시각 갱신이 캐시 키를 바꾼다(§6.6).
 4. 저장소의 완료 반영 — 저장소 잠금 안에서 항목이 있으면 완료 시각(현재 시각)을 갱신하고 인덱스를 저장한다(실패 흡수). 항목 수정 시각 · 크기는 건드리지 않는다(LIB-INV6). 항목이 사라졌으면(생성 도중 삭제) 수명 부품이 잠금 밖에서 최종 파일을 지운다 — 삭제된 항목은 UUID 라 다시 생기지 않고, 그 id 의 새 생성 요청도 생기지 않는다(편집 저장은 `TARGET_ABSENT`, 확보는 항목 조회 `null`).
 
-썸네일 생성기 구현은 호출마다 격리 렌더 스택을 조립한다 — 스택은 받은 문서를 먼저 자기 엔진으로 재-layout 하고 그 산출만 렌더하며([ADR-0038](/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅)), 측정 PaintPool 과 래스터 PaintPool 을 역할별로 따로 만든다([ADR-0123](/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리)). 첫 페이지 합성은 화면과 같은 페이지 렌더러를 쓴다. 생성기는 모든 실패를 `false` 로 돌려준다.
+썸네일 생성기 구현은 호출마다 격리 렌더 스택을 조립한다 — 스택은 받은 문서를 먼저 자기 엔진으로 재-layout 하고 그 산출만 렌더하며([ADR-0038](/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅)), 측정 PaintPool 과 래스터 PaintPool 을 역할별로 따로 둔다 — 측정 풀은 스택이 만들고, 래스터 풀은 텍스트 렌더러가 렌더 시점 매체 문맥의 dpi 로 만든다([ADR-0123](/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리) · [ADR-0255](/Decisions/ADR-0255-렌더경로의dpi는매체문맥하나에서읽고렌더러는dpi를생성인자로받지않는다)). 첫 페이지 합성은 화면과 같은 페이지 렌더러를 쓴다. 생성기는 모든 실패를 `false` 로 돌려준다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/data/library/thumbnail/LibraryThumbnailLifecycle.kt:generate` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:commitThumbnail` · `app/src/main/java/com/starpiece/docunote/presentation/library/thumbnail/CanvasThumbnailGenerator.kt:generate` · `app/src/main/java/com/starpiece/docunote/presentation/library/thumbnail/ThumbnailRenderingStackFactory.kt:create`
 
@@ -871,6 +871,7 @@ Library destination 의 행동 계약이다. 화면이 라우트에 붙는 자�
 | [ADR-0239](/Decisions/ADR-0239-원본으로만그리는매체의이미지디코드메모리부족은출력실패다) | 원본으로만 그리는 매체의 이미지 디코드 메모리 부족은 출력 실패다 | 썸네일 생성 중 이미지 원본 디코드가 메모리 부족이면 대체 표시를 담은 썸네일을 저장하지 않고 생성 실패로 처리하는 근거(§6 의 실패 기억 경로) |
 | [ADR-0241](/Decisions/ADR-0241-사용자가확인한문서연산은앱수명에서완주하고결과는앱수준알림으로뜬다) | 사용자가 확인한 문서 연산은 앱 수명에서 완주하고 결과는 앱 수준 알림으로 뜬다 | §11.4 · §11.6 Library 화면의 생성 · 이름 변경 · 삭제 · 가져오기 · 두 내보내기가 앱 수명 실행기에서 끝까지 가고 결과를 앱 수준 Toast 로 알리는 결선, 상태 보유자 도입(§11.1)의 근거 |
 | [ADR-0244](/Decisions/ADR-0244-내보내기실패시내용이비워진대상문서는지운다) | 내보내기 실패 시 내용이 비워진 대상 문서는 지운다 | §8.1 · §8.2 실패한 내보내기의 대상 처분이 호출자 몫이고, §11.4 의 내보내기 실패 알림이 대상 잔존 가능성을 알리는 근거 |
+| [ADR-0255](/Decisions/ADR-0255-렌더경로의dpi는매체문맥하나에서읽고렌더러는dpi를생성인자로받지않는다) | 렌더 경로의 dpi 는 매체 문맥 하나에서 읽고 렌더러는 dpi 를 생성 인자로 받지 않는다 | 썸네일 격리 스택이 래스터 풀을 만들지 않고 텍스트 렌더러가 썸네일 매체 문맥의 dpi 로 만드는 근거(§6.3) |
 
 ---
 

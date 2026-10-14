@@ -77,13 +77,15 @@ interface ShapeRenderer {
      * @param start 시작점 (owner page-local 절대 EMU)
      * @param end 현재 끝점 (owner page-local 절대 EMU)
      * @param style 도형 스타일
+     * @param mediaContext 매체 문맥 — 픽셀 환산은 그 dpi([RenderMediaContext.dpi]).
      */
     fun renderLiveShape(
         canvas: Canvas,
         type: ShapeType,
         start: PointEMU,
         end: PointEMU,
-        style: ShapeStyle
+        style: ShapeStyle,
+        mediaContext: RenderMediaContext
     )
 
     /**
@@ -97,8 +99,9 @@ interface ShapeRenderer {
      * @param canvas Android Canvas (nativeCanvas)
      * @param element 선택된 [ShapeElement]
      * @param chrome 표시 시점 배율로 역보정된 핸들·테두리 시각 규격.
+     * @param mediaContext 매체 문맥 — 핸들 위치의 픽셀 환산은 그 dpi([RenderMediaContext.dpi]).
      */
-    fun renderHandles(canvas: Canvas, element: ShapeElement, chrome: ResolvedHandleChrome)
+    fun renderHandles(canvas: Canvas, element: ShapeElement, chrome: ResolvedHandleChrome, mediaContext: RenderMediaContext)
 
     /**
      * 지정 [id] 의 도형 Path 캐시 항목을 능동 무효화한다.

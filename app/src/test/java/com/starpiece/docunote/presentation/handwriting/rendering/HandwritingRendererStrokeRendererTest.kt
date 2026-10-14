@@ -54,7 +54,7 @@ class HandwritingRendererStrokeRendererTest : BaseTest() {
      */
     @Test
     fun hri1_implementsStrokeRendererInterface() {
-        val renderer: StrokeRenderer = HandwritingRenderer(dpi = 320f)
+        val renderer: StrokeRenderer = HandwritingRenderer()
         assertThat(renderer).isInstanceOf(HandwritingRenderer::class.java)
     }
 
@@ -68,7 +68,7 @@ class HandwritingRendererStrokeRendererTest : BaseTest() {
     @Test
     fun hri2_emptyPoints_doesNothing() {
         val canvas = mockk<Canvas>(relaxed = true)
-        val renderer: StrokeRenderer = HandwritingRenderer(dpi = 320f)
+        val renderer: StrokeRenderer = HandwritingRenderer()
         val element = testStroke(
             id = ElementId("stroke-empty"),
             bounds = RectEMU(0, 0, 100_000, 100_000),
@@ -93,7 +93,7 @@ class HandwritingRendererStrokeRendererTest : BaseTest() {
     @Test
     fun hri3_nonEmptyPoints_drawPathCalledOnce() {
         val canvas = mockk<Canvas>(relaxed = true)
-        val renderer: StrokeRenderer = HandwritingRenderer(dpi = 320f)
+        val renderer: StrokeRenderer = HandwritingRenderer()
         val element = testStroke(
             id = ElementId("stroke-pen"),
             bounds = RectEMU(0, 0, 100_000, 100_000),

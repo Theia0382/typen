@@ -96,7 +96,7 @@ import com.starpiece.docunote.testImage
  *
  * # oracle
  *
- * down content-pixel 은 target 핸들의 시각(post-transform, IDENTITY transform) owner-local 위치를 표준
+ * down screen-pixel 은 target 핸들의 시각(post-transform, IDENTITY transform) owner-local 위치를 표준
  * [CoordinateSystem.emuToPixel] 로 배치한다(입력 배치 — 재유도 아님). 단언 대상은 독립 리터럴
  * [HandlePosition] / [HitTarget] 타입 / non-null 이며, 실 resolver·실 findHandleAt·실 executeElementGrab
  * 산출값을 검증한다.
@@ -275,7 +275,7 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
     // Helpers
     // ========================================
 
-    /** owner(두 번째) page 의 시각(post-transform) local 좌표를 down content-pixel 로 배치한다. */
+    /** owner(두 번째) page 의 시각(post-transform) local 좌표를 down screen-pixel 로 배치한다. */
     private fun downAtOwnerVisual(visualLocalXEmu: Long, visualLocalYEmu: Long): PointPx =
         PointPx(
             x = CoordinateSystem.emuToPixel(visualLocalXEmu, dpi),

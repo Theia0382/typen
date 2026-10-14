@@ -11,7 +11,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.domain.editor.SelectionEdge
-import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.model.SelectionFragment
 import com.starpiece.docunote.presentation.compose.screens.model.HandleDrawSpec
 import com.starpiece.docunote.presentation.compose.screens.model.PageAnchoredPoint
@@ -21,6 +20,7 @@ import com.starpiece.docunote.presentation.compose.screens.model.selectionHandle
 import com.starpiece.docunote.presentation.compose.screens.model.selectionHandleCircleCenter
 import com.starpiece.docunote.presentation.compose.screens.model.selectionHandleDrawSpec
 import com.starpiece.docunote.presentation.compose.theme.TextSelectionColors
+import com.starpiece.docunote.presentation.layout.pageLocalToContentPx
 import com.starpiece.docunote.presentation.rendering.PageViewport
 
 /**
@@ -39,8 +39,7 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
  *
  * @param fragments 화면에 그릴 선택 영역 단편 list(page-local EMU 좌표).
  * @param pageViewports 현재 가시 영역 안 [PageViewport] list.
- * @param positionCalculator [PositionCalculator] 인스턴스 — anchor 점을 content pixel 로
- *   변환하는 SSoT.
+ * @param dpi 매체 래스터 DPI — 원점을 낸 콘텐츠 캔버스의 dpi 와 같은 값.
  * @param scaleProvider 현재 화면 배율(zoom) 제공자.
  * @param modifier Compose [Modifier].
  *
@@ -50,7 +49,7 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
 fun SelectionHandleLayer(
     fragments: List<SelectionFragment>,
     pageViewports: List<PageViewport>,
-    positionCalculator: PositionCalculator,
+    dpi: Float,
     scaleProvider: () -> Float,
     modifier: Modifier = Modifier
 ) {
@@ -64,7 +63,7 @@ fun SelectionHandleLayer(
         val specs = selectionHandleDrawSpecs(
             fragments = fragments,
             pageViewports = pageViewports,
-            positionCalculator = positionCalculator,
+            dpi = dpi,
             handleSizePx = SelectionHandleMetrics.HANDLE_SIZE_DP.dp.toPx(),
             scale = scaleProvider()
         )
@@ -93,7 +92,7 @@ internal data class SelectionHandleCenters(val start: Offset?, val end: Offset?)
 internal fun computeSelectionHandleCenters(
     fragments: List<SelectionFragment>,
     pageViewports: List<PageViewport>,
-    positionCalculator: PositionCalculator,
+    dpi: Float,
     sizePx: Float
 ): SelectionHandleCenters? {
     val anchors = selectionHandleAnchors(
@@ -102,10 +101,8 @@ internal fun computeSelectionHandleCenters(
 
     fun centerFor(anchor: PageAnchoredPoint, edge: SelectionEdge): Offset? {
         val pageViewport = pageViewports.firstOrNull { it.page.id == anchor.pageId } ?: return null
-        val origin = pageViewport.pageOriginContentPx
-        val anchorPx = positionCalculator.documentToScreenPixel(anchor.point.x, anchor.point.y)
-        val anchorContentPx = Offset(anchorPx.x + origin.x, anchorPx.y + origin.y)
-        return selectionHandleCircleCenter(anchorContentPx, edge, sizePx)
+        val anchorPx = pageLocalToContentPx(anchor.point, pageViewport.pageOriginContentPx, dpi)
+        return selectionHandleCircleCenter(Offset(anchorPx.x, anchorPx.y), edge, sizePx)
     }
 
     return SelectionHandleCenters(
@@ -138,12 +135,12 @@ internal data class SelectionHandleDrawSpecs(val start: HandleDrawSpec?, val end
 internal fun selectionHandleDrawSpecs(
     fragments: List<SelectionFragment>,
     pageViewports: List<PageViewport>,
-    positionCalculator: PositionCalculator,
+    dpi: Float,
     handleSizePx: Float,
     scale: Float
 ): SelectionHandleDrawSpecs {
     val sizePx = handleSizePx / scale
-    val centers = computeSelectionHandleCenters(fragments, pageViewports, positionCalculator, sizePx)
+    val centers = computeSelectionHandleCenters(fragments, pageViewports, dpi, sizePx)
     return SelectionHandleDrawSpecs(
         start = centers?.start?.let { selectionHandleDrawSpec(it, SelectionEdge.Start, sizePx) },
         end = centers?.end?.let { selectionHandleDrawSpec(it, SelectionEdge.End, sizePx) }

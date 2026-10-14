@@ -12,7 +12,6 @@ import com.starpiece.docunote.domain.document.model.displayBoundsEmu
 import com.starpiece.docunote.domain.handwriting.brush.DeterministicBrush
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.layout.CoordinateSystem
-import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.RectEMU
@@ -21,6 +20,7 @@ import com.starpiece.docunote.domain.shape.model.FillStyle
 import com.starpiece.docunote.domain.shape.model.FillType
 import com.starpiece.docunote.domain.shape.model.LineDash
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
+import com.starpiece.docunote.presentation.layout.pageLocalRectToContentPx
 import com.starpiece.docunote.presentation.rendering.PageViewport
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.ShapeRenderer
@@ -142,7 +142,7 @@ internal fun revealHighlightShapeStyle(source: ShapeStyle, argb: Int): ShapeStyl
  * [RevealBandShape] 를 [buildRevealDrawItems] 가 1회 변환한 결과([RevealHighlightLayer] 의
  * `remember` 가 보존해 프레임마다 재변환하지 않는다).
  *
- * [RectItem] 은 [rect] 에 owner page 원점이 이미 가산돼 있다([computePageLocalScreenRects] 와
+ * [RectItem] 은 [rect] 에 owner page 원점이 이미 가산돼 있다([computePageLocalContentRects] 와
  * 같은 관용구). [StrokeItem]/[QuadItem]/[ShapeItem] 의 `path`/`element` 좌표는 page-local(owner
  * page 원점 미가산)이며, [drawRevealHighlightContent] 가 `canvas.translate` 로 그 차이를 흡수한다
  * ([InkPreviewLayer]/[ShapeLayer] 와 같은 관용구).
@@ -182,20 +182,15 @@ internal sealed interface RevealDrawItem {
  * 항([RevealDrawItem])으로 1회 변환한다 — [RevealHighlightLayer] 의 `remember` 가 호출해 프레임마다
  * 재변환하지 않는다.
  *
- * page-local EMU → content pixel 변환의 dpi 권위는 두 갈래다 — rect 항·이미지 quad 꼭짓점은
- * [PositionCalculator.getDPI], 획 path·글로우 폭은 [dpi] 파라미터([StrokePathGenerator]·
- * [CoordinateSystem.pointToPixel]). 두 값은 구성상 같다 — [dpi] 는 호출자가
- * `DpiConstants.densityToDpi(LocalDensity.current.density)` 로 얻고 [PositionCalculator.getDPI] 는
- * 같은 함수에 `resources.displayMetrics.density` 를 넣은 값이라 같은 화면 density 에서 유래한다.
- * 도형 항은 [ShapeRenderer] 가 자기 dpi 로 변환하므로 여기서 변환하지 않는다.
+ * page-local EMU → content pixel 변환은 모두 [dpi] 하나를 쓴다 — rect 항(본문 영역 · 텍스트 줄 ·
+ * 획 폴백 · 도형 폴백 사각형)은 위치 계산 권위 [pageLocalRectToContentPx] 로 band page 원점 위에 놓고,
+ * 이미지 quad 꼭짓점은 원점 없이 page-local px 로 path 를 만든 뒤 원점을 [RevealDrawItem.QuadItem] 이
+ * 운반해 그릴 때 평행 이동하므로 [CoordinateSystem.emuToPixel] 로 직접 환산한다(캔버스 안 스칼라
+ * 환산). 획 path · 글로우 폭도 같은 [dpi] 다([StrokePathGenerator] · [CoordinateSystem.pointToPixel]).
+ * 도형 항은 [ShapeRenderer] 가 그릴 때 매체 문맥의 dpi 로 환산하므로 여기서 변환하지 않는다.
  *
- * rect·quad 항은 [PositionCalculator.documentToScreenRect]/[PositionCalculator.documentToScreenPixel]
- * (및 그것을 쓰는 [computePageLocalScreenRects])를 거치지 않고 [CoordinateSystem.emuToPixel] 에
- * [PositionCalculator.getDPI] 를 넣어 직접 변환한다 — 산식은 같지만, 저 경로는 page-local EMU 가
- * 음수가 아님을 전제로 음수를 `IllegalArgumentException` 으로 거부한다. 강조 대상 element 는 이동·
- * 회전에 clamp 가 없어 owner page 왼쪽·위로 돌출할 수 있고(표시 rect·회전 꼭짓점·폴백 사각형이 음수
- * page-local EMU), 그 예외는 Layer 의 `remember` 안에서 앱을 멈춘다. 텍스트 줄·본문 영역 rect 는
- * 음수가 되지 않으므로 이 경로로도 결과가 같다.
+ * 강조 대상 element 는 이동 · 회전에 clamp 가 없어 owner page 왼쪽 · 위로 돌출할 수 있다(표시 rect ·
+ * 회전 꼭짓점 · 폴백 사각형이 음수 page-local EMU). 위 두 환산은 음수를 자르거나 거부하지 않는다.
  *
  * [RevealBandShape.Stroke] 가 [BrushPathBuilder.buildPath] 로 path 산출에 실패하면(ERASER —
  * outline/center path 어느 것도 정의되지 않는다) 그 항은 [element] 의 [displayBoundsEmu] 사각형
@@ -204,8 +199,7 @@ internal sealed interface RevealDrawItem {
  *
  * @param bands 산출된 강조 대상(page-local EMU).
  * @param pageViewports 현재 가시 영역 안 [PageViewport] list.
- * @param positionCalculator rect·quad 항 변환의 dpi 권위([PositionCalculator.getDPI]).
- * @param dpi 매체 dpi — 획 path 경로([StrokePathGenerator]/[CoordinateSystem.pointToPixel])의 권위.
+ * @param dpi 매체 dpi — rect · quad · 획 path · 글로우 폭 환산의 dpi.
  * @param bodies 강조하는 획의 원본 조회 — 현재 문서의 위임 조회. 지운 획을 되돌린 강조처럼 지금 문서에 없는 획도
  *   Undo/Redo 이력이 그 원본 키를 쥐어 원본이 남는다. 원본이 없으면 화면 규칙대로 그 획의 LOD 로 그린다.
  * @return 변환된 draw 항 list.
@@ -213,24 +207,11 @@ internal sealed interface RevealDrawItem {
 internal fun buildRevealDrawItems(
     bands: List<RevealHighlightBand>,
     pageViewports: List<PageViewport>,
-    positionCalculator: PositionCalculator,
     dpi: Float,
     bodies: BodyLookup
 ): List<RevealDrawItem> {
     val strokePathGenerator = StrokePathGenerator(dpi)
     val items = mutableListOf<RevealDrawItem>()
-
-    // rect·quad 항의 dpi 권위 — PositionCalculator. 음수 page-local EMU(owner page 밖 돌출)를 거부하지
-    // 않도록 documentToScreen* 대신 같은 산식(emuToPixel)을 직접 쓴다(위 KDoc).
-    val positionDpi = positionCalculator.getDPI()
-    fun emuToPx(emu: Long): Float = CoordinateSystem.emuToPixel(emu, positionDpi)
-
-    fun toScreenRect(rect: RectEMU, origin: PointPx): RectPx = RectPx(
-        left = emuToPx(rect.left) + origin.x,
-        top = emuToPx(rect.top) + origin.y,
-        right = emuToPx(rect.right) + origin.x,
-        bottom = emuToPx(rect.bottom) + origin.y
-    )
 
     bands.forEach { band ->
         val origin = pageViewports.firstOrNull { it.page.id == band.pageId }?.pageOriginContentPx
@@ -238,7 +219,7 @@ internal fun buildRevealDrawItems(
         band.shapes.forEach { shape ->
             when (shape) {
                 is RevealBandShape.Rect ->
-                    items += RevealDrawItem.RectItem(toScreenRect(shape.rect, origin))
+                    items += RevealDrawItem.RectItem(pageLocalRectToContentPx(shape.rect, origin, dpi))
 
                 is RevealBandShape.Stroke -> {
                     val element = shape.element
@@ -249,7 +230,7 @@ internal fun buildRevealDrawItems(
                     items += if (path == null) {
                         // ERASER — outline/center path 어느 것도 없다(BrushPathBuilder.buildPath
                         // KDoc). 표시 rect 사각형으로 대체한다.
-                        RevealDrawItem.RectItem(toScreenRect(element.displayBoundsEmu(), origin))
+                        RevealDrawItem.RectItem(pageLocalRectToContentPx(element.displayBoundsEmu(), origin, dpi))
                     } else if (element.penType == PenType.PRESSURE_PEN) {
                         // 이미 필압이 인코딩된 outline path — FILL_AND_STROKE + 여유 폭만으로
                         // 바깥으로 부풀린다(편측 확장량을 PEN/HIGHLIGHTER 경로와 맞춘다).
@@ -274,15 +255,15 @@ internal fun buildRevealDrawItems(
                 is RevealBandShape.Shape ->
                     items += RevealDrawItem.ShapeItem(
                         element = shape.element,
-                        fallbackRect = toScreenRect(shape.fallbackRect, origin),
+                        fallbackRect = pageLocalRectToContentPx(shape.fallbackRect, origin, dpi),
                         ownerPageOriginContentPx = origin
                     )
 
                 is RevealBandShape.Quad -> {
                     val path = Path()
                     shape.corners.forEachIndexed { index, corner ->
-                        val x = emuToPx(corner.x)
-                        val y = emuToPx(corner.y)
+                        val x = CoordinateSystem.emuToPixel(corner.x, dpi)
+                        val y = CoordinateSystem.emuToPixel(corner.y, dpi)
                         if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
                     }
                     path.close()

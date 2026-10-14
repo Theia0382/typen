@@ -25,12 +25,9 @@ package com.starpiece.docunote.domain.layout
  *
  * # 사용 위치 (코드 호출 사이트)
  *
- * - `domain/layout/PositionCalculatorImpl.kt#getDPI()` — `screenDensity → dpi` 변환
- * - `di/ViewModelModule.kt` — Editor scope 래스터 DPI 계산
- * - `presentation/compose/screens/EditorScreen.kt` — Compose 래스터 DPI 계산
- * - `presentation/compose/screens/EditorCanvas.kt` — Canvas 래스터 DPI 계산
- * - `presentation/export/PdfRenderingStackFactory.kt` — `targetDPI → screenDensity` 역산
- * - `presentation/library/thumbnail/ThumbnailRenderingStackFactory.kt` — `targetDPI → screenDensity` 역산
+ * - `presentation/compose/screens/EditorCanvas.kt` — 화면 래스터 DPI(매체 문맥의 dpi — 렌더 경로의 유일한 화면 dpi
+ *   출처)
+ * - `presentation/compose/screens/EditorScreen.kt` — 이미지 삽입 크기 환산용 DPI(같은 `LocalDensity` 에서)
  *
  * 위 사용처는 모두 **래스터** DPI(화면·PDF·썸네일 좌표 변환) 축이다. 텍스트 줄바꿈 측정은
  * `domain/layout/LayoutEngineImpl.kt` 가 `ITextMeasurement` 로 위임하되, 측정 풀은 본
@@ -39,8 +36,8 @@ package com.starpiece.docunote.domain.layout
  *
  * # 정책
  *
- * - **하드코딩 금지**: `density * 160f` 또는 `dpi / 160f` 직접 사용 시 Code Review 차단.
- *   반드시 [densityToDpi] / [dpiToDensity] 헬퍼를 통해서만 변환.
+ * - **하드코딩 금지**: `density * 160f` 직접 사용 시 Code Review 차단.
+ *   반드시 [densityToDpi] 헬퍼를 통해서만 변환.
  * - **단일 변경점**: 등식 변경 시 본 객체 1 곳만 수정 (DRY).
  * - **변경 시 영향 범위**: 위 호출 사이트 전부 +
  *   화면 렌더링 (Editor / Library 썸네일) + PDF Export 시각 결과 모두 영향.
@@ -63,8 +60,7 @@ object DpiConstants {
      * 각자의 책임 영역 (EMU 변환 vs density 등식) 에서 의미를 명시합니다.
      *
      * **사용 위치**:
-     * - [densityToDpi] 의 분모
-     * - [dpiToDensity] 의 분자
+     * - [densityToDpi] 의 곱
      *
      * **연관 값**:
      * - [CoordinateSystem.DEFAULT_DPI] (동일 값, EMU 변환 default)
@@ -92,24 +88,4 @@ object DpiConstants {
      * - 반환: dpi
      */
     fun densityToDpi(density: Float): Float = density * DEFAULT_DENSITY_DPI
-
-    /**
-     * DPI → density factor 역변환.
-     *
-     * PDF 모드 등 가상 density 계산에 사용합니다. PDF 표준 (72 DPI) 을 density factor 로
-     * 환산하여 PaintPool 등 density 기반 계산에 일관 적용 가능합니다.
-     *
-     * @param dpi DPI 값 (예: 72f for PDF, 160f for mdpi)
-     * @return density factor (예: 0.45f for 72 DPI, 1.0f for 160 DPI)
-     *
-     * 예시:
-     * - dpiToDensity(72f) → 0.45f (PDF 표준)
-     * - dpiToDensity(160f) → 1.0f (mdpi)
-     * - dpiToDensity(320f) → 2.0f (xhdpi)
-     *
-     * **단위**:
-     * - 입력 `dpi`: dpi (dots per inch)
-     * - 반환: dimensionless density factor
-     */
-    fun dpiToDensity(dpi: Float): Float = dpi / DEFAULT_DENSITY_DPI
 }

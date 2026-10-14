@@ -10,9 +10,7 @@ import org.junit.Test
  *    — BASELINE_OFFSET_RATIO SSoT 검증.
  *
  * 검증 항목:
- * 1. [LayoutConstants.FIRST_PARAGRAPH_OFFSET_PT] 값 정확성
  * 2. [LayoutConstants.DEFAULT_LINE_HEIGHT_PT] 값 정확성
- * 3. [LayoutConstants.DEFAULT_FONT_SIZE_PT] 값 정확성
  * 4. [LayoutConstants.BASELINE_OFFSET_RATIO] 값 정확성 (, 신규)
  * 5. [LayoutConstants.BASELINE_OFFSET_RATIO] 산술 적용 검증
  *
@@ -21,30 +19,12 @@ import org.junit.Test
 class LayoutConstantsTest : BaseTest() {
 
     // ========================================================================
-    // Test 1: FIRST_PARAGRAPH_OFFSET_PT 값 정확성
-    // ========================================================================
-
-    @Test
-    fun `FIRST_PARAGRAPH_OFFSET_PT should equal 30f`() {
-        assertThat(LayoutConstants.FIRST_PARAGRAPH_OFFSET_PT).isEqualTo(30f)
-    }
-
-    // ========================================================================
     // Test 2: DEFAULT_LINE_HEIGHT_PT 값 정확성
     // ========================================================================
 
     @Test
     fun `DEFAULT_LINE_HEIGHT_PT should equal 14f`() {
         assertThat(LayoutConstants.DEFAULT_LINE_HEIGHT_PT).isEqualTo(14.0f)
-    }
-
-    // ========================================================================
-    // Test 3: DEFAULT_FONT_SIZE_PT 값 정확성
-    // ========================================================================
-
-    @Test
-    fun `DEFAULT_FONT_SIZE_PT should equal 14f`() {
-        assertThat(LayoutConstants.DEFAULT_FONT_SIZE_PT).isEqualTo(14.0f)
     }
 
     // ========================================================================

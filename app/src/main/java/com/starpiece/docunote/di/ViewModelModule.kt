@@ -13,11 +13,8 @@ import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
 import com.starpiece.docunote.domain.image.ImageEngine
 import com.starpiece.docunote.domain.image.ImageEngineImpl
-import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
-import com.starpiece.docunote.domain.layout.PositionCalculator
-import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
 import com.starpiece.docunote.domain.shape.ShapeEngine
 import com.starpiece.docunote.domain.shape.ShapeEngineImpl
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
@@ -72,11 +69,6 @@ import org.koin.dsl.module
  * 측정 전용 [PaintPool] ([PaintPoolRole.MEASUREMENT]) 의 Koin qualifier — 정준 DPI 고정.
  */
 private val MEASUREMENT_PAINT_POOL: Qualifier = named("measurementPaintPool")
-
-/**
- * 래스터 전용 [PaintPool] ([PaintPoolRole.RASTER]) 의 Koin qualifier — 매체 DPI 를 받는다.
- */
-private val RASTER_PAINT_POOL: Qualifier = named("rasterPaintPool")
 
 /**
  * ViewModel Layer 의존성 모듈
@@ -207,18 +199,6 @@ val viewModelModule = module {
  }
 
  /**
- * 래스터 전용 PaintPool Factory ([RASTER_PAINT_POOL])
- *
- * 매체 DPI 를 기반으로 Paint 객체들을 관리합니다.
- * Document와 독립적이지만, 매번 새로 생성해야 합니다.
- *
- * @param dpi 매체 DPI 값 (DpiConstants.densityToDpi(screenDensity) / PDF·썸네일 targetDPI)
- */
- factory(RASTER_PAINT_POOL) { (dpi: Float) ->
- PaintPool.raster(dpi, get<FontResolver>())
- }
-
- /**
  * TextRenderer Factory
  *
  * paragraph 단위 sub-renderer 의 표준 구현 [TextRendererImpl] 을
@@ -228,12 +208,12 @@ val viewModelModule = module {
  *
  * `renderParagraph(canvas, paragraph, lineLayout, visibleLines, paragraphTopPageLocal, mediaContext)`
  * — paragraph-level entry point. multi-line / segment 단위 알고리즘 응집 .
- * dpi 는 ctor 인자가 아니라 [RenderMediaContext.dpi] 로 매체별로 받습니다.
- *
- * @param paintPool 래스터 풀 인스턴스 ([RASTER_PAINT_POOL])
+ * dpi 는 ctor 인자가 아니라 [RenderMediaContext.dpi] 로 매체별로 받고, 래스터 풀(글자 크기)도
+ * 렌더러가 그 dpi 로 만든다 — 여기서는 풀을 만드는 공급 함수만 넘긴다.
  */
- factory<V2TextRenderer> { (paintPool: PaintPool) ->
- TextRendererImpl(paintPool)
+ factory<V2TextRenderer> {
+ val fontResolver = get<FontResolver>()
+ TextRendererImpl { dpi -> PaintPool.raster(dpi, fontResolver) }
  }
 
  /**
@@ -259,19 +239,6 @@ val viewModelModule = module {
  */
  factory { (paintPool: PaintPool) ->
  AndroidTextMeasurement(paintPool)
- }
-
- /**
- * PositionCalculator Factory
- *
- * 좌표 변환을 담당합니다.
- *
- * @param screenDensity 화면 밀도
- */
- factory<PositionCalculator> { (screenDensity: Float) ->
- PositionCalculatorImpl(
- screenDensity = screenDensity
- )
  }
 
  /**
@@ -309,12 +276,10 @@ val viewModelModule = module {
  /**
  * HandwritingRenderer Factory
  *
- * 손글씨 렌더링을 담당합니다.
- *
- * @param dpi DPI 값
+ * 손글씨 렌더링을 담당합니다. dpi 는 렌더 시점의 매체 문맥에서 읽습니다.
  */
- factory { (dpi: Float) ->
- HandwritingRenderer(dpi)
+ factory {
+ HandwritingRenderer()
  }
 
  /**
@@ -336,12 +301,10 @@ val viewModelModule = module {
  * 도형 렌더링을 담당합니다.
  * RenderingPipeline에서 완성된 도형 렌더링,
  * Compose ShapeLayer에서 실시간 프리뷰 렌더링에 사용됩니다.
- * 패턴 참조: HandwritingRenderer Factory
- *
- * @param dpi DPI 값
+ * 패턴 참조: HandwritingRenderer Factory. dpi 는 렌더 시점의 매체 문맥에서 읽습니다.
  */
- factory { (dpi: Float) ->
- ShapeRendererImpl(dpi)
+ factory {
+ ShapeRendererImpl()
  }
 
  /**
@@ -386,11 +349,12 @@ val viewModelModule = module {
  * 이미지 원본은 렌더 매체 문맥의 본문 조회에서 읽는다([com.starpiece.docunote.presentation.rendering.RenderMediaContext.bodies])
  * — 원본 출처를 주입하지 않는다.
  *
+ * dpi 는 렌더 시점의 매체 문맥에서 읽는다.
+ *
  * @param imageBitmapCache ImageBitmapCache 인스턴스
- * @param dpi DPI 값
  */
- factory { (imageBitmapCache: ImageBitmapCache, dpi: Float) ->
- ImageRendererImpl(imageBitmapCache, dpi)
+ factory { (imageBitmapCache: ImageBitmapCache) ->
+ ImageRendererImpl(imageBitmapCache)
  }
 
  /**
@@ -532,30 +496,26 @@ val viewModelModule = module {
  * @param document Document 인스턴스
  */
  scoped { (document: Document) ->
- val context = androidContext()
- val screenDensity = context.resources.displayMetrics.density
- // DpiConstants.densityToDpi SSoT 위임 — 래스터(화면) DPI. 측정은 정준 DPI 로 독립.
- val dpi = DpiConstants.densityToDpi(screenDensity)
- // 의존성 생성 (명확한 순서) — 측정 풀(정준 72f)과 래스터 풀(화면 dpi)을 분리한다.
+ // 의존성 생성 (명확한 순서) — 측정 풀은 정준 72f 로 여기서 만들고, 래스터 풀(화면 dpi)은 텍스트
+ // 렌더러가 렌더 시점의 매체 문맥 dpi 로 만든다. 이 scope 는 화면 dpi 를 산출하지 않는다 — 렌더 경로의
+ // dpi 출처는 콘텐츠 캔버스의 매체 문맥 하나다.
  val measurementPaintPool: PaintPool = get(MEASUREMENT_PAINT_POOL)
- val rasterPaintPool: PaintPool = get(RASTER_PAINT_POOL) { parametersOf(dpi) }
  val textMeasurement: AndroidTextMeasurement = get { parametersOf(measurementPaintPool) }
- val textRenderer: V2TextRenderer = get { parametersOf(rasterPaintPool) }
+ val textRenderer: V2TextRenderer = get()
  val lineBreaker: ILineBreaker = get { parametersOf(textMeasurement) }
  val layoutEngine: LayoutEngine = get { parametersOf(textMeasurement, lineBreaker) }
  // 재-layout 채택 — 이 scope 의 문서 SSoT 는 laid-out 산출이다.
  val laidOutDocument = layoutEngine.layoutDocument(document)
- val positionCalculator: PositionCalculator = get { parametersOf(screenDensity) }
  // [ShapeEngine] / [ImageEngine] — builder-only 책임
  // (Document mutation 은 EditorEngine.execute 4-step transaction 흡수).
  val shapeEngine: ShapeEngine = get()
  val imageEngine: ImageEngine = get()
 
  // 5 sub-renderer
- val handwritingRenderer: HandwritingRenderer = get { parametersOf(dpi) }
- val shapeRendererInstance: ShapeRendererImpl = get { parametersOf(dpi) }
+ val handwritingRenderer: HandwritingRenderer = get()
+ val shapeRendererInstance: ShapeRendererImpl = get()
  val imageBitmapCache: ImageBitmapCache = get() // Bitmap 캐시 (singleton)
- val imageRendererInstance: ImageRendererImpl = get { parametersOf(imageBitmapCache, dpi) }
+ val imageRendererInstance: ImageRendererImpl = get { parametersOf(imageBitmapCache) }
  val backgroundRenderer: BackgroundRenderer = get()
 
  // PageRenderer (한 Page 의 합성 결정론)
@@ -589,10 +549,8 @@ val viewModelModule = module {
  EditorDependencies(
  document = laidOutDocument,
  measurementPaintPool = measurementPaintPool,
- rasterPaintPool = rasterPaintPool,
  textMeasurement = textMeasurement,
  textRenderer = textRendererImpl,
- positionCalculator = positionCalculator,
  layoutEngine = layoutEngine,
  shapeEngine = shapeEngine,
  imageEngine = imageEngine,

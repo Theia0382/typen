@@ -11,7 +11,6 @@ import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.layout.PageFlowAxis
-import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.PageViewport
@@ -93,7 +92,6 @@ class EditorCanvasPageViewportsTraceSectionTest : BaseTest() {
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { recording },
                     inputCoordinateResolverFor = { ViewportManagerImpl(it) },
-                    positionCalculator = mockk<PositionCalculator>(relaxed = true),
                     handwritingViewModel = null,
                     cursor = null,
                     editorViewModel = null,

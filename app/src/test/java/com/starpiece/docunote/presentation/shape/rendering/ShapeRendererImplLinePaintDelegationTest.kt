@@ -78,7 +78,7 @@ class ShapeRendererImplLinePaintDelegationTest : BaseTest() {
 
     @Test
     fun `SLD-1 — 2pt DASH 선이 160dpi 에서 4_444444px DASH Paint 로 그려진다`() {
-        val renderer = ShapeRendererImpl(dpi = 160f)
+        val renderer = ShapeRendererImpl()
         val snapshots = mutableListOf<PaintSnapshot>()
         val canvas = mockk<Canvas>(relaxed = true)
         every { canvas.drawPath(any<Path>(), any()) } answers {

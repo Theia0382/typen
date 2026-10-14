@@ -32,7 +32,6 @@ import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.PageFlowAxis
-import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.ViewportAnchor
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
@@ -111,7 +110,6 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
         val document = buildF5Document()
         val anchor = buildF5AnchorForPageTwo(document)
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
         val hostRootX = AtomicReference(0f)
         val hostRootY = AtomicReference(0f)
 
@@ -129,7 +127,6 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
                     restoreAnchor = anchor,
                     modifier = Modifier
                         .requiredSize(
@@ -164,8 +161,6 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
         val document = buildF5Document()
         val anchor = buildF5AnchorForPageTwo(document)
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
-
         composeTestRule.setContent {
             val density = LocalDensity.current
             Box(
@@ -180,7 +175,6 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
                     restoreAnchor = anchor,
                     modifier = Modifier.requiredSize(
                         width = with(density) { fullW.toDp() },
@@ -260,8 +254,6 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
         val document = buildF5Document()
         val anchor = buildF5AnchorForPageTwo(document)
         val viewportManager = ViewportManagerImpl(axis)
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
-
         composeTestRule.setContent {
             val density = LocalDensity.current
             Box(
@@ -276,7 +268,6 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
                     pageFlowAxis = axis,
                     restoreAnchor = anchor,
                     modifier = Modifier.requiredSize(
@@ -299,8 +290,6 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
         ShadowLog.clear()
         val document = buildF5Document()
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
-
         composeTestRule.setContent {
             val density = LocalDensity.current
             Box(
@@ -315,7 +304,6 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
                     modifier = Modifier.requiredSize(
                         width = with(density) { fullW.toDp() },
                         height = with(density) { fullH.toDp() }
@@ -345,7 +333,6 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
             point = PointEMU(25_717_500L, 5_346_000L)
         )
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
         val hostRootX = AtomicReference(0f)
         val hostRootY = AtomicReference(0f)
 
@@ -363,7 +350,6 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
                     restoreAnchor = anchor,
                     modifier = Modifier
                         .requiredSize(
@@ -395,7 +381,6 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
         val document = buildF5Document()
         val anchor = buildF5AnchorForPageTwo(document)
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
         val hostRootX = AtomicReference(0f)
         val hostRootY = AtomicReference(0f)
 
@@ -413,7 +398,6 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
                     restoreAnchor = anchor,
                     modifier = Modifier
                         .requiredSize(
@@ -444,7 +428,6 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
         val document = buildF5Document()
         val anchor = buildF5AnchorForPageTwo(document)
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
         val hostRootX = AtomicReference(0f)
         val hostRootY = AtomicReference(0f)
         var stageWidthPx by mutableStateOf(fullW)
@@ -461,7 +444,6 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
                     restoreAnchor = anchor,
                     modifier = Modifier
                         .requiredSize(width = wDp, height = hDp)
@@ -500,7 +482,6 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
         val document = buildF5Document()
         val anchor = buildF5AnchorForPageTwo(document)
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
         val hostRootX = AtomicReference(0f)
         val hostRootY = AtomicReference(0f)
         var stageWidthPx by mutableStateOf(fullW)
@@ -517,7 +498,6 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
                     restoreAnchor = anchor,
                     modifier = Modifier
                         .requiredSize(width = wDp, height = hDp)
@@ -558,7 +538,6 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
             cacheConfig = LayoutCacheConfig.default()
         )
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
         val hostRootX = AtomicReference(0f)
         val hostRootY = AtomicReference(0f)
 
@@ -576,7 +555,6 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
                     cursor = cursor,
                     layoutEngine = layoutEngine,
                     restoreAnchor = anchor,

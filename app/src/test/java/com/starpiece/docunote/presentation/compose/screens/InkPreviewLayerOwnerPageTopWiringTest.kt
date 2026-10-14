@@ -29,7 +29,6 @@ import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.PageFlowAxis
-import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.resolveOwnerPageClipPx
@@ -148,7 +147,6 @@ class InkPreviewLayerOwnerPageTopWiringTest : BaseTest() {
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { delegate },
                     inputCoordinateResolverFor = { recording },
-                    positionCalculator = mockk<PositionCalculator>(relaxed = true),
                     handwritingViewModel = handwritingViewModel,
                     cursor = cursor,
                     editorViewModel = editorViewModel,
@@ -215,7 +213,6 @@ class InkPreviewLayerOwnerPageTopWiringTest : BaseTest() {
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { delegate },
                     inputCoordinateResolverFor = { recording },
-                    positionCalculator = mockk<PositionCalculator>(relaxed = true),
                     handwritingViewModel = handwritingViewModel,
                     cursor = null,
                     editorViewModel = editorViewModel,
@@ -263,7 +260,6 @@ class InkPreviewLayerOwnerPageTopWiringTest : BaseTest() {
                 inputCoordinateResolver = resolver,
                 dpi = dpi,
                 penConfig = PenConfig(penType = PenType.PEN),
-                positionCalculator = mockk<PositionCalculator>(relaxed = true),
                 modifier = Modifier.testTag(tag)
             )
         }
@@ -303,7 +299,6 @@ class InkPreviewLayerOwnerPageTopWiringTest : BaseTest() {
                 inputCoordinateResolver = resolver,
                 dpi = dpi,
                 penConfig = PenConfig(penType = PenType.PEN),
-                positionCalculator = mockk<PositionCalculator>(relaxed = true),
                 modifier = Modifier.testTag(tag)
             )
         }

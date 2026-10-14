@@ -12,12 +12,11 @@ import java.io.File
  *
  * 선택 element chrome — [com.starpiece.docunote.presentation.rendering.util.HandleRenderer] / `ResolvedHandleChrome` /
  * `ResolvedCropChrome` — 은 화면 편집 뷰(EditorCanvas 의 ShapeLayer/ImageLayer)에서 zoom 배율로
- * 역보정한 값을 매 호출 주입받는 메서드 인자 경로 전용이다. `ShapeRendererImpl`/
- * `ImageRendererImpl` 의 생성자(`dpi` 인자)는 화면과 매체가 같은 클래스를 다른 DPI 로
- * 인스턴스화할 뿐([com.starpiece.docunote.presentation.export.PdfRenderingStackFactory],
- *   [com.starpiece.docunote.presentation.library.thumbnail.ThumbnailRenderingStackFactory])
- * `renderHandles`/`renderCropPreview` 를 호출하지 않는다 — chrome 이 생성자가 아니라 메서드
- * 인자이기 때문에 성립하는 구조다.
+ * 역보정한 값을 매 호출 주입받는 메서드 인자 경로 전용이다. 매체 스택
+ * ([com.starpiece.docunote.presentation.export.PdfRenderingStackFactory],
+ *   [com.starpiece.docunote.presentation.library.thumbnail.ThumbnailRenderingStackFactory])은 화면과 같은
+ * `ShapeRendererImpl`/`ImageRendererImpl` 클래스를 인스턴스화할 뿐 `renderHandles`/`renderCropPreview` 를
+ * 호출하지 않는다 — chrome 이 생성자가 아니라 메서드 인자이기 때문에 성립하는 구조다.
  *
  * # ①②③ chrome 세 축 · ④ 조합 구간 표지 축
  *

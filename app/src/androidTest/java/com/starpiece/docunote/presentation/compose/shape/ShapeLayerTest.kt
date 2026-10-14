@@ -73,7 +73,7 @@ class ShapeLayerTest {
     private fun createTestRenderer(): ShapeRendererImpl {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val dpi = context.resources.displayMetrics.density * 160f
-        return ShapeRendererImpl(dpi)
+        return ShapeRendererImpl()
     }
 
     /** ephemeral-body render 에 전달하는 테스트용 RenderMediaContext(Screen 매체). */
@@ -418,7 +418,7 @@ class ShapeLayerTest {
     private val fixedDpi = 320f
 
     /** [fixedDpi] 고정 renderer (committed·ephemeral 공유 단일 인스턴스 모사). */
-    private fun fixedRenderer(): ShapeRendererImpl = ShapeRendererImpl(dpi = fixedDpi)
+    private fun fixedRenderer(): ShapeRendererImpl = ShapeRendererImpl()
 
     /** [fixedDpi] 고정 Screen 매체 컨텍스트. */
     private fun fixedMediaContext(): RenderMediaContext =

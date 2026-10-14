@@ -25,7 +25,6 @@ import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.layout.PageFlowAxis
-import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
 import com.starpiece.docunote.presentation.rendering.fixtures.NoOpRenderingPipeline
@@ -47,15 +46,11 @@ import org.robolectric.annotation.Config
  * 초과 — Editor Spec §26.4 가 도메인에 범위를 강제하지 않아 허용). 호스트는 `requiredSize(2000px×2000px)`(mdpi) — root 초과
  * 허용 선례([EditorCanvasRealHostingPlacementTest.kt:201-205]).
  *
- * # case (ii) 의 EMU 검증 리스크 확인 (실행 확인 결과)
+ * # case (ii) 의 좌표 크기
  *
- * 150,000,000 EMU 는 [com.starpiece.docunote.domain.layout.CoordinateValidator.MAX_EMU_COORDINATE]
- * (100,000,000)를 넘는다. 이 하네스는 [PositionCalculator] 를 relaxed mockk 로 주입하므로(
- * [EditorCanvasRealHostingPlacementTest] 와 동형 — `layoutEngine`/`cursor`/`editorViewModel`
- * 전부 null 이라 [PositionCalculatorImpl.documentToScreenPixel] 실 구현이 이 하네스 경로에서
- * 호출되지 않는다), 실측 결과 `requireValidEMU` 도달 **없음** — 예외는 항상
- * `Can't represent … in Constraints`(Compose `Constraints` 축쌍 위반) 하나뿐이었다. 따라서
- * 픽스처를 99,000,000 EMU 대역으로 낮추는 후퇴 조치는 불필요하다.
+ * 편집 화면의 좌표 환산 경로에는 EMU 상한 검사가 없다 — 150,000,000 EMU 페이지도 환산은 그대로 하고,
+ * 이 하네스에서 날 수 있는 예외는 `Can't represent … in Constraints`(Compose `Constraints` 축쌍 위반)
+ * 하나다. 그래서 픽스처를 낮춰 잡지 않는다.
  *
  * # 절벽 직전 대조 — 16,000px 정사각(91,440,000 EMU)
  *
@@ -65,8 +60,8 @@ import org.robolectric.annotation.Config
  *
  * # pre-fix 예외 문자열 pin 의 근거 소재
  *
- * case (ii) 두 leg(mdpi·280dpi)는 절사 착지 후에는 `requireValidEMU` 초과 예외가 더 이상
- * 재현되지 않는다(절사가 노드 치수를 예산 이내로 눌러 EMU 검증 도달 경로 자체가 사라진다).
+ * case (ii) 두 leg(mdpi·280dpi)는 절사 착지 후에는 `Constraints` 예외가 더 이상 재현되지 않는다
+ * (절사가 노드 치수를 예산 이내로 누른다).
  * 이 지점 이하 leg 는 그래서 `runCatching` 으로 예외 부재만 단언한다 — pre-fix 시점의 정확한
  * 예외 문자열은 절사 도입 전 코드에서 실행 실측으로 확인했고, 이 파일은 그 문자열을 고정하지
  * 않는다.
@@ -126,9 +121,8 @@ class NodeExtentBudgetLargePageGuardTest : BaseTest() {
             hostLargePage(document, hostWidthPx = HOST_PX_MDPI, hostHeightPx = HOST_PX_MDPI)
         }
         assertWithMessage(
-            "150,000,000 EMU 픽스처가 requireValidEMU(MAX_EMU_COORDINATE DEBUG 상한)에 도달했다 — " +
-                "하네스가 실 PositionCalculator 로 바뀌었거나 도달 경로가 생겼다. 이 leg 의 RED 귀속은 " +
-                "노드 예산이 아니다 (원인=${outcome.exceptionOrNull()})"
+            "150,000,000 EMU 픽스처 호스팅이 예외를 던졌다 — 절사 뒤에는 노드 예산(Constraints) 예외도 " +
+                "없어야 한다 (원인=${outcome.exceptionOrNull()})"
         ).that(outcome.exceptionOrNull()).isNull()
         composeTestRule.assertDensityIs(1.0f)
         // 이 지점 이하 절사 도입 후 전용 — 이 leg 의 ②(26,247px)는 예산 미만이라 원값 그대로다 —
@@ -173,9 +167,8 @@ class NodeExtentBudgetLargePageGuardTest : BaseTest() {
             hostLargePageDp(document, hostSizeDp = HOST_DP_280DPI)
         }
         assertWithMessage(
-            "150,000,000 EMU 픽스처가 requireValidEMU(MAX_EMU_COORDINATE DEBUG 상한)에 도달했다 — " +
-                "하네스가 실 PositionCalculator 로 바뀌었거나 도달 경로가 생겼다. 이 leg 의 RED 귀속은 " +
-                "노드 예산이 아니다 (원인=${outcome.exceptionOrNull()})"
+            "150,000,000 EMU 픽스처 호스팅이 예외를 던졌다 — 절사 뒤에는 노드 예산(Constraints) 예외도 " +
+                "없어야 한다 (원인=${outcome.exceptionOrNull()})"
         ).that(outcome.exceptionOrNull()).isNull()
         composeTestRule.assertDensityIs(1.75f)
         // 이 지점 이하 절사 도입 후 전용 — ①②③ 모두 32,766 로 절사돼야 이 leg 가 GREEN 이다.
@@ -217,7 +210,6 @@ class NodeExtentBudgetLargePageGuardTest : BaseTest() {
     private fun hostLargePage(document: Document, hostWidthPx: Float, hostHeightPx: Float) {
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
         composeTestRule.setContent {
             Box(modifier = Modifier.requiredSize(width = hostWidthPx.dp, height = hostHeightPx.dp)) {
                 EditorCanvas(
@@ -226,7 +218,6 @@ class NodeExtentBudgetLargePageGuardTest : BaseTest() {
                     renderingPipeline = pipeline,
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = null,
                     editorViewModel = null,
@@ -247,7 +238,6 @@ class NodeExtentBudgetLargePageGuardTest : BaseTest() {
     private fun hostLargePageDp(document: Document, hostSizeDp: Float) {
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
         composeTestRule.setContent {
             Box(modifier = Modifier.requiredSize(width = hostSizeDp.dp, height = hostSizeDp.dp)) {
                 EditorCanvas(
@@ -256,7 +246,6 @@ class NodeExtentBudgetLargePageGuardTest : BaseTest() {
                     renderingPipeline = pipeline,
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = null,
                     editorViewModel = null,
