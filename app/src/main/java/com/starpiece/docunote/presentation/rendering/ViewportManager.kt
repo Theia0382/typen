@@ -774,9 +774,9 @@ class ViewportManagerImpl(
      * @param dpi 매체 dpi.
      * @param transformStateProvider [TransformState] 를 제공하는 lambda. 매 호출 fresh read
      *   보장 (closure stale capture 차단).
-     * @param transformOriginScreenXProvider graphicsLayer transformOrigin X pivot in screen
+     * @param transformOriginScreenXProvider 화면 변환 layer pivot X in screen
      *   pixels (Px = viewportWidth / 2). [TransformState.screenToContent] inverse 에 직접 공급.
-     * @param transformOriginScreenYProvider graphicsLayer transformOrigin Y pivot in screen
+     * @param transformOriginScreenYProvider 화면 변환 layer pivot Y in screen
      *   pixels (Py = viewportHeight / 2). [TransformState.screenToContent] inverse 에 직접 공급.
      * @return [PageLocalHit] or null (cumulative content 영역 밖).
      *
@@ -797,7 +797,7 @@ class ViewportManagerImpl(
 
         val transformState = transformStateProvider()
 
-        // provider 가 graphicsLayer transformOrigin pivot 을 screen pixels (Px = viewportWidth/2,
+        // provider 가 화면 변환 layer pivot 을 screen pixels (Px = viewportWidth/2,
         // Py = viewportHeight/2) 로 직접 공급한다. screenToContent inverse 가 동일 screen-px pivot
         // 을 소비하므로 환산 없이 그대로 전달한다.
         val transformOriginX = transformOriginScreenXProvider()
@@ -998,9 +998,9 @@ class ViewportManagerImpl(
      * @param dpi 매체 dpi.
      * @param transformStateProvider [TransformState] 를 제공하는 lambda. 매 호출 fresh read
      *   보장 (closure stale capture 차단).
-     * @param transformOriginScreenXProvider graphicsLayer transformOrigin X pivot in screen
+     * @param transformOriginScreenXProvider 화면 변환 layer pivot X in screen
      *   pixels (Px = viewportWidth / 2). [contentPixelToPageLocalEMU] 와 동일 pivot 공유.
-     * @param transformOriginScreenYProvider graphicsLayer transformOrigin Y pivot in screen
+     * @param transformOriginScreenYProvider 화면 변환 layer pivot Y in screen
      *   pixels (Py = viewportHeight / 2). [contentPixelToPageLocalEMU] 와 동일 pivot 공유.
      * @return content-global unzoomed [PointEMU], 또는 null (빈 pages).
      *

@@ -27,7 +27,7 @@ import kotlin.math.ceil
  * Document Space (EMU coordinates)
  * ```
  *
- * Transform Formulas (graphicsLayer transformOrigin pivot 반영):
+ * Transform Formulas (화면 변환 layer pivot 반영):
  * - Content -> Screen: screenX = (contentX - offsetX) * scale
  * - Screen -> Content: contentX = (screenX - transformOriginX * (1 - scale)) / scale + offsetX
  *   (transformOriginX = 0 default → pivot 미적용)
@@ -534,7 +534,7 @@ data class TransformState(
     /**
      * Apply transform to content coordinates -> screen coordinates (transformOrigin pivot 반영)
      *
-     * [screenToContent] 의 정확한 forward 역이다. graphicsLayer `transformOrigin` pivot 을
+     * [screenToContent] 의 정확한 forward 역이다. 화면 변환 layer 의 pivot(screen px)을
      * 반영하여 round-trip (`content -> screen -> content == content`) 을 보장한다.
      *
      * Formula:
@@ -568,9 +568,9 @@ data class TransformState(
      *
      * @param contentX Content X coordinate (pixels)
      * @param contentY Content Y coordinate (pixels)
-     * @param transformOriginX graphicsLayer transformOrigin X pivot in screen pixels
+     * @param transformOriginX 화면 변환 layer pivot X in screen pixels
      *                         (기본 0f — pivot 미적용).
-     * @param transformOriginY graphicsLayer transformOrigin Y pivot in screen pixels
+     * @param transformOriginY 화면 변환 layer pivot Y in screen pixels
      *                         (기본 0f — pivot 미적용).
      * @return Pair of screen coordinates (screenX, screenY)
      *
@@ -705,8 +705,8 @@ data class TransformState(
      *
      * ## transformOrigin pivot 반영 inverse
      *
-     * Compose `graphicsLayer` 는 forward transform 을 다음과 같이 적용한다
-     * (`transformOrigin` pivot 포함):
+     * 화면 변환 layer 는 forward transform 을 다음과 같이 적용한다
+     * (pivot 포함):
      *
      * ```
      * screen = (content - offset) * scale + transformOrigin * (1 - scale)
@@ -743,9 +743,9 @@ data class TransformState(
      *
      * @param screenX Screen X coordinate (pixels)
      * @param screenY Screen Y coordinate (pixels)
-     * @param transformOriginX graphicsLayer transformOrigin X pivot in screen pixels
+     * @param transformOriginX 화면 변환 layer pivot X in screen pixels
      *                         (기본 0f — pivot 미적용).
-     * @param transformOriginY graphicsLayer transformOrigin Y pivot in screen pixels
+     * @param transformOriginY 화면 변환 layer pivot Y in screen pixels
      *                         (기본 0f — pivot 미적용).
      * @return Pair of content coordinates (contentX, contentY)
      */
@@ -788,8 +788,8 @@ data class TransformState(
      * @param rectBottomPx content-space 사각형 bottom (pixel).
      * @param viewportWidthPx viewport 가로 pixel.
      * @param viewportHeightPx viewport 세로 pixel.
-     * @param transformOriginX graphicsLayer transformOrigin X pivot in screen pixels.
-     * @param transformOriginY graphicsLayer transformOrigin Y pivot in screen pixels.
+     * @param transformOriginX 화면 변환 layer pivot X in screen pixels.
+     * @param transformOriginY 화면 변환 layer pivot Y in screen pixels.
      * @param paddingFactor 가시 구간 양 가장자리 들여놓기 비율 (기본 [FOLLOW_EDGE_INSET_FACTOR], 두 축
      *   공통). `0f` 이면 여백 없는 raw edge 정렬로 퇴화한다. 유효 범위 `0 ≤ factor < 0.5`.
      * @return (정렬 offsetX, 정렬 offsetY) — 그 축이 이미 여백 밴드 안이면 그 성분은 null.

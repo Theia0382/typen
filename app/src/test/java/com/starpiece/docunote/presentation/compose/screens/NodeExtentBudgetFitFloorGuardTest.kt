@@ -45,10 +45,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * 콘텐츠 캔버스 노드 extent 예산 가드 — fit-floor(줌아웃, [TransformState.MIN_SCALE]) 진입 축
- * (G-A ⓓ 형상).
+ * 콘텐츠 캔버스 노드 extent 예산 가드 — fit-floor(줌아웃, [TransformState.MIN_SCALE]) 진입 축.
  *
- * # 픽스처 — 부록 B "fit-floor 페이지 2000×6000px"
+ * # 픽스처 — fit-floor 페이지 2000×6000px
  *
  * 단일 페이지 2000×6000px(EMU = px × 5,715, dpi=160 기준) — [MIN_SCALE] 진입을 강제하도록 세로가
  * 긴 커스텀 페이지다([ViewportClipFitFloorVerticalGuardTest] 의 tall fixture 와 동형이나 그 클래스
@@ -61,12 +60,12 @@ import org.robolectric.annotation.Config
  * → 진입 scale = 0.25(바닥 고정). padded 여백 = viewport ÷ 최소 배율 = 1280/0.25 = 5120(배율과 무관 — 이 진입 배율의
  * 가시 치수와도 같다). `paddedWidthPx = 2000 + 2×5120 = 12,240`(15 bit). N 페이지의 `paddedHeightPx = 6000N + 10,240`.
  *
- * # N=10/N=9 절벽 — 폭 축 15 bit 고정 시 높이 예산 65,534 (부록 A/B)
+ * # N=10/N=9 절벽 — 폭 축 15 bit 고정 시 높이 예산 65,534
  *
  * `paddedWidthPx=12,240` 은 `<32,767` 구간(15 bit)이라, 남는 16 bit 예산(`<65,535`)의 상한은
  * `65,534`다. N=9: `54,000+10,240=64,240 < 65,534` → 유효(GREEN). N=10: `60,000+10,240=70,240
- * > 65,534` → `15+18=33>31` 무효(RED) — off-by-one 절벽을 정확히 가른다. 이 절벽 판별은 pre-fix
- * 실측(Stage 15 Worklog §4)의 몫이며, post-fix 에서는 두 leg 모두 노드 예산(32,766)으로 절사되어
+ * > 65,534` → `15+18=33>31` 무효(RED) — off-by-one 절벽을 정확히 가른다. 이 절벽 판별은 절사 도입
+ * 전 코드에서의 실행 실측이 맡았고, post-fix 에서는 두 leg 모두 노드 예산(32,766)으로 절사되어
  * 단언이 동일하다(N=10/N=9 자체는 자연 상한만 가르고, 노드 예산 절사 여부는 두 leg 가 같다).
  *
  * # 동적 전이 leg — padded 가 viewport 크기 재평가마다 다시 계산돼야 함을 잰다
@@ -119,14 +118,14 @@ class NodeExtentBudgetFitFloorGuardTest : BaseTest() {
 
         val document = buildDocument(pageCount = 10)
         hostFitFloor(document)
-        // 이 지점 이하 절사 도입 후 전용 — 절사 미도입 pre-fix HEAD(Stage 16 이전)는 hostFitFloor 가 이미 던진다.
+        // 이 지점 이하 절사 도입 후 전용 — 절사 미도입 pre-fix HEAD(절사 도입 전)는 hostFitFloor 가 이미 던진다.
         val glBox = measureGraphicsLayerBox()
         assertWithMessage("N=10 leg — GRAPHICS_LAYER_BOX 폭이 절사 미발동 padded 폭(12,240)과 다르다")
             .that(glBox.width).isEqualTo(12_240)
         assertWithMessage("N=10 leg — GRAPHICS_LAYER_BOX 높이가 예산(32,766)으로 절사되지 않았다")
             .that(glBox.height).isEqualTo(MAX_NODE_EXTENT_PX_LITERAL)
 
-        // AC-P2 보조 — CONTENT_ANCHOR 의 layer 변환(localToRoot) 확인. 이 항은 layer 변환 자체가
+        // 원값 소비 보조 — CONTENT_ANCHOR 의 layer 변환(localToRoot) 확인. 이 항은 layer 변환 자체가
         //   노드 크기(절사 여부)에 무의존임을 보조로 확인한다(원값 60,000px × MIN_SCALE(0.25) =
         //   15,000 세로 차분).
         val contentAnchorCoordinates = composeTestRule.onNodeWithTag(EditorCanvasTestTags.CONTENT_ANCHOR)
@@ -134,7 +133,7 @@ class NodeExtentBudgetFitFloorGuardTest : BaseTest() {
         val deltaY = contentAnchorCoordinates.localToRoot(Offset(0f, 60_000f)).y -
             contentAnchorCoordinates.localToRoot(Offset.Zero).y
         assertWithMessage(
-            "AC-P2 보조 — CONTENT_ANCHOR 의 localToRoot 세로 차분이 원값(cum 60,000px) × MIN_SCALE(0.25) " +
+            "원값 소비 보조 — CONTENT_ANCHOR 의 localToRoot 세로 차분이 원값(cum 60,000px) × MIN_SCALE(0.25) " +
                 "= 15,000 과 다르다"
         ).that(deltaY.toDouble()).isWithin(NODE_SIZE_TOLERANCE_PX).of(15_000.0)
     }

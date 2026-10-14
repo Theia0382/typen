@@ -58,7 +58,7 @@ import org.robolectric.annotation.Config
  * 본 테스트는 그 대신 **호스팅된 실 [EditorCanvasTestTags.CONTENT_ANCHOR] 노드** (= 첫 페이지
  * content origin 에 anchored 된 Box) 의 transform-aware 화면 위치를
  * `LayoutCoordinates.localToRoot(Offset.Zero)` / `localToRoot(size)` 로 측정한다. 이 값은
- * graphicsLayer 의 scale / translation / transformOrigin pivot **그리고** padded inner Box 의
+ * graphicsLayer 의 scale / translation / pivot **그리고** padded inner Box 의
  * layout placement 까지 모두 합성된 진짜 화면 좌표다. 따라서 production 이 페이지를 화면 밖으로
  * 보내면 이 측정이 음수 마진으로 그것을 포착한다 (forward 모델이 못 잡던 결함).
  *

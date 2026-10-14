@@ -72,7 +72,7 @@ import org.robolectric.annotation.Config
  *
  * 또한 GRAPHICS_LAYER_BOX 의 layout size 가 padded (paddedInnerWidthPx × paddedInnerHeightPx)
  * 로 유지됨을 확인한다. `wrapContentSize(unbounded = true)` 가 incoming max(viewport)를 무시하고
- * 자식이 desired size 로 측정되게 허용해야 2·visible underdraw cover 가 보존되는데, 만약
+ * 자식이 desired size 로 측정되게 허용해야 양쪽 여백(viewport ÷ 최소 배율) underdraw cover 가 보존되는데, 만약
  * `unbounded = false` 로 회귀하면 측정 size 가 viewport 로 잘려 cover 가 깨진다.
  *
  * # 환경
@@ -120,14 +120,14 @@ class EditorCanvasLayoutPlacementSealTest : BaseTest() {
             positionCalculator = positionCalculator
         )
 
-        // 교차 로그 source — 페이지(=cumulative content) 치수. padded cover 는 이 위에 2·visible
-        //   underdraw 밴드를 더하므로 측정 size 는 반드시 page·viewport 를 모두 초과해야 한다.
+        // 교차 로그 source — 페이지(=cumulative content) 치수. padded cover 는 이 위에 양쪽 여백
+        //   (viewport ÷ 최소 배율) underdraw 밴드를 더하므로 측정 size 는 반드시 page·viewport 를 모두 초과해야 한다.
         val dpi = CoordinateSystem.DEFAULT_DPI
         val cumulativeContentWidthPx = viewportManager.computeCumulativeContentWidthPx(document, dpi)
         val cumulativeContentHeightPx =
             viewportManager.computeCumulativeContentHeightPx(document, dpi)
 
-        println("=== Stage 24 분리 측정 봉인 — GRAPHICS_LAYER_BOX layout-placement 항 ===")
+        println("=== 분리 측정 봉인 — GRAPHICS_LAYER_BOX layout-placement 항 ===")
         println("viewport = ${viewportWidth}x$viewportHeight (landscape)")
         println("GRAPHICS_LAYER_BOX layout-placement(positionInRoot, layout-only) = " +
             "(${m.glLayoutPlacement.x}, ${m.glLayoutPlacement.y})")
@@ -148,7 +148,7 @@ class EditorCanvasLayoutPlacementSealTest : BaseTest() {
 
         // === 봉인 2 — padded cover 보존 (unbounded=true) ===
         //   `unbounded=false` 로 회귀하면 incoming max(viewport)가 재개입해 측정 size 가 viewport
-        //   (2000×1400) 로 잘려 2·visible underdraw cover 가 파괴된다. padded cover 가 보존되면
+        //   (2000×1400) 로 잘려 양쪽 여백(viewport ÷ 최소 배율) underdraw cover 가 파괴된다. padded cover 가 보존되면
         //   측정 size 는 viewport 와 page(cumulative content) 를 **양축 모두 초과**한다 — 이 초과를
         //   직접 단언해 clip 회귀를 차단한다(프로덕션 padding 산식 재유도 없이 cover 존재만 봉인).
         assertThat(m.glSizePx.x).isGreaterThan(viewportWidth.toFloat())
