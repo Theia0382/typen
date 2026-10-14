@@ -118,7 +118,7 @@ class NodeExtentBudgetFitFloorGuardTest : BaseTest() {
 
         val document = buildDocument(pageCount = 10)
         hostFitFloor(document)
-        // 이 지점 이하 절사 도입 후 전용 — 절사 미도입 pre-fix HEAD(절사 도입 전)는 hostFitFloor 가 이미 던진다.
+        // 이 지점 이하 절사 도입 후 전용 — 절사 도입 전 코드는 hostFitFloor 가 이미 던진다.
         val glBox = measureGraphicsLayerBox()
         assertWithMessage("N=10 leg — GRAPHICS_LAYER_BOX 폭이 절사 미발동 padded 폭(12,240)과 다르다")
             .that(glBox.width).isEqualTo(12_240)

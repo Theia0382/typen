@@ -86,7 +86,7 @@ class NodeExtentBudgetLargePageGuardTest : BaseTest() {
         val document = buildSquareDocument(CASE_I_EMU)
         hostLargePage(document, hostWidthPx = HOST_PX_MDPI, hostHeightPx = HOST_PX_MDPI)
         composeTestRule.assertDensityIs(1.0f)
-        // 이 지점 이하 절사 도입 후 전용 — 절사 미도입 pre-fix HEAD(절사 도입 전)는 hostLargePage 가 이미 던진다.
+        // 이 지점 이하 절사 도입 후 전용 — 절사 도입 전 코드는 hostLargePage 가 이미 던진다.
         val glBox = measureGraphicsLayerBox()
         assertThat(glBox.width).isEqualTo(MAX_NODE_EXTENT_PX_LITERAL)
         assertThat(glBox.height).isEqualTo(MAX_NODE_EXTENT_PX_LITERAL)

@@ -109,7 +109,7 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
 
         val measurement = hostAndMeasure(composeTestRule, document, viewportManager, VIEWPORT_PX, VIEWPORT_PX)
 
-        // ── 이 지점 이하는 절사 도입 후 전용 — 절사 미도입 pre-fix HEAD(절사 도입 전)는 위 hostAndMeasure 가 이미 던진다.
+        // ── 이 지점 이하는 절사 도입 후 전용 — 절사 도입 전 코드는 위 hostAndMeasure 가 이미 던진다.
         // GRAPHICS_LAYER_BOX(①, padded) — 장문서 형상의 padded 높이도 노드 예산으로 절사된다(폭은
         //   20px viewport·MIN_SCALE 유도 padding 에 종속이라 등호 리터럴 대신 상한만 잰다).
         assertWithMessage("GRAPHICS_LAYER_BOX 높이가 노드 예산(32,766)과 정확히 같지 않다")
@@ -121,7 +121,7 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
         assertNodeSizeClampedTo(measurement.contentAnchorSize, MAX_NODE_EXTENT_PX_LITERAL)
         // FIRST_PAGE_ANCHOR — 이 leg 의 예산 초과는 **누적** 높이(node②) 축이지 첫 페이지 개별
         //   높이(node③) 축이 아니다(A4 세로 한 페이지 1,871px 는 예산에 한참 못 미친다). 첫 페이지
-        //   축이 절사되는 leg 는 대형 단일 페이지 형상(ⓔ/ⓕ, NodeExtentBudgetLargePageGuardTest)
+        //   축이 절사되는 leg 는 대형 단일 페이지 형상(NodeExtentBudgetLargePageGuardTest)
         //   이지 이 leg 가 아니다 — 여기서는 원값 그대로 유지됨을 확인해 절사가 노드별로 독립임을
         //   보인다.
         assertWithMessage("FIRST_PAGE_ANCHOR 폭이 max 폭(= cumulative content 폭 1,323, 예산 미만)과 다르다")
@@ -208,11 +208,11 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
             measurement.viewportBoxNode
         )
 
-        // 절사 발동 leg 에서 clip 교집합 등식을 봉인한다(기존 호출부 4곳(FitFloor 가로·
-        //   세로 각 1, EntryVertical 2)은 전부 절사 미발동 픽스처였다). 20px viewport·scale
+        // 절사 발동 leg 에서 clip 교집합 등식을 봉인한다(다른 호출부 4곳(FitFloor 가로·
+        //   세로 각 1, EntryVertical 2)은 전부 절사 미발동 픽스처다). 20px viewport·scale
         //   MIN_SCALE(0.25) 고정 상태에서 content 폭(1,323 × 0.25 ≈ 331px)이 viewport(20px)를
-        //   완전히 덮어 교집합이 viewport 전체(20×20 = 400px²)로 계산된다 — 우려되던
-        //   퇴화(면적 0)는 발생하지 않으며, 그 구분은 아래 assertClippedAreaIsPositive 가 가른다.
+        //   완전히 덮어 교집합이 viewport 전체(20×20 = 400px²)로 계산된다 — 교집합이
+        //   면적 0 으로 퇴화하지 않으며, 그 구분은 아래 assertClippedAreaIsPositive 가 가른다.
         val contentUnclipped = unclippedBoundsInRoot(measurement.contentAnchorNode)
         val contentClipped = clippedBoundsInRoot(measurement.contentAnchorNode)
         assertClippedAreaIsPositive(contentClipped)
@@ -244,7 +244,7 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
         )
     }
 
-    /** 초과 leg (ii) — A4 세로 81 페이지 @280dpi(cum 265,195px — 실기기 280dpi 에서 관측한 임계 규모). */
+    /** 초과 leg (ii) — A4 세로 81 페이지 @280dpi(cum 265,195px — 실기기와 같은 280dpi 에서 자연 상한 262,142px 를 처음 넘는 페이지 수). */
     @Test
     @Config(qualifiers = "280dpi")
     fun `초과 leg ii A4 세로 81페이지 280dpi`() {
@@ -275,7 +275,7 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
     }
 
     /**
-     * 초과 leg (iv) — A4 가로 121 페이지 @280dpi(cum 280,110px — 실기기 280dpi 에서 관측한 임계 규모).
+     * 초과 leg (iv) — A4 가로 121 페이지 @280dpi(cum 280,110px — 실기기 280dpi 에서 크래시가 관측된 누적 높이와 같은 값).
      * 폭 축(cumulativeContentWidthPx = 3,274px)은 예산 미만이라 절사 미발동 — 높이 축만 절사되는
      * 비대칭 leg.
      */
@@ -379,8 +379,8 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
     /**
      * 이종 폭 — A5 가로 → A4 가로 → A4 세로 순 이종 페이지. 세 기대값(max 폭 · 첫 페이지 폭 · 첫 페이지
      * 높이)이 서로 다른 수가 되도록 골라, 축 교환 결함·정사각 회귀를 오라클이 가를 수 있게 한다
-     * (구 픽스처는 첫 페이지를 A4 세로로 두어 max 폭과 첫 페이지 높이가 우연히 같은 수라
-     * 판별력이 없었다).
+     * (첫 페이지를 A4 세로로 두면 max 폭과 첫 페이지 높이가 같은 수가 되어 축 교환 결함을 가르지
+     * 못한다).
      */
     @Test
     fun `이종 폭 A5가로 A4가로 A4세로 순`() {
