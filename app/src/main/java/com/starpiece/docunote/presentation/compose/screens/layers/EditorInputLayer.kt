@@ -215,10 +215,10 @@ private const val TAG = "EditorInputLayer"
  * @param viewportSizeProvider 현재 viewport pixel [IntSize] 의 fresh read lambda —
  *   [ViewportCalculator.constrainTransform] 의 pan boundary clamp 산출 source. closure stale capture
  *   차단을 위해 [pointerInput] key 에 미포함한다. default `{ IntSize.Zero }`.
- * @param transformOriginScreenXProvider graphicsLayer transformOrigin X pivot in screen pixels
+ * @param transformOriginScreenXProvider 화면 변환 layer pivot X in screen pixels
  *   (Px = viewportWidth / 2) 의 fresh read lambda — [TransformState.screenToContent] inverse 에
  *   직접 공급. default `{ 0f }` (pivot top-left). [pointerInput] key 미포함.
- * @param transformOriginScreenYProvider graphicsLayer transformOrigin Y pivot in screen pixels
+ * @param transformOriginScreenYProvider 화면 변환 layer pivot Y in screen pixels
  *   (Py = viewportHeight / 2) 의 fresh read lambda — [TransformState.screenToContent] inverse 에
  *   직접 공급. default `{ 0f }` (pivot top-left). [pointerInput] key 미포함.
  * @param dpi content space pixel ↔ EMU 변환의 dpi (Editor 매체 — `DpiConstants.densityToDpi(LocalDensity.current.density)`).
@@ -2011,11 +2011,11 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
  *   본 helper 안 firstHit + drag loop 의 두 호출 site 에 lambda
  *   자체가 cascading 되며, [InputCoordinateResolver.contentPixelToPageLocalEMU] 본문 첫 줄에서
  *   `transformStateProvider()` invoke 가 fresh TransformState 를 산출.
- * @param transformOriginScreenXProvider graphicsLayer transformOrigin X pivot in screen pixels
+ * @param transformOriginScreenXProvider 화면 변환 layer pivot X in screen pixels
  *   (Px = viewportWidth / 2) 의 fresh read lambda. 본 helper 안 firstHit + drag loop 의 두 호출
  *   site 에 lambda 자체가 cascading — [InputCoordinateResolver.contentPixelToPageLocalEMU] 가
  *   [TransformState.screenToContent] inverse pivot 에 직접 공급.
- * @param transformOriginScreenYProvider graphicsLayer transformOrigin Y pivot in screen pixels
+ * @param transformOriginScreenYProvider 화면 변환 layer pivot Y in screen pixels
  *   (Py = viewportHeight / 2) 의 fresh read lambda. 본 helper 안 firstHit + drag loop 의 두 호출
  *   site 에 lambda 자체가 cascading — [InputCoordinateResolver.contentPixelToPageLocalEMU] 가
  *   [TransformState.screenToContent] inverse pivot 에 직접 공급.
@@ -2354,11 +2354,11 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
  *   transform 결선을 매 호출 fresh read 로 보장 — 본 helper 안 drag loop 의 호출 site 에 lambda
  *   자체가 cascading. firstHit 산출 시점은 caller ([runStrokePath]) 가 자체 cascading 적용.
  *   gesture 진행 중 zoom / pan 변화 시점에도 closure stale capture 를 차단한다.
- * @param transformOriginScreenXProvider graphicsLayer transformOrigin X pivot in screen pixels
+ * @param transformOriginScreenXProvider 화면 변환 layer pivot X in screen pixels
  *   (Px = viewportWidth / 2) 의 fresh read lambda. 본 helper 안 drag loop 의 호출 site 에 lambda
  *   자체가 cascading — [InputCoordinateResolver.contentPixelToPageLocalEMU] 가
  *   [TransformState.screenToContent] inverse pivot 에 직접 공급.
- * @param transformOriginScreenYProvider graphicsLayer transformOrigin Y pivot in screen pixels
+ * @param transformOriginScreenYProvider 화면 변환 layer pivot Y in screen pixels
  *   (Py = viewportHeight / 2) 의 fresh read lambda. 본 helper 안 drag loop 의 호출 site 에 lambda
  *   자체가 cascading — [InputCoordinateResolver.contentPixelToPageLocalEMU] 가
  *   [TransformState.screenToContent] inverse pivot 에 직접 공급.
@@ -2614,10 +2614,10 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
  *   transform 결선을 매 호출 fresh read 로 보장 — tap 의 [contentX] / [contentY] (screen space,
  *   zoomed) → content space (unzoomed) 환산 시점에 `transformStateProvider()` invoke 가 fresh
  *   TransformState 산출 (closure stale capture 차단).
- * @param transformOriginScreenXProvider graphicsLayer transformOrigin X pivot in screen pixels
+ * @param transformOriginScreenXProvider 화면 변환 layer pivot X in screen pixels
  *   (Px = viewportWidth / 2) 의 fresh read lambda — [InputCoordinateResolver.contentPixelToPageLocalEMU]
  *   가 [TransformState.screenToContent] inverse pivot 에 직접 공급.
- * @param transformOriginScreenYProvider graphicsLayer transformOrigin Y pivot in screen pixels
+ * @param transformOriginScreenYProvider 화면 변환 layer pivot Y in screen pixels
  *   (Py = viewportHeight / 2) 의 fresh read lambda — [InputCoordinateResolver.contentPixelToPageLocalEMU]
  *   가 [TransformState.screenToContent] inverse pivot 에 직접 공급.
  * @param dpi content space pixel ↔ EMU 변환의 dpi.
@@ -2864,9 +2864,9 @@ private fun isTapOutsidePageRect(
  * @param inputCoordinateResolver [InputCoordinateResolver] 인스턴스.
  * @param transformStateProvider 현재 [TransformState] 를 제공하는 lambda (fresh read 로
  *   closure stale capture 를 차단).
- * @param transformOriginScreenXProvider graphicsLayer transformOrigin X pivot in screen pixels 의
+ * @param transformOriginScreenXProvider 화면 변환 layer pivot X in screen pixels 의
  *   fresh read lambda.
- * @param transformOriginScreenYProvider graphicsLayer transformOrigin Y pivot in screen pixels 의
+ * @param transformOriginScreenYProvider 화면 변환 layer pivot Y in screen pixels 의
  *   fresh read lambda.
  * @param dpi content space pixel ↔ EMU 변환의 dpi.
  * @param contentX 지점 기반 선택의 content space x (px).
@@ -3036,11 +3036,11 @@ internal fun isPageLocalOutsideSpan(localEmu: Long, spanEmu: Long): Boolean =
  *   transform 결선을 매 호출 fresh read 로 보장 — 본 helper 안 firstHit + drag loop 의 두 호출
  *   site 에 lambda 자체가 cascading. gesture 진행 중 zoom / pan 변화 시점에도 closure stale
  *   capture 를 차단한다.
- * @param transformOriginScreenXProvider graphicsLayer transformOrigin X pivot in screen pixels
+ * @param transformOriginScreenXProvider 화면 변환 layer pivot X in screen pixels
  *   (Px = viewportWidth / 2) 의 fresh read lambda. 본 helper 안 firstHit + drag loop 의 두 호출
  *   site 에 lambda 자체가 cascading — [InputCoordinateResolver.contentPixelToPageLocalEMU] 가
  *   [TransformState.screenToContent] inverse pivot 에 직접 공급.
- * @param transformOriginScreenYProvider graphicsLayer transformOrigin Y pivot in screen pixels
+ * @param transformOriginScreenYProvider 화면 변환 layer pivot Y in screen pixels
  *   (Py = viewportHeight / 2) 의 fresh read lambda. 본 helper 안 firstHit + drag loop 의 두 호출
  *   site 에 lambda 자체가 cascading — [InputCoordinateResolver.contentPixelToPageLocalEMU] 가
  *   [TransformState.screenToContent] inverse pivot 에 직접 공급.

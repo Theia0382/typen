@@ -24,10 +24,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -150,8 +150,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
  * Editor 의 Compose Canvas — [RenderingPipeline] 단일 entry 결선 + [ViewportCalculator] 가시
- * 영역 산출 + Box(viewport) / outer pointerInput Layer / inner Box(graphicsLayer 묶음,
- * viewport-padding cover) / Canvas(content) 분리 + content-anchored sub-Box (자식 Layer 좌표 정합) +
+ * 영역 산출 + Box(viewport) / outer pointerInput Layer / inner Box(명시 변환 layer, 배율 무관
+ * 여백 cover) / Canvas(content) 분리 + content-anchored sub-Box (자식 Layer 좌표 정합) +
  * [InputMode] 별 시각 Layer 분기 + 단일 [EditorInputLayer] always-on mount.
  *
  * # 책임
@@ -167,32 +167,31 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *    갱신한다. page scroll 은 [TransformState] (zoom + pan) 단독 SSoT — `verticalScroll` 등 경쟁
  *    path 부재.
  *
- * 2. **inner Box (graphicsLayer 묶음, viewport-padding cover) — 시각 Layer 영역.** outer Box 의
+ * 2. **inner Box (명시 변환 layer, 배율 무관 여백 cover) — 시각 Layer 영역.** outer Box 의
  *    자식으로 inner [Box] 가 placement 되며, 다음 modifier chain 적용:
  *    - padded size 고정 크기 측정(layout 블록 — `requiredSize` 와 같은 동작을 layout 단계에서 읽는다, 부모
- *      Constraints clamp 차단). padded size = `cumulativeContentSize + 2 * visibleSize`
- *      (좌상/우하 각 1 viewport-worth 시각 cover — viewport top/left 가 content origin 위/좌측
- *      으로 panning 가능한 영역에서 underdraw 차단).
- *    - 블록형 [androidx.compose.ui.graphics.graphicsLayer] 로 [TransformState.scale] /
- *      [TransformState.offsetX] / [TransformState.offsetY] 가 GPU layer 수준 합성(layer 속성 갱신 단계에서 읽는다 —
- *      pan · pinch 프레임이 이 Composable 을 다시 구성하지 않는다). translation
- *      산식 = `((-offsetX - visibleW) * scale, (-offsetY - visibleH) * scale)` — padded inner
- *      Box (0, 0) 이 viewport `(-visibleW * scale, -visibleH * scale)` 에 위치되어, padded 안
- *      `(visibleW, visibleH)` 위치 (= content origin) 이 viewport (0, 0) 에 정합 (offsetX/Y = 0
- *      시점). [TransformOrigin] 은 viewport 중앙 screen point (Px = viewportW/2, Py =
- *      viewportH/2) 의 layer-local fraction (Px/paddedW, Py/paddedH) 으로 고정 — scale-불변
- *      중앙 정합 (forward `screen = (c − offset)·scale + Px·(1 − scale)`, Y 동형). pinch zoom
- *      centroid 보정은 viewportCascade 의 pivot = centroid − Px / − Py 가 담당하고,
+ *      Constraints clamp 차단). padded size = `cumulativeContentSize + 2 * 여백`, 여백 =
+ *      `ceil(viewport / MIN_SCALE)` — 모든 배율의 가시 치수 이상이라 어느 방향으로 밀어도 viewport 안이 노드 범위로
+ *      덮이고, 배율과 무관해 pinch 에 다시 측정하지 않는다.
+ *    - 같은 layout 블록의 배치 단계에서 명시 [androidx.compose.ui.graphics.layer.GraphicsLayer]
+ *      (`rememberGraphicsLayer`)에 [TransformState.scale] / 이동 / pivot 을 직접 쓰고([applyContentTransform])
+ *      `placeWithLayer` 로 놓는다 — pan · pinch 프레임은 재배치만 일으키고(같은 layer · 같은 위치) 이 Composable
+ *      을 다시 구성하지 않으며, Compose 가 레이아웃 변화를 알리지 않아 접근성 · content capture 재계산을
+ *      깨우지 않는다. 이동 산식 = `((-offsetX - 여백W) * scale, (-offsetY - 여백H) * scale)` — inner Box (0, 0)
+ *      이 viewport (0, 0) 에 놓이고, inner Box 안 `(여백W, 여백H)` 위치 (= content origin) 이 viewport
+ *      `(-offsetX, -offsetY)` 에 정합 (scale = 1 기준). pivot 은 layer-local px `(Px = viewportW/2,
+ *      Py = viewportH/2)` — scale-불변 중앙 정합 (forward `screen = (c − offset)·scale + Px·(1 − scale)`,
+ *      Y 동형). pinch zoom centroid 보정은 viewportCascade 의 pivot = centroid − Px / − Py 가 담당하고,
  *      [TransformState.zoom] 은 origin-relative pivot 순수 계약 (domain) 을 유지한다.
  *    - inner Box 의 자식으로 안 [Canvas] — content-anchored sub-Box 와 같은 content origin 배치
- *      (`배치(visibleW, visibleH) · size(노드 예산 절사 cumulativeW, cumulativeH)`) 라 Canvas (0, 0) =
+ *      (`배치(여백W, 여백H) · size(노드 예산 절사 cumulativeW, cumulativeH)`) 라 Canvas (0, 0) =
  *      content origin 이고, [RenderingPipeline.renderViewport] 의 content-pixel 좌표
  *      (`canvas.translate(o.x, o.y)`, 각 page 의 [PageViewport.pageOriginContentPx]) 가 원점 이동 없이
- *      자연 정합. 노드 크기와 그리기 본문이 배율과 무관하므로 pinch 는 배치 offset 만 바꾸고 본문을
+ *      자연 정합. 노드 크기 · 배치와 그리기 본문이 배율과 무관하므로 pinch 는 변환 layer 속성만 바꾸고 본문을
  *      다시 기록하지 않는다.
  *    - inner Box 의 자식으로 content-anchored sub-Box (modifier = 같은 content origin 배치
- *      `배치(visibleW, visibleH) · size(cumulativeW, cumulativeH)`) — sub-Box origin = inner
- *      Box (visibleW, visibleH) = content origin, sub-Box size = (cumulativeW, cumulativeH).
+ *      `배치(여백W, 여백H) · size(cumulativeW, cumulativeH)`) — sub-Box origin = inner
+ *      Box (여백W, 여백H) = content origin, sub-Box size = (cumulativeW, cumulativeH).
  *      sub-Box 의 자식 시각 Layer ([CursorLayer] / [InkPreviewLayer] / [ShapeLayer] /
  *      [ImageLayer]) 의 fillMaxSize Layer (0, 0) = content origin → page-local pixel +
  *      page 원점(x·y) 좌표 그리기 본문 자연 정합.
@@ -307,9 +306,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * |------|----------|
  * | outer Box | viewport pixel size (screen space) + viewport clip 면 |
  * | outer pointerInput Layer | screen space (zoomed) — inverse 는 [InputCoordinateResolver.contentPixelToPageLocalEMU] 안 transformState 인자 cascading 으로 처리 |
- * | inner Box graphicsLayer translation | `((-offsetX - visibleW) * scale, (-offsetY - visibleH) * scale)` — content origin (= padded 안 (visibleW, visibleH)) 이 viewport (0, 0) 정합 (offsetX/Y = 0 시점) |
- * | 안 Canvas | content-anchored sub-Box 와 같은 `배치(visibleW, visibleH) · size(cumulativeW, cumulativeH)` — Canvas (0, 0) = content origin → [RenderingPipeline.renderViewport] 의 content-pixel 좌표 자연 정합(그리기 본문은 원점을 옮기지 않는다) |
- * | content-anchored sub-Box | `배치(visibleW, visibleH) · size(cumulativeW, cumulativeH)` — sub-Box origin = content origin, 자식 시각 Layer 의 fillMaxSize Layer (0, 0) = content origin |
+ * | inner Box 변환 layer translation | `((-offsetX - 여백W) * scale, (-offsetY - 여백H) * scale)` — content origin (= padded 안 (여백W, 여백H)) 이 viewport (-offsetX, -offsetY) 정합 (scale = 1 기준) |
+ * | 안 Canvas | content-anchored sub-Box 와 같은 `배치(여백W, 여백H) · size(cumulativeW, cumulativeH)` — Canvas (0, 0) = content origin → [RenderingPipeline.renderViewport] 의 content-pixel 좌표 자연 정합(그리기 본문은 원점을 옮기지 않는다) |
+ * | content-anchored sub-Box | `배치(여백W, 여백H) · size(cumulativeW, cumulativeH)` — sub-Box origin = content origin, 자식 시각 Layer 의 fillMaxSize Layer (0, 0) = content origin |
  *
  * # ShapeLayer / ImageLayer 의 transformState = IDENTITY (graphicsLayer 중복 적용 방지)
  *
@@ -1705,9 +1704,10 @@ fun EditorCanvas(
             //   원소가 잔존하는지를 값 동치(equals — 필드별 비교)로 단언한다. `clipToBounds()` 는
             //   `graphicsLayer(clip = true)` 의 별칭이므로(1.7.3 바이트코드 실측: ClipKt →
             //   GraphicsLayerModifierKt.graphicsLayer, clip 만 비-기본값) 그 둘 사이의 재작성은
-            //   값이 같아 가드가 GREEN 을 유지한다. 반면 아래 inner graphicsLayer 에 `clip = true`
-            //   를 접어 넣는 재작성은 소유 노드와 파라미터 조합이 모두 달라 가드가 RED 다 —
-            //   금지 조건(inner graphicsLayer 인자 삽입 금지)의 실효 근거는 이쪽이다.
+            //   값이 같아 가드가 GREEN 을 유지한다. 반면 clip 을 아래 inner Box 의 명시 변환 layer 로
+            //   옮기는 재작성은 이 노드의 원소가 사라져 가드가 RED 다. 그 명시 layer 는 modifier 원소가
+            //   아니라 이 가드가 보지 못하므로, 그 layer 에 clip 을 켜는 재작성은 명시 layer 봉인
+            //   (`ContentTransformLayerSealTest` — 속성 쓰기 지점 단일 · clip 꺼짐)이 잡는다.
             //   기제: layout 무부작용(constraints 통과·identity transform) + 하드웨어 RenderNode
             //   rect clip(offscreen 버퍼 아님) + 자식 hit-test 동시 게이트 + 자기 clip 은 자기
             //   bounds 에 무영향(`rectInParent` 의 자기 교집합 = 항등 — clipped/unclipped 분기는
@@ -1730,42 +1730,32 @@ fun EditorCanvas(
             }
     ) {
         // ============================================================================
-        // inner Box (graphicsLayer 묶음, viewport-padding cover) 영역.
+        // inner Box (명시 변환 layer, 배율 무관 여백 cover) 영역.
         //
-        // ## 산출 — visibleSize / paddedSize
+        // ## 산출 — visibleSize / graphicsLayerSpec
         //
         // visibleWidthPx / visibleHeightPx = [TransformState.visibleSize] (viewport / scale,
         //   content pixel) — 가시 영역 content 치수의 단일 산출 권위
-        //   (참고: renderer Spec §8.6.2 INV-C). 분산 재계산 대신 Domain SSoT 한 곳에서 산출하며,
-        //   scale clamp 는 [TransformState.init] 불변식이 보장한다 (별도 안전망 clamp 불필요).
+        //   (참고: renderer Spec §8.6.2 INV-C). 이 화면에서는 배치 dim 바깥 사각형만 그리기 단계에서 읽는다.
         //   IntSize → Float unwrap 은 presentation 잔류 (Domain 순수성, DIP).
         //
-        // padded 치수 (= cumulativeContent + 2 * visibleSize) 는 [TransformState.graphicsLayerSpec]
-        //   가 동일 [TransformState.visibleSize] 산식을 경유하여 [gfx].paddedWidth/paddedHeight 로
-        //   산출한다. 좌상/우하 각 1 viewport-worth 시각 cover 영역 — viewport top/left 가 content
-        //   origin 위/좌측으로 1 viewport 까지 panning 가능 영역에서 inner Box 가 underdraw 차단.
+        // padded 치수 (= cumulativeContent + 2 * 여백) 와 content origin 배치 (= 여백) 는
+        //   [TransformState.graphicsLayerSpec] 가 여백 `ceil(viewport / MIN_SCALE)` 로 산출한다 — 모든 배율의
+        //   가시 치수 이상이라 viewport top/left 가 content origin 위/좌측으로 밀린 어떤 위치에서도 viewport 안이
+        //   노드 범위로 덮이고(underdraw 차단), 배율과 무관해 pinch 에 노드 크기 · 배치가 바뀌지 않는다.
         //
         // ## 좌표 정합 매트릭스 (offsetX/Y = 0 시점, scale = 1)
         //
-        //   inner Box (0, 0) 시각 위치 = viewport (-visibleWidth, -visibleHeight) (out of viewport)
-        //   inner Box (visibleW, visibleH) 시각 위치 = viewport (0, 0) (= content origin 정합)
-        //   inner Box (paddedW, paddedH) 시각 위치 = viewport (cumW + visibleW, cumH + visibleH)
-        //                                            (out of viewport, 우하측 padding)
-        //
-        // ## 좌표 정합 매트릭스 (panning offsetY = -visibleH, "위로 panning" scenario)
-        //
-        //   graphicsLayer translation = ((-(0) - visibleW) * 1, (-(-visibleH) - visibleH) * 1) =
-        //                               (-visibleW, 0)
-        //   inner Box (visibleW, visibleH) 시각 위치 = viewport (0, visibleH) (visible 영역 1/2)
-        //   첫 page 원점(top-left, Y 성분 0) = viewport (0, visibleH) (top half = padding
-        //                                              영역 자연 cover, 빈 영역 노출 0)
-        // ============================================================================
+        //   inner Box (0, 0) 시각 위치 = viewport (-여백W, -여백H) (out of viewport)
+        //   inner Box (여백W, 여백H) 시각 위치 = viewport (0, 0) (= content origin 정합)
+        //   inner Box (paddedW, paddedH) 시각 위치 = viewport (cumW + 여백W, cumH + 여백H)
+        //                                            (out of viewport, 우하측 여백)
         //
         // ## 읽는 단계 — composition 밖
         //
         // 변환은 pan · pinch 프레임마다 바뀐다. 이 본문은 변환에서 나온 값을 읽지 않는다 — 읽으면 프레임마다 이 함수 전체가
-        //   다시 구성된다. 아래 세 값은 파생 상태이고, 읽는 곳은 layer 속성 갱신 블록(배율 · 이동 · transformOrigin) ·
-        //   layout 블록(padded 치수 · content origin 배치) · 그리기 단계(배치 dim 바깥 사각형)뿐이다. 산출 함수는 그대로다.
+        //   다시 구성된다. 아래 값은 파생 상태이고, 읽는 곳은 inner Box layout 블록의 배치 단계(배율 · 이동 · pivot — 명시
+        //   layer 속성) · layout 블록(padded 치수 · content origin 배치) · 그리기 단계(배치 dim 바깥 사각형)뿐이다.
         // ============================================================================
         val visibleSizeState: State<Pair<Float, Float>> = remember {
             derivedStateOf {
@@ -1776,8 +1766,8 @@ fun EditorCanvas(
             }
         }
 
-        // graphicsLayer 합성 스칼라의 단일 산출 권위 — scale / translation / transformOrigin /
-        //   padded 치수를 [TransformState.graphicsLayerSpec] 한 번 호출로 묶어 받는다. 점변환
+        // 변환 layer 스칼라의 단일 산출 권위 — scale / translation / pivot / padded 치수 / content origin 을
+        //   [TransformState.graphicsLayerSpec] 한 번 호출로 묶어 받는다. 점변환
         //   [TransformState.contentToScreen] (center-pivot) 과 동일 forward 모델을 layer 로 인코딩
         //   하므로 정변환 권위가 TransformState 단일점에 수렴한다
         //   (참고: renderer Spec §8.6.2 INV-B). IntSize → Float unwrap 은 presentation 잔류
@@ -1793,8 +1783,8 @@ fun EditorCanvas(
                 )
             }
         }
-        // padded 치수만 — 배율 · viewport 크기 · 문서 치수가 바뀔 때만 값이 바뀐다(pan 은 이동만 바꿔 같은 값이라 inner Box 를
-        //   다시 측정하지 않는다). inner Box 의 layout 블록이 읽는다.
+        // padded 치수만 — viewport 크기 · 문서 치수가 바뀔 때만 값이 바뀐다(pan · pinch 는 배율 · 이동만 바꿔 같은 값이라
+        //   inner Box 를 다시 측정하지 않는다). inner Box 의 layout 블록이 읽는다.
         val paddedSizeState: State<Pair<Float, Float>> = remember(graphicsLayerSpecState) {
             derivedStateOf {
                 val gfx = graphicsLayerSpecState.value
@@ -1802,9 +1792,20 @@ fun EditorCanvas(
                     gfx.paddedHeight
             }
         }
+        // content origin 배치만 — padded 치수와 같은 조건에서만 바뀐다. 세 content origin 노드의 layout 블록(측정 람다)이 읽는다
+        //   (spec 전체를 읽으면 이동이 바뀌는 pan 프레임마다 세 노드가 다시 배치된다).
+        val contentOriginState: State<Pair<Int, Int>> = remember(graphicsLayerSpecState) {
+            derivedStateOf {
+                val gfx = graphicsLayerSpecState.value
+                gfx.contentOriginX.roundToInt() to
+                    gfx.contentOriginY.roundToInt()
+            }
+        }
+        // inner Box 변환 전용 명시 layer — 속성은 [applyContentTransform] 하나만 쓴다.
+        val contentTransformLayer = rememberGraphicsLayer()
 
         // ============================================================================
-        // inner Box (graphicsLayer 묶음) — 시각 Layer 영역 (zoomed).
+        // inner Box (명시 변환 layer) — 시각 Layer 영역 (zoomed).
         //
         // ## modifier chain
         //
@@ -1812,19 +1813,20 @@ fun EditorCanvas(
         //   하고 자식의 desired size (paddedW, paddedH) 강제 layout 보장. 부모 outer Box 의
         //   Constraints 가 [Modifier.width().height()] 에 `coerceIn(0, viewportW)` 적용되는
         //   path 차단 → padded 영역 보장.
-        // - 블록형 [androidx.compose.ui.graphics.graphicsLayer] — [TransformState.scale] /
-        //   translation / TransformOrigin 을 GPU layer 합성. translation 산식
-        //   `((-offsetX - visibleW) * scale, (-offsetY - visibleH) * scale)` —
-        //   offsetX/Y = 0 시점에 padded 안 (visibleW, visibleH) 위치 (= content origin) 가
-        //   viewport (0, 0) 정합. panning offsetY = -visibleH 시점에 첫 page top-left 가
-        //   viewport (0, visibleH) 위치 (= visible 영역 1/2) — 1 viewport 시각 여유 자연 cover.
-        // - TransformOrigin — graphicsLayer pivot 을 viewport 중앙 screen point (Px, Py) 에
-        //   고정 (fraction = (Px / paddedW, Py / paddedH), Px = viewportW/2, Py = viewportH/2).
-        //   forward 모델 `screenX = (c - offsetX) * scale + Px * (1 - scale)` 와 정합 → scale 변화
+        // - 같은 layout 블록의 배치 단계 — 명시 변환 layer 에 [TransformState.scale] / translation / pivot 을
+        //   쓰고 `placeWithLayer` 로 놓는다. translation 산식 `((-offsetX - 여백W) * scale, (-offsetY - 여백H) * scale)`
+        //   — offsetX/Y = 0 · scale = 1 시점에 padded 안 (여백W, 여백H) 위치 (= content origin) 가 viewport (0, 0)
+        //   정합. 여백은 모든 배율의 가시 치수 이상이라 어느 방향으로 밀어도 viewport 안이 노드 범위로 덮인다.
+        // - pivot — viewport 중앙 screen point (Px, Py) 를 layer-local px 로 그대로 (inner Box 가 viewport (0, 0) 에
+        //   놓이므로). forward 모델 `screenX = (c - offsetX) * scale + Px * (1 - scale)` 와 정합 → scale 변화
         //   시 viewport 중앙 content 점이 화면 중앙에 불변 고정. pinch zoom centroid 중앙 보정은
         //   [TransformState.zoom] newOffset 산식 + presentation pivot 보정 (centroid - Px/-Py) 으로 합성.
+        // - 왜 명시 layer 인가 — 블록형 graphicsLayer 는 속성이 바뀔 때마다 Compose 가 레이아웃 변화로 알려(Compose UI 1.7.3
+        //   `NodeCoordinator.updateLayerParameters`) 접근성 서비스가 켜진 기기에서 100 ms 마다 화면 전체 semantics 를 다시
+        //   계산시킨다. 명시 layer 는 그 경로를 지나지 않고, 같은 layer 를 같은 위치에 다시 놓는 재배치는 통지를 내지
+        //   않는다. 좌표 변환 행렬은 layer 의 현재 속성으로 매번 계산되어 자식 좌표가 그대로 맞는다 — BOM 상향 시 재확인.
         //
-        // ## 시각 Layer 묶음 (graphicsLayer transform 영역 안)
+        // ## 시각 Layer 묶음 (변환 layer 영역 안)
         //
         // 페이지 chrome 레이어(그림자 · 테두리 — 화면 전용) + 안 [Canvas] (Z=0~2 — 용지 + text +
         // handwriting + shape + image 본문) + content-anchored sub-Box (자식 시각 Layer wrapping) 가
@@ -1843,77 +1845,56 @@ fun EditorCanvas(
                 // 부모 outer Box 의 incoming constraints(viewport 크기)를 초과한다. 자식이 constraints
                 // 를 어기면 layout system 은 이를 부모로부터 숨기고 부모가 할당한 공간 안에서 자식을
                 // **center 정렬**한다(문서화된 거동). 그 결과 layout origin 이 viewport(0,0)이 아니라
-                // host-frame 으로 변위하여 아래 graphicsLayer transform 산식의 명시 전제
+                // host-frame 으로 변위하여 아래 변환 layer 산식의 명시 전제
                 // (layout origin = viewport(0,0))가 물리적으로 깨진다.
                 //
                 // wrapContentSize(TopStart) 로 이 overflow-centering 을 override 하여 oversized
                 // placeable 을 TopStart(viewport 좌상단 = (0,0))에 배치한다. modifier chain 은
                 // constraints 를 outer→inner 로 하향 전달하므로 wrapContentSize 는 자신이 다스릴
-                // 고정 크기 layout 블록보다 **바깥쪽(먼저 선언)** 이어야 한다. graphicsLayer 는
-                // 그 안쪽(나중)에 유지 — wrapContentSize 는 layout placement(origin)만
-                // 보정하고 transform 영역(scale/translation/transformOrigin)에는 개입하지 않는다.
+                // 고정 크기 layout 블록보다 **바깥쪽(먼저 선언)** 이어야 한다. 변환 layer 는 그
+                // layout 블록의 배치 단계가 놓는다 — wrapContentSize 는 layout placement(origin)만
+                // 보정하고 변환(scale/translation/pivot)에는 개입하지 않는다.
                 //
                 // unbounded = true 의무: false 면 incoming max(viewport)가 재개입하여 padded cover
-                // 가 viewport 로 잘려 1 viewport 시각 여유(visible underdraw 차단)가 깨진다.
+                // 가 viewport 로 잘려 여백 cover(visible underdraw 차단)가 깨진다.
                 // 단 절사 발동 구간에서는 이 cover 논거가 노드 extent 예산으로 한정된다(renderer Spec §21 ⑧)
                 // — 노드 치수는 래스터 절단면이 아니므로(clip 소유는 VIEWPORT_BOX 단독, ADR-0026) 시각
                 // 여유의 실효는 실기기 관측이 1차 근거다.
                 .wrapContentSize(align = Alignment.TopStart, unbounded = true)
                 // padded 치수로 고정 크기 측정 — padded 치수를 dp 로 넘긴 `requiredSize` 와 같은 동작(들어오는
-                //   constraints 를 무시하는 고정 constraints 로 자식을 재고 (0, 0) 에 놓는다)을 layout 단계 읽기로 한다.
-                //   dp 를 거쳐 정수 px 로 반올림하는 것도 같다. padded 치수만 읽으므로 pan 프레임(이동만 바뀐다)에는 다시
-                //   측정하지 않는다.
+                //   constraints 를 무시하는 고정 constraints 로 자식을 잰다)을 layout 단계 읽기로 한다. dp 를 거쳐 정수 px 로
+                //   반올림하는 것도 같다. padded 치수는 배율과 무관해 pan · pinch 프레임에는 다시 측정하지 않는다.
+                // 배치 단계 — 변환 spec 을 읽어 명시 layer 속성을 쓰고 (0, 0) 에 그 layer 로 놓는다. pan · pinch 프레임은
+                //   이 배치만 다시 실행한다(같은 layer · 같은 위치 — 레이아웃 변화 통지 없음).
                 .layout { measurable, _ ->
                     val (paddedWidth, paddedHeight) = paddedSizeState.value
                     val width = paddedWidth.toDp().roundToPx().coerceAtLeast(0)
                     val height = paddedHeight.toDp().roundToPx().coerceAtLeast(0)
                     val placeable = measurable.measure(Constraints.fixed(width, height))
-                    layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
-                }
-                // 블록형 — 배율 · 이동 · transformOrigin 을 layer 속성 갱신 단계에서 읽는다(값은 graphicsLayerSpec 그대로).
-                .graphicsLayer {
-                    val gfx = graphicsLayerSpecState.value
-                    scaleX = gfx.scale
-                    scaleY = gfx.scale
-                    // padded inner Box (0, 0) 이 viewport `(-visibleW * scale, -visibleH * scale)`
-                    //   에 위치 → padded 안 (visibleW, visibleH) (= content origin) 이 viewport
-                    //   `(-offsetX * scale, -offsetY * scale)` 정합. offsetX/Y = 0 시점에 content
-                    //   origin = viewport (0, 0). offsetY = -visibleH 시점에 content origin =
-                    //   viewport (0, visibleH) — 1 viewport 시각 여유 자연 cover.
-                    translationX = gfx.translationX
-                    translationY = gfx.translationY
-                    // graphicsLayer pivot 을 viewport 중앙 screen point (Px, Py) 에 고정한다.
-                    //   (Px, Py) = (originScreenX, originScreenY) = viewport / 2 (center-pivot SSoT).
-                    //   fraction 은 동일 화면점을 layer-local 비율로 표현 → (Px / paddedW, Py / paddedH).
-                    //   forward 모델 `screenX = (c - offsetX) * scale + Px * (1 - scale)` (Y 동형) 와
-                    //   정합 — scale 변화 시 viewport 중앙 content 점이 화면 중앙에 불변 고정 (scale-불변
-                    //   중앙). originScreenX/Y 는 presentation [ViewportPivot.center] 와 동일 산식 (w/2),
-                    //   동치는 P-EQ1 unit property 로 봉인.
-                    transformOrigin = TransformOrigin(
-                        pivotFractionX = gfx.originFractionX,
-                        pivotFractionY = gfx.originFractionY
-                    )
+                    layout(placeable.width, placeable.height) {
+                        contentTransformLayer.applyContentTransform(graphicsLayerSpecState.value)
+                        placeable.placeWithLayer(0, 0, contentTransformLayer)
+                    }
                 }
         ) {
             // ============================================================================
             // content origin 배치 — 페이지 chrome 레이어 · 안 Canvas · content-anchored sub-Box 가 같은 값 하나를 쓴다.
             //
-            //   배치 (visibleW, visibleH) — 노드 origin = inner Box (visibleW, visibleH) = content origin
+            //   배치 (여백W, 여백H) — 노드 origin = inner Box (여백W, 여백H) = content origin
             //   .size(노드 예산 절사 cumulativeW, cumulativeH) — 노드 크기 = content 영역
             //
-            // 크기는 문서 · dpi · 축만의 함수라 배율과 무관하고, 배율이 바뀌면(pinch) 배치 offset 만 바뀐다. 배치만 바뀐
-            //   노드의 격리 layer 는 다시 기록되지 않고 옮겨지기만 하므로, 페이지 chrome 레이어 · 안 Canvas 는 pinch 프레임에
-            //   다시 기록하지 않는다. 배치 offset 은 dp → px 반올림이라 노드 origin 은 정수 px 다(sub-Box 의 오버레이와 본문이
-            //   같은 origin).
+            // 크기는 문서 · dpi · 축만의 함수, 배치는 viewport 크기만의 함수라 둘 다 배율과 무관하다 — pinch 는 이 노드들의
+            //   크기도 배치도 바꾸지 않는다. 여백은 정수 px 라 노드 origin 이 정수 px 이고 변환 layer 의 이동량과 같은 값이다
+            //   (sub-Box 의 오버레이와 본문이 같은 origin).
             // ============================================================================
             val contentOriginPlacement = Modifier
-                // visibleW · visibleH 를 dp 로 넘긴 `offset` 과 같은 배치(dp 를 거친 정수 px · placeRelative · layer 없음)를
-                //   layout 단계 읽기로 한다. 람다형 offset 은 배치 layer 를 더 만들어(placeRelativeWithLayer) 쓰지 않는다.
+                // 정수 px 여백만큼 옮긴 배치(placeRelative · layer 없음)를 layout 단계 읽기로 한다. 람다형 offset 은 배치
+                //   layer 를 더 만들어(placeRelativeWithLayer) 쓰지 않는다.
                 .layout { measurable, constraints ->
-                    val (visibleWidthPx, visibleHeightPx) = visibleSizeState.value
+                    val (originX, originY) = contentOriginState.value
                     val placeable = measurable.measure(constraints)
                     layout(placeable.width, placeable.height) {
-                        placeable.placeRelative(visibleWidthPx.toDp().roundToPx(), visibleHeightPx.toDp().roundToPx())
+                        placeable.placeRelative(originX, originY)
                     }
                 }
                 .size(
@@ -1955,7 +1936,7 @@ fun EditorCanvas(
             // 이 Canvas 는 draw 무효화 격리 layer 를 보유한다(drawInvalidationIsolation() —
             // transform-neutral, 정변환 인자 0). 오버레이·caret 의 draw 무효화가 이 Canvas 의
             // display list 재기록을 유발하지 않는다 — caret 의 무효화는 공유 transform layer
-            // (inner Box graphicsLayer) 로 버블해 그 layer 를 재기록시키지만, 이 Canvas 는 자체
+            // (inner Box 명시 변환 layer) 로 버블해 그 layer 를 재기록시키지만, 이 Canvas 는 자체
             // 격리로 그 재기록에 동반되지 않는다.
             // ============================================================================
             Canvas(
@@ -2351,9 +2332,8 @@ fun EditorCanvas(
                 editorViewModel = editorViewModel,
                 inputCoordinateResolver = inputCoordinateResolver,
                 transformStateProvider = { transformState },
-                // graphicsLayer transformOrigin pivot 을 screen pixels (ViewportPivot.center)
-                //   로 직접 공급 — fraction 아님. graphicsLayer 의 fraction pivot
-                //   ((Px/paddedW, Py/paddedH)) 과 동일 화면점을 screenToContent inverse 에서
+                // 변환 layer pivot 을 screen pixels (ViewportPivot.center) 로 직접 공급 — 변환 layer 의
+                //   pivot (layer-local px = viewport 중앙) 과 동일 화면점을 screenToContent inverse 에서
                 //   재사용한다 (forward/inverse 동일 SSoT, round-trip 정합. closure stale capture
                 //   차단을 위해 lambda fresh read).
                 transformOriginScreenXProvider = { ViewportPivot.center(viewportSize).x },
@@ -2995,14 +2975,32 @@ internal object ContentWidthReclampDecision {
 }
 
 /**
+ * 편집 화면 변환 layer 에 [spec] 의 배율 · 이동 · pivot 을 쓴다 — inner Box 명시 변환 layer 에 속성을 쓰는 유일한 지점.
+ *
+ * pivot 은 layer-local px `(originScreenX, originScreenY)` 다 — 변환 layer 를 담는 inner Box 가 viewport (0, 0) 에
+ * 놓이므로 viewport 중앙 화면점이 곧 layer-local pivot 이다. clip · alpha · 회전 · 그림자는 쓰지 않는다(기본값 —
+ * viewport clip 의 소유자는 outer Box 하나다). 다른 곳에서 이 layer 의 속성을 쓰지 않는다는 성질과 이 함수가 clip 을
+ * 켜지 않는다는 성질은 봉인 테스트가 지킨다.
+ *
+ * @param spec [com.starpiece.docunote.domain.layout.TransformState.graphicsLayerSpec] 산출.
+ */
+internal fun GraphicsLayer.applyContentTransform(spec: GraphicsLayerSpec) {
+    scaleX = spec.scale
+    scaleY = spec.scale
+    translationX = spec.translationX
+    translationY = spec.translationY
+    pivotOffset = Offset(spec.originScreenX, spec.originScreenY)
+}
+
+/**
  * [EditorCanvas] 내부 노드의 테스트 가시성 태그 — 테스트가 실제 렌더 노드 위치를 단언하기 위한
  * 식별자다. 프로덕션 동작/레이아웃에 영향을 주지 않는다 ([androidx.compose.ui.platform.testTag]
  * 는 semantics 메타데이터만 부여).
  */
 object EditorCanvasTestTags {
     /**
-     * content-anchored sub-Box 태그 — graphicsLayer 가 적용된 inner Box 의 자식으로,
-     * content origin 배치(visibleW, visibleH)에 의해 origin 이 content origin (= 콘텐츠 좌상단 — 주축 시작 ·
+     * content-anchored sub-Box 태그 — 변환 layer 가 적용된 inner Box 의 자식으로,
+     * content origin 배치(여백W, 여백H)에 의해 origin 이 content origin (= 콘텐츠 좌상단 — 주축 시작 ·
      * 교차축 최대 page 의 교차축 시작) 에 정합한다. 따라서 이 노드의 root 기준 top-left 는 화면상
      * content 공간 원점의 위치와 동일하다 — 중앙 정렬 여부(문서 전체 대칭 vs 좌상단)와 변환 결과를
      * 결정적으로 측정하는 단일 지점. 크기는 누적 치수(상하 = (최대 폭, 높이 합), 좌우 = (폭 합, 최대
@@ -3029,10 +3027,10 @@ object EditorCanvasTestTags {
     const val PAGE_CHROME: String = "editor_canvas_page_chrome"
 
     /**
-     * graphicsLayer 가 적용된 inner Box 태그 — padded 치수(paddedW, paddedH) 고정 크기로 강제
-     * layout 되는 노드. 이 노드의 root 기준 위치는 (inner Box layout placement + graphicsLayer
+     * 변환 layer(명시 GraphicsLayer)가 적용된 inner Box 태그 — padded 치수(paddedW, paddedH) 고정 크기로 강제
+     * layout 되는 노드. 이 노드의 root 기준 위치는 (inner Box layout placement + 변환 layer
      * translation) 의 합이다. [CONTENT_ANCHOR] 와의 차이를 통해 layout-placement 항 과
-     * graphicsLayer-translation 항 을 분리 측정할 수 있다.
+     * 변환 layer translation 항 을 분리 측정할 수 있다.
      */
     const val GRAPHICS_LAYER_BOX: String = "editor_canvas_graphics_layer_box"
 

@@ -45,19 +45,6 @@ class ViewportPivotTest : BaseTest() {
     }
 
     @Test
-    fun `center x 를 padded 분모로 나눈 fraction 이 인라인 산식과 byte 동일하다`() {
-        // EditorCanvas forward fraction 분자가 `ViewportPivot.center(...).x / paddedW` 로
-        //   수렴됐다(SSoT). 두 site 의 직접 단위 가드 부재를 메우기 위해 fraction 산출이
-        //   기존 인라인 `(viewport.width / 2f) / paddedW` 와 byte 동일함을 봉인한다.
-        val viewportSize = IntSize(width = 2000, height = 1400)
-        val paddedWidthPx = 7133f
-
-        val fraction = ViewportPivot.center(viewportSize).x / paddedWidthPx
-
-        assertThat(fraction).isEqualTo(2000f / 2f / paddedWidthPx)
-    }
-
-    @Test
     fun `P-EQ1 graphicsLayerSpec originScreen 은 ViewportPivot center 와 동치다`() {
         // P-EQ1 — 정변환 단일 권위 동치 봉인. forward Domain SSoT
         //   ([TransformState.graphicsLayerSpec].originScreenX/Y) 와 presentation pivot SSoT
@@ -83,29 +70,5 @@ class ViewportPivotTest : BaseTest() {
             assertThat(spec.originScreenX).isEqualTo(1165f)
             assertThat(spec.originScreenY).isEqualTo(747f)
         }
-    }
-
-    @Test
-    fun `P-EQ1 graphicsLayerSpec originFraction 은 center 를 padded 분모로 나눈 값과 동치다`() {
-        // P-EQ1 보강 — transformOrigin fraction (= originScreen / padded) 이 EditorCanvas 가
-        //   소비하는 `ViewportPivot.center(...).x / paddedW` 와 byte 동일함을 봉인한다.
-        //   center-pivot pivot 항이 layer fraction 으로 정확히 전달됨을 가드한다.
-        val viewportSize = IntSize(width = 2330, height = 1494)
-        val cumulativeW = 2314.96f
-        val cumulativeH = 3274.02f
-        val scale = 0.42f
-
-        val spec = TransformState(scale = scale, offsetX = 0f, offsetY = 0f)
-            .graphicsLayerSpec(
-                viewportWidthPx = viewportSize.width.toFloat(),
-                viewportHeightPx = viewportSize.height.toFloat(),
-                cumulativeContentWidthPx = cumulativeW,
-                cumulativeContentHeightPx = cumulativeH,
-                maxNodeExtentPx = ContentCanvasNodeExtentBudget.MAX_NODE_EXTENT_PX
-            )
-
-        val pivot = ViewportPivot.center(viewportSize)
-        assertThat(spec.originFractionX).isEqualTo(pivot.x / spec.paddedWidth)
-        assertThat(spec.originFractionY).isEqualTo(pivot.y / spec.paddedHeight)
     }
 }

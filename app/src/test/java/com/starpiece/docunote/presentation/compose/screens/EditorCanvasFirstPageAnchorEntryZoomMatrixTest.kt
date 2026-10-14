@@ -43,11 +43,11 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * 첫 페이지 [EditorCanvasTestTags.FIRST_PAGE_ANCHOR] 기반 AC2 매트릭스 봉인.
+ * 첫 페이지 [EditorCanvasTestTags.FIRST_PAGE_ANCHOR] 기반 진입 · zoom 매트릭스 봉인.
  *
  * 진입 배치 fix (host-frame layout-origin 복원) 이후, 첫 페이지가
- *  - **진입 시점**: viewport 정중앙 (가로 + 세로 양축, AC1)
- *  - **사용자 zoom (MIN_SCALE / MAX_SCALE)**: 화면에서 사라지지 않음 + 좌상단으로 "더 박히지" 않음 (AC2)
+ *  - **진입 시점**: viewport 정중앙 (가로 + 세로 양축 — 진입 정중앙 조건)
+ *  - **사용자 zoom (MIN_SCALE / MAX_SCALE)**: 화면에서 사라지지 않음 + 좌상단으로 "더 박히지" 않음 (zoom 비소실 조건)
  * 임을 단일 A4 + 멀티페이지 × {MIN_SCALE, 진입, MAX_SCALE} 매트릭스로 단언한다.
  *
  * # 측정 source — 실 production [EditorCanvasTestTags.FIRST_PAGE_ANCHOR] 노드
@@ -63,7 +63,7 @@ import org.robolectric.annotation.Config
  *
  * 진입 (centered) 행은 production 이 진입 시 commit 하는 `centered` transform 을 그대로 들고 있는
  * 실 production 노드의 [androidx.compose.ui.layout.LayoutCoordinates.localToRoot] 를 측정한다.
- * 이 값은 graphicsLayer scale / translation / transformOrigin pivot **그리고** padded inner Box 의
+ * 이 값은 graphicsLayer scale / translation / pivot **그리고** padded inner Box 의
  * layout placement 까지 모두 합성된 진짜 화면 좌표다 — host-frame layout-origin 변위가 되살아나면
  * 비대칭/off-screen 마진으로 그것을 포착한다 (경화 oracle 2종과 동일 측정 모델).
  *
@@ -86,11 +86,11 @@ import org.robolectric.annotation.Config
  * # 판정 이원화
  *
  * - **진입 (centered)**: 단일 · 멀티페이지 공통으로 첫 페이지 rect 정중앙 ±ε (양축) + 첫 페이지가
- *   viewport 안에 보임 + viewport 중심점이 첫 페이지 rect 안 — AC1. 진입은 fit 상자(첫 페이지)의
+ *   viewport 안에 보임 + viewport 중심점이 첫 페이지 rect 안 — 진입 정중앙 조건. 진입은 fit 상자(첫 페이지)의
  *   중앙을 화면 중앙에 두고, 세로(주축) pan 경계는 화면 세로 중앙이 문서 안이기만 하면 되므로 긴
  *   문서에서도 clamp 가 첫 페이지를 옮기지 않는다.
  * - **MIN_SCALE / MAX_SCALE**: (첫 페이지 rect ∩ viewport 면적 > 0) **AND** (viewport 중심 X 가 첫
- *   페이지 rect 의 X 범위 안) — AC2. 단순 ∩>0 은 페이지가 좌상단으로 상당히 변위해도 1px 만 겹치면
+ *   페이지 rect 의 X 범위 안) — zoom 비소실 조건. 단순 ∩>0 은 페이지가 좌상단으로 상당히 변위해도 1px 만 겹치면
  *   통과하므로, "viewport 중심 X 가 페이지 X 범위 안" bounded 가드로 "좌상단으로 더 박힘" 회귀 방향을
  *   직접 봉인한다. 가로 중앙 정합은 zoom-out (MIN, 페이지 < viewport) / zoom-in (MAX, 페이지 >
  *   viewport) / 페이지 수 (단일 / 멀티) 전 조합에서 production 의 올바른 거동 (가로 단일 컬럼 중앙
@@ -98,7 +98,7 @@ import org.robolectric.annotation.Config
  *   페이지 X 범위가 통째로 음수로 빠져 viewport 중심 X 가 범위 밖으로 나가 FAIL 한다. 세로축은 production
  *   이 스크롤 상태 (진입 중앙 배치 / zoom pivot 이동 / pan) 에 따라 첫 페이지를 정당하게 다른 위치에
  *   두므로, 세로 중심 가드 대신 ∩>0 (비-소실) 로 봉인한다. zoom 으로
- *   페이지 일부가 viewport 밖으로 나가는 정상 동작은 허용 (진입 ±ε 보다 약한 중간 게이트, AC2 원문 정합).
+ *   페이지 일부가 viewport 밖으로 나가는 정상 동작은 허용 (진입 ±ε 보다 약한 중간 게이트 — 사라지지만 않으면 된다).
  *
  * # 환경
  *
@@ -106,7 +106,7 @@ import org.robolectric.annotation.Config
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE)
-class EditorCanvasFirstPageAnchorAc2MatrixTest : BaseTest() {
+class EditorCanvasFirstPageAnchorEntryZoomMatrixTest : BaseTest() {
 
     @get:Rule
     val composeTestRule = createComposeRule()
@@ -196,7 +196,7 @@ class EditorCanvasFirstPageAnchorAc2MatrixTest : BaseTest() {
             viewportCenterX in measured.pageLeft..measured.pageRight &&
                 viewportCenterY in measured.pageTop..measured.pageBottom
 
-        println("=== AC2 매트릭스 — 진입(centered) 봉인: $label ===")
+        println("=== 진입 · zoom 매트릭스 — 진입(centered) 봉인: $label ===")
         println("viewport       = ${viewportWidth}x$viewportHeight")
         println("entry transform= scale=${entry.scale} offsetX=${entry.offsetX} offsetY=${entry.offsetY}")
         println("first-page rect X=[${measured.pageLeft}, ${measured.pageRight}] Y=[${measured.pageTop}, ${measured.pageBottom}]")
@@ -204,7 +204,7 @@ class EditorCanvasFirstPageAnchorAc2MatrixTest : BaseTest() {
 
         // fit-whole 진입 (scale < 1.0).
         assertThat(entry.scale).isLessThan(1.0f)
-        // 가로 정중앙 (양 컬럼 공통, AC1 가로축).
+        // 가로 정중앙 (양 컬럼 공통, 진입 정중앙 조건 가로축).
         assertThat(measured.pageLeft).isGreaterThan(0f)
         assertThat(measured.pageRight).isLessThan(viewportWidth.toFloat())
         assertThat(kotlin.math.abs(leftMargin - rightMargin)).isLessThan(epsilon)
@@ -212,7 +212,7 @@ class EditorCanvasFirstPageAnchorAc2MatrixTest : BaseTest() {
         assertThat(measured.pageTop).isAtLeast(0f)
         assertThat(viewportCenterInPage).isTrue()
 
-        // 세로 정중앙 (AC1 세로축, 양축 정중앙).
+        // 세로 정중앙 (진입 정중앙 조건 세로축, 양축 정중앙).
         assertThat(measured.pageBottom).isLessThan(viewportHeight.toFloat())
         assertThat(kotlin.math.abs(topMargin - bottomMargin)).isLessThan(epsilon)
     }
@@ -279,7 +279,7 @@ class EditorCanvasFirstPageAnchorAc2MatrixTest : BaseTest() {
         val viewportCenterX = (vpLeft + vpRight) / 2f
         val viewportCenterXInPage = viewportCenterX in pageLeft..pageRight
 
-        println("=== AC2 매트릭스 — zoom 비-소실 + viewport-center-X-in-page 봉인: $label ===")
+        println("=== 진입 · zoom 매트릭스 — zoom 비-소실 + viewport-center-X-in-page 봉인: $label ===")
         println("viewport            = ${viewportWidth}x$viewportHeight")
         println("entry transform     = scale=${entry.scale} offsetX=${entry.offsetX} offsetY=${entry.offsetY}")
         println("target transform    = scale=${target.scale} offsetX=${target.offsetX} offsetY=${target.offsetY} (expected $expectedScale)")

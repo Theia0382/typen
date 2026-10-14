@@ -153,10 +153,12 @@ fun collectAncestorClipObservations(node: SemanticsNode): List<AncestorClipObser
  * 그래서 [collectAncestorClipObservations] 는 그 블록을 **실행해** clip 값을 읽는다 — 실제 layer 갱신처럼 그 조상 노드의
  * 측정 크기 · 밀도를 실은 관측 scope([ClipObservationGraphicsLayerScope])를 만들어 블록을 부르고, 실행 뒤 `clip` 이
  * 참이면 clip 소유, 거짓이면 무해로 분류한다. 블록 실행이 예외를 던지거나 "block" 값이 함수가 아니면 `indeterminate` 로
- * 두고 이 단언은 **보수적으로 FAIL** 한다(처분 안내 문구 동반). 콘텐츠 캔버스의 inner Box 는 변환을 layer 속성 갱신
- * 단계에서 읽는 람다형 `graphicsLayer` 를 가진다 — 그 블록은 clip 을 켜지 않으므로 무해로 분류된다.
- * (ii) **`placeWithLayer { clip = true }`**(부모 Layout 의 배치 경로) — modifier 원소가 아예
- * 아니라 `getModifierInfo()` 로 원리상 관측 불가하다. 이 사각은 KDoc 명기로만 처분한다.
+ * 두고 이 단언은 **보수적으로 FAIL** 한다(처분 안내 문구 동반).
+ * (ii) **배치 단계 layer**(`placeWithLayer { clip = true }` · 명시 `GraphicsLayer` 를 받는 `placeWithLayer(layer)`) —
+ * modifier 원소가 아예 아니라 `getModifierInfo()` 로 원리상 관측 불가하다. 콘텐츠 캔버스의 inner Box 가 이 형태다 — 변환을
+ * layout 블록의 배치 단계에서 명시 `GraphicsLayer` 에 쓰고 그 layer 로 놓는다. 그 layer 의 clip 은
+ * `ContentTransformLayerSealTest` 가 맡는다(속성을 쓰는 지점이 `applyContentTransform` 하나뿐이라는 소스 봉인 + 그 함수가
+ * clip 을 켜지 않는다는 값 봉인). 그 밖의 배치 단계 layer 는 KDoc 명기로만 처분한다.
  * (iii) **caller 주입 clip** — 조상이 아니라 대상 노드의 자기 체인이라 이 봉인(조상 한정)의
  * 반경 밖이다. 그 노드의 결선은 각 소비 가드의 B형 단언이 소유한다.
  * (iv) **관측 scope 와 실제 layer 갱신의 입력 차이** — 관측 scope 는 노드 크기 · 밀도를 싣지만, 블록이 읽는 State 는

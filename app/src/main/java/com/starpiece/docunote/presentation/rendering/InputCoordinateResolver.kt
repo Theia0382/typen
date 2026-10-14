@@ -82,9 +82,9 @@ interface InputCoordinateResolver {
      * @param contentY pointer event Y 좌표 (px, screen space).
      * @param dpi 매체 dpi.
      * @param transformStateProvider [TransformState] 를 제공하는 lambda.
-     * @param transformOriginScreenXProvider graphicsLayer transformOrigin X pivot in screen
+     * @param transformOriginScreenXProvider 화면 변환 layer pivot X in screen
      *   pixels (Px = viewportWidth / 2). [TransformState.screenToContent] inverse 에 직접 공급.
-     * @param transformOriginScreenYProvider graphicsLayer transformOrigin Y pivot in screen
+     * @param transformOriginScreenYProvider 화면 변환 layer pivot Y in screen
      *   pixels (Py = viewportHeight / 2). [TransformState.screenToContent] inverse 에 직접 공급.
      * @return [PageLocalHit] or null (cumulative content 영역 밖).
      *
@@ -208,9 +208,9 @@ interface InputCoordinateResolver {
      * @param contentY pointer event Y 좌표 (px, screen space).
      * @param dpi 매체 dpi.
      * @param transformStateProvider [TransformState] 를 제공하는 lambda. 매 호출 fresh read.
-     * @param transformOriginScreenXProvider graphicsLayer transformOrigin X pivot in screen
+     * @param transformOriginScreenXProvider 화면 변환 layer pivot X in screen
      *   pixels (Px = viewportWidth / 2). [contentPixelToPageLocalEMU] 와 동일 pivot 공유.
-     * @param transformOriginScreenYProvider graphicsLayer transformOrigin Y pivot in screen
+     * @param transformOriginScreenYProvider 화면 변환 layer pivot Y in screen
      *   pixels (Py = viewportHeight / 2). [contentPixelToPageLocalEMU] 와 동일 pivot 공유.
      * @return content-global unzoomed [PointEMU], 또는 null (빈 pages).
      *
@@ -275,9 +275,9 @@ interface InputCoordinateResolver {
      * @param ownerPageId page-local 원점 기준으로 삼을 [PageId] (선택 element 의 owner page).
      * @param dpi 매체 dpi.
      * @param transformStateProvider [TransformState] 를 제공하는 lambda. 매 호출 fresh read.
-     * @param transformOriginScreenXProvider graphicsLayer transformOrigin X pivot in screen pixels
+     * @param transformOriginScreenXProvider 화면 변환 layer pivot X in screen pixels
      *   (Px = viewportWidth / 2). [contentPixelToContentGlobalEMU] 와 동일 pivot 공유.
-     * @param transformOriginScreenYProvider graphicsLayer transformOrigin Y pivot in screen pixels
+     * @param transformOriginScreenYProvider 화면 변환 layer pivot Y in screen pixels
      *   (Py = viewportHeight / 2). [contentPixelToContentGlobalEMU] 와 동일 pivot 공유.
      * @return [ownerPageId] 기준 page-local unclamped [PointEMU], 또는 null (빈 pages /
      *   [ownerPageId] 미발견).
@@ -407,9 +407,9 @@ interface InputCoordinateResolver {
      * @param anchor page-local EMU anchor [PointEMU].
      * @param dpi 매체 dpi.
      * @param transformStateProvider [TransformState] 를 제공하는 lambda (매 호출 fresh read).
-     * @param transformOriginScreenXProvider graphicsLayer transformOrigin X pivot in screen pixels
+     * @param transformOriginScreenXProvider 화면 변환 layer pivot X in screen pixels
      *   (Px = viewportWidth / 2). inverse 와 동일 값 공유.
-     * @param transformOriginScreenYProvider graphicsLayer transformOrigin Y pivot in screen pixels
+     * @param transformOriginScreenYProvider 화면 변환 layer pivot Y in screen pixels
      *   (Py = viewportHeight / 2). inverse 와 동일 값 공유.
      * @return viewport-local pixel [Offset], 또는 null (owner page 미발견 / pages empty).
      *
@@ -441,9 +441,9 @@ interface InputCoordinateResolver {
      * @param anchor page-local EMU anchor [PointEMU].
      * @param dpi 매체 dpi.
      * @param transformStateProvider [TransformState] 를 제공하는 lambda (매 호출 fresh read).
-     * @param transformOriginScreenXProvider graphicsLayer transformOrigin X pivot in screen pixels
+     * @param transformOriginScreenXProvider 화면 변환 layer pivot X in screen pixels
      *   (Px = viewportWidth / 2). inverse 와 동일 값 공유.
-     * @param transformOriginScreenYProvider graphicsLayer transformOrigin Y pivot in screen pixels
+     * @param transformOriginScreenYProvider 화면 변환 layer pivot Y in screen pixels
      *   (Py = viewportHeight / 2). inverse 와 동일 값 공유.
      * @return viewport-local pixel [Offset], 또는 null ([pageId] 가 [Document.pages] 에 없음).
      *

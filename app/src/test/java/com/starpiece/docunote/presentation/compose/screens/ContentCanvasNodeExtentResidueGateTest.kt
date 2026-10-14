@@ -30,7 +30,7 @@ import java.io.File
  *   `drawWithCache`)을 가진 파일 집합이 발견 집합과 같은지도 대조한다 — 이름이 `*Layer.kt` 가 아닌
  *   그리기 파일이나 제외한 입력 어댑터가 그리기 시작하면 판정 밖으로 새지 않고 여기서 실패한다.
  * - **F5** — 절사 helper `clampNodeExtentPx(` 호출 4회·상수 `MAX_NODE_EXTENT_PX` 참조 1회가
- *   `EditorCanvas.kt` 안에만 있고, `.toDp()` 호출은 그 파일 안에서만(8행) 일어나며 그 밖(main)
+ *   `EditorCanvas.kt` 안에만 있고, `.toDp()` 호출은 그 파일 안에서만(6행) 일어나며 그 밖(main)
  *   에는 0행이라는 소유자 pin. 심볼명이 아니라 `32_766` 원값을 그대로 인라인하는 회귀는 예산
  *   상수 선언 파일(`ContentCanvasNodeExtentBudget.kt`) 밖 0행으로 별도 봉인한다 — 이 리터럴
  *   축의 우주에는 `EditorCanvas.kt` 도 포함된다(값의 소유자는 상수 선언 파일 하나뿐이다).
@@ -504,13 +504,12 @@ class ContentCanvasNodeExtentResidueGateTest {
 
         /**
          * `EditorCanvas.kt` 안 `.toDp()` 출현 행 수 — 노드 ①(padded 고정 크기 layout 블록의 `paddedWidth/Height.toDp()`)
-         * 2행 + ②(content origin 배치 값 하나 — 콘텐츠 Canvas 와 content anchor 가 공유) 배치 layout 블록 1행(x · y 가 한 행의
-         * `placeRelative` 인자) + ② `.size`(`nodeContentWidthPx/HeightPx.toDp()`) 2행 + ③ `.size`
-         * (`nodeFitBoxWidthPx.toDp()`·`nodeFitBoxHeightPx.toDp()`) 2행 = 7. 노드 ①·② 배치는 변환을 layout 단계에서 읽는
-         * 블록이다(값형 `requiredSize` · `offset` 은 composition 에서 변환을 읽어 pan · pinch 프레임마다 캔버스를 다시
-         * 구성했다).
+         * 2행 + ② `.size`(`nodeContentWidthPx/HeightPx.toDp()`) 2행 + ③ `.size`
+         * (`nodeFitBoxWidthPx.toDp()`·`nodeFitBoxHeightPx.toDp()`) 2행 = 6. ② 의 content origin 배치는 정수 px 여백을 그대로
+         * `placeRelative` 에 넘겨 dp 를 거치지 않는다. 노드 ①·② 배치는 변환을 layout 단계에서 읽는 블록이다(값형
+         * `requiredSize` · `offset` 은 composition 에서 변환을 읽어 pan · pinch 프레임마다 캔버스를 다시 구성했다).
          */
-        private const val EXPECTED_TO_DP_LINES_IN_EDITOR_CANVAS = 7
+        private const val EXPECTED_TO_DP_LINES_IN_EDITOR_CANVAS = 6
 
         /**
          * `32_?766` 원값 리터럴 조각 — 숫자 경계 앵커(`(?<![0-9_])`·`(?![0-9_])`)로 `132766`·

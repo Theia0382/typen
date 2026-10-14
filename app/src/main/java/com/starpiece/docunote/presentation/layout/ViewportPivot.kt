@@ -8,17 +8,15 @@ import androidx.compose.ui.unit.IntSize
  *
  * `Px = viewportSize.width / 2`, `Py = viewportSize.height / 2` (Float screen-px).
  *
- * forward (graphicsLayer transformOrigin) 와 inverse (screenToContent transformOrigin) 가
- * 동일 pivot 을 공유하도록 양쪽이 본 함수만 읽는다 — round-trip 정합의 단일 source 다.
- * fraction 변환 (예: `Px / paddedW`) 은 호출부가 자신의 분모로 나눠 잔류한다 — 본 helper 는
- * screen-px pivot 만 제공한다 (최소 결합).
+ * presentation 의 inverse (screenToContent transformOrigin) · 점변환 소비처는 본 함수만 읽는다 —
+ * round-trip 정합의 단일 source 다. 편집 화면 변환 layer 의 pivot(forward)은 domain
+ * `TransformState.graphicsLayerSpec` 의 `originScreenX/Y` 가 같은 화면점을 layer-local px 로 내며,
+ * 두 산출의 동치는 `ViewportPivotTest` 가 봉인한다.
  */
 object ViewportPivot {
 
     /**
      * viewport 중앙 screen-px pivot 을 산출한다.
-     *
-     * fraction 변환은 호출부가 paddedW / paddedH 로 나눠 잔류한다 (helper 는 screen-px 만 제공).
      *
      * @param viewportSize viewport pixel 크기.
      * @return 중앙 screen-px pivot `Offset(width / 2, height / 2)`.

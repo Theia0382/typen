@@ -106,7 +106,7 @@ import org.robolectric.annotation.Config
  * 실행 실측 — import·인접 주석은 무변경이었다). 다른 변까지 어긋나거나 전제 단언이 먼저 깨지면
  * clip 결선이 아니라 fixture 도달·측정 경로가 무너진 것이므로 유효 RED 로 계상하지 않는다. 같은
  * 실행에서 조상 clip 봉인 상시 단언·양성 대조(본 클래스 2건)도 GREEN 을 유지해야 한다 — 봉인은
- * 결선 명제가 아니다(P6 분리, [assertNoClipOwningAncestors] 참조).
+ * 결선 명제가 아니다([assertNoClipOwningAncestors] 참조).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1280dp-h1280dp-land-mdpi")
@@ -264,9 +264,9 @@ class ViewportClipFitFloorHorizontalGuardTest : BaseTest() {
      * `GraphicsLayerModifierKt.graphicsLayer` 를 clip 만 비-기본값으로 호출), `GraphicsLayerElement`
      * 의 `equals` 는 필드별 값 비교다 — 따라서 결선을 `graphicsLayer(clip = true)` 나
      * `clip(RectangleShape)` 로 바꿔 써도 값이 같아 이 단언은 **GREEN 을 유지한다**(표기 형태는
-     * 봉인 대상이 아니다). 반면 clip 을 inner `graphicsLayer` 호출에 접어 넣는 재작성은 소유 노드와
-     * 파라미터 조합이 모두 달라 RED 가 된다 — inner graphicsLayer 인자 삽입 금지 조건의 실효
-     * 근거는 이쪽이다.
+     * 봉인 대상이 아니다). 반면 clip 을 변환 노드(inner Box)로 옮기는 재작성은 소유 노드가 달라
+     * RED 가 된다. 변환 노드의 명시 변환 layer 에 clip 을 켜는 회귀는 이 단언이 아니라
+     * `ContentTransformLayerSealTest` 가 잡는다.
      *
      * 위 별칭 관계와 `equals` 값 비교는 **Compose UI 1.7.3 전제**다. BOM 상향 시 이 단언의 의미가
      * 유지되는지 재확인한다.

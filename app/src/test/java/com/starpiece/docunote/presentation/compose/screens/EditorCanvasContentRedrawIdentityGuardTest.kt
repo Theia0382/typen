@@ -2,6 +2,7 @@ package com.starpiece.docunote.presentation.compose.screens
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
@@ -46,6 +47,12 @@ import org.robolectric.annotation.Config
  * 노드 크기 · 그리기 본문이 그대로다. 기대 크기는 문서 치수에서 손으로 계산한 리터럴이다 — 페이지 폭 400 px
  * (`400 × 5,715 EMU`, dpi 160 에서 `400 × 5,715 × 160 / 914,400 = 400`), 높이 3 × 900 = 2,700 px. density 1.0 이라 노드
  * 치수의 dp 왕복에 반올림이 없다.
+ *
+ * # 기하 — 변환 layer 를 담는 inner Box 는 배율과 무관
+ *
+ * inner Box([EditorCanvasTestTags.GRAPHICS_LAYER_BOX])의 크기와 그 안 content origin 배치는 viewport 크기 · 문서 치수만의
+ * 함수다 — 여백은 viewport ÷ 최소 배율 0.25 를 올림한 값(폭 920 → 3,680, 높이 H → 4H). pinch 가 배율을 바꿔도 크기 ·
+ * 배치가 그대로라야 Compose 가 레이아웃 변화를 알리지 않는다(접근성 서비스가 켜진 기기의 semantics 재계산 계기).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1280dp-h1280dp-land-mdpi")
@@ -114,8 +121,8 @@ class EditorCanvasContentRedrawIdentityGuardTest : BaseTest() {
         pinchOut(viewport, fromHalfSpanPx = PINCH_HALF_SPAN_PX, toHalfSpanPx = PINCH_HALF_SPAN_PX * PINCH_RATIO)
 
         val scaleAfter = screenScale()
-        // 배율이 바뀌면 content origin 보정량 visibleW · visibleH(= viewport ÷ 배율)도 바뀐다 — 그리기 람다가 그 값을
-        //   캡처하거나 노드 크기가 padded(= content + 2 × visible)를 따르면 아래 판별 단언이 실패한다.
+        // 배율이 바뀌면 가시 치수 visibleW · visibleH(= viewport ÷ 배율)가 바뀐다 — 그리기 람다가 배율에 따라 바뀌는 값을
+        //   캡처하거나 노드 크기가 배율을 따르면 아래 판별 단언이 실패한다.
         assertWithMessage("전제 — pinch 가 배율을 바꾸지 않았다(화면 배율 $scaleBefore → $scaleAfter)")
             .that(Math.abs(scaleAfter - scaleBefore).toDouble()).isGreaterThan(0.01)
         assertWithMessage("전제 — 작은 확대 pinch 는 가시 페이지 집합을 바꾸지 않아야 한다")
@@ -127,6 +134,32 @@ class EditorCanvasContentRedrawIdentityGuardTest : BaseTest() {
             "가시 페이지가 그대로인 pinch 뒤 콘텐츠 Canvas 의 그리기 원소가 바뀌었다 — 그리기 람다가 배율에 따라 바뀌는 값을 " +
                 "캡처해 본문 전체가 다시 기록된다(가시 페이지 ${pagesBefore})"
         ).that(contentDrawElement()).isEqualTo(before)
+    }
+
+    @Test
+    fun `pinch 는 inner Box 크기와 content origin 의 부모 안 배치를 바꾸지 않는다`() {
+        val viewport = hostEditor()
+        val h = viewport.height
+        assertWithMessage("전제 — viewport 폭 920 px").that(viewport.width).isEqualTo(920f)
+        assertWithMessage("전제 — viewport 높이가 정수 px(여백 4H 가 올림 없이 정수)").that(h % 1f).isEqualTo(0f)
+        val scaleBefore = screenScale()
+        val expectedInnerSize = IntSize(400 + 2 * 3_680, (2_700f + 8f * h).toInt())
+        val expectedOriginInParent = Offset(3_680f, 4f * h)
+
+        assertWithMessage("pinch 전 inner Box 크기 = (400 + 2·3,680, 2,700 + 8H) (H=$h)")
+            .that(coordinatesSize(EditorCanvasTestTags.GRAPHICS_LAYER_BOX)).isEqualTo(expectedInnerSize)
+        assertWithMessage("pinch 전 content origin 의 inner Box 안 위치 = (3,680, 4H) (H=$h)")
+            .that(positionInParent(EditorCanvasTestTags.CONTENT_ANCHOR)).isEqualTo(expectedOriginInParent)
+
+        pinchOut(viewport, fromHalfSpanPx = PINCH_HALF_SPAN_PX, toHalfSpanPx = PINCH_HALF_SPAN_PX * PINCH_RATIO)
+
+        val scaleAfter = screenScale()
+        assertWithMessage("전제 — pinch 가 배율을 바꾸지 않았다(화면 배율 $scaleBefore → $scaleAfter)")
+            .that(Math.abs(scaleAfter - scaleBefore).toDouble()).isGreaterThan(0.01)
+        assertWithMessage("pinch 뒤 inner Box 크기가 바뀌었다 — 배율에 따라 노드 크기가 바뀌면 레이아웃 변화가 알려진다")
+            .that(coordinatesSize(EditorCanvasTestTags.GRAPHICS_LAYER_BOX)).isEqualTo(expectedInnerSize)
+        assertWithMessage("pinch 뒤 content origin 의 inner Box 안 위치가 바뀌었다 — 배율에 따라 배치가 바뀌면 레이아웃 변화가 알려진다")
+            .that(positionInParent(EditorCanvasTestTags.CONTENT_ANCHOR)).isEqualTo(expectedOriginInParent)
     }
 
     @Test
@@ -229,6 +262,14 @@ class EditorCanvasContentRedrawIdentityGuardTest : BaseTest() {
 
     private fun layoutSize(tag: String) =
         composeTestRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().size
+
+    /** [tag] 노드 layout 좌표의 크기 — testTag 가 붙은 바깥 modifier 가 아니라 노드 자신의 측정 크기(inner Box 는 padded). */
+    private fun coordinatesSize(tag: String) =
+        composeTestRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().layoutInfo.coordinates.size
+
+    private fun positionInParent(tag: String): Offset =
+        composeTestRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode()
+            .layoutInfo.coordinates.positionInParent()
 
     private fun rootOrigin(tag: String): Offset =
         composeTestRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode()

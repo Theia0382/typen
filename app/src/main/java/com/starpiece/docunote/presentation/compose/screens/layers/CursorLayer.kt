@@ -82,7 +82,7 @@ private const val CARET_BLINK_HALF_PERIOD_MS = 500L
  * # draw 무효화 격리 계약
  *
  * caret [Canvas] 는 자체 draw 무효화 격리 layer 를 보유하지 않는다 — blink 토글의 draw 무효화는
- * 공유 transform layer([EditorCanvas] inner Box 의 `graphicsLayer`, zoom + pan)로 버블하며,
+ * 공유 transform layer([EditorCanvas] inner Box 의 명시 변환 layer, zoom + pan)로 버블하며,
  * 이산 토글 관용구(반주기당 1회, 초당 2회 — ADR-0027(caret 점멸의 이산 토글 구동))로 무효화
  * 빈도가 한정된다. 이 버블이 곧 caret 표시의 재기록 경로다 — caret Canvas 에 격리 layer 를
  * 부여하면 표시 내용이 마지막 record 로 latch 되어 viewport 전이(가시 영역 이탈 후 복귀) 후

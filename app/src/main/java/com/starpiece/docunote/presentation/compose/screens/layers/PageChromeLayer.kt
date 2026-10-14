@@ -82,7 +82,7 @@ internal class PageChromePainter {
  * 문서가 아니라 화면 표시 효과라 렌더 파이프라인 밖에 있다 — PDF · 썸네일 · 스포이드 그림에는 나타나지 않는다
  * (Renderer Spec §27). inner Box 의 첫 자식으로 두어 content Canvas(흰 용지 · 내용)보다 아래에 합성된다.
  *
- * 노드는 content Canvas 와 같은 content origin 배치([modifier] — 가시 크기 offset · 노드 예산 절사 content 크기)라 노드
+ * 노드는 content Canvas 와 같은 content origin 배치([modifier] — 배율과 무관한 여백 offset · 노드 예산 절사 content 크기)라 노드
  * 원점이 content 원점이고, content px 사각형을 원점 이동 없이 그린다. 그리기 입력이 배율 · pan 위치와 무관해, 가시 페이지
  * 사각형 목록이 그대로인 pan · pinch 프레임에는 다시 기록하지 않는다. 그림자 · 테두리 바깥 절반은 노드 범위 밖에 그려진다.
  *

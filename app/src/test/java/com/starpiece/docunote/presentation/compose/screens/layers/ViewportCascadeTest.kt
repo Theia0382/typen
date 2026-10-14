@@ -143,7 +143,7 @@ class ViewportCascadeTest {
 
     /**
      * 중앙 screen pivot forward 모델: `screenCoord = (content − offset)·scale + P·(1 − scale)`.
-     * graphicsLayer transformOrigin 이 viewport 중앙(P = viewport/2)에 놓인 라이브 합성과 동형.
+     * 화면 변환 layer pivot 이 viewport 중앙(P = viewport/2)에 놓인 라이브 합성과 동형.
      */
     private fun screenForward(content: Float, offset: Float, scale: Float, pivotCenter: Float): Float =
         (content - offset) * scale + pivotCenter * (1f - scale)

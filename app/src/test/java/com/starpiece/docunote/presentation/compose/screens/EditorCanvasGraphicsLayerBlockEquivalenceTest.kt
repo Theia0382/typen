@@ -1,14 +1,12 @@
 package com.starpiece.docunote.presentation.compose.screens
 
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.InspectableValue
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.presentation.compose.screens.editor.PageNavigationGuardHarness
-import com.starpiece.docunote.testing.compose.ClipObservationGraphicsLayerScope
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -16,32 +14,32 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * 콘텐츠 캔버스 inner Box(GRAPHICS_LAYER_BOX)의 블록형 graphicsLayer 가 layer 에 싣는 배율 · 이동 · transformOrigin 이
- * 진입 변환의 정변환과 같다.
+ * 콘텐츠 캔버스 inner Box(GRAPHICS_LAYER_BOX)에는 graphicsLayer modifier 원소가 없고, 변환은 명시 GraphicsLayer 로
+ * 실려 진입 변환의 정변환대로 노드가 놓인다.
  *
- * 변환 읽기를 composition 밖(layer 속성 갱신 블록)으로 옮기면서 값형 graphicsLayer 가 블록형이 됐다. 블록형은 inspector 에
- * 값을 싣지 않으므로, 이 테스트는 노드의 블록을 꺼내 관측 scope 에서 실행해 속성을 읽고 손으로 계산한 값과 비교한다.
+ * 블록형 graphicsLayer 는 속성이 바뀔 때마다 Compose 가 레이아웃 변화를 알려 접근성 서비스가 켜진 기기에서 화면 전체
+ * semantics 를 다시 계산시킨다. 그래서 inner Box 는 명시 layer 를 배치 단계에서 갱신한다. 명시 layer 의 속성은
+ * modifier 체인에서 읽히지 않으므로(배치 단계의 layer 는 Compose 내부 `OwnedLayer` 다) 이 테스트는 layer 속성을
+ * 직접 읽지 않고 그 결과인 노드의 root 좌표를 손계산과 비교한다 — 속성 값 자체는 `ContentTransformLayerSealTest` 가
+ * 맡는다.
  *
  * # 손계산 (산식을 테스트에서 다시 부르지 않는다)
  *
- * 하네스(`w1280dp-h1280dp-land-mdpi`, density 1)의 viewport 는 폭 920 px(1280 − 좌 패널 120 − 우 툴바 240)이고 높이
- * `H` 는 실측이다. 한 페이지 400 × 900 px 문서는 fit 배율 1 이다(하네스 전제 검사). 진입 변환은 페이지 가운데를 화면 가운데에
- * 둔다 — center-pivot 정변환 `screen = (c − offset)·s + P·(1 − s)` 에서 s = 1 이면 `screen = c − offset` 이므로
- * `offsetX = 200 − 920/2 = −260`, `offsetY = 450 − H/2`. 그러면
+ * 하네스(`w1280dp-h1280dp-land-mdpi`, density 1)의 viewport 는 폭 920 px(1280 − 좌 패널 120 − 우 툴바 240), 왼쪽
+ * 120 px 이고 높이 `H` 와 위쪽 `T` 는 실측이다. 한 페이지 400 × 900 px 문서는 fit 배율 1 이다(하네스 전제 검사). 진입
+ * 변환은 페이지 가운데를 화면 가운데에 둔다 — center-pivot 정변환 `screen = (c − offset)·s + P·(1 − s)` 에서 s = 1 이면
+ * `screen = c − offset` 이므로 `offsetX = 200 − 920/2 = −260`, `offsetY = 450 − H/2`. 여백은 viewport ÷ 최소 배율 0.25
+ * 를 올림한 값이라 가로 920 × 4 = 3,680, 세로 4H(H 는 정수 px). 그러면
  *
- * - scaleX = scaleY = 1
- * - visibleW = 920 / 1 = 920, visibleH = H
- * - translationX = (−offsetX − visibleW)·s = (260 − 920)·1 = −660
- * - translationY = (−offsetY − visibleH)·s = (H/2 − 450 − H)·1 = −H/2 − 450
- * - padded = (400 + 2·920, 900 + 2·H) = (2240, 900 + 2H)
- * - transformOrigin = ((920/2) / 2240, (H/2) / (900 + 2H)) = (460 / 2240, H / (1800 + 4H))
- *
- * 콘텐츠 원점의 화면 위치(하네스 실측 `contentAnchorRootX` = 380 px — 좌 패널 120 + 260)가 같은 offset 을 이미 보인다
- * (`PageNavigationGuardHarness.contentAnchorRootX` KDoc).
+ * - 이동 = ((−offsetX − 3680)·1, (−offsetY − 4H)·1) = (−3,420, H/2 − 450 − 4H)
+ * - inner Box root 좌상단 = viewport 좌상단 + 이동 = (120 − 3,420, T + H/2 − 450 − 4H) = (−3,300, T − 3.5H − 450)
+ * - content origin root = inner Box root + 여백 = (380, T + H/2 − 450) — 하네스 실측 `contentAnchorRootX` 380 px 와 같다
+ * - inner Box 크기 = (400 + 2·3,680, 900 + 2·4H) = (7,760, 900 + 8H)
  *
  * # 대조
  *
- * 블록이 진입 변환의 정변환을 정말로 싣는지 — translation 이 0 이 아닌 값이라 항등 블록(빈 블록)으로는 성립하지 않는다.
+ * root 좌표 단언은 변환이 항등이면 성립하지 않는다(content origin 이 viewport 밖 여백 위치에 남는다). viewport Box 의
+ * `clipToBounds` 원소는 그대로 하나다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1280dp-h1280dp-land-mdpi")
@@ -51,50 +49,45 @@ class EditorCanvasGraphicsLayerBlockEquivalenceTest : BaseTest() {
     val composeTestRule = createComposeRule()
 
     @Test
-    fun `진입 변환에서 inner Box 블록의 배율 · 이동 · transformOrigin 이 손계산 정변환과 같다`() {
+    fun `inner Box 에 graphicsLayer 원소가 없고 진입 변환대로 노드가 놓인다`() {
         PageNavigationGuardHarness.startTestKoin(PageNavigationGuardHarness.buildStaticDocument(pageCount = 1))
         PageNavigationGuardHarness.hostEditor(composeTestRule)
         composeTestRule.waitForIdle()
         val viewport = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
         PageNavigationGuardHarness.assertFitScaleIsOne(viewport)
         assertWithMessage("전제 — viewport 폭 920 px(1280 − 120 − 240)").that(viewport.width).isEqualTo(920f)
+        assertWithMessage("전제 — viewport 왼쪽 120 px").that(viewport.left).isEqualTo(120f)
         val h = viewport.height
+        val t = viewport.top
+        assertWithMessage("전제 — viewport 높이가 정수 px(여백 4H 가 올림 없이 정수)").that(h % 1f).isEqualTo(0f)
 
-        val scope = runInnerBoxBlock()
+        assertWithMessage("대조 — viewport Box 의 clipToBounds(graphicsLayer clip) 원소는 그대로 1 개")
+            .that(graphicsLayerElementCount(EditorCanvasTestTags.VIEWPORT_BOX)).isEqualTo(1)
+        assertWithMessage("inner Box 의 graphicsLayer 원소(블록형 · 값형)는 0 개여야 한다")
+            .that(graphicsLayerElementCount(EditorCanvasTestTags.GRAPHICS_LAYER_BOX)).isEqualTo(0)
 
-        assertWithMessage("scaleX").that(scope.scaleX).isEqualTo(1f)
-        assertWithMessage("scaleY").that(scope.scaleY).isEqualTo(1f)
-        assertWithMessage("translationX = (260 − 920)·1").that(scope.translationX).isWithin(TOLERANCE).of(-660f)
-        assertWithMessage("translationY = −H/2 − 450 (H=$h)").that(scope.translationY).isWithin(TOLERANCE).of(-h / 2f - 450f)
-        assertWithMessage("transformOrigin X = 460 / 2240")
-            .that(scope.transformOrigin.pivotFractionX).isWithin(FRACTION_TOLERANCE).of(460f / 2240f)
-        assertWithMessage("transformOrigin Y = H / (1800 + 4H) (H=$h)")
-            .that(scope.transformOrigin.pivotFractionY).isWithin(FRACTION_TOLERANCE).of(h / (1800f + 4f * h))
-        assertWithMessage("블록은 clip 을 켜지 않는다(viewport clip 의 소유는 VIEWPORT_BOX 단독)").that(scope.clip).isFalse()
+        val innerBox = composeTestRule.onNodeWithTag(EditorCanvasTestTags.GRAPHICS_LAYER_BOX).fetchSemanticsNode()
+        val innerRoot = innerBox.layoutInfo.coordinates.localToRoot(Offset.Zero)
+        assertWithMessage("inner Box root X = 120 − 3,420").that(innerRoot.x).isWithin(TOLERANCE).of(-3_300f)
+        assertWithMessage("inner Box root Y = T + H/2 − 450 − 4H (T=$t, H=$h)")
+            .that(innerRoot.y).isWithin(TOLERANCE).of(t + h / 2f - 450f - 4f * h)
+        assertWithMessage("inner Box 폭 = 400 + 2·3,680").that(innerBox.layoutInfo.coordinates.size.width).isEqualTo(7_760)
+        assertWithMessage("inner Box 높이 = 900 + 8H (H=$h)").that(innerBox.layoutInfo.coordinates.size.height.toFloat()).isEqualTo(900f + 8f * h)
+
+        val anchorRoot = composeTestRule.onNodeWithTag(EditorCanvasTestTags.CONTENT_ANCHOR).fetchSemanticsNode()
+            .layoutInfo.coordinates.localToRoot(Offset.Zero)
+        assertWithMessage("content origin root X = 380").that(anchorRoot.x).isWithin(TOLERANCE).of(380f)
+        assertWithMessage("content origin root Y = T + H/2 − 450 (T=$t, H=$h)")
+            .that(anchorRoot.y).isWithin(TOLERANCE).of(t + h / 2f - 450f)
     }
 
-    /** GRAPHICS_LAYER_BOX 의 람다형 graphicsLayer 블록을 그 노드 크기의 관측 scope 에서 실행해 scope 를 돌려준다. */
-    private fun runInnerBoxBlock(): ClipObservationGraphicsLayerScope {
-        val node = composeTestRule.onNodeWithTag(EditorCanvasTestTags.GRAPHICS_LAYER_BOX).fetchSemanticsNode()
-        val blocks = node.layoutInfo.getModifierInfo().mapNotNull { info ->
-            (info.modifier as? InspectableValue)
-                ?.takeIf { it.nameFallback == "graphicsLayer" }
-                ?.inspectableElements?.firstOrNull { it.name == "block" }?.value
+    /** [tag] 노드의 modifier 체인에서 graphicsLayer 원소(블록형 · 값형 · clipToBounds 별칭)의 개수. */
+    private fun graphicsLayerElementCount(tag: String): Int =
+        composeTestRule.onNodeWithTag(tag).fetchSemanticsNode().layoutInfo.getModifierInfo().count { info ->
+            (info.modifier as? InspectableValue)?.nameFallback == "graphicsLayer"
         }
-        assertWithMessage("inner Box 의 람다형 graphicsLayer 블록이 정확히 하나여야 한다").that(blocks).hasSize(1)
-        @Suppress("UNCHECKED_CAST")
-        val block = blocks.single() as (GraphicsLayerScope) -> Unit
-        val scope = ClipObservationGraphicsLayerScope(
-            size = Size(node.size.width.toFloat(), node.size.height.toFloat()),
-            density = 1f,
-            fontScale = 1f
-        )
-        block(scope)
-        return scope
-    }
 
     private companion object {
         const val TOLERANCE = 0.01f
-        const val FRACTION_TOLERANCE = 1e-6f
     }
 }

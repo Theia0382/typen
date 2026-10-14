@@ -38,13 +38,13 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * 콘텐츠 캔버스 노드 extent 예산 가드 — 대형 단일 페이지 축 (G-A ⓔ·ⓕ 형상).
+ * 콘텐츠 캔버스 노드 extent 예산 가드 — 대형 단일 페이지 축.
  *
  * # 픽스처
  *
  * 정사각 단일 페이지 두 종 — case (i) 손편집·구세대 대역 2,777mm(99,972,000 EMU, 구 UI 강제 상한 —
- * 현행 UI 강제 범위 [100, 1,500]mm 밖, D15 로 로드 가능) · case (ii) 150,000,000 EMU(손편집 범위 밖, UI 강제 범위
- * 초과 — §26.4 무강제로 도메인은 허용). 호스트는 `requiredSize(2000px×2000px)`(mdpi) — root 초과
+ * 현행 UI 강제 범위 [100, 1,500]mm 밖, 치수 범위 밖이어도 문서 로드는 허용) · case (ii) 150,000,000 EMU(손편집 범위 밖, UI 강제 범위
+ * 초과 — Editor Spec §26.4 가 도메인에 범위를 강제하지 않아 허용). 호스트는 `requiredSize(2000px×2000px)`(mdpi) — root 초과
  * 허용 선례([EditorCanvasRealHostingPlacementTest.kt:201-205]).
  *
  * # case (ii) 의 EMU 검증 리스크 확인 (실행 확인 결과)
@@ -55,7 +55,7 @@ import org.robolectric.annotation.Config
  * 전부 null 이라 [PositionCalculatorImpl.documentToScreenPixel] 실 구현이 이 하네스 경로에서
  * 호출되지 않는다), 실측 결과 `requireValidEMU` 도달 **없음** — 예외는 항상
  * `Can't represent … in Constraints`(Compose `Constraints` 축쌍 위반) 하나뿐이었다. 따라서
- * 픽스처를 99,000,000 EMU 대역으로 낮추는 후퇴 조치는 불필요하다(§2.11 T5 후퇴 경로 불발동).
+ * 픽스처를 99,000,000 EMU 대역으로 낮추는 후퇴 조치는 불필요하다.
  *
  * # 절벽 직전 대조 — 16,000px 정사각(91,440,000 EMU)
  *
@@ -68,8 +68,8 @@ import org.robolectric.annotation.Config
  * case (ii) 두 leg(mdpi·280dpi)는 절사 착지 후에는 `requireValidEMU` 초과 예외가 더 이상
  * 재현되지 않는다(절사가 노드 치수를 예산 이내로 눌러 EMU 검증 도달 경로 자체가 사라진다).
  * 이 지점 이하 leg 는 그래서 `runCatching` 으로 예외 부재만 단언한다 — pre-fix 시점의 정확한
- * 예외 문자열 pin 은 Stage 15 Worklog §2⑵ 의 실측 기록이 소유한다(이 파일은 그 기록을 재현하지
- * 않는다).
+ * 예외 문자열은 절사 도입 전 코드에서 실행 실측으로 확인했고, 이 파일은 그 문자열을 고정하지
+ * 않는다.
  *
  * @see EditorCanvasRealHostingPlacementTest
  */
@@ -86,7 +86,7 @@ class NodeExtentBudgetLargePageGuardTest : BaseTest() {
         val document = buildSquareDocument(CASE_I_EMU)
         hostLargePage(document, hostWidthPx = HOST_PX_MDPI, hostHeightPx = HOST_PX_MDPI)
         composeTestRule.assertDensityIs(1.0f)
-        // 이 지점 이하 절사 도입 후 전용 — 절사 미도입 pre-fix HEAD(Stage 16 이전)는 hostLargePage 가 이미 던진다.
+        // 이 지점 이하 절사 도입 후 전용 — 절사 도입 전 코드는 hostLargePage 가 이미 던진다.
         val glBox = measureGraphicsLayerBox()
         assertThat(glBox.width).isEqualTo(MAX_NODE_EXTENT_PX_LITERAL)
         assertThat(glBox.height).isEqualTo(MAX_NODE_EXTENT_PX_LITERAL)
@@ -163,7 +163,7 @@ class NodeExtentBudgetLargePageGuardTest : BaseTest() {
      * `viewportSize=(0,0)` 에서도) pre-fix RED — 실측 예외 문자열 `Can't represent a width of
      * 45932 and height of 45932 in Constraints`(padded 값이 아니라 raw 값이다). ①만 절사한
      * 구현이면 `CONTENT_ANCHOR`(45,932 정사각) 측정 자체가 여전히 이 raw 값으로 throw 하므로,
-     * 이 leg 의 post-fix GREEN 이 곧 ②③ 절사의 필요성 오라클이다(부록 B).
+     * 이 leg 의 post-fix GREEN 이 곧 ②③ 절사의 필요성 오라클이다.
      */
     @Test
     @Config(qualifiers = "280dpi")
@@ -283,7 +283,7 @@ class NodeExtentBudgetLargePageGuardTest : BaseTest() {
         composeTestRule.onNodeWithTag(EditorCanvasTestTags.FIRST_PAGE_ANCHOR).fetchSemanticsNode().layoutInfo.coordinates.size
 
     private companion object {
-        /** 손편집·구세대 대역 2,777mm 정사각 EMU(구 UI 강제 상한 — 현행 UI 강제 범위 [100, 1,500]mm 밖, D15 로 로드 가능) — 2,777 × 36,000. */
+        /** 손편집·구세대 대역 2,777mm 정사각 EMU(구 UI 강제 상한 — 현행 UI 강제 범위 [100, 1,500]mm 밖, 치수 범위 밖이어도 문서 로드는 허용) — 2,777 × 36,000. */
         const val CASE_I_EMU: Long = 99_972_000L
 
         /** 절벽 직전 대조 — 16,000px 정사각(mdpi) EMU. */
@@ -295,13 +295,13 @@ class NodeExtentBudgetLargePageGuardTest : BaseTest() {
         const val HOST_PX_MDPI: Float = 2_000f
         const val HOST_DP_280DPI: Float = 1_280f
 
-        /** CASE_I_EMU @mdpi(160dpi) 독립 손계산(부록 B) — round(99,972,000 × 160 / 914,400). */
+        /** CASE_I_EMU @mdpi(160dpi) 독립 손계산 — round(99,972,000 × 160 / 914,400). */
         const val CASE_I_PAGE_PX_MDPI: Int = 17_493
 
-        /** CASE_II_EMU @mdpi(160dpi) 독립 손계산(부록 B). */
+        /** CASE_II_EMU @mdpi(160dpi) 독립 손계산. */
         const val CASE_II_PAGE_PX_MDPI: Int = 26_247
 
-        /** CONTRAST_EMU @mdpi(160dpi) 독립 손계산(부록 B) — 91,440,000 / 914,400 = 100인치 × 160dpi = 16,000 정확. */
+        /** CONTRAST_EMU @mdpi(160dpi) 독립 손계산 — 91,440,000 / 914,400 = 100인치 × 160dpi = 16,000 정확. */
         const val CONTRAST_PAGE_PX_MDPI: Int = 16_000
 
         /** 균일 예산 상수(`ContentCanvasNodeExtentBudget.MAX_NODE_EXTENT_PX`)의 리터럴 값 — 프로덕션 심볼 미참조(리터럴 pin). */

@@ -45,10 +45,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * 콘텐츠 캔버스 노드 extent 예산 가드 — fit-floor(줌아웃, [TransformState.MIN_SCALE]) 진입 축
- * (G-A ⓓ 형상).
+ * 콘텐츠 캔버스 노드 extent 예산 가드 — fit-floor(줌아웃, [TransformState.MIN_SCALE]) 진입 축.
  *
- * # 픽스처 — 부록 B "fit-floor 페이지 2000×6000px"
+ * # 픽스처 — fit-floor 페이지 2000×6000px
  *
  * 단일 페이지 2000×6000px(EMU = px × 5,715, dpi=160 기준) — [MIN_SCALE] 진입을 강제하도록 세로가
  * 긴 커스텀 페이지다([ViewportClipFitFloorVerticalGuardTest] 의 tall fixture 와 동형이나 그 클래스
@@ -58,20 +57,21 @@ import org.robolectric.annotation.Config
  * 않고 각자 세운다).
  *
  * rawFit = `min(1280×0.92/2000, 1280×0.92/6000) = min(0.5888, 0.19627) = 0.19627 < MIN_SCALE(0.25)`
- * → 진입 scale = 0.25(바닥 고정). `visibleWidthPx = visibleHeightPx = 1280/0.25 = 5120`.
- * `paddedWidthPx = 2000 + 2×5120 = 12,240`(15 bit). N 페이지의 `paddedHeightPx = 6000N + 10,240`.
+ * → 진입 scale = 0.25(바닥 고정). padded 여백 = viewport ÷ 최소 배율 = 1280/0.25 = 5120(배율과 무관 — 이 진입 배율의
+ * 가시 치수와도 같다). `paddedWidthPx = 2000 + 2×5120 = 12,240`(15 bit). N 페이지의 `paddedHeightPx = 6000N + 10,240`.
  *
- * # N=10/N=9 절벽 — 폭 축 15 bit 고정 시 높이 예산 65,534 (부록 A/B)
+ * # N=10/N=9 절벽 — 폭 축 15 bit 고정 시 높이 예산 65,534
  *
  * `paddedWidthPx=12,240` 은 `<32,767` 구간(15 bit)이라, 남는 16 bit 예산(`<65,535`)의 상한은
  * `65,534`다. N=9: `54,000+10,240=64,240 < 65,534` → 유효(GREEN). N=10: `60,000+10,240=70,240
- * > 65,534` → `15+18=33>31` 무효(RED) — off-by-one 절벽을 정확히 가른다. 이 절벽 판별은 pre-fix
- * 실측(Stage 15 Worklog §4)의 몫이며, post-fix 에서는 두 leg 모두 노드 예산(32,766)으로 절사되어
+ * > 65,534` → `15+18=33>31` 무효(RED) — off-by-one 절벽을 정확히 가른다. 이 절벽 판별은 절사 도입
+ * 전 코드에서의 실행 실측이 맡았고, post-fix 에서는 두 leg 모두 노드 예산(32,766)으로 절사되어
  * 단언이 동일하다(N=10/N=9 자체는 자연 상한만 가르고, 노드 예산 절사 여부는 두 leg 가 같다).
  *
- * # 동적 전이 leg — padded 가 scale 재평가마다 다시 계산돼야 함을 잰다
+ * # 동적 전이 leg — padded 가 viewport 크기 재평가마다 다시 계산돼야 함을 잰다
  *
- * ⓓ 의 실경로는 진입 fit-floor 가 아니라 **사용자 줌아웃**이다. 이 leg 는 세로가 더 짧은 전용
+ * padded 의 여백은 배율과 무관해 사용자 줌아웃은 padded 를 바꾸지 않는다 — padded 를 다시 계산시키는 실경로는
+ * viewport 크기 변화다. 이 leg 는 세로가 더 짧은 전용
  * 픽스처(2000×5000px, N=4 페이지 — N=10/N=9 절벽 leg 의 6000px 픽스처와 별개)를 먼저 널찍한
  * 호스트(3000×7000px, `rawFit = min(3000×0.92/2000, 7000×0.92/5000) = min(1.38, 1.288) =
  * 1.288 → cap DEFAULT_SCALE(1.0)` → scale=1.0)에서 1 차 측정한 뒤, 호스트 크기를 1280×1280 으로
@@ -80,17 +80,18 @@ import org.robolectric.annotation.Config
  * `userHasTransformed` 가 여전히 false(제스처 미발생 — [EditorInputLayer] 는 VM 전부 null 이라
  * 애초에 미장착)라 재-center [androidx.compose.runtime.LaunchedEffect] 가 새 fit scale(`rawFit =
  * min(1280×0.92/2000, 1280×0.92/5000) = min(0.5888, 0.23552) = 0.23552 < MIN_SCALE` → 0.25)로
- * 재수렴한다)해 **같은 문서가 다른 scale 에서 다른 padded 값을 낸다**는 것을 재측정으로 확인한다
- * — 산식 재유도가 아니라 같은 하네스 두 측정의 차분 오라클이다.
+ * 재수렴한다)해 **같은 문서가 다른 viewport 에서 다른 padded 값을 낸다**는 것을 재측정으로 확인한다
+ * — 산식 재유도가 아니라 같은 하네스 두 측정의 차분 오라클이다. padded 의 여백은 viewport ÷ 최소 배율 0.25 를
+ * 올림한 값(배율과 무관)이라, 두 측정의 차이는 viewport 크기 변화(3000×7000 → 1280×1280)에서 온다.
  *
  * 세로가 더 짧은 전용 픽스처를 쓰는 이유는 절사 발동 축을 **토글**시키기 위해서다 — N=10/N=9
  * 픽스처(6000px)로는 1 차·2 차 padded 높이가 74,000/70,240 으로 둘 다 노드 예산을 넘어 두 측정이
  * 항상 같은 절사값(32,766)이 되고, 그러면 이 leg 는 "재평가가 실제로 일어나는지"를 전혀 증명하지
- * 못한다. N=4·5000px 픽스처는 1 차 padded = 4×5,000+2×7,000=34,000(예산 초과 → 32,766 절사) ·
+ * 못한다. N=4·5000px 픽스처는 1 차 padded = 4×5,000+2×28,000=76,000(예산 초과 → 32,766 절사) ·
  * 2 차 padded = 4×5,000+2×5,120=30,240(예산 미만 → 원값 30,240)으로 높이 축이 **절사 발동 →
- * 미발동**으로 토글되어, 절사가 매 재컴포지션마다 다시 평가된다는 성질을 높이 축 자체가 증거한다
- * (폭 축은 두 측정 모두 예산 미만이라 참고 대조로만 남긴다 — 1 차 8,000 · 2 차 12,240, 둘 다 페이지
- * 세로 치수와 무관하므로 N=10/N=9 leg 와 값이 같다).
+ * 미발동**으로 토글되어, 절사가 매 재평가마다 다시 계산된다는 성질을 높이 축 자체가 증거한다
+ * (폭 축은 두 측정 모두 예산 미만이라 참고 대조로만 남긴다 — 1 차 2,000+2×12,000=26,000 · 2 차 12,240,
+ * 둘 다 페이지 세로 치수와 무관하고 2 차는 N=10/N=9 leg 와 값이 같다).
  *
  * @see ViewportClipFitFloorVerticalGuardTest
  */
@@ -117,14 +118,14 @@ class NodeExtentBudgetFitFloorGuardTest : BaseTest() {
 
         val document = buildDocument(pageCount = 10)
         hostFitFloor(document)
-        // 이 지점 이하 절사 도입 후 전용 — 절사 미도입 pre-fix HEAD(Stage 16 이전)는 hostFitFloor 가 이미 던진다.
+        // 이 지점 이하 절사 도입 후 전용 — 절사 도입 전 코드는 hostFitFloor 가 이미 던진다.
         val glBox = measureGraphicsLayerBox()
         assertWithMessage("N=10 leg — GRAPHICS_LAYER_BOX 폭이 절사 미발동 padded 폭(12,240)과 다르다")
             .that(glBox.width).isEqualTo(12_240)
         assertWithMessage("N=10 leg — GRAPHICS_LAYER_BOX 높이가 예산(32,766)으로 절사되지 않았다")
             .that(glBox.height).isEqualTo(MAX_NODE_EXTENT_PX_LITERAL)
 
-        // AC-P2 보조 — CONTENT_ANCHOR 의 layer 변환(localToRoot) 확인. 이 항은 layer 변환 자체가
+        // 원값 소비 보조 — CONTENT_ANCHOR 의 layer 변환(localToRoot) 확인. 이 항은 layer 변환 자체가
         //   노드 크기(절사 여부)에 무의존임을 보조로 확인한다(원값 60,000px × MIN_SCALE(0.25) =
         //   15,000 세로 차분).
         val contentAnchorCoordinates = composeTestRule.onNodeWithTag(EditorCanvasTestTags.CONTENT_ANCHOR)
@@ -132,7 +133,7 @@ class NodeExtentBudgetFitFloorGuardTest : BaseTest() {
         val deltaY = contentAnchorCoordinates.localToRoot(Offset(0f, 60_000f)).y -
             contentAnchorCoordinates.localToRoot(Offset.Zero).y
         assertWithMessage(
-            "AC-P2 보조 — CONTENT_ANCHOR 의 localToRoot 세로 차분이 원값(cum 60,000px) × MIN_SCALE(0.25) " +
+            "원값 소비 보조 — CONTENT_ANCHOR 의 localToRoot 세로 차분이 원값(cum 60,000px) × MIN_SCALE(0.25) " +
                 "= 15,000 과 다르다"
         ).that(deltaY.toDouble()).isWithin(NODE_SIZE_TOLERANCE_PX).of(15_000.0)
     }
@@ -267,7 +268,7 @@ class NodeExtentBudgetFitFloorGuardTest : BaseTest() {
     /**
      * 동적 전이 leg — 안전 scale 1.0 진입(호스트 3000×7000px, GREEN 확인) 후 호스트를
      * 1280×1280px 로 재조정하면 재-center 효과가 fit scale 을 0.25 로 재수렴시켜, 세로가 짧은
-     * 전용 픽스처(2000×5000px, N=4)의 높이 축이 절사 발동(1차, 34,000→32,766) → 미발동(2차,
+     * 전용 픽스처(2000×5000px, N=4)의 높이 축이 절사 발동(1차, 76,000→32,766) → 미발동(2차,
      * 30,240→원값)으로 토글된다(클래스 KDoc "동적 전이 leg" 참조 — N=10/N=9 절벽 leg 의 6000px
      * 픽스처는 이 토글이 성립하지 않아 이 leg 전용으로 별도 픽스처를 쓴다).
      */
@@ -318,13 +319,14 @@ class NodeExtentBudgetFitFloorGuardTest : BaseTest() {
         //   둔다(클래스 KDoc "전제 규율" 참조 — 이 leg 만의 예외).
         composeTestRule.assertDensityIs(1.0f)
 
-        // 1차 측정 — scale 1.0 진입. paddedWidth = 2000+2×3000=8,000(예산 미만, 절사 미발동).
-        //   paddedHeight raw = 4×5,000+2×7,000=34,000 — 노드 예산(32,766)을 넘으므로 절사 발동.
+        // 1차 측정 — viewport 3000×7000 · scale 1.0 진입. 여백 = (3000/0.25, 7000/0.25) = (12,000, 28,000).
+        //   paddedWidth = 2000+2×12,000=26,000(예산 미만, 절사 미발동).
+        //   paddedHeight raw = 4×5,000+2×28,000=76,000 — 노드 예산(32,766)을 넘으므로 절사 발동.
         val firstMeasurement = measureGraphicsLayerBox()
         assertWithMessage(
-            "동적 전이 leg — 1차(scale=1.0 진입) 측정 폭이 8,000 과 다르다(전제 파손 — 이 leg 는 " +
+            "동적 전이 leg — 1차(viewport 3000×7000 진입) 측정 폭이 26,000 과 다르다(전제 파손 — 이 leg 는 " +
                 "1차 측정을 2차 측정의 대조군으로 쓴다)"
-        ).that(firstMeasurement.width).isEqualTo(8_000)
+        ).that(firstMeasurement.width).isEqualTo(26_000)
         assertWithMessage("동적 전이 leg — 1차 측정 높이가 노드 예산(32,766)으로 절사되지 않았다")
             .that(firstMeasurement.height).isEqualTo(MAX_NODE_EXTENT_PX_LITERAL)
 
@@ -335,6 +337,7 @@ class NodeExtentBudgetFitFloorGuardTest : BaseTest() {
         composeTestRule.waitForIdle()
 
         // 12,240 × 30,240 = 15+15 bit, pre-fix 도 던지지 않는다(재평가 증거는 절사 토글).
+        //   여백 = (1280/0.25, 1280/0.25) = (5,120, 5,120).
         //   paddedWidth = 2000+2×5,120=12,240(예산 미만, 절사 미발동 — N=10/N=9 leg 와 같은 값).
         //   paddedHeight raw = 4×5,000+2×5,120=30,240 — 노드 예산(32,766) **미만** 이라 절사가
         //   미발동으로 토글된다(1차의 절사 발동과 대비 — 재평가가 실제로 일어난다는 증거).

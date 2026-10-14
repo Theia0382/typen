@@ -105,9 +105,9 @@ private const val ISOLATION_PROBE_TAG = "caret_transition_isolation_probe_canvas
  * CONTENT_ANCHOR 보다 위의 조상 두 곳은 layer 를 **정당하게 소유하는 자리**다.
  *
  * - inner Box([EditorCanvasTestTags.GRAPHICS_LAYER_BOX]) — zoom·pan 공유 transform 의 소유
- *   지점. 블록형 `graphicsLayer { scaleX · translationX · transformOrigin … }` 로 인코딩하며, family
- *   판별식은 정변환 인자 소비와 무효화 격리를 구분하지 못해 이 layer 를 항상 오검출한다(그 Box 의
- *   정변환 인자 정합은 값 동치 판별의 별도 규약이 전담한다).
+ *   지점. 변환은 배치 단계에서 명시 `GraphicsLayer` 에 실려 modifier 원소가 아니므로 family 판별식이
+ *   보지 못한다 — 부재 단언은 layer 가 있어도 통과해 아무것도 증명하지 않는다(그 layer 의 속성 ·
+ *   clip 은 `ContentTransformLayerSealTest`, 정변환 정합은 노드 좌표 단언이 전담한다).
  * - outer Box([EditorCanvasTestTags.VIEWPORT_BOX]) — viewport 경계 클리핑의 소유 지점
  *   (ADR-0026 — 클리핑은 Editor 합성층이 소유한다). 클리핑은 `clipToBounds()` =
  *   `graphicsLayer(clip = true)` 로 구현되므로 family 판별식이 이를 격리 원소와 **동일하게**
@@ -115,8 +115,8 @@ private const val ISOLATION_PROBE_TAG = "caret_transition_isolation_probe_canvas
  *   [com.starpiece.docunote.presentation.compose.screens.layers.CursorLayerIsolationAbsenceGuardTest]
  *   의 clip 프로브 레그가 양성으로 증명한다).
  *
- * 그래서 이 두 조상에 "격리 원소 부재" 를 단언하는 것은 유지 가능한 불변식이 아니다 — 검출되는
- * 원소가 회귀의 표면이 아니라 설계가 요구한 layer 이기 때문이다. 조상 layer 는 latch 표면이
+ * 그래서 이 두 조상에 "격리 원소 부재" 를 단언하는 것은 유지 가능한 불변식이 아니다 — 거기 있는
+ * layer 는 회귀의 표면이 아니라 설계가 요구한 layer 이기 때문이다. 조상 layer 는 latch 표면이
  * 아니라 **재기록 수신면**이다: caret 의 draw 무효화는 가장 가까운 조상 layer 로 버블해 그 layer
  * 를 재기록시킨다(설계 문면 — `EditorCanvas.kt` 안 Canvas 블록 주석, renderer Spec §17 ADR-0028
  * 행). 노드 자신의 재기록이 자신의 layer 안에서 멈추는 지점, 즉 **caret 노드 자신**이 latch 가

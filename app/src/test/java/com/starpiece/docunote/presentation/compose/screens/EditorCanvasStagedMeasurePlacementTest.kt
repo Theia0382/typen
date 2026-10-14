@@ -73,7 +73,7 @@ import org.robolectric.annotation.Config
  * 각 full-viewport 단계에서 첫 페이지 [EditorCanvasTestTags.CONTENT_ANCHOR] 노드의
  * transform-합성 화면 위치(`LayoutCoordinates.localToRoot`)를 host frame (EditorCanvas root) 기준
  * 으로 환산해 첫 페이지 4-edge 를 직접 측정한다. 이 값은 graphicsLayer 의 scale / translation /
- * transformOrigin pivot **그리고** padded inner Box 의 layout placement 까지 모두 합성된 진짜
+ * pivot **그리고** padded inner Box 의 layout placement 까지 모두 합성된 진짜
  * 화면 좌표다. **4-edge 모두 viewport 안 + 좌우 마진 대칭 AND 상하 마진 대칭** 을 단언한다 —
  * production 이 첫 페이지를 화면 밖으로 보내면 음수 마진으로 그것을 포착한다 (forward 모델
  * 재유도가 못 잡던 결함). graphicsLayer 노드의 root left X(`getUnclippedBoundsInRoot`)는

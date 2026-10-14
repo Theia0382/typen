@@ -1,5 +1,7 @@
 package com.starpiece.docunote.domain.layout
 
+import kotlin.math.ceil
+
 /**
  * Zoom/Pan Transform State (Immutable)
  *
@@ -25,7 +27,7 @@ package com.starpiece.docunote.domain.layout
  * Document Space (EMU coordinates)
  * ```
  *
- * Transform Formulas (graphicsLayer transformOrigin pivot 반영):
+ * Transform Formulas (화면 변환 layer pivot 반영):
  * - Content -> Screen: screenX = (contentX - offsetX) * scale
  * - Screen -> Content: contentX = (screenX - transformOriginX * (1 - scale)) / scale + offsetX
  *   (transformOriginX = 0 default → pivot 미적용)
@@ -532,7 +534,7 @@ data class TransformState(
     /**
      * Apply transform to content coordinates -> screen coordinates (transformOrigin pivot 반영)
      *
-     * [screenToContent] 의 정확한 forward 역이다. graphicsLayer `transformOrigin` pivot 을
+     * [screenToContent] 의 정확한 forward 역이다. 화면 변환 layer 의 pivot(screen px)을
      * 반영하여 round-trip (`content -> screen -> content == content`) 을 보장한다.
      *
      * Formula:
@@ -566,9 +568,9 @@ data class TransformState(
      *
      * @param contentX Content X coordinate (pixels)
      * @param contentY Content Y coordinate (pixels)
-     * @param transformOriginX graphicsLayer transformOrigin X pivot in screen pixels
+     * @param transformOriginX 화면 변환 layer pivot X in screen pixels
      *                         (기본 0f — pivot 미적용).
-     * @param transformOriginY graphicsLayer transformOrigin Y pivot in screen pixels
+     * @param transformOriginY 화면 변환 layer pivot Y in screen pixels
      *                         (기본 0f — pivot 미적용).
      * @return Pair of screen coordinates (screenX, screenY)
      *
@@ -589,9 +591,9 @@ data class TransformState(
      * 가시 영역 content 치수 산출 — `viewport / scale` 단일 권위.
      *
      * scale 이 적용된 viewport 가 덮는 content space 의 가로·세로 크기 (content pixel) 다.
-     * graphicsLayer 의 viewport-padding cover 영역, pan boundary clamp, viewport culling 이
-     * 모두 이 보조량을 소비하므로, 분산 재계산을 차단하기 위해 본 메서드를 단일 산출점으로 둔다
-     * ([graphicsLayerSpec] 내부도 본 메서드를 경유하여 산식이 한 곳에서만 정의된다).
+     * pan boundary clamp, viewport culling, 배치 dim 의 viewport 덮개 사각형이 이 보조량을 소비하므로,
+     * 분산 재계산을 차단하기 위해 본 메서드를 단일 산출점으로 둔다. 변환 layer 를 담는 노드의 여백은
+     * 이 값이 아니라 배율 무관 여백([graphicsLayerSpec] 의 `contentOriginX/Y`)이다.
      *
      * 산식:
      * ```
@@ -615,38 +617,43 @@ data class TransformState(
         Pair(viewportWidthPx / scale, viewportHeightPx / scale)
 
     /**
-     * graphicsLayer 인자 산출 — content px → screen px 정변환의 layer 표현 단일 권위.
+     * 변환 layer 인자 산출 — content px → screen px 정변환의 layer 표현 단일 권위.
      *
-     * Compose `graphicsLayer` (scale / translation / transformOrigin) 합성에 필요한 모든 스칼라를
-     * [GraphicsLayerSpec] 하나로 묶어 반환한다. 점변환 [contentToScreen] (center-pivot, transformOrigin
-     * = Px/Py 공급) 과 동일 변환을 layer 형태로 인코딩하므로, 두 산출이 동일 forward 모델을 공유한다:
+     * 편집 화면 변환 layer(배율 / 이동 / pivot)와 그 layer 를 담는 노드(치수 · content origin 배치)에
+     * 필요한 모든 스칼라를 [GraphicsLayerSpec] 하나로 묶어 반환한다. 점변환 [contentToScreen]
+     * (center-pivot, transformOrigin = Px/Py 공급) 과 동일 변환을 layer 형태로 인코딩하므로, 두 산출이
+     * 동일 forward 모델을 공유한다:
      *
      * ```
      * scaleX/Y      = scale
-     * translationX  = (-offsetX - visibleW) * scale
-     * translationY  = (-offsetY - visibleH) * scale
-     * transformOrigin = (originScreenX / paddedW, originScreenY / paddedH)
+     * margin        = ceil(viewport / MIN_SCALE)          (배율 무관 여백 — 정수 px)
+     * translationX  = (-offsetX - marginW) * scale
+     * translationY  = (-offsetY - marginH) * scale
+     * pivot         = (originScreenX, originScreenY)       (layer-local px)
      *   originScreenX = viewport.width  / 2   (center-pivot screen-px)
      *   originScreenY = viewport.height / 2
+     * contentOrigin = (marginW, marginH)                   (노드 안 content origin 배치)
      * ```
      *
-     * center-pivot pivot `Px = viewport / 2` 가 forward 모델 `screen = (c - offset)*scale + Px*(1-scale)`
-     * 의 scale-불변 중앙 고정을 layer transformOrigin 으로 인코딩한다. padding 보조량
-     * `visibleW/H = viewport / scale` 은 [visibleSize] 단일 산출점을 경유하여 (DRY / SSoT)
-     * padded layer 영역 (viewport 1개분 시각 여유) 산출에 쓰인다.
+     * 노드가 viewport (0, 0) 에 놓이고 content 점 c 가 노드 안 `c + margin` 에 있으므로
+     * `screen = Px + (c + margin - Px) * scale + (-offset - margin) * scale = (c - offset)*scale + Px*(1-scale)`
+     * — 여백 값과 무관하게 forward 모델이 성립한다. 여백을 최소 배율의 가시 치수(`viewport / MIN_SCALE`)
+     * 이상으로 두는 것은 어느 배율에서든 어느 방향으로 밀어도 viewport 안이 노드 범위로 덮이게 하려는
+     * 것이고([visibleSize] `≤ viewport / MIN_SCALE`), 배율과 무관하게 두는 것은 pinch 중 노드 치수 ·
+     * content origin 배치가 바뀌지 않게 하려는 것이다(레이아웃 변화가 없으면 Compose 가 접근성 ·
+     * content capture 에 레이아웃 변화를 알리지 않는다). 여백을 정수로 올리는 것은 content origin
+     * 배치(정수 px)와 이동량이 같은 값을 쓰게 하려는 것이다.
      *
-     * padded 치수는 [maxNodeExtentPx] 로 절사한다 — `min(cumulativeContentPx + 2*visibleSize,
+     * padded 치수는 [maxNodeExtentPx] 로 절사한다 — `min(cumulativeContentPx + 2*margin,
      * maxNodeExtentPx)`. 이 절사는 Compose 노드에 바인딩되는 값에만 적용되는 layout 표현 제약이며,
      * 좌표·pan·입력에 소비되는 원값(cumulativeContentWidthPx/HeightPx 그 자체)에는 영향을 주지
-     * 않는다 — 이 메서드 밖의 소비처는 원값을 그대로 쓴다. 전제(precondition): `maxNodeExtentPx`
-     * 는 어떤 실기기 viewport 한 변보다 크다 — 그래야 `originFractionX/Y`(= `Px/paddedW`,
-     * `Py/paddedH`) 가 1 을 넘지 않는다(절사 발동 여부와 무관하게 fraction ≤ 1 유지).
+     * 않는다 — 이 메서드 밖의 소비처는 원값을 그대로 쓴다. pivot 은 layer-local px 값이라 절사와
+     * 무관하다.
      *
-     * Domain Layer pure — Compose `TransformOrigin` / `Offset` 미반환, Float 스칼라만 보유
-     * ([GraphicsLayerSpec]). Compose 타입 wrapping 및 `IntSize` → Float unwrap 은 presentation 잔류
-     * (DIP). [maxNodeExtentPx] 도 같은 이유로 Float 스칼라 인자다 — 이 값의 유도(Compose
-     * `Constraints` 비트 패킹)는 presentation 이 소유하며, domain 은 "어떤 유한 상한" 이라는
-     * 사실만 안다.
+     * Domain Layer pure — Compose `Offset` 미반환, Float 스칼라만 보유 ([GraphicsLayerSpec]).
+     * Compose 타입 wrapping 및 `IntSize` → Float unwrap 은 presentation 잔류 (DIP).
+     * [maxNodeExtentPx] 도 같은 이유로 Float 스칼라 인자다 — 이 값의 유도(Compose `Constraints` 비트
+     * 패킹)는 presentation 이 소유하며, domain 은 "어떤 유한 상한" 이라는 사실만 안다.
      *
      * @param viewportWidthPx viewport 가로 pixel (Compose `IntSize` 는 호출부에서 unwrap).
      * @param viewportHeightPx viewport 세로 pixel.
@@ -654,7 +661,7 @@ data class TransformState(
      * @param cumulativeContentHeightPx 누적 content 세로 pixel.
      * @param maxNodeExtentPx 노드 치수 한 축의 px 상한 (presentation 소유 — 기본값 없음, 호출부가
      *   항상 명시).
-     * @return graphicsLayer 합성 스칼라 묶음 [GraphicsLayerSpec].
+     * @return 변환 layer 스칼라 묶음 [GraphicsLayerSpec].
      *
      * @see contentToScreen
      * @see GraphicsLayerSpec
@@ -666,23 +673,30 @@ data class TransformState(
         cumulativeContentHeightPx: Float,
         maxNodeExtentPx: Float
     ): GraphicsLayerSpec {
-        val (visibleW, visibleH) = visibleSize(viewportWidthPx, viewportHeightPx)
-        val paddedW = (cumulativeContentWidthPx + 2f * visibleW).coerceAtMost(maxNodeExtentPx)
-        val paddedH = (cumulativeContentHeightPx + 2f * visibleH).coerceAtMost(maxNodeExtentPx)
-        val px = viewportWidthPx / 2f
-        val py = viewportHeightPx / 2f
+        val (marginW, marginH) = coverMargin(viewportWidthPx, viewportHeightPx)
+        val paddedW = (cumulativeContentWidthPx + 2f * marginW).coerceAtMost(maxNodeExtentPx)
+        val paddedH = (cumulativeContentHeightPx + 2f * marginH).coerceAtMost(maxNodeExtentPx)
         return GraphicsLayerSpec(
             scale = scale,
-            translationX = (-offsetX - visibleW) * scale,
-            translationY = (-offsetY - visibleH) * scale,
+            translationX = (-offsetX - marginW) * scale,
+            translationY = (-offsetY - marginH) * scale,
             paddedWidth = paddedW,
             paddedHeight = paddedH,
-            originScreenX = px,
-            originScreenY = py,
-            originFractionX = px / paddedW,
-            originFractionY = py / paddedH
+            contentOriginX = marginW,
+            contentOriginY = marginH,
+            originScreenX = viewportWidthPx / 2f,
+            originScreenY = viewportHeightPx / 2f
         )
     }
+
+    /**
+     * 배율 무관 여백 — `ceil(viewport / MIN_SCALE)` (정수 px 값).
+     *
+     * 최소 배율에서의 가시 치수 이상이라 모든 배율의 가시 치수([visibleSize])를 덮는다.
+     * 소비처는 [graphicsLayerSpec] 하나다.
+     */
+    private fun coverMargin(viewportWidthPx: Float, viewportHeightPx: Float): Pair<Float, Float> =
+        Pair(ceil(viewportWidthPx / MIN_SCALE), ceil(viewportHeightPx / MIN_SCALE))
 
     /**
      * Reverse transform: screen coordinates -> content coordinates
@@ -691,8 +705,8 @@ data class TransformState(
      *
      * ## transformOrigin pivot 반영 inverse
      *
-     * Compose `graphicsLayer` 는 forward transform 을 다음과 같이 적용한다
-     * (`transformOrigin` pivot 포함):
+     * 화면 변환 layer 는 forward transform 을 다음과 같이 적용한다
+     * (pivot 포함):
      *
      * ```
      * screen = (content - offset) * scale + transformOrigin * (1 - scale)
@@ -729,9 +743,9 @@ data class TransformState(
      *
      * @param screenX Screen X coordinate (pixels)
      * @param screenY Screen Y coordinate (pixels)
-     * @param transformOriginX graphicsLayer transformOrigin X pivot in screen pixels
+     * @param transformOriginX 화면 변환 layer pivot X in screen pixels
      *                         (기본 0f — pivot 미적용).
-     * @param transformOriginY graphicsLayer transformOrigin Y pivot in screen pixels
+     * @param transformOriginY 화면 변환 layer pivot Y in screen pixels
      *                         (기본 0f — pivot 미적용).
      * @return Pair of content coordinates (contentX, contentY)
      */
@@ -774,8 +788,8 @@ data class TransformState(
      * @param rectBottomPx content-space 사각형 bottom (pixel).
      * @param viewportWidthPx viewport 가로 pixel.
      * @param viewportHeightPx viewport 세로 pixel.
-     * @param transformOriginX graphicsLayer transformOrigin X pivot in screen pixels.
-     * @param transformOriginY graphicsLayer transformOrigin Y pivot in screen pixels.
+     * @param transformOriginX 화면 변환 layer pivot X in screen pixels.
+     * @param transformOriginY 화면 변환 layer pivot Y in screen pixels.
      * @param paddingFactor 가시 구간 양 가장자리 들여놓기 비율 (기본 [FOLLOW_EDGE_INSET_FACTOR], 두 축
      *   공통). `0f` 이면 여백 없는 raw edge 정렬로 퇴화한다. 유효 범위 `0 ≤ factor < 0.5`.
      * @return (정렬 offsetX, 정렬 offsetY) — 그 축이 이미 여백 밴드 안이면 그 성분은 null.
