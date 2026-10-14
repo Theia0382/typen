@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted |
+| 상태 | Accepted (LOD 표시 A 의 "LOD 는 원본이 아직 메모리에 없을 때만 보인다" 문면과 Decision Outcome 적용 형태 3항의 편집 화면 이미지 몫 — [ADR-0247](/Decisions/ADR-0247-편집화면원본이미지비트맵은그리기밖에서디코드하고준비전에는LOD를그린다) 로 부분 대체 · 상주 범위 C 와 "정지 화면은 언제나 원본 · 배율별 LOD 없음" 은 유효) |
 | 결정일 | 2026-10-09 |
 | 이슈 | DOCUNOTE-345 |
 | 관련 모듈 | Element Control (Application — 상주 관리), Rendering (원본 / LOD 해석), Layout (가시 페이지 산출), Export, Library (썸네일) |
