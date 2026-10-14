@@ -662,7 +662,7 @@ fun updateSelectedImageStyle(style: ImageStyle)
 ```kotlin
 interface ImageRenderer {
     fun render(canvas: Canvas, element: ImageElement, mediaContext: RenderMediaContext)
-    fun renderHandles(canvas: Canvas, element: ImageElement, chrome: ResolvedHandleChrome)
+    fun renderHandles(canvas: Canvas, element: ImageElement, chrome: ResolvedHandleChrome, mediaContext: RenderMediaContext)
     fun renderCropPreview(
         canvas: Canvas,
         element: ImageElement,
@@ -690,8 +690,7 @@ interface ImageRenderer {
 
 ```kotlin
 class ImageRendererImpl(
-    private val imageBitmapCache: ImageBitmapCache,
-    private val dpi: Float
+    private val imageBitmapCache: ImageBitmapCache
 ) : ImageRenderer
 ```
 
@@ -700,7 +699,8 @@ class ImageRendererImpl(
 | 의존 | 역할 |
 |------|------|
 | `imageBitmapCache` | Bitmap LRU 캐시 (생성자 주입) |
-| `dpi` | 화면 DPI (EMU -> Pixel 변환용) |
+
+dpi 는 생성 인자가 아니라 세 진입점(`render` · `renderHandles` · `renderCropPreview`)이 받는 매체 문맥의 `dpi` 다 — 아래 환산의 `dpi` 는 모두 그 값이다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/image/rendering/ImageRendererImpl.kt:ImageRendererImpl`
 
@@ -713,7 +713,7 @@ class ImageRendererImpl(
 5. **렌더링**: Bitmap 존재 시 `Canvas.drawBitmap(bitmap, src, dstRect, bitmapPaint)`, null 시 placeholder 렌더링
 6. **테두리** (`style.border` non-null 시, bitmap non-null 분기 한정): `drawBitmap` 직후 `LinePaintConfigurator.configure(borderPaint, border, dpi)` -> `Canvas.drawRect(dstRect, borderPaint)`
    - `withElementTransform` 블록 내부 — 회전된 이미지의 테두리가 자동 회전 정합
-   - 두께는 Points -> `CoordinateSystem.pointToPixel` (생성자 주입 `dpi`) 변환 — `LinePaintConfigurator` 가 단일 변환 지점 (§5.5). Editor / PDF / Thumbnail / ephemeral 매체가 동일 본문을 공유 (DPI 만 매체별 주입)
+   - 두께는 Points -> `CoordinateSystem.pointToPixel` (매체 문맥의 `dpi`) 변환 — `LinePaintConfigurator` 가 단일 변환 지점 (§5.5). Editor / PDF / Thumbnail / ephemeral 매체가 동일 본문을 공유 (DPI 만 매체 문맥마다 다름)
    - `STROKE` `drawRect` 는 stroke 중심 정렬 — Shape 외곽선 / HandleRenderer 와 동일 거동
 
 #### 5.2.2 Placeholder 렌더링 [목표 설계]
@@ -1031,7 +1031,7 @@ graph LR
 |--------|----------|--------|------|
 | `ImageEngine` | `factory` | ViewModelModule | `ImageEngineImpl()` (stateless, builder-only) |
 | `ImageBitmapCache` | `single` | ViewModelModule | process 전역 1 인스턴스 |
-| `ImageRendererImpl` | `factory` | ViewModelModule | `parametersOf(imageBitmapCache, dpi)` |
+| `ImageRendererImpl` | `factory` | ViewModelModule | `parametersOf(imageBitmapCache)` — dpi 는 렌더 시점의 매체 문맥에서 읽는다 |
 | `ImageViewModel` | `viewModel` | ViewModelModule | `parametersOf(editorViewModel, dpi)`, `imageLodEncoder = get()` |
 | `ImageLodEncoder` | `single` | PresentationModule | `BitmapImageLodEncoder()` — 직렬화기(DataModule)와 `ImageViewModel` 이 같은 인스턴스를 받는다 |
 | `EditorDependencies` | `scoped` | ViewModelModule | `imageEngine`, `imageRenderer`, `screenOriginalBitmaps`(이미지 렌더러가 쓰는 `ImageBitmapCache` 와 같은 인스턴스) 포함 |
@@ -1105,6 +1105,7 @@ graph LR
 | [ADR-0238](/Decisions/ADR-0238-렌더파이프라인은문서만그리고화면표시효과는형제레이어가그린다) | 직접 — §5.2.2 디코딩 불가 원본의 대체 표시가 문서 렌더(모든 매체)에 든다는 귀속의 근거 |
 | [ADR-0239](/Decisions/ADR-0239-원본으로만그리는매체의이미지디코드메모리부족은출력실패다) | 직접 — §2.7 표의 `get` · `getLod` 메모리 부족 예외, §5.2.1 의 매체별 메모리 부족 처분, §5.2.2 의 대체 표시 귀속, §5.3 7 단계의 근거. ADR-0219 적용 형태 4항을 PDF · 썸네일 매체에 한해 부분 대체. 적용 형태 2항의 편집 화면 원본 디코드 몫은 ADR-0247 이 부분 대체(LOD 유지) |
 | [ADR-0247](/Decisions/ADR-0247-편집화면원본이미지비트맵은그리기밖에서디코드하고준비전에는LOD를그린다) | 직접 — §2.7 표의 `screenOriginal` · `ScreenOriginalBitmaps`, §5.2.1 화면 이미지의 원본 · LOD 선택(원본 비트맵 준비 여부) · 화면 원본 디코드 메모리 부족은 LOD 유지, §5.2.2 대체 표시의 화면 손상 확정, §5.3 화면 원본 디코드 작업자 · 보존 범위 · 실패 기억 · 세대 — ADR-0217 LOD 표시 문면 · ADR-0219 4항 · ADR-0239 2항의 편집 화면 몫을 부분 대체 |
+| [ADR-0255](/Decisions/ADR-0255-렌더경로의dpi는매체문맥하나에서읽고렌더러는dpi를생성인자로받지않는다) | 직접 — §5.1 `renderHandles` 의 매체 문맥 인자, §5.2 생성 인자 없는 `ImageRendererImpl` 과 테두리 두께 환산의 dpi, §7 DI 등록 — 렌더 경로의 dpi 는 매체 문맥 하나에서 읽고 렌더러는 dpi 를 생성 인자로 받지 않는다 |
 
 ## 11. 관련 코드 위치 [계약]
 

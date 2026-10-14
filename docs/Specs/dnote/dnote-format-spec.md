@@ -1207,7 +1207,7 @@ JSON:
 
 | 타입 | 필드 | 의미 |
 |------|------|------|
-| `RectEMU` | `left` / `top` / `right` / `bottom` | EMU 단위 (`Long`). Page 좌상단 = `(0, 0)` 기준 절대 좌표. 생성자 자체는 `right >= left && bottom >= top` 를 강제하지 않으며(opt-in `validate()`/`isValid()` 로만 검사), 실사용 산출 경로(`StrokeElement.create` 등 min/max 기반 factory)가 이를 자연 만족시킵니다 |
+| `RectEMU` | `left` / `top` / `right` / `bottom` | EMU 단위 (`Long`). Page 좌상단 = `(0, 0)` 기준 절대 좌표. `RectEMU` 는 `right >= left && bottom >= top` 를 검사하지 않으며(값 범위 검증이 없다 — 음수는 owner page 밖 돌출), 실사용 산출 경로(`StrokeElement.create` 등 min/max 기반 factory)가 이를 자연 만족시킵니다 |
 | `PointEMU` | `x` / `y` | EMU 단위 (`Long`) |
 
 좌표 단위는 EMU (`Long`). `width` / `height` / `centerX` / `centerY` 는 `RectEMU` 의 파생 속성으로, 직렬화에는 포함되지 않습니다 (`right - left` 등으로 reader 가 도출).
