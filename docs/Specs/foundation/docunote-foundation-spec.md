@@ -217,7 +217,7 @@ ViewModel 은 `koinViewModel` 로 얻는다(Library 화면의 상태 보유자, 
 
 ### 4.2 앱 수명 상태의 크기 상한 [목표 설계]
 
-앱 수명 single 이 보유하는 상태는 크기 상한을 가진다 — 한 프로세스에서 거친 문서 · 조작의 수에 비례해 끝없이 늘지 않는다. 근거는 메모리 품질 목표([Overview](/Overview) §1.2 — 같은 회차 Library 유휴 대비 증분 PSS, [ADR-0251](/Decisions/ADR-0251-메모리품질목표의지표는Library유휴대비증분PSS이고수치는기준선뒤에정한다))다.
+앱 수명 single 이 보유하는 상태는 크기 상한을 가진다 — 한 프로세스에서 거친 문서 · 조작의 수에 비례해 끝없이 늘지 않는다. 근거는 메모리 품질 목표([Overview](/Overview) §1.2 — 같은 회차 Library 유휴 대비 증분 PSS 512 MiB 이하, [ADR-0251](/Decisions/ADR-0251-메모리품질목표의지표는Library유휴대비증분PSS이고수치는기준선뒤에정한다))다.
 
 현행 상태 보유 single 은 모두 크기 한계를 가진다(§4.1). 상한의 형태(개수 · 바이트 · 수명 단위)는 이 규칙이 정하지 않는다. 획 · 이미지 원본은 앱 수명 single 이 보유하지 않는다 — 문서와 한 쌍인 본문 저장소(편집 세션 · Library 단발 연산의 수명)가 원본 키를 약하게 쥐고 고정하므로, 원본 키를 쥔 값의 도달성으로 산다([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12.4). 이미지 LOD 인코더(`ImageLodEncoder` single)는 상태를 갖지 않는다.
 
