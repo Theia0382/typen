@@ -368,9 +368,11 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
      * ERASER 커서 draw 본체([drawEraserCursorContent]) — owner 원점(X·Y) 가산 + 히트 반경 그대로
      * 소비를 한 단언 안에서 동시 검사한다.
      *
-     * **기대값 규율**: 중심 · 반경 기대값은 [CoordinateSystem.emuToPixel] 단일 변환 리터럴을 허용한다 —
-     * 금지 대상은 누적 loop 재유도·프로덕션 산출점 재호출이지 단일 변환이 아니다([ownerP2OriginPx] 와
-     * 동형). 중심 · 원점 · 반경이 한 인자 [dpi] 를 쓰므로 세 값이 같은 dpi 위에서 동시 성립한다.
+     * **기대값 규율**: 중심 · 반경 기대값은 손계산 float32 리터럴이다 — 중심 합성(환산 + owner 원점 가산)이
+     * 곧 검사 대상이라 그 산식을 테스트 안에서 다시 세우지 않는다. 손계산(dpi 160, 1 px = 914,400 ÷ 160 EMU):
+     * 중심 x = 500,000 EMU → 87.48906 px + [ownerP2LeftPx] 195.27557 = 282.76465, 중심 y = 300,000 EMU →
+     * 52.493435 px + [ownerP2TopPx](A4 높이 10,692,000 EMU → 1870.8661 px) = 1923.3595, 반경 101,600 EMU →
+     * 17.777777 px. 중심 · 원점 · 반경이 한 인자 [dpi] 를 쓰므로 세 값이 같은 dpi 위에서 동시 성립한다.
      */
     @Test
     fun inkPreview_eraserCursor_drawsAtOwnerOriginWithHitRadius() {
@@ -381,9 +383,9 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
             center = PointEMU(500_000L, 300_000L),
             radiusEmu = 101_600L
         )
-        val expectedCenterX = CoordinateSystem.emuToPixel(cursor.center.x, dpi) + ownerP2LeftPx
-        val expectedCenterY = CoordinateSystem.emuToPixel(cursor.center.y, dpi) + ownerP2TopPx
-        val expectedRadiusPx = CoordinateSystem.emuToPixel(cursor.radiusEmu, dpi)
+        val expectedCenterX = 282.76465f
+        val expectedCenterY = 1923.3595f
+        val expectedRadiusPx = 17.777777f
 
         drawEraserCursorContent(
             canvas = canvas,

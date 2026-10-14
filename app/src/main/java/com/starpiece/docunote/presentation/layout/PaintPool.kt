@@ -337,7 +337,6 @@ class PaintPool(
         // half-point 단위 정책은 TextFormat.getFontSizeInPoints() 에서
         // 단일 진실 공급원으로 응집. 변경 시 TextFormat 1 곳만 수정.
         val fontSizeInPoints = format.getFontSizeInPoints()
-        // dpi 필드 직접 사용 (getDPI() 호출 불필요)
         paint.textSize = fontSizeInPoints * (dpi / CoordinateSystem.POINTS_PER_INCH)
 
         // 색상 설정

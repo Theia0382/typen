@@ -923,7 +923,8 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
      * CTG-EQ: P1 등식 가드 — **기록된 `scale` 인자**(production 산출) × 독립 리터럴 페이지
      * 높이 `841.8898f` == 비트맵 높이 독립 리터럴 `560.0f` (±0.01). 리터럴×리터럴 항등식이
      * 아니라 좌변이 실제로 recording-canvas 가 관측한 production 값이라는 점이 핵심이다.
-     * 72f DPI 파생 증명 자체는 TRSF-DPI-1 소유 — 본 가드는 세로 binding 등식만 확인한다.
+     * 썸네일 래스터 dpi 72 자체는 CTG-DPI-1 의 72dpi page-local 리터럴이 봉인한다 — 본 가드는 세로 binding
+     * 등식만 확인한다.
      *
      * # pre-fix RED
      *

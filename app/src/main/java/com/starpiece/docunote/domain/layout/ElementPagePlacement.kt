@@ -31,7 +31,7 @@ import kotlin.math.sqrt
  * # 좌표
  *
  * 받는 사각형(경계 함수가 내는 사각형 포함)은 모두 같은 owner 페이지 기준 page-local EMU 이고, 변위는
- * EMU 다. 페이지 밖 좌표(음수 포함)를 그대로 받는다 — [RectEMU.validate] 를 호출하지 않는다.
+ * EMU 다. 페이지 밖 좌표(음수 포함)를 그대로 받는다 — 좌표 값의 부호 · 크기를 검사하지 않는다.
  *
  * # Domain Layer 순수성
  *

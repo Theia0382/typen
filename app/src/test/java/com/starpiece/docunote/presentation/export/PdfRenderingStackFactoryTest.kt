@@ -34,13 +34,12 @@ import org.robolectric.annotation.Config
  *
  * # ThumbnailRenderingStackFactoryTest 와의 차이
  *
- * D1=B 재구성 이후 두 factory 모두 `targetDPI = 72f` 를 쓰고 `create(document)` 로
+ * 두 factory 모두 `targetDPI = 72f` 를 쓰고 `create(document)` 로
  * 동일 시그니처다 — DPI 값 자체는 더 이상 구분점이 아니다. 실질 차이는 산출 표면과
- * companion 상수 소유뿐이다: 본 테스트는 `PdfRenderingStackFactory.PDF_DPI`(PDF 페이지
- * point 좌표계), [ThumbnailRenderingStackFactoryTest] 는
- * `ThumbnailRenderingStackFactory.THUMBNAIL_DPI`(비트맵 pixel 좌표계)를 각각 독립
- * companion 상수로 검증한다 (Library → Export 횡단 의존 금지, 두 상수는 값만 같고
- * SSoT 는 별개).
+ * companion 상수 소유뿐이다: `PdfRenderingStackFactory.PDF_DPI`(PDF 페이지 point 좌표계)와
+ * `ThumbnailRenderingStackFactory.THUMBNAIL_DPI`(비트맵 pixel 좌표계)는 각 팩토리가 따로 소유한다
+ * (Library → Export 횡단 의존 금지, 두 상수는 값만 같고 SSoT 는 별개). 두 스택 모두 dpi 를 들지
+ * 않으므로 두 팩토리 테스트는 dpi 를 단언하지 않는다.
  *
  * @see PdfRenderingStackFactory
  * @see com.starpiece.docunote.presentation.library.thumbnail.ThumbnailRenderingStackFactoryTest

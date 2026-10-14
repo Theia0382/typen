@@ -280,8 +280,9 @@ interface ViewportCalculator {
      * 커서 추종과 Undo/Redo 되돌림 노출의 공통 산출점이다. 두 페이지 배열 축 모두 가로 · 세로 양축으로
      * 움직인다.
      *
-     * 사각형 px = page 원점([pageOriginContentPx][InputCoordinateResolver.pageOriginContentPx] 의 2D 값) +
-     * `emuLongToPixel(rectPageLocal 의 네 변, dpi)` (page 치수 환산과 동일 dpi 권위).
+     * 사각형 px = 위치 계산 권위 [pageLocalRectToContentPx][com.starpiece.docunote.presentation.layout.pageLocalRectToContentPx]
+     * 로 rectPageLocal 을 page 원점([pageOriginContentPx][InputCoordinateResolver.pageOriginContentPx] 의 2D 값)
+     * 위에 놓은 content px(page 치수 환산과 같은 dpi).
      * [TransformState.bringRectIntoViewOffset] 에 사각형 px + viewport 크기 +
      * [ViewportPivot.center][com.starpiece.docunote.presentation.layout.ViewportPivot.center] pivot 을
      * 전달해 축별 정렬 offset 을 얻고, 이탈한 축의 offset 만 바꾼 뒤(scale 보존) [constrainTransform] 으로
