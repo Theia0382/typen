@@ -7,7 +7,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
-import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.model.RectPx
 import com.starpiece.docunote.domain.layout.model.SelectionFragment
 import com.starpiece.docunote.presentation.rendering.PageViewport
@@ -38,19 +37,19 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
  *
  * @param fragments 조합 중인 글자 범위의 줄 사각형 단편(page-local EMU, 호출자가 질의해 hoist 한 결과).
  * @param pageViewports 현재 가시 영역 안 [PageViewport] list.
- * @param positionCalculator page-local EMU → content px 변환 SSoT(`documentToScreenRect`).
+ * @param dpi 매체 래스터 DPI — 원점을 낸 콘텐츠 캔버스의 dpi 와 같은 값.
  * @param modifier Compose [Modifier] (호출자가 크기 · Z 슬롯을 정한다).
  */
 @Composable
 fun ComposingUnderlineLayer(
     fragments: List<SelectionFragment>,
     pageViewports: List<PageViewport>,
-    positionCalculator: PositionCalculator,
+    dpi: Float,
     modifier: Modifier = Modifier
 ) {
-    val segments = remember(fragments, pageViewports, positionCalculator) {
+    val segments = remember(fragments, pageViewports, dpi) {
         computeComposingUnderlineSegments(
-            computeSelectionScreenRects(fragments, pageViewports, positionCalculator),
+            computeSelectionScreenRects(fragments, pageViewports, dpi),
             EditingMarkStyle.STROKE_WIDTH_PX
         )
     }

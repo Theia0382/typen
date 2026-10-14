@@ -16,8 +16,6 @@ import com.starpiece.docunote.domain.image.ImageEngineImpl
 import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
-import com.starpiece.docunote.domain.layout.PositionCalculator
-import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
 import com.starpiece.docunote.domain.shape.ShapeEngine
 import com.starpiece.docunote.domain.shape.ShapeEngineImpl
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
@@ -259,19 +257,6 @@ val viewModelModule = module {
  */
  factory { (paintPool: PaintPool) ->
  AndroidTextMeasurement(paintPool)
- }
-
- /**
- * PositionCalculator Factory
- *
- * 좌표 변환을 담당합니다.
- *
- * @param screenDensity 화면 밀도
- */
- factory<PositionCalculator> { (screenDensity: Float) ->
- PositionCalculatorImpl(
- screenDensity = screenDensity
- )
  }
 
  /**
@@ -545,7 +530,6 @@ val viewModelModule = module {
  val layoutEngine: LayoutEngine = get { parametersOf(textMeasurement, lineBreaker) }
  // 재-layout 채택 — 이 scope 의 문서 SSoT 는 laid-out 산출이다.
  val laidOutDocument = layoutEngine.layoutDocument(document)
- val positionCalculator: PositionCalculator = get { parametersOf(screenDensity) }
  // [ShapeEngine] / [ImageEngine] — builder-only 책임
  // (Document mutation 은 EditorEngine.execute 4-step transaction 흡수).
  val shapeEngine: ShapeEngine = get()
@@ -592,7 +576,6 @@ val viewModelModule = module {
  rasterPaintPool = rasterPaintPool,
  textMeasurement = textMeasurement,
  textRenderer = textRendererImpl,
- positionCalculator = positionCalculator,
  layoutEngine = layoutEngine,
  shapeEngine = shapeEngine,
  imageEngine = imageEngine,

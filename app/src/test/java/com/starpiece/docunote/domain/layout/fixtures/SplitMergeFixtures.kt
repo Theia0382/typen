@@ -92,7 +92,7 @@ internal object SplitMergeFixtures {
      * 1,000,000 EMU 로 모든 paragraph 가 단일 PermanentPage fit 영역 안.
      *
      * heightEmu 가 너무 크지 않도록 1,000,000 으로 잡음 — Merge 의 `deltaY` 평행 이동 후 좌표가
-     * `MAX_EMU_COORDINATE` (100,000,000) 안에 들어가게 보장.
+     * 작은 값으로 남는다.
      */
     fun largePageSettings(): PageSettings = PageSettings(
         pageSize = PageSize(widthEmu = 10_000_000L, heightEmu = 1_000_000L),

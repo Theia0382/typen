@@ -1,11 +1,8 @@
 package com.starpiece.docunote.presentation.export
 
 import com.starpiece.docunote.domain.document.model.Document
-import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
-import com.starpiece.docunote.domain.layout.PositionCalculator
-import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
 import com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer
 import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
 import com.starpiece.docunote.presentation.layout.AndroidLineBreaker
@@ -52,7 +49,7 @@ import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
  *
  * # 격리 보장
  *
- * Editor 의 활성 [RenderingPipeline] / [PositionCalculator] / [LayoutEngine]
+ * Editor 의 활성 [RenderingPipeline] / [LayoutEngine]
  * 인스턴스를 직접 재사용하면 viewport / screenSize / scale 상태가 오염됩니다.
  * 본 팩토리는 [create] 호출마다 격리된 새 인스턴스 그래프를 생성하여 동시성/멱등성을
  * 보장합니다.
@@ -69,9 +66,7 @@ import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
  * 실코드 기준 3 계층으로 나뉜다:
  *
  * - **1 계층 — `targetDPI` 직접 주입 (4 곳, 래스터 축)**: 래스터 [PaintPool] /
- *   [HandwritingRenderer] / [ShapeRendererImpl] / [ImageRendererImpl] (생성자 인자). 부가로
- *   [PositionCalculatorImpl] 은 `screenDensity = targetDPI / DEFAULT_DENSITY_DPI` 등식 역산
- *   주입 → `getDPI() = screenDensity × 160 = targetDPI` 자동 정합. [AndroidTextMeasurement]
+ *   [HandwritingRenderer] / [ShapeRendererImpl] / [ImageRendererImpl] (생성자 인자). [AndroidTextMeasurement]
  *   는 `targetDPI` 가 아니라 측정 [PaintPool] (`PaintPool.measurement`, 정준 DPI)에서
  *   생성한다 — 별도 소유
  * - **2 계층 — 간접 (PaintPool 경유)**: [TextRendererImpl] — `TextRendererImpl(rasterPaintPool)`
@@ -98,7 +93,6 @@ import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
  * | 산출 표면 | Bitmap (400×560 px 고정, fit 은 호출자 [com.starpiece.docunote.presentation.library.thumbnail.CanvasThumbnailGenerator] 소유) | PDF 페이지 (pageWidthPt × pageHeightPt, [PdfExporterImpl] 소유) |
  * | 출력 | Bitmap → WEBP_LOSSY | PDF text/path operator |
  * | 좌표 단위 | pixel | point |
- * | screenDensity | `DpiConstants.dpiToDensity(targetDPI)` (역산 derive) | `DpiConstants.dpiToDensity(targetDPI)` (동일 헬퍼) |
  *
  * # FontResolver
  *
@@ -109,7 +103,7 @@ import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
  * # 격리 컴포넌트 (호출마다 신규 인스턴스)
  *
  * - [PaintPool], [TextRendererImpl], [AndroidTextMeasurement], [AndroidLineBreaker]
- * - [LayoutEngineImpl], [PositionCalculatorImpl]
+ * - [LayoutEngineImpl]
  * - [HandwritingRenderer], [ShapeRendererImpl], [ImageRendererImpl], [BackgroundRendererImpl]
  * - [DefaultPageRenderer], [RenderingPipelineImpl]
  *
@@ -123,11 +117,6 @@ import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
  * // 진입점 — RenderMediaContext 로 매체 차이 표현, page-local 좌표 정렬 호출자 책임.
  * // 렌더 대상은 항상 stack.document (create 내부에서 이미 재-layout 됐다).
  * ```
- *
- * # DPI SSoT
- *
- * `DEFAULT_DENSITY_DPI = 160f` 등 density 상수는 [DpiConstants.DEFAULT_DENSITY_DPI] /
- * [DpiConstants.dpiToDensity] SSoT 를 사용합니다.
  *
  * @property fontResolver [FontResolver] ([PaintPool] 의존성, 앱 내장 폰트 + fallback chain)
  *
@@ -165,7 +154,6 @@ class PdfRenderingStackFactory(
     fun create(document: Document): PdfRenderingStack {
         // === SSoT: PDF 경로의 래스터 DPI 는 본 변수에서 파생 (측정 DPI 는 CanonicalLayoutDpi 별도 소유) ===
         val targetDPI: Float = PDF_DPI                                       // 72f — 진실의 단일 공급원
-        val virtualScreenDensity: Float = DpiConstants.dpiToDensity(targetDPI)  // 0.45f (= 72 / 160)
 
         // ThumbnailRenderingStackFactory 시그니처 1:1 미러링 (의존성 순서 동일)
         val measurementPaintPool = PaintPool.measurement(fontResolver)
@@ -181,9 +169,6 @@ class PdfRenderingStackFactory(
         // 재-layout 을 렌더 스택 조립 이전으로 — 이 스택의 렌더 대상은 laid-out 문서 하나만이다
         // (표시 경계 자기정합, ADR-0038).
         val laidOutDocument = layoutEngine.layoutDocument(document)
-        val positionCalculator: PositionCalculator = PositionCalculatorImpl(
-            screenDensity = virtualScreenDensity, // SSoT 에서 derive (0.45f) → getDPI() = 72f
-        )
 
         // 5 sub-renderer 인스턴스 (interface 정합)
         val handwritingRenderer = HandwritingRenderer(targetDPI)
@@ -207,7 +192,6 @@ class PdfRenderingStackFactory(
         return PdfRenderingStack(
             pipeline = pipeline,
             layoutEngine = layoutEngine,
-            positionCalculator = positionCalculator,
             document = laidOutDocument,
         )
     }

@@ -26,7 +26,6 @@ import com.starpiece.docunote.domain.document.model.PageSize
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.StackingTier
 import com.starpiece.docunote.domain.layout.PageFlowAxis
-import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.compose.components.ModeHintBannerTestTags
@@ -154,7 +153,6 @@ class EditorCanvasImagePlacementWiringTest : BaseTest() {
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { recording.delegate },
                     inputCoordinateResolverFor = { recording },
-                    positionCalculator = mockk<PositionCalculator>(relaxed = true),
                     imageViewModel = imageViewModel,
                     imageRenderer = mockk<ImageRenderer>(relaxed = true),
                     modifier = Modifier.requiredSize(

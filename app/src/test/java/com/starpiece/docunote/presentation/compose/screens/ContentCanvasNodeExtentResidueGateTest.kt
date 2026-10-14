@@ -17,9 +17,9 @@ import java.io.File
  *   거친 파생값만 받는다.
  * - **F2** — 제거된 `EditorInputLayer` 크기 modifier `layerWidthHeightModifier` 가 `main`·`test`
  *   어디에도 남지 않아야 한다(입력 레이어는 viewport 전체를 hit-test 한다).
- * - **F3** — 제거된 `CoordinateValidator.MAX_SCREEN_DIMENSION` DEBUG 상한 방어가 `main` 에 남지
- *   않아야 한다. 단 `requireValidPixelCoordinate` 함수 자체는 NaN/Infinite 검증으로 존치이므로
- *   그 선언이 정확히 1건 있어야 한다(범위 초과 삭제를 막는 역방향 pin).
+ * - **F3** — 제거된 `CoordinateValidator.MAX_SCREEN_DIMENSION` DEBUG 상한 방어와, 프로덕션 호출자 없이
+ *   남아 있다 삭제된 `requireValidPixelCoordinate` 선언이 `main` 에 남지 않아야 한다(px 좌표 값 검증은
+ *   [com.starpiece.docunote.domain.layout.CoordinateSystem.pixelToEMU] 의 인라인 NaN/Infinite 검사가 맡는다).
  * - **F4** — 자식 시각 Layer 전부 + `EditorCanvas` 의 CONTENT_CANVAS 본문이 자기 노드의 DrawScope
  *   크기(`size`/`drawContext`/`center`/`clipRect`/`clipPath`)를 읽지 않는다는 구조 family 판정.
  *   denylist 가 아니라 family 정규식이며, 허용 예외는 개수까지 pin 한다. 자식 시각 Layer 는 고정
@@ -214,15 +214,14 @@ class ContentCanvasNodeExtentResidueGateTest {
     }
 
     @Test
-    fun `F3 - MAX_SCREEN_DIMENSION 은 main 에 없고 requireValidPixelCoordinate 선언은 정확히 1건 존치한다`() {
+    fun `F3 - MAX_SCREEN_DIMENSION 과 requireValidPixelCoordinate 선언이 main 에 없다`() {
         val maxScreenDimensionHits = mainFiles.flatMap { linesMatching(it, MAX_SCREEN_DIMENSION_REGEX) }
         assertWithMessage(residueMessage("F3 MAX_SCREEN_DIMENSION", maxScreenDimensionHits))
             .that(maxScreenDimensionHits).isEmpty()
 
         val declarationHits = mainFiles.flatMap { linesMatching(it, REQUIRE_VALID_PIXEL_COORDINATE_DECL_REGEX) }
-        assertWithMessage(
-            countMessage("F3 requireValidPixelCoordinate 선언 존치", EXPECTED_REQUIRE_VALID_PIXEL_COORDINATE_DECLS, declarationHits)
-        ).that(declarationHits).hasSize(EXPECTED_REQUIRE_VALID_PIXEL_COORDINATE_DECLS)
+        assertWithMessage(residueMessage("F3 requireValidPixelCoordinate 선언", declarationHits))
+            .that(declarationHits).isEmpty()
     }
 
     @Test
@@ -452,8 +451,7 @@ class ContentCanvasNodeExtentResidueGateTest {
 
         // ---- F3 ----
         private val MAX_SCREEN_DIMENSION_REGEX = Regex("""MAX_SCREEN_DIMENSION""")
-        private val REQUIRE_VALID_PIXEL_COORDINATE_DECL_REGEX = Regex("""inline fun requireValidPixelCoordinate""")
-        private const val EXPECTED_REQUIRE_VALID_PIXEL_COORDINATE_DECLS = 1
+        private val REQUIRE_VALID_PIXEL_COORDINATE_DECL_REGEX = Regex("""fun requireValidPixelCoordinate""")
 
         // ---- F4 ----
         /**

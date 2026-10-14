@@ -1,57 +1,18 @@
 package com.starpiece.docunote.domain.layout
 
-import com.starpiece.docunote.BuildConfig
-
 /**
- * 좌표 검증 유틸리티 (중앙화)
+ * 좌표 환산 입력의 DPI 검증.
  *
- * 모든 좌표 변환 및 hit test에서 사용하는 검증 로직을 중앙화합니다.
+ * EMU ↔ px 환산([CoordinateSystem.emuToPixel] · [CoordinateSystem.pixelToEMU] ·
+ * [CoordinateSystem.pointsToPixels])이 받는 DPI 가 유효한 값인지 검사한다 — DPI 가 0 · NaN · 무한이면
+ * 환산이 무한대나 NaN 을 내므로 환산 진입에서 거부한다.
  *
- * **설계 원칙**:
- * - DRY: 검증 로직 중복 제거
- * - Fail Fast: 유효하지 않은 입력은 즉시 거부
- * - 성능: Inline 함수로 호출 오버헤드 제거
- * - 명확성: 구체적인 에러 메시지 제공
+ * 좌표 값 자체(EMU · px)의 부호나 크기는 검사하지 않는다 — page-local EMU 는 owner page 왼쪽 · 위로
+ * 돌출한 element 에서 음수가 정상이고, page 크기의 상한은 domain 이 강제하지 않는다.
  *
- * **사용 예**:
- * ```kotlin
- * fun pixelToEMU(pixel: Float, dpi: Float): Long {
- *     CoordinateValidator.requireValidPixelCoordinate(pixel, "pixel")
- *     val validDpi = CoordinateValidator.requireValidDPI(dpi)
- *     // ... 변환 로직
- * }
- * ```
- *
- *
- * @see PositionCalculator
  * @see CoordinateSystem
  */
 internal object CoordinateValidator {
-
-    // ========================================================================
-    // 상수 정의 (CoordinateSystem과 공유)
-    // ========================================================================
-
-    /**
-     * EMU 좌표 최대값
-     *
-     * 문서 좌표계에서 허용하는 최대 EMU 값입니다.
-     *
-     * **계산 근거**:
-     * - A4 용지: 21cm × 29.7cm = 7,560,000 × 10,692,000 EMU
-     * - 4K 태블릿 (3840×2160 @ 320 DPI): 약 6,858,000 × 3,858,000 EMU
-     * - 안전 최대값: 100,000,000 EMU (약 277.8cm, 2,777.8mm)
-     *
-     * **의미**: 문서 좌표는 0 이상, 100,000,000 이하여야 합니다.
-     *
-     * **왜 이렇게 큰 마진?**:
-     * - 미래 대형 디스플레이 대비
-     * - 문서 내 요소 배치 유연성
-     * - 안전 마진으로 예기치 않은 값 포착
-     *
-     * @see requireValidEMU
-     */
-    const val MAX_EMU_COORDINATE: Long = 100_000_000L
 
     /**
      * DPI 최소값
@@ -89,96 +50,6 @@ internal object CoordinateValidator {
      */
     const val MAX_DPI: Float = 800f
 
-    // ========================================================================
-    // Inline 검증 함수 (성능 최적화)
-    // ========================================================================
-
-    /**
-     * 픽셀 좌표 검증
-     *
-     * 화면 픽셀 좌표가 유효한지 검증합니다.
-     * NaN 과 Infinite 를 거부합니다. 값의 크기 상한은 두지 않습니다.
-     *
-     * **검증 항목**:
-     * - ✅ NaN 거부 (항상)
-     * - ✅ Infinite 거부 (항상)
-     *
-     * **성능 노트**: Inline 함수로 구현하여 호출 오버헤드가 없습니다.
-     * 렌더링 루프에서 매 프레임 수백 번 호출되므로 성능 최적화가 중요합니다.
-     *
-     * @param value 검증할 픽셀 좌표 (단위 = 픽셀)
-     * @param name 파라미터 이름 (에러 메시지용)
-     * @throws IllegalArgumentException value가 NaN 또는 Infinite인 경우
-     *
-     * @see requireValidEMU
-     * @see requireValidDPI
-     *
-     * 현재 프로덕션 호출자 없음 (향후 입력 경로 진입점용 계약).
-     *
-     * **사용 예**:
-     * ```kotlin
-     * CoordinateValidator.requireValidPixelCoordinate(screenX, "screenX")
-     * CoordinateValidator.requireValidPixelCoordinate(screenY, "screenY")
-     * // 이제 screenX, screenY는 유효함이 보장됨
-     * ```
-     */
-    inline fun requireValidPixelCoordinate(value: Float, name: String) {
-        require(!value.isNaN()) {
-            "$name must not be NaN: $value"
-        }
-        require(!value.isInfinite()) {
-            "$name must not be Infinite: $value"
-        }
-    }
-
-    /**
-     * EMU 좌표 검증
-     *
-     * 문서 EMU 좌표가 유효한지 검증합니다.
-     * 음수 및 비정상적으로 큰 EMU 값을 거부합니다.
-     *
-     * **검증 항목**:
-     * - ✅ 음수 거부 (항상)
-     * - ✅ MAX_EMU_COORDINATE 초과 거부 (DEBUG 빌드만)
-     *
-     * **Document Space 정의**: 문서 좌표계는 정의상 음수 좌표가 없습니다.
-     * 원점(0, 0)은 문서 좌측 상단이며, 모든 좌표는 0 이상이어야 합니다.
-     *
-     * **성능 노트**: Inline 함수로 구현하여 호출 오버헤드가 없습니다.
-     *
-     * @param value 검증할 EMU 좌표
-     * @param name 파라미터 이름 (에러 메시지용)
-     * @throws IllegalArgumentException value가 음수이거나 (DEBUG 빌드에서) MAX_EMU_COORDINATE를 초과하는 경우
-     *
-     * @see MAX_EMU_COORDINATE
-     * @see requireValidPixelCoordinate
-     * @see requireValidDPI
-     *
-     * **사용 예**:
-     * ```kotlin
-     * fun documentToScreenPixel(emuX: Long, emuY: Long): PointPx {
-     *     CoordinateValidator.requireValidEMU(emuX, "emuX")
-     *     CoordinateValidator.requireValidEMU(emuY, "emuY")
-     *     // 이제 emuX, emuY는 0 이상임이 보장됨
-     *     // ...
-     * }
-     * ```
-     *
-     */
-    inline fun requireValidEMU(value: Long, name: String) {
-        // 항상 수행 (크래시 방지)
-        require(value >= 0) {
-            "$name must be non-negative: $value"
-        }
-
-        // DEBUG 빌드에서만 최대값 검증
-        if (BuildConfig.DEBUG) {
-            require(value <= MAX_EMU_COORDINATE) {
-                "$name exceeds maximum EMU coordinate ($MAX_EMU_COORDINATE): $value"
-            }
-        }
-    }
-
     /**
      * DPI 검증 (강화 버전)
      *
@@ -203,17 +74,13 @@ internal object CoordinateValidator {
      *
      * @see MIN_DPI
      * @see MAX_DPI
-     * @see requireValidPixelCoordinate
-     * @see requireValidEMU
      *
      * **사용 예**:
      * ```kotlin
-     * fun pixelToEMU(pixel: Float, dpi: Float): Int {
-     *     CoordinateValidator.requireValidPixelCoordinate(pixel, "pixel")
-     *     val validDpi = CoordinateValidator.requireValidDPI(dpi)
+     * fun emuToPixel(emu: Long, dpi: Float): Float {
+     *     val validDpi = CoordinateValidator.requireValidDPI(dpi, "dpi")
      *     // 이제 dpi는 72~800 범위임이 보장됨
-     *     val emuPerPixel = EMU_PER_INCH / validDpi
-     *     return (pixel * emuPerPixel).toInt()
+     *     return emu.toFloat() * (validDpi / EMU_PER_INCH.toFloat())
      * }
      * ```
      */

@@ -30,7 +30,6 @@ import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.PageFlowAxis
-import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.image.cache.ScreenOriginalBitmaps
 import com.starpiece.docunote.presentation.input.InputMode
@@ -69,7 +68,6 @@ class EditorCanvasOriginalBitmapRetentionTest : BaseTest() {
 
     private fun host() {
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
         composeTestRule.setContent {
             val density = LocalDensity.current
             val size = Modifier.requiredSize(with(density) { 2000.toDp() }, with(density) { 1400.toDp() })
@@ -80,7 +78,6 @@ class EditorCanvasOriginalBitmapRetentionTest : BaseTest() {
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
                     screenOriginalBitmaps = bitmaps,
                     modifier = size
                 )

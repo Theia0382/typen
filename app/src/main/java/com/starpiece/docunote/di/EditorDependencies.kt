@@ -4,7 +4,6 @@ import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.layout.ITextMeasurement
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.PageFlowAxis
-import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.image.ImageEngine
 import com.starpiece.docunote.domain.shape.ShapeEngine
 import com.starpiece.docunote.presentation.image.cache.ScreenOriginalBitmaps
@@ -39,7 +38,6 @@ import com.starpiece.docunote.presentation.rendering.ViewportCalculator
  * ├── PaintPool.raster ← (dpi)
  * ├── AndroidTextMeasurement ← (measurementPaintPool)
  * ├── TextRendererImpl ← (rasterPaintPool) // [TextRenderer] interface 표준 구현
- * ├── PositionCalculator ← (screenDensity)
  * ├── LayoutEngine ← (TextMeasurement, LineBreaker, LayoutCacheConfig)
  * ├── ShapeEngine ← (Document)
  * ├── ImageEngine ← (Document)
@@ -58,7 +56,6 @@ import com.starpiece.docunote.presentation.rendering.ViewportCalculator
  * (위와 동일 원칙).
  * @property textMeasurement 텍스트 측정기 ([measurementPaintPool] 경유)
  * @property textRenderer 텍스트 렌더러 ([TextRendererImpl] — 표준 구현, [rasterPaintPool] 경유)
- * @property positionCalculator 좌표 변환
  * @property layoutEngine 레이아웃 계산기
  * @property shapeEngine 도형 CRUD 엔진
  * @property imageEngine 이미지 CRUD 엔진
@@ -81,7 +78,6 @@ data class EditorDependencies(
  val rasterPaintPool: PaintPool,
  val textMeasurement: ITextMeasurement,
  val textRenderer: TextRendererImpl,
- val positionCalculator: PositionCalculator,
  val layoutEngine: LayoutEngine,
  val shapeEngine: ShapeEngine,
  val imageEngine: ImageEngine,

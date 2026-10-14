@@ -98,7 +98,6 @@ object CoordinateSystem {
      * 용도:
      * - 폰트 크기를 픽셀로 변환 시 표준 기준값
      * - Points → Inch → EMU 변환 체인의 중간 단위
-     * - PositionCalculator에서 타이포그래피 계산에 사용
      */
     const val POINTS_PER_INCH = 72f
 
@@ -121,9 +120,7 @@ object CoordinateSystem {
      * - **하드코딩 금지**: `160f` 또는 `160.0f` 직접 사용 금지. 본 const 또는 [DpiConstants] 헬퍼 사용.
      * - 변경 시 영향: 모든 EMU 변환 default + density 등식 + 화면 렌더링 시각 결과.
      *   PDF Export / Library 썸네일의 `targetDPI`(둘 다 72f, 값만 같고 독립 companion 상수)는
-     *   본 const 에서 파생되지 않는다. 두 매체가 주입하는 screenDensity 는
-     *   [DpiConstants.dpiToDensity] 를 거치므로 본 const 를 쓰지만, `getDPI() = density × 160`
-     *   등식에서 상쇄되어 시각 결과는 본 const 값과 무관하다.
+     *   본 const 에서 파생되지 않는다.
      * - 본 const 는 어디까지나 **래스터** 변환 default 다. 텍스트 줄바꿈 측정 격자는 이 값과
      *   완전히 별개인 정준 DPI 상수(`com.starpiece.docunote.presentation.layout.CanonicalLayoutDpi.DPI`,
      *   72f 고정, 측정 풀 전용)를 쓴다 — 두 상수는 매체·density 변경에도 서로 영향을 주지 않는다.
@@ -156,7 +153,6 @@ object CoordinateSystem {
      * - pixel이 NaN 또는 Infinite인 경우
      * - dpi가 NaN, Infinite이거나 유효 범위(72~800) 밖인 경우
      *
-     * @see CoordinateValidator.requireValidPixelCoordinate
      * @see CoordinateValidator.requireValidDPI
      * @see emuToPixel
      *

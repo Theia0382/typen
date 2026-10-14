@@ -1,11 +1,8 @@
 package com.starpiece.docunote.presentation.library.thumbnail
 
 import com.starpiece.docunote.domain.document.model.Document
-import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
-import com.starpiece.docunote.domain.layout.PositionCalculator
-import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
 import com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer
 import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
 import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
@@ -27,7 +24,7 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
  *
  * # 책임
  *
- * Editor 의 활성 [RenderingPipeline] / [PositionCalculator] / [LayoutEngine] 인스턴스를
+ * Editor 의 활성 [RenderingPipeline] / [LayoutEngine] 인스턴스를
  * 직접 재사용하면 viewport / screenSize / scale 상태가 오염될 위험이 있다.
  * 본 팩토리는 [create] 호출마다 격리된 새 인스턴스 그래프를 생성하여 동시성/멱등성을 보장한다.
  *
@@ -55,8 +52,6 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
  *   `targetDPI` 가 아니라 측정 [PaintPool] (`PaintPool.measurement`, 정준 DPI)에서 생성한다
  *   — 별도 소유
  * - 2계층 — [TextRendererImpl] → DPI 를 직접 받지 않고 래스터 [PaintPool] 경유로 간접 반영
- * - [PositionCalculatorImpl] → `screenDensity = DpiConstants.dpiToDensity(targetDPI)` 로
- *   등식 역산 주입 → `getDPI() = screenDensity × 160 = targetDPI` 자동 정합
  * - 3계층 — [BackgroundRendererImpl] / [DefaultPageRenderer] / [RenderingPipelineImpl] → DPI 자체
  *   미보유. 호출 시점에 [com.starpiece.docunote.presentation.rendering.RenderMediaContext.dpi]
  *   를 통해 매체별 DPI 가 흡수됩니다.
@@ -76,7 +71,7 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
  *
  * 호출 시마다 새로 생성되는 인스턴스:
  * - [PaintPool], [TextRendererImpl], [AndroidTextMeasurement], [AndroidLineBreaker]
- * - [LayoutEngineImpl], [PositionCalculatorImpl]
+ * - [LayoutEngineImpl]
  * - [HandwritingRenderer], [ShapeRendererImpl], [ImageRendererImpl], [BackgroundRendererImpl]
  * - [DefaultPageRenderer], [RenderingPipelineImpl]
  *
@@ -129,7 +124,6 @@ class ThumbnailRenderingStackFactory(
     fun create(document: Document): ThumbnailRenderingStack {
         // === SSoT: 썸네일 경로의 래스터 DPI 는 본 변수에서 파생 (측정 DPI 는 CanonicalLayoutDpi 별도 소유) ===
         val targetDPI: Float = THUMBNAIL_DPI                                    // 72f — 진실의 단일 공급원
-        val virtualScreenDensity: Float = DpiConstants.dpiToDensity(targetDPI)  // 0.45f (= 72 / 160)
 
         // PdfRenderingStackFactory 시그니처 1:1 미러링 (의존성 순서 동일)
         val measurementPaintPool = PaintPool.measurement(fontResolver)
@@ -145,9 +139,6 @@ class ThumbnailRenderingStackFactory(
         // 재-layout 을 렌더 스택 조립 이전으로 — 이 스택의 렌더 대상은 laid-out 문서 하나만이다
         // (표시 경계 자기정합, ADR-0038).
         val laidOutDocument = layoutEngine.layoutDocument(document)
-        val positionCalculator: PositionCalculator = PositionCalculatorImpl(
-            screenDensity = virtualScreenDensity, // SSoT 에서 derive (0.45f) → getDPI() = 72f
-        )
 
         // 5 sub-renderer 인스턴스 (interface 정합)
         val handwritingRenderer = HandwritingRenderer(targetDPI)
@@ -171,7 +162,6 @@ class ThumbnailRenderingStackFactory(
         return ThumbnailRenderingStack(
             pipeline = pipeline,
             layoutEngine = layoutEngine,
-            positionCalculator = positionCalculator,
             document = laidOutDocument,
         )
     }
@@ -195,14 +185,11 @@ class ThumbnailRenderingStackFactory(
  *
  * @property pipeline 격리된 [RenderingPipeline] 인스턴스
  * @property layoutEngine 격리된 [LayoutEngine] 인스턴스 ([RenderingPipeline] 과 의존성 공유)
- * @property positionCalculator 격리된 [PositionCalculator] 인스턴스 (`getDPI() ==`
- *   [ThumbnailRenderingStackFactory.THUMBNAIL_DPI]) — [document] 와 동일 인스턴스를 hold
  * @property document [create] 인자를 [layoutEngine]`.layoutDocument` 로 재-layout 한 산출
  *   — 이 스택의 유일한 렌더 대상
  */
 data class ThumbnailRenderingStack(
     val pipeline: RenderingPipeline,
     val layoutEngine: LayoutEngine,
-    val positionCalculator: PositionCalculator,
     val document: Document,
 )

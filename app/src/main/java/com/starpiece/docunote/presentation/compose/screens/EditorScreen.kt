@@ -1750,11 +1750,6 @@ fun EditorScreen(
                     viewportCalculatorFor = editorDependencies::viewportCalculatorFor,
                     inputCoordinateResolverFor = editorDependencies::inputCoordinateResolverFor,
                     pageFlowAxis = pageFlowAxis,
-                    //   EditorCanvas 가 CursorLayer / InkPreviewLayer (ERASER 분기) 의
-                    //   EMU → pixel 변환 SSoT 로 PositionCalculator 에 위임한다.
-                    //   editorDependencies.positionCalculator 를 직접 cascading 한다
-                    //   (EditorDependencies 의 동일 인스턴스 활용).
-                    positionCalculator = editorDependencies.positionCalculator,
                     handwritingViewModel = handwritingViewModel,
                     cursor = cursor,
                     editorViewModel = editorViewModel,

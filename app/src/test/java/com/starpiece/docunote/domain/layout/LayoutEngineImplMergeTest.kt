@@ -97,7 +97,7 @@ class LayoutEngineImplMergeTest {
      * EphemeralPage 자동 생성하지 않도록). MockSingleLineBreaker 의 lineHeight = 50,000 EMU.
      *
      * heightEmu = 1,000,000 — 모든 paragraph fit 보장 + Test 5 의 translated overlay 좌표가
-     * MAX_EMU_COORDINATE (100,000,000) 안에 들어가도록.
+     * 작은 값으로 남도록.
      */
     private fun largePageSettings(): PageSettings = PageSettings(
         pageSize = PageSize(widthEmu = 10_000_000L, heightEmu = 1_000_000L),

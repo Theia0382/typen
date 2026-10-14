@@ -53,7 +53,6 @@ import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.PageFlowAxis
-import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.presentation.compose.toolbar.DocumentColorSnapshot
 import com.starpiece.docunote.presentation.image.cache.ScreenOriginalBitmaps
 import com.starpiece.docunote.presentation.input.InputMode
@@ -124,7 +123,6 @@ class EditorCanvasColorSnapshotProviderTest : BaseTest() {
         screenOriginalBitmaps: ScreenOriginalBitmaps? = null,
     ) {
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
         composeTestRule.setContent {
             val density = LocalDensity.current
             if (attached.value) {
@@ -140,7 +138,6 @@ class EditorCanvasColorSnapshotProviderTest : BaseTest() {
                             renderingPipeline = NoOpRenderingPipeline(),
                             viewportCalculatorFor = { viewportManager },
                             inputCoordinateResolverFor = { viewportManager },
-                            positionCalculator = positionCalculator,
                             editorViewModel = editorViewModel,
                             screenOriginalBitmaps = screenOriginalBitmaps,
                             onDocumentColorSnapshotProviderChanged = { notifications += it },
@@ -153,7 +150,6 @@ class EditorCanvasColorSnapshotProviderTest : BaseTest() {
                             renderingPipeline = NoOpRenderingPipeline(),
                             viewportCalculatorFor = { viewportManager },
                             inputCoordinateResolverFor = { viewportManager },
-                            positionCalculator = positionCalculator,
                             modifier = size
                         )
                     }

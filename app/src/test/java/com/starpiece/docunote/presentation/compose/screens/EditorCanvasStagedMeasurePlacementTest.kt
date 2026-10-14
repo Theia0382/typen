@@ -32,7 +32,6 @@ import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.PageFlowAxis
-import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
 import com.starpiece.docunote.presentation.rendering.fixtures.NoOpRenderingPipeline
@@ -280,8 +279,6 @@ class EditorCanvasStagedMeasurePlacementTest : BaseTest() {
         val loadedDocument = buildSinglePagePortraitA4Document()
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
-
         val editorCanvasRootX = AtomicReference<Float>(Float.NaN)
         val editorCanvasRootY = AtomicReference<Float>(Float.NaN)
         var currentDoc by mutableStateOf(emptyDocument)
@@ -297,7 +294,6 @@ class EditorCanvasStagedMeasurePlacementTest : BaseTest() {
                     renderingPipeline = pipeline,
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = null,
                     editorViewModel = null,
@@ -370,8 +366,6 @@ class EditorCanvasStagedMeasurePlacementTest : BaseTest() {
         val document = buildSinglePagePortraitA4Document()
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
-
         var densityCaptured = Float.NaN
         val editorCanvasRootX = AtomicReference<Float>(Float.NaN)
         val editorCanvasRootY = AtomicReference<Float>(Float.NaN)
@@ -393,7 +387,6 @@ class EditorCanvasStagedMeasurePlacementTest : BaseTest() {
                     renderingPipeline = pipeline,
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
                     // 모든 ViewModel/Renderer = null → 시각 Layer / EditorInputLayer 진입 0 (DI 불요).
                     handwritingViewModel = null,
                     cursor = null,

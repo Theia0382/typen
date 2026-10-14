@@ -30,7 +30,6 @@ import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.PageFlowAxis
-import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.presentation.compose.screens.editor.PageNavigationGuardHarness
 import com.starpiece.docunote.presentation.input.InputMode
@@ -213,8 +212,6 @@ class NodeExtentBudgetFitFloorGuardTest : BaseTest() {
         val documentState = mutableStateOf(documentN1)
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
-
         composeTestRule.setContent {
             val density = LocalDensity.current
             val document by documentState
@@ -230,7 +227,6 @@ class NodeExtentBudgetFitFloorGuardTest : BaseTest() {
                     renderingPipeline = pipeline,
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = null,
                     editorViewModel = null,
@@ -277,8 +273,6 @@ class NodeExtentBudgetFitFloorGuardTest : BaseTest() {
         val document = buildDocument(pageCount = DYNAMIC_LEG_PAGE_COUNT, pageHeightPx = DYNAMIC_LEG_PAGE_HEIGHT_PX)
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
-
         val hostSizeState = mutableStateOf(IntSize(3_000, 7_000))
 
         composeTestRule.setContent {
@@ -296,7 +290,6 @@ class NodeExtentBudgetFitFloorGuardTest : BaseTest() {
                     renderingPipeline = pipeline,
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = null,
                     editorViewModel = null,
@@ -389,8 +382,6 @@ class NodeExtentBudgetFitFloorGuardTest : BaseTest() {
     private fun hostFitFloor(document: Document) {
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val pipeline = NoOpRenderingPipeline()
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
-
         composeTestRule.setContent {
             val density = LocalDensity.current
             Box(
@@ -405,7 +396,6 @@ class NodeExtentBudgetFitFloorGuardTest : BaseTest() {
                     renderingPipeline = pipeline,
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = null,
                     editorViewModel = null,

@@ -83,7 +83,6 @@ import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.layout.GraphicsLayerSpec
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.PageFlowAxis
-import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.ViewportAnchor
 import com.starpiece.docunote.domain.layout.ViewportHoldAnchor
@@ -348,12 +347,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *   snapshot 에서 함께 바꾼다 — "새 축 + 옛 변환" 프레임이 없다. 전환은 문서 편집이 아니며(명령 ·
  *   Undo · 자동 저장 무관) 점프와 같은 사용자 변형 래치를 세운다. 문서가 바뀌면 적용 축은 이 값으로
  *   다시 시작한다. 기본값은 [DefaultPageFlowAxisPolicy.INITIAL].
- * @param positionCalculator [PositionCalculator] 인스턴스. [CursorLayer] 의 caret EMU →
- *   content space pixel 변환 위임의 SSoT 이자, [InkPreviewLayer] 의 ERASER 시각 커서 중심 변환
- *   ([PositionCalculator.documentToScreenPixel]) + 그 커서 반경의 dpi 권위
- *   ([PositionCalculator.getDPI]) SSoT — 두 Layer 모두 실사용한다.
- *   [com.starpiece.docunote.di.EditorDependencies.positionCalculator] 가 caller (EditorScreen)
- *   를 통해 cascading.
  * @param layoutEngine [LayoutEngine] 인스턴스. 본문 상단에서 단일 산출점으로 hoist 되는
  *   caret 위치([LayoutEngine.resolveCaretPosition])의 질의 대상 — 모드 무관 상시 산출이며 그
  *   결과를 TextInput branch 의 [CursorLayer] 가 인자로 소비한다. nullable — null 시 caret 미해상
@@ -524,7 +517,6 @@ fun EditorCanvas(
     renderingPipeline: RenderingPipeline,
     viewportCalculatorFor: (PageFlowAxis) -> ViewportCalculator,
     inputCoordinateResolverFor: (PageFlowAxis) -> InputCoordinateResolver,
-    positionCalculator: PositionCalculator,
     pageFlowAxis: PageFlowAxis = DefaultPageFlowAxisPolicy.INITIAL,
     handwritingViewModel: HandwritingViewModel? = null,
     cursor: Cursor? = null,
@@ -2037,7 +2029,7 @@ fun EditorCanvas(
                         SelectionLayer(
                             fragments = selectionFragments,
                             pageViewports = viewportPages,
-                            positionCalculator = positionCalculator,
+                            dpi = dpi,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .zIndex(2.8f)
@@ -2050,7 +2042,7 @@ fun EditorCanvas(
                         SelectionHandleLayer(
                             fragments = selectionFragments,
                             pageViewports = viewportPages,
-                            positionCalculator = positionCalculator,
+                            dpi = dpi,
                             scaleProvider = { transformState.scale },
                             modifier = Modifier
                                 .fillMaxSize()
@@ -2065,7 +2057,7 @@ fun EditorCanvas(
                         ComposingUnderlineLayer(
                             fragments = composingFragments,
                             pageViewports = viewportPages,
-                            positionCalculator = positionCalculator,
+                            dpi = dpi,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .zIndex(2.95f)
@@ -2087,9 +2079,7 @@ fun EditorCanvas(
                             cursor = cursor,
                             caretPosition = caretPosition,
                             pageViewports = viewportPages,
-                            // caretRect 의 EMU → content space pixel 변환을 PositionCalculator
-                            //   에 위임한다 (좌표 변환 SSoT 단일화 + DIP).
-                            positionCalculator = positionCalculator,
+                            dpi = dpi,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .zIndex(3f)
@@ -2127,10 +2117,6 @@ fun EditorCanvas(
                     inputCoordinateResolver = inputCoordinateResolver,
                     dpi = dpi,
                     penConfig = penConfig,
-                    // ERASER 시각 커서 중심 변환([PositionCalculator.documentToScreenPixel]) +
-                    //   그 커서 반경의 dpi 권위([PositionCalculator.getDPI]) — 중심·반경이 한
-                    //   권위를 소비해야 "커서 원 = 실제 지워지는 범위" 가 성립한다.
-                    positionCalculator = positionCalculator,
                     modifier = Modifier
                         .fillMaxSize()
                         .zIndex(2f)
@@ -2288,7 +2274,6 @@ fun EditorCanvas(
             RevealHighlightLayer(
                 highlight = revealHighlight,
                 pageViewports = viewportPages,
-                positionCalculator = positionCalculator,
                 dpi = dpi,
                 shapeRenderer = shapeRenderer,
                 mediaContext = mediaContext,

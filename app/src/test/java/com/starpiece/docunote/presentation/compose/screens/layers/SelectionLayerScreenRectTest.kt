@@ -3,7 +3,6 @@ package com.starpiece.docunote.presentation.compose.screens.layers
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.PageId
-import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
 import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.SelectionFragment
@@ -16,14 +15,14 @@ import org.robolectric.RobolectricTestRunner
 /**
  * T-P4 — [computeSelectionScreenRects] 좌표 산식 검증(리터럴 오라클).
  *
- * `PositionCalculatorImpl` 는 실 프로덕션 구현을 그대로 쓰되(변환 산식 재유도 금지 대상은
+ * 위치 계산은 실 프로덕션 함수를 그대로 쓰되(변환 산식 재유도 금지 대상은
  * `ViewportManager` 의 cumulativeTop 산출부다), 기대 픽셀 값은 dpi 160 전제 하에서 미리 계산한
  * 상수로 고정한다 — `160 / 914_400`(EMU_PER_INCH) = pixelPerEMU, `emu * pixelPerEMU` = px.
  */
 @RunWith(RobolectricTestRunner::class)
 class SelectionLayerScreenRectTest : BaseTest() {
 
-    private val positionCalculator = PositionCalculatorImpl(screenDensity = 1.0f)
+    private val dpi = 160f
 
     /** 1,000,000 EMU / 500,000 EMU 를 dpi 160 으로 미리 계산한 리터럴(허용 오차 0.01px). */
     private val rightPx = 174.97813f
@@ -41,7 +40,7 @@ class SelectionLayerScreenRectTest : BaseTest() {
         val result = computeSelectionScreenRects(
             fragments = listOf(fragment),
             pageViewports = listOf(page1Viewport),
-            positionCalculator = positionCalculator
+            dpi = dpi
         )
 
         assertThat(result).hasSize(1)
@@ -71,7 +70,7 @@ class SelectionLayerScreenRectTest : BaseTest() {
         val result = computeSelectionScreenRects(
             fragments = listOf(fragmentOnPage1, fragmentOnPage2),
             pageViewports = pageViewports,
-            positionCalculator = positionCalculator
+            dpi = dpi
         )
 
         assertThat(result).hasSize(2)
@@ -111,7 +110,7 @@ class SelectionLayerScreenRectTest : BaseTest() {
         val result = computeSelectionScreenRects(
             fragments = listOf(fragment),
             pageViewports = listOf(pageViewport),
-            positionCalculator = positionCalculator
+            dpi = dpi
         )
 
         assertThat(result).hasSize(1)
@@ -134,7 +133,7 @@ class SelectionLayerScreenRectTest : BaseTest() {
         val result = computeSelectionScreenRects(
             fragments = listOf(fragmentOffViewport),
             pageViewports = listOf(page1Viewport),
-            positionCalculator = positionCalculator
+            dpi = dpi
         )
 
         assertThat(result).isEmpty()
@@ -148,7 +147,7 @@ class SelectionLayerScreenRectTest : BaseTest() {
         val result = computeSelectionScreenRects(
             fragments = emptyList(),
             pageViewports = listOf(page1Viewport),
-            positionCalculator = positionCalculator
+            dpi = dpi
         )
 
         assertThat(result).isEmpty()

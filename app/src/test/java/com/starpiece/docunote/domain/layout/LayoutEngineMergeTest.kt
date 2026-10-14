@@ -75,8 +75,7 @@ class LayoutEngineMergeTest {
      * LayoutEngineImpl 인스턴스 생성 — single line breaker + 단순 text measurement.
      *
      * MockSingleLineBreaker 의 lineHeight = 50,000 EMU. SplitMergeFixtures 의 largePageSettings
-     * (heightEmu = 1,000,000) 으로 모든 paragraph fit 보장. Merge 후 deltaY 평행 이동 후 좌표가
-     * `MAX_EMU_COORDINATE` (100,000,000) 안에 들어감.
+     * (heightEmu = 1,000,000) 으로 모든 paragraph fit 보장.
      */
     private fun newEngine(): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),

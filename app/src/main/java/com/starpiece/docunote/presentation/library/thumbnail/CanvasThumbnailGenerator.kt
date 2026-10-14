@@ -148,7 +148,7 @@ class CanvasThumbnailGenerator(
      *   mock [Canvas] 를 넘긴다.
      * @param document 렌더링 대상 문서 — 첫 페이지([Document.pages] 의 첫 원소)만 그린다.
      *   호출자는 반드시 `stack.document` 를 넘긴다. 재-layout 전 원본을 넘기면 [stack] 이
-     *   보유한 `positionCalculator` 의 laid-out 문서와 렌더 대상이 갈려 교차 엔진 경계
+     *   보유한 `layoutEngine` 의 격자로 재-layout 된 문서와 렌더 대상이 갈려 교차 엔진 경계
      *   불일치가 재발한다.
      * @param stack [ThumbnailRenderingStackFactory.create] 가 생성한 격리 스택.
      * @param bodies [document] 의 원본 본문 조회 — 렌더는 원본으로만 그린다.
@@ -165,7 +165,7 @@ class CanvasThumbnailGenerator(
         if (firstPage != null) {
             // 래스터(EMU→px) 변환 전용 dpi — 텍스트 줄바꿈은 stack 생성 시 정준 DPI 측정
             // 풀로 이미 재-layout 되어 있으므로 이 값과 무관하다.
-            val dpi = stack.positionCalculator.getDPI()
+            val dpi = ThumbnailRenderingStackFactory.THUMBNAIL_DPI
             val mediaContext = RenderMediaContext(
                 target = RenderTarget.Thumbnail,
                 dpi = dpi,

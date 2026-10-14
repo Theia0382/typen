@@ -13,7 +13,6 @@ import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.createSimpleDocument
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.editor.Cursor
-import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.RectEMU
@@ -161,8 +160,6 @@ class CursorLayerIsolationAbsenceGuardTest : BaseTest() {
             rect = RectEMU(left = 0L, top = 0L, right = 100_000L, bottom = 200_000L),
             baselineOffsetEmu = 160_000L
         )
-
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
         val pageViewports = listOf(PageViewport(page = page, pageOriginContentPx = PointPx.ORIGIN))
 
         composeTestRule.setContent {
@@ -170,7 +167,7 @@ class CursorLayerIsolationAbsenceGuardTest : BaseTest() {
                 cursor = cursor,
                 caretPosition = caretPosition,
                 pageViewports = pageViewports,
-                positionCalculator = positionCalculator
+                dpi = 160f
             )
         }
         composeTestRule.waitForIdle()

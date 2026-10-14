@@ -29,7 +29,6 @@ import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.StackingTier
-import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.compose.screens.EditorCanvas
 import com.starpiece.docunote.presentation.input.InputMode
@@ -312,7 +311,6 @@ class EditorElementRecompositionScopeGuardTest : BaseTest() {
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { ViewportManagerImpl(it) },
                     inputCoordinateResolverFor = { ViewportManagerImpl(it) },
-                    positionCalculator = mockk<PositionCalculator>(relaxed = true),
                     imageViewModel = imageViewModel,
                     imageRenderer = mockk<ImageRenderer>(relaxed = true),
                     modifier = size

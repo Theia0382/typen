@@ -29,7 +29,6 @@ import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.PageFlowAxis
-import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
@@ -55,7 +54,7 @@ import org.robolectric.annotation.Config
  * # 무엇을 재는가
  *
  * 실 [EditorCanvas] 를 [layoutEngine]·VM 전부 null(`EditorCanvasRealHostingPlacementTest.kt:189-232`
- * 하네스와 동형 — [NoOpRenderingPipeline] + relaxed mock [PositionCalculator])로 호스팅하고, 페이지
+ * 하네스와 동형 — [NoOpRenderingPipeline])로 호스팅하고, 페이지
  * 개수만 다른 N-페이지 문서를 태워 [EditorCanvasTestTags.GRAPHICS_LAYER_BOX](①)의 padded 고정 크기 측정
  * (`Constraints.fixed`)이 Compose `Constraints` 축쌍 비트 예산(절사 도입 전 자연 상한)을 넘는 지점을
  * 실측한다.
@@ -493,8 +492,6 @@ private fun hostAndMeasure(
     viewportHeightPx: Float
 ): NodeExtentMeasurement {
     val pipeline = NoOpRenderingPipeline()
-    val positionCalculator = mockk<PositionCalculator>(relaxed = true)
-
     composeTestRule.setContent {
         val density = LocalDensity.current
         Box(
@@ -509,7 +506,6 @@ private fun hostAndMeasure(
                 renderingPipeline = pipeline,
                 viewportCalculatorFor = { viewportManager },
                 inputCoordinateResolverFor = { viewportManager },
-                positionCalculator = positionCalculator,
                 handwritingViewModel = null,
                 cursor = null,
                 editorViewModel = null,

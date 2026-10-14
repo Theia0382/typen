@@ -28,7 +28,6 @@ import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.PageFlowAxis
-import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.layout.ViewportPivot
@@ -329,7 +328,6 @@ class EditorCanvasFirstPageAnchorEntryZoomMatrixTest : BaseTest() {
         viewportManager: ViewportManagerImpl
     ): FirstPageMeasurement {
         val pipeline = NoOpRenderingPipeline()
-        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
         val hostPosition = AtomicReference<Offset>(Offset.Unspecified)
 
         composeTestRule.setContent {
@@ -346,7 +344,6 @@ class EditorCanvasFirstPageAnchorEntryZoomMatrixTest : BaseTest() {
                     renderingPipeline = pipeline,
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = null,
                     editorViewModel = null,

@@ -30,7 +30,6 @@ import com.starpiece.docunote.domain.image.ImageEngineImpl
 import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.PageFlowAxis
-import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.ShapeEngineImpl
@@ -205,7 +204,6 @@ class EditorCanvasReleaseGateInstrumentedTest {
         recordingPipeline = RecordingRenderingPipeline()
         recordingShapeRenderer = RecordingShapeRenderer(ShapeRendererImpl(dpi))
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
-        val positionCalculator = PositionCalculatorImpl(composeTestRule.density.density)
 
         composeTestRule.setContent {
             val document by editorViewModel.document.collectAsState()
@@ -216,7 +214,6 @@ class EditorCanvasReleaseGateInstrumentedTest {
                     renderingPipeline = recordingPipeline,
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    positionCalculator = positionCalculator,
                     handwritingViewModel = null,
                     cursor = null,
                     editorViewModel = editorViewModel,

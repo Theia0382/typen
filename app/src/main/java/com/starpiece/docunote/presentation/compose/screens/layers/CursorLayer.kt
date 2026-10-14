@@ -12,7 +12,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import com.starpiece.docunote.domain.editor.Cursor
-import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.presentation.rendering.PageViewport
 import kotlinx.coroutines.delay
@@ -37,7 +36,7 @@ private const val CARET_BLINK_HALF_PERIOD_MS = 500L
  *    hoist 해 [caretPosition] 인자로 넘긴다(본 Layer 는 질의하지 않는다 — DRY: 동일 질의를 caller
  *    가 다른 목적으로도 재사용하는 소비 site 가 늘어나도 프로덕션 호출 site 는 1곳으로 유지).
  * 2. **page-local EMU → content space pixel 변환** — [computePageLocalScreenRects] 단일 호출로
- *    위임한다(page 원점 가산 + [PositionCalculator.documentToScreenRect] 를 그 함수 안에서 수행 —
+ *    위임한다(page 원점 위 위치 계산을 그 함수 안에서 수행 —
  *    본 Layer 본문에는 좌표 산식이 없다). 본 Layer 는 sub-Box 의 자식으로 placement 되어
  *    layout-local = content space 가 정합한다.
  *
@@ -103,16 +102,12 @@ private const val CARET_BLINK_HALF_PERIOD_MS = 500L
  * @param pageViewports 현재 가시 영역 안 [PageViewport] list ([com.starpiece.docunote.presentation.rendering.ViewportCalculator.getPageViewports]
  *   결과). 본 Layer 는 caret 의 displayPage 가 본 list 안에 있을 때만 표시 — viewport 외 caret
  *   은 자연 culling.
- * @param positionCalculator [PositionCalculator] 인스턴스. caret 의 page-local EMU rect 를
- *   content space pixel rect 로 변환할 때
- *   `documentToScreenRect(caretRect)` 단일 호출의 SSoT — 기존 `CoordinateSystem.emuToPixel` 직접
- *   호출 폐기. EditorCanvas 가 [com.starpiece.docunote.di.EditorDependencies.positionCalculator]
- *   를 caller 로 cascading 한다.
+ * @param dpi 매체 래스터 DPI — 원점을 낸 콘텐츠 캔버스의 dpi 와 같은 값. EditorCanvas 가 자기
+ *   `dpi` 를 넘긴다.
  * @param modifier Compose [Modifier] (호출자 EditorCanvas 가 [Modifier.fillMaxSize] 등으로 layout
  *   결정).
  *
  * @see com.starpiece.docunote.domain.layout.LayoutEngine.resolveCaretPosition
- * @see PositionCalculator.documentToScreenRect
  * @see CaretPosition
  * @see PageViewport
  * @see com.starpiece.docunote.presentation.compose.screens.EditorCanvas
@@ -122,19 +117,17 @@ fun CursorLayer(
     cursor: Cursor,
     caretPosition: CaretPosition,
     pageViewports: List<PageViewport>,
-    positionCalculator: PositionCalculator,
+    dpi: Float,
     modifier: Modifier = Modifier
 ) {
     // Step 2·3 — page-local EMU → content space pixel 변환 (page culling 포함).
     //   computePageLocalScreenRects 하나로 위임한다 — pageViewports 안에 caretPosition.pageId 와
     //   일치하는 PageViewport 가 없으면(viewport 외 page) 빈 list 를 반환해 caret 표시 0 이 된다.
-    //   caret rect 는 page-local EMU(음수 아님)이므로 그 함수의 documentToScreenRect 전제를
-    //   충족한다.
     val screenRect = computePageLocalScreenRects(
         caretPosition.pageId,
         listOf(caretPosition.rect),
         pageViewports,
-        positionCalculator
+        dpi
     ).firstOrNull() ?: return
     val caretLeftPx = screenRect.left
     val caretTopPx = screenRect.top

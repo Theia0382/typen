@@ -15,6 +15,7 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.layout.ViewportPivot
+import com.starpiece.docunote.presentation.layout.pageLocalToContentPx
 import kotlin.math.max
 import kotlin.math.min
 
@@ -587,14 +588,14 @@ class ViewportManagerImpl(
         val main = axis.main(clampedPoint.x, clampedPoint.y).coerceAtMost((mainLengthEmu - endInsetEmu).coerceAtLeast(0L))
         val cross = axis.cross(clampedPoint.x, clampedPoint.y)
         val insetPoint = PointEMU(axis.xOf(main = main, cross = cross), axis.yOf(main = main, cross = cross))
-        return pageLocalToContentPx(document, page.id, insetPoint, dpi)
+        return pageLocalToContentPxOn(document, page.id, insetPoint, dpi)
     }
 
     /**
-     * page-local EMU 좌표를 [pageId] 원점 가산으로 content pixel 화한다 —
-     * [pageLocalEmuToScreenPx] (pageId 키 overload) 의 1~2 단계(page-local EMU → page-local
-     * pixel → [pageOriginContentPx] 가산)를 추출한 단일 산출점이다. [anchorContentPointPx] 와
-     * [pageLocalEmuToScreenPx] 가 이 산출점을 공유해 같은 연산 순서(비트 동일)를 낸다(DRY).
+     * page-local EMU 좌표를 [pageId] 의 원점 위 content pixel 로 놓는다 — 원점을 [pageOriginContentPx]
+     * 로 찾고, 합성은 위치 계산 권위 [com.starpiece.docunote.presentation.layout.pageLocalToContentPx] 에
+     * 맡긴다. [pageLocalEmuToScreenPx] (pageId 키 overload) 의 1~2 단계이며, [anchorContentPointPx] 와
+     * [pageLocalEmuToScreenPx] 가 이 산출점을 공유한다.
      *
      * @param document 원점 조회 대상 [Document].
      * @param pageId [point] 가 속한 page 의 [PageId].
@@ -604,11 +605,9 @@ class ViewportManagerImpl(
      *
      * @see pageOriginContentPx
      */
-    private fun pageLocalToContentPx(document: Document, pageId: PageId, point: PointEMU, dpi: Float): PointPx? {
-        val localPixelX = CoordinateSystem.emuToPixel(point.x, dpi)
-        val localPixelY = CoordinateSystem.emuToPixel(point.y, dpi)
+    private fun pageLocalToContentPxOn(document: Document, pageId: PageId, point: PointEMU, dpi: Float): PointPx? {
         val origin = pageOriginContentPx(document, pageId, dpi) ?: return null
-        return PointPx(localPixelX + origin.x, localPixelY + origin.y)
+        return pageLocalToContentPx(point, origin, dpi)
     }
 
     /**
@@ -971,7 +970,7 @@ class ViewportManagerImpl(
 
         // 1~2. page-local EMU -> page-local content pixel -> pageId 원점(X·Y) 가산.
         //    anchorContentPointPx 와 공유하는 단일 산출점 (DRY — 같은 연산 순서, 비트 동일).
-        val contentPoint = pageLocalToContentPx(document, pageId, anchor, dpi) ?: return null
+        val contentPoint = pageLocalToContentPxOn(document, pageId, anchor, dpi) ?: return null
         val contentX = contentPoint.x
         val contentY = contentPoint.y
 

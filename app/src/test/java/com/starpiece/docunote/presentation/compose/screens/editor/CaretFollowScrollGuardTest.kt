@@ -32,7 +32,6 @@ import com.starpiece.docunote.domain.editor.ExecutionOutcome
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.TextSelectionUnit
 import com.starpiece.docunote.domain.editor.isMoveCursorCoordinateUnresolvable
-import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.presentation.compose.screens.EditorCanvasTestTags
@@ -696,7 +695,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
     }
 
     // ============================================================
-    // L10 / L11 — 구조 증거·전제 봉인
+    // L10 — 구조 증거
     // ============================================================
 
     /**
@@ -747,20 +746,6 @@ class CaretFollowScrollGuardTest : BaseTest() {
             .that(documentVersionAfterIdle).isEqualTo(documentVersionRightAfter)
         assertWithMessage("L10 AC3-d — waitForIdle(추종 반영) 전후로 canUndo 가 달라졌다")
             .that(canUndoAfterIdle).isEqualTo(canUndoRightAfter)
-    }
-
-    @Test
-    fun `L11 C16 등식`() {
-        val document = PageNavigationGuardHarness.buildStaticDocument(3)
-        PageNavigationGuardHarness.startTestKoin(document)
-        PageNavigationGuardHarness.hostEditor(composeTestRule)
-
-        val scope = GlobalContext.get().getScopeOrNull("editor-${PageNavigationGuardHarness.ITEM_ID}")
-            ?: error("전제 — editor scope 를 찾지 못했다")
-        val positionCalculator = scope.get<EditorDependencies>().positionCalculator
-        val expectedDpi = DpiConstants.densityToDpi(composeTestRule.density.density)
-        assertWithMessage("L11 자명 GREEN(전제 봉인) — dpi 단일 권위(C16) 가 어긋난다")
-            .that(positionCalculator.getDPI()).isEqualTo(expectedDpi)
     }
 
     // ============================================================

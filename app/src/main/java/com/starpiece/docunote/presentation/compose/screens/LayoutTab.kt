@@ -43,7 +43,6 @@ import com.starpiece.docunote.domain.document.model.PageMargins
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PageSize
 import com.starpiece.docunote.domain.layout.CoordinateSystem
-import com.starpiece.docunote.domain.layout.CoordinateValidator
 import com.starpiece.docunote.domain.layout.model.MarginPreset
 import com.starpiece.docunote.domain.layout.model.PageSizePreset
 import com.starpiece.docunote.presentation.compose.components.OutlinedStateTextField
@@ -1062,9 +1061,8 @@ internal val MIN_PAGE_DIMENSION_EMU: Long = 100L * EMU_PER_MM_LONG // 3,600,000
 
 /**
  * 용지 폭·높이 mm 필드 입력 상한 — 제품 실용 범위 1,500mm. 사용자가 지정한 라운드 넘버이며,
- * ISO 216 기준으로 B0 긴 변(1,414mm)을 품고 2A0(1,682mm)은 품지 않는 위치다. 기술 봉투
- * ([CoordinateValidator.MAX_EMU_COORDINATE] 이하)임은 `LayoutTabMarginClampTest` 가 봉인
- * 단언으로 고정한다.
+ * ISO 216 기준으로 B0 긴 변(1,414mm)을 품고 2A0(1,682mm)은 품지 않는 위치다. UI 입력 범위일 뿐
+ * domain 이 강제하는 상한은 아니다 — 로드되는 문서의 용지는 이 값을 넘을 수 있다.
  */
 internal val MAX_PAGE_DIMENSION_EMU: Long = 1_500L * EMU_PER_MM_LONG // 54,000,000
 
