@@ -122,6 +122,32 @@ class ImageRendererImplScreenOriginalTest : BaseTest() {
         assertThat(screenDecodes()).isEqualTo(1)
     }
 
+    @Test
+    fun `화면 요청은 문맥의 원본 조회를 세션으로 실어 그 세션의 해제가 요청을 버린다`() {
+        val (element, bodies) = imageWithOriginal("session", ORIGINAL)
+        cache.begin(bodies)
+        drawnWidths(RenderTarget.Screen, element, bodies)
+        cache.begin(MemoryBodyStore())
+
+        cache.release(bodies)
+        runWorker()
+
+        assertThat(screenDecodes()).isEqualTo(0)
+    }
+
+    @Test
+    fun `대조 - 관계없는 세션의 해제는 화면 요청을 버리지 않는다`() {
+        val (element, bodies) = imageWithOriginal("other-session", ORIGINAL)
+        cache.begin(bodies)
+        drawnWidths(RenderTarget.Screen, element, bodies)
+        cache.begin(MemoryBodyStore())
+
+        cache.release(MemoryBodyStore())
+        runWorker()
+
+        assertThat(screenDecodes()).isEqualTo(1)
+    }
+
     private fun imageWithOriginal(name: String, original: MediaBody): Pair<ImageElement, MemoryBodyStore> {
         val media = TestMedia(BodyKeys.interner().media("media/img-screen-$name.png"), original)
         val bodies = MemoryBodyStore().apply { pin(media.key, media.body) }

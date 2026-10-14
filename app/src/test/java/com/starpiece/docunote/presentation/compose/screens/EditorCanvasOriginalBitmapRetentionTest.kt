@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.document.body.BodyLookup
 import com.starpiece.docunote.domain.document.body.MediaBody
 import com.starpiece.docunote.domain.document.body.MediaBodyKey
 import com.starpiece.docunote.domain.document.model.Document
@@ -138,7 +139,7 @@ class EditorCanvasOriginalBitmapRetentionTest : BaseTest() {
         override fun retain(keys: Set<MediaBodyKey>) {
             retained += keys
         }
-        override suspend fun awaitDecoded(bodies: Map<MediaBodyKey, MediaBody>) = Unit
+        override suspend fun awaitDecoded(bodies: Map<MediaBodyKey, MediaBody>, session: BodyLookup) = Unit
     }
 
     private companion object {

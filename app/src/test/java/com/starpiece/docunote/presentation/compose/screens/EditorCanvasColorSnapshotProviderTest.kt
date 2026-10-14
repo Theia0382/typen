@@ -21,6 +21,7 @@ import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.TestBodies
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.domain.document.body.BodyKey
+import com.starpiece.docunote.domain.document.body.BodyLookup
 import com.starpiece.docunote.domain.document.body.BodyStore
 import com.starpiece.docunote.domain.document.body.BodyUnavailableException
 import com.starpiece.docunote.domain.document.body.MediaBody
@@ -353,6 +354,7 @@ class EditorCanvasColorSnapshotProviderTest : BaseTest() {
 
         assertWithMessage("원본 비트맵이 준비되기 전에 그림을 냈다").that(result.isCompleted).isFalse()
         assertWithMessage("기다린 원본 키").that(bitmaps.awaited).containsExactly(first.key, second.key)
+        assertWithMessage("기다린 세션 표지 = 그 ViewModel 의 원본 조회").that(bitmaps.sessions.single()).isSameInstanceAs(viewModel.bodies)
         gate.complete(Unit)
         composeTestRule.waitForIdle()
         assertWithMessage("원본 비트맵이 준비된 뒤에도 그림을 내지 않았다").that(result.isCompleted).isTrue()
@@ -362,10 +364,12 @@ class EditorCanvasColorSnapshotProviderTest : BaseTest() {
     /** 원본 비트맵 대기가 [gate] 가 열릴 때까지 멈추고, 기다린 원본 키를 모으는 화면 원본 비트맵 면. */
     private class GatedOriginalBitmaps(private val gate: CompletableDeferred<Unit>) : ScreenOriginalBitmaps {
         val awaited = mutableListOf<MediaBodyKey>()
+        val sessions = mutableListOf<BodyLookup>()
         override val readyEpoch: StateFlow<Long> = MutableStateFlow(0L)
         override fun retain(keys: Set<MediaBodyKey>) = Unit
-        override suspend fun awaitDecoded(bodies: Map<MediaBodyKey, MediaBody>) {
+        override suspend fun awaitDecoded(bodies: Map<MediaBodyKey, MediaBody>, session: BodyLookup) {
             awaited += bodies.keys
+            sessions += session
             gate.await()
         }
     }

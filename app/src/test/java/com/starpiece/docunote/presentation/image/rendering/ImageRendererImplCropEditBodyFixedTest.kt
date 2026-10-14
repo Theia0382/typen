@@ -152,7 +152,7 @@ class ImageRendererImplCropEditBodyFixedTest : BaseTest() {
     private fun rendererWithBitmap(bitmap: Bitmap?): ImageRendererImpl {
         val cache = mockk<ImageBitmapCache>()
         every { cache.get(any(), any()) } returns bitmap
-        every { cache.screenOriginal(any(), any()) } returns (bitmap?.let { ScreenOriginal.Ready(it) } ?: ScreenOriginal.Undecodable)
+        every { cache.screenOriginal(any(), any(), any()) } returns (bitmap?.let { ScreenOriginal.Ready(it) } ?: ScreenOriginal.Undecodable)
         return ImageRendererImpl(imageBitmapCache = cache, dpi = dpi)
     }
 

@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.image.cache
 
+import com.starpiece.docunote.domain.document.body.BodyLookup
 import com.starpiece.docunote.domain.document.body.MediaBody
 import com.starpiece.docunote.domain.document.body.MediaBodyKey
 import kotlinx.coroutines.flow.StateFlow
@@ -14,7 +15,7 @@ interface ScreenOriginalBitmaps {
 
     /**
      * 화면 원본 비트맵 하나가 준비되거나 손상으로 확정될 때마다 1 오르는 값. 작업자 스레드에서 오르므로 메인 문맥에서 모은다.
-     * 디코드 중 메모리 부족 · 요청 버림 · 세션 해제는 올리지 않는다(올리면 다시 그리기가 같은 결말을 다시 요청한다).
+     * 디코드 중 메모리 부족 · 요청 버림 · 편집 세션 해제는 올리지 않는다(올리면 다시 그리기가 같은 결말을 다시 요청한다).
      */
     val readyEpoch: StateFlow<Long>
 
@@ -29,6 +30,9 @@ interface ScreenOriginalBitmaps {
     /**
      * [bodies] 의 화면 원본 비트맵 디코드를 요청하고 요청마다 끝날 때까지(준비 · 손상 · 메모리 부족 · 버림 · 해제) 기다린다.
      * 준비 여부는 돌려주지 않는다 — 기다린 뒤 렌더러가 캐시를 다시 조회한다.
+     *
+     * @param session 요청을 내는 화면의 세션 표지 — 편집 ViewModel 의 원본 조회(화면 매체 문맥의 `bodies`). 그 세션이 해제되면
+     *   요청이 버려지고 대기가 끝난다.
      */
-    suspend fun awaitDecoded(bodies: Map<MediaBodyKey, MediaBody>)
+    suspend fun awaitDecoded(bodies: Map<MediaBodyKey, MediaBody>, session: BodyLookup)
 }

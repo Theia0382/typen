@@ -1270,7 +1270,8 @@ fun EditorCanvas(
                     currentEditorViewModel?.awaitOriginals(pages)
                     // 원본이 오른 뒤 보이는 이미지의 원본 비트맵 준비를 기다린다 — 준비 전이면 그림이 LOD 색을 담는다
                     currentScreenOriginalBitmaps?.awaitDecoded(
-                        visibleImageOriginals(currentViewportPages, currentMediaContext, currentAppliedAxis)
+                        visibleImageOriginals(currentViewportPages, currentMediaContext, currentAppliedAxis),
+                        currentMediaContext.bodies
                     )
                 }
             } catch (e: BodyUnavailableException) {

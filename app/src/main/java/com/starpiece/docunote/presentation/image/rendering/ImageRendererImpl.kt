@@ -281,12 +281,14 @@ class ImageRendererImpl(
      *
      * - 화면([decodesOriginalOffDraw]): 원본이 있으면 기다리지 않는 조회([ImageBitmapCache.screenOriginal])다 — 원본
      *   비트맵이 준비됐으면 원본, 준비 전이면 디코드를 작업자에 요청하고 그 element 의 LOD 를 그린다(준비되면 캐시의 준비
-     *   신호로 다시 그린다). 원본이 손상 · 미지원 형식으로 확정됐으면 null(placeholder). 원본이 없으면 LOD.
+     *   신호로 다시 그린다). 요청은 문맥의 원본 조회([RenderMediaContext.bodies] — 편집 ViewModel 의 원본 조회)를 세션 표지로
+     *   싣는다 — 그 세션이 해제되면 캐시가 그 요청을 버린다. 원본이 손상 · 미지원 형식으로 확정됐으면 null(placeholder).
+     *   원본이 없으면 LOD.
      * - PDF · 썸네일: 원본을 그 자리에서 디코드한다([ImageBitmapCache.get]). 원본이 없으면 [BodyUnavailableException]
      *   (그 매체는 언제나 원본).
      *
-     * LOD 는 그 자리에서 디코드한다(긴 변 512 라 짧다). 디코딩에 실패하거나 LOD 가 [ImageLod.Undecodable] 이면 null →
-     * placeholder fallback.
+     * LOD 는 그 자리에서 디코드한다(긴 변 [ImageLod.MAX_DIMENSION] 이하라 짧다). 디코딩에 실패하거나 LOD 가
+     * [ImageLod.Undecodable] 이면 null → placeholder fallback.
      *
      * 그 자리에서 한 디코드 · 축소가 메모리 부족이면([ImageDecodeOutOfMemoryException]) 매체에 따라 다르다
      * ([drawsPlaceholderOnOutOfMemory]) — 화면(LOD 디코드)은 null(placeholder, 다음 그리기에서 다시 디코딩)이고, 원본으로만
@@ -301,7 +303,7 @@ class ImageRendererImpl(
         return try {
             when {
                 body != null && mediaContext.target.decodesOriginalOffDraw ->
-                    when (val original = imageBitmapCache.screenOriginal(element.body, body)) {
+                    when (val original = imageBitmapCache.screenOriginal(element.body, body, mediaContext.bodies)) {
                         is ScreenOriginal.Ready -> original.bitmap
                         ScreenOriginal.Pending -> lodBitmap(element)
                         ScreenOriginal.Undecodable -> null

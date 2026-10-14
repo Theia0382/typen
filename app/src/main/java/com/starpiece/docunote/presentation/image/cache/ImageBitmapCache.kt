@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.util.Log
 import android.util.LruCache
 import com.starpiece.docunote.BuildConfig
+import com.starpiece.docunote.domain.document.body.BodyLookup
 import com.starpiece.docunote.domain.document.body.ImageLod
 import com.starpiece.docunote.domain.document.body.MediaBody
 import com.starpiece.docunote.domain.document.body.MediaBodyKey
@@ -50,22 +51,24 @@ import java.lang.ref.WeakReference
  *   (50MB, Bitmap 바이트 크기 기준) LRU 다.
  * - 디코드 크기: 원본은 긴 변 상한 [ImageDownscale.MAX_DIMENSION], LOD 는 [ImageLod.MAX_DIMENSION] 안으로
  *   [DownscaleDecoder] 가 줄인다 — 삽입 배치 크기와 같은 산식이다.
- * - 항목은 바이트 상한을 넘을 때 LRU 로 밀려나거나 같은 캐시 키를 다른 원본 키로 다시 디코딩할 때 교체되고, [clear] 가
- *   모두 비운다 — 편집 스택의 캐시는 편집 세션(ViewModel)이 해제될 때 비운다. 원본 키는 열기마다 새 인스턴스라 세션이 끝난
- *   뒤 그 비트맵은 다시 hit 할 수 없다(원본 키는 약한 참조라 붙들지 않는다).
+ * - 항목은 바이트 상한을 넘을 때 LRU 로 밀려나거나 같은 캐시 키를 다른 원본 키로 다시 디코딩할 때 교체된다. 편집 스택의
+ *   캐시는 편집 세션이 시작될 때 [begin] 으로 지금 세션을 알고, 해제될 때 [release] 로 비운다 — 지금 세션의 해제면 모두
+ *   비우고, 다음 세션이 이미 시작한 뒤 온 앞 세션의 해제면 그 세션의 요청과 LRU 만 놓는다(지금 세션의 보존 범위 · 보존
+ *   비트맵 · 진행 중 요청 · 실패 기억은 둔다). 원본 키는 열기마다 새 인스턴스라 세션이 끝난 뒤 그 비트맵은 다시 hit 할
+ *   수 없다(원본 키는 약한 참조라 붙들지 않는다).
  *
  * # 화면 원본 디코드 작업자
  *
  * - 작업자는 [decodeDispatcher] 위에서 요청을 하나씩 차례로 디코드한다 — 여러 장을 함께 디코드하면 디코드 순간의 메모리
  *   (원본 화소 전부 + 결과)가 곱해진다. 같은 원본 키의 요청은 진행 중인 것에 합친다.
  * - 요청 뒤 보존 범위가 바뀌어 그 키가 밖이 되면 디코드하지 않고 버린다 — 진행 중인 요청에 합친 요청도 요청이라 그
- *   뒤의 변화로 판정한다. 세션 해제([clear]) 전에 낸 요청의 결과는 넣지 않는다.
+ *   뒤의 변화로 판정한다. 요청은 그것을 낸 화면의 세션을 싣고, 해제한 세션이 낸 요청의 결과는 넣지 않는다([release]).
  * - 손상 · 미지원 형식은 같은 원본 키 인스턴스로 기억해 다시 디코드하지 않는다([ScreenOriginal.Undecodable]). 메모리
  *   부족은 기억하지 않는다 — 다음 조회가 다시 요청한다.
  *
  * # 스레드
  *
- * 저장 · 진행 중 요청 · 실패 기억 · 보존 범위 · 통계는 잠금 하나로 지킨다 — 조회는 메인(화면) 또는 매체 스레드(PDF ·
+ * 저장 · 진행 중 요청 · 실패 기억 · 보존 범위 · 지금 세션 표지 · 통계는 잠금 하나로 지킨다 — 조회는 메인(화면) 또는 매체 스레드(PDF ·
  * 썸네일)에서, 화면 결과 넣기는 작업자에서 한다. 디코드 · 대기자 완료 · 준비 신호 갱신은 잠금 밖이다. 비트맵은 재활용하지
  * 않는다 — 그리던 쪽이 끝까지 쓴다.
  *
@@ -106,12 +109,15 @@ class ImageBitmapCache(
      * 진행 중인 화면 원본 디코드 요청.
      *
      * @property key 요청한 원본 키 — 합치기 판정의 정체성 확인용.
-     * @property generation 요청 때의 세션 세대 — 해제 뒤 결과를 버린다.
+     * @property session 요청을 낸 그리기의 세션 표지 — 그 세션의 해제가 이 요청을 버린다. 약한 참조라 표지(편집 ViewModel
+     *   의 원본 조회)를 붙들지 않는다.
+     * @property generation 요청 때의 세대 — 지금 세션의 해제 뒤 결과를 버린다.
      * @property retainVersion 마지막 요청(합친 요청 포함) 때의 보존 범위 판 — 그 뒤 범위가 바뀌었을 때만 버림을 판정한다.
      * @property done 결말(준비 · 손상 · 메모리 부족 · 버림 · 해제)에 완료된다 — [awaitDecoded] 가 기다린다.
      */
     private class InFlight(
         val key: WeakReference<MediaBodyKey>,
+        val session: WeakReference<BodyLookup>,
         val generation: Int,
         var retainVersion: Long,
         val done: CompletableDeferred<Unit> = CompletableDeferred(),
@@ -156,8 +162,11 @@ class ImageBitmapCache(
     /** 진행 중인 화면 원본 디코드 요청 — Key: 원본 캐시 키. */
     private val inFlight = HashMap<String, InFlight>()
 
-    /** 세션 세대 — [clear] 마다 오른다. */
+    /** 세대 — 지금 세션의 해제([release])마다 오른다. */
     private var generation = 0
+
+    /** 지금 편집 세션 표지 — [begin] 이 정하고 지금 세션의 [release] 가 비운다. 약한 참조라 표지를 붙들지 않는다. */
+    private var currentSession: WeakReference<BodyLookup>? = null
 
     private var cacheHits = 0
     private var cacheMisses = 0
@@ -169,22 +178,58 @@ class ImageBitmapCache(
     override val readyEpoch: StateFlow<Long> = _readyEpoch.asStateFlow()
 
     /**
-     * 캐시의 비트맵 · 실패 기억 · 보존 범위를 모두 놓고, 진행 중 요청의 결과는 넣지 않게 한다. 편집 세션이 끝나면 부른다 —
-     * 다음 세션은 새 원본 키라 남은 비트맵을 다시 쓰지 못한다. 진행 중 요청을 기다리는 쪽은 바로 깨운다. 통계(hit · miss ·
-     * 디코드 수)는 그대로 둔다.
+     * 편집 세션 [session] 이 시작됐다 — 지금 세션을 [session] 으로 바꾼다. 아무것도 비우지 않는다(앞 세션 화면이 아직 그릴
+     * 수 있다 — 앞 세션의 몫은 그 세션의 [release] 와 LRU 가 정리한다).
+     *
+     * 세션 표지는 편집 ViewModel 의 원본 조회 인스턴스다 — 그 인스턴스가 ViewModel 수명 동안 하나이고 화면 매체 문맥의
+     * `bodies` 와 같은 인스턴스라는 계약(`EditorViewModel.bodies`)에 기댄다. 캐시는 정체성만 비교하고 조회하지 않는다.
      */
-    fun clear() {
+    fun begin(session: BodyLookup) {
+        synchronized(lock) { currentSession = WeakReference(session) }
+    }
+
+    /**
+     * 편집 세션 [session] 이 끝났다. 편집 세션 해제의 유일한 자리다.
+     *
+     * - [session] 이 지금 세션이면(또는 지금 세션이 없으면) 비트맵 · 실패 기억 · 보존 범위 · 진행 중 요청을 모두 놓고, 그 전에
+     *   낸 요청의 결과는 넣지 않는다 — 다음 세션은 새 원본 키라 남은 비트맵을 다시 쓰지 못한다.
+     * - 다음 세션이 이미 시작했으면(외부 열기의 편집 화면 교체에서 앞 세션 해제가 늦게 온다) [session] 이 낸 진행 중 요청만
+     *   버리고(결과도 넣지 않는다) LRU 를 비운다. 지금 세션의 보존 범위 · 보존 비트맵 · 진행 중 요청 · 실패 기억은 둔다 —
+     *   보존 비트맵은 언제나 지금 보존 범위 안 항목이라 앞 세션의 보존 항목은 다음 세션의 [retain] 이 LRU 로 옮겼거나 곧
+     *   옮긴다.
+     *
+     * 버린 요청을 기다리는 쪽은 바로 깨운다. 준비 신호는 올리지 않는다. 예외를 던지지 않는다(해제 콜백 안). 통계(hit ·
+     * miss · 디코드 수)는 그대로 둔다.
+     */
+    fun release(session: BodyLookup) {
+        var current = false
         val waiting = synchronized(lock) {
-            generation++
-            cache.evictAll()
-            retained.clear()
-            retainedKeys = HashMap()
-            failed.clear()
-            val pending = inFlight.values.toList()
-            inFlight.clear()
-            pending
+            val now = currentSession?.get()
+            current = now == null || now === session
+            if (current) {
+                currentSession = null
+                clearAll()
+            } else {
+                val dropped = inFlight.entries.filter { it.value.session.get() === session }
+                dropped.forEach { inFlight.remove(it.key) }
+                cache.evictAll()
+                dropped.map { it.value }
+            }
         }
+        if (BuildConfig.DEBUG) Log.d(TAG, "release: current=$current droppedRequests=${waiting.size}")
         waiting.forEach { it.done.complete(Unit) }
+    }
+
+    /** 잠금 안에서 — 비트맵 · 실패 기억 · 보존 범위 · 진행 중 요청을 모두 놓고 세대를 올린다. 놓은 진행 중 요청을 돌려준다. */
+    private fun clearAll(): List<InFlight> {
+        generation++
+        cache.evictAll()
+        retained.clear()
+        retainedKeys = HashMap()
+        failed.clear()
+        val pending = inFlight.values.toList()
+        inFlight.clear()
+        return pending
     }
 
     /**
@@ -224,8 +269,9 @@ class ImageBitmapCache(
      *
      * @param key 렌더하는 이미지 element 의 원본 키.
      * @param body [key] 의 원본 — 본문 저장소에서 찾은 것.
+     * @param session 요청을 내는 화면의 세션 표지 — 화면 매체 문맥의 원본 조회([begin] 의 표지와 같은 인스턴스).
      */
-    fun screenOriginal(key: MediaBodyKey, body: MediaBody): ScreenOriginal {
+    fun screenOriginal(key: MediaBodyKey, body: MediaBody, session: BodyLookup): ScreenOriginal {
         val cacheKey = ORIGINAL_PREFIX + key.raw
         synchronized(lock) {
             lookup(cacheKey, key)?.let {
@@ -234,7 +280,7 @@ class ImageBitmapCache(
             }
             if (isFailed(cacheKey, key)) return ScreenOriginal.Undecodable
         }
-        request(cacheKey, key, body)
+        request(cacheKey, key, body, session)
         return synchronized(lock) {
             lookup(cacheKey, key)?.let { ScreenOriginal.Ready(it.bitmap) }
                 ?: if (isFailed(cacheKey, key)) ScreenOriginal.Undecodable else ScreenOriginal.Pending
@@ -265,22 +311,23 @@ class ImageBitmapCache(
         }
     }
 
-    override suspend fun awaitDecoded(bodies: Map<MediaBodyKey, MediaBody>) {
+    override suspend fun awaitDecoded(bodies: Map<MediaBodyKey, MediaBody>, session: BodyLookup) {
         val waits = bodies.mapNotNull { (key, body) ->
             val cacheKey = ORIGINAL_PREFIX + key.raw
             synchronized(lock) {
                 if (lookup(cacheKey, key) != null || isFailed(cacheKey, key)) return@mapNotNull null
             }
-            request(cacheKey, key, body)
+            request(cacheKey, key, body, session)
         }
         waits.forEach { it.done.await() }
     }
 
     /**
-     * [key] 의 디코드를 요청한다 — 진행 중인 같은 키 요청이 있으면 그것을 돌려주고, 없으면 새 요청을 작업자에 띄운다.
-     * 띄우기는 잠금 밖에서 한다(요청 자리에서 도는 디스패처면 작업자 본문이 여기서 돈다).
+     * [key] 의 디코드를 요청한다 — 진행 중인 같은 키 요청이 있으면 그것을 돌려주고, 없으면 [session] 이 낸 새 요청을 작업자에
+     * 띄운다. 원본 키 인스턴스는 열기마다 새 것이라 합치기는 세션을 넘지 않는다. 띄우기는 잠금 밖에서 한다(요청 자리에서 도는
+     * 디스패처면 작업자 본문이 여기서 돈다).
      */
-    private fun request(cacheKey: String, key: MediaBodyKey, body: MediaBody): InFlight {
+    private fun request(cacheKey: String, key: MediaBodyKey, body: MediaBody, session: BodyLookup): InFlight {
         val created = synchronized(lock) {
             inFlight[cacheKey]?.let { existing ->
                 if (existing.generation == generation && existing.key.get() === key) {
@@ -290,7 +337,7 @@ class ImageBitmapCache(
                 }
             }
             cacheMisses++
-            InFlight(WeakReference(key), generation, retainVersion).also { inFlight[cacheKey] = it }
+            InFlight(WeakReference(key), WeakReference(session), generation, retainVersion).also { inFlight[cacheKey] = it }
         }
         scope.launch { decodeScreenOriginal(cacheKey, key, body, created) }
         return created
@@ -316,7 +363,8 @@ class ImageBitmapCache(
             val bitmap = decoded?.bitmap?.also { it.prepareToDraw() }
             signal = synchronized(lock) {
                 when {
-                    request.generation != generation -> false
+                    // 해제된 세션의 요청(진행 중 표에서 빠졌다) · 지금 세션 해제 전의 요청은 결과를 넣지 않는다
+                    inFlight[cacheKey] !== request || request.generation != generation -> false
                     bitmap == null -> {
                         failed[cacheKey] = WeakReference(key)
                         true

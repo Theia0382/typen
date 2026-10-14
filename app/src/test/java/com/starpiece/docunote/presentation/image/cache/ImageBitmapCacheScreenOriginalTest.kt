@@ -7,8 +7,10 @@ import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.body.BodyKeys
+import com.starpiece.docunote.domain.document.body.ImageLod
 import com.starpiece.docunote.domain.document.body.MediaBody
 import com.starpiece.docunote.domain.document.body.MediaBodyKey
+import com.starpiece.docunote.domain.document.body.MemoryBodyStore
 import com.starpiece.docunote.domain.image.model.MediaBytes
 import io.mockk.every
 import io.mockk.mockkStatic
@@ -62,12 +64,12 @@ class ImageBitmapCacheScreenOriginalTest : BaseTest() {
         val cache = ImageBitmapCache(dispatcher)
         val a = key("a")
 
-        assertThat(cache.screenOriginal(a, SMALL)).isEqualTo(ScreenOriginal.Pending)
+        assertThat(cache.screenOriginal(a, SMALL, SESSION)).isEqualTo(ScreenOriginal.Pending)
         assertThat(stats(cache, "screenDecodes")).isEqualTo(0)
 
         runWorker()
 
-        assertThat(cache.screenOriginal(a, SMALL)).isInstanceOf(ScreenOriginal.Ready::class.java)
+        assertThat(cache.screenOriginal(a, SMALL, SESSION)).isInstanceOf(ScreenOriginal.Ready::class.java)
         assertThat(cache.readyEpoch.value).isEqualTo(1L)
     }
 
@@ -76,13 +78,13 @@ class ImageBitmapCacheScreenOriginalTest : BaseTest() {
         val cache = ImageBitmapCache(dispatcher)
         val a = key("a")
 
-        cache.screenOriginal(a, SMALL)
-        cache.screenOriginal(a, SMALL)
+        cache.screenOriginal(a, SMALL, SESSION)
+        cache.screenOriginal(a, SMALL, SESSION)
         runWorker()
 
         assertThat(stats(cache, "screenDecodes")).isEqualTo(1)
         assertWithMessage("새로 띄운 요청 수").that(stats(cache, "misses")).isEqualTo(1)
-        assertThat(cache.screenOriginal(a, SMALL)).isInstanceOf(ScreenOriginal.Ready::class.java)
+        assertThat(cache.screenOriginal(a, SMALL, SESSION)).isInstanceOf(ScreenOriginal.Ready::class.java)
     }
 
     @Test
@@ -90,13 +92,13 @@ class ImageBitmapCacheScreenOriginalTest : BaseTest() {
         val cache = ImageBitmapCache(dispatcher)
         val a = key("a")
         val duringDecode = mutableListOf<ScreenOriginal>()
-        cache.screenOriginal(a, SMALL)
+        cache.screenOriginal(a, SMALL, SESSION)
         mockkStatic(BitmapFactory::class)
         try {
             // 첫 픽셀 디코드 직전에 같은 키를 다시 조회한다 — 작업자는 이미 시작 확인을 지났다
             every { BitmapFactory.decodeStream(any<InputStream>(), any(), any()) } answers {
                 if (arg<BitmapFactory.Options?>(2)?.inJustDecodeBounds != true && duringDecode.isEmpty()) {
-                    duringDecode += cache.screenOriginal(a, SMALL)
+                    duringDecode += cache.screenOriginal(a, SMALL, SESSION)
                 }
                 callOriginal()
             }
@@ -107,15 +109,15 @@ class ImageBitmapCacheScreenOriginalTest : BaseTest() {
 
         assertThat(duringDecode).containsExactly(ScreenOriginal.Pending)
         assertThat(stats(cache, "screenDecodes")).isEqualTo(1)
-        assertThat(cache.screenOriginal(a, SMALL)).isInstanceOf(ScreenOriginal.Ready::class.java)
+        assertThat(cache.screenOriginal(a, SMALL, SESSION)).isInstanceOf(ScreenOriginal.Ready::class.java)
     }
 
     @Test
     fun `대조 - 다른 키 두 개는 따로 디코드한다`() {
         val cache = ImageBitmapCache(dispatcher)
 
-        cache.screenOriginal(key("a"), SMALL)
-        cache.screenOriginal(key("b"), SMALL)
+        cache.screenOriginal(key("a"), SMALL, SESSION)
+        cache.screenOriginal(key("b"), SMALL, SESSION)
         runWorker()
 
         assertThat(stats(cache, "screenDecodes")).isEqualTo(2)
@@ -127,11 +129,11 @@ class ImageBitmapCacheScreenOriginalTest : BaseTest() {
         val keys = (1..6).map { key("large-$it") }
         cache.retain(keys.toSet())
 
-        keys.forEach { cache.screenOriginal(it, LARGE) }
+        keys.forEach { cache.screenOriginal(it, LARGE, SESSION) }
         runWorker()
 
         keys.forEach {
-            assertWithMessage("보존 범위 원본 $it").that(cache.screenOriginal(it, LARGE))
+            assertWithMessage("보존 범위 원본 $it").that(cache.screenOriginal(it, LARGE, SESSION))
                 .isInstanceOf(ScreenOriginal.Ready::class.java)
         }
         assertThat(stats(cache, "retainedSize")).isEqualTo(75_497_472)
@@ -143,7 +145,7 @@ class ImageBitmapCacheScreenOriginalTest : BaseTest() {
         val cache = ImageBitmapCache(dispatcher)
         val keys = (1..6).map { key("large-$it") }
         cache.retain(keys.toSet())
-        keys.forEach { cache.screenOriginal(it, LARGE) }
+        keys.forEach { cache.screenOriginal(it, LARGE, SESSION) }
         runWorker()
 
         cache.retain(emptySet())
@@ -159,13 +161,13 @@ class ImageBitmapCacheScreenOriginalTest : BaseTest() {
         val b = key("b")
         cache.retain(setOf(a, b))
 
-        cache.screenOriginal(b, SMALL)
+        cache.screenOriginal(b, SMALL, SESSION)
         cache.retain(setOf(a))
         runWorker()
 
         assertThat(stats(cache, "screenDecodes")).isEqualTo(0)
         assertThat(cache.readyEpoch.value).isEqualTo(0L)
-        assertThat(cache.screenOriginal(b, SMALL)).isEqualTo(ScreenOriginal.Pending)
+        assertThat(cache.screenOriginal(b, SMALL, SESSION)).isEqualTo(ScreenOriginal.Pending)
     }
 
     @Test
@@ -175,14 +177,14 @@ class ImageBitmapCacheScreenOriginalTest : BaseTest() {
         val b = key("b")
         cache.retain(setOf(a, b))
 
-        cache.screenOriginal(b, SMALL)
+        cache.screenOriginal(b, SMALL, SESSION)
         cache.retain(setOf(a))
         // 범위가 바뀐 뒤 B 를 다시 그린다 — 그 그리기 뒤의 범위 갱신은 아직 오지 않았다
-        cache.screenOriginal(b, SMALL)
+        cache.screenOriginal(b, SMALL, SESSION)
         runWorker()
 
         assertThat(stats(cache, "screenDecodes")).isEqualTo(1)
-        assertThat(cache.screenOriginal(b, SMALL)).isInstanceOf(ScreenOriginal.Ready::class.java)
+        assertThat(cache.screenOriginal(b, SMALL, SESSION)).isInstanceOf(ScreenOriginal.Ready::class.java)
     }
 
     @Test
@@ -192,7 +194,7 @@ class ImageBitmapCacheScreenOriginalTest : BaseTest() {
         val b = key("b")
         cache.retain(setOf(a))
 
-        cache.screenOriginal(b, SMALL)
+        cache.screenOriginal(b, SMALL, SESSION)
         cache.retain(setOf(a))
         runWorker()
 
@@ -203,7 +205,7 @@ class ImageBitmapCacheScreenOriginalTest : BaseTest() {
     fun `대조 - 보존 범위를 한 번도 받지 않은 캐시는 요청을 버리지 않는다`() {
         val cache = ImageBitmapCache(dispatcher)
 
-        cache.screenOriginal(key("b"), SMALL)
+        cache.screenOriginal(key("b"), SMALL, SESSION)
         runWorker()
 
         assertThat(stats(cache, "screenDecodes")).isEqualTo(1)
@@ -216,11 +218,11 @@ class ImageBitmapCacheScreenOriginalTest : BaseTest() {
         val b = key("large-b")
         cache.retain(setOf(a))
 
-        cache.screenOriginal(b, LARGE)
+        cache.screenOriginal(b, LARGE, SESSION)
         runWorker()
 
         assertThat(stats(cache, "screenDecodes")).isEqualTo(1)
-        assertThat(cache.screenOriginal(b, LARGE)).isInstanceOf(ScreenOriginal.Ready::class.java)
+        assertThat(cache.screenOriginal(b, LARGE, SESSION)).isInstanceOf(ScreenOriginal.Ready::class.java)
         assertThat(stats(cache, "size")).isEqualTo(12_582_912)
         assertThat(stats(cache, "retainedSize")).isEqualTo(0)
 
@@ -235,11 +237,11 @@ class ImageBitmapCacheScreenOriginalTest : BaseTest() {
         val cache = ImageBitmapCache(dispatcher)
         val broken = key("broken")
 
-        cache.screenOriginal(broken, CORRUPT)
+        cache.screenOriginal(broken, CORRUPT, SESSION)
         runWorker()
 
         assertThat(cache.readyEpoch.value).isEqualTo(1L)
-        assertThat(cache.screenOriginal(broken, CORRUPT)).isEqualTo(ScreenOriginal.Undecodable)
+        assertThat(cache.screenOriginal(broken, CORRUPT, SESSION)).isEqualTo(ScreenOriginal.Undecodable)
         runWorker()
         assertThat(stats(cache, "screenDecodes")).isEqualTo(1)
     }
@@ -260,27 +262,28 @@ class ImageBitmapCacheScreenOriginalTest : BaseTest() {
                     throw OutOfMemoryError("simulated out-of-memory decode")
                 }
             }
-            cache.screenOriginal(a, SMALL)
+            cache.screenOriginal(a, SMALL, SESSION)
             runWorker()
         } finally {
             unmockkStatic(BitmapFactory::class)
         }
 
         assertThat(cache.readyEpoch.value).isEqualTo(0L)
-        assertThat(cache.screenOriginal(a, SMALL)).isEqualTo(ScreenOriginal.Pending)
+        assertThat(cache.screenOriginal(a, SMALL, SESSION)).isEqualTo(ScreenOriginal.Pending)
         runWorker()
         assertThat(stats(cache, "screenDecodes")).isEqualTo(2)
-        assertThat(cache.screenOriginal(a, SMALL)).isInstanceOf(ScreenOriginal.Ready::class.java)
+        assertThat(cache.screenOriginal(a, SMALL, SESSION)).isInstanceOf(ScreenOriginal.Ready::class.java)
     }
 
     @Test
-    fun `세션 해제 전에 낸 요청의 결과는 넣지 않는다`() {
+    fun `지금 세션의 해제 전에 낸 요청의 결과는 넣지 않는다`() {
         val cache = ImageBitmapCache(dispatcher)
+        cache.begin(SESSION)
         val a = key("large-a")
         cache.retain(setOf(a))
 
-        cache.screenOriginal(a, LARGE)
-        cache.clear()
+        cache.screenOriginal(a, LARGE, SESSION)
+        cache.release(SESSION)
         runWorker()
 
         assertWithMessage("해제 전 요청은 디코드하지 않는다").that(stats(cache, "screenDecodes")).isEqualTo(0)
@@ -290,16 +293,17 @@ class ImageBitmapCacheScreenOriginalTest : BaseTest() {
     }
 
     @Test
-    fun `디코드 중에 세션이 해제되면 그 결과는 넣지 않고 준비 신호도 올리지 않는다`() {
+    fun `디코드 중에 지금 세션이 해제되면 그 결과는 넣지 않고 준비 신호도 올리지 않는다`() {
         val cache = ImageBitmapCache(dispatcher)
+        cache.begin(SESSION)
         val a = key("large-a")
         cache.retain(setOf(a))
-        cache.screenOriginal(a, LARGE)
+        cache.screenOriginal(a, LARGE, SESSION)
         mockkStatic(BitmapFactory::class)
         try {
             // 픽셀 디코드 직전에 해제한다 — 작업자는 이미 시작 확인을 지났다
             every { BitmapFactory.decodeStream(any<InputStream>(), any(), any()) } answers {
-                if (arg<BitmapFactory.Options?>(2)?.inJustDecodeBounds != true) cache.clear()
+                if (arg<BitmapFactory.Options?>(2)?.inJustDecodeBounds != true) cache.release(SESSION)
                 callOriginal()
             }
             runWorker()
@@ -319,10 +323,10 @@ class ImageBitmapCacheScreenOriginalTest : BaseTest() {
         val a = key("large-a")
         cache.retain(setOf(a))
 
-        cache.screenOriginal(a, LARGE)
+        cache.screenOriginal(a, LARGE, SESSION)
         runWorker()
 
-        assertThat(cache.screenOriginal(a, LARGE)).isInstanceOf(ScreenOriginal.Ready::class.java)
+        assertThat(cache.screenOriginal(a, LARGE, SESSION)).isInstanceOf(ScreenOriginal.Ready::class.java)
         assertThat(stats(cache, "retainedSize")).isEqualTo(12_582_912)
     }
 
@@ -347,22 +351,160 @@ class ImageBitmapCacheScreenOriginalTest : BaseTest() {
         val c = key("c")
         cache.retain(setOf(a, b, c))
 
-        val waiting = launch { cache.awaitDecoded(mapOf(a to SMALL, b to CORRUPT, c to SMALL)) }
+        val waiting = launch { cache.awaitDecoded(mapOf(a to SMALL, b to CORRUPT, c to SMALL), SESSION) }
         testScheduler.runCurrent()
         cache.retain(setOf(a, b))
         runWorker()
         testScheduler.advanceUntilIdle()
 
         assertThat(waiting.isCompleted).isTrue()
-        assertThat(cache.screenOriginal(a, SMALL)).isInstanceOf(ScreenOriginal.Ready::class.java)
-        assertThat(cache.screenOriginal(b, CORRUPT)).isEqualTo(ScreenOriginal.Undecodable)
+        assertThat(cache.screenOriginal(a, SMALL, SESSION)).isInstanceOf(ScreenOriginal.Ready::class.java)
+        assertThat(cache.screenOriginal(b, CORRUPT, SESSION)).isEqualTo(ScreenOriginal.Undecodable)
         assertThat(cache.getCacheStatistics()["screenDecodes"]).isEqualTo(2)
     }
 
+    // ── 편집 세션 표지 — 앞 세션의 해제가 다음 세션 시작 뒤에 오는 경우(외부 열기의 편집 화면 교체) ──────────────────
+
+    @Test
+    fun `앞 세션의 해제가 다음 세션 시작 뒤에 오면 다음 세션의 보존 범위와 진행 중 디코드를 둔다`() {
+        val cache = ImageBitmapCache(dispatcher)
+        val previous = MemoryBodyStore()
+        val next = MemoryBodyStore()
+        val shown = key("large-next")
+        cache.begin(previous)
+        cache.begin(next)
+        cache.retain(setOf(shown))
+        cache.screenOriginal(shown, LARGE, next)
+
+        cache.release(previous)
+        runWorker()
+
+        assertThat(cache.screenOriginal(shown, LARGE, next)).isInstanceOf(ScreenOriginal.Ready::class.java)
+        assertThat(stats(cache, "retainedSize")).isEqualTo(12_582_912)
+        assertThat(cache.readyEpoch.value).isEqualTo(1L)
+    }
+
+    @Test
+    fun `앞 세션의 해제는 그 세션이 낸 대기 요청을 디코드하지 않고 버린다`() {
+        val cache = ImageBitmapCache(dispatcher)
+        val previous = MemoryBodyStore()
+        cache.begin(previous)
+        cache.screenOriginal(key("large-previous"), LARGE, previous)
+        cache.begin(MemoryBodyStore())
+
+        cache.release(previous)
+        runWorker()
+
+        assertThat(stats(cache, "screenDecodes")).isEqualTo(0)
+        assertThat(stats(cache, "size")).isEqualTo(0)
+    }
+
+    @Test
+    fun `앞 세션의 해제가 그 세션 요청의 디코드 중에 오면 결과를 넣지 않고 준비 신호도 올리지 않는다`() {
+        val cache = ImageBitmapCache(dispatcher)
+        val previous = MemoryBodyStore()
+        cache.begin(previous)
+        cache.screenOriginal(key("large-previous"), LARGE, previous)
+        cache.begin(MemoryBodyStore())
+        mockkStatic(BitmapFactory::class)
+        try {
+            // 픽셀 디코드 직전에 앞 세션을 해제한다 — 작업자는 이미 시작 확인을 지났다
+            every { BitmapFactory.decodeStream(any<InputStream>(), any(), any()) } answers {
+                if (arg<BitmapFactory.Options?>(2)?.inJustDecodeBounds != true) cache.release(previous)
+                callOriginal()
+            }
+            runWorker()
+        } finally {
+            unmockkStatic(BitmapFactory::class)
+        }
+
+        assertWithMessage("디코드가 실제로 돌았다").that(stats(cache, "screenDecodes")).isEqualTo(1)
+        assertThat(stats(cache, "size")).isEqualTo(0)
+        assertThat(cache.readyEpoch.value).isEqualTo(0L)
+    }
+
+    @Test
+    fun `지금 세션의 해제는 보존 비트맵 · 보존 범위 · 실패 기억을 모두 놓는다`() {
+        val cache = ImageBitmapCache(dispatcher)
+        val session = MemoryBodyStore()
+        val shown = key("large-shown")
+        val broken = key("broken")
+        cache.begin(session)
+        cache.retain(setOf(shown))
+        cache.screenOriginal(shown, LARGE, session)
+        cache.screenOriginal(broken, CORRUPT, session)
+        runWorker()
+        assertThat(cache.screenOriginal(broken, CORRUPT, session)).isEqualTo(ScreenOriginal.Undecodable)
+
+        cache.release(session)
+
+        assertThat(stats(cache, "retainedSize")).isEqualTo(0)
+        assertThat(cache.screenOriginal(shown, LARGE, session)).isEqualTo(ScreenOriginal.Pending)
+        assertThat(cache.screenOriginal(broken, CORRUPT, session)).isNotEqualTo(ScreenOriginal.Undecodable)
+    }
+
+    @Test
+    fun `앞 세션의 해제는 LRU 를 비우고 지금 보존 범위의 비트맵은 둔다`() {
+        val cache = ImageBitmapCache(dispatcher)
+        val previous = MemoryBodyStore()
+        val next = MemoryBodyStore()
+        val previousShown = key("large-previous")
+        val nextShown = key("large-next")
+        cache.begin(previous)
+        cache.retain(setOf(previousShown))
+        cache.screenOriginal(previousShown, LARGE, previous)
+        runWorker()
+        cache.begin(next)
+        cache.retain(setOf(nextShown))
+        cache.screenOriginal(nextShown, LARGE, next)
+        runWorker()
+        cache.getLod(key("lod"), LOD)
+        assertWithMessage("전제 - 앞 세션 보존 비트맵과 LOD 가 LRU 에 있다").that(stats(cache, "size") as Int).isGreaterThan(0)
+
+        cache.release(previous)
+
+        assertThat(stats(cache, "size")).isEqualTo(0)
+        assertThat(stats(cache, "retainedSize")).isEqualTo(12_582_912)
+        assertThat(cache.screenOriginal(nextShown, LARGE, next)).isInstanceOf(ScreenOriginal.Ready::class.java)
+    }
+
+    @Test
+    fun `대조 - 다음 세션이 보존 범위를 넘기기 전에 앞 세션이 해제되면 그 보존 비트맵은 아직 남는다`() {
+        val cache = ImageBitmapCache(dispatcher)
+        val previous = MemoryBodyStore()
+        val previousShown = key("large-previous")
+        cache.begin(previous)
+        cache.retain(setOf(previousShown))
+        cache.screenOriginal(previousShown, LARGE, previous)
+        runWorker()
+        cache.begin(MemoryBodyStore())
+
+        cache.release(previous)
+
+        assertThat(stats(cache, "retainedSize")).isEqualTo(12_582_912)
+    }
+
+    @Test
+    fun `세션을 시작하지 않은 캐시의 해제는 모두 놓는다`() {
+        val cache = ImageBitmapCache(dispatcher)
+        val shown = key("large-shown")
+        cache.retain(setOf(shown))
+        cache.screenOriginal(shown, LARGE, SESSION)
+        runWorker()
+
+        cache.release(MemoryBodyStore())
+
+        assertThat(stats(cache, "retainedSize")).isEqualTo(0)
+        assertThat(stats(cache, "size")).isEqualTo(0)
+    }
+
     private companion object {
+        /** 세션 표지 하나만 쓰는 테스트의 표지 — 정체성만 쓰인다. */
+        val SESSION = MemoryBodyStore()
         val SMALL = MediaBody(MediaBytes(png(4, 4)))
         val LARGE = MediaBody(MediaBytes(png(4000, 3000)))
         val CORRUPT = MediaBody(MediaBytes(byteArrayOf(1, 2, 3, 4)))
+        val LOD = ImageLod.Encoded(MediaBytes(png(512, 384)), widthPx = 512, heightPx = 384)
 
         /** [width] × [height] 단색 PNG 바이트 (NATIVE 그래픽의 실 인코딩 — 디코딩 입력). */
         fun png(width: Int, height: Int): ByteArray {
