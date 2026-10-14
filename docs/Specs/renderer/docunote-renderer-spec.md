@@ -592,8 +592,9 @@ fun render(canvas: Canvas, element: ImageElement, mediaContext: RenderMediaConte
     dstRect.set(   // 풀링 RectF 재사용 — §8.4 스칼라 변환 4회 (CoordinateSystem.emuToPixel, dpi = mediaContext.dpi)
         emuToPixel(element.bounds.left, dpi), emuToPixel(element.bounds.top, dpi),
         emuToPixel(element.bounds.right, dpi), emuToPixel(element.bounds.bottom, dpi))
-    val bitmap = resolveBitmap(element, mediaContext)  // §26 — 원본 → get, 화면 LOD → getLod, Undecodable → null, PDF · 썸네일 원본 없음 → 실패,
-                                                       //   디코드 메모리 부족 → 화면 null · PDF · 썸네일 실패
+    val bitmap = resolveBitmap(element, mediaContext)  // §26 — 화면 원본 → screenOriginal(Ready → 원본 · Pending → LOD · Undecodable → null),
+                                                       //   PDF · 썸네일 원본 → get, 화면 원본 없음 → getLod, LOD Undecodable → null, PDF · 썸네일 원본 없음 → 실패,
+                                                       //   그 자리 디코드 메모리 부족 → 화면 null · PDF · 썸네일 실패
     withElementTransform(canvas, element.transform, element.bounds, dpi) {
         if (bitmap != null) {
             canvas.drawBitmap(bitmap, null, dstRect, bitmapPaint)
@@ -617,7 +618,7 @@ fun render(canvas: Canvas, element: ImageElement, mediaContext: RenderMediaConte
 - **placeholder 미적용**: 테두리 drawRect 가 bitmap non-null 분기 내부에만 존재하므로 placeholder (회색 박스 + X 오류 진단 시각) 에는 스타일이 결합하지 않습니다.
 - **매체 동등성**: Editor / PDF / Thumbnail / ephemeral 매체가 동일 본문을 공유하며 래스터 DPI 만 매체별 주입됩니다 (§8.2 래스터 DPI SSoT) — 테두리도 본문 단일성으로 매체 시각 동등이 보장됩니다.
 
-비트맵 해석(`ImageBitmapCache.get` · `getLod` — `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache`)은 §9.3 의 정책을 따릅니다. committed 렌더와 crop 편집 프리뷰가 같은 해석 함수를 씁니다. 디코드 · 축소가 실패하면(손상 · 미지원 형식) 비트맵은 null 이고 placeholder 를 그립니다. 디코드 · 축소 중 메모리가 모자라면 캐시가 `ImageDecodeOutOfMemoryException` 으로 알리고, 렌더러가 매체에 따라 처분합니다(§26) — 화면은 placeholder(다음 그리기에서 다시 디코딩), 원본으로만 그리는 PDF · 썸네일은 예외를 그대로 던져 그 출력을 실패로 돌립니다([ADR-0239](/Decisions/ADR-0239-원본으로만그리는매체의이미지디코드메모리부족은출력실패다)). 참조 키(원본 키의 `raw`)의 의미와 `.dnote` `media/` 디렉터리 구조는 [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) 영역.
+비트맵 해석(`ImageBitmapCache.get` · `getLod` · `screenOriginal` — `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache`)은 §9.3 의 정책을 따릅니다. committed 렌더와 crop 편집 프리뷰가 같은 해석 함수를 씁니다. 디코드 · 축소가 실패하면(손상 · 미지원 형식) 비트맵은 null 이고 placeholder 를 그립니다. 그리는 자리에서 한 디코드 · 축소 중 메모리가 모자라면 캐시가 `ImageDecodeOutOfMemoryException` 으로 알리고, 렌더러가 매체에 따라 처분합니다(§26) — 화면(LOD 디코드)은 placeholder(다음 그리기에서 다시 디코딩), 원본으로만 그리는 PDF · 썸네일은 예외를 그대로 던져 그 출력을 실패로 돌립니다([ADR-0239](/Decisions/ADR-0239-원본으로만그리는매체의이미지디코드메모리부족은출력실패다)). 화면 원본 디코드는 그리기 밖 작업자가 하므로 그 메모리 부족은 렌더러에 오지 않고 화면은 LOD 를 계속 그립니다([ADR-0247](/Decisions/ADR-0247-편집화면원본이미지비트맵은그리기밖에서디코드하고준비전에는LOD를그린다)). 참조 키(원본 키의 `raw`)의 의미와 `.dnote` `media/` 디렉터리 구조는 [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) 영역.
 
 `ImageStyle.crop` 은 `src` Rect 부분영역 클립으로 렌더에 적용됩니다 — 계약 정본은 [Image Spec](/Specs/image/docunote-image-spec) §2.4·§5.1.
 
@@ -2844,7 +2845,7 @@ DEBUG 빌드에서 `EditorCanvas` 태그로 두 로그를 남깁니다 — 실�
 - **LOD 허용 판정** `RenderTarget.allowsLod` — 매체 종류 전체 분기(포괄 갈래 없음)라 새 매체는 처분을 정해야 컴파일된다.
 - **획 점 열** `strokePointsToDraw(element, bodies, lodAllowed)` — 원본 `peek` → 있으면 원본 점 열, 없고 허용이면 LOD 점 열, 아니면 `BodyUnavailableException`. 점 열의 `size` 가 0 이면 그리지 않는다(점 0 개 획). 획 렌더러와 되돌림 강조 기하(§23.4)가 같은 함수를 쓴다.
 - **원본 디코드 자리 판정** `RenderTarget.decodesOriginalOffDraw` — 화면(true)은 원본 이미지 비트맵을 그리기 밖 작업자가 디코드하고, PDF · 썸네일(false)은 그리는 자리(매체 스레드)에서 동기로 디코드한다. 매체 종류 전체 분기(포괄 갈래 없음)다.
-- **이미지 비트맵** — 원본 `peek` → 있고 화면이면 `ImageBitmapCache.screenOriginal(key, 원본)`(기다리지 않는다 — `Ready` 면 원본 비트맵, `Pending` 이면 LOD(`Encoded` → `getLod`, `Undecodable` → null → placeholder), `Undecodable` 이면 null → placeholder), 있고 PDF · 썸네일이면 `ImageBitmapCache.get(key, 원본)`(그 자리에서 디코드), 없고 화면이면 LOD, 아니면 `BodyUnavailableException`. LOD 는 어느 경우나 그 자리에서 디코드한다(긴 변 512 px). 디코더 · 디코드 산식은 매체와 무관하게 같다 — 정지 화면의 원본 비트맵과 PDF 의 비트맵이 같다. committed 렌더와 crop 편집 프리뷰가 같은 해석 함수를 쓴다(선택 이미지 레이어 · 배치 고스트 · 스포이드 그림도).
+- **이미지 비트맵** — 원본 `peek` → 있고 화면이면 `ImageBitmapCache.screenOriginal(key, 원본)`(기다리지 않는다 — `Ready` 면 원본 비트맵, `Pending` 이면 LOD(`Encoded` → `getLod`, `Undecodable` → null → placeholder), `Undecodable` 이면 null → placeholder), 있고 PDF · 썸네일이면 `ImageBitmapCache.get(key, 원본)`(그 자리에서 디코드), 없고 화면이면 LOD, 아니면 `BodyUnavailableException`. LOD 는 어느 경우나 그 자리에서 디코드한다(긴 변 `ImageLod.MAX_DIMENSION` 이하). 디코더 · 디코드 산식은 매체와 무관하게 같다 — 정지 화면의 원본 비트맵과 PDF 의 비트맵이 같다. committed 렌더와 crop 편집 프리뷰가 같은 해석 함수를 쓴다(선택 이미지 레이어 · 배치 고스트 · 스포이드 그림도).
 - **이미지 디코드 메모리 부족** `RenderTarget.drawsPlaceholderOnOutOfMemory` — 그리는 자리에서 한 디코드 · 축소가 메모리 부족이면 `ImageDecodeOutOfMemoryException` 이 나고, 화면(true — 그 자리에서 디코드하는 것은 LOD 뿐이다)은 placeholder 를 그린 뒤 다음 재기록에서 다시 디코딩하며 PDF · 썸네일(false)은 예외를 그대로 던져 그 출력을 실패로 돌린다 — PDF 는 내보내기 결과 실패, 썸네일은 생성 실패. 매체 종류 전체 분기(포괄 갈래 없음)다. 화면 원본의 디코드 메모리 부족은 작업자가 받아 렌더러에 오지 않는다 — 화면은 LOD 를 계속 그리고, 캐시가 실패를 기억하지 않으므로 다음 재기록의 조회가 다시 요청한다([ADR-0247](/Decisions/ADR-0247-편집화면원본이미지비트맵은그리기밖에서디코드하고준비전에는LOD를그린다) 4항). 손상 · 미지원 형식은 메모리 부족이 아니라 어느 매체에서나 placeholder 다 ([ADR-0239](/Decisions/ADR-0239-원본으로만그리는매체의이미지디코드메모리부족은출력실패다)).
 - **화면 디코드 실패의 다시 디코딩** — 화면 원본이 손상 · 미지원 형식이면 캐시가 그 원본 키 인스턴스를 기억해 같은 편집 세션에서 다시 디코드하지 않는다(placeholder 로 고정 — 원본이 바뀌지 않으므로 결과가 같다). 화면 원본 디코드 메모리 부족과 화면 LOD 디코드 실패는 기억하지 않아 다음 재기록에서 다시 시도한다. content Canvas 는 §10.2 의 재기록 계기에서만 다시 기록되므로, 가시 페이지가 그대로인 pan · 확대 중에는 다시 시도하지 않고 페이지 넘김 · 편집 · 원본 상주 신호 · 원본 비트맵 준비 신호에서 다시 시도한다 ([ADR-0240](/Decisions/ADR-0240-콘텐츠Canvas재기록은가시페이지집합과문서변경으로한정한다)). PDF · 썸네일은 호출마다 새 캐시라 매번 디코드를 시도한다.
 - **원본만 쓰는 매체의 페이지 단위 확보** `pageScopedBodies(bodies, page)` — 그 page 의 획 · 이미지 원본을 `require` 해 쥔 조회를 만든다. 그 조회는 그 page 의 원본만 `peek` 으로 돌려주고(밖의 키는 null) `require` 는 원래 조회에 넘긴다. 얻을 수 없으면 그 page 를 그리기 전에 실패한다. PDF 는 페이지 루프 `renderPagesScoped(pages, bodies, renderPage)` 로 페이지마다 조회를 만들어 넘기고 다음 페이지로 가면 놓는다 — `require` 는 읽은 원본을 저장소에 남기지 않으므로(편집 세션 저장소도 — [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) I-BK5) PDF 가 더 쥐는 원본 메모리가 한 페이지분이다(편집 세션 저장소에 이미 상주한 원본은 그대로 남는다). 썸네일은 첫 page 의 조회 하나만 만든다(둘째 page 이후의 본문 항목을 읽지 않는다).
@@ -2874,7 +2875,7 @@ DEBUG 빌드에서 `EditorCanvas` 태그로 두 로그를 남깁니다 — 실�
 
 - `RenderTarget.allowsLod`(§26) — **원본 선택**. 같은 문서 그림을 원본으로 그릴지 LOD 로 그릴지를 정합니다.
 - `RenderTarget.decodesOriginalOffDraw`(§26) — **디코드 자리**. 같은 문서 그림의 원본 비트맵을 그리기 밖에서 준비할지 그 자리에서 디코드할지를 정합니다. 준비 전 화면 프레임은 원본 선택과 같이 LOD 로 그려집니다.
-- `RenderTarget.drawsPlaceholderOnOutOfMemory`(§26) — **실패 처리**. 디코드 메모리 부족은 문서 상태가 아니라 기기 상태라, 화면은 placeholder 로 넘겨 다시 그리고 원본으로만 그리는 PDF · 썸네일은 그 출력을 실패로 돌립니다 — 출력물의 대체 표시가 문서 상태만 나타내게 합니다 ([ADR-0239](/Decisions/ADR-0239-원본으로만그리는매체의이미지디코드메모리부족은출력실패다)).
+- `RenderTarget.drawsPlaceholderOnOutOfMemory`(§26) — **실패 처리**. 그리는 자리에서 한 디코드의 메모리 부족은 문서 상태가 아니라 기기 상태라, 화면(LOD 디코드)은 placeholder 로 넘겨 다시 그리고 원본으로만 그리는 PDF · 썸네일은 그 출력을 실패로 돌립니다 — 출력물의 대체 표시가 문서 상태만 나타내게 합니다 ([ADR-0239](/Decisions/ADR-0239-원본으로만그리는매체의이미지디코드메모리부족은출력실패다)). 화면 원본 디코드의 메모리 부족은 그리기 밖 작업자가 받아 이 분기에 오지 않습니다(화면은 LOD 유지 — [ADR-0247](/Decisions/ADR-0247-편집화면원본이미지비트맵은그리기밖에서디코드하고준비전에는LOD를그린다)).
 - `skipElementIds`(§3.3) — **그리기 위임**. 조작 중인 element 를 형제 레이어가 대신 그리는 동안 committed 그림에서 뺍니다(편집 화면 호출만 넘김).
 - `RenderMediaContext.dpi` 등 매체 파라미터(§3.2) — **래스터 변환**.
 

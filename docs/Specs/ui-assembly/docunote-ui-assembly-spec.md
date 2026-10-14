@@ -875,7 +875,7 @@ IME 세션 활성 상태는 Editor 화면의 `remember` 불리언이며 쓰는 �
 | 변환 노드 밖 | `EditorInputLayer` | 손글씨 ViewModel · 커서 · 편집 ViewModel 인자가 모두 있음 | — (포인터 입력) |
 
 - 도형 그리기 모드에는 그 모드 전용 레이어가 없다 — 텍스트 입력 전용 네 레이어가 빠질 뿐이다.
-- 콘텐츠 캔버스의 파라미터 51개 중 45개가 기본값을 가진다(페이지 배열 축 `pageFlowAxis` 의 기본값은 상하다 — Editor 화면은 호스트가 정한 유효 축을 넘긴다). ViewModel · 렌더러 · 커서는 기본값이 null 이라 호출부가 빠뜨리면 위 조건에 따라 해당 레이어가 조용히 마운트되지 않는다(입력 어댑터 포함). Editor 화면은 전부 넘긴다.
+- 콘텐츠 캔버스의 파라미터 52개 중 46개가 기본값을 가진다(페이지 배열 축 `pageFlowAxis` 의 기본값은 상하다 — Editor 화면은 호스트가 정한 유효 축을 넘긴다). ViewModel · 렌더러 · 커서는 기본값이 null 이라 호출부가 빠뜨리면 위 조건에 따라 해당 레이어가 조용히 마운트되지 않는다(입력 어댑터 포함). Editor 화면은 전부 넘긴다.
 - 선택 fragment · 조합 fragment 와 caret 위치는 캔버스가 편집 스코프의 LayoutEngine 에 직접 질의해 한 곳에서 산출한다(조합 fragment 는 선택 fragment 와 같은 질의 함수로 조합 범위를 질의한다) — ViewModel 파생 상태를 두지 않는다([Editor Spec](/Specs/editor/docunote-editor-spec) §24.3). caret 위치는 입력 모드와 무관하게 늘 산출된다(커서 추종 키의 원천 — §15.2).
 - chrome 을 그리는 레이어는 배율을 draw 시점에 provider 로 읽는다(§16.2). 도형 · 이미지 레이어에는 뷰포트 변환 인자를 항등 변환으로 고정해 넘긴다([Shape Spec](/Specs/shape/docunote-shape-spec) §5.3 · [Image Spec](/Specs/image/docunote-image-spec) §5.4).
 
