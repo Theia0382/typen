@@ -16,7 +16,8 @@ import org.robolectric.RobolectricTestRunner
  *
  * 관측 대상은 `PackageManager.getApplicationInfo(...).flags` — 병합 매니페스트를 실 프레임워크 파서로 읽어낸 값이며,
  * 매니페스트 소스 문자열을 재유도하지 않는다. `LH-2` 는 같은 관측 경로가 기본값이 거짓인 다른 `<application>` 속성
- * (`supportsRtl`)을 읽고 있음을 보여, `LH-1` 이 언제나 거짓인 관측으로 통과 · 실패하지 않음을 받친다.
+ * (`supportsRtl`)을 읽고 있음을 보여, `largeHeap` 선언이 없는 매니페스트에서 `LH-1` 이 실패하는 것이 늘 0 을 돌려주는
+ * 관측 때문이 아님을 받친다.
  */
 @RunWith(RobolectricTestRunner::class)
 class LargeHeapManifestGuardTest : BaseTest() {
