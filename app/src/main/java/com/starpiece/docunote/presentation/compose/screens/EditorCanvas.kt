@@ -1220,11 +1220,14 @@ fun EditorCanvas(
     //   이미지. 보존 범위의 원본 비트맵은 캐시의 LRU 가 밀어내지 않아, 조금 스크롤했다 돌아와도 LOD 가 다시 보이지 않는다.
     //   변환 · viewport 크기 · 문서 · 가시 페이지 · 고스트가 바뀔 때마다 다시 계산하되 집합이 같으면 넘기지 않는다. 문서는
     //   편집마다 효과를 다시 띄우지 않게 키가 아니라 State 로 읽고, 가시 페이지는 콘텐츠 Canvas 가 그리는 목록을 그대로 읽는다.
-    //   그리기 State 를 쓰지 않으므로 재구성 · 재기록을 만들지 않는다.
+    //   가시 페이지 State 와 고스트 State 는 문서 · ViewModel 이 바뀌면 새 인스턴스라 효과가 뜰 때의 인스턴스에 묶이지 않게
+    //   홀더로 지금의 State 를 읽는다. 그리기 State 를 쓰지 않으므로 재구성 · 재기록을 만들지 않는다.
+    val currentViewportPagesState by rememberUpdatedState(viewportPagesState)
+    val currentPlacementGhostState by rememberUpdatedState(placementGhostState)
     LaunchedEffect(screenOriginalBitmaps, dpi, viewportCalculator) {
         val bitmaps = screenOriginalBitmaps ?: return@LaunchedEffect
         snapshotFlow {
-            val visiblePages = viewportPagesState.value
+            val visiblePages = currentViewportPagesState.value
             val keys = viewportCalculator.visibleMainRangeContentPx(transformState, viewportSize)?.let { visible ->
                 val band = retentionBand(visible)
                 originalBitmapRetentionKeys(
@@ -1235,7 +1238,7 @@ fun EditorCanvas(
                     dpi = dpi,
                 )
             } ?: emptySet()
-            placementGhostState?.value?.element?.body?.let { keys + it } ?: keys
+            currentPlacementGhostState?.value?.element?.body?.let { keys + it } ?: keys
         }
             .distinctUntilChanged()
             .collect { bitmaps.retain(it) }
@@ -1941,8 +1944,8 @@ fun EditorCanvas(
             // 노드가 content origin 배치(위 contentOriginPlacement)라 Canvas (0, 0) = content origin →
             // [RenderingPipeline.renderViewport] 의 content-pixel 좌표 (`canvas.translate(o.x, o.y)`,
             // viewport.pageOriginContentPx) 가 원점 이동 없이 자연 정합. 그리기 람다는 배율에 따라 바뀌는 값을
-            // 캡처하지 않는다 — 람다 키는 원본 상주 신호 · 렌더 파이프라인 · 문서 · 가시 페이지 목록 · 매체 문맥 ·
-            // 합성 제외 집합뿐이라, 가시 페이지가 그대로인 pan · pinch 프레임에는 본문을 다시 기록하지 않는다.
+            // 캡처하지 않는다 — 람다 키는 원본 상주 신호 · 원본 비트맵 준비 신호 · 렌더 파이프라인 · 문서 · 가시 페이지
+            // 목록 · 매체 문맥 · 합성 제외 집합뿐이라, 가시 페이지가 그대로인 pan · pinch 프레임에는 본문을 다시 기록하지 않는다.
             //
             // [RenderingPipeline.renderViewport] 시그니처 변경 0 — Compose graphicsLayer 가
             // transform 영역 전담 → renderViewport / renderPage 매체 무관 단일 진입점 보존

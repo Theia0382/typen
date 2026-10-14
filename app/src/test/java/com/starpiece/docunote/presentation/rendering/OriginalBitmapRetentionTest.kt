@@ -44,6 +44,17 @@ class OriginalBitmapRetentionTest {
     }
 
     @Test
+    fun `세로 축 - 가시 페이지의 이미지는 띠 밖이어도 보존한다`() {
+        // 가시 페이지 p1(원점 1000)의 page-local 2500 ~ 2600 px → content 3500 ~ 3600 — 띠 끝 3000 밖이다.
+        val beyondBand = image("beyond-band", mainStartPx = 2500, mainEndPx = 2600, axis = PageFlowAxis.VERTICAL)
+        val visible = viewport("p1", listOf(beyondBand), PointPx(0f, 1000f))
+
+        val keys = originalBitmapRetentionKeys(listOf(visible), listOf(visible), 0f..3000f, PageFlowAxis.VERTICAL, dpi)
+
+        assertThat(keys).containsExactly(beyondBand.body)
+    }
+
+    @Test
     fun `세로 축 - 회전으로 표시 범위만 띠에 걸치는 이미지도 보존한다`() {
         // 400 × 40 px, 중심 주축 350 px. 45° 회전 축 정렬 상자의 주축 반폭 = (400 + 40) × sin45° / 2 ≈ 155.6 px
         //   → 주축 194.4 ~ 505.6 px, 원점 2800 을 더하면 2994.4 ~ 3305.6 — 띠 끝 3000 에 걸친다.
