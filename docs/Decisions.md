@@ -81,7 +81,7 @@ Spec 이 있는 모듈은 그 Spec 의 "관련 ADR" 절이 모듈별 결정 목�
 <!-- ADR-LEDGER TOPICS BEGIN -->
 ### 아키텍처 · 기반 기술
 
-29건 (주 11 · 보조 18)
+30건 (주 12 · 보조 18)
 
 | 번호 | 제목 | 상태 | 결정일 | 소속 |
 |---|---|---|---|---|
@@ -96,6 +96,7 @@ Spec 이 있는 모듈은 그 Spec 의 "관련 ADR" 절이 모듈별 결정 목�
 | [ADR-0225](/Decisions/ADR-0225-원본상주바이트예산은힙상한의16분의1) | 원본 상주 바이트 예산은 힙 상한의 1/16 | Accepted | 2026-10-10 | 주 |
 | [ADR-0231](/Decisions/ADR-0231-상주재계획계기는원본구성변화와저장소의고정전환신호다) | 상주 재계획 계기는 원본 구성 변화와 저장소의 고정 전환 신호다 | Accepted | 2026-10-10 | 주 |
 | [ADR-0232](/Decisions/ADR-0232-상주계획은지연계획과저장소세대로검증하는페이지기억을쓴다) | 상주 계획은 지연 계획과 저장소 세대로 검증하는 페이지 기억을 쓴다 | Accepted | 2026-10-11 | 주 |
+| [ADR-0253](/Decisions/ADR-0253-앱매니페스트에largeHeap을선언한다) | 앱 매니페스트에 largeHeap 을 선언한다 | Accepted | 2026-10-14 | 주 |
 | [ADR-0004](/Decisions/ADR-0004-dnote자체포맷채택) | 자체 `.dnote` 포맷 채택 (.docx 호환 폐기) | Accepted | 2026-04-26 | 보조 |
 | [ADR-0005](/Decisions/ADR-0005-자체벡터브러시엔진채택) | 자체 벡터 브러시 엔진 채택 (Android Ink API 폐기) | Accepted | 2025-11-25 | 보조 |
 | [ADR-0006](/Decisions/ADR-0006-SAF앱전용내부저장소) | SAF 기반 외부 I/O + 앱 전용 내부 저장소 | Accepted | 2026-04-29 | 보조 |
@@ -601,7 +602,7 @@ Spec 이 있는 모듈은 그 Spec 의 "관련 ADR" 절이 모듈별 결정 목�
 
 ### 테스트 체계
 
-13건 (주 10 · 보조 3)
+14건 (주 10 · 보조 4)
 
 | 번호 | 제목 | 상태 | 결정일 | 소속 |
 |---|---|---|---|---|
@@ -618,16 +619,19 @@ Spec 이 있는 모듈은 그 Spec 의 "관련 ADR" 절이 모듈별 결정 목�
 | [ADR-0194](/Decisions/ADR-0194-composition범위코루틴결과의메인스레드반영규약) | composition 범위 코루틴 결과의 메인 스레드 반영 규약 | Accepted | 2026-10-06 | 보조 |
 | [ADR-0235](/Decisions/ADR-0235-프레임시간측정은Macrobenchmark와비디버그profileable측정빌드로한다) | 프레임 시간 측정은 Jetpack Macrobenchmark 와 비디버그 · profileable 측정 빌드로 한다 | Accepted | 2026-10-11 | 보조 |
 | [ADR-0237](/Decisions/ADR-0237-프레임측정은게이트가아니고기준선과성능이슈AC와요청시에만잰다) | 프레임 측정은 게이트가 아니다 | Accepted | 2026-10-11 | 보조 |
+| [ADR-0252](/Decisions/ADR-0252-메모리측정은dumpsysmeminfo와반복전후힙덤프의호스트비교로한다) | 메모리 측정은 adb 의 dumpsys meminfo(GC 직후)와 반복 전후 힙 덤프의 호스트 비교로 한다 | Accepted | 2026-10-14 | 보조 |
 
 ### 성능 측정
 
-3건 (주 3 · 보조 0)
+5건 (주 5 · 보조 0)
 
 | 번호 | 제목 | 상태 | 결정일 | 소속 |
 |---|---|---|---|---|
 | [ADR-0235](/Decisions/ADR-0235-프레임시간측정은Macrobenchmark와비디버그profileable측정빌드로한다) | 프레임 시간 측정은 Jetpack Macrobenchmark 와 비디버그 · profileable 측정 빌드로 한다 | Accepted | 2026-10-11 | 주 |
 | [ADR-0236](/Decisions/ADR-0236-120Hz목표판정은시나리오별frameOverrunMsP95와측정중120Hz유지다) | 120Hz 목표의 판정은 시나리오별 frameOverrunMs P95 ≤ 0 이고, 측정 중 화면 주기 120Hz 유지가 전제다 | Accepted | 2026-10-11 | 주 |
 | [ADR-0237](/Decisions/ADR-0237-프레임측정은게이트가아니고기준선과성능이슈AC와요청시에만잰다) | 프레임 측정은 게이트가 아니다 | Accepted | 2026-10-11 | 주 |
+| [ADR-0251](/Decisions/ADR-0251-메모리품질목표의지표는Library유휴대비증분PSS이고수치는기준선뒤에정한다) | 메모리 품질 목표의 지표는 같은 회차 Library 유휴 대비 증분 PSS 다 | Accepted | 2026-10-14 | 주 |
+| [ADR-0252](/Decisions/ADR-0252-메모리측정은dumpsysmeminfo와반복전후힙덤프의호스트비교로한다) | 메모리 측정은 adb 의 dumpsys meminfo(GC 직후)와 반복 전후 힙 덤프의 호스트 비교로 한다 | Accepted | 2026-10-14 | 주 |
 
 ### 저장소 구성
 
@@ -893,6 +897,9 @@ Spec 이 있는 모듈은 그 Spec 의 "관련 ADR" 절이 모듈별 결정 목�
 | [ADR-0248](/Decisions/ADR-0248-편집화면뷰포트변환은명시GraphicsLayer속성으로배치단계에서반영한다) | 편집 화면의 뷰포트 변환은 명시 GraphicsLayer 속성으로 배치 단계에서 반영한다 | Accepted | 2026-10-14 | 렌더링 층, 뷰포트 · 화면 배치 | 실질 대안 3(명시 GraphicsLayer / 그리기 단계 변환 / 캔버스 별도 ComposeView) + 사용자 확정(게이트 ① D1 = A) + 변환 노드의 반영 메커니즘(keystone 표면)과 조상 clip 봉인 관측 경로를 바꿔 되돌리기 비쌈 + Compose 비공개 거동(명시 layer 통지 우회 · live 좌표 행렬)에 기대 판본 상향 때 재확인 필요 + "왜 변환 노드가 블록형 graphicsLayer 가 아니라 배치 단계에서 명시 layer 에 쓰나" 6개월 뒤 질문 |
 | [ADR-0249](/Decisions/ADR-0249-편집이미지비트맵캐시는지금편집세션의해제에서만전부비운다) | 편집 이미지 비트맵 캐시는 지금 편집 세션의 해제에서만 전부 비운다 | Accepted | 2026-10-14 | 렌더링 층, 아키텍처 · 기반 기술 | 실질 대안 처분 3(세션 표지 / 해제 뒤 준비 신호 1 회 / 세션별 캐시) · 판별 수단 2(요청의 세션 표지 / 해제 때 보존 범위 밖 요청 버림) + 사용자 확정(확인 요청 C-3 승인) + ADR-0230 적용 형태 1 · 2항의 부분 대체 + Image · DI · Rendering · UI 조립의 캐시 수명 계약을 함께 바꿈 + "왜 앞 편집 세션의 해제가 캐시를 다 비우지 않나" 6개월 뒤 질문 |
 | [ADR-0250](/Decisions/ADR-0250-편집화면변환노드의여백은viewport를최소배율로나눈값으로배율과무관하게둔다) | 편집 화면 변환 노드의 여백은 viewport 를 최소 배율로 나눈 값으로 배율과 무관하게 둔다 | Accepted | 2026-10-14 | 렌더링 층, 뷰포트 · 화면 배치 | 실질 대안 3(viewport / 최소 배율 여백 / 여백 0 / pinch 범위 제외) + 사용자 확정(게이트 ① D2 = B · 게이트 ② D5 = A) + 변환 노드 크기 · content origin 배치 산식(keystone 표면)과 노드 예산 절사 빈도를 바꿔 되돌리기 비쌈 + ADR-0240 이 기각한 선택지를 채택해 "왜 그때 기각한 여백을 지금 쓰나" 6개월 뒤 질문 |
+| [ADR-0251](/Decisions/ADR-0251-메모리품질목표의지표는Library유휴대비증분PSS이고수치는기준선뒤에정한다) | 메모리 품질 목표의 지표는 같은 회차 Library 유휴 대비 증분 PSS 다 | Accepted | 2026-10-14 | 성능 측정 | 실질 대안 지표 3(유휴 대비 증분 PSS / GC 직후 Java 힙 / 전체 앱 PSS 절대값) · 수치 3(200 MiB 유지 / 기준선 뒤 결정 / 힙 상한 비례) + 사용자 확정(게이트 ① D1 = A · D2 = B — 수치는 권장안 역전) + 품질 목표 · Renderer 성능 목표 · Foundation 상태 크기 상한 근거가 함께 쓰는 모듈 횡단 정의 + "왜 전체 앱 PSS 가 아닌가 · 왜 수치를 비워 뒀나" 6개월 뒤 질문 |
+| [ADR-0252](/Decisions/ADR-0252-메모리측정은dumpsysmeminfo와반복전후힙덤프의호스트비교로한다) | 메모리 측정은 adb 의 dumpsys meminfo(GC 직후)와 반복 전후 힙 덤프의 호스트 비교로 한다 | Accepted | 2026-10-14 | 성능 측정, 테스트 체계 | 실질 대안 3(adb dumpsys meminfo + 힙 덤프 호스트 비교 / Macrobenchmark 메모리 시나리오 / LeakCanary 병행) + 사용자 확정(게이트 ① D4 = A) + 측정 도구 · QA 문서 · 실기기 절차가 함께 쓰는 규약 + "프레임은 Macrobenchmark 인데 왜 메모리는 adb 절차인가" 6개월 뒤 질문 |
+| [ADR-0253](/Decisions/ADR-0253-앱매니페스트에largeHeap을선언한다) | 앱 매니페스트에 largeHeap 을 선언한다 | Accepted | 2026-10-14 | 아키텍처 · 기반 기술 | 실질 대안 2(largeHeap 선언 / 미선언) + 사용자 지시(게이트 ①) + 힙 상한을 입력으로 쓰는 원본 상주 예산(ADR-0225)과 맞물린 모듈 횡단 영향 + "기준 기기에서 효과가 없는데 왜 선언했나" 6개월 뒤 질문 |
 
 ## 결번
 

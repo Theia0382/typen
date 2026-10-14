@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.lang.ref.WeakReference
 
 /**
  * 편집 세션의 원본 상주 관리자 — 화면에 보이는 페이지와 바이트 예산으로 어느 페이지의 원본을 메모리에 둘지 정하고,
@@ -89,7 +90,7 @@ class ResidencyController(
         // collectLatest 가 안쪽 수집(진행 중 계획 포함)을 버리고 새 저장소의 고정 전환으로 다시 수집한다.
         scope.launch(planDispatcher) {
             bound.collectLatest { store ->
-                // 기억은 키를, 토큰은 저장소를 쥔다 — 저장소를 바꾸거나 놓으면 비워 놓은 저장소 · 원본을 붙들지 않는다.
+                // 기억은 키를 쥐고 토큰은 저장소를 약하게 쥔다 — 저장소를 바꾸거나 놓으면 비워 놓은 저장소의 키 · 원본 수명을 늘리지 않는다.
                 forget()
                 if (store == null) return@collectLatest
                 combine(visible, layout, store.pinTransitions) { pages, shape, _ -> pages to shape }
@@ -140,7 +141,7 @@ class ResidencyController(
         token = null
         var forgotAll = false
         var partlyForgot = false
-        if (previous == null || previous.store !== store || generation != previous.generation) {
+        if (previous == null || !previous.isFor(store) || generation != previous.generation) {
             memo.clear()
             forgotAll = true
         } else if (transitions != previous.pinTransitions) {
@@ -251,8 +252,19 @@ class ResidencyController(
     /** 페이지 하나의 기억 — [keys] 가 지금 구성의 그 페이지 키 집합과 같을 때만 쓴다. */
     private class PageMemo(val keys: Set<BodyKey>, val weight: PageWeight, val allResident: Boolean)
 
-    /** 기억이 맞는 저장소 상태 — 그 계획이 끝났을 때 기대하는 세대와 고정 전환 횟수. */
-    private class MemoToken(val store: BodyStore, val generation: Long, val pinTransitions: Long)
+    /**
+     * 기억이 맞는 저장소 상태 — 그 계획이 끝났을 때 기대하는 세대와 고정 전환 횟수.
+     *
+     * 저장소는 약하게 쥔다 — 토큰은 저장소를 바꾸거나 놓을 때 수집 안의 [forget] 이 비우지만, 편집 세션 해제는 갱신 범위
+     * (ViewModel 범위)를 먼저 닫은 뒤 [unbind] 를 부르므로 그 [forget] 이 돌지 않는다. 강하게 쥐면 해제된 관리자를 붙든 것이
+     * 남는 동안 닫힌 세션의 저장소와 상주 원본 전부가 남는다.
+     */
+    private class MemoToken(store: BodyStore, val generation: Long, val pinTransitions: Long) {
+        private val store = WeakReference(store)
+
+        /** 이 토큰이 [candidate] 저장소의 상태인가. */
+        fun isFor(candidate: BodyStore): Boolean = store.get() === candidate
+    }
 
     private companion object {
         const val TAG = "ResidencyController"

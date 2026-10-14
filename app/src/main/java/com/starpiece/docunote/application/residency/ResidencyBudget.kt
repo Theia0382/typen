@@ -6,6 +6,10 @@ package com.starpiece.docunote.application.residency
  *
  * 예산은 앱 힙 상한에 비례한다 — 힙이 작은 기기에서는 함께 줄어 힙에서 차지하는 비율이 같다. 정지 화면은 언제나
  * 원본이라 기기마다 다른 것은 빠르게 넘길 때 LOD 가 보이는 빈도뿐이다.
+ *
+ * 앱 힙 상한은 `Runtime.maxMemory()` 다. 매니페스트가 `largeHeap` 을 선언하므로 그 값은 기기의 큰 힙 상한
+ * (`dalvik.vm.heapsize`)이다 — 기본 상한(`dalvik.vm.heapgrowthlimit`)이 그보다 작은 기기에서는 선언이 없을 때보다 예산이
+ * 크다.
  */
 object ResidencyBudget {
 
