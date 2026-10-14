@@ -3,8 +3,8 @@ package com.starpiece.docunote.domain.document.body
 import com.starpiece.docunote.domain.image.model.MediaBytes
 
 /**
- * 이미지 LOD — 이미지 원본([MediaBody])에서 [ImageLodEncoder] 가 만든 저용량 상세판. 원본이 메모리에 없을 때
- * 화면이 원본 대신 그린다.
+ * 이미지 LOD — 이미지 원본([MediaBody])에서 [ImageLodEncoder] 가 만든 저용량 상세판. 원본이 메모리에 없거나
+ * 원본 비트맵이 준비되기 전에 화면이 원본 대신 그린다.
  */
 sealed interface ImageLod {
 

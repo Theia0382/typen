@@ -14,10 +14,12 @@ import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
 import com.starpiece.docunote.presentation.image.cache.ImageDecodeOutOfMemoryException
+import com.starpiece.docunote.presentation.image.cache.ScreenOriginal
 import com.starpiece.docunote.domain.document.body.BodyUnavailableException
 import com.starpiece.docunote.domain.document.body.ImageLod
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.allowsLod
+import com.starpiece.docunote.presentation.rendering.decodesOriginalOffDraw
 import com.starpiece.docunote.presentation.rendering.drawsPlaceholderOnOutOfMemory
 import com.starpiece.docunote.presentation.rendering.ResolvedCropChrome
 import com.starpiece.docunote.presentation.rendering.ResolvedHandleChrome
@@ -36,8 +38,9 @@ import kotlin.math.roundToInt
  * [CanvasTransformHelper.withElementTransform]를 사용하여 이동/회전/스케일 변환을 적용합니다.
  *
  * 렌더링 경로:
- * 1. [ImageBitmapCache]에서 Bitmap 조회 (원본 키 -> 원본 바이트 -> Bitmap 디코딩 + LRU 캐시. 원본이 메모리에 없으면 화면은
- *    LOD 를 디코딩하고, PDF · 썸네일은 실패한다)
+ * 1. [ImageBitmapCache]에서 Bitmap 조회 (원본 키 -> 원본 바이트 -> Bitmap 디코딩 + 캐시. 화면은 원본 비트맵을 그리기 밖
+ *    작업자에서 디코드하고 준비 전이나 원본이 메모리에 없으면 LOD 를 그린다. PDF · 썸네일은 그 자리에서 원본을 디코드하고,
+ *    원본이 없으면 실패한다)
  * 2. EMU 좌표 -> Pixel 좌표 변환
  * 3. [CanvasTransformHelper.withElementTransform]으로 transform 적용
  * 4. [Canvas.drawBitmap]으로 렌더링 ([com.starpiece.docunote.domain.image.model.ImageStyle.crop]
@@ -298,13 +301,21 @@ class ImageRendererImpl(
      */
     /**
      * bitmap 해석 단일 지점(SSoT) — [element] 의 원본을 [RenderMediaContext.bodies] 에서 찾아 [imageBitmapCache] 를
-     * 조회한다. 원본이 없으면 화면([RenderMediaContext.target] = Screen)에서만 그 element 의 LOD 를 쓰고, PDF · 썸네일은
-     * [BodyUnavailableException] 을 던진다(그 매체는 언제나 원본). cache miss 시에만 디코딩하고, 디코딩에 실패하거나
-     * LOD 가 [ImageLod.Undecodable] 이면 null → placeholder fallback.
+     * 조회한다.
      *
-     * 디코드 · 축소 중 메모리가 모자라면([ImageDecodeOutOfMemoryException]) 매체에 따라 다르다
-     * ([drawsPlaceholderOnOutOfMemory]) — 화면은 null(placeholder, 다음 그리기에서 다시 디코딩)이고, 원본으로만 그리는
-     * PDF · 썸네일은 예외를 그대로 던져 그 출력을 실패로 돌린다(대체 표시를 담은 출력물을 내지 않는다).
+     * - 화면([decodesOriginalOffDraw]): 원본이 있으면 기다리지 않는 조회([ImageBitmapCache.screenOriginal])다 — 원본
+     *   비트맵이 준비됐으면 원본, 준비 전이면 디코드를 작업자에 요청하고 그 element 의 LOD 를 그린다(준비되면 캐시의 준비
+     *   신호로 다시 그린다). 원본이 손상 · 미지원 형식으로 확정됐으면 null(placeholder). 원본이 없으면 LOD.
+     * - PDF · 썸네일: 원본을 그 자리에서 디코드한다([ImageBitmapCache.get]). 원본이 없으면 [BodyUnavailableException]
+     *   (그 매체는 언제나 원본).
+     *
+     * LOD 는 그 자리에서 디코드한다(긴 변 512 라 짧다). 디코딩에 실패하거나 LOD 가 [ImageLod.Undecodable] 이면 null →
+     * placeholder fallback.
+     *
+     * 그 자리에서 한 디코드 · 축소가 메모리 부족이면([ImageDecodeOutOfMemoryException]) 매체에 따라 다르다
+     * ([drawsPlaceholderOnOutOfMemory]) — 화면(LOD 디코드)은 null(placeholder, 다음 그리기에서 다시 디코딩)이고, 원본으로만
+     * 그리는 PDF · 썸네일은 예외를 그대로 던져 그 출력을 실패로 돌린다(대체 표시를 담은 출력물을 내지 않는다). 화면 원본
+     * 디코드의 메모리 부족은 작업자가 받아 기억하지 않으므로 여기 오지 않는다 — 화면은 LOD 를 계속 그린다.
      *
      * committed 렌더([renderImageElement])와 crop 편집 프리뷰([renderCropPreview])가 동일 캐시를
      * 공유해 중복 디코딩 0 을 보장하며, bitmap 해석 idiom 이 한 곳에만 존재하도록 한다(DRY/SSoT).
@@ -313,16 +324,29 @@ class ImageRendererImpl(
         val body = mediaContext.bodies.peek(element.body)
         return try {
             when {
+                body != null && mediaContext.target.decodesOriginalOffDraw ->
+                    when (val original = imageBitmapCache.screenOriginal(element.body, body)) {
+                        is ScreenOriginal.Ready -> original.bitmap
+                        ScreenOriginal.Pending -> lodBitmap(element)
+                        ScreenOriginal.Undecodable -> null
+                    }
                 body != null -> imageBitmapCache.get(element.body, body)
                 !mediaContext.target.allowsLod -> throw BodyUnavailableException(element.body.raw)
-                else -> when (val lod = element.lod) {
-                    is ImageLod.Encoded -> imageBitmapCache.getLod(element.body, lod)
-                    ImageLod.Undecodable -> null
-                }
+                else -> lodBitmap(element)
             }
         } catch (e: ImageDecodeOutOfMemoryException) {
             if (mediaContext.target.drawsPlaceholderOnOutOfMemory) null else throw e
         }
+    }
+
+    /**
+     * [element] 의 LOD 비트맵 — 그 자리에서 디코드한다. LOD 가 [ImageLod.Undecodable] 이면 null. 원본은 있는데 비트맵이
+     * 준비 전이고 LOD 가 [ImageLod.Undecodable] 이면 준비될 때까지 placeholder 다 — LOD 부호기가 원본을 디코드하지 못해
+     * 만든 표지라 원본도 대개 손상(그러면 [ScreenOriginal.Undecodable] 로 확정)이다.
+     */
+    private fun lodBitmap(element: ImageElement): Bitmap? = when (val lod = element.lod) {
+        is ImageLod.Encoded -> imageBitmapCache.getLod(element.body, lod)
+        ImageLod.Undecodable -> null
     }
 
     private fun renderImageElement(canvas: Canvas, element: ImageElement, mediaContext: RenderMediaContext) {

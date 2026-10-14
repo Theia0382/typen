@@ -23,6 +23,7 @@ import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
+import com.starpiece.docunote.presentation.image.cache.ScreenOriginal
 import com.starpiece.docunote.presentation.rendering.ColorSpaceHint
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderTarget
@@ -197,7 +198,9 @@ class ImageCropCommitFusedNoJumpTest : BaseTest() {
 
     private fun renderer(): ImageRendererImpl {
         val cache = mockk<ImageBitmapCache>()
-        every { cache.get(any(), any()) } returns Bitmap.createBitmap(100, 80, Bitmap.Config.ARGB_8888)
+        val bitmap = Bitmap.createBitmap(100, 80, Bitmap.Config.ARGB_8888)
+        every { cache.get(any(), any()) } returns bitmap
+        every { cache.screenOriginal(any(), any()) } returns ScreenOriginal.Ready(bitmap)
         return ImageRendererImpl(imageBitmapCache = cache, dpi = dpi)
     }
 

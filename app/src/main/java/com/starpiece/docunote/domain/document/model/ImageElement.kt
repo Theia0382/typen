@@ -46,8 +46,8 @@ import kotlin.math.abs
  * @property zOrder 겹침 층 값(합성 1차 키, [StackingTier] 배정 — 작을수록 아래)
  * @property body 원본 키 — `raw` 가 `.dnote` media 항목 이름(예: `media/img-{uuid}.png`)이다. 기본값이 없다.
  * @property mimeType MIME 타입 (`"image/png"`, `"image/jpeg"`, `"image/webp"`)
- * @property lod 원본에서 만든 저용량 상세판 — 원본이 메모리에 없을 때 화면이 대신 그린다. 기본값이 없다 —
- *               원본이 생기는 순간(이미지를 고를 때 · 파일을 읽을 때) 만든다.
+ * @property lod 원본에서 만든 저용량 상세판 — 원본이 메모리에 없거나 원본 비트맵이 준비되기 전에 화면이 대신 그린다.
+ *               기본값이 없다 — 원본이 생기는 순간(이미지를 고를 때 · 파일을 읽을 때) 만든다.
  * @property transform 변환 정보 (이동, 회전, 스케일)
  * @property style 이미지 시각 스타일 (테두리 + crop 영역). 기본값: [ImageStyle.DEFAULT]
  *                 (테두리 없음, crop 없음) — style 키가 없는 구버전 .dnote 디코드 시에도 적용.
