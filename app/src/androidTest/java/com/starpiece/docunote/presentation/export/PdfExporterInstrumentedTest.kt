@@ -726,11 +726,9 @@ class PdfExporterInstrumentedTest {
      *
      * # 본 helper 의 위치
      *
-     * 11 @Test 가 공유하는 단일 Document fixture 진입점입니다. v1 의 `Document().apply { ... }`
-     * mutator chain (`Document` / `Section` / `Paragraph` no-arg + `addElement` / `addParagraph` /
-     * `addSection`) 영역을 v2 immutable ctor (`PermanentPage` + `TextFlow` + `Paragraph(id, format, runs)`)
-     * 로 정정합니다. 호출 site (11 testcase) 의 호출 형태는 변경 0 — 본 helper 내부 정정만으로
-     * cluster D-cluster-6=A (호출 site 변경 최소) 정합.
+     * 이 클래스의 테스트들이 공유하는 단일 Document fixture 진입점입니다. 호출 site 는 단락 텍스트
+     * 목록만 넘기고, immutable 생성자(`PermanentPage` + `TextFlow` + `Paragraph(id, format, runs)`)
+     * 조립은 이 helper 가 맡습니다.
      *
      * # PageSettings 기본값
      *

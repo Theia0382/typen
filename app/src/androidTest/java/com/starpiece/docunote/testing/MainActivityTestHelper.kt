@@ -43,7 +43,7 @@ import java.io.File
  *     @Test
  *     fun lifecycle_test() = runBlocking {
  *         val itemId = helper.installFixtureToLibrary(
- *             fixture = DnoteFixtureFactory.createMinimalDnote(),
+ *             fixture = dnoteBytes, // 호출자가 준비한 .dnote ZIP 바이트 (예: Library 가 만든 .dnote 파일을 읽은 값)
  *             displayName = "Test Doc",
  *         )
  *         // ActivityScenario.launch ... assertEquals helper.getLibraryRepository().observeAll()...
@@ -122,7 +122,7 @@ class MainActivityTestHelper(
      * LIB-INT-LIFECYCLE-1 — recreate 라이프사이클 검증을 위한 다중 fixture 사전 설치.
      * AV-EDITOR-1 — ACTION_VIEW intent 의 fixture 출처 통일.
      *
-     * @param fixture .dnote ZIP byte 배열 (예: [DnoteFixtureFactory.createMinimalDnote] 결과)
+     * @param fixture .dnote ZIP byte 배열 (예: Library 저장소가 만든 .dnote 파일을 읽은 바이트)
      * @param displayName Library 표시 이름
      * @return 발급된 [LibraryItem.id]
      */
