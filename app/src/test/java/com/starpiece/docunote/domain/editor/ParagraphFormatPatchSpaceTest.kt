@@ -20,7 +20,7 @@ import org.junit.Test
 class ParagraphFormatPatchSpaceTest : BaseTest() {
 
     /**
-     * ParagraphFormatPatch 적용 — EditorEngineImpl.applyParagraphFormatPatch 와 동일 로직.
+     * ParagraphFormatPatch 적용 — Formatting.applyParagraphFormatPatch 와 동일 로직.
      * (private 메서드이므로 테스트용으로 재현)
      */
     private fun applyPatch(

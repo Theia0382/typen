@@ -156,7 +156,7 @@ class EditorEngineImplDeleteSelectionTest {
     /**
      * 선행 break 비소비 밴드 삭제 대조 케이스 — 구 정규화(`normalizeBandForDeletion`)가
      * 발화하던 조건(`startCharInPara == 0 ∧ startParaIndex > 0 ∧ 끝이 flow 마지막 문단`)과
-     * 형태가 같은 선택이지만, `executeDeleteSelection` 은 그 정규화를 거치지 않는다(DeletePage
+     * 형태가 같은 선택이지만, `SelectionEditing.deleteSelection` 은 그 정규화를 거치지 않는다(DeletePage
      * 전용) — 남은 문단 수가 2(선행 개행 미소비)이고 1번째 문단 텍스트가 무변동임을 봉인해
      * `atFlowEnd` 분기 미도달을 못박는다.
      */

@@ -23,7 +23,7 @@ import org.junit.Test
  *
  * - **Undo / Redo 본문** — UndoStack 의 직전 / forward snapshot 으로 rollback.
  * - **execute 의 UndoStack push 통합** — mutation 발생 시 직전 snapshot 자동 push.
- * - **shouldRecordUndo 정책** — MoveCursor / ExtendSelection / Undo / Redo / RollbackToSnapshot
+ * - **Undo 기록 정책(명령 속성 `traits().recordsUndo`)** — MoveCursor / ExtendSelection / Undo / Redo / RollbackToSnapshot
  *   는 push 0.
  * - **LayoutEngine.layoutDocument 호출** — Undo / Redo 시 전체 재계산 위임.
  * - **분기 stack 정책** — Undo 후 새 mutation 발생 시 RedoStack 자동 비움.
@@ -128,7 +128,7 @@ class EditorEngineImplUndoRedoTest {
      *
      * 본 test 의 reference equality (`assertSame`) 는 [StubLayoutEngine.layoutDocument] 가
      * 입력 Document 를 그대로 반환 (identity passthrough) 하므로 외부 state 주입 path 에서도 유효.
-     * [EditorEngineImpl.redo] 는 `layoutEngine.layoutDocument(snapshot.document)` 호출 후
+     * [com.starpiece.docunote.domain.editor.engine.UndoHistory.redo] 는 `layoutEngine.layoutDocument(snapshot.document)` 호출 후
      * 결과를 [EditorResult.document] 로 반환하며, snapshot.document 는 Undo 시점에 redoStack
      * 으로 push 된 currentSnapshot 의 document (= [documentAfterInsert]) 와 동일 reference.
      *
@@ -246,7 +246,7 @@ class EditorEngineImplUndoRedoTest {
     }
 
     /**
-     * `shouldRecordUndo` 의 exempt 명시 arm(참고: editor Spec §10.1) — 성공해도 push 0. Document 무변동인데 undo
+     * 명령 속성 `traits()` 의 Undo 기록 제외(`recordsUndo = false`)(참고: editor Spec §10.1) — 성공해도 push 0. Document 무변동인데 undo
      * entry 가 생기는 결함(참고: editor Spec §10.2.2 — 선택 소거가 되돌리기 entry 를 만드는 결함)을 봉인한다.
      */
     @Test

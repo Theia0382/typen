@@ -197,7 +197,7 @@ class EditorEngineImplUndoAvailabilityTest {
                 element = EditorEngineFixtures.newStrokeOverlay(elementId = addedStrokeId)
             )
         )
-        // AddOverlay 는 OverlayAdded(AddedToPermanent) 로 mutation 성공 — shouldRecordUndo 가
+        // AddOverlay 는 OverlayAdded(AddedToPermanent) 로 mutation 성공 — Undo 기록 판정(mutatesForUndo)이
         // 단일 스택에 push 한다.
         assertEquals(
             ExecutionOutcome.OverlayAdded(OverlayAddResult.AddedToPermanent),

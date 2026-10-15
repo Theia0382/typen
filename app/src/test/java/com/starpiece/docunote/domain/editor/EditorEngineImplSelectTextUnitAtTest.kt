@@ -21,7 +21,7 @@ import org.junit.Test
  * - `Sentence` 단위 리터럴 — [TextBoundaryResolverTest] 와 같은 문장열의 engine 경로 재확인.
  * - hit test 실패 → 세 단위 모두 [ExecutionOutcome.NoOp], 입력 보존.
  * - `SelectTextUnitAt(unit = Word)` 는 [EditorCommand.SelectWordAt] 과 같은 결과로 귀결된다
- *   (`executeSelectTextUnit` 공용 위임 봉인 — 사본 없음).
+ *   (`SelectionEditing.selectTextUnit` 공용 위임 봉인 — 사본 없음).
  *
  * 문장 · 문단도 단어와 같은 글자 위 판정([EditorEngineImpl]의 `isPointOnGlyphAt`)을 공유한다
  * (ADR-0116) — 글자 box 밖(마지막 줄 아래 · 여백)이면 문장 · 문단 모두

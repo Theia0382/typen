@@ -9,14 +9,14 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * 단위 테스트 — [EditorEngineImpl.undo] / [EditorEngineImpl.redo] 가 복원하는 selection 이
+ * 단위 테스트 — [com.starpiece.docunote.domain.editor.engine.UndoHistory.undo] / [com.starpiece.docunote.domain.editor.engine.UndoHistory.redo] 가 복원하는 selection 이
  * 항상 collapsed 임을 검증한다.
  *
  * # 배경
  *
  * undo/redo 로 non-collapsed selection 이 복원되면, Long-press 로 세운 텍스트 선택·context
  * 메뉴가 "되돌리기 한 번"만으로 재표출되는 것처럼 보인다 — 사용자가 의도하지 않은 선택 상태의
- * 부활이다. [EditorEngineImpl.undo] / [EditorEngineImpl.redo] 는 snapshot 의 cursor 는 그대로
+ * 부활이다. [com.starpiece.docunote.domain.editor.engine.UndoHistory.undo] / [com.starpiece.docunote.domain.editor.engine.UndoHistory.redo] 는 snapshot 의 cursor 는 그대로
  * 복원하되, selection 은 그 cursor 에서 [Selection.collapsed] 로 접어 반환한다 — UndoStack /
  * RedoStack 이 비어 있는 [ExecutionOutcome.NoOp] 갈래는 이 규칙의 적용 대상이 아니며 입력
  * selection 을 그대로 보존한다(G-UNDO5).

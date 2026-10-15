@@ -13,6 +13,7 @@ import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.docunote.domain.layout.fixtures.segmentedLineLayout
 import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import org.junit.Test
+import com.starpiece.docunote.domain.editor.fixtures.caretOf
 
 /**
  * 편집 엔진이 발산 격자([LayoutEngineV2Fixtures.crossGridEmptyEntryChain] 의 `engineB`)로 상하
@@ -146,7 +147,7 @@ class LayoutEngineImplImprintEngineOracleTest {
         assertThat(up.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(up.cursor.paragraphId).isEqualTo(chain.p2.id)
         assertThat(up.cursor.charOffset).isEqualTo(6)
-        assertThat(editorB.queryCaretScreenPosition(up.document, up.cursor)!!.pageId).isEqualTo(chain.middleChild.id)
+        assertThat(chain.engineB.caretOf(up.document, up.cursor)!!.pageId).isEqualTo(chain.middleChild.id)
         val lineIndexAt6AfterUp = chain.engineA.locateVisualLine(
             up.document, chain.p2.id, 6, CursorAffinity.Downstream
         )!!.lineIndex

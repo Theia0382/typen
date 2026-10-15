@@ -1,11 +1,7 @@
 package com.starpiece.docunote.domain.editor
 
 import com.starpiece.docunote.domain.document.model.Document
-import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.layout.LayoutEngine
-import com.starpiece.docunote.domain.layout.model.CaretPosition
-import com.starpiece.docunote.domain.layout.model.PointEMU
-import com.starpiece.docunote.domain.layout.model.SelectionFragment
 
 /**
  * Editor 의 public API — ViewModel 이 호출하는 진입점.
@@ -14,10 +10,12 @@ import com.starpiece.docunote.domain.layout.model.SelectionFragment
  *
  * # 책임
  *
- * 본 인터페이스는 [EditorCommand] 의 dispatch / Undo / Redo, cursor / selection 의 화면 좌표
- * query / Hit Test 매핑, 선택 텍스트 추출 질의, 재-layout 채택 시 협력자([LayoutEngine]) 참조
- * 재바인딩을 정의합니다. 모든 mutation 결과는 새 [Document] / [Cursor] / [Selection]
- * 인스턴스로 반환됩니다 (immutable copy 패턴).
+ * 본 인터페이스는 [EditorCommand] 의 dispatch(Undo / Redo 도 [EditorCommand.Undo] /
+ * [EditorCommand.Redo] 명령으로 들어온다), IME 조합 Undo 그룹, Undo / Redo 가능 여부, 선택 텍스트
+ * 추출 · 전체 선택 활성 질의, 재-layout 채택 시 협력자([LayoutEngine]) 참조 재바인딩을 정의합니다 —
+ * 프로덕션 소비자(`EditorViewModel`)가 쓰는 멤버만 둡니다. caret · 선택 영역의 화면 좌표와 좌표 →
+ * 커서 매핑은 화면이 [LayoutEngine] 질의로 직접 산출합니다. 모든 mutation 결과는 새 [Document] /
+ * [Cursor] / [Selection] 인스턴스로 반환됩니다 (immutable copy 패턴).
  *
  * # 단일 transaction 정책
  *
@@ -39,8 +37,7 @@ import com.starpiece.docunote.domain.layout.model.SelectionFragment
  * # Domain Layer 순수성
  *
  * 본 인터페이스 + 모든 시그니처 타입 ([Document] / [Cursor] / [Selection] / [EditorCommand] /
- * [EditorResult] / [PageId] / [PointEMU] / [CaretPosition] / [SelectionFragment]) 은 Domain Layer
- * 위치 — `android.*` / `androidx.*` 의존 0.
+ * [EditorResult] / [DocumentSnapshot]) 은 Domain Layer 위치 — `android.*` / `androidx.*` 의존 0.
  *
  * @see EditorEngineImpl
  * @see EditorCommand
@@ -84,99 +81,6 @@ interface EditorEngine {
     ): EditorResult
 
     /**
-     * Undo 적용 — UndoStack 의 직전 snapshot 으로 rollback + [LayoutEngine.layoutDocument] 전체 재계산.
-     *
-     * 처리 (Editor spec §13.1):
-     *   1. UndoStack 의 top snapshot pop.
-     *   2. snapshot 의 [DocumentSnapshot.document] / [DocumentSnapshot.cursor] 로 rollback하며,
-     *      selection 은 그 cursor 에서 collapsed 로 돌립니다.
-     *   3. [LayoutEngine.layoutDocument] 호출 — 전체 layout 재계산 (EphemeralPage chain 갱신).
-     *   4. RedoStack 에 현재 [currentDocument] / [currentCursor] / [currentSelection] snapshot push.
-     *
-     * UndoStack 이 비어 있으면 [EditorResult.outcome] 은 [ExecutionOutcome.NoOp] 이고,
-     * [EditorResult.document] / [EditorResult.cursor] / [EditorResult.selection] 은 입력 인자
-     * 그대로 (변경 없음) 반환됩니다.
-     *
-     * [EditorCommand.RollbackToSnapshot] 은 [DocumentSnapshot] 전량(selection 포함)을 그대로
-     * 복원하지만, [undo] / [redo] 는 selection 을 복원하지 않고 rollback 된 cursor 에서
-     * collapsed 로 접습니다 — 되돌리기·다시 실행은 사용자가 세워둔 선택을 되살리지 않는다는
-     * 정책입니다 (`/Decisions/ADR-0080-텍스트선택수명의맥락이탈트리거확장`).
-     *
-     * **[EditorResult.revealTarget]**:
-     * 복원 직전 [currentDocument] 와 복원 직후(재계산 전) snapshot 문서의 identity diff 로
-     * 산출된 [RevealTarget] 을 싣습니다(`/Decisions/ADR-0129-되돌림지점의산출권위를복원전후문서identitydiff로`) —
-     * UndoStack empty(NoOp) 인 경우는 `null` 입니다.
-     *
-     * @param currentDocument 현재 [Document] 인스턴스 (RedoStack snapshot push 용).
-     * @param currentCursor 현재 [Cursor] (RedoStack snapshot push 용).
-     * @param currentSelection 현재 [Selection] (RedoStack snapshot push 용).
-     * @return rollback 결과 [EditorResult] (UndoStack empty 면 입력 그대로 + NoOp outcome,
-     *   그 외에는 [EditorResult.revealTarget] 이 채워집니다).
-     */
-    fun undo(
-        currentDocument: Document,
-        currentCursor: Cursor,
-        currentSelection: Selection
-    ): EditorResult
-
-    /**
-     * Redo 적용 — RedoStack 의 직전 snapshot 으로 rollback + [LayoutEngine.layoutDocument] 전체 재계산.
-     *
-     * [undo] 와 대칭 — RedoStack 의 top snapshot pop + UndoStack 에 현재 snapshot push. snapshot 의
-     * [DocumentSnapshot.document] / [DocumentSnapshot.cursor] 로 forward하며, selection 은 그
-     * cursor 에서 collapsed 로 돌립니다.
-     *
-     * RedoStack 이 비어 있거나, [execute] 가 호출되어 RedoStack 이 비워진 상태에서는
-     * [EditorResult.outcome] 이 [ExecutionOutcome.NoOp] 이고 입력 인자 그대로 반환됩니다.
-     *
-     * selection 을 복원하지 않고 collapsed 로 접는 근거는 [undo] KDoc 참조.
-     *
-     * **[EditorResult.revealTarget]**: [undo] 와 완전 대칭 — 전후 비교는 방향을 모르므로
-     * 같은 diff 산출로 양방향이 성립합니다. RedoStack empty(NoOp) 인 경우는 `null` 입니다.
-     *
-     * @param currentDocument 현재 [Document] 인스턴스 (UndoStack snapshot push 용).
-     * @param currentCursor 현재 [Cursor] (UndoStack snapshot push 용).
-     * @param currentSelection 현재 [Selection] (UndoStack snapshot push 용).
-     * @return rollback 결과 [EditorResult] (RedoStack empty 면 입력 그대로 + NoOp outcome,
-     *   그 외에는 [EditorResult.revealTarget] 이 채워집니다).
-     */
-    fun redo(
-        currentDocument: Document,
-        currentCursor: Cursor,
-        currentSelection: Selection
-    ): EditorResult
-
-    /**
-     * cursor 의 화면 좌표 query — ViewModel / Renderer 가 caret 위치 산출 시 호출.
-     *
-     * 내부적으로 [LayoutEngine.resolveCaretPosition] 으로 위임됩니다. cursor 가 가리키는
-     * paragraph / charOffset 이 현재 [Document] 의 layout 안에서 매핑 불가능한 경우 null 을
-     * 반환합니다 (예: 직전 mutation 이후 LayoutEngine 호출 누락 / paragraph 가 Document 에서
-     * 제거됨).
-     *
-     * 현재 프로덕션 호출부는 없다 — [LayoutEngine] 재바인딩·caret 해상 계약의 관측 표면으로
-     * 존치하며, 재바인딩 가드 테스트가 이 계약의 소비자다.
-     *
-     * @param document 현재 [Document] 인스턴스.
-     * @param cursor 화면 좌표 query 대상 [Cursor].
-     * @return caret 의 화면 좌표 [CaretPosition], 매핑 불가 시 null.
-     */
-    fun queryCaretScreenPosition(document: Document, cursor: Cursor): CaretPosition?
-
-    /**
-     * selection 의 화면 좌표 list query — ViewModel / Renderer 가 selection rendering 시 호출.
-     *
-     * 내부적으로 [LayoutEngine.resolveSelectionBounds] 으로 위임됩니다. selection 이 cross-line
-     * / cross-paragraph / cross-page 인 경우 각 line / page 단위 [SelectionFragment] 로 분할되어
-     * list 로 반환됩니다. selection 이 [Selection.isCollapsed] 인 경우 빈 list 가 반환됩니다.
-     *
-     * @param document 현재 [Document] 인스턴스.
-     * @param selection 화면 좌표 query 대상 [Selection].
-     * @return selection 영역의 [SelectionFragment] list (collapsed 면 empty list).
-     */
-    fun querySelectionBounds(document: Document, selection: Selection): List<SelectionFragment>
-
-    /**
      * selection 범위의 plain text 추출 — 복사 등 텍스트 소비 시 호출.
      *
      * [selection] 이 [Selection.isCollapsed] 이면 빈 문자열을 반환합니다. cross-paragraph
@@ -191,27 +95,6 @@ interface EditorEngine {
      * @return selection 범위의 plain text (collapsed 면 `""`).
      */
     fun extractSelectedText(document: Document, selection: Selection): String
-
-    /**
-     * 사용자 좌표 → cursor 매핑 — 탭 / 클릭으로 cursor 이동 시 호출.
-     *
-     * 내부적으로 [LayoutEngine.hitTestText] 로 위임됩니다. 매핑 결과는 [Cursor] 의 논리 위치
-     * (`paragraphId` / `charOffset`) 와 시각 축 `affinity` 로 표현되며 (축은 hit 결과의 것을
-     * 그대로 승계합니다), [pageId] 는 hit test 대상 Page 를 지정하는
-     * 입력일 뿐 결과 [Cursor] 는 페이지 정체를 보유하지 않습니다. 사용자 입력 좌표
-     * [pointPageLocal] 가 paragraph 의 char range 안에 정확히 매핑되지 않는 경우 (예: 빈 영역
-     * 클릭) null 을 반환합니다.
-     *
-     * @param document 현재 [Document] 인스턴스.
-     * @param pageId hit test 대상 Page 의 [PageId] (PermanentPage / EphemeralPage 모두 가능).
-     * @param pointPageLocal Page-local EMU 좌표 (PageSettings.pageSize 안 좌표).
-     * @return 매핑 가능하면 새 [Cursor], 매핑 불가 시 null.
-     */
-    fun resolveCursorAtPoint(
-        document: Document,
-        pageId: PageId,
-        pointPageLocal: PointEMU
-    ): Cursor?
 
     // =================================================================================
     // Composing group 위임 API
@@ -323,11 +206,4 @@ interface EditorEngine {
      * 같은 근거).
      */
     fun canSelectPageText(document: Document, cursor: Cursor, selection: Selection): Boolean = false
-
-    /**
-     * 선택 인지 표시 페이지 — collapsed selection 이면 커서, 아니면 Document 순서 시작점
-     * (선택 anchor) 을 대상으로 해상한다(editor Spec §24.8). 전체 선택의 한 장 갈래가 쓰는
-     * 질의다. default null 은 fake 호환(해상 실패 취급).
-     */
-    fun resolveDisplayPageId(document: Document, cursor: Cursor, selection: Selection): PageId? = null
 }

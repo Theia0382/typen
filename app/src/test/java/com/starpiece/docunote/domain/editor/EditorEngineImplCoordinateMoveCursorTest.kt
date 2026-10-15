@@ -30,10 +30,10 @@ import org.junit.Test
  *
  * `EditorCommand.MoveCursor(CursorTarget.Coordinate(pageId, pointPageLocal))` 의 처리 흐름:
  *
- * 1. [EditorEngineImpl.execute] — single dispatch 진입 (D3 = A 정합).
- * 2. `executeMoveCursor` (private) — [EditorEngineImpl] 의 §11.1 본문 dispatch.
- * 3. `resolveCursorTarget` (private) — [CursorTarget] sealed when 분기.
- * 4. `resolveCursorAtPoint` (public) — [LayoutEngine.hitTestText] 위임 + Cursor 매핑.
+ * 1. [EditorEngineImpl.execute] — 명령 실행의 단일 진입.
+ * 2. `CursorNavigation.moveCursor` — 커서 이동 협력 객체의 §11.1 본문.
+ * 3. `CursorNavigation.resolveCursorTarget` (private) — [CursorTarget] sealed when 분기.
+ * 4. `CursorNavigation.resolveCursorAtPoint` — [LayoutEngine.hitTestText] 위임 + Cursor 매핑.
  * 5. [LayoutEngine.hitTestText] — Page-local EMU → (paragraphId, charOffset) 매핑.
  * 6. [EditorResult] — Success / NoOp 분기 + Selection.collapse.
  *
@@ -117,7 +117,7 @@ class EditorEngineImplCoordinateMoveCursorTest {
 
         // A1.3 — Selection collapsed (anchor = focus = newCursor)
         assertTrue(
-            "Selection must be collapsed after MoveCursor (executeMoveCursor 정합)",
+            "Selection must be collapsed after MoveCursor (MoveCursor 정합)",
             result.selection.isCollapsed
         )
         assertEquals(result.cursor, result.selection.anchor)
@@ -160,7 +160,12 @@ class EditorEngineImplCoordinateMoveCursorTest {
         assertEquals(Cursor(builder.paragraphIds.first(), 4, CursorAffinity.Upstream), result.cursor)
         assertEquals(
             Cursor(builder.paragraphIds.first(), 4, CursorAffinity.Upstream),
-            engine.resolveCursorAtPoint(builder.document, targetPageId, PointEMU(x = 100, y = 100))
+            engine.execute(
+                builder.document,
+                originalCursor,
+                Selection.collapsed(originalCursor),
+                EditorCommand.MoveCursor(CursorTarget.Coordinate(targetPageId, PointEMU(x = 100, y = 100)))
+            ).cursor
         )
     }
 
@@ -211,7 +216,7 @@ class EditorEngineImplCoordinateMoveCursorTest {
         // A2.3 — Document 보존 (referential identity)
         assertSame(builder.document, result.document)
 
-        // A2.4 — Selection collapsed (executeMoveCursor 의 NoOp path 정책 — Selection.collapsed(cursor))
+        // A2.4 — Selection collapsed (`CursorNavigation.moveCursor` 의 NoOp path 정책 — Selection.collapsed(cursor))
         assertTrue(
             "Selection must be collapsed after NoOp MoveCursor",
             result.selection.isCollapsed

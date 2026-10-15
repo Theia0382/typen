@@ -4,7 +4,6 @@ import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.common.logging.identityHex
 import com.starpiece.docunote.domain.document.model.Document
-import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.editor.engine.CommandTraits
 import com.starpiece.docunote.domain.editor.engine.CursorNavigation
 import com.starpiece.docunote.domain.editor.engine.EDITOR_ENGINE_LOG_TAG
@@ -21,9 +20,6 @@ import com.starpiece.docunote.domain.editor.engine.mutatesForUndo
 import com.starpiece.docunote.domain.editor.engine.noOpResult
 import com.starpiece.docunote.domain.editor.engine.traits
 import com.starpiece.docunote.domain.layout.LayoutEngine
-import com.starpiece.docunote.domain.layout.model.CaretPosition
-import com.starpiece.docunote.domain.layout.model.PointEMU
-import com.starpiece.docunote.domain.layout.model.SelectionFragment
 
 /**
  * Editor Spec §4 ~ §10 알고리즘의 표준 구현체 — 명령 실행 진입([execute])과 Undo 기록을 맡고, 명령
@@ -248,14 +244,6 @@ class EditorEngineImpl(
         EditorCommand.Redo -> history.redo(document, cursor, selection)
     }
 
-    /** spec §10 — [UndoHistory.undo] 위임. */
-    override fun undo(currentDocument: Document, currentCursor: Cursor, currentSelection: Selection): EditorResult =
-        history.undo(currentDocument, currentCursor, currentSelection)
-
-    /** spec §10 — [UndoHistory.redo] 위임. */
-    override fun redo(currentDocument: Document, currentCursor: Cursor, currentSelection: Selection): EditorResult =
-        history.redo(currentDocument, currentCursor, currentSelection)
-
     /** editor Spec §24.2 — [SelectionEditing.extractSelectedText] 위임. */
     override fun extractSelectedText(document: Document, selection: Selection): String =
         selectionEditing.extractSelectedText(document, selection)
@@ -263,61 +251,6 @@ class EditorEngineImpl(
     /** editor Spec §24.8 — [SelectionEditing.canSelectPageText] 위임. */
     override fun canSelectPageText(document: Document, cursor: Cursor, selection: Selection): Boolean =
         selectionEditing.canSelectPageText(document, cursor, selection)
-
-    /** editor Spec §24.8 — [SelectionEditing.resolveDisplayPageId] 위임. */
-    override fun resolveDisplayPageId(document: Document, cursor: Cursor, selection: Selection): PageId? =
-        selectionEditing.resolveDisplayPageId(document, cursor, selection)
-
-    /** spec §11 — [CursorNavigation.resolveCursorAtPoint] 위임. */
-    override fun resolveCursorAtPoint(document: Document, pageId: PageId, pointPageLocal: PointEMU): Cursor? =
-        cursorNavigation.resolveCursorAtPoint(document, pageId, pointPageLocal)
-
-    /**
-     * spec §3.3 / §10 / §13.1 — caret 화면 좌표 query.
-     *
-     * **식별자 기반 lookup 계약**: cursor 의 [Cursor.paragraphId] · [Cursor.charOffset] ·
-     * [Cursor.affinity] 만으로 LayoutEngine 에 query 합니다. [Cursor] 는 페이지 정체를 보유하지
-     * 않으며 query 결과의 [CaretPosition.pageId] 가 표시 페이지의 유일 권위입니다 (ADR-0031,
-     * ADR-0037).
-     *
-     * 프로덕션 호출 0 — 재바인딩 가드 테스트(`EditorEngineImplRebindLayoutEngineGuardTest` 등)가
-     * 이 계약의 소비자다. 프로덕션 caret 경로는 `EditorCanvas` → `LayoutEngine.resolveCaretPosition`
-     * 로 직결되며 이 함수를 거치지 않는다.
-     *
-     * @return [LayoutEngine.resolveCaretPosition] 결과. paragraph 가 Document 에서 제거된 경우 null.
-     */
-    override fun queryCaretScreenPosition(document: Document, cursor: Cursor): CaretPosition? =
-        layoutEngine.resolveCaretPosition(
-            document = document,
-            paragraphId = cursor.paragraphId,
-            charOffset = cursor.charOffset,
-            affinity = cursor.affinity
-        )
-
-    /**
-     * spec §10 / §13.1 — selection 영역 query.
-     *
-     * **identifier-based lookup**: selection 의 anchor / focus [Cursor.paragraphId]
-     * 와 [Cursor.charOffset] 만으로 LayoutEngine 에 query 합니다. anchor 와 focus 의 정렬은
-     * Document 안 paragraph 순서를 기준으로 [orderSelectionByDocumentPosition] 으로 사전 결정.
-     *
-     * @return collapsed selection 이면 emptyList, 그 외에는 [LayoutEngine.resolveSelectionBounds]
-     *         결과 (line / page 단위 [SelectionFragment] list).
-     */
-    override fun querySelectionBounds(
-        document: Document,
-        selection: Selection
-    ): List<SelectionFragment> {
-        if (selection.isCollapsed) return emptyList()
-        val ordered = orderSelectionByDocumentPosition(document, selection)
-        return layoutEngine.resolveSelectionBounds(
-            document = document,
-            startParagraphId = ordered.start.paragraphId,
-            startCharOffset = ordered.start.charOffset,
-            endParagraphId = ordered.end.paragraphId,
-            endCharOffset = ordered.end.charOffset
-        )
-    }
 
     // =================================================================================
     // Composing group 위임 — UndoStack 의 group API 를 EditorEngine 표면에 노출

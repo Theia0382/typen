@@ -307,14 +307,13 @@ class EditorEngineIntegrationTest {
             (overlayResult as OverlayAddResult.PromotionFailed).cause is PromotionFailureException
         )
 
-        // PromotionFailed 는 mutation 0 — UndoStack push 0 (shouldRecordUndo 정책).
-        // 단, 본 Stage 단순화 정책상 OverlayAdded outcome 자체가 push 1 — 본 단순화는 향후
-        // 보강 영역으로 명시되어 있음 (`shouldRecordUndo` KDoc 참조).
+        // PromotionFailed 는 mutation 0 이지만, Undo 기록 판정(`mutatesForUndo`)은 outcome 클래스로만
+        // 가르므로 OverlayAdded outcome 자체가 push 1 이다 (`mutatesForUndo` KDoc 참조).
         // 본 통합 테스트는 단순화 정책의 현 동작을 검증합니다 — mutation 발생 여부보다
         // outcome class 동등성으로 push 판정.
         assertTrue(
             "Current simplification: OverlayAdded outcome triggers push regardless of failure " +
-                "(shouldRecordUndo KDoc — 향후 보강 영역)",
+                "(mutatesForUndo KDoc — outcome 클래스 판정)",
             undoStack.canUndo
         )
     }

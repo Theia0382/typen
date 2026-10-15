@@ -35,7 +35,7 @@ import com.starpiece.docunote.testImage
 
 /**
  * 단위 테스트 — EditorEngineImpl 의 Editor spec §11.1
- * `EditorCommand.ApplyPageSettings` 본문 (`executeApplyPageSettings`).
+ * `EditorCommand.ApplyPageSettings` 본문 (서식 협력 객체 `Formatting.applyPageSettings`).
  *
  * # 검증 영역 (정합)
  *
@@ -47,14 +47,12 @@ import com.starpiece.docunote.testImage
  * - **흐름 격리 (I-FP5 / )** — 다른 PermanentPage 영향 0 (changedPermanentPageIds
  *   에 대상 PageId 만 포함).
  *
- * # AC 정합
+ * # 검증 대상
  *
- * | AC | 검증 |
- * |----|------|
- * | AC1 | EditorCommand.ApplyPageSettings sealed 자식 신설 (sealed when exhaustive — 컴파일러 검증) |
- * | AC2 | executeApplyPageSettings 본문 (/ ) |
+ * - `EditorCommand.ApplyPageSettings` sealed 자식 — sealed when exhaustive 로 컴파일러가 검증
+ * - 페이지 설정 적용 본문 — `Formatting.applyPageSettings`
  *
- * @see com.starpiece.docunote.domain.editor.EditorEngineImpl.executeApplyPageSettings
+ * @see com.starpiece.docunote.domain.editor.engine.Formatting.applyPageSettings
  */
 class EditorEngineImplApplyPageSettingsTest {
 

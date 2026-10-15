@@ -2128,13 +2128,14 @@ class EditorViewModelTest {
  }
 
  /**
- * P8 튜플 조건 봉인 — PermanentPage −1 ∧ EphemeralPage +1 로 **총수가 불변**인 경계에서도
- * 채록이 발화한다(엔진은 mock 이고 채록은 문서 전후만 보므로 dispatch 명령 종류와 무관하다).
- * 총수 비교 조건이었다면 이 경계에서 무채록이 되어 R5 완화·M1 판정 근거가 무근거가 된다 — 그
- * 회귀를 직접 봉인한다.
+ * 구조 전이 채록의 발화 조건 봉인 — 채록은 페이지 총수가 아니라 (PermanentPage 수, EphemeralPage 수)
+ * 쌍이 바뀌면 발화한다. PermanentPage −1 ∧ EphemeralPage +1 로 **총수가 불변**인 전이에서도
+ * 채록이 발화해야 한다(엔진은 mock 이고 채록은 문서 전후만 보므로 dispatch 명령 종류와 무관하다).
+ * 총수 비교 조건이었다면 PermanentPage 와 EphemeralPage 가 서로 맞바뀌는 전이에서 채록이 빠져,
+ * 로그로 페이지 구성 변화를 판정할 수 없게 된다 — 그 회귀를 직접 봉인한다.
  */
  @Test
- fun `T24 로깅 — Permanent -1 Ephemeral +1 총수 불변 케이스도 발화 (P8 튜플 조건)`() = runTest {
+ fun `구조 전이 로깅 — Permanent -1 Ephemeral +1 총수 불변 전이도 발화`() = runTest {
  val loggerMock = mockk<Logger>(relaxed = true)
  val ephemeralId = PageId.generate()
  val pageA = buildPermanentPage("A")

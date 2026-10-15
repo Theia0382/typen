@@ -140,7 +140,7 @@ class EditorEngineImplComposingGroupTest {
         assertFalse(engine.isUndoGroupActive)
 
         // 5. Undo 1 회 — 단일 entry 로 composing 시작 직전 상태로 복원.
-        val undoResult = engine.undo(currentDoc, currentCursor, currentSelection)
+        val undoResult = engine.execute(currentDoc, currentCursor, currentSelection, EditorCommand.Undo)
         assertEquals(ExecutionOutcome.Success, undoResult.outcome)
 
         // 6. Undo 결과의 document 는 최초 원본이어야 함 (3 회 mutation 모두 되돌림).
@@ -166,38 +166,10 @@ class EditorEngineImplComposingGroupTest {
                 command: EditorCommand
             ): EditorResult = throw NotImplementedError("Not used in this test")
 
-            override fun undo(
-                currentDocument: com.starpiece.docunote.domain.document.model.Document,
-                currentCursor: Cursor,
-                currentSelection: Selection
-            ): EditorResult = throw NotImplementedError("Not used in this test")
-
-            override fun redo(
-                currentDocument: com.starpiece.docunote.domain.document.model.Document,
-                currentCursor: Cursor,
-                currentSelection: Selection
-            ): EditorResult = throw NotImplementedError("Not used in this test")
-
-            override fun queryCaretScreenPosition(
-                document: com.starpiece.docunote.domain.document.model.Document,
-                cursor: Cursor
-            ) = null
-
-            override fun querySelectionBounds(
-                document: com.starpiece.docunote.domain.document.model.Document,
-                selection: Selection
-            ) = emptyList<com.starpiece.docunote.domain.layout.model.SelectionFragment>()
-
             override fun extractSelectedText(
                 document: com.starpiece.docunote.domain.document.model.Document,
                 selection: Selection
             ) = ""
-
-            override fun resolveCursorAtPoint(
-                document: com.starpiece.docunote.domain.document.model.Document,
-                pageId: com.starpiece.docunote.domain.document.model.PageId,
-                pointPageLocal: com.starpiece.docunote.domain.layout.model.PointEMU
-            ) = null
 
             override fun rebindLayoutEngine(
                 layoutEngine: com.starpiece.docunote.domain.layout.LayoutEngine

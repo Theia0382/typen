@@ -138,7 +138,7 @@ internal object PageTextSelection {
      * `null` 이다.
      *
      * [selection] 이 collapsed 이거나 정렬·흐름 구간 분해([Document.flowSegmentsBetween])가
-     * 미해상이면 `null` — 호출자([EditorEngineImpl.resolveSelectAllRange])가 표시 페이지 단위로
+     * 미해상이면 `null` — 호출자(`SelectionEditing.resolveSelectAllRange`)가 표시 페이지 단위로
      * 낙하한다.
      *
      * 걸침 판정은 각 흐름 구간의 owner 가 가진 시각 페이지(owner 자신 + `ephemeralPageIds`

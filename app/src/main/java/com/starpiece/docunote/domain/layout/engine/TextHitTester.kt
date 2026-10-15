@@ -232,8 +232,8 @@ internal class TextHitTester(
      * [PageLayoutMetrics.getOrComputeLineLayout] 을 호출해 Tier 1([PageLayoutMetrics] 소유)을 채우므로, 여기서 같은 키
      * (`paragraphId × contentWidthEmu × contentHash`)로 다시 읽는 조회는 warm hit 이 구성상
      * 보장된다(한 페이지 문단 수 ≪ 캐시 용량) — O(entries) 해시 조회이며 줄바꿈 재산출은
-     * 없다. 탭 · long-press 경로([EditorEngineImpl.executeSelectWordAt] /
-     * [EditorEngineImpl.resolveCursorAtPoint]) 한정이고 매 프레임 렌더 경로에는 없다.
+     * 없다. 탭 · long-press 경로(편집 엔진의 `SelectionEditing.selectTextUnit` /
+     * `CursorNavigation.resolveCursorAtPoint`) 한정이고 매 프레임 렌더 경로에는 없다.
      *
      * @param slice 대상 [PageTextSlice] (호출자가 이미 질의)
      * @param ownerParagraphs 슬라이스 owner [PermanentPage] 의 `flow.paragraphs`

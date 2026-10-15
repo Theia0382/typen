@@ -17,8 +17,7 @@ internal data class OrderedSelection(val start: Cursor, val end: Cursor)
  * 비교를 안전 수행. cross-PermanentPage selection 이 항상 허용되므로(ADR-0134) 본 helper 는
  * cross 케이스를 정규 입력으로 처리합니다.
  *
- * `EditorEngineImpl.querySelectionBounds` / `SelectionText.extract`(editor Spec §24.2) 의 정렬
- * 전처리와, 화면이 조립한 `LayoutEngine` 으로 선택 기하를 질의하는 presentation 소비자
+ * 선택 텍스트 추출 `SelectionText.extract`(editor Spec §24.2) 의 정렬 전처리와, 화면이 조립한 `LayoutEngine` 으로 선택 기하를 질의하는 presentation 소비자
  * (editor Spec §24.3) 가 공유하는 단일 정렬 SSoT — 소비자가 여럿이라 top-level 함수로
  * 승격되었다.
  */

@@ -39,9 +39,12 @@ internal class UndoHistory(
      *    (EphemeralPage chain / lineLayout / boundary cache 일관 갱신). incremental cascading
      *    만으로는 임의 시점으로의 jump rollback 결과 표현 불가.
      * 4. cursor 는 snapshot 의 cursor 를 그대로 보존, selection 은 그 cursor 에서 collapsed 로
-     *    돌린다 — 되돌리기는 문서와 커서만 되돌린다.
-     * 5. [computeRevealTarget] 로 되돌림 지점을 산출해 [EditorResult.revealTarget] 에 싣는다
-     *    (2항의 empty 갈래는 `null`).
+     *    돌린다 — 되돌리기는 문서와 커서만 되돌린다. 되돌리기 · 다시 실행은 사용자가 세워둔 선택을
+     *    되살리지 않는다는 정책이다(`/Decisions/ADR-0080-텍스트선택수명의맥락이탈트리거확장`) —
+     *    snapshot 전량(selection 포함)을 복원하는 것은 [rollbackTo] 뿐이다.
+     * 5. [computeRevealTarget] 로 되돌림 지점(복원 직전 문서와 복원 직후 · 재계산 전 snapshot 문서의
+     *    identity diff — `/Decisions/ADR-0129-되돌림지점의산출권위를복원전후문서identitydiff로`)을
+     *    산출해 [EditorResult.revealTarget] 에 싣는다(2항의 empty 갈래는 `null`).
      *
      * # 되돌림 지점 산출의 인자 (계약)
      *

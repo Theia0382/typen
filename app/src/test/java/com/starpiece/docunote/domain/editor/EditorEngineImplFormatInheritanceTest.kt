@@ -27,6 +27,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.docunote.domain.editor.fixtures.caretOf
 
 /**
  * 빈 문단 문자 서식 carrier 불변식 — 엔진 단위 가드 (guard-first).
@@ -501,7 +502,7 @@ class EditorEngineImplFormatInheritanceTest {
             document = document,
             cursor = cursor,
             selection = selection,
-            command = EditorCommand.DeletePage(engine.resolveDisplayPageId(document, cursor, selection)!!)
+            command = EditorCommand.DeletePage(stubLayoutEngine.caretOf(document, cursor)!!.pageId)
         )
 
         assertEquals(ExecutionOutcome.Success, result.outcome)
@@ -582,7 +583,7 @@ class EditorEngineImplFormatInheritanceTest {
             document = document,
             cursor = cursor,
             selection = selection,
-            command = EditorCommand.DeletePage(engine.resolveDisplayPageId(document, cursor, selection)!!)
+            command = EditorCommand.DeletePage(stubLayoutEngine.caretOf(document, cursor)!!.pageId)
         )
 
         assertEquals(ExecutionOutcome.Success, result.outcome)
@@ -742,7 +743,7 @@ class EditorEngineImplFormatInheritanceTest {
     }
 
     // =================================================================================
-    // G15 — mergeParagraphContent 정규화 3분기 (DeleteBackward 병합 경유)
+    // 문단 병합 정규화 3분기 — ParagraphRunEdits.mergeContent (DeleteBackward 병합 경유)
     // =================================================================================
 
     private fun singlePagePairDocument(head: Paragraph, tail: Paragraph): Document {

@@ -23,7 +23,7 @@ import org.junit.Test
 
 /**
  * 단위 테스트 — [EditorEngineImpl] 의 선택 대체 프롤로그(editor Spec §4.1.4 — `execute` 의
- * `replaceSelectionIfNeeded` + `continueAfterReplacement`).
+ * `SelectionReplacer.replace` + `continueAfterReplacement`).
  *
  * # 검증 영역
  *
@@ -547,8 +547,9 @@ class EditorEngineImplSelectionReplacementTest {
     }
 
     /**
-     * T50 — 선택 위 InsertParagraphBreak 는 대체 위 항등이며 `isBufferable` 이 false 라
-     * `chainable` 산식이 먼저 단락된다(`chainsAfterReplacement` 열거 자체는 실효 0 — ADR-0094 · editor Spec §4.1.4 · 참고: §10.2.2).
+     * 선택 위 InsertParagraphBreak 는 대체 위 항등이며 명령 속성 `traits().bufferable` 이 false 라
+     * `chainable` 산식이 먼저 단락된다(`SelectionReplacementPlan.ParagraphBreak.chainsAfterReplacement`
+     * 자체는 실효 0 — ADR-0094 · editor Spec §4.1.4 · 참고: §10.2.2).
      * window 안에 이어치는 타이핑도 별도 entry 로 남는다.
      */
     @Test

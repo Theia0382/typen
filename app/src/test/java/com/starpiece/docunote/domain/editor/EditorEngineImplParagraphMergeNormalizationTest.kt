@@ -21,9 +21,10 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.docunote.domain.editor.fixtures.caretOf
 
 /**
- * `mergeParagraphContent` 의 인접 동일 서식 Run 병합(editor Spec §20.4 문단 병합의 정규화) — 접합 코어
+ * `ParagraphRunEdits.mergeContent` 의 인접 동일 서식 Run 병합(editor Spec §20.4 문단 병합의 정규화) — 접합 코어
  * 재편(`FlowCharSpan` / `normalizeBandForDeletion` 분리) 뒤에도 두 호출자(Backspace /
  * DeletePage 범위 삭제 코어 접합)가 같은 정규화를 공유하는지를 단위로 확인한다.
  *
@@ -150,7 +151,7 @@ class EditorEngineImplParagraphMergeNormalizationTest {
             document = document,
             cursor = cursor,
             selection = selection,
-            command = EditorCommand.DeletePage(engine.resolveDisplayPageId(document, cursor, selection)!!)
+            command = EditorCommand.DeletePage(stubLayoutEngine.caretOf(document, cursor)!!.pageId)
         )
 
         assertEquals(ExecutionOutcome.Success, result.outcome)

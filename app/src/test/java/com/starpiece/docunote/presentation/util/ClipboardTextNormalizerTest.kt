@@ -29,7 +29,7 @@ import org.junit.Test
  * [SelectionText.extract]([EditorEngineImpl.extractSelectedText] 위임)로 추출한 텍스트를
  * [normalizeClipboardLineBreaks] 로 정규화한 뒤 같은 위치에 [EditorCommand.DeleteSelection] →
  * [EditorCommand.InsertText] 로 되붙이면, `extractSelectedText`(문단 `\n` join)와
- * `executeInsertTextWithLineBreaks`(`split('\n')`)가 순수 대칭이라 결과 plainText 가 원문과
+ * `TextEditing.insertTextWithLineBreaks`(`split('\n')`)가 순수 대칭이라 결과 plainText 가 원문과
  * 리터럴 동일해야 한다.
  *
  * 이 왕복 경로에서 [normalizeClipboardLineBreaks] 는 항등 연산이다 — `extractSelectedText` 는

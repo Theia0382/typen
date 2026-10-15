@@ -86,7 +86,7 @@ import com.starpiece.docunote.domain.image.model.MediaBytes
  *
  * # 비검증 영역 (책임 분리)
  *
- * - **`executeReplaceOverlay` / `executeRemoveOverlay` outcome** (EphemeralPage NoOp /
+ * - **`OverlayEditing.replace` / `OverlayEditing.remove` outcome** (EphemeralPage NoOp /
  * Element not found NoOp 등) — `EditorEngineImpl` 의 책임 영역. 본 test 는 ViewModel
  * dispatch 정확성만 검증.
  * - **이동 / 크기 조절 / 회전** — ViewModel 메서드가 아니라 입력 레이어가 controller 를 직접 구동하는

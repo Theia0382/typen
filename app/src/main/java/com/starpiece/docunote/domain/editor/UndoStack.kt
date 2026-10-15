@@ -105,7 +105,7 @@ interface UndoStack {
      * state (`currentSnapshot`) 를 인자로 주입**하면 본 메서드는 그 인자를 RedoStack 에 push 하여
      * forward semantics 를 보장합니다.
      *
-     * **호출 시점**: `EditorEngine.undo(currentDocument, currentCursor, currentSelection)` 본문 —
+     * **호출 시점**: `UndoHistory.undo(currentDocument, currentCursor, currentSelection)` 본문([EditorCommand.Undo] 실행) —
      * 호출 직전 호출자는 `DocumentSnapshot(currentDocument, currentCursor, currentSelection)` 으로
      * mutation 직후의 state 를 capture 한 후 본 메서드의 인자로 전달.
      *
@@ -132,7 +132,7 @@ interface UndoStack {
      * [undo] 와 대칭 — **호출자가 mutation 직전의 현재 state (`currentSnapshot`) 를 인자로
      * 주입**하면 본 메서드는 그 인자를 UndoStack 에 push 하여 backward semantics 를 보장합니다.
      *
-     * **호출 시점**: `EditorEngine.redo(currentDocument, currentCursor, currentSelection)` 본문 —
+     * **호출 시점**: `UndoHistory.redo(currentDocument, currentCursor, currentSelection)` 본문([EditorCommand.Redo] 실행) —
      * 호출 직전 호출자는 `DocumentSnapshot(currentDocument, currentCursor, currentSelection)` 으로
      * mutation 직전의 state 를 capture 한 후 본 메서드의 인자로 전달.
      *

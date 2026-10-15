@@ -25,8 +25,8 @@ import java.io.File
  * (`ApplyTextFormat(`) · 패키지 전체 한정 이름을 한 정규식 묶음으로 잡는다 — 단어 경계 뒤의
  * `ApplyTextFormat(` 이면 앞이 `.` 이든 공백이든 걸린다. 선언(`data class ApplyTextFormat(`)은 앞의
  * `class ` 로, KDoc 링크(`[EditorCommand.ApplyTextFormat]`)는 뒤에 `(` 가 없어서, 이름이 더 긴
- * 식별자(`executeApplyTextFormat(` · `ApplyTextFormatToPrecedingText(`)는 단어 경계 · `(` 위치가
- * 맞지 않아서 걸리지 않는다.
+ * 식별자(`ApplyTextFormatToPrecedingText(`)는 단어 경계 · `(` 위치가 맞지 않아서, 소문자로 시작하는
+ * 실행부 이름(`applyTextFormat(`)은 대소문자가 달라서 걸리지 않는다.
  */
 class EditorToolbarFormatRoutingSourceGateTest {
 

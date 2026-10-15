@@ -8,9 +8,7 @@ import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.CursorAffinity
-import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
-import com.starpiece.docunote.domain.layout.model.SelectionFragment
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -22,7 +20,7 @@ import org.junit.Test
 /**
  * 단위 테스트 — [EditorEngineImpl] 의 [EditorCommand.SelectPageText] 본문 + 활성 술어
  * [EditorEngineImpl.canSelectPageText] (editor Spec §24.8), 그리고 그 둘이 쓰는 대상 해상
- * [EditorEngineImpl.resolveDisplayPageId] (editor Spec §24.8). A-1~A-6 은 선택이 텍스트를 걸친 시각
+ * `SelectionEditing.resolveDisplayPageId` (editor Spec §24.8). A-1~A-6 은 선택이 텍스트를 걸친 시각
  * 페이지가 2장 이상일 때 대상이 그 전 구간으로 확장되는 갈래(ADR-0136)를 다룬다.
  *
  * [StubLayoutEngine.stubCaretPosition] 으로 표시 페이지를 지정하고, 호출 인자는
@@ -181,19 +179,7 @@ class EditorEngineImplSelectPageTextTest {
         override fun execute(document: Document, cursor: Cursor, selection: Selection, command: EditorCommand): EditorResult =
             throw NotImplementedError("Not used in this test")
 
-        override fun undo(currentDocument: Document, currentCursor: Cursor, currentSelection: Selection): EditorResult =
-            throw NotImplementedError("Not used in this test")
-
-        override fun redo(currentDocument: Document, currentCursor: Cursor, currentSelection: Selection): EditorResult =
-            throw NotImplementedError("Not used in this test")
-
-        override fun queryCaretScreenPosition(document: Document, cursor: Cursor): CaretPosition? = null
-
-        override fun querySelectionBounds(document: Document, selection: Selection): List<SelectionFragment> = emptyList()
-
         override fun extractSelectedText(document: Document, selection: Selection): String = ""
-
-        override fun resolveCursorAtPoint(document: Document, pageId: PageId, pointPageLocal: PointEMU): Cursor? = null
 
         override fun rebindLayoutEngine(layoutEngine: LayoutEngine) = throw NotImplementedError("Not used in this test")
     }

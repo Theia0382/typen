@@ -61,7 +61,7 @@ import com.starpiece.docunote.TestBodies
  *
  * # 비검증 영역 (책임 분리)
  *
- * - **`executeRemoveOverlay` outcome** (EphemeralPage NoOp / Element not found NoOp 등) —
+ * - **`OverlayEditing.remove` outcome** (EphemeralPage NoOp / Element not found NoOp 등) —
  * `EditorEngineImpl` 의 책임 영역. 본 test 는 ViewModel dispatch 정확성만 검증.
  * - 1 ~ 6 은 fixture 좌표로 교차/비교차를 명백히 분리해 판정 경계를 피한다 — 경계는 7 이 잰다.
  */

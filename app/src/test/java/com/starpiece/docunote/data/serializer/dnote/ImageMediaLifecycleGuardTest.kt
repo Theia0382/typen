@@ -194,7 +194,7 @@ class ImageMediaLifecycleGuardTest {
     }
 
     private fun Session.undo() {
-        val result = engine.undo(document, cursor, selection)
+        val result = engine.execute(document, cursor, selection, EditorCommand.Undo)
         document = result.document
         cursor = result.cursor
         selection = result.selection

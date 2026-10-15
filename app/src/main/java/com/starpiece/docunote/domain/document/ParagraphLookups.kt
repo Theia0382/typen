@@ -15,7 +15,7 @@ import com.starpiece.docunote.domain.document.model.Run
  *
  * # 사용처 (findRunIndexAtOffset)
  *
- * - **EditorEngineImpl.insertIntoParagraph** (Case 2B): 착지 Run 을 index 로 산출 — Run 경계
+ * - **ParagraphRunEdits.insert** (Case 2B): 착지 Run 을 index 로 산출 — Run 경계
  *   정책의 유일 정의처(editor Spec §20.6).
  *
  * # 사용처 (findRunAtOffset)
@@ -25,7 +25,7 @@ import com.starpiece.docunote.domain.document.model.Run
  *   선택이 있으면 SelectionFormat.summarize 의 범위 요약을 쓴다
  * - **EditorEngineImpl** 의 zero-length carrier 시드 3곳: 새 페이지 첫 문단 생성(carrier 시드),
  *   Enter 분할 지점의 문자 서식 승계(carrier 시드), flow 범위 삭제 접합점의 문자 서식 승계
- * - **EditorEngineImpl.executeInsertText**: 착지 서식 계측(관측 로그) — 삽입 직후 착지 Run
+ * - **TextEditing.insertText**: 착지 서식 계측(관측 로그) — 삽입 직후 착지 Run
  *   조회를 [findRunIndexAtOffset] 기반 착지 산출과 동일한 조회로 재사용
  *
  * plainText() 의 사용처는 텍스트 단위 경계 탐색(TextBoundaryResolver)과 선택 텍스트 추출(SelectionText)이다.

@@ -38,7 +38,7 @@ import org.junit.Test
  *
  * # R3 정합 — 재귀 무한 loop 회피
  *
- * `executeInsertText → executeInsertTextWithLineBreaks → executeInsertText(segment)` 의 재귀
+ * `TextEditing.insertText → insertTextWithLineBreaks → insertText(segment)` 의 재귀
  * 호출이 `'\n'` 미포함 segment 만 진입하므로 본 테스트는 multi-line text (예: "A\nB\nC") 가
  * 정상 종결되는지 검증합니다.
  */

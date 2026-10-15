@@ -19,8 +19,8 @@ import org.junit.Test
 import com.starpiece.docunote.testStroke
 
 /**
- * 단위 테스트 — [computeRevealTarget] 이 EphemeralPage 격상·강등을 가로지르는 [EditorEngineImpl.undo]
- * / [EditorEngineImpl.redo] 사슬 위에서 올바른 대상을 산출하는지, 그리고 페이지 신설·삭제(구조
+ * 단위 테스트 — [computeRevealTarget] 이 EphemeralPage 격상·강등을 가로지르는 [com.starpiece.docunote.domain.editor.engine.UndoHistory.undo]
+ * / [com.starpiece.docunote.domain.editor.engine.UndoHistory.redo] 사슬 위에서 올바른 대상을 산출하는지, 그리고 페이지 신설·삭제(구조
  * 변경) entry 에서는 overlay 우선 탐색이 개입하지 않고 현행 페이지 순서 규칙(페이지 전체 강조)이
  * 유지되는지를 검증한다.
  *

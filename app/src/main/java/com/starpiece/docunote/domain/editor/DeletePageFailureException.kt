@@ -6,7 +6,7 @@ package com.starpiece.docunote.domain.editor
  *
  * `PromotionFailureException`
  * ([com.starpiece.docunote.domain.layout.exception]) 이 LayoutEngine 소유 atomic transaction
- * (격상) 의 실패를 표현하는 것과 대칭으로, 본 예외는 `EditorEngineImpl.executeDeletePage`
+ * (격상) 의 실패를 표현하는 것과 대칭으로, 본 예외는 `PageStructureEditing.deletePage`
  * 가 조립하는 atomic transaction 의 실패를 표현한다 — 격상(Promotion)과 달리
  * 페이지 삭제 자체는 LayoutEngine 이 아닌 EditorEngine 이 조립하는 연산이므로, 그 실패 예외도
  * `domain/editor` 에 귀속된다.
