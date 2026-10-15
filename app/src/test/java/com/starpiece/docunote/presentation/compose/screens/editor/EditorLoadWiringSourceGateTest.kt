@@ -142,8 +142,8 @@ class EditorLoadWiringSourceGateTest {
  *
  * `LoadResult` 가 `EditorScreenHost.kt` 의 `private sealed interface` 라 Compose 프레임워크
  * 의존 없이는 JVM 런타임 오라클을 세울 수 없다 — 복구 제안의 제시·복구와 I-6(미선택 무통보 소거
- * 금지)의 1차 근거는 실기기(M3/M4/M9)이고, 본 게이트는 "결선이 실제로 이어져 있는가" 만
- * 재는 **약한 증거**다. 값·동작 판정은 그 실기기 매트릭스와 값 오라클
+ * 금지)의 1차 근거는 실기기 확인이고, 본 게이트는 "결선이 실제로 이어져 있는가" 만
+ * 재는 **약한 증거**다. 값·동작 판정은 그 실기기 확인과 값 오라클
  * ([EditorScreenHostRecoveryMessageTest])이 담당한다.
  */
 class EditorRecoveryGateWiringSourceGateTest {

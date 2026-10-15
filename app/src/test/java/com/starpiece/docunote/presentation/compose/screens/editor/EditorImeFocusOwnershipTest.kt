@@ -272,7 +272,7 @@ class EditorImeFocusOwnershipTest : BaseTest() {
      * (`MarginFocusClaimIntegrationTest`, C-5/C-5b)가 별도로 검증한다.
      *
      * 조상 Box 의 `onPreviewKeyEvent` 는 production [handleEditorPreviewKey] 를 그대로
-     * 결선한다(C-8/C-9 — Stage 7 산출물) — `editableFieldFocused` 인자는 매 호출마다
+     * 결선한다(C-8/C-9) — `editableFieldFocused` 인자는 매 호출마다
      * [isEditableFieldFocused](claimState.claims, imeHasFocus) 로 산출되어 production 결선과
      * 동형이다. victim 은 `"ab"`(커서 말미) 초기값의 실 [TextFieldValue] 상태를 가져 Backspace
      * pass-through 가 victim 자신의 내장 KeyMapping 으로 실제 편집을 유발함을(C-8) 노드 텍스트로
@@ -512,7 +512,7 @@ class EditorImeFocusOwnershipTest : BaseTest() {
     }
 
     // ================================================================================
-    // C-8 / C-9 — [handleEditorPreviewKey] 실노드 키 하이재킹 재현 (Stage 7)
+    // C-8 / C-9 — [handleEditorPreviewKey] 실노드 키 하이재킹 재현
     // ================================================================================
 
     /**

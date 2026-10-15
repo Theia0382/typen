@@ -927,7 +927,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
 
         assertWithMessage("element 선택 중 long-press 는 element 선택을 해제해야 한다")
             .that(shapeViewModel.selectedShapeId.value).isNull()
-        assertWithMessage("P81 — deselect() 가 element 메뉴 신호도 함께 소거해야 한다(단일 소유자)")
+        assertWithMessage("deselect() 가 element 메뉴 신호도 함께 소거해야 한다(단일 소유자)")
             .that(shapeViewModel.transformController.contextMenuRequest.value).isNull()
 
         when (lastOutcome) {
@@ -978,7 +978,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
     //   `onDismissRequest` 라우팅 여부를 확인했다. **불성립을 직접 관측**했다 — 신호(`request.value`)
     //   가 `Selection` 으로 남았다(관측: `AssertionErrorWithFacts: expected: null but was: Selection`).
     //   팝업 자체 dismiss 결선은 설계상 소거 경로가 아니다(dismissOnClickOutside=false); 밖 tap
-    //   소거는 D15 어댑터 경로(G7)가 봉인한다. 실측 채록은 Stage Worklog 참조.
+    //   소거는 입력 어댑터 경로의 몫이다.
 
     /**
      * G21 — E2E-H1(실 호스팅, 세로 오라클). [documentWithTwoParagraphs] 위에서 사다리 A 로

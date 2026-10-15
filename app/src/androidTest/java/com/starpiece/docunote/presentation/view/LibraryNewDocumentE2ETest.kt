@@ -33,13 +33,13 @@ import java.io.File
  *
  * # 테스트 구성 정책
  *
- * | ID | 결정 | 본 클래스 적용 |
+ * | 항목 | 정책 | 본 클래스 적용 |
  * |---|---|---|
- * | D1 | Tier 3 = Instrumented (ADB) | `@LargeTest` + `createAndroidComposeRule` |
- * | D5 | Tier 3 = `GlobalContext.get<LibraryRepository>()` | mock/spy 0건, 실 Koin singleton |
- * | D7 | 메서드 단위 cleanup | `@Before clearLibraryDir()` + `@After helper.cleanupAll()` |
- * | D8 | `@LargeTest` 분리 | 클래스 레벨 어노테이션 |
- * | **R7** | createAndroidComposeRule + Koin 충돌 위험 | **본 Stage 첫 본격 검증** — 결과는 KDoc / Worklog 에 명시 |
+ * | **실행 계층** | Tier 3 = Instrumented (ADB) | `@LargeTest` + `createAndroidComposeRule` |
+ * | **Test Double** | Tier 3 = `GlobalContext.get<LibraryRepository>()` | mock/spy 0건, 실 Koin singleton |
+ * | **격리** | 메서드 단위 cleanup | `@Before clearLibraryDir()` + `@After helper.cleanupAll()` |
+ * | **분류** | `@LargeTest` 분리 | 클래스 레벨 어노테이션 |
+ * | **R7** (Compose rule 충돌) | createAndroidComposeRule + Koin 충돌 위험 | **첫 본격 검증** — 결과는 아래 "R7 검증 결과" 절 |
  *
  * # R7 검증 결과
  *

@@ -1012,7 +1012,7 @@ class ResolveHitTest : BaseTest() {
     fun `resolveHit — 저배율(scale 0_4) 회전 중심 tap 은 겹침 최근접 판정으로 ROTATION (258 K 재현)`() = runTest {
         // ROTATION handle = (centerX, top - 오프셋). scale 0.4 · dpi 160 에서 오프셋 40 dp/0.4 = 571,500
         //   EMU → (500000, -571500). 반경 24 dp/0.4 = 342,900 EMU 안에 다른 핸들이 들지 않으므로
-        //   (TOP_CENTER 거리 571,500 > 342,900) 후보는 ROTATION 하나뿐이지만, D2 = A 최근접 판정(거리
+        //   (TOP_CENTER 거리 571,500 > 342,900) 후보는 ROTATION 하나뿐이지만, 겹침 최근접 판정(거리
         //   0)이 여전히 정확히 ROTATION 을 반환함을 저배율에서도 봉인한다(258 K 재현 — G5 의 3-zoom
         //   불변식과 같은 계약을 단일 leg 로 재확인).
         val image = imageAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)

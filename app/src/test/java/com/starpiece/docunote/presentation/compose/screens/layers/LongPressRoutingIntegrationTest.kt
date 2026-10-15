@@ -166,7 +166,7 @@ class LongPressRoutingIntegrationTest : BaseTest() {
     }
 
     // =============================================================
-    // TC-F2b — 빈 영역 long-press (선택 상태) → element 해제 + 단어 선택 (D18, P9 철회)
+    // TC-F2b — 빈 영역 long-press (선택 상태) → element 해제 + 단어 선택
     // =============================================================
 
     @Test

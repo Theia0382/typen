@@ -1076,7 +1076,7 @@ class LayoutEngineImplHitTestTest {
     }
 
     // =============================================================
-    // TC-IMG — hitTestOverlay transform-aware (Image 동형, D4)
+    // TC-IMG — hitTestOverlay transform-aware (Image 동형)
     //
     // type-dispatch 가 ImageElement 도 자동 포함함을 입증 (Shape · Image 의 transform 역변환이 `OverlayHitTest.hitTestOverlay` 한 지점의 종류 분기에서 일어난다).
     // =============================================================

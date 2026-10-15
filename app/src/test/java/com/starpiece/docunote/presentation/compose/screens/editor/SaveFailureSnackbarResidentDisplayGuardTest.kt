@@ -51,8 +51,8 @@ import java.util.concurrent.atomic.AtomicInteger
  *
  * 이 파일은 상주 표출 계약 도입 이전엔 material3 기본 content(`SnackbarHost(hostState)`) +
  * [SaveFailureSnackbarEffect] 의 구 시그니처(`onManualSave: () -> Job`)로 구성돼 프레임
- * 스윕에서 pre-fix RED 를 실측했다 — RED 프레임 k·`mainClock.currentTime` 은 Stage Worklog 에
- * 기록했다(이 클래스 자신은 그 실측값을 리터럴로 담지 않는다). 상주 표출 도입 뒤 프레임 스윕
+ * 스윕에서 pre-fix RED 를 실측했다 — 이 클래스는 그 RED 프레임 k·`mainClock.currentTime` 실측값을
+ * 리터럴로 담지 않는다. 상주 표출 도입 뒤 프레임 스윕
  * 메서드가 적응한 범위는 두 곳 한정이었다 — ① composition 대상 1 줄([composeGuardBody] 의
  * [SaveFailureSnackbarHost] 결선), ② seam 호출 인자([SaveFailureSnackbarEffect] 에서
  * `onManualSave` 인자 삭제). 재시도 계수 오라클·X 결선 앵커 2 건은 적응분이 아니라 상주
@@ -189,7 +189,7 @@ class SaveFailureSnackbarResidentDisplayGuardTest : BaseTest() {
      * [SAVE_FAILURE_SNACKBAR_DISMISS_CD] 가 실제로 부착됐는지, ADR-0053 dismiss 재무장
      * 축을 실행으로 앵커한다. 같은 편집분의 재착지 억제 축은
      * [SaveFailureSnackbarEffectExecutionTest] 의 T-R1i 가 소유하고, 상주 중 억제 기준선
-     * 전진 축은 Stage 26 의 T-R1j 반전·T-R1k 가 소유한다 — 이 메서드는 새 편집분의 확정 실패가
+     * 전진 축은 같은 클래스의 T-R1j 반전·T-R1k 가 소유한다 — 이 메서드는 새 편집분의 확정 실패가
      * 재무장하는지만 관측한다. [SaveFailureSnackbarEffectExecutionTest] 의 `dismiss()` 는 host
      * state API 직호출이라 X 노드 결선의 자동 커버리지가 없었다(이 메서드가 유일하게 노드
      * 경로를 탄다).

@@ -283,7 +283,7 @@ class CaretFollowLatchGuardTest : BaseTest() {
     // D7 — IME 축 vs 분할화면 축 분리. 두 leg 은 동일 기하 축소(Box 1200→930)를 재는
     //   대조쌍이다 — imeShrinkPx 만 다르다. a 는 축소가 IME 원천(basis 불변 → 초기 center
     //   재적용 억제)이고, b 는 분할화면 원천(basis 도 함께 줄어 재-fit 이 살아 있어야 한다) 이다.
-    //   프레임 스큐는 이 leg(D7-a) 의 판별 범위 밖(실기기 M9″ 전용) — 이 테스트는 basis 값을
+    //   프레임 스큐는 이 leg(D7-a) 의 판별 범위 밖(실기기 전용) — 이 테스트는 basis 값을
     //   직접 주입해 정적으로 검증하므로 애니메이션 프레임 간 스큐를 재현하지 않는다.
     // ============================================================
 
@@ -394,7 +394,7 @@ class CaretFollowLatchGuardTest : BaseTest() {
     // ============================================================
 
     @Test
-    fun `D3 D5=A 모드 게이트 — 모드 전환은 비발화, TextInput 복귀 후 키 변화는 추종한다`() {
+    fun `D3 모드 게이트 — 모드 전환은 비발화, TextInput 복귀 후 키 변화는 추종한다`() {
         val layoutEngine = newLayoutEngine()
         val document = layoutEngine.layoutDocument(PageNavigationGuardHarness.buildStaticDocument(3))
         val page0 = document.pages[0] as PermanentPage
@@ -617,7 +617,7 @@ class CaretFollowLatchGuardTest : BaseTest() {
     // ============================================================
 
     @Test
-    fun `D6 R15 비-TextInput 무해 — overlay 추가에 크래시 0 · rootY 불변 · caret 노드 부재`() {
+    fun `D6 비-TextInput 모드 무해 — overlay 추가에 크래시 0 · rootY 불변 · caret 노드 부재`() {
         val layoutEngine = newLayoutEngine()
         val document = layoutEngine.layoutDocument(PageNavigationGuardHarness.buildStaticDocument(3))
         val page2 = document.pages[2] as PermanentPage
