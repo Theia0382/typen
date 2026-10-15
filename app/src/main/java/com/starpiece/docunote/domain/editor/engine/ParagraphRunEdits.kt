@@ -239,7 +239,7 @@ internal object ParagraphRunEdits {
 
         val resultRuns = if (updatedRuns.isEmpty()) {
             val carrierSource = requireNotNull(deletedRun) {
-                "deleteCharAtOffset: empty result without a deleted run to carry format from"
+                "deleteCharAt: empty result without a deleted run to carry format from"
             }
             listOf(Run(id = carrierSource.id, text = "", format = carrierSource.format))
         } else {
