@@ -704,7 +704,7 @@ object LinePaintConfigurator {
 | **input Layer (EditorInputLayer)** | pointer 좌표 → page-local EMU 역변환 (변환 layer **외부**, outer Box 직접 자식). 역변환은 §11.9 InputCoordinateResolver 가 담당 | screen px → page-local EMU |
 
 ```kotlin
-val mediaContext = RenderMediaContext(target = RenderTarget.Screen, dpi = dpi, bodies = editorViewModel.bodies)  // ViewModel 없는 합성은 빈 저장소
+val mediaContext = RenderMediaContext(target = RenderTarget.Screen, dpi = dpi, bodies = editorViewModel.bodies)
 // viewportCalculator = viewportCalculatorFor(appliedAxis) — 적용 축의 산출점 (§25)
 // 같은 page · 같은 원점 · 같은 순서면 직전 목록 인스턴스를 그대로 쓴다 — 목록 인스턴스가 content Canvas 그리기의
 //   재기록 키 가운데 하나라, 가시 페이지가 그대로인 zoom · pan 프레임에 목록 때문에 본문을 다시 기록하지 않는다 (ADR-0240)
@@ -2861,7 +2861,7 @@ DEBUG 빌드에서 `EditorCanvas` 태그로 두 로그를 남깁니다 — 실�
 - **화면 디코드 실패의 다시 디코딩** — 화면 원본이 손상 · 미지원 형식이면 캐시가 그 원본 키 인스턴스를 기억해 같은 편집 세션에서 다시 디코드하지 않는다(placeholder 로 고정 — 원본이 바뀌지 않으므로 결과가 같다). 화면 원본 디코드 메모리 부족과 화면 LOD 디코드 실패는 기억하지 않아 다음 재기록에서 다시 시도한다. content Canvas 는 §10.2 의 재기록 계기에서만 다시 기록되므로, 가시 페이지가 그대로인 pan · 확대 중에는 다시 시도하지 않고 페이지 넘김 · 편집 · 원본 상주 신호 · 원본 비트맵 준비 신호에서 다시 시도한다 ([ADR-0240](/Decisions/ADR-0240-콘텐츠Canvas재기록은가시페이지집합과문서변경으로한정한다)). PDF · 썸네일은 호출마다 새 캐시라 매번 디코드를 시도한다.
 - **원본만 쓰는 매체의 페이지 단위 확보** `pageScopedBodies(bodies, page)` — 그 page 의 획 · 이미지 원본을 `require` 해 쥔 조회를 만든다. 그 조회는 그 page 의 원본만 `peek` 으로 돌려주고(밖의 키는 null) `require` 는 원래 조회에 넘긴다. 얻을 수 없으면 그 page 를 그리기 전에 실패한다. PDF 는 페이지 루프 `renderPagesScoped(pages, bodies, renderPage)` 로 페이지마다 조회를 만들어 넘기고 다음 페이지로 가면 놓는다 — `require` 는 읽은 원본을 저장소에 남기지 않으므로(편집 세션 저장소도 — [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) I-BK5) PDF 가 더 쥐는 원본 메모리가 한 페이지분이다(편집 세션 저장소에 이미 상주한 원본은 그대로 남는다). 썸네일은 첫 page 의 조회 하나만 만든다(둘째 page 이후의 본문 항목을 읽지 않는다).
 - **진행 중 획** — element 가 아니므로 원본 조회를 거치지 않는다. 절대 점 그대로의 점 열(`StrokePoints.ofAbsolute`)로 그린다(§18).
-- **편집 화면의 원본 조회** — 문맥은 편집 ViewModel 의 위임 조회(`EditorViewModel.bodies` — 지금 설치된 저장소로 위임하는 고정 인스턴스)를 넣는다. 화면 쪽 의존 묶음이 다시 만들어져도 지금 문서의 원본을 본다. ViewModel 이 없는 합성(미리보기 · 테스트)은 빈 저장소를 넣는다 — 원본이 없으므로 LOD 를 그린다.
+- **편집 화면의 원본 조회** — 문맥은 편집 ViewModel 의 위임 조회(`EditorViewModel.bodies` — 지금 설치된 저장소로 위임하는 고정 인스턴스)를 넣는다. 화면 쪽 의존 묶음이 다시 만들어져도 지금 문서의 원본을 본다.
 - **원본이 올라온 뒤 · 원본 비트맵이 준비된 뒤의 다시 그리기** — 편집 화면에서 어느 원본이 메모리에 있을지는 원본 상주 관리자가 정한다([Editor Spec](/Specs/editor/docunote-editor-spec) §33). 원본이 올라오면 편집 캔버스가 상주 신호를, 원본 비트맵이 준비되면 캐시의 준비 신호를 그리기 단계에서 읽어 다시 그린다([UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §22) — 렌더러는 그리는 순간의 `peek` 과 캐시 조회 결과만 따르고 신호를 모른다. 정지 화면은 보이는 페이지가 언제나 원본이고 그 원본 비트맵이 결국 준비되므로 원본으로 그려진다([ADR-0217](/Decisions/ADR-0217-원본상주범위와LOD표시) · [ADR-0247](/Decisions/ADR-0247-편집화면원본이미지비트맵은그리기밖에서디코드하고준비전에는LOD를그린다)). 원본이 내려간 이미지는 캐시에 원본 비트맵이 남아 있어도 LOD 를 그린다. 화면의 원본 · LOD 선택이 원본 비트맵 준비 여부에 기대므로 "캐시는 파생 데이터라 비워도 화면이 같아야 한다" 는 정지 화면 단위로 읽는다 — 캐시를 비우면 다시 디코드될 때까지의 프레임이 LOD 이고, 정지 화면은 같다.
 - **화면 원본 비트맵 보존 범위** — 편집 화면은 가시 페이지의 이미지 전부 · 화면 주축 구간을 양쪽으로 화면 주축 길이 1 개만큼 넓힌 띠에 표시 범위(회전 반영)가 걸친 이미지 · 이미지 배치 고스트를 보존 범위로 캐시에 넘기고, 캐시는 그 원본 비트맵을 LRU 상한 밖에 쥔다(§9.3). 산출은 `originalBitmapRetentionKeys` · `retentionBand` 이고 띠의 기준 구간은 가시 페이지 culling 과 같은 `ViewportCalculator.visibleMainRangeContentPx`(§11.9.1)다.
 

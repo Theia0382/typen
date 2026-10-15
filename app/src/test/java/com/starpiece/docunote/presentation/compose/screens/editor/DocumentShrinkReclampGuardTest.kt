@@ -84,7 +84,7 @@ import com.starpiece.docunote.TestBodies
  *
  * post-fix 기대값은 전부 [ViewportManagerImpl.constrainTransform] 의 손계산 리터럴(선례
  * `ViewportManagerTest` / `DocumentGrowthPanGuardTest` R8 규율 승계)이다 — 검증 대상인 재-clamp
- * effect 가 호출하는 그 함수를 테스트가 재호출해 기대값을 만들지 않는다. 각 leg 의 viewport /
+ * writer 가 호출하는 그 함수를 테스트가 재호출해 기대값을 만들지 않는다. 각 leg 의 viewport /
  * page 치수는 `TransformState.computeFitScale` 이 정확히 1.0 을 산출하도록(폭·높이 raw fit 비율이
  * 모두 [com.starpiece.docunote.domain.layout.TransformState.MARGIN_FACTOR] 역수 이상) 선택했다 —
  * ②-b 만 예외로, 유일 광폭 페이지

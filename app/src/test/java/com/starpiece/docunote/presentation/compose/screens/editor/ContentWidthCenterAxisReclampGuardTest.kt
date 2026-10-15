@@ -58,7 +58,7 @@ import com.starpiece.docunote.TestBodies
  *
  * [DocumentShrinkReclampGuardTest] 의 "중간 조립"(캐럿이 해석되지 않는 커서 —
  * [EditorCanvasTestFixtures.unplacedCursor] — 로 캐럿 추종 writer 배제) +
- * "real-node oracle"(post-fix 기대값은 [ViewportManagerImpl] 의 손계산 리터럴 — 검증 대상 effect
+ * "real-node oracle"(post-fix 기대값은 [ViewportManagerImpl] 의 손계산 리터럴 — 검증 대상 writer
  * 가 호출하는 함수를 테스트가 재호출해 기대값을 만들지 않는다) 규율을 그대로 승계한다.
  *
  * # userHasTransformed 래치
