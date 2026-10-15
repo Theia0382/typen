@@ -53,8 +53,6 @@ import java.util.concurrent.atomic.AtomicInteger
  * | 손상 | 디스크 본 열림 · 복구본 제시 → "복구" → 복구본 읽기 손상 | 손상 안내 문면이 뜨고 디스크 본으로 편집 화면이 뜬다 |
  * | 로드 실패 · 폐기 | 디스크 본 열기 실패 · 복구본 제시 → "폐기" | 사이드카 소거 1, 화면 이탈 1, 편집 화면 없음 |
  * | 항목 없음 | Library 에 항목 없음 | "항목을 찾을 수 없습니다" 대화상자, 편집 화면 없음 |
- *
- * 이 테스트는 호스트의 공개 진입만 쓰므로 분기 판정을 순수 함수로 옮기기 전 코드에서도 같은 결과를 내야 한다(분기 동등).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1280dp-h1280dp-land-mdpi")

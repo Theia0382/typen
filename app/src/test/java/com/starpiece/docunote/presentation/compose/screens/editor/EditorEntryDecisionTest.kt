@@ -9,7 +9,7 @@ import io.mockk.mockk
 import org.junit.Test
 
 /**
- * [resolveEditorEntryScreen] 분기표 가드 — 저장 실패 복구 게이트의 화면 분기 14 행을 수기 리터럴로 고정한다.
+ * [resolveEditorEntryScreen] 분기표 가드 — 저장 실패 복구 게이트의 화면 분기 15 행을 수기 리터럴로 고정한다.
  *
  * | load | 조건 | 선택 | 복구본 읽기 | 화면 |
  * |---|---|---|---|---|

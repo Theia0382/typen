@@ -222,12 +222,7 @@ fun EditorScreenHost(
     //    saveFailureStore.get 을 호출하므로, 절대다수인 표준 진입 경로에서 이 조회를 생략해도
     //    표출이 빠지지 않는다.
     val failureMarkerState = produceState<SaveFailureRecord?>(initialValue = null, key1 = itemId, key2 = loadState.value) {
-        val recoveryPresent = when (val state = loadState.value) {
-            is LoadResult.Success -> state.recovery != null
-            is LoadResult.Error -> state.recovery != null
-            else -> false
-        }
-        value = if (recoveryPresent) {
+        value = if (loadState.value.entryRecovery != null) {
             withMainResume { withContext(Dispatchers.IO) { saveFailureStore.get(itemId) } }
         } else {
             null
@@ -278,7 +273,7 @@ fun EditorScreenHost(
     // 4. 화면 분기 — 판정은 [resolveEditorEntryScreen] 한 곳이 하고, 여기서는 그 화면을 그린다.
     val state = loadState.value
     val recovered = recoveredSnapshotState.value
-    // 편집 화면 진입 공통 인자 — 디스크 본 · 복구본 진입이 열기와 정착 처분만 달리한다.
+    // 편집 화면 진입 공통 인자 — 디스크 본 · 복구본 진입은 연 문서 · 복구 진입 여부 · 정착 처분만 달리한다.
     val enterEditor: @Composable (opened: OpenedDocument, recoveredEntry: Boolean, onSettled: (OpenedDocument) -> Unit) -> Unit =
         { opened, recoveredEntry, onSettled ->
             EditorContent(
