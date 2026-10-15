@@ -22,21 +22,14 @@ import org.junit.Test
  * | Case B 다중 paragraph + end side split | [ParagraphRangeSplitter.extractCharRangeWithParagraphSplit] |
  * | Case B 다중 paragraph + start/end side 동시 split | [ParagraphRangeSplitter.extractCharRangeWithParagraphSplit] |
  * | Case B 단일 paragraph 안 분할 (3-way) | [ParagraphRangeSplitter.extractCharRangeWithParagraphSplit] |
- * | Run 가로지름 시 새 RunId 발급 | [ParagraphRangeSplitter.splitRunsAtCharOffset] |
- * | Run 경계 정렬 시 RunId 보존  | [ParagraphRangeSplitter.splitRunsAtCharOffset] |
- * | charOffset == 0 (좌측 빈 list — 길이 > 0 인 Run 한정) | [ParagraphRangeSplitter.splitRunsAtCharOffset] |
- * | charOffset == totalTextLength (우측 빈 list — zero-length Run 포함 항상 성립) | [ParagraphRangeSplitter.splitRunsAtCharOffset] |
- * | 선두 zero-length Run + charOffset == 0 (좌측 귀속) | [ParagraphRangeSplitter.splitRunsAtCharOffset] |
- * | 말미 zero-length Run + charOffset == totalTextLength (좌측 귀속) | [ParagraphRangeSplitter.splitRunsAtCharOffset] |
  * | ParagraphFormat 인스턴스 그대로 복제  | [ParagraphRangeSplitter.extractCharRangeWithParagraphSplit] |
- * | surrogate pair 안전 후퇴  | [ParagraphRangeSplitter.adjustForSurrogatePair] |
- * | surrogate pair 비대상 splitChar 그대로 | [ParagraphRangeSplitter.adjustForSurrogatePair] |
- * | splitChar boundary (0, length) 그대로 | [ParagraphRangeSplitter.adjustForSurrogatePair] |
  *
  * # 본 영역 외
  *
  * - promote 본문 통합은 본 테스트 밖 (`PromotionAndQueryIntegrationTest`)
  * - I-FP3 invariant 검증은 본 테스트 밖
+ * - Run 분할 산식 자체(RunId 보존 · zero-length Run 귀속 · 서로게이트 쌍 보정)는 공용 함수의
+ *   `RunSplitTest`(domain/document) 가 맡는다
  *
  * # Domain Layer 순수성
  *
@@ -298,166 +291,6 @@ class ParagraphRangeSplitterTest {
         assertThat(splitInfo.originalParagraphIds).containsExactly(originalParagraph.id)
         val mapped = splitInfo.splitMappings[originalParagraph.id]
         assertThat(mapped).hasSize(3)
-    }
-
-    // ============================================================
-    // splitRunsAtCharOffset — Run 가로지름 시 새 RunId 발급
-    // ============================================================
-
-    @Test
-    fun `splitRunsAtCharOffset issues new RunId when split crosses Run`() {
-        val firstRun = runWith("Hello")        // length 5
-        val secondRun = runWith("World")       // length 5
-        val runs = listOf(firstRun, secondRun)
-        // charOffset = 7 → Hello + Wo / rld
-        val (leftRuns, rightRuns) = ParagraphRangeSplitter.splitRunsAtCharOffset(runs, 7)
-
-        assertThat(leftRuns).hasSize(2)
-        // 첫 Run 은 완전히 좌측 — RunId 보존
-        assertThat(leftRuns[0]).isSameInstanceAs(firstRun)
-        // 두 번째 Run 의 좌측 split — 새 RunId 발급
-        assertThat(leftRuns[1].id).isNotEqualTo(secondRun.id)
-        assertThat(leftRuns[1].text).isEqualTo("Wo")
-
-        assertThat(rightRuns).hasSize(1)
-        // 두 번째 Run 의 우측 split — 새 RunId 발급
-        assertThat(rightRuns[0].id).isNotEqualTo(secondRun.id)
-        assertThat(rightRuns[0].text).isEqualTo("rld")
-
-        // 좌 / 우 split 의 RunId 는 서로 다름
-        assertThat(leftRuns[1].id).isNotEqualTo(rightRuns[0].id)
-    }
-
-    // ============================================================
-    // splitRunsAtCharOffset —  — Run 경계 정렬 시 RunId 보존
-    // ============================================================
-
-    @Test
-    fun `splitRunsAtCharOffset preserves RunId when charOffset aligns with Run boundary`() {
-        val firstRun = runWith("Hello")        // length 5
-        val secondRun = runWith("World")       // length 5
-        val runs = listOf(firstRun, secondRun)
-        // charOffset = 5 → 첫 Run 끝 + 두 번째 Run 시작 (정확히 boundary)
-        val (leftRuns, rightRuns) = ParagraphRangeSplitter.splitRunsAtCharOffset(runs, 5)
-
-        assertThat(leftRuns).hasSize(1)
-        assertThat(leftRuns[0]).isSameInstanceAs(firstRun)         // RunId 보존
-
-        assertThat(rightRuns).hasSize(1)
-        assertThat(rightRuns[0]).isSameInstanceAs(secondRun)       // RunId 보존
-    }
-
-    @Test
-    fun `splitRunsAtCharOffset with charOffset 0 yields empty left and full right`() {
-        val firstRun = runWith("Hello")
-        val secondRun = runWith("World")
-        val runs = listOf(firstRun, secondRun)
-        val (leftRuns, rightRuns) = ParagraphRangeSplitter.splitRunsAtCharOffset(runs, 0)
-
-        assertThat(leftRuns).isEmpty()
-        assertThat(rightRuns).hasSize(2)
-        assertThat(rightRuns[0]).isSameInstanceAs(firstRun)        // RunId 보존
-        assertThat(rightRuns[1]).isSameInstanceAs(secondRun)       // RunId 보존
-    }
-
-    @Test
-    fun `splitRunsAtCharOffset with charOffset equal to total length yields full left and empty right`() {
-        val firstRun = runWith("Hello")
-        val secondRun = runWith("World")
-        val runs = listOf(firstRun, secondRun)
-        val (leftRuns, rightRuns) = ParagraphRangeSplitter.splitRunsAtCharOffset(runs, 10)   // totalLength
-
-        assertThat(leftRuns).hasSize(2)
-        assertThat(leftRuns[0]).isSameInstanceAs(firstRun)
-        assertThat(leftRuns[1]).isSameInstanceAs(secondRun)
-        assertThat(rightRuns).isEmpty()
-    }
-
-    // ============================================================
-    // splitRunsAtCharOffset — zero-length Run 귀속 pinning
-    //
-    // 선두 / 말미 zero-length Run 이 첫 arm `runEnd <= charOffset` 로 좌측에 귀속됨을
-    // 값으로 고정한다 — KDoc 의 "charOffset == 0 → 좌측 빈 list" 서술이 zero-length Run
-    // 앞에서는 성립하지 않는다는 사실(kt:1513 인근)의 회귀 가드.
-    // ============================================================
-
-    @Test
-    fun `splitRunsAtCharOffset assigns leading zero-length Run to left at charOffset 0`() {
-        val emptyRun = runWith("")
-        val helloRun = runWith("Hello")
-        val runs = listOf(emptyRun, helloRun)
-        val (leftRuns, rightRuns) = ParagraphRangeSplitter.splitRunsAtCharOffset(runs, 0)
-
-        assertThat(leftRuns).hasSize(1)
-        assertThat(leftRuns[0]).isSameInstanceAs(emptyRun)
-        assertThat(rightRuns).hasSize(1)
-        assertThat(rightRuns[0]).isSameInstanceAs(helloRun)
-    }
-
-    @Test
-    fun `splitRunsAtCharOffset assigns trailing zero-length Run to left at charOffset equal to total length`() {
-        val helloRun = runWith("Hello")
-        val emptyRun = runWith("")
-        val runs = listOf(helloRun, emptyRun)
-        val (leftRuns, rightRuns) = ParagraphRangeSplitter.splitRunsAtCharOffset(runs, 5)
-
-        assertThat(leftRuns).hasSize(2)
-        assertThat(leftRuns[0]).isSameInstanceAs(helloRun)
-        assertThat(leftRuns[1]).isSameInstanceAs(emptyRun)
-        assertThat(rightRuns).isEmpty()
-    }
-
-    @Test
-    fun `splitRunsAtCharOffset preserves Run format on split`() {
-        val customFormat = TextFormat(bold = true)
-        val originalRun = Run(id = RunId.generate(), text = "Hello", format = customFormat)
-        val (leftRuns, rightRuns) = ParagraphRangeSplitter.splitRunsAtCharOffset(listOf(originalRun), 3)
-
-        assertThat(leftRuns).hasSize(1)
-        assertThat(rightRuns).hasSize(1)
-        // format instance 보존 (immutable share)
-        assertThat(leftRuns[0].format).isSameInstanceAs(customFormat)
-        assertThat(rightRuns[0].format).isSameInstanceAs(customFormat)
-    }
-
-    // ============================================================
-    // adjustForSurrogatePair
-    // ============================================================
-
-    @Test
-    fun `adjustForSurrogatePair recedes when split lands inside surrogate pair`() {
-        // U+1F600 (GRINNING FACE) = high surrogate U+D83D + low surrogate U+DE00
-        // text = "A😀B" — surrogate pair at index 1..2 (high) + 2..3 (low)
-        // splitChar = 2 → 사이가 surrogate pair 한 가운데 → splitChar - 1 = 1 후퇴
-        val text = "A😀B"
-        assertThat(text.length).isEqualTo(4)        // A + high + low + B
-        val adjusted = ParagraphRangeSplitter.adjustForSurrogatePair(text, 2)
-        assertThat(adjusted).isEqualTo(1)
-    }
-
-    @Test
-    fun `adjustForSurrogatePair returns splitChar unchanged for non-surrogate boundary`() {
-        val text = "Hello"
-        assertThat(ParagraphRangeSplitter.adjustForSurrogatePair(text, 3)).isEqualTo(3)
-    }
-
-    @Test
-    fun `adjustForSurrogatePair returns splitChar unchanged at boundaries`() {
-        val text = "A😀B"
-        // splitChar = 0 → boundary, 그대로
-        assertThat(ParagraphRangeSplitter.adjustForSurrogatePair(text, 0)).isEqualTo(0)
-        // splitChar = text.length (4) → boundary, 그대로
-        assertThat(ParagraphRangeSplitter.adjustForSurrogatePair(text, 4)).isEqualTo(4)
-    }
-
-    @Test
-    fun `adjustForSurrogatePair returns splitChar unchanged when only adjacent char is surrogate`() {
-        // text 의 앞 char 가 high surrogate 인데 다음 char 가 low surrogate 가 아닌 경우 (orphan high)
-        // 본 helper 의 검사는 (text[splitChar-1].isHighSurrogate && text[splitChar].isLowSurrogate)
-        // 둘 다 만족해야 후퇴 — 하나만 만족하면 그대로.
-        // 실제로 valid String 에서는 발생 안 함. 단, helper 동작 사양 자체를 검증.
-        val text = "A\uD83DB"        // high surrogate + 일반 char
-        assertThat(ParagraphRangeSplitter.adjustForSurrogatePair(text, 2)).isEqualTo(2)
     }
 
     // ============================================================

@@ -14,6 +14,7 @@ import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.editor.engine.traits
 import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
 import com.starpiece.docunote.domain.layout.model.PointEMU
@@ -424,76 +425,62 @@ class EditorEngineImplBufferableTest {
     }
 
     // =================================================================================
-    // SelectWordAt / CollapseSelection (bufferable=false, 방어적 — 실제로는 도달 불가)
+    // 선택 · 커서 명령의 연속 입력 묶음 속성 (bufferable=false) — Undo 기록 대상이 아니라 push 경로에서
+    // 읽히지 않는 방어 값이다. DeleteSelection 은 기록 대상이고 실제로 false 로 읽힌다
     // =================================================================================
 
     @Test
-    fun `isBufferable returns false for SelectWordAt`() {
-        val method = EditorEngineImpl::class.java.declaredMethods.single { it.name == "isBufferable" }
-        method.isAccessible = true
+    fun `traits bufferable is false for SelectWordAt`() {
         val command = EditorCommand.SelectWordAt(PageId.generate(), PointEMU(0, 0))
 
-        val result = method.invoke(engine, command) as Boolean
+        val result = command.traits().bufferable
 
         assertFalse("SelectWordAt must not be debounce-buffered", result)
     }
 
     @Test
-    fun `isBufferable returns false for CollapseSelection`() {
-        val method = EditorEngineImpl::class.java.declaredMethods.single { it.name == "isBufferable" }
-        method.isAccessible = true
-
-        val result = method.invoke(engine, EditorCommand.CollapseSelection) as Boolean
+    fun `traits bufferable is false for CollapseSelection`() {
+        val result = EditorCommand.CollapseSelection.traits().bufferable
 
         assertFalse("CollapseSelection must not be debounce-buffered", result)
     }
 
     @Test
-    fun `isBufferable returns false for DeleteSelection`() {
-        val method = EditorEngineImpl::class.java.declaredMethods.single { it.name == "isBufferable" }
-        method.isAccessible = true
-
-        val result = method.invoke(engine, EditorCommand.DeleteSelection) as Boolean
+    fun `traits bufferable is false for DeleteSelection`() {
+        val result = EditorCommand.DeleteSelection.traits().bufferable
 
         assertFalse("DeleteSelection must not be debounce-buffered", result)
     }
 
     @Test
-    fun `isBufferable returns false for SelectPageText`() {
-        val method = EditorEngineImpl::class.java.declaredMethods.single { it.name == "isBufferable" }
-        method.isAccessible = true
-
-        val result = method.invoke(engine, EditorCommand.SelectPageText) as Boolean
+    fun `traits bufferable is false for SelectPageText`() {
+        val result = EditorCommand.SelectPageText.traits().bufferable
 
         assertFalse("SelectPageText must not be debounce-buffered", result)
     }
 
     // =================================================================================
-    // AlignSelectionFocus (bufferable=false, 방어적 — 실제로는 도달 불가)
+    // AlignSelectionFocus (bufferable=false, Undo 기록 대상이 아니라 읽히지 않는 방어 값)
     // =================================================================================
 
     @Test
-    fun `isBufferable returns false for AlignSelectionFocus`() {
-        val method = EditorEngineImpl::class.java.declaredMethods.single { it.name == "isBufferable" }
-        method.isAccessible = true
+    fun `traits bufferable is false for AlignSelectionFocus`() {
         val command = EditorCommand.AlignSelectionFocus(SelectionEdge.Start)
 
-        val result = method.invoke(engine, command) as Boolean
+        val result = command.traits().bufferable
 
         assertFalse("AlignSelectionFocus must not be debounce-buffered", result)
     }
 
     // =================================================================================
-    // SelectTextUnitAt (bufferable=false, 방어적 — 실제로는 도달 불가) — G10
+    // SelectTextUnitAt (bufferable=false, Undo 기록 대상이 아니라 읽히지 않는 방어 값)
     // =================================================================================
 
     @Test
-    fun `isBufferable returns false for SelectTextUnitAt`() {
-        val method = EditorEngineImpl::class.java.declaredMethods.single { it.name == "isBufferable" }
-        method.isAccessible = true
+    fun `traits bufferable is false for SelectTextUnitAt`() {
         val command = EditorCommand.SelectTextUnitAt(PageId.generate(), PointEMU(0, 0), TextSelectionUnit.Sentence)
 
-        val result = method.invoke(engine, command) as Boolean
+        val result = command.traits().bufferable
 
         assertFalse("SelectTextUnitAt must not be debounce-buffered", result)
     }
