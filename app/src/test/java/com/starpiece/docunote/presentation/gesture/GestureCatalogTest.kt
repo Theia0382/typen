@@ -2,7 +2,6 @@ package com.starpiece.docunote.presentation.gesture
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
-import com.starpiece.docunote.domain.common.input.PointerKind
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.editor.SelectionEdge
@@ -14,7 +13,7 @@ import org.junit.Test
 /**
  * 제스처 카탈로그 sealed 타입 골격 단위 테스트.
  *
- * Stage 5b 의 그린필드 타입(상태 / 액션 / 이벤트 / hit / 충돌 해소)이 설계 명세대로 구조화되었는지,
+ * Stage 5b 의 그린필드 타입(상태 / 액션 / 이벤트 / hit / 종료 액션 표)이 설계 명세대로 구조화되었는지,
  * 그리고 [HitTarget.Element] 가 식별 키만 보유해 **구조 동등성**(참조 투명성 기반)을 만족하는지 검증한다.
  */
 class GestureCatalogTest : BaseTest() {
@@ -78,64 +77,53 @@ class GestureCatalogTest : BaseTest() {
         assertThat(a).isNotEqualTo(c)
     }
 
-    // ── GestureConflictResolver 매핑 ─────────────────────────────────────────
+    // ── ProgressTermination 종료 액션 표 ─────────────────────────────────────
 
     @Test
-    fun `conflict resolver maps Handwriting to StrokeCancel`() {
-        val actions = GestureConflictResolver.resolveConflict(
-            GestureState.Handwriting(PointPx(1f, 1f), PointerKind.Stylus)
-        )
-
-        assertThat(actions).containsExactly(GestureAction.StrokeCancel)
+    fun `progress termination maps Handwriting to StrokeCancel`() {
+        assertThat(ProgressTermination.actionsFor(GestureState.Handwriting))
+            .containsExactly(GestureAction.StrokeCancel)
     }
 
     @Test
-    fun `conflict resolver maps ShapeDrawing to ShapeDrawCancel not ShapeDrawEnd`() {
-        val actions = GestureConflictResolver.resolveConflict(
-            GestureState.ShapeDrawing(PointPx(0f, 0f), PointPx(5f, 5f))
-        )
-
-        assertThat(actions).containsExactly(GestureAction.ShapeDrawCancel)
-        assertThat(actions).doesNotContain(GestureAction.ShapeDrawEnd)
+    fun `progress termination maps ShapeDrawing to ShapeDrawCancel`() {
+        assertThat(ProgressTermination.actionsFor(GestureState.ShapeDrawing))
+            .containsExactly(GestureAction.ShapeDrawCancel)
     }
 
     @Test
-    fun `conflict resolver maps ElementManipulating to ElementCancel not ElementRelease`() {
-        val actions = GestureConflictResolver.resolveConflict(
-            GestureState.ElementManipulating(elementHit(), PointPx(3f, 3f))
-        )
+    fun `progress termination maps ElementManipulating to ElementCancel not ElementRelease`() {
+        val actions = ProgressTermination.actionsFor(GestureState.ElementManipulating)
 
         assertThat(actions).containsExactly(GestureAction.ElementCancel)
         assertThat(actions).doesNotContain(GestureAction.ElementRelease)
     }
 
     @Test
-    fun `conflict resolver maps SelectionDragging to SelectionDragEnd`() {
-        val actions = GestureConflictResolver.resolveConflict(
-            GestureState.SelectionDragging(SelectionEdge.End, PointPx(3f, 3f))
-        )
-
-        assertThat(actions).containsExactly(GestureAction.SelectionDragEnd)
+    fun `progress termination maps SelectionDragging to SelectionDragEnd`() {
+        assertThat(ProgressTermination.actionsFor(GestureState.SelectionDragging))
+            .containsExactly(GestureAction.SelectionDragEnd)
     }
 
     @Test
-    fun `conflict resolver returns empty for Panning`() {
-        assertThat(
-            GestureConflictResolver.resolveConflict(GestureState.Panning(PointPx(2f, 2f)))
-        ).isEmpty()
+    fun `progress termination maps ImagePlacing to PlacementCancel not PlacementEnd`() {
+        val actions = ProgressTermination.actionsFor(GestureState.ImagePlacing)
+
+        assertThat(actions).containsExactly(GestureAction.PlacementCancel)
+        assertThat(actions).doesNotContain(GestureAction.PlacementEnd)
     }
 
     @Test
-    fun `conflict resolver returns empty for Idle and SingleTouch and ZoomPan`() {
-        assertThat(GestureConflictResolver.resolveConflict(GestureState.Idle)).isEmpty()
-        assertThat(
-            GestureConflictResolver.resolveConflict(
-                GestureState.SingleTouch(PointPx(0f, 0f), PointerKind.Touch, 1L)
-            )
-        ).isEmpty()
-        assertThat(
-            GestureConflictResolver.resolveConflict(GestureState.ZoomPan(PointPx(0f, 0f)))
-        ).isEmpty()
+    fun `progress termination returns empty for Panning`() {
+        assertThat(ProgressTermination.actionsFor(GestureState.Panning(PointPx(2f, 2f)))).isEmpty()
+    }
+
+    @Test
+    fun `progress termination returns empty for Idle and SingleTouch and ZoomPan and Lingering`() {
+        assertThat(ProgressTermination.actionsFor(GestureState.Idle)).isEmpty()
+        assertThat(ProgressTermination.actionsFor(GestureState.SingleTouch(PointPx(0f, 0f)))).isEmpty()
+        assertThat(ProgressTermination.actionsFor(GestureState.ZoomPan)).isEmpty()
+        assertThat(ProgressTermination.actionsFor(GestureState.Lingering(PointPx(0f, 0f), panEligible = true))).isEmpty()
     }
 
     // ── GestureTransition / GestureAction 카탈로그 ───────────────────────────
@@ -143,7 +131,7 @@ class GestureCatalogTest : BaseTest() {
     @Test
     fun `transition carries new state and ordered actions`() {
         val transition = GestureTransition(
-            newState = GestureState.ZoomPan(PointPx(4f, 4f)),
+            newState = GestureState.ZoomPan,
             actions = listOf(
                 GestureAction.StrokeCancel,
                 GestureAction.ViewportTransform(PointPx(4f, 4f), factor = 1.2f, panDelta = PointPx(1f, 0f))
@@ -169,11 +157,6 @@ class GestureCatalogTest : BaseTest() {
     }
 
     @Test
-    fun `stroke end and cancel are distinct singletons`() {
-        assertThat(GestureAction.StrokeEnd).isNotSameInstanceAs(GestureAction.StrokeCancel)
-    }
-
-    @Test
     fun `element release and cancel are distinct singletons`() {
         assertThat(GestureAction.ElementRelease).isNotSameInstanceAs(GestureAction.ElementCancel)
     }
@@ -181,27 +164,5 @@ class GestureCatalogTest : BaseTest() {
     @Test
     fun `Deselect and ElementDeselect are distinct singletons`() {
         assertThat(GestureAction.Deselect).isNotSameInstanceAs(GestureAction.ElementDeselect)
-    }
-
-    // ── GestureEvent / GestureContext 골격 ───────────────────────────────────
-
-    @Test
-    fun `pointer down event carries kind and pressure`() {
-        val event = GestureEvent.PointerDown(
-            pos = PointPx(1f, 2f),
-            pointerKind = PointerKind.Touch,
-            pointerId = 7L,
-            pressure = 0.8f
-        )
-
-        assertThat(event.pointerKind).isEqualTo(PointerKind.Touch)
-        assertThat(event.pressure).isEqualTo(0.8f)
-    }
-
-    @Test
-    fun `timeout event uses long press kind`() {
-        val event = GestureEvent.Timeout(TimeoutKind.LONG_PRESS, PointPx(0f, 0f))
-
-        assertThat(event.kind).isEqualTo(TimeoutKind.LONG_PRESS)
     }
 }

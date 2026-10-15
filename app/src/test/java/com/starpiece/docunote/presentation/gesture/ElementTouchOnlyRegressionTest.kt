@@ -36,9 +36,8 @@ class ElementTouchOnlyRegressionTest {
         grabBase = GrabBase(PageId("p-1"), PointEMU(1_000L, 2_000L))
     )
 
-    private fun ctx(pointerKind: PointerKind, fingerAsPen: Boolean = false) = GestureContext(
+    private fun ctx(fingerAsPen: Boolean = false) = GestureContext(
         inputMode = InputMode.TextInput,
-        pointerKind = pointerKind,
         fingerAsPenEnabled = fingerAsPen,
         shapeAvailable = false,
         hitTarget = elementHit(),
@@ -49,8 +48,8 @@ class ElementTouchOnlyRegressionTest {
     fun `Stylus down on element routes to Handwriting not element manipulation`() {
         val t = engine.process(
             GestureState.Idle,
-            GestureEvent.PointerDown(downPos, PointerKind.Stylus, 1L, 0.6f),
-            ctx(PointerKind.Stylus)
+            GestureEvent.PointerDown(downPos, PointerKind.Stylus),
+            ctx()
         )
 
         assertThat(t.newState).isInstanceOf(GestureState.Handwriting::class.java)
@@ -62,8 +61,8 @@ class ElementTouchOnlyRegressionTest {
     fun `Eraser down on element routes to Handwriting not element manipulation`() {
         val t = engine.process(
             GestureState.Idle,
-            GestureEvent.PointerDown(downPos, PointerKind.Eraser, 1L, 0.6f),
-            ctx(PointerKind.Eraser)
+            GestureEvent.PointerDown(downPos, PointerKind.Eraser),
+            ctx()
         )
 
         assertThat(t.newState).isInstanceOf(GestureState.Handwriting::class.java)
@@ -75,8 +74,8 @@ class ElementTouchOnlyRegressionTest {
         // fingerAsPen 활성 Touch 가 미선택 element 위에 내려오면 손글씨로 선차단 — 그림 위 주석.
         val t = engine.process(
             GestureState.Idle,
-            GestureEvent.PointerDown(downPos, PointerKind.Touch, 1L, 0.6f),
-            ctx(PointerKind.Touch, fingerAsPen = true)
+            GestureEvent.PointerDown(downPos, PointerKind.Touch),
+            ctx(fingerAsPen = true)
         )
 
         assertThat(t.newState).isInstanceOf(GestureState.Handwriting::class.java)
@@ -88,18 +87,18 @@ class ElementTouchOnlyRegressionTest {
         // Touch (fingerAsPen=false) 만 element 조작 진입(SingleTouch 대기 → move 시 grab).
         val t = engine.process(
             GestureState.Idle,
-            GestureEvent.PointerDown(downPos, PointerKind.Touch, 7L, 0.5f),
-            ctx(PointerKind.Touch, fingerAsPen = false)
+            GestureEvent.PointerDown(downPos, PointerKind.Touch),
+            ctx(fingerAsPen = false)
         )
 
-        assertThat(t.newState).isEqualTo(GestureState.SingleTouch(downPos, PointerKind.Touch, 7L))
+        assertThat(t.newState).isEqualTo(GestureState.SingleTouch(downPos))
 
         // 이어지는 slop 초과 move 에서 element grab 이 비로소 발동(Touch 한정).
         val far = PointPx(downPos.x + 100f, downPos.y + 100f)
         val t2 = engine.process(
             t.newState,
-            GestureEvent.PointerMove(far, 0.5f),
-            ctx(PointerKind.Touch, fingerAsPen = false)
+            GestureEvent.PointerMove(far),
+            ctx(fingerAsPen = false)
         )
         assertThat(t2.newState).isInstanceOf(GestureState.ElementManipulating::class.java)
         assertThat(t2.actions).contains(GestureAction.ElementGrab(elementHit()))

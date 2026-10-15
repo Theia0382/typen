@@ -3,11 +3,7 @@ package com.starpiece.docunote.presentation.gesture
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.common.input.PointerKind
-import com.starpiece.docunote.domain.document.model.ElementId
-import com.starpiece.docunote.domain.document.model.PageId
-import com.starpiece.docunote.domain.editor.SelectionEdge
 import com.starpiece.docunote.domain.layout.model.PointPx
-import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.presentation.input.InputMode
 import org.junit.Test
 
@@ -38,21 +34,13 @@ class RouteTransitionTest : BaseTest() {
     private val p0 = PointPx(0f, 0f)
     private val centroid = PointPx(10f, 10f)
 
-    private fun elementHit(): HitTarget.Element = HitTarget.Element(
-        elementId = ElementId("el-1"),
-        grabbedHandle = null,
-        grabBase = GrabBase(PageId("p-1"), PointEMU(1_000L, 2_000L))
-    )
-
     private fun ctx(
         inputMode: InputMode = InputMode.TextInput,
-        pointerKind: PointerKind = PointerKind.Touch,
         fingerAsPenEnabled: Boolean = false,
         shapeAvailable: Boolean = false,
         hitTarget: HitTarget = HitTarget.Empty
     ) = GestureContext(
         inputMode = inputMode,
-        pointerKind = pointerKind,
         fingerAsPenEnabled = fingerAsPenEnabled,
         shapeAvailable = shapeAvailable,
         hitTarget = hitTarget,
@@ -62,14 +50,14 @@ class RouteTransitionTest : BaseTest() {
     /** 10 arm 전수 — 우선순위 불변식을 상태 무관하게 순회 검증하기 위한 대표 인스턴스. */
     private val allStates: List<GestureState> = listOf(
         GestureState.Idle,
-        GestureState.SingleTouch(p0, PointerKind.Touch, 1L),
+        GestureState.SingleTouch(p0),
         GestureState.Panning(p0),
-        GestureState.ZoomPan(p0),
-        GestureState.Handwriting(p0, PointerKind.Stylus),
-        GestureState.ShapeDrawing(p0, p0),
-        GestureState.ElementManipulating(elementHit(), p0),
-        GestureState.SelectionDragging(SelectionEdge.End, p0),
-        GestureState.ImagePlacing(p0, p0),
+        GestureState.ZoomPan,
+        GestureState.Handwriting,
+        GestureState.ShapeDrawing,
+        GestureState.ElementManipulating,
+        GestureState.SelectionDragging,
+        GestureState.ImagePlacing,
         GestureState.Lingering(p0, panEligible = true)
     )
 
@@ -85,8 +73,7 @@ class RouteTransitionTest : BaseTest() {
     fun `MultiFingerMove promotes to ZoomPan from every one of the ten states`() {
         for (state in allStates) {
             val t = engine.process(state, multi, ctx())
-            assertThat(t.newState).isInstanceOf(GestureState.ZoomPan::class.java)
-            assertThat((t.newState as GestureState.ZoomPan).previousCentroid).isEqualTo(centroid)
+            assertThat(t.newState).isEqualTo(GestureState.ZoomPan)
             // 마지막 액션은 항상 ViewportTransform (앞에 충돌 종료 액션이 0~1개 prepend 가능)
             assertThat(t.actions.last()).isInstanceOf(GestureAction.ViewportTransform::class.java)
         }
@@ -135,11 +122,11 @@ class RouteTransitionTest : BaseTest() {
     @Test
     fun `progress states prepend their cancel action before ViewportTransform on two-finger`() {
         val expectedHead = mapOf(
-            GestureState.Handwriting(p0, PointerKind.Stylus) to GestureAction.StrokeCancel,
-            GestureState.ShapeDrawing(p0, p0) to GestureAction.ShapeDrawCancel,
-            GestureState.ElementManipulating(elementHit(), p0) to GestureAction.ElementCancel,
-            GestureState.SelectionDragging(SelectionEdge.End, p0) to GestureAction.SelectionDragEnd,
-            GestureState.ImagePlacing(p0, p0) to GestureAction.PlacementCancel
+            GestureState.Handwriting to GestureAction.StrokeCancel,
+            GestureState.ShapeDrawing to GestureAction.ShapeDrawCancel,
+            GestureState.ElementManipulating to GestureAction.ElementCancel,
+            GestureState.SelectionDragging to GestureAction.SelectionDragEnd,
+            GestureState.ImagePlacing to GestureAction.PlacementCancel
         )
         for ((state, head) in expectedHead) {
             val actions = engine.process(state, multi, ctx()).actions
@@ -153,9 +140,9 @@ class RouteTransitionTest : BaseTest() {
     fun `non-progress states emit ViewportTransform only on two-finger (no conflict prepend)`() {
         val nonProgress = listOf(
             GestureState.Idle,
-            GestureState.SingleTouch(p0, PointerKind.Touch, 1L),
+            GestureState.SingleTouch(p0),
             GestureState.Panning(p0),
-            GestureState.ZoomPan(p0),
+            GestureState.ZoomPan,
             GestureState.Lingering(p0, panEligible = true),
             GestureState.Lingering(p0, panEligible = false)
         )
@@ -173,15 +160,15 @@ class RouteTransitionTest : BaseTest() {
         // 도형 도구가 무장돼 있어도 지우개 끝은 도형보다 먼저 매칭되어 손글씨(지우기) 상태로 간다.
         val t = engine.process(
             GestureState.Idle,
-            GestureEvent.PointerDown(p0, PointerKind.Eraser, 1L, 0.5f),
+            GestureEvent.PointerDown(p0, PointerKind.Eraser),
             ctx(
                 inputMode = InputMode.ShapeDrawing,
                 fingerAsPenEnabled = false,
                 shapeAvailable = true
             )
         )
-        assertThat(t.newState).isEqualTo(GestureState.Handwriting(p0, PointerKind.Eraser))
-        assertThat(t.actions.single()).isInstanceOf(GestureAction.StrokeStart::class.java)
+        assertThat(t.newState).isEqualTo(GestureState.Handwriting)
+        assertThat(t.actions).containsExactly(GestureAction.None)
     }
 
     @Test
@@ -190,15 +177,15 @@ class RouteTransitionTest : BaseTest() {
         // ShapeDrawing 이 먼저 매칭된다.
         val t = engine.process(
             GestureState.Idle,
-            GestureEvent.PointerDown(p0, PointerKind.Touch, 1L, 0.5f),
+            GestureEvent.PointerDown(p0, PointerKind.Touch),
             ctx(
                 inputMode = InputMode.ShapeDrawing,
                 fingerAsPenEnabled = true,
                 shapeAvailable = true
             )
         )
-        assertThat(t.newState).isInstanceOf(GestureState.ShapeDrawing::class.java)
-        assertThat(t.actions.single()).isInstanceOf(GestureAction.ShapeDrawStart::class.java)
+        assertThat(t.newState).isEqualTo(GestureState.ShapeDrawing)
+        assertThat(t.actions).containsExactly(GestureAction.None)
     }
 
     @Test
@@ -206,26 +193,25 @@ class RouteTransitionTest : BaseTest() {
         // shapeAvailable=false 이면 ShapeDrawing 분기 탈락 → 손글씨(fingerAsPen)가 SingleTouch 보다 먼저.
         val t = engine.process(
             GestureState.Idle,
-            GestureEvent.PointerDown(p0, PointerKind.Touch, 1L, 0.5f),
+            GestureEvent.PointerDown(p0, PointerKind.Touch),
             ctx(
                 inputMode = InputMode.ShapeDrawing,
                 fingerAsPenEnabled = true,
                 shapeAvailable = false
             )
         )
-        assertThat(t.newState).isInstanceOf(GestureState.Handwriting::class.java)
-        assertThat(t.actions.single()).isInstanceOf(GestureAction.StrokeStart::class.java)
+        assertThat(t.newState).isEqualTo(GestureState.Handwriting)
+        assertThat(t.actions).containsExactly(GestureAction.None)
     }
 
     @Test
     fun `Idle down plain Touch falls through to SingleTouch when neither shape nor handwriting`() {
         val t = engine.process(
             GestureState.Idle,
-            GestureEvent.PointerDown(p0, PointerKind.Touch, 7L, 0.5f),
+            GestureEvent.PointerDown(p0, PointerKind.Touch),
             ctx(inputMode = InputMode.TextInput, fingerAsPenEnabled = false, shapeAvailable = false)
         )
-        assertThat(t.newState).isInstanceOf(GestureState.SingleTouch::class.java)
-        assertThat((t.newState as GestureState.SingleTouch).pointerId).isEqualTo(7L)
+        assertThat(t.newState).isEqualTo(GestureState.SingleTouch(p0))
         assertThat(t.actions.single()).isEqualTo(GestureAction.None)
     }
 
@@ -236,7 +222,7 @@ class RouteTransitionTest : BaseTest() {
         // 어댑터가 첫 프레임 2-finger 를 MultiFingerMove 로 주입했을 때, Idle 은 진행 제스처가
         // 없으므로 종료 액션 없이 ViewportTransform 만 산출 → stroke/element 첫 프레임 부작용 0.
         val t = engine.process(GestureState.Idle, multi, ctx())
-        assertThat(t.newState).isInstanceOf(GestureState.ZoomPan::class.java)
+        assertThat(t.newState).isEqualTo(GestureState.ZoomPan)
         assertThat(t.actions).hasSize(1)
         assertThat(t.actions.single()).isInstanceOf(GestureAction.ViewportTransform::class.java)
     }

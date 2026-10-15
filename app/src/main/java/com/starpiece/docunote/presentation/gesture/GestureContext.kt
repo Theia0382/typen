@@ -1,6 +1,5 @@
 package com.starpiece.docunote.presentation.gesture
 
-import com.starpiece.docunote.domain.common.input.PointerKind
 import com.starpiece.docunote.presentation.input.InputMode
 
 /**
@@ -11,7 +10,6 @@ import com.starpiece.docunote.presentation.input.InputMode
  * 동위 참조다(도메인화하지 않는다).
  *
  * @property inputMode 현재 입력 모드 (presentation/input — 엔진과 동위)
- * @property pointerKind 첫 포인터 종류
  * @property fingerAsPenEnabled 손가락을 펜으로 사용하는 설정 활성 여부 — 켜져 있으면 Touch 의 `Idle` down 은 손글씨다. 단
  *   [hitTarget] 이 텍스트 선택 핸들 · 선택된 element 이면([FingerPenTouch.routesToEngine]) 의도 미확정 대기다
  * @property shapeAvailable 도형 그리기 가능 여부 (어댑터 shapeViewModel != null baking)
@@ -23,7 +21,6 @@ import com.starpiece.docunote.presentation.input.InputMode
  */
 data class GestureContext(
     val inputMode: InputMode,
-    val pointerKind: PointerKind,
     val fingerAsPenEnabled: Boolean,
     val shapeAvailable: Boolean,
     val hitTarget: HitTarget,

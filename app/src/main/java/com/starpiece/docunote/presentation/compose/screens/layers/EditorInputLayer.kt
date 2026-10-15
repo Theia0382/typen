@@ -68,7 +68,6 @@ import com.starpiece.docunote.presentation.gesture.GestureState
 import com.starpiece.docunote.presentation.gesture.GrabBase
 import com.starpiece.docunote.presentation.gesture.HitTarget
 import com.starpiece.docunote.presentation.gesture.PumpPhase
-import com.starpiece.docunote.presentation.gesture.TimeoutKind
 import com.starpiece.docunote.presentation.gesture.movedBeyondSlop
 import com.starpiece.docunote.presentation.gesture.shouldExitPump
 import com.starpiece.docunote.presentation.input.InputMode
@@ -458,7 +457,6 @@ fun EditorInputLayer(
                         //   포인터 뒤의 잔여 펌프)의 컨텍스트.
                         val bareCtx = GestureContext(
                             inputMode = inputMode,
-                            pointerKind = pointerKind,
                             fingerAsPenEnabled = fingerAsPenEnabled,
                             shapeAvailable = shapeViewModel != null,
                             hitTarget = HitTarget.Empty,
@@ -488,11 +486,7 @@ fun EditorInputLayer(
                         //   구조적으로 no-op 이므로, 별도 `executeActions` 호출 없이 상태만 취한다 — `executeActions(` 호출부
                         //   3 유지(소스 게이트).
                         fun fireLongPress(current: GestureState.SingleTouch, ctx: GestureContext): Pair<GestureState, Boolean> {
-                            val timeoutTransition = engine.process(
-                                current,
-                                GestureEvent.Timeout(TimeoutKind.LONG_PRESS, current.downPos),
-                                ctx
-                            )
+                            val timeoutTransition = engine.process(current, GestureEvent.Timeout, ctx)
                             executeActions(
                                 actions = timeoutTransition.actions,
                                 change = firstDown,
@@ -579,13 +573,13 @@ fun EditorInputLayer(
                                 is DrawPathEnd.YieldToViewport -> runPump(end.seed, bareCtx, firstEvent = end.event)
                                 is DrawPathEnd.Tap -> {
                                     val ctx = checkNotNull(fingerCtx) { "손가락 펜 판정 없이 tap 으로 끝난 그리기 경로" }
-                                    val seed = GestureState.SingleTouch(downPos, PointerKind.Touch, firstDown.id.value)
+                                    val seed = GestureState.SingleTouch(downPos)
                                     val after = runPump(seed, ctx, firstEvent = end.event)
                                     finishGesture(after, ctx, armCancelled = false, anchor = downPos)
                                 }
                                 DrawPathEnd.LongPress -> {
                                     val ctx = checkNotNull(fingerCtx) { "손가락 펜 판정 없이 long-press 로 끝난 그리기 경로" }
-                                    val seed = GestureState.SingleTouch(downPos, PointerKind.Touch, firstDown.id.value)
+                                    val seed = GestureState.SingleTouch(downPos)
                                     val (after, armCancelled) = fireLongPress(seed, ctx)
                                     finishGesture(after, ctx, armCancelled, anchor = downPos)
                                 }
@@ -661,7 +655,6 @@ fun EditorInputLayer(
                             )
                             return GestureContext(
                                 inputMode = inputMode,
-                                pointerKind = pointerKind,
                                 fingerAsPenEnabled = fingerAsPenEnabled,
                                 shapeAvailable = shapeViewModel != null,
                                 hitTarget = hitTarget,
@@ -736,12 +729,7 @@ fun EditorInputLayer(
                         var state: GestureState = GestureState.Idle
                         val downTransition = engine.process(
                             state,
-                            GestureEvent.PointerDown(
-                                pos = downPos,
-                                pointerKind = pointerKind,
-                                pointerId = firstDown.id.value,
-                                pressure = firstDown.pressure
-                            ),
+                            GestureEvent.PointerDown(pos = downPos, pointerKind = pointerKind),
                             ctx
                         )
                         executeActions(
@@ -1707,7 +1695,7 @@ internal fun classifyGestureEvent(
             )
         }
         awaited.remainingPointerCount(trackedId) == 0 -> GestureEvent.PointerUp(change.position.toPointPx())
-        else -> GestureEvent.PointerMove(change.position.toPointPx(), change.pressure)
+        else -> GestureEvent.PointerMove(change.position.toPointPx())
     }
     return change to gestureEvent
 }
@@ -1844,7 +1832,7 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
             if (awaited == null) {
                 change = tickLastChange
                 event = null
-                gestureEvent = GestureEvent.PointerMove(tickPointerPx, tickLastChange.pressure)
+                gestureEvent = GestureEvent.PointerMove(tickPointerPx)
             } else {
                 val classified = classifyGestureEvent(awaited, trackedId)
                 change = classified.first
@@ -2213,7 +2201,7 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
                 }
                 settled = true
                 return DrawPathEnd.YieldToViewport(
-                    seed = GestureState.Handwriting(event.trackedChange(firstDown.id).position.toPointPx(), pointerKind),
+                    seed = GestureState.Handwriting,
                     event = event
                 )
             }
@@ -2491,7 +2479,7 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
                 Log.d(TAG, "runEraserPath yield: 2-finger detected mid-stroke ${startWindow.describe()}")
             }
             return DrawPathEnd.YieldToViewport(
-                seed = GestureState.Handwriting(event.trackedChange(firstDown.id).position.toPointPx(), pointerKind),
+                seed = GestureState.Handwriting,
                 event = event
             )
         }
@@ -3151,13 +3139,7 @@ private suspend fun AwaitPointerEventScope.runShapePath(
                     Log.d(TAG, "runShapePath yield: 2-finger detected mid-drawing ${startWindow.describe()}")
                 }
                 settled = true
-                return DrawPathEnd.YieldToViewport(
-                    seed = GestureState.ShapeDrawing(
-                        startPos = firstDown.position.toPointPx(),
-                        lastPos = event.trackedChange(firstDown.id).position.toPointPx()
-                    ),
-                    event = event
-                )
+                return DrawPathEnd.YieldToViewport(seed = GestureState.ShapeDrawing, event = event)
             }
 
             // 시스템 터치 취소 → 그리던 도형을 버리고 gesture 종료(손 뗌 판정보다 먼저 — runStrokePath 와 같은 이유).
@@ -3259,8 +3241,8 @@ private fun ownerPageRectEmu(documentProvider: () -> Document, pageId: PageId): 
  *
  * `ElementDragTo.pos` 는 raw screen px 이며, EMU 변환은 본 함수가 실행 시점에 fresh read 한다
  * (drag 중 외부 zoom 변경에도 정확). element drag 는 `screenPixelToContentGlobalEMU`(per-page
- * clamp 없는 content-global unzoomed EMU 단일 연속 공간)로, 그 외 hit(Text / Handwriting /
- * ShapeDraw)은 `screenPixelToPageLocalEMU`(per-page band-local)로 변환한다. grab base 만 down 시점
+ * clamp 없는 content-global unzoomed EMU 단일 연속 공간)로, 텍스트 액션은 `screenPixelToPageLocalEMU`(per-page
+ * band-local)로 변환한다. 배치 액션의 변환은 [resolvePlacementStart] · [resolvePlacementMove] 가 한다. grab base 만 down 시점
  * 1회 baking 한다.
  *
  * @param event 현재 프레임의 [PointerEvent] (2-finger `ViewportTransform` consume 시 모든 change 를
@@ -3492,20 +3474,6 @@ private fun executeActions(
             //   consume 0 — 같은 프레임의 ViewportTransform 이 입력을 consume 한다.
             GestureAction.StrokeCancel -> drawingCancel.onStrokeCancel()
             GestureAction.ShapeDrawCancel -> drawingCancel.onShapeCancel()
-
-            // ── Stroke / Shape 시작 · 이동 · 끝 — 어댑터 pre-gate 가 전담(엔진 펌프 path 미도달, defensive) ──
-            is GestureAction.StrokeStart,
-            is GestureAction.StrokeMove,
-            GestureAction.StrokeEnd,
-            is GestureAction.ShapeDrawStart,
-            is GestureAction.ShapeDrawMove,
-            GestureAction.ShapeDrawEnd -> {
-                // 손글씨 / 도형의 그리기 자체는 어댑터 진입 pre-gate 가 별 path 로 처리하므로 엔진 펌프 path 에서는
-                // 산출되지 않는다. defensive no-op.
-                if (BuildConfig.DEBUG) {
-                    Log.w(TAG, "executeActions: pre-gate 전담 액션이 엔진 펌프에서 산출됨 — $action")
-                }
-            }
 
             // ── Image placement (배치 모드 고스트 끌기) ─────────────────────────────────
             is GestureAction.PlacementStart -> {

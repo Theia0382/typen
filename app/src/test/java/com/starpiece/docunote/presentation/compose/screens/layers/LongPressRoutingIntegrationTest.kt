@@ -7,7 +7,6 @@ import com.starpiece.docunote.application.viewmodel.element.ElementControllerSet
 import com.starpiece.docunote.application.viewmodel.element.ElementTransformController
 import com.starpiece.docunote.application.viewmodel.element.ImageElementRebuilder
 import com.starpiece.docunote.application.viewmodel.element.ShapeElementRebuilder
-import com.starpiece.docunote.domain.common.input.PointerKind
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.ElementId
@@ -45,7 +44,6 @@ import com.starpiece.docunote.presentation.gesture.GestureContext
 import com.starpiece.docunote.presentation.gesture.GestureEvent
 import com.starpiece.docunote.presentation.gesture.GestureState
 import com.starpiece.docunote.presentation.gesture.HitTarget
-import com.starpiece.docunote.presentation.gesture.TimeoutKind
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.InputCoordinateResolver
 import com.starpiece.docunote.presentation.rendering.PageLocalHit
@@ -151,7 +149,6 @@ class LongPressRoutingIntegrationTest : BaseTest() {
     /** down 시점 baking 된 [GestureContext](Touch, long-press 직전 SingleTouch 진입 전제). */
     private fun ctx(hit: HitTarget): GestureContext = GestureContext(
         inputMode = InputMode.TextInput,
-        pointerKind = PointerKind.Touch,
         fingerAsPenEnabled = false,
         shapeAvailable = false,
         hitTarget = hit,
@@ -160,9 +157,8 @@ class LongPressRoutingIntegrationTest : BaseTest() {
 
     /** SingleTouch(대기) 상태에서 long-press Timeout 을 흘려 산출 액션 1개를 반환. */
     private fun longPressActions(hit: HitTarget): List<GestureAction> {
-        val singleTouch = GestureState.SingleTouch(PointPx(0f, 0f), PointerKind.Touch, 1L)
-        val timeout = GestureEvent.Timeout(TimeoutKind.LONG_PRESS, PointPx(0f, 0f))
-        return engine.process(singleTouch, timeout, ctx(hit)).actions
+        val singleTouch = GestureState.SingleTouch(PointPx(0f, 0f))
+        return engine.process(singleTouch, GestureEvent.Timeout, ctx(hit)).actions
     }
 
     // =============================================================

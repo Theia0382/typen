@@ -2,7 +2,6 @@ package com.starpiece.docunote.presentation.gesture
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
-import com.starpiece.docunote.domain.common.input.PointerKind
 import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.presentation.input.InputMode
 import kotlinx.coroutines.runBlocking
@@ -49,7 +48,6 @@ class TwoPhasePumpTest : BaseTest() {
     /** SingleTouch+Empty-hit baking 컨텍스트 — 첫 펌프 진입 컨텍스트와 동일. */
     private val ctx = GestureContext(
         inputMode = InputMode.TextInput,
-        pointerKind = PointerKind.Touch,
         fingerAsPenEnabled = false,
         shapeAvailable = false,
         hitTarget = HitTarget.Empty,
@@ -57,7 +55,7 @@ class TwoPhasePumpTest : BaseTest() {
     )
 
     /** 첫 펌프 진입 상태(SingleTouch). */
-    private val initial = GestureState.SingleTouch(downPos, PointerKind.Touch, 1L)
+    private val initial = GestureState.SingleTouch(downPos)
 
     /**
      * 결함(단일-펌프) 종료 술어 — `state is Idle` 단일.
@@ -117,7 +115,7 @@ class TwoPhasePumpTest : BaseTest() {
      */
     private val dragHandoffTokens: List<PumpToken> = listOf(
         // slop(8f) 초과 drag → Panning
-        PumpToken.Event(GestureEvent.PointerMove(PointPx(100f, 0f), pressure = 0.5f)),
+        PumpToken.Event(GestureEvent.PointerMove(PointPx(100f, 0f))),
         // PointerUp from Panning → Idle (양 술어 공통 종료)
         PumpToken.Event(GestureEvent.PointerUp(PointPx(100f, 0f)))
     )
@@ -226,7 +224,7 @@ class TwoPhasePumpTest : BaseTest() {
         // wall-clock deadline 경과 — SingleTouch(hit=Text) → SelectionDragging(End) + [TextLongPress]
         PumpToken.Deadline,
         // 잡은 채 드래그 이동
-        PumpToken.Event(GestureEvent.PointerMove(PointPx(1_000f, 1_000f), pressure = 0.5f)),
+        PumpToken.Event(GestureEvent.PointerMove(PointPx(1_000f, 1_000f))),
         // 손을 뗌 → 드래그 종료
         PumpToken.Event(GestureEvent.PointerUp(PointPx(1_000f, 1_000f)))
     )

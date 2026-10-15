@@ -13,10 +13,9 @@ sealed interface PumpToken {
     data class Event(val event: GestureEvent) : PumpToken
 
     /**
-     * 어댑터 wall-clock deadline 경과 — 시뮬레이터가 `Timeout(LONG_PRESS, pos = downPos)` 로 사상한다.
+     * 어댑터 wall-clock deadline 경과 — 시뮬레이터가 `Timeout` 으로 사상한다.
      *
-     * 어댑터 `withTimeoutOrNull(longPressTimeoutMillis)` 의 null 분기에 대응하며,
-     * first-pump 의 `SingleTouch.downPos` 를 `Timeout.pos` 로 사상한다(호출자 누출 없음).
+     * 어댑터 `withTimeoutOrNull(longPressTimeoutMillis)` 의 null 분기에 대응한다.
      */
     data object Deadline : PumpToken
 }
@@ -33,7 +32,7 @@ data class TwoPhasePumpResult(
  *
  * 부작용(`awaitPointerEvent` / `executeActions(consume)`)은 본 함수에 포함하지 않는다 — 토큰 공급과
  * 효과 적용은 콜백으로 주입받고, 함수 자신은 `engine.process` + state 전이 + 종료판정 +
- * `Deadline`→`Timeout(LONG_PRESS)` 사상만 순수 수행한다. 콜백 타입은 Kotlin stdlib + gesture
+ * `Deadline`→`Timeout` 사상만 순수 수행한다. 콜백 타입은 Kotlin stdlib + gesture
  * 어휘만 사용하므로 androidx 누수가 없다(어댑터의 `awaitPointerEvent` 호출은 [awaitGestureEvent]
  * 람다 *내부* 에 잔류한다).
  *
@@ -81,7 +80,7 @@ suspend fun simulateTwoPhasePump(
                 if (current is GestureState.SingleTouch) {
                     engine.process(
                         current,
-                        GestureEvent.Timeout(TimeoutKind.LONG_PRESS, current.downPos),
+                        GestureEvent.Timeout,
                         ctx
                     )
                 } else {

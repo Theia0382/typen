@@ -12,29 +12,23 @@ import com.starpiece.docunote.domain.layout.model.PointPx
 sealed interface GestureEvent {
 
     /**
-     * 첫 포인터 접촉.
+     * 첫 포인터 접촉 — 엔진의 진입 판정 입력.
      *
      * @property pos 접촉 위치 (화면 px)
-     * @property pointerKind 포인터 종류 (어댑터가 down 시점 baking)
-     * @property pointerId 포인터 식별자
-     * @property pressure 필압 (0.0 ~ 1.0)
+     * @property pointerKind 포인터 종류 (어댑터가 down 시점 해상 — 측면 버튼을 누른 스타일러스는 `Eraser`)
      */
     data class PointerDown(
         val pos: PointPx,
-        val pointerKind: PointerKind,
-        val pointerId: Long,
-        val pressure: Float
+        val pointerKind: PointerKind
     ) : GestureEvent
 
     /**
      * 단일 포인터 이동.
      *
      * @property pos 현재 위치 (화면 px)
-     * @property pressure 필압 (0.0 ~ 1.0)
      */
     data class PointerMove(
-        val pos: PointPx,
-        val pressure: Float
+        val pos: PointPx
     ) : GestureEvent
 
     /**
@@ -62,15 +56,10 @@ sealed interface GestureEvent {
     ) : GestureEvent
 
     /**
-     * 어댑터가 주입하는 타임아웃 신호(절대 deadline 기반).
-     *
-     * @property kind 타임아웃 종류
-     * @property pos 타임아웃 시점 기준 위치 (화면 px)
+     * long-press deadline 경과 — 어댑터가 gesture 시작 시 건 절대 deadline 이 지나면 주입한다. long-press 위치는 엔진이
+     * 의도 미확정 대기의 접촉 위치([GestureState.SingleTouch.downPos])에서 읽는다.
      */
-    data class Timeout(
-        val kind: TimeoutKind,
-        val pos: PointPx
-    ) : GestureEvent
+    data object Timeout : GestureEvent
 
     /**
      * 진행 중 제스처를 확정하지 않고 끝내라는 취소 신호 — 어댑터가 만든다.
@@ -80,10 +69,4 @@ sealed interface GestureEvent {
      * 소거 관측. 엔진은 어느 경우인지 모르고 같은 취소 전이를 낸다(gesture Spec §4.2 · §4.3).
      */
     data object Cancel : GestureEvent
-}
-
-/** 타임아웃 종류. */
-enum class TimeoutKind {
-    /** long-press deadline 경과. */
-    LONG_PRESS
 }
