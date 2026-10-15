@@ -8,13 +8,11 @@ import com.starpiece.docunote.domain.document.model.FlowRange
 import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
-import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.textLength
 import com.starpiece.docunote.domain.document.validation.DocumentValidator
-import com.starpiece.docunote.domain.layout.engine.FlowPagination
 import com.starpiece.docunote.domain.layout.exception.PromotionFailureException
 import com.starpiece.docunote.domain.layout.model.PromotionResult
 
@@ -74,8 +72,8 @@ internal class PagePromotion(private val pagination: FlowPagination) {
      *
      * # atomic 보장 (staged commit-or-throw)
      *
-     * - **부분 적용 차단**: Step 1 ~ 5 의 staged Document 빌드는 **함수 local 변수**
-     *   (`stagedDocument`) 에서만 일어나며, 외부 [document] 인스턴스에는 영향 0.
+     * - **부분 적용 차단**: Step 1 ~ 5 의 staged Document 빌드는 **함수 지역 값**
+     *   (`StagedPromotion`) 에서만 일어나며, 외부 [document] 인스턴스에는 영향 0.
      * - **검증 실패 시 throw**: Step 6 의 검증이 실패하면 [PromotionFailureException] throw —
      *   호출자는 staged Document 를 받지 못하고, 외부 [document] 는 그대로 보존됨 (rollback
      *   action 불필요).
@@ -91,12 +89,14 @@ internal class PagePromotion(private val pagination: FlowPagination) {
      * - staged 검증 실패: [DocumentValidator] 의 [DomainInvariantViolation] 또는 I-FP3 자체
      *   검증 위반 — cause exception 첨부.
      *
-     * # 구성 helper
+     * # 구성 단계 함수
      *
-     * - 본 메서드 ([promote])
-     * - [com.starpiece.docunote.domain.document.findParentPermanentPage] (Step 1 helper —
-     *   top-level extension SSoT)
-     * - [validatePromotionInvariants] (Step 6 helper)
+     * - [resolvePromotionTarget] — Pre-condition ([com.starpiece.docunote.domain.document.findParentPermanentPage]
+     *   top-level extension SSoT 로 부모 검색)
+     * - [buildStagedPromotion] — Step 1 ~ 5 와 그 예외 매핑 ([stagePromotion] · [translateFollowingChildren] ·
+     *   [recalibratePrecedingChildren] · [assembleStagedPages])
+     * - [validateStagedPromotion] — Step 6 ([validatePromotionInvariants])
+     * - 본 메서드 ([promote]) — 위 셋을 차례로 부르고 Step 7 reflow
      *
      * @param document 격상 대상 EphemeralPage 가 속한 Document.
      * @param ephemeralPageId 격상 대상 EphemeralPage 의 PageId.
@@ -123,7 +123,8 @@ internal class PagePromotion(private val pagination: FlowPagination) {
         // 격상 대상 EphemeralPage 의 id 와 같다. 부모는 문단 수가 줄어들기만 하므로 reflow 의미가 없다.
         val finalDocument = pagination.applyTextFlowChange(
             document = staged.document,
-            changedPermanentPageIds = setOf(target.ephemeralPage.id)
+            changedPermanentPageIds = setOf(target.ephemeralPage.id),
+            invalidatedParagraphIds = emptySet()
         )
         return PromotionResult(
             document = finalDocument,
@@ -208,7 +209,7 @@ internal class PagePromotion(private val pagination: FlowPagination) {
             cause = e
         )
     } catch (e: Exception) {
-        // 기타 예외 (IllegalStateException 등 — Step 2 의 internal invariant 검증 포함)
+        // 기타 예외 (IllegalStateException 등 — Step 2 · 4 의 자식 조회 internal invariant 검증 포함)
         throw PromotionFailureException(
             "Promotion failed at staged build: ${e.message}",
             cause = e
@@ -462,7 +463,7 @@ internal class PagePromotion(private val pagination: FlowPagination) {
      *
      * # SSoT
      *
-     * 본 helper 는 [promote] Step 4 안 단 한 번 호출 (DRY 정합).
+     * 본 helper 는 promote Step 4 의 [recalibratePrecedingChildren] 안 단 한 번 호출 (DRY 정합).
      *
      * @param originalFlowRange precedingChild 의 원본 flowRange (parent.paragraphs 인덱스 기준)
      * @param updatedParagraphs Step 1 의 `paragraphsForUpdatedPermanent` — 새 parent.paragraphs
@@ -545,7 +546,7 @@ internal class PagePromotion(private val pagination: FlowPagination) {
      *
      * # SSoT
      *
-     * 본 helper 는 [promote] Step 2 안 단 한 번 호출한다 — promote 축의 자식
+     * 본 helper 는 promote Step 2 의 [translateFollowingChildren] 안 단 한 번 호출한다 — promote 축의 자식
      * 번역 산식의 단일 진실 공급원이다.
      *
      * # 오라클 공백

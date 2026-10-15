@@ -4,19 +4,12 @@ import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.document.findParentPermanentPage
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.EphemeralPage
-import com.starpiece.docunote.domain.document.model.Page
-import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.document.model.PermanentPage
-import com.starpiece.docunote.domain.document.model.Run
-import com.starpiece.docunote.domain.document.model.TextFlow
-import com.starpiece.docunote.domain.document.model.textLength
-import com.starpiece.docunote.domain.document.validation.DocumentValidator
 import com.starpiece.docunote.domain.layout.ILineBreaker
-import com.starpiece.docunote.domain.layout.ITextMeasurement
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.cache.LineLayoutCache
 import com.starpiece.docunote.domain.layout.cache.PageBoundaryCache
@@ -63,8 +56,8 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  *
  * @param lineBreaker 줄 바꿈 계산 (Tier 1 miss 시 위임)
  * @param cacheConfig Tier 1 · Tier 3 entry 한도
- * @param logger 이음매 불일치([detectSeamMismatch] — spec §3.4.2 규칙 3, I-LE3) 관측 채널 — 화면 조립만
- *   실 Logger 를 주입하고 PDF · 썸네일 렌더 스택과 테스트는 무음 Logger 다(그 경로의 감지는 의도적 무음)
+ * @param logger 이음매 불일치([detectSeamMismatch] — spec §3.4.2 규칙 3, I-LE3) 관측 채널. 조립 지점별 주입
+ *   정책은 [com.starpiece.docunote.domain.layout.LayoutEngineImpl] 의 `logger` 가 소유한다
  */
 internal class PageLayoutMetrics(
     private val lineBreaker: ILineBreaker,

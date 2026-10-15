@@ -155,7 +155,7 @@ internal class FlowPagination(private val metrics: PageLayoutMetrics) {
      *
      * `invalidatedParagraphIds` 는 [changedPermanentPageIds] 안 PermanentPage 들의 paragraph 일부
      * 만 invalidate 가 필요한 case (예: 텍스트 입력으로 단일 paragraph 만 변경된 경우) 에 사용.
-     * empty set 인 경우 (default) 보수적으로 캐시 무효화 0 — Auto-Create 가 자체 cache hit 활용.
+     * empty set 인 경우 보수적으로 캐시 무효화 0 — Auto-Create 가 자체 cache hit 활용.
      * 호출자가 명시적으로 invalidate 대상을 전달해야 정확한 reflow.
      *
      * # immutable copy-on-write
@@ -167,7 +167,7 @@ internal class FlowPagination(private val metrics: PageLayoutMetrics) {
      * @param changedPermanentPageIds reflow 대상 PermanentPage 식별자 set (I-FP5 격리 — 본
      *                                set 안 PermanentPage 만 처리)
      * @param invalidatedParagraphIds Tier 1 lineLayout 캐시 무효화 대상 paragraph 식별자 set
-     *                                (default: empty — 캐시 무효화 0)
+     *                                (empty 면 캐시 무효화 0)
      * @return reflow 후 갱신된 [Document] (immutable copy-on-write)
      * @throws com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
      *         I-LE1 cascading 단조 증가 위반 시 ([autoCreateForPermanentPage] 가 throw)
@@ -175,7 +175,7 @@ internal class FlowPagination(private val metrics: PageLayoutMetrics) {
     fun applyTextFlowChange(
         document: Document,
         changedPermanentPageIds: Set<PageId>,
-        invalidatedParagraphIds: Set<ParagraphId> = emptySet()
+        invalidatedParagraphIds: Set<ParagraphId>
     ): Document {
         // I-FP5 격리: 빈 set fast path — 변경 없음
         if (changedPermanentPageIds.isEmpty()) return document

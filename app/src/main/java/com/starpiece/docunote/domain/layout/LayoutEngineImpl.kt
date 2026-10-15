@@ -19,9 +19,7 @@ import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.document.model.StrokeElement
-import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
-import com.starpiece.docunote.domain.layout.cache.LineLayoutCache
 import com.starpiece.docunote.domain.layout.engine.FlowPagination
 import com.starpiece.docunote.domain.layout.engine.LAYOUT_ENGINE_LOG_TAG
 import com.starpiece.docunote.domain.layout.engine.PageLayoutMetrics
@@ -502,8 +500,8 @@ class LayoutEngineImpl(
     ): TextHitResult {
         // === Step 1: line index 결정 (viewport 안 line 범위에서 yInParagraph 검색) ===
         // yInParagraph 는 슬라이스 entry 기준(entry.topYInContent 를 0 으로 보는) 좌표다.
-        // 누적 주체는 [buildParagraphSliceEntries] 다 — 그 helper 가 viewport 안 부분 height
-        // 만 [computeParagraphPartialHeight] 로 누적해 entry 에 실으므로, 본 helper 는
+        // 누적 주체는 [PageLayoutMetrics.buildParagraphSliceEntries] 다 — 그 helper 가 viewport 안 부분 height
+        // 만 [PageLayoutMetrics.computeParagraphPartialHeight] 로 누적해 entry 에 실으므로, 본 helper 는
         // viewport 의 첫 line ([lineRangeStart]) 부터 0 누적으로 시작 — paragraph 절대
         // 시작점 기준이 아닌 viewport 부분 표시 기준.
         var hitLineIndex = lineRangeEnd  // default — viewport 마지막 line (fallthrough)
