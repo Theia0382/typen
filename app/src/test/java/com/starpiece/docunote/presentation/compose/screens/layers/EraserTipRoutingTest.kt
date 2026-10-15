@@ -71,6 +71,8 @@ import org.robolectric.annotation.Config
  * | 배치 모드 + 측면 버튼 스타일러스 (대조) | 배치 모드 | 배치 확정 1, 지우기 0 |
  * | 지우개 끝 · 측면 버튼 스타일러스 · 스타일러스 + 지우개 도구 — down 만 (대조) | 각 입력의 ACTION_DOWN 만 | down 직후 (1,270,000, 1,270,000) 에서 반경 254,000 지우기 정확히 1 회 — 손가락 지우개(손가락 펜 켬)만 손가락 판정 전까지 지우기를 미룬다 |
  * | 마우스 좌클릭 (대조) | `TOOL_TYPE_MOUSE` + `BUTTON_PRIMARY` | 지우기 0 · 획 시작 0 (마우스는 처리하지 않는다) |
+ * | 획 도중 측면 버튼 누름 | 버튼 없이 누름 → 버튼을 누른 채 이동 2 회 | 획 시작 1 · 획 끝 1, 지우기 0 (첫 down 의 판정이 손 뗄 때까지 간다) |
+ * | 획 도중 측면 버튼 뗌 | 버튼을 누른 채 누름 → 버튼을 뗀 채 이동 2 회 | 뗀 뒤 이동점 (1,270,000, 2,540,000) 에서도 반경 254,000 지우기, 획 시작 0 |
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, qualifiers = "w1000dp-h1600dp")
@@ -255,6 +257,29 @@ class EraserTipRoutingTest : BaseTest() {
         }
     }
 
+    @Test
+    fun `획 도중 측면 버튼을 눌러도 펜 획은 지우개로 바뀌지 않는다`() {
+        val hw = mockk<HandwritingViewModel>(relaxed = true)
+        host(hw, eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = 10f)))
+
+        buttonChangeStroke(downButtonState = 0, moveButtonState = MotionEvent.BUTTON_STYLUS_PRIMARY)
+
+        verify(exactly = 1) { hw.startLiveStroke(any(), any()) }
+        verify(exactly = 1) { hw.endLiveStroke(any(), any(), any()) }
+        verify(exactly = 0) { hw.eraseStrokeElementsAt(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `획 도중 측면 버튼을 떼도 지우기는 펜 획으로 바뀌지 않는다`() {
+        val hw = mockk<HandwritingViewModel>(relaxed = true)
+        host(hw, eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = 10f)))
+
+        buttonChangeStroke(downButtonState = MotionEvent.BUTTON_STYLUS_PRIMARY, moveButtonState = 0)
+
+        verify(atLeast = 1) { hw.eraseStrokeElementsAt(any(), 1_270_000L, 2_540_000L, 254_000L) }
+        verify(exactly = 0) { hw.startLiveStroke(any(), any()) }
+    }
+
     // ========================================================================
     // helpers
     // ========================================================================
@@ -283,6 +308,21 @@ class EraserTipRoutingTest : BaseTest() {
         dispatch(MotionEvent.ACTION_DOWN, downTime, downTime + 16L, 100f, 100f, tool, buttonState, source)
         dispatch(MotionEvent.ACTION_MOVE, downTime, downTime + 32L, 100f, 150f, tool, buttonState, source)
         dispatch(MotionEvent.ACTION_UP, downTime, downTime + 48L, 100f, 150f, tool, 0, source)
+    }
+
+    /**
+     * 스타일러스로 (100,100) 누름 → (100,150) → (100,200) → 뗌 — 누름은 [downButtonState], 두 이동은 [moveButtonState] 를 싣고
+     * 뗌은 0(획 도중 측면 버튼 누름 · 뗌).
+     */
+    private fun buttonChangeStroke(downButtonState: Int, moveButtonState: Int) {
+        val tool = MotionEvent.TOOL_TYPE_STYLUS
+        val source = InputDevice.SOURCE_STYLUS
+        val downTime = nextDownTime
+        nextDownTime += 1_000L
+        dispatch(MotionEvent.ACTION_DOWN, downTime, downTime + 16L, 100f, 100f, tool, downButtonState, source)
+        dispatch(MotionEvent.ACTION_MOVE, downTime, downTime + 32L, 100f, 150f, tool, moveButtonState, source)
+        dispatch(MotionEvent.ACTION_MOVE, downTime, downTime + 48L, 100f, 200f, tool, moveButtonState, source)
+        dispatch(MotionEvent.ACTION_UP, downTime, downTime + 64L, 100f, 200f, tool, 0, source)
     }
 
     private var nextDownTime = 1_000L
