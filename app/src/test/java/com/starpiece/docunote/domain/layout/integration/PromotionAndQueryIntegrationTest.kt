@@ -30,7 +30,6 @@ import org.junit.Test
  * # 본 영역 외
  *
  * - Editor 영역 cursor 재매핑 (paragraph split 후 cursor 가 어느 새 ParagraphId 를 가리킬지)
- * - Split / Merge 통합
  * - cascading reflow 의 자식 EphemeralPage 자동 생성 시각 검증 —  (Verification)
  *
  * # Mock 재사용

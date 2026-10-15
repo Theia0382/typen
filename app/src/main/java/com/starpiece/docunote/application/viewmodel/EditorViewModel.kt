@@ -1570,8 +1570,8 @@ class EditorViewModel(
  * 페이지 구조(PermanentPage / EphemeralPage 구성) 전이를 효과 기반으로 관측성 채록.
  *
  * 발화 조건은 명령 종류가 아니라 **`(PermanentPage 수, EphemeralPage 수, PermanentPage 문단 수
- * 합계)` 3중의 변화**다 — 총수([Document.pages] 크기) 비교로는 포화 anchor 병합처럼
- * PermanentPage −1 ∧ EphemeralPage +1 로 총수가 불변인 경계에서 무채록이 되어 버리기
+ * 합계)` 3중의 변화**다 — 총수([Document.pages] 크기) 비교로는 PermanentPage −1 ∧
+ * EphemeralPage +1 처럼 두 수의 증감이 상쇄돼 총수가 불변인 경계에서 무채록이 되어 버리기
  * 때문이다. 튜플 조건은 그 경계를 포함하면서, 타이핑으로 유발되는 EphemeralPage 자동
  * 생성/소멸(DeletePage dispatch 없이 [EditorCommand.InsertText] 만으로도 발생)까지
  * 함께 잡아낸다 — 명령 기반 채록보다 관측 대상이 넓다.

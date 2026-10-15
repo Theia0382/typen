@@ -24,7 +24,7 @@ import org.robolectric.annotation.Config
  *
  * # 구동기와 오라클
  *
- * 구조 축소는 split/merge 명령 축과 독립된 [EditorCommand.DeletePage] 로 구동한다 — 이 가드가 재는
+ * 구조 축소는 [EditorCommand.DeletePage] 로 구동한다 — 이 가드가 재는
  * "탭 → 커서 귀속" staleness 결함 계급은 구조를 바꾸는 명령의 종류와 무관하다. `Cursor` 는 페이지
  * 정체를 보유하지 않으므로(논리 위치는 paragraphId / charOffset), 오라클은 `cursor` 의 표시 페이지
  * 대신 `paragraphId` 소유 관계로 판정한다.

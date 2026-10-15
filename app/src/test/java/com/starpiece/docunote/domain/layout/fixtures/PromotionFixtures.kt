@@ -49,7 +49,6 @@ import com.starpiece.docunote.testStroke
  * - LayoutEngine 일반 fixture — [LayoutEngineV2Fixtures]
  * - Hit Test 시나리오 fixture —  단위 테스트 (`LayoutEngineImplHitTestTest`)
  * - cursor / selection query fixture —  단위 테스트 (`LayoutEngineImplCursorQueryTest`)
- * - Split / Merge fixture —  영역
  *
  * # Domain Layer 순수성
  *

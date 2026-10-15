@@ -30,7 +30,7 @@ import org.junit.Test
  *   paragraph id 가 이후 lookup 에서 미해상되는 국면은 동일 `document` 안에서 재현 불가능한
  *   방어선(같은 document·같은 key 의 결정론적 재조회는 항상 같은 결과)이라, `deleteWithinParagraph`
  *   / `mergeWithPreviousParagraph` 를 리플렉션으로 직접 구동해 fabricated dangling impact 로
- *   방어선을 겨냥한다(선례: `LayoutEngineImplMergeTest` 의 `isAccessible = true` 기법).
+ *   방어선을 겨냥한다(`isAccessible = true` 리플렉션).
  * - **leg d**: DeleteForward — `cursor.paragraphId` 미해상.
  * - **leg e-orderNull / e-orderedStart**: ApplyTextFormat — `orderSelectionEndpoints` 자체가
  *   `null` 을 내는 국면(anchor / focus 상이한 paragraph 중 하나 미해상)과, 그 함수가 성공

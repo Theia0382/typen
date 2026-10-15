@@ -39,7 +39,7 @@ import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
  * # 본 fixture 영역 외
  *
  * - 직렬화 / 파일 I/O fixture (TestUtils / DnoteFixtureFactory) — Data Layer 소관
- * - Editor 명령 동작 fixture (Hit Test / 격상 / Split / Merge 시나리오 조립) —
+ * - Editor 명령 동작 fixture (Hit Test / 격상 시나리오 조립) —
  *   `com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures` 소관
  *
  * 단, **오버플로 문서 구성** fixture 는 층 무관하게 본 객체가 소유한다 — Editor 축 테스트도
@@ -197,8 +197,7 @@ internal object LayoutEngineV2Fixtures {
      *
      * [overflowDocument] 와 같은 `smallPageSettings(heightEmu = 200_000L)` 을 쓰되 paragraph
      * 수만 15 개로 늘려, chain 3개 형성 국면(chain 감소 가드의 기준선 — 15→10 축소로 chain
-     * 3→2)을 구성한다 — `LayoutEngineImplEphemeralIdStabilityTest`(leg d) 와
-     * `SplitPageStaleCursorGuardTest`(G1 계열 a~e · G2) 가 이 함수를 경유한다.
+     * 3→2)을 구성한다 — `LayoutEngineImplEphemeralIdStabilityTest`(leg d) 가 이 함수를 경유한다.
      *
      * @return 미분산 상태의 [Document] (단일 [PermanentPage], `ephemeralPageIds` 는 비어
      *         있음)와 그 [PermanentPage.id]. 자식 chain 형성은 호출자가
