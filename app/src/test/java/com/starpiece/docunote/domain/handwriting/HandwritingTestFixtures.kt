@@ -20,7 +20,7 @@ import com.starpiece.docunote.testStroke
  * | helper | 만드는 것 |
  * |-----------|-----------|
  * | `createEmptyDocument()` | 빈 텍스트 Run 하나를 가진 단일 PermanentPage 문서 — [createSimpleDocument]("") |
- * | `createDocumentWithParagraphs(count: Int)` | 단일 PermanentPage 의 TextFlow 에 Paragraph `count` 개 |
+ * | `createDocumentWithParagraphs(paragraphCount: Int)` | 단일 PermanentPage 의 TextFlow 에 Paragraph `paragraphCount` 개 |
  * | `createStrokeElement(...)` | [StrokeElement] 하나 |
  * | `createTestDocumentWithStroke(text, strokeCount)` | 텍스트 문단과 overlays 의 획 `strokeCount` 개를 가진 단일 PermanentPage 문서 |
  *
@@ -149,7 +149,7 @@ object HandwritingTestFixtures {
     }
 
     /**
-     * 텍스트 + [StrokeElement] overlay 를 보유하는 [Document] 생성 — 신설.
+     * 텍스트 + [StrokeElement] overlay 를 보유하는 [Document] 생성.
      *
      * 구조: [Document] → 단일 [PermanentPage] (text Run + overlays 에 [StrokeElement] N 개).
      *

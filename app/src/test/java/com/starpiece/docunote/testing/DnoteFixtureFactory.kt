@@ -92,8 +92,6 @@ object DnoteFixtureFactory {
     /**
      * 다수의 Paragraph 를 가진 valid .dnote 파일을 byte 배열로 생성한다.
      *
-     * EmptyState/Scroll-Perf 시나리오 fixture 다양화에 사용한다.
-     *
      * 구조: PermanentPage 1 → TextFlow → Paragraph N → Run("Paragraph #...")
      *
      * @param displayName manifest.displayName 값
@@ -164,9 +162,9 @@ object DnoteFixtureFactory {
      *
      * # displayName SSoT 동기화
      *
-     * serializer 는 표시명 인자를 받지 않는다 — displayName 은 [Document.metadata]?.[DocumentMetadata.displayName] 에 사전 반영한 뒤
-     * 표시명 인자 없는 `serialize(doc, bodies, out)` 을 호출합니다. manifest.displayName 은 serializer 가
-     * 자동으로 metadata 에서 추출하여 영속화합니다 (직렬화 사본).
+     * serializer 는 표시명 인자를 받지 않는다 — displayName 은 [Document.metadata]?.[DocumentMetadata.displayName]
+     * 에 사전 반영한 뒤 테스트 어댑터 `serialize(doc, out)`(원본 저장소로 `TestBodies.store` 를 넘긴다)을
+     * 호출합니다. manifest.displayName 은 serializer 가 자동으로 metadata 에서 추출하여 영속화합니다 (직렬화 사본).
      */
     private fun serialize(document: Document, displayName: String): ByteArray {
         // displayName SSoT — Document.metadata.displayName 에 반영한 뒤 표시명 인자 없는 serialize 호출.
@@ -208,7 +206,7 @@ object DnoteFixtureFactory {
         private val pages = mutableListOf<PermanentPage>()
 
         /**
-         * 신설 DSL — 단일 PermanentPage 를 누적합니다.
+         * 단일 PermanentPage 를 누적합니다.
          *
          * Permanent-scoped TextFlow 모델이므로 픽스처는 통상 1 개만 호출합니다.
          */
@@ -232,7 +230,7 @@ object DnoteFixtureFactory {
     }
 
     /**
-     * PermanentPage 빌더 — 신설.
+     * PermanentPage 빌더.
      *
      * 단일 [TextFlow] 를 owned 로 보유하며, ephemeral 자식이 없는 단순 형태만 빌드합니다
      * (테스트 fixture 영역). [TextFlow] 가 명시되지 않은 경우 빈 [TextFlow] 로 fallback.
@@ -259,7 +257,7 @@ object DnoteFixtureFactory {
     }
 
     /**
-     * TextFlow 빌더 — 신설.
+     * TextFlow 빌더.
      *
      * 다중 Paragraph 를 누적하여 immutable [TextFlow] 로 조립합니다.
      */
