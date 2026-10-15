@@ -244,7 +244,7 @@ flowchart TB
 | EMU 변환 상수 (inch / cm / mm / pt) | `CoordinateSystem` | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem` |
 | density ↔ DPI 등식 (× 160) | `DpiConstants` | `app/src/main/java/com/starpiece/docunote/domain/layout/DpiConstants.kt:DpiConstants` |
 | 위치 계산 (page-local EMU 점 · 사각형을 그 page 원점 위 content px 에 놓는 합성 — 원점 가산과 EMU → px 환산을 한 번에. 스칼라 · 길이 환산은 위 `CoordinateSystem`) ([ADR-0254](/Decisions/ADR-0254-pagelocal좌표를content픽셀에놓는위치계산은공개위치합성함수하나가맡는다)) | 위치 합성 함수 `pageLocalToContentPx` · `pageLocalRectToContentPx` | `app/src/main/java/com/starpiece/docunote/presentation/layout/PageLocalContentConversions.kt:pageLocalToContentPx` |
-| 텍스트 hit test (화면 좌표 → 커서 위치) | `LayoutEngine.hitTestText` | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestText` |
+| 텍스트 hit test (page-local EMU 점 → 커서 위치) | `LayoutEngine.hitTestText` | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestText` |
 | 레이아웃 측정 정준 DPI (72) — 텍스트 줄바꿈 · fit · caret 측정 격자, 화면 · PDF · 썸네일 공통 | `CanonicalLayoutDpi.DPI` (PDF · 썸네일 래스터 DPI 와 값이 같으나 역할이 다른 별개 권위 — 서로 import 하지 않는다) | `app/src/main/java/com/starpiece/docunote/presentation/layout/CanonicalLayoutDpi.kt:CanonicalLayoutDpi` |
 | PDF 래스터 DPI (72) | `PdfRenderingStackFactory.PDF_DPI` | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfRenderingStackFactory.kt:PDF_DPI` |
 | 썸네일 래스터 DPI (72) | `ThumbnailRenderingStackFactory.THUMBNAIL_DPI` | `app/src/main/java/com/starpiece/docunote/presentation/library/thumbnail/ThumbnailRenderingStackFactory.kt:THUMBNAIL_DPI` |
