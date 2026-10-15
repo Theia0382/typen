@@ -110,7 +110,7 @@ class LayoutEngineImplDegenerateContentAreaTest {
         // hitTestText 가 내부에서 ensurePageBoundaryMetric → computeFitRange 를 이미 구동했으므로
         // Tier 3 캐시에서 그 산출 결과를 직접 관측한다 (computeFitRange 자체는 private).
         // 강제 1줄 배치가 paragraph 전체(단일 line)를 통째로 덮어 boundary = (1, 0).
-        val metric = engine.getBoundaryMetric(page.id)
+        val metric = engine.metrics.getBoundaryMetric(page.id)
         assertThat(metric).isNotNull()
         assertThat(metric!!.lastFitParaIndex).isEqualTo(1)
         assertThat(metric.lastFitCharInPara).isEqualTo(0)

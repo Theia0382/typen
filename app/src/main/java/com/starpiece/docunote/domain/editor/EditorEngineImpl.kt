@@ -3640,7 +3640,7 @@ class EditorEngineImpl(
      *   또는 rightPart 중 한 쪽에 통째로 배치 — Run.id 보존, 새 RunId 발급 0.
      * - charOffset 이 Run 중간이면 그 Run 을 두 Run 으로 split — leftRun / rightRun 모두 새
      *   [com.starpiece.docunote.domain.document.model.RunId] 발급 (Paragraph.init 의 I-PA2
-     *   유일성 강제 + 직관적 식별자 정책 — `LayoutEngineImpl.splitRunsAtCharOffset` 와 arm 순서
+     *   유일성 강제 + 직관적 식별자 정책 — `ParagraphRangeSplitter.splitRunsAtCharOffset`(레이아웃 엔진의 문단 범위 추출) 와 arm 순서
      *   (`runEnd <= charOffset` 우선)까지 동형).
      *
      * # 빈 paragraph 분할

@@ -400,7 +400,7 @@ interface LayoutEngine {
      *
      * fit 경계·`flowRange` 의 char 위치는 **이 엔진의 line 격자와 다른 격자**(다른
      * [ILineBreaker] 인스턴스, 또는 wire 로부터 복원된 문서)가 산출했을 수 있다. fit 을
-     * 생산하는 쪽([LayoutEngineImpl] 의 `computeFitRangeForViewport` — viewport 시작 문단의
+     * 생산하는 쪽(`PageLayoutMetrics.computeFitRangeForViewport` — viewport 시작 문단의
      * 시작 line)과 표시 슬라이스를 소비하는 쪽(`buildParagraphSliceEntries`)은 **같은 함수**
      * `ParagraphLineLayout.findLineBoundaryIndex` 로 char 경계를 이 엔진의 line 경계로
      * **정규화(스냅)** 한다. 그 결과 이 격자의 어떤 line 도 완결하지 못하는 char 경계는 그

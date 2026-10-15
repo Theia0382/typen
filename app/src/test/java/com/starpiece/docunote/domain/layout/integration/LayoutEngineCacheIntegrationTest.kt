@@ -81,7 +81,7 @@ class LayoutEngineCacheIntegrationTest {
         engine.getLineLayout(doc, para.id, contentWidthOf(page))
         val callsBefore = counting.callCount
 
-        engine.invalidateLineLayoutForParagraphs(setOf(para.id))
+        engine.metrics.invalidateLineLayoutForParagraphs(setOf(para.id))
         engine.getLineLayout(doc, para.id, contentWidthOf(page))
 
         // invalidate 후 재호출 시 lineBreaker 호출 횟수 증가
@@ -101,8 +101,8 @@ class LayoutEngineCacheIntegrationTest {
 
         engine.layoutDocument(doc)
 
-        assertThat(engine.getBoundaryMetric(page1.id)).isNotNull()
-        assertThat(engine.getBoundaryMetric(page2.id)).isNotNull()
+        assertThat(engine.metrics.getBoundaryMetric(page1.id)).isNotNull()
+        assertThat(engine.metrics.getBoundaryMetric(page2.id)).isNotNull()
     }
 
     @Test
@@ -114,11 +114,11 @@ class LayoutEngineCacheIntegrationTest {
         val doc = LayoutEngineV2Fixtures.document(pages = listOf(page))
 
         engine.layoutDocument(doc)
-        assertThat(engine.getBoundaryMetric(page.id)).isNotNull()
+        assertThat(engine.metrics.getBoundaryMetric(page.id)).isNotNull()
 
-        engine.invalidatePageBoundaryFor(setOf(page.id))
+        engine.metrics.invalidatePageBoundaryFor(setOf(page.id))
 
-        assertThat(engine.getBoundaryMetric(page.id)).isNull()
+        assertThat(engine.metrics.getBoundaryMetric(page.id)).isNull()
     }
 
     @Test
@@ -130,12 +130,12 @@ class LayoutEngineCacheIntegrationTest {
 
         engine.layoutDocument(doc)
         val callsBefore = counting.callCount
-        assertThat(engine.getBoundaryMetric(page.id)).isNotNull()
+        assertThat(engine.metrics.getBoundaryMetric(page.id)).isNotNull()
 
         engine.invalidateAllCaches()
 
         // Tier 3 evict
-        assertThat(engine.getBoundaryMetric(page.id)).isNull()
+        assertThat(engine.metrics.getBoundaryMetric(page.id)).isNull()
         // Tier 1 evict — 재호출 시 lineBreaker 추가 호출
         engine.getLineLayout(doc, para.id, contentWidthOf(page))
         assertThat(counting.callCount).isGreaterThan(callsBefore)
@@ -163,7 +163,7 @@ class LayoutEngineCacheIntegrationTest {
         // → lineBreaker 추가 호출 (cache miss after invalidate)
         assertThat(counting.callCount).isGreaterThan(callsAfterPopulate)
         // Tier 3 cache 도 갱신됨
-        assertThat(engine.getBoundaryMetric(page.id)).isNotNull()
+        assertThat(engine.metrics.getBoundaryMetric(page.id)).isNotNull()
     }
 
     @Test
@@ -208,9 +208,9 @@ class LayoutEngineCacheIntegrationTest {
         engine.layoutDocument(doc)
 
         // 첫 page 의 boundary metric 은 LRU evict 됨
-        assertThat(engine.getBoundaryMetric(pages[0].id)).isNull()
+        assertThat(engine.metrics.getBoundaryMetric(pages[0].id)).isNull()
         // 마지막 두 page 는 보존
-        assertThat(engine.getBoundaryMetric(pages[1].id)).isNotNull()
-        assertThat(engine.getBoundaryMetric(pages[2].id)).isNotNull()
+        assertThat(engine.metrics.getBoundaryMetric(pages[1].id)).isNotNull()
+        assertThat(engine.metrics.getBoundaryMetric(pages[2].id)).isNotNull()
     }
 }

@@ -24,8 +24,8 @@ import org.junit.Test
  * - **R15** — `deleteFlowCharRange` 가 반환하는 `invalidatedParagraphIds` 가
  *   [com.starpiece.docunote.domain.layout.LayoutEngine.applyTextFlowChange] 에 그대로(명시)
  *   전달되는지 — 접합 paragraph id 단일 원소 집합, 빈 집합이 아님을 직접 확인한다.
- *   `LayoutEngineImpl.kt` 의 `if (invalidatedParagraphIds.isNotEmpty())` 게이트가 생략된 인자에
- *   대해서는 Tier-1 캐시 무효화를 아예 건너뛰므로(:1163), 이 호출 인자 자체가 R15 회귀의 1차
+ *   `FlowPagination.applyTextFlowChange` 의 `if (invalidatedParagraphIds.isNotEmpty())` 게이트가 생략된 인자에
+ *   대해서는 Tier-1 캐시 무효화를 아예 건너뛰므로, 이 호출 인자 자체가 R15 회귀의 1차
  *   증거다.
  * - orphan fail-safe — 대상 [EphemeralPage] 가 어떤 [PermanentPage] 의 `ephemeralPageIds` 에도
  *   등록되어 있지 않으면 (I-D3 위반, 유효 Document 에서는 도달 불가) `NoOp` + 원본 무변동.

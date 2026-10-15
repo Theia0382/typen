@@ -17,7 +17,7 @@ import org.junit.Test
 /**
  * DOCUNOTE-228 Iter02 축 1 — 오버플로 자식 [EphemeralPage] id 의 reflow 간 안정성(D3=A) 원인 축 가드.
  *
- * 봉인 대상 불변식: [LayoutEngineImpl.autoCreateForPermanentPage] 는 새 자식 chain 의 i 번째
+ * 봉인 대상 불변식: `FlowPagination.autoCreateForPermanentPage` 는 새 자식 chain 의 i 번째
  * id 로 인자 페이지의 기존 자식 chain i 번째 id 를 재사용하고, pool 을 넘어서는 증가분만
  * 신규 발급한다 (ADR-0025). 따라서 문서·chain 길이가 같은 reflow 를 몇 번 반복해도 자식 id
  * 배열은 불변이다 — 순수 JVM 도메인 결정론 (환경 무관).

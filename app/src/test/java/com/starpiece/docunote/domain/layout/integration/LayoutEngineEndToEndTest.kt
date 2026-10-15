@@ -84,7 +84,7 @@ class LayoutEngineEndToEndTest {
 
         engine.layoutDocument(doc)
 
-        val metric = engine.getBoundaryMetric(pageId)
+        val metric = engine.metrics.getBoundaryMetric(pageId)
         assertThat(metric).isNotNull()
         assertThat(metric!!.pageId).isEqualTo(pageId)
     }
