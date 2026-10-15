@@ -269,7 +269,7 @@ class EditorCanvasStagedMeasurePlacementTest : BaseTest() {
     // =====================================================================================
     // 시퀀스 4 — document async load 모사 (produceState swap).
     //   초기에 빈 문서(contentW=0 → 가드 차단)로 컴포지션 → full viewport 측정 완료 → 이후
-    //   document 를 실 A4 문서로 swap. document.id 변경 시 LaunchedEffect(document.id) 가
+    //   document 를 실 A4 문서로 swap. document.id 변경 시 뷰포트 중재기의 문서 전환 writer 가
     //   userHasTransformed=false 로 reset + snapshotFlow 의 documentId 필드 변경으로 distinct
     //   재방출 → 새 문서 기준 center commit 기대. 이전(빈 문서) transform 누출 / 좌상단 잔존이면 재현.
     // =====================================================================================

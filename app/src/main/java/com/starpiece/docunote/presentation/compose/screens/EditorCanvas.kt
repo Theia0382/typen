@@ -144,6 +144,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
+ * 편집 캔버스 · 뷰포트 중재기의 DEBUG 로그 태그 — 실기기 검증의 로그 앵커(caret 해상 · 뷰포트 writer 기록 · 이탈 캡처)가 이 태그로
+ * 거른다.
+ */
+internal const val EDITOR_CANVAS_LOG_TAG = "EditorCanvas"
+
+/**
  * Editor 의 Compose Canvas — [RenderingPipeline] 단일 entry 결선 + [ViewportCalculator] 가시
  * 영역 산출 + Box(viewport) / outer pointerInput Layer / inner Box(명시 변환 layer, 배율 무관
  * 여백 cover) / Canvas(content) 분리 + content-anchored sub-Box (자식 Layer 좌표 정합) +
@@ -227,7 +233,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *    문서가 끝단 여유까지 화면에 들면 중앙 고정, 아니면 끝단 여유만큼 회색이 보이는 데까지 pan. 상세
  *    산식은 [com.starpiece.docunote.presentation.rendering.ViewportManagerImpl.constrainTransform] 위임.
  *    이 gesture cascade 는 [ViewportCalculator.constrainTransform] 의 유일한 호출 경로가 아니다 —
- *    문서·viewport 기하 변화(문서 축소 등) 시 본 Composable 이 별도 재-clamp write effect 로
+ *    문서·viewport 기하 변화(문서 축소 등) 시 뷰포트 중재기의 재-clamp writer 가
  *    같은 메서드를 **직접** 호출한다 (clamp 재적용 자체는 사용자 조작 여부와 무관). 예외는 문서
  *    교차축 최대 길이가 바뀐 사용자 변형 상태(`userHasTransformed = true`) 한 가지로, 그때는 교차축
  *    중심축 보정을 먼저 더하는 [ViewportCalculator.constrainTransformKeepingCenterAxis] 를 대신
@@ -275,13 +281,13 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * [TransformState.IDENTITY] (zoom = 1.0 / offset = 0) 가 초기값. scale invariant
  * ([TransformState.MIN_SCALE] = 0.25 ~ [TransformState.MAX_SCALE] = 4.0) 는 [TransformState.init]
  * 강제 + [ViewportCalculator.constrainTransform] 추가 안전망 — [EditorInputLayer] gesture cascade
- * (간접, 위 6항)와 본 Composable 의 재-clamp write effect(직접, 위 6항 참조) 양 경로로 호출된다.
+ * (간접, 위 6항)와 뷰포트 중재기의 재-clamp writer(직접, 위 6항 참조) 양 경로로 호출된다.
  * pan boundary clamp 은 축 역할(주축 · 교차축)마다 규칙이 다르다 — 상세는 위 6항 참조.
  *
  * # Acceptance Criteria — gesture 처리 표
  *
  * 모든 gesture 는 단일 [EditorInputLayer] 펌프가 수집·판정한다. viewport 변형은 `onViewportTransform`
- * 콜백으로 본 Composable 의 [TransformState] 를 갱신한다.
+ * 콜백으로 뷰포트 중재기의 [TransformState] 를 갱신한다.
  *
  * | gesture | PointerType | 처리 |
  * |---------|-------------|------|
@@ -329,7 +335,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *   overload([ViewportCalculator.getPageViewports] / [ViewportCalculator.constrainTransform] /
  *   [ViewportCalculator.computeCumulativeContentHeightPx] / `computeCumulativeContentWidthPx`)로 쓴다 —
  *   Compose unidirectional data flow 정합. [ViewportCalculator.constrainTransform] 은 [EditorInputLayer]
- *   로의 cascading(간접) 뿐 아니라 본 Composable 의 재-clamp write effect 로도 직접 호출된다.
+ *   로의 cascading(간접) 뿐 아니라 뷰포트 중재기의 재-clamp writer 로도 직접 호출된다.
  * @param inputCoordinateResolverFor 페이지 배열 축 → screen-pixel ↔ page-local EMU 변환 책임 접근자
  *   ([com.starpiece.docunote.presentation.compose.screens.editor.EditorDependencies.inputCoordinateResolverFor]). 적용 축의 인스턴스를
  *   쓴다.
@@ -432,7 +438,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *   reset). default `{}`.
  * @param pageJumpRequest 사이드바 등 외부에서 하향하는 페이지 전환 단발 요청 (null = 요청 없음).
  *   non-null 시 대상 페이지를 viewport 주축 중앙에 배치하고 교차축 위치 · 배율은 보존한다
- *   ([ViewportCalculator.computePageJumpTransform]). 그리고 [onPageJumpHandled] 로 소비를 통지한다 — transform 소유는 본 Composable 이 계속 보유한다
+ *   ([ViewportCalculator.computePageJumpTransform]). 그리고 [onPageJumpHandled] 로 소비를 통지한다 — transform 소유는 뷰포트 중재기가 계속 보유한다
  *   (요청 State 하향 + 처리 콜백 상향 프로토콜, [selectedElementContextMenuRequest] 와 동형).
  * @param onPageJumpHandled [pageJumpRequest] 소비 완료 통지 callback. 호출자가 요청 state 를
  *   null 로 clear 하는 데 사용한다. default `{}`.
@@ -614,7 +620,7 @@ fun EditorCanvas(
             ).also {
                 if (BuildConfig.DEBUG) {
                     Log.d(
-                        "EditorCanvas",
+                        EDITOR_CANVAS_LOG_TAG,
                         "caret cursor=(p=${cursor.paragraphId.raw.take(8)},off=${cursor.charOffset}," +
                             "aff=${cursor.affinity}) page=${it?.pageId?.raw?.take(8)} top=${it?.rect?.top} " +
                             "engine=${identityHex(layoutEngine)}"
@@ -930,12 +936,13 @@ fun EditorCanvas(
     val nodeFitBoxHeightPx = ContentCanvasNodeExtentBudget.clampNodeExtentPx(fitBoxPx.second)
 
     // 장기 effect 의 최신값 capture — LaunchedEffect(Unit) 는 첫 컴포지션의 lambda closure 를
-    //   영속 보유하므로, 재컴포지션마다 바뀌는 비-State 입력 (document / dpi / crossExtentPx /
-    //   viewportCalculator) 을 그대로 capture 하면 stale 값에 고착된다 (Compose 표준 함정).
+    //   영속 보유하므로, 재컴포지션마다 바뀌는 비-State 입력 (document / dpi / crossExtentPx) 을 그대로
+    //   capture 하면 stale 값에 고착된다 (Compose 표준 함정).
     //   특히 document swap 시 document 파라미터는 snapshot State 가 아니라 @Composable 인자이므로
     //   snapshotFlow 가 document.id 를 stale 첫 컴포지션 값으로 읽어 swap 재center 가 깨진다.
     //   rememberUpdatedState 로 매 재컴포지션의 최신 스냅샷을 노출하여 long-lived effect 가
-    //   최신 document / dpi / 교차축 크기 / 적용 축 / calculator 를 관찰하게 한다 (canonical 패턴).
+    //   최신 document / dpi / 교차축 크기 / 적용 축을 관찰하게 한다 (canonical 패턴 — 산출점 등 writer 입력은 아래 writer
+    //   처리 시점 입력 홀더).
     //   viewportSize / userHasTransformed 는 true mutableStateOf 이므로 snapshotFlow 가 live read —
     //   별도 wrapping 불필요. (`currentDocument` 홀더는 위에서 선언 — 핸들 anchor provider 도 공유)
     val currentDpi by rememberUpdatedState(dpi)
@@ -1233,7 +1240,7 @@ fun EditorCanvas(
                     ViewportAnchorCaptureOutcome.Clear -> "Clear" to null
                 }
                 Log.d(
-                    "EditorCanvas",
+                    EDITOR_CANVAS_LOG_TAG,
                     "anchor capture decision=$label trigger=$trigger page#=${pageNumber ?: "-"}"
                 )
             }
@@ -1903,7 +1910,7 @@ fun EditorCanvas(
                 onTextSelectionDispatching = onTextSelectionDispatching,
                 onTextSelectionDispatched = onTextSelectionDispatchedWithFollowMark,
                 // viewport 변형 단일 합류 — EditorInputLayer 가 산출한 constrain 된 TransformState 로
-                //   본 Composable 의 transformState 를 갱신 (1-finger pan + 2-finger zoom + pan 공통 경로).
+                //   뷰포트 중재기의 transformState 를 갱신 (1-finger pan + 2-finger zoom + pan 공통 경로).
                 //   transformStateProvider lambda 가 매 프레임 fresh read 하므로 closure stale capture 0.
                 //   사용자 조작 발생 단일 합류점 — 가드를 true 로 set 하여 이후 split-view 재center 차단.
                 onViewportTransform = arbiter::onGestureTransform,

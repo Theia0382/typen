@@ -203,7 +203,7 @@ class TextSelectionImeBufferWiringSourceGateTest {
     /**
      * ⓓ `EditorCanvas.kt` 가 long-press 배치 마크 래핑(`onTextSelectionDispatchedWithFollowMark`)과
      * `onTextSelectionDispatching` 을 함께 `EditorInputLayer` 에 하향 결선한다. `onTextSelectionDispatching`
-     * 은 [EditorCanvas] 호출부 1곳(`EditorCanvas.kt:1379`)이 유일한 프로덕션 결선이라, 이 대칭
+     * 은 [EditorCanvas] 의 `EditorInputLayer` 호출부 1곳이 유일한 프로덕션 결선이라, 이 대칭
      * 단정이 없으면 그 한 줄이 삭제되거나 `= {}` 로 되돌아가도 컴파일·다른 게이트 전부 GREEN 인
      * 채로 `TextLongPress` 직전 composing finalize 만 조용히 소멸한다.
      */

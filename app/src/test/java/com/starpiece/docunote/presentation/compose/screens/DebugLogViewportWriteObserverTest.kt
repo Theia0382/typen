@@ -93,7 +93,7 @@ class DebugLogViewportWriteObserverTest {
                     ViewportWriteOutcome.Skipped(ViewportSkipReason.REVEAL_UNRESOLVED, ViewportWriteDetail.RevealUnresolved(target))
                 )
             )
-        ).containsExactly("reveal geometry unresolved target=$target")
+        ).containsExactly("reveal geometry unresolved target=RevealTarget(ownerPageId=PageId(raw=abcdefghij), area=WholePage)")
         assertThat(
             debugLogLines(wrote(ViewportWriter.REVEAL, ViewportWriteDetail.RevealBand(RevealResolution.OVERLAY, 3, rect)))
         ).containsExactly("reveal band resolution=OVERLAY page#=3 bandRect=RectEMU(left=1, top=2, right=3, bottom=4)")

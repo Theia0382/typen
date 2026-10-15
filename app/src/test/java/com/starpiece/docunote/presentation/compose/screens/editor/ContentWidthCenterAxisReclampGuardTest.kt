@@ -62,11 +62,11 @@ import com.starpiece.docunote.TestBodies
  *
  * # userHasTransformed 래치
  *
- * 기존 center effect(`EditorCanvas.kt` `LaunchedEffect(Unit)`+`snapshotFlow`)는 폭 변화에도
- * 재발화한다(`!userHasTransformed` 게이트). 검증 대상은 그 effect 가 아니라 재-clamp effect 이므로,
+ * 기존 center effect(`EditorCanvas` 의 초기 배치 수집 `LaunchedEffect(Unit)`+`snapshotFlow` → 중재기 초기 배치 writer)는 폭 변화에도
+ * 재발화한다(`!userHasTransformed` 게이트). 검증 대상은 그 effect 가 아니라 재-clamp writer 이므로,
  * 본 단언 leg·높이 변경 leg·Undo 복귀 leg·문서 전환 leg 는 `pageJumpRequest` 로 1 회 점프해
  * `userHasTransformed = true` 를 래치한 뒤에만 폭·높이를 dispatch 한다 — 래치 없이 변경하면 기존
- * center effect 가 재발화해 재-clamp effect 유무와 무관하게 항상 올바른 값이 나와(vacuous) 가드가
+ * center effect 가 재발화해 재-clamp writer 유무와 무관하게 항상 올바른 값이 나와(vacuous) 가드가
  * 무의미해진다. 래치 없는 leg 는 의도적으로 래치를 생략한 인접 대조 leg 다.
  *
  * # 픽스처 — regime (b) 진입
@@ -194,7 +194,7 @@ class ContentWidthCenterAxisReclampGuardTest : BaseTest() {
     // ============================================================
     // 인접 대조 — 래치 없이 같은 폭 변화: 기존 center effect 가 재-fit 해 같은 결과(3500)에 도달한다.
     //   보정 술어의 래치 조건이 빠지면(이중 적용) 재-fit 3500 위에 보정 +1000 이 겹쳐 4500
-    //   (screenX=-750)이 되어 RED 가 된다 — 단 이 판별은 center effect 가 재-clamp effect 보다 먼저
+    //   (screenX=-750)이 되어 RED 가 된다 — 단 이 판별은 center effect 가 재-clamp writer 보다 먼저
     //   쓰는 실행 순서에서만 성립한다(반대 순서면 보정 뒤 재-fit 이 덮어써 GREEN). 실행 순서와
     //   무관한 봉인은 ContentWidthReclampDecisionTest 의 "사용자 변형 상태가 아니면 false" 행이 진다.
     // ============================================================
@@ -387,7 +387,7 @@ class ContentWidthCenterAxisReclampGuardTest : BaseTest() {
 
     // ============================================================
     // 문서 전환 — 높이·폭이 같은 두 문서 A→B 전환 뒤 B 에서 래치·폭 확장: 보정이 B 기준으로 발화한다.
-    //   두 문서의 기하가 같으면 전환 프레임에 재-clamp effect 가 재발화하지 않는다. 직전 폭
+    //   두 문서의 기하가 같으면 전환 프레임에 재-clamp writer 가 재발화하지 않는다. 직전 폭
     //   보관소가 문서마다 새로 seed 되지 않으면(문서 키 없는 보관소는 A 의 스냅숏을, null seed 는
     //   빈 스냅숏을 들고 있어) B 의 첫 폭 변화에서 술어가 false 가 되어 보정이 한 번 누락된다 —
     //   offsetX 가 2500(screenX=-250)에 고착.

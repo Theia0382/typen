@@ -119,17 +119,17 @@ class KeyPathObservabilityWiringSourceGateTest {
             .isEqualTo(1)
     }
 
-    /** ⑸ `EditorCanvas.kt` — caret 해상 hoist `.also` 채록이 `BuildConfig.DEBUG` 게이트 안에서 `Log.d("EditorCanvas", …)` 와 `identityHex(` 를 함께 싣는다. */
+    /** ⑸ `EditorCanvas.kt` — caret 해상 hoist `.also` 채록이 `BuildConfig.DEBUG` 게이트 안에서 `Log.d(EDITOR_CANVAS_LOG_TAG, …)` 와 `identityHex(` 를 함께 싣는다. */
     @Test
     fun caretResolveHoistSeatLogsGenerationIdentity() {
         assertWithMessage(
-            "EditorCanvas 소스에서 BuildConfig.DEBUG 게이트 안 Log.d(\"EditorCanvas\", …) 채록이 " +
+            "EditorCanvas 소스에서 BuildConfig.DEBUG 게이트 안 Log.d(EDITOR_CANVAS_LOG_TAG, …) 채록이 " +
                 "identityHex( 를 싣는 결선을 찾지 못했다 — caret 해상 hoist 계측 좌석(⑸)이 세대 식별자를" +
                 " 남기지 않는다"
         )
             .that(editorCanvasSource)
             .containsMatch(
-                """if\s*\(\s*BuildConfig\.DEBUG\s*\)\s*\{\s*Log\.d\(\s*"EditorCanvas",""" +
+                """if\s*\(\s*BuildConfig\.DEBUG\s*\)\s*\{\s*Log\.d\(\s*EDITOR_CANVAS_LOG_TAG,""" +
                     """(?:[^\n]*\n){0,4}[^\n]*identityHex\("""
             )
 

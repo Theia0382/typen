@@ -92,7 +92,7 @@ import org.robolectric.annotation.Config
  *
  * # 재현 절차 (A·B 공통 — 공용 추출·봉인 부착 완료 후 새 스택 앵커로 재실측)
  *
- * `main:EditorCanvas.kt:772` 의 `.clipToBounds()` 1행을 제거 → 이 클래스를 재실행 → 두 테스트가
+ * `EditorCanvas` 의 viewport Box(outer Box) `.clipToBounds()` 1행을 제거 → 이 클래스를 재실행 → 두 테스트가
  * 모두 FAIL 해야 한다. 실측 FAIL 형태: A 는 담지 변만 어긋난다(`clipped.left = -175.0`(기대
  * 130.0) / `clipped.right = 1325.0`(기대 1020.0), top·bottom 은 어긋난 변 목록에 없음 — 음성
  * 대조 유지) — 실패 스택 앵커는 오라클 공용 정의처 `ViewportClipGuardAssertionsKt`

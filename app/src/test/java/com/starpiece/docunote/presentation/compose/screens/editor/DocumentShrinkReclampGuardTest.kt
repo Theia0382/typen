@@ -215,7 +215,7 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
         assertWithMessage(
             "본 단언 — 페이지 삭제 후 CONTENT_ANCHOR root Y 가 새 clamp 상한(오프셋=" +
                 "$expectedOffsetYPostFix, rootY=$expectedRootY) 으로 재-clamp 되지 않았다 " +
-                "(실측 rootY=$actualRootY) — 재-clamp effect 부재 시 stale 오프셋에 고착된다."
+                "(실측 rootY=$actualRootY) — 재-clamp writer 부재 시 stale 오프셋에 고착된다."
         ).that(actualRootY.toDouble()).isWithin(1.0).of(expectedRootY.toDouble())
     }
 
@@ -256,7 +256,7 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
         }
         composeTestRule.waitForIdle()
 
-        // userHasTransformed 래치 (동일 페이지로 점프 — 기존 center effect 재발화 차단).
+        // userHasTransformed 래치 (동일 페이지로 점프 — 초기 배치 재발화 차단).
         pageJumpRequest = document.pages.first().id
         composeTestRule.waitForIdle()
 
@@ -300,7 +300,7 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
         assertWithMessage(
             "본 단언 — 폭 축소 후 CONTENT_ANCHOR root X 가 새 중앙값(offsetX=-400, rootX=" +
                 "$expectedRootXAfterShrink) 으로 갱신되지 않았다 (실측=$actualRootXAfterShrink) — " +
-                "재-clamp effect 부재 시 옛 폭 기준 값(420)에 고착된다."
+                "재-clamp writer 부재 시 옛 폭 기준 값(420)에 고착된다."
         ).that(actualRootXAfterShrink.toDouble()).isWithin(1.0).of(expectedRootXAfterShrink.toDouble())
     }
 
@@ -367,7 +367,7 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
         ).that(actualRoot.x.toDouble()).isWithin(1.0).of(expectedRootX.toDouble())
         assertWithMessage(
             "본 단언(Y) — viewport 축소 후 CONTENT_ANCHOR root Y 가 새 clamp 하한(-100) 으로 " +
-                "재-clamp 되지 않았다 (기대=$expectedRootY, 실측=${actualRoot.y}) — 재-clamp effect " +
+                "재-clamp 되지 않았다 (기대=$expectedRootY, 실측=${actualRoot.y}) — 재-clamp writer " +
                 "부재 시 옛(1200 높이 기준) center 오프셋(-150, 새 [-100,800] 밴드 밖)에 고착된다."
         ).that(actualRoot.y.toDouble()).isWithin(1.0).of(expectedRootY.toDouble())
     }
@@ -414,12 +414,12 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
 
         assertWithMessage(
             "초기 조립 직후 CONTENT_ANCHOR root X 가 center 산출값(450) 을 벗어났다 — 재-clamp " +
-                "effect 가 기존 center effect 의 결과와 충돌한다 (기대=$expectedRootX, " +
+                "writer 가 초기 배치의 결과와 충돌한다 (기대=$expectedRootX, " +
                 "실측=${actualRoot.x})"
         ).that(actualRoot.x.toDouble()).isWithin(1.0).of(expectedRootX.toDouble())
         assertWithMessage(
             "초기 조립 직후 CONTENT_ANCHOR root Y 가 center 산출값(450) 을 벗어났다 — 재-clamp " +
-                "effect 가 기존 center effect 의 결과와 충돌한다 (기대=$expectedRootY, " +
+                "writer 가 초기 배치의 결과와 충돌한다 (기대=$expectedRootY, " +
                 "실측=${actualRoot.y})"
         ).that(actualRoot.y.toDouble()).isWithin(1.0).of(expectedRootY.toDouble())
     }
@@ -489,12 +489,12 @@ class DocumentShrinkReclampGuardTest : BaseTest() {
         val rootAfterGrowth = contentAnchorRoot(composeTestRule)
         assertWithMessage(
             "본 단언(X) — 문서 성장 후 CONTENT_ANCHOR root X 가 무변경(450) 이 아니다 (실측=" +
-                "${rootAfterGrowth.x}) — 재-clamp effect 가 유효 범위 안 transform 을 불필요하게 " +
+                "${rootAfterGrowth.x}) — 재-clamp writer 가 유효 범위 안 transform 을 불필요하게 " +
                 "움직였다."
         ).that(rootAfterGrowth.x.toDouble()).isWithin(1.0).of(expectedRootXBeforeGrowth.toDouble())
         assertWithMessage(
             "본 단언(Y) — 문서 성장 후 CONTENT_ANCHOR root Y 가 무변경(150) 이 아니다 (실측=" +
-                "${rootAfterGrowth.y}) — 재-clamp effect 가 유효 범위 안 transform 을 불필요하게 " +
+                "${rootAfterGrowth.y}) — 재-clamp writer 가 유효 범위 안 transform 을 불필요하게 " +
                 "움직였다."
         ).that(rootAfterGrowth.y.toDouble()).isWithin(1.0).of(expectedRootYBeforeGrowth.toDouble())
     }

@@ -510,7 +510,7 @@ class EditorViewModel(
  *   진입점)은 [EditorResult.revealTarget] 이 언제나 `null` 이므로 본 상태를 건드리지 않는다
  *   ([EditorResult.revealTarget] KDoc 참조).
  * - **소비**: 뷰포트 추종·강조 소비자가 [onRevealHandled] 로 소진한다 — 소진 전까지는 값이
- *   남아 있으며, 그동안 커서 추종 effect 는 이 값의 비-null 을 억제 조건으로 삼는다
+ *   남아 있으며, 그동안 커서 추종 writer 는 이 값의 비-null 을 억제 조건으로 삼는다
  *   (renderer Spec §20.4 규칙 ⑨).
  * - **리셋**: [setDocument] 호출 시(문서 전환 / 외부 install) null 로 되돌린다 — 옛 문서의
  *   요청이 새 문서로 새어 들어가지 않는다.

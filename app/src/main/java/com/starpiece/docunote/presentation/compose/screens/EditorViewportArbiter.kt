@@ -207,18 +207,31 @@ internal class EditorViewportArbiter(private val observer: ViewportWriteObserver
         fun changed(vararg fields: (ViewportWriterInputs) -> Any?): Boolean =
             previous == null || fields.any { it(previous) != it(inputs) }
 
-        if (changed({ it.documentId })) resetForDocument()
-        if (changed({ it.pageFlowAxis }, { it.documentId })) writeAxisSwitch(inputs, documentState, context)
-        if (changed(
-                { it.cumulativeContentHeightPx }, { it.cumulativeContentWidthPx }, { it.viewportSize }, { it.appliedAxis }
-            )
-        ) {
-            writeReclamp(documentState, context)
+        // 실행 순서는 [ViewportWriter] 의 선언 순서 하나다 — 갈래마다 그 writer 의 키 부분집합을 비교한다. 포괄 갈래가 없어 writer 를
+        //   더하면 여기 갈래가 없을 때 컴파일이 멈춘다.
+        for (writer in ViewportWriter.entries) {
+            when (writer) {
+                ViewportWriter.DOCUMENT_RESET -> if (changed({ it.documentId })) resetForDocument()
+                ViewportWriter.AXIS_SWITCH ->
+                    if (changed({ it.pageFlowAxis }, { it.documentId })) writeAxisSwitch(inputs, documentState, context)
+                ViewportWriter.RECLAMP -> if (
+                    changed(
+                        { it.cumulativeContentHeightPx }, { it.cumulativeContentWidthPx }, { it.viewportSize }, { it.appliedAxis }
+                    )
+                ) {
+                    writeReclamp(documentState, context)
+                }
+                ViewportWriter.PAGE_JUMP ->
+                    if (changed({ it.pageJumpRequest }, { it.viewportSize })) writePageJump(inputs, documentState, context, callbacks)
+                ViewportWriter.CARET_FOLLOW -> if (changed({ it.caretFollowKey })) writeCaretFollow(inputs, documentState, context)
+                ViewportWriter.REVEAL ->
+                    if (changed({ it.revealRequest }, { it.viewportSize })) writeReveal(inputs, documentState, context, callbacks)
+                ViewportWriter.VIEWPORT_HOLD ->
+                    if (changed({ it.viewportHoldRequest }, { it.viewportSize })) writeViewportHold(inputs, context, callbacks)
+                // 이 처리 밖 — 초기 배치는 장수명 수집이([onInitialPlacementTrigger]), 제스처는 입력 계층이([onGestureTransform]) 부른다.
+                ViewportWriter.INITIAL_PLACEMENT, ViewportWriter.GESTURE -> Unit
+            }
         }
-        if (changed({ it.pageJumpRequest }, { it.viewportSize })) writePageJump(inputs, documentState, context, callbacks)
-        if (changed({ it.caretFollowKey })) writeCaretFollow(inputs, documentState, context)
-        if (changed({ it.revealRequest }, { it.viewportSize })) writeReveal(inputs, documentState, context, callbacks)
-        if (changed({ it.viewportHoldRequest }, { it.viewportSize })) writeViewportHold(inputs, context, callbacks)
     }
 
     /**
@@ -694,15 +707,13 @@ internal fun interface ViewportWriteObserver {
 }
 
 /**
- * 프로덕션 기록 수신자 — DEBUG 빌드에서 기록을 실기기 판정 로그 문면(태그 `"EditorCanvas"`)으로 찍는다. 문면은 실기기 로그 앵커라
+ * 프로덕션 기록 수신자 — DEBUG 빌드에서 기록을 실기기 판정 로그 문면(태그 [EDITOR_CANVAS_LOG_TAG])으로 찍는다. 문면은 실기기 로그 앵커라
  * [debugLogLines] 한 곳에서만 만든다.
  */
 internal object DebugLogViewportWriteObserver : ViewportWriteObserver {
-    private const val TAG = "EditorCanvas"
-
     override fun onRecord(record: ViewportWriteRecord) {
         if (!BuildConfig.DEBUG) return
-        debugLogLines(record).forEach { Log.d(TAG, it) }
+        debugLogLines(record).forEach { Log.d(EDITOR_CANVAS_LOG_TAG, it) }
     }
 }
 

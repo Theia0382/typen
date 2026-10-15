@@ -65,7 +65,7 @@ import org.robolectric.annotation.Config
  * (첫 컴포지션 배치의 화면 top −2116.93 은 그 클래스가 이미 실측한 값과 동일 조립이라 여기서는
  * 전제로만 재확인한다).
  *
- * 커서 추종 effect 의 기준값 분기는 [document] 를 다시 넘겨 초기 배치를 **재산출**하거나, 지금
+ * 커서 추종 writer 의 기준값 분기는 [document] 를 다시 넘겨 초기 배치를 **재산출**하거나, 지금
  * 화면에 보이는 [androidx.compose.runtime.State] 값을 **그대로** 쓴다. 앵커가 페이지 id 로
  * 해상되므로, 앵커 앞에 새 [PermanentPage] 를 끼워 넣어도(문서 id · content 폭 · viewport 크기가
  * 전부 불변인 채) 재산출은 "새 위치의 앵커" 를 가리키는 다른 값을 내지만 화면은 그 commit 이후

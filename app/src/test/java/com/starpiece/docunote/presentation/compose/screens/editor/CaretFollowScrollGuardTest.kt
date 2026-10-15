@@ -80,8 +80,8 @@ import org.robolectric.shadows.ShadowLog
  *
  * 규칙 2(arming) 를 실제로 제거한 대조군에서 이 두 leg("전반" 단언 — L12 전반·L13 2프레임째)는
  * **RED** 로 측정됐다([DOCUNOTE-252 Stage 5 §4](https://starpiecenet.atlassian.net/browse/DOCUNOTE-252))
- * — 두 leg 이 문서 전환 축의 arming 판별자다. 문서 전환 reset(`EditorCanvas.kt` 의
- * `LaunchedEffect(document.id) { userHasTransformed = false }`)은 래치를 되돌릴 뿐 그 프레임의
+ * — 두 leg 이 문서 전환 축의 arming 판별자다. 문서 전환 reset(뷰포트 중재기의 문서 전환 writer —
+ * `userHasTransformed = false`)은 래치를 되돌릴 뿐 그 프레임의
  * write 자체를 막지 못하므로, 이 판별력은 그 reset 과 독립이다. 판별력이 없는 것은
  * `CaretFollowLatchGuardTest` D5 전반뿐이다 — 규칙 5(측정 게이트)가 먼저 걸려 규칙 2 유무와
  * 무관해진다(그 클래스 KDoc 참조). 마운트·복구·재생성 축의 arming 검증만 실기기 확인으로 이관한다.
