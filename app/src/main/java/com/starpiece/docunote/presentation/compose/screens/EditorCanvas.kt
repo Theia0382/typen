@@ -82,6 +82,7 @@ import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.layout.GraphicsLayerSpec
 import com.starpiece.docunote.domain.layout.LayoutEngine
+import com.starpiece.docunote.domain.layout.TextGeometryQuery
 import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.ViewportAnchor
@@ -347,7 +348,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *   snapshot 에서 함께 바꾼다 — "새 축 + 옛 변환" 프레임이 없다. 전환은 문서 편집이 아니며(명령 ·
  *   Undo · 자동 저장 무관) 점프와 같은 사용자 변형 래치를 세운다. 문서가 바뀌면 적용 축은 이 값으로
  *   다시 시작한다. 기본값은 [DefaultPageFlowAxisPolicy.INITIAL].
- * @param layoutEngine [LayoutEngine] 인스턴스. 본문 상단에서 단일 산출점으로 hoist 되는
+ * @param layoutEngine [TextGeometryQuery] (엔진 인스턴스). 본문 상단에서 단일 산출점으로 hoist 되는
  *   caret 위치([LayoutEngine.resolveCaretPosition])의 질의 대상 — 모드 무관 상시 산출이며 그
  *   결과를 TextInput branch 의 [CursorLayer] 가 인자로 소비한다. nullable — null 시 caret 미해상
  *   → [CursorLayer] 진입 0 (defensive guard).
@@ -521,7 +522,7 @@ fun EditorCanvas(
     handwritingViewModel: HandwritingViewModel? = null,
     cursor: Cursor? = null,
     editorViewModel: EditorViewModel? = null,
-    layoutEngine: LayoutEngine? = null,
+    layoutEngine: TextGeometryQuery? = null,
     onTapDispatched: () -> Unit = {},
     onTapOutsidePage: () -> Unit = {},
     fingerAsPenEnabled: Boolean = false,
@@ -658,7 +659,7 @@ fun EditorCanvas(
     fun querySelectionFragments(
         sel: Selection?,
         doc: Document,
-        engine: LayoutEngine?
+        engine: TextGeometryQuery?
     ): List<SelectionFragment> {
         if (sel == null || sel.isCollapsed || engine == null) {
             return emptyList()

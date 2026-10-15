@@ -14,6 +14,7 @@ import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.document.model.StrokeElement
 import com.starpiece.docunote.domain.layout.LayoutEngine
+import com.starpiece.docunote.domain.layout.PageTextLayout
 import com.starpiece.docunote.domain.layout.model.PageTextSlice
 import com.starpiece.docunote.domain.layout.model.ParagraphSliceEntry
 import com.starpiece.docunote.domain.layout.model.PointEMU
@@ -109,10 +110,10 @@ import com.starpiece.docunote.presentation.layout.toMediaRectF
  *
  * 약식 식별자 (`DPR`, `Renderer`) 사용 금지. Renderer spec §11.2 의 도메인 명명 강제.
  *
- * @property layoutEngine [LayoutEngine] 의존성. [LayoutEngine.computeContentArea] /
- *                        [LayoutEngine.getLineLayout] / [LayoutEngine.computePageTextSlice]
- *                        3 종만 사용한다 (인터페이스 의존 — `LayoutEngineImpl` 직접 의존
- *                        없음).
+ * @property layoutEngine [PageTextLayout] 의존성(페이지 텍스트 배치 조회 역할 — ADR-0256).
+ *                        [PageTextLayout.computeContentArea] / [PageTextLayout.getLineLayout] /
+ *                        [PageTextLayout.computePageTextSlice] 3 종만 사용한다 (인터페이스 의존 —
+ *                        `LayoutEngineImpl` 직접 의존 없음).
  * @property textRenderer paragraph 단위 sub-renderer.
  * @property strokeRenderer 손글씨 sub-renderer.
  * @property shapeRenderer 도형 sub-renderer.
@@ -129,7 +130,7 @@ import com.starpiece.docunote.presentation.layout.toMediaRectF
  * @see BackgroundRenderer
  */
 class DefaultPageRenderer(
-    private val layoutEngine: LayoutEngine,
+    private val layoutEngine: PageTextLayout,
     private val textRenderer: TextRenderer,
     private val strokeRenderer: StrokeRenderer,
     private val shapeRenderer: ShapeRenderer,

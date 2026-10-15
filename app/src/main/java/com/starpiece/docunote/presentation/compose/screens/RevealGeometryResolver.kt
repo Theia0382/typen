@@ -7,6 +7,7 @@ import com.starpiece.docunote.domain.document.model.displayBoundsEmu
 import com.starpiece.docunote.domain.editor.RevealArea
 import com.starpiece.docunote.domain.editor.RevealTarget
 import com.starpiece.docunote.domain.layout.LayoutEngine
+import com.starpiece.docunote.domain.layout.TextGeometryQuery
 import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.compose.screens.layers.RevealBandShape
@@ -72,7 +73,7 @@ internal data class RevealGeometry(
  *
  * @param target 뷰포트 추종·강조가 향할 되돌림 대상.
  * @param document 재계산 후 문서(호출자의 현재 문서).
- * @param layoutEngine page-local rect 해상에 쓰는 [LayoutEngine] 인스턴스.
+ * @param layoutEngine page-local rect 해상에 쓰는 [TextGeometryQuery] (엔진 인스턴스).
  * @return 해상된 [RevealGeometry], 또는 `null` — [RevealArea.Overlays]·[RevealArea.WholePage] 는 대상
  *   페이지가 [document] 에 없거나([RevealArea.Overlays.overflowChildIndex] 가 있는 경우 그 순번의
  *   오버플로 자식이 소유 [PermanentPage] 안에 없거나 소유 페이지 자체가 [PermanentPage] 가 아닐 때
@@ -83,7 +84,7 @@ internal data class RevealGeometry(
 internal fun resolveRevealGeometry(
     target: RevealTarget,
     document: Document,
-    layoutEngine: LayoutEngine
+    layoutEngine: TextGeometryQuery
 ): RevealGeometry? {
     return when (val area = target.area) {
         is RevealArea.Overlays -> {
@@ -170,7 +171,7 @@ internal fun resolveRevealGeometry(
 private fun resolveCollapsedParagraphSpanFallback(
     area: RevealArea.ParagraphSpan,
     document: Document,
-    layoutEngine: LayoutEngine
+    layoutEngine: TextGeometryQuery
 ): RevealGeometry? {
     val caret = layoutEngine.resolveCaretPosition(
         document = document,
