@@ -734,7 +734,6 @@ fun ShapeLayer(
     ownerPageOriginContentPx: PointPx?,
     mediaContext: RenderMediaContext,
     shapeRenderer: ShapeRenderer,
-    transformState: TransformState = TransformState.IDENTITY,
     scaleProvider: () -> Float,
     modifier: Modifier = Modifier
 )
@@ -753,13 +752,13 @@ fun ShapeLayer(
 
 **렌더링하지 않는 대상**: 완성된 도형 (RenderingPipeline -> DefaultPageRenderer 경로에서 처리).
 
-**`scaleProvider` 의 역할**: 표시 시점 viewport 배율을 **draw 시점에** 읽는 lambda 이며 기본값을 두지 않는다. Canvas draw 블록은 `Density` 를 함께 갖고 있으므로 그 자리에서 화면 dp 규격을 배율 역보정해 핸들 chrome 으로 해상한다 — 배율을 Composable 인자로 직접 읽으면 zoom 프레임마다 recomposition 이 발생하므로 read 지점을 draw 로 미룬다. `transformState` 와 역할이 다르다: `transformState` 는 이 Layer 자신의 Canvas 변환을 끄기 위한 명시 고정 (IDENTITY — 배율은 상위 `graphicsLayer` 가 단독 전담) 이고, 배율값은 오직 chrome 크기 역보정에만 쓰인다. 기본값을 두면 배선 누락이 컴파일을 통과해 핸들이 다시 배율에 비례해 확대되므로 필수 인자다. 규격 정본은 [Editor Spec](/Specs/editor/docunote-editor-spec) §27.
+**`scaleProvider` 의 역할**: 표시 시점 viewport 배율을 **draw 시점에** 읽는 lambda 이며 기본값을 두지 않는다. Canvas draw 블록은 `Density` 를 함께 갖고 있으므로 그 자리에서 화면 dp 규격을 배율 역보정해 핸들 chrome 으로 해상한다 — 배율을 Composable 인자로 직접 읽으면 zoom 프레임마다 recomposition 이 발생하므로 read 지점을 draw 로 미룬다. 이 Layer 는 뷰포트 변환을 받지 않는다 — 콘텐츠 캔버스의 변환 layer 안에서 content px 로 그리므로 줌 · 패닝은 상위 변환 layer 가 단독 전담하고, 배율값은 오직 chrome 크기 역보정에만 쓰인다. 기본값을 두면 배선 누락이 컴파일을 통과해 핸들이 다시 배율에 비례해 확대되므로 필수 인자다. 규격 정본은 [Editor Spec](/Specs/editor/docunote-editor-spec) §27.
 
-**Canvas Transform**: `CanvasTransformHelper.withViewportTransform(canvas, transformState)` 사용. Content EMU -> Screen Pixel 좌표 변환.
+**Canvas Transform**: 레이어 Canvas 는 content px 좌표계다 — 뷰포트 변환(content px → screen px)은 콘텐츠 캔버스의 변환 layer 가 적용하고, 레이어는 owner 원점 translate 와 element transform(`CanvasTransformHelper.withElementTransform`)만 적용한다.
 
 **Compose 최적화**: 각 블록은 자기 상태(`liveShapeState()` / `selectedShapeElement()` — draw 시점 값)가 null 이거나 자기 owner 원점 항이 null 이면 그리기를 스킵한다 — 두 조건이 결합(conjunctive) 진입 조건이며, 정본은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §18 이다.
 
-**패턴**: `InkPreviewLayer` 패턴 참조 (Canvas.nativeCanvas + TransformState + Box + fillMaxSize).
+**패턴**: `InkPreviewLayer` 패턴 참조 (Canvas.nativeCanvas + Box + fillMaxSize).
 
 ### 5.4 RenderingPipeline 통합 [목표 설계]
 
@@ -823,7 +822,7 @@ geometry (SSoT)
 
 ## 7. DI Configuration [목표 설계]
 
-**파일**: `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt`, `app/src/main/java/com/starpiece/docunote/di/EditorDependencies.kt`
+**파일**: `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt`, `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorDependencies.kt`
 
 ```mermaid
 graph TB

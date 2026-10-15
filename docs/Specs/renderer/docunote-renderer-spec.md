@@ -941,7 +941,7 @@ PSNR / SSIM 기반 시각 회귀 자동화는 본 명세 범위 외이며, 별�
 
 가역 Viewport 변환 (§8.6) 의 round-trip 가역성 (INV-E) 은 §8.6 의 **계약 불변식**으로 박혀 있으며, 이를 강제하는 property test 인프라 도입은 본 명세 범위 외의 별개 검증 트랙입니다 (계약 명문화가 우선). graphicsLayer 합성은 GPU layer 이므로 unit Bitmap 캡처가 어렵고, 가역성은 변환 함수 (`TransformState.contentToScreen` / `screenToContent` + 변환 layer 인자 산출) 수준에서 property 로, 최종 화면 정합은 instrumented 로 검증하는 2층 전략이 자연스럽습니다.
 
-PSNR / SSIM 기반 픽셀 차이 정량화는 도입하지 않습니다 (1층 골든은 약한 비교 — non-white pixel 수 / first non-white Y / 위치-가중 hash — 로 sub-renderer 합성 산출물 존재와 collapse 부재만 봉인). 정변환 단일 권위 (§8.6.2 INV-B) 의 oracle 범위는 점변환 `contentToScreen` (center-pivot) 과 변환 layer 인자 산출 (`graphicsLayerSpec`) 에 더해 Canvas 절대-px 합성 헬퍼 (`withViewportTransform`, §8.6.2 INV-B 의 forward 산식 공유 소비처) 까지 포함합니다 — 세 경로가 모두 동일 center-pivot forward 모델 `screen = (content - offset)*scale + Px*(1-scale)` 을 인코딩함을 동치 property 로 봉인합니다.
+PSNR / SSIM 기반 픽셀 차이 정량화는 도입하지 않습니다 (1층 골든은 약한 비교 — non-white pixel 수 / first non-white Y / 위치-가중 hash — 로 sub-renderer 합성 산출물 존재와 collapse 부재만 봉인). 정변환 단일 권위 (§8.6.2 INV-B) 의 oracle 범위는 점변환 `contentToScreen` (center-pivot) 과 변환 layer 인자 산출 (`graphicsLayerSpec`) 입니다 — 두 경로가 모두 동일 center-pivot forward 모델 `screen = (content - offset)*scale + Px*(1-scale)` 을 인코딩함을 동치 property 로 봉인합니다.
 
 ---
 
@@ -1101,13 +1101,13 @@ screen → content → screen
 
 **INV-A — 좌표 공간 정의 + 변환 SSoT**: 좌표 변환은 §1.5 / §8.5 의 6 공간 체인으로 정의되며, 각 인접 변환의 권위는 표의 SSoT 단 하나다. page-local EMU ↔ content px = `CoordinateSystem` (§8.4) 스칼라 + 페이지 원점 병진 `ViewportManagerImpl` 산출 (§3.4), content px ↔ screen px = `TransformState` (본 절). 어떤 모듈도 인접 변환을 손으로 재구현하지 않는다 — 페이지 원점도 소비자가 page 높이·폭으로 스스로 누적하지 않고 산출점(`PageViewport` 운반값 또는 `InputCoordinateResolver.pageOriginContentPx`)의 값을 받아 적용한다.
 
-**INV-B — 정변환 단일 권위**: Screen 매체의 content px → screen px 정변환은 `TransformState` 가 유일 권위다. content px → screen px 정변환의 세 표현 — (1) 점변환 `contentToScreen` (center-pivot), (2) 변환 layer 인자 산출 `graphicsLayerSpec`(Compose 명시 `GraphicsLayer` 에 쓰는 값), (3) Canvas 절대-px 합성 헬퍼 `withViewportTransform` — 이 모두 동일 forward 모델 `screen = (content - offset) * scale + Px * (1 - scale)` (`Px = viewport.w/2`, center-pivot) 을 인코딩한다. 변환 layer 인자 (`scale`, `translationX/Y`, `paddedWidth/Height`, `contentOriginX/Y`, `originScreenX/Y`) 는 `TransformState.graphicsLayerSpec` 한 곳에서만 산출되며, EditorCanvas 는 변환 산식을 재구현하지 않고 그 값을 명시 layer 에 쓰는 함수(`applyContentTransform`) 하나로 반영한다. 변환 layer 는 점 변환이 아니라 layer transform 이므로 `contentToScreen(point)` 를 직접 호출할 수 없고, `TransformState` 가 변환 layer 인자 산출 함수 (`graphicsLayerSpec`) 를 제공한다 (신규 변환 클래스가 아니라 기존 `TransformState` 의 메서드 — INV-F 준수). 이 산출 함수는 (`scale`, `offset`) + viewport size + cumulative content size + **노드 extent 예산** (Float 스칼라) 입력의 함수이며 Android 타입을 반환하지 않는다 (`GraphicsLayerSpec` Float 스칼라만 반환 — Compose `Offset` 미반환) — Domain Layer 순수성 (§1.3) 과 INV-F 가 양립한다. 예산 스칼라의 귀결로 `paddedWidth/Height` 만 예산으로 절사된 값이고, `translationX/Y` · `contentOriginX/Y` · pivot `originScreenX/Y` 는 예산에 무의존하다 (§21 ⑧). `GraphicsLayerSpec` 의 필드 계약명은 `scale` / `translationX/Y` / `paddedWidth/Height` / `contentOriginX/Y` (노드 안 content origin 배치 — 정수 px 여백) / `originScreenX/Y` (center-pivot screen-px 이자 layer-local pivot px) 이며, §6.1.1 의사코드 필드명과 1:1 대응한다. 변환 layer 합성의 GPU 결과 (pivot = `(originScreenX, originScreenY)` layer-local px, scale = `scale`, translation = `translationX/Y`) 는 점변환 `contentToScreen(c, Px, Py)` (center-pivot, transformOrigin pivot = `(Px, Py)` 공급) 산식과 동일 변환임을 계약으로 강제한다. Canvas 절대-px 합성 헬퍼 `withViewportTransform` 도 동일 center-pivot forward 산식을 소비하며 (자체 origin=0 산식을 보유하지 않음), pivot `(Px, Py)` default `0f` 는 origin=0 forward 와 동치다 — 화면 측 라이브 합성 전체가 center-pivot 단일 forward 모델을 공유한다.
+**INV-B — 정변환 단일 권위**: Screen 매체의 content px → screen px 정변환은 `TransformState` 가 유일 권위다. content px → screen px 정변환의 두 표현 — (1) 점변환 `contentToScreen` (center-pivot), (2) 변환 layer 인자 산출 `graphicsLayerSpec`(Compose 명시 `GraphicsLayer` 에 쓰는 값) — 이 모두 동일 forward 모델 `screen = (content - offset) * scale + Px * (1 - scale)` (`Px = viewport.w/2`, center-pivot) 을 인코딩한다. 변환 layer 인자 (`scale`, `translationX/Y`, `paddedWidth/Height`, `contentOriginX/Y`, `originScreenX/Y`) 는 `TransformState.graphicsLayerSpec` 한 곳에서만 산출되며, EditorCanvas 는 변환 산식을 재구현하지 않고 그 값을 명시 layer 에 쓰는 함수(`applyContentTransform`) 하나로 반영한다. 변환 layer 는 점 변환이 아니라 layer transform 이므로 `contentToScreen(point)` 를 직접 호출할 수 없고, `TransformState` 가 변환 layer 인자 산출 함수 (`graphicsLayerSpec`) 를 제공한다 (신규 변환 클래스가 아니라 기존 `TransformState` 의 메서드 — INV-F 준수). 이 산출 함수는 (`scale`, `offset`) + viewport size + cumulative content size + **노드 extent 예산** (Float 스칼라) 입력의 함수이며 Android 타입을 반환하지 않는다 (`GraphicsLayerSpec` Float 스칼라만 반환 — Compose `Offset` 미반환) — Domain Layer 순수성 (§1.3) 과 INV-F 가 양립한다. 예산 스칼라의 귀결로 `paddedWidth/Height` 만 예산으로 절사된 값이고, `translationX/Y` · `contentOriginX/Y` · pivot `originScreenX/Y` 는 예산에 무의존하다 (§21 ⑧). `GraphicsLayerSpec` 의 필드 계약명은 `scale` / `translationX/Y` / `paddedWidth/Height` / `contentOriginX/Y` (노드 안 content origin 배치 — 정수 px 여백) / `originScreenX/Y` (center-pivot screen-px 이자 layer-local pivot px) 이며, §6.1.1 의사코드 필드명과 1:1 대응한다. 변환 layer 합성의 GPU 결과 (pivot = `(originScreenX, originScreenY)` layer-local px, scale = `scale`, translation = `translationX/Y`) 는 점변환 `contentToScreen(c, Px, Py)` (center-pivot, transformOrigin pivot = `(Px, Py)` 공급) 산식과 동일 변환임을 계약으로 강제한다. 화면 측 라이브 합성(변환 layer 안의 레이어들)은 변환을 다시 적용하지 않고 content px 로 그리므로, 화면 측 라이브 합성 전체가 center-pivot 단일 forward 모델을 공유한다.
 
 **INV-C — paddedSize 일원화**: content px → screen px 정변환은 §8.6.1 의 `(content - offset) * scale + Px * (1 - scale)` 로 수렴한다 — viewport-padding 개념이 변환 식에 존재하지 않는다. 변환 식에 등장하는 pivot 항 `Px * (1 - scale)` 은 **padding 이 아니라 변환의 정의 일부**다 (center-pivot 의 scale-불변 중앙 인코딩). padding 보조량 — 변환 노드의 여백 (`margin = ceil(viewport / MIN_SCALE)`, 배율 무관 정수 px) — 은 변환 layer 합성이 content origin 을 정렬하는 데 쓰이는 별개 양이며, 단일 산출점 (`TransformState.graphicsLayerSpec` 의 `contentOriginX/Y`) 에서만 산출된다. 변환 layer translation 과 content Canvas / sub-Box origin offset 이 그 단일값을 참조하여 정확히 상쇄된다. 두 항은 **서로 다른 좌표 공간**에서 작동한다 — content Canvas / sub-Box origin offset 의 `+margin` 은 content px 공간 (layer scale 미적용), 변환 layer translation 의 `-margin` 은 같은 보조량에 layer scale 이 곱해진 screen px 공간 (`(-offset - margin) * scale`) — 이 둘이 content origin 에서 정확히 상쇄되어 `(content - offset) * scale + Px * (1 - scale)` 로 수렴한다 (§8.5.1 의 2단계 분리 — 여백 값과 무관하게 성립한다). padding 보조량은 변환 식 밖의 합성 배선 세부이며, 좌표 변환 자체는 padding 을 모른다 (pivot 항은 변환의 정의 — padding 부재 진술과 충돌하지 않는다). 분산 재계산은 금지한다. offset clamp 한계 산출 (§11.9.1 `constrainTransform`) · viewport culling · 배치 dim 의 viewport 덮개 사각형이 쓰는 가시 여유는 여백이 아니라 가시 치수 (`visibleW/H = viewport / scale`) 이며, 그 보조량도 `TransformState.visibleSize` 단일 산출점을 참조하며 자체 재계산하지 않는다 — 여백은 최소 배율의 가시 치수 이상이라 모든 배율의 가시 치수를 덮는다. 여기의 padded 치수는 §21 ⑧ 의 예산으로 절사된 **노드 치수**이며, 여백 · 가시 치수와 cumulative content size 원값 자체는 절사되지 않는다.
 
 > 변환 식에 padding 보조량이 없으므로 panning 시 viewport 가장자리에 그려지지 않은 빈 영역 (underdraw) 이 노출될 수 있으며, 그 처리는 "배경을 viewport 전체로 칠하기" 또는 "offset clamp 여유 조정" 으로 수행한다 (좌표 변환 식을 오염시키지 않는다). underdraw 무발생의 시각 검증은 구현 단계 게이트 영역이며, 본 계약은 처리 방식만 박는다.
 
-**INV-D — center-pivot 모델**: Screen zoom/pan 합성의 변환 layer pivot 은 viewport 중앙 screen point `(Px, Py) = (viewport.w/2, viewport.h/2)` 를 layer-local px 로 그대로 준 값으로 고정한다 (center-pivot — 변환 노드가 viewport 좌상단에 놓이므로 layer-local 과 화면이 같은 점). pinch zoom 의 centroid 보정은 `TransformState.zoom` 의 newOffset 산식이 offset 으로 흡수하나 (centroid → offset 전환), scale 변동 시 화면 중앙에 놓인 content 점을 화면 중앙에 고정하는 scale-불변 중앙 기준점 `(Px, Py)` 는 변환 layer pivot 으로 인코딩된다. 정변환 (변환 layer / `contentToScreen` / `withViewportTransform`) 과 역변환 (`screenToContent`) 이 동일 pivot `(Px, Py)` 를 공유한다 — forward `screen = (content - offset)*scale + Px*(1-scale)`, inverse `content = (screen - Px*(1-scale))/scale + offset` (§8.6.1). 화면 중앙 고정점 `c* = offset + Px` 가 모든 scale 에서 화면 `Px` 에 불변이며, pivot 항을 누락한 origin=0 모델 (`TransformOrigin(0,0)`) 은 zoom-out 시 content 중심을 화면 좌상단으로 collapse 시키므로 채택하지 않는다. center-pivot screen point `(Px, Py)` 의 SSoT 는 presentation 측 `ViewportPivot.center(viewportSize) = (w/2, h/2)` 이며 (역변환 provider / zoom centroid / culling / clamp 공유), forward Domain 측은 `graphicsLayerSpec.originScreenX/Y` 가 동일 `w/2` 를 산출한다 — 두 산출이 동일 산식을 인코딩하되 동치 property 가 분열을 차단한다. center-pivot pivot 을 공급하는 origin provider 는 활성 유지가 필수다 (폐기하면 origin=0 collapse 회귀). pivot 은 layer-local px 라 §21 ⑧ 의 예산 절사(노드 치수)와 무관하다.
+**INV-D — center-pivot 모델**: Screen zoom/pan 합성의 변환 layer pivot 은 viewport 중앙 screen point `(Px, Py) = (viewport.w/2, viewport.h/2)` 를 layer-local px 로 그대로 준 값으로 고정한다 (center-pivot — 변환 노드가 viewport 좌상단에 놓이므로 layer-local 과 화면이 같은 점). pinch zoom 의 centroid 보정은 `TransformState.zoom` 의 newOffset 산식이 offset 으로 흡수하나 (centroid → offset 전환), scale 변동 시 화면 중앙에 놓인 content 점을 화면 중앙에 고정하는 scale-불변 중앙 기준점 `(Px, Py)` 는 변환 layer pivot 으로 인코딩된다. 정변환 (변환 layer / `contentToScreen`) 과 역변환 (`screenToContent`) 이 동일 pivot `(Px, Py)` 를 공유한다 — forward `screen = (content - offset)*scale + Px*(1-scale)`, inverse `content = (screen - Px*(1-scale))/scale + offset` (§8.6.1). 화면 중앙 고정점 `c* = offset + Px` 가 모든 scale 에서 화면 `Px` 에 불변이며, pivot 항을 누락한 origin=0 모델 (`TransformOrigin(0,0)`) 은 zoom-out 시 content 중심을 화면 좌상단으로 collapse 시키므로 채택하지 않는다. center-pivot screen point `(Px, Py)` 의 SSoT 는 presentation 측 `ViewportPivot.center(viewportSize) = (w/2, h/2)` 이며 (역변환 provider / zoom centroid / culling / clamp 공유), forward Domain 측은 `graphicsLayerSpec.originScreenX/Y` 가 동일 `w/2` 를 산출한다 — 두 산출이 동일 산식을 인코딩하되 동치 property 가 분열을 차단한다. center-pivot pivot 을 공급하는 origin provider 는 활성 유지가 필수다 (폐기하면 origin=0 collapse 회귀). pivot 은 layer-local px 라 §21 ⑧ 의 예산 절사(노드 치수)와 무관하다.
 
 **INV-E — round-trip 가역성**: `content → screen → content == content` 및 `screen → content → screen == screen` 항등이 부동소수 오차 한계 안에서 성립한다 (§8.6.1 증명). 가역성의 토대는 forward 와 inverse 가 **동일 pivot `(Px, Py)` 를 고정 공유**한다는 점이다 — pivot 항 `Px * (1 - scale)` 이 forward 에서 더해지고 inverse 에서 정확히 같은 양으로 빼지므로 round-trip 에서 소거된다. viewport size 는 pivot `(Px, Py) = (viewport.w/2, viewport.h/2)` 를 통해 변환식에 등장하나, forward/inverse 가 동일 pivot 을 공유하는 한 가역성은 viewport size / padding 보조량 / page 수와 **무관하게** 유지된다 (INV-C 의 padding 식 부재 + 공유 pivot 고정이 가역성을 구조적으로 보장). 가역성은 주석이 아니라 property 로 강제하며, scale ∈ [`MIN_SCALE`, `MAX_SCALE`] 전 범위 / offset 임의 / 공유 pivot `(Px, Py)` 그리드에서 검증한다 (property test 인프라 도입은 별개 검증 트랙 — §7.2).
 
@@ -1439,21 +1439,21 @@ PageViewport 의 산출 책임은 외부 (ViewportCalculator — `ViewportManage
 
 | 소비자 | ViewportCalculator | InputCoordinateResolver |
 |--------|:------------------:|:-----------------------:|
-| EditorCanvas (렌더링 viewport 산출 + content size + 초기/점프/추종/되돌림/방향 전환/화면 유지 배치 + 재-clamp — 주 책임) | O (주 — 12 메서드 전부) | O (부 — `pageOriginContentPx`, 도형 liveShape 프리뷰 owner 원점 주입 + 선택 도형/이미지 ephemeral 렌더 레이어 owner 원점 주입 + 이미지 배치 고스트 원점 + 커서 추종 트리거 키의 원점 주축 성분 / `pageLocalEmuToScreenPx`, element · 텍스트 컨텍스트 메뉴 anchor 정변환 + 스포이드 그림 provider 의 고를 영역 — §12.4 / `captureViewportAnchor`, 뷰포트 이탈 시점의 앵커 캡처 — §24.3 — 와 방향 전환 직전 화면 중앙 캡처 — §25 / `captureViewportAnchorOn`, 페이지 명령 직전 화면 중앙 캡처 — §24.8) |
+| EditorCanvas — 캔버스 본문과 캔버스가 쥔 뷰포트 중재기 (렌더링 viewport 산출 + content size — 본문 / 초기/점프/추종/되돌림/방향 전환/화면 유지 배치 + 재-clamp — 중재기, 주 책임) | O (주 — 12 메서드 전부) | O (부 — `pageOriginContentPx`, 도형 liveShape 프리뷰 owner 원점 주입 + 선택 도형/이미지 ephemeral 렌더 레이어 owner 원점 주입 + 이미지 배치 고스트 원점 + 커서 추종 트리거 키의 원점 주축 성분 / `pageLocalEmuToScreenPx`, element · 텍스트 컨텍스트 메뉴 anchor 정변환 + 스포이드 그림 provider 의 고를 영역 — §12.4 / `captureViewportAnchor`, 뷰포트 이탈 시점의 앵커 캡처 — §24.3 — 와 방향 전환 직전 화면 중앙 캡처 — §25 / `captureViewportAnchorOn`, 페이지 명령 직전 화면 중앙 캡처 — §24.8) |
 | EditorInputLayer (터치 좌표 변환 — 주 책임) | O (부 — `constrainTransform` 단독, pan/pinch cascade 매 step) | O (주 — 역·정변환 + element 재귀속의 원점 차 `pageOriginDeltaEmu` + 조작 중 element band 의 최근접 해상 `screenPixelToNearestPageLocalEMU` + `axis` — 교차축 게이트 · 입력 세션 재시작 키) |
 | InkPreviewLayer (진행 중 손글씨 stroke / ERASER 커서 프리뷰 — §18.1) | — | O (주 — `pageOriginContentPx` 직접 호출, 레이어 내부 해석. owner 원점 캐시의 키에 `axis`) |
 
 두 주 소비자 모두 자신의 주 책임 interface 외에 상대 interface 도 일부 사용합니다. EditorInputLayer 는 `constrainTransform` 하나만을 목적으로 `ViewportCalculator` 에 의존하며 (12 메서드 중 다른 메서드는 쓰지 않음), EditorCanvas 는 owner 원점 주입 · 배치 고스트 원점 · 커서 추종 트리거 키의 주축 성분 산출에 `InputCoordinateResolver.pageOriginContentPx` 를, 컨텍스트 메뉴 anchor 배치와 스포이드 그림 provider 의 고를 영역 산출에 `pageLocalEmuToScreenPx` 를, 뷰포트 이탈 시점의 앵커 캡처와 방향 전환 직전의 화면 중앙 캡처에 `captureViewportAnchor` 를 사용합니다. **InkPreviewLayer 는 예외로 resolver 를 생성 인자로 직접 주입받아 레이어 안에서 owner 원점을 해석합니다** — 진행 중 stroke 의 per-point 갱신이 EditorCanvas 재구성을 유발하지 않게 하기 위한 배치이며, 산출원은 EditorCanvas 경로와 동일한 `pageOriginContentPx` 하나입니다 (SSoT 는 하나). 이 교차 의존은 ISP 순도를 완전히 만족시키지 않는 **수용된 긴장**입니다 — 구현체가 `ViewportManagerImpl` 단일이라 인터페이스 추가 분할의 LSP 대체 후보가 없고, 분할 시 DI 등록·양쪽 배선·테스트 fake 가 3중화되는 비용이 ISP 순도보다 크다고 판단해 분할하지 않습니다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageOriginContentPx` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageLocalEmuToScreenPx` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:captureViewportAnchor` · `app/src/main/java/com/starpiece/docunote/di/EditorDependencies.kt:viewportCalculatorFor` · `app/src/main/java/com/starpiece/docunote/di/EditorDependencies.kt:inputCoordinateResolverFor`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageOriginContentPx` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageLocalEmuToScreenPx` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:captureViewportAnchor` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorDependencies.kt:viewportCalculatorFor` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorDependencies.kt:inputCoordinateResolverFor`
 
 #### 11.9.1 ViewportCalculator [계약]
 
-EditorCanvas 가 주로 의존하는 viewport 산출 + cumulative content size · fit 상자 산출 + 초기/점프/추종·되돌림/방향 전환·화면 유지 배치 transform 산출 + transform clamp (`constrainTransform` · `constrainTransformKeepingCenterAxis`) interface (12 메서드 + `axis`). `constrainTransform` 의 직접 호출자는 **둘**, 직접 호출 사이트는 **셋**입니다. **EditorInputLayer** 는 pan/pinch 제스처 매 step 의 `TransformState.zoom`/`pan` cascade 직후 1 곳에서 호출합니다. **EditorCanvas** 안의 직접 호출 사이트는 **2 곳**입니다.
+EditorCanvas 가 주로 의존하는 viewport 산출 + cumulative content size · fit 상자 산출 + 초기/점프/추종·되돌림/방향 전환·화면 유지 배치 transform 산출 + transform clamp (`constrainTransform` · `constrainTransformKeepingCenterAxis`) interface (12 메서드 + `axis`). `constrainTransform` 의 직접 호출자는 **둘**, 직접 호출 사이트는 **셋**입니다. **EditorInputLayer** 는 pan/pinch 제스처 매 step 의 `TransformState.zoom`/`pan` cascade 직후 1 곳에서 호출합니다. **뷰포트 중재기**(편집 캔버스가 캔버스 수명으로 쥔다 — [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §15) 안의 직접 호출 사이트는 **2 곳**입니다.
 
-1. **재-clamp write effect** — 문서·viewport 기하가 바뀌었을 때 이미 보유한 `transformState` 를 재-clamp 합니다. `LaunchedEffect(cumulativeContentHeightPx, cumulativeContentWidthPx, viewportSize, appliedAxis)` (clamp 밴드 산출 입력의 4-키 전집합, `transformState` 자신은 키가 아니다 — 제스처·center·pageJump write 재발화 차단). 주축 clamp 밴드는 주축 누적 길이에서, 교차축 clamp 는 교차축 최대 길이에서만 파생하므로 fit 상자는 이 키 집합에 들지 않습니다. 적용 축이 키인 이유: page 가 한 장이면 두 축의 누적 치수가 같아(상하 (최대 폭, 높이 합) = 좌우 (폭 합, 최대 높이)) 방향 전환이 누적 치수로는 재발화를 일으키지 않으므로, 아래 직전 기준이 옛 축 스냅숏으로 남아 다음 교차축 크기 변화의 중심축 보정이 한 번 빠지는 것을 막습니다. 문서 축소나 viewport 리사이즈로 기존 transform 이 새 clamp 밴드 밖으로 벗어난 stale 상태를, 사용자의 다음 제스처 없이도 그 프레임 안에서 정정합니다. 방향 전환 직후의 재발화는 전환 writer 결과(이미 clamp 를 지남)에 대해 항등입니다.
+1. **재-clamp writer** — 문서·viewport 기하가 바뀌었을 때 이미 보유한 `transformState` 를 재-clamp 합니다. 발화 키는 (누적 콘텐츠 높이, 누적 콘텐츠 폭, viewport 크기, 적용 축) — clamp 밴드 산출 입력의 4-키 전집합이고, 중재기는 처리 입력에서 이 부분집합이 바뀌었을 때만 이 writer 를 실행합니다. `transformState` 자신은 키가 아닙니다 — 제스처·center·pageJump write 로 재발화하지 않습니다. 주축 clamp 밴드는 주축 누적 길이에서, 교차축 clamp 는 교차축 최대 길이에서만 파생하므로 fit 상자는 이 키 집합에 들지 않습니다. 적용 축이 키인 이유: page 가 한 장이면 두 축의 누적 치수가 같아(상하 (최대 폭, 높이 합) = 좌우 (폭 합, 최대 높이)) 방향 전환이 누적 치수로는 재발화를 일으키지 않으므로, 아래 직전 기준이 옛 축 스냅숏으로 남아 다음 교차축 크기 변화의 중심축 보정이 한 번 빠지는 것을 막습니다. 문서 축소나 viewport 리사이즈로 기존 transform 이 새 clamp 밴드 밖으로 벗어난 stale 상태를, 사용자의 다음 제스처 없이도 그 프레임 안에서 정정합니다. 방향 전환 직후의 재발화는 전환 writer 결과(이미 clamp 를 지남)에 대해 항등입니다.
 
-   **중심축 보존 보정** — 문서 교차축 최대 길이 L(상하 모드는 최대 폭, 좌우 모드는 최대 높이)이 바뀌면 다른 page 들의 원점 교차축 성분도 함께 움직입니다(§3.4). 그래서 이 effect 는 발화마다 직전 발화의 `(문서 식별자, dpi, 적용 축, 교차축 최대 길이)` 기준을 보관해 두고, 다음 다섯 조건이 **모두** 참일 때만 `constrainTransformKeepingCenterAxis` 로 교차축 offset 에 부호 있는 반-차 `(L′ − L) / 2` 를 더한 뒤 clamp 합니다 — 그 밖의 발화는 `constrainTransform` 을 그대로 직접 호출합니다.
+   **중심축 보존 보정** — 문서 교차축 최대 길이 L(상하 모드는 최대 폭, 좌우 모드는 최대 높이)이 바뀌면 다른 page 들의 원점 교차축 성분도 함께 움직입니다(§3.4). 그래서 이 writer 는 발화마다 직전 발화의 `(문서 식별자, dpi, 적용 축, 교차축 최대 길이)` 기준을 문서별 뷰포트 상태에 보관해 두고, 다음 다섯 조건이 **모두** 참일 때만 `constrainTransformKeepingCenterAxis` 로 교차축 offset 에 부호 있는 반-차 `(L′ − L) / 2` 를 더한 뒤 clamp 합니다 — 그 밖의 발화는 `constrainTransform` 을 그대로 직접 호출합니다.
 
    - 사용자 변형 래치가 서 있음 (pan·pinch·페이지 점프·커서 추종·되돌림 노출·방향 전환·화면 유지가 뷰포트를 옮긴 뒤)
    - 직전 기준과 같은 문서
@@ -1463,7 +1463,7 @@ EditorCanvas 가 주로 의존하는 viewport 산출 + cumulative content size �
 
    보정량은 원점 교차축 성분과 같은 반-차 식(§3.4)이라 편집하지 않은 page 들이 화면에서 교차축으로 움직이지 않으며, Undo·Redo 로 길이가 되돌아가면 같은 규칙이 반대 부호로 적용됩니다. 보정을 clamp **이전**에 더하므로, 문서가 끝단 여유까지 화면 교차축 안에 들어 clamp 가 교차축 중앙으로 수렴시키는 구간과 길이가 줄어 새 clamp 범위가 교차축 offset 을 묶는 구간에서는 clamp 결과가 보정값을 흡수합니다.
 
-   래치가 서지 않은 구간은 초기 center write(아래 2 항)가 새 기하 기준 초기 배치(fit 배율과 목표점)를 절대값으로 다시 쓰므로 보정하지 않습니다 — 두 writer 의 발화 조건이 서로소라, 어느 effect 가 먼저 실행되든 보정은 한 번만 적용됩니다. 문서가 바뀌면 기준을 새 문서의 현재 축 · 현재 길이로 다시 채우므로, 문서 전환 프레임은 보정하지 않고 그 문서 안의 첫 길이 변화부터 보정합니다. 키 변화로 재시작하는 뷰포트 writer effect 의 선언 순서는 방향 전환(§25) → 재-clamp(이 effect) → 페이지 점프 → 커서 추종 → 되돌림 노출 → 화면 유지(§24.8)입니다 — 화면 유지는 산출이 이미 clamp 를 지나 같은 프레임의 마지막 write 이고, 그 앞의 세 effect 는 `transformState` 를 fresh read 해 그 위에서 산출하므로(점프는 교차축을 보존하고, 추종 · 되돌림은 여백 밴드 밖인 축만 옮긴다), 같은 프레임에서 먼저 반영된 교차축 보정을 출발값으로 이어받습니다. 보정의 정확성은 이 선언 순서를 전제합니다. 초기 center write 는 캔버스 수명 동안 한 번 시작되어 입력 변화를 수집하는 effect 로 이보다 앞에 선언되지만 이 순서 밖이며, 발화 조건이 보정과 서로소라 순서가 결과를 가르지 않습니다.
+   래치가 서지 않은 구간은 초기 center write(아래 2 항)가 새 기하 기준 초기 배치(fit 배율과 목표점)를 절대값으로 다시 쓰므로 보정하지 않습니다 — 두 writer 의 발화 조건이 서로소라, 어느 writer 가 먼저 실행되든 보정은 한 번만 적용됩니다. 문서가 바뀌면 기준을 새 문서의 현재 축 · 현재 길이로 다시 채우므로, 문서 전환 프레임은 보정하지 않고 그 문서 안의 첫 길이 변화부터 보정합니다. 뷰포트 중재기의 처리 순서는 문서 전환 래치 초기화 → 방향 전환(§25) → 재-clamp(이 writer) → 페이지 점프 → 커서 추종 → 되돌림 노출 → 화면 유지(§24.8)입니다 — writer 열거의 선언 순서 하나가 이 순서이고, 한 처리에서는 키가 바뀐 writer 만 이 순서로 돕니다([ADR-0257](/Decisions/ADR-0257-편집화면뷰포트writer는중재기하나가코드에적힌순서로처리한다)). 화면 유지는 산출이 이미 clamp 를 지나 같은 처리의 마지막 write 이고, 그 앞의 세 writer 는 같은 처리 안에서 앞 writer 가 쓴 `transformState` 를 실시간으로 읽어 그 위에서 산출하므로(점프는 교차축을 보존하고, 추종 · 되돌림은 여백 밴드 밖인 축만 옮긴다), 먼저 반영된 교차축 보정을 출발값으로 이어받습니다. 보정의 정확성은 이 처리 순서를 전제합니다. 앞 writer 의 결과가 뒤 writer 의 키를 바꾸면 그 writer 는 같은 처리가 아니라 다음 composition 의 처리에서 실행됩니다. 초기 center write 는 composition 밖 상태(초기 배치 기준 크기 · 래치 등)를 관측하는 장수명 수집이 부르는 writer 로 이 순서 밖이며, 발화 조건이 보정과 서로소라 순서가 결과를 가르지 않습니다.
 2. **초기 center write** (§12.1) — `computeInitialTransform` 에 **ime inset 이전 측정 높이**(basis)와 진입 뷰포트 앵커(§24 — 없으면 null)를 넘겨 배율·목표점 offset 을 산출한 뒤, 그 결과를 **유효 viewport**(ime 축소가 반영된 높이)로 `constrainTransform` 에 1 회 통과시켜 내부 clamp 밴드까지 유효 높이에 맞춥니다 (아래 `computeInitialTransform` 의 "두 공간 규칙"). 두 높이가 같은 프레임(ime 축소량 0)에서 이 합성은 항등 연산입니다. 발화 트리거는 (기준 크기, 교차축 최대 길이, 적용 축, 사용자 변형 래치, 문서 id) 이며 — 교차축 최대 길이는 빈 문서 판정의 입력이다 — 적용 축이 트리거에 있으므로 축이 바뀐 뒤의 기준값 분기(§16 · §20 · §23)가 옛 축의 commit 을 "지금과 같은 트리거" 로 오판하지 않습니다.
 
 그 밖의 경로 — 페이지 점프·커서 추종·되돌림 노출·방향 전환·화면 유지(§16·§20·§23·§25·§24.8) — 는 `computePageJumpTransform` / `computeBringIntoViewTransform` / `computeAnchorCenteredTransform` 을 통해 `constrainTransform` 을 간접 경유합니다.
@@ -1536,7 +1536,7 @@ interface ViewportCalculator {
      * 화면 측 transform 은 본 메서드의 결과만 신뢰한다 (clamp 단일 진실 공급원).
      * offset clamp 는 content space (§8.5) 에서 작동하며, 가역 변환 (§8.6) 과 동일 content 공간 위에 있다.
      * 직접 호출자는 둘, 직접 호출 사이트는 셋이다 — EditorInputLayer (pan/pinch cascade
-     * 직후 1 곳) 와 EditorCanvas (2 곳). EditorCanvas 의 두 사이트는 재-clamp write effect
+     * 직후 1 곳) 와 뷰포트 중재기 (2 곳). 중재기의 두 사이트는 재-clamp writer
      * (문서·viewport 기하 · 적용 축 4-키 트리거, `transformState` 는 키가 아니다 — 중심축 보존
      * 보정 조건이 참인 발화는 constrainTransformKeepingCenterAxis 를 대신 경유한다) 와 초기
      * center write (computeInitialTransform 결과를 유효 viewport 로 1 회 통과시키는 clamp
@@ -1717,7 +1717,7 @@ interface ViewportCalculator {
      * 교차축 성분과 같은 식 (§3.4) — 를 더한 뒤 constrainTransform 을 그대로 통과시킨다. 새
      * 교차축 최대 길이는 본 메서드가 스스로 산출한다 (길이의 권위는 누적 크기 산출 하나).
      * 호출 여부 (사용자 변형 래치 · 같은 문서 · 같은 dpi · 같은 축 · 길이 변화) 는 호출자
-     * (EditorCanvas 재-clamp write effect, 위 1 항) 가 정하며 본 메서드 자신은 무조건 보정한다.
+     * (뷰포트 중재기의 재-clamp writer, 위 1 항) 가 정하며 본 메서드 자신은 무조건 보정한다.
      *
      * @param document 렌더링 대상 Document (새 교차축 최대 길이 산출 source).
      * @param transformState 보정 + clamp 대상 TransformState.
@@ -1738,7 +1738,7 @@ interface ViewportCalculator {
 
 `getPageViewports` 가 운반하는 원점과 `InputCoordinateResolver.pageOriginContentPx` (§11.9.2) 는 같은 인스턴스의 같은 원점 순회에서 같은 가산 순서로 나오므로 비트 단위로 같습니다 (구조 보장 — §20.5). 주축 누적 크기(상하 모드 `computeCumulativeContentHeightPx`, 좌우 모드 `computeCumulativeContentWidthPx`)는 원점이 아니라 총 길이이며, 같은 순차 가산이라 마지막 page 원점의 주축 성분에 그 page 주축 길이를 더한 값과 일치합니다 (DRY / SSoT).
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:ViewportCalculator` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:computeFitBoxPx` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:computeInitialTransform` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:computeAnchorCenteredTransform` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:constrainTransformKeepingCenterAxis` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt:constrainTransform` · `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:clampMainAxisOffset` · `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:clampCrossAxisOffset` · `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:CROSS_AXIS_EDGE_MARGIN_FACTOR` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:ContentWidthReclampDecision` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:CenterTrigger`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:ViewportCalculator` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:computeFitBoxPx` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:computeInitialTransform` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:computeAnchorCenteredTransform` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:constrainTransformKeepingCenterAxis` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt:constrainTransform` · `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:clampMainAxisOffset` · `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:clampCrossAxisOffset` · `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:CROSS_AXIS_EDGE_MARGIN_FACTOR` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorViewportArbiter.kt:ContentWidthReclampDecision` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorViewportArbiter.kt:CenterTrigger`
 
 #### 11.9.2 InputCoordinateResolver (9 이름 · 10 선언) [목표 설계]
 
@@ -1886,63 +1886,66 @@ Renderer 가 의존하는 API (Outbound) 는 §2.4 입니다.
 
 ### 12.1 ViewModel / Compose [계약]
 
-ViewModel 은 도메인 state (`StateFlow<Document>` 등) 를 보유합니다. `TransformState` (scroll / zoom / pan) 는 ViewModel 이 보유하지 않고 **EditorCanvas Composable 이 `remember { mutableStateOf(TransformState.IDENTITY) }` 로 보유하는 UI-only state** 입니다 (State Hoisting — UI 모드 상태가 Domain 에 침투하지 않음). EditorCanvas 는 ViewModel 의 도메인 state 를 collect 하고 자신이 보유한 `TransformState` 를 결합하여 ViewportCalculator + RenderingPipeline 을 호출합니다. 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas`
+ViewModel 은 도메인 state (`StateFlow<Document>` 등) 를 보유합니다. `TransformState` (scroll / zoom / pan) 는 ViewModel 이 보유하지 않고 **EditorCanvas 가 캔버스 수명으로 쥔 뷰포트 중재기(`EditorViewportArbiter`)가 State 로 보유하는 UI-only state** 입니다 (State Hoisting — UI 모드 상태가 Domain 에 침투하지 않음). 변환을 쓰는 writer 의 실행 · 순서 · 래치도 중재기가 소유합니다([UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §15). EditorCanvas 는 ViewModel 의 도메인 state 를 collect 하고 중재기가 보유한 `TransformState` 를 결합하여 ViewportCalculator + RenderingPipeline 을 호출합니다. 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvasBindings.kt:EditorCanvasSession` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorViewportArbiter.kt:EditorViewportArbiter`
 
 **호출 패턴 (의사코드)**: §6.1 의 합성 모델 (outer Box → inner Box 변환 layer → page chrome layer + content Canvas + sub-Box) 참조.
 
 ```kotlin
 @Composable
-fun EditorCanvas(
-    document: Document,                       // ViewModel 의 StateFlow<Document> 를 호출 측에서 collect 후 전달
-    renderingPipeline: RenderingPipeline,
-    viewportCalculatorFor: (PageFlowAxis) -> ViewportCalculator,           // 축 → 산출점 접근자 (§11.9 · §25)
-    inputCoordinateResolverFor: (PageFlowAxis) -> InputCoordinateResolver, // 축 → 입력 좌표 산출점 접근자
-    pageFlowAxis: PageFlowAxis = PageFlowAxis.VERTICAL, // 하향 — 호스트가 정한 유효 페이지 배열 축, 바뀌면 전환 프로토콜 (§25)
+internal fun EditorCanvas(
+    session: EditorCanvasSession,           // 편집 세션 협력자 — 편집 · 손글씨 · 도형 · 이미지 ViewModel, element 조작 묶음, 렌더 · 산출 협력자
+                                            //   (renderingPipeline · layoutEngine · shapeRenderer · imageRenderer · screenOriginalBitmaps ·
+                                            //    viewportCalculatorFor · inputCoordinateResolverFor — 축 → 산출점 접근자, §11.9 · §25)
+    document: Document,                     // ViewModel 의 StateFlow<Document> 를 호출 측에서 collect 후 전달
+    cursor: Cursor,
+    selection: Selection,
+    composingRange: Selection?,             // 하향 — 조합 중인 글자의 모델 범위 (null = 조합 없음 — 의미 값, [Editor Spec](/Specs/editor/docunote-editor-spec) §32)
+    inputMode: InputMode,
+    imeSessionActive: Boolean,              // 하향 — IME 세션 활성 축, caret 게이트 입력 ([Editor Spec](/Specs/editor/docunote-editor-spec) §18.8)
+    pageFlowAxis: PageFlowAxis,             // 하향 — 호스트가 정한 유효 페이지 배열 축, 바뀌면 전환 프로토콜 (§25)
+    pen: CanvasPenState,                    // 손가락 펜 · 펜 설정 · 지우개 끝 설정
+    elementMenu: ElementMenuBinding,        // element 메뉴 신호 · 항목 · 활성 판정 · 동작 콜백
+    textMenu: TextMenuBinding,              // 텍스트 메뉴 신호 · 항목 · 활성 판정 · 동작 콜백
+    input: CanvasInputCallbacks,            // 상향 — tap · 페이지 밖 tap · 텍스트 선택 dispatch 직전 · 직후
+    viewportRequests: ViewportRequests,     // 하향 — pageJump (§16.3) · reveal (§23) · hold (§24.8) · restoreAnchor (§24)
+    viewportCallbacks: ViewportCallbacks,   // 상향 — 요청 소진 3종 · 화면 유지 앵커 provider · 현재 페이지 · 이탈 캡처 · 스포이드 provider, 하향 IME 축소량
     modifier: Modifier = Modifier,
-    pageJumpRequest: PageId? = null,           // 하향 — 페이지 전환 단발 요청 (null = 요청 없음, §16.3)
-    onPageJumpHandled: () -> Unit = {},        // 상향 — 요청 소비 통지
-    viewportHoldRequest: ViewportHoldRequest? = null, // 하향 — 페이지 명령 뒤 화면 유지 단발 요청 (§24.8)
-    onViewportHoldHandled: () -> Unit = {}, // 상향 — viewportHoldRequest 소비 완료 통지 (§24.8)
-    onViewportAnchorProviderChanged: ((() -> ViewportHoldAnchor?)?) -> Unit = {}, // 상향 — 화면 유지 앵커 provider 등록 통지 (진입 provider · 이탈 null, §24.8)
-    onCurrentPageChanged: (PageId) -> Unit = {}, // 상향 — 파생 currentPage 변화 통지 (§16.2)
-    imeSessionActive: Boolean = true,          // 하향 — IME 세션 활성 축, caret 게이트 입력 ([Editor Spec](/Specs/editor/docunote-editor-spec) §18.8)
-    onTapOutsidePage: () -> Unit = {},         // 상향 — 페이지 사각형 밖 tap 통지 ([Editor Spec](/Specs/editor/docunote-editor-spec) §18.8·§24.5)
-    composingRange: Selection? = null,         // 하향 — 조합 중인 글자의 모델 범위, 조합 구간 표지 입력 (null = 표지 없음, [Editor Spec](/Specs/editor/docunote-editor-spec) §32)
-    restoreAnchor: ViewportAnchor? = null,     // 하향 — 초기 배치 목표점 (재열기 뷰포트 복원, null = 첫 페이지 중앙, §24)
-    onViewportAnchorCaptured: (ViewportAnchor?) -> Unit = {}, // 상향 — 이탈 캡처 판정 통지 (non-null = 기록, null = 지움, 유지는 미호출, §24.3)
-    onDocumentColorSnapshotProviderChanged: ((() -> DocumentColorSnapshot?)?) -> Unit = {}, // 상향 — 스포이드 그림 provider 등록 통지 (진입 provider · 이탈 null, §12.4)
 ) {
-    // TransformState 는 Composable 이 보유하는 UI-only state (State Hoisting, §12.1).
-    var transform by remember { mutableStateOf(TransformState.IDENTITY) }
-    val density = LocalDensity.current
-    val dpi = density.density * 160f  // §8.2
+    // TransformState 는 캔버스가 캔버스 수명으로 쥔 뷰포트 중재기가 보유하는 UI-only state (State Hoisting, §12.1).
+    val arbiter = remember { EditorViewportArbiter(observer) }
+    val dpi = DpiConstants.densityToDpi(LocalDensity.current.density)  // §8.2
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
-    // 적용 축 — 렌더 · 입력 · 파생이 모두 이 축의 인스턴스를 쓴다 (전환 프로토콜이 변환과 함께 갱신, §25)
-    var appliedAxis by remember(document.id) { mutableStateOf(pageFlowAxis) }
-    val viewportCalculator = viewportCalculatorFor(appliedAxis)
+    // 문서별 뷰포트 상태 — 적용 축(렌더 · 입력 · 파생이 모두 이 축의 인스턴스를 쓴다, 전환 writer 가 변환과 함께 갱신, §25) ·
+    //   추종 arming · 초기 배치 commit 기록 · 재-clamp 기준
+    val documentState = remember(document.id) { ViewportDocumentState(pageFlowAxis) }
+    val viewportCalculator = session.collaborators.viewportCalculatorFor(documentState.appliedAxis)
 
     // 목록 정체성 유지(같은 page · 같은 원점 · 같은 순서면 직전 인스턴스)와 파생 상태 산출은 §6.1.1 의사코드 —
     //   composition 은 결과 목록만 읽는다
-    val viewportPages: List<PageViewport> = viewportPagesState.value   // derivedStateOf { getPageViewports(document, transform, viewportSize, dpi) }
+    val viewportPages: List<PageViewport> = viewportPagesState.value   // derivedStateOf { getPageViewports(document, arbiter.transformState, viewportSize, dpi) }
 
-    // outer Box (viewport size 측정 + viewport clip) → inner Box (명시 변환 layer) → page chrome layer + content Canvas + sub-Box.
-    // 변환 layer 인자는 TransformState.graphicsLayerSpec 가 도출 (§8.6 INV-B),
-    // pivot = (originScreenX, originScreenY) layer-local px center-pivot (INV-D). 변환은 inner Box layout 블록의 배치 단계가 읽어
+    // writer 효과 — 초기 배치 수집 + 처리 효과 하나가 중재기를 부른다 (§11.9.1, UI 조립 Spec §15.2)
+    EditorViewportWriterEffects(arbiter, documentState, writerContext, writerInputs, callbacks, centerTrigger)
+    // outer Box (viewport size 측정 + viewport clip) → 콘텐츠 레이어 EditorContentLayers (inner Box 명시 변환 layer →
+    //   page chrome layer + content Canvas + sub-Box). 변환 layer 인자는 TransformState.graphicsLayerSpec 가 도출 (§8.6 INV-B),
+    //   pivot = (originScreenX, originScreenY) layer-local px center-pivot (INV-D). 변환은 inner Box layout 블록의 배치 단계가 읽어
     //   명시 layer 에 쓴다 (composition 밖 — ADR-0246, ADR-0248). 합성 구조 상세는 §6.1.1.
 }
 ```
 
-**Inbound 파라미터 3종** (`pageJumpRequest` / `onPageJumpHandled` / `onCurrentPageChanged`): 사이드바 등 외부 컴포넌트가 페이지 전환을 요청하고 EditorCanvas 내부 파생값을 통지받는 계약이며, 전부 기본값을 갖는 선택적 파라미터입니다 (기존 호출부 무강제). `pageJumpRequest` 가 non-null 이면 대상 `PageId` 로의 단발 점프 요청이며, EditorCanvas 는 요청을 소비한 직후 `onPageJumpHandled` 로 통지합니다 — clear (요청 state 를 다시 null 로 되돌리는 일) 는 요청측의 책임입니다. `onCurrentPageChanged` 는 뷰포트 중앙점을 포함하는 page (§16.2 — 주축 판정) 가 바뀔 때만 발화합니다. 이 채널을 통해서도 transform 소유는 불변입니다 — 점프는 EditorCanvas 가 보유한 `TransformState` 를 직접 갱신할 뿐, 외부가 transform 을 대신 보유하지 않습니다. 채널 프로토콜·JUMP-Y 산식·currentPage 파생 정의의 상세 계약은 §16 이 규정합니다.
+**인자 묶음**: 인자는 15개이고 기본값은 `modifier` 하나입니다 — 협력자 · 요청 · 콜백 어느 것도 생략할 수 없으므로 협력자가 빠진 조립으로 레이어나 결선이 조용히 빠지는 경로가 없습니다. 묶음은 equals 를 정의하지 않는 클래스(참조 동일성)이고, 호출자(편집 화면)가 묶음마다 그것이 담는 composition 값 전부를 키로 기억해 만듭니다([UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §14.2). 아래는 묶음 필드 가운데 뷰포트 · IME 결선의 계약입니다.
 
-**Inbound 파라미터 2종** (`imeSessionActive` / `onTapOutsidePage`): IME 세션 활성 축의 결선이며 둘 다 기본값을 갖는 선택적 파라미터입니다 (기존 호출부 무강제, 기본값은 세션 축을 갖지 않는 단독 호스팅에서 오늘과 동일한 caret 표시를 보존). `imeSessionActive` 는 caret 게이트의 입력입니다 — false 면 caret 을 그리는 Layer 가 미마운트되고, 선택 하이라이트는 이 축과 무관하게 그대로 렌더됩니다. `onTapOutsidePage` 는 페이지 사각형 밖(문서 주축 extent 밖 또는 page 의 주축 구간 안이나 교차축 회색) tap 을 상향 통지하는 콜백으로, 커서를 옮기지 않으므로 §20 커서 추종 스크롤의 대상이 아닙니다. 소유·계약 상세는 [Editor Spec](/Specs/editor/docunote-editor-spec) §18.8 이 규정합니다.
+**페이지 점프 · 현재 페이지** (`viewportRequests.pageJump` / `viewportCallbacks.onPageJumpHandled` / `viewportCallbacks.onCurrentPageChanged`): 사이드바 등 외부 컴포넌트가 페이지 전환을 요청하고 EditorCanvas 내부 파생값을 통지받는 계약입니다. `pageJump` 가 non-null 이면 대상 `PageId` 로의 단발 점프 요청이며, EditorCanvas 는 요청을 소비한 직후 `onPageJumpHandled` 로 통지합니다 — clear (요청 state 를 다시 null 로 되돌리는 일) 는 요청측의 책임입니다. `onCurrentPageChanged` 는 뷰포트 중앙점을 포함하는 page (§16.2 — 주축 판정) 가 바뀔 때만 발화합니다. 이 채널을 통해서도 transform 소유는 불변입니다 — 점프는 캔버스의 뷰포트 중재기가 보유한 `TransformState` 를 직접 갱신할 뿐, 외부가 transform 을 대신 보유하지 않습니다. 채널 프로토콜·JUMP-Y 산식·currentPage 파생 정의의 상세 계약은 §16 이 규정합니다.
 
-**Inbound 파라미터 1종** (`composingRange`): IME 조합 구간 표지의 결선이며 기본값(`null`)을 갖는 선택적 파라미터입니다 (기존 호출부 무강제 — 기본값은 표지 없음). 값은 조합 중인 글자의 모델 범위이고, EditorCanvas 는 선택 하이라이트와 같은 화면 `LayoutEngine` 질의로 그 줄 사각형을 hoist 해 조합 구간 표지 Layer(§6.1.1 · §18.1)에 넘깁니다 — 렌더 파이프라인 진입점에는 전달하지 않습니다. 범위의 판정 · 도출 · 표지 모양의 상세 계약은 [Editor Spec](/Specs/editor/docunote-editor-spec) §32 가 규정합니다.
+**IME 세션** (`imeSessionActive` / `input.onTapOutsidePage`): IME 세션 활성 축의 결선입니다. `imeSessionActive` 는 caret 게이트의 입력입니다 — false 면 caret 을 그리는 Layer 가 미마운트되고, 선택 하이라이트는 이 축과 무관하게 그대로 렌더됩니다. `onTapOutsidePage` 는 페이지 사각형 밖(문서 주축 extent 밖 또는 page 의 주축 구간 안이나 교차축 회색) tap 을 상향 통지하는 콜백으로, 커서를 옮기지 않으므로 §20 커서 추종 스크롤의 대상이 아닙니다. 소유·계약 상세는 [Editor Spec](/Specs/editor/docunote-editor-spec) §18.8 이 규정합니다.
 
-**Inbound 파라미터 2종** (`restoreAnchor` / `onViewportAnchorCaptured`): 재열기 뷰포트 복원의 결선이며 둘 다 기본값을 갖는 선택적 파라미터입니다 (기존 호출부 무강제 — 기본값은 앵커 없는 진입, 곧 첫 페이지 중앙 초기 배치와 무통지). `restoreAnchor` 는 초기 배치의 목표점 입력입니다 — 초기 center write 와 페이지 점프 · 커서 추종 · 되돌림 노출 세 기준값 분기의 재산출 갈래가 같은 값을 `computeInitialTransform` 에 넘기며(§11.9.1 · §16.3 3항), 앵커 유무를 호출부가 분기하지 않습니다. `onViewportAnchorCaptured` 는 뷰포트 이탈(`ON_PAUSE` · composition 이탈) 시점의 캡처 판정 결과를 상향 통지합니다 — non-null 은 기록, `null` 은 저장된 앵커의 지움이며, 유지 판정은 호출하지 않습니다. 이 결선으로도 transform 소유는 불변입니다 — 영속되는 것은 앵커 하나이고 `TransformState` 는 여전히 EditorCanvas 의 composition 상태이며, 앵커는 초기 배치의 입력으로만 들어옵니다. 캡처 · 해상 · 적용의 상세 계약은 §24 가 규정합니다.
+**조합 구간** (`composingRange`): IME 조합 구간 표지의 결선입니다 — `null` 은 조합 없음(표지 없음)이라는 의미 값입니다. 값은 조합 중인 글자의 모델 범위이고, EditorCanvas 는 선택 하이라이트와 같은 화면 `LayoutEngine` 질의로 그 줄 사각형을 hoist 해 조합 구간 표지 Layer(§6.1.1 · §18.1)에 넘깁니다 — 렌더 파이프라인 진입점에는 전달하지 않습니다. 범위의 판정 · 도출 · 표지 모양의 상세 계약은 [Editor Spec](/Specs/editor/docunote-editor-spec) §32 가 규정합니다.
 
-**Inbound 파라미터 1종** (`onDocumentColorSnapshotProviderChanged`): 색상 팔레트 스포이드의 결선이며 기본값을 갖는 선택적 파라미터입니다 (기존 호출부 무강제 — 기본값은 무통지). EditorCanvas 는 합성 진입 시 provider 를, 이탈 시 `null` 을 한 번씩 통지합니다. provider 는 부를 때마다 그 순간의 문서 · 가시 페이지 · `TransformState` · viewport 크기 · viewport 화면 원점으로 효과 없는 문서 그림을 새로 만듭니다(§12.4). 이 결선으로도 transform 소유는 불변입니다 — provider 는 `TransformState` 를 읽기만 합니다.
+**재열기 뷰포트 복원** (`viewportRequests.restoreAnchor` / `viewportCallbacks.onViewportAnchorCaptured`): `restoreAnchor` 는 초기 배치의 목표점 입력입니다(`null` 은 앵커 없는 진입 — 첫 페이지 중앙 초기 배치) — 초기 center write 와 페이지 점프 · 커서 추종 · 되돌림 노출 세 기준값 분기의 재산출 갈래가 같은 값을 `computeInitialTransform` 에 넘기며(§11.9.1 · §16.3 3항), 앵커 유무를 호출부가 분기하지 않습니다. `onViewportAnchorCaptured` 는 뷰포트 이탈(`ON_PAUSE` · composition 이탈) 시점의 캡처 판정 결과를 상향 통지합니다 — non-null 은 기록, `null` 은 저장된 앵커의 지움이며, 유지 판정은 호출하지 않습니다. 이 결선으로도 transform 소유는 불변입니다 — 영속되는 것은 앵커 하나이고 `TransformState` 는 여전히 캔버스 뷰포트 중재기의 상태이며, 앵커는 초기 배치의 입력으로만 들어옵니다. 캡처 · 해상 · 적용의 상세 계약은 §24 가 규정합니다.
 
-**Inbound 파라미터 3종** (`viewportHoldRequest` / `onViewportHoldHandled` / `onViewportAnchorProviderChanged`): 페이지 명령(삭제 · LAYOUT 적용) 뒤 화면 유지의 결선이며 모두 기본값을 갖는 선택적 파라미터입니다 (기존 호출부 무강제 — 기본값은 요청 없음 · 무통지). `viewportHoldRequest` 는 ViewModel 이 명령 성공 직후 내린 단발 요청이고, EditorCanvas 는 그 프레임의 커서 추종을 건너뛰고(§20.4 8 항 ⑩) 앵커를 화면 중앙에 둔 뒤 `onViewportHoldHandled` 로 소진을 통지합니다. `onViewportAnchorProviderChanged` 는 합성 진입 시 provider 를, 이탈 시 `null` 을 한 번씩 통지합니다 — 호출자(편집 화면)가 페이지 명령 dispatch 직전에 provider 를 불러 그 순간의 화면 중앙 앵커를 명령에 싣습니다. 이 결선으로도 transform 소유는 불변입니다. 상세 계약은 §24.8 이 규정합니다([ADR-0234](/Decisions/ADR-0234-페이지명령뒤커서보존과적용전화면중앙자리유지)).
+**스포이드 그림** (`viewportCallbacks.onDocumentColorSnapshotProviderChanged`): 색상 팔레트 스포이드의 결선입니다. EditorCanvas 는 합성 진입 시 provider 를, 이탈 시 `null` 을 한 번씩 통지합니다. provider 는 부를 때마다 그 순간의 문서 · 가시 페이지 · `TransformState` · viewport 크기 · viewport 화면 원점으로 효과 없는 문서 그림을 새로 만듭니다(§12.4). 이 결선으로도 transform 소유는 불변입니다 — provider 는 `TransformState` 를 읽기만 합니다.
+
+**화면 유지** (`viewportRequests.hold` / `viewportCallbacks.onViewportHoldHandled` / `viewportCallbacks.onViewportAnchorProviderChanged`): 페이지 명령(삭제 · LAYOUT 적용) 뒤 화면 유지의 결선입니다. `hold` 는 ViewModel 이 명령 성공 직후 내린 단발 요청이고, EditorCanvas 는 그 프레임의 커서 추종을 건너뛰고(§20.4 8 항 ⑩) 앵커를 화면 중앙에 둔 뒤 `onViewportHoldHandled` 로 소진을 통지합니다. `onViewportAnchorProviderChanged` 는 합성 진입 시 provider 를, 이탈 시 `null` 을 한 번씩 통지합니다 — 호출자(편집 화면)가 페이지 명령 dispatch 직전에 provider 를 불러 그 순간의 화면 중앙 앵커를 명령에 싣습니다. 이 결선으로도 transform 소유는 불변입니다. 상세 계약은 §24.8 이 규정합니다([ADR-0234](/Decisions/ADR-0234-페이지명령뒤커서보존과적용전화면중앙자리유지)).
 
 **레이어 분리의 효과**:
 
@@ -2052,7 +2055,7 @@ Renderer 는 받은 Canvas 에 그리기만 합니다 — Bitmap 생성과 WEBP_
 
 ## 16. 사이드바 페이지 전환 계약 [계약]
 
-본 절은 사이드바(페이지 썸네일 패널) 등 외부 컴포넌트가 §12.1 Inbound 파라미터 3종(`pageJumpRequest` / `onPageJumpHandled` / `onCurrentPageChanged`)으로 EditorCanvas 에 페이지 전환을 요청·통지받는 계약을 규정합니다.
+본 절은 사이드바(페이지 썸네일 패널) 등 외부 컴포넌트가 §12.1 의 페이지 점프 · 현재 페이지 결선(`viewportRequests.pageJump` / `viewportCallbacks.onPageJumpHandled` / `viewportCallbacks.onCurrentPageChanged`)으로 EditorCanvas 에 페이지 전환을 요청·통지받는 계약을 규정합니다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:computePageJumpTransform` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas`
 
@@ -2087,7 +2090,7 @@ currentPage 는 **뷰포트 중앙점을 포함하는 page** 로 정의됩니다
 
 ### 16.3 채널 프로토콜 (요청-소비-clear) [계약]
 
-§12.1 Inbound 파라미터 3종은 **요청 State 하향 + 처리/해제 콜백 상향** 프로토콜을 따릅니다.
+§12.1 의 페이지 점프 결선은 **요청 State 하향 + 처리/해제 콜백 상향** 프로토콜을 따릅니다.
 
 1. 요청측(사이드바 등)이 `pageJumpRequest` 를 대상 `PageId` 로 설정합니다.
 2. EditorCanvas 는 `viewportSize` 측정 완료 (`width > 0 && height > 0`) 를 조건으로 요청을 소비합니다 — 미측정 프레임은 **보류이며 clear 하지 않습니다**. 측정이 완료되면 `viewportSize` State 변화가 재발화를 유발하므로 별도 폴링이 불필요합니다.
@@ -2095,12 +2098,12 @@ currentPage 는 **뷰포트 중앙점을 포함하는 page** 로 정의됩니다
    - **현재 변환 갈래** — 초기 배치가 지금의 입력으로 이미 화면에 반영됐으면, 그 뒤 화면 변환을 바꾼 것은 재-clamp 뿐이므로(사용자 조작 · 점프 · 추종 · 되돌림 · 화면 유지는 래치를 세웁니다) 지금 화면에 보이는 변환이 곧 기준입니다 — "초기 배치 = 기준" 의 멱등이 재산출 값과 현재 값의 우연한 일치가 아니라 정의로 성립합니다. 발화 입력은 문서 구조(페이지 수 · 주축 길이)를 담지 않으므로, commit 뒤 앵커 페이지 앞의 페이지 구성이 바뀌어도(보이는 앞 페이지 입력의 넘침 · 새 페이지 삽입 · 앞 페이지 삭제 — 편집 명령 자체는 래치를 세우지 않습니다. 페이지 삭제 · LAYOUT 적용은 화면 유지 앵커가 있으면 그 배치 write(§24.8)가 래치를 세웁니다) 이 갈래에 남습니다. 그때 재산출하면 앵커가 새 문서 위의 다른 위치로 해상되어 화면에 보이지 않는 기준이 되기 때문입니다.
    - **재산출 갈래** — 초기 배치가 아직 commit 되지 않은 첫 프레임이거나, commit 뒤 초기 배치 기준 크기 · 문서 교차축 최대 길이 · 적용 축이 바뀌어 writer 가 곧 다시 commit 할 창입니다(문서가 바뀌면 기록도 새로 시작합니다). 재산출 값은 writer 가 곧 commit 할 값과 같으며, 초기 교차축 중앙 배치가 점프로 소실되지 않게 합니다. 적용 축이 트리거에 있으므로 방향을 바꾼 뒤 옛 축의 commit 이 "지금과 같은 트리거" 로 오판되지 않습니다(교차축 크기가 우연히 같은 경우 포함) — 다만 방향 전환 writer 가 래치를 세우므로 전환 뒤의 세 writer 는 통상 현재 변환 갈래로 갑니다. 이 갈래가 넘기는 `viewportSize` 는 초기 center write 와 같은 ime inset 이전 측정 높이(§11.9.1)이므로, 이 일치는 소프트 키보드가 표출된 상태에서도 그대로 성립합니다 — 두 지점의 기준 높이가 애초에 같기 때문입니다.
    - 앵커 없는 문서의 귀결: 래치가 거짓인 채 첫 page 의 **주축 길이만** 바뀐 뒤에도 기준은 현재 변환이라, 점프 · 추종 · 되돌림이 새 맞춤 배율로 튀지 않고 보이는 배율을 유지합니다 — 발화 입력에 첫 page 주축 길이(fit 상자의 주축 성분)가 없어 초기 배치 writer 도 다시 맞추지 않는 것과 일치합니다.
-4. `computePageJumpTransform` (§16.1) 결과를 EditorCanvas 가 보유한 `TransformState` 에 직접 반영합니다 — transform 소유는 계속 EditorCanvas 이며(§12.1), 이 write 는 pan/pinch 제스처 경로(`onViewportTransform`)를 경유하지 않습니다.
+4. `computePageJumpTransform` (§16.1) 결과를 캔버스의 뷰포트 중재기가 보유한 `TransformState` 에 직접 반영합니다 — transform 소유는 계속 중재기이며(§12.1), 이 write 는 pan/pinch 제스처 경로(`onViewportTransform`)를 경유하지 않습니다.
 5. 소비 시점에 EditorCanvas 는 초기 배치 재적용 가드를 사용자 변형과 동급으로 set 합니다 — 점프 이후의 pan/zoom 이 초기 배치로 되돌아가지 않습니다(이 set 이 빠지면 점프 직후 첫 pan 이 진입 배치로 되돌아가는 회귀가 됩니다).
 6. EditorCanvas 는 `onPageJumpHandled` 로 소비를 통지하고, 요청측은 이 통지에서 `pageJumpRequest` 를 `null` 로 되돌립니다 (clear). 동일 대상으로의 재요청(같은 page 재탭 포함)은 `null → PageId` 전이로 재발화합니다.
 7. 대상 `PageId` 가 문서에 없으면(page 삭제 등) `computePageJumpTransform` 은 no-op 으로 `currentTransform` 을 그대로 반환하고, 그래도 `onPageJumpHandled` 는 호출되어 요청은 정상 clear 됩니다 (고착 없음).
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:InitialPlacementBaseDecision` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:InitialPlacementCommitHolder`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorViewportArbiter.kt:InitialPlacementBaseDecision` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorViewportArbiter.kt:InitialPlacementCommitHolder`
 
 ### 16.4 모듈 용어 [위임]
 
@@ -2119,7 +2122,7 @@ currentPage 는 **뷰포트 중앙점을 포함하는 page** 로 정의됩니다
 
 문서를 전환하면 보유 값도 함께 리셋됩니다. 키보드 페이지 네비게이션의 기준 인덱스도 이 정책을 승계합니다 — 식별자 소실 직후의 전진/후진은 1페이지가 아니라 직전 위치 근방에서 재개됩니다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/CurrentPageIndexMapping.kt:CurrentPageIndexCache` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/CurrentPageIndexMapping.kt:CurrentPageIndexCache` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreen.kt:EditorScreen`
 
 ## 17. 관련 ADR [위임]
 
@@ -2172,7 +2175,7 @@ currentPage 는 **뷰포트 중앙점을 포함하는 page** 로 정의됩니다
 | [ADR-0168](/Decisions/ADR-0168-배치판정입력의잉크경계와선폭반영) | 배치 판정 입력의 잉크 경계와 선 폭 반영 | §5.6 `LinePaintConfigurator` 가 `strokeMiter` 를 도메인 상수(`LineInkExtent.MITER_LIMIT`)로 명시 설정하는 근거 — miter 한도를 배치 판정의 잉크 돌출 산식과 한 곳에서 정한다(값은 기본과 같아 렌더 결과 불변) |
 | [ADR-0172](/Decisions/ADR-0172-문서위아래밖포인터의연속좌표와선택핸들도달성) | 문서 위·아래 밖 포인터의 연속 좌표와 선택 핸들 도달성 | §11.9.2 "null 계약의 분리" 의 근거 — 연속 역변환 두 개는 문서 밖(상하 모드는 위·아래, 좌우 모드는 왼쪽·오른쪽)에서도 좌표를 내고, band 판정 역변환만 문서 밖 null 이다. 문서 밖 포인터를 가까운 끝 page 에 귀속하는 규칙(3항)은 최근접 해상 `screenPixelToNearestPageLocalEMU` 한 곳에 있다 |
 | [ADR-0173](/Decisions/ADR-0173-색상팔레트스포이드의효과없는문서색과팔레트창안카드) | 색상 팔레트 스포이드 — 효과 없는 문서 색 · 팔레트 창 안 세 번째 카드 · 페이지만 · 끌기와 돋보기 · 고른 뒤 격자 복귀 · 최근 색 기록 | §12.4 전체(효과 없는 문서 그림의 정의 · 캔버스 변환 호출 · 화면 매체 문맥 · 고를 영역 · null 조건)와 §3.4 의 화면 매체 `renderViewport` 소비자 둘, §12.1 의 provider 등록 파라미터, §11.9 소비자 매트릭스의 고를 영역 정변환, §19 "효과 없는 문서 그림" 용어의 근거 — 스포이드가 집는 색을 렌더 파이프라인이 그리는 문서로 정해, 형제 레이어의 화면 효과는 그림에 들지 않는다(페이지 그림자 · 테두리도 형제 레이어로 옮겨져 들지 않는다 — [ADR-0238](/Decisions/ADR-0238-렌더파이프라인은문서만그리고화면표시효과는형제레이어가그린다)) |
-| [ADR-0193](/Decisions/ADR-0193-IME조합구간표지의화면전용레이어와caret동형밑줄) | IME 조합 구간 표지의 화면 전용 레이어와 caret 동형 밑줄 | §1.4 의 위임 문구 · §6.1.1 content-anchored sub-Box 레이어 목록에 조합 구간 표지 레이어가 드는 근거, §12.1 의 `composingRange` Inbound 파라미터, §18.1 의 세 번째 소비자(같은 화면 엔진 · 같은 변환 함수), §12.4 · §19 "효과 없는 문서 그림" 의 화면 효과 목록 — 표지는 렌더 파이프라인 진입점을 거치지 않으므로 매체(PDF · 썸네일)에 나타나지 않는다 |
+| [ADR-0193](/Decisions/ADR-0193-IME조합구간표지의화면전용레이어와caret동형밑줄) | IME 조합 구간 표지의 화면 전용 레이어와 caret 동형 밑줄 | §1.4 의 위임 문구 · §6.1.1 content-anchored sub-Box 레이어 목록에 조합 구간 표지 레이어가 드는 근거, §12.1 의 조합 구간 결선(`composingRange`), §18.1 의 세 번째 소비자(같은 화면 엔진 · 같은 변환 함수), §12.4 · §19 "효과 없는 문서 그림" 의 화면 효과 목록 — 표지는 렌더 파이프라인 진입점을 거치지 않으므로 매체(PDF · 썸네일)에 나타나지 않는다 |
 | [ADR-0200](/Decisions/ADR-0200-페이지배열축의선택과영속과전환) | 페이지 배열 축(상하 / 좌우)의 선택 · 영속 · 전환 | §25 전체(축 값 · 축별 인스턴스 · 역할 사상 · 전환 writer 프로토콜 · 파생 캐시 축 키 · 입력 세션 재시작)와 §3.4 의 주축 · 교차축 원점 규칙 · §11.9 의 축 생성 인자와 `axis` · `computeFitBoxPx` · `computeAnchorCenteredTransform` · §16.1 의 주축 점프 · §16.2 의 주축 currentPage 판정 · §21 의 좌우 모드 배치의 근거 — 축은 문서 내용이 아니라 보는 방식이라 `.dnote` 밖(앱 기본값 + 문서별 사이드카)에 두고, 바꾸는 순간 화면 중앙 지점과 배율을 유지하며, 좌우 배치를 상하 배치의 거울(주축 누적 · 교차축 중심축 정렬)로 둔 결정이다. 영속 · 메뉴 · 진입 해상은 [Library Spec](/Specs/library/docunote-library-spec) · [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) 이 소유하며, PDF · 썸네일 · §8.6 의 가역 변환 계약은 이 결정의 영향을 받지 않는다 |
 | [ADR-0201](/Decisions/ADR-0201-pan경계의주축화면중앙과교차축여유중앙수렴) | pan 경계의 주축 화면 중앙 한계와 교차축 여유 중앙 수렴 | §11.9.1 "pan 경계" 규칙(주축 `[−P, C − P]` · 교차축 `s·W + 2m ≤ V` 수렴 또는 여유 pan 밴드 · `CROSS_AXIS_EDGE_MARGIN_FACTOR`)·§11.9.2 최근접 page 해상 · §16.1 의 "모든 page 가 정확히 주축 가운데" · §16.2 의 방어 갈래 · §20.3 · §24.2 · §24.4 의 clamp 관계의 근거 — 주축은 page 가장자리가 화면 중앙까지 오게 하고 교차축은 화면 교차축의 12% 여유로 중앙 수렴 · pan 하며, 화면 중앙이 문서 주축 끝값에 놓여도 이탈 캡처가 비지 않도록 가까운 끝 page 해상을 산출점에 둔 결정이다. [ADR-0076](/Decisions/ADR-0076-축소퇴화밴드의문서전체세로중앙수렴) 을 대체한다. §8.6 의 가역 변환 계약과 center-pivot 은 이 결정의 영향을 받지 않는다 |
 | [ADR-0202](/Decisions/ADR-0202-커서추종과되돌림노출의양축최소이동) | 커서 추종 · 되돌림 노출의 양축 최소 이동 | §20 전체의 2D 산식(`FOLLOW-2D` · `bringRectIntoViewOffset`)·§20.1 트리거 키의 주축 원점 성분 · §20.6 여백의 축별 분모 · §23.3 의 2D 배치의 근거 — 두 페이지 배열 축 모두에서 대상 사각형을 축마다 같은 여백 밴드 규칙으로 최소 이동시키고(둘 다 이탈하면 시작 변 우선), 페이지 점프만 교차축을 보존하기로 한 결정이다. 세로 성분의 산식은 `FOLLOW-Y′` 그대로다. [ADR-0145](/Decisions/ADR-0145-폭이다른페이지의가로중심축정렬과페이지원점2D단일권위) 6항과 [ADR-0130](/Decisions/ADR-0130-UndoRedo프레임의뷰포트배치소유를커서추종에서되돌림노출로이전) 의 가로 위치 보존 부분을 대체한다 |
@@ -2184,7 +2187,7 @@ currentPage 는 **뷰포트 중앙점을 포함하는 page** 로 정의됩니다
 | [ADR-0230](/Decisions/ADR-0230-편집비트맵캐시는편집세션해제때비운다) | 편집 비트맵 캐시는 편집 세션 해제 때 비운다 | §9 머리 · §9.3 비트맵 캐시가 비는 경로에 편집 세션 해제가 드는 근거 — 호출자는 편집 ViewModel 해제 하나이고 Activity 재생성 · PDF · 썸네일 스택은 무관하다(적용 형태 1 · 2항 부분 대체 — ADR-0249) |
 | [ADR-0249](/Decisions/ADR-0249-편집이미지비트맵캐시는지금편집세션의해제에서만전부비운다) | 편집 이미지 비트맵 캐시는 지금 편집 세션의 해제에서만 전부 비운다 | §9 머리 · §9.3 수명 · §26 이미지 비트맵 항의 편집 세션 시작 · 해제와 화면 요청의 세션 표지 — 다음 세션이 시작한 뒤 온 앞 세션의 해제는 그 세션 요청과 LRU 만 놓는 근거 |
 | [ADR-0233](/Decisions/ADR-0233-페이지단위명령의대상은사이드바하이라이트페이지) | 페이지 단위 명령의 대상은 사이드바 하이라이트 페이지 | §16.5 "명령 대상은 표시값을 따른다" 의 근거 — 하이라이트 판정(§16.2)은 그대로이고, 사이드바가 그리는 1-based 사상값이 페이지 삭제 · LAYOUT · 새 페이지 삽입의 대상으로 ViewModel 에 통지된다 |
-| [ADR-0234](/Decisions/ADR-0234-페이지명령뒤커서보존과적용전화면중앙자리유지) | 페이지 명령 뒤 커서 보존과 적용 전 화면 중앙 자리 유지 | §24.8 전체(앵커 · 채널 · 배치 effect)와 §20.1 제외 경로 · §20.4 8 항 ⑩ · §12.1 Inbound 3종 · §11.9.1 선언 순서의 근거 |
+| [ADR-0234](/Decisions/ADR-0234-페이지명령뒤커서보존과적용전화면중앙자리유지) | 페이지 명령 뒤 커서 보존과 적용 전 화면 중앙 자리 유지 | §24.8 전체(앵커 · 채널 · 배치 writer)와 §20.1 제외 경로 · §20.4 8 항 ⑩ · §12.1 화면 유지 결선 · §11.9.1 처리 순서의 끝(화면 유지)의 근거 |
 | [ADR-0235](/Decisions/ADR-0235-프레임시간측정은Macrobenchmark와비디버그profileable측정빌드로한다) | 프레임 시간 측정은 Macrobenchmark 와 비디버그 · profileable 측정 빌드로 한다 | §10.1 Screen frame time 행이 지목하는 측정의 수단 — 화면 프레임 수치는 release 와 같은 코드(R8 없음)의 비디버그 측정 빌드에서 잰 것만 판정에 쓴다. 측정은 편집 화면 콘텐츠 Canvas 의 `renderViewport` 호출 횟수를 trace 구간으로 세지만, 그 구간은 Renderer 밖(호출부)에 있어 §3.4 의 진입점 계약 · 매체 무관성은 이 결정의 영향을 받지 않는다 |
 | [ADR-0236](/Decisions/ADR-0236-120Hz목표판정은시나리오별frameOverrunMsP95와측정중120Hz유지다) | 120Hz 목표의 판정은 시나리오별 frameOverrunMs P95 ≤ 0 이고, 측정 중 120Hz 유지가 전제다 | §10.1 Screen frame time 행의 판정 정의 — "프레임 예산 8.3 ms" 를 프레임 CPU 시간이 아니라 표시 데드라인 초과량의 시나리오별 P95 로 읽는다. §6.1 표의 목표 frame time 행은 §10.1 을 지목만 한다 |
 | [ADR-0237](/Decisions/ADR-0237-프레임측정은게이트가아니고기준선과성능이슈AC와요청시에만잰다) | 프레임 측정은 게이트가 아니고 기준선과 성능 이슈 AC 와 요청 시에만 잰다 | §10 의 목표가 렌더 변경의 완료 조건이 아님의 근거 — §10.2 최적화 기법의 적용 여부는 측정 기준선이 아니라 각 성능 이슈가 정한다 |
@@ -2198,6 +2201,7 @@ currentPage 는 **뷰포트 중앙점을 포함하는 page** 로 정의됩니다
 | [ADR-0251](/Decisions/ADR-0251-메모리품질목표의지표는Library유휴대비증분PSS이고수치는기준선뒤에정한다) | 메모리 품질 목표의 지표는 Library 유휴 대비 증분 PSS 이고 수치는 기준선 뒤에 정한다 | §10.1 메모리 사용량 행의 지표 — 전체 앱 PSS 절대값이 아니라 증분이고, 상한 수치를 기준선 뒤에 정한 근거 |
 | [ADR-0252](/Decisions/ADR-0252-메모리측정은dumpsysmeminfo와반복전후힙덤프의호스트비교로한다) | 메모리 측정은 dumpsys meminfo 와 반복 전후 힙 덤프의 호스트 비교로 한다 | §10.1 메모리 사용량 행의 측정 수단 — 측정이 게이트가 아니어서 §10 의 메모리 목표도 렌더 변경의 완료 조건이 아니다 |
 | [ADR-0254](/Decisions/ADR-0254-pagelocal좌표를content픽셀에놓는위치계산은공개위치합성함수하나가맡는다) | page-local 좌표를 content 픽셀에 놓는 위치 계산은 공개 위치 합성 함수 하나가 맡는다 | §1.5 page-local 행 · §8.5 권위 칸 · §8.5.1 화면 레이어의 위치 합성 · §23.4 사각형 항의 근거 — 화면 레이어가 page 원점 가산과 EMU → px 환산을 손으로 조립하지 않고 원점 · dpi 를 인자로 받는 순수 함수 한 번으로 놓는다 |
+| [ADR-0257](/Decisions/ADR-0257-편집화면뷰포트writer는중재기하나가코드에적힌순서로처리한다) | 편집 화면 뷰포트 writer 는 중재기 하나가 코드에 적힌 순서로 처리한다 | §11.9.1 1 항의 처리 순서 · 재-clamp writer 발화 키, §12.1 변환 보유자, §24.8 배치 writer · §25.4 처리 순서 |
 | [ADR-0255](/Decisions/ADR-0255-렌더경로의dpi는매체문맥하나에서읽고렌더러는dpi를생성인자로받지않는다) | 렌더 경로의 dpi 는 매체 문맥 하나에서 읽고 렌더러는 dpi 를 생성 인자로 받지 않는다 | §1.5 · §8.2 의 dpi 출처 · §5.3 경로 캐시 key 의 dpi · §5.3 · §5.4 chrome 진입점의 매체 문맥 · §9.1 래스터 풀 소유(텍스트 renderer 가 매체 문맥 dpi 로 — 인스턴스 축 유지) · §23.4 단일 dpi 의 근거 |
 
 ---
@@ -2271,7 +2275,7 @@ owner 는 **입력 시작 시점의 first-hit band 가 1회 각인**되고 진�
 | 교차축 여유 | pan 경계 교차축 끝단에서 문서 변과 화면 변 사이에 보이는 회색의 화면 폭 — `CROSS_AXIS_EDGE_MARGIN_FACTOR × 화면 교차축 길이`, 비율은 독립 상수 0.12 다 (§11.9.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:CROSS_AXIS_EDGE_MARGIN_FACTOR` |
 | 최근접 해상 | 포인터를 가장 가까운 page 에 귀속하는 좌표 해상 — 문서 주축 구간 안이면 소속 page, 밖이면 주축 부호로 첫 · 마지막 page 에 붙이고 점은 그 page 사각형으로 clamp 한다. 뷰포트 이탈 캡처와 조작 중 element 의 band 판정이 쓴다 (§11.9.2) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:screenPixelToNearestPageLocalEMU` |
 | 방향 전환 | 유효 축이 바뀔 때 화면 중앙이 가리키던 page 위 지점을 새 배치의 화면 중앙에 두고 배율을 유지하는 단발 뷰포트 전환 — 문서 편집이 아니며 사용자 변형 래치를 세운다 (§25) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:computeAnchorCenteredTransform` |
-| 추종 억제 표지 | 방향 전환 writer 가 새 축에서의 커서 추종 키를 남겨 두는 일회성 표지 — 추종 effect 가 같은 키를 관측하면 소비하고 write 하지 않는다. 전환만으로 키가 바뀌어 추종이 전환 결과를 덮는 것을 막는다 (§20.4 · §25) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:CaretFollowKey` |
+| 추종 억제 표지 | 방향 전환 writer 가 새 축에서의 커서 추종 키를 남겨 두는 일회성 표지 — 추종 writer 가 같은 키를 관측하면 소비하고 write 하지 않는다. 전환만으로 키가 바뀌어 추종이 전환 결과를 덮는 것을 막는다 (§20.4 · §25) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorViewportArbiter.kt:CaretFollowKey` |
 
 ---
 
@@ -2311,7 +2315,7 @@ owner 는 **입력 시작 시점의 first-hit band 가 1회 각인**되고 진�
 
 **비발화 목록** (키가 변하지 않아 평가 자체가 없음): pan / zoom, 사이드바 페이지 점프, 커서를 옮기지 않는 페이지 네비게이션, 손글씨·도형·이미지 편집 — 이들의 **되돌림·다시 실행** 프레임에서는 §23 이 뷰포트를 배치합니다. IME 세션 **전이**([Editor Spec](/Specs/editor/docunote-editor-spec) §18.8)는 caret rect 를 바꾸지 않으므로 키가 변하지 않아 비발화입니다. 방향 전환은 키를 바꿀 수 있으나 위 억제 표지가 그 평가를 write 없이 끝냅니다. 페이지 삭제 · LAYOUT 적용도 키를 바꿀 수 있으나 위 화면 유지 제외가 그 프레임을 write 없이 끝냅니다. **Undo·Redo 프레임은 본 절의 대상이 아닙니다** — 그 프레임의 뷰포트 배치는 §23 의 되돌림 지점 노출이 전담하며, 복원된 caret 의 이동은 추종의 계기가 되지 않습니다(§20.4 8 항 ⑨). 세션 활성 여부는 여전히 추종의 억제 조건이 아닙니다 — caret 이 그려지지 않는 것은 렌더 게이트일 뿐이며, 세션 비활성 중의 다른 caret 이동 경로는 그대로 발화합니다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:CaretFollowKey`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorViewportArbiter.kt:CaretFollowKey`
 
 ### 20.2 여백 밴드 술어 [계약]
 
@@ -2350,7 +2354,7 @@ insetEnd      = visibleStart + visibleLen - p
 
 **§16.1 과의 원리 분리**: `JUMP-MAIN` (§16.1) 은 목표점이 pivot 과 같아 pivot 항이 양변에서 약분되어 **scale 무관**입니다. `FOLLOW-2D` 의 목표점은 **여백 밴드**(§20.6)의 **가장자리**라 pivot 항이 약분되지 않습니다 — 산식은 **scale 의존**이며 (여백 `p` 자신도 `/ scale` 로 content 축에 환산됩니다), `scale = 1` 에서만 `rectStart - p` / `rectEnd + p - V` 로 단순해집니다. 두 배치는 재사용 관계가 아니라 목표점이 다른 별개 산식입니다. `scale = 1` 단독 오라클은 pivot 항을 누락한 구현도 통과시키므로, 산식의 순수 단위 검증은 배율 1·확대·축소 세 값을 함께 고정합니다 ([ADR-0072](/Decisions/ADR-0072-커서추종의edge정렬채택과페이지점프세로중앙의원리분리)).
 
-**출발점 무관성**: 정렬값에 출발 offset 이 남지 않습니다 (술어에만 쓰입니다). 같은 프레임에 다른 뷰포트 write (재-clamp·페이지 점프) 가 함께 일어나도 최종값이 선언 순서와 무관하게 수렴하는 근거입니다.
+**출발점 무관성**: 정렬값에 출발 offset 이 남지 않습니다 (술어에만 쓰입니다). 같은 프레임에 다른 뷰포트 write (재-clamp·페이지 점프) 가 함께 일어나도 최종값이 writer 처리 순서와 무관하게 수렴하는 근거입니다.
 
 **clamp 경유 불변식**: 산출 결과는 예외 없이 `constrainTransform` (§11.9.1) 을 경유합니다.
 
@@ -2371,14 +2375,14 @@ insetEnd      = visibleStart + visibleLen - p
 
 1. **base 분기** — §16.3 3항과 같은 판정 술어(`InitialPlacementBaseDecision`)로 기준을 고릅니다 — 사용자 변형이 있었거나 초기 배치가 지금의 발화 입력으로 이미 commit 됐으면 현재 `TransformState` 를, 아니면 `computeInitialTransform` 결과(진입 뷰포트 앵커 포함)를 기준으로 삼습니다. 재산출 갈래는 초기 중앙 배치가 추종으로 소실되지 않게 하고, 현재 변환 갈래는 복원 직후 앵커 앞 페이지 구성이 바뀌어도 추종이 화면에 보이는 변환에서 최소 이동하게 합니다 ([ADR-0156](/Decisions/ADR-0156-래치거짓구간기준변환의초기배치반영판정)). 재산출 갈래가 넘기는 `viewportSize` 도 §16.3 3항과 같은 ime inset 이전 측정 높이(§11.9.1)이므로, 소프트 키보드 표출 중에도 재산출 값이 초기 center write 가 commit 할 값과 같습니다.
 2. **같은 base** — 여백 밴드 술어(§20.2)와 write 는 같은 base 위에서 이뤄집니다.
-3. **직접 반영** — 산출 결과는 EditorCanvas 가 보유한 `TransformState` 에 직접 반영되며 pan/pinch 제스처 경로를 경유하지 않습니다 (transform 소유는 계속 EditorCanvas, §12.1).
+3. **직접 반영** — 산출 결과는 캔버스의 뷰포트 중재기가 보유한 `TransformState` 에 직접 반영되며 pan/pinch 제스처 경로를 경유하지 않습니다 (transform 소유는 계속 중재기, §12.1).
 4. **즉시 대입** — 단일 프레임 즉시 대입이며 애니메이션·보간 상태를 두지 않습니다.
 5. **동일값 무write·무래치** — 산출 결과가 base 와 같으면 (두 축 모두 여백 밴드 안 · pan 경계가 정렬 목표를 현재 값으로 되돌림 — 예: 교차축 중앙 수렴) write 도 래치도 하지 않습니다. 무동작 프레임에 사용자 변형 의미를 부여하면 이후 재측정 (분할 화면 진입 등) 의 초기 배치가 영구 소진됩니다.
 6. **래치** — write 가 실제로 일어난 프레임에서만 초기 배치 재적용 가드를 사용자 변형과 동급으로 set 합니다 (§16.3 5항과 동형). 사용자가 뷰포트를 옮긴 뒤에도 **첫 입력이 즉시 추종**하며, 억제 상태나 억제 창을 두지 않습니다 ([ADR-0071](/Decisions/ADR-0071-커서추종스크롤의트리거범위와포인터배치제외)) — 방향 전환의 억제 표지(§20.1)는 전환 프레임 한 번의 키 변화에만 걸리는 일회성 값이며 억제 창이 아닙니다.
 7. **dispatch 비관여** — 추종은 `EditorCommand` 를 신설하지 않고 편집 명령 진입점을 경유하지 않습니다. 문서 모델·Undo 이력·문서 버전·자동 저장 dirty 어디에도 영향이 없습니다.
-8. **무동작 규칙의 순서** — 평가 본문은 다음 10 규칙을 이 순서로 통과할 때만 write 에 도달합니다. ① 키 미해상(caret 미해상 — §20.1) ② 문서당 첫 non-null 키 관측(arming — 그 프레임의 배치 권위는 초기 배치, §20.1) ③ 포인터 배치 커서(§20.1 제외 경로) — 같은 자리에서 방향 전환 억제 표지(§20.1)가 지금 키와 같으면 write 하지 않습니다 ④ 비 `InputMode.TextInput` 모드(§20.1 모드 한정) ⑤ viewport 미측정(§20.3 no-op ①) ⑥ 산출 결과가 base 와 동일(위 5항) ⑦ 선택 활성 — 비-collapsed 선택의 `SelectionFragment` 가 비어 있지 않음(§18.1 의 `SelectionLayer` 공급원과 **같은 값**). 두 선후는 **규범**이며 재배열은 계약 위반입니다. **포인터 배치 마크와 방향 전환 억제 표지의 소진은 ① 통과 직후**입니다(둘의 관측은 ① 앞에서 함께 읽습니다) — §20.1 이 규정한 두 실패(앞당기면 중간 프레임의 미해상이 마크를 삼켜 포인터 배치가 뒤늦게 추종으로 새고, 미루면 잔류 마크가 같은 커서의 정당한 후속 rect 변화를 영구 억제)가 각각 그 앞뒤에 있습니다. **arming(②)은 ③④⑤ 세 게이트보다 앞**입니다 — 뒤로 옮기면 포인터 배치·비 `InputMode.TextInput`·미측정 프레임이 arming 을 소진하지 않아, 그 뒤에 오는 **정당한 첫 입력 프레임**이 arming 을 대신 소진하며 조용히 억제됩니다. **⑦ 은 열거의 말미**입니다 — ①~⑥ 의 선후가 규범이므로 그 사이에 끼우지 않으며, ⑥ 이 순수 산출(write 0)이라 뒤에 두어도 write 도달 여부가 달라지지 않습니다. 선택이 활성인 프레임은 caret 이 그려지지 않아 추종의 시각 목표가 없고, 그 프레임에서 정렬하면 **보이지 않는 밴드**를 향해 화면이 움직입니다. 술어는 caret 비표시 판정과 **같은 값**(선택 fragment)에서 파생합니다 — 상관이 아니라 동일이므로 한쪽만 바뀌어 어긋나지 않습니다. **⑧ 선택 드래그 진행** — 텍스트 선택 핸들 grab 또는 long-press 유지 드래그가 진행 중인 프레임([Editor Spec](/Specs/editor/docunote-editor-spec) §24.9)에도 write 를 건너뜁니다. 술어는 ⑦ 이 참조하는 선택 fragment 신호가 아니라 그 진행 자체를 EditorCanvas 가 hoist 한 별도 신호이며(추가 상태는 그 하나뿐, 새 판정 산식은 없습니다), 선택 양 끝이 교차해 통과하는 순간의 영-길이 selection 프레임에서 caret 이 잠깐 다시 그려지는 틈이 생겨도 그 틈을 계기로 화면이 움직이지 않도록 봉쇄합니다. **선택 드래그 중 뷰포트 이동은 본 절의 추종이 아니라 §22 의 write 입니다** — 정의역이 분리되며, 그 write 는 이 10 규칙의 어느 것도 거치지 않습니다. **⑨ Undo·Redo 프레임** — 되돌림 지점 노출 요청(§23)이 미소진인 프레임에는 write 를 건너뜁니다. 그 프레임의 배치 권위는 §23 에 있으며, 복원된 caret 밴드와 되돌림 영역 밴드가 다를 때(예: 여러 문단 범위의 되돌림) 두 경로가 같은 프레임에 서로 다른 목표로 write 하는 것을 막습니다. 두 경로가 같은 프레임에 순차로 쓰면 §20.3 출발점 무관성 때문에 **착지값은 대개 같아지지만**, 추종의 write 는 래치(위 6항)를 동반하므로 이 절의 "동일값 무write·무래치"(5항)가 §23 의 무이동 프레임에서 깨집니다 — ⑨ 는 그 깨짐을 막습니다. ⑧ 과 같은 **말미 추가**이며 ①~⑧ 의 선후는 재배열하지 않습니다. **⑩ 페이지 명령 화면 유지 프레임** — 화면 유지 요청(§24.8)이 미소진인 프레임에는 write 를 건너뜁니다. 그 프레임의 배치 권위는 화면 유지 effect 에 있으며, 명령이 커서를 옮기지 않았는데도(대상은 하이라이트 페이지) 커서 장 원점 이동으로 바뀐 키가 화면을 커서 장으로 끌고 가는 것을 막습니다([ADR-0234](/Decisions/ADR-0234-페이지명령뒤커서보존과적용전화면중앙자리유지)). ⑨ 와 같은 형태(fresh read · `"follow offsetY "` 채록 앞)의 **말미 추가**이며 ①~⑨ 의 선후는 재배열하지 않습니다.
+8. **무동작 규칙의 순서** — 평가 본문은 다음 10 규칙을 이 순서로 통과할 때만 write 에 도달합니다. ① 키 미해상(caret 미해상 — §20.1) ② 문서당 첫 non-null 키 관측(arming — 그 프레임의 배치 권위는 초기 배치, §20.1) ③ 포인터 배치 커서(§20.1 제외 경로) — 같은 자리에서 방향 전환 억제 표지(§20.1)가 지금 키와 같으면 write 하지 않습니다 ④ 비 `InputMode.TextInput` 모드(§20.1 모드 한정) ⑤ viewport 미측정(§20.3 no-op ①) ⑥ 산출 결과가 base 와 동일(위 5항) ⑦ 선택 활성 — 비-collapsed 선택의 `SelectionFragment` 가 비어 있지 않음(§18.1 의 `SelectionLayer` 공급원과 **같은 값**). 두 선후는 **규범**이며 재배열은 계약 위반입니다. **포인터 배치 마크와 방향 전환 억제 표지의 소진은 ① 통과 직후**입니다(둘의 관측은 ① 앞에서 함께 읽습니다) — §20.1 이 규정한 두 실패(앞당기면 중간 프레임의 미해상이 마크를 삼켜 포인터 배치가 뒤늦게 추종으로 새고, 미루면 잔류 마크가 같은 커서의 정당한 후속 rect 변화를 영구 억제)가 각각 그 앞뒤에 있습니다. **arming(②)은 ③④⑤ 세 게이트보다 앞**입니다 — 뒤로 옮기면 포인터 배치·비 `InputMode.TextInput`·미측정 프레임이 arming 을 소진하지 않아, 그 뒤에 오는 **정당한 첫 입력 프레임**이 arming 을 대신 소진하며 조용히 억제됩니다. **⑦ 은 열거의 말미**입니다 — ①~⑥ 의 선후가 규범이므로 그 사이에 끼우지 않으며, ⑥ 이 순수 산출(write 0)이라 뒤에 두어도 write 도달 여부가 달라지지 않습니다. 선택이 활성인 프레임은 caret 이 그려지지 않아 추종의 시각 목표가 없고, 그 프레임에서 정렬하면 **보이지 않는 밴드**를 향해 화면이 움직입니다. 술어는 caret 비표시 판정과 **같은 값**(선택 fragment)에서 파생합니다 — 상관이 아니라 동일이므로 한쪽만 바뀌어 어긋나지 않습니다. **⑧ 선택 드래그 진행** — 텍스트 선택 핸들 grab 또는 long-press 유지 드래그가 진행 중인 프레임([Editor Spec](/Specs/editor/docunote-editor-spec) §24.9)에도 write 를 건너뜁니다. 술어는 ⑦ 이 참조하는 선택 fragment 신호가 아니라 그 진행 자체를 EditorCanvas 가 hoist 한 별도 신호이며(추가 상태는 그 하나뿐, 새 판정 산식은 없습니다), 선택 양 끝이 교차해 통과하는 순간의 영-길이 selection 프레임에서 caret 이 잠깐 다시 그려지는 틈이 생겨도 그 틈을 계기로 화면이 움직이지 않도록 봉쇄합니다. **선택 드래그 중 뷰포트 이동은 본 절의 추종이 아니라 §22 의 write 입니다** — 정의역이 분리되며, 그 write 는 이 10 규칙의 어느 것도 거치지 않습니다. **⑨ Undo·Redo 프레임** — 되돌림 지점 노출 요청(§23)이 미소진인 프레임에는 write 를 건너뜁니다. 그 프레임의 배치 권위는 §23 에 있으며, 복원된 caret 밴드와 되돌림 영역 밴드가 다를 때(예: 여러 문단 범위의 되돌림) 두 경로가 같은 프레임에 서로 다른 목표로 write 하는 것을 막습니다. 두 경로가 같은 프레임에 순차로 쓰면 §20.3 출발점 무관성 때문에 **착지값은 대개 같아지지만**, 추종의 write 는 래치(위 6항)를 동반하므로 이 절의 "동일값 무write·무래치"(5항)가 §23 의 무이동 프레임에서 깨집니다 — ⑨ 는 그 깨짐을 막습니다. ⑧ 과 같은 **말미 추가**이며 ①~⑧ 의 선후는 재배열하지 않습니다. **⑩ 페이지 명령 화면 유지 프레임** — 화면 유지 요청(§24.8)이 미소진인 프레임에는 write 를 건너뜁니다. 그 프레임의 배치 권위는 화면 유지 writer 에 있으며, 명령이 커서를 옮기지 않았는데도(대상은 하이라이트 페이지) 커서 장 원점 이동으로 바뀐 키가 화면을 커서 장으로 끌고 가는 것을 막습니다([ADR-0234](/Decisions/ADR-0234-페이지명령뒤커서보존과적용전화면중앙자리유지)). ⑨ 와 같은 형태(같은 처리 안 요청 읽기 · 무동작 사유 기록)의 **말미 추가**이며 ①~⑨ 의 선후는 재배열하지 않습니다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:InitialPlacementBaseDecision`(1 항 판정 술어) · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:EditorInputLayer`(⑧ 신호원 — `onSelectionDragActiveChanged`)
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorViewportArbiter.kt:InitialPlacementBaseDecision`(1 항 판정 술어) · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:EditorInputLayer`(⑧ 신호원 — `onSelectionDragActiveChanged`)
 
 ### 20.5 좌표 원천 [계약]
 
@@ -2547,7 +2551,7 @@ base 분기는 §20.4 1항과 같습니다 — 사용자 변형이 있었거나 
 
 글로우 여유의 현행 값은 **총 폭 가산 6 pt**(편측 3 pt)입니다. 닫힌 도형은 채움과 선이 별개 그리기라 선 폭 안쪽 절반이 채움 위에 한 번 더 합성되어 윤곽 띠가 내부보다 진하게 보이며, 윤곽 강조로서 정상입니다.
 
-**표시 형상을 만들지 못하면 그 요소의 표시 외접 사각형을 채웁니다** — 무발화가 아닙니다. 도형 기하가 그 종류의 최소 꼭짓점 수를 못 채우는 경우(렌더 호출은 그때 아무것도 그리지 않으므로 호출 전에 선판정합니다), 도형 renderer 가 없는 프레임, 경로를 내지 않는 펜 종류(지우개)가 이 갈래이며, 폴백 사각형은 기하 산출 시점에 함께 만들어 두어 그리기 시점에 산식을 돌리지 않습니다. 대상 요소가 여럿이면 각 요소를 같은 규칙으로 그립니다.
+**표시 형상을 만들지 못하면 그 요소의 표시 외접 사각형을 채웁니다** — 무발화가 아닙니다. 도형 기하가 그 종류의 최소 꼭짓점 수를 못 채우는 경우(렌더 호출은 그때 아무것도 그리지 않으므로 호출 전에 선판정합니다)와 경로를 내지 않는 펜 종류(지우개)가 이 갈래이며(도형 renderer 는 편집 캔버스가 늘 넘긴다), 폴백 사각형은 기하 산출 시점에 함께 만들어 두어 그리기 시점에 산식을 돌리지 않습니다. 대상 요소가 여럿이면 각 요소를 같은 규칙으로 그립니다.
 
 **기하는 한 번, 그리기는 프레임마다** — 경로·꼭짓점·폴백 사각형은 강조 대상·가시 page 목록·좌표 변환 입력이 바뀔 때만 산출하고, 프레임마다 도는 것은 알파를 곱한 그리기뿐입니다. 알파는 사각형·획·이미지 항에서는 재사용 페인트에, 도형 항에서는 스타일 사본(선 색 · 채움 색과 채움 알파)에 곱하며, 오프스크린 레이어를 잡지 않습니다.
 
@@ -2601,7 +2605,7 @@ Undo·Redo 프레임의 뷰포트 배치 권위는 **본 절에 있습니다** �
 
 본 절은 문서를 다시 열 때(Library 재진입 · 앱 재실행 뒤 재열기 · 프로세스 사망 복귀)와 구성 변경 재생성에서 마지막으로 보던 지점을 화면 중앙에 두고 시작하는 계약을 규정합니다. 복원되는 것은 **위치뿐**이며 배율은 저장값 없는 진입과 같은 fit-whole 입니다.
 
-뷰포트 변환은 여전히 EditorCanvas 의 composition 상태입니다(§12.1) — 영속되는 것은 **뷰포트 앵커**(§24.1) 하나이고, 앵커는 초기 배치의 목표점 입력으로만 들어옵니다(§24.4). 재열기와 재생성은 한 경로로 복원됩니다 — 이탈 캡처(§24.3) → 앱 수명 보유자 · 항목별 사이드카 → 새 composition 의 로드 경로 읽기 → 초기 배치 입력(§24.5). 앵커의 영속 · 수명은 [Library Spec](/Specs/library/docunote-library-spec) §15, 로드 경로의 읽기와 캡처 통지의 기록 결선은 [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §9 가 소유하며, 본 절은 앵커의 산출(캡처)과 소비(해상 · 배치)를 규정합니다. 같은 앵커 단위는 영속 없이 페이지 명령 뒤 화면 유지의 배치 입력으로도 쓰이며, 그 계약은 §24.8 이 규정합니다.
+뷰포트 변환은 여전히 편집 캔버스 뷰포트 중재기의 상태입니다(§12.1) — 영속되는 것은 **뷰포트 앵커**(§24.1) 하나이고, 앵커는 초기 배치의 목표점 입력으로만 들어옵니다(§24.4). 재열기와 재생성은 한 경로로 복원됩니다 — 이탈 캡처(§24.3) → 앱 수명 보유자 · 항목별 사이드카 → 새 composition 의 로드 경로 읽기 → 초기 배치 입력(§24.5). 앵커의 영속 · 수명은 [Library Spec](/Specs/library/docunote-library-spec) §15, 로드 경로의 읽기와 캡처 통지의 기록 결선은 [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §9 가 소유하며, 본 절은 앵커의 산출(캡처)과 소비(해상 · 배치)를 규정합니다. 같은 앵커 단위는 영속 없이 페이지 명령 뒤 화면 유지의 배치 입력으로도 쓰이며, 그 계약은 §24.8 이 규정합니다.
 
 관련 ADR: [ADR-0154](/Decisions/ADR-0154-마지막뷰포트위치의앱로컬항목별사이드카영속과위치전용복원)(앵커 단위 · 위치 전용 복원 · 캡처 판정 — 주 소유) · [ADR-0155](/Decisions/ADR-0155-잔여재생성경로뷰포트위치의재열기영속경로복원)(재생성 경로의 같은 경로 복원) · [ADR-0156](/Decisions/ADR-0156-래치거짓구간기준변환의초기배치반영판정)(래치 거짓 구간의 기준 변환) · [ADR-0201](/Decisions/ADR-0201-pan경계의주축화면중앙과교차축여유중앙수렴)(주축 끝단 캡처의 최근접 해상 · 문서 경계에 붙지 않는 착지) · [ADR-0200](/Decisions/ADR-0200-페이지배열축의선택과영속과전환)(같은 앵커를 방향 전환의 기준점으로) · [ADR-0234](/Decisions/ADR-0234-페이지명령뒤커서보존과적용전화면중앙자리유지)(같은 앵커 단위를 페이지 명령 뒤 화면 유지의 배치 입력으로 — §24.8)(§17).
 
@@ -2651,7 +2655,7 @@ EditorCanvas 는 두 시점에 앵커를 **pull 캡처**합니다 — 합성 자
 - 진입 앵커가 있는 무조작 세션은 그 앵커를 재캡처로 덮지 않습니다 — clamp 를 거친 지점이 원 앵커를 덮으면, 사용자가 움직이지 않은 세션을 거칠 때마다 뷰포트가 표류합니다.
 - 진입 앵커도 없는 무조작 세션(순수 fit-whole)은 지움을 통지합니다 — 손상돼 읽기에서 `null` 로 강등된 저장값도 여기서 정리됩니다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:ViewportAnchorCaptureDecision` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:ViewportAnchorCaptureOutcome`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorViewportArbiter.kt:ViewportAnchorCaptureDecision` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorViewportArbiter.kt:ViewportAnchorCaptureOutcome`
 
 ### 24.4 해상과 목표점 [계약]
 
@@ -2691,7 +2695,7 @@ result  = constrainTransform(document, target, viewportSize, dpi)
 - 진입 커서(문서 처음)의 caret 관측은 §20.1 억제 프레임(문서당 첫 non-null 키 관측 — arming)이 소진하므로, 커서 추종이 복원 위치를 첫 페이지로 끌어가지 않습니다.
 - 사용자 변형 래치가 선 뒤로는 앵커가 배치에 관여하지 않습니다 — 초기 배치 writer 는 쓰지 않고, 세 writer 의 기준은 현재 변환입니다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:CenterTriggerDecision` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:InitialPlacementBaseDecision`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorViewportArbiter.kt:CenterTriggerDecision` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorViewportArbiter.kt:InitialPlacementBaseDecision`
 
 ### 24.6 관측 [계약]
 
@@ -2723,7 +2727,7 @@ DEBUG 빌드에서 `EditorCanvas` 태그로 두 로그를 남깁니다 — 실�
 
 **채널** — 앵커는 명령 진입점(`deletePage` · `applyPageSettingsToCurrentPage`)에 실리고, ViewModel 은 결과가 `Success` 일 때만 연속 번호를 붙인 `ViewportHoldRequest` 로 방출한다 — 문서 · 커서와 같은 dispatch 안이라 커서 좌표가 바뀐 프레임에 요청이 이미 보인다. 다음 dispatch 진입과 문서 설치(`setDocument`)가 미소진 요청을 지운다. 소진 · 연속 번호 · 문서 전환 폐기는 되돌림 노출 채널(§23.1)과 같은 형태다.
 
-**배치 effect** — `LaunchedEffect(viewportHoldRequest, viewportSize)`, 선언 위치는 되돌림 노출 effect 뒤(§11.9.1 선언 순서의 끝 — 같은 프레임의 마지막 write):
+**배치 writer** — 발화 키는 (화면 유지 요청, viewport 크기)이고, 처리 순서는 되돌림 노출 writer 뒤(§11.9.1 처리 순서의 끝 — 같은 처리의 마지막 write):
 
 1. 요청이 없으면 무동작, viewport 미측정이면 보류(소진하지 않는다 — 측정 뒤 재발화).
 2. 내용 앵커가 있으면 지금 문서 · 화면 `LayoutEngine` 으로 재해상한다. 실패 · 없음이면 page 앵커.
@@ -2770,7 +2774,7 @@ DEBUG 빌드에서 `EditorCanvas` 태그로 두 로그를 남깁니다 — 실�
 
 편집 캔버스는 두 접근자와 호스트가 정한 **유효 축**(`pageFlowAxis`)을 받고, 자신이 소유한 **적용 축** 상태로 두 지역 산출점을 얻어 렌더 · 입력 · 파생에 씁니다. 적용 축은 문서마다 유효 축으로 시작하며(`remember(document.id)`), 유효 축과 다를 수 있는 구간은 전환 writer(§25.4)가 축과 변환을 함께 바꾸기 전까지뿐입니다. 하위 레이어(입력 레이어 · 손글씨 프리뷰 레이어 · 스포이드 그림)는 적용 축의 인스턴스를 그대로 받으며 시그니처가 축을 모릅니다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt:ViewportManagerImpl` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:axis` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:axis` · `app/src/main/java/com/starpiece/docunote/di/EditorDependencies.kt:viewportCalculatorFor` · `app/src/main/java/com/starpiece/docunote/di/EditorDependencies.kt:inputCoordinateResolverFor`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt:ViewportManagerImpl` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:axis` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:axis` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorDependencies.kt:viewportCalculatorFor` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorDependencies.kt:inputCoordinateResolverFor`
 
 ### 25.3 역할 사상 [계약]
 
@@ -2802,11 +2806,11 @@ DEBUG 빌드에서 `EditorCanvas` 태그로 두 로그를 남깁니다 — 실�
 2. **옛 축으로 캡처** — 적용 축(전환 전 축)의 산출점으로 `captureViewportAnchor(문서, 현재 변환, viewport 크기, dpi)` 를 부릅니다 — 화면 중앙의 page-local 지점(축과 무관한 값, §24.1)이며, 최근접 해상이라 화면 중앙이 주축 끝값이어도 비지 않습니다(§24.2).
 3. 캡처가 `null`(측정 전 · 빈 문서)이면 **적용 축만** 바꾸고 끝냅니다 — 그 상태의 배치는 초기 배치 writer 와 재-clamp 가 새 축으로 맡으며, 래치를 세우지 않습니다.
 4. **새 축으로 산출** — 유효 축(전환 뒤 축)의 산출점으로 `computeAnchorCenteredTransform(문서, 앵커, 현재 배율, viewport 크기, dpi)` 를 부릅니다(§11.9.1 — 앵커 해상 · 주축 끝 1 px 안쪽 · 목표점 = pivot · clamp, §24.4 와 같은 함수).
-5. **한 번에 쓰기** — 새 축에서의 추종 키를 추종 억제 표지(§20.1)로 남기고, 적용 축 = 새 축, 변환 = 4 의 결과, 사용자 변형 래치 = 참을 연속으로 씁니다. 같은 코루틴 안의 연속 쓰기라 다음 재구성은 네 값을 함께 봅니다 — **"새 축 + 옛 변환" 프레임이 없습니다**.
+5. **한 번에 쓰기** — 새 축에서의 추종 키를 추종 억제 표지(§20.1)로 남기고, 적용 축 = 새 축, 변환 = 4 의 결과, 사용자 변형 래치 = 참을 연속으로 씁니다. 한 writer 실행 안의 연속 쓰기라 다음 재구성은 네 값을 함께 봅니다 — **"새 축 + 옛 변환" 프레임이 없습니다**.
 
 - **viewport 크기** — 유효 viewport(소프트 키보드 축소 반영)를 씁니다. 전환은 페이지 점프와 같은 사용자 행동 writer 이며, ime inset 이전 기준 높이(§11.9.1 "두 공간 규칙")는 초기 배치 전용입니다.
-- **선언 순서** — 전환 writer 는 재-clamp effect 앞에 선언됩니다(§11.9.1 1 항의 writer 순서). 적용 축 키로 재발화하는 재-clamp 는 전환 결과를 입력으로 받고, 그 결과는 이미 clamp 를 지나 항등입니다. 같은 프레임의 중심축 보존 보정은 적용 축이 바뀐 프레임이라 걸리지 않습니다(§11.9.1 1 항 다섯 조건).
-- **문서 전환과 겹침** — 적용 축은 문서마다 다시 시작하므로(`remember(document.id)`) 문서 전환 프레임에서는 적용 축이 이미 유효 축이라 writer 가 무동작이고, 새 문서의 초기 배치가 그 축으로 돕니다.
+- **처리 순서** — 전환 writer 는 재-clamp writer 앞에서 처리됩니다(§11.9.1 1 항의 처리 순서). 적용 축 키로 재발화하는 재-clamp 는 전환 결과를 입력으로 받고, 그 결과는 이미 clamp 를 지나 항등입니다. 같은 프레임의 중심축 보존 보정은 적용 축이 바뀐 프레임이라 걸리지 않습니다(§11.9.1 1 항 다섯 조건).
+- **문서 전환과 겹침** — 적용 축은 문서마다 다시 시작하므로(문서별 뷰포트 상태를 문서 id 를 키로 새로 만든다) 문서 전환 프레임에서는 적용 축이 이미 유효 축이라 writer 가 무동작이고, 새 문서의 초기 배치가 그 축으로 돕니다.
 - **귀결** — 배율과 화면 중앙의 page 위 지점이 유지되고 currentPage 가 바뀌지 않습니다(§16.2). 지점이 그대로 화면 중앙에 오지 않는 경우는 두 가지이며 둘 다 캡처 · clamp 규칙의 귀결입니다 — ① 전환 전 화면 중앙이 page 밖 회색(교차축 회색 · 주축 끝)에 있으면 캡처가 가장 가까운 page 변의 점이 되어, 전환 뒤에는 그 점이 화면 중앙에 오므로 화면이 그 거리만큼 움직입니다 ② 앵커 지점이 새 배치의 문서 교차축 끝 가까이면 교차축 clamp(여유 `m`)가 그 점을 중앙에서 비켜 놓습니다.
 - **편집이 아님** — 방향 전환은 문서를 바꾸지 않습니다 — 편집 명령 · Undo 이력 · 자동 저장과 무관하며, 문서별 값의 기록은 호스트가 맡습니다([UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec)).
 - **관측** — DEBUG 빌드에서 `EditorCanvas` 태그로 `axis switch <옛 축>→<새 축> anchor page#=<순번 + 1> point=<page-local EMU> scale=<전>→<후> offset (<x>,<y>)→(<x′>,<y′>)` 를 남깁니다.
@@ -2819,10 +2823,10 @@ DEBUG 빌드에서 `EditorCanvas` 태그로 두 로그를 남깁니다 — 실�
 
 - 편집 캔버스 — 누적 크기 둘 · fit 상자 · 커서 추종 키 · 선택 도형 / 이미지 ephemeral 렌더의 owner 원점 · 이미지 배치 고스트 원점 · 그리기 중 도형의 owner 원점 · 가시 `PageViewport` 목록 · currentPage 파생. 가시 목록과 currentPage 는 전환 write 로 바뀐 변환에도 재평가되지만 같은 이유로 축을 키에 둡니다.
 - 손글씨 프리뷰 레이어 — 진행 중 획 · 지우개 커서의 owner 원점 캐시는 받은 산출점의 `axis` 를 키에 둡니다.
-- 재-clamp effect — 키에 적용 축을 둡니다(§11.9.1 1 항 — page 가 한 장이면 두 축의 누적 크기가 같아 누적 크기 키로는 재발화하지 않는다).
+- 재-clamp writer — 발화 키에 적용 축을 둡니다(§11.9.1 1 항 — page 가 한 장이면 두 축의 누적 크기가 같아 누적 크기 키로는 재발화하지 않는다).
 - 초기 배치 트리거와 중심축 보존 기준 — 초기 배치 트리거는 (기준 크기, 교차축 최대 길이, 적용 축, 래치, 문서 id), 재-clamp 의 직전 기준은 (문서 id, dpi, 적용 축, 교차축 최대 길이) 입니다 — 축이 바뀐 프레임은 "같은 배치의 교차축 크기 변화" 가 아니므로 중심축 보정이 걸리지 않고, 기준값 분기(§16.3 3항)가 옛 축의 commit 을 지금 트리거로 오판하지 않습니다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:CenterTrigger` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:ContentWidthBasis` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/InkPreviewLayer.kt:InkPreviewLayer`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorViewportArbiter.kt:CenterTrigger` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorViewportArbiter.kt:ContentWidthBasis` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/InkPreviewLayer.kt:InkPreviewLayer`
 
 ### 25.6 입력 세션 재시작과 입력 계층의 축 [계약]
 

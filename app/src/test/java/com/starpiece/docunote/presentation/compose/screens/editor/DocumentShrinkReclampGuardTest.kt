@@ -52,9 +52,9 @@ import org.robolectric.annotation.Config
 import com.starpiece.docunote.TestBodies
 
 /**
- * DOCUNOTE-264 P5 재-clamp compose 가드 — 문서·viewport 기하 변화가 [EditorCanvas] 의 재-clamp
- * write effect(`presentation/compose/screens/EditorCanvas.kt` 의 `constrainTransform` 직접
- * 호출 [androidx.compose.runtime.LaunchedEffect])를 통해 transform 을 새 clamp 밴드로 정합시키는지
+ * DOCUNOTE-264 P5 재-clamp compose 가드 — 문서·viewport 기하 변화가 편집 캔버스 뷰포트 중재기의 재-clamp
+ * writer(`presentation/compose/screens/EditorViewportArbiter.kt` 의 `constrainTransform` 직접 호출 — 누적 콘텐츠
+ * 치수 · viewport 크기 · 적용 축이 바뀐 처리에서 실행)를 통해 transform 을 새 clamp 밴드로 정합시키는지
  * 검증하는 guard-first compose 가드 (AC2, §3.8-3 ②).
  *
  * # 조립 경계 — "중간 조립"

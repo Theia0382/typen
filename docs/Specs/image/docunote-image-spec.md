@@ -838,7 +838,6 @@ fun ImageLayer(
     ownerPageOriginContentPx: PointPx?,
     mediaContext: RenderMediaContext,
     imageRenderer: ImageRenderer,
-    transformState: TransformState = TransformState.IDENTITY,
     cropPreviewActive: Boolean = false,
     scaleProvider: () -> Float,
     originalBitmapEpoch: () -> Long = { 0L },
@@ -855,17 +854,15 @@ fun ImageLayer(
 | `ownerPageOriginContentPx` | 선택 이미지 owner page 의 페이지 원점(content pixel, 가로 · 세로 2 차원 — 주축은 앞 page 주축 길이 누적, 교차축은 문서 최대 교차축 길이 중심축 정렬. 상하 배열이면 가로는 문서 최대 폭 중심축 정렬, 세로는 앞 page 높이 누적). 계약 정본은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §18 |
 | `mediaContext` | 매체(Editor / Thumbnail / PDF) 별 DPI / 색상 공간 context |
 | `imageRenderer` | 이미지 렌더러 (EditorDependencies에서 주입) |
-| `transformState` | 줌/패닝 변환 상태 (Content -> Screen 변환). IDENTITY 바인딩 |
 | `cropPreviewActive` | crop 편집 중 — committed·resize-핸들 경로 대신 편집 전용 프리뷰(full source + dim + crop 창 outline + crop 핸들)를 그린다 |
-| `scaleProvider` | 표시 시점 viewport 배율을 **draw 시점에** 읽는 lambda (기본값 없음). Canvas draw 블록이 보유한 `Density` 와 함께 읽어 핸들 chrome · crop chrome 을 해상한다 — 배율을 Composable 인자로 직접 읽으면 zoom 프레임마다 recomposition 이 발생하므로 read 지점을 draw 로 미룬다. `transformState` 와 역할이 다르다: 그 인자는 이 Layer 자신의 Canvas 변환을 끄기 위한 IDENTITY 고정이고, 배율값은 오직 chrome 크기 역보정에만 쓰인다. 기본값을 두면 배선 누락이 컴파일을 통과해 핸들이 다시 배율에 비례해 확대되므로 필수 인자다 (규격 정본은 [Editor Spec](/Specs/editor/docunote-editor-spec) §27) |
+| `scaleProvider` | 표시 시점 viewport 배율을 **draw 시점에** 읽는 lambda (기본값 없음). Canvas draw 블록이 보유한 `Density` 와 함께 읽어 핸들 chrome · crop chrome 을 해상한다 — 배율을 Composable 인자로 직접 읽으면 zoom 프레임마다 recomposition 이 발생하므로 read 지점을 draw 로 미룬다. 이 Layer 는 뷰포트 변환을 받지 않는다 — 콘텐츠 캔버스의 변환 layer 안에서 content px 로 그리므로 줌 · 패닝은 상위 변환 layer 가 단독 전담하고, 배율값은 오직 chrome 크기 역보정에만 쓰인다. 기본값을 두면 배선 누락이 컴파일을 통과해 핸들이 다시 배율에 비례해 확대되므로 필수 인자다 (규격 정본은 [Editor Spec](/Specs/editor/docunote-editor-spec) §27) |
 | `originalBitmapEpoch` | 원본 이미지 비트맵 준비 신호(`ScreenOriginalBitmaps.readyEpoch`)를 **draw 시점에** 읽는 lambda — 조작 중 본체 · crop 프리뷰의 원본 비트맵이 준비 전이면 LOD 로 그리고, 준비되면 값이 올라 이 Canvas 만 다시 그린다([UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §22). 기본값 `{ 0L }`(신호 없음 — 미리보기 · 테스트) |
 
 **렌더링 흐름**:
 
 1. `selectedImageElement() != null`(draw 시점 값) **&&** `ownerPageOriginContentPx != null` 일 때만 Canvas 렌더링 실행
-2. `CanvasTransformHelper.withViewportTransform(canvas, transformState)` 적용
-3. `canvas.translate(ownerPageOriginContentPx.x, ownerPageOriginContentPx.y)` 로 owner 페이지 원점 주입 — 가로 · 세로 단일 항 (블록 내부 save/restore 로 격리)
-4. `imageRenderer.renderHandles(...)` (및 게이팅에 따라 본체 / crop 프리뷰) 호출
+2. `canvas.translate(ownerPageOriginContentPx.x, ownerPageOriginContentPx.y)` 로 owner 페이지 원점 주입 — 가로 · 세로 단일 항 (블록 내부 save/restore 로 격리)
+3. `imageRenderer.renderHandles(...)` (및 게이팅에 따라 본체 / crop 프리뷰) 호출
 
 **owner 페이지 원점 계약**: 정본은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §18 (진행 중 프리뷰 렌더의 owner 귀속과 원점 주입) — `ownerPageOriginContentPx` 가 `null`(owner 미해결)이면 그 프레임의 블록 자체가 진입하지 않으며 원점 fallback(0 대입)은 두지 않는다는 계약을 포함한다.
 
@@ -883,12 +880,11 @@ fun ImageLayer(
 
 **패키지**: `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/`
 
-`object`로 선언. 두 가지 transform 유틸리티 제공:
+`object`로 선언. element transform 유틸리티 하나를 제공한다(뷰포트 변환은 콘텐츠 캔버스의 변환 layer 가 단독 전담 — 레이어 Canvas 에 다시 적용하지 않는다):
 
 | 메서드 | 용도 |
 |--------|------|
 | `withElementTransform` | ElementTransform (이동/회전/스케일)을 Canvas에 적용. identity 시 save/restore 스킵 |
-| `withViewportTransform` | TransformState (줌/패닝)을 Canvas에 적용. identity 시 save/restore 스킵 |
 
 Shape/Image 모듈이 공유.
 
@@ -1134,7 +1130,7 @@ graph LR
 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImagePlacementGhostLayer.kt` | 배치 고스트 레이어 — 반투명 오프스크린 안 `ImageRenderer.render` (§12.4) |
 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImagePlacementDimLayer.kt` | 페이지 바깥 dim 레이어 · dim 구멍 산출 (§12.4) |
 | `app/src/main/java/com/starpiece/docunote/presentation/compose/components/ModeHintBanner.kt` | 배치 모드 안내 배너 — 일시 모드 공용 배너(색상 팔레트 스포이드와 공유)에 배치 문구를 넘긴다 (§12.4) |
-| `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/CanvasTransformHelper.kt` | Element/Viewport transform 공유 유틸 (§5.5) |
+| `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/CanvasTransformHelper.kt` | Element transform 공유 유틸 (§5.5) |
 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/HandleRenderer.kt` | 편집 핸들 공유 렌더러 — 색만 보유하고 크기는 주입받는다 (§5.5) |
 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ElementChrome.kt` | 배율 역보정이 끝난 핸들 · crop chrome 값 타입 (§5.1) |
 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/ElementHandleMetrics.kt` | element 선택 chrome 의 화면 dp SSoT 와 배율 역보정 해상 함수 — 규격 정본은 [Editor Spec](/Specs/editor/docunote-editor-spec) §27 |

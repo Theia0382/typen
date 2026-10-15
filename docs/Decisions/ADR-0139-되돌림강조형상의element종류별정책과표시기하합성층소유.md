@@ -63,3 +63,4 @@
 - 사용자 확정(2026-09-23): C.
 - 관련 ADR: [ADR-0129](/Decisions/ADR-0129-되돌림지점의산출권위를복원전후문서identitydiff로)(산출 권위 — 유지. 그 결정은 "좌표는 재계산 후 문서의 레이아웃 질의가 해상한다" 고 적어 본 결정과 같은 방향이다) · [ADR-0131](/Decisions/ADR-0131-되돌림강조의채움페이드형상과시간축Layer소유)(채움 · 페이드 · 시간 축 — 본 결정이 그 "면적" 근거를 이행한다, 무수정) · [ADR-0138](/Decisions/ADR-0138-0자되돌림대상의측정폭caret줄밴드와미해상침묵)(같은 해상부의 텍스트 갈래) · [ADR-0010](/Decisions/ADR-0010-element좌표owner페이지로컬EMU)(element 좌표 = owner page-local 절대 EMU — 준수) · [ADR-0122](/Decisions/ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정)(선택 chrome 무clip 규약)
 - 코드 기준: 브랜치 `feature/DOCUNOTE-294-undo-reveal`, HEAD `51ea8b5a`
+- 후속 기록 (2026-10-15): 편집 캔버스가 도형 renderer 를 늘 넘기게 되어([DOCUNOTE-310](https://starpiecenet.atlassian.net/browse/DOCUNOTE-310) — 캔버스 인자 묶음), 결정 5 항의 폴백 갈래 가운데 "도형 renderer 가 없는 프레임" 은 생기지 않는다. 강조의 도형 항은 늘 renderer 에 위임되고, 최소 꼭짓점 미달 도형 · 경로를 내지 않는 펜 종류의 표시 외접 사각형 폴백은 그대로다.

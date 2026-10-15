@@ -51,8 +51,8 @@ import org.robolectric.annotation.Config
 import com.starpiece.docunote.TestBodies
 
 /**
- * 문서 최대 폭이 바뀐 확대 상태에서 가로 중심축을 고정하는 재-clamp 보정(`EditorCanvas` 의 재-clamp
- * write effect 안 `constrainTransformKeepingCenterAxis` 분기)을 검증하는 guard-first compose 가드.
+ * 문서 최대 폭이 바뀐 확대 상태에서 가로 중심축을 고정하는 재-clamp 보정(편집 캔버스 뷰포트 중재기의 재-clamp
+ * writer 안 `constrainTransformKeepingCenterAxis` 분기)을 검증하는 guard-first compose 가드.
  *
  * # 조립 경계·오라클 규율
  *
