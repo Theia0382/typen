@@ -51,8 +51,9 @@ class PumpDecisionTest {
 
     @Test
     fun `table covers every state`() {
-        // 상태 10종이 모두 표에 있다 — 새 상태가 추가되면 표에 행을 더해야 한다.
+        // 표가 GestureState 의 종류를 한 번씩 모두 담는다 — 새 상태가 추가되면 그 행이 없어 실패한다.
         assertWithMessage("진리표 행 수").that(table.size).isEqualTo(10)
-        assertWithMessage("상태 종류 수").that(table.map { it.first::class }.toSet().size).isEqualTo(10)
+        assertWithMessage("진리표 상태 종류").that(table.map { it.first::class }.toSet())
+            .isEqualTo(GestureState::class.sealedSubclasses.toSet())
     }
 }

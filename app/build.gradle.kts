@@ -227,7 +227,7 @@ dependencies {
     // 기준 프로필 설치 — 프레임 측정의 CompilationMode 가 API 34 이상 기기에서 1.4.0 이상을 요구한다(Compose 전이 판은 1.3.1)
     implementation(libs.androidx.profileinstaller)
 
-    // Navigation Compose (DOCUNOTE-132)
+    // Navigation Compose
     implementation(libs.androidx.navigation.compose)
 
     // Testing

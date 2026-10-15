@@ -36,7 +36,7 @@ class GesturePurityGateTest {
     private val pointerKindDir = File("$root/domain/common/input")
 
     private val frameworkImportRegex = Regex("""^import (android|androidx)\.""", RegexOption.MULTILINE)
-    private val frameworkQualifiedNameRegex = Regex("""\b(android|androidx)\.[a-z]""")
+    private val frameworkQualifiedNameRegex = Regex("""\b(android|androidx)\.[A-Za-z]""")
 
     private val presentationImportRegex = Regex("""^import com\.starpiece\.docunote\.presentation\.(\S+)""", RegexOption.MULTILINE)
     private val upperLayerImportRegex =
@@ -116,6 +116,7 @@ class GesturePurityGateTest {
         assertThat(frameworkImportRegex.containsMatchIn("import com.starpiece.docunote.domain.layout.model.PointPx")).isFalse()
 
         assertThat(frameworkQualifiedNameRegex.containsMatchIn(codeOnly("""    android.util.Log.d(TAG, "x")"""))).isTrue()
+        assertThat(frameworkQualifiedNameRegex.containsMatchIn(codeOnly("    val id = android.R.string.ok"))).isTrue()
         assertThat(frameworkQualifiedNameRegex.containsMatchIn(codeOnly("// androidx.compose 는 쓰지 않는다"))).isFalse()
         assertThat(frameworkQualifiedNameRegex.containsMatchIn(codeOnly("/** androidx `PointerType` 에 의존하지 않도록 */"))).isFalse()
         assertThat(frameworkQualifiedNameRegex.containsMatchIn(codeOnly("""val action = "android.intent""""))).isFalse()

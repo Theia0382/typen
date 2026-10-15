@@ -26,7 +26,8 @@ import java.io.File
  *
  * denylist 가 아니라 **계수 동등·존재 형태의 구조적 family** 다 — `executeActions(` 호출부
  * 앵커(들여쓰기 후 단독 개행, 선언부 `private fun executeActions(` 는 별도 형태라 자연히
- * 제외)를 모두 잡고(1건 이상 — 0건이면 형태 이탈), 앵커 수만큼 호출 블록(닫는 괄호까지 백레퍼런스로
+ * 제외)를 모두 잡고(1건 이상 — 0건이면 형태 이탈), 파일의 모든 `executeActions(` 출현이 앵커 호출부나
+ * 선언부인지(앵커 형태를 벗어난 호출이 검사를 비켜 가지 않게), 앵커 수만큼 호출 블록(닫는 괄호까지 백레퍼런스로
  * 앵커)이 추출되는지와 그 각 블록 안에 실 훅 전달이 있는지를 **호출부에 결속해** 검사한다. 호출부
  * 수 자체는 고정하지 않는다 — 엔진이 낸 액션을 실행하는 자리가 늘어도 각 자리가 실 훅을 넘기면
  * 보증은 그대로다. 파일 전체의 리터럴 총계가 아니라 앵커에 결속한 이유는 `pumpLoop` 등 하위
@@ -61,7 +62,10 @@ class TextSelectionImeBufferWiringSourceGateTest {
         ).that(literalHits).isEmpty()
     }
 
-    /** ⓑ-1 `executeActions(` 호출부(들여쓰기 후 단독 개행) 앵커가 1건 이상이고, 선언부는 별도로 1건이다. */
+    /**
+     * ⓑ-1 `executeActions(` 호출부(들여쓰기 후 단독 개행) 앵커가 1건 이상이고, 선언부는 별도로 1건이며, 파일의
+     * `executeActions(` 출현은 그 둘뿐이다 — 한 줄로 쓴 호출처럼 앵커 형태를 벗어난 호출은 ⓑ-2 의 훅 배선 검사를 비켜 간다.
+     */
     @Test
     fun executeActionsCallSitesAreAnchoredAndOneDeclaration() {
         val callSiteCount = EXECUTE_ACTIONS_CALL_SITE_ANCHOR_REGEX.findAll(editorInputLayerSource).count()
@@ -74,9 +78,15 @@ class TextSelectionImeBufferWiringSourceGateTest {
         val declarationCount = EXECUTE_ACTIONS_DECLARATION_ANCHOR_REGEX.findAll(editorInputLayerSource).count()
         assertWithMessage(
             "EditorInputLayer.kt 에서 private fun executeActions( 선언부 수가 $declarationCount" +
-                " 건이다(1건이어야 한다) — 단순 executeActions\\( 계수는 선언부를 포함해 4 이므로" +
-                " 호출부 전용 앵커와 계수가 자연히 다르다는 전제가 이 단정으로 성립한다"
+                " 건이다(1건이어야 한다)"
         ).that(declarationCount).isEqualTo(1)
+
+        val occurrenceCount = EXECUTE_ACTIONS_OCCURRENCE_REGEX.findAll(editorInputLayerSource).count()
+        assertWithMessage(
+            "EditorInputLayer.kt 의 executeActions( 출현 $occurrenceCount 건이 호출부 앵커 $callSiteCount 건 +" +
+                " 선언부 $declarationCount 건과 다르다 — 앵커 형태(들여쓰기 뒤 여는 괄호에서 줄이 끝남)를 벗어난 호출" +
+                "(한 줄 호출 등)은 ⓑ-2 의 훅 배선 검사를 비켜 간다. 호출을 앵커 형태로 쓴다"
+        ).that(occurrenceCount).isEqualTo(callSiteCount + declarationCount)
     }
 
     /**
@@ -245,6 +255,9 @@ class TextSelectionImeBufferWiringSourceGateTest {
         // `private fun executeActions(` 는 앞에 `private fun ` 이 붙어 이 패턴에 매치하지 않는다).
         private val EXECUTE_ACTIONS_CALL_SITE_ANCHOR_REGEX = Regex("""(?m)^[ \t]+executeActions\($""")
         private val EXECUTE_ACTIONS_DECLARATION_ANCHOR_REGEX = Regex("""(?m)^private fun executeActions\($""")
+
+        // 형태를 가리지 않은 모든 출현 — KDoc 링크 `[executeActions]` 는 여는 괄호가 없어 세지 않는다.
+        private val EXECUTE_ACTIONS_OCCURRENCE_REGEX = Regex("""\bexecuteActions\(""")
 
         // 호출 블록 추출 — 여는 괄호부터 "같은 들여쓰기의 닫는 괄호" 까지 백레퍼런스로 앵커한다.
         private val EXECUTE_ACTIONS_CALL_BLOCK_REGEX =

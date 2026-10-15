@@ -7,9 +7,7 @@ import org.junit.Test
 import kotlin.math.abs
 
 /**
- * CoordinateSystem 단위 테스트
- *
- * P0 Critical - 좌표 변환 정확성 검증
+ * CoordinateSystem 단위 테스트 — 좌표 변환 정확성 검증
  *
  * 검증 항목:
  * 1. 양방향 변환 정확성 (픽셀 ↔ EMU, 포인트 ↔ EMU)
@@ -123,7 +121,6 @@ class CoordinateSystemTest : BaseTest() {
         val dpi = 160f
 
         // When & Then: 0 → 0 변환
-        //    (D5=A) — CoordinateSystem 6 함수 Long 격상 정합.
         assertThat(CoordinateSystem.pixelToEMU(0f, dpi)).isEqualTo(0L)
         assertThat(CoordinateSystem.emuToPixel(0L, dpi)).isEqualTo(0f)
         assertThat(CoordinateSystem.pointToEMU(0f)).isEqualTo(0L)
@@ -202,7 +199,7 @@ class CoordinateSystemTest : BaseTest() {
     }
 
     // ========================================================================
-    // Test Input Validation: pointToEMU (Wave 1 )
+    // Test Input Validation: pointToEMU
     // ========================================================================
 
     @Test
@@ -273,7 +270,7 @@ class CoordinateSystemTest : BaseTest() {
     }
 
     // ========================================================================
-    // Test Input Validation: cmToEMU (Wave 1 )
+    // Test Input Validation: cmToEMU
     // ========================================================================
 
     @Test
@@ -333,13 +330,12 @@ class CoordinateSystemTest : BaseTest() {
     }
 
     // ========================================================================
-    // Test Input Validation: emuToPoint (Wave 1 )
+    // Test Input Validation: emuToPoint
     // ========================================================================
 
     @Test
     fun `emuToPoint should accept valid non-negative EMU`() {
         // Given: 정상 범위의 EMU 값
-        //    (D5=A) — emuToPoint(Long) 격상 정합 — Long literals.
         val validEmu = listOf(0L, 100_000L, 177_800L, 1_000_000L, Long.MAX_VALUE)
 
         // When & Then: 예외 없이 변환 성공
@@ -361,13 +357,12 @@ class CoordinateSystemTest : BaseTest() {
     }
 
     // ========================================================================
-    // Test Input Validation: emuToCm (Wave 1 )
+    // Test Input Validation: emuToCm
     // ========================================================================
 
     @Test
     fun `emuToCm should accept valid non-negative EMU`() {
         // Given: 정상 범위의 EMU 값
-        //    (D5=A) — emuToCm(Long) 격상 정합 — Long literals.
         val validEmu = listOf(0L, 360_000L, 914_400L, 10_000_000L, Long.MAX_VALUE)
 
         // When & Then: 예외 없이 변환 성공
@@ -389,7 +384,7 @@ class CoordinateSystemTest : BaseTest() {
     }
 
     // ========================================================================
-    // Edge Case Tests: 경계값 테스트 (P2)
+    // Edge Case Tests: 경계값 테스트
     // ========================================================================
 
     @Test
@@ -429,7 +424,7 @@ class CoordinateSystemTest : BaseTest() {
     }
 
     // ========================================================================
-    //  (P0): pixelToEMU NaN/Infinite 검증 테스트
+    // pixelToEMU NaN/Infinite 검증 테스트
     // ========================================================================
 
     @Test
@@ -513,7 +508,7 @@ class CoordinateSystemTest : BaseTest() {
     }
 
     // ========================================================================
-    //  (P1): pixelToEMU 범위 검증 테스트
+    // pixelToEMU 범위 검증 테스트
     // ========================================================================
 
     @Test
