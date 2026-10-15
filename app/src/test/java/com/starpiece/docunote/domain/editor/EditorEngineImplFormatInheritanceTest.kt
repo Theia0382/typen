@@ -20,6 +20,7 @@ import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
+import com.starpiece.docunote.domain.editor.fixtures.caretOf
 import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import org.junit.Assert.assertEquals
@@ -27,7 +28,6 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import com.starpiece.docunote.domain.editor.fixtures.caretOf
 
 /**
  * 빈 문단 문자 서식 carrier 불변식 — 엔진 단위 가드 (guard-first).

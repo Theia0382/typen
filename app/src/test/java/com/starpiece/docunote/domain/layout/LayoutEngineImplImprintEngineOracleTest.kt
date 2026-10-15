@@ -9,11 +9,11 @@ import com.starpiece.docunote.domain.editor.ExecutionOutcome
 import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.MoveGranularity
 import com.starpiece.docunote.domain.editor.Selection
+import com.starpiece.docunote.domain.editor.fixtures.caretOf
 import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.docunote.domain.layout.fixtures.segmentedLineLayout
 import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import org.junit.Test
-import com.starpiece.docunote.domain.editor.fixtures.caretOf
 
 /**
  * 편집 엔진이 발산 격자([LayoutEngineV2Fixtures.crossGridEmptyEntryChain] 의 `engineB`)로 상하

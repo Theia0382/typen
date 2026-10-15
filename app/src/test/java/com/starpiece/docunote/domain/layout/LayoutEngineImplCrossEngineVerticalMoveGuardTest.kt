@@ -13,6 +13,7 @@ import com.starpiece.docunote.domain.editor.ExecutionOutcome
 import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.MoveGranularity
 import com.starpiece.docunote.domain.editor.Selection
+import com.starpiece.docunote.domain.editor.fixtures.caretOf
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
@@ -20,7 +21,6 @@ import com.starpiece.docunote.domain.layout.fixtures.RegistryLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.segmentedLineLayout
 import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import org.junit.Test
-import com.starpiece.docunote.domain.editor.fixtures.caretOf
 
 /**
  * 상하 이동의 세대 교차 가드(R2) + AC3(b) EMPTY entry 교차 격자 전진 종단 + 이음매 정합 종단

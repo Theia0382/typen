@@ -68,10 +68,9 @@ import com.starpiece.docunote.TestBodies
  *
  * # 하네스 배선 2건 (Verify 차단 정정 흡수)
  *
- * 1. **커서 배치는 viewport 배치와 별개 축이다.** `DeletePage` 는 대상을
- *    [LayoutEngine.resolveCaretPosition][com.starpiece.docunote.domain.layout.LayoutEngine.resolveCaretPosition]
- *    `(cursor.paragraphId, cursor.charOffset)` 로 해상하므로([EditorEngineImpl] 의 private
- *    `PageStructureEditing.deletePage`), 커서를 말미 빈 [PermanentPage] 로 옮기려면
+ * 1. **커서 배치는 viewport 배치와 별개 축이다.** `DeletePage` 는 명령이 실은 페이지를 지운다
+ *    (편집 엔진의 `PageStructureEditing.deletePage` — 커서는 대상 해상에 쓰이지 않는다). 지울 말미
+ *    빈 [PermanentPage] 를 만들고 커서를 그리로 옮기려면
  *    [EditorCommand.InsertNewPageAfter] 를 dispatch 한다 — 그 결과 cursor 가 새 페이지의 첫
  *    문단으로 자동 이동한다(편집 엔진의 `PageStructureEditing.insertNewPageAfter` 가 새
  *    첫 문단 id 로 `Cursor` 를 조립해 `EditorResult` 에 싣는다). `pageJumpRequest` 는 viewport

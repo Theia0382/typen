@@ -21,6 +21,7 @@ import com.starpiece.docunote.domain.editor.MOVE_CURSOR_TARGET_UNRESOLVABLE_REAS
 import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.MoveGranularity
 import com.starpiece.docunote.domain.editor.Selection
+import com.starpiece.docunote.domain.editor.fixtures.caretOf
 import com.starpiece.docunote.domain.layout.ILineBreaker
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
@@ -30,7 +31,6 @@ import com.starpiece.docunote.domain.layout.fixtures.RegistryLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.segmentedLineLayout
 import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import org.junit.Test
-import com.starpiece.docunote.domain.editor.fixtures.caretOf
 
 /**
  * `EditorEngineImpl` 의 커서 상하 이동(Up/Down) + 시각 라인 의미의 `LineStart`/`LineEnd` +

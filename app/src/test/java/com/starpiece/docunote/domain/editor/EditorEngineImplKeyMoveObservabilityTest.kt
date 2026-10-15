@@ -20,9 +20,9 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
 import org.junit.Test
 
 /**
- * `EditorEngineImpl` 의 키 이동 관측 좌석(AC13 ⑵·⑵′·⑵″·⑵‴) — 상하 이동(`resolveVerticalCursor`)
- * 두 출구 · `LineStart`/`LineEnd`(`resolveLineEdgeCursor`) · `resolveCursorAtPoint` ·
- * `rebindLayoutEngine` 의 `logger.debug` 채록을 검증한다.
+ * 편집 엔진 커서 이동의 관측 로그 — 커서 이동 협력 객체(`CursorNavigation`)의 상하 이동
+ * (`resolveVerticalCursor`) 두 출구 · `LineStart`/`LineEnd`(`resolveLineEdgeCursor`) · 좌표 커서 이동
+ * (`resolveCursorAtPoint`)과 [EditorEngineImpl.rebindLayoutEngine] 의 `logger.debug` 채록을 검증한다.
  *
  * 조립은 `EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest`(T-V1·T-V6)와 같은 실
  * [LayoutEngineImpl] 구동이다 — "ABCDEFGHIJK"(11자) 를 4/4/3 3-line 으로 나눈 단일 문단 단일

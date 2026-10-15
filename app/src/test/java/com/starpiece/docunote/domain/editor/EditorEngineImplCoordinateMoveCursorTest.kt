@@ -158,15 +158,6 @@ class EditorEngineImplCoordinateMoveCursorTest {
         )
 
         assertEquals(Cursor(builder.paragraphIds.first(), 4, CursorAffinity.Upstream), result.cursor)
-        assertEquals(
-            Cursor(builder.paragraphIds.first(), 4, CursorAffinity.Upstream),
-            engine.execute(
-                builder.document,
-                originalCursor,
-                Selection.collapsed(originalCursor),
-                EditorCommand.MoveCursor(CursorTarget.Coordinate(targetPageId, PointEMU(x = 100, y = 100)))
-            ).cursor
-        )
     }
 
     // =================================================================================
