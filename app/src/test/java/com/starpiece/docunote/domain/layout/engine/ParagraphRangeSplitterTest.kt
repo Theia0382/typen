@@ -163,6 +163,59 @@ class ParagraphRangeSplitterTest {
     }
 
     // ============================================================
+    // Case B — 경계가 서로게이트 쌍 한가운데일 때
+    //
+    // "a😀b" 는 코드 유닛 a · \uD83D · \uDE00 · b 네 개다. 문단 범위 추출은 Run 을 가를 때 쌍을
+    // 보존하는 경계 정책으로 공용 Run 분할을 부른다 — 쌍 한가운데 경계는 쌍 앞으로 당겨진다.
+    // ============================================================
+
+    @Test
+    fun `Case B start and end side splits keep a surrogate pair whole`() {
+        val paragraphs = listOf(
+            paragraphWith(listOf(runWith("a😀b"))),
+            paragraphWith(listOf(runWith("c😀d")))
+        )
+        // start · end 모두 쌍 한가운데(offset 2)
+        val flowRange = FlowRange(
+            startParaIndex = 0, startCharInPara = 2,
+            endParaIndex = 1, endCharInPara = 2
+        )
+
+        val (extractedParagraphs, paragraphsForUpdatedPermanent, _) =
+            ParagraphRangeSplitter.extractCharRangeWithParagraphSplit(paragraphs, flowRange)
+
+        assertThat(extractedParagraphs.map { p -> p.runs.joinToString("") { it.text } })
+            .containsExactly("😀b", "c").inOrder()
+        assertThat(paragraphsForUpdatedPermanent.map { p -> p.runs.joinToString("") { it.text } })
+            .containsExactly("a", "😀d").inOrder()
+    }
+
+    @Test
+    fun `Case B single paragraph 3-way split keeps a surrogate pair whole at either cut`() {
+        // 첫 분할(offset 2)이 쌍 한가운데 — 두 번째 분할(가운데 길이 2)은 당겨진 우측의 쌍 뒤 경계다.
+        val firstCutInside = listOf(paragraphWith(listOf(runWith("a😀bc"))))
+        val (firstExtracted, firstRest, _) = ParagraphRangeSplitter.extractCharRangeWithParagraphSplit(
+            firstCutInside,
+            FlowRange(startParaIndex = 0, startCharInPara = 2, endParaIndex = 0, endCharInPara = 4)
+        )
+        assertThat(firstExtracted.map { p -> p.runs.joinToString("") { it.text } })
+            .containsExactly("😀")
+        assertThat(firstRest.map { p -> p.runs.joinToString("") { it.text } })
+            .containsExactly("a", "bc").inOrder()
+
+        // 첫 분할(offset 1)은 쌍 밖 — 두 번째 분할(가운데 길이 2)이 쌍 한가운데다.
+        val secondCutInside = listOf(paragraphWith(listOf(runWith("ab😀c"))))
+        val (secondExtracted, secondRest, _) = ParagraphRangeSplitter.extractCharRangeWithParagraphSplit(
+            secondCutInside,
+            FlowRange(startParaIndex = 0, startCharInPara = 1, endParaIndex = 0, endCharInPara = 3)
+        )
+        assertThat(secondExtracted.map { p -> p.runs.joinToString("") { it.text } })
+            .containsExactly("b")
+        assertThat(secondRest.map { p -> p.runs.joinToString("") { it.text } })
+            .containsExactly("a", "😀c").inOrder()
+    }
+
+    // ============================================================
     // Case B — paragraph split (end side only)
     // ============================================================
 

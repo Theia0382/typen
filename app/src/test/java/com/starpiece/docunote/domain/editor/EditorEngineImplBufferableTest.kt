@@ -41,6 +41,8 @@ import org.junit.Test
  * - **ReplaceOverlay** (bufferable=false): 같은 element 에 연속 착지해도 각각 별도 entry(HEX
  *   즉시 commit 의 실제 시나리오 — 선택 도형에 연속 색 착지).
  * - **혼합 시나리오**: InsertText 연속 후 ApplyTextFormat 이 debounce chain 을 끊는지 검증.
+ * - **선택 · 커서 명령 · DeleteSelection** (bufferable=false): 명령 속성
+ *   ([com.starpiece.docunote.domain.editor.engine.traits]) 의 값을 직접 단언.
  *
  * [DefaultUndoStack] 에 `bufferWindowMs = 800L` + mutable [timeProvider] 를 주입하여
  * 시간 기반 debounce 동작을 제어합니다. [StubLayoutEngine] 으로 LayoutEngine 의존성을 격리
@@ -313,6 +315,52 @@ class EditorEngineImplBufferableTest {
         )
         assertSame(
             "First Undo should restore to state before ApplyParagraphFormat",
+            afterInsert.document,
+            afterUndo1.document
+        )
+
+        // Undo 2 — InsertText 전으로 복원 (원본).
+        val afterUndo2 = engine.execute(
+            afterUndo1.document, afterUndo1.cursor, afterUndo1.selection, EditorCommand.Undo
+        )
+        assertSame(
+            "Second Undo should restore to original document",
+            builder.document,
+            afterUndo2.document
+        )
+
+        assertFalse("No more Undo entries", undoStack.canUndo)
+    }
+
+    // =================================================================================
+    // InsertParagraphBreak (bufferable=false) — 별도 Undo entry, debounce chain 중단
+    // =================================================================================
+
+    @Test
+    fun `InsertParagraphBreak after InsertText should break debounce chain`() {
+        val builder = EditorEngineFixtures.singleParagraphDocument("Hello")
+        val cursor0 = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 5)
+        val selection0 = Selection.collapsed(cursor0)
+
+        // InsertText at t=1000.
+        currentTimeMs = 1000L
+        val afterInsert = engine.execute(builder.document, cursor0, selection0, EditorCommand.InsertText("A"))
+        assertEquals(ExecutionOutcome.Success, afterInsert.outcome)
+
+        // InsertParagraphBreak at t=1200 (+200ms < 800ms) — bufferable=false → debounce 끊김.
+        currentTimeMs = 1200L
+        val afterBreak = engine.execute(
+            afterInsert.document, afterInsert.cursor, afterInsert.selection,
+            EditorCommand.InsertParagraphBreak
+        )
+        assertEquals(ExecutionOutcome.Success, afterBreak.outcome)
+
+        // Undo 1 — InsertParagraphBreak 전으로 복원.
+        val afterUndo1 = engine.execute(
+            afterBreak.document, afterBreak.cursor, afterBreak.selection, EditorCommand.Undo
+        )
+        assertSame(
+            "First Undo should restore to state before InsertParagraphBreak",
             afterInsert.document,
             afterUndo1.document
         )

@@ -29,8 +29,8 @@ import org.junit.Test
  * [traits] · [mutatesForUndo] — 편집 명령의 실행 속성 표.
  *
  * 27종 명령 각각의 선택 대체 본 동작 · Undo 기록 대상 · 연속 입력 묶음 대상을 리터럴로 고정한다.
- * 기대값은 `execute` 가 이 속성으로 바뀌기 전의 네 판정 함수(선택 대체 대상 · 대체 뒤 연쇄 · Undo
- * 기록 · debounce 묶음)가 내던 값 그대로다 — 이 표가 바뀌면 Undo 단위 · 선택 대체 동작이 바뀐다.
+ * 기대값은 명령마다 정한 정책 값(선택 대체 대상 · 대체 뒤 연쇄 · Undo 기록 · debounce 묶음)을 손으로
+ * 적은 리터럴이다 — 이 표가 바뀌면 Undo 단위 · 선택 대체 동작이 바뀐다.
  *
  * 실행 경로에서의 같은 속성은 `EditorEngineImplBufferableTest` 의 `execute` 경유 legs 가 대조한다.
  */
