@@ -1,6 +1,5 @@
 package com.starpiece.docunote.domain.layout
 
-import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.createMockTextMeasurement
 import com.starpiece.docunote.domain.document.model.Document

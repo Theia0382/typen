@@ -1,7 +1,5 @@
 package com.starpiece.docunote.di
 
-import android.content.Context
-import android.view.View
 import com.starpiece.docunote.application.library.LibraryViewModel
 import com.starpiece.docunote.application.library.PageFlowAxisController
 import com.starpiece.docunote.application.library.ViewportAnchorController
@@ -10,14 +8,12 @@ import com.starpiece.docunote.application.preferences.DefaultPageFlowAxisControl
 import com.starpiece.docunote.application.preferences.RecentColorController
 import com.starpiece.docunote.domain.document.body.BodyStore
 import com.starpiece.docunote.domain.document.model.Document
-import com.starpiece.docunote.domain.document.repository.DocumentRepository
 import com.starpiece.docunote.domain.image.ImageEngine
 import com.starpiece.docunote.domain.image.ImageEngineImpl
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.shape.ShapeEngine
 import com.starpiece.docunote.domain.shape.ShapeEngineImpl
-import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer
 import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
 import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
@@ -28,7 +24,6 @@ import com.starpiece.docunote.presentation.layout.AndroidLineBreaker
 import com.starpiece.docunote.presentation.layout.AndroidTextMeasurement
 import com.starpiece.docunote.presentation.layout.FontResolver
 import com.starpiece.docunote.presentation.layout.PaintPool
-import com.starpiece.docunote.presentation.logging.AndroidLogger
 // - [RenderingPipeline] = 매체 무관 단일 진입점 (interface)
 // - [RenderingPipelineImpl] = 표준 구현체 (2 진입점 위임)
 // - [DefaultPageRenderer] = [PageRenderer] 표준 구현 (한 [Page] 의 합성 결정론)

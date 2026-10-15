@@ -1,7 +1,6 @@
 package com.starpiece.docunote.domain.layout
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.ElementId

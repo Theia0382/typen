@@ -83,14 +83,12 @@ import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
 import org.koin.core.qualifier.named
 import org.koin.dsl.module
-import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.io.OutputStream
 import com.starpiece.docunote.testMedia
 import com.starpiece.docunote.testImage
 import com.starpiece.docunote.saveDocument
 import com.starpiece.docunote.serialize
-import com.starpiece.docunote.domain.document.body.BodyLookup
 import com.starpiece.docunote.domain.document.repository.OpenedDocument
 import com.starpiece.docunote.TestBodies
 
