@@ -2505,7 +2505,7 @@ internal fun ComposingFinalizeOnDisposeEffect(imeCoordinator: ImeInputCoordinato
 }
 
 // ====================================================================================
-// helper — 조상 Box.onPreviewKeyEvent 결선 본문 (focus-aware pass-through SSoT)
+// helper — IME 세션 전이 트리거 라벨 · 키보드 하강 선택 보존 판정
 // ====================================================================================
 
 /**

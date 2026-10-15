@@ -28,7 +28,6 @@ class TransformStateTest : BaseTest() {
         assertEquals(1.0f, state.scale, 0.001f)
         assertEquals(0f, state.offsetX, 0.001f)
         assertEquals(0f, state.offsetY, 0.001f)
-        assertTrue(state.isIdentity())
     }
 
     @Test
@@ -38,7 +37,6 @@ class TransformStateTest : BaseTest() {
 
         // Then
         assertEquals(TransformState.IDENTITY, state)
-        assertTrue(state.isIdentity())
     }
 
     @Test
@@ -1300,30 +1298,6 @@ class TransformStateTest : BaseTest() {
         // Then
         assertEquals(originalContentX, resultContentX, 0.01f)
         assertEquals(originalContentY, resultContentY, 0.01f)
-    }
-
-    // ========================================================================
-    // isIdentity Tests
-    // ========================================================================
-
-    @Test
-    fun `isIdentity returns true for default state`() {
-        assertTrue(TransformState().isIdentity())
-    }
-
-    @Test
-    fun `isIdentity returns false when scale is not 1`() {
-        assertFalse(TransformState(scale = 2.0f).isIdentity())
-    }
-
-    @Test
-    fun `isIdentity returns false when offsetX is not 0`() {
-        assertFalse(TransformState(offsetX = 10f).isIdentity())
-    }
-
-    @Test
-    fun `isIdentity returns false when offsetY is not 0`() {
-        assertFalse(TransformState(offsetY = 10f).isIdentity())
     }
 
     // ========================================================================

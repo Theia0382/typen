@@ -94,7 +94,7 @@ val viewModelModule = module {
  /**
  * RecentColorController (Singleton)
  *
- * 최근 사용 색 목록의 앱 수명 보유자. 문서 단위 [EditorScope] 가 아니라 이 앱 전역
+ * 최근 사용 색 목록의 앱 수명 보유자. 문서 단위 편집 스코프([EDITOR_SCOPE_QUALIFIER]) 가 아니라 이 앱 전역
  * 모듈에 등록해, Editor 화면을 여러 번 드나들어도 관찰 흐름이 끊기지 않고 화면이 사라진 뒤에도
  * 진행 중인 기록이 `applicationScope` 에서 끝까지 실행된다.
  *

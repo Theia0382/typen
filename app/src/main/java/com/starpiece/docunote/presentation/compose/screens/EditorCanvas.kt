@@ -309,7 +309,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * | 안 Canvas | content-anchored sub-Box 와 같은 `배치(여백W, 여백H) · size(cumulativeW, cumulativeH)` — Canvas (0, 0) = content origin → [RenderingPipeline.renderViewport] 의 content-pixel 좌표 자연 정합(그리기 본문은 원점을 옮기지 않는다) |
  * | content-anchored sub-Box | `배치(여백W, 여백H) · size(cumulativeW, cumulativeH)` — sub-Box origin = content origin, 자식 시각 Layer 의 fillMaxSize Layer (0, 0) = content origin |
  *
- # ShapeLayer / ImageLayer 의 좌표 (graphicsLayer 단일 변환)
+ * # ShapeLayer / ImageLayer 의 좌표 (graphicsLayer 단일 변환)
  *
  * [ShapeLayer] / [ImageLayer] 는 inner Box (graphicsLayer 적용) 안 sibling placement 라 content 좌표로만
  * 그린다 — 화면 배율 · 이동은 graphicsLayer 의 transform 하나가 적용한다(레이어가 뷰포트 변환을 갖지 않는다).
@@ -791,7 +791,7 @@ fun EditorCanvas(
 
     // 사용자 pan/zoom 발생 여부 가드 — 초기 중앙 정렬 1 회 center 와 사용자 조작 보존을 분리.
     //   center write 는 false 일 때만 (미조작), gesture write (onViewportTransform) 는 항상 true 로 set.
-    //   center 적용 후 transformState 는 IDENTITY 가 아니므로 isIdentity() 자기판정 불가 → 별도 boolean 필수.
+    //   center 적용 후 transformState 는 IDENTITY 가 아니므로 변환 값만으로는 미조작 여부를 판정할 수 없다 → 별도 boolean 필수.
     var userHasTransformed by remember { mutableStateOf(false) }
 
     // 커서 추종 스크롤 — 상태 3종. `followArmed` 는 문서(`document.id`)당 첫 non-null

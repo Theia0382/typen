@@ -73,7 +73,14 @@ fun SelectedElementContextMenu(
         actions.forEach { action ->
             ContextMenuItem(
                 spec = action.menuItemSpec(),
-                baseColor = if (action == SelectedElementMenuAction.Delete) destructiveColor else surfaceColor,
+                baseColor = when (action) {
+                    SelectedElementMenuAction.Delete -> destructiveColor
+                    SelectedElementMenuAction.Crop,
+                    SelectedElementMenuAction.BringToFront,
+                    SelectedElementMenuAction.BringForward,
+                    SelectedElementMenuAction.SendBackward,
+                    SelectedElementMenuAction.SendToBack -> surfaceColor
+                },
                 enabled = isActionEnabled(action),
                 onClick = { onAction(action) }
             )

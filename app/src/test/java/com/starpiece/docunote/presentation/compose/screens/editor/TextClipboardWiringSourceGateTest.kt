@@ -282,7 +282,7 @@ class TextClipboardWiringSourceGateTest {
      * 규율이 깨지는 축퇴가 컴파일 에러 없이 통과한다.
      */
     @Test
-    fun editorScreenCtrlShortcutSelectAllArmFinalizesDispatchesAndResetsInOrder() {
+    fun keyRoutingCtrlShortcutSelectAllArmFinalizesDispatchesAndResetsInOrder() {
         val armBlock = Regex(
             """CtrlShortcutAction\.SelectAll -> \{([\s\S]{0,400}?)\n {12}\}"""
         ).find(keyRoutingSource)?.groupValues?.get(1)
