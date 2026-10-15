@@ -151,12 +151,13 @@ class DocumentGrowthPanGuardTest : BaseTest() {
         //   offsetY 를 넓어진 밴드 안에서 움직이지 못한다 — 성장으로는 키 4개(cumulativeContentHeightPx·
         //   cumulativeContentWidthPx·viewportSize·appliedAxis) 중 cumulativeContentHeightPx 만 변하고
         //   offsetY 자체는 그대로다. (2) center effect(`EditorCanvas` 의 초기 배치 writer —
-        //   `LaunchedEffect(Unit)` 의 `CenterTrigger` 수집)는 CenterTrigger 6 필드(viewportWidth·viewportHeight·crossExtentPx·axis·
-        //   userHasTransformed·documentId)가 이 dispatch 전후 불변이라 재발화하지 않으며, 설령 재발화해도
-        //   위 준비 pan 이 이미 userHasTransformed=true 로 세팅해 `CenterTriggerDecision.shouldCenter` 의
-        //   `!userHasTransformed` 게이트가 차단한다. (3) 이 leg 는 `pageJumpRequest` 를 전혀 dispatch 하지
-        //   않으므로 pageJump effect(`EditorCanvas` 의 `pageJumpRequest` 소비 effect)도 무발화다. 세 원이
-        //   모두 배제되므로 남는 것은 검증 대상인 추종 effect 뿐이다.
+        //   `LaunchedEffect(Unit)` 의 `CenterTrigger` 수집)는 CenterTrigger 6 필드(viewportWidth·
+        //   viewportHeight·crossExtentPx·axis·userHasTransformed·documentId)가 이 dispatch 전후 불변이라
+        //   재발화하지 않으며, 설령 재발화해도 위 준비 pan 이 이미 userHasTransformed=true 로 세팅해
+        //   `CenterTriggerDecision.shouldCenter` 의 `!userHasTransformed` 게이트가 차단한다. (3) 이 leg 는
+        //   `pageJumpRequest` 를 전혀 dispatch 하지 않으므로 pageJump effect(`EditorCanvas` 의
+        //   `pageJumpRequest` 소비 effect)도 무발화다. 세 원이 모두 배제되므로 남는 것은 검증 대상인 추종
+        //   effect 뿐이다.
         val anchorRootYPostGrowth = anchorRootY()
         assertWithMessage(
             "InsertNewPageAfter dispatch 가 추종 write 를 유발하지 않았다 — setDocument 후 anchor rootY=" +
