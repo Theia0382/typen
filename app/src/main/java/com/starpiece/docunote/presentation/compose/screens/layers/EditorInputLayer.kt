@@ -387,8 +387,8 @@ fun EditorInputLayer(
                         // grab 오프셋 기준점 — Timeout 유지 진입과 slop 초과 즉시 이동 진입이 같은
                         //   의미(down 위치)를 갖도록 gesture 당 1회 고정한다([beginSelectionDrag] 참조).
                         textSession.downPx = firstDown.position.toPointPx()
-                        // 사슬을 즉시 소비한다(ADR-0116) — 엔진 펌프가 아닌 경로(첫 프레임 두 손가락 · 지우개 입력 · 도형 ·
-                        //   손글씨 · 무시한 포인터)는 tap 사슬이 자연 종료되는 지점(finishGesture)을 거치지 않으므로,
+                        // 사슬을 즉시 소비한다(ADR-0116) — 의도 미확정 대기 · 배치를 거치지 않는 경로(첫 프레임 두 손가락 · 지우개
+                        //   입력 · 도형 · 손글씨 · 무시한 포인터)는 tap 사슬이 자연 종료되는 지점(finishGesture)을 거치지 않으므로,
                         //   tapChain 을 그대로 두면 이 gesture 가 무엇이었든 다음 tap 이 stale chain 을 잇는다. 이 down
                         //   이 실제로 tapCount 판정에 쓰일지는 priorChain 을 nextTapCount 에 넘겨
                         //   판정한다 — 두 손가락·stroke·도형 등 tap 아닌 종결은 모두 사슬을 끊는다. 손가락 펜 판정이
@@ -879,10 +879,9 @@ internal class PlacementGestureSession(
  * - [Finished] — 손 뗌 · 시스템 터치 취소 · 시작 게이트 미통과 · hit miss. 그리기 경로가 할 일을 마쳤다.
  * - [YieldToViewport] — 세는 Touch 포인터(`PointerTally.kt` `countedTouchCount`)가 2개 이상인 프레임 — 손가락으로
  *   그리는 중이면 시작 창([DrawingYieldWindow]) 안일 때만. 그리기 경로는 진행 중 그리기를 스스로 취소하지 않고
- *   아직 처리하지 않은 그 프레임([YieldToViewport.event])을 돌려준다. 호출자는 이 down 의 진입 판정이 낸 그리기 상태와 이 프레임으로
- *   엔진 펌프를 연다 — 엔진의
- *   2-finger 승격이 `[StrokeCancel 또는 ShapeDrawCancel, ViewportTransform]` 을 내고 같은 gesture 가 viewport 조작으로
- *   이어진다.
+ *   아직 처리하지 않은 그 프레임([YieldToViewport.event])을 돌려준다. 호출자는 이 down 의 진입 판정이 낸 그리기 상태와
+ *   이 프레임으로 엔진 펌프를 연다 — 엔진의 2-finger 승격이 `[StrokeCancel 또는 ShapeDrawCancel, ViewportTransform]` 을
+ *   내고 같은 gesture 가 viewport 조작으로 이어진다.
  * - [Tap] · [LongPress] — 손가락 펜 켬의 손가락 판정([FingerPenTouch])이 tap · long-press 로 났다. 그리기 경로는 그리던
  *   획 · 지우개 커서를 거두고(놓음이 아니다 — [HandwritingViewModel.withdrawLiveStroke] ·
  *   [HandwritingViewModel.withdrawEraserCursor]) 미룬 지우기를 버린 뒤 돌려준다. 호출자는 같은 gesture 를 엔진의 의도 미확정

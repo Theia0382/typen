@@ -47,8 +47,8 @@ import com.starpiece.docunote.TestBodies
  * 그리기 경로의 page hit · 시작 게이트 · ERASER 분기보다 앞이라 page 밖 펜 down · 지우개 drag 시작까지 선택 접기 범위를 덮는다.
  *
  * S1~S3 세 건은 손가락 펜 켬(`fingerAsPenEnabled = true`)의 손가락 down 이다 — 엔진 진입 판정이 손글씨로 보내는 손가락이다.
- * 스타일러스 · 지우개 입력의 down 도 같은 손글씨 · 지우개 경로를 타며, 그 주입은 `EraserTipRoutingTest` 의 `MotionEvent` 툴 타입
- * 주입이 잰다. S4 는 손가락 펜 꺼짐의 순수 tap 이 엔진 펌프로 가 선택 접기를 부르지 않음을 보이는 대조군이다(아무 down 에나
+ * 스타일러스 · 지우개 입력의 down 이 같은 잉크 경로에서 선택을 접는 것은 `EntryRoutingTest` 가 `MotionEvent` 툴 타입 주입으로
+ * 잰다. S4 는 손가락 펜 꺼짐의 순수 tap 이 엔진 펌프로 가 선택 접기를 부르지 않음을 보이는 대조군이다(아무 down 에나
  * 부르지 않는다).
  */
 @RunWith(RobolectricTestRunner::class)
