@@ -2403,7 +2403,7 @@ fun AutoSaveEffect(
 
 ### 13.1 EditorEngine interface [계약]
 
-Editor 의 public API. ViewModel 이 호출하는 진입점. 멤버는 프로덕션 소비자가 쓰는 10개로 한정한다 — caret 과 선택 영역의 화면 좌표 질의는 소비자가 LayoutEngine 에 직접 하고(§3.3 · §24.3), 좌표 → 커서 매핑은 좌표 목표를 실은 커서 이동 명령(`MoveCursor` · `ExtendSelection`)의 실행 안에서 해상하며, Undo · Redo 는 `execute` 의 `EditorCommand.Undo` / `Redo` 로만 들어온다([ADR-0258](/Decisions/ADR-0258-편집엔진공개인터페이스는프로덕션소비자가쓰는멤버로한정하고UndoRedo는명령실행으로만들어간다)).
+Editor 의 public API. ViewModel 이 호출하는 진입점. 멤버는 프로덕션 소비자가 쓰는 10개로 한정한다 — caret 과 선택 영역의 화면 좌표 질의는 소비자가 LayoutEngine 에 직접 하고(§3.3 · §24.3), 좌표 → 커서 매핑은 좌표를 실은 명령(좌표 목표의 `MoveCursor` · `ExtendSelection`, 지점 기반 `SelectWordAt` · `SelectTextUnitAt`)의 실행 안에서 해상하며, Undo · Redo 는 `execute` 의 `EditorCommand.Undo` / `Redo` 로만 들어온다([ADR-0258](/Decisions/ADR-0258-편집엔진공개인터페이스는프로덕션소비자가쓰는멤버로한정하고UndoRedo는명령실행으로만들어간다)).
 
 ```kotlin
 interface EditorEngine {

@@ -36,7 +36,7 @@
 
 1. `EditorEngine` 의 멤버는 `execute` · `extractSelectedText` · `canSelectPageText` · `beginUndoGroup` · `commitUndoGroup` · `cancelUndoGroup` · `isUndoGroupActive` · `canUndo` · `canRedo` · `rebindLayoutEngine` 10개다. 남는 멤버의 시그니처와 default body 는 바꾸지 않는다
 2. Undo · Redo 의 진입은 `execute(…, EditorCommand.Undo)` · `execute(…, EditorCommand.Redo)` 하나다. 되돌리기 실행은 엔진 구현 내부의 이력 협력 객체가 맡는다
-3. caret 화면 좌표와 선택 경계는 편집 엔진이 질의하지 않는다 — 소비자가 `LayoutEngine` 의 텍스트 기하 질의를 직접 부른다
+3. caret 화면 좌표와 선택 경계 질의는 편집 엔진 인터페이스가 제공하지 않는다 — 소비자가 `LayoutEngine` 의 텍스트 기하 질의를 직접 부른다(엔진 구현이 4항의 표시 페이지 해상과 글자 위 판정에 같은 질의를 쓰는 것은 이 항과 별개다)
 4. 좌표 → 커서 매핑과 선택 인지 표시 페이지 해상은 엔진 구현의 내부 함수로 남는다 — 좌표 커서 이동(`MoveCursor` · `ExtendSelection` 의 좌표 목표)과 전체 선택 범위 산출이 쓴다
 5. `EditorEngine` 에 멤버를 더하는 것은 프로덕션 소비자가 그 멤버를 부를 때다
 
