@@ -24,9 +24,12 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * 이음매 불일치 채록 억제 맵을 단독으로 보유하고, 그 위의 계산(contentArea · line layout · fit 경계 ·
  * 표시 슬라이스)과 무효화 진입점을 제공한다 (LayoutEngine Spec §3 · §3.4.2 · §12 — 책임 A · K).
  *
- * 다른 협력 객체(분배 · 격상 · 질의)는 캐시를 직접 보지 않고 이 객체의 조회 API
- * ([getOrComputeLineLayout] · [ensurePageBoundaryMetric] · [computePageTextSlice])만 쓴다. 한 엔진의
- * 협력 객체가 모두 이 객체 하나를 공유하므로 레이아웃 · 렌더 · 질의가 같은 line 격자를 본다.
+ * 캐시는 이 객체 밖으로 나가지 않는다 — 다른 협력 객체는 이 객체의 API 로만 캐시를 거친다. 문서 분배
+ * ([FlowPagination])는 contentArea · fit 경계 계산 · PermanentPage layout 기록 · 문단 line layout
+ * 무효화를, 질의 객체([ParagraphLocator] · [TextHitTester] · [CaretQueries] · [SelectionGeometry])는
+ * contentArea · line layout · 표시 슬라이스 · boundary metric 조회를 이 객체에 맡긴다. 격상
+ * ([PagePromotion])은 분배를 거쳐 reflow 하므로 이 객체를 직접 쓰지 않는다. 이 객체를 쓰는 협력 객체는
+ * 한 엔진 안에서 같은 인스턴스를 공유하므로 레이아웃 · 렌더 · 질의가 같은 line 격자를 본다.
  *
  * # 3-tier 캐시 (§12)
  *

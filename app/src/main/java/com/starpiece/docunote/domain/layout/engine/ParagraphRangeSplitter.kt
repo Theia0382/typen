@@ -67,7 +67,7 @@ internal object ParagraphRangeSplitter {
      *
      * # 단위 테스트 분리
      *
-     * 본 helper 의 단위 테스트는 `LayoutEngineImplParagraphSplitTest` 가 담당하며, promote 통합
+     * 본 helper 의 단위 테스트는 `ParagraphRangeSplitterTest` 가 담당하며, promote 통합
      * 테스트와는 별개로 helper 자체의 Case A / Case B / surrogate pair 보정 / RunId 보존 정책을
      * 직접 검증한다.
      */
@@ -269,7 +269,7 @@ internal object ParagraphRangeSplitter {
      *
      * # 단위 테스트 분리
      *
-     * 본 helper 의 단위 테스트는 `LayoutEngineImplParagraphSplitTest` 가 담당.
+     * 본 helper 의 단위 테스트는 `ParagraphRangeSplitterTest` 가 담당.
      *
      * @param runs 분할 대상 Run 시퀀스
      * @param charOffset paragraph 안 char offset (`0 <= charOffset <= totalTextLength`)
