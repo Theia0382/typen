@@ -78,7 +78,7 @@ import org.robolectric.annotation.Config
  * 않는다. `+50` 은 `page1` 의 실제 텍스트
  * 라인 높이(11pt 기본 폰트 첫 줄 높이)를 초과하는 오프셋이다 — `LayoutEngineImpl.hitTestText` 는
  * 적중 게이트 안이면 어떤 paragraph line 에도 맞지 않은 라인 아래 지점을 마지막 표시 line 으로 Y
- * clamp 하므로(`LayoutEngineImpl.hitTestText` KDoc "라인 아래 clamp"), `+50` 도 `page1` 의
+ * clamp 하므로(`TextHitTester.hitTestText` KDoc "라인 아래 clamp"), `+50` 도 `page1` 의
  * 마지막(유일한) 표시 line 으로 clamp 되어 착지한다.
  *
  * # pre-fix RED 재현 절차

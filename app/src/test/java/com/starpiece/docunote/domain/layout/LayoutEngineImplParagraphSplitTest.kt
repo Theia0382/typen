@@ -16,7 +16,7 @@ import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import org.junit.Test
 
 /**
- * [LayoutEngineImpl] — paragraph split helper 단위 테스트.
+ * [ParagraphRangeSplitter] — paragraph split helper 단위 테스트.
  *
  * # 검증 매트릭스
  *

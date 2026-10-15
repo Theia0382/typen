@@ -82,8 +82,8 @@ import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.layout.GraphicsLayerSpec
 import com.starpiece.docunote.domain.layout.LayoutEngine
-import com.starpiece.docunote.domain.layout.TextGeometryQuery
 import com.starpiece.docunote.domain.layout.PageFlowAxis
+import com.starpiece.docunote.domain.layout.TextGeometryQuery
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.ViewportAnchor
 import com.starpiece.docunote.domain.layout.ViewportHoldAnchor

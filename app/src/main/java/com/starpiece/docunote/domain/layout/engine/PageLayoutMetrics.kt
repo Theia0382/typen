@@ -639,21 +639,21 @@ internal class PageLayoutMetrics(
      * 의 fit 경계(`lastFitParaIndex` / `lastFitCharInPara`)까지, [EphemeralPage] 면 자기
      * `flowRange` 가 가리키는 char-level 구간까지를 [buildParagraphSliceEntries] 로 절단한다.
      *
-     * # [com.starpiece.docunote.domain.layout.LayoutEngine.hitTestText] 산식과의 동등성
+     * # 문단 배치 규약 — 소비자는 다시 유도하지 않는다
      *
-     * 유효 Document(I-EP4 성립) + 구간 안 모든 문단이 line ≥ 1(빈 문단 없음) 인 경우,
-     * [buildParagraphSliceEntries] 는 [com.starpiece.docunote.domain.layout.LayoutEngine.hitTestText] 의 문단 loop 산식(spaceBefore 진입 가산 /
-     * lineRangeStart·End 규약 / partialHeight+spaceAfter advance)과 동등하다. `lastPara` 를
-     * `paragraphs.lastIndex` 로 clamp 하는 한 줄이 두 산식의 마지막 문단 판정을 일치시킨다.
-     * 빈 문단(line 0)은 이 동등성 밖이다 — 아래 "경계 케이스"가 규정하는 대로 spacing 을
+     * [buildParagraphSliceEntries] 가 구간 안 문단을 spaceBefore 진입 가산 / lineRangeStart·End
+     * 규약 / partialHeight+spaceAfter advance 로 배치한다. 텍스트 hit test([TextHitTester.hitTestText]) ·
+     * caret · 선택 질의와 렌더러는 이 entry 를 순회할 뿐 배치를 다시 유도하지 않는다. `lastPara` 를
+     * `paragraphs.lastIndex` 로 clamp 하는 한 줄이 마지막 문단 판정을 `paragraphs` 범위 안에 묶는다.
+     * 빈 문단(line 0)은 [buildParagraphSliceEntries] 의 "경계 케이스"가 규정하는 대로 spacing 을
      * 소비하지 않는 것이 슬라이스 계약의 의도다.
      *
      * # I-EP4 위반 입력의 처분
      *
      * `flowRange`(`startParaIndex > endParaIndex`)가 I-EP4 를 위반하는 입력은
      * [buildParagraphSliceEntries] 의 순회 범위가 비어 entries 빈 list 로 수렴하며 예외를
-     * 던지지 않는다 — 불변식 검증 자체는 `DocumentValidator` 소관이고, 본 메서드는 위 H 계열
-     * nullable query 의 null 완화 정책과 같은 결을 따른다.
+     * 던지지 않는다 — 불변식 검증 자체는 `DocumentValidator` 소관이고, 본 메서드는 LayoutEngine
+     * KDoc "default body 정책" #2 의 nullable query null 완화 정책과 같은 결을 따른다.
      *
      * @return [PageTextSlice], 또는 null (Page 미발견 / EphemeralPage orphan)
      */
@@ -802,15 +802,15 @@ internal class PageLayoutMetrics(
      *
      * `(startParaIndex, startCharInPara)` (inclusive) 부터 `(endParaIndex, endCharInPara)`
      * (exclusive) 까지의 구간을 문단 순서대로 순회하며 각 문단의 표시 line 범위·배치 Y·부분
-     * 높이를 산출한다 ([com.starpiece.docunote.domain.layout.LayoutEngine.hitTestText] 문단 loop 와 동일 규약 — spaceBefore 진입 가산 /
-     * lineRangeStart·End 산식 / partialHeight+spaceAfter advance).
+     * 높이를 산출한다 (배치 규약 — spaceBefore 진입 가산 / lineRangeStart·End 산식 /
+     * partialHeight+spaceAfter advance).
      *
-     * # `lastPara` clamp (동등성 보정)
+     * # `lastPara` clamp
      *
      * `endCharInPara == 0` 이면 구간은 `endParaIndex` 이전 문단까지만 포함하므로
      * `lastPara = endParaIndex - 1`. 이 값을 `paragraphs.lastIndex` 로 추가 clamp 해
-     * `endParaIndex >= paragraphs.size` (I-EP4 위반 입력)에서도 마지막 문단 판정이
-     * [com.starpiece.docunote.domain.layout.LayoutEngine.hitTestText] 의 `subList` 절단과 일치하도록 한다.
+     * `endParaIndex >= paragraphs.size` (I-EP4 위반 입력)에서도 순회가 `paragraphs` 범위를 넘지 않고
+     * 마지막 문단에서 끝나게 한다.
      *
      * # 경계 스냅 — `findLineBoundaryIndex`
      *

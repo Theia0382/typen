@@ -80,10 +80,10 @@ interface PageTextLayout {
      * fit 경계·`flowRange` 의 char 위치는 **이 엔진의 line 격자와 다른 격자**(다른
      * [ILineBreaker] 인스턴스, 또는 wire 로부터 복원된 문서)가 산출했을 수 있다. fit 을
      * 생산하는 쪽(`PageLayoutMetrics.computeFitRangeForViewport` — viewport 시작 문단의
-     * 시작 line)과 표시 슬라이스를 소비하는 쪽(`buildParagraphSliceEntries`)은 **같은 함수**
+     * 시작 line)과 표시 슬라이스를 소비하는 쪽(`PageLayoutMetrics.buildParagraphSliceEntries`)은 **같은 함수**
      * `ParagraphLineLayout.findLineBoundaryIndex` 로 char 경계를 이 엔진의 line 경계로
      * **정규화(스냅)** 한다. 그 결과 이 격자의 어떤 line 도 완결하지 못하는 char 경계는 그
-     * 문단의 표시 구간을 빈 것으로 만들 수 있다 — [ParagraphSliceEntry.visibleLines] 가
+     * 문단의 표시 구간을 빈 것으로 만들 수 있다 — [com.starpiece.docunote.domain.layout.model.ParagraphSliceEntry.visibleLines] 가
      * [IntRange.EMPTY] 인 entry 참조. 이 정규화가 "이 Page 가 표시하는 line" 을 항상
      * **이 엔진 자신의 격자 안에서만** 서로소·완비로 정의한다 — 입력 경계가 이 격자와 다른
      * 격자에서 왔더라도, 그 격자가 어떻게 분할했는지와 무관하게 이 질의의 답은 자기 자신과만

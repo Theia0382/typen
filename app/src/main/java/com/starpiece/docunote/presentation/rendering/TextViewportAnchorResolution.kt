@@ -1,7 +1,6 @@
 package com.starpiece.docunote.presentation.rendering
 
 import com.starpiece.docunote.domain.document.model.Document
-import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.TextGeometryQuery
 import com.starpiece.docunote.domain.layout.TextViewportAnchor
 import com.starpiece.docunote.domain.layout.ViewportAnchor
@@ -11,8 +10,8 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
  * 화면 중앙 page 앵커 [page] 에서 내용 기준 앵커를 만든다 — 페이지 명령 뒤 화면 유지가 "보던 글"
  * 을 다시 화면 중앙에 두기 위한 캡처(ADR-0234).
  *
- * [page] 지점을 [LayoutEngine.hitTestText] 로 글자 위치에 대응시키고, 그 글자의 caret 사각형
- * ([LayoutEngine.resolveCaretPosition]) 왼쪽 위에서 [page] 지점까지의 차이를 함께 담는다. 새 좌표
+ * [page] 지점을 [TextGeometryQuery.hitTestText] 로 글자 위치에 대응시키고, 그 글자의 caret 사각형
+ * ([TextGeometryQuery.resolveCaretPosition]) 왼쪽 위에서 [page] 지점까지의 차이를 함께 담는다. 새 좌표
  * 산식은 없다 — 두 질의와 page-local EMU 뺄셈뿐이다.
  *
  * null 갈래:

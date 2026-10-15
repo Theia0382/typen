@@ -97,8 +97,8 @@ internal class TextHitTester(
      * # Domain Layer 순수성
      *
      * 본 메서드 + helper ([hitTestInLineLayout] / [PageLayoutMetrics.computePageTextSlice]) 는 `android.*` /
-     * `androidx.*` 의존 0. char-level 산출은 [textMeasurement] 의 [ITextMeasurement.breakText]
-     * 위임 (Domain Layer interface).
+     * `androidx.*` 의존 0. char-level 산출은 [LineXGeometry] 가 [ITextMeasurement.breakText] 에
+     * 위임한다 (Domain Layer interface).
      *
      * @param document hit test 대상 Document
      * @param pageId hit test 대상 Page 의 PageId (PermanentPage / EphemeralPage 모두 가능)
@@ -106,8 +106,8 @@ internal class TextHitTester(
      * @return hit 한 텍스트 위치의 [TextHitResult]. 적중 게이트 밖(텍스트 extent 밖 여백)
      *         / Page 미발견 / EphemeralPage orphan / `slice.ownerPermanentPageId` 가
      *         `document.pages` 에서 [PermanentPage] 로 해석되지 않는 경우(프로그래밍 오류 —
-     *         유효 Document 에서 도달 불가, 위 H 계열 nullable query 의 null 완화 정책을
-     *         그대로 따른다) 케이스는 null. 게이트 안이지만 어떤 entry 에도 hit 하지 못한
+     *         유효 Document 에서 도달 불가, LayoutEngine KDoc "default body 정책" #2 의 nullable
+     *         query null 완화 정책을 그대로 따른다) 케이스는 null. 게이트 안이지만 어떤 entry 에도 hit 하지 못한
      *         경우는 마지막 entry 로 clamp 되어 non-null 반환("라인 아래 clamp" 참조) —
      *         슬라이스에 비-EMPTY entry 가 없는 경우(정상 경로 미도달 — §3.4 강제 1줄
      *         배치가 최소 한 줄을 놓는다. 진행 없는 line 을 내는 결함 ILineBreaker 또는
@@ -285,9 +285,9 @@ internal class TextHitTester(
      * 첫 line 의 index 반환. 못 찾으면 viewport 의 마지막 line ([lineRangeEnd]) 반환 (fallthrough).
      *
      * **Step 2·3 — X→(segment, charOffset) 역매핑**: hit line 이 정해진 뒤의 나머지 산식
-     * ([LineXGeometry.locateXInLine] 위임 — segment 누적 X 스캔 + [textMeasurement.breakText] + paragraph-안
-     * absolute char offset 산출)은 이 helper 가 수직 이동 이웃 해상
-     * ([CaretQueries.resolveVerticalNeighbor])과 공유한다. 산식 자체는 위임 전과 한 글자도 바뀌지 않았다.
+     * (segment 누적 X 스캔 + [ITextMeasurement.breakText] + paragraph-안 absolute char offset 산출)은
+     * [LineXGeometry.locateXInLine] 에 위임한다 — 수직 이동 이웃 해상([CaretQueries.resolveVerticalNeighbor])과
+     * 같은 함수를 쓴다.
      *
      * # 빈 paragraph 처리
      *
@@ -296,14 +296,10 @@ internal class TextHitTester(
      * `charOffsetInSegment = 0` 반환. paragraph-안 absolute char offset 도 0 자연 산출
      * (lineIndex == 0 → lineStartCharOffset = 0, segments 0 합 = 0, charOffsetInSegment = 0).
      *
-     * # EMU 직접 산술 (textMeasurement.breakText 위임)
-     *
-     * [textMeasurement.breakText] 의 `maxWidthEmu` 인자에 segment 안 X 좌표 (xInSeg, EMU) 를
-     * 직접 전달. 단위 변환은 ITextMeasurement 구현체 내부 책임 — Domain Layer에서는 EMU만 취급.
-     *
      * # Domain Layer 순수성
      *
-     * `android.*` / `androidx.*` 의존 0. [textMeasurement] 는 Domain Layer interface 위임.
+     * `android.*` / `androidx.*` 의존 0. 측정은 [LineXGeometry] 를 거쳐 Domain Layer interface
+     * [ITextMeasurement] 에 위임한다 (EMU 직접 산술은 [LineXGeometry.locateXInLine] 참조).
      *
      * @param lineLayout paragraph 의 line layout (Tier 1 캐시 hit / miss 산출 결과)
      * @param xInContent contentArea-local X 좌표 (EMU)

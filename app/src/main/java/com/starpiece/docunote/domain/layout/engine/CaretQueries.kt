@@ -96,8 +96,8 @@ internal class CaretQueries(
      *
      * # Domain Layer 순수성
      *
-     * `android.*` / `androidx.*` 의존 0. [textMeasurement] / [lineBreaker] (Domain Layer interface)
-     * 위임만 수행.
+     * `android.*` / `androidx.*` 의존 0. line layout 은 [PageLayoutMetrics] 를 거쳐 Domain Layer
+     * interface [ILineBreaker] 에, 줄 안 X 기하는 [LineXGeometry] 에 위임한다.
      *
      * @param document 입력 Document (paragraphId 검색용)
      * @param paragraphId cursor 가 위치한 paragraph 식별자

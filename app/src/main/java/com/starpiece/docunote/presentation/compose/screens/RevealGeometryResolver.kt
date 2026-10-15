@@ -68,8 +68,8 @@ internal data class RevealGeometry(
  * | [RevealTarget.area] | 해상 |
  * |---|---|
  * | [RevealArea.Overlays] | [RevealArea.Overlays.overflowChildIndex] 가 있으면 [RevealTarget.ownerPageId] 페이지의 그 순번 오버플로 자식을 표시 page 로(해상 실패 시 `null`), 없으면 [RevealTarget.ownerPageId] 자신. 그 page 가 [document] 에 있으면 각 element 의 표시 rect([com.starpiece.docunote.domain.document.model.displayBoundsEmu]) 합집합을 [RevealGeometry.bandRect] 로, [com.starpiece.docunote.presentation.compose.screens.layers.revealBandShapes] 가 분류한 종류별 형상을 [RevealGeometry.bands] 로 |
- * | [RevealArea.ParagraphSpan] | [LayoutEngine.resolveSelectionBounds] 로 fragment 를 얻어, 있으면 band = 첫 fragment 의 rect 합집합·bands = 전 fragment(`TEXT_SPAN` — fragment 수에 상한이 없다: 큰 변경은 전 fragment 를 강조하고 첫 fragment 로 착지한다), 하나도 없으면(붕괴) caret 줄 × 측정 폭 폴백(`TEXT_COLLAPSED_FALLBACK` — [resolveCollapsedParagraphSpanFallback]) |
- * | [RevealArea.WholePage] | [document] 에서 페이지를 찾아 [LayoutEngine.computeContentArea] 로 본문 영역 rect 를 band 로 |
+ * | [RevealArea.ParagraphSpan] | [TextGeometryQuery.resolveSelectionBounds] 로 fragment 를 얻어, 있으면 band = 첫 fragment 의 rect 합집합·bands = 전 fragment(`TEXT_SPAN` — fragment 수에 상한이 없다: 큰 변경은 전 fragment 를 강조하고 첫 fragment 로 착지한다), 하나도 없으면(붕괴) caret 줄 × 측정 폭 폴백(`TEXT_COLLAPSED_FALLBACK` — [resolveCollapsedParagraphSpanFallback]) |
+ * | [RevealArea.WholePage] | [document] 에서 페이지를 찾아 [TextGeometryQuery.computeContentArea] 로 본문 영역 rect 를 band 로 |
  *
  * @param target 뷰포트 추종·강조가 향할 되돌림 대상.
  * @param document 재계산 후 문서(호출자의 현재 문서).
@@ -154,7 +154,7 @@ internal fun resolveRevealGeometry(
  * soft-wrap 경계면 다음 줄의 시작이 자리다.
  *
  * **폭은 이전 세대, 높이·위치는 현재 세대** — [RevealArea.ParagraphSpan.removedRuns] 는
- * `before` 문서에서 온 텍스트(세대 무관, 문자열의 성질)이고, [LayoutEngine.resolveCaretPosition]
+ * `before` 문서에서 온 텍스트(세대 무관, 문자열의 성질)이고, [TextGeometryQuery.resolveCaretPosition]
  * 의 caret rect 는 [document](재계산 후, 현재 세대)에 대한 질의다. 두 세대를 섞지 않는 이
  * 분리가 "이전 레이아웃 rect 를 그대로 쓰는" 세대 발산(overlay 되돌림 band 가 변환 이전
  * `bounds` 를 읽어 표시 위치와 어긋나던 결함과 동류)을 차단한다.
