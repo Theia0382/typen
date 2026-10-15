@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.IntSize
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
@@ -162,6 +163,9 @@ class InkPreviewLayerOwnerPageTopWiringTest : BaseTest() {
         composeTestRule.waitForIdle()
         // 끌기 전 호출(캐럿 추종 키가 캐럿 page 원점을 한 번 묻는다)은 판정에서 뺀다 — 끌기가 만든 호출만 잰다.
         val callsBeforeDrag = recording.originCalls.size
+        // 뺀 것이 캐럿 page 호출뿐임을 먼저 확인한다 — 다른 page 호출이 끌기 전에 섞였다면 판정에서 빼면 안 된다.
+        assertWithMessage("끌기 전 호출은 캐럿 page(첫 page) 원점 질의뿐이어야 한다: ${recording.originCalls}")
+            .that(recording.originCalls.map { it.pageId }.distinct()).containsExactly(page0Id)
 
         // 끌기는 touch slop 을 넘는다 — 손가락 펜 켬의 손가락은 slop 이내 짧은 끌기를 tap 으로 판정해 획을 거둔다.
         composeTestRule.onNodeWithTag(EditorCanvasTestTags.VIEWPORT_BOX).performTouchInput {

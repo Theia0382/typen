@@ -1243,8 +1243,8 @@ private fun EditorScreenBody(
     var pageJumpRequest by pageJumpRequestState
     var pendingDeleteTarget by pendingDeleteTargetState
     var selectedMarginPreset by selectedMarginPresetState
-    var documentColorSnapshotProvider by documentColorSnapshotProviderState
-    var viewportAnchorProvider by viewportAnchorProviderState
+    val documentColorSnapshotProvider by documentColorSnapshotProviderState
+    val viewportAnchorProvider by viewportAnchorProviderState
 
     // formattingState derive — 선택이 있으면 선택 범위 서식 요약(방향 무관, 섞이면 혼합),
     //   없으면 커서 위치 서식에 pendingFormat 을 overlay 한다. collapsed 서식 토글은 텍스트
@@ -1492,7 +1492,10 @@ private fun EditorScreenBody(
                     restoreAnchor = initialViewportAnchor,
                 )
             }
-            val canvasViewportCallbacks = remember(editorViewModel, onViewportAnchorCaptured, imeShrinkPx) {
+            val canvasViewportCallbacks = remember(
+                editorViewModel, onViewportAnchorCaptured, imeShrinkPx,
+                pageJumpRequestState, viewportAnchorProviderState, currentPageIdState, documentColorSnapshotProviderState
+            ) {
                 ViewportCallbacks(
                     // 사이드바 ↔ 뷰포트 양방향 채널 — 점프 요청 소진은 로컬 상태를 직접 지우고, 되돌림 · 화면 유지 요청 소진은
                     //   ViewModel 소유 상태라 ViewModel 메서드로 위임한다.

@@ -90,13 +90,13 @@ class ContentTransformLayerSealTest : BaseTest() {
         val process = ProcessBuilder("git", "rev-parse", "--show-toplevel").redirectErrorStream(true).start()
         val root = process.inputStream.bufferedReader(Charsets.UTF_8).readText().trim()
         check(process.waitFor() == 0) { "git rev-parse --show-toplevel 실패: $root" }
-        val file = File(root, EDITOR_CANVAS_PATH)
-        check(file.isFile) { "$EDITOR_CANVAS_PATH 를 찾지 못했다 — 파일이 옮겨졌을 수 있다" }
+        val file = File(root, CONTENT_LAYERS_PATH)
+        check(file.isFile) { "$CONTENT_LAYERS_PATH 를 찾지 못했다 — 파일이 옮겨졌을 수 있다" }
         return file
     }
 
     private companion object {
-        const val EDITOR_CANVAS_PATH =
+        const val CONTENT_LAYERS_PATH =
             "app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorContentLayers.kt"
         val IDENTIFIER = Regex("""\bcontentTransformLayer\b""")
         // 선언 줄 전체가 `rememberGraphicsLayer()` 호출뿐이어야 한다 — `.apply { clip = true }` 같은 꼬리를 붙인 선언은

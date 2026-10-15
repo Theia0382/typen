@@ -614,8 +614,9 @@ internal class EditorViewportArbiter(private val observer: ViewportWriteObserver
  * [writerInputs] 를 키로 둔 효과 하나가 [EditorViewportArbiter.onWriterInputs] 를 부른다 — 키가 바뀐 writer 만 [ViewportWriter] 순서로
  * 실행한다(UI 조립 Spec §15.2 · Renderer Spec §11.9.1).
  *
- * 두 효과는 composable 인자를 홀더로 읽는다 — 초기 배치 수집은 `LaunchedEffect(Unit)` 장수명 수집이라, 붙잡으면 문서 전환 뒤 commit 이
- * 옛 문서 상태로 가고 점프 · 추종 · 되돌림의 기준값 분기가 매번 재산출로 떨어진다.
+ * writer 문맥은 두 효과 모두 홀더로 읽고, 초기 배치 수집은 문서별 상태도 홀더로 읽는다 — 그 수집은 `LaunchedEffect(Unit)` 장수명
+ * 수집이라, 붙잡으면 문서 전환 뒤 commit 이 옛 문서 상태로 가고 점프 · 추종 · 되돌림의 기준값 분기가 매번 재산출로 떨어진다. 처리
+ * 효과는 문서 id 를 담은 [writerInputs] 가 키라 문서별 상태 · 콜백을 효과가 뜬 구성의 값으로 쓴다.
  *
  * @param centerTrigger 초기 배치 트리거 — 첫 composition 의 람다를 수집이 계속 부르므로, 읽는 값은 State · 홀더여야 한다.
  */

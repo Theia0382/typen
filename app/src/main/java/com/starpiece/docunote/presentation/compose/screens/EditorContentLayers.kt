@@ -12,7 +12,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -26,7 +25,6 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.zIndex
 import androidx.tracing.trace
 import com.starpiece.docunote.domain.common.tracing.TraceSectionNames
-import com.starpiece.docunote.R
 import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
 import com.starpiece.docunote.application.viewmodel.ImageViewModel
 import com.starpiece.docunote.application.viewmodel.LiveShapeState
@@ -38,7 +36,6 @@ import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.editor.Cursor
-import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.layout.GraphicsLayerSpec
 import com.starpiece.docunote.domain.layout.PageFlowAxis
@@ -83,7 +80,8 @@ import kotlin.math.roundToInt
  *
  * non-inline composable 이라 자기 재구성 스코프를 갖는다. 변환 · viewport 크기는 pan · pinch 프레임마다 바뀌므로 값이 아니라 읽기
  * 람다([transformState] · [viewportSize])로 받아 파생 상태 · layout 블록 · 그리기 단계에서만 읽는다 — composition 에서 읽으면
- * 프레임마다 다시 구성된다. 선택 element · 배치 고스트 · 원본 신호도 State 로 받아 그리기 단계에서 읽는다. 가시 페이지 목록
+ * 프레임마다 다시 구성된다. 파생 상태는 첫 구성의 람다를 계속 부르므로, 두 람다가 읽는 대상은 편집 캔버스 수명 동안 같은 State
+ * (중재기의 변환 · 캔버스의 viewport 크기)여야 한다. 선택 element · 배치 고스트 · 원본 신호도 State 로 받아 그리기 단계에서 읽는다. 가시 페이지 목록
  * [viewportPages] 는 편집 캔버스가 `.value` 로 한 번 읽은 목록 인스턴스다 — 콘텐츠 Canvas 그리기 람다 키의 목록 정체성이다.
  * 되돌림 강조 대상은 이 본문이 composition 에서 읽는다([revealHighlight]).
  */
@@ -423,8 +421,8 @@ internal fun EditorContentLayers(
         //     [ComposingUnderlineLayer] (Z=2.95, 비어있지 않은 조합 구간 fragment 시) + top
         //     [CursorLayer] (Z=3, caret 이 도형/이미지 핸들 위에 표시 자연 정합). caret 은 본문
         //     상단에서 hoist 된 [caretPosition](단일 산출점) → page-local EMU rect → content
-        //     space pixel 변환 → blinking caret 표시. defensive guard: cursor / caretPosition
-        //     모두 non-null + selectionFragments.isEmpty()(하이라이트와 caret 동시 표시 차단) +
+        //     space pixel 변환 → blinking caret 표시. 진입 조건: caretPosition non-null(caret 해상)
+        //     + selectionFragments.isEmpty()(하이라이트와 caret 동시 표시 차단) +
         //     imeSessionActive(IME 세션 비활성 중 슬롯 미마운트 — 아래 CursorLayer 호출 가드와 동일 게이트).
         //   - ShapeDrawing → 분기 placeholder (시각 Layer 는 inner `when` 블록 직후
         //     always-on sibling 으로 placement).
@@ -479,9 +477,8 @@ internal fun EditorContentLayers(
                 // CursorLayer (Z=3, top — ShapeLayer / ImageLayer 핸들 위에 paint).
                 //   본문 상단에서 hoist 된 [caretPosition] → page-local EMU rect → content
                 //   space pixel 변환 → blinking caret 표시. graphicsLayer transform 영역 안 →
-                //   zoom 시 caret 도 page 따라감. defensive guard — cursor / caretPosition
-                //   모두 non-null 시 진입(caret 미해상은 hoist 된 [caretPosition] 의 null 로
-                //   표현된다). [selectionFragments.isEmpty()] 게이트 —
+                //   zoom 시 caret 도 page 따라감. [caretPosition] non-null 시 진입(caret 미해상은
+                //   hoist 된 [caretPosition] 의 null 로 표현된다). [selectionFragments.isEmpty()] 게이트 —
                 //   비-collapsed 선택 하이라이트가 보이는 동안 깜빡이는 caret 을 동시에 그리지
                 //   않는다. [imeSessionActive] 게이트(editor Spec §18.8 caret 결합) — IME 세션 비활성 중에는 슬롯
                 //   자체를 미마운트한다(ADR-0027/0028 정합, [SelectionLayer] 는 이 축과 무관).
@@ -662,7 +659,7 @@ internal fun EditorContentLayers(
         // 뜨도록 사용자가 확정했다).
         // 강조 대상([EditorViewportArbiter.revealHighlight] — 되돌림 노출 writer 가 갱신)을 그대로 소비하며, 종류별 표시
         // 형상의 좌표 변환·draw 는 전량 [buildRevealDrawItems]·[drawRevealHighlightContent]
-        // 위임이다(도형은 [shapeRenderer] 에 강조 스타일 사본을 넘긴다 — null 이면 사각형 폴백).
+        // 위임이다(도형은 [shapeRenderer] 에 강조 스타일 사본을 넘긴다).
         //
         // z 근거: element 핸들(2.7)보다 위 — chrome 에 가려지지 않는다. 선택
         // 하이라이트(2.8)·핸들(2.9)·caret(3)보다 아래 — 텍스트 조작 chrome 의 권위를 덮지

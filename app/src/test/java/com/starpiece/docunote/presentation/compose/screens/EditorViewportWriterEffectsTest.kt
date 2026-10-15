@@ -49,8 +49,10 @@ import org.robolectric.annotation.Config
  *
  * # 오라클
  *
- * commit 은 중재기 기록(초기 배치 `Wrote`)으로 센다. center 기대 offsetX 는 가로 중앙 정렬 산식 `(문서 폭 − viewport 폭) / 2`
- * (scale 무관 — 문서 폭은 실 산출점), 기대 배율은 fit-whole 산식([TransformState.computeFitScale] — 세로 binding)이다.
+ * commit 은 중재기 기록(초기 배치 `Wrote`)으로 센다. 기대값은 손으로 계산한 리터럴이다 — A4(7 560 000 × 10 692 000 EMU) 한 장 ·
+ * dpi 160 · viewport 2000 × 1200 에서 문서 폭 7 560 000 / 914 400 × 160 = 1322.83 px, 높이 1870.87 px. 가로 중앙 offsetX =
+ * (1322.83 − 2000) / 2 = −338.58(center-pivot 이라 배율 무관). fit-whole 배율 = min(2000 × 0.92 / 1322.83, 1200 × 0.92 / 1870.87)
+ * = min(1.3910, 0.5901) = 0.5901(세로 binding, 여백 계수 0.92).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, qualifiers = "mdpi")
@@ -130,8 +132,11 @@ class EditorViewportWriterEffectsTest : BaseTest() {
     private fun blocked() =
         recorder.skipped(ViewportWriter.INITIAL_PLACEMENT).count { it.reason == ViewportSkipReason.INITIAL_GUARD_BLOCKED }
 
-    private fun expectedCenterOffsetX(document: Document, viewport: IntSize): Float =
-        (calculator.computeCumulativeContentWidthPx(document, dpi) - viewport.width) / 2f
+    /** A4 한 장 · dpi 160 · viewport [landscape] 의 가로 중앙 offsetX — 클래스 KDoc 의 손계산. */
+    private val expectedCenterOffsetX = -338.58
+
+    /** 같은 조건의 fit-whole 배율 — 클래스 KDoc 의 손계산. */
+    private val expectedFitScale = 0.5901
 
     @Test
     fun `측정이 끝나면 center 를 한 번 commit 한다 — 가로 중앙 · fit-whole 배율`() {
@@ -145,16 +150,8 @@ class EditorViewportWriterEffectsTest : BaseTest() {
         composeTestRule.waitForIdle()
 
         val commit = commits().single()
-        val expectedScale = TransformState.computeFitScale(
-            viewportWidthPx = landscape.width.toFloat(),
-            viewportHeightPx = landscape.height.toFloat(),
-            fitWidthPx = calculator.computeCumulativeContentWidthPx(document, dpi),
-            fitHeightPx = calculator.computeFitBoxPx(document, dpi).second
-        )
-        assertThat(commit.after.offsetX.toDouble()).isWithin(0.5).of(expectedCenterOffsetX(document, landscape).toDouble())
-        assertThat(commit.after.offsetX).isLessThan(0f)
-        assertThat(commit.after.scale.toDouble()).isWithin(0.0001).of(expectedScale.toDouble())
-        assertThat(commit.after.scale).isLessThan(1f)
+        assertThat(commit.after.offsetX.toDouble()).isWithin(0.01).of(expectedCenterOffsetX)
+        assertThat(commit.after.scale.toDouble()).isWithin(0.0001).of(expectedFitScale)
         assertThat(arbiter.transformState).isEqualTo(commit.after)
         assertWithMessage("center write 는 래치를 세우지 않는다").that(arbiter.userHasTransformed).isFalse()
     }
@@ -176,7 +173,7 @@ class EditorViewportWriterEffectsTest : BaseTest() {
         composeTestRule.waitForIdle()
 
         assertWithMessage("문서 전환 래치 초기화 뒤 재방출로 center 를 commit 한다").that(commits()).hasSize(1)
-        assertThat(commits().single().after.offsetX.toDouble()).isWithin(0.5).of(expectedCenterOffsetX(next, landscape).toDouble())
+        assertThat(commits().single().after.offsetX.toDouble()).isWithin(0.01).of(expectedCenterOffsetX)
     }
 
     @Test

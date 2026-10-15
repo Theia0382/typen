@@ -7,7 +7,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -46,7 +45,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * 같은 자리에서 불려 효과 등록 순서가 그대로다.
  *
  * 변환 · viewport 크기 · 사용자 변형 래치는 pan · pinch 프레임마다 바뀌므로 읽기 람다로 받아 효과 · provider 안에서 읽는 순간의
- * 값을 쓴다. composable 인자는 효과가 뜬 뒤에도 최신 값을 보도록 홀더(`current*`)로 읽는다(Compose stale closure 표준 함정 회피).
+ * 값을 쓴다. 장수명 효과는 첫 구성의 람다를 계속 부르므로, 세 람다가 읽는 대상은 편집 캔버스 수명 동안 같은 State(중재기의 변환 ·
+ * 래치, 캔버스의 viewport 크기)여야 한다. composable 인자는 효과가 뜬 뒤에도 최신 값을 보도록 홀더(`current*`)로 읽는다(Compose
+ * stale closure 표준 함정 회피).
  */
 @Composable
 internal fun EditorCanvasRegistrations(
@@ -166,7 +167,7 @@ internal fun EditorCanvasRegistrations(
     // 명령 뒤 화면 유지 앵커 provider — 화면(EditorScreen)이 페이지 명령 dispatch 직전에 불러 그 순간의
     //   화면 중앙을 캡처한다(ADR-0234). 기준 페이지는 위 currentVisiblePageId(사이드바 하이라이트의
     //   원천)라 앵커 페이지가 하이라이트와 갈리지 않는다. 내용 앵커는 같은 세대 currentLayoutEngine
-    //   으로 캡처한다(null 이면 page 앵커만). 등록 · 해제 형태는 스포이드 provider 와 같다. 버튼 tap
+    //   으로 캡처한다(내용 앵커를 못 잡으면 page 앵커만). 등록 · 해제 형태는 스포이드 provider 와 같다. 버튼 tap
     //   시점에만 불리므로 프레임 경로 밖이다.
     val currentVisiblePageIdForHold by rememberUpdatedState(currentVisiblePageId)
     val currentOnViewportAnchorProviderChanged by rememberUpdatedState(onViewportAnchorProviderChanged)
@@ -190,8 +191,8 @@ internal fun EditorCanvasRegistrations(
     // 뷰포트 이탈 캡처 — `ON_PAUSE`(NavBackStackEntry 수명 — 앱 전환·Library 이동·구성 변경
     //   재생성·SAF 피커 진입에서 선행) 와 composition 이탈(`onDispose` — 뒤로 가기·재생성) 에서
     //   pull 캡처한다. transform 을 쓰지 않는다(writer 가 아니다) — 판정 결과만 상향 통지한다.
-    //   fresh read: [transformState]/[viewportSize]/[userHasTransformed] 는 State 라 직접 읽어도
-    //   항상 최신이고, [currentDocument]/[currentDpi]/[currentRestoreAnchor] 는 composable
+    //   fresh read: [transformState]/[viewportSize]/[userHasTransformed] 는 State 를 읽는 람다라 부를 때마다
+    //   최신이고, [currentDocument]/[currentDpi]/[currentRestoreAnchor] 는 composable
     //   파라미터라 홀더로 읽는다(Compose stale closure 표준 함정 회피).
     val captureLifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(captureLifecycleOwner) {

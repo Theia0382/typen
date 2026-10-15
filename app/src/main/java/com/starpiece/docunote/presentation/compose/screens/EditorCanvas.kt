@@ -111,6 +111,14 @@ internal const val EDITOR_CANVAS_LOG_TAG = "EditorCanvas"
  * 여백 cover) / Canvas(content) 분리 + content-anchored sub-Box (자식 Layer 좌표 정합) +
  * [InputMode] 별 시각 Layer 분기 + 단일 [EditorInputLayer] always-on mount.
  *
+ * # 구성 단위
+ *
+ * 이 함수 본문은 상태 수집 · 파생 · outer Box 와 그 직접 자식(입력 계층 · 메뉴 host · 배너)을 맡고, 나머지는 같은 자리에서
+ * 부르는 세 단위가 맡는다 — 뷰포트 writer 효과([EditorViewportWriterEffects] — 초기 배치 수집 · writer 처리 효과), 등록 효과
+ * ([EditorCanvasRegistrations] — 상주 통지 · 원본 비트맵 보존 · provider 등록 · 현재 페이지 상향 · 이탈 캡처), 콘텐츠 레이어
+ * ([EditorContentLayers] — 아래 2항의 inner Box 와 7항의 시각 Layer). 협력자 · 콜백은 인자 묶음
+ * ([EditorCanvasSession] 등)으로 받으며 기본값이 없다 — 시각 Layer 와 입력 계층은 늘 마운트된다.
+ *
  * # 책임
  *
  * Editor 화면의 메인 렌더링 영역으로서, 다음을 책임진다:
@@ -203,16 +211,16 @@ internal const val EDITOR_CANVAS_LOG_TAG = "EditorCanvas"
  *    |:------:|-------|------|----------|
  *    | Z<0 | [PageChromeLayer] (inner Box 첫 자식 — content Canvas 앞) | 페이지 그림자 · 테두리 — 페이지를 캔버스 배경과 구분하는 화면 전용 표시 | 항상 |
  *    | Z=0~2 | [Canvas] (RenderingPipeline.renderViewport) | 용지 + text + handwriting + shape + image 본문 | 항상 |
- *    | Z=2 | [InkPreviewLayer] | live stroke preview (PenType 분기) + ERASER 시각 커서 | always-on (handwritingViewModel non-null) |
- *    | Z=2.5 | [ShapeLayer] | liveShapeState preview + selected handles | always-on (shapeViewModel + shapeRenderer non-null) |
- *    | Z=2.7 | [ImageLayer] | selected image handles | always-on (imageViewModel + imageRenderer non-null) |
- *    | Z=2.71 | [ImagePlacementDimLayer] | 이미지 배치 모드의 페이지 바깥 dim (가시 페이지 사각형을 뚫음 — 바깥 사각형은 문서 누적 치수 + viewport 여유에서 직접 잡아 노드 치수 예산 절사와 무관) | 배치 모드([ImageViewModel.pendingPlacement] non-null) + imageRenderer non-null |
- *    | Z=2.72 | [ImagePlacementGhostLayer] | 배치 고스트 — 지금 놓으면 들어갈 이미지를 고스트 페이지 원점에 반투명으로 | 배치 모드 + imageRenderer non-null (고스트가 있을 때만 draw) |
+ *    | Z=2 | [InkPreviewLayer] | live stroke preview (PenType 분기) + ERASER 시각 커서 | 항상 |
+ *    | Z=2.5 | [ShapeLayer] | liveShapeState preview + selected handles | 항상 |
+ *    | Z=2.7 | [ImageLayer] | selected image handles | 항상 |
+ *    | Z=2.71 | [ImagePlacementDimLayer] | 이미지 배치 모드의 페이지 바깥 dim (가시 페이지 사각형을 뚫음 — 바깥 사각형은 문서 누적 치수 + viewport 여유에서 직접 잡아 노드 치수 예산 절사와 무관) | 배치 모드([ImageViewModel.pendingPlacement] non-null) |
+ *    | Z=2.72 | [ImagePlacementGhostLayer] | 배치 고스트 — 지금 놓으면 들어갈 이미지를 고스트 페이지 원점에 반투명으로 | 배치 모드 (고스트가 있을 때만 draw) |
  *    | Z=2.75 | [RevealHighlightLayer] | Undo/Redo 되돌림 지점 일시 강조 (채움 + 페이드) | always-on (강조 대상 없으면 draw 0 — InputMode 무관) |
  *    | Z=2.8 | [SelectionLayer] | 선택 하이라이트 | InputMode = TextInput + 비어있지 않은 selection fragment |
  *    | Z=2.9 | [com.starpiece.docunote.presentation.compose.screens.layers.SelectionHandleLayer] | 선택 핸들(양 끝 물방울) | InputMode = TextInput + 비어있지 않은 selection fragment(세션 무관) |
  *    | Z=2.95 | [ComposingUnderlineLayer] | 조합 구간 표지 — IME 가 아직 확정하지 않은 글자의 줄 박스 아래 끝에 caret 과 같은 색 · 두께의 밑줄 | InputMode = TextInput + 비어있지 않은 조합 구간 fragment |
- *    | Z=3 | [CursorLayer] | text caret | InputMode = TextInput + cursor + layoutEngine non-null + selection fragment 없음 + IME 세션 활성 |
+ *    | Z=3 | [CursorLayer] | text caret | InputMode = TextInput + caret 해상(caret 위치 non-null) + selection fragment 없음 + IME 세션 활성 |
  *
  *    [ShapeLayer] / [ImageLayer] / [InkPreviewLayer] / [RevealHighlightLayer] 는 InputMode 결합
  *    분기 외 always-on placement — sub-Box (graphicsLayer 적용 inner Box 의 자식) 안 sibling →
@@ -396,8 +404,8 @@ internal fun EditorCanvas(
     // 적용 축 — 렌더 · 입력 · 파생이 모두 이 축의 인스턴스를 쓴다. 호스트의 유효 축([pageFlowAxis])과
     //   다를 수 있는 구간은 전환 프로토콜(중재기의 방향 전환 writer)이 한 snapshot 에서 축과 변환을 함께 바꾸기
     //   전까지다. 문서가 바뀌면 유효 축으로 다시 시작한다(`remember(document.id)`) — 새 문서의 초기
-    //   배치가 그 축으로 돈다. 장기 effect(`LaunchedEffect(Unit)` · `DisposableEffect`)는 문서 전환으로
-    //   새로 만들어진 State 를 놓치지 않도록 아래 `current*` 홀더로 읽는다.
+    //   배치가 그 축으로 돈다. 장기 effect(writer 효과 단위의 초기 배치 수집 · 등록 효과 단위의 provider · 이탈 캡처)는 문서
+    //   전환으로 새로 만들어진 State 를 놓치지 않도록 각 단위 안의 `current*` 홀더로 읽는다.
     //   적용 축은 문서별 뷰포트 상태([ViewportDocumentState])가 갖고, 변환 · 래치 · 강조 대상은 뷰포트 중재기
     //   ([EditorViewportArbiter])가 갖는다 — 변환을 쓰는 writer 는 전부 중재기를 거친다(UI 조립 Spec §15.2).
     val viewportWriteObserver = LocalViewportWriteObserver.current
@@ -453,7 +461,7 @@ internal fun EditorCanvas(
 
     // ============================================================================
     // 선택 fragment 화면 layoutEngine 질의 — [querySelectionFragments] 공용 local fun 1곳으로
-    //   수렴한다. selection 이 null/collapsed 이거나 [LayoutEngine] 이 아직 없으면 빈 list(하이라이트·
+    //   수렴한다. selection 이 null/collapsed 이면 빈 list(하이라이트·
     //   anchor·핸들 모두 미표시). 정렬은 domain helper([orderSelectionByDocumentPosition])에 위임 —
     //   cross-paragraph anchor/focus 순서를 이 Composable 이 직접 비교하지 않는다.
     //
@@ -483,7 +491,7 @@ internal fun EditorCanvas(
     }
 
     // 조합 구간 fragment — 조합 중인 글자 범위를 선택과 같은 질의 함수로 hoist 한다(산식 사본 0).
-    //   [composingRange] 가 null 이거나 화면 [LayoutEngine] 이 없으면 빈 list(표지 미표시).
+    //   [composingRange] 가 null(조합 없음)이면 빈 list(표지 미표시).
     val composingFragments = remember(composingRange, document, layoutEngine) {
         querySelectionFragments(composingRange, document, layoutEngine)
     }
@@ -499,8 +507,8 @@ internal fun EditorCanvas(
     //   전이보다 먼저, 같은 입력 처리 안에서 반영된다(editor Spec §11.6 `I-EE9`, editor Spec §28.6). 그래서
     //   게이트가 꺼지는 재구성은 이미 커밋된 문서를 본다 — 대기 상태를 두지 않는다.
     //
-    // 입력: shapeMode / imageMode(controller.mode) + 선택 element id. shapeViewModel / imageViewModel
-    //   부재 시 IDLE·null 기본값 → ephemeral-active 0.
+    // 입력: shapeMode / imageMode(controller.mode) + 선택 element id. 선택 element 가 없으면 id 가 null 이라 skip 집합에
+    //   들지 않는다.
     //
     // 선택 element 값은 이동 · 크기 · 회전 · crop 드래그 프레임마다 새 값이 된다. 이 본문은 그 값을 읽지 않는다 —
     //   읽으면 드래그 프레임마다 이 함수 전체가 다시 구성된다. 수집은 State 로만 받고, 본문이 쓰는 id 는 파생 상태로
