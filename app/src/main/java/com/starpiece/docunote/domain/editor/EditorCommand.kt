@@ -17,7 +17,7 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
  * 메서드에 dispatch 합니다. 각 [EditorCommand] dispatch 는 다음 4 단계의 단일 transaction
  * 입니다:
  * 1. 모델 변경 (Document 갱신).
- * 2. LayoutEngine 호출 (reflow / 격상 / Split / Merge — 필요 시).
+ * 2. LayoutEngine 호출 (reflow / 격상 — 필요 시).
  * 3. cursor / selection state 갱신 (재매핑).
  * 4. UndoStack snapshot 추가 (Undo/Redo/RollbackToSnapshot 제외).
  *
@@ -532,47 +532,6 @@ sealed interface EditorCommand {
      * @property anchorPageId 새 PermanentPage 가 삽입될 anchor [PageId].
      */
     data class InsertNewPageAfter(val anchorPageId: PageId) : EditorCommand
-
-    /**
-     * 페이지 나누기 — cursor 위치에서 PermanentPage 를 두 PermanentPage 로 분할.
-     *
-     * Editor spec §8.4. cursor 가 EphemeralPage 안이면 부모 PermanentPage 로 자동 resolve
-     * 됩니다. paragraph 중간 cursor 면 paragraph split 선행 후 LayoutEngine.split 호출.
-     * 분할 후 cursor 는 새 PermanentPage 의 첫 paragraph 의 charOffset 0 으로 이동합니다.
-     * selection 활성 시 새 cursor 하나로 접힙니다.
-     *
-     * **invariant**:
-     * - I-FP1 (PermanentPage 단조 증가): 새 PermanentPage 의 PageId 는 단조증가.
-     * - I-FP3 (PageSettings 보존): 분할 결과 두 PermanentPage 모두 anchor 의 PageSettings 승계.
-     *
-     * 실패 시 [EditorResult.outcome] 은 [ExecutionOutcome.SplitFailed] (Document 무변동).
-     */
-    data object SplitPageAtCursor : EditorCommand
-
-    /**
-     * 페이지 합치기 — 인접한 두 PermanentPage 결합.
-     *
-     * Editor spec §8.5. 사용자 명시 인자로 anchor / merged 두 PermanentPage 를 받습니다.
-     * [anchorPermanentPageId] 의 PermanentPage 는 결합 후에도 정체성 / pageSettings 가
-     * 보존되며, [mergedPermanentPageId] 의 PermanentPage 는 anchor 에 흡수되어 Document 에서
-     * 제거됩니다.
-     *
-     * cursor 가 anchor 안이면 그대로 유지, merged 안이면 anchor.id 로 갱신 (paragraphId 보존).
-     * selection 활성 시 해제.
-     *
-     * **invariant**:
-     * - I-FP3 (PageSettings 보존): 결합 결과 anchor 의 PageSettings 가 유지됨.
-     * - I-TF3 (ParagraphId 유일성): 결합 후 paragraphs 내 ParagraphId 충돌 0.
-     *
-     * 실패 시 [EditorResult.outcome] 은 [ExecutionOutcome.MergeFailed] (Document 무변동).
-     *
-     * @property anchorPermanentPageId 결합 대상 anchor (앞 PermanentPage) — 정체성 / pageSettings 보존.
-     * @property mergedPermanentPageId 결합 대상 merged (뒤 PermanentPage) — anchor 에 흡수되어 제거.
-     */
-    data class MergeAdjacentPages(
-        val anchorPermanentPageId: PageId,
-        val mergedPermanentPageId: PageId
-    ) : EditorCommand
 
     /**
      * 페이지 삭제 — [pageId] 페이지를 파괴적으로 삭제 (참고: editor Spec §8.7).

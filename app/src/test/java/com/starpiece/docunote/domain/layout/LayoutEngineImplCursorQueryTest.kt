@@ -29,9 +29,9 @@ import org.junit.Test
 
 /**
  *   — `LayoutEngineImpl.resolveCaretPosition` /
- * `queryCursorPageLocalPosition` / `resolveSelectionBounds` 단위 테스트.
+ * `resolveSelectionBounds` 단위 테스트.
  *
- * # 검증 매트릭스 (Planning §5.1 Case D1 ~ D7)
+ * # 검증 매트릭스 (Planning §5.1 Case D1 ~ D6)
  *
  * | # | 시나리오 | 검증 항목 |
  * |---|---------|----------|
@@ -41,7 +41,6 @@ import org.junit.Test
  * | D4 | resolveSelectionBounds — 다중 paragraph 동일 PermanentPage | SelectionFragment.pageId 단일, rects 다중 paragraph |
  * | D5 | resolveSelectionBounds — paragraph 한 페이지 초과 (D11 — 두 displayPage 분할) | SelectionFragment 2 개 (PermanentPage + EphemeralPage), rects 분할 |
  * | D6 | resolveSelectionBounds — multi-PermanentPage selection  | SelectionFragment 다중 PermanentPage 횡단 |
- * | D7 | queryCursorPageLocalPosition — pageId 일치 검증 | pageId == caret.pageId 면 PointEMU, 불일치 면 null |
  *
  * # 추가 검증 (본 Stage 자체 보강)
  *
@@ -497,65 +496,6 @@ class LayoutEngineImplCursorQueryTest {
         assertThat(fragments.map { it.pageId }).containsExactly(pageA.id, pageM.id, pageB.id).inOrder()
         // 사이 흐름 M — 문단 2개(각 1줄) 전부 선택 → rect 2개.
         assertThat(fragments[1].rects).hasSize(2)
-    }
-
-    // =============================================================
-    // D7 — queryCursorPageLocalPosition: pageId 일치 검증
-    // =============================================================
-
-    @Test
-    fun `queryCursorPageLocalPosition returns PointEMU when pageId matches caret displayPage`() {
-        val engine = newEngine()
-        val paragraphs = listOf(paragraphWith("Hello"))
-        val page = PermanentPage(
-            id = PageId.generate(),
-            pageSettings = largePageSettings(),
-            overlays = emptyList(),
-            flow = TextFlow(paragraphs),
-            ephemeralPageIds = emptyList()
-        )
-        val document = Document(
-            id = DocumentId.generate(),
-            pages = listOf(page),
-            metadata = null
-        )
-
-        val pointEmu = engine.queryCursorPageLocalPosition(
-            document = document,
-            pageId = page.id,
-            paragraphId = paragraphs[0].id,
-            charOffset = 0
-        )
-        assertThat(pointEmu).isNotNull()
-        assertThat(pointEmu!!.x).isEqualTo(0)
-        assertThat(pointEmu.y).isEqualTo(0)
-    }
-
-    @Test
-    fun `queryCursorPageLocalPosition returns null when pageId does not match caret displayPage`() {
-        val engine = newEngine()
-        val paragraphs = listOf(paragraphWith("Hello"))
-        val page = PermanentPage(
-            id = PageId.generate(),
-            pageSettings = largePageSettings(),
-            overlays = emptyList(),
-            flow = TextFlow(paragraphs),
-            ephemeralPageIds = emptyList()
-        )
-        val document = Document(
-            id = DocumentId.generate(),
-            pages = listOf(page),
-            metadata = null
-        )
-
-        // 잘못된 pageId 전달 — caret.pageId = page.id 와 불일치 → null
-        val pointEmu = engine.queryCursorPageLocalPosition(
-            document = document,
-            pageId = PageId.generate(),  // 다른 PageId
-            paragraphId = paragraphs[0].id,
-            charOffset = 0
-        )
-        assertThat(pointEmu).isNull()
     }
 
     // =============================================================

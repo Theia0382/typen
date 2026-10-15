@@ -264,7 +264,7 @@ flowchart TB
 | 문서 불변식 검증 | `DocumentValidator` | `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt:DocumentValidator` |
 | `.dnote` wire 버전 | `DnoteFormatVersion` | `app/src/main/java/com/starpiece/docunote/domain/document/version/DnoteFormatVersion.kt:DnoteFormatVersion` |
 | 폰트 해석 (Typeface · fallback chain) | `FontResolver` | `app/src/main/java/com/starpiece/docunote/presentation/layout/FontResolver.kt:FontResolver` |
-| EphemeralPage 식별자 수명 (reflow 간 안정성) | `LayoutEngineImpl.autoCreateForPermanentPage` | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:autoCreateForPermanentPage` |
+| EphemeralPage 식별자 수명 (reflow 간 안정성) | `FlowPagination.autoCreateForPermanentPage` (LayoutEngine 구현 협력 객체) | `app/src/main/java/com/starpiece/docunote/domain/layout/engine/FlowPagination.kt:autoCreateForPermanentPage` |
 | 시각 페이지 순서 (화면 · PDF · 썸네일 · 페이지 번호) | `Document.pages` 리스트 인덱스 | `app/src/main/java/com/starpiece/docunote/domain/document/model/Document.kt:pages` |
 | cursor 표시 페이지 권위 산출 (paragraphId → 표시 페이지 사상 — caret 렌더 · 커서 추종 목표 밴드 · 소비 시점 산출. 커서는 페이지 필드를 보유하지 않는다(논리 위치 2-tuple + 시각 축 1비트 힌트). page-local → content px 위치는 위 위치 계산 행 소관) | `LayoutEngine.resolveCaretPosition` | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveCaretPosition` |
 | 페이지 표시 슬라이스 산출 (page → 표시 문단의 line 범위 · 배치 Y · 부분 높이 — 렌더 · hit test · caret/selection 이 공유하는 생산자. 위 `resolveCaretPosition` 행이 소비하는 배치 Y 자체가 이 행의 산출물이며, 위치 계산 행(위치 합성 함수)과는 층위가 다르다. TextBlock-local → page-local 가산의 권위(§5.1)) | `LayoutEngine.computePageTextSlice` | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:computePageTextSlice` |

@@ -209,11 +209,9 @@ init {
 }
 ```
 
-**translatedY(deltaY: Long)**: LayoutEngine의 Split/Merge 시 overlay 좌표계 변환에 사용됩니다. `bounds`의 top/bottom과 `geometry`의 모든 점을 동일 deltaY로 병행 이동하여 I-SE1을 자동 보존합니다.
-
 **withZOrder(zOrder: Int)**: 겹침 층 값만 바꾼 인스턴스를 반환합니다 — 값이 현재와 같으면 같은 인스턴스, 다르면 `zOrder` 외 전 필드(`geometry` / `style` / `transform` 포함)를 보존한 새 인스턴스. `.dnote` reader 의 겹침 층 로드 정규화 전용입니다 (Domain Model Spec §3.9).
 
-**translated(deltaX: Long, deltaY: Long)**: 이동량을 `transform` 의 offset 에 더한 새 인스턴스를 반환합니다 — `bounds` · `geometry` 는 그대로이고(이동은 변환에 누적된다) 나머지 필드도 보존합니다. 기하 자체를 옮기는 `translatedY`(Split/Merge 의 좌표계 변환)와 달리 이동의 표현이며, 조작 중 이동(`ShapeElementRebuilder.rebuildMoved` 가 위임)과 페이지 안 평행 이동(`translatedIntoPage` — 용지 변경 · 도형 그리기 확정, Domain Model Spec §5.2 I-P6)이 함께 쓰는 단일 산출점입니다.
+**translated(deltaX: Long, deltaY: Long)**: 이동량을 `transform` 의 offset 에 더한 새 인스턴스를 반환합니다 — `bounds` · `geometry` 는 그대로이고(이동은 변환에 누적된다) 나머지 필드도 보존합니다. 기하 자체가 아니라 이동의 표현이며, 조작 중 이동(`ShapeElementRebuilder.rebuildMoved` 가 위임)과 페이지 안 평행 이동(`translatedIntoPage` — 용지 변경 · 도형 그리기 확정, Domain Model Spec §5.2 I-P6)이 함께 쓰는 단일 산출점입니다.
 
 **inkOutsetEmu()**: 외곽선 잉크가 표시 rect 밖으로 나가는 축 방향 최대 돌출량(EMU)을 반환합니다 — 잉크 경계(`inkBoundsEmu`, Domain Model Spec §3.9)의 확장 폭입니다. 산식은 `LineInkExtent.shapeOutsetEmu`(§2.8)에 위임하며, 종류 · base 정점(`geometry.vertices`) · `style.lineStyle` · 레거시 배율(`max(|scaleX|, |scaleY|)`)을 넘깁니다.
 
@@ -239,7 +237,6 @@ data class ShapeGeometry(
 | `validate(shapeType)` | `Boolean` | 꼭짓점 수가 `shapeType.minVertices` 이상인지 검증 |
 | `calculateBounds()` | `RectEMU` | 모든 꼭짓점을 포함하는 최소 바운딩 박스 산출 |
 | `normalizedVertices()` | `List<PointEMU>` | 2-vertex 도형의 경우 vertices[0]=좌상단, vertices[1]=우하단으로 정규화 |
-| `translatedY(deltaY)` | `ShapeGeometry` | Y축 평행 이동 (vertices + controlPoints 모든 점) |
 
 **도형별 꼭짓점 해석**:
 
@@ -492,7 +489,6 @@ Shape Module 이 의존하는 타 모듈 API입니다. §1.1 이 열거하던 "�
 | `DefaultPageRenderer` (텍스트 / 손글씨 / 이미지 sub-renderer 합성) | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/DefaultPageRenderer.kt:DefaultPageRenderer` |
 | `EditorInputLayer` (포인터 입력 어댑터 — 도형 그리기 입력을 `ShapeViewModel.startDrawing` / `updateDrawing` / `commitShape` / `cancelDrawing` 으로 넘긴다. 호출 방향은 어댑터 → 도형이며 도형 모듈 코드는 어댑터에 의존하지 않는다) | 판정 — [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §11.1 (pre-gate 의 도형 그리기 경로) · §9.2 (그리기 경로의 두 번째 손가락 핸드오프), 배치 — [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §14 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:EditorInputLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:runShapePath` |
 | `EditorEngine` / `EditorCommand` (Document mutation — Page.overlays 추가 / 교체 / 제거 / 순서 조정) | [Editor Spec](/Specs/editor/docunote-editor-spec) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:EditorEngine` |
-| `LayoutEngine` (페이지 나누기 / 합치기 시 overlay 좌표계 변환) | [Layout Engine Spec](/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:LayoutEngine` |
 | `LayoutEngine.hitTestOverlay(document, pageId, pointPageLocal, isCandidate)` (첫 선택 hit — 합성 순서의 역순에서 후보 술어를 만족하는 첫 element. 후보 술어는 기본값 없는 필수 인자, §4.6) | [Layout Engine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §11.2 | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestOverlay` |
 | `StackingTier` (도형이 배정받는 겹침 층 값의 단일 권위) · `OverlayReorder` (순서 연산 종류) | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.9 | `app/src/main/java/com/starpiece/docunote/domain/document/model/StackingTier.kt:StackingTier` · `app/src/main/java/com/starpiece/docunote/domain/document/OverlayReorder.kt:OverlayReorder` |
 | `PageElement.translatedIntoPage(page)` (그리기 확정이 잉크 경계가 owner 페이지 밖인 도형을 페이지 안으로 평행 이동 — §4.4) | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §5.2 I-P6 · §10.1 | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:translatedIntoPage` |
@@ -809,7 +805,6 @@ geometry (SSoT)
 **I-SE1 보존 전략**:
 - **생성 시**: `ShapeEngineImpl.buildShape()`가 `geometry.calculateBounds().ensurePositive()`로 bounds 산출
 - **이동 시**: `ElementTransform.offsetX/Y`로 처리 (geometry/bounds 불변)
-- **Y 평행 이동 시**: `translatedY()`가 bounds와 geometry 모두 동일 deltaY 적용 (자동 보존)
 - **크기 조절 시**: `ShapeElementRebuilder.rebuildResized()`(§4.5)가 `calculateResizedGeometry()`로 newGeometry 산출 후 `newGeometry.calculateBounds().ensurePositive()`로 newBounds 산출
 - **회전 시**: `ElementTransform.rotation`으로 처리 (geometry/bounds 불변)
 
@@ -889,7 +884,7 @@ class EditorDependencies(
 | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) | ShapeElement / PageElement sealed 계층, I-PE1 / I-SE1 invariant, 겹침 층 · 합성 순서 · 순서 연산 (§3.9) |
 | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) | ShapeRenderer interface, DefaultPageRenderer 통합, RenderMediaContext |
 | [Editor Spec](/Specs/editor/docunote-editor-spec) | EditorCommand.AddOverlay / RemoveOverlay / ReplaceOverlay / RelocateOverlay / ReorderOverlay, EditorEngine 4-step atomic, element 순서 조정 (§28) |
-| [Layout Engine Spec](/Specs/layout-engine/docunote-layout-engine-spec) | translatedY (Split/Merge), CoordinateSystem, PointEMU / RectEMU, hitTestOverlay |
+| [Layout Engine Spec](/Specs/layout-engine/docunote-layout-engine-spec) | CoordinateSystem, PointEMU / RectEMU, hitTestOverlay |
 | [Handwriting Spec](/Specs/handwriting/docunote-handwriting-spec) | 동일 PageElement 패턴 (StrokeElement), HandwritingViewModel copy-on-write 패턴 |
 
 ---

@@ -44,7 +44,7 @@ import com.starpiece.docunote.testImage
  *
  * - **단일 hitTestOverlay 호출 + type-dispatch**: resolve 가 콜백 1회 호출 후 element type 으로
  *   올바른 controller 선택 (per-type narrowing 없음). 합성 순서·후보 판정 자체는
- *   [com.starpiece.docunote.domain.layout.LayoutEngineImpl] 가 소유(가드
+ *   `OverlayHitTest`(레이아웃 엔진 협력 객체)가 소유(가드
  *   `ElementControllerSetCandidateGuardTest`) — 본 파일은 hit 결과의 type-dispatch 만 검증한다.
  * - **miss / 미배선**: 콜백 null → resolve null.
  * - **deselectAll**: 두 controller 선택 해제.

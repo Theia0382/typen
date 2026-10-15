@@ -1,7 +1,5 @@
 package com.starpiece.docunote.di
 
-import android.content.Context
-import android.view.View
 import com.starpiece.docunote.application.library.LibraryViewModel
 import com.starpiece.docunote.application.library.PageFlowAxisController
 import com.starpiece.docunote.application.library.ViewportAnchorController
@@ -10,14 +8,12 @@ import com.starpiece.docunote.application.preferences.DefaultPageFlowAxisControl
 import com.starpiece.docunote.application.preferences.RecentColorController
 import com.starpiece.docunote.domain.document.body.BodyStore
 import com.starpiece.docunote.domain.document.model.Document
-import com.starpiece.docunote.domain.document.repository.DocumentRepository
 import com.starpiece.docunote.domain.image.ImageEngine
 import com.starpiece.docunote.domain.image.ImageEngineImpl
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.shape.ShapeEngine
 import com.starpiece.docunote.domain.shape.ShapeEngineImpl
-import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer
 import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
 import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
@@ -28,7 +24,6 @@ import com.starpiece.docunote.presentation.layout.AndroidLineBreaker
 import com.starpiece.docunote.presentation.layout.AndroidTextMeasurement
 import com.starpiece.docunote.presentation.layout.FontResolver
 import com.starpiece.docunote.presentation.layout.PaintPool
-import com.starpiece.docunote.presentation.logging.AndroidLogger
 // - [RenderingPipeline] = 매체 무관 단일 진입점 (interface)
 // - [RenderingPipelineImpl] = 표준 구현체 (2 진입점 위임)
 // - [DefaultPageRenderer] = [PageRenderer] 표준 구현 (한 [Page] 의 합성 결정론)
@@ -431,7 +426,7 @@ val viewModelModule = module {
  * [EditorEngineImpl] 을 등록합니다.
  *
  * # 의존성
- * - [LayoutEngine] — reflow / 격상 / Split / Merge / EphemeralPage 자동 생성·소멸 책임 위임
+ * - [LayoutEngine] — reflow / 격상 / EphemeralPage 자동 생성·소멸 책임 위임
  * - [UndoStack] — Undo / Redo snapshot LIFO 보관소 (default [DefaultUndoStack], buffering
  *   window 는 [CursorPolicy.insertBufferWindowMs] 로 구성)
  * - [Logger] — stale 명령 인자 pageId 가 폴백 경로로 흡수될 때의 관측 채널 (root Koin 의

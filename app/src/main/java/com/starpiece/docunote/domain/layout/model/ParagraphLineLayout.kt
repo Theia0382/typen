@@ -87,9 +87,9 @@ data class ParagraphLineLayout(
      * 않는 char 경계를, 경계를 그은 쪽 line 격자의 line 경계로 스냅).
      *
      * fit 생산측
-     * ([com.starpiece.docunote.domain.layout.LayoutEngineImpl.computeFitRangeForViewport] —
+     * (`PageLayoutMetrics.computeFitRangeForViewport` —
      * viewport 시작 문단의 시작 line lookup)과 표시 슬라이스 소비측(
-     * [com.starpiece.docunote.domain.layout.LayoutEngineImpl] 의 `buildParagraphSliceEntries`)의
+     * `PageLayoutMetrics.buildParagraphSliceEntries`)의
      * **유일한** char→line 경계 변환이다 — 반환값이 [lines].size 이면 이 문단은 이 격자에서
      * 시작할 line 이 없는 **말미 경계**다.
      *

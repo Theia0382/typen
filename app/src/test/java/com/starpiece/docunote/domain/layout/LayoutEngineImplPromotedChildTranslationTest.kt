@@ -10,7 +10,7 @@ import com.starpiece.docunote.domain.layout.fixtures.PromotionFixtures
 import org.junit.Test
 
 /**
- * `LayoutEngineImpl.translateFollowingChildrenToPromoted` (promote Step 2, internal) 의 번역
+ * `PagePromotion.translateFollowingChildrenToPromoted` (promote Step 2, internal) 의 번역
  * 산식 자체를 직접 호출해 리터럴 단위로 봉인하는 가드.
  *
  * # 오라클 공백과 본 가드의 역할
@@ -49,7 +49,7 @@ class LayoutEngineImplPromotedChildTranslationTest {
         )
         val ephemeralFlowRange = FlowRange(startParaIndex = 1, startCharInPara = 0, endParaIndex = 3, endCharInPara = 0)
 
-        val translated = engine.translateFollowingChildrenToPromoted(
+        val translated = engine.promotion.translateFollowingChildrenToPromoted(
             followingChildren = listOf(followingChild),
             ephemeralFlowRange = ephemeralFlowRange
         )
@@ -75,7 +75,7 @@ class LayoutEngineImplPromotedChildTranslationTest {
         // 문단 3 에서 시작(격상 대상의 시작 문단(1)과 다르다) → 보정 항 미발동.
         val ephemeralFlowRange = FlowRange(startParaIndex = 1, startCharInPara = 2, endParaIndex = 3, endCharInPara = 0)
 
-        val translated = engine.translateFollowingChildrenToPromoted(
+        val translated = engine.promotion.translateFollowingChildrenToPromoted(
             followingChildren = listOf(followingChild),
             ephemeralFlowRange = ephemeralFlowRange
         )
@@ -106,7 +106,7 @@ class LayoutEngineImplPromotedChildTranslationTest {
         )
         val ephemeralFlowRange = FlowRange(startParaIndex = 0, startCharInPara = 2, endParaIndex = 0, endCharInPara = 5)
 
-        val translated = engine.translateFollowingChildrenToPromoted(
+        val translated = engine.promotion.translateFollowingChildrenToPromoted(
             followingChildren = listOf(followingChild),
             ephemeralFlowRange = ephemeralFlowRange
         )
@@ -137,7 +137,7 @@ class LayoutEngineImplPromotedChildTranslationTest {
         )
         val ephemeralFlowRange = FlowRange(startParaIndex = 1, startCharInPara = 0, endParaIndex = 3, endCharInPara = 0)
 
-        val translated = engine.translateFollowingChildrenToPromoted(
+        val translated = engine.promotion.translateFollowingChildrenToPromoted(
             followingChildren = listOf(followingChild),
             ephemeralFlowRange = ephemeralFlowRange
         )

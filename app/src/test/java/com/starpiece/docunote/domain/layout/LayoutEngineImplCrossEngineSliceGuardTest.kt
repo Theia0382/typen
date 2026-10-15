@@ -400,8 +400,8 @@ class LayoutEngineImplCrossEngineSliceGuardTest {
         }
 
         // 예외 타입만으로는 resolveCaretPosition 의 다른 fail-loud 경로(slice null / entry
-        // 부재 — LayoutEngineImpl.kt:4310-4317)와 구분되지 않는다. EMPTY entry 사유를
-        // 메시지로 지목함을 함께 단언한다 (LayoutEngineImpl.kt:4324-4327 의 실제 메시지).
+        // 부재 — `CaretQueries.resolveCaretPosition` 의 slice · entry 조회)와 구분되지 않는다. EMPTY entry
+        // 사유를 메시지로 지목함을 함께 단언한다 (같은 함수의 EMPTY entry 실패 메시지).
         assertThat(exception.message).contains("empty visibleLines")
     }
 

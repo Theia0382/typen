@@ -13,7 +13,7 @@ import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.document.model.StrokeElement
-import com.starpiece.docunote.domain.layout.LayoutEngine
+import com.starpiece.docunote.domain.layout.PageTextLayout
 import com.starpiece.docunote.domain.layout.model.PageTextSlice
 import com.starpiece.docunote.domain.layout.model.ParagraphSliceEntry
 import com.starpiece.docunote.domain.layout.model.PointEMU
@@ -26,7 +26,7 @@ import com.starpiece.docunote.presentation.layout.toMediaRectF
  * # 책임
  *
  * 한 [Page] 의 합성 (Background → TextFlow → overlays) 을 결정론적 순서로 sub-renderer
- * 들에게 위임한다. TextFlow 는 [LayoutEngine.computePageTextSlice] 가 반환하는 페이지
+ * 들에게 위임한다. TextFlow 는 [PageTextLayout.computePageTextSlice] 가 반환하는 페이지
  * 표시 슬라이스([PageTextSlice])를 그대로 소비한다 — `PermanentPage` / `EphemeralPage`
  * 종류별 paragraph 슬라이싱과 Y 배치는 전부 도메인(Layout) 이 산출하며, 본 클래스는 그
  * 결과([ParagraphSliceEntry] 목록)를 순서대로 그리기만 한다 (Y 누적·line 산출 코드 보유
@@ -36,7 +36,7 @@ import com.starpiece.docunote.presentation.layout.toMediaRectF
  * # 합성 순서 (결정론, Renderer spec §3.3 / §11.2)
  *
  * 1. **Background** — [BackgroundRenderer.render] 호출 (Plain 흰색 fallback).
- * 2. **TextFlow** — [LayoutEngine.computePageTextSlice] 로 [page] 의 표시 슬라이스를
+ * 2. **TextFlow** — [PageTextLayout.computePageTextSlice] 로 [page] 의 표시 슬라이스를
  *    질의한 뒤, 슬라이스의 `ownerPermanentPageId` 로 문단 원본을 소유한 `PermanentPage`
  *    를 [Document.pages] 에서 재해석하고, 그 `PermanentPage.flow.paragraphs` 를 슬라이스
  *    `entries` 순서대로 그린다 ([renderTextFlow]). 슬라이스 질의가 `null` 이면 (page
@@ -96,7 +96,7 @@ import com.starpiece.docunote.presentation.layout.toMediaRectF
  *
  * # orphan EphemeralPage / owner 재해석 실패 처리 (selective catch)
  *
- * [LayoutEngine.computePageTextSlice] 가 `null` 을 반환하는 경우 — [page] 가
+ * [PageTextLayout.computePageTextSlice] 가 `null` 을 반환하는 경우 — [page] 가
  * [Document.pages] 에 없거나, `EphemeralPage` 의 부모 `PermanentPage` lookup 이 실패한
  * 경우 (Domain invariant I-D3 위반 — 정상 상태에서는 발생 안 함) — [RenderingException]
  * 을 throw 한다. 슬라이스의 `ownerPermanentPageId` 가 가리키는 `PermanentPage` 가
@@ -109,10 +109,10 @@ import com.starpiece.docunote.presentation.layout.toMediaRectF
  *
  * 약식 식별자 (`DPR`, `Renderer`) 사용 금지. Renderer spec §11.2 의 도메인 명명 강제.
  *
- * @property layoutEngine [LayoutEngine] 의존성. [LayoutEngine.computeContentArea] /
- *                        [LayoutEngine.getLineLayout] / [LayoutEngine.computePageTextSlice]
- *                        3 종만 사용한다 (인터페이스 의존 — `LayoutEngineImpl` 직접 의존
- *                        없음).
+ * @property layoutEngine [PageTextLayout] 의존성(페이지 텍스트 배치 조회 역할 — ADR-0256).
+ *                        [PageTextLayout.computeContentArea] / [PageTextLayout.getLineLayout] /
+ *                        [PageTextLayout.computePageTextSlice] 3 종만 사용한다 (인터페이스 의존 —
+ *                        `LayoutEngineImpl` 직접 의존 없음).
  * @property textRenderer paragraph 단위 sub-renderer.
  * @property strokeRenderer 손글씨 sub-renderer.
  * @property shapeRenderer 도형 sub-renderer.
@@ -129,7 +129,7 @@ import com.starpiece.docunote.presentation.layout.toMediaRectF
  * @see BackgroundRenderer
  */
 class DefaultPageRenderer(
-    private val layoutEngine: LayoutEngine,
+    private val layoutEngine: PageTextLayout,
     private val textRenderer: TextRenderer,
     private val strokeRenderer: StrokeRenderer,
     private val shapeRenderer: ShapeRenderer,
@@ -218,9 +218,9 @@ class DefaultPageRenderer(
      *
      * # 좌표
      *
-     * - contentArea = [LayoutEngine.computeContentArea] (page-local EMU, margins 적용 후).
+     * - contentArea = [PageTextLayout.computeContentArea] (page-local EMU, margins 적용 후).
      * - entry 의 page-local top Y = `contentArea.top + entry.topYInContent`. Y 배치는
-     *   [LayoutEngine.computePageTextSlice] 가 이미 확정해 [slice] 에 실어 전달하므로,
+     *   [PageTextLayout.computePageTextSlice] 가 이미 확정해 [slice] 에 실어 전달하므로,
      *   본 메서드는 누적 산식(spaceBefore/spaceAfter/totalHeight advance)을 전혀 보유하지
      *   않는다 — 도메인(Layout) 단독 소유.
      * - [TextRenderer.renderParagraph] 에는 entry 의 [ParagraphSliceEntry.visibleLines] 를
@@ -230,7 +230,7 @@ class DefaultPageRenderer(
      *
      * # cache miss 정책
      *
-     * [LayoutEngine.getLineLayout] 가 null 을 반환하면 (Tier 1 캐시 miss + Document 안
+     * [PageTextLayout.getLineLayout] 가 null 을 반환하면 (Tier 1 캐시 miss + Document 안
      * paragraph 미발견 케이스) 본 메서드는 강제 산출하지 않고 해당 entry 를 skip 한다 —
      * 호출자 (RenderingPipeline 의 layout 단계) 가 layout 을 사전 계산할 책임이 있다.
      *
@@ -256,7 +256,7 @@ class DefaultPageRenderer(
         for (entry in slice.entries) {
             val paragraph = ownerParagraphs[entry.paraIndex]
 
-            // LayoutEngine.getLineLayout(contentWidthEmu: Long) 시그니처 정합.
+            // PageTextLayout.getLineLayout(contentWidthEmu: Long) 시그니처 정합.
             val lineLayout = layoutEngine.getLineLayout(
                 document = document,
                 paragraphId = paragraph.id,

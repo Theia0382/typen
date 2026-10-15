@@ -35,7 +35,7 @@ import org.junit.Test
  * 기대값은 리터럴 고정 — `pages.first { it.id == … }` 단독 조회로 순서 정보를 버리지 않고,
  * `pages.map { it.id }` 전체 배열 또는 격상 전후 인덱스 비교로 슬롯을 직접 검증한다. leg A는
  * [PromotionFixtures] 재사용 없이 [LayoutEngineV2Fixtures.overflowDocument] 실 엔진 산출물을
- * 사용한다(손조립 stub 금지 — `PromoteSplitMergeValidatorCrossCheckTest` 규율 승계).
+ * 사용한다(손조립 stub 금지 — `PromoteValidatorCrossCheckTest` 규율 승계).
  */
 class LayoutEngineImplPromoteSlotPreservationTest {
 

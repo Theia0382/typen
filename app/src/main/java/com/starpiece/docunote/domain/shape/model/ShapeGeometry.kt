@@ -70,31 +70,6 @@ data class ShapeGeometry(
     }
 
     /**
-     * Y 축 평행 이동된 새 [ShapeGeometry] 반환.
-     *
-     * [vertices] 와 [controlPoints] 의 모든 점에 대해 `y += deltaY` 를 적용한 새 인스턴스
-     * 를 반환합니다. [vertices] / [controlPoints] 는 Page-local 절대 EMU 좌표를 보유하므
-     * 로 (`calculateBounds()` 가 vertices 로 bounds 를 산출하는 구조에서 입증), Y 평행 이동
-     * 시 모든 점을 함께 이동시켜야 합니다.
-     *
-     * **사용처**: [com.starpiece.docunote.domain.document.model.ShapeElement.translatedY]
-     * 의 내부 helper. LayoutEngine 의 Split / Merge atomic 알고리즘 (spec §8.3 Step 4
-     * / §9.3 Step 4) 에서 overlay 좌표계 변환에 간접 사용됩니다.
-     *
-     * [PointEMU] x/y 가 Long 격상되
-     * 면서 [deltaY] 도 Long 시그니처로 통일.
-     *
-     * @param deltaY Y 방향 평행 이동량 (EMU). 양수 = 아래로, 음수 = 위로.
-     * @return 모든 점의 y 좌표가 [deltaY] 만큼 이동된 새 [ShapeGeometry].
-     */
-    fun translatedY(deltaY: Long): ShapeGeometry = ShapeGeometry(
-        vertices = vertices.map { vertex -> PointEMU(x = vertex.x, y = vertex.y + deltaY) },
-        controlPoints = controlPoints.map { controlPoint ->
-            PointEMU(x = controlPoint.x, y = controlPoint.y + deltaY)
-        }
-    )
-
-    /**
      * 정규화된 꼭짓점 반환
      *
      * RECTANGLE/ELLIPSE/TEXT_BOX의 경우 vertices[0]이 항상 좌상단,

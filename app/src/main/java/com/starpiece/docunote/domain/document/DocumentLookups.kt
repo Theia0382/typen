@@ -17,7 +17,7 @@ import com.starpiece.docunote.domain.document.model.textLength
  *
  * 외부 컴포넌트 (Editor / ViewModel / Layout / Rendering) 가 Page / Paragraph 인스턴스를 직접
  * 보유하지 않고 PageId / ParagraphId 만 보유하도록 한다. 인스턴스 lookup 은 매 호출마다 본
- * 모듈의 extension 으로 수행한다. 이로써 격상 / 페이지 나누기 / 페이지 합치기 / TextFlow
+ * 모듈의 extension 으로 수행한다. 이로써 격상 / 페이지 삭제 / TextFlow
  * 재구성 등 도메인 변경 시 인스턴스 교체에도 외부 식별자 보유는 무영향.
  *
  * # 단일 진실 공급원 (SSoT) 정합
@@ -40,7 +40,7 @@ import com.starpiece.docunote.domain.document.model.textLength
  * Document 안 [pageId] 에 해당하는 [Page] 인스턴스를 조회한다.
  *
  * 외부 컴포넌트는 Page 인스턴스를 직접 보유하지 않고 [PageId] 만 보유한 후 매번 본 함수로
- * lookup 한다. 격상 / 페이지 나누기 / 페이지 합치기 시 인스턴스 교체에도 외부 [PageId] 보유는
+ * lookup 한다. 격상 / 페이지 삭제 시 인스턴스 교체에도 외부 [PageId] 보유는
  * 무영향.
  *
  * @param pageId 검색 대상 [PageId]
@@ -174,31 +174,21 @@ fun Document.findOwnerPageId(elementId: ElementId): PageId? =
  *
  * # 용도
  *
- * "이전 페이지와 합치기" (`EditorCommand.MergeAdjacentPages` 의 anchor 해상, editor Spec
- * §8.5) 의 앞쪽 대상 조회 SSoT. 명령 dispatch 가 [pageId] 로 [findOwningPermanentPage] 의
- * owner PermanentPage id 를 전달해 그 앞의 병합 anchor 를 구한다.
- *
- * 실제 소비자: Left 방향 커서 흐름 횡단(editor Spec §23.3) 뿐이다.
- * `MergeAdjacentPages` anchor 해상(editor Spec §8.5)은 의도된 용도이나, 그 명령을 발행하는
- * UI 진입점이 없어 그 경로로 이 함수에 닿는 호출은 아직 없다.
+ * Left 방향 커서 흐름 횡단(editor Spec §23.3)이 앞 흐름의 [PermanentPage] 를 찾는 데 쓴다 —
+ * 빈 흐름을 건너뛰는 [findPreviousNonEmptyFlowPermanentPage] 가 이 함수를 반복 적용한다.
  *
  * # 알고리즘
  *
  * [Document.pages] 순서에서 [pageId] 의 index 를 찾고, 그 앞 구간([0, index)) 을
  * [PermanentPage] 로 필터링한 마지막 원소를 반환한다 — [Document.pages] 순서가 문서 안
  * 페이지의 논리적 앞뒤 순서 그 자체이므로(Page-First v2 모델), 별도 좌표 계산 없이 리스트
- * 순회만으로 조회된다.
+ * 순회만으로 조회된다. `Document.pages` 사이에 [EphemeralPage] 가 끼어 있어도(정상 상태)
+ * 반환값은 항상 인접 PermanentPage 다 — 두 PermanentPage 사이에 다른 PermanentPage 가 있을 수
+ * 없기 때문이다.
  *
- * # 이중 방어
- *
- * 본 함수는 "제안" 지점이다 — 실제 병합 실행은 `LayoutEngine.merge` 의 `isAdjacent`
- * pre-condition 이 인접성을 재검증하는 집행 지점으로 남는다. `Document.pages` 사이에
- * [EphemeralPage] 가 끼어 있어도(정상 상태) 반환값은 항상 인접 PermanentPage 다 — 두
- * PermanentPage 사이에 다른 PermanentPage 가 있을 수 없기 때문이다.
- *
- * @param pageId 병합 대상(merged) [PermanentPage] 의 [PageId].
- * @return [pageId] 바로 앞의 [PermanentPage] (anchor 후보), 없으면 `null` ([pageId] 가
- *   Document 의 첫 [PermanentPage] 이거나 Document 안에 없는 경우).
+ * @param pageId 기준 [PermanentPage] 의 [PageId].
+ * @return [pageId] 바로 앞의 [PermanentPage], 없으면 `null` ([pageId] 가 Document 의 첫
+ *   [PermanentPage] 이거나 Document 안에 없는 경우).
  */
 fun Document.findPreviousPermanentPage(pageId: PageId): PermanentPage? {
     val index = pages.indexOfFirst { it.id == pageId }
@@ -212,8 +202,7 @@ fun Document.findPreviousPermanentPage(pageId: PageId): PermanentPage? {
  *
  * # 용도
  *
- * "다음 페이지와 합치기"(editor Spec §8.5)의 뒤쪽 대상 조회, 그리고 커서 Right 방향 흐름
- * 횡단(editor Spec §23.3)의 다음 문단 탐색 SSoT.
+ * 커서 Right 방향 흐름 횡단(editor Spec §23.3)의 다음 문단 탐색 SSoT.
  *
  * # 알고리즘
  *

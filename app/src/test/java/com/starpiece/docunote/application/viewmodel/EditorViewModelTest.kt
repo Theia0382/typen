@@ -48,9 +48,7 @@ import com.starpiece.docunote.domain.editor.CursorTarget
 import com.starpiece.docunote.domain.editor.OverlayAddResult
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.TextFormatPatch
-import com.starpiece.docunote.domain.layout.exception.MergeFailureException
 import com.starpiece.docunote.domain.layout.exception.PromotionFailureException
-import com.starpiece.docunote.domain.layout.exception.SplitFailureException
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.DocumentSnapshot
 import io.mockk.coVerify
@@ -2021,15 +2019,14 @@ class EditorViewModelTest {
  // ========================================
 
  /**
- * [logStructuralFailureIfAny] — [ExecutionOutcome.MergeFailed] / [ExecutionOutcome.SplitFailed] /
- * [ExecutionOutcome.DeletePageFailed] 3종 모두 invariantId 를 포함한 error 채록을 남긴다.
+ * [logStructuralFailureIfAny] — [ExecutionOutcome.DeletePageFailed] 가 invariantId 를 포함한
+ * error 채록을 남긴다.
  *
  * [logPromotionFailureIfAny] 가 이미 다루는 [OverlayAddResult.PromotionFailed] 와는 별개
- * 착지점([applyResult] 안 다른 함수)이므로 3종 모두 명시 실측한다 — 하나만 검증하면 나머지
- * 두 arm 이 when 에서 빠지는 회귀를 놓친다.
+ * 착지점([applyResult] 안 다른 함수)이므로 명시 실측한다.
  */
  @Test
- fun `T24 로깅 — MergeFailed SplitFailed DeletePageFailed 3종 모두 invariantId 포함 error 채록`() = runTest {
+ fun `T24 로깅 — DeletePageFailed invariantId 포함 error 채록`() = runTest {
  val loggerMock = mockk<Logger>(relaxed = true)
  val vm = EditorViewModel(
  editorEngine = editorEngine,
@@ -2037,37 +2034,6 @@ class EditorViewModelTest {
  logger = loggerMock,
  initialBodies = TestBodies.store
  )
-
- val mergeCause = MergeFailureException(
- message = "merge aborted at stage 6",
- cause = DomainInvariantViolation("merge staged validation rejected", "I-PP3")
- )
- val mergeCommand = EditorCommand.MergeAdjacentPages(PageId.generate(), PageId.generate())
- every {
- editorEngine.execute(any(), any(), any(), mergeCommand)
- } returns EditorResult(
- document = initialDocument,
- cursor = initialCursor,
- selection = initialSelection,
- outcome = ExecutionOutcome.MergeFailed(mergeCause)
- )
- vm.dispatch(mergeCommand)
- verify(exactly = 1) { loggerMock.error(any(), match { "I-PP3" in it }, mergeCause) }
-
- val splitCause = SplitFailureException(
- message = "split aborted at boundary check",
- cause = DomainInvariantViolation("split staged validation rejected", "I-PP4")
- )
- every {
- editorEngine.execute(any(), any(), any(), EditorCommand.SplitPageAtCursor)
- } returns EditorResult(
- document = initialDocument,
- cursor = initialCursor,
- selection = initialSelection,
- outcome = ExecutionOutcome.SplitFailed(splitCause)
- )
- vm.dispatch(EditorCommand.SplitPageAtCursor)
- verify(exactly = 1) { loggerMock.error(any(), match { "I-PP4" in it }, splitCause) }
 
  val deleteCause = DeletePageFailureException(
  message = "delete aborted — promotion failed",
@@ -2162,9 +2128,10 @@ class EditorViewModelTest {
  }
 
  /**
- * P8 튜플 조건 봉인 — 포화 anchor 병합처럼 PermanentPage −1 ∧ EphemeralPage +1 로 **총수가
- * 불변**인 경계에서도 채록이 발화한다. 총수 비교 조건이었다면 이 경계에서 무채록이 되어
- * R5 완화·M1 판정 근거가 무근거가 된다 — 그 회귀를 직접 봉인한다.
+ * P8 튜플 조건 봉인 — PermanentPage −1 ∧ EphemeralPage +1 로 **총수가 불변**인 경계에서도
+ * 채록이 발화한다(엔진은 mock 이고 채록은 문서 전후만 보므로 dispatch 명령 종류와 무관하다).
+ * 총수 비교 조건이었다면 이 경계에서 무채록이 되어 R5 완화·M1 판정 근거가 무근거가 된다 — 그
+ * 회귀를 직접 봉인한다.
  */
  @Test
  fun `T24 로깅 — Permanent -1 Ephemeral +1 총수 불변 케이스도 발화 (P8 튜플 조건)`() = runTest {
@@ -2189,7 +2156,7 @@ class EditorViewModelTest {
  initialBodies = TestBodies.store
  )
  val resultCursor = Cursor(pageA.flow.paragraphs.first().id, 0)
- val command = EditorCommand.MergeAdjacentPages(pageA.id, pageB.id)
+ val command = EditorCommand.DeletePage(pageB.id)
  every {
  editorEngine.execute(any(), any(), any(), command)
  } returns EditorResult(

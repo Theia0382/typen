@@ -772,9 +772,7 @@ class DnoteV2RoundtripTest {
  * - kotlinx-serialization JSON 안 Long 직렬 표현 정합 (수치 literal 그대로) 보장
  * - overflow 안 안전성 — JSON encode/decode 양방향에서 wider Long 영역 보존
  *
- * **(PageElementTranslatedYTest) 와 분리**: 은 in-memory translatedY
- * 산술 안 Long 자연 영역 검증. 본 testcase 는 .dnote ZIP 외피 round-trip 안 Long boundary
- * 영역 wire format 보존 검증.
+ * 본 testcase 는 .dnote ZIP 외피 round-trip 안 Long boundary 영역 wire format 보존 검증.
  */
  @Test
  fun `시나리오 8 - StrokePoint Long boundary 좌표가 ZIP round-trip 후 보존된다`() {

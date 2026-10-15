@@ -2409,11 +2409,6 @@ internal fun deriveFormattingViewState(
  * `when` 이 sealed 계층 전 arm 을 열거하므로, 새 [ExecutionOutcome] 멤버가 추가되면 컴파일이
  * 여기서 멈춘다 — "무음으로 새는 실패 outcome" 이 구조적으로 성립하지 않는다.
  *
- * [ExecutionOutcome.SplitFailed]/[ExecutionOutcome.MergeFailed] arm 은 UI 진입점이 없어
- * 사용자 조작으로는 도달하지 않는다 — exhaustive when 컴파일 강제로 sealed outcome 계약이
- * 존치하는 동안 이 arm 도 함께 존치가 필연이다. 도달 불가는 문구 산출 로직의 결함이 아니라
- * 진입점 부재의 귀결이며, 명령 계약을 직접 dispatch 하는 경로(테스트 등)로는 여전히 발화한다.
- *
  * @param outcome 최근 착지한 [ExecutionOutcome]. `null` 은 착지 이력 없음(초기 상태).
  * @return 사용자에게 보일 알림 문구. `null` 이면 알림 불필요 — 성공/무해 outcome 이거나
  *   `outcome` 자체가 `null` 인 경우다(무음).
@@ -2421,10 +2416,6 @@ internal fun deriveFormattingViewState(
 internal fun editorOutcomeMessage(outcome: ExecutionOutcome?): String? = when (outcome) {
     is ExecutionOutcome.PromotionFailed ->
         "페이지 격상 실패: ${outcome.cause.message ?: outcome.cause::class.simpleName}"
-    is ExecutionOutcome.SplitFailed ->
-        "페이지 나누기 실패: ${outcome.cause.message ?: outcome.cause::class.simpleName}"
-    is ExecutionOutcome.MergeFailed ->
-        "페이지 합치기 실패: ${outcome.cause.message ?: outcome.cause::class.simpleName}"
     is ExecutionOutcome.DeletePageFailed ->
         "페이지 삭제 실패: ${outcome.cause.message ?: outcome.cause::class.simpleName}"
     is ExecutionOutcome.OverlayAdded -> when (val added = outcome.result) {

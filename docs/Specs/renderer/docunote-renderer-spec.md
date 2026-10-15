@@ -164,6 +164,8 @@ Screen 매체에서는 추가로 편집 캔버스의 변환 layer(Compose 명시
 
 ### 2.4 Outbound — 의존하는 타 모듈 API [계약]
 
+아래 `LayoutEngine.*` 행은 역할 타입으로 받는다 — 페이지 렌더(`DefaultPageRenderer`)는 표시 슬라이스 · contentArea · line layout 만 쓰므로 `PageTextLayout`, caret · 선택 · 측정 질의 소비자(되돌림 강조 기하 · 뷰포트 앵커 해상)는 `TextGeometryQuery` 를 받는다. 두 역할은 같은 `LayoutEngine` 인스턴스가 구현한다([ADR-0256](/Decisions/ADR-0256-LayoutEngine은역할인터페이스의합성으로두고소비자는쓰는역할타입만받는다)).
+
 | 의존 API | 소유 | 코드 대응 |
 |---|---|---|
 | `LayoutEngine.computePageTextSlice(document, pageId)` | [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:computePageTextSlice` |
@@ -2431,7 +2433,7 @@ p_screen  = factor * (그 축 viewport 길이)              (screen 축 — scal
 
 **⑥ 실노드 측정 앵커** — content-anchored 노드(content origin 앵커)의 치수는 누적 크기 원값(상하 모드: max 폭 × 높이 합, 좌우 모드: 폭 합 × max 높이)을 **⑧ 의 예산으로 절사한 값**입니다 — 예산 미만이면 원값 그대로이고, 그 치수가 적용 페이지 배열 축을 드러냅니다. 그 안의 **fit 상자 앵커**(`EditorCanvasTestTags.FIRST_PAGE_ANCHOR`)는 content origin 에서 fit 상자(⑤)를 잽니다. 두 앵커의 좌상단(content origin)은 **콘텐츠 띠의 좌상단** — 첫 page 의 주축 시작 · 교차축 max page 의 교차축 시작 — 입니다. 첫 page 가 교차축 max page 이면 fit 상자 앵커의 좌상단이 곧 첫 page 의 화면 좌상단이지만, 첫 page 가 교차축으로 더 작으면 그 page 자신의 교차축 시작은 앵커에서 원점 교차축 성분만큼 안쪽입니다 — 이 앵커는 첫 page 의 교차축 위치가 아니라 콘텐츠 띠의 좌상단과 fit 상자를 잽니다. fit 상자 앵커의 치수도 같은 절사를 받으므로, 예산 발동 구간에서 그 의미는 축마다 `min(fit 상자 길이, 예산)` 입니다.
 
-**⑦ 위임** — 페이지 설정의 승계(새 page 삽입 · 나누기 · 합치기)와 Editor 페이지 패널의 표시 규약은 [Editor Spec](/Specs/editor/docunote-editor-spec) §26 이 소유합니다. 본 절은 렌더·뷰포트 측 귀결만 규정합니다. 좌측 페이지 패널은 페이지 배열 축과 무관하게 세로 목록입니다.
+**⑦ 위임** — 페이지 설정의 승계(새 page 삽입)와 Editor 페이지 패널의 표시 규약은 [Editor Spec](/Specs/editor/docunote-editor-spec) §26 이 소유합니다. 본 절은 렌더·뷰포트 측 귀결만 규정합니다. 좌측 페이지 패널은 페이지 배열 축과 무관하게 세로 목록입니다.
 
 **⑧ 노드 extent 예산** — 콘텐츠 캔버스 노드(padded inner Box · page chrome layer · content Canvas · content-anchored sub-Box · fit 상자 앵커)에 바인딩하는 px 치수는 축쌍 무관 균일 예산 **32,766 px** 로 절사합니다. 예산은 Compose `Constraints` 의 비트 패킹 한계(두 축 비트 합 ≤ 31, 15 + 15)에서 유도한 플랫폼 상수이며 presentation 이 소유하고, `TransformState.graphicsLayerSpec` 에는 인자로 주입됩니다 — 변환 layer pivot 은 layer-local px 라 절사와 무관하므로 정변환 모델(§8.6)은 불변입니다. 절사는 **노드 치수에만** 적용됩니다: ③ 의 주축 누적·④ 의 교차축 max 원값은 좌표 변환·pan 경계·hit-test·컬링이 그대로 소비하며, 예산을 넘는 구간의 page 도 그려지고 입력이 닿습니다(래스터 가시성의 실측 근거는 [ADR-0099](/Decisions/ADR-0099-콘텐츠캔버스노드extent예산절사채택) Consequences 가 소유합니다) — 합성층의 viewport clip 소유자는 §3.4 와 [ADR-0026](/Decisions/ADR-0026-캔버스콘텐츠의viewport경계클리핑소유) 이 규정하는 outer Box `clipToBounds()` 하나뿐이고 노드 치수는 래스터 절단면이 아니기 때문입니다(합성 구조는 §6.1.1 참조). page 수에 따라 주축 누적이 예산을 넘는 축은 상하 모드에서는 세로, 좌우 모드에서는 가로입니다 — 좌우 모드에서는 노드 **폭**이 절사되는 구간이 생기며, 절사가 노드 치수에만 걸리고 원값은 그대로라는 규칙은 축과 무관하게 같습니다. 페이지 수에 상한을 두지 않는 [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §3.4 의 규정과도 양립합니다 — 절사는 노드 치수만 다루므로 페이지 수에도, page 표면 extent(①)에도 상한을 두지 않습니다.
 

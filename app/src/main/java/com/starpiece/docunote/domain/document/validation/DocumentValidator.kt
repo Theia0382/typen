@@ -31,7 +31,7 @@ import com.starpiece.docunote.domain.image.model.ImageCrop
  *
  * 본 검증기는 **시그니처 + 본문 + 단위 테스트**만 책임지며, 호출 site 강제는 각 모듈의 책임입니다:
  * - `.dnote` Reader: deserialize 직후 [validate] 호출 (자동 호출 정책)
- * - LayoutEngine: 격상 / Split / Merge 트랜잭션 종료 후 [validate] 호출
+ * - LayoutEngine: 격상 트랜잭션 종료 후 [validate] 호출
  *
  * # 검증 정책 (First-fail)
  *

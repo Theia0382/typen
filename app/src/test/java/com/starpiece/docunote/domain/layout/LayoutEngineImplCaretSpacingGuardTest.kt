@@ -14,9 +14,8 @@ import org.junit.Test
  *
  * # D-G3
  *
- * `PageBoundaryMetric.paragraphTopOffsets[i]` 는 문단 `i` 진입 *전* 누적치라 문단 자신의
- * spaceBefore 를 배제한다(`computeAndCachePermanentPageLayout` — offset 을 기록한 *뒤에*
- * spaceBefore 를 누적한다). `resolveCaretPosition` 은 이 필드를 직접 소비하지 않고
+ * 문단 `i` 진입 *전* 누적치(앞 문단들의 spaceBefore + 높이 + spaceAfter 합)는 문단 자신의
+ * spaceBefore 를 배제한다. `resolveCaretPosition` 은 그런 누적치를 쓰지 않고
  * `LayoutEngine.computePageTextSlice` 의 entry(`topYInContent` — spaceBefore 포함)로
  * caret Y 를 산출한다 — 렌더(`DefaultPageRenderer`)·hitTest 와 같은 값을 공유해 문단 자신의
  * spaceBefore 가 캐럿 Y 에도 반영된다.
@@ -34,9 +33,9 @@ class LayoutEngineImplCaretSpacingGuardTest {
     /**
      * fixture: margin 0 인 [LayoutEngineV2Fixtures.smallPageSettings] 위 2 문단 — `P0`(기본
      * 포맷), `P1`(`spaceBefore = 25,000`). 둘 다 1-line(50,000 EMU) 이라
-     * `paragraphTopOffsets = [0, 50,000]`(각 문단 진입 *전* 누적치).
+     * 각 문단 진입 *전* 누적치는 `[0, 50,000]` 이다.
      *
-     * `P1` charOffset=0 의 caret `rect.top` 은 `paragraphTopOffsets[1](50,000) + P1 자기
+     * `P1` charOffset=0 의 caret `rect.top` 은 `P1 진입 전 누적치(50,000) + P1 자기
      * spaceBefore(25,000) = 75,000` 이다.
      */
     @Test

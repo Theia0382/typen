@@ -19,7 +19,6 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  *   - `contentArea: RectEMU` — Page 의 contentArea (margins 적용 후)
  *   - `lastFitParaIndex: Int` — `computeFitRange` 결과 (boundary 검출)
  *   - `lastFitCharInPara: Int` — paragraph 안 char offset (exclusive)
- *   - `paragraphTopOffsets: List<Long>` — paragraph 별 누적 Y 오프셋 (Page-local EMU, contentArea.top 기준)
  *
  * # LRU 구현 패턴
  *
@@ -101,7 +100,7 @@ internal class PageBoundaryCache(private val maxEntries: Int) {
      * **정합 판정에 사용 금지** — production 소비 조회는 [getFresh] 하나다. 본 메서드가 반환하는
      * 값은 산출 원본이 질의 시점의 `flow` 와 같은지 검증하지 않는다. 본 메서드의 정당한 용도는
      * 재산출 직후 회수(캐시 store 직후 자기 자신의 값을 즉시 읽는 fast path)와 테스트 seam
-     * (`LayoutEngineImpl.getBoundaryMetric`) 뿐이다.
+     * (`PageLayoutMetrics.getBoundaryMetric`) 뿐이다.
      */
     fun get(pageId: PageId): PageBoundaryMetric? = map[pageId]?.metric
 

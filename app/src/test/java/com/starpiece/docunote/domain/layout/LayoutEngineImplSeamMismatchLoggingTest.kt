@@ -108,7 +108,7 @@ class LayoutEngineImplSeamMismatchLoggingTest {
         val coldEngine = coldDivergentEngine(fixture, logger)
 
         coldEngine.computePageTextSlice(fixture.document, fixture.parent.id)
-        assertThat(coldEngine.getBoundaryMetric(fixture.parent.id)).isNotNull()
+        assertThat(coldEngine.metrics.getBoundaryMetric(fixture.parent.id)).isNotNull()
 
         coldEngine.computePageTextSlice(fixture.document, fixture.firstChild.id)
 
@@ -130,7 +130,7 @@ class LayoutEngineImplSeamMismatchLoggingTest {
         val coldEngine = coldSelfConsistentEngine(fixture, logger)
 
         coldEngine.computePageTextSlice(fixture.document, fixture.parent.id)
-        assertThat(coldEngine.getBoundaryMetric(fixture.parent.id)).isNotNull()
+        assertThat(coldEngine.metrics.getBoundaryMetric(fixture.parent.id)).isNotNull()
 
         coldEngine.computePageTextSlice(fixture.document, fixture.firstChild.id)
 
@@ -147,7 +147,7 @@ class LayoutEngineImplSeamMismatchLoggingTest {
         coldEngine.computePageTextSlice(fixture.document, fixture.firstChild.id)
 
         assertThat(logger.warnings).isEmpty()
-        assertThat(coldEngine.getBoundaryMetric(fixture.parent.id)).isNull()
+        assertThat(coldEngine.metrics.getBoundaryMetric(fixture.parent.id)).isNull()
     }
 
     @Test
@@ -157,7 +157,7 @@ class LayoutEngineImplSeamMismatchLoggingTest {
         val coldEngine = coldDivergentEngine(fixture, logger)
 
         coldEngine.computePageTextSlice(fixture.document, fixture.parent.id)
-        assertThat(coldEngine.getBoundaryMetric(fixture.parent.id)).isNotNull()
+        assertThat(coldEngine.metrics.getBoundaryMetric(fixture.parent.id)).isNotNull()
 
         repeat(3) { coldEngine.computePageTextSlice(fixture.document, fixture.firstChild.id) }
 
@@ -177,7 +177,7 @@ class LayoutEngineImplSeamMismatchLoggingTest {
         val coldEngine = coldDivergentEngine(fixture, logger)
 
         coldEngine.computePageTextSlice(fixture.document, fixture.parent.id)
-        assertThat(coldEngine.getBoundaryMetric(fixture.parent.id)).isNotNull()
+        assertThat(coldEngine.metrics.getBoundaryMetric(fixture.parent.id)).isNotNull()
         coldEngine.computePageTextSlice(fixture.document, fixture.firstChild.id)
         assertThat(logger.warnings).hasSize(1)
 

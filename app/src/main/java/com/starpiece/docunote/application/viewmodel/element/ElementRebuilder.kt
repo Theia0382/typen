@@ -10,7 +10,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * element-고유 변환 산술 전략. [ElementTransformController] 가 공통 라이프사이클 안에서 호출.
  *
  * **element 산출 산술의 단일 권위** — [PageElement] sealed interface 는 `id` / `bounds` /
- * `zOrder` / `translatedY()` 만 노출하고 `transform` 속성을 갖지 않으며, 자식 구체 타입
+ * `zOrder` 만 노출하고 `transform` 속성을 갖지 않으며, 자식 구체 타입
  * ([com.starpiece.docunote.domain.document.model.ShapeElement] /
  * [com.starpiece.docunote.domain.document.model.ImageElement]) 은 `data class` 가 아닌 일반
  * `class` 라 auto `copy()` 가 없고 생성자도 상이합니다. 따라서 `E : PageElement` 로 bound 된

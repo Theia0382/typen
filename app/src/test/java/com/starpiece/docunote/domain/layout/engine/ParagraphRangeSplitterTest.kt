@@ -1,4 +1,4 @@
-package com.starpiece.docunote.domain.layout
+package com.starpiece.docunote.domain.layout.engine
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.document.model.FlowRange
@@ -8,33 +8,30 @@ import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFormat
-import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
-import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
-import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import org.junit.Test
 
 /**
- * [LayoutEngineImpl] — paragraph split helper 단위 테스트.
+ * [ParagraphRangeSplitter] — paragraph split helper 단위 테스트.
  *
  * # 검증 매트릭스
  *
  * | 항목 | 검증 helper |
  * |------|-------------|
- * | Case A 경계 정렬 (split 0) | [LayoutEngineImpl.extractCharRangeWithParagraphSplit] |
- * | Case B 다중 paragraph + start side split | [LayoutEngineImpl.extractCharRangeWithParagraphSplit] |
- * | Case B 다중 paragraph + end side split | [LayoutEngineImpl.extractCharRangeWithParagraphSplit] |
- * | Case B 다중 paragraph + start/end side 동시 split | [LayoutEngineImpl.extractCharRangeWithParagraphSplit] |
- * | Case B 단일 paragraph 안 분할 (3-way) | [LayoutEngineImpl.extractCharRangeWithParagraphSplit] |
- * | Run 가로지름 시 새 RunId 발급 (D2) | [LayoutEngineImpl.splitRunsAtCharOffset] |
- * | Run 경계 정렬 시 RunId 보존  | [LayoutEngineImpl.splitRunsAtCharOffset] |
- * | charOffset == 0 (좌측 빈 list — 길이 > 0 인 Run 한정) | [LayoutEngineImpl.splitRunsAtCharOffset] |
- * | charOffset == totalTextLength (우측 빈 list — zero-length Run 포함 항상 성립) | [LayoutEngineImpl.splitRunsAtCharOffset] |
- * | 선두 zero-length Run + charOffset == 0 (좌측 귀속) | [LayoutEngineImpl.splitRunsAtCharOffset] |
- * | 말미 zero-length Run + charOffset == totalTextLength (좌측 귀속) | [LayoutEngineImpl.splitRunsAtCharOffset] |
- * | ParagraphFormat 인스턴스 그대로 복제  | [LayoutEngineImpl.extractCharRangeWithParagraphSplit] |
- * | surrogate pair 안전 후퇴  | [LayoutEngineImpl.adjustForSurrogatePair] |
- * | surrogate pair 비대상 splitChar 그대로 | [LayoutEngineImpl.adjustForSurrogatePair] |
- * | splitChar boundary (0, length) 그대로 | [LayoutEngineImpl.adjustForSurrogatePair] |
+ * | Case A 경계 정렬 (split 0) | [ParagraphRangeSplitter.extractCharRangeWithParagraphSplit] |
+ * | Case B 다중 paragraph + start side split | [ParagraphRangeSplitter.extractCharRangeWithParagraphSplit] |
+ * | Case B 다중 paragraph + end side split | [ParagraphRangeSplitter.extractCharRangeWithParagraphSplit] |
+ * | Case B 다중 paragraph + start/end side 동시 split | [ParagraphRangeSplitter.extractCharRangeWithParagraphSplit] |
+ * | Case B 단일 paragraph 안 분할 (3-way) | [ParagraphRangeSplitter.extractCharRangeWithParagraphSplit] |
+ * | Run 가로지름 시 새 RunId 발급 | [ParagraphRangeSplitter.splitRunsAtCharOffset] |
+ * | Run 경계 정렬 시 RunId 보존  | [ParagraphRangeSplitter.splitRunsAtCharOffset] |
+ * | charOffset == 0 (좌측 빈 list — 길이 > 0 인 Run 한정) | [ParagraphRangeSplitter.splitRunsAtCharOffset] |
+ * | charOffset == totalTextLength (우측 빈 list — zero-length Run 포함 항상 성립) | [ParagraphRangeSplitter.splitRunsAtCharOffset] |
+ * | 선두 zero-length Run + charOffset == 0 (좌측 귀속) | [ParagraphRangeSplitter.splitRunsAtCharOffset] |
+ * | 말미 zero-length Run + charOffset == totalTextLength (좌측 귀속) | [ParagraphRangeSplitter.splitRunsAtCharOffset] |
+ * | ParagraphFormat 인스턴스 그대로 복제  | [ParagraphRangeSplitter.extractCharRangeWithParagraphSplit] |
+ * | surrogate pair 안전 후퇴  | [ParagraphRangeSplitter.adjustForSurrogatePair] |
+ * | surrogate pair 비대상 splitChar 그대로 | [ParagraphRangeSplitter.adjustForSurrogatePair] |
+ * | splitChar boundary (0, length) 그대로 | [ParagraphRangeSplitter.adjustForSurrogatePair] |
  *
  * # 본 영역 외
  *
@@ -43,15 +40,9 @@ import org.junit.Test
  *
  * # Domain Layer 순수성
  *
- * `android.*` / `androidx.*` 의존 0 — Mock [ITextMeasurement] / Mock [ILineBreaker] 만 사용.
+ * `android.*` / `androidx.*` 의존 0 — 측정 · 줄바꿈 없이 순수 객체 [ParagraphRangeSplitter] 만 호출한다.
  */
-class LayoutEngineImplParagraphSplitTest {
-
-    private fun newEngine(): LayoutEngineImpl = LayoutEngineImpl(
-        textMeasurement = MockTextMeasurement(),
-        lineBreaker = MockSingleLineBreaker(),
-        cacheConfig = LayoutCacheConfig.default()
-    )
+class ParagraphRangeSplitterTest {
 
     private fun runWith(
         text: String,
@@ -73,7 +64,6 @@ class LayoutEngineImplParagraphSplitTest {
 
     @Test
     fun `Case A boundary-aligned flowRange yields paragraph instances unchanged`() {
-        val engine = newEngine()
         val paragraphs = listOf(
             paragraphWith(listOf(runWith("Para0"))),
             paragraphWith(listOf(runWith("Para1"))),
@@ -87,7 +77,7 @@ class LayoutEngineImplParagraphSplitTest {
         )
 
         val (extractedParagraphs, paragraphsForUpdatedPermanent, splitInfo) =
-            engine.extractCharRangeWithParagraphSplit(paragraphs, flowRange)
+            ParagraphRangeSplitter.extractCharRangeWithParagraphSplit(paragraphs, flowRange)
 
         // extracted = paragraphs[1..3) — 인스턴스 그대로 (RunId / ParagraphId 보존)
         assertThat(extractedParagraphs).hasSize(2)
@@ -106,7 +96,6 @@ class LayoutEngineImplParagraphSplitTest {
 
     @Test
     fun `Case A flowRange to entire textFlow yields all paragraphs as extracted`() {
-        val engine = newEngine()
         val paragraphs = listOf(
             paragraphWith(listOf(runWith("A"))),
             paragraphWith(listOf(runWith("B")))
@@ -118,7 +107,7 @@ class LayoutEngineImplParagraphSplitTest {
         )
 
         val (extractedParagraphs, paragraphsForUpdatedPermanent, splitInfo) =
-            engine.extractCharRangeWithParagraphSplit(paragraphs, flowRange)
+            ParagraphRangeSplitter.extractCharRangeWithParagraphSplit(paragraphs, flowRange)
 
         assertThat(extractedParagraphs).hasSize(2)
         assertThat(extractedParagraphs[0]).isSameInstanceAs(paragraphs[0])
@@ -133,7 +122,6 @@ class LayoutEngineImplParagraphSplitTest {
 
     @Test
     fun `Case B start side split issues new ParagraphId and preserves format instance`() {
-        val engine = newEngine()
         val sharedFormat = ParagraphFormat()
         val startParagraph = paragraphWith(
             runs = listOf(runWith("HelloWorld")),     // textLength = 10
@@ -151,7 +139,7 @@ class LayoutEngineImplParagraphSplitTest {
         )
 
         val (extractedParagraphs, paragraphsForUpdatedPermanent, splitInfo) =
-            engine.extractCharRangeWithParagraphSplit(paragraphs, flowRange)
+            ParagraphRangeSplitter.extractCharRangeWithParagraphSplit(paragraphs, flowRange)
 
         // extracted: startSide right (chars 5..10 of original) + paragraphs[2]
         assertThat(extractedParagraphs).hasSize(2)
@@ -187,7 +175,6 @@ class LayoutEngineImplParagraphSplitTest {
 
     @Test
     fun `Case B end side split issues new ParagraphId for end paragraph only`() {
-        val engine = newEngine()
         val endParagraph = paragraphWith(listOf(runWith("LongTextHere")))   // textLength = 12
         val paragraphs = listOf(
             paragraphWith(listOf(runWith("Para0"))),
@@ -201,7 +188,7 @@ class LayoutEngineImplParagraphSplitTest {
         )
 
         val (extractedParagraphs, paragraphsForUpdatedPermanent, splitInfo) =
-            engine.extractCharRangeWithParagraphSplit(paragraphs, flowRange)
+            ParagraphRangeSplitter.extractCharRangeWithParagraphSplit(paragraphs, flowRange)
 
         // extracted: paragraphs[1] (그대로) + endSide left (chars 0..8 of original)
         assertThat(extractedParagraphs).hasSize(2)
@@ -225,7 +212,6 @@ class LayoutEngineImplParagraphSplitTest {
 
     @Test
     fun `Case B start and end side split issues new ParagraphId for both`() {
-        val engine = newEngine()
         val startParagraph = paragraphWith(listOf(runWith("StartParaText")))    // length 13
         val endParagraph = paragraphWith(listOf(runWith("EndParaText")))        // length 11
         val paragraphs = listOf(
@@ -242,7 +228,7 @@ class LayoutEngineImplParagraphSplitTest {
         )
 
         val (extractedParagraphs, paragraphsForUpdatedPermanent, splitInfo) =
-            engine.extractCharRangeWithParagraphSplit(paragraphs, flowRange)
+            ParagraphRangeSplitter.extractCharRangeWithParagraphSplit(paragraphs, flowRange)
 
         // extracted = [startRight, mid, endLeft]
         assertThat(extractedParagraphs).hasSize(3)
@@ -270,7 +256,6 @@ class LayoutEngineImplParagraphSplitTest {
 
     @Test
     fun `Case B single paragraph 3-way split yields three new ParagraphIds`() {
-        val engine = newEngine()
         val originalParagraph = paragraphWith(listOf(runWith("AlphaBetaGamma")))   // 14 chars
         val paragraphs = listOf(
             paragraphWith(listOf(runWith("Pre"))),
@@ -284,7 +269,7 @@ class LayoutEngineImplParagraphSplitTest {
         )
 
         val (extractedParagraphs, paragraphsForUpdatedPermanent, splitInfo) =
-            engine.extractCharRangeWithParagraphSplit(paragraphs, flowRange)
+            ParagraphRangeSplitter.extractCharRangeWithParagraphSplit(paragraphs, flowRange)
 
         // extracted = [middle (Beta)]
         assertThat(extractedParagraphs).hasSize(1)
@@ -316,17 +301,16 @@ class LayoutEngineImplParagraphSplitTest {
     }
 
     // ============================================================
-    // splitRunsAtCharOffset — Run 가로지름 시 새 RunId 발급 (D2)
+    // splitRunsAtCharOffset — Run 가로지름 시 새 RunId 발급
     // ============================================================
 
     @Test
     fun `splitRunsAtCharOffset issues new RunId when split crosses Run`() {
-        val engine = newEngine()
         val firstRun = runWith("Hello")        // length 5
         val secondRun = runWith("World")       // length 5
         val runs = listOf(firstRun, secondRun)
         // charOffset = 7 → Hello + Wo / rld
-        val (leftRuns, rightRuns) = engine.splitRunsAtCharOffset(runs, 7)
+        val (leftRuns, rightRuns) = ParagraphRangeSplitter.splitRunsAtCharOffset(runs, 7)
 
         assertThat(leftRuns).hasSize(2)
         // 첫 Run 은 완전히 좌측 — RunId 보존
@@ -350,12 +334,11 @@ class LayoutEngineImplParagraphSplitTest {
 
     @Test
     fun `splitRunsAtCharOffset preserves RunId when charOffset aligns with Run boundary`() {
-        val engine = newEngine()
         val firstRun = runWith("Hello")        // length 5
         val secondRun = runWith("World")       // length 5
         val runs = listOf(firstRun, secondRun)
         // charOffset = 5 → 첫 Run 끝 + 두 번째 Run 시작 (정확히 boundary)
-        val (leftRuns, rightRuns) = engine.splitRunsAtCharOffset(runs, 5)
+        val (leftRuns, rightRuns) = ParagraphRangeSplitter.splitRunsAtCharOffset(runs, 5)
 
         assertThat(leftRuns).hasSize(1)
         assertThat(leftRuns[0]).isSameInstanceAs(firstRun)         // RunId 보존
@@ -366,11 +349,10 @@ class LayoutEngineImplParagraphSplitTest {
 
     @Test
     fun `splitRunsAtCharOffset with charOffset 0 yields empty left and full right`() {
-        val engine = newEngine()
         val firstRun = runWith("Hello")
         val secondRun = runWith("World")
         val runs = listOf(firstRun, secondRun)
-        val (leftRuns, rightRuns) = engine.splitRunsAtCharOffset(runs, 0)
+        val (leftRuns, rightRuns) = ParagraphRangeSplitter.splitRunsAtCharOffset(runs, 0)
 
         assertThat(leftRuns).isEmpty()
         assertThat(rightRuns).hasSize(2)
@@ -380,11 +362,10 @@ class LayoutEngineImplParagraphSplitTest {
 
     @Test
     fun `splitRunsAtCharOffset with charOffset equal to total length yields full left and empty right`() {
-        val engine = newEngine()
         val firstRun = runWith("Hello")
         val secondRun = runWith("World")
         val runs = listOf(firstRun, secondRun)
-        val (leftRuns, rightRuns) = engine.splitRunsAtCharOffset(runs, 10)   // totalLength
+        val (leftRuns, rightRuns) = ParagraphRangeSplitter.splitRunsAtCharOffset(runs, 10)   // totalLength
 
         assertThat(leftRuns).hasSize(2)
         assertThat(leftRuns[0]).isSameInstanceAs(firstRun)
@@ -393,7 +374,7 @@ class LayoutEngineImplParagraphSplitTest {
     }
 
     // ============================================================
-    // splitRunsAtCharOffset — zero-length Run 귀속 pinning (D3)
+    // splitRunsAtCharOffset — zero-length Run 귀속 pinning
     //
     // 선두 / 말미 zero-length Run 이 첫 arm `runEnd <= charOffset` 로 좌측에 귀속됨을
     // 값으로 고정한다 — KDoc 의 "charOffset == 0 → 좌측 빈 list" 서술이 zero-length Run
@@ -402,11 +383,10 @@ class LayoutEngineImplParagraphSplitTest {
 
     @Test
     fun `splitRunsAtCharOffset assigns leading zero-length Run to left at charOffset 0`() {
-        val engine = newEngine()
         val emptyRun = runWith("")
         val helloRun = runWith("Hello")
         val runs = listOf(emptyRun, helloRun)
-        val (leftRuns, rightRuns) = engine.splitRunsAtCharOffset(runs, 0)
+        val (leftRuns, rightRuns) = ParagraphRangeSplitter.splitRunsAtCharOffset(runs, 0)
 
         assertThat(leftRuns).hasSize(1)
         assertThat(leftRuns[0]).isSameInstanceAs(emptyRun)
@@ -416,11 +396,10 @@ class LayoutEngineImplParagraphSplitTest {
 
     @Test
     fun `splitRunsAtCharOffset assigns trailing zero-length Run to left at charOffset equal to total length`() {
-        val engine = newEngine()
         val helloRun = runWith("Hello")
         val emptyRun = runWith("")
         val runs = listOf(helloRun, emptyRun)
-        val (leftRuns, rightRuns) = engine.splitRunsAtCharOffset(runs, 5)
+        val (leftRuns, rightRuns) = ParagraphRangeSplitter.splitRunsAtCharOffset(runs, 5)
 
         assertThat(leftRuns).hasSize(2)
         assertThat(leftRuns[0]).isSameInstanceAs(helloRun)
@@ -430,10 +409,9 @@ class LayoutEngineImplParagraphSplitTest {
 
     @Test
     fun `splitRunsAtCharOffset preserves Run format on split`() {
-        val engine = newEngine()
         val customFormat = TextFormat(bold = true)
         val originalRun = Run(id = RunId.generate(), text = "Hello", format = customFormat)
-        val (leftRuns, rightRuns) = engine.splitRunsAtCharOffset(listOf(originalRun), 3)
+        val (leftRuns, rightRuns) = ParagraphRangeSplitter.splitRunsAtCharOffset(listOf(originalRun), 3)
 
         assertThat(leftRuns).hasSize(1)
         assertThat(rightRuns).hasSize(1)
@@ -448,42 +426,38 @@ class LayoutEngineImplParagraphSplitTest {
 
     @Test
     fun `adjustForSurrogatePair recedes when split lands inside surrogate pair`() {
-        val engine = newEngine()
         // U+1F600 (GRINNING FACE) = high surrogate U+D83D + low surrogate U+DE00
         // text = "A😀B" — surrogate pair at index 1..2 (high) + 2..3 (low)
         // splitChar = 2 → 사이가 surrogate pair 한 가운데 → splitChar - 1 = 1 후퇴
         val text = "A😀B"
         assertThat(text.length).isEqualTo(4)        // A + high + low + B
-        val adjusted = engine.adjustForSurrogatePair(text, 2)
+        val adjusted = ParagraphRangeSplitter.adjustForSurrogatePair(text, 2)
         assertThat(adjusted).isEqualTo(1)
     }
 
     @Test
     fun `adjustForSurrogatePair returns splitChar unchanged for non-surrogate boundary`() {
-        val engine = newEngine()
         val text = "Hello"
-        assertThat(engine.adjustForSurrogatePair(text, 3)).isEqualTo(3)
+        assertThat(ParagraphRangeSplitter.adjustForSurrogatePair(text, 3)).isEqualTo(3)
     }
 
     @Test
     fun `adjustForSurrogatePair returns splitChar unchanged at boundaries`() {
-        val engine = newEngine()
         val text = "A😀B"
         // splitChar = 0 → boundary, 그대로
-        assertThat(engine.adjustForSurrogatePair(text, 0)).isEqualTo(0)
+        assertThat(ParagraphRangeSplitter.adjustForSurrogatePair(text, 0)).isEqualTo(0)
         // splitChar = text.length (4) → boundary, 그대로
-        assertThat(engine.adjustForSurrogatePair(text, 4)).isEqualTo(4)
+        assertThat(ParagraphRangeSplitter.adjustForSurrogatePair(text, 4)).isEqualTo(4)
     }
 
     @Test
     fun `adjustForSurrogatePair returns splitChar unchanged when only adjacent char is surrogate`() {
-        val engine = newEngine()
         // text 의 앞 char 가 high surrogate 인데 다음 char 가 low surrogate 가 아닌 경우 (orphan high)
         // 본 helper 의 검사는 (text[splitChar-1].isHighSurrogate && text[splitChar].isLowSurrogate)
         // 둘 다 만족해야 후퇴 — 하나만 만족하면 그대로.
         // 실제로 valid String 에서는 발생 안 함. 단, helper 동작 사양 자체를 검증.
         val text = "A\uD83DB"        // high surrogate + 일반 char
-        assertThat(engine.adjustForSurrogatePair(text, 2)).isEqualTo(2)
+        assertThat(ParagraphRangeSplitter.adjustForSurrogatePair(text, 2)).isEqualTo(2)
     }
 
     // ============================================================

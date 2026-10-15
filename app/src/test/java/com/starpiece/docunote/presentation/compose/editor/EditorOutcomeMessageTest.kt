@@ -6,9 +6,7 @@ import com.starpiece.docunote.domain.editor.ExecutionOutcome
 import com.starpiece.docunote.domain.editor.OverlayAddResult
 import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
 import com.starpiece.docunote.domain.document.model.PageId
-import com.starpiece.docunote.domain.layout.exception.MergeFailureException
 import com.starpiece.docunote.domain.layout.exception.PromotionFailureException
-import com.starpiece.docunote.domain.layout.exception.SplitFailureException
 import org.junit.Test
 
 /**
@@ -56,28 +54,6 @@ class EditorOutcomeMessageTest {
 
         assertThat(message).isNotNull()
         assertThat(message!!).startsWith("페이지 격상 실패")
-    }
-
-    @Test
-    fun `SplitFailed — 페이지 나누기 실패 문구`() {
-        val cause = SplitFailureException(message = "split aborted")
-        val outcome = ExecutionOutcome.SplitFailed(cause)
-
-        val message = editorOutcomeMessage(outcome)
-
-        assertThat(message).isNotNull()
-        assertThat(message!!).startsWith("페이지 나누기 실패")
-    }
-
-    @Test
-    fun `MergeFailed — 페이지 합치기 실패 문구`() {
-        val cause = MergeFailureException(message = "merge aborted")
-        val outcome = ExecutionOutcome.MergeFailed(cause)
-
-        val message = editorOutcomeMessage(outcome)
-
-        assertThat(message).isNotNull()
-        assertThat(message!!).startsWith("페이지 합치기 실패")
     }
 
     @Test

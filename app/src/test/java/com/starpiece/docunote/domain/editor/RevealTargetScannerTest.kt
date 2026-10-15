@@ -855,7 +855,7 @@ class RevealTargetScannerTest {
     }
 
     /**
-     * `MergeAdjacentPages` Undo 의 동형 — 구조 변경(pageB 신설) entry 에서, pageA 에서 사라진
+     * 구조 변경(pageB 신설) entry 에서, pageA 에서 사라진
      * 요소 `b1` 이 전역적으로 pageB 로 옮겨 갔을 뿐(소멸이 아님)이라 pageA 의 overlay 변경으로
      * 잘못 보고돼선 안 된다. 대상은 신설된 pageB 전체다.
      */

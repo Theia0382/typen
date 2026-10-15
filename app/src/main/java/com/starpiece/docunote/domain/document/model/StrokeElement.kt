@@ -67,32 +67,6 @@ class StrokeElement(
     val origin: PointEMU get() = originOf(bounds)
 
     /**
-     * Y 축 평행 이동된 새 [StrokeElement] 반환 ([PageElement.translatedY] override).
-     *
-     * [bounds] 의 `top` / `bottom` 만 [deltaY] 만큼 옮긴다. 점은 [origin] 기준 상대 좌표라 [origin] 이 함께 옮겨지는
-     * 것으로 평행 이동이 끝난다 — [body] · [lod] 인스턴스를 그대로 넘기고 원본을 읽지 않는다.
-     *
-     * @param deltaY Y 방향 평행 이동량 (EMU). 양수 = 아래로, 음수 = 위로.
-     * @return 좌표가 평행 이동된 새 [StrokeElement] (id / zOrder / pen 속성 / body / lod 보존).
-     */
-    override fun translatedY(deltaY: Long): StrokeElement {
-        val translatedBounds = bounds.copy(
-            top = bounds.top + deltaY,
-            bottom = bounds.bottom + deltaY
-        )
-        return StrokeElement(
-            id = id,
-            bounds = translatedBounds,
-            zOrder = zOrder,
-            penType = penType,
-            color = color,
-            baseWidth = baseWidth,
-            body = body,
-            lod = lod
-        )
-    }
-
-    /**
      * 겹침 층 값만 바꾼 [StrokeElement] 반환 ([PageElement.withZOrder] override).
      *
      * [zOrder] 가 현재 값과 같으면 this 를 반환한다. 아니면 나머지 필드를 모두 보존한다.

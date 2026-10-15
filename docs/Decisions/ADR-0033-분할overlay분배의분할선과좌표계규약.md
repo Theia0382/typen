@@ -2,11 +2,11 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted |
+| 상태 | Superseded by [ADR-0035](/Decisions/ADR-0035-페이지분할병합기능제외) |
 | 결정일 | 2026-08-26 |
 | 이슈 | DOCUNOTE-253 |
 | 관련 모듈 | Layout, Text Editor, Document Model |
-| 대체 | — |
+| 대체 | [ADR-0035](/Decisions/ADR-0035-페이지분할병합기능제외) 가 예약한 도메인 정리의 이행으로 본 결정의 적용 대상(페이지 나누기 도메인 계약)이 소멸 |
 
 ## Context
 
@@ -59,3 +59,4 @@
 - Worklog: [Iteration 2 Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-253) — 결함 기전·라인 실측·재기준화 대상 목록
 - Worklog: [Iteration 2 Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-253) — 서명 충돌 증명(§2.2), 국면별 분할선 총람(§2.1), 재기준화 값 산정(§2.5)
 - Worklog: [Iteration 1 Implementation Finalize](https://starpiecenet.atlassian.net/browse/DOCUNOTE-253) — 본 결함이 잔여로 표면화된 지점
+- 후속 기록 (2026-10-15): 본 결정이 규정한 페이지 나누기의 분할선 · overlay 분배는 [ADR-0035](/Decisions/ADR-0035-페이지분할병합기능제외) 가 예약한 도메인 정리로 계약과 구현이 지워졌다. 적용 대상이 없어 상태를 Superseded 로 바꿨다([DOCUNOTE-328](https://starpiecenet.atlassian.net/browse/DOCUNOTE-328), commit `151eaf58a`)

@@ -469,8 +469,7 @@ class EditorViewModel(
  *   [EditorCommand.Undo] / [EditorCommand.Redo] /
  *   [EditorCommand.AddOverlay] / [EditorCommand.RemoveOverlay] /
  *   [EditorCommand.ApplyParagraphFormat] / [EditorCommand.ApplyPageSettings] /
- *   [EditorCommand.InsertNewPageAfter] / [EditorCommand.SplitPageAtCursor] /
- *   [EditorCommand.MergeAdjacentPages] dispatch 시 null 해제.
+ *   [EditorCommand.InsertNewPageAfter] dispatch 시 null 해제.
  *   [setDocument] 호출 시에도 null 해제.
  * - **보존**: [EditorCommand.InsertParagraphBreak] dispatch 시 pending 은 보존된다 — 토글
  *   의도는 Enter 를 넘어 새 문단의 첫 입력에 적용된다(carrier base + patch overlay). 다른 해제
@@ -1546,24 +1545,16 @@ class EditorViewModel(
  }
 
  /**
- * 페이지 구조 명령([EditorCommand.MergeAdjacentPages] / [EditorCommand.SplitPageAtCursor] /
- * [EditorCommand.DeletePage]) 의 atomic transaction 실패를 관측성 채록.
+ * 페이지 구조 명령([EditorCommand.DeletePage]) 의 atomic transaction 실패를 관측성 채록.
  *
  * [logPromotionFailureIfAny] 와 같은 [applyResult] 단일 착지점에서 호출되어 무손실 채록을
  * 보장한다. [ExecutionOutcome.OverlayAdded] 안의 [OverlayAddResult.PromotionFailed] 는
- * 그쪽이 이미 전담하므로 본 함수는 다루지 않는다 — [ExecutionOutcome.MergeFailed] /
- * [ExecutionOutcome.SplitFailed] / [ExecutionOutcome.DeletePageFailed] 최상위 outcome 3종만
- * 대상이다. invariant 위반이 원인인 경우 [invariantIdOrNull] 로 invariant ID 를 함께 남긴다.
- *
- * [ExecutionOutcome.MergeFailed]/[ExecutionOutcome.SplitFailed] arm 은 UI 진입점이 없어
- * 사용자 조작으로는 도달하지 않는다 — sealed outcome 계약의 소비자로서, 그 계약이 존치하는
- * 동안은 이 arm 도 함께 존치가 필연이다. 명령 계약을 직접 dispatch 하는 경로(테스트 등)로는
- * 여전히 발화 가능하다.
+ * 그쪽이 이미 전담하므로 본 함수는 다루지 않는다 — 최상위 outcome
+ * [ExecutionOutcome.DeletePageFailed] 만 대상이다. invariant 위반이 원인인 경우
+ * [invariantIdOrNull] 로 invariant ID 를 함께 남긴다.
  */
  private fun logStructuralFailureIfAny(outcome: ExecutionOutcome) {
  val (label, cause) = when (outcome) {
- is ExecutionOutcome.MergeFailed -> "MergeAdjacentPages" to outcome.cause
- is ExecutionOutcome.SplitFailed -> "SplitPageAtCursor" to outcome.cause
  is ExecutionOutcome.DeletePageFailed -> "DeletePage" to outcome.cause
  else -> return
  }
@@ -1579,10 +1570,10 @@ class EditorViewModel(
  * 페이지 구조(PermanentPage / EphemeralPage 구성) 전이를 효과 기반으로 관측성 채록.
  *
  * 발화 조건은 명령 종류가 아니라 **`(PermanentPage 수, EphemeralPage 수, PermanentPage 문단 수
- * 합계)` 3중의 변화**다 — 총수([Document.pages] 크기) 비교로는 포화 anchor 병합처럼
- * PermanentPage −1 ∧ EphemeralPage +1 로 총수가 불변인 경계에서 무채록이 되어 버리기
+ * 합계)` 3중의 변화**다 — 총수([Document.pages] 크기) 비교로는 PermanentPage −1 ∧
+ * EphemeralPage +1 처럼 두 수의 증감이 상쇄돼 총수가 불변인 경계에서 무채록이 되어 버리기
  * 때문이다. 튜플 조건은 그 경계를 포함하면서, 타이핑으로 유발되는 EphemeralPage 자동
- * 생성/소멸(Merge/Split/Delete dispatch 없이 [EditorCommand.InsertText] 만으로도 발생)까지
+ * 생성/소멸(DeletePage dispatch 없이 [EditorCommand.InsertText] 만으로도 발생)까지
  * 함께 잡아낸다 — 명령 기반 채록보다 관측 대상이 넓다.
  *
  * 문단 수 합계는 [PermanentPage] 만 대상으로 한다([EphemeralPage] 는 자신의 flow 를 갖지

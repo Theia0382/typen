@@ -28,7 +28,7 @@ import com.starpiece.docunote.domain.image.ImagePlacement
 import com.starpiece.docunote.domain.image.PixelSize
 import com.starpiece.docunote.domain.image.model.ImageStyle
 import com.starpiece.docunote.domain.image.model.MediaBytes
-import com.starpiece.docunote.domain.layout.LayoutEngine
+import com.starpiece.docunote.domain.layout.PageTextLayout
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import kotlinx.coroutines.CancellationException
@@ -324,9 +324,9 @@ class ImageViewModel(
      *
      * @param pageId 포인터가 놓인 페이지.
      * @param center 고스트 중심 — [pageId] 기준 page-local EMU. 페이지 밖(음수 포함)이어도 된다.
-     * @param layoutEngine 현 편집 세대의 [LayoutEngine] — 본문 영역 산출에만 쓰고 보관하지 않는다.
+     * @param layoutEngine 현 편집 세대의 [PageTextLayout] — 본문 영역 산출에만 쓰고 보관하지 않는다.
      */
-    fun updatePlacementGhost(pageId: PageId, center: PointEMU, layoutEngine: LayoutEngine) {
+    fun updatePlacementGhost(pageId: PageId, center: PointEMU, layoutEngine: PageTextLayout) {
         val pending = _pendingPlacement.value ?: return
         if (_insertMode.value != ImageInsertMode.PLACING) return
 
@@ -354,9 +354,9 @@ class ImageViewModel(
      *
      * @param pageId 떼는 순간 고스트가 놓인 페이지.
      * @param center 고스트 중심 — [pageId] 기준 page-local EMU.
-     * @param layoutEngine 현 편집 세대의 [LayoutEngine] — 본문 영역 산출에만 쓰고 보관하지 않는다.
+     * @param layoutEngine 현 편집 세대의 [PageTextLayout] — 본문 영역 산출에만 쓰고 보관하지 않는다.
      */
-    fun commitPlacement(pageId: PageId, center: PointEMU, layoutEngine: LayoutEngine) {
+    fun commitPlacement(pageId: PageId, center: PointEMU, layoutEngine: PageTextLayout) {
         val pending = _pendingPlacement.value ?: return
         if (_insertMode.value != ImageInsertMode.PLACING) return
 
@@ -415,7 +415,7 @@ class ImageViewModel(
         pending: PendingImagePlacement,
         pageId: PageId,
         center: PointEMU,
-        layoutEngine: LayoutEngine
+        layoutEngine: PageTextLayout
     ): RectEMU? {
         val page = editorViewModel.document.value.findPage(pageId) ?: return null
         return ImagePlacement.place(

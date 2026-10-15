@@ -22,7 +22,7 @@ import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
-import com.starpiece.docunote.domain.layout.fixtures.SplitMergeFixtures
+import com.starpiece.docunote.domain.layout.fixtures.LargePageFixtures
 import org.junit.Before
 import org.junit.Test
 
@@ -70,7 +70,7 @@ class EditorEngineImplRealLayoutEngineInsertNewPageAfterIntegrationTest {
         )
         val anchorPage = PermanentPage(
             id = PageId.generate(),
-            pageSettings = SplitMergeFixtures.largePageSettings(),
+            pageSettings = LargePageFixtures.largePageSettings(),
             overlays = emptyList(),
             flow = TextFlow(paragraphs = listOf(paragraph)),
             ephemeralPageIds = emptyList()
@@ -116,8 +116,7 @@ class EditorEngineImplRealLayoutEngineInsertNewPageAfterIntegrationTest {
 
     /**
      * T28 — 삽입 성공 후 `Undo` dispatch 시 페이지 수와 anchor [PageId] 가 삽입 직전 상태로
-     * 복원됨을 검증한다 ([EditorEngineImplRealLayoutEngineMergeIntegrationTest] T8 과 동형 —
-     * Undo 는 항상 `layoutEngine.layoutDocument(snapshot.document)` 로 전체 재계산을 위임하므로
+     * 복원됨을 검증한다 (Undo 는 항상 `layoutEngine.layoutDocument(snapshot.document)` 로 전체 재계산을 위임하므로
      * 기준값은 그 정규화 고정점이다).
      */
     @Test
