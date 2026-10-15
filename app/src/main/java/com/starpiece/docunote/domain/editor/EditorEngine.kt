@@ -13,8 +13,10 @@ import com.starpiece.docunote.domain.layout.LayoutEngine
  * 본 인터페이스는 [EditorCommand] 의 dispatch(Undo / Redo 도 [EditorCommand.Undo] /
  * [EditorCommand.Redo] 명령으로 들어온다), IME 조합 Undo 그룹, Undo / Redo 가능 여부, 선택 텍스트
  * 추출 · 전체 선택 활성 질의, 재-layout 채택 시 협력자([LayoutEngine]) 참조 재바인딩을 정의합니다 —
- * 프로덕션 소비자(`EditorViewModel`)가 쓰는 멤버만 둡니다. caret · 선택 영역의 화면 좌표와 좌표 →
- * 커서 매핑은 화면이 [LayoutEngine] 질의로 직접 산출합니다. 모든 mutation 결과는 새 [Document] /
+ * 프로덕션 소비자(`EditorViewModel`)가 쓰는 멤버만 둡니다. caret · 선택 영역의 화면 좌표는 화면이
+ * [LayoutEngine] 질의로 직접 산출하고, 좌표 → 커서 매핑은 좌표를 실은 명령(좌표 목표의
+ * [EditorCommand.MoveCursor] · [EditorCommand.ExtendSelection], 지점 기반 [EditorCommand.SelectWordAt] ·
+ * [EditorCommand.SelectTextUnitAt])의 실행 안에서 구현이 해상합니다. 모든 mutation 결과는 새 [Document] /
  * [Cursor] / [Selection] 인스턴스로 반환됩니다 (immutable copy 패턴).
  *
  * # 단일 transaction 정책

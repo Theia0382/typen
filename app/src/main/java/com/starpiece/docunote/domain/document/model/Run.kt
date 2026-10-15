@@ -6,16 +6,16 @@ import kotlinx.serialization.Serializable
  * Run — [Paragraph] 안의 텍스트 조각 (text + format).
  *
  * Page-First Domain Model 의 leaf entity 입니다. 동일한
- * [TextFormat] 을 공유하는 텍스트 조각을 표현합니다. 현재는 [Paragraph] 가 sealed
- * `ParagraphElement` 분기를 사용하지 않고 `runs: List<Run>` 을 직접 보유하므로,
- * Run 은 sealed interface 의 자식이 아닌 독립 클래스로 재정의되었습니다.
+ * [TextFormat] 을 공유하는 텍스트 조각을 표현합니다. [Paragraph] 가 sealed
+ * `ParagraphElement` 분기 없이 `runs: List<Run>` 을 직접 보유하므로, Run 은 sealed interface 의
+ * 자식이 아닌 독립 클래스입니다.
  *
  * # 설계
  *
  * - `: ParagraphElement` 구현이 없습니다 (sealed 분기 없음).
  * - spec §3.8 일치. `text` / `format` 모두 `val` (immutable).
- *   호출처 (TextEditorEngineImpl 의 insertText / deleteText / 서식 변경) 는 immutable copy
- *   패턴으로 처리합니다.
+ *   호출처(편집 엔진의 문단 Run 수술 `ParagraphRunEdits` — 삽입 · 한 글자 삭제 · 서식 적용)는
+ *   immutable copy 패턴으로 처리합니다.
  * - Run 은 invariant 가 약한 leaf 이지만 spec 이 `class` 로
  *   정의하므로 `class` 채택. `data class` 의 자동 `copy()` 가 invariant 우회 위험을 만들지
  *   않으므로 큰 영향은 없으나 spec 일치 우선.
@@ -33,8 +33,8 @@ import kotlinx.serialization.Serializable
  *
  * # Domain Layer 순수성
  *
- * `android.*` / `androidx.*` 의존 0. `@Transient` 양방향 참조 폐기로 reflection 기반
- * `restoreParentReferences` 가 더 이상 필요하지 않습니다.
+ * `android.*` / `androidx.*` 의존 0. 부모를 가리키는 역참조를 두지 않아 직렬화 뒤 참조 복원
+ * 단계가 없습니다.
  *
  * @property id Run 식별자 ([RunId], Paragraph 안 유일 — I-PA2, Document 안 유일 — I-D8)
  * @property text 텍스트 내용 (immutable). 빈 문자열은 빈 [Paragraph] 의 문자 서식 carrier 를
