@@ -11,7 +11,6 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
-import com.starpiece.docunote.di.EditorDependencies
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.ElementId

@@ -12,7 +12,6 @@ import com.starpiece.docunote.domain.editor.CursorTarget
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.MoveGranularity
-import com.starpiece.docunote.presentation.compose.editor.keyboardDismissEdgePreservesSelection
 import com.starpiece.docunote.presentation.compose.screens.layers.CursorLayerTestTags
 import org.junit.Rule
 import org.junit.Test

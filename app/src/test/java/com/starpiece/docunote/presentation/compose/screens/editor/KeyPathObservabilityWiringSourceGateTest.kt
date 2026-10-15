@@ -133,7 +133,7 @@ class KeyPathObservabilityWiringSourceGateTest {
 
     private companion object {
         private const val EDITOR_SCREEN_SOURCE_PATH =
-            "src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt"
+            "src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreen.kt"
         private const val EDITOR_SCREEN_HOST_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt"
         private const val EDITOR_CANVAS_SOURCE_PATH =

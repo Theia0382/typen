@@ -13,11 +13,11 @@ internal val TOOLBAR_TAB_SOURCE_FILES: Set<String> =
 internal const val TOOLBAR_TAB_SOURCE_ROOT: String = "src/main/java/com/starpiece/docunote/"
 
 /** 4탭 소스와 그 호스트(`ToolbarPanel.kt`)가 놓인 디렉터리 (모듈 루트 상대).
- *  현행 4탭이 전부 screens/ 아래이므로 단일 접두로 파생한다 — 다른 디렉터리의 탭이
+ *  현행 4탭이 전부 toolbar/ 아래이므로 단일 접두로 파생한다 — 다른 디렉터리의 탭이
  *  들어오면 우주 폐쇄 pin 이 먼저 RED 가 되고, 그 재봉인이 이 사상의 갱신을 함께 강제한다
  *  (파생 접두를 조용히 유지한 채 통과하는 경로는 없다). */
 internal const val TOOLBAR_TAB_SOURCE_DIR: String =
-    TOOLBAR_TAB_SOURCE_ROOT + "presentation/compose/screens/"
+    TOOLBAR_TAB_SOURCE_ROOT + "presentation/compose/toolbar/"
 
 /** 파일명 → 모듈 루트 상대 경로. force-text 대조가 경로 접두를 각자 손전사하지 않도록
  *  경로의 유일 보유처를 둔다 (sweep 게이트가 소비). */

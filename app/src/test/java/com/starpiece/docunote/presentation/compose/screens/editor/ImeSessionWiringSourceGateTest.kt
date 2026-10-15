@@ -513,7 +513,7 @@ class ImeSessionWiringSourceGateTest {
 
     private companion object {
         private const val EDITOR_SCREEN_SOURCE_PATH =
-            "src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt"
+            "src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreen.kt"
 
         /**
          * (e) 하강 시작 에지 관측자 결선 — 조건(`!visible && imeSessionActive`)을 지나

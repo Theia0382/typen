@@ -1,4 +1,4 @@
-package com.starpiece.docunote.presentation.compose.editor
+package com.starpiece.docunote.presentation.compose.screens.editor
 
 import androidx.compose.runtime.saveable.SaverScope
 import com.starpiece.docunote.BaseTest

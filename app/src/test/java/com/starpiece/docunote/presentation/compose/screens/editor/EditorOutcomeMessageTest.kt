@@ -1,4 +1,4 @@
-package com.starpiece.docunote.presentation.compose.editor
+package com.starpiece.docunote.presentation.compose.screens.editor
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.editor.DeletePageFailureException

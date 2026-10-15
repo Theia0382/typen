@@ -43,7 +43,7 @@ package com.starpiece.docunote.presentation.input
  * 아니라 [TextInput] 모드에서 hit 우선(hit-first) 판정으로 흡수합니다 — Touch 가 element 위에
  * 내려오면 제스처 엔진이 선택·이동·크기 조절·회전·context menu 신호로 라우팅합니다.
  *
- * @see com.starpiece.docunote.presentation.compose.editor.EditorScreen State Hoisting 구현
+ * @see com.starpiece.docunote.presentation.compose.screens.editor.EditorScreen State Hoisting 구현
  * @see com.starpiece.docunote.presentation.compose.screens.EditorCanvas inputMode 파라미터 사용
  * @see com.starpiece.docunote.presentation.compose.toolbar.ToolbarPanel currentInputMode 파라미터 사용
  */

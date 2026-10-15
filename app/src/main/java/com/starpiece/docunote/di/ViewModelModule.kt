@@ -18,6 +18,8 @@ import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.shape.ShapeEngine
 import com.starpiece.docunote.domain.shape.ShapeEngineImpl
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
+import com.starpiece.docunote.presentation.compose.screens.editor.EDITOR_SCOPE_QUALIFIER
+import com.starpiece.docunote.presentation.compose.screens.editor.EditorDependencies
 import com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer
 import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
 import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
@@ -540,17 +542,11 @@ val viewModelModule = module {
  com.starpiece.docunote.presentation.rendering.ViewportManagerImpl(axis)
  }
 
- // textRenderer 는 V2TextRenderer interface 로 받았으나 EditorDependencies 의
- // textRenderer 필드 타입은 표준 구현 [TextRendererImpl] (EditorDependencies
- // 의 명시적 타입). 표준 구현 인스턴스로 cast — 본 factory 가 항상 [TextRendererImpl]
- // 을 반환하므로 안전 cast.
- val textRendererImpl = textRenderer as TextRendererImpl
-
  EditorDependencies(
  document = laidOutDocument,
  measurementPaintPool = measurementPaintPool,
  textMeasurement = textMeasurement,
- textRenderer = textRendererImpl,
+ textRenderer = textRenderer,
  layoutEngine = layoutEngine,
  shapeEngine = shapeEngine,
  imageEngine = imageEngine,

@@ -41,6 +41,7 @@ class TextClipboardWiringSourceGateTest {
 
     private val editorScreenSource: String by lazy { File(EDITOR_SCREEN_SOURCE_PATH).readText() }
     private val editorScreenHostSource: String by lazy { File(EDITOR_SCREEN_HOST_SOURCE_PATH).readText() }
+    private val keyRoutingSource: String by lazy { File(KEY_ROUTING_SOURCE_PATH).readText() }
 
     /**
      * 축 ① — `EditorScreen` 시그니처의 클립보드 콜백 5 인자가 기본값 없이(= 없이) 필수 인자로
@@ -274,7 +275,7 @@ class TextClipboardWiringSourceGateTest {
     }
 
     /**
-     * 축 ⑦ — `EditorScreen` 키 결선의 `CtrlShortcutAction.SelectAll` arm 이
+     * 축 ⑦ — 키 결선 본문(`EditorKeyRouting.kt` 의 `handleEditorPreviewKey`)의 `CtrlShortcutAction.SelectAll` arm 이
      * `onFinalizeComposing()` · `onCommand(EditorCommand.SelectPageText)` · `onResetBuffer()`
      * 3행을 **이 순서**로 포함한다(Undo/Redo arm 과 동형인 선택 생산자 규율, I-EE7). arm 이
      * no-op 으로 치환되거나 호출 순서가 흐트러지면 Ctrl+A 가 host 에 도달하지 못하거나 조합·buffer
@@ -284,9 +285,9 @@ class TextClipboardWiringSourceGateTest {
     fun editorScreenCtrlShortcutSelectAllArmFinalizesDispatchesAndResetsInOrder() {
         val armBlock = Regex(
             """CtrlShortcutAction\.SelectAll -> \{([\s\S]{0,400}?)\n {12}\}"""
-        ).find(editorScreenSource)?.groupValues?.get(1)
+        ).find(keyRoutingSource)?.groupValues?.get(1)
         assertWithMessage(
-            "EditorScreen 소스에서 키 결선 'CtrlShortcutAction.SelectAll -> {' 블록을 찾지 못했다 —" +
+            "EditorKeyRouting 소스에서 키 결선 'CtrlShortcutAction.SelectAll -> {' 블록을 찾지 못했다 —" +
                 " Ctrl+A 결선이 제거되거나 다른 형태로 치환됐다. 이는 결선 드리프트 신호이지 오탐이" +
                 " 아니다"
         ).that(armBlock).isNotNull()
@@ -295,7 +296,7 @@ class TextClipboardWiringSourceGateTest {
         val indices = requiredLines.map { line ->
             val index = armBlock!!.indexOf(line)
             assertWithMessage(
-                "EditorScreen 소스에서 CtrlShortcutAction.SelectAll 블록의 '$line' 을 찾지 못했다 —" +
+                "EditorKeyRouting 소스에서 CtrlShortcutAction.SelectAll 블록의 '$line' 을 찾지 못했다 —" +
                     " Ctrl+A 가 host 에 도달하지 못하거나 조합·buffer 규율이 깨지는 no-op 으로" +
                     " 치환됐다. 실제 블록=$armBlock"
             ).that(index).isAtLeast(0)
@@ -309,8 +310,10 @@ class TextClipboardWiringSourceGateTest {
 
     private companion object {
         private const val EDITOR_SCREEN_SOURCE_PATH =
-            "src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt"
+            "src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreen.kt"
         private const val EDITOR_SCREEN_HOST_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt"
+        private const val KEY_ROUTING_SOURCE_PATH =
+            "src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorKeyRouting.kt"
     }
 }

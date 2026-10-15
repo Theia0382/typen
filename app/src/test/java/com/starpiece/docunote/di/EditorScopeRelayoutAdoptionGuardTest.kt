@@ -24,6 +24,8 @@ import com.starpiece.docunote.domain.layout.fixtures.assertDisplayConservation
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.domain.library.repository.SaveDocumentOutcome
+import com.starpiece.docunote.presentation.compose.screens.editor.EDITOR_SCOPE_QUALIFIER
+import com.starpiece.docunote.presentation.compose.screens.editor.EditorDependencies
 import com.starpiece.docunote.presentation.layout.CanonicalLayoutDpi
 import com.starpiece.docunote.presentation.layout.PaintPoolRole
 import kotlinx.coroutines.Dispatchers

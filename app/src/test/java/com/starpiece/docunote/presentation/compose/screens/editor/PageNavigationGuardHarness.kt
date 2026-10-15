@@ -103,7 +103,7 @@ import com.starpiece.docunote.TestBodies
  * # 조립 경계
  *
  * 실 `dataModule`/`domainModule`/`presentationModule`/`viewModelModule` 을 그대로 싣고,
- * 호스트가 `GlobalContext` 에서 직접 resolve 하는 경계 심볼만 fake 로 대체한다
+ * 호스트가 Koin(`koinInject`)으로 resolve 하는 경계 심볼만 fake 로 대체한다
  * ([LibraryRepository] / [FileManager] / [DocumentSerializer] / `applicationScope`).
  * `EditorDependencies`·[EditorViewModel] 등 editor 내부 그래프는 전부 실물이다.
  *

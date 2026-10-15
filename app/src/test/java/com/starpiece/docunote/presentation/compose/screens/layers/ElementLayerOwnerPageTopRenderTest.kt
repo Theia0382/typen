@@ -64,8 +64,8 @@ import com.starpiece.docunote.TestBodies
  *
  * # 결함 (pre-fix)
  *
- * ephemeral 레이어([drawShapeLayerContent] / [drawImageLayerContent])는 `transformState=IDENTITY`
- * + 원점 미가산이라, owner≠첫-page element 는 **선택 순간부터**(핸들 상시 렌더) 그리고 조작 중
+ * ephemeral 레이어([drawShapeLayerContent] / [drawImageLayerContent])는 뷰포트 변환 없이 content 좌표로 그리면서
+ * 원점을 더하지 않아, owner≠첫-page element 는 **선택 순간부터**(핸들 상시 렌더) 그리고 조작 중
  * (본체 렌더) 잘못된 위치에 그려졌다. committed 경로([RenderingPipelineImpl.renderViewport])는
  * per-page `canvas.translate(origin.x, origin.y)` 로 원점을 이미 가산하므로, ephemeral 만
  * 원점이 누락되어 핸들/본체가 owner page 밖으로 어긋났다(증상 B).
@@ -165,7 +165,6 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
             ownerPageOriginContentPx = ownerP2OriginPx,
             mediaContext = mediaContext,
             shapeRenderer = shapeRenderer,
-            transformState = TransformState.IDENTITY,
             handleChrome = handleChrome
         )
 
@@ -196,7 +195,6 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
             ownerPageOriginContentPx = ownerP2OriginPx,
             mediaContext = mediaContext,
             shapeRenderer = shapeRenderer,
-            transformState = TransformState.IDENTITY,
             handleChrome = handleChrome
         )
 
@@ -232,7 +230,6 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
             ownerPageOriginContentPx = null,
             mediaContext = mediaContext,
             shapeRenderer = shapeRenderer,
-            transformState = TransformState.IDENTITY,
             handleChrome = handleChrome
         )
 
@@ -270,7 +267,6 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
             ownerPageOriginContentPx = selectedOriginPx,
             mediaContext = mediaContext,
             shapeRenderer = shapeRenderer,
-            transformState = TransformState.IDENTITY,
             handleChrome = handleChrome
         )
 
@@ -306,7 +302,6 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
             ownerPageOriginContentPx = null,
             mediaContext = mediaContext,
             shapeRenderer = shapeRenderer,
-            transformState = TransformState.IDENTITY,
             handleChrome = handleChrome
         )
 
@@ -420,7 +415,6 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
             ownerPageOriginContentPx = ownerP2OriginPx,
             mediaContext = mediaContext,
             imageRenderer = imageRenderer,
-            transformState = TransformState.IDENTITY,
             handleChrome = handleChrome,
             cropChrome = cropChrome
         )
@@ -448,7 +442,6 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
             ownerPageOriginContentPx = ownerP2OriginPx,
             mediaContext = mediaContext,
             imageRenderer = imageRenderer,
-            transformState = TransformState.IDENTITY,
             handleChrome = handleChrome,
             cropChrome = cropChrome
         )

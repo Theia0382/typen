@@ -2,6 +2,7 @@ package com.starpiece.docunote.presentation.compose.screens.model
 
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import com.starpiece.docunote.presentation.layout.screenLengthToContentPx
 import com.starpiece.docunote.presentation.layout.screenLengthToPageLocalEmu
 import com.starpiece.docunote.presentation.rendering.ResolvedCropChrome
 import com.starpiece.docunote.presentation.rendering.ResolvedHandleChrome
@@ -101,8 +102,8 @@ internal object ElementHandleMetrics {
     const val MENU_BOTTOM_GAP_DP: Float = HANDLE_VISIBLE_OUTER_RADIUS_DP + MENU_GAP_MARGIN_DP
 }
 
-/** [dp] 값을 이 [Density] 로 px 화한 뒤 표시 시점 [scale] 로 나눠, 화면에서 dp 크기로 고정되는 content px 를 낸다. */
-private fun Density.contentPx(dp: Float, scale: Float): Float = dp.dp.toPx() / scale
+/** [dp] 값을 이 [Density] 로 px 화한 뒤 표시 시점 [scale] 로 역보정해([screenLengthToContentPx]), 화면에서 dp 크기로 고정되는 content px 를 낸다. */
+private fun Density.contentPx(dp: Float, scale: Float): Float = screenLengthToContentPx(dp.dp.toPx(), scale)
 
 /**
  * element 선택 핸들·bounding box 테두리의 화면 dp 규격을 표시 시점 [scale] 로 역보정해

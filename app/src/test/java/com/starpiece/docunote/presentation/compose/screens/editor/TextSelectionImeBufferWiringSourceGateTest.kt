@@ -232,7 +232,7 @@ class TextSelectionImeBufferWiringSourceGateTest {
         private const val EDITOR_INPUT_LAYER_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt"
         private const val EDITOR_SCREEN_SOURCE_PATH =
-            "src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt"
+            "src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreen.kt"
         private const val EDITOR_CANVAS_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt"
 

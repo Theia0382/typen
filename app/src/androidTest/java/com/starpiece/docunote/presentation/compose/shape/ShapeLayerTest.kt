@@ -25,7 +25,6 @@ import com.starpiece.docunote.application.viewmodel.LiveShapeState
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.ShapeElement
-import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.PointPx
@@ -108,7 +107,6 @@ class ShapeLayerTest {
                     ownerPageOriginContentPx = PointPx.ORIGIN,
                     mediaContext = testMediaContext(),
                     shapeRenderer = renderer,
-                    transformState = TransformState.IDENTITY,
                     scaleProvider = { 1f },
                     modifier = Modifier.testTag("shapeLayer")
                 )
@@ -150,7 +148,6 @@ class ShapeLayerTest {
                     ownerPageOriginContentPx = PointPx.ORIGIN,
                     mediaContext = testMediaContext(),
                     shapeRenderer = renderer,
-                    transformState = TransformState.IDENTITY,
                     scaleProvider = { 1f },
                     modifier = Modifier.testTag("shapeLayer")
                 )
@@ -190,7 +187,6 @@ class ShapeLayerTest {
                     ownerPageOriginContentPx = PointPx.ORIGIN,
                     mediaContext = testMediaContext(),
                     shapeRenderer = renderer,
-                    transformState = TransformState.IDENTITY,
                     scaleProvider = { 1f },
                     modifier = Modifier.testTag("shapeLayer")
                 )
@@ -239,56 +235,6 @@ class ShapeLayerTest {
                     ownerPageOriginContentPx = PointPx.ORIGIN,
                     mediaContext = testMediaContext(),
                     shapeRenderer = renderer,
-                    transformState = TransformState.IDENTITY,
-                    scaleProvider = { 1f },
-                    modifier = Modifier.testTag("shapeLayer")
-                )
-            }
-        }
-
-        composeTestRule.onNodeWithTag("container").assertIsDisplayed()
-    }
-
-    // ========================================================================
-    // Test 5: TransformState 적용
-    // ========================================================================
-
-    /**
-     * TransformState (zoom/pan)가 적용된 상태에서 크래시 없이 렌더링
-     *
-     * Given: 2배 줌 + 오프셋이 적용된 TransformState
-     * When: ShapeLayer에 전달하여 렌더링
-     * Then: 크래시 없이 Composable이 표시됨
-     */
-    @Test
-    fun shapeLayer_withTransformState_rendersWithoutCrash() {
-        val renderer = createTestRenderer()
-
-        val liveState = LiveShapeState(
-            shapeType = ShapeType.LINE,
-            start = PointEMU(100000, 100000),
-            end = PointEMU(500000, 500000),
-            style = ShapeStyle.DEFAULT,
-            ownerPageId = PageId.generate()
-        )
-
-        val transformState = TransformState(
-            scale = 2.0f,
-            offsetX = 50f,
-            offsetY = 30f
-        )
-
-        composeTestRule.setContent {
-            Box(modifier = Modifier.fillMaxSize().testTag("container")) {
-                ShapeLayer(
-                    liveShapeState = { liveState },
-                    liveShapeOwnerPageOriginContentPx = PointPx.ORIGIN,
-                    selectedShapeElement = { null },
-                    shapeEphemeralActive = false,
-                    ownerPageOriginContentPx = PointPx.ORIGIN,
-                    mediaContext = testMediaContext(),
-                    shapeRenderer = renderer,
-                    transformState = transformState,
                     scaleProvider = { 1f },
                     modifier = Modifier.testTag("shapeLayer")
                 )
@@ -337,7 +283,6 @@ class ShapeLayerTest {
                     ownerPageOriginContentPx = PointPx.ORIGIN,
                     mediaContext = testMediaContext(),
                     shapeRenderer = renderer,
-                    transformState = TransformState.IDENTITY,
                     scaleProvider = { 1f },
                     modifier = Modifier.testTag("shapeLayer_${type.name}")
                 )
@@ -382,7 +327,6 @@ class ShapeLayerTest {
                     ownerPageOriginContentPx = PointPx.ORIGIN,
                     mediaContext = testMediaContext(),
                     shapeRenderer = renderer,
-                    transformState = TransformState.IDENTITY,
                     scaleProvider = { 1f },
                     modifier = Modifier.testTag("shapeLayer")
                 )
@@ -410,8 +354,8 @@ class ShapeLayerTest {
     // 그려지지만 본체는 캐시된 Path 를 따르므로, 본체 검정 bbox 가 신 geometry 의 extent 를 추종하는지
     // 가 곧 캐시가 geometry 변화를 cache miss 로 흡수해 fresh Path 를 재생성하는지의 직접 측정이다.
     //
-    // 좌표계: dpi 를 디바이스 무관 320f 로 고정(renderer + RenderMediaContext 동일)하고 TransformState
-    // 와 ShapeElement.transform 을 IDENTITY 로 두어, EMU (0,0) 기준 도형이 픽셀 (0,0) 에서 시작한다.
+    // 좌표계: dpi 를 디바이스 무관 320f 로 고정(renderer + RenderMediaContext 동일)하고(레이어는 content
+    // 좌표로 그린다) ShapeElement.transform 을 IDENTITY 로 두어, EMU (0,0) 기준 도형이 픽셀 (0,0) 에서 시작한다.
     // 기대 extent 는 독립 리터럴(EMU / 914_400 * 320)로 직접 산출한다.
 
     /** 디바이스 무관 고정 dpi — 본체 픽셀 extent 의 독립 리터럴 기대값 산출용. */
@@ -546,7 +490,6 @@ class ShapeLayerTest {
                         ownerPageOriginContentPx = PointPx.ORIGIN,
                         mediaContext = media,
                         shapeRenderer = renderer,
-                        transformState = TransformState.IDENTITY,
                         scaleProvider = { 1f },
                         modifier = Modifier.testTag("shapeLayer")
                     )
@@ -609,7 +552,6 @@ class ShapeLayerTest {
                         ownerPageOriginContentPx = PointPx.ORIGIN,
                         mediaContext = media,
                         shapeRenderer = renderer,
-                        transformState = TransformState.IDENTITY,
                         scaleProvider = { 1f },
                         modifier = Modifier.testTag("shapeLayer")
                     )
@@ -672,7 +614,6 @@ class ShapeLayerTest {
                     ownerPageOriginContentPx = PointPx.ORIGIN,
                     mediaContext = testMediaContext(),
                     shapeRenderer = renderer,
-                    transformState = TransformState.IDENTITY,
                     scaleProvider = { 1f },
                     modifier = Modifier.testTag("shapeLayer")
                 )

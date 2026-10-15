@@ -2,7 +2,6 @@ package com.starpiece.docunote.presentation.rendering.util
 
 import android.graphics.Canvas
 import com.starpiece.docunote.domain.layout.CoordinateSystem
-import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.RectEMU
 
@@ -76,79 +75,6 @@ object CanvasTransformHelper {
         }
         block()
         if (hasTransform) {
-            canvas.restore()
-        }
-    }
-
-    /**
-     * [TransformState]의 줌/패닝 변환을 Canvas에 적용한 뒤 [block]을 실행합니다.
-     *
-     * Content -> Screen 좌표 변환을 위한 Canvas Transform 패턴입니다.
-     * ShapeLayer, ImageLayer 등에서 반복되던 동일한 save/translate/scale/restore
-     * 패턴을 공통화합니다.
-     *
-     * 항등 변환([TransformState.isIdentity])인 경우 save/restore 없이
-     * [block]을 바로 실행하여 불필요한 오버헤드를 제거합니다 (120Hz short-circuit).
-     *
-     * ## Forward 산식 단일 권위 ([TransformState.contentToScreen] 소비)
-     *
-     * Canvas 합성은 점변환 [TransformState.contentToScreen] (4-arg, center-pivot) 과 동일한
-     * forward 모델을 인코딩한다. pivot `(pivotScreenX, pivotScreenY)` 가 scale-불변 고정점을
-     * 정의하며, default `0f` 는 origin=0 (pivot-naive) forward 와 동치다.
-     *
-     * Transform 공식 (Content -> Screen, center-pivot):
-     * ```
-     * screenX = (contentX - offsetX) * scale + pivotScreenX * (1 - scale)
-     * screenY = (contentY - offsetY) * scale + pivotScreenY * (1 - scale)
-     * ```
-     *
-     * Canvas에서의 등가 연산:
-     * ```
-     * canvas.translate(-offsetX * scale + pivotScreenX * (1 - scale),
-     *                  -offsetY * scale + pivotScreenY * (1 - scale))
-     * canvas.scale(scale, scale)
-     * ```
-     *
-     * (`translate` 후 `scale` 순서이므로 임의의 content 점 `c` 에 대해
-     * `screen = translate + scale * c = (c - offset) * scale + pivot * (1 - scale)` 로
-     * 점변환 산식과 일치한다.)
-     *
-     * 사용 예시:
-     * ```kotlin
-     * CanvasTransformHelper.withViewportTransform(canvas, transformState) {
-     *     shapeRenderer.renderLiveShape(canvas, type, start, end, style, mediaContext)
-     * }
-     * ```
-     *
-     * @param canvas Android Canvas (nativeCanvas)
-     * @param transformState 줌/패닝 변환 상태
-     * @param pivotScreenX center-pivot screen-px X (기본 `0f` — origin=0 forward 와 동치).
-     * @param pivotScreenY center-pivot screen-px Y (기본 `0f`).
-     * @param block Transform이 적용된 Canvas 위에서 실행할 렌더링 블록
-     *
-     * @see TransformState
-     * @see TransformState.contentToScreen
-     * @see withElementTransform
-     */
-    inline fun withViewportTransform(
-        canvas: Canvas,
-        transformState: TransformState,
-        pivotScreenX: Float = 0f,
-        pivotScreenY: Float = 0f,
-        block: () -> Unit
-    ) {
-        val isIdentity = transformState.isIdentity()
-        if (!isIdentity) {
-            canvas.save()
-            val scale = transformState.scale
-            canvas.translate(
-                -transformState.offsetX * scale + pivotScreenX * (1f - scale),
-                -transformState.offsetY * scale + pivotScreenY * (1f - scale)
-            )
-            canvas.scale(scale, scale)
-        }
-        block()
-        if (!isIdentity) {
             canvas.restore()
         }
     }

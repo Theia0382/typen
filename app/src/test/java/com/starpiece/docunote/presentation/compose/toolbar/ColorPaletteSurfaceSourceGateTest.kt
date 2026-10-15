@@ -523,11 +523,11 @@ class ColorPaletteSurfaceSourceGateTest {
         private const val PALETTE_MODAL_WINDOW_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/compose/toolbar/PaletteModalWindow.kt"
         private const val HOME_TAB_SOURCE_PATH =
-            "src/main/java/com/starpiece/docunote/presentation/compose/screens/HomeTab.kt"
+            "src/main/java/com/starpiece/docunote/presentation/compose/toolbar/HomeTab.kt"
         private const val DRAW_TAB_SOURCE_PATH =
-            "src/main/java/com/starpiece/docunote/presentation/compose/screens/DrawTab.kt"
+            "src/main/java/com/starpiece/docunote/presentation/compose/toolbar/DrawTab.kt"
         private const val INSERT_TAB_SOURCE_PATH =
-            "src/main/java/com/starpiece/docunote/presentation/compose/screens/InsertTab.kt"
+            "src/main/java/com/starpiece/docunote/presentation/compose/toolbar/InsertTab.kt"
         /** 최근 사용 색 값 관통 — 같은 이름 인자를 그대로 넘기는 형상. */
         private const val RECENT_COLORS_PASS_THROUGH = """recentColors\s*=\s*recentColors"""
 
@@ -562,9 +562,9 @@ class ColorPaletteSurfaceSourceGateTest {
         private const val RECENT_COLOR_ROW_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/compose/toolbar/RecentColorRow.kt"
         private const val TOOLBAR_PANEL_SOURCE_PATH =
-            "src/main/java/com/starpiece/docunote/presentation/compose/screens/ToolbarPanel.kt"
+            "src/main/java/com/starpiece/docunote/presentation/compose/toolbar/ToolbarPanel.kt"
         private const val EDITOR_SCREEN_SOURCE_PATH =
-            "src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt"
+            "src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreen.kt"
         private const val EDITOR_SCREEN_HOST_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt"
 

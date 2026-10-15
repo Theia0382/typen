@@ -39,8 +39,6 @@ import com.starpiece.docunote.application.preferences.DefaultPageFlowAxisControl
 import com.starpiece.docunote.application.preferences.RecentColorController
 import com.starpiece.docunote.application.residency.EditorBodyVerification
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
-import com.starpiece.docunote.di.EDITOR_SCOPE_QUALIFIER
-import com.starpiece.docunote.di.EditorDependencies
 import com.starpiece.docunote.domain.common.logging.identityHex
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.PermanentPage
@@ -58,7 +56,6 @@ import com.starpiece.docunote.domain.library.repository.RecoverySnapshotMeta
 import com.starpiece.docunote.domain.library.repository.RecoverySnapshotStore
 import com.starpiece.docunote.domain.library.repository.SaveFailureRecord
 import com.starpiece.docunote.domain.library.repository.SaveFailureStore
-import com.starpiece.docunote.presentation.compose.editor.EditorScreen
 import com.starpiece.docunote.presentation.compose.util.withMainResume
 import com.starpiece.docunote.presentation.export.PdfFormat
 import com.starpiece.docunote.presentation.saf.SafDocumentTransfers
@@ -74,7 +71,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.androidx.compose.koinViewModel
-import org.koin.core.context.GlobalContext
+import org.koin.compose.getKoin
+import org.koin.compose.koinInject
 import org.koin.core.parameter.parametersOf
 import org.koin.core.qualifier.named
 import java.text.SimpleDateFormat
@@ -139,17 +137,14 @@ fun EditorScreenHost(
         Log.d(TAG, "EditorScreenHost composed - itemId=$itemId")
     }
 
-    val koin = remember { GlobalContext.get() }
-    val libraryRepository: LibraryRepository = remember { koin.get() }
-    val documentRepository: DocumentRepository = remember { koin.get() }
-    val recoverySnapshotStore: RecoverySnapshotStore = remember { koin.get() }
-    val saveFailureStore: SaveFailureStore = remember { koin.get() }
-    val viewportAnchorController: ViewportAnchorController = remember { koin.get() }
-    val pageFlowAxisController: PageFlowAxisController = remember { koin.get() }
-    val defaultPageFlowAxisController: DefaultPageFlowAxisController = remember { koin.get() }
-    val applicationScope: CoroutineScope = remember {
-        koin.get(named("applicationScope"))
-    }
+    val libraryRepository: LibraryRepository = koinInject()
+    val documentRepository: DocumentRepository = koinInject()
+    val recoverySnapshotStore: RecoverySnapshotStore = koinInject()
+    val saveFailureStore: SaveFailureStore = koinInject()
+    val viewportAnchorController: ViewportAnchorController = koinInject()
+    val pageFlowAxisController: PageFlowAxisController = koinInject()
+    val defaultPageFlowAxisController: DefaultPageFlowAxisController = koinInject()
+    val applicationScope: CoroutineScope = koinInject(named("applicationScope"))
 
     // 복구 제안에 대한 사용자 선택 — "accepted" / "declined" / null(미선택). itemId 를 Bundle
     // key 로 사용해 재진입 시에도 선택을 복원한다(Activity 재생성 엣지, editor Spec §21.4). 선택 전에는
@@ -505,12 +500,12 @@ private fun EditorContent(
     val document = opened.document
     val clipboardHost = LocalTextClipboardHost.current
 
-    val koin = remember { GlobalContext.get() }
-    val transfers: SafDocumentTransfers = remember { koin.get() }
+    val koin = getKoin()
+    val transfers: SafDocumentTransfers = koinInject()
 
     // 1-b. 최근 사용 색 앱 수명 보유자 — 문서·scope 와 무관한 앱 전역 singleton 이므로 item.id
-    //   재구성에도 재조회하지 않는다(remember(Unit) 동형의 무열쇠 remember).
-    val recentColorController: RecentColorController = remember { koin.get() }
+    //   재구성에도 재조회하지 않는다(koinInject 는 첫 구성의 조회 결과를 기억한다).
+    val recentColorController: RecentColorController = koinInject()
     //    최근 사용 색은 앱 수명 스코프(IO)에서 갱신되므로 수집 문맥을 메인으로 둔다(ui-assembly Spec UI-INV7).
     val recentColors by recentColorController.recentColors.collectAsStateWithLifecycle(context = Dispatchers.Main.immediate)
 

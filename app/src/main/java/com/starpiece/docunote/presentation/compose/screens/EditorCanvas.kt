@@ -258,8 +258,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *
  *    [ShapeLayer] / [ImageLayer] / [InkPreviewLayer] / [RevealHighlightLayer] 는 InputMode 결합
  *    분기 외 always-on placement — sub-Box (graphicsLayer 적용 inner Box 의 자식) 안 sibling →
- *    zoom + pan 시 page 따라감. 두 핸들 Layer 의 [transformState] 인자에 [TransformState.IDENTITY] 명시 →
- *    `withViewportTransform` isIdentity 분기로 자체 transform short-circuit (이중 적용 차단).
+ *    zoom + pan 시 page 따라감. 두 핸들 Layer 는 content 좌표로만 그리고 화면 변환은 이 graphicsLayer 하나가
+ *    맡는다(레이어가 변환을 다시 적용하지 않는다).
  *    [ImagePlacementDimLayer] / [ImagePlacementGhostLayer] 는 배치 모드인 동안만 합성하는 같은 sub-Box
  *    sibling 이다 — 배치 진입 정리가 선택을 해제하고 배치 중 누르기는 텍스트 선택 · caret 으로 가지 않는다.
  *
@@ -309,14 +309,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * | 안 Canvas | content-anchored sub-Box 와 같은 `배치(여백W, 여백H) · size(cumulativeW, cumulativeH)` — Canvas (0, 0) = content origin → [RenderingPipeline.renderViewport] 의 content-pixel 좌표 자연 정합(그리기 본문은 원점을 옮기지 않는다) |
  * | content-anchored sub-Box | `배치(여백W, 여백H) · size(cumulativeW, cumulativeH)` — sub-Box origin = content origin, 자식 시각 Layer 의 fillMaxSize Layer (0, 0) = content origin |
  *
- * # ShapeLayer / ImageLayer 의 transformState = IDENTITY (graphicsLayer 중복 적용 방지)
+ # ShapeLayer / ImageLayer 의 좌표 (graphicsLayer 단일 변환)
  *
- * [ShapeLayer] / [ImageLayer] 본문은
- * [com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper.withViewportTransform]
- * 으로 자체 Canvas Transform 을 적용한다. inner Box (graphicsLayer 적용) 안 sibling placement
- * 이므로, 두 Layer 의 [TransformState] 인자에 [TransformState.IDENTITY] 명시 전달 →
- * `withViewportTransform` 의 `isIdentity()` 분기로 자체 transform short-circuit (no-op) →
- * graphicsLayer 의 transform 만 적용 (이중 적용 차단).
+ * [ShapeLayer] / [ImageLayer] 는 inner Box (graphicsLayer 적용) 안 sibling placement 라 content 좌표로만
+ * 그린다 — 화면 배율 · 이동은 graphicsLayer 의 transform 하나가 적용한다(레이어가 뷰포트 변환을 갖지 않는다).
  *
  * @param document 렌더링 대상 [Document] ([com.starpiece.docunote.application.viewmodel.EditorViewModel.document]
  *   StateFlow 로부터 collect 된 값).
@@ -330,16 +326,16 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *   `imeSessionActiveProvider` 로도 내려가 재개 tap 판정([EditorCommand.MoveCursor] 의
  *   `resumesEditing = !active`)의 원천이기도 하다. default `true` — 호출자가 세션 축을 갖지 않는
  *   단독 호스팅(테스트 등)에서는 caret 이 오늘과 동일하게 표시되고 모든 tap 이 통상 이동이다.
- * @param renderingPipeline 매체 무관 단일 진입점 ([com.starpiece.docunote.di.EditorDependencies.renderingPipeline]).
+ * @param renderingPipeline 매체 무관 단일 진입점 ([com.starpiece.docunote.presentation.compose.screens.editor.EditorDependencies.renderingPipeline]).
  * @param viewportCalculatorFor 페이지 배열 축 → 가시 영역 산출 + transform clamp + cumulative content
- *   size 산출 책임 접근자([com.starpiece.docunote.di.EditorDependencies.viewportCalculatorFor]). 본문은
+ *   size 산출 책임 접근자([com.starpiece.docunote.presentation.compose.screens.editor.EditorDependencies.viewportCalculatorFor]). 본문은
  *   적용 축(아래 [pageFlowAxis] 의 전환 프로토콜이 갱신하는 상태)으로 한 인스턴스를 얻어 stateless
  *   overload([ViewportCalculator.getPageViewports] / [ViewportCalculator.constrainTransform] /
  *   [ViewportCalculator.computeCumulativeContentHeightPx] / `computeCumulativeContentWidthPx`)로 쓴다 —
  *   Compose unidirectional data flow 정합. [ViewportCalculator.constrainTransform] 은 [EditorInputLayer]
  *   로의 cascading(간접) 뿐 아니라 본 Composable 의 재-clamp write effect 로도 직접 호출된다.
  * @param inputCoordinateResolverFor 페이지 배열 축 → screen-pixel ↔ page-local EMU 변환 책임 접근자
- *   ([com.starpiece.docunote.di.EditorDependencies.inputCoordinateResolverFor]). 적용 축의 인스턴스를
+ *   ([com.starpiece.docunote.presentation.compose.screens.editor.EditorDependencies.inputCoordinateResolverFor]). 적용 축의 인스턴스를
  *   쓴다.
  * @param pageFlowAxis 호스트가 정한 유효 페이지 배열 축(상하 · 좌우). 값이 바뀌면 전환 프로토콜이 화면
  *   중앙이 가리키던 page 위 지점을 새 배치에서도 화면 중앙에 두고 배율을 유지한 채(옛 축 인스턴스로
@@ -2133,9 +2129,8 @@ fun EditorCanvas(
             // InputMode 결합 분기 부재 — StateFlow non-null 시 자연 시각화 (InputMode = ShapeDrawing 진입 시
             // liveShapeState 활성, 다른 InputMode 에서도 선택 도형 핸들 표시 보존).
             //
-            // graphicsLayer transform 영역 안 → zoom + pan 시 도형 preview / 핸들 도 page 따라감.
-            // [transformState] 인자 = [TransformState.IDENTITY] 명시 → `withViewportTransform` 의
-            // isIdentity 분기로 자체 Canvas Transform short-circuit (이중 적용 차단).
+            // graphicsLayer transform 영역 안 → zoom + pan 시 도형 preview / 핸들 도 page 따라감
+            // (레이어는 content 좌표로 그리고 화면 변환은 graphicsLayer 하나가 맡는다).
             //
             // defensive guard — shapeViewModel + shapeRenderer 모두 non-null 시 진입.
             // ============================================================================
@@ -2169,7 +2164,6 @@ fun EditorCanvas(
                     ownerPageOriginContentPx = shapeOwnerPageOriginContentPx,
                     mediaContext = mediaContext,
                     shapeRenderer = shapeRenderer,
-                    transformState = TransformState.IDENTITY,
                     scaleProvider = { transformState.scale },
                     modifier = Modifier
                         .fillMaxSize()
@@ -2189,8 +2183,7 @@ fun EditorCanvas(
             // [ShapeLayer] 와의 차이: 삽입 전 미리보기(배치 고스트)는 본 Layer 가 아니라 아래
             // [ImagePlacementGhostLayer](Z=2.72)가 그린다 — 본 Layer 는 삽입된 이미지의 선택 · 조작만 맡는다.
             //
-            // graphicsLayer transform 영역 안 → zoom + pan 시 이미지 핸들 도 page 따라감.
-            // [transformState] 인자 = [TransformState.IDENTITY] 명시 (이중 적용 차단).
+            // graphicsLayer transform 영역 안 → zoom + pan 시 이미지 핸들 도 page 따라감(레이어는 content 좌표로 그린다).
             //
             // defensive guard — imageViewModel + imageRenderer 모두 non-null 시 진입.
             // ============================================================================
@@ -2204,7 +2197,6 @@ fun EditorCanvas(
                     ownerPageOriginContentPx = imageOwnerPageOriginContentPx,
                     mediaContext = mediaContext,
                     imageRenderer = imageRenderer,
-                    transformState = TransformState.IDENTITY,
                     cropPreviewActive = imageCropPreviewActive,
                     scaleProvider = { transformState.scale },
                     originalBitmapEpoch = { originalBitmapEpoch?.value ?: 0L },

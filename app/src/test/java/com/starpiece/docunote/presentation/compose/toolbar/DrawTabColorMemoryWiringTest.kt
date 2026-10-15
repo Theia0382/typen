@@ -91,7 +91,7 @@ class DrawTabColorMemoryWiringTest : BaseTest() {
     @Test
     fun `EditorScreen delegates pen config changes to resolvePenConfigChange`() {
         val editorScreenSource = File(
-            "src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt"
+            "src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreen.kt"
         ).readText()
 
         assertWithMessage("EditorScreen 이 penToolMemory 를 rememberSaveable 로 hoist 하지 않는다 — 도구별 기억 상태 소실")

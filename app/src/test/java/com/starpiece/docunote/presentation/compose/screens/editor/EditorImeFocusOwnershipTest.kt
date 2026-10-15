@@ -39,10 +39,6 @@ import com.starpiece.docunote.domain.editor.CursorTarget
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.MoveGranularity
-import com.starpiece.docunote.presentation.compose.editor.ImeFocusReclaimEffect
-import com.starpiece.docunote.presentation.compose.editor.PageNavRequest
-import com.starpiece.docunote.presentation.compose.editor.handleEditorPreviewKey
-import com.starpiece.docunote.presentation.compose.editor.isEditableFieldFocused
 import com.starpiece.docunote.presentation.compose.util.rememberEditableFocusClaimState
 import com.starpiece.docunote.testing.compose.keyDown
 import org.junit.Rule
