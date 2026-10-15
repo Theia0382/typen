@@ -31,7 +31,7 @@ class EditorFocusWiringSourceGateTest {
 
     private val editorScreenSource: String by lazy { File(EDITOR_SCREEN_SOURCE_PATH).readText() }
 
-    /** claim 카운터가 재획득 결선(D1)의 인자로 실제 전달된다. */
+    /** claim 카운터가 조건부 재획득 결선의 인자로 실제 전달된다. */
     @Test
     fun imeFocusReclaimEffectIsWiredToTheClaimCounter() {
         val block = Regex("""ImeFocusReclaimEffect\(([\s\S]{0,400}?)\n {4}\)""")
@@ -59,7 +59,7 @@ class EditorFocusWiringSourceGateTest {
             .containsMatch("""imeHasFocus\s*=\s*imeHasFocus""")
     }
 
-    /** 조상 preview 키 결선(D2)이 판정 SSoT 호출을 인자로 넘긴다. */
+    /** 조상 preview 키 결선(focus-aware 키 pass-through)이 판정 SSoT 호출을 인자로 넘긴다. */
     @Test
     fun previewKeyWiringComputesEditableFieldFocusedFromTheSsotPredicate() {
         // 길이 상한은 "인자 목록보다 넉넉히" 만 만족하면 된다 — 닫는 괄호 들여쓰기 앵커

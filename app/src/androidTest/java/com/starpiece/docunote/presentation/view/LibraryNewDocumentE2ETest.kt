@@ -31,7 +31,7 @@ import java.io.File
  * `composeRule.activityRule.scenario.recreate()` 등 Compose 환경에서의 NEWDOC 흐름을
  * `createAndroidComposeRule<MainActivity>` 로 자동화 검증한다 (R7 첫 본격 검증).
  *
- * # 사용자 결정 적용 (Planning §2)
+ * # 테스트 구성 정책
  *
  * | ID | 결정 | 본 클래스 적용 |
  * |---|---|---|
@@ -93,7 +93,7 @@ class LibraryNewDocumentE2ETest {
     private lateinit var repository: LibraryRepository
 
     /**
-     * R7 검증용 createAndroidComposeRule (Planning §3.7 R7).
+     * startKoin 과의 충돌 여부를 검증하는 createAndroidComposeRule.
      *
      * Rule 적용 시 `MainActivity` 가 자동 launch — startKoin 충돌은 발생하지 않음 (R7 1차 ✅).
      * 후속 lifecycle race 위험은 testcase 본문에서 popBackStack 으로 회피.
@@ -107,9 +107,9 @@ class LibraryNewDocumentE2ETest {
 
     @Before
     fun setup() {
-        // D5 — 실 Koin 등록 인스턴스
+        // 실 Koin 등록 인스턴스
         repository = GlobalContext.get().get()
-        // D7 — 메서드 단위 cleanup
+        // 메서드 단위 cleanup
         // 주의: createAndroidComposeRule 사용 시 device.pressHome() 호출하면 Activity 가
         // background 로 들어가 Compose hierarchy 가 detached 됨. ActivityScenario
         // 단독 패턴과 다르며, composeRule 의 자동 launch 가 cold start 시뮬레이션 대체.

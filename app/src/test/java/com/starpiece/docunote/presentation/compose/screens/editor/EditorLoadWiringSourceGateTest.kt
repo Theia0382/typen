@@ -141,9 +141,9 @@ class EditorLoadWiringSourceGateTest {
  * seam([SaveFailureSnackbarEffect])의 소스도 함께 스캔한다.
  *
  * `LoadResult` 가 `EditorScreenHost.kt` 의 `private sealed interface` 라 Compose 프레임워크
- * 의존 없이는 JVM 런타임 오라클을 세울 수 없다 — AC2(제시·복구)·I-6(미선택 무통보 소거
+ * 의존 없이는 JVM 런타임 오라클을 세울 수 없다 — 복구 제안의 제시·복구와 I-6(미선택 무통보 소거
  * 금지)의 1차 근거는 실기기(M3/M4/M9)이고, 본 게이트는 "결선이 실제로 이어져 있는가" 만
- * 재는 **약한 증거**다(Planning §4 표). 값·동작 판정은 그 실기기 매트릭스와 값 오라클
+ * 재는 **약한 증거**다. 값·동작 판정은 그 실기기 매트릭스와 값 오라클
  * ([EditorScreenHostRecoveryMessageTest])이 담당한다.
  */
 class EditorRecoveryGateWiringSourceGateTest {
@@ -222,7 +222,7 @@ class EditorRecoveryGateWiringSourceGateTest {
 
         assertWithMessage(
             """SaveFailureSnackbarEffect 소스에서 actionLabel 할당 근방에 "지금 저장" 을 찾지""" +
-                " 못했다 — 사용자 개시 수동 저장 action(D8) 이 결선되지 않았다"
+                " 못했다 — 사용자 개시 수동 저장 action 이 결선되지 않았다"
         )
             .that(saveFailureSnackbarEffectSource)
             .containsMatch("""actionLabel\s*=[\s\S]{0,80}?"지금 저장"""")
@@ -484,11 +484,11 @@ class EditorRecoveryGateWiringSourceGateTest {
             )
 
         assertWithMessage(
-            "SaveFailureSnackbarEffect 소스에서 while (true) { 표출 블록 안에 D22 tracker" +
+            "SaveFailureSnackbarEffect 소스에서 while (true) { 표출 블록 안에 억제 기준선 tracker" +
                 "(launch { suppressionIdentities.collect { … } }) 가 showSnackbar( 호출보다" +
                 " 앞서 시작되는 구조를 찾지 못했다 — tracker 가 표출 블록 밖으로 옮겨지면" +
-                " 표출 기간 동안 착지하는 확정 판별자를 억제 기준선에 반영할 수 없다(D22 —" +
-                " 억제 기준선의 표출 기간 추적)"
+                " 표출 기간 동안 착지하는 확정 판별자를 억제 기준선에 반영할 수 없다(억제 기준선의" +
+                " 표출 기간 추적)"
         )
             .that(saveFailureSnackbarEffectSource)
             .containsMatch(

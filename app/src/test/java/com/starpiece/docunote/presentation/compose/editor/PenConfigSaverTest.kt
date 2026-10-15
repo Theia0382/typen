@@ -55,7 +55,7 @@ class PenConfigSaverTest : BaseTest() {
 
     @Test
     fun `restore ignores legacy 6th alpha element`() {
-        // 구버전(D15 이전)이 저장한 6필드 Bundle 시뮬레이션 — 6번째 alpha 값(범위 밖이어도)은
+        // alpha 필드가 있던 구버전이 저장한 6필드 Bundle 시뮬레이션 — 6번째 alpha 값(범위 밖이어도)은
         // 무시되고 나머지 5필드만으로 유효한 PenConfig 가 복원돼야 한다.
         val legacySixFieldList = listOf(
             PenType.PEN.ordinal,

@@ -15,7 +15,7 @@ import com.starpiece.docunote.domain.document.body.MemoryBodyStore
 /**
  * [DnoteDocumentSerializer] 의 displayName SSoT 동기화 검증 테스트.
  *
- * # 산출물 (D7 — displayName SSoT)
+ * # 산출물 (displayName SSoT)
  *
  * 본 테스트는 핵심 변경 — `Document.metadata.displayName` 이
  * `manifest.json.displayName` 의 단일 진실 공급원 (SSoT) 임 — 을 봉인합니다.
@@ -86,7 +86,7 @@ class DnoteDisplayNameSsotTest {
  metadata = DocumentMetadata(displayName = "Test")
  )
 
- // when — 표시명 인자 없는 serialize 호출 (D7 — manifest 자동 동기화)
+ // when — 표시명 인자 없는 serialize 호출 (manifest 자동 동기화)
  val out = ByteArrayOutputStream()
  serializer.serialize(document, out)
 
@@ -205,7 +205,7 @@ class DnoteDisplayNameSsotTest {
  fun `serialize 는 displayName 인자를 받지 않는다 - displayName overload 폐기 봉인`() {
  // 본 테스트는 컴파일 차원의 봉인 검증입니다 — 생산 시그니처를 테스트 도우미 없이 직접 부른다.
  //
- // 정책 (D7 — displayName SSoT):
+ // 정책 (displayName SSoT):
  // - serialize(document, bodies, output) — 표시명 인자 없음
  // - manifest.displayName 은 Document.metadata.displayName 에서 자동 추출
  //

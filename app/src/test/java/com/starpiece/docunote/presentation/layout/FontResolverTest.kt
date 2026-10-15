@@ -14,7 +14,7 @@ import org.robolectric.RobolectricTestRunner
 /**
  * [FontResolver] 단위 테스트.
  *
- * # 검증 시나리오 (Planning §5 / §6.1)
+ * # 검증 시나리오
  *
  * | # | 시나리오 | 검증 내용 |
  * |:-:|---|---|
@@ -23,7 +23,7 @@ import org.robolectric.RobolectricTestRunner
  * | FR-3 | SERIF Reg/Bold | system fallback="serif" 정상 동작 |
  * | FR-4 | MONOSPACE Regular | custom fallback chain 빌드 성공 |
  * | FR-5 | MONOSPACE Bold | chain 의 모든 family 빌드 성공 |
- * | FR-6 | MONOSPACE 한글 입력 | NotoSansKR fallback 글리프 사용 (D11 검증) |
+ * | FR-6 | MONOSPACE 한글 입력 | NotoSansKR fallback 글리프 사용 |
  * | FR-7 | MONOSPACE 영문 입력 | NotoSansMono 메인 글리프 사용 |
  * | FR-8 | lazy family 빌드 | 첫 호출 시 family 빌드, 이후 인스턴스 재사용 |
  *

@@ -22,7 +22,7 @@ import org.robolectric.RobolectricTestRunner
 import com.starpiece.docunote.TestBodies
 
 /**
- * 리사이즈 매 프레임 Path 재생성 성능 측정 oracle (D3 / T-PERF).
+ * 리사이즈 매 프레임 Path 재생성 성능 측정 oracle (T-PERF).
  *
  * 합성 key 격상(geometry 가 cache key 에 포함됨) 이후, 리사이즈 드래그 중에는 매 tick geometry 가
  * 바뀌어 [getOrCreatePath] 가 구조적 cache miss → [createPathForElement] 재생성 + [geometrySignature]

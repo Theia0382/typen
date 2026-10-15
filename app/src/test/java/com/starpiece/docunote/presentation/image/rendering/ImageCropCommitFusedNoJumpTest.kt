@@ -63,7 +63,7 @@ import com.starpiece.docunote.TestBodies
  * `rebuildCropped` 를 **직접 호출**해 ephemeral 을 만들고, `ImageRendererImplCommitNoJumpTest` /
  * `ElementTransformControllerCropTest` 는 각각 pivot 리터럴·dispatch 를 조각으로 검증한다. 이들의
  * 합성으로 "commitCrop 이 dispatch 하는 element 가 편집 중 renderCropPreview 가 보여준 동일
- * `_selectedElement.value`" 라는 seam 은 **구조적으로** 동일하나, 실 controller.crop(D2 두 점
+ * `_selectedElement.value`" 라는 seam 은 **구조적으로** 동일하나, 실 controller.crop(두 점
  * inverse) → commitCrop(dispatch) → render CTM 을 관통해 무점프를 실 CTM 으로 단언하는 가드는
  * 없었다. 본 가드가 그 관통 경로를 실 CTM 으로 봉인한다.
  *
@@ -276,7 +276,7 @@ class ImageCropCommitFusedNoJumpTest : BaseTest() {
             controller.select(image.id)
             controller.enterCropMode()
             controller.beginTransform()
-            // 두 점 inverse(D2) 로 crop 창을 안쪽으로 이동 — crop 창 중심 이동 → δ≠0.
+            // 두 점 inverse 로 crop 창을 안쪽으로 이동 — crop 창 중심 이동 → δ≠0.
             controller.crop(
                 HandlePosition.CROP_BOTTOM_RIGHT,
                 PointEMU(0L, 0L),

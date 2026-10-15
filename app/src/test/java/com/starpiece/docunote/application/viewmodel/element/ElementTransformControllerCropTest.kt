@@ -430,14 +430,14 @@ class ElementTransformControllerCropTest : BaseTest() {
     }
 
     @Test
-    fun `findHandleAt — CROPPING 겹침은 최근접 판정(D2 = A) — 24 dp 반경 주입 시 첫 매치가 아닌 최근접 반환`() = runTest {
+    fun `findHandleAt — CROPPING 겹침은 최근접 판정 — 24 dp 반경 주입 시 첫 매치가 아닌 최근접 반환`() = runTest {
         // croppedScaledImage: crop window(bounds)=(0,0)-(200000,200000), bounds 중심 pivot·scale2 역변환.
         // 화면점 (300000,300000) → local (200000,200000) = crop 코너(BOTTOM_RIGHT local) 정합.
-        // radius=137,160(24dp @ dpi 160, D1=A 예정값)로 확대하면 반경 내 후보가 3개로 늘어난다:
+        // radius=137,160(24dp @ dpi 160, production 반경)으로 확대하면 반경 내 후보가 3개로 늘어난다:
         //   CROP_BOTTOM_RIGHT 거리 0 / CROP_MIDDLE_RIGHT 거리 100,000 / CROP_BOTTOM_CENTER 거리 100,000
         //   (그 밖 TOP_RIGHT·BOTTOM_LEFT 200,000, TOP_CENTER·MIDDLE_LEFT 223,607, TOP_LEFT 282,843 는 밖).
         // 순회 순서(TOP_LEFT..MIDDLE_RIGHT..BOTTOM_RIGHT)상 첫 매치는 5번째인 CROP_MIDDLE_RIGHT 이지만,
-        // 최근접은 거리 0 인 CROP_BOTTOM_RIGHT 다 — 겹침 최근접(D2 = A) 판정의 영구 오라클.
+        // 최근접은 거리 0 인 CROP_BOTTOM_RIGHT 다 — 겹침 최근접 판정의 영구 오라클.
         val image = croppedScaledImage()
         documentFlow.value = documentWithOverlays(listOf(image))
         val controller = newController(backgroundScope)

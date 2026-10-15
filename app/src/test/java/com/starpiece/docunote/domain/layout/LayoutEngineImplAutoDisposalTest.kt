@@ -68,7 +68,7 @@ class LayoutEngineImplAutoDisposalTest {
     )
 
     // ============================================================
-    // 빈 char range 자동 소멸 (D10 트리거)
+    // 빈 char range 자동 소멸 (layout-engine Spec §5.1 트리거)
     // ============================================================
 
     @Test

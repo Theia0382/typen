@@ -106,7 +106,7 @@ class LayoutTabDisplayBudgetGuardTest {
         /** D23 두 축 동일 문면의 UI 도달 최악 인스턴스(여백 축 정사각 로드 문서 cap). */
         private const val D23_BOTH_EQUAL_WORST = "이 용지에선 상하·좌우 39.9mm"
 
-        /** D23 두 축 상이 문면의 대표 인스턴스(D20 host 예시: A5 → 상하 95 · 좌우 64). */
+        /** D23 두 축 상이 문면의 대표 인스턴스(프리셋 적용값 사전 고지의 host 예시: A5 → 상하 95 · 좌우 64). */
         private const val D23_BOTH_DIFF_REPRESENTATIVE = "이 용지에선 상하 95·좌우 64mm"
 
         /** D23 두 축 상이 문면의 UI 도달 최악 인스턴스 — 1줄 계약 스코프 밖(2줄 허용 자기검증 전용). */

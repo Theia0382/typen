@@ -231,7 +231,7 @@ class ImageResizeAnchorGuardTest : BaseTest() {
     // ─────────────────────────────────────────────────────────────────────────
 
     @Test
-    fun `AC1-A4 — 회전(90°) Shape BOTTOM_RIGHT resize 후 반대편 정점 화면 좌표 불변 (D1 이 정합할 오라클)`() {
+    fun `AC1-A4 — 회전(90°) Shape BOTTOM_RIGHT resize 후 반대편 정점 화면 좌표 불변 (회전 이미지 resize 가 정합할 오라클)`() {
         val base = ShapeElement(
             id = ElementId.generate(),
             bounds = RectEMU(0, 0, 1000, 1000),

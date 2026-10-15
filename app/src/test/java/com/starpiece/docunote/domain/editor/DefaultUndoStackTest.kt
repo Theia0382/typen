@@ -153,7 +153,7 @@ class DefaultUndoStackTest {
         val redone = stack.redo(dummySnapshot)
 
         assertSame(
-            "redo should return currentSnapshot injected at prior undo (옵션 B)",
+            "redo should return currentSnapshot injected at prior undo",
             currentAtUndo,
             redone
         )

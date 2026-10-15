@@ -19,14 +19,14 @@ import org.junit.runner.RunWith
  * # 본 테스트의 위치
  *
  * Robolectric 환경에서 [FontResolverTest] 가 검증하는 시나리오를 실 Android 런타임 환경에서
- * 재검증한다. UDQ-5 사용자 결정에 따라 본 이슈에 포함 (Planning §6.4 INT 권장 분리 → 본 이슈 흡수).
+ * 재검증한다.
  *
  * # 시나리오 (FRI-1 ~ 5)
  *
  * | # | 시나리오 | 검증 내용 |
  * |:-:|---|---|
  * | FRI-1 | SANS_SERIF Regular Typeface 렌더 | Bitmap canvas drawText 정상, weight=400 |
- * | FRI-2 | MONOSPACE 한글+영문 혼합 fallback | NotoSansMono → NotoSansKR chain 작동 (D11) |
+ * | FRI-2 | MONOSPACE 한글+영문 혼합 fallback | NotoSansMono → NotoSansKR chain 작동 |
  * | FRI-3 | Bold weight 매칭 | 700 weight 매칭 검증 |
  * | FRI-4 | Italic Paint.textSkewX fake italic | textSkewX = -0.25f 적용 시 paint width 변화 |
  * | FRI-5 | 모든 6 폰트 자산 로드 가능 | 회귀 검증 |

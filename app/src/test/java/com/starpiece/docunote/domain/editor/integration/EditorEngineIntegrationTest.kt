@@ -584,7 +584,7 @@ class EditorEngineIntegrationTest {
     }
 
     // =================================================================================
-    // Scenario 6 — Undo / Redo round-trip (D7 = B — 단순 LIFO stack)
+    // Scenario 6 — Undo / Redo round-trip (단순 LIFO stack)
     // =================================================================================
 
     /**
@@ -594,7 +594,7 @@ class EditorEngineIntegrationTest {
      *
      * # 검증 영역
      *
-     * - 매 InsertText 마다 UndoStack 에 별도 entry push (D7 = B 의 단순 LIFO 정책 — debounce
+     * - 매 InsertText 마다 UndoStack 에 별도 entry push (단순 LIFO 정책 — debounce
      *   buffering 미적용).
      * - 3 회 Undo 후 cursor 가 초기 상태로 복원 (charOffset == 0).
      * - layoutDocument 가 정확히 3 회 호출 (각 Undo 마다 전체 재계산).

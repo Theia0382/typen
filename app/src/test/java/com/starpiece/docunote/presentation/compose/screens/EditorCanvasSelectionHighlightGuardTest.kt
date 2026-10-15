@@ -134,7 +134,7 @@ class EditorCanvasSelectionHighlightGuardTest : BaseTest() {
             inputMode = InputMode.TextInput,
             layoutEngine = layoutEngine,
             cursor = Cursor(paragraphId, 3),
-            // 역순 selection — anchor(3) 가 focus(0) 보다 뒤. Planning §2.2.6: resolveSelectionBounds
+            // 역순 selection — anchor(3) 가 focus(0) 보다 뒤. resolveSelectionBounds
             // 는 역순 입력에 빈 결과를 돌려주므로 호출 전 정렬(orderSelectionByDocumentPosition)이
             // 필수다.
             selection = Selection(anchor = Cursor(paragraphId, 3), focus = Cursor(paragraphId, 0))

@@ -661,10 +661,10 @@ class EditorCanvasCenterWiringDiagnosticTest : BaseTest() {
     }
 
     /**
-     * D4 문서 swap 1회 재center 회귀 — `document.id` A→B 전환 시 `HostCenterWiring` 내
+     * 문서 swap 1회 재center 회귀 — `document.id` A→B 전환 시 `HostCenterWiring` 내
      * `LaunchedEffect(document.id){ userHasTransformed = false }` 가 가드를 reset 하고,
      * snapshotFlow 트리거 필드 `documentId` 변화가 재방출을 유발하여 **새 문서 center 로 1회
-     * 재center commit** 됨을 봉인한다(D4 / R5).
+     * 재center commit** 됨을 봉인한다.
      *
      * 시나리오:
      * 1. 문서 A(A4 portrait) 진입 → 측정 완료 후 center commit(offsetX_A < 0).

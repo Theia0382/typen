@@ -2705,7 +2705,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  // ================================================================
  // Import / Export / fileSize / DefaultFileNameGenerator
- // (T26~T36, Planning §6.1.2 기준 — T21~T25 는 썸네일 점유)
+ // (T26~T36 — T21~T25 는 썸네일 점유)
  // ================================================================
 
  /**
@@ -2746,7 +2746,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(item.sourceUri).startsWith(fileManager.getDefaultDirectory())
  assertThat(File(item.sourceUri).exists()).isTrue()
 
- // fileSize 측정됨 (D9)
+ // fileSize 측정됨
  assertThat(item.fileSize).isNotNull()
  assertThat(item.fileSize!!).isGreaterThan(0L)
  assertThat(item.fileSize).isEqualTo(File(item.sourceUri).length())
@@ -2757,7 +2757,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  }
 
  /**
- * T26b: importFromStream 의 displayName 우선순위 (D1) — 호출자 전달 displayName 우선,
+ * T26b: importFromStream 의 displayName 우선순위 — 호출자 전달 displayName 우선,
  * null 시 문서 metadata 표시명 폴백.
  */
  @Test
@@ -3409,11 +3409,10 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  // ================================================================
  // PDF Export (LR-1, LR-2, LR-3)
- // Planning §3.6.2 / §7.5
  // ================================================================
 
  /**
- * LR-1 (Planning §7.5): exportToPdfStream 의 itemId 부재 시나리오.
+ * LR-1: exportToPdfStream 의 itemId 부재 시나리오.
  *
  * - 검증 1: `false` 반환
  * - 검증 2: PdfExporter.export 호출되지 않음 (`coVerify(exactly = 0)`)
@@ -3437,7 +3436,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  }
 
  /**
- * LR-2 (Planning §7.5): exportToPdfStream 의 정상 흐름.
+ * LR-2: exportToPdfStream 의 정상 흐름.
  *
  * - 흐름: itemId 조회 → openForOperation → PdfExporter.export → success
  * - 검증 1: `true` 반환
@@ -3489,7 +3488,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  }
 
  /**
- * LR-3 (Planning §7.5): exportToPdfStream 의 PdfExporter 실패 시나리오.
+ * LR-3: exportToPdfStream 의 PdfExporter 실패 시나리오.
  *
  * - 시나리오: PdfExporter.export 가 Result.failure 반환
  * - 검증 1: `false` 반환 (예외 미전파)

@@ -89,7 +89,7 @@ class LayoutTabContentFloorTest : BaseTest() {
         composeRule.waitForIdle()
     }
 
-    /** 총괄 명제(D16) — `dim - sum >= min(720_000, dim)` 을 두 축 모두에서 검사한다. */
+    /** 총괄 명제 — `dim - sum >= min(720_000, dim)` 을 두 축 모두에서 검사한다. */
     private fun assertContentFloorHolds(settings: PageSettings) {
         val widthContent = settings.pageSize.widthEmu - (settings.margins.left + settings.margins.right)
         val heightContent = settings.pageSize.heightEmu - (settings.margins.top + settings.margins.bottom)

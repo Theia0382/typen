@@ -103,14 +103,14 @@ class CtrlShortcutRoutingReachabilityTest {
      * bare 편집 키는 [BareKeyRoute.Handle] 의 command sentinel 을 [dispatched] 에 기록하고
      * 소비한다. Ctrl+편집 조합·기타 Ctrl-letter 는 [CtrlShortcutAction.Consume] → true 로 조상이
      * 소비(no-op swallow)하여 자손 BTF 에 도달 0 (신규 도메인 편집 커맨드 0, 하위 편집도 유발 0).
-     * `editableFieldFocused = true`(D2)면 두 resolver 모두
+     * `editableFieldFocused = true`(편집형 입력란이 focus 를 쥔 상태)면 두 resolver 모두
      * [CtrlShortcutAction.PassThrough]/[BareKeyRoute.PassThrough] 로 귀착해 전 키가 소비
      * 없이(consume=false) 통과한다.
      *
      * @param transformActive element transform(MOVING/RESIZING/ROTATING) 활성 여부. 도달성
      *   시나리오는 IDLE(=false)에서 검증한다.
-     * @param editableFieldFocused 편집형 양보 claim 보유자가 focus 를 쥔 상태인가(D2 pass-through
-     *   게이트). **기본값을 두지 않는다**(P27) — 기본값이 있으면 새 케이스가 이 축을 빠뜨려도
+     * @param editableFieldFocused 편집형 양보 claim 보유자가 focus 를 쥔 상태인가(pass-through
+     *   게이트). **기본값을 두지 않는다** — 기본값이 있으면 새 케이스가 이 축을 빠뜨려도
      *   컴파일이 통과해 조용히 구 동작으로 판정되는 false-green 표면이 된다. 문서 편집 상태를
      *   재는 기존 도달성 시나리오는 전부 `false` 를 명시한다.
      */

@@ -49,16 +49,15 @@ import com.starpiece.docunote.TestImageLodEncoder
  *
  * # 출처
  *
- * - Planning Worklog §3.2.1 LIB-INT-IMPORT-1 Tier 1 명세
- * ([DOCUNOTE-141 Library 통합 UI 테스트 Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-141))
- * - Planning §3.8.1 LIB-INT-IMPORT-1 (Tier 1) testcase 표
- * - Worklog §2.1 helper 카탈로그
- * ([DOCUNOTE-141 Stage 2 테스트 인프라](https://starpiecenet.atlassian.net/browse/DOCUNOTE-141))
+ * - LIB-INT-IMPORT-1 (Tier 1) 명세와 testcase 표
+ * ([DOCUNOTE-141 Library 통합 UI 테스트](https://starpiecenet.atlassian.net/browse/DOCUNOTE-141))
+ * - 테스트 helper — [com.starpiece.docunote.testing.DnoteFixtureFactory] ·
+ * [com.starpiece.docunote.testing.FakeThumbnailGenerator]
  *
  * # 검증 범위
  *
  * 본 테스트는 [LocalLibraryRepository] 의 `importFromStream` API 를 **file InputStream 직접 주입 패턴**
- * (Planning §3.7 R4 — UDQ-2) 으로 검증한다. 즉, 외부 SAF Picker / FileProvider 를 우회하고,
+ * 으로 검증한다. 즉, 외부 SAF Picker / FileProvider 를 우회하고,
  * cacheDir 의 임시 파일에 .dnote 바이트를 작성한 뒤 `file.inputStream()` use 블록으로 InputStream
  * 을 노출하여 Stream API 자연 처리 경로를 활용한다 (LocalLibraryRepositoryTest.T26~T28 패턴 인용).
  *
@@ -72,7 +71,7 @@ import com.starpiece.docunote.TestImageLodEncoder
  *
  * Tier 1 (Robolectric, DevContainer JVM). UI 영역은 LIB-INT-IMPORT-1 (Tier 2) 에서 별도 검증.
  *
- * # 의존성 (Planning §3.2.1)
+ * # 의존성
  *
  * - 실 [LocalFileManager] (Robolectric Application Context)
  * - 실 [LibraryIndexStore]
@@ -94,7 +93,7 @@ import com.starpiece.docunote.TestImageLodEncoder
  * | F | import 후 export 라운드트립 — 내용은 source 와 같고, `exportToStream` 산출은 라이브러리 파일과 byte-equal |
  * | G | 프레임 측정 시험 문서(측정 모듈 assets 에 커밋된 `fixtures/frame-mixed.dnote`)가 import 검사를 통과하고 생성기가 쓴 배치 그대로 열린다 |
  *
- * # Setup / Teardown (D7 — 메서드 단위 격리)
+ * # Setup / Teardown (메서드 단위 격리)
  *
  * - `@Before` : Robolectric Application Context 의 `filesDir/library` 와 `cacheDir/library` 를
  * recursive delete 한 뒤, [LocalLibraryRepository] 인스턴스를 새로 생성한다.
@@ -205,7 +204,7 @@ class LibraryImportRoundTripTest : BaseTest() {
  * 외부 .dnote 시뮬레이션 — cacheDir/import-roundtrip 에 fixture 바이트를 기록한 뒤
  * [File] + [android.net.Uri] 페어로 노출한다.
  *
- * # (D1) 이후
+ * # 반환 Uri
  *
  * importFromStream / exportToStream 호출 사이트는 더 이상 Uri 가 필요 없다 ([File.inputStream]
  * / [java.io.ByteArrayOutputStream] 사용). Uri 는 후속 호환성 (혹시 추가될 SAF wrapper 테스트)
@@ -302,7 +301,7 @@ class LibraryImportRoundTripTest : BaseTest() {
  dnoteSerializer.deserializeDocument(input)
  }
  // Document.sections → Document.pages (Page sealed cast).
- // Per Planning §5.3, paragraph 총 수는 PermanentPage.flow.paragraphs 합으로 계산.
+ // paragraph 총 수는 PermanentPage.flow.paragraphs 합으로 계산.
  val totalParagraphs = roundTripped.pages
  .filterIsInstance<PermanentPage>()
  .sumOf { it.flow.paragraphs.size }
@@ -340,7 +339,7 @@ class LibraryImportRoundTripTest : BaseTest() {
  assertThat(first.displayName).isEqualTo(sharedName)
  assertThat(second.displayName).isEqualTo(sharedName)
 
- // assert: id 와 sourceUri 는 서로 다름 (D3 새 UUID)
+ // assert: id 와 sourceUri 는 서로 다름 (import 마다 새 UUID 발급)
  assertThat(first.id).isNotEqualTo(second.id)
  assertThat(first.sourceUri).isNotEqualTo(second.sourceUri)
  assertThat(File(first.sourceUri).exists()).isTrue()

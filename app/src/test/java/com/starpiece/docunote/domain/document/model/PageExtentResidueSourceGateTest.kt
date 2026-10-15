@@ -10,7 +10,7 @@ import java.io.File
  * `Orientation`/`PageOrientation` enum·`copy(pageSize = …)` 다인자 재구성 패턴이 `app/src/main`
  * 소스에 다시 자라나지 않았음을, `LayoutTab.kt` 의 페이지 치수 변경 경로가 여전히
  * `PageSettings.withPageSize` 단일 관문(I-P2 강제)을 지나고 있음을, 그리고 여백 본문 20mm
- * 보장(D16)의 값 주입처·호출 형태·발행 단일 관문·리터럴 잔존이 각자 하나의 소유자로만
+ * 보장의 값 주입처·호출 형태·발행 단일 관문·리터럴 잔존이 각자 하나의 소유자로만
  * 수렴하는지를 상시 검사한다.
  *
  * # 왜 저장소 전역이 아니라 `app/src/main` 인가
@@ -53,11 +53,11 @@ import java.io.File
  *   막겠다고 선언한 바로 그 회귀를 놓친다. 그래서 하한을 5 로 둔다(값 축 자체는
  *   `LayoutTabPageSizeInputTest` 가 덮으므로 이 단언의 실효는 "구조가 흔들렸다는 신호" 다).
  *
- * # 단언 4~8 (D16 여백 본문 20mm 보장 경로 결선)
+ * # 단언 4~8 (여백 본문 20mm 보장 경로 결선)
  *
  * 여백이 본문 최소 20mm(720,000 EMU)를 보장하도록 접히는 경로가 `LayoutTab` 의 발행 정규화
  * 단일 관문만 지나고, 로드(`fromWire`)·전치(`withPageSize`) 경로는 기본값 clamp 만 쓰는 무보정
- * 계약(D15)을 유지하는지 검사한다.
+ * 계약을 유지하는지 검사한다.
  *
  * - **단언 4 — `minContentEmu` 명명 인자 주입처**: [MIN_CONTENT_EMU_NAMED_ARG_REGEX] 가
  *   `app/src/main` 전역에서 정확히 1건([EXPECTED_MIN_CONTENT_EMU_NAMED_ARG_HITS]) — 발행
@@ -209,7 +209,7 @@ class PageExtentResidueSourceGateTest {
     }
 
     /**
-     * 여백 본문 20mm 보장(D16)의 유일한 제품 수치 주입처를 pin 한다 — `PageMargins.clampedTo`
+     * 여백 본문 20mm 보장의 유일한 제품 수치 주입처를 pin 한다 — `PageMargins.clampedTo`
      * 의 `minContentEmu` 파라미터에 명명 인자로 값을 넘기는 지점이 발행 정규화
      * (`LayoutTab.withContentFloor`) 하나뿐이어야 한다. 로드·전치 경로(`PageSettings.kt` 안
      * 호출 2건)는 기본값만 쓴다.
@@ -230,7 +230,7 @@ class PageExtentResidueSourceGateTest {
     /**
      * `PageSettings.kt` 안 `clampedTo(...)` 호출 형태를 전량 열거한다 — 로드(`fromWire`)·전치
      * (`withPageSize`) 두 호출부는 단일 인자(기본값 사용)여야 하고, 2인자(위치 인자) 호출은
-     * 0 건이어야 한다. 후자가 새면 로드 경로에 본문 하한이 조용히 스며든다(D15 위반, R50).
+     * 0 건이어야 한다. 후자가 새면 로드 경로에 본문 하한이 조용히 스며든다(로드 무보정 계약 위반).
      */
     @Test
     fun `PageSettings 안 clampedTo 호출은 단일 인자 2건뿐이고 2인자 호출은 0건이다`() {
@@ -340,7 +340,7 @@ class PageExtentResidueSourceGateTest {
             .isFalse()
         assertThat(COPY_PAGE_SIZE_REGEX.containsMatchIn("val pageSize = PageSize.A4")).isFalse()
 
-        // D16 — minContentEmu 명명 인자 / clampedTo 호출 형태 / 본문 하한 리터럴.
+        // 여백 본문 20mm 보장 — minContentEmu 명명 인자 / clampedTo 호출 형태 / 본문 하한 리터럴.
         assertThat(MIN_CONTENT_EMU_NAMED_ARG_REGEX.containsMatchIn("margins.clampedTo(size, minContentEmu = MIN_CONTENT_EXTENT_EMU)"))
             .isTrue()
         assertThat(MIN_CONTENT_EMU_NAMED_ARG_REGEX.containsMatchIn("margins.clampedTo(target)")).isFalse()

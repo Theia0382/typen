@@ -465,8 +465,8 @@ class ShapeRenderingTest {
             style = ShapeStyle.DEFAULT.withLineColor(Color.BLACK)
         )
 
-        // When — 화면 dp 규격을 표시 시점 배율(scale 1)로 역보정한 chrome 명시 주입(Planning §3.3 Stage 3
-        //   지시). 반지름·테두리 두께는 구 하드코딩 상수와 동값(8f/2f/1.5f), 회전 오프셋은 40dp @
+        // When — 화면 dp 규격을 표시 시점 배율(scale 1)로 역보정한 chrome 을 명시 주입한다.
+        //   반지름·테두리 두께는 구 하드코딩 상수와 동값(8f/2f/1.5f), 회전 오프셋은 40dp @
         //   dpi160(신 화면 상수) — 본 테스트는 좌상단 코너 핸들만 검사해 오프셋 변경과 무관하다.
         renderer.renderHandles(
             canvas,

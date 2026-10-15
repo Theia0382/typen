@@ -44,7 +44,7 @@ import org.robolectric.annotation.Config
  *
  * 오라클은 ⓐ `assertIsNotFocused()`(blur) ⓑ Enter/완료 **직전 크기를 baseline** 으로 잡은
  * 이후 emit 증분이 정확히 `1` 이고 그 1건의 `left = 1_980_000L`(55mm) 이다. `≥1` 이 아니라
- * `== 1` 인 이유는, D1 이 기각한 옵션 A(`onDone` 에서 commit 을 직접 호출)를 섞은 구현이
+ * `== 1` 인 이유는, `onDone` 에서 commit 을 직접 호출하는 경로를 섞은 구현이
  * 들어와도 "증분 ≥1" 은 통과하기 때문이다 — 이중 commit 은 같은 값의 emit 2건으로 남아
  * `≥1` 을 만족시키지만 `== 1` 은 배제한다. 이 오라클이 **"commit 트리거는 blur 단독"**
  * (SSoT)의 유일한 자동 봉인 주체다.

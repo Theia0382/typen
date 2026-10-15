@@ -239,7 +239,7 @@ class PageSettingsWiringSourceGateTest {
 
     /**
      * G-G — 직전 owner 보유 state 가 `rememberSaveable(stateSaver = PageIdSaver)` 로 선언돼
-     * 있다(D6 구현 불변 ② — saveable 강등 금지). `remember` 로 강등되면 config change /
+     * 있다(saveable 강등 금지). `remember` 로 강등되면 config change /
      * process death 에 복원된 명시 CUSTOM 의도가 첫 컴포지션에서 owner 전환으로 오판정돼
      * 파생값에 덮인다(219 재발).
      */

@@ -81,7 +81,7 @@ import org.robolectric.shadows.ShadowLog
  * 사다리 B0, 그리고 그 좌표를 직접 `dispatch` 하는 사다리 B 를 이 클래스 저작 중 각 1회(B0)·
  * 2회(B, 글리프 `[0,1)`·`[1,2)`)씩 시도했다 — 둘 다 **직접 관측으로 불성립**을 확인했다.
  *
- * 이 사다리 A 후퇴는 **메뉴 신호 수립** 용도에 한정된다 — `E2E-X1-b`(D18 라우팅 확인 케이스)는
+ * 이 사다리 A 후퇴는 **메뉴 신호 수립** 용도에 한정된다 — `E2E-X1-b`(element 선택 중 long-press 라우팅 확인 케이스)는
  * 사다리를 우회하지 않고 실 pointer down + `longPressTimeout` 가상시간 경과를 그대로 쓴다
  * (글자 위 갈래의 measurement 퇴화만 여전히 남는다).
  *
@@ -94,10 +94,10 @@ import org.robolectric.shadows.ShadowLog
  * 이 environment 에서 서로 다른 폭 기준으로 어긋난다 — 좌표 유도측(이 테스트)의 결함이 아니라
  * 하네스가 로드하는 실 폰트 자산의 Robolectric 실측이 퇴화(문자당 1px)해 벌어지는 환경 한계다.
  *
- * Planning §2.2.2 R34 규약대로 이 불성립은 AC1 ②(long-press 기점 종단)를 승격하지 않는다 — 신호는
+ * 이 불성립을 long-press 기점 종단의 자동 검증으로 승격하지 않는다 — 신호는
  * [establishSelectionMenu](사다리 A, `ExtendSelection` dispatch → selection 파생 관측)/
  * [establishCaretMenu](사다리 A, `applyOutcome` 직접 주입 — Caret 은 정의상 파생 불가)로 세운다.
- * AC1 ②는 실기기 확인으로 남는다(자동 충족 상한 23/28).
+ * long-press 기점 종단은 실기기 확인으로 남는다(자동 충족 상한 23/28).
  *
  * # Caret 갈래
  *
@@ -730,7 +730,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
 
         composeTestRule.onNodeWithTag(TextContextMenuTestTags.PASTE_ITEM).assertIsDisplayed()
         composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertDoesNotExist()
-        // D6 — Caret 메뉴는 클립보드 상태와 무관하게 표출되나(항목 제거 아님), 항목 자체는
+        // Caret 메뉴는 클립보드 상태와 무관하게 표출되나(항목 제거 아님), 항목 자체는
         //   host 술어대로 비활성이다.
         composeTestRule.onNodeWithTag(TextContextMenuTestTags.PASTE_ITEM).assertIsNotEnabled()
     }
@@ -925,7 +925,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
             "long-press 가 page hit 성공으로 SelectWordAt 을 엔진까지 통과시켜야 한다 — 실측 lastOutcome=$lastOutcome"
         ).that(lastOutcome).isAnyOf(ExecutionOutcome.WordAbsentCaretPlaced, ExecutionOutcome.WordSelected)
 
-        assertWithMessage("D18 — element 선택이 해제돼야 한다")
+        assertWithMessage("element 선택 중 long-press 는 element 선택을 해제해야 한다")
             .that(shapeViewModel.selectedShapeId.value).isNull()
         assertWithMessage("P81 — deselect() 가 element 메뉴 신호도 함께 소거해야 한다(단일 소유자)")
             .that(shapeViewModel.transformController.contextMenuRequest.value).isNull()
@@ -973,7 +973,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
             .that(editorViewModel.textContextMenu.request.value).isNull()
     }
 
-    // E2E-D1(dismiss 축 스파이크, Planning §2.2.3, 1 회 한정) — Selection 메뉴 표출 상태에서 메인 콘텐츠
+    // E2E-D1(dismiss 축 스파이크, 1 회 한정) — Selection 메뉴 표출 상태에서 메인 콘텐츠
     //   root(Popup 은 Robolectric 이 별도 root 로 보고해 `isRoot()` 로 구분) 하단 모서리를 tap 해
     //   `onDismissRequest` 라우팅 여부를 확인했다. **불성립을 직접 관측**했다 — 신호(`request.value`)
     //   가 `Selection` 으로 남았다(관측: `AssertionErrorWithFacts: expected: null but was: Selection`).

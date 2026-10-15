@@ -39,9 +39,9 @@ import org.junit.Test
  *
  * [LayoutEngineImplHitTestIntegrationTest] 의 T9 는 `hitTestText` 단일 호출의 non-null
  * 전환만 본다. 본 클래스는 그 결과가 `resolveCursorAtPoint` → `MoveCursor` → 실제 `Cursor`
- * 배치 → 뒤이은 `InsertText` 착지까지 Application chain 전체를 관통하는지를 검증한다
- * (Planning §2.9 — "hit-test 층 가드 T9~T13 만으로는 '입력 착지'를 증명하지 못하므로
- * 실엔진 end-to-end 가드가 자동 근거의 축이 된다").
+ * 배치 → 뒤이은 `InsertText` 착지까지 Application chain 전체를 관통하는지를 검증한다 —
+ * hit-test 층 가드(T9~T13)만으로는 '입력 착지'를 증명하지 못하므로 이 실엔진 end-to-end
+ * 가드가 입력 착지의 자동 근거다.
  *
  * # 시나리오 — "페이지 이탈 후 복귀 탭" (R11)
  *

@@ -85,7 +85,7 @@ class LibraryEmptyStateTest : BaseTest() {
      * 정확한 "아이콘이 시각적으로 표시되었는지" 의 시각 회귀 검증은 본 단위 테스트 범위 외이며
      * 향후 스크린샷 테스트 (Paparazzi 등 도입 시) 에서 수행한다.
      *
-     * Planning §5 LES-2 의 "Icon 노드 1개 (semantics 사용)" 요구는 Material 3 Icon 의 semantics
+     * LES-2 의 "Icon 노드 1개 (semantics 사용)" 요구는 Material 3 Icon 의 semantics
      * 부여 정책 변경 (contentDescription 없으면 Role 미부여) 으로 인해 본 형태로 약화 적용한다.
      */
     @Test

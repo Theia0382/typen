@@ -88,7 +88,7 @@ class ElementGrabDragTest : BaseTest() {
     private fun handleHit(elementId: ElementId, pageId: PageId = ownerPageId) =
         HitTarget.Element(elementId, HandlePosition.BOTTOM_RIGHT, GrabBase(pageId, PointEMU(500, 500)))
 
-    // ---------- resolveGrabController (D5 직접 매핑) ----------
+    // ---------- resolveGrabController (직접 매핑) ----------
 
     @Test
     fun `resolveGrabController — 선택 shape 본체 self re-grab 직접 매핑(resolve 0, select 부작용 0)`() = runTest {

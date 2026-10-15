@@ -27,7 +27,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * [LayoutTab] 표시 축 신설 심볼(D21 치수 부제 · D20 프리셋 적용값 사전 고지)의 직접 호출
+ * [LayoutTab] 표시 축 신설 심볼(치수 부제 · 프리셋 적용값 사전 고지)의 직접 호출
  * 오라클 — T56([PageSizePreset.dimensionLabel])·T57([PageSettings.pagePresetMarginPreview]·
  * [PageSettings.marginPresetPreview]·[presetClampNotice]·예고=발행 결선).
  *

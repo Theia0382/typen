@@ -170,7 +170,7 @@ class PaintPoolTest : BaseTest() {
      * **PP-NEW-1**: `acquirePaint` cache miss 시 [FontResolver.resolve] 정확히 1회 호출.
      *
      *  의 핵심 변경 — `Typeface.create(...)` 시스템 호출 제거 후 FontResolver 위임 검증.
-     * Italic 인자는 Typeface 빌드에 미반영 (D5) → resolve(family, bold) 만 호출.
+     * Italic 인자는 Typeface 빌드에 미반영 → resolve(family, bold) 만 호출.
      */
     @Test
     fun `PP-NEW-1 acquirePaint delegates Typeface creation to FontResolver on cache miss`() {
@@ -248,7 +248,7 @@ class PaintPoolTest : BaseTest() {
     /**
      * **PP-NEW-5**: 12 조합 (3 family × Reg/Bold × Italic on/off) 각 2회 호출 시 캐시 히트율 ≥ 50%.
      *
-     * **TypefaceKey 무변경 결정 검증** (Planning §3.3): 캐시 키는 (fontFamily, bold, italic)
+     * **TypefaceKey 구성 검증**: 캐시 키는 (fontFamily, bold, italic)
      * 3-tuple 유지 — italic 별 분기 보존. 12 엔트리 × 2 호출 = 24 acquire 중 12 hit / 12 miss.
      *
      * 95%+ 회귀는 본 테스트 범위 외 (실 사용 패턴 시뮬레이션 필요) — 본 테스트는 캐시 동작 정합성 검증.

@@ -29,13 +29,13 @@ import java.io.File
  * end-to-end 로 검증한다. ActivityScenario.launch(MainActivity::class.java, intent) 로
  * cold start 시뮬레이션.
  *
- * # 케이스 매핑 (Planning §7.1.2)
+ * # 케이스 매핑
  *
  * - AV-4: 정상 .dnote ACTION_VIEW → MainActivity 진입 + importFromStream 성공 → Library 항목 +1
  * - AV-5: 손상 .dnote ACTION_VIEW → 실패 알림 + Library 잔존 (count 변화 0)
  * - AV-6: AV-4 후 뒤로가기 → Library 화면이 보인다 (백스택 `[library, editor]`)
  *
- * # 테스트 전략 (Planning §7.1.2)
+ * # 테스트 전략
  *
  * 본 테스트는 실제 Koin DI 의 [LibraryRepository] 인스턴스를 사용한다 (mock/spy 없음 — 인프라
  * 단순화). `Repository.importFromStream` 호출 여부는 Library item count 의 변화로 SSoT 검증한다.

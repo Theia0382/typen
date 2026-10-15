@@ -155,7 +155,7 @@ import kotlinx.coroutines.Dispatchers
  *
  * L1-b/L1-c 의 절대 리터럴(130 / 1020)이 실측과 어긋나면, 위 하네스 구성 상수(캔버스 rect 4 변)
  * 에서 재유도만 허용하고 프로덕션 배치 산식(`AnchorPositionProvider`)에서 역산한 값으로 대체하지
- * 않는다(replica 전락 차단 — Planning §4.7.1 사후 조정 규율).
+ * 않는다(replica 전락 차단).
  *
  * @see EditorInsetSingleCountGuardTest 캔버스 rect 4 변의 실값 봉인 (본 클래스가 상수로 인용)
  * @see SelectedElementContextMenuPopupPlumbingProbeTest 측정 경로(B) 단독 채택의 근거 — plumbing 규약 가드

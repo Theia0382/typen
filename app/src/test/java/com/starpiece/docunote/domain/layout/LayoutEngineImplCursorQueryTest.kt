@@ -31,7 +31,7 @@ import org.junit.Test
  *   — `LayoutEngineImpl.resolveCaretPosition` /
  * `resolveSelectionBounds` 단위 테스트.
  *
- * # 검증 매트릭스 (Planning §5.1 Case D1 ~ D6)
+ * # 검증 매트릭스 (D1 ~ D6)
  *
  * | # | 시나리오 | 검증 항목 |
  * |---|---------|----------|
@@ -39,7 +39,7 @@ import org.junit.Test
  * | D2 | resolveCaretPosition — EphemeralPage paragraph (viewport 보정) | CaretPosition.pageId = EphemeralPage.id, viewport 안 paragraph 위치 정확 |
  * | D3 | resolveSelectionBounds — 단일 paragraph 안 selection | SelectionFragment.pageId 단일, rects line 별 분할 |
  * | D4 | resolveSelectionBounds — 다중 paragraph 동일 PermanentPage | SelectionFragment.pageId 단일, rects 다중 paragraph |
- * | D5 | resolveSelectionBounds — paragraph 한 페이지 초과 (D11 — 두 displayPage 분할) | SelectionFragment 2 개 (PermanentPage + EphemeralPage), rects 분할 |
+ * | D5 | resolveSelectionBounds — paragraph 한 페이지 초과 (두 displayPage 분할) | SelectionFragment 2 개 (PermanentPage + EphemeralPage), rects 분할 |
  * | D6 | resolveSelectionBounds — multi-PermanentPage selection  | SelectionFragment 다중 PermanentPage 횡단 |
  *
  * # 추가 검증 (본 Stage 자체 보강)
@@ -364,7 +364,7 @@ class LayoutEngineImplCursorQueryTest {
     }
 
     // =============================================================
-    // D5 — resolveSelectionBounds: paragraph 한 페이지 초과 (D11 — 두 displayPage 분할)
+    // D5 — resolveSelectionBounds: paragraph 한 페이지 초과 (두 displayPage 분할)
     // =============================================================
 
     @Test
@@ -407,7 +407,7 @@ class LayoutEngineImplCursorQueryTest {
             endParagraphId = paragraphs[0].id,
             endCharOffset = 8
         )
-        // 두 displayPage 각각 별도 SelectionFragment 보유 (D11)
+        // 두 displayPage 각각 별도 SelectionFragment 보유
         assertThat(fragments).hasSize(2)
         val pageIds = fragments.map { it.pageId }
         assertThat(pageIds).contains(parentPermanent.id)

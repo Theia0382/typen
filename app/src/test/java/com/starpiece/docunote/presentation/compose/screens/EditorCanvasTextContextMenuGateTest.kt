@@ -251,7 +251,7 @@ class EditorCanvasTextContextMenuGateTest : BaseTest() {
             selection = Selection(anchor = cursor, focus = cursor),
             textContextMenuRequest = TextContextMenuRequest.Caret,
             textContextMenuActions = listOf(TextContextMenuAction.Paste),
-            // D6 — 붙여넣기 항목은 술어가 false 를 돌려줘도 제거되지 않고 비활성으로 렌더된다.
+            // 붙여넣기 항목은 술어가 false 를 돌려줘도 제거되지 않고 비활성으로 렌더된다.
             // isTextContextMenuActionEnabled 전달이 삭제되면 EditorCanvas 의 기본값 { true } 로
             // 축퇴해 이 단언이 실패한다.
             isTextContextMenuActionEnabled = { it != TextContextMenuAction.Paste }

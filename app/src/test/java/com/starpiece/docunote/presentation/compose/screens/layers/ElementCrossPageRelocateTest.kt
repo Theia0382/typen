@@ -71,7 +71,7 @@ import com.starpiece.docunote.testImage
  * commit 하면, 대상 page(P2)에 element id 가 부재하여 engine 이 NoOp 이 되거나(cross-page relocate
  * 불가) committed owner(P1)에 P2-local geometry 를 박제하여 element 가 owner page 를 가로지르지 못한다.
  *
- * # 관측 (D6 독립 리터럴 + guard-first pre-fix RED)
+ * # 관측 (독립 리터럴 + guard-first pre-fix RED)
  *
  * 실 [ViewportManagerImpl] resolver 를 [resolveHit] → [executeElementGrab] → [executeElementDrag]
  * seam 에 결합해 owner=P1 element 를 P2 로 넘기는 mid-drag 를 실제로 구동한다([ElementSelfHitGrabSeedTest]
@@ -324,7 +324,7 @@ class ElementCrossPageRelocateTest : BaseTest() {
     /**
      * shape 케이스와 대칭 — owner=P1 ImageElement 를 P2 로 mid-drag → release relocate owner==P2 +
      * 종착 geometry P2-local 리터럴. relocate/rebase/finishTransform 는 [ElementTransformController]<E>
-     * generic 이므로 image 도 shape 와 동일 경로를 타야 함을 봉인한다(Planning §2.6 shape·image 대칭).
+     * generic 이므로 image 도 shape 와 동일 경로를 타야 함을 봉인한다.
      */
     @Test
     fun `image dragged across band relocates owner to crossed band on release`() = runTest {

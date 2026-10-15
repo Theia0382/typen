@@ -29,7 +29,7 @@ import java.io.File
  * MainActivity 의 외부 열기 제출(캡처한 intent 를 앱 수명 가져오기로 넘김)이 다음 라이프사이클 시점에서 올바르게
  * 동작하는지 행동 결과 — Library count 또는 Activity state — 로 검증한다.
  *
- * # 케이스 매핑 (Planning §7.1.3)
+ * # 케이스 매핑
  *
  * - AV-7: warm start (singleTask) — onNewIntent 처리 → 새 import 가 추가로 발생
  * - AV-8: cold start (savedInstanceState=null) — onCreate 의 ACTION_VIEW 분기로 처리
@@ -213,7 +213,7 @@ class ActionViewLifecycleTest {
      *
      * 검증: recreate 전후 Library count 동일 (delta 0).
      *
-     * 이 케이스는 Planning §6.6 R6 (recreate 재처리) 완화 정책의 핵심 회귀 가드.
+     * 이 케이스는 recreate 시 ACTION_VIEW 를 다시 처리하지 않는 정책의 핵심 회귀 가드.
      */
     @Test
     fun av9_recreate_doesNotReprocessConsumedIntent() = runBlocking {

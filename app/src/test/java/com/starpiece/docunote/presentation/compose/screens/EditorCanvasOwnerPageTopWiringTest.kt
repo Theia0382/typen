@@ -242,7 +242,7 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
         )
     }
 
-    // ==================== liveShape 배선 (D4 — 원천 관측 + skip 정합) ====================
+    // ==================== liveShape 배선 (원천 관측 + skip 정합) ====================
 
     /**
      * liveShape 프리뷰의 owner 원점 산출점([EditorCanvas] 의 liveShape remember-블록)이

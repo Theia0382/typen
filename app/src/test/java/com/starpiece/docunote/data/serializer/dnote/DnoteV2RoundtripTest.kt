@@ -855,7 +855,7 @@ class DnoteV2RoundtripTest {
  * - 일반적인 Int 영역 좌표 (`x: 100, y: 200` 등 Int.MAX_VALUE 이내) 가 Long 격상 후에도
  * 동일 wire format 으로 정상 round-trip 됨 — 즉 wire format 회귀 0.
  * - 본질적 회귀 검증 path: kotlinx-serialization 의 deserialization 안 expected type
- * Long 안 Int literal 자동 widening 정합 (Planning §2.3.4 R1 완화 path).
+ * Long 안 Int literal 자동 widening 정합.
  */
  @Test
  fun `시나리오 9 - pre-164 Int 영역 좌표 dnote 가 Long decode 시 정상 round-trip 된다`() {

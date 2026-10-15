@@ -46,7 +46,7 @@ import com.starpiece.docunote.testStroke
  * | 6 | I-FP3 PageId 승계 검증 | promotedPermanent.id == ephemeralPage.id |
  * | 7 | 부모 PermanentPage 는 격상 대상 이후 형제를 전량 잃는다 (동반 이관, 소유자 축) | 부모 ephemeralPageIds = preceding 단독 + 후행 형제는 promoted 에 흡수 |
  * | 8 | newOverlay 가 promoted PermanentPage 의 overlays 에 포함 | promotedPermanent.overlays 에 newOverlay 존재 |
- * | 9 | PageSettings deep copy (D9) | promotedPermanent.pageSettings 가 ephemeralPage.pageSettings 와 equal |
+ * | 9 | PageSettings deep copy | promotedPermanent.pageSettings 가 ephemeralPage.pageSettings 와 equal |
  * | 10 | Pre-condition 위반 — ephemeralPageId 가 Document 안에 없음 | PromotionFailureException throw |
  * | 11 | Pre-condition 위반 — ephemeralPageId 가 PermanentPage | PromotionFailureException throw |
  * | 12 | Pre-condition 위반 — orphan EphemeralPage (부모 없음) | PromotionFailureException throw |
@@ -624,11 +624,11 @@ class LayoutEngineImplPromoteTest {
     }
 
     // =============================================================
-    // Test 9 — PageSettings deep copy (D9)
+    // Test 9 — PageSettings deep copy
     // =============================================================
 
     @Test
-    fun `Promoted PermanentPage pageSettings equals ephemeralPage pageSettings (D9 deep copy)`() {
+    fun `Promoted PermanentPage pageSettings equals ephemeralPage pageSettings (deep copy)`() {
         val engine = newEngine()
         val originalDocument = fixtureCaseABoundaryAligned()
         val ephemeralBefore = originalDocument.pages.filterIsInstance<EphemeralPage>().last()

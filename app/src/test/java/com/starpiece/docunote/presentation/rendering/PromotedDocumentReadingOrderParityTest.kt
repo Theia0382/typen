@@ -175,7 +175,7 @@ class PromotedDocumentReadingOrderParityTest : BaseTest() {
     @Test
     fun `promoted document renders parent, promoted, and following child in original reading order`() {
         // 밴드별 paragraph 텍스트 리터럴 시퀀스 — 부모(머리) → promoted(가운데) → 후행 자식(꼬리).
-        // promoted.flow 자체는 P5~P10(꼬리까지 흡수)를 담고 있으나, 슬라이스 소비 전환(D1) 이후
+        // promoted.flow 자체는 P5~P10(꼬리까지 흡수)를 담고 있으나, 슬라이스 소비 전환 이후
         // 렌더 밴드는 그 flow 의 **fit 경계까지만**(contentArea 4-line/page 이므로 P5~P8) 그려진다
         // — 나머지(P9·P10)는 이미 존재하는 후행 EphemeralPage 밴드가 정확히 이어받는다. 전량 렌더
         // 시절의 오라클은 promoted 밴드에 P9·P10 을 이중으로 실었었다 — 이 리터럴 갱신 자체가
