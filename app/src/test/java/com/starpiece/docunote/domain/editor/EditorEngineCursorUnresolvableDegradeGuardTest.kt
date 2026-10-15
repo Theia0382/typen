@@ -16,8 +16,8 @@ import org.junit.Test
  * paragraph 식별자(cursor / backspace impact / selection 끝점)가 어느 PermanentPage 에도
  * 해상되지 않는 국면의 공통 강등 가드 — 순수 JVM, [StubLayoutEngine] 조립.
  *
- * `EditorEngineImpl` 의 명령별 실행부는 `findOwningPermanentPage` lookup 이 실패하면
- * `degradeCursorUnresolvable` 로 합류해 (i) throw 없이 (ii) `ExecutionOutcome.NoOp` 반환하고
+ * `EditorEngineImpl` 이 위임하는 명령별 실행부(`domain/editor/engine` 협력 객체)는
+ * `findOwningPermanentPage` lookup 이 실패하면 `degradeCursorUnresolvable` 로 합류해 (i) throw 없이 (ii) `ExecutionOutcome.NoOp` 반환하고
  * (iii) document / cursor / selection 을 무변동으로 보존하며 (iv) 실제로 해상에 실패한
  * paragraph id(`unresolvedParagraphId`) 를 도메인 warning 에 각인한다. 이 국면은 정상 경로
  * (promote 재매핑)에서는 도달 불가능한 방어선이므로, 각 leg 는 dangling paragraphId 를
@@ -275,7 +275,7 @@ class EditorEngineCursorUnresolvableDegradeGuardTest {
 
     /**
      * leg f 는 collapsed selection(owner lookup 실패) 만 구동한다 — non-collapsed selection
-     * 에서 `executeApplyParagraphFormat` 이 `orderSelectionEndpoints` 의 `null` 을 강등하는
+     * 에서 서식 협력 객체의 `applyParagraphFormat` 이 `orderSelectionEndpoints` 의 `null` 을 강등하는
      * 별도 호출부는 이 leg 이 겨냥한다. leg e-orderNull 과 동형 fixture(anchor 미해상 +
      * focus 와 상이 paragraph)다.
      */

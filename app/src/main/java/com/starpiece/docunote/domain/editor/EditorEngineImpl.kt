@@ -107,7 +107,7 @@ class EditorEngineImpl(
      *
      * 비-collapsed selection 위에서 속성의 [CommandTraits.replacement] 가 있으면 [SelectionReplacer.replace] 이
      * 먼저 선택 범위를 삭제([SelectionEditing.deleteSelection] 완전 실행 — reflow 포함)하고 그 결과 위에서 본
-     * 동작을 잇는다. 그 외에는 [executeCommand] 로 그대로 위임한다.
+     * 동작을 잇는다. 그 외에는 [dispatch] 로 그대로 위임한다.
      *
      * UndoStack push 는 최종 결과의 outcome 으로 1 회만 일어난다 — 선택 대체가 적용된 dispatch 는
      * 삭제 + 본 동작을 합쳐 단일 Undo entry 를 만든다(선택 대체 자체가 별도 entry 를 만들지 않는다).
@@ -128,7 +128,7 @@ class EditorEngineImpl(
         val traits = command.traits()
         val plan = traits.replacement?.takeUnless { selection.isCollapsed }
         val replaced = plan?.let { selectionReplacer.replace(document, cursor, selection, it) }
-        val result = replaced?.result ?: executeCommand(document, cursor, selection, command)
+        val result = replaced?.result ?: dispatch(document, cursor, selection, command)
 
         if (traits.recordsUndo && result.outcome.mutatesForUndo()) {
             val applied = replaced?.applied == true
@@ -143,12 +143,12 @@ class EditorEngineImpl(
     }
 
     /**
-     * [execute] dispatch 본체 — command 유형별 실행부로 분기.
+     * [execute] dispatch 본체 — command 유형별로 협력 객체 호출 하나에 분기한다.
      *
      * 선택 대체가 적용되지 않은 경우(collapsed selection, 또는 [CommandTraits.replacement] 가 없는
      * command)에만 도달한다.
      */
-    private fun executeCommand(
+    private fun dispatch(
         document: Document,
         cursor: Cursor,
         selection: Selection,

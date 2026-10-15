@@ -424,10 +424,11 @@ internal class OverlayEditing(
      *
      * # 왜 원자인가
      *
-     * [RemoveOverlay] → [AddOverlay] 2회 dispatch 조합은 첫 remove 후 element 부재 중간상태를
-     * 노출하여 선택 재정합 관찰자의 deselect hazard 를 유발합니다. 본 helper 는 remove→add 를
-     * 단일 [com.starpiece.docunote.domain.editor.EditorEngine.execute] transaction 안에서 수행하므로 중간 emit 이 없고, single dispatch = single Undo
-     * entry 계약을 same-page [ReplaceOverlay] 와 대칭으로 보존합니다.
+     * [EditorCommand.RemoveOverlay] → [EditorCommand.AddOverlay] 2회 dispatch 조합은 첫 remove 후
+     * element 부재 중간상태를 노출하여 선택 재정합 관찰자의 deselect hazard 를 유발합니다. 본 helper 는
+     * remove→add 를 단일 [com.starpiece.docunote.domain.editor.EditorEngine.execute] transaction 안에서
+     * 수행하므로 중간 emit 이 없고, single dispatch = single Undo entry 계약을 same-page
+     * [EditorCommand.ReplaceOverlay] 와 대칭으로 보존합니다.
      *
      * # 처리 path
      *
@@ -438,7 +439,7 @@ internal class OverlayEditing(
      * 4. target 분기:
      *    - [PermanentPage] → `overlays` 단순 append (격상 트리거 0), [ExecutionOutcome.Success].
      *    - [EphemeralPage] → [promoteEphemeralPageAndAddOverlay] 로 격상 트리거 발동
-     *      ([AddOverlay] 대칭, I-EP1 보존), [ExecutionOutcome.OverlayAdded].
+     *      ([EditorCommand.AddOverlay] 대칭, I-EP1 보존), [ExecutionOutcome.OverlayAdded].
      *
      * # 좌표 무해석 (도메인 순수성)
      *
@@ -451,8 +452,8 @@ internal class OverlayEditing(
      * - I-EP1 (EphemeralPage.overlays.isEmpty): source EphemeralPage 는 NoOp; target
      *   EphemeralPage 는 격상으로 정합.
      * - I-P3 (PermanentPage.overlays 안 ElementId 유일): from != to 전제하 단일 remove(source) +
-     *   단일 add(target, id 보존). 유일 호출부([finishTransform])가 ephemeralOwner != committedOwner
-     *   로 gate 하므로 from != to 가 보장된다.
+     *   단일 add(target, id 보존). 유일 호출부(application 의 `ElementTransformController.finishTransform`)가
+     *   ephemeralOwner != committedOwner 로 gate 하므로 from != to 가 보장된다.
      * - I-D5 (ephemeralPageIds 중복 0): overlays 영역만 변경, 무관.
      *
      * @see EditorCommand.RelocateOverlay
