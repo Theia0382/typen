@@ -21,8 +21,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowTrace
 
 /**
- * 뷰포트 변환이 바뀌는 프레임(pan · pinch · 텍스트 메뉴를 연 채 pan)이 콘텐츠 캔버스 · 편집 화면 루트 · 루트 Scaffold
- * content 를 다시 구성하지 않는다.
+ * 뷰포트 변환이 바뀌는 프레임(pan · pinch · 텍스트 메뉴를 연 채 pan)이 콘텐츠 캔버스 · 편집 화면 루트 · 본문
+ * (`EditorScreenBody`)을 다시 구성하지 않는다.
  *
  * 콘텐츠 캔버스는 변환을 composition 밖에서 읽는다 — 배율 · 이동 · pivot 은 변환 노드 layout 블록의 배치 단계가
  * 명시 변환 layer 에 쓰고, padded 치수와 content origin 배치는 layout 블록(배율 무관), 가시 페이지 목록 · 현재

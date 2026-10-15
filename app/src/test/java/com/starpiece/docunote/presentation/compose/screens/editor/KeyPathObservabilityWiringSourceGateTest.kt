@@ -32,12 +32,15 @@ class KeyPathObservabilityWiringSourceGateTest {
     private val editorScreenHostSource: String by lazy { File(EDITOR_SCREEN_HOST_SOURCE_PATH).readText() }
     private val editorCanvasSource: String by lazy { File(EDITOR_CANVAS_SOURCE_PATH).readText() }
 
-    /** ⑴ `EditorScreen.kt` — `onCommand` 결선 lambda 안에 `BuildConfig.DEBUG` 게이트로 감싼 `Log.d("EditorScreen", "Key dispatched: …")` 채록. */
+    /**
+     * ⑴ `EditorScreen.kt` — `onCommand` 결선 lambda 안에 `BuildConfig.DEBUG` 게이트로 감싼
+     * `Log.d(EDITOR_SCREEN_LOG_TAG, "Key dispatched: …")` 채록, 그리고 그 태그 상수의 값이 로그 앵커 태그 `"EditorScreen"` 이다.
+     */
     @Test
     fun keyDispatchSeatLogsWithinOnCommandLambda() {
         assertWithMessage(
             "EditorScreen 소스에서 onCommand 결선 lambda 안 BuildConfig.DEBUG 게이트 + " +
-                "Log.d(\"EditorScreen\", \"Key dispatched: …\") 채록 뒤 원래 dispatch 결선" +
+                "Log.d(EDITOR_SCREEN_LOG_TAG, \"Key dispatched: …\") 채록 뒤 원래 dispatch 결선" +
                 "(editorViewModel.dispatch(command))이 보존된 형태를 찾지 못했다 — 키 dispatch " +
                 "계측 좌석(⑴)이 결선되지 않았거나 DEBUG 게이트 밖으로 벗어났거나, 채록만 남고 실제" +
                 " dispatch 호출을 잃었다"
@@ -45,9 +48,16 @@ class KeyPathObservabilityWiringSourceGateTest {
             .that(editorScreenSource)
             .containsMatch(
                 """onCommand\s*=\s*\{\s*command\s*->\s*if\s*\(\s*BuildConfig\.DEBUG\s*\)\s*\{""" +
-                    """\s*Log\.d\(\s*"EditorScreen",\s*"Key dispatched""" +
+                    """\s*Log\.d\(\s*EDITOR_SCREEN_LOG_TAG,\s*"Key dispatched""" +
                     """[\s\S]{0,400}?editorViewModel\.dispatch\(\s*command\s*\)"""
             )
+
+        assertWithMessage(
+            "EditorScreen 소스에서 internal const val EDITOR_SCREEN_LOG_TAG = \"EditorScreen\" 선언을 찾지 못했다 —" +
+                " 편집 화면 로그 태그가 실기기 검증 로그 앵커의 태그와 갈렸다"
+        )
+            .that(editorScreenSource)
+            .containsMatch("""(?m)^internal const val EDITOR_SCREEN_LOG_TAG = "EditorScreen"$""")
     }
 
     /**

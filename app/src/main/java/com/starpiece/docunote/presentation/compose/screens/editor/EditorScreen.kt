@@ -17,7 +17,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -113,6 +112,12 @@ import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.input.ShapeToolRelease
 
 /**
+ * 편집 화면 조립 단위(화면 · IME 세션 · 선택 수명 · 명령 허브)의 DEBUG 로그 태그 — 실기기 검증의 로그 앵커가 이 태그로
+ * 거른다.
+ */
+internal const val EDITOR_SCREEN_LOG_TAG = "EditorScreen"
+
+/**
  * [MarginPreset] Custom Saver — enum 을 name 문자열로 직렬화.
  *
  * 상태 타입은 [MarginPreset]? 다 (nullable). 미인식 문자열(향후 entry rename 등)에서
@@ -122,10 +127,9 @@ import com.starpiece.docunote.presentation.input.ShapeToolRelease
  * [com.starpiece.docunote.presentation.compose.toolbar.LayoutTab] 의 기존 null 의미론과
  * 정확히 같은 값이므로, 별도 폴백 규약 없이 안전하게 강등된다.
  *
- * [InputModeSaver] / [PenConfigSaver] 와 동일 sibling pattern (Presentation Layer
- * file-private 배치 — Domain Layer 가 Compose Saveable runtime 에 의존하지 않는다).
+ * 도구 상태의 Saver(`EditorToolState.kt` 의 `InputModeSaver` · [PenConfigSaver])와 동일 sibling pattern
+ * (Presentation Layer 배치 — Domain Layer 가 Compose Saveable runtime 에 의존하지 않는다).
  *
- * @see InputModeSaver
  * @see PenConfigSaver
  */
 private val MarginPresetSaver = Saver<MarginPreset?, String>(
@@ -295,7 +299,7 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  *   `onImageStyleChanged`) 도 허브 메서드로 가 각각 펜 설정 갱신 / ShapeViewModel state 갱신 (+ InputMode 전환) /
  *   선택-element·다음-그리기 분기 / 선택-element 라우팅 (SELECTED_ELEMENT 위임, NONE no-op drop) 이 되고,
  *   `onImageInsertRequested` 는 SAF image picker 로 결선된다.
- * - [EditorViewModel.lastOutcome] StateFlow 구독 + [SnackbarHost](루트 Box 하단 중앙 — 내부 Scaffold 없음) /
+ * - [EditorViewModel.lastOutcome] StateFlow 구독 + [SnackbarHost](루트 Box 하단 중앙) /
  *   [LaunchedEffect] 분기로 Failed outcome 만 Snackbar 표시한다 (Success / OverlayAdded /
  *   BackspaceNoOp / NoOp 은 silent).
  * - [Document] · [Cursor] · [Selection] · pendingFormat 변경 시 [deriveFormattingViewState] 가
@@ -343,7 +347,6 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  *   `pageFlowAxis` 참조. 값은 호출자가 정하고 이 Composable 은 만들지 않는다. 기본값 없음 — 호스트가 진입 경로에서
  *   정한 유효 축을 빠뜨리면 컴파일이 잡는다.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun EditorScreen(
     editorViewModel: EditorViewModel,
@@ -369,9 +372,6 @@ fun EditorScreen(
     //   툴바 조작이 명령 허브를 거쳐 바꾸고, 툴바 패널 · 콘텐츠 캔버스 · 입력 계층이 읽는다.
     val toolState = rememberEditorToolState(initialInputMode)
     var inputMode by toolState::inputMode
-    val fingerAsPenEnabled by toolState::fingerAsPenEnabled
-    val penConfig by toolState::penConfig
-    val penToolMemory by toolState::penToolMemory
 
     // EditorViewModel StateFlow 구독
     val document by editorViewModel.document.collectAsState()
@@ -944,9 +944,9 @@ fun EditorScreen(
             imageViewModel.prepareImagePlacement(contentUri) { success ->
                 if (BuildConfig.DEBUG) {
                     if (success) {
-                        Log.d("EditorScreen", "Image placement prepared: uri=$contentUri")
+                        Log.d(EDITOR_SCREEN_LOG_TAG, "Image placement prepared: uri=$contentUri")
                     } else {
-                        Log.d("EditorScreen", "Image placement preparation failed: uri=$contentUri")
+                        Log.d(EDITOR_SCREEN_LOG_TAG, "Image placement preparation failed: uri=$contentUri")
                     }
                 }
             }
@@ -1298,7 +1298,7 @@ private fun EditorScreenBody(
             .onPreviewKeyEvent { keyEvent ->
                 if (BuildConfig.DEBUG) {
                     Log.d(
-                        "EditorScreen",
+                        EDITOR_SCREEN_LOG_TAG,
                         "selLifecycle key arrived key=${keyEvent.key} type=${keyEvent.type}"
                     )
                 }
@@ -1353,7 +1353,7 @@ private fun EditorScreenBody(
                     onCommand = { command ->
                         if (BuildConfig.DEBUG) {
                             Log.d(
-                                "EditorScreen",
+                                EDITOR_SCREEN_LOG_TAG,
                                 "Key dispatched: key=${keyEvent.key} command=$command"
                             )
                         }
@@ -1452,7 +1452,7 @@ private fun EditorScreenBody(
                     imeCoordinator.resetBuffer()
                     if (BuildConfig.DEBUG) {
                         Log.d(
-                            "EditorScreen",
+                            EDITOR_SCREEN_LOG_TAG,
                             "onTapDispatched: keyboardController.show + buffer reset; " +
                                 "focus request deferred to session effect"
                         )
@@ -1667,7 +1667,7 @@ private fun EditorScreenBody(
                     imagePickerLauncher.launch("image/*")
                     if (BuildConfig.DEBUG) {
                         Log.d(
-                            "EditorScreen",
+                            EDITOR_SCREEN_LOG_TAG,
                             "Image picker launched (image/*)"
                         )
                     }
@@ -1779,7 +1779,7 @@ private fun EditorScreenBody(
             onValueChange = { newValue ->
                 if (BuildConfig.DEBUG) {
                     Log.d(
-                        "EditorScreen",
+                        EDITOR_SCREEN_LOG_TAG,
                         "selLifecycle ime value len=${newValue.text.length} " +
                             "composing=${newValue.composition != null}"
                     )

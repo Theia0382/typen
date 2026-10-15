@@ -69,11 +69,11 @@ import org.robolectric.annotation.Config
  * (`ViewportClipEntryVerticalGuardTest`, full-assembly) = **실 조립 정합 감시**(과도 절단·clip 면
  * 드리프트 검출). 두 접두어는 진입 상태 어휘(fit-floor 로 바닥 고정 / 실 조립에 그대로 진입)일 뿐
  * 역할 어휘가 아니다 — 클래스명만으로 역할이 갈리지 않으므로 이 규약을 두 가드 KDoc 에 병기한다.
- * `ViewportClipEntryVerticalGuardTest` 는 `EditorScreenHost` 전체 조립에서 outer Box 위쪽 조상
- * (내부 Scaffold Surface)이 결선과 무관하게 세로를 선점해 결선 판별력이 0 이다 — 판별력의 한정
- * 사실(어떤 호스트에서 레이아웃 오라클이 판별력을 갖는가)은 그 클래스 KDoc 이 정본이며 실증
- * 사례도 그쪽이 소유한다. 본 클래스는 클래스명 지목으로만 참조하고 그 문면을 복제하지 않는다.
- * 직접 호스팅(clipping 조상 0 실측)인 본 클래스만 결선 제거 시 상·하 담지 변이 실제로 반전되어
+ * `ViewportClipEntryVerticalGuardTest` 는 `EditorScreenHost` 전체 조립에서 outer Box 위쪽 조상의
+ * clip 면이 viewport 와 한 변 이상 겹쳐 결선 판별력이 변마다 갈린다 — 판별력의 한정 사실(어떤
+ * 호스트 · 어느 변에서 레이아웃 오라클이 판별력을 갖는가)은 그 클래스 KDoc 이 정본이며 실증 사례도
+ * 그쪽이 소유한다. 본 클래스는 클래스명 지목으로만 참조하고 그 문면을 복제하지 않는다.
+ * 직접 호스팅(clipping 조상 0 실측)인 본 클래스만 결선 제거 시 상·하 담지 변이 모두 실제로 반전되어
  * 세로 축 결선의 1차 자동 증거가 된다.
  * **ADR-0026 귀결(캔버스 콘텐츠의 viewport 경계 클리핑 소유) :54 "레이아웃 계층 오라클이 판별력을
  * 갖는다" 는 무조건 서술이 아니다 — 해당 항은 조상 clip 면이 측정 축에서 viewport 와 겹치지 않는

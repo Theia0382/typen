@@ -136,7 +136,7 @@ private val PageSizePresetSaver = Saver<PageSizePreset?, String>(
  *   "스포이드" 항목이 뜨지 않는다
  * @param modifier Modifier
  *
- * @see com.starpiece.docunote.presentation.compose.screens.editor.EditorScreen InputMode State 소유자
+ * @see com.starpiece.docunote.presentation.compose.screens.editor.EditorToolState InputMode State 소유자
  * @see DrawTab 손글씨 모드 스위치 UI
  * @see InsertTab 도형 도구 UI
  */

@@ -59,17 +59,16 @@ import com.starpiece.docunote.domain.document.repository.OpenedDocument
 import com.starpiece.docunote.domain.document.body.MemoryBodyStore
 
 /**
- * 중첩 Scaffold systemBars 인셋 이중 계상 회귀 가드 — 실 `EditorScreenHost` 조립 위에서
- * 콘텐츠 원점 4변을 실측한다.
+ * systemBars 인셋 이중 계상 회귀 가드 — 실 `EditorScreenHost` 조립 위에서 콘텐츠 원점 4변을
+ * 실측한다.
  *
  * # 무엇을 재는가
  *
  * `EditorScreenHost` 의 외부 `Scaffold`(`contentWindowInsets = systemBars ∪ ime`, `topBar` 보유) 가
- * 내어준 `padding` 을 `EditorScreen` 의 내부 `Scaffold`(`topBar`/`bottomBar`/FAB 부재) 가
- * **다시** systemBars 원값으로 계상하면 콘텐츠 원점이 인셋 1회분만큼 밀린다. 호스트 경계가
- * `consumeWindowInsets(padding)` 로 소비를 신고하면 내부 `Scaffold` 의 자기보정
- * (`onConsumedWindowInsetsChanged` → `contentWindowInsets.exclude`) 이 재계상을 0 으로 만든다.
- * 이 가드는 그 결선의 **행동**(실제 기하)을 재며, 소스 텍스트가 아니라 실노드 bounds 를 읽는다.
+ * 내어준 `padding` 만큼 편집 화면(본문과 Snackbar 를 담은 루트 Box)이 줄어든다.
+ * 그 아래의 노드가 창 인셋을 여백으로 **다시** 계상하면 콘텐츠 원점이 인셋 1회분만큼 밀린다. 호스트
+ * 경계가 `consumeWindowInsets(padding)` 로 소비를 신고하므로 하류의 인셋 여백은 소비분을 빼고 0 이
+ * 된다. 이 가드는 그 결과의 **행동**(실제 기하)을 재며, 소스 텍스트가 아니라 실노드 bounds 를 읽는다.
  * 아래 systemBars 4변 오라클은 ime 가 미주입(`buildInjectedInsets` 기본 인자 `imeBottomPx = 0`)
  * 상태에서 성립한다 — ime leg 는 별도 `@Test` 로 분리돼 있다.
  *
@@ -94,11 +93,15 @@ import com.starpiece.docunote.domain.document.body.MemoryBodyStore
  * 우변 측정 전제도 같은 방식으로 단언 봉인한다. 4변을 개별 단언으로 끊지 않고 편차를 모아 한
  * 번에 보고하므로, 실패 시 어느 변이 얼마나 어긋났는지가 한 번에 드러난다.
  *
- * # pre-fix RED 실측 (재현 절차)
+ * # RED 실측 (재현 절차)
  *
- * `EditorScreenHost` 의 `.consumeWindowInsets(padding)` **1행만** 되돌리고 이 클래스를 재실행하면
- * top 144dp / left 20dp / right 1240dp / bottom 1220dp 로 4변 전건 FAIL 한다 — 이 가드가 결함을
- * 실제로 본다는 증거이며, `git diff -- app/src/main` 이 그 1행 삭제만 보여야 유효한 채록이다.
+ * 편집 화면 아래에는 창 인셋을 여백으로 더하는 노드가 없어, `EditorScreenHost` 의
+ * `.consumeWindowInsets(padding)` 1행만 되돌리면 이 클래스는 GREEN 이다. 재계상 회귀의 재현은 그 1행을
+ * 되돌린 채 `EditorScreen` 루트 Box 의 modifier 에 `.windowInsetsPadding(WindowInsets.systemBars)` 를
+ * 더하는 변이다 — systemBars leg 가 top 144dp / left 20dp / right 1240dp / bottom 1220dp 로 4변 전건
+ * FAIL 하고, ime leg 도 bottom 950dp 로 FAIL 한다. 소비 신고 1행을 둔 채 같은 여백만 더하면 두 테스트가
+ * 모두 GREEN 이다 — 소비 신고가 하류 재계상을 막는 경계라는 증거다. `git diff -- app/src/main` 이 그
+ * 변이만 보여야 유효한 채록이다.
  *
  * ime leg(아래 별도 `@Test`)는 외부 `Scaffold` 의 `contentWindowInsets` 에서
  * `.union(WindowInsets.ime)` 1행만 되돌리고(`ScaffoldDefaults.contentWindowInsets` 단독으로) 재실행하면
@@ -309,9 +312,9 @@ class EditorInsetSingleCountGuardTest : BaseTest() {
         }
 
         assertWithMessage(
-            "중첩 Scaffold systemBars 인셋 이중 계상 회귀 (DOCUNOTE-221) — 호스트 경계의" +
-                " consumeWindowInsets(padding) 소비 신고가 없거나, EditorScreen 이 호스트 modifier 를" +
-                " 내부 Scaffold 조상 체인에서 하류로 옮겨 소비 신호가 밀렸을 때 나타나는 증상이다." +
+            "systemBars 인셋 이중 계상 회귀 (DOCUNOTE-221) — 호스트 경계의" +
+                " consumeWindowInsets(padding) 소비 신고가 없는 채로 편집 화면 아래의 노드가 창 인셋을" +
+                " 여백으로 다시 더할 때 나타나는 증상이다." +
                 " 어긋난 변:\n" + deviations.joinToString("\n")
         ).that(deviations).isEmpty()
     }

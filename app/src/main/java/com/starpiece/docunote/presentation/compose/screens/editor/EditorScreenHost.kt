@@ -676,9 +676,9 @@ private fun EditorContent(
     ) { padding ->
         EditorScreen(
             // 인셋 소비 신호 게시 — padding 은 공간 축소일 뿐 소비 신호가 아니므로,
-            //   consumeWindowInsets(padding) 으로 4변 소비를 신고한다. 편집 화면에는 내부 Scaffold 가
-            //   없고(본문 Box + Snackbar), 이 아래에서 창 인셋을 여백으로 다시 더하는 노드도 없다 —
-            //   소비 신고는 하류의 인셋 여백 소비자가 같은 인셋을 다시 계상하지 않게 하는 경계다.
+            //   consumeWindowInsets(padding) 으로 4변 소비를 신고한다. 편집 화면(본문과 Snackbar 를 담은
+            //   루트 Box) 아래에는 창 인셋을 여백으로 더하는 노드가 없다 — 소비 신고는 하류에 그런
+            //   노드가 생겨도 같은 인셋을 다시 계상하지 않게 하는 경계다.
             //   콘텐츠 원점이 인셋을 한 번만 반영하는지는 EditorInsetSingleCountGuardTest 가 콘텐츠 원점
             //   4변 실측으로 잰다 (소스 텍스트가 아니라 기하를 잰다).
             modifier = Modifier

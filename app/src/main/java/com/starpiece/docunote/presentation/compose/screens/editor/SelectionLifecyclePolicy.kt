@@ -97,12 +97,8 @@ internal class SelectionLifecyclePolicy(
 
     private fun log(trigger: String) {
         if (BuildConfig.DEBUG) {
-            Log.d(LOG_TAG, "selLifecycle trigger=$trigger ${diagnostics()}")
+            Log.d(EDITOR_SCREEN_LOG_TAG, "selLifecycle trigger=$trigger ${diagnostics()}")
         }
-    }
-
-    private companion object {
-        const val LOG_TAG = "EditorScreen"
     }
 }
 

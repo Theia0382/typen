@@ -50,7 +50,7 @@ import org.robolectric.shadows.ShadowTrace
 
 /**
  * 프레임마다 새 값이 나오는 element 쪽 상태(선택 element 드래그 · 도형 그리기 미리보기 · 펜 획 점 · 이미지 배치 고스트)가
- * 편집 화면 루트 · 루트 Scaffold content · 콘텐츠 캔버스를 다시 구성하지 않는다.
+ * 편집 화면 루트 · 본문(`EditorScreenBody`) · 콘텐츠 캔버스를 다시 구성하지 않는다.
  *
  * 그 값들은 그리는 레이어가 그리기 단계에서 읽고, 상위 composition 은 전이 값(id · 패널 스타일 · owner 페이지)만 파생
  * 상태로 구독한다. 상위가 원값을 본문에서 읽으면 드래그 · 그리기의 프레임마다 그 본문 전체가 다시 구성되어 120Hz 프레임

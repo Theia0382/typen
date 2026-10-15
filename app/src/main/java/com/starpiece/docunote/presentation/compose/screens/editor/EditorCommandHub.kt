@@ -119,7 +119,7 @@ internal class EditorCommandHub(
         toolState.penToolMemory = updatedMemory
         if (BuildConfig.DEBUG) {
             Log.d(
-                LOG_TAG,
+                EDITOR_SCREEN_LOG_TAG,
                 "PenConfig changed: " +
                     "penType=${resolvedConfig.penType}, color=${resolvedConfig.color}, " +
                     "baseWidth=${resolvedConfig.baseWidth}"
@@ -136,7 +136,7 @@ internal class EditorCommandHub(
         if (placementActive) imageViewModel.cancelPlacement()
         if (BuildConfig.DEBUG) {
             Log.d(
-                LOG_TAG,
+                EDITOR_SCREEN_LOG_TAG,
                 "fingerAsPenEnabled toggled: " +
                     "old=${toolState.fingerAsPenEnabled} → new=$enabled"
             )
@@ -165,7 +165,7 @@ internal class EditorCommandHub(
             toolState.inputMode = InputMode.TextInput
             if (BuildConfig.DEBUG) {
                 Log.d(
-                    LOG_TAG,
+                    EDITOR_SCREEN_LOG_TAG,
                     "ShapeType re-selected: $shapeType, " +
                         "InputMode → TextInput (toggle off)"
                 )
@@ -176,7 +176,7 @@ internal class EditorCommandHub(
             imeSession.deactivate(ImeSessionTrigger.SHAPE_TOOL)
             if (BuildConfig.DEBUG) {
                 Log.d(
-                    LOG_TAG,
+                    EDITOR_SCREEN_LOG_TAG,
                     "ShapeType changed: $shapeType, " +
                         "InputMode → ShapeDrawing"
                 )
@@ -198,7 +198,7 @@ internal class EditorCommandHub(
         }
         if (BuildConfig.DEBUG) {
             Log.d(
-                LOG_TAG,
+                EDITOR_SCREEN_LOG_TAG,
                 "ShapeStyle changed: target=$target, " +
                     "lineColor=${shapeStyle.lineStyle.color}, " +
                     "lineWidth=${shapeStyle.lineStyle.width}"
@@ -220,7 +220,7 @@ internal class EditorCommandHub(
         }
         if (BuildConfig.DEBUG) {
             Log.d(
-                LOG_TAG,
+                EDITOR_SCREEN_LOG_TAG,
                 "ImageStyle changed: target=$target, " +
                     "border=${imageStyle.border}"
             )
@@ -234,7 +234,7 @@ internal class EditorCommandHub(
     fun onPageInsertRequested() {
         editorViewModel.insertNewPageAfterCurrentPage()
         if (BuildConfig.DEBUG) {
-            Log.d(LOG_TAG, "insertNewPageAfterCurrentPage dispatched")
+            Log.d(EDITOR_SCREEN_LOG_TAG, "insertNewPageAfterCurrentPage dispatched")
         }
     }
 
@@ -251,14 +251,14 @@ internal class EditorCommandHub(
         val target = editorViewModel.deletePageTarget.value
         if (target == null) {
             if (BuildConfig.DEBUG) {
-                Log.d(LOG_TAG, "deletePage skipped: highlighted page unresolved")
+                Log.d(EDITOR_SCREEN_LOG_TAG, "deletePage skipped: highlighted page unresolved")
             }
             return null
         }
         if (target.contentEmpty) {
             editorViewModel.deletePage(target.pageId, viewportAnchor()?.copy(text = null))
             if (BuildConfig.DEBUG) {
-                Log.d(LOG_TAG, "deletePage dispatched (empty page, no confirm) page#=${target.pageNumber}")
+                Log.d(EDITOR_SCREEN_LOG_TAG, "deletePage dispatched (empty page, no confirm) page#=${target.pageNumber}")
             }
             return null
         }
@@ -273,7 +273,7 @@ internal class EditorCommandHub(
     fun confirmPageDelete(target: DeletePageTarget, viewportAnchor: () -> ViewportHoldAnchor?) {
         editorViewModel.deletePage(target.pageId, viewportAnchor()?.copy(text = null))
         if (BuildConfig.DEBUG) {
-            Log.d(LOG_TAG, "deletePage dispatched (confirmed via dialog) page#=${target.pageNumber}")
+            Log.d(EDITOR_SCREEN_LOG_TAG, "deletePage dispatched (confirmed via dialog) page#=${target.pageNumber}")
         }
     }
 
@@ -381,11 +381,7 @@ internal class EditorCommandHub(
 
     private fun log(trigger: String) {
         if (BuildConfig.DEBUG) {
-            Log.d(LOG_TAG, "selLifecycle trigger=$trigger ${diagnostics()}")
+            Log.d(EDITOR_SCREEN_LOG_TAG, "selLifecycle trigger=$trigger ${diagnostics()}")
         }
-    }
-
-    private companion object {
-        const val LOG_TAG = "EditorScreen"
     }
 }

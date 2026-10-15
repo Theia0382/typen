@@ -53,7 +53,7 @@ internal class ImeSessionController(
         if (!active) {
             active = true
             if (BuildConfig.DEBUG) {
-                Log.d(LOG_TAG, "imeSession transition=Inactive→Active trigger=$trigger")
+                Log.d(EDITOR_SCREEN_LOG_TAG, "imeSession transition=Inactive→Active trigger=$trigger")
             }
         }
     }
@@ -69,7 +69,7 @@ internal class ImeSessionController(
         if (active) {
             active = false
             if (BuildConfig.DEBUG) {
-                Log.d(LOG_TAG, "imeSession transition=Active→Inactive trigger=$trigger")
+                Log.d(EDITOR_SCREEN_LOG_TAG, "imeSession transition=Active→Inactive trigger=$trigger")
             }
         }
     }
@@ -125,10 +125,6 @@ internal class ImeSessionController(
     /** 앱 이탈(ON_PAUSE) — 활성 세션이면 끈다. 복귀 시 복원하지 않는다. */
     fun onAppPause() {
         if (active) deactivate(ImeSessionTrigger.APP_PAUSE)
-    }
-
-    private companion object {
-        const val LOG_TAG = "EditorScreen"
     }
 }
 
