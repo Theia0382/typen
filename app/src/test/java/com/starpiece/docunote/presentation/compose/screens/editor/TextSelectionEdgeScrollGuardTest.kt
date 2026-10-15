@@ -44,7 +44,6 @@ import com.starpiece.docunote.domain.editor.CursorTarget
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
 import com.starpiece.docunote.domain.editor.Selection
-import com.starpiece.docunote.domain.editor.SelectionEdge
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.layout.PageFlowAxis
@@ -767,7 +766,7 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
         val edgeBandPx = 48f
 
         assertWithMessage("대조 — armed+밴드 안+SelectionDragging 은 성립해야 한다")
-            .that(shouldTick(GestureState.SelectionDragging(SelectionEdge.End, PointPx(300f, 1190f)), session, viewportSize, edgeBandPx))
+            .that(shouldTick(GestureState.SelectionDragging, session, viewportSize, edgeBandPx))
             .isTrue()
 
         assertWithMessage("Idle 상태는 armed·밴드 조건이 같아도 성립하면 안 된다")

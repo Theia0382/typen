@@ -266,7 +266,7 @@ class ElementCreationAttributionTest : BaseTest() {
         handwritingViewModel: HandwritingViewModel,
         editorViewModel: EditorViewModel
     ) {
-        // EditorInputLayer 손글씨 pre-gate 의 디버그 로그 분기가 이 레이어에 첫 VM selection
+        // EditorInputLayer 잉크 경로의 디버그 로그 분기가 이 레이어에 첫 VM selection
         //   read 를 만든다. relaxed mock 은 StateFlow<Selection> 반환을
         //   스스로 유도하지 못하므로 여기서 명시 스텁한다.
         val firstParagraphId = (document.pages[0] as PermanentPage).flow.paragraphs.first().id

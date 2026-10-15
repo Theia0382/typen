@@ -192,7 +192,7 @@ flowchart TB
 | 모듈 | 책임 요약 | 코드 패키지 경로 | 문서 |
 |---|---|---|---|
 | UI 조립 | 화면 조립 · 내비게이션 · 진입점 · IME 연동 · 표시 서식 유틸 · 문서 선택기 · 외부 열기의 가져오기 · 내보내기 결선 · 사용자가 확인한 문서 연산의 앱 수명 실행과 결과 알림 | `presentation/compose`, `presentation/view`, `presentation/util`, `presentation/saf`, `presentation/notice`, `application/operation`, `application/notice` | [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) (합성 · 상태 소유 · 명령 경로 · 결선). 화면의 행동 계약은 기능 Spec 이 소유하며 위임 목록은 그 문서 §1.2 가 가진다 — 그중 색상 팔레트 최근 사용 색(팝업 행의 표시 · 탭 커밋 · 커스텀 색 편집 팝업 닫힘과 스포이드 고르기의 기록)은 [Editor Spec](/Specs/editor/docunote-editor-spec) §29 가 규정 |
-| 제스처 엔진 | 포인터 입력의 순수 판정(잡기 · 이동 · 확정 · 충돌 해소). 액션 실행은 하지 않는다 | `presentation/gesture`, `presentation/input`, `domain/common/input` | [Gesture Spec](/Specs/gesture/docunote-gesture-spec) |
+| 제스처 엔진 | 포인터 입력의 순수 판정(잡기 · 이동 · 확정 · 진행 조작 종료). 액션 실행은 하지 않는다 | `presentation/gesture`, `presentation/input`, `domain/common/input` | [Gesture Spec](/Specs/gesture/docunote-gesture-spec) |
 | 렌더 파이프라인 | 텍스트 · 손글씨 · 도형 · 이미지의 z-order 합성, viewport / 페이지 / 문서 단위 렌더, 뷰포트 변환 소비 | `presentation/rendering` | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) |
 | Export | 문서를 PDF 로 출력 — 격리된 렌더 스택으로 화면과 시각 동등성 유지 | `domain/export`, `presentation/export` | [Export Spec](/Specs/export/docunote-export-spec) |
 | 명령 dispatch·화면 상태 | 모든 편집 · 변형 · 서식 변경이 통과하는 단일 관문과 화면 상태 보유, element 변형 제어, 자동 저장 오케스트레이션(dirty 판정 · debounce · 직렬화 · 실패 표면화), 편집 화면의 원본 상주 관리(보이는 페이지와 바이트 예산으로 원본을 올리고 내림 · 진입 검증) | `application/viewmodel`, `application/viewstate`, `application/autosave`, `application/residency` | [Editor Spec](/Specs/editor/docunote-editor-spec) (dispatch · ViewModel 통합 범위, §12 auto-save 협력) |

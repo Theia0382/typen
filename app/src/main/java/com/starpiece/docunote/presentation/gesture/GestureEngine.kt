@@ -8,7 +8,7 @@ package com.starpiece.docunote.presentation.gesture
  * 절대 수행하지 않으며, androidx 타입을 import 하지 않는다. 부작용·경계 변환은 어댑터
  * (`EditorInputLayer`)가 전담한다.
  *
- * 기본 구현은 [process] 본문(전이 규칙 + 충돌 해소)을 제공하는 별도 클래스에서 채워진다.
+ * 기본 구현은 [process] 본문(전이 규칙 + 진행 조작 종료)을 제공하는 별도 클래스에서 채워진다.
  */
 fun interface GestureEngine {
 

@@ -90,6 +90,13 @@ android {
                     logger.lifecycle("단위 테스트 JVM: ${metadata.javaRuntimeVersion} (${metadata.installationPath})")
                 }
 
+                // 소스 게이트(소스 텍스트를 읽는 테스트 — 순수성 게이트 · 결선 게이트)가 읽는 main 소스를 테스트 태스크
+                // 입력으로 배선한다. 바이트코드를 바꾸지 않는 소스 변경(주석 · KDoc)에도 테스트가 최신이 아니게 되어 게이트가
+                // 다시 돈다(stale-pass 차단). 경로는 구성 시점 값이다(configuration cache 직렬화 제약은 아래 gc 주석과 같다).
+                it.inputs.dir(project.layout.projectDirectory.dir("src/main/java"))
+                    .withPropertyName("sourceGateMainSources")
+                    .withPathSensitivity(PathSensitivity.RELATIVE)
+
                 // Heap Dump 자동 생성 (OOM 발생 시)
                 it.jvmArgs(
                     "-XX:+HeapDumpOnOutOfMemoryError",
@@ -220,7 +227,7 @@ dependencies {
     // 기준 프로필 설치 — 프레임 측정의 CompilationMode 가 API 34 이상 기기에서 1.4.0 이상을 요구한다(Compose 전이 판은 1.3.1)
     implementation(libs.androidx.profileinstaller)
 
-    // Navigation Compose (DOCUNOTE-132)
+    // Navigation Compose
     implementation(libs.androidx.navigation.compose)
 
     // Testing

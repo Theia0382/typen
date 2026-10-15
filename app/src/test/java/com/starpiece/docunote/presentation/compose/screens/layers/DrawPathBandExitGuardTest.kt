@@ -364,7 +364,7 @@ class DrawPathBandExitGuardTest : BaseTest() {
         verify(exactly = 0) { hwVm.continueLiveStroke(any()) }
         verify(exactly = 0) { hwVm.endLiveStroke(any(), any(), any()) }
         assertThat(outsideCount).isEqualTo(1)
-        // 손글씨 pre-gate 의 collapseSelectionIfActive 는 게이트와 무관하게 먼저 발화한다.
+        // 잉크 경로의 collapseSelectionIfActive 는 시작 게이트와 무관하게 먼저 발화한다.
         verify(exactly = 1) { editorVm.collapseSelectionIfActive() }
     }
 
@@ -395,7 +395,7 @@ class DrawPathBandExitGuardTest : BaseTest() {
         verify(exactly = 0) { shapeVm.updateDrawing(any()) }
         verify(exactly = 0) { shapeVm.commitShape() }
         assertThat(outsideCount).isEqualTo(1)
-        // ShapeDrawing pre-gate 는 손글씨 pre-gate 앞이라 collapseSelectionIfActive 를 부르지 않는다.
+        // 도형 그리기 경로는 잉크 경로가 아니라 collapseSelectionIfActive 를 부르지 않는다.
         verify(exactly = 0) { editorVm.collapseSelectionIfActive() }
     }
 
@@ -426,7 +426,7 @@ class DrawPathBandExitGuardTest : BaseTest() {
         // 게이트가 ERASER 분기(try/finally) 진입 앞이라 finally 의 clearEraserCursor 도 도달하지 않는다.
         verify(exactly = 0) { hwVm.clearEraserCursor() }
         assertThat(outsideCount).isEqualTo(1)
-        // 지우개도 handwriting pre-gate 를 거치므로 collapseSelectionIfActive 는 1회 발화한다.
+        // 지우개도 잉크 경로를 거치므로 collapseSelectionIfActive 는 1회 발화한다.
         verify(exactly = 1) { editorVm.collapseSelectionIfActive() }
     }
 
@@ -746,7 +746,7 @@ class DrawPathBandExitGuardTest : BaseTest() {
         transformState: TransformState = TransformState.IDENTITY,
         touch: TouchInjectionScope.() -> Unit
     ) {
-        // EditorInputLayer 손글씨 pre-gate 가 이 레이어에 첫 VM selection read 를
+        // EditorInputLayer 잉크 경로가 이 레이어에 첫 VM selection read 를
         //   만든다. relaxed mock 은 StateFlow<Selection> 반환을 스스로 유도하지 못하므로 여기서
         //   명시 스텁한다.
         val firstParagraphId = (document.pages[0] as PermanentPage).flow.paragraphs.first().id

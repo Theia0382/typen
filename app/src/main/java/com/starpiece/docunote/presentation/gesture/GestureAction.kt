@@ -72,48 +72,14 @@ sealed interface GestureAction {
      */
     data object SelectionDragEnd : GestureAction
 
-    // ── Stroke (단일 신호 — PEN / ERASER 분기는 어댑터 penConfig) ────────────────
+    // ── 그리기 취소 (그리기 진행은 어댑터의 그리기 경로가 소유 — 엔진은 핸드오프의 종료만 낸다) ────────
     /**
-     * 스트로크 시작.
-     *
-     * @property pos 시작 위치 (화면 px)
-     * @property pressure 필압 (0.0 ~ 1.0)
+     * 진행 획 · 지우개 커서 취소 — [GestureState.Handwriting] 에서 2-finger 승격 · 취소 신호가 오면 산출한다(그리기 경로가
+     * 두 번째 손가락에서 진행 상태를 엔진에 넘긴 핸드오프).
      */
-    data class StrokeStart(val pos: PointPx, val pressure: Float) : GestureAction
-
-    /**
-     * 스트로크 이동.
-     *
-     * @property pos 현재 위치 (화면 px)
-     * @property pressure 필압 (0.0 ~ 1.0)
-     */
-    data class StrokeMove(val pos: PointPx, val pressure: Float) : GestureAction
-
-    /** 스트로크 정상 종료. */
-    data object StrokeEnd : GestureAction
-
-    /** 스트로크 취소(2-finger 승격 · 취소 신호 — 진행 stroke 폐기). */
     data object StrokeCancel : GestureAction
 
-    // ── Shape (Stroke 와 대칭: End=commit / Cancel=폐기) ────────────────────────
-    /**
-     * 도형 그리기 시작.
-     *
-     * @property pos 시작 위치 (화면 px)
-     */
-    data class ShapeDrawStart(val pos: PointPx) : GestureAction
-
-    /**
-     * 도형 그리기 이동.
-     *
-     * @property pos 현재 위치 (화면 px)
-     */
-    data class ShapeDrawMove(val pos: PointPx) : GestureAction
-
-    /** 도형 그리기 정상 종료(commit). */
-    data object ShapeDrawEnd : GestureAction
-
-    /** 도형 그리기 취소(2-finger 승격 · 취소 신호 — 진행 도형 폐기). */
+    /** 진행 도형 취소 — [GestureState.ShapeDrawing] 에서 2-finger 승격 · 취소 신호가 오면 산출한다(핸드오프). */
     data object ShapeDrawCancel : GestureAction
 
     // ── Image placement (배치 모드 고스트 끌기: End=확정 / Cancel=고스트만 거둠) ────────────

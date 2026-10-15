@@ -70,7 +70,7 @@ flowchart TB
 | [editor Spec](/Specs/editor/docunote-editor-spec) | 2층 | 편집 동적 동작 — 입력 반영·격상·페이지 삽입/삭제·IME·Undo/Redo·명령 dispatch, Editor 화면 focus 계약, 툴바 탭 패널 정적 구조 계약, 저장 실패 스냅샷 격리 보존·복구 제안 계약 |
 | [export Spec](/Specs/export/docunote-export-spec) | 2층 | PDF 출력 — 출력 포트 계약 · 내보내기마다 조립하는 격리 렌더 스택과 재-layout 렌더 대상 · 페이지 박스 산출 · PDF 생성 시퀀스 · 스레드·실패·취소·자원 처분 |
 | [foundation Spec](/Specs/foundation/docunote-foundation-spec) | 2층 | DI·로깅 기반 — 컨테이너 기동 · 정의 종류별 인스턴스 수명 배치 · 편집 스코프와 앱 수명 코루틴 스코프의 계약 · 이름 붙은 한정자 · 로깅 포트와 그 Android 구현의 빌드별 출력 · 계층별 로깅 수단 |
-| [gesture Spec](/Specs/gesture/docunote-gesture-spec) | 2층 | 포인터 입력의 순수 판정 — 상태 기계·전이표·2-finger 승격·충돌 해소·tap 사슬·입력 모드와 pre-gate, 엔진-어댑터 경계 계약 |
+| [gesture Spec](/Specs/gesture/docunote-gesture-spec) | 2층 | 포인터 입력의 순수 판정 — 상태 기계·전이표·2-finger 승격·진행 조작 종료·tap 사슬·입력 모드와 진입 라우팅, 엔진-어댑터 경계 계약 |
 | [handwriting Spec](/Specs/handwriting/docunote-handwriting-spec) | 2층 | 스트로크 모델과 결정론적 Brush 알고리즘, 손글씨 렌더 |
 | [image Spec](/Specs/image/docunote-image-spec) | 2층 | 이미지 element 모델·원본 · LOD·변형/crop·렌더 |
 | [layout-engine Spec](/Specs/layout-engine/docunote-layout-engine-spec) | 2층 | 레이아웃 계산·EphemeralPage 생성/소멸·격상 atomicity·Hit Test·캐싱 |

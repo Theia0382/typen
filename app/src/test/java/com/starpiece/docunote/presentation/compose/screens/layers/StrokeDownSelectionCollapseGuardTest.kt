@@ -40,25 +40,16 @@ import org.robolectric.annotation.Config
 import com.starpiece.docunote.TestBodies
 
 /**
- * 손글씨 pre-gate 소거 가드 (S1~S4) — 펜 down 은 무엇을 그리기 전에 텍스트 선택을 접는다.
+ * 잉크 스트로크 시작의 선택 접기 가드 (S1~S4) — 펜 down 은 무엇을 그리기 전에 텍스트 선택을 접는다.
  *
- * `EditorInputLayer` 의 손글씨 판정(`isHandwriting`) 직후, 엔진 진입([GestureEngine.process])
- * 이전의 pre-gate 가 `editorViewModel.collapseSelectionIfActive()` 를 무조건 1회 부르는지를
- * 실 [EditorInputLayer] pointerInput pump 로 관측한다. 이 pre-gate 는 page hit·ERASER 판정보다
- * 앞이라 page 밖 펜 down·지우개 drag 시작까지 선택 접기 범위를 1행으로 덮는다.
+ * `EditorInputLayer` 의 진입 라우팅이 엔진 진입 전이로 손글씨 · 지우개 경로를 고르면, 그 경로는 그리기를 시작하기 전에
+ * `editorViewModel.collapseSelectionIfActive()` 를 1회 부른다 — 실 [EditorInputLayer] pointerInput pump 로 관측한다. 이 호출은
+ * 그리기 경로의 page hit · 시작 게이트 · ERASER 분기보다 앞이라 page 밖 펜 down · 지우개 drag 시작까지 선택 접기 범위를 덮는다.
  *
- * S1~S3 세 건 모두 `PointerKind.Touch`(finger-as-pen, `fingerAsPenEnabled = true`) 갈래다 —
- * Compose 테스트 pointer 주입은 `PointerType.Stylus`/`Eraser` 를 만들 수단이 없어 그
- * 두 실제 pointerKind 갈래는 자동 분모 밖이며 실기기 확인으로 넘긴다. S4 는
- * `fingerAsPenEnabled = false` 인 순수 tap 갈래가 이 pre-gate 를 타지 않음을 보이는 대조군이다
- * (아무 down 에나 부르지 않는다).
- *
- * # pre-fix RED
- *
- * pre-gate 삽입 이전(미수정 프로덕션)에서는 `isHandwriting` 분기가 곧장 `firstDown.consume()` →
- * `runStrokePath` 로 진입해 `collapseSelectionIfActive()` 가 0 회 호출됐다 — S1~S3 세 건 모두
- * `Verification failed: call 1 of 1: EditorViewModel(#1).collapseSelectionIfActive()) was not
- * called` 로 RED, S4 는 삽입 전후 모두 0 회로 핀(GREEN)이다.
+ * S1~S3 세 건은 손가락 펜 켬(`fingerAsPenEnabled = true`)의 손가락 down 이다 — 엔진 진입 판정이 손글씨로 보내는 손가락이다.
+ * 스타일러스 · 지우개 입력의 down 이 같은 잉크 경로에서 선택을 접는 것은 `EntryRoutingTest` 가 `MotionEvent` 툴 타입 주입으로
+ * 잰다. S4 는 손가락 펜 꺼짐의 순수 tap 이 엔진 펌프로 가 선택 접기를 부르지 않음을 보이는 대조군이다(아무 down 에나
+ * 부르지 않는다).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, qualifiers = "w1000dp-h1600dp")
@@ -119,7 +110,7 @@ class StrokeDownSelectionCollapseGuardTest : BaseTest() {
         ) { editorViewModel, handwritingViewModel ->
             verify(exactly = 1) { editorViewModel.collapseSelectionIfActive() }
             // page 밖 미도달 증거 — firstHit 이 null 이라 PEN/ERASER 두 갈래 모두 startLiveStroke
-            //   에 이르지 못한다(pre-gate 는 page hit 판정보다 앞이라 여전히 1회 발화).
+            //   에 이르지 못한다(선택 접기는 page hit 판정보다 앞이라 여전히 1회 발화).
             verify(exactly = 0) { handwritingViewModel.startLiveStroke(any(), any()) }
         }
     }
@@ -142,7 +133,7 @@ class StrokeDownSelectionCollapseGuardTest : BaseTest() {
     }
 
     @Test
-    fun `S4 plain tap without finger-as-pen never reaches the stroke pre-gate (control)`() {
+    fun `S4 plain tap without finger-as-pen never reaches the stroke path (control)`() {
         hostAndDown(
             fingerAsPenEnabled = false,
             penConfig = PenConfig(),
@@ -169,7 +160,7 @@ class StrokeDownSelectionCollapseGuardTest : BaseTest() {
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val handwritingViewModel = mockk<HandwritingViewModel>(relaxed = true)
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)
-        // pre-gate 의 디버그 로그 분기가 이 레이어에 첫 VM selection read 를 만든다.
+        // 잉크 경로의 디버그 로그 분기가 이 레이어에 첫 VM selection read 를 만든다.
         val firstParagraphId = (document.pages[0] as PermanentPage).flow.paragraphs.first().id
         every { editorViewModel.selection } returns
             MutableStateFlow(Selection.collapsed(Cursor(firstParagraphId, 0)))

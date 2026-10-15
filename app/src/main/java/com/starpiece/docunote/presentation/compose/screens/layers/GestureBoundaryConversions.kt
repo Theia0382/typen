@@ -47,7 +47,7 @@ fun PointerType.toPointerKind(): PointerKind = when (this) {
  *
  * @param type 첫 down 의 플랫폼 포인터 종류
  * @param buttons 첫 down 프레임의 버튼 상태
- * @return 엔진 · pre-gate 가 쓰는 포인터 종류
+ * @return 엔진 진입 판정과 실행 인자 선택(지우개 끝 설정 · 손가락 판정 추적기)이 쓰는 포인터 종류
  */
 fun resolveInputPointerKind(type: PointerType, buttons: PointerButtons): PointerKind =
     if (type == PointerType.Stylus && buttons.isPrimaryPressed) PointerKind.Eraser else type.toPointerKind()
