@@ -1,5 +1,8 @@
 package com.starpiece.docunote.presentation.compose.screens.editor
 
+import com.starpiece.docunote.presentation.compose.screens.DebugLogViewportWriteObserver
+import com.starpiece.docunote.presentation.compose.screens.LocalViewportWriteObserver
+import com.starpiece.docunote.presentation.compose.screens.ViewportWriteObserver
 import com.starpiece.docunote.data.serializer.OpenMode
 import com.starpiece.docunote.domain.document.body.BodyOrigins
 import java.io.File
@@ -566,6 +569,8 @@ internal object PageNavigationGuardHarness {
      * 로 넘기는 호출부(`CaretFollowScrollGuardTest` L14)가 있어 마지막이어야 한다 — `lifecycleOwner`
      * 는 그 사이 3번째, `onNavigateUp` 은 4번째에 둔다.
      * @param onNavigateUp [EditorScreenHost] 의 위로 이동 콜백(기본 무동작).
+     * @param viewportWriteObserver 편집 캔버스의 뷰포트 기록 수신자(기본 = 프로덕션 DEBUG 로그 sink). writer 기록을 단언하는 가드가
+     *   기록 수집기를 넘긴다.
      *   편집 화면 이탈(앱 바 뒤로가기 등)의 발생 횟수를 관측하려는 호출부가 카운터를 넘긴다.
      */
     fun hostEditor(
@@ -573,6 +578,7 @@ internal object PageNavigationGuardHarness {
         clipboardHost: TextClipboardHost = FailingTextClipboardHost,
         lifecycleOwner: LifecycleOwner? = null,
         onNavigateUp: () -> Unit = {},
+        viewportWriteObserver: ViewportWriteObserver = DebugLogViewportWriteObserver,
         viewCapture: ((View) -> Unit)? = null,
     ): ViewModelStore {
         val store = ViewModelStore()
@@ -592,6 +598,7 @@ internal object PageNavigationGuardHarness {
                     //   InputDispatcher 가 이벤트 시각을 이 축으로 찍으므로 tick 과 move 가 같은 축이 된다
                     //   (기본값 Robolectric SystemClock 은 mainClock 과 함께 전진하지 않는다).
                     LocalUptimeClock provides { composeTestRule.mainClock.currentTime },
+                    LocalViewportWriteObserver provides viewportWriteObserver,
                 ) {
                     if (lifecycleOwner != null) {
                         CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {

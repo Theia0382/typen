@@ -1,5 +1,8 @@
 package com.starpiece.docunote.presentation.compose.screens.editor
 
+import com.starpiece.docunote.presentation.compose.screens.ViewportSkipReason
+import com.starpiece.docunote.presentation.compose.screens.ViewportWriteRecorder
+import com.starpiece.docunote.presentation.compose.screens.ViewportWriter
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -22,7 +25,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowLog
 
 /**
  * 페이지 명령(LAYOUT 적용 · 페이지 삭제) 뒤 화면 유지 — 실 [EditorScreenHost] 조립 위
@@ -34,8 +36,8 @@ import org.robolectric.shadows.ShadowLog
  * 화면 중앙 · 하이라이트다. 첫 장의 용지를 키우거나 첫 장을 지우면 커서 장의 원점이 옮겨져 커서 추종
  * 계기가 생긴다 — caret 은 화면 밖이라 추종이 일어나면 화면이 커서 장으로 이동한다.
  *
- * 화면 유지 요청(앵커 = 첫 장 page-local (200, 300) px)이 있으면 그 프레임에 추종 채록("follow offsetY ")이
- * 없고(규칙 ⑩), 화면은 앵커를 중앙에 둔다 — scale 1 에서 화면 중앙의 content y = offsetY + 높이/2 이므로
+ * 화면 유지 요청(앵커 = 첫 장 page-local (200, 300) px)이 있으면 그 처리의 커서 추종 기록이 화면 유지 요청 미소진
+ * 건너뜀(규칙 ⑩)이고 추종 쓰기가 없으며, 화면은 앵커를 중앙에 둔다 — scale 1 에서 화면 중앙의 content y = offsetY + 높이/2 이므로
  * 기대 offsetY = 앵커 페이지 원점 y + 300 − 높이/2(손계산, 주축 pan 밴드 안).
  *
  * # 오라클 규율
@@ -52,6 +54,8 @@ class ViewportHoldGuardTest : com.starpiece.docunote.BaseTest() {
 
     @get:Rule
     val composeTestRule = createComposeRule()
+
+    private val recorder = ViewportWriteRecorder()
 
     private val anchorXPx = 200L
     private val anchorYPx = 300L
@@ -81,7 +85,7 @@ class ViewportHoldGuardTest : com.starpiece.docunote.BaseTest() {
     private fun setUpScenario(): Scenario {
         val document = PageNavigationGuardHarness.buildStaticDocument(4)
         PageNavigationGuardHarness.startTestKoin(document)
-        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, viewportWriteObserver = recorder)
         val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
         val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
         PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
@@ -118,22 +122,26 @@ class ViewportHoldGuardTest : com.starpiece.docunote.BaseTest() {
         return base to taller
     }
 
-    private fun followLogCount(): Int =
-        ShadowLog.getLogsForTag("EditorCanvas").count { it.msg.startsWith("follow offsetY ") }
+    private fun followWriteCount(): Int = recorder.wrote(ViewportWriter.CARET_FOLLOW).size
+
+    /** 커서 추종이 화면 유지 요청 미소진(규칙 ⑩)으로 건너뛴 기록 수. */
+    private fun followHoldSkipCount(): Int =
+        recorder.skipped(ViewportWriter.CARET_FOLLOW).count { it.reason == ViewportSkipReason.FOLLOW_HOLD_PENDING }
 
     @Test
     fun `LAYOUT 적용 뒤 화면 유지 요청이 있으면 추종하지 않고 앵커를 화면 중앙에 둔다`() {
         val (editorViewModel, viewportRect, document, cursor) = setUpScenario()
         val (base, taller) = tallerFirstPage(document)
 
-        ShadowLog.clear()
+        recorder.clear()
         editorViewModel.applyPageSettingsToCurrentPage(base, taller, viewportHold = firstPageAnchor(document))
         composeTestRule.waitForIdle()
 
         assertWithMessage("전제 — 첫 장에 적용됐다")
             .that((editorViewModel.document.value.pages[0] as PermanentPage).pageSettings).isEqualTo(taller)
         assertWithMessage("커서는 움직이지 않는다").that(editorViewModel.cursor.value).isEqualTo(cursor)
-        assertWithMessage("화면 유지 프레임에 추종 채록이 없어야 한다(규칙 ⑩)").that(followLogCount()).isEqualTo(0)
+        assertWithMessage("화면 유지 처리의 커서 추종은 규칙 ⑩ 으로 건너뛴다").that(followHoldSkipCount()).isEqualTo(1)
+        assertWithMessage("화면 유지 처리에 추종 쓰기가 없어야 한다").that(followWriteCount()).isEqualTo(0)
         val expectedOffsetY = 0f + anchorYPx - viewportRect.height / 2f
         val expectedRootY = viewportRect.top - expectedOffsetY
         assertWithMessage("앵커(첫 장 y 300 px)가 화면 중앙")
@@ -147,18 +155,18 @@ class ViewportHoldGuardTest : com.starpiece.docunote.BaseTest() {
         val (editorViewModel, _, document, _) = setUpScenario()
         val (base, taller) = tallerFirstPage(document)
 
-        ShadowLog.clear()
+        recorder.clear()
         editorViewModel.applyPageSettingsToCurrentPage(base, taller)
         composeTestRule.waitForIdle()
 
-        assertWithMessage("요청 없는 적용은 추종 채록을 남긴다").that(followLogCount()).isGreaterThan(0)
+        assertWithMessage("요청 없는 적용은 추종 쓰기를 남긴다").that(followWriteCount()).isGreaterThan(0)
     }
 
     @Test
     fun `페이지 삭제 뒤 화면 유지 요청이 있으면 커서를 지키고 삭제한 슬롯을 화면 중앙에 둔다`() {
         val (editorViewModel, viewportRect, document, cursor) = setUpScenario()
 
-        ShadowLog.clear()
+        recorder.clear()
         editorViewModel.deletePage(document.pages[0].id, firstPageAnchor(document))
         composeTestRule.waitForIdle()
 
@@ -166,7 +174,8 @@ class ViewportHoldGuardTest : com.starpiece.docunote.BaseTest() {
         assertWithMessage("전제 — 첫 장이 지워졌다").that(after.pages.map { it.id })
             .containsExactly(document.pages[1].id, document.pages[2].id, document.pages[3].id).inOrder()
         assertWithMessage("커서는 지워지지 않은 장에 그대로 남는다").that(editorViewModel.cursor.value).isEqualTo(cursor)
-        assertWithMessage("화면 유지 프레임에 추종 채록이 없어야 한다(규칙 ⑩)").that(followLogCount()).isEqualTo(0)
+        assertWithMessage("화면 유지 처리의 커서 추종은 규칙 ⑩ 으로 건너뛴다").that(followHoldSkipCount()).isEqualTo(1)
+        assertWithMessage("화면 유지 처리에 추종 쓰기가 없어야 한다").that(followWriteCount()).isEqualTo(0)
         // 앵커 페이지가 사라져 평탄 순번 0 — 슬롯을 승계한 장(원래 2 번째 장, 원점 y 0) — 의 y 300 px 가 중앙.
         val expectedOffsetY = 0f + anchorYPx - viewportRect.height / 2f
         val expectedRootY = viewportRect.top - expectedOffsetY

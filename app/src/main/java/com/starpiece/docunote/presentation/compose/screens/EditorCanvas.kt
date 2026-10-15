@@ -67,7 +67,6 @@ import com.starpiece.docunote.domain.document.body.MediaBodyKey
 import com.starpiece.docunote.domain.document.body.MemoryBodyStore
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.findOwnerPageId
-import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.PageId
@@ -78,7 +77,6 @@ import com.starpiece.docunote.domain.editor.isMoveCursorCoordinateUnresolvable
 import com.starpiece.docunote.domain.editor.orderSelectionByDocumentPosition
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
-import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.layout.GraphicsLayerSpec
 import com.starpiece.docunote.domain.layout.LayoutEngine
@@ -109,7 +107,6 @@ import com.starpiece.docunote.presentation.compose.screens.layers.CursorLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.LocalUptimeClock
-import com.starpiece.docunote.presentation.compose.screens.layers.RevealHighlight
 import com.starpiece.docunote.presentation.compose.screens.layers.RevealHighlightLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.SelectionHandleLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.SelectionLayer
@@ -140,7 +137,6 @@ import com.starpiece.docunote.presentation.rendering.retentionBand
 import com.starpiece.docunote.presentation.rendering.InputCoordinateResolver
 import com.starpiece.docunote.presentation.rendering.ShapeRenderer
 import com.starpiece.docunote.presentation.rendering.captureTextViewportAnchor
-import com.starpiece.docunote.presentation.rendering.resolveTextViewportAnchor
 import com.starpiece.docunote.presentation.rendering.ViewportCalculator
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -162,7 +158,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *    소유한다 — 캔버스 콘텐츠는 이 viewport rect 를 넘어 렌더되지 않는다. pan / zoom gesture 흡수는
  *    outer Box 가 보유하지 않는다 —
  *    viewport 변형은 단일 [EditorInputLayer] 펌프가 합류 지점(1-finger Touch pan + 2-finger pinch
- *    zoom + pan)으로 수집해 `onViewportTransform` 콜백으로 본 Composable 의 [TransformState] 를
+ *    zoom + pan)으로 수집해 `onViewportTransform` 콜백으로 뷰포트 중재기([EditorViewportArbiter])의 [TransformState] 를
  *    갱신한다. page scroll 은 [TransformState] (zoom + pan) 단독 SSoT — `verticalScroll` 등 경쟁
  *    path 부재.
  *
@@ -199,8 +195,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *    직접 자식으로 단일 [EditorInputLayer] 가 always-on placement (graphicsLayer 외부 → pointer
  *    event 좌표 = screen space, zoomed). [EditorInputLayer] 의 단일 펌프가 순수 제스처 엔진 판정에
  *    따라 손글씨 / 도형 / 텍스트 tap / element 조작 / viewport 변형으로 routing 한다. viewport 변형
- *    (1-finger Touch pan + 2-finger pinch zoom + pan)은 `onViewportTransform` 콜백으로 본 Composable
- *    의 [TransformState] 를 갱신한다. 좌표 inverse 는
+ *    (1-finger Touch pan + 2-finger pinch zoom + pan)은 `onViewportTransform` 콜백으로 뷰포트 중재기
+ *    ([EditorViewportArbiter])의 [TransformState] 를 갱신한다. 좌표 inverse 는
  *    [InputCoordinateResolver.screenPixelToPageLocalEMU] 의 transformState 인자 cascading 으로 처리.
  *    자신의 [androidx.compose.foundation.layout.fillMaxSize] 그대로 outer Box(viewport) 전체를
  *    hit-test 한다 — content 영역으로 좁히는 별도 치수 modifier 는 두지 않는다.
@@ -223,8 +219,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * 6. **viewport 변형 (1-finger Touch pan + 2-finger pinch zoom + pan) — [EditorInputLayer] 합류.**
  *    pan / zoom gesture 의 수집·판정은 단일 [EditorInputLayer] 펌프가 담당한다. 펌프가 산출한
  *    cascade([TransformState.zoom] → [TransformState.pan] → [ViewportCalculator.constrainTransform])
- *    결과를 `onViewportTransform` 콜백으로 받아 본 Composable 의 [TransformState] 를 갱신하고
- *    동시에 사용자 조작 가드(`userHasTransformed = true`)를 set 한다(gesture write 단일 합류점 —
+ *    결과를 `onViewportTransform` 콜백으로 받아 뷰포트 중재기([EditorViewportArbiter.onGestureTransform])가 [TransformState] 를
+ *    갱신하고 동시에 사용자 조작 가드(`userHasTransformed = true`)를 set 한다(gesture write 단일 합류점 —
  *    이후 split-view 재measure 시 center 재적용 차단). constrainTransform invariant: scale clamp
  *    (MIN_SCALE = 0.25 ~ MAX_SCALE = 4.0) + 축별 pan boundary clamp — 축 역할마다 규칙이 다르다:
  *    주축은 화면 중앙이 문서 주축 범위 안(배율 무관 — page 가장자리가 화면 중앙까지), 교차축은
@@ -585,11 +581,16 @@ fun EditorCanvas(
     val originalBitmapEpoch = screenOriginalBitmaps?.readyEpoch?.collectAsState(context = Dispatchers.Main.immediate)
 
     // 적용 축 — 렌더 · 입력 · 파생이 모두 이 축의 인스턴스를 쓴다. 호스트의 유효 축([pageFlowAxis])과
-    //   다를 수 있는 구간은 전환 프로토콜(아래 전환 writer)이 한 snapshot 에서 축과 변환을 함께 바꾸기
+    //   다를 수 있는 구간은 전환 프로토콜(중재기의 방향 전환 writer)이 한 snapshot 에서 축과 변환을 함께 바꾸기
     //   전까지다. 문서가 바뀌면 유효 축으로 다시 시작한다(`remember(document.id)`) — 새 문서의 초기
     //   배치가 그 축으로 돈다. 장기 effect(`LaunchedEffect(Unit)` · `DisposableEffect`)는 문서 전환으로
     //   새로 만들어진 State 를 놓치지 않도록 아래 `current*` 홀더로 읽는다.
-    var appliedAxis by remember(document.id) { mutableStateOf(pageFlowAxis) }
+    //   적용 축은 문서별 뷰포트 상태([ViewportDocumentState])가 갖고, 변환 · 래치 · 강조 대상은 뷰포트 중재기
+    //   ([EditorViewportArbiter])가 갖는다 — 변환을 쓰는 writer 는 전부 중재기를 거친다(UI 조립 Spec §15.2).
+    val viewportWriteObserver = LocalViewportWriteObserver.current
+    val arbiter = remember { EditorViewportArbiter(viewportWriteObserver) }
+    val documentState = remember(document.id) { ViewportDocumentState(pageFlowAxis) }
+    val appliedAxis = documentState.appliedAxis
     val viewportCalculator = viewportCalculatorFor(appliedAxis)
     val inputCoordinateResolver = inputCoordinateResolverFor(appliedAxis)
     val currentAppliedAxis by rememberUpdatedState(appliedAxis)
@@ -630,7 +631,7 @@ fun EditorCanvas(
     //   [CaretFollowKey] KDoc. `transformState`·`viewportSize` 는 키에 포함하지 않는다 — 포함하면
     //   pan/zoom·리사이즈마다 재평가되어 자기 루프가 생기고, pan/zoom 이 추종을 일으키지 않아야 한다는
     //   요구도 깨진다. `document` 인스턴스는 remember 입력이지만 키 값이 아니다 — 손글씨 stroke 커밋 등
-    //   caret 무관 편집은 같은 키를 다시 내어 추종 effect 를 재시작하지 않는다. 같은 산식을 전환 writer
+    //   caret 무관 편집은 같은 키를 다시 내어 추종 writer 를 다시 돌리지 않는다. 같은 산식을 방향 전환 writer
     //   가 새 축으로 한 번 더 부른다(억제 표지 — 아래 [caretFollowKeyFor]).
     fun caretFollowKeyFor(axis: PageFlowAxis, resolver: InputCoordinateResolver, doc: Document): CaretFollowKey? =
         caretPosition?.let { cp ->
@@ -764,11 +765,11 @@ fun EditorCanvas(
         }
     }
 
-    // TransformState — zoom/pan 흡수 SSoT. [TransformState.IDENTITY] 초기. awaitEachGesture
+    // TransformState — zoom/pan 흡수 SSoT(소유는 뷰포트 중재기 — 이 본문은 읽기만 한다). [TransformState.IDENTITY] 초기. awaitEachGesture
     //   body 의 1-finger Touch panning + 2-finger pinch zoom + pan 의 매 step 직후
     //   viewportCalculator.constrainTransform 로 invariant (scale clamp [MIN_SCALE, MAX_SCALE] +
     //   축별 pan boundary clamp — 상세는 클래스 KDoc 6항 참조) 보장.
-    var transformState by remember { mutableStateOf(TransformState.IDENTITY) }
+    val transformState by arbiter::transformState
 
     // viewport pixel size — onSizeChanged 로 갱신 (Compose layout 결정 후, outer Box 의 외곽 size).
     //   IME 표출로 축소된 **유효** 높이 — 재-clamp·컬링·currentVisiblePageId pivot·추종 여백
@@ -790,31 +791,17 @@ fun EditorCanvas(
     var centerBasisSize by remember { mutableStateOf(IntSize.Zero) }
 
     // 사용자 pan/zoom 발생 여부 가드 — 초기 중앙 정렬 1 회 center 와 사용자 조작 보존을 분리.
-    //   center write 는 false 일 때만 (미조작), gesture write (onViewportTransform) 는 항상 true 로 set.
-    //   center 적용 후 transformState 는 IDENTITY 가 아니므로 변환 값만으로는 미조작 여부를 판정할 수 없다 → 별도 boolean 필수.
-    var userHasTransformed by remember { mutableStateOf(false) }
+    //   center write 는 false 일 때만 (미조작), gesture write (onViewportTransform) 는 항상 true 로 set — 소유는 중재기
+    //   ([EditorViewportArbiter.userHasTransformed]). center 적용 후 transformState 는 IDENTITY 가 아니므로 변환 값만으로는
+    //   미조작 여부를 판정할 수 없다 → 별도 boolean 필수.
+    val userHasTransformed by arbiter::userHasTransformed
 
-    // 커서 추종 스크롤 — 상태 3종. `followArmed` 는 문서(`document.id`)당 첫 non-null
-    //   [caretFollowKey] 관측을 억제하는 arming 가드 — 로드·복구 주입·재생성 프레임은 초기 배치가
-    //   소유하고 추종은 그 이후 caret 변화부터 발화한다([document.id] 키잉으로 문서 전환마다
-    //   자동 재무장). `pointerPlacedCursor` 는 탭으로 배치된 커서를 표시하는 마크(포인터
-    //   배치는 추종 제외) — [onTapDispatchedWithFollowMark] 와 [onTextSelectionDispatchedWithFollowMark]
-    //   가 쓰고(탭·long-press 두 배치 경로) 추종 effect 규칙 3 이 소비한다.
-    //   `currentCursor`/`currentInputMode`/`currentSelectionFragments` 는 장기 effect 의 최신값
-    //   capture (`currentDocument` 등과 동형 — Compose stale closure 표준 함정 회피).
-    //   `currentSelectionFragments` 는 추종 effect 규칙 7 이 소비한다.
-    var followArmed by remember(document.id) { mutableStateOf(false) }
-    var pointerPlacedCursor by remember { mutableStateOf<Cursor?>(null) }
-    // 축 전환 억제 표지 — 전환 writer 가 새 축에서의 추종 키를 남기고, 추종 effect 가 같은 키를
-    //   관측하면 소비하고 write 하지 않는다(규칙 3 의 포인터 배치 마크와 같은 형태). caret 이 첫 page
-    //   가 아니면 주축 원점 성분이 축마다 달라 전환만으로 키가 바뀌는데, 그 재시작이 caret 쪽으로
-    //   뷰포트를 옮기면 "화면 중앙 지점 유지" 가 깨진다. 전환으로 키가 바뀌지 않으면(caret 이 첫 page)
-    //   표지는 그 자리에서 소비되지 않고, 다음 키 변화에서 비교가 어긋나 지워진다 — 정당한 다음 추종을
-    //   삼키지 않는다.
-    var axisSwitchFollowMark by remember { mutableStateOf<CaretFollowKey?>(null) }
+    // 커서 추종 스크롤의 상태(문서당 arming · 포인터 배치 마크 · 축 전환 억제 표지)는 중재기 · 문서별 상태가 갖는다 —
+    //   탭 · long-press 두 배치 경로가 [EditorViewportArbiter.markPointerPlaced] 로 마크를 남긴다.
+    //   `currentCursor`/`currentInputMode` 는 장기 콜백의 최신값 capture (`currentDocument` 등과 동형 — Compose stale closure
+    //   표준 함정 회피).
     val currentCursor by rememberUpdatedState(cursor)
     val currentInputMode by rememberUpdatedState(inputMode)
-    val currentSelectionFragments by rememberUpdatedState(selectionFragments)
 
     // 세션 활성 축의 fresh read — EditorInputLayer 로 내려가는 imeSessionActiveProvider 가
     //   재컴포지션 지연 없이 매 tap 시점 최신 값을 본다(재개 tap 판정, editor Spec §11.1).
@@ -854,14 +841,6 @@ fun EditorCanvas(
     var selectionDragActive by remember { mutableStateOf(false) }
     val currentSelectionDragActive by rememberUpdatedState(selectionDragActive)
 
-    // 되돌림(Undo/Redo) 지점 노출 요청의 fresh read — 추종 effect 규칙 ⑨가 진행 중
-    //   미소진 요청을 관측하는 데 쓴다(currentCursor 등과 동형, Compose stale closure 표준 함정
-    //   회피). 요청 자체의 소비는 아래 별도 keyed effect(reveal effect)가 전담한다.
-    val currentRevealRequest by rememberUpdatedState(revealRequest)
-
-    // 페이지 명령 뒤 화면 유지 요청의 fresh read — 추종 effect 규칙 ⑩이 미소진 요청을 관측하는 데
-    //   쓴다(currentRevealRequest 와 동형). 소비는 아래 별도 keyed effect(hold effect)가 전담한다.
-    val currentViewportHoldRequest by rememberUpdatedState(viewportHoldRequest)
 
     // ============================================================================
     // 선택 핸들 anchor provider — hoist 된 [selectionFragments] 가 아니라 홀더 경유 **같은
@@ -898,7 +877,7 @@ fun EditorCanvas(
         val after = editorViewModel?.cursor?.value
         val landedByCollapse = editorViewModel?.lastOutcome?.value?.isMoveCursorCoordinateUnresolvable() == true
         if (after != null && after != currentCursor && !landedByCollapse) {
-            pointerPlacedCursor = after
+            arbiter.markPointerPlaced(after)
         }
         onTapDispatched()
     }
@@ -915,7 +894,7 @@ fun EditorCanvas(
     val onTextSelectionDispatchedWithFollowMark: () -> Unit = {
         val after = editorViewModel?.cursor?.value
         if (after != null && after != currentCursor) {
-            pointerPlacedCursor = after
+            arbiter.markPointerPlaced(after)
         }
         onTextSelectionDispatched()
     }
@@ -950,13 +929,6 @@ fun EditorCanvas(
     val nodeFitBoxWidthPx = ContentCanvasNodeExtentBudget.clampNodeExtentPx(fitBoxPx.first)
     val nodeFitBoxHeightPx = ContentCanvasNodeExtentBudget.clampNodeExtentPx(fitBoxPx.second)
 
-    // 문서 전환 reset — document.id 변경 시에만 가드 초기화 (SRP: 가드 reset 전담).
-    //   .id 키잉 — document 객체는 편집마다 StateFlow 재방출로 인스턴스 교체되므로 객체 키잉 금지
-    //   (편집마다 false reset 시 pan 후 한 글자 입력으로 재center → 조작 소실). 문서별 1 회 center 보장.
-    LaunchedEffect(document.id) {
-        userHasTransformed = false
-    }
-
     // 장기 effect 의 최신값 capture — LaunchedEffect(Unit) 는 첫 컴포지션의 lambda closure 를
     //   영속 보유하므로, 재컴포지션마다 바뀌는 비-State 입력 (document / dpi / crossExtentPx /
     //   viewportCalculator) 을 그대로 capture 하면 stale 값에 고착된다 (Compose 표준 함정).
@@ -968,17 +940,33 @@ fun EditorCanvas(
     //   별도 wrapping 불필요. (`currentDocument` 홀더는 위에서 선언 — 핸들 anchor provider 도 공유)
     val currentDpi by rememberUpdatedState(dpi)
     val currentCrossExtentPx by rememberUpdatedState(crossExtentPx)
-    val currentViewportCalculator by rememberUpdatedState(viewportCalculator)
 
-    // 초기 배치 writer 가 마지막으로 commit 한 트리거의 보관소 — 문서마다 새로 만들어지며(문서
-    //   전환 시 이전 commit 은 새 문서와 무관), commit 전에는 비어 있다. 아래 페이지 점프·추종·
-    //   되돌림 세 기준값 분기가 [InitialPlacementBaseDecision] 을 통해 읽는다(키 재시작형
-    //   effect 라 발화 시점 문서의 보관소를 본다). 초기 배치 writer 는 `LaunchedEffect(Unit)`
-    //   장기 effect 라 첫 컴포지션의 보관소를 붙잡지 않도록 홀더([currentInitialPlacementCommit])로
-    //   읽는다 — 붙잡으면 문서 전환 뒤 commit 이 옛 문서 보관소로 가고 새 문서 보관소는 계속 비어,
-    //   세 분기가 매번 재산출로 떨어진다.
-    val initialPlacementCommit = remember(document.id) { InitialPlacementCommitHolder() }
-    val currentInitialPlacementCommit by rememberUpdatedState(initialPlacementCommit)
+    // writer 의 처리 시점 입력 — composition 값. 처리 효과와 초기 배치 수집이 진입 시점에 홀더에서 한 번 읽는다. viewport 크기 ·
+    //   초기 배치 기준 크기는 측정 단계에서 바뀌는 State 라 읽는 순간의 값을 람다로 넘긴다.
+    val currentWriterContext by rememberUpdatedState(
+        ViewportWriterContext(
+            document = document,
+            dpi = dpi,
+            appliedAxis = appliedAxis,
+            viewportCalculator = viewportCalculator,
+            viewportCalculatorFor = viewportCalculatorFor,
+            inputCoordinateResolverFor = inputCoordinateResolverFor,
+            caretFollowKeyFor = ::caretFollowKeyFor,
+            viewportSize = { viewportSize },
+            centerBasisSize = { centerBasisSize },
+            crossExtentPx = crossExtentPx,
+            restoreAnchor = restoreAnchor,
+            layoutEngine = layoutEngine,
+            cursor = cursor,
+            inputMode = inputMode,
+            selectionFragmentsEmpty = selectionFragments.isEmpty(),
+            selectionDragActive = selectionDragActive,
+        )
+    )
+
+    // 문서별 뷰포트 상태 홀더 — 초기 배치 수집은 `LaunchedEffect(Unit)` 장기 effect 라 첫 컴포지션의 상태를 붙잡지 않도록
+    //   홀더로 읽는다(붙잡으면 문서 전환 뒤 commit 이 옛 문서로 가고, 점프 · 추종 · 되돌림의 기준값 분기가 매번 재산출로 떨어진다).
+    val currentDocumentState by rememberUpdatedState(documentState)
 
     // 측정 트리거 + 1 회 중앙 정렬 center (SRP: center 적용 전담).
     //   snapshotFlow 다값 관찰 — viewportSize.width / viewportSize.height / 교차축 크기 / 적용 축 /
@@ -1007,168 +995,46 @@ fun EditorCanvas(
         }
             .distinctUntilChanged()
             .collect { trigger ->
-                // 가드 4-조건 fresh read (collect 본문 — distinct 통과 후 가드 상태 평가).
-                //   차단된 트리거도 방출은 되어 distinct 상태가 정확히 진행 (filter 미사용).
-                if (CenterTriggerDecision.shouldCenter(
-                        viewportWidth = trigger.viewportWidth,
-                        viewportHeight = trigger.viewportHeight,
-                        crossExtentPx = trigger.crossExtentPx,
-                        userHasTransformed = trigger.userHasTransformed
-                    )
-                ) {
-                    // center write — 콜백 (onViewportTransform) 미경유 직접 set (self-trip 차단).
-                    //   콜백 경유 시 가드를 true 로 self-trip → split-view / 문서 swap 재center 1 회로 소진.
-                    //   가드는 set 안 함 → false 복귀 / 문서 swap 재center 보존.
-                    //   최신 스냅샷 (currentDocument/currentDpi/currentViewportCalculator) 사용 —
-                    //   swap 후에도 새 문서 기준 center 산식.
-                    //   viewportSize = centerBasisSize(basis 기준 fit·offset 산출) →
-                    //   그 결과를 다시 viewportSize = viewportSize(유효 높이)로 clamp 합성한다 —
-                    //   computeInitialTransform 내부도 constrainTransform 으로 끝나므로 그
-                    //   내부 clamp 밴드까지 basis 가 아닌 유효 밴드로 맞춘다. imeShrinkPx()==0
-                    //   이면 centerBasisSize==viewportSize 라 이 합성은 항등 연산이다.
-                    val centered = currentViewportCalculator.constrainTransform(
-                        document = currentDocument,
-                        transformState = currentViewportCalculator.computeInitialTransform(
-                            document = currentDocument,
-                            viewportSize = centerBasisSize,
-                            dpi = currentDpi,
-                            anchor = currentRestoreAnchor
-                        ),
-                        viewportSize = viewportSize,
-                        dpi = currentDpi
-                    )
-                    if (BuildConfig.DEBUG) {
-                        // 실기기 판정(IME 표출 구간 배율 불변)의 채록 근거 — basis 가
-                        //   축소 전후 상수인지, 그 결과 fit(scale) 이 흔들리지 않는지를 직접 남긴다.
-                        Log.d(
-                            "EditorCanvas",
-                            "center basis=(${centerBasisSize.width},${centerBasisSize.height}) " +
-                                "shrink=${centerBasisSize.height - viewportSize.height} fit=${centered.scale}"
-                        )
-                        // 복원 배치 commit 채록 — page# 는 앵커에 저장된 순번을 그대로 남긴다(해상은
-                        //   ViewportManagerImpl 한 곳 — 로그를 위해 해상 사본을 만들지 않는다). 이
-                        //   commit 이 곧 복원 배치다(fit-whole 을 먼저 commit 하는 경로가 없다). 두 축을
-                        //   다 싣는다 — 좌우 배치의 주축은 X 라 세로 성분만으로는 복원을 판정할 수 없다.
-                        //   축은 같은 collect 의 currentViewportCalculator 와 같은 시점 값으로 읽는다.
-                        currentRestoreAnchor?.let { anchor ->
-                            Log.d(
-                                "EditorCanvas",
-                                "restore anchor page#=${anchor.pageIndex + 1} " +
-                                    "id=${anchor.pageId.raw.take(8)} axis=$currentAppliedAxis " +
-                                    "x=${anchor.point.x} y=${anchor.point.y} " +
-                                    "fit=${centered.scale} offsetX=${centered.offsetX} offsetY=${centered.offsetY}"
-                            )
-                        }
-                    }
-                    transformState = centered
-                    currentInitialPlacementCommit.last = trigger
-                }
+                // 가드 · center write · commit 은 중재기가 한다(distinct 통과 후 가드 상태 평가 — 차단된 트리거도 방출은 되어
+                //   distinct 상태가 정확히 진행). center write 는 래치를 세우지 않는다 — 세우면 split-view · 문서 swap 재center 가
+                //   1 회로 소진된다.
+                arbiter.onInitialPlacementTrigger(trigger, currentDocumentState, currentWriterContext)
             }
     }
 
-    // 직전 문서 교차축 크기 보관소 — 문서마다 **현재 크기로 seed** 한다(재-clamp effect 아래).
-    //   보관소를 null 로 시작하거나 문서 키 없이 두면, 높이·폭이 우연히 같은 두 문서를 오갈 때
-    //   effect 가 재발화하지 않아 새 문서의 첫 교차축 크기 변화에서 중심축 보정이 한 번 누락된다.
-    //   composition 에서 읽지 않는 순수 보관소(State 아님)라 재구성 유발이 없다.
-    val reclampWidthBasis = remember(document.id) {
-        ContentWidthBasisHolder(ContentWidthBasis(document.id, dpi, appliedAxis, crossExtentPx))
+    // 재-clamp 의 직전 교차축 크기 보관소 seed — 문서별 상태를 만든 composition 에서 현재 크기로 한 번 채운다
+    //   ([ViewportDocumentState.seedReclampBasis]). composition 에서 읽지 않는 보관소라 재구성 유발이 없다.
+    remember(documentState) {
+        documentState.seedReclampBasis(ContentWidthBasis(document.id, dpi, appliedAxis, crossExtentPx))
     }
 
-    // 방향 전환 writer — 호스트의 유효 축([pageFlowAxis])이 적용 축과 다르면 옛 축 인스턴스로 화면 중앙
-    //   지점을 캡처하고, 새 축 인스턴스가 그 지점을 화면 중앙에 두는 변환(배율 유지)을 산출해 적용 축 ·
-    //   변환 · 사용자 변형 래치 · 추종 억제 표지를 한 번에 쓴다 — 코루틴 안 연속 쓰기라 다음 재구성은
-    //   네 값을 함께 본다("새 축 + 옛 변환" 프레임 없음). 키에 문서 id 를 둔 이유: 문서 전환으로 적용 축
-    //   State 가 새로 만들어지므로(`remember(document.id)`) 옛 State 를 붙잡은 채 남지 않게 한다 —
-    //   문서 전환 프레임은 적용 축이 이미 유효 축으로 다시 시작해 무동작이다.
-    //   캡처가 null(측정 전 · 빈 문서)이면 축만 바꾼다 — 그 상태의 배치는 초기 배치 writer 와 재-clamp
-    //   가 새 축으로 맡는다. 선언 위치는 재-clamp effect 앞이다 — 적용 축 키로 재발화하는 재-clamp 는
-    //   전환 결과를 입력으로 받고, 그 결과는 이미 clamp 를 지나 항등이다.
-    LaunchedEffect(pageFlowAxis, document.id) {
-        val previousAxis = appliedAxis
-        val nextAxis = pageFlowAxis
-        if (nextAxis == previousAxis) return@LaunchedEffect
-        val anchor = inputCoordinateResolverFor(previousAxis).captureViewportAnchor(
-            document = currentDocument,
-            transformState = transformState,
-            viewportSize = viewportSize,
-            dpi = currentDpi
+    // 뷰포트 writer 처리 — 문서 전환 래치 초기화 · 방향 전환 · 재-clamp · 페이지 점프 · 커서 추종 · 되돌림 노출 · 화면 유지의
+    //   발화 키 전부를 한 값으로 묶어 이 effect 하나의 키로 두고, 중재기가 키가 바뀐 writer 만 [ViewportWriter] 순서로 실행한다
+    //   (UI 조립 Spec §15.2 · Renderer Spec §11.9.1). 변환 · 래치는 키가 아니다 — 제스처 · center write 는 이 effect 를 재시작하지
+    //   않는다(120Hz). 초기 배치 수집(위 `LaunchedEffect(Unit)`)과 제스처는 이 순서 밖이다.
+    val writerInputs = ViewportWriterInputs(
+        documentId = document.id,
+        pageFlowAxis = pageFlowAxis,
+        appliedAxis = appliedAxis,
+        cumulativeContentHeightPx = cumulativeContentHeightPx,
+        cumulativeContentWidthPx = cumulativeContentWidthPx,
+        viewportSize = viewportSize,
+        pageJumpRequest = pageJumpRequest,
+        caretFollowKey = caretFollowKey,
+        revealRequest = revealRequest,
+        viewportHoldRequest = viewportHoldRequest,
+    )
+    LaunchedEffect(writerInputs) {
+        arbiter.onWriterInputs(
+            inputs = writerInputs,
+            documentState = documentState,
+            context = currentWriterContext,
+            callbacks = ViewportWriterCallbacks(
+                onPageJumpHandled = onPageJumpHandled,
+                onRevealHandled = onRevealHandled,
+                onViewportHoldHandled = onViewportHoldHandled,
+            ),
         )
-        if (anchor == null) {
-            appliedAxis = nextAxis
-            return@LaunchedEffect
-        }
-        val switched = viewportCalculatorFor(nextAxis).computeAnchorCenteredTransform(
-            document = currentDocument,
-            anchor = anchor,
-            scale = transformState.scale,
-            viewportSize = viewportSize,
-            dpi = currentDpi
-        )
-        if (BuildConfig.DEBUG) {
-            // 실기기 판정(전환 전후 화면 중앙 page · 배율 유지)의 채록 근거.
-            Log.d(
-                "EditorCanvas",
-                "axis switch $previousAxis→$nextAxis anchor page#=${anchor.pageIndex + 1} point=${anchor.point} " +
-                    "scale=${transformState.scale}→${switched.scale} " +
-                    "offset (${transformState.offsetX},${transformState.offsetY})→(${switched.offsetX},${switched.offsetY})"
-            )
-        }
-        axisSwitchFollowMark = caretFollowKeyFor(nextAxis, inputCoordinateResolverFor(nextAxis), currentDocument)
-        appliedAxis = nextAxis
-        transformState = switched
-        userHasTransformed = true
-    }
-
-    // 재-clamp write effect — 문서·viewport 기하 변화 시 transform 을 clamp 밴드 안으로 정정 (renderer Spec §11.9.1).
-    //   키 = clamp 밴드 산출 입력의 완전집합 4개 (cumulative 2산출 + viewportSize + 적용 축과 1:1).
-    //   적용 축이 키인 이유: page 가 한 장이면 두 축의 누적 치수가 같아(상하 (최대 폭, 높이 합) = 좌우
-    //   (폭 합, 최대 높이)) 방향 전환이 누적 치수로는 재발화를 일으키지 않는다 — 그러면 아래 직전 교차축
-    //   크기 보관소가 옛 축 스냅숏으로 남아 다음 교차축 크기 변화의 중심축 보정이 한 번 빠진다.
-    //   transformState 는 키가 아니다 — 제스처·center·pageJump write 는 effect 를 재발화시키지 않는다 (120Hz).
-    //   userHasTransformed 는 읽기만 한다 — 중심축 보존 보정(ContentWidthReclampDecision)의 게이트다.
-    //   CenterTrigger/shouldCenter 는 재사용 불가(주축 기하 미보유 + !userHasTransformed 게이트) →
-    //   별도 키 effect 로 분리한다(clamp 는 매 발화 무조건, 중심축 보정만 술어로 가른다).
-    //   키 변화로 재시작하는 뷰포트 writer effect 중 방향 전환 writer(바로 위) 다음 선언 — 전환으로 누적
-    //   치수 · 적용 축이 바뀌어 재발화하면 전환 결과를 입력으로 받고(clamp 항등), 아래 페이지 점프·추종·
-    //   되돌림 노출 effect 는 이 effect 가 먼저 commit 한 변환을 fresh read 하는 순서를 전제한다. 위의
-    //   초기 center 수집 effect(`LaunchedEffect(Unit)` 의 `CenterTrigger` 수집)는 앞에 선언되지만
-    //   이 순서 밖이다.
-    LaunchedEffect(cumulativeContentHeightPx, cumulativeContentWidthPx, viewportSize, appliedAxis) {
-        // 문서 교차축 크기 변화 시 확대 상태의 교차축 중심축을 고정한다 — CenterTrigger 재-fit 과의
-        //   이중 적용은 `userHasTransformed=false` 구간을 배제하는 술어가 effect 실행 순서와
-        //   무관하게 막는다(그 구간은 CenterTrigger 가 절대값을 쓴다).
-        val previous = reclampWidthBasis.last
-        val current = ContentWidthBasis(currentDocument.id, currentDpi, currentAppliedAxis, currentCrossExtentPx)
-        reclampWidthBasis.last = current
-        // 위 CenterTrigger 수집 effect 의 center write(`transformState = centered`)와 동형의
-        //   직접 set — 콜백(onViewportTransform) 미경유 (self-trip 차단).
-        transformState = if (
-            ContentWidthReclampDecision.keepsCenterAxis(previous, current, userHasTransformed)
-        ) {
-            val before = transformState
-            val kept = currentViewportCalculator.constrainTransformKeepingCenterAxis(
-                document = currentDocument,
-                transformState = transformState,
-                previousCrossExtentPx = previous!!.crossExtentPx,
-                viewportSize = viewportSize,
-                dpi = currentDpi
-            )
-            if (BuildConfig.DEBUG) {
-                Log.d(
-                    "EditorCanvas",
-                    "reclamp keep-axis ${current.axis} cross ${previous.crossExtentPx}→${current.crossExtentPx} " +
-                        "offset (${before.offsetX},${before.offsetY})→(${kept.offsetX},${kept.offsetY})"
-                )
-            }
-            kept
-        } else {
-            currentViewportCalculator.constrainTransform(
-                document = currentDocument,
-                transformState = transformState,
-                viewportSize = viewportSize,
-                dpi = currentDpi
-            )
-        }
     }
 
     // 가시 [PageViewport] list — culling 의 주축 offset 은 [transformState] 에서 읽는다
@@ -1340,295 +1206,6 @@ fun EditorCanvas(
         onDispose { currentOnViewportAnchorProviderChanged(null) }
     }
 
-    // 사이드바 → 뷰포트 하향 요청 소비 — 페이지 점프 (단발 요청 이벤트, 주축 중앙 배치 · 교차축 보존).
-    //   요청 State 하향 + 처리 콜백 상향 프로토콜 (selectedElementContextMenuRequest 동형).
-    //   측정 게이트: viewportSize 가 아직 0(width 또는 height)이면 보류한다(clear 하지 않음) —
-    //   CenterTriggerDecision.shouldCenter 와 동일 측정 조건(width>0 && height>0)을 공유한다.
-    //   viewportSize 는 State 이므로 측정 완료 시 key 재발화로 자동 재시도한다 — snapshotFlow
-    //   불요(본 effect 는 key 재시작형이라 stale 이 원천 불가).
-    //   base 분기: [InitialPlacementBaseDecision] 이 현재 변환을 쓸지(사용자 조작 후, 또는
-    //   초기 배치 writer 의 마지막 commit 이 지금 트리거와 여전히 같을 때) 초기 배치를
-    //   재산출할지(첫 commit 전, 또는 commit 이후 기준 입력이 바뀌었을 때) 가른다 — center
-    //   write 가 아직 진행되지 않은 상태에서 첫 점프가 발생해도(첫 렌더 직후부터 키 입력이
-    //   가능하므로 일어날 수 있다) 초기 중앙 정렬이 소실되지 않는다. 재산출 분기의
-    //   viewportSize 인자는 [centerBasisSize](IME 이전 측정 크기)다 — center write 가 commit
-    //   하는 기준 transform 과 동일 basis 여야 한다.
-    LaunchedEffect(pageJumpRequest, viewportSize) {
-        val request = pageJumpRequest ?: return@LaunchedEffect
-        if (viewportSize.width <= 0 || viewportSize.height <= 0) return@LaunchedEffect
-        val currentTrigger = CenterTrigger(
-            viewportWidth = centerBasisSize.width,
-            viewportHeight = centerBasisSize.height,
-            crossExtentPx = currentCrossExtentPx,
-            axis = currentAppliedAxis,
-            userHasTransformed = false,
-            documentId = currentDocument.id
-        )
-        val base = if (
-            InitialPlacementBaseDecision.usesCurrentTransform(
-                userHasTransformed = userHasTransformed,
-                committed = initialPlacementCommit.last,
-                current = currentTrigger
-            )
-        ) {
-            transformState
-        } else {
-            currentViewportCalculator.computeInitialTransform(
-                document = currentDocument,
-                viewportSize = centerBasisSize,
-                dpi = currentDpi,
-                anchor = currentRestoreAnchor
-            )
-        }
-        transformState = currentViewportCalculator.computePageJumpTransform(
-            document = currentDocument,
-            targetPageId = request,
-            currentTransform = base,
-            viewportSize = viewportSize,
-            dpi = currentDpi
-        )
-        // 페이지 점프의 center write 도 사용자 변형과 동급으로 처리한다 — 콜백(onViewportTransform)
-        //   미경유 직접 set 이므로 self-trip 이 없다 — 점프는 gesture 경로가 아니다.
-        userHasTransformed = true
-        onPageJumpHandled()
-    }
-
-    // 커서 추종 스크롤 — [caretFollowKey] 재시작형 keyed effect.
-    //   선언 순서 = 재-clamp(위 `LaunchedEffect(cumulativeContentHeightPx, …)`) → 페이지 점프
-    //   (위 `LaunchedEffect(pageJumpRequest, …)`) → 추종(본 effect) — 같은 프레임 write 순서를
-    //   고정한다(renderer Spec §20.3 출발점 무관성: 정렬 결과는 출발 offsetY 와 무관하므로
-    //   순서와 무관하게 최종값이 수렴한다). `transformState` 는 effect 본문에서 fresh read 만
-    //   하고 key 에는 포함하지 않는다 — 포함하면 write 가 재발화를 유발해 자기 루프가 된다.
-    //
-    //   무동작 규칙 10종(순서대로) — 1: 키 미해상(caret 미해상) 2: 문서당 첫 non-null 관측(arming,
-    //   로드·복구·재생성 프레임은 초기 배치 소유) 3: 포인터 배치 커서(소진은 규칙 1 통과 뒤
-    //   — 키가 non-null 로 관측된 프레임에서만 마크를 소비해야 모드 전환·문서 전이창의 중간 null
-    //   이 마크를 조용히 삼키는 경로와, 마크가 무한 존속해 같은 커서의 정당한 후속 rect 변화까지
-    //   억제하는 경로를 모두 피한다. 축 전환 억제 표지도 같은 자리에서 같은 방식으로 소비한다 —
-    //   [axisSwitchFollowMark]) 4: 비-TextInput 모드(발화는 TextInput 한정이나
-    //   [caretPosition] 해상 자체는 모드 무관 상시다) 5: viewport 미측정 6: 산출된 target 이 base
-    //   와 동일(두 축 모두 여백 밴드 안, 또는 pan 경계가 정렬 목표를 현재 값으로 되돌림 — 예: 교차축 중앙
-    //   수렴 — write 0·래치 0.
-    //   동일값에 래치를 세우면 이후 split-view 재measure 의 초기 center 가 영구 소진된다)
-    //   7: 선택 활성 프레임(비-collapsed 선택 하이라이트가 보이는 프레임은 caret·선택
-    //   하이라이트 동시 표시 차단 게이트로 caret 이 그려지지 않으므로 추종의 시각 목표가 없다. 술어는 `selectionFragments` 다 — caret
-    //   비표시 조건은 `selectionFragments.isNotEmpty() ∪ !imeSessionActive` 다 — 추종 억제
-    //   술어와 동연이 아니다. 세션 비활성은 추종 억제 조건이 **아니다** — 비활성 중 Undo/Redo 로 caret 이
-    //   이동하면 추종은 그대로 발화한다(AppBar Undo 와 동형)). 8: 선택 드래그 진행 프레임
-    //   (`selectionDragActive` — 핸들을 잡아 끄는 동안은 focus 가 매 프레임 이동해도 시각 목표가
-    //   드래그 자체이지 caret 추종이 아니다. release 로 내려가면 다음 caretFollowKey 갱신부터
-    //   다시 발화한다). 9: 되돌림(Undo/Redo) 지점 노출 요청 미소진 프레임(그 프레임의 뷰포트
-    //   배치는 reveal effect 한 경로만 소유한다 — reveal effect(아래, 본 effect 바로 뒤에 선언)가
-    //   같은 프레임에 되돌림 밴드로 이동하므로, 추종이 먼저 caret 밴드로 write 하면 두 목표가
-    //   경합한다. 술어는 `currentRevealRequest`(fresh read) — reveal effect 가 같은 프레임에
-    //   `onRevealHandled()` 로 소진하므로 억제는 되돌림 프레임 1개에 한정된다).
-    //   10: 페이지 명령(삭제 · LAYOUT 적용) 화면 유지 요청 미소진 프레임(그 명령이 커서 좌표를 옮겨도
-    //   — 커서 장보다 앞 장의 삭제 · 용지 변경으로 커서 장 원점이 이동 — 화면은 명령 전 화면 중앙
-    //   자리에 남는다, ADR-0234. 그 프레임의 배치는 hold effect(아래, reveal effect 뒤에 선언) 한
-    //   경로만 소유한다. 술어는 `currentViewportHoldRequest`(fresh read) — hold effect 가 같은 프레임에
-    //   `onViewportHoldHandled()` 로 소진하므로 억제는 명령 프레임 1개에 한정된다. ViewModel 은 다음
-    //   dispatch 진입 때도 미소진 요청을 지운다).
-    //   규칙 1~6 의 순서는 규범이고 7 · 8 · 9 · 10 은 그 뒤에 둔다 — 규칙 6 이 순수
-    //   산출(write 0)이므로 그 뒤에 두어도 write 도달 여부는 바뀌지 않는다.
-    //   ⑨ · ⑩ 을 아래 `BuildConfig.DEBUG` 채록 블록보다 **앞**에 두는 배치는 임의 선택이 아니다 —
-    //   `"follow offsetY "` 채록은 추종이 write 에 도달했는지의 유일한 외부 관측점이라, ⑨ 를
-    //   채록 뒤에 두면 skip 프레임에도 로그가 남아 그 관측이 무너진다(가드
-    //   `UndoRevealGuardTest` 의 G-R9 leg ②가 이 로그의 부재로 ⑨ 를 단독 판별한다).
-    LaunchedEffect(caretFollowKey) {
-        val pointerOrigin = pointerPlacedCursor != null && pointerPlacedCursor == currentCursor
-        val axisSwitchOrigin = axisSwitchFollowMark != null && axisSwitchFollowMark == caretFollowKey
-        val key = caretFollowKey ?: return@LaunchedEffect                              // 규칙 1
-        pointerPlacedCursor = null                                                     // 마크 소진(규칙 1 뒤)
-        axisSwitchFollowMark = null                                                    // 전환 표지 소진(같은 자리)
-        if (!followArmed) {
-            followArmed = true
-            return@LaunchedEffect                                                      // 규칙 2
-        }
-        if (pointerOrigin) return@LaunchedEffect                                       // 규칙 3
-        if (axisSwitchOrigin) return@LaunchedEffect                                    // 규칙 3 (축 전환)
-        if (currentInputMode !is InputMode.TextInput) return@LaunchedEffect            // 규칙 4
-        if (viewportSize.width <= 0 || viewportSize.height <= 0) return@LaunchedEffect // 규칙 5
-        // base 분기 — [InitialPlacementBaseDecision]: 초기 배치 writer 의 마지막 commit 이 지금
-        //   트리거와 여전히 같으면 화면에 보이는 현재 변환을 그대로 쓰고(재산출은 문서 구조가
-        //   그 사이 바뀌었을 때 다른 값을 낼 수 있어 "화면에 보이지 않는 기준값" 이 될 위험이
-        //   있다), 다르면 재산출한다. 재산출 분기의 viewportSize 인자는 [centerBasisSize](IME
-        //   이전 측정 크기)다 — center write 가 commit 하는 기준 transform 과 동일 basis 여야 한다.
-        val currentTrigger = CenterTrigger(
-            viewportWidth = centerBasisSize.width,
-            viewportHeight = centerBasisSize.height,
-            crossExtentPx = currentCrossExtentPx,
-            axis = currentAppliedAxis,
-            userHasTransformed = false,
-            documentId = currentDocument.id
-        )
-        val base = if (
-            InitialPlacementBaseDecision.usesCurrentTransform(
-                userHasTransformed = userHasTransformed,
-                committed = initialPlacementCommit.last,
-                current = currentTrigger
-            )
-        ) {
-            transformState
-        } else {
-            currentViewportCalculator.computeInitialTransform(
-                document = currentDocument,
-                viewportSize = centerBasisSize,
-                dpi = currentDpi,
-                anchor = currentRestoreAnchor
-            )
-        }
-        val target = currentViewportCalculator.computeBringIntoViewTransform(
-            document = currentDocument,
-            pageId = key.pageId,
-            rectPageLocal = key.rect,
-            currentTransform = base,
-            viewportSize = viewportSize,
-            dpi = currentDpi
-        )
-        if (target == base) return@LaunchedEffect                                      // 규칙 6
-        if (currentSelectionFragments.isNotEmpty()) return@LaunchedEffect              // 규칙 7
-        if (currentSelectionDragActive) return@LaunchedEffect                          // 규칙 8
-        if (currentRevealRequest != null) return@LaunchedEffect                        // 규칙 9
-        if (currentViewportHoldRequest != null) return@LaunchedEffect                  // 규칙 10
-        if (BuildConfig.DEBUG) {
-            // offsetX 는 실기기 판정(두 축 최소 이동)의, scale/vpH 는 실기기 판정(IME 축소 구간에서 배율
-            //   불변)의 채록 근거다. 접두 "follow offsetY " 와 그 뒤 첫 값(기준 offsetY)은 가드가 파싱한다.
-            //   scale 은 이 프레임에 commit 되는 target.scale, vpH 는 유효(축소) viewportSize.height.
-            Log.d(
-                "EditorCanvas",
-                "follow offsetY ${base.offsetY}→${target.offsetY} offsetX ${base.offsetX}→${target.offsetX} " +
-                    "key=(page=${key.pageId.raw.take(8)}," +
-                    "rect=${key.rect},pageMain=${key.pageMainOriginPx}) scale=${target.scale} vpH=${viewportSize.height}"
-            )
-        }
-        transformState = target                                                       // 직접 set(self-trip 차단)
-        userHasTransformed = true                                                     // 사용자 변형 동급 래치
-    }
-
-    // 되돌림(Undo/Redo) 지점 노출 — 요청 소비 + 뷰포트 이동 + 강조 대상 갱신. 선언 위치는 위
-    //   추종 effect **바로 뒤** — 재-clamp → 페이지 점프 → 추종 → reveal 순서를 고정한다.
-    //   `revealRequest`/`viewportSize` 를 key 로 두는 재시작형 effect(페이지 점프 effect 와
-    //   동형) — `RevealRequest.sequence` 가 요청마다 바뀌므로 같은 대상값이 연속돼도 매 회
-    //   재시작한다.
-    var revealHighlight by remember { mutableStateOf<RevealHighlight?>(null) }
-    LaunchedEffect(revealRequest, viewportSize) {
-        val request = revealRequest ?: return@LaunchedEffect                           // 요청 없음 — 무동작
-        if (viewportSize.width <= 0 || viewportSize.height <= 0) return@LaunchedEffect // viewport 미측정 — 미소진 유지(재측정 시 재시도)
-        val resolvedLayoutEngine = currentLayoutEngine ?: return@LaunchedEffect
-        val geometry = resolveRevealGeometry(request.target, currentDocument, resolvedLayoutEngine)
-        if (geometry == null) {
-            if (BuildConfig.DEBUG) {
-                // 접두 "reveal " — 추종 채록("follow offsetY ")과 겹치지 않는다(`UndoRevealGuardTest`
-                //   의 G-R9 leg ②가 추종 채록의 부재를 이 접두 매칭으로 판정하므로, 겹치면 그 가드가
-                //   무너진다). 기하 미해상은 사용자에게 "안 움직임" 과 구별되지 않으므로 무징후로 두지
-                //   않는다. 요청 자체가 없는 공집합 갈래는 이 프레임에 진입하지 않는다 — 여기 닿는
-                //   null 은 전부 진짜 미해상(대상 페이지 소멸 · caret 미해상 · 문단 id 소멸)이다.
-                Log.d("EditorCanvas", "reveal geometry unresolved target=${request.target}")
-            }
-            onRevealHandled()                                                          // 진짜 미해상만 여기서 소진
-            return@LaunchedEffect
-        }
-        if (BuildConfig.DEBUG) {
-            // 접두 "reveal band " — "reveal geometry unresolved "·"reveal geometry fallback "·
-            //   "follow offsetY " 어느 것과도 겹치지 않는다. 해상이 성공한 모든 경로(폴백 포함)에
-            //   공통으로 찍혀, 실기기에서 "무엇이 어느 페이지로 착지했는가" 를 스크린샷 없이
-            //   로그만으로 판정하는 유일한 앵커다.
-            val pageNumber = currentDocument.pages.indexOfFirst { it.id == geometry.bandPageId } + 1
-            Log.d(
-                "EditorCanvas",
-                "reveal band resolution=${geometry.resolution} page#=$pageNumber bandRect=${geometry.bandRect}"
-            )
-        }
-        if (geometry.resolution == RevealResolution.TEXT_COLLAPSED_FALLBACK && BuildConfig.DEBUG) {
-            // 접두 "reveal geometry fallback " — 0 자 되돌림 대상(붕괴 span)이 caret 줄 × 측정
-            //   폭 폴백으로 해상됐다는 채록. 위 "unresolved" 와 다른 접두를 써서 두 사건을
-            //   실기기 로그에서 구별한다.
-            Log.d("EditorCanvas", "reveal geometry fallback bandRect=${geometry.bandRect}")
-        }
-        // base 분기 — 위 추종 effect 와 같은 [InitialPlacementBaseDecision] 판정(초기 배치
-        //   writer 의 마지막 commit 이 지금 트리거와 여전히 같으면 화면에 보이는 현재 변환,
-        //   다르면 재산출). 재산출 분기의 viewportSize 인자는 [centerBasisSize] 다 — center
-        //   write 가 commit 하는 기준 transform 과 같은 basis 여야 한다(IME 미표출 프레임에서는
-        //   `centerBasisSize == viewportSize` 라 이 인자 선택이 항등이다). 이동 산출 자체의
-        //   viewportSize 인자는 아래 호출처럼 유효(축소) 높이를 쓴다.
-        val currentTrigger = CenterTrigger(
-            viewportWidth = centerBasisSize.width,
-            viewportHeight = centerBasisSize.height,
-            crossExtentPx = currentCrossExtentPx,
-            axis = currentAppliedAxis,
-            userHasTransformed = false,
-            documentId = currentDocument.id
-        )
-        val base = if (
-            InitialPlacementBaseDecision.usesCurrentTransform(
-                userHasTransformed = userHasTransformed,
-                committed = initialPlacementCommit.last,
-                current = currentTrigger
-            )
-        ) {
-            transformState
-        } else {
-            currentViewportCalculator.computeInitialTransform(
-                document = currentDocument,
-                viewportSize = centerBasisSize,
-                dpi = currentDpi,
-                anchor = currentRestoreAnchor
-            )
-        }
-        val target = currentViewportCalculator.computeBringIntoViewTransform(
-            document = currentDocument,
-            pageId = geometry.bandPageId,
-            rectPageLocal = geometry.bandRect,
-            currentTransform = base,
-            viewportSize = viewportSize,
-            dpi = currentDpi
-        )
-        if (target != base) {
-            transformState = target                                                    // 직접 set(self-trip 차단)
-            userHasTransformed = true
-        }
-        // 이동과 강조의 분리 — 위 이동이 0(target == base)이어도 강조는 발화한다("이미 화면
-        //   안이면 이동하지 않는다" 와 "변경 영역이 강조된다" 는 별개 요구이기 때문이다).
-        revealHighlight = RevealHighlight(request.sequence, geometry.bands)
-        onRevealHandled()                                                              // 요청 소진
-    }
-
-    // 페이지 명령 뒤 화면 유지 — 요청 소비 + 앵커 중앙 배치(ADR-0234). 선언 위치는 위 reveal effect
-    //   **뒤** — 재-clamp → 페이지 점프 → 추종 → reveal → hold 순서를 고정해, 명령 프레임의 마지막
-    //   write 가 이 effect 다(같은 프레임 재-clamp 결과를 덮는다 — 산출이 이미 constrainTransform 을
-    //   지나 재-clamp 와 충돌하지 않는다). 추종은 규칙 ⑩이 그 프레임에 건너뛴다.
-    //   앵커: 내용 앵커가 지금 문서에서 해상되면(보던 글자가 옮겨 간 페이지 · 자리) 그 자리, 아니면 page
-    //   앵커(페이지가 사라졌으면 평탄 순번 폴백 — 삭제한 슬롯). 배율은 유지한다.
-    //   측정 게이트: viewportSize 가 0 이면 보류(소진 안 함) — 측정 뒤 key 재발화로 재시도한다.
-    LaunchedEffect(viewportHoldRequest, viewportSize) {
-        val request = viewportHoldRequest ?: return@LaunchedEffect                     // 요청 없음 — 무동작
-        if (viewportSize.width <= 0 || viewportSize.height <= 0) return@LaunchedEffect // viewport 미측정 — 미소진 유지
-        val textAnchor = request.anchor.text?.let { text ->
-            currentLayoutEngine?.let { resolveTextViewportAnchor(currentDocument, it, text) }
-        }
-        val anchor = textAnchor ?: request.anchor.page
-        val target = currentViewportCalculator.computeAnchorCenteredTransform(
-            document = currentDocument,
-            anchor = anchor,
-            scale = transformState.scale,
-            viewportSize = viewportSize,
-            dpi = currentDpi
-        )
-        if (BuildConfig.DEBUG) {
-            // 접두 "hold " — "follow offsetY " · "reveal " 과 겹치지 않는다. 실기기에서 명령 뒤 화면이
-            //   어느 페이지 · 어느 앵커로 배치됐는지 로그만으로 판정하는 앵커다.
-            Log.d(
-                "EditorCanvas",
-                "hold anchor=${if (textAnchor != null) "text" else "page"} page#=${anchor.pageIndex + 1} " +
-                    "point=${anchor.point} offset (${transformState.offsetX},${transformState.offsetY})→" +
-                    "(${target.offsetX},${target.offsetY})"
-            )
-        }
-        transformState = target                                                        // 직접 set(self-trip 차단)
-        userHasTransformed = true
-        onViewportHoldHandled()                                                        // 요청 소진
-    }
-
     // 뷰포트 이탈 캡처 — `ON_PAUSE`(NavBackStackEntry 수명 — 앱 전환·Library 이동·구성 변경
     //   재생성·SAF 피커 진입에서 선행) 와 composition 이탈(`onDispose` — 뒤로 가기·재생성) 에서
     //   pull 캡처한다. transform 을 쓰지 않는다(writer 가 아니다) — 판정 결과만 상향 통지한다.
@@ -1681,7 +1258,7 @@ fun EditorCanvas(
     // outer Box (viewport) — viewport pixel size SSoT (.onSizeChanged) + viewport clip 면
     //   (.clipToBounds()). pan / zoom gesture 흡수는 outer Box 가 보유하지 않는다 — viewport
     //   변형은 단일 [EditorInputLayer] 펌프가 합류 지점(1-finger Touch pan + 2-finger pinch zoom +
-    //   pan)으로 수집해 `onViewportTransform` 콜백으로 본 Composable 의 transformState 를 갱신한다.
+    //   pan)으로 수집해 `onViewportTransform` 콜백으로 뷰포트 중재기의 transformState 를 갱신한다.
     Box(
         modifier = modifier
             // viewport clip 면 — 캔버스 콘텐츠는 자기 viewport rect 를 넘지 않는다. viewport
@@ -2251,7 +1828,7 @@ fun EditorCanvas(
             // 책임: Undo/Redo 되돌림 지점 일시 강조(채움 + 페이드). InputMode 결합 분기
             // 부재 — 도형 도구 무장 중에도 Undo/Redo 강조가 뜬다(InputMode 와 무관하게 항상
             // 뜨도록 사용자가 확정했다).
-            // [revealHighlight] state(위 reveal effect 가 갱신)를 그대로 소비하며, 종류별 표시
+            // 강조 대상([EditorViewportArbiter.revealHighlight] — 되돌림 노출 writer 가 갱신)을 그대로 소비하며, 종류별 표시
             // 형상의 좌표 변환·draw 는 전량 [buildRevealDrawItems]·[drawRevealHighlightContent]
             // 위임이다(도형은 [shapeRenderer] 에 강조 스타일 사본을 넘긴다 — null 이면 사각형 폴백).
             //
@@ -2264,12 +1841,12 @@ fun EditorCanvas(
             // 무해하다(`RevealHighlightLayer` KDoc 참조).
             // ============================================================================
             RevealHighlightLayer(
-                highlight = revealHighlight,
+                highlight = arbiter.revealHighlight,
                 pageViewports = viewportPages,
                 dpi = dpi,
                 shapeRenderer = shapeRenderer,
                 mediaContext = mediaContext,
-                onFadeEnd = { revealHighlight = null },
+                onFadeEnd = arbiter::clearRevealHighlight,
                 modifier = Modifier
                     .fillMaxSize()
                     .zIndex(2.75f)
@@ -2329,10 +1906,7 @@ fun EditorCanvas(
                 //   본 Composable 의 transformState 를 갱신 (1-finger pan + 2-finger zoom + pan 공통 경로).
                 //   transformStateProvider lambda 가 매 프레임 fresh read 하므로 closure stale capture 0.
                 //   사용자 조작 발생 단일 합류점 — 가드를 true 로 set 하여 이후 split-view 재center 차단.
-                onViewportTransform = {
-                    transformState = it
-                    userHasTransformed = true
-                },
+                onViewportTransform = arbiter::onGestureTransform,
                 viewportCalculator = viewportCalculator,
                 viewportSizeProvider = { viewportSize },
                 selectionHandleAnchorsProvider = selectionHandleAnchorsProvider,
@@ -2732,223 +2306,6 @@ private fun anyTextMenuRectIntersectsViewport(
             left < viewportWidthPx && right > 0f && top < viewportHeightPx && bottom > 0f
         }
     }
-}
-
-/**
- * 중앙 정렬 center 발화 트리거 입력 묶음 — snapshotFlow 재방출 동치 비교
- * ([distinctUntilChanged]) 단위.
- *
- * 6 필드 모두 center 발화 조건 또는 측정 생명주기에 영향을 주는 입력이다. [viewportWidth]/
- * [viewportHeight] 는 `viewportSize`(IME 로 축소된 유효 높이)가 아니라 `centerBasisSize`(IME
- * inset 이전 측정 높이)에서 읽는다 — IME 표출로 유효 viewport 만 줄고 basis 가 불변인 프레임에서는
- * 이 트리거 자체가 재방출되지 않아야 초기 center(fit) 가 재적용되지 않기 때문이다.
- *
- * - [viewportWidth] : 측정 완료 판정 source 이자 가로 offsetX 산식 입력.
- * - [viewportHeight] : centering 도메인 전제 — `computeInitialTransform` 의 IDENTITY
- *   early-return 게이트 (width>0 AND height>0) 정합. `computeFitScale` 이 세로 binding 인
- *   문서 기하(태블릿 landscape 캔버스 위 세로로 긴 페이지)에서는 이 값이 **배율(scale) 자체를
- *   바꾸고**, 배율이 `centered(...)` 의 offsetX 산식 입력이라 결과 offsetX 도 함께 바뀐다 — 순수
- *   측정-게이트 입력이 아니다. height 미측정 프레임이 IDENTITY 를 commit·소진하는 것을 차단하는
- *   게이트 역할은 여전히 겸한다.
- * - [crossExtentPx] : 문서 교차축 최대 길이(상하 = 최대 폭, 좌우 = 최대 높이) — 빈 문서 판정 source.
- * - [axis] : 적용 페이지 배열 축 — 축이 바뀐 뒤의 기준값 분기가 옛 축의 commit 을 "지금 트리거와 같다"
- *   로 오판하지 않게 한다(교차축 크기가 우연히 같은 경우 포함).
- * - [userHasTransformed] : 사용자 조작 가드. false 복귀가 재방출을 일으켜 재center 를 보장.
- * - [documentId] : 문서 swap 1 회 재center 트리거.
- *
- * 동일 6 값이면 `==` 가 true → 재방출 억제. 어느 한 필드라도 변하면 `==` 가 false → 재방출.
- *
- * `internal` 가시성 — 순수 단위 테스트(재방출 동치 · [InitialPlacementBaseDecision] 의 기준값
- * 분기 판정)가 테스트 로컬 재현 없이 이 실 값 타입을 직접 구성해 검증한다.
- */
-internal data class CenterTrigger(
-    val viewportWidth: Int,
-    val viewportHeight: Int,
-    val crossExtentPx: Float,
-    val axis: PageFlowAxis,
-    val userHasTransformed: Boolean,
-    val documentId: DocumentId
-)
-
-/**
- * 커서 추종 스크롤 트리거 키 — [CaretPosition] 의 content-space rect 가 바뀌는 모든 경로
- * 를 관측하기 위한 최소 튜플.
- *
- * - [pageId] : 오버플로 자식 진입·백스페이스 병합 상향 등 표시 페이지 전환을 포착한다.
- * - [rect] : page-local EMU 전체(top/bottom 뿐 아니라 left 도 포함) — 같은 줄 타이핑은 left 만
- *   바뀌므로, 세로 성분만으로 키를 줄이면 첫 글자 입력이 키 변화로 관측되지 않는다.
- * - [pageMainOriginPx] : 커서 페이지 이전 페이지의 `ApplyPageSettings` 등 reflow 로 page-local
- *   rect 는 불변인 채 content rect 만 옮겨지는 경로를 포착한다. 페이지 원점의 **주축** 성분만
- *   싣는다(상하 = Y, 좌우 = X) — 교차축 성분을 실으면 다른 페이지의 교차축 크기 변화만으로 이
- *   페이지 원점의 교차축 성분(문서 교차축 최대 길이 중심축 정렬)이 바뀌어 caret 이동과 무관한 재추종이
- *   발화한다. 그 경우의 화면은 재-clamp 의 교차축 중심축 보존이 고정한다.
- *
- * `transformState`/`viewportSize`/`document` 인스턴스는 의도적으로 제외한다 — 포함하면 pan/zoom·
- * 리사이즈·caret 무관 편집마다 재평가되어 자기 루프 또는 과다 발화가 된다.
- */
-private data class CaretFollowKey(
-    val pageId: PageId,
-    val rect: RectEMU,
-    val pageMainOriginPx: Float
-)
-
-/**
- * 중앙 정렬 center 발화 가드 술어 — Android/Compose 비의존 순수 함수.
- *
- * 가드 정의 SSoT (DRY) 로, center 결선의 collect 본문에서 호출되어 distinctUntilChanged
- * 통과 후 가드 상태를 fresh 평가한다.
- */
-internal object CenterTriggerDecision {
-    /**
-     * 측정 완료(width>0 AND height>0) + 비어있지 않은 문서 + 사용자 미조작 시에만 center 발화.
-     *
-     * viewport 게이트 (`width>0 AND height>0`)는 재사용 도메인 산식
-     * `computeInitialTransform` 의 IDENTITY early-return 게이트와 동치 — height>0 을 누락하면
-     * width>0 & height==0 측정 중간 프레임에서 IDENTITY(offsetX=0)가 commit·소진되어 좌상단
-     * 고착이 height 축에서 재현되므로, viewport 유효성 게이트를 도메인 산식과 정확히 일치시킨다.
-     *
-     * @param viewportWidth viewport pixel 가로 (측정 완료 판정).
-     * @param viewportHeight viewport pixel 세로 (centering 도메인 전제).
-     * @param crossExtentPx 문서 교차축 최대 길이 pixel (빈 문서 판정).
-     * @param userHasTransformed 사용자 pan/zoom 발생 가드.
-     * @return 위 4 조건을 모두 충족하면 true.
-     */
-    fun shouldCenter(
-        viewportWidth: Int,
-        viewportHeight: Int,
-        crossExtentPx: Float,
-        userHasTransformed: Boolean
-    ): Boolean =
-        viewportWidth > 0 && viewportHeight > 0 && crossExtentPx > 0f && !userHasTransformed
-}
-
-/**
- * 페이지 점프 · 커서 추종 · 되돌림 노출 세 기준값 분기가 "지금 화면에 보이는 변환" 을 기준으로
- * 쓸지 "초기 배치를 다시 산출한 값" 을 기준으로 쓸지 가르는 가드 술어 — Android/Compose
- * 비의존 순수 함수([CenterTriggerDecision] 과 동형).
- *
- * [userHasTransformed] 가 참(사용자가 이미 뷰포트를 조작했다)이면 무조건 현재 변환을 쓴다.
- * 거짓이면 초기 배치 writer 가 이 문서에서 마지막으로 commit 한 트리거([committed])와 지금
- * 시점의 트리거([current])가 같은지로 가른다.
- *
- * - 같으면 — 초기 배치가 지금의 기준 입력(기준 크기 · 문서 교차축 최대 길이 · 축 · 문서 id)으로 이미 화면에
- *   반영됐다. 그 뒤 화면 변환을 바꾼 것은 재-clamp 보정뿐이므로(사용자 조작 · 점프 · 추종 ·
- *   되돌림 · 방향 전환 · 화면 유지는 래치를 세운다) 지금 화면에 보이는 변환이 곧 기준이다. 트리거는 문서 **구조**
- *   (페이지 수 · 높이)를 담지 않으므로, commit 이후 앵커 페이지 앞에 페이지가 끼어들어도 이
- *   갈래에 남는다 — 그때 초기 배치를 재산출하면 앵커가 새 문서 위의 다른 위치로 해상되어 화면에
- *   보이지 않는 기준값이 되기 때문에, 재산출하지 않는 것이 이 갈래의 목적이다.
- * - 다르면 — 아직 한 번도 commit 되지 않았거나 commit 이후 기준 입력이 바뀌어 writer 가 곧
- *   재commit 할 창이다. 그 writer 가 commit 할 값과 같은 초기 배치를 다시 산출해 기준으로 쓴다
- *   (첫 commit 전에 요청이 와도 초기 중앙 정렬을 잃지 않는다).
- */
-internal object InitialPlacementBaseDecision {
-    fun usesCurrentTransform(
-        userHasTransformed: Boolean,
-        committed: CenterTrigger?,
-        current: CenterTrigger
-    ): Boolean = userHasTransformed || committed == current
-}
-
-/**
- * [CenterTrigger] 초기 배치 writer 가 최근 commit 한 값의 composition 비관측 보관소
- * ([ContentWidthBasisHolder] 와 동형 — `State` 가 아니므로 갱신이 재구성을 유발하지 않는다).
- * 문서마다 새로 만들어지며(문서 전환 시 이전 commit 은 새 문서와 무관), commit 전에는 null 이다.
- */
-internal class InitialPlacementCommitHolder(var last: CenterTrigger? = null)
-
-/**
- * 뷰포트 이탈 캡처 판정 결과 — 이탈 캡처 효과가 집행할 행동 3갈래.
- *
- * - [Record] : 캡처된 지점을 새 앵커로 기록한다.
- * - [Retain] : 아무 것도 하지 않는다(진입 앵커를 그대로 둔다, 또는 방어적 null 캡처를 버린다).
- * - [Clear] : 저장된 앵커를 지운다(순수 fit-whole 세션).
- */
-internal sealed interface ViewportAnchorCaptureOutcome {
-    data class Record(val anchor: ViewportAnchor) : ViewportAnchorCaptureOutcome
-    data object Retain : ViewportAnchorCaptureOutcome
-    data object Clear : ViewportAnchorCaptureOutcome
-}
-
-/**
- * 뷰포트 이탈 캡처 판정 가드 술어 — Android/Compose 비의존 순수 함수([CenterTriggerDecision] 과
- * 동형).
- *
- * 사용자가 뷰포트를 조작한 적이 있으면([userHasTransformed]) 이번 캡처가 최신 위치다 — 해상되면
- * ([captured] non-null) 그 지점을 [ViewportAnchorCaptureOutcome.Record] 로 기록하고, 방어적으로
- * null(측정 전·빈 문서)이면 [ViewportAnchorCaptureOutcome.Retain](아무 것도 하지 않는다).
- *
- * 사용자가 조작한 적이 없으면 이번 캡처는 진입 배치를 그대로 되읽은 것일 뿐이라 새 정보가
- * 아니다 — 진입 앵커가 있으면([hasRestoreAnchor]) 그 값을 재캡처로 덮어쓰지 않고
- * [ViewportAnchorCaptureOutcome.Retain] 하고(재캡처는 clamp 된 지점이 원 앵커를 덮어 viewport 가
- * 세션마다 표류하게 한다), 진입 앵커도 없으면(순수 fit-whole 세션) [ViewportAnchorCaptureOutcome
- * .Clear] 로 저장된 앵커를 지운다.
- */
-internal object ViewportAnchorCaptureDecision {
-    fun decide(
-        userHasTransformed: Boolean,
-        hasRestoreAnchor: Boolean,
-        captured: ViewportAnchor?
-    ): ViewportAnchorCaptureOutcome = if (userHasTransformed) {
-        captured?.let { ViewportAnchorCaptureOutcome.Record(it) } ?: ViewportAnchorCaptureOutcome.Retain
-    } else if (hasRestoreAnchor) {
-        ViewportAnchorCaptureOutcome.Retain
-    } else {
-        ViewportAnchorCaptureOutcome.Clear
-    }
-}
-
-/**
- * 문서 교차축 크기 재-clamp 보정의 직전 기준값 — 재-clamp effect 가 매 재발화마다 [reclampWidthBasis]
- * 보관소([ContentWidthBasisHolder])에 남기는 (문서 · dpi · 축 · 교차축 크기) 스냅숏이다.
- *
- * @property documentId 스냅숏 시점 문서 id — 문서 전환 프레임을 판별하는 키.
- * @property dpi 스냅숏 시점 화면 dpi — 화면 density 가 바뀌어(표시 크기 변경 등) 폭 px 의 격자가
- *   달라진 프레임을 판별하는 키(격자가 다른 두 폭 px 의 반-차는 중심축 이동량이 아니다).
- * @property axis 스냅숏 시점 적용 페이지 배열 축 — 축이 바뀐 프레임은 "같은 배치의 교차축 크기 변화" 가
- *   아니다(전환 writer 가 이미 맞춘 변환에 보정이 이중으로 얹히지 않게 한다).
- * @property crossExtentPx 스냅숏 시점 문서 교차축 최대 길이(px — 상하 = 최대 폭, 좌우 = 최대 높이).
- */
-internal data class ContentWidthBasis(
-    val documentId: DocumentId,
-    val dpi: Float,
-    val axis: PageFlowAxis,
-    val crossExtentPx: Float
-)
-
-/** [ContentWidthBasis] 의 composition 비관측 보관소 — `State` 가 아니므로 갱신이 재구성을 유발하지 않는다. */
-private class ContentWidthBasisHolder(var last: ContentWidthBasis)
-
-/**
- * 교차축 최대 길이 변화 시 확대 상태 교차축 중심축 고정
- * ([constrainTransformKeepingCenterAxis][ViewportCalculator.constrainTransformKeepingCenterAxis]) 발화 가드 술어 — Android/Compose 비의존 순수 함수 ([CenterTriggerDecision] 과 동형).
- */
-internal object ContentWidthReclampDecision {
-    /**
-     * 사용자 변형 상태(확대/이동 등으로 clamp 가 수동 위치를 보존해야 하는 상태) + 같은 문서 +
-     * 같은 dpi + 같은 축 + 교차축 크기 변화 5 조건을 모두 충족할 때만 중심축 보정을 발화한다.
-     *
-     * [previous] 가 null(재-clamp effect 최초 발화 — [ContentWidthBasisHolder] 는 항상 현재 크기로
-     * seed 되므로 실제로는 도달하지 않는 방어적 분기)이거나 [userHasTransformed] 가 false(문서
-     * 전환 직후·초기 진입 등 CenterTrigger 가 절대값을 쓰는 구간)이면 false — 두 writer 의 발화
-     * 조건이 서로 소라 이중 적용이 effect 실행 순서와 무관하게 차단된다. 문서·dpi·축이 다르면(문서
-     * 전환·화면 density 변화·방향 전환) 두 크기 px 비교 자체가 무의미하므로 false. 크기가 같으면
-     * 보정량이 0 이라 false(무해하나 불필요한 재-clamp 재계산을 피한다).
-     *
-     * @param previous 직전 스냅숏 (재-clamp effect 최초 발화 시 이론상 null).
-     * @param current 이번 스냅숏.
-     * @param userHasTransformed 사용자 pan/zoom/점프/추종/되돌림/방향 전환/화면 유지 발생 가드.
-     * @return 5 조건을 모두 충족하면 true.
-     */
-    fun keepsCenterAxis(
-        previous: ContentWidthBasis?,
-        current: ContentWidthBasis,
-        userHasTransformed: Boolean
-    ): Boolean =
-        previous != null && userHasTransformed &&
-            previous.documentId == current.documentId &&
-            previous.dpi == current.dpi &&
-            previous.axis == current.axis &&
-            previous.crossExtentPx != current.crossExtentPx
 }
 
 /**

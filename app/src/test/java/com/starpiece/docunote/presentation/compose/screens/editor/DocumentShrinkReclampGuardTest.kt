@@ -62,7 +62,7 @@ import com.starpiece.docunote.TestBodies
  * 조립도 아니다. `editorViewModel` 만 non-null(실물)로 두고 `handwritingViewModel`/`cursor` 는
  * null 로 둔다 — `EditorCanvas` 의 [EditorInputLayer][com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer]
  * 호스팅 게이트가 3-파라미터(`handwritingViewModel`/`cursor`/`editorViewModel`) 동시 non-null
- * 이므로(`EditorCanvas.kt:1203`), `cursor = null` 만으로 그 Layer 가 미호스팅되어
+ * 이므로(`EditorCanvas` 본문의 입력 계층 호스팅 조건), `cursor = null` 만으로 그 Layer 가 미호스팅되어
  * [DocumentGrowthPanGuardTest] 가 규율한 `pointerInput` 지연 기동·미재시작 제약(4-key stale
  * closure)을 원천 회피한다 — 이 가드는 gesture 를 전혀 쓰지 않고 `editorViewModel.dispatch(...)`
  * 직접 호출로만 구동한다.
@@ -105,12 +105,11 @@ import com.starpiece.docunote.TestBodies
  *
  * # userHasTransformed 래치
  *
- * 기존 center effect(`EditorCanvas.kt:566-599`)는 `contentWidthPx`/`viewportSize` 변화에도
- * 재발화한다(`!userHasTransformed` 게이트). 이 가드가 검증 대상으로 삼는 것은 그 기존 effect 가
- * 아니라 신설 재-clamp effect 이므로, 각 leg 는 `pageJumpRequest` 로 1 회 점프해
- * `userHasTransformed = true` 를 래치(`EditorCanvas.kt:691` — `pageJumpRequest` 를 소비하는
- * `LaunchedEffect(pageJumpRequest, viewportSize)` 안의 방침 6 래치)한 뒤에만 폭·viewport 변경을
- * dispatch 한다 — 래치 없이 변경하면 기존 center effect 가 재발화해 재-clamp effect 유무와
+ * 초기 배치(center) writer([com.starpiece.docunote.presentation.compose.screens.EditorViewportArbiter.onInitialPlacementTrigger])는
+ * `contentWidthPx`/`viewportSize` 변화에도 재발화한다(`!userHasTransformed` 게이트). 이 가드가 검증 대상으로 삼는 것은 그
+ * 초기 배치가 아니라 재-clamp writer 이므로, 각 leg 는 `pageJumpRequest` 로 1 회 점프해 `userHasTransformed = true` 를
+ * 래치(중재기의 페이지 점프 writer — 점프 요청을 소비하며 래치를 세운다)한 뒤에만 폭·viewport 변경을
+ * dispatch 한다 — 래치 없이 변경하면 초기 배치가 재발화해 재-clamp writer 유무와
  * 무관하게 항상 올바른 값이 나와(vacuous) 가드가 무의미해진다.
  *
  * # pre-fix RED
