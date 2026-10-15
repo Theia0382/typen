@@ -97,7 +97,7 @@ class GestureInvariantTest : BaseTest() {
      * tapCount≥2 Up) · StrokeCancel / ShapeDrawCancel / ElementCancel(Cancel) · PlacementEnd
      * (ImagePlacing Up) · PlacementCancel(ImagePlacing Cancel).
      *
-     * `TextLongPress`·`ElementDeselect` 는 이제 [GestureState.SelectionDragging] **진입** 신호라
+     * `TextLongPress`·`ElementDeselect` 는 [GestureState.SelectionDragging] **진입** 신호라
      * terminal 집합에서 빠진다. `ElementContextMenu` 는 잔여 대기 [GestureState.Lingering] 진입 신호라
      * 빠진다(메뉴를 띄운 손가락이 남아 있다 — 두 번째 손가락은 pinch).
      */
@@ -121,7 +121,7 @@ class GestureInvariantTest : BaseTest() {
      *
      * `MultiFingerMove`/`Cancel` 은 `process()` 상단에서 선처리되어 arm 의 `else` 에 미도달하므로
      * 제외한다(I6/I7-승격 소관). PointerMove 는 slop 초과(pFar)라 진행 arm 에서 정상 전이를 타므로
-     * `else` 에 흡수되지 않는다 — 따라서 화이트리스트에서 제외한다.
+     * `else` 에 흡수되지 않는다 — 따라서 화이트리스트에서 제외한다(ZoomPan · 그리기 상태 · pan 아닌 Lingering 은 아래처럼 흡수).
      *
      * - Idle: 그 외 이벤트(Move/Up/Timeout)는 `noOp(Idle)`. prev==Idle 이므로 `newState==prev` 동치.
      * - SingleTouch: PointerDown 만 `else→noOp(prev)`.
@@ -186,7 +186,7 @@ class GestureInvariantTest : BaseTest() {
         ), HitTarget.Text, HitTarget.TextWithElementSelected, HitTarget.Empty,
             HitTarget.SelectionHandle(SelectionEdge.Start))
         // MultiFingerMove 는 진행 제스처 종료 액션(StrokeCancel/ShapeDrawCancel/ElementCancel 등)을
-        // ViewportTransform 앞에 prepend 하면서 ZoomPan 으로 승격한다 — 이 conflict-prepend 는 I6
+        // ViewportTransform 앞에 prepend 하면서 ZoomPan 으로 승격한다 — 이 종료 액션 prepend 는 I6
         // 소관이며 I5 의 terminal⟹Idle 단방향 범위가 아니다(셀 미침범, 재단언 금지 경계). 따라서
         // I5 순회는 MultiFingerMove 를 제외한다.
         val nonPromotingEvents = allEvents.filter { it !is GestureEvent.MultiFingerMove }

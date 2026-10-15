@@ -20,7 +20,7 @@ import org.junit.Test
  *    먼저 매칭되어 [GestureState.ZoomPan] 으로 승격된다.
  * 2. **시스템 취소 차순위** — 모든 상태에서 [GestureEvent.Cancel] 이 상태별 전이보다 먼저
  *    매칭되어 [GestureState.Idle] 로 복귀한다.
- * 3. **충돌 종료 → viewport 순서** — 진행 제스처가 있는 상태에서 2-finger 승격 시 종료 액션이
+ * 3. **종료 액션 → viewport 순서** — 진행 제스처가 있는 상태에서 2-finger 승격 시 종료 액션이
  *    `ViewportTransform` 보다 앞선다.
  * 4. **Idle PointerDown 분기 순서 = 어댑터 pre-gate 순서** — 지우개 끝 > ShapeDrawing > 손글씨 > SingleTouch.
  * 5. **초기 동시 2-finger** — 첫 프레임이 2-finger 이면 부작용 없이 곧장 ZoomPan 승격.
@@ -74,7 +74,7 @@ class RouteTransitionTest : BaseTest() {
         for (state in allStates) {
             val t = engine.process(state, multi, ctx())
             assertThat(t.newState).isEqualTo(GestureState.ZoomPan)
-            // 마지막 액션은 항상 ViewportTransform (앞에 충돌 종료 액션이 0~1개 prepend 가능)
+            // 마지막 액션은 항상 ViewportTransform (앞에 종료 액션이 0~1개 prepend 가능)
             assertThat(t.actions.last()).isInstanceOf(GestureAction.ViewportTransform::class.java)
         }
     }
@@ -117,7 +117,7 @@ class RouteTransitionTest : BaseTest() {
         }
     }
 
-    // ── 불변식 3: 충돌 종료 → viewport 순서 (진행 제스처 상태) ───────────────────────
+    // ── 불변식 3: 종료 액션 → viewport 순서 (진행 제스처 상태) ───────────────────────
 
     @Test
     fun `progress states prepend their cancel action before ViewportTransform on two-finger`() {
@@ -137,7 +137,7 @@ class RouteTransitionTest : BaseTest() {
     }
 
     @Test
-    fun `non-progress states emit ViewportTransform only on two-finger (no conflict prepend)`() {
+    fun `non-progress states emit ViewportTransform only on two-finger (no termination prepend)`() {
         val nonProgress = listOf(
             GestureState.Idle,
             GestureState.SingleTouch(p0),

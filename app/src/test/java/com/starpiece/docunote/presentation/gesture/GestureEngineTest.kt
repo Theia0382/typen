@@ -326,7 +326,7 @@ class GestureEngineTest : BaseTest() {
     }
 
     @Test
-    fun `Idle + MultiFingerMove promotes to ZoomPan with no conflict action (G16)`() {
+    fun `Idle + MultiFingerMove promotes to ZoomPan with no termination action (G16)`() {
         val t = engine.process(GestureState.Idle, multi(centroid = p10), ctx())
 
         assertThat(t.newState).isEqualTo(GestureState.ZoomPan)
@@ -445,7 +445,7 @@ class GestureEngineTest : BaseTest() {
 
     @Test
     fun `SingleTouch + Timeout on Text enters SelectionDragging and signals TextLongPress (G7)`() {
-        // long-press deadline 은 이제 Idle 로 종결하지 않고 SelectionDragging(End) 으로 진입해
+        // long-press deadline 은 Idle 로 종결하지 않고 SelectionDragging 으로 진입해
         // 잡은 채 대기한다(느리게 손을 뗀 뒤 드래그로 확장하는 조작이 죽지 않는다).
         val st = GestureState.SingleTouch(p10)
         val t = engine.process(st, timeout, ctx(hitTarget = HitTarget.Text))
@@ -561,7 +561,7 @@ class GestureEngineTest : BaseTest() {
     }
 
     @Test
-    fun `SingleTouch + MultiFingerMove promotes to ZoomPan with no conflict`() {
+    fun `SingleTouch + MultiFingerMove promotes to ZoomPan with no termination action`() {
         val t = engine.process(singleTouch, multi(centroid = p10), ctx())
 
         assertThat(t.newState).isEqualTo(GestureState.ZoomPan)
@@ -613,11 +613,11 @@ class GestureEngineTest : BaseTest() {
     }
 
     @Test
-    fun `Panning + MultiFingerMove promotes to ZoomPan with no conflict (continuity)`() {
+    fun `Panning + MultiFingerMove promotes to ZoomPan with no termination action (continuity)`() {
         val t = engine.process(panning, multi(centroid = p10), ctx())
 
         assertThat(t.newState).isEqualTo(GestureState.ZoomPan)
-        // Panning conflict = empty → viewport 만
+        // Panning 의 종료 액션 = empty → viewport 만
         assertThat(t.actions).containsExactly(
             GestureAction.ViewportTransform(p10, factor = 1.2f, panDelta = PointPx(2f, 0f))
         )
@@ -918,7 +918,7 @@ class GestureEngineTest : BaseTest() {
             ctx(hitTarget = elementHit()),
             ctx(hitTarget = HitTarget.SelectionHandle(SelectionEdge.Start)),
             ctx(inputMode = InputMode.ShapeDrawing, shapeAvailable = true),
-            ctx(),
+            ctx(fingerAsPenEnabled = true),
             ctx(hitTarget = HitTarget.Text, tapCount = 2),
             ctx(placementActive = true)
         )
@@ -1047,7 +1047,7 @@ class GestureEngineTest : BaseTest() {
     }
 
     @Test
-    fun `ImagePlacing + PointerMove moves the ghost and keeps the start position`() {
+    fun `ImagePlacing + PointerMove moves the ghost`() {
         val t = engine.process(imagePlacing, move(pFar), ctx())
 
         assertThat(t.newState).isEqualTo(GestureState.ImagePlacing)
@@ -1145,7 +1145,7 @@ class GestureEngineTest : BaseTest() {
     }
 
     @Test
-    fun `Lingering + two-finger promotes to ZoomPan without a conflict action`() {
+    fun `Lingering + two-finger promotes to ZoomPan without a termination action`() {
         for (state in listOf(lingeringPan, lingeringHold)) {
             val t = engine.process(state, multi(), ctx())
 

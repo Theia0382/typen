@@ -604,7 +604,6 @@ fun EditorInputLayer(
                             firstDown.consume()
                             val end = runStrokePath(
                                 firstDown = firstDown,
-                                pointerKind = pointerKind,
                                 documentProvider = documentProvider,
                                 penConfig = inkConfig,
                                 handwritingViewModel = handwritingViewModel,
@@ -1673,7 +1672,7 @@ internal fun shouldTick(
  * 그 밖은 다중 포인터 셈법(`PointerTally.kt`)으로 가른다 — 세는 Touch 포인터([countedTouchCount] — 추적 포인터가
  * 스타일러스 · 지우개 입력으로 눌린 동안은 0)가 2개 이상이면
  * [GestureEvent.MultiFingerMove](배율 · 이동 · 중심은 Touch 포인터만으로), 남은 포인터가 0 이면(눌린 Touch 포인터도,
- * 눌린 추적 포인터도 없다) [GestureEvent.PointerUp], 그 밖은 [GestureEvent.PointerMove]. 위치 · 필압은 추적 포인터
+ * 눌린 추적 포인터도 없다) [GestureEvent.PointerUp], 그 밖은 [GestureEvent.PointerMove]. 위치는 추적 포인터
  * [trackedId] 에서 읽고, 돌려주는 change 도 추적 포인터의 것이다. 손가락 조작 중 닿은 스타일러스는 Touch 가 아니라 세지
  * 않고, 스타일러스 · 지우개 입력이 추적이면 그것이 눌린 동안 닿은 손가락도 세지 않는다(배치 모드 스타일러스 끌기 · 그리기 시작
  * 게이트를 못 넘은 스타일러스의 잔여 대기 포함 — 마우스 추적 중 손가락은 센다). 배치 모드의 스타일러스 · 마우스 끌기는 그
@@ -2011,7 +2010,6 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
  * @param onTapOutsidePage first hit 이 페이지 사각형 밖(시작 게이트)일 때 호출되는 callback — 호출자가
  *   IME 세션 비활성화를 수행한다(editor Spec §24.5 여백 tap ① 과 같은 처분). ERASER 를 포함한
  *   모든 penType 이 이 게이트를 공유한다.
- * @param pointerKind 첫 down 의 포인터 종류 — 핸드오프 진행 상태([GestureState.Handwriting])에 싣는다.
  * @param touchSlop touch slop(화면 px) — 손가락으로 그릴 때 시작 창([DrawingYieldWindow])의 이동 한도.
  * @param fingerPenJudge 손가락 펜 켬의 손가락이면 그 판정 추적기, 그 밖(스타일러스 · 지우개 입력)은 null — null 이면 판정 없이
  *   그린다.
@@ -2020,7 +2018,6 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
  */
 private suspend fun AwaitPointerEventScope.runStrokePath(
     firstDown: androidx.compose.ui.input.pointer.PointerInputChange,
-    pointerKind: PointerKind,
     documentProvider: () -> Document,
     penConfig: PenConfig,
     handwritingViewModel: HandwritingViewModel,
@@ -2103,7 +2100,6 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
                 transformOriginScreenXProvider = transformOriginScreenXProvider,
                 transformOriginScreenYProvider = transformOriginScreenYProvider,
                 dpi = dpi,
-                pointerKind = pointerKind,
                 touchSlop = touchSlop,
                 fingerPenJudge = fingerPenJudge
             )
@@ -2351,7 +2347,6 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
  *   자체가 cascading — [InputCoordinateResolver.screenPixelToPageLocalEMU] 가
  *   [TransformState.screenToContent] inverse pivot 에 직접 공급.
  * @param dpi content space pixel ↔ EMU 변환의 dpi.
- * @param pointerKind 첫 down 의 포인터 종류 — 핸드오프 진행 상태([GestureState.Handwriting])에 싣는다.
  * @param touchSlop touch slop(화면 px) — 손가락으로 그릴 때 시작 창([DrawingYieldWindow])의 이동 한도.
  * @param fingerPenJudge 손가락 펜 켬의 손가락이면 그 판정 추적기(지우기를 판정까지 미룬다), 그 밖은 null(즉시 지운다).
  * @return 끝난 사유 — 시작 창 안에 닿은 두 번째 손가락(세는 Touch 포인터 2개 이상)이면 [DrawPathEnd.YieldToViewport],
@@ -2374,7 +2369,6 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
     transformOriginScreenXProvider: () -> Float,
     transformOriginScreenYProvider: () -> Float,
     dpi: Float,
-    pointerKind: PointerKind,
     touchSlop: Float,
     fingerPenJudge: FingerPenJudge?
 ): DrawPathEnd {
