@@ -52,7 +52,9 @@ class CoordinateSystemTest : BaseTest() {
             100f to 320f,
             50.5f to 160f,  // 소수점
             0f to 160f,     // 경계값
-            2560f to 480f   // 최대값
+            2560f to 480f,  // 최대값
+            100f to 240f,   // hdpi
+            100f to 640f    // xxxhdpi
         )
 
         // When & Then: 왕복 변환 후 원래 값 복원 검증
@@ -63,6 +65,15 @@ class CoordinateSystemTest : BaseTest() {
             // 허용 오차: 0.5 픽셀 이내
             val diff = abs(recovered - pixel)
             assertThat(diff).isLessThan(0.5f)
+        }
+    }
+
+    @Test
+    fun `origin maps to origin exactly in both directions for every density bucket`() {
+        // 0 px ↔ 0 EMU 는 왕복 허용오차 없이 정확히 대응한다 — page-local 원점이 어느 밀도에서도 흔들리지 않는다.
+        for (dpi in listOf(160f, 240f, 320f, 480f, 640f)) {
+            assertThat(CoordinateSystem.pixelToEMU(0f, dpi)).isEqualTo(0L)
+            assertThat(CoordinateSystem.emuToPixel(0L, dpi)).isEqualTo(0f)
         }
     }
 

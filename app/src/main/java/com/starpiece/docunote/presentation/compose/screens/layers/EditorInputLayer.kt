@@ -472,21 +472,11 @@ fun EditorInputLayer(
 
                         val downPos = firstDown.position.toPointPx()
 
-                        // long-press 발화 — 의도 미확정 대기([current])에 타임아웃을 넣고 액션을 실행한 뒤의 상태와, long-press 유지
-                        //   arm 이 성립하지 않아 Cancel 로 내렸는지를 돌려준다. 엔진 경로의 deadline 경과와 손가락 펜 판정의 long-press 가
-                        //   함께 쓴다.
-                        //
-                        //   손을 떼지 않고 이어지는 드래그 게이트 — long-press 유지 드래그로 Timeout 이 SelectionDragging 을 낼 수
-                        //   있다(Text/TextWithElementSelected 공통). `beginSelectionDrag` 가 실제로 성립(dragActive=true)했을 때만
-                        //   arm 이 이어지고, 미성립(`WordSelected` 아님 · anchor provider null)은 어댑터가 `GestureEvent.Cancel` 을
-                        //   주입해 엔진을 Idle 로 내린다(엔진 상태를 직접 override 하지 않는다 — 상태 writer 는 이벤트 주입뿐이다).
-                        //   이 갈래의 Cancel 이 내는 `[SelectionDragEnd]` 는 `dragActive` 가 이미 false 라 `endSelectionDrag` 에서
-                        //   구조적으로 no-op 이므로, 별도 `executeActions` 호출 없이 상태만 취한다 — `executeActions(` 호출부
-                        //   3 유지(소스 게이트).
-                        fun fireLongPress(current: GestureState.SingleTouch, ctx: GestureContext): Pair<GestureState, Boolean> {
-                            val timeoutTransition = engine.process(current, GestureEvent.Timeout, ctx)
+                        // 첫 down 을 change 로 삼는 액션 실행 — 진입 전이(의도 미확정 대기 · 배치)와 long-press 발화(타임아웃 · 유지 arm
+                        //   미성립의 취소)가 함께 쓴다. 펌프 프레임의 실행은 [pumpLoop] 가 그 프레임의 change 로 한다.
+                        fun executeOnFirstDown(actions: List<GestureAction>, ctx: GestureContext) {
                             executeActions(
-                                actions = timeoutTransition.actions,
+                                actions = actions,
                                 change = firstDown,
                                 ctx = ctx,
                                 documentProvider = documentProvider,
@@ -513,9 +503,26 @@ fun EditorInputLayer(
                                 drawingCancel = drawingCancel,
                                 trackedId = firstDown.id
                             )
+                        }
+
+                        // long-press 발화 — 의도 미확정 대기([current])에 타임아웃을 넣고 액션을 실행한 뒤의 상태와, long-press 유지
+                        //   arm 이 성립하지 않아 Cancel 로 내렸는지를 돌려준다. 엔진 경로의 deadline 경과와 손가락 펜 판정의 long-press 가
+                        //   함께 쓴다.
+                        //
+                        //   손을 떼지 않고 이어지는 드래그 게이트 — long-press 유지 드래그로 Timeout 이 SelectionDragging 을 낼 수
+                        //   있다(Text/TextWithElementSelected 공통). `beginSelectionDrag` 가 실제로 성립(dragActive=true)했을 때만
+                        //   arm 이 이어지고, 미성립(`WordSelected` 아님 · anchor provider null)은 어댑터가 `GestureEvent.Cancel` 을
+                        //   주입해 엔진을 Idle 로 내린다(엔진 상태를 직접 override 하지 않는다 — 상태 writer 는 이벤트 주입뿐이다).
+                        //   그 취소 전이의 액션(`SelectionDragEnd`)도 실행한다 — 드래그가 성립하지 않았으므로 `endSelectionDrag` 는
+                        //   무동작이지만, 엔진이 낸 액션을 버리지 않는다.
+                        fun fireLongPress(current: GestureState.SingleTouch, ctx: GestureContext): Pair<GestureState, Boolean> {
+                            val timeoutTransition = engine.process(current, GestureEvent.Timeout, ctx)
+                            executeOnFirstDown(timeoutTransition.actions, ctx)
                             val afterTimeout = timeoutTransition.newState
                             return if (afterTimeout is GestureState.SelectionDragging && !textSession.dragActive) {
-                                engine.process(afterTimeout, GestureEvent.Cancel, ctx).newState to true
+                                val cancelTransition = engine.process(afterTimeout, GestureEvent.Cancel, ctx)
+                                executeOnFirstDown(cancelTransition.actions, ctx)
+                                cancelTransition.newState to true
                             } else {
                                 afterTimeout to false
                             }
@@ -716,34 +723,7 @@ fun EditorInputLayer(
                             }
 
                             is GestureState.SingleTouch, GestureState.ImagePlacing -> {
-                                executeActions(
-                                    actions = entry.actions,
-                                    change = firstDown,
-                                    ctx = ctx,
-                                    documentProvider = documentProvider,
-                                    elementControllers = elementControllers,
-                                    editorViewModel = editorViewModel,
-                                    inputCoordinateResolver = inputCoordinateResolver,
-                                    transformStateProvider = transformStateProvider,
-                                    transformOriginScreenXProvider = transformOriginScreenXProvider,
-                                    transformOriginScreenYProvider = transformOriginScreenYProvider,
-                                    dpi = dpi,
-                                    onTapDispatched = onTapDispatched,
-                                    onTextSelectionDispatching = onTextSelectionDispatching,
-                                    onTextSelectionDispatched = onTextSelectionDispatched,
-                                    onViewportTransform = onViewportTransform,
-                                    onTapOutsidePage = onTapOutsidePage,
-                                    imeSessionActiveProvider = imeSessionActiveProvider,
-                                    viewportCalculator = viewportCalculator,
-                                    viewportSizeProvider = viewportSizeProvider,
-                                    edgeBandPx = edgeBandPx,
-                                    density = edgeScrollDensity,
-                                    session = elementSession,
-                                    textSession = textSession,
-                                    placementSession = placementSession,
-                                    drawingCancel = drawingCancel,
-                                    trackedId = firstDown.id
-                                )
+                                executeOnFirstDown(entry.actions, ctx)
 
                                 // ── (5) SingleTouch — long-press 절대 deadline 경합 (SingleTouch 잔류 구간 한정) ──
                                 // gesture 시작 시 1회 건 절대 deadline — 정지 hold 중 sub-slop jitter 가 타이머를
@@ -753,11 +733,9 @@ fun EditorInputLayer(
                                 // 펌프(step 6)는 deadline 밖에서 진행한다. 이로써 deadline 을 넘기는 drag / pan / zoom
                                 // 이 강제 취소 + stale long-press 발화로 이어지지 않는다.
                                 //
-                                // 제어흐름은 어댑터에 잔류한다 — Compose `AwaitPointerEventScope.awaitPointerEvent`
-                                // 호출이 `@RestrictsSuspension` 수신자에 묶여 androidx-free suspend 콜백 경계로 분리할 수
-                                // 없으므로(suspend 경계 미달) simulateTwoPhasePump 래핑이 불가하다. 따라서 어댑터-시뮬레이터는
-                                // 종료조건 [shouldExitPump] 만 공유하고(발산 차단) simulateTwoPhasePump 는 순수 모델
-                                // SSoT 로만 기능한다.
+                                // 펌프 제어흐름은 어댑터에 있고 종료 술어만 순수 함수다([shouldExitPump]) — Compose
+                                // `AwaitPointerEventScope.awaitPointerEvent` 호출이 `@RestrictsSuspension` 수신자에 묶여 androidx-free
+                                // suspend 콜백 경계로 분리할 수 없다. 두 단계 펌프의 인계는 실 입력 계층 테스트가 잰다.
                                 if (routed is GestureState.SingleTouch) {
                                     val resolvedState = withTimeoutOrNull(longPressTimeoutMillis) {
                                         runPump(

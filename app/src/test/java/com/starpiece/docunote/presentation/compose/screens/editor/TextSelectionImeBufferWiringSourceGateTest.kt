@@ -14,25 +14,25 @@ import java.io.File
  * 에서 진행 중인 IME composing 을 finalize 하고, 직후 `onTextSelectionDispatched` 에서
  * `ImeInputCoordinator` buffer 를 reset 한다 — 비-collapsed selection 이 살아 있는 동안 IME
  * buffer 가 항상 빈 값이라는 불변식(선택 위 diff 는 `InsertText`/`NoChange` 뿐, `Replace` 과잉
- * 삭제 불성립)의 물리적 보증책이다. `EditorInputLayer.executeActions(` 호출부는 3곳(PointerDown ·
- * long-press Timeout · `pumpLoop` 내부)이 있고, 그중 둘은 리터럴 `{}` 를 넘겨 이 보증이 조용히
- * 빠질 수 있었다 — 지금은 `TextLongPress` 가 Timeout 에서만 산출되지만, 엔진 변경으로 다른
- * 단계에서 산출되는 순간 그 훅은 아무 것도 하지 않게 된다. Timeout 경로 훅의 호출·순서는
+ * 삭제 불성립)의 물리적 보증책이다. `EditorInputLayer` 의 `executeActions(` 호출부(첫 down 을 change 로
+ * 삼는 실행 — 진입 전이 · long-press 타임아웃 · 유지 arm 취소가 함께 쓴다 — 와 `pumpLoop` 내부)가 리터럴 `{}` 를
+ * 넘기면 이 보증이 조용히 빠진다 — 지금은 `TextLongPress` 가 타임아웃에서만 산출되지만, 엔진 변경으로 다른
+ * 단계에서 산출되는 순간 그 훅은 아무 것도 하지 않게 된다. 타임아웃 경로 훅의 호출·순서는
  * `TextLongPressExecuteGuardTest` 가 실 `EditorInputLayer` 노드를 host 해 행위로 관측한다.
- * 나머지 두 호출부(PointerDown · `pumpLoop` 내부)는 현재 엔진이 그 단계에서 `TextLongPress` 를
- * 산출하지 않아 행위 관측이 성립하지 않으므로, 결선 자체를 이 소스 텍스트의 구조적 정규식으로
- * 닫는다.
+ * 그 밖의 경로는 현재 엔진이 `TextLongPress` 를 산출하지 않아 행위 관측이 성립하지 않으므로,
+ * 결선 자체를 이 소스 텍스트의 구조적 정규식으로 닫는다.
  *
  * # 오라클 성격
  *
  * denylist 가 아니라 **계수 동등·존재 형태의 구조적 family** 다 — `executeActions(` 호출부
  * 앵커(들여쓰기 후 단독 개행, 선언부 `private fun executeActions(` 는 별도 형태라 자연히
- * 제외)를 정확히 3건 잡고, 그 각 호출 블록(닫는 괄호까지 백레퍼런스로 앵커) 안에 실 훅 전달이
- * 있는지를 **호출부에 결속해** 검사한다 — 파일 전체의 리터럴 총계가 아니라 앵커에 결속한 이유는
- * `pumpLoop` 자신도 `executeActions` 호출자 3곳 중 하나로부터 같은 이름으로 두 훅을 전달받아
- * 자기 3개 호출부(`ZoomPan` 직행 · `FirstDeadlineBounded` · `SecondUnbounded`)로 넘기는 것이
- * 정상 구조이고, 그 파생 전달까지 file-wide 리터럴 계수에 합산하면 "훅이 실 배선인가" 라는
- * 원 질문과 무관한 자리 수 변화(`pumpLoop` 내부 리팩터링)에도 게이트가 흔들린다. 표현을 바꾼
+ * 제외)를 모두 잡고(1건 이상 — 0건이면 형태 이탈), 앵커 수만큼 호출 블록(닫는 괄호까지 백레퍼런스로
+ * 앵커)이 추출되는지와 그 각 블록 안에 실 훅 전달이 있는지를 **호출부에 결속해** 검사한다. 호출부
+ * 수 자체는 고정하지 않는다 — 엔진이 낸 액션을 실행하는 자리가 늘어도 각 자리가 실 훅을 넘기면
+ * 보증은 그대로다. 파일 전체의 리터럴 총계가 아니라 앵커에 결속한 이유는 `pumpLoop` 등 하위
+ * 함수가 같은 이름으로 두 훅을 전달받아 다시 넘기는 것이 정상 구조이고, 그 파생 전달까지 file-wide
+ * 리터럴 계수에 합산하면 "훅이 실 배선인가" 라는 원 질문과 무관한 자리 수 변화(`pumpLoop` 내부
+ * 리팩터링)에도 게이트가 흔들린다. 표현을 바꾼
  * 결선 누락(다른 변수·리터럴 재도입)은 이 앵커-결속 매칭 실패로 여전히 드러난다.
  */
 class TextSelectionImeBufferWiringSourceGateTest {
@@ -61,16 +61,15 @@ class TextSelectionImeBufferWiringSourceGateTest {
         ).that(literalHits).isEmpty()
     }
 
-    /** ⓑ-1 `executeActions(` 호출부(들여쓰기 후 단독 개행) 앵커가 정확히 3건이고, 선언부는 별도로 1건이다. */
+    /** ⓑ-1 `executeActions(` 호출부(들여쓰기 후 단독 개행) 앵커가 1건 이상이고, 선언부는 별도로 1건이다. */
     @Test
-    fun executeActionsHasExactlyThreeCallSitesAndOneDeclaration() {
+    fun executeActionsCallSitesAreAnchoredAndOneDeclaration() {
         val callSiteCount = EXECUTE_ACTIONS_CALL_SITE_ANCHOR_REGEX.findAll(editorInputLayerSource).count()
         assertWithMessage(
-            "EditorInputLayer.kt 에서 executeActions( 호출부 앵커(들여쓰기 후 단독 개행) 수가" +
-                " $callSiteCount 건이다(3건이어야 한다 — PointerDown · long-press Timeout ·" +
-                " pumpLoop 내부) — 호출부가 늘거나 줄면 아래 ⓑ-2 훅 배선 검사가 커버하는 범위도" +
-                " 함께 어긋난다"
-        ).that(callSiteCount).isEqualTo(3)
+            "EditorInputLayer.kt 에서 executeActions( 호출부 앵커(들여쓰기 후 단독 개행)를" +
+                " 찾지 못했다 — 호출부 형태(여는 괄호 뒤 개행)가 이탈하면 아래 ⓑ-2 훅 배선 검사가" +
+                " 아무 호출도 재지 않고 통과한다"
+        ).that(callSiteCount).isAtLeast(1)
 
         val declarationCount = EXECUTE_ACTIONS_DECLARATION_ANCHOR_REGEX.findAll(editorInputLayerSource).count()
         assertWithMessage(
@@ -81,7 +80,7 @@ class TextSelectionImeBufferWiringSourceGateTest {
     }
 
     /**
-     * ⓑ-2 `executeActions(` 호출 블록 3건 전부가 그 인자 목록 안에서 실 훅
+     * ⓑ-2 `executeActions(` 호출부 앵커 수만큼 호출 블록이 추출되고, 그 전부가 인자 목록 안에서 실 훅
      * (`onTextSelectionDispatching = onTextSelectionDispatching,` ·
      * `onTextSelectionDispatched = onTextSelectionDispatched,`)을 전달한다.
      *
@@ -92,12 +91,13 @@ class TextSelectionImeBufferWiringSourceGateTest {
      */
     @Test
     fun everyExecuteActionsCallSiteForwardsTheRealTextSelectionHooks() {
+        val callSiteCount = EXECUTE_ACTIONS_CALL_SITE_ANCHOR_REGEX.findAll(editorInputLayerSource).count()
         val blocks = EXECUTE_ACTIONS_CALL_BLOCK_REGEX.findAll(editorInputLayerSource).toList()
         assertWithMessage(
             "EditorInputLayer.kt 에서 executeActions( 호출 블록(여는 괄호~같은 들여쓰기 닫는" +
-                " 괄호)을 ${blocks.size}건 추출했다(3건이어야 한다) — 호출부 형태(들여쓰기 · 닫는" +
-                " 괄호 정렬)가 이탈했을 수 있다"
-        ).that(blocks).hasSize(3)
+                " 괄호)을 ${blocks.size}건 추출했다(호출부 앵커 $callSiteCount 건과 같아야 한다) —" +
+                " 호출부 형태(들여쓰기 · 닫는 괄호 정렬)가 이탈해 훅 배선 검사를 벗어난 호출이 있다"
+        ).that(blocks).hasSize(callSiteCount)
 
         blocks.forEachIndexed { index, block ->
             val body = block.groupValues[2]
