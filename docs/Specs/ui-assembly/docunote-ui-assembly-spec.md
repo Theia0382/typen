@@ -1095,7 +1095,7 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 
 | 알림 | 채널 | 조건 · 문면 |
 |---|---|---|
-| 명령 결과 | Editor 화면 안쪽 Scaffold 의 Snackbar | 최근 명령 결과가 바뀔 때 `editorOutcomeMessage` 가 문면을 내는 결과만 표출한다 — 페이지 격상 · 나누기 · 합치기 · 삭제 실패와 overlay 추가 중 격상 실패([ADR-0029](/Decisions/ADR-0029-격상실패표면화및관측성정책)). 성공 · 무해 결과는 문면이 없다 |
+| 명령 결과 | Editor 화면 안쪽 Scaffold 의 Snackbar | 최근 명령 결과가 바뀔 때 `editorOutcomeMessage` 가 문면을 내는 결과만 표출한다 — 페이지 격상 · 삭제 실패와 overlay 추가 중 격상 실패([ADR-0029](/Decisions/ADR-0029-격상실패표면화및관측성정책)). 성공 · 무해 결과는 문면이 없다 |
 | 저장 실패 | 호스트 Scaffold 의 Snackbar | [Editor Spec](/Specs/editor/docunote-editor-spec) §21.6 ② — 앱 소유 표출 descriptor 를 host content 가 action · 닫기 버튼과 함께 그린다(action 부착 조건은 §21.6) |
 | 지난 세션 저장 실패 | 호스트 Scaffold 의 Snackbar | [Editor Spec](/Specs/editor/docunote-editor-spec) §21.6 ③ — 기본 Snackbar 렌더 |
 | PDF 내보내기 결과 | 앱 수준 알림(Toast — 결과 알림 구현, §8) | "PDF 내보내기 완료" — 이름 충돌로 번호가 붙어 저장됐으면 "같은 이름의 파일이 있어 '{실제 이름}'(으)로 저장했습니다"(긴 Toast) / "PDF 내보내기 실패"(대상이 남았을 수 있으면 그 안내를 붙인 긴 Toast). 화면을 떠난 뒤 끝나도 지금 보이는 화면 위에 뜬다(UI-INV12) |
