@@ -101,7 +101,7 @@ class EditorCanvasViewportAnchorCaptureGuardTest : BaseTest() {
                         height = with(density) { fullH.toDp() }
                     )
                 ) {
-                    EditorCanvas(
+                    TestEditorCanvas(
                         document = document,
                         inputMode = InputMode.TextInput,
                         renderingPipeline = NoOpRenderingPipeline(),
@@ -149,7 +149,7 @@ class EditorCanvasViewportAnchorCaptureGuardTest : BaseTest() {
                         height = with(density) { fullH.toDp() }
                     )
                 ) {
-                    EditorCanvas(
+                    TestEditorCanvas(
                         document = document,
                         inputMode = InputMode.TextInput,
                         renderingPipeline = NoOpRenderingPipeline(),
@@ -194,7 +194,7 @@ class EditorCanvasViewportAnchorCaptureGuardTest : BaseTest() {
                         height = with(density) { fullH.toDp() }
                     )
                 ) {
-                    EditorCanvas(
+                    TestEditorCanvas(
                         document = document,
                         inputMode = InputMode.TextInput,
                         renderingPipeline = NoOpRenderingPipeline(),
@@ -240,7 +240,7 @@ class EditorCanvasViewportAnchorCaptureGuardTest : BaseTest() {
                         height = with(density) { fullH.toDp() }
                     )
                 ) {
-                    EditorCanvas(
+                    TestEditorCanvas(
                         document = document,
                         inputMode = InputMode.TextInput,
                         renderingPipeline = NoOpRenderingPipeline(),

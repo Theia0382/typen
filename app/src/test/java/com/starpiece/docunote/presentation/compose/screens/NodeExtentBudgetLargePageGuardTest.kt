@@ -212,21 +212,12 @@ class NodeExtentBudgetLargePageGuardTest : BaseTest() {
         val pipeline = NoOpRenderingPipeline()
         composeTestRule.setContent {
             Box(modifier = Modifier.requiredSize(width = hostWidthPx.dp, height = hostHeightPx.dp)) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    handwritingViewModel = null,
-                    cursor = null,
-                    editorViewModel = null,
-                    layoutEngine = null,
-                    shapeViewModel = null,
-                    imageViewModel = null,
-                    elementControllers = null,
-                    shapeRenderer = null,
-                    imageRenderer = null,
                     modifier = Modifier.requiredSize(width = hostWidthPx.dp, height = hostHeightPx.dp)
                 )
             }
@@ -240,21 +231,12 @@ class NodeExtentBudgetLargePageGuardTest : BaseTest() {
         val pipeline = NoOpRenderingPipeline()
         composeTestRule.setContent {
             Box(modifier = Modifier.requiredSize(width = hostSizeDp.dp, height = hostSizeDp.dp)) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    handwritingViewModel = null,
-                    cursor = null,
-                    editorViewModel = null,
-                    layoutEngine = null,
-                    shapeViewModel = null,
-                    imageViewModel = null,
-                    elementControllers = null,
-                    shapeRenderer = null,
-                    imageRenderer = null,
                     modifier = Modifier.requiredSize(width = hostSizeDp.dp, height = hostSizeDp.dp)
                 )
             }

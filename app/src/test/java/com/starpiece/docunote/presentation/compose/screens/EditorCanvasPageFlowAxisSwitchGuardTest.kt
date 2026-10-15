@@ -89,7 +89,7 @@ class EditorCanvasPageFlowAxisSwitchGuardTest : BaseTest() {
         var jump by mutableStateOf<PageId?>(null)
         composeTestRule.setContent {
             Host {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = doc,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
@@ -119,7 +119,7 @@ class EditorCanvasPageFlowAxisSwitchGuardTest : BaseTest() {
         var jump by mutableStateOf<PageId?>(null)
         composeTestRule.setContent {
             Host {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = doc,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
@@ -160,7 +160,7 @@ class EditorCanvasPageFlowAxisSwitchGuardTest : BaseTest() {
         composeTestRule.setContent {
             Host {
                 if (hosted) {
-                    EditorCanvas(
+                    TestEditorCanvas(
                         document = doc,
                         inputMode = InputMode.TextInput,
                         renderingPipeline = NoOpRenderingPipeline(),
@@ -225,7 +225,7 @@ class EditorCanvasPageFlowAxisSwitchGuardTest : BaseTest() {
         var axis by mutableStateOf(PageFlowAxis.VERTICAL)
         composeTestRule.setContent {
             Host {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = doc,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
@@ -270,7 +270,7 @@ class EditorCanvasPageFlowAxisSwitchGuardTest : BaseTest() {
         var axis by mutableStateOf(PageFlowAxis.VERTICAL)
         composeTestRule.setContent {
             Host {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = doc,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
@@ -329,7 +329,7 @@ class EditorCanvasPageFlowAxisSwitchGuardTest : BaseTest() {
         var axis by mutableStateOf(PageFlowAxis.VERTICAL)
         composeTestRule.setContent {
             Host {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = doc,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),

@@ -30,7 +30,7 @@ import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.StackingTier
 import com.starpiece.docunote.domain.layout.model.RectEMU
-import com.starpiece.docunote.presentation.compose.screens.EditorCanvas
+import com.starpiece.docunote.presentation.compose.screens.TestEditorCanvas
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.ImageRenderer
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
@@ -72,7 +72,8 @@ import org.robolectric.shadows.ShadowTrace
  * # 대조
  *
  * - 창 밖 첫 이동(mode 전이)에서 캔버스 구간이 1 이상 늘어난다 — 계수기가 이 하네스에서 실제로 센다(공허한 0 차단).
- *   펜 획은 시작이 mode 전이가 아니라서 획 확정(문서 변경) 뒤 캔버스 구간 증가로 같은 것을 보인다
+ *   펜 획은 시작이 mode 전이가 아니고, 도형 그리기는 미리보기 시작의 파생을 콘텐츠 레이어 스코프가 읽어 캔버스를 다시
+ *   구성하지 않으므로, 둘은 확정(문서 변경) 뒤 캔버스 구간 증가로 같은 것을 보인다
  * - 창 안에서 대상 상태가 실제로 이동마다 바뀌었다 — 선택 element 값 · 획 점 수 · 도형 미리보기 끝점 · 고스트
  *
  * # 관측하지 않는 것
@@ -170,9 +171,14 @@ class EditorElementRecompositionScopeGuardTest : BaseTest() {
         )
         val window = dragWindow(downAt = downAt) { shapeViewModel.liveShapeState.value?.end }
 
-        window.assertContrastAndNoRecomposition(stateLabel = "도형 미리보기의 끝점")
+        // 미리보기 시작의 페이지 id 파생은 콘텐츠 레이어 스코프가 읽어 창 밖 첫 이동에 캔버스 재구성이 없다 — 계수기 대조는
+        //   도형 확정(문서 변경)으로 한다
+        window.assertContrastAndNoRecomposition(stateLabel = "도형 미리보기의 끝점", warmUpRecomposesCanvas = false)
+        val beforeUp = sectionCounts().getValue(CANVAS)
         composeTestRule.onRoot().performTouchInput { up() }
         composeTestRule.waitForIdle()
+        assertWithMessage("대조 — 도형 확정(문서 변경)에서 캔버스 구간이 늘지 않았다(계수기가 이 하네스에서 세지 않는다)")
+            .that(sectionCounts().getValue(CANVAS) - beforeUp).isAtLeast(1)
     }
 
     /**
@@ -305,7 +311,7 @@ class EditorElementRecompositionScopeGuardTest : BaseTest() {
                 height = with(density) { CANVAS_VIEWPORT_PX.toDp() }
             )
             Box(modifier = size) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),

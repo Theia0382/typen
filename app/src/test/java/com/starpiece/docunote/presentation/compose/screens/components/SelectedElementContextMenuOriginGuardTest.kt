@@ -50,7 +50,7 @@ import com.starpiece.docunote.domain.shape.ShapeEngine
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
-import com.starpiece.docunote.presentation.compose.screens.EditorCanvas
+import com.starpiece.docunote.presentation.compose.screens.TestEditorCanvas
 import com.starpiece.docunote.presentation.compose.screens.EditorCanvasTestTags
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
@@ -184,21 +184,12 @@ class SelectedElementContextMenuOriginGuardTest : BaseTest() {
                     .offset(x = BASE_START_DP, y = BASE_TOP_DP)
                     .requiredSize(width = CANVAS_WIDTH_DP, height = CANVAS_HEIGHT_DP)
             ) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    handwritingViewModel = null,
-                    cursor = null,
-                    editorViewModel = null,
-                    layoutEngine = null,
-                    shapeViewModel = null,
-                    imageViewModel = null,
-                    elementControllers = null,
-                    shapeRenderer = null,
-                    imageRenderer = null,
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -260,22 +251,15 @@ class SelectedElementContextMenuOriginGuardTest : BaseTest() {
                     .offset(x = offsetStart, y = offsetTop)
                     .requiredSize(width = CANVAS_WIDTH_DP, height = CANVAS_HEIGHT_DP)
             ) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    handwritingViewModel = null,
-                    cursor = null,
                     editorViewModel = editorViewModel,
-                    layoutEngine = null,
                     shapeViewModel = shapeViewModel,
-                    imageViewModel = null,
-                    elementControllers = null,
                     selectedElementContextMenuRequest = request,
-                    shapeRenderer = null,
-                    imageRenderer = null,
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -506,22 +490,15 @@ class SelectedElementContextMenuOriginGuardTest : BaseTest() {
                     .offset(x = offsetStartDp, y = offsetTopDp)
                     .requiredSize(width = CANVAS_WIDTH_DP, height = CANVAS_HEIGHT_DP)
             ) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    handwritingViewModel = null,
-                    cursor = null,
                     editorViewModel = editorViewModel,
-                    layoutEngine = null,
                     shapeViewModel = shapeViewModel,
-                    imageViewModel = null,
-                    elementControllers = null,
                     selectedElementContextMenuRequest = request,
-                    shapeRenderer = null,
-                    imageRenderer = null,
                     modifier = Modifier.fillMaxSize()
                 )
             }

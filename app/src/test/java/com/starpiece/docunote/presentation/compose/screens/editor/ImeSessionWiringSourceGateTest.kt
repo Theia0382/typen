@@ -58,11 +58,19 @@ class ImeSessionWiringSourceGateTest {
             .containsMatch("""imeSessionActive\s*=\s*imeSessionActive,""")
 
         assertWithMessage(
-            "EditorScreen 소스의 EditorCanvas( 호출 블록에서 onTapOutsidePage = 결선을 찾지" +
-                " 못했다 — 페이지 밖 tap 상향 통지가 제거됐다. 실제 블록=$block"
+            "EditorScreen 소스의 EditorCanvas( 호출 블록에서 input = canvasInput 결선을 찾지 못했다 — 입력 콜백 묶음이" +
+                " 다른 값으로 바뀌었다. 실제 블록=$block"
         )
             .that(block)
-            .containsMatch("""onTapOutsidePage\s*=""")
+            .containsMatch("""input\s*=\s*canvasInput,""")
+        val inputBlock = extractBalancedBlock(anchor = "CanvasInputCallbacks(", openLength = "CanvasInputCallbacks".length)
+        assertWithMessage(
+            "EditorScreen 소스의 입력 콜백 묶음 CanvasInputCallbacks( 에서 onTapOutsidePage 가 세션 비활성화" +
+                "(imeSession.deactivate(ImeSessionTrigger.TAP_OUTSIDE_PAGE))로 결선돼 있지 않다 — 페이지 밖 tap 상향 통지가" +
+                " 제거됐다. 실제 블록=$inputBlock"
+        )
+            .that(inputBlock)
+            .containsMatch("""onTapOutsidePage\s*=\s*\{\s*imeSession\.deactivate\(ImeSessionTrigger\.TAP_OUTSIDE_PAGE\)\s*\}""")
     }
 
     /** (c) onTapDispatched 콜백 본문 첫 문장이 세션을 활성화한다(tap 경로 0단계 — 순서 보존). */

@@ -43,7 +43,7 @@ import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.docunote.domain.layout.model.PointEMU
-import com.starpiece.docunote.presentation.compose.screens.EditorCanvas
+import com.starpiece.docunote.presentation.compose.screens.TestEditorCanvas
 import com.starpiece.docunote.presentation.compose.screens.EditorCanvasTestTags
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
@@ -170,7 +170,7 @@ class InitialPlacementBaseGuardTest : BaseTest() {
                         height = with(density) { fullH.toDp() }
                     )
                 ) {
-                    EditorCanvas(
+                    TestEditorCanvas(
                         document = documentState,
                         inputMode = InputMode.TextInput,
                         renderingPipeline = NoOpRenderingPipeline(),
@@ -266,7 +266,7 @@ class InitialPlacementBaseGuardTest : BaseTest() {
                         height = with(density) { fullH.toDp() }
                     )
                 ) {
-                    EditorCanvas(
+                    TestEditorCanvas(
                         document = documentState,
                         inputMode = InputMode.TextInput,
                         renderingPipeline = NoOpRenderingPipeline(),
@@ -340,7 +340,7 @@ class InitialPlacementBaseGuardTest : BaseTest() {
                         height = with(density) { fullH.toDp() }
                     )
                 ) {
-                    EditorCanvas(
+                    TestEditorCanvas(
                         document = document,
                         inputMode = InputMode.TextInput,
                         renderingPipeline = NoOpRenderingPipeline(),

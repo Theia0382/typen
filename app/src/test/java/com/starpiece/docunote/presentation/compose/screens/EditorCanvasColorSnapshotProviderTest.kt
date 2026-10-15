@@ -132,7 +132,7 @@ class EditorCanvasColorSnapshotProviderTest : BaseTest() {
                 )
                 Box(modifier = size) {
                     if (registerCallback) {
-                        EditorCanvas(
+                        TestEditorCanvas(
                             document = document,
                             inputMode = InputMode.TextInput,
                             renderingPipeline = NoOpRenderingPipeline(),
@@ -144,7 +144,7 @@ class EditorCanvasColorSnapshotProviderTest : BaseTest() {
                             modifier = size
                         )
                     } else {
-                        EditorCanvas(
+                        TestEditorCanvas(
                             document = document,
                             inputMode = InputMode.TextInput,
                             renderingPipeline = NoOpRenderingPipeline(),

@@ -24,7 +24,7 @@ import androidx.compose.ui.unit.dp
  */
 internal data class ContextMenuItemSpec(
     val icon: ImageVector,
-    @StringRes val label: Int,
+    @param:StringRes val label: Int,
     val testTag: String,
 )
 

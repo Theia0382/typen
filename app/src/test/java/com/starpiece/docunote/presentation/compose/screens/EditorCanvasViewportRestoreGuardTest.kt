@@ -128,7 +128,7 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
                         height = with(density) { fullH.toDp() }
                     )
                 ) {
-                    EditorCanvas(
+                    TestEditorCanvas(
                         document = document,
                         inputMode = InputMode.TextInput,
                         renderingPipeline = NoOpRenderingPipeline(),
@@ -178,7 +178,7 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
                         height = with(density) { fullH.toDp() }
                     )
                 ) {
-                    EditorCanvas(
+                    TestEditorCanvas(
                         document = document,
                         inputMode = InputMode.TextInput,
                         renderingPipeline = NoOpRenderingPipeline(),
@@ -269,7 +269,7 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
                         height = with(density) { fullH.toDp() }
                     )
                 ) {
-                    EditorCanvas(
+                    TestEditorCanvas(
                         document = document,
                         inputMode = InputMode.TextInput,
                         renderingPipeline = NoOpRenderingPipeline(),
@@ -305,7 +305,7 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
                         height = with(density) { fullH.toDp() }
                     )
                 ) {
-                    EditorCanvas(
+                    TestEditorCanvas(
                         document = document,
                         inputMode = InputMode.TextInput,
                         renderingPipeline = NoOpRenderingPipeline(),
@@ -353,7 +353,7 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
                         height = with(density) { fullH.toDp() }
                     )
                 ) {
-                    EditorCanvas(
+                    TestEditorCanvas(
                         document = document,
                         inputMode = InputMode.TextInput,
                         renderingPipeline = NoOpRenderingPipeline(),
@@ -403,7 +403,7 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
                         height = with(density) { fullH.toDp() }
                     )
                 ) {
-                    EditorCanvas(
+                    TestEditorCanvas(
                         document = document,
                         inputMode = InputMode.TextInput,
                         renderingPipeline = NoOpRenderingPipeline(),
@@ -451,7 +451,7 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
                 val wDp: Dp = with(density) { stageWidthPx.toDp() }
                 val hDp: Dp = with(density) { stageHeightPx.toDp() }
                 Box(modifier = Modifier.requiredSize(width = wDp, height = hDp)) {
-                    EditorCanvas(
+                    TestEditorCanvas(
                         document = document,
                         inputMode = InputMode.TextInput,
                         renderingPipeline = NoOpRenderingPipeline(),
@@ -507,7 +507,7 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
                 val wDp: Dp = with(density) { stageWidthPx.toDp() }
                 val hDp: Dp = with(density) { stageHeightPx.toDp() }
                 Box(modifier = Modifier.requiredSize(width = wDp, height = hDp)) {
-                    EditorCanvas(
+                    TestEditorCanvas(
                         document = document,
                         inputMode = InputMode.TextInput,
                         renderingPipeline = NoOpRenderingPipeline(),
@@ -566,7 +566,7 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
                         height = with(density) { fullH.toDp() }
                     )
                 ) {
-                    EditorCanvas(
+                    TestEditorCanvas(
                         document = document,
                         inputMode = InputMode.TextInput,
                         renderingPipeline = NoOpRenderingPipeline(),

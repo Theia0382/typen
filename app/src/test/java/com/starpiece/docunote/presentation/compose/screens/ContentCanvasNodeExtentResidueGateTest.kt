@@ -20,7 +20,7 @@ import java.io.File
  * - **F3** — 제거된 `CoordinateValidator.MAX_SCREEN_DIMENSION` DEBUG 상한 방어와 제거된
  *   `requireValidPixelCoordinate` 선언이 `main` 에 남지 않아야 한다(px 좌표 값 검증은
  *   [com.starpiece.docunote.domain.layout.CoordinateSystem.pixelToEMU] 의 인라인 NaN/Infinite 검사가 맡는다).
- * - **F4** — 자식 시각 Layer 전부 + `EditorCanvas` 의 CONTENT_CANVAS 본문이 자기 노드의 DrawScope
+ * - **F4** — 자식 시각 Layer 전부 + 콘텐츠 레이어(`EditorContentLayers.kt`)의 CONTENT_CANVAS 본문이 자기 노드의 DrawScope
  *   크기(`size`/`drawContext`/`center`/`clipRect`/`clipPath`)를 읽지 않는다는 구조 family 판정.
  *   denylist 가 아니라 family 정규식이며, 허용 예외는 개수까지 pin 한다. 자식 시각 Layer 는 고정
  *   목록이 아니라 `presentation/compose/screens/layers/` 의 `*Layer.kt` 를 스캔 우주에서 발견해
@@ -30,15 +30,15 @@ import java.io.File
  *   `drawWithCache`)을 가진 파일 집합이 발견 집합과 같은지도 대조한다 — 이름이 `*Layer.kt` 가 아닌
  *   그리기 파일이나 제외한 입력 어댑터가 그리기 시작하면 판정 밖으로 새지 않고 여기서 실패한다.
  * - **F5** — 절사 helper `clampNodeExtentPx(` 호출 4회·상수 `MAX_NODE_EXTENT_PX` 참조 1회가
- *   `EditorCanvas.kt` 안에만 있고, `.toDp()` 호출은 그 파일 안에서만(6행) 일어나며 그 밖(main)
+ *   콘텐츠 캔버스 조립 단위(`EditorCanvas.kt` · `EditorContentLayers.kt`) 안에만 있고, `.toDp()` 호출은 그 안에서만(6행) 일어나며 그 밖(main)
  *   에는 0행이라는 소유자 pin. 심볼명이 아니라 `32_766` 원값을 그대로 인라인하는 회귀는 예산
  *   상수 선언 파일(`ContentCanvasNodeExtentBudget.kt`) 밖 0행으로 별도 봉인한다 — 이 리터럴
- *   축의 우주에는 `EditorCanvas.kt` 도 포함된다(값의 소유자는 상수 선언 파일 하나뿐이다).
+ *   축의 우주에는 조립 단위 두 파일도 포함된다(값의 소유자는 상수 선언 파일 하나뿐이다).
  * - **F6** — domain 산출점 `TransformState.graphicsLayerSpec` 의 호출형(`.graphicsLayerSpec(`)이
- *   `main` 전역에서 정확히 1곳(EditorCanvas)뿐이라는 단일 호출부 pin. 선언 `fun graphicsLayerSpec(`
+ *   `main` 전역에서 정확히 1곳(콘텐츠 레이어)뿐이라는 단일 호출부 pin. 선언 `fun graphicsLayerSpec(`
  *   은 앞에 `.` 이 없어 이 정규식에 걸리지 않는다.
  * - **F7 (역방향 pin, F1 대칭)** — 파생값이 좌표·pan 산식으로 새지 않았음을 F1과 반대 방향으로
- *   확인한다: 노드 바인딩 전용 파생 지역값 4종의 `main` 전역 출현이 `EditorCanvas.kt` 소유로 정확한
+ *   확인한다: 노드 바인딩 전용 파생 지역값 4종의 `main` 전역 출현이 콘텐츠 캔버스 조립 단위(`EditorCanvas.kt` · `EditorContentLayers.kt`) 소유로 정확한
  *   개수(선언 + 코드 바인딩 + KDoc 서술을 모두 포함한 실측 총합)이고, `gfx.padded*` 의 **코드**
  *   출현(주석 제외)이 노드 ① 바인딩 2행 정확이어야 한다.
  * - **F8 (domain 순수성 pin)** — 예산 상수·객체가 `domain` 하위 어디에도 나타나지
@@ -50,7 +50,7 @@ import java.io.File
  * 각 판정은 `grep -an` 과 동형으로 **매치가 있는 줄의 개수**를 센다(한 줄에 여러 매치가 있어도
  * 1행). 기본은 주석 줄도 포함해서 센다 — F1~F3·F5·F6·F7 의 변수명 축이 그렇다. F4(구조 family)와
  * F7 의 `gfx.padded` 코드 축만 예외로 주석 줄(`//` 또는 `*` 로 시작)을 우주에서 제외한다 —
- * `EditorCanvas.kt` 자신의 설명 주석이 판정 대상 코드와 같은 토큰을 쓰기 때문이다.
+ * 조립 단위 두 파일 자신의 설명 주석이 판정 대상 코드와 같은 토큰을 쓰기 때문이다.
  *
  * # 우주 정의와 vacuous-green 방지
  *
@@ -64,7 +64,7 @@ import java.io.File
  *
  * # pin 갱신 규율
  *
- * 정확 개수 pin 은 그 시점 실측과 일치해야 한다. `EditorCanvas.kt` 의 관련 KDoc·코드가 정당하게
+ * 정확 개수 pin 은 그 시점 실측과 일치해야 한다. 조립 단위의 관련 KDoc·코드가 정당하게
  * 바뀌면 그 시점 실측으로 pin 을 갱신한다 — 이 마찰은 원값·파생값 계보 분리가 조용히 무너지지
  * 않게 하려는 의도된 설계다.
  */
@@ -76,10 +76,17 @@ class ContentCanvasNodeExtentResidueGateTest {
     private val testFiles: List<File> by lazy { trackedKotlinFiles(TEST_GLOB) }
     private val domainFiles: List<File> by lazy { trackedKotlinFiles(DOMAIN_GLOB) }
 
-    private val editorCanvasFile: File by lazy {
-        mainFiles.firstOrNull { it.name == EDITOR_CANVAS_FILE_NAME }
-            ?: error("$EDITOR_CANVAS_FILE_NAME 을 app/src/main 스캔 우주에서 찾지 못했다 — 파일이 옮겨졌을 수 있다")
+    /** 콘텐츠 캔버스 조립 단위 — `EditorCanvas.kt`(노드 바인딩 파생값 산출) + `EditorContentLayers.kt`(그 값을 바인딩하는 노드). */
+    private val canvasOwnerFiles: List<File> by lazy {
+        CANVAS_OWNER_FILE_NAMES.map { name ->
+            mainFiles.firstOrNull { it.name == name }
+                ?: error("$name 을 app/src/main 스캔 우주에서 찾지 못했다 — 파일이 옮겨졌을 수 있다")
+        }
     }
+
+    private val contentLayersFile: File by lazy { canvasOwnerFiles.single { it.name == CONTENT_LAYERS_FILE_NAME } }
+
+    private fun ownerLinesMatching(regex: Regex): List<Hit> = canvasOwnerFiles.flatMap { linesMatching(it, regex) }
 
     private val transformStateFile: File by lazy {
         mainFiles.firstOrNull { it.name == TRANSFORM_STATE_FILE_NAME }
@@ -144,7 +151,7 @@ class ContentCanvasNodeExtentResidueGateTest {
             hits.joinToString("\n") { it.describe() }.ifEmpty { "(hit 없음)" }
 
     /**
-     * `EditorCanvas.kt` 의 CONTENT_CANVAS `Canvas { ... }` 본문만 추출한다 — 파일 전체를 F4 로
+     * 콘텐츠 레이어(`EditorContentLayers.kt`)의 CONTENT_CANVAS `Canvas { ... }` 본문만 추출한다 — 파일 전체를 F4 로
      * 스캔하면 클래스 KDoc 의 "viewport size" · "center" 같은 자연어 서술이 대량으로 걸려
      * 게이트가 무의미해진다(우주를 이 본문으로 한정하는 근거). `.testTag(EditorCanvasTestTags.CONTENT_CANVAS)`
      * 마커 직후 첫 `{` 를 Canvas 람다의 여는 중괄호로 보고, 중괄호 깊이 균형으로 닫는 지점까지
@@ -249,7 +256,7 @@ class ContentCanvasNodeExtentResidueGateTest {
                 drawingFileNames.joinToString("\n")
         ).that(drawingFileNames).containsExactlyElementsIn(layerFiles.map { it.name })
         val layerHits = layerFiles.flatMap { nonCommentLinesMatching(it, DRAWSCOPE_SIZE_FAMILY_REGEX) }
-        val contentCanvasHits = contentCanvasBodyHits(editorCanvasFile, DRAWSCOPE_SIZE_FAMILY_REGEX)
+        val contentCanvasHits = contentCanvasBodyHits(contentLayersFile, DRAWSCOPE_SIZE_FAMILY_REGEX)
         val allHits = layerHits + contentCanvasHits
 
         val unexpected = allHits.filterNot { hit -> isAllowedF4Exception(hit.file.name, hit.text) }
@@ -271,29 +278,29 @@ class ContentCanvasNodeExtentResidueGateTest {
         ALLOWED_F4_EXCEPTIONS.any { (allowedFile, allowedText) -> allowedFile == fileName && allowedText == text }
 
     @Test
-    fun `F5 - clampNodeExtentPx 와 MAX_NODE_EXTENT_PX 참조 및 toDp 호출은 EditorCanvas 소유다`() {
-        val clampCalls = linesMatching(editorCanvasFile, CLAMP_NODE_EXTENT_CALL_REGEX)
+    fun `F5 - clampNodeExtentPx 와 MAX_NODE_EXTENT_PX 참조 및 toDp 호출은 콘텐츠 캔버스 조립 단위 소유다`() {
+        val clampCalls = ownerLinesMatching(CLAMP_NODE_EXTENT_CALL_REGEX)
         assertWithMessage(countMessage("F5 clampNodeExtentPx( 호출", EXPECTED_CLAMP_CALLS_IN_EDITOR_CANVAS, clampCalls))
             .that(clampCalls).hasSize(EXPECTED_CLAMP_CALLS_IN_EDITOR_CANVAS)
 
-        val budgetConstantRefs = linesMatching(editorCanvasFile, MAX_NODE_EXTENT_PX_REGEX)
+        val budgetConstantRefs = ownerLinesMatching(MAX_NODE_EXTENT_PX_REGEX)
         assertWithMessage(
             countMessage("F5 MAX_NODE_EXTENT_PX 참조", EXPECTED_BUDGET_CONSTANT_REFS_IN_EDITOR_CANVAS, budgetConstantRefs)
         ).that(budgetConstantRefs).hasSize(EXPECTED_BUDGET_CONSTANT_REFS_IN_EDITOR_CANVAS)
 
-        val toDpInEditorCanvas = linesMatching(editorCanvasFile, TO_DP_CALL_REGEX)
-        assertWithMessage(countMessage("F5 EditorCanvas 안 .toDp()", EXPECTED_TO_DP_LINES_IN_EDITOR_CANVAS, toDpInEditorCanvas))
+        val toDpInEditorCanvas = ownerLinesMatching(TO_DP_CALL_REGEX)
+        assertWithMessage(countMessage("F5 조립 단위 안 .toDp()", EXPECTED_TO_DP_LINES_IN_EDITOR_CANVAS, toDpInEditorCanvas))
             .that(toDpInEditorCanvas).hasSize(EXPECTED_TO_DP_LINES_IN_EDITOR_CANVAS)
 
-        val toDpOutsideEditorCanvas = mainFiles.filter { it.name != EDITOR_CANVAS_FILE_NAME }
+        val toDpOutsideEditorCanvas = mainFiles.filter { it.name !in CANVAS_OWNER_FILE_NAMES }
             .flatMap { linesMatching(it, TO_DP_CALL_REGEX) }
-        assertWithMessage(residueMessage("F5 EditorCanvas 밖 .toDp()", toDpOutsideEditorCanvas))
+        assertWithMessage(residueMessage("F5 조립 단위 밖 .toDp()", toDpOutsideEditorCanvas))
             .that(toDpOutsideEditorCanvas).isEmpty()
 
-        // 소유자 우주(EditorCanvas.kt·선언 파일) 밖에서 절사 helper 를 직접 호출하거나 예산
+        // 소유자 우주(조립 단위 두 파일·선언 파일) 밖에서 절사 helper 를 직접 호출하거나 예산
         // 상수를 참조해 원값 계보를 새로 절사하는 경로가 뚫려도 위 두 카운트는 걸리지 않는다 —
         // stray 단언으로 그 방향을 별도 봉인한다.
-        val ownerFileNames = setOf(EDITOR_CANVAS_FILE_NAME, BUDGET_DECLARATION_FILE_NAME)
+        val ownerFileNames = CANVAS_OWNER_FILE_NAMES + BUDGET_DECLARATION_FILE_NAME
         val strayClampCalls = mainFiles.filter { it.name !in ownerFileNames }
             .flatMap { linesMatching(it, CLAMP_NODE_EXTENT_CALL_REGEX) }
         assertWithMessage(residueMessage("F5 소유자 밖 clampNodeExtentPx(", strayClampCalls))
@@ -306,7 +313,7 @@ class ContentCanvasNodeExtentResidueGateTest {
 
         // 예산 상수를 심볼이 아니라 원값 그대로 인라인해도 위 두 카운트(심볼명 참조)는 걸리지
         // 않는다 — 리터럴 인라인 회귀는 값의 유일한 소유자인 상수 선언 파일
-        // (`ContentCanvasNodeExtentBudget.kt`) 하나만 제외하고 봉인한다(EditorCanvas.kt 도 이
+        // (`ContentCanvasNodeExtentBudget.kt`) 하나만 제외하고 봉인한다(조립 단위 두 파일도 이
         // 리터럴 축의 검사 우주에 포함된다). `RAW_BUDGET_LITERAL_REGEX` 는 F8 의
         // `BUDGET_SYMBOL_REGEX` 와 `BUDGET_LITERAL_PATTERN` 조각을 공유한다.
         val strayRawBudgetLiterals = mainFiles.filter { it.name != BUDGET_DECLARATION_FILE_NAME }
@@ -316,23 +323,23 @@ class ContentCanvasNodeExtentResidueGateTest {
     }
 
     @Test
-    fun `F6 - graphicsLayerSpec 호출형은 main 전역에서 EditorCanvas 한 곳뿐이다`() {
+    fun `F6 - graphicsLayerSpec 호출형은 main 전역에서 콘텐츠 캔버스 조립 단위 한 곳뿐이다`() {
         val callSites = mainFiles.flatMap { linesMatching(it, GRAPHICS_LAYER_SPEC_CALL_REGEX) }
         assertWithMessage(countMessage("F6 .graphicsLayerSpec( 호출", EXPECTED_GRAPHICS_LAYER_SPEC_CALLS, callSites))
             .that(callSites).hasSize(EXPECTED_GRAPHICS_LAYER_SPEC_CALLS)
-        val strayCallSites = callSites.filterNot { it.file.name == EDITOR_CANVAS_FILE_NAME }
+        val strayCallSites = callSites.filterNot { it.file.name in CANVAS_OWNER_FILE_NAMES }
         assertWithMessage(residueMessage("F6 소유자 밖 호출", strayCallSites)).that(strayCallSites).isEmpty()
     }
 
     @Test
-    fun `F7 역방향 pin - 노드 바인딩 파생값은 main 전역에서 EditorCanvas 소유로만 정확 개수 존재한다`() {
+    fun `F7 역방향 pin - 노드 바인딩 파생값은 main 전역에서 콘텐츠 캔버스 조립 단위 소유로만 정확 개수 존재한다`() {
         val nameHits = mainFiles.flatMap { linesMatching(it, NODE_BOUND_DERIVED_NAME_REGEX) }
         assertWithMessage(countMessage("F7 파생 지역값 이름 출현", EXPECTED_NODE_BOUND_DERIVED_NAME_HITS, nameHits))
             .that(nameHits).hasSize(EXPECTED_NODE_BOUND_DERIVED_NAME_HITS)
-        val strayNameHits = nameHits.filterNot { it.file.name == EDITOR_CANVAS_FILE_NAME }
+        val strayNameHits = nameHits.filterNot { it.file.name in CANVAS_OWNER_FILE_NAMES }
         assertWithMessage(residueMessage("F7 소유자 밖 호출", strayNameHits)).that(strayNameHits).isEmpty()
 
-        val paddedCodeHits = nonCommentLinesMatching(editorCanvasFile, GFX_PADDED_REGEX)
+        val paddedCodeHits = canvasOwnerFiles.flatMap { nonCommentLinesMatching(it, GFX_PADDED_REGEX) }
         assertWithMessage(countMessage("F7 gfx.padded 코드 출현(주석 제외)", EXPECTED_GFX_PADDED_CODE_HITS, paddedCodeHits))
             .that(paddedCodeHits).hasSize(EXPECTED_GFX_PADDED_CODE_HITS)
     }
@@ -417,6 +424,10 @@ class ContentCanvasNodeExtentResidueGateTest {
         private const val MIN_SCANNED_DOMAIN_KT_FILES = 80
 
         private const val EDITOR_CANVAS_FILE_NAME = "EditorCanvas.kt"
+        private const val CONTENT_LAYERS_FILE_NAME = "EditorContentLayers.kt"
+
+        /** 콘텐츠 캔버스 조립 단위의 파일 — 아래 소유자 판정의 우주. */
+        private val CANVAS_OWNER_FILE_NAMES = setOf(EDITOR_CANVAS_FILE_NAME, CONTENT_LAYERS_FILE_NAME)
         private const val TRANSFORM_STATE_FILE_NAME = "TransformState.kt"
 
         /** 절사 helper·예산 상수 선언 파일 — F5 소유자 우주에 `EditorCanvas.kt` 와 함께 포함한다. */
@@ -501,7 +512,7 @@ class ContentCanvasNodeExtentResidueGateTest {
         private val TO_DP_CALL_REGEX = Regex("""\.toDp\(\)""")
 
         /**
-         * `EditorCanvas.kt` 안 `.toDp()` 출현 행 수 — 노드 ①(padded 고정 크기 layout 블록의 `paddedWidth/Height.toDp()`)
+         * 콘텐츠 캔버스 조립 단위 안 `.toDp()` 출현 행 수(전부 `EditorContentLayers.kt`) — 노드 ①(padded 고정 크기 layout 블록의 `paddedWidth/Height.toDp()`)
          * 2행 + ② `.size`(`nodeContentWidthPx/HeightPx.toDp()`) 2행 + ③ `.size`
          * (`nodeFitBoxWidthPx.toDp()`·`nodeFitBoxHeightPx.toDp()`) 2행 = 6. ② 의 content origin 배치는 정수 px 여백을 그대로
          * `placeRelative` 에 넘겨 dp 를 거치지 않는다. 노드 ①·② 배치는 변환을 layout 단계에서 읽는 블록이다(값형
@@ -529,13 +540,14 @@ class ContentCanvasNodeExtentResidueGateTest {
 
         /**
          * `nodeContentWidthPx`/`nodeContentHeightPx`/`nodeFitBoxWidthPx`/`nodeFitBoxHeightPx` 의
-         * `app/src/main` 전역 출현 행 수(전부 `EditorCanvas.kt`) — 선언부 4행 + 노드②(content origin 배치의 누적 폭 · 높이) ·
-         * 노드③(fit 상자 폭 · 높이) 바인딩 4행 + 노드③ 절사 서술 KDoc 2행(주석도 포함해서 센다 — 클래스
-         * 상단 규율 참고) = 10. 노드③ 의 폭은 fit 상자 폭이다 — 상하에서는 문서 최대 폭(노드②의 폭과
+         * `app/src/main` 전역 출현 행 수(전부 콘텐츠 캔버스 조립 단위 — `EditorCanvas.kt` · `EditorContentLayers.kt`) — 선언부
+         * 4행(`EditorCanvas.kt`) + 콘텐츠 레이어 호출 인자 4행(`EditorCanvas.kt`) + 콘텐츠 레이어 파라미터 4행 + 노드②(content
+         * origin 배치의 누적 폭 · 높이) · 노드③(fit 상자 폭 · 높이) 바인딩 4행 + 노드③ 절사 서술 주석 2행(주석도 포함해서 센다 —
+         * 클래스 상단 규율 참고) = 18. 노드③ 의 폭은 fit 상자 폭이다 — 상하에서는 문서 최대 폭(노드②의 폭과
          * 같은 값), 좌우에서는 첫 page 폭이라 노드②의 폭을 재사용할 수 없다.
          * 역할명으로만 지목한다 — 구체 행 번호는 리팩터마다 stale 해지므로 담지 않는다.
          */
-        private const val EXPECTED_NODE_BOUND_DERIVED_NAME_HITS = 10
+        private const val EXPECTED_NODE_BOUND_DERIVED_NAME_HITS = 18
 
         private val GFX_PADDED_REGEX = Regex("""gfx\.padded""")
 

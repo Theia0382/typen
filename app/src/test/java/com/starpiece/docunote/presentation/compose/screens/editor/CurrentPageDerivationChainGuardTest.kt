@@ -22,7 +22,7 @@ import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.layout.PageFlowAxis
-import com.starpiece.docunote.presentation.compose.screens.EditorCanvas
+import com.starpiece.docunote.presentation.compose.screens.TestEditorCanvas
 import com.starpiece.docunote.presentation.compose.screens.PageThumbnailPanelTestTags
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
@@ -250,21 +250,12 @@ class CurrentPageDerivationChainGuardTest : BaseTest() {
 
         composeTestRule.setContent {
             Box(modifier = Modifier.requiredSize(width = 500.dp, height = 250.dp)) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    handwritingViewModel = null,
-                    cursor = null,
-                    editorViewModel = null,
-                    layoutEngine = null,
-                    shapeViewModel = null,
-                    imageViewModel = null,
-                    elementControllers = null,
-                    shapeRenderer = null,
-                    imageRenderer = null,
                     pageJumpRequest = pageJumpRequest,
                     onPageJumpHandled = { pageJumpRequest = null },
                     onCurrentPageChanged = { recordedPages.add(it) }

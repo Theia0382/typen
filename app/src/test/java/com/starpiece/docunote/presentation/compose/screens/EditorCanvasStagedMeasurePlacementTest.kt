@@ -288,21 +288,12 @@ class EditorCanvasStagedMeasurePlacementTest : BaseTest() {
             val wDp: Dp = with(density) { fullW.toDp() }
             val hDp: Dp = with(density) { fullH.toDp() }
             Box(modifier = Modifier.requiredSize(width = wDp, height = hDp)) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = currentDoc,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    handwritingViewModel = null,
-                    cursor = null,
-                    editorViewModel = null,
-                    layoutEngine = null,
-                    shapeViewModel = null,
-                    imageViewModel = null,
-                    elementControllers = null,
-                    shapeRenderer = null,
-                    imageRenderer = null,
                     modifier = Modifier
                         .requiredSize(width = wDp, height = hDp)
                         .onGloballyPositioned { coords ->
@@ -381,22 +372,13 @@ class EditorCanvasStagedMeasurePlacementTest : BaseTest() {
             val hDp: Dp = with(density) { stageHeightPx.toDp() }
             // host outer Box 를 stage 크기로 강제 → 실 EditorCanvas 의 onSizeChanged 가 그 크기로 발화.
             Box(modifier = Modifier.requiredSize(width = wDp, height = hDp)) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
                     // 모든 ViewModel/Renderer = null → 시각 Layer / EditorInputLayer 진입 0 (DI 불요).
-                    handwritingViewModel = null,
-                    cursor = null,
-                    editorViewModel = null,
-                    layoutEngine = null,
-                    shapeViewModel = null,
-                    imageViewModel = null,
-                    elementControllers = null,
-                    shapeRenderer = null,
-                    imageRenderer = null,
                     // EditorCanvas 의 onSizeChanged 가 outer Box(자기 자신) 크기를 측정하도록
                     //   modifier 로 동일 stage 크기 강제 (fillMaxSize 대신 명시 size — Robolectric
                     //   에서 0-constraint 접힘 방지). onGloballyPositioned 로 EditorCanvas root X

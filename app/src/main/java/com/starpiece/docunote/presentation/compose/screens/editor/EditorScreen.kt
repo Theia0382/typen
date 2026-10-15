@@ -1,5 +1,13 @@
 package com.starpiece.docunote.presentation.compose.screens.editor
 
+import com.starpiece.docunote.presentation.compose.screens.EditorCanvasSession
+import com.starpiece.docunote.presentation.compose.screens.EditorCanvasCollaborators
+import com.starpiece.docunote.presentation.compose.screens.CanvasPenState
+import com.starpiece.docunote.presentation.compose.screens.ElementMenuBinding
+import com.starpiece.docunote.presentation.compose.screens.TextMenuBinding
+import com.starpiece.docunote.presentation.compose.screens.CanvasInputCallbacks
+import com.starpiece.docunote.presentation.compose.screens.ViewportRequests
+import com.starpiece.docunote.presentation.compose.screens.ViewportCallbacks
 import androidx.activity.compose.ManagedActivityResultLauncher
 import android.net.Uri
 import androidx.compose.runtime.MutableState
@@ -1393,158 +1401,126 @@ private fun EditorScreenBody(
                 }
             )
 
-            // 중앙: EditorCanvas (PageViewport + ViewportManager 결선, inputMode +
-            //   handwritingViewModel 시그니처).
-            //
-            //   handwritingViewModel 인자가 명시 결선된다 — koinViewModel 으로 주입된
-            //   인스턴스가 EditorCanvas 가 always-on 으로 배치하는 EditorInputLayer(손글씨
-            //   경로는 InputMode 무관 — PointerType·finger-as-pen 술어) 호출에 cascading 된다.
+            // 중앙: EditorCanvas — 편집 세션(ViewModel 4종 · element 제어 · 렌더 · 산출 협력자)은 필수 묶음이라 입력 계층 ·
+            //   시각 레이어가 늘 마운트된다.
+            // 편집 캔버스 인자 묶음 — 묶음은 equals 가 없어(참조 동일성) remember 로 만들고, 키는 묶음이 담는 composition 값
+            //   전부다(키가 빠지면 묶음 안 람다가 옛 값에 고착된다). 프레임 값은 묶음에 넣지 않는다(캔버스가 provider 로 읽는다).
+            val canvasSession = remember(sessionParts, editorDependencies, editorViewModel) {
+                EditorCanvasSession(
+                    editorViewModel = editorViewModel,
+                    handwritingViewModel = sessionParts.handwritingViewModel,
+                    shapeViewModel = sessionParts.shapeViewModel,
+                    imageViewModel = sessionParts.imageViewModel,
+                    elementControllers = sessionParts.elementControllers,
+                    collaborators = EditorCanvasCollaborators(
+                        renderingPipeline = editorDependencies.renderingPipeline,
+                        layoutEngine = editorDependencies.layoutEngine,
+                        shapeRenderer = editorDependencies.shapeRenderer,
+                        imageRenderer = editorDependencies.imageRenderer,
+                        screenOriginalBitmaps = editorDependencies.screenOriginalBitmaps,
+                        viewportCalculatorFor = editorDependencies::viewportCalculatorFor,
+                        inputCoordinateResolverFor = editorDependencies::inputCoordinateResolverFor,
+                    ),
+                )
+            }
+            val eraserTip = eraserTipConfig(penConfig, penToolMemory)
+            val canvasPen = remember(fingerAsPenEnabled, penConfig, eraserTip) {
+                CanvasPenState(fingerAsPenEnabled = fingerAsPenEnabled, penConfig = penConfig, eraserTipConfig = eraserTip)
+            }
+            val canvasElementMenu = remember(
+                activeContextMenuRequest, selectedElementMenuActions, selectedElementMenuActionIsEnabled,
+                onSelectedElementDelete, onSelectedElementCrop, onSelectedElementMenuReorder, onSelectedElementDismiss
+            ) {
+                ElementMenuBinding(
+                    request = activeContextMenuRequest,
+                    actions = selectedElementMenuActions,
+                    isActionEnabled = selectedElementMenuActionIsEnabled,
+                    onDelete = onSelectedElementDelete,
+                    onCrop = onSelectedElementCrop,
+                    onReorder = onSelectedElementMenuReorder,
+                    onDismiss = onSelectedElementDismiss,
+                )
+            }
+            val canvasTextMenu = remember(
+                renderedTextContextMenuRequest, textContextMenuActions, textContextMenuActionEnabled,
+                onTextContextMenuAction, onTextContextMenuDismiss
+            ) {
+                // 텍스트 메뉴 동작 — IME 조합 확정 · 버퍼 초기화 규율까지 허브 메서드가 지킨다([EditorCommandHub.onTextContextMenuAction]).
+                //   렌더 게이트 값([renderedTextContextMenuRequest], gated)을 넘긴다 — element 메뉴와의 표출 상호배제(editor Spec
+                //   §24.4 게이트 6번)가 이 값 하나로 캔버스에 반영된다.
+                TextMenuBinding(
+                    request = renderedTextContextMenuRequest,
+                    actions = textContextMenuActions,
+                    isActionEnabled = textContextMenuActionEnabled,
+                    onAction = onTextContextMenuAction,
+                    onDismiss = onTextContextMenuDismiss,
+                )
+            }
+            val canvasInput = remember(imeSession, imeCoordinator, keyboardController) {
+                CanvasInputCallbacks(
+                    // tap — 세션 활성화 · IME 표출 폴백 · buffer reset. focus 요청은 이 콜백에 없다 — 세션 활성 전이가 composition
+                    //   에 반영된 뒤 [ImeSessionEffects] 의 세션 활성 focus 요청(editor Spec §18.3)이 한다(이미 Active 면 무발화).
+                    //   show() 는 IME 인셋 하강 에지를 관측하지 못하는 기기의 표출 폴백이다. reset 은 다음 onValueChange 가
+                    //   oldText="" 로 시작하게 해 ImeTextDiff suffix-stripping 의 정확한 diff 를 보장한다.
+                    onTapDispatched = {
+                        imeSession.activate(ImeSessionTrigger.TAP)
+                        keyboardController?.show()
+                        imeCoordinator.resetBuffer()
+                        if (BuildConfig.DEBUG) {
+                            Log.d(
+                                EDITOR_SCREEN_LOG_TAG,
+                                "onTapDispatched: keyboardController.show + buffer reset; " +
+                                    "focus request deferred to session effect"
+                            )
+                        }
+                    },
+                    onTapOutsidePage = { imeSession.deactivate(ImeSessionTrigger.TAP_OUTSIDE_PAGE) },
+                    // IME 동기 훅 2개 — TextLongPress → SelectWordAt dispatch 직전/직후(방향키 경로 onFinalizeComposing ·
+                    //   onResetBuffer 와 동형).
+                    onTextSelectionDispatching = { imeCoordinator.finalizeComposingIfActive() },
+                    onTextSelectionDispatched = {
+                        imeCoordinator.resetBuffer()
+                        imeSession.activate(ImeSessionTrigger.LONG_PRESS)
+                    },
+                )
+            }
+            val canvasViewportRequests = remember(pageJumpRequest, revealRequest, viewportHoldRequest, initialViewportAnchor) {
+                ViewportRequests(
+                    pageJump = pageJumpRequest,
+                    reveal = revealRequest,
+                    hold = viewportHoldRequest,
+                    restoreAnchor = initialViewportAnchor,
+                )
+            }
+            val canvasViewportCallbacks = remember(editorViewModel, onViewportAnchorCaptured, imeShrinkPx) {
+                ViewportCallbacks(
+                    // 사이드바 ↔ 뷰포트 양방향 채널 — 점프 요청 소진은 로컬 상태를 직접 지우고, 되돌림 · 화면 유지 요청 소진은
+                    //   ViewModel 소유 상태라 ViewModel 메서드로 위임한다.
+                    onPageJumpHandled = { pageJumpRequestState.value = null },
+                    onRevealHandled = { editorViewModel.onRevealHandled() },
+                    onViewportHoldHandled = { editorViewModel.onViewportHoldHandled() },
+                    onViewportAnchorProviderChanged = { viewportAnchorProviderState.value = it },
+                    onCurrentPageChanged = { currentPageIdState.value = it },
+                    onViewportAnchorCaptured = onViewportAnchorCaptured,
+                    onDocumentColorSnapshotProviderChanged = { documentColorSnapshotProviderState.value = it },
+                    imeShrinkPx = imeShrinkPx,
+                )
+            }
             EditorCanvas(
+                session = canvasSession,
                 document = document,
-                inputMode = inputMode,
-                imeSessionActive = imeSessionActive,
-                renderingPipeline = editorDependencies.renderingPipeline,
-                // 축별 산출점 접근자 — EditorCanvas 가 적용 축으로 인스턴스를 고른다.
-                viewportCalculatorFor = editorDependencies::viewportCalculatorFor,
-                inputCoordinateResolverFor = editorDependencies::inputCoordinateResolverFor,
-                pageFlowAxis = pageFlowAxis,
-                handwritingViewModel = handwritingViewModel,
                 cursor = cursor,
-                editorViewModel = editorViewModel,
-                //   EditorCanvas 가 이 엔진으로 caret 위치를 모드 무관 상시 해상하고,
-                //   [CursorLayer] 는 그 결과를 hoist 인자로 받는다.
-                //   editorDependencies.layoutEngine 을 직접 cascading 한다
-                //   (EditorDependencies 의 동일 인스턴스 활용).
-                layoutEngine = editorDependencies.layoutEngine,
-                // ====================================================================
-                // onTapDispatched callback 결선 — focus 요청은 세션 활성 전이 effect 로
-                // 항상 지연된다.
-                //
-                // ## callback 본문
-                // 1. **imeSession.activate(ImeSessionTrigger.TAP)** — 세션을 Active 로
-                //    전이한다. IME 기본 focus 소유자의 focus 요청은 이 callback 에 없다 —
-                //    활성이 composition 에 반영된 뒤 별도 effect([ImeSessionEffects] 의 세션 활성 focus 요청,
-                //    editor Spec §18.3)가 수행하며, 이미 Active 인 tap 은 무발화(멱등)다.
-                // 2. **keyboardController?.show()** — 세션 재활성화 뒤 readOnly 해제만으로
-                //    프레임워크가 표출을 여는 통상 경로에서는 no-op 이다. IME 인셋의 하강
-                //    시작 에지가 전달되지 않는 기기(세션은 Active 인 채 키보드만 사라져
-                //    재탭이 readOnly 를 바꾸지 못하는 경우)의 표출 폴백으로 존치한다.
-                //    nullable safe-call (CompositionLocal 미제공 환경 안전성).
-                // 3. **imeCoordinator.resetBuffer()** —
-                //    buffer reset. tap → MoveCursor dispatch 시점에 reset 한다. 다음
-                //    onValueChange 가 oldText="" / newText="입력문자" 등으로 진입하여
-                //    ImeTextDiff suffix-stripping 의 정확한 diff 산출을 보장한다
-                //    (tap 전 buffer 잔존 영향 0).
-                //
-                // ## 키 처리
-                // 키 처리 onPreviewKeyEvent 는 공통 조상 Box 에 배선되어 invisible
-                // BasicTextField 가 focus 를 쥔 상태에서도 조상-우선 preview 로 항상 먼저
-                // 발화한다(focus-무관 도달).
-                //
-                // ## buffer reset 의 buffer 영향
-                // reset 시점은 tap → MoveCursor dispatch 즉시이며,
-                // 다음 onValueChange 가 oldText="" 로 시작하여 suffix-stripping 정확성을 보장한다.
-                // ====================================================================
-                onTapOutsidePage = { imeSession.deactivate(ImeSessionTrigger.TAP_OUTSIDE_PAGE) },
-                onTapDispatched = {
-                    imeSession.activate(ImeSessionTrigger.TAP)
-                    keyboardController?.show()
-                    imeCoordinator.resetBuffer()
-                    if (BuildConfig.DEBUG) {
-                        Log.d(
-                            EDITOR_SCREEN_LOG_TAG,
-                            "onTapDispatched: keyboardController.show + buffer reset; " +
-                                "focus request deferred to session effect"
-                        )
-                    }
-                },
-                //   fingerAsPenEnabled cascading.
-                //   EditorCanvas 가 본 인자를 EditorInputLayer(stroke 경로).fingerAsPenEnabled 로
-                //   cascading 한다 — Touch + fingerAsPenEnabled = false + InputMode.TextInput 시
-                //   EditorInputLayer(stroke 경로) skip → EditorInputLayer(tap 경로) 위임. true 면 손가락은
-                //   잉크이되 짧은 tap · 정지 long-press 는 판정 뒤 tap 경로로, 텍스트 선택 핸들 · 선택된
-                //   element 위 down 은 바로 tap 경로로 간다.
-                fingerAsPenEnabled = fingerAsPenEnabled,
-                //   penConfig cascading.
-                //   EditorCanvas 가 본 인자를 EditorInputLayer(stroke 경로).penConfig 로 cascading 한다.
-                penConfig = penConfig,
-                // 지우개 입력(스타일러스 지우개 끝 · 측면 버튼을 누른 스타일러스)의 설정 — 지금 지우개를 고르면
-                //   적용될 크기 · 필압 반영(도구별 기억에서).
-                eraserTipConfig = eraserTipConfig(penConfig, penToolMemory),
-                // ====================================================================
-                // ShapeViewModel + ImageViewModel + ShapeRenderer + ImageRenderer cascading.
-                //
-                // ## ViewModel cascading
-                // hoist 된 [ShapeViewModel] / [ImageViewModel] 인스턴스
-                // (koinViewModel + parametersOf) 가 EditorCanvas 의 inner Box 안 ShapeLayer
-                // (Z=2.5) / ImageLayer (Z=2.7) placement 의 인자로 cascading 된다 —
-                // zIndex ordering.
-                //
-                // ## Renderer cascading (EditorDependencies SSoT)
-                // [com.starpiece.docunote.presentation.compose.screens.editor.EditorDependencies.shapeRenderer] /
-                // [com.starpiece.docunote.presentation.compose.screens.editor.EditorDependencies.imageRenderer] 가 EditorCanvas
-                // 의 ShapeLayer / ImageLayer placement 의 인자로 cascading 된다.
-                // ====================================================================
-                shapeViewModel = shapeViewModel,
-                imageViewModel = imageViewModel,
-                // ElementControllerSet cascading — hit-first element 조작 path 의 hit
-                //   resolve + 선택/조작 라이프사이클 단일 진입점 (합성 site 조립분).
-                elementControllers = elementControllers,
-                // 선택 element context menu 통합 신호 + 삭제 hub callback 하향 전달
-                //   (state down / event up). EditorCanvas 가 anchor 변환 + Popup 표시 담당,
-                //   신호 재-collect 0 (single-collect SSoT 는 EditorScreen).
-                selectedElementContextMenuRequest = activeContextMenuRequest,
-                selectedElementMenuActions = selectedElementMenuActions,
-                isSelectedElementActionEnabled = selectedElementMenuActionIsEnabled,
-                onSelectedElementDelete = onSelectedElementDelete,
-                onSelectedElementCrop = onSelectedElementCrop,
-                onSelectedElementReorder = onSelectedElementMenuReorder,
-                onSelectedElementDismiss = onSelectedElementDismiss,
-                // 텍스트 selection + context menu 하향 전달 (state down / event up).
-                //   EditorCanvas 가 화면 layoutEngine 으로 fragment 기하를 질의하고
-                //   anchor 산출 + Popup 표시를 담당한다(신호 재-collect 0). 렌더 게이트
-                //   값([renderedTextContextMenuRequest], gated)을 전달한다 — element 메뉴와의
-                //   표출 상호배제(editor Spec §24.4 게이트 6번)가 이 인자 하나로 EditorCanvas 에 반영된다.
                 selection = selection,
                 composingRange = composingRange,
-                textContextMenuRequest = renderedTextContextMenuRequest,
-                textContextMenuActions = textContextMenuActions,
-                isTextContextMenuActionEnabled = textContextMenuActionEnabled,
-                // 텍스트 메뉴 동작 — IME 조합 확정 · 버퍼 초기화 규율까지 허브 메서드가 지킨다([EditorCommandHub.onTextContextMenuAction]).
-                onTextContextMenuAction = onTextContextMenuAction,
-                onTextContextMenuDismiss = onTextContextMenuDismiss,
-                // IME 동기 훅 2개 — TextLongPress → SelectWordAt dispatch 직전/직후
-                //   (방향키 경로 onFinalizeComposing/onResetBuffer 와 동형).
-                onTextSelectionDispatching = { imeCoordinator.finalizeComposingIfActive() },
-                onTextSelectionDispatched = {
-                    imeCoordinator.resetBuffer()
-                    imeSession.activate(ImeSessionTrigger.LONG_PRESS)
-                },
-                // 사이드바 ↔ 뷰포트 양방향 채널 결선 — 위 pageJumpRequest/currentPageId
-                //   state 를 하향/상향 각각 배선한다. 인덱스 산출은 여기서 하지 않는다(사상은
-                //   currentPageIndex 단일 위치, PageThumbnailPanel 호출부).
-                pageJumpRequest = pageJumpRequest,
-                onPageJumpHandled = { pageJumpRequest = null },
-                // Undo/Redo 되돌림 지점 노출(뷰포트 이동 + 강조) 결선 — 소진은
-                //   [EditorViewModel.onRevealHandled] 로 위임한다(ViewModel 소유 상태의
-                //   clear 는 ViewModel 자신의 메서드를 거친다 — 로컬 var 인 pageJumpRequest
-                //   와 달리 화면이 직접 null 대입하지 않는다).
-                revealRequest = revealRequest,
-                onRevealHandled = { editorViewModel.onRevealHandled() },
-                // 페이지 명령 뒤 화면 유지 — 요청 하향 · 소진 위임과 앵커 provider 상향 등록.
-                viewportHoldRequest = viewportHoldRequest,
-                onViewportHoldHandled = { editorViewModel.onViewportHoldHandled() },
-                onViewportAnchorProviderChanged = { viewportAnchorProvider = it },
-                onCurrentPageChanged = { currentPageIdState.value = it },
-                shapeRenderer = editorDependencies.shapeRenderer,
-                imageRenderer = editorDependencies.imageRenderer,
-                screenOriginalBitmaps = editorDependencies.screenOriginalBitmaps,
-                imeShrinkPx = imeShrinkPx,
-                // 뷰포트 앵커 재열기 복원 — 값·콜백 모두 이 화면은 만들지 않고 그대로
-                //   중계한다(recentColors/onRecentColorUsed 와 동형).
-                restoreAnchor = initialViewportAnchor,
-                onViewportAnchorCaptured = onViewportAnchorCaptured,
-                onDocumentColorSnapshotProviderChanged = { documentColorSnapshotProvider = it },
+                inputMode = inputMode,
+                imeSessionActive = imeSessionActive,
+                pageFlowAxis = pageFlowAxis,
+                pen = canvasPen,
+                elementMenu = canvasElementMenu,
+                textMenu = canvasTextMenu,
+                input = canvasInput,
+                viewportRequests = canvasViewportRequests,
+                viewportCallbacks = canvasViewportCallbacks,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()

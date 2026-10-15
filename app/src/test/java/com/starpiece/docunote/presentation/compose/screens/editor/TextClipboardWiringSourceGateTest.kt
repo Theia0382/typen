@@ -113,41 +113,48 @@ class TextClipboardWiringSourceGateTest {
     }
 
     /**
-     * 축 ③ — `EditorScreen` → `EditorCanvas` 하향 전달 6행 family. `selection`/`textContextMenuRequest`
-     * /`textContextMenuActions`/`isTextContextMenuActionEnabled`/`onTextContextMenuDismiss` 5개
-     * 단독 행과, 명령 허브에 결선된 `onTextContextMenuAction` 전달 + 허브 메서드의 `imeCoordinator.resetBuffer()`
-     * (복사 제외 조건)를 검사한다.
-     * `isTextContextMenuActionEnabled` 누락은 "붙여넣기 비활성" 축을 `EditorCanvas` 기본값 `{ true }`
-     * 로 조용히 소멸시키고 컴파일은 통과하는 둘째 홉 축퇴다.
+     * 축 ③ — `EditorScreen` → `EditorCanvas` 하향 전달 family. 캔버스 호출의 `selection = selection,` · `textMenu = canvasTextMenu,`
+     * 와, 텍스트 메뉴 묶음(`TextMenuBinding(`)의 `request = renderedTextContextMenuRequest,` / `actions = textContextMenuActions,` /
+     * `isActionEnabled = textContextMenuActionEnabled,` / `onDismiss = onTextContextMenuDismiss,` 4행과 명령 허브에 결선된
+     * `onAction = onTextContextMenuAction,` 전달 + 허브 메서드의 `imeCoordinator.resetBuffer()`(복사 제외 조건)를 검사한다.
+     * 묶음 필드는 기본값이 없어 누락은 컴파일이 잡지만, 다른 값(리터럴 `{ true }` 등)으로 치환되는 축퇴는 이 축이 잡는다.
      */
     @Test
     fun editorScreenPassesTextContextMenuStateAndCallbacksDownToEditorCanvas() {
-        val requiredLines = listOf(
-            "selection = selection,",
-            "textContextMenuRequest = renderedTextContextMenuRequest,",
-            "textContextMenuActions = textContextMenuActions,",
-            "isTextContextMenuActionEnabled = textContextMenuActionEnabled,",
-            "onTextContextMenuDismiss = onTextContextMenuDismiss,"
-        )
-        for (line in requiredLines) {
+        for (line in listOf("selection = selection,", "textMenu = canvasTextMenu,")) {
             assertWithMessage(
-                "EditorScreen 소스에서 EditorCanvas 하향 전달 '$line'(본문 들여쓰기 공백 16칸)을" +
-                    " 찾지 못했다 — 텍스트 selection/context menu 인자 전달이 누락되거나" +
-                    " EditorCanvas 의 기본값으로 조용히 축퇴됐다. 이는 결선 드리프트 신호이지" +
-                    " 오탐이 아니다"
+                "EditorScreen 소스에서 EditorCanvas 하향 전달 '$line'(본문 들여쓰기 공백 16칸)을 찾지 못했다 — 이는 결선" +
+                    " 드리프트 신호이지 오탐이 아니다"
             )
                 .that(editorScreenSource)
                 .containsMatch("(?m)^ {16}" + Regex.escape(line) + "$")
         }
+        val textMenuBlock = Regex("""TextMenuBinding\(([\s\S]*?)\n {16}\)""").find(editorScreenSource)?.groupValues?.get(1)
+        assertWithMessage("EditorScreen 소스에서 텍스트 메뉴 묶음 TextMenuBinding( 블록(닫는 괄호 16칸)을 찾지 못했다")
+            .that(textMenuBlock).isNotNull()
+        val requiredLines = listOf(
+            "request = renderedTextContextMenuRequest,",
+            "actions = textContextMenuActions,",
+            "isActionEnabled = textContextMenuActionEnabled,",
+            "onDismiss = onTextContextMenuDismiss,"
+        )
+        for (line in requiredLines) {
+            assertWithMessage(
+                "텍스트 메뉴 묶음에서 '$line'(본문 들여쓰기 공백 20칸)을 찾지 못했다 — 텍스트 context menu 인자 전달이" +
+                    " 다른 값으로 축퇴됐다. 이는 결선 드리프트 신호이지 오탐이 아니다. 실제 블록=$textMenuBlock"
+            )
+                .that(textMenuBlock)
+                .containsMatch("(?m)^ {20}" + Regex.escape(line) + "$")
+        }
 
         assertWithMessage(
-            "EditorScreen 소스에서 EditorCanvas 하향 전달 'onTextContextMenuAction = onTextContextMenuAction,'(본문" +
-                " 들여쓰기 공백 16칸)과 그 값의 명령 허브 결선('val onTextContextMenuAction: (TextContextMenuAction) ->" +
-                " Unit = commandHub::onTextContextMenuAction')을 찾지 못했다 — 허브를 거치지 않는 값이 전달되면 IME" +
-                " buffer 초기화 결선이 소멸한다. 이는 결선 드리프트 신호이지 오탐이 아니다"
+            "텍스트 메뉴 묶음의 'onAction = onTextContextMenuAction,'(본문 들여쓰기 공백 20칸)과 그 값의 명령 허브 결선" +
+                "('val onTextContextMenuAction: (TextContextMenuAction) -> Unit = commandHub::onTextContextMenuAction')을" +
+                " 찾지 못했다 — 허브를 거치지 않는 값이 전달되면 IME buffer 초기화 결선이 소멸한다. 이는 결선 드리프트 신호이지" +
+                " 오탐이 아니다"
         ).that(
-            Regex("(?m)^ {16}" + Regex.escape("onTextContextMenuAction = onTextContextMenuAction,") + "$")
-                .containsMatchIn(editorScreenSource) &&
+            Regex("(?m)^ {20}" + Regex.escape("onAction = onTextContextMenuAction,") + "$")
+                .containsMatchIn(textMenuBlock.orEmpty()) &&
                 editorScreenSource.contains(
                     "val onTextContextMenuAction: (TextContextMenuAction) -> Unit = commandHub::onTextContextMenuAction"
                 )

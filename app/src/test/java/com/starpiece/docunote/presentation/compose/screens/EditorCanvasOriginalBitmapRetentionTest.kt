@@ -72,7 +72,7 @@ class EditorCanvasOriginalBitmapRetentionTest : BaseTest() {
             val density = LocalDensity.current
             val size = Modifier.requiredSize(with(density) { 2000.toDp() }, with(density) { 1400.toDp() })
             Box(modifier = size) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),

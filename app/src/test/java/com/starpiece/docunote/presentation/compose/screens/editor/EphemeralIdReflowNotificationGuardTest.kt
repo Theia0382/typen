@@ -23,7 +23,7 @@ import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
-import com.starpiece.docunote.presentation.compose.screens.EditorCanvas
+import com.starpiece.docunote.presentation.compose.screens.TestEditorCanvas
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
 import com.starpiece.docunote.presentation.rendering.fixtures.NoOpRenderingPipeline
@@ -137,21 +137,12 @@ class EphemeralIdReflowNotificationGuardTest : BaseTest() {
         val pipeline = NoOpRenderingPipeline()
         composeTestRule.setContent {
             Box(modifier = Modifier.requiredSize(width = 500.dp, height = 250.dp)) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = documentProvider(),
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    handwritingViewModel = null,
-                    cursor = null,
-                    editorViewModel = null,
-                    layoutEngine = null,
-                    shapeViewModel = null,
-                    imageViewModel = null,
-                    elementControllers = null,
-                    shapeRenderer = null,
-                    imageRenderer = null,
                     pageJumpRequest = pageJumpRequestProvider(),
                     onPageJumpHandled = onPageJumpHandled,
                     onCurrentPageChanged = onCurrentPageChanged

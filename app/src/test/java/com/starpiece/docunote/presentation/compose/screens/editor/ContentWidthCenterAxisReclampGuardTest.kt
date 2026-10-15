@@ -36,7 +36,8 @@ import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
-import com.starpiece.docunote.presentation.compose.screens.EditorCanvas
+import com.starpiece.docunote.presentation.compose.screens.EditorCanvasTestFixtures
+import com.starpiece.docunote.presentation.compose.screens.TestEditorCanvas
 import com.starpiece.docunote.presentation.compose.screens.EditorCanvasTestTags
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
@@ -55,14 +56,15 @@ import com.starpiece.docunote.TestBodies
  *
  * # 조립 경계·오라클 규율
  *
- * [DocumentShrinkReclampGuardTest] 의 "중간 조립"(`cursor = null` 로 [EditorInputLayer]
- * [com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer] 미호스팅) +
+ * [DocumentShrinkReclampGuardTest] 의 "중간 조립"(캐럿이 해석되지 않는 커서 —
+ * [EditorCanvasTestFixtures.unplacedCursor] — 로 캐럿 추종 writer 배제) +
  * "real-node oracle"(post-fix 기대값은 [ViewportManagerImpl] 의 손계산 리터럴 — 검증 대상 effect
  * 가 호출하는 함수를 테스트가 재호출해 기대값을 만들지 않는다) 규율을 그대로 승계한다.
  *
  * # userHasTransformed 래치
  *
- * 기존 center effect(`EditorCanvas` 의 초기 배치 수집 `LaunchedEffect(Unit)`+`snapshotFlow` → 중재기 초기 배치 writer)는 폭 변화에도
+ * 기존 center effect(뷰포트 writer 효과 단위 `EditorViewportWriterEffects` 의 초기 배치 수집 `snapshotFlow` → 중재기 초기 배치
+ * writer)는 폭 변화에도
  * 재발화한다(`!userHasTransformed` 게이트). 검증 대상은 그 effect 가 아니라 재-clamp writer 이므로,
  * 본 단언 leg·높이 변경 leg·Undo 복귀 leg·문서 전환 leg 는 `pageJumpRequest` 로 1 회 점프해
  * `userHasTransformed = true` 를 래치한 뒤에만 폭·높이를 dispatch 한다 — 래치 없이 변경하면 기존
@@ -133,16 +135,14 @@ class ContentWidthCenterAxisReclampGuardTest : BaseTest() {
         composeTestRule.setContent {
             val doc by editorViewModel.document.collectAsState()
             Box(Modifier.requiredSize(width = viewportWidthPx.dp, height = viewportHeightPx.dp)) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = doc,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    handwritingViewModel = null,
-                    cursor = null,
                     editorViewModel = editorViewModel,
-                    layoutEngine = null,
+                    cursor = EditorCanvasTestFixtures.unplacedCursor(),
                     pageJumpRequest = pageJumpRequest,
                     onPageJumpHandled = { pageJumpRequest = null }
                 )
@@ -208,16 +208,14 @@ class ContentWidthCenterAxisReclampGuardTest : BaseTest() {
         composeTestRule.setContent {
             val doc by editorViewModel.document.collectAsState()
             Box(Modifier.requiredSize(width = viewportWidthPx.dp, height = viewportHeightPx.dp)) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = doc,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    handwritingViewModel = null,
-                    cursor = null,
                     editorViewModel = editorViewModel,
-                    layoutEngine = null
+                    cursor = EditorCanvasTestFixtures.unplacedCursor(),
                 )
             }
         }
@@ -267,16 +265,14 @@ class ContentWidthCenterAxisReclampGuardTest : BaseTest() {
         composeTestRule.setContent {
             val doc by editorViewModel.document.collectAsState()
             Box(Modifier.requiredSize(width = viewportWidthPx.dp, height = viewportHeightPx.dp)) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = doc,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    handwritingViewModel = null,
-                    cursor = null,
                     editorViewModel = editorViewModel,
-                    layoutEngine = null,
+                    cursor = EditorCanvasTestFixtures.unplacedCursor(),
                     pageJumpRequest = pageJumpRequest,
                     onPageJumpHandled = { pageJumpRequest = null }
                 )
@@ -326,16 +322,14 @@ class ContentWidthCenterAxisReclampGuardTest : BaseTest() {
         composeTestRule.setContent {
             val doc by editorViewModel.document.collectAsState()
             Box(Modifier.requiredSize(width = viewportWidthPx.dp, height = viewportHeightPx.dp)) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = doc,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    handwritingViewModel = null,
-                    cursor = null,
                     editorViewModel = editorViewModel,
-                    layoutEngine = null,
+                    cursor = EditorCanvasTestFixtures.unplacedCursor(),
                     pageJumpRequest = pageJumpRequest,
                     onPageJumpHandled = { pageJumpRequest = null }
                 )
@@ -406,16 +400,14 @@ class ContentWidthCenterAxisReclampGuardTest : BaseTest() {
         composeTestRule.setContent {
             val doc by activeViewModel.document.collectAsState()
             Box(Modifier.requiredSize(width = viewportWidthPx.dp, height = viewportHeightPx.dp)) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = doc,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    handwritingViewModel = null,
-                    cursor = null,
                     editorViewModel = activeViewModel,
-                    layoutEngine = null,
+                    cursor = EditorCanvasTestFixtures.unplacedCursor(),
                     pageJumpRequest = pageJumpRequest,
                     onPageJumpHandled = { pageJumpRequest = null }
                 )

@@ -105,21 +105,12 @@ class PageJumpEffectGateGuardTest : BaseTest() {
             val wDp: Dp = with(density) { stageWidthPx.toDp() }
             val hDp: Dp = with(density) { stageHeightPx.toDp() }
             Box(modifier = Modifier.requiredSize(width = wDp, height = hDp)) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    handwritingViewModel = null,
-                    cursor = null,
-                    editorViewModel = null,
-                    layoutEngine = null,
-                    shapeViewModel = null,
-                    imageViewModel = null,
-                    elementControllers = null,
-                    shapeRenderer = null,
-                    imageRenderer = null,
                     pageJumpRequest = pageJumpRequest,
                     onPageJumpHandled = {
                         handledCount++

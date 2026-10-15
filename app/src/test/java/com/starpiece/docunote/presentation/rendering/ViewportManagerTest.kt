@@ -1169,7 +1169,7 @@ class ViewportManagerTest : BaseTest() {
      * 의미에 귀속되며, Compose recomposition 부재인 본 ViewportManagerTest 에서는
      * exercise 불가하다 — 실제 순서 보장은 EditorCanvas 통합 / 사용자 확인 영역이다.
      * 아래 inline if 는 프로덕션 3중 가드 (width>0 && contentWidthPx>0f && !userHasTransformed,
-     * EditorCanvas) 의 부분 mirror 로, center 산출 진입만 재현한다.
+     * 뷰포트 중재기의 초기 배치 writer) 의 부분 mirror 로, center 산출 진입만 재현한다.
      */
     @Test
     fun `computeInitialTransform is deterministic for identical document switch inputs`() {

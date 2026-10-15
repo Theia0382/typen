@@ -1,5 +1,7 @@
 package com.starpiece.docunote.presentation.compose.screens
 
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.editor.Cursor
 import androidx.compose.ui.unit.IntSize
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
@@ -82,7 +84,7 @@ class EditorViewportArbiterTest {
         crossExtentPx = 400f,
         restoreAnchor = null,
         layoutEngine = mockk<LayoutEngine>(relaxed = true),
-        cursor = null,
+        cursor = Cursor(paragraphId = (document.pages[0] as PermanentPage).flow.paragraphs.first().id, charOffset = 0),
         inputMode = InputMode.TextInput,
         selectionFragmentsEmpty = true,
         selectionDragActive = false,

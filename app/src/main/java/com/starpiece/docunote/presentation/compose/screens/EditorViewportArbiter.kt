@@ -1,5 +1,10 @@
 package com.starpiece.docunote.presentation.compose.screens
 
+import kotlinx.coroutines.flow.distinctUntilChanged
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Composable
 import android.util.Log
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -91,8 +96,8 @@ internal class ViewportWriterContext(
     val centerBasisSize: () -> IntSize,
     val crossExtentPx: Float,
     val restoreAnchor: ViewportAnchor?,
-    val layoutEngine: LayoutEngine?,
-    val cursor: Cursor?,
+    val layoutEngine: LayoutEngine,
+    val cursor: Cursor,
     val inputMode: InputMode,
     val selectionFragmentsEmpty: Boolean,
     val selectionDragActive: Boolean,
@@ -478,10 +483,7 @@ internal class EditorViewportArbiter(private val observer: ViewportWriteObserver
             record(ViewportWriter.REVEAL, ViewportWriteOutcome.Skipped(ViewportSkipReason.UNMEASURED))
             return
         }
-        val layoutEngine = context.layoutEngine ?: return record(
-            ViewportWriter.REVEAL, ViewportWriteOutcome.Skipped(ViewportSkipReason.REVEAL_NO_LAYOUT_ENGINE)
-        )
-        val geometry = resolveRevealGeometry(request.target, context.document, layoutEngine)
+        val geometry = resolveRevealGeometry(request.target, context.document, context.layoutEngine)
         if (geometry == null) {
             record(
                 ViewportWriter.REVEAL,
@@ -535,7 +537,7 @@ internal class EditorViewportArbiter(private val observer: ViewportWriteObserver
             return
         }
         val textAnchor = request.anchor.text?.let { text ->
-            context.layoutEngine?.let { resolveTextViewportAnchor(context.document, it, text) }
+            resolveTextViewportAnchor(context.document, context.layoutEngine, text)
         }
         val anchor = textAnchor ?: request.anchor.page
         val before = transformState
@@ -591,6 +593,60 @@ internal class EditorViewportArbiter(private val observer: ViewportWriteObserver
 
     private fun record(writer: ViewportWriter, outcome: ViewportWriteOutcome) {
         observer.onRecord(ViewportWriteRecord(writer, outcome))
+    }
+}
+
+/**
+ * 편집 캔버스의 뷰포트 writer 효과 — 초기 배치 수집 하나와 writer 2~7 처리 효과 하나.
+ *
+ * # 초기 배치 수집
+ *
+ * `snapshotFlow` 다값 관찰 — 초기 배치 기준 크기(IME inset 이전 측정 높이)의 너비 · 높이 / 교차축 크기 / 적용 축 / 사용자 변형 래치 /
+ * 문서 id 중 어느 값이 바뀌어도 재방출한다([centerTrigger] 가 읽는 순간의 값으로 만든다). 측정 생명주기에서 한 번뿐인 크기 전이에
+ * 가드가 차단되면(예: 측정 프레임의 래치 참) 영구 미발화로 좌상단에 고착되므로, 래치가 거짓으로 돌아오는 등 비-키 입력 변화에도
+ * 재방출해 가드 충족 시점에 commit 을 보장한다. 높이도 트리거 · 가드에 넣는다 — 재사용 산식 `computeInitialTransform` 의 IDENTITY
+ * early-return 게이트(너비 > 0 AND 높이 > 0)와 맞추지 않으면 높이 0 인 측정 중간 프레임이 IDENTITY 를 commit · 소진한다. 기준
+ * 크기는 유효 viewport 크기가 아니라 IME 이전 측정 높이다 — IME 표출로 유효 크기만 줄고 기준은 그대로인 프레임에서 트리거 자체가
+ * 재방출되지 않는다(재-fit 억제). 결과가 같은 재방출은 `distinctUntilChanged` 가 흡수한다.
+ *
+ * # writer 처리 효과
+ *
+ * [writerInputs] 를 키로 둔 효과 하나가 [EditorViewportArbiter.onWriterInputs] 를 부른다 — 키가 바뀐 writer 만 [ViewportWriter] 순서로
+ * 실행한다(UI 조립 Spec §15.2 · Renderer Spec §11.9.1).
+ *
+ * 두 효과는 composable 인자를 홀더로 읽는다 — 초기 배치 수집은 `LaunchedEffect(Unit)` 장수명 수집이라, 붙잡으면 문서 전환 뒤 commit 이
+ * 옛 문서 상태로 가고 점프 · 추종 · 되돌림의 기준값 분기가 매번 재산출로 떨어진다.
+ *
+ * @param centerTrigger 초기 배치 트리거 — 첫 composition 의 람다를 수집이 계속 부르므로, 읽는 값은 State · 홀더여야 한다.
+ */
+@Composable
+internal fun EditorViewportWriterEffects(
+    arbiter: EditorViewportArbiter,
+    documentState: ViewportDocumentState,
+    writerContext: ViewportWriterContext,
+    writerInputs: ViewportWriterInputs,
+    callbacks: ViewportWriterCallbacks,
+    centerTrigger: () -> CenterTrigger,
+) {
+    val currentDocumentState by rememberUpdatedState(documentState)
+    val currentWriterContext by rememberUpdatedState(writerContext)
+    LaunchedEffect(Unit) {
+        snapshotFlow(centerTrigger)
+            .distinctUntilChanged()
+            .collect { trigger ->
+                // 가드 · center write · commit 은 중재기가 한다(distinct 통과 후 가드 상태 평가 — 차단된 트리거도 방출은 되어
+                //   distinct 상태가 정확히 진행). center write 는 래치를 세우지 않는다 — 세우면 split-view · 문서 swap 재center 가
+                //   1 회로 소진된다.
+                arbiter.onInitialPlacementTrigger(trigger, currentDocumentState, currentWriterContext)
+            }
+    }
+    LaunchedEffect(writerInputs) {
+        arbiter.onWriterInputs(
+            inputs = writerInputs,
+            documentState = documentState,
+            context = currentWriterContext,
+            callbacks = callbacks,
+        )
     }
 }
 
@@ -656,9 +712,6 @@ internal enum class ViewportSkipReason {
 
     /** 추종 규칙 10: 화면 유지 요청이 소진되지 않았다. */
     FOLLOW_HOLD_PENDING,
-
-    /** 되돌림: 화면 레이아웃 엔진이 아직 없다(요청은 소진하지 않는다). */
-    REVEAL_NO_LAYOUT_ENGINE,
 
     /** 되돌림: 대상 기하 미해상(요청은 소진한다). */
     REVEAL_UNRESOLVED,
