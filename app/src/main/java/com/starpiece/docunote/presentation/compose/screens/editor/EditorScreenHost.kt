@@ -39,8 +39,6 @@ import com.starpiece.docunote.application.preferences.DefaultPageFlowAxisControl
 import com.starpiece.docunote.application.preferences.RecentColorController
 import com.starpiece.docunote.application.residency.EditorBodyVerification
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
-import com.starpiece.docunote.di.EDITOR_SCOPE_QUALIFIER
-import com.starpiece.docunote.di.EditorDependencies
 import com.starpiece.docunote.domain.common.logging.identityHex
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.PermanentPage
@@ -58,7 +56,6 @@ import com.starpiece.docunote.domain.library.repository.RecoverySnapshotMeta
 import com.starpiece.docunote.domain.library.repository.RecoverySnapshotStore
 import com.starpiece.docunote.domain.library.repository.SaveFailureRecord
 import com.starpiece.docunote.domain.library.repository.SaveFailureStore
-import com.starpiece.docunote.presentation.compose.editor.EditorScreen
 import com.starpiece.docunote.presentation.compose.util.withMainResume
 import com.starpiece.docunote.presentation.export.PdfFormat
 import com.starpiece.docunote.presentation.saf.SafDocumentTransfers
@@ -74,7 +71,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.androidx.compose.koinViewModel
-import org.koin.core.context.GlobalContext
+import org.koin.compose.getKoin
+import org.koin.compose.koinInject
 import org.koin.core.parameter.parametersOf
 import org.koin.core.qualifier.named
 import java.text.SimpleDateFormat
@@ -139,23 +137,20 @@ fun EditorScreenHost(
         Log.d(TAG, "EditorScreenHost composed - itemId=$itemId")
     }
 
-    val koin = remember { GlobalContext.get() }
-    val libraryRepository: LibraryRepository = remember { koin.get() }
-    val documentRepository: DocumentRepository = remember { koin.get() }
-    val recoverySnapshotStore: RecoverySnapshotStore = remember { koin.get() }
-    val saveFailureStore: SaveFailureStore = remember { koin.get() }
-    val viewportAnchorController: ViewportAnchorController = remember { koin.get() }
-    val pageFlowAxisController: PageFlowAxisController = remember { koin.get() }
-    val defaultPageFlowAxisController: DefaultPageFlowAxisController = remember { koin.get() }
-    val applicationScope: CoroutineScope = remember {
-        koin.get(named("applicationScope"))
-    }
+    val libraryRepository: LibraryRepository = koinInject()
+    val documentRepository: DocumentRepository = koinInject()
+    val recoverySnapshotStore: RecoverySnapshotStore = koinInject()
+    val saveFailureStore: SaveFailureStore = koinInject()
+    val viewportAnchorController: ViewportAnchorController = koinInject()
+    val pageFlowAxisController: PageFlowAxisController = koinInject()
+    val defaultPageFlowAxisController: DefaultPageFlowAxisController = koinInject()
+    val applicationScope: CoroutineScope = koinInject(named("applicationScope"))
 
-    // 복구 제안에 대한 사용자 선택 — "accepted" / "declined" / null(미선택). itemId 를 Bundle
+    // 복구 제안에 대한 사용자 선택 — [RecoveryChoice] / null(미선택). itemId 를 Bundle
     // key 로 사용해 재진입 시에도 선택을 복원한다(Activity 재생성 엣지, editor Spec §21.4). 선택 전에는
     // EditorContent 가 composition 되지 않으므로 자동 저장이 기동하지 않는다. 다만 Library
     // 이름 변경이 본 파일 수정 시각을 바꾸면 다음 진입의 제시 판정이 미선택 사이드카를 지운다.
-    var recoveryChoice by rememberSaveable(key = itemId) { mutableStateOf<String?>(null) }
+    var recoveryChoice by rememberSaveable(key = itemId) { mutableStateOf<RecoveryChoice?>(null) }
 
     // 0. 연 문서(본문 저장소 보유)의 소유 — 편집 화면에 넘긴 열기는 설치되면 ViewModel 이 가져가고(편집 세션 수명), 설치되지
     //    않으면 편집 화면이 닫는다. 그 어느 쪽에도 닿지 않은 열기(복구를 고른 뒤의 디스크 본 · 복구 제안 중 이탈 · 설치 전에
@@ -227,12 +222,7 @@ fun EditorScreenHost(
     //    saveFailureStore.get 을 호출하므로, 절대다수인 표준 진입 경로에서 이 조회를 생략해도
     //    표출이 빠지지 않는다.
     val failureMarkerState = produceState<SaveFailureRecord?>(initialValue = null, key1 = itemId, key2 = loadState.value) {
-        val recoveryPresent = when (val state = loadState.value) {
-            is LoadResult.Success -> state.recovery != null
-            is LoadResult.Error -> state.recovery != null
-            else -> false
-        }
-        value = if (recoveryPresent) {
+        value = if (loadState.value.entryRecovery != null) {
             withMainResume { withContext(Dispatchers.IO) { saveFailureStore.get(itemId) } }
         } else {
             null
@@ -248,7 +238,7 @@ fun EditorScreenHost(
     ) {
         // 읽은 복구 문서 — 열린 뒤 Main 복귀 전에 취소되면 값이 버려진다. 그때 여기서 닫는다.
         var pending: OpenedDocument? = null
-        value = if (recoveryChoice == "accepted") {
+        value = if (recoveryChoice == RecoveryChoice.ACCEPTED) {
             try { withMainResume {
                 withContext(Dispatchers.IO) {
                     // 저장소가 본문 항목까지 검증하고 원본을 남기지 않은 채 돌려준다 — 진입 검증을 다시 하지 않는다. 메모리에 둘
@@ -280,209 +270,133 @@ fun EditorScreenHost(
         onDispose { if (recoveredForDisposal is RecoveredSnapshotResult.Loaded) closeUnsettled(recoveredForDisposal.opened) }
     }
 
-    when (val state = loadState.value) {
-        LoadResult.Loading -> {
+    // 4. 화면 분기 — 판정은 [resolveEditorEntryScreen] 한 곳이 하고, 여기서는 그 화면을 그린다.
+    val state = loadState.value
+    val recovered = recoveredSnapshotState.value
+    // 편집 화면 진입 공통 인자 — 디스크 본 · 복구본 진입은 연 문서 · 복구 진입 여부 · 정착 처분만 달리한다.
+    val enterEditor: @Composable (opened: OpenedDocument, recoveredEntry: Boolean, onSettled: (OpenedDocument) -> Unit) -> Unit =
+        { opened, recoveredEntry, onSettled ->
+            EditorContent(
+                item = checkNotNull(state.entryItem) { "편집 진입은 항목을 아는 로드 결과에서만 일어난다" },
+                opened = opened,
+                recoveredEntry = recoveredEntry,
+                onSettled = onSettled,
+                libraryRepository = libraryRepository,
+                saveFailureStore = saveFailureStore,
+                applicationScope = applicationScope,
+                viewportAnchorController = viewportAnchorController,
+                pageFlowAxisController = pageFlowAxisController,
+                defaultPageFlowAxisController = defaultPageFlowAxisController,
+                restoreAnchor = state.entryAnchor,
+                initialPageFlowAxis = checkNotNull(state.entryPageFlowAxis),
+                onNavigateUp = onNavigateUp,
+                modifier = modifier,
+            )
+        }
+    when (val screen = resolveEditorEntryScreen(state, recoveryChoice, recovered)) {
+        EditorEntryScreen.Loading, EditorEntryScreen.ReadingRecovery -> {
             Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
         }
-        LoadResult.NotFound -> {
+        EditorEntryScreen.NotFound -> {
             LoadFailedDialog(
                 reason = "항목을 찾을 수 없습니다",
                 onDismiss = onNavigateUp,
             )
         }
-        is LoadResult.Success -> {
-            when {
-                state.recovery != null && recoveryChoice == null -> {
-                    val info = resolveRecoveryFailureInfo(failureMarkerState.value, state.recovery)
-                    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                        RecoveryProposalDialog(
-                            message = composeRecoveryProposalMessage(
-                                failedAt = info.failedAt,
-                                reason = info.reason,
-                                loadFailureReason = null,
-                            ),
-                            onRecover = { recoveryChoice = "accepted" },
-                            onDiscard = {
-                                applicationScope.launch { runCatching { recoverySnapshotStore.clear(itemId) } }
-                                recoveryChoice = "declined"
-                            },
-                        )
-                    }
-                }
-                state.recovery != null && recoveryChoice == "accepted" -> {
-                    RecoveredSnapshotContent(
-                        itemId = itemId,
-                        recovered = recoveredSnapshotState.value,
-                        modifier = modifier,
-                        corruptedFallback = {
-                            EditorContent(
-                                item = state.item,
-                                opened = state.opened,
-                                recoveredEntry = false,
-                                onSettled = settle,
-                                libraryRepository = libraryRepository,
-                                saveFailureStore = saveFailureStore,
-                                applicationScope = applicationScope,
-                                viewportAnchorController = viewportAnchorController,
-                                pageFlowAxisController = pageFlowAxisController,
-                                defaultPageFlowAxisController = defaultPageFlowAxisController,
-                                restoreAnchor = state.anchor,
-                                initialPageFlowAxis = state.pageFlowAxis,
-                                onNavigateUp = onNavigateUp,
-                                modifier = modifier,
-                            )
-                        },
-                    ) { recoveredDocument ->
-                        EditorContent(
-                            item = state.item,
-                            opened = recoveredDocument,
-                            recoveredEntry = true,
-                            // 복구 문서가 처분되면(설치 · 재생성 no-op 닫기) 쓰이지 않는 디스크 본 열기를 바로 닫는다.
-                            onSettled = { settledOpening -> settle(settledOpening); closeUnsettled(state.opened) },
-                            libraryRepository = libraryRepository,
-                            saveFailureStore = saveFailureStore,
-                            applicationScope = applicationScope,
-                            viewportAnchorController = viewportAnchorController,
-                            pageFlowAxisController = pageFlowAxisController,
-                            defaultPageFlowAxisController = defaultPageFlowAxisController,
-                            restoreAnchor = state.anchor,
-                            initialPageFlowAxis = state.pageFlowAxis,
-                            onNavigateUp = onNavigateUp,
-                            modifier = modifier,
-                        )
-                    }
-                }
-                else -> {
-                    EditorContent(
-                        item = state.item,
-                        opened = state.opened,
-                        recoveredEntry = false,
-                        onSettled = settle,
-                        libraryRepository = libraryRepository,
-                        saveFailureStore = saveFailureStore,
-                        applicationScope = applicationScope,
-                        viewportAnchorController = viewportAnchorController,
-                        pageFlowAxisController = pageFlowAxisController,
-                        defaultPageFlowAxisController = defaultPageFlowAxisController,
-                        restoreAnchor = state.anchor,
-                        initialPageFlowAxis = state.pageFlowAxis,
-                        onNavigateUp = onNavigateUp,
-                        modifier = modifier,
-                    )
-                }
+        is EditorEntryScreen.RecoveryProposal -> {
+            val info = resolveRecoveryFailureInfo(
+                failureMarkerState.value,
+                checkNotNull(state.entryRecovery) { "복구 제안은 제시할 복구본이 있을 때만 그린다" },
+            )
+            Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+                RecoveryProposalDialog(
+                    message = composeRecoveryProposalMessage(
+                        failedAt = info.failedAt,
+                        reason = info.reason,
+                        loadFailureReason = screen.loadFailure?.let(::formatLoadFailureReason),
+                    ),
+                    onRecover = { recoveryChoice = RecoveryChoice.ACCEPTED },
+                    onDiscard = {
+                        applicationScope.launch { runCatching { recoverySnapshotStore.clear(itemId) } }
+                        recoveryChoice = RecoveryChoice.DECLINED
+                        // 디스크 본을 열지 못한 분기는 버리면 들어갈 문서가 없다 — 화면을 떠난다.
+                        if (screen.loadFailure != null) onNavigateUp()
+                    },
+                )
             }
         }
-        is LoadResult.Error -> {
-            when {
-                state.item != null && state.recovery != null && recoveryChoice == null -> {
-                    val info = resolveRecoveryFailureInfo(failureMarkerState.value, state.recovery)
-                    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                        RecoveryProposalDialog(
-                            message = composeRecoveryProposalMessage(
-                                failedAt = info.failedAt,
-                                reason = info.reason,
-                                loadFailureReason = formatLoadFailureReason(state.cause),
-                            ),
-                            onRecover = { recoveryChoice = "accepted" },
-                            onDiscard = {
-                                applicationScope.launch { runCatching { recoverySnapshotStore.clear(itemId) } }
-                                recoveryChoice = "declined"
-                                onNavigateUp()
-                            },
-                        )
-                    }
-                }
-                state.item != null && state.recovery != null && recoveryChoice == "accepted" -> {
-                    val item = state.item
-                    RecoveredSnapshotContent(
-                        itemId = itemId,
-                        recovered = recoveredSnapshotState.value,
-                        modifier = modifier,
-                        corruptedFallback = {
-                            LoadFailedDialog(
-                                reason = formatLoadFailureReason(state.cause),
-                                onDismiss = onNavigateUp,
-                            )
-                        },
-                    ) { recoveredDocument ->
-                        EditorContent(
-                            item = item,
-                            opened = recoveredDocument,
-                            recoveredEntry = true,
-                            onSettled = settle,
-                            libraryRepository = libraryRepository,
-                            saveFailureStore = saveFailureStore,
-                            applicationScope = applicationScope,
-                            viewportAnchorController = viewportAnchorController,
-                            pageFlowAxisController = pageFlowAxisController,
-                            defaultPageFlowAxisController = defaultPageFlowAxisController,
-                            restoreAnchor = state.anchor,
-                            initialPageFlowAxis = state.pageFlowAxis,
-                            onNavigateUp = onNavigateUp,
-                            modifier = modifier,
-                        )
-                    }
-                }
-                else -> {
-                    LoadFailedDialog(
-                        reason = formatLoadFailureReason(state.cause),
-                        onDismiss = onNavigateUp,
-                    )
-                }
+        is EditorEntryScreen.DiskEditor -> {
+            if (screen.recoveryCorrupted) CorruptedRecoveryNotice(itemId)
+            enterEditor((state as LoadResult.Success).opened, false, settle)
+        }
+        is EditorEntryScreen.RecoveredEditor -> {
+            val recoveredDocument = (recovered as RecoveredSnapshotResult.Loaded).opened
+            val onSettled: (OpenedDocument) -> Unit = if (screen.closesDiskOpening) {
+                // 복구를 골라 디스크 본은 쓰지 않는다 — 복구본이 정착하면 디스크 본 열기를 닫는다.
+                { settledOpening -> settle(settledOpening); closeUnsettled((state as LoadResult.Success).opened) }
+            } else {
+                settle
             }
+            enterEditor(recoveredDocument, true, onSettled)
+        }
+        is EditorEntryScreen.LoadFailed -> {
+            if (screen.recoveryCorrupted) CorruptedRecoveryNotice(itemId)
+            LoadFailedDialog(
+                reason = formatLoadFailureReason(screen.cause),
+                onDismiss = onNavigateUp,
+            )
         }
     }
 }
 
 /**
- * 복구 스냅샷 읽기 결과 gate — 로딩 중(null) / 손상([Corrupted]) / 정상([Loaded]) 3분기를
- * 공통 렌더한다. 손상 시에는 사이드카 소거가 이미 끝난 상태이므로 host 는 Toast 표출만
- * 담당하고 [corruptedFallback] (디스크 본 진입 또는 [LoadFailedDialog] — 호출자가 결정)으로
- * 폴백한다.
+ * 복구 스냅샷 손상 안내 — 손상이면 저장소가 사이드카 소거까지 끝냈으므로 host 는 Toast 표출만 담당한다. 대체 화면(디스크 본
+ * 편집 또는 로드 실패 대화상자)은 호출부가 함께 그린다.
  *
- * @param itemId Toast [LaunchedEffect] 의 key 겸 [RecoverySnapshotStore] 조회 키
- * @param recovered [RecoveredSnapshotResult] — `null` 이면 아직 읽는 중
- * @param modifier 로딩 중 배경(Box) 에 적용하는 Compose Modifier
- * @param corruptedFallback 손상 시 표시할 대체 콘텐츠
- * @param content 정상 읽기 시 복구된 열린 문서([OpenedDocument] — 문서 값과 그 원본 본문 저장소)로 호출된다
- *   (`recoveredEntry = true` 진입)
+ * @param itemId Toast [LaunchedEffect] 의 key — 같은 항목 진입에서 한 번만 띄운다
  */
 @Composable
-private fun RecoveredSnapshotContent(
-    itemId: String,
-    recovered: RecoveredSnapshotResult?,
-    modifier: Modifier,
-    corruptedFallback: @Composable () -> Unit,
-    content: @Composable (opened: OpenedDocument) -> Unit,
-) {
-    when (recovered) {
-        null -> {
-            Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
-        }
-        RecoveredSnapshotResult.Corrupted -> {
-            val context = LocalContext.current
-            LaunchedEffect(itemId) {
-                Toast.makeText(context, "스냅샷이 손상되어 복구할 수 없습니다", Toast.LENGTH_SHORT).show()
-            }
-            corruptedFallback()
-        }
-        is RecoveredSnapshotResult.Loaded -> {
-            content(recovered.opened)
-        }
+private fun CorruptedRecoveryNotice(itemId: String) {
+    val context = LocalContext.current
+    LaunchedEffect(itemId) {
+        Toast.makeText(context, "스냅샷이 손상되어 복구할 수 없습니다", Toast.LENGTH_SHORT).show()
     }
 }
 
-/** 복구 사이드카 읽기 결과 — [Corrupted] 는 저장소의 손상 처분으로 사이드카 소거가 끝난 상태다. */
-private sealed interface RecoveredSnapshotResult {
-    data class Loaded(val opened: OpenedDocument) : RecoveredSnapshotResult
-    data object Corrupted : RecoveredSnapshotResult
-}
+/** 편집 진입 항목 — 디스크 본을 열었거나, 열지 못했어도 항목은 아는 로드 결과의 항목. */
+private val LoadResult.entryItem: LibraryItem?
+    get() = when (this) {
+        is LoadResult.Success -> item
+        is LoadResult.Error -> item
+        LoadResult.Loading, LoadResult.NotFound -> null
+    }
+
+/** 제시할 복구 스냅샷. */
+private val LoadResult.entryRecovery: RecoverySnapshotMeta?
+    get() = when (this) {
+        is LoadResult.Success -> recovery
+        is LoadResult.Error -> recovery
+        LoadResult.Loading, LoadResult.NotFound -> null
+    }
+
+/** 재열기 뷰포트 앵커. */
+private val LoadResult.entryAnchor: ViewportAnchor?
+    get() = when (this) {
+        is LoadResult.Success -> anchor
+        is LoadResult.Error -> anchor
+        LoadResult.Loading, LoadResult.NotFound -> null
+    }
+
+/** 진입 페이지 넘김 방향. */
+private val LoadResult.entryPageFlowAxis: PageFlowAxis?
+    get() = when (this) {
+        is LoadResult.Success -> pageFlowAxis
+        is LoadResult.Error -> pageFlowAxis
+        LoadResult.Loading, LoadResult.NotFound -> null
+    }
 
 @Composable
 private fun EditorContent(
@@ -505,12 +419,12 @@ private fun EditorContent(
     val document = opened.document
     val clipboardHost = LocalTextClipboardHost.current
 
-    val koin = remember { GlobalContext.get() }
-    val transfers: SafDocumentTransfers = remember { koin.get() }
+    val koin = getKoin()
+    val transfers: SafDocumentTransfers = koinInject()
 
     // 1-b. 최근 사용 색 앱 수명 보유자 — 문서·scope 와 무관한 앱 전역 singleton 이므로 item.id
-    //   재구성에도 재조회하지 않는다(remember(Unit) 동형의 무열쇠 remember).
-    val recentColorController: RecentColorController = remember { koin.get() }
+    //   재구성에도 재조회하지 않는다(koinInject 는 첫 구성의 조회 결과를 기억한다).
+    val recentColorController: RecentColorController = koinInject()
     //    최근 사용 색은 앱 수명 스코프(IO)에서 갱신되므로 수집 문맥을 메인으로 둔다(ui-assembly Spec UI-INV7).
     val recentColors by recentColorController.recentColors.collectAsStateWithLifecycle(context = Dispatchers.Main.immediate)
 
@@ -762,18 +676,11 @@ private fun EditorContent(
     ) { padding ->
         EditorScreen(
             // 인셋 소비 신호 게시 — padding 은 공간 축소일 뿐 소비 신호가 아니므로,
-            //   consumeWindowInsets(padding) 으로 4변 소비를 신고한다. EditorScreen 내부
-            //   Scaffold(topBar/bottomBar/FAB 없음)는 이 신호를 onConsumedWindowInsetsChanged
-            //   로 수신해 자신의 contentWindowInsets(systemBars)를 exclude 하는 자기보정을
-            //   수행한다 — 이 결선이 없으면 내부 Scaffold 가 topBar 부재로 systemBars 원값을
-            //   그대로 재계상해 4변 인셋이 이중 계상된다.
-            //   성립 근거는 material3 1.3.0 / foundation-layout 1.7.3 (BOM 2024.09.03) 구현이며,
-            //   BOM 상향으로 이 자기보정 거동이 바뀌면 EditorInsetSingleCountGuardTest 가
-            //   콘텐츠 원점 4변 실측으로 감지한다 (소스 텍스트가 아니라 기하를 잰다).
-            //   전제: EditorScreen 은 받은 modifier 를 내부 Scaffold 에 그대로 싣는다 — 소비
-            //   신고 노드가 내부 Scaffold 의 onConsumedWindowInsetsChanged 콜백보다 상류에
-            //   있어야 자기보정이 성립한다. EditorScreen 이 향후 이 modifier 를 내부 Box 등
-            //   하류로 옮기면 소비 신호가 밀려 조용히 회귀할 수 있다.
+            //   consumeWindowInsets(padding) 으로 4변 소비를 신고한다. 편집 화면(본문과 Snackbar 를 담은
+            //   루트 Box) 아래에는 창 인셋을 여백으로 더하는 노드가 없다 — 소비 신고는 하류에 그런
+            //   노드가 생겨도 같은 인셋을 다시 계상하지 않게 하는 경계다.
+            //   콘텐츠 원점이 인셋을 한 번만 반영하는지는 EditorInsetSingleCountGuardTest 가 콘텐츠 원점
+            //   4변 실측으로 잰다 (소스 텍스트가 아니라 기하를 잰다).
             modifier = Modifier
                 .padding(padding)
                 .consumeWindowInsets(padding),
@@ -795,25 +702,6 @@ private fun EditorContent(
             pageFlowAxis = pageFlowAxis,
         )
     }
-}
-
-private sealed interface LoadResult {
-    data object Loading : LoadResult
-    data class Success(
-        val item: LibraryItem,
-        val opened: OpenedDocument,
-        val recovery: RecoverySnapshotMeta?,
-        val anchor: ViewportAnchor?,
-        val pageFlowAxis: PageFlowAxis,
-    ) : LoadResult
-    data object NotFound : LoadResult
-    data class Error(
-        val cause: Throwable,
-        val item: LibraryItem?,
-        val recovery: RecoverySnapshotMeta?,
-        val anchor: ViewportAnchor?,
-        val pageFlowAxis: PageFlowAxis,
-    ) : LoadResult
 }
 
 /**

@@ -134,7 +134,7 @@ class SidebarPageJumpGuardTest : BaseTest() {
         ).that(anchorAfterLeg1.y.toDouble()).isWithin(1.0).of(expectedRootYAfterJump.toDouble())
 
         // leg 2 (AC1 "점프 직후 pan 유지") — 소폭 pan 후에도 leg 1 위치 유지(§2.2.1 leaf 호출
-        //   시점 평가 + §2.4.2 소비 effect 가 Stage 2/4 를 거쳐야 성립). leg 1 GREEN 후에만
+        //   시점 평가 + 점프 writer 의 기준값 분기를 거쳐야 성립). leg 1 GREEN 후에만
         //   도달하는 코드다.
         composeTestRule.onRoot().performTouchInput {
             swipe(

@@ -7,7 +7,6 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
-import com.starpiece.docunote.presentation.compose.editor.shouldReclaimImeFocus
 import com.starpiece.docunote.presentation.compose.util.EditableFocusClaimState
 
 /**

@@ -30,6 +30,8 @@ import com.starpiece.docunote.domain.image.model.MediaBytes
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.domain.library.repository.SaveDocumentOutcome
+import com.starpiece.docunote.presentation.compose.screens.editor.EDITOR_SCOPE_QUALIFIER
+import com.starpiece.docunote.presentation.compose.screens.editor.EditorDependencies
 import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi

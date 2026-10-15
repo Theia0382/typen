@@ -110,21 +110,12 @@ class EditorCanvasPageChromeWiringTest : BaseTest() {
                     height = with(density) { viewportHeight.toDp() }
                 )
             ) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    handwritingViewModel = null,
-                    cursor = null,
-                    editorViewModel = null,
-                    layoutEngine = null,
-                    shapeViewModel = null,
-                    imageViewModel = null,
-                    elementControllers = null,
-                    shapeRenderer = null,
-                    imageRenderer = null,
                     modifier = Modifier.requiredSize(
                         width = with(density) { viewportWidth.toDp() },
                         height = with(density) { viewportHeight.toDp() }

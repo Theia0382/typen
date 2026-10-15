@@ -1164,12 +1164,12 @@ class ViewportManagerTest : BaseTest() {
      * 서로 다른 값으로 누적되지 않음 — 1회 적용 등가).
      *
      * **범위 한정**: 본 테스트는 computeInitialTransform 의 pure 함수 결정성만 봉인한다.
-     * '동일 프레임 reset→center 순서 보장' 은 EditorCanvas
-     * LaunchedEffect(document.id)/LaunchedEffect(viewportSize) 의 Compose recomposition
+     * '동일 프레임 reset→center 순서 보장' 은 편집 캔버스의 뷰포트 중재기(문서 전환 writer)와
+     * 초기 배치 수집(`LaunchedEffect(Unit)` + `snapshotFlow`)의 Compose recomposition
      * 의미에 귀속되며, Compose recomposition 부재인 본 ViewportManagerTest 에서는
      * exercise 불가하다 — 실제 순서 보장은 EditorCanvas 통합 / 사용자 확인 영역이다.
      * 아래 inline if 는 프로덕션 3중 가드 (width>0 && contentWidthPx>0f && !userHasTransformed,
-     * EditorCanvas) 의 부분 mirror 로, center 산출 진입만 재현한다.
+     * 뷰포트 중재기의 초기 배치 writer) 의 부분 mirror 로, center 산출 진입만 재현한다.
      */
     @Test
     fun `computeInitialTransform is deterministic for identical document switch inputs`() {

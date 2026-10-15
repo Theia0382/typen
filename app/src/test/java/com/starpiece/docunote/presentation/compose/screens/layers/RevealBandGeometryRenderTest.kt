@@ -36,7 +36,6 @@ import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.RectEMU
-import com.starpiece.docunote.domain.layout.model.RectPx
 import com.starpiece.docunote.domain.shape.model.FillType
 import com.starpiece.docunote.domain.shape.model.LineDash
 import com.starpiece.docunote.domain.shape.model.LineStyle
@@ -98,6 +97,9 @@ class RevealBandGeometryRenderTest : BaseTest() {
 
     /** 피크 alpha 0x4C(=76) — factor 스케일이 손계산으로 닫히도록 alpha 를 고정한 리터럴. */
     private val peakArgb = 0x4C112233
+
+    /** 도형 항목이 없는 그리기의 도형 렌더러 — 불리지 않는다. */
+    private val unusedShapeRenderer = mockk<ShapeRenderer>(relaxed = true)
 
     private fun pageSettings(): PageSettings = PageSettings(
         pageSize = PageSize(widthEmu = 10_000_000L, heightEmu = 100_000_000L),
@@ -197,7 +199,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
             factor = 1f,
             peakArgb = peakArgb,
             paint = Paint(),
-            shapeRenderer = null,
+            shapeRenderer = unusedShapeRenderer,
             mediaContext = mediaContext
         )
 
@@ -215,13 +217,13 @@ class RevealBandGeometryRenderTest : BaseTest() {
         val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store)
 
         val zeroCanvas = mockk<Canvas>(relaxed = true)
-        drawRevealHighlightContent(zeroCanvas, items, factor = 0f, peakArgb, Paint(), null, mediaContext)
+        drawRevealHighlightContent(zeroCanvas, items, factor = 0f, peakArgb, Paint(), unusedShapeRenderer, mediaContext)
         verify(exactly = 0) { zeroCanvas.drawRect(any(), any(), any(), any(), any()) }
         verify(exactly = 0) { zeroCanvas.drawPath(any(), any()) }
 
         val paint = Paint()
         val canvas = mockk<Canvas>(relaxed = true)
-        drawRevealHighlightContent(canvas, items, factor = 0.5f, peakArgb, paint, null, mediaContext)
+        drawRevealHighlightContent(canvas, items, factor = 0.5f, peakArgb, paint, unusedShapeRenderer, mediaContext)
         // peakArgb 알파 0x4C(76) × 0.5 = 38.0 → toInt() = 38 (절사, 반올림 아님).
         assertThat(paint.alpha).isEqualTo(38)
     }
@@ -234,7 +236,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
 
         val paint = Paint()
         val canvas = mockk<Canvas>(relaxed = true)
-        drawRevealHighlightContent(canvas, items, factor = 0.5f, peakArgb, paint, null, mediaContext)
+        drawRevealHighlightContent(canvas, items, factor = 0.5f, peakArgb, paint, unusedShapeRenderer, mediaContext)
 
         assertThat(paint.alpha).isEqualTo(38)
     }
@@ -303,7 +305,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
         val items = buildRevealDrawItems(geometry!!.bands, viewports, dpi, bodies = TestBodies.store)
 
         val canvas = mockk<Canvas>(relaxed = true)
-        drawRevealHighlightContent(canvas, items, factor = 1f, peakArgb, Paint(), null, mediaContext)
+        drawRevealHighlightContent(canvas, items, factor = 1f, peakArgb, Paint(), unusedShapeRenderer, mediaContext)
 
         verify(exactly = 1) { canvas.translate(0f, ownerSecondTopPx) }
         verify(exactly = 1) { canvas.drawPath(any(), any()) }
@@ -322,7 +324,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
 
         val paint = Paint()
         val canvas = mockk<Canvas>(relaxed = true)
-        drawRevealHighlightContent(canvas, items, factor = 1f, peakArgb, paint, null, mediaContext)
+        drawRevealHighlightContent(canvas, items, factor = 1f, peakArgb, paint, unusedShapeRenderer, mediaContext)
 
         verify(exactly = 1) { canvas.translate(0f, ownerTopPx) }
         verify(exactly = 1) { canvas.drawPath(any(), any()) }
@@ -351,7 +353,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
 
             val paint = Paint()
             val canvas = mockk<Canvas>(relaxed = true)
-            drawRevealHighlightContent(canvas, items, factor = 1f, peakArgb, paint, null, mediaContext)
+            drawRevealHighlightContent(canvas, items, factor = 1f, peakArgb, paint, unusedShapeRenderer, mediaContext)
 
             verify(exactly = 1) { canvas.drawPath(any(), any()) }
             assertThat(paint.strokeCap).isEqualTo(Paint.Cap.ROUND)
@@ -450,21 +452,8 @@ class RevealBandGeometryRenderTest : BaseTest() {
     }
 
     // =================================================================================
-    // L-S6 · L-S7 — 폴백 3종 · 글로우 폭 상수 회귀
+    // L-S6 · L-S7 — 폴백 2종 · 글로우 폭 상수 회귀
     // =================================================================================
-
-    @Test
-    fun `L-S6a shapeRenderer 가 null 이면 도형도 폴백 사각형으로 그려진다`() {
-        val shape = rectangleShape(RectEMU(left = 0L, top = 0L, right = 127_000L, bottom = 254_000L))
-        val band = RevealHighlightBand(pageId, revealBandShapes(listOf(shape)))
-        val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store)
-
-        val canvas = mockk<Canvas>(relaxed = true)
-        drawRevealHighlightContent(canvas, items, factor = 1f, peakArgb, Paint(), null, mediaContext)
-
-        verify(exactly = 1) { canvas.drawRect(0f, 0f + ownerTopPx, 10f, 20f + ownerTopPx, any()) }
-        verify(exactly = 0) { canvas.drawPath(any(), any()) }
-    }
 
     @Test
     fun `L-S6b POLYGON 최소 꼭짓점 미달 도형은 표시 rect 사각형으로 폴백한다`() {
@@ -493,7 +482,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
         val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store)
 
         val canvas = mockk<Canvas>(relaxed = true)
-        drawRevealHighlightContent(canvas, items, factor = 1f, peakArgb, Paint(), null, mediaContext)
+        drawRevealHighlightContent(canvas, items, factor = 1f, peakArgb, Paint(), unusedShapeRenderer, mediaContext)
 
         verify(exactly = 1) { canvas.drawRect(0f, 0f + ownerTopPx, 10f, 20f + ownerTopPx, any()) }
         verify(exactly = 0) { canvas.drawPath(any(), any()) }
@@ -604,15 +593,15 @@ class RevealBandGeometryRenderTest : BaseTest() {
         assertThat(quadBounds.left).isWithin(1e-3f).of(-39.37008f)
 
         val canvas = mockk<Canvas>(relaxed = true)
-        drawRevealHighlightContent(canvas, items, factor = 1f, peakArgb, Paint(), null, mediaContext)
+        drawRevealHighlightContent(canvas, items, factor = 1f, peakArgb, Paint(), unusedShapeRenderer, mediaContext)
 
         verify(exactly = 1) { canvas.translate(0f, ownerTopPx) }
         verify(exactly = 1) { canvas.drawPath(any(), any()) }
     }
 
-    /** L-S8b — page 왼쪽 밖으로 이동한 도형의 폴백 사각형(renderer 부재). */
+    /** L-S8b — page 왼쪽 밖으로 이동한 도형은 음수 이동을 자르지 않고 그대로 렌더러에 위임된다. */
     @Test
-    fun `L-S8b page 왼쪽 밖으로 이동한 도형의 폴백 사각형은 음수 좌표 그대로 그려진다`() {
+    fun `L-S8b page 왼쪽 밖으로 이동한 도형은 음수 이동 그대로 렌더러에 위임된다`() {
         val shape = rectangleShape(
             RectEMU(left = 0L, top = 0L, right = 127_000L, bottom = 254_000L),
             transform = ElementTransform(offsetX = -254_000L)
@@ -620,13 +609,15 @@ class RevealBandGeometryRenderTest : BaseTest() {
         val band = RevealHighlightBand(pageId, revealBandShapes(listOf(shape)))
         val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store)
 
+        val shapeRenderer = mockk<ShapeRenderer>(relaxed = true)
+        val elementSlot = slot<ShapeElement>()
         val canvas = mockk<Canvas>(relaxed = true)
-        drawRevealHighlightContent(canvas, items, factor = 1f, peakArgb, Paint(), null, mediaContext)
+        drawRevealHighlightContent(canvas, items, factor = 1f, peakArgb, Paint(), shapeRenderer, mediaContext)
 
-        // 손계산: 표시 rect (−254_000, 0, −127_000, 254_000) EMU → dpi 72 에서 (−20, 0, −10, 20) px,
-        // owner page top 가산.
-        verify(exactly = 1) { canvas.drawRect(-20f, 0f + ownerTopPx, -10f, 20f + ownerTopPx, any()) }
-        verify(exactly = 0) { canvas.drawPath(any(), any()) }
+        verify(exactly = 1) { canvas.translate(0f, ownerTopPx) }
+        verify(exactly = 1) { shapeRenderer.render(canvas, capture(elementSlot), mediaContext, 6f) }
+        assertThat(elementSlot.captured.transform.offsetX).isEqualTo(-254_000L)
+        verify(exactly = 0) { canvas.drawRect(any(), any(), any(), any(), any()) }
     }
 
     /**

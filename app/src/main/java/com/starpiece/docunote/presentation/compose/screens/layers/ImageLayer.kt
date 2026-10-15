@@ -7,7 +7,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.nativeCanvas
 import com.starpiece.docunote.domain.document.model.ImageElement
-import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.presentation.compose.screens.model.elementCropChrome
 import com.starpiece.docunote.presentation.compose.screens.model.elementHandleChrome
@@ -15,7 +14,6 @@ import com.starpiece.docunote.presentation.rendering.ImageRenderer
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.ResolvedCropChrome
 import com.starpiece.docunote.presentation.rendering.ResolvedHandleChrome
-import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
 
 /**
  * ImageLayer Composable - 이미지 편집 핸들 렌더링 레이어
@@ -48,7 +46,6 @@ import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
  * ImageLayer (Z=2.7, 순수 렌더링)
  *   +-- selectedImageElement 테두리 + 핸들 렌더링
  *         (ImageViewModel.selectedImageElement = controller.selectedElement 관찰)
- *   +-- Canvas Transform 적용 (Content -> Screen 변환)
  * ```
  *
  * 선택된 이미지 상태는 [com.starpiece.docunote.application.viewmodel.element.ElementTransformController]
@@ -57,7 +54,7 @@ import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
  *
  * 패턴 참조: ShapeLayer (presentation/compose/screens/layers/ShapeLayer.kt)
  * - Canvas.nativeCanvas 패턴으로 Android Canvas API 직접 사용
- * - TransformState 기반 Canvas Transform 적용 (Content -> Screen 변환)
+ * - content 좌표로 그린다 — 화면 배율 · 이동은 EditorCanvas 의 변환 레이어(graphicsLayer)가 한 번에 적용한다
  * - Box + fillMaxSize 구조
  *
  * Compose 최적화:
@@ -86,8 +83,6 @@ import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
  *   ephemeral-body 의 [ImageRenderer.render] 호출에 사용합니다.
  * @param imageRenderer 이미지 렌더러 (EditorDependencies에서 주입).
  *   render() / renderHandles() 메서드를 호출합니다.
- * @param transformState 줌/패닝 변환 상태.
- *   Canvas Transform으로 Content -> Screen 좌표 변환에 사용합니다.
  * @param cropPreviewActive crop 편집(CROPPING) 중 여부(EditorCanvas 의 `imageMode.isCropping` 산출값).
  *   true 면 committed·resize-핸들 경로 대신 [ImageRenderer.renderCropPreview] (full source + dim +
  *   crop 창 outline + crop 조정 핸들) 만 그린다. crop 핸들이 프리뷰 내부에서 그려지므로 이때
@@ -112,7 +107,6 @@ fun ImageLayer(
     ownerPageOriginContentPx: PointPx?,
     mediaContext: RenderMediaContext,
     imageRenderer: ImageRenderer,
-    transformState: TransformState = TransformState.IDENTITY,
     cropPreviewActive: Boolean = false,
     scaleProvider: () -> Float,
     originalBitmapEpoch: () -> Long = { 0L },
@@ -136,7 +130,6 @@ fun ImageLayer(
                 ownerPageOriginContentPx = ownerPageOriginContentPx,
                 mediaContext = mediaContext,
                 imageRenderer = imageRenderer,
-                transformState = transformState,
                 cropPreviewActive = cropPreviewActive,
                 handleChrome = elementHandleChrome(this, scale, mediaContext.dpi),
                 cropChrome = elementCropChrome(this, scale)
@@ -155,9 +148,8 @@ fun ImageLayer(
  *
  * 선택 영역 블록은 [ownerPageOriginContentPx] 의 `translate(x, y)` 를 단일 항으로 주입해 page-local
  * geometry 를 owner page 의 content 원점으로 올린다. 본체(ephemeral-active)와 핸들이 동일
- * translate 블록 안이므로 함께 정합한다. [transformState] = IDENTITY 바인딩이라
- * [CanvasTransformHelper.withViewportTransform] 는 save/restore 없이 block 만 실행하므로, translate
- * 격리는 블록 내부 [android.graphics.Canvas.save]/[android.graphics.Canvas.restore] 로 보장한다.
+ * translate 블록 안이므로 함께 정합한다. translate 격리는 블록 내부
+ * [android.graphics.Canvas.save]/[android.graphics.Canvas.restore] 로 보장한다.
  * [ownerPageOriginContentPx] 가 null(owner 미해결)이면 블록 자체가 진입하지 않는다(원점 fallback
  * 금지 — 1페이지 밴드 오위치 재생산 차단).
  */
@@ -168,49 +160,37 @@ internal fun drawImageLayerContent(
     ownerPageOriginContentPx: PointPx?,
     mediaContext: RenderMediaContext,
     imageRenderer: ImageRenderer,
-    transformState: TransformState,
     cropPreviewActive: Boolean = false,
     handleChrome: ResolvedHandleChrome,
     cropChrome: ResolvedCropChrome
 ) {
-    // 선택된 이미지의 선택 영역 테두리 + 편집 핸들 렌더링 (Canvas Transform 적용)
+    // 선택된 이미지의 선택 영역 테두리 + 편집 핸들 렌더링
     // bounds 4변 테두리와 리사이즈/회전 핸들을 표시합니다.
     // 핸들 좌표는 HandlePosition.boundsHandlePositions()에서 EMU로 제공되므로,
     // ImageRenderer.renderHandles() 내부에서 EMU -> Pixel 변환 후
-    // Canvas Transform으로 Content -> Screen 변환합니다.
+    // content 좌표로 그립니다(화면 변환은 상위 변환 레이어).
     // 진입 조건은 selectedImageElement 와 원점이 모두 non-null 일 때만 — 원점 미해결(null)
     // 시 블록 자체가 진입하지 않는다(owner 미해결 프레임의 1페이지 밴드 오위치 재생산 차단).
     if (selectedImageElement != null && ownerPageOriginContentPx != null) {
-        // CanvasTransformHelper 공유 확장 함수 사용. transformState = IDENTITY 바인딩
-        // → isIdentity short-circuit no-op. center-pivot 항 (pivotScreen = 0f) 은
-        // IDENTITY 경로 미실행 (이중 적용 차단).
-        CanvasTransformHelper.withViewportTransform(
-            canvas = canvas,
-            transformState = transformState,
-            pivotScreenX = 0f,
-            pivotScreenY = 0f
-        ) {
-            // owner 원점 주입 — page-local geometry 를 owner page 의 content 원점으로
-            // 올린다. IDENTITY 바인딩이라 withViewportTransform 자체 save/restore 가 미실행되므로,
-            // translate 누출을 막기 위해 블록 내부에서 save/restore 로 격리한다.
-            canvas.save()
-            canvas.translate(ownerPageOriginContentPx.x, ownerPageOriginContentPx.y)
-            if (cropPreviewActive) {
-                // crop 편집 중 — committed·resize-핸들 경로 대신 편집 전용 프리뷰를 그린다
-                // (full source + dim + crop 창 outline + crop 조정 핸들). crop 핸들은
-                // renderCropPreview 내부에서 그리므로 resize renderHandles 는 호출하지 않는다.
-                imageRenderer.renderCropPreview(canvas, selectedImageElement, mediaContext, cropChrome)
-            } else {
-                // ephemeral-body — ephemeral-active(조작 mode) 동안에만 본체를 ephemeral 소스로
-                // 그린다. 게이팅 술어(imageEphemeralActive) 는 committed renderViewport 의 skip
-                // 과 동일 술어 단일 참조다. 놓는 재구성에서 게이트가 꺼지면 이미 커밋된 문서의
-                // 본체를 committed 경로가 합성 순서 자리에서 그린다(이중 렌더 없음).
-                if (imageEphemeralActive) {
-                    imageRenderer.render(canvas, selectedImageElement, mediaContext)
-                }
-                imageRenderer.renderHandles(canvas, selectedImageElement, handleChrome, mediaContext)
+        // owner 원점 주입 — page-local geometry 를 owner page 의 content 원점으로
+        // 올린다. translate 누출을 막기 위해 save/restore 로 격리한다.
+        canvas.save()
+        canvas.translate(ownerPageOriginContentPx.x, ownerPageOriginContentPx.y)
+        if (cropPreviewActive) {
+            // crop 편집 중 — committed·resize-핸들 경로 대신 편집 전용 프리뷰를 그린다
+            // (full source + dim + crop 창 outline + crop 조정 핸들). crop 핸들은
+            // renderCropPreview 내부에서 그리므로 resize renderHandles 는 호출하지 않는다.
+            imageRenderer.renderCropPreview(canvas, selectedImageElement, mediaContext, cropChrome)
+        } else {
+            // ephemeral-body — ephemeral-active(조작 mode) 동안에만 본체를 ephemeral 소스로
+            // 그린다. 게이팅 술어(imageEphemeralActive) 는 committed renderViewport 의 skip
+            // 과 동일 술어 단일 참조다. 놓는 재구성에서 게이트가 꺼지면 이미 커밋된 문서의
+            // 본체를 committed 경로가 합성 순서 자리에서 그린다(이중 렌더 없음).
+            if (imageEphemeralActive) {
+                imageRenderer.render(canvas, selectedImageElement, mediaContext)
             }
-            canvas.restore()
+            imageRenderer.renderHandles(canvas, selectedImageElement, handleChrome, mediaContext)
         }
+        canvas.restore()
     }
 }

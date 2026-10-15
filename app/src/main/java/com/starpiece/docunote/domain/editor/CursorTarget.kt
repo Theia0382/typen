@@ -79,14 +79,14 @@ enum class MoveDirection {
 
     /**
      * 문서 전체의 시작. 현재 이 값으로 귀착하는 프로덕션 키 바인딩은 없다 — Ctrl+Home 은
-     * 뷰포트 전용 첫 페이지 이동([com.starpiece.docunote.presentation.compose.editor.CtrlShortcutAction.JumpFirstPage])
+     * 뷰포트 전용 첫 페이지 이동([com.starpiece.docunote.presentation.compose.screens.editor.CtrlShortcutAction.JumpFirstPage])
      * 으로만 처리된다.
      */
     DocumentStart,
 
     /**
      * 문서 전체의 끝. 현재 이 값으로 귀착하는 프로덕션 키 바인딩은 없다 — Ctrl+End 는
-     * 뷰포트 전용 마지막 페이지 이동([com.starpiece.docunote.presentation.compose.editor.CtrlShortcutAction.JumpLastPage])
+     * 뷰포트 전용 마지막 페이지 이동([com.starpiece.docunote.presentation.compose.screens.editor.CtrlShortcutAction.JumpLastPage])
      * 으로만 처리된다.
      */
     DocumentEnd

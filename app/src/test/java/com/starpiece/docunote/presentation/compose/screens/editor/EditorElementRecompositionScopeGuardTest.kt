@@ -30,7 +30,7 @@ import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.StackingTier
 import com.starpiece.docunote.domain.layout.model.RectEMU
-import com.starpiece.docunote.presentation.compose.screens.EditorCanvas
+import com.starpiece.docunote.presentation.compose.screens.TestEditorCanvas
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.ImageRenderer
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
@@ -50,7 +50,8 @@ import org.robolectric.shadows.ShadowTrace
 
 /**
  * 프레임마다 새 값이 나오는 element 쪽 상태(선택 element 드래그 · 도형 그리기 미리보기 · 펜 획 점 · 이미지 배치 고스트)가
- * 편집 화면 루트 · 루트 Scaffold content · 콘텐츠 캔버스를 다시 구성하지 않는다.
+ * 편집 화면 루트 · 본문(`EditorScreenBody`) · 콘텐츠 캔버스와 그 안의 콘텐츠 레이어 스코프(`EditorContentLayers` — 자기 재구성
+ * 구간을 따로 남긴다)를 다시 구성하지 않는다.
  *
  * 그 값들은 그리는 레이어가 그리기 단계에서 읽고, 상위 composition 은 전이 값(id · 패널 스타일 · owner 페이지)만 파생
  * 상태로 구독한다. 상위가 원값을 본문에서 읽으면 드래그 · 그리기의 프레임마다 그 본문 전체가 다시 구성되어 120Hz 프레임
@@ -72,7 +73,8 @@ import org.robolectric.shadows.ShadowTrace
  * # 대조
  *
  * - 창 밖 첫 이동(mode 전이)에서 캔버스 구간이 1 이상 늘어난다 — 계수기가 이 하네스에서 실제로 센다(공허한 0 차단).
- *   펜 획은 시작이 mode 전이가 아니라서 획 확정(문서 변경) 뒤 캔버스 구간 증가로 같은 것을 보인다
+ *   펜 획은 시작이 mode 전이가 아니고, 도형 그리기는 미리보기 시작의 파생을 콘텐츠 레이어 스코프가 읽어 캔버스를 다시
+ *   구성하지 않으므로, 둘은 확정(문서 변경) 뒤 캔버스 구간 증가로 같은 것을 보인다
  * - 창 안에서 대상 상태가 실제로 이동마다 바뀌었다 — 선택 element 값 · 획 점 수 · 도형 미리보기 끝점 · 고스트
  *
  * # 관측하지 않는 것
@@ -145,7 +147,7 @@ class EditorElementRecompositionScopeGuardTest : BaseTest() {
         val window = dragWindow(downAt = downAt) { handwritingViewModel.liveStroke.value?.points?.size }
 
         // 획 시작은 mode 전이가 아니라 창 밖 첫 이동에 캔버스 재구성이 없다 — 계수기 대조는 획 확정(문서 변경)으로 한다
-        window.assertContrastAndNoRecomposition(stateLabel = "진행 중 획의 점 수", warmUpRecomposesCanvas = false)
+        window.assertContrastAndNoRecomposition(stateLabel = "진행 중 획의 점 수", warmUpRecomposedSection = null)
         val beforeUp = sectionCounts().getValue(CANVAS)
         composeTestRule.onRoot().performTouchInput { up() }
         composeTestRule.waitForIdle()
@@ -170,7 +172,8 @@ class EditorElementRecompositionScopeGuardTest : BaseTest() {
         )
         val window = dragWindow(downAt = downAt) { shapeViewModel.liveShapeState.value?.end }
 
-        window.assertContrastAndNoRecomposition(stateLabel = "도형 미리보기의 끝점")
+        // 미리보기 시작(mode 전이)의 owner 페이지 id 파생은 콘텐츠 레이어 스코프가 읽는다 — 창 밖 첫 이동의 재구성은 그 구간에 선다
+        window.assertContrastAndNoRecomposition(stateLabel = "도형 미리보기의 끝점", warmUpRecomposedSection = CONTENT_LAYERS)
         composeTestRule.onRoot().performTouchInput { up() }
         composeTestRule.waitForIdle()
     }
@@ -215,9 +218,11 @@ class EditorElementRecompositionScopeGuardTest : BaseTest() {
 
         // 창 밖 — 고스트가 처음 생기는 프레임(페이지 id 가 null → 페이지)은 정상적인 재구성이다
         val beforeFirst = canvasCount()
+        val layersBeforeFirst = contentLayersCount()
         ghost.value = ghostAt(1)
         composeTestRule.waitForIdle()
         val afterFirst = canvasCount()
+        val layersAfterFirst = contentLayersCount()
 
         val emitted = mutableListOf<PlacementGhost>()
         for (step in 2 until 2 + K) {
@@ -227,12 +232,17 @@ class EditorElementRecompositionScopeGuardTest : BaseTest() {
             composeTestRule.waitForIdle()
         }
         val afterWindow = canvasCount()
+        val layersAfterWindow = contentLayersCount()
 
         assertWithMessage("대조 — 고스트가 처음 생기는 프레임에 캔버스 구간이 늘지 않았다(계수기가 이 조립에서 세지 않는다)")
             .that(afterFirst - beforeFirst).isAtLeast(1)
         assertWithMessage("대조 — 창 안에서 고스트가 $K 번 바뀌지 않았다").that(emitted.distinct()).hasSize(K)
+        assertWithMessage("대조 — 고스트가 처음 생기는 프레임에 콘텐츠 레이어 구간이 늘지 않았다(계수기가 이 조립에서 세지 않는다)")
+            .that(layersAfterFirst - layersBeforeFirst).isAtLeast(1)
         assertWithMessage("창 안 캔버스 구간 증가 — 고스트를 끄는 프레임이 콘텐츠 캔버스를 다시 구성했다")
             .that(afterWindow - afterFirst).isEqualTo(0)
+        assertWithMessage("창 안 콘텐츠 레이어 구간 증가 — 고스트를 끄는 프레임이 콘텐츠 레이어를 다시 구성했다")
+            .that(layersAfterWindow - layersAfterFirst).isEqualTo(0)
     }
 
     // ==================== 측정 창 ====================
@@ -245,20 +255,21 @@ class EditorElementRecompositionScopeGuardTest : BaseTest() {
         val stateSamples: List<Any?>,
     ) {
         /**
-         * @param warmUpRecomposesCanvas 창 밖 첫 이동이 mode 전이라 캔버스를 다시 구성하는가 — true 면 그것을 계수기
-         *   대조로 단언한다. false 인 조작(펜 획 — 획 시작은 mode 전이가 아니다)은 호출자가 다른 대조를 둔다.
+         * @param warmUpRecomposedSection 창 밖 첫 이동(mode 전이)이 다시 구성하는 스코프의 구간 — 그 구간이 늘었음을 계수기
+         *   대조로 단언한다. null 인 조작(펜 획 — 획 시작은 mode 전이가 아니다)은 호출자가 다른 대조를 둔다.
          */
-        fun assertContrastAndNoRecomposition(stateLabel: String, warmUpRecomposesCanvas: Boolean = true) {
-            if (warmUpRecomposesCanvas) {
-                val warmUpCanvas = windowStart.getValue(CANVAS) - beforeDown.getValue(CANVAS)
-                assertWithMessage("대조 — 창 밖 첫 이동(mode 전이)에서 캔버스 구간이 늘지 않았다(계수기가 이 하네스에서 세지 않는다)")
-                    .that(warmUpCanvas).isAtLeast(1)
+        fun assertContrastAndNoRecomposition(stateLabel: String, warmUpRecomposedSection: String? = CANVAS) {
+            if (warmUpRecomposedSection != null) {
+                val warmUp = windowStart.getValue(warmUpRecomposedSection) - beforeDown.getValue(warmUpRecomposedSection)
+                assertWithMessage(
+                    "대조 — 창 밖 첫 이동(mode 전이)에서 $warmUpRecomposedSection 구간이 늘지 않았다(계수기가 이 하네스에서 세지 않는다)"
+                ).that(warmUp).isAtLeast(1)
             }
             assertWithMessage("대조 — 창 안에서 $stateLabel 이(가) 이동마다 바뀌지 않았다(표본 $stateSamples)")
                 .that(stateSamples.filterNotNull().distinct()).hasSize(K + 1)
             val grown = windowEnd.mapValues { (name, end) -> end - windowStart.getValue(name) }
             assertWithMessage("창 안 재구성 구간 증가(구간별) — 프레임 단위 상태가 상위 재구성 스코프를 다시 구성했다")
-                .that(grown).isEqualTo(mapOf(SCREEN to 0, SCREEN_CONTENT to 0, CANVAS to 0))
+                .that(grown).isEqualTo(mapOf(SCREEN to 0, SCREEN_CONTENT to 0, CANVAS to 0, CONTENT_LAYERS to 0))
         }
     }
 
@@ -288,10 +299,12 @@ class EditorElementRecompositionScopeGuardTest : BaseTest() {
 
     private fun sectionCounts(): Map<String, Int> {
         val completed = ShadowTrace.getPreviousSections().toList()
-        return listOf(SCREEN, SCREEN_CONTENT, CANVAS).associateWith { name -> completed.count { it == name } }
+        return listOf(SCREEN, SCREEN_CONTENT, CANVAS, CONTENT_LAYERS).associateWith { name -> completed.count { it == name } }
     }
 
     private fun canvasCount(): Int = ShadowTrace.getPreviousSections().count { it == CANVAS }
+
+    private fun contentLayersCount(): Int = ShadowTrace.getPreviousSections().count { it == CONTENT_LAYERS }
 
     private inline fun <reified T> resolve(store: ViewModelStore): T =
         store.keys().mapNotNull { key -> store.get(key) as? T }.singleOrNull()
@@ -305,7 +318,7 @@ class EditorElementRecompositionScopeGuardTest : BaseTest() {
                 height = with(density) { CANVAS_VIEWPORT_PX.toDp() }
             )
             Box(modifier = size) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
@@ -333,5 +346,6 @@ class EditorElementRecompositionScopeGuardTest : BaseTest() {
         const val SCREEN = "Docunote:composeEditorScreen"
         const val SCREEN_CONTENT = "Docunote:composeEditorScreenContent"
         const val CANVAS = "Docunote:composeEditorCanvas"
+        const val CONTENT_LAYERS = "Docunote:composeEditorContentLayers"
     }
 }

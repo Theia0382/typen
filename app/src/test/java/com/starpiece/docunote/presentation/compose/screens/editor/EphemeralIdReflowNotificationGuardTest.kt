@@ -23,7 +23,7 @@ import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
-import com.starpiece.docunote.presentation.compose.screens.EditorCanvas
+import com.starpiece.docunote.presentation.compose.screens.TestEditorCanvas
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
 import com.starpiece.docunote.presentation.rendering.fixtures.NoOpRenderingPipeline
@@ -137,21 +137,12 @@ class EphemeralIdReflowNotificationGuardTest : BaseTest() {
         val pipeline = NoOpRenderingPipeline()
         composeTestRule.setContent {
             Box(modifier = Modifier.requiredSize(width = 500.dp, height = 250.dp)) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = documentProvider(),
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    handwritingViewModel = null,
-                    cursor = null,
-                    editorViewModel = null,
-                    layoutEngine = null,
-                    shapeViewModel = null,
-                    imageViewModel = null,
-                    elementControllers = null,
-                    shapeRenderer = null,
-                    imageRenderer = null,
                     pageJumpRequest = pageJumpRequestProvider(),
                     onPageJumpHandled = onPageJumpHandled,
                     onCurrentPageChanged = onCurrentPageChanged
@@ -351,8 +342,8 @@ class EphemeralIdReflowNotificationGuardTest : BaseTest() {
         ).that(recordedPages.lastOrNull()).isEqualTo(targetChildId)
     }
 
-    // 구조 확인 — EditorScreen.kt 의 `onCurrentPageChanged = { currentPageId = it }` 배선
-    // (`EditorScreen.kt:1159`) 실존 확인은 소스 문면 직접 열람으로 수행한다(§2.4 축 2 —
+    // 구조 확인 — EditorScreen.kt 의 `onCurrentPageChanged = { currentPageIdState.value = it }` 배선
+    // (`EditorScreenBody` 의 `EditorCanvas` 호출) 실존 확인은 소스 문면 직접 열람으로 수행한다(§2.4 축 2 —
     // 이 조립에는 EditorScreen 이 없어 단위 가드로 표현할 대상이 아니다). 확인 결과는 가드
     // 설치 근거 Worklog 에 file:line 근거로 기록한다 — 여기 vacuous placeholder 테스트를
     // 두지 않는다.

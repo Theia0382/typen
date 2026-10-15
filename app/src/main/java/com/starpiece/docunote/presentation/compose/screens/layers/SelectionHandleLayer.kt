@@ -21,6 +21,7 @@ import com.starpiece.docunote.presentation.compose.screens.model.selectionHandle
 import com.starpiece.docunote.presentation.compose.screens.model.selectionHandleDrawSpec
 import com.starpiece.docunote.presentation.compose.theme.TextSelectionColors
 import com.starpiece.docunote.presentation.layout.pageLocalToContentPx
+import com.starpiece.docunote.presentation.layout.screenLengthToContentPx
 import com.starpiece.docunote.presentation.rendering.PageViewport
 
 /**
@@ -123,7 +124,7 @@ internal data class SelectionHandleDrawSpecs(val start: HandleDrawSpec?, val end
  *
  * [handleSizePx] 는 화면 배율(zoom)과 무관한 시각 크기(dp→pixel 환산값)이고, 핸들이 놓이는
  * content space 는 화면 배율만큼 확대돼 있으므로 실제로 그릴 크기는 [handleSizePx] 를
- * [scale] 로 나눈 값이다 — 이 나눗셈이 빠지면 화면 배율에 따라 핸들이 커지거나 작아진다.
+ * [scale] 로 역보정한 값이다([screenLengthToContentPx]) — 이 역보정이 빠지면 화면 배율에 따라 핸들이 커지거나 작아진다.
  *
  * @param handleSizePx 핸들 원의 시각 지름 — 배율 보정 전(pixel, dp→px 환산값).
  * @param scale 현재 화면 배율(zoom).
@@ -139,7 +140,7 @@ internal fun selectionHandleDrawSpecs(
     handleSizePx: Float,
     scale: Float
 ): SelectionHandleDrawSpecs {
-    val sizePx = handleSizePx / scale
+    val sizePx = screenLengthToContentPx(handleSizePx, scale)
     val centers = computeSelectionHandleCenters(fragments, pageViewports, dpi, sizePx)
     return SelectionHandleDrawSpecs(
         start = centers?.start?.let { selectionHandleDrawSpec(it, SelectionEdge.Start, sizePx) },

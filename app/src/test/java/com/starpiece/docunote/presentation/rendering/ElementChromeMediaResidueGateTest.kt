@@ -43,7 +43,7 @@ import java.io.File
  *   ① 의 매체 우주 9파일에 스포이드 그림 경로(`DocumentColorSnapshotCapture.kt`)를 더한 10파일에서
  *   family 정규식 `ComposingUnderline|composingRange|composingFragments|EditingMarkStyle` 매치가
  *   0행(주석 포함)이고, `app/src/main` 에서 레이어 호출형 코드 행(`fun ` 선언 제외, 주석 줄 제외)이
- *   `EditorCanvas.kt` 정확히 1행이라는 소유부 pin 을 함께 검사한다.
+ *   `EditorContentLayers.kt`(편집 캔버스의 콘텐츠 레이어) 정확히 1행이라는 소유부 pin 을 함께 검사한다.
  *
  * # 신설 봉인
  *
@@ -185,13 +185,13 @@ class ElementChromeMediaResidueGateTest {
     }
 
     @Test
-    fun `④ 조합 구간 표지 레이어 호출형 코드 행이 EditorCanvas 에 정확히 1행이다`() {
+    fun `④ 조합 구간 표지 레이어 호출형 코드 행이 편집 캔버스 콘텐츠 레이어에 정확히 1행이다`() {
         val hits = mainFiles.flatMap { nonCommentLinesMatching(it, COMPOSING_UNDERLINE_LAYER_CALL_REGEX) }
 
         assertWithMessage(
-            "ComposingUnderlineLayer( 호출형 코드 행은 EditorCanvas.kt 한 곳이어야 한다\n" +
+            "ComposingUnderlineLayer( 호출형 코드 행은 EditorContentLayers.kt 한 곳이어야 한다\n" +
                 hits.joinToString("\n") { it.describe() }.ifEmpty { "(hit 없음)" }
-        ).that(hits.map { it.file.name }).containsExactly("EditorCanvas.kt")
+        ).that(hits.map { it.file.name }).containsExactly("EditorContentLayers.kt")
     }
 
     /**

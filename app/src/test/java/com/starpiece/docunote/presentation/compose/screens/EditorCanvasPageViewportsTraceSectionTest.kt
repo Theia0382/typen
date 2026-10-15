@@ -86,21 +86,12 @@ class EditorCanvasPageViewportsTraceSectionTest : BaseTest() {
                     height = with(density) { viewportHeight.toDp() }
                 )
             ) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = Document.createEmpty(),
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { recording },
                     inputCoordinateResolverFor = { ViewportManagerImpl(it) },
-                    handwritingViewModel = null,
-                    cursor = null,
-                    editorViewModel = null,
-                    layoutEngine = null,
-                    shapeViewModel = null,
-                    imageViewModel = null,
-                    elementControllers = null,
-                    shapeRenderer = null,
-                    imageRenderer = null,
                     modifier = Modifier.requiredSize(
                         width = with(density) { viewportWidth.toDp() },
                         height = with(density) { viewportHeight.toDp() }

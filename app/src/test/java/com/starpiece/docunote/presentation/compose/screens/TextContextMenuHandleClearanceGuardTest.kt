@@ -194,24 +194,17 @@ class TextContextMenuHandleClearanceGuardTest : BaseTest() {
                     .offset(x = CANVAS_START_DP, y = CANVAS_TOP_DP)
                     .requiredSize(width = CANVAS_WIDTH_DP, height = CANVAS_HEIGHT_DP)
             ) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    handwritingViewModel = null,
                     cursor = Cursor(paragraphId, 3),
-                    editorViewModel = null,
                     layoutEngine = layoutEngine,
                     selection = Selection(anchor = Cursor(paragraphId, 0), focus = Cursor(paragraphId, 3)),
                     textContextMenuRequest = request,
                     textContextMenuActions = actions,
-                    shapeViewModel = null,
-                    imageViewModel = null,
-                    elementControllers = null,
-                    shapeRenderer = null,
-                    imageRenderer = null,
                     modifier = Modifier.fillMaxSize()
                 )
             }

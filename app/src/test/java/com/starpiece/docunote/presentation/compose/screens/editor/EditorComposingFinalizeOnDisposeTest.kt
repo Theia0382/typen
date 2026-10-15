@@ -10,7 +10,6 @@ import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.EditorEngine
-import com.starpiece.docunote.presentation.compose.editor.ComposingFinalizeOnDisposeEffect
 import com.starpiece.docunote.presentation.compose.util.ImeInputCoordinator
 import com.starpiece.docunote.presentation.compose.util.imeModelObserver
 import io.mockk.every

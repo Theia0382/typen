@@ -48,7 +48,7 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
  *
  * # hit 콜백 wiring
  *
- * [hitTestOverlay] = EditorScreen 합성 site 에서 `editorDependencies.layoutEngine::hitTestOverlay`
+ * [hitTestOverlay] = 편집 세션 조립(`rememberEditorSessionParts`)에서 `editorDependencies.layoutEngine::hitTestOverlay`
  * 를 현재 document 와 결합하여 주입한 `(PageId, PointEMU, (PageElement) -> Boolean) -> PageElement?`
  * 람다입니다. document 인자를 콜백 내부에 캡슐화하여 controller / set 의 domain 의존을 hit 콜백
  * 1개로 좁힙니다(DIP, EditorViewModel / Koin 무변경). 세 번째 인자(후보 술어)는 [resolve] 가

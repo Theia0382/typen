@@ -30,32 +30,49 @@ import java.io.File
 class EditorFocusWiringSourceGateTest {
 
     private val editorScreenSource: String by lazy { File(EDITOR_SCREEN_SOURCE_PATH).readText() }
+    private val imeSessionSource: String by lazy { File(IME_SESSION_SOURCE_PATH).readText() }
 
-    /** claim 카운터가 재획득 결선(D1)의 인자로 실제 전달된다. */
+    /**
+     * claim 카운터가 재획득 결선(D1)의 인자로 실제 전달된다 — 두 홉이다: 화면이 IME 결선 효과 열([ImeSessionEffects])에
+     * claim SSoT 값과 focus 상태를 넘기고, 효과 열이 그 인자를 재획득 결선에 그대로 넘긴다.
+     */
     @Test
     fun imeFocusReclaimEffectIsWiredToTheClaimCounter() {
-        val block = Regex("""ImeFocusReclaimEffect\(([\s\S]{0,400}?)\n {4}\)""")
+        val reclaimBlock = Regex("""ImeFocusReclaimEffect\(([\s\S]{0,400}?)\n {4}\)""")
+            .find(imeSessionSource)
+            ?.groupValues?.get(1)
+        assertWithMessage(
+            "EditorImeSession 소스에서 ImeFocusReclaimEffect( 호출 블록을 찾지 못했다 — 재획득 결선이" +
+                " 제거됐거나 형태가 이탈했다"
+        ).that(reclaimBlock).isNotNull()
+        assertWithMessage(
+            "ImeFocusReclaimEffect 의 editableFocusClaims · imeHasFocus 인자가 효과 열 인자에 결선돼 있지 않다 —" +
+                " 실제 블록=$reclaimBlock"
+        )
+            .that(reclaimBlock)
+            .containsMatch("""editableFocusClaims\s*=\s*editableFocusClaims,[\s\S]{0,40}?imeHasFocus\s*=\s*imeHasFocus|imeHasFocus\s*=\s*imeHasFocus,[\s\S]{0,60}?editableFocusClaims\s*=\s*editableFocusClaims""")
+
+        val effectsBlock = Regex("""ImeSessionEffects\(([\s\S]{0,800}?)\n {4}\)""")
             .find(editorScreenSource)
             ?.groupValues?.get(1)
         assertWithMessage(
-            "EditorScreen 소스에서 ImeFocusReclaimEffect( 호출 블록을 찾지 못했다 — 재획득 결선이" +
-                " 제거됐거나 형태가 이탈했다"
-        ).that(block).isNotNull()
+            "EditorScreen 소스에서 ImeSessionEffects( 호출 블록을 찾지 못했다 — IME 결선 효과 열이 제거됐거나 형태가 이탈했다"
+        ).that(effectsBlock).isNotNull()
 
         assertWithMessage(
-            "ImeFocusReclaimEffect 의 editableFocusClaims 인자가 claim SSoT" +
+            "ImeSessionEffects 의 editableFocusClaims 인자가 claim SSoT" +
                 "(EditableFocusClaimState.claims)에 결선돼 있지 않다 — 상수/리터럴로 퇴화하면 D1" +
                 " 조건화가 무력화되지만 하네스는 자기 트리에 직접 결선하므로 GREEN 을 유지한다 —" +
-                " 실제 블록=$block"
+                " 실제 블록=$effectsBlock"
         )
-            .that(block)
+            .that(effectsBlock)
             .containsMatch("""editableFocusClaims\s*=\s*editableFocusClaimState\.claims""")
 
         assertWithMessage(
-            "ImeFocusReclaimEffect 의 imeHasFocus 인자가 imeHasFocus state 에 결선돼 있지 않다" +
-                " — 실제 블록=$block"
+            "ImeSessionEffects 의 imeHasFocus 인자가 imeHasFocus state 에 결선돼 있지 않다" +
+                " — 실제 블록=$effectsBlock"
         )
-            .that(block)
+            .that(effectsBlock)
             .containsMatch("""imeHasFocus\s*=\s*imeHasFocus""")
     }
 
@@ -63,9 +80,9 @@ class EditorFocusWiringSourceGateTest {
     @Test
     fun previewKeyWiringComputesEditableFieldFocusedFromTheSsotPredicate() {
         // 길이 상한은 "인자 목록보다 넉넉히" 만 만족하면 된다 — 닫는 괄호 들여쓰기 앵커
-        //   (`\n {20}\)`)가 블록 끝을 정확히 잡으므로, 상한을 인자 수에 맞춰 조이면 인자가 하나
+        //   (`\n {16}\)`)가 블록 끝을 정확히 잡으므로, 상한을 인자 수에 맞춰 조이면 인자가 하나
         //   늘 때마다 매칭 실패("결선 제거") 오탐이 난다. 실제 회귀가 아닌 오진단 비용이 크다.
-        val block = Regex("""handleEditorPreviewKey\(([\s\S]{0,4000}?)\n {20}\)""")
+        val block = Regex("""handleEditorPreviewKey\(([\s\S]{0,4000}?)\n {16}\)""")
             .find(editorScreenSource)
             ?.groupValues?.get(1)
         assertWithMessage(
@@ -101,12 +118,12 @@ class EditorFocusWiringSourceGateTest {
      */
     @Test
     fun toolbarPanelCallSiteIsWiredToTheClaimStateWritePath() {
-        val block = Regex("""ToolbarPanel\(([\s\S]{0,30000}?)\n {16}\)""")
+        val block = Regex("""ToolbarPanel\(([\s\S]{0,30000}?)\n {12}\)""")
             .find(editorScreenSource)
             ?.groupValues?.get(1)
         assertWithMessage(
             "EditorScreen 소스에서 ToolbarPanel( 호출 블록을 찾지 못했다 — 툴바 결선이 제거됐거나" +
-                " 호출부 형태(들여쓰기 16칸)가 이탈했다"
+                " 호출부 형태(들여쓰기 12칸)가 이탈했다"
         ).that(block).isNotNull()
 
         assertWithMessage(
@@ -123,6 +140,8 @@ class EditorFocusWiringSourceGateTest {
 
     private companion object {
         private const val EDITOR_SCREEN_SOURCE_PATH =
-            "src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt"
+            "src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreen.kt"
+        private const val IME_SESSION_SOURCE_PATH =
+            "src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorImeSession.kt"
     }
 }

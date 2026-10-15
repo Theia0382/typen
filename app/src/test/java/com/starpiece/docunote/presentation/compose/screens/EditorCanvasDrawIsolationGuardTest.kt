@@ -56,8 +56,8 @@ import org.robolectric.annotation.Config
  * # fixture — 실 [EditorCanvas] 직접 호스팅
  *
  * [EditorCanvasRealHostingPlacementTest] 조립 양식(파일 로컬 재조립, private 헬퍼 추출 금지)을
- * 재사용한다. `cursor`/`layoutEngine` 은 기본 null 로 두어 caret 을 자연 회피한다 — main
- * 렌더 Canvas 는 InputMode 분기와 무관하게 항상 배치되므로 이 fixture 최소 구성으로 충분하다.
+ * 재사용한다. 커서 · 레이아웃 엔진 등 협력자는 [TestEditorCanvas] 어댑터 기본을 쓴다 — main 렌더 Canvas 는
+ * InputMode 분기와 무관하게 항상 배치되므로 이 fixture 최소 구성으로 충분하다.
  *
  * # 재현 절차 (판별력 유효성 확인)
  *
@@ -89,21 +89,12 @@ class EditorCanvasDrawIsolationGuardTest : BaseTest() {
                     height = with(density) { viewportHeight.toDp() }
                 )
             ) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    handwritingViewModel = null,
-                    cursor = null,
-                    editorViewModel = null,
-                    layoutEngine = null,
-                    shapeViewModel = null,
-                    imageViewModel = null,
-                    elementControllers = null,
-                    shapeRenderer = null,
-                    imageRenderer = null,
                     modifier = Modifier.requiredSize(
                         width = with(density) { viewportWidth.toDp() },
                         height = with(density) { viewportHeight.toDp() }

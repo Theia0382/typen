@@ -68,10 +68,10 @@ import com.starpiece.docunote.testImage
  * 는 `drawShapeLayerContent` / `drawImageLayerContent` 에 `ownerPageOriginContentPx` 를 **직접
  * 주입** 해 draw translate 를 검증한다 — remember-블록(effective owner 해석 → pageOriginContentPx
  * 산출)을 **우회** 한다. 같은 파일의 배선 가드는 resolver 를 **고립** 호출한다.
- * [EditorCanvasRealHostingPlacementTest] 는 shape/imageViewModel·renderer 를 전부 null 로 두어
- * element 레이어를 **미구동** 한다.
+ * [EditorCanvasRealHostingPlacementTest] 는 선택 도형 · 이미지가 없어 element 레이어의 owner 해석을
+ * **미구동** 한다.
  *
- * 본 테스트는 그 세 seam 사이의 **합성 경로** 를 봉인한다: 실 EditorCanvas 를 비-null
+ * 본 테스트는 그 세 seam 사이의 **합성 경로** 를 봉인한다: 실 EditorCanvas 를 선택 상태를 쥔
  * shapeViewModel/imageViewModel + renderer 로 호스팅하고, remember-블록이 **선택 element /
  * ephemeral override 로부터** owner 를 해석해 resolver 를 그 owner 로 호출하도록 구동한다.
  *
@@ -332,7 +332,7 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
                     height = with(density) { viewportHeight.toDp() }
                 )
             ) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
@@ -340,6 +340,8 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
                     inputCoordinateResolverFor = { recording },
                     shapeViewModel = shapeViewModel,
                     shapeRenderer = shapeRenderer,
+                    // 캐럿 없음 — 캐럿 추종 키의 caret 페이지 원점 호출이 owner 호출 기록에 섞이지 않게 한다.
+                    cursor = EditorCanvasTestFixtures.unplacedCursor(),
                     modifier = Modifier.requiredSize(
                         width = with(density) { viewportWidth.toDp() },
                         height = with(density) { viewportHeight.toDp() }
@@ -365,7 +367,7 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
                     height = with(density) { viewportHeight.toDp() }
                 )
             ) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
@@ -373,6 +375,8 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
                     inputCoordinateResolverFor = { recording },
                     imageViewModel = imageViewModel,
                     imageRenderer = mockk<ImageRenderer>(relaxed = true),
+                    // 캐럿 없음 — 캐럿 추종 키의 caret 페이지 원점 호출이 owner 호출 기록에 섞이지 않게 한다.
+                    cursor = EditorCanvasTestFixtures.unplacedCursor(),
                     modifier = Modifier.requiredSize(
                         width = with(density) { viewportWidth.toDp() },
                         height = with(density) { viewportHeight.toDp() }

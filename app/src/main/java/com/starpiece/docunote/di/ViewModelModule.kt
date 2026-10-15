@@ -14,6 +14,8 @@ import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.shape.ShapeEngine
 import com.starpiece.docunote.domain.shape.ShapeEngineImpl
+import com.starpiece.docunote.presentation.compose.screens.editor.EDITOR_SCOPE_QUALIFIER
+import com.starpiece.docunote.presentation.compose.screens.editor.EditorDependencies
 import com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer
 import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
 import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
@@ -87,7 +89,7 @@ val viewModelModule = module {
  /**
  * RecentColorController (Singleton)
  *
- * 최근 사용 색 목록의 앱 수명 보유자. 문서 단위 [EditorScope] 가 아니라 이 앱 전역
+ * 최근 사용 색 목록의 앱 수명 보유자. 문서 단위 편집 스코프([EDITOR_SCOPE_QUALIFIER]) 가 아니라 이 앱 전역
  * 모듈에 등록해, Editor 화면을 여러 번 드나들어도 관찰 흐름이 끊기지 않고 화면이 사라진 뒤에도
  * 진행 중인 기록이 `applicationScope` 에서 끝까지 실행된다.
  *
@@ -535,17 +537,11 @@ val viewModelModule = module {
  com.starpiece.docunote.presentation.rendering.ViewportManagerImpl(axis)
  }
 
- // textRenderer 는 V2TextRenderer interface 로 받았으나 EditorDependencies 의
- // textRenderer 필드 타입은 표준 구현 [TextRendererImpl] (EditorDependencies
- // 의 명시적 타입). 표준 구현 인스턴스로 cast — 본 factory 가 항상 [TextRendererImpl]
- // 을 반환하므로 안전 cast.
- val textRendererImpl = textRenderer as TextRendererImpl
-
  EditorDependencies(
  document = laidOutDocument,
  measurementPaintPool = measurementPaintPool,
  textMeasurement = textMeasurement,
- textRenderer = textRendererImpl,
+ textRenderer = textRenderer,
  layoutEngine = layoutEngine,
  shapeEngine = shapeEngine,
  imageEngine = imageEngine,

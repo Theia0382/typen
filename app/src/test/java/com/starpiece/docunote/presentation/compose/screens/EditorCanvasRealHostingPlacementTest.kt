@@ -71,11 +71,9 @@ import org.robolectric.annotation.Config
  *
  * # DI 없이 실 EditorCanvas 호스팅이 가능한 이유
  *
- * EditorCanvas 의 ViewModel 의존(handwritingViewModel / cursor / editorViewModel / layoutEngine /
- * shapeViewModel / imageViewModel / shapeRenderer / imageRenderer)은 모두 nullable + default null
- * 이며, 각 시각 Layer / [com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer]
- * 진입은 non-null guard 로 보호된다. 따라서 이들을 모두 null 로 두면 Koin/DI 결합 없이도 다음
- * 비-null 필수 의존만으로 실 EditorCanvas 가 호스팅된다:
+ * EditorCanvas 의 협력자(ViewModel 4종 · 레이아웃 엔진 · 도형 · 이미지 렌더러 · 원본 비트맵)는 [TestEditorCanvas]
+ * 어댑터가 [EditorCanvasTestFixtures] 로 DI 없이 실물 · 대역을 만들어 채운다(커서는 첫 문단 시작). 테스트는 다음
+ * 의존만 직접 준다:
  *
  * - [ViewportManagerImpl] — `viewportCalculator` 와 `inputCoordinateResolver` 를 **동시 구현**
  *   (단일 인스턴스가 두 인터페이스를 충족). computeCumulativeContentWidthPx / getPageViewports /
@@ -200,21 +198,12 @@ class EditorCanvasRealHostingPlacementTest : BaseTest() {
                     height = with(density) { viewportHeight.toDp() }
                 )
             ) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    handwritingViewModel = null,
-                    cursor = null,
-                    editorViewModel = null,
-                    layoutEngine = null,
-                    shapeViewModel = null,
-                    imageViewModel = null,
-                    elementControllers = null,
-                    shapeRenderer = null,
-                    imageRenderer = null,
                     modifier = Modifier
                         .requiredSize(
                             width = with(density) { viewportWidth.toDp() },
@@ -269,21 +258,12 @@ class EditorCanvasRealHostingPlacementTest : BaseTest() {
                     height = with(density) { viewportHeight.toDp() }
                 )
             ) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    handwritingViewModel = null,
-                    cursor = null,
-                    editorViewModel = null,
-                    layoutEngine = null,
-                    shapeViewModel = null,
-                    imageViewModel = null,
-                    elementControllers = null,
-                    shapeRenderer = null,
-                    imageRenderer = null,
                     modifier = Modifier
                         .requiredSize(
                             width = with(density) { viewportWidth.toDp() },
@@ -356,7 +336,7 @@ class EditorCanvasRealHostingPlacementTest : BaseTest() {
     }
 
     // ==============================
-    // Fixture (EditorCanvasCenterWiringDiagnosticTest 와 동일 패턴)
+    // Fixture — 단일 A4 세로 페이지(빈 문단 하나)
     // ==============================
 
     private fun buildSinglePagePortraitA4Document(

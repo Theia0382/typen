@@ -7,10 +7,6 @@ import com.starpiece.docunote.domain.editor.CursorTarget
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.MoveGranularity
-import com.starpiece.docunote.presentation.compose.editor.BareKeyRoute
-import com.starpiece.docunote.presentation.compose.editor.ClipboardAction
-import com.starpiece.docunote.presentation.compose.editor.PageNavRequest
-import com.starpiece.docunote.presentation.compose.editor.resolveBareKeyRoute
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner

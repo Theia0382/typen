@@ -1,5 +1,11 @@
 package com.starpiece.docunote.presentation.compose.screens.editor
 
+import com.starpiece.docunote.presentation.compose.screens.RevealResolution
+import com.starpiece.docunote.presentation.compose.screens.ViewportSkipReason
+import com.starpiece.docunote.presentation.compose.screens.ViewportWriteDetail
+import com.starpiece.docunote.presentation.compose.screens.ViewportWriteOutcome
+import com.starpiece.docunote.presentation.compose.screens.ViewportWriteRecorder
+import com.starpiece.docunote.presentation.compose.screens.ViewportWriter
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -11,7 +17,6 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
-import com.starpiece.docunote.di.EditorDependencies
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.ElementId
@@ -47,7 +52,6 @@ import org.junit.runner.RunWith
 import org.koin.core.context.GlobalContext
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowLog
 
 /**
  * 되돌림(Undo/Redo) 지점 가시화 — 실 [EditorScreenHost] 조립 위
@@ -70,7 +74,7 @@ import org.robolectric.shadows.ShadowLog
  * 않는다 / G3: 규칙 4 가 비-TextInput 모드를 이미 봉쇄한다 / G5: `RevealHighlightLayerTestTags
  * .REVEAL_CANVAS` 노드 자체가 없다(그 HEAD 에서 강조 Layer 는 신설만 되어 있고 EditorCanvas
  * 트리에 배치되지 않았다) / G-R9: reveal 경로 자체가 없어 착지가 caret 밴드로 수렴하고 억제
- * 채록도 없다). G2 는 **판별력이 없다** — 결선 이전에도 일반 추종이 우연히 같은 caret 밴드로
+ * 대상도 없다). G2 는 **판별력이 없다** — 결선 이전에도 일반 추종이 우연히 같은 caret 밴드로
  * 이동시키므로 pre-fix 에도 GREEN 이며, 회귀 방지용으로만 둔다(문면 명시).
  *
  * @see PageNavigationGuardHarness
@@ -91,6 +95,22 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
     }
 
     private fun contentAnchorRootY(): Float = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule)
+
+    private val recorder = ViewportWriteRecorder()
+
+    /** 되돌림 writer 의 기록 가운데 해상된 밴드(이동 · 이동 0 모두). */
+    private fun revealBands(): List<ViewportWriteDetail.RevealBand> =
+        recorder.records.filter { it.writer == ViewportWriter.REVEAL }.mapNotNull {
+            when (val outcome = it.outcome) {
+                is ViewportWriteOutcome.Wrote -> outcome.detail
+                is ViewportWriteOutcome.Skipped -> outcome.detail
+                ViewportWriteOutcome.LatchCleared -> null
+            } as? ViewportWriteDetail.RevealBand
+        }
+
+    /** 되돌림 writer 가 대상 기하 미해상으로 건너뛴 기록 수. */
+    private fun revealUnresolvedCount(): Int =
+        recorder.skipped(ViewportWriter.REVEAL).count { it.reason == ViewportSkipReason.REVEAL_UNRESOLVED }
 
     /**
      * [panToTop] 이 닿는 offsetY — 주축 하한 `−viewportHeight/2`(문서 위 끝이 화면 세로 중앙, scale 1).
@@ -146,7 +166,7 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
     fun `G1 overlay entry undo`() {
         val document = PageNavigationGuardHarness.buildStaticDocument(3)
         PageNavigationGuardHarness.startTestKoin(document)
-        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, viewportWriteObserver = recorder)
         val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
         val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
         PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
@@ -210,7 +230,7 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
     fun `G6 이동이력 element 되돌림 밴드는 표시 rect 로 착지`() {
         val document = PageNavigationGuardHarness.buildStaticDocument(3)
         PageNavigationGuardHarness.startTestKoin(document)
-        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, viewportWriteObserver = recorder)
         val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
         val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
         PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
@@ -301,7 +321,7 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
     fun `G7 leg1 0자 되돌림 대상은 caret 줄 밴드로 이동`() {
         val document = buildEmptyParagraphPage3Document()
         PageNavigationGuardHarness.startTestKoin(document)
-        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, viewportWriteObserver = recorder)
         val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
         val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
         PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
@@ -350,7 +370,7 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
     /**
      * leg① 과 같은 붕괴 시나리오를, caret 줄이 **이미 여백 밴드 안**에 오도록 top margin 을 둔
      * 1 페이지 문서로 반복한다 — 이동은 0 이어야 하지만(이미 화면 안이면 이동하지 않는 것과
-     * 동형), 기하가 해상됐다는 사실은 이동으로는 드러나지 않으므로 폴백 로그 채록으로만
+     * 동형), 기하가 해상됐다는 사실은 이동으로는 드러나지 않으므로 되돌림 writer 의 폴백 밴드 기록으로만
      * 판별된다. margin 은 pR(viewport 4%) 을 넉넉히 넘는 값으로 고정해 caret
      * 밴드가 margin 안에 들어오게 한다.
      */
@@ -378,10 +398,10 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
     }
 
     @Test
-    fun `G7 leg2 이미 여백밴드 안이면 이동 0 이고 폴백 채록만 남는다`() {
+    fun `G7 leg2 이미 여백밴드 안이면 이동 0 이고 폴백 밴드 기록만 남는다`() {
         val document = buildEmptyParagraphMarginBandDocument()
         PageNavigationGuardHarness.startTestKoin(document)
-        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, viewportWriteObserver = recorder)
         val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
         val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
         PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
@@ -408,7 +428,7 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
                 "여백 밴드 안(insetTop=$pR..insetBottom=$insetBottom)이어야 이동-0 을 판별한다"
         ).that(px(preCaret.rect.top) >= pR && px(preCaret.rect.bottom) <= insetBottom).isTrue()
 
-        ShadowLog.clear()
+        recorder.clear()
         editorViewModel.undo()
         composeTestRule.waitForIdle()
 
@@ -417,16 +437,14 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
             "G7 leg② — 이미 여백 밴드 안이면 이동 0 이어야 한다(기대=$rootYBefore, 실측=$rootYAfter)"
         ).that(rootYAfter.toDouble()).isWithin(1.0).of(rootYBefore.toDouble())
 
-        val fallbackLogs = ShadowLog.getLogsForTag("EditorCanvas")
-            .count { it.msg.startsWith("reveal geometry fallback ") }
-        val unresolvedLogs = ShadowLog.getLogsForTag("EditorCanvas")
-            .count { it.msg.startsWith("reveal geometry unresolved") }
+        val fallbackBands = revealBands().count { it.resolution == RevealResolution.TEXT_COLLAPSED_FALLBACK }
+        val unresolved = revealUnresolvedCount()
         assertWithMessage(
-            "G7 leg② — 0 자 되돌림 대상이 해상되면 폴백 채록이 1건 이상이어야 한다(실측=$fallbackLogs)"
-        ).that(fallbackLogs).isAtLeast(1)
+            "G7 leg② — 0 자 되돌림 대상이 해상되면 폴백 밴드 기록이 1건 이상이어야 한다(실측=$fallbackBands)"
+        ).that(fallbackBands).isAtLeast(1)
         assertWithMessage(
-            "G7 leg② — 폴백 갈래에서는 미해상 채록이 없어야 한다(실측=$unresolvedLogs)"
-        ).that(unresolvedLogs).isEqualTo(0)
+            "G7 leg② — 폴백 갈래에서는 미해상 기록이 없어야 한다(실측=$unresolved)"
+        ).that(unresolved).isEqualTo(0)
 
         composeTestRule.onNodeWithTag(RevealHighlightLayerTestTags.REVEAL_CANVAS).assertExists()
     }
@@ -442,7 +460,7 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
     fun `G8 leg1 앞에서 뒤로 옮긴 되돌림은 도착 페이지로 이동`() {
         val document = PageNavigationGuardHarness.buildStaticDocument(3)
         PageNavigationGuardHarness.startTestKoin(document)
-        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, viewportWriteObserver = recorder)
         val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
         val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
         PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
@@ -513,7 +531,7 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
     fun `G8 leg2 redo 로 다시 옮긴 되돌림도 도착 페이지로 이동`() {
         val document = PageNavigationGuardHarness.buildStaticDocument(3)
         PageNavigationGuardHarness.startTestKoin(document)
-        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, viewportWriteObserver = recorder)
         val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
         val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
         PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
@@ -580,15 +598,15 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
     }
 
     /**
-     * G8 leg③ — 성공 경로 채록("reveal band ")의 해상 종류·페이지 번호가 실제 대상과 정합한다. G8 leg①
-     * 과 같은 시나리오(page3 → page1 이동을 되돌려 page3 로 복원)에서 undo 직전 로그를 비우고
-     * 채록 1건만 남는지, 그 문면이 실제 착지 페이지(page3, 문서 순서 3번째)와 일치하는지 본다.
+     * G8 leg③ — 성공 경로의 되돌림 밴드 기록(해상 종류 · 페이지 번호)이 실제 대상과 정합한다. G8 leg①
+     * 과 같은 시나리오(page3 → page1 이동을 되돌려 page3 로 복원)에서 undo 직전 기록을 비우고
+     * 밴드 기록 1건만 남는지, 그 값이 실제 착지 페이지(page3, 문서 순서 3번째)와 일치하는지 본다.
      */
     @Test
-    fun `G8 leg3 성공 경로 채록에 해상 종류와 페이지 번호가 남는다`() {
+    fun `G8 leg3 성공 경로 기록에 해상 종류와 페이지 번호가 남는다`() {
         val document = PageNavigationGuardHarness.buildStaticDocument(3)
         PageNavigationGuardHarness.startTestKoin(document)
-        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, viewportWriteObserver = recorder)
         val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
         val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
         PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
@@ -620,24 +638,21 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
         composeTestRule.waitForIdle()
         panToTop(viewportRect)
 
-        ShadowLog.clear()
+        recorder.clear()
         editorViewModel.undo()
         composeTestRule.waitForIdle()
 
-        val bandLogs = ShadowLog.getLogsForTag("EditorCanvas")
-            .filter { it.msg.startsWith("reveal band ") }
+        val bands = revealBands()
         assertWithMessage(
-            "G8 leg③ — 성공 경로 채록이 정확히 1건이어야 한다(실측=${bandLogs.size})"
-        ).that(bandLogs).hasSize(1)
+            "G8 leg③ — 해상된 밴드 기록이 정확히 1건이어야 한다(실측=${bands.size})"
+        ).that(bands).hasSize(1)
         assertWithMessage(
-            "G8 leg③ — 채록에 해상 종류(OVERLAY)와 착지 페이지 번호(3)가 남아야 한다(실측=" +
-                "${bandLogs.firstOrNull()?.msg})"
-        ).that(bandLogs.single().msg).startsWith("reveal band resolution=OVERLAY page#=3 ")
-        val unresolvedLogs = ShadowLog.getLogsForTag("EditorCanvas")
-            .count { it.msg.startsWith("reveal geometry unresolved") }
+            "G8 leg③ — 기록에 해상 종류(OVERLAY)와 착지 페이지 번호(3)가 남아야 한다(실측=${bands.firstOrNull()})"
+        ).that(bands.single().resolution to bands.single().pageNumber).isEqualTo(RevealResolution.OVERLAY to 3)
+        val unresolved = revealUnresolvedCount()
         assertWithMessage(
-            "G8 leg③ — 해상이 성공했으므로 미해상 채록은 0 이어야 한다(실측=$unresolvedLogs)"
-        ).that(unresolvedLogs).isEqualTo(0)
+            "G8 leg③ — 해상이 성공했으므로 미해상 기록은 0 이어야 한다(실측=$unresolved)"
+        ).that(unresolved).isEqualTo(0)
     }
 
     // ============================================================
@@ -648,7 +663,7 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
     fun `G2 텍스트 축 회귀방지용 판별력없음`() {
         val document = PageNavigationGuardHarness.buildStaticDocument(3)
         PageNavigationGuardHarness.startTestKoin(document)
-        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, viewportWriteObserver = recorder)
         val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
         val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
         PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
@@ -693,7 +708,7 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
     fun `G3 도형도구 무장중에도 undo 가 화면을 움직인다`() {
         val document = PageNavigationGuardHarness.buildStaticDocument(3)
         PageNavigationGuardHarness.startTestKoin(document)
-        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, viewportWriteObserver = recorder)
         val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
         val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
         PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
@@ -755,7 +770,7 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
     fun `G5 여백밴드 안 대상은 이동 0, 강조 노드는 존재`() {
         val document = PageNavigationGuardHarness.buildStaticDocument(1)
         PageNavigationGuardHarness.startTestKoin(document)
-        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, viewportWriteObserver = recorder)
         val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
         val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
         PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
@@ -800,10 +815,10 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
     }
 
     // ============================================================
-    // G-R9 — 규칙 ⑨, 2 leg. 착지만으로는 규칙 ⑨ 를 단독 판별할 수 없다 — reveal effect 가 추종
-    //   effect 뒤에 선언되어 같은 프레임에 추종의 write 를 덮어쓰고, 정렬 결과에 출발 offsetY 가
+    // G-R9 — 규칙 ⑨, 2 leg. 착지만으로는 규칙 ⑨ 를 단독 판별할 수 없다 — 되돌림 writer 가 추종
+    //   writer 뒤 순서라 같은 처리에서 추종의 write 를 덮어쓰고, 정렬 결과에 출발 offsetY 가
     //   남지 않으므로(renderer Spec §20.3 출발점 무관성) ⑨ 가 없어도 최종 착지가 같다. 그래서
-    //   leg①(착지=되돌림 밴드) + leg②(추종 채록 0건 — ⑨ 자체의 판별)로 나눈다.
+    //   leg①(착지=되돌림 밴드) + leg②(추종 기록이 규칙 ⑨ 건너뜀 · 추종 쓰기 0건 — ⑨ 자체의 판별)로 나눈다.
     // ============================================================
 
     private data class MultiParagraphFixture(val document: Document, val paragraphs: List<Paragraph>)
@@ -847,7 +862,7 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
     /**
      * G-R9 두 leg 이 공유하는 셋업 — p1..p3(문서 순서 2~4번째 문단) selection 삭제 → 문서 바닥으로
      * pan(복원 범위가 뷰포트 밖 위로 이탈) → 반환은 (editorViewModel, viewportRect, restored 전
-     * paragraphs) 이며 호출자가 undo() 를 호출한다(leg② 가 그 직전 [ShadowLog.clear] 를 끼워야
+     * paragraphs) 이며 호출자가 undo() 를 호출한다(leg② 가 그 직전 기록 수집기 비우기를 끼워야
      * 하므로 undo 자체는 셋업에 포함하지 않는다).
      */
     private fun setUpGR9Scenario(): Triple<EditorViewModel, Rect, MultiParagraphFixture> {
@@ -855,7 +870,7 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
         val document = fixture.document
         val paragraphs = fixture.paragraphs
         PageNavigationGuardHarness.startTestKoin(document)
-        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, viewportWriteObserver = recorder)
         val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
         val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
         PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
@@ -920,20 +935,22 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
     }
 
     @Test
-    fun `G-R9 leg2 규칙9 는 추종 채록을 억제한다`() {
+    fun `G-R9 leg2 규칙9 는 추종 쓰기를 억제한다`() {
         val (editorViewModel, _, _) = setUpGR9Scenario()
 
-        // 되돌림 프레임 하나만 관측 — 셋업 중 발생했을 수 있는 이전 "follow offsetY " 로그를
-        //   지운다(leg② 는 이 프레임의 채록 유무만 본다).
-        ShadowLog.clear()
+        // 되돌림 처리 하나만 관측 — 셋업 중 쌓인 기록을 지운다(leg② 는 이 처리의 추종 기록만 본다).
+        recorder.clear()
         editorViewModel.undo()
         composeTestRule.waitForIdle()
 
-        val followLogs = ShadowLog.getLogsForTag("EditorCanvas")
-            .count { it.msg.startsWith("follow offsetY ") }
+        val pendingSkips = recorder.skipped(ViewportWriter.CARET_FOLLOW)
+            .count { it.reason == ViewportSkipReason.FOLLOW_REVEAL_PENDING }
+        val followWrites = recorder.wrote(ViewportWriter.CARET_FOLLOW).size
         assertWithMessage(
-            "G-R9 leg② — 되돌림 프레임에 추종(\"follow offsetY \") 채록이 없어야 한다(규칙 ⑨, " +
-                "실측 로그 수=$followLogs)"
-        ).that(followLogs).isEqualTo(0)
+            "G-R9 leg② — 되돌림 처리의 커서 추종은 규칙 ⑨ 로 건너뛰어야 한다(실측 기록=${recorder.records})"
+        ).that(pendingSkips).isAtLeast(1)
+        assertWithMessage(
+            "G-R9 leg② — 되돌림 처리에 추종 쓰기가 없어야 한다(규칙 ⑨, 실측 쓰기 수=$followWrites)"
+        ).that(followWrites).isEqualTo(0)
     }
 }

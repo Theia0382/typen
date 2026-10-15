@@ -183,24 +183,17 @@ class EditorCanvasComposingUnderlineGuardTest : BaseTest() {
                     height = with(density) { viewportHeight.toDp() }
                 )
             ) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = inputMode,
                     imeSessionActive = true,
                     renderingPipeline = pipeline,
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    handwritingViewModel = null,
                     cursor = cursor,
-                    editorViewModel = null,
                     layoutEngine = layoutEngine,
                     selection = null,
                     composingRange = composingRange,
-                    shapeViewModel = null,
-                    imageViewModel = null,
-                    elementControllers = null,
-                    shapeRenderer = null,
-                    imageRenderer = null,
                     modifier = Modifier
                         .requiredSize(
                             width = with(density) { viewportWidth.toDp() },

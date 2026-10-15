@@ -7,6 +7,8 @@ import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.fixtures.assertDisplayConservation
+import com.starpiece.docunote.presentation.compose.screens.editor.EDITOR_SCOPE_QUALIFIER
+import com.starpiece.docunote.presentation.compose.screens.editor.EditorDependencies
 import com.starpiece.docunote.presentation.export.PdfRenderingStackFactory
 import com.starpiece.docunote.presentation.layout.FontResolver
 import com.starpiece.docunote.presentation.layout.fixtures.CanonicalDpiStackFixtures

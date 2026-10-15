@@ -1,4 +1,4 @@
-package com.starpiece.docunote.presentation.compose.editor
+package com.starpiece.docunote.presentation.compose.screens.editor
 
 import com.starpiece.docunote.application.viewstate.FormattingViewState
 import com.starpiece.docunote.domain.document.model.Document

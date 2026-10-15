@@ -221,21 +221,12 @@ class NodeExtentBudgetFitFloorGuardTest : BaseTest() {
                     height = with(density) { VIEWPORT_PX.toDp() }
                 )
             ) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    handwritingViewModel = null,
-                    cursor = null,
-                    editorViewModel = null,
-                    layoutEngine = null,
-                    shapeViewModel = null,
-                    imageViewModel = null,
-                    elementControllers = null,
-                    shapeRenderer = null,
-                    imageRenderer = null,
                     modifier = Modifier.requiredSize(
                         width = with(density) { VIEWPORT_PX.toDp() },
                         height = with(density) { VIEWPORT_PX.toDp() }
@@ -284,21 +275,12 @@ class NodeExtentBudgetFitFloorGuardTest : BaseTest() {
                     height = with(density) { hostSize.height.toFloat().toDp() }
                 )
             ) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    handwritingViewModel = null,
-                    cursor = null,
-                    editorViewModel = null,
-                    layoutEngine = null,
-                    shapeViewModel = null,
-                    imageViewModel = null,
-                    elementControllers = null,
-                    shapeRenderer = null,
-                    imageRenderer = null,
                     modifier = Modifier.requiredSize(
                         width = with(density) { hostSize.width.toFloat().toDp() },
                         height = with(density) { hostSize.height.toFloat().toDp() }
@@ -323,8 +305,8 @@ class NodeExtentBudgetFitFloorGuardTest : BaseTest() {
         assertWithMessage("동적 전이 leg — 1차 측정 높이가 노드 예산(32,766)으로 절사되지 않았다")
             .that(firstMeasurement.height).isEqualTo(MAX_NODE_EXTENT_PX_LITERAL)
 
-        // 전이 — 호스트를 1280×1280 으로 재조정. userHasTransformed 가 여전히 false 라(EditorInputLayer
-        //   는 VM 전부 null 이라 애초에 미장착 — 제스처 발생 경로 자체가 없다) 재-center 효과가
+        // 전이 — 호스트를 1280×1280 으로 재조정. userHasTransformed 가 여전히 false 라(이 테스트는 제스처를
+        //   주입하지 않는다) 재-center 효과가
         //   재발화해 fit scale 을 0.25 로 재수렴시킨다(클래스 KDoc "동적 전이 leg" 참조).
         hostSizeState.value = IntSize(1_280, 1_280)
         composeTestRule.waitForIdle()
@@ -390,21 +372,12 @@ class NodeExtentBudgetFitFloorGuardTest : BaseTest() {
                     height = with(density) { VIEWPORT_PX.toDp() }
                 )
             ) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    handwritingViewModel = null,
-                    cursor = null,
-                    editorViewModel = null,
-                    layoutEngine = null,
-                    shapeViewModel = null,
-                    imageViewModel = null,
-                    elementControllers = null,
-                    shapeRenderer = null,
-                    imageRenderer = null,
                     modifier = Modifier.requiredSize(
                         width = with(density) { VIEWPORT_PX.toDp() },
                         height = with(density) { VIEWPORT_PX.toDp() }

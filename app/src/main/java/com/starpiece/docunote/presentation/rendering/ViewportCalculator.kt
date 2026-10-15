@@ -45,21 +45,23 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  *
  * # ISP 소비자 매트릭스 (수용된 긴장)
  *
- * [EditorCanvas] 는 12 메서드 모두를 소비한다([computeAnchorCenteredTransform] 은 방향 전환 writer 와
- * 페이지 명령 뒤 화면 유지 effect).
+ * 편집 캔버스([EditorCanvas])가 고른 한 인스턴스를 캔버스와 그 뷰포트 중재기
+ * ([EditorViewportArbiter][com.starpiece.docunote.presentation.compose.screens.EditorViewportArbiter])가 나눠 12 메서드
+ * 모두를 소비한다 — 캔버스는 축 · 가시 page · 누적 크기 · fit 상자를, 중재기는 변환 산출 · clamp 를 부른다
+ * ([computeAnchorCenteredTransform] 은 방향 전환 writer 와 페이지 명령 뒤 화면 유지 writer).
  * [constrainTransform] 의 직접 호출자는 셋이다 —
  * [EditorInputLayer]
  * [com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer] (제스처 cascade
- * 경유 — pan/zoom 판정 결과를 clamp), [EditorCanvas] 자신의 재-clamp write effect (문서·viewport
+ * 경유 — pan/zoom 판정 결과를 clamp), 뷰포트 중재기의 재-clamp writer (문서·viewport
  * 기하 변화 시 사용자 조작과 무관하게 clamp 를 재적용 — 단 문서 교차축 최대 길이가 바뀐 사용자 변형
  * 상태에서는 [constrainTransformKeepingCenterAxis] 가 중심축 보정 뒤 이 메서드를 대신 경유한다),
- * 그리고 [EditorCanvas] 자신의 초기 center
- * write (`LaunchedEffect` 안 [computeInitialTransform] 호출 결과를 유효 viewport 로 한 번 더
+ * 그리고 뷰포트 중재기의 초기 배치
+ * writer ([computeInitialTransform] 호출 결과를 유효 viewport 로 한 번 더
  * clamp 합성 — basis 높이로 산출된 fit 결과를 유효 밴드 안으로 접어 넣는다). [EditorInputLayer] 는
  * 그 한 메서드만을 목적으로 본 인터페이스에 의존한다 — screen-pixel -> page-local EMU 변환
  * ([InputCoordinateResolver.screenPixelToPageLocalEMU]) 은 별도로 [InputCoordinateResolver] 를
  * 사용하지만, transform clamp 자체는 본 인터페이스가 유일한 공급원이기 때문이다 (ISP 긴장은
- * [EditorInputLayer] 쪽에만 남는다 — [EditorCanvas] 는 12 메서드 전부의 실 소비자). 단일
+ * [EditorInputLayer] 쪽에만 남는다 — 캔버스와 중재기가 함께 12 메서드 전부의 실 소비자). 단일
  * [ViewportManagerImpl] 이 두 interface 를 구현하며, 이 긴장은 추가 인터페이스 분할 없이 수용한다
  * (구현체 단일 — LSP 대체 후보 0, 분할 시 DI/배선/fake 3중화 비용이 ISP 순도보다 크다).
  *
@@ -374,8 +376,8 @@ interface ViewportCalculator {
      * 수렴하는 구간(문서가 끝단 여유까지 viewport 교차축 안에 드는 상태로 전이)에서는 보정값이 clamp 결과에 흡수되어
      * 무관해진다.
      *
-     * 호출 여부(사용자 변형 상태·같은 문서·같은 dpi·폭 변화 게이트)는 호출자([EditorCanvas] 재-clamp
-     * effect)가 정한다 — 본 메서드 자신은 무조건 보정을 더한다.
+     * 호출 여부(사용자 변형 상태·같은 문서·같은 dpi·폭 변화 게이트)는 호출자(뷰포트 중재기의 재-clamp
+     * writer)가 정한다 — 본 메서드 자신은 무조건 보정을 더한다.
      *
      * @param document 렌더링 대상 [Document] (새 교차축 최대 길이 산출 source).
      * @param transformState 보정 + clamp 대상 [TransformState].

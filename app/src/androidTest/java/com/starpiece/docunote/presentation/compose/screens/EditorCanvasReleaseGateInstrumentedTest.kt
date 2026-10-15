@@ -1,5 +1,14 @@
 package com.starpiece.docunote.presentation.compose.screens
 
+import androidx.compose.runtime.remember
+import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
+import com.starpiece.docunote.application.viewmodel.element.ElementControllerSet
+import com.starpiece.docunote.domain.editor.Selection
+import com.starpiece.docunote.domain.handwriting.model.PenConfig
+import com.starpiece.docunote.domain.handwriting.model.PenType
+import com.starpiece.docunote.domain.layout.LayoutEngine
+import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
+import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
@@ -128,6 +137,7 @@ class EditorCanvasReleaseGateInstrumentedTest {
     private lateinit var editorViewModel: EditorViewModel
     private lateinit var shapeViewModel: ShapeViewModel
     private lateinit var imageViewModel: ImageViewModel
+    private lateinit var layoutEngine: LayoutEngine
     private lateinit var recordingPipeline: RecordingRenderingPipeline
     private lateinit var recordingShapeRenderer: RecordingShapeRenderer
 
@@ -146,7 +156,7 @@ class EditorCanvasReleaseGateInstrumentedTest {
         val paintPool = PaintPool.measurement(fontResolver)
         val textMeasurement = AndroidTextMeasurement(paintPool)
         val lineBreaker = AndroidLineBreaker(textMeasurement)
-        val layoutEngine = LayoutEngineImpl(textMeasurement, lineBreaker)
+        layoutEngine = LayoutEngineImpl(textMeasurement, lineBreaker)
         val document = layoutEngine.layoutDocument(Document.createEmpty())
 
         val editorEngine = EditorEngineImpl(
@@ -208,19 +218,67 @@ class EditorCanvasReleaseGateInstrumentedTest {
         composeTestRule.setContent {
             val document by editorViewModel.document.collectAsState()
             Box(modifier = Modifier.requiredSize(width = 800.dp, height = 1000.dp)) {
+                // 편집 세션 — 기록 파이프라인 · 기록 도형 렌더러와 실 ViewModel · 실 이미지 렌더러(원본 비트맵 캐시)로 조립한다.
+                val session = remember {
+                    val bitmaps = ImageBitmapCache()
+                    EditorCanvasSession(
+                        editorViewModel = editorViewModel,
+                        handwritingViewModel = HandwritingViewModel(editorViewModel),
+                        shapeViewModel = shapeViewModel,
+                        imageViewModel = imageViewModel,
+                        elementControllers = ElementControllerSet(
+                            shapeController = shapeViewModel.transformController,
+                            imageController = imageViewModel.transformController,
+                            hitTestOverlay = { pageId, point, isCandidate ->
+                                layoutEngine.hitTestOverlay(editorViewModel.document.value, pageId, point, isCandidate)
+                            },
+                            onSelectShape = { shapeViewModel.selectShape(it) },
+                            onSelectImage = { imageViewModel.selectImage(it) },
+                            onDeselectShape = { shapeViewModel.deselectShape() },
+                            onDeselectImage = { imageViewModel.deselectImage() }
+                        ),
+                        collaborators = EditorCanvasCollaborators(
+                            renderingPipeline = recordingPipeline,
+                            layoutEngine = layoutEngine,
+                            shapeRenderer = recordingShapeRenderer,
+                            imageRenderer = ImageRendererImpl(bitmaps),
+                            screenOriginalBitmaps = bitmaps,
+                            viewportCalculatorFor = { viewportManager },
+                            inputCoordinateResolverFor = { viewportManager },
+                        ),
+                    )
+                }
+                val cursor = editorViewModel.cursor.value
                 EditorCanvas(
+                    session = session,
                     document = document,
+                    cursor = cursor,
+                    selection = Selection.collapsed(cursor),
+                    composingRange = null,
                     inputMode = InputMode.TextInput,
-                    renderingPipeline = recordingPipeline,
-                    viewportCalculatorFor = { viewportManager },
-                    inputCoordinateResolverFor = { viewportManager },
-                    handwritingViewModel = null,
-                    cursor = null,
-                    editorViewModel = editorViewModel,
-                    shapeViewModel = shapeViewModel,
-                    imageViewModel = imageViewModel,
-                    shapeRenderer = recordingShapeRenderer,
-                    imageRenderer = null,
+                    imeSessionActive = true,
+                    pageFlowAxis = PageFlowAxis.VERTICAL,
+                    pen = CanvasPenState(
+                        fingerAsPenEnabled = false,
+                        penConfig = PenConfig.default(),
+                        eraserTipConfig = PenConfig.default().withPenType(PenType.ERASER)
+                    ),
+                    elementMenu = ElementMenuBinding(
+                        request = null, actions = emptyList(), isActionEnabled = { true },
+                        onDelete = {}, onCrop = {}, onReorder = {}, onDismiss = {}
+                    ),
+                    textMenu = TextMenuBinding(
+                        request = null, actions = emptyList(), isActionEnabled = { true }, onAction = {}, onDismiss = {}
+                    ),
+                    input = CanvasInputCallbacks(
+                        onTapDispatched = {}, onTapOutsidePage = {}, onTextSelectionDispatching = {}, onTextSelectionDispatched = {}
+                    ),
+                    viewportRequests = ViewportRequests(pageJump = null, reveal = null, hold = null, restoreAnchor = null),
+                    viewportCallbacks = ViewportCallbacks(
+                        onPageJumpHandled = {}, onRevealHandled = {}, onViewportHoldHandled = {},
+                        onViewportAnchorProviderChanged = {}, onCurrentPageChanged = {}, onViewportAnchorCaptured = {},
+                        onDocumentColorSnapshotProviderChanged = {}, imeShrinkPx = { 0 }
+                    ),
                     modifier = Modifier.requiredSize(width = 800.dp, height = 1000.dp)
                 )
             }
@@ -297,9 +355,8 @@ class EditorCanvasReleaseGateInstrumentedTest {
      *
      * 이미지 I 선택 → crop 세션 진입(`lastSkip == {I}`, C-5 crop 보존 — `[전제]`) → 무변경 커밋. 이
      * 시나리오는 dispatch 를 내지 않으므로(변경 없음), 게이트 해제가 mode 전이 자체(SELECTED
-     * 복귀)에서 오는지를 별도로 확인한다. `imageRenderer = null` 이라 [ImageLayer] 는 합성되지
-     * 않는다 — skip 은 [ImageViewModel] 의 mode 만으로 산출된다는 사실이 이 시나리오가 보이는
-     * 것이다.
+     * 복귀)에서 오는지를 별도로 확인한다 — skip 은 [ImageViewModel] 의 mode 만으로 산출된다는 사실이 이
+     * 시나리오가 보이는 것이다.
      */
     @Test
     fun gS11_2_cropCommitWithoutChange_gateReturnsToCommittedCompositingOrder() {

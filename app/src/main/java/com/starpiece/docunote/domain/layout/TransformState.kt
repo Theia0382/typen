@@ -507,15 +507,6 @@ data class TransformState(
     fun reset(): TransformState = IDENTITY
 
     /**
-     * Check if this is the identity transform
-     *
-     * @return true if scale is 1.0 and both offsets are 0
-     */
-    fun isIdentity(): Boolean {
-        return scale == DEFAULT_SCALE && offsetX == 0f && offsetY == 0f
-    }
-
-    /**
      * Apply transform to content coordinates -> screen coordinates
      *
      * Formula: screenCoord = (contentCoord - offset) * scale

@@ -309,10 +309,15 @@ class ColorPaletteSurfaceSourceGateTest {
 
         val editorScreenCanvasBlock = extractCallBlock(editorScreenSource, "EditorCanvas(")
         assertWithMessage(
-            "EditorScreen.kt 의 EditorCanvas( 호출이 onDocumentColorSnapshotProviderChanged 로 받은 provider 를" +
-                " documentColorSnapshotProvider 상태에 쓰지 않는다" +
+            "EditorScreen.kt 의 EditorCanvas( 호출이 뷰포트 콜백 묶음(canvasViewportCallbacks)을 넘기지 않는다" +
                 " (블록 길이=${editorScreenCanvasBlock.length})"
-        ).that(editorScreenCanvasBlock).containsMatch(SNAPSHOT_PROVIDER_REGISTRATION)
+        ).that(editorScreenCanvasBlock).containsMatch("""viewportCallbacks\s*=\s*canvasViewportCallbacks""")
+        val viewportCallbacksBlock = extractCallBlock(editorScreenSource, "ViewportCallbacks(")
+        assertWithMessage(
+            "EditorScreen.kt 의 뷰포트 콜백 묶음(ViewportCallbacks()이 onDocumentColorSnapshotProviderChanged 로 받은 provider 를" +
+                " documentColorSnapshotProvider 상태에 쓰지 않는다" +
+                " (블록 길이=${viewportCallbacksBlock.length})"
+        ).that(viewportCallbacksBlock).containsMatch(SNAPSHOT_PROVIDER_REGISTRATION)
     }
 
     /**
@@ -523,11 +528,11 @@ class ColorPaletteSurfaceSourceGateTest {
         private const val PALETTE_MODAL_WINDOW_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/compose/toolbar/PaletteModalWindow.kt"
         private const val HOME_TAB_SOURCE_PATH =
-            "src/main/java/com/starpiece/docunote/presentation/compose/screens/HomeTab.kt"
+            "src/main/java/com/starpiece/docunote/presentation/compose/toolbar/HomeTab.kt"
         private const val DRAW_TAB_SOURCE_PATH =
-            "src/main/java/com/starpiece/docunote/presentation/compose/screens/DrawTab.kt"
+            "src/main/java/com/starpiece/docunote/presentation/compose/toolbar/DrawTab.kt"
         private const val INSERT_TAB_SOURCE_PATH =
-            "src/main/java/com/starpiece/docunote/presentation/compose/screens/InsertTab.kt"
+            "src/main/java/com/starpiece/docunote/presentation/compose/toolbar/InsertTab.kt"
         /** 최근 사용 색 값 관통 — 같은 이름 인자를 그대로 넘기는 형상. */
         private const val RECENT_COLORS_PASS_THROUGH = """recentColors\s*=\s*recentColors"""
 
@@ -540,7 +545,7 @@ class ColorPaletteSurfaceSourceGateTest {
          * 쓰는 형상. 인자만 있고 상태에 쓰지 않는 콜백(`= {}`)은 다섯 표면의 항목을 모두 지우므로 통과시키지 않는다.
          */
         private const val SNAPSHOT_PROVIDER_REGISTRATION =
-            """onDocumentColorSnapshotProviderChanged\s*=\s*\{\s*documentColorSnapshotProvider\s*=\s*it\s*\}"""
+            """onDocumentColorSnapshotProviderChanged\s*=\s*\{\s*documentColorSnapshotProviderState\.value\s*=\s*it\s*\}"""
 
         /** 최근 사용 색 기록 콜백 관통 — 같은 이름 인자를 그대로 넘기는 형상. */
         private const val RECENT_COLOR_USED_PASS_THROUGH = """onRecentColorUsed\s*=\s*onRecentColorUsed"""
@@ -562,9 +567,9 @@ class ColorPaletteSurfaceSourceGateTest {
         private const val RECENT_COLOR_ROW_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/compose/toolbar/RecentColorRow.kt"
         private const val TOOLBAR_PANEL_SOURCE_PATH =
-            "src/main/java/com/starpiece/docunote/presentation/compose/screens/ToolbarPanel.kt"
+            "src/main/java/com/starpiece/docunote/presentation/compose/toolbar/ToolbarPanel.kt"
         private const val EDITOR_SCREEN_SOURCE_PATH =
-            "src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt"
+            "src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreen.kt"
         private const val EDITOR_SCREEN_HOST_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt"
 

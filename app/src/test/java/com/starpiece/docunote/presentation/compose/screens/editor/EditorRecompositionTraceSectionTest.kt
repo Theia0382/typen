@@ -12,7 +12,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowTrace
 
 /**
- * 편집 화면의 세 재구성 스코프(루트 · 루트의 Scaffold content · 콘텐츠 캔버스)가 본문을 실행할 때마다 재구성 구간을 하나씩
+ * 편집 화면의 세 재구성 스코프(루트 · 본문 `EditorScreenBody` · 콘텐츠 캔버스)가 본문을 실행할 때마다 재구성 구간을 하나씩
  * 남긴다.
  *
  * 프레임 측정은 이 구간들의 횟수를 시나리오 중 그 스코프가 몇 번 다시 구성됐는지의 기록으로 쓰고, 재구성 범위 가드는 같은
@@ -39,15 +39,16 @@ class EditorRecompositionTraceSectionTest : BaseTest() {
 
     @Config(qualifiers = "w1280dp-h1280dp-land-mdpi")
     @Test
-    fun `첫 구성은 루트 · Scaffold content · 콘텐츠 캔버스 재구성 구간을 각각 남긴다`() {
+    fun `첫 구성은 루트 · 본문 · 콘텐츠 캔버스 · 콘텐츠 레이어 재구성 구간을 각각 남긴다`() {
         val completed = hostAndCollectCompletedSections()
 
         val counts = listOf(
             "Docunote:composeEditorScreen",
             "Docunote:composeEditorScreenContent",
-            "Docunote:composeEditorCanvas"
+            "Docunote:composeEditorCanvas",
+            "Docunote:composeEditorContentLayers"
         ).associateWith { name -> completed.count { it == name } }
-        assertWithMessage("구간이 없는 재구성 스코프 — 첫 구성이 세 스코프 본문을 모두 실행했다(구간별 수 $counts)")
+        assertWithMessage("구간이 없는 재구성 스코프 — 첫 구성이 네 스코프 본문을 모두 실행했다(구간별 수 $counts)")
             .that(counts.filterValues { it < 1 }.keys).isEmpty()
     }
 

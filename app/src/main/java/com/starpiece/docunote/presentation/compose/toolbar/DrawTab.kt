@@ -99,12 +99,12 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  *   시그니처 보존.
  * @param currentPenConfig 현재 펜 설정 (PenType, 색상, 두께 표시용)
  * @param fingerAsPenEnabled Section 0 Switch 의 toggle state 표시용 —
- *   `true` 시 Switch checked. [com.starpiece.docunote.presentation.compose.editor.EditorScreen]
- *   의 rememberSaveable state 가 SSoT.
+ *   `true` 시 Switch checked. 편집 화면 도구 상태
+ *   ([com.starpiece.docunote.presentation.compose.screens.editor.EditorToolState])가 SSoT.
  * @param onPenConfigChanged 펜 설정 변경 콜백
- * @param onFingerAsPenEnabledChanged Section 0 Switch 의 toggle 시 호출. 호출자
- *   ([com.starpiece.docunote.presentation.compose.editor.EditorScreen]) 가 rememberSaveable
- *   state 갱신을 책임진다.
+ * @param onFingerAsPenEnabledChanged Section 0 Switch 의 toggle 시 호출. 호출자(편집 화면 — 명령 허브
+ *   [com.starpiece.docunote.presentation.compose.screens.editor.EditorCommandHub.onFingerAsPenEnabledChanged])가
+ *   도구 상태 갱신을 책임진다.
  * @param onFocusClaimChanged 색상 팔레트 모달 창이 열린 동안의 양보(claim) 신호 — 필수
  *   파라미터(기본값 없음, editor Spec §18.2 [계약]). [ToolbarPanel] 이 그대로 중계한다.
  * @param recentColors 앱 전역 최근 사용 색 목록 (RGB, 최신 우선) — [ColorPaletteSelector] 로

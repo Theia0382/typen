@@ -15,7 +15,8 @@ package com.starpiece.docunote.presentation.input
  *
  * 진입한 모드가 element 선택을 의미 있게 다루는 모드가 아니면(= [InputMode.TextInput] 외)
  * 선택을 해제해야 한다. 본 정책은 그 판단만 담당하는 부작용 없는 순수 함수다 — 실제
- * 해제(`ElementControllerSet.deselectAll()`)는 호출처(EditorScreen 의 모드 전환 effect)가
+ * 해제(`ElementControllerSet.deselectAll()`)는 호출처(편집 화면 선택 수명 정책의 입력 모드 관측 —
+ * `SelectionLifecyclePolicy.onInputMode`)가
  * 수행한다(SRP).
  *
  * ## SSoT
@@ -25,8 +26,8 @@ package com.starpiece.docunote.presentation.input
  * 단일 적용한다. 따라서 어느 site 가 모드를 바꾸든 동일한 가드가 적용된다.
  *
  * 텍스트 selection 은 element 선택과 달리 TextInput 이 아닌 모드에서도 성립할 수 있어 본
- * 정책의 판정 대상이 아니며, 그 소거 규칙은 EditorScreen 의 같은 `LaunchedEffect(inputMode)`
- * 안 `EditorViewModel.collapseSelectionIfActive()` 호출(전환 방향 불문)이 별도로 담당한다.
+ * 정책의 판정 대상이 아니며, 그 소거 규칙은 같은 입력 모드 관측(`SelectionLifecyclePolicy.onInputMode`)
+ * 의 텍스트 선택 접기(`EditorViewModel.collapseSelectionIfActive()`, 전환 방향 불문)가 별도로 담당한다.
  */
 object ModeSelectionGuard {
 

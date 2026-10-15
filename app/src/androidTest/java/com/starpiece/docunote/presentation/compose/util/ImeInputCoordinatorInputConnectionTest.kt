@@ -33,7 +33,7 @@ import com.starpiece.docunote.domain.editor.CursorPrecedingText
 import com.starpiece.docunote.domain.editor.DefaultUndoStack
 import com.starpiece.docunote.domain.editor.EditorEngineImpl
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
-import com.starpiece.docunote.presentation.compose.editor.handleEditorPreviewKey
+import com.starpiece.docunote.presentation.compose.screens.editor.handleEditorPreviewKey
 import com.starpiece.docunote.presentation.layout.AndroidLineBreaker
 import com.starpiece.docunote.presentation.layout.AndroidTextMeasurement
 import com.starpiece.docunote.presentation.layout.FontResolver

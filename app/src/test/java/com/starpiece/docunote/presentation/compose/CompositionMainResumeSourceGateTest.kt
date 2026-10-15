@@ -191,8 +191,8 @@ class CompositionMainResumeSourceGateTest {
         val LEDGER = listOf(
             "screens/editor/EditorScreenHost.kt" to "saveFailureStore.get(item.id)",
             "screens/library/LibraryItemCard.kt" to "onEnsureThumbnail(item.id)",
-            "screens/EditorCanvas.kt" to "awaitOriginals(",
-            "screens/EditorCanvas.kt" to "awaitDecoded(",
+            "screens/EditorCanvasRegistrations.kt" to "awaitOriginals(",
+            "screens/EditorCanvasRegistrations.kt" to "awaitDecoded(",
             "toolbar/ColorPaletteSelector.kt" to "provider()",
         )
 
@@ -205,8 +205,8 @@ class CompositionMainResumeSourceGateTest {
             "screens/editor/EditorScreenHost.kt" to "recentColors.collectAsStateWithLifecycle(",
             "screens/editor/EditorScreenHost.kt" to "savingState.collectAsStateWithLifecycle(",
             "navigation/AppNavHost.kt" to ".collectAsStateWithLifecycle(",
-            "screens/EditorCanvas.kt" to "residencyEpoch?.collectAsState(",
-            "screens/EditorCanvas.kt" to "readyEpoch?.collectAsState(",
+            "screens/EditorCanvas.kt" to "residencyEpoch.collectAsState(",
+            "screens/EditorCanvas.kt" to "readyEpoch.collectAsState(",
         )
 
         /** [index] 위치를 둘러싼 중괄호 블록 사슬에 `withMainResume {` 블록이 있는가. */

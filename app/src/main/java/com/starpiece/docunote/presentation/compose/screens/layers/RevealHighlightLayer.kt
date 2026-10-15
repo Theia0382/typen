@@ -171,7 +171,7 @@ object RevealHighlightLayerTestTags {
  * @param dpi 매체 dpi — rect · quad · 획 path · 글로우 폭 환산의 dpi. 호출자
  *   ([com.starpiece.docunote.presentation.compose.screens.EditorCanvas])의 `dpi` 를 그대로
  *   받는다.
- * @param shapeRenderer 도형 항 렌더 위임 대상. `null` 이면 도형도 사각형 폴백으로 그린다.
+ * @param shapeRenderer 도형 항 렌더 위임 대상.
  * @param mediaContext [shapeRenderer] 호출에 그대로 전달하는 매체 컨텍스트 — 강조하는 획의 원본도 그 본문
  *   조회([RenderMediaContext.bodies])에서 읽는다.
  * @param onFadeEnd 페이드가 **자연 종료**될 때(코루틴 취소로 중단된 경우는 호출되지 않는다)
@@ -196,7 +196,7 @@ internal fun RevealHighlightLayer(
     highlight: RevealHighlight?,
     pageViewports: List<PageViewport>,
     dpi: Float,
-    shapeRenderer: ShapeRenderer?,
+    shapeRenderer: ShapeRenderer,
     mediaContext: RenderMediaContext,
     onFadeEnd: () -> Unit,
     modifier: Modifier = Modifier

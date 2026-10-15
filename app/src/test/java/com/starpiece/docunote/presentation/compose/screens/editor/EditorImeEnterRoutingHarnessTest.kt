@@ -15,7 +15,6 @@ import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.RectEMU
-import com.starpiece.docunote.presentation.compose.editor.handleEditorPreviewKey
 import com.starpiece.docunote.presentation.compose.util.ImeInputCoordinator
 import com.starpiece.docunote.presentation.compose.util.imeModelObserver
 import com.starpiece.docunote.testing.compose.keyDown
@@ -33,7 +32,7 @@ import com.starpiece.docunote.TestBodies
  * [ImeInputCoordinatorEchoSuppressionTest] 는 `handleEditorPreviewKey` 를 우회해 coordinator
  * 메서드를 직접 순서대로 호출하지만, 본 파일은 production 이 실제로 호출하는
  * [handleEditorPreviewKey] 를 그대로 관통시켜 라우팅 배선(`Key.Enter`/`Key.NumPadEnter` →
- * [com.starpiece.docunote.presentation.compose.editor.BareKeyRoute.Handle]) 자체가 억제
+ * [com.starpiece.docunote.presentation.compose.screens.editor.BareKeyRoute.Handle]) 자체가 억제
  * 시나리오와 어긋나지 않음을 별도로 증명한다(replica 회피). `Ctrl` 단축키 경로의
  * `resolveCtrlShortcut` 가 `keyEvent.nativeKeyEvent.repeatCount` 를 참조하므로 Compose
  * `KeyEvent` 가 실 `android.view.KeyEvent` 를 감싸야 하고, 이는 Android 프레임워크 클래스라

@@ -140,11 +140,10 @@ class EditorLoadWiringSourceGateTest {
  * 저장 실패 복구 제안·표출 결선의 소스 드리프트 게이트 (T-AC2-6, 7항목) — 저장 실패 표출
  * seam([SaveFailureSnackbarEffect])의 소스도 함께 스캔한다.
  *
- * `LoadResult` 가 `EditorScreenHost.kt` 의 `private sealed interface` 라 Compose 프레임워크
- * 의존 없이는 JVM 런타임 오라클을 세울 수 없다 — AC2(제시·복구)·I-6(미선택 무통보 소거
- * 금지)의 1차 근거는 실기기(M3/M4/M9)이고, 본 게이트는 "결선이 실제로 이어져 있는가" 만
- * 재는 **약한 증거**다(Planning §4 표). 값·동작 판정은 그 실기기 매트릭스와 값 오라클
- * ([EditorScreenHostRecoveryMessageTest])이 담당한다.
+ * 화면 분기 판정은 순수 함수 [resolveEditorEntryScreen] 이 하고 그 분기표는 JVM 실행 오라클
+ * [EditorEntryDecisionTest] 가, 분기별 실제 화면 · 처분은 호스트 행동 테스트([EditorEntryRecoveryBranchTest] 등)가
+ * 잰다. 본 게이트는 호스트가 판정 결과를 어떻게 그리는지("결선이 실제로 이어져 있는가")만 재는 **보조 증거**다.
+ * 문면 값 판정은 값 오라클([EditorScreenHostRecoveryMessageTest])이 담당한다.
  */
 class EditorRecoveryGateWiringSourceGateTest {
 
@@ -328,19 +327,20 @@ class EditorRecoveryGateWiringSourceGateTest {
 
     /**
      * 항목 없음 로드 실패 다이얼로그 문면 — 고정 문구 "항목을 찾을 수 없습니다" 그대로이고 항목 ID 를 덧붙이지
-     * 않는다(ADR-0189 — 사용자 문면에 내부 ID 를 싣지 않는다, 항목 ID 는 로그 몫). `LoadResult` 가 이 파일의
-     * private 타입이라 이 분기의 문면은 JVM 실행 오라클로 잴 수 없어 소스 문면으로 고정한다(보조 등급).
+     * 않는다(ADR-0189 — 사용자 문면에 내부 ID 를 싣지 않는다, 항목 ID 는 로그 몫). 문면은 호스트가 판정 결과
+     * `EditorEntryScreen.NotFound` 를 그리는 자리에 있어 소스 문면으로 고정한다(보조 등급 — 화면에 그 문면이 뜨는지는
+     * [EditorEntryRecoveryBranchTest] 가 잰다).
      */
     @Test
     fun notFoundLoadFailureDialogShowsFixedTextWithoutItemId() {
         assertWithMessage(
-            "EditorScreenHost 소스에서 LoadResult.NotFound 분기의 LoadFailedDialog(reason = \"항목을 찾을 수" +
+            "EditorScreenHost 소스에서 EditorEntryScreen.NotFound 분기의 LoadFailedDialog(reason = \"항목을 찾을 수" +
                 " 없습니다\", 결선을 찾지 못했다 — 항목 없음 다이얼로그 문면이 고정 문구가 아니거나 항목 ID 같은" +
                 " 내부 식별자를 덧붙이고 있을 수 있다"
         )
             .that(editorScreenHostSource)
             .containsMatch(
-                """LoadResult\.NotFound\s*->\s*\{\s*LoadFailedDialog\(\s*reason\s*=\s*"항목을 찾을 수 없습니다"\s*,"""
+                """EditorEntryScreen\.NotFound\s*->\s*\{\s*LoadFailedDialog\(\s*reason\s*=\s*"항목을 찾을 수 없습니다"\s*,"""
             )
     }
 
@@ -817,44 +817,48 @@ class EditorRecoveryGateWiringSourceGateTest {
     }
 
     /**
-     * ⑦ (I-6) 미선택 분기(`recoveryChoice == null`)가 `EditorContent` 를 composition 하지
-     * 않는다.
+     * ⑦ (I-6) 복구 제안 화면(`EditorEntryScreen.RecoveryProposal` — 미선택 분기의 판정 결과)이 편집 화면을
+     * composition 하지 않는다. 미선택이 이 화면으로 가는 판정 자체는 [EditorEntryDecisionTest] 가 잰다.
      *
-     * 정확한 AST 분기 경계 없이 소스 텍스트만으로 완전한 판정은 불가능하다 — 대신 소스에서
-     * `recoveryChoice == null` 조건이 등장하는 지점부터, 그 branch 자신의 `->` 화살표 뒤 첫
+     * 정확한 AST 분기 경계 없이 소스 텍스트만으로 완전한 판정은 불가능하다 — 대신 호스트 소스에서
+     * `is EditorEntryScreen.RecoveryProposal` 갈래가 등장하는 지점부터, 그 branch 자신의 `->` 화살표 뒤 첫
      * `{` 부터 중괄호 균형이 0 이 되는 지점까지를 이 branch 의 본문으로 근사한다
      * ([branchBodyByBraceBalance]). 인자 있는 람다(`{ x -> ... }`)가 본문 안에 등장해도
      * 중괄호 균형만으로 경계를 잡으므로 "본문에 `->` 가 없다" 는 전제에 기대지 않는다 — 그
      * 전제 자체가 깨지지 않음은 [branchBodyByBraceBalanceHandlesArgumentLambdaInsideBody]
-     * 가 합성 입력으로 별도 고정한다. 그 구간에 `EditorContent(` 호출이 없고
+     * 가 합성 입력으로 별도 고정한다. 그 구간에 편집 화면 진입(`EditorContent(` · `enterEditor(`) 호출이 없고
      * `RecoveryProposalDialog(` 호출이 있음을 검사한다.
      */
     @Test
-    fun recoveryChoiceNullBranchesRenderProposalDialogNotEditorContent() {
+    fun recoveryProposalScreenRendersProposalDialogNotEditorContent() {
         val text = editorScreenHostSource
-        val guardMatches = Regex("""recoveryChoice\s*==\s*null""").findAll(text).toList()
+        val guardMatches = Regex("""is\s+EditorEntryScreen\.RecoveryProposal\b""").findAll(text).toList()
 
         assertWithMessage(
-            "EditorScreenHost 소스에 recoveryChoice == null 조건이 없다 — 미선택 게이트 분기" +
-                " 자체가 삭제됐을 수 있다"
+            "EditorScreenHost 소스에 is EditorEntryScreen.RecoveryProposal 갈래가 없다 — 복구 제안 화면" +
+                " 분기 자체가 삭제됐을 수 있다"
         ).that(guardMatches).isNotEmpty()
 
         for (guard in guardMatches) {
             val armArrow = text.indexOf("->", guard.range.last)
             assertWithMessage(
-                "recoveryChoice == null 조건 뒤에서 이 branch 자신의 -> 화살표를 찾지 못했다" +
+                "RecoveryProposal 갈래 뒤에서 이 branch 자신의 -> 화살표를 찾지 못했다" +
                     " (offset=${guard.range.last})"
             ).that(armArrow).isGreaterThan(-1)
 
             val body = branchBodyByBraceBalance(text, armArrow)
 
             assertWithMessage(
-                "recoveryChoice == null 분기 본문에 EditorContent( 호출이 있다 — 미선택 상태에서" +
+                "RecoveryProposal 분기 본문에 EditorContent( 호출이 있다 — 미선택 상태에서" +
                     " EditorContent 가 composition 될 수 있다(I-6 위반). 본문:\n$body"
             ).that(body).doesNotContain("EditorContent(")
+            assertWithMessage(
+                "RecoveryProposal 분기 본문에 enterEditor( 호출이 있다 — 미선택 상태에서" +
+                    " 편집 화면이 composition 될 수 있다(I-6 위반). 본문:\n$body"
+            ).that(body).doesNotContain("enterEditor(")
 
             assertWithMessage(
-                "recoveryChoice == null 분기 본문에 RecoveryProposalDialog( 호출이 없다 — 미선택" +
+                "RecoveryProposal 분기 본문에 RecoveryProposalDialog( 호출이 없다 — 미선택" +
                     " 상태에서 아무 것도 렌더하지 않을 수 있다. 본문:\n$body"
             ).that(body).contains("RecoveryProposalDialog(")
         }

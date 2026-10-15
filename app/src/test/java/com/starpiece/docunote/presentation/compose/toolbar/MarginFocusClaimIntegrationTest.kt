@@ -40,7 +40,7 @@ import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PageSize
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.layout.model.MarginPreset
-import com.starpiece.docunote.presentation.compose.editor.ImeFocusReclaimEffect
+import com.starpiece.docunote.presentation.compose.screens.editor.ImeFocusReclaimEffect
 import com.starpiece.docunote.presentation.compose.util.rememberEditableFocusClaimState
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.testing.compose.keyDown

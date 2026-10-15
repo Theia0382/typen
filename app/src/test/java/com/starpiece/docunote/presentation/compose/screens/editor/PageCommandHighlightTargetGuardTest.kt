@@ -1,5 +1,8 @@
 package com.starpiece.docunote.presentation.compose.screens.editor
 
+import com.starpiece.docunote.presentation.compose.screens.ViewportWriteDetail
+import com.starpiece.docunote.presentation.compose.screens.ViewportWriteRecorder
+import com.starpiece.docunote.presentation.compose.screens.ViewportWriter
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -21,7 +24,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowLog
 
 /**
  * 페이지 단위 명령(페이지 삭제 · LAYOUT 적용)이 사이드바 하이라이트 페이지에 작용하는지 — 실
@@ -35,12 +37,12 @@ import org.robolectric.shadows.ShadowLog
  * 장(셋째 장)이 갈린다 — 대상이 커서 기준이면 첫 장이, 하이라이트 기준이면 셋째 장이 작용 대상이다.
  *
  * - 삭제: INSERT 탭 "페이지 삭제" → 확인 대화상자 문면이 "3 페이지를" 로 시작하고, 확인하면 셋째 장만
- *   지워지며 커서는 그대로다. 화면 유지 요청이 실렸는지는 편집 캔버스의 `"hold anchor=page"` 채록으로
- *   본다(삭제는 page 앵커만 싣는다) — 앵커 provider 상향 등록과 호출부 결선이 끊기면 요청이 없어 채록이
+ *   지워지며 커서는 그대로다. 화면 유지 요청이 실렸는지는 편집 캔버스의 화면 유지 writer 기록(page 앵커)으로
+ *   본다(삭제는 page 앵커만 싣는다) — 앵커 provider 상향 등록과 호출부 결선이 끊기면 요청이 없어 기록이
  *   남지 않는다.
  * - LAYOUT: 용지 크기 "A5" → 셋째 장만 148 × 210 mm(5,328,000 × 7,560,000 EMU, 1 mm = 36,000 EMU)로
  *   바뀌고 커서는 그대로다. 화면 중앙(셋째 장 가운데 — 여백 0 이라 텍스트 적중 게이트 안)은 내용 앵커로
- *   잡히므로 `"hold anchor=text"` 채록이 남는다.
+ *   잡히므로 화면 유지 기록이 내용 앵커로 남는다.
  *
  * 기대 페이지 번호 · 크기는 하네스 고정 기하에서 손으로 정한 리터럴이다.
  *
@@ -54,10 +56,12 @@ class PageCommandHighlightTargetGuardTest : BaseTest() {
     @get:Rule
     val composeTestRule = createComposeRule()
 
+    private val recorder = ViewportWriteRecorder()
+
     /** 3 장 문서를 띄우고 썸네일 3 으로 셋째 장을 하이라이트한다 — 커서는 첫 장에 남는다. */
     private fun hostAndHighlightThirdPage(): EditorViewModel {
         PageNavigationGuardHarness.startTestKoin(PageNavigationGuardHarness.buildStaticDocument(3))
-        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, viewportWriteObserver = recorder)
         val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
         val pages = editorViewModel.document.value.pages
 
@@ -73,8 +77,9 @@ class PageCommandHighlightTargetGuardTest : BaseTest() {
         return editorViewModel
     }
 
-    private fun holdLogs(): List<String> =
-        ShadowLog.getLogsForTag("EditorCanvas").map { it.msg }.filter { it.startsWith("hold anchor=") }
+    /** 화면 유지 writer 가 쓴 기록마다 내용 앵커로 해상됐는가. */
+    private fun holdTextAnchors(): List<Boolean> =
+        recorder.wrote(ViewportWriter.VIEWPORT_HOLD).map { (it.detail as ViewportWriteDetail.ViewportHold).textAnchor }
 
     @Test
     fun `페이지 삭제는 하이라이트 페이지를 대화상자에 지목하고 확인하면 그 페이지를 지운다`() {
@@ -82,7 +87,7 @@ class PageCommandHighlightTargetGuardTest : BaseTest() {
         val before = editorViewModel.document.value.pages.map { it.id }
         val cursorBefore = editorViewModel.cursor.value
 
-        ShadowLog.clear()
+        recorder.clear()
         composeTestRule.onNodeWithContentDescription("삽입").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("페이지 삭제").performClick()
@@ -102,9 +107,9 @@ class PageCommandHighlightTargetGuardTest : BaseTest() {
             .containsExactly(before[0], before[1]).inOrder()
         assertWithMessage("커서는 지워지지 않은 첫 장에 그대로 남는다")
             .that(editorViewModel.cursor.value).isEqualTo(cursorBefore)
-        val holds = holdLogs()
-        assertWithMessage("삭제는 page 앵커만 실은 화면 유지 요청을 한 번 낸다(채록=$holds)")
-            .that(holds.map { it.startsWith("hold anchor=page ") }).containsExactly(true)
+        val holds = holdTextAnchors()
+        assertWithMessage("삭제는 page 앵커만 실은 화면 유지 요청을 한 번 낸다(내용 앵커 여부=$holds)")
+            .that(holds).containsExactly(false)
     }
 
     @Test
@@ -114,7 +119,7 @@ class PageCommandHighlightTargetGuardTest : BaseTest() {
         val portrait = PageSize(widthEmu = 400L * PageNavigationGuardHarness.EMU_PER_PX, heightEmu = 900L * PageNavigationGuardHarness.EMU_PER_PX)
         val a5 = PageSize(widthEmu = 5_328_000L, heightEmu = 7_560_000L)
 
-        ShadowLog.clear()
+        recorder.clear()
         composeTestRule.onNodeWithContentDescription("레이아웃").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ANCHOR).performScrollTo().performClick()
@@ -131,8 +136,8 @@ class PageCommandHighlightTargetGuardTest : BaseTest() {
         assertWithMessage("둘째 장은 그대로다")
             .that((pages[1] as PermanentPage).pageSettings.pageSize).isEqualTo(portrait)
         assertWithMessage("커서는 움직이지 않는다").that(editorViewModel.cursor.value).isEqualTo(cursorBefore)
-        val holds = holdLogs()
-        assertWithMessage("LAYOUT 적용은 내용 앵커로 화면 유지를 배치한다(채록=$holds)")
-            .that(holds.map { it.startsWith("hold anchor=text ") }).containsExactly(true)
+        val holds = holdTextAnchors()
+        assertWithMessage("LAYOUT 적용은 내용 앵커로 화면 유지를 배치한다(내용 앵커 여부=$holds)")
+            .that(holds).containsExactly(true)
     }
 }

@@ -1,4 +1,4 @@
-package com.starpiece.docunote.di
+package com.starpiece.docunote.presentation.compose.screens.editor
 
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.layout.ITextMeasurement
@@ -13,8 +13,10 @@ import com.starpiece.docunote.presentation.rendering.ImageRenderer
 import com.starpiece.docunote.presentation.rendering.InputCoordinateResolver
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.presentation.rendering.ShapeRenderer
-import com.starpiece.docunote.presentation.rendering.TextRendererImpl
+import com.starpiece.docunote.presentation.rendering.TextRenderer
 import com.starpiece.docunote.presentation.rendering.ViewportCalculator
+import org.koin.core.qualifier.Qualifier
+import org.koin.core.qualifier.named
 
 /**
  * Editor 모듈의 공유 의존성
@@ -36,7 +38,7 @@ import com.starpiece.docunote.presentation.rendering.ViewportCalculator
  * EditorDependencies (Document 기반)
  * ├── PaintPool.measurement ← () // 정준 DPI 고정
  * ├── AndroidTextMeasurement ← (measurementPaintPool)
- * ├── TextRendererImpl ← (래스터 풀 공급 함수) // [TextRenderer] interface 표준 구현 — 풀은 매체 문맥 dpi 로
+ * ├── TextRenderer ← (래스터 풀 공급 함수) // 표준 구현 TextRendererImpl — 풀은 매체 문맥 dpi 로
  * ├── LayoutEngine ← (TextMeasurement, LineBreaker, LayoutCacheConfig)
  * ├── ShapeEngine ← (Document)
  * ├── ImageEngine ← (Document)
@@ -52,7 +54,7 @@ import com.starpiece.docunote.presentation.rendering.ViewportCalculator
  * 전용**이다. 측정은 [textMeasurement] 경유만, 렌더는 [textRenderer] 가 매체 문맥 dpi 로 만든 래스터
  * 풀 경유만 허용한다 — 이 필드에서 직접 Paint 를 꺼내 측정/래스터를 섞는 소비자를 붙이지 않는다.
  * @property textMeasurement 텍스트 측정기 ([measurementPaintPool] 경유)
- * @property textRenderer 텍스트 렌더러 ([TextRendererImpl] — 표준 구현, 매체 문맥 dpi 의 래스터 풀을 스스로 보유)
+ * @property textRenderer 텍스트 렌더러 ([TextRenderer] — 표준 구현은 매체 문맥 dpi 의 래스터 풀을 스스로 보유한다)
  * @property layoutEngine 레이아웃 계산기
  * @property shapeEngine 도형 CRUD 엔진
  * @property imageEngine 이미지 CRUD 엔진
@@ -73,7 +75,7 @@ data class EditorDependencies(
  val document: Document,
  val measurementPaintPool: PaintPool,
  val textMeasurement: ITextMeasurement,
- val textRenderer: TextRendererImpl,
+ val textRenderer: TextRenderer,
  val layoutEngine: LayoutEngine,
  val shapeEngine: ShapeEngine,
  val imageEngine: ImageEngine,
@@ -91,3 +93,37 @@ data class EditorDependencies(
  /** [axis] 의 [InputCoordinateResolver] — 모든 축이 등록되어 있다(없으면 결선 오류로 즉시 실패). */
  fun inputCoordinateResolverFor(axis: PageFlowAxis): InputCoordinateResolver = inputCoordinateResolvers.getValue(axis)
 }
+
+/**
+ * Editor destination 라이프사이클 scope qualifier
+ *
+ * NavGraph의 `editor/{itemId}` destination 진입 시 생성되며,
+ * [com.starpiece.docunote.presentation.compose.screens.editor.EditorScreenHost]의
+ * `DisposableEffect.onDispose`에서 명시적으로 close된다 — 실동작 트리거는 `popBackStack` 만이
+ * 아니다. `onDispose`는 해당 composable이 composition을 이탈하는 모든 경로에서 발동하므로,
+ * Activity 재생성(예: 시스템 글꼴 크기·언어 변경 등 매니페스트 configChanges 미선언 구성 변경) 도
+ * composition 재구성을 통해 이 close를 발동시킨다
+ * (EditorViewModel 자체는 NavBackStackEntry ViewModelStore 소속이라 재생성을 생존한다 — close
+ * 되는 것은 이 scope 와 그 하위 [EditorDependencies] 뿐).
+ *
+ * # 의존성 그래프
+ *
+ * - [EditorDependencies] + 그 안의 협력자 (PaintPool, TextRenderer, LayoutEngine, ...)
+ *
+ * 이 scope 내에서 `scoped`로 등록되어 동일 라이프사이클을 공유한다.
+ *
+ * # ID 규칙
+ *
+ * scope 인스턴스의 ID는 `editor-` 접두에 [com.starpiece.docunote.domain.library.model.LibraryItem.id]
+ * (UUID)를 붙인 `editor-{itemId}` 다 — 항목마다 하나이며 sentinel 값을 쓰지 않는다.
+ *
+ * 같은 itemId로 popBackStack 후 재진입 시 새 scope 인스턴스가 생성된다 (이전 scope는 onDispose로 close됨).
+ *
+ * # scope 재생성
+ *
+ * `getOrCreateScope(scopeId, qualifier)`는 close된 scope를 자동으로 재생성한다 (Koin
+ * scope/scoped 표준 동작).
+ *
+ * @see com.starpiece.docunote.presentation.compose.screens.editor.EditorScreenHost
+ */
+val EDITOR_SCOPE_QUALIFIER: Qualifier = named("editor")

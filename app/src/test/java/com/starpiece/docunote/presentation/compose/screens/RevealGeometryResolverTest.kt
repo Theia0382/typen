@@ -193,7 +193,7 @@ class RevealGeometryResolverTest {
                 bandPageId = pageId,
                 bandRect = rect,
                 bands = listOf(
-                    RevealHighlightBand(pageId, listOf(RevealBandShape.Shape(element, fallbackRect = rect)))
+                    RevealHighlightBand(pageId, listOf(RevealBandShape.Shape(element)))
                 ),
                 resolution = RevealResolution.OVERLAY
             )

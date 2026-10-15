@@ -20,11 +20,12 @@ internal object TraceSections {
     const val COMPOSE_EDITOR_SCREEN = "Docunote:composeEditorScreen"
     const val COMPOSE_EDITOR_SCREEN_CONTENT = "Docunote:composeEditorScreenContent"
     const val COMPOSE_EDITOR_CANVAS = "Docunote:composeEditorCanvas"
+    const val COMPOSE_EDITOR_CONTENT_LAYERS = "Docunote:composeEditorContentLayers"
     const val RECOMPOSER_RECOMPOSE = "Recomposer:recompose"
     const val COMPOSITION_RECOMPOSE = "Compose:recompose"
     val ALL = listOf(
         RENDER_VIEWPORT, PAGE_VIEWPORTS, INK_PREVIEW, DISPATCH,
-        COMPOSE_EDITOR_SCREEN, COMPOSE_EDITOR_SCREEN_CONTENT, COMPOSE_EDITOR_CANVAS,
+        COMPOSE_EDITOR_SCREEN, COMPOSE_EDITOR_SCREEN_CONTENT, COMPOSE_EDITOR_CANVAS, COMPOSE_EDITOR_CONTENT_LAYERS,
         RECOMPOSER_RECOMPOSE, COMPOSITION_RECOMPOSE
     )
 }

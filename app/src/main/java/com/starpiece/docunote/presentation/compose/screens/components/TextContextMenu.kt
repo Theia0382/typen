@@ -1,23 +1,15 @@
 package com.starpiece.docunote.presentation.compose.screens.components
 
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.SelectAll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.R
 import com.starpiece.docunote.presentation.compose.screens.model.TextContextMenuAction
 
@@ -71,185 +63,37 @@ fun TextContextMenu(
         onDismiss = onDismiss,
         modifier = modifier
     ) {
+        val baseColor = MaterialTheme.colorScheme.onSurface
         actions.forEach { action ->
-            val enabled = isActionEnabled(action)
-            when (action) {
-                TextContextMenuAction.Cut -> CutMenuItem(
-                    enabled = enabled,
-                    onClick = { onAction(TextContextMenuAction.Cut) }
-                )
-                TextContextMenuAction.Copy -> CopyMenuItem(
-                    enabled = enabled,
-                    onClick = { onAction(TextContextMenuAction.Copy) }
-                )
-                TextContextMenuAction.Paste -> PasteMenuItem(
-                    enabled = enabled,
-                    onClick = { onAction(TextContextMenuAction.Paste) }
-                )
-                TextContextMenuAction.SelectAll -> SelectAllMenuItem(
-                    enabled = enabled,
-                    onClick = { onAction(TextContextMenuAction.SelectAll) }
-                )
-                TextContextMenuAction.Delete -> DeleteMenuItem(
-                    enabled = enabled,
-                    onClick = { onAction(TextContextMenuAction.Delete) }
-                )
-            }
+            ContextMenuItem(
+                spec = action.menuItemSpec(),
+                baseColor = baseColor,
+                enabled = isActionEnabled(action),
+                onClick = { onAction(action) }
+            )
         }
     }
 }
 
 /**
- * 항목 활성 여부에 따른 content color — Material 3 disabled content alpha([CONTEXT_MENU_DISABLED_ALPHA])
- * 를 적용한다. [CopyMenuItem] / [PasteMenuItem] 내부 전용.
- */
-@Composable
-private fun textContextMenuItemColor(enabled: Boolean): Color =
-    if (enabled) {
-        MaterialTheme.colorScheme.onSurface
-    } else {
-        MaterialTheme.colorScheme.onSurface.copy(alpha = CONTEXT_MENU_DISABLED_ALPHA)
-    }
-
-/**
- * 잘라내기 메뉴 항목 (아이콘 + 라벨). [TextContextMenu] 내부 전용.
+ * 텍스트 메뉴 액션의 표시 어휘.
  *
- * @param enabled false 면 흐리게 표시되고 tap 이 무시된다([TextButton] 의 `enabled` 가 클릭
- *   처리를 차단 — 별도 no-op 래핑 불필요). 선택 영역 메뉴 갈래는 항상 비-collapsed 선택을
- *   전제하므로 실제로는 항상 활성으로 호출된다.
+ * - 잘라내기 · 삭제 — 선택 영역 메뉴 갈래는 항상 비-collapsed 선택을 전제하므로 실제로는 항상 활성이다
+ * - 붙여넣기 — 붙여넣기 가능한 텍스트 클립이 host 에 없을 때(host 술어 판정) 호출부가 비활성으로 내려보낸다
+ * - 전체 선택 — 선택 시작점(collapsed 면 커서)의 표시 페이지 텍스트 전체를 선택한다(editor Spec §24.8). 표시 페이지에
+ *   선택할 텍스트가 없거나 이미 전부 선택돼 있으면 호출부가 비활성으로 내려보낸다
  */
-@Composable
-private fun CutMenuItem(enabled: Boolean, onClick: () -> Unit) {
-    val color = textContextMenuItemColor(enabled)
-    TextButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier.testTag(TextContextMenuTestTags.CUT_ITEM)
-    ) {
-        Icon(
-            imageVector = Icons.Filled.ContentCut,
-            contentDescription = null,
-            tint = color
-        )
-        Text(
-            text = stringResource(id = R.string.menu_cut),
-            color = color,
-            modifier = Modifier.padding(start = 8.dp)
-        )
-    }
-}
-
-/**
- * 복사 메뉴 항목 (아이콘 + 라벨). [TextContextMenu] 내부 전용.
- *
- * @param enabled false 면 흐리게 표시되고 tap 이 무시된다([TextButton] 의 `enabled` 가 클릭
- *   처리를 차단 — 별도 no-op 래핑 불필요).
- */
-@Composable
-private fun CopyMenuItem(enabled: Boolean, onClick: () -> Unit) {
-    val color = textContextMenuItemColor(enabled)
-    TextButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier.testTag(TextContextMenuTestTags.COPY_ITEM)
-    ) {
-        Icon(
-            imageVector = Icons.Filled.ContentCopy,
-            contentDescription = null,
-            tint = color
-        )
-        Text(
-            text = stringResource(id = R.string.menu_copy),
-            color = color,
-            modifier = Modifier.padding(start = 8.dp)
-        )
-    }
-}
-
-/**
- * 붙여넣기 메뉴 항목 (아이콘 + 라벨). [TextContextMenu] 내부 전용.
- *
- * @param enabled false 면 흐리게 표시되고 tap 이 무시된다([TextButton] 의 `enabled` 가 클릭
- *   처리를 차단 — 별도 no-op 래핑 불필요). 붙여넣기 가능한 텍스트 클립이 host 에 없을 때(host
- *   술어 판정) 호출부가 `false` 를 내려보낸다.
- */
-@Composable
-private fun PasteMenuItem(enabled: Boolean, onClick: () -> Unit) {
-    val color = textContextMenuItemColor(enabled)
-    TextButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier.testTag(TextContextMenuTestTags.PASTE_ITEM)
-    ) {
-        Icon(
-            imageVector = Icons.Filled.ContentPaste,
-            contentDescription = null,
-            tint = color
-        )
-        Text(
-            text = stringResource(id = R.string.menu_paste),
-            color = color,
-            modifier = Modifier.padding(start = 8.dp)
-        )
-    }
-}
-
-/**
- * 전체 선택 메뉴 항목 (아이콘 + 라벨). [TextContextMenu] 내부 전용.
- *
- * 선택 시작점(collapsed 면 커서)의 표시 페이지 텍스트 전체를 선택한다(editor Spec §24.8).
- *
- * @param enabled false 면 흐리게 표시되고 tap 이 무시된다([TextButton] 의 `enabled` 가 클릭
- *   처리를 차단 — 별도 no-op 래핑 불필요). 표시 페이지에 선택할 텍스트가 없거나 이미 전부
- *   선택돼 있으면 호출부가 `false` 를 내려보낸다.
- */
-@Composable
-private fun SelectAllMenuItem(enabled: Boolean, onClick: () -> Unit) {
-    val color = textContextMenuItemColor(enabled)
-    TextButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier.testTag(TextContextMenuTestTags.SELECT_ALL_ITEM)
-    ) {
-        Icon(
-            imageVector = Icons.Filled.SelectAll,
-            contentDescription = null,
-            tint = color
-        )
-        Text(
-            text = stringResource(id = R.string.menu_select_all),
-            color = color,
-            modifier = Modifier.padding(start = 8.dp)
-        )
-    }
-}
-
-/**
- * 삭제 메뉴 항목 (아이콘 + 라벨). [TextContextMenu] 내부 전용.
- *
- * @param enabled false 면 흐리게 표시되고 tap 이 무시된다([TextButton] 의 `enabled` 가 클릭
- *   처리를 차단 — 별도 no-op 래핑 불필요). 선택 영역 메뉴 갈래는 항상 비-collapsed 선택을
- *   전제하므로 실제로는 항상 활성으로 호출된다.
- */
-@Composable
-private fun DeleteMenuItem(enabled: Boolean, onClick: () -> Unit) {
-    val color = textContextMenuItemColor(enabled)
-    TextButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier.testTag(TextContextMenuTestTags.DELETE_ITEM)
-    ) {
-        Icon(
-            imageVector = Icons.Filled.Delete,
-            contentDescription = null,
-            tint = color
-        )
-        Text(
-            text = stringResource(id = R.string.menu_delete),
-            color = color,
-            modifier = Modifier.padding(start = 8.dp)
-        )
-    }
+private fun TextContextMenuAction.menuItemSpec(): ContextMenuItemSpec = when (this) {
+    TextContextMenuAction.Cut ->
+        ContextMenuItemSpec(Icons.Filled.ContentCut, R.string.menu_cut, TextContextMenuTestTags.CUT_ITEM)
+    TextContextMenuAction.Copy ->
+        ContextMenuItemSpec(Icons.Filled.ContentCopy, R.string.menu_copy, TextContextMenuTestTags.COPY_ITEM)
+    TextContextMenuAction.Paste ->
+        ContextMenuItemSpec(Icons.Filled.ContentPaste, R.string.menu_paste, TextContextMenuTestTags.PASTE_ITEM)
+    TextContextMenuAction.SelectAll ->
+        ContextMenuItemSpec(Icons.Filled.SelectAll, R.string.menu_select_all, TextContextMenuTestTags.SELECT_ALL_ITEM)
+    TextContextMenuAction.Delete ->
+        ContextMenuItemSpec(Icons.Filled.Delete, R.string.menu_delete, TextContextMenuTestTags.DELETE_ITEM)
 }
 
 /**
@@ -257,27 +101,27 @@ private fun DeleteMenuItem(enabled: Boolean, onClick: () -> Unit) {
  */
 object TextContextMenuTestTags {
     /**
-     * 잘라내기 메뉴 항목([CutMenuItem]) 태그.
+     * 잘라내기 메뉴 항목([TextContextMenuAction.Cut]) 태그.
      */
     const val CUT_ITEM: String = "text_context_menu_cut"
 
     /**
-     * 복사 메뉴 항목([CopyMenuItem]) 태그.
+     * 복사 메뉴 항목([TextContextMenuAction.Copy]) 태그.
      */
     const val COPY_ITEM: String = "text_context_menu_copy"
 
     /**
-     * 붙여넣기 메뉴 항목([PasteMenuItem]) 태그.
+     * 붙여넣기 메뉴 항목([TextContextMenuAction.Paste]) 태그.
      */
     const val PASTE_ITEM: String = "text_context_menu_paste"
 
     /**
-     * 전체 선택 메뉴 항목([SelectAllMenuItem]) 태그.
+     * 전체 선택 메뉴 항목([TextContextMenuAction.SelectAll]) 태그.
      */
     const val SELECT_ALL_ITEM: String = "text_context_menu_select_all"
 
     /**
-     * 삭제 메뉴 항목([DeleteMenuItem]) 태그.
+     * 삭제 메뉴 항목([TextContextMenuAction.Delete]) 태그.
      */
     const val DELETE_ITEM: String = "text_context_menu_delete"
 }

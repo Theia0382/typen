@@ -21,8 +21,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowTrace
 
 /**
- * 뷰포트 변환이 바뀌는 프레임(pan · pinch · 텍스트 메뉴를 연 채 pan)이 콘텐츠 캔버스 · 편집 화면 루트 · 루트 Scaffold
- * content 를 다시 구성하지 않는다.
+ * 뷰포트 변환이 바뀌는 프레임(pan · pinch · 텍스트 메뉴를 연 채 pan)이 콘텐츠 캔버스 · 그 안의 콘텐츠 레이어 스코프
+ * (`EditorContentLayers` — 자기 재구성 구간을 따로 남긴다) · 편집 화면 루트 · 본문(`EditorScreenBody`)을 다시 구성하지 않는다.
  *
  * 콘텐츠 캔버스는 변환을 composition 밖에서 읽는다 — 배율 · 이동 · pivot 은 변환 노드 layout 블록의 배치 단계가
  * 명시 변환 layer 에 쓰고, padded 치수와 content origin 배치는 layout 블록(배율 무관), 가시 페이지 목록 · 현재
@@ -153,12 +153,12 @@ class EditorViewportRecompositionScopeGuardTest : BaseTest() {
     ) {
         /**
          * 대조(가시 페이지 산출 구간 증가)를 먼저 단언한다 — 재구성 0 이 아무 변환도 없는 창의 공허한 0 이 아니게 한다.
-         * 그다음 루트 · content · 캔버스 세 구간의 창 안 증가가 모두 0 인지 본다.
+         * 그다음 루트 · content · 캔버스 · 콘텐츠 레이어 네 구간의 창 안 증가가 모두 0 인지 본다.
          */
         fun assertTransformChangedAndNoRecomposition() {
             assertWithMessage("대조 — 창 안에서 가시 페이지 산출 구간이 늘지 않았다(변환이 바뀌지 않았다)")
                 .that(windowEnd.getValue(PAGE_VIEWPORTS) - windowStart.getValue(PAGE_VIEWPORTS)).isAtLeast(1)
-            val names = listOf(SCREEN, SCREEN_CONTENT, CANVAS)
+            val names = listOf(SCREEN, SCREEN_CONTENT, CANVAS, CONTENT_LAYERS)
             val grown = names.associateWith { windowEnd.getValue(it) - windowStart.getValue(it) }
             assertWithMessage("창 안 재구성 구간 증가(구간별) — 변환이 상위 재구성 스코프를 다시 구성했다")
                 .that(grown).isEqualTo(names.associateWith { 0 })
@@ -201,7 +201,7 @@ class EditorViewportRecompositionScopeGuardTest : BaseTest() {
 
     private fun sectionCounts(): Map<String, Int> {
         val completed = ShadowTrace.getPreviousSections().toList()
-        return listOf(SCREEN, SCREEN_CONTENT, CANVAS, PAGE_VIEWPORTS).associateWith { name -> completed.count { it == name } }
+        return listOf(SCREEN, SCREEN_CONTENT, CANVAS, CONTENT_LAYERS, PAGE_VIEWPORTS).associateWith { name -> completed.count { it == name } }
     }
 
     /** 메인 콘텐츠 root — 텍스트 메뉴 Popup 이 열려 root 가 둘 이상이어도 모호하지 않다. */
@@ -224,6 +224,7 @@ class EditorViewportRecompositionScopeGuardTest : BaseTest() {
         const val SCREEN = "Docunote:composeEditorScreen"
         const val SCREEN_CONTENT = "Docunote:composeEditorScreenContent"
         const val CANVAS = "Docunote:composeEditorCanvas"
+        const val CONTENT_LAYERS = "Docunote:composeEditorContentLayers"
         const val PAGE_VIEWPORTS = "Docunote:pageViewports"
     }
 }

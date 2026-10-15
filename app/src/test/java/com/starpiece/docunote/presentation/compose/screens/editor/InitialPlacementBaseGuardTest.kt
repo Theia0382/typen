@@ -1,5 +1,11 @@
 package com.starpiece.docunote.presentation.compose.screens.editor
 
+import androidx.compose.runtime.CompositionLocalProvider
+import com.starpiece.docunote.presentation.compose.screens.LocalViewportWriteObserver
+import com.starpiece.docunote.presentation.compose.screens.ViewportSkipReason
+import com.starpiece.docunote.presentation.compose.screens.ViewportWriteDetail
+import com.starpiece.docunote.presentation.compose.screens.ViewportWriteRecorder
+import com.starpiece.docunote.presentation.compose.screens.ViewportWriter
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.getValue
@@ -37,7 +43,7 @@ import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.docunote.domain.layout.model.PointEMU
-import com.starpiece.docunote.presentation.compose.screens.EditorCanvas
+import com.starpiece.docunote.presentation.compose.screens.TestEditorCanvas
 import com.starpiece.docunote.presentation.compose.screens.EditorCanvasTestTags
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
@@ -49,7 +55,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowLog
 
 /**
  * 래치 거짓 구간의 기준값 분기(페이지 점프 · 커서 추종 · 되돌림 노출 공통) 정밀화 —
@@ -60,7 +65,7 @@ import org.robolectric.shadows.ShadowLog
  * (첫 컴포지션 배치의 화면 top −2116.93 은 그 클래스가 이미 실측한 값과 동일 조립이라 여기서는
  * 전제로만 재확인한다).
  *
- * 커서 추종 effect 의 기준값 분기는 [document] 를 다시 넘겨 초기 배치를 **재산출**하거나, 지금
+ * 커서 추종 writer 의 기준값 분기는 [document] 를 다시 넘겨 초기 배치를 **재산출**하거나, 지금
  * 화면에 보이는 [androidx.compose.runtime.State] 값을 **그대로** 쓴다. 앵커가 페이지 id 로
  * 해상되므로, 앵커 앞에 새 [PermanentPage] 를 끼워 넣어도(문서 id · content 폭 · viewport 크기가
  * 전부 불변인 채) 재산출은 "새 위치의 앵커" 를 가리키는 다른 값을 내지만 화면은 그 commit 이후
@@ -74,6 +79,12 @@ class InitialPlacementBaseGuardTest : BaseTest() {
 
     @get:Rule
     val composeTestRule = createComposeRule()
+
+    private val recorder = ViewportWriteRecorder()
+
+    /** 커서 추종이 쓴 기록마다 그 기준값의 offsetY. */
+    private fun followBaseOffsetYs(): List<Float> =
+        recorder.wrote(ViewportWriter.CARET_FOLLOW).map { (it.detail as ViewportWriteDetail.CaretFollow).base.offsetY }
 
     private val fullW = 2000
     private val fullH = 1400
@@ -139,7 +150,7 @@ class InitialPlacementBaseGuardTest : BaseTest() {
 
     @Test
     fun `문서 교체로 앵커 앞에 페이지가 생겨도 추종은 화면에 보이는 변환을 기준으로 caret 를 들여온다`() {
-        ShadowLog.clear()
+        recorder.clear()
         val layoutEngine = newLayoutEngine()
         val document = layoutEngine.layoutDocument(buildF5Document())
         val anchor = anchorForPageTwo(document)
@@ -151,32 +162,34 @@ class InitialPlacementBaseGuardTest : BaseTest() {
         val hostRootY = AtomicReference(0f)
 
         composeTestRule.setContent {
-            val density = LocalDensity.current
-            Box(
-                modifier = Modifier.requiredSize(
-                    width = with(density) { fullW.toDp() },
-                    height = with(density) { fullH.toDp() }
-                )
-            ) {
-                EditorCanvas(
-                    document = documentState,
-                    inputMode = InputMode.TextInput,
-                    renderingPipeline = NoOpRenderingPipeline(),
-                    viewportCalculatorFor = { viewportManager },
-                    inputCoordinateResolverFor = { viewportManager },
-                    cursor = cursor,
-                    layoutEngine = layoutEngine,
-                    restoreAnchor = anchor,
-                    modifier = Modifier
-                        .requiredSize(
-                            width = with(density) { fullW.toDp() },
-                            height = with(density) { fullH.toDp() }
-                        )
-                        .onGloballyPositioned { coords ->
-                            hostRootX.set(coords.positionInRoot().x)
-                            hostRootY.set(coords.positionInRoot().y)
-                        }
-                )
+            CompositionLocalProvider(LocalViewportWriteObserver provides recorder) {
+                val density = LocalDensity.current
+                Box(
+                    modifier = Modifier.requiredSize(
+                        width = with(density) { fullW.toDp() },
+                        height = with(density) { fullH.toDp() }
+                    )
+                ) {
+                    TestEditorCanvas(
+                        document = documentState,
+                        inputMode = InputMode.TextInput,
+                        renderingPipeline = NoOpRenderingPipeline(),
+                        viewportCalculatorFor = { viewportManager },
+                        inputCoordinateResolverFor = { viewportManager },
+                        cursor = cursor,
+                        layoutEngine = layoutEngine,
+                        restoreAnchor = anchor,
+                        modifier = Modifier
+                            .requiredSize(
+                                width = with(density) { fullW.toDp() },
+                                height = with(density) { fullH.toDp() }
+                            )
+                            .onGloballyPositioned { coords ->
+                                hostRootX.set(coords.positionInRoot().x)
+                                hostRootY.set(coords.positionInRoot().y)
+                            }
+                    )
+                }
             }
         }
         composeTestRule.waitForIdle()
@@ -186,17 +199,14 @@ class InitialPlacementBaseGuardTest : BaseTest() {
             "전제 — 첫 컴포지션이 앵커 배치(top≈-2116.93)로 시작하지 않았다(실측=${initialPageTop.y})"
         ).that(initialPageTop.y.toDouble()).isWithin(1.0).of(-2116.93)
 
-        ShadowLog.clear()
+        recorder.clear()
         documentState = prependA4Page(documentState)
         composeTestRule.waitForIdle()
 
-        val followLogs = ShadowLog.getLogsForTag("EditorCanvas").filter { it.msg.startsWith("follow offsetY ") }
-        assertWithMessage("문서 교체 후 추종이 정확히 1 회 발화해야 한다(실측 ${followLogs.size} 회)")
-            .that(followLogs).hasSize(1)
-        val baseOffsetY = followLogs.single().msg
-            .substringAfter("follow offsetY ")
-            .substringBefore("→")
-            .toDouble()
+        val followBases = followBaseOffsetYs()
+        assertWithMessage("문서 교체 후 추종이 정확히 1 회 발화해야 한다(실측 ${followBases.size} 회)")
+            .that(followBases).hasSize(1)
+        val baseOffsetY = followBases.single().toDouble()
         assertWithMessage(
             "추종 기준값이 화면에 보이던 현재 변환(offsetY≈3391.69)이 아니라 재산출된 값이다(실측=$baseOffsetY)"
         ).that(baseOffsetY).isWithin(1.0).of(3391.688539)
@@ -233,7 +243,7 @@ class InitialPlacementBaseGuardTest : BaseTest() {
      */
     @Test
     fun `문서 id 가 바뀐 뒤에도 기준값 판정이 새 문서의 초기 배치 commit 을 본다`() {
-        ShadowLog.clear()
+        recorder.clear()
         val layoutEngine = newLayoutEngine()
         val firstDocument = layoutEngine.layoutDocument(buildF5Document())
         val secondDocument = layoutEngine.layoutDocument(buildF5Document())
@@ -248,32 +258,34 @@ class InitialPlacementBaseGuardTest : BaseTest() {
         val hostRootY = AtomicReference(0f)
 
         composeTestRule.setContent {
-            val density = LocalDensity.current
-            Box(
-                modifier = Modifier.requiredSize(
-                    width = with(density) { fullW.toDp() },
-                    height = with(density) { fullH.toDp() }
-                )
-            ) {
-                EditorCanvas(
-                    document = documentState,
-                    inputMode = InputMode.TextInput,
-                    renderingPipeline = NoOpRenderingPipeline(),
-                    viewportCalculatorFor = { viewportManager },
-                    inputCoordinateResolverFor = { viewportManager },
-                    cursor = cursorState,
-                    layoutEngine = layoutEngine,
-                    restoreAnchor = anchor,
-                    modifier = Modifier
-                        .requiredSize(
-                            width = with(density) { fullW.toDp() },
-                            height = with(density) { fullH.toDp() }
-                        )
-                        .onGloballyPositioned { coords ->
-                            hostRootX.set(coords.positionInRoot().x)
-                            hostRootY.set(coords.positionInRoot().y)
-                        }
-                )
+            CompositionLocalProvider(LocalViewportWriteObserver provides recorder) {
+                val density = LocalDensity.current
+                Box(
+                    modifier = Modifier.requiredSize(
+                        width = with(density) { fullW.toDp() },
+                        height = with(density) { fullH.toDp() }
+                    )
+                ) {
+                    TestEditorCanvas(
+                        document = documentState,
+                        inputMode = InputMode.TextInput,
+                        renderingPipeline = NoOpRenderingPipeline(),
+                        viewportCalculatorFor = { viewportManager },
+                        inputCoordinateResolverFor = { viewportManager },
+                        cursor = cursorState,
+                        layoutEngine = layoutEngine,
+                        restoreAnchor = anchor,
+                        modifier = Modifier
+                            .requiredSize(
+                                width = with(density) { fullW.toDp() },
+                                height = with(density) { fullH.toDp() }
+                            )
+                            .onGloballyPositioned { coords ->
+                                hostRootX.set(coords.positionInRoot().x)
+                                hostRootY.set(coords.positionInRoot().y)
+                            }
+                    )
+                }
             }
         }
         composeTestRule.waitForIdle()
@@ -291,19 +303,16 @@ class InitialPlacementBaseGuardTest : BaseTest() {
         assertWithMessage("전제 — 둘째 문서가 앵커 배치(top≈-2116.93)로 다시 배치되지 않았다(실측=${secondTop.y})")
             .that(secondTop.y.toDouble()).isWithin(1.0).of(-2116.93)
 
-        ShadowLog.clear()
+        recorder.clear()
         documentState = prependA4Page(documentState)
         composeTestRule.waitForIdle()
 
-        val followLogs = ShadowLog.getLogsForTag("EditorCanvas").filter { it.msg.startsWith("follow offsetY ") }
+        val followBases = followBaseOffsetYs()
         assertWithMessage(
-            "문서 전환 뒤 앵커 앞 페이지 삽입에서 추종이 정확히 1 회 발화해야 한다(실측 ${followLogs.size} 회) — " +
+            "문서 전환 뒤 앵커 앞 페이지 삽입에서 추종이 정확히 1 회 발화해야 한다(실측 ${followBases.size} 회) — " +
                 "0 회면 기준값이 새 문서의 commit 기록 없이 재산출된 것이다"
-        ).that(followLogs).hasSize(1)
-        val baseOffsetY = followLogs.single().msg
-            .substringAfter("follow offsetY ")
-            .substringBefore("→")
-            .toDouble()
+        ).that(followBases).hasSize(1)
+        val baseOffsetY = followBases.single().toDouble()
         assertWithMessage(
             "추종 기준값이 화면에 보이던 현재 변환(offsetY≈3391.69)이 아니다(실측=$baseOffsetY)"
         ).that(baseOffsetY).isWithin(1.0).of(3391.688539)
@@ -312,7 +321,7 @@ class InitialPlacementBaseGuardTest : BaseTest() {
     /** 대조 — 문서 교체 없이 커서만 같은 문단 안에서 이동하면(규칙 6, 진짜 no-op) 변환이 그대로다. */
     @Test
     fun `같은 문단 안 커서 이동은 문서 구조가 불변이므로 변환을 바꾸지 않는다`() {
-        ShadowLog.clear()
+        recorder.clear()
         val layoutEngine = newLayoutEngine()
         val document = layoutEngine.layoutDocument(buildF5Document())
         val anchor = anchorForPageTwo(document)
@@ -323,32 +332,34 @@ class InitialPlacementBaseGuardTest : BaseTest() {
         val hostRootY = AtomicReference(0f)
 
         composeTestRule.setContent {
-            val density = LocalDensity.current
-            Box(
-                modifier = Modifier.requiredSize(
-                    width = with(density) { fullW.toDp() },
-                    height = with(density) { fullH.toDp() }
-                )
-            ) {
-                EditorCanvas(
-                    document = document,
-                    inputMode = InputMode.TextInput,
-                    renderingPipeline = NoOpRenderingPipeline(),
-                    viewportCalculatorFor = { viewportManager },
-                    inputCoordinateResolverFor = { viewportManager },
-                    cursor = cursorState,
-                    layoutEngine = layoutEngine,
-                    restoreAnchor = anchor,
-                    modifier = Modifier
-                        .requiredSize(
-                            width = with(density) { fullW.toDp() },
-                            height = with(density) { fullH.toDp() }
-                        )
-                        .onGloballyPositioned { coords ->
-                            hostRootX.set(coords.positionInRoot().x)
-                            hostRootY.set(coords.positionInRoot().y)
-                        }
-                )
+            CompositionLocalProvider(LocalViewportWriteObserver provides recorder) {
+                val density = LocalDensity.current
+                Box(
+                    modifier = Modifier.requiredSize(
+                        width = with(density) { fullW.toDp() },
+                        height = with(density) { fullH.toDp() }
+                    )
+                ) {
+                    TestEditorCanvas(
+                        document = document,
+                        inputMode = InputMode.TextInput,
+                        renderingPipeline = NoOpRenderingPipeline(),
+                        viewportCalculatorFor = { viewportManager },
+                        inputCoordinateResolverFor = { viewportManager },
+                        cursor = cursorState,
+                        layoutEngine = layoutEngine,
+                        restoreAnchor = anchor,
+                        modifier = Modifier
+                            .requiredSize(
+                                width = with(density) { fullW.toDp() },
+                                height = with(density) { fullH.toDp() }
+                            )
+                            .onGloballyPositioned { coords ->
+                                hostRootX.set(coords.positionInRoot().x)
+                                hostRootY.set(coords.positionInRoot().y)
+                            }
+                    )
+                }
             }
         }
         composeTestRule.waitForIdle()
@@ -358,13 +369,17 @@ class InitialPlacementBaseGuardTest : BaseTest() {
             "전제 — 첫 컴포지션이 앵커 배치(top≈-2116.93)로 시작하지 않았다(실측=${initialPageTop.y})"
         ).that(initialPageTop.y.toDouble()).isWithin(1.0).of(-2116.93)
 
-        ShadowLog.clear()
+        recorder.clear()
         cursorState = cursorState.copy(charOffset = 1)
         composeTestRule.waitForIdle()
 
-        val followLogs = ShadowLog.getLogsForTag("EditorCanvas").count { it.msg.startsWith("follow offsetY ") }
-        assertWithMessage("같은 줄 안 이동은 추종 write 를 유발하지 않아야 한다(실측 $followLogs 회)")
-            .that(followLogs).isEqualTo(0)
+        val sameTargetSkips = recorder.skipped(ViewportWriter.CARET_FOLLOW)
+            .count { it.reason == ViewportSkipReason.FOLLOW_SAME_TARGET }
+        val followWrites = recorder.wrote(ViewportWriter.CARET_FOLLOW).size
+        assertWithMessage("같은 줄 안 이동은 추종이 규칙 6(목표 = 기준값)으로 건너뛰어야 한다(실측 기록=${recorder.records})")
+            .that(sameTargetSkips).isAtLeast(1)
+        assertWithMessage("같은 줄 안 이동은 추종 write 를 유발하지 않아야 한다(실측 $followWrites 회)")
+            .that(followWrites).isEqualTo(0)
 
         val pageTopAfter = measureContentPoint(hostRootX.get(), hostRootY.get(), 0f, 0f)
         assertWithMessage(

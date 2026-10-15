@@ -3,7 +3,6 @@ package com.starpiece.docunote.presentation.compose.screens.editor
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.PageId
-import com.starpiece.docunote.presentation.compose.editor.shouldReseedMarginPreset
 import org.junit.Test
 
 /**

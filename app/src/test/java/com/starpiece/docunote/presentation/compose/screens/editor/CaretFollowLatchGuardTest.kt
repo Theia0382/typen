@@ -29,7 +29,7 @@ import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.docunote.domain.layout.model.RectEMU
-import com.starpiece.docunote.presentation.compose.screens.EditorCanvas
+import com.starpiece.docunote.presentation.compose.screens.TestEditorCanvas
 import com.starpiece.docunote.presentation.compose.screens.EditorCanvasTestTags
 import com.starpiece.docunote.presentation.compose.screens.layers.CursorLayerTestTags
 import com.starpiece.docunote.presentation.input.InputMode
@@ -52,9 +52,7 @@ import com.starpiece.docunote.testCreateStroke
  * Koin·[PageNavigationGuardHarness] 를 경유하지 않는다. `layoutEngine` 은 실 [LayoutEngineImpl]
  * (측정은 [MockTextMeasurement]/[MockSingleLineBreaker] — 모든 paragraph 를 정확히 1 줄로
  * 취급해 line-wrap 변수를 소거한다). `cursor` 는 [androidx.compose.runtime.MutableState] 로 두어
- * 커서 변화를 프레임 단위로 구동한다. `editorViewModel = null` 이라 [EditorInputLayer] 는
- * 호스팅되지 않는다(3-파라미터 `handwritingViewModel`/`cursor`/`editorViewModel` 동시 non-null 인
- * `EditorInputLayer` 진입 게이트) — 이 클래스는 gesture 를 전혀 쓰지 않고 state 대입으로만
+ * 커서 변화를 프레임 단위로 구동한다. 이 클래스는 gesture 를 전혀 쓰지 않고 state 대입으로만
  * 구동한다. [PageNavigationGuardHarness.hostEditor] 를 경유하지 않으므로 그 헬퍼가 여는
  * density=1.0 전제도 이 클래스는 스스로 봉인한다 — 각 leg 가 `setContent` 직후
  * [PageNavigationGuardHarness.assertDensityIsOne] 을 호출한다.
@@ -160,21 +158,14 @@ class CaretFollowLatchGuardTest : BaseTest() {
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         composeTestRule.setContent {
             Box(Modifier.requiredSize(width = 500.dp, height = boxHeightPx.dp)) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    handwritingViewModel = null,
                     cursor = cursorState,
-                    editorViewModel = null,
                     layoutEngine = layoutEngine,
-                    shapeViewModel = null,
-                    imageViewModel = null,
-                    elementControllers = null,
-                    shapeRenderer = null,
-                    imageRenderer = null
                 )
             }
         }
@@ -222,21 +213,14 @@ class CaretFollowLatchGuardTest : BaseTest() {
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         composeTestRule.setContent {
             Box(Modifier.requiredSize(width = 500.dp, height = boxHeightPx.dp)) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    handwritingViewModel = null,
                     cursor = cursorState,
-                    editorViewModel = null,
                     layoutEngine = layoutEngine,
-                    shapeViewModel = null,
-                    imageViewModel = null,
-                    elementControllers = null,
-                    shapeRenderer = null,
-                    imageRenderer = null
                 )
             }
         }
@@ -301,21 +285,14 @@ class CaretFollowLatchGuardTest : BaseTest() {
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         composeTestRule.setContent {
             Box(Modifier.requiredSize(width = 500.dp, height = boxHeightPx.dp)) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    handwritingViewModel = null,
                     cursor = cursorState,
-                    editorViewModel = null,
                     layoutEngine = layoutEngine,
-                    shapeViewModel = null,
-                    imageViewModel = null,
-                    elementControllers = null,
-                    shapeRenderer = null,
-                    imageRenderer = null,
                     imeShrinkPx = { imeShrinkPxState }
                 )
             }
@@ -350,21 +327,14 @@ class CaretFollowLatchGuardTest : BaseTest() {
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         composeTestRule.setContent {
             Box(Modifier.requiredSize(width = 500.dp, height = boxHeightPx.dp)) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    handwritingViewModel = null,
                     cursor = cursorState,
-                    editorViewModel = null,
                     layoutEngine = layoutEngine,
-                    shapeViewModel = null,
-                    imageViewModel = null,
-                    elementControllers = null,
-                    shapeRenderer = null,
-                    imageRenderer = null,
                     // 분할화면 원천 — 캔버스가 IME 증분을 받지 않는다(기본값과 동치, 대조 목적상 명시).
                     imeShrinkPx = { 0 }
                 )
@@ -406,21 +376,14 @@ class CaretFollowLatchGuardTest : BaseTest() {
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         composeTestRule.setContent {
             Box(Modifier.requiredSize(width = 500.dp, height = 1000.dp)) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = inputModeState,
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    handwritingViewModel = null,
                     cursor = cursorState,
-                    editorViewModel = null,
                     layoutEngine = layoutEngine,
-                    shapeViewModel = null,
-                    imageViewModel = null,
-                    elementControllers = null,
-                    shapeRenderer = null,
-                    imageRenderer = null
                 )
             }
         }
@@ -489,21 +452,14 @@ class CaretFollowLatchGuardTest : BaseTest() {
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         composeTestRule.setContent {
             Box(Modifier.requiredSize(width = 500.dp, height = 1000.dp)) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    handwritingViewModel = null,
                     cursor = cursorState,
-                    editorViewModel = null,
                     layoutEngine = layoutEngine,
-                    shapeViewModel = null,
-                    imageViewModel = null,
-                    elementControllers = null,
-                    shapeRenderer = null,
-                    imageRenderer = null,
                     pageJumpRequest = pageJumpRequestState,
                     onPageJumpHandled = { pageJumpRequestState = null }
                 )
@@ -560,21 +516,14 @@ class CaretFollowLatchGuardTest : BaseTest() {
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         composeTestRule.setContent {
             Box(Modifier.requiredSize(width = 500.dp, height = 1000.dp)) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    handwritingViewModel = null,
                     cursor = cursorState,
-                    editorViewModel = null,
                     layoutEngine = layoutEngine,
-                    shapeViewModel = null,
-                    imageViewModel = null,
-                    elementControllers = null,
-                    shapeRenderer = null,
-                    imageRenderer = null
                 )
             }
         }
@@ -627,21 +576,14 @@ class CaretFollowLatchGuardTest : BaseTest() {
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         composeTestRule.setContent {
             Box(Modifier.requiredSize(width = 500.dp, height = 1000.dp)) {
-                EditorCanvas(
+                TestEditorCanvas(
                     document = documentState,
                     inputMode = InputMode.ShapeDrawing,
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculatorFor = { viewportManager },
                     inputCoordinateResolverFor = { viewportManager },
-                    handwritingViewModel = null,
                     cursor = cursor,
-                    editorViewModel = null,
                     layoutEngine = layoutEngine,
-                    shapeViewModel = null,
-                    imageViewModel = null,
-                    elementControllers = null,
-                    shapeRenderer = null,
-                    imageRenderer = null
                 )
             }
         }

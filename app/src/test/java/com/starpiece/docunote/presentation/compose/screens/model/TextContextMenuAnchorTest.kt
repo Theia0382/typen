@@ -19,7 +19,7 @@ import org.junit.Test
  * | 음수 여유 | `bottomClearanceEmu = -1` | `IllegalArgumentException` |
  *
  * 화면 px → page-local EMU 여유 환산 자체의 가드는
- * [com.starpiece.docunote.presentation.layout.ScreenLengthEmuConversionsTest] 가 전담한다.
+ * [com.starpiece.docunote.presentation.layout.ScreenLengthConversionsTest] 가 전담한다.
  *
  * @see textContextMenuAnchors
  */
