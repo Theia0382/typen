@@ -582,7 +582,7 @@ class LayoutEngineImplHitTestIntegrationTest {
      * default body(error / null / emptyList)로 진입한다 (production 에서 호출되지 않는 helper).
      *
      * 본 helper 는 본 테스트 클래스 안에서만 사용되며, default body 진입을 강제하기 위해
-     * **9 메서드 모두 override 0** (interface 의 default body 가 직접 진입).
+     * **6 메서드 모두 override 0** (interface 의 default body 가 직접 진입).
      */
     private abstract class MinimalLayoutEngine : LayoutEngine {
         // ===== 구현 영역 (책임 A/B/C/D/H(시각 라인 질의)/J/K) — production 진입 0, 단순 no-op =====
@@ -605,7 +605,7 @@ class LayoutEngineImplHitTestIntegrationTest {
         ): ParagraphLineLayout? = null
 
         // 시각 라인 질의 2종은 interface default body 가 없는 완전 본문 abstract 라 (책임 H,
-        // P15) 이 helper 도 반드시 override 해야 한다 — 9 메서드의 "의도적 누락" 과는 다른
+        // P15) 이 helper 도 반드시 override 해야 한다 — 6 메서드의 "의도적 누락" 과는 다른
         // 처분이다. 단순 no-op(null 반환).
         override fun locateVisualLine(
             document: Document,
@@ -627,8 +627,8 @@ class LayoutEngineImplHitTestIntegrationTest {
             // no-op
         }
 
-        // ===== 본 영역 9 메서드 — override 의도적 누락 =====
-        // promote / split / merge / queryCursorPageLocalPosition / resolveCaretPosition /
+        // ===== 본 영역 6 메서드 — override 의도적 누락 =====
+        // promote / resolveCaretPosition /
         // resolveSelectionBounds / hitTestText / hitTestOverlay / computePageTextSlice 의
         // override 누락 → interface 의 default body 가 진입한다 (fallback 정책 검증 영역).
     }

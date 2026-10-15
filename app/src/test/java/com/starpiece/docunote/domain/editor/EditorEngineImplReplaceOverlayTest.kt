@@ -136,16 +136,6 @@ class EditorEngineImplReplaceOverlayTest {
         )
         // overlay 교체는 LayoutEngine 의 어떤 구조 변경 path 도 트리거하지 않음 (전면 봉인).
         assertEquals(
-            "split must not be invoked for overlay replace (page 구조 변경 0)",
-            0,
-            stubLayoutEngine.splitCalls.size
-        )
-        assertEquals(
-            "merge must not be invoked for overlay replace (page 구조 변경 0)",
-            0,
-            stubLayoutEngine.mergeCalls.size
-        )
-        assertEquals(
             "layoutDocument must not be invoked for overlay replace (전체 재계산 0)",
             0,
             stubLayoutEngine.layoutDocumentCalls.size

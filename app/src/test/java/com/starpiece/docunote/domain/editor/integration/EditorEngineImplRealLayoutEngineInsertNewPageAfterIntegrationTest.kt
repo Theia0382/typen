@@ -22,7 +22,7 @@ import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
-import com.starpiece.docunote.domain.layout.fixtures.SplitMergeFixtures
+import com.starpiece.docunote.domain.layout.fixtures.LargePageFixtures
 import org.junit.Before
 import org.junit.Test
 
@@ -70,7 +70,7 @@ class EditorEngineImplRealLayoutEngineInsertNewPageAfterIntegrationTest {
         )
         val anchorPage = PermanentPage(
             id = PageId.generate(),
-            pageSettings = SplitMergeFixtures.largePageSettings(),
+            pageSettings = LargePageFixtures.largePageSettings(),
             overlays = emptyList(),
             flow = TextFlow(paragraphs = listOf(paragraph)),
             ephemeralPageIds = emptyList()

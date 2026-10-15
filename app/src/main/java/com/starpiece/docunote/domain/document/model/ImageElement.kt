@@ -81,47 +81,6 @@ class ImageElement(
     }
 
     /**
-     * Y 축 평행 이동된 새 [ImageElement] 반환 ([PageElement.translatedY] override).
-     *
-     * **평행 이동 대상 좌표**:
-     * - [bounds] 의 `top` / `bottom` 만 [deltaY] 만큼 이동.
-     *
-     * **body / mimeType / lod / transform / style 보존 근거**:
-     * - [body] / [mimeType] / [lod] 는 좌표 무관 (원본 키 + MIME + 상세판).
-     * - [transform] ([com.starpiece.docunote.domain.layout.model.ElementTransform]) 은 base
-     *   bounds 위에 적용되는 보조 affine 변환 (Scale → Rotate → Translate). offsetX /
-     *   offsetY 는 base 좌표 위 추가 이동량이므로 bounds 가 Y 평행 이동된 상태에서도 그
-     *   대로 적용 가능 (transform 자체는 평행 이동 보조량을 변경하지 않음).
-     * - [style] ([ImageStyle]) 은 좌표 무관 시각 속성 (테두리 + crop 영역).
-     *
-     * **inline 필드 보존**: [id] / [zOrder] / [body] / [mimeType] / [lod] / [transform] /
-     * [style] 모두 보존.
-     *
-     * [bounds] (RectEMU, Long) 산술은 Long 자연 처리.
-     *
-     * @param deltaY Y 방향 평행 이동량 (EMU). 양수 = 아래로, 음수 = 위로.
-     * @return 좌표가 평행 이동된 새 [ImageElement] (id / zOrder / body / mimeType / lod /
-     *         transform / style 보존).
-     */
-    override fun translatedY(deltaY: Long): ImageElement {
-        // bounds 산술 Long 자연 처리.
-        val translatedBounds = bounds.copy(
-            top = bounds.top + deltaY,
-            bottom = bounds.bottom + deltaY
-        )
-        return ImageElement(
-            id = id,
-            bounds = translatedBounds,
-            zOrder = zOrder,
-            body = body,
-            mimeType = mimeType,
-            lod = lod,
-            transform = transform,
-            style = style
-        )
-    }
-
-    /**
      * 겹침 층 값만 바꾼 [ImageElement] 반환 ([PageElement.withZOrder] override).
      *
      * [zOrder] 가 현재 값과 같으면 this 를 반환한다. 아니면 [id] / [bounds] / [body] /
@@ -149,8 +108,7 @@ class ImageElement(
      *
      * [bounds] 는 그대로 두고 [transform] offset 에만 누적한다. offset 은 스케일·회전 뒤에 더해지므로
      * 표시 rect([displayBoundsEmu])가 정확히 ([deltaX], [deltaY]) 만큼 옮겨진다. 나머지 필드는 모두
-     * 보존한다. [bounds] 자체를 옮기는 [translatedY](페이지 분할·결합의 좌표계 변환)와 달리 이동의
-     * 표현이며, 조작 중 이동(application rebuilder)과 용지 변경의 페이지 안 밀어 넣기
+     * 보존한다. 조작 중 이동(application rebuilder)과 용지 변경의 페이지 안 밀어 넣기
      * ([translatedIntoPage])가 함께 쓰는 단일 산출점이다.
      *
      * @param deltaX offset X 에 더할 이동량 (EMU).

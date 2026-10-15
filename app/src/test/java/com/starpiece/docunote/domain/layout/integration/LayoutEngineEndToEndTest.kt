@@ -90,18 +90,6 @@ class LayoutEngineEndToEndTest {
     }
 
     @Test
-    fun `layoutDocument with empty paragraph yields paragraphTopOffsets size matching paragraphs size`() {
-        val engine = newEngine()
-        val doc = Document.createEmpty()
-
-        engine.layoutDocument(doc)
-
-        val perm = doc.pages[0] as PermanentPage
-        val metric = engine.getBoundaryMetric(perm.id)
-        assertThat(metric!!.paragraphTopOffsets).hasSize(perm.flow.paragraphs.size)
-    }
-
-    @Test
     fun `layoutDocument is idempotent — second call produces same structure`() {
         val engine = newEngine()
         val doc = Document.createEmpty()

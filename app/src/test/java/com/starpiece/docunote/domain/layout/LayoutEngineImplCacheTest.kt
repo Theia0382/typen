@@ -240,8 +240,7 @@ class LayoutEngineImplCacheTest {
             pageId = pageId,
             contentArea = RectEMU(0, 0, 1_000_000, 1_000_000),
             lastFitParaIndex = 0,
-            lastFitCharInPara = 0,
-            paragraphTopOffsets = emptyList()
+            lastFitCharInPara = 0
         )
 
     /** [PageBoundaryCache.put] 의 산출 원본 인자용 — 이 파일의 LRU/무효화 시나리오는 원본
@@ -338,9 +337,9 @@ class LayoutEngineImplCacheTest {
     fun `PageBoundaryMetric data class equality compares all fields`() {
         val pId = PageId.generate()
         val area = RectEMU(0, 0, 100, 100)
-        val m1 = PageBoundaryMetric(pId, area, 1, 0, listOf(0))
-        val m2 = PageBoundaryMetric(pId, area, 1, 0, listOf(0))
-        val m3 = PageBoundaryMetric(pId, area, 2, 0, listOf(0))
+        val m1 = PageBoundaryMetric(pId, area, 1, 0)
+        val m2 = PageBoundaryMetric(pId, area, 1, 0)
+        val m3 = PageBoundaryMetric(pId, area, 2, 0)
 
         assertThat(m1).isEqualTo(m2)
         assertThat(m1).isNotEqualTo(m3)
@@ -352,8 +351,7 @@ class LayoutEngineImplCacheTest {
             pageId = PageId.generate(),
             contentArea = RectEMU(0, 0, 100, 100),
             lastFitParaIndex = -1,
-            lastFitCharInPara = 0,
-            paragraphTopOffsets = emptyList()
+            lastFitCharInPara = 0
         )
     }
 

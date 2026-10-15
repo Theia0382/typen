@@ -166,7 +166,7 @@ internal object LayoutEngineV2Fixtures {
      *
      * 이 구성(`smallPageSettings(heightEmu = 200_000L)` + `"P1".."P10"` + 단일
      * [com.starpiece.docunote.domain.document.model.PermanentPage])의 단일 진실 공급원이다 —
-     * `PromoteSplitMergeValidatorCrossCheckTest` / `AutoCreationValidatorCrossCheckTest` /
+     * `PromoteValidatorCrossCheckTest` / `AutoCreationValidatorCrossCheckTest` /
      * `AutoSaveOverflowPersistenceIntegrationTest` / `EditorEngineAddOverlayPromotionChainTest` /
      * `DefaultPageRendererAutoCreationParityTest` / `EphemeralIdSerializationRoundTripTest` /
      * `EphemeralIdCursorAbsorptionTest` / `LayoutEngineImplAutoCreationTest` /

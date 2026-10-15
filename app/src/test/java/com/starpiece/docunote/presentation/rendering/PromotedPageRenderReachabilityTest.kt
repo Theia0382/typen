@@ -38,7 +38,7 @@ import com.starpiece.docunote.TestBodies
  * # 오라클 규율
  *
  * fixture 구축(격상 산출 [com.starpiece.docunote.domain.document.model.Document] 생성)에만
- * 실 [LayoutEngineImpl] 을 사용한다 (`PromoteSplitMergeValidatorCrossCheckTest.kt:28-32`
+ * 실 [LayoutEngineImpl] 을 사용한다 (`PromoteValidatorCrossCheckTest` KDoc "오라클 규율"
  * 규율 승계). renderer 하네스의 [LayoutEngine] 은 기존 [DefaultPageRendererTest] 와 동일하게
  * relaxed mock + `lineLayoutRegistry` value-class 우회 stub 을 사용한다.
  *

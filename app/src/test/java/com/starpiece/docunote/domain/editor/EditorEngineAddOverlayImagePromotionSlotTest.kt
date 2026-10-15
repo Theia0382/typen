@@ -20,7 +20,7 @@ import org.junit.Test
  * # 오라클 규율
  *
  * 입력은 [MockTextMeasurement] + [MockSingleLineBreaker] 로 구동한 실 [LayoutEngineImpl]
- * 산출물만 사용한다 — 손조립 stub 금지 (`PromoteSplitMergeValidatorCrossCheckTest.kt:28-32`
+ * 산출물만 사용한다 — 손조립 stub 금지 (`PromoteValidatorCrossCheckTest` KDoc "오라클 규율"
  * 규율 승계). 하네스 문법은 `EditorEngineAddOverlayPromotionChainTest` 를 승계하되, 검증
  * 대상을 StrokeElement 축(부모 잔존 자식 개수)에서 이미지 축(슬롯 보존 리터럴 배열)으로
  * 옮긴다 — 두 축은 서로 다른 element 타입에 대한 서로 다른 관측이라 중복이 아니다.

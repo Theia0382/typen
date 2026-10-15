@@ -8,9 +8,7 @@ import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.Run
-import com.starpiece.docunote.domain.layout.exception.MergeFailureException
 import com.starpiece.docunote.domain.layout.exception.PromotionFailureException
-import com.starpiece.docunote.domain.layout.exception.SplitFailureException
 import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import com.starpiece.docunote.domain.layout.model.PageBoundaryMetric
@@ -30,7 +28,7 @@ import com.starpiece.docunote.domain.layout.model.VisualLineBounds
  *
  * # 책임
  *
- * 본 인터페이스는 layout-engine Spec §13.1 의 17 메서드(책임 H 의 페이지 표시 슬라이스 질의
+ * 본 인터페이스는 layout-engine Spec §13.1 의 14 메서드(책임 H 의 페이지 표시 슬라이스 질의
  * [computePageTextSlice] 와 run 폭 측정 질의 [measureRunsWidth] 포함)를 정의한다. 책임 영역
  * 매트릭스 (layout-engine Spec §1.2):
  *
@@ -41,8 +39,6 @@ import com.starpiece.docunote.domain.layout.model.VisualLineBounds
  * | C | EphemeralPage 자동 소멸 (Auto-Disposal — §5) | 구현 |
  * | D | Reflow (§6) | 구현 |
  * | E | 격상 (Promotion — §7) | 시그니처 + default body |
- * | F | 페이지 나누기 (Split — §8) | 시그니처 + default body |
- * | G | 페이지 합치기 (Merge — §9) | 시그니처 + default body |
  * | H | cursor / selection / Hit Test / 페이지 표시 슬라이스 / run 폭 측정 query (참고: layout-engine Spec §10 / §11 / §13.5) | 시그니처 + default body (시각 라인 질의 2종은 완전 본문) |
  * | J | PermanentPage 별 흐름 격리 (I-FP5 — §6.4) | 구현 |
  * | K | 3-tier 캐시 (§12) | 구현 |
@@ -58,12 +54,9 @@ import com.starpiece.docunote.domain.layout.model.VisualLineBounds
  *   - [resolveVerticalNeighbor]
  *   - [invalidateAllCaches]
  *
- * 책임 E/F/G/H 의 10 메서드는 interface default body 를 노출하며 [LayoutEngineImpl] 가 완전한
+ * 책임 E/H 의 7 메서드는 interface default body 를 노출하며 [LayoutEngineImpl] 가 완전한
  * 본문 override 를 보유한다. default body 의 fallback 정책은 null / emptyList / error / 0 이다:
  *   - [promote] (default body — `error` throw)
- *   - [split] (default body — `error` throw)
- *   - [merge] (default body — `error` throw)
- *   - [queryCursorPageLocalPosition] (default body — `null`)
  *   - [resolveCaretPosition] (default body — `null`)
  *   - [resolveSelectionBounds] (default body — `emptyList`)
  *   - [hitTestText] (default body — `null`)
@@ -71,15 +64,15 @@ import com.starpiece.docunote.domain.layout.model.VisualLineBounds
  *   - [computePageTextSlice] (default body — `null`)
  *   - [measureRunsWidth] (default body — `0L`)
  *
- * 본 10 메서드의 default body 정책 상세는 아래 "후속 기여 영역" 헤더 KDoc 참조.
+ * 본 7 메서드의 default body 정책 상세는 아래 "후속 기여 영역" 헤더 KDoc 참조.
  *
  * # Domain Layer 순수성
  *
  * 본 인터페이스 + 모든 시그니처 타입 (`Document` / `PageSettings` / `PageElement` / `PageId` / `ParagraphId`
  * / `RectEMU` / `PointEMU` / `ParagraphLineLayout` / `CaretPosition` / `SelectionFragment` /
  * `TextHitResult` / `PageBoundaryMetric` / `LayoutCacheConfig` / `PageTextSlice` /
- * `ParagraphSliceEntry` / `PromotionFailureException` / `SplitFailureException` /
- * `MergeFailureException` / `VerticalDirection` / `VisualLineBounds` / `VisualLineNeighbor` / `Run`)
+ * `ParagraphSliceEntry` / `PromotionFailureException` /
+ * `VerticalDirection` / `VisualLineBounds` / `VisualLineNeighbor` / `Run`)
  * 은 Domain Layer 위치 — `android.*` / `androidx.*` 의존 0.
  *
  * @see com.starpiece.docunote.domain.layout.LayoutEngineImpl
@@ -254,20 +247,20 @@ interface LayoutEngine {
      */
     fun invalidateAllCaches()
 
-    // ==================== 후속 기여 영역 (책임 E/F/G/H — default body) ====================
+    // ==================== 후속 기여 영역 (책임 E/H — default body) ====================
     //
-    // 본 영역의 10 메서드는 interface 의 default body 로 노출되며, [LayoutEngineImpl] 가 완전한
+    // 본 영역의 7 메서드는 interface 의 default body 로 노출되며, [LayoutEngineImpl] 가 완전한
     // 본문 override 를 보유합니다. default body 의 정책:
     //
     // 1. **runtime 진입 0 보존** — 모든 production 호출 site 는 [LayoutEngineImpl] 의 override
-    //    본문으로 진입합니다 (10 메서드 모두 [LayoutEngineImpl] 가 완전한 본문 override 보유).
+    //    본문으로 진입합니다 (7 메서드 모두 [LayoutEngineImpl] 가 완전한 본문 override 보유).
     //    본 default body 는 다음 시나리오에서만 진입 가능:
     //    - test stub 이 LayoutEngine 을 직접 구현하면서 의도적으로 일부 메서드를 override 하지
     //      않은 경우 (e.g. EditorEngineFixtures.kt 의 [internal class StubLayoutEngine])
     //    - 새 LayoutEngine 구현체가 부분 구현을 노출하는 경우
     //
     // 2. **fallback policy** (null-or-error 정책):
-    //    - **nullable return → null** : `queryCursorPageLocalPosition` / `resolveCaretPosition` /
+    //    - **nullable return → null** : `resolveCaretPosition` /
     //      `hitTestText` / `hitTestOverlay` / `computePageTextSlice` (빈 영역 hit = null —
     //      `computePageTextSlice` 의 null 은 Page 미발견 / EphemeralPage orphan 에 한정된다.
     //      `hitTestText` production
@@ -279,9 +272,8 @@ interface LayoutEngine {
     //      KDoc "라인 아래 clamp" 참조).
     //    - **List return → emptyList()** : `resolveSelectionBounds` (selection 활성 케이스의 단순
     //      합리적 무흠집 default — caller 는 emptyList 를 "selection 안 hit fragment 0" 으로 해석).
-    //    - **non-null Document / PromotionResult return → `error()` throw** : `promote`
-    //      (PromotionResult 반환) / `split` / `merge` (Document 반환) — mutation operation 의
-    //      silent no-op 회피 (caller 가 "atomic transaction 성공" 으로 오인 차단).
+    //    - **non-null PromotionResult return → `error()` throw** : `promote` — mutation
+    //      operation 의 silent no-op 회피 (caller 가 "atomic transaction 성공" 으로 오인 차단).
     //    - **Long 측정 질의 → 0** : `measureRunsWidth` (빈 입력·미구현 모두 0 — caller 는 0 을
     //      "측정 불가/빈 텍스트" 로 해석한다. 0 은 빈 텍스트의 실제 측정값과 구별되지 않으므로,
     //      본 default body 를 실측정 없이 그대로 두는 구현은 "측정 안 됨"과 "빈 텍스트"를
@@ -314,76 +306,6 @@ interface LayoutEngine {
         "LayoutEngine.promote default body invoked — LayoutEngineImpl override required " +
             "(mutation no-op 회피)."
     )
-
-    /**
-     * 페이지 나누기 (Split) atomic transaction — layout-engine Spec §8.3.
-     *
-     * 본문은 [LayoutEngineImpl] 가 보유. 본 default body 는 mutation operation 의 silent no-op
-     * 회피를 위해 `error` throw (위 정책 #2).
-     *
-     * @param document 입력 Document (불변, 외부 인스턴스 영향 0).
-     * @param permanentPageId 분할 대상 PermanentPage 의 PageId.
-     * @param splitParaIndex 분할 위치 paragraph 인덱스 (`P.flow.paragraphs` 안 0-based).
-     * @param splitOriginPageId cursor 가 표시되는 페이지 — 분할 대상 PermanentPage 자체이거나
-     *   그 자식 EphemeralPage (layout-engine Spec §8.1).
-     * @param cursorCharOffset cursor 의 paragraph 안 char offset — **경계 분할 정규형**: 값 0 은
-     *   anchor-origin 경계 분할(문단 시작 또는 끝)을 뜻하고, 그 외(> 0)는 anchor-origin
-     *   mid-paragraph 분할을 뜻한다(layout-engine Spec §8.1, §8.4). `splitOriginPageId` 가
-     *   자식 EphemeralPage(자식-origin)일 때는 이 정규형이 적용되지 않고 실 caret offset
-     *   그대로 전달된다 — overlay 분배 자체가 생략되므로 정규형 판별이 불요하다.
-     * @throws SplitFailureException atomic transaction 실패 시 (override 본문 정합).
-     * @throws IllegalStateException default body 진입 — override 누락 시 명시적 실패.
-     */
-    @Throws(SplitFailureException::class)
-    fun split(
-        document: Document,
-        permanentPageId: PageId,
-        splitParaIndex: Int,
-        splitOriginPageId: PageId,
-        cursorCharOffset: Int
-    ): Document = error(
-        "LayoutEngine.split default body invoked — LayoutEngineImpl override required " +
-            "(mutation no-op 회피)."
-    )
-
-    /**
-     * 페이지 합치기 (Merge) atomic transaction — spec §9.3.
-     *
-     * 본문은 [LayoutEngineImpl] 가 보유. 본 default body 는 mutation operation 의 silent no-op
-     * 회피를 위해 `error` throw (위 정책 #2).
-     *
-     * @throws MergeFailureException atomic transaction 실패 시 (override 본문 정합).
-     * @throws IllegalStateException default body 진입 — override 누락 시 명시적 실패.
-     */
-    @Throws(MergeFailureException::class)
-    fun merge(
-        document: Document,
-        anchorPermanentPageId: PageId,
-        mergedPermanentPageId: PageId
-    ): Document = error(
-        "LayoutEngine.merge default body invoked — LayoutEngineImpl override required " +
-            "(mutation no-op 회피)."
-    )
-
-    /**
-     * cursor 의 Page-local 좌표 query — spec §8.4.
-     *
-     * cursor (paragraphId / charOffset) 를 입력으로 [pageId] 의 Page-local EMU 좌표 반환. 본문은
-     * [LayoutEngineImpl] 가 보유.
-     *
-     * # default body fallback
-     *
-     * 본 default body 는 [PointEMU]? null 반환 (위 정책 #2 — nullable query 의 합리적
-     * 무흠집 default — caller 는 null 을 "좌표 매핑 불가" 로 해석).
-     *
-     * @return cursor 의 Page-local EMU 좌표, 또는 null (default body / 매핑 불가).
-     */
-    fun queryCursorPageLocalPosition(
-        document: Document,
-        pageId: PageId,
-        paragraphId: ParagraphId,
-        charOffset: Int
-    ): PointEMU? = null
 
     /**
      * caret 의 화면 좌표 query — spec §10.1.

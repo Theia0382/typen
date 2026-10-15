@@ -49,8 +49,7 @@ class PageBoundaryCacheFreshnessTest {
         pageId = pageId,
         contentArea = contentArea,
         lastFitParaIndex = 0,
-        lastFitCharInPara = 0,
-        paragraphTopOffsets = emptyList()
+        lastFitCharInPara = 0
     )
 
     @Test

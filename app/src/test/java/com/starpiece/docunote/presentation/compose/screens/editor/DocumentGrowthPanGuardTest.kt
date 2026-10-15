@@ -24,8 +24,8 @@ import org.robolectric.annotation.Config
  *
  * 실 [EditorScreenHost] 조립 위에서 2페이지 문서를 부팅하고, 첫 pan(pointerInput coroutine 을
  * 정상 gesture 1 회로 "가동"시키는 준비 동작 — 아래 "pre-fix RED 재현 절차" 참조) 이후
- * [EditorCommand.SplitPageAtCursor] dispatch(성장 fallback B —
- * [PageNavigationGuardHarness.buildGrowableDocument] KDoc 참조)로 3페이지로 성장시킨 뒤,
+ * [EditorCommand.InsertNewPageAfter] dispatch([PageNavigationGuardHarness.buildGrowableDocument]
+ * KDoc 참조)로 3페이지로 성장시킨 뒤,
  * 두 번째 pan(1-finger drag)이 성장 후 새 clamp 한계까지 도달하는지를
  * [EditorCanvasTestTags.CONTENT_ANCHOR] 의 `localToRoot` 실측 위치로 판정한다.
  *
@@ -45,11 +45,11 @@ import org.robolectric.annotation.Config
  * 별도로 가드한다). 아래 터치는 그 전체 hit-test 영역 안(content 폭 이내)에 놓는다 — 이 클래스의
  * 관심사는 hit-test 영역 자체가 아니라 문서 성장 후 pan 도달 **범위**다.
  *
- * 성장 dispatch(`SplitPageAtCursor`) 는 추종 write 를 **1 회** 유발한다(`editorViewModel
- * .setDocument` 단독으로는 anchor rootY 가 불변이나, 그 뒤 `SplitPageAtCursor` dispatch 프레임에서
+ * 성장 dispatch(`InsertNewPageAfter`) 는 추종 write 를 **1 회** 유발한다(`editorViewModel
+ * .setDocument` 단독으로는 anchor rootY 가 불변이나, 그 뒤 `InsertNewPageAfter` dispatch 프레임에서
  * rootY 가 1 px 넘게 이동한다) — 대형 up-swipe 최종 pan 은 이 write 의 유무·크기와 무관하게
  * 어느 출발점에서도 clamp 상한에 도달하므로 최종 단언은 불변이다. 아래 별도 leg 가 (a) 이 write 가
- * `SplitPageAtCursor` 귀속임(`setDocument` 단독 무변화) (b) 1 회로 정착하고 이후 idle 에서 추가
+ * `InsertNewPageAfter` 귀속임(`setDocument` 단독 무변화) (b) 1 회로 정착하고 이후 idle 에서 추가
  * drift 가 없음을 실측으로 봉인한다.
  *
  * # pre-fix RED 재현 절차 (DP8)
@@ -125,7 +125,7 @@ class DocumentGrowthPanGuardTest : BaseTest() {
 
         val anchorRootYPreGrowth = anchorRootY()
 
-        // 성장 구동 — cursor 를 성장 지점(P1A 끝)으로 옮긴 뒤 SplitPageAtCursor dispatch.
+        // 성장 구동 — cursor 를 page1(P1A 끝)로 옮긴 뒤 page1 뒤에 새 페이지를 삽입한다.
         //   pointerInput 4-key(R9/R17) 는 전혀 건드리지 않는다.
         editorViewModel.setDocument(
             fixture.document,
@@ -136,14 +136,14 @@ class DocumentGrowthPanGuardTest : BaseTest() {
         val anchorRootYPostSetDocument = anchorRootY()
         assertWithMessage(
             "setDocument(성장 커서 배치) 단독으로 anchor rootY 가 이동했다 — 성장 전=$anchorRootYPreGrowth, " +
-                "setDocument 후=$anchorRootYPostSetDocument. 아래 SplitPageAtCursor 귀속 leg 의 전제(다음 " +
+                "setDocument 후=$anchorRootYPostSetDocument. 아래 InsertNewPageAfter 귀속 leg 의 전제(다음 " +
                 "write 는 setDocument 가 아닌 dispatch 자체가 유발함)가 성립하려면 이 값이 불변이어야 한다"
         ).that(anchorRootYPostSetDocument.toDouble()).isWithin(0.01).of(anchorRootYPreGrowth.toDouble())
 
-        editorViewModel.dispatch(EditorCommand.SplitPageAtCursor)
+        editorViewModel.dispatch(EditorCommand.InsertNewPageAfter(fixture.growthAnchorPageId))
         composeTestRule.waitForIdle()
 
-        // 실발생 1 회 — SplitPageAtCursor dispatch 프레임이 추종 write 를 유발한다(클래스 KDoc
+        // 실발생 1 회 — InsertNewPageAfter dispatch 프레임이 추종 write 를 유발한다(클래스 KDoc
         //   "성장 dispatch 는 추종 write 를 1 회 유발한다"). 위 leg 가 setDocument 단독 무변화를
         //   확인했으므로 이 이동은 dispatch 자체에 귀속된다. 절대 좌표 리터럴(fixture 의존)이 아니라
         //   "의미 있는 크기의 이동이 실제로 발생했다"를 직접 잰다. 귀속 배제 논증(같은 프레임의 다른
@@ -156,30 +156,30 @@ class DocumentGrowthPanGuardTest : BaseTest() {
         //   `CenterTriggerDecision.shouldCenter` 의 `!userHasTransformed` 게이트가 차단한다. (3) 이 leg 는
         //   `pageJumpRequest` 를 전혀 dispatch 하지 않으므로 pageJump effect(`EditorCanvas.kt:670-692`)
         //   도 무발화다. 세 원이 모두 배제되므로 남는 것은 검증 대상인 추종 effect 뿐이다.
-        val anchorRootYPostSplit = anchorRootY()
+        val anchorRootYPostGrowth = anchorRootY()
         assertWithMessage(
-            "SplitPageAtCursor dispatch 가 추종 write 를 유발하지 않았다 — setDocument 후 anchor rootY=" +
-                "$anchorRootYPostSetDocument, dispatch 후 anchor rootY=$anchorRootYPostSplit. 클래스 KDoc " +
+            "InsertNewPageAfter dispatch 가 추종 write 를 유발하지 않았다 — setDocument 후 anchor rootY=" +
+                "$anchorRootYPostSetDocument, dispatch 후 anchor rootY=$anchorRootYPostGrowth. 클래스 KDoc " +
                 "서술(dispatch 프레임에서 1 px 넘게 이동)과 어긋난다. 이 leg 는 AC 자체가 아니라 현재 결선의 " +
                 "실측 봉인이다 — 추종 결선이 의도적으로 바뀌어(예: 추종 키 정제) write 가 더 이상 발생하지 " +
                 "않게 되면, 이 leg 와 클래스 KDoc 서술을 함께 갱신하라(회귀와 의도된 변경을 구분하기 위함)"
-        ).that(Math.abs(anchorRootYPostSplit - anchorRootYPostSetDocument).toDouble()).isGreaterThan(1.0)
+        ).that(Math.abs(anchorRootYPostGrowth - anchorRootYPostSetDocument).toDouble()).isGreaterThan(1.0)
 
         // 1 회 정착 — 추가 idle 프레임에서 더 이상 drift 하지 않는다(effect 가 반복 재발화하지
         //   않음을 실측으로 봉인).
         composeTestRule.waitForIdle()
         val anchorRootYAfterExtraIdle = anchorRootY()
         assertWithMessage(
-            "SplitPageAtCursor 의 추종 write 가 1 회로 정착하지 않고 추가 idle 프레임에서 계속 drift 했다 " +
-                "— dispatch 직후 anchor rootY=$anchorRootYPostSplit, 추가 idle 후 anchor rootY=" +
+            "InsertNewPageAfter 의 추종 write 가 1 회로 정착하지 않고 추가 idle 프레임에서 계속 drift 했다 " +
+                "— dispatch 직후 anchor rootY=$anchorRootYPostGrowth, 추가 idle 후 anchor rootY=" +
                 "$anchorRootYAfterExtraIdle"
-        ).that(anchorRootYAfterExtraIdle.toDouble()).isWithin(0.01).of(anchorRootYPostSplit.toDouble())
+        ).that(anchorRootYAfterExtraIdle.toDouble()).isWithin(0.01).of(anchorRootYPostGrowth.toDouble())
 
         // 전제 단언 — 성장 성공 (R17: RED 미관측이 (i)수리불요/(ii)성장미발생/(iii)4-key오염
         //   중 무엇인지 구분되게 한다).
         val grownDocument = editorViewModel.document.value
         assertWithMessage(
-            "전제 — SplitPageAtCursor dispatch 후 pages.size 가 3 미만이다 " +
+            "전제 — InsertNewPageAfter dispatch 후 pages.size 가 3 미만이다 " +
                 "(성장 실패, pages=${grownDocument.pages.size})"
         ).that(grownDocument.pages.size).isAtLeast(3)
 

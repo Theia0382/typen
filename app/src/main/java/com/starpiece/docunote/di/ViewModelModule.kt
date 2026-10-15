@@ -431,7 +431,7 @@ val viewModelModule = module {
  * [EditorEngineImpl] 을 등록합니다.
  *
  * # 의존성
- * - [LayoutEngine] — reflow / 격상 / Split / Merge / EphemeralPage 자동 생성·소멸 책임 위임
+ * - [LayoutEngine] — reflow / 격상 / EphemeralPage 자동 생성·소멸 책임 위임
  * - [UndoStack] — Undo / Redo snapshot LIFO 보관소 (default [DefaultUndoStack], buffering
  *   window 는 [CursorPolicy.insertBufferWindowMs] 로 구성)
  * - [Logger] — stale 명령 인자 pageId 가 폴백 경로로 흡수될 때의 관측 채널 (root Koin 의

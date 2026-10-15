@@ -116,49 +116,6 @@ class ShapeElement(
     }
 
     /**
-     * Y 축 평행 이동된 새 [ShapeElement] 반환 ([PageElement.translatedY] override).
-     *
-     * **평행 이동 대상 좌표** (Page-local 절대 EMU 좌표 보유):
-     * - [bounds] 의 `top` / `bottom` 만 [deltaY] 만큼 이동.
-     * - [geometry] 의 `vertices` / `controlPoints` 모든 점의 `y` 좌표를 [deltaY] 만큼 이동
-     *   ([ShapeGeometry.calculateBounds] 가 vertices 로 bounds 를 산출하는 구조에서
-     *   vertices 가 Page-local 절대 좌표임이 입증). [ShapeGeometry.translatedY] helper 사용.
-     *
-     * **bounds-geometry 동기화**: bounds 와 geometry 에 동일한 [deltaY] 를 병행 적용하므로
-     * I-SE1 invariant (bounds ≈ geometry.calculateBounds()) 가 자동 보존됩니다.
-     *
-     * **transform 보존 근거**: [transform] ([com.starpiece.docunote.domain.layout.model.ElementTransform])
-     * 은 base geometry 위에 적용되는 보조 affine 변환 (Scale → Rotate → Translate). offsetX /
-     * offsetY 는 base 좌표 위 추가 이동량이므로 base geometry / bounds 가 Y 평행 이동된
-     * 상태에서도 그대로 적용 가능 (transform 자체는 평행 이동 보조량을 변경하지 않음).
-     *
-     * **inline 필드 보존**: [id] / [zOrder] / [shapeType] / [style] / [transform] 모두 보존.
-     *
-     * [bounds] (RectEMU, Long) 및 [geometry] ([ShapeGeometry.translatedY] Long 시그니처)
-     * 모두 Long 자연 처리.
-     *
-     * @param deltaY Y 방향 평행 이동량 (EMU). 양수 = 아래로, 음수 = 위로.
-     * @return 좌표가 평행 이동된 새 [ShapeElement] (id / zOrder / shape 속성 보존).
-     */
-    override fun translatedY(deltaY: Long): ShapeElement {
-        // bounds / geometry 모두 Long 자연 처리.
-        val translatedBounds = bounds.copy(
-            top = bounds.top + deltaY,
-            bottom = bounds.bottom + deltaY
-        )
-        val translatedGeometry = geometry.translatedY(deltaY)
-        return ShapeElement(
-            id = id,
-            bounds = translatedBounds,
-            zOrder = zOrder,
-            shapeType = shapeType,
-            geometry = translatedGeometry,
-            style = style,
-            transform = transform
-        )
-    }
-
-    /**
      * 겹침 층 값만 바꾼 [ShapeElement] 반환 ([PageElement.withZOrder] override).
      *
      * [zOrder] 가 현재 값과 같으면 this 를 반환한다. 아니면 [id] / [bounds] / [shapeType] /
@@ -185,8 +142,7 @@ class ShapeElement(
      *
      * [bounds]·[geometry] 는 그대로 두고 [transform] offset 에만 누적한다. offset 은 스케일·회전 뒤에
      * 더해지므로 표시 rect([displayBoundsEmu])가 정확히 ([deltaX], [deltaY]) 만큼 옮겨진다. 나머지 필드는
-     * 모두 보존한다. [bounds]·[geometry] 자체를 옮기는 [translatedY](페이지 분할·결합의 좌표계 변환)와
-     * 달리 이동의 표현이며, 조작 중 이동(application rebuilder)과 용지 변경 · 도형 그리기 확정의 페이지 안
+     * 모두 보존한다. 조작 중 이동(application rebuilder)과 용지 변경 · 도형 그리기 확정의 페이지 안
      * 밀어 넣기([translatedIntoPage])가 함께 쓰는 단일 산출점이다.
      *
      * @param deltaX offset X 에 더할 이동량 (EMU).

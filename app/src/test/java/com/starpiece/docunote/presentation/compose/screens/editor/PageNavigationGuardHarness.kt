@@ -338,15 +338,13 @@ internal object PageNavigationGuardHarness {
     }
 
     /**
-     * 2-페이지 문서 + 성장 [Cursor] — [com.starpiece.docunote.domain.editor.EditorCommand.SplitPageAtCursor]
-     * 1 회 dispatch 로 3-페이지로 성장한다(텍스트 측정 비의존, `EditorInputLayer` 의 `pointerInput` key 는
-     * 바뀌지 않는다).
+     * 2-페이지 문서 + 성장 anchor — [com.starpiece.docunote.domain.editor.EditorCommand.InsertNewPageAfter]
+     * `([growthAnchorPageId])` 1 회 dispatch 로 3-페이지로 성장한다(텍스트 측정 비의존,
+     * `EditorInputLayer` 의 `pointerInput` key 는 바뀌지 않는다).
      *
-     * page1 은 2 개 단락(`P1A`/`P1B`)을 가지며 [growthCursor] 를 `P1A` 끝(paragraph 경계, `charOffset
-     * == paragraphLength`)에 둔다 — `executeSplitPageAtCursor` 의 "paragraph 끝" 분기가
-     * `splitParaIndex = cursorParaIndexInAnchor + 1 = 1` 을 산출해 anchor(page1, [P1A,P1B])를
-     * `[P1A]`(page1 id 승계) / `[P1B]`(신규 PermanentPage) 로 split 한다 — split 으로 생기는 신규
-     * PermanentPage 도 anchor 의 [pageSettings] 를 그대로 승계하므로 3 페이지 모두 동일 기하다.
+     * 새 PermanentPage 는 anchor(page1)의 `pageSettings` 를 그대로 승계해 3 페이지 모두 동일 기하이고,
+     * 커서는 새 페이지 첫 문단 offset 0 으로 옮겨진다(`executeInsertNewPageAfter`). [growthCursor] 는
+     * page1 의 `P1A` 끝(paragraph 경계)을 가리킨다 — 성장 전 커서를 page1 에 두는 준비 입력이다.
      */
     fun buildGrowableDocument(): GrowableFixture {
         val page0 = page(paragraph("page0"))
@@ -355,56 +353,25 @@ internal object PageNavigationGuardHarness {
         val page1 = page(p1a, p1b)
         val document = Document(id = DocumentId.generate(), pages = listOf(page0, page1), metadata = null)
         val growthCursor = Cursor(paragraphId = p1a.id, charOffset = p1a.textLength())
-        return GrowableFixture(document, growthCursor)
+        return GrowableFixture(document, growthCursor, growthAnchorPageId = page1.id)
     }
 
-    data class GrowableFixture(val document: Document, val growthCursor: Cursor)
-
-    /**
-     * [buildGrowableDocument] 와 동형이나 **split 대상이 page0(항상 viewport 최상단, pan 불필요)**
-     * 이다 — 성장 페이지 탭 → 커서 가드가 [buildGrowableDocument] 를 그대로 쓰면, 신규 page 가
-     * page1 자리(뒤쪽)에 생겨 pan 으로만 도달 가능해 pan 도달 범위 가드의 stale clamp 증상과
-     * 뒤섞인다(pan 도달 범위 오라클이 탭 → 커서 오라클을 대신하지 못한다). page0 을 split 대상으로
-     * 두면 신규 page(`P0B`) 의 content 범위(`[PAGE_HEIGHT_PX, 2×PAGE_HEIGHT_PX)`)의 위쪽 일부가
-     * 초기 fit 배치(첫 page 세로 중앙)만으로 이미 화면 안에 들어와 — pan 을 전혀 거치지 않고
-     * hit-test staleness 만 단독으로 관측할 수 있다.
-     *
-     * page1(`plainPage`) 은 성장과 무관한 고정 anchor — growth 이후 cursor 를 그 페이지로
-     * 명시 리셋해([Cursor] 재구성), split 이 자동으로 부여하는 cursor(editor Spec §8.4.3, `P0B` 로 자동
-     * 이동)와 탭이 실제로 부여하는 cursor 를 구별한다(vacuous 매치 차단).
-     */
-    fun buildFrontSplitGrowableDocument(): FrontSplitGrowableFixture {
-        val p0a = paragraph("P0A")
-        val p0b = paragraph("P0B")
-        val page0 = page(p0a, p0b)
-        val plainPage = page(paragraph("page1"))
-        val document = Document(id = DocumentId.generate(), pages = listOf(page0, plainPage), metadata = null)
-        val growthCursor = Cursor(paragraphId = p0a.id, charOffset = p0a.textLength())
-        val resetCursor = Cursor(paragraphId = plainPage.flow.paragraphs.first().id, charOffset = 0)
-        return FrontSplitGrowableFixture(document, growthCursor, resetCursor)
-    }
-
-    data class FrontSplitGrowableFixture(
-        val document: Document,
-        val growthCursor: Cursor,
-        val resetCursor: Cursor
-    )
+    data class GrowableFixture(val document: Document, val growthCursor: Cursor, val growthAnchorPageId: PageId)
 
     /**
      * 3-페이지 문서 — [EditorCommand.DeletePage][com.starpiece.docunote.domain.editor.EditorCommand.DeletePage]
-     * 1 회 dispatch 로 2-페이지로 축소한다 — [GrowthPageTapCursorGuardTest] 가 `SplitPageAtCursor`
-     * 대신 `DeletePage` 를 구동기로 쓰는 fixture.
+     * 1 회 dispatch 로 2-페이지로 축소한다 — [GrowthPageTapCursorGuardTest] 가 `DeletePage` 를
+     * 구동기로 쓰는 fixture.
      *
      * `[page0(P0A), victim(Victim), page1(P1A)]` 순서로 배치한다. [victimCursor] 는 `victim` 의
      * 유일 문단을 가리킨다 — 커서가 지워지는 `victim` 안이라 `DeletePage(victim)` 뒤 커서가 승계
      * 페이지로 옮겨진다. `victim` 삭제(무자식 단순 제거) 후 `page1` 은 자기 id 를 유지한 채
      * `victim` 이 차지하던 content 범위(`[PAGE_HEIGHT_PX, 2×PAGE_HEIGHT_PX)`)로 슬라이드한다 —
-     * 이 위치 이동이 [buildFrontSplitGrowableDocument] 의 성장 축과 대칭인 축소 축(shrink)이다.
+     * 페이지 수 변화의 축소 축(shrink)이다.
      *
      * 커서가 지워지는 페이지 안에 있으면 `DeletePage` 가 삭제 직후 커서를 승계 페이지(`page1`) 첫
      * 문단으로 옮기므로(이 fixture 가 그 경우 — [EditorEngineImpl] `executeDeletePagePermanent`), [resetCursor](`page0` 소속)로 명시
-     * 리셋해야 vacuous 매치를 차단할 수 있다 — [buildFrontSplitGrowableDocument] 의 "커서
-     * vacuous 매치 차단" 과 같은 방식.
+     * 리셋해야 탭이 아닌 삭제가 둔 커서와 우연히 일치하는 vacuous 매치를 차단할 수 있다.
      */
     fun buildFrontDeleteShrinkableDocument(): FrontDeleteShrinkableFixture {
         val p0a = paragraph("P0A")

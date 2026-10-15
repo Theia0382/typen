@@ -228,9 +228,6 @@ class LayoutEngineImplIsolationTest {
         assertThat(p2Metric).isNotNull()
         assertThat(p1Metric!!.pageId).isEqualTo(p1.id)
         assertThat(p2Metric!!.pageId).isEqualTo(p2.id)
-        // paragraphTopOffsets size 는 각자 paragraph 수와 일치
-        assertThat(p1Metric.paragraphTopOffsets).hasSize(3)
-        assertThat(p2Metric.paragraphTopOffsets).hasSize(2)
     }
 
     // ============================================================

@@ -23,7 +23,7 @@ import com.starpiece.docunote.domain.layout.model.SelectionFragment
  *
  * 단일 [EditorCommand] dispatch = 단일 transaction 입니다. 한 transaction 안에서:
  *   1. 모델 변경 (Document 의 새 인스턴스 산출)
- *   2. [LayoutEngine] 호출 (격상 / Split / Merge / reflow / EphemeralPage 자동 생성·소멸)
+ *   2. [LayoutEngine] 호출 (격상 / reflow / EphemeralPage 자동 생성·소멸)
  *   3. cursor / selection 재매핑 (PageId / paragraphId / charOffset 보정)
  *   4. UndoStack snapshot 적재 (buffering window — [CursorPolicy.insertBufferWindowMs] 정합)
  *
@@ -56,7 +56,7 @@ interface EditorEngine {
      * 단일 사용자 액션 = 단일 transaction (Editor spec §13.1). 본 메서드는 다음 4 단계를
      * atomic 하게 수행합니다:
      *   1. [command] 에 따른 모델 변경 (새 [Document] 인스턴스 산출).
-     *   2. [LayoutEngine] 호출 — 격상 / Split / Merge / reflow / EphemeralPage 자동 생성·소멸.
+     *   2. [LayoutEngine] 호출 — 격상 / reflow / EphemeralPage 자동 생성·소멸.
      *   3. cursor / selection 재매핑 — PageId / paragraphId / charOffset 보정.
      *   4. UndoStack snapshot 적재 — buffering window 정합.
      *
