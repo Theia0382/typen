@@ -949,7 +949,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
     }
 
     // ============================================================
-    // L16 / L17 — DOCUNOTE-242 병합 시점 교차 결함 (D26 / D27)
+    // L16 / L17 — DOCUNOTE-242 병합 시점 교차 결함 (long-press 커서 배치 · 선택 활성 프레임)
     // ============================================================
 
     /**
@@ -1019,7 +1019,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
 
         val outcome = editorViewModel.lastOutcome.value
         assertWithMessage(
-            "전제(판별력) — 글자 밖 long-press 가 WordAbsentCaretPlaced 로 귀결돼야 규칙 7(D27)이" +
+            "전제(판별력) — 글자 밖 long-press 가 WordAbsentCaretPlaced 로 귀결돼야 규칙 7 이" +
                 " 이 leg 을 가리지 않는다. 실측 outcome=$outcome"
         ).that(outcome).isEqualTo(ExecutionOutcome.WordAbsentCaretPlaced)
         assertWithMessage("전제(판별력) — 선택이 collapsed 여야 규칙 7 이 발화할 수 없다")

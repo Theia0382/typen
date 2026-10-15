@@ -167,7 +167,7 @@ class ImeBufferGuardsTest {
     }
 
     @Test
-    fun `HG-8 - 순수 삽입 + 기대 불일치는 건전(D7)`() {
+    fun `HG-8 - 순수 삽입 + 기대 불일치는 건전`() {
         val span = ImeEditSpan(prefixLength = 3, removedText = "", insertedText = "ㄱ", suffixLength = 0)
         val expectation = ImeModelExpectation(Cursor(p1, 3), 1L)
         val observation = ImeModelObservation(Cursor(p2, 0), 5L, "abc", IME_PRECEDING_TEXT_WINDOW)

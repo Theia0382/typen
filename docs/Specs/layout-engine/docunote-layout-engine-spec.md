@@ -150,6 +150,7 @@ LayoutEngine 의 **출력**은 새 `Document` 인스턴스입니다 (Page 추가
 | `Document.findParentPermanentPage(pageId)` — 자식 EphemeralPage 의 부모 검색 | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) | `app/src/main/java/com/starpiece/docunote/domain/document/DocumentLookups.kt:findParentPermanentPage` |
 | `PageSize.toRectEMU()` — page bounds `(0, 0, widthEmu, heightEmu)` 산식 (적중 게이트의 `∩ page bounds` 항, §11.1 — 렌더의 텍스트 clip 과 같은 산식) | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt:toRectEMU` |
 | `DocumentValidator.validate(document)` — staged Document 의 모델 invariant 통합 검증 | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) | `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt:validate` |
+| `splitRunsAtCharOffset(runs, charOffset, boundary)` · `RunSplitBoundary` — 격상 문단 범위 추출(§7.2 Step 1)의 Run 분할 산식. 서로게이트 쌍을 보존하도록 `RunSplitBoundary.SurrogatePairSafe` 로 부른다([ADR-0259](/Decisions/ADR-0259-Run분할산식은공용함수하나가맡고서로게이트경계보정은호출자가경계정책인자로고른다)) | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §10.1 | `app/src/main/java/com/starpiece/docunote/domain/document/RunSplit.kt:splitRunsAtCharOffset` · `app/src/main/java/com/starpiece/docunote/domain/document/RunSplit.kt:RunSplitBoundary` |
 | `ITextMeasurement` 구현 (텍스트 폭·높이·baseline·breakText) | Presentation Layer 구현체 — 전담 Spec 없음 | `app/src/main/java/com/starpiece/docunote/presentation/layout/AndroidTextMeasurement.kt:AndroidTextMeasurement` |
 | `ILineBreaker` 구현 (줄 분할) | Presentation Layer 구현체 — 전담 Spec 없음 | `app/src/main/java/com/starpiece/docunote/presentation/layout/AndroidLineBreaker.kt:AndroidLineBreaker` |
 | `Logger` (경고 채록 · 시각 라인 이웃 해상 진단 채록, 기본 `NoOpLogger`) | [Foundation Spec](/Specs/foundation/docunote-foundation-spec) §2.1 · §5.1 | `app/src/main/java/com/starpiece/docunote/domain/common/logging/Logger.kt:Logger` |
@@ -796,7 +797,7 @@ fun promote(
 
 **preceding 자식 flowRange 재정렬은 생략할 수 없습니다** — Step 1 의 split 으로 paragraph 인스턴스가 바뀐 영역에서는 격상 대상 직전 자식의 `endParaIndex` / `endCharInPara` 가 새 부모 paragraphs 기준으로 어긋납니다. `recalibrateChildFlowRange` (`app/src/main/java/com/starpiece/docunote/domain/layout/engine/PagePromotion.kt:recalibrateChildFlowRange`) 가 end 측만 정규화하며 (자식의 `endCharInPara` 가 새 paragraph 의 텍스트 길이와 같으면 `(endParaIndex + 1, 0)` 으로 승격, 작으면 보존, 크면 보존한 채 Step 6 검증에 위임), start 측은 보존합니다.
 
-**단계별 코드 대응** (`app/src/main/java/com/starpiece/docunote/domain/layout/engine/PagePromotion.kt` 안 심볼 — Step 1 의 추출은 `app/src/main/java/com/starpiece/docunote/domain/layout/engine/ParagraphRangeSplitter.kt`, Step 7 의 reflow 는 `app/src/main/java/com/starpiece/docunote/domain/layout/engine/FlowPagination.kt`):
+**단계별 코드 대응** (`app/src/main/java/com/starpiece/docunote/domain/layout/engine/PagePromotion.kt` 안 심볼 — Step 1 의 추출은 `app/src/main/java/com/starpiece/docunote/domain/layout/engine/ParagraphRangeSplitter.kt` — 그 안의 Run 분할은 공용 산식 `app/src/main/java/com/starpiece/docunote/domain/document/RunSplit.kt:splitRunsAtCharOffset` 을 `RunSplitBoundary.SurrogatePairSafe` 로 부른다, Step 7 의 reflow 는 `app/src/main/java/com/starpiece/docunote/domain/layout/engine/FlowPagination.kt`):
 
 | Step | 내용 | 심볼 |
 |------|------|------|
@@ -811,7 +812,7 @@ fun promote(
 `extractCharRangeWithParagraphSplit(paragraphs, flowRange)` 는 `Triple(extractedParagraphs, paragraphsForP, splitInfo)` 를 반환합니다.
 
 - **경계 정렬 케이스** (`startCharInPara == 0`, `endCharInPara == 0`): split 생략. `extractedParagraphs = paragraphs.subList(startParaIndex, endParaIndex)`, `paragraphsForP = paragraphs.subList(0, startParaIndex) + paragraphs.subList(endParaIndex, paragraphs.size)`, `splitInfo = ParagraphSplitInfo.empty()`.
-- **경계 비정렬 케이스**: 경계가 paragraph 가운데인 쪽을 split 합니다. split 결과 paragraph 에는 새 ParagraphId 가 발급되고 `runs` 도 char offset 기준으로 분할되며 (새 RunId 발급으로 I-D8 유지), 원본 ParagraphId → 분할 결과 ParagraphId 매핑이 `splitInfo.splitMappings` 에 기록됩니다. surrogate pair 한가운데의 분할 위치는 한 칸 후퇴 보정됩니다 (`app/src/main/java/com/starpiece/docunote/domain/layout/engine/ParagraphRangeSplitter.kt:adjustForSurrogatePair`).
+- **경계 비정렬 케이스**: 경계가 paragraph 가운데인 쪽을 split 합니다. split 결과 paragraph 에는 새 ParagraphId 가 발급되고 `runs` 도 char offset 기준으로 분할되며 (새 RunId 발급으로 I-D8 유지), 원본 ParagraphId → 분할 결과 ParagraphId 매핑이 `splitInfo.splitMappings` 에 기록됩니다. surrogate pair 한가운데의 분할 위치는 공용 Run 분할 산식의 `RunSplitBoundary.SurrogatePairSafe` 경계로 한 칸 후퇴 보정됩니다 (`app/src/main/java/com/starpiece/docunote/domain/document/RunSplit.kt:adjustForSurrogatePair`).
 
 promote 경로에서는 넓힌 범위가 `endCharInPara = 0` 을 강제하므로 **끝 경계 split 이 발생하지 않습니다** — 분할은 언제나 시작 경계 한쪽뿐입니다. 격상이 원래 끝 경계에서 문단을 자르지 않으므로 격상 전후로 끝 문단의 표시량이 달라지지 않습니다 ([ADR-0030](/Decisions/ADR-0030-격상산출물의배치와읽기순서보존계약)). helper 자체의 양쪽 split 분기는 promote 가 아닌 직접 호출 경로에서만 도달하며, 그 축은 `ParagraphRangeSplitterTest` 가 봉인합니다.
 
@@ -1707,6 +1708,7 @@ interface ILineBreaker {
 | [ADR-0169](/Decisions/ADR-0169-리사이즈crop벽따라미끄러짐의축기준1D풀이와튐없음보장) | 리사이즈·crop 의 벽 따라 미끄러짐 — 벽 쪽으로 미는 성분만 멈추는 축 기준 1D 풀이와 튐 없음 보장 | §19.3 `wallSlideDelta` · §19.4 `solveAxisLine` · §19.5 `limitMove` 의 근거 — 허용 영역으로의 2D 투영([ADR-0167](/Decisions/ADR-0167-리사이즈crop벽따라미끄러짐과허용영역2D투영), 대체됨)을 한 성분만 멈추는 축 선 위 1D 풀이로 바꾸고, 접촉 동안 멈출 성분 고정 · 모서리 정지 · 직전 결과에서 이어가기 · 이동 한도로 튐 없음을 보장한 결정. 대가로 결과가 드래그 경로에 의존한다 |
 | [ADR-0171](/Decisions/ADR-0171-crop벽따라미끄러짐의단일규칙적용과원본끝포화의창산식소유) | crop 벽 따라 미끄러짐의 단일 규칙 적용 — 원본 끝 포화는 crop 창 산식이 맡는다 | §19.3 의 허용 영역에 crop 전용 제약이 없고 crop 도 같은 절차로 풀리는 근거(ADR-0169 의 crop 세 갈래 부분 대체) · §19.5 뒤처짐 서술의 크기와 벽 이탈 조건 |
 | [ADR-0168](/Decisions/ADR-0168-배치판정입력의잉크경계와선폭반영) | 배치 판정 입력의 잉크 경계와 선 폭 반영 | §19 의 판정 입력이 표시 rect 가 아니라 잉크 경계(`inkBoundsEmu`)인 근거 — 산식은 사각형만 받아 그대로다 |
+| [ADR-0259](/Decisions/ADR-0259-Run분할산식은공용함수하나가맡고서로게이트경계보정은호출자가경계정책인자로고른다) | Run 분할 산식은 공용 함수 하나가 맡고 서로게이트 경계 보정은 호출자가 경계 정책 인자로 고른다 | §2.3 Outbound 의 공용 Run 분할 행과 §7.2 Step 1 문단 범위 추출의 Run 분할 — 산식은 모델 모듈의 공용 함수이고 격상 쪽은 서로게이트 쌍 보존 경계를 고른다 |
 
 ---
 

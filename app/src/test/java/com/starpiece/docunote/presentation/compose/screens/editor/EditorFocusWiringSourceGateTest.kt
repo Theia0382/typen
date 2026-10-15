@@ -33,7 +33,7 @@ class EditorFocusWiringSourceGateTest {
     private val imeSessionSource: String by lazy { File(IME_SESSION_SOURCE_PATH).readText() }
 
     /**
-     * claim 카운터가 재획득 결선(D1)의 인자로 실제 전달된다 — 두 홉이다: 화면이 IME 결선 효과 열([ImeSessionEffects])에
+     * claim 카운터가 조건부 재획득 결선의 인자로 실제 전달된다 — 두 홉이다: 화면이 IME 결선 효과 열([ImeSessionEffects])에
      * claim SSoT 값과 focus 상태를 넘기고, 효과 열이 그 인자를 재획득 결선에 그대로 넘긴다.
      */
     @Test
@@ -76,7 +76,7 @@ class EditorFocusWiringSourceGateTest {
             .containsMatch("""imeHasFocus\s*=\s*imeHasFocus""")
     }
 
-    /** 조상 preview 키 결선(D2)이 판정 SSoT 호출을 인자로 넘긴다. */
+    /** 조상 preview 키 결선(focus-aware 키 pass-through)이 판정 SSoT 호출을 인자로 넘긴다. */
     @Test
     fun previewKeyWiringComputesEditableFieldFocusedFromTheSsotPredicate() {
         // 길이 상한은 "인자 목록보다 넉넉히" 만 만족하면 된다 — 닫는 괄호 들여쓰기 앵커

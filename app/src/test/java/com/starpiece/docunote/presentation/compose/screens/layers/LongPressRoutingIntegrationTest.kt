@@ -162,15 +162,15 @@ class LongPressRoutingIntegrationTest : BaseTest() {
     }
 
     // =============================================================
-    // TC-F2b — 빈 영역 long-press (선택 상태) → element 해제 + 단어 선택 (D18, P9 철회)
+    // TC-F2b — 빈 영역 long-press (선택 상태) → element 해제 + 단어 선택
     // =============================================================
 
     @Test
-    fun `TC-F2b 선택 상태 빈 영역 long-press — resolveHit TextWithElementSelected → Timeout ElementDeselect+TextLongPress 순서 방출 (D18)`() = runTest {
+    fun `TC-F2b 선택 상태 빈 영역 long-press — resolveHit TextWithElementSelected → Timeout ElementDeselect+TextLongPress 순서 방출`() = runTest {
         // 선택된 shape 가 있고 탭점이 element body 밖(self-hit containsBody false + hitTestOverlay
-        // null) → resolveHit 가 TextWithElementSelected(D18). SingleTouch + Timeout 전이에서
+        // null) → resolveHit 가 TextWithElementSelected. SingleTouch + Timeout 전이에서
         // [ElementDeselect, TextLongPress] 를 순서대로 방출해 element 해제 후 단어 선택으로 흐름을
-        // 입증한다(P9 철회 — 선택 상태 long-press 는 더 이상 no-op 이 아니다).
+        // 입증한다(선택 상태 long-press 는 no-op 이 아니다).
         val shape = shapeAt(0, 0, 1_000_000, 1_000_000)
         documentFlow.value = documentWith(listOf(shape))
         // bounds(0,0~1000000,1000000) 밖 점 — containsBody false + 모든 handle 반경 밖 + body miss.

@@ -30,7 +30,7 @@ import org.junit.Test
  *   → `NoOp`.
  * - Undo 정책 — 두 명령 모두 UndoStack push 0 (G-UNDO1 / G-UNDO2).
  *
- * `EditorEngineImplBufferableTest` 가 `isBufferable` 자체의 false 반환을 별도 검증한다.
+ * `EditorEngineImplBufferableTest` 가 명령 속성 `traits().bufferable` 의 false 를 별도 검증한다.
  */
 class EditorEngineImplSelectWordAtTest {
 
@@ -436,8 +436,8 @@ class EditorEngineImplSelectWordAtTest {
     /**
      * G-UNDO1 — `CollapseSelection` 은 Document 를 변경하지 않으므로 Undo 대상이 아니다.
      *
-     * **guard-first**: `shouldRecordUndo` 의 exempt 분기(`is EditorCommand.SelectWordAt,
-     * EditorCommand.CollapseSelection -> return false`)를 등록하기 전에는 이 명령의
+     * **guard-first**: 명령 속성의 Undo 기록 제외(`traits()` 의 `recordsUndo = false` — SelectWordAt ·
+     * CollapseSelection 포함)가 없으면 이 명령의
      * `Success` outcome 이 outcome-기반 when 의 `Success -> true` 로 떨어져 push 된다 —
      * 이 테스트가 그 RED 를 관측했다 (Stage Worklog 에 RED 출력 기록).
      */

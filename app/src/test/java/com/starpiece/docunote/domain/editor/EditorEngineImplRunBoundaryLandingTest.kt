@@ -21,7 +21,7 @@ import org.junit.Test
  * - **T38** — 2 Run 경계에서 override 없는 삽입은 직전(bold) Run 에 착지한다.
  * - **T39** — IME `Replace`(Backspace + 재입력) 연쇄에서도 착지 Run 이 유지된다.
  * - **T40** — [com.starpiece.docunote.domain.document.findRunIndexAtOffset] 과
- *   `insertIntoParagraph` 착지의 등가 — 도달 가능 fixture 7종. 경계 정책 자체의 판별력은
+ *   `ParagraphRunEdits.insert` 착지의 등가 — 도달 가능 fixture 7종. 경계 정책 자체의 판별력은
  *   T38·T39·T41 이 소유하며, 본 테스트는 두 지점이 같은 함수 위에 서 있는지의 수렴
  *   배선을 가드한다.
  * - **T62(계측 로그)** — 착지 서식 계측 로그 1행(삽입 텍스트 원문 미포함).

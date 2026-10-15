@@ -63,8 +63,7 @@ import com.starpiece.docunote.domain.document.body.MemoryBodyStore
  *
  * # PDF 검증 도구
  *
- * Android Framework `PdfRenderer` (API 21+) — 의존성 0, 페이지 수 + Bitmap 렌더 가능
- * (Planning §8 사용자 결정).
+ * Android Framework `PdfRenderer` (API 21+) — 의존성 0, 페이지 수 + Bitmap 렌더 가능.
  *
  * # DevContainer 제약
  *
@@ -586,7 +585,7 @@ class PdfExporterInstrumentedTest {
      * - 단일 단락 문서 → export 성공 + pageCount == 1
      * - 첫 페이지의 비-흰색 표본 비율 > [GLYPH_INK_MIN_RATIO] (글리프 정상 렌더)
      *
-     * # 의의 (D5)
+     * # 의의
      *
      * PDF 경로는 페이지 루프가 페이지마다 새 Canvas 를 page-local origin 그대로 사용하므로
      * (별도 translate 없음), 1 페이지 문서 콘텐츠 (0..pageHeightPx) 가 캔버스 영역과 정확히
@@ -726,11 +725,10 @@ class PdfExporterInstrumentedTest {
      *
      * # 본 helper 의 위치
      *
-     * 11 @Test 가 공유하는 단일 Document fixture 진입점입니다. v1 의 `Document().apply { ... }`
-     * mutator chain (`Document` / `Section` / `Paragraph` no-arg + `addElement` / `addParagraph` /
-     * `addSection`) 영역을 v2 immutable ctor (`PermanentPage` + `TextFlow` + `Paragraph(id, format, runs)`)
-     * 로 정정합니다. 호출 site (11 testcase) 의 호출 형태는 변경 0 — 본 helper 내부 정정만으로
-     * cluster D-cluster-6=A (호출 site 변경 최소) 정합.
+     * 단락 텍스트로 문서를 만드는 테스트들이 공유하는 Document fixture 진입점입니다(빈 A4 문서만
+     * 쓰는 테스트는 [Document.createEmpty] 를 직접 씁니다). 호출 site 는 단락 텍스트 목록만 넘기고,
+     * immutable 생성자(`PermanentPage` + `TextFlow` + `Paragraph(id, format, runs)`) 조립은 이
+     * helper 가 맡습니다.
      *
      * # PageSettings 기본값
      *
@@ -805,7 +803,7 @@ class PdfExporterInstrumentedTest {
     /**
      * PEI-PAGE-1 헬퍼: 특정 페이지를 비트맵으로 렌더 후 단순 픽셀 hash 반환.
      *
-     * # 의도 (Planning §5.3 D3 옵션 A)
+     * # 의도 (페이지별 픽셀 hash 비교)
      *
      * 기존 버그 시 모든 PDF page 의 콘텐츠가 동일하므로 hash 도 동일.
      * fix 후 페이지별 콘텐츠가 다르면 hash 도 달라야 한다.

@@ -47,7 +47,7 @@ import com.starpiece.docunote.testImage
 /**
  *   — `LayoutEngineImpl.hitTestText` + `hitTestOverlay` 단위 테스트.
  *
- * # 검증 매트릭스 (Planning §5.1 Case C1 ~ C7)
+ * # 검증 매트릭스 (C1 ~ C7)
  *
  * | # | 시나리오 | 검증 항목 |
  * |---|---------|----------|
@@ -873,7 +873,6 @@ class LayoutEngineImplHitTestTest {
     }
 
     // =============================================================
-    //    (D8 = C, -6 = A)
     //   hitTestOverlay 반열림 본문 경계 좌표 회귀 testcase
     //
     // C13: right / bottom 경계 좌표 → 제외 (open boundary)
@@ -1077,9 +1076,9 @@ class LayoutEngineImplHitTestTest {
     }
 
     // =============================================================
-    // TC-IMG — hitTestOverlay transform-aware (Image 동형, D4)
+    // TC-IMG — hitTestOverlay transform-aware (Image 동형)
     //
-    // type-dispatch 가 ImageElement 도 자동 포함함을 입증 (D2 가 type 무관 단일 지점).
+    // type-dispatch 가 ImageElement 도 자동 포함함을 입증 (Shape · Image 의 transform 역변환이 `OverlayHitTest.hitTestOverlay` 한 지점의 종류 분기에서 일어난다).
     // =============================================================
 
     @Test

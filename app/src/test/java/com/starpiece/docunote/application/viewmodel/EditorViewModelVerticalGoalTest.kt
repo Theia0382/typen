@@ -39,7 +39,7 @@ import com.starpiece.docunote.TestBodies
  * 관통 시나리오(goal X 열 보존의 실제 산출값)는
  * [EditorViewModelVerticalGoalIntegrationTest](T-V2) 소관으로 분리한다.
  *
- * # 시나리오 ⓐ~ⓔ (Planning §2.5.1 T-P3)
+ * # 시나리오 ⓐ~ⓔ
  *
  * ⓐ 첫 Down — 슬롯이 비어있어 `goalXInContent == null` 로 전달, 결과 goalX 10,000 → 슬롯 설정.
  * ⓑ 둘째 Down(document·cursor 동일) — 슬롯의 goalX 10,000 이 주입.

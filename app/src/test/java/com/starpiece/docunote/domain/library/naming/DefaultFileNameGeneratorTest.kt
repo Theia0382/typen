@@ -6,7 +6,7 @@ import org.junit.Test
 /**
  * [DefaultFileNameGeneratorImpl] 단위 테스트 .
  *
- * # 시나리오 (Planning §6.1.1)
+ * # 시나리오
  *
  * - DFG-1: 빈 컬렉션 → "새 문서"
  * - DFG-2: "새 문서" 만 존재 → "새 문서 (2)"

@@ -9,8 +9,8 @@ import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
 /**
- * DOCUNOTE-248 Stage 2 — [AnchorPositionProvider.calculatePosition] 배치 사다리 순수 단위 가드
- * (층2, Planning §4.7.1 — 입력·기대값 사전 확정 리터럴, Planning-02 §2.7 로 무변경 확인됨).
+ * [AnchorPositionProvider.calculatePosition] 배치 사다리 순수 단위 가드
+ * (층2 — 입력·기대값을 사전 확정한 리터럴).
  *
  * `calculatePosition` 을 직접 호출해 사다리 3분기(위쪽 1순위 / 세로 flip / fallback) · 가로 중앙
  * 정렬 · 양변 clamp · y 정규화 · 원점 재기준을 전 입력 리터럴 주입으로 검증한다. 기대값은 Planning

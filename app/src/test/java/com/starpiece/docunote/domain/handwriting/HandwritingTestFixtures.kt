@@ -14,26 +14,19 @@ import com.starpiece.docunote.testStroke
 /**
  * 손글씨 모듈 통합 테스트 픽스처 — Page-First Domain Model 정합.
  *
- * # helper UPDATE 재설계
+ * 문서는 immutable 구조([Document] → [PermanentPage] → TextFlow → Paragraph → Run, 획은 Page
+ * overlays 안 [StrokeElement])로 만든다.
  *
- * legacy mutable 패턴 (`Section()` + `document.addSection(section)`) 은 현재 폐기되었습니다.
- * 본 파일은 immutable 구조 ([Document] → [PermanentPage] → TextFlow → Paragraph → Run +
- * Page overlays 안 [StrokeElement]) 로 재설계되었습니다.
- *
- * ## legacy → 매핑 (Planning §5)
- *
- * | legacy helper | helper |
+ * | helper | 만드는 것 |
  * |-----------|-----------|
- * | `createEmptyDocument()` — Section() + addSection | `createEmptyDocument()` — [createSimpleDocument]("") wrap |
- * | `createDocumentWithParagraphs(count: Int)` — Section + addParagraph(*) | `createDocumentWithParagraphs(count: Int)` — [createSimpleDocument] + 추가 paragraph (Page-First path) |
- * | `createDrawingElement(strokeCount)` — DrawingElement (폐기) | `createStrokeElement(...)` — [StrokeElement] (PageElement sealed 자식 1/3) |
- * | (없음) | `createTestDocumentWithStroke(text, strokeCount)` — 신설 (overlays 포함 single page) |
+ * | `createEmptyDocument()` | 빈 텍스트 Run 하나를 가진 단일 PermanentPage 문서 — [createSimpleDocument]("") |
+ * | `createDocumentWithParagraphs(paragraphCount: Int)` | 단일 PermanentPage 의 TextFlow 에 Paragraph `paragraphCount` 개 |
+ * | `createStrokeElement(...)` | [StrokeElement] 하나 |
+ * | `createTestDocumentWithStroke(text, strokeCount)` | 텍스트 문단과 overlays 의 획 `strokeCount` 개를 가진 단일 PermanentPage 문서 |
  *
- * ## 보존 정책
- *
- * - `DEFAULT_DPI`, `DEFAULT_SCREEN_DENSITY`, `DEFAULT_PEN_CONFIG`, `PRESSURE_PEN_CONFIG`,
- *   `HIGHLIGHTER_CONFIG` 상수와 좌표 시퀀스 (`SAMPLE_SCREEN_COORDINATES`,
- *   `ZIGZAG_SCREEN_COORDINATES`, `PRESSURE_VARYING_COORDINATES`) 는 와 무관하므로 그대로 보존.
+ * 펜 설정 상수(`DEFAULT_PEN_CONFIG` · `PRESSURE_PEN_CONFIG` · `HIGHLIGHTER_CONFIG`), 밀도 상수
+ * (`DEFAULT_DPI` · `DEFAULT_SCREEN_DENSITY`), 좌표 시퀀스(`SAMPLE_SCREEN_COORDINATES` ·
+ * `ZIGZAG_SCREEN_COORDINATES` · `PRESSURE_VARYING_COORDINATES`)는 문서 구조와 무관한 입력 값이다.
  *
  * @see com.starpiece.docunote.domain.handwriting.HandwritingTestUtils
  * @see com.starpiece.docunote.createSimpleDocument
@@ -94,11 +87,8 @@ object HandwritingTestFixtures {
     fun createEmptyDocument(): Document = createSimpleDocument("")
 
     /**
-     * 테스트용 [Document] 생성 (여러 Paragraph 포함, 정합).
-     *
-     * legacy 에서는 단일 [com.starpiece.docunote.domain.document.model.Section] 안에 여러 Paragraph
-     * 를 보유했습니다. 현재는 단일 [PermanentPage] 의 [com.starpiece.docunote.domain.document.model.TextFlow]
-     * 안 다중 Paragraph 가 동등 구조입니다.
+     * 테스트용 [Document] 생성 — 단일 [PermanentPage] 의 [com.starpiece.docunote.domain.document.model.TextFlow]
+     * 안에 Paragraph 여러 개.
      *
      * @param paragraphCount Paragraph 개수 (>= 1)
      * @return [Document] 인스턴스 (PermanentPage 1 + Paragraph N + Run N)
@@ -159,7 +149,7 @@ object HandwritingTestFixtures {
     }
 
     /**
-     * 텍스트 + [StrokeElement] overlay 를 보유하는 [Document] 생성 — 신설.
+     * 텍스트 + [StrokeElement] overlay 를 보유하는 [Document] 생성.
      *
      * 구조: [Document] → 단일 [PermanentPage] (text Run + overlays 에 [StrokeElement] N 개).
      *

@@ -258,7 +258,7 @@ fun Document.findNextNonEmptyFlowPermanentPage(pageId: PageId): PermanentPage? {
  * # 술어 정의의 소유자
  *
  * 삭제 시 Document 가 완전히 비게 되는 것(마지막 남은 page 삭제 차단)의 술어 정의는
- * 본 함수가 단일 소유한다. `EditorEngineImpl.executeDeletePage` 의 도메인 NoOp 가드와
+ * 본 함수가 단일 소유한다. `PageStructureEditing.deletePage` 의 도메인 NoOp 가드와
  * `EditorViewModel` 의 버튼 enabled 파생 [kotlinx.coroutines.flow.StateFlow] 가 모두 본 함수를
  * 호출한다 — `pages.size > 1` 을 각 레이어에 리터럴로 복제하지 않는다 (이중 방어는 유지하되
  * 정의는 단일).

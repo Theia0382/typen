@@ -20,9 +20,9 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
 import org.junit.Test
 
 /**
- * `EditorEngineImpl` 의 키 이동 관측 좌석(AC13 ⑵·⑵′·⑵″·⑵‴) — 상하 이동(`resolveVerticalCursor`)
- * 두 출구 · `LineStart`/`LineEnd`(`resolveLineEdgeCursor`) · `resolveCursorAtPoint` ·
- * `rebindLayoutEngine` 의 `logger.debug` 채록을 검증한다.
+ * 편집 엔진 커서 이동의 관측 로그 — 커서 이동 협력 객체(`CursorNavigation`)의 상하 이동
+ * (`resolveVerticalCursor`) 두 출구 · `LineStart`/`LineEnd`(`resolveLineEdgeCursor`) · 좌표 커서 이동
+ * (`resolveCursorAtPoint`)과 [EditorEngineImpl.rebindLayoutEngine] 의 `logger.debug` 채록을 검증한다.
  *
  * 조립은 `EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest`(T-V1·T-V6)와 같은 실
  * [LayoutEngineImpl] 구동이다 — "ABCDEFGHIJK"(11자) 를 4/4/3 3-line 으로 나눈 단일 문단 단일
@@ -200,11 +200,11 @@ class EditorEngineImplKeyMoveObservabilityTest {
     }
 
     // =================================================================================
-    // T-13d — resolveCursorAtPoint 히트 · 미스
+    // 좌표 커서 이동 히트 · 미스
     // =================================================================================
 
     @Test
-    fun `T-13d - resolveCursorAtPoint logs one CursorAtPoint entry on hit and on miss`() {
+    fun `coordinate cursor move logs one CursorAtPoint entry on hit and on miss`() {
         val breaker = RegistryLineBreaker()
         val (document, para) = elevenCharThreeLineDocument(breaker)
         val layoutEngine = newLayoutEngine(breaker)
@@ -213,7 +213,13 @@ class EditorEngineImplKeyMoveObservabilityTest {
         val hitLogger = RecordingLogger()
         val hitEngine = EditorEngineImpl(layoutEngine = layoutEngine, logger = hitLogger)
         val hitPoint = PointEMU(x = 1_000L, y = 10_000L)
-        val hitCursor = hitEngine.resolveCursorAtPoint(document, pageId, hitPoint)
+        val startCursor = Cursor(para.id, 0)
+        val hitCursor = hitEngine.execute(
+            document,
+            startCursor,
+            Selection.collapsed(startCursor),
+            EditorCommand.MoveCursor(CursorTarget.Coordinate(pageId, hitPoint))
+        ).cursor
         assertThat(hitCursor).isEqualTo(Cursor(para.id, 1))
         assertThat(hitLogger.debugs).hasSize(1)
         assertThat(hitLogger.debugs.single().message).isEqualTo(
@@ -224,8 +230,14 @@ class EditorEngineImplKeyMoveObservabilityTest {
         val missLogger = RecordingLogger()
         val missEngine = EditorEngineImpl(layoutEngine = layoutEngine, logger = missLogger)
         val missPoint = PointEMU(x = 500_000L, y = 10_000L)
-        val missCursor = missEngine.resolveCursorAtPoint(document, pageId, missPoint)
-        assertThat(missCursor).isNull()
+        val miss = missEngine.execute(
+            document,
+            startCursor,
+            Selection.collapsed(startCursor),
+            EditorCommand.MoveCursor(CursorTarget.Coordinate(pageId, missPoint))
+        )
+        assertThat(miss.outcome).isEqualTo(ExecutionOutcome.NoOp(MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON))
+        assertThat(miss.cursor).isEqualTo(startCursor)
         assertThat(missLogger.debugs).hasSize(1)
         assertThat(missLogger.debugs.single().message).isEqualTo(
             "CursorAtPoint page=${pageId.raw.take(8)} pt=(500000,10000) " +

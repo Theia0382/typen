@@ -598,7 +598,7 @@ sealed interface EditorCommand {
      * 헬퍼가 사이드바 하이라이트 페이지의 소유 PermanentPage 를 해상해 본 command 로
      * dispatch 합니다.
      *
-     * **처리 (executeApplyPageSettings)**:
+     * **처리 (`Formatting.applyPageSettings`)**:
      * 1. [pageId] 의 [com.starpiece.docunote.domain.document.model.Page] 검색
      *    ([com.starpiece.docunote.domain.document.findPage]) — 미발견 시 [ExecutionOutcome.NoOp]
      *    + Document 무변동.

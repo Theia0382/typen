@@ -39,10 +39,10 @@ import com.starpiece.docunote.testImage
  *
  * # 두 층위
  *
- * 1. **§4.3 lemma 양성대조(현행 GREEN)** — `AC3-lemma` / `AC4-lemma`. crop delta(D2)의 근간인 «두 hit
+ * 1. **역변환 차분 lemma 양성대조(현행 GREEN)** — `AC3-lemma` / `AC4-lemma`. crop delta 의 근간인 «두 hit
  *    점 `inverseTransformPoint` 차분 == `S⁻¹R⁻¹(cur−grab)`» 를 봉인한다. 두 점 차분에서 offset·pivot
- *    병진이 상쇄되어 선형부 `S⁻¹R⁻¹` 만 남으므로, pivot(`bounds.center`) 규약과 무관하게 성립한다
- *    (D2 pivot 결정과 독립 — Investigation §4.3). 회귀 시 RED.
+ *    병진이 상쇄되어 선형부 `S⁻¹R⁻¹` 만 남으므로, pivot(`bounds.center`) 규약과 무관하게 성립한다.
+ *    회귀 시 RED.
  *
  * 2. **controller.crop 두 점 시그니처 de-scale/de-rotate 가드** — `AC3` / `AC4`. 두 점 시그니처
  *    `crop(handle, grab, cur)` 가 내부에서 두 점을 각각 역변환·차분해 `adjustCropRect` 에

@@ -356,7 +356,7 @@ class LayoutTabMarginClampTest {
             .isAtMost(MIN_PAGE_DIMENSION_EMU)
     }
 
-    // ===== 요구 ② (D14 교체) — 프리셋 전수 항등 · 새 하한 무접힘 (T61) =====
+    // ===== 요구 ② (용지 치수 범위 100mm ~ 1,500mm) — 프리셋 전수 항등 · 새 하한 무접힘 (T61) =====
 
     /**
      * 프리셋 전수(CUSTOM 제외)의 카탈로그 치수가 새 범위 [100mm, 1,500mm] 안에 전부 들어

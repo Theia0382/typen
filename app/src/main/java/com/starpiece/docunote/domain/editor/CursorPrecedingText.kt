@@ -17,7 +17,7 @@ import com.starpiece.docunote.domain.document.model.textLength
  * # 문단 경계를 넘지 않는 이유
  *
  * 커서가 문단 선두여서 `maxChars` 를 채우지 못하는 상황을 **그대로 노출**해야 한다 — 그 상황
- * 자체가 `EditorEngineImpl` 의 `MergeWithPreviousParagraph`(문단 병합, 앞 문단이 현재 문단에
+ * 자체가 편집 엔진 Backspace 의 `BackspaceImpact.MergeWithPreviousParagraph`(문단 병합, 앞 문단이 현재 문단에
  * 흡수됨)가 방금 실행됐음을 드러내는 신호다. IME 버퍼 정합 술어는 이 신호로 "버퍼가 알지
  * 못하는 사이 모델이 문단 경계를 넘어 바뀌었다"는 손상을 탐지한다. 따라서 본 함수는 이전
  * 문단의 텍스트를 이어 붙이지 않는다 — 문단 지역(paragraph-local) 조회다.

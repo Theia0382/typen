@@ -4,7 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
 /**
- * [sanitizeForFileName] 단위 테스트 (DOCUNOTE-137 Stage 2, Planning §6.2.2).
+ * [sanitizeForFileName] 단위 테스트.
  *
  * # 시나리오
  *

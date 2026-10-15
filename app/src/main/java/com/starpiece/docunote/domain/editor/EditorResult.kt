@@ -141,7 +141,7 @@ sealed interface ExecutionOutcome {
      * 단위를 selection 으로 설정함.
      *
      * cursor 는 범위 끝(focus)에 위치하고, selection 은 그 범위입니다. `Word` 단위는 이 갈래가
-     * 아니라 [WordSelected] 로 귀결됩니다(어휘 동등, `executeSelectTextUnit` 공용 위임).
+     * 아니라 [WordSelected] 로 귀결됩니다(어휘 동등, `SelectionEditing.selectTextUnit` 공용 위임).
      *
      * editor Spec §24.10 / §24.1(단어 공용 게이트) 결과 갈래, ADR-0116.
      *

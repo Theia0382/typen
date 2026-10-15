@@ -16,8 +16,8 @@ import org.junit.Test
  *
  * [Cursor] 는 페이지 정체를 보유하지 않으며(ADR-0031, ADR-0037), 표시 페이지는
  * `LayoutEngine.resolveCaretPosition` 이 [Cursor.paragraphId] 로부터 소비 시점에 산출하는
- * 유일 권위다. `EditorEngineImpl` 의 InsertText 실행 경로는 `charOffset` 전진 외에
- * paragraphId 를 갱신하지 않으므로(`EditorEngineImpl.kt:644` 부근), 자식 id 가 매 reflow 마다
+ * 유일 권위다. 편집 엔진의 InsertText 실행 경로(`TextEditing.insertText`)는 `charOffset` 전진
+ * 외에 paragraphId 를 갱신하지 않으므로, 자식 id 가 매 reflow 마다
  * 전량 재발급되면 이 표시 권위 산출이 reflow 직후 문서 어디에도 존재하지 않는 참조(dangling)를
  * 가리키게 되고, 이미지 삽입 대상 해석 등 그 산출을 조회하는 호출자가 조용히 폴백한다.
  *

@@ -60,11 +60,11 @@ import com.starpiece.docunote.testImage
  * # 검증 영역
  *
  * - **select / deselect**: selectedId / selectedElement / mode StateFlow 전이.
- * - **drag-중 dispatch 0**: move / resize / rotate 는 ephemeral 만 갱신, dispatch 0 (D2=B).
+ * - **drag-중 dispatch 0**: move / resize / rotate 는 ephemeral 만 갱신, dispatch 0.
  * - **drag-중 document 미조회**: drag 중 ephemeral base 만 사용 (document 변경이 ephemeral 에
- *   영향 없음 — R5).
+ *   영향 없음).
  * - **finishTransform**: ephemeral element 로 단일 ReplaceOverlay dispatch + mode = SELECTED.
- * - **cancelTransform**: grab 스냅샷 원복 + dispatch 0 (D5).
+ * - **cancelTransform**: grab 스냅샷 원복 + dispatch 0.
  * - **delete**: 단일 RemoveOverlay dispatch + deselect.
  * - **findOwnerPageId null**: finishTransform / delete no-op (dispatch 0).
  *

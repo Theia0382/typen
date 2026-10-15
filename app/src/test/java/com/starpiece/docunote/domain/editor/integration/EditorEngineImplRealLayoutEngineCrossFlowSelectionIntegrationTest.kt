@@ -12,6 +12,7 @@ import com.starpiece.docunote.domain.editor.ExecutionOutcome
 import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.MoveGranularity
 import com.starpiece.docunote.domain.editor.Selection
+import com.starpiece.docunote.domain.editor.orderSelectionByDocumentPosition
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
@@ -25,7 +26,7 @@ import org.junit.Test
  * 흐름 횡단 선택을 실 [LayoutEngineImpl] 위에서 관통 검증한다.
  *
  * - RL-2: `ExtendSelection` 이 `PermanentPage`(흐름) 경계를 넘어 selection 을 확장하고,
- *   `querySelectionBounds` 가 걸친 흐름 전부의 fragment 를 돌려준다.
+ *   선택 영역 질의(`LayoutEngine.resolveSelectionBounds`)가 걸친 흐름 전부의 fragment 를 돌려준다.
  * - RL-4~RL-6: `SelectPageText`(전체 선택)가 선택이 텍스트를 걸친 시각 페이지 2장 이상이면
  *   그 전 구간으로 확장된다(editor Spec §24.8, ADR-0136). RL-5·RL-6 은 실
  *   [LayoutEngineImpl.layoutDocument] 가 만든 자식 [EphemeralPage] 의 `flowRange` 위에서 판정한다.
@@ -47,13 +48,12 @@ class EditorEngineImplRealLayoutEngineCrossFlowSelectionIntegrationTest {
         val pageA = LayoutEngineV2Fixtures.permanentPage(pageSettings = settings, paragraphs = listOf(p1))
         val pageB = LayoutEngineV2Fixtures.permanentPage(pageSettings = settings, paragraphs = listOf(p2))
         val document = LayoutEngineV2Fixtures.document(pages = listOf(pageA, pageB))
-        val engine = EditorEngineImpl(
-            layoutEngine = LayoutEngineImpl(
-                textMeasurement = MockTextMeasurement(),
-                lineBreaker = breaker,
-                cacheConfig = LayoutCacheConfig.default()
-            )
+        val layoutEngine = LayoutEngineImpl(
+            textMeasurement = MockTextMeasurement(),
+            lineBreaker = breaker,
+            cacheConfig = LayoutCacheConfig.default()
         )
+        val engine = EditorEngineImpl(layoutEngine = layoutEngine)
         val cursor = Cursor(p1.id, 1)
 
         val result = engine.execute(
@@ -67,7 +67,15 @@ class EditorEngineImplRealLayoutEngineCrossFlowSelectionIntegrationTest {
         assertThat(result.selection.focus.paragraphId).isEqualTo(p2.id)
         assertThat(result.selection.focus.charOffset).isEqualTo(1)
 
-        val fragments = engine.querySelectionBounds(result.document, result.selection)
+        // 화면 소비자가 선택 영역을 그리는 경로와 같은 질의 — 정렬한 끝점으로 LayoutEngine 에 묻는다.
+        val ordered = orderSelectionByDocumentPosition(result.document, result.selection)
+        val fragments = layoutEngine.resolveSelectionBounds(
+            result.document,
+            ordered.start.paragraphId,
+            ordered.start.charOffset,
+            ordered.end.paragraphId,
+            ordered.end.charOffset
+        )
 
         assertThat(fragments.map { it.pageId }).containsExactly(pageA.id, pageB.id).inOrder()
     }

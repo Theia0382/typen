@@ -1103,7 +1103,7 @@ internal class StubLayoutEngine : LayoutEngine {
      * # 단순화 정책
      *
      * 본 stub 은 실 hit test 알고리즘을 수행하지 않습니다. 단위 테스트가 [stubTextHitResult] 를
-     * 사전 설정한 후 [com.starpiece.docunote.domain.editor.EditorEngine.resolveCursorAtPoint] 의
+     * 사전 설정한 후 좌표 커서 이동(`CursorNavigation.resolveCursorAtPoint`) 의
      * 결과 (Cursor 매핑 또는 null) 를 검증합니다.
      */
     override fun hitTestText(

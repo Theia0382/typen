@@ -193,7 +193,7 @@ class TextRasterDriftGuardTest : BaseTest() {
         private const val MIXED_DELTA_PER_GLYPH_PX = 0.03f
         private const val NEGATIVE_CONTROL_MIN_DELTA_PX = 20f
 
-        /** D3=A 확정 문면의 커닝 경계 상한(세그먼트당) — Planning §2.2 도출값. */
+        /** 단독 글리프 줄의 커닝 경계 상한(세그먼트당 EMU) — `line.width` 는 `contentWidthEmu + 이 값 × 세그먼트 수` 를 넘지 않아야 한다. */
         private const val KERNING_BOUND_EMU_PER_SEGMENT = 6_301L
     }
 }

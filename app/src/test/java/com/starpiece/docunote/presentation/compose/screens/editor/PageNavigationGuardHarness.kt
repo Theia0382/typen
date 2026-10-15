@@ -344,7 +344,7 @@ internal object PageNavigationGuardHarness {
      * `EditorInputLayer` 의 `pointerInput` key 는 바뀌지 않는다).
      *
      * 새 PermanentPage 는 anchor(page1)의 `pageSettings` 를 그대로 승계해 3 페이지 모두 동일 기하이고,
-     * 커서는 새 페이지 첫 문단 offset 0 으로 옮겨진다(`executeInsertNewPageAfter`). [growthCursor] 는
+     * 커서는 새 페이지 첫 문단 offset 0 으로 옮겨진다(`PageStructureEditing.insertNewPageAfter`). [growthCursor] 는
      * page1 의 `P1A` 끝(paragraph 경계)을 가리킨다 — 성장 전 커서를 page1 에 두는 준비 입력이다.
      */
     fun buildGrowableDocument(): GrowableFixture {
@@ -371,7 +371,7 @@ internal object PageNavigationGuardHarness {
      * 페이지 수 변화의 축소 축(shrink)이다.
      *
      * 커서가 지워지는 페이지 안에 있으면 `DeletePage` 가 삭제 직후 커서를 승계 페이지(`page1`) 첫
-     * 문단으로 옮기므로(이 fixture 가 그 경우 — [EditorEngineImpl] `executeDeletePagePermanent`), [resetCursor](`page0` 소속)로 명시
+     * 문단으로 옮기므로(이 fixture 가 그 경우 — 편집 엔진의 `PageStructureEditing.deletePagePermanent`), [resetCursor](`page0` 소속)로 명시
      * 리셋해야 탭이 아닌 삭제가 둔 커서와 우연히 일치하는 vacuous 매치를 차단할 수 있다.
      */
     fun buildFrontDeleteShrinkableDocument(): FrontDeleteShrinkableFixture {

@@ -18,7 +18,7 @@ import com.starpiece.docunote.testImage
  * crop 이미지 pivot 통일 재발방지 가드 (AC2 — 제약2·hit) — crop 이미지의 회전 pivot 과 hit 역변환
  * pivot 이 **가시 crop-window 중심(`bounds.center`)** 으로 통일됨을 독립 리터럴로 측정한다.
  *
- * # pivot 규약 (D3)
+ * # pivot 규약
  *
  * crop 이미지의 회전/hit pivot 은 `bounds.center`(가시 crop-window 중심)로 통일된다. 기각된 구 규약은
  * pivot 을 full-source frame `F` 중심으로 강결합했는데, off-center crop 에서 `F.center ≠ bounds.center`

@@ -30,9 +30,9 @@ import org.junit.Test
  *
  * # 검증 범위
  *
- * - **§8.1 D2 — sealed @SerialName 매핑** (.dnote 형식 Spec):
+ * - **§8.1 — sealed @SerialName 매핑** (.dnote 형식 Spec):
  * [PermanentPage] → `"permanent"` / [EphemeralPage] → `"ephemeral"`.
- * - **§8.1 D3 — classDiscriminator 명시** (.dnote 형식 Spec): `"type"` 키 사용.
+ * - **§8.1 — classDiscriminator 명시** (.dnote 형식 Spec): `"type"` 키 사용.
  * - **§8.2 — encodeDefaults 보존**: default 값이 명시적으로 인코딩됨 (forward compat).
  * - **byte 일치 round-trip**: 직렬화 → 역직렬화 → 직렬화 = 동일 byte (deterministic).
  *
@@ -75,7 +75,7 @@ class PolymorphicPageSerializationTest {
  val output = json.encodeToString(Page.serializer(), page)
  val tree = Json.parseToJsonElement(output).jsonObject
 
- // D2 — @SerialName("permanent") 검증
+ // @SerialName("permanent") 검증
  assertThat(tree.containsKey("type")).isTrue()
  assertThat(tree["type"]?.jsonPrimitive?.content).isEqualTo("permanent")
  }
@@ -91,13 +91,13 @@ class PolymorphicPageSerializationTest {
  val output = json.encodeToString(Page.serializer(), page)
  val tree = Json.parseToJsonElement(output).jsonObject
 
- // D2 — @SerialName("ephemeral") 검증
+ // @SerialName("ephemeral") 검증
  assertThat(tree.containsKey("type")).isTrue()
  assertThat(tree["type"]?.jsonPrimitive?.content).isEqualTo("ephemeral")
  }
 
  // ============================================================
- // §8.1 D3 — classDiscriminator = "type" 명시 (createDefaultJson)
+ // §8.1 — classDiscriminator = "type" 명시 (createDefaultJson)
  // ============================================================
 
  @Test

@@ -17,14 +17,14 @@ import java.io.File
  * # 책임
  *
  * - Koin `GlobalContext.get()` 를 통해 실제 등록된 [LibraryRepository] / [DocumentRepository]
- *   인스턴스를 노출한다 (D5 — Tier 3 통합 패턴, mock/spy 금지).
- * - 테스트 메서드 단위로 `filesDir/library` 정리 (D7 — 테스트 메서드 단위 cleanup).
+ *   인스턴스를 노출한다 (Tier 3 통합 패턴, mock/spy 금지).
+ * - 테스트 메서드 단위로 `filesDir/library` 정리 (테스트 간 격리).
  * - .dnote fixture byte 배열을 SAF transient URI 가 아닌 파일 경로 기반으로 라이브러리에 설치한다.
  *
  * # 기존 패턴 인용
  *
- * 본 helper 는 [com.starpiece.docunote.presentation.view.ActionViewE2ETest] (Lines 59~78,
- * 219~238 인용) 의 `setup() / tearDown() / createTempFixture()` 패턴을 단일 helper 로 추출한다.
+ * 본 helper 는 [com.starpiece.docunote.presentation.view.ActionViewE2ETest] 의
+ * `setup() / tearDown() / createTempFixture()` 패턴을 단일 helper 로 추출한다.
  * 다수 테스트에서 재사용한다.
  *
  * # 사용 패턴 (LIB-INT-LIFECYCLE-1)
@@ -43,7 +43,7 @@ import java.io.File
  *     @Test
  *     fun lifecycle_test() = runBlocking {
  *         val itemId = helper.installFixtureToLibrary(
- *             fixture = DnoteFixtureFactory.createMinimalDnote(),
+ *             fixture = dnoteBytes, // 호출자가 준비한 .dnote ZIP 바이트 (예: Library 저장소가 만든 .dnote 파일을 읽은 바이트)
  *             displayName = "Test Doc",
  *         )
  *         // ActivityScenario.launch ... assertEquals helper.getLibraryRepository().observeAll()...
@@ -75,7 +75,7 @@ class MainActivityTestHelper(
     /**
      * 실제 Koin 등록된 [LibraryRepository] 인스턴스를 반환한다.
      *
-     * Tier 3 Test Double 정책 (D5 — B GlobalContext 패턴): mock/spy 금지, 실 인스턴스 사용.
+     * Tier 3 Test Double 정책 (GlobalContext 패턴): mock/spy 금지, 실 인스턴스 사용.
      *
      * @throws IllegalStateException Koin context 미시작 시
      */
@@ -122,7 +122,7 @@ class MainActivityTestHelper(
      * LIB-INT-LIFECYCLE-1 — recreate 라이프사이클 검증을 위한 다중 fixture 사전 설치.
      * AV-EDITOR-1 — ACTION_VIEW intent 의 fixture 출처 통일.
      *
-     * @param fixture .dnote ZIP byte 배열 (예: [DnoteFixtureFactory.createMinimalDnote] 결과)
+     * @param fixture .dnote ZIP byte 배열 (예: Library 저장소가 만든 .dnote 파일을 읽은 바이트)
      * @param displayName Library 표시 이름
      * @return 발급된 [LibraryItem.id]
      */
@@ -197,7 +197,7 @@ class MainActivityTestHelper(
     /**
      * 현재 라이브러리 항목 개수를 반환한다 (suspend bridge — runBlocking).
      *
-     * ActionViewE2ETest.currentItemCount() (Line 221) 와 동일.
+     * ActionViewE2ETest.currentItemCount() 와 동일.
      */
     fun currentItemCount(): Int = runBlocking {
         getLibraryRepository().observeAll().first().size
@@ -206,7 +206,7 @@ class MainActivityTestHelper(
     /**
      * 라이브러리에 [expected] 개의 항목이 모일 때까지 폴링한다 (timeoutMs 까지).
      *
-     * ActionViewE2ETest.waitForItemCount() (Lines 223~230) 와 동일.
+     * ActionViewE2ETest.waitForItemCount() 와 동일.
      *
      * @return [expected] 도달 시 true, 시간 초과 시 false
      */

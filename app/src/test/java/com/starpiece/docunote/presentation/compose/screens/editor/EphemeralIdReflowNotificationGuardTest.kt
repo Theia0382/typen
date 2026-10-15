@@ -27,7 +27,6 @@ import com.starpiece.docunote.presentation.compose.screens.TestEditorCanvas
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
 import com.starpiece.docunote.presentation.rendering.fixtures.NoOpRenderingPipeline
-import io.mockk.mockk
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -253,7 +252,7 @@ class EphemeralIdReflowNotificationGuardTest : BaseTest() {
     fun `개행(InsertText 개행 경유, 페이지 불변 reflow) 은 뷰포트 중앙 자식 id 를 안정시켜 추가 통지 0 이어야 한다`() {
         val s = setUpCenteredOnChild()
 
-        // InsertText("\n") → executeInsertTextWithLineBreaks 경유. 문단 수 +1 이지만 remaining
+        // InsertText("\n") → TextEditing.insertTextWithLineBreaks 경유. 문단 수 +1 이지만 remaining
         // paragraphs 가 여전히 4/child 로 나뉘어 chain 길이는 불변(10→11, 자식 2개 유지).
         val result = s.editorEngine.execute(
             document = s.documentState.value,

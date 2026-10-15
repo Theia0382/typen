@@ -54,7 +54,7 @@ import com.starpiece.docunote.mediaBytes
 /**
  * [SidecarRecoverySnapshotStore] 단위 테스트 — 기록 실측 / 세대 대조 / 읽기 처분 / 세대 교체.
  *
- * # 시나리오 (Planning §4.1)
+ * # 시나리오
  *
  * - **T-AC1-4**: `record` 가 payload+meta 2 파일을 실제로 남기고, payload 가 표준
  *   `deserialize` 로 라운드트립한다 — 이미지 media 포함 동등성까지 포함

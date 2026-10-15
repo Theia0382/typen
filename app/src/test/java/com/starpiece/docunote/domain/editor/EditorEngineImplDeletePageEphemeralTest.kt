@@ -21,12 +21,13 @@ import org.junit.Test
  *
  * # 검증 영역
  *
- * - **R15** — `deleteFlowCharRange` 가 반환하는 `invalidatedParagraphIds` 가
+ * - **접합 문단의 캐시 무효화 인자** — `deleteFlowCharRange` 가 반환하는 `invalidatedParagraphIds` 가
  *   [com.starpiece.docunote.domain.layout.LayoutEngine.applyTextFlowChange] 에 그대로(명시)
- *   전달되는지 — 접합 paragraph id 단일 원소 집합, 빈 집합이 아님을 직접 확인한다.
- *   `FlowPagination.applyTextFlowChange` 의 `if (invalidatedParagraphIds.isNotEmpty())` 게이트가 생략된 인자에
- *   대해서는 Tier-1 캐시 무효화를 아예 건너뛰므로, 이 호출 인자 자체가 R15 회귀의 1차
- *   증거다.
+ *   전달되는지 — 접합 paragraph id 단일 원소 집합, 빈 집합이 아님을 직접 확인한다. 접합 문단은
+ *   head 의 ParagraphId 를 재사용하면서 runs 만 바뀐다. `FlowPagination.applyTextFlowChange` 는
+ *   `if (invalidatedParagraphIds.isNotEmpty())` 게이트로 이 인자가 비면 Tier-1 line layout 캐시의
+ *   명시 무효화를 건너뛴다 — 캐시 키의 콘텐츠 해시가 바뀐 runs 를 자동으로 miss 시키므로 결과가
+ *   틀리지는 않지만 옛 runs 의 entry 를 미리 지우지 못한다. 이 호출 인자가 그 전달의 증거다.
  * - orphan fail-safe — 대상 [EphemeralPage] 가 어떤 [PermanentPage] 의 `ephemeralPageIds` 에도
  *   등록되어 있지 않으면 (I-D3 위반, 유효 Document 에서는 도달 불가) `NoOp` + 원본 무변동.
  * - 삭제 뒤 커서 — 밴드 앞 문단의 커서는 그대로, 밴드 끝 문단 꼬리의 커서는 접합 문단의 같은

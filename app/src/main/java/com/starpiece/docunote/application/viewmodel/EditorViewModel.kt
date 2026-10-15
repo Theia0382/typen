@@ -647,7 +647,7 @@ class EditorViewModel(
  * (도메인 단일 정의) 위임.
  *
  * 술어 리터럴(`pages.size > 1`)을 본 ViewModel 에 복제하지 않는다 — 정의는 도메인
- * `canDeletePage()` 단일 소유, 집행은 `EditorEngineImpl.executeDeletePage` 의 도메인
+ * `canDeletePage()` 단일 소유, 집행은 `PageStructureEditing.deletePage` 의 도메인
  * NoOp 가드, 표시는 본 [StateFlow] 의 3자 관계다 (이중 방어는 유지, 정의는 단일).
  *
  * @see deletePage
@@ -1274,7 +1274,7 @@ class EditorViewModel(
  *
  * 편집 화면은 "페이지 삭제" 버튼을 누른 시점의 [deletePageTarget] 스냅숏에서 [pageId] 를 얻는다 —
  * 빈 페이지면 곧바로, 아니면 확인 대화상자의 확인에서 부른다(게이팅은 화면 책임). 대상
- * 타입(PermanentPage / EphemeralPage)별 삭제 의미론과 삭제 뒤 커서는 `EditorEngineImpl.executeDeletePage`
+ * 타입(PermanentPage / EphemeralPage)별 삭제 의미론과 삭제 뒤 커서는 `PageStructureEditing.deletePage`
  * 단일 소유다. 삭제가 성공하면 [viewportHold] 로 [viewportHoldRequest] 를 낸다 — 화면은 커서를
  * 따라가지 않고 삭제 자리에 남는다(ADR-0234).
  *
@@ -1296,7 +1296,7 @@ class EditorViewModel(
  * dispatch 한다(ADR-0233) — 하이라이트가 [EphemeralPage] 면 그 부모이고, 도메인이 그 자식 chain
  * 뒤에 삽입한다. owner 를 못 찾으면(하이라이트 페이지 소멸 전이 창) `warning` 채록 후 아무 것도
  * 하지 않는다. 새 첫 문단의 문자 서식 원천은 anchor 와 별개다(선택이 있으면 선택 시작점, 없으면
- * 커서 기준 — [SelectionFormat.insertionBase] · `EditorEngineImpl.executeInsertNewPageAfter` 참조).
+ * 커서 기준 — [SelectionFormat.insertionBase] · `PageStructureEditing.insertNewPageAfter` 참조).
  */
  fun insertNewPageAfterCurrentPage() {
  val owner = document.value.findParentPermanentPage(_highlightedPageId.value)

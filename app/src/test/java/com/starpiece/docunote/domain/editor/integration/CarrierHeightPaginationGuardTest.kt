@@ -23,6 +23,7 @@ import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.EditorEngineImpl
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
 import com.starpiece.docunote.domain.editor.Selection
+import com.starpiece.docunote.domain.editor.fixtures.caretOf
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.presentation.layout.AndroidLineBreaker
@@ -143,7 +144,7 @@ class CarrierHeightPaginationGuardTest {
             document = materialized,
             cursor = cursor,
             selection = Selection.collapsed(cursor),
-            command = EditorCommand.DeletePage(editorEngine.resolveDisplayPageId(materialized, cursor, Selection.collapsed(cursor))!!)
+            command = EditorCommand.DeletePage(layoutEngine.caretOf(materialized, cursor)!!.pageId)
         )
 
         // Then: (1) 페이지 수 감소 — 삭제 1 회로 2 → 1.
@@ -161,7 +162,7 @@ class CarrierHeightPaginationGuardTest {
             document = result.document,
             cursor = result.cursor,
             selection = result.selection,
-            command = EditorCommand.DeletePage(editorEngine.resolveDisplayPageId(result.document, result.cursor, result.selection)!!)
+            command = EditorCommand.DeletePage(layoutEngine.caretOf(result.document, result.cursor)!!.pageId)
         )
         assertThat(secondResult.outcome).isInstanceOf(ExecutionOutcome.NoOp::class.java)
     }
@@ -215,7 +216,7 @@ class CarrierHeightPaginationGuardTest {
      *
      * `headRemainder` 가 비려면 삭제 시작점이 문단 경계(`startCharInPara == 0`)여야 하고,
      * `tailRemainder` 까지 비려면 끝 경계 문단이 zero-length carrier 단독이어야 한다 —
-     * `splitParagraphAtCharOffset` 이 offset 0 에서 zero-length Run 을 head 쪽으로 보내기
+     * `ParagraphRunEdits.splitAt` 이 offset 0 에서 zero-length Run 을 head 쪽으로 보내기
      * 때문이다. 한편 flowRange 의 끝 경계는 `recalibrateChildFlowRange` 가 항상
      * `(endParaIndex + 1, 0)` 정규형으로 정렬하므로 `(index, 문단 길이)` 형태는 나오지 않는다.
      * 따라서 도달형은 "**중간** 밴드가 다음 문단(=trailing carrier)의 경계 직전에서 끝나는" 이
@@ -262,7 +263,7 @@ class CarrierHeightPaginationGuardTest {
             document = materialized,
             cursor = cursor,
             selection = Selection.collapsed(cursor),
-            command = EditorCommand.DeletePage(editorEngine.resolveDisplayPageId(materialized, cursor, Selection.collapsed(cursor))!!)
+            command = EditorCommand.DeletePage(layoutEngine.caretOf(materialized, cursor)!!.pageId)
         )
 
         // Then: (1) 접합 문단은 head id 를 승계한 zero-length carrier 단독이고,

@@ -36,7 +36,7 @@ import org.robolectric.annotation.GraphicsMode
  * `@GraphicsMode(NATIVE)` 신설 이유·오라클 성격은 XP-1 KDoc 참조 — 두 팩토리는 조립 순서·
  * DPI 파생 정책까지 동형이라 가드 형태도 동일하게 유지한다. 쪽수 리터럴 고정 대신 정준
  * 측정 dpi 아래 두 상이 DPI 엔진의 layoutDocument chain 동등을 `LayoutChainDigest` 로
- * 봉인하는 것도 XP-1 과 동형이다(XP-2c — Planning §2.5 G2, [AC1]).
+ * 봉인하는 것도 XP-1 과 동형이다(XP-2c).
  *
  * ⑷ 는 선행 단언 두 종(문단당 `lines.size >= 2` · 첫 자식 `startCharInPara > 0`)으로
  * 픽스처가 mid-paragraph 페이지 걸침을 실제로 만들었는지를 확인한 뒤,
@@ -136,7 +136,7 @@ class ThumbnailRenderingStackFactoryRelayoutGuardTest : BaseTest() {
     }
 
     /**
-     * [AC1] 화면 chain 축 (XP-2c — Planning §2.5 G2) — [ThumbnailRenderingStackFactory.create]
+     * 화면 chain 축 (XP-2c) — [ThumbnailRenderingStackFactory.create]
      * 의 chain 이 화면 scope 의 측정 축을 미러링한 [CanonicalDpiStackFixtures.screenLikeChain]
      * 과 같은 line 경계를 내는지 검사한다.
      * [PdfRenderingStackFactoryRelayoutGuardTest.XP1c_screenLikeChainMatchesPdfChain] 동형

@@ -20,7 +20,7 @@ import org.junit.Test
  * [StubLayoutEngine] 조립.
  *
  * `Target.Page.pageId` 는 손글씨 / 도형이 그려진 band 의 ownerPageId 이며, 선행 명령의
- * mutation 으로 그 페이지가 소멸한 뒤 dispatch 되면 dangling 상태가 된다. `executeAddOverlay`
+ * mutation 으로 그 페이지가 소멸한 뒤 dispatch 되면 dangling 상태가 된다. `OverlayEditing.add`
  * 는 이 국면에서 크래시하는 대신 사다리(① cursor 소유 PermanentPage → ② 첫 PermanentPage →
  * ③ NoOp)로 element 귀속을 보존한다.
  *
@@ -37,7 +37,7 @@ import org.junit.Test
  * - **leg E**: 대조 — 유효한 PermanentPage pageId → 재해석 없이 그대로 그 페이지에 귀속(사다리
  *   미경유 — warning 0 회). 커서가 다른 페이지에 있어도 명령 인자가 권위다.
  *
- * @see EditorEngineImpl.executeAddOverlay
+ * @see com.starpiece.docunote.domain.editor.engine.OverlayEditing.add
  * @see <a href="/Decisions/ADR-0031-커서식별자계약과소비시점재해석">ADR-0031</a>
  */
 class AddOverlayStaleTargetGuardTest {

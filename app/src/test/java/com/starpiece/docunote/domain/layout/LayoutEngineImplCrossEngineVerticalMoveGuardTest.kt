@@ -13,6 +13,7 @@ import com.starpiece.docunote.domain.editor.ExecutionOutcome
 import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.MoveGranularity
 import com.starpiece.docunote.domain.editor.Selection
+import com.starpiece.docunote.domain.editor.fixtures.caretOf
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
@@ -50,8 +51,8 @@ import org.junit.Test
  * 의 raw 귀속 구간 밖(구조적으로는 middleChild 로 귀속)이라 **보정이 실제로 개입하는** 축을
  * [EditorEngineImpl.execute] 관통으로 재확인한다 — 단위 축은
  * [LayoutEngineImplVerticalNeighborTest] `h`·`AC7a`가 담당하고, 여기서는 `MoveCursor` 명령이
- * 실제로 만드는 커서가 [EditorEngineImpl.queryCaretScreenPosition](Editor 소비 표면)으로
- * 해상됨을 검증해 커맨드 dispatch 층의 배선 누락을 배제한다.
+ * 실제로 만드는 커서가 편집 엔진이 쥔 엔진의 caret 질의(`LayoutEngine.resolveCaretPosition` —
+ * 화면 소비 표면)로 해상됨을 검증해 커맨드 dispatch 층의 배선 누락을 배제한다.
  */
 class LayoutEngineImplCrossEngineVerticalMoveGuardTest {
 
@@ -298,8 +299,8 @@ class LayoutEngineImplCrossEngineVerticalMoveGuardTest {
     /**
      * [LayoutEngineImplVerticalNeighborTest] `AC7a` 의 단위 축(goalX 3,000 스윕 점 하나)을
      * [EditorEngineImpl.execute] 관통으로 재확인한다 — `resolveVerticalNeighbor` 산출이 아니라
-     * `MoveCursor` 명령이 실제로 만드는 커서가 [EditorEngineImpl.queryCaretScreenPosition]
-     * (Editor 소비 표면)으로 해상됨을 검증해, 단위 가드가 잡지 않는 커맨드 dispatch 층의 배선
+     * `MoveCursor` 명령이 실제로 만드는 커서가 편집 엔진이 쥔 엔진의 caret 질의
+     * (`LayoutEngine.resolveCaretPosition` — 화면 소비 표면)으로 해상됨을 검증해, 단위 가드가 잡지 않는 커맨드 dispatch 층의 배선
      * 누락을 배제한다.
      */
     @Test
@@ -319,7 +320,7 @@ class LayoutEngineImplCrossEngineVerticalMoveGuardTest {
         assertThat(down.cursor.charOffset).isEqualTo(7)
         assertThat(down.goalXInContent).isEqualTo(3_000L)
 
-        val caret = fixture.editorB.queryCaretScreenPosition(down.document, down.cursor)
+        val caret = fixture.engineB.caretOf(down.document, down.cursor)
         assertThat(caret).isNotNull()
         assertThat(caret!!.pageId).isEqualTo(fixture.lastChild.id)
     }

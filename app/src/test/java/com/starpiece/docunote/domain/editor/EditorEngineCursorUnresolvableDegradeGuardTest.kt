@@ -3,6 +3,7 @@ package com.starpiece.docunote.domain.editor
 import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.TextAlignment
+import com.starpiece.docunote.domain.editor.engine.TextEditing
 import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.docunote.domain.editor.fixtures.RecordingLogger
 import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
@@ -15,8 +16,8 @@ import org.junit.Test
  * paragraph 식별자(cursor / backspace impact / selection 끝점)가 어느 PermanentPage 에도
  * 해상되지 않는 국면의 공통 강등 가드 — 순수 JVM, [StubLayoutEngine] 조립.
  *
- * `EditorEngineImpl` 의 명령별 실행부는 `findOwningPermanentPage` lookup 이 실패하면
- * `degradeCursorUnresolvable` 로 합류해 (i) throw 없이 (ii) `ExecutionOutcome.NoOp` 반환하고
+ * `EditorEngineImpl` 이 위임하는 명령별 실행부(`domain/editor/engine` 협력 객체)는
+ * `findOwningPermanentPage` lookup 이 실패하면 `degradeCursorUnresolvable` 로 합류해 (i) throw 없이 (ii) `ExecutionOutcome.NoOp` 반환하고
  * (iii) document / cursor / selection 을 무변동으로 보존하며 (iv) 실제로 해상에 실패한
  * paragraph id(`unresolvedParagraphId`) 를 도메인 warning 에 각인한다. 이 국면은 정상 경로
  * (promote 재매핑)에서는 도달 불가능한 방어선이므로, 각 leg 는 dangling paragraphId 를
@@ -28,9 +29,9 @@ import org.junit.Test
  * - **leg b**: DeleteBackward (`BackspaceImpact.None` when arm) — `cursor.paragraphId` 미해상.
  * - **leg c-within / c-merge**: `resolveBackspaceImpactRange` 가 성공적으로 산출한 impact 의
  *   paragraph id 가 이후 lookup 에서 미해상되는 국면은 동일 `document` 안에서 재현 불가능한
- *   방어선(같은 document·같은 key 의 결정론적 재조회는 항상 같은 결과)이라, `deleteWithinParagraph`
- *   / `mergeWithPreviousParagraph` 를 리플렉션으로 직접 구동해 fabricated dangling impact 로
- *   방어선을 겨냥한다(`isAccessible = true` 리플렉션).
+ *   방어선(같은 document·같은 key 의 결정론적 재조회는 항상 같은 결과)이라, 텍스트 편집 협력 객체
+ *   [com.starpiece.docunote.domain.editor.engine.TextEditing] 의 `deleteWithinParagraph`
+ *   / `mergeWithPreviousParagraph` 를 직접 구동해 fabricated dangling impact 로 방어선을 겨냥한다.
  * - **leg d**: DeleteForward — `cursor.paragraphId` 미해상.
  * - **leg e-orderNull / e-orderedStart**: ApplyTextFormat — `orderSelectionEndpoints` 자체가
  *   `null` 을 내는 국면(anchor / focus 상이한 paragraph 중 하나 미해상)과, 그 함수가 성공
@@ -114,12 +115,9 @@ class EditorEngineCursorUnresolvableDegradeGuardTest {
         val danglingId = ParagraphId.generate()
         val impact = BackspaceImpact.WithinParagraph(pageId = PageId.generate(), paragraphId = danglingId)
         val logger = RecordingLogger()
-        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = logger)
+        val textEditing = TextEditing({ StubLayoutEngine() }, logger)
 
-        val method = EditorEngineImpl::class.java.declaredMethods
-            .single { it.name == "deleteWithinParagraph" }
-        method.isAccessible = true
-        val result = method.invoke(engine, builder.document, cursor, impact) as EditorResult
+        val result = textEditing.deleteWithinParagraph(builder.document, cursor, impact)
 
         assertEquals(
             ExecutionOutcome.NoOp("cursor-paragraph-unresolvable(${danglingId.raw})"),
@@ -148,12 +146,9 @@ class EditorEngineCursorUnresolvableDegradeGuardTest {
             currentParagraphId = ParagraphId.generate()
         )
         val logger = RecordingLogger()
-        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = logger)
+        val textEditing = TextEditing({ StubLayoutEngine() }, logger)
 
-        val method = EditorEngineImpl::class.java.declaredMethods
-            .single { it.name == "mergeWithPreviousParagraph" }
-        method.isAccessible = true
-        val result = method.invoke(engine, builder.document, cursor, impact) as EditorResult
+        val result = textEditing.mergeWithPreviousParagraph(builder.document, cursor, impact)
 
         assertEquals(
             ExecutionOutcome.NoOp("cursor-paragraph-unresolvable(${danglingPreviousId.raw})"),
@@ -280,7 +275,7 @@ class EditorEngineCursorUnresolvableDegradeGuardTest {
 
     /**
      * leg f 는 collapsed selection(owner lookup 실패) 만 구동한다 — non-collapsed selection
-     * 에서 `executeApplyParagraphFormat` 이 `orderSelectionEndpoints` 의 `null` 을 강등하는
+     * 에서 서식 협력 객체의 `applyParagraphFormat` 이 `orderSelectionEndpoints` 의 `null` 을 강등하는
      * 별도 호출부는 이 leg 이 겨냥한다. leg e-orderNull 과 동형 fixture(anchor 미해상 +
      * focus 와 상이 paragraph)다.
      */

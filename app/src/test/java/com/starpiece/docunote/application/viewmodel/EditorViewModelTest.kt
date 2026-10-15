@@ -1509,11 +1509,11 @@ class EditorViewModelTest {
  /**
  * T-V15: ApplyTextFormat → InsertParagraphBreak → MoveCursor → pendingFormat null.
  *
- * Enter 생존이 sticky 화하지 않음을 봉인 (D2 경계) — 문맥 이탈 command(MoveCursor)의 해제
+ * Enter 생존이 sticky 화하지 않음을 봉인 (Enter 생존 정책의 경계) — 문맥 이탈 command(MoveCursor)의 해제
  * 정책은 InsertParagraphBreak 제외와 무관하게 그대로 유지된다.
  */
  @Test
- fun `T-V15 ApplyTextFormat → InsertParagraphBreak → MoveCursor — pendingFormat null (D2 경계)`() = runTest {
+ fun `T-V15 ApplyTextFormat → InsertParagraphBreak → MoveCursor — pendingFormat null (Enter 생존 경계)`() = runTest {
  val patch = TextFormatPatch(bold = true)
 
  every { editorEngine.execute(any(), any(), any(), any<EditorCommand.ApplyTextFormat>()) } returns
@@ -1554,7 +1554,7 @@ class EditorViewModelTest {
  viewModel.dispatch(moveCommand)
 
  assertNull(
- "MoveCursor 는 문맥 이탈 — pendingFormat 해제 정책이 그대로 유지되어야 한다 (D2 경계)",
+ "MoveCursor 는 문맥 이탈 — pendingFormat 해제 정책이 그대로 유지되어야 한다 (Enter 생존 경계)",
  viewModel.pendingFormat.value
  )
  }
@@ -1762,7 +1762,7 @@ class EditorViewModelTest {
  }
 
  // ========================================
- // AC5 — 격상 실패 로깅 축 (D2)
+ // 격상 실패 로깅 축
  // ========================================
 
  /**
@@ -1773,7 +1773,7 @@ class EditorViewModelTest {
  * 우연히 통과하지 않도록 한다.
  */
  @Test
- fun `AC5 로깅 — invariant 원인 격상 실패시 invariantId 채록`() = runTest {
+ fun `격상 실패 로깅 — invariant 원인 격상 실패시 invariantId 채록`() = runTest {
  val loggerMock = mockk<Logger>(relaxed = true)
  val vm = EditorViewModel(
  editorEngine = editorEngine,
@@ -1814,7 +1814,7 @@ class EditorViewModelTest {
  * message 문자열 그대로를 반환해도(파손) 이 단언이 잡아낸다.
  */
  @Test
- fun `AC5 로깅 — 비invariant 원인 격상 실패시 non-invariant 채록 및 invariantId 부재`() = runTest {
+ fun `격상 실패 로깅 — 비invariant 원인 격상 실패시 non-invariant 채록 및 invariantId 부재`() = runTest {
  val loggerMock = mockk<Logger>(relaxed = true)
  val vm = EditorViewModel(
  editorEngine = editorEngine,
@@ -1855,7 +1855,7 @@ class EditorViewModelTest {
  * 채록한다" 는 보장되지 않는다.
  */
  @Test
- fun `AC5 로깅 — 격상 성공 outcome 은 채록 0`() = runTest {
+ fun `격상 실패 로깅 — 격상 성공 outcome 은 채록 0`() = runTest {
  val loggerMock = mockk<Logger>(relaxed = true)
  val vm = EditorViewModel(
  editorEngine = editorEngine,
@@ -1881,7 +1881,7 @@ class EditorViewModelTest {
  }
 
  // ========================================
- // D3 — 격상 성공 로깅 축 (Planning §2.4)
+ // 격상 성공 로깅 축
  // ========================================
 
  /**
@@ -1894,7 +1894,7 @@ class EditorViewModelTest {
  * ([resultDocument] 안 인덱스) 를 리터럴로 고정한다.
  */
  @Test
- fun `D3 로깅 — 격상 성공시 promotedPageId slotBefore slotAfter 채록`() = runTest {
+ fun `격상 성공 로깅 — 격상 성공시 promotedPageId slotBefore slotAfter 채록`() = runTest {
  val loggerMock = mockk<Logger>(relaxed = true)
  val pageParent = createPermanentPage("Parent")
  val pagePromoted = createPermanentPage("Promoted")
@@ -1952,7 +1952,7 @@ class EditorViewModelTest {
  * [logPromotionSuccessIfAny] 가 outcome 종류 판별 없이 항상 발화하는 회귀를 막는다.
  */
  @Test
- fun `D3 로깅 — AddedToPermanent 는 성공 채록 무발화`() = runTest {
+ fun `격상 성공 로깅 — AddedToPermanent 는 성공 채록 무발화`() = runTest {
  val loggerMock = mockk<Logger>(relaxed = true)
  val vm = EditorViewModel(
  editorEngine = editorEngine,
@@ -1985,7 +1985,7 @@ class EditorViewModelTest {
  * "성공 시에 채록한다" 만 보장되고 "성공 시에만 채록한다" 는 보장되지 않는다.
  */
  @Test
- fun `D3 로깅 — PromotionFailed 는 성공 채록 무발화`() = runTest {
+ fun `격상 성공 로깅 — PromotionFailed 는 성공 채록 무발화`() = runTest {
  val loggerMock = mockk<Logger>(relaxed = true)
  val vm = EditorViewModel(
  editorEngine = editorEngine,
@@ -2128,13 +2128,14 @@ class EditorViewModelTest {
  }
 
  /**
- * P8 튜플 조건 봉인 — PermanentPage −1 ∧ EphemeralPage +1 로 **총수가 불변**인 경계에서도
- * 채록이 발화한다(엔진은 mock 이고 채록은 문서 전후만 보므로 dispatch 명령 종류와 무관하다).
- * 총수 비교 조건이었다면 이 경계에서 무채록이 되어 R5 완화·M1 판정 근거가 무근거가 된다 — 그
- * 회귀를 직접 봉인한다.
+ * 구조 전이 채록의 발화 조건 봉인 — 채록은 페이지 총수가 아니라 (PermanentPage 수, EphemeralPage 수)
+ * 쌍이 바뀌면 발화한다. PermanentPage −1 ∧ EphemeralPage +1 로 **총수가 불변**인 전이에서도
+ * 채록이 발화해야 한다(엔진은 mock 이고 채록은 문서 전후만 보므로 dispatch 명령 종류와 무관하다).
+ * 총수 비교 조건이었다면 PermanentPage 와 EphemeralPage 가 서로 맞바뀌는 전이에서 채록이 빠져,
+ * 로그로 페이지 구성 변화를 판정할 수 없게 된다 — 그 회귀를 직접 봉인한다.
  */
  @Test
- fun `T24 로깅 — Permanent -1 Ephemeral +1 총수 불변 케이스도 발화 (P8 튜플 조건)`() = runTest {
+ fun `구조 전이 로깅 — Permanent -1 Ephemeral +1 총수 불변 전이도 발화`() = runTest {
  val loggerMock = mockk<Logger>(relaxed = true)
  val ephemeralId = PageId.generate()
  val pageA = buildPermanentPage("A")

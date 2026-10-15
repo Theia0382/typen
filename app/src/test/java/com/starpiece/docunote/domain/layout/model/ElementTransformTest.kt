@@ -267,7 +267,7 @@ class ElementTransformTest : BaseTest() {
     @Test
     fun `inverseApply undoes scale with pivot`() {
         val transform = ElementTransform(scaleX = 2f, scaleY = 2f)
-        //    (D3 정합) — pivotX/Y Long.
+        // pivotX/Y 는 Long (EMU 좌표).
         val pivotX = 300000L
         val pivotY = 300000L
 

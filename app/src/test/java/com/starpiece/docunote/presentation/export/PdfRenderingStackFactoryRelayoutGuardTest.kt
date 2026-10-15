@@ -44,7 +44,7 @@ import org.robolectric.annotation.GraphicsMode
  * ⑶ 의 쪽수 하한(`>= 2`)은 측정 정밀도가 아니라 **단조성**에만 의존한다 — 어떤 개연적 실
  * 측정에서도 명백히 2페이지를 넘는 문단 수([PARAGRAPH_COUNT])를 잡는다. 쪽수 리터럴 고정
  * 대신 정준 측정 dpi 아래 두 상이 DPI 엔진의 layoutDocument chain 동등을 `LayoutChainDigest`
- * 로 봉인한다(XP-1c — Planning §2.5 G2, [AC1]).
+ * 로 봉인한다(XP-1c).
  *
  * ⑷ 는 선행 단언 두 종(문단당 `lines.size >= 2` · 첫 자식 `startCharInPara > 0`)으로
  * 픽스처가 mid-paragraph 페이지 걸침을 실제로 만들었는지를 확인한 뒤,
@@ -144,7 +144,7 @@ class PdfRenderingStackFactoryRelayoutGuardTest : BaseTest() {
     }
 
     /**
-     * [AC1] 화면 chain 축 (XP-1c — Planning §2.5 G2) — [PdfRenderingStackFactory.create] 의
+     * 화면 chain 축 (XP-1c) — [PdfRenderingStackFactory.create] 의
      * chain 이 화면 scope 의 측정 축을 미러링한 [CanonicalDpiStackFixtures.screenLikeChain] 과
      * 같은 line 경계를 내는지 검사한다.
      *

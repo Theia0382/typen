@@ -31,8 +31,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * [LayoutTab] 표시 축(D19 mm 접미사 제거·D21 앵커 단축+치수 부제·D20 프리셋 적용값 사전 고지)
- * 실 노드 가드 — T58(D19)·T59(D21·D20).
+ * [LayoutTab] 표시 축(mm 접미사 제거·앵커 단축+치수 부제·프리셋 적용값 사전 고지)
+ * 실 노드 가드 — T58(mm 접미사 제거)·T59(앵커 단축+치수 부제 · 프리셋 적용값 사전 고지).
  *
  * 고지 줄 testTag 접두 2종은 [LayoutTabTestTags.PAGE_SIZE_ITEM_NOTICE_PREFIX]·
  * [LayoutTabTestTags.MARGIN_PRESET_ITEM_NOTICE_PREFIX] 상수를 참조한다.
@@ -102,7 +102,7 @@ class LayoutTabDisplayNodeGuardTest : BaseTest() {
         val nonPresetMargins = PageMargins(left = 720_000L, top = 720_000L, right = 720_000L, bottom = 720_000L)
         hostLayoutTab(PageSettings(pageSize = nonPresetPageSize, margins = nonPresetMargins))
 
-        // 대조(양성 컨트롤) — CUSTOM 필드 자체는 노출된다(D19 는 라벨·suffix 만 건드린다).
+        // 대조(양성 컨트롤) — CUSTOM 필드 자체는 노출된다(mm 접미사 제거는 라벨·suffix 만 건드린다).
         composeRule.onNodeWithText("폭").assertExists("CUSTOM 용지 host 인데 \"폭\" 필드가 없다")
         composeRule.onNodeWithText("상단").assertExists("CUSTOM 여백 host 인데 \"상단\" 필드가 없다")
 
@@ -133,7 +133,7 @@ class LayoutTabDisplayNodeGuardTest : BaseTest() {
 
         assertWithMessage(
             "기본 host(A4) 앵커가 \"A4\" 가 아니다 — 실제=\"${anchorText(LayoutTabTestTags.PAGE_SIZE_ANCHOR)}\" " +
-                "(D21 단축 미구현)"
+                "(앵커 단축 미구현)"
         ).that(anchorText(LayoutTabTestTags.PAGE_SIZE_ANCHOR)).isEqualTo("A4")
 
         openPageSizeMenu()

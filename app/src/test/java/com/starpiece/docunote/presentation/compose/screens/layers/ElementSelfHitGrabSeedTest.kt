@@ -61,7 +61,7 @@ import com.starpiece.docunote.testImage
  * `cumulativeTop(band) - cumulativeTop(owner)` 만큼 어긋나게 seed 한다. 결과로 down 위치와 동일한
  * 첫 drag 프레임에서 `frameDelta = curHit - previousHit` 이 0 이 아닌 **첫 프레임 점프**가 발생한다.
  *
- * # 관측 (D6 독립 리터럴 + pre-fix RED)
+ * # 관측 (독립 리터럴 + pre-fix RED)
  *
  * 실 [ViewportManagerImpl] resolver 를 [resolveHit] → [executeElementGrab] → [executeElementDrag]
  * seam 에 결합해 self-hit body grab 을 실제로 구동한다([ElementDragAlignmentTest] 선례 하네스).
