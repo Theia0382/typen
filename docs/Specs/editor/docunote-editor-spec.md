@@ -445,7 +445,7 @@ selection 이 비-collapsed 인 상태에서 `InsertText`(text 가 빈 문자열
 
 **강등**: 선택 삭제 자체가 `ExecutionOutcome.NoOp` 로 강등되면(§4.2.4 의 사전 검사) 본 동작 전체가 그 결과 그대로 NoOp — 본 동작은 시도되지 않는다. 반대로 선택 삭제가 성공한 뒤 본 동작이 강등되는 경우(접합점 문단 미해상 — 구조상 도달 불가)는 document 가 이미 변경됐으므로 `ExecutionOutcome.Success` 로 승격하고 경고를 채록한다.
 
-**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:execute` · `app/src/main/java/com/starpiece/docunote/domain/editor/engine/SelectionReplacer.kt:replace` · `app/src/main/java/com/starpiece/docunote/domain/editor/engine/SelectionReplacer.kt:continueAfterReplacement` · `app/src/main/java/com/starpiece/docunote/domain/editor/SelectionFormat.kt:insertionBase`
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:execute` · `app/src/main/java/com/starpiece/docunote/domain/editor/engine/SelectionReplacer.kt:replace` · `app/src/main/java/com/starpiece/docunote/domain/editor/engine/SelectionReplacer.kt:continueAfterReplacement` · `app/src/main/java/com/starpiece/docunote/domain/editor/engine/CommandTraits.kt:traits`(선택 대체 대상 — 명령 속성의 `replacement`) · `app/src/main/java/com/starpiece/docunote/domain/editor/SelectionFormat.kt:insertionBase`
 
 관련 ADR: [ADR-0086](/Decisions/ADR-0086-선택대체semantics의도메인단일transaction) · [ADR-0134](/Decisions/ADR-0134-흐름횡단텍스트선택의개방과범위편집의흐름별구간처리)(흐름 횡단 선택 위 대체)(§17).
 
@@ -1663,6 +1663,8 @@ fun push(snapshot: DocumentSnapshot, bufferable: Boolean = true, chainable: Bool
 | `InsertNewPageAfter` | false |
 | `ApplyPageSettings` | false |
 
+이 분류와 §10.2.1 의 Undo 기록 여부는 명령 속성 `EditorCommand.traits()` 가 소유한다 — `else` 없는 전수 분기라 위 표에 적지 않은 명령(`RelocateOverlay` · `ReorderOverlay` · `DeletePage` 등 — 모두 false)의 값도 그 함수가 정하고, 새 명령은 그 분기에서 값을 정하지 않으면 컴파일되지 않는다([ADR-0260](/Decisions/ADR-0260-편집명령의실행속성은편집엔진의전수분기하나가소유하고명령타입에두지않는다)).
+
 `ReplaceOverlay` 의 bufferable = false 는 다음 책임 분리에 기반합니다. element drag (이동 / 리사이즈 / 회전) 는 입력 layer 가 micro-delta 다발을 방출할 수 있으나, "한 drag 제스처 = 단일 Undo entry" 보장은 제스처 경계에서 단일 dispatch 하는 입력 **시점** 책임이지 debounce 책임이 아닙니다 (상세 입력 배선은 본 명세 범위 외 — 연속 조정 UI, 예: 스타일 패널의 두께 Slider, 도 동일 원칙으로 commit 시점 단일 emit 합니다 — 끌기 중 시스템 터치 취소로 끝나면 emit 하지 않습니다, [ADR-0174](/Decisions/ADR-0174-시스템터치취소의진행조작비확정과소비표지단일판별)). 따라서 Editor 는 ReplaceOverlay 를 항상 별도 entry (bufferable = false) 로 기록하며, 픽셀 단위 entry 누적은 입력 배선이 제스처 경계 단일 dispatch 로 차단하므로 발생하지 않습니다. Editor 는 "ReplaceOverlay = 항상 별도 entry" 라는 Undo 단위 계약만 명세합니다.
 
 **group 과 debounce 의 우선순위**: group 활성 시 debounce buffering 은 무시됩니다 (group 이 debounce 보다 우선). group 은 composing 시작 ~ commit 전체를 단일 entry 로 묶는 역할을 하며, debounce 는 비-composing 연속 입력을 시간 기반으로 묶는 역할을 합니다.
@@ -2401,7 +2403,7 @@ fun AutoSaveEffect(
 
 ### 13.1 EditorEngine interface [계약]
 
-Editor 의 public API. ViewModel 이 호출하는 진입점. 멤버는 프로덕션 소비자가 쓰는 10개로 한정한다 — caret · 선택 영역 · 좌표 질의는 소비자가 LayoutEngine 에 직접 하고(§3.3 · §24.2), Undo · Redo 는 `execute` 의 `EditorCommand.Undo` / `Redo` 로만 들어온다([ADR-0258](/Decisions/ADR-0258-편집엔진공개인터페이스는프로덕션소비자가쓰는멤버로한정하고UndoRedo는명령실행으로만들어간다)).
+Editor 의 public API. ViewModel 이 호출하는 진입점. 멤버는 프로덕션 소비자가 쓰는 10개로 한정한다 — caret 과 선택 영역의 화면 좌표 질의는 소비자가 LayoutEngine 에 직접 하고(§3.3 · §24.3), 좌표 → 커서 매핑은 좌표 목표를 실은 커서 이동 명령(`MoveCursor` · `ExtendSelection`)의 실행 안에서 해상하며, Undo · Redo 는 `execute` 의 `EditorCommand.Undo` / `Redo` 로만 들어온다([ADR-0258](/Decisions/ADR-0258-편집엔진공개인터페이스는프로덕션소비자가쓰는멤버로한정하고UndoRedo는명령실행으로만들어간다)).
 
 ```kotlin
 interface EditorEngine {
@@ -2557,7 +2559,7 @@ class EditorEngineImpl(
     private val logger: Logger = NoOpLogger
 ) : EditorEngine {
     // §4 ~ §10 의 알고리즘 구현은 domain/editor/engine 의 협력 객체가 가진다 — 파사드는
-    // 진입(execute) · 명령 분기 · Undo 그룹 위임 · 재바인딩만 한다. 협력 객체는 LayoutEngine 을
+    // 진입(execute)과 Undo 기록 · 명령 분기 · Undo 그룹 위임 · 재바인딩만 한다. 협력 객체는 LayoutEngine 을
     // 호출 시점 공급자로만 읽어 재바인딩을 그대로 따른다
     // 모든 mutation 결과는 새 Document / Cursor / Selection 인스턴스로 반환
     // 가변 상태는 layoutEngine 참조 하나 — 세션 상태 0, Main 스레드 한정, 재바인딩은 adoptRelayout 에서만
@@ -2587,6 +2589,7 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 |---|---|---|
 | `EditorEngine.execute(document, cursor, selection, command)` | `EditorCommand` 실행 — 단일 사용자 액션 = 단일 transaction (§13.1). Undo / Redo 도 `EditorCommand.Undo` / `Redo` 로 이 진입점만 거친다 — 복원 결과에 되돌림 대상(`EditorResult.revealTarget`)을 동반하고, 빈 stack `NoOp` 과 `RollbackToSnapshot` 은 `null` (§10 · §10.4) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:execute` |
 | `EditorEngine.beginUndoGroup` / `EditorEngine.commitUndoGroup` / `EditorEngine.cancelUndoGroup` / `EditorEngine.isUndoGroupActive` | IME composing 을 단일 Undo entry 로 묶는 group 위임 API — 시작 / 확정(단일 entry push) / 취소(첫 snapshot 반환, UndoStack 무변동) / 활성 여부 (§10.2.3) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:beginUndoGroup` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:commitUndoGroup` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:cancelUndoGroup` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:isUndoGroupActive` |
+| `EditorEngine.canUndo` / `EditorEngine.canRedo` | Undo / Redo 가능 여부 — UndoStack / RedoStack 이 비어 있지 않으면 `true` (default `false`, §13.1) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:canUndo` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:canRedo` |
 | `EditorEngine.extractSelectedText(document, selection)` | selection 범위의 plain text 추출 — collapsed 면 `""`, 문단 경계와 흐름(PermanentPage) 경계는 `"\n"` (§24.2) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:extractSelectedText` |
 | `EditorEngine.canSelectPageText(document, cursor, selection)` | `SelectPageText` 활성 술어 — 대상 범위(선택이 텍스트를 걸친 시각 페이지가 2장 이상이면 그 전 구간, 아니면 표시 페이지 하나)에 선택 가능 텍스트가 있고 아직 전부 선택돼 있지 않으면 `true` — 명령의 무동작 조건과 정확한 여집합(default `false`, §13.1·§24.8) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:canSelectPageText` |
 | `EditorCommand.DeleteSelection` | 현재 selection 범위 삭제 — Document 갱신 + reflow, Undo 1단위. 여러 흐름(PermanentPage)에 걸친 범위는 흐름마다 자기 구간만 지우고 흐름을 잇지 않는다(§4.2.4) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:DeleteSelection` |
@@ -2647,7 +2650,7 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | 모듈 | 경로 |
 |------|------|
 | Editor 인터페이스 | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt` |
-| Editor 구현체 (파사드 — 진입 · 명령 분기 · Undo 그룹 위임 · 재바인딩) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt` |
+| Editor 구현체 (파사드 — 진입과 Undo 기록 · 명령 분기 · Undo 그룹 위임 · 재바인딩) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt` |
 | 편집 엔진 협력 객체 (텍스트 편집 · 선택 · 선택 대체 · 커서 이동 · 서식 · overlay · 페이지 구조 · Undo 이력) · 공용 단위(결과 조립 · 문서 복사 · 문단 Run 수술 · 흐름 범위 삭제 · 격상 커서 재사상 · 문서 가장자리 커서) · 명령 속성(`EditorCommand.traits()` — §10.2) | `app/src/main/java/com/starpiece/docunote/domain/editor/engine/` |
 | EditorCommand sealed interface | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt` |
 | Cursor 모델 | `app/src/main/java/com/starpiece/docunote/domain/editor/Cursor.kt` |
