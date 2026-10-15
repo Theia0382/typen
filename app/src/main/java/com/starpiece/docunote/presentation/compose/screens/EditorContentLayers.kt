@@ -83,7 +83,8 @@ import kotlin.math.roundToInt
  * 프레임마다 다시 구성된다. 파생 상태는 첫 구성의 람다를 계속 부르므로, 두 람다가 읽는 대상은 편집 캔버스 수명 동안 같은 State
  * (중재기의 변환 · 캔버스의 viewport 크기)여야 한다. 선택 element · 배치 고스트 · 원본 신호도 State 로 받아 그리기 단계에서 읽는다. 가시 페이지 목록
  * [viewportPages] 는 편집 캔버스가 `.value` 로 한 번 읽은 목록 인스턴스다 — 콘텐츠 Canvas 그리기 람다 키의 목록 정체성이다.
- * 되돌림 강조 대상은 이 본문이 composition 에서 읽는다([revealHighlight]).
+ * 되돌림 강조 대상은 이 본문이 composition 에서 읽는다([revealHighlight]). 본문 첫 줄의 재구성 구간
+ * [TraceSectionNames.COMPOSE_EDITOR_CONTENT_LAYERS] 로 이 스코프의 재구성을 따로 센다 — 편집 캔버스 구간은 이 스코프를 포함하지 않는다.
  */
 @Composable
 internal fun EditorContentLayers(
@@ -131,6 +132,8 @@ internal fun EditorContentLayers(
     revealHighlight: () -> RevealHighlight?,
     onRevealFadeEnd: () -> Unit,
 ) {
+    // 재구성 계측 — 이 본문이 실행될 때마다 구간 하나(프레임 측정 · 재구성 가드가 센다)
+    trace(TraceSectionNames.COMPOSE_EDITOR_CONTENT_LAYERS) {}
     val density = LocalDensity.current
     // ============================================================================
     // inner Box (명시 변환 layer, 배율 무관 여백 cover) 영역.

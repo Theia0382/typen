@@ -46,14 +46,8 @@ internal sealed interface RevealBandShape {
     /** 손글씨 스트로크 — 잉크 경로를 재사용해 글로우로 그린다. */
     data class Stroke(val element: StrokeElement) : RevealBandShape
 
-    /**
-     * 도형 — [ShapeRenderer.render] 에 강조 스타일 사본을 위임해 자기 윤곽으로 그린다.
-     *
-     * @property fallbackRect [element.geometry] 가 유효(`validate`)하지만 draw 시점에
-     *   `shapeRenderer` 를 구할 수 없을 때 쓰는 폴백 — [element.displayBoundsEmu] 를
-     *   분류 시점에 미리 실어 draw 람다 안 산식을 0으로 만든다.
-     */
-    data class Shape(val element: ShapeElement, val fallbackRect: RectEMU) : RevealBandShape
+    /** 도형 — [ShapeRenderer.render] 에 강조 스타일 사본을 위임해 자기 윤곽으로 그린다. */
+    data class Shape(val element: ShapeElement) : RevealBandShape
 
     /** 회전·스케일이 반영된 이미지 표시 윤곽(둘레 순서 4 꼭짓점). */
     data class Quad(val corners: List<PointEMU>) : RevealBandShape
@@ -99,7 +93,7 @@ internal fun revealBandShapes(elements: List<PageElement>): List<RevealBandShape
             is StrokeElement -> RevealBandShape.Stroke(element)
             is ShapeElement ->
                 if (element.geometry.validate(element.shapeType)) {
-                    RevealBandShape.Shape(element, fallbackRect = element.displayBoundsEmu())
+                    RevealBandShape.Shape(element)
                 } else {
                     RevealBandShape.Rect(element.displayBoundsEmu())
                 }
@@ -163,13 +157,9 @@ internal sealed interface RevealDrawItem {
         val ownerPageOriginContentPx: PointPx
     ) : RevealDrawItem
 
-    /**
-     * 도형 — draw 시점에 [ShapeRenderer.render] 로 위임한다. `shapeRenderer` 가 없으면
-     * [fallbackRect](owner page 원점 가산 완료)로 대신 채운다.
-     */
+    /** 도형 — draw 시점에 [ShapeRenderer.render] 로 위임한다. */
     data class ShapeItem(
         val element: ShapeElement,
-        val fallbackRect: RectPx,
         val ownerPageOriginContentPx: PointPx
     ) : RevealDrawItem
 
@@ -255,7 +245,6 @@ internal fun buildRevealDrawItems(
                 is RevealBandShape.Shape ->
                     items += RevealDrawItem.ShapeItem(
                         element = shape.element,
-                        fallbackRect = pageLocalRectToContentPx(shape.fallbackRect, origin, dpi),
                         ownerPageOriginContentPx = origin
                     )
 
@@ -289,15 +278,12 @@ internal fun buildRevealDrawItems(
  * 같으므로 [ShapeRenderer] 의 path 캐시(geometry 서명 key)가 HIT 한다(`Path` 재생성 0). 글로우 여유는
  * [ShapeRenderer.render] 의 `strokeWidthMarginPt` 인자로 전달한다 — 스타일 사본 폭은 원본 그대로다.
  *
- * `shapeRenderer == null` 인 도형 항은 [RevealDrawItem.ShapeItem.fallbackRect] 사각형으로 대신
- * 채운다(draw 람다 안에서 표시 rect 를 다시 계산하지 않는다).
- *
  * @param canvas draw 대상 native [Canvas].
  * @param items [buildRevealDrawItems] 가 산출한 draw 항.
  * @param factor 이번 프레임의 페이드 계수(`0f`..`1f`, [revealFadeFactor] 산출).
  * @param peakArgb 강조 피크 색(alpha 포함 ARGB, `factor` 미반영 — 본 함수가 반영한다).
  * @param paint 재사용 [Paint] 인스턴스(호출자의 `remember` 소유 — 매 프레임 신규 할당 0).
- * @param shapeRenderer 도형 항 렌더 위임 대상. `null` 이면 도형도 사각형 폴백으로 그린다.
+ * @param shapeRenderer 도형 항 렌더 위임 대상.
  * @param mediaContext [ShapeRenderer.render] 에 그대로 전달하는 매체 컨텍스트.
  */
 internal fun drawRevealHighlightContent(
@@ -306,7 +292,7 @@ internal fun drawRevealHighlightContent(
     factor: Float,
     peakArgb: Int,
     paint: Paint,
-    shapeRenderer: ShapeRenderer?,
+    shapeRenderer: ShapeRenderer,
     mediaContext: RenderMediaContext
 ) {
     if (factor <= 0f) return
@@ -356,38 +342,23 @@ internal fun drawRevealHighlightContent(
             }
 
             is RevealDrawItem.ShapeItem -> {
-                if (shapeRenderer == null) {
-                    paint.reset()
-                    paint.isAntiAlias = true
-                    paint.style = Paint.Style.FILL
-                    paint.color = scaledArgb
-                    paint.alpha = scaledAlpha
-                    canvas.drawRect(
-                        item.fallbackRect.left,
-                        item.fallbackRect.top,
-                        item.fallbackRect.right,
-                        item.fallbackRect.bottom,
-                        paint
-                    )
-                } else {
-                    canvas.save()
-                    canvas.translate(item.ownerPageOriginContentPx.x, item.ownerPageOriginContentPx.y)
-                    val original = item.element
-                    val highlighted = ShapeElement(
-                        id = original.id,
-                        bounds = original.bounds,
-                        zOrder = original.zOrder,
-                        shapeType = original.shapeType,
-                        geometry = original.geometry,
-                        style = revealHighlightShapeStyle(original.style, scaledArgb),
-                        transform = original.transform
-                    )
-                    shapeRenderer.render(
-                        canvas, highlighted, mediaContext,
-                        strokeWidthMarginPt = REVEAL_GLOW_MARGIN_PT
-                    )
-                    canvas.restore()
-                }
+                canvas.save()
+                canvas.translate(item.ownerPageOriginContentPx.x, item.ownerPageOriginContentPx.y)
+                val original = item.element
+                val highlighted = ShapeElement(
+                    id = original.id,
+                    bounds = original.bounds,
+                    zOrder = original.zOrder,
+                    shapeType = original.shapeType,
+                    geometry = original.geometry,
+                    style = revealHighlightShapeStyle(original.style, scaledArgb),
+                    transform = original.transform
+                )
+                shapeRenderer.render(
+                    canvas, highlighted, mediaContext,
+                    strokeWidthMarginPt = REVEAL_GLOW_MARGIN_PT
+                )
+                canvas.restore()
             }
         }
     }

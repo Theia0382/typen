@@ -37,4 +37,7 @@ object TraceSectionNames {
 
     /** 콘텐츠 캔버스 Composable(`EditorCanvas`) 본문의 실행. */
     const val COMPOSE_EDITOR_CANVAS = "Docunote:composeEditorCanvas"
+
+    /** 콘텐츠 캔버스 안 콘텐츠 레이어 Composable(`EditorContentLayers` — 변환 layer 와 그 안의 시각 레이어) 본문의 실행. */
+    const val COMPOSE_EDITOR_CONTENT_LAYERS = "Docunote:composeEditorContentLayers"
 }
