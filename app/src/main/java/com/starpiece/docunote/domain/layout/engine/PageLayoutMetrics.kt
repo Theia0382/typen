@@ -652,8 +652,8 @@ internal class PageLayoutMetrics(
      *
      * `flowRange`(`startParaIndex > endParaIndex`)가 I-EP4 를 위반하는 입력은
      * [buildParagraphSliceEntries] 의 순회 범위가 비어 entries 빈 list 로 수렴하며 예외를
-     * 던지지 않는다 — 불변식 검증 자체는 `DocumentValidator` 소관이고, 본 메서드는 LayoutEngine
-     * KDoc "default body 정책" #2 의 nullable query null 완화 정책과 같은 결을 따른다.
+     * 던지지 않는다 — 불변식 검증 자체는 `DocumentValidator` 소관이고, 본 메서드는 layout-engine
+     * Spec §13.1 "default body 정책" 의 nullable query null 완화와 같은 결을 따른다.
      *
      * @return [PageTextSlice], 또는 null (Page 미발견 / EphemeralPage orphan)
      */

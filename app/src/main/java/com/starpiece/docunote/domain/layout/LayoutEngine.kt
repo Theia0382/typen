@@ -27,7 +27,7 @@ import com.starpiece.docunote.domain.layout.model.VisualLineBounds
  * 페이지 텍스트 배치 조회 — 페이지의 본문 영역 · 문단 line layout · 페이지 표시 슬라이스를 묻는 역할.
  * 렌더러와 배치 기준 영역 소비자가 이 역할만 받는다(ADR-0256).
  *
- * default body 정책은 [LayoutEngine] KDoc "default body 정책" 절(정본 layout-engine Spec §13.1)을 따른다.
+ * default body 정책의 정본은 layout-engine Spec §13.1 "default body 정책" 이다.
  */
 interface PageTextLayout {
 
@@ -72,7 +72,7 @@ interface PageTextLayout {
      *
      * # default body fallback
      *
-     * 본 default body 는 null 반환 (default body 정책 #2 — H 계열 nullable query 의 합리적 무흠집
+     * 본 default body 는 null 반환 (layout-engine Spec §13.1 default body 정책 — H 계열 nullable query 의 합리적 무흠집
      * default — caller 는 null 을 "슬라이스 산출 불가" 로 해석).
      *
      * # 경계 스냅 — fit 생산과 슬라이스 소비가 같은 함수로 스냅한다
@@ -110,12 +110,12 @@ interface PageTextLayout {
 }
 
 /**
- * 텍스트 기하 질의 — hit test · caret · 시각 라인 · 상하 이웃 · 선택 경계 · run 폭 측정 역할
- * (책임 H · I). 페이지 텍스트 배치 조회([PageTextLayout])를 포함한다 — 질의 결과를 화면 좌표로 옮기는
+ * 텍스트 기하 질의 — 텍스트 hit test · caret · 시각 라인 · 상하 이웃 · 선택 경계 · run 폭 측정 역할
+ * (책임 H 의 텍스트 쪽 · I). 페이지 텍스트 배치 조회([PageTextLayout])를 포함한다 — 질의 결과를 화면 좌표로 옮기는
  * 소비자는 본문 영역도 함께 쓴다. 화면의 caret · 선택 · 되돌림 강조 · 뷰포트 앵커 소비자가 이 역할만
  * 받는다(ADR-0256).
  *
- * default body 정책은 [LayoutEngine] KDoc "default body 정책" 절(정본 layout-engine Spec §13.1)을 따른다.
+ * default body 정책의 정본은 layout-engine Spec §13.1 "default body 정책" 이다.
  */
 interface TextGeometryQuery : PageTextLayout {
 
@@ -205,7 +205,7 @@ interface TextGeometryQuery : PageTextLayout {
      *
      * # default body fallback
      *
-     * 본 default body 는 null 반환 (default body 정책 #2 — nullable query 의 합리적 무흠집 default —
+     * 본 default body 는 null 반환 (layout-engine Spec §13.1 default body 정책 — nullable query 의 합리적 무흠집 default —
      * caller 는 null 을 "caret 위치 매핑 불가" 로 해석).
      *
      * @param affinity [charOffset] 의 시각 축 — wrap·페이지 fit 경계에서 앞/다음 라인 중 어느
@@ -227,7 +227,7 @@ interface TextGeometryQuery : PageTextLayout {
      *
      * # default body fallback
      *
-     * 본 default body 는 emptyList 반환 (default body 정책 #2 — List return 의 합리적 무흠집 default —
+     * 본 default body 는 emptyList 반환 (layout-engine Spec §13.1 default body 정책 — List return 의 합리적 무흠집 default —
      * caller 는 emptyList 를 "selection fragment 0" 으로 해석).
      *
      * @return selection 의 [SelectionFragment] list, 또는 emptyList (default body / paragraph 미발견).
@@ -248,7 +248,7 @@ interface TextGeometryQuery : PageTextLayout {
      *
      * # default body fallback
      *
-     * 본 default body 는 null 반환 (default body 정책 #2 — 빈 영역 hit = null). tap → cursor placement
+     * 본 default body 는 null 반환 (layout-engine Spec §13.1 default body 정책 — 빈 영역 hit = null). tap → cursor placement
      * chain 의 진입 조건 충족 — NotImplementedError throw 0.
      *
      * # override 정합
@@ -283,7 +283,7 @@ interface TextGeometryQuery : PageTextLayout {
      *
      * # default body fallback
      *
-     * 본 default body 는 `0L` 반환 (default body 정책 #2 — Long 측정 질의의 합리적 무흠집 default).
+     * 본 default body 는 `0L` 반환 (layout-engine Spec §13.1 default body 정책 — Long 측정 질의의 합리적 무흠집 default).
      * **`0L` 은 빈 텍스트(runs 가 전부 빈 문자열)의 실제 측정값과 구별되지 않는다** — 호출측이
      * "측정 안 됨"과 "빈 텍스트"를 이 반환값만으로 가르려 하면 안 된다.
      *
@@ -323,14 +323,8 @@ interface TextGeometryQuery : PageTextLayout {
  * 7 메서드는 interface default body 를 노출한다: [promote] (`error` throw) · [resolveCaretPosition]
  * (`null`) · [resolveSelectionBounds] (`emptyList`) · [hitTestText] (`null`) · [hitTestOverlay] (`null`) ·
  * [computePageTextSlice] (`null`) · [measureRunsWidth] (`0L`). 나머지 7 메서드(시각 라인 질의 2종 포함 —
- * ADR-0061)는 default body 가 없다. 계약 정본은 layout-engine Spec §13.1 "default body 정책" 이다.
- *
- * 1. **production 진입 0** — production 호출은 전부 [LayoutEngineImpl] 의 override 로 진입한다. default
- *    body 는 일부를 override 하지 않은 test stub(예: `EditorEngineFixtures.kt` 의 `StubLayoutEngine`)이나
- *    부분 구현체에서만 진입한다.
- * 2. **반환 타입별 fallback** — nullable 은 `null`, List 는 `emptyList()`, mutation(`promote`)은 `error()`
- *    throw(성공 오인 차단), Long 측정은 `0`(빈 텍스트의 실측값과 구별되지 않으므로 실구현은 반드시
- *    override 한다). 어떤 호출도 `NotImplementedError` 를 throw 하지 않는다.
+ * ADR-0061)는 default body 가 없다. 반환 타입별 fallback 과 production 진입 경로의 정본은 layout-engine
+ * Spec §13.1 "default body 정책" 이다.
  *
  * # Domain Layer 순수성
  *
@@ -407,8 +401,8 @@ interface LayoutEngine : TextGeometryQuery {
      * 격상 (Promotion) atomic transaction — spec §7.2.
      *
      * EphemeralPage 를 PermanentPage 로 격상합니다. PageId 는 그대로 승계 (I-FP3) — 외부 참조
-     * 의 PageId 기반 안정성 보장. 표준 구현은 [LayoutEngineImpl] 이다. 본 default body 는 "default body
-     * 정책" #2 의 mutation operation 에 해당하므로 silent no-op 회피를 위해 `error` throw.
+     * 의 PageId 기반 안정성 보장. 표준 구현은 [LayoutEngineImpl] 이다. 본 default body 는 layout-engine
+     * Spec §13.1 "default body 정책" 의 mutation operation 에 해당하므로 silent no-op 회피를 위해 `error` throw.
      *
      * `newOverlay` 는 선택 인자다 — overlay element 를 트리거로 한 격상(손글씨/도형/이미지
      * 삽입)뿐 아니라, overlay 없이 순수 구조 조작으로 격상만을 요구하는 호출(예: PermanentPage
@@ -443,7 +437,7 @@ interface LayoutEngine : TextGeometryQuery {
      *
      * # default body fallback
      *
-     * 본 default body 는 null 반환 (default body 정책 #2 — nullable query 의 합리적 무흠집 default —
+     * 본 default body 는 null 반환 (layout-engine Spec §13.1 default body 정책 — nullable query 의 합리적 무흠집 default —
      * caller 는 null 을 "어떤 element 에도 hit 없음" 으로 해석).
      *
      * @param isCandidate 선택 가능 여부 판정 — 참인 element 만 hit 후보로 삼는다.

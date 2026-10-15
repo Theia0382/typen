@@ -106,8 +106,8 @@ internal class TextHitTester(
      * @return hit 한 텍스트 위치의 [TextHitResult]. 적중 게이트 밖(텍스트 extent 밖 여백)
      *         / Page 미발견 / EphemeralPage orphan / `slice.ownerPermanentPageId` 가
      *         `document.pages` 에서 [PermanentPage] 로 해석되지 않는 경우(프로그래밍 오류 —
-     *         유효 Document 에서 도달 불가, LayoutEngine KDoc "default body 정책" #2 의 nullable
-     *         query null 완화 정책을 그대로 따른다) 케이스는 null. 게이트 안이지만 어떤 entry 에도 hit 하지 못한
+     *         유효 Document 에서 도달 불가, layout-engine Spec §13.1 "default body 정책" 의 nullable
+     *         query null 완화를 그대로 따른다) 케이스는 null. 게이트 안이지만 어떤 entry 에도 hit 하지 못한
      *         경우는 마지막 entry 로 clamp 되어 non-null 반환("라인 아래 clamp" 참조) —
      *         슬라이스에 비-EMPTY entry 가 없는 경우(정상 경로 미도달 — §3.4 강제 1줄
      *         배치가 최소 한 줄을 놓는다. 진행 없는 line 을 내는 결함 ILineBreaker 또는

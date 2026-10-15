@@ -47,7 +47,8 @@ import com.starpiece.docunote.domain.layout.model.VisualLineNeighbor
  * - [CaretQueries] · [SelectionGeometry] — 책임 I: caret · 시각 라인 · 상하 이웃 · 선택 경계. 문단 위치
  *   해상([ParagraphLocator])과 줄 안 X 기하([LineXGeometry])를 함께 쓴다
  *
- * 모든 협력 객체가 `metrics` 한 인스턴스를 공유하므로 레이아웃 · 렌더 · 질의가 같은 line 격자를 본다
+ * line layout · fit 경계 · 표시 슬라이스를 읽는 협력 객체는 모두 `metrics` 한 인스턴스를 거치므로 레이아웃 ·
+ * 렌더 · 질의가 같은 line 격자를 본다
  * ("같은 엔진 인스턴스" 전제 — layout-engine Spec §13.1, ADR-0061 · 0064 · 0066). 이 클래스는 상태를
  * 갖지 않고 위임만 한다.
  *
@@ -75,7 +76,7 @@ class LayoutEngineImpl(
     logger: Logger = NoOpLogger
 ) : LayoutEngine {
 
-    /** 캐시 3개의 유일한 소유자 — 계산 · 표시 슬라이스 · 무효화. 모든 협력 객체가 이 인스턴스를 공유한다. */
+    /** 캐시 3개의 유일한 소유자 — 계산 · 표시 슬라이스 · 무효화. line 격자를 읽는 협력 객체가 이 인스턴스를 공유한다. */
     internal val metrics = PageLayoutMetrics(lineBreaker, cacheConfig, logger)
 
     /** EphemeralPage 자동 생성 · 소멸과 문서 layout · reflow. */

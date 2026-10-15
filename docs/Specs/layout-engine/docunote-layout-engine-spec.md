@@ -162,7 +162,7 @@ LayoutEngine 이 제공하는 API (Inbound) 는 §13.5 입니다.
 
 ## 3. Layout 계산 (TextFlow → Page Layout) [계약]
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:LayoutEngineImpl` — 하위 절 §3.1~§3.4 가 contentArea 산출부터 문단 간 간격까지의 배치 산식을 규정합니다.
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/engine/PageLayoutMetrics.kt:PageLayoutMetrics` — 하위 절 §3.1~§3.4 가 contentArea 산출부터 문단 간 간격까지의 배치 산식을 규정합니다.
 
 ### 3.1 contentArea 산출 [계약]
 
@@ -1211,7 +1211,7 @@ interface PageTextLayout {
     ): PageTextSlice?
 }
 
-/** 텍스트 기하 질의 역할(책임 H · I) — caret · 선택 · 되돌림 강조 · 뷰포트 앵커 소비자가 받는다. */
+/** 텍스트 기하 질의 역할(책임 H 의 텍스트 쪽 · I) — caret · 선택 · 되돌림 강조 · 뷰포트 앵커 소비자가 받는다. */
 interface TextGeometryQuery : PageTextLayout {
 
     /**
@@ -1389,7 +1389,7 @@ interface LayoutEngine : TextGeometryQuery {
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:LayoutEngine` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:PageTextLayout` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:TextGeometryQuery` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/PageTextSlice.kt:PageTextSlice` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/VisualLineBounds.kt:VisualLineBounds` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/VisualLineBounds.kt:VerticalDirection` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/VisualLineNeighbor.kt:VisualLineNeighbor`.
 
-**default body 정책**: 격상 · cursor·selection query · hit test(텍스트 · overlay) · 페이지 표시 슬라이스 query · run 폭 측정 query 의 7 메서드는 인터페이스에 default body 를 갖습니다. 부분 구현체 (테스트 stub 등) 가 override 를 누락해도 `kotlin.NotImplementedError` 가 발생하지 않도록 하는 장치이며, fallback 은 반환 타입별로 다릅니다 — nullable query 는 `null`, list query 는 `emptyList()`, Long 측정 query(`measureRunsWidth`)는 `0`, 문서 mutation (`promote`(`PromotionResult`)) 은 `error(...)` throw (silent no-op 오인 차단). 측정 query 의 `0` 은 빈 텍스트의 실제 측정값과 구별되지 않으므로, 호출측은 그 값만으로 "측정되지 않음" 과 "빈 텍스트" 를 가르지 않습니다. production 경로는 전부 `LayoutEngineImpl` 의 override(협력 객체 위임)로 진입합니다. `locateVisualLine`/`resolveVerticalNeighbor` 두 질의는 완전 본문 — default body 를 두지 않으므로 부분 구현체는 명시 override 의무를 진다 (상하 이동의 null 이 부분 구현 위에서 무음 NoOp 으로 퇴화하는 것을 막는다).
+**default body 정책**: 격상 · cursor·selection query · hit test(텍스트 · overlay) · 페이지 표시 슬라이스 query · run 폭 측정 query 의 7 메서드는 인터페이스에 default body 를 갖습니다. 부분 구현체 (테스트 stub 등) 가 override 를 누락해도 `kotlin.NotImplementedError` 가 발생하지 않도록 하는 장치이며, fallback 은 반환 타입별로 다릅니다 — nullable query 는 `null`, list query 는 `emptyList()`, Long 측정 query(`measureRunsWidth`)는 `0`, 문서 mutation (`promote`(`PromotionResult`)) 은 `error(...)` throw (silent no-op 오인 차단). 측정 query 의 `0` 은 빈 텍스트의 실제 측정값과 구별되지 않으므로, 호출측은 그 값만으로 "측정되지 않음" 과 "빈 텍스트" 를 가르지 않으며, 측정을 하는 구현은 이 질의를 반드시 override 합니다. production 경로는 전부 `LayoutEngineImpl` 의 override(협력 객체 위임)로 진입합니다. `locateVisualLine`/`resolveVerticalNeighbor` 두 질의는 완전 본문 — default body 를 두지 않으므로 부분 구현체는 명시 override 의무를 진다 (상하 이동의 null 이 부분 구현 위에서 무음 NoOp 으로 퇴화하는 것을 막는다).
 
 **보조 데이터 타입**:
 
@@ -1488,7 +1488,7 @@ class LayoutEngineImpl(
     cacheConfig: LayoutCacheConfig = LayoutCacheConfig.default(),
     logger: Logger = NoOpLogger
 ) : LayoutEngine {
-    // 협력 객체 — 모두 같은 PageLayoutMetrics 한 인스턴스를 공유한다(같은 엔진 인스턴스 = 같은 line 격자)
+    // 협력 객체 — line layout · fit 경계 · 표시 슬라이스를 읽는 객체는 모두 같은 PageLayoutMetrics 한 인스턴스를 거친다(같은 엔진 인스턴스 = 같은 line 격자)
     //   PageLayoutMetrics   책임 A · K — contentArea · line layout · fit 경계 · 표시 슬라이스 + 캐시 3개의 유일한 소유자 · 무효화 진입점
     //   FlowPagination      책임 B · C · D · J — EphemeralPage 자동 생성 · 소멸 · 문서 layout · reflow · 흐름 격리
     //   PagePromotion       책임 E — 격상 commit-or-throw (문단 범위 추출은 ParagraphRangeSplitter)
@@ -1655,6 +1655,7 @@ interface ILineBreaker {
 | 주 제약 | 리사이즈·crop 의 벽 따라 미끄러짐에서 멈출 성분을 정하는 기준이 되는 페이지 변 — 벽에 처음 닿은 프레임에 넘친 페이지 변 가운데 초과량이 가장 큰 변으로 고르고, 접촉이 이어지는 동안 유지한다 (§19.3) | `app/src/main/java/com/starpiece/docunote/domain/layout/WallSlide.kt:WallSlide` |
 | 멈출 성분 · 따라가는 성분 | 벽 따라 미끄러짐에서 포인터 변위의 두 성분 가운데 줄이는 쪽(주 제약의 초과량에 더 민감한 성분, 1% 이내 동률이면 그 변의 축)과 포인터 값을 그대로 쓰는 쪽. 멈출 성분은 접촉이 이어지는 동안 바꾸지 않는다 (§19.3) | `app/src/main/java/com/starpiece/docunote/domain/layout/WallSlide.kt:WallSlideAxis` |
 | 이동 한도 | 벽 따라 미끄러짐의 한 프레임 결과 변위가 직전 결과에서 움직이는 거리의 상한 — 포인터 이동의 2배. 걸린 동안 표시 결과가 규칙 결과보다 뒤처진다 (§19.5) | `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:limitMove` |
+| 역할 타입 | 엔진 계약을 소비 용도별로 나눈 인터페이스 — 페이지 텍스트 배치 조회 `PageTextLayout` 과 그것을 포함한 텍스트 기하 질의 `TextGeometryQuery`. 합성 `LayoutEngine` 이 둘을 포함하며, 조회 · 질의만 쓰는 소비자는 쓰는 역할 타입만 받는다 (§13.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:PageTextLayout` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:TextGeometryQuery` |
 
 컨텍스트 횡단 용어 (EMU, page-local 좌표, 결정론성 등) 의 정의는 [Overview](/Overview) 가 소유하며 여기서 중복 정의하지 않습니다.
 
