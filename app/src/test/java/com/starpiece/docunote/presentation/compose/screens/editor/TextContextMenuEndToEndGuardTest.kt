@@ -1571,7 +1571,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
      * 실 [EditorScreenHost] 는 `onTextSelectionDispatching`/`onTextSelectionDispatched` 콜백을
      * 테스트에 노출하지 않는다(그 결선은 [com.starpiece.docunote.presentation.compose.screens.layers.TextMultiTapRoutingTest]
      * 가 mockk 로 직접 관측한다). 이 실 호스팅 leg 은 그 결선이 실제로 완주함을 IME 세션
-     * 활성(`onTextSelectionDispatched` 가 `activateImeSession` 을 호출해야 도달)으로 간접
+     * 활성(`onTextSelectionDispatched` 가 `imeSession.activate` 를 호출해야 도달)으로 간접
      * 확인한다 — `TextLongPress` 와 같은 두 훅을 재사용하는 설계라 세션 활성이
      * 관측되면 `onTextSelectionDispatching`(composing finalize) → dispatch →
      * `onTextSelectionDispatched`(buffer reset·세션 활성) 순서가 깨지지 않았다는 뜻이다.

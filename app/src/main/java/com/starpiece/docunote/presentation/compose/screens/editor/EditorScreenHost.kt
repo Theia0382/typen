@@ -676,18 +676,11 @@ private fun EditorContent(
     ) { padding ->
         EditorScreen(
             // 인셋 소비 신호 게시 — padding 은 공간 축소일 뿐 소비 신호가 아니므로,
-            //   consumeWindowInsets(padding) 으로 4변 소비를 신고한다. EditorScreen 내부
-            //   Scaffold(topBar/bottomBar/FAB 없음)는 이 신호를 onConsumedWindowInsetsChanged
-            //   로 수신해 자신의 contentWindowInsets(systemBars)를 exclude 하는 자기보정을
-            //   수행한다 — 이 결선이 없으면 내부 Scaffold 가 topBar 부재로 systemBars 원값을
-            //   그대로 재계상해 4변 인셋이 이중 계상된다.
-            //   성립 근거는 material3 1.3.0 / foundation-layout 1.7.3 (BOM 2024.09.03) 구현이며,
-            //   BOM 상향으로 이 자기보정 거동이 바뀌면 EditorInsetSingleCountGuardTest 가
-            //   콘텐츠 원점 4변 실측으로 감지한다 (소스 텍스트가 아니라 기하를 잰다).
-            //   전제: EditorScreen 은 받은 modifier 를 내부 Scaffold 에 그대로 싣는다 — 소비
-            //   신고 노드가 내부 Scaffold 의 onConsumedWindowInsetsChanged 콜백보다 상류에
-            //   있어야 자기보정이 성립한다. EditorScreen 이 향후 이 modifier 를 내부 Box 등
-            //   하류로 옮기면 소비 신호가 밀려 조용히 회귀할 수 있다.
+            //   consumeWindowInsets(padding) 으로 4변 소비를 신고한다. 편집 화면에는 내부 Scaffold 가
+            //   없고(본문 Box + Snackbar), 이 아래에서 창 인셋을 여백으로 다시 더하는 노드도 없다 —
+            //   소비 신고는 하류의 인셋 여백 소비자가 같은 인셋을 다시 계상하지 않게 하는 경계다.
+            //   콘텐츠 원점이 인셋을 한 번만 반영하는지는 EditorInsetSingleCountGuardTest 가 콘텐츠 원점
+            //   4변 실측으로 잰다 (소스 텍스트가 아니라 기하를 잰다).
             modifier = Modifier
                 .padding(padding)
                 .consumeWindowInsets(padding),

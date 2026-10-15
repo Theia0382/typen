@@ -1,0 +1,175 @@
+package com.starpiece.docunote.presentation.compose.screens.editor
+
+import androidx.compose.runtime.mutableStateOf
+import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.application.viewmodel.DeletePageTarget
+import com.starpiece.docunote.application.viewmodel.EditorViewModel
+import com.starpiece.docunote.application.viewmodel.ImageViewModel
+import com.starpiece.docunote.application.viewmodel.ShapeViewModel
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.ParagraphId
+import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.domain.handwriting.model.PenConfig
+import com.starpiece.docunote.domain.layout.TextViewportAnchor
+import com.starpiece.docunote.domain.layout.ViewportAnchor
+import com.starpiece.docunote.domain.layout.ViewportHoldAnchor
+import com.starpiece.docunote.domain.layout.model.CursorAffinity
+import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.presentation.compose.screens.model.TextContextMenuAction
+import com.starpiece.docunote.presentation.compose.toolbar.PenToolMemory
+import com.starpiece.docunote.presentation.compose.util.ImeInputCoordinator
+import com.starpiece.docunote.presentation.input.InputMode
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.verify
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Test
+
+/**
+ * [EditorCommandHub] 의 두 분기 표 가드 — 텍스트 메뉴 동작의 IME 프롤로그 · 에필로그 순서와 페이지 삭제 요청의 세 갈래.
+ * 나머지 허브 메서드는 ViewModel 호출 한 줄 위임이라 결선 소스 게이트가 덮는다.
+ *
+ * 텍스트 메뉴 동작 표(editor Spec §24.4 · §24.5 · §24.7 — 기대값은 수기로 옮겼다):
+ *
+ * | 동작 | 조합 확정(먼저) | 실행 | 선택 접기 | 버퍼 초기화(끝) |
+ * |---|---|---|---|---|
+ * | 전체 선택 | ● | `SelectPageText` dispatch | — | ● |
+ * | 복사 | — | 클립보드 복사 | ● | — |
+ * | 잘라내기 · 붙여넣기 · 삭제 | — | 클립보드 동작 | ● | ● |
+ *
+ * 페이지 삭제 요청 표:
+ *
+ * | 하이라이트 페이지 | 반환 | 바로 삭제 | 앵커 조회 |
+ * |---|---|---|---|
+ * | 없음 | null | — | — |
+ * | 빈 페이지 | null | ●(페이지 앵커만) | ● |
+ * | 내용 있음 | 대상 | — | — |
+ */
+class EditorCommandHubTest {
+
+    private val calls = mutableListOf<String>()
+
+    private val pageTarget = MutableStateFlow<DeletePageTarget?>(null)
+
+    private val editorViewModel: EditorViewModel = mockk(relaxed = true) {
+        every { dispatch(any()) } answers { calls += "dispatch:${firstArg<EditorCommand>()::class.simpleName}" }
+        every { collapseSelectionIfActive() } answers { calls += "collapse" }
+        every { deletePageTarget } returns pageTarget
+        every { deletePage(any(), any()) } answers { calls += "deletePage" }
+    }
+
+    private val imeCoordinator: ImeInputCoordinator = mockk(relaxed = true) {
+        every { finalizeComposingIfActive() } answers { calls += "finalize" }
+        every { resetBuffer() } answers { calls += "reset" }
+    }
+
+    private val hub = EditorCommandHub(
+        editorViewModel = editorViewModel,
+        shapeViewModel = mockk<ShapeViewModel>(relaxed = true),
+        imageViewModel = mockk<ImageViewModel>(relaxed = true),
+        toolState = EditorToolState(
+            inputMode = mutableStateOf(InputMode.TextInput),
+            fingerAsPenEnabled = mutableStateOf(false),
+            penConfig = mutableStateOf(PenConfig.default()),
+            penToolMemory = mutableStateOf(PenToolMemory.default()),
+        ),
+        imeSession = ImeSessionController(
+            finalizeComposing = {},
+            collapseSelection = {},
+            initialStrokeReleases = 0L,
+            initialEraserReleases = 0L,
+        ),
+        imeCoordinator = imeCoordinator,
+        clipboard = {
+            EditorClipboardActions(
+                cut = { calls += "cut" },
+                copy = { calls += "copy" },
+                paste = { calls += "paste" },
+                delete = { calls += "delete" },
+            )
+        },
+        diagnostics = { "" },
+    )
+
+    private val anchor = ViewportHoldAnchor(
+        page = ViewportAnchor(pageId = PageId("p2"), pageIndex = 1, point = PointEMU(10L, 20L)),
+        text = TextViewportAnchor(
+            paragraphId = ParagraphId("para"),
+            charOffset = 3,
+            affinity = CursorAffinity.Downstream,
+            offsetFromCaret = PointEMU(0L, 0L),
+        ),
+    )
+    private var anchorReads = 0
+    private val anchorProvider: () -> ViewportHoldAnchor? = { anchorReads++; anchor }
+
+    @Test
+    fun `전체 선택은 조합을 먼저 확정하고 SelectPageText 를 보낸 뒤 선택을 남긴 채 버퍼를 초기화한다`() {
+        hub.onTextContextMenuAction(TextContextMenuAction.SelectAll)
+
+        assertThat(calls).containsExactly("finalize", "dispatch:SelectPageText", "reset").inOrder()
+    }
+
+    @Test
+    fun `복사는 조합 확정 · 버퍼 초기화 없이 복사 후 선택을 접는다`() {
+        hub.onTextContextMenuAction(TextContextMenuAction.Copy)
+
+        assertThat(calls).containsExactly("copy", "collapse").inOrder()
+    }
+
+    @Test
+    fun `잘라내기 · 붙여넣기 · 삭제는 동작 뒤 선택을 접고 버퍼를 초기화한다`() {
+        hub.onTextContextMenuAction(TextContextMenuAction.Cut)
+        hub.onTextContextMenuAction(TextContextMenuAction.Paste)
+        hub.onTextContextMenuAction(TextContextMenuAction.Delete)
+
+        assertThat(calls).containsExactly(
+            "cut", "collapse", "reset",
+            "paste", "collapse", "reset",
+            "delete", "collapse", "reset",
+        ).inOrder()
+    }
+
+    @Test
+    fun `하이라이트 페이지가 없으면 페이지 삭제 요청은 무동작이다`() {
+        pageTarget.value = null
+
+        val result = hub.onPageDeleteRequested(anchorProvider)
+
+        assertThat(result).isNull()
+        assertThat(calls).isEmpty()
+        assertThat(anchorReads).isEqualTo(0)
+    }
+
+    @Test
+    fun `빈 페이지는 확인 없이 페이지 앵커만 실어 바로 지운다`() {
+        pageTarget.value = DeletePageTarget(pageId = PageId("p2"), pageNumber = 2, contentEmpty = true)
+
+        val result = hub.onPageDeleteRequested(anchorProvider)
+
+        assertThat(result).isNull()
+        verify(exactly = 1) {
+            editorViewModel.deletePage(PageId("p2"), ViewportHoldAnchor(page = anchor.page, text = null))
+        }
+        assertThat(anchorReads).isEqualTo(1)
+    }
+
+    @Test
+    fun `내용이 있는 페이지는 지우지 않고 확인할 대상을 돌려주며 확정 때 페이지 앵커만 실어 지운다`() {
+        val target = DeletePageTarget(pageId = PageId("p3"), pageNumber = 3, contentEmpty = false)
+        pageTarget.value = target
+
+        val result = hub.onPageDeleteRequested(anchorProvider)
+
+        assertThat(result).isEqualTo(target)
+        assertThat(calls).isEmpty()
+        assertThat(anchorReads).isEqualTo(0)
+
+        hub.confirmPageDelete(target, anchorProvider)
+
+        verify(exactly = 1) {
+            editorViewModel.deletePage(PageId("p3"), ViewportHoldAnchor(page = anchor.page, text = null))
+        }
+        assertThat(anchorReads).isEqualTo(1)
+    }
+}

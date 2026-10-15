@@ -145,7 +145,7 @@ class ImeSessionResumeWiringSourceGateTest {
 
     /**
      * [declAnchor] 로 찾은 함수 선언의 파라미터 목록(괄호) 뒤 본문(중괄호)을 깊이 계수로
-     * 잘라낸다 — [ImeSessionWiringSourceGateTest.extractDeactivateImeSessionBlock] 동형.
+     * 잘라낸다 — [ImeSessionWiringSourceGateTest.extractFunctionBlock] 동형.
      */
     private fun extractFunctionBodyBlock(declAnchor: String): String {
         val declIndex = editorInputLayerSource.indexOf(declAnchor)

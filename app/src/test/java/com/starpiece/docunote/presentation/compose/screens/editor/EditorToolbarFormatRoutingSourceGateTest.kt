@@ -6,8 +6,9 @@ import java.io.File
 
 /**
  * 툴바 텍스트 서식 변경의 **단일 라우팅 결선** 소스 게이트 — 서식 명령(`EditorCommand.ApplyTextFormat`)을
- * 만드는 곳이 `applyToolbarTextFormat` 한 곳뿐이고, `EditorScreen` 의 툴바 서식 콜백 세 개(서식 토글 ·
- * 글자 크기 · 글자 색)가 모두 그 함수를 부르는지를 잰다.
+ * 만드는 곳이 `applyToolbarTextFormat` 한 곳뿐이고, 툴바 서식 콜백 세 개(서식 토글 · 글자 크기 · 글자 색)가
+ * 모두 그 함수를 부르는지를 잰다 — 콜백은 `EditorScreen` 이 툴바에 명령 허브(`EditorCommandHub`) 메서드로 넘기고, 허브
+ * 메서드가 라우팅 함수를 부른다.
  *
  * # 왜 소스 텍스트 게이트인가
  *
@@ -52,13 +53,20 @@ class EditorToolbarFormatRoutingSourceGateTest {
         ).that(producers).containsExactly(ROUTING_FILE_NAME)
     }
 
-    /** EditorScreen 의 툴바 서식 콜백 세 개가 모두 라우팅 함수를 부른다. */
+    /** 툴바 서식 콜백 세 개가 명령 허브 메서드로 결선되고, 허브가 그 세 메서드에서 라우팅 함수를 부른다. */
     @Test
     fun editorScreenToolbarFormatCallbacksUseTheRouting() {
         val editorScreen = mainSources.single { it.name == EDITOR_SCREEN_FILE_NAME }.readText()
-        val calls = ROUTING_CALL.findAll(editorScreen).count()
+        for (callback in listOf("onFormatToggled", "onFontSizeChanged", "onColorSelected")) {
+            assertWithMessage(
+                "EditorScreen 이 툴바의 $callback 을 명령 허브의 같은 이름 메서드로 넘기지 않는다 — 툴바 서식 콜백" +
+                    " 결선이 바뀌었다"
+            ).that(editorScreen).containsMatch("""(?m)^ +\Q$callback = commandHub::$callback,\E$""")
+        }
+        val hub = mainSources.single { it.name == COMMAND_HUB_FILE_NAME }.readText()
+        val calls = ROUTING_CALL.findAll(hub).count()
         assertWithMessage(
-            "EditorScreen 에서 applyToolbarTextFormat( 호출이 3건(서식 토글 · 글자 크기 · 글자 색)이" +
+            "EditorCommandHub 에서 applyToolbarTextFormat( 호출이 3건(서식 토글 · 글자 크기 · 글자 색)이" +
                 " 아니다 — 툴바 서식 콜백 결선이 바뀌었다. 실제=$calls"
         ).that(calls).isEqualTo(3)
     }
@@ -68,6 +76,7 @@ class EditorToolbarFormatRoutingSourceGateTest {
         private const val MIN_SCANNED_FILES = 300
         private const val ROUTING_FILE_NAME = "ToolbarTextFormatRouting.kt"
         private const val EDITOR_SCREEN_FILE_NAME = "EditorScreen.kt"
+        private const val COMMAND_HUB_FILE_NAME = "EditorCommandHub.kt"
         private val APPLY_TEXT_FORMAT_CONSTRUCTION = Regex("""(?<!class )\bApplyTextFormat\(""")
         private val ROUTING_CALL = Regex("""\bapplyToolbarTextFormat\(""")
     }

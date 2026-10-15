@@ -541,7 +541,7 @@ class ImeSessionHwKeyGuardTest : BaseTest() {
 
     /**
      * T13(b) — 실호스팅: VolumeUp(라우팅표 밖 키)만 주입해도 IME 필드의 `SetText` 액션 유무·
-     * 문서·cursor·selection 이 전부 무변화다. Back 은 `BackHandler` 가 비활성(`EditorScreen.kt:991`)
+     * 문서·cursor·selection 이 전부 무변화다. Back 은 메뉴 닫기 `BackHandler`(`EditorScreen` 루트 — 메뉴 신호가 없으면 비활성)가 비활성
      * 이라 Activity 기본 `onBackPressed` 로 흘러 finish 될 수 있어 "무변화" 가 finish 동결과
      * 구분되지 않으므로 실호스팅에 넣지 않는다.
      */

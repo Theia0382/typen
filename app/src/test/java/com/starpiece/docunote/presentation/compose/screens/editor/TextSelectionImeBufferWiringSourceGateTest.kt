@@ -192,12 +192,12 @@ class TextSelectionImeBufferWiringSourceGateTest {
 
         assertWithMessage(
             "EditorScreen.kt 소스의 onTextSelectionDispatched 블록에서" +
-                " activateImeSession(ImeSessionTrigger.LONG_PRESS) 후행 호출을 찾지 못했다" +
+                " imeSession.activate(ImeSessionTrigger.LONG_PRESS) 후행 호출을 찾지 못했다" +
                 "(블록=$dispatchedBlock) — long-press 로 단어가 선택/배치될 때 IME 세션을" +
                 " 활성화하는 long-press 세션 활성 결선(editor Spec §18.8)이 제거됐거나" +
                 " 다른 대상으로 치환됐다. 이는 결선 드리프트" +
                 " 신호이지 오탐이 아니다"
-        ).that(dispatchedBlock).contains("activateImeSession(ImeSessionTrigger.LONG_PRESS)")
+        ).that(dispatchedBlock).contains("imeSession.activate(ImeSessionTrigger.LONG_PRESS)")
     }
 
     /**
@@ -252,7 +252,7 @@ class TextSelectionImeBufferWiringSourceGateTest {
 
         // onTextSelectionDispatched 블록 추출(editor Spec §18.8) — 여는 중괄호부터 200자
         // 안의 첫 닫는 중괄호까지. `imeCoordinator.resetBuffer()` 가 첫 문장이고
-        // `activateImeSession(ImeSessionTrigger.LONG_PRESS)` 가 그 뒤에 있는지를 두 단언으로
+        // `imeSession.activate(ImeSessionTrigger.LONG_PRESS)` 가 그 뒤에 있는지를 두 단언으로
         // 편다 — exact-match 가 아니라 포함 형태라 다른 문장이 더 있어도 실 결선이면 통과한다.
         private val TEXT_SELECTION_DISPATCHED_BLOCK_REGEX =
             Regex("""onTextSelectionDispatched\s*=\s*\{([\s\S]{0,200}?)\}""")

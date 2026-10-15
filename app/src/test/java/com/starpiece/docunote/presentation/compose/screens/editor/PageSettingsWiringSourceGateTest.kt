@@ -25,14 +25,47 @@ import java.io.File
  * 만 재고 값·동작은 재지 않는다(그건 VM 단위 가드 소관). denylist 가 아니라 **구조적 형태
  * 매칭**이므로, 결선을 리터럴·상수·별도 사본·인덱스 접근으로 바꾸는 변경은 표현을 어떻게
  * 고르든 매칭 실패로 드러난다.
+ *
+ * 콜백 본문은 명령 허브(`EditorCommandHub.onPageSettingsChanged`)에 있다 — 결선 좌표는 "툴바 호출 블록이 허브 메서드에 어떤
+ * 인자를 넘기는가" 와 "허브 메서드가 VM 헬퍼에 그 인자를 그대로 넘기는가" 두 조각으로 잰다. 부재 검사(G-A · G-F)는 편집 화면
+ * 패키지(`screens/editor`)의 main 소스 전체를 스캔한다 — 화면이 여러 파일로 나뉘어 잔재가 다른 파일로 옮겨 가도 잡힌다.
  */
 class PageSettingsWiringSourceGateTest {
 
     private val editorScreenSource: String by lazy { File(EDITOR_SCREEN_SOURCE_PATH).readText() }
 
-    /** [ToolbarPanel] 호출 블록 — 위 sibling 게이트와 동일 추출 정규식(들여쓰기 16칸 종결). */
+    private val commandHubSource: String by lazy { File(COMMAND_HUB_SOURCE_PATH).readText() }
+
+    /** 편집 화면 패키지의 main 소스 — 파일 이름 → 본문. 부재 검사(G-A · G-F)의 스캔 범위. */
+    private val editorPackageSources: Map<String, String> by lazy {
+        File(EDITOR_PACKAGE_DIR).listFiles { f -> f.isFile && f.extension == "kt" }!!
+            .associate { it.name to it.readText() }
+    }
+
+    /** 부재 검사 스캔 범위가 비어 공허하게 통과하지 않도록 — 분해 뒤 파일 수 하한과 화면 · 허브 포함을 단언한다. */
+    private fun assertEditorPackageScanned() {
+        assertWithMessage(
+            "편집 화면 패키지 스캔 결과가 하한($MIN_EDITOR_PACKAGE_FILES 파일)보다 적거나 EditorScreen.kt ·" +
+                " EditorCommandHub.kt 를 포함하지 않는다 — 스캔 경로가 틀려 부재 검사가 공허할 수 있다." +
+                " 실제=${editorPackageSources.keys.sorted()}"
+        ).that(
+            editorPackageSources.size >= MIN_EDITOR_PACKAGE_FILES &&
+                "EditorScreen.kt" in editorPackageSources &&
+                "EditorCommandHub.kt" in editorPackageSources
+        ).isTrue()
+    }
+
+    /** 명령 허브의 `fun onPageSettingsChanged(` 본문(4칸 들여쓰기 닫는 중괄호까지). */
+    private fun hubPageSettingsMethod(): String? {
+        val idx = commandHubSource.indexOf("fun onPageSettingsChanged(")
+        if (idx < 0) return null
+        val end = commandHubSource.indexOf("\n    }", idx)
+        return if (end < 0) null else commandHubSource.substring(idx, end)
+    }
+
+    /** [ToolbarPanel] 호출 블록 — 위 sibling 게이트와 동일 추출 정규식(들여쓰기 12칸 종결). */
     private fun toolbarPanelCallBlock(): String? =
-        Regex("""ToolbarPanel\(([\s\S]{0,30000}?)\n {16}\)""")
+        Regex("""ToolbarPanel\(([\s\S]{0,30000}?)\n {12}\)""")
             .find(editorScreenSource)
             ?.groupValues
             ?.get(1)
@@ -91,7 +124,7 @@ class PageSettingsWiringSourceGateTest {
      */
     private fun seedBlocks(): String? {
         val initializerMarker =
-            "var selectedMarginPreset by rememberSaveable(stateSaver = MarginPresetSaver)"
+            "val selectedMarginPresetState = rememberSaveable(stateSaver = MarginPresetSaver)"
         val initializerIdx = editorScreenSource.indexOf(initializerMarker)
         if (initializerIdx < 0) return null
         val closeIdx = editorScreenSource.indexOf("\n    }", initializerIdx)
@@ -105,15 +138,16 @@ class PageSettingsWiringSourceGateTest {
         return "$initializer\n$calledPrivateFunctionBodies"
     }
 
-    /** G-A — `firstPermanentPageSettings` 잔재 소거(P1). 정의·호출·주석 어디에도 없어야 한다. */
+    /** G-A — `firstPermanentPageSettings` 잔재 소거(P1). 편집 화면 패키지의 정의·호출·주석 어디에도 없어야 한다. */
     @Test
     fun firstPermanentPageSettingsHelperIsFullyRemoved() {
-        val matches = Regex("""firstPermanentPageSettings""").findAll(editorScreenSource).toList()
+        assertEditorPackageScanned()
+        val hits = editorPackageSources.filterValues { Regex("""firstPermanentPageSettings""").containsMatchIn(it) }.keys
         assertWithMessage(
-            "EditorScreen.kt 에 firstPermanentPageSettings 잔재가 남아 있다(정의/호출/주석 무관) —" +
+            "편집 화면 패키지에 firstPermanentPageSettings 잔재가 남아 있다(정의/호출/주석 무관) —" +
                 " LAYOUT 대상 해상은 EditorViewModel.currentPageSettings 로 완전 이전돼야 한다." +
-                " 매치=${matches.map { it.range }}"
-        ).that(matches).isEmpty()
+                " 파일=$hits"
+        ).that(hits).isEmpty()
     }
 
     /**
@@ -167,29 +201,32 @@ class PageSettingsWiringSourceGateTest {
             .containsMatch("""currentPageSettings\s*=\s*displayedPageSettings""")
 
         assertWithMessage(
-            "onPageSettingsChanged 콜백이 EditorViewModel.applyPageSettingsToCurrentPage 헬퍼로" +
-                " 조립·dispatch 되지 않는다 — 대상 산출이 presentation 으로 되돌아갈 위험이 있다." +
+            "onPageSettingsChanged 콜백이 명령 허브에 (기준 = displayedPageSettings, 새 값 = 콜백 파라미터" +
+                " newPageSettings) 로 넘기지 않는다 — base 미동반이면 D5⒜ 의 조립 세대 대조가 성립하지 않고," +
+                " 새 값이 displayedPageSettings 로 퇴행하면 base==new 가 되어 무변동 guard 가 매 호출을 삼킨다." +
                 " 실제 블록=$block"
         )
             .that(block)
-            .containsMatch("""applyPageSettingsToCurrentPage\(""")
+            .containsMatch(
+                """onPageSettingsChanged\s*=\s*\{\s*newPageSettings\s*->\s*""" +
+                    """commandHub\.onPageSettingsChanged\(\s*displayedPageSettings\s*,\s*newPageSettings\s*,"""
+            )
+
+        val hubMethod = hubPageSettingsMethod()
+        assertWithMessage(
+            "EditorCommandHub 에서 fun onPageSettingsChanged( 본문을 찾지 못했다 — 허브 결선이 제거됐거나 형태가 이탈했다"
+        ).that(hubMethod).isNotNull()
 
         assertWithMessage(
-            "applyPageSettingsToCurrentPage 호출이 basePageSettings 인자로 displayedPageSettings" +
-                " 를 동반하지 않는다 — base 미동반이면 D5⒜ 의 조립 세대 대조가 성립하지 않는다." +
-                " 실제 블록=$block"
+            "명령 허브의 onPageSettingsChanged 가 EditorViewModel.applyPageSettingsToCurrentPage 헬퍼에" +
+                " 기준 · 새 값을 그대로(basePageSettings = basePageSettings, newPageSettings = newPageSettings) 넘기지" +
+                " 않는다 — 대상 산출이 presentation 으로 되돌아가거나 인자가 퇴행한다. 실제 본문=$hubMethod"
         )
-            .that(block)
-            .containsMatch("""basePageSettings\s*=\s*displayedPageSettings""")
-
-        assertWithMessage(
-            "applyPageSettingsToCurrentPage 호출이 newPageSettings 인자로 콜백 파라미터" +
-                " newPageSettings 를 그대로 전달하지 않는다 — newPageSettings = displayedPageSettings" +
-                " 로 퇴행하면 base==new 가 되어 무변동 guard 가 매 호출을 삼키는데도 위 두 단정은" +
-                " 여전히 매치된다(인자 값이 아닌 인자 이름만 보므로). 실제 블록=$block"
-        )
-            .that(block)
-            .containsMatch("""newPageSettings\s*=\s*newPageSettings""")
+            .that(hubMethod)
+            .containsMatch(
+                """applyPageSettingsToCurrentPage\(\s*basePageSettings\s*=\s*basePageSettings\s*,\s*""" +
+                    """newPageSettings\s*=\s*newPageSettings\s*,"""
+            )
     }
 
     /** G-D — `currentPageSettings` StateFlow collect 신설 확인. */
@@ -222,19 +259,20 @@ class PageSettingsWiringSourceGateTest {
     }
 
     /**
-     * G-F — `EditorCommand.ApplyPageSettings` 조립이 EditorScreen 에서 완전히 사라졌다.
+     * G-F — `EditorCommand.ApplyPageSettings` 조립이 편집 화면 패키지에서 완전히 사라졌다.
      * 대상 산출뿐 아니라 명령 조립 자체가 EditorViewModel 헬퍼로 이동했음을 측정한다(명령
      * dispatch SSoT keystone). 다른 `EditorCommand` 조립(`ApplyTextFormat` 등)은 범위 밖이라
      * 이 단정에 걸리지 않는다.
      */
     @Test
     fun applyPageSettingsCommandIsNoLongerAssembledInEditorScreen() {
-        val matches = Regex("""EditorCommand\.ApplyPageSettings""").findAll(editorScreenSource).toList()
+        assertEditorPackageScanned()
+        val hits = editorPackageSources.filterValues { Regex("""EditorCommand\.ApplyPageSettings""").containsMatchIn(it) }.keys
         assertWithMessage(
-            "EditorScreen.kt 에 EditorCommand.ApplyPageSettings 조립이 남아 있다 — 명령 dispatch" +
+            "편집 화면 패키지에 EditorCommand.ApplyPageSettings 조립이 남아 있다 — 명령 dispatch" +
                 " SSoT 는 EditorViewModel.applyPageSettingsToCurrentPage 헬퍼 하나여야 한다." +
-                " 매치=${matches.map { it.range }}"
-        ).that(matches).isEmpty()
+                " 파일=$hits"
+        ).that(hits).isEmpty()
     }
 
     /**
@@ -355,7 +393,10 @@ class PageSettingsWiringSourceGateTest {
     }
 
     private companion object {
-        private const val EDITOR_SCREEN_SOURCE_PATH =
-            "src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreen.kt"
+        private const val EDITOR_PACKAGE_DIR =
+            "src/main/java/com/starpiece/docunote/presentation/compose/screens/editor"
+        private const val EDITOR_SCREEN_SOURCE_PATH = "$EDITOR_PACKAGE_DIR/EditorScreen.kt"
+        private const val COMMAND_HUB_SOURCE_PATH = "$EDITOR_PACKAGE_DIR/EditorCommandHub.kt"
+        private const val MIN_EDITOR_PACKAGE_FILES = 20
     }
 }

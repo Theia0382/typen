@@ -351,8 +351,8 @@ class EphemeralIdReflowNotificationGuardTest : BaseTest() {
         ).that(recordedPages.lastOrNull()).isEqualTo(targetChildId)
     }
 
-    // 구조 확인 — EditorScreen.kt 의 `onCurrentPageChanged = { currentPageId = it }` 배선
-    // (`EditorScreen.kt:1159`) 실존 확인은 소스 문면 직접 열람으로 수행한다(§2.4 축 2 —
+    // 구조 확인 — EditorScreen.kt 의 `onCurrentPageChanged = { currentPageIdState.value = it }` 배선
+    // (`EditorScreenBody` 의 `EditorCanvas` 호출) 실존 확인은 소스 문면 직접 열람으로 수행한다(§2.4 축 2 —
     // 이 조립에는 EditorScreen 이 없어 단위 가드로 표현할 대상이 아니다). 확인 결과는 가드
     // 설치 근거 Worklog 에 file:line 근거로 기록한다 — 여기 vacuous placeholder 테스트를
     // 두지 않는다.

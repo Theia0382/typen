@@ -76,10 +76,10 @@ import com.starpiece.docunote.TestBodies
  *    [EditorCommand.InsertNewPageAfter] 를 dispatch 한다 — 그 결과 cursor 가 새 페이지의 첫
  *    문단으로 자동 이동한다([EditorEngineImpl] 의 private `executeInsertNewPageAfter` 가 새
  *    첫 문단 id 로 `Cursor` 를 조립해 `EditorResult` 에 싣는다). `pageJumpRequest` 는 viewport
- *    만 옮길 뿐 커서는 옮기지 않는다(`EditorScreen.kt:1229-1230` — `pageJumpRequest` 하향 +
+ *    만 옮길 뿐 커서는 옮기지 않는다(`EditorScreenBody` 의 `EditorCanvas` 호출 — `pageJumpRequest` 하향 +
  *    `onPageJumpHandled` 리셋 콜백).
  * 2. **`document` 재투입 결선.** `EditorCanvas` 는 `document` 를 평범한 파라미터로 받으므로
- *    (`EditorCanvas.kt:317`), `editorViewModel.document` 를 `collectAsState()` 로
+ *    (`EditorCanvas` 시그니처의 `document` 파라미터), `editorViewModel.document` 를 `collectAsState()` 로
  *    `EditorCanvas(document = …)` 에 직접 결선한다 — 결선 없이는 dispatch 결과가 컴포지션에
  *    반영되지 않아 "기하 변화 없음" 이라는 무의미한 이유로 가드가 항상 GREEN 이 된다.
  *
