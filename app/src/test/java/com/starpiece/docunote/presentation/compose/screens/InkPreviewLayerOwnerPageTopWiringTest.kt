@@ -111,7 +111,7 @@ class InkPreviewLayerOwnerPageTopWiringTest : BaseTest() {
         val documentFlow = MutableStateFlow(document)
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)
         every { editorViewModel.document } returns documentFlow.asStateFlow()
-        // EditorInputLayer 손글씨 pre-gate 의 디버그 로그 분기가 이 레이어의 첫 VM selection
+        // EditorInputLayer 잉크 경로의 디버그 로그 분기가 이 레이어의 첫 VM selection
         //   read 를 만든다 — relaxed mock 은 제네릭 StateFlow<Selection> 반환을 유도하지 못하므로
         //   명시 stub 이 필요하다. pointer down 을 주입해 손글씨 갈래에 닿는 케이스는 이 테스트뿐
         //   이라 여기에만 둔다.

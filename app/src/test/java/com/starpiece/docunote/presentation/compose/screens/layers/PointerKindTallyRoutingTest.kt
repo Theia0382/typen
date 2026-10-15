@@ -67,7 +67,7 @@ import org.robolectric.annotation.Config
  *
  * 마지막 행의 입력은 `ACTION_DOWN` 없이 `ACTION_POINTER_DOWN`(포인터 둘)로 시작하는 합성 스트림이다 — `ACTION_DOWN` 은 포인터
  * 하나만 싣고 Compose 는 MotionEvent 하나를 포인터 이벤트 하나로 옮기므로, 정상 스트림에서는 입력 계층의 첫 프레임에 두 포인터가
- * 눌려 있을 수 없다. 이 합성 스트림이 첫 프레임 동시 두 손가락 처분(그리기 pre-gate 보다 먼저 엔진 펌프)을 구동하는 유일한 입력이다.
+ * 눌려 있을 수 없다. 이 합성 스트림이 첫 프레임 동시 두 손가락 처분(진입 라우팅보다 먼저 엔진 펌프)을 구동하는 유일한 입력이다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, qualifiers = "w1000dp-h1600dp")

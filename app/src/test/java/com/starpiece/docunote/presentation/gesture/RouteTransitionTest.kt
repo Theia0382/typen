@@ -3,6 +3,10 @@ package com.starpiece.docunote.presentation.gesture
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.common.input.PointerKind
+import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.editor.SelectionEdge
+import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.presentation.input.InputMode
 import org.junit.Test
@@ -22,7 +26,8 @@ import org.junit.Test
  *    매칭되어 [GestureState.Idle] 로 복귀한다.
  * 3. **종료 액션 → viewport 순서** — 진행 제스처가 있는 상태에서 2-finger 승격 시 종료 액션이
  *    `ViewportTransform` 보다 앞선다.
- * 4. **Idle PointerDown 분기 순서 = 어댑터 pre-gate 순서** — 지우개 끝 > ShapeDrawing > 손글씨 > SingleTouch.
+ * 4. **Idle PointerDown 진입 순서** — 지우개 입력(배치 모드 아님) > ShapeDrawing > 배치 > 손글씨 > SingleTouch > 무시.
+ *    어댑터는 이 전이가 낸 상태로 down 의 경로를 고른다(진입 판정의 단일 권위).
  * 5. **초기 동시 2-finger** — 첫 프레임이 2-finger 이면 부작용 없이 곧장 ZoomPan 승격.
  *
  * 엔진은 순수 함수이므로 Robolectric / mock 이 불필요하다.
@@ -38,13 +43,15 @@ class RouteTransitionTest : BaseTest() {
         inputMode: InputMode = InputMode.TextInput,
         fingerAsPenEnabled: Boolean = false,
         shapeAvailable: Boolean = false,
-        hitTarget: HitTarget = HitTarget.Empty
+        hitTarget: HitTarget = HitTarget.Empty,
+        placementActive: Boolean = false
     ) = GestureContext(
         inputMode = inputMode,
         fingerAsPenEnabled = fingerAsPenEnabled,
         shapeAvailable = shapeAvailable,
         hitTarget = hitTarget,
-        touchSlop = 8f
+        touchSlop = 8f,
+        placementActive = placementActive
     )
 
     /** 10 arm 전수 — 우선순위 불변식을 상태 무관하게 순회 검증하기 위한 대표 인스턴스. */
@@ -153,7 +160,7 @@ class RouteTransitionTest : BaseTest() {
         }
     }
 
-    // ── 불변식 4: Idle PointerDown 분기 순서 = 어댑터 pre-gate 순서 ──────────────────
+    // ── 불변식 4: Idle PointerDown 진입 순서 ──────────────────────────────────────────
 
     @Test
     fun `Idle down with eraser tip wins over ShapeDrawing mode (first match)`() {
@@ -213,6 +220,67 @@ class RouteTransitionTest : BaseTest() {
         )
         assertThat(t.newState).isEqualTo(GestureState.SingleTouch(p0))
         assertThat(t.actions.single()).isEqualTo(GestureAction.None)
+    }
+
+    @Test
+    fun `Idle down with ShapeDrawing mode wins over placement mode`() {
+        // 도형 모드와 배치 모드가 함께 켜진 down 은 도형으로 간다 — 지우개 입력도 배치 모드에서는 지우개 갈래를 건너뛰어 도형으로 간다.
+        for (kind in listOf(PointerKind.Touch, PointerKind.Eraser)) {
+            val t = engine.process(
+                GestureState.Idle,
+                GestureEvent.PointerDown(p0, kind),
+                ctx(inputMode = InputMode.ShapeDrawing, shapeAvailable = true, placementActive = true)
+            )
+            assertThat(t.newState).isEqualTo(GestureState.ShapeDrawing)
+            assertThat(t.actions).containsExactly(GestureAction.None)
+        }
+    }
+
+    @Test
+    fun `Idle down in placement mode alone places for stylus and eraser`() {
+        // 대조 — 도형 모드가 아니면 배치 모드가 지우개 입력 · 스타일러스 갈래보다 먼저다.
+        for (kind in listOf(PointerKind.Stylus, PointerKind.Eraser)) {
+            val t = engine.process(
+                GestureState.Idle,
+                GestureEvent.PointerDown(p0, kind),
+                ctx(inputMode = InputMode.TextInput, placementActive = true)
+            )
+            assertThat(t.newState).isEqualTo(GestureState.ImagePlacing)
+            assertThat(t.actions).containsExactly(GestureAction.PlacementStart(p0))
+        }
+    }
+
+    @Test
+    fun `Idle down with mouse or unknown pointer is ignored`() {
+        for (kind in listOf(PointerKind.Mouse, PointerKind.Unknown)) {
+            val t = engine.process(GestureState.Idle, GestureEvent.PointerDown(p0, kind), ctx())
+            assertThat(t.newState).isEqualTo(GestureState.Idle)
+            assertThat(t.actions).containsExactly(GestureAction.None)
+        }
+    }
+
+    @Test
+    fun `Idle down with finger-as-pen on a direct-route hit waits in SingleTouch`() {
+        // 손가락 펜 켬이어도 텍스트 선택 핸들 · 선택된 element 위 down 은 손글씨가 아니라 의도 미확정 대기다.
+        val selectedElement = HitTarget.Element(
+            elementId = ElementId("el-1"),
+            grabbedHandle = null,
+            grabBase = GrabBase(
+                PageId("p-1"),
+                PointEMU(1_000L, 2_000L)
+            ),
+            selected = true
+        )
+        val hits = listOf(HitTarget.SelectionHandle(SelectionEdge.End), selectedElement)
+        for (hit in hits) {
+            val t = engine.process(
+                GestureState.Idle,
+                GestureEvent.PointerDown(p0, PointerKind.Touch),
+                ctx(fingerAsPenEnabled = true, hitTarget = hit)
+            )
+            assertThat(t.newState).isEqualTo(GestureState.SingleTouch(p0))
+            assertThat(t.actions).containsExactly(GestureAction.None)
+        }
     }
 
     // ── 불변식 5: 초기 동시 2-finger ────────────────────────────────────────────────

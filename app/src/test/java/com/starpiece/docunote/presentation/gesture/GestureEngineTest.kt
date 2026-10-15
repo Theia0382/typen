@@ -139,7 +139,7 @@ class GestureEngineTest : BaseTest() {
 
     @Test
     fun `Idle + PointerDown Eraser in ShapeDrawing mode begins Handwriting before ShapeDrawing`() {
-        // 지우개 끝은 입력 모드보다 먼저 — 도형 도구가 무장돼 있어도 지운다(어댑터 pre-gate 순서와 같다).
+        // 지우개 끝은 입력 모드보다 먼저 — 도형 도구가 무장돼 있어도 지운다.
         val t = engine.process(
             GestureState.Idle,
             down(p10, PointerKind.Eraser),
@@ -1001,7 +1001,8 @@ class GestureEngineTest : BaseTest() {
     }
 
     @Test
-    fun `Idle + PointerDown in placement mode wins over ShapeDrawing mode and finger-as-pen`() {
+    fun `Idle + PointerDown in ShapeDrawing mode wins over placement mode and finger-as-pen`() {
+        // 진입 순서는 지우개 입력(배치 아님) → 도형 → 배치 → 손글씨 — 도형 모드가 배치 모드보다 먼저다.
         val t = engine.process(
             GestureState.Idle,
             down(p10, PointerKind.Touch),
@@ -1011,6 +1012,18 @@ class GestureEngineTest : BaseTest() {
                 fingerAsPenEnabled = true,
                 placementActive = true
             )
+        )
+
+        assertThat(t.newState).isEqualTo(GestureState.ShapeDrawing)
+        assertThat(t.actions).containsExactly(GestureAction.None)
+    }
+
+    @Test
+    fun `Idle + PointerDown in placement mode wins over finger-as-pen when not in shape mode`() {
+        val t = engine.process(
+            GestureState.Idle,
+            down(p10, PointerKind.Touch),
+            ctx(fingerAsPenEnabled = true, placementActive = true)
         )
 
         assertThat(t.newState).isEqualTo(GestureState.ImagePlacing)

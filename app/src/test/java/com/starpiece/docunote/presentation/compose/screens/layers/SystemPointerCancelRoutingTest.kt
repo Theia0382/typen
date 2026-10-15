@@ -487,7 +487,7 @@ class SystemPointerCancelRoutingTest : BaseTest() {
     ) {
         val document = Document(id = DocumentId.generate(), pages = listOf<Page>(a5Page(emptyList())), metadata = null)
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)
-        // 손글씨 pre-gate 가 선택을 읽으므로 relaxed mock 이 만들지 못하는 StateFlow<Selection> 을 스텁한다.
+        // 잉크 경로가 선택을 읽으므로 relaxed mock 이 만들지 못하는 StateFlow<Selection> 을 스텁한다.
         val firstParagraphId = (document.pages[0] as PermanentPage).flow.paragraphs.first().id
         every { editorViewModel.selection } returns MutableStateFlow(Selection.collapsed(Cursor(firstParagraphId, 0)))
         host(

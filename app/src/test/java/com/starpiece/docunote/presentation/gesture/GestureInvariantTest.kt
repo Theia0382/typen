@@ -32,6 +32,9 @@ import org.junit.Test
  * - **I7-승격**(Cancel 전역): 모든 arm 에서 [GestureEvent.Cancel] ⟹ `newState is Idle`.
  * - **I8**(None 배제): noOp 아닌 셀(`actions != [None]`)은 [GestureAction.None] 을 원소로 갖지
  *   않는다(sentinel false-green 차단).
+ * - **I9**(진입 전이 출력 집합): `Idle` + `PointerDown` 의 새 상태는 진입 라우팅이 받는 다섯 상태(`Handwriting` ·
+ *   `ShapeDrawing` · `ImagePlacing` · `SingleTouch` · `Idle`) 중 하나이고, 액션은 `ImagePlacing` 이면 `[PlacementStart(pos)]`,
+ *   그 밖은 `[None]` 이다 — 입력 계층의 진입 라우팅은 나머지 상태를 받으면 실패한다.
  *
  * 엔진은 순수 함수이므로 Robolectric / mock 이 불필요하다.
  */
@@ -247,5 +250,69 @@ class GestureInvariantTest : BaseTest() {
                 }
             }
         }
+    }
+
+    // ── I9: 진입 전이 출력 집합 (진입 컨텍스트 전 조합) ─────────────────────────────
+
+    @Test
+    fun `I9 Idle PointerDown yields only an entry-route state with its entry action`() {
+        val hits: List<HitTarget> = listOf(
+            HitTarget.Empty,
+            HitTarget.Text,
+            HitTarget.TextWithElementSelected,
+            HitTarget.Element(
+                elementId = ElementId("el-1"),
+                grabbedHandle = null,
+                grabBase = GrabBase(PageId("p-1"), PointEMU(1_000L, 2_000L)),
+                selected = false
+            ),
+            HitTarget.Element(
+                elementId = ElementId("el-1"),
+                grabbedHandle = null,
+                grabBase = GrabBase(PageId("p-1"), PointEMU(1_000L, 2_000L)),
+                selected = true
+            ),
+            HitTarget.SelectionHandle(SelectionEdge.End)
+        )
+        val modes = listOf(InputMode.TextInput, InputMode.ShapeDrawing)
+        val flags = listOf(false, true)
+        var cells = 0
+        for (kind in PointerKind.entries) {
+            for (mode in modes) {
+                for (shapeAvailable in flags) {
+                    for (fingerAsPen in flags) {
+                        for (placement in flags) {
+                            for (hit in hits) {
+                                val context = GestureContext(
+                                    inputMode = mode,
+                                    fingerAsPenEnabled = fingerAsPen,
+                                    shapeAvailable = shapeAvailable,
+                                    hitTarget = hit,
+                                    touchSlop = 8f,
+                                    placementActive = placement
+                                )
+                                val t = engine.process(GestureState.Idle, GestureEvent.PointerDown(p0, kind), context)
+                                cells++
+                                when (t.newState) {
+                                    GestureState.ImagePlacing ->
+                                        assertThat(t.actions).containsExactly(GestureAction.PlacementStart(p0))
+                                    GestureState.Handwriting,
+                                    GestureState.ShapeDrawing,
+                                    GestureState.SingleTouch(p0),
+                                    GestureState.Idle ->
+                                        assertThat(t.actions).containsExactly(GestureAction.None)
+                                    else -> throw AssertionError(
+                                        "진입 전이가 진입 라우팅 밖 상태 ${t.newState} 를 냈다 — kind=$kind mode=$mode " +
+                                            "shapeAvailable=$shapeAvailable fingerAsPen=$fingerAsPen placement=$placement hit=$hit"
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // 조합 수 하한 — 포인터 종류 5 × 입력 모드 2 × 도형 가능 2 × 손가락 펜 2 × 배치 2 × hit 6.
+        assertThat(cells).isEqualTo(480)
     }
 }
