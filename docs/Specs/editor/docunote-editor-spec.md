@@ -2667,7 +2667,7 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 - **Document Management Module 명세**: DocumentRepository 구현 / atomic write / SHA-256 체크섬 — [Storage Spec](/Specs/storage/docunote-storage-spec)
 - **Library Module 명세**: 다중 문서 관리 / 인덱스 / 썸네일 / 저장 실패 마커 · 복구 사이드카 저장소 — [Library Spec](/Specs/library/docunote-library-spec)
 - **Navigation / Entry Module 명세**: ACTION_VIEW intent 처리 / Library ↔ Editor 라우팅 — [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) 앱 셸 부(§5 · §6)
-- **포인터 입력 판정**: 제스처 상태 기계와 전이표 / hit 해상 순서 / 2-finger 승격 · 충돌 해소 · 취소 / tap 사슬 / 입력 모드와 진입 라우팅 / 엔진-어댑터 경계 계약 — [Gesture Spec](/Specs/gesture/docunote-gesture-spec). §24 의 판정 문장은 이 문서의 해당 절을 지목한다
+- **포인터 입력 판정**: 제스처 상태 기계와 전이표 / hit 해상 순서 / 2-finger 승격 · 진행 조작 종료 · 취소 / tap 사슬 / 입력 모드와 진입 라우팅 / 엔진-어댑터 경계 계약 — [Gesture Spec](/Specs/gesture/docunote-gesture-spec). §24 의 판정 문장은 이 문서의 해당 절을 지목한다
 - **테스트 전략 명세**: invariant 정적 검증 / EditorCommand 단위 테스트 / 격상 트리거 detection 테스트 / IME composing 시나리오 테스트
 - **클립보드 / 드래그 앤 드롭** — 복사·붙여넣기는 §24.4 가 규정, 드래그 앤 드롭은 미도입
 - **비표준 IME 의 composing preview edge case 처리**

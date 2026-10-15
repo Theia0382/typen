@@ -6,7 +6,7 @@
 |---|---|
 | Date | 2026-09-25 |
 | Status | Draft |
-| Scope | 제스처 엔진 — 포인터 입력의 순수 판정(상태 기계 · 전이표 · 2-finger 승격 · 충돌 해소 · 취소), 입출력 어휘, 2-펌프와 long-press deadline, tap 사슬, 입력 모드와 진입 라우팅, 엔진-어댑터 경계 계약(이벤트 합성 · 액션 실행 의무 · 어댑터 상주 판정과 그 production 도달성) |
+| Scope | 제스처 엔진 — 포인터 입력의 순수 판정(상태 기계 · 전이표 · 2-finger 승격 · 진행 조작 종료 · 취소), 입출력 어휘, 2-펌프와 long-press deadline, tap 사슬, 입력 모드와 진입 라우팅, 엔진-어댑터 경계 계약(이벤트 합성 · 액션 실행 의무 · 어댑터 상주 판정과 그 production 도달성) |
 | Bounded Context | 제스처 엔진 (`presentation/gesture` · `presentation/input` · `domain/common/input`) — 판정만 하고 실행하지 않는다 |
 | Related | [Editor Spec](/Specs/editor/docunote-editor-spec), [Renderer Spec](/Specs/renderer/docunote-renderer-spec), [Handwriting Spec](/Specs/handwriting/docunote-handwriting-spec), [Shape Spec](/Specs/shape/docunote-shape-spec), [Image Spec](/Specs/image/docunote-image-spec), [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec), [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) |
 
@@ -213,7 +213,7 @@ sequenceDiagram
 | INV-G3 | **전이 closure** — 모든 상태 × 이벤트 조합이 전이를 반환하고 액션 목록은 비지 않는다(1~2개). 무동작은 `[None]` 단독이며, 동작을 담은 목록에는 `None` 이 섞이지 않는다 | `app/src/main/java/com/starpiece/docunote/presentation/gesture/DefaultGestureEngine.kt:noOp` · `app/src/test/java/com/starpiece/docunote/presentation/gesture/GestureInvariantTest.kt:GestureInvariantTest` |
 | INV-G4 | **판정 우선순위** — `MultiFingerMove`(2-finger 승격) > `Cancel` > 상태별 전이 > 미정의 조합(유지). 앞의 둘은 모든 상태에서 상태별 전이보다 먼저 매칭된다 | `app/src/main/java/com/starpiece/docunote/presentation/gesture/DefaultGestureEngine.kt:process` |
 | INV-G5 | **(폐지 — INV-G9 로 대체)** terminal ⟹ Idle — terminal 액션 14종(INV-G11 의 11종 + `ElementContextMenu` + 폐지된 그리기 정상 종료 액션 2종 — 획 확정 · 도형 확정) 중 하나라도 산출하는 전이는 2-finger 승격을 제외하고 `Idle` 로 끝난다 | `app/src/test/java/com/starpiece/docunote/presentation/gesture/GestureInvariantTest.kt:GestureInvariantTest` |
-| INV-G6 | **충돌 종료 선행** — 2-finger 승격의 액션은 `[진행 조작 종료 액션(있으면), ViewportTransform]` 순서이며 `ViewportTransform` 이 언제나 마지막이다 | `app/src/main/java/com/starpiece/docunote/presentation/gesture/DefaultGestureEngine.kt:promoteToZoomPan` |
+| INV-G6 | **진행 조작 종료 선행** — 2-finger 승격의 액션은 `[진행 조작 종료 액션(있으면), ViewportTransform]` 순서이며 `ViewportTransform` 이 언제나 마지막이다 | `app/src/main/java/com/starpiece/docunote/presentation/gesture/DefaultGestureEngine.kt:promoteToZoomPan` |
 | INV-G7 | **좌표 단위 비대칭** — 이벤트 · 상태 · 액션이 싣는 진행 좌표는 모두 화면 px 이고, EMU 값은 element grab base(`GrabBase`) 하나다. EMU 변환은 어댑터가 실행 시점에 한다 | `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureState.kt:GestureState` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/GrabBase.kt:GrabBase` |
 | INV-G8 | **grab base 두 성분 동일 좌표계** — `GrabBase(pageId, point)` 의 두 성분은 같은 좌표계 쌍이다. 선택된 element 의 재-grab(핸들 · 본체)은 `(owner page, owner-local 무절단 좌표)`, 미선택 element 의 첫 선택은 `(down 이 hit 한 page, 그 page-local 좌표)` 다 — 두 성분이 섞이면 grab 시점 content-global 승격이 두 page 누적 높이 차만큼 어긋난다 | `app/src/main/java/com/starpiece/docunote/presentation/gesture/GrabBase.kt:GrabBase` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:resolveHit` |
 | INV-G9 | **(폐지 — INV-G11 로 대체)** terminal ⟹ Idle — terminal 액션 13종(INV-G11 의 11종 + 폐지된 그리기 정상 종료 액션 2종 — 획 확정 · 도형 확정) 중 하나라도 산출하는 전이는 2-finger 승격을 제외하고 `Idle` 로 끝난다. `ElementContextMenu` 는 잔여 대기 `Lingering` 진입 신호라 집합에 없다(메뉴를 띄운 손가락이 남아 있다 — §8.5) | `app/src/test/java/com/starpiece/docunote/presentation/gesture/GestureInvariantTest.kt:GestureInvariantTest` |
@@ -540,7 +540,7 @@ gesture 의 의도 조작이 끝났는데 손가락이 아직 닿아 있으면 �
 
 ---
 
-## 9. 2-finger 승격 · 충돌 해소 · 취소 [계약]
+## 9. 2-finger 승격 · 진행 조작 종료 · 취소 [계약]
 
 코드 대응(대표 앵커): `app/src/main/java/com/starpiece/docunote/presentation/gesture/ProgressTermination.kt:ProgressTermination`
 
