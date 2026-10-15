@@ -95,10 +95,19 @@ internal class SelectionLifecyclePolicy(
         collapseTextSelection()
     }
 
-    private fun log(trigger: String) {
-        if (BuildConfig.DEBUG) {
-            Log.d(EDITOR_SCREEN_LOG_TAG, "selLifecycle trigger=$trigger ${diagnostics()}")
-        }
+    private fun log(trigger: String) = logSelectionLifecycleTrigger(trigger, diagnostics)
+}
+
+/**
+ * 선택 수명 트리거의 DEBUG 로그 — 문면 `selLifecycle trigger=<트리거> <진단>` 의 단일 소재다. 선택 수명 정책과 명령 허브(메뉴 닫기 ·
+ * back)가 함께 쓰며, 실기기 검증이 이 접두를 로그 앵커로 센다.
+ *
+ * @param trigger 트리거 이름(tab · back · inputMode · elementSelect · textSelect · elementMenu · dismiss 등).
+ * @param diagnostics "inputMode=… collapsedBefore=…" 진단 문면 공급 — DEBUG 빌드에서만 부른다.
+ */
+internal fun logSelectionLifecycleTrigger(trigger: String, diagnostics: () -> String) {
+    if (BuildConfig.DEBUG) {
+        Log.d(EDITOR_SCREEN_LOG_TAG, "selLifecycle trigger=$trigger ${diagnostics()}")
     }
 }
 

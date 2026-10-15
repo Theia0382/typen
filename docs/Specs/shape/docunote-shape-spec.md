@@ -826,8 +826,11 @@ geometry (SSoT)
 
 ```mermaid
 graph TB
-    subgraph "EditorScope (NavBackStackEntry-scoped)"
+    subgraph "편집 스코프 (편집 콘텐츠 composition 수명)"
         EditorDeps["EditorDependencies"]
+    end
+
+    subgraph "viewModel (백 스택 항목 수명)"
         ShapeVM["ShapeViewModel"]
         EditorVM["EditorViewModel"]
     end
@@ -863,7 +866,7 @@ graph TB
 |----------|-------|------|--------|
 | `ShapeEngine` | `factory` | `factory<ShapeEngine> { ShapeEngineImpl() }` | 없음 (stateless) |
 | `ShapeRendererImpl` | `factory` | `factory { ShapeRendererImpl() }` | 없음 — dpi 는 렌더 시점의 매체 문맥에서 읽는다 |
-| `ShapeViewModel` | EditorScope | `scoped` viewModel | `ShapeEngine`, `EditorViewModel` |
+| `ShapeViewModel` | viewModel (백 스택 항목 — 편집 스코프 밖) | `viewModel { (editorViewModel) -> ShapeViewModel(…) }` — 편집 세션 부품 조립이 `koinViewModel` 로 얻는다 | `ShapeEngine`, `EditorViewModel` |
 | `DefaultPageRenderer` | EditorScope | `factory { parametersOf(...) }` | `ShapeRenderer` (ShapeRendererImpl as) |
 
 **EditorDependencies** (Presentation Layer 의존성 묶음):

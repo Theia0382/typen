@@ -379,9 +379,5 @@ internal class EditorCommandHub(
         imageViewModel.dismissContextMenu()
     }
 
-    private fun log(trigger: String) {
-        if (BuildConfig.DEBUG) {
-            Log.d(EDITOR_SCREEN_LOG_TAG, "selLifecycle trigger=$trigger ${diagnostics()}")
-        }
-    }
+    private fun log(trigger: String) = logSelectionLifecycleTrigger(trigger, diagnostics)
 }
