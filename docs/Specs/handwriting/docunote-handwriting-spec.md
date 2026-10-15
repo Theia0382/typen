@@ -146,8 +146,6 @@ StrokeElement.create(
 - bounds 산출: 포인트의 min/max + 단일 점/정지 stroke 시 `RectEMU.EPSILON` padding 적용
 - 원본 = 점 − bounds 좌상단(`StrokeBody.fromAbsolute`), 원본 키 = `BodyKeys.newStroke()`, LOD = `LodFactory.strokeLod(원본)` — 원본이 생기는 순간 LOD 를 만든다([ADR-0220](/Decisions/ADR-0220-LOD는원본이생기는순간만든다))
 
-**translatedY(deltaY: Long)**: Page 분할(Split)/결합(Merge) 시 Y 좌표 평행 이동. bounds 의 top/bottom 만 deltaY 만큼 이동한 새 인스턴스 반환 — 점은 원점 기준 상대 좌표라 원점이 함께 옮겨지므로 원본 키 · LOD 를 그대로 넘긴다(점 복사 없음).
-
 **withZOrder(zOrder: Int)**: 겹침 층 값만 바꾼 인스턴스 반환 — 값이 현재와 같으면 같은 인스턴스, 다르면 원본 키 · LOD 참조를 그대로 옮긴 새 인스턴스. `.dnote` reader 의 겹침 층 로드 정규화 전용이다 (Domain Model Spec §3.9).
 
 ### 2.2 StrokePoint [목표 설계]
@@ -276,7 +274,6 @@ YELLOW / GREEN / PINK / ORANGE / BLUE / PURPLE - 모두 alpha 0x80 (128).
 | 타입 / 메서드 | 시그니처 | 역할 |
 |---|---|---|
 | `StrokeElement.create` | `fun create(points: List<StrokePoint>, penType: PenType, color: Int, baseWidth: Float): NewStroke` | 절대 point 리스트로부터 immutable `StrokeElement` 와 그 원본 산출 — bounds 자동 계산 + I-PE1 invariant 보장 + 손글씨 겹침 층 값(1) 배정 + 원본 키 발급 · LOD 생성 (§2.1) |
-| `StrokeElement.translatedY` | `fun translatedY(deltaY: Long): StrokeElement` | Page Split / Merge 시 Y 평행 이동된 새 인스턴스 반환 (`PageElement` 공통 계약 override, §2.1) |
 | `StrokeElement.withZOrder` | `fun withZOrder(zOrder: Int): StrokeElement` | 겹침 층 값만 바꾼 인스턴스 반환 — 같은 값이면 같은 인스턴스, 원본 키 · LOD 참조 공유 (`PageElement` 공통 계약 override, §2.1) |
 | `PenType` (enum) | `getDefaultWidth()` / `getDefaultMinWidth()` / `getDefaultMaxWidth()` / `supportsVariableWidth()` / `isEraser()` | 펜 타입별 기본값 SSoT — `PenConfig` factory 등이 참조 (§2.3) |
 | `PenConfig` companion | `default()` / `highlighter(color)` / `pressurePen(color)` / `eraser()` | 펜 설정 프리셋 팩토리 (§2.4) |
@@ -886,7 +883,6 @@ graph TD
 | [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §6.6 | StrokeElement wire format (갈래 이름 `"stroke"` — overlay 직렬화기가 쓰고 읽는다, 점은 page-local 절대 EMU) |
 | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §11.3 | StrokeRenderer interface, sub-renderer 계약 |
 | [Editor Spec](/Specs/editor/docunote-editor-spec) §11.1 | `EditorCommand.AddOverlay` / `RemoveOverlay` dispatch 정책 |
-| [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §8.5·§9.3 | Split / Merge 시 `PageElement.translatedY` 사용 |
 
 ---
 

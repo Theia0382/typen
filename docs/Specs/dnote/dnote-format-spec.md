@@ -1506,7 +1506,7 @@ writer 는 직렬화 전 Domain Model invariant (§9.1 의 Domain 항목들) 을
 
 ### 16.2 쓰기 [계약]
 
-writer 는 §3.1 순서로 항목을 쓰고, 모든 항목(mimetype · manifest 제외)의 SHA-256 을 manifest parts 에 적는다. 획의 레코드는 그 획이 지금 속한 페이지의 항목에 들어간다(WR-9) — 페이지를 옮긴 획(흐름 분할 · 병합의 결과)은 새 페이지 항목에 들어간다. 이미지는 원본 키 이름마다 media 항목 하나 · LOD 항목 하나(부호화된 LOD 일 때)를 쓴다.
+writer 는 §3.1 순서로 항목을 쓰고, 모든 항목(mimetype · manifest 제외)의 SHA-256 을 manifest parts 에 적는다. 획의 레코드는 그 획이 지금 속한 페이지의 항목에 들어간다(WR-9). 이미지는 원본 키 이름마다 media 항목 하나 · LOD 항목 하나(부호화된 LOD 일 때)를 쓴다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/v3/DnoteV3Writer.kt:write` · `app/src/test/java/com/starpiece/docunote/data/serializer/dnote/v3/DnoteV3ContainerTest.kt:strokeMovedToAnotherPage_isWrittenIntoItsNewPageEntry_fromTheOldEntryBytes`
 

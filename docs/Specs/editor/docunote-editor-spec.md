@@ -6,7 +6,7 @@
 |------|------|
 | Date | 2026-09-02 |
 | Status | Draft |
-| Scope | Editor 동적 동작 (사용자 입력 → 모델 변경 / 격상 트리거 / overlay 추가·교체·제거·순서 조정 / 페이지 나누기·합치기 / 페이지 설정 변경·승계 / cursor·selection 보존·상하 이동 / IME / Undo·Redo / 단일 명령 dispatch 진입점 / ViewModel 통합 / 저장 실패 스냅샷 보존과 복구 제안) / Editor 화면 focus 계약 / 툴바 탭 패널 정적 구조 계약 / 텍스트 선택 표면 (long-press 단어 선택 · 선택 하이라이트 렌더 · 텍스트 컨텍스트 메뉴 · 선택 핸들 · 다중 tap 단위 선택) / 페이지 설정 표면과 페이지 패널 / element 선택 chrome 의 화면 규격 / 색상 팔레트 최근 사용 색 (표시 · 기록 · 영속). 화면 조립과 포인터 입력 판정은 범위 밖이다(§15) |
+| Scope | Editor 동적 동작 (사용자 입력 → 모델 변경 / 격상 트리거 / overlay 추가·교체·제거·순서 조정 / 페이지 설정 변경·승계 / cursor·selection 보존·상하 이동 / IME / Undo·Redo / 단일 명령 dispatch 진입점 / ViewModel 통합 / 저장 실패 스냅샷 보존과 복구 제안) / Editor 화면 focus 계약 / 툴바 탭 패널 정적 구조 계약 / 텍스트 선택 표면 (long-press 단어 선택 · 선택 하이라이트 렌더 · 텍스트 컨텍스트 메뉴 · 선택 핸들 · 다중 tap 단위 선택) / 페이지 설정 표면과 페이지 패널 / element 선택 chrome 의 화면 규격 / 색상 팔레트 최근 사용 색 (표시 · 기록 · 영속). 화면 조립과 포인터 입력 판정은 범위 밖이다(§15) |
 | Bounded Context | Editor (`domain/editor`) · 명령 dispatch·화면 상태 (`application/viewmodel` · `application/viewstate` · `application/autosave`) — Editor 화면 표면(`presentation/compose`)의 행동 계약을 함께 소유한다. 표면을 화면에 붙이는 합성 · 상태 소유 · 결선은 UI 조립 모듈이, 포인터 입력의 판정은 제스처 엔진이 소유한다 |
 | Related | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec), [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec), [Renderer Spec](/Specs/renderer/docunote-renderer-spec), [Gesture Spec](/Specs/gesture/docunote-gesture-spec), [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec), [Library Spec](/Specs/library/docunote-library-spec), [Storage Spec](/Specs/storage/docunote-storage-spec), [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec), [Foundation Spec](/Specs/foundation/docunote-foundation-spec), [Shape Spec](/Specs/shape/docunote-shape-spec), [Handwriting Spec](/Specs/handwriting/docunote-handwriting-spec), [사용자 설정 Spec](/Specs/preferences/docunote-preferences-spec) |
 
@@ -32,7 +32,7 @@
 
 ### 1.1 목적 [목표 설계]
 
-Docunote 의 **Editor 동적 동작**을 정의합니다. 본 명세는 [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) 의 정적 구조와 [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) 의 알고리즘 위에서 Editor 가 책임지는 동작 — 사용자 입력 → 모델 변경 명령 변환, 격상 (Promotion) 트리거 detection, Backspace 영향 범위 강제, 페이지 나누기 / 합치기 / 설정 변경, cursor / selection 위치 보존, IME 처리, Undo / Redo, ViewModel 통합, Editor 화면 focus 계약, 툴바 탭 패널 정적 구조 계약 — 을 다룹니다.
+Docunote 의 **Editor 동적 동작**을 정의합니다. 본 명세는 [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) 의 정적 구조와 [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) 의 알고리즘 위에서 Editor 가 책임지는 동작 — 사용자 입력 → 모델 변경 명령 변환, 격상 (Promotion) 트리거 detection, Backspace 영향 범위 강제, 페이지 설정 변경, cursor / selection 위치 보존, IME 처리, Undo / Redo, ViewModel 통합, Editor 화면 focus 계약, 툴바 탭 패널 정적 구조 계약 — 을 다룹니다.
 
 본 명세는 Editor 의 책임 / 호출 프로토콜 / 인터페이스 시그니처와 Editor 화면 표면의 행동 계약(focus · 툴바 탭 패널 · 텍스트 선택 표면 등 — 절 목록은 §15)을 다룹니다. 화면 조립과 포인터 입력 판정은 다루지 않습니다. 다음은 별도 명세 영역입니다 (전체 목록은 §15).
 
@@ -53,7 +53,7 @@ Editor 는 Domain Model 의 정적 구조 위에서 LayoutEngine 의 알고리�
 | **A. 사용자 입력 → 모델 변경 명령** | Insert / Delete / Backspace / Format 등을 모델 변경으로 변환 후 LayoutEngine reflow 호출 |
 | **B. 격상 (Promotion) 트리거 detection** | EphemeralPage 의 overlays 추가 이벤트를 catch 하여 LayoutEngine.promote 호출 |
 | **C. Backspace 영향 범위 강제** | PermanentPage 사이의 흐름 격리 (I-FP5) 를 입력 시점에 강제 — cross-PermanentPage Backspace 차단 |
-| **D. 페이지 나누기 / 합치기 / 설정 변경** | 나누기·합치기는 `EditorCommand` dispatch(UI 진입점 없음)로, 설정 변경은 LAYOUT 탭 명시 사용자 액션으로 LayoutEngine.split / merge / applyTextFlowChange 호출 (§8.4 / §8.5 / §8.6) — PermanentPage 만 적용 대상 |
+| **D. 페이지 설정 변경** | LAYOUT 탭 명시 사용자 액션으로 LayoutEngine.applyTextFlowChange 호출 (§8.6) — PermanentPage 만 적용 대상. 페이지 나누기 · 합치기는 폐지 (§8.4 · §8.5 — 라벨은 재사용하지 않는다) |
 | **E. cursor / selection 위치 보존** | (ParagraphId, charOffset) 식별자 기반 추적, reflow / 격상 후 자동 갱신 — 페이지 정체는 소비 시점에 산출 |
 | **F. 외부 Reference 갱신** | Document immutable copy 시 ViewModel state 갱신, PageId / ParagraphId 기반 lookup 으로 외부 참조 안정성 보장 |
 | **G. IME 처리** | Presentation Layer 의 invisible BasicTextField + ImeTextDiff 가 IME 입력을 EditorCommand 로 변환. Editor 는 InsertText / DeleteBackward 등 EditorCommand 만 수신. 하드웨어 키보드 입력은 onPreviewKeyEvent 에서 EditorCommand 로 변환. |
@@ -76,7 +76,7 @@ Editor 는 Domain Model 의 정적 구조 위에서 LayoutEngine 의 알고리�
 본 명세는 다음 두 spec 의 정의를 1차 참조합니다. 본 명세 안에서 두 spec 의 정의를 재명세하지 않으며, 시그니처만 사용합니다.
 
 - [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) — `Document`, `Page` (sealed: `PermanentPage` / `EphemeralPage`), `TextFlow`, `FlowRange`, `Paragraph`, `Run`, `PageElement`, 식별자 (`PageId` / `ParagraphId` / `RunId` / `ElementId`), invariant (I-D / I-P / I-PP / I-EP / I-TF / I-PA / I-R / I-PE / I-FP) 정의
-- [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) — `LayoutEngine` 인터페이스 (`layoutDocument`, `applyTextFlowChange`, `promote`, `split`, `merge`, `resolveCaretPosition`, `resolveSelectionBounds`, `queryCursorPageLocalPosition`, `hitTestText`, `computePageTextSlice`, `hitTestOverlay`, `getLineLayout`, `computeContentArea`, `locateVisualLine`, `resolveVerticalNeighbor`, `invalidateAllCaches`), `CaretPosition`, `SelectionFragment`, `TextHitResult`, `PromotionFailureException` 정의
+- [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) — `LayoutEngine` 인터페이스 (`layoutDocument`, `applyTextFlowChange`, `promote`, `resolveCaretPosition`, `resolveSelectionBounds`, `hitTestText`, `computePageTextSlice`, `hitTestOverlay`, `getLineLayout`, `computeContentArea`, `locateVisualLine`, `resolveVerticalNeighbor`, `invalidateAllCaches`), `CaretPosition`, `SelectionFragment`, `TextHitResult`, `PromotionFailureException` 정의
 
 ### 1.5 표기 규약 [위임]
 
@@ -106,8 +106,6 @@ Editor 는 모델 mutation 결과를 새 `Document` 인스턴스로 반환합니
 |-----|----------|
 | `applyTextFlowChange(document, changedPermanentPageIds, invalidatedParagraphIds)` | Insert / Delete / Format 등 paragraph 변경 후 |
 | `promote(document, ephemeralPageId, newOverlay)` | EphemeralPage 에 비텍스트 overlay 추가 시점 (`newOverlay` non-null). 자식 보유 PermanentPage 삭제(§8.7 (b))에서 첫 자식을 승계 격상시킬 때도 호출 — 이때는 `newOverlay = null` (overlay 없는 순수 구조 격상) |
-| `split(document, permanentPageId, splitParaIndex, splitOriginPageId, cursorCharOffset)` | 페이지 나누기 (§8.4) — cursor 위치에서 PermanentPage 분할 |
-| `merge(document, anchorPermanentPageId, mergedPermanentPageId)` | 페이지 합치기 (§8.5) — 인접 두 PermanentPage 결합 |
 | `resolveCaretPosition(document, paragraphId, charOffset, affinity)` | cursor 화면 좌표 조회 (caret rendering / scroll-to-cursor). 영-길이 단어 범위에서 표출되는 컨텍스트 메뉴의 기준 rect 산출에도 호출한다 (§24.4) |
 | `locateVisualLine(document, paragraphId, charOffset, affinity)` | 커서가 놓인 시각 라인(wrap 라인)의 시작/끝 caret 상한과 contentArea-local caret X 조회 — 수직 이동(Up/Down)의 목표 X 캡처 + `LineStart`/`LineEnd` 이동(§23)의 공급원 |
 | `resolveVerticalNeighbor(document, paragraphId, charOffset, affinity, direction, goalXInContent)` | 시각 라인 상하 이동(Up/Down) — 목표 X(goal X) 를 보존하며 위/아래 인접 시각 라인을 탐색. `PermanentPage` 흐름 경계를 내부에서 횡단하고 문서 끝에서만 null 반환(§23) |
@@ -259,7 +257,7 @@ Editor 자신은 파일 I/O 를 수행하지 않습니다 — 저장은 `EditorV
 
 | 의존 API | 소유 | 코드 대응 |
 |---|---|---|
-| `layoutDocument` / `applyTextFlowChange` / `promote` / `split` / `merge` / `hitTestText` / `hitTestOverlay` / `resolveCaretPosition` / `resolveSelectionBounds` / `locateVisualLine` / `resolveVerticalNeighbor` | [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:LayoutEngine` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:layoutDocument` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:applyTextFlowChange` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:promote` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:split` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:merge` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestText` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestOverlay` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveCaretPosition` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveSelectionBounds` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:locateVisualLine` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveVerticalNeighbor` |
+| `layoutDocument` / `applyTextFlowChange` / `promote` / `hitTestText` / `hitTestOverlay` / `resolveCaretPosition` / `resolveSelectionBounds` / `locateVisualLine` / `resolveVerticalNeighbor` | [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:LayoutEngine` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:layoutDocument` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:applyTextFlowChange` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:promote` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestText` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestOverlay` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveCaretPosition` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveSelectionBounds` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:locateVisualLine` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveVerticalNeighbor` |
 | `CursorAffinity` — wrap·페이지 fit 경계에서 caret 이 앞 줄 끝(Upstream)/다음 줄 시작(Downstream) 중 어디를 겨냥하는지의 시각 축 enum. `Cursor.affinity`(§3.1)의 필드 타입이자 위 세 질의(`resolveCaretPosition`/`locateVisualLine`/`resolveVerticalNeighbor`)의 필수 인자 | [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/CursorAffinity.kt:CursorAffinity` |
 | `pageLocalRectToContentPx(rect, pageOrigin, dpi)` — 선택 하이라이트 fragment rect 를 그 page 원점 위 content px 로 놓는 위치 합성 (§24.3) | Layout — [Overview](/Overview) §5.2 (위치 계산 행) | `app/src/main/java/com/starpiece/docunote/presentation/layout/PageLocalContentConversions.kt:pageLocalRectToContentPx` |
 | `InputCoordinateResolver.pageLocalEmuToScreenPx(document, pageId, anchor, dpi, …)` — 메뉴 anchor 의 page-local EMU → viewport-local px 변환 (§24.4 배치 3분할 2단계) | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §11.9.2 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageLocalEmuToScreenPx` |
@@ -515,7 +513,7 @@ sealed interface BackspaceImpact {
 
 `BackspaceImpact.NoOp` 케이스는 cursor 가 PermanentPage 의 첫 paragraph 의 charOffset == 0 인 상태입니다. 이 위치에서 Backspace 는 모델 변경을 발생시키지 않습니다 (cursor / Document 모두 무변동).
 
-이 정책은 [Domain Model invariant I-FP5](/Specs/domain-model/docunote-domain-model-spec) (PermanentPage 들 간 흐름 격리) 를 입력 시점에 강제하기 위함입니다. PermanentPage 흐름 합치기는 §8.5 의 명시 사용자 액션으로만 발생하며, **Backspace 는 합치기를 트리거하지 않습니다** — 입력 키와 흐름 구조 변경 액션의 책임을 분리하여 두 PermanentPage 의 격리를 입력 path 에서 정적 보장합니다.
+이 정책은 [Domain Model invariant I-FP5](/Specs/domain-model/docunote-domain-model-spec) (PermanentPage 들 간 흐름 격리) 를 입력 시점에 강제하기 위함입니다. 두 PermanentPage 의 흐름을 합치는 명령은 없으며, **Backspace 도 흐름을 합치지 않습니다** — 두 PermanentPage 의 격리를 입력 path 에서 정적 보장합니다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:resolveBackspaceImpactRange`.
 
@@ -659,7 +657,7 @@ fun applyTextFormat(
     return reflowed to selection
 ```
 
-`splitRunsAtCharOffset`(`LayoutEngineImpl` 소재)는 paragraph 의 Run 들을 charOffset 위치에서 분할 (Run.text 와 Run.format 만 갈라짐, RunId 는 분할된 두 조각 중 한쪽이 승계 + 새 RunId 발급). `mergeAdjacentSameFormatRuns`(`EditorEngineImpl` 소재)는 인접 Run 의 format 이 정확히 동일하면 텍스트 concat + 단일 Run 으로 병합.
+`splitRunsAtCharOffset` 는 의사코드의 단계 이름이다 — 구현(`EditorEngineImpl.applyTextFormatToRange`)은 적용 범위와 겹치는 Run 을 최대 3 조각(before / target / after)으로 직접 가른다 (Run.text 와 Run.format 만 갈라짐, RunId 는 한 조각이 승계 + 새 RunId 발급). `mergeAdjacentSameFormatRuns`(`EditorEngineImpl` 소재)는 인접 Run 의 format 이 정확히 동일하면 텍스트 concat + 단일 Run 으로 병합.
 
 ParagraphFormat 적용 (alignment / lineSpacing / firstLineIndent 등) 은 paragraph 단위로 paragraph.format 만 교체하며 Run 분할 / 병합은 발생하지 않습니다. 대상 문단은 selection 이 collapsed 면 커서 문단 하나이고, 비-collapsed 면 위 1 단계의 흐름 구간마다 시작 문단부터 끝 문단까지입니다(끝 offset 이 0 이어도 끝 문단을 포함) — 흐름 횡단 selection 이어도 같은 한 번의 reflow 와 Undo 1단위로 적용됩니다.
 
@@ -1090,16 +1088,14 @@ fun Document.findOwningPermanentPage(paragraphId: ParagraphId): Pair<PermanentPa
 
 `findOwningPermanentPage` 는 cursor 의 영향 범위 결정 / paragraph 변경 시 owner page 식별에 사용됩니다 (§4 의 모든 명령에서 호출).
 
-페이지 관리 액션(§8.5 / §8.7)과 커서의 `PermanentPage` 흐름 횡단(§23.3)이 소비하는 술어·조회도 같은 top-level extension SSoT 에 둡니다 — 술어 리터럴이 application/presentation 레이어로 복제되지 않도록 정의를 도메인 단일 지점에 고정하기 위함입니다.
+페이지 관리 액션(§8.7)과 커서의 `PermanentPage` 흐름 횡단(§23.3)이 소비하는 술어·조회도 같은 top-level extension SSoT 에 둡니다 — 술어 리터럴이 application/presentation 레이어로 복제되지 않도록 정의를 도메인 단일 지점에 고정하기 위함입니다.
 
 ```kotlin
 // domain/document/DocumentLookups.kt — 페이지 관리 액션 · 커서 흐름 횡단용 (계속)
 fun Document.findPreviousPermanentPage(pageId: PageId): PermanentPage?
-//  pages 순서에서 대상 앞의 마지막 PermanentPage — §8.5 병합 anchor 조회 /
-//  커서 Left 방향 흐름 횡단(§23.3)의 이전 페이지 조회
+//  pages 순서에서 대상 앞의 마지막 PermanentPage — 커서 Left 방향 흐름 횡단(§23.3)의 이전 페이지 조회
 fun Document.findNextPermanentPage(pageId: PageId): PermanentPage?
-//  pages 순서에서 대상 뒤의 첫 PermanentPage — §8.5 "다음 페이지와 합치기" 대상 조회 /
-//  커서 Right 방향 흐름 횡단(§23.3)의 다음 페이지 조회
+//  pages 순서에서 대상 뒤의 첫 PermanentPage — 커서 Right 방향 흐름 횡단(§23.3)의 다음 페이지 조회
 fun Document.findPreviousNonEmptyFlowPermanentPage(pageId: PageId): PermanentPage?
 fun Document.findNextNonEmptyFlowPermanentPage(pageId: PageId): PermanentPage?
 //  위 두 조회를 빈 flow PermanentPage 를 건너뛰며 반복 적용 — §23.3 Left/Right 흐름 횡단의
@@ -1140,7 +1136,6 @@ class EditorViewModel(
 
 `StateFlow.value =` 새 인스턴스 할당이 Compose 의 `collectAsStateWithLifecycle` 로 자동 recomposition 트리거. 외부 컴포넌트가 보유한 PageId / ParagraphId 는 새 Document 인스턴스에서도 동일 lookup 결과를 반환합니다.
 
-페이지 나누기 (§8.4) / 페이지 합치기 (§8.5) 도 동일 immutable copy 패턴으로 새 Document 인스턴스를 반환합니다. 분할 / 합치기 결과의 PageId 변경 (페이지 나누기의 새 P' 발급 / 페이지 합치기의 merged PermanentPage 제거) 는 외부 PageId 보유자가 `Document.findPage(PageId)` 로 다시 lookup 함으로써 자연스럽게 흡수됩니다 — 분할 후 P 를 보유하던 reference 는 그대로 P 를 가리키고, 합치기 후 merged PermanentPage 를 보유하던 reference 만 null 이 되어 갱신 책임을 reference 보유자에게 위임 (Library 그리드 / 외부 ViewModel 등은 Document 변경 이벤트마다 lookup 을 재수행하므로 무영향).
 
 ---
 
@@ -1237,227 +1232,13 @@ fun insertNewPageAfter(
 
 격상 후 cursor / selection 갱신은 §5.3 + §6.2 로 수행합니다.
 
-### 8.4 페이지 나누기 (Page Split) [목표 설계]
+### 8.4 페이지 나누기 (Page Split) [위임]
 
-사용자 의도: cursor 위치에서 한 PermanentPage 의 텍스트 흐름을 두 개의 PermanentPage 로 분할.
+폐지. 사용자 표면을 먼저 제거한 뒤([ADR-0035](/Decisions/ADR-0035-페이지분할병합기능제외)) 편집 명령 `SplitPageAtCursor` · 실패 outcome · 엔진 계약(`LayoutEngine.split`)도 지웠다. 절 번호는 비워 둔다.
 
-트리거: Editor 화면에 노출된 UI 진입점이 없습니다 — 이 명령은 `EditorCommand.SplitPageAtCursor` dispatch 로만 정의됩니다. Backspace / Delete 등 입력 키는 이 액션을 트리거하지 않습니다.
+### 8.5 페이지 합치기 (Page Merge) [위임]
 
-#### 8.4.1 알고리즘 [목표 설계]
-
-**의사코드**:
-
-```
-fun splitPageAtCursor(
-    document: Document, cursor: Cursor
-): Pair<Document, Cursor>
-    //  0. 진입 재해석 — 커서는 페이지 정체를 보유하지 않으므로(ADR-0037)
-    //   cursor.paragraphId(SSoT) 로부터 두 값을 각각 권위 산출한다.
-    //     - anchor P  = paragraph 를 소유한 PermanentPage (소유권 권위)
-    //     - splitOrigin = 그 caret 이 실제로 표시되는 페이지 (표시 권위)
-    //   paragraphId 자체가 문서에 없으면 crash 가 아니라 SplitFailed 로 강등한다.
-    val (P: PermanentPage, cursorParaIndexInP: Int) =
-        document.findOwningPermanentPage(cursor.paragraphId)
-            ?: return SplitFailed("Split failed at entry: paragraphId not found (stale cursor)")
-    //  query 가 null 이면 anchor 자신으로 폴백한다 — anchor 는 splitOrigin 자격
-    //   (PermanentPage 자신)을 구조적으로 충족하므로 항상 유효한 값이다.
-    //   affinity 는 Downstream 고정이다 — 축이 갈리는 자리(페이지 fit 경계)에서는
-    //   0 < charOffset < 문단 길이 가 강제되어 아래 1 의 paragraph 중간 분기가 이 값을
-    //   재산출로 덮고, 그 재산출 질의의 offset 은 leftPart 말단이라 Upstream 이 소비
-    //   질의에 기각된다 — 어느 값을 넘겨도 산출이 같다 (§3.1).
-    var splitOriginPageId =
-        layoutEngine.resolveCaretPosition(
-            document, cursor.paragraphId, cursor.charOffset, CursorAffinity.Downstream)?.pageId
-            ?: P.id
-
-    //  1. paragraph 경계 정렬 (charOffset 이 paragraph 끝이 아니면 paragraph split 선행).
-    //   이 정렬 의무는 **분할 위치** 한정이다 — 자식 EphemeralPage flowRange 의 char-level
-    //   경계는 이 정렬로 다루지 않으며, LayoutEngine 이 §8.3 Step 3 에서 흡수한다(§8.2).
-    val paragraph = P.flow.paragraphs[cursorParaIndexInP]
-    val paragraphLength = lengthOfParagraph(paragraph)
-    val splitParaIndex: Int
-
-    if cursor.charOffset == paragraphLength
-        // paragraph 끝 — 분할은 cursor 의 paragraph 다음 paragraph 부터
-        splitParaIndex = cursorParaIndexInP + 1
-    elif cursor.charOffset == 0
-        // paragraph 시작 — 분할은 cursor 의 paragraph 부터
-        splitParaIndex = cursorParaIndexInP
-    else
-        // paragraph 중간 — paragraph 자체를 두 paragraph 로 split
-        // (Run 분할 + 새 ParagraphId 발급 — ParagraphFormat 은 양쪽 동일)
-        val (leftPart, rightPart) = splitParagraphAtOffset(paragraph, cursor.charOffset)
-        // leftPart.id = cursor.paragraphId 승계, rightPart.id = ParagraphId.generate()
-        document = document.replaceParagraphInPermanent(P.id, paragraph.id, leftPart)
-            .insertParagraphAfter(P.id, leftPart.id, rightPart)
-        splitParaIndex = cursorParaIndexInP + 1
-
-        //  1-a. 자식 flowRange 재정합 — 정렬은 P.flow.paragraphs 를 1개 늘리는 반면
-        //   ephemeralPageIds 는 원형 승계하므로, 오버플로 자식을 보유한 P 에서는 늘어난
-        //   flow 와 승계된 flowRange 가 어긋나 3 의 staged validation(I-PP3) 을 위반한다.
-        //   이 분기에서는 항상 재정합한다 (자식이 없으면 no-op 에 준한다).
-        document = layoutEngine.applyTextFlowChange(document, setOf(P.id))
-
-        //  1-b. splitOrigin 재산출 — 재정합은 문단↔페이지 대응을 바꿀 수 있으므로 재정합
-        //   후 문서 위에서 다시 산출한다. 재산출 인자는 leftPart 다(rightPart 가 아니다) —
-        //   정렬 후 caret 의 실제 표시 위치가 leftPart 말미이며, 다음 세 축이 이 선택으로만
-        //   정합한다: splitOriginPageId 는 LayoutEngine.split Step 4 의 국면 판별(자식-origin
-        //   분배 생략 / anchor-origin 경계 정규형 / mid) 입력이다(ADR-0033) — rightPart 기준이면
-        //   실제로는 anchor-origin(leftPart 표시) 분할이 자식-origin 국면으로 오판되어 overlay
-        //   분배 판정 자체가 생략된다; LayoutEngine 의 캐럿 문단 게이트는 분할선 직전 문단
-        //   (leftPart)을 가정한다; 함께 넘기는 charOffset 은 leftPart 안에서만 유효하고
-        //   rightPart 길이를 넘을 수 있다.
-        splitOriginPageId =
-            layoutEngine.resolveCaretPosition(
-                document, leftPart.id, cursor.charOffset, CursorAffinity.Downstream)?.pageId
-                ?: P.id
-
-    //  2. trivial split 차단 — splitParaIndex 가 정렬 후 P 의 flow 양 끝이면 분할 무의미 → NoOp
-    //   (1-a 재정합은 자식 flowRange 만 재산출하고 P.flow.paragraphs 수는 바꾸지 않는다)
-    if splitParaIndex <= 0 || splitParaIndex >= P.flow.paragraphs.size
-        return NoOp("trivial-split-at-anchor-boundary")
-
-    //  2-a. 경계 분할 정규형 인코딩(ADR-0033) — anchor-origin 문단 끝 분기만 charOffset 을
-    //   0 으로 재인코딩해 LayoutEngine.split 에 전달한다. 자식-origin 문단 끝은 재인코딩하지
-    //   않는다 — 무조건 재인코딩하면 자식이 분할 경계를 걸치는 문단(straddle)에서 LayoutEngine
-    //   Step 1 게이트가 (문단, 0) 을 부모로 해석해 SplitFailed 로 잘못 강등된다.
-    val engineCharOffset: Int =
-        if cursor.charOffset == paragraphLength && splitOriginPageId == P.id
-            0
-        else
-            cursor.charOffset
-
-    //  3. LayoutEngine.split 위임 (overlay 분배 / 자식 Ephemeral 분배 / 새 PermanentPage 생성 / cascading reflow)
-    //   SplitFailureException catch 시 입력 그대로 SplitFailed 반환 (atomic 보수적 보장).
-    val newDocument = layoutEngine.split(document, P.id, splitParaIndex, splitOriginPageId, engineCharOffset)
-
-    //  4. cursor 이동 — 새 P' 의 첫 paragraph 의 charOffset 0
-    val pPrime = findSplitTargetPermanent(newDocument, P.id, splitParaIndex)
-    val firstParaInPPrime = pPrime.flow.paragraphs.first()
-    val newCursor = Cursor(firstParaInPPrime.id, charOffset = 0)
-    return newDocument to newCursor
-```
-
-#### 8.4.2 모델 변경 요약 [목표 설계]
-
-페이지 나누기 결과로 다음 mutation 이 발생합니다.
-
-| 대상 | 변경 |
-|------|------|
-| `P.flow.paragraphs` | `[0 .. splitParaIndex - 1]` 만 잔존 (전반부) |
-| `P.ephemeralPageIds` | 분할 인덱스 이전의 자식만 잔존 |
-| `P.overlays` | 분할선 위 (또는 분할선 교차 시 center 가 위) overlay 만 잔존 |
-| 새 `P'` (PermanentPage) | `id = PageId.generate()`, `flow = TextFlow([splitParaIndex .. end])`, `pageSettings = P.pageSettings` 사본, `overlays = ` 분할선 아래 overlay (Y 좌표 평행 이동), `ephemeralPageIds = ` (cascading reflow 결과) |
-| `Document.pages` | `P` 의 마지막 자식 다음 위치에 `P'` 삽입 (P' 자기 자식 ephemeral 들도 sequence 포함) |
-
-**overlay 재배치 정책**: 분배 분할선의 정의·좌표 공간과 이관 overlay 의 평행 이동량은 [LayoutEngine §8.4 · §8.5](/Specs/layout-engine/docunote-layout-engine-spec) 가 소유합니다 — Editor 는 그 정책을 재기술하지 않습니다. Editor 가 지는 유일한 관련 의무는 위 §8.4.1 의 **경계 분할 정규형 인코딩**(anchor-origin 문단 끝만 `charOffset = 0` 으로 재인코딩)이며, 이 인코딩이 LayoutEngine 의 국면 판별 입력이 됩니다.
-
-분할 알고리즘 자체는 LayoutEngine 의 책임입니다. 본 spec 의 §8.4.1 의사코드는 Editor 가 LayoutEngine.split 을 호출하는 흐름만 정의하며, 좌표 분배 / 자식 재인덱싱 / cascading reflow 등의 구체 알고리즘은 [LayoutEngine §8](/Specs/layout-engine/docunote-layout-engine-spec) 에 위임합니다.
-
-#### 8.4.3 cursor 이동 정책 [목표 설계]
-
-페이지 나누기 후 cursor 는 새 PermanentPage P' 의 첫 paragraph 의 charOffset 0 으로 이동합니다 — 사용자가 분할을 호출한 의도가 분할 후 후반부에서 입력을 이어가려는 것으로 해석합니다.
-
-selection 이 활성 상태였다면 분할 후 selection 은 새 cursor 하나로 접힙니다 — 분할은 selection 의 두 끝을 서로 다른 PermanentPage 로 갈라 놓을 수 있으나(그런 selection 자체는 유효하다 — §6.3), 분할 뒤의 범위를 재구성하지 않고 접는 편이 명령 의도(분할 지점 뒤에서 입력을 잇는다)에 맞습니다.
-
-#### 8.4.4 invariant 보장 [목표 설계]
-
-페이지 나누기 후 결과 Document 는 다음 invariant 를 모두 만족합니다 ([Domain Model §5](/Specs/domain-model/docunote-domain-model-spec)).
-
-| Invariant | 보장 방식 |
-|-----------|----------|
-| **I-D2** (`pages.first()` 는 PermanentPage) | 분할은 PermanentPage 를 또 다른 PermanentPage 로 나누므로 자명 |
-| **I-D3** (모든 EphemeralPage 는 정확히 1 개의 부모) | 분할 시 P 의 자식 EphemeralPage 들이 P 또는 P' 중 하나로 정확히 분배 |
-| **I-D4** (`Document.pages` 순서 = `ephemeralPageIds` 순서) | LayoutEngine 이 cascading reflow 후 sequence 일관 보장 |
-| **I-PP4** (자식 flowRange 정렬 / 겹침 / gap 없음) | 자식 분배 + cascading reflow 가 정렬·연속 보장 |
-| **I-FP5** (PermanentPage 사이의 흐름 격리) | P 와 P' 의 paragraph 인스턴스가 분리되어 보유 (SSoT) |
-
-### 8.5 페이지 합치기 (Page Merge) [목표 설계]
-
-사용자 의도: 인접한 두 PermanentPage 의 텍스트 흐름을 하나로 결합.
-
-트리거: Editor 화면에 노출된 UI 진입점이 없습니다 — 이 명령은 `EditorCommand.MergeAdjacentPages` dispatch 로만 정의됩니다. Backspace 는 이 액션을 트리거하지 않습니다 — §4.2.2 의 PermanentPage 첫 char Backspace no-op 정책과 결합하여 PermanentPage 사이의 흐름 합치기는 명시 액션으로만 발생합니다.
-
-**대상 해상 = owner 정규화**: 병합의 대상은 커서가 속한 **owner PermanentPage** 다 (`Document.findOwningPermanentPage(cursor.paragraphId)` 로 해상 — 커서가 그 owner 의 EphemeralPage 밴드 안에 있어도 owner 기준). 이는 병합이 "PermanentPage 와 PermanentPage 를 합친다"는 명령 자체의 정의(§8.5.1 의 `anchorPermanentPageId`/`mergedPermanentPageId` 는 항상 PermanentPage)의 직접 귀결이며, ephemeral 밴드 사이의 병합은 무의미(자동 flow)합니다.
-
-**삭제(§8.7)와의 대상 해상 비대칭**: 삭제 명령(`EditorCommand.DeletePage(pageId)`, §8.7)은 병합과 달리 owner 로 정규화하지 않고 실린 페이지(편집 화면은 사이드바 하이라이트, EphemeralPage 밴드 포함)를 그대로 대상으로 삼습니다. 대상이 어떤 PermanentPage 의 ephemeral 밴드일 때, 두 명령은 서로 다른 페이지를 가리킵니다 — 병합은 그 owner PermanentPage(따라서 밴드가 비어 있어도 무관), 삭제는 그 밴드 자신입니다. 이 비대칭은 D1 (b)/(c) 가 대상 타입(PermanentPage/EphemeralPage)별로 서로 다른 파괴 거동을 규정하기 때문에 삭제가 표시 페이지를 그대로 따라야 하는 반면, 병합은 애초에 PermanentPage 끼리만 정의되는 명령이라 owner 정규화가 자연스럽다는 데서 비롯됩니다.
-
-#### 8.5.1 알고리즘 [목표 설계]
-
-**의사코드**:
-
-```
-fun mergeAdjacentPages(
-    document: Document,
-    anchorPermanentPageId: PageId,
-    mergedPermanentPageId: PageId
-): Pair<Document, Cursor>
-    //  1. 인접성 검증 — anchor 가 앞, merged 가 뒤.
-    //     merged PermanentPage 는 anchor PermanentPage 의 자식 chain 직후에 위치한 PermanentPage
-    val anchorPermanentPage = document.findPage(anchorPermanentPageId) as? PermanentPage
-        ?: error("Page $anchorPermanentPageId is not PermanentPage")
-    val mergedPermanentPage = document.findPage(mergedPermanentPageId) as? PermanentPage
-        ?: error("Page $mergedPermanentPageId is not PermanentPage")
-    require(isAdjacent(document, anchorPermanentPage, mergedPermanentPage)) {
-        "Pages $anchorPermanentPageId and $mergedPermanentPageId are not adjacent in Document.pages" }
-
-    //  2. cursor 가 merged PermanentPage 안인지 식별 (selection 활성 시 선두 위치 기준)
-    val cursorWasInMergedPermanentPage = isCursorWithinPermanent(document, currentCursor, mergedPermanentPage)
-    val savedCursorParaId = currentCursor.paragraphId
-    val savedCursorOffset = currentCursor.charOffset
-
-    //  3. LayoutEngine.merge 위임 (paragraph 결합 / overlay 평행 이동 / cascading reflow)
-    val newDocument = layoutEngine.merge(document, anchorPermanentPage.id, mergedPermanentPage.id)
-
-    //  4. cursor 갱신
-    //   cursor 가 anchor PermanentPage 안이었으면 그대로 (anchor 는 그대로 PermanentPage, paragraphId 보존)
-    //   cursor 가 merged PermanentPage 안이었으면 합쳐진 anchor PermanentPage 안으로 추적
-    //   (paragraphId 보존이 키 — merged PermanentPage 의 paragraph 들이
-    //    anchor PermanentPage.flow.paragraphs 끝에 append 되었으므로 paragraphId 만 같으면 자동 추적)
-    val newCursor = Cursor(paragraphId = savedCursorParaId, charOffset = savedCursorOffset)
-    return newDocument to newCursor
-```
-
-#### 8.5.2 모델 변경 요약 [목표 설계]
-
-페이지 합치기 결과로 다음 mutation 이 발생합니다.
-
-| 대상 | 변경 |
-|------|------|
-| `anchorPermanentPage.flow.paragraphs` | `anchorPermanentPage.flow.paragraphs ++ mergedPermanentPage.flow.paragraphs` 로 결합 |
-| `anchorPermanentPage.ephemeralPageIds` | `anchorPermanentPage.ephemeralPageIds ++ mergedPermanentPage.ephemeralPageIds` 로 결합 (merged PermanentPage 의 자식들이 anchor PermanentPage 자식으로 합류) |
-| `anchorPermanentPage.overlays` | `anchorPermanentPage.overlays ++ mergedPermanentPage.overlays.translatedY(평행 이동)` 로 결합 (merged PermanentPage 의 overlay 들은 anchor PermanentPage 좌표계로 평행 이동) |
-| `anchorPermanentPage.pageSettings` | 그대로 유지 (mergedPermanentPage.pageSettings 는 유실 — §8.5.4) |
-| `mergedPermanentPage` | `Document.pages` 에서 제거 |
-| (mergedPermanentPage 의 자식 EphemeralPage 들) | anchor PermanentPage 의 자식 chain 끝에 자연 합류 (cascading reflow 가 boundary 검증) |
-
-**overlay 평행 이동 거리**: `mergedPermanentPage` 의 overlays 가 `anchorPermanentPage` 좌표계 안에서 위치해야 하는 Y 거리 = `anchorPermanentPage.pageSettings.pageSize.heightEmu + (anchorPermanentPage 의 자식 EphemeralPage 들의 pageSize.heightEmu 누적)` — page 전체 높이 기준 누적이며 contentArea(텍스트 여백을 뺀 영역) 기준이 아닙니다. 정확한 계산은 LayoutEngine 의 cumulative height query 가 수행합니다.
-
-합치기 알고리즘 자체는 LayoutEngine 의 책임입니다. 본 spec 의 §8.5.1 의사코드는 Editor 가 LayoutEngine.merge 를 호출하는 흐름만 정의하며, paragraph 결합 / overlay 평행 이동 / cascading reflow 등 구체 알고리즘은 [LayoutEngine §9](/Specs/layout-engine/docunote-layout-engine-spec) 에 위임합니다.
-
-#### 8.5.3 cursor 이동 정책 [목표 설계]
-
-cursor 가 합치기 전 anchor PermanentPage 안이었다면 그대로 유지됩니다 (paragraphId 가 보존되며 anchor PermanentPage 안에서 paragraph 위치 변경 없음).
-
-cursor 가 합치기 전 merged PermanentPage 안이었다면, merged 의 paragraph 들이 anchor.flow.paragraphs 끝에 append 되므로 paragraphId 추적만으로 cursor 가 자동으로 합쳐진 anchor PermanentPage 안의 같은 paragraph / charOffset 으로 재배치됩니다 (§7.2 의 ParagraphId-based lookup). cursor 는 paragraphId 만으로 추적되므로 (페이지 정체 비보유 계약) 별도 페이지 필드 갱신은 없습니다.
-
-selection 이 활성 상태였다면 합치기 후 selection 은 새 cursor 로 접힙니다 — selection 이 두 페이지에 걸쳐 있었어도(§6.3) 합치기 뒤의 범위를 재구성하지 않습니다. 합치기는 paragraphId 를 보존하므로 두 끝이 한 흐름 안의 유효 위치로 남지만, 흐름 구조가 바뀐 뒤의 선택을 의미적으로 이어 갈 근거가 없어 접는 편이 안전합니다.
-
-#### 8.5.4 PageSettings 충돌 정책 [목표 설계]
-
-anchor 와 merged 의 PageSettings 가 다를 경우 **anchor 의 PageSettings 가 우선**되며 merged 의 PageSettings 는 합치기 결과에서 유실됩니다. 이는 사용자 의도가 "anchor 에 merged 의 흐름을 합친다" 이므로, 합쳐진 페이지가 anchor 의 시각 정체성을 유지하는 것이 자연스러운 해석입니다.
-
-#### 8.5.5 invariant 보장 [목표 설계]
-
-페이지 합치기 후 결과 Document 는 다음 invariant 를 모두 만족합니다.
-
-| Invariant | 보장 방식 |
-|-----------|----------|
-| **I-D2** (`pages.first()` 는 PermanentPage) | anchor 가 PermanentPage 로서 잔존, merged 만 제거 |
-| **I-D3** (모든 EphemeralPage 는 정확히 1 개의 부모) | merged 의 자식들이 정확히 anchor 의 자식으로 합류 |
-| **I-D4** (`Document.pages` 순서 = `ephemeralPageIds` 순서) | LayoutEngine cascading reflow 가 보장 |
-| **I-PP3 / I-PP4** (자식 viewport coverage / 정렬) | cascading reflow 가 결합 후 paragraph sequence 의 boundary 검증 + ephemeral 자동 생성·소멸로 만족 |
-| **I-FP5** (PermanentPage 사이의 흐름 격리) | 합치기는 두 PermanentPage 흐름을 하나로 통합하므로 결과 = 단일 PermanentPage 흐름 → 격리 트리비얼 (다른 PermanentPage 와의 격리는 그대로 보존) |
+폐지. 같은 결정으로 편집 명령 `MergeAdjacentPages` · 실패 outcome · 엔진 계약(`LayoutEngine.merge`)을 지웠다. 두 PermanentPage 의 흐름을 합치는 명령은 없다 — Backspace 도 합치지 않는다(§4.2.2). 절 번호는 비워 둔다.
 
 ### 8.6 페이지 설정 변경 (Apply Page Settings) [목표 설계]
 
@@ -1520,7 +1301,7 @@ EphemeralPage 의 `pageSettings` 는 부모 PermanentPage 의 사본 (I-EP2) 으
 
 ### 8.7 페이지 삭제 (Page Delete) [목표 설계]
 
-사용자 의도: "사이드바가 하이라이트하는 페이지(지금 보고 있는 페이지)를 지운다" — **파괴적** 명령입니다. 병합(§8.5)이 두 페이지의 흐름을 하나로 합치는 것과 달리, 삭제는 대상 페이지가 표시하던 콘텐츠 일부 또는 전부를 영구히 제거합니다 ([ADR-0032](/Decisions/ADR-0032-페이지삭제의파괴적명령화와자식승계의미론)).
+사용자 의도: "사이드바가 하이라이트하는 페이지(지금 보고 있는 페이지)를 지운다" — **파괴적** 명령입니다. 삭제는 대상 페이지가 표시하던 콘텐츠 일부 또는 전부를 영구히 제거합니다 ([ADR-0032](/Decisions/ADR-0032-페이지삭제의파괴적명령화와자식승계의미론)).
 
 트리거: 명시 사용자 액션 (INSERT 탭 "페이지 삭제" 버튼). `EditorCommand.DeletePage(pageId)` 는 대상 페이지를 싣습니다 — Backspace 는 이 명령을 트리거하지 않습니다 (§4.2.2 의 PermanentPage 첫 char Backspace no-op 정책 그대로 — 승격된 PermanentPage 는 Backspace 만으로 삭제되지 않는다는 것이 설계 의도입니다).
 
@@ -1529,8 +1310,6 @@ EphemeralPage 의 `pageSettings` 는 부모 PermanentPage 의 사본 (I-EP2) 으
 대상은 명령이 실은 페이지입니다(`EditorCommand.DeletePage(pageId)`). 편집 화면은 **사이드바가 하이라이트하는 페이지**를 싣습니다([ADR-0233](/Decisions/ADR-0233-페이지단위명령의대상은사이드바하이라이트페이지)) — 하이라이트는 뷰포트 중앙점을 품은 페이지([renderer Spec](/Specs/renderer/docunote-renderer-spec) §16.2)를 사이드바가 그리는 1-based 인덱스로 사상한 값이며(표시 캐시 포함 — renderer Spec §16.5), 화면이 `EditorViewModel.onHighlightedPageChanged` 로 통지해 `EditorViewModel.highlightedPageId` 가 보유합니다. 커서 · selection 은 대상 해상에 쓰이지 않습니다. 화면은 "페이지 삭제" 버튼을 누른 시점의 `EditorViewModel.deletePageTarget` 스냅숏(정체 · 번호 · 빈 여부)에서 대상을 얻어, 확인 대화상자(§8.7.7)의 문면 번호와 실행 인자가 같은 값을 씁니다. 실린 `pageId` 가 dispatch 시점 문서에 없으면 `ExecutionOutcome.NoOp("DeletePage target unresolvable")` 로 즉시 종료합니다 — 파괴 연산은 대상이 불확실하면 실행하지 않습니다.
 
 `Document.findOwningPermanentPage` 로의 **owner 정규화 폴백은 없습니다**. 대상이 EphemeralPage 면 그 밴드 자체가 삭제 대상이며, owner PermanentPage 로 대체되지 않습니다 — owner 로 대체하면 "표시 페이지가 무엇인가"라는 질문에 "owner 가 무엇인가"의 답을 대입하는 것이 되어, 파괴 대상이 (c) 의 밴드 범위에서 (b) 의 owner fit 전량 + 첫 자식 격상으로 무음 확대됩니다.
-
-**§8.5 와의 대상 해상 비대칭**: 병합은 owner 정규화, 삭제는 실린 페이지 그대로 — 자세한 근거는 §8.5 "삭제(§8.7)와의 대상 해상 비대칭" 참조.
 
 관련 ADR: [ADR-0093](/Decisions/ADR-0093-파괴적페이지명령대상권위의선택인지표시페이지통일)·[ADR-0097](/Decisions/ADR-0097-선택소거착지의Document순서시작점규약)·[ADR-0233](/Decisions/ADR-0233-페이지단위명령의대상은사이드바하이라이트페이지)(§17).
 
@@ -1552,7 +1331,7 @@ EphemeralPage 의 `pageSettings` 는 부모 PermanentPage 의 사본 (I-EP2) 으
 
 **사용자 심상 정합**: 첫 자식 격상 후 대상에 남는 것은 대상이 화면에 표시하던 fit 분량뿐입니다 — 소멸하는 텍스트가 "그 페이지에 보이던 것"과 정확히 일치합니다. 자식 체인의 콘텐츠·overlays 처분 문제는 원천 부재입니다 — EphemeralPage 는 overlays 를 가질 수 없습니다(I-EP1).
 
-**첫 PermanentPage 삭제**: 승계 페이지가 대상이 있던 슬롯(부모 직후)에 놓이므로, 대상 제거 후 승계 페이지가 첫 페이지가 되어 I-D2(`pages.first()` 는 PermanentPage)가 자연 보존됩니다 — 병합(§8.5)만으로는 불가능했던 "첫 PermanentPage 제거" 가 이 경로로 가능해집니다.
+**첫 PermanentPage 삭제**: 승계 페이지가 대상이 있던 슬롯(부모 직후)에 놓이므로, 대상 제거 후 승계 페이지가 첫 페이지가 되어 I-D2(`pages.first()` 는 PermanentPage)가 자연 보존됩니다 — 첫 PermanentPage 를 제거하는 경로는 이것뿐입니다.
 
 #### 8.7.4 경로 2 — 대상이 EphemeralPage (promotion 없는 삭제) [목표 설계]
 
@@ -1882,7 +1661,7 @@ fun push(snapshot: DocumentSnapshot, bufferable: Boolean = true, chainable: Bool
 | `DeleteSelection` | false — 독립 dispatch(메뉴 "삭제"·잘라내기)는 항상 별도 entry(§4.2.4) |
 | `AddOverlay` / `RemoveOverlay` / `ReplaceOverlay` | false |
 | `InsertParagraphBreak` | false |
-| `InsertNewPageAfter` / `SplitPageAtCursor` / `MergeAdjacentPages` | false |
+| `InsertNewPageAfter` | false |
 | `ApplyPageSettings` | false |
 
 `ReplaceOverlay` 의 bufferable = false 는 다음 책임 분리에 기반합니다. element drag (이동 / 리사이즈 / 회전) 는 입력 layer 가 micro-delta 다발을 방출할 수 있으나, "한 drag 제스처 = 단일 Undo entry" 보장은 제스처 경계에서 단일 dispatch 하는 입력 **시점** 책임이지 debounce 책임이 아닙니다 (상세 입력 배선은 본 명세 범위 외 — 연속 조정 UI, 예: 스타일 패널의 두께 Slider, 도 동일 원칙으로 commit 시점 단일 emit 합니다 — 끌기 중 시스템 터치 취소로 끝나면 emit 하지 않습니다, [ADR-0174](/Decisions/ADR-0174-시스템터치취소의진행조작비확정과소비표지단일판별)). 따라서 Editor 는 ReplaceOverlay 를 항상 별도 entry (bufferable = false) 로 기록하며, 픽셀 단위 entry 누적은 입력 배선이 제스처 경계 단일 dispatch 로 차단하므로 발생하지 않습니다. Editor 는 "ReplaceOverlay = 항상 별도 entry" 라는 Undo 단위 계약만 명세합니다.
@@ -2152,15 +1931,6 @@ sealed interface EditorCommand {
 
     /** 새 페이지 추가 (anchor 페이지 다음). 첫 문단 서식 원천은 selection · cursor (§8.1). */
     data class InsertNewPageAfter(val anchorPageId: PageId) : EditorCommand
-
-    /** 페이지 나누기 — cursor 위치에서 PermanentPage 분할 (§8.4). */
-    data object SplitPageAtCursor : EditorCommand
-
-    /** 페이지 합치기 — 인접한 두 PermanentPage 결합 (§8.5). */
-    data class MergeAdjacentPages(
-        val anchorPermanentPageId: PageId,
-        val mergedPermanentPageId: PageId
-    ) : EditorCommand
 
     /**
      * 페이지 삭제 — [pageId] 페이지를 파괴적으로 삭제 (§8.7).
@@ -2762,12 +2532,6 @@ sealed interface ExecutionOutcome {
     /** PermanentPage 의 첫 char 에서 Backspace — no-op (cross-PermanentPage 차단 §4.2.3). */
     data class BackspaceNoOp(val reason: String) : ExecutionOutcome
 
-    /** 페이지 나누기 실패 (§8.4) — Document 무변동, UI 가 분할 실패 안내. */
-    data class SplitFailed(val cause: SplitFailureException) : ExecutionOutcome
-
-    /** 페이지 합치기 실패 (§8.5) — Document 무변동, UI 가 합치기 실패 안내. */
-    data class MergeFailed(val cause: MergeFailureException) : ExecutionOutcome
-
     /** 페이지 삭제 실패 (§8.7.6) — Document 무변동, UI 가 삭제 실패 안내. */
     data class DeletePageFailed(val cause: DeletePageFailureException) : ExecutionOutcome
 
@@ -2779,7 +2543,7 @@ sealed interface ExecutionOutcome {
 }
 
 // domain/editor/DeletePageFailureException.kt — 페이지 삭제 전용 실패 예외(단독 파일 소재).
-// PromotionFailureException / SplitFailureException / MergeFailureException 은
+// PromotionFailureException 은
 // domain/layout/exception/LayoutEngineExceptions.kt 소재다 (동거 아님 — 소유 모듈이 다르다).
 /** 페이지 삭제(§8.7) 실패 시 실행기가 원인 예외를 감싸 [DeletePageFailed] 로 보고한다. */
 class DeletePageFailureException(message: String, cause: Throwable) : RuntimeException(message, cause)
@@ -2799,8 +2563,6 @@ class DeletePageFailureException(message: String, cause: Throwable) : RuntimeExc
 | `OverlayAdded(AddedToPermanent)` / `OverlayAdded(PromotedAndAdded)` | silent (PermanentPage 단순 추가 / 격상 성공 모두 사용자 입력 흐름 안에서 자명) |
 | `OverlayAdded(PromotionFailed(cause))` | 표시 (격상 실패 안내 — 손글씨 / 도형 추가가 실패했음을 알린다) |
 | `PromotionFailed(cause)` | 표시 (격상 실패 안내) |
-| `SplitFailed(cause)` | 표시 (분할 실패 안내) |
-| `MergeFailed(cause)` | 표시 (합치기 실패 안내) |
 | `DeletePageFailed(cause)` | 표시 ("페이지 삭제 실패: …" — §8.7.6) |
 | `BackspaceNoOp(reason)` | silent (informational — 사용자가 Backspace 가 멈춘 것을 즉각 인지) |
 | `NoOp(reason)` | silent (informational) |
@@ -2868,7 +2630,7 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | `EditorEngine.resolveCursorAtPoint` | 사용자 좌표 → cursor 매핑 | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:resolveCursorAtPoint` |
 | `EditorEngine.rebindLayoutEngine(layoutEngine)` | 재-layout 채택 시 편집 엔진의 LayoutEngine 참조를 신규 인스턴스로 교체 — 히스토리·조합 그룹·정책 승계, default body 없음(§13.1) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:rebindLayoutEngine` |
 | `EditorViewModel.adoptRelayout(document, layoutEngine)` | 외부 install 축의 재-layout 채택 진입로 — 재바인딩 → setDocument 순서 고정, dirty 유지(§11.2) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:adoptRelayout` |
-| `EditorCommand` sealed interface — Insert / Delete / Format / AddOverlay / RemoveOverlay / ReplaceOverlay / ReorderOverlay / 페이지 나누기·합치기·삭제·설정 변경 등 사용자 의도의 전 변형 | 모든 모델 mutation 의 유일한 입력 표면 (§1.3) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:EditorCommand` |
+| `EditorCommand` sealed interface — Insert / Delete / Format / AddOverlay / RemoveOverlay / ReplaceOverlay / ReorderOverlay / 페이지 삽입·삭제·설정 변경 등 사용자 의도의 전 변형 | 모든 모델 mutation 의 유일한 입력 표면 (§1.3) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:EditorCommand` |
 | `EditorViewModel.dispatch(command)` | 단일 명령 dispatch 진입점 — 모든 사용자 mutation 이 경유하는 SSoT (§11.2) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:dispatch` |
 | `EditorCommand.ReorderOverlay(pageId, elementId, reorder)` | 겹침 층 안 순서 조정 — 대상 하나를 같은 층 이웃 사이에서 옮긴다. 더 옮길 곳이 없는 방향 · Page 부재 · EphemeralPage 는 입력 Document 그대로의 `NoOp`, reflow · 격상 0, Success 1회 = Undo 1단위(buffer 비대상) (§28.1 · §28.7) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:ReorderOverlay` |
 | `ElementTransformController.enabledReorders` / `ElementTransformController.reorder(reorder)` · `ShapeViewModel.shapeEnabledReorders` / `ShapeViewModel.reorderSelectedShape(reorder)` · `ImageViewModel.imageEnabledReorders` / `ImageViewModel.reorderSelectedImage(reorder)` | 선택 element 의 순서 조정 활성 집합(선택 없음 `null` · 조작 중 빈 집합 · 그 밖 도메인 `enabledReorders` 위임)과 단일 `ReorderOverlay` dispatch 진입 — 두 ViewModel 은 controller 로의 얇은 전달이다 (§28.2) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:enabledReorders` · `:reorder` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ShapeViewModel.kt:shapeEnabledReorders` · `:reorderSelectedShape` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:imageEnabledReorders` · `:reorderSelectedImage` |
@@ -2908,7 +2670,6 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 - **포인터 입력 판정**: 제스처 상태 기계와 전이표 / hit 해상 순서 / 2-finger 승격 · 충돌 해소 · 취소 / tap 사슬 / 입력 모드와 pre-gate / 엔진-어댑터 경계 계약 — [Gesture Spec](/Specs/gesture/docunote-gesture-spec). §24 의 판정 문장은 이 문서의 해당 절을 지목한다
 - **테스트 전략 명세**: invariant 정적 검증 / EditorCommand 단위 테스트 / 격상 트리거 detection 테스트 / IME composing 시나리오 테스트
 - **클립보드 / 드래그 앤 드롭** — 복사·붙여넣기는 §24.4 가 규정, 드래그 앤 드롭은 미도입
-- **페이지 나누기 시 overlay 분할선 교차 케이스 정밀 옵션** (큰 도형 / 손글씨 stroke 의 사용자 선택 — §8.4.2 의 center 기반 기본 정책 외 옵션)
 - **비표준 IME 의 composing preview edge case 처리**
 - **Editor 화면 조립**: 편집 진입 호스트 / 컴포지션 트리와 3단 레이아웃 / 상태 소유 / 명령 경로 / IME 배치 / 콘텐츠 캔버스 레이어 스택 / 뷰포트 변환 · 좌표 환산 소비 / 툴바 호스팅 / 표면 목록 — [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) Editor 화면 부(§9~§18). 조립 문서가 화면 행동 계약을 이 문서의 절로 위임하는 목록은 그 문서 §1.2 가 가진다([ADR-0148](/Decisions/ADR-0148-UI조립Spec단일2부구성과화면행동계약의기능Spec귀속))
 
@@ -2984,11 +2745,11 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | [ADR-0022](/Decisions/ADR-0022-Editor기본focus재획득의편집형양보조건화) | Editor 기본 focus 재획득의 편집형 양보 조건화 | §18 전체(focus 계약 · 편집형 양보 claim · focus-aware 키 pass-through)의 결정 근거 — 기존 IME 기본 focus 소유자 체제(원장 미등재)를 대체가 아닌 부분 조정으로 좁힌다. 그 결정의 "양보 요청은 편집형 필드만 올린다" 에 색상 팔레트 모달 창의 컴포지션 수명 양보(§18.2)가 예외로 드는 부분은 [ADR-0153](/Decisions/ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회) 가 부분 대체한다 |
 | [ADR-0024](/Decisions/ADR-0024-gesture경로document신선도의provider승격) | gesture 경로 document 신선도의 provider 승격 | §9.4/§18.4 가 규정하는 페이지 전환(Page Up/Down·Ctrl+Home/End)이 `EditorCommand` dispatch 경로(§4의 명령 dispatch SSoT)를 우회하지 않고 뷰포트 전용으로 남는다는 관계의 근거 — provider 승격은 판정에 쓰이는 `Document` 의 신선도 규약일 뿐, 편집 명령 생성이나 그 단일 창구를 변경하지 않는다 |
 | [ADR-0029](/Decisions/ADR-0029-격상실패표면화및관측성정책) | 격상 실패의 사용자 표면화와 관측성 (Snackbar + invariantId 채록, 재시도 미도입) | 오버플로 자식 EphemeralPage 를 PermanentPage 로 격상하는 atomic 트랜잭션이 실패했을 때, 그 실패를 Editor 가 어떻게 표면화하는지의 결정 근거 — outcome 이 착지하는 단일 지점(`EditorViewModel.applyResult`)에서 근본 invariant ID 를 로그로 채록하고, Presentation 은 그 실패 하위 결과를 Snackbar 로 표시한다. 재시도 축은 도입하지 않는다 |
-| [ADR-0031](/Decisions/ADR-0031-커서식별자계약과소비시점재해석) | 커서 식별자 계약 — paragraphId 권위, 소비 시점 재해석 | §6.1(reflow 후 cursor 유지 — paragraphId 그대로, 표시 페이지는 소비 시점 산출)·§6.2(격상 후 splitMappings 재매핑)의 결정 근거, §5.2 overlay 귀속 폴백 사다리, §8.1.1 새 페이지 삽입 anchor 조회, §8.4 페이지 나누기 진입 검증의 소비 정책 근거 — 페이지 정체가 필요한 소비자는 fail-loud 직접 조회 대신 paragraphId 기반 소비 시점 재해석을 경유하고 재해석 실패는 crash 가 아니라 강등 outcome 으로 처리한다. 페이지 단위 명령(§8.6.4 LAYOUT · §8.7.1 삭제)은 커서가 아니라 사이드바 하이라이트 페이지의 `PageId` 에서 대상을 얻으므로 paragraphId 재해석을 거치지 않는다([ADR-0233](/Decisions/ADR-0233-페이지단위명령의대상은사이드바하이라이트페이지)) — 대상 해상 실패를 crash 가 아니라 무시 · `NoOp` 으로 처리하는 강등 원칙은 그대로이고, 무효한 명령 인자 페이지의 재해석 · 폴백 귀속(4항) 중 파괴 명령인 삭제는 폴백하지 않는다(§8.7.1). cursor 자체에서 페이지 식별자가 완전히 소거된 필드 형태(2-tuple)는 [ADR-0037](/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약)의 보완 범위다 |
-| [ADR-0032](/Decisions/ADR-0032-페이지삭제의파괴적명령화와자식승계의미론) | 페이지 삭제의 파괴적 명령화와 자식 승계 의미론 | §8.7 전체(대상 해상 · D1 (a)~(d) 의미론 · 자식 승계 · 마지막 페이지 가드)와 §11.1 `EditorCommand.DeletePage`, §13.1.1 `DeletePageFailed` Snackbar 행의 결정 근거 — 신규 파괴적 `DeletePage` 명령 도입과, 병합(§8.5)과의 역할 분담(삭제=파괴·자식 승계·마지막 페이지 보호 / 병합=이전 페이지 흡수)을 규정한다 |
-| [ADR-0033](/Decisions/ADR-0033-분할overlay분배의분할선과좌표계규약) | 분할 overlay 분배의 분할선과 좌표계 규약 | §2.2 의 `LayoutEngine.split` 호출과 §8.4.1 의 문단 경계 정렬 3분기가 실어 보내는 인자의 의미 근거 — 좌표 해석과 분할선 산출은 전부 LayoutEngine 이 소유하고 Editor 는 좌표를 산출하지 않으며, 문단 끝 분할과 문단 중간 분할이 엔진 수신 인자로 동형이므로 anchor 표시 국면의 문단 끝 분할만 경계 분할 정규형(`cursorCharOffset = 0`)으로 인코딩해 두 국면을 분리한다 |
+| [ADR-0031](/Decisions/ADR-0031-커서식별자계약과소비시점재해석) | 커서 식별자 계약 — paragraphId 권위, 소비 시점 재해석 | §6.1(reflow 후 cursor 유지 — paragraphId 그대로, 표시 페이지는 소비 시점 산출)·§6.2(격상 후 splitMappings 재매핑)의 결정 근거, §5.2 overlay 귀속 폴백 사다리, §8.1.1 새 페이지 삽입 anchor 조회의 소비 정책 근거 — 페이지 정체가 필요한 소비자는 fail-loud 직접 조회 대신 paragraphId 기반 소비 시점 재해석을 경유하고 재해석 실패는 crash 가 아니라 강등 outcome 으로 처리한다. 페이지 단위 명령(§8.6.4 LAYOUT · §8.7.1 삭제)은 커서가 아니라 사이드바 하이라이트 페이지의 `PageId` 에서 대상을 얻으므로 paragraphId 재해석을 거치지 않는다([ADR-0233](/Decisions/ADR-0233-페이지단위명령의대상은사이드바하이라이트페이지)) — 대상 해상 실패를 crash 가 아니라 무시 · `NoOp` 으로 처리하는 강등 원칙은 그대로이고, 무효한 명령 인자 페이지의 재해석 · 폴백 귀속(4항) 중 파괴 명령인 삭제는 폴백하지 않는다(§8.7.1). cursor 자체에서 페이지 식별자가 완전히 소거된 필드 형태(2-tuple)는 [ADR-0037](/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약)의 보완 범위다 |
+| [ADR-0032](/Decisions/ADR-0032-페이지삭제의파괴적명령화와자식승계의미론) | 페이지 삭제의 파괴적 명령화와 자식 승계 의미론 | §8.7 전체(대상 해상 · D1 (a)~(d) 의미론 · 자식 승계 · 마지막 페이지 가드)와 §11.1 `EditorCommand.DeletePage`, §13.1.1 `DeletePageFailed` Snackbar 행의 결정 근거 — 신규 파괴적 `DeletePage` 명령 도입과 그 의미론(파괴 · 자식 승계 · 마지막 페이지 보호)을 규정한다. 병합과의 역할 분담 항은 [ADR-0035](/Decisions/ADR-0035-페이지분할병합기능제외) 가 부분 대체했다 |
+| [ADR-0033](/Decisions/ADR-0033-분할overlay분배의분할선과좌표계규약) | 분할 overlay 분배의 분할선과 좌표계 규약 — Superseded by [ADR-0035](/Decisions/ADR-0035-페이지분할병합기능제외) | §8.4 폐지 전 페이지 나누기가 엔진에 실어 보내던 인자의 의미 근거였다. 현행 본문에 적용 대상이 없다 |
 | [ADR-0034](/Decisions/ADR-0034-여백프리셋의도채널의owner전환재seed) | 여백 프리셋 의도 채널의 owner 페이지 전환 재-seed (ADR-0019 트리거 확장) | §11.2 `currentPageSettings` 가 대상 PermanentPage 를 따르게 되면서 여백 프리셋 명시 의도(`selectedMarginPreset`, Presentation 상태 — ADR-0019)가 owner 전환 시 대상 페이지 margins 로 재-seed 되는 근거 — 재-seed 트리거는 owner PageId 전환으로만 한정되고, 같은 페이지 안 값 변화(mm 편집·Undo)로는 발화하지 않는다. 트리거 기준 "커서 소유 PermanentPage" 는 선택이 있는 국면에서 [ADR-0135](/Decisions/ADR-0135-선택중페이지단위비파괴명령의대상은선택시작점소유페이지) 가 부분 대체한다(기준 = 선택 시작점 소유 페이지, 구현 규칙은 유효). 트리거의 owner 출처는 [ADR-0233](/Decisions/ADR-0233-페이지단위명령의대상은사이드바하이라이트페이지) 이후 사이드바 하이라이트 페이지의 소유 PermanentPage 다(부분 대체). |
-| [ADR-0035](/Decisions/ADR-0035-페이지분할병합기능제외) | 페이지 분할·병합 기능 제외 (도메인 계약 존치 + 정리 예약) | §8.4/§8.5 의 트리거가 UI 진입점 없이 `EditorCommand` dispatch 로만 정의되는 이유, §11.2 파생 StateFlow 표에서 `canMergeWithPreviousPage` 가 빠진 이유의 결정 근거 — ADR-0032 Decision Outcome 5항(합치기·삭제 병존 서술)을 부분 대체한다 |
+| [ADR-0035](/Decisions/ADR-0035-페이지분할병합기능제외) | 페이지 분할·병합 기능 제외 (도메인 계약 존치 + 정리 예약) | §8.4 · §8.5 · §26.2 를 폐지 문면으로 남긴 근거와 §11.2 파생 StateFlow 표에 `canMergeWithPreviousPage` 가 없는 이유 — 사용자 표면 제거 뒤 예약한 도메인 정리(편집 명령 · 실패 outcome · 엔진 계약 삭제)가 이행됐다. ADR-0032 Decision Outcome 5항(합치기·삭제 병존 서술)을 부분 대체한다 |
 | [ADR-0036](/Decisions/ADR-0036-페이지표시슬라이스단일생산자계약) | 페이지 표시 슬라이스 단일 생산자 계약 | §2.2 가 위임하는 `LayoutEngine.computePageTextSlice` 소비 계약(렌더/hit-test/caret·selection 공유 생산자)의 상위 근거 — Editor 자신은 line 산출을 직접 하지 않고 이 단일 생산자를 소비한다 |
 | [ADR-0037](/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약) | 커서에서 페이지 식별자 소거 — 2-tuple 커서와 소비 시점 산출 계약 | §3.1 의 `Cursor` 2-tuple 정의, §5.2 의 `AddOverlay.Target` sealed 형식과 공급형 갈래(이 결정의 커서 표시 페이지 해상 갈래는 이미지 삽입 적용분을 [ADR-0165](/Decisions/ADR-0165-이미지삽입의탭배치모드와누른페이지대상) 가 부분 대체한다 — `Target` 은 공급형 하나다), §5.3·§6.1·§6.2 의 cursor 유지/재매핑 정책의 결정 근거 — ADR-0031 을 보완(비역전)하며, 필드 제거는 ADR-0031 의 대안 A/B/C 밖의 제4안이다 |
 | [ADR-0038](/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅) | 표시 경계의 자기정합 — 매체·로드 진입점의 재-layout 채택과 소비측 경계 스냅 | 본 ADR 이 규정한 범위는 외부 install 진입점 2 종화(`installDocument` + `adoptRelayout`)이며, dispatch 는 여전히 유일한 mutation 진입점이고 이 둘은 그 예외가 아니라 바깥 범주(외부 문서 설치)임을 §1.3·§11.2 가 함께 구별한다. 현행 진입점 열거는 `installRecoveredDocument` 를 포함한 3 종이며(§21.4), 그 열거의 정본은 §11.2 다 |
@@ -3030,10 +2791,10 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | [ADR-0087](/Decisions/ADR-0087-키보드선택확장결선과목표X주입대상확장) | 키보드 선택 확장 결선과 목표 X 주입 대상의 확장 — Shift+방향키가 만드는 두 번째 선택 생산자 | §9.4 Shift+화살표 행·§23.6(결선과 goal X 주입)의 결정 근거 — `resolveBareKeyRoute` 가 Shift 눌림을 인자로 받아 `ExtendSelection` 을 dispatch 하고, 목표 X 주입 대상을 `MoveCursor` 에서 수직 `ExtendSelection` 까지 넓힌다(슬롯 형상·무효화 조건은 무변경). "전체 선택은 범위 밖" 1항은 [ADR-0088](/Decisions/ADR-0088-전체선택범위의표시페이지단위한정) 이, "clamp 된 결과에는 목표 X 를 싣지 않는다" 항은 [ADR-0134](/Decisions/ADR-0134-흐름횡단텍스트선택의개방과범위편집의흐름별구간처리) 가 부분 대체한다 |
 | [ADR-0088](/Decisions/ADR-0088-전체선택범위의표시페이지단위한정) | 전체 선택의 범위 — 커서 표시 페이지(시각 페이지) 단위 한정과 텍스트 메뉴 편입 | §24.8(`SelectPageText`)·§9.4 Ctrl+A 행·§24.4 항목 표(전체 선택 편입)의 결정 근거 — 전체 선택의 대상을 문서 전체·흐름 전체가 아니라 **현재 시각 페이지**로 한정한다(사용자가 인지하는 유일한 단위). 대상 페이지 권위는 `EditorEngine.resolveDisplayPageId`(선택 인지 합성 — 해상 자체는 `LayoutEngine.resolveCaretPosition`), 인자 없는 단일 명령, 끝점은 문단 break 제외 정규형. Consequences 의 커서 소비자 수용 항("커서를 대상으로 삼는 다른 기능이 다음 장을 가리킨다")은 [ADR-0093](/Decisions/ADR-0093-파괴적페이지명령대상권위의선택인지표시페이지통일) 가 부분 대체한다. 결정 C 의 "현재 시각 페이지 한 장" 범위와 2항 대상 해상 · 6항 흐름 횡단 유보 · Consequences 셋째 (−) 항 첫 문장은 선택이 텍스트를 두 장 이상에 걸친 국면에 한해 [ADR-0136](/Decisions/ADR-0136-전체선택의걸친시각페이지전구간확장) 이 부분 대체한다(시각 페이지 단위라는 본지와 그 외 Decision Outcome 항은 유효) |
 | [ADR-0089](/Decisions/ADR-0089-페이지방향의실효치수저장모델채택) | 페이지 방향의 실효 치수 저장 모델 채택 — 방향 필드 폐지와 파생 술어 강등 | §8.6 이 갱신하는 `PageSettings` 에 방향 축이 없고 페이지 크기 하나가 실효 치수로 남는 근거이자, §26.3 의 방향 파생·전치 토글 의미론의 결정 근거 — 방향은 저장 필드가 아니라 치수 대소에서 파생되며, 크기를 바꾸는 모든 경로가 여백 clamp 를 동반한 단일 관문을 지난다 |
-| [ADR-0090](/Decisions/ADR-0090-페이지별상이레이아웃공식화와좌측정렬X원점공유) | 페이지별 상이 레이아웃의 공식 승인과 좌측 정렬·X 원점 공유 규약 | §26.1·§26.2 의 승계·합치기 처분과 §26.6 페이지 패널 한계가 "페이지마다 설정이 다를 수 있다" 를 전제로 서술되는 근거 — 배치 규약 자체(상하 배열의 세로 누적·최대 폭 캔버스·초기 맞춤 기준 — 좌우 배열은 그 거울, [ADR-0200](/Decisions/ADR-0200-페이지배열축의선택과영속과전환))의 정본은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §21 이며 본 문서는 승계 축만 소유한다. 적용 형태 3항의 가로 배치 문장은 [ADR-0145](/Decisions/ADR-0145-폭이다른페이지의가로중심축정렬과페이지원점2D단일권위) 가 문서 최대 폭 중심축 정렬로 부분 대체한다. 적용 형태 1항의 대상 정의 "커서가 놓인 사용자 생성 페이지" 는 선택이 있는 국면에서 [ADR-0135](/Decisions/ADR-0135-선택중페이지단위비파괴명령의대상은선택시작점소유페이지) 가 부분 대체한다(§8.6.4). 적용 형태 1항의 대상 정의("커서가 놓인 사용자 생성 페이지")는 [ADR-0233](/Decisions/ADR-0233-페이지단위명령의대상은사이드바하이라이트페이지) 이 사이드바 하이라이트 페이지의 소유 PermanentPage 로 부분 대체한다. |
+| [ADR-0090](/Decisions/ADR-0090-페이지별상이레이아웃공식화와좌측정렬X원점공유) | 페이지별 상이 레이아웃의 공식 승인과 좌측 정렬·X 원점 공유 규약 | §26.1 의 승계 처분과 §26.6 페이지 패널 한계가 "페이지마다 설정이 다를 수 있다" 를 전제로 서술되는 근거 — 배치 규약 자체(상하 배열의 세로 누적·최대 폭 캔버스·초기 맞춤 기준 — 좌우 배열은 그 거울, [ADR-0200](/Decisions/ADR-0200-페이지배열축의선택과영속과전환))의 정본은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §21 이며 본 문서는 승계 축만 소유한다. 적용 형태 3항의 가로 배치 문장은 [ADR-0145](/Decisions/ADR-0145-폭이다른페이지의가로중심축정렬과페이지원점2D단일권위) 가 문서 최대 폭 중심축 정렬로 부분 대체한다. 적용 형태 1항의 대상 정의 "커서가 놓인 사용자 생성 페이지" 는 선택이 있는 국면에서 [ADR-0135](/Decisions/ADR-0135-선택중페이지단위비파괴명령의대상은선택시작점소유페이지) 가 부분 대체한다(§8.6.4). 적용 형태 1항의 대상 정의("커서가 놓인 사용자 생성 페이지")는 [ADR-0233](/Decisions/ADR-0233-페이지단위명령의대상은사이드바하이라이트페이지) 이 사이드바 하이라이트 페이지의 소유 PermanentPage 로 부분 대체한다. |
 | [ADR-0091](/Decisions/ADR-0091-임의페이지치수입력UI노출과용지의도채널수명) | 임의 페이지 치수 입력 UI 노출 — 용지 사용자 정의 항목 열거와 의도 채널 수명 분리 | §26.4 전체(사용자 정의 항목 노출 · 폭·높이 2 필드 · 명시 의도 채널의 일회성 수명 · 입력 범위의 집행 경계)와 §26.3 의 방향 컨트롤 표출 조건의 결정 근거 — 여백 프리셋 의도 채널([ADR-0019](/Decisions/ADR-0019-프리셋의도채널의Presentation귀속)·[ADR-0034](/Decisions/ADR-0034-여백프리셋의도채널의owner전환재seed))과 소유 위치·수명이 갈리는 이유를 소유한다. Decision Outcome 5항의 범위 유도 근거는 [ADR-0101](/Decisions/ADR-0101-용지치수와여백의제품실용범위채택) 이 부분 대체한다(집행 경계 원칙은 유효). 6항의 재판정 기준 "커서가 다른 페이지로 옮겨가면" 은 선택이 있는 국면에서 [ADR-0135](/Decisions/ADR-0135-선택중페이지단위비파괴명령의대상은선택시작점소유페이지) 가 부분 대체한다(기준 = LAYOUT 대상 페이지의 전환, §26.4). 6항의 재판정 기준("커서가 다른 페이지로 옮겨가면")은 [ADR-0233](/Decisions/ADR-0233-페이지단위명령의대상은사이드바하이라이트페이지) 이 하이라이트 owner 전환으로 부분 대체한다. |
 | [ADR-0092](/Decisions/ADR-0092-재동기트리거의버퍼모델tail정합정밀화) | 재동기 트리거의 버퍼↔모델 tail 정합 정밀화 — 문단 경계 횡단 판정의 대체 | §25.2(재동기 무장 원천)·§25.3(버퍼↔모델 tail 정합 재동기, `I-EE5`)·§22(재동기 용어)의 결정 근거 — 재동기 트리거를 "자기 dispatch 가 문단 경계를 넘었는가" 에서 "자기 dispatch 뒤 모델 커서 직전 텍스트가 버퍼(창 정규화)의 접미가 아니게 됐는가" 로 전면 치환한다. 페이지 전체 대체 뒤 첫 조합이 불필요하게 끊기던 결함과 같은 문단 안 stale 이 새지 않던 결함을 한 규칙으로 함께 덮는다 |
-| [ADR-0093](/Decisions/ADR-0093-파괴적페이지명령대상권위의선택인지표시페이지통일) | 파괴적 페이지 명령의 대상 권위 — 선택 인지 표시 페이지로의 통일 | §8.5("삭제와의 대상 해상 비대칭")·§8.7 도입·§8.7.1(대상 해상)·§8.7.7(삭제 확인 게이트)·§11.2(삭제 게이팅 — 현행 `deletePageTarget`)의 결정 근거 — 페이지 삭제와 그 확인 게이팅의 대상 권위를 커서에서 **선택 인지 표시 페이지**(`EditorEngine.resolveDisplayPageId` — collapsed 면 커서, 아니면 선택 시작점)로 통일한다. 전체 선택 뒤 페이지 삭제가 선택한 장이 아니라 커서가 놓인 다음 장을 지우던 어긋남을 없앤다. Consequences 의 접힘 뒤 경계 잔류 수용 항은 [ADR-0097](/Decisions/ADR-0097-선택소거착지의Document순서시작점규약) 가 부분 대체한다. 같은 기준점을 비파괴 페이지 명령(LAYOUT·새 페이지 삽입)으로 넓히는 확장은 [ADR-0135](/Decisions/ADR-0135-선택중페이지단위비파괴명령의대상은선택시작점소유페이지) 가 소유하고, 셋째 항 중 전체 선택 범위 산출이 선택 인지 표시 장 질의를 부르는 부분은 선택이 두 장 이상에 걸친 국면에서 [ADR-0136](/Decisions/ADR-0136-전체선택의걸친시각페이지전구간확장) 이 부분 대체한다. 삭제 실행 · 확인 게이팅의 대상 권위와 "엔진 질의 하나가 소유" 중 삭제 · 게이팅 부분은 [ADR-0233](/Decisions/ADR-0233-페이지단위명령의대상은사이드바하이라이트페이지) 이 사이드바 하이라이트 페이지로 부분 대체한다(전체 선택 부분은 유효). |
+| [ADR-0093](/Decisions/ADR-0093-파괴적페이지명령대상권위의선택인지표시페이지통일) | 파괴적 페이지 명령의 대상 권위 — 선택 인지 표시 페이지로의 통일 | §8.7 도입·§8.7.1(대상 해상)·§8.7.7(삭제 확인 게이트)·§11.2(삭제 게이팅 — 현행 `deletePageTarget`)의 결정 근거 — 페이지 삭제와 그 확인 게이팅의 대상 권위를 커서에서 **선택 인지 표시 페이지**(`EditorEngine.resolveDisplayPageId` — collapsed 면 커서, 아니면 선택 시작점)로 통일한다. 전체 선택 뒤 페이지 삭제가 선택한 장이 아니라 커서가 놓인 다음 장을 지우던 어긋남을 없앤다. Consequences 의 접힘 뒤 경계 잔류 수용 항은 [ADR-0097](/Decisions/ADR-0097-선택소거착지의Document순서시작점규약) 가 부분 대체한다. 같은 기준점을 비파괴 페이지 명령(LAYOUT·새 페이지 삽입)으로 넓히는 확장은 [ADR-0135](/Decisions/ADR-0135-선택중페이지단위비파괴명령의대상은선택시작점소유페이지) 가 소유하고, 셋째 항 중 전체 선택 범위 산출이 선택 인지 표시 장 질의를 부르는 부분은 선택이 두 장 이상에 걸친 국면에서 [ADR-0136](/Decisions/ADR-0136-전체선택의걸친시각페이지전구간확장) 이 부분 대체한다. 삭제 실행 · 확인 게이팅의 대상 권위와 "엔진 질의 하나가 소유" 중 삭제 · 게이팅 부분은 [ADR-0233](/Decisions/ADR-0233-페이지단위명령의대상은사이드바하이라이트페이지) 이 사이드바 하이라이트 페이지로 부분 대체한다(전체 선택 부분은 유효). |
 | [ADR-0094](/Decisions/ADR-0094-선택대체뒤되돌리기사슬의후방흡수허용) | 선택 대체 뒤 되돌리기 사슬의 후방 흡수 허용 — 전방 차단 한정 | §4.1.4(선택 대체 chain 절단)·§10.1(`push` 두 축)·§10.2.2(debounce 알고리즘·`chainable`)·§10.2.3(group barrier-after)의 결정 근거 — 선택 대체 dispatch 의 전방 차단(barrier-before)은 유지하되 후방(barrier-after)은 본 동작이 `InsertText`/`InsertParagraphBreak` 일 때만 풀어, 대체 직후 이어 치는 타이핑이 같은 되돌리기 항목으로 흡수되게 한다 |
 | [ADR-0095](/Decisions/ADR-0095-Run경계착지정책의단일소유) | Run 경계 착지 정책의 단일 소유 — Run 조회 SSoT 로의 삽입 실행부 수렴 | §4.1.2(`insertText` 알고리즘)·§20.2(승계 기준 F)·§20.6(소비 — 착지)의 결정 근거 — Run 경계 착지 정책의 정의처를 `findRunIndexAtOffset` 한 곳으로 수렴시켜, 굵은 낱말을 두 글자로 바꿔 쓸 때 둘째 글자부터 평문으로 떨어지던 결함(조회 규칙과 삽입 실행부 규칙의 불일치)을 없앤다 |
 | [ADR-0096](/Decisions/ADR-0096-퇴화구성의강제1줄진행채택) | 퇴화 구성의 강제 1줄 진행 채택 — 미지원 규정의 계약 전환과 페이지 수 무상한 수용 | §8.7.4 의 "결과 flow 비지 않음" 전제가 퇴화 구성에서도 유지되고 선행 break 정규화 폴백의 도달 조건이 결함 breaker 하나로 좁혀지는 근거이자, §26.7 이 페이지 설정 UI 에 상류 차단을 두지 않는 근거. 강제된 줄의 가시 범위와 적중 정의역(Decision Outcome 2항)은 [ADR-0102](/Decisions/ADR-0102-강제1줄1문자의페이지경계가시성과적중게이트확장) 가 부분 대체한다(§24.5 "여백 tap" ② 의 정의역 축소) |
@@ -3404,7 +3165,7 @@ carrier 의 format 은 새 산식이 아니라 커서 위치 실효 서식 조�
 | flow 범위 삭제의 접합(EphemeralPage 삭제 · 선택 범위 삭제 · 커서 앞 대체 — 흐름 횡단 선택은 흐름 구간마다) | flow 범위 삭제(joined 가 빈 경우) | F(원본 start 문단, startCharInPara) |
 | (범위 밖) 레이아웃 재분할의 빈 paragraph | — 시드 미적용 | — (§20.1 규범 주체 한정 근거) |
 
-paragraph 분할 알고리즘 자체(§4.1·§8.4)는 변경되지 않는다 — 시드는 각 소비처(위 표의 경로) 수준에서 수행된다. §8.4 페이지 나누기(Page Split)는 좌우 part 가 모두 비어있지 않은 형상만 만들므로 이 표의 시드 대상이 아니다.
+paragraph 분할 알고리즘 자체(§4.1)는 변경되지 않는다 — 시드는 각 소비처(위 표의 경로) 수준에서 수행된다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:executeInsertParagraphBreak` (분할 경로 시드) · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:deleteCharAtOffset` (마지막 글자 삭제 경로 시드) · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:deleteFlowCharRange` (flow 범위 삭제 접합 경로 시드 — EphemeralPage 삭제·선택 범위 삭제 공용) · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:executeInsertNewPageAfter` (새 페이지 삽입 첫 문단 시드).
 
@@ -4198,12 +3959,9 @@ Compose 의 `BasicTextField` 는 recomposition 시점에 자신의 `EditingBuffe
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:executeInsertNewPageAfter`
 
-### 26.2 나누기 · 합치기의 설정 처분 [계약]
+### 26.2 나누기 · 합치기의 설정 처분 [위임]
 
-- **나누기**(§8.4): 분할된 양쪽 PermanentPage 가 원본 `pageSettings` 사본을 보존한다.
-- **합치기**(§8.5): anchor 의 설정이 우선하고 merged 측 설정은 유실된다 (§8.5.4). merged 의 자식 EphemeralPage 는 재산출 과정에서 anchor 설정의 사본을 갖는다 (I-EP2).
-
-**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:merge`
+폐지 — 페이지 나누기 · 합치기가 없다(§8.4 · §8.5). 절 번호는 비워 둔다.
 
 ### 26.3 방향 컨트롤 — 전치의 표면 [계약]
 

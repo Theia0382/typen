@@ -27,7 +27,7 @@ import com.starpiece.docunote.domain.layout.model.VisualLineBounds
  * 페이지 텍스트 배치 조회 — 페이지의 본문 영역 · 문단 line layout · 페이지 표시 슬라이스를 묻는 역할.
  * 렌더러와 배치 기준 영역 소비자가 이 역할만 받는다(ADR-0256).
  *
- * default body 정책은 [LayoutEngine] KDoc "default body 정책" 이 소유한다.
+ * default body 정책은 [LayoutEngine] KDoc "default body 정책" 절(정본 layout-engine Spec §13.1)을 따른다.
  */
 interface PageTextLayout {
 
@@ -115,7 +115,7 @@ interface PageTextLayout {
  * 소비자는 본문 영역도 함께 쓴다. 화면의 caret · 선택 · 되돌림 강조 · 뷰포트 앵커 소비자가 이 역할만
  * 받는다(ADR-0256).
  *
- * default body 정책은 [LayoutEngine] KDoc "default body 정책" 이 소유한다.
+ * default body 정책은 [LayoutEngine] KDoc "default body 정책" 절(정본 layout-engine Spec §13.1)을 따른다.
  */
 interface TextGeometryQuery : PageTextLayout {
 
@@ -323,28 +323,14 @@ interface TextGeometryQuery : PageTextLayout {
  * 7 메서드는 interface default body 를 노출한다: [promote] (`error` throw) · [resolveCaretPosition]
  * (`null`) · [resolveSelectionBounds] (`emptyList`) · [hitTestText] (`null`) · [hitTestOverlay] (`null`) ·
  * [computePageTextSlice] (`null`) · [measureRunsWidth] (`0L`). 나머지 7 메서드(시각 라인 질의 2종 포함 —
- * ADR-0061)는 default body 가 없다. 정책:
+ * ADR-0061)는 default body 가 없다. 계약 정본은 layout-engine Spec §13.1 "default body 정책" 이다.
  *
- * 1. **runtime 진입 0 보존** — 모든 production 호출 site 는 [LayoutEngineImpl] 의 override 로
- *    진입한다. default body 는 test stub 이 LayoutEngine 을 직접 구현하며 일부를 의도적으로 override
- *    하지 않은 경우(예: `EditorEngineFixtures.kt` 의 `StubLayoutEngine`)나 새 구현체가 부분 구현을
- *    노출하는 경우에만 진입한다.
- * 2. **fallback policy** (null-or-error 정책):
- *    - **nullable return → null** : `resolveCaretPosition` / `hitTestText` / `hitTestOverlay` /
- *      `computePageTextSlice` (빈 영역 hit = null — `computePageTextSlice` 의 null 은 Page 미발견 /
- *      EphemeralPage orphan 에 한정된다. `hitTestText` production 구현은 정상 경로에서 적중 게이트
- *      (contentArea 또는 텍스트 extent ∩ page bounds) 안이면 라인 아래 clamp 로 non-null 을 반환하므로,
- *      그 구현의 null 은 적중 게이트 밖(텍스트 extent 밖 여백) / Page 미발견 / EphemeralPage orphan /
- *      빈 슬라이스(슬라이스에 비-EMPTY entry 없음)에 한정된다. default body 는 언제나 null 이다).
- *    - **List return → emptyList()** : `resolveSelectionBounds` (caller 는 emptyList 를 "selection 안
- *      hit fragment 0" 으로 해석).
- *    - **non-null PromotionResult return → `error()` throw** : `promote` — mutation operation 의
- *      silent no-op 회피 (caller 가 "atomic transaction 성공" 으로 오인 차단).
- *    - **Long 측정 질의 → 0** : `measureRunsWidth` (빈 입력·미구현 모두 0 — 0 은 빈 텍스트의 실제
- *      측정값과 구별되지 않으므로, default body 를 실측정 없이 그대로 두는 구현은 "측정 안 됨"과
- *      "빈 텍스트"를 혼동시킨다 — 진짜 구현은 반드시 override 해야 한다).
- * 3. 이 정책으로 어떤 호출 site 도 NotImplementedError 를 throw 하지 않으며, tap → cursor placement
- *    chain 의 진입 조건을 보장한다.
+ * 1. **production 진입 0** — production 호출은 전부 [LayoutEngineImpl] 의 override 로 진입한다. default
+ *    body 는 일부를 override 하지 않은 test stub(예: `EditorEngineFixtures.kt` 의 `StubLayoutEngine`)이나
+ *    부분 구현체에서만 진입한다.
+ * 2. **반환 타입별 fallback** — nullable 은 `null`, List 는 `emptyList()`, mutation(`promote`)은 `error()`
+ *    throw(성공 오인 차단), Long 측정은 `0`(빈 텍스트의 실측값과 구별되지 않으므로 실구현은 반드시
+ *    override 한다). 어떤 호출도 `NotImplementedError` 를 throw 하지 않는다.
  *
  * # Domain Layer 순수성
  *

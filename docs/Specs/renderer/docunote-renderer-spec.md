@@ -164,6 +164,8 @@ Screen 매체에서는 추가로 편집 캔버스의 변환 layer(Compose 명시
 
 ### 2.4 Outbound — 의존하는 타 모듈 API [계약]
 
+아래 `LayoutEngine.*` 행은 역할 타입으로 받는다 — 페이지 렌더(`DefaultPageRenderer`)는 표시 슬라이스 · contentArea · line layout 만 쓰므로 `PageTextLayout`, caret · 선택 · 측정 질의 소비자(되돌림 강조 기하 · 뷰포트 앵커 해상)는 `TextGeometryQuery` 를 받는다. 두 역할은 같은 `LayoutEngine` 인스턴스가 구현한다([ADR-0256](/Decisions/ADR-0256-LayoutEngine은역할인터페이스의합성으로두고소비자는쓰는역할타입만받는다)).
+
 | 의존 API | 소유 | 코드 대응 |
 |---|---|---|
 | `LayoutEngine.computePageTextSlice(document, pageId)` | [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:computePageTextSlice` |

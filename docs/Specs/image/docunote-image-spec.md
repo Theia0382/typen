@@ -230,8 +230,7 @@ class ImageElement(
 
 **메서드**:
 
-- `translatedY(deltaY: Long): ImageElement` -- Y축 평행 이동된 새 인스턴스 반환. `id`, `zOrder`, `body`, `mimeType`, `lod`, `transform`, `style` 모두 보존. LayoutEngine의 Split/Merge 시 overlay 좌표계 변환에 사용.
-- `translated(deltaX: Long, deltaY: Long): ImageElement` -- 이동량을 `transform` 의 offset 에 더한 새 인스턴스 반환. `bounds` 는 그대로이고(이동은 변환에 누적된다) 나머지 필드도 보존. 기하를 옮기는 `translatedY` 와 달리 이동의 표현이며, 조작 중 이동(`ImageElementRebuilder.rebuildMoved` 가 위임)과 용지 변경의 페이지 안 밀어 넣기(`translatedIntoPage` — Domain Model Spec §5.2 I-P6)가 함께 쓰는 단일 산출점.
+- `translated(deltaX: Long, deltaY: Long): ImageElement` -- 이동량을 `transform` 의 offset 에 더한 새 인스턴스 반환. `bounds` 는 그대로이고(이동은 변환에 누적된다) 나머지 필드도 보존. 기하가 아니라 이동의 표현이며, 조작 중 이동(`ImageElementRebuilder.rebuildMoved` 가 위임)과 용지 변경의 페이지 안 밀어 넣기(`translatedIntoPage` — Domain Model Spec §5.2 I-P6)가 함께 쓰는 단일 산출점.
 - `inkOutsetEmu(): Long` -- 테두리 잉크가 표시 rect 밖으로 나가는 축 방향 최대 돌출량(EMU) — 잉크 경계(`inkBoundsEmu`, Domain Model Spec §3.9)의 확장 폭. 테두리가 없으면 0. 테두리는 창 사각형에 그려지므로 직각 모서리 · 닫힌 경로로 `LineInkExtent.outsetEmu`([Shape Spec](/Specs/shape/docunote-shape-spec) §2.8)에 위임한다(레거시 배율 `max(|scaleX|, |scaleY|)` 포함).
 - `withZOrder(zOrder: Int): ImageElement` -- 겹침 층 값만 바꾼 인스턴스 반환. 값이 현재와 같으면 같은 인스턴스, 다르면 `zOrder` 외 전 필드(`bounds`, `body`, `mimeType`, `lod`, `transform`, `style` — crop · 테두리 포함) 보존. `.dnote` reader 의 겹침 층 로드 정규화 전용 (Domain Model Spec §3.9).
 
@@ -336,7 +335,7 @@ data class ImageCrop(
 | `StackingTier` (이미지가 배정받는 겹침 층 값의 단일 권위) · `OverlayReorder` (순서 연산 종류) | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.9 | `app/src/main/java/com/starpiece/docunote/domain/document/model/StackingTier.kt:StackingTier` · `app/src/main/java/com/starpiece/docunote/domain/document/OverlayReorder.kt:OverlayReorder` |
 | `LineStyle` / `LineDash` (`ImageStyle.border` 재사용) | [Shape Spec](/Specs/shape/docunote-shape-spec) | `app/src/main/java/com/starpiece/docunote/domain/shape/model/ShapeStyle.kt:LineStyle` |
 | `EditorCommand.AddOverlay` / `.RemoveOverlay` / `.ReplaceOverlay` / `.ReorderOverlay`, dispatch 계약 | [Overview](/Overview) §5.4 · [Editor Spec](/Specs/editor/docunote-editor-spec) §11 · §28 | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:EditorCommand` |
-| `LayoutEngine.computeContentArea` (배치 고스트 · 확정의 맞춤 기준 본문 영역 — 호출 인자로 받은 현 편집 세대 엔진) | [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:computeContentArea` |
+| `LayoutEngine.computeContentArea` (배치 고스트 · 확정의 맞춤 기준 본문 영역 — 호출 인자로 받은 현 편집 세대 엔진을 역할 타입 `PageTextLayout` 으로 받는다) | [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:computeContentArea` |
 | `ElementPagePlacement.translationInto` (삽입 사각형을 페이지 안으로 넣는 최소 평행 이동 — 새 이미지는 테두리·회전·crop 이 없어 bounds 가 곧 잉크 경계) | [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §19.1 | `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:translationInto` |
 | `LayoutEngine.hitTestOverlay(document, pageId, pointPageLocal, isCandidate)` (첫 선택 hit — 합성 순서의 역순에서 후보 술어를 만족하는 첫 element. 후보 술어는 기본값 없는 필수 인자, §4.4 hit test) | [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §11.2 | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestOverlay` |
 | `ElementTransformController` / `ElementControllerSet` (공통 조작 SSoT — Shape 와 공유) | [Overview](/Overview) §5.4 (문서 없음, 코드가 정본) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:ElementTransformController` |
@@ -1044,7 +1043,7 @@ graph LR
 |------|----------|
 | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) | PageElement sealed hierarchy, ImageElement / ImageStyle / ImageCrop 정의 (§3.9.3 / §5.8), 겹침 층 · 합성 순서 · 순서 연산 (§3.9) |
 | [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) | media/ 파트 구조, referenceKey 명명 규칙, ImageElement style wire 형상 (§6.6.4) |
-| [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) | Split/Merge 시 overlay translatedY 사용, hitTestOverlay |
+| [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) | hitTestOverlay |
 | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) | ImageRenderer sub-renderer 정의, 테두리 시각화, LinePaintConfigurator 공유 유틸, owner 페이지 원점 계약 (§18) |
 | [Shape Spec](/Specs/shape/docunote-shape-spec) | LineStyle / LineDash 타입 정의 (ImageStyle.border 재사용), ElementTransformMode 공유 |
 | [Editor Spec](/Specs/editor/docunote-editor-spec) | 명령 dispatch 계약 (§11), Image 선택 중 insert 탭 스타일 라우팅 (§11.5), element 순서 조정 (§28) |

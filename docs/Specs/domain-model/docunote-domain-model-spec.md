@@ -373,7 +373,6 @@ sealed interface PageElement {
     val bounds: RectEMU      // Page-local EMU
     val zOrder: Int          // 겹침 층 값
 
-    fun translatedY(deltaY: Long): PageElement
     fun withZOrder(zOrder: Int): PageElement
 }
 ```
@@ -383,8 +382,6 @@ sealed interface PageElement {
 | `id` | `ElementId` | element 식별자 (Document 안 유일) |
 | `bounds` | `RectEMU` | Page-local 절대 좌표 (EMU). Page 좌상단 = `(0, 0)` 기준. `transform` 을 갖는 자식(`ShapeElement` / `ImageElement`)에서는 **변환 이전 기준 사각형**이다 — 이동·회전·스케일은 `bounds` 를 바꾸지 않고 `transform` 에 누적되므로 화면에 보이는 자리가 아니다 |
 | `zOrder` | `Int` | 겹침 층 값 — 같은 Page overlay 안 합성 순서의 1차 키 (작을수록 아래). 값은 element 종류가 속한 겹침 층이 정하고(I-PE3), 같은 값끼리의 앞뒤는 `overlays` 리스트 순서가 정한다(I-PE4) |
-
-`translatedY(deltaY: Long): PageElement` — Y 좌표를 EMU 단위로 평행 이동한 새 인스턴스를 반환하는 공개 멤버. `id` / `zOrder` / 좌표 외 필드는 보존되며, 자식 3 종이 각자 구현합니다 (§3.9.1 / §3.9.2 / §3.9.3).
 
 `withZOrder(zOrder: Int): PageElement` — `zOrder` 만 바꾼 인스턴스를 반환하는 공개 추상 멤버. 요청 값이 현재 값과 같으면 **같은 인스턴스**를 반환하고, 다르면 `zOrder` 외 전 필드를 보존한 새 인스턴스를 반환한다 — 획 · 이미지는 원본 키(`body`)와 LOD(`lod`) 참조를 그대로 옮긴다(원본은 복제되지 않는다 — §12). 자식 3 종이 각자 구현하며, 추상 멤버이므로 새 자식 종류는 이 멤버를 구현하기 전까지 컴파일되지 않는다. 소비자는 아래 "로드 정규화" 하나다.
 
@@ -426,7 +423,7 @@ class StrokeElement(
 | `lod` | `StrokeLod` | 원본에서 만든 저용량 상세판 — 원본이 메모리에 없을 때 화면 · 지우개가 쓴다. 원본이 생기는 순간 만든다([ADR-0220](/Decisions/ADR-0220-LOD는원본이생기는순간만든다)). 기본값 없음 |
 | `origin` | `PointEMU` (계산) | 원본 · LOD 점의 기준 원점 — `bounds` 좌상단(`originOf(bounds)`). 필드로 두지 않는다 — `bounds` 가 정본이라 둘이 어긋날 수 없다 |
 
-**점의 좌표 공간**: 원본 · LOD 의 점은 `origin` 기준 상대 EMU 다. 점의 page-local 절대 위치는 `origin` 과 상대 좌표를 `Long` 으로 한 번 더한 값이다(I-SP1). `translatedY` 는 `bounds` 만 옮기고 `body` · `lod` 를 그대로 넘긴다 — 원점이 함께 옮겨지므로 점을 복사하지 않는다.
+**점의 좌표 공간**: 원본 · LOD 의 점은 `origin` 기준 상대 EMU 다. 점의 page-local 절대 위치는 `origin` 과 상대 좌표를 `Long` 으로 한 번 더한 값이다(I-SP1).
 
 **생성**: `StrokeElement.create(points, penType, color, baseWidth): NewStroke` — `points` 는 page-local 절대 EMU(비어 있으면 안 된다). `bounds` 는 점의 최소 · 최대(한 축 폭이 0 이면 `RectEMU.EPSILON` 덧댐), 원본은 `StrokeBody.fromAbsolute(points, originOf(bounds))`, 원본 키는 `BodyKeys.newStroke()`, LOD 는 `LodFactory.strokeLod(원본)` 이고, `zOrder` 는 손글씨 층 값이다. 반환값 `NewStroke(element, body)` 의 원본을 호출자가 그 element 의 키로 본문 저장소에 고정한 뒤 element 를 문서에 넣는다. 점 범위가 너무 넓어 상대 좌표가 `Long` · `Int` 를 넘으면 `IllegalArgumentException` 이다.
 

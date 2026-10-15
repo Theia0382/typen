@@ -58,3 +58,4 @@ B 는 측정 산출물을 wire 에 영속화해 **검증 결정론과 파생값 
 
 - Worklog: [Investigation](https://starpiecenet.atlassian.net/browse/DOCUNOTE-229) §2.5 (세 진영 실측) · §7 D1 (선택지 구조) / [Planning](https://starpiecenet.atlassian.net/browse/DOCUNOTE-229) §2.2 (검사식 최소 형태와 함의 증명)
 - 회귀 특정: 탄생 `3a4882cb` × `80ed72f5`, 발현 `43d9d6d7` · `7c564380`
+- 후속 기록 (2026-10-15): 페이지 나누기 · 합치기의 도메인 계약과 구현이 지워져, 검증기 `DocumentValidator` 를 공유하는 게이트는 저장 · 로드 · 격상 셋이 됐다. 합집합 cover 모델과 fit 경계 접합의 LayoutEngine 위임이라는 본 결정은 그대로다([DOCUNOTE-328](https://starpiecenet.atlassian.net/browse/DOCUNOTE-328), commit `151eaf58a`)
