@@ -43,7 +43,7 @@ import java.io.File
  *     @Test
  *     fun lifecycle_test() = runBlocking {
  *         val itemId = helper.installFixtureToLibrary(
- *             fixture = dnoteBytes, // 호출자가 준비한 .dnote ZIP 바이트 (예: Library 가 만든 .dnote 파일을 읽은 값)
+ *             fixture = dnoteBytes, // 호출자가 준비한 .dnote ZIP 바이트 (예: Library 저장소가 만든 .dnote 파일을 읽은 바이트)
  *             displayName = "Test Doc",
  *         )
  *         // ActivityScenario.launch ... assertEquals helper.getLibraryRepository().observeAll()...

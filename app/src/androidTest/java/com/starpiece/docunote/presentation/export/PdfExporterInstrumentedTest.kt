@@ -726,9 +726,10 @@ class PdfExporterInstrumentedTest {
      *
      * # 본 helper 의 위치
      *
-     * 이 클래스의 테스트들이 공유하는 단일 Document fixture 진입점입니다. 호출 site 는 단락 텍스트
-     * 목록만 넘기고, immutable 생성자(`PermanentPage` + `TextFlow` + `Paragraph(id, format, runs)`)
-     * 조립은 이 helper 가 맡습니다.
+     * 단락 텍스트로 문서를 만드는 테스트들이 공유하는 Document fixture 진입점입니다(빈 A4 문서만
+     * 쓰는 테스트는 [Document.createEmpty] 를 직접 씁니다). 호출 site 는 단락 텍스트 목록만 넘기고,
+     * immutable 생성자(`PermanentPage` + `TextFlow` + `Paragraph(id, format, runs)`) 조립은 이
+     * helper 가 맡습니다.
      *
      * # PageSettings 기본값
      *
