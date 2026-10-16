@@ -50,8 +50,8 @@ import java.io.OutputStream
  *
  * # 페이지 크기
  *
- * 페이지별 PageSettings (EMU) → PDF point 변환 ([pdfPageSizePt], [PdfFormat.emuToPoint] 경유).
- * 1 point = 12,700 EMU. 루프가 넘기는 [Page] 로 페이지마다 독립 산출합니다 —
+ * 페이지별 PageSettings (EMU) → PDF 페이지 박스의 정수 point ([pdfPageSizePt], [PdfFormat.pageBoxPoint] 경유 — 가장
+ * 가까운 정수, .5 는 올림). 1 point = 12,700 EMU. 루프가 넘기는 [Page] 로 페이지마다 독립 산출합니다 —
  * 문서 안 페이지들이 서로 다른 PageSettings 를 가져도 각 PDF 페이지 박스가 정확히 반영됩니다.
  *
  * # 페이지 분리
@@ -191,13 +191,12 @@ class PdfExporterImpl(
  * [com.starpiece.docunote.domain.document.model.PermanentPage] 의 사본(I-EP2)이라 자연
  * 정합된다.
  *
- * `widthEmu`/`heightEmu` 는 `Long` 이라 [PdfFormat.emuToPoint] 호출(`emu: Int`) 시 `Int` 축소
- * 변환이 일어난다 — 용지 치수 상한(1,500 mm = 54,000,000 EMU)이 `Int` 범위 안이라 값은
- * 잘리지 않는다.
+ * `widthEmu`/`heightEmu` 는 `Long` 그대로 [PdfFormat.pageBoxPoint] 에 넘긴다 — 환산 전에 `Int` 로 좁히지 않으므로
+ * 가져온 문서처럼 편집기 입력 상한(1,500 mm)을 넘는 치수도 값이 잘리지 않는다.
  *
  * @param page 크기 산출 대상 페이지
- * @return `(widthPt, heightPt)` — [PdfFormat.emuToPoint] 의 Int 버림 나눗셈 결과
+ * @return `(widthPt, heightPt)` — [PdfFormat.pageBoxPoint] 의 정수 반올림 결과
  */
 internal fun pdfPageSizePt(page: Page): Pair<Int, Int> =
-    PdfFormat.emuToPoint(page.pageSettings.pageSize.widthEmu.toInt()) to
-        PdfFormat.emuToPoint(page.pageSettings.pageSize.heightEmu.toInt())
+    PdfFormat.pageBoxPoint(page.pageSettings.pageSize.widthEmu) to
+        PdfFormat.pageBoxPoint(page.pageSettings.pageSize.heightEmu)

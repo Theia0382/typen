@@ -76,7 +76,7 @@ import java.io.OutputStream
  *
  * @see com.starpiece.docunote.presentation.export.PdfExporterImpl  Android PdfDocument 기반 구현
  * @see com.starpiece.docunote.presentation.rendering.assembly.RenderStackAssembler  렌더 스택 조립 함수
- * @see com.starpiece.docunote.presentation.export.PdfFormat  형식 상수 / EMU↔point 변환
+ * @see com.starpiece.docunote.presentation.export.PdfFormat  형식 상수 / 래스터 DPI / 페이지 박스 환산
  */
 interface PdfExporter {
 
@@ -88,7 +88,7 @@ interface PdfExporter {
      * 1. 격리된 렌더 스택 조립 (호출마다 새 인스턴스 그래프 · 새 이미지 비트맵 캐시) — 조립 안에서
      *    `layoutEngine.layoutDocument(document)` 로 재-layout 을 수행해, 그 스택의 문서를
      *    유일한 렌더 대상으로 반환한다 (페이지 분리 = 이 재-layout 산출의 page sequence)
-     * 2. 페이지별 PageSettings 기준 페이지 크기 결정 (EMU → point 변환)
+     * 2. 페이지별 PageSettings 기준 페이지 크기 결정 (EMU → 정수 point 반올림)
      * 3. 페이지마다 그 페이지의 획 · 이미지 원본을 확보한 뒤 `startPage` → `renderPage` → `finishPage`
      *    (원본을 얻을 수 없으면 그 페이지를 시작하기 전에 실패해 [OutputStream] 에 아무것도 쓰지 않는다)
      * 4. `pdfDocument.writeTo(output)` 으로 호출자 제공 [OutputStream] 에 작성

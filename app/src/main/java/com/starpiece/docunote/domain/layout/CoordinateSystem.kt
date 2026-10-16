@@ -275,6 +275,31 @@ object CoordinateSystem {
     }
 
     /**
+     * EMU 를 가장 가까운 정수 포인트로 변환 — 정확히 .5 는 올림(half-up).
+     *
+     * Float 환산([emuToPoint])을 거치지 않는 정수 산식 `(emu + EMU_PER_PT / 2) / EMU_PER_PT` 라 .5 경계에서도
+     * 결정적이다([EMU_PER_PT] = 12,700 은 짝수라 절반 6,350 이 정확하다). 정수 포인트만 받는 소비자(PDF 페이지 박스)가
+     * 쓴다 — 환산 상수와 산식은 이 객체 하나에 두고 소비자는 손으로 나누지 않는다.
+     *
+     * @param emu EMU 값 (Long)
+     * @return 반올림한 포인트 값 (Long)
+     * @throws IllegalArgumentException emu가 음수인 경우
+     *
+     * 예시:
+     * - emuToPointRounded(10_692_000) → 842 (A4 높이 841.8898 pt)
+     * - emuToPointRounded(7_560_000) → 595 (A4 폭 595.2756 pt)
+     * - emuToPointRounded(12_700 * 100 + 6_350) → 101 (정확히 100.5 pt — 올림)
+     */
+    @Throws(IllegalArgumentException::class)
+    fun emuToPointRounded(emu: Long): Long {
+        require(emu >= 0) {
+            "EMU must be non-negative: $emu"
+        }
+
+        return (emu + EMU_PER_PT / 2) / EMU_PER_PT
+    }
+
+    /**
      * 센티미터를 EMU로 변환
      *
      * 미터법 단위를 EMU로 변환합니다.
