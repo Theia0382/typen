@@ -213,13 +213,12 @@ internal class TextHitTester(
      * - `top` = `contentArea.top + min(entry.topYInContent)` — `spaceBefore < 0`(로드
      *   전용)에서 음수가 될 수 있다.
      * - `bottom` = `contentArea.top + max(entry.topYInContent + entry.partialHeight)`
-     * - `right` = `contentArea.left + max(그 문단 [ParagraphLineLayout.maxLineWidth])` — 그
-     *   페이지 표시 line 의 `line.width` 최댓값보다 넓은 **문단 전체** 최댓값이다. 정렬
-     *   안전: CENTER/RIGHT 의 line 시작 X 가 문단 전체 최대 폭 기준(TextRendererImpl)이라
-     *   글리프 advance 박스가 `[left, left+maxLineWidth)` 를 넘지 않는 것은 이 값일 때만
-     *   보장된다. 편차는 문단이 페이지를 걸치고 최대 폭 line 이 다른 페이지에 있을 때만
-     *   생기며 상한은 강제 1문자에서 한 글리프 advance 차다.
-     * - `left` = `contentArea.left`
+     * - x 성분 — 그 entry 의 **가시 줄**(`entry.visibleLines`)마다 줄 상자
+     *   `[contentArea.left + line.startX, contentArea.left + line.startX + line.visualWidth)` 의 합집합:
+     *   `left` = `contentArea.left + min(startX)`, `right` = `contentArea.left + max(startX + visualWidth)`.
+     *   줄 상자는 렌더러가 글자를 그리는 가로 배치([LineHorizontalPlacement] — 정렬 · 첫 줄 들여쓰기 ·
+     *   양쪽 정렬 간격)와 같은 값이라, 본문 밖으로 그려진 글자(강제 1문자 줄의 오른쪽, 내어쓰기 첫 줄의
+     *   왼쪽 여백)가 정렬 · 들여쓰기와 무관하게 게이트 안에 든다.
      *
      * 비-EMPTY entry 가 하나도 없으면 `null` (게이트는 contentArea 만으로 판정).
      *
@@ -253,19 +252,24 @@ internal class TextHitTester(
 
         var minTopYInContent = Long.MAX_VALUE
         var maxBottomYInContent = Long.MIN_VALUE
-        var maxWidth = 0L
+        var minLineLeft = Long.MAX_VALUE
+        var maxLineRight = Long.MIN_VALUE
         for (entry in visibleEntries) {
             minTopYInContent = minOf(minTopYInContent, entry.topYInContent)
             maxBottomYInContent = maxOf(maxBottomYInContent, entry.topYInContent + entry.partialHeight)
             val paragraph = ownerParagraphs[entry.paraIndex]
             val lineLayout = metrics.getOrComputeLineLayout(paragraph, contentWidthEmu)
-            maxWidth = maxOf(maxWidth, lineLayout.maxLineWidth)
+            for (lineIndex in entry.visibleLines) {
+                val line = lineLayout.lines[lineIndex]
+                minLineLeft = minOf(minLineLeft, line.startX)
+                maxLineRight = maxOf(maxLineRight, line.startX + line.visualWidth)
+            }
         }
 
         return RectEMU(
-            left = contentArea.left,
+            left = contentArea.left + minLineLeft,
             top = contentArea.top + minTopYInContent,
-            right = contentArea.left + maxWidth,
+            right = contentArea.left + maxLineRight,
             bottom = contentArea.top + maxBottomYInContent
         )
     }

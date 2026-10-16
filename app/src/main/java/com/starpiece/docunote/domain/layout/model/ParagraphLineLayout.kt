@@ -6,7 +6,9 @@ import com.starpiece.docunote.domain.document.model.Run
  * 줄 바꿈 계산 결과
  *
  * 하나의 Paragraph를 여러 줄로 분할한 레이아웃 정보.
- * ILineBreaker.calculateLineLayout()의 반환 타입.
+ * ILineBreaker.calculateLineLayout()의 반환 타입 — 줄 분할 · 높이는 줄바꿈기가 정하고, 줄마다의
+ * 가로 배치([LineInfo.startX] · [LineInfo.justifyGap] · [LineInfo.justifyUnitStarts])는
+ * [com.starpiece.docunote.domain.layout.engine.LineHorizontalPlacement] 가 덧붙인다.
  *
  * 설계 결정:
  * - data class 사용: 순수 데이터 전달 객체이므로 data class가 적합 (equals, hashCode, copy 자동 생성)
@@ -37,7 +39,7 @@ data class ParagraphLineLayout(
     val lineCount: Int get() = lines.size
 
     /**
-     * [lines] 의 `width` 최댓값 — 문단 정렬 기준 폭·적중 게이트 x 성분의 단일 정의.
+     * [lines] 의 `width` 최댓값.
      *
      * [lines] 가 비면 0. line-break 가 contentWidthEmu 안 fit 을 보장하는 정상 구성에서는
      * 이 값이 contentWidthEmu 를 넘지 않지만, 강제 1문자(폭 0 인 contentArea 에서도 최소
@@ -255,16 +257,29 @@ data class ParagraphLineLayout(
  *
  * 강제 1문자 line(폭이 0 인 contentArea 에서도 최소 1문자를 배치하는 정책)의 [width] 는
  * `contentWidthEmu` 를 넘을 수 있다 — [ILineBreaker] 구현체가 지켜야 하는 계약이며, 적중
- * 게이트의 x 성분([ParagraphLineLayout.maxLineWidth] 경유)이 이 값을 그대로 소비한다.
+ * 게이트의 텍스트 extent(줄 상자 `[startX, startX + visualWidth)` 의 합집합)가 이 값을 그대로 소비한다.
+ *
+ * # 가로 배치 필드
+ *
+ * [startX] · [justifyGap] · [justifyUnitStarts] 는 [ILineBreaker] 가 아니라 도메인의
+ * [com.starpiece.docunote.domain.layout.engine.LineHorizontalPlacement] 가 채운다 — 줄바꿈기가
+ * 낸 줄에 문단 정렬 · 첫 줄 들여쓰기를 적용한 결과이며, 렌더러와 레이아웃 질의(caret · 선택 ·
+ * hit test · 상하 이웃 · 적중 게이트)가 같은 값을 소비한다. 기본값(0 · 빈 목록)은 왼쪽 정렬 ·
+ * 들여쓰기 0 과 같은 배치다.
  *
  * @property lineIndex 0-based 줄 인덱스
  * @property segments 이 줄에 포함된 Run 조각들 (왼쪽 -> 오른쪽 순서)
  * @property lineHeight 이 줄의 높이 (EMU, lineSpacing 적용 후)
- * @property baselineOffset 이 줄의 baseline 오프셋 (EMU, 줄 top 기준)
- * @property width 이 줄의 실제 텍스트 너비 (EMU)
+ * @property baselineOffset 이 줄의 baseline 오프셋 (EMU, 줄 top 기준 — [leading] 을 포함한다)
+ * @property width 이 줄의 segment 폭 합 (EMU) — 들여쓰기 · 양쪽 정렬 간격을 포함하지 않는다
  * @property endCharOffset 이 line 끝의 paragraph-안 char offset (exclusive, 0-based) —
  *                          LayoutEngine `computeFitRange(P)` 의 char-level boundary 위치 산출에 사용.
- *                          char-level boundary 산출에 사용.
+ * @property leading 줄 간격 배수로 늘어난 공간 (EMU, 0 이상) — 줄 박스 위쪽에 놓여 글자가 줄 박스
+ *                   아래쪽에 붙는다. 줄 간격 1.0 이하이면 0
+ * @property startX 줄의 첫 글자가 시작하는 X (contentArea-local EMU) — 첫 줄 들여쓰기와 정렬 오프셋의 합
+ * @property justifyGap 양쪽 정렬 분배 단위 사이에 더하는 간격 (EMU, 0 이상) — 양쪽 정렬 비말단 줄에서만 0 보다 크다
+ * @property justifyUnitStarts 간격이 앞에 들어가는 분배 단위의 줄 안 시작 offset 들 (0 제외, 오름차순) —
+ *                             [justifyGap] 이 0 이면 빈 목록
  *
  * @see LineSegment
  * @see com.starpiece.docunote.domain.layout.LayoutEngine
@@ -276,8 +291,18 @@ data class LineInfo(
     val lineHeight: Long,
     val baselineOffset: Long,
     val width: Long,
-    val endCharOffset: Int
-)
+    val endCharOffset: Int,
+    val leading: Long = 0L,
+    val startX: Long = 0L,
+    val justifyGap: Long = 0L,
+    val justifyUnitStarts: List<Int> = emptyList()
+) {
+    /**
+     * 줄이 화면에 차지하는 폭 (EMU) — [width] + [justifyGap] × 간격 수. 양쪽 정렬 비말단 줄이면
+     * 가용 폭과 같다(간격의 정수 나눗셈 나머지만큼 작을 수 있다).
+     */
+    val visualWidth: Long get() = width + justifyGap * justifyUnitStarts.size
+}
 
 /**
  * 줄 내 Run 조각

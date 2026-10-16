@@ -71,7 +71,7 @@ import com.starpiece.docunote.testImage
  *       안이면 non-null(D18=B) | `contentArea ∪ (extent ∩ pageBounds)` y 성분 |
  * | C17 | 적중 게이트 가로 확장 — contentArea 밖(강제 1문자가 넘친 가로 여백)이 텍스트 extent
  *       안이면 non-null, page 밖이면 null | 동상 x 성분 + `∩ pageBounds` |
- * | C18 | x 성분 = 가시 line 최댓값이 아니라 **문단 전체** `maxLineWidth`(P95) | 폭 가변 mock
+ * | C18 | x 성분 = 문단 전체 최대 폭이 아니라 그 페이지 **가시 줄 상자**의 합집합(ADR-0265) | 폭 가변 mock
  *       (`MockVaryingLineWidthBreaker`) 반증 |
  * | C19 | y 성분 top = `contentArea.top + min(topYInContent)`(P93, F10 음수 `spaceBefore`) |
  *       `contentArea.top` 만 쓰면 null 이 될 지점에서 non-null 반증 + 2문단(둘째 entry 가
@@ -501,24 +501,24 @@ class LayoutEngineImplHitTestTest {
     }
 
     // =============================================================
-    // C18 — x 성분은 문단 전체 maxLineWidth (P95 반증, T66)
+    // C18 — x 성분은 그 페이지 가시 줄 상자의 합집합 (ADR-0265)
     // =============================================================
 
     /**
-     * T66 — P95 가 고른 분기(가시 line 최댓값이 아니라 **문단 전체** `maxLineWidth`)의 반증
-     * leg. 2줄 문단(폭 2,000 / 8,000)에서 이 페이지에는 line 0(폭 2,000)만 가시(contentArea
-     * 높이가 line 1개만 담는다) — line 1(폭 8,000)은 이 문단의 [ParagraphLineLayout] 안에는
-     * 있지만 이 페이지의 slice entry 에는 없다. `contentArea.left + 5,000`(가시 line 우단
-     * 2,000 과 문단 전체 maxLineWidth 8,000 사이) 지점은 문단 전체 maxLineWidth 구현이면
-     * non-null, 가시 line 최댓값 구현이면 null — 두 분기를 가르는 유일한 지점이다.
+     * x 성분이 문단 전체 최대 줄 폭이 아니라 그 페이지에 **가시인 줄**의 상자
+     * `[startX, startX + visualWidth)` 합집합임을 가른다. 2줄 문단(폭 2,000 / 8,000)에서 이 페이지에는
+     * line 0(폭 2,000)만 가시(contentArea 높이가 line 1개만 담는다) — line 1(폭 8,000)은 이 문단의
+     * [ParagraphLineLayout] 안에는 있지만 이 페이지의 slice entry 에는 없다. `contentArea.left + 5,000`
+     * (가시 줄 우단 2,000 과 문단 전체 최대 폭 8,000 사이) 지점은 가시 줄 상자 구현이면 null, 문단 전체
+     * 최대 폭 구현이면 non-null — 두 산식을 가르는 지점이다. 그 페이지에 보이지 않는 줄 폭만큼 여백이
+     * 찍히던 편차를 없앤 것이 이 산식이다(정렬 산식이 도메인 한 곳에 있어 줄 상자를 렌더와 같은 값으로
+     * 얻는다).
      *
      * [MockVaryingLineWidthBreaker] — 기존 `MockMultiLineBreaker`(전 line 동일 폭)로는 이
-     * 판별 구성을 표현할 수 없어 신설한 테스트 전용 mock (T66 전용 — 프로덕션 신설 심볼 0).
-     *
-     * # pre-fix RED (판별 지점) / 대조 GREEN (문단 전체 maxLineWidth 자체도 넘는 지점은 여전히 null)
+     * 판별 구성을 표현할 수 없어 둔 테스트 전용 mock.
      */
     @Test
-    fun `hitTestText x extent uses whole-paragraph maxLineWidth not visible line width`() {
+    fun `hitTestText x extent uses visible line boxes not the whole paragraph width`() {
         val engine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockVaryingLineWidthBreaker(widths = listOf(2_000L, 8_000L)),
@@ -538,14 +538,13 @@ class LayoutEngineImplHitTestTest {
         )
         val document = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
 
-        // 대조(GREEN) — 문단 전체 maxLineWidth(8,000) 자체도 넘는 지점은 여전히 null. RED leg
-        // 보다 먼저 확인해 같은 실행에서 통과를 직접 관측한다.
+        // 대조 — 문단 전체 최대 폭(8,000) 자체도 넘는 지점은 두 산식 모두 null.
         val beyondMaxWidth = engine.hitTestText(document, page.id, PointEMU(x = 1_008_000, y = 25_000))
         assertThat(beyondMaxWidth).isNull()
 
-        // 행동(RED) — 가시 line(폭 2,000) 밖이지만 문단 전체 maxLineWidth(8,000) 안.
+        // 행동 — 가시 줄(폭 2,000) 밖이고 문단 전체 최대 폭(8,000) 안: 가시 줄 상자 합집합이면 null.
         val betweenVisibleAndMaxWidth = engine.hitTestText(document, page.id, PointEMU(x = 1_005_000, y = 25_000))
-        assertThat(betweenVisibleAndMaxWidth).isNotNull()
+        assertThat(betweenVisibleAndMaxWidth).isNull()
     }
 
     // =============================================================

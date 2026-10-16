@@ -308,7 +308,8 @@ internal class PageLayoutMetrics(
      * Tier 1 (lineLayout) LRU 캐시 조회 / 산출 / store.
      *
      * 1. [LineLayoutCache.Key] (paragraphId × contentWidthEmu × contentHash) 으로 hit 확인
-     * 2. miss 시 [lineBreaker.calculateLineLayout] 호출.
+     * 2. miss 시 [lineBreaker.calculateLineLayout] 호출 후 [LineHorizontalPlacement.place] 로 줄마다의
+     *    가로 배치(정렬 · 첫 줄 들여쓰기 · 양쪽 정렬 간격)를 채운다 — 캐시에는 배치까지 끝난 레이아웃이 들어간다.
      *    위임 안에서 `ITextMeasurement` 가 호출되며, 이때의 baseline / height 측정 cache (Tier 2)
      *    는 `ITextMeasurement` 자체 정책 (spec §12.2 위임).
      * 3. 결과 store + 반환. capacity 초과 시 가장 오래 사용되지 않은 entry 자동 evict
@@ -328,7 +329,11 @@ internal class PageLayoutMetrics(
             contentHash = lineLayoutContentHash(paragraph)
         )
         lineLayoutCache.get(key)?.let { return it }
-        val computed = lineBreaker.calculateLineLayout(paragraph, contentWidthEmu)
+        val computed = LineHorizontalPlacement.place(
+            layout = lineBreaker.calculateLineLayout(paragraph, contentWidthEmu),
+            format = paragraph.format,
+            contentWidthEmu = contentWidthEmu
+        )
         lineLayoutCache.put(key, computed)
         return computed
     }
