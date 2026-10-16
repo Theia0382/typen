@@ -120,8 +120,7 @@ object CoordinateSystem {
      * - **하드코딩 금지**: `160f` 또는 `160.0f` 직접 사용 금지. 본 const 또는 [DpiConstants] 헬퍼 사용.
      * - 변경 시 영향: 모든 EMU 변환 default + density 등식 + 화면 렌더링 시각 결과.
      *   PDF Export / Library 썸네일의 래스터 DPI(`PdfFormat.RASTER_DPI` · `CanvasThumbnailGenerator.THUMBNAIL_DPI` — 둘 다
-     *   72f, 값만 같고 독립 상수)는
-     *   본 const 에서 파생되지 않는다.
+     *   72f, 값만 같고 독립 상수)는 본 const 에서 파생되지 않는다.
      * - 본 const 는 어디까지나 **래스터** 변환 default 다. 텍스트 줄바꿈 측정 격자는 이 값과
      *   완전히 별개인 정준 DPI 상수(`com.starpiece.docunote.presentation.layout.CanonicalLayoutDpi.DPI`,
      *   72f 고정, 측정 풀 전용)를 쓴다 — 두 상수는 매체·density 변경에도 서로 영향을 주지 않는다.
