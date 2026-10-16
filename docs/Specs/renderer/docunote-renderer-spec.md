@@ -140,7 +140,7 @@ Renderer 는 [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spe
 | `computeContentArea(pageSettings)` | Page 의 contentArea (margins 적용 후 텍스트 영역) 산출 |
 | `getLineLayout(document, paragraphId, contentWidthEmu)` | Paragraph 의 line layout (line break + line height + baseline + 줄 가로 배치 — 줄 시작 X · 양쪽 정렬 간격 · 분배 단위) 조회 — 캐시 hit 우선 |
 | `computePageTextSlice(document, pageId)` | Page 가 표시하는 문단별 line 범위·배치 Y·부분 높이(`PageTextSlice.entries`) 조회 — 렌더 / hit-test / caret·selection 이 공유하는 표시 슬라이스의 단일 생산자 (§3.3·§4.2) |
-| `ParagraphLineLayout` 결과 | 각 line 의 `segments` / `lineHeight` / `baselineOffset` / `width` |
+| `ParagraphLineLayout` 결과 | 각 line 의 `segments` / `lineHeight` / `baselineOffset` / `width` 와 줄 가로 배치 `startX` / `justifyGap` / `justifyUnitStarts` / `visualWidth` (§5.1) |
 
 Renderer 는 LayoutEngine 의 `applyTextFlowChange` / `promote` 등 모델 변경 API 는 호출하지 않습니다. 조회 전용 query API 3종 (`computeContentArea` / `getLineLayout` / `computePageTextSlice`) 만 사용합니다.
 
@@ -1164,7 +1164,7 @@ Stroke / Shape / Image 는 서식 조합의 카디널리티가 낮아 인스턴�
 
 **역할별 텍스트 플래그**: 역할이 Paint 의 텍스트 플래그 조합을 정합니다 — **측정 풀 = 선형 advance(`isLinearText = true`)**, **래스터 풀 = 선형 advance + 서브픽셀 위치(`isLinearText = true ∧ isSubpixelText = true`)**. 선형 advance 는 글리프 advance 를 정수 ppem 절사 · 힌팅 반올림에서 떼어내 em 에 선형으로 두므로 측정 격자가 DPI 무관해지고, 같은 산식의 advance 를 래스터 풀도 쓰므로 세그먼트 단위 `drawText`(§5.1)가 유지됩니다. 서브픽셀 위치는 측정에 무영향이라 측정 풀에는 켜지 않고, 래스터 풀에서만 글리프 위치의 정수 px 스냅을 막습니다. `hinting` 은 기본값 유지입니다(선형 advance 아래에서 advance 에 무영향). 플래그는 풀 Paint 생성 시 base 로 설정되고 `acquirePaint` 의 서식 적용에서 재보장됩니다(`textSkewX` 와 같은 이유 — 풀 순환 재사용 누수 방지). 근거는 [ADR-0124](/Decisions/ADR-0124-텍스트측정래스터Paint의선형advance채택), 측정↔래스터 잔차의 상한은 [ADR-0125](/Decisions/ADR-0125-측정래스터드리프트의세그먼트drawText유지와상한봉인).
 
-**서식 적용의 단일 소재**: `acquirePaint` 가 typeface / textSize / color / underline / strikethrough / fake italic / 역할별 텍스트 플래그를 모두 설정합니다. fake italic 은 `paint.textSkewX = ITALIC_SKEW_X` (`-0.25f`) 이며, 앱 내장 폰트가 italic 자산을 동봉하지 않으므로 모든 italic 표현이 이 경로를 탑니다. 양쪽 정렬 줄 전용으로 두 멤버를 더 둡니다 — `acquireGlyphPaint(format)` 은 `acquirePaint` 와 같되 밑줄 · 취소선 플래그를 끈 Paint(같은 링 버퍼 슬롯 · 같은 수명 계약 — 렌더러는 segment 마다 한 번 받아 그 segment 의 단위 전부에 쓴다)이고, `decorationLines(format): List<TextDecorationLine>` 은 밑줄 → 취소선 순서의 선 치수(`offsetFromBaselinePx` — Android `underlinePosition` · `strikeThruPosition` 의미 그대로 선 윗변과 baseline 의 거리, 아래가 양수 · `thicknessPx` · `color` = 글자 색)이며 장식이 없으면 빈 목록입니다(링 버퍼 슬롯을 소비한다). 장식 여부 · 치수 · 색은 이 풀이 정하고, 렌더러는 그 치수로 양쪽 정렬 줄의 segment 구간을 긋기만 합니다 (§5.1).
+**서식 적용의 단일 소재**: `acquirePaint` 가 typeface / textSize / color / underline / strikethrough / fake italic / 역할별 텍스트 플래그를 모두 설정합니다. fake italic 은 `paint.textSkewX = ITALIC_SKEW_X` (`-0.25f`) 이며, 앱 내장 폰트가 italic 자산을 동봉하지 않으므로 모든 italic 표현이 이 경로를 탑니다. 양쪽 정렬 줄 전용으로 두 멤버를 더 둡니다 — `acquireGlyphPaint(format)` 은 `acquirePaint` 와 같되 밑줄 · 취소선 플래그를 끈 Paint(같은 링 버퍼 슬롯 · 같은 수명 계약 — 렌더러는 segment 마다 한 번 받아 그 segment 의 단위 전부에 쓴다)이고, `decorationLines(format): List<TextDecorationLine>` 은 밑줄 → 취소선 순서의 선 치수(`offsetFromBaselinePx` — Android `underlinePosition` · `strikeThruPosition` 의미 그대로 선 윗변과 baseline 의 거리, 아래가 양수 · `thicknessPx` · `color` = 글자 색)이며 장식이 없으면 빈 목록입니다(장식이 있으면 치수를 읽으려고 링 버퍼 슬롯 하나를 소비한다). 장식 여부 · 치수 · 색은 이 풀이 정하고, 렌더러는 그 치수로 양쪽 정렬 줄의 segment 구간을 긋기만 합니다 (§5.1).
 
 **통계**: `getStatistics()` 가 획득 횟수와 두 캐시의 hit / miss / 생성 횟수를 `PaintPoolStatistics` 로 노출합니다.
 

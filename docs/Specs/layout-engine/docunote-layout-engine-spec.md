@@ -307,7 +307,7 @@ JUSTIFY → startX = indent(i); last 가 아니면 justifyUnitStarts = 분배 �
 - **본문보다 넓은 줄**(§3.2.1 강제 1문자)은 slack 을 0 으로 접어 들여쓰기 위치에서 시작한다 — §11.1 텍스트 extent 의 x 성분이 이 성질을 그대로 소비한다.
 - **첫 줄 들여쓰기**는 `startX` 의 항이다 — 줄바꿈기의 첫 줄 가용 폭 차감(§3.2.1)과 짝을 이룬다. 음수(내어쓰기)면 첫 줄이 본문 왼쪽 밖에서 시작하고, 그 글자는 §11.1 의 extent 가 덮는다.
 - **양쪽 정렬**은 문단의 마지막 줄을 뺀 줄의 남는 폭을 분배 단위 사이에 똑같이 나눈다. 마지막 줄 · 단위가 하나뿐인 줄 · 간격이 0 인 줄은 왼쪽 정렬과 같다. `visualWidth = width + justifyGap × 간격 수` 가 줄이 화면에 차지하는 폭이다.
-- **분배 단위**는 코드 포인트 하나에 뒤따르는 결합 코드 포인트를 붙인 것이다 — 결합 표지(Mn · Me · Mc) · ZWJ 와 그 다음 코드 포인트 · 이체 선택자(U+FE00–FE0F · U+E0100–E01EF) · 자모 중성 · 종성(U+1160–11FF · U+D7B0–D7FF) · 피부색 수정자(U+1F3FB–1F3FF) · 태그(U+E0020–E007F)가 앞 단위에 붙고, 지역 표시 기호(U+1F1E6–1F1FF)는 앞에서부터 두 개씩 한 단위다. 플랫폼 ICU 문자 경계는 쓰지 않는다(기기마다 이모지 경계가 달라질 수 있다 — 결정론).
+- **분배 단위**는 코드 포인트 하나에 뒤따르는 결합 코드 포인트를 붙인 것이다 — 결합 표지(Mn · Me · Mc) · ZWJ 와 그 다음 코드 포인트 · 이체 선택자(U+FE00–FE0F · U+E0100–E01EF) · 자모 중성 · 종성(U+1160–11FF · U+D7B0–D7FF) · 피부색 수정자(U+1F3FB–1F3FF) · 태그(U+E0020–E007F)가 앞 단위에 붙고, 지역 표시 기호(U+1F1E6–1F1FF)는 앞에서부터 두 개씩 한 단위다. 플랫폼 ICU 문자 경계는 쓰지 않는다(기기마다 이모지 경계가 달라질 수 있다 — 결정론). 결합 표지 범주 판정은 런타임의 유니코드 데이터를 읽어, OS 유니코드 버전 사이에 새로 배정된 코드 포인트만 기기마다 갈릴 수 있다 — 내장 폰트 서브셋 밖 글리프 예외와 같은 범위다([ADR-0264](/Decisions/ADR-0264-줄가로배치는도메인단일산식이정하고렌더와레이아웃질의가같은값을소비한다)).
 
 **줄 안 X 사상**: 줄 안 char offset `k` 의 contentArea-local X 는 `startX + advance(0..k) + justifyGap × (k 이하에서 시작하는 분배 단위 수)` 다 — 단위 시작에 놓인 caret 은 그 단위 앞 간격을 넘은 자리에 선다. 역사상(X → offset)은 `startX` 를 빼고, 간격 없는 줄은 segment 누적 + `breakText`(내림), 양쪽 정렬 줄은 단위마다 오른쪽 끝(`advance(0..b) + justifyGap × u`)이 X 이하인 단위 수만큼 진행한 경계다. 줄 시작 왼쪽(음수)은 줄 시작으로 착지한다. 두 사상의 단일 정의는 `LineXGeometry` 다.
 
@@ -1442,7 +1442,7 @@ class PromotionFailureException(message: String, cause: Throwable? = null) : Run
 data class CaretPosition(
     val pageId: PageId,
     val rect: RectEMU,           // Page-local EMU
-    val baselineOffsetEmu: Long  // line top 기준 baseline 오프셋
+    val baselineOffsetEmu: Long  // caret rect.top(줄 top + leading) 기준 baseline 오프셋
 )
 
 /** selection 의 PageId 별 partial bounds. selection 이 여러 PageId 에 걸치는 경우 list. */
