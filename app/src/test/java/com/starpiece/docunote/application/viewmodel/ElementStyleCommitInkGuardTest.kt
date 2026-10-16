@@ -161,7 +161,6 @@ class ElementStyleCommitInkGuardTest : BaseTest() {
             imageEngine = mockk<ImageEngine>(relaxed = true),
             editorViewModel = editorViewModel,
             contentResolver = mockk<ContentResolver>(relaxed = true),
-            dpi = 160f,
             imageLodEncoder = TestImageLodEncoder
         )
         val captured = slot<EditorCommand.ReplaceOverlay>()

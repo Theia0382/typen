@@ -96,7 +96,6 @@ import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.SelectionFormat
 import com.starpiece.docunote.domain.editor.TextFormatPatch
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
-import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.ViewportAnchor
 import com.starpiece.docunote.domain.layout.ViewportHoldAnchor
@@ -556,10 +555,8 @@ fun EditorScreen(
     }
 
     // 편집 세션 조립 — 보조 ViewModel 3종(손글씨 · 도형 · 이미지)과 element 제어([rememberEditorSessionParts]).
-    //   dpi 는 콘텐츠 캔버스와 같은 SSoT(DpiConstants.densityToDpi(LocalDensity))이며 이미지 ViewModel 생성 인자다.
     val density = LocalDensity.current
-    val dpi = remember(density) { DpiConstants.densityToDpi(density.density) }
-    val sessionParts = rememberEditorSessionParts(editorViewModel, editorDependencies, dpi)
+    val sessionParts = rememberEditorSessionParts(editorViewModel, editorDependencies)
     val handwritingViewModel = sessionParts.handwritingViewModel
     val shapeViewModel = sessionParts.shapeViewModel
     val imageViewModel = sessionParts.imageViewModel

@@ -123,12 +123,16 @@ class ImagePlacementTest : BaseTest() {
     // ========================================================================
 
     @Test
-    fun `naturalSize - Float 환산 뒤 버림한 원점 사각형이다`() {
-        // 2048 px @280 dpi: (long)(2048f × (914400f / 280f)) = 6,688,183 — 정확한 몫 6,688,182.857 의
-        // 버림(6,688,182)이 아니다. 1536 px: 5,016,137.
-        val natural = ImagePlacement.naturalSize(2048, 1536, 280f)
+    fun `naturalSize - 고정 96 dpi 로 환산한 원점 사각형이다`() {
+        // 96 dpi = 914,400 ÷ 96 = 9,525 EMU/px. 300 × 9,525 = 2,857,500, 200 × 9,525 = 1,905,000.
+        assertThat(ImagePlacement.naturalSize(300, 200)).isEqualTo(RectEMU(0L, 0L, 2_857_500L, 1_905_000L))
+        // 2048 × 9,525 = 19,507,200 (2²⁴ 초과지만 짝수라 단정도로 정확), 1536 × 9,525 = 14,630,400.
+        assertThat(ImagePlacement.naturalSize(2048, 1536)).isEqualTo(RectEMU(0L, 0L, 19_507_200L, 14_630_400L))
+    }
 
-        assertThat(natural).isEqualTo(RectEMU(0L, 0L, 6_688_183L, 5_016_137L))
+    @Test
+    fun `naturalSize - 1 px 는 축마다 9,525 EMU 다`() {
+        assertThat(ImagePlacement.naturalSize(1, 1)).isEqualTo(RectEMU(0L, 0L, 9_525L, 9_525L))
     }
 
     // ========================================================================
@@ -137,14 +141,8 @@ class ImagePlacementTest : BaseTest() {
 
     @Test
     fun `naturalSize - 픽셀이 1 미만이면 예외다`() {
-        assertThrows(IllegalArgumentException::class.java) { ImagePlacement.naturalSize(0, 10, 280f) }
-        assertThrows(IllegalArgumentException::class.java) { ImagePlacement.naturalSize(10, 0, 280f) }
-    }
-
-    @Test
-    fun `naturalSize - 환산이 받지 않는 DPI 는 예외다`() {
-        assertThrows(IllegalArgumentException::class.java) { ImagePlacement.naturalSize(10, 10, 0f) }
-        assertThrows(IllegalArgumentException::class.java) { ImagePlacement.naturalSize(10, 10, 50f) }
+        assertThrows(IllegalArgumentException::class.java) { ImagePlacement.naturalSize(0, 10) }
+        assertThrows(IllegalArgumentException::class.java) { ImagePlacement.naturalSize(10, 0) }
     }
 
     @Test

@@ -170,7 +170,6 @@ class EditorCanvasReleaseGateInstrumentedTest {
             imageEngine = ImageEngineImpl(),
             editorViewModel = editorViewModel,
             contentResolver = context.contentResolver,
-            dpi = 160f,
             imageLodEncoder = BitmapImageLodEncoder()
         )
 

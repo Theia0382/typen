@@ -101,7 +101,6 @@ internal object EditorCanvasTestFixtures {
             imageEngine = ImageEngineImpl(),
             editorViewModel = editor,
             contentResolver = mockk<ContentResolver>(relaxed = true),
-            dpi = 160f,
             imageLodEncoder = TestImageLodEncoder
         )
         return EditorCanvasSession(

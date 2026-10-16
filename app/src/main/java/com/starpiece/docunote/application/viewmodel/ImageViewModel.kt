@@ -136,7 +136,6 @@ data class PlacementGhost(
  * @property imageEngine 이미지 빌더 엔진 (DIP — interface 의존, builder-only 책임).
  * @property editorViewModel [EditorCommand] dispatch + [Document] 상태 SSoT.
  * @property contentResolver Content URI 해석용 (SAF).
- * @property dpi 화면 DPI (EMU 변환용).
  * @property imageLodEncoder 고른 이미지의 LOD 를 만드는 인코더.
  *
  * @see ImageElement
@@ -148,7 +147,6 @@ class ImageViewModel(
     private val imageEngine: ImageEngine,
     private val editorViewModel: EditorViewModel,
     private val contentResolver: ContentResolver,
-    private val dpi: Float,
     private val imageLodEncoder: ImageLodEncoder
 ) : ViewModel() {
 
@@ -279,7 +277,7 @@ class ImageViewModel(
                 if (result != null) {
                     val (mimeType, width, height, bytes) = result
                     // 환산이 실패하면(예외) 대기 이미지를 바꾸지 않는다 — 원본 크기를 먼저 구한다.
-                    val natural = ImagePlacement.naturalSize(width, height, dpi)
+                    val natural = ImagePlacement.naturalSize(width, height)
                     val body = MediaBody(MediaBytes(bytes))
                     // LOD 는 원본이 생기는 순간 만든다 — 디코드 · 인코드라 IO 에서.
                     val lod = withContext(Dispatchers.IO) { imageLodEncoder.encode(body) }
@@ -631,7 +629,7 @@ class ImageViewModel(
             }
 
             // 긴 변 상한을 넘으면 줄인 픽셀 크기를 보고한다 — 비트맵 디코드도 같은 산식(ImageDownscale)으로 같은
-            // 목표 크기를 만들므로, element 원본 크기의 픽셀 값(배치 dpi 기준)과 디코드한 비트맵의 픽셀 크기가 같다.
+            // 목표 크기를 만들므로, 원본 크기 환산에 넣는 픽셀 값과 디코드한 비트맵의 픽셀 크기가 같다.
             val target = ImageDownscale.targetSize(PixelSize(width, height))
 
             return ImageMetadataAndBytes(mimeType, target.width, target.height, bytes)

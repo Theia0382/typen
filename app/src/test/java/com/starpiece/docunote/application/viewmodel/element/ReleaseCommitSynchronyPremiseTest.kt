@@ -114,7 +114,6 @@ class ReleaseCommitSynchronyPremiseTest : BaseTest() {
             imageEngine = ImageEngineImpl(),
             editorViewModel = editorViewModel,
             contentResolver = mockk(relaxed = true),
-            dpi = 160f,
             imageLodEncoder = TestImageLodEncoder
         )
     }

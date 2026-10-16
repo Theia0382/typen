@@ -384,15 +384,14 @@ val viewModelModule = module {
  )
  }
 
- // ImageViewModel — (ImageEngine, EditorViewModel, ContentResolver, dpi, ImageLodEncoder) 의존.
+ // ImageViewModel — (ImageEngine, EditorViewModel, ContentResolver, ImageLodEncoder) 의존.
  // SAF Content URI 에서 읽은 원본 바이트는 현재 문서의 본문 저장소에 고정되고, 문서에는 원본 키와 LOD 가 실린다.
- viewModel { (editorViewModel: EditorViewModel, dpi: Float) ->
+ viewModel { (editorViewModel: EditorViewModel) ->
  val context = androidContext()
  com.starpiece.docunote.application.viewmodel.ImageViewModel(
  imageEngine = get(),
  editorViewModel = editorViewModel,
  contentResolver = context.contentResolver,
- dpi = dpi,
  imageLodEncoder = get()
  )
  }

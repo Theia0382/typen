@@ -123,7 +123,6 @@ class ImageViewModelTest : BaseTest() {
  imageEngine = imageEngine,
  editorViewModel = editorViewModel,
  contentResolver = contentResolver,
- dpi = 160f,
  imageLodEncoder = TestImageLodEncoder
  )
  }

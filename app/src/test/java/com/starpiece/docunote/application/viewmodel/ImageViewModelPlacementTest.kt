@@ -76,9 +76,9 @@ import com.starpiece.docunote.mediaBytes
  *
  * # 오라클
  *
- * 기대 사각형은 산식과 독립으로 손 계산한 리터럴이다. 원본 크기는 2048 × 1536 px @ 280 dpi 의 Float 환산
- * 6,688,183 × 5,016,137 EMU, 페이지는 기본 여백 40 mm 의 A4(본문 폭 4,680,000) · A5(본문 폭 2,448,000)다.
- * 폭 제한 맞춤 높이는 floor(5,016,137 × 본문 폭 / 6,688,183) — A4 3,509,999, A5 1,835,999.
+ * 기대 사각형은 산식과 독립으로 손 계산한 리터럴이다. 원본 크기는 2048 × 1536 px @ 96 dpi(9,525 EMU/px)의
+ * 19,507,200 × 14,630,400 EMU, 페이지는 기본 여백 40 mm 의 A4(본문 폭 4,680,000) · A5(본문 폭 2,448,000)다.
+ * 폭 제한 맞춤 높이는 14,630,400 × 본문 폭 / 19,507,200(나누어떨어짐) — A4 3,510,000, A5 1,836,000.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -125,7 +125,6 @@ class ImageViewModelPlacementTest : BaseTest() {
             imageEngine = ImageEngineImpl(),
             editorViewModel = editorViewModel,
             contentResolver = contentResolver,
-            dpi = 280f,
             imageLodEncoder = TestImageLodEncoder
         )
     }
@@ -145,7 +144,7 @@ class ImageViewModelPlacementTest : BaseTest() {
 
         assertThat(prepared).isTrue()
         val pending = imageViewModel.pendingPlacement.value!!
-        assertThat(pending.natural).isEqualTo(RectEMU(0L, 0L, 6_688_183L, 5_016_137L))
+        assertThat(pending.natural).isEqualTo(RectEMU(0L, 0L, 19_507_200L, 14_630_400L))
         assertThat(pending.mimeType).isEqualTo("image/png")
         assertThat(editorViewModel.bodies.peek(pending.body)!!.bytes.contentEquals(MediaBytes(byteArrayOf(1, 2, 3)))).isTrue()
         assertThat(imageViewModel.insertMode.value).isEqualTo(ImageInsertMode.PLACING)
@@ -154,7 +153,7 @@ class ImageViewModelPlacementTest : BaseTest() {
 
     /**
      * 긴 변이 상한(2048 px)을 넘는 이미지는 긴 변을 2048 로 줄인 픽셀 크기로 원본 크기를 정한다 — 4100 × 3000 px 는
-     * 2048 × 1498 px(축척 2048 / 4100 의 Float 곱 뒤 버림), @ 280 dpi 로 6,688,183 × 4,892,040 EMU.
+     * 2048 × 1498 px(축척 2048 / 4100 의 Float 곱 뒤 버림), @ 96 dpi(9,525 EMU/px) 로 19,507,200 × 14,268,450 EMU.
      */
     @Test
     fun `준비 - 긴 변이 상한을 넘는 이미지는 줄인 픽셀 크기로 원본 크기를 정한다`() {
@@ -167,7 +166,41 @@ class ImageViewModelPlacementTest : BaseTest() {
 
         prepare(readableUri(byteArrayOf(1, 2, 3)))
 
-        assertThat(imageViewModel.pendingPlacement.value!!.natural).isEqualTo(RectEMU(0L, 0L, 6_688_183L, 4_892_040L))
+        assertThat(imageViewModel.pendingPlacement.value!!.natural).isEqualTo(RectEMU(0L, 0L, 19_507_200L, 14_268_450L))
+    }
+
+    /**
+     * 원본 크기는 기기 화면 밀도와 무관한 고정 96 dpi 로 환산한다 — ViewModel 은 dpi 를 쥐지 않으므로 표시 크기를 바꾼 뒤
+     * 넣어도 같은 값이다. 300 × 200 px 는 본문 영역 안이라 맞춤 없이 2,857,500 × 1,905,000 EMU(300 · 200 × 9,525)로 들어가고,
+     * A4 중심(3,780,000, 5,346,000)에 놓으면 left = 3,780,000 − 1,428,750, top = 5,346,000 − 952,500 이다.
+     */
+    @Test
+    fun `G1 준비 - 원본 크기는 고정 96 dpi 로 환산해 본문 맞춤 아래 이미지도 그 크기로 들어간다`() {
+        every { BitmapFactory.decodeByteArray(any(), any(), any(), any()) } answers {
+            val options = arg<BitmapFactory.Options>(3)
+            options.outWidth = 300
+            options.outHeight = 200
+            null
+        }
+
+        prepare(readableUri(byteArrayOf(1, 2, 3)))
+        assertThat(imageViewModel.pendingPlacement.value!!.natural).isEqualTo(RectEMU(0L, 0L, 2_857_500L, 1_905_000L))
+
+        imageViewModel.commitPlacement(a4PageId, a4Center, layoutEngine)
+
+        val inserted = overlaysOf(a4PageId).single() as ImageElement
+        assertThat(inserted.bounds).isEqualTo(RectEMU(2_351_250L, 4_393_500L, 5_208_750L, 6_298_500L))
+    }
+
+    /** 대조 — 본문보다 큰 이미지(2048 × 1536 px)는 환산 dpi 와 무관하게 본문 폭 4,680,000 EMU 에 맞춰 들어간다. */
+    @Test
+    fun `G1 대조 - 본문보다 큰 이미지는 본문 폭으로 들어간다`() {
+        prepare(readableUri(byteArrayOf(1, 2, 3)))
+
+        imageViewModel.commitPlacement(a4PageId, a4Center, layoutEngine)
+
+        val inserted = overlaysOf(a4PageId).single() as ImageElement
+        assertThat(inserted.bounds.width).isEqualTo(4_680_000L)
     }
 
     @Test
@@ -218,7 +251,7 @@ class ImageViewModelPlacementTest : BaseTest() {
 
         val ghost = imageViewModel.placementGhost.value!!
         assertThat(ghost.pageId).isEqualTo(a4PageId)
-        assertThat(ghost.element.bounds).isEqualTo(RectEMU(1_440_000L, 3_591_001L, 6_120_000L, 7_101_000L))
+        assertThat(ghost.element.bounds).isEqualTo(RectEMU(1_440_000L, 3_591_000L, 6_120_000L, 7_101_000L))
         assertThat(editorViewModel.documentVersion.value).isEqualTo(0L)
     }
 
@@ -230,7 +263,7 @@ class ImageViewModelPlacementTest : BaseTest() {
 
         val ghost = imageViewModel.placementGhost.value!!
         assertThat(ghost.pageId).isEqualTo(a5PageId)
-        assertThat(ghost.element.bounds).isEqualTo(RectEMU(1_440_000L, 2_862_001L, 3_888_000L, 4_698_000L))
+        assertThat(ghost.element.bounds).isEqualTo(RectEMU(1_440_000L, 2_862_000L, 3_888_000L, 4_698_000L))
     }
 
     @Test
@@ -243,7 +276,7 @@ class ImageViewModelPlacementTest : BaseTest() {
         imageViewModel.commitPlacement(a4PageId, a4Center, layoutEngine)
 
         val inserted = overlaysOf(a4PageId).single() as ImageElement
-        assertThat(inserted.bounds).isEqualTo(RectEMU(1_440_000L, 3_591_001L, 6_120_000L, 7_101_000L))
+        assertThat(inserted.bounds).isEqualTo(RectEMU(1_440_000L, 3_591_000L, 6_120_000L, 7_101_000L))
         assertThat(inserted.body.raw).isEqualTo(referenceKey)
         // 대기 이미지의 원본 키가 그대로 문서 element 에 실리고, 그 원본은 고른 바이트다.
         assertThat(inserted.body).isSameInstanceAs(pendingMedia)
@@ -267,7 +300,7 @@ class ImageViewModelPlacementTest : BaseTest() {
         imageViewModel.commitPlacement(a5PageId, a5Center, layoutEngine)
 
         val inserted = overlaysOf(a5PageId).single() as ImageElement
-        assertThat(inserted.bounds).isEqualTo(RectEMU(1_440_000L, 2_862_001L, 3_888_000L, 4_698_000L))
+        assertThat(inserted.bounds).isEqualTo(RectEMU(1_440_000L, 2_862_000L, 3_888_000L, 4_698_000L))
         assertThat(overlaysOf(a4PageId)).isEmpty()
         assertThat(imageViewModel.selectedImageId.value).isEqualTo(inserted.id)
     }
