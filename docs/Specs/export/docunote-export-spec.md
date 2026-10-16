@@ -120,6 +120,7 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/PresentationModule.kt:pr
 | 페이지 단위 원본 확보 `pageScopedBodies` · 페이지 루프 `renderPagesScoped` (원본으로만 그리는 매체) | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §26 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/BodyResolution.kt:pageScopedBodies` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/BodyResolution.kt:renderPagesScoped` |
 | EMU → 정수 point 반올림 환산 `CoordinateSystem.emuToPointRounded` (상수 `EMU_PER_PT`) | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.13.6 · [Overview](/Overview) §5.2 | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:emuToPointRounded` · `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:EMU_PER_PT` |
 | 문서 모델 — 문서 `Document` 의 페이지 리스트 · 페이지 `Page` · 실효 치수 `PageSize` | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.1 · §3.2 · §3.10 | `app/src/main/java/com/starpiece/docunote/domain/document/model/Document.kt:pages` · `app/src/main/java/com/starpiece/docunote/domain/document/model/Page.kt:Page` · `app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt:PageSize` |
+| 로그 출력 지점 — Android 구현 객체 `AndroidLogger`. PDF 출력 구현이 출력 완료 · 실패를 남긴다 | [Foundation Spec](/Specs/foundation/docunote-foundation-spec) §5.3 · §3 FND-INV7 | `app/src/main/java/com/starpiece/docunote/presentation/logging/AndroidLogger.kt:AndroidLogger` |
 
 ---
 

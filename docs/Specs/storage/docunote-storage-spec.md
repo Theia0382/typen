@@ -87,7 +87,7 @@ sequenceDiagram
     S->>S: mimetype → media → 이미지 LOD → 페이지마다 획 본문 · 획 LOD → document.json → manifest.json
     S->>S: 원본마다 originOf — 메모리 원본은 부호화, 메모리에 없는 컨테이너 원본은 옛 항목 바이트를 옮긴다 (§8.2)
     F->>F: flush · 파일 내용 fsync · 스트림 닫기 (쓰기 · 동기화 실패는 공간 부족 / 입출력 실패로 분류)
-    F->>F: moveReplacingAtomically(임시 파일, path) — 목적지 원자 교체
+    F->>F: moveReplacingAtomically(임시 파일, path, 로깅 포트) — 목적지 원자 교체
     F-->>R: 정상 복귀 (실패면 임시 파일을 지우고 예외)
     R-->>C: 정상 복귀 (예외는 §4.2 로 사상)
 ```
@@ -141,7 +141,7 @@ sequenceDiagram
 | `FileManager.deleteFile(path)` (suspend) | 일반 파일 하나를 지운다 — 디렉터리는 지우지 않는다 | `app/src/main/java/com/starpiece/docunote/data/file/FileManager.kt:deleteFile` · `app/src/main/java/com/starpiece/docunote/data/file/LocalFileManager.kt:deleteFile` |
 | `FileManager.fileExists(path)` (suspend) | 경로가 존재하는 일반 파일이면 `true`, 디렉터리 · 부재는 `false`. 취소 외에는 예외가 없다 | `app/src/main/java/com/starpiece/docunote/data/file/FileManager.kt:fileExists` · `app/src/main/java/com/starpiece/docunote/data/file/LocalFileManager.kt:fileExists` |
 | `LocalFileManager.getDefaultDirectory()` · `generateLibraryFileName(id)` · `getAbsolutePath(fileName)` | 라이브러리 디렉터리 · 본문 파일 이름 · 라이브러리 디렉터리 아래 절대 경로(§3 INV-ST6). 파일 포트에 없는 구현 전용 함수다 | `app/src/main/java/com/starpiece/docunote/data/file/LocalFileManager.kt:getDefaultDirectory` · `app/src/main/java/com/starpiece/docunote/data/file/LocalFileManager.kt:generateLibraryFileName` · `app/src/main/java/com/starpiece/docunote/data/file/LocalFileManager.kt:getAbsolutePath` |
-| `moveReplacingAtomically(src, dst)` | 원자 교체의 단일 정의(§3 INV-ST1). 이동 실패는 표준 입출력 예외로 던지며 처분은 호출자 몫이다 — 원자 쓰기는 도메인 `IOException` 으로 감싸고, 썸네일 교체는 흡수한다(§6.3) | `app/src/main/java/com/starpiece/docunote/data/file/AtomicFileMove.kt:moveReplacingAtomically` |
+| `moveReplacingAtomically(src, dst, logger)` | 원자 교체의 단일 정의(§3 INV-ST1). 원자 이동 미지원으로 일반 이동에 폴백하면 받은 로깅 포트로 경고를 남긴다. 이동 실패는 표준 입출력 예외로 던지며 처분은 호출자 몫이다 — 원자 쓰기는 도메인 `IOException` 으로 감싸고, 썸네일 교체는 흡수한다(§6.3) | `app/src/main/java/com/starpiece/docunote/data/file/AtomicFileMove.kt:moveReplacingAtomically` |
 
 직렬화기(`DocumentSerializer` 와 그 `.dnote` 구현 · 형식 식별 · 형식 상수)도 이 모듈의 코드이지만, 그 진입 표면과 wire 의미는 [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §13.1 이 규정하므로 위 표에 다시 적지 않는다. 본 문서는 그 표면의 스트림 소유권(§3 INV-ST5) · 예외(§4 · §7.1) · 스레딩(§5) · 원본 결선(§8) · 메모리 거동(§9) · 세션(§13)만 덧붙인다. 세션 본문 저장소는 Domain 포트(`BodyStore` — 조회 · 고정 · 적재 · 출처 · 보유 공유, [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12)의 Data 구현이며, 소비자는 그 포트로만 쓴다(§13).
 
@@ -160,6 +160,7 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule
 | 이미지 LOD 인코더 포트 `ImageLodEncoder`(구현은 Presentation) · 원본 바이트 래퍼 `MediaBytes` | [Image Spec](/Specs/image/docunote-image-spec) §13 | `app/src/main/java/com/starpiece/docunote/domain/document/body/ImageLodEncoder.kt:ImageLodEncoder` · `app/src/main/java/com/starpiece/docunote/domain/image/model/MediaBytes.kt:MediaBytes` |
 | wire 형식의 진입 표면 — `serialize` · `open` · `openForRecovery` · 형식 식별 · 형식 상수 · manifest 모델 | [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §13.1 (wire 의미 — 코드는 이 모듈) | `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:DnoteDocumentSerializer` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/FormatDetector.kt:FormatDetector` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteFormat.kt:DnoteFormat` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteManifest.kt:DnoteManifest` |
 | 단일 인스턴스 배선 | [Foundation Spec](/Specs/foundation/docunote-foundation-spec) §4.1 | `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule` |
+| 로깅 포트 `Logger` — 파일 연산(원자 이동 포함)과 문서 직렬화기(3.0 writer · 두 reader · 컨테이너 세션 · 세션 본문 저장소)가 받는다. DI 가 만드는 파일 연산 · 직렬화기는 생성자 기본값이 무동작 구현이고, 그 안의 구성요소는 소유자에게서 기본값 없이 받는다 | [Foundation Spec](/Specs/foundation/docunote-foundation-spec) §5.3 · §3 FND-INV7 | `app/src/main/java/com/starpiece/docunote/domain/common/logging/Logger.kt:Logger` · `app/src/main/java/com/starpiece/docunote/data/file/LocalFileManager.kt:LocalFileManager` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:DnoteDocumentSerializer` · `app/src/main/java/com/starpiece/docunote/data/document/session/ContainerSession.kt:ContainerSession` |
 
 ---
 

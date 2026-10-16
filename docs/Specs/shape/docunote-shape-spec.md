@@ -492,6 +492,7 @@ Shape Module 이 의존하는 타 모듈 API입니다. §1.1 이 열거하던 "�
 | `LayoutEngine.hitTestOverlay(document, pageId, pointPageLocal, isCandidate)` (첫 선택 hit — 합성 순서의 역순에서 후보 술어를 만족하는 첫 element. 후보 술어는 기본값 없는 필수 인자, §4.6) | [Layout Engine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §11.2 | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestOverlay` |
 | `StackingTier` (도형이 배정받는 겹침 층 값의 단일 권위) · `OverlayReorder` (순서 연산 종류) | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.9 | `app/src/main/java/com/starpiece/docunote/domain/document/model/StackingTier.kt:StackingTier` · `app/src/main/java/com/starpiece/docunote/domain/document/OverlayReorder.kt:OverlayReorder` |
 | `PageElement.translatedIntoPage(page)` (그리기 확정이 잉크 경계가 owner 페이지 밖인 도형을 페이지 안으로 평행 이동 — §4.4) | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §5.2 I-P6 · §10.1 | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:translatedIntoPage` |
+| 로깅 포트 `Logger` — 도형 ViewModel 이 생성자로 받는다(기본값 무동작 구현, DI 결선이 실 구현을 넘긴다) | [Foundation Spec](/Specs/foundation/docunote-foundation-spec) §5.3 · §3 FND-INV7 | `app/src/main/java/com/starpiece/docunote/domain/common/logging/Logger.kt:Logger` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ShapeViewModel.kt:ShapeViewModel` |
 
 Shape Module 이 제공하는 API(Inbound)는 §3.3 입니다.
 
@@ -863,7 +864,7 @@ graph TB
 |----------|-------|------|--------|
 | `ShapeEngine` | `factory` | `factory<ShapeEngine> { ShapeEngineImpl() }` | 없음 (stateless) |
 | `ShapeRendererImpl` | DI 정의 없음 | 렌더 스택 조립 함수(`RenderStackAssembler`)가 스택마다 만든다 — 편집 화면 · PDF · 썸네일 공통 | 없음 — dpi 는 렌더 시점의 매체 문맥에서 읽는다 |
-| `ShapeViewModel` | viewModel (백 스택 항목 — 편집 스코프 밖) | `viewModel { (editorViewModel) -> ShapeViewModel(…) }` — 편집 세션 부품 조립이 `koinViewModel` 로 얻는다 | `ShapeEngine`, `EditorViewModel` |
+| `ShapeViewModel` | viewModel (백 스택 항목 — 편집 스코프 밖) | `viewModel { (editorViewModel) -> ShapeViewModel(…) }` — 편집 세션 부품 조립이 `koinViewModel` 로 얻는다 | `ShapeEngine`, `EditorViewModel`, `Logger` |
 | `DefaultPageRenderer` | DI 정의 없음 | 렌더 스택 조립 함수가 이름 인자로 만든다(`shapeRenderer = shapeRenderer`) | `ShapeRenderer` |
 
 **EditorDependencies** (Presentation Layer 의존성 묶음):
