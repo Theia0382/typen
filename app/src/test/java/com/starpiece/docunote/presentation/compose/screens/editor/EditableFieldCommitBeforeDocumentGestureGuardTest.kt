@@ -5,6 +5,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isEditable
 import androidx.compose.ui.test.isFocused
@@ -267,6 +268,35 @@ class EditableFieldCommitBeforeDocumentGestureGuardTest : BaseTest() {
 
         assertWithMessage("칸의 3 은 선택했던 앞 두 문단에 적용된다").that(vm.lineSpacings()).containsExactly(3.0f, 3.0f, 1.0f).inOrder()
         assertWithMessage("확정으로 아래 텍스트가 밀려도 long-press 는 확정 전 화면에서 누른 점으로 해석된다")
+            .that(listOf(vm.selection.value.anchor, vm.selection.value.focus).map { it.paragraphId to it.charOffset })
+            .isEqualTo(expected)
+    }
+
+    /** 페이지-local px 점 더블탭 — 메인 콘텐츠 root 에 주입한다. */
+    private fun doubleTapPageLocal(x: Float, y: Float) {
+        val rootX = PageNavigationGuardHarness.contentAnchorRootX(composeTestRule) + x
+        val rootY = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule) + y
+        PageNavigationGuardHarness.mainContentRootNode(composeTestRule).performTouchInput { doubleClick(Offset(rootX, rootY)) }
+        composeTestRule.waitForIdle()
+    }
+
+    @Test
+    fun `a double tap whose first tap commits the field resolves the point it pointed at before the commit moved the text`() {
+        val vm = host(document())
+        // 기준 — 칸 편집 없이 같은 점을 더블탭한 결과(확정 전 레이아웃의 답)
+        doubleTapPageLocal(THIRD_LINE_X, THIRD_LINE_Y)
+        val expected = listOf(vm.selection.value.anchor, vm.selection.value.focus).map { it.paragraphId to it.charOffset }
+        val third = vm.paragraphs()[2].id
+        assertWithMessage("사전조건 — 기준 더블탭이 셋째 문단에 착지해야 한다").that(expected.map { it.first }).containsExactly(third, third)
+
+        vm.selectFirstTwoParagraphs()
+        typeIntoField("3")
+        breakTapChain()
+        // 첫 tap 이 칸을 확정하고, 두 tap 사이 프레임에 화면이 확정 뒤 문서로 바뀐다 — 둘째 tap 도 첫 tap 때 본 글자를 겨눈다
+        doubleTapPageLocal(THIRD_LINE_X, THIRD_LINE_Y)
+
+        assertWithMessage("칸의 3 은 선택했던 앞 두 문단에 적용된다").that(vm.lineSpacings()).containsExactly(3.0f, 3.0f, 1.0f).inOrder()
+        assertWithMessage("첫 tap 이 칸을 확정해 아래 텍스트가 밀려도 더블탭은 확정 전 화면에서 누른 점으로 해석된다")
             .that(listOf(vm.selection.value.anchor, vm.selection.value.focus).map { it.paragraphId to it.charOffset })
             .isEqualTo(expected)
     }

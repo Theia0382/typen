@@ -182,7 +182,8 @@ private const val TAG = "EditorInputLayer"
  *   조작(tap · element 해제 tap · long-press · 다중 tap)은 실행 첫머리(편집형 칸 확정 훅 [onSelectionChanging] 앞)에서
  *   문서를 한 번 잡아 화면 → 페이지 사상 · 페이지 밖 판정 · 명령의 해석 기준([LayoutBasis])에 함께 쓴다 — 조작 하나의
  *   해석을 사용자가 본 문서 하나로 하고, 칸 확정이 같은 입력 처리 안에서 엔진 문서의 레이아웃을 바꿔도 누른 글자에
- *   커서 · 선택이 가게 한다.
+ *   커서 · 선택이 가게 한다. 다중 tap 은 새로 잡지 않고 사슬 첫 tap 이 잡은 문서([TapChain.basis])를 잇는다 — 첫 tap 이
+ *   칸을 확정했으면 두 tap 사이에 화면이 확정 뒤 문서로 바뀌지만, 사용자가 겨눈 글자는 첫 tap 때 본 화면의 글자다.
  * @param inputMode 현재 [InputMode] — 엔진 진입 판정의 컨텍스트. [InputMode.ShapeDrawing] 모드의 down(지우개 입력 외)은
  *   진입 판정이 [runShapePath] 로 보내고, 그 외 모드의 Touch 입력이 엔진 펌프에 도달한다(손가락 펜 켬이면 직행 hit · 판정 뒤
  *   넘기기만).
@@ -562,7 +563,7 @@ fun EditorInputLayer(
                         ) {
                             if (state is GestureState.Idle) {
                                 tapChain = textSession.tapNote?.let {
-                                    TapChain(ctx.tapCount, it.uptimeMillis, it.pos)
+                                    TapChain(ctx.tapCount, it.uptimeMillis, it.pos, it.basis)
                                 }
                                 if (armCancelled) {
                                     lingerIfPointersRemain(anchor, panEligible = true, ctx = ctx)
@@ -576,7 +577,7 @@ fun EditorInputLayer(
                                 ctx = ctx
                             )
                             tapChain = textSession.tapNote?.let {
-                                TapChain(ctx.tapCount, it.uptimeMillis, it.pos)
+                                TapChain(ctx.tapCount, it.uptimeMillis, it.pos, it.basis)
                             }
                         }
 
@@ -686,6 +687,8 @@ fun EditorInputLayer(
                             maxIntervalMillis = viewConfiguration.doubleTapTimeoutMillis,
                             slopPx = doubleTapSlopPx
                         )
+                        // 다중 tap 은 사슬 첫 tap 이 해석한 문서로 위치를 해석한다(사슬을 잇지 않은 down 은 null).
+                        textSession.chainBasis = if (tapCount >= 2) priorChain?.basis else null
                         val ctx = GestureContext(
                             inputMode = inputMode,
                             fingerAsPenEnabled = fingerAsPenEnabled,
@@ -1104,6 +1107,11 @@ internal class TextSelectionGestureSession(
     var aborted: Boolean = false
     var dragActive: Boolean = false
     var tapNote: TapNote? = null
+    /**
+     * 이 gesture 가 직전 tap 사슬을 이었을 때(다중 tap) 사슬 첫 tap 이 잡은 해석 기준 문서([TapChain.basis]) — down 에서
+     * 사슬 판정과 함께 정해지고, 다중 tap 실행 갈래가 새로 잡는 대신 이 문서로 위치를 해석한다. 사슬을 잇지 않은 gesture 는 `null`.
+     */
+    var chainBasis: Document? = null
     /** grab 시점 gesture 의 `GestureContext.tapCount` — 실기기 로그 앵커 `tapCount=` 값의 원천. */
     var tapCount: Int = 1
 }
@@ -1113,8 +1121,9 @@ internal class TextSelectionGestureSession(
  *
  * @property uptimeMillis 이 tap 의 up 이벤트 가상 시각(ms).
  * @property pos 이 tap 의 up 화면 px 위치 — 다음 down 과의 거리(slop) 판정 기준점.
+ * @property basis 이 tap 이 위치를 해석한 문서 — 사슬의 다음 tap 이 같은 문서로 위치를 해석하도록 [TapChain] 에 넘긴다.
  */
-internal data class TapNote(val uptimeMillis: Long, val pos: PointPx)
+internal data class TapNote(val uptimeMillis: Long, val pos: PointPx, val basis: Document? = null)
 
 /**
  * 완결된 tap 사슬 — 다음 down 이 이 사슬을 잇는지(더블탭·트리플탭 escalation) 판정하는
@@ -1123,8 +1132,11 @@ internal data class TapNote(val uptimeMillis: Long, val pos: PointPx)
  * @property count 이 사슬이 지금까지 누적한 탭 횟수([MAX_TAP_COUNT] 상한).
  * @property upUptimeMillis 사슬의 마지막 tap 의 up 가상 시각(ms).
  * @property upPos 사슬의 마지막 tap 의 up 화면 px 위치.
+ * @property basis 사슬 첫 tap 이 위치를 해석한 문서 — 다중 tap 은 이 문서로 위치를 해석한다(첫 tap 이 편집형 칸을 확정해
+ *   두 tap 사이에 레이아웃이 바뀌어도 사슬 전체가 첫 tap 때 화면에 그려진 글자를 가리킨다). `null` 이면 다중 tap 이 그 시점
+ *   문서를 잡는다.
  */
-internal data class TapChain(val count: Int, val upUptimeMillis: Long, val upPos: PointPx)
+internal data class TapChain(val count: Int, val upUptimeMillis: Long, val upPos: PointPx, val basis: Document? = null)
 
 /** 더블탭·트리플탭 escalation 이 인정하는 탭 사슬의 최대 누적 횟수 — 4번째 이후는 문단 유지. */
 internal const val MAX_TAP_COUNT = 3
@@ -3364,7 +3376,7 @@ private fun executeActions(
                 )
                 // 더블탭·트리플탭 escalation — 실제 MoveCursor dispatch 로 끝난 tap 만 사슬을 잇는다.
                 if (deselectDispatched) {
-                    textSession.tapNote = TapNote(change.uptimeMillis, change.position.toPointPx())
+                    textSession.tapNote = TapNote(change.uptimeMillis, change.position.toPointPx(), basis)
                 }
                 change.consume()
             }
@@ -3393,7 +3405,7 @@ private fun executeActions(
                 )
                 // 더블탭·트리플탭 escalation — 실제 MoveCursor dispatch 로 끝난 tap 만 사슬을 잇는다.
                 if (tapDispatched) {
-                    textSession.tapNote = TapNote(change.uptimeMillis, change.position.toPointPx())
+                    textSession.tapNote = TapNote(change.uptimeMillis, change.position.toPointPx(), basis)
                 }
                 change.consume()
             }
@@ -3574,7 +3586,9 @@ private fun executeActions(
             // ── 더블탭·트리플탭 escalation (gesture Spec §10 · ADR-0116) ──────────────
             is GestureAction.TextMultiTap -> {
                 val unit = textMultiTapUnit(action.count)
-                val basis = documentProvider()
+                // 사슬 첫 tap 이 해석한 문서를 잇는다 — 첫 tap 이 칸을 확정했으면 지금 화면은 확정 뒤 문서지만 사용자가 겨눈 글자는
+                //   첫 tap 때 본 글자다. 사슬 기준이 없으면 칸 확정 훅 앞에서 화면에 그려진 문서를 잡는다(documentProvider KDoc 예외)
+                val basis = textSession.chainBasis ?: documentProvider()
                 onSelectionChanging()
                 onTextSelectionDispatching()
                 val outcome = dispatchSelectTextAtScreenPixel(
@@ -3593,8 +3607,8 @@ private fun executeActions(
                     layoutBasis = LayoutBasis(basis)
                 )
                 if (outcome != null) {
-                    // 성립 — 더블탭·트리플탭 사슬은 계속된다.
-                    textSession.tapNote = TapNote(change.uptimeMillis, change.position.toPointPx())
+                    // 성립 — 더블탭·트리플탭 사슬은 계속된다(같은 해석 문서로).
+                    textSession.tapNote = TapNote(change.uptimeMillis, change.position.toPointPx(), basis)
                     if (BuildConfig.DEBUG) {
                         Log.d(TAG, "TextMultiTap count=${action.count} unit=$unit")
                     }

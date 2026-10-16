@@ -137,17 +137,22 @@ class ProviderFreshnessUnitGuardTest : BaseTest() {
         ).findAll(source).map { it.value }.toList()
             // 예외 — 끌기에 걸치지 않는 한 번의 텍스트 조작(tap · 해제 tap · long-press · 다중 tap)은 편집형 칸 확정 훅
             //   (`onSelectionChanging()`) 앞에서 화면에 그려진 문서를 한 번 잡아 해석 기준으로 쓴다(EditorInputLayer
-            //   `@param documentProvider` KDoc 의 예외). 그 형태(`val basis = documentProvider()` 바로 뒤 훅 호출)만 뺀다.
-            .filterNot { it == BASIS_CAPTURE }
-        val basisCaptures = Regex(Regex.escape(BASIS_CAPTURE)).findAll(source).count()
+            //   `@param documentProvider` KDoc 의 예외). 다중 tap 은 사슬 첫 tap 이 잡은 문서가 있으면 그 문서를 잇는다.
+            //   그 형태(`val basis = documentProvider()` · `val basis = textSession.chainBasis ?: documentProvider()` 바로 뒤
+            //   훅 호출)만 뺀다.
+            .filterNot { BASIS_CAPTURE.matches(it) }
+        val basisCaptures = BASIS_CAPTURE.findAll(source).count()
         assertWithMessage(
-            "해석 기준 포착(`$BASIS_CAPTURE`)은 한 번의 텍스트 조작 네 갈래(tap · 해제 tap · long-press · 다중 tap)에 하나씩이다"
+            "해석 기준 포착(`${BASIS_CAPTURE.pattern}`)은 한 번의 텍스트 조작 네 갈래(tap · 해제 tap · long-press · 다중 tap)에 하나씩이다"
         ).that(basisCaptures).isEqualTo(BASIS_CAPTURE_COUNT)
-        val basisCapturesBeforeHook = Regex(Regex.escape(BASIS_CAPTURE) + """\s*\n\s*(?://[^\n]*\n\s*)*onSelectionChanging\(\)""")
+        val basisCapturesBeforeHook = Regex(BASIS_CAPTURE.pattern + """\s*\n\s*(?://[^\n]*\n\s*)*onSelectionChanging\(\)""")
             .findAll(source).count()
         assertWithMessage(
-            "해석 기준 포착(`$BASIS_CAPTURE`)은 편집형 칸 확정 훅 바로 앞에만 둔다 — 포착 수와 훅 앞 포착 수가 다르다"
+            "해석 기준 포착(`${BASIS_CAPTURE.pattern}`)은 편집형 칸 확정 훅 바로 앞에만 둔다 — 포착 수와 훅 앞 포착 수가 다르다"
         ).that(basisCapturesBeforeHook).isEqualTo(basisCaptures)
+        assertWithMessage("다중 tap 은 사슬 첫 tap 이 잡은 해석 기준 문서를 잇는다 — 사슬 기준 포착이 한 곳이어야 한다")
+            .that(Regex(Regex.escape("val basis = textSession.chainBasis ?: documentProvider()")).findAll(source).count())
+            .isEqualTo(1)
         assertWithMessage(
             "D1=B 회귀 — documentProvider() (또는 그 파생·체이닝 결과)를 지역 변수로 고정했다. " +
                 "지역 고정은 값형 파라미터와 동일한 stale 을 되살린다 — 역참조는 leaf 인자 " +
@@ -228,8 +233,11 @@ class ProviderFreshnessUnitGuardTest : BaseTest() {
     }
 
     private companion object {
-        /** 한 번의 텍스트 조작이 편집형 칸 확정 훅 앞에서 해석 기준 문서를 잡는 형태 — 지역 고정 금지의 문서화된 예외. */
-        const val BASIS_CAPTURE = "val basis = documentProvider()"
+        /**
+         * 한 번의 텍스트 조작이 편집형 칸 확정 훅 앞에서 해석 기준 문서를 잡는 형태 — 지역 고정 금지의 문서화된 예외.
+         * 다중 tap 은 사슬 첫 tap 이 잡은 문서(`textSession.chainBasis`)가 있으면 그것을 잇는다.
+         */
+        val BASIS_CAPTURE = Regex("""val basis = (?:textSession\.chainBasis \?: )?documentProvider\(\)""")
 
         /** [BASIS_CAPTURE] 를 두는 실행 갈래 수 — tap · 해제 tap · long-press · 다중 tap. */
         const val BASIS_CAPTURE_COUNT = 4
