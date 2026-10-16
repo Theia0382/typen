@@ -67,7 +67,7 @@ graph TB
         HandwritingRenderer["handwriting/rendering/HandwritingRenderer.kt<br/>영구 stroke 렌더러"]
         StrokeRenderer["rendering/StrokeRenderer.kt<br/>sub-renderer interface"]
         StrokePathGenerator["rendering/StrokePathGenerator.kt<br/>Path 생성기"]
-        BrushPathBuilder["compose/screens/layers/BrushPathBuilder.kt<br/>Path/Paint 산출 SSoT"]
+        BrushPathBuilder["handwriting/rendering/BrushPathBuilder.kt<br/>Path/Paint 산출 SSoT"]
         InkPreviewLayer["compose/screens/layers/InkPreviewLayer.kt<br/>실시간 preview + ERASER 커서"]
         EraserCursorDefaults["compose/screens/layers/EraserCursorDefaults.kt<br/>ERASER 커서 스타일 상수"]
     end
@@ -644,7 +644,7 @@ cubicTo(CP1, CP2, to)
 
 ### 5.4 BrushPathBuilder [목표 설계]
 
-**패키지**: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/`
+**패키지**: `app/src/main/java/com/starpiece/docunote/presentation/handwriting/rendering/` — 영구 렌더러(`HandwritingRenderer`) 옆. 화면 레이어(InkPreviewLayer · 되돌림 강조)가 이 패키지를 import 하는 방향이며, 렌더 경로는 화면 레이어 패키지를 참조하지 않는다.
 
 실시간 preview (InkPreviewLayer)와 영구 stroke (HandwritingRenderer)의 Path/Paint 산출 **단일 SSoT**. 되돌림 강조의 획 글로우([Renderer Spec](/Specs/renderer/docunote-renderer-spec) §23.4)도 `buildPath` 의 Path 를 그대로 재사용하며, 그 Paint(글로우 폭·색·끝단)는 강조 Layer 가 따로 구성합니다.
 
@@ -680,7 +680,7 @@ internal object BrushPathBuilder
 
 alpha 값 정의: §2.5 표.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/BrushPathBuilder.kt:configureLivePaint`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/handwriting/rendering/BrushPathBuilder.kt:configureLivePaint`
 
 ### 5.5 InkPreviewLayer [목표 설계]
 
@@ -814,15 +814,9 @@ emu = CoordinateSystem.pixelToEMU(pixel: Float, dpi: Float)
 
 ### 7.1 ViewModelModule 등록 [목표 설계]
 
-**HandwritingRenderer Factory**:
+**HandwritingRenderer**: DI 정의가 없다. 렌더 스택 조립 함수(`RenderStackAssembler` — [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §11.10)가 스택마다 `HandwritingRenderer()` 를 만들어 페이지 렌더러의 `strokeRenderer` 로 넘긴다 — 편집 화면 · PDF · 썸네일 공통. dpi 는 생성 인자가 아니라 렌더 시점의 매체 문맥에서 읽는다.
 
-```kotlin
-factory {
-    HandwritingRenderer()
-}
-```
-
-dpi 는 생성 인자가 아니라 렌더 시점의 매체 문맥에서 읽는다. EditorDependencies scope 안에서 `get()`으로 생성되며, `StrokeRenderer` interface로 cast되어 PageRenderer에 주입됩니다.
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/assembly/RenderStackAssembler.kt:assemble`
 
 **HandwritingViewModel viewModel 등록**:
 
@@ -834,24 +828,23 @@ viewModel { (editorViewModel: EditorViewModel) ->
 
 EditorScreen에서 `koinViewModel<HandwritingViewModel>(parameters = { parametersOf(editorViewModel) })`로 산출됩니다.
 
-### 7.2 EditorDependencies 내부 wiring [목표 설계]
+### 7.2 렌더 스택 조립 안의 결선 [목표 설계]
 
 ```kotlin
-// EditorDependencies scoped 안에서:
-val handwritingRenderer: HandwritingRenderer = get()
+// RenderStackAssembler.assemble 안에서 (재-layout 뒤):
+val handwritingRenderer = HandwritingRenderer()
 
-// PageRenderer 조립:
-val pageRenderer: PageRenderer = get {
-    parametersOf(
-        layoutEngine,
-        textRenderer,
-        handwritingRenderer as V2StrokeRenderer,  // interface cast
-        shapeRendererInstance as ShapeRenderer,
-        imageRendererInstance as ImageRenderer,
-        backgroundRenderer
-    )
-}
+val pageRenderer = DefaultPageRenderer(
+    layoutEngine = layoutEngine,
+    textRenderer = textRenderer,
+    strokeRenderer = handwritingRenderer,
+    shapeRenderer = shapeRenderer,
+    imageRenderer = imageRenderer,
+    backgroundRenderer = backgroundRenderer,
+)
 ```
+
+편집 스코프의 공유 의존 묶음(`EditorDependencies`)은 손글씨 렌더러를 담지 않는다 — 손글씨는 파이프라인 안에서만 그려지고, 실시간 preview 는 같은 `BrushPathBuilder` 로 따로 그린다(§5.5).
 
 **DPI 정합**: 렌더 시점 매체 문맥의 `dpi` 하나 → HandwritingRenderer 가 그 dpi 의 StrokePathGenerator 로 경로를, BrushPathBuilder 가 같은 dpi 로 Paint 를 만든다. 화면 매체의 dpi 는 콘텐츠 캔버스가 `DpiConstants.densityToDpi` 로 산출한다.
 
@@ -866,11 +859,10 @@ graph TD
     HVM -->|parametersOf 주입| EVM
 
     ES --> ED["EditorDependencies<br/>(Editor scope)"]
-    ED --> HR["HandwritingRenderer<br/>(factory)"]
+    ED --> RSA["RenderStackAssembler.assemble<br/>(렌더 스택 조립)"]
+    RSA --> PR["PageRenderer<br/>(DefaultPageRenderer)"]
+    PR -->|strokeRenderer| HR["HandwritingRenderer<br/>(조립마다 생성)"]
     HR --> SPG["StrokePathGenerator<br/>(매체 문맥 dpi 로 내부 생성)"]
-
-    ED --> PR["PageRenderer<br/>(DefaultPageRenderer)"]
-    PR -->|StrokeRenderer = HandwritingRenderer<br/>interface cast| HR
 ```
 
 ---
@@ -950,7 +942,8 @@ graph TD
 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/StrokeRenderer.kt` | 손글씨 sub-renderer interface (§5.1) |
 | `app/src/main/java/com/starpiece/docunote/presentation/handwriting/rendering/HandwritingRenderer.kt` | `StrokeRenderer` 표준 구현체 (§5.2) |
 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/StrokePathGenerator.kt` | Catmull-Rom + variable-width outline Path 생성 (§5.3) |
-| `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/BrushPathBuilder.kt` | Path/Paint 산출 단일 SSoT (§5.4) |
+| `app/src/main/java/com/starpiece/docunote/presentation/handwriting/rendering/BrushPathBuilder.kt` | Path/Paint 산출 단일 SSoT (§5.4) |
 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/InkPreviewLayer.kt` | 실시간 preview + ERASER 커서 (§5.5) |
 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EraserCursorDefaults.kt` | ERASER 커서 스타일 상수 (§5.6) |
-| `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt` | HandwritingRenderer / HandwritingViewModel DI 등록 (§7) |
+| `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt` | HandwritingViewModel DI 등록 (§7) |
+| `app/src/main/java/com/starpiece/docunote/presentation/rendering/assembly/RenderStackAssembler.kt` | HandwritingRenderer 를 만드는 렌더 스택 조립 (§7) |

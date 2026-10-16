@@ -41,7 +41,7 @@
 
 ### 1.2 경계와 범위 밖 [계약]
 
-**본 문서가 소유하는 것**: 출력 포트의 계약(§2.1), 내보내기마다 조립하는 격리 스택과 그 렌더 대상(§3), 페이지 박스 산출과 EMU → point 변환(§3), PDF 생성 시퀀스(§4), 스레드 · 실패 · 취소 · 자원 처분(§5), 두 진입점이 넘기는 입력의 의미(§3).
+**본 문서가 소유하는 것**: 출력 포트의 계약(§2.1), 내보내기마다 조립하는 격리 스택과 그 렌더 대상(§3), 페이지 박스 산출(§3), PDF 생성 시퀀스(§4), 스레드 · 실패 · 취소 · 자원 처분(§5), 두 진입점이 넘기는 입력의 의미(§3).
 
 **렌더링 자체와 입력 준비는 정본으로 위임한다.**
 
@@ -56,7 +56,7 @@
 | Editor 진입점의 저장 위치 선택 · 출력 스트림 개폐 · 결과 표출 | [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §9.5 · §18.3 |
 | Library 진입점의 항목 조회 · 문서 로드 · 저장 위치 선택 · 결과 표출 | [Library Spec](/Specs/library/docunote-library-spec) §8.2 · §11.4 |
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/export/PdfRenderingStackFactory.kt:create` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipeline.kt:renderPage` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/BodyResolution.kt:renderPagesScoped`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/assembly/RenderStackAssembler.kt:assembleIsolated` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipeline.kt:renderPage` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/BodyResolution.kt:renderPagesScoped`
 
 ### 1.3 종단 시나리오 [계약]
 
@@ -66,13 +66,13 @@
 sequenceDiagram
     participant C as 진입점 (Library · Editor)
     participant X as PdfExporterImpl
-    participant F as PdfRenderingStackFactory
+    participant F as RenderStackAssembler (격리 조립)
     participant L as LayoutEngine (스택 전용)
     participant P as RenderingPipeline (스택 전용)
     participant D as 플랫폼 PDF 문서
     C->>X: export(document, bodies, output)
     X->>X: IO 디스패처로 전환 · PDF 문서 생성 · 빈 문서 거부
-    X->>F: create(document)
+    X->>F: assembleIsolated(document)
     F->>L: layoutDocument(document) — 렌더러 조립 전 재-layout
     F-->>X: 스택 (파이프라인 · 재-layout 문서 …)
     loop 재-layout 문서의 페이지마다 (리스트 순서 — renderPagesScoped)
@@ -88,7 +88,7 @@ sequenceDiagram
     Note over C: 출력 스트림을 여닫고 결과를 표출하는 것은 호출하는 쪽이다
 ```
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/export/PdfExporterImpl.kt:export` · `app/src/main/java/com/starpiece/docunote/presentation/export/PdfRenderingStackFactory.kt:create` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:layoutDocument` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/BodyResolution.kt:renderPagesScoped` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipeline.kt:renderPage`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/export/PdfExporterImpl.kt:export` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/assembly/RenderStackAssembler.kt:assembleIsolated` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:layoutDocument` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/BodyResolution.kt:renderPagesScoped` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipeline.kt:renderPage`
 
 ---
 
@@ -98,15 +98,14 @@ sequenceDiagram
 
 ### 2.1 Inbound — 제공하는 API [계약]
 
-포트의 소비자는 Library 저장소 구현과 SAF 결선 컴포넌트(Editor 의 PDF 내보내기 — [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §8 · §9.5) 둘이다. 구현은 DI 가 앱 수명 단일 인스턴스로 결선하며(스택 팩토리도 단일 인스턴스), 상태를 갖지 않아 호출마다 독립이다(§3 INV-EX1).
+포트의 소비자는 Library 저장소 구현과 SAF 결선 컴포넌트(Editor 의 PDF 내보내기 — [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §8 · §9.5) 둘이다. 구현은 DI 가 앱 수명 단일 인스턴스로 결선하며(렌더 스택 조립 함수도 단일 인스턴스), 상태를 갖지 않아 호출마다 독립이다(§3 INV-EX1).
 
 | API | 계약 요약 | 코드 대응 |
 |---|---|---|
 | `PdfExporter.export(document, bodies, output)` (suspend) | 문서를 PDF 로 `output` 에 기록한다. `bodies` 는 그 문서의 원본 조회(문서와 한 쌍인 본문 저장소 — Library 는 단발 연산으로 연 문서의 저장소, Editor 는 편집 ViewModel 이 넘긴 본문 저장소 보유 — 내보내기가 끝나면 결선 컴포넌트가 닫는다)다. 내보내기는 페이지마다 그 페이지 원본만 확보해 그린다 — 원본을 남기지 않는 단발 연산 저장소로 부르면 원본 메모리가 한 페이지분이다(§4). 성공은 `Result.success(Unit)`, 취소가 아닌 실패는 `Result.failure(원인)` 으로 돌려주고 던지지 않는다(§5.2). 취소는 결과가 아니라 코루틴 취소 예외로 전파된다(§5.3). `output` 을 닫지 않는다 — 스트림을 연 쪽이 닫는다(§5.4) | `app/src/main/java/com/starpiece/docunote/domain/export/PdfExporter.kt:export` · `app/src/main/java/com/starpiece/docunote/presentation/export/PdfExporterImpl.kt:export` |
 | `PdfFormat.MIME_TYPE` · `PdfFormat.EXTENSION_WITH_DOT` | 문서 생성 선택기 계약의 MIME `application/pdf` 와 제안 파일명 접미 `.pdf` — 두 진입점의 선택기 결선이 쓴다 | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfFormat.kt:MIME_TYPE` · `app/src/main/java/com/starpiece/docunote/presentation/export/PdfFormat.kt:EXTENSION_WITH_DOT` |
-| `PdfFormat.EXTENSION` | 점 없는 확장자 `pdf` — 생산 코드 소비자가 없다 | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfFormat.kt:EXTENSION` |
-| `PdfFormat.emuToPoint(emu)` | EMU → PDF point 정수 버림 변환(§3 INV-EX5) — [Overview](/Overview) §5.2 가 이 변환의 유일 권위로 지정한다 | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfFormat.kt:emuToPoint` |
-| `PdfRenderingStackFactory.PDF_DPI` | PDF 래스터 DPI 72 — [Overview](/Overview) §5.2 와 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §8.2 가 권위 심볼로 지목한다(§3 INV-EX3) | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfRenderingStackFactory.kt:PDF_DPI` |
+| `PdfFormat.pageBoxPoint(emu)` | 페이지 실효 치수 한 변(EMU) → PDF 페이지 박스의 정수 point — 가장 가까운 정수, 정확히 .5 는 올림(§3 INV-EX7). 환산은 `CoordinateSystem.emuToPointRounded` 에 위임하고, 결과가 `Int` 를 넘으면 잘린 값 대신 실패한다 — [Overview](/Overview) §5.2 가 PDF 페이지 박스의 권위로 지정한다 | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfFormat.kt:pageBoxPoint` |
+| `PdfFormat.RASTER_DPI` | PDF 래스터 DPI 72 — [Overview](/Overview) §5.2 와 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §8.2 가 권위 심볼로 지목한다(§3 INV-EX3) | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfFormat.kt:RASTER_DPI` |
 
 DI 결선: `app/src/main/java/com/starpiece/docunote/di/PresentationModule.kt:presentationModule`
 
@@ -116,13 +115,10 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/PresentationModule.kt:pr
 |---|---|---|
 | 페이지 렌더 진입점 `renderPage(canvas, document, page, mediaContext)` · 표준 구현 `RenderingPipelineImpl` · 페이지 합성 `DefaultPageRenderer` | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §3 · §4 · §11.10 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipeline.kt:renderPage` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipelineImpl.kt:RenderingPipelineImpl` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/DefaultPageRenderer.kt:DefaultPageRenderer` |
 | 매체 파라미터 `RenderMediaContext` · 매체 종류 `RenderTarget` · 색 공간 힌트 `ColorSpaceHint` | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §3.2 · §11.4 · §11.5 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderMediaContext.kt:RenderMediaContext` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderTarget.kt:RenderTarget` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ColorSpaceHint.kt:ColorSpaceHint` |
-| sub-renderer 5종 — 텍스트 `TextRendererImpl` · 배경 `BackgroundRendererImpl` · 손글씨 `HandwritingRenderer` · 도형 `ShapeRendererImpl` · 이미지 `ImageRendererImpl` | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §5 · [Handwriting Spec](/Specs/handwriting/docunote-handwriting-spec) · [Shape Spec](/Specs/shape/docunote-shape-spec) · [Image Spec](/Specs/image/docunote-image-spec) §5.2 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/TextRendererImpl.kt:TextRendererImpl` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/BackgroundRendererImpl.kt:BackgroundRendererImpl` · `app/src/main/java/com/starpiece/docunote/presentation/handwriting/rendering/HandwritingRenderer.kt:HandwritingRenderer` · `app/src/main/java/com/starpiece/docunote/presentation/shape/rendering/ShapeRendererImpl.kt:ShapeRendererImpl` · `app/src/main/java/com/starpiece/docunote/presentation/image/rendering/ImageRendererImpl.kt:ImageRendererImpl` |
-| 문서 전체 재-layout `layoutDocument` · 구현 `LayoutEngineImpl` · 측정 어댑터 `AndroidTextMeasurement` · `AndroidLineBreaker` | [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §13.1 · §13.3 · §13.4 · §13.5 | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:layoutDocument` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:LayoutEngineImpl` · `app/src/main/java/com/starpiece/docunote/presentation/layout/AndroidTextMeasurement.kt:AndroidTextMeasurement` · `app/src/main/java/com/starpiece/docunote/presentation/layout/AndroidLineBreaker.kt:AndroidLineBreaker` |
-| 텍스트 Paint 풀 `PaintPool.measurement` · `PaintPool.raster` · 폰트 해석 `FontResolver` | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §9.1 · §9.2 | `app/src/main/java/com/starpiece/docunote/presentation/layout/PaintPool.kt:measurement` · `app/src/main/java/com/starpiece/docunote/presentation/layout/PaintPool.kt:raster` · `app/src/main/java/com/starpiece/docunote/presentation/layout/FontResolver.kt:FontResolver` |
+| 렌더 스택 조립 함수 `RenderStackAssembler.assembleIsolated` · 조립 산출 `RenderStack`(재-layout 문서 · 파이프라인 · 레이아웃 엔진 …) — 측정 사슬 · 재-layout · sub-renderer 5종 · 페이지 렌더러 · 파이프라인을 한 구성으로 엮는다 | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §11.10 · §12.2 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/assembly/RenderStackAssembler.kt:assembleIsolated` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/assembly/RenderStackAssembler.kt:RenderStack` |
 | 원본 조회 `BodyLookup` (획 점 · 이미지 원본 — 원본 키로 찾는다) | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12.4 | `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyLookup.kt:BodyLookup` |
 | 페이지 단위 원본 확보 `pageScopedBodies` · 페이지 루프 `renderPagesScoped` (원본으로만 그리는 매체) | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §26 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/BodyResolution.kt:pageScopedBodies` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/BodyResolution.kt:renderPagesScoped` |
-| 비트맵 캐시 `ImageBitmapCache` | [Image Spec](/Specs/image/docunote-image-spec) §13 · §5.3 | `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache` |
-| EMU ↔ point 상수 `EMU_PER_PT` | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.13.6 · [Overview](/Overview) §5.2 | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:EMU_PER_PT` |
+| EMU → 정수 point 반올림 환산 `CoordinateSystem.emuToPointRounded` (상수 `EMU_PER_PT`) | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.13.6 · [Overview](/Overview) §5.2 | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:emuToPointRounded` · `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:EMU_PER_PT` |
 | 문서 모델 — 문서 `Document` 의 페이지 리스트 · 페이지 `Page` · 실효 치수 `PageSize` | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.1 · §3.2 · §3.10 | `app/src/main/java/com/starpiece/docunote/domain/document/model/Document.kt:pages` · `app/src/main/java/com/starpiece/docunote/domain/document/model/Page.kt:Page` · `app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt:PageSize` |
 
 ---
@@ -131,16 +127,17 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/PresentationModule.kt:pr
 
 | ID | 규칙 | 코드 대응 |
 |---|---|---|
-| INV-EX1 | **내보내기 한 번마다 렌더 스택을 새로 조립한다.** 측정 Paint 풀, 측정 어댑터 2종(텍스트 측정 · 줄바꿈), LayoutEngine, sub-renderer 5종(텍스트 renderer 가 매체 문맥 dpi 로 만드는 래스터 Paint 풀 포함), 이미지 비트맵 캐시, 페이지 렌더러, 파이프라인이 호출마다 새 인스턴스다. 호출 사이에 공유되는 것은 DI 가 팩토리에 주입한 폰트 해석기 하나뿐이며, Editor 편집 세션의 렌더 · 레이아웃 인스턴스는 쓰지 않는다 | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfRenderingStackFactory.kt:create` · `app/src/test/java/com/starpiece/docunote/presentation/export/PdfRenderingStackFactoryTest.kt:PRSF1_createReturnsIsolatedInstancesPerCall` |
-| INV-EX2 | **렌더 대상은 스택이 재-layout 한 문서 하나다.** 팩토리는 sub-renderer 를 조립하기 전에 인자 문서를 스택 자신의 LayoutEngine 으로 `layoutDocument` 하고, 그 산출을 스택의 `document` 로 실어 돌려준다. 포트 구현은 이 문서만 렌더한다 — 인자 문서에 저장된 line 경계 · `flowRange` 는 재-layout 의 입력일 뿐 그대로 그려지지 않는다([ADR-0038](/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅), [Overview](/Overview) §5.2 렌더·install 대상 문서 산출 행) | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfRenderingStackFactory.kt:create` · `app/src/main/java/com/starpiece/docunote/presentation/export/PdfRenderingStack.kt:document` · `app/src/test/java/com/starpiece/docunote/presentation/export/PdfRenderingStackFactoryRelayoutGuardTest.kt:XP1_createReturnsLaidOutDocumentAsSoleRenderTarget` |
-| INV-EX3 | **래스터 DPI 는 `PDF_DPI`(72) 한 상수에서 파생한다.** 포트 구현이 이 값을 매체 파라미터의 `dpi` 에 싣고, sub-renderer 는 dpi 를 생성 인자로 받지 않고 렌더마다 그 매체 파라미터에서 읽는다 — 텍스트 renderer 의 래스터 Paint 풀도 그 dpi 로 만든다([ADR-0255](/Decisions/ADR-0255-렌더경로의dpi는매체문맥하나에서읽고렌더러는dpi를생성인자로받지않는다)). 측정 격자는 이 값에서 파생하지 않는다 — 측정 Paint 풀은 측정 정준 DPI 로 고정되며, 둘은 값이 같을 뿐 서로 다른 권위다([ADR-0123](/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리)). 값과 정의 위치의 정본은 [Overview](/Overview) §5.2 · [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §8.2 | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfRenderingStackFactory.kt:PDF_DPI` · `app/src/main/java/com/starpiece/docunote/presentation/export/PdfExporterImpl.kt:export` · `app/src/test/java/com/starpiece/docunote/presentation/rendering/RendererMediaContextDpiTest.kt:RendererMediaContextDpiTest` |
-| INV-EX4 | **페이지 박스는 페이지마다 그 페이지의 실효 치수로 산출한다.** 폭 · 높이는 그 페이지 `pageSettings.pageSize` 의 `widthEmu` · `heightEmu` 원값이며, 방향은 두 값의 대소에서 파생될 뿐 교환하지 않는다(가로 A4 는 841 × 595 pt). EphemeralPage 의 페이지 설정은 부모 PermanentPage 의 사본이라([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §5.4) 부모와 같은 박스를 얻는다. 한 문서 안에서 페이지마다 용지가 달라도 PDF 페이지마다 제 박스를 갖는다 | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfExporterImpl.kt:pdfPageSizePt` · `app/src/test/java/com/starpiece/docunote/presentation/export/PdfExporterPageSizeTest.kt:ephemeralPageWithA5ParentPageSettingsYields419By595Points` · `app/src/test/java/com/starpiece/docunote/presentation/export/PdfExporterWiringSourceGateTest.kt:pageInfoBuilderIsWiredToPdfPageSizePt` |
-| INV-EX5 | **EMU → point 변환은 12,700 으로 나눈 정수 버림이다.** 실효 치수(Long)를 Int 로 좁힌 뒤 나누며 반올림하지 않는다. 12,700 의 배수가 아닌 치수는 1pt 미만을 버려 A4 세로는 595 × 841 pt(실효 치수 595.28 × 841.89 pt), A5 세로는 419 × 595 pt 박스가 된다. 렌더는 같은 치수를 72 DPI 로 실수 환산해 그리므로([Renderer Spec](/Specs/renderer/docunote-renderer-spec) §8.1) 박스는 렌더 좌표의 페이지 extent 보다 1pt 미만 작을 수 있고, 그 차이만큼의 오른쪽 · 아래 띠는 박스 밖에 놓인다 | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfFormat.kt:emuToPoint` · `app/src/test/java/com/starpiece/docunote/presentation/export/PdfExporterPageSizeTest.kt:a4PermanentPageYields595By841Points` |
+| INV-EX1 | **내보내기 한 번마다 렌더 스택을 새로 조립한다.** 조립은 Rendering 모듈의 조립 함수가 맡는다 — 포트 구현이 격리 조립(`assembleIsolated`)을 부르면 측정 Paint 풀, 측정 어댑터 2종(텍스트 측정 · 줄바꿈), LayoutEngine, sub-renderer 5종(텍스트 renderer 가 매체 문맥 dpi 로 만드는 래스터 Paint 풀 포함), 이미지 비트맵 캐시, 페이지 렌더러, 파이프라인이 호출마다 새 인스턴스다. 구성은 편집 화면 · 썸네일과 같은 조립 하나라 매체마다 갈리지 않는다([ADR-0262](/Decisions/ADR-0262-렌더스택조립은Rendering모듈의조립함수하나가맡고매체차이는이미지비트맵캐시인자로만표현한다)). 호출 사이에 공유되는 것은 DI 가 조립 함수에 주입한 폰트 해석기와 로거뿐이며, Editor 편집 세션의 렌더 · 레이아웃 인스턴스와 비트맵 캐시는 쓰지 않는다 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/assembly/RenderStackAssembler.kt:assembleIsolated` · `app/src/test/java/com/starpiece/docunote/presentation/rendering/assembly/RenderStackAssemblerTest.kt:RenderStackAssemblerTest` |
+| INV-EX2 | **렌더 대상은 스택이 재-layout 한 문서 하나다.** 조립 함수는 sub-renderer 를 만들기 전에 인자 문서를 스택 자신의 LayoutEngine 으로 `layoutDocument` 하고, 그 산출을 스택의 `document` 로 실어 돌려준다. 포트 구현은 이 문서만 렌더한다 — 인자 문서에 저장된 line 경계 · `flowRange` 는 재-layout 의 입력일 뿐 그대로 그려지지 않는다([ADR-0038](/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅), [Overview](/Overview) §5.2 렌더·install 대상 문서 산출 행) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/assembly/RenderStackAssembler.kt:assemble` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/assembly/RenderStackAssembler.kt:RenderStack` · `app/src/test/java/com/starpiece/docunote/presentation/rendering/assembly/RenderStackAssemblerRelayoutGuardTest.kt:XP1_assembleIsolatedReturnsLaidOutDocumentAsSoleRenderTarget` |
+| INV-EX3 | **래스터 DPI 는 `PdfFormat.RASTER_DPI`(72) 한 상수에서 파생한다.** 포트 구현이 이 값을 매체 파라미터의 `dpi` 에 싣고, sub-renderer 는 dpi 를 생성 인자로 받지 않고 렌더마다 그 매체 파라미터에서 읽는다 — 텍스트 renderer 의 래스터 Paint 풀도 그 dpi 로 만든다([ADR-0255](/Decisions/ADR-0255-렌더경로의dpi는매체문맥하나에서읽고렌더러는dpi를생성인자로받지않는다)). 측정 격자는 이 값에서 파생하지 않는다 — 측정 Paint 풀은 측정 정준 DPI 로 고정되며, 둘은 값이 같을 뿐 서로 다른 권위다([ADR-0123](/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리)). 값과 정의 위치의 정본은 [Overview](/Overview) §5.2 · [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §8.2 | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfFormat.kt:RASTER_DPI` · `app/src/main/java/com/starpiece/docunote/presentation/export/PdfExporterImpl.kt:export` · `app/src/test/java/com/starpiece/docunote/presentation/rendering/RendererMediaContextDpiTest.kt:RendererMediaContextDpiTest` |
+| INV-EX4 | **페이지 박스는 페이지마다 그 페이지의 실효 치수로 산출한다.** 폭 · 높이는 그 페이지 `pageSettings.pageSize` 의 `widthEmu` · `heightEmu` 원값이며, 방향은 두 값의 대소에서 파생될 뿐 교환하지 않는다(가로 A4 는 842 × 595 pt — 정수로 맞추는 규칙은 INV-EX7). EphemeralPage 의 페이지 설정은 부모 PermanentPage 의 사본이라([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §5.4) 부모와 같은 박스를 얻는다. 한 문서 안에서 페이지마다 용지가 달라도 PDF 페이지마다 제 박스를 갖는다 | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfExporterImpl.kt:pdfPageSizePt` · `app/src/test/java/com/starpiece/docunote/presentation/export/PdfExporterPageSizeTest.kt:ephemeralPageWithA5ParentPageSettingsYields420By595Points` · `app/src/test/java/com/starpiece/docunote/presentation/export/PdfExporterWiringSourceGateTest.kt:pageInfoBuilderIsWiredToPdfPageSizePt` |
+| INV-EX5 | **(폐지 — INV-EX7 로 대체)** **EMU → point 변환은 12,700 으로 나눈 정수 버림이다.** 실효 치수(Long)를 Int 로 좁힌 뒤 나누며 반올림하지 않는다. 12,700 의 배수가 아닌 치수는 1pt 미만을 버려 A4 세로는 595 × 841 pt(실효 치수 595.28 × 841.89 pt), A5 세로는 419 × 595 pt 박스가 된다. 렌더는 같은 치수를 72 DPI 로 실수 환산해 그리므로([Renderer Spec](/Specs/renderer/docunote-renderer-spec) §8.1) 박스는 렌더 좌표의 페이지 extent 보다 1pt 미만 작을 수 있고, 그 차이만큼의 오른쪽 · 아래 띠는 박스 밖에 놓인다 | — |
 | INV-EX6 | **두 진입점은 서로 다른 시점의 문서를 넘긴다.** Library 진입점은 항목의 저장 파일을 그 시점에 로드한 문서(디스크에 저장된 본문)를, Editor 진입점은 문서 생성 선택기가 결과를 돌려준 순간의 편집 문서(저장되지 않은 편집 포함)를 넘긴다. 포트는 두 입력을 구분하지 않는다 — 어느 쪽이든 INV-EX2 의 재-layout 을 거쳐 같은 방식으로 렌더한다 | `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:exportToPdfStream` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorContent` |
+| INV-EX7 | **페이지 박스는 실효 치수를 정수 point 로 반올림한 값이다.** 플랫폼 PDF 문서는 페이지 폭 · 높이를 정수 point 로만 받으므로, 실효 치수(EMU)를 가장 가까운 정수 point 로 맞춘다 — 정확히 .5 는 올린다. 환산은 Float 를 거치지 않는 정수 산식(`(emu + 6,350) / 12,700`)이고 결과가 `Int` 를 넘으면 잘린 박스 대신 실패한다. A4 세로 595 × 842 pt(실효 595.2756 × 841.8898), A5 세로 420 × 595, B5 세로 499 × 709, Letter 612 × 792(정수) 다. 렌더는 같은 치수를 72 DPI 로 실수 환산해 그리므로([Renderer Spec](/Specs/renderer/docunote-renderer-spec) §8.1) 박스와 렌더 extent 는 한 변에서 0.5 pt 이하로 어긋난다 — 소수부가 0.5 미만인 변(A4 폭)은 그만큼 박스 밖으로 잘리고, 0.5 이상인 변(A4 높이)은 박스가 (1 − 소수부)만큼 커져 문서가 칠하지 않는 띠가 남는다(뷰어 · 인쇄에서는 용지색). [ADR-0263](/Decisions/ADR-0263-PDF페이지박스는실효치수를정수반올림한pt다) | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfFormat.kt:pageBoxPoint` · `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:emuToPointRounded` · `app/src/test/java/com/starpiece/docunote/presentation/export/PdfExporterPageSizeTest.kt:a4PermanentPageYields595By842Points` · `app/src/test/java/com/starpiece/docunote/domain/layout/CoordinateSystemTest.kt:CoordinateSystemTest` |
 
-**스택 조립 경로의 자리**: 같은 렌더 그래프가 화면(DI) · PDF · 썸네일에서 각자 조립된다 — PDF 스택은 이 모듈의 팩토리가 직접 조립하며 화면 조립과 코드를 공유하지 않는다. 세 조립의 줄바꿈 사슬이 같은 line 경계를 내는지는 세 조립을 실제로 만들어 비교하는 가드가 지키고, sub-renderer 구성의 동등성을 단언하는 가드는 없다.
+**스택 조립 경로의 자리**: 같은 렌더 그래프를 화면 · PDF · 썸네일 모두 Rendering 모듈의 조립 함수 하나로 만든다 — PDF 는 그 격리 조립을 부르고, 편집 화면만 앱 수명 비트맵 캐시를 넘긴다([ADR-0262](/Decisions/ADR-0262-렌더스택조립은Rendering모듈의조립함수하나가맡고매체차이는이미지비트맵캐시인자로만표현한다)). 렌더 부품을 생성하는 생산 파일이 조립 함수 파일 하나뿐이고 세 매체가 그 조립을 부르는지는 소스 게이트가 지키며, 세 매체의 줄바꿈 사슬이 같은 line 경계를 내는지는 실제 조립으로 비교하는 가드가 지킨다.
 
-코드 대응: `app/src/test/java/com/starpiece/docunote/di/CrossMediaLayoutChainGuardTest.kt:screenPdfThumbnailChainsAgreeOnLineBoundaries`
+코드 대응: `app/src/test/java/com/starpiece/docunote/presentation/rendering/assembly/RenderStackAssemblySourceGateTest.kt:RenderStackAssemblySourceGateTest` · `app/src/test/java/com/starpiece/docunote/di/CrossMediaLayoutChainGuardTest.kt:screenPdfThumbnailChainsAgreeOnLineBoundaries`
 
 ---
 
@@ -152,10 +149,10 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/PresentationModule.kt:pr
 
 1. **PDF 문서 생성** — 플랫폼 PDF 문서를 만든다. 이후 어느 단계에서 실패해도 6단계의 닫기가 실행된다.
 2. **빈 문서 거부** — 입력 문서의 페이지 리스트가 비어 있으면 `require` 실패(IllegalArgumentException)로 끝난다(§5.2).
-3. **스택 조립** — §3 INV-EX1 · INV-EX2. 재-layout 이 여기서 일어나며, 렌더 대상은 이후 스택의 재-layout 문서다.
-4. **페이지 순회** — 매체 파라미터(target `Pdf`, dpi `PDF_DPI`, 원본 조회 `bodies`, 부분 재렌더 영역 없음, 색 공간 힌트 sRGB — 의미는 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §3.2 · §6.2)를 만들고, 페이지 루프(`renderPagesScoped`)로 재-layout 문서의 페이지 리스트를 순서대로 한 번씩 돌며 페이지마다:
+3. **스택 조립** — 조립 함수의 격리 조립(§3 INV-EX1 · INV-EX2). 재-layout 이 여기서 일어나며, 렌더 대상은 이후 스택의 재-layout 문서다.
+4. **페이지 순회** — 매체 파라미터(target `Pdf`, dpi `PdfFormat.RASTER_DPI`, 원본 조회 `bodies`, 부분 재렌더 영역 없음, 색 공간 힌트 sRGB — 의미는 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §3.2 · §6.2)를 만들고, 페이지 루프(`renderPagesScoped`)로 재-layout 문서의 페이지 리스트를 순서대로 한 번씩 돌며 페이지마다:
    - **원본 확보** — 그 페이지의 획 · 이미지 원본을 원본 조회에서 `require` 해 쥔 페이지 단위 조회를 만든다(그 페이지 밖의 키는 보이지 않는다). 얻을 수 없는 원본이 있으면 그 페이지를 시작하기 전에 `BodyUnavailableException` 실패로 끝난다 — 출력 스트림 기록(5단계)이 루프 뒤라 출력에는 아무것도 쓰지 않는다. PDF 는 원본으로만 그리며 LOD 를 쓰지 않는다([Renderer Spec](/Specs/renderer/docunote-renderer-spec) §26). 다음 페이지로 가면 앞 페이지의 조회를 놓는다 — 단발 연산 저장소(Library)는 읽은 원본을 남기지 않으므로 원본 메모리가 한 페이지분으로 묶인다
-   - **페이지 열기** — 그 페이지의 박스(§3 INV-EX4 · INV-EX5)와 페이지 번호 `index + 1` 로 `PdfDocument.PageInfo` 를 만들어 페이지를 연다(`startPage`). 연 페이지의 Canvas 원점이 페이지 좌상단이라 page-local 좌표가 변환 없이 성립한다. PDF 매체에는 zoom · pan 이 없다
+   - **페이지 열기** — 그 페이지의 박스(§3 INV-EX4 · INV-EX7)와 페이지 번호 `index + 1` 로 `PdfDocument.PageInfo` 를 만들어 페이지를 연다(`startPage`). 연 페이지의 Canvas 원점이 페이지 좌상단이라 page-local 좌표가 변환 없이 성립한다. PDF 매체에는 zoom · pan 이 없다
    - **합성** — 매체 파라미터의 원본 조회를 그 페이지 단위 조회로 바꿔 `renderPage` 로 그 Canvas 에 페이지를 합성한다([Renderer Spec](/Specs/renderer/docunote-renderer-spec) §3 · §4)
    - **페이지 닫기** — `finishPage`
 5. **기록** — 모든 페이지가 끝나면 `writeTo(output)` 로 PDF 전체를 출력 스트림에 쓴다. 출력 스트림에 쓰는 호출은 이것 하나뿐이다.
@@ -189,20 +186,20 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/PresentationModule.kt:pr
 
 ### 5.3 취소 [계약]
 
-- **본문은 페이지마다의 원본 확보에서만 취소를 관측한다.** 스택 조립(`create`) · 페이지 합성(`renderPage`) · 기록(`writeTo`)은 정지하지 않는 호출이다. 원본 확보가 컨테이너를 읽으려고 IO 전환에 들어갈 때 취소가 관측되면 그 페이지에서 본문이 멈춘다(출력에는 아무것도 쓰지 않는다) — 메모리에서 바로 찾는 원본(편집 세션)은 정지하지 않는다.
+- **본문은 페이지마다의 원본 확보에서만 취소를 관측한다.** 스택 조립(`assembleIsolated`) · 페이지 합성(`renderPage`) · 기록(`writeTo`)은 정지하지 않는 호출이다. 원본 확보가 컨테이너를 읽으려고 IO 전환에 들어갈 때 취소가 관측되면 그 페이지에서 본문이 멈춘다(출력에는 아무것도 쓰지 않는다) — 메모리에서 바로 찾는 원본(편집 세션)은 정지하지 않는다.
 - **취소는 `Result` 가 아니라 코루틴 취소 예외로 호출자에게 전파된다.** IO 디스패처로 옮기는 경계가 진입 시 취소 여부를 검사하고(이미 취소됐으면 본문을 시작하지 않는다), 결과를 돌려줄 때 호출자가 그사이 취소됐으면 결과를 버리고 취소 예외를 던진다. 원본 확보에서 관측된 취소는 `runCatching` 이 실패 값으로 담지만, 결과를 돌려주는 경계가 호출자의 취소를 다시 검사해 그 값을 버리고 취소 예외를 던진다.
 - **Library 저장소 구현은 이 취소 예외를 실패 값으로 바꾸지 않고 다시 던진다** — `false` 는 취소가 아닌 실패에만 쓴다([Library Spec](/Specs/library/docunote-library-spec) §2.3 · §8.2). 그 위의 호출자는 화면이 아니라 SAF 결선 컴포넌트다 — Library 화면의 PDF 내보내기와 Editor 의 PDF 내보내기가 모두 이것을 앱 수명 실행기에서 부르므로 화면을 떠나도 내보내기는 취소되지 않는다. 결선 컴포넌트도 취소를 실패로 알리지 않고 다시 던지며, 취소 외 실패만 실패 알림으로 낸다([UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §8 · [ADR-0241](/Decisions/ADR-0241-사용자가확인한문서연산은앱수명에서완주하고결과는앱수준알림으로뜬다)).
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/export/PdfExporterImpl.kt:export` · `app/src/main/java/com/starpiece/docunote/presentation/export/PdfRenderingStackFactory.kt:create` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/BodyResolution.kt:renderPagesScoped` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:exportToPdfStream` · `app/src/main/java/com/starpiece/docunote/presentation/saf/SafDocumentTransfers.kt:exportLibraryItem` · `app/src/main/java/com/starpiece/docunote/presentation/saf/SafDocumentTransfers.kt:exportDocumentPdf`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/export/PdfExporterImpl.kt:export` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/assembly/RenderStackAssembler.kt:assembleIsolated` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/BodyResolution.kt:renderPagesScoped` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:exportToPdfStream` · `app/src/main/java/com/starpiece/docunote/presentation/saf/SafDocumentTransfers.kt:exportLibraryItem` · `app/src/main/java/com/starpiece/docunote/presentation/saf/SafDocumentTransfers.kt:exportDocumentPdf`
 
 ### 5.4 자원 [계약]
 
 - **PDF 문서** — `try-finally` 로 성공 · 실패 모두에서 닫는다.
 - **출력 스트림** — 닫지 않는다. 스트림을 연 쪽이 닫는다 — Editor · Library 모두 SAF 결선 컴포넌트가 문서 생성 선택기의 결과로 스트림을 열어 포트(Editor) · 저장소 구현(Library)에 넘기고, 실패하면 대상 문서를 처분한다([ADR-0244](/Decisions/ADR-0244-내보내기실패시내용이비워진대상문서는지운다)). 내보내기 출력 열기 함수 `openExportOutputStream`(잘라 내기 모드 `"wt"`, 그 모드를 받지 않는 제공자에서는 빈 대상에 한해 `"w"` — [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §8)로 열고 `use` 블록으로 닫는다 — 잘라 내지 않고 열면 기존 PDF 를 "바꾸기" 한 대상에서 새 PDF 가 기존보다 짧을 때 기존 파일의 꼬리가 뒤에 남고, PDF 판독기는 파일 끝에서 trailer 를 찾으므로 그 옛 trailer 를 읽을 수 있다.
-- **스택** — 호출 지역 값이라 호출이 끝나면 참조가 사라지며, 명시적 해제 연산은 없다. 스택이 노출하는 필드 셋(파이프라인 · LayoutEngine · 재-layout 문서) 가운데 포트 구현이 읽는 것은 파이프라인과 재-layout 문서 둘이다 — LayoutEngine 필드는 생산 코드 소비자가 없고 테스트가 경계 검증에 쓴다.
+- **스택** — 호출 지역 값이라 호출이 끝나면 참조가 사라지며, 명시적 해제 연산은 없다. 조립 산출의 필드(재-layout 문서 · 파이프라인 · LayoutEngine · 도형 · 이미지 렌더러) 가운데 포트 구현이 읽는 것은 파이프라인과 재-layout 문서 둘이다 — 나머지는 같은 조립을 쓰는 편집 화면이 읽는 필드다.
 - **이미지** — 디코딩된 비트맵은 호출마다 새로 만드는 비트맵 캐시에 담겨 호출과 함께 버려진다. 원본 바이트는 그 페이지의 페이지 단위 조회에서 원본 키로 찾는다 — 그 조회가 페이지를 그리는 동안 원본을 쥐고, 다음 페이지로 가면 놓는다(원본 수명은 [Image Spec](/Specs/image/docunote-image-spec) §13 소관). 디코딩된 비트맵 캐시는 호출 동안 페이지를 넘어 남는다. 디코딩되지 않는 원본(손상 · 미지원 형식)의 이미지는 실패가 아니라 대체 표시로 그려진다([Image Spec](/Specs/image/docunote-image-spec) §5.2). 디코드 · 축소 중 메모리가 모자라면 대체 표시를 담은 PDF 를 내지 않고 그 내보내기가 실패한다(§5.2 — [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §26 · [ADR-0239](/Decisions/ADR-0239-원본으로만그리는매체의이미지디코드메모리부족은출력실패다)).
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/util/SafDocuments.kt:openExportOutputStream` · `app/src/main/java/com/starpiece/docunote/presentation/export/PdfRenderingStack.kt:PdfRenderingStack` · `app/src/main/java/com/starpiece/docunote/presentation/export/PdfRenderingStack.kt:pipeline` · `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/BodyResolution.kt:pageScopedBodies`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/util/SafDocuments.kt:openExportOutputStream` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/assembly/RenderStackAssembler.kt:RenderStack` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/assembly/RenderStackAssembler.kt:pipeline` · `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/BodyResolution.kt:pageScopedBodies`
 
 ---
 
@@ -213,9 +210,9 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/PresentationModule.kt:pr
 | 용어 | 정의 | 코드 대응 |
 |---|---|---|
 | PDF 출력 포트 | 문서를 PDF 로 출력 스트림에 기록하는 Domain 계층 계약 — Android 비의존 | `app/src/main/java/com/starpiece/docunote/domain/export/PdfExporter.kt:PdfExporter` |
-| 격리 스택 (PDF 스택) | 내보내기 한 번을 위해 조립되는 렌더 · 레이아웃 인스턴스 묶음과 그 스택이 재-layout 한 문서 | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfRenderingStack.kt:PdfRenderingStack` |
-| 렌더 대상 문서 | 격리 스택이 입력 문서를 자기 LayoutEngine 으로 재-layout 한 산출 — PDF 로 그려지는 유일한 문서 | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfRenderingStack.kt:document` |
-| 페이지 박스 | PDF 페이지의 폭 · 높이(pt) — 그 페이지 실효 치수를 정수 버림으로 환산한 값 | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfExporterImpl.kt:pdfPageSizePt` |
+| 격리 스택 (PDF 스택) | 내보내기 한 번을 위해 조립 함수의 격리 조립이 만드는 렌더 · 레이아웃 인스턴스 묶음과 그 스택이 재-layout 한 문서 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/assembly/RenderStackAssembler.kt:RenderStack` |
+| 렌더 대상 문서 | 격리 스택이 입력 문서를 자기 LayoutEngine 으로 재-layout 한 산출 — PDF 로 그려지는 유일한 문서 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/assembly/RenderStackAssembler.kt:document` |
+| 페이지 박스 | PDF 페이지의 폭 · 높이(pt) — 그 페이지 실효 치수를 정수 point 로 반올림한 값(INV-EX7) | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfExporterImpl.kt:pdfPageSizePt` |
 | 진입점 | 포트를 부르는 자리 — Library 저장소 구현의 PDF 내보내기와 SAF 결선 컴포넌트의 Editor PDF 내보내기 | `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:exportToPdfStream` · `app/src/main/java/com/starpiece/docunote/presentation/saf/SafDocumentTransfers.kt:exportDocumentPdf` |
 
 ---
@@ -237,6 +234,8 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/PresentationModule.kt:pr
 | [ADR-0241](/Decisions/ADR-0241-사용자가확인한문서연산은앱수명에서완주하고결과는앱수준알림으로뜬다) | 사용자가 확인한 문서 연산은 앱 수명에서 완주하고 결과는 앱 수준 알림으로 뜬다 | 두 PDF 내보내기가 SAF 결선 컴포넌트를 거쳐 앱 수명에서 돌아, 화면을 떠나도 포트 호출이 취소되지 않는 근거(§5.3) |
 | [ADR-0244](/Decisions/ADR-0244-내보내기실패시내용이비워진대상문서는지운다) | 내보내기 실패 시 내용이 비워진 대상 문서는 지운다 | 포트가 출력 스트림을 닫지 않고 대상을 처분하지 않는 대신, 스트림을 연 결선 컴포넌트가 실패한 대상을 처분하는 근거(§5.4) |
 | [ADR-0255](/Decisions/ADR-0255-렌더경로의dpi는매체문맥하나에서읽고렌더러는dpi를생성인자로받지않는다) | 렌더 경로의 dpi 는 매체 문맥 하나에서 읽고 렌더러는 dpi 를 생성 인자로 받지 않는다 | §3 INV-EX3 — PDF 래스터 DPI 가 매체 파라미터 하나로 sub-renderer 에 닿고 래스터 Paint 풀도 그 dpi 로 만들어지는 근거, INV-EX1 의 스택 구성 |
+| [ADR-0262](/Decisions/ADR-0262-렌더스택조립은Rendering모듈의조립함수하나가맡고매체차이는이미지비트맵캐시인자로만표현한다) | 렌더 스택 조립은 Rendering 모듈의 조립 함수 하나가 맡고 매체 차이는 이미지 비트맵 캐시 인자로만 표현한다 | §3 INV-EX1 · INV-EX2 — PDF 스택을 이 모듈이 따로 조립하지 않고 조립 함수의 격리 조립을 부르는 근거, 호출 사이 공유가 폰트 해석기와 로거뿐인 근거 |
+| [ADR-0263](/Decisions/ADR-0263-PDF페이지박스는실효치수를정수반올림한pt다) | PDF 페이지 박스는 실효 치수를 정수 반올림한 pt 다 | §3 INV-EX7(INV-EX5 대체) — 박스를 버림이 아니라 반올림으로 맞추는 근거와 박스 · 렌더 extent 의 어긋남 |
 
 ---
 
@@ -246,12 +245,12 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/PresentationModule.kt:pr
 |---|---|
 | PDF 출력 포트 | `app/src/main/java/com/starpiece/docunote/domain/export/PdfExporter.kt` |
 | 포트 구현 · 페이지 박스 산출 | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfExporterImpl.kt` |
-| 격리 스택 조립 · PDF 래스터 DPI | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfRenderingStackFactory.kt` |
-| 격리 스택 | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfRenderingStack.kt` |
-| 형식 상수 · EMU → point 변환 | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfFormat.kt` |
+| 격리 스택 조립 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/assembly/RenderStackAssembler.kt` |
+| 형식 상수 · PDF 래스터 DPI · 페이지 박스 정책 | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfFormat.kt` |
+| EMU → 정수 point 반올림 환산 | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt` |
 | DI 결선 | `app/src/main/java/com/starpiece/docunote/di/PresentationModule.kt` |
 | 진입점 — Library | `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt` |
 | 진입점 — Editor | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt`(선택기) · `app/src/main/java/com/starpiece/docunote/presentation/saf/SafDocumentTransfers.kt`(포트 호출) |
-| 단위 테스트 (스택 조립 · 재-layout · 페이지 박스 · 결선) | `app/src/test/java/com/starpiece/docunote/presentation/export/` |
+| 단위 테스트 (스택 조립 · 재-layout · 조립 단일성 · 페이지 박스 · 결선) | `app/src/test/java/com/starpiece/docunote/presentation/rendering/assembly/` · `app/src/test/java/com/starpiece/docunote/presentation/export/` |
 | 교차 매체 줄바꿈 사슬 가드 | `app/src/test/java/com/starpiece/docunote/di/CrossMediaLayoutChainGuardTest.kt` |
 | 기기 테스트 (PDF 산출 검증) | `app/src/androidTest/java/com/starpiece/docunote/presentation/export/PdfExporterInstrumentedTest.kt` |

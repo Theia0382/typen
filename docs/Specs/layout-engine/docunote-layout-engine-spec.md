@@ -1386,7 +1386,7 @@ interface LayoutEngine : TextGeometryQuery {
 }
 ```
 
-**역할 분리**: 소비자는 쓰는 역할 타입만 받는다 — 렌더러는 `PageTextLayout`, 화면 질의 소비자는 `TextGeometryQuery`. 엔진을 보유 · 조립 · 재바인딩하는 쪽(편집 엔진 · 편집 의존 묶음 · PDF · 썸네일 렌더 스택)은 합성 타입 `LayoutEngine` 을 유지한다. 한 구현 인스턴스가 모든 역할을 구현하므로 어느 타입으로 받든 같은 엔진 인스턴스를 본다 ([ADR-0256](/Decisions/ADR-0256-LayoutEngine은역할인터페이스의합성으로두고소비자는쓰는역할타입만받는다)).
+**역할 분리**: 소비자는 쓰는 역할 타입만 받는다 — 렌더러는 `PageTextLayout`, 화면 질의 소비자는 `TextGeometryQuery`. 엔진을 보유 · 조립 · 재바인딩하는 쪽(편집 엔진 · 편집 의존 묶음 · 렌더 스택 조립 함수와 그 산출 `RenderStack`)은 합성 타입 `LayoutEngine` 을 유지한다. 한 구현 인스턴스가 모든 역할을 구현하므로 어느 타입으로 받든 같은 엔진 인스턴스를 본다 ([ADR-0256](/Decisions/ADR-0256-LayoutEngine은역할인터페이스의합성으로두고소비자는쓰는역할타입만받는다)).
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:LayoutEngine` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:PageTextLayout` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:TextGeometryQuery` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/PageTextSlice.kt:PageTextSlice` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/VisualLineBounds.kt:VisualLineBounds` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/VisualLineBounds.kt:VerticalDirection` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/VisualLineNeighbor.kt:VisualLineNeighbor`.
 
