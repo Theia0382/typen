@@ -1817,16 +1817,22 @@ sealed interface EditorCommand {
 
     /**
      * 지점 기반 단어 선택 (long-press) — pointPageLocal 이 가리키는 글자가 속한 단어로
-     * selection 을 설정. 단어가 없으면 cursor 만 그 지점에 배치 (§24.1).
+     * selection 을 설정. 단어가 없으면 cursor 만 그 지점에 배치 (§24.1). basis 가 있으면
+     * 위치를 그 문서로 해석한다 (§24.1 "해석 기준 문서").
      */
-    data class SelectWordAt(val pageId: PageId, val pointPageLocal: PointEMU) : EditorCommand
+    data class SelectWordAt(val pageId: PageId, val pointPageLocal: PointEMU, val basis: LayoutBasis? = null) : EditorCommand
 
     /**
      * 지점 기반 텍스트 단위 선택 (더블탭 = 문장, 트리플탭 = 문단) — pointPageLocal 이 가리키는
      * 글자가 속한 unit 범위로 selection 을 설정. 그 범위가 없으면 cursor 만 그 지점에 배치
-     * (§24.10).
+     * (§24.10). basis 는 SelectWordAt 과 같다.
      */
-    data class SelectTextUnitAt(val pageId: PageId, val pointPageLocal: PointEMU, val unit: TextSelectionUnit) : EditorCommand
+    data class SelectTextUnitAt(
+        val pageId: PageId,
+        val pointPageLocal: PointEMU,
+        val unit: TextSelectionUnit,
+        val basis: LayoutBasis? = null
+    ) : EditorCommand
 
     /**
      * selection 의 anchor / focus 역할을 정렬 — edge 가 가리키는 Document 순서 끝을 focus 로
@@ -1973,7 +1979,7 @@ sealed interface EditorCommand {
 }
 
 sealed interface CursorTarget {
-    data class Coordinate(val pageId: PageId, val pointPageLocal: PointEMU) : CursorTarget
+    data class Coordinate(val pageId: PageId, val pointPageLocal: PointEMU, val basis: LayoutBasis? = null) : CursorTarget  // basis — §24.1 "해석 기준 문서"
     data class Direction(
         val direction: MoveDirection,
         val granularity: MoveGranularity,
@@ -2617,8 +2623,9 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | `EditorViewModel.deletePageTarget` / `EditorViewModel.deletePage(pageId, viewportHold)` | 페이지 삭제 — 하이라이트 페이지의 정체 · 번호 · 빈 여부 원자 값과, 화면이 tap 시점에 스냅숏한 대상을 싣는 삭제 진입점(§8.7.1 · §8.7.7) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:deletePageTarget` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:deletePage` |
 | `EditorViewModel.currentPageSettings` / `EditorViewModel.applyPageSettingsToCurrentPage(basePageSettings, newPageSettings, viewportHold)` / `EditorViewModel.insertNewPageAfterCurrentPage()` | LAYOUT 탭 표시·적용과 새 페이지 삽입의 대상 — 하이라이트 페이지의 소유 PermanentPage 를 `Document.findParentPermanentPage` 로 해상한다. `currentPageSettings` 는 document · highlightedPageId 두 입력의 파생이다 (§8.1 · §8.6.4 · §11.2) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:currentPageSettings` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:applyPageSettingsToCurrentPage` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:insertNewPageAfterCurrentPage` |
 | `EditorViewModel.viewportHoldRequest` / `EditorViewModel.onViewportHoldHandled()` | 페이지 명령 뒤 화면 유지 단발 요청 — 삭제 · LAYOUT 성공 직후 연속 번호를 붙여 방출하고 소비자가 배치를 마치면 소진한다(§11.2 · [ADR-0234](/Decisions/ADR-0234-페이지명령뒤커서보존과적용전화면중앙자리유지)) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:viewportHoldRequest` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:onViewportHoldHandled` |
-| `EditorCommand.SelectWordAt(pageId, pointPageLocal)` / `EditorCommand.CollapseSelection` / `EditorCommand.SelectPageText` | 지점 기반 단어 선택 / selection collapse / 전체 선택(걸친 시각 페이지 전 구간 또는 표시 페이지 한 장) — 텍스트 선택 표면의 세 명령 어휘 (§24.1 · §24.5 · §24.8). 셋 다 Undo 비기록·buffer 비대상 | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:SelectWordAt` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:CollapseSelection` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:SelectPageText` |
-| `EditorCommand.SelectTextUnitAt(pageId, pointPageLocal, unit)` / `EditorCommand.AlignSelectionFocus(edge)` | 더블탭·트리플탭 텍스트 단위 선택(`SelectWordAt` 과 같은 결과 어휘로 문장·문단을 산출) / 핸들 드래그가 잡은 끝을 focus 로 정렬하는 선행 명령 — 텍스트 선택 핸들 드래그·escalation 의 두 명령 어휘 (§24.9 · §24.10). 둘 다 Undo 비기록·buffer 비대상 | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:SelectTextUnitAt` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:AlignSelectionFocus` |
+| `EditorCommand.SelectWordAt(pageId, pointPageLocal, basis)` / `EditorCommand.CollapseSelection` / `EditorCommand.SelectPageText` | 지점 기반 단어 선택 / selection collapse / 전체 선택(걸친 시각 페이지 전 구간 또는 표시 페이지 한 장) — 텍스트 선택 표면의 세 명령 어휘 (§24.1 · §24.5 · §24.8). 셋 다 Undo 비기록·buffer 비대상 | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:SelectWordAt` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:CollapseSelection` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:SelectPageText` |
+| `EditorCommand.SelectTextUnitAt(pageId, pointPageLocal, unit, basis)` / `EditorCommand.AlignSelectionFocus(edge)` | 더블탭·트리플탭 텍스트 단위 선택(`SelectWordAt` 과 같은 결과 어휘로 문장·문단을 산출) / 핸들 드래그가 잡은 끝을 focus 로 정렬하는 선행 명령 — 텍스트 선택 핸들 드래그·escalation 의 두 명령 어휘 (§24.9 · §24.10). 둘 다 Undo 비기록·buffer 비대상 | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:SelectTextUnitAt` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:AlignSelectionFocus` |
+| `LayoutBasis(document)` / `CursorTarget.Coordinate(pageId, pointPageLocal, basis)` | 좌표 명령(`MoveCursor` 의 좌표 목표 · `SelectWordAt` · `SelectTextUnitAt`)의 해석 기준 문서 — 입력 계층이 조작 때 화면에 그려진 문서를 싣고, 엔진은 hit test · 글자 box · 경계 판정을 그 문서로 해 결과를 지금 문서에 적용한다(§24.1 "해석 기준 문서"). 동등성은 문서 참조 동일성, 문자열 표기는 문서 내용을 담지 않는다 | `app/src/main/java/com/starpiece/docunote/domain/editor/LayoutBasis.kt:LayoutBasis` · `app/src/main/java/com/starpiece/docunote/domain/editor/CursorTarget.kt:Coordinate` |
 | `EditorViewModel.textContextMenu` / `EditorViewModel.selectedText()` / `EditorViewModel.canSelectPageText()` / `EditorViewModel.collapseSelectionIfActive()` | 텍스트 컨텍스트 메뉴 신호 채널(dispatch 결과의 **selection·outcome** 파생·소거) / 선택 텍스트 질의(복사 소스) / 전체 선택 활성 질의(도메인 `canSelectPageText` 위임, 메뉴 표출 프레임 한정 pull) / `Caret` 1 회성 신호 소거 + 조건부 collapse dispatch — **명시 소거 트리거 전량**(§24.5)의 단일 진입점 (§24.4 · §24.2 · §24.5 · §24.8) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:textContextMenu` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:selectedText` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:canSelectPageText` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:collapseSelectionIfActive` |
 | `EditorViewModel.revealRequest` / `EditorViewModel.onRevealHandled()` | 되돌림 지점 노출 신호 채널 — Undo / Redo 실행 결과의 `revealTarget`(§10.4)에 연속 번호를 붙여 단발 요청으로 방출하고, 소비자가 배치·강조를 마치면 `onRevealHandled()` 로 소진한다. 연속 번호·소진·문서 전환 폐기의 채널 계약 정본은 [renderer Spec](/Specs/renderer/docunote-renderer-spec) §23.1 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:revealRequest` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:onRevealHandled` |
 | `ExecutionOutcome.isMoveCursorCoordinateUnresolvable()` | `MoveCursor(Coordinate)` 미해상 `NoOp` 판별 술어 — reason 문자열 비교의 유일 지점. §24.5 "여백 tap" ② 의 신호원이며 렌더러의 추종 제외 판별([renderer Spec](/Specs/renderer/docunote-renderer-spec) §20.1)이 `EditorViewModel.lastOutcome` 위에서 소비한다 | `app/src/main/java/com/starpiece/docunote/domain/editor/ExecutionOutcomeReasons.kt:isMoveCursorCoordinateUnresolvable` |
@@ -2837,6 +2844,7 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | [ADR-0267](/Decisions/ADR-0267-여러문단선택의정렬줄간격표시는모두같을때만보이고섞이면꺼짐빈칸이다) | 여러 문단 선택의 정렬 · 줄 간격 표시는 모두 같을 때만 보이고 섞이면 꺼짐 · 빈 칸이다 | §11.4.5 의 문단 서식 표시 규칙과, 적용(§4.3.2 `ApplyParagraphFormat`)과 표시가 같은 범위 함수 `paragraphFormatTargets` 를 쓰는 근거 |
 | [ADR-0268](/Decisions/ADR-0268-HOME탭앵커열기의줄간격칸편집중값제자리확정) | HOME 탭 앵커 열기는 줄 간격 칸의 편집 중 값을 focus 를 놓지 않고 그 자리에서 확정한다 | §18.9 의 HOME 탭 글꼴 크기 앵커 · 줄 간격 프리셋 버튼이 열릴 때 줄 간격 칸의 편집 중 값을 focus · 양보 · 선택을 유지한 채 확정하는 규약의 결정 근거 — [ADR-0113](/Decisions/ADR-0113-편집형필드focus중앵커열기확정과색상코드필드유효값즉시확정) 의 글꼴 크기 앵커 제외 항을 HOME 탭에 한해 부분 대체 |
 | [ADR-0271](/Decisions/ADR-0271-편집형칸편집중문서조작이탈은조작이커서를옮기기전에칸의편집을확정한다) | 편집형 칸 편집 중 문서 조작 이탈은 조작이 커서 · 선택을 옮기기 전에 칸의 편집을 확정하고, 확정 대상은 편집을 시작할 때의 선택이다 | §18.2 문서 조작 직전 확정 · §9.5 · §18.8 tap 행 · §24 훅 표 · §26.4 blur 원인 — 입력 계층의 `onSelectionChanging` 이 텍스트 · element · 획 조작 직전에 편집형 칸을 확정하고 선택 핸들 잡기 · 끌기는 확정하지 않는 근거 |
+| [ADR-0273](/Decisions/ADR-0273-칸확정뒤텍스트좌표조작은화면에그려진확정전레이아웃으로위치를해석한다) | 편집형 칸 확정이 레이아웃을 바꾼 뒤의 텍스트 좌표 조작은 화면에 그려진 확정 전 레이아웃으로 위치를 해석한다 — 좌표 명령이 해석 기준 문서를 싣는다 | §24.1 "해석 기준 문서" · §24.10 사슬 첫 tap 의 해석 문서 · §18.2 문서 조작 직전 확정 · §11.1 · §13.5 좌표 명령의 `basis` — 입력 계층이 화면에 그려진 문서를 싣고 엔진이 그 문서로 hit · 글자 box · 경계를 판정하는 근거 |
 | [ADR-0188](/Decisions/ADR-0188-화면이탈동기flush유지와저장사슬잠금구간의Main비의존) | 화면 이탈 동기 flush 유지와 저장 사슬 잠금 구간의 Main 비의존 | §12.1 `I-EE10` · §12.2 의 결정 근거 — 화면 이탈 flush 의 `runBlocking` 동기 저장을 유지하고(비동기화 · 대기 상한은 기각), 그 대기가 반드시 끝나도록 저장 사슬의 두 잠금(자동 저장 `saveMutex` · Library 저장소 잠금)의 획득 대기 · 보유 · 해제를 잠금 소유자가 Main 밖 디스패처에서 실행한다. 저장 사슬에 새로 놓인 복구 스냅샷 저장소 잠금도 같은 규칙을 따른다([Library Spec](/Specs/library/docunote-library-spec) `LIB-INV18`) |
 | [ADR-0189](/Decisions/ADR-0189-저장로드실패문면의표면별진단수준과분류운반) | 저장 · 로드 실패 문면의 표면별 진단 수준과 분류 운반 | §12.3 · §21.3 · §21.3.1 · §21.6 ① 의 실패 원인(`SavingState.Error.reason` · 마커 · 사이드카 meta) 운반과 표면별 문면 — Snackbar 분류 문면만, 상세 다이얼로그 · 복구 제안은 진단 코드 병기 |
 | [ADR-0192](/Decisions/ADR-0192-IME조합갱신의단일대체명령과조합중서식변경의조합구간즉시적용) | IME 조합 갱신의 단일 대체 명령과 조합 중 서식 변경의 조합 구간 즉시 적용 | §31 전체(I-EE11 대체 서식 승계 · I-EE12 조합 구간 판정 · 재기준선), §2.3.2 I-DIFF3, §4.3.3.2 대체 명령의 대기 서식 소비, §4.3.3.3 해제 표, §4.3.3.5 조합 중 서식 변경(팔레트 창 색은 다음 입력부터), §25.3 재기준선 지점 ③ 의 결정 근거 |
@@ -2904,7 +2912,7 @@ invisible BasicTextField(§9.1 이 IME 통로로 규정하는 필드)는 화면 
 - **배선**: 편집형 필드는 자신의 `onFocusChanged` 에서 전이가 발생할 때만 양보 신호를 콜백으로 올린다. 이 콜백은 필드(또는 모달 창) → 상위 컴포저블 → … → `EditorScreen` 까지 필요한 만큼 hoist 되며, 중간 계층은 신호를 걸러내거나 바꾸지 않고 그대로 전달한다. 자기 하위 편집형 필드의 양보 상태를 **함께 집계(관측)** 해 자기 표면의 판단(§18.9 앵커 열기)에 쓰는 것은 허용된다 — 집계는 같은 카운터 클래스의 별도 인스턴스이며 상향 신호를 대체하지 않는다.
 - **공개 파라미터 계약**: 중간 계층이 공개 컴포저블이면 이 콜백은 그 컴포저블의 **필수 파라미터**(기본값 없음)로 노출된다 — 현재 `ToolbarPanel`·`LayoutTab`·`HomeTab`·`DrawTab`·`InsertTab` 다섯이 이에 해당하며(HOME 은 줄 간격 칸과 색상 팔레트 모달 창의 신호를, DRAW · INSERT 는 색상 팔레트 모달 창의 신호를, LAYOUT 은 mm 필드의 신호를 올린다), 이 컴포저블들의 공개 시그니처는 양보 신호 파라미터를 포함한다. 기본값(no-op 람다)을 두면 호출부가 배선을 누락해도 컴파일이 통과해 신호가 조용히 끊기므로(침묵 단선), 기본값 부여를 금지한다.
 - **release 보증**: focus 를 쥔 채로 필드가 컴포지션에서 이탈(예: 다른 툴바 탭으로 전환)하면 DisposableEffect 의 `onDispose` 가 양보 신호를 강제 해제한다. 이 보증이 없으면 이탈 후에도 카운터가 남아 재획득이 영구히 억제된다. 색상 팔레트 모달 창은 컴포지션 이탈 자체가 해제다.
-- **문서 조작 직전 확정**: 편집형 필드가 focus 를 쥔 채 문서를 조작하면, 조작이 커서나 텍스트 선택을 바꾸기 **전에** 그 필드의 편집을 확정한다 — 확정 대상은 필드가 양보를 거는 동안 보존된, 편집을 시작할 때의 선택이다. 확정 뒤 조작이 원래대로 커서 · 선택을 바꾼다. 조작은 텍스트 tap(여백 tap 포함) · element 해제 tap · long-press · 다중 tap · element 잡기 · tap · 컨텍스트 메뉴 · 잉크 획 시작이며, pan · 확대 · element 끌기 진행 · 선택 핸들 잡기 · 끌기는 아니다 — 필드가 focus 를 쥔 동안은 문서 IME 세션이 꺼져 있어 핸들 끌기가 첫 진행 프레임의 외부 소거 관측(§24.9 ⓑ)에서 접혀 선택을 바꾸지 못하므로, 핸들을 잡아도 필드의 편집이 그대로 이어지고 완료 · blur 확정이 편집을 시작할 때의 선택에 간다. 입력 계층이 이 조작들의 실행 직전에 `onSelectionChanging` 을 부르고, 편집 화면이 필드가 focus 를 쥐고 있을 때(`isEditableFieldFocused`) focus 를 해제해 위 상실 후처리(값 커밋)를 그 자리에서 실행한다 — 커밋은 같은 focus 이벤트 안에서 dispatch 되고 양보 해제의 선택 접기(§24.5)는 다음 프레임 효과라, 커밋 시점의 선택은 편집을 시작할 때의 선택 그대로다. 필드가 focus 를 쥐지 않았으면 아무것도 하지 않는다. 앵커 열기의 확정(§18.9)은 그대로다. 결정 근거는 [ADR-0271](/Decisions/ADR-0271-편집형칸편집중문서조작이탈은조작이커서를옮기기전에칸의편집을확정한다) 이 소유한다.
+- **문서 조작 직전 확정**: 편집형 필드가 focus 를 쥔 채 문서를 조작하면, 조작이 커서나 텍스트 선택을 바꾸기 **전에** 그 필드의 편집을 확정한다 — 확정 대상은 필드가 양보를 거는 동안 보존된, 편집을 시작할 때의 선택이다. 확정 뒤 조작이 원래대로 커서 · 선택을 바꾼다 — 확정이 줄 간격 · 여백 · 용지 크기를 바꿔 텍스트가 밀려도, 텍스트 tap · 해제 tap · long-press · 다중 tap 의 위치는 화면에 그려진 확정 전 레이아웃으로 해석한다(§24.1 "해석 기준 문서" · [ADR-0273](/Decisions/ADR-0273-칸확정뒤텍스트좌표조작은화면에그려진확정전레이아웃으로위치를해석한다)). 조작은 텍스트 tap(여백 tap 포함) · element 해제 tap · long-press · 다중 tap · element 잡기 · tap · 컨텍스트 메뉴 · 잉크 획 시작이며, pan · 확대 · element 끌기 진행 · 선택 핸들 잡기 · 끌기는 아니다 — 필드가 focus 를 쥔 동안은 문서 IME 세션이 꺼져 있어 핸들 끌기가 첫 진행 프레임의 외부 소거 관측(§24.9 ⓑ)에서 접혀 선택을 바꾸지 못하므로, 핸들을 잡아도 필드의 편집이 그대로 이어지고 완료 · blur 확정이 편집을 시작할 때의 선택에 간다. 입력 계층이 이 조작들의 실행 직전에 `onSelectionChanging` 을 부르고, 편집 화면이 필드가 focus 를 쥐고 있을 때(`isEditableFieldFocused`) focus 를 해제해 위 상실 후처리(값 커밋)를 그 자리에서 실행한다 — 커밋은 같은 focus 이벤트 안에서 dispatch 되고 양보 해제의 선택 접기(§24.5)는 다음 프레임 효과라, 커밋 시점의 선택은 편집을 시작할 때의 선택 그대로다. 필드가 focus 를 쥐지 않았으면 아무것도 하지 않는다. 앵커 열기의 확정(§18.9)은 그대로다. 결정 근거는 [ADR-0271](/Decisions/ADR-0271-편집형칸편집중문서조작이탈은조작이커서를옮기기전에칸의편집을확정한다) 이 소유한다.
 - **적용 대상은 편집형 필드와 색상 팔레트 모달 창뿐이다**: 드롭다운 앵커·아이콘 버튼처럼 편집 세션을 열지 않는 위젯은 양보 신호를 올리지 않는다. 그중 툴바의 드롭다운 앵커는 §18.9 에 따라 focus 자체를 얻지 않으며, 그 밖의 비편집 위젯은 focus 를 얻어도 §18.1 의 재획득이 즉시 회수한다. 색상 팔레트 모달 창은 편집형 필드가 아니지만 focus 를 갖는 별도 창이며, 열린 동안 문서 키 라우팅과 IME 입력이 그 창으로 옮겨 가는 것이 설계 의도라 양보를 쥔다 — 비편집 표면이 이 관용구를 쓰는 예외는 이 창 하나다. 그 창 안의 색상 코드 칸은 스스로 양보를 올리지 않는다(§18.9).
 - **신설 의무**: 편집 화면에 새 편집형 입력 필드를 추가할 때는 이 양보 신호 배선이 의무다. 배선을 누락한 필드는 §18.1 재획득에 의해 focus 를 즉시 빼앗기는 동일 결함을 재현한다.
 
@@ -3507,7 +3515,16 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 
 ### 24.1 지점 기반 단어 선택 — `SelectWordAt` [계약]
 
-`EditorCommand.SelectWordAt(pageId, pointPageLocal)` 은 long-press 지점이 가리키는 단어를 selection 으로 설정하는 명령이다. 어댑터는 좌표를 해상하지 않고 **`PageId` + page-local `PointEMU` 라는 도메인 타입만** 실어 보내며(§1.3 dispatch 관문 준수), 문단·문자 offset·단어 경계의 해상은 전부 Editor 실행부가 수행한다.
+`EditorCommand.SelectWordAt(pageId, pointPageLocal)` 은 long-press 지점이 가리키는 단어를 selection 으로 설정하는 명령이다. 어댑터는 좌표를 해상하지 않고 **`PageId` + page-local `PointEMU` 와 선택적 해석 기준 문서(`LayoutBasis`)라는 도메인 타입만** 실어 보내며(§1.3 dispatch 관문 준수), 문단·문자 offset·단어 경계의 해상은 전부 Editor 실행부가 수행한다.
+
+**해석 기준 문서**: 좌표 명령 세 갈래(`MoveCursor(Coordinate)` · `SelectWordAt` · `SelectTextUnitAt`)는 해석 기준 문서(`LayoutBasis`)를 선택적으로 싣는다. 입력 계층은 텍스트 tap(여백 tap · element 해제 tap 포함) · long-press · 다중 tap 의 실행 첫머리 — 편집형 칸 확정 훅(§18.2) 앞 — 에서 화면에 그려진 문서를 잡아 화면 → 페이지 사상과 이 기준에 함께 쓴다. 다중 tap 은 새로 잡지 않고 tap 사슬 첫 tap 이 잡은 문서를 잇는다(§24.10). 엔진의 해석 규칙(`resolveTextHit`)은 다음과 같다.
+
+1. 기준이 없거나 지금 문서와 같은 참조면 지금 문서로 해석한다.
+2. 기준이 다른 문서면 hit test 를 기준 문서로 한다. 기준 문서에서 hit 가 없으면 미해상이다(지금 문서로 다시 해석하지 않는다 — 사용자가 본 화면에서 글자가 없던 자리다).
+3. 기준 hit 의 문단이 지금 문서에 있고 그 문단의 plain text 가 같으면 기준 해석(문단 · offset)을 쓰고, 글자 box 판정(`isPointOnGlyphAt`)과 단어 · 문장 · 문단 경계도 기준 문서로 판정한다. 결과 cursor · selection 은 지금 문서에 적용한다.
+4. 문단이 없거나 글자가 다르면(같은 프레임 안 텍스트 편집 등) 지금 문서로 다시 해석한다.
+
+편집형 칸 확정은 문단 서식 · 페이지 설정만 바꾸므로 3 이 늘 성립한다. 선택 핸들 끌기의 좌표 확장(§24.9)은 기준을 싣지 않는다. 좌표 커서 이동 · 지점 선택의 디버그 로그는 어느 갈래였는지를 `basis=none|same|distinct|fallback` 로 남긴다. 결정 근거는 [ADR-0273](/Decisions/ADR-0273-칸확정뒤텍스트좌표조작은화면에그려진확정전레이아웃으로위치를해석한다) 이 소유한다. 코드 대응: `app/src/main/java/com/starpiece/docunote/domain/editor/engine/TextHitResolution.kt:resolveTextHit` · `app/src/main/java/com/starpiece/docunote/domain/editor/LayoutBasis.kt:LayoutBasis`.
 
 **결과 3갈래**
 
@@ -3849,6 +3866,8 @@ Popup·표면·항목 스택의 골격은 항목 불가지 공용 골격 `Anchor
 
 **미발생 다중 tap 은 단일 tap 과 같은 처분**: hit null 이거나 페이지 사각형 밖이면 `SelectTextUnitAt` 이 dispatch 되지 않고, 그 낙하는 §24.5 "여백 tap" 행과 동일(`collapseSelectionIfActive()` + 페이지 밖 IME 세션 종료 통지)하게 처분된다. 이 낙하가 tap 사슬을 잇는지의 판정은 [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §10 이 규정한다.
 
+**사슬 첫 tap 의 해석 문서**: 다중 tap 의 위치는 tap 사슬 첫 tap 이 해석한 문서(§24.1 "해석 기준 문서")로 해석한다 — tap 사슬은 tap 마다 해석 문서를 이어 싣고, 사슬을 이은 down 의 다중 tap 실행 갈래가 그 문서를 쓴다. 첫 tap 이 편집형 칸을 확정하면 두 tap 사이에 화면이 확정 뒤 문서로 바뀌지만, 둘째 · 셋째 tap 이 겨눈 글자는 첫 tap 때 본 글자다. 사슬을 잇지 않은 down 은 그 시점 화면 문서를 잡는다.
+
 **훅 재사용**: `SelectTextUnitAt` 의 dispatch 는 `SelectWordAt`(long-press)과 **같은 훅**을 쓴다 — dispatch 직전 `onSelectionChanging`(편집형 칸 확정 — §18.2) 과 `onTextSelectionDispatching`(finalize), 직후 `onTextSelectionDispatched`(reset). 세션 활성화는 §18.8 이 규정하는 대로 tap1(선행 단일 tap 의 즉시 배치)에서 이미 성립해 있다 — 더블탭·트리플탭 자체가 별도로 세션을 여닫지 않는다.
 
 **Undo·buffer**: 명령 속성 `EditorCommand.traits()` 에서 `SelectTextUnitAt` 은 `SelectWordAt`·`SelectPageText` 와 같은 갈래(`recordsUndo = false` · `bufferable = false`)다 — Document 무변동, Undo 비기록.
@@ -3857,7 +3876,7 @@ Popup·표면·항목 스택의 골격은 항목 불가지 공용 골격 `Anchor
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:SelectTextUnitAt` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorResult.kt:TextUnitSelected` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorResult.kt:TextUnitAbsentCaretPlaced` · `app/src/main/java/com/starpiece/docunote/domain/editor/engine/SelectionEditing.kt:selectTextUnit` · `app/src/main/java/com/starpiece/docunote/domain/editor/TextBoundaryResolver.kt:sentenceRangeAt` · `app/src/main/java/com/starpiece/docunote/domain/editor/TextBoundaryResolver.kt:paragraphRange` · `app/src/main/java/com/starpiece/docunote/domain/editor/TextSelectionUnit.kt:TextSelectionUnit` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:textMultiTapUnit` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:dispatchSelectTextAtScreenPixel`
 
-관련 ADR: [ADR-0116](/Decisions/ADR-0116-더블탭트리플탭텍스트단위선택escalation과단일tap즉시배치재판정) · [ADR-0073](/Decisions/ADR-0073-단어경계산식의플랫폼BreakIterator위임재등재)(문장 경계 산식이 확장하는 원 결정)(§17).
+관련 ADR: [ADR-0116](/Decisions/ADR-0116-더블탭트리플탭텍스트단위선택escalation과단일tap즉시배치재판정) · [ADR-0273](/Decisions/ADR-0273-칸확정뒤텍스트좌표조작은화면에그려진확정전레이아웃으로위치를해석한다)(사슬 첫 tap 의 해석 문서) · [ADR-0073](/Decisions/ADR-0073-단어경계산식의플랫폼BreakIterator위임재등재)(문장 경계 산식이 확장하는 원 결정)(§17).
 
 ---
 
