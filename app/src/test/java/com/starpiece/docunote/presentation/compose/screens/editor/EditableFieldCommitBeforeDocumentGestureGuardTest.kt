@@ -69,6 +69,10 @@ import org.robolectric.annotation.Config
  * 셋째 문단 tap 은 텍스트 아래 빈 곳(페이지-local y [BELOW_TEXT_Y] px — 앞 두 문단에 2.5 가 적용돼 줄이 높아진 뒤에도
  * 텍스트 아래)이라 마지막 줄 — 셋째 문단 — 로 착지한다. 도형은 도형 문서에만 있다(좌 100 · 상 200 · 150×150 px). 판정은 문서의 문단별 줄 간격 · 커서 문단 · 칸 글자와,
  * 확정 뒤 조작이 원래대로 이어지는지(문서 IME 세션 · 도형 선택)다.
+ *
+ * 확정이 레이아웃을 바꾸는 경우(앞 두 문단 줄 간격 3 · 상단 여백 60 mm)의 tap · long-press 는 확정 전 — 화면에 그려진 —
+ * 레이아웃으로 해석돼야 한다. 기대값은 같은 점을 칸 편집 없이 누른 결과이고, 그 결과가 셋째 문단에 착지하는지를
+ * 사전조건으로 단언한다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1280dp-h1280dp-land-mdpi")
@@ -222,6 +226,11 @@ class EditableFieldCommitBeforeDocumentGestureGuardTest : BaseTest() {
         composeTestRule.waitForIdle()
     }
 
+    /** 다중 tap 판정 창을 흘려보낸다 — 같은 점의 기준 tap 과 뒤 tap 이 더블탭 사슬로 묶이지 않고 각각 한 번의 tap 이 되게. */
+    private fun breakTapChain() {
+        composeTestRule.mainClock.advanceTimeBy(doubleTapTimeoutMillis + 1)
+    }
+
     @Test
     fun `a tap after the commit lands on the glyph it pointed at before the commit moved the text`() {
         val vm = host(document())
@@ -232,6 +241,7 @@ class EditableFieldCommitBeforeDocumentGestureGuardTest : BaseTest() {
 
         vm.selectFirstTwoParagraphs()
         typeIntoField("3")
+        breakTapChain()
         tapPageLocal(THIRD_LINE_X, THIRD_LINE_Y)
 
         assertWithMessage("칸의 3 은 선택했던 앞 두 문단에 적용된다").that(vm.lineSpacings()).containsExactly(3.0f, 3.0f, 1.0f).inOrder()
@@ -243,8 +253,9 @@ class EditableFieldCommitBeforeDocumentGestureGuardTest : BaseTest() {
     @Test
     fun `a long press after the commit resolves the point it pointed at before the commit moved the text`() {
         val vm = host(document())
-        // 기준 — 칸 편집 없이 같은 점을 long-press 한 결과(확정 전 레이아웃의 답). 이 하네스는 단위 테스트 글꼴 측정이라
-        //   글자 box 판정에 따라 단어 선택 또는 caret 배치로 귀결될 수 있다 — 어느 쪽이든 셋째 문단이어야 한다.
+        // 기준 — 칸 편집 없이 같은 점을 long-press 한 결과(확정 전 레이아웃의 답). 이 하네스의 텍스트 측정에서는 줄 위 어느
+        //   x 든 hit 가 줄 끝이라 글자 box 밖 — caret 배치로 귀결된다. 판별은 착지 문단으로 한다(글자 box 판정을 기준 문서로
+        //   하는지는 EditorEngineImplLayoutBasisTest 가 잰다).
         longPressPageLocal(THIRD_LINE_X, THIRD_LINE_Y)
         val expected = listOf(vm.selection.value.anchor, vm.selection.value.focus).map { it.paragraphId to it.charOffset }
         val third = vm.paragraphs()[2].id
@@ -267,6 +278,10 @@ class EditableFieldCommitBeforeDocumentGestureGuardTest : BaseTest() {
         tapPageLocal(THIRD_LINE_X, THIRD_LINE_Y)
         val expected = vm.cursor.value
         assertWithMessage("사전조건 — 기준 tap 이 셋째 문단에 착지해야 한다").that(expected.paragraphId).isEqualTo(vm.paragraphs()[2].id)
+        // 커서를 첫 문단 처음으로 옮겨 둔다 — 확정 뒤 tap 이 해상되지 않아 커서를 그대로 두면 기준 tap 의 자리와 갈리게 한다
+        val first = Cursor(vm.paragraphs()[0].id, 0)
+        vm.setDocument(vm.document.value, first, Selection.collapsed(first))
+        composeTestRule.waitForIdle()
 
         // LAYOUT 탭 상단 여백 칸에 큰 값을 친다(미확정) — 확정되면 본문이 아래로 밀려 같은 점이 여백이 된다
         composeTestRule.onNodeWithContentDescription("레이아웃").performClick()
@@ -276,6 +291,7 @@ class EditableFieldCommitBeforeDocumentGestureGuardTest : BaseTest() {
         composeTestRule.waitForIdle()
         topField.performTextReplacement("60")
         composeTestRule.waitForIdle()
+        breakTapChain()
 
         tapPageLocal(THIRD_LINE_X, THIRD_LINE_Y)
 
@@ -303,9 +319,12 @@ class EditableFieldCommitBeforeDocumentGestureGuardTest : BaseTest() {
         /** 텍스트 아래 빈 곳의 페이지-local y(px) — 900 px 페이지 안, 세 문단 텍스트(줄 간격 2.5 포함)보다 아래. */
         private const val BELOW_TEXT_Y = 600f
 
-        /** 확정 전 레이아웃에서 셋째 문단(한 줄 "마바") 글자 안의 페이지-local 점(px) — 앞 두 문단이 줄 간격 1.0 일 때. */
+        /** 확정 전 레이아웃(앞 두 문단 줄 간격 1.0)에서 셋째 문단(한 줄 "마바")의 줄 위에 놓이는 페이지-local 점(px). */
         private const val THIRD_LINE_X = 20f
         private const val THIRD_LINE_Y = 70f
+
+        /** 더블탭 판정 창(ms) — 입력 계층의 다중 tap 사슬이 쓰는 `ViewConfiguration` 값. */
+        private val doubleTapTimeoutMillis: Long = android.view.ViewConfiguration.getDoubleTapTimeout().toLong()
 
         /** 60 mm (EMU) — 1 mm = 36,000 EMU. */
         private const val TOP_MARGIN_60_MM_EMU = 2_160_000L

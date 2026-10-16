@@ -124,8 +124,13 @@ class LineSpacingEditStateTest : BaseTest() {
     @Test
     fun `a value is folded to range and step and shown in its normalized form`() {
         host("1")
-        type("9")
+        type("1.234")
 
+        // 확정 직후(바깥 표시 동기화 전)의 칸 글자 · 기준 — 정규화 값의 표시
+        val committed = composeRule.runOnIdle { Triple(edit.commit(), edit.text.text.toString(), edit.baseline) }
+        assertThat(committed).isEqualTo(Triple(1.23f, "1.23", "1.23"))
+
+        type("9")
         assertThat(commit()).isEqualTo(5.0f)
     }
 
