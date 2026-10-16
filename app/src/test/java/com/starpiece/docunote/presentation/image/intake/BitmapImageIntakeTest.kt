@@ -1,6 +1,7 @@
 package com.starpiece.docunote.presentation.image.intake
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.format.MediaFormat
@@ -45,14 +46,18 @@ class BitmapImageIntakeTest : BaseTest() {
     private fun encodedWithTrailer(width: Int, height: Int, format: Bitmap.CompressFormat): ByteArray =
         encoded(width, height, format) + TRAILER
 
-    /** 4 × 4 24 bit BMP — 파일 헤더 14 + 정보 헤더 40 + 픽셀 4 행 × 12 바이트(4 px × BGR, 행 길이가 4 의 배수라 채움 없음). */
-    private fun bmp4x4(): ByteArray {
-        val pixels = ByteArray(4 * 12) { i -> if (i % 3 == 2) 0xCC.toByte() else 0x33 }
+    /**
+     * [width] × [height] 24 bit BMP — 파일 헤더 14 + 정보 헤더 40 + 픽셀 [height] 행 × ([width] × 3) 바이트. [width] × 3 이
+     * 4 의 배수인 폭만 받는다(행 채움 없음).
+     */
+    private fun bmp(width: Int, height: Int): ByteArray {
+        require(width * 3 % 4 == 0) { "row must be 4-byte aligned (width $width)" }
+        val pixels = ByteArray(height * width * 3) { i -> if (i % 3 == 2) 0xCC.toByte() else 0x33 }
         val size = 14 + 40 + pixels.size
         fun le32(v: Int) = byteArrayOf(v.toByte(), (v shr 8).toByte(), (v shr 16).toByte(), (v shr 24).toByte())
         fun le16(v: Int) = byteArrayOf(v.toByte(), (v shr 8).toByte())
         return byteArrayOf(0x42, 0x4D) + le32(size) + le32(0) + le32(14 + 40) +
-            le32(40) + le32(4) + le32(4) + le16(1) + le16(24) + le32(0) + le32(pixels.size) +
+            le32(40) + le32(width) + le32(height) + le16(1) + le16(24) + le32(0) + le32(pixels.size) +
             le32(2835) + le32(2835) + le32(0) + le32(0) + pixels
     }
 
@@ -109,11 +114,26 @@ class BitmapImageIntakeTest : BaseTest() {
 
     @Test
     fun `BMP 는 PNG 로 다시 부호화해 받아들인다`() {
-        val accepted = intake.accept(MediaBytes(bmp4x4()))!!
+        val accepted = intake.accept(MediaBytes(bmp(4, 4)))!!
 
         assertThat(accepted.format).isEqualTo(MediaFormat.PNG)
         assertThat(startsWithPngSignature(accepted.bytes)).isTrue()
         assertThat(accepted.pixelSize).isEqualTo(PixelSize(4, 4))
+    }
+
+    /**
+     * 다시 부호화하는 해상도는 긴 변 2048 이 상한이다 — 4096 × 8 BMP 는 축척 2048 / 4096 = 0.5(정확)로 2048 × 4 가 되어 그 크기의
+     * PNG 로 받아들여진다. 상한 안의 BMP(4 × 4)는 위 테스트대로 크기가 그대로다.
+     */
+    @Test
+    fun `다시 부호화는 긴 변을 2048 로 줄인다`() {
+        val accepted = intake.accept(MediaBytes(bmp(4096, 8)))!!
+
+        assertThat(accepted.format).isEqualTo(MediaFormat.PNG)
+        assertThat(accepted.pixelSize).isEqualTo(PixelSize(2048, 4))
+        val decoded = accepted.bytes.openStream().use { BitmapFactory.decodeStream(it) }
+        assertThat(decoded.width to decoded.height).isEqualTo(2048 to 4)
+        decoded.recycle()
     }
 
     @Test
