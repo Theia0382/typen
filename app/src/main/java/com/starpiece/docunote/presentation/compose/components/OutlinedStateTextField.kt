@@ -59,7 +59,7 @@ private val OutlinedStateTextFieldLabelTopPadding = 8.sp
  * 공유 [MutableInteractionSource] 하나를 [BasicTextField] · [OutlinedTextFieldDefaults.DecorationBox]
  * · focus 색 판정이 함께 쓰고, 글꼴은 [LocalTextStyle] 에 텍스트 색(오류 · focus · 기본 순, 이 칸은
  * 늘 활성이라 비활성 색 분기가 없다)을 병합하며, 커서 색은 오류 여부로 고르고, 선택 색을 제공한다.
- * 라벨 위 여백은 [OutlinedStateTextFieldLabelTopPadding] 으로 Material 3 외곽선 필드와 같은 자리를
+ * 라벨이 있으면 라벨 위 여백은 [OutlinedStateTextFieldLabelTopPadding] 으로 Material 3 외곽선 필드와 같은 자리를
  * 비운다. 의미 속성은 칸 하나로 병합해(라벨 글자로 칸을 찾을 수 있다) 오류 상태면 [errorMessage]
  * 를 오류 의미 속성 · 보조 문구로 함께 단다.
  *
@@ -115,7 +115,8 @@ internal fun OutlinedStateTextField(
             modifier = modifier
                 .semantics(mergeDescendants = true) {}
                 .layout { measurable, constraints ->
-                    val top = OutlinedStateTextFieldLabelTopPadding.roundToPx()
+                    // 라벨이 없으면 떠오를 라벨도 없어 위 여백을 두지 않는다(Material 3 외곽선 필드와 같다)
+                    val top = if (label != null) OutlinedStateTextFieldLabelTopPadding.roundToPx() else 0
                     val placeable = measurable.measure(constraints.offset(vertical = -top))
                     layout(
                         constraints.constrainWidth(placeable.width),

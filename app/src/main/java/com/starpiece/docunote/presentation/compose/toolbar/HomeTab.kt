@@ -1,6 +1,7 @@
 package com.starpiece.docunote.presentation.compose.toolbar
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -8,10 +9,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.FormatAlignLeft
+import androidx.compose.material.icons.automirrored.filled.FormatAlignRight
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.FormatAlignCenter
+import androidx.compose.material.icons.filled.FormatAlignJustify
 import androidx.compose.material.icons.filled.FormatBold
 import androidx.compose.material.icons.filled.FormatItalic
 import androidx.compose.material.icons.filled.FormatUnderlined
@@ -22,6 +30,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
@@ -31,36 +40,27 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.editor.TextFormatToggle
 import com.starpiece.docunote.domain.model.FontSizePresets
-import com.starpiece.docunote.presentation.compose.util.rememberEditableFocusClaimState
-import com.starpiece.docunote.presentation.compose.components.OutlinedStateTextField
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
-import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.KeyboardActionHandler
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.automirrored.filled.FormatAlignLeft
-import androidx.compose.material.icons.automirrored.filled.FormatAlignRight
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.FormatAlignCenter
-import androidx.compose.material.icons.filled.FormatAlignJustify
-import androidx.compose.material3.IconButton
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import com.starpiece.docunote.domain.model.LineSpacingPresets
-import com.starpiece.docunote.presentation.compose.util.editableFocusClaim
+import com.starpiece.docunote.presentation.compose.components.OutlinedStateTextField
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
+import com.starpiece.docunote.presentation.compose.util.editableFocusClaim
+import com.starpiece.docunote.presentation.compose.util.rememberEditableFocusClaimState
 
 /**
  * HOME 탭 컨텐츠 (텍스트 서식 도구)
@@ -534,7 +534,7 @@ private fun FormatToggleButton(
 fun FontSizeDropdown(
     currentSize: Float?,
     onSizeSelected: (Float) -> Unit,
-    onOpening: () -> Unit = {},
+    onOpening: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -610,7 +610,8 @@ fun FontSizeDropdownPreview() {
     DocunoteTheme {
         FontSizeDropdown(
             currentSize = 12f,
-            onSizeSelected = {}
+            onSizeSelected = {},
+            onOpening = {}
         )
     }
 }
@@ -624,7 +625,8 @@ fun FontSizeDropdownLargePreview() {
     DocunoteTheme {
         FontSizeDropdown(
             currentSize = 48f,
-            onSizeSelected = {}
+            onSizeSelected = {},
+            onOpening = {}
         )
     }
 }

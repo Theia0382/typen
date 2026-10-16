@@ -29,6 +29,8 @@ import org.robolectric.annotation.Config
  * 공용 상태 기반 외곽선 필드([OutlinedStateTextField])의 라벨 위 여백과 래퍼 높이가 같은 라벨 · 값 ·
  * 폭의 Material 3 `OutlinedTextField` 실측과 같은지 판정한다 — 접두가 없는 칸(LAYOUT 탭 mm 필드 ·
  * 이름 바꾸기 칸)의 형태다. 접두가 있는 칸(색상 코드 칸)은 `HsvColorFieldTest` 의 같은 판정이 덮는다.
+ * 라벨 없이 끝 자리 버튼을 둔 칸(HOME 탭 줄 간격 칸)은 래퍼 높이가 같은 형태의 참조 필드와 같은지 잰다 —
+ * 라벨이 없으면 라벨 위 여백도 없다.
  *
  * 여백 · 라벨 배치 산식을 테스트에서 다시 유도하지 않고 라이브러리 노드를 오라클로 쓴다. 병합
  * 트리에서는 라벨 글자가 칸의 병합 노드로 흡수돼 텍스트로 직접 찾을 수 없으므로, 병합 해제 트리에서
@@ -95,6 +97,40 @@ class OutlinedStateTextFieldGeometryTest : BaseTest() {
         assertWithMessage("공용 필드 라벨 위쪽이 참조 외곽선 필드와 다르다 — $report")
             .that(fieldLabelTop).isEqualTo(refLabelTop)
         assertWithMessage("공용 필드 래퍼 높이가 참조 외곽선 필드와 다르다 — $report")
+            .that(fieldHeight).isEqualTo(refHeight)
+    }
+
+    @Config(fontScale = 1.0f)
+    @Test
+    fun `라벨 없이 끝 자리를 둔 공용 필드의 높이는 같은 형태의 참조 외곽선 필드와 같다`() {
+        composeRule.setContent {
+            DocunoteTheme {
+                Column(Modifier.padding(top = 48.dp)) {
+                    Box(Modifier.testTag("unlabeled-ref")) {
+                        OutlinedTextField(
+                            value = "1.5",
+                            onValueChange = {},
+                            modifier = Modifier.width(160.dp),
+                            singleLine = true,
+                            trailingIcon = { Text("v") },
+                        )
+                    }
+                    Box(Modifier.testTag("unlabeled-field")) {
+                        OutlinedStateTextField(
+                            state = remember { TextFieldState("1.5") },
+                            label = null,
+                            modifier = Modifier.width(160.dp),
+                            trailingIcon = { Text("v") },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val refHeight = composeRule.onNode(hasTestTag("unlabeled-ref"), useUnmergedTree = true).fetchSemanticsNode().size.height
+        val fieldHeight = composeRule.onNode(hasTestTag("unlabeled-field"), useUnmergedTree = true).fetchSemanticsNode().size.height
+        assertWithMessage("라벨 없는 공용 필드 래퍼 높이가 참조 외곽선 필드와 다르다 — 참조=$refHeight · 칸=$fieldHeight")
             .that(fieldHeight).isEqualTo(refHeight)
     }
 
