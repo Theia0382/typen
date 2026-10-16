@@ -1,9 +1,10 @@
 package com.starpiece.docunote.presentation.rendering
 
 import android.graphics.Canvas
+import android.graphics.Paint
 import com.starpiece.docunote.domain.document.model.Paragraph
-import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.model.LineInfo
 import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.presentation.layout.PaintPool
@@ -26,33 +27,27 @@ import com.starpiece.docunote.presentation.layout.PaintPoolRole
  *    좌상단 기준으로 그린다.
  * 2. **line-by-line 순회** — [ParagraphLineLayout.lines] 를 `visibleLines` 구간(경계 clamp
  *    후)만 순회.
- * 3. **baseline 산출** — 각 line 의 `currentTopY + line.baselineOffset (EMU → pixel)`.
- * 4. **alignment 적용** — `paragraph.format.alignment` 에 따라 line 의 시작 X 산출:
- *    - `LEFT`: `paragraphLeftX`
- *    - `CENTER`: `paragraphLeftX + (contentWidthPixel - lineWidthPixel) / 2f`
- *    - `RIGHT`: `paragraphLeftX + contentWidthPixel - lineWidthPixel`
- *    - `JUSTIFY`: `LEFT` 와 동일 fallback
- * 5. **segment 단위 렌더링** — 각 [com.starpiece.docunote.domain.layout.model.LineSegment]
- *    의 `text` / `run.format` / `widthEMU` 를 사용하여 [PaintPool.acquirePaint] 로
- *    획득한 [android.graphics.Paint] 로 [Canvas.drawText] 호출.
- * 6. **다음 line advance** — `currentTopY += line.lineHeight (EMU → pixel)`.
- *
- * # contentWidth 산출
- *
- * 본 클래스의 [renderParagraph] 시그니처는 `contentWidthEmu` 인자를 받지 않는다 — Spec
- * §11.3 의 시그니처 정의와 정합. contentWidth 는 본 메서드 내부에서
- * [ParagraphLineLayout.maxLineWidth] 로 산출한다. 이는 Spec §5.1 의 의사코드와 동등 —
- * alignment 기준 영역 (paragraph 안 contentWidth) 의 자연 정의가 "wrap 결과 line 들이
- * 차지할 수 있는 최대 너비" 이며, [com.starpiece.docunote.domain.layout.LayoutEngine]
- * 의 line-break 가 contentWidthEmu 안 fit 을 보장한 결과이므로 line 들의 `width` 최댓값이
- * contentWidthEmu 의 자연 fallback 이다. (호출자 [DefaultPageRenderer] 가 paragraph 의
- * page-local bounds 를 산출할 때 사용한 contentWidthEmu 와 의미가 일치.)
+ * 3. **baseline 산출** — 각 line 의 `currentTopY + line.baselineOffset (EMU → pixel)` — baselineOffset 은
+ *    줄 간격으로 늘어난 공간([LineInfo.leading], 줄 박스 위쪽)을 포함하므로 글자가 줄 박스 아래쪽에 놓인다.
+ * 4. **줄 시작 X** — `paragraphLeftX + emuToPixel(line.startX)`. 정렬 · 첫 줄 들여쓰기는 도메인의
+ *    줄 가로 배치([com.starpiece.docunote.domain.layout.engine.LineHorizontalPlacement])가 [LineInfo.startX]
+ *    에 이미 실어 두었다 — 렌더러는 정렬 산식을 갖지 않으며, caret · 선택 · hit test 가 같은 값을 쓴다.
+ * 5. **segment 단위 렌더링** — 양쪽 정렬 간격이 없는 줄은 각
+ *    [com.starpiece.docunote.domain.layout.model.LineSegment] 를 [PaintPool.acquirePaint] 의 Paint 로
+ *    [Canvas.drawText] 한 번에 그리고 `widthEMU` 만큼 전진한다(밑줄 · 취소선은 Paint 플래그).
+ * 6. **양쪽 정렬 줄** ([LineInfo.justifyGap] > 0) — 분배 단위([LineInfo.justifyUnitStarts] 가 경계)마다
+ *    따로 그린다. 단위 `u` 의 X = 줄 시작 X + 그 segment 시작까지의 `widthEMU` 합(px) + segment 안 앞 단위들의
+ *    래스터 advance + 간격(px) × u — segment 경계는 측정 EMU, segment 안은 래스터 advance 라는 세그먼트
+ *    그리기의 오차 구조를 그대로 따른다. 글자는 장식 플래그를 끈 [PaintPool.acquireGlyphPaint] 로 그리고,
+ *    밑줄 · 취소선은 [PaintPool.decorationLines] 의 치수로 segment 의 시각 구간(첫 단위 X ~ 다음 segment
+ *    시작 X, 마지막 segment 는 줄 시각 끝)에 사각형 하나로 긋는다 — 간격 위로 장식이 이어진다.
+ * 7. **다음 line advance** — `currentTopY += line.lineHeight (EMU → pixel)`.
  *
  * # PaintPool 위임 (SRP 정합)
  *
- * Paint 생성 / Typeface 캐싱 / fake italic / underline / strikethrough / color 설정은
- * 모두 [PaintPool] 가 단일 책임으로 처리한다. 본 클래스는 [PaintPool.acquirePaint] 결과를
- * [Canvas.drawText] 에 전달만 한다.
+ * Paint 생성 / Typeface 캐싱 / fake italic / underline / strikethrough / color 설정과 장식 치수(여부 ·
+ * 위치 · 두께 · 색)는 모두 [PaintPool] 가 단일 책임으로 처리한다. 본 클래스는 Paint 를 [Canvas.drawText]
+ * 에 전달하고, 양쪽 정렬 줄에서만 [PaintPool.decorationLines] 가 낸 치수대로 장식 구간을 긋는다.
  *
  * # 매체 시각 동등성
  *
@@ -127,14 +122,6 @@ class TextRendererImpl(
         val paragraphLeftPixel = CoordinateSystem.emuToPixel(paragraphTopPageLocal.x, dpi)
         val paragraphTopPixel = CoordinateSystem.emuToPixel(paragraphTopPageLocal.y, dpi)
 
-        // contentWidth 산출 — ParagraphLineLayout.maxLineWidth 를 자연 fallback 으로 사용.
-        // line-break 가 contentWidthEmu 안 fit 을 보장한 결과이므로 line 들의 width 최댓값이
-        // 정렬 기준 영역 너비와 의미적으로 일치한다 (LayoutEngine spec §3.4 / Renderer spec §5.1).
-        // ParagraphLineLayout 의 width / baselineOffset / lineHeight / widthEMU 모두 Long 이라
-        // emuToPixel(Long) 와 동형 정합한다.
-        val contentWidthEmu = lineLayout.maxLineWidth
-        val contentWidthPixel = CoordinateSystem.emuToPixel(contentWidthEmu, dpi)
-
         // line-by-line 순회 — visibleLines 구간만, currentTopY 는 paragraphTopPageLocal
         // (visibleLines.first line 좌상단) 에서 시작해 누적 (paragraph-local pixel).
         var currentTopY = paragraphTopPixel
@@ -143,37 +130,99 @@ class TextRendererImpl(
             val line = lineLayout.lines[lineIndex]
             val baselineY = currentTopY + CoordinateSystem.emuToPixel(line.baselineOffset, dpi)
 
-            // alignment 적용 — line 의 시작 X 산출.
-            val lineWidthPixel = CoordinateSystem.emuToPixel(line.width, dpi)
-            val lineStartX = when (paragraph.format.alignment) {
-                TextAlignment.LEFT -> paragraphLeftPixel
-                TextAlignment.CENTER ->
-                    paragraphLeftPixel + (contentWidthPixel - lineWidthPixel) / 2f
-                TextAlignment.RIGHT ->
-                    paragraphLeftPixel + contentWidthPixel - lineWidthPixel
-                TextAlignment.JUSTIFY ->
-                    // JUSTIFY 는 LEFT fallback.
-                    paragraphLeftPixel
-            }
+            // 줄 시작 X — 도메인 줄 가로 배치(정렬 · 첫 줄 들여쓰기)가 LineInfo.startX 에 실어 둔 값.
+            val lineStartX = paragraphLeftPixel + CoordinateSystem.emuToPixel(line.startX, dpi)
 
-            // segment 단위 렌더링 — Run.format → PaintPool.acquirePaint() → Canvas.drawText.
-            var currentX = lineStartX
-            for (segment in line.segments) {
-                val text = segment.text
-                if (text.isEmpty()) {
+            if (line.justifyGap > 0L) {
+                drawJustifiedLine(canvas, line, lineStartX, baselineY, dpi, paintPool)
+            } else {
+                // segment 단위 렌더링 — Run.format → PaintPool.acquirePaint() → Canvas.drawText.
+                var currentX = lineStartX
+                for (segment in line.segments) {
+                    val text = segment.text
+                    if (text.isEmpty()) {
+                        currentX += CoordinateSystem.emuToPixel(segment.widthEMU, dpi)
+                        continue
+                    }
+
+                    // PaintPool 이 fake italic / underline / strikethrough / color / typeface
+                    // 를 모두 단일 책임으로 처리 (SRP 정합).
+                    val paint = paintPool.acquirePaint(segment.run.format)
+                    canvas.drawText(text, currentX, baselineY, paint)
                     currentX += CoordinateSystem.emuToPixel(segment.widthEMU, dpi)
-                    continue
                 }
-
-                // PaintPool 이 fake italic / underline / strikethrough / color / typeface
-                // 를 모두 단일 책임으로 처리 (SRP 정합).
-                val paint = paintPool.acquirePaint(segment.run.format)
-                canvas.drawText(text, currentX, baselineY, paint)
-                currentX += CoordinateSystem.emuToPixel(segment.widthEMU, dpi)
             }
 
             // 다음 line advance.
             currentTopY += CoordinateSystem.emuToPixel(line.lineHeight, dpi)
+        }
+    }
+
+    /** 양쪽 정렬 줄의 밑줄 · 취소선 사각형을 그리는 채움 Paint — 색은 그릴 때마다 장식 치수의 색으로 정한다. */
+    private val decorationPaint = Paint().apply {
+        style = Paint.Style.FILL
+        isAntiAlias = true
+    }
+
+    /**
+     * 양쪽 정렬 줄 — 분배 단위마다 글자를 그리고, 밑줄 · 취소선은 segment 시각 구간에 한 번 긋는다.
+     *
+     * 단위 `u` 의 X = [lineStartX] + segment 시작까지의 `widthEMU` 합(px) + segment 안 앞 단위들의 래스터
+     * advance + 간격(px) × u. segment 시작 X 에는 그 segment 시작 이하에서 시작하는 단위 수만큼의 간격이
+     * 들어 있다(단위 시작에 놓인 글자는 그 앞 간격을 넘은 자리).
+     */
+    private fun drawJustifiedLine(
+        canvas: Canvas,
+        line: LineInfo,
+        lineStartX: Float,
+        baselineY: Float,
+        dpi: Float,
+        paintPool: PaintPool
+    ) {
+        val gapPx = CoordinateSystem.emuToPixel(line.justifyGap, dpi)
+        val starts = line.justifyUnitStarts
+        val lineVisualEndX = lineStartX + CoordinateSystem.emuToPixel(line.visualWidth, dpi)
+        var segmentStartEmu = 0L
+        var segmentStartChar = 0
+        for ((segmentIndex, segment) in line.segments.withIndex()) {
+            val segmentLength = segment.length
+            val segmentX = lineStartX + CoordinateSystem.emuToPixel(segmentStartEmu, dpi) +
+                gapPx * starts.count { it <= segmentStartChar }
+            if (segmentLength > 0) {
+                val format = segment.run.format
+                val paint = paintPool.acquireGlyphPaint(format)
+                // segment 안 단위 경계 (segment-local) — 0 · 안쪽 단위 시작들 · segment 길이
+                val cuts = ArrayList<Int>()
+                cuts += 0
+                for (start in starts) {
+                    if (start > segmentStartChar && start < segmentStartChar + segmentLength) cuts += start - segmentStartChar
+                }
+                cuts += segmentLength
+                var rasterAdvance = 0f
+                for (piece in 0 until cuts.size - 1) {
+                    val from = segment.startOffset + cuts[piece]
+                    val to = segment.startOffset + cuts[piece + 1]
+                    canvas.drawText(segment.run.text, from, to, segmentX + rasterAdvance + gapPx * piece, baselineY, paint)
+                    rasterAdvance += paint.measureText(segment.run.text, from, to)
+                }
+
+                val decorations = paintPool.decorationLines(format)
+                if (decorations.isNotEmpty()) {
+                    val segmentEndX = if (segmentIndex == line.segments.lastIndex) {
+                        lineVisualEndX
+                    } else {
+                        lineStartX + CoordinateSystem.emuToPixel(segmentStartEmu + segment.widthEMU, dpi) +
+                            gapPx * starts.count { it <= segmentStartChar + segmentLength }
+                    }
+                    for (decoration in decorations) {
+                        val top = baselineY + decoration.offsetFromBaselinePx
+                        decorationPaint.color = decoration.color
+                        canvas.drawRect(segmentX, top, segmentEndX, top + decoration.thicknessPx, decorationPaint)
+                    }
+                }
+            }
+            segmentStartEmu += segment.widthEMU
+            segmentStartChar += segmentLength
         }
     }
 }

@@ -9,6 +9,7 @@ import com.starpiece.docunote.domain.layout.LayoutConstants
 import com.starpiece.docunote.domain.layout.model.LineInfo
 import com.starpiece.docunote.domain.layout.model.LineSegment
 import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
+import com.starpiece.docunote.domain.model.LineSpacingPresets
 import kotlin.math.max
 
 /**
@@ -28,13 +29,14 @@ import kotlin.math.max
  * 2. 각 Run의 텍스트에 대해 ITextMeasurement.breakText()로 줄 바꿈 위치 결정
  * 3. 줄이 가득 차면 LineInfo를 생성하고 새 줄 시작
  * 4. 줄 높이는 해당 줄의 모든 세그먼트 중 최대 getTextHeight() 로 결정
- * 5. lineSpacing 배수를 줄 높이에 적용
+ * 5. lineSpacing 배수를 줄 높이에 적용 — 늘어난 공간([LineInfo.leading])은 줄 박스 위쪽에 두고
+ *    baseline 을 그만큼 내려 글자를 줄 박스 아래쪽에 붙인다
  *
  * 엣지 케이스 처리:
  * - 빈 Paragraph: 첫 Run(carrier)의 서식 기반 높이 1줄 반환. carrier 가 없으면
  *   [TextFormat.DOCUMENT_DEFAULT] (12pt) 기준
  * - 단일 문자 > contentWidth: 강제 1문자 배치 (무한루프 방지)
- * - lineSpacing 0 이하: 최소 0.5로 보정
+ * - lineSpacing 하한: [LineSpacingPresets.MIN] 미만은 하한으로 보정
  * - contentWidthEmu 0 이하: 최소 1 EMU로 방어
  *
  * 성능 고려:
@@ -53,13 +55,6 @@ class AndroidLineBreaker(
 ) : ILineBreaker {
 
     companion object {
-        /**
-         * lineSpacing 최소값
-         *
-         * lineSpacing이 0이면 줄이 겹치므로 최소 0.5로 보정한다.
-         */
-        private const val MIN_LINE_SPACING = 0.5f
-
         /**
          * contentWidthEmu 최소값
          *
@@ -86,8 +81,8 @@ class AndroidLineBreaker(
         // 방어적 처리: contentWidthEmu 최소값 보장
         val safeContentWidthEmu = max(contentWidthEmu, MIN_CONTENT_WIDTH_EMU)
 
-        // lineSpacing 보정: 0 이하이면 최소 0.5
-        val lineSpacing = max(paragraph.format.lineSpacing, MIN_LINE_SPACING)
+        // lineSpacing 보정: 하한(LineSpacingPresets.MIN) 미만이면 하한
+        val lineSpacing = max(paragraph.format.lineSpacing, LineSpacingPresets.MIN)
 
         // firstLineIndent (이미 EMU Long)
         val firstLineIndentEmu = paragraph.format.firstLineIndent
@@ -229,8 +224,10 @@ class AndroidLineBreaker(
      * - rawLineHeightEmu = maxHeight (줄에서 가장 큰 getTextHeight 기준)
      * - lineSpacing 배수 적용
      *
-     * baseline 계산:
-     * - baselineOffset = maxBaselineOffset (줄에서 가장 큰 getBaselineOffset 기준)
+     * 늘어난 공간 · baseline 계산:
+     * - leading = max(0, lineHeight − rawLineHeight) — 줄 간격 배수로 늘어난 공간, 줄 박스 위쪽에 둔다
+     *   (줄 간격 1.0 이하이면 0)
+     * - baselineOffset = maxBaselineOffset (줄에서 가장 큰 getBaselineOffset 기준) + leading
      *
      * @param lines 줄 목록 (여기에 새 줄이 추가됨)
      * @param segments 현재 줄의 세그먼트 목록 (마무리 후 clear됨)
@@ -254,11 +251,12 @@ class AndroidLineBreaker(
             CoordinateSystem.pointToEMU(LayoutConstants.DEFAULT_LINE_HEIGHT_PT)
         }
 
-        // lineSpacing 적용
+        // lineSpacing 적용 — 늘어난 공간은 줄 박스 위쪽(leading)
         val lineHeightEmu = (rawLineHeightEmu * lineSpacing).toLong()
+        val leadingEmu = (lineHeightEmu - rawLineHeightEmu).coerceAtLeast(0L)
 
-        // baseline offset (EMU, 줄 top 기준)
-        val baselineOffsetEmu: Long = if (maxBaselineOffset > 0L) {
+        // baseline offset (EMU, 줄 top 기준 — leading 만큼 내려 글자를 줄 박스 아래쪽에 붙인다)
+        val baselineOffsetEmu: Long = leadingEmu + if (maxBaselineOffset > 0L) {
             maxBaselineOffset
         } else {
             (rawLineHeightEmu * LayoutConstants.BASELINE_OFFSET_RATIO).toLong()
@@ -278,7 +276,8 @@ class AndroidLineBreaker(
             lineHeight = lineHeightEmu,
             baselineOffset = baselineOffsetEmu,
             width = lineWidthEmu,
-            endCharOffset = endCharOffsetForLine
+            endCharOffset = endCharOffsetForLine,
+            leading = leadingEmu
         )
         lines.add(line)
 
@@ -318,14 +317,16 @@ class AndroidLineBreaker(
             else (safeRawHeightEmu * LayoutConstants.BASELINE_OFFSET_RATIO).toLong()
 
         val lineHeightEmu = (safeRawHeightEmu * lineSpacing).toLong()
+        val leadingEmu = (lineHeightEmu - safeRawHeightEmu).coerceAtLeast(0L)
 
         val emptyLine = LineInfo(
             lineIndex = 0,
             segments = emptyList(),
             lineHeight = lineHeightEmu,
-            baselineOffset = safeBaselineEmu,
+            baselineOffset = safeBaselineEmu + leadingEmu,
             width = 0L,
-            endCharOffset = 0
+            endCharOffset = 0,
+            leading = leadingEmu
         )
 
         return ParagraphLineLayout(

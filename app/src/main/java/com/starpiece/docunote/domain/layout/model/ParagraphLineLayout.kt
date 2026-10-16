@@ -39,17 +39,6 @@ data class ParagraphLineLayout(
     val lineCount: Int get() = lines.size
 
     /**
-     * [lines] 의 `width` 최댓값.
-     *
-     * [lines] 가 비면 0. line-break 가 contentWidthEmu 안 fit 을 보장하는 정상 구성에서는
-     * 이 값이 contentWidthEmu 를 넘지 않지만, 강제 1문자(폭 0 인 contentArea 에서도 최소
-     * 1문자를 배치하는 정책)를 만든 line 은 이 값이 contentWidthEmu 를 넘을 수 있다 — 그
-     * line 을 만든 [com.starpiece.docunote.domain.layout.ILineBreaker] 구현체와
-     * [LineInfo] 의 계약이다.
-     */
-    val maxLineWidth: Long get() = lines.maxOfOrNull { it.width } ?: 0L
-
-    /**
      * Paragraph offset을 **포함하는** line 을 찾는다 — caret X 좌표 산출
      * ([com.starpiece.docunote.domain.layout.LayoutEngineImpl.resolveCaretPosition]) 전용.
      *

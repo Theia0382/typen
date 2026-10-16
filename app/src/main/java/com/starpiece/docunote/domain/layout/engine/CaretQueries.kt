@@ -64,7 +64,8 @@ internal class CaretQueries(
      *    ([LineXGeometry.xInContentAt] — 줄 시작 X + 글자 advance + 양쪽 정렬 간격)
      * 6. paragraphTopInDisplay 산출 (computePageTextSlice 의 entry lookup — entry.topYInContent)
      * 7. caret RectEMU 빌드 (left = contentArea.left + xOffset, top = contentArea.top +
-     *    paragraphTopInDisplay + lineTopOffset, width = CARET_WIDTH_EMU, height = line.lineHeight)
+     *    paragraphTopInDisplay + lineTopOffset + line.leading, bottom = 줄 박스 아래 끝, width = CARET_WIDTH_EMU —
+     *    caret 높이는 글자 높이, 줄 간격으로 늘어난 공간은 caret 위쪽에 남는다)
      * ```
      *
      * # 캐시 활용 (책임 K — Tier 1 + Tier 3)
@@ -215,20 +216,23 @@ internal class CaretQueries(
             targetLineIndex = effectiveLineIndex
         )
 
-        // Step 8 — caret RectEMU 빌드 (Page-local EMU)
+        // Step 8 — caret RectEMU 빌드 (Page-local EMU). caret 은 글자 높이 — 줄 간격으로 늘어난
+        // 공간(leading, 줄 박스 위쪽)을 건너뛴 자리에서 줄 박스 아래 끝까지.
         val caretLeft = contentArea.left + xOffsetEmu
-        val caretTop = contentArea.top + paragraphTopInDisplay + lineTopOffsetInViewport
+        val lineTop = contentArea.top + paragraphTopInDisplay + lineTopOffsetInViewport
+        val caretTop = lineTop + targetLine.leading
         val caretRect = RectEMU(
             left = caretLeft,
             top = caretTop,
             right = caretLeft + CARET_WIDTH_EMU,
-            bottom = caretTop + targetLine.lineHeight
+            bottom = lineTop + targetLine.lineHeight
         )
 
         return CaretPosition(
             pageId = displayPage.id,
             rect = caretRect,
-            baselineOffsetEmu = targetLine.baselineOffset
+            // rect.top 기준 — 줄 top 기준 baselineOffset 에서 leading 을 뺀다
+            baselineOffsetEmu = targetLine.baselineOffset - targetLine.leading
         )
     }
 

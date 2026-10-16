@@ -1,0 +1,158 @@
+package com.starpiece.docunote.presentation.rendering
+
+import android.graphics.Canvas
+import android.graphics.Paint
+import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.TestBodies
+import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.ParagraphFormat
+import com.starpiece.docunote.domain.document.model.ParagraphId
+import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.TextAlignment
+import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.layout.model.LineInfo
+import com.starpiece.docunote.domain.layout.model.LineSegment
+import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
+import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.presentation.layout.PaintPool
+import com.starpiece.docunote.presentation.layout.PaintPoolRole
+import com.starpiece.docunote.presentation.layout.TextDecorationLine
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.verify
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * [TextRendererImpl] 의 양쪽 정렬 줄 — 분배 단위별 그리기와 밑줄 · 취소선의 segment 구간 긋기.
+ *
+ * dpi 457.2 에서 1px = 2,000 EMU 라 EMU → px 가 정확히 나눠진다. segment 폭은 글자당 2,000 EMU(1px), 글자용
+ * Paint 의 `measureText` 는 글자당 1px 로 stub 한다(relaxed stub 은 0 을 돌려 단위 위치를 가르지 못한다). 줄:
+ * 시작 X 2,000 EMU(1px), 간격 1,000 EMU(0.5px), baseline 80,000 EMU(40px). 기대값은 손으로 계산한 리터럴이다.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(manifest = Config.NONE)
+class TextRendererImplJustifyTest : BaseTest() {
+
+    private lateinit var paintPool: PaintPool
+    private lateinit var glyphPaint: Paint
+    private lateinit var plainPaint: Paint
+    private lateinit var renderer: TextRendererImpl
+    private val underline = TextDecorationLine(offsetFromBaselinePx = 3f, thicknessPx = 1f, color = 0xFF112233.toInt())
+
+    @Before
+    fun setUp() {
+        paintPool = mockk(relaxed = true)
+        glyphPaint = mockk(relaxed = true)
+        plainPaint = mockk(relaxed = true)
+        every { paintPool.role } returns PaintPoolRole.RASTER
+        every { paintPool.dpi } returns 457.2f
+        every { paintPool.acquirePaint(any()) } returns plainPaint
+        every { paintPool.acquireGlyphPaint(any()) } returns glyphPaint
+        every { paintPool.decorationLines(any()) } answers {
+            if (firstArg<TextFormat>().underline) listOf(underline) else emptyList()
+        }
+        every { glyphPaint.measureText(any<String>(), any<Int>(), any<Int>()) } answers { (thirdArg<Int>() - secondArg<Int>()).toFloat() }
+        renderer = TextRendererImpl(rasterPoolFor = { paintPool })
+    }
+
+    private fun mediaContext() = RenderMediaContext(
+        target = RenderTarget.Screen,
+        dpi = 457.2f,
+        dirtyRect = null,
+        reservedColor = ColorSpaceHint.SRGB,
+        bodies = TestBodies.store
+    )
+
+    private fun run(text: String, underline: Boolean = false) =
+        Run(id = RunId.generate(), text = text, format = TextFormat(underline = underline))
+
+    private fun paragraphOf(vararg runs: Run) =
+        Paragraph(id = ParagraphId.generate(), format = ParagraphFormat(alignment = TextAlignment.JUSTIFY), runs = runs.toList())
+
+    /** 글자당 2,000 EMU segment 들로 된 양쪽 정렬 줄 하나. */
+    private fun justifiedLayout(paragraph: Paragraph, justifyUnitStarts: List<Int>, gap: Long = 1_000L): ParagraphLineLayout {
+        val segments = paragraph.runs.map { LineSegment(it, 0, it.text.length, it.text.length * 2_000L) }
+        val chars = paragraph.runs.sumOf { it.text.length }
+        val line = LineInfo(
+            lineIndex = 0,
+            segments = segments,
+            lineHeight = 100_000L,
+            baselineOffset = 80_000L,
+            width = chars * 2_000L,
+            endCharOffset = chars,
+            startX = 2_000L,
+            justifyGap = gap,
+            justifyUnitStarts = justifyUnitStarts
+        )
+        return ParagraphLineLayout(paragraph.id.raw, listOf(line), 100_000L)
+    }
+
+    private fun render(canvas: Canvas, paragraph: Paragraph, layout: ParagraphLineLayout) =
+        renderer.renderParagraph(canvas, paragraph, layout, 0..0, PointEMU(0L, 0L), mediaContext())
+
+    @Test
+    fun `units of one segment are drawn one by one with the gap before each later unit`() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val paragraph = paragraphOf(run("가나다"))
+
+        render(canvas, paragraph, justifiedLayout(paragraph, listOf(1, 2)))
+
+        // 단위 0: 1 · 단위 1: 1 + 1(앞 글자) + 0.5 · 단위 2: 1 + 2 + 1.0
+        verify(exactly = 1) { canvas.drawText("가나다", 0, 1, 1.0f, 40f, glyphPaint) }
+        verify(exactly = 1) { canvas.drawText("가나다", 1, 2, 2.5f, 40f, glyphPaint) }
+        verify(exactly = 1) { canvas.drawText("가나다", 2, 3, 4.0f, 40f, glyphPaint) }
+        verify(exactly = 0) { paintPool.acquirePaint(any()) }
+    }
+
+    @Test
+    fun `a later segment starts after the measured width of earlier segments and their gaps`() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val paragraph = paragraphOf(run("가나"), run("다"))
+
+        render(canvas, paragraph, justifiedLayout(paragraph, listOf(1, 2)))
+
+        // 둘째 segment 시작 = 1 + 2(앞 segment 4,000 EMU) + 0.5 × 2(시작 2 이하 단위 2개)
+        verify(exactly = 1) { canvas.drawText("다", 0, 1, 4.0f, 40f, glyphPaint) }
+    }
+
+    @Test
+    fun `underline is one rectangle per segment spanning the gaps`() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val paragraph = paragraphOf(run("가나", underline = true), run("다", underline = true))
+
+        render(canvas, paragraph, justifiedLayout(paragraph, listOf(1, 2)))
+
+        // 첫 segment: 1.0 ~ 다음 segment 시작 4.0 · 마지막 segment: 4.0 ~ 줄 시각 끝 1 + (6,000 + 1,000 × 2)/2,000 = 5.0
+        // top = baseline 40 + 3, bottom = + 1
+        verify(exactly = 1) { canvas.drawRect(1.0f, 43f, 4.0f, 44f, any()) }
+        verify(exactly = 1) { canvas.drawRect(4.0f, 43f, 5.0f, 44f, any()) }
+    }
+
+    @Test
+    fun `a segment without decoration draws no rectangle`() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val paragraph = paragraphOf(run("가나"), run("다", underline = true))
+
+        render(canvas, paragraph, justifiedLayout(paragraph, listOf(1, 2)))
+
+        verify(exactly = 1) { canvas.drawRect(any<Float>(), any(), any(), any(), any<Paint>()) }
+    }
+
+    @Test
+    fun `a line without justify gap keeps one drawText per segment with flag decorations`() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val paragraph = paragraphOf(run("가나다", underline = true))
+
+        render(canvas, paragraph, justifiedLayout(paragraph, emptyList(), gap = 0L))
+
+        verify(exactly = 1) { canvas.drawText("가나다", 1.0f, 40f, plainPaint) }
+        verify(exactly = 0) { canvas.drawRect(any<Float>(), any(), any(), any(), any<Paint>()) }
+        verify(exactly = 0) { paintPool.acquireGlyphPaint(any()) }
+    }
+}
