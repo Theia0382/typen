@@ -2,16 +2,23 @@ package com.starpiece.docunote.presentation.compose.screens.editor
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.isEditable
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.lifecycle.ViewModelStore
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
+import com.starpiece.docunote.application.viewmodel.ShapeViewModel
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.ElementId
@@ -39,6 +46,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
+import com.starpiece.docunote.presentation.compose.screens.layers.CursorLayerTestTags
 import com.starpiece.docunote.presentation.compose.toolbar.LineSpacingFieldTags
 import org.junit.Rule
 import org.junit.Test
@@ -56,7 +64,8 @@ import org.robolectric.annotation.Config
  *
  * 문서: 400×900 px 페이지(여백 0, dpi 160 · density 1) 한 장에 짧은 세 문단. 앞 두 문단을 선택하고 칸에 2.5 를 친다.
  * 셋째 문단 tap 은 텍스트 아래 빈 곳(페이지-local y [BELOW_TEXT_Y] px — 앞 두 문단에 2.5 가 적용돼 줄이 높아진 뒤에도
- * 텍스트 아래)이라 마지막 줄 — 셋째 문단 — 로 착지한다. 도형은 도형 문서에만 있다(좌 100 · 상 200 · 150×150 px). 판정은 문서의 문단별 줄 간격 · 커서 문단 · 칸 글자다.
+ * 텍스트 아래)이라 마지막 줄 — 셋째 문단 — 로 착지한다. 도형은 도형 문서에만 있다(좌 100 · 상 200 · 150×150 px). 판정은 문서의 문단별 줄 간격 · 커서 문단 · 칸 글자와,
+ * 확정 뒤 조작이 원래대로 이어지는지(문서 IME 세션 · 도형 선택)다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1280dp-h1280dp-land-mdpi")
@@ -66,6 +75,8 @@ class EditableFieldCommitBeforeDocumentGestureGuardTest : BaseTest() {
     val composeTestRule = createComposeRule()
 
     private val shapeId = ElementId.generate()
+
+    private lateinit var store: ViewModelStore
 
     private fun document(thirdLineSpacing: Float = 1.0f, withShape: Boolean = false): Document {
         fun paragraph(text: String, lineSpacing: Float) = Paragraph(
@@ -107,13 +118,17 @@ class EditableFieldCommitBeforeDocumentGestureGuardTest : BaseTest() {
 
     private fun host(document: Document): EditorViewModel {
         PageNavigationGuardHarness.startTestKoin(document)
-        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        store = PageNavigationGuardHarness.hostEditor(composeTestRule)
         val vm = PageNavigationGuardHarness.resolveEditorViewModel(store)
         PageNavigationGuardHarness.assertDensityIsOne(composeTestRule)
         // 입력 계층 가동 프렐류드 — 페이지 안 tap 한 번(세션 활성 · 커서 이동). 사전조건 dispatch 는 이 뒤에 둔다.
         PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
         return vm
     }
+
+    private fun shapeViewModel(): ShapeViewModel =
+        store.keys().mapNotNull { key -> store.get(key) as? ShapeViewModel }.singleOrNull()
+            ?: error("ViewModelStore 안 ShapeViewModel 을 정확히 1개 찾지 못했다 (keys=${store.keys()})")
 
     private fun EditorViewModel.paragraphs(): List<Paragraph> =
         (document.value.pages.first() as PermanentPage).flow.paragraphs
@@ -165,6 +180,10 @@ class EditableFieldCommitBeforeDocumentGestureGuardTest : BaseTest() {
             .that(vm.lineSpacings()).containsExactly(2.5f, 2.5f, 1.0f).inOrder()
         assertWithMessage("tap 은 커서를 셋째 문단으로 옮긴다").that(vm.cursor.value.paragraphId).isEqualTo(vm.paragraphs()[2].id)
         assertWithMessage("칸은 커서 문단 값을 보인다").that(fieldText()).isEqualTo("1")
+        // tap 은 칸 확정 뒤에도 원래대로 문서 IME 세션을 켠다 — 문서 IME 필드가 focus 를 쥐고 caret 이 보인다
+        composeTestRule.onNodeWithTag(LineSpacingFieldTags.FIELD).assertIsNotFocused()
+        composeTestRule.onNode(isFocused() and hasSetTextAction()).assert(isEditable())
+        composeTestRule.onNodeWithTag(CursorLayerTestTags.CARET_CANVAS).assertExists()
     }
 
     @Test
@@ -202,6 +221,7 @@ class EditableFieldCommitBeforeDocumentGestureGuardTest : BaseTest() {
 
         assertWithMessage("도형 tap 이 텍스트 선택을 접기 전에 칸의 2.5 가 선택했던 앞 두 문단에 적용된다")
             .that(vm.lineSpacings()).containsExactly(2.5f, 2.5f, 1.0f).inOrder()
+        assertWithMessage("칸 확정 뒤 도형 tap 은 원래대로 도형을 선택한다").that(shapeViewModel().selectedShapeId.value).isEqualTo(shapeId)
     }
 
     private companion object {

@@ -86,9 +86,10 @@ import org.robolectric.annotation.Config
  * | 입력 | 기대 |
  * |---|---|
  * | 스타일러스 — 미선택 도형 위 (250,300) → (250,400) | 획 확정(`AddOverlay`) 1, 도형 선택 없음, `ReplaceOverlay` 0, 텍스트 선택 접기 1 |
+ * | 스타일러스 — 같은 획 | 커서 · 선택 변경 직전 훅이 텍스트 선택 접기보다 먼저 한 번 |
  * | 스타일러스 — 선택된 도형 본체 위 (250,300) → (290,300) | 획 확정 1, `ReplaceOverlay` 0(도형이 움직이지 않는다), 선택 유지 |
  * | 지우개 끝 — 선택된 도형 본체 위 (250,300) → (290,300) | 지우기 1 회 이상, 획 시작 0, `ReplaceOverlay` 0, 텍스트 선택 접기 1 |
- * | 마우스 — 누름 · 끌기 · 뗌 | `dispatch` 0, 획 시작 0, 텍스트 선택 접기 0 |
+ * | 마우스 — 누름 · 끌기 · 뗌 | `dispatch` 0, 획 시작 0, 텍스트 선택 접기 0, 커서 · 선택 변경 직전 훅 0 |
  * | 마우스를 누른 채 손가락 둘이 닿아 벌림 | viewport 변형 1 회 이상, 배율 증가 |
  * | 손가락(손가락 펜 꺼짐) — 페이지 안 도형 밖 (100,300) 90 ms tap (대조) | `MoveCursor` 1, 획 시작 0 |
  */
@@ -128,6 +129,17 @@ class EntryRoutingTest : BaseTest() {
     }
 
     @Test
+    fun `스타일러스 획 시작은 텍스트 선택을 접기 전에 커서 선택 변경 직전 훅을 부른다`() {
+        val events = mutableListOf<String>()
+        val fixture = host(realHandwriting = false, onSelectionChanging = { events += "selectionChanging" })
+        every { fixture.editorViewModel.collapseSelectionIfActive() } answers { events += "collapse" }
+
+        stroke(MotionEvent.TOOL_TYPE_STYLUS, 0, from = 250f to 300f, to = 250f to 400f)
+
+        assertThat(events).containsExactly("selectionChanging", "collapse").inOrder()
+    }
+
+    @Test
     fun `스타일러스가 선택된 도형 본체 위에서 끌어도 획이 남고 도형은 움직이지 않는다`() {
         val fixture = host(realHandwriting = true)
         fixture.controllers.shapeController.select(fixture.shape.id)
@@ -154,7 +166,8 @@ class EntryRoutingTest : BaseTest() {
 
     @Test
     fun `마우스 누름 끌기 뗌은 처리하지 않는다`() {
-        val fixture = host(realHandwriting = false)
+        var selectionChangingCalls = 0
+        val fixture = host(realHandwriting = false, onSelectionChanging = { selectionChangingCalls++ })
 
         stroke(
             MotionEvent.TOOL_TYPE_MOUSE,
@@ -167,6 +180,7 @@ class EntryRoutingTest : BaseTest() {
         verify(exactly = 0) { fixture.editorViewModel.dispatch(any()) }
         verify(exactly = 0) { fixture.hw.startLiveStroke(any(), any()) }
         verify(exactly = 0) { fixture.editorViewModel.collapseSelectionIfActive() }
+        assertWithMessage("마우스 끌기가 커서 · 선택 변경 직전 훅을 불렀다").that(selectionChangingCalls).isEqualTo(0)
         assertWithMessage("마우스 끌기가 viewport 를 움직였다").that(transforms).isEmpty()
     }
 
@@ -307,7 +321,7 @@ class EntryRoutingTest : BaseTest() {
         composeTestRule.waitForIdle()
     }
 
-    private fun host(realHandwriting: Boolean): Fixture {
+    private fun host(realHandwriting: Boolean, onSelectionChanging: () -> Unit = {}): Fixture {
         val shape = ShapeElement(
             id = ElementId.generate(),
             bounds = RectEMU(pxToEmu(200f), pxToEmu(250f), pxToEmu(300f), pxToEmu(350f)),
@@ -370,6 +384,7 @@ class EntryRoutingTest : BaseTest() {
                     viewportCalculator = viewportManager,
                     viewportSizeProvider = { IntSize(nodeWidthPx.toInt(), nodeHeightPx.toInt()) },
                     elementControllers = controllers,
+                    onSelectionChanging = onSelectionChanging,
                     modifier = Modifier.testTag(tag)
                 )
             }

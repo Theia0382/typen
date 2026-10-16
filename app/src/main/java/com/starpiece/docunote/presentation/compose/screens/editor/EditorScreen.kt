@@ -1480,10 +1480,10 @@ private fun EditorScreenBody(
                         }
                     },
                     onTapOutsidePage = { imeSession.deactivate(ImeSessionTrigger.TAP_OUTSIDE_PAGE) },
-                    // 커서 · 선택이 바뀌기 직전(탭 · long-press · 다중 탭 · element 잡기 · 획 시작) — 툴바의 편집형 칸(줄 간격 ·
-                    //   여백 · 용지 mm)이 focus 를 쥐고 있으면 focus 를 해제해 그 칸의 blur 확정을 지금 실행한다. 칸 확정은 같은
-                    //   focus 이벤트 안에서 dispatch 되고 양보 해제의 선택 접기는 다음 프레임 효과라, 칸에 친 값은 편집을 시작할
-                    //   때의 선택에 적용된 뒤 조작이 커서 · 선택을 바꾼다(editor Spec §18.2).
+                    // 커서 · 선택이 바뀌기 직전(탭 · long-press · 다중 탭 · element 잡기 · tap · 컨텍스트 메뉴 · 획 시작) — 툴바의
+                    //   편집형 칸(줄 간격 · 여백 · 용지 mm)이 focus 를 쥐고 있으면 focus 를 해제해 그 칸의 blur 확정을 지금 실행한다.
+                    //   칸 확정은 같은 focus 이벤트 안에서 dispatch 되고 양보 해제의 선택 접기는 다음 프레임 효과라, 칸에 친 값은
+                    //   편집을 시작할 때의 선택에 적용된 뒤 조작이 커서 · 선택을 바꾼다(editor Spec §18.2).
                     onSelectionChanging = {
                         if (isEditableFieldFocused(editableFocusClaimState.claims, imeHasFocusState.value)) {
                             focusManager.clearFocus()

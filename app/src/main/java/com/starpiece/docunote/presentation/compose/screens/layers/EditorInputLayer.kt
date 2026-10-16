@@ -233,7 +233,8 @@ private const val TAG = "EditorInputLayer"
  * @param onSelectionChanging 문서 조작이 커서 · 텍스트 선택을 바꾸기 **직전** 호출되는 callback — 텍스트 tap ·
  *   element 해제 tap(`Deselect`) · long-press · 다중 tap 선택 · element 잡기 · tap · 컨텍스트 메뉴 · 잉크 획 시작이
  *   부른다(호출자가 focus 를 쥔 편집형 칸의 편집을 그 자리에서 확정 — 칸에 친 값은 편집을 시작할 때의 선택에
- *   적용된다). pan · 확대 · element 끌기 진행은 부르지 않는다. 한 조작에서 여러 번 불려도 무해해야 한다. default `{}`.
+ *   적용된다). pan · 확대 · element 끌기 진행 · 선택 핸들 끌기는 부르지 않는다. 한 조작에서 여러 번 불려도 무해해야
+ *   한다. default `{}`.
  * @param onTextSelectionDispatching `TextLongPress` 의 [EditorCommand.SelectWordAt] dispatch **직전**
  *   호출되는 callback(호출자가 IME composing 확정 수행 — focus 요청·키보드 show/hide 는 하지 않는다).
  *   default `{}`.
