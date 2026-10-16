@@ -26,7 +26,6 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,6 +46,7 @@ import com.starpiece.docunote.presentation.compose.util.SystemPointerCancelLatch
 import com.starpiece.docunote.presentation.compose.util.rememberSystemPointerCancelLatch
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
+import com.starpiece.docunote.presentation.logging.AndroidLogger
 
 /**
  * DRAW 탭 컨텐츠 (손글씨 도구)
@@ -158,7 +158,7 @@ fun DrawTab(
                     role = Role.Switch,
                     onValueChange = { enabled ->
                         if (BuildConfig.DEBUG) {
-                            Log.d(
+                            AndroidLogger.debug(
                                 "DrawTab",
                                 "fingerAsPenEnabled toggled: " +
                                     "old=$fingerAsPenEnabled → new=$enabled"

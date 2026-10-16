@@ -1,6 +1,5 @@
 package com.starpiece.docunote.presentation.compose.util
 
-import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -11,6 +10,7 @@ import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.TextFormatPatch
+import com.starpiece.docunote.presentation.logging.AndroidLogger
 
 /**
  * invisible `BasicTextField` 의 IME composing/commit buffer 를 보유하는 state-holder.
@@ -66,8 +66,9 @@ import com.starpiece.docunote.domain.editor.TextFormatPatch
  * [onImeValueChange] 에서 기대 에코 토큰이 무장된 상태로 그와 다른 값이 도착하면(억제되지 않고
  * 그대로 진행) 경고를 남기고, 판정이 값을 거부하면(`Reject`) 사유·구간 길이와 함께 경고를
  * 남긴다 — 실기기에서 예측 후보 표시 등으로 판정이 어긋나는 경계 상황을 구분해 관측하기
- * 위함이다. 사용자 입력 텍스트 원문은 로그에 싣지 않고 길이·구간·판정 결과 문자열만 남긴다 —
- * 값 판정은 실기기 로그가 소유하고, release 빌드에는 채록 비용이 남지 않는다.
+ * 위함이다. 두 경고는 `BuildConfig.DEBUG` 게이트 밖에 있어 비디버그 빌드에서도 나간다. 사용자 입력
+ * 텍스트 원문은 로그에 싣지 않고 길이·구간·판정 결과 문자열만 남긴다 — 값 판정은 실기기 로그가
+ * 소유하고, 게이트 안 채록의 비용은 release 빌드에 남지 않는다.
  *
  * @property bufferValue invisible BasicTextField 의 value 바인딩 대상.
  */
@@ -118,7 +119,7 @@ internal class ImeInputCoordinator(
         val isComposing = newValue.composition != null
         val notifies = wasComposing != isComposing
         if (BuildConfig.DEBUG) {
-            Log.d(
+            AndroidLogger.debug(
                 TAG,
                 "updateBuffer: transition=${compositionTransitionLabel(wasComposing, isComposing)} " +
                     "notifies=$notifies"
@@ -149,7 +150,7 @@ internal class ImeInputCoordinator(
         val mismatchesArmedToken = verdict !is ImeValueVerdict.SuppressEcho && expectedEcho != null
         if (BuildConfig.DEBUG) {
             val diff = computeImeTextDiff(oldValue.text, newValue.text)
-            Log.d(
+            AndroidLogger.debug(
                 TAG,
                 "onImeValueChange: oldLen=${oldValue.text.length} newLen=${newValue.text.length} " +
                     "oldComposition=${compositionRangeLabel(oldValue.composition)} " +
@@ -160,8 +161,8 @@ internal class ImeInputCoordinator(
                     "verdict=${verdict.debugLabel()}"
             )
         }
-        if (BuildConfig.DEBUG && mismatchesArmedToken) {
-            Log.w(
+        if (mismatchesArmedToken) {
+            AndroidLogger.warning(
                 TAG,
                 "Expected echo mismatch: expectedLen=${expectedEcho?.length} " +
                     "arrivedLen=${newValue.text.length} composing=${newValue.composition != null}"
@@ -170,15 +171,13 @@ internal class ImeInputCoordinator(
         when (verdict) {
             is ImeValueVerdict.SuppressEcho -> Unit
             is ImeValueVerdict.Reject -> {
-                if (BuildConfig.DEBUG) {
-                    Log.w(
-                        TAG,
-                        "IME value rejected: reason=${verdict.reason} " +
-                            "removedLen=${verdict.span.removedText.length} " +
-                            "insertedLen=${verdict.span.insertedText.length} " +
-                            "bufferLen=${oldValue.text.length}"
-                    )
-                }
+                AndroidLogger.warning(
+                    TAG,
+                    "IME value rejected: reason=${verdict.reason} " +
+                        "removedLen=${verdict.span.removedText.length} " +
+                        "insertedLen=${verdict.span.insertedText.length} " +
+                        "bufferLen=${oldValue.text.length}"
+                )
                 resyncBufferToModel(reason = "reject")
             }
             is ImeValueVerdict.Dispatch -> {
@@ -206,7 +205,7 @@ internal class ImeInputCoordinator(
         val wasComposing = bufferValue.composition != null
         val stagesOnClose = wasComposing && bufferValue.text.isNotEmpty()
         if (BuildConfig.DEBUG) {
-            Log.d(
+            AndroidLogger.debug(
                 TAG,
                 "finalizeComposingIfActive: bufferLen=${bufferValue.text.length} " +
                     "composing=$wasComposing staged=$stagesOnClose"
@@ -236,7 +235,7 @@ internal class ImeInputCoordinator(
     fun resetBuffer() {
         val armed = closedComposingText?.takeIf { it.isNotEmpty() }
         if (BuildConfig.DEBUG) {
-            Log.d(
+            AndroidLogger.debug(
                 TAG,
                 "resetBuffer: bufferLen=${bufferValue.text.length} " +
                     "composing=${bufferValue.composition != null} " +
@@ -270,7 +269,7 @@ internal class ImeInputCoordinator(
         val observation = observeModel()
         val length = compositionFormatLength(bufferValue, expectedModel, observation)
         if (BuildConfig.DEBUG) {
-            Log.d(
+            AndroidLogger.debug(
                 TAG,
                 "applyFormatToComposition: applies=${length != null} length=${length ?: 0} " +
                     "composition=${compositionRangeLabel(bufferValue.composition)} " +
@@ -338,7 +337,7 @@ internal class ImeInputCoordinator(
     private fun resyncBufferToModel(observed: ImeModelObservation? = null, reason: String) {
         val armed = bufferValue.text.takeIf { it.isNotEmpty() }
         if (BuildConfig.DEBUG) {
-            Log.d(
+            AndroidLogger.debug(
                 TAG,
                 "resyncBufferToModel: reason=$reason bufferLen=${bufferValue.text.length} " +
                     "composing=${bufferValue.composition != null} arms=${armed != null}"

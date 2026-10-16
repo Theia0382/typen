@@ -1,9 +1,10 @@
 package com.starpiece.docunote.application.viewmodel
 
-import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.starpiece.docunote.BuildConfig
+import com.starpiece.docunote.domain.common.logging.Logger
+import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.body.StrokePointSource
 import com.starpiece.docunote.domain.document.body.StrokePoints
 import com.starpiece.docunote.domain.document.model.Document
@@ -105,13 +106,15 @@ data class EraserCursorState(
  * 좌표는 모두 Page-local EMU. 대상은 Page.overlays 안 [StrokeElement].
  *
  * @property editorViewModel [EditorCommand] dispatch + [Document] / [Cursor] 상태 SSoT.
+ * @property logger 획 · 지우개 진행과 실패를 남기는 로깅 포트.
  *
  * @see StrokeElement
  * @see EditorCommand.AddOverlay
  * @see EditorViewModel
  */
 class HandwritingViewModel(
-    private val editorViewModel: EditorViewModel
+    private val editorViewModel: EditorViewModel,
+    private val logger: Logger = NoOpLogger,
 ) : ViewModel() {
 
     /**
@@ -171,7 +174,7 @@ class HandwritingViewModel(
         _liveStroke.value = LiveStrokeState(ownerPageId = ownerPageId, points = LiveStrokePoints.of(point))
 
         if (BuildConfig.DEBUG) {
-            Log.d(
+            logger.debug(
                 TAG,
                 "startLiveStroke at (${point.x}, ${point.y}) pressure=${point.pressure}, " +
                     "owner=${ownerPageId.raw}"
@@ -225,7 +228,7 @@ class HandwritingViewModel(
             _liveStroke.value = null
             _strokeReleases.value += 1
             if (BuildConfig.DEBUG) {
-                Log.d(TAG, "endLiveStroke: discarded (point count=${points.size})")
+                logger.debug(TAG, "endLiveStroke: discarded (point count=${points.size})")
             }
             return null
         }
@@ -244,7 +247,7 @@ class HandwritingViewModel(
         _strokeReleases.value += 1
 
         if (BuildConfig.DEBUG) {
-            Log.d(
+            logger.debug(
                 TAG,
                 "endLiveStroke: dispatched AddOverlay(target=page(${state.ownerPageId.raw}), " +
                     "elementId=${element.id.raw}, points=${created.body.points.size})"
@@ -262,7 +265,7 @@ class HandwritingViewModel(
         }
         _liveStroke.value = null
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "cancelLiveStroke")
+            logger.debug(TAG, "cancelLiveStroke")
         }
     }
 
@@ -275,7 +278,7 @@ class HandwritingViewModel(
     fun withdrawLiveStroke() {
         _liveStroke.value = null
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "withdrawLiveStroke")
+            logger.debug(TAG, "withdrawLiveStroke")
         }
     }
 
@@ -312,7 +315,7 @@ class HandwritingViewModel(
         if (_eraserCursor.value != null) {
             _eraserReleases.value += 1
             if (BuildConfig.DEBUG) {
-                Log.d(TAG, "clearEraserCursor")
+                logger.debug(TAG, "clearEraserCursor")
             }
         }
         _eraserCursor.value = null
@@ -326,7 +329,7 @@ class HandwritingViewModel(
     fun withdrawEraserCursor() {
         _eraserCursor.value = null
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "withdrawEraserCursor")
+            logger.debug(TAG, "withdrawEraserCursor")
         }
     }
 
@@ -373,9 +376,7 @@ class HandwritingViewModel(
                 val document = editorViewModel.document.value
                 val page = document.pages.firstOrNull { it.id == pageId }
                 if (page == null) {
-                    if (BuildConfig.DEBUG) {
-                        Log.w(TAG, "Page not found: ${pageId.raw}")
-                    }
+                    logger.warning(TAG, "Page not found: ${pageId.raw}")
                     return@launch
                 }
 
@@ -397,18 +398,16 @@ class HandwritingViewModel(
                 }
 
                 if (BuildConfig.DEBUG) {
-                    Log.d(TAG, "Erased ${elementsToRemove.size} stroke elements")
-                    Log.d(TAG, "  - Page ID: ${pageId.raw}")
-                    Log.d(
+                    logger.debug(TAG, "Erased ${elementsToRemove.size} stroke elements")
+                    logger.debug(TAG, "  - Page ID: ${pageId.raw}")
+                    logger.debug(
                         TAG,
                         "  - Eraser center: ($eraserCenterX, $eraserCenterY) EMU"
                     )
-                    Log.d(TAG, "  - Eraser radius: $eraserRadius EMU")
+                    logger.debug(TAG, "  - Eraser radius: $eraserRadius EMU")
                 }
             } catch (e: Exception) {
-                if (BuildConfig.DEBUG) {
-                    Log.e(TAG, "Failed to erase stroke elements", e)
-                }
+                logger.error(TAG, "Failed to erase stroke elements", e)
             }
         }
     }

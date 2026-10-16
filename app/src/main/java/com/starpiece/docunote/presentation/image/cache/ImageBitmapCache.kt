@@ -1,7 +1,6 @@
 package com.starpiece.docunote.presentation.image.cache
 
 import android.graphics.Bitmap
-import android.util.Log
 import android.util.LruCache
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.document.body.BodyLookup
@@ -10,6 +9,7 @@ import com.starpiece.docunote.domain.document.body.MediaBody
 import com.starpiece.docunote.domain.document.body.MediaBodyKey
 import com.starpiece.docunote.domain.image.ImageDownscale
 import com.starpiece.docunote.domain.image.model.MediaBytes
+import com.starpiece.docunote.presentation.logging.AndroidLogger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -141,7 +141,7 @@ class ImageBitmapCache(
             newValue: Entry?
         ) {
             if (evicted && BuildConfig.DEBUG) {
-                Log.d(TAG, "entryRemoved: evicted bitmap for $key, " +
+                AndroidLogger.debug(TAG, "entryRemoved: evicted bitmap for $key, " +
                     "size=${oldValue.bitmap.allocationByteCount / 1024}KB")
             }
         }
@@ -216,7 +216,7 @@ class ImageBitmapCache(
                 dropped.map { it.value }
             }
         }
-        if (BuildConfig.DEBUG) Log.d(TAG, "release: current=$current droppedRequests=${waiting.size}")
+        if (BuildConfig.DEBUG) AndroidLogger.debug(TAG, "release: current=$current droppedRequests=${waiting.size}")
         waiting.forEach { it.done.complete(Unit) }
     }
 
@@ -377,7 +377,7 @@ class ImageBitmapCache(
                 }
             }
             if (BuildConfig.DEBUG && bitmap != null) {
-                Log.d(TAG, "screenOriginal: decoded on ${Thread.currentThread().name} for $cacheKey, " +
+                AndroidLogger.debug(TAG, "screenOriginal: decoded on ${Thread.currentThread().name} for $cacheKey, " +
                     "source=${decoded?.source?.width}x${decoded?.source?.height}, " +
                     "size=${bitmap.width}x${bitmap.height}, kept=$signal")
             }
@@ -406,7 +406,7 @@ class ImageBitmapCache(
         }
 
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "get: decoded and cached bitmap for $cacheKey, " +
+            AndroidLogger.debug(TAG, "get: decoded and cached bitmap for $cacheKey, " +
                 "source=${decoded.source?.width}x${decoded.source?.height}, " +
                 "target=${decoded.target?.width}x${decoded.target?.height}, " +
                 "sampleSize=${decoded.sampleSize}, " +

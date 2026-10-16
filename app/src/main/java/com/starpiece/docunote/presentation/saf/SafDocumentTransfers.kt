@@ -1,7 +1,6 @@
 package com.starpiece.docunote.presentation.saf
 
 import android.net.Uri
-import android.util.Log
 import com.starpiece.docunote.application.notice.ExportKind
 import com.starpiece.docunote.application.notice.UserNotice
 import com.starpiece.docunote.application.notice.UserNotifier
@@ -11,6 +10,7 @@ import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.export.PdfExporter
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
+import com.starpiece.docunote.presentation.logging.AndroidLogger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -125,7 +125,7 @@ class SafDocumentTransfers(
         throw e
     } catch (t: Throwable) {
         // 메모리 부족 같은 Error 도 분류 문면("파일이 너무 커서")으로 알린다
-        Log.w(TAG, "Import failed: $source", t)
+        AndroidLogger.warning(TAG, "Import failed: $source", t)
         notifier.notify(UserNotice.ImportFailed(t))
         null
     }
@@ -149,7 +149,7 @@ class SafDocumentTransfers(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    Log.w(TAG, "Cannot open export output: $target", e)
+                    AndroidLogger.warning(TAG, "Cannot open export output: $target", e)
                     null
                 }
                 if (output == null) return@withContext unopenedFailureNotice(kind, target)
@@ -158,7 +158,7 @@ class SafDocumentTransfers(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (t: Throwable) {
-                    Log.w(TAG, "Export failed: $target", t)
+                    AndroidLogger.warning(TAG, "Export failed: $target", t)
                     false
                 }
                 if (written) {
@@ -171,7 +171,7 @@ class SafDocumentTransfers(
         } catch (e: CancellationException) {
             throw e
         } catch (t: Throwable) {
-            Log.w(TAG, "Export result handling failed: $target", t)
+            AndroidLogger.warning(TAG, "Export result handling failed: $target", t)
             UserNotice.ExportFailed(kind, targetMayRemain = true)
         }
         notifier.notify(notice)
@@ -192,7 +192,7 @@ class SafDocumentTransfers(
     } catch (e: CancellationException) {
         throw e
     } catch (t: Throwable) {
-        Log.w(TAG, "Failed to inspect export target: $target", t)
+        AndroidLogger.warning(TAG, "Failed to inspect export target: $target", t)
         UserNotice.ExportFailed(kind, targetMayRemain = true)
     }
 

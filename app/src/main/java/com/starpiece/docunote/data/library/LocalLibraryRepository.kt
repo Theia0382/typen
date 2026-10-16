@@ -1,13 +1,13 @@
 package com.starpiece.docunote.data.library
 
-import android.util.Log
-import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.data.file.LocalFileManager
 import com.starpiece.docunote.data.library.index.LibraryIndexFile
 import com.starpiece.docunote.data.library.index.LibraryIndexStore
 import com.starpiece.docunote.data.library.thumbnail.LibraryThumbnailLifecycle
 import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
 import com.starpiece.docunote.data.serializer.dnote.DnoteImportInspector
+import com.starpiece.docunote.domain.common.logging.Logger
+import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.body.BodyStore
 import com.starpiece.docunote.domain.document.body.BodyUnavailableException
 import com.starpiece.docunote.domain.document.body.MemoryBodyStore
@@ -193,6 +193,7 @@ import java.util.UUID
  * 디스패처 — Main 이 아니어야 한다. 기본값 [Dispatchers.IO] 이며 Koin 결선은 이 기본값에 의존해
  * 무변경으로 유지됩니다. 테스트가 썸네일 디스패처와 같은 테스트 디스패처를 주입해 잠금 안 작업까지
  * 가상 시간에 둘 수 있습니다.
+ * @property logger 저장소 연산 · 인덱스 조정 · 썸네일 수명 로그를 남기는 로깅 포트
  */
 class LocalLibraryRepository(
  private val fileManager: LocalFileManager,
@@ -209,6 +210,7 @@ class LocalLibraryRepository(
  private val pageFlowAxisStore: PageFlowAxisStore,
  private val thumbnailDispatcher: CoroutineDispatcher = Dispatchers.Default,
  private val lockDispatcher: CoroutineDispatcher = Dispatchers.IO,
+ private val logger: Logger = NoOpLogger,
 ) : LibraryRepository {
 
  companion object {
@@ -234,15 +236,11 @@ class LocalLibraryRepository(
  withContext(lockDispatcher) {
  mutex.withLock {
  val acquiredAt = System.nanoTime()
- if (BuildConfig.DEBUG) {
- Log.d(TAG, "repo lock acquired op=$op thread=${Thread.currentThread().name}")
- }
+ logger.debug(TAG, "repo lock acquired op=$op thread=${Thread.currentThread().name}")
  try {
  block()
  } finally {
- if (BuildConfig.DEBUG) {
- Log.d(TAG, "repo lock released op=$op heldMs=${(System.nanoTime() - acquiredAt) / 1_000_000}")
- }
+ logger.debug(TAG, "repo lock released op=$op heldMs=${(System.nanoTime() - acquiredAt) / 1_000_000}")
  }
  }
  }
@@ -264,6 +262,7 @@ class LocalLibraryRepository(
  documentRepository = documentRepository,
  sourcePathOf = { itemId -> _items.value.firstOrNull { it.id == itemId }?.sourceUri },
  commitGenerated = ::commitThumbnail,
+ logger = logger,
  )
 
  /**
@@ -337,7 +336,7 @@ class LocalLibraryRepository(
  documentRepository.saveDocument(documentToSave, emptyBodies, sourceUri)
  } catch (e: Exception) {
  // 부분 상태 방지: 인덱스에 추가하지 않음
- Log.e(TAG, "Failed to save .dnote at $sourceUri", e)
+ logger.error(TAG, "Failed to save .dnote at $sourceUri", e)
  throw e
  }
 
@@ -356,7 +355,7 @@ class LocalLibraryRepository(
  persistIndex(_items.value, "createDocument")
  created
  }
- Log.d(TAG, "Created LibraryItem: id=$id, sourceUri=$sourceUri")
+ logger.debug(TAG, "Created LibraryItem: id=$id, sourceUri=$sourceUri")
 
  // 빈 문서 썸네일 백그라운드 생성 → 첫 카드 인상 보장
  // 저장소 잠금 내부지만 launch 자체는 즉시 반환 (시작만 하고 기다리지 않는다).
@@ -380,7 +379,7 @@ class LocalLibraryRepository(
  documentRepository.deleteDocument(item.sourceUri)
  } catch (e: FileNotFoundException) {
  // 멱등성: 이미 디스크에서 삭제된 경우에도 인덱스 정리 진행
- Log.w(TAG, "File already deleted: ${item.sourceUri}")
+ logger.warning(TAG, "File already deleted: ${item.sourceUri}")
  }
 
  // 썸네일 디스크 파일 · 실패 기억 정리 (멱등)
@@ -393,7 +392,7 @@ class LocalLibraryRepository(
  _items.update { list -> list.filterNot { it.id == itemId } }
  persistIndex(_items.value, "delete")
  }
- Log.d(TAG, "Deleted LibraryItem: id=$itemId")
+ logger.debug(TAG, "Deleted LibraryItem: id=$itemId")
  true
  }
 
@@ -415,7 +414,7 @@ class LocalLibraryRepository(
  throw e
  } catch (e: Exception) {
  // 본문 로드 실패 시 인덱스 변경 없이 false 반환 (인덱스 ↔ manifest 일관성 유지)
- Log.e(TAG, "Failed to load .dnote for rename: id=$itemId", e)
+ logger.error(TAG, "Failed to load .dnote for rename: id=$itemId", e)
  return@withRepositoryLock false
  }
  // 다시 쓰기가 끝나면 연 문서를 닫는다 — 다시 쓰기가 그 저장소의 원본을 쓴다.
@@ -453,7 +452,7 @@ class LocalLibraryRepository(
  throw e
  } catch (e: Exception) {
  // .dnote 갱신 실패 시 인덱스 변경 없이 false 반환 (인덱스 ↔ manifest 일관성 유지)
- Log.e(TAG, "Failed to update .dnote manifest for rename: id=$itemId", e)
+ logger.error(TAG, "Failed to update .dnote manifest for rename: id=$itemId", e)
  return@withContext false
  }
 
@@ -465,7 +464,7 @@ class LocalLibraryRepository(
  )
  _items.update { list -> list.map { entry -> if (entry.id == itemId) updated else entry } }
  persistIndex(_items.value, "rename")
- Log.d(TAG, "Renamed LibraryItem: id=$itemId, newName=$newName")
+ logger.debug(TAG, "Renamed LibraryItem: id=$itemId, newName=$newName")
  true
  }
  }
@@ -532,7 +531,7 @@ class LocalLibraryRepository(
  // (호출자가 이 반환값으로 구분한다).
  val item = _items.value.firstOrNull { it.id == itemId }
  if (item == null) {
- Log.d(TAG, "saveDocument: itemId=$itemId already removed, skip")
+ logger.debug(TAG, "saveDocument: itemId=$itemId already removed, skip")
  return@withRepositoryLock SaveDocumentOutcome.TARGET_ABSENT
  }
 
@@ -548,7 +547,7 @@ class LocalLibraryRepository(
  try {
  bodies.rebindTo(item.sourceUri, toWrite)
  } catch (e: Exception) {
- Log.w(TAG, "saveDocument: rebind to the written file failed, keeping the previous handle: itemId=$itemId", e)
+ logger.warning(TAG, "saveDocument: rebind to the written file failed, keeping the previous handle: itemId=$itemId", e)
  }
 
  // (5) 항목 반영 — 인덱스 저장 뒤에 목록 공개(취소가 목록만 갱신된 상태를 남기지 않게).
@@ -637,7 +636,7 @@ class LocalLibraryRepository(
  )
  _items.update { list -> list.map { if (it.id == itemId) updated else it } }
  persistIndex(_items.value, "thumbnail generation")
- Log.d(TAG, "Thumbnail registered: itemId=$itemId")
+ logger.debug(TAG, "Thumbnail registered: itemId=$itemId")
  true
  }
 
@@ -727,7 +726,7 @@ class LocalLibraryRepository(
  } catch (e: CancellationException) {
  throw e
  } catch (e: Exception) {
- Log.e(TAG, "Failed to persist reconciled index", e)
+ logger.error(TAG, "Failed to persist reconciled index", e)
  }
  }
  if (reconciled.items.isEmpty()) {
@@ -739,21 +738,21 @@ class LocalLibraryRepository(
  } catch (e: CancellationException) {
  throw e
  } catch (e: Exception) {
- Log.w(TAG, "Recovery snapshot orphan sweep failed; will retry on next load", e)
+ logger.warning(TAG, "Recovery snapshot orphan sweep failed; will retry on next load", e)
  }
  try {
  viewportAnchorStore.purgeOrphans(liveIds)
  } catch (e: CancellationException) {
  throw e
  } catch (e: Exception) {
- Log.w(TAG, "Viewport anchor orphan sweep failed; will retry on next load", e)
+ logger.warning(TAG, "Viewport anchor orphan sweep failed; will retry on next load", e)
  }
  try {
  pageFlowAxisStore.purgeOrphans(liveIds)
  } catch (e: CancellationException) {
  throw e
  } catch (e: Exception) {
- Log.w(TAG, "Page flow axis orphan sweep failed; will retry on next load", e)
+ logger.warning(TAG, "Page flow axis orphan sweep failed; will retry on next load", e)
  }
  }
 
@@ -777,28 +776,28 @@ class LocalLibraryRepository(
  } catch (e: CancellationException) {
  throw e
  } catch (e: Exception) {
- Log.w(TAG, "Save-failure marker cleanup failed for id=$itemId", e)
+ logger.warning(TAG, "Save-failure marker cleanup failed for id=$itemId", e)
  }
  try {
  recoverySnapshotStore.clear(itemId)
  } catch (e: CancellationException) {
  throw e
  } catch (e: Exception) {
- Log.w(TAG, "Recovery snapshot cleanup failed for id=$itemId", e)
+ logger.warning(TAG, "Recovery snapshot cleanup failed for id=$itemId", e)
  }
  try {
  viewportAnchorStore.clear(itemId)
  } catch (e: CancellationException) {
  throw e
  } catch (e: Exception) {
- Log.w(TAG, "Viewport anchor cleanup failed for id=$itemId", e)
+ logger.warning(TAG, "Viewport anchor cleanup failed for id=$itemId", e)
  }
  try {
  pageFlowAxisStore.clear(itemId)
  } catch (e: CancellationException) {
  throw e
  } catch (e: Exception) {
- Log.w(TAG, "Page flow axis cleanup failed for id=$itemId", e)
+ logger.warning(TAG, "Page flow axis cleanup failed for id=$itemId", e)
  }
  }
 
@@ -826,7 +825,7 @@ class LocalLibraryRepository(
  val survivedAsStored: List<LibraryItem> = loaded.items.filter { item ->
  val exists = fileManager.generateLibraryFileName(item.id) in diskFileNames
  if (!exists) {
- Log.w(TAG, "Missing file removed from index: ${item.sourceUri}")
+ logger.warning(TAG, "Missing file removed from index: ${item.sourceUri}")
  }
  exists
  }
@@ -836,7 +835,7 @@ class LocalLibraryRepository(
  if (item.sourceUri == derived) {
  item
  } else {
- Log.i(TAG, "Index path re-derived: id=${item.id}")
+ logger.info(TAG, "Index path re-derived: id=${item.id}")
  item.copy(sourceUri = derived)
  }
  }
@@ -853,9 +852,9 @@ class LocalLibraryRepository(
  .mapNotNull { file ->
  indexStore.parseManifestFromDnote(file).also { item ->
  if (item != null) {
- Log.i(TAG, "Orphan file absorbed into index: ${file.name}")
+ logger.info(TAG, "Orphan file absorbed into index: ${file.name}")
  } else {
- Log.w(TAG, "Orphan file ignored (parse failure): ${file.name}")
+ logger.warning(TAG, "Orphan file ignored (parse failure): ${file.name}")
  }
  }
  }
@@ -900,7 +899,7 @@ class LocalLibraryRepository(
  } catch (e: CancellationException) {
  throw e
  } catch (e: Exception) {
- Log.e(TAG, "Failed to persist library index after $op", e)
+ logger.error(TAG, "Failed to persist library index after $op", e)
  }
  }
 
@@ -931,7 +930,7 @@ class LocalLibraryRepository(
  private fun File.safeLength(): Long? = try {
  if (exists() && isFile) length() else null
  } catch (e: SecurityException) {
- Log.w(TAG, "SecurityException reading file size: $absolutePath", e)
+ logger.warning(TAG, "SecurityException reading file size: $absolutePath", e)
  null
  }
 
@@ -1052,7 +1051,7 @@ class LocalLibraryRepository(
  persistIndex(_items.value, "import")
  imported
  }
- Log.d(TAG, "Imported LibraryItem: id=${item.id}, sourceUri=${item.sourceUri}")
+ logger.debug(TAG, "Imported LibraryItem: id=${item.id}, sourceUri=${item.sourceUri}")
 
  // 9. 백그라운드 썸네일 생성 시작 — 생성 · 편집 저장과 같이 저장소 잠금 안(시작만), 항목 반영 뒤. 잠금을 놓은 뒤
  // 시작하면 그 사이 같은 항목의 삭제가 끼어들어 지운 항목의 썸네일 생성이 시작될 수 있다.
@@ -1092,10 +1091,10 @@ class LocalLibraryRepository(
  private fun deleteStaging(file: File) {
  try {
  if (file.exists() && !file.delete()) {
- Log.w(TAG, "Failed to delete tmp import file: ${file.absolutePath}")
+ logger.warning(TAG, "Failed to delete tmp import file: ${file.absolutePath}")
  }
  } catch (e: SecurityException) {
- Log.w(TAG, "SecurityException deleting tmp import file", e)
+ logger.warning(TAG, "SecurityException deleting tmp import file", e)
  }
  }
 
@@ -1132,7 +1131,7 @@ class LocalLibraryRepository(
  _items.value.firstOrNull { it.id == itemId }
  }
  if (item == null) {
- Log.w(TAG, "Export failed: itemId=$itemId not found in index")
+ logger.warning(TAG, "Export failed: itemId=$itemId not found in index")
  return false
  }
 
@@ -1146,12 +1145,12 @@ class LocalLibraryRepository(
  output.flush()
  }
  }
- Log.d(TAG, "Exported item $itemId to OutputStream")
+ logger.debug(TAG, "Exported item $itemId to OutputStream")
  true
  } catch (e: CancellationException) {
  throw e
  } catch (e: Exception) {
- Log.e(TAG, "Export failed: itemId=$itemId", e)
+ logger.error(TAG, "Export failed: itemId=$itemId", e)
  false
  }
  }
@@ -1213,7 +1212,7 @@ class LocalLibraryRepository(
  _items.value.firstOrNull { it.id == itemId }
  }
  if (item == null) {
- Log.w(TAG, "PDF Export failed: itemId=$itemId not found in index")
+ logger.warning(TAG, "PDF Export failed: itemId=$itemId not found in index")
  return false
  }
 
@@ -1224,10 +1223,10 @@ class LocalLibraryRepository(
  pdfExporter.export(it.document, it.bodies, output)
  }
  if (result.isSuccess) {
- Log.d(TAG, "PDF exported: itemId=$itemId")
+ logger.debug(TAG, "PDF exported: itemId=$itemId")
  true
  } else {
- Log.e(
+ logger.error(
  TAG,
  "PDF Export failed: itemId=$itemId",
  result.exceptionOrNull(),
@@ -1238,7 +1237,7 @@ class LocalLibraryRepository(
  throw e
  } catch (e: Exception) {
  // 문서 열기 / 기타 예외 (DocumentException, IOException 등)
- Log.e(TAG, "PDF Export failed: itemId=$itemId", e)
+ logger.error(TAG, "PDF Export failed: itemId=$itemId", e)
  false
  }
  }

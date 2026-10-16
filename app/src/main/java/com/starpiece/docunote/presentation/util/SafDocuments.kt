@@ -4,7 +4,7 @@ import android.content.ContentResolver
 import android.database.Cursor
 import android.net.Uri
 import android.provider.OpenableColumns
-import android.util.Log
+import com.starpiece.docunote.presentation.logging.AndroidLogger
 import java.io.FileNotFoundException
 import java.io.OutputStream
 
@@ -88,7 +88,7 @@ fun openExportOutputStream(resolver: ContentResolver, uri: Uri): OutputStream? =
         if (!modeRejected) throw e
         val size = querySize(resolver, uri)
         if (size != 0L) throw e
-        Log.w(TAG, "Provider rejected mode $EXPORT_OUTPUT_MODE for empty target $uri — reopening with $EMPTY_TARGET_FALLBACK_MODE", e)
+        AndroidLogger.warning(TAG, "Provider rejected mode $EXPORT_OUTPUT_MODE for empty target $uri — reopening with $EMPTY_TARGET_FALLBACK_MODE", e)
         resolver.openOutputStream(uri, EMPTY_TARGET_FALLBACK_MODE)
     }
 
@@ -110,6 +110,6 @@ private fun <T> queryFirstRow(
         if (index < 0 || cursor.isNull(index)) null else read(cursor, index)
     }
 } catch (e: Exception) {
-    Log.w(TAG, "Failed to query $column from URI: $uri", e)
+    AndroidLogger.warning(TAG, "Failed to query $column from URI: $uri", e)
     null
 }

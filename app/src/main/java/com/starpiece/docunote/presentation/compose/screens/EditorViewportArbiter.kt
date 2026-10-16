@@ -1,11 +1,11 @@
 package com.starpiece.docunote.presentation.compose.screens
 
+import com.starpiece.docunote.presentation.logging.AndroidLogger
 import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
-import android.util.Log
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -767,7 +767,7 @@ internal fun interface ViewportWriteObserver {
 internal object DebugLogViewportWriteObserver : ViewportWriteObserver {
     override fun onRecord(record: ViewportWriteRecord) {
         if (!BuildConfig.DEBUG) return
-        debugLogLines(record).forEach { Log.d(EDITOR_CANVAS_LOG_TAG, it) }
+        debugLogLines(record).forEach { AndroidLogger.debug(EDITOR_CANVAS_LOG_TAG, it) }
     }
 }
 

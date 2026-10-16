@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.PorterDuff
-import android.util.Log
 import com.starpiece.docunote.domain.document.body.BodyLookup
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Page
@@ -12,6 +11,7 @@ import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.PageSurfaceGeometry
 import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
+import com.starpiece.docunote.presentation.logging.AndroidLogger
 import com.starpiece.docunote.presentation.rendering.ColorSpaceHint
 import com.starpiece.docunote.presentation.rendering.PageViewport
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
@@ -102,11 +102,11 @@ class CanvasThumbnailGenerator(
                 bitmap.compress(Bitmap.CompressFormat.WEBP_LOSSY, webpQuality, out)
             }
 
-            Log.d(TAG, "Thumbnail generated: ${outputFile.absolutePath} (${outputFile.length()} bytes)")
+            AndroidLogger.debug(TAG, "Thumbnail generated: ${outputFile.absolutePath} (${outputFile.length()} bytes)")
             true
         } catch (e: Throwable) {
             // 모든 예외 흡수 → false + 로그
-            Log.w(TAG, "Thumbnail generation failed for ${outputFile.absolutePath}", e)
+            AndroidLogger.warning(TAG, "Thumbnail generation failed for ${outputFile.absolutePath}", e)
             false
         } finally {
             // 메모리 누수 방지 — Bitmap 즉시 회수

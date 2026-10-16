@@ -8,6 +8,7 @@ import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
 import com.starpiece.docunote.data.serializer.dnote.DnoteManifest
 import com.starpiece.docunote.data.serializer.dnote.FormatDetector
+import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.document.body.BodyKeys
 import com.starpiece.docunote.domain.document.body.StrokeLod
 import com.starpiece.docunote.domain.document.body.bodyKeys
@@ -41,7 +42,7 @@ import java.util.zip.ZipFile
  *
  * 실패하면 연 `ZipFile` 을 닫고 던진다.
  */
-internal class DnoteV3Reader(private val json: Json) {
+internal class DnoteV3Reader(private val json: Json, private val logger: Logger) {
 
     /**
      * @param zip [file] 을 연 핸들 — 성공하면 돌려준 저장소의 세션이 소유하고, 실패하면 이 함수가 닫는다.
@@ -80,8 +81,8 @@ internal class DnoteV3Reader(private val json: Json) {
             if (validate) DocumentValidator.validate(document)
 
             val index = ContainerIndex.of(document, checksums) { ContainerSession.entrySizeIn(zip, it) }
-            val session = ContainerSession(file, zip, index)
-            val bodies = SessionBodyStore.forContainer(session, document.bodyKeys(), retainLoaded = mode == OpenMode.EDIT)
+            val session = ContainerSession(file, zip, index, logger)
+            val bodies = SessionBodyStore.forContainer(session, document.bodyKeys(), retainLoaded = mode == OpenMode.EDIT, logger)
             return OpenedDocument(document, bodies)
         } catch (e: Throwable) {
             zip.close()

@@ -31,7 +31,7 @@ import org.robolectric.annotation.Config
  *   축과 무관하다([PageNavigationGuardHarness] KDoc "페이지 기하" 산식 그대로 성립).
  * - **leg 1** (AC1) — `PageThumbnailPanelTestTags.ITEM_PREFIX + "2"` 클릭 → 세로 중앙
  *   점프 (JUMP-Y) 의 post-clamp 위치로 이동해야 한다. 사이드바 결선을 no-op(선택 콜백이
- *   `Log.d` 만 하고 요청을 하향시키지 않는 형태)으로 되돌리면 CONTENT_ANCHOR 가 leg 0 위치에서
+ *   로그만 남기고 요청을 하향시키지 않는 형태)으로 되돌리면 CONTENT_ANCHOR 가 leg 0 위치에서
  *   전혀 움직이지 않는(이동 0) RED 로 재현된다.
  * - **leg 2** (AC1 "점프 직후 pan 유지") — 점프 직후 소폭 pan 이 점프 위치를 기준으로 누적되는지
  *   본다. leg 1 이 실패하면 Truth 가 즉시 throw 해 이 코드에 도달하지 않으므로, leg 2 의 판정은

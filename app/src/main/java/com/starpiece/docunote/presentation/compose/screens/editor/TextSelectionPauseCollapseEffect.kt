@@ -1,6 +1,5 @@
 package com.starpiece.docunote.presentation.compose.screens.editor
 
-import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.lifecycle.Lifecycle
@@ -8,6 +7,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
+import com.starpiece.docunote.presentation.logging.AndroidLogger
 
 private const val TAG = "TextSelectionPauseCollapseEffect"
 
@@ -39,7 +39,7 @@ fun TextSelectionPauseCollapseEffect(editorViewModel: EditorViewModel) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_PAUSE) {
                 if (BuildConfig.DEBUG) {
-                    Log.d(
+                    AndroidLogger.debug(
                         TAG,
                         "selLifecycle trigger=pause collapsedBefore=${editorViewModel.selection.value.isCollapsed}"
                     )

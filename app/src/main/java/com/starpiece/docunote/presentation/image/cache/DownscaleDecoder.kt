@@ -2,10 +2,10 @@ package com.starpiece.docunote.presentation.image.cache
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.util.Log
 import com.starpiece.docunote.domain.image.ImageDownscale
 import com.starpiece.docunote.domain.image.PixelSize
 import com.starpiece.docunote.domain.image.model.MediaBytes
+import com.starpiece.docunote.presentation.logging.AndroidLogger
 
 /**
  * 인코딩 바이트를 긴 변 상한 안의 비트맵으로 디코드한다 — 이미지 비트맵 캐시와 이미지 LOD 인코더가 같이 쓰는 산식.
@@ -37,7 +37,7 @@ internal object DownscaleDecoder {
      */
     fun decode(bytes: MediaBytes, maxDimension: Int, label: String): Decoded? {
         if (bytes.size == 0) {
-            Log.w(TAG, "decode: empty bytes for $label")
+            AndroidLogger.warning(TAG, "decode: empty bytes for $label")
             return null
         }
         var decoded: Bitmap? = null
@@ -51,18 +51,18 @@ internal object DownscaleDecoder {
             }
             decoded = bytes.openStream().use { stream -> BitmapFactory.decodeStream(stream, null, options) }
             if (decoded == null) {
-                Log.w(TAG, "decode: BitmapFactory returned null for $label")
+                AndroidLogger.warning(TAG, "decode: BitmapFactory returned null for $label")
                 return null
             }
             Decoded(scaleToTarget(decoded, target), source, target, sampleSize)
         } catch (e: OutOfMemoryError) {
             // 축소 단계에서 났으면 이미 디코딩한 표본 비트맵을 놓는다.
             decoded?.recycle()
-            Log.e(TAG, "decode: Out of memory decoding bitmap for $label", e)
+            AndroidLogger.error(TAG, "decode: Out of memory decoding bitmap for $label", e)
             throw ImageDecodeOutOfMemoryException(label, e)
         } catch (e: Exception) {
             decoded?.recycle()
-            Log.e(TAG, "decode: Failed to decode bitmap for $label", e)
+            AndroidLogger.error(TAG, "decode: Failed to decode bitmap for $label", e)
             null
         }
     }

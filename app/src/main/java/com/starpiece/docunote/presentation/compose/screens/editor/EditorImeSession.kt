@@ -1,6 +1,5 @@
 package com.starpiece.docunote.presentation.compose.screens.editor
 
-import android.util.Log
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.imeAnimationTarget
@@ -19,6 +18,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.presentation.compose.util.EditableFocusClaimState
 import com.starpiece.docunote.presentation.compose.util.ImeInputCoordinator
+import com.starpiece.docunote.presentation.logging.AndroidLogger
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
@@ -53,7 +53,7 @@ internal class ImeSessionController(
         if (!active) {
             active = true
             if (BuildConfig.DEBUG) {
-                Log.d(EDITOR_SCREEN_LOG_TAG, "imeSession transition=Inactive→Active trigger=$trigger")
+                AndroidLogger.debug(EDITOR_SCREEN_LOG_TAG, "imeSession transition=Inactive→Active trigger=$trigger")
             }
         }
     }
@@ -69,7 +69,7 @@ internal class ImeSessionController(
         if (active) {
             active = false
             if (BuildConfig.DEBUG) {
-                Log.d(EDITOR_SCREEN_LOG_TAG, "imeSession transition=Active→Inactive trigger=$trigger")
+                AndroidLogger.debug(EDITOR_SCREEN_LOG_TAG, "imeSession transition=Active→Inactive trigger=$trigger")
             }
         }
     }

@@ -120,6 +120,7 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/PresentationModule.kt:pr
 | 페이지 단위 원본 확보 `pageScopedBodies` · 페이지 루프 `renderPagesScoped` (원본으로만 그리는 매체) | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §26 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/BodyResolution.kt:pageScopedBodies` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/BodyResolution.kt:renderPagesScoped` |
 | EMU → 정수 point 반올림 환산 `CoordinateSystem.emuToPointRounded` (상수 `EMU_PER_PT`) | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.13.6 · [Overview](/Overview) §5.2 | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:emuToPointRounded` · `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:EMU_PER_PT` |
 | 문서 모델 — 문서 `Document` 의 페이지 리스트 · 페이지 `Page` · 실효 치수 `PageSize` | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.1 · §3.2 · §3.10 | `app/src/main/java/com/starpiece/docunote/domain/document/model/Document.kt:pages` · `app/src/main/java/com/starpiece/docunote/domain/document/model/Page.kt:Page` · `app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt:PageSize` |
+| 로그 출력 지점 — Android 구현 객체 `AndroidLogger`. PDF 출력 구현이 성공 시 페이지 수를 디버그 로그로 남긴다(실패는 남기지 않는다 — §5.2) | [Foundation Spec](/Specs/foundation/docunote-foundation-spec) §5.3 · §3 FND-INV7 | `app/src/main/java/com/starpiece/docunote/presentation/logging/AndroidLogger.kt:AndroidLogger` |
 
 ---
 
@@ -236,6 +237,7 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/PresentationModule.kt:pr
 | [ADR-0255](/Decisions/ADR-0255-렌더경로의dpi는매체문맥하나에서읽고렌더러는dpi를생성인자로받지않는다) | 렌더 경로의 dpi 는 매체 문맥 하나에서 읽고 렌더러는 dpi 를 생성 인자로 받지 않는다 | §3 INV-EX3 — PDF 래스터 DPI 가 매체 파라미터 하나로 sub-renderer 에 닿고 래스터 Paint 풀도 그 dpi 로 만들어지는 근거, INV-EX1 의 스택 구성 |
 | [ADR-0262](/Decisions/ADR-0262-렌더스택조립은Rendering모듈의조립함수하나가맡고매체차이는이미지비트맵캐시인자로만표현한다) | 렌더 스택 조립은 Rendering 모듈의 조립 함수 하나가 맡고 매체 차이는 이미지 비트맵 캐시 인자로만 표현한다 | §3 INV-EX1 · INV-EX2 — PDF 스택을 이 모듈이 따로 조립하지 않고 조립 함수의 격리 조립을 부르는 근거, 호출 사이 공유가 폰트 해석기와 로거뿐인 근거 |
 | [ADR-0263](/Decisions/ADR-0263-PDF페이지박스는실효치수를정수반올림한pt다) | PDF 페이지 박스는 실효 치수를 정수 반올림한 pt 다 | §3 INV-EX7(INV-EX5 대체) — 박스를 버림이 아니라 반올림으로 맞추는 근거와 박스 · 렌더 extent 의 어긋남 |
+| [ADR-0272](/Decisions/ADR-0272-로그는로깅포트와Android구현객체하나로내고비디버그빌드는info이상을낸다) | 로그는 로깅 포트와 Android 구현 객체 하나로 내고 비디버그 빌드는 info 이상을 낸다 | PDF 출력 구현이 Android 구현 객체를 직접 부르는 근거(§2.2) |
 
 ---
 

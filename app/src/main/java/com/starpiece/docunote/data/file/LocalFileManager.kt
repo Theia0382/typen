@@ -1,8 +1,9 @@
 package com.starpiece.docunote.data.file
 
 import android.content.Context
-import android.util.Log
 import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
+import com.starpiece.docunote.domain.common.logging.Logger
+import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.exception.FileNotFoundException
 import com.starpiece.docunote.domain.exception.IOException
 import kotlinx.coroutines.Dispatchers
@@ -81,9 +82,11 @@ import java.util.UUID
  * 동기화 실패도 공간 부족 판별 대상입니다.
  *
  * @param context Android Context (Application Context 권장)
+ * @param logger 원자 쓰기 실패 정리 · 원자 이동 폴백 로그를 남기는 로깅 포트
  */
 class LocalFileManager(
- private val context: Context
+ private val context: Context,
+ private val logger: Logger = NoOpLogger,
 ) : FileManager {
 
  private companion object {
@@ -161,7 +164,7 @@ class LocalFileManager(
  // 만들지 않는다).
  if (!moved) {
  val deleted = tmp.delete()
- Log.d(TAG, "writeAtomic failed, tmp cleanup best-effort (deleted=$deleted): ${tmp.absolutePath}")
+ logger.debug(TAG, "writeAtomic failed, tmp cleanup best-effort (deleted=$deleted): ${tmp.absolutePath}")
  }
  }
  }
@@ -177,7 +180,7 @@ class LocalFileManager(
  *
  * 교체 절차 자체는 [moveReplacingAtomically] 단일 정의에 위임한다 (Data 계층 SSoT).
  */
- private fun moveAtomically(tmp: File, target: File) = moveReplacingAtomically(tmp, target)
+ private fun moveAtomically(tmp: File, target: File) = moveReplacingAtomically(tmp, target, logger)
 
  override suspend fun <T> readFile(path: String, reader: (File) -> T): T {
  return withContext(Dispatchers.IO) {

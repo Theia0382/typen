@@ -6,7 +6,7 @@
 |---|---|
 | Date | 2026-09-27 |
 | Status | Draft |
-| Scope | DI·로깅 기반 — Koin 컨테이너 기동, 인스턴스 수명(앱 프로세스 · 편집 스코프 · 조회마다 · ViewModel 저장소 소유자)의 배치, 편집 스코프와 앱 수명 코루틴 스코프의 계약, 이름 붙은 한정자, 로깅 포트와 그 Android 구현의 빌드별 출력, 계층별 로깅 수단의 현행 |
+| Scope | DI·로깅 기반 — Koin 컨테이너 기동, 인스턴스 수명(앱 프로세스 · 편집 스코프 · 조회마다 · ViewModel 저장소 소유자)의 배치, 편집 스코프와 앱 수명 코루틴 스코프의 계약, 이름 붙은 한정자, 로깅 포트와 그 Android 구현 객체의 빌드별 출력, 계층별 로깅 수단 규칙 |
 | Bounded Context | DI·로깅 기반 (`di` · `domain/common/logging` · `presentation/logging`, 컨테이너를 기동하는 앱 클래스) — 어느 타입을 어느 구현으로 결선하는지의 목록은 DI 모듈 코드가 정본이다 |
 | Related | [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec), [Library Spec](/Specs/library/docunote-library-spec), [Editor Spec](/Specs/editor/docunote-editor-spec), [Image Spec](/Specs/image/docunote-image-spec), [Renderer Spec](/Specs/renderer/docunote-renderer-spec), [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec), [Export Spec](/Specs/export/docunote-export-spec), [사용자 설정 Spec](/Specs/preferences/docunote-preferences-spec) |
 
@@ -41,7 +41,7 @@
 
 ### 1.2 경계와 범위 밖 [계약]
 
-**본 문서가 소유하는 것**: 컨테이너 기동과 모듈 등록(§3 FND-INV2), 정의 종류별 수명 배치와 상태 보유 single(§4), 편집 스코프의 수명과 스코프 안 정의(§3 FND-INV3 · FND-INV4), 앱 수명 코루틴 스코프의 성질(§3 FND-INV5), 이름 붙은 한정자(§2.3), 로깅 포트 · 무동작 구현 · 세대 식별 키 · Android 구현의 빌드별 출력과 계층별 로깅 수단의 현행(§5).
+**본 문서가 소유하는 것**: 컨테이너 기동과 모듈 등록(§3 FND-INV2), 정의 종류별 수명 배치와 상태 보유 single(§4), 편집 스코프의 수명과 스코프 안 정의(§3 FND-INV3 · FND-INV4), 앱 수명 코루틴 스코프의 성질(§3 FND-INV5), 이름 붙은 한정자(§2.3), 로깅 포트 · 무동작 구현 · 세대 식별 키 · Android 구현 객체의 빌드별 출력과 계층별 로깅 수단 규칙(§3 FND-INV7 · FND-INV8 · §5).
 
 **배선 목록과 각 인스턴스의 의미는 소유 문서로 위임한다.**
 
@@ -68,7 +68,7 @@ sequenceDiagram
     participant A as 앱 클래스
     participant K as Koin 컨테이너
     participant C as 조회하는 쪽 (화면 · 다른 정의)
-    A->>K: 시작 — 컨테이너 로거(DEBUG) · Application Context · 모듈 4개 등록
+    A->>K: 시작 — 컨테이너 로거(빌드별 수준 — §5.2) · Application Context · 모듈 4개 등록
     Note over K: 정의만 등록된다 — 미리 만드는 인스턴스는 없다
     C->>K: 조회 (예: Library 저장소)
     K->>K: single 이 아직 없으면 이때 만들어 보관한다 — 생성자 의존도 같은 방식으로 해석
@@ -105,16 +105,16 @@ sequenceDiagram
 
 | API | 계약 요약 | 코드 대응 |
 |---|---|---|
-| 로깅 포트 `Logger` — `verbose` · `debug` · `info` · `warning` · `error` | 태그와 메시지 문자열로 로그를 남기는 Android 비의존 포트. `error` 만 선택 인자로 예외를 받는다(§5.1) | `app/src/main/java/com/starpiece/docunote/domain/common/logging/Logger.kt:Logger` · `app/src/main/java/com/starpiece/docunote/domain/common/logging/Logger.kt:warning` · `app/src/main/java/com/starpiece/docunote/domain/common/logging/Logger.kt:error` |
+| 로깅 포트 `Logger` — `verbose` · `debug` · `info` · `warning` · `error` | 태그와 메시지 문자열로 로그를 남기는 Android 비의존 포트. `debug` · `warning` · `error` 가 선택 인자로 예외를 받는다(§5.1) | `app/src/main/java/com/starpiece/docunote/domain/common/logging/Logger.kt:Logger` · `app/src/main/java/com/starpiece/docunote/domain/common/logging/Logger.kt:debug` · `app/src/main/java/com/starpiece/docunote/domain/common/logging/Logger.kt:warning` · `app/src/main/java/com/starpiece/docunote/domain/common/logging/Logger.kt:error` |
 | 무동작 구현 `NoOpLogger` | 모든 호출을 무시하는 단일 객체 — 로그 발신자의 생성자 기본값이며, 자동 저장 오케스트레이터의 무동작 구성이 쓴다(§5.1) | `app/src/main/java/com/starpiece/docunote/domain/common/logging/NoOpLogger.kt:NoOpLogger` |
 | 세대 식별 키 `identityHex(any)` | 객체의 참조 동일성 해시를 16진 문자열로 돌려준다 — 로그에 객체 세대를 싣는 진단 보조이며 판단 근거로 쓰이지 않는다(§5.1) | `app/src/main/java/com/starpiece/docunote/domain/common/logging/IdentityHex.kt:identityHex` |
-| 로깅 포트의 Android 구현 `AndroidLogger` | 로깅 포트를 앱 수명 single 로 결선한 구현 — 빌드별 출력은 §5.2 | `app/src/main/java/com/starpiece/docunote/presentation/logging/AndroidLogger.kt:AndroidLogger` · `app/src/main/java/com/starpiece/docunote/di/DomainModule.kt:domainModule` |
+| 로깅 포트의 Android 구현 객체 `AndroidLogger` | 로깅 포트를 구현하는 `object` — 앱 코드의 플랫폼 로그 출력 지점이다. presentation 은 직접 부르고, DI 는 같은 객체를 앱 수명 single 로 포트에 결선한다. 빌드별 출력 판정 · 하한 · 컨테이너 로거 수준은 같은 파일에 있다(§5.2) | `app/src/main/java/com/starpiece/docunote/presentation/logging/AndroidLogger.kt:AndroidLogger` · `app/src/main/java/com/starpiece/docunote/presentation/logging/AndroidLogger.kt:containerLogLevel` · `app/src/main/java/com/starpiece/docunote/di/DomainModule.kt:domainModule` |
 | 편집 스코프 한정자 `EDITOR_SCOPE_QUALIFIER` | 편집 스코프의 한정자 `editor` — 편집 진입 호스트가 이 한정자와 스코프 id 로 스코프를 얻는다(§3 FND-INV3) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorDependencies.kt:EDITOR_SCOPE_QUALIFIER` |
 | 공유 의존 묶음 `EditorDependencies` | 편집 스코프가 소유하는 유일한 정의(scoped) — 렌더 스택 조립 함수가 만든 스택에서 편집 화면이 쓰는 부분(스코프 LayoutEngine 이 재-layout 한 문서 · LayoutEngine · 도형 · 이미지 렌더러 · 렌더 파이프라인)과 화면 원본 이미지 비트맵 면(`ScreenOriginalBitmaps` — 이미지 렌더러가 쓰는 비트맵 캐시와 같은 인스턴스) · 가시 영역 계산 · 입력 좌표 해석을 담는다. 가시 영역 계산과 입력 좌표 해석은 페이지 배열 축마다 인스턴스가 하나씩이며 축을 받는 접근자 `viewportCalculatorFor(axis)` · `inputCoordinateResolverFor(axis)` 가 인터페이스 타입으로 내준다([Renderer Spec](/Specs/renderer/docunote-renderer-spec) §25) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorDependencies.kt:EditorDependencies` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorDependencies.kt:viewportCalculatorFor` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorDependencies.kt:inputCoordinateResolverFor` |
 | DI 모듈 `dataModule` · `domainModule` · `presentationModule` · `viewModelModule` | 앱 클래스가 컨테이너 시작 때 네 모듈을 한 번 등록한다(§3 FND-INV2) — 모듈별 배치는 §4.1 | `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule` · `app/src/main/java/com/starpiece/docunote/di/DomainModule.kt:domainModule` · `app/src/main/java/com/starpiece/docunote/di/PresentationModule.kt:presentationModule` · `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt:viewModelModule` |
 | 이름 붙은 한정자 5종과 편집 스코프 한정자 | §2.3 | `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorDependencies.kt:EDITOR_SCOPE_QUALIFIER` |
 
-소비자 — 로깅 포트: 레이아웃 엔진 · 편집 엔진 구현, 편집 ViewModel, 자동 저장 재료와 오케스트레이터, 최근 사용 색 보유자, 기본 페이지 배열 축 보유자, 뷰포트 앵커 보유자 · 문서별 페이지 배열 축 보유자(둘 다 받은 포트를 최신값 영속 구성요소에 넘긴다)(§5.3). 세대 식별 키: 편집 엔진 · 레이아웃 엔진 구현, 콘텐츠 캔버스, 편집 진입 호스트. 편집 스코프 한정자 · 공유 의존 묶음: 편집 진입 호스트와 Editor 화면([UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §9.3 · §10.1).
+소비자 — 로깅 포트: 레이아웃 엔진 · 편집 엔진 구현, 편집 · 손글씨 · 도형 · 이미지 ViewModel(편집 ViewModel 은 받은 포트를 원본 상주 관리자에 넘긴다), Library 화면 상태 보유자, 파일 연산 · 문서 직렬화기 · Library 저장소와 그 저장소들, 자동 저장 재료와 오케스트레이터, 최근 사용 색 보유자, 기본 페이지 배열 축 보유자, 뷰포트 앵커 보유자 · 문서별 페이지 배열 축 보유자(둘 다 받은 포트를 최신값 영속 구성요소에 넘긴다)(§5.3). Android 구현 객체: presentation 의 로그 호출 전부와 앱 기동(컨테이너 로거 수준)(§5.3 · §5.2). 세대 식별 키: 편집 엔진 · 레이아웃 엔진 구현, 콘텐츠 캔버스, 편집 진입 호스트. 편집 스코프 한정자 · 공유 의존 묶음: 편집 진입 호스트와 Editor 화면([UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §9.3 · §10.1).
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:LayoutEngineImpl` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:EditorEngineImpl` · `app/src/main/java/com/starpiece/docunote/application/preferences/RecentColorController.kt:RecentColorController` · `app/src/main/java/com/starpiece/docunote/application/preferences/DefaultPageFlowAxisController.kt:DefaultPageFlowAxisController` · `app/src/main/java/com/starpiece/docunote/application/library/ViewportAnchorController.kt:ViewportAnchorController` · `app/src/main/java/com/starpiece/docunote/application/library/PageFlowAxisController.kt:PageFlowAxisController` · `app/src/main/java/com/starpiece/docunote/application/library/LatestValuePersister.kt:LatestValuePersister` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorContent` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreen.kt:EditorScreen`
 
@@ -162,6 +162,8 @@ DI 모듈은 배선 대상인 거의 모든 모듈의 구현 클래스를 참조
 | FND-INV4 | **편집 ViewModel 은 편집 스코프보다 오래 산다.** 편집 · 손글씨 · 도형 · 이미지 ViewModel 은 viewModel 정의로 등록되어 합성 자리의 ViewModel 저장소 소유자(백 스택 항목)당 하나이며 편집 스코프에 속하지 않는다. 편집 엔진(Undo 이력 보유)은 편집 ViewModel 을 만들 때 그 묶음의 LayoutEngine 으로 한 번 조립되어 ViewModel 과 같이 산다. 그래서 Activity 재생성처럼 composition 만 새로 서면 같은 ViewModel 이 새 스코프의 새 묶음을 만나며, 편집 ViewModel 은 새 묶음의 재-layout 문서와 LayoutEngine 을 채택하고 편집 엔진의 LayoutEngine 참조를 그 엔진으로 재바인딩한다([ADR-0066](/Decisions/ADR-0066-편집엔진LayoutEngine참조의재생성시재바인딩), 절차는 [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §9.4) | `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt:viewModelModule` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:adoptRelayout` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:rebindLayoutEngine` · `app/src/test/java/com/starpiece/docunote/di/EditorEngineRebindWiringSourceGateTest.kt:adoptRelayoutCallsRebindLayoutEngineBeforeSetDocument` |
 | FND-INV5 | **앱 수명 코루틴 스코프는 취소되지 않고 예외 처리기가 없다.** 한정자 `applicationScope` 의 single 로 SupervisorJob + IO 디스패처다. 앱 코드에 이 스코프를 취소하는 곳이 없어 프로세스와 함께 끝나며, 화면 · ViewModel 의 수명과 무관하게 띄운 작업이 완주한다. 한 자식의 실패가 형제를 취소하지는 않지만, 예외 처리기가 없으므로 자식에서 새는 예외는 앱을 종료시킨다 — 이 스코프에 작업을 띄우는 자리가 예외를 흡수해야 한다([ADR-0050](/Decisions/ADR-0050-사용자개시저장의장수명scope실행계약)). 띄우는 자리는 Library 저장소의 초기 로드 · 썸네일 생성, 편집 진입 호스트의 일시 정지 즉시 저장 · 사용자 개시 수동 저장 · 복구 스냅샷 폐기, 최근 사용 색 보유자 · 기본 페이지 배열 축 보유자의 관찰 공유 · 기록, 뷰포트 앵커 보유자 · 문서별 페이지 배열 축 보유자의 영속 시도(두 보유자가 쓰는 최신값 영속 구성요소가 띄운다), 사용자 설정 DataStore 의 실행, 앱 수명 연산 실행기가 맡는 사용자 확인 문서 연산(SAF 결선 컴포넌트 · 앱 진입 Activity · Library 화면 상태 보유자가 블록을 넘긴다)이다. 앱 수명 연산 실행기에 넘기는 블록은 취소 외 예외를 스스로 잡아 알림 · 로그로 바꾼다([UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) UI-INV12). 사용자 개시 수동 저장과 복구 스냅샷 폐기는 작업 전체를 예외 흡수로 감싸고, 일시 정지 즉시 저장은 감싸지 않은 채 저장 오케스트레이터가 저장소 호출의 예외를 흡수하는 데 기댄다. 최근 사용 색 보유자는 기록 예외를 흡수하고 관찰 실패를 빈 목록으로 대체하고, 기본 페이지 배열 축 보유자는 기록 예외를 흡수하고 관찰 실패를 초기값으로 대체하며, 사용자 설정 DataStore 의 읽기 · 쓰기 실패는 그 관찰 · 기록으로 전파되어 보유자가 흡수한다([사용자 설정 Spec](/Specs/preferences/docunote-preferences-spec) §6 · §5.3). 최신값 영속 구성요소는 영속 시도의 취소 외 예외를 흡수해 로깅 포트로 남긴다([Library Spec](/Specs/library/docunote-library-spec) §15.3 · §16.3). Library 작업의 흡수는 [Library Spec](/Specs/library/docunote-library-spec) §6.3 · §10.4 | `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:initJob` · `app/src/main/java/com/starpiece/docunote/data/library/thumbnail/LibraryThumbnailLifecycle.kt:launch` · `app/src/main/java/com/starpiece/docunote/application/library/LatestValuePersister.kt:submit` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/AutoSaveEffect.kt:AutoSaveEffect` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:onManualSave` · `app/src/main/java/com/starpiece/docunote/application/preferences/RecentColorController.kt:recentColors` · `app/src/main/java/com/starpiece/docunote/application/preferences/RecentColorController.kt:record` · `app/src/main/java/com/starpiece/docunote/application/preferences/DefaultPageFlowAxisController.kt:defaultAxis` · `app/src/main/java/com/starpiece/docunote/application/preferences/DefaultPageFlowAxisController.kt:set` · `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesDataStore.kt:createUserPreferencesDataStore` · `app/src/main/java/com/starpiece/docunote/application/operation/CompletingOperations.kt:CompletingOperations` |
 | FND-INV6 | **domain 의 로그 발신자는 로깅 포트만 안다.** domain 클래스는 로깅 포트를 생성자로 받고 기본값은 무동작 구현이다 — 실 구현을 넘기는 것은 DI 결선뿐이며, 포트의 Android 구현은 Presentation 에 있고 `domainModule` 이 앱 수명 single 로 결선한다. 렌더 스택 조립 함수(편집 화면 · PDF · 썸네일 공통)의 레이아웃 엔진 결선과 그 조립 함수의 DI 등록이 실 구현을 넘기는지는 소스 게이트가 지킨다 | `app/src/main/java/com/starpiece/docunote/domain/common/logging/Logger.kt:Logger` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:LayoutEngineImpl` · `app/src/main/java/com/starpiece/docunote/di/DomainModule.kt:domainModule` · `app/src/test/java/com/starpiece/docunote/di/LayoutEngineLoggerWiringSourceGateTest.kt:LayoutEngineLoggerWiringSourceGateTest` |
+| FND-INV7 | **앱 코드의 로그는 Android 구현 객체 하나를 지난다.** domain · data · application 의 로그 발신자는 로깅 포트를 생성자로 받는다 — DI 가 만드는 발신자는 실 구현을 DI 결선에서 받고(생성자 기본값이 무동작 구현인 발신자와 기본값 없는 발신자가 함께 있다), 소유 클래스가 안에서 만드는 구성요소는 소유자에게서 기본값 없이 받는다. presentation 은 Android 구현 객체를 직접 부른다. 플랫폼 로그를 참조하는 파일은 그 객체의 파일 하나이고, 표준 출력(`print` · `println` · `System.out` · `System.err` · `printStackTrace`)과 `java.util.logging` 은 쓰지 않으며, 세 하위 계층은 presentation 을 참조하지 않는다. 참조 위치는 소스 게이트가, 기본값 있는 발신자의 결선은 결선 소스 게이트가 지킨다 | `app/src/main/java/com/starpiece/docunote/presentation/logging/AndroidLogger.kt:AndroidLogger` · `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule` · `app/src/test/java/com/starpiece/docunote/presentation/logging/PlatformLogConfinementSourceGateTest.kt:PlatformLogConfinementSourceGateTest` · `app/src/test/java/com/starpiece/docunote/di/LoggerWiringSourceGateTest.kt:LoggerWiringSourceGateTest` |
+| FND-INV8 | **빌드별 출력은 수준으로만 정하고, 그 하한은 한 곳에 있다.** 디버그 빌드는 다섯 수준을 모두, 그 밖의 빌드(release · 측정 빌드)는 `info` · `warning` · `error` 만 플랫폼 로그로 낸다. 하한은 출력 구현 파일의 상수 하나이고, 수준별 출력 판정과 컨테이너 로거 수준(디버그 빌드 DEBUG, 그 밖 INFO)이 함께 읽는다. `info` 이상 호출은 디버그 가드 안에 두지 않는다 — 디버그 가드는 debug 이하 로그의 문자열 조립 비용을 피할 때만 쓴다 | `app/src/main/java/com/starpiece/docunote/presentation/logging/AndroidLogger.kt:minimumLogPriority` · `app/src/main/java/com/starpiece/docunote/presentation/logging/AndroidLogger.kt:PlatformLogSink` · `app/src/main/java/com/starpiece/docunote/presentation/logging/AndroidLogger.kt:containerLogLevel` · `app/src/main/java/com/starpiece/docunote/DocunoteApplication.kt:onCreate` · `app/src/test/java/com/starpiece/docunote/presentation/logging/PlatformLogSinkTest.kt:PlatformLogSinkTest` |
 
 **Presentation 의 의존 획득**: Presentation 코드는 생성자 주입을 받지 않는 Composable · Activity 라 컨테이너에서 직접 얻는다. 두 방식이 있다.
 
@@ -189,7 +191,7 @@ ViewModel 은 `koinViewModel` 로 얻는다(Library 화면의 상태 보유자, 
 | 모듈 | 주요 정의 | 종류 |
 |---|---|---|
 | `dataModule` | 파일 연산 · 문서 직렬화기 · 문서 저장소 · Library 저장소와 그 저장소들(인덱스 · 저장 실패 마커 · 복구 사이드카 · 뷰포트 앵커 사이드카 · 페이지 배열 축 사이드카 · 기본 표시명 생성기) · Json 3벌 · 앱 수명 스코프 · 캐시 디렉터리 · 사용자 설정 DataStore · 최근 사용 색 저장소 포트 · 기본 페이지 배열 축 저장소 포트 | 전부 single. 구체 타입과 포트 타입이 같은 인스턴스를 가리키도록 별칭 정의를 함께 둔다(파일 연산 · 직렬화기) — 포트에 없는 구체 전용 API 가 필요한 소비자는 구체 타입으로 얻는다 |
-| `domainModule` | 로깅 포트 ← Android 구현 | single |
+| `domainModule` | 로깅 포트 ← Android 구현 객체 | single |
 | `presentationModule` | 렌더 스택 조립 함수와 PDF 출력 포트 · 썸네일 생성기 구현 · 이미지 LOD 부호화기 · 결과 알림 포트 ← Toast 구현 · SAF 제공자 호출 경계 · SAF 결선 컴포넌트 · 외부 열기 대기열 · 썸네일 메모리 캐시 | 전부 single. 조립 함수 · 출력 포트 · 썸네일 생성기는 호출마다 스택을 새로 조립하므로 상태가 없다([Export Spec](/Specs/export/docunote-export-spec) §3). 상태를 갖는 것은 외부 열기 대기열 · 썸네일 메모리 캐시다(아래 상태 보유 single) |
 | `viewModelModule` | 폰트 해석기 · 이미지 비트맵 캐시 · 최근 사용 색 보유자 · 기본 페이지 배열 축 보유자 · 뷰포트 앵커 보유자 · 문서별 페이지 배열 축 보유자 · 앱 수명 연산 실행기 | single |
 | | 도형 · 이미지 엔진 · 편집 엔진 | factory — ViewModel 생성이 부른다. 렌더 스택(측정 Paint 풀 · 텍스트 측정 · 줄바꿈 · LayoutEngine · 렌더러 · 페이지 렌더러 · 파이프라인)은 DI 정의가 아니라 렌더 스택 조립 함수가 만든다 — 편집 화면 · PDF · 썸네일 공통 |
@@ -226,34 +228,37 @@ ViewModel 은 `koinViewModel` 로 얻는다(Library 화면의 상태 보유자, 
 
 ### 5.1 로깅 포트와 진단 보조 [계약]
 
-- **로깅 포트**는 다섯 수준(`verbose` · `debug` · `info` · `warning` · `error`)마다 태그와 메시지 문자열을 받는다. 예외는 `error` 만 선택 인자로 받고, `warning` 은 예외를 받지 않는다. 메시지는 완성된 문자열이라 출력하지 않는 빌드에서도 호출 자리에서 만들어진다.
-- **무동작 구현**은 모든 호출을 무시하는 단일 객체다. 로그 발신자(레이아웃 엔진 · 편집 엔진 구현, 편집 ViewModel)의 생성자 기본값이고, 자동 저장 오케스트레이터의 무동작 구성이 쓴다. 앱의 레이아웃 엔진은 렌더 스택 조립 함수가 DI 의 로깅 포트 구현을 넘겨 만들므로 편집 화면 · PDF · 썸네일 모두 레이아웃 진단을 남긴다 — 기본값은 관측이 필요 없는 테스트 조립이 쓴다.
+- **로깅 포트**는 다섯 수준(`verbose` · `debug` · `info` · `warning` · `error`)마다 태그와 메시지 문자열을 받는다. `debug` · `warning` · `error` 는 선택 인자로 예외를 받고, `verbose` · `info` 는 받지 않는다. 메시지는 완성된 문자열이라 내보내지 않는 빌드에서도 호출 자리에서 만들어진다 — 입력 · 프레임 경로처럼 조립 비용이 걸리는 debug 이하 로그는 호출 자리의 디버그 가드로 비용을 피한다(§3 FND-INV8).
+- **무동작 구현**은 모든 호출을 무시하는 단일 객체다. DI 가 만드는 로그 발신자(레이아웃 엔진 · 편집 엔진 구현, 편집 · 손글씨 · 도형 · 이미지 ViewModel, 파일 연산 · 문서 직렬화기 · Library 저장소와 그 저장소들)의 생성자 기본값이고, 자동 저장 오케스트레이터의 무동작 구성이 쓴다. 앱 조립은 DI 결선이 실 구현을 넘기고(§3 FND-INV7), 레이아웃 엔진은 렌더 스택 조립 함수가 DI 의 로깅 포트 구현을 넘겨 만들므로 편집 화면 · PDF · 썸네일 모두 레이아웃 진단을 남긴다 — 기본값은 관측이 필요 없는 테스트 조립이 쓴다.
 - **세대 식별 키**는 객체의 참조 동일성 해시를 16진 문자열로 만든다. 재-layout 채택과 재바인딩으로 갈라진 두 LayoutEngine 처럼 세대가 다른 객체를 로그에서 구분하려고 쓰며, 호출 자리는 모두 로그 문자열 안이다(편집 엔진 · 레이아웃 엔진 구현, 콘텐츠 캔버스, 편집 진입 호스트). 순수 JVM API 만 쓴다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/domain/common/logging/Logger.kt:warning` · `app/src/main/java/com/starpiece/docunote/domain/common/logging/NoOpLogger.kt:NoOpLogger` · `app/src/main/java/com/starpiece/docunote/application/autosave/AutoSaveController.kt:noOp` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/assembly/RenderStackAssembler.kt:assemble` · `app/src/main/java/com/starpiece/docunote/domain/common/logging/IdentityHex.kt:identityHex`
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/common/logging/Logger.kt:debug` · `app/src/main/java/com/starpiece/docunote/domain/common/logging/Logger.kt:warning` · `app/src/main/java/com/starpiece/docunote/domain/common/logging/NoOpLogger.kt:NoOpLogger` · `app/src/main/java/com/starpiece/docunote/application/autosave/AutoSaveController.kt:noOp` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/assembly/RenderStackAssembler.kt:assemble` · `app/src/main/java/com/starpiece/docunote/domain/common/logging/IdentityHex.kt:identityHex`
 
 ### 5.2 Android 구현과 빌드별 출력 [계약]
 
-- **로깅 포트의 Android 구현**은 `verbose` · `debug` · `info` · `warning` 을 디버그 빌드(BuildConfig.DEBUG)에서만 플랫폼 로그로 내보내고, `error` 는 빌드와 무관하게 내보낸다(예외가 있으면 함께).
-- **release 빌드에는 로그를 걷어내는 단계가 없다** — 코드 축소가 꺼져 있어, 플랫폼 로그를 직접 부르는 호출은 디버그 가드를 두지 않은 한 release 에서도 실행된다.
-- **컨테이너 로거**는 빌드 종류와 무관하게 DEBUG 수준으로 켜진다 — 정의 해석 · 스코프 닫기 같은 Koin 자신의 로그가 release 에도 나간다.
+- **로깅 포트의 Android 구현**은 `object` 하나(`AndroidLogger`)이고 앱 코드의 플랫폼 로그 출력 지점이다. presentation 은 이 객체를 직접 부르고, DI 는 같은 객체를 로깅 포트로 결선한다. 객체는 수준별 출력 판정을 맡은 **출력 구현**에 빌드 여부(`BuildConfig.DEBUG`)를 넘겨 위임한다.
+- **출력 하한**은 출력 구현 파일의 상수 하나다. 디버그 빌드는 다섯 수준을 모두, 그 밖의 빌드(release · 측정 빌드)는 `info` · `warning` · `error` 만 플랫폼 로그로 낸다(예외가 있으면 함께). release 빌드는 코드 축소가 꺼져 로그를 걷어내는 단계가 없지만, 플랫폼 로그를 부르는 곳이 출력 구현뿐이라(§3 FND-INV7) 출력 여부는 이 하한으로만 정해진다.
+- **컨테이너 로거**는 같은 하한을 Koin 수준으로 옮긴 값으로 켜진다 — 디버그 빌드는 DEBUG(정의 해석 · 스코프 닫기 로그), 그 밖의 빌드는 INFO(기동 때 Android Context 선언 · 등록한 정의 수와 소요 시간). 하한을 바꾸면 앱 로그와 Koin 로그가 함께 바뀐다.
+- **시험**: 단위 테스트는 디버그 변형이라 `BuildConfig.DEBUG` 가 늘 참이다. 비디버그 빌드의 판정은 출력 구현에 빌드 여부를 인자로 넘겨 시험하고, 객체 · 앱 기동이 `BuildConfig.DEBUG` 를 넘기는지는 소스 문면 게이트가 지킨다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/logging/AndroidLogger.kt:AndroidLogger` · `app/src/main/java/com/starpiece/docunote/presentation/logging/AndroidLogger.kt:error` · `app/src/main/java/com/starpiece/docunote/DocunoteApplication.kt:onCreate` · `app/build.gradle.kts`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/logging/AndroidLogger.kt:AndroidLogger` · `app/src/main/java/com/starpiece/docunote/presentation/logging/AndroidLogger.kt:PlatformLogSink` · `app/src/main/java/com/starpiece/docunote/presentation/logging/AndroidLogger.kt:minimumLogPriority` · `app/src/main/java/com/starpiece/docunote/presentation/logging/AndroidLogger.kt:containerLogLevel` · `app/src/main/java/com/starpiece/docunote/DocunoteApplication.kt:onCreate` · `app/src/test/java/com/starpiece/docunote/presentation/logging/PlatformLogSinkTest.kt:PlatformLogSinkTest` · `app/src/test/java/com/starpiece/docunote/di/LoggerWiringSourceGateTest.kt:LoggerWiringSourceGateTest` · `app/build.gradle.kts`
 
 ### 5.3 계층별 로깅 수단 [계약]
 
-어느 계층이 어떤 로깅 수단을 써야 하는지의 규칙은 없다. 아래는 현행 분포다. 로그 작성 요령은 [에러 처리 가이드](/Guidelines/에러처리가이드) §6 이 다룬다.
+로그를 남기는 수단은 계층마다 하나다(§3 FND-INV7). 로그 작성 요령은 [에러 처리 가이드](/Guidelines/에러처리가이드) §6 이 다룬다.
 
-| 계층 | 로깅 포트 | 플랫폼 로그 직접 호출 |
+| 계층 | 수단 | 로그 발신자 |
 |---|---|---|
-| Domain | 레이아웃 엔진 · 편집 엔진 구현이 생성자로 받는다(§3 FND-INV6). 화면 조립의 DI 결선만 실 구현을 넘긴다 | 없다 — domain 은 Android 를 import 하지 않는다 |
-| Application | 편집 ViewModel · 자동 저장 재료 · 자동 저장 오케스트레이터 · 최근 사용 색 보유자 · 기본 페이지 배열 축 보유자 · 뷰포트 앵커 보유자 · 문서별 페이지 배열 축 보유자가 받는다. 뒤의 두 보유자는 받은 포트를 최신값 영속 구성요소에 넘겨, 영속 · 조회 실패 로그는 그 구성요소가 남긴다 | 손글씨 · 이미지 · 도형 ViewModel. 대부분 디버그 가드 안이지만 이미지 삽입의 경고 · 실패 로그처럼 가드 없는 호출도 있다 |
-| Data | 쓰지 않는다 | 파일 연산 · 원자 이동 · Library 저장소 · 인덱스 저장소 · 저장 실패 마커 저장소 · 복구 사이드카 저장소 · 뷰포트 앵커 · 페이지 배열 축 사이드카 저장소(파일 연산 로그는 두 저장소가 함께 쓰는 사이드카 파일 구성요소가 각 저장소의 태그로 남기고, 모르는 축 값 경고만 페이지 배열 축 저장소가 직접 남긴다). data 계층에는 디버그 가드가 없어 모든 호출이 release 에서도 실행된다 — 원자 쓰기 실패 정리 로그처럼 절대 경로를 싣는 것도 있다 |
-| Presentation | 포트를 구현하는 Android 구현뿐 | 화면 조립 · 입력 어댑터 · 내비게이션 · PDF 출력 구현 · 이미지 비트맵 캐시 · 썸네일 생성기 등. 가드 여부는 호출마다 다르다 — 편집 진입 호스트의 설치 로그처럼 가드 없는 디버그 호출도 있다 |
+| Domain | 로깅 포트 — 생성자로 받는다(§3 FND-INV6) | 레이아웃 엔진 · 편집 엔진 구현 |
+| Application | 로깅 포트 — 생성자로 받는다 | 편집 · 손글씨 · 도형 · 이미지 ViewModel(편집 ViewModel 은 받은 포트를 원본 상주 관리자에 넘긴다), Library 화면 상태 보유자, 자동 저장 재료 · 오케스트레이터, 최근 사용 색 보유자, 기본 페이지 배열 축 보유자, 뷰포트 앵커 보유자 · 문서별 페이지 배열 축 보유자(받은 포트를 최신값 영속 구성요소에 넘겨, 영속 · 조회 실패 로그는 그 구성요소가 남긴다) |
+| Data | 로깅 포트 — DI 가 만드는 클래스는 생성자로, 그 클래스가 안에서 만드는 구성요소는 소유자에게서 기본값 없이 받는다 | 파일 연산(원자 이동 포함) · 문서 직렬화기(3.0 writer · 두 reader · 컨테이너 세션 · 세션 본문 저장소) · Library 저장소(썸네일 수명 포함) · 인덱스 저장소 · 저장 실패 마커 저장소 · 복구 사이드카 저장소 · 뷰포트 앵커 · 페이지 배열 축 사이드카 저장소(사이드카 파일 구성요소가 각 저장소의 태그로 남긴다) |
+| Presentation | Android 구현 객체를 직접 부른다 — 직접 호출 자리 대부분이 생성자 주입 경로가 없는 Composable · `object` · 최상위 함수 · Activity 다 | 화면 조립 · 입력 어댑터 · IME 조정 · 툴바 · SAF 결선 · 진입 Activity · PDF 출력 구현 · 이미지 비트맵 캐시 · 이미지 수용 · LOD 부호화기 · 썸네일 생성기 등 |
 
-**테스트에서의 관측**: 로깅 포트는 테스트가 기록용 구현을 주입해 단언할 수 있다. 플랫폼 로그 직접 호출은 로그를 가로채는 Robolectric 섀도로만 관측되며, 순수 JVM 단위 테스트에서는 Android 스텁이 기본값을 돌려주도록 설정돼 있어 아무것도 하지 않는다.
+**디버그 가드**: 출력 여부는 수준으로만 정한다 — `info` 이상 호출을 디버그 가드 안에 두지 않는다. 디버그 가드는 debug 이하 로그의 문자열 조립 비용을 피할 때만 쓴다(입력 · 프레임 경로).
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:EditorEngineImpl` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:EditorViewModel` · `app/src/main/java/com/starpiece/docunote/application/autosave/AutoSaveDeps.kt:AutoSaveDeps` · `app/src/main/java/com/starpiece/docunote/application/preferences/RecentColorController.kt:RecentColorController` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:ImageViewModel` · `app/src/main/java/com/starpiece/docunote/data/file/LocalFileManager.kt:writeAtomic` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorContent` · `app/src/test/java/com/starpiece/docunote/domain/editor/fixtures/EditorEngineFixtures.kt:RecordingLogger` · `app/build.gradle.kts`
+**테스트에서의 관측**: 로깅 포트는 테스트가 기록용 구현을 주입해 단언할 수 있다. presentation 의 로그는 Android 구현 객체가 플랫폼 로그에 위임하므로 로그를 가로채는 Robolectric 섀도로 관측되며, 순수 JVM 단위 테스트에서는 Android 스텁이 기본값을 돌려주도록 설정돼 있어 아무것도 하지 않는다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:EditorEngineImpl` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:EditorViewModel` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/HandwritingViewModel.kt:HandwritingViewModel` · `app/src/main/java/com/starpiece/docunote/application/autosave/AutoSaveDeps.kt:AutoSaveDeps` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:LocalLibraryRepository` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:DnoteDocumentSerializer` · `app/src/main/java/com/starpiece/docunote/data/document/session/ContainerSession.kt:ContainerSession` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorContent` · `app/src/test/java/com/starpiece/docunote/presentation/logging/PlatformLogConfinementSourceGateTest.kt:PlatformLogConfinementSourceGateTest` · `app/src/test/java/com/starpiece/docunote/domain/editor/fixtures/EditorEngineFixtures.kt:RecordingLogger` · `app/build.gradle.kts`
 
 ---
 
@@ -266,7 +271,9 @@ ViewModel 은 `koinViewModel` 로 얻는다(Library 화면의 상태 보유자, 
 | 앱 수명 스코프 | 한정자 `applicationScope` 의 코루틴 스코프 — 취소되지 않고 예외 처리기가 없다 | `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule` |
 | 이름 붙은 한정자 | 같은 타입의 정의나 범용 타입의 앱 전역 값을 이름으로 가르는 Koin 한정자 | `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule` |
 | 상태 보유 single | 앱 수명 single 가운데 조회 · 호출에 따라 내용이 늘거나 바뀌는 상태를 가진 것 | `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache` |
-| 로깅 포트 | Android 비의존 로그 인터페이스 — domain · application 의 로그 발신자가 받는다 | `app/src/main/java/com/starpiece/docunote/domain/common/logging/Logger.kt:Logger` |
+| 로깅 포트 | Android 비의존 로그 인터페이스 — domain · data · application 의 로그 발신자가 받는다 | `app/src/main/java/com/starpiece/docunote/domain/common/logging/Logger.kt:Logger` |
+| 출력 구현 | 빌드 여부를 받아 출력 하한 이상인 수준만 플랫폼 로그로 내는 판정 — Android 구현 객체가 위임한다 | `app/src/main/java/com/starpiece/docunote/presentation/logging/AndroidLogger.kt:PlatformLogSink` |
+| 출력 하한 | 빌드별로 플랫폼 로그에 내보내는 최저 수준 — 디버그 빌드는 모든 수준, 그 밖의 빌드는 info. 상수 하나에 있다 | `app/src/main/java/com/starpiece/docunote/presentation/logging/AndroidLogger.kt:minimumLogPriority` |
 | 세대 식별 키 | 객체의 참조 동일성 해시 16진 문자열 — 로그에서 객체 세대를 구분하는 진단 보조 | `app/src/main/java/com/starpiece/docunote/domain/common/logging/IdentityHex.kt:identityHex` |
 
 ---
@@ -285,6 +292,7 @@ ViewModel 은 `koinViewModel` 로 얻는다(Library 화면의 상태 보유자, 
 | [ADR-0254](/Decisions/ADR-0254-pagelocal좌표를content픽셀에놓는위치계산은공개위치합성함수하나가맡는다) | page-local 좌표를 content 픽셀에 놓는 위치 계산은 공개 위치 합성 함수 하나가 맡는다 | 위치 계산 클래스와 그 정의역 검사가 없어져 domain 이 앱 빌드 생성 클래스를 참조하지 않는 근거(§3 FND-INV1), 공유 의존 묶음에 위치 계산 인스턴스가 없는 근거(§2.1 · §4.1) |
 | [ADR-0255](/Decisions/ADR-0255-렌더경로의dpi는매체문맥하나에서읽고렌더러는dpi를생성인자로받지않는다) | 렌더 경로의 dpi 는 매체 문맥 하나에서 읽고 렌더러는 dpi 를 생성 인자로 받지 않는다 | 묶음 조립이 DPI 를 산출하지 않고(§3 FND-INV3 · §2.2 `densityToDpi` 행) 래스터 Paint 풀 한정자가 없는(§2.3) 근거 — 래스터 풀은 텍스트 렌더러가 렌더 시점 매체 문맥의 dpi 로 만든다(§2.3) |
 | [ADR-0262](/Decisions/ADR-0262-렌더스택조립은Rendering모듈의조립함수하나가맡고매체차이는이미지비트맵캐시인자로만표현한다) | 렌더 스택 조립은 Rendering 모듈의 조립 함수 하나가 맡고 매체 차이는 이미지 비트맵 캐시 인자로만 표현한다 | DI 에 렌더 부품 factory · 측정 Paint 풀 한정자가 없고 공유 의존 묶음이 조립 함수의 산출을 담는 근거(§2.1 · §2.3 · §4.1 · FND-INV3), PDF · 썸네일 레이아웃 엔진도 로깅 포트 구현을 받는 근거(§5.1) |
+| [ADR-0272](/Decisions/ADR-0272-로그는로깅포트와Android구현객체하나로내고비디버그빌드는info이상을낸다) | 로그는 로깅 포트와 Android 구현 객체 하나로 내고 비디버그 빌드는 info 이상을 낸다 | 계층별 로깅 수단과 플랫폼 로그 참조 위치(§3 FND-INV7 · §5.3), 출력 하한 한 곳 · 비디버그 info 이상 · 컨테이너 로거 수준(§3 FND-INV8 · §5.2), 포트의 경고 · 디버그 예외 인자(§5.1)의 결정 근거 |
 
 ---
 
@@ -299,7 +307,8 @@ ViewModel 은 `koinViewModel` 로 얻는다(Library 화면의 상태 보유자, 
 | 편집 스코프 한정자 · 공유 의존 묶음 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorDependencies.kt` |
 | 컨테이너 기동 | `app/src/main/java/com/starpiece/docunote/DocunoteApplication.kt` |
 | 로깅 포트 · 무동작 구현 · 세대 식별 키 | `app/src/main/java/com/starpiece/docunote/domain/common/logging/` |
-| 로깅 포트의 Android 구현 | `app/src/main/java/com/starpiece/docunote/presentation/logging/AndroidLogger.kt` |
+| 로깅 포트의 Android 구현 객체 · 출력 구현 · 출력 하한 · 컨테이너 로거 수준 | `app/src/main/java/com/starpiece/docunote/presentation/logging/AndroidLogger.kt` |
+| 출력 판정 시험 · 플랫폼 로그 참조 위치 게이트 | `app/src/test/java/com/starpiece/docunote/presentation/logging/` |
 | 편집 스코프 획득 · 해제 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt` |
 | 빌드 종류 설정 | `app/build.gradle.kts` |
 | DI 실그래프 가드 · 결선 소스 게이트 | `app/src/test/java/com/starpiece/docunote/di/` |

@@ -1,7 +1,6 @@
 package com.starpiece.docunote.presentation.compose.screens.editor
 
 import android.net.Uri
-import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -58,6 +57,7 @@ import com.starpiece.docunote.domain.library.repository.SaveFailureRecord
 import com.starpiece.docunote.domain.library.repository.SaveFailureStore
 import com.starpiece.docunote.presentation.compose.util.withMainResume
 import com.starpiece.docunote.presentation.export.PdfFormat
+import com.starpiece.docunote.presentation.logging.AndroidLogger
 import com.starpiece.docunote.presentation.saf.SafDocumentTransfers
 import com.starpiece.docunote.presentation.util.loadFailureReasonText
 import com.starpiece.docunote.presentation.util.sanitizeForFileName
@@ -134,7 +134,7 @@ fun EditorScreenHost(
     modifier: Modifier = Modifier,
 ) {
     if (BuildConfig.DEBUG) {
-        Log.d(TAG, "EditorScreenHost composed - itemId=$itemId")
+        AndroidLogger.debug(TAG, "EditorScreenHost composed - itemId=$itemId")
     }
 
     val libraryRepository: LibraryRepository = koinInject()
@@ -182,13 +182,13 @@ fun EditorScreenHost(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Throwable) {
-                    Log.e(TAG, "Failed to load document: itemId=$itemId", e)
+                    AndroidLogger.error(TAG, "Failed to load document: itemId=$itemId", e)
                     // 항목이 없어 편집 콘텐츠를 합성하지 않는 갈래 — 축은 쓰이지 않는다.
                     return@withContext LoadResult.Error(e, item = null, recovery = null, anchor = null, pageFlowAxis = PageFlowAxis.VERTICAL)
                 }
                 if (item == null) {
                     // 항목 ID 는 로그에만 남긴다 — 다이얼로그 문면에는 싣지 않는다(내부 식별자).
-                    Log.w(TAG, "Library item not found: itemId=$itemId")
+                    AndroidLogger.warning(TAG, "Library item not found: itemId=$itemId")
                     return@withContext LoadResult.NotFound
                 }
                 // 항목별 마지막 뷰포트 앵커 — 문서 로드와 같은 IO 경로에서 읽어 캔버스 합성 전에
@@ -206,7 +206,7 @@ fun EditorScreenHost(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Throwable) {
-                    Log.e(TAG, "Failed to load document: itemId=$itemId", e)
+                    AndroidLogger.error(TAG, "Failed to load document: itemId=$itemId", e)
                     LoadResult.Error(e, item, recoverySnapshotStore.findProposable(itemId), anchor, pageFlowAxis)
                 }
             }
@@ -464,7 +464,7 @@ private fun EditorContent(
     //    한 세대를 공유한다.
     DisposableEffect(editorViewModel, document) {
         val installTarget = editorDeps.document
-        Log.d(TAG, "EditorScreenHost install: itemId=${item.id} pages=${editorDeps.document.pages.size}")
+        AndroidLogger.debug(TAG, "EditorScreenHost install: itemId=${item.id} pages=${editorDeps.document.pages.size}")
         val firstPage = installTarget.pages.first()
         val firstPermanentPage =
             firstPage as? PermanentPage
@@ -490,7 +490,7 @@ private fun EditorContent(
             opened.close()
             onSettled(opened)
             if (BuildConfig.DEBUG) {
-                Log.d(TAG, "adoptRelayout: scopeId=$scopeId engine=${identityHex(editorDeps.layoutEngine)} documentVersion=${editorViewModel.documentVersion.value}")
+                AndroidLogger.debug(TAG, "adoptRelayout: scopeId=$scopeId engine=${identityHex(editorDeps.layoutEngine)} documentVersion=${editorViewModel.documentVersion.value}")
             }
         }
         onDispose { /* no-op */ }
@@ -500,7 +500,7 @@ private fun EditorContent(
     DisposableEffect(scopeId, editorViewModel) {
         onDispose {
             if (BuildConfig.DEBUG) {
-                Log.d(TAG, "Closing editor scope: scopeId=$scopeId")
+                AndroidLogger.debug(TAG, "Closing editor scope: scopeId=$scopeId")
             }
             editorScope.close()
         }
@@ -724,7 +724,7 @@ internal suspend fun resolveEntryPageFlowAxis(
  * 사유는 [loadFailureReasonText] 가 원인 사슬에서 고르고, 진단 코드는 [failureDiagnosticCode] 가 원인 사슬의
  * 클래스 이름 · 불변식 ID 로 만든다 — 예외 메시지(절대 경로 · 문서 ID 가 섞일 수 있다)는 화면에 싣지 않는다.
  * 문서 저장소는 불변식 위반을 `DeserializationException` 으로 감싸 내보내지만, 그 `invariantId` 는 진단
- * 코드에 남는다. 진단에 필요한 전문은 호출 지점의 `Log.e` 가 stack 과 함께 보존한다.
+ * 코드에 남는다. 진단에 필요한 전문은 호출 지점의 `AndroidLogger.error` 가 stack 과 함께 보존한다.
  *
  * @param cause [LoadResult.Error.cause]
  * @return 사용자 표시용 실패 사유 문구

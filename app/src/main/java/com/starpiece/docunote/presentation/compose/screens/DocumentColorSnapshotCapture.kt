@@ -2,7 +2,6 @@ package com.starpiece.docunote.presentation.compose.screens
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.util.Log
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -12,6 +11,7 @@ import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.presentation.compose.toolbar.DocumentColorSnapshot
 import com.starpiece.docunote.presentation.layout.ViewportPivot
+import com.starpiece.docunote.presentation.logging.AndroidLogger
 import com.starpiece.docunote.presentation.rendering.InputCoordinateResolver
 import com.starpiece.docunote.presentation.rendering.PageViewport
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
@@ -79,7 +79,7 @@ internal fun captureDocumentColorSnapshot(
 ): DocumentColorSnapshot? {
     if (viewportSize.width <= 0 || viewportSize.height <= 0 || viewportPages.isEmpty()) {
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "capture skipped: viewport=${viewportSize.width}x${viewportSize.height} pages=${viewportPages.size}")
+            AndroidLogger.debug(TAG, "capture skipped: viewport=${viewportSize.width}x${viewportSize.height} pages=${viewportPages.size}")
         }
         return null
     }
@@ -103,7 +103,7 @@ internal fun captureDocumentColorSnapshot(
         inner.intersect(viewportRect).takeIf { it.width > 0 && it.height > 0 }
     }
     if (pickableRects.isEmpty()) {
-        if (BuildConfig.DEBUG) Log.d(TAG, "capture skipped: no pickable page area pages=${viewportPages.size}")
+        if (BuildConfig.DEBUG) AndroidLogger.debug(TAG, "capture skipped: no pickable page area pages=${viewportPages.size}")
         return null
     }
 
@@ -121,13 +121,13 @@ internal fun captureDocumentColorSnapshot(
             mediaContext = mediaContext,
         )
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "capture ms=${(System.nanoTime() - startNanos) / 1_000_000} size=${viewportSize.width}x${viewportSize.height}")
+            AndroidLogger.debug(TAG, "capture ms=${(System.nanoTime() - startNanos) / 1_000_000} size=${viewportSize.width}x${viewportSize.height}")
         }
         DocumentColorSnapshot(bitmap, viewportOriginOnScreen, pickableRects)
     } catch (e: RuntimeException) {
         bitmap.recycle()
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "capture failed: size=${viewportSize.width}x${viewportSize.height} pages=${viewportPages.size}", e)
+            AndroidLogger.debug(TAG, "capture failed: size=${viewportSize.width}x${viewportSize.height} pages=${viewportPages.size}", e)
         }
         null
     }

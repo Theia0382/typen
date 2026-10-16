@@ -1,6 +1,5 @@
 package com.starpiece.docunote.presentation.compose.screens.layers
 
-import android.util.Log
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
@@ -73,6 +72,7 @@ import com.starpiece.docunote.presentation.gesture.shouldExitPump
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.layout.ViewportPivot
 import com.starpiece.docunote.presentation.layout.screenLengthToPageLocalEmu
+import com.starpiece.docunote.presentation.logging.AndroidLogger
 import com.starpiece.docunote.presentation.rendering.InputCoordinateResolver
 import com.starpiece.docunote.presentation.rendering.PageLocalHit
 import com.starpiece.docunote.presentation.rendering.ViewportCalculator
@@ -606,7 +606,7 @@ fun EditorInputLayer(
                             fingerCtx: GestureContext?
                         ) {
                             if (BuildConfig.DEBUG) {
-                                Log.d(
+                                AndroidLogger.debug(
                                     TAG,
                                     "selLifecycle trigger=stroke inputMode=${inputMode.displayName()} pointerKind=$pointerKind " +
                                         "sideButton=${pointerKind == PointerKind.Eraser && firstDown.type == PointerType.Stylus} " +
@@ -657,7 +657,7 @@ fun EditorInputLayer(
                                 selectionHandleHitRadiusPx = selectionHandleHitRadiusPx
                             ).also {
                                 if (BuildConfig.DEBUG) {
-                                    Log.d(TAG, "downHit target=$it")
+                                    AndroidLogger.debug(TAG, "downHit target=$it")
                                 }
                             }
                         }
@@ -717,7 +717,7 @@ fun EditorInputLayer(
                                 // 무시한 포인터(마우스 · Unknown) — 소비하지 않는다. 눌린 채 두 번째 손가락이 닿으면 viewport 조작으로
                                 //   받는다(잔여 펌프).
                                 if (BuildConfig.DEBUG) {
-                                    Log.d(TAG, "skip — pointerKind=$pointerKind (무시, 처리기 없음)")
+                                    AndroidLogger.debug(TAG, "skip — pointerKind=$pointerKind (무시, 처리기 없음)")
                                 }
                                 lingerIfPointersRemain(downPos, panEligible = false, ctx = bareCtx)
                             }
@@ -925,7 +925,7 @@ private class DrawingStartWindow(
         if (!ignoredLogged) {
             ignoredLogged = true
             if (BuildConfig.DEBUG) {
-                Log.d(TAG, "$path 2-finger ignored: start window closed ${describe()}")
+                AndroidLogger.debug(TAG, "$path 2-finger ignored: start window closed ${describe()}")
             }
         }
     }
@@ -1815,7 +1815,7 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
 
         if (BuildConfig.DEBUG && event != null && gestureEvent is GestureEvent.Cancel) {
             // 실 이벤트가 취소로 분류된 프레임 = 시스템 터치 취소(선택 드래그 abort 의 합성 Cancel 은 event == null).
-            Log.d(TAG, "classify system cancel state=${state::class.simpleName}")
+            AndroidLogger.debug(TAG, "classify system cancel state=${state::class.simpleName}")
         }
         val transition = engine.process(state, gestureEvent, ctx)
         executeActions(
@@ -2014,7 +2014,7 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
     ) ?: run {
         // 어느 page 에도 hit 안 함 (cumulative content 영역 밖) — gesture 종료.
         if (BuildConfig.DEBUG) {
-            Log.d(
+            AndroidLogger.debug(
                 TAG,
                 "runStrokePath: firstHit miss at content " +
                     "(${firstDown.position.x}, ${firstDown.position.y}) — gesture 종료"
@@ -2028,7 +2028,7 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
     //   ① 과 같은 처분으로 정렬, onTapOutsidePage 로 IME 세션 종료 통지).
     if (isTapOutsidePageRect(documentProvider, inputCoordinateResolver, firstHit.pageId, firstDown.position.x, firstDown.position.y, dpi, transformStateProvider, transformOriginScreenXProvider, transformOriginScreenYProvider)) {
         if (BuildConfig.DEBUG) {
-            Log.d(
+            AndroidLogger.debug(
                 TAG,
                 "runStrokePath: start gated (outside page rect) at content " +
                     "(${firstDown.position.x}, ${firstDown.position.y}) penType=${penConfig.penType} — 여백 tap ① 처분"
@@ -2089,7 +2089,7 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
     )
 
     if (BuildConfig.DEBUG) {
-        Log.d(
+        AndroidLogger.debug(
             TAG,
             "runStrokePath startLiveStroke: pageId=${firstHit.pageId.raw}, " +
                 "pageLocalEMU=(${firstHit.point.x}, ${firstHit.point.y})"
@@ -2143,7 +2143,7 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
                 fingerPenJudge?.onDeadline()
                 handwritingViewModel.withdrawLiveStroke()
                 if (BuildConfig.DEBUG) {
-                    Log.d(TAG, "runStrokePath fingerPen long-press: withdraw ${fingerPenJudge?.describe()}")
+                    AndroidLogger.debug(TAG, "runStrokePath fingerPen long-press: withdraw ${fingerPenJudge?.describe()}")
                 }
                 settled = true
                 return DrawPathEnd.LongPress
@@ -2160,7 +2160,7 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
             }
             if (pressedCount >= 2 && windowOpen) {
                 if (BuildConfig.DEBUG) {
-                    Log.d(TAG, "runStrokePath yield: 2-finger detected mid-stroke ${startWindow.describe()}")
+                    AndroidLogger.debug(TAG, "runStrokePath yield: 2-finger detected mid-stroke ${startWindow.describe()}")
                 }
                 settled = true
                 return DrawPathEnd.YieldToViewport(event)
@@ -2172,7 +2172,7 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
             if (event.isSystemPointerCancel()) {
                 handwritingViewModel.cancelLiveStroke()
                 if (BuildConfig.DEBUG) {
-                    Log.d(TAG, "runStrokePath cancelLiveStroke: system pointer cancel")
+                    AndroidLogger.debug(TAG, "runStrokePath cancelLiveStroke: system pointer cancel")
                 }
                 settled = true
                 return DrawPathEnd.Finished
@@ -2187,7 +2187,7 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
             if (verdict == FingerPenTouch.Verdict.TAP || verdict == FingerPenTouch.Verdict.LONG_PRESS) {
                 handwritingViewModel.withdrawLiveStroke()
                 if (BuildConfig.DEBUG) {
-                    Log.d(TAG, "runStrokePath fingerPen $verdict: withdraw ${fingerPenJudge?.describe()}")
+                    AndroidLogger.debug(TAG, "runStrokePath fingerPen $verdict: withdraw ${fingerPenJudge?.describe()}")
                 }
                 settled = true
                 return if (verdict == FingerPenTouch.Verdict.TAP) DrawPathEnd.Tap(event) else DrawPathEnd.LongPress
@@ -2207,7 +2207,7 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
                     baseWidth = penConfig.baseWidth
                 )
                 if (BuildConfig.DEBUG) {
-                    Log.d(
+                    AndroidLogger.debug(
                         TAG,
                         "runStrokePath endLiveStroke: ownerPageId=${firstHit.pageId.raw}, " +
                             "penType=${penConfig.penType}"
@@ -2365,7 +2365,7 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
 
     fun flushDeferred(reason: String) {
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "runEraserPath deferred flush n=${deferred.size} ($reason) ${startWindow.describe()}")
+            AndroidLogger.debug(TAG, "runEraserPath deferred flush n=${deferred.size} ($reason) ${startWindow.describe()}")
         }
         deferred.forEach { (center, radiusEmu) -> eraseAt(center, radiusEmu) }
         deferred.clear()
@@ -2374,7 +2374,7 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
 
     fun discardDeferred(reason: String) {
         if (deferring && BuildConfig.DEBUG) {
-            Log.d(TAG, "runEraserPath deferred discarded n=${deferred.size} ($reason)")
+            AndroidLogger.debug(TAG, "runEraserPath deferred discarded n=${deferred.size} ($reason)")
         }
         deferred.clear()
         deferring = false
@@ -2394,7 +2394,7 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
     )
 
     if (BuildConfig.DEBUG) {
-        Log.d(
+        AndroidLogger.debug(
             TAG,
             "runEraserPath first frame: targetPageId=${targetPageId.raw}, " +
                 "pageLocalEMU=(${firstHit.point.x}, ${firstHit.point.y}), " +
@@ -2417,7 +2417,7 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
             discardDeferred("long-press")
             handwritingViewModel.withdrawEraserCursor()
             if (BuildConfig.DEBUG) {
-                Log.d(TAG, "runEraserPath fingerPen long-press: withdraw ${fingerPenJudge?.describe()}")
+                AndroidLogger.debug(TAG, "runEraserPath fingerPen long-press: withdraw ${fingerPenJudge?.describe()}")
             }
             return DrawPathEnd.LongPress
         }
@@ -2434,7 +2434,7 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
         if (pressedCount >= 2 && windowOpen) {
             discardDeferred("yield")
             if (BuildConfig.DEBUG) {
-                Log.d(TAG, "runEraserPath yield: 2-finger detected mid-stroke ${startWindow.describe()}")
+                AndroidLogger.debug(TAG, "runEraserPath yield: 2-finger detected mid-stroke ${startWindow.describe()}")
             }
             return DrawPathEnd.YieldToViewport(event)
         }
@@ -2446,7 +2446,7 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
             discardDeferred("system cancel")
             handwritingViewModel.cancelLiveStroke()
             if (BuildConfig.DEBUG) {
-                Log.d(TAG, "runEraserPath cancelLiveStroke: system pointer cancel")
+                AndroidLogger.debug(TAG, "runEraserPath cancelLiveStroke: system pointer cancel")
             }
             return DrawPathEnd.Finished
         }
@@ -2462,7 +2462,7 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
             discardDeferred(verdict.name)
             handwritingViewModel.withdrawEraserCursor()
             if (BuildConfig.DEBUG) {
-                Log.d(TAG, "runEraserPath fingerPen $verdict: withdraw ${fingerPenJudge?.describe()}")
+                AndroidLogger.debug(TAG, "runEraserPath fingerPen $verdict: withdraw ${fingerPenJudge?.describe()}")
             }
             return if (verdict == FingerPenTouch.Verdict.TAP) DrawPathEnd.Tap(event) else DrawPathEnd.LongPress
         }
@@ -2480,7 +2480,7 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
             handwritingViewModel.cancelLiveStroke()
             handwritingViewModel.clearEraserCursor()
             if (BuildConfig.DEBUG) {
-                Log.d(
+                AndroidLogger.debug(
                     TAG,
                     "runEraserPath up — cancelLiveStroke: " +
                         "targetPageId=${targetPageId.raw}"
@@ -2616,7 +2616,7 @@ internal fun dispatchTapAtScreenPixel(
     // (여백 tap 을 소거 트리거로 결선 — editor Spec §18.8).
     if (hit == null) {
         if (BuildConfig.DEBUG) {
-            Log.d(
+            AndroidLogger.debug(
                 TAG,
                 "tap ignored: no PageLocalHit at screen ($screenX, $screenY) — selLifecycle trigger=marginTap collapseIfActive"
             )
@@ -2630,7 +2630,7 @@ internal fun dispatchTapAtScreenPixel(
     // hit 성립으로 이미 안이므로 교차축만 판정한다.
     if (isTapOutsidePageRect(documentProvider, inputCoordinateResolver, hit.pageId, screenX, screenY, dpi, transformStateProvider, transformOriginScreenXProvider, transformOriginScreenYProvider)) {
         if (BuildConfig.DEBUG) {
-            Log.d(
+            AndroidLogger.debug(
                 TAG,
                 "tap ignored: outside page rect at screen ($screenX, $screenY) — selLifecycle trigger=marginTap collapseIfActive"
             )
@@ -2652,7 +2652,7 @@ internal fun dispatchTapAtScreenPixel(
     )
 
     if (BuildConfig.DEBUG) {
-        Log.d(
+        AndroidLogger.debug(
             TAG,
             "MoveCursor dispatched: PointerType=$pointerType, pageId=${hit.pageId.raw}, " +
                 "pageLocalEMU=(${hit.point.x}, ${hit.point.y}), resumesEditing=$resumesEditing"
@@ -2852,7 +2852,7 @@ internal fun dispatchSelectTextAtScreenPixel(
     // down 시점과 timeout 시점 사이의 이론적 불일치에 대비한 방어적 분기.
     if (hit == null) {
         if (BuildConfig.DEBUG) {
-            Log.d(
+            AndroidLogger.debug(
                 TAG,
                 "text unit selection ignored: no PageLocalHit at screen ($screenX, $screenY) unit=$unit"
             )
@@ -2865,7 +2865,7 @@ internal fun dispatchSelectTextAtScreenPixel(
     // 세션·선택 모두 무변경(collapse 도 호출하지 않는다 — 종료 의도의 표현이 아니다).
     if (isTapOutsidePageRect(documentProvider, inputCoordinateResolver, hit.pageId, screenX, screenY, dpi, transformStateProvider, transformOriginScreenXProvider, transformOriginScreenYProvider)) {
         if (BuildConfig.DEBUG) {
-            Log.d(
+            AndroidLogger.debug(
                 TAG,
                 "text unit selection ignored: outside page rect at screen ($screenX, $screenY) unit=$unit"
             )
@@ -2883,7 +2883,7 @@ internal fun dispatchSelectTextAtScreenPixel(
     editorViewModel.dispatch(command)
 
     if (BuildConfig.DEBUG) {
-        Log.d(
+        AndroidLogger.debug(
             TAG,
             "$command dispatched: PointerType=$pointerType, pageId=${hit.pageId.raw}, " +
                 "pageLocalEMU=(${hit.point.x}, ${hit.point.y})"
@@ -3028,7 +3028,7 @@ private suspend fun AwaitPointerEventScope.runShapePath(
     ) ?: run {
         // 어느 page 에도 hit 안 함 (cumulative content 영역 밖) — gesture 종료.
         if (BuildConfig.DEBUG) {
-            Log.d(
+            AndroidLogger.debug(
                 TAG,
                 "runShapePath: firstHit miss at content " +
                     "(${firstDown.position.x}, ${firstDown.position.y}) — gesture 종료"
@@ -3042,7 +3042,7 @@ private suspend fun AwaitPointerEventScope.runShapePath(
     //    로 IME 세션 종료 통지).
     if (isTapOutsidePageRect(documentProvider, inputCoordinateResolver, firstHit.pageId, firstDown.position.x, firstDown.position.y, dpi, transformStateProvider, transformOriginScreenXProvider, transformOriginScreenYProvider)) {
         if (BuildConfig.DEBUG) {
-            Log.d(
+            AndroidLogger.debug(
                 TAG,
                 "runShapePath: start gated (outside page rect) at content " +
                     "(${firstDown.position.x}, ${firstDown.position.y}) — 여백 tap ① 처분"
@@ -3063,7 +3063,7 @@ private suspend fun AwaitPointerEventScope.runShapePath(
     shapeViewModel.startDrawing(firstHit.pageId, firstHit.point)
 
     if (BuildConfig.DEBUG) {
-        Log.d(
+        AndroidLogger.debug(
             TAG,
             "runShapePath startDrawing: ownerPageId=${firstHit.pageId.raw}, " +
                 "pageLocalEMU=(${firstHit.point.x}, ${firstHit.point.y})"
@@ -3090,7 +3090,7 @@ private suspend fun AwaitPointerEventScope.runShapePath(
             }
             if (pressedCount >= 2 && windowOpen) {
                 if (BuildConfig.DEBUG) {
-                    Log.d(TAG, "runShapePath yield: 2-finger detected mid-drawing ${startWindow.describe()}")
+                    AndroidLogger.debug(TAG, "runShapePath yield: 2-finger detected mid-drawing ${startWindow.describe()}")
                 }
                 settled = true
                 return DrawPathEnd.YieldToViewport(event)
@@ -3100,7 +3100,7 @@ private suspend fun AwaitPointerEventScope.runShapePath(
             if (event.isSystemPointerCancel()) {
                 shapeViewModel.cancelDrawing()
                 if (BuildConfig.DEBUG) {
-                    Log.d(TAG, "runShapePath cancelDrawing: system pointer cancel")
+                    AndroidLogger.debug(TAG, "runShapePath cancelDrawing: system pointer cancel")
                 }
                 settled = true
                 return DrawPathEnd.Finished
@@ -3114,7 +3114,7 @@ private suspend fun AwaitPointerEventScope.runShapePath(
                 //   AddOverlay dispatch 자체 수행 — 본 helper 는 dispatch path 부재, 인자 전달 0).
                 shapeViewModel.commitShape()
                 if (BuildConfig.DEBUG) {
-                    Log.d(
+                    AndroidLogger.debug(
                         TAG,
                         "runShapePath commitShape: ownerPageId=${firstHit.pageId.raw}"
                     )
@@ -3555,7 +3555,7 @@ private fun executeActions(
                     // 성립 — 더블탭·트리플탭 사슬은 계속된다.
                     textSession.tapNote = TapNote(change.uptimeMillis, change.position.toPointPx())
                     if (BuildConfig.DEBUG) {
-                        Log.d(TAG, "TextMultiTap count=${action.count} unit=$unit")
+                        AndroidLogger.debug(TAG, "TextMultiTap count=${action.count} unit=$unit")
                     }
                 } else {
                     // 미발생(hit null · 페이지 사각형 밖) — dispatchTapAtScreenPixel 과 같은 두
@@ -3642,7 +3642,7 @@ internal fun beginSelectionDrag(
     textSession.dragActive = true
     textSession.onDragActiveChanged(true)
     if (BuildConfig.DEBUG) {
-        Log.d(TAG, "selLifecycle trigger=handleDrag phase=grab edge=$edge tapCount=${textSession.tapCount}")
+        AndroidLogger.debug(TAG, "selLifecycle trigger=handleDrag phase=grab edge=$edge tapCount=${textSession.tapCount}")
     }
 }
 
@@ -3730,7 +3730,7 @@ internal fun executeSelectionDragFrame(
     if (selfSelectionChanged || !textSession.imeSessionActiveProvider()) {
         textSession.aborted = true
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "selLifecycle trigger=handleDrag phase=abort edge=$edge tapCount=${textSession.tapCount}")
+            AndroidLogger.debug(TAG, "selLifecycle trigger=handleDrag phase=abort edge=$edge tapCount=${textSession.tapCount}")
         }
         return
     }
@@ -3780,7 +3780,7 @@ internal fun executeSelectionDragFrame(
                     if (BuildConfig.DEBUG) {
                         // write=true|false — 문서 끝 clamp 로 transform 이 불변이면(skipIfUnchanged)
                         //   false. 실기기 '문서 끝 정지' 판정은 이 값의 연속 false 를 읽는다.
-                        Log.d(TAG, "edgeScroll dt=$dtMillis stepPx=$stepPx pan=$panDelta write=${written != null}")
+                        AndroidLogger.debug(TAG, "edgeScroll dt=$dtMillis stepPx=$stepPx pan=$panDelta write=${written != null}")
                     }
                 }
             }
@@ -3819,7 +3819,7 @@ internal fun endSelectionDrag(textSession: TextSelectionGestureSession) {
     textSession.dragActive = false
     textSession.onDragActiveChanged(false)
     if (BuildConfig.DEBUG) {
-        Log.d(TAG, "selLifecycle trigger=handleDrag phase=end edge=${textSession.edge} tapCount=${textSession.tapCount}")
+        AndroidLogger.debug(TAG, "selLifecycle trigger=handleDrag phase=end edge=${textSession.edge} tapCount=${textSession.tapCount}")
     }
 }
 
@@ -3908,18 +3908,14 @@ internal fun applyViewportAction(
     skipIfUnchanged: Boolean
 ): TransformState? {
     if (viewportCalculator == null) {
-        if (BuildConfig.DEBUG) {
-            Log.w(TAG, "ViewportTransform 미실행 — viewportCalculator 미배선")
-        }
+        AndroidLogger.warning(TAG, "ViewportTransform 미실행 — viewportCalculator 미배선")
         return null
     }
 
     val viewportSize = viewportSizeProvider()
     if (viewportSize == IntSize.Zero) {
         // viewport 미측정 첫 프레임 — clamp 불가 → unclamped pan 차단을 위해 cascade / write 0.
-        if (BuildConfig.DEBUG) {
-            Log.w(TAG, "ViewportTransform 미실행 — viewportSize 미측정(IntSize.Zero)")
-        }
+        AndroidLogger.warning(TAG, "ViewportTransform 미실행 — viewportSize 미측정(IntSize.Zero)")
         return null
     }
 
@@ -4005,9 +4001,7 @@ internal fun executeElementGrab(
     val controller = resolveGrabController(hit, elementControllers)
 
     if (controller == null) {
-        if (BuildConfig.DEBUG) {
-            Log.w(TAG, "executeElementGrab: controller 미식별 — ${hit.elementId.raw}")
-        }
+        AndroidLogger.warning(TAG, "executeElementGrab: controller 미식별 — ${hit.elementId.raw}")
         return
     }
 
@@ -4093,7 +4087,7 @@ internal fun executeElementContextMenu(
     resolveGrabController(hit, elementControllers)
         ?.requestContextMenu(hit.elementId)
     if (BuildConfig.DEBUG) {
-        Log.d(TAG, "ElementContextMenu: ${hit.elementId.raw}")
+        AndroidLogger.debug(TAG, "ElementContextMenu: ${hit.elementId.raw}")
     }
 }
 

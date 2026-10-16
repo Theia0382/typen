@@ -2,7 +2,6 @@ package com.starpiece.docunote.application.viewmodel
 
 import android.content.ContentResolver
 import android.net.Uri
-import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.starpiece.docunote.BuildConfig
@@ -10,6 +9,8 @@ import com.starpiece.docunote.application.viewmodel.element.ContextMenuRequest
 import com.starpiece.docunote.application.viewmodel.element.ElementTransformController
 import com.starpiece.docunote.application.viewmodel.element.ElementTransformMode
 import com.starpiece.docunote.application.viewmodel.element.ImageElementRebuilder
+import com.starpiece.docunote.domain.common.logging.Logger
+import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.OverlayReorder
 import com.starpiece.docunote.domain.document.body.BodyKeys
 import com.starpiece.docunote.domain.document.body.ImageLod
@@ -158,6 +159,7 @@ data class PlacementGhost(
  * @property contentResolver Content URI 의 바이트를 읽는다 (SAF).
  * @property imageIntake 고른 바이트를 `.dnote` 가 담는 원본으로 받아들이는 포트 (형식 판별 · 다시 부호화).
  * @property imageLodEncoder 고른 이미지의 LOD 를 만드는 인코더.
+ * @property logger 이미지 준비 · 배치 진행과 실패를 남기는 로깅 포트.
  *
  * @see ImageElement
  * @see ElementTransformController
@@ -169,7 +171,8 @@ class ImageViewModel(
     private val editorViewModel: EditorViewModel,
     private val contentResolver: ContentResolver,
     private val imageIntake: ImageIntake,
-    private val imageLodEncoder: ImageLodEncoder
+    private val imageLodEncoder: ImageLodEncoder,
+    private val logger: Logger = NoOpLogger,
 ) : ViewModel() {
 
     companion object {
@@ -287,7 +290,7 @@ class ImageViewModel(
      */
     fun prepareImagePlacement(contentUri: Uri, onComplete: (PlacementPrepareResult) -> Unit = {}) {
         if (_insertMode.value == ImageInsertMode.INSERTING) {
-            Log.w(TAG, "prepareImagePlacement() ignored: insertMode=${_insertMode.value}")
+            logger.warning(TAG, "prepareImagePlacement() ignored: insertMode=${_insertMode.value}")
             return
         }
 
@@ -312,7 +315,7 @@ class ImageViewModel(
                     val lod = withContext(Dispatchers.IO) { imageLodEncoder.encode(body) }
                     if (lod is ImageLod.Undecodable) {
                         // 크기는 읽혔지만 전체 디코드가 실패했다 — 키를 발급하지 않아 원본도 고정되지 않는다.
-                        Log.e(TAG, "Picked image is undecodable (LOD): $contentUri")
+                        logger.error(TAG, "Picked image is undecodable (LOD): $contentUri")
                         return@launch
                     }
                     val key = BodyKeys.newMedia(accepted.format)
@@ -323,7 +326,7 @@ class ImageViewModel(
                     result = PlacementPrepareResult.PREPARED
 
                     if (BuildConfig.DEBUG) {
-                        Log.d(
+                        logger.debug(
                             TAG,
                             "prepareImagePlacement: pending referenceKey=${key.raw}, mime=${accepted.format.mimeType}, " +
                                 "size=${target.width}x${target.height}, natural=${natural.width}x${natural.height}EMU, " +
@@ -331,13 +334,13 @@ class ImageViewModel(
                         )
                     }
                 } else {
-                    Log.e(TAG, "Failed to read or accept image from URI: $contentUri")
+                    logger.error(TAG, "Failed to read or accept image from URI: $contentUri")
                 }
             } catch (e: CancellationException) {
                 result = PlacementPrepareResult.CANCELLED
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "Image placement preparation failed", e)
+                logger.error(TAG, "Image placement preparation failed", e)
             } finally {
                 if (generation == loadGeneration) {
                     _insertMode.value =
@@ -394,7 +397,7 @@ class ImageViewModel(
         if (_insertMode.value != ImageInsertMode.PLACING) return
 
         val bounds = placementBounds(pending, pageId, center, layoutEngine) ?: run {
-            Log.w(TAG, "commitPlacement: page ${pageId.raw} not found — ghost cleared, placement kept")
+            logger.warning(TAG, "commitPlacement: page ${pageId.raw} not found — ghost cleared, placement kept")
             _placementGhost.value = null
             return
         }
@@ -408,7 +411,7 @@ class ImageViewModel(
         _insertMode.value = ImageInsertMode.IDLE
 
         if (BuildConfig.DEBUG) {
-            Log.d(
+            logger.debug(
                 TAG,
                 "commitPlacement: dispatched AddOverlay(target=page ${pageId.raw}, " +
                     "elementId=${element.id.raw}, referenceKey=${pending.body.raw}, bounds=$bounds)"
@@ -472,7 +475,7 @@ class ImageViewModel(
         controller.commitCrop()
         controller.select(imageId)
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "selectImage: ${imageId.raw}")
+            logger.debug(TAG, "selectImage: ${imageId.raw}")
         }
     }
 
@@ -487,7 +490,7 @@ class ImageViewModel(
         controller.commitCrop()
         controller.deselect()
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "deselectImage")
+            logger.debug(TAG, "deselectImage")
         }
     }
 
@@ -498,7 +501,7 @@ class ImageViewModel(
     fun deleteSelectedImage() {
         controller.delete()
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "deleteSelectedImage")
+            logger.debug(TAG, "deleteSelectedImage")
         }
     }
 
@@ -509,7 +512,7 @@ class ImageViewModel(
     fun reorderSelectedImage(reorder: OverlayReorder) {
         controller.reorder(reorder)
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "reorderSelectedImage: $reorder")
+            logger.debug(TAG, "reorderSelectedImage: $reorder")
         }
     }
 
@@ -537,7 +540,7 @@ class ImageViewModel(
     fun beginImageCrop() {
         controller.enterCropMode()
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "beginImageCrop")
+            logger.debug(TAG, "beginImageCrop")
         }
     }
 
@@ -553,7 +556,7 @@ class ImageViewModel(
     fun commitImageCrop() {
         controller.commitCrop()
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "commitImageCrop")
+            logger.debug(TAG, "commitImageCrop")
         }
     }
 
@@ -566,7 +569,7 @@ class ImageViewModel(
     fun cancelImageCrop() {
         controller.cancelCrop()
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "cancelImageCrop")
+            logger.debug(TAG, "cancelImageCrop")
         }
     }
 
@@ -611,7 +614,7 @@ class ImageViewModel(
         )
         controller.replace(updated)
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "updateSelectedImageStyle: ${element.id.raw}")
+            logger.debug(TAG, "updateSelectedImageStyle: ${element.id.raw}")
         }
     }
 
@@ -623,11 +626,11 @@ class ImageViewModel(
      */
     private fun readBytes(uri: Uri): ByteArray? {
         val bytes = contentResolver.openInputStream(uri)?.use { stream -> stream.readBytes() } ?: run {
-            Log.e(TAG, "Failed to open input stream for URI: $uri")
+            logger.error(TAG, "Failed to open input stream for URI: $uri")
             return null
         }
         if (bytes.isEmpty()) {
-            Log.e(TAG, "Empty byte payload for URI: $uri")
+            logger.error(TAG, "Empty byte payload for URI: $uri")
             return null
         }
         return bytes

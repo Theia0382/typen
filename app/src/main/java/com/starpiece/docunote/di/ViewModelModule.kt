@@ -349,11 +349,12 @@ val viewModelModule = module {
  }
 
  //
- // ShapeViewModel — (ShapeEngine, EditorViewModel) 의존.
+ // ShapeViewModel — (ShapeEngine, EditorViewModel, Logger) 의존.
  viewModel { (editorViewModel: EditorViewModel) ->
  com.starpiece.docunote.application.viewmodel.ShapeViewModel(
  shapeEngine = get(),
- editorViewModel = editorViewModel
+ editorViewModel = editorViewModel,
+ logger = get(),
  )
  }
 
@@ -375,16 +376,18 @@ val viewModelModule = module {
  * (foundation Spec §3 FND-INV3).
  * HandwritingViewModel 은 EditorViewModel.dispatch / document StateFlow / cursor StateFlow
  * 를 단일 의존으로 사용한다 (별도 LayoutEngine 의존 없음).
+ * - [Logger] — DI 의 로깅 포트(`logger = get()`). 획 · 지우개 진행과 실패를 남긴다.
  *
  * @param editorViewModel [EditorViewModel] 인스턴스 (호출 site 가 parametersOf 로 전달).
  */
  viewModel { (editorViewModel: EditorViewModel) ->
  com.starpiece.docunote.application.viewmodel.HandwritingViewModel(
- editorViewModel = editorViewModel
+ editorViewModel = editorViewModel,
+ logger = get(),
  )
  }
 
- // ImageViewModel — (ImageEngine, EditorViewModel, ContentResolver, ImageIntake, ImageLodEncoder) 의존.
+ // ImageViewModel — (ImageEngine, EditorViewModel, ContentResolver, ImageIntake, ImageLodEncoder, Logger) 의존.
  // SAF Content URI 에서 읽은 원본 바이트는 현재 문서의 본문 저장소에 고정되고, 문서에는 원본 키와 LOD 가 실린다.
  viewModel { (editorViewModel: EditorViewModel) ->
  val context = androidContext()
@@ -393,7 +396,8 @@ val viewModelModule = module {
  editorViewModel = editorViewModel,
  contentResolver = context.contentResolver,
  imageIntake = get(),
- imageLodEncoder = get()
+ imageLodEncoder = get(),
+ logger = get(),
  )
  }
 

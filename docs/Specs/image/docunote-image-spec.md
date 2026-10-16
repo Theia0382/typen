@@ -344,6 +344,7 @@ data class ImageCrop(
 | `ElementPagePlacement.translationInto` (삽입 사각형을 페이지 안으로 넣는 최소 평행 이동 — 새 이미지는 테두리·회전·crop 이 없어 bounds 가 곧 잉크 경계) | [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §19.1 | `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:translationInto` |
 | `LayoutEngine.hitTestOverlay(document, pageId, pointPageLocal, isCandidate)` (첫 선택 hit — 합성 순서의 역순에서 후보 술어를 만족하는 첫 element. 후보 술어는 기본값 없는 필수 인자, §4.4 hit test) | [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §11.2 | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestOverlay` |
 | `ElementTransformController` / `ElementControllerSet` (공통 조작 SSoT — Shape 와 공유) | [Overview](/Overview) §5.4 (문서 없음, 코드가 정본) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:ElementTransformController` |
+| 로깅 — 이미지 ViewModel 은 로깅 포트 `Logger` 를 생성자로 받고(기본값 무동작 구현, DI 결선이 실 구현을 넘긴다), 이미지 비트맵 캐시 · 다운스케일 디코더 · 이미지 수용 · LOD 부호화기는 Android 구현 객체 `AndroidLogger` 를 직접 부른다 | [Foundation Spec](/Specs/foundation/docunote-foundation-spec) §5.3 · §3 FND-INV7 | `app/src/main/java/com/starpiece/docunote/domain/common/logging/Logger.kt:Logger` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:ImageViewModel` · `app/src/main/java/com/starpiece/docunote/presentation/logging/AndroidLogger.kt:AndroidLogger` |
 
 ---
 
@@ -1038,7 +1039,7 @@ graph LR
 | `ImageEngine` | `factory` | ViewModelModule | `ImageEngineImpl()` (stateless, builder-only) |
 | `ImageBitmapCache` | `single` | ViewModelModule | process 전역 1 인스턴스 |
 | `ImageRendererImpl` | DI 정의 없음 | — | 렌더 스택 조립 함수(`RenderStackAssembler` — PresentationModule single)가 스택마다 만든다. 편집 화면은 앱 수명 `ImageBitmapCache` 를 넘기고(`assemble`), PDF · 썸네일은 호출마다 새 캐시(`assembleIsolated`). dpi 는 렌더 시점의 매체 문맥에서 읽는다 |
-| `ImageViewModel` | `viewModel` | ViewModelModule | `parametersOf(editorViewModel)`, `imageIntake = get()`, `imageLodEncoder = get()` |
+| `ImageViewModel` | `viewModel` | ViewModelModule | `parametersOf(editorViewModel)`, `imageIntake = get()`, `imageLodEncoder = get()`, `logger = get()` |
 | `ImageIntake` | `single` | PresentationModule | `BitmapImageIntake()` — 상태가 없다 |
 | `ImageLodEncoder` | `single` | PresentationModule | `BitmapImageLodEncoder()` — 직렬화기(DataModule)와 `ImageViewModel` 이 같은 인스턴스를 받는다 |
 | `EditorDependencies` | `scoped` | ViewModelModule | 조립 산출의 `imageRenderer`(파이프라인 안과 같은 인스턴스)와 `screenOriginalBitmaps`(이미지 렌더러가 쓰는 `ImageBitmapCache` 와 같은 인스턴스) 포함. `ImageEngine` 은 담지 않는다 — `ImageViewModel` 이 DI 에서 따로 받는다 |
@@ -1116,6 +1117,7 @@ graph LR
 | [ADR-0269](/Decisions/ADR-0269-이미지삽입원본크기는기기와무관한고정96dpi로환산한다) | 직접 — §12.2 1항 · §9 원본 크기의 고정 96 dpi 환산(`NATURAL_SIZE_DPI`), §4.1 생성자에 화면 dpi 가 없는 근거 |
 | [ADR-0270](/Decisions/ADR-0270-삽입이미지의원본형식은PNGJPEGWebP로닫고바이트로판별하며그밖형식은다시부호화한다) | 직접 — §3.2 담는 형식 · 이름, §2.7 `ImageIntake` · `BitmapImageIntake`(바이트 판별 · 다시 부호화 · 해상도 상한 · 대상 형식 규칙), §4.4 준비의 LOD 디코드 불가 거부 |
 | [ADR-0255](/Decisions/ADR-0255-렌더경로의dpi는매체문맥하나에서읽고렌더러는dpi를생성인자로받지않는다) | 직접 — §5.1 `renderHandles` 의 매체 문맥 인자, §5.2 생성 인자 없는 `ImageRendererImpl` 과 테두리 두께 환산의 dpi, §7 DI 등록 — 렌더 경로의 dpi 는 매체 문맥 하나에서 읽고 렌더러는 dpi 를 생성 인자로 받지 않는다 |
+| [ADR-0272](/Decisions/ADR-0272-로그는로깅포트와Android구현객체하나로내고비디버그빌드는info이상을낸다) | 직접 — 이미지 ViewModel 이 로깅 포트를 생성자로 받고, 이미지 비트맵 캐시 · 다운스케일 디코더 · 이미지 수용 · LOD 부호화기가 Android 구현 객체를 직접 부르는 근거(§2.8 · §7) |
 
 ## 11. 관련 코드 위치 [계약]
 

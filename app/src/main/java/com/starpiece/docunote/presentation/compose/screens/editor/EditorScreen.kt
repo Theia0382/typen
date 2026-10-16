@@ -20,7 +20,6 @@ import com.starpiece.docunote.application.viewmodel.element.ElementTransformMode
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.image.model.ImageStyle
-import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -119,6 +118,7 @@ import com.starpiece.docunote.presentation.compose.util.ImeModelObservation
 import com.starpiece.docunote.presentation.compose.util.IME_PRECEDING_TEXT_WINDOW
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.input.ShapeToolRelease
+import com.starpiece.docunote.presentation.logging.AndroidLogger
 import kotlinx.coroutines.launch
 
 /**
@@ -958,7 +958,7 @@ fun EditorScreen(
         uri?.let { contentUri ->
             imageViewModel.prepareImagePlacement(contentUri) { result ->
                 if (BuildConfig.DEBUG) {
-                    Log.d(EDITOR_SCREEN_LOG_TAG, "Image placement prepare result=$result: uri=$contentUri")
+                    AndroidLogger.debug(EDITOR_SCREEN_LOG_TAG, "Image placement prepare result=$result: uri=$contentUri")
                 }
                 imagePlacementPrepareMessage(result)?.let { message ->
                     imagePlacementNoticeScope.launch { snackbarHostState.showSnackbar(message) }
@@ -1310,7 +1310,7 @@ private fun EditorScreenBody(
             .fillMaxSize()
             .onPreviewKeyEvent { keyEvent ->
                 if (BuildConfig.DEBUG) {
-                    Log.d(
+                    AndroidLogger.debug(
                         EDITOR_SCREEN_LOG_TAG,
                         "selLifecycle key arrived key=${keyEvent.key} type=${keyEvent.type}"
                     )
@@ -1365,7 +1365,7 @@ private fun EditorScreenBody(
                     transformActive = anyElementTransformActive,
                     onCommand = { command ->
                         if (BuildConfig.DEBUG) {
-                            Log.d(
+                            AndroidLogger.debug(
                                 EDITOR_SCREEN_LOG_TAG,
                                 "Key dispatched: key=${keyEvent.key} command=$command"
                             )
@@ -1472,7 +1472,7 @@ private fun EditorScreenBody(
                         keyboardController?.show()
                         imeCoordinator.resetBuffer()
                         if (BuildConfig.DEBUG) {
-                            Log.d(
+                            AndroidLogger.debug(
                                 EDITOR_SCREEN_LOG_TAG,
                                 "onTapDispatched: keyboardController.show + buffer reset; " +
                                     "focus request deferred to session effect"
@@ -1650,7 +1650,7 @@ private fun EditorScreenBody(
                 onImageInsertRequested = {
                     imagePickerLauncher.launch("image/*")
                     if (BuildConfig.DEBUG) {
-                        Log.d(
+                        AndroidLogger.debug(
                             EDITOR_SCREEN_LOG_TAG,
                             "Image picker launched (image/*)"
                         )
@@ -1762,7 +1762,7 @@ private fun EditorScreenBody(
             value = imeCoordinator.bufferValue,
             onValueChange = { newValue ->
                 if (BuildConfig.DEBUG) {
-                    Log.d(
+                    AndroidLogger.debug(
                         EDITOR_SCREEN_LOG_TAG,
                         "selLifecycle ime value len=${newValue.text.length} " +
                             "composing=${newValue.composition != null}"

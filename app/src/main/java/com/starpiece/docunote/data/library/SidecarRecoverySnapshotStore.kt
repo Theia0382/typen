@@ -1,9 +1,10 @@
 package com.starpiece.docunote.data.library
 
-import android.util.Log
 import com.starpiece.docunote.data.serializer.OpenMode
 import com.starpiece.docunote.data.file.FileManager
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
+import com.starpiece.docunote.domain.common.logging.Logger
+import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.body.bodyKeys
 import com.starpiece.docunote.domain.document.body.BodyOrigins
 import com.starpiece.docunote.domain.document.model.Document
@@ -93,6 +94,7 @@ import java.io.File
  *   경로 아래 위치한다([com.starpiece.docunote.data.library.MarkerFileSaveFailureStore] 와
  *   동형의 경로 SSoT 주입)
  * @property mainFileNameProvider 항목 ID → 본 `.dnote` 파일 이름 파생 함수(소비 전용)
+ * @property logger 스냅샷 계보 · 정리 실패를 남기는 로깅 포트
  */
 class SidecarRecoverySnapshotStore(
     private val fileManager: FileManager,
@@ -100,6 +102,7 @@ class SidecarRecoverySnapshotStore(
     private val json: Json,
     private val baseDirProvider: () -> File,
     private val mainFileNameProvider: (String) -> String,
+    private val logger: Logger = NoOpLogger,
 ) : RecoverySnapshotStore {
 
     private companion object {
@@ -147,7 +150,7 @@ class SidecarRecoverySnapshotStore(
             // 2. 구 meta 선삭제 — 구 세대를 먼저 무효화해 중단 창을 없앤다.
             val meta = metaFile(itemId)
             if (meta.exists() && !meta.delete()) {
-                Log.w(TAG, "Failed to delete stale recovery meta before re-record: ${meta.absolutePath}")
+                logger.warning(TAG, "Failed to delete stale recovery meta before re-record: ${meta.absolutePath}")
             }
 
             // 3. payload 기록 — 완전 .dnote 컨테이너 사본 (media 포함).
@@ -189,7 +192,7 @@ class SidecarRecoverySnapshotStore(
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Throwable) {
-            Log.w(TAG, "Unreadable recovery meta, culling: ${meta.absolutePath}", e)
+            logger.warning(TAG, "Unreadable recovery meta, culling: ${meta.absolutePath}", e)
             deletePayloadAndMeta(itemId)
             return@withContext null
         }
@@ -204,7 +207,7 @@ class SidecarRecoverySnapshotStore(
             // 계보 단절 — 그 사이 다른 저장이 본 파일을 갱신했거나(전진) 시각이
             // 역행했다. 어느 쪽이든 이 사이드카는 더 이상 본 파일의 실패 시점을
             // 대변하지 않으므로 소거한다.
-            Log.d(TAG, "lineage broken, culling: itemId=$itemId")
+            logger.debug(TAG, "lineage broken, culling: itemId=$itemId")
             deletePayloadAndMeta(itemId)
             null
         }
@@ -225,7 +228,7 @@ class SidecarRecoverySnapshotStore(
                 throw e
             } catch (e: Throwable) {
                 // 해석할 수 없는 meta — 옮기지 않는다(다음 판정이 손상으로 소거한다).
-                Log.w(TAG, "Unreadable recovery meta before main rewrite, not carrying: itemId=$itemId", e)
+                logger.warning(TAG, "Unreadable recovery meta before main rewrite, not carrying: itemId=$itemId", e)
                 null
             }
 
@@ -236,11 +239,11 @@ class SidecarRecoverySnapshotStore(
             if (carry != null) {
                 try {
                     writeMeta(itemId, carry.copy(baselineMainMtime = main.lastModified()))
-                    Log.d(TAG, "lineage carried: itemId=$itemId")
+                    logger.debug(TAG, "lineage carried: itemId=$itemId")
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Throwable) {
-                    Log.w(TAG, "Failed to carry recovery lineage over main rewrite: itemId=$itemId", e)
+                    logger.warning(TAG, "Failed to carry recovery lineage over main rewrite: itemId=$itemId", e)
                 }
             }
             result
@@ -266,7 +269,7 @@ class SidecarRecoverySnapshotStore(
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Throwable) {
-                    Log.w(
+                    logger.warning(
                         TAG,
                         "Unreadable recovery snapshot payload, culling: ${payloadFile(itemId).absolutePath}",
                         e,
@@ -321,7 +324,7 @@ class SidecarRecoverySnapshotStore(
 
     private fun deleteQuietly(file: File) {
         if (file.exists() && !file.delete()) {
-            Log.w(TAG, "Failed to delete recovery sidecar file: ${file.absolutePath}")
+            logger.warning(TAG, "Failed to delete recovery sidecar file: ${file.absolutePath}")
         }
     }
 }

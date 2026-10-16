@@ -5,6 +5,8 @@ import com.starpiece.docunote.data.serializer.OpenMode
 import com.starpiece.docunote.data.serializer.dnote.v2.DnoteV2Reader
 import com.starpiece.docunote.data.serializer.dnote.v3.DnoteV3Reader
 import com.starpiece.docunote.data.serializer.dnote.v3.DnoteV3Writer
+import com.starpiece.docunote.domain.common.logging.Logger
+import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.body.BodyKeyInterner
 import com.starpiece.docunote.domain.document.body.BodyOrigins
 import com.starpiece.docunote.domain.document.body.BodyPinning
@@ -50,18 +52,20 @@ import java.util.zip.ZipFile
  *
  * 자원 관리: [serialize] 는 받은 스트림을 닫지 않는다. [open] 이 돌려준 문서는 3.0 이면 파일 핸들을 쥔다 — 받은 쪽이 닫는다.
  *
+ * @param logger 원본 출처 집계 · 컨테이너 세션 닫힘 로그를 남기는 로깅 포트 — writer · reader 와 그들이 여는 세션에 넘긴다
  * @see DocumentSerializer
  * @see DnoteFormat
  * @see DnoteManifest
  */
 class DnoteDocumentSerializer(
  private val imageLodEncoder: ImageLodEncoder,
- private val json: Json = createDefaultJson()
+ private val json: Json = createDefaultJson(),
+ logger: Logger = NoOpLogger,
 ) : DocumentSerializer {
 
- private val writer = DnoteV3Writer(json)
- private val v2Reader = DnoteV2Reader(json, imageLodEncoder)
- private val v3Reader = DnoteV3Reader(json)
+ private val writer = DnoteV3Writer(json, logger)
+ private val v2Reader = DnoteV2Reader(json, imageLodEncoder, logger)
+ private val v3Reader = DnoteV3Reader(json, logger)
 
  /**
  * [document] 를 `.dnote` 3.0 으로 [output] 에 쓴다.
@@ -203,16 +207,5 @@ class DnoteDocumentSerializer(
  /** ByteArray → 소문자 hex 문자열 (체크섬 표현용). */
  internal fun ByteArray.toLowerHex(): String =
  joinToString("") { "%02x".format(it) }
-
- /**
- * 모든 의존성을 주입하는 internal 팩토리 (테스트 전용).
- *
- * 이미지 LOD 인코더와 [Json] 을 주입합니다 (reflection 기반 부모 참조 복원기 의존 없음).
- */
- internal fun createForTest(
- imageLodEncoder: ImageLodEncoder,
- json: Json = createDefaultJson()
- ): DnoteDocumentSerializer =
- DnoteDocumentSerializer(imageLodEncoder, json)
  }
 }

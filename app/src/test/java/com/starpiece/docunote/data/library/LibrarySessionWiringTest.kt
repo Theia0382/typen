@@ -1,5 +1,6 @@
 package com.starpiece.docunote.data.library
 
+import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.format.MediaFormat
 import com.starpiece.docunote.data.serializer.dnote.Dnote27TestWriter
 import com.starpiece.docunote.data.serializer.dnote.DnoteChecksum
@@ -478,6 +479,7 @@ class LibrarySessionWiringTest : BaseTest() {
             documentRepository = documentRepository,
             sourcePathOf = { item.sourceUri },
             commitGenerated = { true },
+            logger = NoOpLogger,
         )
         val session = documentRepository.openDocument(item.sourceUri)
         val generated = thumbnailGenerator.firstStrokePoints.size

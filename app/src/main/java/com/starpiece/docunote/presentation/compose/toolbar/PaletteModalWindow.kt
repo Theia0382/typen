@@ -1,6 +1,5 @@
 package com.starpiece.docunote.presentation.compose.toolbar
 
-import android.util.Log
 import android.view.Gravity
 import android.view.Window
 import android.view.WindowManager
@@ -67,6 +66,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.presentation.compose.util.EditableFocusClaimHold
 import com.starpiece.docunote.presentation.compose.util.isSystemPointerCancel
+import com.starpiece.docunote.presentation.logging.AndroidLogger
 import kotlin.math.roundToInt
 
 /**
@@ -381,7 +381,7 @@ internal fun PaletteModalWindow(
                                                 )
                                                 if (screenRect != lastLoggedCardScreenRect[0]) {
                                                     lastLoggedCardScreenRect[0] = screenRect
-                                                    Log.d(
+                                                    AndroidLogger.debug(
                                                         "PaletteModal",
                                                         "card top=${screenRect.top} bottom=${screenRect.bottom}" +
                                                             " imeBottom=${lastPlacedImeBottom[0]} cardFocus=$cardHasFocus",
@@ -489,7 +489,7 @@ internal val LocalPaletteWindowOriginOnScreen = compositionLocalOf { Offset.Unsp
 /** 디버그 빌드에서만 [PaletteModalWindow] 의 닫힘 요청 사유 1줄을 남긴다. */
 private fun logPaletteModalDismiss(reason: String) {
     if (BuildConfig.DEBUG) {
-        Log.d("PaletteModal", "dismiss reason=$reason")
+        AndroidLogger.debug("PaletteModal", "dismiss reason=$reason")
     }
 }
 

@@ -8,6 +8,7 @@ import com.starpiece.docunote.data.serializer.dnote.DnoteManifest
 import com.starpiece.docunote.data.serializer.dnote.FormatDetector
 import com.starpiece.docunote.data.serializer.dnote.io.NoCloseInputStream
 import com.starpiece.docunote.data.serializer.dnote.v3.DnoteV3Reader
+import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.document.body.BodyKeys
 import com.starpiece.docunote.domain.document.body.BodyPinning
 import com.starpiece.docunote.domain.document.body.ImageLodEncoder
@@ -50,7 +51,11 @@ import java.util.zip.ZipInputStream
  *
  * 자원 관리: [input] 스트림은 close 하지 않는다.
  */
-internal class DnoteV2Reader(private val json: Json, private val imageLodEncoder: ImageLodEncoder) {
+internal class DnoteV2Reader(
+    private val json: Json,
+    private val imageLodEncoder: ImageLodEncoder,
+    private val logger: Logger,
+) {
 
     /**
      * @throws InvalidDnoteFormatException mimetype 검증 실패
@@ -68,7 +73,7 @@ internal class DnoteV2Reader(private val json: Json, private val imageLodEncoder
         verifyChecksums(manifest, entries)
         val documentBytes = entries[DnoteFormat.DOCUMENT_ENTRY_NAME]
             ?: throw CorruptedContainerException("document.json 항목이 누락되었습니다 (.dnote 컨테이너 손상)")
-        val bodies = SessionBodyStore.inMemory()
+        val bodies = SessionBodyStore.inMemory(logger)
         val document = try {
             parseDocument(documentBytes, entries, bodies).normalizedStacking()
         } catch (e: Throwable) {

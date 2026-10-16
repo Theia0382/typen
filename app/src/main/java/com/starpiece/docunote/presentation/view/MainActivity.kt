@@ -3,7 +3,6 @@ package com.starpiece.docunote.presentation.view
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
-import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,6 +24,7 @@ import com.starpiece.docunote.presentation.compose.screens.editor.LocalTextClipb
 import com.starpiece.docunote.presentation.compose.screens.editor.SystemTextClipboardHost
 import com.starpiece.docunote.presentation.compose.screens.editor.TextClipboardHost
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
+import com.starpiece.docunote.presentation.logging.AndroidLogger
 import com.starpiece.docunote.presentation.saf.SafDocumentTransfers
 import org.koin.android.ext.android.inject
 
@@ -85,7 +85,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) {
             extractViewIntent(intent)?.let { viewIntent ->
                 if (BuildConfig.DEBUG) {
-                    Log.d(TAG, "Cold start ACTION_VIEW captured: data=${viewIntent.data}")
+                    AndroidLogger.debug(TAG, "Cold start ACTION_VIEW captured: data=${viewIntent.data}")
                 }
                 submitExternalOpen(viewIntent)
             }
@@ -110,7 +110,7 @@ class MainActivity : ComponentActivity() {
         }
 
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "MainActivity.onCreate() complete - NavHost active")
+            AndroidLogger.debug(TAG, "MainActivity.onCreate() complete - NavHost active")
         }
     }
 
@@ -125,7 +125,7 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         extractViewIntent(intent)?.let { viewIntent ->
             if (BuildConfig.DEBUG) {
-                Log.d(TAG, "Warm start ACTION_VIEW captured: data=${viewIntent.data}")
+                AndroidLogger.debug(TAG, "Warm start ACTION_VIEW captured: data=${viewIntent.data}")
             }
             submitExternalOpen(viewIntent)
         }
@@ -180,7 +180,7 @@ class MainActivity : ComponentActivity() {
         }
 
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "System UI configuration complete")
+            AndroidLogger.debug(TAG, "System UI configuration complete")
         }
     }
 }
