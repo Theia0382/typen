@@ -42,9 +42,11 @@ import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.CursorTarget
 import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.domain.editor.ExecutionOutcome
 import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.MoveGranularity
 import com.starpiece.docunote.domain.editor.Selection
+import com.starpiece.docunote.domain.editor.TextSelectionUnit
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
@@ -297,6 +299,48 @@ class EditableFieldCommitBeforeDocumentGestureGuardTest : BaseTest() {
 
         assertWithMessage("칸의 3 은 선택했던 앞 두 문단에 적용된다").that(vm.lineSpacings()).containsExactly(3.0f, 3.0f, 1.0f).inOrder()
         assertWithMessage("첫 tap 이 칸을 확정해 아래 텍스트가 밀려도 더블탭은 확정 전 화면에서 누른 점으로 해석된다")
+            .that(listOf(vm.selection.value.anchor, vm.selection.value.focus).map { it.paragraphId to it.charOffset })
+            .isEqualTo(expected)
+    }
+
+    /** 페이지-local px 점 트리플탭 — 세 tap 을 더블탭 판정 창 안의 간격으로 잇는다(`doubleClick` 과 같은 간격). */
+    private fun tripleTapPageLocal(x: Float, y: Float) {
+        val point = Offset(
+            PageNavigationGuardHarness.contentAnchorRootX(composeTestRule) + x,
+            PageNavigationGuardHarness.contentAnchorRootY(composeTestRule) + y
+        )
+        PageNavigationGuardHarness.mainContentRootNode(composeTestRule).performTouchInput {
+            val gap = (viewConfiguration.doubleTapMinTimeMillis + viewConfiguration.doubleTapTimeoutMillis) / 2
+            click(point)
+            advanceEventTime(gap)
+            click(point)
+            advanceEventTime(gap)
+            click(point)
+        }
+        composeTestRule.waitForIdle()
+    }
+
+    @Test
+    fun `a triple tap whose first tap commits the field resolves every tap on the layout before the commit`() {
+        val vm = host(document())
+        // 기준 — 칸 편집 없이 같은 점을 트리플탭한 결과(확정 전 레이아웃의 답)
+        tripleTapPageLocal(THIRD_LINE_X, THIRD_LINE_Y)
+        val expected = listOf(vm.selection.value.anchor, vm.selection.value.focus).map { it.paragraphId to it.charOffset }
+        val third = vm.paragraphs()[2].id
+        assertWithMessage("사전조건 — 기준 트리플탭이 셋째 문단에 착지해야 한다").that(expected.map { it.first }).containsExactly(third, third)
+        assertWithMessage("사전조건 — 기준 트리플탭이 문단 단위 판정까지 간다")
+            .that(vm.lastOutcome.value).isEqualTo(ExecutionOutcome.TextUnitAbsentCaretPlaced(TextSelectionUnit.Paragraph))
+
+        vm.selectFirstTwoParagraphs()
+        typeIntoField("3")
+        breakTapChain()
+        // 첫 tap 이 칸을 확정한다 — 셋째 tap 도 사슬 첫 tap 때 본 글자를 겨눈다
+        tripleTapPageLocal(THIRD_LINE_X, THIRD_LINE_Y)
+
+        assertWithMessage("칸의 3 은 선택했던 앞 두 문단에 적용된다").that(vm.lineSpacings()).containsExactly(3.0f, 3.0f, 1.0f).inOrder()
+        assertWithMessage("트리플탭의 문단 단위 판정까지 간다")
+            .that(vm.lastOutcome.value).isEqualTo(ExecutionOutcome.TextUnitAbsentCaretPlaced(TextSelectionUnit.Paragraph))
+        assertWithMessage("첫 tap 이 칸을 확정해 아래 텍스트가 밀려도 트리플탭은 확정 전 화면에서 누른 점으로 해석된다")
             .that(listOf(vm.selection.value.anchor, vm.selection.value.focus).map { it.paragraphId to it.charOffset })
             .isEqualTo(expected)
     }
