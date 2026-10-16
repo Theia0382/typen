@@ -3,6 +3,7 @@ package com.starpiece.docunote.application.viewstate
 import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.model.FontSizePresets
+import com.starpiece.docunote.domain.model.LineSpacingPresets
 
 /**
  * HOME 툴바의 텍스트 서식 표시 상태 — 편집 화면이 문서 · 커서 · 선택 · 대기 서식에서 매번
@@ -12,6 +13,10 @@ import com.starpiece.docunote.domain.model.FontSizePresets
  * - 굵게 · 기울임 · 밑줄 · 취소선은 범위 전체가 그 속성일 때만 `true` — 섞이면 `false`
  * - 글자 크기는 섞이면 `null` (크기 칸 빈 칸)
  * - 글자 색은 섞이면 `null` ("정해진 색 없음") — 사용자 지정 색 편집은 [customStartColor] 에서 시작
+ *
+ * 문단 서식(정렬 · 줄 간격)도 같은 원칙이다 — 선택 범위의 문단들이 모두 같은 값일 때만 그 값, 섞이면 `null`
+ * (ADR-0267). 범위는 문단 서식 적용과 같은 정의(끝 char offset 이 0 이어도 끝 문단 포함)이고, 선택이 없으면
+ * 커서 문단의 값이다.
  *
  * 글꼴 패밀리는 표시하는 컨트롤이 없어 두지 않는다.
  *
@@ -23,7 +28,8 @@ import com.starpiece.docunote.domain.model.FontSizePresets
  * @property color 글자 색(ARGB), 혼합이면 `null`.
  * @property customStartColor 사용자 지정 색 편집의 시작 색(ARGB) — 혼합이면 선택 범위의 첫 보이는
  *   글자 색, 아니면 [color] 와 같다.
- * @property currentAlignment 커서 문단의 정렬.
+ * @property currentAlignment 문단 정렬, 혼합이면 `null` (정렬 버튼이 모두 꺼진다).
+ * @property currentLineSpacing 줄 간격 배수, 혼합이면 `null` (줄 간격 칸이 빈 칸).
  */
 data class FormattingViewState(
     val isBold: Boolean = false,
@@ -33,5 +39,6 @@ data class FormattingViewState(
     val fontSize: Float? = FontSizePresets.DEFAULT,
     val color: Int? = TextFormat.DOCUMENT_DEFAULT.color,
     val customStartColor: Int = TextFormat.DOCUMENT_DEFAULT.color,
-    val currentAlignment: TextAlignment = TextAlignment.LEFT
+    val currentAlignment: TextAlignment? = TextAlignment.LEFT,
+    val currentLineSpacing: Float? = LineSpacingPresets.DEFAULT
 )

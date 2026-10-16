@@ -87,6 +87,7 @@ private val PageSizePresetSaver = Saver<PageSizePreset?, String>(
  * @param onFormatToggled 서식 토글 콜백 (HOME 탭) — (토글, 적용할 값)
  * @param onFontSizeChanged 폰트 크기 변경 콜백
  * @param onAlignmentChanged 정렬 변경 콜백
+ * @param onLineSpacingChanged 줄 간격 변경 콜백 (배수)
  * @param onColorSelected 텍스트 색상 선택 콜백
  * @param onPenConfigChanged 펜 설정 변경 콜백 (DRAW 탭)
  * @param selectedShapeType effective 도형 타입 (INSERT 탭용) — 도형 선택 중이면 선택
@@ -148,6 +149,7 @@ fun ToolbarPanel(
     onFormatToggled: (TextFormatToggle, Boolean) -> Unit,
     onFontSizeChanged: (Float) -> Unit,
     onAlignmentChanged: (TextAlignment) -> Unit,
+    onLineSpacingChanged: (Float) -> Unit,
     onColorSelected: (Int) -> Unit,
     onPenConfigChanged: (PenConfig) -> Unit,
     selectedShapeType: ShapeType = ShapeType.RECTANGLE,
@@ -251,7 +253,10 @@ fun ToolbarPanel(
                 customStartColor = formattingState.customStartColor,
                 onFormatToggled = onFormatToggled,
                 onFontSizeChanged = onFontSizeChanged,
+                currentAlignment = formattingState.currentAlignment,
+                currentLineSpacing = formattingState.currentLineSpacing,
                 onAlignmentChanged = onAlignmentChanged,
+                onLineSpacingChanged = onLineSpacingChanged,
                 onColorSelected = onColorSelected,
                 onFocusClaimChanged = onFocusClaimChanged,
                 recentColors = recentColors,
@@ -325,6 +330,7 @@ fun ToolbarPanelPreview() {
             onFormatToggled = { _, _ -> },
             onFontSizeChanged = {},
             onAlignmentChanged = {},
+            onLineSpacingChanged = {},
             onColorSelected = {},
             onPenConfigChanged = {},
             onFocusClaimChanged = {},
@@ -349,6 +355,7 @@ fun ToolbarPanelDarkPreview() {
             onFormatToggled = { _, _ -> },
             onFontSizeChanged = {},
             onAlignmentChanged = {},
+            onLineSpacingChanged = {},
             onColorSelected = {},
             onPenConfigChanged = {},
             onFocusClaimChanged = {},

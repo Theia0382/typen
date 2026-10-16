@@ -7,6 +7,7 @@ import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.FontFamily
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.document.model.textLength
 
@@ -18,6 +19,7 @@ import com.starpiece.docunote.domain.document.model.textLength
  *   세 소비처가 공유하는 base 산식 유일 소유자. 아래 [summarize] 도 보이는 글자가 없는 범위의
  *   균일 값으로 이 산식을 쓴다.
  * - [summarize] — 선택 범위의 필드별 서식 요약. 툴바 서식 표시(editor Spec §11.4.3)가 소비한다.
+ * - [summarizeParagraphs] — 선택 범위 문단들의 정렬 · 줄 간격 요약. 툴바의 문단 서식 표시가 소비한다.
  *
  * `SelectionText` / `PageTextSelection` 과 같은 위치 · 가시성(`internal object`) — Domain
  * Layer 순수성 유지(`android.*` 의존 0), [Document] 모델만 읽는다.
@@ -113,6 +115,40 @@ internal object SelectionFormat {
 
         val base = insertionBase(document, selection) ?: return null
         return SummaryAccumulator().apply { add(base) }.result()
+    }
+
+    /**
+     * [selection] 이 덮는 문단들의 정렬 · 줄 간격 요약 — 툴바 문단 서식 표시의 원천.
+     *
+     * 대상 문단은 문단 서식 적용과 같은 정의([paragraphFormatTargets] — 끝 char offset 이 0 이어도 끝
+     * 문단 포함)다. 필드마다 대상 문단이 모두 같은 값이면 그 값, 하나라도 다르면 `null`(혼합) — 글자
+     * 서식 요약([summarize])의 혼합 규칙과 같다. 글자가 없는 빈 문단도 문단 서식을 가지므로 센다.
+     *
+     * @return 요약. [selection] 이 collapsed 이거나 끝점이 해상되지 않으면 `null` — 호출자는 커서 문단
+     *   값으로 폴백한다.
+     */
+    fun summarizeParagraphs(document: Document, selection: Selection): ParagraphFormatSummary? {
+        if (selection.isCollapsed) return null
+        val targets = (paragraphFormatTargets(document, selection) as? ParagraphFormatTargets.Resolved)?.targets
+            ?: return null
+        var alignment: TextAlignment? = null
+        var lineSpacing: Float? = null
+        var first = true
+        for (target in targets) {
+            for (paraIndex in target.paraIndices) {
+                val format = target.owner.flow.paragraphs[paraIndex].format
+                if (first) {
+                    alignment = format.alignment
+                    lineSpacing = format.lineSpacing
+                    first = false
+                } else {
+                    if (alignment != format.alignment) alignment = null
+                    if (lineSpacing != format.lineSpacing) lineSpacing = null
+                }
+            }
+        }
+        if (first) return null
+        return ParagraphFormatSummary(alignment = alignment, lineSpacing = lineSpacing)
     }
 
     /**
@@ -214,4 +250,15 @@ internal data class TextFormatSummary(
     val strikethrough: Boolean?,
     val color: Int?,
     val leading: TextFormat
+)
+
+/**
+ * [SelectionFormat.summarizeParagraphs] 의 결과 — 선택 범위 문단들의 정렬 · 줄 간격. `null` 필드는 혼합.
+ *
+ * @property alignment 대상 문단이 모두 같은 정렬이면 그 값, 섞이면 `null`
+ * @property lineSpacing 대상 문단이 모두 같은 줄 간격(배수)이면 그 값, 섞이면 `null`
+ */
+internal data class ParagraphFormatSummary(
+    val alignment: TextAlignment?,
+    val lineSpacing: Float?
 )

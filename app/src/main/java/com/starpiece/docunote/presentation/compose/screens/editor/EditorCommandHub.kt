@@ -97,6 +97,11 @@ internal class EditorCommandHub(
         editorViewModel.dispatch(EditorCommand.ApplyParagraphFormat(ParagraphFormatPatch(alignment = alignment)))
     }
 
+    /** 문단 줄 간격(배수). */
+    fun onLineSpacingChanged(lineSpacing: Float) {
+        editorViewModel.dispatch(EditorCommand.ApplyParagraphFormat(ParagraphFormatPatch(lineSpacing = lineSpacing)))
+    }
+
     /** 글자 색(ARGB). */
     fun onColorSelected(argbColor: Int) {
         applyToolbarTextFormat(TextFormatPatch(color = argbColor), imeCoordinator, editorViewModel::dispatch)

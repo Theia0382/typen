@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.compose.toolbar
 
+import com.starpiece.docunote.domain.document.model.TextAlignment
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -48,7 +49,10 @@ class HomeTabFormatToggleTest : BaseTest() {
                     customStartColor = 0xFF000000.toInt(),
                     onFormatToggled = { toggle, enabled -> emitted += toggle to enabled },
                     onFontSizeChanged = {},
+                    currentAlignment = TextAlignment.LEFT,
+                    currentLineSpacing = 1.0f,
                     onAlignmentChanged = {},
+                    onLineSpacingChanged = {},
                     onColorSelected = {},
                     onFocusClaimChanged = {},
                     modifier = Modifier.width(240.dp)

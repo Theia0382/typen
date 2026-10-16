@@ -20,9 +20,11 @@ import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.EditorResult
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
 import com.starpiece.docunote.domain.editor.ParagraphFormatPatch
+import com.starpiece.docunote.domain.editor.ParagraphFormatTargets
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.TextFormatPatch
 import com.starpiece.docunote.domain.editor.orderSelectionEndpoints
+import com.starpiece.docunote.domain.editor.paragraphFormatTargets
 import com.starpiece.docunote.domain.editor.precedingTextSelection
 import com.starpiece.docunote.domain.layout.LayoutEngine
 
@@ -175,10 +177,9 @@ internal class Formatting(
      * Run 분할 / 병합은 발생하지 않습니다 (paragraph-level 속성이므로 Run 영향 0).
      *
      * selection 이 collapsed 면 cursor 의 owner paragraph 1 개에만 적용한다. 비-collapsed 면
-     * cursor 를 보지 않고 [com.starpiece.docunote.domain.document.flowSegmentsBetween] 이
-     * 분해한 구간(한 흐름 안이면 1개, 여러 PermanentPage(흐름)에 걸치면 흐름마다 1개)마다 그
-     * 구간의 시작 paragraph index 부터 끝 paragraph index 까지(끝 char offset 이 0 이어도
-     * 끝 paragraph 포함)를 독립적으로 적용하고, 영향받은 흐름 전체를 한 번의
+     * cursor 를 보지 않고 문단 서식 대상 범위([paragraphFormatTargets] — 툴바 문단 서식 표시와
+     * 같은 정의: 흐름마다 시작 paragraph 부터 끝 paragraph 까지, 끝 char offset 이 0 이어도
+     * 끝 paragraph 포함)에 흐름별로 독립 적용하고, 영향받은 흐름 전체를 한 번의
      * [LayoutEngine.applyTextFlowChange] 로 reflow 한다 — 흐름끼리는 잇지 않는다(흐름 격리,
      * ADR-0134 4항).
      */
@@ -230,36 +231,24 @@ internal class Formatting(
             )
         }
 
-        val orderedEndpoints = orderSelectionEndpoints(document, selection)
-            ?: return degradeCursorUnresolvable(
+        val targets = when (val resolved = paragraphFormatTargets(document, selection)) {
+            is ParagraphFormatTargets.Resolved -> resolved.targets
+            is ParagraphFormatTargets.Unresolved -> return degradeCursorUnresolvable(
                 logger = logger,
                 document = document,
                 cursor = cursor,
                 selection = selection,
-                unresolvedParagraphId = selection.anchor.paragraphId,
+                unresolvedParagraphId = resolved.paragraphId,
                 commandName = "ApplyParagraphFormat"
             )
-        val (orderedStart, orderedEnd) = orderedEndpoints
-        val segments = document.flowSegmentsBetween(
-            startParagraphId = orderedStart.paragraphId,
-            startCharOffset = orderedStart.charOffset,
-            endParagraphId = orderedEnd.paragraphId,
-            endCharOffset = orderedEnd.charOffset
-        ) ?: return degradeCursorUnresolvable(
-            logger = logger,
-            document = document,
-            cursor = cursor,
-            selection = selection,
-            unresolvedParagraphId = orderedStart.paragraphId,
-            commandName = "ApplyParagraphFormat"
-        )
+        }
 
         var updatedDocument = document
         val changedOwnerIds = mutableSetOf<PageId>()
         val invalidatedParagraphIds = mutableSetOf<ParagraphId>()
-        for (segment in segments) {
-            val paragraphs = segment.owner.flow.paragraphs
-            val targetIds = paragraphs.subList(segment.startParaIndex, segment.endParaIndex + 1)
+        for (target in targets) {
+            val paragraphs = target.owner.flow.paragraphs
+            val targetIds = paragraphs.slice(target.paraIndices)
                 .map { it.id }
                 .toSet()
             val newParagraphs = paragraphs.map { paragraph ->
@@ -273,9 +262,9 @@ internal class Formatting(
                     paragraph
                 }
             }
-            val updatedOwner = segment.owner.copied(flow = TextFlow(paragraphs = newParagraphs))
-            updatedDocument = updatedDocument.replacingPage(segment.owner.id, updatedOwner)
-            changedOwnerIds += segment.owner.id
+            val updatedOwner = target.owner.copied(flow = TextFlow(paragraphs = newParagraphs))
+            updatedDocument = updatedDocument.replacingPage(target.owner.id, updatedOwner)
+            changedOwnerIds += target.owner.id
             invalidatedParagraphIds += targetIds
         }
 

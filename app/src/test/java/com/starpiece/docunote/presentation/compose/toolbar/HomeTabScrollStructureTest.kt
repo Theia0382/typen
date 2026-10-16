@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.compose.toolbar
 
+import com.starpiece.docunote.domain.document.model.TextAlignment
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
@@ -52,7 +53,10 @@ class HomeTabScrollStructureTest : BaseTest() {
                     customStartColor = SimpleTextFormat().color,
                     onFormatToggled = { _, _ -> },
                     onFontSizeChanged = {},
+                    currentAlignment = TextAlignment.LEFT,
+                    currentLineSpacing = 1.0f,
                     onAlignmentChanged = {},
+                    onLineSpacingChanged = {},
                     onColorSelected = {},
                     onFocusClaimChanged = {},
                     modifier = modifier

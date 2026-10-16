@@ -102,6 +102,7 @@ import com.starpiece.docunote.domain.layout.ViewportAnchor
 import com.starpiece.docunote.domain.layout.ViewportHoldAnchor
 import com.starpiece.docunote.domain.layout.model.MarginPreset
 import com.starpiece.docunote.domain.model.FontSizePresets
+import com.starpiece.docunote.domain.model.LineSpacingPresets
 import com.starpiece.docunote.presentation.compose.screens.CurrentPageIndexCache
 import com.starpiece.docunote.presentation.compose.screens.EditorCanvas
 import com.starpiece.docunote.presentation.compose.screens.PageThumbnailPanel
@@ -298,11 +299,11 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  *
  * # callback dispatch + Snackbar + formattingState
  *
- * - [ToolbarPanel] 의 텍스트 서식 4 callback
- *   (`onFormatToggled` / `onFontSizeChanged` / `onAlignmentChanged` / `onColorSelected`) 은 [EditorCommandHub] 를
+ * - [ToolbarPanel] 의 텍스트 서식 5 callback
+ *   (`onFormatToggled` / `onFontSizeChanged` / `onAlignmentChanged` / `onLineSpacingChanged` / `onColorSelected`) 은 [EditorCommandHub] 를
  *   거쳐 [EditorViewModel.dispatch] 로 간다 — 서식 토글 · 글자 크기 · 글자 색은 바꾼 필드 하나만 채운
  *   `TextFormatPatch` 를 툴바 서식 단일 라우팅(`applyToolbarTextFormat`)에 넘기고 서식 명령을 직접 만들지 않으며,
- *   정렬은 `ApplyParagraphFormat` 을 직접 dispatch 한다 (페이지 설정 callback 은 아래 헬퍼 중계 문단 참조).
+ *   정렬 · 줄 간격은 `ApplyParagraphFormat` 을 직접 dispatch 한다 (페이지 설정 callback 은 아래 헬퍼 중계 문단 참조).
  *   손글씨 / 도형 / 이미지 callback (`onPenConfigChanged` / `onShapeTypeChanged` / `onShapeStyleChanged` /
  *   `onImageStyleChanged`) 도 허브 메서드로 가 각각 펜 설정 갱신 / ShapeViewModel state 갱신 (+ InputMode 전환) /
  *   선택-element·다음-그리기 분기 / 선택-element 라우팅 (SELECTED_ELEMENT 위임, NONE no-op drop) 이 되고,
@@ -1553,6 +1554,7 @@ private fun EditorScreenBody(
                 onFormatToggled = commandHub::onFormatToggled,
                 onFontSizeChanged = commandHub::onFontSizeChanged,
                 onAlignmentChanged = commandHub::onAlignmentChanged,
+                onLineSpacingChanged = commandHub::onLineSpacingChanged,
                 onColorSelected = commandHub::onColorSelected,
 
                 // 펜 설정 변경 — [EditorCommandHub.onPenConfigChanged](배치 모드 여부는 이 composition 의 값).
@@ -1809,7 +1811,8 @@ private fun EditorScreenBody(
  * 3. [pendingFormat] 이 non-null 이면 그 base 에 patch 를 얹는다 — collapsed 서식 토글이
  *    입력 전에도 툴바에 바로 보인다.
  *
- * 정렬은 어느 경우든 커서 문단의 값이다(문단을 못 찾으면 기본값).
+ * 정렬 · 줄 간격(문단 서식)은 비-collapsed 선택이면 범위 문단들의 요약([SelectionFormat.summarizeParagraphs]
+ * — 섞이면 `null`), 그 밖에는 커서 문단의 값이다(문단을 못 찾으면 기본값 LEFT · 1.0).
  *
  * @param document 현재 [Document].
  * @param cursor 현재 [Cursor].
@@ -1824,7 +1827,17 @@ internal fun deriveFormattingViewState(
     pendingFormat: TextFormatPatch?
 ): FormattingViewState {
     val paragraph = document.findParagraph(cursor.paragraphId)
-    val alignment = paragraph?.format?.alignment ?: TextAlignment.LEFT
+    val paragraphSummary = SelectionFormat.summarizeParagraphs(document, selection)
+    val alignment = if (paragraphSummary != null) {
+        paragraphSummary.alignment
+    } else {
+        paragraph?.format?.alignment ?: TextAlignment.LEFT
+    }
+    val lineSpacing = if (paragraphSummary != null) {
+        paragraphSummary.lineSpacing
+    } else {
+        paragraph?.format?.lineSpacing ?: LineSpacingPresets.DEFAULT
+    }
 
     SelectionFormat.summarize(document, selection)?.let { summary ->
         return FormattingViewState(
@@ -1835,7 +1848,8 @@ internal fun deriveFormattingViewState(
             fontSize = summary.fontSize?.let(FontSizePresets::fromHalfPoints),
             color = summary.color,
             customStartColor = summary.color ?: summary.leading.color,
-            currentAlignment = alignment
+            currentAlignment = alignment,
+            currentLineSpacing = lineSpacing
         )
     }
 
@@ -1849,7 +1863,8 @@ internal fun deriveFormattingViewState(
         fontSize = FontSizePresets.fromHalfPoints(format.fontSize),
         color = format.color,
         customStartColor = format.color,
-        currentAlignment = alignment
+        currentAlignment = alignment,
+        currentLineSpacing = lineSpacing
     )
 }
 
