@@ -37,6 +37,7 @@ import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -134,17 +135,19 @@ fun HomeTab(
     documentColorSnapshotProvider: (suspend () -> DocumentColorSnapshot?)? = null,
     modifier: Modifier = Modifier
 ) {
-    val focusManager = LocalFocusManager.current
     val ownClaims = rememberEditableFocusClaimState()
     // 이 탭 하위 편집형 필드(줄 간격 칸)의 양보 상태를 함께 집계(tee)한다 — 신호를 그대로 상향하고,
-    // 판단(아래 yieldOwnClaim)은 이 탭 자신의 앵커에만 쓴다(editor Spec §18.2).
+    // 판단(아래 commitOwnEdit)은 이 탭 자신의 앵커에만 쓴다(editor Spec §18.2).
     val teeFocusClaim: (Boolean) -> Unit = { focused ->
         ownClaims.onClaimChanged(focused)
         onFocusClaimChanged(focused)
     }
-    // 글꼴 크기 앵커 · 줄 간격 프리셋 버튼이 열리기 직전 — 줄 간격 칸이 focus 를 쥐고 있으면 그 focus 를
-    // 해제해 blur 확정 규약대로 편집 중 값을 확정시킨다(editor Spec §18.9, LAYOUT 탭 앵커와 같은 규약).
-    val yieldOwnClaim: () -> Unit = { if (ownClaims.claims > 0) focusManager.clearFocus() }
+    val lineSpacingEdit = remember { PendingEditCommit() }
+    // 글꼴 크기 앵커 · 줄 간격 프리셋 버튼이 열리기 직전 — 줄 간격 칸이 focus 를 쥐고 있으면 편집 중 값을 그 자리에서
+    // 확정한다(editor Spec §18.9). LAYOUT 탭 앵커와 달리 focus 를 해제하지 않는다 — HOME 탭의 서식 대상은 텍스트
+    // 선택이고, focus 를 놓으면 양보가 풀려 편집 화면이 그 선택을 접으므로 메뉴에서 고른 값이 선택한 문단들에
+    // 닿지 못한다. focus · 양보 · 선택은 그대로 둔다.
+    val commitOwnEdit: () -> Unit = { if (ownClaims.claims > 0) lineSpacingEdit.commit() }
 
     Column(
         modifier = modifier
@@ -162,7 +165,7 @@ fun HomeTab(
         FontSizeDropdown(
             currentSize = currentFontSize,
             onSizeSelected = onFontSizeChanged,
-            onOpening = yieldOwnClaim,
+            onOpening = commitOwnEdit,
             modifier = Modifier.fillMaxWidth()
         )
 
@@ -244,7 +247,8 @@ fun HomeTab(
             currentLineSpacing = currentLineSpacing,
             onLineSpacingChanged = onLineSpacingChanged,
             onFocusClaimChanged = teeFocusClaim,
-            onMenuOpening = yieldOwnClaim,
+            onMenuOpening = commitOwnEdit,
+            pendingEdit = lineSpacingEdit,
             modifier = Modifier.fillMaxWidth()
         )
 
@@ -413,6 +417,8 @@ internal object LineSpacingFieldTags {
  * - 프리셋 버튼은 focus 를 갖지 않는다(툴바 앵커 규약 — 누르는 것만으로 문서 IME 세션을 건드리지 않는다).
  *   누르면 먼저 [onMenuOpening](칸이 focus 를 쥐고 있으면 그 값을 확정)을 부르고 메뉴를 연다. 항목은 즉시
  *   확정한다(현재 값과 같으면 보내지 않는다).
+ * - [pendingEdit] 에 이 칸의 확정 처리를 걸어 둔다 — 같은 탭의 앵커가 focus 를 건드리지 않고 편집 중 값을
+ *   확정할 때 쓴다. 확정한 뒤에도 칸은 focus 를 유지하며, 이어지는 blur 는 같은 글자라 다시 확정하지 않는다.
  */
 @Composable
 private fun LineSpacingField(
@@ -420,6 +426,7 @@ private fun LineSpacingField(
     onLineSpacingChanged: (Float) -> Unit,
     onFocusClaimChanged: (Boolean) -> Unit,
     onMenuOpening: () -> Unit,
+    pendingEdit: PendingEditCommit,
     modifier: Modifier = Modifier
 ) {
     val display = currentLineSpacing?.let(::formatLineSpacing) ?: ""
@@ -447,6 +454,7 @@ private fun LineSpacingField(
         textAtFocus = shown
         if (normalized != currentValue) currentOnChanged(normalized)
     }
+    SideEffect { pendingEdit.commit = ::commit }
 
     Box(modifier = modifier) {
         OutlinedStateTextField(
@@ -488,6 +496,14 @@ private fun LineSpacingField(
             }
         }
     }
+}
+
+/**
+ * 편집형 칸의 "편집 중 값 확정" 처리를 같은 탭의 앵커에 건네는 자리 — 칸이 자기 확정 처리를 [commit] 에 건다.
+ * 앵커는 focus 를 건드리지 않고 이 처리만 부른다.
+ */
+private class PendingEditCommit {
+    var commit: () -> Unit = {}
 }
 
 /** 줄 간격 배수 표시 — 소수 둘째 자리까지, 끝 0 제거(`1`, `1.5`, `1.15`). */

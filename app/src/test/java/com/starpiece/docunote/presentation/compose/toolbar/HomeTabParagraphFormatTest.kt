@@ -5,6 +5,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -265,6 +266,9 @@ class HomeTabParagraphFormatTest : BaseTest() {
         composeRule.waitForIdle()
 
         assertThat(lineSpacings).containsExactly(1.3f)
+        // focus 를 놓지 않는다 — 양보가 풀리면 편집 화면이 텍스트 선택을 접어 메뉴에서 고른 값이 선택 문단들에 닿지 못한다
+        field.assertIsFocused()
+        assertThat(trace).doesNotContain("claim:false")
     }
 
     @Test
@@ -276,6 +280,23 @@ class HomeTabParagraphFormatTest : BaseTest() {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag(LineSpacingFieldTags.MENU_BUTTON).performClick()
+        composeRule.waitForIdle()
+
+        assertThat(lineSpacings).containsExactly(1.3f)
+        field.assertIsFocused()
+        assertThat(trace).doesNotContain("claim:false")
+    }
+
+    @Test
+    fun `a value committed by opening a menu is not committed again when the field later loses focus`() {
+        setHomeTab(lineSpacing = 1.0f)
+        val field = composeRule.onNodeWithTag(LineSpacingFieldTags.FIELD)
+        field.performClick()
+        field.performTextReplacement("1.3")
+        composeRule.onNodeWithTag(LineSpacingFieldTags.MENU_BUTTON).performClick()
+        composeRule.waitForIdle()
+
+        field.performImeAction()
         composeRule.waitForIdle()
 
         assertThat(lineSpacings).containsExactly(1.3f)
