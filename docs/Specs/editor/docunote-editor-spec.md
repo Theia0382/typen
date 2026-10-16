@@ -670,7 +670,7 @@ ParagraphFormat 적용 (alignment / lineSpacing / firstLineIndent 등) 은 parag
 
 EditorEngine 은 `EditorCommand.ApplyTextFormat` dispatch 시 입력의 `selection.isCollapsed` 검사로 두 path 를 분기합니다 — 호출자 (ViewModel / UI) 는 selection 활성 여부를 EditorCommand 의 별도 변형으로 표현하지 않습니다 (단일 EditorCommand 로 통합 dispatch).
 
-`ApplyParagraphFormat` 는 paragraph 단위 적용이므로 selection / cursor 분기와 무관 (cursor 단일 위치라도 그 paragraph 의 format 만 교체).
+`ApplyParagraphFormat` 는 paragraph 단위 적용이다 — collapsed 면 cursor 문단 하나, 비-collapsed 면 문단 서식 대상 범위 `paragraphFormatTargets`(흐름마다 시작 문단부터 끝 문단까지, 끝 char offset 이 0 이어도 끝 문단 포함 — 흐름끼리는 잇지 않는다)의 문단들의 format 만 교체하며 Run 분할은 없다. 이 범위 함수는 툴바의 문단 서식 표시(§11.4.5)와 같은 단일 정의다.
 
 #### 4.3.3 Pending Format (collapsed-selection 서식 적용) [목표 설계]
 
@@ -2183,7 +2183,8 @@ EditorScreen 의 HOME 툴바(ToolbarPanel → HomeTab)는 선택이 있으면 �
 | `fontSize: Float?` | 글자 크기(pt) | `null` — 크기 칸 빈 칸 |
 | `color: Int?` | 글자 색(ARGB) | `null` — 팔레트의 "현재 색 없음"(§18.9) |
 | `customStartColor: Int` | 사용자 지정 색 편집 시작 색 | 범위 첫 보이는 글자의 색(혼합이 아니면 `color` 와 같음) |
-| `currentAlignment` | cursor 문단의 정렬 | 해당 없음(문단 단위 — UI 소비자 없음) |
+| `currentAlignment: TextAlignment?` | 문단 정렬 — HOME 정렬 버튼 4종의 켜짐 표시 | `null` — 범위 문단의 정렬이 섞이면 정렬 버튼이 모두 꺼진다(§11.4.5) |
+| `currentLineSpacing: Float?` | 문단 줄 간격(배수) — HOME 줄 간격 칸의 표시값 | `null` — 범위 문단의 줄 간격이 섞이면 칸이 빈 칸(§11.4.5) |
 
 글꼴 패밀리는 표시 컨트롤이 없어 표시 상태에 두지 않습니다(요약에는 있다 — §11.4.3).
 
@@ -2195,7 +2196,7 @@ HOME 탭은 이 상태로 그리고, 토글은 `(TextFormatToggle, 표시의 반
 
 - base = cursor 문단에서 `findRunAtOffset(cursor.charOffset)` 의 format — Run 경계면 **직전 Run**, `charOffset == 0` 이면 첫 Run(빈 문단이면 carrier — §20). 문단 또는 Run 이 없으면(legacy 무 carrier 문단 · 문단 미해상) `TextFormat.DOCUMENT_DEFAULT`
 - 표시 = base 에 pendingFormat 을 overlay 한 값(§11.4.4) — 모든 필드가 균일 값(`fontSize` · `color` non-null, `customStartColor = color`)
-- 정렬 = cursor 문단의 정렬(문단이 없으면 `LEFT`)
+- 정렬 · 줄 간격 = cursor 문단의 값(문단이 없으면 `LEFT` · `LineSpacingPresets.DEFAULT` 1.0)
 
 경계에서 직전 Run 을 고르는 것은 cursor 가 Run 사이에 있을 때 사용자가 직전 입력 서식을 이어가려는 의도와 정합합니다.
 
@@ -2211,7 +2212,7 @@ HOME 탭은 이 상태로 그리고, 토글은 `(TextFormatToggle, 표시의 반
 - 범위에 보이는 글자가 하나도 없으면(문단 경계만 덮은 선택 등) 삽입 base `SelectionFormat.insertionBase` 를 일곱 필드의 균일 값이자 `leading` 으로 쓴다 — 그 선택 위에 타이핑하면 들어갈 서식
 - 끝점이 어느 PermanentPage 에도 해상되지 않으면 `null` — derive 는 cursor 서식(§11.4.2)으로 폴백한다
 
-**표시 사상**: 토글 4종 = 요약 값이 `true` 일 때만 켜짐(혼합 · `false` 는 꺼짐), `fontSize` = 요약 크기의 pt 값(혼합이면 `null`), `color` = 요약 색(혼합이면 `null`), `customStartColor` = 요약 색 ?: `leading` 색, 정렬 = cursor 문단. pendingFormat 은 얹지 않는다 — 비-collapsed 선택을 만드는 명령이 pendingFormat 을 이미 해제한다(§4.3.3.3).
+**표시 사상**: 토글 4종 = 요약 값이 `true` 일 때만 켜짐(혼합 · `false` 는 꺼짐), `fontSize` = 요약 크기의 pt 값(혼합이면 `null`), `color` = 요약 색(혼합이면 `null`), `customStartColor` = 요약 색 ?: `leading` 색, 정렬 · 줄 간격 = 문단 서식 요약(§11.4.5). pendingFormat 은 얹지 않는다 — 비-collapsed 선택을 만드는 명령이 pendingFormat 을 이미 해제한다(§4.3.3.3).
 
 ViewModel 은 이 derive 에 관여하지 않는다(Composable derive 영역).
 
@@ -2226,6 +2227,14 @@ pendingFormat 에는 누른 필드만 쌓입니다 — 토글 · 크기 · 색 �
 Toolbar 는 overlay 결과를 반영하므로, 사용자가 collapsed-selection 상태에서 굵게를 토글하면 Document 모델 변경 없이 굵게 버튼이 즉시 켜짐/꺼짐으로 전환됩니다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/domain/editor/TextFormatPatch.kt:applyTo` · `app/src/main/java/com/starpiece/docunote/domain/editor/TextFormatToggle.kt:patch`
+
+#### 11.4.5 문단 서식(정렬 · 줄 간격) 표시 [계약]
+
+선택이 비-collapsed 이면 정렬 · 줄 간격 표시는 `SelectionFormat.summarizeParagraphs(document, selection)` 의 요약이다 — 대상 문단은 **문단 서식 적용과 같은 범위 함수** `paragraphFormatTargets`(§4.3.2 — 흐름마다 시작 문단부터 끝 문단까지, 끝 char offset 이 0 이어도 끝 문단 포함)가 정하고, 필드마다 대상 문단이 모두 같으면 그 값, 하나라도 다르면 `null`(혼합)이다. 글자가 없는 빈 문단도 문단 서식을 가지므로 센다. collapsed 이거나 끝점이 해상되지 않으면 cursor 문단의 값이다(§11.4.2). 적용과 표시가 한 함수를 쓰므로 "켜져 보이는 정렬 버튼" 과 "누르면 바뀌는 문단" 이 갈리지 않는다.
+
+HOME 탭은 켜진 정렬 버튼 · 현재 값과 같은 줄 간격을 다시 보내지 않는다 — `ApplyParagraphFormat` 은 문서가 그대로여도 Undo 단계를 남기기 때문이다(켜짐 = 범위 문단이 모두 그 값이므로 생략이 곧 무변경). 결정 근거는 [ADR-0267](/Decisions/ADR-0267-여러문단선택의정렬줄간격표시는모두같을때만보이고섞이면꺼짐빈칸이다) 가 소유한다(글자 서식 혼합 규칙 [ADR-0187](/Decisions/ADR-0187-선택범위서식의툴바표시와혼합규칙) 의 원칙을 문단 서식에 넓힌 것).
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/editor/SelectionFormat.kt:summarizeParagraphs` · `app/src/main/java/com/starpiece/docunote/domain/editor/ParagraphFormatTargets.kt:paragraphFormatTargets` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreen.kt:deriveFormattingViewState`
 
 ### 11.5 element 스타일 패널 표시값 derive (EditorScreen, effective style) [목표 설계]
 
@@ -2824,6 +2833,7 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | [ADR-0173](/Decisions/ADR-0173-색상팔레트스포이드의효과없는문서색과팔레트창안카드) | 색상 팔레트 스포이드 — 효과 없는 문서 색 · 팔레트 창 안 세 번째 카드 · 페이지만 · 끌기와 돋보기 · 고른 뒤 격자 복귀 · 최근 색 기록 | §18.9 스포이드 카드 항목(원천 · 표시 · 고르기 입력 · 적용 · 복귀 · 취소)과 창 · 세 카드 문면, §24.5 편집형 claim 획득 행의 서식 표면 열거와 back 행의 스포이드 카드 처분(팝업으로 한 단계), §29.3 기록 대상 셋째 행, §29.1 의 "스포이드" 항목, §22 의 스포이드 카드 · 세 카드 용어의 결정 근거 — [ADR-0153](/Decisions/ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회) 1 · 2 · 3 · 9 · 10 · 11항(스포이드 카드에 한해)과 [ADR-0147](/Decisions/ADR-0147-색상팔레트최근사용색의절닫힘기록과앱전역RGB목록) 5항을 부분 대체한다 — 고르기 입력의 "다른 포인터는 버린다" 는 [ADR-0175](/Decisions/ADR-0175-스포이드고르기도중두번째포인터가닿은제스처의무효) 가 두 번째 포인터가 닿은 gesture 의 무효로 바꾼다(부분 대체) |
 | [ADR-0175](/Decisions/ADR-0175-스포이드고르기도중두번째포인터가닿은제스처의무효) | 스포이드 고르기 도중 두 번째 포인터가 닿은 제스처의 무효 | §18.9 스포이드 카드 고르기 입력의 두 번째 포인터 처분(그 gesture 는 고르기가 아니다 — 돋보기를 거두고 카드에 남으며 모든 포인터가 떨어진 뒤 다시 고른다)과 §22 스포이드 카드 용어의 결정 근거 — [ADR-0173](/Decisions/ADR-0173-색상팔레트스포이드의효과없는문서색과팔레트창안카드) 5항의 "그 동안 다른 포인터는 버린다" 를 부분 대체한다 |
 | [ADR-0187](/Decisions/ADR-0187-선택범위서식의툴바표시와혼합규칙) | 선택 범위 서식의 툴바 표시와 혼합 규칙 — 범위 요약 · 섞이면 토글 꺼짐 · 크기 빈 칸 · 색 정해진 색 없음, 토글은 한 필드 | §11.4 툴바 서식 표시(선택 범위 요약 · 혼합 사상 · 단일 필드 토글)와 §18.9 공유 색 선택 표면의 "현재 색 없음" 상태의 결정 근거 |
+| [ADR-0267](/Decisions/ADR-0267-여러문단선택의정렬줄간격표시는모두같을때만보이고섞이면꺼짐빈칸이다) | 여러 문단 선택의 정렬 · 줄 간격 표시는 모두 같을 때만 보이고 섞이면 꺼짐 · 빈 칸이다 | §11.4.5 의 문단 서식 표시 규칙과, 적용(§4.3.2 `ApplyParagraphFormat`)과 표시가 같은 범위 함수 `paragraphFormatTargets` 를 쓰는 근거 |
 | [ADR-0188](/Decisions/ADR-0188-화면이탈동기flush유지와저장사슬잠금구간의Main비의존) | 화면 이탈 동기 flush 유지와 저장 사슬 잠금 구간의 Main 비의존 | §12.1 `I-EE10` · §12.2 의 결정 근거 — 화면 이탈 flush 의 `runBlocking` 동기 저장을 유지하고(비동기화 · 대기 상한은 기각), 그 대기가 반드시 끝나도록 저장 사슬의 두 잠금(자동 저장 `saveMutex` · Library 저장소 잠금)의 획득 대기 · 보유 · 해제를 잠금 소유자가 Main 밖 디스패처에서 실행한다. 저장 사슬에 새로 놓인 복구 스냅샷 저장소 잠금도 같은 규칙을 따른다([Library Spec](/Specs/library/docunote-library-spec) `LIB-INV18`) |
 | [ADR-0189](/Decisions/ADR-0189-저장로드실패문면의표면별진단수준과분류운반) | 저장 · 로드 실패 문면의 표면별 진단 수준과 분류 운반 | §12.3 · §21.3 · §21.3.1 · §21.6 ① 의 실패 원인(`SavingState.Error.reason` · 마커 · 사이드카 meta) 운반과 표면별 문면 — Snackbar 분류 문면만, 상세 다이얼로그 · 복구 제안은 진단 코드 병기 |
 | [ADR-0192](/Decisions/ADR-0192-IME조합갱신의단일대체명령과조합중서식변경의조합구간즉시적용) | IME 조합 갱신의 단일 대체 명령과 조합 중 서식 변경의 조합 구간 즉시 적용 | §31 전체(I-EE11 대체 서식 승계 · I-EE12 조합 구간 판정 · 재기준선), §2.3.2 I-DIFF3, §4.3.3.2 대체 명령의 대기 서식 소비, §4.3.3.3 해제 표, §4.3.3.5 조합 중 서식 변경(팔레트 창 색은 다음 입력부터), §25.3 재기준선 지점 ③ 의 결정 근거 |
@@ -2883,7 +2893,7 @@ invisible BasicTextField(§9.1 이 IME 통로로 규정하는 필드)는 화면 
 
 ### 18.2 편집형 양보 (claim) 신호 계약 [계약]
 
-**편집형 입력 필드**(사용자가 텍스트를 편집할 수 있는 필드 — 예: LAYOUT 탭의 여백 mm 입력 4개)는 focus 획득·상실 시점마다 **양보(claim) 신호**를 발화해 §18.1 의 재획득을 억제·해제한다. 편집형 필드가 아닌 양보 생산자는 **색상 팔레트 모달 창**(§18.9) 하나다 — 그 창은 컴포지션에 있는 동안 내내 양보 1 을 쥔다(컴포지션 수명형).
+**편집형 입력 필드**(사용자가 텍스트를 편집할 수 있는 필드 — LAYOUT 탭의 여백 · 용지 mm 칸, HOME 탭의 줄 간격 칸)는 focus 획득·상실 시점마다 **양보(claim) 신호**를 발화해 §18.1 의 재획득을 억제·해제한다. 편집형 필드가 아닌 양보 생산자는 **색상 팔레트 모달 창**(§18.9) 하나다 — 그 창은 컴포지션에 있는 동안 내내 양보 1 을 쥔다(컴포지션 수명형).
 
 - **집계**: 양보 상태는 Boolean 이 아니라 정수 카운터(`EditableFocusClaimState.claims`)로 집계한다. 필드 A 에서 B 로 곧장 이동할 때 두 필드의 상실·획득 통지 순서가 보장되지 않으므로, 참/거짓 단일 값으로는 순서에 따라 카운터가 0 으로 떨어져 재획득이 새 필드의 focus 를 도로 빼앗을 수 있다. 증감(`applyEditableFocusClaimDelta`)은 순서 무관 net 보존이다.
 - **write 는 단일 경로**: 카운터에 대한 유일한 쓰기 경로는 `EditableFocusClaimState.onClaimChanged(focused: Boolean)` 이며, 편집형 필드는 자기 focus 상태의 실제 전이(true↔false)에서만, 색상 팔레트 모달 창은 컴포지션 진입과 이탈에서 한 번씩만 호출한다 (중복 발화 방지).
@@ -3005,13 +3015,13 @@ IME 기본 focus 소유자(§18.1)의 focus 보유와 독립된 **IME 세션 활
 
 ### 18.9 편집 표면의 IME 중립과 색상 팔레트 모달 창 [계약]
 
-서식을 고르는 툴바 드롭다운(글꼴 크기 · 용지 · 여백)은 **IME 중립**이다 — 문서가 focus 를 쥔 상태에서 열고 닫고 고르는 동안 소프트 키보드 · IME 세션 · caret · 선택이 모두 그대로 유지된다(편집형 필드가 focus 를 쥔 동안의 용지 · 여백 앵커 열기만 아래 확정 규약을 따른다). §18.8 이 소프트 키보드 하강을 세션 종료 트리거로 삼으므로, 이 표면들이 키보드를 잠깐이라도 내리면 선택이 접혀 서식을 적용할 대상 자체가 사라진다. 중립성은 하강을 사후에 가려내는 방식이 아니라 **하강이 일어나지 않는 구조**로 확보한다 — 가려낼 대상이 없으면 가려내는 규칙도 필요 없다. 편집형 필드에서 문서로의 복귀(필드가 focus 를 쥔 채 문서를 tap · long-press)도 같은 구조다 — 필드의 입력 세션 종료와 문서 입력 세션 시작이 한 배치로 접혀 하강이 없다(§18.3). 결정 근거는 [ADR-0109](/Decisions/ADR-0109-소프트키보드하강의세션즉시종료와서식표면IME중립화) 가 소유하며 본 절은 계약 서술만 담는다.
+서식을 고르는 툴바 드롭다운(글꼴 크기 · 줄 간격 프리셋 · 용지 · 여백)은 **IME 중립**이다 — 문서가 focus 를 쥔 상태에서 열고 닫고 고르는 동안 소프트 키보드 · IME 세션 · caret · 선택이 모두 그대로 유지된다(같은 탭의 편집형 필드가 focus 를 쥔 동안의 앵커 열기만 아래 확정 규약을 따른다). §18.8 이 소프트 키보드 하강을 세션 종료 트리거로 삼으므로, 이 표면들이 키보드를 잠깐이라도 내리면 선택이 접혀 서식을 적용할 대상 자체가 사라진다. 중립성은 하강을 사후에 가려내는 방식이 아니라 **하강이 일어나지 않는 구조**로 확보한다 — 가려낼 대상이 없으면 가려내는 규칙도 필요 없다. 편집형 필드에서 문서로의 복귀(필드가 focus 를 쥔 채 문서를 tap · long-press)도 같은 구조다 — 필드의 입력 세션 종료와 문서 입력 세션 시작이 한 배치로 접혀 하강이 없다(§18.3). 결정 근거는 [ADR-0109](/Decisions/ADR-0109-소프트키보드하강의세션즉시종료와서식표면IME중립화) 가 소유하며 본 절은 계약 서술만 담는다.
 
 **색상 팔레트는 IME 중립이 아니다.** 색상 팔레트의 세 카드 — 트리거가 여는 **색상 팔레트 팝업**(스와치 그리드 · 최근 사용 색 행(§29) · "사용자 지정…" · "스포이드"), 그 "사용자 지정…" 이 여는 **커스텀 색 편집 팝업**, "스포이드" 가 여는 **스포이드 카드** — 는 아래 **색상 팔레트 모달 창**으로 뜨며, 열리는 순간 문서 IME 세션을 끝낸다(선택은 보존). 창 모달의 결정 근거는 [ADR-0153](/Decisions/ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회) 이, 편집 팝업의 구성 · 배치 · 키보드 가림 · 기록 시점의 결정 근거는 [ADR-0152](/Decisions/ADR-0152-커스텀색편집팝업과팝업닫힘시기록) 가, 스포이드 카드의 결정 근거는 [ADR-0173](/Decisions/ADR-0173-색상팔레트스포이드의효과없는문서색과팔레트창안카드) 가, 고르는 도중 두 번째 포인터가 닿은 gesture 의 처분은 [ADR-0175](/Decisions/ADR-0175-스포이드고르기도중두번째포인터가닿은제스처의무효) 가 소유한다.
 
-**드롭다운 앵커는 focus 를 갖지 않는다**. 드롭다운 골격은 펼침 시점에 앵커 필드에 focus 를 요청하는데, 그 요청이 성립하면 IME 기본 focus 소유자(§18.1)가 focus 를 잃어 프레임워크가 입력 세션을 닫는다 — 곧 하강이다. 툴바의 세 앵커(용지 · 여백 프리셋 · 글꼴 크기)는 `focusProperties { canFocus = false }` 로 focus 를 수용하지 않아 그 요청이 무위로 끝난다. 앵커는 편집형 필드가 아니므로 양보 신호(§18.2)도 올리지 않으며, 표시값 · 펼침 동작 · 항목 선택 경로는 그대로다.
+**드롭다운 앵커는 focus 를 갖지 않는다**. 드롭다운 골격은 펼침 시점에 앵커 필드에 focus 를 요청하는데, 그 요청이 성립하면 IME 기본 focus 소유자(§18.1)가 focus 를 잃어 프레임워크가 입력 세션을 닫는다 — 곧 하강이다. 툴바의 네 앵커(용지 · 여백 프리셋 · 글꼴 크기 · 줄 간격 칸 끝 자리의 프리셋 버튼)는 `focusProperties { canFocus = false }` 로 focus 를 수용하지 않아 그 요청이 무위로 끝난다. 앵커는 편집형 필드가 아니므로 양보 신호(§18.2)도 올리지 않으며, 표시값 · 펼침 동작 · 항목 선택 경로는 그대로다.
 
-**편집형 필드가 focus 를 쥔 동안의 앵커 열기는 편집 중 값을 확정한다.** LAYOUT 탭의 용지 · 여백 앵커는 열리는 시점에 같은 탭의 mm 필드(여백 4면 · 용지 폭 · 높이)가 focus 를 쥐고 있으면 그 focus 를 먼저 해제한다 — 이는 완료 액션과 같은 blur 원인이며, 확정은 §26.4 의 blur 단독 commit 규약이 한다(앵커가 직접 commit 하지 않는다). 탭은 자기 하위 필드의 양보 상태를 집계(§18.2)해 판단하며, 문서가 focus 를 쥔 상태(집계 0)에서는 아무것도 하지 않는다. 닫힘(밖 tap · 항목 선택 · 시스템 back)은 어느 경우에도 focus 를 건드리지 않는다. 글꼴 크기 앵커에는 이 예외가 없다 — 같은 탭에 blur 로 확정하는 편집형 필드가 없다(색상 코드 칸은 색상 팔레트 모달 창 안에 있어, 그 칸이 focus 를 쥔 동안 앵커는 창 아래라 닿지 않는다). 이 확정 규약과 색상 코드 칸의 확정 시점(아래)의 결정 근거는 [ADR-0113](/Decisions/ADR-0113-편집형필드focus중앵커열기확정과색상코드필드유효값즉시확정) 이 소유한다.
+**편집형 필드가 focus 를 쥔 동안의 앵커 열기는 편집 중 값을 확정한다.** LAYOUT 탭의 용지 · 여백 앵커는 열리는 시점에 같은 탭의 mm 필드(여백 4면 · 용지 폭 · 높이)가 focus 를 쥐고 있으면 그 focus 를 먼저 해제한다 — 이는 완료 액션과 같은 blur 원인이며, 확정은 §26.4 의 blur 단독 commit 규약이 한다(앵커가 직접 commit 하지 않는다). 탭은 자기 하위 필드의 양보 상태를 집계(§18.2)해 판단하며, 문서가 focus 를 쥔 상태(집계 0)에서는 아무것도 하지 않는다. 닫힘(밖 tap · 항목 선택 · 시스템 back)은 어느 경우에도 focus 를 건드리지 않는다. **HOME 탭**의 글꼴 크기 앵커 · 줄 간격 프리셋 버튼은 열리는 시점에 같은 탭의 줄 간격 칸이 focus 를 쥐고 있으면 그 칸의 편집 중 값을 **focus 를 놓지 않고 그 자리에서** 확정한다(칸의 확정 처리를 직접 부른다 — 확정 규칙은 blur 확정과 같고, 이어지는 blur 는 같은 글자라 다시 확정하지 않는다). LAYOUT 탭과 달리 focus 를 해제하지 않는 것은 HOME 탭의 서식 대상이 텍스트 선택이기 때문이다 — focus 를 놓으면 양보가 풀려 §24.5 편집형 claim 해제 행이 선택을 접고, 메뉴에서 고른 값이 선택한 문단들에 닿지 못한다. 칸 · 양보 · 선택은 그대로 남는다. 탭은 자기 하위 칸의 양보 상태를 집계해 판단하며, 칸이 focus 를 쥐지 않았으면 아무것도 하지 않는다. 색상 코드 칸은 색상 팔레트 모달 창 안에 있어, 그 칸이 focus 를 쥔 동안 앵커는 창 아래라 닿지 않는다. 이 확정 규약과 색상 코드 칸의 확정 시점(아래)의 결정 근거는 [ADR-0113](/Decisions/ADR-0113-편집형필드focus중앵커열기확정과색상코드필드유효값즉시확정) 이 소유한다.
 
 **IME 중립 창은 텍스트 필드를 담지 않는다**. focus 없는 창 안의 텍스트 필드는 focus 표시를 얻고도 IME 타깃이 되지 못해, 사용자가 친 글자가 뒤의 문서 본문으로 들어간다 — 보이는 것과 실제가 어긋나는 상태이며 창 속성으로는 구제되지 않는다. 이 규범은 focus 를 갖지 않는 창(드롭다운 · §18.7 의 컨텍스트 메뉴)에 적용된다. 색상 코드 칸은 focus 를 갖는 색상 팔레트 모달 창 안에만 있다.
 
@@ -3037,7 +3047,7 @@ IME 기본 focus 소유자(§18.1)의 focus 보유와 독립된 **IME 세션 활
 
 **색상 코드 칸** — 커스텀 색 편집 팝업의 색상 코드 칸은 편집형 양보 채널(§18.2)에 스스로 합류하지 않는다 — 칸을 담은 창이 이미 양보를 쥐고 있고, 창이 달라 IME 기본 focus 소유자와 경쟁하지 않는다. 칸의 값 확정 시점은 **유효 6자리가 되는 순간**이다 — 여백 mm 필드가 blur 로 확정하는 것과 달리 확정 키가 없으며, 색 고르기 면이 손을 떼어 끝낸 제스처마다 확정하는 것과 같은 규칙(조작 단위 종료 = 확정 1회)이다 — 색 고르기 면 · hue 끌기가 시스템 터치 취소로 끝나면 확정이 아니며 끌기 전 값으로 돌아온다([ADR-0174](/Decisions/ADR-0174-시스템터치취소의진행조작비확정과소비표지단일판별)). 완료 액션은 부분 입력의 오류 표시와 focus 해제만 하고, 6자를 넘는 편집은 거부되며(8자리 붙여넣기도 통째로 거부된다), 같은 값의 재확정은 일어나지 않는다. 길게 누르기 · 커서 핸들 tap 으로 뜨는 시스템 텍스트 메뉴(잘라내기 · 복사 · 붙여넣기 · 전체 선택)와 하드웨어 Ctrl+V 로 붙여넣을 수 있고, 붙여넣어 유효 6자리가 된 값은 즉시 확정되며 되돌아가지 않는다. 외부에서 색이 바뀌면(팝업 재열기 등) 칸 텍스트는 그 색으로 재동기되되 칸 자신의 확정으로 바뀐 색에는 재동기하지 않는다(편집 중 텍스트 보존).
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/PaletteModalWindow.kt:PaletteModalWindow` · `:placePaletteCard` · `:PaletteModalPresentation` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/EyedropperCard.kt:EyedropperCard` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/EyedropperGeometry.kt:placeLoupe` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/DocumentColorSnapshotCapture.kt:captureDocumentColorSnapshot` · `app/src/main/java/com/starpiece/docunote/presentation/compose/components/ModeHintBanner.kt:ModeHintBanner` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPaletteSelector.kt:ColorPaletteSelector` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPalettePopup.kt:ColorPalettePopup` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/CustomColorPickerPopup.kt:CustomColorPickerPopup` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/RecentColorRow.kt:RecentColorRow` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/HsvColorField.kt:HexColorField` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/EditableFocusClaimModifier.kt:EditableFocusClaimHold` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorImeSession.kt:keyboardDismissEdgePreservesSelection` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/LayoutTab.kt:PageSizeDropdown` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/LayoutTab.kt:MarginPresetDropdown` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/HomeTab.kt:FontSizeDropdown`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/PaletteModalWindow.kt:PaletteModalWindow` · `:placePaletteCard` · `:PaletteModalPresentation` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/EyedropperCard.kt:EyedropperCard` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/EyedropperGeometry.kt:placeLoupe` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/DocumentColorSnapshotCapture.kt:captureDocumentColorSnapshot` · `app/src/main/java/com/starpiece/docunote/presentation/compose/components/ModeHintBanner.kt:ModeHintBanner` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPaletteSelector.kt:ColorPaletteSelector` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPalettePopup.kt:ColorPalettePopup` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/CustomColorPickerPopup.kt:CustomColorPickerPopup` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/RecentColorRow.kt:RecentColorRow` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/HsvColorField.kt:HexColorField` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/EditableFocusClaimModifier.kt:EditableFocusClaimHold` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorImeSession.kt:keyboardDismissEdgePreservesSelection` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/LayoutTab.kt:PageSizeDropdown` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/LayoutTab.kt:MarginPresetDropdown` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/HomeTab.kt:FontSizeDropdown` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/HomeTab.kt:LineSpacingField`
 
 ---
 

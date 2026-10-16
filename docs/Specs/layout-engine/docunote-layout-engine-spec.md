@@ -199,8 +199,8 @@ paragraph 의 `runs: List<Run>` 를 왼쪽 → 오른쪽으로 순회하며 cont
 fun calculateLineLayout(paragraph: Paragraph, contentWidthEmu: Long): ParagraphLineLayout
     // 방어 1 — contentWidth 하한 (MIN_CONTENT_WIDTH_EMU = 1)
     val safeWidth   = max(contentWidthEmu, MIN_CONTENT_WIDTH_EMU)
-    // 방어 2 — lineSpacing 하한 (MIN_LINE_SPACING = 0.5)
-    val lineSpacing = max(paragraph.format.lineSpacing, MIN_LINE_SPACING)
+    // 방어 2 — lineSpacing 하한 (LineSpacingPresets.MIN = 0.5 — 줄 간격 값의 단일 정의)
+    val lineSpacing = max(paragraph.format.lineSpacing, LineSpacingPresets.MIN)
 
     // 빈 paragraph (runs 없음 또는 모든 run.text 가 빈 문자열) → 빈 line 1개 layout 반환
     if paragraph.runs.isEmpty() or paragraph.runs.all { it.text.isEmpty() }
@@ -243,14 +243,15 @@ fun calculateLineLayout(paragraph: Paragraph, contentWidthEmu: Long): ParagraphL
 
 **방어 3종은 알고리즘의 일부입니다** — contentWidth 하한 / lineSpacing 하한 / `remaining <= 0` 선제 flush 와 `charCount == 0` 분기가 없으면 폭이 0 이하이거나 첫 문자조차 들어가지 않는 경우 `while` 루프가 진행하지 않아 무한 루프가 됩니다. 반대로 "run 도중 강제 flush" 분기는 존재하지 않습니다 — `breakText` 가 남은 폭에 들어가는 만큼만 반환하므로, 줄 넘김은 다음 iteration 의 선제 flush 또는 `charCount == 0` 분기가 처리합니다.
 
-**강제 1문자 line 의 `width` 계약**: `charCount == 0` 분기가 강제로 놓은 1문자 line 의 `width` 는 그 글자의 실측 advance 그대로이며 **`contentWidthEmu` 를 넘을 수 있습니다** — `ILineBreaker` 구현체는 이 값을 `contentWidthEmu` 로 접어서는 안 됩니다. `ParagraphLineLayout.maxLineWidth`(`lines` 의 `width` 최댓값, 빈 `lines` 는 0)는 문단 정렬 기준 폭과 적중 게이트 x 성분(§11.1)의 단일 정의이며 게이트가 이 값을 그대로 소비하므로, 폭을 조용히 접는 구현은 렌더가 페이지 경계까지 그리는 강제 1문자 위의 탭을 게이트 밖으로 밀어냅니다. 정상 구성(모든 line 이 `contentWidthEmu` 안에 fit)에서는 `maxLineWidth ≤ contentWidthEmu` 입니다 — 단, 세그먼트 경계의 커닝 항만큼은 초과할 수 있습니다(세그먼트마다 ≤ \|kern\|, `breakText` 의 run 잔여 컨텍스트와 `measureTextWidth` 의 세그먼트 컨텍스트 차 — 상한은 [ADR-0125](/Decisions/ADR-0125-측정래스터드리프트의세그먼트drawText유지와상한봉인) 소유, §18). 코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/ILineBreaker.kt:calculateLineLayout` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:maxLineWidth` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:LineInfo`.
+**강제 1문자 line 의 `width` 계약**: `charCount == 0` 분기가 강제로 놓은 1문자 line 의 `width` 는 그 글자의 실측 advance 그대로이며 **`contentWidthEmu` 를 넘을 수 있습니다** — `ILineBreaker` 구현체는 이 값을 `contentWidthEmu` 로 접어서는 안 됩니다. 적중 게이트의 텍스트 extent(§11.1 — 가시 줄 상자 `[startX, startX + visualWidth)` 의 합집합)가 이 값을 그대로 소비하므로, 폭을 조용히 접는 구현은 렌더가 페이지 경계까지 그리는 강제 1문자 위의 탭을 게이트 밖으로 밀어냅니다. 정상 구성(모든 line 이 `contentWidthEmu` 안에 fit)에서는 `width ≤ contentWidthEmu` 입니다 — 단, 세그먼트 경계의 커닝 항만큼은 초과할 수 있습니다(세그먼트마다 ≤ \|kern\|, `breakText` 의 run 잔여 컨텍스트와 `measureTextWidth` 의 세그먼트 컨텍스트 차 — 상한은 [ADR-0125](/Decisions/ADR-0125-측정래스터드리프트의세그먼트drawText유지와상한봉인) 소유, §18). 코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/ILineBreaker.kt:calculateLineLayout` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:LineInfo`.
 
 `finishLine` 은 line 을 확정합니다 (`app/src/main/java/com/starpiece/docunote/presentation/layout/AndroidLineBreaker.kt:finishLine`).
 
 | 필드 | 산출 |
 |---|---|
 | `lineHeight` | `max(getTextHeight(format))` 에 `lineSpacing` 배수 적용. segment 가 없어 max 가 0 이면 기본 line 높이 (`LayoutConstants.DEFAULT_LINE_HEIGHT_PT` 의 EMU 환산) |
-| `baselineOffset` | `max(getBaselineOffset(format))`. 0 이면 기본 높이 × `LayoutConstants.BASELINE_OFFSET_RATIO` |
+| `baselineOffset` | `max(getBaselineOffset(format))` + `leading`. max 가 0 이면 기본 높이 × `LayoutConstants.BASELINE_OFFSET_RATIO` + `leading` — 줄 간격으로 늘어난 공간만큼 baseline 을 내려 글자를 줄 박스 아래쪽에 붙인다 |
+| `leading` | `max(0, lineHeight − rawLineHeight)` — rawLineHeight 는 배수 적용 전 높이(위 `lineHeight` 행의 max 또는 기본 높이). 줄 간격 배수로 늘어난 공간이며 줄 박스 **위쪽**에 둔다. 배수가 1.0 이하이면 0 (빈 paragraph 도 같은 산식) |
 | `width` | segment 폭 합계 (`segments.sumOf { it.widthEMU }`) — 강제 1문자 line 에서는 `contentWidthEmu` 를 넘을 수 있다 (위 "강제 1문자 line 의 `width` 계약") |
 | `endCharOffset` | 직전 line 의 `endCharOffset` + 이 line 의 segment 문자 수 합 (paragraph 안 누적 offset, exclusive) |
 
@@ -261,10 +262,16 @@ data class LineInfo(
     val lineIndex: Int,
     val segments: List<LineSegment>,
     val lineHeight: Long,        // lineSpacing 적용 후 (EMU)
-    val baselineOffset: Long,    // line top 기준 (EMU)
-    val width: Long,             // 이 줄의 실제 텍스트 폭 (EMU) — 강제 1문자 line 은 contentWidthEmu 초과 가능
-    val endCharOffset: Int       // paragraph 안 절대 char offset (exclusive) — boundary 검출 §3.4 에서 사용
-)
+    val baselineOffset: Long,    // line top 기준 (EMU) — leading 포함
+    val width: Long,             // segment 폭 합 (EMU) — 들여쓰기 · 양쪽 정렬 간격 미포함, 강제 1문자 line 은 contentWidthEmu 초과 가능
+    val endCharOffset: Int,      // paragraph 안 절대 char offset (exclusive) — boundary 검출 §3.4 에서 사용
+    val leading: Long = 0L,      // 줄 간격으로 늘어난 공간 (EMU, 줄 박스 위쪽) — ILineBreaker 가 채운다
+    val startX: Long = 0L,       // 줄 시작 X (contentArea-local EMU) — §3.2.2 가로 배치가 채운다
+    val justifyGap: Long = 0L,   // 양쪽 정렬 분배 단위 사이 간격 (EMU) — §3.2.2
+    val justifyUnitStarts: List<Int> = emptyList()  // 간격이 앞에 드는 단위의 줄 안 시작 offset (0 제외)
+) {
+    val visualWidth: Long get() = width + justifyGap * justifyUnitStarts.size   // 줄이 화면에 차지하는 폭
+}
 
 data class LineSegment(
     val run: Run,
@@ -278,16 +285,37 @@ data class LineSegment(
 
 빈 paragraph 는 첫 Run(carrier)의 서식으로 측정한 높이의 빈 line 1개로 표현되며, carrier 가 없으면 `TextFormat.DOCUMENT_DEFAULT`(12pt) 기준입니다. `width = 0` / `endCharOffset = 0` 입니다 (`app/src/main/java/com/starpiece/docunote/presentation/layout/AndroidLineBreaker.kt:createEmptyParagraphLayout`). 이 측정 기준(빈 문단이 보유하는 문자 서식 carrier 와 그 승계·낙하 규칙)의 계약은 [editor Spec §20.6](/Specs/editor/docunote-editor-spec) 이 소유하며, 본 절은 그 서식으로 측정한다는 사실만 규정합니다.
 
-#### 3.2.2 Alignment / lineSpacing / indent 적용 [목표 설계]
+#### 3.2.2 Alignment / lineSpacing / indent 적용 [계약]
 
-- **alignment**: line 의 `width` 와 contentArea.width 의 차이를 기준으로 line 의 시작 X 를 산출합니다.
-  - `LEFT`: `x = 0`
-  - `CENTER`: `x = (contentArea.width - line.width) / 2`
-  - `RIGHT`: `x = contentArea.width - line.width`
-  - `JUSTIFY`: line 의 segment 사이 word-spacing 을 균등 분배 (마지막 line 은 `LEFT` 처리)
-- **lineSpacing**: `paragraph.format.lineSpacing` 배수를 lineHeight 에 적용. `lineHeight = baseHeight * lineSpacing` (배수 모델, 1.0 = 100%, 1.5 = 150%).
-- **firstLineIndent**: 첫 line 의 시작 X 에 `paragraph.format.firstLineIndent` 만큼 우측 이동.
+줄의 가로 배치(정렬 · 첫 줄 들여쓰기 · 양쪽 정렬 간격)는 **도메인 단일 산식**이 정하고 렌더러와 레이아웃 질의(caret · 시각 라인 · 상하 이웃 · 선택 · hit test · 적중 게이트)가 같은 값을 소비합니다([ADR-0264](/Decisions/ADR-0264-줄가로배치는도메인단일산식이정하고렌더와레이아웃질의가같은값을소비한다)). 줄 분할 · 높이는 `ILineBreaker`(§3.2.1)가, 가로 배치는 `LineHorizontalPlacement` 가 맡으며, 후자는 `getOrComputeLineLayout` 이 줄바꿈 직후 한 번 적용해 그 결과를 Tier 1 캐시(§12.1 — 키의 `contentHash` 가 `paragraph.format` 전체를 덮는다)에 넣습니다 — `getLineLayout`(렌더러)과 질의가 같은 생성 지점에서 배치까지 끝난 레이아웃을 받습니다.
+
+**가로 배치 산식** (줄 `i`, 문단의 마지막 줄 여부 `last`):
+
+```
+indent(i) = i == 0 이면 firstLineIndent, 아니면 0
+slack     = max(0, contentArea.width − indent(i) − line.width)
+LEFT    → startX = indent(i)
+CENTER  → startX = indent(i) + slack / 2
+RIGHT   → startX = indent(i) + slack
+JUSTIFY → startX = indent(i); last 가 아니면 justifyUnitStarts = 분배 단위 시작들(아래),
+          justifyGap = slack / justifyUnitStarts.size (정수 나눗셈 — 나머지는 버린다)
+          간격이 0 이 되면(단위 하나 · slack 0) justifyUnitStarts 를 비운다
+```
+
+- **정렬 기준 폭은 본문 폭**(`contentArea.width`, 첫 줄은 들여쓰기를 뺀 가용 폭)이다 — 문단의 가장 긴 줄 폭이 아니다. 한 줄 문단의 가운데 · 오른쪽 정렬도 본문 폭 안에서 맞춰진다.
+- **줄 끝 공백**도 `line.width` 에 들어 있어 정렬 폭에 포함되고 양쪽 정렬 분배 단위도 된다.
+- **본문보다 넓은 줄**(§3.2.1 강제 1문자)은 slack 을 0 으로 접어 들여쓰기 위치에서 시작한다 — §11.1 텍스트 extent 의 x 성분이 이 성질을 그대로 소비한다.
+- **첫 줄 들여쓰기**는 `startX` 의 항이다 — 줄바꿈기의 첫 줄 가용 폭 차감(§3.2.1)과 짝을 이룬다. 음수(내어쓰기)면 첫 줄이 본문 왼쪽 밖에서 시작하고, 그 글자는 §11.1 의 extent 가 덮는다.
+- **양쪽 정렬**은 문단의 마지막 줄을 뺀 줄의 남는 폭을 분배 단위 사이에 똑같이 나눈다. 마지막 줄 · 단위가 하나뿐인 줄 · 간격이 0 인 줄은 왼쪽 정렬과 같다. `visualWidth = width + justifyGap × 간격 수` 가 줄이 화면에 차지하는 폭이다.
+- **분배 단위**는 코드 포인트 하나에 뒤따르는 결합 코드 포인트를 붙인 것이다 — 결합 표지(Mn · Me · Mc) · ZWJ 와 그 다음 코드 포인트 · 이체 선택자(U+FE00–FE0F · U+E0100–E01EF) · 자모 중성 · 종성(U+1160–11FF · U+D7B0–D7FF) · 피부색 수정자(U+1F3FB–1F3FF) · 태그(U+E0020–E007F)가 앞 단위에 붙고, 지역 표시 기호(U+1F1E6–1F1FF)는 앞에서부터 두 개씩 한 단위다. 플랫폼 ICU 문자 경계는 쓰지 않는다(기기마다 이모지 경계가 달라질 수 있다 — 결정론).
+
+**줄 안 X 사상**: 줄 안 char offset `k` 의 contentArea-local X 는 `startX + advance(0..k) + justifyGap × (k 이하에서 시작하는 분배 단위 수)` 다 — 단위 시작에 놓인 caret 은 그 단위 앞 간격을 넘은 자리에 선다. 역사상(X → offset)은 `startX` 를 빼고, 간격 없는 줄은 segment 누적 + `breakText`(내림), 양쪽 정렬 줄은 단위마다 오른쪽 끝(`advance(0..b) + justifyGap × u`)이 X 이하인 단위 수만큼 진행한 경계다. 줄 시작 왼쪽(음수)은 줄 시작으로 착지한다. 두 사상의 단일 정의는 `LineXGeometry` 다.
+
+**lineSpacing (세로)**: `lineHeight = rawLineHeight × lineSpacing`(배수 모델, 1.0 = 100%). 늘어난 공간 `leading = max(0, lineHeight − rawLineHeight)` 은 줄 박스 **위쪽**에 두고 `baselineOffset` 이 그만큼 내려가 글자가 줄 박스 아래쪽에 붙는다(§3.2.1 표). caret 은 글자 높이 — 줄 top + `leading` 에서 줄 박스 아래 끝까지(§10.1) — 이고, 선택 사각형 · 조합 구간 표지 · hit test Y · 페이지 분할 높이는 줄 박스 전체를 쓴다([ADR-0266](/Decisions/ADR-0266-줄간격으로늘어난공간은글자위에두고caret은글자높이선택은줄박스를쓴다)). 배수 하한은 `LineSpacingPresets.MIN`(0.5)이며 1.0 미만이면 `leading` 은 0 이다.
+
 - **paragraph spacing**: `paragraph.format.spaceBefore` 와 `spaceAfter` (EMU) 를 paragraph.bounds 의 top / bottom 에 가산.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/engine/LineHorizontalPlacement.kt:place` · `app/src/main/java/com/starpiece/docunote/domain/layout/JustifyUnits.kt:unitStarts` · `app/src/main/java/com/starpiece/docunote/domain/layout/engine/PageLayoutMetrics.kt:getOrComputeLineLayout` · `app/src/main/java/com/starpiece/docunote/domain/layout/engine/LineXGeometry.kt:xInContentAt` · `app/src/main/java/com/starpiece/docunote/domain/layout/engine/LineXGeometry.kt:locateXInLine` · `app/src/main/java/com/starpiece/docunote/domain/model/LineSpacingPresets.kt:LineSpacingPresets`
 
 #### 3.2.3 Run baseline / glyph bounds 계산 [목표 설계]
 
@@ -925,25 +953,29 @@ fun resolveCaretPosition(
     //  X 입력은 effectiveLineIndex 확정 **이후**에만 그 라인 기준으로 산출한다 — X 와 Y 가 항상
     //  같은 라인에서 나오게 한다. 방어 arm(위 clamp 가 실제로 무는 형상)에서는 이 재산출이 caret
     //  을 effectiveLineIndex 줄머리로 옮기는 거동 변경이며, 그 자리에도 warn 을 남긴다.
-    val (_, xOffsetEmu) = locateOffsetInLineLayout(lineLayout, effectiveLineIndex, charOffset)
+    //  contentArea-local X — 줄 시작 X(정렬 · 첫 줄 들여쓰기) + 글자 advance + 양쪽 정렬 간격 (§3.2.2 줄 안 X 사상)
+    val xOffsetEmu = xInContentAt(targetLine, charOffset - lineLayout.lineStartCharOffset(effectiveLineIndex))
 
     //  Page-local EMU rect 산출 — entry.topYInContent 는 이 문단의 spaceBefore 를
     //  이미 가산한 값 (§3.4.1 재적용 규약)
     val contentArea = computeContentArea(displayPage.pageSettings)
+    //  caret 은 글자 높이 — 줄 간격으로 늘어난 공간(leading, 줄 박스 위쪽)을 건너뛰고 줄 박스 아래 끝까지 (§3.2.2)
+    val lineTop = contentArea.top + entry.topYInContent + lineTopOffsetInViewport
     val caretRect = RectEMU(
         left = contentArea.left + xOffsetEmu,
-        top = contentArea.top + entry.topYInContent + lineTopOffsetInViewport,
+        top = lineTop + targetLine.leading,
         width = CARET_WIDTH_EMU,
-        height = targetLine.lineHeight)
+        bottom = lineTop + targetLine.lineHeight)
 
-    return CaretPosition(displayPage.id, caretRect, targetLine.baselineOffset)
+    //  baselineOffsetEmu 는 caret rect.top 기준
+    return CaretPosition(displayPage.id, caretRect, targetLine.baselineOffset - targetLine.leading)
 ```
 
 `findParagraphLocation(document, paragraphId, charOffset, affinity)` 은 LayoutEngine 구현 안의 내부 helper 이며 (Document 의 공개 API 가 아닙니다), `(containingPermanentPage, paraIndexInPermanentPage, displayPage, effectiveAffinity)` 4-tuple 을 반환합니다. `affinity` 가 `Upstream` 이면, 이 문단의 소유 `PermanentPage` 자신의 line 격자에서 `charOffset` 이 비말단·비공 라인의 끝인지 `ParagraphLineLayout.upstreamLineIndexOrNull` 로 먼저 검사해 `effectiveAffinity` 를 정한다 — `Downstream` 요청은 이 조회 없이 즉시 `Downstream` 이다(선택 경로 비용 0 — 정규화가 fit 경계까지 정의역으로 삼는 근거는 [ADR-0107](/Decisions/ADR-0107-affinity정의역의페이지fit경계포함), 소비 시점 정규화는 [ADR-0106](/Decisions/ADR-0106-wrap경계커서affinity축도입과소비시점정규화)). `effectiveAffinity` 가 `P` 의 fit 경계(`charOffset < lastFitCharInPara`, `effectiveAffinity == Upstream` 이면 `<=`)와 자식 chain 경계(`[startCharInPara, endCharInPara)`, `Upstream` 이면 끝 포함) 양쪽의 판정 기준을 함께 정해, 이 charOffset 이 `P` 의 직접 표시 영역인지 자식 EphemeralPage viewport 인지 disambiguate 한다(I-PP4 가 자식 chain 의 인접 결합을 보장하므로 자식 후보는 최대 1개, 첫 매칭 자식이 이긴다) — 표시 슬라이스 산출(Y 배치·line 범위)은 하지 않습니다, 그 책임은 아래 `computePageTextSlice` 에 있습니다. 이 정규화 격자(소유 `PermanentPage`)가 소비 시점 렌더 격자(표시 `Page`)와 같다는 전제는 I-EP2(`EphemeralPage.kt` 관계 불변식)이며, 그 전제가 깨진 문서의 방어는 위 의사코드의 P26 이 맡습니다. 자식 chain 안의 disambiguate 는 각 자식 `EphemeralPage.flowRange` 의 원본 char 값(스냅 없음)으로 그 문단 안 구간에 대한 소속 비교로 결정하며, 어느 자식 구간에도 속하지 않는 offset(문단 끝점)은 그 문단을 cover 한 마지막 자식으로 귀속합니다 — 이 raw 구간과 §13.5 의 스냅된 `visibleLines` 가 같은 line 을 가리키는 것은 그 `flowRange` 가 소비 엔진과 같은 line 격자에서 만들어졌을 때(§3.4.2 규칙 2 의 조건절)뿐입니다. 격자가 다르면 raw 귀속과 표시 귀속이 갈릴 수 있으며, 그 처분은 소비자별 계약이 규정합니다 — `resolveVerticalNeighbor` 는 산출 offset 을 그 표시 페이지의 귀속 구간(자식이면 위 raw 구간)으로 보정하고(§13.1), caret 은 점 질의라 EMPTY 도달에서 아래 fail-loud 를 유지하며 폴백을 두지 않습니다.
 
 `computePageTextSlice` 가 반환하는 entry 는 caret 이 이미 disambiguate 한 `displayPage` 1곳을 묻는 **점 질의**입니다. 따라서 위 의사코드의 fail-loud 는 3건 — 슬라이스 null · entry 부재 · EMPTY entry 도달 — 이며, 셋 모두 정상 상태에서 발생하지 않는 불변식 위반이므로 silent fallback 대신 fail-loud 로 처리합니다. 세 번째가 앞의 둘과 같은 등급인 이유는, EMPTY entry 자체는 다른 소비자에게 정당 입력이지만(§3.4.1 · §13.5) (질의 엔진의 격자로 산출된 슬라이스에 한해) `findParagraphLocation` 이 이 문단을 이 `displayPage` 로 disambiguate 했다는 것은 그 문단의 표시 line 이 이 페이지에 있다는 뜻이라 EMPTY 도달이 곧 모순이기 때문입니다 — 빈 범위의 `.first` 는 예외 없이 1(`IntRange.EMPTY` = `1..0`)을 돌려주므로, 끊지 않으면 caret 이 조용히 오배치됩니다. **`effectiveAffinity` 정규화가 참인 경로에서는 이 EMPTY 도달이 구조적으로 불가능합니다** — fit·자식 chain 두 술어의 `inclusiveEnd` 가 같은 `effectiveAffinity` 에서 파생되므로, disambiguate 된 entry 는 경계 라인을 항상 가시 범위에 포함합니다. 격자가 갈린 경우(정규화가 거짓으로 되돌아가는 경우)의 EMPTY 도달은 모순이 아니라 발산의 증상이며, 그래도 폴백 대신 fail-loud 를 유지합니다(조용한 오배치가 더 나쁩니다). §10.2 의 selection 경로(`resolveSelectionBounds`)가 entry 부재·EMPTY 를 "해당 displayPage skip" 으로 처리하는 것과 다른 이유는, selection 은 여러 displayPage 를 순회하는 **반복 질의**라 부재가 정상 입력이기 때문입니다.
 
-`locateOffsetInLineLayout` 은 대상 line 안의 segment 들을 순회하면서 segment 의 누적 폭 + segment 안의 부분 폭 (`textMeasurement.measureTextWidth(format, text, segStart, charOffsetInSeg)`) 으로 X 좌표 산출 — line 인덱스는 위에서 이미 확정된 `effectiveLineIndex` 를 그대로 받으며 재산출하지 않습니다.
+`xInContentAt` 은 §3.2.2 의 줄 안 X 사상이다 — 대상 line 의 `startX` 에 segment 누적 폭 + segment 안 부분 폭(`textMeasurement.measureTextWidth(format, text, segStart, charOffsetInSeg)`)과 양쪽 정렬 간격(그 offset 이하에서 시작하는 분배 단위 수 × `justifyGap`)을 더한다. line 인덱스는 위에서 이미 확정된 `effectiveLineIndex` 를 그대로 받으며 재산출하지 않습니다. 빈 paragraph 의 caret X 는 그 줄의 시작 X(가운데 정렬이면 본문 가운데)다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/engine/CaretQueries.kt:resolveCaretPosition`
 
@@ -1044,11 +1076,14 @@ fun computeTextExtentPageLocal(
     val visible = slice.entries.filter { !it.visibleLines.isEmpty() }
     if visible.isEmpty()
         return null                       //  게이트는 contentArea 만으로 판정
+    //  x 성분 — 가시 줄(entry.visibleLines)마다 줄 상자 [startX, startX + visualWidth) 의 합집합 (§3.2.2 가로 배치)
+    val boxes = visible.flatMap { entry ->
+        val layout = getOrComputeLineLayout(ownerParagraphs[entry.paraIndex], contentWidthEmu)
+        entry.visibleLines.map { layout.lines[it] } }
     return RectEMU(
-        left   = contentArea.left,
+        left   = contentArea.left + min(boxes.map { it.startX }),
         top    = contentArea.top  + min(visible.map { it.topYInContent }),
-        right  = contentArea.left + max(visible.map {
-                     getOrComputeLineLayout(ownerParagraphs[it.paraIndex], contentWidthEmu).maxLineWidth }),
+        right  = contentArea.left + max(boxes.map { it.startX + it.visualWidth }),
         bottom = contentArea.top  + max(visible.map { it.topYInContent + it.partialHeight }))
 ```
 
@@ -1056,12 +1091,12 @@ fun computeTextExtentPageLocal(
 
 - **`∩ page bounds`** — `PageSize.toRectEMU()`(page-local `(0, 0, W, H)`) 한 산식이며, 렌더의 텍스트 clip 이 같은 값을 소비합니다. `RectEMU.contains` 는 반열림이라 글리프 advance 박스 `[x₀, x₀ + adv)` 의 마지막 EMU 열(`x = right − 1`)은 안, `x = right` 는 밖입니다 — advance 박스와 정확히 같은 의미론입니다. 이 항은 호출측(presentation)이 x 를 페이지 폭 안으로 clamp 하는지에 의존하지 않습니다 — 도메인 계약은 page-local 좌표 자체로 판정합니다.
 - **y 성분** — 슬라이스가 이미 싣는 `topYInContent` · `partialHeight` 에서만 나옵니다. `top = contentArea.top + min(topYInContent)` 인 이유는 `spaceBefore < 0` 인 문단(로드 문서에서만 도달 — `ParagraphFormat` 은 음수를 거부하지 않는다)에서 첫 entry 의 top 이 음수가 되어 텍스트가 상 여백에 그려질 때 그 자리가 찍히게 하려는 것입니다. 정상 문서는 `topYInContent ≥ 0` 이라 `top ≥ contentArea.top` 이고 관측 불변입니다.
-- **x 성분 — 문단 전체 `maxLineWidth`** — extent 의 `right` 는 그 페이지에 **가시인** line 의 폭 최댓값이 아니라 비-EMPTY entry 문단들의 **전 line** 폭 최댓값(`ParagraphLineLayout.maxLineWidth`, §3.2.1)입니다. 근거는 정렬 안전입니다 — 문단 정렬 기준 폭이 이 값이라(CENTER / RIGHT 의 line 시작 X 를 이 폭 안에서 계산 — §3.2.2) 글리프 advance 박스가 `[contentArea.left, contentArea.left + maxLineWidth)` 밖으로 나가지 않는 것은 이 값일 때만 보장됩니다. RIGHT 정렬에서는 모든 line 의 우단이 `left + maxLineWidth` 로 같으므로 이 값은 보수적 상계이지 임의 확장이 아닙니다. **편차의 크기와 귀결**: 문단이 페이지를 걸치고 **그 문단의 최대 폭 line 이 다른 페이지에 있을 때만** 게이트가 이 페이지에 보이는 텍스트보다 넓어집니다 — 그만큼 이 페이지의 여백 띠가 x 축에서 잠식됩니다. 모든 line 폭이 `contentWidthEmu` 안에 드는 문서에서는 extent ⊆ contentArea 라 관측 차이가 **0** 이고, 차이가 관측되는 유일한 구성인 강제 1문자에서는 line 마다 1 글자라 편차 상한이 **한 글리프 advance 차**입니다. 대안(가시 line 마다 정렬 기준 우단 `lineStartX + line.width` 의 최댓값)은 "그 페이지" 정의역을 정확히 지키지만 정렬 오프셋 산식을 렌더 층과 도메인 층 두 곳에 복제해야 하므로 두지 않습니다. 이 성분은 extent 의 **경계**에만 관여합니다 — 게이트 통과 뒤 x 를 char offset 으로 바꾸는 in-line 매핑(segment 폭 누적)은 정렬 오프셋을 모르며, 그 성질은 게이트와 무관하게 같습니다.
+- **x 성분 — 가시 줄 상자의 합집합** — extent 의 `left` · `right` 는 그 페이지 비-EMPTY entry 의 **가시 줄**(`entry.visibleLines`)마다 줄 상자 `[contentArea.left + startX, contentArea.left + startX + visualWidth)` 의 최소 · 최대다(§3.2.2 가로 배치 — 정렬 · 첫 줄 들여쓰기 · 양쪽 정렬 간격). 줄 상자는 렌더러가 글자를 그리는 배치와 같은 값이라, 정렬 · 들여쓰기와 무관하게 본문 밖으로 그려진 글자(강제 1문자 줄의 오른쪽, 내어쓰기 첫 줄의 왼쪽 여백)가 게이트 안에 들고 그 페이지에 보이지 않는 줄의 폭만큼 여백이 잠식되지 않는다. 들여쓰기 0 · 왼쪽 정렬 문단만 있는 페이지에서는 `left = contentArea.left` 이고, 모든 line 폭이 `contentWidthEmu` 안에 드는 문서에서는 extent ⊆ contentArea 라 관측 차이가 없다 — 차이는 여백 띠에서만 관측된다(게이트 = contentArea ∪ extent). 결정 근거는 [ADR-0265](/Decisions/ADR-0265-적중게이트의텍스트extent는그페이지가시줄상자의합집합이다) 가 소유한다(이전 산식 — 문단 전체 최대 줄 폭 — 의 기각 사유였던 정렬 산식 두 층 복제는 §3.2.2 의 단일 산식으로 사라졌다). 이 성분은 extent 의 **경계**에만 관여한다 — 게이트 통과 뒤 x 를 char offset 으로 바꾸는 매핑은 §3.2.2 의 줄 안 X 역사상이다.
 - **강제 1문자 폭 계약 의존** — x 성분은 `ILineBreaker` 가 강제 1문자 line 의 `width` 를 `contentWidthEmu` 로 접지 않는다는 §3.2.1 의 계약 위에서만 페이지 경계까지 닿습니다. 그 계약이 깨지면 게이트의 x 성분은 `contentWidthEmu` 로 조용히 회귀합니다.
 - **게이트 통과 뒤의 산술은 무변경** — `yInContent ≥ contentArea.height` 인 점은 강제된 줄의 entry 스캔(`y < topYInContent + partialHeight`)에 안착하고, `xInContent ≥ contentWidthEmu` 인 점은 segment 누적 폭 안에서 char offset 을 내거나 마지막 segment 끝으로 clamp 됩니다. offset 의미론은 그대로이며, 산출 `TextHitResult.affinity` 가 라인 폭 초과 arm(마지막 segment 끝으로 clamp 되는 경로)에서만 `CursorAffinity.Upstream` 을 싣습니다(그 산출 offset 이 비말단 라인의 `endCharOffset` 과 같아지기 때문 — §13.1 `hitTestText`). 이 arm 은 이 게이트 확장에 딸린 경로가 아닙니다 — `contentArea` 안에서 wrap 된 줄의 끝 여백을 탭해 X 가 그 줄 폭을 넘을 때도 같은 arm 이며, 그것이 줄 끝 탭이 그 줄에 caret 을 남기는 통로입니다.
 - **산출 위치** — 텍스트 extent 는 `PageTextSlice` 의 필드가 아니라 `hitTestText` 안의 helper 가 슬라이스 + line layout 에서 산출합니다(extent 의 유일 소비처가 이 게이트다). `computePageTextSlice` 가 entry 마다 이미 Tier 1(§12.1)을 채운 직후 같은 키로 다시 읽으므로 조회는 warm hit 이 구성상 보장됩니다 — O(entries) 해시 조회이며 줄바꿈 재산출은 없습니다. 탭·long-press 경로 한정이며 매 프레임 렌더 경로에는 없습니다.
 
-`hitTestInLineLayout` 은 line 의 baselineOffset 을 기준으로 Y hit line 산출 후 line.segments 를 순회하면서 segment 의 누적 폭 안에 X 가 들어가는 segment 식별, 그 segment 안에서 `textMeasurement.breakText(...)` 로 charOffset 산출. non-null 반환이므로 clamp arm 의 재호출도 non-null 을 낳습니다.
+`hitTestInLineLayout` 은 Y 로 hit line 을 산출한 뒤 §3.2.2 의 줄 안 X 역사상(`LineXGeometry.locateXInLine` — 줄 시작 X 를 빼고, 간격 없는 줄은 segment 누적 + `textMeasurement.breakText(...)`, 양쪽 정렬 줄은 분배 단위 순회)으로 charOffset 을 산출합니다. non-null 반환이므로 clamp arm 의 재호출도 non-null 을 낳습니다.
 
 **clamp 의 적용 범위와 여백 정책**: clamp 는 적중 게이트를 통과한 이후에만 도달합니다 — 텍스트 extent 밖 여백 탭과 페이지 밖 탭은 그 검사에서 이미 걸러져 null 을 반환합니다. 즉 clamp 는 **게이트 전역**에 적용되며(contentArea 전역 — 빈 페이지의 유일 line 아래 포함, 텍스트 보유 paragraph 뒤 하단 여백 포함), 텍스트 extent 밖 여백에는 적용되지 않습니다. clamp arm 에 실제로 도달하는 지점은 contentArea 안이면서 모든 비-EMPTY entry 의 하단(`topYInContent + partialHeight`)보다 아래인 지점뿐입니다 — 텍스트 extent 의 `bottom` 이 바로 그 최댓값이므로, contentArea 밖에서 extent 항으로 게이트를 통과한 점은 언제나 entry 스캔 안에서 hit 합니다. `EphemeralPage` 의 clamp 결과도 그 슬라이스의 가시 line 범위 안으로 상한됩니다 — 슬라이스의 char range 로부터 산출한 가시 line 범위(`lineRangeStart..lineRangeEnd`)를 clamp 재호출에 그대로 전달하기 때문입니다(paragraph 슬라이스 경계만으로는 마지막 paragraph 가 중간에서 끊기는 일반 케이스를 상한하지 못합니다). 따라서 clamp 는 "마지막 가시 line 을 같은 X 로 직접 탭한 결과"와 정의상 동일한 결과를 내며 새 offset 의미론을 도입하지 않습니다.
 
@@ -1069,7 +1104,7 @@ fun computeTextExtentPageLocal(
 
 `computePageTextSlice` 가 반환하는 entry 는 렌더([Renderer Spec](/Specs/renderer/docunote-renderer-spec) §3.3·§4.2)와 §10.1 의 caret 질의가 공유하는 같은 산출물입니다 — hit-test·렌더·caret 세 소비자 사이에 절단·Y 배치가 어긋날 수 없습니다 ([ADR-0036](/Decisions/ADR-0036-페이지표시슬라이스단일생산자계약)).
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/engine/TextHitTester.kt:hitTestText` · `app/src/main/java/com/starpiece/docunote/domain/layout/engine/TextHitTester.kt:computeTextExtentPageLocal` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:maxLineWidth` · `app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt:toRectEMU`
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/engine/TextHitTester.kt:hitTestText` · `app/src/main/java/com/starpiece/docunote/domain/layout/engine/TextHitTester.kt:computeTextExtentPageLocal` · `app/src/main/java/com/starpiece/docunote/domain/layout/engine/LineXGeometry.kt:locateXInLine` · `app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt:toRectEMU`
 
 ### 11.2 (PageId, PointEMU) → PageElement (overlays, 합성 순서 역순) [목표 설계]
 
@@ -1192,7 +1227,8 @@ interface PageTextLayout {
 
     /**
      * Paragraph 의 line layout 조회 (캐시된 값 우선, 없으면 새로 계산).
-     * Renderer 가 paragraph 그릴 때 호출.
+     * Renderer 가 paragraph 그릴 때 호출. 반환 줄에는 가로 배치(startX · justifyGap · justifyUnitStarts
+     * — §3.2.2)가 채워져 있다 — 렌더러는 정렬 산식을 갖지 않고 이 값을 그린다.
      */
     fun getLineLayout(
         document: Document,
@@ -1217,7 +1253,7 @@ interface TextGeometryQuery : PageTextLayout {
 
     /**
      * (paragraphId, charOffset) 이 놓인 시각 라인 (wrap 라인) 의 사실 — 시작 offset · 그 라인 위
-     * 마지막 caret offset · contentArea-local caret X (xInContent 좌표계 성립 전제는
+     * 마지막 caret offset · contentArea-local caret X (xInContent 는 가로 배치를 포함한 시각 열 —
      * VisualLineBounds 참조). 표시 페이지 정체는 싣지 않는다 (§10.1 이 권위). 경계 offset (비말단
      * 라인의 endCharOffset) 의 귀속은 affinity 가 정한다 — Downstream 이면
      * `ParagraphLineLayout.findLineIndexForOffset` 과 같이 다음 라인, Upstream 이고 그 경계가
@@ -1245,9 +1281,9 @@ interface TextGeometryQuery : PageTextLayout {
      * non-EMPTY entry 의 visibleLines 이며, 현재 표시 페이지 안에서 찾지 못하면 Document.pages
      * 순서로 표시 페이지를 ±1 전진한다 — 부모↔자식 EphemeralPage 경계와 PermanentPage (흐름)
      * 경계를 모두 넘는다. 문서 끝까지 후보가 없을 때만 null (그 방향으로 시각 라인 없음).
-     * goalXInContent 는 contentArea-local EMU 이며 페이지가 바뀌어도 그대로 적용된다. 산출
-     * charOffset 은 [lineStartCharOffset, lineEndCaretOffset] 안이다 — goalXInContent 가 대상
-     * 라인 width 이상이면 lineEndCaretOffset(말단·비말단을 가리지 않는 그 라인의 endCharOffset
+     * goalXInContent 는 contentArea-local EMU 의 시각 열(가로 배치 포함)이며 페이지가 바뀌어도 그대로
+     * 적용된다. 산출 charOffset 은 [lineStartCharOffset, lineEndCaretOffset] 안이다 — goalXInContent 가
+     * 대상 라인이 화면에 끝나는 X(startX + visualWidth) 이상이면 lineEndCaretOffset(말단·비말단을 가리지 않는 그 라인의 endCharOffset
      * 그대로 — I-EE8), 아니면 hitTestText 와 같은 X→offset 산식 (floor). 착지 커서의 affinity 는
      * 그 (line, offset) 쌍을 `ParagraphLineLayout.affinityForLine` 으로 재압축한 값이다. 산출
      * offset 이 후보 라인의 표시 페이지로 귀속되지 않으면(resolveCaretPosition 의 문단 위치 해상이
@@ -1431,10 +1467,9 @@ enum class VerticalDirection { Up, Down }
 /**
  * (paragraphId, charOffset) 이 놓인 시각 라인 (wrap 라인) 의 사실 — locateVisualLine 의 반환 타입.
  * 표시 페이지 식별자를 싣지 않는다 — 페이지 정체의 권위는 resolveCaretPosition 하나다.
- * xInContent 는 contentArea-local EMU 다 — 현행 렌더가 모든 문단·라인을 contentArea 왼쪽 끝에서
- * 시작하기 때문에 line 시작 기준 X 가 곧 contentArea-local X 다 (정렬(JUSTIFY 등)·첫 줄 들여쓰기가
- * X 오프셋으로 렌더되는 기능이 도입되면 이 전제와 resolveVerticalNeighbor 의 goal X 역매핑을 함께
- * 재검토해야 한다).
+ * xInContent 는 contentArea-local EMU 의 시각 열이다 — 줄의 가로 배치(정렬 오프셋 · 첫 줄 들여쓰기 ·
+ * 양쪽 정렬 간격, §3.2.2)를 포함한 caret X 와 같은 값이라, 이 값을 goal X 로 받는 resolveVerticalNeighbor
+ * 는 정렬이 다른 줄 사이에서도 화면상 같은 세로 열로 이동한다.
  */
 data class VisualLineBounds(
     val paragraphId: ParagraphId,
@@ -1564,7 +1599,7 @@ interface ILineBreaker {
 | `promote(document, ephemeralPageId, newOverlay)` | `LayoutEngine` | 격상 commit-or-throw, `newOverlay` 는 선택 인자(null 이면 overlay 없는 순수 구조 격상) (§7.2) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:promote` |
 | `resolveCaretPosition(document, paragraphId, charOffset, affinity)` | `TextGeometryQuery` | caret 의 (PageId, RectEMU, baseline) 산출 — `affinity` 는 wrap·페이지 fit 경계에서 앞/다음 라인 중 어느 쪽을 겨냥하는지의 힌트이며 기본값 없음 — 호출부의 명시 배선을 컴파일이 강제한다 (§10.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveCaretPosition` |
 | `resolveSelectionBounds(document, start…, end…)` | `TextGeometryQuery` | selection 의 PageId 별 RectEMU fragment list (§10.2) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveSelectionBounds` |
-| `hitTestText(document, pageId, pointPageLocal)` | `TextGeometryQuery` | Page-local 좌표 → paragraph / line / segment / charOffset — 적중 게이트는 `contentArea ∪ (텍스트 extent ∩ page bounds)` 이며(텍스트 extent 의 x 성분은 그 페이지 비-EMPTY entry 문단들의 `maxLineWidth` 최댓값 — 가시 line 이 아니라 문단 전체 기준), 정상 경로에서 게이트 안은 라인 아래 clamp 로 non-null. null 은 게이트 밖(텍스트 extent 밖 여백 · 페이지 밖) · Page 미발견 · orphan · 가시 line 0 · 슬라이스 owner 재해석 실패(프로그래밍 오류 — 유효 Document 에서 도달 불가). 게이트의 extent 항이 슬라이스에서 산출되므로 슬라이스·owner 해석이 게이트보다 앞이다 — 여백 탭도 그 비용을 먼저 지불한다(탭·long-press 경로 한정) (§11.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestText` |
+| `hitTestText(document, pageId, pointPageLocal)` | `TextGeometryQuery` | Page-local 좌표 → paragraph / line / segment / charOffset — 적중 게이트는 `contentArea ∪ (텍스트 extent ∩ page bounds)` 이며(텍스트 extent 의 x 성분은 그 페이지 가시 줄 상자 `[startX, startX + visualWidth)` 의 합집합), 정상 경로에서 게이트 안은 라인 아래 clamp 로 non-null. null 은 게이트 밖(텍스트 extent 밖 여백 · 페이지 밖) · Page 미발견 · orphan · 가시 line 0 · 슬라이스 owner 재해석 실패(프로그래밍 오류 — 유효 Document 에서 도달 불가). 게이트의 extent 항이 슬라이스에서 산출되므로 슬라이스·owner 해석이 게이트보다 앞이다 — 여백 탭도 그 비용을 먼저 지불한다(탭·long-press 경로 한정) (§11.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestText` |
 | `computePageTextSlice(document, pageId)` | `PageTextLayout` | [PageId] 가 표시하는 문단별 `visibleLines`(line 범위)·`topYInContent`(배치 Y, `spaceBefore` 가산 후)·`partialHeight`(부분 높이)를 [PageTextSlice] 로 반환 — 렌더 / hit-test(§11.1) / caret·selection(§10.1) 이 공유하는 표시 슬라이스의 단일 생산자. `PermanentPage` 는 fit 경계(`lastFitParaIndex`/`lastFitCharInPara`)까지, `EphemeralPage` 는 자기 `flowRange` 가 가리키는 구간을 **소비 엔진의 line 격자로 스냅한** 구간까지 절단한다 — `flowRange` 는 표시 경계의 정본이 아니라 이 스냅의 입력일 뿐이다 ([ADR-0038](/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅)). 부모 fit 경계는 자기 검증된 metric(§3.4.2 규칙 3)이며, 부모↔첫 자식 이음매의 line 수준 보존은 I-LE3(§3.4.2 규칙 2)가 규정하고, 첫 자식 산출 시 불일치는 warning 으로 채록된다(§3.4.2 규칙 4). 스냅은 `ParagraphLineLayout.findLineBoundaryIndex`(§3.4.1 — "endCharOffset ≤ charOffset 인 line 수") 를 부모 end/자식 start 양쪽에 적용해 유도하며, 저장된 `flowRange` char 경계가 소비 격자 line 의 **내부**에 떨어지는 경우(교차 엔진 발산 또는 legacy 퇴화 경계) 그 line 은 자식 쪽에만 온전히 실리고 부모는 그 앞에서 절단된다 — 이중 렌더·결락 없이 서로소+합집합이 구성상 성립한다. `spaceBefore` 는 각 문단의 첫 표시 entry 진입 시 재소비한다(§3.4.1 재적용 규약). `lines.isEmpty()` 문단이거나 스냅 절단으로 이 격자에서 표시할 line 이 하나도 남지 않는 문단은 `visibleLines = IntRange.EMPTY` / `partialHeight = 0` 이며 `spaceBefore` · `spaceAfter` 를 소비하지 않는다 — `lines.isEmpty()` 원인에서는 fit 산식(§3.4)이 같은 문단의 `spaceBefore` · `spaceAfter` 를 모두 가산하므로 두 산출이 어긋나며(§3.4.1 의 의도된 비대칭), 스냅 절단이 말미 경계로 떨어지는 원인에서는 fit 도 어느 것도 소비하지 않아 대칭이다(§3.4.2 규칙 1). 이 spacing 축은 line 배정 보존(I-LE3 — §3.4.2 규칙 2)과 별개 축이다. 소비자는 `EMPTY` entry 를 정당 입력으로 처리해야 한다 — 렌더는 `renderParagraph` 진입 즉시 return([renderer Spec](/Specs/renderer/docunote-renderer-spec) §4.2.1·§5.1 — Renderer 층에 EMPTY 전용 분기는 없다), hit-test 는 그 entry 를 명시적으로 건너뛰고(§11.1), caret 질의는 도달 시 fail-loud, selection 은 그 displayPage 를 skip 한다. null 은 default body / Page 미발견 / EphemeralPage orphan (부모 lookup 실패). PermanentPage 의 fit 경계가 metric cache miss 상태면 `ensurePageBoundaryMetric` 경유 동기 재산출을 유발할 수 있다 (§12.3) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:computePageTextSlice` |
 | `hitTestOverlay(document, pageId, pointPageLocal, isCandidate)` | `LayoutEngine` | Page-local 좌표 → 합성 순서의 역순에서 후보 술어를 만족하는 최상위 overlay element — 후보가 아닌 element 는 건너뛰어 가림막이 되지 않으며, 술어 인자에는 기본값이 없다 (§11.2) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestOverlay` |
 | `measureRunsWidth(runs)` | `TextGeometryQuery` | run 열의 advance 폭 합(EMU) — 본 엔진의 측정 권위(`ITextMeasurement` — 측정 정준 DPI · 선형 advance)에 위임하며 신규 산식이 없다. 줄바꿈·wrap 을 고려하지 않는 단순 합이라 호출측이 본문 폭 상한으로 clamp 하는 것을 전제한다. 빈 list 는 `0` 이고 default body 도 `0` 이다(§13.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:measureRunsWidth` |
@@ -1637,7 +1672,7 @@ interface ILineBreaker {
 | cascading (연쇄) | 자동 생성 / 소멸 / reflow 가 한 PermanentPage 의 자식 chain 안에서 boundary 수렴까지 반복되는 것. 다른 PermanentPage 로 전파되지 않는다 | `app/src/main/java/com/starpiece/docunote/domain/layout/engine/FlowPagination.kt:applyTextFlowChange` |
 | 격상 (Promotion) | EphemeralPage 가 PermanentPage 로 전환되는 것. PageId 는 승계된다 (§7) | `app/src/main/java/com/starpiece/docunote/domain/layout/engine/PagePromotion.kt:promote` |
 | staged Document | atomic 연산이 함수 local 에 빌드하는 후보 `Document`. 검증을 통과할 때만 반환되며, 실패 시 입력 Document 가 그대로 남는다 (§7.2) | `app/src/main/java/com/starpiece/docunote/domain/layout/engine/PagePromotion.kt:promote` |
-| lineLayout | 한 paragraph 의 줄 분할 결과 (`lines` + `totalHeight`) 와 파생 `maxLineWidth`(`lines` 의 `width` 최댓값, 빈 `lines` 는 0) — 문단 정렬 기준 폭과 적중 게이트 x 성분(§11.1)의 단일 정의이며 강제 1문자 line 에서는 `contentWidthEmu` 를 넘을 수 있다 (§3.2.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:ParagraphLineLayout` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:maxLineWidth` |
+| lineLayout | 한 paragraph 의 줄 분할 결과 (`lines` + `totalHeight`) — 줄마다 높이 · `leading`(§3.2.1)과 가로 배치(`startX` · `justifyGap` · `justifyUnitStarts`, §3.2.2)를 싣는다. 강제 1문자 line 의 `width` 는 `contentWidthEmu` 를 넘을 수 있다 (§3.2.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:ParagraphLineLayout` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:LineInfo` |
 | segment | 한 줄 안의 Run 조각. Run 이 줄 경계에서 분할될 수 있으므로 `(run, startOffset, endOffset, widthEMU)` 로 표현한다 | `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:LineSegment` |
 | boundary metric | PageId 별 캐시 값 — 산출 원본 flow 참조로 자기 검증 (§12.3) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/PageBoundaryMetric.kt:PageBoundaryMetric` |
 | 페이지 표시 슬라이스 | 한 Page 가 표시하는 텍스트의 문단별 line 범위·배치 Y·부분 높이 — 렌더 / hit-test / caret·selection 이 공유하는 단일 생산자의 반환값 (§13.5) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/PageTextSlice.kt:PageTextSlice` |
@@ -1650,7 +1685,10 @@ interface ILineBreaker {
 | 시각 라인 이웃 | `resolveVerticalNeighbor` 가 찾는, 현재 시각 라인의 위/아래에 인접한 시각 라인 — 표시 슬라이스 순회로 문단 경계·페이지 경계(부모↔자식 EphemeralPage·PermanentPage 흐름)를 모두 내부 횡단해 찾는다. 문서 끝에서만 이웃이 없다 (§13.1). 산출 offset 은 표시 페이지 정합을 위해 후보 라인 안에서 보정될 수 있다(§13.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveVerticalNeighbor` |
 | wrap 경계 caret 상한 | 시각 라인 위에 그려지는 마지막 caret offset — 말단·비말단을 가리지 않고 그 라인의 `endCharOffset` 그대로다(하한은 `lineStartCharOffset`). 비말단 라인의 그 자리는 `Cursor.affinity = Upstream` 으로 표현된다. 규칙의 정의는 [Editor Spec](/Specs/editor/docunote-editor-spec) §23.4 `I-EE8` 이 소유하며, 본 모듈은 그 코드 정의처(`ParagraphLineLayout.lineEndCaretOffset`)를 제공하고 수직 이동 착지 offset 을 이 상한으로 clamp 한다 (§13.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:lineEndCaretOffset` |
 | 경계 offset | 비말단 시각 라인의 `endCharOffset` — 그 라인의 끝이면서 다음 라인의 시작인 정수. `affinity` 가 이 두 시각 자리 중 어느 쪽으로 그릴지를 가른다(§13.1). 다음 문자를 하나도 담지 않는 0자 라인은 그 자체가 앞 줄이 될 수 없어 후보에서 제외되므로, 앞에 0자 라인만 있는 offset 은 경계 offset 이 아니다 | `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:upstreamLineIndexOrNull` |
-| 텍스트 extent (적중) | 한 Page 의 표시 슬라이스가 실제로 그리는 텍스트의 page-local bounding box — `left = contentArea.left` · `top = contentArea.top + min(topYInContent)` · `right = contentArea.left + max(문단 maxLineWidth)` · `bottom = contentArea.top + max(topYInContent + partialHeight)`, 비-EMPTY entry 전수 기준(없으면 부재). x 성분은 그 페이지 가시 line 이 아니라 문단 전체의 line 폭 최댓값이다 (§11.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/engine/TextHitTester.kt:computeTextExtentPageLocal` |
+| 텍스트 extent (적중) | 한 Page 의 표시 슬라이스가 실제로 그리는 텍스트의 page-local bounding box — x 는 가시 줄 상자 `[contentArea.left + startX, + visualWidth)` 의 합집합 · `top = contentArea.top + min(topYInContent)` · `bottom = contentArea.top + max(topYInContent + partialHeight)`, 비-EMPTY entry 전수 기준(없으면 부재) (§11.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/engine/TextHitTester.kt:computeTextExtentPageLocal` |
+| 줄 시작 X | 줄의 첫 글자가 시작하는 contentArea-local X — 첫 줄 들여쓰기와 정렬 오프셋(본문 폭 기준)의 합 (§3.2.2) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:LineInfo` |
+| 분배 단위 · 양쪽 정렬 간격 | 양쪽 정렬이 남는 폭을 나눠 넣는 글자 단위(코드 포인트 + 뒤따르는 결합 코드 포인트)와 그 사이 간격(EMU) — 문단의 마지막 줄에는 두지 않는다 (§3.2.2) | `app/src/main/java/com/starpiece/docunote/domain/layout/JustifyUnits.kt:JustifyUnits` |
+| leading | 줄 간격 배수로 늘어난 공간 — 줄 박스 위쪽에 두어 글자가 줄 박스 아래쪽에 붙고 caret 은 그 아래 글자 높이만 쓴다 (§3.2.1 · §3.2.2) | `app/src/main/java/com/starpiece/docunote/presentation/layout/AndroidLineBreaker.kt:finishLine` |
 | 적중 게이트 | `hitTestText` 가 텍스트 해상을 시도하는 정의역 — `contentArea ∪ (텍스트 extent ∩ page bounds)`. 게이트 밖(텍스트가 없는 여백 띠 · 페이지 밖)은 null 이고, 게이트 안은 entry 직접 hit 또는 라인 아래 clamp 로 non-null 이다. page bounds 는 렌더의 텍스트 clip 과 같은 산식 `PageSize.toRectEMU()` 다 (§11.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/engine/TextHitTester.kt:hitTestText` |
 | 측정 정준 DPI | `ITextMeasurement` 구현이 폭·경계를 재는 Paint 격자의 DPI (72) — 기기 · 매체와 무관하게 고정된 값이며, 픽셀 변환에 쓰는 매체(래스터) DPI 와 역할이 다르다. 정의 정본은 [Overview](/Overview) §5.6 (§3.4.2 규칙 5) | `app/src/main/java/com/starpiece/docunote/presentation/layout/CanonicalLayoutDpi.kt:CanonicalLayoutDpi` |
 | 주 제약 | 리사이즈·crop 의 벽 따라 미끄러짐에서 멈출 성분을 정하는 기준이 되는 페이지 변 — 벽에 처음 닿은 프레임에 넘친 페이지 변 가운데 초과량이 가장 큰 변으로 고르고, 접촉이 이어지는 동안 유지한다 (§19.3) | `app/src/main/java/com/starpiece/docunote/domain/layout/WallSlide.kt:WallSlide` |
@@ -1692,7 +1730,7 @@ interface ILineBreaker {
 | [ADR-0089](/Decisions/ADR-0089-페이지방향의실효치수저장모델채택) | 페이지 방향의 실효 치수 저장 모델 채택 — 방향 필드 폐지와 파생 술어 강등 | §1.4·§3.1 의 `contentArea` 산출이 `pageSettings.pageSize` 를 실효 치수 그대로 소비하는 근거 — 방향이 모델 필드가 아니라 치수 대소의 파생이므로 산출 앞에 swap 단계가 존재하지 않는다 |
 | [ADR-0096](/Decisions/ADR-0096-퇴화구성의강제1줄진행채택) | 퇴화 구성의 강제 1줄 진행 채택 — "미지원" 규정의 계약 전환과 페이지 수 무상한 수용 | §3.4 의 강제 1줄 배치 계약과 §11.1 의 캡처 부재 방어 분기 재규정의 근거 — 빈 fit 범위와 contentArea 안 `null` 적중을 전제하던 소비자 계약이 이 결정으로 소멸하고, 페이지 수가 줄 수에 비례하며 상한이 없다는 귀결을 수용한다. 강제된 줄의 가시 범위와 적중 clamp 의 정의역(Decision Outcome 2항)은 [ADR-0102](/Decisions/ADR-0102-강제1줄1문자의페이지경계가시성과적중게이트확장) 가 부분 대체한다 |
 | [ADR-0101](/Decisions/ADR-0101-용지치수와여백의제품실용범위채택) | 용지 치수와 여백의 제품 실용 범위 채택 — 본문 20 mm 양축 보장과 UI 강제 / 모델 무강제 비대칭 | §3.4 의 퇴화 구성 도달 경로가 폰트 축과 로드 경로 둘로 규정되는 근거이자, 엔진이 상류 UI 의 좁힘에 의존하지 않는다는 계약 무변경 명시의 근거 — 상류 좁힘일 뿐이므로 [ADR-0096](/Decisions/ADR-0096-퇴화구성의강제1줄진행채택) 의 강제 1줄 계약은 대체되지 않는다. 화면 입력 범위의 수치 자체(Decision Outcome 1항)는 [ADR-0103](/Decisions/ADR-0103-용지치수범위재설정과프리셋적용값사전고지) 이 재설정한다 |
-| [ADR-0102](/Decisions/ADR-0102-강제1줄1문자의페이지경계가시성과적중게이트확장) | 강제 1줄·1문자의 페이지 경계 가시성 — 텍스트 clip 의 page bounds 확장과 적중 게이트의 텍스트 extent 확장 | §3.4 의 강제 배치 line 이 페이지 경계까지 보인다는 거동 문면, §11.1 의 적중 게이트 `contentArea ∪ (텍스트 extent ∩ page bounds)` · 텍스트 extent 산출 · x 성분을 가시 line 이 아닌 문단 전체 `maxLineWidth` 로 잡은 편차와 귀결, §3.2.1 의 강제 1문자 `width` 계약(게이트가 그 값을 소비하므로 구현 사실에서 계약으로 승격)의 결정 근거 — 렌더의 텍스트 clip([renderer Spec](/Specs/renderer/docunote-renderer-spec) §3.3)과 게이트의 `∩ page bounds` 항이 page bounds 산식 하나(`PageSize.toRectEMU()`)를 공유하며, 텍스트가 없는 여백 띠는 계속 미해상으로 남긴다. [ADR-0096](/Decisions/ADR-0096-퇴화구성의강제1줄진행채택) 의 Decision Outcome 2항을 부분 대체한다 |
+| [ADR-0102](/Decisions/ADR-0102-강제1줄1문자의페이지경계가시성과적중게이트확장) | 강제 1줄·1문자의 페이지 경계 가시성 — 텍스트 clip 의 page bounds 확장과 적중 게이트의 텍스트 extent 확장 | §3.4 의 강제 배치 line 이 페이지 경계까지 보인다는 거동 문면, §11.1 의 적중 게이트 `contentArea ∪ (텍스트 extent ∩ page bounds)` · 텍스트 extent 산출 · x 성분 산식(4항 — [ADR-0265](/Decisions/ADR-0265-적중게이트의텍스트extent는그페이지가시줄상자의합집합이다) 가 가시 줄 상자 합집합으로 부분 대체), §3.2.1 의 강제 1문자 `width` 계약(게이트가 그 값을 소비하므로 구현 사실에서 계약으로 승격)의 결정 근거 — 렌더의 텍스트 clip([renderer Spec](/Specs/renderer/docunote-renderer-spec) §3.3)과 게이트의 `∩ page bounds` 항이 page bounds 산식 하나(`PageSize.toRectEMU()`)를 공유하며, 텍스트가 없는 여백 띠는 계속 미해상으로 남긴다. [ADR-0096](/Decisions/ADR-0096-퇴화구성의강제1줄진행채택) 의 Decision Outcome 2항을 부분 대체한다 |
 | [ADR-0103](/Decisions/ADR-0103-용지치수범위재설정과프리셋적용값사전고지) | 용지 치수 범위 100~1,500mm 재설정 — 여백 프리셋 무접힘 고정점과 프리셋 적용값 사전 고지 | §3.4 의 퇴화 구성 도달 경로(폰트 축)가 전제하는 화면 입력 하한 100mm 의 근거 — 하한은 가장 넓은 기본 여백 프리셋을 사방에 적용해도 본문 하한이 접힘 없이 남는 고정점이며, 엔진 계약(I-P2 만 요구 · 상류 강제 무의존)은 그대로다. [ADR-0101](/Decisions/ADR-0101-용지치수와여백의제품실용범위채택) 의 Decision Outcome 1항을 부분 대체하며, 퇴화 구성에 닿는 폰트 프리셋의 임계 산정(줄 높이 배수 기준)도 이 원장이 소유한다 |
 | [ADR-0106](/Decisions/ADR-0106-wrap경계커서affinity축도입과소비시점정규화) | wrap 경계 커서 affinity 축 도입 — `Cursor` 3번째 필드와 소비 시점 정규화 | §13.1 의 `locateVisualLine`/`resolveVerticalNeighbor`/`resolveCaretPosition` 3 질의가 `affinity` 를 필수 인자로 받는 근거(기본값 없음 — 호출부의 명시 배선을 컴파일이 강제한다), §17 의 `affinity`·`upstream`/`downstream` 용어의 결정 근거 — `CursorAffinity` 타입은 본 모듈(`domain/layout/model`)이 소유한다 — `domain/editor` 가 `domain/layout` 을 향하는 단방향 의존을 유지한다 |
 | [ADR-0107](/Decisions/ADR-0107-affinity정의역의페이지fit경계포함) | affinity 정의역의 페이지 fit 경계 포함 — 앞 페이지 마지막 가시 줄의 끝 | §10.1 의 `findParagraphLocation` 정규화(`effectiveAffinity`)가 fit 경계·자식 chain 경계의 `inclusiveEnd` 를 함께 정하는 근거 — [ADR-0037](/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약) 4항의 "경계 offset 은 자식 밴드로 수렴" 결과 조항을 대체하고, [ADR-0061](/Decisions/ADR-0061-시각라인이웃해상의LayoutEngine소유) 이 규정한 표시 페이지 미탑재 조항은 그대로 유지한다 |
@@ -1700,7 +1738,7 @@ interface ILineBreaker {
 | [ADR-0112](/Decisions/ADR-0112-퇴화구성upstreamcaretX의본문폭초과수용) | 퇴화 구성 upstream caret X 의 본문 폭 초과 수용 — 좌표 정의를 늘리지 않는다 | §10.1 이 caret X 에 폭 clamp 를 두지 않고 정규화 술어가 격자 상수를 참조하지 않는 근거 — 본문 폭이 한 글자 advance 보다 좁아 강제 1문자가 배치된 줄([ADR-0096](/Decisions/ADR-0096-퇴화구성의강제1줄진행채택))에서 그 줄 끝 upstream caret 의 X 가 `contentArea` 를 넘는 것을 계약으로 수용하며, 적중 게이트의 같은 처분([ADR-0102](/Decisions/ADR-0102-강제1줄1문자의페이지경계가시성과적중게이트확장))과 같은 방향이다 |
 | [ADR-0123](/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리) | 레이아웃 측정 정준 DPI 72f 채택과 측정·래스터 PaintPool 역할 분리 | §3.4.2 규칙 5(측정 격자 정준성) · §2.1/§13.3 의 구현체 문면(측정 전용 풀 하나 · DPI 인자 없음) · §12.1/§12.2/§12.4 의 무효화 문면(측정 정준 DPI 상수 또는 폰트 자산 변경 = 스택 재구성 사건) · §17 "측정 정준 DPI" 용어의 근거 — 텍스트 측정 격자를 매체·기기 무관 정준 DPI(72f)에 고정하고 측정 Paint 풀을 래스터 풀과 분리한 결정이다. 그 직접 귀결로 정준 앱이 산출한 문서의 줄바꿈 · 쪽수가 매체·기기 공통이 되고, §1.4 의 "픽셀 변환(DPI 적용)은 Renderer 호출 측 책임" 은 측정 격자에 매체 DPI 가 관여하지 않으므로 문면 그대로 참이 된다. 규칙 2(I-LE3)는 문면 그대로이며 매체 간 쪽수 동일의 주장은 규칙 5 가 정준 앱 산출 문서에 한해 한다. 정준값의 SSoT 는 [Overview](/Overview) §5.2, 풀 역할·플래그의 계약은 [renderer Spec](/Specs/renderer/docunote-renderer-spec) §9.1 이 소유한다. [ADR-0039](/Decisions/ADR-0039-레이아웃측정정준DPI의별도이슈분리) 를 대체한다 |
 | [ADR-0124](/Decisions/ADR-0124-텍스트측정래스터Paint의선형advance채택) | 텍스트 측정·래스터 Paint 의 선형 advance 채택 — 측정 풀 LINEAR · 래스터 풀 LINEAR+SUBPIXEL · getRunAdvance | §2.1 · §13.3 이 측정 Paint 의 폭 산출을 "선형 advance · 정수 px 올림 없음 · 세그먼트 셰이핑 컨텍스트" 로 규정하는 근거 — 정준 격자의 정의 자체가 "72dpi 의 hinted 정수 px" 가 아니라 "선형 advance × pt" 이므로, §3.2.1 line break 가 소비하는 `breakText` · `measureTextWidth` 산출은 FreeType 세대 · HWUI ppem 절사 · 힌팅에 무관하다. 플래그 조합의 SSoT(풀 역할)는 [renderer Spec](/Specs/renderer/docunote-renderer-spec) §9.1 이 소유하며, 본 명세는 그 산출을 EMU 로 받을 뿐이다 |
-| [ADR-0125](/Decisions/ADR-0125-측정래스터드리프트의세그먼트drawText유지와상한봉인) | 측정↔래스터 드리프트의 세그먼트 drawText 유지와 상한 봉인 | 규칙 5 의 정준 측정 격자와 화면 래스터 격자의 차가 본 명세의 EMU 산출 밖(렌더 측 잔차)에 놓이는 근거 — 화면 매체에서 측정 Paint(정준 DPI)와 래스터 Paint(매체 DPI)의 advance 차는 렌더러가 세그먼트 단위 `drawText` 를 유지한 채 상한을 봉인하며, 본 명세의 line · segment · caret · hit-test EMU 는 그 잔차와 무관하게 측정 격자 하나에서 나온다. §3.2.1 의사코드에서 `breakText` 는 run 잔여를, 세그먼트 폭 `measureTextWidth` 는 세그먼트만을 셰이핑 컨텍스트로 삼아 생기는 커닝 경계 항(`line.width` 가 세그먼트마다 ≤ \|kern\| 만큼 본문 폭을 넘을 수 있음)은 측정↔래스터 잔차가 아니라 fit 판정 폭과 세그먼트 폭 합의 차이며 정준화·플래그와 무관하게 현행 그대로 남는다 — 정상 구성의 `maxLineWidth ≤ contentWidthEmu`(§3.2.1)는 이 항만큼 느슨해질 수 있고 그 상한도 이 ADR 이 봉인한다 |
+| [ADR-0125](/Decisions/ADR-0125-측정래스터드리프트의세그먼트drawText유지와상한봉인) | 측정↔래스터 드리프트의 세그먼트 drawText 유지와 상한 봉인 | 규칙 5 의 정준 측정 격자와 화면 래스터 격자의 차가 본 명세의 EMU 산출 밖(렌더 측 잔차)에 놓이는 근거 — 화면 매체에서 측정 Paint(정준 DPI)와 래스터 Paint(매체 DPI)의 advance 차는 렌더러가 세그먼트 단위 `drawText` 를 유지한 채 상한을 봉인하며, 본 명세의 line · segment · caret · hit-test EMU 는 그 잔차와 무관하게 측정 격자 하나에서 나온다(양쪽 정렬 줄의 단위별 그리기도 segment 시작은 측정 EMU, segment 안은 래스터 advance 라 같은 오차 구조다 — [ADR-0264](/Decisions/ADR-0264-줄가로배치는도메인단일산식이정하고렌더와레이아웃질의가같은값을소비한다) 가 그 확장을 기록한다). §3.2.1 의사코드에서 `breakText` 는 run 잔여를, 세그먼트 폭 `measureTextWidth` 는 세그먼트만을 셰이핑 컨텍스트로 삼아 생기는 커닝 경계 항(`line.width` 가 세그먼트마다 ≤ \|kern\| 만큼 본문 폭을 넘을 수 있음)은 측정↔래스터 잔차가 아니라 fit 판정 폭과 세그먼트 폭 합의 차이며 정준화·플래그와 무관하게 현행 그대로 남는다 — 정상 구성의 `width ≤ contentWidthEmu`(§3.2.1)는 이 항만큼 느슨해질 수 있고 그 상한도 이 ADR 이 봉인한다 |
 | [ADR-0133](/Decisions/ADR-0133-첫선택hit의합성역순과선택가능후보한정) | 첫 선택 hit 의 합성 역순과 선택 가능 후보 한정 — 손글씨는 가림막이 아니다 | §11.2 의 `hitTestOverlay` 가 렌더와 같은 합성 함수의 역순을 훑는 근거(같은 층 동률에서 시각상 위 element 를 먼저 잡는다)이자, §11.2 · §13.1 · §13.5 의 후보 술어 인자(후보가 아닌 element 는 가림막이 아님 · 기본값 없음)의 근거 — 어떤 element 가 후보인지는 LayoutEngine 이 아니라 호출자가 정하며, bounds 포함 · 역변환의 기하 판정은 이 결정의 영향을 받지 않는다 |
 | [ADR-0138](/Decisions/ADR-0138-0자되돌림대상의측정폭caret줄밴드와미해상침묵) | 0 자 텍스트 되돌림 대상의 기하 해상 — 사라진 텍스트의 측정 폭 × 현재 caret 줄, 끝내 모르면 침묵과 채록 | §13.1 · §13.5 의 `measureRunsWidth` 질의와 §13.1 default body 정책의 Long 측정 query `0` 갈래의 근거 — 0 자로 붕괴한 텍스트 되돌림 대상의 밴드 폭을 사라진 텍스트의 측정 폭으로 매기면서, 측정을 해상부가 이미 의존하는 이 엔진의 공개 질의 하나로 두어 측정 격자([ADR-0123](/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리) · [ADR-0124](/Decisions/ADR-0124-텍스트측정래스터Paint의선형advance채택))가 본 모듈 밖으로 새지 않게 한 결정이다. 구현은 엔진 자신의 `ITextMeasurement` 위임이라 신규 산식이 없고, default body 의 `0` 은 빈 텍스트의 측정값과 구별되지 않는다. 밴드의 폭 · 자리 산식과 미해상 처분은 [renderer Spec](/Specs/renderer/docunote-renderer-spec) §23.5 가 소유하며, 본 명세의 줄바꿈 · fit · 표시 슬라이스 산식은 이 결정의 영향을 받지 않는다 |
 | [ADR-0157](/Decisions/ADR-0157-PageElement종류분기의포괄갈래금지와종류집합트립와이어) | PageElement 종류 분기의 포괄 갈래 금지와 종류 집합 트립와이어 | §11.2 의 탭 점 역변환이 종류별 갈래(도형 · 이미지는 역변환, 손글씨는 그대로)로 쓰여, 새 종류가 변환 보유 여부를 정해야 컴파일되는 근거 |
@@ -1709,6 +1747,9 @@ interface ILineBreaker {
 | [ADR-0171](/Decisions/ADR-0171-crop벽따라미끄러짐의단일규칙적용과원본끝포화의창산식소유) | crop 벽 따라 미끄러짐의 단일 규칙 적용 — 원본 끝 포화는 crop 창 산식이 맡는다 | §19.3 의 허용 영역에 crop 전용 제약이 없고 crop 도 같은 절차로 풀리는 근거(ADR-0169 의 crop 세 갈래 부분 대체) · §19.5 뒤처짐 서술의 크기와 벽 이탈 조건 |
 | [ADR-0168](/Decisions/ADR-0168-배치판정입력의잉크경계와선폭반영) | 배치 판정 입력의 잉크 경계와 선 폭 반영 | §19 의 판정 입력이 표시 rect 가 아니라 잉크 경계(`inkBoundsEmu`)인 근거 — 산식은 사각형만 받아 그대로다 |
 | [ADR-0259](/Decisions/ADR-0259-Run분할산식은공용함수하나가맡고서로게이트경계보정은호출자가경계정책인자로고른다) | Run 분할 산식은 공용 함수 하나가 맡고 서로게이트 경계 보정은 호출자가 경계 정책 인자로 고른다 | §2.3 Outbound 의 공용 Run 분할 행과 §7.2 Step 1 문단 범위 추출의 Run 분할 — 산식은 모델 모듈의 공용 함수이고 격상 쪽은 서로게이트 쌍 보존 경계를 고른다 |
+| [ADR-0264](/Decisions/ADR-0264-줄가로배치는도메인단일산식이정하고렌더와레이아웃질의가같은값을소비한다) | 줄 가로 배치는 도메인 단일 산식이 정하고 렌더와 레이아웃 질의가 같은 값을 소비한다 | §3.2.2 의 가로 배치 산식(정렬 기준 폭 = 본문 폭 · 첫 줄 들여쓰기 · 양쪽 정렬 분배 단위 · 음수 slack 0)과 줄 안 X 사상, §10.1 · §13.1 의 caret X · `VisualLineBounds.xInContent` · goal X 가 가로 배치를 포함한 시각 열이라는 근거 — [ADR-0061](/Decisions/ADR-0061-시각라인이웃해상의LayoutEngine소유) 의 목표 X 성립 전제 조항을 부분 대체 |
+| [ADR-0265](/Decisions/ADR-0265-적중게이트의텍스트extent는그페이지가시줄상자의합집합이다) | 적중 게이트의 텍스트 extent 는 그 페이지 가시 줄 상자의 합집합이다 | §11.1 의 extent x 성분 산식 — [ADR-0102](/Decisions/ADR-0102-강제1줄1문자의페이지경계가시성과적중게이트확장) 4항(문단 전체 최대 줄 폭)을 부분 대체 |
+| [ADR-0266](/Decisions/ADR-0266-줄간격으로늘어난공간은글자위에두고caret은글자높이선택은줄박스를쓴다) | 줄 간격으로 늘어난 공간은 글자 위에 두고 caret 은 글자 높이, 선택은 줄 박스를 쓴다 | §3.2.1 의 `leading` · `baselineOffset` 행과 §3.2.2 lineSpacing 절, §10.1 의 caret 사각형 top · height |
 
 ---
 

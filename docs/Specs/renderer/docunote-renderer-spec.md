@@ -138,7 +138,7 @@ Renderer 는 [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spe
 | API / cache | 호출 시점 |
 |-------------|----------|
 | `computeContentArea(pageSettings)` | Page 의 contentArea (margins 적용 후 텍스트 영역) 산출 |
-| `getLineLayout(document, paragraphId, contentWidthEmu)` | Paragraph 의 line layout (line break + line height + baseline) 조회 — 캐시 hit 우선 |
+| `getLineLayout(document, paragraphId, contentWidthEmu)` | Paragraph 의 line layout (line break + line height + baseline + 줄 가로 배치 — 줄 시작 X · 양쪽 정렬 간격 · 분배 단위) 조회 — 캐시 hit 우선 |
 | `computePageTextSlice(document, pageId)` | Page 가 표시하는 문단별 line 범위·배치 Y·부분 높이(`PageTextSlice.entries`) 조회 — 렌더 / hit-test / caret·selection 이 공유하는 표시 슬라이스의 단일 생산자 (§3.3·§4.2) |
 | `ParagraphLineLayout` 결과 | 각 line 의 `segments` / `lineHeight` / `baselineOffset` / `width` |
 
@@ -478,45 +478,48 @@ fun renderParagraph(
     if lineLayout.lines.isEmpty() || visibleLines.isEmpty()
         return  // 그릴 line 없음 (defensive)
 
-    val align = paragraph.format.alignment
-    // 정렬 기준 폭은 visibleLines 부분 집합이 아니라 전체 lines 기준을 유지한다 — 아래 참조.
-    val contentWidthEmu = lineLayout.lines.maxOf { it.width }
-
     var lineTopInPara = 0L  // visibleLines.first line 기준 0 (paragraph 의 line 0 기준이 아님)
     for (lineIndex in visibleLines.first..visibleLines.last)
         val line = lineLayout.lines[lineIndex]
-        // 정렬 — line 시작 X 를 인라인 산출 (별도 helper 없음)
-        val lineXOffsetEmu = when (align)
-            LEFT    -> 0L
-            CENTER  -> (contentWidthEmu - line.width) / 2
-            RIGHT   -> contentWidthEmu - line.width
-            JUSTIFY -> 0L                              // LEFT fallback (§5.1 말미)
-        val baselineYEmu = paragraphTopPageLocal.y + lineTopInPara + line.baselineOffset
+        // 줄 시작 X — 정렬 · 첫 줄 들여쓰기는 LayoutEngine 의 줄 가로 배치가 line.startX 에 실어 둔다
+        val lineStartPx = emuToMedia(paragraphTopPageLocal.x + line.startX, mediaContext)
+        val baselinePx = emuToMedia(paragraphTopPageLocal.y + lineTopInPara + line.baselineOffset, mediaContext)
 
-        var segXOffsetEmu = lineXOffsetEmu
-        for (segment in line.segments)
-            val segPxX = emuToMedia(paragraphTopPageLocal.x + segXOffsetEmu, mediaContext)
-            val segPxY = emuToMedia(baselineYEmu, mediaContext)
-            // underline / strikethrough / fake italic / color / typeface 는 전부 §9.1 이 담당
-            val paint = paintPool.acquirePaint(segment.run.format)  // §9.1
-            canvas.drawText(segment.text, segPxX, segPxY, paint)    // segment.text = run.text[startOffset, endOffset)
-
-            segXOffsetEmu += segment.widthEMU
+        if line.justifyGap == 0L
+            var segXOffsetEmu = 0L
+            for (segment in line.segments)
+                // underline / strikethrough / fake italic / color / typeface 는 전부 §9.1 이 담당
+                val paint = paintPool.acquirePaint(segment.run.format)  // §9.1
+                canvas.drawText(segment.text, lineStartPx + emuToMedia(segXOffsetEmu), baselinePx, paint)
+                segXOffsetEmu += segment.widthEMU
+        else
+            // 양쪽 정렬 줄 — 분배 단위마다 그리고, 밑줄 · 취소선은 segment 시각 구간에 한 번 긋는다
+            val gapPx = emuToMedia(line.justifyGap)
+            for (segment in line.segments)   // segment 시작 X = lineStartPx + 앞 segment widthEMU 합(px) + gapPx × (그 시작 이하 단위 수)
+                val paint = paintPool.acquireGlyphPaint(segment.run.format)       // §9.1 — 장식 플래그 off, segment 마다 1회
+                for (unit in segment 안 분배 단위)
+                    canvas.drawText(segment.run.text, unit.from, unit.to,
+                        segmentX + (segment 안 앞 단위들의 paint.measureText 합) + gapPx × (segment 안 앞 단위 경계 수),
+                        baselinePx, paint)
+                for (line in paintPool.decorationLines(segment.run.format))        // §9.1 — 장식 치수
+                    canvas.drawRect(segmentX, baselinePx + line.offsetFromBaselinePx,
+                        다음 segment 시작 X (마지막 segment 는 lineStartPx + emuToMedia(line.visualWidth)),
+                        baselinePx + line.offsetFromBaselinePx + line.thicknessPx, fill(line.color))
 
         lineTopInPara += line.lineHeight
 ```
 
-`visibleLines` 는 명시 인자입니다(default 없음) — 전체 line 을 그리려면 `0..lineLayout.lines.lastIndex` 를 호출자가 명시합니다. `paragraphTopPageLocal` 은 **`visibleLines.first` line 의 좌상단** page-local EMU 좌표입니다(paragraph 의 line 0 좌상단이 아닙니다) — 자식 걸침 문단의 첫 가시 line 이 정확히 이 좌표에 그려집니다. `contentWidthEmu`(정렬 기준 폭)는 `visibleLines` 부분 집합이 아니라 **`lineLayout.lines` 전체** 기준을 유지합니다 — 가시 subset 기준으로 좁히면 같은 문단의 line 이 부모/자식 페이지에서 서로 다른 X 로 정렬되는 결함이 생기기 때문입니다.
+`visibleLines` 는 명시 인자입니다(default 없음) — 전체 line 을 그리려면 `0..lineLayout.lines.lastIndex` 를 호출자가 명시합니다. `paragraphTopPageLocal` 은 **`visibleLines.first` line 의 좌상단** page-local EMU 좌표입니다(paragraph 의 line 0 좌상단이 아닙니다) — 자식 걸침 문단의 첫 가시 line 이 정확히 이 좌표에 그려집니다. **정렬은 렌더러가 계산하지 않습니다** — 줄 시작 X(정렬 기준 폭 = 본문 폭 · 첫 줄 들여쓰기)와 양쪽 정렬 간격 · 분배 단위는 LayoutEngine 의 줄 가로 배치([LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §3.2.2)가 `LineInfo` 에 실어 두며, caret · 선택 · hit test 가 같은 값을 씁니다([ADR-0264](/Decisions/ADR-0264-줄가로배치는도메인단일산식이정하고렌더와레이아웃질의가같은값을소비한다)). 줄마다 자기 `startX` 를 쓰므로 부모/자식 페이지에 걸친 문단의 줄도 같은 X 에 그려집니다.
 
-**첫 줄 들여쓰기**: `renderParagraph` 는 `ParagraphFormat.firstLineIndent` 를 참조하지 않습니다 — 첫 줄 들여쓰기는 layout 단계(`ILineBreaker`)가 line 분할 시점에 이미 반영해 `LineInfo.width` 에 실어 보냅니다. 렌더러가 다시 적용하면 이중 들여쓰기가 됩니다.
+**첫 줄 들여쓰기**: `renderParagraph` 는 `ParagraphFormat.firstLineIndent` 를 참조하지 않습니다 — 첫 줄 들여쓰기는 줄 가로 배치가 첫 줄의 `startX` 에 이미 더해 두었고(줄바꿈기는 첫 줄 가용 폭을 그만큼 줄인다), 렌더러가 다시 적용하면 이중 들여쓰기가 됩니다.
 
-**서식 적용의 단일 소재**: underline / strikethrough / fake italic / color / typeface 는 전부 §9.1 의 `PaintPool.acquirePaint(format)` 이 단일 책임으로 처리합니다 — 렌더러는 밑줄·취소선을 직접 그리지 않습니다(SRP). `emuToMedia(emu, mediaContext)` 는 §8 의 변환 함수입니다.
+**서식 적용의 단일 소재**: underline / strikethrough / fake italic / color / typeface 와 장식 치수(여부 · 위치 · 두께 · 색)는 전부 §9.1 의 `PaintPool` 이 단일 책임으로 정합니다. 간격이 없는 줄은 `acquirePaint(format)` 의 Paint 플래그 장식을 그대로 쓰고 렌더러는 밑줄 · 취소선을 긋지 않습니다. **양쪽 정렬 줄에서만** 글자를 분배 단위마다 따로 그리므로 플래그 장식이 단위마다 끊기는 것을 막으려고, 렌더러가 장식 플래그를 끈 `acquireGlyphPaint` 로 글자를 그리고 `decorationLines` 가 낸 치수로 segment 시각 구간(첫 단위 X ~ 다음 segment 시작 X, 마지막 segment 는 줄 시각 끝)에 사각형 하나를 긋습니다 — 간격 위로 장식이 이어집니다([ADR-0264](/Decisions/ADR-0264-줄가로배치는도메인단일산식이정하고렌더와레이아웃질의가같은값을소비한다)). 단위 위치는 segment 시작(측정 EMU) + segment 안 래스터 advance 라 세그먼트 그리기와 같은 오차 구조를 따릅니다([ADR-0125](/Decisions/ADR-0125-측정래스터드리프트의세그먼트drawText유지와상한봉인) 보존). `emuToMedia(emu, mediaContext)` 는 §8 의 변환 함수입니다.
 
 **Italic 처리**(§9.1 위임): `TextFormat.italic = true` 이고 폰트가 native italic 미보유 시 `paint.textSkewX = -0.25f` (fake italic). 본 정책은 Domain Model 의 폰트 SSoT 정의에 따릅니다.
 
 **Color 처리**(§9.1 위임): `TextFormat.color` 를 `paint.color` 에 적용. 색공간은 sRGB.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/TextRendererImpl.kt:renderParagraph`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/TextRendererImpl.kt:renderParagraph` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/TextRendererImpl.kt:drawJustifiedLine` · `app/src/main/java/com/starpiece/docunote/presentation/layout/PaintPool.kt:acquireGlyphPaint` · `app/src/main/java/com/starpiece/docunote/presentation/layout/PaintPool.kt:decorationLines`
 
 ### 5.2 StrokeRenderer (DeterministicBrush) [목표 설계]
 
@@ -1144,7 +1147,7 @@ ReplaceOverlay (editor-spec §5.5) 가 다루는 element 의 EMU 좌표는 §8.5
 
 | Sub-renderer | Paint 조달 |
 |--------------|-----------|
-| TextRenderer | `PaintPool.acquirePaint(format)` — 본 절 |
+| TextRenderer | `PaintPool.acquirePaint(format)` — 본 절. 양쪽 정렬 줄은 `acquireGlyphPaint(format)` + `decorationLines(format)` |
 | StrokeRenderer | 자체 보유 상수 `Paint` 필드 (brush 종류별) — 풀 미경유 |
 | ShapeRenderer | 자체 보유 `Paint` 필드 (line / fill) 를 style 별로 재설정 — 풀 미경유 |
 | ImageRenderer | 자체 보유 `Paint` 필드 (bitmap / border / crop) — 풀 미경유 |
@@ -1161,7 +1164,7 @@ Stroke / Shape / Image 는 서식 조합의 카디널리티가 낮아 인스턴�
 
 **역할별 텍스트 플래그**: 역할이 Paint 의 텍스트 플래그 조합을 정합니다 — **측정 풀 = 선형 advance(`isLinearText = true`)**, **래스터 풀 = 선형 advance + 서브픽셀 위치(`isLinearText = true ∧ isSubpixelText = true`)**. 선형 advance 는 글리프 advance 를 정수 ppem 절사 · 힌팅 반올림에서 떼어내 em 에 선형으로 두므로 측정 격자가 DPI 무관해지고, 같은 산식의 advance 를 래스터 풀도 쓰므로 세그먼트 단위 `drawText`(§5.1)가 유지됩니다. 서브픽셀 위치는 측정에 무영향이라 측정 풀에는 켜지 않고, 래스터 풀에서만 글리프 위치의 정수 px 스냅을 막습니다. `hinting` 은 기본값 유지입니다(선형 advance 아래에서 advance 에 무영향). 플래그는 풀 Paint 생성 시 base 로 설정되고 `acquirePaint` 의 서식 적용에서 재보장됩니다(`textSkewX` 와 같은 이유 — 풀 순환 재사용 누수 방지). 근거는 [ADR-0124](/Decisions/ADR-0124-텍스트측정래스터Paint의선형advance채택), 측정↔래스터 잔차의 상한은 [ADR-0125](/Decisions/ADR-0125-측정래스터드리프트의세그먼트drawText유지와상한봉인).
 
-**서식 적용의 단일 소재**: `acquirePaint` 가 typeface / textSize / color / underline / strikethrough / fake italic / 역할별 텍스트 플래그를 모두 설정합니다. fake italic 은 `paint.textSkewX = ITALIC_SKEW_X` (`-0.25f`) 이며, 앱 내장 폰트가 italic 자산을 동봉하지 않으므로 모든 italic 표현이 이 경로를 탑니다. 렌더러는 밑줄·취소선을 직접 그리지 않습니다 (§5.1).
+**서식 적용의 단일 소재**: `acquirePaint` 가 typeface / textSize / color / underline / strikethrough / fake italic / 역할별 텍스트 플래그를 모두 설정합니다. fake italic 은 `paint.textSkewX = ITALIC_SKEW_X` (`-0.25f`) 이며, 앱 내장 폰트가 italic 자산을 동봉하지 않으므로 모든 italic 표현이 이 경로를 탑니다. 양쪽 정렬 줄 전용으로 두 멤버를 더 둡니다 — `acquireGlyphPaint(format)` 은 `acquirePaint` 와 같되 밑줄 · 취소선 플래그를 끈 Paint(같은 링 버퍼 슬롯 · 같은 수명 계약 — 렌더러는 segment 마다 한 번 받아 그 segment 의 단위 전부에 쓴다)이고, `decorationLines(format): List<TextDecorationLine>` 은 밑줄 → 취소선 순서의 선 치수(`offsetFromBaselinePx` — Android `underlinePosition` · `strikeThruPosition` 의미 그대로 선 윗변과 baseline 의 거리, 아래가 양수 · `thicknessPx` · `color` = 글자 색)이며 장식이 없으면 빈 목록입니다(링 버퍼 슬롯을 소비한다). 장식 여부 · 치수 · 색은 이 풀이 정하고, 렌더러는 그 치수로 양쪽 정렬 줄의 segment 구간을 긋기만 합니다 (§5.1).
 
 **통계**: `getStatistics()` 가 획득 횟수와 두 캐시의 hit / miss / 생성 횟수를 `PaintPoolStatistics` 로 노출합니다.
 
@@ -2205,6 +2208,8 @@ currentPage 는 **뷰포트 중앙점을 포함하는 page** 로 정의됩니다
 | [ADR-0254](/Decisions/ADR-0254-pagelocal좌표를content픽셀에놓는위치계산은공개위치합성함수하나가맡는다) | page-local 좌표를 content 픽셀에 놓는 위치 계산은 공개 위치 합성 함수 하나가 맡는다 | §1.5 page-local 행 · §8.5 권위 칸 · §8.5.1 화면 레이어의 위치 합성 · §23.4 사각형 항의 근거 — 화면 레이어가 page 원점 가산과 EMU → px 환산을 손으로 조립하지 않고 원점 · dpi 를 인자로 받는 순수 함수 한 번으로 놓는다 |
 | [ADR-0257](/Decisions/ADR-0257-편집화면뷰포트writer는중재기하나가코드에적힌순서로처리한다) | 편집 화면 뷰포트 writer 는 중재기 하나가 코드에 적힌 순서로 처리한다 | §11.9.1 1 항의 처리 순서 · 재-clamp writer 발화 키, §12.1 변환 보유자, §24.8 배치 writer · §25.4 처리 순서 |
 | [ADR-0255](/Decisions/ADR-0255-렌더경로의dpi는매체문맥하나에서읽고렌더러는dpi를생성인자로받지않는다) | 렌더 경로의 dpi 는 매체 문맥 하나에서 읽고 렌더러는 dpi 를 생성 인자로 받지 않는다 | §1.5 · §8.2 의 dpi 출처 · §5.3 경로 캐시 key 의 dpi · §5.3 · §5.4 chrome 진입점의 매체 문맥 · §9.1 래스터 풀 소유(텍스트 renderer 가 매체 문맥 dpi 로 — 인스턴스 축 유지) · §23.4 단일 dpi 의 근거 |
+| [ADR-0264](/Decisions/ADR-0264-줄가로배치는도메인단일산식이정하고렌더와레이아웃질의가같은값을소비한다) | 줄 가로 배치는 도메인 단일 산식이 정하고 렌더와 레이아웃 질의가 같은 값을 소비한다 | §5.1 의 렌더러가 정렬 산식을 갖지 않고 `LineInfo.startX` 로 그리는 근거와, 양쪽 정렬 줄의 분배 단위별 그리기 · 장식 구간 긋기(§5.1 · §9.1 `acquireGlyphPaint` · `decorationLines`) — [ADR-0125](/Decisions/ADR-0125-측정래스터드리프트의세그먼트drawText유지와상한봉인) 의 세그먼트 그리기를 양쪽 정렬 줄에 한해 단위 그리기로 넓히되 오차 구조 · 상한 봉인은 보존 |
+| [ADR-0266](/Decisions/ADR-0266-줄간격으로늘어난공간은글자위에두고caret은글자높이선택은줄박스를쓴다) | 줄 간격으로 늘어난 공간은 글자 위에 두고 caret 은 글자 높이, 선택은 줄 박스를 쓴다 | §5.1 의 baseline 이 `line.baselineOffset`(줄 간격으로 늘어난 공간 포함)이라 줄 간격 > 1.0 에서 글자가 줄 박스 아래쪽에 그려지는 근거 |
 
 ---
 
