@@ -32,7 +32,8 @@ internal class TextHitTester(
      *
      * 사용자 펜 / 터치 좌표 [pointPageLocal] (Page-local EMU) 가 텍스트 영역에 hit 했을 때
      * paragraph / line / segment / char offset 을 매핑하여 [TextHitResult] 반환. char-level
-     * 정밀도는 [ITextMeasurement.breakText] 위임으로 산출 (segment 안 X 좌표 → char count).
+     * 정밀도는 [LineXGeometry.locateXInLine] 이 줄 시작 X 를 뺀 줄 안 X 로 산출한다 (간격 없는 줄은
+     * [ITextMeasurement.breakText] 위임, 양쪽 정렬 줄은 분배 단위 순회).
      *
      * # 알고리즘 (의사코드)
      *
@@ -289,7 +290,8 @@ internal class TextHitTester(
      * 첫 line 의 index 반환. 못 찾으면 viewport 의 마지막 line ([lineRangeEnd]) 반환 (fallthrough).
      *
      * **Step 2·3 — X→(segment, charOffset) 역매핑**: hit line 이 정해진 뒤의 나머지 산식
-     * (segment 누적 X 스캔 + [ITextMeasurement.breakText] + paragraph-안 absolute char offset 산출)은
+     * (줄 시작 X 차감 + segment 누적 X 스캔과 [ITextMeasurement.breakText] 또는 양쪽 정렬 단위 순회 +
+     * paragraph-안 absolute char offset 산출)은
      * [LineXGeometry.locateXInLine] 에 위임한다 — 수직 이동 이웃 해상([CaretQueries.resolveVerticalNeighbor])과
      * 같은 함수를 쓴다.
      *

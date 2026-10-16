@@ -45,7 +45,9 @@ interface PageTextLayout {
      * Paragraph 의 line layout 조회 (캐시 hit / miss 분기) — spec §3.2 + §12.1.
      *
      * Tier 1 (lineLayout) 캐시 hit 시 캐시 결과 반환, miss 시 [com.starpiece.docunote.domain.layout.ILineBreaker]
-     * 위임 + 캐시 store 후 반환. 호출 시점: Renderer 가 paragraph 그릴 때.
+     * 위임 뒤 줄마다의 가로 배치(정렬 · 첫 줄 들여쓰기 · 양쪽 정렬 간격 —
+     * [com.starpiece.docunote.domain.layout.model.LineInfo.startX] 등)를 채워 캐시 store 후 반환. 호출 시점:
+     * Renderer 가 paragraph 그릴 때 — 레이아웃 질의(caret · 선택 · hit test)가 쓰는 배치와 같은 값이다.
      *
      * @param document 입력 문서 (paragraphId 가 속한 PermanentPage 검색용)
      * @param paragraphId 조회 대상 paragraph 식별자

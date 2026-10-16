@@ -90,9 +90,10 @@ internal class CaretQueries(
      *
      * # 빈 paragraph 처리
      *
-     * paragraph.runs 가 모두 빈 경우, [ILineBreaker] 가 segments=0 인 단일 빈 line 반환. line.segments
-     * 순회 loop 가 자연 종료 — `xOffsetEmu = 0` (line 시작점). caret = paragraph 시작 위치
-     * (Enter 직후 빈 paragraph 의 cursor 정합).
+     * paragraph.runs 가 모두 빈 경우, [ILineBreaker] 가 segments=0 인 단일 빈 line 반환. 글자 advance 가
+     * 0 이라 `xOffsetEmu` 는 그 줄의 시작 X([com.starpiece.docunote.domain.layout.model.LineInfo.startX]
+     * — 가운데 정렬이면 본문 가운데, 첫 줄 들여쓰기가 있으면 그만큼 안쪽)다. caret = 빈 문단에서 글자가
+     * 시작될 자리 (Enter 직후 빈 paragraph 의 cursor 정합).
      *
      * # Domain Layer 순수성
      *

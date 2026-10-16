@@ -203,8 +203,8 @@ internal class LineXGeometry(private val textMeasurement: ITextMeasurement) {
         val bounds = listOf(0) + line.justifyUnitStarts + lineChars
         var fitted = 0
         for (unit in 0 until bounds.size - 1) {
-            val unitLeft = advanceTo(line, bounds[unit]) + line.justifyGap * unit
-            val unitRight = unitLeft + (advanceTo(line, bounds[unit + 1]) - advanceTo(line, bounds[unit]))
+            // 단위 u 의 오른쪽 = 왼쪽(advance(0..a) + gap × u) + advance(a..b) = advance(0..b) + gap × u
+            val unitRight = advanceTo(line, bounds[unit + 1]) + line.justifyGap * unit
             if (unitRight > xInLine) break
             fitted = unit + 1
         }
