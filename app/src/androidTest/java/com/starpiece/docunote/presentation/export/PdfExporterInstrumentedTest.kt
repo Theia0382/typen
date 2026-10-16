@@ -760,11 +760,16 @@ class PdfExporterInstrumentedTest {
      *
      * 호출자는 `.use { ... }` 패턴으로 자동 close 를 보장해야 합니다.
      */
+    private fun openPdfRenderer(file: File): PdfRenderer {
+        val pfd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+        return PdfRenderer(pfd)
+    }
+
     /**
      * [page] 를 흰 바탕을 먼저 채운 ARGB 비트맵에 그려 돌려준다 — PDF 뷰어가 페이지 바탕을 용지색으로 보이는 방식과 같다.
      *
      * 페이지 박스는 실효 치수를 정수 point 로 반올림하므로 소수부가 0.5 이상인 변(A4 높이 841.8898 → 842)은 박스가 렌더
-     * extent 보다 1 pt 미만 크고, 그 띠는 문서가 그리지 않는다. 투명 비트맵에 그리면 그 띠의 화소가 투명 · 반투명으로 남아
+     * extent 보다 0.5 pt 이하만큼 크고, 그 띠는 문서가 그리지 않는다. 투명 비트맵에 그리면 그 띠의 화소가 투명 · 반투명으로 남아
      * 페이지 가장자리 · 마지막 잉크 행 판정이 문서 내용과 무관하게 흔들린다. 흰 바탕 위에서도 테두리 · 그림자 · 글리프는
      * 비-흰색 화소로 그대로 드러난다.
      */
@@ -773,11 +778,6 @@ class PdfExporterInstrumentedTest {
         bitmap.eraseColor(Color.WHITE)
         page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
         return bitmap
-    }
-
-    private fun openPdfRenderer(file: File): PdfRenderer {
-        val pfd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
-        return PdfRenderer(pfd)
     }
 
     /**

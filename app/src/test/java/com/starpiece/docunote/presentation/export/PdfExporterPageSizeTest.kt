@@ -150,6 +150,23 @@ class PdfExporterPageSizeTest {
         assertThat(heightPt).isEqualTo(595)
     }
 
+    /**
+     * 박스 point 가 `Int` 의 끝인 치수는 그대로 통과한다 — 아래 넘침 테스트의 대조. 2,147,483,647 pt × 12,700 =
+     * 27,273,042,316,900 EMU.
+     */
+    @Test
+    fun pageBoxPointKeepsTheLastIntPoint() {
+        assertThat(PdfFormat.pageBoxPoint(27_273_042_316_900L)).isEqualTo(2_147_483_647)
+    }
+
+    /**
+     * 박스 point 가 `Int` 를 넘는 치수(위 치수 + 12,700 EMU = 2,147,483,648 pt)는 잘린 박스를 내지 않고 실패한다.
+     */
+    @Test(expected = ArithmeticException::class)
+    fun pageBoxPointFailsInsteadOfTruncatingBeyondIntRange() {
+        PdfFormat.pageBoxPoint(27_273_042_329_600L)
+    }
+
     private fun permanentPageWithSize(widthEmu: Long, heightEmu: Long): PermanentPage {
         val run = Run(id = RunId.generate(), text = "x", format = TextFormat())
         val paragraph = Paragraph(
