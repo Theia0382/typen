@@ -62,7 +62,7 @@ internal class EditorClipboardActions(
  * @param imageViewModel 이미지 ViewModel.
  * @param toolState 입력 모드 · 손가락 펜 · 펜 설정 · 도구별 기억.
  * @param imeSession IME 세션 상태기계 — 도형 도구 선택이 세션을 끈다.
- * @param imeCoordinator 조합 버퍼 소유자 — 조합 중 서식 적용과 텍스트 메뉴의 조합 확정 · 버퍼 초기화.
+ * @param imeCoordinator 조합 버퍼 소유자 — 조합 중 서식 적용 · 문단 서식의 재기준선 dispatch 와 텍스트 메뉴의 조합 확정 · 버퍼 초기화.
  * @param clipboard 호출 시점의 클립보드 동작 묶음(화면 인자가 바뀌면 최신 묶음).
  * @param diagnostics DEBUG 로그의 "inputMode=… collapsedBefore=…" 문면 공급.
  */
@@ -92,14 +92,14 @@ internal class EditorCommandHub(
         )
     }
 
-    /** 문단 정렬. */
+    /** 문단 정렬 — 텍스트 · 커서를 바꾸지 않는 명령이라 조합 버퍼 소유자의 재기준선 경로로 보낸다(조합 유지). */
     fun onAlignmentChanged(alignment: TextAlignment) {
-        editorViewModel.dispatch(EditorCommand.ApplyParagraphFormat(ParagraphFormatPatch(alignment = alignment)))
+        imeCoordinator.dispatchTextNeutral(EditorCommand.ApplyParagraphFormat(ParagraphFormatPatch(alignment = alignment)))
     }
 
-    /** 문단 줄 간격(배수). */
+    /** 문단 줄 간격(배수) — 정렬과 같은 경로. */
     fun onLineSpacingChanged(lineSpacing: Float) {
-        editorViewModel.dispatch(EditorCommand.ApplyParagraphFormat(ParagraphFormatPatch(lineSpacing = lineSpacing)))
+        imeCoordinator.dispatchTextNeutral(EditorCommand.ApplyParagraphFormat(ParagraphFormatPatch(lineSpacing = lineSpacing)))
     }
 
     /** 글자 색(ARGB). */

@@ -158,6 +158,26 @@ class TextRendererImpl(
         }
     }
 
+    /** 양쪽 정렬 줄의 segment 글자 버퍼 — [segmentAdvances] 가 segment 길이만큼 키워 다시 쓴다(그리기마다 할당하지 않음). */
+    private var charBuffer = CharArray(0)
+
+    /** [charBuffer] 의 글자별 래스터 advance 를 받는 버퍼 — 같은 수명. */
+    private var advanceBuffer = FloatArray(0)
+
+    /**
+     * [text] 의 `[start, end)` 를 한 번 셰이핑한 글자별 래스터 advance — 앞 `end − start` 칸만 유효하다.
+     *
+     * 셰이핑 컨텍스트는 그 구간(segment) 전체다. 반환 배열은 다음 호출이 덮어쓰는 공유 버퍼다.
+     */
+    private fun segmentAdvances(paint: Paint, text: String, start: Int, end: Int): FloatArray {
+        val count = end - start
+        if (charBuffer.size < count) charBuffer = CharArray(count)
+        if (advanceBuffer.size < count) advanceBuffer = FloatArray(count)
+        text.toCharArray(charBuffer, 0, start, end)
+        paint.getTextRunAdvances(charBuffer, 0, count, 0, count, false, advanceBuffer, 0)
+        return advanceBuffer
+    }
+
     /** 양쪽 정렬 줄의 밑줄 · 취소선 사각형을 그리는 채움 Paint — 색은 그릴 때마다 장식 치수의 색으로 정한다. */
     private val decorationPaint = Paint().apply {
         style = Paint.Style.FILL
@@ -170,6 +190,10 @@ class TextRendererImpl(
      * 단위 `u` 의 X = [lineStartX] + segment 시작까지의 `widthEMU` 합(px) + segment 안 앞 단위들의 래스터
      * advance + 간격(px) × u. segment 시작 X 에는 그 segment 시작 이하에서 시작하는 단위 수만큼의 간격이
      * 들어 있다(단위 시작에 놓인 글자는 그 앞 간격을 넘은 자리).
+     *
+     * 래스터 advance 는 segment 하나를 한 번 셰이핑한 글자별 advance([Paint.getTextRunAdvances] — 정수 px
+     * 올림이 없는 서브픽셀 값, ADR-0124)의 앞부분 합이다. `Paint.measureText` 는 폭을 정수 px 로 올리므로
+     * 단위마다 따로 재 누적하면 올림이 쌓여 줄 끝이 본문 끝을 넘는다.
      */
     private fun drawJustifiedLine(
         canvas: Canvas,
@@ -186,24 +210,44 @@ class TextRendererImpl(
         var segmentStartChar = 0
         for ((segmentIndex, segment) in line.segments.withIndex()) {
             val segmentLength = segment.length
-            val segmentX = lineStartX + CoordinateSystem.emuToPixel(segmentStartEmu, dpi) +
-                gapPx * starts.count { it <= segmentStartChar }
+            // segment 시작 이하에서 시작하는 단위 수 — starts 가 오름차순이라 segment 안쪽 첫 단위 시작의 인덱스이기도 하다
+            val unitsBeforeSegment = starts.count { it <= segmentStartChar }
+            val segmentX = lineStartX + CoordinateSystem.emuToPixel(segmentStartEmu, dpi) + gapPx * unitsBeforeSegment
             if (segmentLength > 0) {
                 val format = segment.run.format
                 val paint = paintPool.acquireGlyphPaint(format)
-                // segment 안 단위 경계 (segment-local) — 0 · 안쪽 단위 시작들 · segment 길이
-                val cuts = ArrayList<Int>()
-                cuts += 0
-                for (start in starts) {
-                    if (start > segmentStartChar && start < segmentStartChar + segmentLength) cuts += start - segmentStartChar
-                }
-                cuts += segmentLength
-                var rasterAdvance = 0f
-                for (piece in 0 until cuts.size - 1) {
-                    val from = segment.startOffset + cuts[piece]
-                    val to = segment.startOffset + cuts[piece + 1]
-                    canvas.drawText(segment.run.text, from, to, segmentX + rasterAdvance + gapPx * piece, baselineY, paint)
-                    rasterAdvance += paint.measureText(segment.run.text, from, to)
+                val text = segment.run.text
+                val advances = segmentAdvances(paint, text, segment.startOffset, segment.startOffset + segmentLength)
+                // segment 안 단위를 차례로 — 단위 경계는 0 · segment 안쪽 단위 시작들 · segment 길이(segment-local)
+                var nextStartIndex = unitsBeforeSegment
+                var pieceStart = 0
+                var piece = 0
+                var prefix = 0f
+                var consumed = 0
+                while (true) {
+                    val nextStart = starts.getOrNull(nextStartIndex)
+                    val pieceEnd = if (nextStart != null && nextStart < segmentStartChar + segmentLength) {
+                        nextStart - segmentStartChar
+                    } else {
+                        segmentLength
+                    }
+                    // segment 시작부터 이 단위 시작까지의 글자 advance 합
+                    while (consumed < pieceStart) {
+                        prefix += advances[consumed]
+                        consumed++
+                    }
+                    canvas.drawText(
+                        text,
+                        segment.startOffset + pieceStart,
+                        segment.startOffset + pieceEnd,
+                        segmentX + prefix + gapPx * piece,
+                        baselineY,
+                        paint
+                    )
+                    if (pieceEnd == segmentLength) break
+                    pieceStart = pieceEnd
+                    piece++
+                    nextStartIndex++
                 }
 
                 val decorations = paintPool.decorationLines(format)

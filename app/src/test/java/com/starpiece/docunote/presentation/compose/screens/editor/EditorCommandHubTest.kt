@@ -134,19 +134,19 @@ class EditorCommandHubTest {
     }
 
     @Test
-    fun `정렬과 줄 간격은 바꾼 필드 하나만 채운 문단 서식 명령으로 보낸다`() {
+    fun `정렬과 줄 간격은 바꾼 필드 하나만 채운 문단 서식 명령을 조합 버퍼 소유자의 재기준선 dispatch 로 보낸다`() {
         hub.onAlignmentChanged(TextAlignment.JUSTIFY)
         hub.onLineSpacingChanged(1.5f)
 
         verify(exactly = 1) {
-            editorViewModel.dispatch(
+            imeCoordinator.dispatchTextNeutral(
                 EditorCommand.ApplyParagraphFormat(ParagraphFormatPatch(alignment = TextAlignment.JUSTIFY))
             )
         }
         verify(exactly = 1) {
-            editorViewModel.dispatch(EditorCommand.ApplyParagraphFormat(ParagraphFormatPatch(lineSpacing = 1.5f)))
+            imeCoordinator.dispatchTextNeutral(EditorCommand.ApplyParagraphFormat(ParagraphFormatPatch(lineSpacing = 1.5f)))
         }
-        assertThat(calls).containsExactly("dispatch:ApplyParagraphFormat", "dispatch:ApplyParagraphFormat").inOrder()
+        verify(exactly = 0) { editorViewModel.dispatch(any()) }
     }
 
     @Test

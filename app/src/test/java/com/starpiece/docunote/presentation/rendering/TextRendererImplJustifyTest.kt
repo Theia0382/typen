@@ -32,8 +32,10 @@ import org.robolectric.annotation.Config
  * [TextRendererImpl] 의 양쪽 정렬 줄 — 분배 단위별 그리기와 밑줄 · 취소선의 segment 구간 긋기.
  *
  * dpi 457.2 에서 1px = 2,000 EMU 라 EMU → px 가 정확히 나눠진다. segment 폭은 글자당 2,000 EMU(1px), 글자용
- * Paint 의 `measureText` 는 글자당 1px 로 stub 한다(relaxed stub 은 0 을 돌려 단위 위치를 가르지 못한다). 줄:
- * 시작 X 2,000 EMU(1px), 간격 1,000 EMU(0.5px), baseline 80,000 EMU(40px). 기대값은 손으로 계산한 리터럴이다.
+ * Paint 의 글자별 래스터 advance(`getTextRunAdvances`)는 글자당 1px 로 stub 한다(relaxed stub 은 advance 를 채우지
+ * 않아 단위 위치를 가르지 못한다). 정수 px 로 올리는 `measureText` 는 글자당 2px 로 stub 해, 렌더러가 단위 위치에
+ * 그 값을 쓰면 위치가 달라지게 한다. 줄: 시작 X 2,000 EMU(1px), 간격 1,000 EMU(0.5px), baseline 80,000 EMU(40px).
+ * 기대값은 손으로 계산한 리터럴이다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE)
@@ -57,8 +59,22 @@ class TextRendererImplJustifyTest : BaseTest() {
         every { paintPool.decorationLines(any()) } answers {
             if (firstArg<TextFormat>().underline) listOf(underline) else emptyList()
         }
-        every { glyphPaint.measureText(any<String>(), any<Int>(), any<Int>()) } answers { (thirdArg<Int>() - secondArg<Int>()).toFloat() }
+        stubGlyphAdvances(perChar = 1f)
+        every { glyphPaint.measureText(any<String>(), any<Int>(), any<Int>()) } answers { (thirdArg<Int>() - secondArg<Int>()) * 2f }
         renderer = TextRendererImpl(rasterPoolFor = { paintPool })
+    }
+
+    /** 글자용 Paint 의 글자별 래스터 advance — `advances[advancesIndex ..]` 의 `count` 칸을 [perChar] 로 채운다. */
+    private fun stubGlyphAdvances(perChar: Float) {
+        every {
+            glyphPaint.getTextRunAdvances(any<CharArray>(), any(), any(), any(), any(), any(), any<FloatArray>(), any())
+        } answers {
+            val count = arg<Int>(2)
+            val advances = arg<FloatArray>(6)
+            val advancesIndex = arg<Int>(7)
+            for (i in 0 until count) advances[advancesIndex + i] = perChar
+            count * perChar
+        }
     }
 
     private fun mediaContext() = RenderMediaContext(
@@ -108,6 +124,21 @@ class TextRendererImplJustifyTest : BaseTest() {
         verify(exactly = 1) { canvas.drawText("가나다", 1, 2, 2.5f, 40f, glyphPaint) }
         verify(exactly = 1) { canvas.drawText("가나다", 2, 3, 4.0f, 40f, glyphPaint) }
         verify(exactly = 0) { paintPool.acquirePaint(any()) }
+    }
+
+    @Test
+    fun `unit positions sum the unrounded run advances not the rounded measureText widths`() {
+        stubGlyphAdvances(perChar = 1.5f)
+        val canvas = mockk<Canvas>(relaxed = true)
+        val paragraph = paragraphOf(run("abc"))
+
+        // 간격 20,000 EMU = 10px. 단위 0: 1 · 단위 1: 1 + 1.5 + 10 · 단위 2: 1 + 3.0 + 20
+        render(canvas, paragraph, justifiedLayout(paragraph, listOf(1, 2), gap = 20_000L))
+
+        verify(exactly = 1) { canvas.drawText("abc", 0, 1, 1.0f, 40f, glyphPaint) }
+        verify(exactly = 1) { canvas.drawText("abc", 1, 2, 12.5f, 40f, glyphPaint) }
+        verify(exactly = 1) { canvas.drawText("abc", 2, 3, 24.0f, 40f, glyphPaint) }
+        verify(exactly = 0) { glyphPaint.measureText(any<String>(), any<Int>(), any<Int>()) }
     }
 
     @Test

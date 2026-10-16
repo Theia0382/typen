@@ -286,6 +286,29 @@ internal class ImeInputCoordinator(
     }
 
     /**
+     * 텍스트 · 커서를 바꾸지 않는 명령(문단 정렬 · 줄 간격)을 [dispatch] 하고, dispatch 직전 재기준선이 지금
+     * 관측과 맞았으면 dispatch 뒤 관측으로 재기준선을 다시 잡는다.
+     *
+     * 명령이 문서 세대를 올리므로 재기준선을 다시 잡지 않으면, 조합 중인 글자의 다음 갱신이나 확정된 글자의
+     * IME 삭제처럼 제거를 동반한 다음 IME 값이 "밖에서 바뀐 모델" 로 거부된다([assessImeMappingHealth] ④).
+     * 명령이 텍스트와 커서를 그대로 두므로 다시 잡는 재기준선이 전진시키는 것은 이 자기 dispatch 의 문서
+     * 세대뿐이다([applyFormatToComposition] 과 같은 논리). 직전 재기준선이 이미 어긋나 있었으면(밖에서 모델이
+     * 바뀐 상태) 재기준선을 건드리지 않는다 — 이 dispatch 가 다른 출처의 변경을 덮지 않게.
+     *
+     * buffer · 기대 에코 · staging 은 건드리지 않는다.
+     *
+     * @param command 텍스트 · 커서를 바꾸지 않는 명령.
+     */
+    fun dispatchTextNeutral(command: EditorCommand) {
+        val fresh = !isExpectationStale(expectedModel, observeModel())
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "dispatchTextNeutral: command=${command::class.simpleName} fresh=$fresh")
+        }
+        dispatch(command)
+        if (fresh) expectedModel = observeModel().toExpectation()
+    }
+
+    /**
      * 조합 중인 글자의 모델 범위 — 커서 문단의 `[커서 − N, 커서)` 를 [Selection] 으로, 판정이 서지
      * 않으면 `null`.
      *
