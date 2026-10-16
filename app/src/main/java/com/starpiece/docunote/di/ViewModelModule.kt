@@ -11,38 +11,13 @@ import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.image.ImageEngine
 import com.starpiece.docunote.domain.image.ImageEngineImpl
 import com.starpiece.docunote.domain.layout.LayoutEngine
-import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.shape.ShapeEngine
 import com.starpiece.docunote.domain.shape.ShapeEngineImpl
 import com.starpiece.docunote.presentation.compose.screens.editor.EDITOR_SCOPE_QUALIFIER
 import com.starpiece.docunote.presentation.compose.screens.editor.EditorDependencies
-import com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer
 import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
-import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
-import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
-import com.starpiece.docunote.domain.layout.ILineBreaker
-import com.starpiece.docunote.domain.layout.ITextMeasurement
-import com.starpiece.docunote.presentation.layout.AndroidLineBreaker
-import com.starpiece.docunote.presentation.layout.AndroidTextMeasurement
 import com.starpiece.docunote.presentation.layout.FontResolver
-import com.starpiece.docunote.presentation.layout.PaintPool
-// - [RenderingPipeline] = 매체 무관 단일 진입점 (interface)
-// - [RenderingPipelineImpl] = 표준 구현체 (2 진입점 위임)
-// - [DefaultPageRenderer] = [PageRenderer] 표준 구현 (한 [Page] 의 합성 결정론)
-// - [TextRendererImpl] = paragraph 단위 sub-renderer 표준 구현
-// - [BackgroundRendererImpl] = Plain 흰색 fallback
-// - sub-renderer 5 종
-import com.starpiece.docunote.presentation.rendering.BackgroundRenderer
-import com.starpiece.docunote.presentation.rendering.BackgroundRendererImpl
-import com.starpiece.docunote.presentation.rendering.DefaultPageRenderer
-import com.starpiece.docunote.presentation.rendering.PageRenderer
-import com.starpiece.docunote.presentation.rendering.RenderingPipeline
-import com.starpiece.docunote.presentation.rendering.RenderingPipelineImpl
-import com.starpiece.docunote.presentation.rendering.TextRendererImpl
-import com.starpiece.docunote.presentation.rendering.TextRenderer as V2TextRenderer
-import com.starpiece.docunote.presentation.rendering.StrokeRenderer as V2StrokeRenderer
-import com.starpiece.docunote.presentation.rendering.ShapeRenderer
-import com.starpiece.docunote.presentation.rendering.ImageRenderer
+import com.starpiece.docunote.presentation.rendering.assembly.RenderStackAssembler
 import com.starpiece.docunote.application.autosave.AutoSaveDeps
 import com.starpiece.docunote.application.residency.ResidencyBudget
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
@@ -58,14 +33,8 @@ import com.starpiece.docunote.domain.editor.UndoStack
 import org.koin.android.ext.koin.androidContext
 import org.koin.androidx.viewmodel.dsl.viewModel
 import org.koin.core.parameter.parametersOf
-import org.koin.core.qualifier.Qualifier
 import org.koin.core.qualifier.named
 import org.koin.dsl.module
-
-/**
- * 측정 전용 [PaintPool] ([PaintPoolRole.MEASUREMENT]) 의 Koin qualifier — 정준 DPI 고정.
- */
-private val MEASUREMENT_PAINT_POOL: Qualifier = named("measurementPaintPool")
 
 /**
  * ViewModel Layer 의존성 모듈
@@ -182,104 +151,6 @@ val viewModelModule = module {
  }
 
  /**
- * 측정 전용 PaintPool Factory ([MEASUREMENT_PAINT_POOL])
- *
- * DPI 는 항상 정준값([CanonicalLayoutDpi.DPI]) — 매체 DPI 를 받지 않는다.
- * Document와 독립적이지만, 매번 새로 생성해야 합니다.
- *
- * FontResolver 의존성 주입:
- * - 모든 Typeface 로딩이 FontResolver 를 통해 일원화
- * - 앱 내장 폰트 + fallback chain 적용된 Typeface 획득
- */
- factory(MEASUREMENT_PAINT_POOL) {
- PaintPool.measurement(get<FontResolver>())
- }
-
- /**
- * TextRenderer Factory
- *
- * paragraph 단위 sub-renderer 의 표준 구현 [TextRendererImpl] 을
- * [V2TextRenderer] interface bind 로 등록합니다.
- *
- * # 시그니처
- *
- * `renderParagraph(canvas, paragraph, lineLayout, visibleLines, paragraphTopPageLocal, mediaContext)`
- * — paragraph-level entry point. multi-line / segment 단위 알고리즘 응집 .
- * dpi 는 ctor 인자가 아니라 [RenderMediaContext.dpi] 로 매체별로 받고, 래스터 풀(글자 크기)도
- * 렌더러가 그 dpi 로 만든다 — 여기서는 풀을 만드는 공급 함수만 넘긴다.
- */
- factory<V2TextRenderer> {
- val fontResolver = get<FontResolver>()
- TextRendererImpl { dpi -> PaintPool.raster(dpi, fontResolver) }
- }
-
- /**
- * BackgroundRenderer Factory
- *
- * Page 배경 sub-renderer 의 표준 구현 [BackgroundRendererImpl] 을
- * [BackgroundRenderer] interface bind 로 등록합니다.
- *
- * Plain 흰색 용지 fallback (PageSettings 의 background
- * 필드 부재로 Grid / Lined / Dotted 분기는 도메인 모델 확장 영역).
- */
- factory<BackgroundRenderer> {
- BackgroundRendererImpl()
- }
-
- /**
- * AndroidTextMeasurement Factory
- *
- * 텍스트 측정을 담당합니다.
- * DPI 는 [paintPool] 의 정준 DPI 에서만 읽으므로 별도 DPI 주입이 필요 없습니다.
- *
- * @param paintPool 측정 전용 PaintPool 인스턴스 ([MEASUREMENT_PAINT_POOL])
- */
- factory { (paintPool: PaintPool) ->
- AndroidTextMeasurement(paintPool)
- }
-
- /**
- * AndroidLineBreaker Factory
- *
- * ITextMeasurement 기반 줄 바꿈 계산을 담당합니다.
- * ILineBreaker 인터페이스의 구현체입니다.
- * ITextMeasurement 가 EMU 반환하므로 PaintPool 의존 불필요.
- *
- * @param textMeasurement ITextMeasurement 인스턴스
- */
- factory<ILineBreaker> { (textMeasurement: ITextMeasurement) ->
- AndroidLineBreaker(textMeasurement)
- }
-
- /**
- * LayoutEngine Factory
- *
- * 레이아웃 계산을 담당합니다.
- * DPI 비의존 — ITextMeasurement 가 EMU 를 반환하므로 LayoutEngineImpl 은 DPI 를 받지 않습니다.
- *
- * @param textMeasurement ITextMeasurement 인스턴스 (Domain interface)
- * @param lineBreaker ILineBreaker 인스턴스
- */
- factory<LayoutEngine> { (textMeasurement: ITextMeasurement, lineBreaker: ILineBreaker) ->
- // LayoutEngineImpl 시그니처 = (textMeasurement, lineBreaker, cacheConfig, logger).
- // cacheConfig 는 layout-engine Spec §13.2 default (Tier 1: 2,000 / Tier 2: 200 정보적 / Tier 3: 500).
- LayoutEngineImpl(
- textMeasurement = textMeasurement,
- lineBreaker = lineBreaker,
- logger = get<Logger>()
- )
- }
-
- /**
- * HandwritingRenderer Factory
- *
- * 손글씨 렌더링을 담당합니다. dpi 는 렌더 시점의 매체 문맥에서 읽습니다.
- */
- factory {
- HandwritingRenderer()
- }
-
- /**
  * ShapeEngine Factory
  *
  * 도형 CRUD 엔진입니다.
@@ -290,18 +161,6 @@ val viewModelModule = module {
  // ShapeEngine builder-only (Document 인자 불필요).
  factory<ShapeEngine> {
  ShapeEngineImpl()
- }
-
- /**
- * ShapeRenderer Factory
- *
- * 도형 렌더링을 담당합니다.
- * RenderingPipeline에서 완성된 도형 렌더링,
- * Compose ShapeLayer에서 실시간 프리뷰 렌더링에 사용됩니다.
- * 패턴 참조: HandwritingRenderer Factory. dpi 는 렌더 시점의 매체 문맥에서 읽습니다.
- */
- factory {
- ShapeRendererImpl()
  }
 
  /**
@@ -334,87 +193,6 @@ val viewModelModule = module {
  */
  single {
  ImageBitmapCache()
- }
-
- /**
- * ImageRenderer Factory
- *
- * 이미지 렌더링을 담당합니다.
- * RenderingPipeline에서 완성된 이미지 렌더링에 사용됩니다.
- * 패턴 참조: ShapeRenderer Factory
- *
- * 이미지 원본은 렌더 매체 문맥의 본문 조회에서 읽는다([com.starpiece.docunote.presentation.rendering.RenderMediaContext.bodies])
- * — 원본 출처를 주입하지 않는다.
- *
- * dpi 는 렌더 시점의 매체 문맥에서 읽는다.
- *
- * @param imageBitmapCache ImageBitmapCache 인스턴스
- */
- factory { (imageBitmapCache: ImageBitmapCache) ->
- ImageRendererImpl(imageBitmapCache)
- }
-
- /**
- * PageRenderer Factory
- *
- * 한 [com.starpiece.docunote.domain.document.model.Page] 의 합성 (Background → TextFlow
- * → overlays) 결정론을 책임지는 [PageRenderer] interface 의 표준 구현
- * [DefaultPageRenderer] 를 등록합니다.
- *
- * # 의존성 그래프
- *
- * - [LayoutEngine] — `computeContentArea` / `getLineLayout` 사용
- * - [V2TextRenderer] — paragraph 단위 sub-renderer (= [TextRendererImpl])
- * - [V2StrokeRenderer] — 손글씨 sub-renderer (= [HandwritingRenderer])
- * - [ShapeRenderer] — 도형 sub-renderer (= [ShapeRendererImpl])
- * - [ImageRenderer] — 이미지 sub-renderer (= [ImageRendererImpl])
- * - [BackgroundRenderer] — 배경 sub-renderer (= [BackgroundRendererImpl])
- *
- * @param layoutEngine [LayoutEngine] 인스턴스
- * @param textRenderer paragraph 단위 sub-renderer
- * @param strokeRenderer 손글씨 sub-renderer
- * @param shapeRenderer 도형 sub-renderer
- * @param imageRenderer 이미지 sub-renderer
- * @param backgroundRenderer 배경 sub-renderer
- */
- factory<PageRenderer> { params ->
- val layoutEngine: LayoutEngine = params[0]
- val textRenderer: V2TextRenderer = params[1]
- val strokeRenderer: V2StrokeRenderer = params[2]
- val shapeRenderer: ShapeRenderer = params[3]
- val imageRenderer: ImageRenderer = params[4]
- val backgroundRenderer: BackgroundRenderer = params[5]
-
- DefaultPageRenderer(
- layoutEngine = layoutEngine,
- textRenderer = textRenderer,
- strokeRenderer = strokeRenderer,
- shapeRenderer = shapeRenderer,
- imageRenderer = imageRenderer,
- backgroundRenderer = backgroundRenderer
- )
- }
-
- /**
- * RenderingPipeline Factory
- *
- * [RenderingPipeline] interface 의 표준 구현 [RenderingPipelineImpl] 을 등록합니다.
- *
- * # 매체 무관 단일 진입점
- *
- * - `renderPage(canvas, document, page, mediaContext)` — 단일 페이지 (PDF Export 는 페이지 루프에서 페이지마다)
- * - `renderViewport(canvas, document, viewportPages, mediaContext)` — 가시 페이지만
- * (Screen / Thumbnail 등)
- *
- * # 의존성
- *
- * - [PageRenderer] — 한 [com.starpiece.docunote.domain.document.model.Page] 의 합성
- * 결정론 ([DefaultPageRenderer]).
- *
- * @param pageRenderer [PageRenderer] 인스턴스
- */
- factory<RenderingPipeline> { (pageRenderer: PageRenderer) ->
- RenderingPipelineImpl(pageRenderer)
  }
 
  // ========================================
@@ -464,13 +242,12 @@ val viewModelModule = module {
  * composition 을 떠날 때 — popBackStack 과 Activity 재생성 모두 — `DisposableEffect.onDispose`
  * 에서 close 합니다 (foundation Spec §3 FND-INV3).
  *
- * # scoped vs factory 정책
+ * # scoped 정책
  *
  * - **scoped**: EditorDependencies — scope close에 묶이는 SSoT
- * - **factory**: 하위 의존성 (PaintPool, TextRenderer, ...) —
- * scope 내부에서 한 번씩 호출되어 scoped EditorDependencies가 캡슐화하므로
- * 결과적으로 EditorDependencies와 운명을 같이함 (ImageBitmapCache 는 앱 수명 single 이라
- * 스코프와 무관하게 공유)
+ * - 렌더 스택(측정 사슬 · 레이아웃 엔진 · sub-renderer · 파이프라인)은 [RenderStackAssembler] 가 scope 안에서 한 번
+ * 조립하고 EditorDependencies 가 필요한 부분만 담으므로 결과적으로 EditorDependencies 와 운명을 같이함
+ * (ImageBitmapCache 는 앱 수명 single 이라 스코프와 무관하게 공유)
  *
  * # ViewModel 정책
  *
@@ -482,7 +259,8 @@ val viewModelModule = module {
  /**
  * EditorDependencies (scoped)
  *
- * Document를 parametersOf로 전달받아 의존성 그래프를 구축합니다.
+ * Document를 parametersOf로 전달받아 [RenderStackAssembler.assemble] 로 렌더 스택을 조립합니다 — PDF 내보내기 ·
+ * 썸네일 생성과 같은 조립이며, 편집 화면만 앱 수명 이미지 비트맵 캐시(화면 원본 비트맵과 같은 인스턴스)를 넘깁니다.
  * scope close 는 EditorDependencies 의 참조만 끊습니다. layoutEngine 은 EditorViewModel 이
  * 보유한 EditorEngine 이 참조로 붙드는 협력자입니다 — Activity 재생성으로 신규 scope 가
  * 조립되면 EditorScreenHost 의 install 결선이 EditorViewModel.adoptRelayout 을 호출해 그
@@ -493,42 +271,11 @@ val viewModelModule = module {
  * @param document Document 인스턴스
  */
  scoped { (document: Document) ->
- // 의존성 생성 (명확한 순서) — 측정 풀은 정준 72f 로 여기서 만들고, 래스터 풀(화면 dpi)은 텍스트
- // 렌더러가 렌더 시점의 매체 문맥 dpi 로 만든다. 이 scope 는 화면 dpi 를 산출하지 않는다 — 렌더 경로의
- // dpi 출처는 콘텐츠 캔버스의 매체 문맥 하나다.
- val measurementPaintPool: PaintPool = get(MEASUREMENT_PAINT_POOL)
- val textMeasurement: AndroidTextMeasurement = get { parametersOf(measurementPaintPool) }
- val textRenderer: V2TextRenderer = get()
- val lineBreaker: ILineBreaker = get { parametersOf(textMeasurement) }
- val layoutEngine: LayoutEngine = get { parametersOf(textMeasurement, lineBreaker) }
- // 재-layout 채택 — 이 scope 의 문서 SSoT 는 laid-out 산출이다.
- val laidOutDocument = layoutEngine.layoutDocument(document)
- // [ShapeEngine] / [ImageEngine] — builder-only 책임
- // (Document mutation 은 EditorEngine.execute 4-step transaction 흡수).
- val shapeEngine: ShapeEngine = get()
- val imageEngine: ImageEngine = get()
-
- // 5 sub-renderer
- val handwritingRenderer: HandwritingRenderer = get()
- val shapeRendererInstance: ShapeRendererImpl = get()
- val imageBitmapCache: ImageBitmapCache = get() // Bitmap 캐시 (singleton)
- val imageRendererInstance: ImageRendererImpl = get { parametersOf(imageBitmapCache) }
- val backgroundRenderer: BackgroundRenderer = get()
-
- // PageRenderer (한 Page 의 합성 결정론)
- val pageRenderer: PageRenderer = get {
- parametersOf(
- layoutEngine,
- textRenderer,
- handwritingRenderer as V2StrokeRenderer,
- shapeRendererInstance as ShapeRenderer,
- imageRendererInstance as ImageRenderer,
- backgroundRenderer
- )
- }
-
- // RenderingPipeline (매체 무관 단일 진입점 — 2 메서드)
- val renderingPipeline: RenderingPipeline = get { parametersOf(pageRenderer) }
+ // 렌더 스택 조립 — 측정 풀은 정준 72f, 래스터 풀(화면 dpi)은 텍스트 렌더러가 렌더 시점의 매체 문맥 dpi 로
+ // 만든다. 이 scope 는 화면 dpi 를 산출하지 않는다 — 렌더 경로의 dpi 출처는 콘텐츠 캔버스의 매체 문맥 하나다.
+ // 조립 안에서 재-layout 을 채택한다 — 이 scope 의 문서 SSoT 는 laid-out 산출(stack.document)이다.
+ val imageBitmapCache: ImageBitmapCache = get() // 앱 수명 single — 화면 원본 비트맵과 같은 인스턴스
+ val stack = get<RenderStackAssembler>().assemble(document, imageBitmapCache)
 
  // ViewportManagerImpl (ViewportCalculator + InputCoordinateResolver ISP 분리)
  // 페이지 배열 축마다 불변 인스턴스 하나가 두 interface 를 함께 구현. EditorCanvas 는
@@ -538,18 +285,12 @@ val viewModelModule = module {
  }
 
  EditorDependencies(
- document = laidOutDocument,
- measurementPaintPool = measurementPaintPool,
- textMeasurement = textMeasurement,
- textRenderer = textRenderer,
- layoutEngine = layoutEngine,
- shapeEngine = shapeEngine,
- imageEngine = imageEngine,
- handwritingRenderer = handwritingRenderer,
- shapeRenderer = shapeRendererInstance,
- imageRenderer = imageRendererInstance,
+ document = stack.document,
+ layoutEngine = stack.layoutEngine,
+ shapeRenderer = stack.shapeRenderer,
+ imageRenderer = stack.imageRenderer,
  screenOriginalBitmaps = imageBitmapCache,
- renderingPipeline = renderingPipeline,
+ renderingPipeline = stack.pipeline,
  viewportCalculators = viewportManagers,
  inputCoordinateResolvers = viewportManagers
  )

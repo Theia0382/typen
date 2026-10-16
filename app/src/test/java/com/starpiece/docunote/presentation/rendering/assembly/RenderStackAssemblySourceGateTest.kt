@@ -1,0 +1,144 @@
+package com.starpiece.docunote.presentation.rendering.assembly
+
+import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.docunote.testing.stripKotlinComments
+import org.junit.Test
+import java.io.File
+
+/**
+ * 렌더 스택 조립 단일성 게이트 — 생산 코드에서 렌더 그래프 부품을 생성하는 자리가 조립 함수 파일
+ * ([RenderStackAssembler]) 하나뿐이고, 세 매체(편집 화면 · PDF 내보내기 · 썸네일 생성)가 모두 그 조립 함수를 부르는가를
+ * 소스 구조로 본다.
+ *
+ * 조립이 한 곳이면 매체마다 다른 sub-renderer 구성이 생길 자리가 없다 — 매체 사이 구성 동등성을 값으로 비교하는 대신
+ * 구성이 갈릴 수 있는 자리 자체가 없음을 고정한다. 세 매체의 줄바꿈 사슬이 같은지는
+ * [com.starpiece.docunote.di.CrossMediaLayoutChainGuardTest] 가 실조립으로 본다.
+ *
+ * # 판정
+ *
+ * - **생성 자리 하나**: `app/src/main` 의 주석을 걷은 소스에서 조립 토큰의 생성 호출형(`X(` · 후행 람다 `X {`, 선언
+ *   `class X(` · import 줄 제외)을 가진 파일 집합이 조립 함수 파일 하나와 같다. 조립 토큰 = 렌더 인터페이스 구현 클래스
+ *   (main 선언에서 뽑는다 — 새 렌더러 구현이 생기면 자동으로 들어온다) + 측정 사슬(`LayoutEngineImpl` ·
+ *   `AndroidTextMeasurement` · `AndroidLineBreaker` · `PaintPool.measurement(`)
+ * - **소비 결선**: PDF 내보내기 · 썸네일 생성이 `assembleIsolated(` 를, 편집 스코프가 앱 수명 비트맵 캐시를 넘기는
+ *   `assemble(document, imageBitmapCache)` 를 부른다
+ *
+ * 대조 leg 가 판정식의 공허함을 막는다 — 스캔 파일 수 하한, 뽑은 구현 클래스 집합이 알려진 7개를 포함, 각 토큰이 조립
+ * 함수 파일에서 실제로 잡힘, 주석 · 선언 표본은 잡지 않음.
+ */
+class RenderStackAssemblySourceGateTest {
+
+    private val mainSources: Map<String, String> by lazy {
+        File(MAIN_ROOT).walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .associate { it.invariantSeparatorsPath.removePrefix("$MAIN_ROOT/") to stripKotlinComments(it.readText()) }
+    }
+
+    /** main 선언에서 뽑은 렌더 인터페이스 구현 클래스 이름. */
+    private val rendererImplementations: Set<String> by lazy {
+        mainSources.values.flatMap { code -> RENDERER_IMPLEMENTATION.findAll(code).map { it.groupValues[1] }.toList() }.toSet()
+    }
+
+    private val constructionTokens: List<Regex> by lazy {
+        (rendererImplementations + MEASUREMENT_CHAIN_CLASSES).map(::constructionOf) + PAINT_POOL_MEASUREMENT
+    }
+
+    @Test
+    fun `스캔 범위가 비어 있지 않다`() {
+        assertWithMessage("app/src/main 스캔 파일 수").that(mainSources.size).isAtLeast(MIN_SCANNED_FILES)
+    }
+
+    @Test
+    fun `렌더 부품을 생성하는 생산 파일은 조립 함수 파일 하나다`() {
+        val constructingFiles = mainSources
+            .filterValues { code -> constructionTokens.any { it.containsMatchIn(code) } }
+            .keys
+        assertWithMessage(
+            "렌더 부품 생성 호출을 가진 생산 파일 — 조립 함수 밖에서 렌더 그래프를 조립하면 매체마다 구성이 갈릴 수 있다"
+        ).that(constructingFiles).containsExactly(ASSEMBLER_FILE)
+    }
+
+    @Test
+    fun `PDF 내보내기와 썸네일 생성은 격리 조립을 부른다`() {
+        listOf(PDF_EXPORTER_FILE, THUMBNAIL_GENERATOR_FILE).forEach { file ->
+            assertWithMessage("$file 의 격리 조립 호출")
+                .that(mainSources.getValue(file)).containsMatch(ASSEMBLE_ISOLATED_CALL.pattern)
+        }
+    }
+
+    @Test
+    fun `편집 스코프는 앱 수명 비트맵 캐시를 넘겨 조립한다`() {
+        assertWithMessage("$VIEW_MODEL_MODULE_FILE 의 조립 호출")
+            .that(mainSources.getValue(VIEW_MODEL_MODULE_FILE)).containsMatch(EDITOR_ASSEMBLE_CALL.pattern)
+    }
+
+    @Test
+    fun `대조 - 뽑은 렌더러 구현은 알려진 일곱 클래스를 포함한다`() {
+        assertWithMessage("main 선언에서 뽑은 렌더 인터페이스 구현 클래스")
+            .that(rendererImplementations).containsAtLeastElementsIn(KNOWN_RENDERER_IMPLEMENTATIONS)
+    }
+
+    @Test
+    fun `대조 - 모든 조립 토큰이 조립 함수 파일에서 잡힌다`() {
+        val assemblerCode = mainSources.getValue(ASSEMBLER_FILE)
+        val unmatched = constructionTokens.filterNot { it.containsMatchIn(assemblerCode) }.map { it.pattern }
+        assertWithMessage("조립 함수 파일에서 잡히지 않은 토큰 — 토큰 정규식이 공허하거나 조립이 빠졌다")
+            .that(unmatched).isEmpty()
+    }
+
+    @Test
+    fun `대조 - 판정식은 생성 호출형만 잡고 선언 · 주석 · import 는 잡지 않는다`() {
+        val token = constructionOf("ShapeRendererImpl")
+        assertThat(token.containsMatchIn("val shapeRenderer = ShapeRendererImpl()")).isTrue()
+        assertThat(constructionOf("TextRendererImpl").containsMatchIn("val t = TextRendererImpl { dpi -> pool(dpi) }")).isTrue()
+        assertThat(token.containsMatchIn("class ShapeRendererImpl : ShapeRenderer {")).isFalse()
+        assertThat(constructionOf("LayoutEngineImpl").containsMatchIn("class LayoutEngineImpl(\n    val x: Int\n)")).isFalse()
+        assertThat(token.containsMatchIn("import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl\n")).isFalse()
+        assertThat(token.containsMatchIn(stripKotlinComments("/** [ShapeRendererImpl()] 예시 */ val y = 1"))).isFalse()
+        assertThat(token.containsMatchIn("val s: ShapeRendererImpl = get()")).isFalse()
+        assertThat(token.containsMatchIn("val s = com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl()")).isTrue()
+        assertThat(PAINT_POOL_MEASUREMENT.containsMatchIn("PaintPool.measurement(fontResolver)")).isTrue()
+        assertThat(PAINT_POOL_MEASUREMENT.containsMatchIn(stripKotlinComments("// PaintPool.measurement(x)\n"))).isFalse()
+        assertThat(RENDERER_IMPLEMENTATION.find("class Foo(\n    val a: Int,\n) : TextRenderer {")?.groupValues?.get(1)).isEqualTo("Foo")
+        assertThat(RENDERER_IMPLEMENTATION.find("class Bar : StrokeRenderer {")?.groupValues?.get(1)).isEqualTo("Bar")
+    }
+
+    private companion object {
+        const val MAIN_ROOT = "src/main/java/com/starpiece/docunote"
+
+        /** 스캔 파일 수 하한 — 실측(약 480)의 여유. 범위가 통째로 비는 공허 통과만 막는다. */
+        const val MIN_SCANNED_FILES = 200
+
+        const val ASSEMBLER_FILE = "presentation/rendering/assembly/RenderStackAssembler.kt"
+        const val PDF_EXPORTER_FILE = "presentation/export/PdfExporterImpl.kt"
+        const val THUMBNAIL_GENERATOR_FILE = "presentation/library/thumbnail/CanvasThumbnailGenerator.kt"
+        const val VIEW_MODEL_MODULE_FILE = "di/ViewModelModule.kt"
+
+        /** 렌더 sub-renderer · 페이지 렌더러 · 파이프라인 인터페이스. */
+        val RENDERER_INTERFACES = listOf(
+            "TextRenderer", "StrokeRenderer", "ShapeRenderer", "ImageRenderer",
+            "BackgroundRenderer", "PageRenderer", "RenderingPipeline",
+        )
+
+        /** 렌더 인터페이스를 구현하는 클래스 선언 — 한 줄 `class X : I {` 와 다중 줄 생성자 뒤 `) : I {` 모두. */
+        val RENDERER_IMPLEMENTATION = Regex(
+            """\bclass\s+(\w+)\s*(?:\((?:[^()]|\([^()]*\))*\))?\s*:\s*(?:${RENDERER_INTERFACES.joinToString("|")})\b"""
+        )
+
+        val KNOWN_RENDERER_IMPLEMENTATIONS = listOf(
+            "TextRendererImpl", "HandwritingRenderer", "ShapeRendererImpl", "ImageRendererImpl",
+            "BackgroundRendererImpl", "DefaultPageRenderer", "RenderingPipelineImpl",
+        )
+
+        val MEASUREMENT_CHAIN_CLASSES = listOf("LayoutEngineImpl", "AndroidTextMeasurement", "AndroidLineBreaker")
+
+        val PAINT_POOL_MEASUREMENT = Regex("""\bPaintPool\.measurement\(""")
+
+        val ASSEMBLE_ISOLATED_CALL = Regex("""\.assembleIsolated\(\s*document\s*\)""")
+        val EDITOR_ASSEMBLE_CALL = Regex("""get<RenderStackAssembler>\(\)\.assemble\(\s*document\s*,\s*imageBitmapCache\s*\)""")
+
+        /** 클래스 [name] 의 생성 호출형 — 선언(`class X`) · import · 타입 표기는 잡지 않는다. */
+        fun constructionOf(name: String): Regex = Regex("""(?<!class\s)(?<!\w)$name\s*[({]""")
+    }
+}

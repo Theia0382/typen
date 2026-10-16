@@ -5,8 +5,9 @@ import org.junit.Test
 import java.io.File
 
 /**
- * 화면 로드 경로의 **결선** 소스 드리프트 게이트 (ADR-0038 규정 1) — `ViewModelModule` scoped factory 의
- * 재-layout 채택 반환과 `EditorScreenHost` 의 install 대상 교체가 실제로 이어져 있는가를 잡는다.
+ * 화면 로드 경로의 **결선** 소스 드리프트 게이트 (ADR-0038 규정 1) — 렌더 스택 조립 함수의 재-layout 채택 반환,
+ * `ViewModelModule` scoped factory 가 그 산출을 `EditorDependencies` 로 넘기는 결선, `EditorScreenHost` 의 install
+ * 대상 교체가 실제로 이어져 있는가를 잡는다.
  *
  * # 왜 소스 텍스트 게이트인가
  *
@@ -43,28 +44,43 @@ import java.io.File
 class EditorLoadWiringSourceGateTest {
 
     private val viewModelModuleSource: String by lazy { File(VIEW_MODEL_MODULE_SOURCE_PATH).readText() }
+    private val renderStackAssemblerSource: String by lazy { File(RENDER_STACK_ASSEMBLER_SOURCE_PATH).readText() }
     private val editorScreenHostSource: String by lazy { File(EDITOR_SCREEN_HOST_SOURCE_PATH).readText() }
 
     /**
-     * `ViewModelModule` EditorDependencies scoped factory — `layoutEngine.layoutDocument(document)`
-     * 산출이 `EditorDependencies(document = ...)` 로 반환되는 결선.
+     * 렌더 스택 조립 함수가 `layoutEngine.layoutDocument(document)` 산출을 렌더러 생성보다 먼저 만들어
+     * `RenderStack(document = ...)` 로 반환하고, `ViewModelModule` EditorDependencies scoped factory 가 그 조립 산출의
+     * 문서를 `EditorDependencies(document = ...)` 로 넘기는 결선.
      */
     @Test
     fun editorDependenciesScopedFactoryReturnsTheRelaidDocument() {
+        val relayout = Regex("""val\s+laidOutDocument\s*=\s*layoutEngine\.layoutDocument\(\s*document\s*\)""")
+            .find(renderStackAssemblerSource)
         assertWithMessage(
-            "ViewModelModule 소스에서 layoutEngine.layoutDocument(document) 호출을 찾지 못했다 —" +
-                " scoped factory 가 재-layout 산출을 만들지 않는다"
-        )
-            .that(viewModelModuleSource)
-            .containsMatch("""val\s+laidOutDocument\s*=\s*layoutEngine\.layoutDocument\(\s*document\s*\)""")
+            "RenderStackAssembler 소스에서 layoutEngine.layoutDocument(document) 호출을 찾지 못했다 —" +
+                " 조립 함수가 재-layout 산출을 만들지 않는다"
+        ).that(relayout).isNotNull()
+
+        val firstRendererConstruction = Regex("""\bTextRendererImpl\s*\{""").find(renderStackAssemblerSource)
+        assertWithMessage("RenderStackAssembler 소스에서 텍스트 렌더러 생성을 찾지 못했다")
+            .that(firstRendererConstruction).isNotNull()
+        assertWithMessage(
+            "재-layout 이 렌더러 생성보다 뒤에 있다 — 렌더러를 조립하기 전에 렌더 대상 문서를 확정해야 한다"
+        ).that(relayout!!.range.first).isLessThan(firstRendererConstruction!!.range.first)
 
         assertWithMessage(
-            "ViewModelModule 소스에서 EditorDependencies(document = laidOutDocument, 결선을 찾지" +
-                " 못했다 — 재-layout 산출을 만들어도 EditorDependencies 가 디스크 원본 document 를" +
-                " 그대로 반환하면 그 산출은 폐기된 계산이다"
+            "RenderStackAssembler 소스에서 RenderStack(document = laidOutDocument, 결선을 찾지 못했다 — 재-layout" +
+                " 산출을 만들어도 스택이 입력 document 를 그대로 반환하면 그 산출은 폐기된 계산이다"
+        )
+            .that(renderStackAssemblerSource)
+            .containsMatch("""RenderStack\(\s*document\s*=\s*laidOutDocument\s*,""")
+
+        assertWithMessage(
+            "ViewModelModule 소스에서 EditorDependencies(document = stack.document, 결선을 찾지 못했다 —" +
+                " 조립 산출의 재-layout 문서를 버리고 디스크 원본 document 를 넘기면 화면이 다른 엔진의 chain 을 그린다"
         )
             .that(viewModelModuleSource)
-            .containsMatch("""EditorDependencies\(\s*document\s*=\s*laidOutDocument\s*,""")
+            .containsMatch("""EditorDependencies\(\s*document\s*=\s*stack\.document\s*,""")
     }
 
     /**
@@ -131,6 +147,8 @@ class EditorLoadWiringSourceGateTest {
 
         private const val VIEW_MODEL_MODULE_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/di/ViewModelModule.kt"
+        private const val RENDER_STACK_ASSEMBLER_SOURCE_PATH =
+            "src/main/java/com/starpiece/docunote/presentation/rendering/assembly/RenderStackAssembler.kt"
         private const val EDITOR_SCREEN_HOST_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt"
     }
