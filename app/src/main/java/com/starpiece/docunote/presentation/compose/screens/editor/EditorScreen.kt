@@ -1035,6 +1035,7 @@ fun EditorScreen(
 
     // 편집형 양보(claim) 신호 — SSoT. 생산자는 두 갈래다: LayoutTab 의 여백 4면·용지 CUSTOM
     // 2필드가 4홉 콜백(MmTextField→MarginInputFields/PageSizeInputFields→LayoutTab→
+    // ToolbarPanel→EditorScreen)으로, HomeTab 의 줄 간격 칸이 3홉 콜백(LineSpacingField→HomeTab→
     // ToolbarPanel→EditorScreen)으로 focus 실전이형 관용구(Modifier.editableFocusClaim)를 쓰고,
     // 색상 팔레트 모달 창(HomeTab/DrawTab/InsertTab→ColorPaletteSelector→PaletteModalWindow)이
     // 컴포지션 수명형 관용구(EditableFocusClaimHold)로 같은 카운터에 합류한다(창이 열린 동안
@@ -1690,8 +1691,8 @@ private fun EditorScreenBody(
                 fingerAsPenEnabled = fingerAsPenEnabled,
                 onFingerAsPenEnabledChanged = { enabled -> commandHub.onFingerAsPenEnabledChanged(enabled, placementActive) },
 
-                // 편집형 양보(claim) 신호 수신 — LayoutTab 사용자 정의 여백 mm 필드가 4홉으로
-                //   상향한 claim, 색상 팔레트 모달 창이 컴포지션 수명으로 쥐는 claim 을
+                // 편집형 양보(claim) 신호 수신 — LayoutTab 사용자 정의 여백 · 용지 mm 필드가 4홉으로,
+                //   HomeTab 줄 간격 칸이 3홉으로 상향한 claim, 색상 팔레트 모달 창이 컴포지션 수명으로 쥐는 claim 을
                 //   SSoT([editableFocusClaimState])에 반영한다.
                 onFocusClaimChanged = editableFocusClaimState::onClaimChanged,
 

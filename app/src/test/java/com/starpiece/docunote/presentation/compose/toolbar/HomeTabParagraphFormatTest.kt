@@ -40,6 +40,7 @@ class HomeTabParagraphFormatTest : BaseTest() {
 
     private val alignments = mutableListOf<TextAlignment>()
     private val lineSpacings = mutableListOf<Float>()
+    private val trace = mutableListOf<String>()
 
     private fun setHomeTab(alignment: TextAlignment? = TextAlignment.LEFT, lineSpacing: Float? = 1.0f) {
         composeRule.setContent {
@@ -57,9 +58,9 @@ class HomeTabParagraphFormatTest : BaseTest() {
                     currentAlignment = alignment,
                     currentLineSpacing = lineSpacing,
                     onAlignmentChanged = { alignments += it },
-                    onLineSpacingChanged = { lineSpacings += it },
+                    onLineSpacingChanged = { lineSpacings += it; trace += "commit:$it" },
                     onColorSelected = {},
-                    onFocusClaimChanged = {},
+                    onFocusClaimChanged = { trace += "claim:$it" },
                     modifier = Modifier.width(240.dp)
                 )
             }
@@ -147,6 +148,19 @@ class HomeTabParagraphFormatTest : BaseTest() {
         composeRule.waitForIdle()
 
         assertThat(lineSpacings).containsExactly(1.3f)
+    }
+
+    @Test
+    fun `the field holds a claim while focused and releases it before the value is committed`() {
+        // 편집 화면은 양보가 풀리면 선택을 접는다 — 확정이 양보 해제와 같은 focus 콜백 안에서 이어 나가야 선택 범위에 적용된다
+        setHomeTab(lineSpacing = 1.0f)
+        val field = composeRule.onNodeWithTag(LineSpacingFieldTags.FIELD)
+        field.performClick()
+        field.performTextReplacement("1.3")
+        field.performImeAction()
+        composeRule.waitForIdle()
+
+        assertThat(trace).containsExactly("claim:true", "claim:false", "commit:1.3").inOrder()
     }
 
     @Test

@@ -121,7 +121,7 @@ private val PageSizePresetSaver = Saver<PageSizePreset?, String>(
  *   단순 중계. `null` 은 명시 의도 미주입(파생 판정만 사용)
  * @param onMarginPresetSelected 여백 프리셋 선택 콜백 (LAYOUT 탭용) — [LayoutTab] 파라미터
  *   단순 중계
- * @param onFocusClaimChanged 편집형 필드(사용자 정의 여백·용지 mm — [LayoutTab])의 양보(claim)와
+ * @param onFocusClaimChanged 편집형 필드(사용자 정의 여백·용지 mm — [LayoutTab], 줄 간격 칸 — [HomeTab])의 양보(claim)와
  *   색상 팔레트 모달 창([HomeTab]/[DrawTab]/[InsertTab] 의 [ColorPaletteSelector])의 컴포지션
  *   수명 양보(claim) 신호. 4탭 전부에 단순 중계된다. IME 기본 focus 소유자의 조건부 재획득
  *   판정을 구동한다.

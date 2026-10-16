@@ -1,6 +1,5 @@
 package com.starpiece.docunote.presentation.compose.screens.editor
 
-import com.starpiece.docunote.domain.document.model.TextAlignment
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -15,6 +14,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 import com.starpiece.docunote.presentation.compose.toolbar.HomeTab

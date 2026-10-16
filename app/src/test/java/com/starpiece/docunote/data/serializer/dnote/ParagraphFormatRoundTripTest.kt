@@ -17,7 +17,7 @@ import java.io.ByteArrayOutputStream
  * 문단 서식(정렬 · 줄 간격 · 첫 줄 들여쓰기)이 .dnote 컨테이너 저장 → 재열기에서 그대로 보존되는지.
  *
  * 직렬화 코드는 [ParagraphFormat] 을 document.json 에 그대로 싣는다 — 이 테스트는 컨테이너 경로 전체의 왕복을
- * 봉인한다(모델 단위 JSON 왕복은 별도 테스트가 덮는다). 정렬 4종 · 줄 간격 1.0 이 아닌 값 · 양수와 음수
+ * 봉인한다(단락 앞뒤 간격의 모델 단위 JSON 왕복은 `ParagraphFormatSpaceTest` 가 잰다). 정렬 4종 · 줄 간격 1.0 이 아닌 값 · 양수와 음수
  * 들여쓰기 문단을 한 문서에 담아 저장 전후 문단별 서식을 비교한다.
  */
 class ParagraphFormatRoundTripTest {
