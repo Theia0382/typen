@@ -39,8 +39,12 @@ import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.editor.TextFormatToggle
 import com.starpiece.docunote.domain.model.FontSizePresets
+import com.starpiece.docunote.presentation.compose.util.rememberEditableFocusClaimState
+import com.starpiece.docunote.presentation.compose.components.OutlinedStateTextField
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.automirrored.filled.FormatAlignLeft
 import androidx.compose.material.icons.automirrored.filled.FormatAlignRight
@@ -130,6 +134,18 @@ fun HomeTab(
     documentColorSnapshotProvider: (suspend () -> DocumentColorSnapshot?)? = null,
     modifier: Modifier = Modifier
 ) {
+    val focusManager = LocalFocusManager.current
+    val ownClaims = rememberEditableFocusClaimState()
+    // 이 탭 하위 편집형 필드(줄 간격 칸)의 양보 상태를 함께 집계(tee)한다 — 신호를 그대로 상향하고,
+    // 판단(아래 yieldOwnClaim)은 이 탭 자신의 앵커에만 쓴다(editor Spec §18.2).
+    val teeFocusClaim: (Boolean) -> Unit = { focused ->
+        ownClaims.onClaimChanged(focused)
+        onFocusClaimChanged(focused)
+    }
+    // 글꼴 크기 앵커 · 줄 간격 프리셋 버튼이 열리기 직전 — 줄 간격 칸이 focus 를 쥐고 있으면 그 focus 를
+    // 해제해 blur 확정 규약대로 편집 중 값을 확정시킨다(editor Spec §18.9, LAYOUT 탭 앵커와 같은 규약).
+    val yieldOwnClaim: () -> Unit = { if (ownClaims.claims > 0) focusManager.clearFocus() }
+
     Column(
         modifier = modifier
             .padding(ToolbarDimens.PanelContentPadding)
@@ -146,6 +162,7 @@ fun HomeTab(
         FontSizeDropdown(
             currentSize = currentFontSize,
             onSizeSelected = onFontSizeChanged,
+            onOpening = yieldOwnClaim,
             modifier = Modifier.fillMaxWidth()
         )
 
@@ -226,7 +243,8 @@ fun HomeTab(
         LineSpacingField(
             currentLineSpacing = currentLineSpacing,
             onLineSpacingChanged = onLineSpacingChanged,
-            onFocusClaimChanged = onFocusClaimChanged,
+            onFocusClaimChanged = teeFocusClaim,
+            onMenuOpening = yieldOwnClaim,
             modifier = Modifier.fillMaxWidth()
         )
 
@@ -381,67 +399,79 @@ internal object LineSpacingFieldTags {
 }
 
 /**
- * 줄 간격 칸 — 직접 입력 칸 + 트레일링 버튼이 여는 프리셋 메뉴([LineSpacingPresets.values]).
+ * 줄 간격 칸 — 직접 입력 칸 + 끝 자리 버튼이 여는 프리셋 메뉴([LineSpacingPresets.values]).
  *
- * - 표시값은 [currentLineSpacing] 을 소수 둘째 자리까지(끝 0 제거 — `1`, `1.15`), `null`(혼합)이면 빈 칸.
- * - 입력은 Done 또는 focus 상실에서 확정한다. 칸의 글자가 focus 를 얻었을 때와 같으면 아무것도 하지 않는다
+ * - 상태 기반 칸([OutlinedStateTextField] — 붙여넣기 · IME · 하드웨어 키가 한 상태를 편집해 붙여넣기 되울림이
+ *   구조적으로 없다)이다. 표시값은 [currentLineSpacing] 을 소수 둘째 자리까지(끝 0 제거 — `1`, `1.15`),
+ *   `null`(혼합)이면 빈 칸. 바깥 값이 바뀌면 칸 상태를 그 값으로 다시 만든다.
+ * - 입력은 완료 또는 focus 상실에서 확정한다. 칸의 글자가 focus 를 얻었을 때와 같으면 아무것도 하지 않는다
  *   (표시 문자열과 저장값이 다른 문단 — 손으로 만든 1.155 등 — 에 focus 만 넣었다 빼도 값이 바뀌지 않는다).
  *   글자가 바뀌었으면 숫자로 읽고([parseLineSpacingOrNull]), 숫자가 아니면 표시값으로 되돌리며, 숫자면
  *   [LineSpacingPresets.normalize] 로 범위 · 0.01 단위로 접어 현재 값과 다를 때만 [onLineSpacingChanged].
  * - 칸이 focus 를 가진 동안 [onFocusClaimChanged] 로 양보(claim)를 건다 — 편집 화면이 문서 IME 세션을
- *   끄되 텍스트 선택은 보존하므로, 확정한 값이 그 선택의 문단들에 적용된다(LayoutTab mm 칸과 같은 관용구).
- * - 프리셋 항목은 즉시 확정한다(현재 값과 같으면 보내지 않는다).
+ *   끄되 텍스트 선택은 보존하므로, 확정한 값이 그 선택의 문단들에 적용된다(LAYOUT 탭 mm 칸과 같은 관용구).
+ * - 프리셋 버튼은 focus 를 갖지 않는다(툴바 앵커 규약 — 누르는 것만으로 문서 IME 세션을 건드리지 않는다).
+ *   누르면 먼저 [onMenuOpening](칸이 focus 를 쥐고 있으면 그 값을 확정)을 부르고 메뉴를 연다. 항목은 즉시
+ *   확정한다(현재 값과 같으면 보내지 않는다).
  */
 @Composable
 private fun LineSpacingField(
     currentLineSpacing: Float?,
     onLineSpacingChanged: (Float) -> Unit,
     onFocusClaimChanged: (Boolean) -> Unit,
+    onMenuOpening: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val display = currentLineSpacing?.let(::formatLineSpacing) ?: ""
-    var text by remember(display) { mutableStateOf(display) }
+    val state = remember(display) { TextFieldState(display) }
     var textAtFocus by remember { mutableStateOf(display) }
     var menuExpanded by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
-    val currentText by rememberUpdatedState(text)
+    val currentState by rememberUpdatedState(state)
     val currentDisplay by rememberUpdatedState(display)
     val currentValue by rememberUpdatedState(currentLineSpacing)
     val currentOnChanged by rememberUpdatedState(onLineSpacingChanged)
 
     fun commit() {
-        if (currentText == textAtFocus) return
-        val parsed = parseLineSpacingOrNull(currentText)
+        val fieldState = currentState
+        val text = fieldState.text.toString()
+        if (text == textAtFocus) return
+        val parsed = parseLineSpacingOrNull(text)
         if (parsed == null) {
-            text = currentDisplay
+            fieldState.setTextAndPlaceCursorAtEnd(currentDisplay)
             return
         }
         val normalized = LineSpacingPresets.normalize(parsed)
-        text = formatLineSpacing(normalized)
-        textAtFocus = text
+        val shown = formatLineSpacing(normalized)
+        fieldState.setTextAndPlaceCursorAtEnd(shown)
+        textAtFocus = shown
         if (normalized != currentValue) currentOnChanged(normalized)
     }
 
     Box(modifier = modifier) {
-        OutlinedTextField(
-            value = text,
-            onValueChange = { text = it },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
-            trailingIcon = {
-                IconButton(
-                    onClick = { menuExpanded = true },
-                    modifier = Modifier.testTag(LineSpacingFieldTags.MENU_BUTTON)
-                ) {
-                    Icon(imageVector = Icons.Default.ArrowDropDown, contentDescription = "줄 간격 프리셋")
-                }
-            },
+        OutlinedStateTextField(
+            state = state,
+            label = null,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag(LineSpacingFieldTags.FIELD)
-                .onFocusChanged { if (it.isFocused) textAtFocus = currentText }
-                .editableFocusClaim(onFocusClaimChanged, onLoseFocus = ::commit)
+                .onFocusChanged { if (it.isFocused) textAtFocus = currentState.text.toString() }
+                .editableFocusClaim(onFocusClaimChanged, onLoseFocus = ::commit),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+            onKeyboardAction = KeyboardActionHandler { focusManager.clearFocus() },
+            trailingIcon = {
+                IconButton(
+                    onClick = {
+                        onMenuOpening()
+                        menuExpanded = true
+                    },
+                    modifier = Modifier
+                        .focusProperties { canFocus = false }
+                        .testTag(LineSpacingFieldTags.MENU_BUTTON)
+                ) {
+                    Icon(imageVector = Icons.Default.ArrowDropDown, contentDescription = "줄 간격 프리셋")
+                }
+            }
         )
         DropdownMenu(
             expanded = menuExpanded,
@@ -496,6 +526,7 @@ private fun FormatToggleButton(
  *
  * @param currentSize 현재 글자 크기(포인트). `null` 이면 혼합 — 앵커 문자열이 빈 칸
  * @param onSizeSelected 폰트 크기 선택 콜백
+ * @param onOpening 메뉴가 열리기 직전 — 같은 탭의 편집형 필드가 focus 를 쥐고 있으면 확정시키는 처리(editor Spec §18.9)
  * @param modifier Modifier
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -503,13 +534,14 @@ private fun FormatToggleButton(
 fun FontSizeDropdown(
     currentSize: Float?,
     onSizeSelected: (Float) -> Unit,
+    onOpening: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var expanded by remember { mutableStateOf(false) }
 
     ExposedDropdownMenuBox(
         expanded = expanded,
-        onExpandedChange = { expanded = it },
+        onExpandedChange = { if (it) onOpening(); expanded = it },
         modifier = modifier
     ) {
         OutlinedTextField(

@@ -5,6 +5,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -247,6 +248,54 @@ class HomeTabParagraphFormatTest : BaseTest() {
         composeRule.waitForIdle()
 
         assertThat(lineSpacings).isEmpty()
+    }
+
+    // ---------------------------------------------------------------- 칸이 focus 를 쥔 동안의 앵커 열기
+
+    @Test
+    fun `opening the font size menu while the field holds an edit commits the edit`() {
+        setHomeTab(lineSpacing = 1.0f)
+        val field = composeRule.onNodeWithTag(LineSpacingFieldTags.FIELD)
+        field.performClick()
+        field.performTextReplacement("1.3")
+        composeRule.waitForIdle()
+        assertThat(lineSpacings).isEmpty()
+
+        composeRule.onNode(hasText("12 pt") and hasEditableText()).performClick()
+        composeRule.waitForIdle()
+
+        assertThat(lineSpacings).containsExactly(1.3f)
+    }
+
+    @Test
+    fun `opening the preset menu while the field holds an edit commits the edit first`() {
+        setHomeTab(lineSpacing = 1.0f)
+        val field = composeRule.onNodeWithTag(LineSpacingFieldTags.FIELD)
+        field.performClick()
+        field.performTextReplacement("1.3")
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(LineSpacingFieldTags.MENU_BUTTON).performClick()
+        composeRule.waitForIdle()
+
+        assertThat(lineSpacings).containsExactly(1.3f)
+    }
+
+    @Test
+    fun `opening the preset menu without a focused field touches no focus`() {
+        setHomeTab(lineSpacing = 1.0f)
+
+        composeRule.onNodeWithTag(LineSpacingFieldTags.MENU_BUTTON).performClick()
+        composeRule.waitForIdle()
+
+        // 칸이 focus 를 갖지 않았으므로 양보 신호가 없고, 버튼 자신도 focus 를 갖지 않는다
+        assertThat(trace.filter { it.startsWith("claim:") }).isEmpty()
+        composeRule.onNodeWithTag(LineSpacingFieldTags.MENU_BUTTON).assertIsNotFocused()
+        assertThat(lineSpacings).isEmpty()
+    }
+
+    private fun hasEditableText() = androidx.compose.ui.test.SemanticsMatcher("editable") {
+        it.config.contains(SemanticsProperties.EditableText)
     }
 
     private fun hasNoEditableText() = androidx.compose.ui.test.SemanticsMatcher("not editable") {
