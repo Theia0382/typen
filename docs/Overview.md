@@ -247,6 +247,7 @@ flowchart TB
 | 레이아웃 측정 정준 DPI (72) — 텍스트 줄바꿈 · fit · caret 측정 격자, 화면 · PDF · 썸네일 공통 | `CanonicalLayoutDpi.DPI` (PDF · 썸네일 래스터 DPI 와 값이 같으나 역할이 다른 별개 권위 — 서로 import 하지 않는다) | `app/src/main/java/com/starpiece/docunote/presentation/layout/CanonicalLayoutDpi.kt:CanonicalLayoutDpi` |
 | PDF 래스터 DPI (72) | `PdfFormat.RASTER_DPI` | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfFormat.kt:RASTER_DPI` |
 | 썸네일 래스터 DPI (72) | `CanvasThumbnailGenerator.THUMBNAIL_DPI` | `app/src/main/java/com/starpiece/docunote/presentation/library/thumbnail/CanvasThumbnailGenerator.kt:THUMBNAIL_DPI` |
+| 이미지 삽입 원본 크기 DPI (96) — 고른 이미지의 픽셀 크기를 문서 안 크기(EMU)로 환산하는 고정값, 기기 · 표시 크기 설정과 무관. 래스터 · 측정 DPI 와 역할이 다른 별개 권위다 ([ADR-0269](/Decisions/ADR-0269-이미지삽입원본크기는기기와무관한고정96dpi로환산한다)) | `ImagePlacement.NATURAL_SIZE_DPI` | `app/src/main/java/com/starpiece/docunote/domain/image/ImagePlacement.kt:NATURAL_SIZE_DPI` |
 | 화면 래스터 DPI (density × 160 — 편집 화면 렌더 경로의 유일한 dpi 출처. 렌더러는 dpi 를 생성 인자로 받지 않고 매 렌더의 매체 문맥 dpi 를 읽는다) ([ADR-0255](/Decisions/ADR-0255-렌더경로의dpi는매체문맥하나에서읽고렌더러는dpi를생성인자로받지않는다)) | 콘텐츠 캔버스가 `LocalDensity` 로 산출해 매체 문맥(`RenderMediaContext.dpi`)에 싣는 값 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` |
 | PDF 페이지 박스 (실효 치수 EMU → 정수 point — 가장 가까운 정수, 정확히 .5 는 올림) ([ADR-0263](/Decisions/ADR-0263-PDF페이지박스는실효치수를정수반올림한pt다)) | `PdfFormat.pageBoxPoint` (정수 반올림 환산은 `CoordinateSystem.emuToPointRounded`) | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfFormat.kt:pageBoxPoint` · `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:emuToPointRounded` |
 | 렌더 스택 조립 (측정 사슬 · 재-layout · sub-renderer · 페이지 렌더러 · 파이프라인의 구성 — 화면 · PDF · 썸네일 공통, 매체 차이는 이미지 비트맵 캐시 인자 하나) ([ADR-0262](/Decisions/ADR-0262-렌더스택조립은Rendering모듈의조립함수하나가맡고매체차이는이미지비트맵캐시인자로만표현한다)) | `RenderStackAssembler` (편집 화면 `assemble`, PDF · 썸네일 `assembleIsolated`) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/assembly/RenderStackAssembler.kt:RenderStackAssembler` |
@@ -284,6 +285,8 @@ Import 의 선택 게이트와 형식 판정을 분리하는 정책의 근거는
 같은 입력은 어느 기기에서도 같은 시각 결과를 내야 한다. 이를 위해 텍스트는 **앱 내장 폰트**만 쓰고(시스템 폰트 미사용), 손글씨는 **결정론적 벡터 브러시**가 입력점에서 path 를 생성한다(플랫폼 잉크 API 미사용). 두 축이 함께 성립해야 PDF Export 와 썸네일이 화면과 같은 그림이 된다 — 어느 한쪽이 기기 의존이면 결정론은 무너진다. 매체가 공유하는 것은 렌더 파이프라인이 그리는 문서뿐이다 — 페이지 그림자 · 테두리 · 선택 · caret 같은 화면 표시 효과는 편집 화면의 형제 레이어가 그리며 PDF · 썸네일에 나타나지 않는다(경계 규칙의 정본: [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §27, [ADR-0238](/Decisions/ADR-0238-렌더파이프라인은문서만그리고화면표시효과는형제레이어가그린다)).
 
 텍스트 줄바꿈 · 페이지네이션은 **정준 측정 DPI 와 선형 advance** 로 기기 · 매체 무관하다 — 같은 문서는 어느 기기 · 매체(화면 · PDF · 썸네일)에서도 같은 line 격자와 쪽수를 낸다 ([ADR-0123](/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리), [ADR-0124](/Decisions/ADR-0124-텍스트측정래스터Paint의선형advance채택)). 예외는 앱 내장 폰트 서브셋 밖 글리프(시스템 fallback)와 단어 분절축([ADR-0073](/Decisions/ADR-0073-단어경계산식의플랫폼BreakIterator위임재등재))이다.
+
+이미지를 넣을 때의 기본 크기도 기기 · 표시 크기 설정과 무관하다 — 픽셀 크기를 고정 96 dpi 로 환산한다([ADR-0269](/Decisions/ADR-0269-이미지삽입원본크기는기기와무관한고정96dpi로환산한다)).
 
 ### 5.4 keystone 계약 2건
 

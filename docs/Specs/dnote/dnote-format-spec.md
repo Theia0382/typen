@@ -982,7 +982,7 @@ class ImageWire(
     val bounds: RectEMU,
     val zOrder: Int,
     val referenceKey: String,        // "media/img-{UUID}.{ext}"
-    val mimeType: String,            // "image/png" / "image/jpeg" / "image/webp"
+    val mimeType: String,            // 새로 넣는 이미지는 "image/png" / "image/jpeg" / "image/webp" (그 밖 문자열도 읽는다 — §7.2)
     val transform: ElementTransform = ElementTransform.IDENTITY,
     val style: ImageStyle = ImageStyle.DEFAULT
 )
@@ -1222,8 +1222,9 @@ JSON:
 
 - 형식: `media/img-{UUID}.{ext}`
 - `{UUID}` = `UUID.randomUUID()` 로 발급된 고유 식별자
-- `{ext}` = §7.2 의 mimeType → 확장자 매핑
+- `{ext}` = §7.2 의 형식 → 확장자 매핑
 - 예: `media/img-9b6f2c4e-1a3d-4ab5-9c11-2d3e4f5a6b7c.png`
+- 규칙의 정의는 domain 의 `DnoteMedia`(접두 `media/` · `entryName`)이고, 새 이미지의 이름은 원본 키 발급(`BodyKeys.newMedia(format)`)이 이 규칙으로 만든다. 직렬화 계층의 `DnoteFormat.MEDIA_DIRECTORY_PREFIX` 는 그 값을 가리킨다
 
 이미지 element 의 `referenceKey`(모델 원본 키의 `raw`) 값은 ZIP entry name 과 **정확히 일치** 해야 합니다.
 
@@ -1231,15 +1232,17 @@ JSON:
 
 writer 와 reader 는 이미지 `mimeType` 을 검사하지 않습니다 — writer 는 `ImageElement.mimeType` 을 그 media entry 의 manifest part `type` 에 그대로 쓰고, 어떤 값이든 거부하지 않습니다([Storage Spec](/Specs/storage/docunote-storage-spec) §8.2). reader 도 part `type` 이나 entry 이름의 확장자로 이미지를 거부하지 않습니다.
 
-referenceKey 의 `{ext}`(§7.1)는 이미지를 삽입하는 쪽이 삽입 시점의 MIME(문서 선택기가 알려 준 값 — 알 수 없으면 `image/png`)으로 붙입니다. 현행 규칙은 다음과 같으며, 표에 없는 MIME(GIF · HEIC 등)도 `png` 확장자로 이름을 받습니다 — 확장자는 바이트 형식을 보장하지 않습니다.
+새로 넣는 이미지는 아래 세 형식(`MediaFormat`) 중 하나로만 들어갑니다 — 삽입 쪽이 고른 바이트의 형식을 디코더로 판별해(문서 선택기가 알려 준 MIME 은 쓰지 않는다) 셋 중 하나면 바이트를 그대로, 그 밖에 디코드되는 형식(GIF · BMP · HEIF · AVIF 등)은 셋 중 하나로 다시 부호화해 받습니다([ADR-0270](/Decisions/ADR-0270-삽입이미지의원본형식은PNGJPEGWebP로닫고바이트로판별하며그밖형식은다시부호화한다), [Image Spec](/Specs/image/docunote-image-spec) §3.2). 그 형식이 `mimeType`(곧 part `type`)과 referenceKey 의 `{ext}`(§7.1)를 정하므로 새 이미지의 이름 · type 은 바이트 형식과 일치합니다.
 
-| 삽입 시점 MIME | 확장자 |
-|------|------|
-| `jpeg` 또는 `jpg` 를 포함 | `jpg` |
-| `webp` 를 포함 | `webp` |
-| 그 밖 (`image/png` 포함) | `png` |
+| 형식 | `mimeType` | 확장자 |
+|------|------|------|
+| PNG | `image/png` | `png` |
+| JPEG | `image/jpeg` | `jpg` |
+| WebP | `image/webp` | `webp` |
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/v3/DnoteV3Writer.kt:writeMedia` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/OverlayWireSerializer.kt:ImageWire` · `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyKey.kt:newMedia` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:readBytesAndMetadata`
+이 앱의 이전 판이 쓴 문서에는 표 밖 MIME 의 이미지(예: GIF · HEIC 바이트가 `png` 확장자 · 그 MIME 으로 기록된 항목)가 있을 수 있습니다 — 위 첫 문단대로 그대로 읽고, 저장할 때도 다시 쓰지 않습니다(이름 · type 그대로). 그런 항목의 확장자는 바이트 형식을 보장하지 않습니다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/v3/DnoteV3Writer.kt:writeMedia` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/OverlayWireSerializer.kt:ImageWire` · `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyKey.kt:newMedia` · `app/src/main/java/com/starpiece/docunote/domain/document/format/MediaFormat.kt:MediaFormat` · `app/src/main/java/com/starpiece/docunote/domain/document/format/DnoteMedia.kt:DnoteMedia` · `app/src/main/java/com/starpiece/docunote/presentation/image/intake/BitmapImageIntake.kt:BitmapImageIntake`
 
 ### 7.3 압축 [목표 설계]
 
@@ -1414,6 +1417,7 @@ writer 는 직렬화 전 Domain Model invariant (§9.1 의 Domain 항목들) 을
 | [ADR-0215](/Decisions/ADR-0215-문서원본의문서값밖보유와페이지단위컨테이너형식30) | 문서 원본의 문서 값 밖 보유와 페이지 단위 컨테이너 형식 3.0 | 형식 3.0 — 원본을 페이지 단위 항목으로, 구조와 LOD 만 읽는 열기, 2.x 앱의 3.0 거부(§1.2 · §16 · §18) |
 | [ADR-0222](/Decisions/ADR-0222-획본문LOD의이진부호와무압축항목) | 획 본문 · LOD 의 이진 부호와 무압축 항목 | §17 레코드 이진 부호 · §3.3 본문 · LOD 항목 STORED · 옮겨 쓰기 |
 | [ADR-0224](/Decisions/ADR-0224-저장은메모리에있는원본을새로부호화하고메모리에없는원본만옮겨쓴다) | 저장은 메모리에 있는 원본을 새로 부호화하고 메모리에 없는 원본만 옮겨 쓴다 | 옮겨 쓴 레코드 · 항목도 §17 의 같은 부호 판이어야 한다(writer 가 판을 확인 — §16.4) |
+| [ADR-0270](/Decisions/ADR-0270-삽입이미지의원본형식은PNGJPEGWebP로닫고바이트로판별하며그밖형식은다시부호화한다) | 삽입 이미지의 원본 형식은 PNG · JPEG · WebP 로 닫고 바이트로 판별하며 그 밖 형식은 다시 부호화한다 | §7.2 의 새 이미지 형식 · 이름 · type 규칙(첫 문단의 writer · reader 무검사는 유지) · §7.1 이름 규칙의 정의 위치 |
 | [ADR-0229](/Decisions/ADR-0229-외부dnote검사는Import게이트한곳에서두ZIP해석의대조로한다) | 외부 .dnote 검사는 Import 게이트 한 곳에서 두 ZIP 해석의 대조로 한다 | §2.3 · §2.4 의 첫 entry 판정 지점(이름 먼저 · 짧은 내용 읽기)과 magic 단일 식별 — reader 가 입력 크기 검사를 하지 않는 경계 |
 
 ---
@@ -1477,7 +1481,8 @@ writer 는 직렬화 전 Domain Model invariant (§9.1 의 Domain 항목들) 을
 | `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/v2/DnoteV2Reader.kt` | 2.x reader (§18) |
 | `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteManifest.kt` | manifest.json 최상위 스키마 (§5.2·§5.3) |
 | `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnotePartEntry.kt` | parts 배열 항목 스키마 (§5.4) |
-| `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteFormat.kt` | 형식 상수 SSoT — 확장자·MIME·entry 이름·체크섬 규칙 (§2·§7.4) |
+| `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteFormat.kt` | 형식 상수 SSoT — 확장자·MIME·entry 이름·체크섬 규칙 (§2·§7.4). 확장자 · MIME · media 접두는 domain 정의를 가리킨다 |
+| `app/src/main/java/com/starpiece/docunote/domain/document/format/MediaFormat.kt` · `app/src/main/java/com/starpiece/docunote/domain/document/format/DnoteMedia.kt` | 새 이미지의 형식 집합 · media 항목 이름 규칙 (§7.1 · §7.2) |
 | `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/FormatDetector.kt` | magic bytes 단일 식별 · 첫 entry 판정 지점 · 스테이징 앞부분 판정 (§2.3 · §2.4) |
 | `app/src/main/java/com/starpiece/docunote/domain/document/version/DnoteFormatVersion.kt` | wire 버전 값 타입 · 현행 버전 (§5.7·§8.3) |
 | `app/src/main/java/com/starpiece/docunote/domain/document/version/DnoteFormatVersionSerializer.kt` | `DnoteFormatVersion` ↔ JSON String 커스텀 Serializer |

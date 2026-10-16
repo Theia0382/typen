@@ -66,6 +66,7 @@ graph TB
         IRI[ImageRendererImpl]
         IBC[ImageBitmapCache<br/><i>LRU 50MB</i>]
         BLE[BitmapImageLodEncoder<br/><i>: ImageLodEncoder</i>]
+        BII[BitmapImageIntake<br/><i>: ImageIntake</i>]
         IL[ImageLayer<br/><i>@Composable</i>]
         HR[HandleRenderer<br/><i>공유 유틸리티</i>]
         CTH[CanvasTransformHelper<br/><i>object</i>]
@@ -80,6 +81,7 @@ graph TB
     IVM -->|uses, 원본 크기·삽입 사각형| IP
     IVM -->|creates · pins| IM
     IVM -->|encodes LOD| BLE
+    IVM -->|accepts picked bytes| BII
     ETC -->|dispatches| EC[EditorCommand.ReplaceOverlay<br/>EditorCommand.RelocateOverlay<br/>EditorCommand.RemoveOverlay<br/>EditorCommand.ReorderOverlay]
     IVM -->|dispatches, 배치 확정 전용| ECA[EditorCommand.AddOverlay]
 
@@ -111,8 +113,8 @@ sequenceDiagram
     Note over User,Canvas: === 이미지 삽입 흐름 (배치 모드, §12) ===
     User->>SAF: 이미지 선택
     SAF->>IVM: Content URI 반환 → prepareImagePlacement(uri)
-    IVM->>IVM: readBytesAndMetadata(uri)<br/>[IO thread]
-    IVM->>IVM: ImagePlacement.naturalSize → MediaBody(MediaBytes(bytes))<br/>→ ImageLodEncoder.encode [IO] → BodyKeys.newMedia → 저장소에 고정
+    IVM->>IVM: readBytes(uri) → ImageIntake.accept(형식 판별 · 필요하면 다시 부호화)<br/>[IO thread]
+    IVM->>IVM: ImagePlacement.naturalSize(96 dpi) → MediaBody(받아들인 바이트)<br/>→ ImageLodEncoder.encode [IO] → BodyKeys.newMedia(형식) → 저장소에 고정
     Note over IVM: pendingPlacement(body 키 · lod) 설정 = 배치 모드
     User->>IVM: 페이지를 누르고 끌기 → updatePlacementGhost(pageId, center)
     IVM->>IE: buildImage(body, lod, mime,<br/>ImagePlacement.place(…)) — 고스트
@@ -165,7 +167,7 @@ interface ImageEngine {
 |---------|------|------|------|
 | `body` | `MediaBodyKey` | 원본 키 — 원본은 호출자가 이미 본문 저장소에 고정했다 (§13) | `raw` = `media/img-{uuid}.{ext}` 형식 |
 | `lod` | `ImageLod` | 그 원본의 LOD (§13) | — |
-| `mimeType` | `String` | MIME 타입 | `image/png`, `image/jpeg`, `image/webp` |
+| `mimeType` | `String` | MIME 타입 — 새로 넣는 이미지는 `MediaFormat` 셋 중 하나(§3.2). 기존 문서의 element 는 그 밖 문자열도 담는다(reader 무검사 — [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §7.2) | `image/png`, `image/jpeg`, `image/webp` |
 | `bounds` | `RectEMU` | 삽입 사각형 (page-local EMU) | 폭·높이 >= 1 EMU |
 
 **반환**: 새 `ElementId`가 발급된 immutable `ImageElement`. `zOrder` 는 builder 가 도형·이미지 겹침 층 값(`StackingTier.GRAPHICS`, 0)으로 고정 배정하며, 호출자가 `zOrder` 를 지정하는 인자는 없다 — 층을 깨는 값을 넣을 통로를 두지 않는다. 층 값의 권위와 합성 순서 규칙은 [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.9 가 소유한다.
@@ -217,7 +219,7 @@ class ImageElement(
 | `bounds` | `RectEMU` | Page-local EMU 바운딩 박스 — crop 적용 시 **잘린 부분영역** (crop window) 을 표현 (§2.4) |
 | `zOrder` | `Int` | 도형·이미지 겹침 층 값(0) — 합성 순서의 1차 키 (작을수록 아래). 같은 층 안의 앞뒤는 `Page.overlays` 리스트 순서가 정하며, 이미지는 항상 손글씨(층 1) 아래에 그려진다 ([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.9) |
 | `body` | `MediaBodyKey` | 원본 키 — 원본 바이트는 본문 저장소가 쥔다 (§13). `raw` 가 `.dnote` media/ 파트 entry key (`media/img-{uuid}.{ext}`)이고 wire 에는 이 문자열이 `referenceKey` 로 실린다. 기본값이 없어 생성 지점이 원본 키를 빠뜨리면 컴파일되지 않는다 |
-| `mimeType` | `String` | MIME 타입 (`image/png`, `image/jpeg`, `image/webp`) |
+| `mimeType` | `String` | MIME 타입 — 새로 넣는 이미지는 `MediaFormat` 셋(`image/png`, `image/jpeg`, `image/webp`) 중 하나, 기존 문서의 element 는 그 밖 문자열도 담는다(§3.2) |
 | `lod` | `ImageLod` | 원본에서 만든 LOD (§13) — 원본이 메모리에 없거나 원본 비트맵이 준비되기 전에 화면이 쓴다. 기본값 없음 |
 | `transform` | `ElementTransform` | 아핀 변환 (이동/회전/스케일). 기본값: `IDENTITY` |
 | `style` | `ImageStyle` | 이미지 시각 스타일 (테두리 + crop). 기본값: `ImageStyle.DEFAULT` (§2.4) |
@@ -309,7 +311,8 @@ data class ImageCrop(
 | API | 계약 요약 | 코드 대응 |
 |---|---|---|
 | `ImageEngine.buildImage` | 원본 키 · LOD/MIME/삽입 사각형 → immutable `ImageElement` builder, `zOrder` 는 도형·이미지 겹침 층 값(0) 고정 — 호출자 지정 인자 없음 (§2.1) | `app/src/main/java/com/starpiece/docunote/domain/image/ImageEngine.kt:buildImage` |
-| `ImagePlacement.naturalSize` | 픽셀 크기 · DPI → 원본 크기 원점 사각형(`CoordinateSystem.pixelToEMU`, 축마다 최소 1 EMU) (§12.2) | `app/src/main/java/com/starpiece/docunote/domain/image/ImagePlacement.kt:naturalSize` |
+| `ImagePlacement.naturalSize` · `NATURAL_SIZE_DPI` | 픽셀 크기 → 원본 크기 원점 사각형 — 기기와 무관한 고정 96 dpi(`NATURAL_SIZE_DPI`)로 `CoordinateSystem.pixelToEMU`(Float 곱 뒤 버림) 환산, 픽셀 1 이상이면 축마다 9,525 EMU 이상 (§12.2, [ADR-0269](/Decisions/ADR-0269-이미지삽입원본크기는기기와무관한고정96dpi로환산한다)) | `app/src/main/java/com/starpiece/docunote/domain/image/ImagePlacement.kt:naturalSize` · `app/src/main/java/com/starpiece/docunote/domain/image/ImagePlacement.kt:NATURAL_SIZE_DPI` |
+| `ImageIntake.accept` → `AcceptedImage`(원본 바이트 · `MediaFormat` · 픽셀 크기) | 고른 이미지 바이트를 `.dnote` 가 담는 원본으로 받아들이는 포트 — 형식은 바이트로 판별(문서 선택기 MIME 미사용), `MediaFormat` 셋이면 그대로 · 그 밖에 디코드되는 형식은 다시 부호화, 받아들일 수 없으면 null. 예외를 던지지 않는다. IO 에서 부른다 (§3.2, [ADR-0270](/Decisions/ADR-0270-삽입이미지의원본형식은PNGJPEGWebP로닫고바이트로판별하며그밖형식은다시부호화한다)) | `app/src/main/java/com/starpiece/docunote/domain/image/ImageIntake.kt:ImageIntake` · `app/src/main/java/com/starpiece/docunote/domain/image/ImageIntake.kt:AcceptedImage` |
 | `ImageDownscale.targetSize` | 원본 픽셀 크기 → 긴 변 상한(기본 `MAX_DIMENSION`) 안의 목표 픽셀 크기. 상한 이하면 원본 그대로, 넘으면 비율을 지킨 축척(Float 곱 뒤 버림, 최소 1) — 긴 변은 상한 이하이고 단정도 곱 때문에 상한보다 1 작을 수 있다. 삽입 배치 크기 · 비트맵 디코드의 단일 권위 (§6.2) | `app/src/main/java/com/starpiece/docunote/domain/image/ImageDownscale.kt:targetSize` |
 | `ImageDownscale.sampleSize` | 원본 · 목표 픽셀 크기 → 디코드 표본 배율(두 변이 목표 이상으로 남는 가장 큰 2 의 거듭제곱) (§6.2) | `app/src/main/java/com/starpiece/docunote/domain/image/ImageDownscale.kt:sampleSize` |
 | `PixelSize` | 두 변 1 이상의 픽셀 크기 값 (§6.2) | `app/src/main/java/com/starpiece/docunote/domain/image/ImageDownscale.kt:PixelSize` |
@@ -320,6 +323,7 @@ data class ImageCrop(
 | `ImageBitmapCache.screenOriginal(key, body, session)` → `ScreenOriginal` (`Ready(bitmap)` · `Pending` · `Undecodable`) | 화면의 원본 비트맵 — 기다리지 않는다. 캐시에 있으면 `Ready`, 같은 원본 키 인스턴스가 손상으로 확정됐으면 `Undecodable`, 그 밖은 디코드 작업자에 요청하고 `Pending`(§5.3 화면 원본 디코드). `session` 은 요청을 낸 화면의 세션 표지(화면 매체 문맥의 `bodies`) — 그 세션의 해제가 요청을 버린다 | `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:screenOriginal` · `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ScreenOriginal.kt:ScreenOriginal` |
 | `ScreenOriginalBitmaps` — `readyEpoch: StateFlow<Long>` · `retain(keys)` · `suspend awaitDecoded(bodies, session)` (구현 `ImageBitmapCache`) | 편집 화면이 쓰는 면 — 원본 비트맵이 준비되거나 손상으로 확정될 때마다 오르는 준비 신호(작업자 스레드에서 오른다), 보존 범위 지정(같은 집합이면 무동작), 요청한 원본 비트맵의 모든 결말(준비 · 손상 · 메모리 부족 · 버림 · 해제)까지 대기([UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §22) | `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ScreenOriginalBitmaps.kt:ScreenOriginalBitmaps` |
 | `BitmapImageLodEncoder` (`ImageLodEncoder` 구현) | 원본 → 이미지 LOD — 긴 변 `ImageLod.MAX_DIMENSION` 이하로 디코드 · 축소(비트맵 캐시와 같은 산식) 뒤 WebP lossy(고정 품질 `WEBP_QUALITY`). 디코드 실패 · 인코딩 실패 · 메모리 부족이면 `Undecodable`, 예외를 던지지 않는다. 기기 코덱에 따라 바이트가 다를 수 있다 (§13.1) | `app/src/main/java/com/starpiece/docunote/presentation/image/lod/BitmapImageLodEncoder.kt:BitmapImageLodEncoder` |
+| `BitmapImageIntake` (`ImageIntake` 구현) | bounds 디코드의 디코더 판별 MIME 으로 형식을 정한다 — PNG · JPEG · WebP 면 바이트 그대로(해상도 상한 없음), 그 밖은 긴 변 `ImageDownscale.MAX_DIMENSION` 이하로 디코드(비트맵 캐시와 같은 산식)해 알파가 있거나 무손실 원천(GIF · BMP · ICO · WBMP)이면 PNG, 아니면 JPEG(고정 품질 `JPEG_QUALITY`)로 다시 부호화. 판별 · 디코드 · 부호화 실패 · 메모리 부족이면 null. 다시 부호화한 바이트는 기기 코덱에 따라 다를 수 있다 (§3.2) | `app/src/main/java/com/starpiece/docunote/presentation/image/intake/BitmapImageIntake.kt:BitmapImageIntake` |
 | `ImageRenderer` (render/renderHandles/renderCropPreview) | Page-local 좌표계 이미지 렌더링 — §5.1 이 계약 표 소유. 편집 chrome (핸들 · crop 마커) 의 크기 규격은 호출자가 표시 시점 배율로 역보정해 인자로 넘긴다 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ImageRenderer.kt:ImageRenderer` |
 | `ImageViewModel` 공개 API | 배치 모드(준비·고스트·확정·취소)/선택/crop/스타일 편집/순서 조정 — 공개 메서드 목록은 §4.4 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:ImageViewModel` |
 | `ImageViewModel.transformController` | 입력 레이어의 drag-loop 직접 구동 + `ElementControllerSet` 조립용 controller 노출 (§4.1) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:transformController` |
@@ -332,6 +336,7 @@ data class ImageCrop(
 | `RectEMU` / `ElementTransform` / `HandlePosition` | [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) · 핸들 hit 반경 · 회전 오프셋 · 겹침 판정 계약은 [Editor Spec](/Specs/editor/docunote-editor-spec) §27 | `app/src/main/java/com/starpiece/docunote/domain/layout/model/RectEMU.kt:RectEMU` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/HandlePosition.kt:HandlePosition` |
 | `PageElement` / `ImageElement` / `ElementId` / `DomainInvariantViolation` | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:PageElement` |
 | `MediaBodyKey` · `BodyKeys.newMedia` · `MediaBody` · `ImageLod` · `ImageLodEncoder` · `BodyLookup` / `BodyPinning` (원본 키 · 원본 · LOD · 조회 / 고정 포트) | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12 | `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyKey.kt:BodyKeys` · `app/src/main/java/com/starpiece/docunote/domain/document/body/ImageLod.kt:ImageLod` · `app/src/main/java/com/starpiece/docunote/domain/document/body/ImageLodEncoder.kt:ImageLodEncoder` · `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyLookup.kt:BodyLookup` |
+| `MediaFormat` · `DnoteMedia` (`.dnote` 이미지 형식 집합 · media 항목 이름 규칙 — `BodyKeys.newMedia(format)` 가 쓴다) | [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §7 | `app/src/main/java/com/starpiece/docunote/domain/document/format/MediaFormat.kt:MediaFormat` · `app/src/main/java/com/starpiece/docunote/domain/document/format/DnoteMedia.kt:DnoteMedia` |
 | `StackingTier` (이미지가 배정받는 겹침 층 값의 단일 권위) · `OverlayReorder` (순서 연산 종류) | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.9 | `app/src/main/java/com/starpiece/docunote/domain/document/model/StackingTier.kt:StackingTier` · `app/src/main/java/com/starpiece/docunote/domain/document/OverlayReorder.kt:OverlayReorder` |
 | `LineStyle` / `LineDash` (`ImageStyle.border` 재사용) | [Shape Spec](/Specs/shape/docunote-shape-spec) | `app/src/main/java/com/starpiece/docunote/domain/shape/model/ShapeStyle.kt:LineStyle` |
 | `EditorCommand.AddOverlay` / `.RemoveOverlay` / `.ReplaceOverlay` / `.ReorderOverlay`, dispatch 계약 | [Overview](/Overview) §5.4 · [Editor Spec](/Specs/editor/docunote-editor-spec) §11 · §28 | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:EditorCommand` |
@@ -352,7 +357,9 @@ data class ImageCrop(
 
 `.dnote` ZIP 컨테이너 안 `media/` 디렉토리에 이미지 바이너리가 저장된다.
 
-**referenceKey 명명 규칙**: `media/img-{uuid}.{ext}` ([.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §6.6.4) — 새 이미지의 원본 키는 `BodyKeys.newMedia(mimeType)` 가 이 규칙으로 발급한다
+**referenceKey 명명 규칙**: `media/img-{uuid}.{ext}` ([.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §7.1 — 규칙의 정의는 `DnoteMedia`) — 새 이미지의 원본 키는 `BodyKeys.newMedia(format)` 가 받아들인 형식(`MediaFormat`)으로 발급한다.
+
+**담는 형식**: 새로 넣는 이미지는 아래 `MediaFormat` 셋 중 하나다 — 고른 바이트의 형식을 디코더가 판별해 셋 중 하나면 그대로, 그 밖에 디코드되는 형식(GIF · BMP · HEIF · AVIF 등)은 삽입 때 셋 중 하나로 다시 부호화해 받는다(`ImageIntake` — §2.7, [ADR-0270](/Decisions/ADR-0270-삽입이미지의원본형식은PNGJPEGWebP로닫고바이트로판별하며그밖형식은다시부호화한다)). 문서 선택기가 알려 준 MIME 은 쓰지 않는다. 이미 저장된 문서가 표 밖 MIME · 확장자를 담고 있으면 그대로 읽고 쓴다(writer · reader 는 MIME 을 검사하지 않는다 — [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §7.2).
 
 | ext | MIME |
 |-----|------|
@@ -389,7 +396,8 @@ class ImageViewModel(
     private val imageEngine: ImageEngine,
     private val editorViewModel: EditorViewModel,
     private val contentResolver: ContentResolver,
-    private val dpi: Float
+    private val imageIntake: ImageIntake,
+    private val imageLodEncoder: ImageLodEncoder
 ) : ViewModel()
 ```
 
@@ -399,8 +407,11 @@ class ImageViewModel(
 |------|------|------|
 | `imageEngine` | `ImageEngine` (interface) | ImageElement 빌드 (DIP) — 배치 고스트 · 확정 |
 | `editorViewModel` | `EditorViewModel` | EditorCommand dispatch + Document SSoT (controller 생성자로도 전달) |
-| `contentResolver` | `ContentResolver` | SAF Content URI 해석 |
-| `dpi` | `Float` | 화면 DPI (원본 크기 환산용 — `ImagePlacement.naturalSize`) |
+| `contentResolver` | `ContentResolver` | SAF Content URI 의 바이트 읽기 |
+| `imageIntake` | `ImageIntake` (interface) | 고른 바이트의 형식 판별 · 다시 부호화 (§2.7) |
+| `imageLodEncoder` | `ImageLodEncoder` (interface) | 고른 순간 이미지 LOD 생성 (§13.1) |
+
+**화면 DPI 를 받지 않는다**: 원본 크기는 고정 96 dpi 로 환산하므로(§12.2) 생성자 · 호출 어디에도 화면 dpi 가 없다 — 재생성을 넘어 사는 ViewModel 이 화면 밀도를 붙들지 않는다([ADR-0269](/Decisions/ADR-0269-이미지삽입원본크기는기기와무관한고정96dpi로환산한다)).
 
 **`LayoutEngine` 은 생성자로 받지 않는다**: 배치 고스트 · 확정이 본문 영역을 구할 `LayoutEngine` 은 호출 인자로 받고 보관하지 않는다 — 편집 스코프의 엔진은 편집 세대마다 새로 만들어지므로(재생성을 넘어 사는 ViewModel 이 붙들면 구세대 엔진이 남는다) 화면이 현 세대 엔진을 호출마다 넘긴다.
 
@@ -493,21 +504,22 @@ stateDiagram-v2
 #### prepareImagePlacement [계약]
 
 ```kotlin
-fun prepareImagePlacement(contentUri: Uri, onComplete: (success: Boolean) -> Unit = {})
+fun prepareImagePlacement(contentUri: Uri, onComplete: (PlacementPrepareResult) -> Unit = {})
+
+enum class PlacementPrepareResult { PREPARED, UNREADABLE, CANCELLED }
 ```
 
-피커가 돌려준 이미지로 배치 모드에 들어간다 — 문서는 바꾸지 않는다. `insertMode` 가 `INSERTING` 이면(이미 읽는 중) 무시한다.
+피커가 돌려준 이미지로 배치 모드에 들어간다 — 문서는 바꾸지 않는다. `insertMode` 가 `INSERTING` 이면(이미 읽는 중) 무시한다(`onComplete` 도 부르지 않는다).
 
 **비동기 처리 흐름** (viewModelScope.launch):
 
 1. `insertMode = INSERTING`, 고스트 해제
-2. Content URI -> `readBytesAndMetadata(uri)` [Dispatchers.IO]
-   - `contentResolver.openInputStream(uri)` -> `readBytes()` (single-pass)
-   - `BitmapFactory.Options.inJustDecodeBounds = true`로 픽셀 크기 추출 (Bitmap 할당 0)
-   - 긴 변 상한을 넘으면 `ImageDownscale.targetSize` 의 목표 픽셀 크기를 보고(§6.2) — 비트맵 디코드도 같은 크기를 만든다
-3. 원본 크기 `ImagePlacement.naturalSize(width, height, dpi)` 를 **먼저** 구한다(환산이 실패하면 원본 · LOD · 키를 만들지 않고 대기 이미지를 바꾸지 않는다) → 원본 `MediaBody(MediaBytes(bytes))` → LOD `ImageLodEncoder.encode(원본)` [Dispatchers.IO] → 원본 키 `BodyKeys.newMedia(mimeType)` → 편집 화면 본문 저장소에 고정(`editorViewModel.bodyPinning.pin`). LOD 인코딩 중 취소되면 키 발급 · 고정 전이라 아무것도 남지 않는다
+2. Content URI -> `readBytes(uri)` -> `imageIntake.accept(MediaBytes(bytes))` [Dispatchers.IO]
+   - `contentResolver.openInputStream(uri)` -> `readBytes()` (single-pass) — 열지 못하거나 비면 받아들이지 못함
+   - 형식 판별 · (`MediaFormat` 밖이면) 다시 부호화는 수용 포트(§2.7). null 이면 받아들이지 못함 — 문서 선택기 MIME(`ContentResolver.getType`)은 쓰지 않는다
+3. 목표 픽셀 크기 `ImageDownscale.targetSize(accepted.pixelSize)`(§6.2 — 비트맵 디코드도 같은 크기를 만든다) → 원본 크기 `ImagePlacement.naturalSize(width, height)`(고정 96 dpi — §12.2) → 원본 `MediaBody(accepted.bytes)` → LOD `ImageLodEncoder.encode(원본)` [Dispatchers.IO] — **`Undecodable` 이면 받아들이지 못함**(크기는 읽혀도 전체 디코드가 실패 — 방금 고른 이미지를 대체 표시로 넣지 않는다, 키 발급 · 고정 전이라 원본이 남지 않는다) → 원본 키 `BodyKeys.newMedia(accepted.format)` → 편집 화면 본문 저장소에 고정(`editorViewModel.bodyPinning.pin`). LOD 인코딩 중 취소되면 키 발급 · 고정 전이라 아무것도 남지 않는다
 4. `pendingPlacement` 교체 — 이미 대기 이미지가 있었으면 **새 이미지를 읽는 데 성공한 뒤** 교체한다(이전 대기 이미지는 놓인다). 새 이미지를 읽지 못하면 이전 대기 이미지를 그대로 둔다
-5. 마무리 — 자기 읽기 세대가 현재일 때만 `insertMode = PLACING`(대기 이미지가 있으면) 또는 `IDLE`. `onComplete(success)` 는 항상 부른다(`success` 는 3~4 단계 도달 여부 — 추출 실패 · 예외 · 취소면 `false`). 읽기를 시작하거나 취소할 때마다 세대를 올려, 취소된 읽기의 늦은 마무리가 그 뒤 시작한 읽기의 상태를 덮지 않게 한다
+5. 마무리 — 자기 읽기 세대가 현재일 때만 `insertMode = PLACING`(대기 이미지가 있으면) 또는 `IDLE`. `onComplete(result)` 는 항상 부른다 — 4 단계에 닿으면 `PREPARED`, 받아들이지 못함 · 예외면 `UNREADABLE`, 취소면 `CANCELLED`. 편집 화면은 `UNREADABLE` 일 때만 Snackbar 로 알린다([UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §18.3). 읽기를 시작하거나 취소할 때마다 세대를 올려, 취소된 읽기의 늦은 마무리가 그 뒤 시작한 읽기의 상태를 덮지 않게 한다
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:prepareImagePlacement`
 
@@ -639,14 +651,16 @@ fun updateSelectedImageStyle(style: ImageStyle)
 
 | 헬퍼 | 역할 |
 |------|------|
-| `readBytesAndMetadata(uri)` | SAF URI -> MIME + 픽셀 크기 + raw bytes 추출 [IO thread] |
+| `readBytes(uri)` | SAF URI -> raw bytes 한 번 읽기 [IO thread] — 열지 못하거나 비면 null |
 | `placementBounds(pending, pageId, center, layoutEngine)` | 현재 문서의 `pageId` 페이지에 대기 이미지를 `center` 중심으로 놓을 사각형(`ImagePlacement.place`) — 없는 페이지면 null. 고스트와 확정이 같은 이 함수를 부른다 |
 
 ### 4.6 SSoT 상수 [목표 설계]
 
 | 상수 | 값 | 설명 |
 |------|-----|------|
-| `ImageDownscale.MAX_DIMENSION` | 코드 정본(`app/src/main/java/com/starpiece/docunote/domain/image/ImageDownscale.kt:MAX_DIMENSION`) | 편집 · 배치 이미지의 긴 변 상한(px). 삽입 배치 크기와 비트맵 디코드가 같은 산식(`ImageDownscale.targetSize`)으로 쓴다 (§6.2) |
+| `ImageDownscale.MAX_DIMENSION` | 코드 정본(`app/src/main/java/com/starpiece/docunote/domain/image/ImageDownscale.kt:MAX_DIMENSION`) | 편집 · 배치 이미지의 긴 변 상한(px). 삽입 배치 크기와 비트맵 디코드가 같은 산식(`ImageDownscale.targetSize`)으로 쓴다. 수용 포트가 다시 부호화하는 해상도의 상한이기도 하다 (§6.2) |
+| `ImagePlacement.NATURAL_SIZE_DPI` | 96 | 원본 크기 환산 DPI — 기기 · 표시 크기 설정과 무관(§12.2, [ADR-0269](/Decisions/ADR-0269-이미지삽입원본크기는기기와무관한고정96dpi로환산한다)). 화면 · PDF · 썸네일 래스터 DPI · 텍스트 측정 정준 DPI 와 별개 권위 |
+| `BitmapImageIntake.JPEG_QUALITY` | 코드 정본(`app/src/main/java/com/starpiece/docunote/presentation/image/intake/BitmapImageIntake.kt:JPEG_QUALITY`) | 다시 부호화하는 JPEG 의 고정 품질 (§3.2) |
 
 ---
 
@@ -962,7 +976,8 @@ object LinePaintConfigurator {
 
 | 적용 위치 | 동작 |
 |----------|------|
-| `ImageViewModel.readBytesAndMetadata` | 삽입 시점: 목표 픽셀 크기로 원본 크기(EMU)를 정한다 |
+| `ImageViewModel.prepareImagePlacement` | 삽입 시점: 받아들인 원본의 목표 픽셀 크기로 원본 크기(EMU)를 정한다 |
+| `BitmapImageIntake` | 삽입 시점: `MediaFormat` 밖 형식을 다시 부호화할 때 목표 크기로 디코드한다 |
 | `ImageBitmapCache.get` | 렌더링 시점(편집 · PDF · 썸네일 공통): 표본 디코드 뒤 목표 크기로 정확히 축소 |
 
 같은 원본이면 두 곳의 픽셀 크기가 같다. crop 은 정규화 분율이라(§2.4) 디코드 크기가 바뀌어도 같은 영역을 가리킨다.
@@ -999,12 +1014,13 @@ graph LR
 
     subgraph "PresentationModule (single)"
         BLE_S["ImageLodEncoder<br/>(single → BitmapImageLodEncoder)"]
+        BII_S["ImageIntake<br/>(single → BitmapImageIntake)"]
     end
 
     subgraph "ViewModelModule (factory / single / scoped)"
         IE_F["ImageEngine<br/>(factory → ImageEngineImpl)"]
         IBC_S["ImageBitmapCache<br/>(singleton)"]
-        IVM_VM["ImageViewModel<br/>(viewModel: IE + EVM + CR + dpi + ImageLodEncoder)"]
+        IVM_VM["ImageViewModel<br/>(viewModel: IE + EVM + CR + ImageIntake + ImageLodEncoder)"]
     end
 
     subgraph "EditorDependencies (scoped)"
@@ -1014,6 +1030,7 @@ graph LR
 
     IE_F --> IVM_VM
     BLE_S --> IVM_VM
+    BII_S --> IVM_VM
     BLE_S --> DDS
     IBC_S --> RSA
     RSA --> ED
@@ -1027,7 +1044,8 @@ graph LR
 | `ImageEngine` | `factory` | ViewModelModule | `ImageEngineImpl()` (stateless, builder-only) |
 | `ImageBitmapCache` | `single` | ViewModelModule | process 전역 1 인스턴스 |
 | `ImageRendererImpl` | DI 정의 없음 | — | 렌더 스택 조립 함수(`RenderStackAssembler` — PresentationModule single)가 스택마다 만든다. 편집 화면은 앱 수명 `ImageBitmapCache` 를 넘기고(`assemble`), PDF · 썸네일은 호출마다 새 캐시(`assembleIsolated`). dpi 는 렌더 시점의 매체 문맥에서 읽는다 |
-| `ImageViewModel` | `viewModel` | ViewModelModule | `parametersOf(editorViewModel, dpi)`, `imageLodEncoder = get()` |
+| `ImageViewModel` | `viewModel` | ViewModelModule | `parametersOf(editorViewModel)`, `imageIntake = get()`, `imageLodEncoder = get()` |
+| `ImageIntake` | `single` | PresentationModule | `BitmapImageIntake()` — 상태가 없다 |
 | `ImageLodEncoder` | `single` | PresentationModule | `BitmapImageLodEncoder()` — 직렬화기(DataModule)와 `ImageViewModel` 이 같은 인스턴스를 받는다 |
 | `EditorDependencies` | `scoped` | ViewModelModule | 조립 산출의 `imageRenderer`(파이프라인 안과 같은 인스턴스)와 `screenOriginalBitmaps`(이미지 렌더러가 쓰는 `ImageBitmapCache` 와 같은 인스턴스) 포함. `ImageEngine` 은 담지 않는다 — `ImageViewModel` 이 DI 에서 따로 받는다 |
 
@@ -1057,7 +1075,8 @@ graph LR
 | `ImageInsertMode` | 이미지 *삽입* 라이프사이클 전용 3상태(IDLE/INSERTING/PLACING) — 조작 상태(`ElementTransformMode`)와 분리 보유 (§4.2) |
 | 배치 모드 | 이미지를 고른 뒤 놓을 위치를 누르기를 기다리는 모드 — 권위는 대기 이미지(`pendingPlacement` non-null) (§12) |
 | 대기 이미지 | 골랐지만 아직 문서에 넣지 않은 이미지 — 원본 키 · LOD · MIME 과 원본 크기를 보관한다(`PendingImagePlacement`) (§4.3) |
-| 원본 크기 | 이미지 픽셀 크기를 화면 DPI 로 EMU 환산한 원점 사각형 — `ImagePlacement.naturalSize` (§12.2). 픽셀 크기는 긴 변 상한 안의 목표 크기다 |
+| 원본 크기 | 이미지 픽셀 크기를 고정 96 dpi 로 EMU 환산한 원점 사각형 — `ImagePlacement.naturalSize` (§12.2). 픽셀 크기는 긴 변 상한 안의 목표 크기다. 기기 · 표시 크기 설정과 무관하다 |
+| 수용 | 고른 이미지 바이트를 `.dnote` 가 담는 원본(`MediaFormat` 셋 중 하나)으로 받아들이는 일 — 바이트 판별, 셋 밖이면 다시 부호화 (`ImageIntake`, §3.2) |
 | 목표 크기 | 원본 픽셀 크기를 긴 변 상한 안으로 비례 축소한 픽셀 크기 — 삽입 배치와 비트맵 디코드가 같은 값을 쓴다(`ImageDownscale.targetSize`) (§6.2) |
 | 표본 배율 | 비트맵을 2 의 거듭제곱 간격으로 먼저 읽는 배율 — 두 변이 목표 크기 이상으로 남는 가장 큰 값(`ImageDownscale.sampleSize`) (§6.2) |
 | 고스트 | 배치 모드에서 누르고 있는 동안 보이는, 지금 놓으면 들어갈 이미지의 반투명 미리보기 — 확정과 같은 산식으로 만든다(`PlacementGhost`) (§12.4) |
@@ -1073,7 +1092,7 @@ graph LR
 | [ADR-0010](/Decisions/ADR-0010-element좌표owner페이지로컬EMU) | 직접 — `ImageElement.bounds` 가 owner PermanentPage 의 page-local EMU 좌표계를 사용하는 근거 (§6.1) |
 | [ADR-0037](/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약) | 부분 대체됨 — 이 결정의 이미지 삽입 적용분(삽입 대상을 dispatch 시점에 커서 표시 페이지로 도메인이 해상)은 [ADR-0165](/Decisions/ADR-0165-이미지삽입의탭배치모드와누른페이지대상) 가 대체한다. 삽입 대상은 사용자가 누른 페이지이며 커서에서 해상하지 않는다(§12.1) |
 | [ADR-0165](/Decisions/ADR-0165-이미지삽입의탭배치모드와누른페이지대상) | 직접 — §12 배치 모드(누른 곳에 넣기 · 고스트 · 안내 배너 · 페이지 바깥 dim · 페이지 밖 누르기 무시 · 삽입 직후 선택), §4.2 · §4.3 배치 모드 상태의 ViewModel 소유, §4.4 배치 API, 삽입 대상을 호출자가 공급하는 계약의 근거. 5항 중 스타일러스 · 지우개 입력으로 끄는 경우의 두 번째 손가락 처분은 [ADR-0207](/Decisions/ADR-0207-다중포인터판정의Touch포인터수기준) 로 부분 대체 |
-| [ADR-0166](/Decisions/ADR-0166-이미지기본크기의본문영역맞춤축소) | 직접 — §12.2 원본 크기가 본문 영역보다 크면 비율을 유지해 줄이고 작으면 그대로 두는 맞춤 규칙의 근거 |
+| [ADR-0166](/Decisions/ADR-0166-이미지기본크기의본문영역맞춤축소) | 직접 (부분 대체 — ADR-0269) — §12.2 원본 크기가 본문 영역보다 크면 비율을 유지해 줄이고 작으면 그대로 두는 맞춤 규칙의 근거. 맞춤 한도 아래 이미지의 기기 dpi 의존을 남긴 항은 ADR-0269 가 닫는다 |
 | [ADR-0172](/Decisions/ADR-0172-문서위아래밖포인터의연속좌표와선택핸들도달성) | 적용 — §12.1 고스트 끌기가 문서 밖(문서 주축 범위 밖)에서 가까운 끝 페이지로 이어지고 벗어난 축만 페이지 변에 붙는 규칙의 근거(element 조작과 같은 규칙) |
 | [ADR-0174](/Decisions/ADR-0174-시스템터치취소의진행조작비확정과소비표지단일판별) | 적용 — §12.1 배치 끌기 중 시스템 터치 취소가 확정이 아니라 고스트만 거두는 처분(배치 모드 유지)의 근거 |
 | [ADR-0207](/Decisions/ADR-0207-다중포인터판정의Touch포인터수기준) | 적용 · 부분 대체 — §12.1 배치 끌기 중 두 손가락 판정이 세는 손가락(Touch) 수의 근거: 마우스로 끄는 중 손가락 하나는 끌기를 끊지 않고, 스타일러스 · 지우개 입력으로 끄는 동안은 손가락을 세지 않는다. [ADR-0165](/Decisions/ADR-0165-이미지삽입의탭배치모드와누른페이지대상) 5항(끄는 중 두 번째 손가락 처분)의 스타일러스 · 지우개 입력 끌기 부분을 부분 대체 |
@@ -1100,6 +1119,8 @@ graph LR
 | [ADR-0238](/Decisions/ADR-0238-렌더파이프라인은문서만그리고화면표시효과는형제레이어가그린다) | 직접 — §5.2.2 디코딩 불가 원본의 대체 표시가 문서 렌더(모든 매체)에 든다는 귀속의 근거 |
 | [ADR-0239](/Decisions/ADR-0239-원본으로만그리는매체의이미지디코드메모리부족은출력실패다) | 직접 — §2.7 표의 `get` · `getLod` 메모리 부족 예외, §5.2.1 의 매체별 메모리 부족 처분, §5.2.2 의 대체 표시 귀속, §5.3 7 단계의 근거. ADR-0219 적용 형태 4항을 PDF · 썸네일 매체에 한해 부분 대체. 적용 형태 2항의 편집 화면 원본 디코드 몫은 ADR-0247 이 부분 대체(LOD 유지) |
 | [ADR-0247](/Decisions/ADR-0247-편집화면원본이미지비트맵은그리기밖에서디코드하고준비전에는LOD를그린다) | 직접 — §2.7 표의 `screenOriginal` · `ScreenOriginalBitmaps`, §5.2.1 화면 이미지의 원본 · LOD 선택(원본 비트맵 준비 여부) · 화면 원본 디코드 메모리 부족은 LOD 유지, §5.2.2 대체 표시의 화면 손상 확정, §5.3 화면 원본 디코드 작업자 · 보존 범위 · 실패 기억 · 세대 — ADR-0217 LOD 표시 문면 · ADR-0219 4항 · ADR-0239 2항의 편집 화면 몫을 부분 대체 |
+| [ADR-0269](/Decisions/ADR-0269-이미지삽입원본크기는기기와무관한고정96dpi로환산한다) | 직접 — §12.2 1항 · §9 원본 크기의 고정 96 dpi 환산(`NATURAL_SIZE_DPI`), §4.1 생성자에 화면 dpi 가 없는 근거 |
+| [ADR-0270](/Decisions/ADR-0270-삽입이미지의원본형식은PNGJPEGWebP로닫고바이트로판별하며그밖형식은다시부호화한다) | 직접 — §3.2 담는 형식 · 이름, §2.7 `ImageIntake` · `BitmapImageIntake`(바이트 판별 · 다시 부호화 · 해상도 상한 · 대상 형식 규칙), §4.4 준비의 LOD 디코드 불가 거부 |
 | [ADR-0255](/Decisions/ADR-0255-렌더경로의dpi는매체문맥하나에서읽고렌더러는dpi를생성인자로받지않는다) | 직접 — §5.1 `renderHandles` 의 매체 문맥 인자, §5.2 생성 인자 없는 `ImageRendererImpl` 과 테두리 두께 환산의 dpi, §7 DI 등록 — 렌더 경로의 dpi 는 매체 문맥 하나에서 읽고 렌더러는 dpi 를 생성 인자로 받지 않는다 |
 
 ## 11. 관련 코드 위치 [계약]
@@ -1110,13 +1131,16 @@ graph LR
 | `app/src/main/java/com/starpiece/docunote/domain/image/ImageEngineImpl.kt` | `ImageEngine` 표준 구현 (§2.2) |
 | `app/src/main/java/com/starpiece/docunote/domain/image/ImagePlacement.kt` | 원본 크기 환산 · 삽입 사각형 배치 산식 (§12.2) |
 | `app/src/main/java/com/starpiece/docunote/domain/image/ImageDownscale.kt` | 긴 변 상한 산식 — 목표 크기 · 표본 배율 · `PixelSize` (§6.2) |
+| `app/src/main/java/com/starpiece/docunote/domain/image/ImageIntake.kt` | 수용 포트 `ImageIntake` · `AcceptedImage` (§2.7 · §3.2) |
+| `app/src/main/java/com/starpiece/docunote/domain/document/format/MediaFormat.kt` · `app/src/main/java/com/starpiece/docunote/domain/document/format/DnoteMedia.kt` | `.dnote` 이미지 형식 집합 · media 항목 이름 규칙 (§3.2 — 정본은 [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §7) |
 | `app/src/main/java/com/starpiece/docunote/domain/document/model/ImageElement.kt` | `PageElement` sealed 자식, immutable element 모델 (§2.3) |
 | `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageStyle.kt` | `ImageStyle` / `ImageCrop` — 테두리 + crop 스타일 모델 (§2.4) |
 | `app/src/main/java/com/starpiece/docunote/domain/image/model/MediaBytes.kt` | 읽기 전용 원본 바이트 `MediaBytes` (§13) |
 | `app/src/main/java/com/starpiece/docunote/domain/document/body/` | 원본 키 · 원본 · 이미지 LOD · LOD 인코더 포트 · 조회 / 고정 포트 ([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12 정본) |
 | `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/v3/OverlayWireV3Serializer.kt` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/OverlayWireSerializer.kt` | 이미지 element 의 `document.json` 형상 — 3.0(참조 키 · LOD 크기, LOD 항목 읽기) · 2.x 읽기(media 항목 바이트 고정 · 이미지 LOD 생성) (§13) |
 | `app/src/main/java/com/starpiece/docunote/presentation/image/lod/BitmapImageLodEncoder.kt` | 이미지 LOD 인코더 구현 (§13.1) |
-| `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt` | 배치 모드(준비·고스트·확정·취소) + 스타일 편집 ViewModel + `ImageInsertMode` · `PendingImagePlacement` · `PlacementGhost` (§4.1~§4.4 · §12) |
+| `app/src/main/java/com/starpiece/docunote/presentation/image/intake/BitmapImageIntake.kt` | 수용 포트 구현 — 바이트 판별 · 다시 부호화 (§2.7) |
+| `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt` | 배치 모드(준비·고스트·확정·취소) + 스타일 편집 ViewModel + `ImageInsertMode` · `PlacementPrepareResult` · `PendingImagePlacement` · `PlacementGhost` (§4.1~§4.4 · §12) |
 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt` | 선택/이동/크기/회전/crop/삭제/순서 조정 공통 조작 SSoT — Shape 와 공유 (§4.2·§4.3·§4.4) |
 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformMode.kt` | 공통 조작 상태 머신 enum (§4.2) |
 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ImageElementRebuilder.kt` | Image 전용 변형 geometry 재구성 |
@@ -1153,7 +1177,7 @@ graph LR
 
 삽입 사각형은 `ImagePlacement.place` 하나로 만든다 — 고스트와 확정이 같은 함수 · 같은 입력을 쓰므로 미리보기와 삽입 결과가 어긋나지 않는다.
 
-1. **원본 크기** — `naturalSize`: 이미지 픽셀 크기를 화면 DPI 로 `CoordinateSystem.pixelToEMU`(Float 곱 뒤 버림) 환산한 원점 사각형, 축마다 최소 1 EMU. 이미지를 고른 시점에 한 번 구해 대기 이미지에 보관한다.
+1. **원본 크기** — `naturalSize`: 이미지 픽셀 크기를 기기와 무관한 고정 96 dpi(`NATURAL_SIZE_DPI`)로 `CoordinateSystem.pixelToEMU`(Float 곱 뒤 버림) 환산한 원점 사각형 — 픽셀 1 이상이면 축마다 9,525 EMU 이상. 같은 이미지는 어느 기기 · 표시 크기 설정에서 넣어도 같은 크기다([ADR-0269](/Decisions/ADR-0269-이미지삽입원본크기는기기와무관한고정96dpi로환산한다)). 이미지를 고른 시점에 한 번 구해 대기 이미지에 보관한다.
 2. **본문 맞춤** — 원본 크기가 맞춤 기준보다 크면 비율을 유지해 줄이고(교차곱으로 제한 축을 골라 그 축을 경계에 정확히 맞추고, 다른 축은 같은 비율로 버림 · 최소 1), 작으면 그대로 둔다(확대하지 않는다 — [ADR-0166](/Decisions/ADR-0166-이미지기본크기의본문영역맞춤축소)). 맞춤 기준은 **대상 페이지 본문 영역 중 페이지 안 부분**이다 — 여백은 합만 페이지보다 작으면 되고 한 변이 음수일 수 있어(그런 여백을 담은 파일) 본문 영역이 페이지 밖으로 나갈 수 있다. 본문 영역이 페이지와 겹치지 않으면 페이지 전체를 기준으로 삼는다.
 3. **중심 배치** — 사각형의 중심을 누른(끈) 점에 둔다(정수 나눗셈). 중심점은 페이지 밖(음수 포함)이어도 받는다.
 4. **페이지 안으로** — 사각형이 페이지를 벗어나면 `ElementPagePlacement.translationInto`([LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §19.1)만큼 평행 이동한다. 벗어난 축만 움직이고 다른 축은 중심점을 따른다. 맞춤 뒤 사각형은 맞춤 기준(페이지 안)보다 크지 않으므로 **삽입 사각형은 항상 페이지 안에 온전히 들어간다**(여백 위도 허용 — 경계는 페이지 사각형이다). 새 이미지는 테두리 · 회전 · crop 이 없어 사각형이 곧 잉크 경계다. 이 규칙은 도형·이미지의 잉크 경계가 페이지 안이라는 불변식([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §5.2 `I-P6`)의 집행 경로 하나다.
@@ -1185,11 +1209,11 @@ graph LR
 
 ### 13.1 원본 · 원본 키 · LOD [계약]
 
-- `MediaBody(bytes)` — 이미지 원본(PNG / JPEG / WebP 인코딩 바이트). 본문 저장소가 원본 키(`MediaBodyKey`)로 쥔다.
+- `MediaBody(bytes)` — 이미지 원본(인코딩 바이트 — 새로 넣는 이미지는 PNG / JPEG / WebP, §3.2). 본문 저장소가 원본 키(`MediaBodyKey`)로 쥔다.
 - `MediaBytes` — 읽기 전용 원본 바이트. 생성 때 받은 배열을 복사하지 않고 넘겨받으며(소유권 이전 — 넘긴 쪽은 그 배열을 다시 쓰지 않는다) 배열을 밖으로 내보내지 않는다. 읽기는 `openStream` · `writeTo`, 크기는 `size`, 내용 비교는 `contentEquals` 다. `equals` 를 재정의하지 않는다(정체성).
 - 원본 키 — `raw` 가 `.dnote` media 항목 이름이다. 같은 컨테이너에서 읽은 같은 참조 키의 element 들은 원본 키 인스턴스 하나(= 원본 하나 · LOD 하나)를 공유한다. `ImageElement.body` 는 기본값이 없다 — 생성 지점이 원본 키를 빠뜨리면 컴파일되지 않는다.
 - 이미지 LOD `ImageLod` — `Encoded(bytes, widthPx, heightPx)`(긴 변 `ImageLod.MAX_DIMENSION` 이하, WebP lossy 고정 품질 — 값은 `app/src/main/java/com/starpiece/docunote/presentation/image/lod/BitmapImageLodEncoder.kt:WEBP_QUALITY`) 또는 `Undecodable`. 인코더 구현은 `BitmapImageLodEncoder` 이고(비트맵 캐시와 같은 디코드 · 축소 산식), 디코드 · 인코딩 실패 · 메모리 부족이면 `Undecodable` 이다 — 그 이미지는 원본이 없거나 원본 비트맵이 준비되기 전에 화면에서 대체 표시로 그려지고 문서는 그대로 열린다. 기기 코덱에 따라 같은 원본의 LOD 바이트가 다를 수 있다.
-- 원본 · 키 · LOD 를 만드는 곳은 둘이다: 배치 준비(SAF 로 읽은 바이트 → LOD 인코딩 → 새 원본 키 → 편집 화면 본문 저장소에 고정 — §4.4)와 컨테이너 읽기(§13.3).
+- 원본 · 키 · LOD 를 만드는 곳은 둘이다: 배치 준비(SAF 로 읽은 바이트 → 수용 포트가 받아들인 원본(§3.2) → LOD 인코딩 → 새 원본 키 → 편집 화면 본문 저장소에 고정 — §4.4)와 컨테이너 읽기(§13.3). 배치 준비는 고른 순간 LOD 가 `Undecodable` 이면 그 이미지를 받아들이지 않는다(키 발급 · 고정 없음) — 컨테이너 읽기는 그런 이미지도 그대로 열어 대체 표시로 그린다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/domain/image/model/MediaBytes.kt:MediaBytes` · `app/src/main/java/com/starpiece/docunote/domain/document/body/Body.kt:MediaBody` · `app/src/main/java/com/starpiece/docunote/domain/document/body/ImageLod.kt:ImageLod` · `app/src/main/java/com/starpiece/docunote/presentation/image/lod/BitmapImageLodEncoder.kt:BitmapImageLodEncoder` · `app/src/main/java/com/starpiece/docunote/domain/document/model/ImageElement.kt:ImageElement`
 
