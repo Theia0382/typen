@@ -1,5 +1,6 @@
 package com.starpiece.docunote.domain.document.body
 
+import com.starpiece.docunote.domain.document.format.MediaFormat
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ElementId
@@ -33,7 +34,7 @@ class MemoryBodyStoreOriginsTest {
     fun originOf_isInMemoryWithThePinnedBody() {
         val store = MemoryBodyStore()
         val strokeKey = BodyKeys.newStroke()
-        val mediaKey = BodyKeys.newMedia("image/png")
+        val mediaKey = BodyKeys.newMedia(MediaFormat.PNG)
         store.pin(strokeKey, strokeBody)
         store.pin(mediaKey, mediaBody)
 
@@ -50,7 +51,7 @@ class MemoryBodyStoreOriginsTest {
         val store = MemoryBodyStore()
 
         assertThrows(BodyUnavailableException::class.java) { store.originOf(BodyKeys.newStroke()) }
-        assertThrows(BodyUnavailableException::class.java) { store.originOf(BodyKeys.newMedia("image/png")) }
+        assertThrows(BodyUnavailableException::class.java) { store.originOf(BodyKeys.newMedia(MediaFormat.PNG)) }
     }
 
     @Test
@@ -58,7 +59,7 @@ class MemoryBodyStoreOriginsTest {
         val store = MemoryBodyStore()
         val pinned = BodyKeys.newStroke()
         store.pin(pinned, strokeBody)
-        val missing = BodyKeys.newMedia("image/jpeg")
+        val missing = BodyKeys.newMedia(MediaFormat.JPEG)
 
         runBlocking { store.load(listOf(pinned)) }
         val thrown = assertThrows(BodyUnavailableException::class.java) {
@@ -97,7 +98,7 @@ class MemoryBodyStoreOriginsTest {
     @Test
     fun bodyKeys_collectsStrokeAndImageKeysOncePerInstance_andSkipsShapes() {
         val strokeKey = BodyKeys.newStroke()
-        val sharedMedia = BodyKeys.newMedia("image/png")
+        val sharedMedia = BodyKeys.newMedia(MediaFormat.PNG)
         val stroke = StrokeElement(
             id = ElementId("s1"),
             bounds = RectEMU(0, 0, 11, 11),

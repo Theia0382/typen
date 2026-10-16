@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.rendering
 
+import com.starpiece.docunote.domain.document.format.MediaFormat
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.TestImageLodEncoder
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
@@ -159,7 +160,7 @@ class PageScopedBodiesTest {
 
     /** 페이지 A(획 a), 페이지 B(획 b · 사진), 페이지 C(획 c). */
     private fun documentOf(): Document {
-        val photo = BodyKeys.newMedia("image/jpeg").also { fixtureBodies.pin(it, MediaBody(MediaBytes(photoBytes))) }
+        val photo = BodyKeys.newMedia(MediaFormat.JPEG).also { fixtureBodies.pin(it, MediaBody(MediaBytes(photoBytes))) }
         val pageA = page(createPermanentPage("a"), listOf(strokeOf(fixtureBodies, "a", points[0])))
         val pageB = page(
             createPermanentPage("b"),

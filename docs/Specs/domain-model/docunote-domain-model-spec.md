@@ -466,7 +466,7 @@ class ImageElement(
     override val bounds: RectEMU,
     override val zOrder: Int,
     val body: MediaBodyKey,          // 원본 키 (기본값 없음) — raw = .dnote media 항목 이름
-    val mimeType: String,            // "image/png" / "image/jpeg" / "image/webp"
+    val mimeType: String,            // 새로 넣는 이미지는 "image/png" / "image/jpeg" / "image/webp" (기존 문서는 그 밖 문자열도)
     val lod: ImageLod,               // 저용량 상세판 (기본값 없음) — §12.3
     val transform: ElementTransform = ElementTransform.IDENTITY,
     val style: ImageStyle = ImageStyle.DEFAULT
@@ -476,7 +476,7 @@ class ImageElement(
 | 속성 | 타입 | 의미 |
 |------|------|------|
 | `body` | `MediaBodyKey` | 원본 키 — 이 이미지의 원본 바이트(`MediaBody`)를 본문 저장소에서 찾는 키. `raw` 가 `.dnote` media/ 파트 entry key(예: `media/img-{uuid}.png`)다. 같음은 인스턴스 정체성이다(§12.1). 같은 원본을 공유하는 배치들은 키 하나를 공유한다. 기본값 없음 |
-| `mimeType` | `String` | MIME 타입 (`image/png` / `image/jpeg` / `image/webp`) |
+| `mimeType` | `String` | MIME 타입 — 새로 넣는 이미지는 `MediaFormat` 셋(`image/png` / `image/jpeg` / `image/webp`) 중 하나. 기존 문서의 element 는 그 밖 문자열도 담는다(reader 무검사 — [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §7.2) |
 | `lod` | `ImageLod` | 저용량 상세판 — 긴 변을 줄여 인코딩한 이미지(`Encoded`) 또는 디코드 불가 표지(`Undecodable`). 원본이 메모리에 없거나 원본 비트맵이 준비되기 전에 화면이 쓴다. 원본이 생기는 순간 만든다([ADR-0220](/Decisions/ADR-0220-LOD는원본이생기는순간만든다)). 기본값 없음 |
 | `transform` | `ElementTransform` | 보조 affine 변환 (Scale → Rotate → Translate). 기본값: `ElementTransform.IDENTITY` |
 | `style` | `ImageStyle` | 이미지 시각 스타일 (테두리 + crop). 기본값: `ImageStyle.DEFAULT` |
@@ -1208,6 +1208,7 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 | [ADR-0254](/Decisions/ADR-0254-pagelocal좌표를content픽셀에놓는위치계산은공개위치합성함수하나가맡는다) | page-local 좌표를 content 픽셀에 놓는 위치 계산은 공개 위치 합성 함수 하나가 맡는다 | §3.13.1 `RectEMU` 에 값 범위 검증이 없고(음수 = owner page 밖 돌출) §3.13.6 에 최대 EMU 좌표가 없는 근거, §3.13.4 · §3.13.5 픽셀 타입이 위치 합성 함수의 반환 타입인 근거 |
 | [ADR-0259](/Decisions/ADR-0259-Run분할산식은공용함수하나가맡고서로게이트경계보정은호출자가경계정책인자로고른다) | Run 분할 산식은 공용 함수 하나가 맡고 서로게이트 경계 보정은 호출자가 경계 정책 인자로 고른다 | §10.1 의 Run 분할 행 — 산식이 모델 모듈(`domain/document`)에 있고 두 엔진이 경계 정책 인자만 달리해 부르는 근거 |
 | [ADR-0263](/Decisions/ADR-0263-PDF페이지박스는실효치수를정수반올림한pt다) | PDF 페이지 박스는 실효 치수를 정수 반올림한 pt 다 | §3.13.6 변환 함수 `CoordinateSystem.emuToPointRounded` — EMU → 정수 point 반올림 환산을 좌표계 환산 객체가 맡는 근거(박스 정책은 [Export Spec](/Specs/export/docunote-export-spec) INV-EX7) |
+| [ADR-0270](/Decisions/ADR-0270-삽입이미지의원본형식은PNGJPEGWebP로닫고바이트로판별하며그밖형식은다시부호화한다) | 삽입 이미지의 원본 형식은 PNG · JPEG · WebP 로 닫고 바이트로 판별하며 그 밖 형식은 다시 부호화한다 | §12 `BodyKeys.newMedia(format)` 가 형식(`MediaFormat`)을 받아 이름의 확장자를 정하는 근거, `ImageElement.mimeType` 의 새 이미지 값 집합 |
 
 ---
 
@@ -1292,7 +1293,7 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 ### 12.1 원본 키 [계약]
 
 - `BodyKey`(sealed) · `StrokeBodyKey` · `MediaBodyKey` — 원본 하나를 가리키는 키. `equals` · `hashCode` 를 재정의하지 않는다 — 같음은 인스턴스 정체성이다(I-BK3). `raw` 는 `.dnote` 항목 이름 · 로그용이며 같음의 근거가 아니다.
-- 발급은 `BodyKeys` 한 곳이다(생성자는 모듈 밖에서 부를 수 없다): `newStroke()` — `raw` = `stroke-{UUID}`(wire 에 실리지 않는다), `newMedia(mimeType)` — `raw` = `media/img-{UUID}.{ext}`(확장자는 `mimeType` 포함 판정: `jpeg` · `jpg` → `jpg`, `webp` → `webp`, 그 밖 → `png` — [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §7 명명 규칙), `interner()` — 컨테이너를 한 번 읽는 동안 같은 `raw` 를 한 인스턴스로 모으는 읽기 지역 표(I-BK2 — 이미지는 `media(raw)`, 3.0 의 획은 `stroke(raw)`). 표를 읽기 사이에 공유하지 않는다 — 다른 열기의 원본이 같은 키로 묶인다. 표는 중복을 막지 않는다 — 3.0 에서 두 획이 같은 `raw` 를 가지면 손상으로 거부하는 것은 reader 다(앱은 획 키를 공유하지 않는다).
+- 발급은 `BodyKeys` 한 곳이다(생성자는 모듈 밖에서 부를 수 없다): `newStroke()` — `raw` = `stroke-{UUID}`(wire 에 실리지 않는다), `newMedia(format: MediaFormat)` — `raw` = `media/img-{UUID}.{ext}`(확장자는 `format.extension` — 형식별 값 표는 [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §7.2. 이름 규칙의 정의는 `domain/document/format` 의 `DnoteMedia`, 형식 집합은 `MediaFormat` — [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §7, [ADR-0270](/Decisions/ADR-0270-삽입이미지의원본형식은PNGJPEGWebP로닫고바이트로판별하며그밖형식은다시부호화한다)), `interner()` — 컨테이너를 한 번 읽는 동안 같은 `raw` 를 한 인스턴스로 모으는 읽기 지역 표(I-BK2 — 이미지는 `media(raw)`, 3.0 의 획은 `stroke(raw)`). 표를 읽기 사이에 공유하지 않는다 — 다른 열기의 원본이 같은 키로 묶인다. 표는 중복을 막지 않는다 — 3.0 에서 두 획이 같은 `raw` 를 가지면 손상으로 거부하는 것은 reader 다(앱은 획 키를 공유하지 않는다).
 - 원본이 바뀌면 새 키다(I-BK1) — 편집은 원본을 고치지 않고 새 원본 · 새 키를 만든다.
 
 - 문서의 원본 키 집합 `Document.bodyKeys()` — 모든 페이지 overlay 의 획 · 이미지 원본 키(인스턴스 정체성 기준, 같은 키는 한 번). 페이지 하나 몫은 `Page.bodyKeys()` 이고 문서 집합은 페이지마다 그것을 모은다 — 종류 분기는 `Page.bodyKeys()` 한 곳이며 포괄 갈래가 없다. 열기의 키 등록 · 편집 화면 진입 검증 · 원본 상주 계획 · 저장 전 끌어올림 · Import 선검증이 쓴다.

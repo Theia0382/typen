@@ -1,5 +1,6 @@
 package com.starpiece.docunote.domain.document.body
 
+import com.starpiece.docunote.domain.document.format.MediaFormat
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.image.model.MediaBytes
@@ -12,7 +13,7 @@ class MemoryBodyStoreResidencyTest {
 
     private val store = MemoryBodyStore()
     private val stroke = BodyKeys.newStroke()
-    private val media = BodyKeys.newMedia("image/png")
+    private val media = BodyKeys.newMedia(MediaFormat.PNG)
 
     init {
         store.pin(stroke, StrokeBody(listOf(StrokePoint(0, 0, 0.5f, 0), StrokePoint(1, 1, 0.5f, 1), StrokePoint(2, 2, 0.5f, 2))))

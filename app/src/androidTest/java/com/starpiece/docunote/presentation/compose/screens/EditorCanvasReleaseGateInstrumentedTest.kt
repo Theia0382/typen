@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.compose.screens
 
+import com.starpiece.docunote.domain.document.format.MediaFormat
 import androidx.compose.runtime.remember
 import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
 import com.starpiece.docunote.application.viewmodel.element.ElementControllerSet
@@ -66,6 +67,7 @@ import com.starpiece.docunote.domain.document.body.ImageLod
 import com.starpiece.docunote.domain.document.body.MediaBody
 import com.starpiece.docunote.domain.document.body.MemoryBodyStore
 import com.starpiece.docunote.domain.image.model.MediaBytes
+import com.starpiece.docunote.presentation.image.intake.BitmapImageIntake
 import com.starpiece.docunote.presentation.image.lod.BitmapImageLodEncoder
 
 /**
@@ -170,7 +172,7 @@ class EditorCanvasReleaseGateInstrumentedTest {
             imageEngine = ImageEngineImpl(),
             editorViewModel = editorViewModel,
             contentResolver = context.contentResolver,
-            dpi = 160f,
+            imageIntake = BitmapImageIntake(),
             imageLodEncoder = BitmapImageLodEncoder()
         )
 
@@ -185,7 +187,7 @@ class EditorCanvasReleaseGateInstrumentedTest {
             vertices = listOf(PointEMU(400_000L, 400_000L), PointEMU(600_000L, 600_000L)),
             style = ShapeStyle.DEFAULT
         )
-        val imageKey = BodyKeys.newMedia("image/png")
+        val imageKey = BodyKeys.newMedia(MediaFormat.PNG)
         bodies.pin(imageKey, MediaBody(MediaBytes(byteArrayOf(1, 2, 3, 4))))
         image = ImageElement(
             id = ElementId.generate(),

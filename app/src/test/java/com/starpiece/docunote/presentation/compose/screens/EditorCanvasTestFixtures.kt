@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import com.starpiece.docunote.FakeImageIntake
 import com.starpiece.docunote.TestImageLodEncoder
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
@@ -101,7 +102,7 @@ internal object EditorCanvasTestFixtures {
             imageEngine = ImageEngineImpl(),
             editorViewModel = editor,
             contentResolver = mockk<ContentResolver>(relaxed = true),
-            dpi = 160f,
+            imageIntake = FakeImageIntake(),
             imageLodEncoder = TestImageLodEncoder
         )
         return EditorCanvasSession(

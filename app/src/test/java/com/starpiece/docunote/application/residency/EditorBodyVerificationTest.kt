@@ -1,5 +1,6 @@
 package com.starpiece.docunote.application.residency
 
+import com.starpiece.docunote.domain.document.format.MediaFormat
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.TestImageLodEncoder
 import com.starpiece.docunote.createPermanentPage
@@ -93,7 +94,7 @@ class EditorBodyVerificationTest {
 
     private fun writeFixture(): Pair<Document, File> {
         val bodies = MemoryBodyStore()
-        val photo = BodyKeys.newMedia("image/jpeg").also { bodies.pin(it, MediaBody(MediaBytes(photoBytes))) }
+        val photo = BodyKeys.newMedia(MediaFormat.JPEG).also { bodies.pin(it, MediaBody(MediaBytes(photoBytes))) }
         fun strokeOf(id: String, points: List<StrokePoint>): StrokeElement {
             val bounds = RectEMU(points.minOf { it.x }, points.minOf { it.y }, points.maxOf { it.x } + 1, points.maxOf { it.y } + 1)
             val body = StrokeBody.fromAbsolute(points, StrokeElement.originOf(bounds))

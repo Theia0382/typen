@@ -27,9 +27,8 @@ package com.starpiece.docunote.domain.layout
  *
  * - `presentation/compose/screens/EditorCanvas.kt` — 화면 래스터 DPI(매체 문맥의 dpi — 렌더 경로의 유일한 화면 dpi
  *   출처)
- * - `presentation/compose/screens/editor/EditorScreen.kt` — 이미지 삽입 크기 환산용 DPI(같은 `LocalDensity` 에서)
  *
- * 위 사용처는 모두 **래스터** DPI(화면·PDF·썸네일 좌표 변환) 축이다. 텍스트 줄바꿈 측정은
+ * 위 사용처는 **래스터** DPI(화면·PDF·썸네일 좌표 변환) 축이다. 텍스트 줄바꿈 측정은
  * 레이아웃 엔진(`domain/layout/engine/` 의 줄 안 X 기하 · line layout)이 `ITextMeasurement` · `ILineBreaker` 로 위임하되, 측정 풀은 본
  * 객체를 거치지 않고 정준 DPI 상수(`presentation/layout/CanonicalLayoutDpi.DPI`, 72f 고정)로
  * 직접 생성된다 — density 등식과 독립.

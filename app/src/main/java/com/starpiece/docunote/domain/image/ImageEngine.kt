@@ -33,7 +33,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * val element: ImageElement = engine.buildImage(
  *     body = key,
  *     lod = lod,
- *     mimeType = "image/png",
+ *     mimeType = accepted.format.mimeType, // ImageIntake 가 받아들인 형식 — MediaFormat 셋 중 하나
  *     bounds = bounds
  * )
  * editorViewModel.dispatch(EditorCommand.AddOverlay(EditorCommand.AddOverlay.Target.Page(pageId), element))
@@ -63,7 +63,9 @@ interface ImageEngine {
      * @param body 원본 키 — `raw` 가 `.dnote` 안 media/ 파트 entry key(예: `media/img-{uuid}.png`). 원본은 본문 저장소에
      *   고정돼 있어야 한다.
      * @param lod 원본에서 만든 LOD.
-     * @param mimeType MIME 타입 (`"image/png"`, `"image/jpeg"`, `"image/webp"`).
+     * @param mimeType MIME 타입 — 새로 넣는 이미지는
+     *   [com.starpiece.docunote.domain.document.format.MediaFormat.mimeType] 셋(`"image/png"`, `"image/jpeg"`,
+     *   `"image/webp"`) 중 하나다.
      * @param bounds 삽입 사각형 (page-local EMU, 폭·높이 1 이상).
      * @return 새 ElementId 가 발급된 immutable [ImageElement].
      * @throws IllegalArgumentException [bounds] 의 폭이나 높이가 1 EMU 미만인 경우.

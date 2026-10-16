@@ -33,8 +33,8 @@ internal class EditorSessionParts(
  *
  * # ViewModel 주입
  *
- * 세 ViewModel 은 `ViewModelModule` 의 factory 가 단일 진입점이다 — `koinViewModel + parametersOf(editorViewModel)`
- * (이미지는 `parametersOf(editorViewModel, dpi)`). [EditorViewModel] 은 NavBackStackEntry 의 ViewModelStore 로 산출된 같은
+ * 세 ViewModel 은 `ViewModelModule` 의 factory 가 단일 진입점이다 — `koinViewModel + parametersOf(editorViewModel)`.
+ * [EditorViewModel] 은 NavBackStackEntry 의 ViewModelStore 로 산출된 같은
  * 인스턴스가 내려오므로 세 ViewModel 의 dispatch 결선(손글씨 획 확정 · 도형 · 이미지의 `EditorCommand.AddOverlay`)이 같은 편집
  * 세션에 닿는다. 편집 스코프는 편집 콘텐츠 composition 수명이다(foundation Spec §3 FND-INV3). configuration change(Activity
  * 재생성)에는 NavBackStackEntry 의 ViewModelStore 가 유지돼 같은 인스턴스를 다시 받고, process death 뒤에는 새로 만든다.
@@ -54,13 +54,11 @@ internal class EditorSessionParts(
  *
  * @param editorViewModel 편집 세션 ViewModel.
  * @param dependencies 편집 화면 의존 묶음(element hit 판정의 레이아웃 엔진).
- * @param dpi 화면 DPI — 이미지 ViewModel 생성 인자(삽입 이미지 기본 크기 산출).
  */
 @Composable
 internal fun rememberEditorSessionParts(
     editorViewModel: EditorViewModel,
     dependencies: EditorDependencies,
-    dpi: Float,
 ): EditorSessionParts {
     val handwritingViewModel: HandwritingViewModel = koinViewModel(
         parameters = { parametersOf(editorViewModel) }
@@ -69,7 +67,7 @@ internal fun rememberEditorSessionParts(
         parameters = { parametersOf(editorViewModel) }
     )
     val imageViewModel: ImageViewModel = koinViewModel(
-        parameters = { parametersOf(editorViewModel, dpi) }
+        parameters = { parametersOf(editorViewModel) }
     )
     val elementControllers = remember(
         shapeViewModel,

@@ -1,5 +1,6 @@
 package com.starpiece.docunote.data.library
 
+import com.starpiece.docunote.domain.document.format.MediaFormat
 import com.starpiece.docunote.data.serializer.dnote.Dnote27TestWriter
 import com.starpiece.docunote.data.serializer.dnote.DnoteChecksum
 import com.starpiece.docunote.data.serializer.dnote.DnoteImportInspector
@@ -626,7 +627,7 @@ class LibrarySessionWiringTest : BaseTest() {
     private suspend fun seed(): LibraryItem {
         val item = repository.createDocument("시드")
         val bodies = MemoryBodyStore()
-        val photo = BodyKeys.newMedia("image/jpeg").also { bodies.pin(it, MediaBody(MediaBytes(photoBytes))) }
+        val photo = BodyKeys.newMedia(MediaFormat.JPEG).also { bodies.pin(it, MediaBody(MediaBytes(photoBytes))) }
         val pageA = page(
             createPermanentPage("page a"),
             listOf(

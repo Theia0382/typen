@@ -1,7 +1,6 @@
 package com.starpiece.docunote.application.viewmodel
 
 import android.content.ContentResolver
-import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
@@ -24,8 +23,8 @@ import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.image.ImageDownscale
 import com.starpiece.docunote.domain.image.ImageEngine
+import com.starpiece.docunote.domain.image.ImageIntake
 import com.starpiece.docunote.domain.image.ImagePlacement
-import com.starpiece.docunote.domain.image.PixelSize
 import com.starpiece.docunote.domain.image.model.ImageStyle
 import com.starpiece.docunote.domain.image.model.MediaBytes
 import com.starpiece.docunote.domain.layout.PageTextLayout
@@ -63,6 +62,23 @@ enum class ImageInsertMode {
 }
 
 /**
+ * 배치 준비([ImageViewModel.prepareImagePlacement])가 끝난 모양 — 편집 화면이 사용자에게 알릴지를 가른다.
+ */
+enum class PlacementPrepareResult {
+    /** 대기 이미지가 새 이미지로 바뀌었다(배치 모드). */
+    PREPARED,
+
+    /**
+     * 고른 이미지를 받아들이지 못했다 — 읽기 실패 · 빈 바이트 · 형식 판별 · 디코드 불가 · LOD 를 만들 수 없음. 이전 대기
+     * 이미지는 그대로다.
+     */
+    UNREADABLE,
+
+    /** 읽는 도중 취소됐다(배치 취소 · 화면 이탈). */
+    CANCELLED
+}
+
+/**
  * 배치 모드의 대기 이미지 — 골랐지만 아직 문서에 넣지 않은 이미지.
  *
  * 원본 바이트는 현재 문서의 본문 저장소가 [body] 키로 쥔다(고를 때 고정) — 고스트와 확정 element 가 같은 키를 쓰므로
@@ -71,7 +87,8 @@ enum class ImageInsertMode {
  *
  * @property body 고른 이미지의 원본 키 — 새로 발급한 참조 키(`media/img-{uuid}.{ext}`).
  * @property lod 고른 순간 원본에서 만든 LOD.
- * @property mimeType MIME 타입.
+ * @property mimeType MIME 타입 — 수용 포트가 받아들인 형식의 MIME
+ *   ([com.starpiece.docunote.domain.document.format.MediaFormat.mimeType]).
  * @property natural 원본 크기 원점 사각형 — [ImagePlacement.naturalSize] 를 고른 시점에 한 번 구한 값.
  */
 data class PendingImagePlacement(
@@ -102,7 +119,8 @@ data class PlacementGhost(
  * 보유하고 공통 표면을 forwarding 합니다. ViewModel 잔존 책임은 이미지 *고유* 영역입니다:
  *
  * - **이미지 삽입 (생성)** — 배치 모드로 나뉜다. 준비([prepareImagePlacement] — SAF Content URI
- *   로딩 → 픽셀 크기 추출 → 원본 크기 환산 → LOD 생성 → 원본 키 발급 · 원본 고정) → 배치
+ *   로딩 → 수용(형식 판별 · 픽셀 크기 · 필요하면 다시 부호화) → 원본 크기 환산 → LOD 생성 → 원본 키 발급 · 원본 고정,
+ *   받아들이지 못하면 [PlacementPrepareResult.UNREADABLE]) → 배치
  *   (사용자가 누른 페이지·지점으로 [updatePlacementGhost] 고스트 갱신) → 확정([commitPlacement] —
  *   [ImagePlacement.place] 산출 → [ImageEngine.buildImage] → [EditorCommand.AddOverlay] dispatch →
  *   선택) 또는 취소([cancelPlacement] — 대기 이미지 · 고스트를 놓는다).
@@ -128,15 +146,17 @@ data class PlacementGhost(
  * - 순서 조정 ([reorderSelectedImage]) 은 [ElementTransformController.reorder] 의 thin forward 로, 단일
  *   [EditorCommand.ReorderOverlay] dispatch 로 정합됩니다.
  *
- * # 원본 키 발급 · 고정
+ * # 수용 · 원본 키 발급 · 고정
  *
- * 이미지를 고르면 원본 키([BodyKeys.newMedia] — `media/img-{uuid}.{ext}` 명명 규칙, `.dnote` §6.6.4)를 발급하고,
- * 원본을 현재 문서의 본문 저장소에 고정하며([EditorViewModel.bodyPinning]), 그 자리에서 LOD 를 만든다.
+ * 고른 바이트는 [imageIntake] 가 받아들인다 — 형식을 바이트로 판별해 [com.starpiece.docunote.domain.document.format.MediaFormat]
+ * 셋 중 하나면 그대로, 그 밖은 셋 중 하나로 다시 부호화한다(문서 선택기가 알려 준 MIME 은 쓰지 않는다). 받아들인 형식으로
+ * 원본 키([BodyKeys.newMedia] — `media/img-{uuid}.{ext}` 명명 규칙)를 발급하고, 원본을 현재 문서의 본문 저장소에
+ * 고정하며([EditorViewModel.bodyPinning]), 그 자리에서 LOD 를 만든다.
  *
  * @property imageEngine 이미지 빌더 엔진 (DIP — interface 의존, builder-only 책임).
  * @property editorViewModel [EditorCommand] dispatch + [Document] 상태 SSoT.
- * @property contentResolver Content URI 해석용 (SAF).
- * @property dpi 화면 DPI (EMU 변환용).
+ * @property contentResolver Content URI 의 바이트를 읽는다 (SAF).
+ * @property imageIntake 고른 바이트를 `.dnote` 가 담는 원본으로 받아들이는 포트 (형식 판별 · 다시 부호화).
  * @property imageLodEncoder 고른 이미지의 LOD 를 만드는 인코더.
  *
  * @see ImageElement
@@ -148,7 +168,7 @@ class ImageViewModel(
     private val imageEngine: ImageEngine,
     private val editorViewModel: EditorViewModel,
     private val contentResolver: ContentResolver,
-    private val dpi: Float,
+    private val imageIntake: ImageIntake,
     private val imageLodEncoder: ImageLodEncoder
 ) : ViewModel() {
 
@@ -240,26 +260,32 @@ class ImageViewModel(
     // ==================== 이미지 삽입 (생성, 고유) ====================
 
     /**
-     * 고른 이미지로 배치 모드에 들어간다 — SAF Content URI 의 바이트·픽셀 크기를 읽어 원본을 만들고, 원본 크기를
+     * 고른 이미지로 배치 모드에 들어간다 — SAF Content URI 의 바이트를 읽어 [imageIntake] 로 받아들이고, 원본 크기를
      * 환산하고 LOD 를 만들어 [pendingPlacement] 에 둔다. 원본은 현재 문서의 본문 저장소에 고정한다. 문서는 바꾸지
      * 않는다.
      *
-     * [insertMode] 가 [ImageInsertMode.INSERTING] 이면(이미 읽는 중) 무시한다. 배치 모드 중에 다시
-     * 부르면 새 이미지를 **읽는 데 성공한 뒤에** 대기 이미지를 교체한다(이전 대기 이미지는 놓는다) — 새
+     * [insertMode] 가 [ImageInsertMode.INSERTING] 이면(이미 읽는 중) 무시한다([onComplete] 도 부르지 않는다). 배치 모드
+     * 중에 다시 부르면 새 이미지를 **읽는 데 성공한 뒤에** 대기 이미지를 교체한다(이전 대기 이미지는 놓는다) — 새
      * 이미지를 읽지 못하면 이전 대기 이미지를 그대로 둔다.
+     *
+     * 고른 순간 LOD 를 만들 수 없으면([ImageLod.Undecodable] — 크기는 읽혀도 전체 디코드가 실패한 손상 · 메모리 부족)
+     * 받아들이지 못한 것으로 본다 — 방금 고른 이미지를 디코드 불가 자리 표시로 넣지 않는다. 이때 원본 키를 발급하지
+     * 않으므로 원본도 고정되지 않는다.
      *
      * 비동기 처리 흐름:
      * 1. insertMode = INSERTING (고스트 해제).
-     * 2. Content URI → 바이트 · BitmapFactory inJustDecodeBounds (IO thread).
-     * 3. 원본 크기 [ImagePlacement.naturalSize] · LOD 생성([imageLodEncoder] — IO thread) · 원본 키 발급
-     *    ([BodyKeys.newMedia]) · 원본 고정.
+     * 2. Content URI → 바이트 → [ImageIntake.accept](형식 판별 · 필요하면 다시 부호화) (IO thread).
+     * 3. 원본 크기 [ImagePlacement.naturalSize](긴 변 상한 [ImageDownscale.targetSize] 적용 픽셀) · LOD 생성
+     *    ([imageLodEncoder] — IO thread, 디코드 불가면 여기서 끝) · 원본 키 발급([BodyKeys.newMedia] — 받아들인 형식) ·
+     *    원본 고정.
      * 4. [pendingPlacement] 교체.
      * 5. insertMode = PLACING (대기 이미지가 없으면 IDLE).
      *
      * @param contentUri SAF 에서 반환된 Content URI.
-     * @param onComplete 읽기가 끝나면 성공 여부([Boolean])를 전달한다(취소되면 false).
+     * @param onComplete 읽기가 끝나면 결과([PlacementPrepareResult])를 전달한다 — 성공 [PlacementPrepareResult.PREPARED],
+     *   받아들이지 못함 · 예외 [PlacementPrepareResult.UNREADABLE], 취소 [PlacementPrepareResult.CANCELLED].
      */
-    fun prepareImagePlacement(contentUri: Uri, onComplete: (success: Boolean) -> Unit = {}) {
+    fun prepareImagePlacement(contentUri: Uri, onComplete: (PlacementPrepareResult) -> Unit = {}) {
         if (_insertMode.value == ImageInsertMode.INSERTING) {
             Log.w(TAG, "prepareImagePlacement() ignored: insertMode=${_insertMode.value}")
             return
@@ -270,38 +296,45 @@ class ImageViewModel(
         val generation = ++loadGeneration
 
         loadJob = viewModelScope.launch {
-            var success = false
+            var result = PlacementPrepareResult.UNREADABLE
             try {
-                val result = withContext(Dispatchers.IO) {
-                    readBytesAndMetadata(contentUri)
+                val accepted = withContext(Dispatchers.IO) {
+                    readBytes(contentUri)?.let { imageIntake.accept(MediaBytes(it)) }
                 }
 
-                if (result != null) {
-                    val (mimeType, width, height, bytes) = result
-                    // 환산이 실패하면(예외) 대기 이미지를 바꾸지 않는다 — 원본 크기를 먼저 구한다.
-                    val natural = ImagePlacement.naturalSize(width, height, dpi)
-                    val body = MediaBody(MediaBytes(bytes))
+                if (accepted != null) {
+                    // 긴 변 상한을 넘으면 줄인 픽셀 크기로 원본 크기를 정한다 — 비트맵 디코드도 같은 산식(ImageDownscale)으로
+                    // 같은 목표 크기를 만들므로, 원본 크기 환산에 넣는 픽셀 값과 디코드한 비트맵의 픽셀 크기가 같다.
+                    val target = ImageDownscale.targetSize(accepted.pixelSize)
+                    val natural = ImagePlacement.naturalSize(target.width, target.height)
+                    val body = MediaBody(accepted.bytes)
                     // LOD 는 원본이 생기는 순간 만든다 — 디코드 · 인코드라 IO 에서.
                     val lod = withContext(Dispatchers.IO) { imageLodEncoder.encode(body) }
-                    val key = BodyKeys.newMedia(mimeType)
+                    if (lod is ImageLod.Undecodable) {
+                        // 크기는 읽혔지만 전체 디코드가 실패했다 — 키를 발급하지 않아 원본도 고정되지 않는다.
+                        Log.e(TAG, "Picked image is undecodable (LOD): $contentUri")
+                        return@launch
+                    }
+                    val key = BodyKeys.newMedia(accepted.format)
                     editorViewModel.bodyPinning.pin(key, body)
 
                     val previous = _pendingPlacement.value
-                    _pendingPlacement.value = PendingImagePlacement(key, lod, mimeType, natural)
-                    success = true
+                    _pendingPlacement.value = PendingImagePlacement(key, lod, accepted.format.mimeType, natural)
+                    result = PlacementPrepareResult.PREPARED
 
                     if (BuildConfig.DEBUG) {
                         Log.d(
                             TAG,
-                            "prepareImagePlacement: pending referenceKey=${key.raw}, mime=$mimeType, " +
-                                "size=${width}x${height}, natural=${natural.width}x${natural.height}EMU, " +
-                                "bytes=${bytes.size}B, lod=${lod::class.simpleName}, replaced=${previous?.body?.raw}"
+                            "prepareImagePlacement: pending referenceKey=${key.raw}, mime=${accepted.format.mimeType}, " +
+                                "size=${target.width}x${target.height}, natural=${natural.width}x${natural.height}EMU, " +
+                                "bytes=${accepted.bytes.size}B, lod=${lod::class.simpleName}, replaced=${previous?.body?.raw}"
                         )
                     }
                 } else {
-                    Log.e(TAG, "Failed to extract image metadata/bytes from URI: $contentUri")
+                    Log.e(TAG, "Failed to read or accept image from URI: $contentUri")
                 }
             } catch (e: CancellationException) {
+                result = PlacementPrepareResult.CANCELLED
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Image placement preparation failed", e)
@@ -311,7 +344,7 @@ class ImageViewModel(
                         if (_pendingPlacement.value != null) ImageInsertMode.PLACING else ImageInsertMode.IDLE
                     loadJob = null
                 }
-                onComplete(success)
+                onComplete(result)
             }
         }
     }
@@ -585,99 +618,18 @@ class ImageViewModel(
     // ==================== Private helpers (이미지 삽입 고유) ====================
 
     /**
-     * Content URI 에서 이미지의 MIME / 픽셀 크기 + raw byte payload 를 추출 (IO thread).
-     *
-     * SAF Content URI 의 raw byte 를 [contentResolver].`openInputStream`
-     * + `readBytes()` 로 한 번에 read 하여:
-     *
-     * 1. **byte payload**: 대기 이미지 · 삽입 element 의 원본 바이트 (저장 시 .dnote `media/` ZIP entry 로 영속화).
-     * 2. **metadata**: [BitmapFactory.Options.inJustDecodeBounds] 로 byte 위에 inJustDecode
-     *    호출하여 픽셀 크기를 읽고, 긴 변 상한을 적용한 목표 크기([ImageDownscale.targetSize])로 바꾼다
-     *    ([ImageElement.bounds] 산출용).
-     *
-     * 두 영역을 한 번의 read 로 결선 — single-pass `inJustDecodeBounds` + byte payload 를
-     * 동시에 처리하여 중복 read 를 방지합니다.
-     *
-     * @return [ImageMetadataAndBytes] 또는 null (byte read 실패 / 픽셀 크기 부정합).
+     * Content URI 의 바이트를 한 번에 읽는다 (IO thread). 스트림을 열지 못하거나 비어 있으면 null — 읽기 예외는 호출자
+     * ([prepareImagePlacement])의 실패 처리로 간다.
      */
-    private fun readBytesAndMetadata(uri: Uri): ImageMetadataAndBytes? {
-        try {
-            val mimeType = contentResolver.getType(uri) ?: "image/png"
-
-            // SAF Content URI → ByteArray.
-            val bytes = contentResolver.openInputStream(uri)?.use { stream ->
-                stream.readBytes()
-            } ?: run {
-                Log.e(TAG, "Failed to open input stream for URI: $uri")
-                return null
-            }
-
-            if (bytes.isEmpty()) {
-                Log.e(TAG, "Empty byte payload for URI: $uri")
-                return null
-            }
-
-            // inJustDecodeBounds — byte 위에서 픽셀 크기 추출 (Bitmap 할당 0).
-            val boundsOptions = BitmapFactory.Options().apply {
-                inJustDecodeBounds = true
-            }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, boundsOptions)
-
-            val width = boundsOptions.outWidth
-            val height = boundsOptions.outHeight
-            if (width <= 0 || height <= 0) {
-                Log.e(TAG, "Invalid image dimensions: ${width}x${height} for URI: $uri")
-                return null
-            }
-
-            // 긴 변 상한을 넘으면 줄인 픽셀 크기를 보고한다 — 비트맵 디코드도 같은 산식(ImageDownscale)으로 같은
-            // 목표 크기를 만들므로, element 원본 크기의 픽셀 값(배치 dpi 기준)과 디코드한 비트맵의 픽셀 크기가 같다.
-            val target = ImageDownscale.targetSize(PixelSize(width, height))
-
-            return ImageMetadataAndBytes(mimeType, target.width, target.height, bytes)
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to read bytes/metadata from URI: $uri", e)
+    private fun readBytes(uri: Uri): ByteArray? {
+        val bytes = contentResolver.openInputStream(uri)?.use { stream -> stream.readBytes() } ?: run {
+            Log.e(TAG, "Failed to open input stream for URI: $uri")
             return null
         }
-    }
-}
-
-/**
- * 이미지 메타데이터 + raw byte payload (내부 전용) — Content URI 디코딩 결과.
- *
- * `ImageMetadata` (mime / width / height 만) 를 격상하여 raw byte 까지 함께
- * 반환 — [ImageViewModel.prepareImagePlacement] 가 원본([MediaBody])으로 감싼다.
- *
- * @property mimeType MIME 타입.
- * @property width 목표 픽셀 너비 — 긴 변 상한을 적용한 크기([ImageDownscale.targetSize]).
- * @property height 목표 픽셀 높이 — 긴 변 상한을 적용한 크기([ImageDownscale.targetSize]).
- * @property bytes raw byte payload (PNG / JPEG / WebP encoding) — `inJustDecodeBounds` 가
- *   소비한 byte 와 동일 (byte 는 idempotent — 다중 호출 안전).
- */
-private data class ImageMetadataAndBytes(
-    val mimeType: String,
-    val width: Int,
-    val height: Int,
-    val bytes: ByteArray
-) {
-    /**
-     * data class 의 기본 equals 는 [ByteArray] 를 reference 비교하므로 의도한 값 비교를 위해
-     * 명시적으로 override.
-     */
-    override fun equals(other: Any?): Boolean {
-        if (this === other) return true
-        if (other !is ImageMetadataAndBytes) return false
-        return mimeType == other.mimeType &&
-            width == other.width &&
-            height == other.height &&
-            bytes.contentEquals(other.bytes)
-    }
-
-    override fun hashCode(): Int {
-        var result = mimeType.hashCode()
-        result = 31 * result + width
-        result = 31 * result + height
-        result = 31 * result + bytes.contentHashCode()
-        return result
+        if (bytes.isEmpty()) {
+            Log.e(TAG, "Empty byte payload for URI: $uri")
+            return null
+        }
+        return bytes
     }
 }

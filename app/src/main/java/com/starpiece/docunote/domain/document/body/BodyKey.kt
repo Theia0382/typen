@@ -1,5 +1,7 @@
 package com.starpiece.docunote.domain.document.body
 
+import com.starpiece.docunote.domain.document.format.DnoteMedia
+import com.starpiece.docunote.domain.document.format.MediaFormat
 import java.util.UUID
 
 /**
@@ -35,18 +37,10 @@ object BodyKeys {
     fun newStroke(): StrokeBodyKey = StrokeBodyKey("stroke-${UUID.randomUUID()}")
 
     /**
-     * 새 이미지 원본의 키 — `raw` = `media/img-{UUID}.{ext}`(`.dnote` 형식 Spec §6.6.4 명명 규칙).
-     *
-     * 확장자는 [mimeType] 의 포함 판정이다: `jpeg` · `jpg` → `jpg`, `webp` → `webp`, 그 밖 → `png`.
+     * 새 이미지 원본의 키 — `raw` = `media/img-{UUID}.{ext}`([DnoteMedia.entryName] 명명 규칙). 확장자는
+     * [format] 의 [MediaFormat.extension] 이다.
      */
-    fun newMedia(mimeType: String): MediaBodyKey {
-        val ext = when {
-            mimeType.contains("jpeg") || mimeType.contains("jpg") -> "jpg"
-            mimeType.contains("webp") -> "webp"
-            else -> "png"
-        }
-        return MediaBodyKey("media/img-${UUID.randomUUID()}.$ext")
-    }
+    fun newMedia(format: MediaFormat): MediaBodyKey = MediaBodyKey(DnoteMedia.entryName(UUID.randomUUID(), format))
 
     /**
      * 컨테이너를 한 번 읽는 동안 같은 `raw` 를 한 키 인스턴스로 모으는 표 — 같은 이미지를 여러 번 배치한

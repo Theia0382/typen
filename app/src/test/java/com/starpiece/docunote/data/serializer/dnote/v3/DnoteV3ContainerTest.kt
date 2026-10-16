@@ -1,5 +1,6 @@
 package com.starpiece.docunote.data.serializer.dnote.v3
 
+import com.starpiece.docunote.domain.document.format.MediaFormat
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.TestImageLodEncoder
 import com.starpiece.docunote.createPermanentPage
@@ -141,7 +142,7 @@ class DnoteV3ContainerTest {
 
     @Test
     fun imageLod_encoded_roundTripsThroughItsEntry() {
-        val key = BodyKeys.newMedia("image/png")
+        val key = BodyKeys.newMedia(MediaFormat.PNG)
         val store = MemoryBodyStore().apply { pin(key, MediaBody(MediaBytes(photoBytes))) }
         val lodBytes = byteArrayOf(0x52, 0x49, 0x46, 0x46)
         val image = ImageElement(
@@ -328,8 +329,8 @@ class DnoteV3ContainerTest {
             store.pin(key, body)
             return StrokeElement(ElementId(id), bounds, 2, pen, 0xFF000000.toInt(), 3f, key, LodFactory.strokeLod(body))
         }
-        val photo = BodyKeys.newMedia("image/jpeg").also { store.pin(it, MediaBody(MediaBytes(photoBytes))) }
-        val icon = BodyKeys.newMedia("image/png").also { store.pin(it, MediaBody(MediaBytes(iconBytes))) }
+        val photo = BodyKeys.newMedia(MediaFormat.JPEG).also { store.pin(it, MediaBody(MediaBytes(photoBytes))) }
+        val icon = BodyKeys.newMedia(MediaFormat.PNG).also { store.pin(it, MediaBody(MediaBytes(iconBytes))) }
         val shape = ShapeEngineImpl().buildShape(type = ShapeType.LINE, startEMU = PointEMU(0, 0), endEMU = PointEMU(10_000, 10_000))
         val pageA = page(
             createPermanentPage("page a"),

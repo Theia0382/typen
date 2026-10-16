@@ -2,11 +2,13 @@ package com.starpiece.docunote.di
 
 import com.starpiece.docunote.application.notice.UserNotifier
 import com.starpiece.docunote.domain.document.body.ImageLodEncoder
+import com.starpiece.docunote.domain.image.ImageIntake
 import com.starpiece.docunote.domain.export.PdfExporter
 import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
 import com.starpiece.docunote.presentation.compose.navigation.ExternalOpenRequests
 import com.starpiece.docunote.presentation.compose.screens.library.ThumbnailBitmapCache
 import com.starpiece.docunote.presentation.export.PdfExporterImpl
+import com.starpiece.docunote.presentation.image.intake.BitmapImageIntake
 import com.starpiece.docunote.presentation.image.lod.BitmapImageLodEncoder
 import com.starpiece.docunote.presentation.library.thumbnail.CanvasThumbnailGenerator
 import com.starpiece.docunote.presentation.notice.ToastUserNotifier
@@ -140,6 +142,12 @@ val presentationModule = module {
  * 고르는 순간 LOD 생성)다. 상태가 없어 앱 하나로 충분하다.
  */
  single<ImageLodEncoder> { BitmapImageLodEncoder() }
+
+ /**
+ * ImageIntake (Domain port, single) — 고른 이미지 바이트의 형식을 판별하고 PNG · JPEG · WebP 밖의 형식을 다시 부호화하는
+ * Presentation 구현. 소비자는 이미지 배치 준비(ImageViewModel)다. 상태가 없어 앱 하나로 충분하다.
+ */
+ single<ImageIntake> { BitmapImageIntake() }
 
  /**
  * UserNotifier (Singleton)
