@@ -555,7 +555,6 @@ fun EditorScreen(
     }
 
     // 편집 세션 조립 — 보조 ViewModel 3종(손글씨 · 도형 · 이미지)과 element 제어([rememberEditorSessionParts]).
-    val density = LocalDensity.current
     val sessionParts = rememberEditorSessionParts(editorViewModel, editorDependencies)
     val handwritingViewModel = sessionParts.handwritingViewModel
     val shapeViewModel = sessionParts.shapeViewModel
@@ -1063,7 +1062,7 @@ fun EditorScreen(
         anyElementTransformActive = anyElementTransformActive,
         strokeReleases = strokeReleases,
         eraserReleases = eraserReleases,
-        density = density,
+        density = LocalDensity.current,
     )
 
 
