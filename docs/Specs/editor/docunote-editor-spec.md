@@ -1519,7 +1519,7 @@ if (!editableFieldFocused &&
 
 ### 9.5 IME 활성화 (tap → IME) [목표 설계]
 
-사용자가 문서 영역을 Touch tap 하면 (`EditorInputLayer` 의 `runTapPath` → `dispatchTapAtScreenPixel`) `EditorCommand.MoveCursor` dispatch 직후 `onTapDispatched` callback 이 호출됩니다. dispatch 직전에는 `onSelectionChanging` 이 먼저 불립니다 — 툴바의 편집형 칸이 focus 를 쥐고 있으면 그 칸의 편집이 이때의 선택에 확정됩니다(§18.2 문서 조작 직전 확정).
+사용자가 문서 영역을 Touch tap 하면 (`EditorInputLayer` 의 `executeActions` `TextTap` 갈래 → `dispatchTapAtScreenPixel`) `EditorCommand.MoveCursor` dispatch 직후 `onTapDispatched` callback 이 호출됩니다. dispatch 직전에는 `onSelectionChanging` 이 먼저 불립니다 — 툴바의 편집형 칸이 focus 를 쥐고 있으면 그 칸의 편집이 이때의 선택에 확정됩니다(§18.2 문서 조작 직전 확정).
 
 callback 본문 (`EditorScreen` 의 state hoist 영역):
 0. IME 세션 활성화(§18.8) — `readOnly` 를 거쳐 IME 세션을 여는 전제이므로 아래 두 호출보다 먼저 선다.
@@ -3409,7 +3409,7 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 | 역할 정렬 (`AlignSelectionFocus`) | 잡은 끝이 이미 focus 가 아니면 anchor / focus 를 맞바꾸는 선행 명령 — 핸들 드래그가 "잡은 끝을 계속 움직인다"를 `ExtendSelection` 하나로 표현하기 위한 전제다(§24.9) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:AlignSelectionFocus` |
 | 잡기 오프셋 (grab offset) | 핸들을 잡은 pointer 위치와 그 끝의 **focus 기준점**(rect 안쪽 x · 세로 중앙 — 시각 anchor 인 좌하/우하와 분리) 사이의 화면 px 차 — 드래그 진행 프레임마다 이 오프셋을 보상해 무점프를 보증한다(§24.9) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:beginSelectionDrag` |
 | escalation 단위 (문장 / 문단) | 더블탭이 겨냥하는 문장, 트리플탭(4 회 이상은 문단 유지)이 겨냥하는 문단 — `TextSelectionUnit` 이 표현하는 범위 종류이며 산식은 `TextBoundaryResolver.sentenceRangeAt`/`paragraphRange`(§24.10) | `app/src/main/java/com/starpiece/docunote/domain/editor/TextSelectionUnit.kt:TextSelectionUnit` |
-| tap 사슬 | 연속된 tap 의 누적 횟수를 gesture 사이에 이어 가는 어댑터 상태 — 누적 횟수가 escalation 단위를 사상한다(§24.10). 사슬을 잇는 판정(시간 창 · 거리 · 상한 · 사슬을 잇는 gesture 종료)은 [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §10 이 규정한다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:TapChain` |
+| tap 사슬 | 연속된 tap 의 누적 횟수와 사슬 첫 tap 의 해석 문서를 gesture 사이에 이어 가는 어댑터 상태 — 누적 횟수가 escalation 단위를 사상하고, 다중 tap 은 그 해석 문서로 위치를 해석한다(§24.10). 사슬을 잇는 판정(시간 창 · 거리 · 상한 · 사슬을 잇는 gesture 종료)은 [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §10 이 규정한다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:TapChain` |
 | 가장자리 밴드 | 텍스트 선택 드래그 중 포인터가 뷰포트 가장자리로부터 이 폭(48 dp) 안에 들어오면 자동 스크롤이 무장하는 판정대 — 침투 깊이에 비례해 300~1,500 dp/s 로 속도가 오른다([renderer Spec](/Specs/renderer/docunote-renderer-spec) §22) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/TextSelectionEdgeScroll.kt:TextSelectionEdgeScroll` |
 | 선택 chrome (화면 상수) | 선택된 도형·이미지 위에 그려지는 편집 표면 일체 — 8 방향 resize 핸들 · 회전 핸들 · 선택 bounding box 테두리 · crop 미리보기 외곽선과 모서리 마크. 크기가 문서 길이가 아니라 화면 dp 로 규정되어 배율(zoom)과 무관하게 화면에서 같은 크기로 보이고 같은 면적으로 잡힌다(§27). 텍스트 선택 핸들(§24.9)과 같은 규약을 쓰되 dp 상수는 서로 독립이다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/ElementHandleMetrics.kt:ElementHandleMetrics` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ElementChrome.kt:ResolvedHandleChrome` |
 | 회전 핸들 오프셋 (화면 dp) | 회전 핸들 중심이 선택 bounding box 상단 중앙에서 위로 떨어지는 거리(40 dp) — 화면 상수라 hit 반경(24 dp) · 핸들 시각 반지름(8 dp) 과의 비가 배율 무관이며, 그 덕분에 회전 핸들 중심이 어떤 배율에서도 인접 상단 중앙 핸들의 hit 원 밖에 있다(§27). 텍스트 컨텍스트 메뉴의 anchor 세로 gap 과는 무관한 별개 축이다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/ElementHandleMetrics.kt:ROTATION_HANDLE_OFFSET_DP` |
@@ -3515,7 +3515,7 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 
 ### 24.1 지점 기반 단어 선택 — `SelectWordAt` [계약]
 
-`EditorCommand.SelectWordAt(pageId, pointPageLocal)` 은 long-press 지점이 가리키는 단어를 selection 으로 설정하는 명령이다. 어댑터는 좌표를 해상하지 않고 **`PageId` + page-local `PointEMU` 와 선택적 해석 기준 문서(`LayoutBasis`)라는 도메인 타입만** 실어 보내며(§1.3 dispatch 관문 준수), 문단·문자 offset·단어 경계의 해상은 전부 Editor 실행부가 수행한다.
+`EditorCommand.SelectWordAt(pageId, pointPageLocal, basis)` 은 long-press 지점이 가리키는 단어를 selection 으로 설정하는 명령이다. 어댑터는 좌표를 해상하지 않고 **`PageId` + page-local `PointEMU` 와 선택적 해석 기준 문서(`LayoutBasis`)라는 도메인 타입만** 실어 보내며(§1.3 dispatch 관문 준수), 문단·문자 offset·단어 경계의 해상은 전부 Editor 실행부가 수행한다.
 
 **해석 기준 문서**: 좌표 명령 세 갈래(`MoveCursor(Coordinate)` · `SelectWordAt` · `SelectTextUnitAt`)는 해석 기준 문서(`LayoutBasis`)를 선택적으로 싣는다. 입력 계층은 텍스트 tap(여백 tap · element 해제 tap 포함) · long-press · 다중 tap 의 실행 첫머리 — 편집형 칸 확정 훅(§18.2) 앞 — 에서 화면에 그려진 문서를 잡아 화면 → 페이지 사상과 이 기준에 함께 쓴다. 다중 tap 은 새로 잡지 않고 tap 사슬 첫 tap 이 잡은 문서를 잇는다(§24.10). 엔진의 해석 규칙(`resolveTextHit`)은 다음과 같다.
 
@@ -3530,7 +3530,7 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 
 | 조건 | cursor / selection | outcome |
 |---|---|---|
-| `LayoutEngine.hitTestText` 가 매핑을 돌려주지 않거나 그 `paragraphId` 가 문서에서 해상되지 않음 | 둘 다 무변동 | `ExecutionOutcome.NoOp(SELECT_WORD_AT_UNRESOLVABLE_REASON)` |
+| `LayoutEngine.hitTestText` 가 매핑을 돌려주지 않거나 그 `paragraphId` 가 해석 문서에서 해상되지 않음 | 둘 다 무변동 | `ExecutionOutcome.NoOp(SELECT_WORD_AT_UNRESOLVABLE_REASON)` |
 | 히트 지점이 글자 box 밖이거나, 글자 위지만 그 지점에 단어가 없음 | cursor = 히트 지점, selection = 그 지점 collapsed | `ExecutionOutcome.WordAbsentCaretPlaced` |
 | 히트 지점이 글자 위이고 단어 범위가 있음 | anchor = 범위 시작, focus = 범위 끝(exclusive), cursor = focus | `ExecutionOutcome.WordSelected` |
 
@@ -3559,7 +3559,7 @@ cursor 를 focus 에 두는 것은 `ExtendSelection` 과 같은 처분이다. �
 "본문 영역 안이지만 글자가 없는 곳" 위의 long-press 를 두 번째 갈래로 떨어뜨리는 술어다. `hitTestText` 는 contentArea 안 빗나감을 마지막 표시 line 으로 Y clamp 한 non-null 로 돌려주므로 그 자체로는 빈 곳을 구분하지 못한다. 판정은 Layout 자신의 산출물로 묻는다.
 
 ```
-frags = LayoutEngine.resolveSelectionBounds(document,
+frags = LayoutEngine.resolveSelectionBounds(해석 문서,
             hit.paragraphId, hit.charOffset, hit.paragraphId, hit.charOffset + 1)
 rects = frags 중 같은 pageId 인 것들의 rects
 return rects 중 하나라도 pointPageLocal 을 포함

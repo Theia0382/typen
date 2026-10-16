@@ -278,7 +278,7 @@ sequenceDiagram
 
 ### 5.1 컨텍스트 7 필드 [계약]
 
-어댑터는 첫 down 에서 컨텍스트를 **한 번** 굳히고 그 gesture 동안 바꾸지 않는다. 문서 · viewport transform · 선택 상태는 굳히지 않고 실행 시점마다 provider 로 새로 읽는다([ADR-0024](/Decisions/ADR-0024-gesture경로document신선도의provider승격)).
+어댑터는 첫 down 에서 컨텍스트를 **한 번** 굳히고 그 gesture 동안 바꾸지 않는다. 문서 · viewport transform · 선택 상태는 굳히지 않고 실행 시점마다 provider 로 새로 읽는다([ADR-0024](/Decisions/ADR-0024-gesture경로document신선도의provider승격)). 예외는 끌기에 걸치지 않는 한 번의 텍스트 조작(tap · 해제 tap · long-press · 다중 tap)이다 — 실행 첫머리(편집형 칸 확정 훅 앞)에서 문서를 한 번 읽어 그 조작의 화면 → 페이지 사상과 좌표 명령의 해석 기준 문서에 함께 쓰고, 다중 tap 은 사슬 첫 tap 이 읽은 문서를 잇는다(§10 · [Editor Spec](/Specs/editor/docunote-editor-spec) §24.1 "해석 기준 문서" · §24.10, [ADR-0273](/Decisions/ADR-0273-칸확정뒤텍스트좌표조작은화면에그려진확정전레이아웃으로위치를해석한다)).
 
 | 필드 | 값의 출처 | 엔진의 판독 |
 |---|---|---|
@@ -584,7 +584,7 @@ gesture 의 의도 조작이 끝났는데 손가락이 아직 닿아 있으면 �
 
 코드 대응(대표 앵커): `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:TapChain`
 
-**사슬 상태** — 어댑터는 완결된 tap 사슬 `TapChain(누적 횟수, 마지막 tap 의 up 시각, up 위치)` 하나를 입력 코루틴 수명 동안 gesture 사이에 유지한다. 코루틴이 다시 시작되면 사라진다.
+**사슬 상태** — 어댑터는 완결된 tap 사슬 `TapChain(누적 횟수, 마지막 tap 의 up 시각, up 위치, 해석 문서)` 하나를 입력 코루틴 수명 동안 gesture 사이에 유지한다. 코루틴이 다시 시작되면 사라진다. 해석 문서는 사슬 첫 tap 이 위치를 해석한 문서이며, 사슬을 이은 down 의 다중 tap 이 그 문서로 위치를 해석한다([Editor Spec](/Specs/editor/docunote-editor-spec) §24.10) — 판정에는 쓰이지 않는다.
 
 **판정** — 매 down 에서 직전 사슬을 꺼내 비운 뒤(소비), 다음 규칙으로 이 down 의 `tapCount` 를 정해 컨텍스트에 싣는다.
 
@@ -593,7 +593,7 @@ gesture 의 의도 조작이 끝났는데 손가락이 아직 닿아 있으면 �
 - 직전 up 위치와 이 down 위치의 거리가 `DOUBLE_TAP_SLOP_DP`(100 dp — 플랫폼 Compose 설정에 대응 값이 없어 어댑터 상수로 둔다, 화면 px 로 1회 환산)를 넘으면 1.
 - 그 밖이면 `min(누적 + 1, MAX_TAP_COUNT)` — 상한 3 이므로 넷째 이후 tap 도 3 이다.
 
-**사슬 갱신** — gesture 가 끝날 때, 그 gesture 가 **tap 으로 끝났으면** — `TextTap` · `Deselect` 가 `MoveCursor` 를 실제로 dispatch 했거나 `TextMultiTap` 이 지점 선택 명령을 dispatch 했으면 — `TapChain(이 gesture 의 tapCount, up 시각, up 위치)` 로 잇고, 아니면 끊는다. 첫 프레임 두 손가락과 진입 라우팅의 그리기 · 무시 경로(지우개 입력 · 도형 · 손글씨 · 무시)는 down 에서 사슬을 비운 채 끝나므로 끊긴다. 단 손가락 펜 손가락은 down 에서 이 down 의 `tapCount` 를 판정해 두고, 판정이 tap · long-press 로 엔진에 넘긴 gesture 와 직행 gesture 는 엔진 경로와 같은 규칙으로 사슬을 갱신한다(§17) — 손가락 펜 켬에서도 빠른 tap 두 번 · 세 번이 단위 선택이 된다. 드래그 · pan · zoom · 핸들 grab · long-press · element 조작 · 배치 누르기 · 페이지 밖 tap 도 사슬을 끊는다 — 다음 tap 은 새 사슬 1 부터다.
+**사슬 갱신** — gesture 가 끝날 때, 그 gesture 가 **tap 으로 끝났으면** — `TextTap` · `Deselect` 가 `MoveCursor` 를 실제로 dispatch 했거나 `TextMultiTap` 이 지점 선택 명령을 dispatch 했으면 — `TapChain(이 gesture 의 tapCount, up 시각, up 위치, 해석 문서)` 로 잇고, 아니면 끊는다. 첫 프레임 두 손가락과 진입 라우팅의 그리기 · 무시 경로(지우개 입력 · 도형 · 손글씨 · 무시)는 down 에서 사슬을 비운 채 끝나므로 끊긴다. 단 손가락 펜 손가락은 down 에서 이 down 의 `tapCount` 를 판정해 두고, 판정이 tap · long-press 로 엔진에 넘긴 gesture 와 직행 gesture 는 엔진 경로와 같은 규칙으로 사슬을 갱신한다(§17) — 손가락 펜 켬에서도 빠른 tap 두 번 · 세 번이 단위 선택이 된다. 드래그 · pan · zoom · 핸들 grab · long-press · element 조작 · 배치 누르기 · 페이지 밖 tap 도 사슬을 끊는다 — 다음 tap 은 새 사슬 1 부터다.
 
 **엔진의 몫** — 엔진은 시간을 모른다. 컨텍스트의 `tapCount` 정수만 받아, `SingleTouch` 의 Up 에서 hit 가 `Text` 또는 `SelectionHandle` 이고 `tapCount ≥ 2` 면 `TextMultiTap(위치, tapCount)` 하나를 낸다(§6.2). `TextWithElementSelected` · `Empty` 의 Up 은 `tapCount` 와 무관하게 `Deselect` 다.
 
@@ -731,6 +731,7 @@ gesture 의 의도 조작이 끝났는데 손가락이 아직 닿아 있으면 �
 | [ADR-0210](/Decisions/ADR-0210-도형도구1회성무장의그리기완결소비와취소유지) | 도형 도구 1회성 무장의 그리기 완결 소비와 취소 유지 | §11.1 도형 도구의 1회성 무장(`ShapeToolRelease`) — 완결 횟수 정본 [Shape Spec](/Specs/shape/docunote-shape-spec) §4.2 |
 | [ADR-0214](/Decisions/ADR-0214-손가락펜손가락의시간거리의도판정) | 손가락 펜 손가락의 시간 · 거리 의도 판정 | §17 판정표 · 잉크 즉시 표시와 거둠 · 직행 · 손가락 지우개 · 거둠은 놓음 아님, §5.2 `selected`, §6.2 · §6.4 `Idle` 4 갈래, §8.2 · §8.5 c, §9.2 지우개 재생 시점, §10 사슬 갱신, §11 진입 라우팅 · 포인터 정책, §1.2 13항 |
 | [ADR-0261](/Decisions/ADR-0261-제스처진입판정은엔진의대기상태누르기전이하나가내리고그리기진행은그리기경로가소유한다) | 제스처 진입 판정은 엔진의 대기 상태 누르기 전이 하나가 내리고 그리기 진행은 그리기 경로가 소유한다 | §11.1 진입 라우팅 · §6.2 `Idle` 6갈래와 입력 계층의 경로 · §6.4 그리기 상태 셀 흡수 · §7.1 액션 22종 · §9.1 종료 액션 표 · §9.2 핸드오프의 진입 상태 · INV-G10 · INV-G11 · §1.2 1항 |
+| [ADR-0273](/Decisions/ADR-0273-칸확정뒤텍스트좌표조작은화면에그려진확정전레이아웃으로위치를해석한다) | 편집형 칸 확정이 레이아웃을 바꾼 뒤의 텍스트 좌표 조작은 화면에 그려진 확정 전 레이아웃으로 위치를 해석한다 | §5.1 문서 provider 의 예외(한 번의 텍스트 조작 첫머리 포착) · §10 tap 사슬이 잇는 사슬 첫 tap 의 해석 문서 — 해석 규칙 정본 [Editor Spec](/Specs/editor/docunote-editor-spec) §24.1 · §24.10 |
 
 ---
 
