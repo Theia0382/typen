@@ -212,10 +212,10 @@ class SelectionHandleDragAdapterTest : BaseTest() {
     }
 
     /**
-     * 핸들 [down] 뒤 [moveSteps] 만큼 끌고 뗀다 — 커서 · 선택 변경 직전 훅([onSelectionChanging])과 dispatch 를 한
-     * 순서 기록에 남긴다.
+     * 핸들 위에서 누른 뒤 [moveSteps] 만큼 끌고 뗀다 — 커서 · 선택 변경 직전 훅(`onSelectionChanging`)과 dispatch 를 한
+     * 순서 기록에 남긴다. [imeSessionActive] 는 입력 계층이 읽는 IME 세션 활성 축의 값이다.
      */
-    private fun runHandleGesture(moveSteps: List<Offset>): List<String> {
+    private fun runHandleGesture(moveSteps: List<Offset>, imeSessionActive: Boolean = true): List<String> {
         val document = a5PageDoc()
         val pageId = document.pages.first().id
         val events = mutableListOf<String>()
@@ -245,6 +245,7 @@ class SelectionHandleDragAdapterTest : BaseTest() {
                     transformStateProvider = { TransformState.IDENTITY },
                     dpi = dpi,
                     tickClock = { composeTestRule.mainClock.currentTime },
+                    imeSessionActiveProvider = { imeSessionActive },
                     onSelectionChanging = { events += "selectionChanging" },
                     selectionHandleAnchorsProvider = { endHandleAnchors(pageId) },
                     modifier = Modifier.testTag(tag)
@@ -269,6 +270,17 @@ class SelectionHandleDragAdapterTest : BaseTest() {
         assertThat(events.count { it == "selectionChanging" }).isEqualTo(1)
         assertThat(events.first()).isEqualTo("selectionChanging")
         assertThat(events[1]).isEqualTo("dispatch:AlignSelectionFocus")
+        // 끌기 프레임이 실제로 돌았다 — 위 1 회가 끌기 프레임을 지나서도 유지된 값이다.
+        assertThat(events).contains("dispatch:ExtendSelection")
+    }
+
+    @Test
+    fun `handle drag while the IME session is inactive calls the hook but extends nothing`() {
+        // 편집형 칸이 focus 를 쥔 동안처럼 IME 세션이 꺼져 있으면, 잡기는 훅 · 정렬까지 가고 끌기는 첫 진행 프레임의
+        //   외부 소거 관측(세션 비활성)에서 접혀 선택을 넓히지 않는다.
+        val events = runHandleGesture(listOf(Offset(30f, 0f), Offset(10f, 0f), Offset(10f, 0f)), imeSessionActive = false)
+
+        assertThat(events).containsExactly("selectionChanging", "dispatch:AlignSelectionFocus").inOrder()
     }
 
     @Test
