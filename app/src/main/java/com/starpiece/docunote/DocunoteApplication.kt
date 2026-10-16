@@ -57,7 +57,7 @@ class DocunoteApplication : Application() {
 
         // Koin DI 프레임워크 시작
         startKoin {
-            // Koin 자신의 로그 수준 — 디버그 빌드는 DEBUG, 그 밖의 빌드는 앱 로그와 같은 하한(INFO)
+            // Koin 자신의 로그 수준 — 앱 로그와 같은 빌드별 출력 하한에서 얻는다
             androidLogger(containerLogLevel(BuildConfig.DEBUG))
 
             // Android Context 제공
