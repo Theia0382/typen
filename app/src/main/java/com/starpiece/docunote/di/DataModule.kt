@@ -111,7 +111,7 @@ val dataModule = module {
  * `getDefaultDirectory` · `generateLibraryFileName` 등 [FileManager] 표면 밖 보조
  * 메서드에 접근하는 소비자(storage Spec §3 INV-ST6)도 같은 인스턴스를 얻습니다.
  */
- single<LocalFileManager> { LocalFileManager(androidContext()) }
+ single<LocalFileManager> { LocalFileManager(androidContext(), logger = get()) }
 
  /**
  * FileManager alias (동일 [LocalFileManager] 인스턴스).
@@ -132,7 +132,7 @@ val dataModule = module {
  * 저장소를 돌려준다. 2.x 이미지 LOD 는 플랫폼 코덱이 필요해 Presentation 의
  * [com.starpiece.docunote.domain.document.body.ImageLodEncoder] 구현을 주입받는다.
  */
- single { DnoteDocumentSerializer(imageLodEncoder = get()) }
+ single { DnoteDocumentSerializer(imageLodEncoder = get(), logger = get()) }
 
  /**
  * DocumentSerializer alias (동일 [DnoteDocumentSerializer] 인스턴스).
@@ -258,7 +258,8 @@ val dataModule = module {
  fileManager = get(),
  json = get(named("libraryIndexJson")),
  manifestJson = get(named("dnoteManifestJson")),
- baseDirProvider = { File(get<LocalFileManager>().getDefaultDirectory()) }
+ baseDirProvider = { File(get<LocalFileManager>().getDefaultDirectory()) },
+ logger = get(),
  )
  }
 
@@ -296,6 +297,7 @@ val dataModule = module {
  fileManager = get(),
  json = get(named("saveFailureJson")),
  baseDirProvider = { File(get<LocalFileManager>().getDefaultDirectory()) },
+ logger = get(),
  )
  }
 
@@ -317,6 +319,7 @@ val dataModule = module {
  json = get(named("saveFailureJson")),
  baseDirProvider = { File(get<LocalFileManager>().getDefaultDirectory()) },
  mainFileNameProvider = get<LocalFileManager>()::generateLibraryFileName,
+ logger = get(),
  )
  }
 
@@ -331,6 +334,7 @@ val dataModule = module {
  fileManager = get(),
  json = get(named("saveFailureJson")),
  baseDirProvider = { File(get<LocalFileManager>().getDefaultDirectory()) },
+ logger = get(),
  )
  }
 
@@ -345,6 +349,7 @@ val dataModule = module {
  fileManager = get(),
  json = get(named("saveFailureJson")),
  baseDirProvider = { File(get<LocalFileManager>().getDefaultDirectory()) },
+ logger = get(),
  )
  }
 
@@ -380,6 +385,7 @@ val dataModule = module {
  recoverySnapshotStore = get(),
  viewportAnchorStore = get(),
  pageFlowAxisStore = get(),
+ logger = get(),
  )
  }
 

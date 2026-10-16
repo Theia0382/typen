@@ -1,10 +1,10 @@
 package com.starpiece.docunote.data.document.session
 
-import android.util.Log
 import com.starpiece.docunote.data.serializer.dnote.DnoteChecksum
 import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
 import com.starpiece.docunote.data.serializer.dnote.DnoteManifest
 import com.starpiece.docunote.data.serializer.dnote.v3.DnoteV3Entries
+import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.ShapeElement
@@ -28,7 +28,12 @@ import java.util.zip.ZipFile
  * `ZipFile` 은 STORED 항목을 읽을 때 CRC 를 검사하지 않으므로 [readEntryVerified] 가 manifest 의 SHA-256 으로 직접 검증한다
  * ([readVerified]).
  */
-internal class ContainerSession(val file: File, private val zip: ZipFile, val index: ContainerIndex) {
+internal class ContainerSession(
+    val file: File,
+    private val zip: ZipFile,
+    val index: ContainerIndex,
+    private val logger: Logger,
+) {
 
     private val lock = Any()
     private var activeReads = 0
@@ -116,7 +121,7 @@ internal class ContainerSession(val file: File, private val zip: ZipFile, val in
             // 닫기 실패는 읽은 결과에 영향이 없다.
         }
         // 세션 수명의 관측점 — 마지막 보유가 닫히고 진행 중 읽기가 끝나 핸들을 실제로 놓은 시점.
-        Log.d(TAG, "container closed: file=${file.name} entryReads=${entryReads.get()}")
+        logger.debug(TAG, "container closed: file=${file.name} entryReads=${entryReads.get()}")
     }
 
     companion object {
@@ -161,16 +166,17 @@ internal class ContainerSession(val file: File, private val zip: ZipFile, val in
          * 본문 항목은 읽지 않는다(중앙 디렉터리 · manifest 만).
          *
          * @throws CorruptedContainerException manifest 를 읽지 못한 경우.
+         * @param logger 세션 닫힘을 남기는 로깅 포트
          * @throws IOException 파일을 열지 못한 경우.
          */
-        fun openWritten(file: File, saved: Document): ContainerSession {
+        fun openWritten(file: File, saved: Document, logger: Logger): ContainerSession {
             val zip = ZipFile(file)
             try {
                 val manifestEntry = zip.getEntry(DnoteFormat.MANIFEST_ENTRY_NAME)
                     ?: throw CorruptedContainerException("manifest.json 항목이 누락되었습니다 (file=${file.name})")
                 val manifest = DnoteManifest.parse(manifestJson, zip.getInputStream(manifestEntry).use { it.readBytes() })
                 val checksums = manifest.parts.associate { it.name to it.checksum }
-                return ContainerSession(file, zip, ContainerIndex.of(saved, checksums) { entrySizeIn(zip, it) })
+                return ContainerSession(file, zip, ContainerIndex.of(saved, checksums) { entrySizeIn(zip, it) }, logger)
             } catch (e: Throwable) {
                 zip.close()
                 throw e

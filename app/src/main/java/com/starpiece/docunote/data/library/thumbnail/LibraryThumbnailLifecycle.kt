@@ -1,7 +1,7 @@
 package com.starpiece.docunote.data.library.thumbnail
 
-import android.util.Log
 import com.starpiece.docunote.data.file.moveReplacingAtomically
+import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.document.body.BodyLookup
 import com.starpiece.docunote.domain.document.body.BodyStore
 import com.starpiece.docunote.domain.document.model.Document
@@ -55,6 +55,7 @@ import java.util.concurrent.ConcurrentHashMap
  * @property sourcePathOf 항목 id → 본문 파일 경로. 항목이 없으면 `null` — [ensure] 가 `null` 을 돌려준다
  * @property commitGenerated 원자 교체를 마친 뒤 부르는 항목 반영(인자는 항목 id). 항목이 없으면 `false` 를
  *   돌려주고, 이 클래스가 방금 만든 최종 파일을 지운다
+ * @property logger 썸네일 생성 · 정리 실패를 남기는 로깅 포트(저장소가 받은 포트)
  */
 internal class LibraryThumbnailLifecycle(
     private val applicationScope: CoroutineScope,
@@ -64,6 +65,7 @@ internal class LibraryThumbnailLifecycle(
     private val documentRepository: DocumentRepository,
     private val sourcePathOf: (itemId: String) -> String?,
     private val commitGenerated: suspend (itemId: String) -> Boolean,
+    private val logger: Logger,
 ) {
 
     private companion object {
@@ -233,7 +235,7 @@ internal class LibraryThumbnailLifecycle(
         } catch (e: Throwable) {
             // 메모리 부족(OutOfMemoryError) 같은 Error 도 로드 실패다 — 여기서 잡지 않으면 실패를 기억하지 못하고
             // Library 카드의 코루틴까지 올라가 앱이 종료된다.
-            Log.w(TAG, "ensureThumbnail: failed to load document for id=$itemId", e)
+            logger.warning(TAG, "ensureThumbnail: failed to load document for id=$itemId", e)
             failed.add(itemId)
             return null
         }
@@ -311,7 +313,7 @@ internal class LibraryThumbnailLifecycle(
             throw e
         } catch (e: Exception) {
             // 흡수 — 마커 미기록 상태로 남아 다음 기동에서 동일 판정으로 재시도된다.
-            Log.w(TAG, "Failed to purge stale thumbnails; will retry on next load", e)
+            logger.warning(TAG, "Failed to purge stale thumbnails; will retry on next load", e)
         }
     }
 
@@ -323,11 +325,11 @@ internal class LibraryThumbnailLifecycle(
         try {
             val thumbnailFile = thumbnailFileFor(itemId)
             if (thumbnailFile.exists() && !thumbnailFile.delete()) {
-                Log.w(TAG, "Failed to delete thumbnail file: ${thumbnailFile.absolutePath}")
+                logger.warning(TAG, "Failed to delete thumbnail file: ${thumbnailFile.absolutePath}")
             }
         } catch (e: Exception) {
             // 썸네일 정리 실패는 핵심 흐름과 무관 — 로그만
-            Log.w(TAG, "Thumbnail cleanup failed for id=$itemId", e)
+            logger.warning(TAG, "Thumbnail cleanup failed for id=$itemId", e)
         }
         failed.remove(itemId)
     }
@@ -363,21 +365,21 @@ internal class LibraryThumbnailLifecycle(
             // 실패 시 항목의 썸네일 완료 시각은 그대로 (lazy fallback)
             failed.add(itemId)
             if (tmpFile.exists() && !tmpFile.delete()) {
-                Log.w(TAG, "Failed to delete leftover thumbnail tmp file: ${tmpFile.absolutePath}")
+                logger.warning(TAG, "Failed to delete leftover thumbnail tmp file: ${tmpFile.absolutePath}")
             }
-            Log.w(TAG, "Thumbnail generation returned false for itemId=$itemId")
+            logger.warning(TAG, "Thumbnail generation returned false for itemId=$itemId")
             return
         }
 
         try {
-            moveReplacingAtomically(tmpFile, finalFile)
+            moveReplacingAtomically(tmpFile, finalFile, logger)
         } catch (e: IOException) {
             // 교체 실패는 흡수한다 — 본 코루틴은 applicationScope(CoroutineExceptionHandler 미보유)
             // 에서 실행되므로 예외가 탈출하면 앱 크래시가 된다. 썸네일 미갱신 = 기존 lazy fallback 계약.
-            Log.e(TAG, "Failed to replace thumbnail file for itemId=$itemId", e)
+            logger.error(TAG, "Failed to replace thumbnail file for itemId=$itemId", e)
             failed.add(itemId)
             if (tmpFile.exists() && !tmpFile.delete()) {
-                Log.w(TAG, "Failed to delete leftover thumbnail tmp file: ${tmpFile.absolutePath}")
+                logger.warning(TAG, "Failed to delete leftover thumbnail tmp file: ${tmpFile.absolutePath}")
             }
             return
         }
@@ -387,9 +389,9 @@ internal class LibraryThumbnailLifecycle(
         // 재생성 staleness 무효화 — 저장소가 자기 잠금 안에서 항목의 완료 시각을 갱신한다.
         if (!commitGenerated(itemId)) {
             // 생성 도중 삭제됨 → orphan 파일 정리
-            Log.i(TAG, "Item $itemId removed during thumbnail generation; cleaning up orphan file")
+            logger.info(TAG, "Item $itemId removed during thumbnail generation; cleaning up orphan file")
             if (finalFile.exists() && !finalFile.delete()) {
-                Log.w(TAG, "Failed to delete orphan thumbnail file: ${finalFile.absolutePath}")
+                logger.warning(TAG, "Failed to delete orphan thumbnail file: ${finalFile.absolutePath}")
             }
         }
     }

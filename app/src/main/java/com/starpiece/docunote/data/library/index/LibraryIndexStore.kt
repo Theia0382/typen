@@ -1,9 +1,10 @@
 package com.starpiece.docunote.data.library.index
 
-import android.util.Log
 import com.starpiece.docunote.data.file.FileManager
 import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
 import com.starpiece.docunote.data.serializer.dnote.DnoteManifest
+import com.starpiece.docunote.domain.common.logging.Logger
+import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -63,12 +64,14 @@ import java.util.zip.ZipInputStream
  *
  * @see LibraryIndexFile
  * @see com.starpiece.docunote.data.library.LocalLibraryRepository
+ * @param logger 인덱스 손상 · 백업 · manifest 해석 실패를 남기는 로깅 포트
  */
 class LibraryIndexStore(
  private val fileManager: FileManager,
  private val json: Json,
  private val manifestJson: Json,
- private val baseDirProvider: () -> File
+ private val baseDirProvider: () -> File,
+ private val logger: Logger = NoOpLogger,
 ) {
 
  companion object {
@@ -113,26 +116,26 @@ class LibraryIndexStore(
  val text = try {
  file.readText(Charsets.UTF_8)
  } catch (e: java.io.IOException) {
- Log.w(TAG, "Failed to read index file: $indexPath", e)
+ logger.warning(TAG, "Failed to read index file: $indexPath", e)
  return@withContext null
  }
 
  val parsed: LibraryIndexFile = try {
  json.decodeFromString(LibraryIndexFile.serializer(), text)
  } catch (e: kotlinx.serialization.SerializationException) {
- Log.w(TAG, "Corrupted index JSON, backing up: $indexPath", e)
+ logger.warning(TAG, "Corrupted index JSON, backing up: $indexPath", e)
  backupCorruptedIndex(file)
  return@withContext null
  } catch (e: IllegalArgumentException) {
  // LibraryItem.init require 검증 실패 등
- Log.w(TAG, "Invalid index content, backing up: $indexPath", e)
+ logger.warning(TAG, "Invalid index content, backing up: $indexPath", e)
  backupCorruptedIndex(file)
  return@withContext null
  }
 
  // schemaVersion forward incompat 검증
  if (parsed.schemaVersion > LibraryIndexFile.CURRENT_SCHEMA_VERSION) {
- Log.w(
+ logger.warning(
  TAG,
  "Unsupported schemaVersion=${parsed.schemaVersion} (current=" +
  "${LibraryIndexFile.CURRENT_SCHEMA_VERSION}), backing up"
@@ -202,7 +205,7 @@ class LibraryIndexStore(
  buildLibraryItem(file, manifest)
  } catch (e: IllegalArgumentException) {
  // LibraryItem.init require 실패 (예: manifest 시각이 음수 epoch)
- Log.w(TAG, "Invalid manifest in ${file.name}: ${e.message}")
+ logger.warning(TAG, "Invalid manifest in ${file.name}: ${e.message}")
  null
  }
  }
@@ -234,17 +237,17 @@ class LibraryIndexStore(
  null // manifest.json 없음 → 손상 .dnote
  }
  } catch (e: kotlinx.serialization.SerializationException) {
- Log.w(TAG, "Failed to parse manifest from ${file.name}: ${e.message}")
+ logger.warning(TAG, "Failed to parse manifest from ${file.name}: ${e.message}")
  null
  } catch (e: IllegalArgumentException) {
  // DnoteManifest.init require 실패
- Log.w(TAG, "Invalid manifest in ${file.name}: ${e.message}")
+ logger.warning(TAG, "Invalid manifest in ${file.name}: ${e.message}")
  null
  } catch (e: java.util.zip.ZipException) {
- Log.w(TAG, "Corrupted ZIP for ${file.name}: ${e.message}")
+ logger.warning(TAG, "Corrupted ZIP for ${file.name}: ${e.message}")
  null
  } catch (e: java.io.IOException) {
- Log.w(TAG, "I/O failure reading ${file.name}: ${e.message}")
+ logger.warning(TAG, "I/O failure reading ${file.name}: ${e.message}")
  null
  }
  }
@@ -318,12 +321,12 @@ class LibraryIndexStore(
  val backup = File(file.parentFile, "${file.name}$CORRUPTED_SUFFIX_PREFIX${System.currentTimeMillis()}")
  try {
  if (!file.renameTo(backup)) {
- Log.w(TAG, "Failed to rename corrupted index to: ${backup.absolutePath}")
+ logger.warning(TAG, "Failed to rename corrupted index to: ${backup.absolutePath}")
  } else {
- Log.i(TAG, "Backed up corrupted index to: ${backup.absolutePath}")
+ logger.info(TAG, "Backed up corrupted index to: ${backup.absolutePath}")
  }
  } catch (e: SecurityException) {
- Log.w(TAG, "SecurityException backing up corrupted index", e)
+ logger.warning(TAG, "SecurityException backing up corrupted index", e)
  }
  }
 
@@ -339,7 +342,7 @@ class LibraryIndexStore(
  ?: return
  stale.forEach { old ->
  if (!old.delete()) {
- Log.w(TAG, "Failed to delete stale corrupted index backup: ${old.absolutePath}")
+ logger.warning(TAG, "Failed to delete stale corrupted index backup: ${old.absolutePath}")
  }
  }
  }

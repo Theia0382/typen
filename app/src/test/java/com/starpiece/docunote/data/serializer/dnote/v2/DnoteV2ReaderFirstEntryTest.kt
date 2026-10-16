@@ -5,6 +5,7 @@ import com.starpiece.docunote.TestImageLodEncoder
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.data.serializer.dnote.FormatDetectorTestFixtures
 import com.starpiece.docunote.data.serializer.dnote.FormatDetectorTestFixtures.CountingInputStream
+import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.exception.CorruptedContainerException
 import com.starpiece.docunote.domain.exception.InvalidDnoteFormatException
 import org.junit.Assert.assertThrows
@@ -17,7 +18,7 @@ import java.io.ByteArrayInputStream
  */
 class DnoteV2ReaderFirstEntryTest {
 
-    private val reader = DnoteV2Reader(DnoteDocumentSerializer.createDefaultJson(), TestImageLodEncoder)
+    private val reader = DnoteV2Reader(DnoteDocumentSerializer.createDefaultJson(), TestImageLodEncoder, NoOpLogger)
 
     @Test
     fun `첫 항목이 1 MiB 큰 항목이면 내용을 읽기 전에 MISSING_MIMETYPE_ENTRY`() {

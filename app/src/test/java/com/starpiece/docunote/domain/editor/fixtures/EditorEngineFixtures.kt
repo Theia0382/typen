@@ -1209,7 +1209,7 @@ internal class RecordingLogger : Logger {
 
     override fun info(tag: String, message: String) {}
 
-    override fun warning(tag: String, message: String) {
+    override fun warning(tag: String, message: String, throwable: Throwable?) {
         warnings += WarningCall(tag, message)
     }
 

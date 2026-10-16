@@ -1,7 +1,8 @@
 package com.starpiece.docunote.data.library
 
-import android.util.Log
 import com.starpiece.docunote.data.file.FileManager
+import com.starpiece.docunote.domain.common.logging.Logger
+import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.library.model.SaveFailureKind
 import com.starpiece.docunote.domain.library.model.SaveFailureReason
 import com.starpiece.docunote.domain.library.repository.SaveFailureRecord
@@ -39,11 +40,13 @@ import java.io.File
  *   ([com.starpiece.docunote.data.file.LocalFileManager.getDefaultDirectory])를 상수 복제
  *   대신 주입으로 공유한다
  *   ([com.starpiece.docunote.data.library.index.LibraryIndexStore] 와 동형)
+ * @property logger 마커 읽기 · 삭제 실패를 남기는 로깅 포트
  */
 class MarkerFileSaveFailureStore(
     private val fileManager: FileManager,
     private val json: Json,
     private val baseDirProvider: () -> File,
+    private val logger: Logger = NoOpLogger,
 ) : SaveFailureStore {
 
     private companion object {
@@ -74,7 +77,7 @@ class MarkerFileSaveFailureStore(
     override suspend fun clear(itemId: String): Unit = withContext(Dispatchers.IO) {
         val file = markerFile(itemId)
         if (file.exists() && !file.delete()) {
-            Log.w(TAG, "Failed to delete save-failure marker: ${file.absolutePath}")
+            logger.warning(TAG, "Failed to delete save-failure marker: ${file.absolutePath}")
         }
     }
 
@@ -100,7 +103,7 @@ class MarkerFileSaveFailureStore(
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Throwable) {
-            Log.w(TAG, "Unreadable save-failure marker, treating as absent: ${file.absolutePath}", e)
+            logger.warning(TAG, "Unreadable save-failure marker, treating as absent: ${file.absolutePath}", e)
             null
         }
     }

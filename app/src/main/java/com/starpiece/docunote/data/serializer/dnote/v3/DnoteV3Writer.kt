@@ -1,6 +1,5 @@
 package com.starpiece.docunote.data.serializer.dnote.v3
 
-import android.util.Log
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.data.serializer.dnote.DnoteChecksum
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
@@ -8,6 +7,7 @@ import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
 import com.starpiece.docunote.data.serializer.dnote.DnoteManifest
 import com.starpiece.docunote.data.serializer.dnote.DnotePartEntry
 import com.starpiece.docunote.data.serializer.dnote.io.NoCloseOutputStream
+import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.document.body.BodyOrigin
 import com.starpiece.docunote.domain.document.body.BodyOrigins
 import com.starpiece.docunote.domain.document.body.ImageLod
@@ -51,7 +51,7 @@ import java.util.zip.ZipOutputStream
  *
  * 자원 관리: [write] 는 받은 스트림을 close 하지 않는다.
  */
-internal class DnoteV3Writer(private val json: Json) {
+internal class DnoteV3Writer(private val json: Json, private val logger: Logger) {
 
     /**
      * @throws SerializationException 같은 원본 키의 획 element 가 둘이거나, 같은 이미지 이름에 다른 원본 · LOD 가 실린 경우,
@@ -104,7 +104,7 @@ internal class DnoteV3Writer(private val json: Json) {
             writeManifest(zip, document, parts)
             zip.finish()
             // 원본 출처 집계 — 메모리 원본을 부호화했는가, 옛 항목을 옮겼는가(저장 경로 판정의 관측점).
-            Log.d(TAG, "v3 written: document=${document.id.raw} $tally")
+            logger.debug(TAG, "v3 written: document=${document.id.raw} $tally")
         } catch (e: kotlinx.serialization.SerializationException) {
             throw SerializationException("Failed to serialize document: ${document.id.raw}", e)
         } finally {

@@ -1,6 +1,6 @@
 package com.starpiece.docunote.data.file
 
-import android.util.Log
+import com.starpiece.docunote.domain.common.logging.Logger
 import java.io.File
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
@@ -31,9 +31,10 @@ private const val TAG = "AtomicFileMove"
  *
  * @param src 교체에 쓸 원본 (일반적으로 tmp 스테이징 파일)
  * @param dst 최종 목적지 경로
+ * @param logger 원자 이동 미지원 폴백을 남기는 로깅 포트
  * @throws java.io.IOException 이동 실패 (호출자가 자신의 실패 계약에 맞게 처리)
  */
-internal fun moveReplacingAtomically(src: File, dst: File) {
+internal fun moveReplacingAtomically(src: File, dst: File, logger: Logger) {
     try {
         Files.move(
             src.toPath(),
@@ -42,7 +43,7 @@ internal fun moveReplacingAtomically(src: File, dst: File) {
             StandardCopyOption.ATOMIC_MOVE,
         )
     } catch (e: AtomicMoveNotSupportedException) {
-        Log.w(
+        logger.warning(
             TAG,
             "ATOMIC_MOVE unsupported for ${src.absolutePath} -> ${dst.absolutePath}; " +
                 "falling back to non-atomic move",

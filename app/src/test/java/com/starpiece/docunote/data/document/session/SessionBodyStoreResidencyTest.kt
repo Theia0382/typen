@@ -1,5 +1,6 @@
 package com.starpiece.docunote.data.document.session
 
+import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.format.MediaFormat
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.data.serializer.dnote.v3.DnoteV3Entries
@@ -122,7 +123,7 @@ class SessionBodyStoreResidencyTest {
     @Test
     fun pinnedBodiesOfA2xOpen_becomeEvictableAfterSavingAndRebinding() {
         // 2.x 로 연 저장소 — 전 원본이 고정이라 축출되지 않는다.
-        val store = SessionBodyStore.inMemory()
+        val store = SessionBodyStore.inMemory(NoOpLogger)
         store.pin(fixture.strokeA, fixture.bodyA)
         store.pin(fixture.strokeB, fixture.bodyB)
         store.evictExcept(emptySet())

@@ -59,7 +59,7 @@ class PageFlowAxisControllerTest {
         override fun verbose(tag: String, message: String) {}
         override fun debug(tag: String, message: String) {}
         override fun info(tag: String, message: String) {}
-        override fun warning(tag: String, message: String) {}
+        override fun warning(tag: String, message: String, throwable: Throwable?) {}
         override fun error(tag: String, message: String, throwable: Throwable?) {
             errorCount++
         }

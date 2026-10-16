@@ -1,15 +1,17 @@
 package com.starpiece.docunote.domain.common.logging
 
 /**
- * Platform-independent logging interface for domain layer.
+ * Android 에 묶이지 않는 로깅 포트.
  *
- * Uses full words (verbose, debug, warning, error) instead of abbreviations.
+ * domain · data · application 의 로그 발신자는 이 포트를 생성자로 받아 로그를 남기고,
+ * `android.util.Log` 를 직접 부르지 않는다. presentation 은 포트의 Android 구현 객체
+ * (`presentation/logging/AndroidLogger`)를 직접 부른다 — 앱의 로그는 모두 그 객체 하나를 지난다.
+ * 빌드별로 어느 수준을 내보낼지는 그 구현이 정한다(디버그 빌드는 다섯 수준 모두, 그 밖의 빌드는
+ * info · warning · error). 그래서 발신자는 수준만 고르고 빌드를 묻지 않는다.
  *
- * This interface allows the domain layer to emit log messages without
- * depending on Android's android.util.Log, achieving Clean Architecture
- * DIP (Dependency Inversion Principle) compliance.
- *
- * The presentation layer provides concrete implementations (AndroidLogger, etc.)
+ * 수준 이름은 축약하지 않는다(verbose, debug, info, warning, error). 메시지는 완성된 문자열이라
+ * 내보내지 않는 빌드에서도 호출 자리에서 만들어진다 — 문자열 조립 비용이 걸리는 입력 · 프레임
+ * 경로의 debug 로그는 호출 자리의 `BuildConfig.DEBUG` 가드로 비용을 피한다.
  */
 interface Logger {
     /**
@@ -49,8 +51,9 @@ interface Logger {
      *
      * @param tag Logging tag for categorization and filtering
      * @param message Log message content
+     * @param throwable Optional exception object with stack trace
      */
-    fun warning(tag: String, message: String)
+    fun warning(tag: String, message: String, throwable: Throwable? = null)
 
     /**
      * Log error message with optional throwable.

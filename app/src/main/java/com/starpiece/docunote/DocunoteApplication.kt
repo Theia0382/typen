@@ -5,10 +5,10 @@ import com.starpiece.docunote.di.dataModule
 import com.starpiece.docunote.di.domainModule
 import com.starpiece.docunote.di.presentationModule
 import com.starpiece.docunote.di.viewModelModule
+import com.starpiece.docunote.presentation.logging.containerLogLevel
 import org.koin.android.ext.koin.androidContext
 import org.koin.android.ext.koin.androidLogger
 import org.koin.core.context.startKoin
-import org.koin.core.logger.Level
 
 /**
  * Docunote Application 클래스
@@ -57,8 +57,8 @@ class DocunoteApplication : Application() {
 
         // Koin DI 프레임워크 시작
         startKoin {
-            // Android 로그 출력 (Debug 레벨)
-            androidLogger(Level.DEBUG)
+            // Koin 자신의 로그 수준 — 디버그 빌드는 DEBUG, 그 밖의 빌드는 앱 로그와 같은 하한(INFO)
+            androidLogger(containerLogLevel(BuildConfig.DEBUG))
 
             // Android Context 제공
             androidContext(this@DocunoteApplication)

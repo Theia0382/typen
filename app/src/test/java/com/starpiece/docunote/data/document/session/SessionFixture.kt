@@ -9,6 +9,7 @@ import com.starpiece.docunote.data.serializer.dnote.DnotePartEntry
 import com.starpiece.docunote.data.serializer.dnote.v3.DnoteV3Entries
 import com.starpiece.docunote.data.serializer.dnote.v3.RecordEntryCodec
 import com.starpiece.docunote.data.serializer.dnote.v3.StrokeBodyCodec
+import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.body.BodyKeys
 import com.starpiece.docunote.domain.document.body.ImageLod
 import com.starpiece.docunote.domain.document.body.LodFactory
@@ -87,8 +88,8 @@ internal class SessionFixture(
         }
         manifest.parts.forEach { checksums[it.name] = it.checksum }
         val index = ContainerIndex.of(document, checksums) { ContainerSession.entrySizeIn(zip, it) }
-        val session = ContainerSession(file, zip, index)
-        return SessionBodyStore.forContainer(session, document.bodyKeys(), retainLoaded)
+        val session = ContainerSession(file, zip, index, NoOpLogger)
+        return SessionBodyStore.forContainer(session, document.bodyKeys(), retainLoaded, NoOpLogger)
     }
 
     companion object {

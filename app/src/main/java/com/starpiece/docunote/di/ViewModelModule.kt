@@ -353,7 +353,8 @@ val viewModelModule = module {
  viewModel { (editorViewModel: EditorViewModel) ->
  com.starpiece.docunote.application.viewmodel.ShapeViewModel(
  shapeEngine = get(),
- editorViewModel = editorViewModel
+ editorViewModel = editorViewModel,
+ logger = get(),
  )
  }
 
@@ -380,7 +381,8 @@ val viewModelModule = module {
  */
  viewModel { (editorViewModel: EditorViewModel) ->
  com.starpiece.docunote.application.viewmodel.HandwritingViewModel(
- editorViewModel = editorViewModel
+ editorViewModel = editorViewModel,
+ logger = get(),
  )
  }
 
@@ -393,7 +395,8 @@ val viewModelModule = module {
  editorViewModel = editorViewModel,
  contentResolver = context.contentResolver,
  imageIntake = get(),
- imageLodEncoder = get()
+ imageLodEncoder = get(),
+ logger = get(),
  )
  }
 

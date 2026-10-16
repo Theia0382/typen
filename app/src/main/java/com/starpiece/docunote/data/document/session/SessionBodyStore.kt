@@ -2,6 +2,7 @@ package com.starpiece.docunote.data.document.session
 
 import com.starpiece.docunote.data.serializer.dnote.v3.RecordEntryCodec
 import com.starpiece.docunote.data.serializer.dnote.v3.StrokeBodyCodec
+import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.document.body.Body
 import com.starpiece.docunote.domain.document.body.BodyKey
 import com.starpiece.docunote.domain.document.body.BodyOrigin
@@ -134,7 +135,11 @@ internal class SessionBodyStore private constructor(private val core: Core) : Bo
     internal val containerForTest: ContainerSession? get() = core.containerForTest
 
     /** 보유들이 나눠 쥐는 저장소 본체. */
-    private class Core(private var container: ContainerSession?, val retainLoaded: Boolean) {
+    private class Core(
+        private var container: ContainerSession?,
+        val retainLoaded: Boolean,
+        private val logger: Logger,
+    ) {
 
         private val lock = Any()
         private var holders = 1
@@ -331,7 +336,7 @@ internal class SessionBodyStore private constructor(private val core: Core) : Bo
         }
 
         fun rebindTo(file: File, saved: Document) {
-            val next = ContainerSession.openWritten(file, saved)
+            val next = ContainerSession.openWritten(file, saved, logger)
             val previous = synchronized(lock) {
                 val old = container
                 container = next
@@ -440,14 +445,25 @@ internal class SessionBodyStore private constructor(private val core: Core) : Bo
          *
          * @param retainLoaded true 면 [load] 가 읽은 원본을 상주로 남기는 편집 세션, false 면 [load] 도 검증만 하는 단발 연산 —
          *   그 밖의 읽기([require] · [verify] · 출처 조회)는 두 모드 모두 원본을 남기지 않는다.
+         * @param logger 저장 뒤 다시 연 컨테이너 세션([rebindTo])에 넘기는 로깅 포트
          */
-        fun forContainer(container: ContainerSession, keys: Collection<BodyKey>, retainLoaded: Boolean): SessionBodyStore {
-            val core = Core(container, retainLoaded)
+        fun forContainer(
+            container: ContainerSession,
+            keys: Collection<BodyKey>,
+            retainLoaded: Boolean,
+            logger: Logger,
+        ): SessionBodyStore {
+            val core = Core(container, retainLoaded, logger)
             keys.forEach(core::registerContainerKey)
             return SessionBodyStore(core)
         }
 
-        /** 컨테이너 없는 저장소 — 2.x 로 연 문서처럼 모든 원본을 고정으로 받는다. */
-        fun inMemory(): SessionBodyStore = SessionBodyStore(Core(container = null, retainLoaded = true))
+        /**
+         * 컨테이너 없는 저장소 — 2.x 로 연 문서처럼 모든 원본을 고정으로 받는다.
+         *
+         * @param logger 저장 뒤 처음 여는 컨테이너 세션([rebindTo])에 넘기는 로깅 포트
+         */
+        fun inMemory(logger: Logger): SessionBodyStore =
+            SessionBodyStore(Core(container = null, retainLoaded = true, logger = logger))
     }
 }

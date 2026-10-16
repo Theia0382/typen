@@ -109,7 +109,7 @@ class ResidencyControllerReleaseGuardTest {
             if (message.startsWith("residency plan")) messages += message
         }
         override fun info(tag: String, message: String) = Unit
-        override fun warning(tag: String, message: String) = Unit
+        override fun warning(tag: String, message: String, throwable: Throwable?) = Unit
         override fun error(tag: String, message: String, throwable: Throwable?) = Unit
     }
 

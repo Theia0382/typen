@@ -2,6 +2,7 @@ package com.starpiece.docunote.data.document.session
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.data.serializer.dnote.v3.StrokeBodyCodec
+import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.body.BodyKeys
 import com.starpiece.docunote.domain.document.body.BodyOrigin
 import com.starpiece.docunote.domain.document.body.BodyUnavailableException
@@ -245,7 +246,7 @@ class SessionBodyStoreTest {
 
     @Test
     fun inMemoryStore_hasNoContainer_andKeepsPinnedBodies() {
-        val store = SessionBodyStore.inMemory()
+        val store = SessionBodyStore.inMemory(NoOpLogger)
         val key = BodyKeys.newStroke()
         val body = StrokeBody(listOf(StrokePoint(0, 0, 0.5f, 0)))
         store.pin(key, body)

@@ -1,6 +1,5 @@
 package com.starpiece.docunote.application.viewmodel
 
-import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.starpiece.docunote.BuildConfig
@@ -8,6 +7,8 @@ import com.starpiece.docunote.application.viewmodel.element.ContextMenuRequest
 import com.starpiece.docunote.application.viewmodel.element.ElementTransformController
 import com.starpiece.docunote.application.viewmodel.element.ElementTransformMode
 import com.starpiece.docunote.application.viewmodel.element.ShapeElementRebuilder
+import com.starpiece.docunote.domain.common.logging.Logger
+import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.OverlayReorder
 import com.starpiece.docunote.domain.document.findPage
 import com.starpiece.docunote.domain.document.model.ElementId
@@ -103,6 +104,7 @@ data class LiveShapeState(
  *
  * @property shapeEngine 도형 빌더 엔진 (DIP — interface 의존, builder-only 책임).
  * @property editorViewModel [EditorCommand] dispatch + [Document] 상태 SSoT.
+ * @property logger 도형 그리기 · 선택 · 스타일 진행과 실패를 남기는 로깅 포트.
  *
  * @see ShapeElement
  * @see ElementTransformController
@@ -111,7 +113,8 @@ data class LiveShapeState(
  */
 class ShapeViewModel(
     private val shapeEngine: ShapeEngine,
-    private val editorViewModel: EditorViewModel
+    private val editorViewModel: EditorViewModel,
+    private val logger: Logger = NoOpLogger,
 ) : ViewModel() {
 
     companion object {
@@ -206,14 +209,14 @@ class ShapeViewModel(
     fun setShapeType(type: ShapeType) {
         _selectedShapeType.value = type
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "setShapeType: $type")
+            logger.debug(TAG, "setShapeType: $type")
         }
     }
 
     fun setStyle(style: ShapeStyle) {
         _currentStyle.value = style
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "setStyle: lineColor=${style.lineStyle.color}, lineWidth=${style.lineStyle.width}")
+            logger.debug(TAG, "setStyle: lineColor=${style.lineStyle.color}, lineWidth=${style.lineStyle.width}")
         }
     }
 
@@ -235,7 +238,7 @@ class ShapeViewModel(
             ownerPageId = ownerPageId
         )
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "startDrawing at $startEMU, owner=${ownerPageId.raw}, type=${_selectedShapeType.value}")
+            logger.debug(TAG, "startDrawing at $startEMU, owner=${ownerPageId.raw}, type=${_selectedShapeType.value}")
         }
     }
 
@@ -288,7 +291,7 @@ class ShapeViewModel(
                 // 최소 크기 검증: 너무 작은 도형은 의도하지 않은 탭으로 간주.
                 if (live.start.distanceTo(live.end) < MIN_SHAPE_SIZE_EMU) {
                     if (BuildConfig.DEBUG) {
-                        Log.d(TAG, "commitShape: shape too small, discarding")
+                        logger.debug(TAG, "commitShape: shape too small, discarding")
                     }
                     discardDrawing()
                     return@launch
@@ -312,7 +315,7 @@ class ShapeViewModel(
                 )
 
                 if (BuildConfig.DEBUG) {
-                    Log.d(
+                    logger.debug(
                         TAG,
                         "commitShape: dispatched AddOverlay(target=page(${live.ownerPageId.raw}), " +
                             "elementId=${element.id.raw}, shapeType=${element.shapeType})"
@@ -325,7 +328,7 @@ class ShapeViewModel(
                 _completedDrawings.value += 1
 
             } catch (e: Exception) {
-                Log.e(TAG, "commitShape failed", e)
+                logger.error(TAG, "commitShape failed", e)
                 discardDrawing()
             }
         }
@@ -344,7 +347,7 @@ class ShapeViewModel(
         _liveShapeState.value = null
         _drawingMode.value = ShapeDrawingMode.IDLE
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "cancelDrawing")
+            logger.debug(TAG, "cancelDrawing")
         }
     }
 
@@ -357,7 +360,7 @@ class ShapeViewModel(
         _drawingMode.value = ShapeDrawingMode.IDLE
         _completedDrawings.value += 1
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "discardDrawing")
+            logger.debug(TAG, "discardDrawing")
         }
     }
 
@@ -379,7 +382,7 @@ class ShapeViewModel(
             _styleBeforeSelection = _currentStyle.value
         }
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "selectShape: ${shapeId.raw}")
+            logger.debug(TAG, "selectShape: ${shapeId.raw}")
         }
     }
 
@@ -393,7 +396,7 @@ class ShapeViewModel(
             _styleBeforeSelection = null
         }
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "deselectShape")
+            logger.debug(TAG, "deselectShape")
         }
     }
 
@@ -404,7 +407,7 @@ class ShapeViewModel(
     fun deleteSelectedShape() {
         controller.delete()
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "deleteSelectedShape")
+            logger.debug(TAG, "deleteSelectedShape")
         }
     }
 
@@ -415,7 +418,7 @@ class ShapeViewModel(
     fun reorderSelectedShape(reorder: OverlayReorder) {
         controller.reorder(reorder)
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "reorderSelectedShape: $reorder")
+            logger.debug(TAG, "reorderSelectedShape: $reorder")
         }
     }
 
@@ -466,7 +469,7 @@ class ShapeViewModel(
         )
         controller.replace(updated)
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "updateSelectedStyle: ${element.id.raw}")
+            logger.debug(TAG, "updateSelectedStyle: ${element.id.raw}")
         }
     }
 }

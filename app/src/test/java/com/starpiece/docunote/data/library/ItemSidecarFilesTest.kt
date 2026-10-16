@@ -4,6 +4,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.data.file.LocalFileManager
+import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Before
@@ -43,6 +44,7 @@ class ItemSidecarFilesTest : BaseTest() {
             suffix = ".dnote.sample",
             logTag = "ItemSidecarFilesTest",
             label = "sample",
+            logger = NoOpLogger,
         )
     }
 
@@ -132,6 +134,7 @@ class ItemSidecarFilesTest : BaseTest() {
             suffix = ".dnote.sample",
             logTag = "ItemSidecarFilesTest",
             label = "sample",
+            logger = NoOpLogger,
         )
         detached.purgeOrphans(emptySet())
         assertThat(absentDir.exists()).isFalse()
