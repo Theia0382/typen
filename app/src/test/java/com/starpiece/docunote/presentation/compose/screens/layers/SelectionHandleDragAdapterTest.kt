@@ -211,6 +211,73 @@ class SelectionHandleDragAdapterTest : BaseTest() {
         assertThat(dragActiveEvents).containsExactly(true, false).inOrder()
     }
 
+    /**
+     * 핸들 [down] 뒤 [moveSteps] 만큼 끌고 뗀다 — 커서 · 선택 변경 직전 훅([onSelectionChanging])과 dispatch 를 한
+     * 순서 기록에 남긴다.
+     */
+    private fun runHandleGesture(moveSteps: List<Offset>): List<String> {
+        val document = a5PageDoc()
+        val pageId = document.pages.first().id
+        val events = mutableListOf<String>()
+        val editorViewModel = mockk<EditorViewModel>(relaxed = true)
+        val selectionFlow = MutableStateFlow(
+            Selection(anchor = Cursor(ParagraphId.generate(), 0), focus = Cursor(ParagraphId.generate(), 5))
+        )
+        every { editorViewModel.selection } returns selectionFlow.asStateFlow()
+        every { editorViewModel.dispatch(any()) } answers { events += "dispatch:${firstArg<EditorCommand>()::class.simpleName}" }
+        val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
+        val handwritingViewModel = mockk<HandwritingViewModel>(relaxed = true)
+
+        composeTestRule.setContent {
+            val density = LocalDensity.current
+            val wDp = with(density) { nodeWidthPx.toDp() }
+            val hDp = with(density) { nodeHeightPx.toDp() }
+            Box(Modifier.size(wDp, hDp)) {
+                EditorInputLayer(
+                    documentProvider = { document },
+                    inputMode = InputMode.TextInput,
+                    fingerAsPenEnabled = false,
+                    penConfig = PenConfig(),
+                    eraserTipConfig = PenConfig(penType = PenType.ERASER),
+                    handwritingViewModel = handwritingViewModel,
+                    editorViewModel = editorViewModel,
+                    inputCoordinateResolver = viewportManager,
+                    transformStateProvider = { TransformState.IDENTITY },
+                    dpi = dpi,
+                    tickClock = { composeTestRule.mainClock.currentTime },
+                    onSelectionChanging = { events += "selectionChanging" },
+                    selectionHandleAnchorsProvider = { endHandleAnchors(pageId) },
+                    modifier = Modifier.testTag(tag)
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput {
+            down(Offset(downX, downY))
+            moveSteps.forEach { moveBy(it) }
+            up()
+        }
+        composeTestRule.waitForIdle()
+        return events
+    }
+
+    @Test
+    fun `handle grab calls the selection change hook once before aligning the selection`() {
+        val events = runHandleGesture(listOf(Offset(30f, 0f), Offset(10f, 0f)))
+
+        // 잡기 직전 한 번 — 편집형 칸의 편집이 끌기 전 선택에 확정된 뒤 정렬 · 확장이 이어진다. 끌기 프레임은 부르지 않는다.
+        assertThat(events.count { it == "selectionChanging" }).isEqualTo(1)
+        assertThat(events.first()).isEqualTo("selectionChanging")
+        assertThat(events[1]).isEqualTo("dispatch:AlignSelectionFocus")
+    }
+
+    @Test
+    fun `handle tap without movement does not call the selection change hook`() {
+        val events = runHandleGesture(emptyList())
+
+        assertThat(events).isEmpty()
+    }
+
     @Test
     fun `tap on handle without movement does not dispatch MoveCursor or ExtendSelection`() {
         val document = a5PageDoc()

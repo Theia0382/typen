@@ -231,9 +231,9 @@ private const val TAG = "EditorInputLayer"
  *   (호출자가 세션 활성 · IME 표시 폴백 · buffer reset 수행 — focus 요청은 호스트의 세션 활성
  *   전이 결선이 맡는다). default `{}` (세션 활성화 0).
  * @param onSelectionChanging 문서 조작이 커서 · 텍스트 선택을 바꾸기 **직전** 호출되는 callback — 텍스트 tap ·
- *   element 해제 tap(`Deselect`) · long-press · 다중 tap 선택 · element 잡기 · tap · 컨텍스트 메뉴 · 잉크 획 시작이
+ *   element 해제 tap(`Deselect`) · long-press · 다중 tap 선택 · 선택 핸들 잡기 · element 잡기 · tap · 컨텍스트 메뉴 · 잉크 획 시작이
  *   부른다(호출자가 focus 를 쥔 편집형 칸의 편집을 그 자리에서 확정 — 칸에 친 값은 편집을 시작할 때의 선택에
- *   적용된다). pan · 확대 · element 끌기 진행 · 선택 핸들 끌기는 부르지 않는다. 한 조작에서 여러 번 불려도 무해해야
+ *   적용된다). pan · 확대 · element 끌기 진행 · 선택 핸들 끌기 진행은 부르지 않는다. 한 조작에서 여러 번 불려도 무해해야
  *   한다. default `{}`.
  * @param onTextSelectionDispatching `TextLongPress` 의 [EditorCommand.SelectWordAt] dispatch **직전**
  *   호출되는 callback(호출자가 IME composing 확정 수행 — focus 요청·키보드 show/hide 는 하지 않는다).
@@ -3500,6 +3500,8 @@ private fun executeActions(
 
             // ── Selection drag(핸들 grab·long-press 유지) ────────────────────────────
             is GestureAction.SelectionHandleGrab -> {
+                // 핸들 끌기가 선택을 바꾸기 전에 편집형 칸의 편집을 지금 선택에 확정한다
+                onSelectionChanging()
                 // 역할 정렬 1회 — 잡은 끝(Document 순서)이 focus 가 아니면 anchor/focus 를
                 //   교환한다(Undo 비기록·Document 무변동). 이어 grab 오프셋을 계산한다 —
                 //   downPx 는 이 gesture 의 down 위치([TextSelectionGestureSession.downPx],
