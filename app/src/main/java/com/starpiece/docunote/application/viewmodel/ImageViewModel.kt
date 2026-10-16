@@ -87,7 +87,8 @@ enum class PlacementPrepareResult {
  *
  * @property body 고른 이미지의 원본 키 — 새로 발급한 참조 키(`media/img-{uuid}.{ext}`).
  * @property lod 고른 순간 원본에서 만든 LOD.
- * @property mimeType MIME 타입.
+ * @property mimeType MIME 타입 — 수용 포트가 받아들인 형식의 MIME
+ *   ([com.starpiece.docunote.domain.document.format.MediaFormat.mimeType]).
  * @property natural 원본 크기 원점 사각형 — [ImagePlacement.naturalSize] 를 고른 시점에 한 번 구한 값.
  */
 data class PendingImagePlacement(
@@ -118,7 +119,8 @@ data class PlacementGhost(
  * 보유하고 공통 표면을 forwarding 합니다. ViewModel 잔존 책임은 이미지 *고유* 영역입니다:
  *
  * - **이미지 삽입 (생성)** — 배치 모드로 나뉜다. 준비([prepareImagePlacement] — SAF Content URI
- *   로딩 → 픽셀 크기 추출 → 원본 크기 환산 → LOD 생성 → 원본 키 발급 · 원본 고정) → 배치
+ *   로딩 → 수용(형식 판별 · 픽셀 크기 · 필요하면 다시 부호화) → 원본 크기 환산 → LOD 생성 → 원본 키 발급 · 원본 고정,
+ *   받아들이지 못하면 [PlacementPrepareResult.UNREADABLE]) → 배치
  *   (사용자가 누른 페이지·지점으로 [updatePlacementGhost] 고스트 갱신) → 확정([commitPlacement] —
  *   [ImagePlacement.place] 산출 → [ImageEngine.buildImage] → [EditorCommand.AddOverlay] dispatch →
  *   선택) 또는 취소([cancelPlacement] — 대기 이미지 · 고스트를 놓는다).

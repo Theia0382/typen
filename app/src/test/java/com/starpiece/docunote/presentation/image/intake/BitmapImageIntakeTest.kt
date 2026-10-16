@@ -17,9 +17,9 @@ import org.robolectric.annotation.GraphicsMode
  * 단위 테스트 — [BitmapImageIntake] 가 바이트로 형식을 판별해 PNG · JPEG · WebP 는 그대로, 그 밖(BMP · GIF)은 PNG 로 다시
  * 부호화해 받아들이고, 판별할 수 없는 바이트는 받아들이지 않는다.
  *
- * 실제 코덱 판별 · 디코드 · 부호화가 필요해 NATIVE 그래픽에서 돈다. PNG · JPEG · WebP 표본은 코덱으로 부호화하고, BMP ·
- * GIF 표본은 부호화기가 없어 형식 명세대로 손으로 쓴 바이트다. 기대값은 리터럴이다 — 픽셀 크기와 PNG 서명
- * `89 50 4E 47 0D 0A 1A 0A`.
+ * 실제 코덱 판별 · 디코드 · 부호화가 필요해 NATIVE 그래픽에서 돈다. PNG · JPEG · WebP 표본은 코덱으로 부호화한 뒤 끝 표지를
+ * 붙이고(그대로 받았는지를 표지까지 같은 바이트로 잰다), BMP · GIF 표본은 부호화기가 없어 형식 명세대로 손으로 쓴 바이트다.
+ * 기대값은 리터럴이다 — 픽셀 크기와 PNG 서명 `89 50 4E 47 0D 0A 1A 0A`.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE)
@@ -36,6 +36,14 @@ class BitmapImageIntakeTest : BaseTest() {
         bitmap.recycle()
         return out.toByteArray()
     }
+
+    /**
+     * [encoded] 바이트 뒤에 끝 표지 [TRAILER] 를 붙인다 — 디코더는 이미지 끝 뒤의 바이트를 읽지 않아 형식 · 크기 판별은 그대로이고,
+     * 다시 부호화하면 표지가 사라진다. 단색 4 × 4 를 같은 코덱 · 같은 품질로 다시 부호화하면 입력과 같은 바이트가 나오므로, 표지가
+     * 없으면 "바이트 그대로 받았다" 와 "다시 부호화했다" 를 가르지 못한다.
+     */
+    private fun encodedWithTrailer(width: Int, height: Int, format: Bitmap.CompressFormat): ByteArray =
+        encoded(width, height, format) + TRAILER
 
     /** 4 × 4 24 bit BMP — 파일 헤더 14 + 정보 헤더 40 + 픽셀 4 행 × 12 바이트(4 px × BGR, 행 길이가 4 의 배수라 채움 없음). */
     private fun bmp4x4(): ByteArray {
@@ -58,12 +66,17 @@ class BitmapImageIntakeTest : BaseTest() {
 
     private val pngSignature = intArrayOf(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A).map { it.toByte() }
 
+    private companion object {
+        /** 끝 표지 — 이미지 형식의 끝 뒤에 붙이는 임의의 4 바이트. */
+        val TRAILER = byteArrayOf(0x44, 0x4E, 0x54, 0x45)
+    }
+
     private fun startsWithPngSignature(bytes: MediaBytes): Boolean =
         bytes.openStream().use { it.readNBytes(8) }.toList() == pngSignature
 
     @Test
     fun `PNG 는 바이트 그대로 PNG 로 받아들인다`() {
-        val input = MediaBytes(encoded(4, 4, Bitmap.CompressFormat.PNG))
+        val input = MediaBytes(encodedWithTrailer(4, 4, Bitmap.CompressFormat.PNG))
 
         val accepted = intake.accept(input)!!
 
@@ -74,7 +87,7 @@ class BitmapImageIntakeTest : BaseTest() {
 
     @Test
     fun `JPEG 는 바이트 그대로 JPEG 로 받아들인다`() {
-        val input = MediaBytes(encoded(4, 4, Bitmap.CompressFormat.JPEG))
+        val input = MediaBytes(encodedWithTrailer(4, 4, Bitmap.CompressFormat.JPEG))
 
         val accepted = intake.accept(input)!!
 
@@ -85,7 +98,7 @@ class BitmapImageIntakeTest : BaseTest() {
 
     @Test
     fun `WebP 는 바이트 그대로 WEBP 로 받아들인다`() {
-        val input = MediaBytes(encoded(4, 4, Bitmap.CompressFormat.WEBP_LOSSY))
+        val input = MediaBytes(encodedWithTrailer(4, 4, Bitmap.CompressFormat.WEBP_LOSSY))
 
         val accepted = intake.accept(input)!!
 

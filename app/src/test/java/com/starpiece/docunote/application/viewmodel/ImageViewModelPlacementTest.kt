@@ -499,7 +499,7 @@ class ImageViewModelPlacementTest : BaseTest() {
         private val gate = CountDownLatch(1)
 
         init {
-                every { contentResolver.openInputStream(uri) } answers {
+            every { contentResolver.openInputStream(uri) } answers {
                 started.countDown()
                 gate.await(5L, TimeUnit.SECONDS)
                 ByteArrayInputStream(bytes)
@@ -515,17 +515,8 @@ class ImageViewModelPlacementTest : BaseTest() {
         }
     }
 
-    /** 준비를 시작하고 IO 홉 뒤 main 작업까지 끝날 때까지 main 루퍼를 돌린다. 완료 콜백 값을 돌려준다. */
-    private fun prepare(uri: Uri): PlacementPrepareResult {
-        var result: PlacementPrepareResult? = null
-        val done = CountDownLatch(1)
-        imageViewModel.prepareImagePlacement(uri) {
-            result = it
-            done.countDown()
-        }
-        awaitPrepared(done)
-        return result!!
-    }
+    /** 이 테스트의 [imageViewModel] 로 [prepareAndAwait]. */
+    private fun prepare(uri: Uri): PlacementPrepareResult = imageViewModel.prepareAndAwait(uri)
 
     /** [store] 를 본문 저장소로 쓰는 편집 세션 위의 새 이미지 ViewModel — 수용 포트 · LOD 인코더는 이 테스트의 것을 쓴다. */
     private fun imageViewModelOver(store: MemoryBodyStore): ImageViewModel = ImageViewModel(
@@ -540,7 +531,7 @@ class ImageViewModelPlacementTest : BaseTest() {
         imageLodEncoder = ImageLodEncoder { lodEncoder.encode(it) }
     )
 
-    /** 이 ViewModel 로 준비를 시작하고 끝날 때까지 기다려 결과를 돌려준다. */
+    /** 이 ViewModel 로 준비를 시작하고 IO 홉 뒤 main 작업까지 끝날 때까지 main 루퍼를 돌린다. 완료 콜백 값을 돌려준다. */
     private fun ImageViewModel.prepareAndAwait(uri: Uri): PlacementPrepareResult {
         var result: PlacementPrepareResult? = null
         val done = CountDownLatch(1)
