@@ -60,9 +60,11 @@ class RenderPathUiPackageSourceGateTest {
     @Test
     fun `대조 - 판정식은 import 줄과 코드 속 완전한 이름을 잡고 주석 · Compose 값 타입은 잡지 않는다`() {
         assertThat(UI_PACKAGE_REFERENCE.containsMatchIn("import com.starpiece.docunote.presentation.compose.screens.layers.Foo\n")).isTrue()
+        assertThat(UI_PACKAGE_REFERENCE.containsMatchIn("import com.starpiece.docunote.presentation.compose.screens.layers.*\n")).isTrue()
         assertThat(UI_PACKAGE_REFERENCE.containsMatchIn("val x = com.starpiece.docunote.presentation.compose.screens.Bar()\n")).isTrue()
         assertThat(UI_PACKAGE_REFERENCE.containsMatchIn(stripKotlinComments("/** [com.starpiece.docunote.presentation.compose.screens.layers.Foo] */ val y = 1"))).isFalse()
         assertThat(UI_PACKAGE_REFERENCE.containsMatchIn(stripKotlinComments("// com.starpiece.docunote.presentation.compose.Foo\n"))).isFalse()
+        assertThat(UI_PACKAGE_REFERENCE.containsMatchIn(stripKotlinComments("val z = 1 // com.starpiece.docunote.presentation.compose.Foo\n"))).isFalse()
         assertThat(UI_PACKAGE_REFERENCE.containsMatchIn("import androidx.compose.ui.geometry.Offset\n")).isFalse()
         assertThat(UI_PACKAGE_REFERENCE.containsMatchIn("import com.starpiece.docunote.presentation.composer.Foo\n")).isFalse()
     }

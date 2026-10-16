@@ -23,7 +23,6 @@ import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.domain.library.repository.RecoverySnapshotStore
 import com.starpiece.docunote.domain.library.repository.SaveDocumentOutcome
 import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
-import com.starpiece.docunote.presentation.handwriting.rendering.BrushPathBuilder
 import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
 import java.io.File
 import java.io.InputStream
@@ -121,11 +120,5 @@ fun StrokeElement.pointSourceForTest() =
 fun StrokePathGenerator.generateOutlinePath(stroke: StrokeElement, reusePath: Path = Path()): Path =
     generateOutlinePath(stroke.pointSourceForTest(), stroke.penType, stroke.baseWidth, reusePath)
 
-fun StrokePathGenerator.generateCenterPath(stroke: StrokeElement, reusePath: Path? = null): Path =
-    generateCenterPath(stroke.pointSourceForTest(), stroke.penType, stroke.baseWidth, reusePath)
-
 fun StrokePathGenerator.generateOutlinePoints(stroke: StrokeElement): Pair<List<PointF>, List<PointF>> =
     generateOutlinePoints(stroke.pointSourceForTest(), stroke.penType, stroke.baseWidth)
-
-internal fun BrushPathBuilder.buildPath(strokeElement: StrokeElement, strokePathGenerator: StrokePathGenerator, reusePath: Path): Path? =
-    buildPath(strokeElement.pointSourceForTest(), strokeElement.penType, strokeElement.baseWidth, strokePathGenerator, reusePath)
