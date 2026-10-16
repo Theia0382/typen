@@ -23,7 +23,7 @@ import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.domain.library.repository.RecoverySnapshotStore
 import com.starpiece.docunote.domain.library.repository.SaveDocumentOutcome
 import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
-import com.starpiece.docunote.presentation.compose.screens.layers.BrushPathBuilder
+import com.starpiece.docunote.presentation.handwriting.rendering.BrushPathBuilder
 import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
 import java.io.File
 import java.io.InputStream

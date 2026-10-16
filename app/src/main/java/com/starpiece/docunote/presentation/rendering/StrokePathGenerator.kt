@@ -62,7 +62,7 @@ import kotlin.math.sqrt
  * @see StrokePointSource
  * @see DeterministicBrush 굵기 계산 SSoT
  * @see CoordinateSystem 좌표 변환 SSoT
- * @see BrushPathBuilder PenType 별 Path 산출 분기 (PEN/HIGHLIGHTER → generateCenterPath, PRESSURE_PEN → generateOutlinePath)
+ * @see com.starpiece.docunote.presentation.handwriting.rendering.BrushPathBuilder PenType 별 Path 산출 분기 (PEN/HIGHLIGHTER → generateCenterPath, PRESSURE_PEN → generateOutlinePath)
  */
 class StrokePathGenerator(
     private val dpi: Float

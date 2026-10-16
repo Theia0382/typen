@@ -20,6 +20,7 @@ import com.starpiece.docunote.domain.shape.model.FillStyle
 import com.starpiece.docunote.domain.shape.model.FillType
 import com.starpiece.docunote.domain.shape.model.LineDash
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
+import com.starpiece.docunote.presentation.handwriting.rendering.BrushPathBuilder
 import com.starpiece.docunote.presentation.layout.pageLocalRectToContentPx
 import com.starpiece.docunote.presentation.rendering.PageViewport
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext

@@ -1,4 +1,4 @@
-package com.starpiece.docunote.presentation.compose.screens.layers
+package com.starpiece.docunote.presentation.handwriting.rendering
 
 import android.graphics.Paint
 import android.graphics.Path
@@ -12,7 +12,7 @@ import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
 /**
  * 손글씨 stroke 의 Path / Paint 산출 helper.
  *
- * **실시간 preview** ([InkPreviewLayer]) 와 **영구 stroke** ([com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer])
+ * **실시간 preview** ([com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer]) 와 **영구 stroke** ([HandwritingRenderer])
  *   의 Path / Paint 산출 본문 단일 SSoT.
  *
  * # 책임 (SRP)
@@ -23,7 +23,7 @@ import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
  *    어느 것이든 같다(진행 중 획은 element 를 만들지 않고 점 목록을 그대로 넘긴다). PenType 분기:
  *    - PEN / HIGHLIGHTER → [StrokePathGenerator.generateCenterPath] (Catmull-Rom 보간 — 부드러운 곡선)
  *    - PRESSURE_PEN → [StrokePathGenerator.generateOutlinePath] (variable-width outline — 필압 반영)
- *    - ERASER → null ([InkPreviewLayer] 의 ERASER 분기 = drawCircle cursor 영역 — Path 산출 0)
+ *    - ERASER → null ([com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer] 의 ERASER 분기 = drawCircle cursor 영역 — Path 산출 0)
  * 2. **configureLivePaint** — [Paint] 설정 (in-place — caller 의 reusablePaint 활용 정합).
  *    PenType 별 Paint 설정:
  *    - PEN / HIGHLIGHTER → STROKE + ROUND cap + ROUND join + [DeterministicBrush.calculateWidth]
@@ -45,8 +45,8 @@ import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
  *
  * # 영구 ↔ 실시간 시각 동등성
  *
- * 본 helper 의 [buildPath] / [configureLivePaint] 는 [InkPreviewLayer] (실시간) 과
- * [com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer.render] (영구)
+ * 본 helper 의 [buildPath] / [configureLivePaint] 는 [com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer] (실시간) 과
+ * [HandwritingRenderer.render] (영구)
  * 에서 동일 본문 활용 — 영구 ↔ 실시간 시각 동등성 보장:
  *
  * | 측면 | 실시간 | 영구 | 동등성 |
@@ -58,8 +58,8 @@ import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
  * | color | element.color (ERASER 시 caller 가 별도 처리) | 동일 | 동등 |
  * | alpha | profile.alpha | profile.alpha | 동등 |
  *
- * @see InkPreviewLayer
- * @see com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer
+ * @see com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer
+ * @see HandwritingRenderer
  * @see StrokePathGenerator
  * @see DeterministicBrush
  */
@@ -74,7 +74,7 @@ internal object BrushPathBuilder {
      *   부드러운 곡선, 균일 굵기).
      * - **PRESSURE_PEN** → [StrokePathGenerator.generateOutlinePath] (variable-width outline path
      *   — 필압 반영. path 안에 width 가 인코딩되므로 [Paint.Style.FILL] 로 렌더링해야 함).
-     * - **ERASER** → null ([InkPreviewLayer] 의 ERASER 분기 = drawCircle cursor 영역 — Path 산출 0).
+     * - **ERASER** → null ([com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer] 의 ERASER 분기 = drawCircle cursor 영역 — Path 산출 0).
      *
      * # 매 frame 신규 산출 (KISS)
      *

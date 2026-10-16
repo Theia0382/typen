@@ -23,6 +23,7 @@ import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.model.PointPx
+import com.starpiece.docunote.presentation.handwriting.rendering.BrushPathBuilder
 import com.starpiece.docunote.presentation.layout.pageLocalToContentPx
 import com.starpiece.docunote.presentation.layout.toMediaRectF
 import com.starpiece.docunote.presentation.rendering.InputCoordinateResolver
