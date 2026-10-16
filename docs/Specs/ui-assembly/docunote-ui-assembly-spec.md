@@ -627,7 +627,7 @@ EditorScreenHost
             └─ SnackbarHost       명령 결과 host — 하단 중앙
 ```
 
-Editor 화면의 편집 세션 부품 조립(`rememberEditorSessionParts`)이 손글씨 · 도형 · 이미지 ViewModel 을 `koinViewModel` 로 얻는다 — 셋 다 편집 ViewModel 을 인자로 받고, 이미지 ViewModel 은 화면 dpi 도 받는다(§16.3). element 조작 묶음 `ElementControllerSet` 도 같은 자리가 조립한다 — 도형 · 이미지 ViewModel 의 조작 controller, 편집 스코프 LayoutEngine 의 overlay hit 질의(호출 시점 문서로 질의), 두 ViewModel 의 선택 · 해제 메서드를 묶는다. 이 묶음은 두 ViewModel · LayoutEngine · 편집 ViewModel 을 키로 기억되어 문서가 바뀌어도 다시 조립되지 않는다 — 입력 어댑터의 포인터 입력 키에 이 묶음이 들어가므로, 다시 조립되면 진행 중 gesture 가 재시작된다.
+Editor 화면의 편집 세션 부품 조립(`rememberEditorSessionParts`)이 손글씨 · 도형 · 이미지 ViewModel 을 `koinViewModel` 로 얻는다 — 셋 다 편집 ViewModel 만 인자로 받는다(이미지 ViewModel 도 화면 dpi 를 받지 않는다 — §16.3). element 조작 묶음 `ElementControllerSet` 도 같은 자리가 조립한다 — 도형 · 이미지 ViewModel 의 조작 controller, 편집 스코프 LayoutEngine 의 overlay hit 질의(호출 시점 문서로 질의), 두 ViewModel 의 선택 · 해제 메서드를 묶는다. 이 묶음은 두 ViewModel · LayoutEngine · 편집 ViewModel 을 키로 기억되어 문서가 바뀌어도 다시 조립되지 않는다 — 입력 어댑터의 포인터 입력 키에 이 묶음이 들어가므로, 다시 조립되면 진행 중 gesture 가 재시작된다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreen.kt:EditorScreen` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorSessionParts.kt:rememberEditorSessionParts` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorSessionParts.kt:EditorSessionParts` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementControllerSet.kt:ElementControllerSet` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/HandwritingViewModel.kt:HandwritingViewModel` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ShapeViewModel.kt:ShapeViewModel` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:ImageViewModel`
 
@@ -1014,9 +1014,9 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 
 ### 16.3 dpi 의 출처 [계약]
 
-화면 dpi 는 합성 시점 density 에 `DpiConstants.densityToDpi` 를 적용해 얻는다 — 콘텐츠 캔버스(화면 매체 문맥 · 입력 어댑터 · 레이어로 하향)와 Editor 화면(이미지 ViewModel 생성 인자)이 각자 산출한다. 렌더 경로의 dpi 는 콘텐츠 캔버스가 매체 문맥에 실은 값 하나다 — 렌더러는 dpi 를 생성 인자로 받지 않고 렌더마다 매체 문맥에서 읽으며, 편집 스코프 조립은 dpi 를 산출하지 않는다([ADR-0255](/Decisions/ADR-0255-렌더경로의dpi는매체문맥하나에서읽고렌더러는dpi를생성인자로받지않는다)). 이미지 ViewModel 은 dpi 를 생성 인자로 한 번 받으므로, ViewModel 이 살아남는 재생성(density 변경 포함) 뒤에도 생성 당시 dpi 로 삽입 이미지 크기를 산출한다 — 캔버스와 입력 어댑터는 합성마다 새로 읽은 dpi 를 쓴다.
+화면 dpi 는 콘텐츠 캔버스가 합성 시점 density 에 `DpiConstants.densityToDpi` 를 적용해 얻는 값 하나다 — 화면 매체 문맥 · 입력 어댑터 · 레이어로 하향한다. 렌더 경로의 dpi 는 콘텐츠 캔버스가 매체 문맥에 실은 값 하나다 — 렌더러는 dpi 를 생성 인자로 받지 않고 렌더마다 매체 문맥에서 읽으며, 편집 스코프 조립은 dpi 를 산출하지 않는다([ADR-0255](/Decisions/ADR-0255-렌더경로의dpi는매체문맥하나에서읽고렌더러는dpi를생성인자로받지않는다)). 이미지 삽입 경로는 화면 dpi 를 쓰지 않는다 — 삽입 이미지의 원본 크기는 기기 · 표시 크기 설정과 무관한 고정 96 dpi 로 환산하므로([Image Spec](/Specs/image/docunote-image-spec) §12.2), 이미지 ViewModel 은 dpi 를 생성 인자로도 상태로도 갖지 않는다([ADR-0269](/Decisions/ADR-0269-이미지삽입원본크기는기기와무관한고정96dpi로환산한다)).
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/DpiConstants.kt:densityToDpi` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreen.kt:EditorScreen` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:ImageViewModel`
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/DpiConstants.kt:densityToDpi` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/docunote/domain/image/ImagePlacement.kt:NATURAL_SIZE_DPI`
 
 ---
 
@@ -1267,6 +1267,7 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | [ADR-0255](/Decisions/ADR-0255-렌더경로의dpi는매체문맥하나에서읽고렌더러는dpi를생성인자로받지않는다) | 렌더 경로의 dpi 는 매체 문맥 하나에서 읽고 렌더러는 dpi 를 생성 인자로 받지 않는다 | §16.3 dpi 의 출처 · UI-INV3 의 단일 화면 dpi |
 | [ADR-0262](/Decisions/ADR-0262-렌더스택조립은Rendering모듈의조립함수하나가맡고매체차이는이미지비트맵캐시인자로만표현한다) | 렌더 스택 조립은 Rendering 모듈의 조립 함수 하나가 맡고 매체 차이는 이미지 비트맵 캐시 인자로만 표현한다 | §9.3 스코프 공유 의존 묶음이 렌더 스택 조립 함수의 산출 가운데 편집 화면이 쓰는 부분을 담고, 편집 화면 · PDF · 썸네일이 같은 조립을 쓰는 근거 |
 | [ADR-0257](/Decisions/ADR-0257-편집화면뷰포트writer는중재기하나가코드에적힌순서로처리한다) | 편집 화면 뷰포트 writer 는 중재기 하나가 코드에 적힌 순서로 처리한다 | §15 의 변환 보유자 · §15.2 writer 처리 순서 · §15.3 래치 소유, §11.1 중재기 · 문서별 뷰포트 상태 |
+| [ADR-0269](/Decisions/ADR-0269-이미지삽입원본크기는기기와무관한고정96dpi로환산한다) | 이미지 삽입 원본 크기는 기기와 무관한 고정 96 dpi 로 환산한다 | §16.3 이미지 삽입 경로가 화면 dpi 를 쓰지 않고 이미지 ViewModel 이 dpi 를 받지 않는 근거, §10.1 편집 세션 부품 조립의 ViewModel 인자 |
 
 ---
 

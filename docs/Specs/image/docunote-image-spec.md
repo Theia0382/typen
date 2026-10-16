@@ -359,13 +359,7 @@ data class ImageCrop(
 
 **referenceKey 명명 규칙**: `media/img-{uuid}.{ext}` ([.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §7.1 — 규칙의 정의는 `DnoteMedia`) — 새 이미지의 원본 키는 `BodyKeys.newMedia(format)` 가 받아들인 형식(`MediaFormat`)으로 발급한다.
 
-**담는 형식**: 새로 넣는 이미지는 아래 `MediaFormat` 셋 중 하나다 — 고른 바이트의 형식을 디코더가 판별해 셋 중 하나면 그대로, 그 밖에 디코드되는 형식(GIF · BMP · HEIF · AVIF 등)은 삽입 때 셋 중 하나로 다시 부호화해 받는다(`ImageIntake` — §2.7, [ADR-0270](/Decisions/ADR-0270-삽입이미지의원본형식은PNGJPEGWebP로닫고바이트로판별하며그밖형식은다시부호화한다)). 문서 선택기가 알려 준 MIME 은 쓰지 않는다. 이미 저장된 문서가 표 밖 MIME · 확장자를 담고 있으면 그대로 읽고 쓴다(writer · reader 는 MIME 을 검사하지 않는다 — [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §7.2).
-
-| ext | MIME |
-|-----|------|
-| `png` | `image/png` |
-| `jpg` | `image/jpeg` |
-| `webp` | `image/webp` |
+**담는 형식**: 새로 넣는 이미지는 `MediaFormat` 셋(PNG · JPEG · WebP — 형식 · `mimeType` · 확장자 표는 [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §7.2) 중 하나다 — 고른 바이트의 형식을 디코더가 판별해 셋 중 하나면 그대로, 그 밖에 디코드되는 형식(GIF · BMP · HEIF · AVIF 등)은 삽입 때 셋 중 하나로 다시 부호화해 받는다(`ImageIntake` — §2.7, [ADR-0270](/Decisions/ADR-0270-삽입이미지의원본형식은PNGJPEGWebP로닫고바이트로판별하며그밖형식은다시부호화한다)). 문서 선택기가 알려 준 MIME 은 쓰지 않는다. 이미 저장된 문서가 표 밖 MIME · 확장자를 담고 있으면 그대로 읽고 쓴다(writer · reader 는 MIME 을 검사하지 않는다 — [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §7.2).
 
 **Serialize 흐름** (`DnoteDocumentSerializer.serialize` — wire 3.0):
 
@@ -980,7 +974,7 @@ object LinePaintConfigurator {
 | `BitmapImageIntake` | 삽입 시점: `MediaFormat` 밖 형식을 다시 부호화할 때 목표 크기로 디코드한다 |
 | `ImageBitmapCache.get` | 렌더링 시점(편집 · PDF · 썸네일 공통): 표본 디코드 뒤 목표 크기로 정확히 축소 |
 
-같은 원본이면 두 곳의 픽셀 크기가 같다. crop 은 정규화 분율이라(§2.4) 디코드 크기가 바뀌어도 같은 영역을 가리킨다.
+같은 원본이면 삽입 시점의 목표 픽셀 크기와 렌더링 시점 비트맵의 픽셀 크기가 같다 — 다시 부호화한 원본도 이미 목표 크기 안이라 두 시점이 같은 값을 낸다. crop 은 정규화 분율이라(§2.4) 디코드 크기가 바뀌어도 같은 영역을 가리킨다.
 
 ### 6.3 ElementTransform 적용 순서 [목표 설계]
 
