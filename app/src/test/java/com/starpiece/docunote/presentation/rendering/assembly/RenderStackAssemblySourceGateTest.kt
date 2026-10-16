@@ -17,9 +17,10 @@ import java.io.File
  *
  * # 판정
  *
- * - **생성 자리 하나**: `app/src/main` 의 주석을 걷은 소스에서 조립 토큰의 생성 호출형(`X(` · 후행 람다 `X {`, 선언
- *   `class X(` · import 줄 제외)을 가진 파일 집합이 조립 함수 파일 하나와 같다. 조립 토큰 = 렌더 인터페이스 구현 클래스
- *   (main 선언에서 뽑는다 — 새 렌더러 구현이 생기면 자동으로 들어온다) + 측정 사슬(`LayoutEngineImpl` ·
+ * - **생성 자리 하나**: `app/src/main` 의 주석을 걷은 소스에서 조립 토큰의 생성 호출형(`X(` · 후행 람다 `X {` · 생성자
+ *   참조 `::X`, 선언 `class X(` · import 줄 제외)이나 렌더 인터페이스를 즉석 구현하는 익명 객체(`object : I`)를 가진 파일
+ *   집합이 조립 함수 파일 하나와 같다. 조립 토큰 = 렌더 인터페이스 구현 클래스(main 선언에서 뽑는다 — 상위 타입 목록의 어느
+ *   자리에 렌더 인터페이스가 있든 새 렌더러 구현이 생기면 자동으로 들어온다) + 측정 사슬(`LayoutEngineImpl` ·
  *   `AndroidTextMeasurement` · `AndroidLineBreaker` · `PaintPool.measurement(`)
  * - **소비 결선**: PDF 내보내기 · 썸네일 생성이 `assembleIsolated(` 를, 편집 스코프가 앱 수명 비트맵 캐시를 넘기는
  *   `assemble(document, imageBitmapCache)` 를 부른다
@@ -52,7 +53,7 @@ class RenderStackAssemblySourceGateTest {
     @Test
     fun `렌더 부품을 생성하는 생산 파일은 조립 함수 파일 하나다`() {
         val constructingFiles = mainSources
-            .filterValues { code -> constructionTokens.any { it.containsMatchIn(code) } }
+            .filterValues { code -> constructionTokens.any { it.containsMatchIn(code) } || ANONYMOUS_RENDERER.containsMatchIn(code) }
             .keys
         assertWithMessage(
             "렌더 부품 생성 호출을 가진 생산 파일 — 조립 함수 밖에서 렌더 그래프를 조립하면 매체마다 구성이 갈릴 수 있다"
@@ -98,10 +99,20 @@ class RenderStackAssemblySourceGateTest {
         assertThat(token.containsMatchIn(stripKotlinComments("/** [ShapeRendererImpl()] 예시 */ val y = 1"))).isFalse()
         assertThat(token.containsMatchIn("val s: ShapeRendererImpl = get()")).isFalse()
         assertThat(token.containsMatchIn("val s = com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl()")).isTrue()
+        assertThat(token.containsMatchIn("factoryOf(::ShapeRendererImpl)")).isTrue()
+        assertThat(token.containsMatchIn("val k = ShapeRendererImpl::class")).isFalse()
+        assertThat(ANONYMOUS_RENDERER.containsMatchIn("val r = object : ShapeRenderer {")).isTrue()
+        assertThat(ANONYMOUS_RENDERER.containsMatchIn("companion object : Foo {")).isFalse()
+        assertThat(ANONYMOUS_RENDERER.containsMatchIn("object Renderers : Foo, ShapeRenderer {")).isFalse()
         assertThat(PAINT_POOL_MEASUREMENT.containsMatchIn("PaintPool.measurement(fontResolver)")).isTrue()
         assertThat(PAINT_POOL_MEASUREMENT.containsMatchIn(stripKotlinComments("// PaintPool.measurement(x)\n"))).isFalse()
         assertThat(RENDERER_IMPLEMENTATION.find("class Foo(\n    val a: Int,\n) : TextRenderer {")?.groupValues?.get(1)).isEqualTo("Foo")
         assertThat(RENDERER_IMPLEMENTATION.find("class Bar : StrokeRenderer {")?.groupValues?.get(1)).isEqualTo("Bar")
+        assertThat(RENDERER_IMPLEMENTATION.find("class Baz : Base(), ImageRenderer {")?.groupValues?.get(1)).isEqualTo("Baz")
+        assertThat(RENDERER_IMPLEMENTATION.find("class Qux(val r: TextRenderer) : Foo {")).isNull()
+        assertThat(
+            RENDERER_IMPLEMENTATION.findAll("class Plain : Foo\nclass Quux : TextRenderer {").map { it.groupValues[1] }.toList()
+        ).containsExactly("Quux")
     }
 
     private companion object {
@@ -121,10 +132,18 @@ class RenderStackAssemblySourceGateTest {
             "BackgroundRenderer", "PageRenderer", "RenderingPipeline",
         )
 
-        /** 렌더 인터페이스를 구현하는 클래스 선언 — 한 줄 `class X : I {` 와 다중 줄 생성자 뒤 `) : I {` 모두. */
+        val RENDERER_INTERFACE_ALTERNATION = RENDERER_INTERFACES.joinToString("|")
+
+        /**
+         * 렌더 인터페이스를 구현하는 클래스 선언 — 한 줄 `class X : I {`, 다중 줄 생성자 뒤 `) : I {`, 상위 타입 목록의 뒤 자리
+         * `class X : Base(), I {` 모두. 상위 타입 목록은 한 줄 안에서만 읽어 다음 선언으로 넘어가지 않는다.
+         */
         val RENDERER_IMPLEMENTATION = Regex(
-            """\bclass\s+(\w+)\s*(?:\((?:[^()]|\([^()]*\))*\))?\s*:\s*(?:${RENDERER_INTERFACES.joinToString("|")})\b"""
+            """\bclass\s+(\w+)\s*(?:\((?:[^()]|\([^()]*\))*\))?\s*:\s*(?:[^{}\n=]*?[\s,])?(?:$RENDERER_INTERFACE_ALTERNATION)\b"""
         )
+
+        /** 렌더 인터페이스를 즉석 구현하는 익명 객체 — 구현 클래스 없이 렌더 부품을 만드는 형태. */
+        val ANONYMOUS_RENDERER = Regex("""\bobject\s*:\s*(?:[^{}\n=]*?[\s,])?(?:$RENDERER_INTERFACE_ALTERNATION)\b""")
 
         val KNOWN_RENDERER_IMPLEMENTATIONS = listOf(
             "TextRendererImpl", "HandwritingRenderer", "ShapeRendererImpl", "ImageRendererImpl",
@@ -138,7 +157,7 @@ class RenderStackAssemblySourceGateTest {
         val ASSEMBLE_ISOLATED_CALL = Regex("""\.assembleIsolated\(\s*document\s*\)""")
         val EDITOR_ASSEMBLE_CALL = Regex("""get<RenderStackAssembler>\(\)\.assemble\(\s*document\s*,\s*imageBitmapCache\s*\)""")
 
-        /** 클래스 [name] 의 생성 호출형 — 선언(`class X`) · import · 타입 표기는 잡지 않는다. */
-        fun constructionOf(name: String): Regex = Regex("""(?<!class\s)(?<!\w)$name\s*[({]""")
+        /** 클래스 [name] 의 생성 호출형과 생성자 참조(`::X`) — 선언(`class X`) · import · 타입 표기 · `X::class` 는 잡지 않는다. */
+        fun constructionOf(name: String): Regex = Regex("""(?<!class\s)(?<!\w)$name\s*[({]|::$name\b""")
     }
 }

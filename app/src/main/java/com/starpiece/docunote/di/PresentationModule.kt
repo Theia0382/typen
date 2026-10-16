@@ -33,7 +33,7 @@ import org.koin.dsl.module
  *
  * # ViewModelModule 와의 차이
  *
- * - [viewModelModule]: ViewModel + ViewModel 내부 의존성 (FontResolver, PaintPool 등)
+ * - [viewModelModule]: ViewModel + ViewModel 내부 의존성 (FontResolver, 도형 · 이미지 엔진, 편집 비트맵 캐시, 편집 스코프 등)
  * - [presentationModule]: 렌더 스택 조립 함수 + 매체 출력 + Repository 가 의존하는 Presentation 컴포넌트
  *
  * 향후 본 모듈이 비대화하면 ExportModule / ThumbnailModule 등으로 분리 검토 가능 (KISS / YAGNI).

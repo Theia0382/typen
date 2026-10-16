@@ -83,7 +83,7 @@ data class EditorDependencies(
  *
  * # 의존성 그래프
  *
- * - [EditorDependencies] + 그 안의 협력자 (PaintPool, TextRenderer, LayoutEngine, ...)
+ * - [EditorDependencies] + 그 안의 협력자 (렌더 스택의 LayoutEngine · RenderingPipeline · 도형 · 이미지 렌더러, 축별 ViewportManagerImpl)
  *
  * 이 scope 내에서 `scoped`로 등록되어 동일 라이프사이클을 공유한다.
  *

@@ -59,11 +59,11 @@ import com.starpiece.docunote.domain.document.body.MemoryBodyStore
  * scope 엔진 격자로 재-layout 된 문서가 [EditorViewModel] 의 초기 문서로 실제 채택됐는지를
  * 값·형상으로 관측한다.
  *
- * # 감시 대상 결선 (`ViewModelModule.kt`)
+ * # 감시 대상 결선 (`RenderStackAssembler.kt` · `ViewModelModule.kt`)
  *
- * - W1 `val laidOutDocument = layoutEngine.layoutDocument(document)` — scope 엔진 격자
- *   재-layout 수행.
- * - W2 `EditorDependencies(document = laidOutDocument, ...)` — 재-layout 산출 채택.
+ * - W1 `val laidOutDocument = layoutEngine.layoutDocument(document)` — 조립 함수가 scope 스택 엔진 격자로
+ *   재-layout 해 `RenderStack.document` 로 반환.
+ * - W2 `EditorDependencies(document = stack.document, ...)` — 편집 scope 의 재-layout 산출 채택.
  * - W3 `initialDocument = deps.document` — VM 초기 문서 = 채택 산출.
  *
  * W1·W2 는 [EditorLoadWiringSourceGateTest] 가 소스 텍스트 정규식으로도 pin 하지만, **W3 은
@@ -80,7 +80,7 @@ import com.starpiece.docunote.domain.document.body.MemoryBodyStore
  * `installDocument`/`dispatch` 는 호출하지 않는다 — [EditorViewModel] 의 초기 `_document` 는
  * 생성자 인자 그 자체이므로, 생성 직후 `vm.document.value` 가 곧 "VM 초기 Document" 다.
  * `EditorScreenHost` 의 install 결선을 손으로 재현하는 것은 프로덕션 조립의 replica 이므로
- * 금지한다 — 그 구간의 증거는 소스 게이트와 실기기 N5 소관이다.
+ * 금지한다 — 그 구간의 증거는 소스 게이트와 실기기 검증 소관이다.
  *
  * # 오라클 (5축, 순서 고정)
  *
@@ -128,12 +128,12 @@ import com.starpiece.docunote.domain.document.body.MemoryBodyStore
  * - `installDocument` 결선(`EditorScreenHost.kt` 의 `DisposableEffect(editorViewModel, document)`
  *   블록 — `installDocument` 호출 및 no-op 분기의 `adoptRelayout` 호출 포함)은 설계상 **의도적
  *   미커버**다(위 실행 경로 절 — replica 금지). 그 구간의 증거는 [EditorLoadWiringSourceGateTest]
- *   3건 + 실기기 N5 가 소유한다.
+ *   3건 + 실기기 검증이 소유한다.
  * - `adoptRelayout(document, layoutEngine)` 의 2번째 인자가 트리거하는
  *   `editorEngine.rebindLayoutEngine(...)` 호출도 위와 같은 미커버 구간(`EditorScreenHost` 의
  *   no-op 분기)에 있다 — 이 가드는 `installDocument` 를 호출하지 않으므로 그 분기 자체에
  *   도달하지 않는다. 그 증거는 [EditorLoadWiringSourceGateTest] 의 T-12e ⑴(호출부 결선) +
- *   `EditorEngineRebindWiringSourceGateTest` 의 T-12e ⑵(본문 안 순서) + 실기기 N5 가 소유한다.
+ *   `EditorEngineRebindWiringSourceGateTest` 의 T-12e ⑵(본문 안 순서) + 실기기 검증이 소유한다.
  *
  * # 조립 경계
  *

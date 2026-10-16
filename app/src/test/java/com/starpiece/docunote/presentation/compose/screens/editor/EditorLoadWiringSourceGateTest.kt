@@ -1,6 +1,7 @@
 package com.starpiece.docunote.presentation.compose.screens.editor
 
 import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.docunote.testing.stripKotlinComments
 import org.junit.Test
 import java.io.File
 
@@ -14,7 +15,7 @@ import java.io.File
  * `LayoutEngine.layoutDocument` 자체의 계약(PermanentPage id·flow 보존, 자식 chain 재생성)은
  * 단위 오라클(`LayoutEngineImplLayoutTest`)이 봉인하고, `EditorViewModel.adoptRelayout` 이 chain
  * 형상을 통째로 재구성해도 cursor·selection 을 불변으로 유지함(재정착 부작용 0)은
- * `EditorViewModelTest`(XL-1)가 봉인한다. `ViewModelModule` scoped factory·`viewModel` 정의의
+ * `EditorViewModelTest`(XL-1)가 봉인한다. 조립 함수 · `ViewModelModule` scoped factory·`viewModel` 정의의
  * W1~W3 결선은 `EditorScopeRelayoutAdoptionGuardTest`(XE-1)가 Koin 실그래프를 그대로 태워 값·
  * 형상으로도 봉인하지만, `EditorScreenHost` 의 install 결선(Compose `DisposableEffect` —
  * `installTarget`·`installDocument`·no-op 분기의 `adoptRelayout` 호출)은 Android/Compose
@@ -30,7 +31,7 @@ import java.io.File
  *
  * "결선이 재-layout 산출 심볼을 실제로 이어받는가" 만 재고 값·동작은 재지 않는다(그건 위
  * 오라클 소관). denylist 가 아니라 구조적 형태 매칭이므로 **약한 증거**다 — 실질 판정은 코드
- * 리뷰(diff 확인)와 실기기 N5 가 담당한다.
+ * 리뷰(diff 확인)와 실기기 검증이 담당한다.
  *
  * # legacy wrapper 부재 검사의 자기지시 회피
  *
@@ -44,7 +45,10 @@ import java.io.File
 class EditorLoadWiringSourceGateTest {
 
     private val viewModelModuleSource: String by lazy { File(VIEW_MODEL_MODULE_SOURCE_PATH).readText() }
-    private val renderStackAssemblerSource: String by lazy { File(RENDER_STACK_ASSEMBLER_SOURCE_PATH).readText() }
+    // 주석을 걷고 읽는다 — KDoc 의 조립 순서 서술이 실제 생성 위치로 오인되지 않는다.
+    private val renderStackAssemblerSource: String by lazy {
+        stripKotlinComments(File(RENDER_STACK_ASSEMBLER_SOURCE_PATH).readText())
+    }
     private val editorScreenHostSource: String by lazy { File(EDITOR_SCREEN_HOST_SOURCE_PATH).readText() }
 
     /**
@@ -61,8 +65,11 @@ class EditorLoadWiringSourceGateTest {
                 " 조립 함수가 재-layout 산출을 만들지 않는다"
         ).that(relayout).isNotNull()
 
-        val firstRendererConstruction = Regex("""\bTextRendererImpl\s*\{""").find(renderStackAssemblerSource)
-        assertWithMessage("RenderStackAssembler 소스에서 텍스트 렌더러 생성을 찾지 못했다")
+        val firstRendererConstruction = Regex(
+            """\b(?:TextRendererImpl\s*\{|(?:HandwritingRenderer|ShapeRendererImpl|ImageRendererImpl|BackgroundRendererImpl|""" +
+                """DefaultPageRenderer|RenderingPipelineImpl)\s*\()"""
+        ).find(renderStackAssemblerSource)
+        assertWithMessage("RenderStackAssembler 소스에서 렌더러 생성을 찾지 못했다")
             .that(firstRendererConstruction).isNotNull()
         assertWithMessage(
             "재-layout 이 렌더러 생성보다 뒤에 있다 — 렌더러를 조립하기 전에 렌더 대상 문서를 확정해야 한다"

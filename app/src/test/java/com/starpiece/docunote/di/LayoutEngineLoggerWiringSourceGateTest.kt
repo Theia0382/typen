@@ -2,6 +2,7 @@ package com.starpiece.docunote.di
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.docunote.testing.stripKotlinComments
 import org.junit.Test
 import java.io.File
 
@@ -29,8 +30,11 @@ import java.io.File
  */
 class LayoutEngineLoggerWiringSourceGateTest {
 
-    private val assemblerSource: String by lazy { File(RENDER_STACK_ASSEMBLER_SOURCE_PATH).readText() }
-    private val presentationModuleSource: String by lazy { File(PRESENTATION_MODULE_SOURCE_PATH).readText() }
+    // 주석을 걷고 읽는다 — KDoc 이 결선 문면을 예시로 적어도 실제 코드로 오인하지 않는다.
+    private val assemblerSource: String by lazy { stripKotlinComments(File(RENDER_STACK_ASSEMBLER_SOURCE_PATH).readText()) }
+    private val presentationModuleSource: String by lazy {
+        stripKotlinComments(File(PRESENTATION_MODULE_SOURCE_PATH).readText())
+    }
 
     @Test
     fun `조립 함수의 LayoutEngineImpl 블록이 생성자로 받은 logger 를 넘긴다`() {

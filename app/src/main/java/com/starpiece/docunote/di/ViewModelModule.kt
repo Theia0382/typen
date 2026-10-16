@@ -43,7 +43,7 @@ import org.koin.dsl.module
  *
  * Clean Architecture 준수:
  * - Domain Layer 인터페이스를 의존성으로 주입
- * - Document 의존 컴포넌트는 Factory 패턴으로 제공
+ * - Document 의존 컴포넌트(EditorDependencies)는 편집 스코프의 scoped 로 제공
  * - ViewModel은 viewModel() DSL로 정의
  *
  * 의존성 그래프:
@@ -130,7 +130,7 @@ val viewModelModule = module {
  }
 
  // ========================================
- // Factory Definitions (Document-dependent)
+ // Factory · Singleton Definitions
  // ========================================
 
  /**
@@ -153,10 +153,7 @@ val viewModelModule = module {
  /**
  * ShapeEngine Factory
  *
- * 도형 CRUD 엔진입니다.
- * Document를 순회하여 ShapeElement를 관리합니다.
- *
- * @param document Document 인스턴스
+ * 도형 CRUD 엔진입니다. ShapeViewModel 이 받습니다.
  */
  // ShapeEngine builder-only (Document 인자 불필요).
  factory<ShapeEngine> {
@@ -166,11 +163,7 @@ val viewModelModule = module {
  /**
  * ImageEngine Factory
  *
- * 이미지 CRUD 엔진입니다.
- * Document를 순회하여 ImageElement를 관리합니다.
- * 패턴 참조: ShapeEngine Factory
- *
- * @param document Document 인스턴스
+ * 이미지 CRUD 엔진입니다. ImageViewModel 이 받습니다.
  */
  // ImageEngine builder-only (Document 인자 불필요).
  factory<ImageEngine> {
