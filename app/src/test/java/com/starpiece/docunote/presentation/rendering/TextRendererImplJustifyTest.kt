@@ -179,6 +179,41 @@ class TextRendererImplJustifyTest : BaseTest() {
     }
 
     @Test
+    fun `a segment starting inside its run is shaped from its own characters`() {
+        val shaped = mutableListOf<String>()
+        every {
+            glyphPaint.getTextRunAdvances(any<CharArray>(), any(), any(), any(), any(), any(), any<FloatArray>(), any())
+        } answers {
+            val chars = arg<CharArray>(0)
+            val index = arg<Int>(1)
+            val count = arg<Int>(2)
+            shaped += String(chars, index, count)
+            val advances = arg<FloatArray>(6)
+            val advancesIndex = arg<Int>(7)
+            for (i in 0 until count) advances[advancesIndex + i] = 1f
+            count.toFloat()
+        }
+        val run = run("가나다라마")
+        val paragraph = paragraphOf(run)
+        // 줄바꿈 뒤 줄 — run 의 offset 2 ~ 5("다라마")가 이 줄의 유일한 segment
+        val line = LineInfo(
+            lineIndex = 1,
+            segments = listOf(LineSegment(run, 2, 5, 6_000L)),
+            lineHeight = 100_000L,
+            baselineOffset = 80_000L,
+            width = 6_000L,
+            endCharOffset = 5,
+            startX = 2_000L,
+            justifyGap = 1_000L,
+            justifyUnitStarts = listOf(1, 2)
+        )
+
+        render(mockk<Canvas>(relaxed = true), paragraph, ParagraphLineLayout(paragraph.id.raw, listOf(line), 100_000L))
+
+        assertThat(shaped).containsExactly("다라마")
+    }
+
+    @Test
     fun `underline is one rectangle per segment spanning the gaps`() {
         val canvas = mockk<Canvas>(relaxed = true)
         val paragraph = paragraphOf(run("가나", underline = true), run("다", underline = true))

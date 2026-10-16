@@ -34,13 +34,16 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * 양쪽 정렬 줄을 번들 실 폰트로 그렸을 때 비말단 줄의 마지막 글자 끝이 본문 오른쪽 끝을 넘지 않는지.
+ * 양쪽 정렬 줄을 번들 실 폰트로 그렸을 때 비말단 줄의 마지막 글자 끝이 본문 오른쪽 끝을 넘지도, 못 미치지도 않는지.
  *
  * 측정 스택(정준 DPI 선형 advance)이 배치한 양쪽 정렬 줄은 글자 폭 합 + 간격 합 = 본문 폭이다. 렌더러가 단위
  * 위치를 정수 px 로 올리는 `Paint.measureText` 누적으로 정하면 단위마다 올림이 쌓여 줄 끝이 본문 끝을 넘는다
- * (라틴 글자는 advance 소수부가 있어 크게, 한글은 1 em 이 정수 px 라 거의 넘지 않는다). 올림 없는 래스터
- * advance 로 정하면 남는 차는 측정 · 래스터 선형 advance 의 차뿐이다 — 그 상한은 [TextRasterDriftGuardTest] 와
- * 같은 0.03 px × 그 줄의 글리프 수다.
+ * (advance 가 정수 px 가 아닌 단위마다 올림이 붙는다 — 72 dpi 의 11 pt 한글처럼 1 em 이 정수 px 인 글자는 붙지
+ * 않는다). 올림 없는 래스터 advance 로 정하면 남는 차는 측정 · 래스터 선형 advance 의 차뿐이다 — 그 상한은
+ * [TextRasterDriftGuardTest] 와 같은 0.03 px × 그 줄의 글리프 수다.
+ *
+ * 양쪽 정렬 줄은 본문 끝까지 채워져야 하므로 같은 상한 안에서 본문 끝에 못 미치지도 않는다 — 간격을 빼먹거나
+ * 단위 위치를 앞당기는 렌더러를 잡는다.
  *
  * 실 폰트 advance 가 필요해 NATIVE 그래픽으로 돌린다. 캔버스는 mock 으로 두고 `drawText` 의 X 를 채록해, 줄의
  * 마지막 그리기 X + 그 글자들의 래스터 advance 를 줄 끝으로 본다. 매체 dpi 는 PDF 래스터 문맥과 같은 72 와 화면
@@ -124,6 +127,18 @@ class TextRendererJustifyRasterGuardTest : BaseTest() {
             val bound = bodyRightPx + DRIFT_PER_GLYPH_PX * glyphs
             if (endPx > bound) "줄 $index: 끝 ${endPx}px > 상한 ${bound}px (본문 끝 ${bodyRightPx}px, 글리프 $glyphs)" else null
         }
+
+    private fun shortfalls(dpi: Float): List<String> =
+        lineEnds(TextAlignment.JUSTIFY, dpi).mapIndexedNotNull { index, (endPx, bodyRightPx, glyphs) ->
+            val bound = bodyRightPx - DRIFT_PER_GLYPH_PX * glyphs
+            if (endPx < bound) "줄 $index: 끝 ${endPx}px < 하한 ${bound}px (본문 끝 ${bodyRightPx}px, 글리프 $glyphs)" else null
+        }
+
+    @Test
+    fun `justified lines reach the body right edge at pdf and screen raster dpi`() {
+        val violations = shortfalls(PDF_DPI) + shortfalls(SCREEN_DPI)
+        assertWithMessage("양쪽 정렬 줄 끝이 본문 끝에 못 미친다: $violations").that(violations).isEmpty()
+    }
 
     @Test
     fun `justified lines end within the body right edge at pdf raster dpi`() {

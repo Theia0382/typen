@@ -41,6 +41,8 @@ import com.starpiece.docunote.domain.editor.TextFormatPatch
  * - [applyFormatToComposition] 은 조합 중이면 조합 중인 글자(모델의 커서 앞 N자)에 툴바 서식을
  *   곧바로 입히는 명령을 [dispatch] 하고 재기준선을 다시 잡는다 — buffer 는 쓰지 않는다(텍스트가
  *   바뀌지 않으므로). 판정은 [compositionFormatLength] 가 한다.
+ * - [dispatchTextNeutral] 은 텍스트 · 커서를 바꾸지 않는 명령(문단 정렬 · 줄 간격)을 [dispatch] 하고, dispatch
+ *   직전 재기준선이 관측과 맞았을 때만 재기준선을 다시 잡는다 — buffer 는 쓰지 않는다.
  * - [composingRange] 는 같은 판정으로 조합 중인 글자의 모델 범위를 돌려준다 — 화면의 조합 구간
  *   표지가 소비한다. 아무것도 쓰지 않는다.
  *
@@ -61,8 +63,8 @@ import com.starpiece.docunote.domain.editor.TextFormatPatch
  * 결과 · diff 종류·길이 · composition/selection 구간) · [updateBuffer] composition 전이 ·
  * [finalizeComposingIfActive]/[resetBuffer] 호출 시점의 buffer/staging/무장 상태 ·
  * [applyFormatToComposition] 의 조합 구간 적용 여부 · 구간 길이 · 불성립 사유를 가르는 입력(composition
- * 구간 · buffer 길이 · 기대 상태 어긋남 [isExpectationStale] · 버퍼 tail 불일치 [requiresResync])을
- * 채록한다.
+ * 구간 · buffer 길이 · 기대 상태 어긋남 [isExpectationStale] · 버퍼 tail 불일치 [requiresResync]) ·
+ * [dispatchTextNeutral] 의 명령 종류와 재기준선을 다시 잡는지(`fresh`)를 채록한다.
  * [onImeValueChange] 에서 기대 에코 토큰이 무장된 상태로 그와 다른 값이 도착하면(억제되지 않고
  * 그대로 진행) 경고를 남기고, 판정이 값을 거부하면(`Reject`) 사유·구간 길이와 함께 경고를
  * 남긴다 — 실기기에서 예측 후보 표시 등으로 판정이 어긋나는 경계 상황을 구분해 관측하기
