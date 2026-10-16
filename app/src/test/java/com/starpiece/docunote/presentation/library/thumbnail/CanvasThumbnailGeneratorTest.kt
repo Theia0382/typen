@@ -11,12 +11,16 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.TestBodies
+import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageMargins
 import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.PageSize
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.ParagraphFormat
 import com.starpiece.docunote.domain.document.model.ParagraphId
@@ -31,16 +35,22 @@ import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.image.model.ImageCrop
 import com.starpiece.docunote.domain.image.model.ImageStyle
-import com.starpiece.docunote.domain.document.model.PageMargins
-import com.starpiece.docunote.domain.document.model.PageSize
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
+import com.starpiece.docunote.generate
 import com.starpiece.docunote.presentation.layout.FontResolver
+import com.starpiece.docunote.presentation.rendering.assembly.RenderStack
+import com.starpiece.docunote.presentation.rendering.assembly.RenderStackAssembler
+import com.starpiece.docunote.testImage
+import com.starpiece.docunote.testMedia
+import com.starpiece.docunote.testStroke
 import io.mockk.every
 import io.mockk.mockk
+import java.io.ByteArrayOutputStream
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -50,13 +60,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.ByteArrayOutputStream
-import java.io.File
-import com.starpiece.docunote.testMedia
-import com.starpiece.docunote.testStroke
-import com.starpiece.docunote.testImage
-import com.starpiece.docunote.generate
-import com.starpiece.docunote.TestBodies
 
 /**
  * [CanvasThumbnailGenerator] 단위 테스트
@@ -136,7 +139,7 @@ import com.starpiece.docunote.TestBodies
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CanvasThumbnailGeneratorTest : BaseTest() {
 
-    private lateinit var stackFactory: ThumbnailRenderingStackFactory
+    private lateinit var stackAssembler: RenderStackAssembler
     private lateinit var generator: CanvasThumbnailGenerator
     private lateinit var fitGenerator: CanvasThumbnailGenerator
     private lateinit var tempDir: File
@@ -147,18 +150,16 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         // Robolectric 환경에서 실제 FontResolver 사용
         // (isIncludeAndroidResources = true 로 main assets 공유)
         val fontResolver = FontResolver(context.assets)
-        stackFactory = ThumbnailRenderingStackFactory(
-            fontResolver = fontResolver,
-        )
+        stackAssembler = RenderStackAssembler(fontResolver = fontResolver, logger = NoOpLogger)
         generator = CanvasThumbnailGenerator(
-            stackFactory = stackFactory,
+            renderStackAssembler = stackAssembler,
             width = 100,    // 테스트 속도 위해 작은 사이즈
             height = 140,
             webpQuality = 85,
             dispatcher = Dispatchers.Unconfined,
         )
         // 계열 β (CTG-FIT/CTG-EQ) 는 실 결선 구동 치수 400×560 고정(§2.14 4항) — 부록 A 리터럴 전제.
-        fitGenerator = CanvasThumbnailGenerator(stackFactory = stackFactory, dispatcher = Dispatchers.Unconfined)
+        fitGenerator = CanvasThumbnailGenerator(renderStackAssembler = stackAssembler, dispatcher = Dispatchers.Unconfined)
         tempDir = File(context.cacheDir, "test-thumbnails").apply { mkdirs() }
     }
 
@@ -212,25 +213,25 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
     /** TG-6: 잘못된 width → IllegalArgumentException */
     @Test(expected = IllegalArgumentException::class)
     fun TG6_zeroWidthThrows() {
-        CanvasThumbnailGenerator(stackFactory, width = 0)
+        CanvasThumbnailGenerator(stackAssembler, width = 0)
     }
 
     /** TG-6: 잘못된 height → IllegalArgumentException */
     @Test(expected = IllegalArgumentException::class)
     fun TG6_negativeHeightThrows() {
-        CanvasThumbnailGenerator(stackFactory, height = -1)
+        CanvasThumbnailGenerator(stackAssembler, height = -1)
     }
 
     /** TG-6: 잘못된 webpQuality (>100) → IllegalArgumentException */
     @Test(expected = IllegalArgumentException::class)
     fun TG6_excessiveQualityThrows() {
-        CanvasThumbnailGenerator(stackFactory, webpQuality = 101)
+        CanvasThumbnailGenerator(stackAssembler, webpQuality = 101)
     }
 
     /** TG-6: 잘못된 webpQuality (<0) → IllegalArgumentException */
     @Test(expected = IllegalArgumentException::class)
     fun TG6_negativeQualityThrows() {
-        CanvasThumbnailGenerator(stackFactory, webpQuality = -1)
+        CanvasThumbnailGenerator(stackAssembler, webpQuality = -1)
     }
 
     /**
@@ -302,7 +303,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
     @Test
     fun CTG_DPI_1_backgroundAndClipRect_match72dpiPageLocalLiterals() {
         val document = Document.createEmpty() // A4 Portrait + 40mm margin (PageSettings.DEFAULT)
-        val stack = stackFactory.create(document)
+        val stack = stackAssembler.assembleIsolated(document)
 
         val backgroundRects = mutableListOf<RectF>()
         val clipRects = mutableListOf<RectF>()
@@ -430,7 +431,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
     fun CTG_MOD_1_fourModalities_dispatchWithinExpectedClips() {
         val referenceKey = "media/img-ctg-mod-1.png"
         val document = fourModalityDocument(referenceKey, realPngBytes(width = 40, height = 40))
-        val stack = stackFactory.create(document)
+        val stack = stackAssembler.assembleIsolated(document)
 
         val textCalls = mutableListOf<RectF>() // (x, x, y, y) 형태로 point 를 RectF 에 재사용
         val pathBoundsList = mutableListOf<RectF>()
@@ -454,7 +455,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
             bitmapDstRects += RectF(thirdArg<RectF>())
         }
 
-        val generatorUnderTest = CanvasThumbnailGenerator(stackFactory = stackFactory, dispatcher = Dispatchers.Unconfined)
+        val generatorUnderTest = CanvasThumbnailGenerator(renderStackAssembler = stackAssembler, dispatcher = Dispatchers.Unconfined)
         generatorUnderTest.renderToCanvas(canvas, stack.document, stack, bodies = TestBodies.store)
 
         fun assertWithinClip(rect: RectF, label: String, clip: RectF) {
@@ -544,7 +545,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
             flow = TextFlow(paragraphs = emptyList())
         )
         val document = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
-        val stack = stackFactory.create(document)
+        val stack = stackAssembler.assembleIsolated(document)
 
         val srcRects = mutableListOf<Rect?>()
         val dstRects = mutableListOf<RectF>()
@@ -556,7 +557,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
             dstRects += RectF(thirdArg<RectF>())
         }
 
-        val generatorUnderTest = CanvasThumbnailGenerator(stackFactory = stackFactory, dispatcher = Dispatchers.Unconfined)
+        val generatorUnderTest = CanvasThumbnailGenerator(renderStackAssembler = stackAssembler, dispatcher = Dispatchers.Unconfined)
         generatorUnderTest.renderToCanvas(canvas, stack.document, stack, bodies = TestBodies.store)
 
         assertThat(srcRects).hasSize(1)
@@ -631,7 +632,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
      * origin.y)` 를 한 번 더 호출한다(썸네일은 원점이 `PointPx.ORIGIN` 이라 항등).
      * 표면-정합 변환은 그 이전, 즉 **첫 `translate`/`scale` 호출**이므로 이후 호출은 무시한다.
      */
-    private fun recordTransform(document: Document, stack: ThumbnailRenderingStack): RecordedTransform {
+    private fun recordTransform(document: Document, stack: RenderStack): RecordedTransform {
         val callSequence = mutableListOf<String>()
         val scaleCalls = mutableListOf<Pair<Float, Float>>()
         val translateCalls = mutableListOf<Pair<Float, Float>>()
@@ -667,7 +668,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
     @Test
     fun CTG_ORDER_1_surfaceTransformIsTranslateThenScaleExactlyOnce() {
         val document = Document.createEmpty()
-        val stack = stackFactory.create(document)
+        val stack = stackAssembler.assembleIsolated(document)
 
         val recorded = recordTransform(document, stack)
 
@@ -703,7 +704,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
                 margins = PageMargins.DEFAULT_40MM
             )
         )
-        val stack = stackFactory.create(document)
+        val stack = stackAssembler.assembleIsolated(document)
 
         val recorded = recordTransform(document, stack)
 
@@ -728,7 +729,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
     @Test
     fun CTG_FIT_1_a4Portrait_scaleAndTranslateMatchLiterals() {
         val document = Document.createEmpty() // A4 Portrait + 40mm margin
-        val stack = stackFactory.create(document)
+        val stack = stackAssembler.assembleIsolated(document)
 
         val recorded = recordTransform(document, stack)
 
@@ -756,7 +757,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         val document = minimalDocument(
             PageSettings(pageSize = PageSize.A5, margins = PageMargins.DEFAULT_40MM)
         )
-        val stack = stackFactory.create(document)
+        val stack = stackAssembler.assembleIsolated(document)
 
         val recorded = recordTransform(document, stack)
 
@@ -793,7 +794,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         val document = minimalDocument(
             PageSettings(pageSize = PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L), margins = PageMargins.DEFAULT_40MM)
         )
-        val stack = stackFactory.create(document)
+        val stack = stackAssembler.assembleIsolated(document)
 
         val backgroundRects = mutableListOf<RectF>()
         val clipRects = mutableListOf<RectF>()
@@ -874,7 +875,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         val document = minimalDocument(
             PageSettings(pageSize = PageSize(widthEmu = 7_200_000L, heightEmu = 7_200_000L), margins = PageMargins.DEFAULT_40MM)
         )
-        val stack = stackFactory.create(document)
+        val stack = stackAssembler.assembleIsolated(document)
 
         val backgroundRects = mutableListOf<RectF>()
         var scaleX: Float? = null
@@ -933,7 +934,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
     @Test
     fun CTG_EQ_recordedScale_timesLiteralPageHeight_matchesBitmapHeightLiteral() {
         val document = Document.createEmpty() // A4 Portrait — 세로 binding 케이스
-        val stack = stackFactory.create(document)
+        val stack = stackAssembler.assembleIsolated(document)
 
         val recorded = recordTransform(document, stack)
 
@@ -992,7 +993,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
             flow = TextFlow(paragraphs = emptyList())
         )
         val document = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
-        val stack = stackFactory.create(document)
+        val stack = stackAssembler.assembleIsolated(document)
 
         val bitmap = Bitmap.createBitmap(400, 560, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
@@ -1042,7 +1043,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
             flow = TextFlow(paragraphs = emptyList())
         )
         val document = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
-        val stack = stackFactory.create(document)
+        val stack = stackAssembler.assembleIsolated(document)
 
         val bitmap = Bitmap.createBitmap(400, 560, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
@@ -1106,7 +1107,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
             flow = TextFlow(paragraphs = emptyList())
         )
         val document = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
-        val stack = stackFactory.create(document)
+        val stack = stackAssembler.assembleIsolated(document)
 
         val bitmap = Bitmap.createBitmap(400, 560, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
@@ -1151,7 +1152,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
             ),
             metadata = null
         )
-        val stack = stackFactory.create(document)
+        val stack = stackAssembler.assembleIsolated(document)
         val bitmap = Bitmap.createBitmap(400, 560, Bitmap.Config.ARGB_8888)
 
         fitGenerator.renderToCanvas(Canvas(bitmap), stack.document, stack, bodies = TestBodies.store)

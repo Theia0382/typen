@@ -8,6 +8,7 @@ import com.starpiece.docunote.createPermanentPage
 import com.starpiece.docunote.data.document.session.SessionBodyStore
 import com.starpiece.docunote.data.serializer.OpenMode
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
+import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.body.BodyKeys
 import com.starpiece.docunote.domain.document.body.ImageLod
 import com.starpiece.docunote.domain.document.body.LodFactory
@@ -26,6 +27,9 @@ import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.image.model.MediaBytes
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.layout.FontResolver
+import com.starpiece.docunote.presentation.rendering.assembly.RenderStackAssembler
+import java.io.File
+import java.io.FileOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
@@ -33,8 +37,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
-import java.io.FileOutputStream
 
 /**
  * 썸네일은 첫 페이지 원본만 읽는다 — 단발 연산 세션으로 만들면 둘째 페이지의 본문 항목 · media 항목을 읽지 않는다(세션의 항목
@@ -71,7 +73,7 @@ class ThumbnailFirstPageReadTest : BaseTest() {
         val opened = serializer.open(file, OpenMode.SINGLE_OPERATION)
         val reads = (opened.bodies as SessionBodyStore).containerForTest!!.entryReads
         val generator = CanvasThumbnailGenerator(
-            stackFactory = ThumbnailRenderingStackFactory(fontResolver = FontResolver(context.assets)),
+            renderStackAssembler = RenderStackAssembler(fontResolver = FontResolver(context.assets), logger = NoOpLogger),
             width = 100,
             height = 140,
             dispatcher = Dispatchers.Unconfined,

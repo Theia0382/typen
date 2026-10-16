@@ -10,6 +10,8 @@ import androidx.test.filters.LargeTest
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.docunote.domain.common.logging.NoOpLogger
+import com.starpiece.docunote.domain.document.body.MemoryBodyStore
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.FontFamily
@@ -24,15 +26,15 @@ import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.presentation.layout.FontResolver
+import com.starpiece.docunote.presentation.rendering.assembly.RenderStackAssembler
+import java.io.File
+import java.io.FileOutputStream
+import kotlin.system.measureTimeMillis
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
-import java.io.FileOutputStream
-import kotlin.system.measureTimeMillis
-import com.starpiece.docunote.domain.document.body.MemoryBodyStore
 
 /**
  * [PdfExporterImpl] 실 디바이스/에뮬레이터 검증.
@@ -40,7 +42,7 @@ import com.starpiece.docunote.domain.document.body.MemoryBodyStore
  * # 본 테스트의 위치
  *
  * Robolectric JVM 스위트(`PdfExporterWiringSourceGateTest` — 결선 소스 게이트,
- * `PdfRenderingStackFactoryTest` / `PdfRenderingStackFactoryRelayoutGuardTest` — 팩토리
+ * `RenderStackAssemblerTest` / `RenderStackAssemblerRelayoutGuardTest` — 조립 함수
  * 조립·재-layout 채택 가드, 모두 `app/src/test` 별도 소스셋 — 본 KDoc 에서는 링크로
  * 해석되지 않는다)는 순수 산술 / 소스 텍스트 매칭 / 빈 문서 DI wiring 만 검증하며
  * 실 Paint 측정을 구동하지 않는다. 본 클래스가 실 Android 런타임에서 실 텍스트 측정과 PDF
@@ -81,7 +83,7 @@ class PdfExporterInstrumentedTest {
 
     private lateinit var context: Context
     private lateinit var fontResolver: FontResolver
-    private lateinit var factory: PdfRenderingStackFactory
+    private lateinit var assembler: RenderStackAssembler
     private lateinit var exporter: PdfExporterImpl
     private lateinit var tempDir: File
 
@@ -89,12 +91,10 @@ class PdfExporterInstrumentedTest {
     fun setUp() {
         context = InstrumentationRegistry.getInstrumentation().targetContext
         fontResolver = FontResolver(context.assets)
-        factory = PdfRenderingStackFactory(
-            fontResolver = fontResolver,
-        )
-        // Context ctor 인자 제거 (factory 에 위임)
+        assembler = RenderStackAssembler(fontResolver = fontResolver, logger = NoOpLogger)
+        // 내보내기마다 조립 함수가 격리 스택을 만든다
         exporter = PdfExporterImpl(
-            pdfRenderingStackFactory = factory,
+            renderStackAssembler = assembler,
         )
         tempDir = File(context.cacheDir, "pdf-exporter-instrumented").apply {
             if (exists()) deleteRecursively()
@@ -639,7 +639,7 @@ class PdfExporterInstrumentedTest {
      *    에서 시작함을 [com.starpiece.docunote.domain.layout.LayoutEngine.computePageTextSlice]
      *    로 직접 확인한다 (필러 문단이 우연히 페이지 경계와 정렬돼 걸침 자체가 발생하지 않으면
      *    이하 단언이 전부 공허해지므로, 그 상태를 통과가 아니라 실패로 표면화한다)
-     * 3. `renderer.pageCount` == 같은 문서를 독립적으로 [PdfRenderingStackFactory.create] 한
+     * 3. `renderer.pageCount` == 같은 문서를 독립적으로 [RenderStackAssembler.assembleIsolated] 한
      *    `stack.document.pages.size` (AC1 의 "쪽수 = cold chain 수")
      * 4. 각 페이지: 마지막 ink Y ≤ contentArea 하단(pt) + 첫 ink Y 는 contentArea 상단 근방
      */
@@ -662,7 +662,7 @@ class PdfExporterInstrumentedTest {
 
         // 같은 문서를 독립적으로 cold 재-layout 한 스택 — pageCount·contentArea 대조 기준.
         // layoutDocument 는 결정론이므로 export() 내부 산출과 페이지 수가 일치해야 한다.
-        val stack = factory.create(document)
+        val stack = assembler.assembleIsolated(document)
         val pageSettings = stack.document.pages.first().pageSettings
         val contentArea = stack.layoutEngine.computeContentArea(pageSettings)
         val contentAreaTopPt = CoordinateSystem.emuToPoint(contentArea.top)
@@ -886,7 +886,7 @@ class PdfExporterInstrumentedTest {
     }
 
     /**
-     * 문서를 [factory] 로 독립적으로 cold 재-layout 한 스택에서 contentArea 상단 pt 값을
+     * 문서를 [assembler] 로 독립적으로 cold 재-layout 한 스택에서 contentArea 상단 pt 값을
      * 산출한다 (PEI-S1 이 이미 쓰던 "독립 스택 → contentArea" 패턴을 PEI-COORD-* 로 공유).
      *
      * "페이지 상단 영역" 판정의 근거를 하드코딩 매직넘버가 아니라 실제
@@ -894,7 +894,7 @@ class PdfExporterInstrumentedTest {
      * 필요가 없다.
      */
     private fun contentAreaTopPt(document: Document): Float {
-        val stack = factory.create(document)
+        val stack = assembler.assembleIsolated(document)
         val contentArea = stack.layoutEngine.computeContentArea(stack.document.pages.first().pageSettings)
         return CoordinateSystem.emuToPoint(contentArea.top)
     }

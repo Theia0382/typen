@@ -43,6 +43,18 @@ object PdfFormat {
      */
     const val MIME_TYPE: String = "application/pdf"
 
+    // ─────────── 래스터 DPI ───────────
+
+    /**
+     * PDF 매체의 래스터 DPI = 72f — PDF 좌표계는 1 point = 1/72 inch 라, EMU → 매체 단위 환산을 72 dpi 로 하면 매체 단위가 곧
+     * point 다.
+     *
+     * [PdfExporterImpl] 이 이 값을 렌더 매체 문맥의 dpi 에 싣고, 렌더러는 그 dpi 로 좌표 · 두께 · 글자 크기를 환산한다. 텍스트
+     * 측정 격자는 이 값에서 파생하지 않는다 — 측정 정준 DPI([com.starpiece.docunote.presentation.layout.CanonicalLayoutDpi.DPI])
+     * 와 썸네일 래스터 DPI 는 값만 같은 별개 권위다.
+     */
+    const val RASTER_DPI: Float = 72f
+
     // ─────────── 단위 변환 ───────────
 
     /**

@@ -1192,8 +1192,8 @@ class LocalLibraryRepository(
  * # exportToStream 와의 차이
  *
  * - [exportToStream]: .dnote 바이트 스트림 복사 (zero-cost)
- * - 본 메서드: .dnote → Document → PDF 변환 (PdfExporter 가 격리된
- * `PdfRenderingStack` 으로 화면과 동등한 벡터 PDF 생성)
+ * - 본 메서드: .dnote → Document → PDF 변환 (PdfExporter 가 내보내기마다 격리 조립한
+ * 렌더 스택으로 화면과 동등한 벡터 PDF 생성)
  *
  * # Mutex 미진입 근거
  *

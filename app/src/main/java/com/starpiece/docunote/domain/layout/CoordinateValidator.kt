@@ -21,17 +21,17 @@ internal object CoordinateValidator {
      *
      * **근거**:
      * - PDF 표준 (ISO 32000-1 / 32000-2): 1 point = 1/72 inch → 72 DPI
-     *   ([com.starpiece.docunote.presentation.export.PdfRenderingStackFactory.PDF_DPI])
+     *   ([com.starpiece.docunote.presentation.export.PdfFormat.RASTER_DPI])
      * - 실무 범위 (화면 디스플레이): 120 DPI (구형 태블릿) ~ 640 DPI (프리미엄)
      * - 안전 최소값: 72 DPI (PDF 표준 + DPI=0 방어 유지)
      *
      * **의미**: 72 DPI 미만의 DPI 는 비정상적인 값으로 간주합니다. 화면 렌더링 경로와,
-     * 72 를 하한 경계값으로 그대로 쓰는 매체 팩토리들(PDF Export, Library 썸네일 등 —
-     * 각자 독립 companion 상수 `PDF_DPI` · `THUMBNAIL_DPI` 소유)이 모두 단일 검증 경계를 공유합니다.
+     * 72 를 하한 경계값으로 그대로 쓰는 매체들(PDF Export, Library 썸네일 등 — 각자 독립 상수
+     * `PdfFormat.RASTER_DPI` · `CanvasThumbnailGenerator.THUMBNAIL_DPI` 소유)이 모두 단일 검증 경계를 공유합니다.
      * 화면 디스플레이 DPI 는 항상 100 DPI 이상이므로 화면 경로에는 영향 없음 (안전 마진 유지).
      *
      * @see requireValidDPI
-     * @see com.starpiece.docunote.presentation.export.PdfRenderingStackFactory.PDF_DPI
+     * @see com.starpiece.docunote.presentation.export.PdfFormat.RASTER_DPI
      */
     const val MIN_DPI: Float = 72f
 

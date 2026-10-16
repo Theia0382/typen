@@ -1,0 +1,132 @@
+package com.starpiece.docunote.presentation.rendering.assembly
+
+import com.starpiece.docunote.domain.common.logging.Logger
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.layout.LayoutEngine
+import com.starpiece.docunote.domain.layout.LayoutEngineImpl
+import com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer
+import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
+import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
+import com.starpiece.docunote.presentation.layout.AndroidLineBreaker
+import com.starpiece.docunote.presentation.layout.AndroidTextMeasurement
+import com.starpiece.docunote.presentation.layout.FontResolver
+import com.starpiece.docunote.presentation.layout.PaintPool
+import com.starpiece.docunote.presentation.rendering.BackgroundRendererImpl
+import com.starpiece.docunote.presentation.rendering.DefaultPageRenderer
+import com.starpiece.docunote.presentation.rendering.ImageRenderer
+import com.starpiece.docunote.presentation.rendering.RenderingPipeline
+import com.starpiece.docunote.presentation.rendering.RenderingPipelineImpl
+import com.starpiece.docunote.presentation.rendering.ShapeRenderer
+import com.starpiece.docunote.presentation.rendering.TextRendererImpl
+import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
+
+/**
+ * 렌더 스택 조립의 유일한 자리 — 측정 사슬 · 재-layout · sub-renderer 5종 · 페이지 렌더러 · 파이프라인을 한 구성으로 엮는다.
+ *
+ * 편집 화면 · PDF · 썸네일이 모두 이 클래스로 스택을 얻는다. 매체 사이의 차이는 이미지 비트맵 캐시 하나다 — 편집 화면은
+ * 앱 수명 캐시를 넘기고([assemble]), PDF · 썸네일은 호출마다 새 캐시를 쓴다([assembleIsolated]). 구성이 한 곳에만 있으므로
+ * 매체마다 다른 sub-renderer 구성이 생길 자리가 없고, 새 sub-renderer 는 [DefaultPageRenderer] 생성자 인자와 이 조립 하나에만
+ * 더한다(인자에 기본값을 두지 않으면 여기서 컴파일 오류로 드러난다).
+ *
+ * # 조립 순서
+ *
+ * 1. 측정 Paint 풀([PaintPool.measurement] — 측정 정준 DPI 고정) → 텍스트 측정 → 줄바꿈
+ * 2. [LayoutEngineImpl] — [logger] 를 넘긴다
+ * 3. 입력 문서를 그 엔진으로 재-layout 한다 — 렌더러를 만들기 **전**이다. 이 산출이 스택의 유일한 렌더 대상([RenderStack.document])이다
+ * 4. sub-renderer 5종 — 텍스트 렌더러는 렌더 시점 매체 문맥 dpi 로 래스터 풀을 만드는 공급 함수를 받고, 이미지 렌더러는 넘겨받은 캐시를 쓴다
+ * 5. [DefaultPageRenderer] → [RenderingPipelineImpl]
+ *
+ * 렌더러는 dpi 를 생성 인자로 받지 않는다 — 래스터 dpi 는 렌더마다 매체 문맥에서 읽는다. 측정 격자는 매체와 무관한 정준 DPI 라
+ * 같은 문서는 어느 매체에서도 같은 줄바꿈 · 쪽수를 낸다.
+ *
+ * # 격리
+ *
+ * 호출마다 측정 풀부터 파이프라인까지 새 인스턴스 그래프를 만든다. 두 호출이 공유하는 것은 생성 때 받은 [fontResolver] ·
+ * [logger] 와, [assemble] 에 같은 캐시를 넘긴 경우의 그 캐시뿐이다.
+ *
+ * @property fontResolver 앱 내장 폰트 해석기 — 측정 풀과 텍스트 렌더러의 래스터 풀이 함께 쓴다
+ * @property logger 레이아웃 엔진의 진단 로그 출력처. 기본값이 없다 — 빠뜨리면 컴파일이 잡는다
+ */
+class RenderStackAssembler(
+    private val fontResolver: FontResolver,
+    private val logger: Logger,
+) {
+
+    /**
+     * [document] 를 재-layout 하고 그 문서를 그리는 스택을 만든다.
+     *
+     * 편집 화면이 쓴다 — [imageBitmapCache] 는 앱 수명 캐시로, 편집 화면의 원본 비트맵 준비 · 보존과 같은 인스턴스다.
+     *
+     * @param document 렌더할 문서 — 이 스택의 엔진으로 재-layout 한 산출이 [RenderStack.document] 가 된다
+     * @param imageBitmapCache 이미지 렌더러가 원본 · LOD 비트맵을 디코딩해 담는 캐시
+     * @return 새 렌더 스택 — 렌더 대상은 [RenderStack.document] 뿐이다
+     */
+    fun assemble(document: Document, imageBitmapCache: ImageBitmapCache): RenderStack {
+        val measurementPaintPool = PaintPool.measurement(fontResolver)
+        val textMeasurement = AndroidTextMeasurement(measurementPaintPool)
+        val lineBreaker = AndroidLineBreaker(textMeasurement)
+        val layoutEngine: LayoutEngine = LayoutEngineImpl(
+            textMeasurement = textMeasurement,
+            lineBreaker = lineBreaker,
+            logger = logger,
+        )
+        val laidOutDocument = layoutEngine.layoutDocument(document)
+
+        val textRenderer = TextRendererImpl { dpi -> PaintPool.raster(dpi, fontResolver) }
+        val handwritingRenderer = HandwritingRenderer()
+        val shapeRenderer = ShapeRendererImpl()
+        val imageRenderer = ImageRendererImpl(imageBitmapCache)
+        val backgroundRenderer = BackgroundRendererImpl()
+
+        val pageRenderer = DefaultPageRenderer(
+            layoutEngine = layoutEngine,
+            textRenderer = textRenderer,
+            strokeRenderer = handwritingRenderer,
+            shapeRenderer = shapeRenderer,
+            imageRenderer = imageRenderer,
+            backgroundRenderer = backgroundRenderer,
+        )
+
+        return RenderStack(
+            document = laidOutDocument,
+            layoutEngine = layoutEngine,
+            pipeline = RenderingPipelineImpl(pageRenderer),
+            shapeRenderer = shapeRenderer,
+            imageRenderer = imageRenderer,
+            measurementPaintPool = measurementPaintPool,
+        )
+    }
+
+    /**
+     * 호출마다 새 이미지 비트맵 캐시로 [assemble] 한다 — PDF 내보내기 · 썸네일 생성처럼 한 번 그리고 버리는 매체가 쓴다.
+     *
+     * 호출 사이에 공유되는 렌더 · 레이아웃 인스턴스가 없고, 편집 화면의 캐시와 세션을 건드리지 않는다.
+     *
+     * @param document 렌더할 문서
+     * @return 새 렌더 스택
+     */
+    fun assembleIsolated(document: Document): RenderStack = assemble(document, ImageBitmapCache())
+}
+
+/**
+ * [RenderStackAssembler] 가 만든 렌더 스택 — 렌더 대상 문서와 그 문서를 그리는 인스턴스 묶음.
+ *
+ * 렌더할 문서는 [document] 뿐이다. 조립 함수에 넘긴 원본은 이 스택의 엔진으로 재-layout 되기 전의 문서라 그 안의 line 경계 ·
+ * `flowRange` 는 다른 엔진의 산출일 수 있다 — 그대로 그리면 엔진 사이 경계 불일치가 생긴다.
+ *
+ * @property document 입력 문서를 [layoutEngine] 으로 재-layout 한 산출 — 이 스택의 유일한 렌더 대상
+ * @property layoutEngine 재-layout · 렌더 · 질의가 함께 쓰는 엔진(합성 타입 그대로 쥔다)
+ * @property pipeline 매체 무관 렌더 진입점
+ * @property shapeRenderer 파이프라인 안의 도형 렌더러와 같은 인스턴스 — 편집 화면이 미리보기 · 핸들 · 되돌림 강조에 쓴다
+ * @property imageRenderer 파이프라인 안의 이미지 렌더러와 같은 인스턴스 — 편집 화면이 핸들 · crop 미리보기 · 배치 고스트에 쓴다
+ * @property measurementPaintPool 측정 Paint 풀 — 가드 관측 전용이다. 측정은 [layoutEngine] 의 텍스트 측정 경유로만 하고, 이
+ *   필드에서 Paint 를 꺼내 쓰는 소비자를 붙이지 않는다
+ */
+class RenderStack internal constructor(
+    val document: Document,
+    val layoutEngine: LayoutEngine,
+    val pipeline: RenderingPipeline,
+    val shapeRenderer: ShapeRenderer,
+    val imageRenderer: ImageRenderer,
+    internal val measurementPaintPool: PaintPool,
+)

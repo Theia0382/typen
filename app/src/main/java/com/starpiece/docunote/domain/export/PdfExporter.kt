@@ -33,7 +33,7 @@ import java.io.OutputStream
  *
  * # 시각 동등성
  *
- * 격리된 `PdfRenderingStack` 의 `RenderingPipeline.renderPage` 로 페이지마다 그려 화면
+ * 내보내기마다 격리 조립한 렌더 스택의 `RenderingPipeline.renderPage` 로 페이지마다 그려 화면
  * 렌더링과 동일한 결과를 보장합니다. PDF 좌표계 차이 (DPI=72f, EMU→point 변환) 만
  * 존재하며, 텍스트 / 손글씨 / 도형 / 이미지 모두 화면과 동일한 위치·서식으로 출력됩니다.
  *
@@ -75,7 +75,7 @@ import java.io.OutputStream
  * ```
  *
  * @see com.starpiece.docunote.presentation.export.PdfExporterImpl  Android PdfDocument 기반 구현
- * @see com.starpiece.docunote.presentation.export.PdfRenderingStackFactory  격리 렌더링 스택 팩토리
+ * @see com.starpiece.docunote.presentation.rendering.assembly.RenderStackAssembler  렌더 스택 조립 함수
  * @see com.starpiece.docunote.presentation.export.PdfFormat  형식 상수 / EMU↔point 변환
  */
 interface PdfExporter {
@@ -85,7 +85,7 @@ interface PdfExporter {
      *
      * # 동작
      *
-     * 1. 격리된 PdfRenderingStack 생성 (FontResolver + PaintPool 격리) — 생성 안에서
+     * 1. 격리된 렌더 스택 조립 (호출마다 새 인스턴스 그래프 · 새 이미지 비트맵 캐시) — 조립 안에서
      *    `layoutEngine.layoutDocument(document)` 로 재-layout 을 수행해, 그 스택의 문서를
      *    유일한 렌더 대상으로 반환한다 (페이지 분리 = 이 재-layout 산출의 page sequence)
      * 2. 페이지별 PageSettings 기준 페이지 크기 결정 (EMU → point 변환)

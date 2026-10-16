@@ -24,7 +24,8 @@ import java.io.File
  *
  * # XP-3 — 재-layout 채택 결선 (약한 증거)
  *
- * [PdfRenderingStackFactoryRelayoutGuardTest](XP-1) 가 `create()` 산출의 행동을 실측하지만,
+ * [com.starpiece.docunote.presentation.rendering.assembly.RenderStackAssemblerRelayoutGuardTest](XP-1) 가 격리 조립
+ * (`assembleIsolated`) 산출의 행동을 실측하지만,
  * "그 산출이 실제로 렌더에 쓰이는가"(페이지 루프 · `renderPage` 결선)는 소스 텍스트로만 값싸게 pin 할
  * 수 있다.
  */
@@ -161,7 +162,7 @@ class PdfExporterWiringSourceGateTest {
         assertWithMessage(
             "PdfExporterImpl.kt 소스에 legacy 재계산 wrapper($LEGACY_WRAPPER_SYMBOL) 문자열이" +
                 " 잔존한다 — 재-layout warm-up 을 스택 밖에서 재호출하는 잉여 코드가 되돌아왔다" +
-                " (create() 내부가 이미 수행한다)"
+                " (격리 조립 안이 이미 수행한다)"
         )
             .that(pdfExporterImplSource)
             .doesNotContain(LEGACY_WRAPPER_SYMBOL)

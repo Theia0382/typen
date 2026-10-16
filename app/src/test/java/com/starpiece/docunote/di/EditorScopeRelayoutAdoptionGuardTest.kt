@@ -100,7 +100,7 @@ import com.starpiece.docunote.domain.document.body.MemoryBodyStore
  *    [assertDisplayConservation] 으로 표시 경계 보존(I-LE3)을 검사한다: 부모·전 자식의
  *    `computePageTextSlice` 가 문단별로 서로소·완비이고, 부모↔첫 자식 이음매가 연속임을
  *    같은 엔진의 두 질의(`computePageTextSlice`/`getLineLayout`) 간 자기정합으로 확인한다 —
- *    [ThumbnailRenderingStackFactoryRelayoutGuardTest] 의 XP-2 ⑷ 동형(`stack.document`/
+ *    [com.starpiece.docunote.presentation.rendering.assembly.RenderStackAssemblerRelayoutGuardTest] 의 XP-1 ⑷ 동형(`stack.document`/
  *    `stack.layoutEngine` 을 `vm.document.value`/`deps.layoutEngine` 로 치환).
  *
  * ⑴~⑶ 의 기대값은 구조 불변식·리터럴이다. 선행 단언 두 종은 픽스처가 mid-paragraph 페이지
@@ -209,7 +209,7 @@ class EditorScopeRelayoutAdoptionGuardTest : BaseTest() {
     /** 저장 chain = EphemeralPage 0건인 과소 chain 문서 — 문단마다 `i % 3` 으로 길이를
      * 가변화(반복 2~4회)해 문단당 2~4 line 을 만들고, 페이지 경계가 문단 경계와 주기적으로
      * 맞아떨어지지 않게 해 mid-paragraph 페이지 걸침을 결정론적으로 유도한다.
-     * [ThumbnailRenderingStackFactoryRelayoutGuardTest] 의 fixture 동형 — 코드는 비공유
+     * [com.starpiece.docunote.presentation.rendering.assembly.RenderStackAssemblerRelayoutGuardTest] 의 fixture 동형 — 코드는 비공유
      * 자체 사본이다. */
     private fun underProvisionedDocument(paragraphCount: Int = PARAGRAPH_COUNT): Document {
         val paragraphs = (0 until paragraphCount).map { i ->

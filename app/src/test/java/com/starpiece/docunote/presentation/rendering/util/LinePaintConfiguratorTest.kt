@@ -8,7 +8,7 @@ import com.starpiece.docunote.domain.shape.model.LineCap
 import com.starpiece.docunote.domain.shape.model.LineDash
 import com.starpiece.docunote.domain.shape.model.LineJoin
 import com.starpiece.docunote.domain.shape.model.LineStyle
-import com.starpiece.docunote.presentation.export.PdfRenderingStackFactory
+import com.starpiece.docunote.presentation.export.PdfFormat
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -20,7 +20,7 @@ import org.robolectric.RobolectricTestRunner
  * - pt -> px 두께 변환 (독립 리터럴 기대값 — 산식 비복제):
  *   - 2pt @ 160dpi => 4.444444…px
  *   - 2pt @ 72dpi => 2.0px — "PDF 에서 1pt = 1px = 1 PDF point" 정합의 자동화 anchor
- *     ([PdfRenderingStackFactory.PDF_DPI] = 72f SSoT 정합)
+ *     ([PdfFormat.RASTER_DPI] = 72f SSoT 정합)
  * - [LineCap] / [LineJoin] -> [Paint.Cap] / [Paint.Join] 전수 매핑
  * - dash 산식 ([LinePaintConfigurator.dashIntervals] — strokeWidth 배수 간격, 독립 리터럴)
  * - [DashPathEffect] 적용/해제 (SOLID 이면 null)
@@ -57,11 +57,11 @@ class LinePaintConfiguratorTest : BaseTest() {
         val paint = newStrokePaint()
 
         LinePaintConfigurator.configure(
-            paint, LineStyle(width = 2f), dpi = PdfRenderingStackFactory.PDF_DPI
+            paint, LineStyle(width = 2f), dpi = PdfFormat.RASTER_DPI
         )
 
         // PDF DPI SSoT 가 72f 임을 함께 고정 — "PDF 에서 1pt = 1px = 1 PDF point" 정합.
-        assertThat(PdfRenderingStackFactory.PDF_DPI).isEqualTo(72f)
+        assertThat(PdfFormat.RASTER_DPI).isEqualTo(72f)
         assertThat(paint.strokeWidth).isEqualTo(2.0f)
     }
 

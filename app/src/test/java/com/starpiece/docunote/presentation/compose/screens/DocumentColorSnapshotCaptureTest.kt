@@ -8,6 +8,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.TestBodies
+import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.ElementId
@@ -25,12 +27,12 @@ import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import com.starpiece.docunote.presentation.compose.toolbar.DocumentColorSnapshot
 import com.starpiece.docunote.presentation.layout.FontResolver
-import com.starpiece.docunote.presentation.library.thumbnail.ThumbnailRenderingStack
-import com.starpiece.docunote.presentation.library.thumbnail.ThumbnailRenderingStackFactory
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderTarget
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
+import com.starpiece.docunote.presentation.rendering.assembly.RenderStack
+import com.starpiece.docunote.presentation.rendering.assembly.RenderStackAssembler
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -40,7 +42,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import com.starpiece.docunote.TestBodies
 
 /**
  * [captureDocumentColorSnapshot] 계약 — 스포이드가 색을 고르는 "효과 없는 문서 그림" 과 고를 영역.
@@ -56,7 +57,7 @@ import com.starpiece.docunote.TestBodies
  *
  * # 렌더 스택과 DPI
  *
- * 실 렌더 스택은 [ThumbnailRenderingStackFactory] 로 조립하고 렌더러가 읽는 [RenderMediaContext] 의 dpi 를
+ * 실 렌더 스택은 [RenderStackAssembler.assembleIsolated] 로 조립하고 렌더러가 읽는 [RenderMediaContext] 의 dpi 를
  * 72 로 둔다(썸네일 매체의 래스터 DPI 와 같은 값). 72 dpi 에서 1 px = 12,700 EMU 다.
  * A4(7,560,000 × 10,692,000 EMU) = 595.2756 × 841.8898 px. 단일 페이지 문서의 페이지 원점은
  * content `(0, 0)` 이다(페이지 간격 없음 · 가로 중심축 정렬에서 최대 폭 = 자기 폭).
@@ -78,16 +79,14 @@ import com.starpiece.docunote.TestBodies
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class DocumentColorSnapshotCaptureTest : BaseTest() {
 
-    private lateinit var stackFactory: ThumbnailRenderingStackFactory
+    private lateinit var stackAssembler: RenderStackAssembler
     private val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
     private val mediaContext = RenderMediaContext(target = RenderTarget.Screen, dpi = DPI, bodies = TestBodies.store)
 
     @Before
     fun setup() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        stackFactory = ThumbnailRenderingStackFactory(
-            fontResolver = FontResolver(context.assets),
-        )
+        stackAssembler = RenderStackAssembler(fontResolver = FontResolver(context.assets), logger = NoOpLogger)
     }
 
     /**
@@ -101,7 +100,7 @@ class DocumentColorSnapshotCaptureTest : BaseTest() {
      */
     @Test
     fun `그림은 편집 캔버스 정변환과 같은 자리에 문서만 그린다 — 도형 · 흰 용지 · 페이지 밖 투명`() {
-        val stack = stackFactory.create(redSquareDocument())
+        val stack = stackAssembler.assembleIsolated(redSquareDocument())
         val transform = TransformState(scale = 2f, offsetX = -150f, offsetY = -125f)
         val viewport = IntSize(400, 300)
 
@@ -122,7 +121,7 @@ class DocumentColorSnapshotCaptureTest : BaseTest() {
      */
     @Test
     fun `고를 영역은 가시 페이지와 viewport 의 교집합이고 원점은 viewport 화면 좌표다`() {
-        val stack = stackFactory.create(redSquareDocument())
+        val stack = stackAssembler.assembleIsolated(redSquareDocument())
         val transform = TransformState(scale = 2f, offsetX = -150f, offsetY = -125f)
 
         val snapshot = capture(stack, transform, IntSize(400, 300), origin = IntOffset(37, 81))
@@ -142,7 +141,7 @@ class DocumentColorSnapshotCaptureTest : BaseTest() {
      */
     @Test
     fun `고를 영역의 오른쪽 · 아래 변은 내림으로 안쪽 정수화된다`() {
-        val stack = stackFactory.create(redSquareDocument())
+        val stack = stackAssembler.assembleIsolated(redSquareDocument())
         val transform = TransformState(scale = 0.5f, offsetX = 0f, offsetY = 0f)
 
         val snapshot = capture(stack, transform, IntSize(400, 600), origin = IntOffset(0, 0))
@@ -158,7 +157,7 @@ class DocumentColorSnapshotCaptureTest : BaseTest() {
      */
     @Test
     fun `고를 영역의 왼쪽 · 위 변은 올림으로 안쪽 정수화된다`() {
-        val stack = stackFactory.create(redSquareDocument())
+        val stack = stackAssembler.assembleIsolated(redSquareDocument())
         val transform = TransformState(scale = 1f, offsetX = -10.4f, offsetY = -20.6f)
 
         val snapshot = capture(stack, transform, IntSize(400, 300), origin = IntOffset(0, 0))
@@ -183,7 +182,7 @@ class DocumentColorSnapshotCaptureTest : BaseTest() {
      */
     @Test
     fun `그림에는 페이지 테두리와 그림자가 없다 — 가장자리는 흰 용지 · 페이지 밖은 투명`() {
-        val stack = stackFactory.create(redSquareDocument())
+        val stack = stackAssembler.assembleIsolated(redSquareDocument())
 
         val zoomedIn = capture(
             stack, TransformState(scale = 2f, offsetX = -150f, offsetY = -125f), IntSize(400, 300), origin = IntOffset(0, 0)
@@ -206,7 +205,7 @@ class DocumentColorSnapshotCaptureTest : BaseTest() {
     /** 대조 leg — viewport 미측정(0 × 0)이면 그림을 만들지 않는다. */
     @Test
     fun `viewport 가 측정되지 않았으면 null 이다`() {
-        val stack = stackFactory.create(redSquareDocument())
+        val stack = stackAssembler.assembleIsolated(redSquareDocument())
 
         val snapshot = capture(stack, TransformState.IDENTITY, IntSize(0, 0), origin = IntOffset(0, 0))
 
@@ -216,7 +215,7 @@ class DocumentColorSnapshotCaptureTest : BaseTest() {
     /** 대조 leg — 가시 페이지가 없으면 그림을 만들지 않는다. */
     @Test
     fun `가시 페이지가 없으면 null 이다`() {
-        val stack = stackFactory.create(redSquareDocument())
+        val stack = stackAssembler.assembleIsolated(redSquareDocument())
 
         val snapshot = captureDocumentColorSnapshot(
             document = stack.document,
@@ -239,7 +238,7 @@ class DocumentColorSnapshotCaptureTest : BaseTest() {
      */
     @Test
     fun `가시 페이지가 viewport 와 겹치지 않으면 null 이다`() {
-        val stack = stackFactory.create(redSquareDocument())
+        val stack = stackAssembler.assembleIsolated(redSquareDocument())
         val transform = TransformState(scale = 1f, offsetX = 1000f, offsetY = 0f)
         val viewport = IntSize(400, 300)
         val viewportPages = viewportManager.getPageViewports(
@@ -262,7 +261,7 @@ class DocumentColorSnapshotCaptureTest : BaseTest() {
      */
     @Test
     fun `렌더 중 예외가 나면 null 이다`() {
-        val stack = stackFactory.create(redSquareDocument())
+        val stack = stackAssembler.assembleIsolated(redSquareDocument())
         val viewport = IntSize(400, 300)
         val viewportPages = viewportManager.getPageViewports(
             document = stack.document,
@@ -290,7 +289,7 @@ class DocumentColorSnapshotCaptureTest : BaseTest() {
     }
 
     private fun capture(
-        stack: ThumbnailRenderingStack,
+        stack: RenderStack,
         transform: TransformState,
         viewport: IntSize,
         origin: IntOffset,
