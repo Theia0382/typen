@@ -39,6 +39,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -409,9 +410,11 @@ internal object LineSpacingFieldTags {
  * - 상태 기반 칸([OutlinedStateTextField] — 붙여넣기 · IME · 하드웨어 키가 한 상태를 편집해 붙여넣기 되울림이
  *   구조적으로 없다)이다. 표시값은 [currentLineSpacing] 을 소수 둘째 자리까지(끝 0 제거 — `1`, `1.15`),
  *   `null`(혼합)이면 빈 칸.
- * - 칸 상태는 컴포지션 수명 하나다. 무편집 기준은 "마지막으로 칸에 맞춘 글자"(바깥 표시 또는 직전 확정 글자)다 —
- *   바깥 표시가 바뀌면 칸 글자가 기준 그대로(무편집)일 때만 새 표시로 맞추고, 사용자가 고친 글자는 덮어쓰지
- *   않는다. 어느 경우든 기준은 새 표시로 옮긴다(LAYOUT 탭 mm 칸의 "글자 == 업스트림 기준값 표시" 와 같은 의미).
+ * - 칸의 편집 상태(글자 · 무편집 기준 · 바깥 표시 동기화 · 확정)는 [LineSpacingEditState] 하나다
+ *   ([rememberLineSpacingEditState] — 컴포지션 수명). 무편집 기준은 "마지막으로 칸에 맞춘 글자"(바깥 표시 또는
+ *   직전 확정 글자)다 — 바깥 표시가 기준과 다르면 칸 글자가 기준 그대로(무편집)일 때만 새 표시로 맞추고, 사용자가
+ *   고친 글자는 덮어쓰지 않는다. 어느 경우든 기준은 새 표시로 옮긴다(LAYOUT 탭 mm 칸의 "글자 == 업스트림 기준값
+ *   표시" 와 같은 의미).
  * - 입력은 완료 또는 focus 상실에서 확정한다. 칸의 글자가 무편집 기준과 같으면 아무것도 하지 않는다(표시
  *   문자열과 저장값이 다른 문단 — 손으로 만든 1.155 등 — 에 focus 만 넣었다 빼도 값이 바뀌지 않는다). 글자가
  *   다르면 숫자로 읽고([parseLineSpacingOrNull]), 숫자가 아니면 기준으로 되돌리며, 숫자면
@@ -438,37 +441,14 @@ private fun LineSpacingField(
     modifier: Modifier = Modifier
 ) {
     val display = currentLineSpacing?.let(::formatLineSpacing) ?: ""
-    val state = remember { TextFieldState(display) }
-    // 무편집 기준 — 마지막으로 칸에 맞춘 글자(바깥 표시 또는 직전 확정 글자). 바깥 표시가 이 기준과 다를 때 칸이
-    // 따라간다 — 확정 직후 커서가 옮겨져 표시가 확정 전과 같은 값으로 돌아와도 칸이 그 표시로 돌아간다.
-    // 재구성을 일으키지 않게 비스냅샷 홀더에 둔다.
-    val baseline = remember { arrayOf(display) }
+    val edit = rememberLineSpacingEditState(display)
     var menuExpanded by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     val currentValue by rememberUpdatedState(currentLineSpacing)
     val currentOnChanged by rememberUpdatedState(onLineSpacingChanged)
 
-    SideEffect {
-        if (display != baseline[0]) {
-            // 칸 글자가 무편집 기준 그대로면 새 표시로 맞추고, 사용자가 고친 글자는 덮어쓰지 않는다
-            if (state.text.toString() == baseline[0]) state.setTextAndPlaceCursorAtEnd(display)
-            baseline[0] = display
-        }
-    }
-
     fun commit() {
-        val text = state.text.toString()
-        if (text == baseline[0]) return
-        val parsed = parseLineSpacingOrNull(text)
-        if (parsed == null) {
-            state.setTextAndPlaceCursorAtEnd(baseline[0])
-            return
-        }
-        val normalized = LineSpacingPresets.normalize(parsed)
-        val shown = formatLineSpacing(normalized)
-        state.setTextAndPlaceCursorAtEnd(shown)
-        // 확정한 글자가 새 무편집 기준 — 이어지는 blur · 앵커 확정은 다시 보내지 않고, 그 뒤 바깥 표시가 무엇이든 따라간다
-        baseline[0] = shown
+        val normalized = edit.commit() ?: return
         if (normalized != currentValue) currentOnChanged(normalized)
     }
     SideEffect { pendingEdit.commit = ::commit }
@@ -476,7 +456,7 @@ private fun LineSpacingField(
 
     Box(modifier = modifier) {
         OutlinedStateTextField(
-            state = state,
+            state = edit.text,
             label = null,
             modifier = Modifier
                 .fillMaxWidth()
@@ -514,6 +494,75 @@ private fun LineSpacingField(
             }
         }
     }
+}
+
+/**
+ * 줄 간격 칸의 편집 상태 — 칸 글자, 무편집 기준(마지막으로 칸에 맞춘 글자), 바깥 표시 동기화, 확정.
+ *
+ * 무편집 기준([baseline])은 스냅샷 상태다. [rememberLineSpacingEditState] 가 컴포지션 본문에서 읽으므로 확정 · 동기화의
+ * 기준 쓰기가 그 컴포지션의 재구성을 예약한다 — 확정 직후 커서가 옮겨져 바깥 표시가 확정 전과 같은 값으로 끝나(칸의
+ * 인자가 바뀌지 않아) 칸이 건너뛰어질 때도, 기준 쓰기가 재구성을 부르고 그 재구성이 칸을 바깥 표시로 맞춘다.
+ *
+ * @param initialDisplay 처음 칸 글자이자 무편집 기준 — 바깥 표시
+ */
+@Stable
+internal class LineSpacingEditState(initialDisplay: String) {
+
+    /** 칸 글자 — 붙여넣기 · IME · 하드웨어 키가 편집하는 상태. */
+    val text = TextFieldState(initialDisplay)
+
+    /** 무편집 기준 — 칸 글자가 이와 같으면 확정할 편집이 없다. */
+    var baseline by mutableStateOf(initialDisplay)
+        private set
+
+    /** 바깥 표시 [display] 로 맞춘다 — 칸 글자가 기준 그대로(무편집)일 때만 글자를 바꾸고, 기준은 언제나 [display] 로. */
+    fun syncTo(display: String) {
+        if (display == baseline) return
+        if (text.text.toString() == baseline) text.setTextAndPlaceCursorAtEnd(display)
+        baseline = display
+    }
+
+    /**
+     * 칸 글자를 확정한다.
+     *
+     * 글자가 기준과 같으면(무편집) `null`. 숫자가 아니면 칸을 기준으로 되돌리고 `null`. 숫자면
+     * [LineSpacingPresets.normalize] 로 범위 · 0.01 단위로 접은 값을 돌려주며, 칸과 기준을 그 표시로 둔다 — 확정한
+     * 글자가 새 무편집 기준이라 이어지는 blur · 앵커 확정은 다시 확정하지 않고, 그 뒤 바깥 표시가 무엇이든 따라간다.
+     *
+     * @return 정규화한 줄 간격, 확정할 값이 없으면 `null`
+     */
+    fun commit(): Float? {
+        val current = text.text.toString()
+        if (current == baseline) return null
+        val parsed = parseLineSpacingOrNull(current)
+        if (parsed == null) {
+            text.setTextAndPlaceCursorAtEnd(baseline)
+            return null
+        }
+        val normalized = LineSpacingPresets.normalize(parsed)
+        val shown = formatLineSpacing(normalized)
+        text.setTextAndPlaceCursorAtEnd(shown)
+        baseline = shown
+        return normalized
+    }
+}
+
+/**
+ * [display] 를 바깥 표시로 쓰는 [LineSpacingEditState] 를 기억하고, 표시와 무편집 기준이 다른 컴포지션마다 칸을 맞춘다.
+ *
+ * 무편집 기준을 **컴포지션 본문에서** 읽는다 — 값을 돌려주는 컴포저블이라 이 읽기는 호출자의 재시작 스코프에 기록되고,
+ * 기준 쓰기(확정 · 동기화)가 호출자를 다시 컴포지션한다. 읽기를 `SideEffect` 안으로만 옮기면 재구성이 예약되지 않아
+ * 바깥 표시가 같은 값으로 끝난 확정 뒤 칸이 입력 글자로 남는다.
+ *
+ * @param display 바깥 표시(서식 표시 상태의 줄 간격 문자열, 혼합이면 빈 문자열)
+ * @return 칸 편집 상태
+ */
+@Composable
+internal fun rememberLineSpacingEditState(display: String): LineSpacingEditState {
+    val state = remember { LineSpacingEditState(display) }
+    val baselineSeen = state.baseline
+    SideEffect { if (display != baselineSeen) state.syncTo(display) }
+    return state
 }
 
 /**

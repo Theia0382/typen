@@ -226,8 +226,13 @@ sealed interface EditorCommand {
      *
      * @property pageId 히트 테스트 대상 [PageId].
      * @property pointPageLocal 히트 지점의 page-local EMU 좌표.
+     * @property basis 지점을 해석할 문서 — 조작 때 화면에 그려져 있던 문서. `null` 이면 지금 문서([LayoutBasis]).
      */
-    data class SelectWordAt(val pageId: PageId, val pointPageLocal: PointEMU) : EditorCommand
+    data class SelectWordAt(
+        val pageId: PageId,
+        val pointPageLocal: PointEMU,
+        val basis: LayoutBasis? = null
+    ) : EditorCommand
 
     /**
      * 지점 기반 텍스트 단위 선택 — 더블탭(문장) · 트리플탭(문단) escalation.
@@ -245,11 +250,13 @@ sealed interface EditorCommand {
      * @property pageId 히트 테스트 대상 [PageId].
      * @property pointPageLocal 히트 지점의 page-local EMU 좌표.
      * @property unit 산출할 범위 단위.
+     * @property basis 지점을 해석할 문서 — 조작 때 화면에 그려져 있던 문서. `null` 이면 지금 문서([LayoutBasis]).
      */
     data class SelectTextUnitAt(
         val pageId: PageId,
         val pointPageLocal: PointEMU,
-        val unit: TextSelectionUnit
+        val unit: TextSelectionUnit,
+        val basis: LayoutBasis? = null
     ) : EditorCommand
 
     /**

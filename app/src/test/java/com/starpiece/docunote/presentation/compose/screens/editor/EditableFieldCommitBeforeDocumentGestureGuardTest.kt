@@ -9,7 +9,10 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isEditable
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
@@ -211,6 +214,78 @@ class EditableFieldCommitBeforeDocumentGestureGuardTest : BaseTest() {
         assertWithMessage("tap 은 커서를 셋째 문단으로 옮긴다").that(vm.cursor.value.paragraphId).isEqualTo(vm.paragraphs()[2].id)
     }
 
+    /** 페이지-local px 점 long-press — 메인 콘텐츠 root 에 주입한다. */
+    private fun longPressPageLocal(x: Float, y: Float) {
+        val rootX = PageNavigationGuardHarness.contentAnchorRootX(composeTestRule) + x
+        val rootY = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule) + y
+        PageNavigationGuardHarness.mainContentRootNode(composeTestRule).performTouchInput { longClick(Offset(rootX, rootY)) }
+        composeTestRule.waitForIdle()
+    }
+
+    @Test
+    fun `a tap after the commit lands on the glyph it pointed at before the commit moved the text`() {
+        val vm = host(document())
+        // 기준 — 칸 편집 없이 같은 점을 tap 하면 셋째 문단의 한 글자 경계에 선다(확정 전 레이아웃의 답)
+        tapPageLocal(THIRD_LINE_X, THIRD_LINE_Y)
+        val expected = vm.cursor.value
+        assertWithMessage("사전조건 — 기준 tap 이 셋째 문단에 착지해야 한다").that(expected.paragraphId).isEqualTo(vm.paragraphs()[2].id)
+
+        vm.selectFirstTwoParagraphs()
+        typeIntoField("3")
+        tapPageLocal(THIRD_LINE_X, THIRD_LINE_Y)
+
+        assertWithMessage("칸의 3 은 선택했던 앞 두 문단에 적용된다").that(vm.lineSpacings()).containsExactly(3.0f, 3.0f, 1.0f).inOrder()
+        assertWithMessage("확정으로 아래 텍스트가 밀려도 tap 은 확정 전 화면에서 누른 글자에 선다")
+            .that(vm.cursor.value.paragraphId to vm.cursor.value.charOffset)
+            .isEqualTo(expected.paragraphId to expected.charOffset)
+    }
+
+    @Test
+    fun `a long press after the commit resolves the point it pointed at before the commit moved the text`() {
+        val vm = host(document())
+        // 기준 — 칸 편집 없이 같은 점을 long-press 한 결과(확정 전 레이아웃의 답). 이 하네스는 단위 테스트 글꼴 측정이라
+        //   글자 box 판정에 따라 단어 선택 또는 caret 배치로 귀결될 수 있다 — 어느 쪽이든 셋째 문단이어야 한다.
+        longPressPageLocal(THIRD_LINE_X, THIRD_LINE_Y)
+        val expected = listOf(vm.selection.value.anchor, vm.selection.value.focus).map { it.paragraphId to it.charOffset }
+        val third = vm.paragraphs()[2].id
+        assertWithMessage("사전조건 — 기준 long-press 가 셋째 문단에 착지해야 한다").that(expected.map { it.first }).containsExactly(third, third)
+
+        vm.selectFirstTwoParagraphs()
+        typeIntoField("3")
+        longPressPageLocal(THIRD_LINE_X, THIRD_LINE_Y)
+
+        assertWithMessage("칸의 3 은 선택했던 앞 두 문단에 적용된다").that(vm.lineSpacings()).containsExactly(3.0f, 3.0f, 1.0f).inOrder()
+        assertWithMessage("확정으로 아래 텍스트가 밀려도 long-press 는 확정 전 화면에서 누른 점으로 해석된다")
+            .that(listOf(vm.selection.value.anchor, vm.selection.value.focus).map { it.paragraphId to it.charOffset })
+            .isEqualTo(expected)
+    }
+
+    @Test
+    fun `a tap after a margin field commit lands on the glyph it pointed at before the margin moved the text`() {
+        val vm = host(document())
+        // 기준 — 여백 칸 편집 없이 같은 점을 tap 한 결과(확정 전 레이아웃의 답)
+        tapPageLocal(THIRD_LINE_X, THIRD_LINE_Y)
+        val expected = vm.cursor.value
+        assertWithMessage("사전조건 — 기준 tap 이 셋째 문단에 착지해야 한다").that(expected.paragraphId).isEqualTo(vm.paragraphs()[2].id)
+
+        // LAYOUT 탭 상단 여백 칸에 큰 값을 친다(미확정) — 확정되면 본문이 아래로 밀려 같은 점이 여백이 된다
+        composeTestRule.onNodeWithContentDescription("레이아웃").performClick()
+        composeTestRule.waitForIdle()
+        val topField = composeTestRule.onNodeWithText("상단")
+        topField.performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        topField.performTextReplacement("60")
+        composeTestRule.waitForIdle()
+
+        tapPageLocal(THIRD_LINE_X, THIRD_LINE_Y)
+
+        val page = vm.document.value.pages.first() as PermanentPage
+        assertWithMessage("여백 칸의 60 mm 가 확정된다").that(page.pageSettings.margins.top).isEqualTo(TOP_MARGIN_60_MM_EMU)
+        assertWithMessage("확정으로 본문이 밀려도 tap 은 확정 전 화면에서 누른 글자에 선다")
+            .that(vm.cursor.value.paragraphId to vm.cursor.value.charOffset)
+            .isEqualTo(expected.paragraphId to expected.charOffset)
+    }
+
     @Test
     fun `tapping a shape commits the held edit to the selected paragraphs before the selection collapses`() {
         val vm = host(document(withShape = true))
@@ -227,5 +302,12 @@ class EditableFieldCommitBeforeDocumentGestureGuardTest : BaseTest() {
     private companion object {
         /** 텍스트 아래 빈 곳의 페이지-local y(px) — 900 px 페이지 안, 세 문단 텍스트(줄 간격 2.5 포함)보다 아래. */
         private const val BELOW_TEXT_Y = 600f
+
+        /** 확정 전 레이아웃에서 셋째 문단(한 줄 "마바") 글자 안의 페이지-local 점(px) — 앞 두 문단이 줄 간격 1.0 일 때. */
+        private const val THIRD_LINE_X = 20f
+        private const val THIRD_LINE_Y = 70f
+
+        /** 60 mm (EMU) — 1 mm = 36,000 EMU. */
+        private const val TOP_MARGIN_60_MM_EMU = 2_160_000L
     }
 }

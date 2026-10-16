@@ -224,7 +224,7 @@ class EditorEngineImplKeyMoveObservabilityTest {
         assertThat(hitLogger.debugs).hasSize(1)
         assertThat(hitLogger.debugs.single().message).isEqualTo(
             "CursorAtPoint page=${pageId.raw.take(8)} pt=(1000,10000) " +
-                "to=(p=${para.id.raw.take(8)},off=1,aff=Downstream) line=0 engine=${identityHex(layoutEngine)}"
+                "to=(p=${para.id.raw.take(8)},off=1,aff=Downstream) line=0 basis=none engine=${identityHex(layoutEngine)}"
         )
 
         val missLogger = RecordingLogger()
@@ -241,7 +241,7 @@ class EditorEngineImplKeyMoveObservabilityTest {
         assertThat(missLogger.debugs).hasSize(1)
         assertThat(missLogger.debugs.single().message).isEqualTo(
             "CursorAtPoint page=${pageId.raw.take(8)} pt=(500000,10000) " +
-                "to=null engine=${identityHex(layoutEngine)}"
+                "to=null basis=none engine=${identityHex(layoutEngine)}"
         )
     }
 

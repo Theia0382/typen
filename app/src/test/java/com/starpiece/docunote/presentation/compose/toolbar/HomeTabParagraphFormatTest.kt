@@ -377,6 +377,20 @@ class HomeTabParagraphFormatTest : BaseTest() {
     }
 
     @Test
+    fun `a committed field returns to the outside value when the value it shows stays the same`() {
+        // 바깥 값이 1.0 그대로인 호스트 — 확정 직후 커서가 같은 값(1.0)의 다른 문단으로 옮겨진 경우와 같다
+        setHomeTab(lineSpacing = 1.0f)
+        val field = composeRule.onNodeWithTag(LineSpacingFieldTags.FIELD)
+        field.performClick()
+        field.performTextReplacement("2.5")
+        field.performImeAction()
+        composeRule.waitForIdle()
+
+        assertThat(lineSpacings).containsExactly(2.5f)
+        assertWithMessage("확정 뒤 바깥 값이 1.0 그대로면 칸이 \"1\" 로 돌아와야 한다").that(fieldText()).isEqualTo("1")
+    }
+
+    @Test
     fun `an unedited field follows an outside value change`() {
         setStatefulHomeTab(initial = 1.0f)
 

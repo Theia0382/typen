@@ -14,6 +14,7 @@ import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.EditorResult
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
+import com.starpiece.docunote.domain.editor.LayoutBasis
 import com.starpiece.docunote.domain.editor.PageTextSelection
 import com.starpiece.docunote.domain.editor.SELECT_WORD_AT_UNRESOLVABLE_REASON
 import com.starpiece.docunote.domain.editor.Selection
@@ -56,6 +57,10 @@ internal class SelectionEditing(
      * [ExecutionOutcome.WordAbsentCaretPlaced], 그 외(`Sentence`/`Paragraph`)면
      * [ExecutionOutcome.TextUnitSelected] / [ExecutionOutcome.TextUnitAbsentCaretPlaced] 로
      * 갈린다(어휘 보존, ADR-0116).
+     *
+     * [basis] 가 있으면 지점을 그 문서(조작 때 화면에 그려져 있던 문서)의 레이아웃으로 해석하고, 글자 box · 범위 판정도
+     * 그 해석 문서로 한다 — 해석 규칙은 [resolveTextHit] 하나. 결과 선택은 지금 [document] 에 둔다(해석 문서와 지금
+     * 문서에서 그 문단의 글자가 같으므로 범위가 같은 글자를 가리킨다).
      */
     fun selectTextUnit(
         document: Document,
@@ -63,16 +68,25 @@ internal class SelectionEditing(
         selection: Selection,
         pageId: PageId,
         pointPageLocal: PointEMU,
-        unit: TextSelectionUnit
+        unit: TextSelectionUnit,
+        basis: LayoutBasis? = null
     ): EditorResult {
-        val hit = layoutEngine().hitTestText(document, pageId, pointPageLocal)
+        val resolution = resolveTextHit(layoutEngine(), document, basis, pageId, pointPageLocal)
+        val hitDocument = resolution.document
+        logger.debug(
+            EDITOR_ENGINE_LOG_TAG,
+            "TextUnitAtPoint page=${pageId.raw.take(8)} pt=(${pointPageLocal.x},${pointPageLocal.y}) unit=$unit " +
+                "hit=${resolution.hit?.let { "(p=${it.paragraphId.raw.take(8)},off=${it.charOffset})" } ?: "null"} " +
+                "basis=${resolution.kind.name.lowercase()}"
+        )
+        val hit = resolution.hit
             ?: return noOpResult(
                 document = document,
                 cursor = cursor,
                 selection = selection,
                 reason = SELECT_WORD_AT_UNRESOLVABLE_REASON
             )
-        val paragraph = document.findParagraph(hit.paragraphId)
+        val paragraph = hitDocument.findParagraph(hit.paragraphId)
             ?: return noOpResult(
                 document = document,
                 cursor = cursor,
@@ -80,7 +94,7 @@ internal class SelectionEditing(
                 reason = SELECT_WORD_AT_UNRESOLVABLE_REASON
             )
         val hitCursor = Cursor(hit.paragraphId, hit.charOffset, hit.affinity)
-        val onGlyph = isPointOnGlyphAt(document, pageId, hit, pointPageLocal)
+        val onGlyph = isPointOnGlyphAt(hitDocument, pageId, hit, pointPageLocal)
         val range = if (onGlyph) {
             when (unit) {
                 TextSelectionUnit.Word ->

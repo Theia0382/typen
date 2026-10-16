@@ -23,8 +23,14 @@ sealed interface CursorTarget {
      *
      * @property pageId 좌표의 owner [PageId] (PermanentPage 또는 EphemeralPage).
      * @property pointPageLocal Page-local EMU 좌표 (Page 좌상단 = `(0, 0)`).
+     * @property basis 좌표를 해석할 문서 — 조작 때 화면에 그려져 있던 문서. `null` 이면 지금 문서로 해석한다
+     *   ([LayoutBasis] — 해석 규칙은 엔진 `resolveTextHit` 하나).
      */
-    data class Coordinate(val pageId: PageId, val pointPageLocal: PointEMU) : CursorTarget
+    data class Coordinate(
+        val pageId: PageId,
+        val pointPageLocal: PointEMU,
+        val basis: LayoutBasis? = null
+    ) : CursorTarget
 
     /**
      * 키보드 방향 키 기반 목표 위치.
