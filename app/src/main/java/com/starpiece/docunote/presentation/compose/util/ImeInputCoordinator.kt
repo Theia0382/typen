@@ -66,8 +66,9 @@ import com.starpiece.docunote.presentation.logging.AndroidLogger
  * [onImeValueChange] 에서 기대 에코 토큰이 무장된 상태로 그와 다른 값이 도착하면(억제되지 않고
  * 그대로 진행) 경고를 남기고, 판정이 값을 거부하면(`Reject`) 사유·구간 길이와 함께 경고를
  * 남긴다 — 실기기에서 예측 후보 표시 등으로 판정이 어긋나는 경계 상황을 구분해 관측하기
- * 위함이다. 사용자 입력 텍스트 원문은 로그에 싣지 않고 길이·구간·판정 결과 문자열만 남긴다 —
- * 값 판정은 실기기 로그가 소유하고, release 빌드에는 채록 비용이 남지 않는다.
+ * 위함이다. 두 경고는 `BuildConfig.DEBUG` 게이트 밖에 있어 비디버그 빌드에서도 나간다. 사용자 입력
+ * 텍스트 원문은 로그에 싣지 않고 길이·구간·판정 결과 문자열만 남긴다 — 값 판정은 실기기 로그가
+ * 소유하고, 게이트 안 채록의 비용은 release 빌드에 남지 않는다.
  *
  * @property bufferValue invisible BasicTextField 의 value 바인딩 대상.
  */

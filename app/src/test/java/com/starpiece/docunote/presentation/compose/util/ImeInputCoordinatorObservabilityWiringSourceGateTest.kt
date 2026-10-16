@@ -17,14 +17,14 @@ import java.io.File
  * `ShadowLog` 로 값을 재는 안은 결선 replica 에 가까워 채택하지 않았다 — 값 판정은 실기기
  * 로그가 소유한다. 이 게이트는 네 좌석이 실존하고 각 로그 문장이 `BuildConfig.DEBUG` 게이트
  * 안에 있으며, 원래 상태 변이 호출(`updateBuffer`/`notifyComposing`/조합 구간 서식 명령 `dispatch`)과
- * 기대 에코 상태 대입이
+ * 기대 에코 상태 대입, 에코 불일치 · 값 거부 두 경고가
  * 그 게이트 **밖**에 남아 있는가만 잰다 — denylist 가 아니라 구조적 형태 매칭이므로 **약한
  * 증거**다.
  *
  * # 오라클 성격
  *
  * "좌석이 실존하고 DEBUG 게이트·태그·필드를 갖췄으며, 원래 상태 변이 호출과 기대 에코 상태
- * 대입이 게이트 밖에 남아 있는가" 만 재고 값·동작은 재지 않는다.
+ * 대입 · 두 경고가 게이트 밖에 남아 있는가" 만 재고 값·동작은 재지 않는다.
  *
  * # 게이트 종료 판정 — 중괄호 깊이 계수
  *
@@ -309,8 +309,8 @@ class ImeInputCoordinatorObservabilityWiringSourceGateTest {
 
     /**
      * OG-6 — `Reject` 분기의 `IME value rejected:` 경고와 토큰 무장 상태 에코 불일치 분기의
-     * `Expected echo mismatch:` 경고 두 `AndroidLogger.warning` 이 실제로 결선돼 있다 — 디버그 게이트 없이 두어
-     * 비디버그 빌드에서도 나간다. 두 warning 은 재발 방지의 유일한 관측 채널이며 회귀 시 조용히 사라지므로 소스 게이트가 필요하다(§2.8 (vi)).
+     * `Expected echo mismatch:` 경고 두 `AndroidLogger.warning` 이 실제로 결선돼 있고, 어느 `BuildConfig.DEBUG` 게이트
+     * 안에도 없어 비디버그 빌드에서도 나간다. 두 warning 은 재발 방지의 유일한 관측 채널이며 회귀 시 조용히 사라지므로 소스 게이트가 필요하다(§2.8 (vi)).
      */
     @Test
     fun warningsAreWiredForRejectAndEchoMismatch() {
@@ -331,6 +331,20 @@ class ImeInputCoordinatorObservabilityWiringSourceGateTest {
             .containsMatch(
                 """AndroidLogger\.warning\(\s*TAG,\s*"Expected echo mismatch:[\s\S]{0,50}?expectedLen="""
             )
+
+        val gateSpans = allDebugGateSpans(source)
+        val gatedWarnings = listOf("IME value rejected:", "Expected echo mismatch:").filter { message ->
+            val index = source.indexOf("\"$message")
+            val insideBlockGate = gateSpans.any { (start, end) -> index in start..end }
+            val braceLessGate = Regex(
+                """if\s*\(\s*BuildConfig\.DEBUG\b[^)]*\)\s*AndroidLogger\.warning\(\s*TAG,\s*"${Regex.escape(message)}"""
+            ).containsMatchIn(source)
+            insideBlockGate || braceLessGate
+        }
+        assertWithMessage(
+            "ImeInputCoordinator 소스에서 BuildConfig.DEBUG 게이트(블록 · 중괄호 없는 한 문장) 안에 있는 경고 —" +
+                " 경고는 출력 판정이 수준으로 정하므로 비디버그 빌드에서도 나가야 한다"
+        ).that(gatedWarnings).isEmpty()
     }
 
     /**

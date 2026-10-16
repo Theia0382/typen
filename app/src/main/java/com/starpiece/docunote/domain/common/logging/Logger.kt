@@ -5,7 +5,7 @@ package com.starpiece.docunote.domain.common.logging
  *
  * domain · data · application 의 로그 발신자는 이 포트를 생성자로 받아 로그를 남기고,
  * `android.util.Log` 를 직접 부르지 않는다. presentation 은 포트의 Android 구현 객체
- * (`presentation/logging/AndroidLogger`)를 직접 부른다 — 앱의 로그는 모두 그 객체 하나를 지난다.
+ * (`presentation/logging/AndroidLogger`)를 직접 부른다 — 앱 코드가 남기는 로그는 모두 그 객체 하나를 지난다.
  * 빌드별로 어느 수준을 내보낼지는 그 구현의 출력 판정 한 곳이 정한다. 그래서 발신자는 수준만 고르고
  * 빌드를 묻지 않는다.
  *

@@ -13,8 +13,8 @@ import java.io.File
  * 형태로 막는다:
  *
  * 1. `android.util.Log` 를 import(별칭 · 와일드카드 포함)하거나 완전한 이름으로 부르는 파일은 `AndroidLogger.kt` 하나다
- * 2. 표준 출력(`println` · `System.out` · `System.err` · `printStackTrace`)을 쓰는 곳이 없다 — Android 에서 표준 출력은
- *    빌드와 무관하게 logcat 으로 가므로 출력 판정을 우회한다
+ * 2. 표준 출력(`print` · `println` · `System.out` · `System.err` · `printStackTrace`)과 `java.util.logging` 을 쓰는 곳이
+ *    없다 — Android 에서 둘은 빌드와 무관하게 logcat 으로 가므로 출력 판정을 우회한다
  * 3. domain · data · application 은 presentation 을 참조하지 않는다 — 세 계층은 Android 구현 객체를 직접 부르지 않고
  *    생성자로 받은 로깅 포트로만 로그를 남긴다
  *
@@ -43,11 +43,12 @@ class PlatformLogConfinementSourceGateTest {
     }
 
     @Test
-    fun `표준 출력으로 출력 판정을 우회하는 곳이 없다`() {
+    fun `표준 출력이나 java util logging 으로 출력 판정을 우회하는 곳이 없다`() {
         val violations = sources.flatMap { (path, code) ->
-            STANDARD_OUTPUT.findAll(code).map { "$path: ${it.value}" }.toList()
+            BYPASS_OUTPUT.findAll(code).map { "$path: ${it.value}" }.toList()
         }
-        assertWithMessage("println · System.out · System.err · printStackTrace 사용").that(violations).isEmpty()
+        assertWithMessage("print · println · System.out · System.err · printStackTrace · java.util.logging 사용")
+            .that(violations).isEmpty()
     }
 
     @Test
@@ -71,10 +72,14 @@ class PlatformLogConfinementSourceGateTest {
         assertThat(PLATFORM_LOG_REFERENCE.containsMatchIn("import android.util.LogPrinter\n")).isFalse()
         assertThat(PLATFORM_LOG_REFERENCE.containsMatchIn(stripKotlinComments("/** [android.util.Log] */ val x = 1"))).isFalse()
 
-        assertThat(STANDARD_OUTPUT.containsMatchIn("println(\"x\")")).isTrue()
-        assertThat(STANDARD_OUTPUT.containsMatchIn("System.err.write(1)")).isTrue()
-        assertThat(STANDARD_OUTPUT.containsMatchIn("e.printStackTrace()")).isTrue()
-        assertThat(STANDARD_OUTPUT.containsMatchIn("val printlnCount = 1")).isFalse()
+        assertThat(BYPASS_OUTPUT.containsMatchIn("println(\"x\")")).isTrue()
+        assertThat(BYPASS_OUTPUT.containsMatchIn("print(\"x\")")).isTrue()
+        assertThat(BYPASS_OUTPUT.containsMatchIn("kotlin.io.println(\"x\")")).isTrue()
+        assertThat(BYPASS_OUTPUT.containsMatchIn("System.err.write(1)")).isTrue()
+        assertThat(BYPASS_OUTPUT.containsMatchIn("e.printStackTrace()")).isTrue()
+        assertThat(BYPASS_OUTPUT.containsMatchIn("import java.util.logging.Logger\n")).isTrue()
+        assertThat(BYPASS_OUTPUT.containsMatchIn("val printlnCount = 1")).isFalse()
+        assertThat(BYPASS_OUTPUT.containsMatchIn("writer.println(line)")).isFalse()
 
         assertThat(PRESENTATION_REFERENCE.containsMatchIn("import com.starpiece.docunote.presentation.logging.AndroidLogger\n"))
             .isTrue()
@@ -91,7 +96,10 @@ class PlatformLogConfinementSourceGateTest {
 
         /** `android.util.Log` import(별칭 포함) · `android.util` 와일드카드 import · 완전한 이름 참조. */
         val PLATFORM_LOG_REFERENCE = Regex("""(?m)^import\s+android\.util\.(?:Log\b|\*)|\bandroid\.util\.Log\b""")
-        val STANDARD_OUTPUT = Regex("""\bprintln\(|\bSystem\.(?:out|err)\b|\.printStackTrace\(""")
+
+        /** 표준 출력(`print` · `println` — 최상위 함수 이름 · 완전한 이름, `System.out` · `System.err`, `printStackTrace`)과 `java.util.logging`. */
+        val BYPASS_OUTPUT =
+            Regex("""(?<![\w.])(?:kotlin\.io\.)?print(?:ln)?\(|\bSystem\.(?:out|err)\b|\.printStackTrace\(|\bjava\.util\.logging\b""")
         val PRESENTATION_REFERENCE = Regex("""\bcom\.starpiece\.docunote\.presentation\.""")
     }
 }

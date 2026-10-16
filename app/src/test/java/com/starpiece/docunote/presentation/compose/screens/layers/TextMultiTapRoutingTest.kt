@@ -60,7 +60,7 @@ import org.junit.runner.RunWith
  *
  * # pre-fix RED
  *
- * `TextMultiTap` 분기가 `Log.w` 만 남기는 defensive no-op placeholder 이고 `nextTapCount` 가
+ * `TextMultiTap` 분기가 경고 로그만 남기는 defensive no-op placeholder 이고 `nextTapCount` 가
  * 결선되지 않아 `GestureContext.tapCount` 가 항상 기본값 1 로 baking 되는 구현에서는 그 상태에서
  * 두 번째 tap 도 `ctx.tapCount == 1` 이라 엔진이 `TextMultiTap` 대신 `TextTap` 을 냈고,
  * `dispatch(MoveCursor)` 만 두 차례 관측되어 `verify(exactly = 1) { dispatch(SelectTextUnitAt(...)) }`
