@@ -55,7 +55,7 @@ class LoggerWiringSourceGateTest {
     }
 
     @Test
-    fun `포함 - 포트를 받는 data · application 클래스가 집합에 모두 든다`() {
+    fun `포함 - data 저장소 · 직렬화기 · 파일 연산과 손글씨 · 도형 · 이미지 ViewModel 이 집합에 든다`() {
         assertWithMessage("생성자에 logger: Logger = NoOpLogger 를 가진 클래스 집합")
             .that(loggerDefaultClasses)
             .containsAtLeast(
