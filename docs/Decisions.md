@@ -567,7 +567,7 @@ Spec 이 있는 모듈은 그 Spec 의 "관련 ADR" 절이 모듈별 결정 목�
 | 번호 | 제목 | 상태 | 결정일 | 소속 |
 |---|---|---|---|---|
 | [ADR-0014](/Decisions/ADR-0014-제스처엔진presentation귀속) | 제스처 엔진 presentation 귀속 (판정 / 라우팅 / 실행 3단 분리) | Accepted | 2026-06-01 | 주 |
-| [ADR-0024](/Decisions/ADR-0024-gesture경로document신선도의provider승격) | gesture 경로 document 신선도의 provider 승격 | Accepted | 2026-08-14 | 주 |
+| [ADR-0024](/Decisions/ADR-0024-gesture경로document신선도의provider승격) | gesture 경로 document 신선도의 provider 승격 | Accepted · 부분 대체 → [ADR-0273](/Decisions/ADR-0273-칸확정뒤텍스트좌표조작은화면에그려진확정전레이아웃으로위치를해석한다) | 2026-08-14 | 주 |
 | [ADR-0174](/Decisions/ADR-0174-시스템터치취소의진행조작비확정과소비표지단일판별) | 시스템 터치 취소는 진행 중 조작을 확정하지 않는다 | Accepted | 2026-10-01 | 주 |
 | [ADR-0207](/Decisions/ADR-0207-다중포인터판정의Touch포인터수기준) | 다중 포인터 판정은 눌린 Touch 포인터 수로 센다 | Accepted | 2026-10-08 | 주 |
 | [ADR-0208](/Decisions/ADR-0208-그리기경로와조기종결뒤남은포인터의엔진승격양보) | 그리기 경로와 조기 종결 뒤 남은 포인터의 엔진 승격 양보 | Accepted · 부분 대체 → [ADR-0214](/Decisions/ADR-0214-손가락펜손가락의시간거리의도판정) | 2026-10-08 | 주 |
@@ -706,7 +706,7 @@ Spec 이 있는 모듈은 그 Spec 의 "관련 ADR" 절이 모듈별 결정 목�
 | [ADR-0021](/Decisions/ADR-0021-색상선택표면하이브리드형식) | 색상 선택 표면의 하이브리드 형식 (인라인 프리셋 + 팝업 전체 팔레트 + 임의 색 허용) | Accepted · 부분 대체 → [ADR-0109](/Decisions/ADR-0109-소프트키보드하강의세션즉시종료와서식표면IME중립화) | 2026-08-10 | 색상 팔레트 | 실질 대안 3개(형식) + 되돌리기 비쌈(6표면·회귀 가드·미러 자산 동시 이동) + 6개월 뒤 이유를 묻게 될 UX 구조 결정 |
 | [ADR-0022](/Decisions/ADR-0022-Editor기본focus재획득의편집형양보조건화) | Editor 기본 focus 재획득의 편집형 양보 조건화 | Accepted · 부분 대체 → [ADR-0153](/Decisions/ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회) | 2026-08-11 | focus · 편집형 필드 | 실질 대안 3개(조건화 / 별도 window 분리 / focus 경계 재편) + 인코딩 축 2개 + 모듈 횡단 규약(focus 소유·키 라우팅 전제) + 선행 소유자 결정(DOCUNOTE-208, 원장 미등재)의 부분 조정 추적성 |
 | [ADR-0023](/Decisions/ADR-0023-오버플로cover불변식합집합모델확정) | 오버플로 페이지 cover 불변식의 합집합 모델 확정 | Accepted | 2026-08-14 | 페이지 구조 · 오버플로 | 실질 대안 3개(검증기 정합화 / 표시 경계 모델 승격 / 자동 생성 개조) + 모듈 횡단 규약(5개 게이트가 공유하는 cover 모델) + 되돌리기 비쌈(wire·렌더 파이프라인 파급) + 오구현이 실제 데이터 유실로 발현 |
-| [ADR-0024](/Decisions/ADR-0024-gesture경로document신선도의provider승격) | gesture 경로 document 신선도의 provider 승격 | Accepted | 2026-08-14 | 입력 제스처 공통 | 실질 대안 3개(소비점 한정 유지 / 제스처 단위 스냅샷 / 전면 provider 승격) + 모듈 횡단 규약(제스처 계층 전체의 신선도 계약 + backing source 필수 조건) + 선행 미채택 판단(DOCUNOTE-213, 좌표 사상 한정)의 전제가 실증 결함으로 무너져 확대 재결정 |
+| [ADR-0024](/Decisions/ADR-0024-gesture경로document신선도의provider승격) | gesture 경로 document 신선도의 provider 승격 | Accepted · 부분 대체 → [ADR-0273](/Decisions/ADR-0273-칸확정뒤텍스트좌표조작은화면에그려진확정전레이아웃으로위치를해석한다) | 2026-08-14 | 입력 제스처 공통 | 실질 대안 3개(소비점 한정 유지 / 제스처 단위 스냅샷 / 전면 provider 승격) + 모듈 횡단 규약(제스처 계층 전체의 신선도 계약 + backing source 필수 조건) + 선행 미채택 판단(DOCUNOTE-213, 좌표 사상 한정)의 전제가 실증 결함으로 무너져 확대 재결정 |
 | [ADR-0025](/Decisions/ADR-0025-오버플로자식EphemeralPage식별자의reflow간안정성) | 오버플로 자식 EphemeralPage 식별자의 reflow 간 안정성 (순번 재사용) | Accepted | 2026-08-17 | 페이지 구조 · 오버플로 | 실질 대안 2개(도메인 안정화 / presentation 복합 키 흡수) + 모듈 횡단 규약(사이드바 채널·커서·점프 요청이 공유하는 식별자 어휘의 수명) + 되돌리기 비쌈(`.dnote` 저장본에 식별자 계열이 고착) + 폐기 예정 식별자 재사용 허용은 6개월 뒤 이유를 묻게 될 규정 |
 | [ADR-0026](/Decisions/ADR-0026-캔버스콘텐츠의viewport경계클리핑소유) | viewport 경계 clip 의 Editor 합성층 소유 (캔버스 콘텐츠는 viewport rect 를 넘지 않는다) | Accepted | 2026-08-18 | 렌더링 층, 뷰포트 · 화면 배치 | 실질 대안 3개(Editor 합성층 소유 / Renderer 층 분배 / 호출부 주입) + 모듈 횡단 규약(렌더 경계·팝업 clamp 경계·viewport 크기 SSoT 가 공유하는 rect + hit-test 게이트 파급) + 6개월 뒤 이유를 묻게 될 결정("자연 clip" 오인 전제로 동일 지식이 이미 한 번 소실된 전례) |
 | [ADR-0027](/Decisions/ADR-0027-caret점멸이산토글구동채택) | caret 점멸의 이산 토글 구동 채택 (연속 크로스페이드 폐기) | Accepted | 2026-08-18 | 렌더링 층, 커서 | 실질 대안 4개 + UX 정책(플랫폼 표준 점멸 회귀) + 유휴 성능 계약과 결착 — 6개월 뒤 이유를 묻게 될 결정 |
