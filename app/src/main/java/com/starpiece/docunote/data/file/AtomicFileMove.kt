@@ -26,7 +26,7 @@ private const val TAG = "AtomicFileMove"
  * # 소비자
  *
  * [LocalFileManager] 의 `writeAtomic`(문서 본문 .dnote) 과
- * [com.starpiece.docunote.data.library.LocalLibraryRepository] 의 썸네일 webp 교체가 공유한다 —
+ * [com.starpiece.docunote.data.library.thumbnail.LibraryThumbnailLifecycle] 의 썸네일 webp 교체가 공유한다 —
  * 폴백 정책이 바뀌면 이 한 곳만 고치면 된다.
  *
  * @param src 교체에 쓸 원본 (일반적으로 tmp 스테이징 파일)
