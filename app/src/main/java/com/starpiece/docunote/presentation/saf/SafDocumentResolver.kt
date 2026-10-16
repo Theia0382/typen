@@ -3,7 +3,7 @@ package com.starpiece.docunote.presentation.saf
 import android.content.ContentResolver
 import android.net.Uri
 import android.provider.DocumentsContract
-import android.util.Log
+import com.starpiece.docunote.presentation.logging.AndroidLogger
 import com.starpiece.docunote.presentation.util.openExportOutputStream
 import com.starpiece.docunote.presentation.util.queryDisplayName
 import com.starpiece.docunote.presentation.util.querySize
@@ -54,7 +54,7 @@ class AndroidSafDocumentResolver(private val resolver: ContentResolver) : SafDoc
     override fun deleteDocument(uri: Uri): Boolean = try {
         DocumentsContract.deleteDocument(resolver, uri)
     } catch (e: Exception) {
-        Log.w(TAG, "Failed to delete document: $uri", e)
+        AndroidLogger.warning(TAG, "Failed to delete document: $uri", e)
         false
     }
 

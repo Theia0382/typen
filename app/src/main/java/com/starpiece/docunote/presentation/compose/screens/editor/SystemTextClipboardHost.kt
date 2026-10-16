@@ -5,12 +5,12 @@ import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
-import android.util.Log
 import android.widget.Toast
 import androidx.annotation.VisibleForTesting
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.presentation.logging.AndroidLogger
 import com.starpiece.docunote.presentation.util.normalizeClipboardLineBreaks
 
 /**
@@ -52,7 +52,7 @@ internal class SystemTextClipboardHost(private val context: Context) : TextClipb
             clipboardManager().setPrimaryClip(ClipData.newPlainText("Docunote", text))
             true
         } catch (e: RuntimeException) {
-            Log.w(TAG, "clipboard write failed", e)
+            AndroidLogger.warning(TAG, "clipboard write failed", e)
             false
         }
     }
@@ -77,7 +77,7 @@ internal class SystemTextClipboardHost(private val context: Context) : TextClipb
             Toast.makeText(context, "잘라내기 완료", Toast.LENGTH_SHORT).show()
         }
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "Text cut to clipboard: len=${text.length}")
+            AndroidLogger.debug(TAG, "Text cut to clipboard: len=${text.length}")
         }
     }
 
@@ -95,7 +95,7 @@ internal class SystemTextClipboardHost(private val context: Context) : TextClipb
             Toast.makeText(context, "복사 완료", Toast.LENGTH_SHORT).show()
         }
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "Text copied to clipboard: len=${text.length}")
+            AndroidLogger.debug(TAG, "Text copied to clipboard: len=${text.length}")
         }
     }
 
@@ -113,7 +113,7 @@ internal class SystemTextClipboardHost(private val context: Context) : TextClipb
                 val normalized = normalizeClipboardLineBreaks(text)
                 editorViewModel.dispatch(EditorCommand.InsertText(normalized))
                 if (BuildConfig.DEBUG) {
-                    Log.d(
+                    AndroidLogger.debug(
                         TAG,
                         "Text pasted from clipboard: rawLen=${text.length} " +
                             "normalizedLen=${normalized.length} lineBreaksNormalized=${normalized != text}",
@@ -130,7 +130,7 @@ internal class SystemTextClipboardHost(private val context: Context) : TextClipb
     override fun delete(editorViewModel: EditorViewModel) {
         editorViewModel.dispatch(EditorCommand.DeleteSelection)
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "Selection deleted via EditorCommand.DeleteSelection")
+            AndroidLogger.debug(TAG, "Selection deleted via EditorCommand.DeleteSelection")
         }
     }
 

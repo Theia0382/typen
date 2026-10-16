@@ -1,13 +1,13 @@
 package com.starpiece.docunote.presentation.image.lod
 
 import android.graphics.Bitmap
-import android.util.Log
 import com.starpiece.docunote.domain.document.body.ImageLod
 import com.starpiece.docunote.domain.document.body.ImageLodEncoder
 import com.starpiece.docunote.domain.document.body.MediaBody
 import com.starpiece.docunote.domain.image.model.MediaBytes
 import com.starpiece.docunote.presentation.image.cache.DownscaleDecoder
 import com.starpiece.docunote.presentation.image.cache.ImageDecodeOutOfMemoryException
+import com.starpiece.docunote.presentation.logging.AndroidLogger
 import java.io.ByteArrayOutputStream
 
 /**
@@ -33,12 +33,12 @@ class BitmapImageLodEncoder : ImageLodEncoder {
         return try {
             val out = ByteArrayOutputStream()
             if (!bitmap.compress(Bitmap.CompressFormat.WEBP_LOSSY, WEBP_QUALITY, out)) {
-                Log.w(TAG, "encode: compress returned false (${bitmap.width}x${bitmap.height})")
+                AndroidLogger.warning(TAG, "encode: compress returned false (${bitmap.width}x${bitmap.height})")
                 return ImageLod.Undecodable
             }
             ImageLod.Encoded(MediaBytes(out.toByteArray()), bitmap.width, bitmap.height)
         } catch (e: OutOfMemoryError) {
-            Log.e(TAG, "encode: Out of memory encoding LOD", e)
+            AndroidLogger.error(TAG, "encode: Out of memory encoding LOD", e)
             ImageLod.Undecodable
         } finally {
             bitmap.recycle()

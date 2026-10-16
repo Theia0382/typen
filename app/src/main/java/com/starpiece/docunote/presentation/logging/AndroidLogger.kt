@@ -43,8 +43,9 @@ internal class PlatformLogSink(debugBuild: Boolean) : Logger {
         if (Log.VERBOSE >= minimum) Log.v(tag, message)
     }
 
-    override fun debug(tag: String, message: String) {
-        if (Log.DEBUG >= minimum) Log.d(tag, message)
+    override fun debug(tag: String, message: String, throwable: Throwable?) {
+        if (Log.DEBUG < minimum) return
+        if (throwable != null) Log.d(tag, message, throwable) else Log.d(tag, message)
     }
 
     override fun info(tag: String, message: String) {

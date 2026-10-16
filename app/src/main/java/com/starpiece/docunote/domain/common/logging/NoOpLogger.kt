@@ -17,7 +17,7 @@ object NoOpLogger : Logger {
     /**
      * Debug log - no operation.
      */
-    override fun debug(tag: String, message: String) {}
+    override fun debug(tag: String, message: String, throwable: Throwable?) {}
 
     /**
      * Info log - no operation.

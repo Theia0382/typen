@@ -1203,7 +1203,7 @@ internal class RecordingLogger : Logger {
 
     override fun verbose(tag: String, message: String) {}
 
-    override fun debug(tag: String, message: String) {
+    override fun debug(tag: String, message: String, throwable: Throwable?) {
         debugs += DebugCall(tag, message)
     }
 

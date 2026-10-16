@@ -1,6 +1,5 @@
 package com.starpiece.docunote.presentation.compose.screens.editor
 
-import android.util.Log
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.application.viewmodel.DeletePageTarget
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
@@ -33,6 +32,7 @@ import com.starpiece.docunote.presentation.compose.toolbar.resolvePenConfigChang
 import com.starpiece.docunote.presentation.compose.util.ImeInputCoordinator
 import com.starpiece.docunote.presentation.compose.util.applyToolbarTextFormat
 import com.starpiece.docunote.presentation.input.InputMode
+import com.starpiece.docunote.presentation.logging.AndroidLogger
 
 /**
  * 텍스트 클립보드 동작 — 편집 진입 호스트가 클립보드 host 에 결선해 화면에 내린 콜백 묶음(UI 조립 Spec §4.5).
@@ -118,7 +118,7 @@ internal class EditorCommandHub(
         toolState.penConfig = resolvedConfig
         toolState.penToolMemory = updatedMemory
         if (BuildConfig.DEBUG) {
-            Log.d(
+            AndroidLogger.debug(
                 EDITOR_SCREEN_LOG_TAG,
                 "PenConfig changed: " +
                     "penType=${resolvedConfig.penType}, color=${resolvedConfig.color}, " +
@@ -135,7 +135,7 @@ internal class EditorCommandHub(
     fun onFingerAsPenEnabledChanged(enabled: Boolean, placementActive: Boolean) {
         if (placementActive) imageViewModel.cancelPlacement()
         if (BuildConfig.DEBUG) {
-            Log.d(
+            AndroidLogger.debug(
                 EDITOR_SCREEN_LOG_TAG,
                 "fingerAsPenEnabled toggled: " +
                     "old=${toolState.fingerAsPenEnabled} → new=$enabled"
@@ -164,7 +164,7 @@ internal class EditorCommandHub(
             //   있다. INSERT 탭의 도구 강조는 입력 모드 전이로 함께 풀린다.
             toolState.inputMode = InputMode.TextInput
             if (BuildConfig.DEBUG) {
-                Log.d(
+                AndroidLogger.debug(
                     EDITOR_SCREEN_LOG_TAG,
                     "ShapeType re-selected: $shapeType, " +
                         "InputMode → TextInput (toggle off)"
@@ -175,7 +175,7 @@ internal class EditorCommandHub(
             toolState.inputMode = InputMode.ShapeDrawing
             imeSession.deactivate(ImeSessionTrigger.SHAPE_TOOL)
             if (BuildConfig.DEBUG) {
-                Log.d(
+                AndroidLogger.debug(
                     EDITOR_SCREEN_LOG_TAG,
                     "ShapeType changed: $shapeType, " +
                         "InputMode → ShapeDrawing"
@@ -197,7 +197,7 @@ internal class EditorCommandHub(
             ShapeStyleTarget.NEXT_DRAW -> shapeViewModel.setStyle(shapeStyle)
         }
         if (BuildConfig.DEBUG) {
-            Log.d(
+            AndroidLogger.debug(
                 EDITOR_SCREEN_LOG_TAG,
                 "ShapeStyle changed: target=$target, " +
                     "lineColor=${shapeStyle.lineStyle.color}, " +
@@ -219,7 +219,7 @@ internal class EditorCommandHub(
             ImageStyleTarget.NONE -> Unit
         }
         if (BuildConfig.DEBUG) {
-            Log.d(
+            AndroidLogger.debug(
                 EDITOR_SCREEN_LOG_TAG,
                 "ImageStyle changed: target=$target, " +
                     "border=${imageStyle.border}"
@@ -234,7 +234,7 @@ internal class EditorCommandHub(
     fun onPageInsertRequested() {
         editorViewModel.insertNewPageAfterCurrentPage()
         if (BuildConfig.DEBUG) {
-            Log.d(EDITOR_SCREEN_LOG_TAG, "insertNewPageAfterCurrentPage dispatched")
+            AndroidLogger.debug(EDITOR_SCREEN_LOG_TAG, "insertNewPageAfterCurrentPage dispatched")
         }
     }
 
@@ -251,14 +251,14 @@ internal class EditorCommandHub(
         val target = editorViewModel.deletePageTarget.value
         if (target == null) {
             if (BuildConfig.DEBUG) {
-                Log.d(EDITOR_SCREEN_LOG_TAG, "deletePage skipped: highlighted page unresolved")
+                AndroidLogger.debug(EDITOR_SCREEN_LOG_TAG, "deletePage skipped: highlighted page unresolved")
             }
             return null
         }
         if (target.contentEmpty) {
             editorViewModel.deletePage(target.pageId, viewportAnchor()?.copy(text = null))
             if (BuildConfig.DEBUG) {
-                Log.d(EDITOR_SCREEN_LOG_TAG, "deletePage dispatched (empty page, no confirm) page#=${target.pageNumber}")
+                AndroidLogger.debug(EDITOR_SCREEN_LOG_TAG, "deletePage dispatched (empty page, no confirm) page#=${target.pageNumber}")
             }
             return null
         }
@@ -273,7 +273,7 @@ internal class EditorCommandHub(
     fun confirmPageDelete(target: DeletePageTarget, viewportAnchor: () -> ViewportHoldAnchor?) {
         editorViewModel.deletePage(target.pageId, viewportAnchor()?.copy(text = null))
         if (BuildConfig.DEBUG) {
-            Log.d(EDITOR_SCREEN_LOG_TAG, "deletePage dispatched (confirmed via dialog) page#=${target.pageNumber}")
+            AndroidLogger.debug(EDITOR_SCREEN_LOG_TAG, "deletePage dispatched (confirmed via dialog) page#=${target.pageNumber}")
         }
     }
 

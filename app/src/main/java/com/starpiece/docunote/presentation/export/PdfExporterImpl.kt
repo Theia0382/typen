@@ -1,11 +1,11 @@
 package com.starpiece.docunote.presentation.export
 
 import android.graphics.pdf.PdfDocument
-import android.util.Log
 import com.starpiece.docunote.domain.document.body.BodyLookup
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.export.PdfExporter
+import com.starpiece.docunote.presentation.logging.AndroidLogger
 import com.starpiece.docunote.presentation.rendering.ColorSpaceHint
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderTarget
@@ -171,7 +171,7 @@ class PdfExporterImpl(
                 // 3. 호출자 제공 OutputStream 으로 작성
                 pdfDocument.writeTo(output)
 
-                Log.d(TAG, "PDF exported: pages=${stack.document.pages.size}")
+                AndroidLogger.debug(TAG, "PDF exported: pages=${stack.document.pages.size}")
                 Unit
             } finally {
                 pdfDocument.close()

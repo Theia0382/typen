@@ -31,8 +31,9 @@ interface Logger {
      *
      * @param tag Logging tag for categorization and filtering
      * @param message Log message content
+     * @param throwable Optional exception object with stack trace
      */
-    fun debug(tag: String, message: String)
+    fun debug(tag: String, message: String, throwable: Throwable? = null)
 
     /**
      * Log informational message.

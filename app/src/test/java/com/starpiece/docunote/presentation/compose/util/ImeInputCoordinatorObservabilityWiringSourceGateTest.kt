@@ -12,7 +12,7 @@ import java.io.File
  *
  * # 왜 소스 텍스트 게이트인가
  *
- * 네 좌석 모두 `Log.d`/`Log.w` + `BuildConfig.DEBUG` 조합이라 [KeyPathObservabilityWiringSourceGateTest]
+ * 네 좌석 모두 `AndroidLogger.debug` + `BuildConfig.DEBUG` 조합이라 [KeyPathObservabilityWiringSourceGateTest]
  * 선례와 같은 이유로 JVM 단위 테스트가 값을 직접 재지 못한다(Android 프레임워크 의존).
  * `ShadowLog` 로 값을 재는 안은 결선 replica 에 가까워 채택하지 않았다 — 값 판정은 실기기
  * 로그가 소유한다. 이 게이트는 네 좌석이 실존하고 각 로그 문장이 `BuildConfig.DEBUG` 게이트
@@ -51,16 +51,16 @@ class ImeInputCoordinatorObservabilityWiringSourceGateTest {
     /**
      * I1 — `onImeValueChange` 진입에서 `BuildConfig.DEBUG` 게이트 안에 old/new 길이 ·
      * composition · old/new selection · diff 종류·길이 · 판정 결과 필드를 싣는
-     * `Log.d(TAG, "onImeValueChange:` 채록이 있고, 실 `updateBuffer(newValue)`/
+     * `AndroidLogger.debug(TAG, "onImeValueChange:` 채록이 있고, 실 `updateBuffer(newValue)`/
      * `resyncBufferToModel(` 호출은 함수 안의 **모든** `BuildConfig.DEBUG` 게이트(단순 ·
-     * `mismatchesArmedToken` 복합 조건 모두) 밖에 남아 있다 — "첫 게이트 뒤" 만 보면 `Reject`
-     * 분기의 두 번째 게이트(경고 로그) 안으로 상태 변이가 들어가는 회귀를 놓친다.
+     * 복합 조건 모두) 밖에 남아 있다 — "첫 게이트 뒤" 만 보면 그 뒤의 다른 게이트 안으로 상태 변이가
+     * 들어가는 회귀를 놓친다.
      */
     @Test
     fun onImeValueChangeSeatLogsWithinDebugGateAndUpdateBufferStaysOutside() {
         assertWithMessage(
             "ImeInputCoordinator 소스에서 onImeValueChange 안 BuildConfig.DEBUG 게이트 + " +
-                "Log.d(TAG, \"onImeValueChange: ...) 채록에 oldLen/newLen/oldComposition/" +
+                "AndroidLogger.debug(TAG, \"onImeValueChange: ...) 채록에 oldLen/newLen/oldComposition/" +
                 "newComposition/oldSelection/selection/diff/diffLen/verdict 필드가 모두 실려" +
                 " 있는 형태를 찾지 못했다 — IME 값 변경 진입 계측 좌석(I1)이 결선되지 않았다"
         )
@@ -68,7 +68,7 @@ class ImeInputCoordinatorObservabilityWiringSourceGateTest {
             .containsMatch(
                 """fun onImeValueChange\(newValue: TextFieldValue\)[\s\S]{0,400}?""" +
                     """if\s*\(\s*BuildConfig\.DEBUG\s*\)\s*\{[\s\S]{0,200}?""" +
-                    """Log\.d\(\s*TAG,\s*"onImeValueChange:[\s\S]{0,100}?oldLen=""" +
+                    """AndroidLogger\.debug\(\s*TAG,\s*"onImeValueChange:[\s\S]{0,100}?oldLen=""" +
                     """[\s\S]{0,200}?newLen=[\s\S]{0,200}?oldComposition=""" +
                     """[\s\S]{0,200}?newComposition=[\s\S]{0,200}?oldSelection=""" +
                     """[\s\S]{0,200}?selection=[\s\S]{0,200}?diff=""" +
@@ -123,21 +123,21 @@ class ImeInputCoordinatorObservabilityWiringSourceGateTest {
 
     /**
      * I2 — `updateBuffer` composition 전이에서 `BuildConfig.DEBUG` 게이트 안에 전이 방향 ·
-     * 통지 발화 여부를 싣는 `Log.d(TAG, "updateBuffer:` 채록이 있고, 실 `notifyComposing(...)`
+     * 통지 발화 여부를 싣는 `AndroidLogger.debug(TAG, "updateBuffer:` 채록이 있고, 실 `notifyComposing(...)`
      * 호출은 게이트 **밖**에 남아 있다.
      */
     @Test
     fun updateBufferSeatLogsWithinDebugGateAndNotifyComposingStaysOutside() {
         assertWithMessage(
             "ImeInputCoordinator 소스에서 updateBuffer 안 BuildConfig.DEBUG 게이트 + " +
-                "Log.d(TAG, \"updateBuffer: ...) 채록에 transition/notifies 필드가 실려 있는" +
+                "AndroidLogger.debug(TAG, \"updateBuffer: ...) 채록에 transition/notifies 필드가 실려 있는" +
                 " 형태를 찾지 못했다 — composition 전이 계측 좌석(I2)이 결선되지 않았다"
         )
             .that(source)
             .containsMatch(
                 """fun updateBuffer\(newValue: TextFieldValue\)[\s\S]{0,400}?""" +
                     """if\s*\(\s*BuildConfig\.DEBUG\s*\)\s*\{[\s\S]{0,200}?""" +
-                    """Log\.d\(\s*TAG,\s*"updateBuffer:[\s\S]{0,100}?transition=""" +
+                    """AndroidLogger\.debug\(\s*TAG,\s*"updateBuffer:[\s\S]{0,100}?transition=""" +
                     """[\s\S]{0,200}?notifies="""
             )
 
@@ -166,14 +166,14 @@ class ImeInputCoordinatorObservabilityWiringSourceGateTest {
     /**
      * I3 — `finalizeComposingIfActive` / `resetBuffer` 호출 시점에 `BuildConfig.DEBUG` 게이트
      * 안에 buffer 길이·composing 여부(+ staging/무장 판정 결과)를 싣는
-     * `Log.d(TAG, "finalizeComposingIfActive:` / `Log.d(TAG, "resetBuffer:` 채록이 있고, 실
+     * `AndroidLogger.debug(TAG, "finalizeComposingIfActive:` / `AndroidLogger.debug(TAG, "resetBuffer:` 채록이 있고, 실
      * `updateBuffer(` 대입은 각 게이트 **밖**에 남아 있다.
      */
     @Test
     fun finalizeAndResetSeatsLogWithinDebugGateAndUpdateBufferStaysOutside() {
         assertWithMessage(
             "ImeInputCoordinator 소스에서 finalizeComposingIfActive 안 BuildConfig.DEBUG 게이트 " +
-                "+ Log.d(TAG, \"finalizeComposingIfActive: ...) 채록에 bufferLen/composing/staged" +
+                "+ AndroidLogger.debug(TAG, \"finalizeComposingIfActive: ...) 채록에 bufferLen/composing/staged" +
                 " 필드가 실려 있는 형태를 찾지 못했다 — 재시작 조건 계측 좌석(I3 전반)이" +
                 " 결선되지 않았다"
         )
@@ -181,20 +181,20 @@ class ImeInputCoordinatorObservabilityWiringSourceGateTest {
             .containsMatch(
                 """fun finalizeComposingIfActive\(\)[\s\S]{0,400}?""" +
                     """if\s*\(\s*BuildConfig\.DEBUG\s*\)\s*\{[\s\S]{0,200}?""" +
-                    """Log\.d\(\s*TAG,\s*"finalizeComposingIfActive:[\s\S]{0,100}?bufferLen=""" +
+                    """AndroidLogger\.debug\(\s*TAG,\s*"finalizeComposingIfActive:[\s\S]{0,100}?bufferLen=""" +
                     """[\s\S]{0,200}?composing=[\s\S]{0,200}?staged="""
             )
 
         assertWithMessage(
             "ImeInputCoordinator 소스에서 resetBuffer 안 BuildConfig.DEBUG 게이트 + " +
-                "Log.d(TAG, \"resetBuffer: ...) 채록에 bufferLen/composing/clears/arms 필드가" +
+                "AndroidLogger.debug(TAG, \"resetBuffer: ...) 채록에 bufferLen/composing/clears/arms 필드가" +
                 " 실려 있는 형태를 찾지 못했다 — 재시작 조건 계측 좌석(I3 후반)이 결선되지 않았다"
         )
             .that(source)
             .containsMatch(
                 """fun resetBuffer\(\)[\s\S]{0,400}?""" +
                     """if\s*\(\s*BuildConfig\.DEBUG\s*\)\s*\{[\s\S]{0,200}?""" +
-                    """Log\.d\(\s*TAG,\s*"resetBuffer:[\s\S]{0,100}?bufferLen=""" +
+                    """AndroidLogger\.debug\(\s*TAG,\s*"resetBuffer:[\s\S]{0,100}?bufferLen=""" +
                     """[\s\S]{0,200}?composing=[\s\S]{0,200}?clears=[\s\S]{0,200}?arms="""
             )
 
@@ -253,7 +253,7 @@ class ImeInputCoordinatorObservabilityWiringSourceGateTest {
     /**
      * I4 — `applyFormatToComposition` 에서 `BuildConfig.DEBUG` 게이트 안에 적용 여부 · 구간 길이 ·
      * 불성립 사유를 가르는 입력(composition 구간 · buffer 길이 · 기대 상태 어긋남 · 버퍼 tail 불일치)을
-     * 싣는 `Log.d(TAG, "applyFormatToComposition:` 채록이 있고, 실 조합 구간 서식 명령
+     * 싣는 `AndroidLogger.debug(TAG, "applyFormatToComposition:` 채록이 있고, 실 조합 구간 서식 명령
      * `dispatch(EditorCommand.ApplyTextFormatToPrecedingText(` 호출은 함수 안의 모든 게이트 **밖**에
      * 남아 있다 — 게이트 안으로 들어가면 release 빌드에서 조합 중 서식 변경이 조합 구간에 닿지 않는다
      * (재기준선 `expectedModel` 대입은 [echoTokenStateLivesOutsideDebugGate] 가 파일 전체로 잰다).
@@ -262,7 +262,7 @@ class ImeInputCoordinatorObservabilityWiringSourceGateTest {
     fun applyFormatToCompositionSeatLogsWithinDebugGateAndDispatchStaysOutside() {
         assertWithMessage(
             "ImeInputCoordinator 소스에서 applyFormatToComposition 안 BuildConfig.DEBUG 게이트 + " +
-                "Log.d(TAG, \"applyFormatToComposition: ...) 채록에 applies/length/composition/bufferLen/" +
+                "AndroidLogger.debug(TAG, \"applyFormatToComposition: ...) 채록에 applies/length/composition/bufferLen/" +
                 "stale/tailMismatch 필드가 모두 실려 있는 형태를 찾지 못했다 — 조합 구간 서식 적용 계측" +
                 " 좌석(I4)이 결선되지 않았다"
         )
@@ -270,7 +270,7 @@ class ImeInputCoordinatorObservabilityWiringSourceGateTest {
             .containsMatch(
                 """fun applyFormatToComposition\(patch: TextFormatPatch\): Boolean[\s\S]{0,400}?""" +
                     """if\s*\(\s*BuildConfig\.DEBUG\s*\)\s*\{[\s\S]{0,200}?""" +
-                    """Log\.d\(\s*TAG,\s*"applyFormatToComposition:[\s\S]{0,100}?applies=""" +
+                    """AndroidLogger\.debug\(\s*TAG,\s*"applyFormatToComposition:[\s\S]{0,100}?applies=""" +
                     """[\s\S]{0,200}?length=[\s\S]{0,200}?composition=[\s\S]{0,200}?bufferLen=""" +
                     """[\s\S]{0,200}?stale=[\s\S]{0,200}?tailMismatch="""
             )
@@ -309,27 +309,27 @@ class ImeInputCoordinatorObservabilityWiringSourceGateTest {
 
     /**
      * OG-6 — `Reject` 분기의 `IME value rejected:` 경고와 토큰 무장 상태 에코 불일치 분기의
-     * `Expected echo mismatch:` 경고 두 `Log.w` 가 실제로 결선돼 있다. 두 warning 은 재발 방지의
-     * 유일한 관측 채널이며 회귀 시 조용히 사라지므로 소스 게이트가 필요하다(§2.8 (vi)).
+     * `Expected echo mismatch:` 경고 두 `AndroidLogger.warning` 이 실제로 결선돼 있다 — 디버그 게이트 없이 두어
+     * 비디버그 빌드에서도 나간다. 두 warning 은 재발 방지의 유일한 관측 채널이며 회귀 시 조용히 사라지므로 소스 게이트가 필요하다(§2.8 (vi)).
      */
     @Test
     fun warningsAreWiredForRejectAndEchoMismatch() {
         assertWithMessage(
-            "ImeInputCoordinator 소스에서 Log.w(TAG, \"IME value rejected: 경고를 찾지 못했다 —" +
+            "ImeInputCoordinator 소스에서 AndroidLogger.warning(TAG, \"IME value rejected: 경고를 찾지 못했다 —" +
                 " Reject 분기의 유일한 관측 채널이 사라졌다"
         )
             .that(source)
             .containsMatch(
-                """Log\.w\(\s*TAG,\s*"IME value rejected:[\s\S]{0,50}?reason="""
+                """AndroidLogger\.warning\(\s*TAG,\s*"IME value rejected:[\s\S]{0,50}?reason="""
             )
 
         assertWithMessage(
-            "ImeInputCoordinator 소스에서 Log.w(TAG, \"Expected echo mismatch: 경고를 찾지 못했다" +
+            "ImeInputCoordinator 소스에서 AndroidLogger.warning(TAG, \"Expected echo mismatch: 경고를 찾지 못했다" +
                 " — 토큰 무장 상태 에코 불일치 분기의 유일한 관측 채널이 사라졌다"
         )
             .that(source)
             .containsMatch(
-                """Log\.w\(\s*TAG,\s*"Expected echo mismatch:[\s\S]{0,50}?expectedLen="""
+                """AndroidLogger\.warning\(\s*TAG,\s*"Expected echo mismatch:[\s\S]{0,50}?expectedLen="""
             )
     }
 
@@ -346,7 +346,7 @@ class ImeInputCoordinatorObservabilityWiringSourceGateTest {
         }.toList()
 
     /**
-     * 게이트 본문(`Log.d`/`Log.w` 호출 1개, 문자열 템플릿 `${…}` 포함)에는 `if (BuildConfig.DEBUG) {`
+     * 게이트 본문(`AndroidLogger.debug` 호출 1개, 문자열 템플릿 `${…}` 포함)에는 `if (BuildConfig.DEBUG) {`
      * 자신 말고도 `{`/`}` 가 더 나오므로, 첫 `}` 를 게이트 끝으로 보면 템플릿 자신의 닫는 `}` 에서
      * 조기 종결된다 — 깊이를 계수해 실제로 게이트를 닫는 `}` 를 찾는다. 문자열 리터럴 안의 `"..."`
      * 구간(이스케이프 포함)은 깊이 계수에서 건너뛴다 — 로그 문면에 홀로 선 `{`/`}` 가 섞여도

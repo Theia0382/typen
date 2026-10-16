@@ -105,7 +105,7 @@ class ResidencyControllerReleaseGuardTest {
     /** 계획 로그(디버그) 문면만 모으는 로거. */
     private class PlanLogger(private val messages: MutableList<String>) : Logger {
         override fun verbose(tag: String, message: String) = Unit
-        override fun debug(tag: String, message: String) {
+        override fun debug(tag: String, message: String, throwable: Throwable?) {
             if (message.startsWith("residency plan")) messages += message
         }
         override fun info(tag: String, message: String) = Unit

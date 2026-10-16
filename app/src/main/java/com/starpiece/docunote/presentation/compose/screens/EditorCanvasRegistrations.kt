@@ -1,6 +1,5 @@
 package com.starpiece.docunote.presentation.compose.screens
 
-import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -29,6 +28,7 @@ import com.starpiece.docunote.domain.layout.ViewportHoldAnchor
 import com.starpiece.docunote.presentation.compose.toolbar.DocumentColorSnapshot
 import com.starpiece.docunote.presentation.compose.util.withMainResume
 import com.starpiece.docunote.presentation.image.cache.ScreenOriginalBitmaps
+import com.starpiece.docunote.presentation.logging.AndroidLogger
 import com.starpiece.docunote.presentation.rendering.PageViewport
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
@@ -214,7 +214,7 @@ internal fun EditorCanvasRegistrations(
                     ViewportAnchorCaptureOutcome.Retain -> "Retain" to currentRestoreAnchor?.pageIndex?.plus(1)
                     ViewportAnchorCaptureOutcome.Clear -> "Clear" to null
                 }
-                Log.d(
+                AndroidLogger.debug(
                     EDITOR_CANVAS_LOG_TAG,
                     "anchor capture decision=$label trigger=$trigger page#=${pageNumber ?: "-"}"
                 )

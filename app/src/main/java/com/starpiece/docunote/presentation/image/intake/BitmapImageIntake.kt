@@ -2,7 +2,6 @@ package com.starpiece.docunote.presentation.image.intake
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.util.Log
 import com.starpiece.docunote.domain.document.format.MediaFormat
 import com.starpiece.docunote.domain.image.AcceptedImage
 import com.starpiece.docunote.domain.image.ImageDownscale
@@ -11,6 +10,7 @@ import com.starpiece.docunote.domain.image.PixelSize
 import com.starpiece.docunote.domain.image.model.MediaBytes
 import com.starpiece.docunote.presentation.image.cache.DownscaleDecoder
 import com.starpiece.docunote.presentation.image.cache.ImageDecodeOutOfMemoryException
+import com.starpiece.docunote.presentation.logging.AndroidLogger
 import java.io.ByteArrayOutputStream
 
 /**
@@ -31,14 +31,14 @@ class BitmapImageIntake : ImageIntake {
 
     override fun accept(bytes: MediaBytes): AcceptedImage? {
         if (bytes.size == 0) {
-            Log.w(TAG, "accept: empty bytes")
+            AndroidLogger.warning(TAG, "accept: empty bytes")
             return null
         }
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         bytes.openStream().use { stream -> BitmapFactory.decodeStream(stream, null, bounds) }
         val sourceMimeType = bounds.outMimeType
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0 || sourceMimeType == null) {
-            Log.w(TAG, "accept: undecodable bounds ${bounds.outWidth}x${bounds.outHeight}, mime=$sourceMimeType")
+            AndroidLogger.warning(TAG, "accept: undecodable bounds ${bounds.outWidth}x${bounds.outHeight}, mime=$sourceMimeType")
             return null
         }
 
@@ -65,12 +65,12 @@ class BitmapImageIntake : ImageIntake {
                 }
             val out = ByteArrayOutputStream()
             if (!bitmap.compress(compressFormat, JPEG_QUALITY, out)) {
-                Log.w(TAG, "reencode: compress returned false ($sourceMimeType → ${format.mimeType})")
+                AndroidLogger.warning(TAG, "reencode: compress returned false ($sourceMimeType → ${format.mimeType})")
                 return null
             }
             AcceptedImage(MediaBytes(out.toByteArray()), format, PixelSize(bitmap.width, bitmap.height))
         } catch (e: OutOfMemoryError) {
-            Log.e(TAG, "reencode: Out of memory encoding $sourceMimeType", e)
+            AndroidLogger.error(TAG, "reencode: Out of memory encoding $sourceMimeType", e)
             null
         } finally {
             bitmap.recycle()

@@ -1,6 +1,5 @@
 package com.starpiece.docunote.presentation.compose.screens.editor
 
-import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import com.starpiece.docunote.BuildConfig
@@ -10,6 +9,7 @@ import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.input.ModeSelectionGuard
 import com.starpiece.docunote.presentation.input.ShapeToolRelease
+import com.starpiece.docunote.presentation.logging.AndroidLogger
 
 /**
  * 텍스트 선택 · element 선택의 상호 배제와 접기 시점 — UI 조립 Spec §12.4 표 가운데 화면 효과 · 툴바 탭 행의 단일 소재
@@ -107,7 +107,7 @@ internal class SelectionLifecyclePolicy(
  */
 internal fun logSelectionLifecycleTrigger(trigger: String, diagnostics: () -> String) {
     if (BuildConfig.DEBUG) {
-        Log.d(EDITOR_SCREEN_LOG_TAG, "selLifecycle trigger=$trigger ${diagnostics()}")
+        AndroidLogger.debug(EDITOR_SCREEN_LOG_TAG, "selLifecycle trigger=$trigger ${diagnostics()}")
     }
 }
 

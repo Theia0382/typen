@@ -1,6 +1,5 @@
 package com.starpiece.docunote.presentation.compose.toolbar
 
-import android.util.Log
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
@@ -14,11 +13,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -40,6 +36,7 @@ import com.starpiece.docunote.domain.shape.model.ShapeType
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.application.viewstate.FormattingViewState
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
+import com.starpiece.docunote.presentation.logging.AndroidLogger
 
 private const val TAG = "ToolbarPanel"
 
@@ -79,7 +76,6 @@ private val PageSizePresetSaver = Saver<PageSizePreset?, String>(
  * - 탭 전환 시 선택된 탭 컨텐츠만 recomposition
  * - composition 에는 선택된 탭 하나만 있어 formattingState 등 파라미터가 바뀌어도 그 탭만
  *   recomposition 된다 — 탭 Composable 은 받은 파라미터가 직전과 같으면 skip 된다
- * - SideEffect로 recomposition 횟수 추적
  *
  * @param formattingState 서식 상태 (HOME 탭용)
  * @param currentInputMode 현재 입력 모드 (EditorScreen에서 전달, Required)
@@ -181,13 +177,6 @@ fun ToolbarPanel(
     documentColorSnapshotProvider: (suspend () -> DocumentColorSnapshot?)? = null,
     modifier: Modifier = Modifier
 ) {
-    // Recomposition 추적
-    val recompositionCount = remember { mutableIntStateOf(0) }
-    SideEffect {
-        recompositionCount.intValue++
-        Log.d("Compose_ToolbarPanel", "Recomposition count: ${recompositionCount.intValue}")
-    }
-
     var selectedTabIndex by rememberSaveable { mutableStateOf(0) }
 
     // 용지 프리셋 명시 상태(의도 채널, one-shot) — ToolbarPanel 자신이 소유한다(여백과 달리
@@ -201,7 +190,7 @@ fun ToolbarPanel(
 
     fun selectTab(index: Int) {
         if (selectedTabIndex == index) return
-        if (BuildConfig.DEBUG) Log.d(TAG, "selLifecycle tab old=$selectedTabIndex new=$index")
+        if (BuildConfig.DEBUG) AndroidLogger.debug(TAG, "selLifecycle tab old=$selectedTabIndex new=$index")
         selectedTabIndex = index
         onTabSelected(index)
     }

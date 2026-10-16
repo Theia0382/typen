@@ -2,7 +2,6 @@ package com.starpiece.docunote.presentation.compose.screens
 
 import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
 import com.starpiece.docunote.application.viewmodel.ShapeViewModel
-import android.util.Log
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
@@ -90,6 +89,7 @@ import com.starpiece.docunote.presentation.compose.screens.model.textContextMenu
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.layout.ViewportPivot
 import com.starpiece.docunote.presentation.layout.screenLengthToPageLocalEmu
+import com.starpiece.docunote.presentation.logging.AndroidLogger
 import com.starpiece.docunote.presentation.rendering.PageViewport
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderTarget
@@ -430,7 +430,7 @@ internal fun EditorCanvas(
             affinity = cursor.affinity
         ).also {
             if (BuildConfig.DEBUG) {
-                Log.d(
+                AndroidLogger.debug(
                     EDITOR_CANVAS_LOG_TAG,
                     "caret cursor=(p=${cursor.paragraphId.raw.take(8)},off=${cursor.charOffset}," +
                         "aff=${cursor.affinity}) page=${it?.pageId?.raw?.take(8)} top=${it?.rect?.top} " +

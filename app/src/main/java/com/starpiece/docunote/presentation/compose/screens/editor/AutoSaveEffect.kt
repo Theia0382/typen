@@ -1,6 +1,5 @@
 package com.starpiece.docunote.presentation.compose.screens.editor
 
-import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.lifecycle.Lifecycle
@@ -8,6 +7,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
+import com.starpiece.docunote.presentation.logging.AndroidLogger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -55,7 +55,7 @@ fun AutoSaveEffect(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_PAUSE) {
                 if (BuildConfig.DEBUG) {
-                    Log.d(TAG, "ON_PAUSE flush")
+                    AndroidLogger.debug(TAG, "ON_PAUSE flush")
                 }
                 // 예약은 지금(Main) 한다 — 늦게 시작한 flush 가 ViewModel 정리 뒤에도 편집 세션을 읽을 수 있게 보유를 미리 얻는다.
                 val reserved = editorViewModel.autoSave.reserveFlush()
@@ -77,14 +77,14 @@ fun AutoSaveEffect(
     DisposableEffect(editorViewModel) {
         onDispose {
             if (BuildConfig.DEBUG) {
-                Log.d(TAG, "onDispose flush")
+                AndroidLogger.debug(TAG, "onDispose flush")
             }
             val startedAt = System.nanoTime()
             runBlocking(NonCancellable) {
                 editorViewModel.autoSave.flushNow()
             }
             if (BuildConfig.DEBUG) {
-                Log.d(TAG, "onDispose flush done blockedMs=${(System.nanoTime() - startedAt) / 1_000_000}")
+                AndroidLogger.debug(TAG, "onDispose flush done blockedMs=${(System.nanoTime() - startedAt) / 1_000_000}")
             }
         }
     }

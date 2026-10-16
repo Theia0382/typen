@@ -61,6 +61,16 @@ class PlatformLogSinkTest : BaseTest() {
     }
 
     @Test
+    fun `debug 수준에 넘긴 예외는 디버그 빌드에서 싣고 그 밖의 빌드에서는 로그째 버린다`() {
+        PlatformLogSink(debugBuild = true).debug(TAG, "d-with-cause", IllegalStateException("d-cause"))
+        PlatformLogSink(debugBuild = false).debug(TAG, "d-dropped", IllegalStateException("d-dropped-cause"))
+
+        val logs = ShadowLog.getLogsForTag(TAG)
+        assertThat(logs.map { it.type to it.msg }).containsExactly(3 to "d-with-cause")
+        assertThat(logs.single().throwable?.message).isEqualTo("d-cause")
+    }
+
+    @Test
     fun `Android 구현 객체는 디버그 변형 단위 테스트에서 debug 수준을 내보낸다`() {
         AndroidLogger.debug(TAG, "object-d-msg")
 
