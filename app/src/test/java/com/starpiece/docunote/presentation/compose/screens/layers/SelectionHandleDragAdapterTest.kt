@@ -263,24 +263,22 @@ class SelectionHandleDragAdapterTest : BaseTest() {
     }
 
     @Test
-    fun `handle grab calls the selection change hook once before aligning the selection`() {
+    fun `handle grab and drag do not call the selection change hook`() {
         val events = runHandleGesture(listOf(Offset(30f, 0f), Offset(10f, 0f)))
 
-        // 잡기 직전 한 번 — 편집형 칸의 편집이 끌기 전 선택에 확정된 뒤 정렬 · 확장이 이어진다. 끌기 프레임은 부르지 않는다.
-        assertThat(events.count { it == "selectionChanging" }).isEqualTo(1)
-        assertThat(events.first()).isEqualTo("selectionChanging")
-        assertThat(events[1]).isEqualTo("dispatch:AlignSelectionFocus")
-        // 끌기 프레임이 실제로 돌았다 — 위 1 회가 끌기 프레임을 지나서도 유지된 값이다.
+        // 핸들 잡기 · 끌기는 편집형 칸을 확정하지 않는다 — 정렬 · 확장만 나간다. 끌기 프레임이 실제로 돌았음을 함께 확인한다.
+        assertThat(events).doesNotContain("selectionChanging")
+        assertThat(events.first()).isEqualTo("dispatch:AlignSelectionFocus")
         assertThat(events).contains("dispatch:ExtendSelection")
     }
 
     @Test
-    fun `handle drag while the IME session is inactive calls the hook but extends nothing`() {
-        // 편집형 칸이 focus 를 쥔 동안처럼 IME 세션이 꺼져 있으면, 잡기는 훅 · 정렬까지 가고 끌기는 첫 진행 프레임의
-        //   외부 소거 관측(세션 비활성)에서 접혀 선택을 넓히지 않는다.
+    fun `handle drag while the IME session is inactive neither calls the hook nor extends the selection`() {
+        // 편집형 칸이 focus 를 쥔 동안처럼 IME 세션이 꺼져 있으면, 잡기는 정렬까지 가고 끌기는 첫 진행 프레임의
+        //   외부 소거 관측(세션 비활성)에서 접혀 선택을 넓히지 않는다 — 칸 편집은 그대로 이어진다.
         val events = runHandleGesture(listOf(Offset(30f, 0f), Offset(10f, 0f), Offset(10f, 0f)), imeSessionActive = false)
 
-        assertThat(events).containsExactly("selectionChanging", "dispatch:AlignSelectionFocus").inOrder()
+        assertThat(events).containsExactly("dispatch:AlignSelectionFocus")
     }
 
     @Test
