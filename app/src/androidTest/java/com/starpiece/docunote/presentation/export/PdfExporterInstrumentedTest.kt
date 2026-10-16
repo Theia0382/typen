@@ -10,6 +10,8 @@ import androidx.test.filters.LargeTest
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.docunote.domain.common.logging.NoOpLogger
+import com.starpiece.docunote.domain.document.body.MemoryBodyStore
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.FontFamily
@@ -24,15 +26,15 @@ import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.presentation.layout.FontResolver
+import com.starpiece.docunote.presentation.rendering.assembly.RenderStackAssembler
+import java.io.File
+import java.io.FileOutputStream
+import kotlin.system.measureTimeMillis
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
-import java.io.FileOutputStream
-import kotlin.system.measureTimeMillis
-import com.starpiece.docunote.domain.document.body.MemoryBodyStore
 
 /**
  * [PdfExporterImpl] 실 디바이스/에뮬레이터 검증.
@@ -40,7 +42,7 @@ import com.starpiece.docunote.domain.document.body.MemoryBodyStore
  * # 본 테스트의 위치
  *
  * Robolectric JVM 스위트(`PdfExporterWiringSourceGateTest` — 결선 소스 게이트,
- * `PdfRenderingStackFactoryTest` / `PdfRenderingStackFactoryRelayoutGuardTest` — 팩토리
+ * `RenderStackAssemblerTest` / `RenderStackAssemblerRelayoutGuardTest` — 조립 함수
  * 조립·재-layout 채택 가드, 모두 `app/src/test` 별도 소스셋 — 본 KDoc 에서는 링크로
  * 해석되지 않는다)는 순수 산술 / 소스 텍스트 매칭 / 빈 문서 DI wiring 만 검증하며
  * 실 Paint 측정을 구동하지 않는다. 본 클래스가 실 Android 런타임에서 실 텍스트 측정과 PDF
@@ -56,7 +58,7 @@ import com.starpiece.docunote.domain.document.body.MemoryBodyStore
  * | PEI-2 | 한글 텍스트 export | [PdfRenderer] 페이지 비트맵 픽셀 검증 (비-흰색 표본 비율 > [GLYPH_INK_MIN_RATIO]) |
  * | PEI-3 | MONOSPACE 한글 fallback | NotoSansKR fallback chain 작동 (R7) |
  * | PEI-4 | 10페이지 < 3초 | Jira 수용 기준 — `assertThat(durationMs).isLessThan(3000)` |
- * | PEI-5 | A4 페이지 크기 | [PdfFormat.emuToPoint] 595 x 841 |
+ * | PEI-5 | A4 페이지 크기 | 실 PDF 페이지 박스 595 x 842 (실효 치수 595.2756 x 841.8898 pt 의 정수 반올림) |
  * | PEI-6 | 손글씨 + 텍스트 통합 | 회귀 — 본 이슈는 텍스트 중심, 손글씨 통합 검증은 회귀 차원 |
  * | PEI-S1 | 걸침 문단 — cold 경로 정합 | 각 페이지 마지막 ink Y ≤ contentArea 하단 + `pageCount` == cold 재-layout chain 페이지 수 |
  * | PEI-EDGE | 빈 A4 페이지 가장자리 | 래스터 네 변의 모든 화소가 흰색 — 페이지 그림자 · 테두리는 화면 전용이라 PDF 에 없다. 비-흰색 표본 비율 0(글리프 하한의 대조) |
@@ -81,7 +83,7 @@ class PdfExporterInstrumentedTest {
 
     private lateinit var context: Context
     private lateinit var fontResolver: FontResolver
-    private lateinit var factory: PdfRenderingStackFactory
+    private lateinit var assembler: RenderStackAssembler
     private lateinit var exporter: PdfExporterImpl
     private lateinit var tempDir: File
 
@@ -89,12 +91,10 @@ class PdfExporterInstrumentedTest {
     fun setUp() {
         context = InstrumentationRegistry.getInstrumentation().targetContext
         fontResolver = FontResolver(context.assets)
-        factory = PdfRenderingStackFactory(
-            fontResolver = fontResolver,
-        )
-        // Context ctor 인자 제거 (factory 에 위임)
+        assembler = RenderStackAssembler(fontResolver = fontResolver, logger = NoOpLogger)
+        // 내보내기마다 조립 함수가 격리 스택을 만든다
         exporter = PdfExporterImpl(
-            pdfRenderingStackFactory = factory,
+            renderStackAssembler = assembler,
         )
         tempDir = File(context.cacheDir, "pdf-exporter-instrumented").apply {
             if (exists()) deleteRecursively()
@@ -170,8 +170,7 @@ class PdfExporterInstrumentedTest {
         openPdfRenderer(outputFile).use { renderer ->
             assertThat(renderer.pageCount).isAtLeast(1)
             renderer.openPage(0).use { page ->
-                val bitmap = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
-                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                val bitmap = renderOnWhitePaper(page)
                 val nonWhiteRatio = countNonWhitePixels(bitmap).toDouble() / sampledPixelCount(bitmap)
                 bitmap.recycle()
                 // 글리프가 실제로 렌더됨을 보장 — 빈 페이지(0)와 가르는 잉크 하한
@@ -210,8 +209,7 @@ class PdfExporterInstrumentedTest {
 
         openPdfRenderer(outputFile).use { renderer ->
             renderer.openPage(0).use { page ->
-                val bitmap = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
-                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                val bitmap = renderOnWhitePaper(page)
                 val nonWhiteRatio = countNonWhitePixels(bitmap).toDouble() / sampledPixelCount(bitmap)
                 bitmap.recycle()
                 // 빈 페이지가 아니라 잉크가 그려짐 — tofu 상자도 잉크라 fallback 성공 여부는 이 지표로 가르지 못한다
@@ -266,8 +264,8 @@ class PdfExporterInstrumentedTest {
      * # 검증
      *
      * - 기본 [com.starpiece.docunote.domain.document.model.PageSettings] = A4 (7,560,000 × 10,692,000 EMU)
-     * - PDF point 변환 = 595 × 841 (PE-6 회귀)
-     * - [PdfRenderer] page.width/height 와 일치 (Int 버림 정책 일관)
+     * - 실효 치수 595.2756 × 841.8898 pt 를 정수 반올림한 페이지 박스 = 595 × 842
+     * - [PdfRenderer] page.width/height 가 그 박스와 일치
      */
     @Test
     fun pei5_a4PageSize_matchesIso216Standard() = runBlocking {
@@ -280,17 +278,13 @@ class PdfExporterInstrumentedTest {
         }
         assertThat(result.isSuccess).isTrue()
 
-        // PdfFormat 변환 검증 (단위 테스트 PE-6 회귀)
-        assertThat(PdfFormat.emuToPoint(7_560_000)).isEqualTo(595)
-        assertThat(PdfFormat.emuToPoint(10_692_000)).isEqualTo(841)
-
         // 실 PDF 페이지 크기 검증
         openPdfRenderer(outputFile).use { renderer ->
             assertThat(renderer.pageCount).isAtLeast(1)
             renderer.openPage(0).use { page ->
                 // PDF point 단위 — Android PdfRenderer 는 page.width/height 를 point 로 반환
                 assertThat(page.width).isEqualTo(595)
-                assertThat(page.height).isEqualTo(841)
+                assertThat(page.height).isEqualTo(842)
             }
         }
     }
@@ -317,8 +311,7 @@ class PdfExporterInstrumentedTest {
         openPdfRenderer(outputFile).use { renderer ->
             assertThat(renderer.pageCount).isAtLeast(1)
             renderer.openPage(0).use { page ->
-                val bitmap = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
-                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                val bitmap = renderOnWhitePaper(page)
                 val nonWhitePixels = countNonWhitePixels(bitmap)
                 bitmap.recycle()
                 assertThat(nonWhitePixels).isGreaterThan(0)
@@ -348,8 +341,7 @@ class PdfExporterInstrumentedTest {
 
         openPdfRenderer(outputFile).use { renderer ->
             renderer.openPage(0).use { page ->
-                val bitmap = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
-                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                val bitmap = renderOnWhitePaper(page)
                 val lastX = bitmap.width - 1
                 val lastY = bitmap.height - 1
                 val nonWhiteEdge = mutableListOf<String>()
@@ -453,8 +445,7 @@ class PdfExporterInstrumentedTest {
             assertThat(renderer.pageCount).isEqualTo(1)
             renderer.openPage(0).use { page ->
                 // PdfRenderer 는 page.width/height 를 pt 단위로 반환 (DPI=72f 환경).
-                val bitmap = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
-                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                val bitmap = renderOnWhitePaper(page)
 
                 val firstBlackY = findFirstNonWhitePixelY(bitmap)
                 bitmap.recycle()
@@ -555,8 +546,7 @@ class PdfExporterInstrumentedTest {
         openPdfRenderer(outputFile).use { renderer ->
             assertThat(renderer.pageCount).isAtLeast(1)
             renderer.openPage(0).use { page ->
-                val bitmap = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
-                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                val bitmap = renderOnWhitePaper(page)
 
                 val firstBlackY = findFirstNonWhitePixelY(bitmap)
                 val lastBlackY = findLastNonWhitePixelY(bitmap)
@@ -608,8 +598,7 @@ class PdfExporterInstrumentedTest {
             assertThat(renderer.pageCount).isEqualTo(1)
 
             renderer.openPage(0).use { page ->
-                val bitmap = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
-                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                val bitmap = renderOnWhitePaper(page)
                 val nonWhiteRatio = countNonWhitePixels(bitmap).toDouble() / sampledPixelCount(bitmap)
                 bitmap.recycle()
                 // 글리프 정상 렌더 — PEI-2 와 같은 잉크 하한
@@ -639,7 +628,7 @@ class PdfExporterInstrumentedTest {
      *    에서 시작함을 [com.starpiece.docunote.domain.layout.LayoutEngine.computePageTextSlice]
      *    로 직접 확인한다 (필러 문단이 우연히 페이지 경계와 정렬돼 걸침 자체가 발생하지 않으면
      *    이하 단언이 전부 공허해지므로, 그 상태를 통과가 아니라 실패로 표면화한다)
-     * 3. `renderer.pageCount` == 같은 문서를 독립적으로 [PdfRenderingStackFactory.create] 한
+     * 3. `renderer.pageCount` == 같은 문서를 독립적으로 [RenderStackAssembler.assembleIsolated] 한
      *    `stack.document.pages.size` (AC1 의 "쪽수 = cold chain 수")
      * 4. 각 페이지: 마지막 ink Y ≤ contentArea 하단(pt) + 첫 ink Y 는 contentArea 상단 근방
      */
@@ -662,7 +651,7 @@ class PdfExporterInstrumentedTest {
 
         // 같은 문서를 독립적으로 cold 재-layout 한 스택 — pageCount·contentArea 대조 기준.
         // layoutDocument 는 결정론이므로 export() 내부 산출과 페이지 수가 일치해야 한다.
-        val stack = factory.create(document)
+        val stack = assembler.assembleIsolated(document)
         val pageSettings = stack.document.pages.first().pageSettings
         val contentArea = stack.layoutEngine.computeContentArea(pageSettings)
         val contentAreaTopPt = CoordinateSystem.emuToPoint(contentArea.top)
@@ -694,8 +683,7 @@ class PdfExporterInstrumentedTest {
 
             for (pageIndex in 0 until renderer.pageCount) {
                 renderer.openPage(pageIndex).use { page ->
-                    val bitmap = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
-                    page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    val bitmap = renderOnWhitePaper(page)
                     val firstBlackY = findFirstNonWhitePixelY(bitmap)
                     val lastBlackY = findLastNonWhitePixelY(bitmap)
                     bitmap.recycle()
@@ -707,8 +695,8 @@ class PdfExporterInstrumentedTest {
                     assertThat(firstBlackY.toFloat()).isLessThan(contentAreaTopPt + LINE_TOP_ALLOWANCE_PT)
                     // PEI-S1 ① — 마지막 ink Y 가 contentArea 하단을 넘지 않는다 (실기기 결함
                     // 신호 — baseline 731.408pt > contentArea 하단 728.504pt — 의 직접 봉인).
-                    // Float 정밀 경계(≈728.504pt) 사용 — PdfFormat.emuToPoint 의 Int 버림(728)이
-                    // 아니라 CoordinateSystem.emuToPoint(Long) 로 소수점을 보존해 오탐을 없앤다.
+                    // Float 정밀 경계(≈728.504pt) 사용 — 정수로 맞춘 값이 아니라 CoordinateSystem.emuToPoint(Long) 로
+                    // 소수점을 보존해 오탐을 없앤다.
                     assertThat(lastBlackY.toDouble()).isAtMost(contentAreaBottomPt.toDouble())
                 }
             }
@@ -778,6 +766,21 @@ class PdfExporterInstrumentedTest {
     }
 
     /**
+     * [page] 를 흰 바탕을 먼저 채운 ARGB 비트맵에 그려 돌려준다 — PDF 뷰어가 페이지 바탕을 용지색으로 보이는 방식과 같다.
+     *
+     * 페이지 박스는 실효 치수를 정수 point 로 반올림하므로 소수부가 0.5 이상인 변(A4 높이 841.8898 → 842)은 박스가 렌더
+     * extent 보다 0.5 pt 이하만큼 크고, 그 띠는 문서가 그리지 않는다. 투명 비트맵에 그리면 그 띠의 화소가 투명 · 반투명으로 남아
+     * 페이지 가장자리 · 마지막 잉크 행 판정이 문서 내용과 무관하게 흔들린다. 흰 바탕 위에서도 테두리 · 그림자 · 글리프는
+     * 비-흰색 화소로 그대로 드러난다.
+     */
+    private fun renderOnWhitePaper(page: PdfRenderer.Page): Bitmap {
+        val bitmap = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(Color.WHITE)
+        page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+        return bitmap
+    }
+
+    /**
      * Bitmap 의 비-흰색/비-투명 픽셀 카운트 (sampling step=4 — 성능 최적화).
      */
     private fun countNonWhitePixels(bitmap: Bitmap): Int {
@@ -815,8 +818,7 @@ class PdfExporterInstrumentedTest {
      */
     private fun renderPageHash(renderer: PdfRenderer, pageIndex: Int): Long {
         return renderer.openPage(pageIndex).use { page ->
-            val bitmap = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
-            page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+            val bitmap = renderOnWhitePaper(page)
             var hash = 0L
             for (y in 0 until bitmap.height step 4) {
                 for (x in 0 until bitmap.width step 4) {
@@ -877,8 +879,7 @@ class PdfExporterInstrumentedTest {
      */
     private fun renderPageFirstBlackY(renderer: PdfRenderer, pageIndex: Int): Int {
         return renderer.openPage(pageIndex).use { page ->
-            val bitmap = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
-            page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+            val bitmap = renderOnWhitePaper(page)
             val firstBlackY = findFirstNonWhitePixelY(bitmap)
             bitmap.recycle()
             firstBlackY
@@ -886,7 +887,7 @@ class PdfExporterInstrumentedTest {
     }
 
     /**
-     * 문서를 [factory] 로 독립적으로 cold 재-layout 한 스택에서 contentArea 상단 pt 값을
+     * 문서를 [assembler] 로 독립적으로 cold 재-layout 한 스택에서 contentArea 상단 pt 값을
      * 산출한다 (PEI-S1 이 이미 쓰던 "독립 스택 → contentArea" 패턴을 PEI-COORD-* 로 공유).
      *
      * "페이지 상단 영역" 판정의 근거를 하드코딩 매직넘버가 아니라 실제
@@ -894,7 +895,7 @@ class PdfExporterInstrumentedTest {
      * 필요가 없다.
      */
     private fun contentAreaTopPt(document: Document): Float {
-        val stack = factory.create(document)
+        val stack = assembler.assembleIsolated(document)
         val contentArea = stack.layoutEngine.computeContentArea(stack.document.pages.first().pageSettings)
         return CoordinateSystem.emuToPoint(contentArea.top)
     }

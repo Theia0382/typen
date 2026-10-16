@@ -1,19 +1,13 @@
 package com.starpiece.docunote.presentation.compose.screens.editor
 
 import com.starpiece.docunote.domain.document.model.Document
-import com.starpiece.docunote.domain.layout.ITextMeasurement
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.PageFlowAxis
-import com.starpiece.docunote.domain.image.ImageEngine
-import com.starpiece.docunote.domain.shape.ShapeEngine
 import com.starpiece.docunote.presentation.image.cache.ScreenOriginalBitmaps
-import com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer
-import com.starpiece.docunote.presentation.layout.PaintPool
 import com.starpiece.docunote.presentation.rendering.ImageRenderer
 import com.starpiece.docunote.presentation.rendering.InputCoordinateResolver
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.presentation.rendering.ShapeRenderer
-import com.starpiece.docunote.presentation.rendering.TextRenderer
 import com.starpiece.docunote.presentation.rendering.ViewportCalculator
 import org.koin.core.qualifier.Qualifier
 import org.koin.core.qualifier.named
@@ -36,31 +30,18 @@ import org.koin.core.qualifier.named
  *
  * ```
  * EditorDependencies (Document 기반)
- * ├── PaintPool.measurement ← () // 정준 DPI 고정
- * ├── AndroidTextMeasurement ← (measurementPaintPool)
- * ├── TextRenderer ← (래스터 풀 공급 함수) // 표준 구현 TextRendererImpl — 풀은 매체 문맥 dpi 로
- * ├── LayoutEngine ← (TextMeasurement, LineBreaker, LayoutCacheConfig)
- * ├── ShapeEngine ← (Document)
- * ├── ImageEngine ← (Document)
- * ├── HandwritingRenderer ← () // [StrokeRenderer] interface — dpi 는 매체 문맥
- * ├── ShapeRenderer ← ()
- * ├── ImageRenderer ← (ImageBitmapCache)
- * └── RenderingPipeline ← (DefaultPageRenderer ← 5 sub-renderer)
+ * ├── 렌더 스택 ← RenderStackAssembler.assemble(document, 앱 수명 ImageBitmapCache)
+ * │   ├── document · layoutEngine · renderingPipeline
+ * │   └── shapeRenderer · imageRenderer (파이프라인 안과 같은 인스턴스)
+ * ├── screenOriginalBitmaps ← 앱 수명 ImageBitmapCache (이미지 렌더러의 캐시와 같은 인스턴스)
+ * └── 축별 ViewportManagerImpl (ViewportCalculator + InputCoordinateResolver)
  * ```
  *
  * @property document 이 scope 의 유일한 렌더·install 대상이며, scope 엔진 격자로 재-layout 된
  * 산출이다 ([LayoutEngine.layoutDocument] 산출 — 디스크 원본이 아니다).
- * @property measurementPaintPool 측정 전용 Paint 객체 풀 (정준 DPI 고정) — **가드 관측
- * 전용**이다. 측정은 [textMeasurement] 경유만, 렌더는 [textRenderer] 가 매체 문맥 dpi 로 만든 래스터
- * 풀 경유만 허용한다 — 이 필드에서 직접 Paint 를 꺼내 측정/래스터를 섞는 소비자를 붙이지 않는다.
- * @property textMeasurement 텍스트 측정기 ([measurementPaintPool] 경유)
- * @property textRenderer 텍스트 렌더러 ([TextRenderer] — 표준 구현은 매체 문맥 dpi 의 래스터 풀을 스스로 보유한다)
- * @property layoutEngine 레이아웃 계산기
- * @property shapeEngine 도형 CRUD 엔진
- * @property imageEngine 이미지 CRUD 엔진
- * @property handwritingRenderer 손글씨 렌더러 ([com.starpiece.docunote.presentation.rendering.StrokeRenderer])
- * @property shapeRenderer 도형 렌더러 ([ShapeRenderer])
- * @property imageRenderer 이미지 렌더러 ([ImageRenderer])
+ * @property layoutEngine 레이아웃 계산기 — 편집 엔진 · 질의 · 렌더가 한 세대로 공유한다
+ * @property shapeRenderer 도형 렌더러 ([ShapeRenderer]) — 파이프라인 안의 것과 같은 인스턴스. 미리보기 · 핸들 · 되돌림 강조에 쓴다
+ * @property imageRenderer 이미지 렌더러 ([ImageRenderer]) — 파이프라인 안의 것과 같은 인스턴스. 핸들 · crop 미리보기 · 배치 고스트에 쓴다
  * @property screenOriginalBitmaps 화면 원본 이미지 비트맵의 준비 신호 · 보존 범위 · 준비 대기 ([ScreenOriginalBitmaps]) —
  * [imageRenderer] 가 쓰는 이미지 비트맵 캐시와 같은 인스턴스. EditorCanvas 가 결선한다.
  * @property renderingPipeline [RenderingPipeline] interface — 매체 무관 단일 진입점
@@ -73,13 +54,7 @@ import org.koin.core.qualifier.named
  */
 data class EditorDependencies(
  val document: Document,
- val measurementPaintPool: PaintPool,
- val textMeasurement: ITextMeasurement,
- val textRenderer: TextRenderer,
  val layoutEngine: LayoutEngine,
- val shapeEngine: ShapeEngine,
- val imageEngine: ImageEngine,
- val handwritingRenderer: HandwritingRenderer,
  val shapeRenderer: ShapeRenderer,
  val imageRenderer: ImageRenderer,
  val screenOriginalBitmaps: ScreenOriginalBitmaps,
@@ -108,7 +83,7 @@ data class EditorDependencies(
  *
  * # 의존성 그래프
  *
- * - [EditorDependencies] + 그 안의 협력자 (PaintPool, TextRenderer, LayoutEngine, ...)
+ * - [EditorDependencies] + 그 안의 협력자 (렌더 스택의 LayoutEngine · RenderingPipeline · 도형 · 이미지 렌더러, 축별 ViewportManagerImpl)
  *
  * 이 scope 내에서 `scoped`로 등록되어 동일 라이프사이클을 공유한다.
  *

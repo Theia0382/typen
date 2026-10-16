@@ -1,9 +1,10 @@
-package com.starpiece.docunote.presentation.export
+package com.starpiece.docunote.presentation.rendering.assembly
 
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.EphemeralPage
@@ -29,15 +30,17 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * [PdfRenderingStackFactory.create] 가 laid-out [Document] 를 스택에 실어 반환함을 봉인하는
+ * [RenderStackAssembler.assembleIsolated] 가 laid-out [Document] 를 스택에 실어 반환함을 봉인하는
  * 재-layout 채택 가드 (XP-1).
+ *
+ * PDF 내보내기와 썸네일 생성은 같은 격리 조립([RenderStackAssembler.assembleIsolated])으로 스택을 얻으므로, 이 가드 하나가
+ * 두 매체의 렌더 대상 문서를 함께 덮는다. 편집 스코프는 같은 조립의 [RenderStackAssembler.assemble] 을 쓰고, 그 경로의 재-layout
+ * 채택은 [com.starpiece.docunote.di.EditorScopeRelayoutAdoptionGuardTest] 가 실 Koin 조립으로 본다.
  *
  * # 왜 실 텍스트 측정(`@GraphicsMode(NATIVE)`)인가
  *
  * 오라클 ⑵⑶ 은 실 `AndroidTextMeasurement`/`AndroidLineBreaker` 의 Paint 측정 결과(문단이
- * 몇 line 으로 wrap 되는가)에 좌우된다. 기존 [PdfRenderingStackFactoryTest] 는 `@GraphicsMode`
- * 선언이 없고 전건 `Document.createEmpty()` 라 실 측정 선례가 없으므로, 기존 클래스에 어노테이션을
- * 얹어 무관한 케이스의 그래픽 모드까지 바꾸는 대신 본 파일을 신설한다.
+ * 몇 line 으로 wrap 되는가)에 좌우된다 — 그래서 실 측정이 도는 그래픽 모드로 구동한다.
  *
  * # 쪽수 오라클의 성격
  *
@@ -54,15 +57,16 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-class PdfRenderingStackFactoryRelayoutGuardTest : BaseTest() {
+class RenderStackAssemblerRelayoutGuardTest : BaseTest() {
 
-    private lateinit var factory: PdfRenderingStackFactory
+    private lateinit var assembler: RenderStackAssembler
 
     @Before
     fun setup() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        factory = PdfRenderingStackFactory(
+        assembler = RenderStackAssembler(
             fontResolver = FontResolver(context.assets),
+            logger = NoOpLogger,
         )
     }
 
@@ -96,13 +100,13 @@ class PdfRenderingStackFactoryRelayoutGuardTest : BaseTest() {
     }
 
     @Test
-    fun XP1_createReturnsLaidOutDocumentAsSoleRenderTarget() {
+    fun XP1_assembleIsolatedReturnsLaidOutDocumentAsSoleRenderTarget() {
         val document = underProvisionedDocument()
         val inputParent = document.pages.first() as PermanentPage
         assertWithMessage("fixture precondition: 입력은 0건 저장 chain 이어야 한다")
             .that(inputParent.ephemeralPageIds).isEmpty()
 
-        val stack = factory.create(document)
+        val stack = assembler.assembleIsolated(document)
 
         // ⑴ stack.document !== 입력 — 재-layout 산출은 새 인스턴스다.
         assertThat(stack.document).isNotSameInstanceAs(document)
@@ -144,32 +148,30 @@ class PdfRenderingStackFactoryRelayoutGuardTest : BaseTest() {
     }
 
     /**
-     * 화면 chain 축 (XP-1c) — [PdfRenderingStackFactory.create] 의
+     * 화면 chain 축 (XP-1c) — [RenderStackAssembler.assembleIsolated] 의
      * chain 이 화면 scope 의 측정 축을 미러링한 [CanonicalDpiStackFixtures.screenLikeChain] 과
      * 같은 line 경계를 내는지 검사한다.
      *
-     * [CanonicalDpiStackFixtures.canonicalDpiDocument] 는 단독 글리프('1'·'J'·'가') 문단이
-     * Iter02 Investigation §3.1 실측(72↔160: '1' 61/62 · 'J' 66/68 · '가' 36/37)으로 72↔160
-     * 사이 발산이 확정된 픽스처라 [underProvisionedDocument] 대신 이 픽스처를 쓴다(관측
-     * 불확실성 없이 바로 채택).
+     * [CanonicalDpiStackFixtures.canonicalDpiDocument] 는 단독 글리프('1'·'J'·'가') 문단이 측정 DPI 72 와 160 에서 줄당
+     * 글자 수가 갈리는('1' 61/62 · 'J' 66/68 · '가' 36/37) 픽스처라 [underProvisionedDocument] 대신 이 픽스처를 쓴다 —
+     * 측정 격자가 매체 DPI 로 바뀌면 바로 드러난다.
      *
-     * 정준 DPI 도입 전에는 화면 미러 chain 이 래스터 160 으로 측정해 이 단언이 RED 였다
-     * (guard-first 관측). 측정 풀이 정준 72 로 고정된 지금 [CanonicalDpiStackFixtures.screenLikeChain]
-     * 은 래스터 DPI 를 받지 않으므로, 이 가드는 팩토리 공개 API 조립이 화면 미러 조립과 같은
-     * 측정 경로를 공유함을 봉인한다. 래스터 160 실 Koin scope 와 팩토리 72 를 맞세우는 교차
+     * 측정 풀이 매체 래스터 DPI 를 따르던 때에는 화면 미러 chain 이 래스터 160 으로 측정해 이 단언이 실패했다. 측정 풀이
+     * 정준 72 로 고정된 지금 [CanonicalDpiStackFixtures.screenLikeChain] 은 래스터 DPI 를 받지 않으므로, 이 가드는 조립 함수가
+     * 화면 미러 조립과 같은 측정 경로를 쓴다는 것을 봉인한다. 실 Koin 편집 scope(래스터 160)와 격리 조립을 맞세우는 교차
      * 매체 대조는 [com.starpiece.docunote.di.CrossMediaLayoutChainGuardTest] 가 진다.
      */
     @Test
-    fun XP1c_screenLikeChainMatchesPdfChain() {
+    fun XP1c_screenLikeChainMatchesIsolatedChain() {
         val document = CanonicalDpiStackFixtures.canonicalDpiDocument()
-        val stack = factory.create(document)
-        val pdfDigest = LayoutChainDigest.of(stack.layoutEngine, stack.document)
+        val stack = assembler.assembleIsolated(document)
+        val isolatedDigest = LayoutChainDigest.of(stack.layoutEngine, stack.document)
 
         val screenLike = CanonicalDpiStackFixtures.screenLikeChain(document)
         assertWithMessage(
-            "화면 미러 chain(측정 정준 72)이 PDF chain 과 같은 line 경계를 내야 한다. " +
-                "첫 불일치: ${screenLike.firstDifference(pdfDigest)}"
-        ).that(screenLike).isEqualTo(pdfDigest)
+            "화면 미러 chain(측정 정준 72)이 격리 조립 chain 과 같은 line 경계를 내야 한다. " +
+                "첫 불일치: ${screenLike.firstDifference(isolatedDigest)}"
+        ).that(screenLike).isEqualTo(isolatedDigest)
     }
 
     private companion object {

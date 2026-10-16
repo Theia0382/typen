@@ -13,16 +13,16 @@ import java.io.File
  * 선택 element chrome — [com.starpiece.docunote.presentation.rendering.util.HandleRenderer] / `ResolvedHandleChrome` /
  * `ResolvedCropChrome` — 은 화면 편집 뷰(EditorCanvas 의 ShapeLayer/ImageLayer)에서 zoom 배율로
  * 역보정한 값을 매 호출 주입받는 메서드 인자 경로 전용이다. 매체 스택
- * ([com.starpiece.docunote.presentation.export.PdfRenderingStackFactory],
- *   [com.starpiece.docunote.presentation.library.thumbnail.ThumbnailRenderingStackFactory])은 화면과 같은
+ * ([com.starpiece.docunote.presentation.rendering.assembly.RenderStackAssembler] 의 격리 조립을 쓰는 PDF 내보내기 ·
+ *   썸네일 생성)은 화면과 같은
  * `ShapeRendererImpl`/`ImageRendererImpl` 클래스를 인스턴스화할 뿐 `renderHandles`/`renderCropPreview` 를
  * 호출하지 않는다 — chrome 이 생성자가 아니라 메서드 인자이기 때문에 성립하는 구조다.
  *
  * # ①②③ chrome 세 축 · ④ 조합 구간 표지 축
  *
- * - **①** — 매체 경로 우주(`presentation/export/` 4파일 + `presentation/library/` 2파일 +
- *   `presentation/rendering/RenderingPipeline*.kt` 2파일 + `presentation/rendering/
- *   DefaultPageRenderer*.kt` 1파일 = 실측 9파일)에 구조 family 정규식
+ * - **①** — 매체 경로 우주(`presentation/export/` 2파일 + `presentation/library/` 1파일 +
+ *   `presentation/rendering/assembly/` 1파일(렌더 스택 조립 함수) + `presentation/rendering/RenderingPipeline*.kt` 2파일 +
+ *   `presentation/rendering/DefaultPageRenderer*.kt` 1파일 = 실측 7파일)에 구조 family 정규식
  *   `HandleRenderer|renderHandles|renderCropPreview|ResolvedHandleChrome|ResolvedCropChrome`
  *   매치가 0행이다(주석 포함 — denylist 가 아니라 family 정규식이며, 현재 0이므로 더 엄격한
  *   기준을 그대로 채택한다).
@@ -40,7 +40,7 @@ import java.io.File
  * - **④** — IME 조합 구간 표지(`ComposingUnderlineLayer` 와 caret 공유 스타일 `EditingMarkStyle`)는
  *   편집 화면의 `EditorCanvas` 가 조합 범위(`composingRange` → `composingFragments`)를 받아 그리는
  *   화면 전용 Compose 레이어다. 렌더 파이프라인 진입점은 조합 범위를 받는 자리가 없다. 이 축은
- *   ① 의 매체 우주 9파일에 스포이드 그림 경로(`DocumentColorSnapshotCapture.kt`)를 더한 10파일에서
+ *   ① 의 매체 우주 7파일에 스포이드 그림 경로(`DocumentColorSnapshotCapture.kt`)를 더한 8파일에서
  *   family 정규식 `ComposingUnderline|composingRange|composingFragments|EditingMarkStyle` 매치가
  *   0행(주석 포함)이고, `app/src/main` 에서 레이어 호출형 코드 행(`fun ` 선언 제외, 주석 줄 제외)이
  *   `EditorContentLayers.kt`(편집 캔버스의 콘텐츠 레이어) 정확히 1행이라는 소유부 pin 을 함께 검사한다.
@@ -60,6 +60,7 @@ class ElementChromeMediaResidueGateTest {
     private val mediaUniverseFiles: List<File> by lazy {
         (trackedKotlinFiles(EXPORT_GLOB) +
             trackedKotlinFiles(LIBRARY_GLOB) +
+            trackedKotlinFiles(ASSEMBLY_GLOB) +
             trackedKotlinFiles(RENDERING_PIPELINE_GLOB) +
             trackedKotlinFiles(DEFAULT_PAGE_RENDERER_GLOB))
             .distinct()
@@ -68,7 +69,7 @@ class ElementChromeMediaResidueGateTest {
 
     private val mainFiles: List<File> by lazy { trackedKotlinFiles(MAIN_GLOB) }
 
-    /** ④ 의 우주 — ① 의 매체 우주 9파일 + 스포이드 그림 경로 1파일. */
+    /** ④ 의 우주 — ① 의 매체 우주 7파일 + 스포이드 그림 경로 1파일. */
     private val composingMarkMediaUniverseFiles: List<File> by lazy {
         (mediaUniverseFiles + trackedKotlinFiles(DOCUMENT_COLOR_SNAPSHOT_GLOB))
             .distinct()
@@ -129,12 +130,12 @@ class ElementChromeMediaResidueGateTest {
             hits.joinToString("\n") { it.describe() }.ifEmpty { "(hit 없음)" }
 
     @Test
-    fun `게이트 우주가 vacuous-green 방지 하한 이상이고 매체 경로 우주가 실측 9파일이다`() {
+    fun `게이트 우주가 vacuous-green 방지 하한 이상이고 매체 경로 우주가 실측 7파일이다`() {
         assertWithMessage("app/src/main 우주가 하한(${MIN_SCANNED_MAIN_KT_FILES}) 미만이다")
             .that(mainFiles.size).isAtLeast(MIN_SCANNED_MAIN_KT_FILES)
         assertWithMessage(
             "매체 경로 우주가 실측 개수(${EXPECTED_MEDIA_UNIVERSE_FILE_COUNT})와 다르다 — " +
-                "export/library/RenderingPipeline*/DefaultPageRenderer* 글롭이 실제 트리와 " +
+                "export/library/assembly/RenderingPipeline*/DefaultPageRenderer* 글롭이 실제 트리와 " +
                 "어긋났을 수 있다\n" + mediaUniverseFiles.joinToString("\n") { relativePath(it) }
         ).that(mediaUniverseFiles).hasSize(EXPECTED_MEDIA_UNIVERSE_FILE_COUNT)
     }
@@ -249,6 +250,8 @@ class ElementChromeMediaResidueGateTest {
             "app/src/main/java/com/starpiece/docunote/presentation/export/**/*.kt"
         private const val LIBRARY_GLOB =
             "app/src/main/java/com/starpiece/docunote/presentation/library/**/*.kt"
+        private const val ASSEMBLY_GLOB =
+            "app/src/main/java/com/starpiece/docunote/presentation/rendering/assembly/**/*.kt"
         private const val RENDERING_PIPELINE_GLOB =
             "app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipeline*.kt"
         private const val DEFAULT_PAGE_RENDERER_GLOB =
@@ -259,11 +262,11 @@ class ElementChromeMediaResidueGateTest {
         /** `app/src/main` 스캔 우주 하한(2026-09 실측 310) — vacuous-green 방지. */
         private const val MIN_SCANNED_MAIN_KT_FILES = 250
 
-        /** 매체 경로 우주 실측 개수(export 4 + library 2 + RenderingPipeline* 2 + DefaultPageRenderer* 1). */
-        private const val EXPECTED_MEDIA_UNIVERSE_FILE_COUNT = 9
+        /** 매체 경로 우주 실측 개수(export 2 + library 1 + assembly 1 + RenderingPipeline* 2 + DefaultPageRenderer* 1). */
+        private const val EXPECTED_MEDIA_UNIVERSE_FILE_COUNT = 7
 
-        /** ④ 우주 실측 개수(① 의 9파일 + DocumentColorSnapshotCapture.kt). */
-        private const val EXPECTED_COMPOSING_MARK_UNIVERSE_FILE_COUNT = 10
+        /** ④ 우주 실측 개수(① 의 7파일 + DocumentColorSnapshotCapture.kt). */
+        private const val EXPECTED_COMPOSING_MARK_UNIVERSE_FILE_COUNT = 8
 
         private const val EXPECTED_TOTAL_CALL_SITES = 5
 

@@ -49,7 +49,7 @@ class CoordinateValidatorTest {
     @Test
     fun `requireValidDPI - PDF 표준 DPI(72f) 허용 (DOCUNOTE-99 Stage 6 Hotfix)`() {
         // PDF 표준 (1 point = 1/72 inch) DPI=72f 가 거부되지 않아야 함
-        // PdfRenderingStackFactory.PDF_DPI 와 정합
+        // PdfFormat.RASTER_DPI 와 정합
         assertEquals(72f, CoordinateValidator.requireValidDPI(72f), 0.01f)
     }
 

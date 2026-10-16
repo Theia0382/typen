@@ -357,6 +357,33 @@ class CoordinateSystemTest : BaseTest() {
     }
 
     // ========================================================================
+    // emuToPointRounded: 가장 가까운 정수 point (정확히 .5 는 올림)
+    // ========================================================================
+
+    @Test
+    fun `emuToPointRounded rounds half up at the exact half point boundary`() {
+        // 12,700 × 100 = 1,270,000 EMU = 100 pt. 절반 6,350 EMU = 0.5 pt.
+        assertThat(CoordinateSystem.emuToPointRounded(1_270_000L + 6_349L)).isEqualTo(100L)
+        assertThat(CoordinateSystem.emuToPointRounded(1_270_000L + 6_350L)).isEqualTo(101L)
+        assertThat(CoordinateSystem.emuToPointRounded(1_270_000L)).isEqualTo(100L)
+    }
+
+    @Test
+    fun `emuToPointRounded matches hand-rounded paper sizes`() {
+        // A4 높이 10,692,000 = 12,700 × 841 + 11,300 → 841.8898 → 842, A4 폭 7,560,000 = 12,700 × 595 + 3,500 → 595.
+        assertThat(CoordinateSystem.emuToPointRounded(10_692_000L)).isEqualTo(842L)
+        assertThat(CoordinateSystem.emuToPointRounded(7_560_000L)).isEqualTo(595L)
+        // 편집기 입력 상한 1,500 mm = 54,000,000 EMU = 12,700 × 4,251 + 12,300 → 4,251.9685 → 4,252.
+        assertThat(CoordinateSystem.emuToPointRounded(54_000_000L)).isEqualTo(4_252L)
+        assertThat(CoordinateSystem.emuToPointRounded(0L)).isEqualTo(0L)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `emuToPointRounded should reject negative EMU`() {
+        CoordinateSystem.emuToPointRounded(-1L)
+    }
+
+    // ========================================================================
     // Test Input Validation: emuToCm
     // ========================================================================
 

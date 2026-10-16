@@ -4,6 +4,7 @@ import android.graphics.BitmapFactory
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.ElementId
@@ -14,6 +15,7 @@ import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.generate
 import com.starpiece.docunote.presentation.layout.FontResolver
+import com.starpiece.docunote.presentation.rendering.assembly.RenderStackAssembler
 import com.starpiece.docunote.testImage
 import com.starpiece.docunote.testMedia
 import io.mockk.every
@@ -52,7 +54,7 @@ class CanvasThumbnailGeneratorImageOutOfMemoryTest : BaseTest() {
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         generator = CanvasThumbnailGenerator(
-            stackFactory = ThumbnailRenderingStackFactory(fontResolver = FontResolver(context.assets)),
+            renderStackAssembler = RenderStackAssembler(fontResolver = FontResolver(context.assets), logger = NoOpLogger),
             width = 100,
             height = 140,
             dispatcher = Dispatchers.Unconfined,

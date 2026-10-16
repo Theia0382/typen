@@ -817,7 +817,7 @@ geometry (SSoT)
 
 ## 7. DI Configuration [목표 설계]
 
-**파일**: `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt`, `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorDependencies.kt`
+**파일**: `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt`, `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorDependencies.kt`, `app/src/main/java/com/starpiece/docunote/presentation/rendering/assembly/RenderStackAssembler.kt`
 
 ```mermaid
 graph TB
@@ -832,10 +832,12 @@ graph TB
 
     subgraph "Factory (매번 새 인스턴스)"
         ShapeEngineFactory["ShapeEngine<br/>factory { ShapeEngineImpl() }"]
-        ShapeRendererFactory["ShapeRendererImpl<br/>factory { ShapeRendererImpl() }"]
     end
 
-    EditorDeps -->|property| ShapeEngineFactory
+    subgraph "렌더 스택 조립 (스택마다 새 인스턴스)"
+        ShapeRendererFactory["ShapeRendererImpl<br/>RenderStackAssembler.assemble 이 생성"]
+    end
+
     EditorDeps -->|property| ShapeRendererFactory
 
     ShapeVM -->|constructor| ShapeEngineFactory
@@ -860,22 +862,21 @@ graph TB
 | 컴포넌트 | Scope | 등록 | 의존성 |
 |----------|-------|------|--------|
 | `ShapeEngine` | `factory` | `factory<ShapeEngine> { ShapeEngineImpl() }` | 없음 (stateless) |
-| `ShapeRendererImpl` | `factory` | `factory { ShapeRendererImpl() }` | 없음 — dpi 는 렌더 시점의 매체 문맥에서 읽는다 |
+| `ShapeRendererImpl` | DI 정의 없음 | 렌더 스택 조립 함수(`RenderStackAssembler`)가 스택마다 만든다 — 편집 화면 · PDF · 썸네일 공통 | 없음 — dpi 는 렌더 시점의 매체 문맥에서 읽는다 |
 | `ShapeViewModel` | viewModel (백 스택 항목 — 편집 스코프 밖) | `viewModel { (editorViewModel) -> ShapeViewModel(…) }` — 편집 세션 부품 조립이 `koinViewModel` 로 얻는다 | `ShapeEngine`, `EditorViewModel` |
-| `DefaultPageRenderer` | `factory` (편집 스코프의 공유 의존 묶음이 `get { parametersOf(…) }` 로 얻는다) | `factory<PageRenderer> { params -> … }` | `ShapeRenderer` (ShapeRendererImpl as) |
+| `DefaultPageRenderer` | DI 정의 없음 | 렌더 스택 조립 함수가 이름 인자로 만든다(`shapeRenderer = shapeRenderer`) | `ShapeRenderer` |
 
 **EditorDependencies** (Presentation Layer 의존성 묶음):
 
 ```kotlin
 class EditorDependencies(
     // ...
-    val shapeEngine: ShapeEngine,
     val shapeRenderer: ShapeRenderer,
     // ...
 )
 ```
 
-`shapeRenderer`는 `ShapeRendererImpl`을 `ShapeRenderer` interface로 upcast하여 주입합니다.
+`shapeRenderer` 는 렌더 스택 조립 산출(`RenderStack.shapeRenderer`)을 그대로 담는다 — 파이프라인 안의 도형 렌더러와 같은 인스턴스라 미리보기 · 핸들 · 되돌림 강조가 영구 렌더와 같은 렌더러로 그려진다. `ShapeEngine` 은 묶음에 없다 — `ShapeViewModel` 이 DI 에서 따로 받는다.
 
 ---
 

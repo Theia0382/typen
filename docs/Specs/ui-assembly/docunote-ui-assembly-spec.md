@@ -561,7 +561,7 @@ Editor destination 은 편집 진입 호스트 하나로 들어온다. 호스트
 편집 콘텐츠가 합성되면 다음 순서로 편집 세션의 의존을 얻는다.
 
 1. 편집 스코프 — id `editor-{항목 id}` 와 한정자 `EDITOR_SCOPE_QUALIFIER` 로 Koin 스코프를 얻거나 만든다.
-2. 스코프 공유 의존 — 스코프에서 연 문서의 문서를 인자로 `EditorDependencies` 를 얻는다. 이 묶음의 문서는 스코프의 LayoutEngine 이 재-layout 한 산출이다([Overview](/Overview) §5.2 렌더·install 대상 문서 산출 행).
+2. 스코프 공유 의존 — 스코프에서 연 문서의 문서를 인자로 `EditorDependencies` 를 얻는다. 묶음은 렌더 스택 조립 함수가 앱 수명 이미지 비트맵 캐시로 조립한 스택(PDF · 썸네일과 같은 조립 — [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §11.10)에서 편집 화면이 쓰는 부분을 담고, 그 문서는 스코프의 LayoutEngine 이 재-layout 한 산출이다([Overview](/Overview) §5.2 렌더·install 대상 문서 산출 행).
 3. 편집 ViewModel — `koinViewModel` 로 (스코프 공유 의존, 항목 id, 연 문서의 본문 저장소)를 인자로 얻는다 — 저장소는 ViewModel 을 처음 만들 때의 초기 저장소이고, 이미 있는 ViewModel 이면 쓰이지 않는다. 소유자는 합성 자리의 ViewModel 저장소 소유자, 즉 내비게이션 백 스택 항목이다(§5.2).
 
 두 수명은 다르다. 편집 스코프의 수명은 편집 콘텐츠 composition 이다 — composition 을 떠날 때 스코프를 닫는다. 편집 ViewModel 과 Editor 화면이 얻는 손글씨 · 도형 · 이미지 ViewModel(§10.1)은 백 스택 항목이 pop 될 때까지 산다. 그래서 Activity 재생성처럼 composition 만 새로 서면, 같은 ViewModel 이 새 스코프의 새 의존 묶음(새 LayoutEngine)과 만난다 — 그 처리는 §9.4 다.
@@ -676,7 +676,7 @@ Editor 화면의 편집 세션 부품 조립(`rememberEditorSessionParts`)이 �
 | 〃 | 콘텐츠 캔버스 — 뷰포트 중재기(캔버스 수명) | 뷰포트 변환 · 사용자 변형 래치 · 되돌림 강조 · 포인터 배치 마크 · 축 전환 추종 억제 표지 · 직전 처리 입력 | 리셋 |
 | 〃 | 콘텐츠 캔버스 — 문서별 뷰포트 상태(문서 id 를 키로 새로 만든다) | 적용 페이지 배열 축(유효 축으로 시작 — §15.2 방향 전환 writer 가 바꾼다) · 커서 추종 arming · 초기 배치 commit 기록 · 재-clamp 기준 | 리셋 |
 | 〃 | 입력 어댑터 | tap 사슬 — 포인터 입력 코루틴의 지역 상태라 입력 키가 바뀌어도 리셋된다 | 리셋 |
-| Koin 편집 스코프 | 편집 진입 호스트 | 스코프 공유 의존(재-layout 문서 · LayoutEngine · 렌더 스택 · 좌표 해석기 · 렌더러) | 새 스코프 |
+| Koin 편집 스코프 | 편집 진입 호스트 | 스코프 공유 의존(렌더 스택 조립 산출 — 재-layout 문서 · LayoutEngine · 렌더 파이프라인 · 도형 · 이미지 렌더러 — 와 좌표 해석기) | 새 스코프 |
 
 - 뷰포트 변환은 콘텐츠 캔버스가 쥔 뷰포트 중재기의 UI 전용 상태다([Renderer Spec](/Specs/renderer/docunote-renderer-spec) §12.1 · UI-INV2 · §15). ViewModel 이 갖지 않는다. 재생성에서 변환 상태 자체(배율 포함)는 리셋되고, 위치는 이탈 캡처가 뷰포트 앵커 보유자에 남긴 앵커를 새 composition 의 로드 경로(§9.1)가 읽어 초기 배치에서 복원한다(UI-INV5 · [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §24) — 변환에 저장 · 복원(`rememberSaveable`) 경로는 없다.
 - IME 조합 버퍼의 단일 소유자는 IME coordinator 이고([Editor Spec](/Specs/editor/docunote-editor-spec) §2.3.3 · §25), coordinator 는 Editor 화면 composition 수명이다. IME 세션은 새 composition 마다 비활성으로 시작한다([Editor Spec](/Specs/editor/docunote-editor-spec) §18.8).
@@ -1264,6 +1264,7 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | [ADR-0250](/Decisions/ADR-0250-편집화면변환노드의여백은viewport를최소배율로나눈값으로배율과무관하게둔다) | 편집 화면 변환 노드의 여백은 viewport 를 최소 배율로 나눈 값으로 배율과 무관하게 둔다 | §3.1 의 content origin 배치, §14.1 2항 · 3항 · 4항 · 5항의 여백 offset, §15.1 변환 노드 인자 |
 | [ADR-0254](/Decisions/ADR-0254-pagelocal좌표를content픽셀에놓는위치계산은공개위치합성함수하나가맡는다) | page-local 좌표를 content 픽셀에 놓는 위치 계산은 공개 위치 합성 함수 하나가 맡는다 | UI-INV3 · §16 · §16.1 의 위치 환산 경로와 §2.2 Outbound 의 위치 합성 행 |
 | [ADR-0255](/Decisions/ADR-0255-렌더경로의dpi는매체문맥하나에서읽고렌더러는dpi를생성인자로받지않는다) | 렌더 경로의 dpi 는 매체 문맥 하나에서 읽고 렌더러는 dpi 를 생성 인자로 받지 않는다 | §16.3 dpi 의 출처 · UI-INV3 의 단일 화면 dpi |
+| [ADR-0262](/Decisions/ADR-0262-렌더스택조립은Rendering모듈의조립함수하나가맡고매체차이는이미지비트맵캐시인자로만표현한다) | 렌더 스택 조립은 Rendering 모듈의 조립 함수 하나가 맡고 매체 차이는 이미지 비트맵 캐시 인자로만 표현한다 | §9.3 스코프 공유 의존 묶음이 렌더 스택 조립 함수의 산출 가운데 편집 화면이 쓰는 부분을 담고, 편집 화면 · PDF · 썸네일이 같은 조립을 쓰는 근거 |
 | [ADR-0257](/Decisions/ADR-0257-편집화면뷰포트writer는중재기하나가코드에적힌순서로처리한다) | 편집 화면 뷰포트 writer 는 중재기 하나가 코드에 적힌 순서로 처리한다 | §15 의 변환 보유자 · §15.2 writer 처리 순서 · §15.3 래치 소유, §11.1 중재기 · 문서별 뷰포트 상태 |
 
 ---

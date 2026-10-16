@@ -7,14 +7,15 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.TestBodies
+import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PermanentPage
-import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.ShapeElement
+import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
@@ -24,6 +25,7 @@ import com.starpiece.docunote.presentation.layout.FontResolver
 import com.starpiece.docunote.presentation.rendering.ColorSpaceHint
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderTarget
+import com.starpiece.docunote.presentation.rendering.assembly.RenderStackAssembler
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -37,7 +39,7 @@ import org.robolectric.annotation.GraphicsMode
  *
  * # 구동
  *
- * PDF 렌더 스택([PdfRenderingStackFactory], 래스터 DPI 72)의 `renderPage` 를 `RenderTarget.Pdf` 문맥으로
+ * 격리 조립한 렌더 스택([com.starpiece.docunote.presentation.rendering.assembly.RenderStackAssembler.assembleIsolated], 래스터 DPI 72)의 `renderPage` 를 `RenderTarget.Pdf` 문맥으로
  * 600 × 846 ARGB Bitmap 에 그린다. 72 dpi 에서 A4(7,560,000 × 10,692,000 EMU) = 595.2756 × 841.8898 px —
  * 용지는 안티에일리어싱 없는 채움이라 화소 중심이 용지 안인 열 0 ~ 594 · 행 0 ~ 841 만 칠해진다. 비트맵을
  * 페이지보다 크게 잡아 페이지 오른쪽 · 아래 바깥 화소를 읽는다.
@@ -61,12 +63,12 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PdfMediaPageEdgeTest : BaseTest() {
 
-    private lateinit var factory: PdfRenderingStackFactory
+    private lateinit var assembler: RenderStackAssembler
 
     @Before
     fun setup() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        factory = PdfRenderingStackFactory(fontResolver = FontResolver(context.assets))
+        assembler = RenderStackAssembler(fontResolver = FontResolver(context.assets), logger = NoOpLogger)
     }
 
     @Test
@@ -97,11 +99,11 @@ class PdfMediaPageEdgeTest : BaseTest() {
     }
 
     private fun renderPdfPage(document: Document): Bitmap {
-        val stack = factory.create(document)
+        val stack = assembler.assembleIsolated(document)
         val bitmap = Bitmap.createBitmap(BITMAP_WIDTH, BITMAP_HEIGHT, Bitmap.Config.ARGB_8888)
         val mediaContext = RenderMediaContext(
             target = RenderTarget.Pdf,
-            dpi = PdfRenderingStackFactory.PDF_DPI,
+            dpi = PdfFormat.RASTER_DPI,
             bodies = TestBodies.store,
             reservedColor = ColorSpaceHint.SRGB,
             dirtyRect = null,

@@ -45,7 +45,7 @@ import java.io.File
  * # 책임 범위
  *
  * - 외부 데이터 소스 (파일 시스템, .dnote 직렬화, 라이브러리 인덱스)
- * - PDF Export 관련 컴포넌트 (PdfExporter / PdfRenderingStackFactory) 는
+ * - PDF Export 관련 컴포넌트 (PdfExporter / RenderStackAssembler) 는
  * [presentationModule] 소관 — 본 모듈은 외부 데이터 소스 책임만 보유.
  *
  * Clean Architecture 준수:

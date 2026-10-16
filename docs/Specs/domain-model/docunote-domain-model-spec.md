@@ -936,7 +936,7 @@ data class PointPx(
 | 좌표 범위 (Long) | `Long.MIN_VALUE` ~ `Long.MAX_VALUE` (`RectEMU` · `PointEMU` · `StrokePoint` 모두 범위 검증 없음 — 음수는 owner page 밖 돌출) |
 | 좌표 범위 (Float) | `Float.MIN_VALUE` ~ `Float.MAX_VALUE` (강제 검증 없음) |
 | 변환 상수 | `EMU_PER_INCH: Int = 914,400`, `EMU_PER_CM: Int = 360,000`, `EMU_PER_PT: Int = 12,700` (`app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem`) |
-| 변환 함수 | `CoordinateSystem.emuToPixel(emu: Long, dpi: Float): Float`, `CoordinateSystem.pixelToEMU(pixel: Float, dpi: Float): Long`, `CoordinateSystem.pointToEMU(point: Float): Long` 등 |
+| 변환 함수 | `CoordinateSystem.emuToPixel(emu: Long, dpi: Float): Float`, `CoordinateSystem.pixelToEMU(pixel: Float, dpi: Float): Long`, `CoordinateSystem.pointToEMU(point: Float): Long`, `CoordinateSystem.emuToPointRounded(emu: Long): Long`(가장 가까운 정수 point, 정확히 .5 는 올림 — Float 를 거치지 않는 정수 산식, 음수 거부. PDF 페이지 박스가 쓴다 — [Export Spec](/Specs/export/docunote-export-spec) INV-EX7) 등 |
 | 좌표 원점 (Page-local EMU) | Page 좌상단 = `(0L, 0L)` — `RectEMU` / `PointEMU` / `StrokePoint` |
 | 좌표 원점 (Pixel) | content px = 콘텐츠 캔버스 좌상단 `(0f, 0f)` — `RectPx` / `PointPx`(위치 합성 반환 · 페이지 원점), screen px = viewport 좌상단 `(0f, 0f)` — `PointPx`(입력 포인터 위치) |
 
@@ -1207,6 +1207,7 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 | [ADR-0247](/Decisions/ADR-0247-편집화면원본이미지비트맵은그리기밖에서디코드하고준비전에는LOD를그린다) | 편집 화면 원본 이미지 비트맵은 그리기 밖에서 디코드하고 준비 전에는 LOD 를 그린다 | §12.3 이미지 LOD 를 원본 비트맵이 준비되기 전에도 화면이 쓴다는 쓰임, §3.9.3 `ImageElement.lod` 행 · §11 LOD 용어의 쓰임 문면 |
 | [ADR-0254](/Decisions/ADR-0254-pagelocal좌표를content픽셀에놓는위치계산은공개위치합성함수하나가맡는다) | page-local 좌표를 content 픽셀에 놓는 위치 계산은 공개 위치 합성 함수 하나가 맡는다 | §3.13.1 `RectEMU` 에 값 범위 검증이 없고(음수 = owner page 밖 돌출) §3.13.6 에 최대 EMU 좌표가 없는 근거, §3.13.4 · §3.13.5 픽셀 타입이 위치 합성 함수의 반환 타입인 근거 |
 | [ADR-0259](/Decisions/ADR-0259-Run분할산식은공용함수하나가맡고서로게이트경계보정은호출자가경계정책인자로고른다) | Run 분할 산식은 공용 함수 하나가 맡고 서로게이트 경계 보정은 호출자가 경계 정책 인자로 고른다 | §10.1 의 Run 분할 행 — 산식이 모델 모듈(`domain/document`)에 있고 두 엔진이 경계 정책 인자만 달리해 부르는 근거 |
+| [ADR-0263](/Decisions/ADR-0263-PDF페이지박스는실효치수를정수반올림한pt다) | PDF 페이지 박스는 실효 치수를 정수 반올림한 pt 다 | §3.13.6 변환 함수 `CoordinateSystem.emuToPointRounded` — EMU → 정수 point 반올림 환산을 좌표계 환산 객체가 맡는 근거(박스 정책은 [Export Spec](/Specs/export/docunote-export-spec) INV-EX7) |
 
 ---
 

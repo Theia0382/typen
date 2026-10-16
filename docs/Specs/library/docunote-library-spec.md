@@ -41,7 +41,7 @@
 | domain | `domain/library` | 저장소 포트 · 항목 모델 · 저장 결과 · 저장 실패 산출물 포트 2종과 no-op 구현 · 뷰포트 앵커 포트 · 페이지 배열 축 포트 · 썸네일 생성기 포트 · 기본 표시명 정책. Android 비의존 — 모듈 밖 import 는 문서 모델 · 뷰포트 앵커 값 타입과 페이지 배열 축 값 타입(`domain/layout`) · 코루틴 흐름 · 직렬화 어노테이션 · 표준 입출력 스트림과 파일뿐이다 |
 | data | `data/library` | 저장소 구현 · 썸네일 수명 부품(저장소 구현이 만들어 쓰는 내부 부품, §6) · 인덱스 저장소 · 저장 실패 마커 저장소 · 복구 사이드카 저장소 · 뷰포트 앵커 사이드카 저장소 · 페이지 배열 축 사이드카 저장소 · 두 사이드카 저장소가 함께 쓰는 항목별 사이드카 파일 연산(§15.2 · §16.2) |
 | application | `application/library` | Library 화면 상태 보유자 · 목록 상태(§11.1) · 뷰포트 앵커의 앱 수명 보유자 · 문서별 페이지 배열 축의 앱 수명 보유자 · 두 보유자가 함께 쓰는 최신값 영속(영속 대기 맵 · 비동기 영속 · 예외 흡수, §15.3 · §16.3) |
-| presentation | `presentation/library` | 썸네일 생성기 구현(격리 렌더 스택 조립 · 첫 페이지 렌더 · 부호화) |
+| presentation | `presentation/library` | 썸네일 생성기 구현(렌더 스택 격리 조립 호출 · 첫 페이지 렌더 · 부호화) |
 | 화면 | `presentation/compose/screens/library` | Library 화면 · 썸네일 메모리 캐시(§6.6) — 패키지는 UI 조립 모듈에 있고, 행동 계약은 본 문서 §11 이 소유한다 |
 
 저장소 구현(data)은 썸네일 생성과 PDF 출력을 도메인 포트로만 알고, 두 구현은 presentation 계층에 있다 — 의존은 domain 포트 방향으로만 흐른다.
@@ -218,7 +218,7 @@ sequenceDiagram
 | 문서 모델 `Document` · 메타데이터 `DocumentMetadata` · 문서 예외 계층 | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.1 · §3.11 | `app/src/main/java/com/starpiece/docunote/domain/document/model/Document.kt:Document` · `app/src/main/java/com/starpiece/docunote/domain/document/model/DocumentMetadata.kt:DocumentMetadata` · `app/src/main/java/com/starpiece/docunote/domain/exception/DocumentException.kt:DocumentException` |
 | 진단 코드 `failureDiagnosticCode` — 저장 실패 원인(`SaveFailureReason.from`)이 예외의 진단 코드를 만든다 | [Storage Spec](/Specs/storage/docunote-storage-spec) §4.3 | `app/src/main/java/com/starpiece/docunote/domain/exception/FailureDiagnostics.kt:failureDiagnosticCode` |
 | PDF 출력 포트 `PdfExporter.export` · PDF 확장자 · MIME 상수 | [Export Spec](/Specs/export/docunote-export-spec) §2.1 | `app/src/main/java/com/starpiece/docunote/domain/export/PdfExporter.kt:export` · `app/src/main/java/com/starpiece/docunote/presentation/export/PdfFormat.kt:PdfFormat` |
-| 썸네일 격리 렌더 — 렌더 진입 `renderViewport` · 재-layout `layoutDocument` · 폰트 해석 · 원본 조회(렌더하는 문서와 한 쌍인 본문 저장소 — 획 점 · 이미지 원본) | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §6.3 · §12.3 · [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) · [Image Spec](/Specs/image/docunote-image-spec) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipeline.kt:renderViewport` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:layoutDocument` · `app/src/main/java/com/starpiece/docunote/presentation/layout/FontResolver.kt:FontResolver` · `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyLookup.kt:BodyLookup` |
+| 썸네일 격리 렌더 — 렌더 스택 격리 조립 `RenderStackAssembler.assembleIsolated`(재-layout 포함) · 렌더 진입 `renderViewport` · 원본 조회(렌더하는 문서와 한 쌍인 본문 저장소 — 획 점 · 이미지 원본) | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §6.3 · §11.10 · §12.3 · [Image Spec](/Specs/image/docunote-image-spec) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/assembly/RenderStackAssembler.kt:assembleIsolated` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipeline.kt:renderViewport` · `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyLookup.kt:BodyLookup` |
 | 표시 서식 유틸 — 파일 크기 표기 · 저장 제안 파일명 | [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §8 | `app/src/main/java/com/starpiece/docunote/presentation/util/FileSizeFormatter.kt:formatFileSize` · `app/src/main/java/com/starpiece/docunote/presentation/util/DisplayNameSanitizer.kt:sanitizeForFileName` |
 | SAF 결선 컴포넌트 — 가져오기 `importDocument` · 내보내기 `exportLibraryItem` · 대상 처분 `discardTarget`(선택기 결과의 스트림 열기 · 표시명 조회 · 결과 알림 · 실패 대상 처분) | [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §8 | `app/src/main/java/com/starpiece/docunote/presentation/saf/SafDocumentTransfers.kt:importDocument` · `app/src/main/java/com/starpiece/docunote/presentation/saf/SafDocumentTransfers.kt:exportLibraryItem` · `app/src/main/java/com/starpiece/docunote/presentation/saf/SafDocumentTransfers.kt:discardTarget` |
 | 앱 수명 연산 실행기 `CompletingOperations` · 결과 알림 포트 `UserNotifier` · 알림 종류 `UserNotice` | UI 조립 — [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §2.1 · UI-INV12 | `app/src/main/java/com/starpiece/docunote/application/operation/CompletingOperations.kt:CompletingOperations` · `app/src/main/java/com/starpiece/docunote/application/notice/UserNotifier.kt:UserNotifier` · `app/src/main/java/com/starpiece/docunote/application/notice/UserNotice.kt:UserNotice` |
@@ -467,9 +467,9 @@ reconcile:
 3. 교체에 성공했으므로 그 항목의 실패 기억을 버린다. 메모리 캐시는 건드리지 않는다 — 4 의 완료 시각 갱신이 캐시 키를 바꾼다(§6.6).
 4. 저장소의 완료 반영 — 저장소 잠금 안에서 항목이 있으면 완료 시각(현재 시각)을 갱신하고 인덱스를 저장한다(실패 흡수). 항목 수정 시각 · 크기는 건드리지 않는다(LIB-INV6). 항목이 사라졌으면(생성 도중 삭제) 수명 부품이 잠금 밖에서 최종 파일을 지운다 — 삭제된 항목은 UUID 라 다시 생기지 않고, 그 id 의 새 생성 요청도 생기지 않는다(편집 저장은 `TARGET_ABSENT`, 확보는 항목 조회 `null`).
 
-썸네일 생성기 구현은 호출마다 격리 렌더 스택을 조립한다 — 스택은 받은 문서를 먼저 자기 엔진으로 재-layout 하고 그 산출만 렌더하며([ADR-0038](/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅)), 측정 PaintPool 과 래스터 PaintPool 을 역할별로 따로 둔다 — 측정 풀은 스택이 만들고, 래스터 풀은 텍스트 렌더러가 렌더 시점 매체 문맥의 dpi 로 만든다([ADR-0123](/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리) · [ADR-0255](/Decisions/ADR-0255-렌더경로의dpi는매체문맥하나에서읽고렌더러는dpi를생성인자로받지않는다)). 첫 페이지 합성은 화면과 같은 페이지 렌더러를 쓴다. 생성기는 모든 실패를 `false` 로 돌려준다.
+썸네일 생성기 구현은 호출마다 렌더 스택 조립 함수의 격리 조립(`assembleIsolated` — 편집 화면 · PDF 와 같은 조립, 새 이미지 비트맵 캐시)으로 스택을 얻는다 — 스택은 받은 문서를 먼저 자기 엔진으로 재-layout 하고 그 산출만 렌더하며([ADR-0038](/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅)), 측정 PaintPool 과 래스터 PaintPool 을 역할별로 따로 둔다 — 측정 풀은 조립 함수가 만들고, 래스터 풀은 텍스트 렌더러가 렌더 시점 매체 문맥의 dpi 로 만든다([ADR-0123](/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리) · [ADR-0255](/Decisions/ADR-0255-렌더경로의dpi는매체문맥하나에서읽고렌더러는dpi를생성인자로받지않는다)). 첫 페이지 합성은 화면과 같은 페이지 렌더러를 쓴다. 생성기는 모든 실패를 `false` 로 돌려준다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/data/library/thumbnail/LibraryThumbnailLifecycle.kt:generate` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:commitThumbnail` · `app/src/main/java/com/starpiece/docunote/presentation/library/thumbnail/CanvasThumbnailGenerator.kt:generate` · `app/src/main/java/com/starpiece/docunote/presentation/library/thumbnail/ThumbnailRenderingStackFactory.kt:create`
+코드 대응: `app/src/main/java/com/starpiece/docunote/data/library/thumbnail/LibraryThumbnailLifecycle.kt:generate` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:commitThumbnail` · `app/src/main/java/com/starpiece/docunote/presentation/library/thumbnail/CanvasThumbnailGenerator.kt:generate` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/assembly/RenderStackAssembler.kt:assembleIsolated`
 
 ### 6.4 썸네일 확보 [계약]
 
@@ -872,6 +872,7 @@ Library destination 의 행동 계약이다. 화면이 라우트에 붙는 자�
 | [ADR-0241](/Decisions/ADR-0241-사용자가확인한문서연산은앱수명에서완주하고결과는앱수준알림으로뜬다) | 사용자가 확인한 문서 연산은 앱 수명에서 완주하고 결과는 앱 수준 알림으로 뜬다 | §11.4 · §11.6 Library 화면의 생성 · 이름 변경 · 삭제 · 가져오기 · 두 내보내기가 앱 수명 실행기에서 끝까지 가고 결과를 앱 수준 Toast 로 알리는 결선, 상태 보유자 도입(§11.1)의 근거 |
 | [ADR-0244](/Decisions/ADR-0244-내보내기실패시내용이비워진대상문서는지운다) | 내보내기 실패 시 내용이 비워진 대상 문서는 지운다 | §8.1 · §8.2 실패한 내보내기의 대상 처분이 호출자 몫이고, §11.4 의 내보내기 실패 알림이 대상 잔존 가능성을 알리는 근거 |
 | [ADR-0255](/Decisions/ADR-0255-렌더경로의dpi는매체문맥하나에서읽고렌더러는dpi를생성인자로받지않는다) | 렌더 경로의 dpi 는 매체 문맥 하나에서 읽고 렌더러는 dpi 를 생성 인자로 받지 않는다 | 썸네일 격리 스택이 래스터 풀을 만들지 않고 텍스트 렌더러가 썸네일 매체 문맥의 dpi 로 만드는 근거(§6.3) |
+| [ADR-0262](/Decisions/ADR-0262-렌더스택조립은Rendering모듈의조립함수하나가맡고매체차이는이미지비트맵캐시인자로만표현한다) | 렌더 스택 조립은 Rendering 모듈의 조립 함수 하나가 맡고 매체 차이는 이미지 비트맵 캐시 인자로만 표현한다 | 썸네일 생성기가 렌더 스택을 따로 조립하지 않고 렌더 스택 조립 함수의 격리 조립(`assembleIsolated`)으로 얻는 근거(§6.3) |
 
 ---
 
@@ -890,7 +891,8 @@ Library destination 의 행동 계약이다. 화면이 라우트에 붙는 자�
 | 페이지 배열 축 포트 · 사이드카 저장소 · 앱 수명 보유자 | `app/src/main/java/com/starpiece/docunote/domain/library/repository/PageFlowAxisStore.kt` · `app/src/main/java/com/starpiece/docunote/data/library/SidecarPageFlowAxisStore.kt` · `app/src/main/java/com/starpiece/docunote/application/library/PageFlowAxisController.kt` |
 | 두 사이드카 저장소의 파일 연산 · 두 보유자의 최신값 영속 | `app/src/main/java/com/starpiece/docunote/data/library/ItemSidecarFiles.kt` · `app/src/main/java/com/starpiece/docunote/application/library/LatestValuePersister.kt` |
 | 사이드카 백업 제외 규칙 | `app/src/main/res/xml/data_extraction_rules.xml` |
-| 썸네일 생성기 구현 · 격리 렌더 스택 | `app/src/main/java/com/starpiece/docunote/presentation/library/thumbnail/CanvasThumbnailGenerator.kt` · `app/src/main/java/com/starpiece/docunote/presentation/library/thumbnail/ThumbnailRenderingStackFactory.kt` |
+| 썸네일 생성기 구현 · 썸네일 래스터 DPI | `app/src/main/java/com/starpiece/docunote/presentation/library/thumbnail/CanvasThumbnailGenerator.kt` |
+| 격리 렌더 스택 조립 (편집 화면 · PDF 공통) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/assembly/RenderStackAssembler.kt` |
 | Library 화면 상태 보유자 · 목록 상태 | `app/src/main/java/com/starpiece/docunote/application/library/LibraryViewModel.kt` · `app/src/main/java/com/starpiece/docunote/application/library/LibraryUiState.kt` |
 | Library 화면 (화면 · 카드 · 앱 바 · 빈 상태 · 문서 선택기 계약 · Import MIME 목록 · 썸네일 메모리 캐시) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/library/` |
 | Library 화면 대화상자 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/library/dialogs/` |

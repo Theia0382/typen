@@ -313,7 +313,8 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
     /**
      * PEN 계열 draw 본체([drawInkPreviewContent]) — owner 원점 translate + owner page 사각형
      * clip 을 실 draw 경로로 봉인한다. reusablePath/reusablePaint 는
-     * [BrushPathBuilder.buildPath] / [BrushPathBuilder.configureLivePaint] 가 in-place 로 채우는
+     * [com.starpiece.docunote.presentation.handwriting.rendering.BrushPathBuilder.buildPath] /
+     * [com.starpiece.docunote.presentation.handwriting.rendering.BrushPathBuilder.configureLivePaint] 가 in-place 로 채우는
      * 그 인스턴스이므로, `canvas.drawPath` 캡처가 동일 참조로 호출됨을 함께 확인한다.
      *
      * clip rect 리터럴([ownerA4ClipPx]) 은 A4 실효 치수(210·297 mm)를 dpi 160 으로 독립 변환한

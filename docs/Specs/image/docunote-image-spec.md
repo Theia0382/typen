@@ -1004,20 +1004,20 @@ graph LR
     subgraph "ViewModelModule (factory / single / scoped)"
         IE_F["ImageEngine<br/>(factory → ImageEngineImpl)"]
         IBC_S["ImageBitmapCache<br/>(singleton)"]
-        IRI_F["ImageRendererImpl<br/>(factory: IBC)"]
         IVM_VM["ImageViewModel<br/>(viewModel: IE + EVM + CR + dpi + ImageLodEncoder)"]
     end
 
     subgraph "EditorDependencies (scoped)"
         ED["EditorDependencies"]
+        RSA["RenderStackAssembler.assemble<br/>(ImageRendererImpl 생성: IBC)"]
     end
 
     IE_F --> IVM_VM
     BLE_S --> IVM_VM
     BLE_S --> DDS
-    IBC_S --> IRI_F
-    IRI_F --> ED
-    IE_F --> ED
+    IBC_S --> RSA
+    RSA --> ED
+    IBC_S --> ED
 ```
 
 **등록 상세**:
@@ -1026,10 +1026,10 @@ graph LR
 |--------|----------|--------|------|
 | `ImageEngine` | `factory` | ViewModelModule | `ImageEngineImpl()` (stateless, builder-only) |
 | `ImageBitmapCache` | `single` | ViewModelModule | process 전역 1 인스턴스 |
-| `ImageRendererImpl` | `factory` | ViewModelModule | `parametersOf(imageBitmapCache)` — dpi 는 렌더 시점의 매체 문맥에서 읽는다 |
+| `ImageRendererImpl` | DI 정의 없음 | — | 렌더 스택 조립 함수(`RenderStackAssembler` — PresentationModule single)가 스택마다 만든다. 편집 화면은 앱 수명 `ImageBitmapCache` 를 넘기고(`assemble`), PDF · 썸네일은 호출마다 새 캐시(`assembleIsolated`). dpi 는 렌더 시점의 매체 문맥에서 읽는다 |
 | `ImageViewModel` | `viewModel` | ViewModelModule | `parametersOf(editorViewModel, dpi)`, `imageLodEncoder = get()` |
 | `ImageLodEncoder` | `single` | PresentationModule | `BitmapImageLodEncoder()` — 직렬화기(DataModule)와 `ImageViewModel` 이 같은 인스턴스를 받는다 |
-| `EditorDependencies` | `scoped` | ViewModelModule | `imageEngine`, `imageRenderer`, `screenOriginalBitmaps`(이미지 렌더러가 쓰는 `ImageBitmapCache` 와 같은 인스턴스) 포함 |
+| `EditorDependencies` | `scoped` | ViewModelModule | 조립 산출의 `imageRenderer`(파이프라인 안과 같은 인스턴스)와 `screenOriginalBitmaps`(이미지 렌더러가 쓰는 `ImageBitmapCache` 와 같은 인스턴스) 포함. `ImageEngine` 은 담지 않는다 — `ImageViewModel` 이 DI 에서 따로 받는다 |
 
 ---
 

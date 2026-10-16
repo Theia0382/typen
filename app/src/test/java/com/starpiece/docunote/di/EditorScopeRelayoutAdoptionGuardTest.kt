@@ -26,8 +26,6 @@ import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.domain.library.repository.SaveDocumentOutcome
 import com.starpiece.docunote.presentation.compose.screens.editor.EDITOR_SCOPE_QUALIFIER
 import com.starpiece.docunote.presentation.compose.screens.editor.EditorDependencies
-import com.starpiece.docunote.presentation.layout.CanonicalLayoutDpi
-import com.starpiece.docunote.presentation.layout.PaintPoolRole
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -61,11 +59,11 @@ import com.starpiece.docunote.domain.document.body.MemoryBodyStore
  * scope 엔진 격자로 재-layout 된 문서가 [EditorViewModel] 의 초기 문서로 실제 채택됐는지를
  * 값·형상으로 관측한다.
  *
- * # 감시 대상 결선 (`ViewModelModule.kt`)
+ * # 감시 대상 결선 (`RenderStackAssembler.kt` · `ViewModelModule.kt`)
  *
- * - W1 `val laidOutDocument = layoutEngine.layoutDocument(document)` — scope 엔진 격자
- *   재-layout 수행.
- * - W2 `EditorDependencies(document = laidOutDocument, ...)` — 재-layout 산출 채택.
+ * - W1 `val laidOutDocument = layoutEngine.layoutDocument(document)` — 조립 함수가 scope 스택 엔진 격자로
+ *   재-layout 해 `RenderStack.document` 로 반환.
+ * - W2 `EditorDependencies(document = stack.document, ...)` — 편집 scope 의 재-layout 산출 채택.
  * - W3 `initialDocument = deps.document` — VM 초기 문서 = 채택 산출.
  *
  * W1·W2 는 [EditorLoadWiringSourceGateTest] 가 소스 텍스트 정규식으로도 pin 하지만, **W3 은
@@ -82,7 +80,7 @@ import com.starpiece.docunote.domain.document.body.MemoryBodyStore
  * `installDocument`/`dispatch` 는 호출하지 않는다 — [EditorViewModel] 의 초기 `_document` 는
  * 생성자 인자 그 자체이므로, 생성 직후 `vm.document.value` 가 곧 "VM 초기 Document" 다.
  * `EditorScreenHost` 의 install 결선을 손으로 재현하는 것은 프로덕션 조립의 replica 이므로
- * 금지한다 — 그 구간의 증거는 소스 게이트와 실기기 N5 소관이다.
+ * 금지한다 — 그 구간의 증거는 소스 게이트와 실기기 검증 소관이다.
  *
  * # 오라클 (5축, 순서 고정)
  *
@@ -100,7 +98,7 @@ import com.starpiece.docunote.domain.document.body.MemoryBodyStore
  *    [assertDisplayConservation] 으로 표시 경계 보존(I-LE3)을 검사한다: 부모·전 자식의
  *    `computePageTextSlice` 가 문단별로 서로소·완비이고, 부모↔첫 자식 이음매가 연속임을
  *    같은 엔진의 두 질의(`computePageTextSlice`/`getLineLayout`) 간 자기정합으로 확인한다 —
- *    [ThumbnailRenderingStackFactoryRelayoutGuardTest] 의 XP-2 ⑷ 동형(`stack.document`/
+ *    [com.starpiece.docunote.presentation.rendering.assembly.RenderStackAssemblerRelayoutGuardTest] 의 XP-1 ⑷ 동형(`stack.document`/
  *    `stack.layoutEngine` 을 `vm.document.value`/`deps.layoutEngine` 로 치환).
  *
  * ⑴~⑶ 의 기대값은 구조 불변식·리터럴이다. 선행 단언 두 종은 픽스처가 mid-paragraph 페이지
@@ -130,12 +128,12 @@ import com.starpiece.docunote.domain.document.body.MemoryBodyStore
  * - `installDocument` 결선(`EditorScreenHost.kt` 의 `DisposableEffect(editorViewModel, document)`
  *   블록 — `installDocument` 호출 및 no-op 분기의 `adoptRelayout` 호출 포함)은 설계상 **의도적
  *   미커버**다(위 실행 경로 절 — replica 금지). 그 구간의 증거는 [EditorLoadWiringSourceGateTest]
- *   3건 + 실기기 N5 가 소유한다.
+ *   3건 + 실기기 검증이 소유한다.
  * - `adoptRelayout(document, layoutEngine)` 의 2번째 인자가 트리거하는
  *   `editorEngine.rebindLayoutEngine(...)` 호출도 위와 같은 미커버 구간(`EditorScreenHost` 의
  *   no-op 분기)에 있다 — 이 가드는 `installDocument` 를 호출하지 않으므로 그 분기 자체에
  *   도달하지 않는다. 그 증거는 [EditorLoadWiringSourceGateTest] 의 T-12e ⑴(호출부 결선) +
- *   `EditorEngineRebindWiringSourceGateTest` 의 T-12e ⑵(본문 안 순서) + 실기기 N5 가 소유한다.
+ *   `EditorEngineRebindWiringSourceGateTest` 의 T-12e ⑵(본문 안 순서) + 실기기 검증이 소유한다.
  *
  * # 조립 경계
  *
@@ -209,7 +207,7 @@ class EditorScopeRelayoutAdoptionGuardTest : BaseTest() {
     /** 저장 chain = EphemeralPage 0건인 과소 chain 문서 — 문단마다 `i % 3` 으로 길이를
      * 가변화(반복 2~4회)해 문단당 2~4 line 을 만들고, 페이지 경계가 문단 경계와 주기적으로
      * 맞아떨어지지 않게 해 mid-paragraph 페이지 걸침을 결정론적으로 유도한다.
-     * [ThumbnailRenderingStackFactoryRelayoutGuardTest] 의 fixture 동형 — 코드는 비공유
+     * [com.starpiece.docunote.presentation.rendering.assembly.RenderStackAssemblerRelayoutGuardTest] 의 fixture 동형 — 코드는 비공유
      * 자체 사본이다. */
     private fun underProvisionedDocument(paragraphCount: Int = PARAGRAPH_COUNT): Document {
         val paragraphs = (0 until paragraphCount).map { i ->
@@ -288,29 +286,6 @@ class EditorScopeRelayoutAdoptionGuardTest : BaseTest() {
 
         // ⑷ 표시 경계 보존(I-LE3) — 서로소 + 합집합 + 부모↔첫 자식 이음매 연속.
         assertDisplayConservation(deps.layoutEngine, vm.document.value, outputParent)
-    }
-
-    /**
-     * G1' — [EditorDependencies.measurementPaintPool] 의 존재 이유(필드 KDoc "가드 관측 전용")를
-     * 오라클로 고정한다. 이 scoped factory 결선이 실수로 측정 풀에 매체 DPI 를 먹여도 어떤 소스 게이트도
-     * 잡지 못하므로 이 값 관측이 유일 커버리지다.
-     *
-     * measurementPaintPool: role == [PaintPoolRole.MEASUREMENT] ∧ dpi == [CanonicalLayoutDpi.DPI]
-     * (72f, 매체 무관 정준 격자). 래스터 풀은 scope 가 만들지 않는다 — 텍스트 렌더러가 렌더 시점의 매체
-     * 문맥 dpi 로 만든다(`TextRendererImplRasterPoolDpiTest` 가 그 dpi 추종을, `TextRendererImplTest` 가 래스터 역할
-     * 검사를 단언한다).
-     */
-    @Test
-    fun editorDependenciesExposesMeasurementPoolWithCanonicalRoleAndDpi() {
-        val document = underProvisionedDocument()
-        val koin = GlobalContext.get()
-        scope = koin.getOrCreateScope("editor-guard-scope-g1prime", EDITOR_SCOPE_QUALIFIER)
-        val deps: EditorDependencies = scope.get { parametersOf(document) }
-
-        assertWithMessage("measurementPaintPool 은 역할이 MEASUREMENT 여야 한다")
-            .that(deps.measurementPaintPool.role).isEqualTo(PaintPoolRole.MEASUREMENT)
-        assertWithMessage("measurementPaintPool 의 dpi 는 정준 측정 dpi 로 고정돼야 한다")
-            .that(deps.measurementPaintPool.dpi).isEqualTo(CanonicalLayoutDpi.DPI)
     }
 
     private companion object {

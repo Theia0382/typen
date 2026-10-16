@@ -62,9 +62,8 @@ import com.starpiece.docunote.domain.layout.model.VisualLineNeighbor
  * @param cacheConfig 캐시 entry 한도 설정 (default: LayoutEngine Spec §13.2 — Tier 1 2,000 /
  *                    Tier 2 200 (정보적 — 측정 구현체 위임) / Tier 3 500).
  * @param logger 이음매 불일치 · caret 격자 불일치 · 상하 이웃 해상 관측 채널. default [NoOpLogger] —
- *               화면 밖 조립 지점(테스트 전량 + PDF·썸네일 렌더 스택 조립)은 명명 인자만 써서 기본
- *               [NoOpLogger] 로 남고, 화면 조립(Presentation DI 의 `LayoutEngine` factory)만 실 [Logger] 를
- *               주입한다 — PDF·썸네일 경로의 감지는 의도적으로 무음이다.
+ *               앱의 렌더 스택 조립(편집 화면 · PDF · 썸네일)은 DI 의 실 [Logger] 를 넘겨 세 매체 모두 감지를
+ *               남기고, 기본값은 관측이 필요 없는 테스트 조립이 쓴다.
  *
  * @see LayoutEngine
  * @see <a href="/Specs/layout-engine/docunote-layout-engine-spec">LayoutEngine Spec</a>
