@@ -18,12 +18,16 @@ import com.starpiece.docunote.domain.document.body.StrokeBody
 import com.starpiece.docunote.domain.document.body.StrokeBodyKey
 import com.starpiece.docunote.domain.document.body.StrokePoints
 import com.starpiece.docunote.domain.document.body.memoryWeight
+import com.starpiece.docunote.domain.document.format.MediaFormat
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.StrokeElement
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
+import com.starpiece.docunote.domain.image.AcceptedImage
+import com.starpiece.docunote.domain.image.ImageIntake
+import com.starpiece.docunote.domain.image.PixelSize
 import com.starpiece.docunote.domain.image.model.ImageStyle
 import com.starpiece.docunote.domain.image.model.MediaBytes
 import com.starpiece.docunote.domain.layout.model.ElementTransform
@@ -197,4 +201,24 @@ val ImageElement.mediaBytes: MediaBytes
 /** 테스트용 이미지 LOD 인코더 — 언제나 [ImageLod.Undecodable](JVM 테스트에는 비트맵 코덱이 없다). */
 object TestImageLodEncoder : com.starpiece.docunote.domain.document.body.ImageLodEncoder {
     override fun encode(body: MediaBody): ImageLod = ImageLod.Undecodable
+}
+
+/**
+ * 테스트용 이미지 LOD 인코더 — 언제나 1 × 1 [ImageLod.Encoded](바이트는 의미 없는 1 바이트). 이미지 배치 준비는 고른 순간 LOD 를
+ * 만들 수 없으면([ImageLod.Undecodable]) 받아들이지 않으므로, 준비가 성공해야 하는 테스트는 이 인코더를 쓴다.
+ */
+object TestEncodedImageLodEncoder : com.starpiece.docunote.domain.document.body.ImageLodEncoder {
+    override fun encode(body: MediaBody): ImageLod = ImageLod.Encoded(MediaBytes(byteArrayOf(0)), 1, 1)
+}
+
+/**
+ * 테스트용 이미지 수용 포트 — 코덱 없이 고른 바이트를 그대로 [format] · [pixelSize] 로 받아들인다. [reject] 면 받아들이지
+ * 않는다(null). 값은 테스트 안에서 바꿀 수 있다.
+ */
+class FakeImageIntake(
+    var format: MediaFormat = MediaFormat.PNG,
+    var pixelSize: PixelSize = PixelSize(2048, 1536),
+    var reject: Boolean = false
+) : ImageIntake {
+    override fun accept(bytes: MediaBytes): AcceptedImage? = if (reject) null else AcceptedImage(bytes, format, pixelSize)
 }

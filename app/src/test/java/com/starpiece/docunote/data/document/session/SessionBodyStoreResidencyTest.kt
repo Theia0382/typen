@@ -1,5 +1,6 @@
 package com.starpiece.docunote.data.document.session
 
+import com.starpiece.docunote.domain.document.format.MediaFormat
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.data.serializer.dnote.v3.DnoteV3Entries
 import com.starpiece.docunote.domain.document.body.BodyKeys
@@ -75,7 +76,7 @@ class SessionBodyStoreResidencyTest {
     fun weightOf_memoryBodies_areMemoryWeights_andPinnedBytesSumsPinnedOnly() {
         val store = fixture.open(fixture.write(temp.newFile("a.dnote"), mediaBytes), retainLoaded = true)
         val pinnedStroke = BodyKeys.newStroke()
-        val pinnedMedia = BodyKeys.newMedia("image/png")
+        val pinnedMedia = BodyKeys.newMedia(MediaFormat.PNG)
         store.pin(pinnedStroke, StrokeBody(List(3) { StrokePoint(it.toLong(), 0, 0.5f, it.toLong()) }))
         store.pin(pinnedMedia, MediaBody(MediaBytes(ByteArray(9))))
         runBlocking { store.load(listOf(fixture.strokeB)) }

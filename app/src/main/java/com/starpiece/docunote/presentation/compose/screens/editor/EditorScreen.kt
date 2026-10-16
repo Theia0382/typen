@@ -41,6 +41,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -65,6 +66,7 @@ import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.application.viewmodel.DeletePageTarget
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.application.viewmodel.ImageViewModel
+import com.starpiece.docunote.application.viewmodel.PlacementPrepareResult
 import com.starpiece.docunote.application.viewmodel.ShapeViewModel
 import com.starpiece.docunote.application.viewmodel.text.TextContextMenuRequest
 import com.starpiece.docunote.application.viewstate.FormattingViewState
@@ -117,6 +119,7 @@ import com.starpiece.docunote.presentation.compose.util.ImeModelObservation
 import com.starpiece.docunote.presentation.compose.util.IME_PRECEDING_TEXT_WINDOW
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.input.ShapeToolRelease
+import kotlinx.coroutines.launch
 
 /**
  * 편집 화면 조립 단위(화면 · IME 세션 · 선택 수명 · 명령 허브)의 DEBUG 로그 태그 — 실기기 검증의 로그 앵커가 이 태그로
@@ -234,11 +237,11 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  *   가 그린 band 로 owner 를 각인하는 것과 같은 공급형).
  *
  * - **ContentResolver byte path**:
- *   [ImageViewModel.prepareImagePlacement] 본문이 [android.content.ContentResolver.openInputStream] +
- *   [android.graphics.BitmapFactory.Options.inJustDecodeBounds] 로 픽셀 크기를 직접 추출한다 —
- *   EditorScreen 의 SAF launcher 는 URI 만 dispatch 한다 (ByteArray 변환은 ImageViewModel 안 IO
- *   thread 영역 — ContentResolver 는 ViewModelModule 의 ImageViewModel factory 가 주입하는
- *   `androidContext()` 의 것이 SSoT 다).
+ *   [ImageViewModel.prepareImagePlacement] 본문이 [android.content.ContentResolver.openInputStream] 으로
+ *   바이트를 읽고, 형식 판별 · 픽셀 크기 · (PNG · JPEG · WebP 밖 형식의) 다시 부호화는 이미지 수용 포트
+ *   ([com.starpiece.docunote.domain.image.ImageIntake])가 한다 — EditorScreen 의 SAF launcher 는 URI 만 dispatch 한다
+ *   (ByteArray 변환은 ImageViewModel 안 IO thread 영역 — ContentResolver 는 ViewModelModule 의 ImageViewModel factory 가
+ *   주입하는 `androidContext()` 의 것이 SSoT 다).
  *
  * # IME 결선
  *
@@ -936,22 +939,29 @@ fun EditorScreen(
     //
     // ## ContentResolver byte path
     // [ImageViewModel.prepareImagePlacement] 본문이 [android.content.ContentResolver.openInputStream]
-    // + [android.graphics.BitmapFactory.Options.inJustDecodeBounds] 로 픽셀 크기를 직접
-    // 추출 — EditorScreen 의 SAF launcher 는 URI 만 dispatch. ByteArray 변환은 ImageViewModel
-    // 안 IO thread 영역, ContentResolver SSoT 는 ViewModelModule 의 ImageViewModel factory
-    // 가 주입하는 `androidContext()` 의 것이다(EditorScreen 의 LocalContext.current 의존 0).
+    // 으로 바이트를 읽고, 형식 판별 · 픽셀 크기 · 다시 부호화는 이미지 수용 포트(ImageIntake)가 한다 —
+    // EditorScreen 의 SAF launcher 는 URI 만 dispatch. ByteArray 변환은 ImageViewModel 안 IO thread 영역,
+    // ContentResolver SSoT 는 ViewModelModule 의 ImageViewModel factory 가 주입하는 `androidContext()` 의
+    // 것이다(EditorScreen 의 LocalContext.current 의존 0).
+    //
+    // ## 준비 실패 알림
+    // 고른 이미지를 받아들이지 못하면([PlacementPrepareResult.UNREADABLE]) 편집 화면 Snackbar 로 한 줄 알린다
+    // ([imagePlacementPrepareMessage]). 완료 콜백은 composition 밖(준비 코루틴의 마무리)에서 불리므로 composition 의
+    // 코루틴 스코프에서 띄운다. 취소는 알리지 않는다.
     // ============================================================================
+    // 편집 화면 Snackbar host — dispatch 결과 알림(아래 lastOutcome)과 이미지 준비 실패 알림이 함께 쓴다.
+    val snackbarHostState = remember { SnackbarHostState() }
+    val imagePlacementNoticeScope = rememberCoroutineScope()
     val imagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
         uri?.let { contentUri ->
-            imageViewModel.prepareImagePlacement(contentUri) { success ->
+            imageViewModel.prepareImagePlacement(contentUri) { result ->
                 if (BuildConfig.DEBUG) {
-                    if (success) {
-                        Log.d(EDITOR_SCREEN_LOG_TAG, "Image placement prepared: uri=$contentUri")
-                    } else {
-                        Log.d(EDITOR_SCREEN_LOG_TAG, "Image placement preparation failed: uri=$contentUri")
-                    }
+                    Log.d(EDITOR_SCREEN_LOG_TAG, "Image placement prepare result=$result: uri=$contentUri")
+                }
+                imagePlacementPrepareMessage(result)?.let { message ->
+                    imagePlacementNoticeScope.launch { snackbarHostState.showSnackbar(message) }
                 }
             }
         }
@@ -961,8 +971,7 @@ fun EditorScreen(
     // 대기 서식 — 서식 표시 파생(본문 [EditorScreenBody])이 읽는다. 수집은 이 자리(효과 순서), 읽기는 본문 스코프.
     val pendingFormatState = editorViewModel.pendingFormat.collectAsState()
 
-    // lastOutcome Snackbar host.
-    val snackbarHostState = remember { SnackbarHostState() }
+    // lastOutcome Snackbar.
     LaunchedEffect(lastOutcome) {
         editorOutcomeMessage(lastOutcome)?.let { snackbarHostState.showSnackbar(it) }
     }
@@ -1881,6 +1890,17 @@ internal fun editorOutcomeMessage(outcome: ExecutionOutcome?): String? = when (o
     is ExecutionOutcome.NoOp,
     ExecutionOutcome.WordSelected, ExecutionOutcome.WordAbsentCaretPlaced,
     is ExecutionOutcome.TextUnitSelected, is ExecutionOutcome.TextUnitAbsentCaretPlaced, null -> null
+}
+
+/**
+ * 이미지 배치 준비 결과 → 편집 화면 Snackbar 문구. 알리지 않으면 `null`.
+ *
+ * 고른 이미지를 받아들이지 못했을 때([PlacementPrepareResult.UNREADABLE])만 알린다 — 성공은 배치 모드 진입이 곧 응답이고,
+ * 취소는 사용자가 한 일이다. `when` 이 enum 전 갈래를 열거하므로 결과가 늘면 컴파일이 여기서 멈춘다.
+ */
+internal fun imagePlacementPrepareMessage(result: PlacementPrepareResult): String? = when (result) {
+    PlacementPrepareResult.UNREADABLE -> "이미지를 넣을 수 없습니다 — 읽을 수 없는 형식이거나 손상된 파일입니다"
+    PlacementPrepareResult.PREPARED, PlacementPrepareResult.CANCELLED -> null
 }
 
 //   EditorCanvas 본문은 [com.starpiece.docunote.presentation.compose.screens.EditorCanvas]

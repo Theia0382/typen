@@ -1,0 +1,120 @@
+package com.starpiece.docunote.presentation.image.intake
+
+import android.graphics.Bitmap
+import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.document.format.MediaFormat
+import com.starpiece.docunote.domain.image.PixelSize
+import com.starpiece.docunote.domain.image.model.MediaBytes
+import java.io.ByteArrayOutputStream
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * 단위 테스트 — [BitmapImageIntake] 가 바이트로 형식을 판별해 PNG · JPEG · WebP 는 그대로, 그 밖(BMP · GIF)은 PNG 로 다시
+ * 부호화해 받아들이고, 판별할 수 없는 바이트는 받아들이지 않는다.
+ *
+ * 실제 코덱 판별 · 디코드 · 부호화가 필요해 NATIVE 그래픽에서 돈다. PNG · JPEG · WebP 표본은 코덱으로 부호화하고, BMP ·
+ * GIF 표본은 부호화기가 없어 형식 명세대로 손으로 쓴 바이트다. 기대값은 리터럴이다 — 픽셀 크기와 PNG 서명
+ * `89 50 4E 47 0D 0A 1A 0A`.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(manifest = Config.NONE)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class BitmapImageIntakeTest : BaseTest() {
+
+    private val intake = BitmapImageIntake()
+
+    private fun encoded(width: Int, height: Int, format: Bitmap.CompressFormat): ByteArray {
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(0xFF336699.toInt())
+        val out = ByteArrayOutputStream()
+        bitmap.compress(format, 90, out)
+        bitmap.recycle()
+        return out.toByteArray()
+    }
+
+    /** 4 × 4 24 bit BMP — 파일 헤더 14 + 정보 헤더 40 + 픽셀 4 행 × 12 바이트(4 px × BGR, 행 길이가 4 의 배수라 채움 없음). */
+    private fun bmp4x4(): ByteArray {
+        val pixels = ByteArray(4 * 12) { i -> if (i % 3 == 2) 0xCC.toByte() else 0x33 }
+        val size = 14 + 40 + pixels.size
+        fun le32(v: Int) = byteArrayOf(v.toByte(), (v shr 8).toByte(), (v shr 16).toByte(), (v shr 24).toByte())
+        fun le16(v: Int) = byteArrayOf(v.toByte(), (v shr 8).toByte())
+        return byteArrayOf(0x42, 0x4D) + le32(size) + le32(0) + le32(14 + 40) +
+            le32(40) + le32(4) + le32(4) + le16(1) + le16(24) + le32(0) + le32(pixels.size) +
+            le32(2835) + le32(2835) + le32(0) + le32(0) + pixels
+    }
+
+    /** 1 × 1 GIF89a — 전역 색표 2 색(빨강 · 검정), 투명색 없음, LZW 최소 부호 크기 2 의 한 픽셀. */
+    private val gif1x1: ByteArray = intArrayOf(
+        0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x01, 0x00, 0x01, 0x00, 0x80, 0x00, 0x00,
+        0xFF, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x2C, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00,
+        0x02, 0x02, 0x44, 0x01, 0x00, 0x3B
+    ).map { it.toByte() }.toByteArray()
+
+    private val pngSignature = intArrayOf(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A).map { it.toByte() }
+
+    private fun startsWithPngSignature(bytes: MediaBytes): Boolean =
+        bytes.openStream().use { it.readNBytes(8) }.toList() == pngSignature
+
+    @Test
+    fun `PNG 는 바이트 그대로 PNG 로 받아들인다`() {
+        val input = MediaBytes(encoded(4, 4, Bitmap.CompressFormat.PNG))
+
+        val accepted = intake.accept(input)!!
+
+        assertThat(accepted.format).isEqualTo(MediaFormat.PNG)
+        assertThat(accepted.bytes.contentEquals(input)).isTrue()
+        assertThat(accepted.pixelSize).isEqualTo(PixelSize(4, 4))
+    }
+
+    @Test
+    fun `JPEG 는 바이트 그대로 JPEG 로 받아들인다`() {
+        val input = MediaBytes(encoded(4, 4, Bitmap.CompressFormat.JPEG))
+
+        val accepted = intake.accept(input)!!
+
+        assertThat(accepted.format).isEqualTo(MediaFormat.JPEG)
+        assertThat(accepted.bytes.contentEquals(input)).isTrue()
+        assertThat(accepted.pixelSize).isEqualTo(PixelSize(4, 4))
+    }
+
+    @Test
+    fun `WebP 는 바이트 그대로 WEBP 로 받아들인다`() {
+        val input = MediaBytes(encoded(4, 4, Bitmap.CompressFormat.WEBP_LOSSY))
+
+        val accepted = intake.accept(input)!!
+
+        assertThat(accepted.format).isEqualTo(MediaFormat.WEBP)
+        assertThat(accepted.bytes.contentEquals(input)).isTrue()
+        assertThat(accepted.pixelSize).isEqualTo(PixelSize(4, 4))
+    }
+
+    @Test
+    fun `BMP 는 PNG 로 다시 부호화해 받아들인다`() {
+        val accepted = intake.accept(MediaBytes(bmp4x4()))!!
+
+        assertThat(accepted.format).isEqualTo(MediaFormat.PNG)
+        assertThat(startsWithPngSignature(accepted.bytes)).isTrue()
+        assertThat(accepted.pixelSize).isEqualTo(PixelSize(4, 4))
+    }
+
+    @Test
+    fun `GIF 는 PNG 로 다시 부호화해 받아들인다`() {
+        val accepted = intake.accept(MediaBytes(gif1x1))!!
+
+        assertThat(accepted.format).isEqualTo(MediaFormat.PNG)
+        assertThat(startsWithPngSignature(accepted.bytes)).isTrue()
+        assertThat(accepted.pixelSize).isEqualTo(PixelSize(1, 1))
+    }
+
+    @Test
+    fun `판별할 수 없는 바이트와 빈 바이트는 받아들이지 않는다`() {
+        assertThat(intake.accept(MediaBytes(byteArrayOf(1, 2, 3)))).isNull()
+        assertThat(intake.accept(MediaBytes(ByteArray(0)))).isNull()
+    }
+}

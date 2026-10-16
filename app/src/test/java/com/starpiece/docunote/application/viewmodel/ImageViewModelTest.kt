@@ -37,6 +37,7 @@ import org.junit.Before
 import org.junit.Test
 import com.starpiece.docunote.testMedia
 import com.starpiece.docunote.testImage
+import com.starpiece.docunote.FakeImageIntake
 import com.starpiece.docunote.TestImageLodEncoder
 import com.starpiece.docunote.domain.document.body.ImageLod
 import com.starpiece.docunote.domain.image.model.MediaBytes
@@ -123,6 +124,7 @@ class ImageViewModelTest : BaseTest() {
  imageEngine = imageEngine,
  editorViewModel = editorViewModel,
  contentResolver = contentResolver,
+ imageIntake = FakeImageIntake(),
  imageLodEncoder = TestImageLodEncoder
  )
  }

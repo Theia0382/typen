@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.document.body
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.domain.document.format.MediaFormat
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.image.model.MediaBytes
 import kotlinx.coroutines.runBlocking
@@ -70,7 +71,7 @@ class BodyKeysAndStoreTest {
     fun unknownKey_peeksNullAndRequireThrows() {
         val store = MemoryBodyStore()
         val strokeKey = BodyKeys.newStroke()
-        val mediaKey = BodyKeys.newMedia("image/png")
+        val mediaKey = BodyKeys.newMedia(MediaFormat.PNG)
 
         assertThat(store.peek(strokeKey)).isNull()
         assertThat(store.peek(mediaKey)).isNull()
@@ -81,7 +82,7 @@ class BodyKeysAndStoreTest {
     @Test
     fun require_returnsThePinnedBody() {
         val store = MemoryBodyStore()
-        val key = BodyKeys.newMedia("image/jpeg")
+        val key = BodyKeys.newMedia(MediaFormat.JPEG)
         val body = MediaBody(MediaBytes(byteArrayOf(1, 2, 3)))
         store.pin(key, body)
 
@@ -89,12 +90,22 @@ class BodyKeysAndStoreTest {
     }
 
     @Test
-    fun newMedia_namesTheEntryByMimeType() {
-        assertThat(BodyKeys.newMedia("image/jpeg").raw).matches("""media/img-[0-9a-f-]{36}\.jpg""")
-        assertThat(BodyKeys.newMedia("image/jpg").raw).endsWith(".jpg")
-        assertThat(BodyKeys.newMedia("image/webp").raw).endsWith(".webp")
-        assertThat(BodyKeys.newMedia("image/png").raw).endsWith(".png")
-        assertThat(BodyKeys.newMedia("image/gif").raw).endsWith(".png")
+    fun newMedia_namesTheEntryByFormatExtension() {
+        assertThat(BodyKeys.newMedia(MediaFormat.JPEG).raw).matches("""media/img-[0-9a-f-]{36}\.jpg""")
+        assertThat(BodyKeys.newMedia(MediaFormat.PNG).raw).matches("""media/img-[0-9a-f-]{36}\.png""")
+        assertThat(BodyKeys.newMedia(MediaFormat.WEBP).raw).matches("""media/img-[0-9a-f-]{36}\.webp""")
+    }
+
+    @Test
+    fun mediaFormat_ofMimeType_matchesExactlyTheThreeFormats() {
+        assertThat(MediaFormat.ofMimeType("image/png")).isEqualTo(MediaFormat.PNG)
+        assertThat(MediaFormat.ofMimeType("image/jpeg")).isEqualTo(MediaFormat.JPEG)
+        assertThat(MediaFormat.ofMimeType("image/webp")).isEqualTo(MediaFormat.WEBP)
+        // 포함 판정이 아니다 — 표 밖 문자열은 형식이 없다.
+        assertThat(MediaFormat.ofMimeType("image/jpg")).isNull()
+        assertThat(MediaFormat.ofMimeType("image/gif")).isNull()
+        assertThat(MediaFormat.ofMimeType("image/heif")).isNull()
+        assertThat(MediaFormat.ofMimeType("")).isNull()
     }
 
     @Test

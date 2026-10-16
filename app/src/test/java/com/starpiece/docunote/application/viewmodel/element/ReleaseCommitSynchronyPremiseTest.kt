@@ -34,6 +34,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import com.starpiece.docunote.TestBodies
+import com.starpiece.docunote.FakeImageIntake
 import com.starpiece.docunote.TestImageLodEncoder
 
 /**
@@ -114,6 +115,7 @@ class ReleaseCommitSynchronyPremiseTest : BaseTest() {
             imageEngine = ImageEngineImpl(),
             editorViewModel = editorViewModel,
             contentResolver = mockk(relaxed = true),
+            imageIntake = FakeImageIntake(),
             imageLodEncoder = TestImageLodEncoder
         )
     }

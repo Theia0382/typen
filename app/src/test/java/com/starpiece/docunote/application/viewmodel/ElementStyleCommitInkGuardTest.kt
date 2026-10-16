@@ -41,6 +41,7 @@ import org.junit.Before
 import org.junit.Test
 import com.starpiece.docunote.testMedia
 import com.starpiece.docunote.testImage
+import com.starpiece.docunote.FakeImageIntake
 import com.starpiece.docunote.TestImageLodEncoder
 
 /**
@@ -161,6 +162,7 @@ class ElementStyleCommitInkGuardTest : BaseTest() {
             imageEngine = mockk<ImageEngine>(relaxed = true),
             editorViewModel = editorViewModel,
             contentResolver = mockk<ContentResolver>(relaxed = true),
+            imageIntake = FakeImageIntake(),
             imageLodEncoder = TestImageLodEncoder
         )
         val captured = slot<EditorCommand.ReplaceOverlay>()

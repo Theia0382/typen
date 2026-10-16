@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.library.thumbnail
 
+import com.starpiece.docunote.domain.document.format.MediaFormat
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
@@ -59,7 +60,7 @@ class ThumbnailFirstPageReadTest : BaseTest() {
             bodies.pin(key, body)
             return StrokeElement(ElementId(id), bounds, 2, PenType.PEN, 0xFF000000.toInt(), 3f, key, LodFactory.strokeLod(body))
         }
-        val photo = BodyKeys.newMedia("image/jpeg").also { bodies.pin(it, MediaBody(MediaBytes(byteArrayOf(1, 2, 3, 4)))) }
+        val photo = BodyKeys.newMedia(MediaFormat.JPEG).also { bodies.pin(it, MediaBody(MediaBytes(byteArrayOf(1, 2, 3, 4)))) }
         val pageA = page(createPermanentPage("a"), listOf(strokeOf("a", listOf(StrokePoint(1_000, 2_000, 0.5f, 0), StrokePoint(90_000, 80_000, 0.5f, 8)))))
         val pageB = page(
             createPermanentPage("b"),

@@ -10,7 +10,7 @@ import com.starpiece.docunote.domain.document.model.PageId
  * |---|---|
  * | 페이지 획 원본 | `pages/{pageId}/strokes` |
  * | 페이지 획 LOD | `pages/{pageId}/lod` |
- * | 이미지 원본 | `media/img-{UUID}.{ext}` (2.x 와 같음 — 원본 키 이름) |
+ * | 이미지 원본 | `media/img-{UUID}.{ext}` (2.x 와 같음 — 원본 키 이름. 규칙의 정의는 domain 의 `DnoteMedia`, 발급은 `BodyKeys.newMedia`) |
  * | 이미지 LOD | `lod/img-{UUID}.{ext}.webp` — media 이름의 파일 부분에 `.webp` 를 붙인다(원래 확장자를 남겨 media 이름과 1:1) |
  */
 internal object DnoteV3Entries {
