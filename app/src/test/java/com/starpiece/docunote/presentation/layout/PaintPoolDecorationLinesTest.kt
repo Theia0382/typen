@@ -67,6 +67,7 @@ class PaintPoolDecorationLinesTest : BaseTest() {
         assertThat(glyph.isStrikeThruText).isFalse()
         // 링 버퍼를 한 바퀴 돌아 같은 슬롯이 다시 와도 acquirePaint 는 서식대로 플래그를 다시 켠다
         val paints = (0 until 10).map { pool.acquirePaint(format) }
+        assertWithMessage("링 버퍼 한 바퀴 뒤 같은 슬롯").that(paints.last()).isSameInstanceAs(glyph)
         assertThat(paints.last().isUnderlineText).isTrue()
         assertThat(paints.last().isStrikeThruText).isTrue()
     }

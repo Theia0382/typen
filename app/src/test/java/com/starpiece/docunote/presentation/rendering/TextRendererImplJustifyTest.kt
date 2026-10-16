@@ -122,6 +122,32 @@ class TextRendererImplJustifyTest : BaseTest() {
     }
 
     @Test
+    fun `a segment starting inside its run draws run offsets while unit starts stay line-local`() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val run = run("가나다라마")
+        val paragraph = paragraphOf(run)
+        // 줄바꿈 뒤 줄 — run 의 offset 2 ~ 5("다라마")가 이 줄의 유일한 segment, 단위 시작은 줄 안 offset 1 · 2
+        val line = LineInfo(
+            lineIndex = 1,
+            segments = listOf(LineSegment(run, 2, 5, 6_000L)),
+            lineHeight = 100_000L,
+            baselineOffset = 80_000L,
+            width = 6_000L,
+            endCharOffset = 5,
+            startX = 2_000L,
+            justifyGap = 1_000L,
+            justifyUnitStarts = listOf(1, 2)
+        )
+
+        render(canvas, paragraph, ParagraphLineLayout(paragraph.id.raw, listOf(line), 100_000L))
+
+        // 그리는 범위는 run offset(2..3 · 3..4 · 4..5), 위치는 줄 안 단위 순번으로 1 · 2.5 · 4.0
+        verify(exactly = 1) { canvas.drawText("가나다라마", 2, 3, 1.0f, 40f, glyphPaint) }
+        verify(exactly = 1) { canvas.drawText("가나다라마", 3, 4, 2.5f, 40f, glyphPaint) }
+        verify(exactly = 1) { canvas.drawText("가나다라마", 4, 5, 4.0f, 40f, glyphPaint) }
+    }
+
+    @Test
     fun `underline is one rectangle per segment spanning the gaps`() {
         val canvas = mockk<Canvas>(relaxed = true)
         val paragraph = paragraphOf(run("가나", underline = true), run("다", underline = true))
@@ -132,6 +158,18 @@ class TextRendererImplJustifyTest : BaseTest() {
         // top = baseline 40 + 3, bottom = + 1
         verify(exactly = 1) { canvas.drawRect(1.0f, 43f, 4.0f, 44f, any()) }
         verify(exactly = 1) { canvas.drawRect(4.0f, 43f, 5.0f, 44f, any()) }
+    }
+
+    @Test
+    fun `decoration rectangles are filled with the decoration color`() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val colors = mutableListOf<Int>()
+        every { canvas.drawRect(any<Float>(), any(), any(), any(), any<Paint>()) } answers { colors += arg<Paint>(4).color }
+        val paragraph = paragraphOf(run("가나", underline = true), run("다", underline = true))
+
+        render(canvas, paragraph, justifiedLayout(paragraph, listOf(1, 2)))
+
+        assertThat(colors).containsExactly(0xFF112233.toInt(), 0xFF112233.toInt())
     }
 
     @Test

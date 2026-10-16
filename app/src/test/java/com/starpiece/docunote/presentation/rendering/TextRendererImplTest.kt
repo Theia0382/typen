@@ -174,19 +174,18 @@ class TextRendererImplTest : BaseTest() {
     /**
      * TRI-4: 렌더러는 `paragraph.format.alignment` 로 시작 X 를 다시 계산하지 않는다 — RIGHT 문단이어도
      * 줄의 [LineInfo.startX] 가 0 이면 paragraphLeft(0f)에서 그린다. 정렬 산식의 단일 정의는 도메인에 있다.
+     *
+     * 폭이 다른 세 줄(300px · 100px · 50px)이라 서식의 정렬을 다시 읽어 줄 폭으로 오른쪽에 붙이는 구현은
+     * 둘째 · 셋째 줄을 0f 가 아닌 자리에 그린다 — 한 줄짜리 문단은 줄 폭과 기준 폭이 같아 이 차이를 가르지 못한다.
      */
     @Test
     fun tri4_rendererDoesNotRecomputeAlignmentFromFormat() {
         val canvas = mockk<Canvas>(relaxed = true)
         val paragraph = makeParagraph(TextAlignment.RIGHT)
         val run = paragraph.runs.first()
-        val lineLayout = makeSingleLineLayout(
-            paragraphId = paragraph.id,
-            run = run,
-            lineWidthEmu = 100_000
-        )
+        val lineLayout = makeThreeLineLayout(paragraphId = paragraph.id, run = run)
 
-        val xCaptor = slot<Float>()
+        val xCaptor = mutableListOf<Float>()
         every { canvas.drawText(any<String>(), capture(xCaptor), any(), any()) } returns Unit
 
         renderer.renderParagraph(
@@ -198,7 +197,7 @@ class TextRendererImplTest : BaseTest() {
             mediaContext = makeMediaContext()
         )
 
-        assertThat(xCaptor.captured).isEqualTo(0f)
+        assertThat(xCaptor).containsExactly(0f, 0f, 0f).inOrder()
     }
 
     /**
@@ -431,7 +430,7 @@ class TextRendererImplTest : BaseTest() {
     }
 
     /**
-     * 3-line + 단일 segment/line 의 [ParagraphLineLayout] 생성 helper (TRI-6 / TRI-7 전용). [startXsEmu] 는 줄별 시작 X.
+     * 3-line + 단일 segment/line 의 [ParagraphLineLayout] 생성 helper (TRI-4 / TRI-6 / TRI-7 전용). [startXsEmu] 는 줄별 시작 X.
      *
      * dpi=320 에서 `emuToPixel(285_750, 320f) = 100.0` 인 [CoordinateSystem] KDoc 예시 배수를
      * 모든 EMU 값에 사용해, 테스트 오라클이 손으로 정확히 나눠떨어지는 px 리터럴로 검증 가능

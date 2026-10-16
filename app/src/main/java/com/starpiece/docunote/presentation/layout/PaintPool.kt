@@ -283,7 +283,8 @@ class PaintPool(
      * 위치는 Android `Paint.underlinePosition` · `strikeThruPosition` 의 의미 그대로 "선의 윗변과 baseline
      * 사이 거리, 아래가 양수" 다(밑줄 > 0, 취소선 < 0) — 선 사각형의 top = baseline + [TextDecorationLine.offsetFromBaselinePx].
      * 두께는 `underlineThickness` · `strikeThruThickness`. 둘 다 이 풀의 dpi 로 정한 글자 크기의 픽셀 값이다.
-     * 장식이 없으면 빈 목록.
+     * 장식이 없으면 빈 목록. 장식이 있으면 치수를 읽으려고 [acquirePaint] 와 같은 링 버퍼 슬롯을 하나 소비한다 —
+     * 앞서 받은 Paint 는 같은 수명 계약(이후 `maxPoolSize` 회 획득까지만 유효)을 따른다.
      *
      * @param format 텍스트 서식
      * @return 밑줄 → 취소선 순서의 선 목록

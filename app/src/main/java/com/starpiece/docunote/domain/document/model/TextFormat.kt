@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.document.model
 
 import com.starpiece.docunote.domain.model.FontSizePresets
+import com.starpiece.docunote.domain.model.LineSpacingPresets
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -102,7 +103,7 @@ data class ParagraphFormat(
     val leftIndent: Long = 0L, // EMU 단위
     val rightIndent: Long = 0L, // EMU 단위
     val firstLineIndent: Long = 0L, // EMU 단위 (음수 가능: 내어쓰기)
-    val lineSpacing: Float = 1.0f, // 배수 (1.0 = 단일 간격)
+    val lineSpacing: Float = LineSpacingPresets.DEFAULT, // 배수 (1.0 = 단일 간격)
     val spaceBefore: Long = 0L, // EMU 단위
     val spaceAfter: Long = 0L // EMU 단위
 )

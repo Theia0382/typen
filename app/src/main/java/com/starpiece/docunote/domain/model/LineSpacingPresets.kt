@@ -14,7 +14,7 @@ object LineSpacingPresets {
     /** 줄 간격 콤보 메뉴의 프리셋 (배수, 오름차순). */
     val values: List<Float> = listOf(1.0f, 1.15f, 1.5f, 2.0f, 2.5f, 3.0f)
 
-    /** 기본 줄 간격 (배수). */
+    /** 기본 줄 간격 (배수) — [com.starpiece.docunote.domain.document.model.ParagraphFormat.lineSpacing] 의 기본값. */
     const val DEFAULT: Float = 1.0f
 
     /** 줄 간격 배수 하한 — 이보다 작은 값은 줄바꿈기가 이 값으로 계산하고, 직접 입력은 이 값으로 접는다. */

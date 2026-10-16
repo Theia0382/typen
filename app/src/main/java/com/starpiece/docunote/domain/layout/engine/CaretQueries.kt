@@ -45,7 +45,8 @@ internal class CaretQueries(
      *
      * 사용자 텍스트 cursor 의 `(paragraphId, charOffset)` 가 표시되는 화면 위치를 [CaretPosition]
      * 으로 반환. caret 의 [RectEMU] width = [CARET_WIDTH_EMU] (1 EMU — 시각상 의미 없음, 단순
-     * 위치 marker). height = paragraph 의 line height. 좌표계는 displayPage Page-local EMU.
+     * 위치 marker). height = 글자 높이 — 줄 박스에서 줄 간격으로 늘어난 공간
+     * ([com.starpiece.docunote.domain.layout.model.LineInfo.leading], 줄 박스 위쪽)을 뺀 부분(top = 줄 top + leading, bottom = 줄 박스 아래 끝). 좌표계는 displayPage Page-local EMU.
      *
      * # 알고리즘 (의사코드)
      *
