@@ -364,6 +364,7 @@ internal fun EditorCanvas(
     val onTextContextMenuDismiss = textMenu.onDismiss
     val onTapDispatched = input.onTapDispatched
     val onTapOutsidePage = input.onTapOutsidePage
+    val onSelectionChanging = input.onSelectionChanging
     val onTextSelectionDispatching = input.onTextSelectionDispatching
     val onTextSelectionDispatched = input.onTextSelectionDispatched
     val pageJumpRequest = viewportRequests.pageJump
@@ -1036,6 +1037,7 @@ internal fun EditorCanvas(
             onTapDispatched = onTapDispatchedWithFollowMark,
             onTapOutsidePage = onTapOutsidePage,
             imeSessionActiveProvider = { currentImeSessionActive },
+            onSelectionChanging = onSelectionChanging,
             onTextSelectionDispatching = onTextSelectionDispatching,
             onTextSelectionDispatched = onTextSelectionDispatchedWithFollowMark,
             // viewport 변형 단일 합류 — EditorInputLayer 가 산출한 constrain 된 TransformState 로

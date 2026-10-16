@@ -1,0 +1,211 @@
+package com.starpiece.docunote.presentation.compose.screens.editor
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.application.viewmodel.EditorViewModel
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.DocumentId
+import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageMargins
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.PageSize
+import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.ParagraphFormat
+import com.starpiece.docunote.domain.document.model.ParagraphId
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.ShapeElement
+import com.starpiece.docunote.domain.document.model.TextFlow
+import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.editor.Cursor
+import com.starpiece.docunote.domain.editor.CursorTarget
+import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.domain.editor.MoveDirection
+import com.starpiece.docunote.domain.editor.MoveGranularity
+import com.starpiece.docunote.domain.editor.Selection
+import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.shape.model.ShapeGeometry
+import com.starpiece.docunote.domain.shape.model.ShapeStyle
+import com.starpiece.docunote.domain.shape.model.ShapeType
+import com.starpiece.docunote.presentation.compose.toolbar.LineSpacingFieldTags
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * 툴바의 편집형 칸(HOME 줄 간격 칸)이 편집 중인 값을 쥔 채 문서를 조작하면, 조작이 커서 · 텍스트 선택을 바꾸기
+ * 전에 칸의 편집이 그때의 선택에 확정되는지 — 실 `EditorScreenHost` · 실 [EditorViewModel] · 실 편집 엔진에서 잰다.
+ *
+ * 칸의 blur 확정을 문서 focus 요청(세션 활성 효과)에 맡기면 확정은 tap 이 커서를 옮긴 뒤에 일어나, 칸에 친 값이
+ * 선택했던 문단이 아니라 tap 한 문단에 간다. 문서 조작 직전 훅이 칸의 focus 를 먼저 해제해야 한다(editor Spec
+ * §18.2). element 잡기 · tap 도 텍스트 선택을 접으므로 같은 훅을 부른다.
+ *
+ * 문서: 400×900 px 페이지(여백 0, dpi 160 · density 1) 한 장에 짧은 세 문단. 앞 두 문단을 선택하고 칸에 2.5 를 친다.
+ * 셋째 문단 tap 은 텍스트 아래 빈 곳(페이지-local y [BELOW_TEXT_Y] px — 앞 두 문단에 2.5 가 적용돼 줄이 높아진 뒤에도
+ * 텍스트 아래)이라 마지막 줄 — 셋째 문단 — 로 착지한다. 도형은 도형 문서에만 있다(좌 100 · 상 200 · 150×150 px). 판정은 문서의 문단별 줄 간격 · 커서 문단 · 칸 글자다.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w1280dp-h1280dp-land-mdpi")
+class EditableFieldCommitBeforeDocumentGestureGuardTest : BaseTest() {
+
+    @get:Rule
+    val composeTestRule = createComposeRule()
+
+    private val shapeId = ElementId.generate()
+
+    private fun document(thirdLineSpacing: Float = 1.0f, withShape: Boolean = false): Document {
+        fun paragraph(text: String, lineSpacing: Float) = Paragraph(
+            id = ParagraphId.generate(),
+            format = ParagraphFormat(lineSpacing = lineSpacing),
+            runs = listOf(Run(id = RunId.generate(), text = text, format = TextFormat()))
+        )
+        val emuPerPx = PageNavigationGuardHarness.EMU_PER_PX
+        val overlays = if (withShape) {
+            val bounds = RectEMU(left = 100L * emuPerPx, top = 200L * emuPerPx, right = 250L * emuPerPx, bottom = 350L * emuPerPx)
+            listOf(
+                ShapeElement(
+                    id = shapeId,
+                    bounds = bounds,
+                    zOrder = 0,
+                    shapeType = ShapeType.RECTANGLE,
+                    geometry = ShapeGeometry(vertices = listOf(PointEMU(bounds.left, bounds.top), PointEMU(bounds.right, bounds.bottom))),
+                    style = ShapeStyle.DEFAULT
+                )
+            )
+        } else {
+            emptyList()
+        }
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings(
+                pageSize = PageSize(
+                    widthEmu = PageNavigationGuardHarness.PAGE_WIDTH_PX.toLong() * emuPerPx,
+                    heightEmu = PageNavigationGuardHarness.PAGE_HEIGHT_PX.toLong() * emuPerPx
+                ),
+                margins = PageMargins(left = 0L, top = 0L, right = 0L, bottom = 0L)
+            ),
+            overlays = overlays,
+            flow = TextFlow(paragraphs = listOf(paragraph("가나", 1.0f), paragraph("다라", 1.0f), paragraph("마바", thirdLineSpacing))),
+            ephemeralPageIds = emptyList()
+        )
+        return Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
+    }
+
+    private fun host(document: Document): EditorViewModel {
+        PageNavigationGuardHarness.startTestKoin(document)
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val vm = PageNavigationGuardHarness.resolveEditorViewModel(store)
+        PageNavigationGuardHarness.assertDensityIsOne(composeTestRule)
+        // 입력 계층 가동 프렐류드 — 페이지 안 tap 한 번(세션 활성 · 커서 이동). 사전조건 dispatch 는 이 뒤에 둔다.
+        PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
+        return vm
+    }
+
+    private fun EditorViewModel.paragraphs(): List<Paragraph> =
+        (document.value.pages.first() as PermanentPage).flow.paragraphs
+
+    private fun EditorViewModel.lineSpacings(): List<Float> = paragraphs().map { it.format.lineSpacing }
+
+    /** 첫 문단 처음부터 둘째 문단 1번 글자까지 — 두 문단에 걸친 선택. */
+    private fun EditorViewModel.selectFirstTwoParagraphs() {
+        val first = Cursor(paragraphs()[0].id, 0)
+        setDocument(document.value, first, Selection.collapsed(first))
+        repeat(3) {
+            dispatch(EditorCommand.ExtendSelection(CursorTarget.Direction(MoveDirection.Right, MoveGranularity.Character)))
+        }
+        composeTestRule.waitForIdle()
+        assertWithMessage("사전조건 — anchor 는 첫 문단").that(selection.value.anchor.paragraphId).isEqualTo(paragraphs()[0].id)
+        assertWithMessage("사전조건 — focus 는 둘째 문단").that(selection.value.focus.paragraphId).isEqualTo(paragraphs()[1].id)
+    }
+
+    private fun typeIntoField(text: String) {
+        val field = composeTestRule.onNodeWithTag(LineSpacingFieldTags.FIELD)
+        field.performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        field.performTextReplacement(text)
+        composeTestRule.waitForIdle()
+    }
+
+    private fun fieldText(): String =
+        composeTestRule.onNodeWithTag(LineSpacingFieldTags.FIELD).fetchSemanticsNode()
+            .config[SemanticsProperties.EditableText].text
+
+    /** 페이지-local px 점 tap — 선택이 있으면 텍스트 메뉴 Popup 이 떠 root 가 여럿이라 메인 콘텐츠 root 에 주입한다. */
+    private fun tapPageLocal(x: Float, y: Float) {
+        val rootX = PageNavigationGuardHarness.contentAnchorRootX(composeTestRule) + x
+        val rootY = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule) + y
+        PageNavigationGuardHarness.mainContentRootNode(composeTestRule).performTouchInput { click(Offset(rootX, rootY)) }
+        composeTestRule.waitForIdle()
+    }
+
+    @Test
+    fun `tapping another paragraph commits the held edit to the selected paragraphs before moving the cursor`() {
+        val vm = host(document())
+        vm.selectFirstTwoParagraphs()
+        typeIntoField("2.5")
+        assertWithMessage("사전조건 — 미확정 편집은 아직 문서에 없다").that(vm.lineSpacings()).containsExactly(1.0f, 1.0f, 1.0f).inOrder()
+
+        tapPageLocal(50f, BELOW_TEXT_Y)
+
+        assertWithMessage("칸의 2.5 는 선택했던 앞 두 문단에 적용되고 tap 한 셋째 문단은 그대로다")
+            .that(vm.lineSpacings()).containsExactly(2.5f, 2.5f, 1.0f).inOrder()
+        assertWithMessage("tap 은 커서를 셋째 문단으로 옮긴다").that(vm.cursor.value.paragraphId).isEqualTo(vm.paragraphs()[2].id)
+        assertWithMessage("칸은 커서 문단 값을 보인다").that(fieldText()).isEqualTo("1")
+    }
+
+    @Test
+    fun `tapping a paragraph whose value is out of range keeps that paragraph unchanged`() {
+        val vm = host(document(thirdLineSpacing = 7.0f))
+        vm.selectFirstTwoParagraphs()
+        typeIntoField("2.5")
+
+        tapPageLocal(50f, BELOW_TEXT_Y)
+
+        assertWithMessage("앞 두 문단 2.5, tap 한 문단의 7.0 은 다시 확정되지 않는다")
+            .that(vm.lineSpacings()).containsExactly(2.5f, 2.5f, 7.0f).inOrder()
+        assertWithMessage("칸은 커서 문단 값을 보인다").that(fieldText()).isEqualTo("7")
+    }
+
+    @Test
+    fun `tapping without a focused field changes no paragraph format`() {
+        val vm = host(document())
+        vm.selectFirstTwoParagraphs()
+
+        tapPageLocal(50f, BELOW_TEXT_Y)
+
+        assertWithMessage("칸 focus 가 없으면 tap 은 문단 서식을 바꾸지 않는다")
+            .that(vm.lineSpacings()).containsExactly(1.0f, 1.0f, 1.0f).inOrder()
+        assertWithMessage("tap 은 커서를 셋째 문단으로 옮긴다").that(vm.cursor.value.paragraphId).isEqualTo(vm.paragraphs()[2].id)
+    }
+
+    @Test
+    fun `tapping a shape commits the held edit to the selected paragraphs before the selection collapses`() {
+        val vm = host(document(withShape = true))
+        vm.selectFirstTwoParagraphs()
+        typeIntoField("2.5")
+
+        tapPageLocal(175f, 275f)
+
+        assertWithMessage("도형 tap 이 텍스트 선택을 접기 전에 칸의 2.5 가 선택했던 앞 두 문단에 적용된다")
+            .that(vm.lineSpacings()).containsExactly(2.5f, 2.5f, 1.0f).inOrder()
+    }
+
+    private companion object {
+        /** 텍스트 아래 빈 곳의 페이지-local y(px) — 900 px 페이지 안, 세 문단 텍스트(줄 간격 2.5 포함)보다 아래. */
+        private const val BELOW_TEXT_Y = 600f
+    }
+}

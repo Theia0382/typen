@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.compose.toolbar
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,7 +46,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
@@ -54,6 +54,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.PopupProperties
 import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.editor.TextFormatToggle
 import com.starpiece.docunote.domain.model.FontSizePresets
@@ -407,16 +408,23 @@ internal object LineSpacingFieldTags {
  *
  * - 상태 기반 칸([OutlinedStateTextField] — 붙여넣기 · IME · 하드웨어 키가 한 상태를 편집해 붙여넣기 되울림이
  *   구조적으로 없다)이다. 표시값은 [currentLineSpacing] 을 소수 둘째 자리까지(끝 0 제거 — `1`, `1.15`),
- *   `null`(혼합)이면 빈 칸. 바깥 값이 바뀌면 칸 상태를 그 값으로 다시 만든다.
- * - 입력은 완료 또는 focus 상실에서 확정한다. 칸의 글자가 focus 를 얻었을 때와 같으면 아무것도 하지 않는다
- *   (표시 문자열과 저장값이 다른 문단 — 손으로 만든 1.155 등 — 에 focus 만 넣었다 빼도 값이 바뀌지 않는다).
- *   글자가 바뀌었으면 숫자로 읽고([parseLineSpacingOrNull]), 숫자가 아니면 표시값으로 되돌리며, 숫자면
- *   [LineSpacingPresets.normalize] 로 범위 · 0.01 단위로 접어 현재 값과 다를 때만 [onLineSpacingChanged].
+ *   `null`(혼합)이면 빈 칸.
+ * - 칸 상태는 컴포지션 수명 하나다. 무편집 기준은 "마지막으로 칸에 맞춘 글자"(바깥 표시 또는 직전 확정 글자)다 —
+ *   바깥 표시가 바뀌면 칸 글자가 기준 그대로(무편집)일 때만 새 표시로 맞추고, 사용자가 고친 글자는 덮어쓰지
+ *   않는다. 어느 경우든 기준은 새 표시로 옮긴다(LAYOUT 탭 mm 칸의 "글자 == 업스트림 기준값 표시" 와 같은 의미).
+ * - 입력은 완료 또는 focus 상실에서 확정한다. 칸의 글자가 무편집 기준과 같으면 아무것도 하지 않는다(표시
+ *   문자열과 저장값이 다른 문단 — 손으로 만든 1.155 등 — 에 focus 만 넣었다 빼도 값이 바뀌지 않는다). 글자가
+ *   다르면 숫자로 읽고([parseLineSpacingOrNull]), 숫자가 아니면 기준으로 되돌리며, 숫자면
+ *   [LineSpacingPresets.normalize] 로 범위 · 0.01 단위로 접은 글자를 칸과 기준에 두고 현재 값과 다를 때만
+ *   [onLineSpacingChanged].
  * - 칸이 focus 를 가진 동안 [onFocusClaimChanged] 로 양보(claim)를 건다 — 편집 화면이 문서 IME 세션을
  *   끄되 텍스트 선택은 보존하므로, 확정한 값이 그 선택의 문단들에 적용된다(LAYOUT 탭 mm 칸과 같은 관용구).
  * - 프리셋 버튼은 focus 를 갖지 않는다(툴바 앵커 규약 — 누르는 것만으로 문서 IME 세션을 건드리지 않는다).
  *   누르면 먼저 [onMenuOpening](칸이 focus 를 쥐고 있으면 그 값을 확정)을 부르고 메뉴를 연다. 항목은 즉시
  *   확정한다(현재 값과 같으면 보내지 않는다).
+ * - 프리셋 메뉴 팝업도 focus 를 갖지 않는다(`focusable = false` — 편집 화면의 문서 위 메뉴와 같은 IME 중립:
+ *   열려도 문서 IME 세션 · 소프트 키보드 · 선택이 그대로다). focus 를 갖지 않는 팝업은 뒤로 가기를 받지 않으므로
+ *   메뉴가 열린 동안 뒤로 가기는 메뉴만 닫는다.
  * - [pendingEdit] 에 이 칸의 확정 처리를 걸어 둔다 — 같은 탭의 앵커가 focus 를 건드리지 않고 편집 중 값을
  *   확정할 때 쓴다. 확정한 뒤에도 칸은 focus 를 유지하며, 이어지는 blur 는 같은 글자라 다시 확정하지 않는다.
  */
@@ -430,31 +438,41 @@ private fun LineSpacingField(
     modifier: Modifier = Modifier
 ) {
     val display = currentLineSpacing?.let(::formatLineSpacing) ?: ""
-    val state = remember(display) { TextFieldState(display) }
-    var textAtFocus by remember { mutableStateOf(display) }
+    val state = remember { TextFieldState(display) }
+    // 무편집 기준 — 마지막으로 칸에 맞춘 글자(바깥 표시 또는 직전 확정 글자). 바깥 표시가 이 기준과 다를 때 칸이
+    // 따라간다 — 확정 직후 커서가 옮겨져 표시가 확정 전과 같은 값으로 돌아와도 칸이 그 표시로 돌아간다.
+    // 재구성을 일으키지 않게 비스냅샷 홀더에 둔다.
+    val baseline = remember { arrayOf(display) }
     var menuExpanded by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
-    val currentState by rememberUpdatedState(state)
-    val currentDisplay by rememberUpdatedState(display)
     val currentValue by rememberUpdatedState(currentLineSpacing)
     val currentOnChanged by rememberUpdatedState(onLineSpacingChanged)
 
+    SideEffect {
+        if (display != baseline[0]) {
+            // 칸 글자가 무편집 기준 그대로면 새 표시로 맞추고, 사용자가 고친 글자는 덮어쓰지 않는다
+            if (state.text.toString() == baseline[0]) state.setTextAndPlaceCursorAtEnd(display)
+            baseline[0] = display
+        }
+    }
+
     fun commit() {
-        val fieldState = currentState
-        val text = fieldState.text.toString()
-        if (text == textAtFocus) return
+        val text = state.text.toString()
+        if (text == baseline[0]) return
         val parsed = parseLineSpacingOrNull(text)
         if (parsed == null) {
-            fieldState.setTextAndPlaceCursorAtEnd(currentDisplay)
+            state.setTextAndPlaceCursorAtEnd(baseline[0])
             return
         }
         val normalized = LineSpacingPresets.normalize(parsed)
         val shown = formatLineSpacing(normalized)
-        fieldState.setTextAndPlaceCursorAtEnd(shown)
-        textAtFocus = shown
+        state.setTextAndPlaceCursorAtEnd(shown)
+        // 확정한 글자가 새 무편집 기준 — 이어지는 blur · 앵커 확정은 다시 보내지 않고, 그 뒤 바깥 표시가 무엇이든 따라간다
+        baseline[0] = shown
         if (normalized != currentValue) currentOnChanged(normalized)
     }
     SideEffect { pendingEdit.commit = ::commit }
+    BackHandler(enabled = menuExpanded) { menuExpanded = false }
 
     Box(modifier = modifier) {
         OutlinedStateTextField(
@@ -463,7 +481,6 @@ private fun LineSpacingField(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag(LineSpacingFieldTags.FIELD)
-                .onFocusChanged { if (it.isFocused) textAtFocus = currentState.text.toString() }
                 .editableFocusClaim(onFocusClaimChanged, onLoseFocus = ::commit),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
             onKeyboardAction = KeyboardActionHandler { focusManager.clearFocus() },
@@ -483,7 +500,8 @@ private fun LineSpacingField(
         )
         DropdownMenu(
             expanded = menuExpanded,
-            onDismissRequest = { menuExpanded = false }
+            onDismissRequest = { menuExpanded = false },
+            properties = PopupProperties(focusable = false)
         ) {
             LineSpacingPresets.values.forEach { value ->
                 DropdownMenuItem(

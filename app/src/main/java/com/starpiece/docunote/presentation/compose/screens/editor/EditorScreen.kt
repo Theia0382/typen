@@ -58,6 +58,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
 import androidx.tracing.trace
@@ -1459,7 +1460,8 @@ private fun EditorScreenBody(
                     onDismiss = onTextContextMenuDismiss,
                 )
             }
-            val canvasInput = remember(imeSession, imeCoordinator, keyboardController) {
+            val focusManager = LocalFocusManager.current
+            val canvasInput = remember(imeSession, imeCoordinator, keyboardController, focusManager, editableFocusClaimState, imeHasFocusState) {
                 CanvasInputCallbacks(
                     // tap — 세션 활성화 · IME 표출 폴백 · buffer reset. focus 요청은 이 콜백에 없다 — 세션 활성 전이가 composition
                     //   에 반영된 뒤 [ImeSessionEffects] 의 세션 활성 focus 요청(editor Spec §18.3)이 한다(이미 Active 면 무발화).
@@ -1478,6 +1480,15 @@ private fun EditorScreenBody(
                         }
                     },
                     onTapOutsidePage = { imeSession.deactivate(ImeSessionTrigger.TAP_OUTSIDE_PAGE) },
+                    // 커서 · 선택이 바뀌기 직전(탭 · long-press · 다중 탭 · element 잡기 · 획 시작) — 툴바의 편집형 칸(줄 간격 ·
+                    //   여백 · 용지 mm)이 focus 를 쥐고 있으면 focus 를 해제해 그 칸의 blur 확정을 지금 실행한다. 칸 확정은 같은
+                    //   focus 이벤트 안에서 dispatch 되고 양보 해제의 선택 접기는 다음 프레임 효과라, 칸에 친 값은 편집을 시작할
+                    //   때의 선택에 적용된 뒤 조작이 커서 · 선택을 바꾼다(editor Spec §18.2).
+                    onSelectionChanging = {
+                        if (isEditableFieldFocused(editableFocusClaimState.claims, imeHasFocusState.value)) {
+                            focusManager.clearFocus()
+                        }
+                    },
                     // IME 동기 훅 2개 — TextLongPress → SelectWordAt dispatch 직전/직후(방향키 경로 onFinalizeComposing ·
                     //   onResetBuffer 와 동형).
                     onTextSelectionDispatching = { imeCoordinator.finalizeComposingIfActive() },

@@ -1,6 +1,9 @@
 package com.starpiece.docunote.presentation.compose.toolbar
 
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -31,7 +34,8 @@ import org.robolectric.annotation.Config
  *
  * 단독 호스트에서 표시 상태와 콜백 방출을 잰다. 규칙: 켜진 정렬 버튼 · 현재 값과 같은 줄 간격은 보내지 않는다
  * (문단 서식 명령은 문서가 그대로여도 Undo 단계를 남긴다), 줄 간격 칸의 글자를 바꾸지 않고 확정하면 보내지 않는다,
- * 숫자가 아니면 표시값으로 되돌리고, 범위 밖은 0.5 ~ 5.0 으로 접는다.
+ * 숫자가 아니면 표시값으로 되돌리고, 범위 밖은 0.5 ~ 5.0 으로 접는다. 칸 상태는 바깥 값이 바뀌어도 다시 만들지 않는다 —
+ * 고친 글자는 그대로 두고, 고치지 않은 칸만 바깥 값을 따라간다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, qualifiers = "w1280dp-h1280dp-land")
@@ -63,6 +67,37 @@ class HomeTabParagraphFormatTest : BaseTest() {
                     onLineSpacingChanged = { lineSpacings += it; trace += "commit:$it" },
                     onColorSelected = {},
                     onFocusClaimChanged = { trace += "claim:$it" },
+                    modifier = Modifier.width(240.dp)
+                )
+            }
+        }
+        composeRule.waitForIdle()
+    }
+
+    /** 바깥 줄 간격 값 — [setStatefulHomeTab] 호스트가 방출을 받아 이 값을 바꾼다(편집 화면처럼 적용된 값이 표시로 돌아온다). */
+    private var hostLineSpacing by mutableStateOf<Float?>(1.0f)
+
+    /** 방출한 값을 바깥 값으로 되돌려 주는 호스트 — 칸 표시가 적용 결과를 따라가는 흐름을 잰다. */
+    private fun setStatefulHomeTab(initial: Float?) {
+        hostLineSpacing = initial
+        composeRule.setContent {
+            DocunoteTheme {
+                HomeTab(
+                    isBold = false,
+                    isItalic = false,
+                    isUnderline = false,
+                    isStrikethrough = false,
+                    currentFontSize = 12f,
+                    currentColor = 0xFF000000.toInt(),
+                    customStartColor = 0xFF000000.toInt(),
+                    onFormatToggled = { _, _ -> },
+                    onFontSizeChanged = {},
+                    currentAlignment = TextAlignment.LEFT,
+                    currentLineSpacing = hostLineSpacing,
+                    onAlignmentChanged = {},
+                    onLineSpacingChanged = { lineSpacings += it; hostLineSpacing = it },
+                    onColorSelected = {},
+                    onFocusClaimChanged = {},
                     modifier = Modifier.width(240.dp)
                 )
             }
@@ -179,7 +214,8 @@ class HomeTabParagraphFormatTest : BaseTest() {
 
     @Test
     fun `an out of range value is folded to the bound`() {
-        setHomeTab(lineSpacing = 1.0f)
+        // 적용된 값이 표시로 돌아오는 호스트 — 칸은 바깥 값을 따라가므로 접힌 값이 보이려면 적용 결과가 돌아와야 한다
+        setStatefulHomeTab(initial = 1.0f)
         val field = composeRule.onNodeWithTag(LineSpacingFieldTags.FIELD)
         field.performClick()
         field.performTextReplacement("9")
@@ -300,6 +336,69 @@ class HomeTabParagraphFormatTest : BaseTest() {
         composeRule.waitForIdle()
 
         assertThat(lineSpacings).containsExactly(1.3f)
+    }
+
+    // ---------------------------------------------------------------- 바깥 값 변화와 칸 상태
+
+    @Test
+    fun `retyping a committed value after a preset changed it is committed again`() {
+        setStatefulHomeTab(initial = 1.0f)
+        val field = composeRule.onNodeWithTag(LineSpacingFieldTags.FIELD)
+        field.performClick()
+        field.performTextReplacement("1.3")
+        composeRule.onNodeWithTag(LineSpacingFieldTags.MENU_BUTTON).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNode(hasText("2") and hasNoEditableText()).performClick()
+        composeRule.waitForIdle()
+        assertWithMessage("메뉴로 고른 값이 칸에 보이지 않는다").that(fieldText()).isEqualTo("2")
+
+        field.performTextReplacement("1.3")
+        composeRule.onNode(hasText("12 pt") and hasEditableText()).performClick()
+        composeRule.waitForIdle()
+
+        assertThat(lineSpacings).containsExactly(1.3f, 2.0f, 1.3f).inOrder()
+    }
+
+    @Test
+    fun `an outside value change keeps the typed text of an edited field`() {
+        setStatefulHomeTab(initial = 1.0f)
+        val field = composeRule.onNodeWithTag(LineSpacingFieldTags.FIELD)
+        field.performClick()
+        field.performTextReplacement("2.5")
+        composeRule.waitForIdle()
+
+        hostLineSpacing = 3.0f
+        composeRule.waitForIdle()
+        assertWithMessage("바깥 값 변화가 고친 글자를 덮었다").that(fieldText()).isEqualTo("2.5")
+
+        field.performImeAction()
+        composeRule.waitForIdle()
+        assertThat(lineSpacings).containsExactly(2.5f)
+    }
+
+    @Test
+    fun `an unedited field follows an outside value change`() {
+        setStatefulHomeTab(initial = 1.0f)
+
+        hostLineSpacing = 3.0f
+        composeRule.waitForIdle()
+
+        assertThat(fieldText()).isEqualTo("3")
+        assertThat(lineSpacings).isEmpty()
+    }
+
+    @Test
+    fun `a stored value finer than the shown digits survives focusing and leaving the field`() {
+        setStatefulHomeTab(initial = 1.157f)
+        val field = composeRule.onNodeWithTag(LineSpacingFieldTags.FIELD)
+        assertThat(fieldText()).isEqualTo("1.16")
+
+        field.performClick()
+        composeRule.waitForIdle()
+        field.performImeAction()
+        composeRule.waitForIdle()
+
+        assertThat(lineSpacings).isEmpty()
     }
 
     @Test

@@ -230,6 +230,10 @@ private const val TAG = "EditorInputLayer"
  * @param onTapDispatched `TextTap` 의 [EditorCommand.MoveCursor] dispatch 직후 호출되는 callback
  *   (호출자가 세션 활성 · IME 표시 폴백 · buffer reset 수행 — focus 요청은 호스트의 세션 활성
  *   전이 결선이 맡는다). default `{}` (세션 활성화 0).
+ * @param onSelectionChanging 문서 조작이 커서 · 텍스트 선택을 바꾸기 **직전** 호출되는 callback — 텍스트 tap ·
+ *   element 해제 tap(`Deselect`) · long-press · 다중 tap 선택 · element 잡기 · tap · 컨텍스트 메뉴 · 잉크 획 시작이
+ *   부른다(호출자가 focus 를 쥔 편집형 칸의 편집을 그 자리에서 확정 — 칸에 친 값은 편집을 시작할 때의 선택에
+ *   적용된다). pan · 확대 · element 끌기 진행은 부르지 않는다. 한 조작에서 여러 번 불려도 무해해야 한다. default `{}`.
  * @param onTextSelectionDispatching `TextLongPress` 의 [EditorCommand.SelectWordAt] dispatch **직전**
  *   호출되는 callback(호출자가 IME composing 확정 수행 — focus 요청·키보드 show/hide 는 하지 않는다).
  *   default `{}`.
@@ -300,6 +304,7 @@ fun EditorInputLayer(
     onTapDispatched: () -> Unit = {},
     onTextSelectionDispatching: () -> Unit = {},
     onTextSelectionDispatched: () -> Unit = {},
+    onSelectionChanging: () -> Unit = {},
     onViewportTransform: (TransformState) -> Unit = {},
     onTapOutsidePage: () -> Unit = {},
     imeSessionActiveProvider: () -> Boolean = { true },
@@ -419,6 +424,7 @@ fun EditorInputLayer(
                             onTapDispatched = onTapDispatched,
                             onTextSelectionDispatching = onTextSelectionDispatching,
                             onTextSelectionDispatched = onTextSelectionDispatched,
+                            onSelectionChanging = onSelectionChanging,
                             onViewportTransform = onViewportTransform,
                             onTapOutsidePage = onTapOutsidePage,
                             imeSessionActiveProvider = imeSessionActiveProvider,
@@ -490,6 +496,7 @@ fun EditorInputLayer(
                                 onTapDispatched = onTapDispatched,
                                 onTextSelectionDispatching = onTextSelectionDispatching,
                                 onTextSelectionDispatched = onTextSelectionDispatched,
+                                onSelectionChanging = onSelectionChanging,
                                 onViewportTransform = onViewportTransform,
                                 onTapOutsidePage = onTapOutsidePage,
                                 imeSessionActiveProvider = imeSessionActiveProvider,
@@ -613,6 +620,8 @@ fun EditorInputLayer(
                                         "penType=${inkConfig.penType} collapsedBefore=${editorViewModel.selection.value.isCollapsed}"
                                 )
                             }
+                            // 획 시작이 선택을 접기 전에 편집형 칸의 편집을 그 선택에 확정한다
+                            onSelectionChanging()
                             editorViewModel.collapseSelectionIfActive()
                             firstDown.consume()
                             val end = runStrokePath(
@@ -1736,6 +1745,7 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
     onTapDispatched: () -> Unit,
     onTextSelectionDispatching: () -> Unit,
     onTextSelectionDispatched: () -> Unit,
+    onSelectionChanging: () -> Unit,
     onViewportTransform: (TransformState) -> Unit,
     onTapOutsidePage: () -> Unit,
     imeSessionActiveProvider: () -> Boolean,
@@ -1833,6 +1843,7 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
             onTapDispatched = onTapDispatched,
             onTextSelectionDispatching = onTextSelectionDispatching,
             onTextSelectionDispatched = onTextSelectionDispatched,
+            onSelectionChanging = onSelectionChanging,
             onViewportTransform = onViewportTransform,
             onTapOutsidePage = onTapOutsidePage,
             imeSessionActiveProvider = imeSessionActiveProvider,
@@ -3220,6 +3231,7 @@ private fun executeActions(
     onTapDispatched: () -> Unit,
     onTextSelectionDispatching: () -> Unit,
     onTextSelectionDispatched: () -> Unit,
+    onSelectionChanging: () -> Unit,
     onViewportTransform: (TransformState) -> Unit,
     onTapOutsidePage: () -> Unit,
     imeSessionActiveProvider: () -> Boolean,
@@ -3239,6 +3251,8 @@ private fun executeActions(
             // ── Element grab / drag / release / cancel / tap / contextmenu ──────────
             is GestureAction.ElementGrab -> {
                 if (elementControllers != null) {
+                    // element 선택은 텍스트 선택을 접는다 — 그 전에 편집형 칸의 편집을 확정한다
+                    onSelectionChanging()
                     executeElementGrab(
                         action.hit,
                         elementControllers,
@@ -3280,6 +3294,7 @@ private fun executeActions(
                 // 현 라이프사이클 보존 — select + beginTransform → finishTransform(dirty-guard
                 // dispatch 0). 이동 0 이므로 dirty-guard 가 ReplaceOverlay 를 생략한다.
                 if (elementControllers != null) {
+                    onSelectionChanging()
                     executeElementGrab(
                         action.hit,
                         elementControllers,
@@ -3294,6 +3309,7 @@ private fun executeActions(
 
             is GestureAction.ElementContextMenu -> {
                 if (elementControllers != null) {
+                    onSelectionChanging()
                     executeElementContextMenu(action.hit, elementControllers)
                 }
             }
@@ -3316,6 +3332,7 @@ private fun executeActions(
                 // dispatchTapAtScreenPixel 은 page 밖(hit==null) 시 MoveCursor dispatch 는 0 이지만
                 // 조건 없이 collapseSelectionIfActive() 를 호출하므로, page 밖 Empty 는
                 // 해제(element) + 텍스트 선택·메뉴 소거(collapse) 가 한 탭에 함께 성립한다.
+                onSelectionChanging()
                 elementControllers?.deselectAll()
                 val deselectDispatched = dispatchTapAtScreenPixel(
                     documentProvider = documentProvider,
@@ -3341,6 +3358,8 @@ private fun executeActions(
 
             // ── Text ────────────────────────────────────────────────────────────────
             is GestureAction.TextTap -> {
+                // 커서 이동(여백 tap 이면 선택 접기)보다 먼저 — 편집형 칸의 편집을 지금 선택에 확정한다
+                onSelectionChanging()
                 val tapDispatched = dispatchTapAtScreenPixel(
                     documentProvider = documentProvider,
                     editorViewModel = editorViewModel,
@@ -3364,6 +3383,7 @@ private fun executeActions(
             }
 
             is GestureAction.TextLongPress -> {
+                onSelectionChanging()
                 onTextSelectionDispatching()
                 val outcome = dispatchSelectTextAtScreenPixel(
                     documentProvider = documentProvider,
@@ -3536,6 +3556,7 @@ private fun executeActions(
             // ── 더블탭·트리플탭 escalation (gesture Spec §10 · ADR-0116) ──────────────
             is GestureAction.TextMultiTap -> {
                 val unit = textMultiTapUnit(action.count)
+                onSelectionChanging()
                 onTextSelectionDispatching()
                 val outcome = dispatchSelectTextAtScreenPixel(
                     documentProvider = documentProvider,

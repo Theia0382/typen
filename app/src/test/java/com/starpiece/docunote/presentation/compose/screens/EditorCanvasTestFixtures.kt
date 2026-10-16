@@ -166,9 +166,11 @@ internal object EditorCanvasTestFixtures {
     fun inputCallbacks(
         onTapDispatched: () -> Unit = {},
         onTapOutsidePage: () -> Unit = {},
+        onSelectionChanging: () -> Unit = {},
         onTextSelectionDispatching: () -> Unit = {},
         onTextSelectionDispatched: () -> Unit = {},
-    ): CanvasInputCallbacks = CanvasInputCallbacks(onTapDispatched, onTapOutsidePage, onTextSelectionDispatching, onTextSelectionDispatched)
+    ): CanvasInputCallbacks =
+        CanvasInputCallbacks(onTapDispatched, onTapOutsidePage, onSelectionChanging, onTextSelectionDispatching, onTextSelectionDispatched)
 
     /** 뷰포트 요청 없음 · 복원 앵커 없음. */
     fun noViewportRequests(): ViewportRequests = ViewportRequests(pageJump = null, reveal = null, hold = null, restoreAnchor = null)
