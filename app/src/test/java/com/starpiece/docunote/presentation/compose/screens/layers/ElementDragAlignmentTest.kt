@@ -319,7 +319,7 @@ class ElementDragAlignmentTest : BaseTest() {
         frames.forEach { ctx.drag(document, it) }
 
         // 활성: seed 경로 존재 → 매 프레임 rotate.
-        verify(exactly = frames.size) { ctx.shapeSpy.rotate(any()) }
+        verify(exactly = frames.size) { ctx.shapeSpy.rotate(any(), any()) }
         // 값 판별: rotationCenter 가 owner(page1) cumulativeTop 기준 → content-global Y 가 page0 높이(A4)만큼
         //   앞섬. owner cumulativeTop 누락 승격(drop 또는 first-page 승격) 회귀면 Y < page0 높이 → RED.
         val page0HeightGlobalEmu = CoordinateSystem.pixelToEMU(page0HeightPx, dpi)
@@ -515,7 +515,8 @@ class ElementDragAlignmentTest : BaseTest() {
     /**
      * G16-3 회전 — 회전 핸들을 잡고 포인터를 문서 밖으로 돌린다. 회전 중심은 도형 중심 (1,500,000, 600,000)
      * = (262.47, 104.99) px. 포인터 (262.5, 20) → (320, −40) → (380, −60): 중심에서 본 각이 −90° → 약 −68.4°
-     * → 약 −54.5° 로 매 프레임 회전이 이어진다(합 약 +35.5°).
+     * → 약 −54.5° 로 매 프레임 회전이 이어진다. 넘기는 값은 grab 이후 sweep 이라 첫 프레임(down 자신)은 0, 마지막 프레임은
+     * 약 +35.5° 다.
      */
     @Test
     fun `G16-3 rotation keeps turning while the pointer is above the first page`() = runTest {
@@ -533,8 +534,30 @@ class ElementDragAlignmentTest : BaseTest() {
         )
         frames.forEach { ctx.drag(document, it) }
 
-        verify(exactly = frames.size) { ctx.shapeSpy.rotate(any()) }
-        assertThat(ctx.rotateDeltas.sum().toDouble()).isWithin(0.5).of(35.5)
+        verify(exactly = frames.size) { ctx.shapeSpy.rotate(any(), any()) }
+        assertThat(ctx.rotateSweeps.first()).isWithin(1e-9).of(0.0)
+        assertThat(ctx.rotateSweeps.last()).isWithin(0.5).of(35.5)
+    }
+
+    /** 회전 프레임은 받은 스냅 여부를 그대로 controller 에 넘긴다 — 끔이면 모든 프레임이 false, 켬이면 true. */
+    @Test
+    fun `rotation frames pass the snap flag through to the controller`() = runTest {
+        val shape = shapeAt(1_000_000, 100_000, 2_000_000, 1_100_000)
+        val document = twoPageDoc(shape, ownerIndex = 0)
+        documentFlow.value = document
+        val ctx = grabContext(document, backgroundScope)
+        ctx.selectShape(shape.id)
+
+        val down = PointPx(262.5f, 20f)
+        ctx.grabHandleOwner(
+            document, shape.id, ownerPageId = document.pages[0].id, downPx = down,
+            handle = HandlePosition.ROTATION
+        )
+        ctx.drag(document, down, rotationSnap = false)
+        ctx.drag(document, PointPx(320f, -40f), rotationSnap = false)
+        ctx.drag(document, PointPx(380f, -60f), rotationSnap = true)
+
+        assertThat(ctx.rotateSnaps).containsExactly(false, false, true).inOrder()
     }
 
     /**
@@ -624,7 +647,8 @@ class ElementDragAlignmentTest : BaseTest() {
         val moveDeltaY = mutableListOf<Long>()
         val resizeDeltaX = mutableListOf<Long>()
         val resizeDeltaY = mutableListOf<Long>()
-        val rotateDeltas = mutableListOf<Float>()
+        val rotateSweeps = mutableListOf<Double>()
+        val rotateSnaps = mutableListOf<Boolean>()
 
         /** grab 이 seed 한 회전 중심 content-global 앵커 (owner-pageId 승격 값-oracle 관찰용). */
         val rotationCenter: PointEMU? get() = session.rotationCenter
@@ -704,7 +728,7 @@ class ElementDragAlignmentTest : BaseTest() {
             executeElementGrab(hit, set, session, { document }, viewportManager, dpi)
         }
 
-        fun drag(document: Document, pos: PointPx) {
+        fun drag(document: Document, pos: PointPx, rotationSnap: Boolean = true) {
             executeElementDrag(
                 documentProvider = { document },
                 pos = pos,
@@ -713,7 +737,8 @@ class ElementDragAlignmentTest : BaseTest() {
                 transformStateProvider = { TransformState.IDENTITY },
                 transformOriginScreenXProvider = { 0f },
                 transformOriginScreenYProvider = { 0f },
-                dpi = dpi
+                dpi = dpi,
+                rotationSnap = rotationSnap
             )
         }
     }
@@ -732,7 +757,7 @@ class ElementDragAlignmentTest : BaseTest() {
         every {
             shapeSpy.resize(any(), capture(ctx.resizeDeltaX), capture(ctx.resizeDeltaY))
         } answers { callOriginal() }
-        every { shapeSpy.rotate(capture(ctx.rotateDeltas)) } answers { callOriginal() }
+        every { shapeSpy.rotate(capture(ctx.rotateSweeps), capture(ctx.rotateSnaps)) } answers { callOriginal() }
         return ctx
     }
 

@@ -65,7 +65,7 @@ class ElementRebuilderTest : BaseTest() {
     }
 
     @Test
-    fun `Shape rebuildRotated — combine(rotation)`() {
+    fun `Shape rebuildRotated — 회전을 그 값으로 둔다`() {
         val shape = squareShape()
         val rotated = shapeRebuilder.rebuildRotated(shape, 45f)
 
@@ -170,7 +170,7 @@ class ElementRebuilderTest : BaseTest() {
     }
 
     @Test
-    fun `Image rebuildRotated — combine(rotation)`() {
+    fun `Image rebuildRotated — 회전을 그 값으로 둔다`() {
         val image = squareImage()
         val rotated = imageRebuilder.rebuildRotated(image, 30f)
 
@@ -246,16 +246,39 @@ class ElementRebuilderTest : BaseTest() {
         assertEquals(single.transform, ephemeral.transform)
     }
 
+    /**
+     * 회전은 결합이 아니라 값 지정이다 — 회전 30 · offset (400, 0) 인 도형에 75 를 주면 75(결합이면 105), offset · scale · bounds ·
+     * geometry 는 그대로다.
+     */
     @Test
-    fun `Shape rotate 누적 동치 — N-프레임 증분 == 단일 total`() {
-        val shape = squareShape()
+    fun `Shape rebuildRotated — 기존 회전에 더하지 않고 값으로 둔다`() {
+        val shape = shapeRebuilder.rebuildRotated(shapeRebuilder.rebuildMoved(squareShape(), 400, 0), 30f)
 
-        var ephemeral = shape
-        repeat(3) { ephemeral = shapeRebuilder.rebuildRotated(ephemeral, 15f) }
+        val rotated = shapeRebuilder.rebuildRotated(shape, 75f)
 
-        val single = shapeRebuilder.rebuildRotated(shape, 45f)
+        assertEquals(ElementTransform(offsetX = 400, offsetY = 0, rotation = 75f), rotated.transform)
+        assertEquals(shape.bounds, rotated.bounds)
+        assertEquals(shape.geometry, rotated.geometry)
+    }
 
-        assertEquals(single.transform.rotation, ephemeral.transform.rotation, 1e-4f)
+    @Test
+    fun `rotationDegrees · baseAxisDegrees — 저장 회전과 고유 축을 그대로 읽는다`() {
+        val image = imageRebuilder.rebuildRotated(squareImage(), 450f)
+        val lineGeometry = ShapeGeometry(vertices = listOf(PointEMU(0, 0), PointEMU(0, 1000)))
+        val line = ShapeElement(
+            id = ElementId.generate(),
+            bounds = lineGeometry.calculateBounds().ensurePositive(),
+            zOrder = 0,
+            shapeType = ShapeType.LINE,
+            geometry = lineGeometry,
+            style = ShapeStyle.DEFAULT,
+            transform = ElementTransform(rotation = 12f)
+        )
+
+        assertEquals(450f, imageRebuilder.rotationDegrees(image))
+        assertEquals(0.0, imageRebuilder.baseAxisDegrees(image), 0.0)
+        assertEquals(12f, shapeRebuilder.rotationDegrees(line))
+        assertEquals(90.0, shapeRebuilder.baseAxisDegrees(line), 0.0)
     }
 
     @Test

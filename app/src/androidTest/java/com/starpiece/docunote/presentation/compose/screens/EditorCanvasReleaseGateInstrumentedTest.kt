@@ -260,6 +260,7 @@ class EditorCanvasReleaseGateInstrumentedTest {
                     inputMode = InputMode.TextInput,
                     imeSessionActive = true,
                     pageFlowAxis = PageFlowAxis.VERTICAL,
+                    rotationSnapEnabled = true,
                     pen = CanvasPenState(
                         fingerAsPenEnabled = false,
                         penConfig = PenConfig.default(),

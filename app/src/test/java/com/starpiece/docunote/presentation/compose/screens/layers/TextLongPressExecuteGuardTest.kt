@@ -420,6 +420,7 @@ class TextLongPressExecuteGuardTest : BaseTest() {
                     fingerAsPenEnabled = false,
                     penConfig = PenConfig(),
                     eraserTipConfig = PenConfig(penType = PenType.ERASER),
+                    rotationSnapEnabled = true,
                     handwritingViewModel = handwritingViewModel,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = viewportManager,

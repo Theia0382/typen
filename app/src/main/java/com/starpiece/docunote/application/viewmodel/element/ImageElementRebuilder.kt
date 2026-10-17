@@ -10,7 +10,8 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
 /**
  * [ImageElement] 변환 산술 전략 — bounds 기반.
  *
- * 이동/회전은 [ElementTransform.combine] 으로 transform 을 결합하고(bounds 불변), 크기 조절은
+ * 이동은 [ImageElement.translated] 로 transform offset 을 옮기고 회전은 transform 의 회전 값을 지정하며(둘 다 bounds
+ * 불변), 크기 조절은
  * 잡은 핸들 정점을 이동시켜 **bounds 모서리를 재산출**하고(반대편 정점 고정), `transform.scale` 은
  * identity 로 유지합니다(bounds 가 크기 SSoT). 변 중점 핸들은 해당 1축만 자유(직교 축 불변)라
  * 종횡비를 강제하지 않고, 꼭짓점 핸들은 드래그 성장량을 대각선에 투영한 균일 스케일로 원본 bounds
@@ -74,20 +75,21 @@ class ImageElementRebuilder : ElementRebuilder<ImageElement> {
         )
     }
 
-    override fun rebuildRotated(element: ImageElement, angleDelta: Float): ImageElement {
-        val rotateTransform = ElementTransform(rotation = angleDelta)
-        val combined = element.transform.combine(rotateTransform)
-        return ImageElement(
-            id = element.id,
-            bounds = element.bounds,
-            zOrder = element.zOrder,
-            body = element.body,
-            mimeType = element.mimeType,
-            lod = element.lod,
-            transform = combined,
-            style = element.style
-        )
-    }
+    override fun rebuildRotated(element: ImageElement, rotationDegrees: Float): ImageElement = ImageElement(
+        id = element.id,
+        bounds = element.bounds,
+        zOrder = element.zOrder,
+        body = element.body,
+        mimeType = element.mimeType,
+        lod = element.lod,
+        transform = element.transform.copy(rotation = rotationDegrees),
+        style = element.style
+    )
+
+    override fun rotationDegrees(element: ImageElement): Float = element.transform.rotation
+
+    /** 이미지는 회전이 곧 화면상 기울기다 — 고유 축 0. */
+    override fun baseAxisDegrees(element: ImageElement): Double = 0.0
 
     override fun rotationCenter(element: ImageElement): PointEMU {
         // 가시(applied) 중심 = 가시 crop-window 중심(bounds.center) + transform.offset.

@@ -303,6 +303,7 @@ internal fun TestEditorCanvas(
         inputMode = inputMode,
         imeSessionActive = imeSessionActive,
         pageFlowAxis = pageFlowAxis,
+        rotationSnapEnabled = true,
         pen = CanvasPenState(fingerAsPenEnabled, penConfig, eraserTipConfig),
         elementMenu = ElementMenuBinding(
             request = selectedElementContextMenuRequest,

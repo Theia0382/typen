@@ -205,7 +205,7 @@ class ElementInkPlacementGuardTest : BaseTest() {
         val controller = shapeController(backgroundScope)
         controller.select(shape.id)
         controller.beginTransform()
-        controller.rotate(45f)
+        controller.rotate(45.0, true)
         val captured = slot<EditorCommand.ReplaceOverlay>()
         every { editorViewModel.dispatch(capture(captured)) } returns Unit
 

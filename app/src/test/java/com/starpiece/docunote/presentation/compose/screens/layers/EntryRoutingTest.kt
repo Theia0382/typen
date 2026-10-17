@@ -371,6 +371,7 @@ class EntryRoutingTest : BaseTest() {
                     fingerAsPenEnabled = false,
                     penConfig = PenConfig(penType = PenType.PEN),
                     eraserTipConfig = PenConfig(penType = PenType.ERASER, baseWidth = 10f),
+                    rotationSnapEnabled = true,
                     handwritingViewModel = hw,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = viewportManager,

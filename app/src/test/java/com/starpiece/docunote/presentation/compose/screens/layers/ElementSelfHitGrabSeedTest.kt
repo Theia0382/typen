@@ -288,7 +288,8 @@ class ElementSelfHitGrabSeedTest : BaseTest() {
                 transformStateProvider = { TransformState.IDENTITY },
                 transformOriginScreenXProvider = { 0f },
                 transformOriginScreenYProvider = { 0f },
-                dpi = dpi
+                dpi = dpi,
+                rotationSnap = true
             )
     }
 

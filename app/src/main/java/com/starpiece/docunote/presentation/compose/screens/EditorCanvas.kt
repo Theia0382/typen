@@ -292,6 +292,8 @@ internal const val EDITOR_CANVAS_LOG_TAG = "EditorCanvas"
  * @param imeSessionActive IME 세션 활성 축 — caret 슬롯 마운트 게이트이자 입력 계층 재개 tap 판정의 입력(editor Spec §18.8).
  * @param pageFlowAxis 호스트가 정한 유효 페이지 배열 축(상하 · 좌우). 값이 바뀌면 뷰포트 중재기의 방향 전환 writer 가 화면 중앙
  *   지점을 유지한 채 적용 축을 바꾼다. 문서가 바뀌면 이 축으로 다시 시작한다.
+ * @param rotationSnapEnabled 회전 스냅 설정(앱 바 더보기 메뉴의 켬 · 끔) — 입력 계층이 회전 핸들 drag 에 쓴다
+ *   ([EditorInputLayer] 의 `rotationSnapEnabled`).
  * @param pen 펜 입력 설정(손가락 펜 · 펜 설정 · 지우개 입력 설정).
  * @param elementMenu 선택 element 컨텍스트 메뉴 결선 — 신호 · 항목 · 활성 판정은 화면이 정하고(단일 수집), 캔버스는 선택 element
  *   와의 기하 대조 · anchor · 표출만 맡는다.
@@ -327,6 +329,7 @@ internal fun EditorCanvas(
     inputMode: InputMode,
     imeSessionActive: Boolean,
     pageFlowAxis: PageFlowAxis,
+    rotationSnapEnabled: Boolean,
     pen: CanvasPenState,
     elementMenu: ElementMenuBinding,
     textMenu: TextMenuBinding,
@@ -1020,6 +1023,7 @@ internal fun EditorCanvas(
             fingerAsPenEnabled = fingerAsPenEnabled,
             penConfig = penConfig,
             eraserTipConfig = eraserTipConfig,
+            rotationSnapEnabled = rotationSnapEnabled,
             handwritingViewModel = handwritingViewModel,
             editorViewModel = editorViewModel,
             inputCoordinateResolver = inputCoordinateResolver,

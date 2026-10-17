@@ -159,10 +159,9 @@ enum class HandlePosition(
         /**
          * 바운딩 박스 기반 8방향 + 회전 핸들 좌표 계산 (#1)
          *
-         * 닫힌 도형(RECTANGLE, ELLIPSE, POLYGON, TEXT_BOX)과 이미지에 공통으로 적용되는
-         * 핸들 좌표 계산 로직입니다. 바운딩 박스의 꼭짓점, 변 중점, 회전 핸들을 반환합니다.
-         *
-         * 선형 도형(LINE, ARROW)은 이 함수 대신 LINE_START/LINE_END 핸들을 직접 계산합니다.
+         * 도형 6종(선 · 화살표 포함)과 이미지에 공통으로 적용되는 핸들 좌표 계산 로직입니다. 바운딩 박스의
+         * 꼭짓점, 변 중점, 회전 핸들을 반환합니다. [LINE_START] / [LINE_END] 는 이 집합에 들지 않습니다 — 선택
+         * 핸들의 렌더 · hit 판정은 선 · 화살표에도 이 9 핸들만 씁니다.
          *
          * @param bounds 요소의 바운딩 박스 (EMU 좌표)
          * @param rotationHandleOffsetEmu 회전 핸들을 바운딩 박스 상단에서 위로 띄우는 오프셋

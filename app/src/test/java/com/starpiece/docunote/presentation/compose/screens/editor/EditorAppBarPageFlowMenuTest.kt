@@ -51,6 +51,8 @@ class EditorAppBarPageFlowMenuTest : BaseTest() {
                     defaultPageFlowAxis = default,
                     onPageFlowAxisSelected = { selected += it },
                     onSetPageFlowAxisAsDefault = { setAsDefaultCount++ },
+                    rotationSnapEnabled = true,
+                    onRotationSnapEnabledChange = {},
                 )
             }
         }

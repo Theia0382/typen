@@ -176,6 +176,7 @@ class StrokeDownSelectionCollapseGuardTest : BaseTest() {
                     fingerAsPenEnabled = fingerAsPenEnabled,
                     penConfig = penConfig,
                     eraserTipConfig = PenConfig(penType = PenType.ERASER),
+                    rotationSnapEnabled = true,
                     handwritingViewModel = handwritingViewModel,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = viewportManager,

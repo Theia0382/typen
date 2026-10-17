@@ -296,6 +296,7 @@ class GestureCoroutineCancelCleanupTest : BaseTest() {
                     fingerAsPenEnabled = fingerAsPen,
                     penConfig = pen.value,
                     eraserTipConfig = PenConfig(penType = PenType.ERASER),
+                    rotationSnapEnabled = true,
                     handwritingViewModel = hw,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = viewportManager,
