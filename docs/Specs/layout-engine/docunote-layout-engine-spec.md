@@ -1805,10 +1805,6 @@ interface ILineBreaker {
 
 ---
 
-**문서 종료**
-
----
-
 ## 20. 회전 스냅 산식 (`RotationSnap`) [계약]
 
 도형·이미지 회전 조작의 스냅과 회전 결과 정규화는 `domain/layout` 의 순수 object `RotationSnap` 하나가 소유한다 — 회전을 구동하는 쪽(element 조작 controller)은 각도를 합성하거나 접지 않고 이 두 함수만 부른다. 각도는 모두 도 단위 · 시계 방향 양수(`ElementTransform.rotation` 과 같은 규약)다. 회전을 언제 스냅하는지(설정 · Shift)와 조작 흐름은 [Editor Spec](/Specs/editor/docunote-editor-spec) §34 가 소유한다.
@@ -1828,3 +1824,7 @@ interface ILineBreaker {
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/RotationSnap.kt:snappedRotation` · `app/src/main/java/com/starpiece/docunote/domain/layout/RotationSnap.kt:normalize` · `app/src/main/java/com/starpiece/docunote/domain/layout/RotationSnap.kt:STEP_DEGREES` · `app/src/main/java/com/starpiece/docunote/domain/layout/RotationSnap.kt:TOLERANCE_DEGREES`
 
 관련 ADR: [ADR-0274](/Decisions/ADR-0274-도형이미지회전은화면상각도를90도배수에자석형으로붙이고Shift와설정으로끈다)(§18).
+
+---
+
+**문서 종료**
