@@ -654,8 +654,8 @@ class PdfExporterInstrumentedTest {
         val stack = assembler.assembleIsolated(document)
         val pageSettings = stack.document.pages.first().pageSettings
         val contentArea = stack.layoutEngine.computeContentArea(pageSettings)
-        val contentAreaTopPt = CoordinateSystem.emuToPoint(contentArea.top)
-        val contentAreaBottomPt = CoordinateSystem.emuToPoint(contentArea.bottom)
+        val contentAreaTopPt = emuToPdfPoint(contentArea.top)
+        val contentAreaBottomPt = emuToPdfPoint(contentArea.bottom)
 
         // sanity — 걸침 유도가 실제로 문단 중간에서 페이지를 끊었는지. 어떤 EphemeralPage 도
         // 문단 중간(visibleLines.first > 0)에서 시작하지 않으면 이하 ①③ 단언은 걸침 유무와
@@ -695,7 +695,7 @@ class PdfExporterInstrumentedTest {
                     assertThat(firstBlackY.toFloat()).isLessThan(contentAreaTopPt + LINE_TOP_ALLOWANCE_PT)
                     // PEI-S1 ① — 마지막 ink Y 가 contentArea 하단을 넘지 않는다 (실기기 결함
                     // 신호 — baseline 731.408pt > contentArea 하단 728.504pt — 의 직접 봉인).
-                    // Float 정밀 경계(≈728.504pt) 사용 — 정수로 맞춘 값이 아니라 CoordinateSystem.emuToPoint(Long) 로
+                    // Float 정밀 경계(≈728.504pt) 사용 — 정수로 맞춘 값이 아니라 emuToPdfPoint 의 Float 나눗셈으로
                     // 소수점을 보존해 오탐을 없앤다.
                     assertThat(lastBlackY.toDouble()).isAtMost(contentAreaBottomPt.toDouble())
                 }
@@ -897,8 +897,16 @@ class PdfExporterInstrumentedTest {
     private fun contentAreaTopPt(document: Document): Float {
         val stack = assembler.assembleIsolated(document)
         val contentArea = stack.layoutEngine.computeContentArea(stack.document.pages.first().pageSettings)
-        return CoordinateSystem.emuToPoint(contentArea.top)
+        return emuToPdfPoint(contentArea.top)
     }
+
+    /**
+     * EMU 를 소수점을 보존한 PDF point 로 환산한다 — `emu / EMU_PER_PT` 의 Float 나눗셈.
+     *
+     * 정수 point 만 내는 [CoordinateSystem.emuToPointRounded] 로는 contentArea 경계(≈728.504pt)의
+     * 소수점이 사라져 경계 근방 ink 판정이 오탐한다.
+     */
+    private fun emuToPdfPoint(emu: Long): Float = emu.toFloat() / CoordinateSystem.EMU_PER_PT.toFloat()
 
     companion object {
         /**

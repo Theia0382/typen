@@ -10,14 +10,13 @@ import kotlin.math.abs
  * CoordinateSystem 단위 테스트 — 좌표 변환 정확성 검증
  *
  * 검증 항목:
- * 1. 양방향 변환 정확성 (픽셀 ↔ EMU, 포인트 ↔ EMU)
- * 2. Round-trip 변환 정확성 (원래 값 복원)
+ * 1. 변환 정확성 (픽셀 ↔ EMU, 포인트 → EMU, EMU → 정수 포인트, 포인트 → 픽셀)
+ * 2. 픽셀 ↔ EMU 왕복 변환 정확성 (원래 값 복원)
  * 3. 경계값 처리 (0, 음수, 최대값)
- * 4. DPI 유효성 검증
+ * 4. 입력 정의역 거부 (DPI, NaN · 무한, 포인트 범위)
  *
  * 허용 오차:
  * - 픽셀 변환: < 0.5 픽셀
- * - 포인트 변환: < 0.01 포인트
  */
 class CoordinateSystemTest : BaseTest() {
 
@@ -76,39 +75,17 @@ class CoordinateSystemTest : BaseTest() {
     }
 
     // ========================================================================
-    // Test 5-6: 양방향 변환 정확성 (Point ↔ EMU)
+    // 포인트 → EMU 정확성
     // ========================================================================
 
     @Test
-    fun `pointToEMU and emuToPoint should be inverse operations`() {
-        // Given: 일반적인 폰트 크기
-        val testPoints = listOf(8f, 10f, 12f, 14f, 16f, 18f, 22f, 24f, 36f)
-
-        // When & Then: 왕복 변환 후 원래 값 복원 검증
-        testPoints.forEach { point ->
-            val emu = CoordinateSystem.pointToEMU(point)
-            val recovered = CoordinateSystem.emuToPoint(emu)
-
-            // 허용 오차: 0.01 포인트 이내
-            val diff = abs(recovered - point)
-            assertThat(diff).isLessThan(0.01f)
-        }
-    }
-
-    @Test
-    fun `cmToEMU and emuToCm should be inverse operations`() {
-        // Given: A4 용지 크기 관련 값
-        val testCm = listOf(1f, 2.54f, 10f, 21f, 29.7f) // 1cm, 1inch, A4 width, A4 height
-
-        // When & Then: 왕복 변환 후 원래 값 복원 검증
-        testCm.forEach { cm ->
-            val emu = CoordinateSystem.cmToEMU(cm)
-            val recovered = CoordinateSystem.emuToCm(emu)
-
-            // 허용 오차: 0.001 cm 이내
-            val diff = abs(recovered - cm)
-            assertThat(diff).isLessThan(0.001f)
-        }
+    fun `pointToEMU converts typical font sizes to exact EMU`() {
+        // 손계산 pt × 12,700 — 모두 2²⁴ 미만이라 Float 곱이 정확하다
+        assertThat(CoordinateSystem.pointToEMU(8f)).isEqualTo(101_600L)
+        assertThat(CoordinateSystem.pointToEMU(10.5f)).isEqualTo(133_350L)
+        assertThat(CoordinateSystem.pointToEMU(12f)).isEqualTo(152_400L)
+        assertThat(CoordinateSystem.pointToEMU(14f)).isEqualTo(177_800L)
+        assertThat(CoordinateSystem.pointToEMU(36f)).isEqualTo(457_200L)
     }
 
     // ========================================================================
@@ -124,9 +101,6 @@ class CoordinateSystemTest : BaseTest() {
         assertThat(CoordinateSystem.pixelToEMU(0f, dpi)).isEqualTo(0L)
         assertThat(CoordinateSystem.emuToPixel(0L, dpi)).isEqualTo(0f)
         assertThat(CoordinateSystem.pointToEMU(0f)).isEqualTo(0L)
-        assertThat(CoordinateSystem.emuToPoint(0L)).isEqualTo(0f)
-        assertThat(CoordinateSystem.cmToEMU(0f)).isEqualTo(0L)
-        assertThat(CoordinateSystem.emuToCm(0L)).isEqualTo(0f)
     }
 
     @Test
@@ -148,7 +122,7 @@ class CoordinateSystemTest : BaseTest() {
     // ========================================================================
 
     @Test
-    fun `pointsToPixels should convert correctly`() {
+    fun `pointToPixel should convert correctly`() {
         // Given: 타이포그래피 폰트 크기
         val testCases = listOf(
             Triple(14f, 160f, 31.11f),  // 14pt @ 160 DPI
@@ -158,7 +132,7 @@ class CoordinateSystemTest : BaseTest() {
 
         // When & Then: 변환 결과 검증
         testCases.forEach { (points, dpi, expectedPixels) ->
-            val pixels = CoordinateSystem.pointsToPixels(points, dpi)
+            val pixels = CoordinateSystem.pointToPixel(points, dpi)
 
             // 허용 오차: 0.1 픽셀
             val diff = abs(pixels - expectedPixels)
@@ -214,146 +188,52 @@ class CoordinateSystemTest : BaseTest() {
         }
     }
 
-    @Test(expected = IllegalArgumentException::class)
+    // 거부 테스트는 메시지까지 단언한다 — 예외 타입만 보면 어느 검사가 던졌는지 구별하지 못해,
+    // 특수 값(NaN · ±∞)이 범위 검사에 먼저 걸려 특수 값 검사에 도달하지 않아도 통과한다.
+
+    @Test
     fun `pointToEMU should reject negative point`() {
-        // Given: 음수 포인트 값
-        val negativePoint = -10f
+        val e = assertThrows(IllegalArgumentException::class.java) {
+            CoordinateSystem.pointToEMU(-10f)
+        }
 
-        // When: 변환 시도
-        CoordinateSystem.pointToEMU(negativePoint)
-
-        // Then: IllegalArgumentException 발생
+        assertThat(e.message).isEqualTo("Point must be non-negative: -10.0")
     }
 
-    @Test(expected = IllegalArgumentException::class)
+    @Test
     fun `pointToEMU should reject point larger than 10000`() {
-        // Given: 최댓값 초과 포인트
-        val tooLargePoint = 10001f
+        val e = assertThrows(IllegalArgumentException::class.java) {
+            CoordinateSystem.pointToEMU(10001f)
+        }
 
-        // When: 변환 시도
-        CoordinateSystem.pointToEMU(tooLargePoint)
-
-        // Then: IllegalArgumentException 발생
+        assertThat(e.message).isEqualTo("Point value too large (max 10000): 10001.0")
     }
-
-    @Test(expected = IllegalArgumentException::class)
-    fun `pointToEMU should reject NaN`() {
-        // Given: NaN 값
-        val nanPoint = Float.NaN
-
-        // When: 변환 시도
-        CoordinateSystem.pointToEMU(nanPoint)
-
-        // Then: IllegalArgumentException 발생
-    }
-
-    @Test(expected = IllegalArgumentException::class)
-    fun `pointToEMU should reject positive infinity`() {
-        // Given: Positive Infinite 값
-        val infinitePoint = Float.POSITIVE_INFINITY
-
-        // When: 변환 시도
-        CoordinateSystem.pointToEMU(infinitePoint)
-
-        // Then: IllegalArgumentException 발생
-    }
-
-    @Test(expected = IllegalArgumentException::class)
-    fun `pointToEMU should reject negative infinity`() {
-        // Given: Negative Infinite 값
-        val infinitePoint = Float.NEGATIVE_INFINITY
-
-        // When: 변환 시도
-        CoordinateSystem.pointToEMU(infinitePoint)
-
-        // Then: IllegalArgumentException 발생
-    }
-
-    // ========================================================================
-    // Test Input Validation: cmToEMU
-    // ========================================================================
 
     @Test
-    fun `cmToEMU should accept valid positive values`() {
-        // Given: 정상 범위의 cm 값
-        val validCm = listOf(0f, 1f, 10f, 21f, 29.7f, 100f, 1000f)
-
-        // When & Then: 예외 없이 변환 성공
-        validCm.forEach { cm ->
-            val emu = CoordinateSystem.cmToEMU(cm)
-            assertThat(emu).isAtLeast(0)
+    fun `pointToEMU should reject NaN by the NaN check`() {
+        val e = assertThrows(IllegalArgumentException::class.java) {
+            CoordinateSystem.pointToEMU(Float.NaN)
         }
+
+        assertThat(e.message).isEqualTo("Point must not be NaN")
     }
-
-    @Test(expected = IllegalArgumentException::class)
-    fun `cmToEMU should reject negative cm`() {
-        // Given: 음수 cm 값
-        val negativeCm = -5f
-
-        // When: 변환 시도
-        CoordinateSystem.cmToEMU(negativeCm)
-
-        // Then: IllegalArgumentException 발생
-    }
-
-    @Test(expected = IllegalArgumentException::class)
-    fun `cmToEMU should reject cm larger than 1000`() {
-        // Given: 최댓값 초과 cm
-        val tooLargeCm = 1001f
-
-        // When: 변환 시도
-        CoordinateSystem.cmToEMU(tooLargeCm)
-
-        // Then: IllegalArgumentException 발생
-    }
-
-    @Test(expected = IllegalArgumentException::class)
-    fun `cmToEMU should reject NaN`() {
-        // Given: NaN 값
-        val nanCm = Float.NaN
-
-        // When: 변환 시도
-        CoordinateSystem.cmToEMU(nanCm)
-
-        // Then: IllegalArgumentException 발생
-    }
-
-    @Test(expected = IllegalArgumentException::class)
-    fun `cmToEMU should reject positive infinity`() {
-        // Given: Positive Infinite 값
-        val infiniteCm = Float.POSITIVE_INFINITY
-
-        // When: 변환 시도
-        CoordinateSystem.cmToEMU(infiniteCm)
-
-        // Then: IllegalArgumentException 발생
-    }
-
-    // ========================================================================
-    // Test Input Validation: emuToPoint
-    // ========================================================================
 
     @Test
-    fun `emuToPoint should accept valid non-negative EMU`() {
-        // Given: 정상 범위의 EMU 값
-        val validEmu = listOf(0L, 100_000L, 177_800L, 1_000_000L, Long.MAX_VALUE)
-
-        // When & Then: 예외 없이 변환 성공
-        validEmu.forEach { emu ->
-            val point = CoordinateSystem.emuToPoint(emu)
-            assertThat(point).isAtLeast(0f)
+    fun `pointToEMU should reject positive infinity by the infinity check`() {
+        val e = assertThrows(IllegalArgumentException::class.java) {
+            CoordinateSystem.pointToEMU(Float.POSITIVE_INFINITY)
         }
+
+        assertThat(e.message).isEqualTo("Point must not be Infinite")
     }
 
-    @Test(expected = IllegalArgumentException::class)
-    fun `emuToPoint should reject negative EMU`() {
-        // Given: 음수 EMU 값
-        val negativeEmu = -127000L
+    @Test
+    fun `pointToEMU should reject negative infinity by the infinity check`() {
+        val e = assertThrows(IllegalArgumentException::class.java) {
+            CoordinateSystem.pointToEMU(Float.NEGATIVE_INFINITY)
+        }
 
-        // When: 변환 시도
-        CoordinateSystem.emuToPoint(negativeEmu)
-
-        // Then: IllegalArgumentException 발생
+        assertThat(e.message).isEqualTo("Point must not be Infinite")
     }
 
     // ========================================================================
@@ -384,33 +264,6 @@ class CoordinateSystemTest : BaseTest() {
     }
 
     // ========================================================================
-    // Test Input Validation: emuToCm
-    // ========================================================================
-
-    @Test
-    fun `emuToCm should accept valid non-negative EMU`() {
-        // Given: 정상 범위의 EMU 값
-        val validEmu = listOf(0L, 360_000L, 914_400L, 10_000_000L, Long.MAX_VALUE)
-
-        // When & Then: 예외 없이 변환 성공
-        validEmu.forEach { emu ->
-            val cm = CoordinateSystem.emuToCm(emu)
-            assertThat(cm).isAtLeast(0f)
-        }
-    }
-
-    @Test(expected = IllegalArgumentException::class)
-    fun `emuToCm should reject negative EMU`() {
-        // Given: 음수 EMU 값
-        val negativeEmu = -360000L
-
-        // When: 변환 시도
-        CoordinateSystem.emuToCm(negativeEmu)
-
-        // Then: IllegalArgumentException 발생
-    }
-
-    // ========================================================================
     // Edge Case Tests: 경계값 테스트
     // ========================================================================
 
@@ -432,24 +285,6 @@ class CoordinateSystemTest : BaseTest() {
         assertThat(result).isEqualTo(127_000_000)
     }
 
-    @Test
-    fun `cmToEMU should handle boundary value zero`() {
-        // Given: 경계값 0
-        val result = CoordinateSystem.cmToEMU(0f)
-
-        // Then: 0 EMU 반환
-        assertThat(result).isEqualTo(0)
-    }
-
-    @Test
-    fun `cmToEMU should handle boundary value max`() {
-        // Given: 경계값 최댓값 1000
-        val result = CoordinateSystem.cmToEMU(1000f)
-
-        // Then: 정상 변환
-        assertThat(result).isEqualTo(360_000_000)
-    }
-
     // ========================================================================
     // pixelToEMU NaN/Infinite 검증 테스트
     // ========================================================================
@@ -468,8 +303,8 @@ class CoordinateSystemTest : BaseTest() {
     }
 
     @Test
-    fun `pixelToEMU should accept negative pixels (clamped by caller)`() {
-        // Given: 음수 픽셀 값 (클램핑은 호출자 책임)
+    fun `pixelToEMU should accept negative pixels (page-local negative is legal)`() {
+        // Given: 음수 픽셀 값
         val negativePixel = -100f
         val dpi = 320f
 
@@ -535,21 +370,8 @@ class CoordinateSystemTest : BaseTest() {
     }
 
     // ========================================================================
-    // pixelToEMU 범위 검증 테스트
+    // pixelToEMU 상한 없음
     // ========================================================================
-
-    @Test
-    fun `pixelToEMU should log warning for negative pixel in DEBUG build`() {
-        // Given: 음수 픽셀 값
-        val negativePixel = -100f
-        val dpi = 320f
-
-        // When: 변환 실행 (DEBUG 빌드에서 로그 출력 예상)
-        val emu = CoordinateSystem.pixelToEMU(negativePixel, dpi)
-
-        // Then: 예외 없이 변환 (로그 확인은 수동)
-        assertThat(emu).isLessThan(0)
-    }
 
     @Test
     fun `pixelToEMU should accept arbitrarily large pixel value`() {
@@ -568,12 +390,12 @@ class CoordinateSystemTest : BaseTest() {
     }
 
     @Test
-    fun `pixelToEMU should accept pixels within normal range without warning`() {
+    fun `pixelToEMU should accept pixels within normal range`() {
         // Given: 정상 범위 픽셀 값
         val normalPixels = listOf(0f, 100f, 1920f, 3840f, 10_000f)
         val dpi = 320f
 
-        // When & Then: 예외 및 경고 없이 변환 (로그 확인)
+        // When & Then: 예외 없이 변환
         normalPixels.forEach { pixel ->
             val emu = CoordinateSystem.pixelToEMU(pixel, dpi)
             assertThat(emu).isAtLeast(0)
@@ -581,7 +403,7 @@ class CoordinateSystemTest : BaseTest() {
     }
 
     @Test
-    fun `pixelToEMU should handle boundary value zero without warning`() {
+    fun `pixelToEMU should handle boundary value zero`() {
         // Given: 경계값 0
         val zeroPixel = 0f
         val dpi = 320f
@@ -589,12 +411,12 @@ class CoordinateSystemTest : BaseTest() {
         // When: 변환 실행
         val emu = CoordinateSystem.pixelToEMU(zeroPixel, dpi)
 
-        // Then: 0 EMU 반환 (경고 없음)
+        // Then: 0 EMU 반환
         assertThat(emu).isEqualTo(0)
     }
 
     // ========================================================================
-    //  : EMU_PER_MM 신규 const 검증
+    // EMU_PER_MM 검증
     // ========================================================================
 
     @Test
@@ -618,9 +440,7 @@ class CoordinateSystemTest : BaseTest() {
         assertThat(diff).isAtMost(1)
     }
 
-    // 정합: PageSettings.companion.EMU_PER_MM 폐기 (Page-First Domain Model) — SSoT 는
-    // CoordinateSystem.EMU_PER_MM 단일 위치 . 위임 검증 자체가 무의미해진
-    // 다음의 test 는 EMU_PER_MM SSoT 단일 위치만 직접 검증한다.
+    // EMU_PER_MM 의 SSoT 는 CoordinateSystem 한 곳이다 — 아래 test 는 그 값을 직접 검증한다.
     @Test
     fun `CoordinateSystem EMU_PER_MM is SSoT for mm-to-EMU conversion`() {
         // Then: 1 mm = 36,000 EMU (ISO/IEC 29500 EMU 표준 + 메트릭 cm 변환 정합)

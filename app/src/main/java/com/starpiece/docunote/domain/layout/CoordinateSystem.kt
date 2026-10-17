@@ -8,8 +8,9 @@ package com.starpiece.docunote.domain.layout
  *
  * 기본 변환 함수:
  * - 픽셀 ↔ EMU
- * - 포인트 ↔ EMU
- * - 센티미터 ↔ EMU
+ * - 포인트 → EMU
+ * - EMU → 정수 포인트
+ * - 포인트 → 픽셀
  *
  * @see <a href="https://docs.microsoft.com/en-us/openspecs/office_standards/ms-oe376/9bb0c011-38a4-4dbb-9a00-f52e5f6c9ae0">Office Open XML EMU</a>
  */
@@ -55,8 +56,6 @@ object CoordinateSystem {
 
     /**
      * 1 mm = 36,000 EMU = [EMU_PER_CM] / 10
-     *
-     * PageSettings 가 한때 자체 보유하던 magic 36,000 을 본 EMU SSoT 로 통합한 const다.
      *
      * Kotlin `const val` 의 컴파일 타임 산술 평가 정책상 `EMU_PER_CM / 10` 표현이
      * 다른 `const val Int` 정의에 사용 가능하며, 본 const 는 그 산출값을 명시한다.
@@ -135,7 +134,7 @@ object CoordinateSystem {
     /**
      * 픽셀을 EMU로 변환
      *
-     * 화면 픽셀 좌표를 .docx 표준 EMU 좌표로 변환합니다.
+     * 화면 픽셀 좌표를 page-local EMU 좌표로 변환합니다.
      * 디바이스 DPI를 고려하여 디바이스 독립적 좌표를 생성합니다.
      *
      * **변환 공식**: `EMU = pixel × (EMU_PER_INCH / DPI)`
@@ -147,7 +146,7 @@ object CoordinateSystem {
      * - DPI=0 방지
      *
      * @param pixel 픽셀 값 (Float)
-     * @param dpi 화면 DPI (일반적으로 160~640) 또는 PDF 표준 DPI (72)
+     * @param dpi 매체 래스터 DPI (화면 density × 160 · PDF · 썸네일 72)
      * @return EMU 값 (Long)
      * @throws IllegalArgumentException 다음의 경우 예외 발생:
      * - pixel이 NaN 또는 Infinite인 경우
@@ -165,8 +164,6 @@ object CoordinateSystem {
      * // DPI가 높을수록 같은 픽셀이 더 작은 물리적 크기를 의미
      * pixelToEMU(100f, 640f) // → 142,875 EMU (약 0.40cm)
      * ```
-     *
-     * **현재**: 단순 변환만 수행, 캐싱 없음
      */
     @Throws(IllegalArgumentException::class)
     fun pixelToEMU(pixel: Float, dpi: Float): Long {
@@ -186,14 +183,15 @@ object CoordinateSystem {
     /**
      * EMU를 픽셀로 변환
      *
-     * .docx 표준 EMU 좌표를 화면 픽셀 좌표로 변환합니다.
+     * page-local EMU 좌표를 화면 픽셀 좌표로 변환합니다.
      * 렌더링 시 문서 요소의 화면 위치 계산에 사용됩니다.
      *
      * 공식: pixel = EMU × (DPI / EMU_PER_INCH)
      *
      * @param emu EMU 값 (Long)
-     * @param dpi 화면 DPI
+     * @param dpi 매체 래스터 DPI (화면 density × 160 · PDF · 썸네일 72)
      * @return 픽셀 값 (Float)
+     * @throws IllegalArgumentException dpi가 NaN, Infinite이거나 유효 범위(72~800) 밖인 경우
      *
      * 예시:
      * - emuToPixel(285_750, 320f) → 100.0 px
@@ -230,54 +228,27 @@ object CoordinateSystem {
      */
     @Throws(IllegalArgumentException::class)
     fun pointToEMU(point: Float): Long {
-        require(point >= 0f) {
-            "Point must be non-negative: $point"
-        }
-        require(point <= 10000f) {
-            "Point value too large (max 10000): $point"
-        }
+        // NaN 은 모든 비교가 거짓이고 ±∞ 는 범위 검사에 먼저 걸리므로 특수 값 검사를 앞에 둔다
         require(!point.isNaN()) {
             "Point must not be NaN"
         }
         require(!point.isInfinite()) {
             "Point must not be Infinite"
         }
+        require(point >= 0f) {
+            "Point must be non-negative: $point"
+        }
+        require(point <= 10000f) {
+            "Point value too large (max 10000): $point"
+        }
 
         return (point * EMU_PER_PT).toLong()
     }
 
     /**
-     * EMU를 포인트로 변환
-     *
-     * EMU 값을 타이포그래피 포인트 단위로 변환합니다.
-     *
-     * 공식: point = EMU / EMU_PER_PT
-     *
-     * @param emu EMU 값 (Long)
-     * @return 포인트 값 (Float)
-     * @throws IllegalArgumentException emu가 음수인 경우
-     *
-     * 예시:
-     * - emuToPoint(177_800) → 14.0 pt
-     * - emuToPoint(152_400) → 12.0 pt
-     *
-     * 유효 범위:
-     * - 최소값: 0 (음수 EMU는 비정상)
-     * - 최대값: Long.MAX_VALUE (Long 격상 후 — 내부 좌표 시스템 한계)
-     */
-    @Throws(IllegalArgumentException::class)
-    fun emuToPoint(emu: Long): Float {
-        require(emu >= 0) {
-            "EMU must be non-negative: $emu"
-        }
-
-        return emu.toFloat() / EMU_PER_PT.toFloat()
-    }
-
-    /**
      * EMU 를 가장 가까운 정수 포인트로 변환 — 정확히 .5 는 올림(half-up).
      *
-     * Float 환산([emuToPoint])을 거치지 않는 정수 산식 `(emu + EMU_PER_PT / 2) / EMU_PER_PT` 라 .5 경계에서도
+     * Float 나눗셈을 거치지 않는 정수 산식 `(emu + EMU_PER_PT / 2) / EMU_PER_PT` 라 .5 경계에서도
      * 결정적이다([EMU_PER_PT] = 12,700 은 짝수라 절반 6,350 이 정확하다). 정수 포인트만 받는 소비자(PDF 페이지 박스)가
      * 쓴다 — 환산 상수와 산식은 이 객체 하나에 두고 소비자는 손으로 나누지 않는다.
      *
@@ -300,112 +271,32 @@ object CoordinateSystem {
     }
 
     /**
-     * 센티미터를 EMU로 변환
+     * 포인트를 픽셀로 변환합니다.
      *
-     * 미터법 단위를 EMU로 변환합니다.
-     * 페이지 여백, 크기 등의 계산에 사용됩니다.
-     *
-     * 공식: EMU = cm × EMU_PER_CM
-     *
-     * @param cm 센티미터 값
-     * @return EMU 값 (Long)
-     * @throws IllegalArgumentException cm이 음수, NaN, Infinite이거나 1000보다 큰 경우
-     *
-     * 예시:
-     * - cmToEMU(2.54f) → 914,400 EMU (1 inch)
-     * - cmToEMU(1.0f) → 360,000 EMU
-     *
-     * 유효 범위:
-     * - 최소값: 0.0 (음수 크기는 비정상)
-     * - 최대값: 1000.0 (A0 용지: 118.9cm × 84.1cm, 여유 확보)
-     */
-    @Throws(IllegalArgumentException::class)
-    fun cmToEMU(cm: Float): Long {
-        require(cm >= 0f) {
-            "Centimeter must be non-negative: $cm"
-        }
-        require(cm <= 1000f) {
-            "Centimeter value too large (max 1000): $cm"
-        }
-        require(!cm.isNaN()) {
-            "Centimeter must not be NaN"
-        }
-        require(!cm.isInfinite()) {
-            "Centimeter must not be Infinite"
-        }
-
-        return (cm * EMU_PER_CM).toLong()
-    }
-
-    /**
-     * EMU를 센티미터로 변환
-     *
-     * EMU 값을 미터법 센티미터 단위로 변환합니다.
-     *
-     * 공식: cm = EMU / EMU_PER_CM
-     *
-     * @param emu EMU 값 (Long)
-     * @return 센티미터 값 (Float)
-     * @throws IllegalArgumentException emu가 음수인 경우
-     *
-     * 예시:
-     * - emuToCm(914_400) → 2.54 cm (1 inch)
-     * - emuToCm(360_000) → 1.0 cm
-     *
-     * 유효 범위:
-     * - 최소값: 0 (음수 EMU는 비정상)
-     * - 최대값: Long.MAX_VALUE (Long 격상 후 — 내부 좌표 시스템 한계)
-     */
-    @Throws(IllegalArgumentException::class)
-    fun emuToCm(emu: Long): Float {
-        require(emu >= 0) {
-            "EMU must be non-negative: $emu"
-        }
-
-        return emu.toFloat() / EMU_PER_CM.toFloat()
-    }
-
-    /**
-     * Points를 픽셀로 변환합니다.
-     *
-     * 타이포그래피 포인트 단위를 화면 픽셀 단위로 변환합니다.
-     * 폰트 크기 렌더링 시 사용됩니다.
+     * 타이포그래피 포인트 단위 길이(획 · 선 두께, 글자 크기 등)를 매체 픽셀 단위로 변환합니다.
      *
      * 공식: pixel = points × (DPI / POINTS_PER_INCH)
      *
-     * @param points 폰트 크기 등의 points 단위 값 (예: 14.0 for 14pt 폰트)
-     * @param dpi 화면 DPI
+     * @param points 포인트 단위 값 (예: 14.0 for 14pt)
+     * @param dpi 매체 래스터 DPI (화면 density × 160 · PDF · 썸네일 72)
      * @return 픽셀 단위 값 (Float)
+     * @throws IllegalArgumentException dpi가 NaN, Infinite이거나 유효 범위(72~800) 밖인 경우
      *
      * 예시:
-     * - pointsToPixels(14f, 160f) → 31.11 px (14pt 폰트의 픽셀 크기)
-     * - pointsToPixels(14f, 320f) → 62.22 px (고밀도 화면)
-     * - pointsToPixels(12f, 160f) → 26.67 px (12pt 폰트)
+     * - pointToPixel(14f, 160f) → 31.11 px
+     * - pointToPixel(14f, 320f) → 62.22 px (고밀도 화면)
+     * - pointToPixel(12f, 160f) → 26.67 px
      *
      * 변환 체인:
      * 1. points → inches: points / POINTS_PER_INCH
      * 2. inches → pixels: inches × dpi
      * 결합: pixels = points × (dpi / POINTS_PER_INCH)
      */
-    fun pointsToPixels(points: Float, dpi: Float): Float {
+    fun pointToPixel(points: Float, dpi: Float): Float {
         // DPI 유효성 검증
         val validDpi = CoordinateValidator.requireValidDPI(dpi, "dpi")
 
         // 변환 공식 적용
         return points * validDpi / POINTS_PER_INCH
-    }
-
-    /**
-     * Points를 픽셀로 변환 (별칭 메서드)
-     *
-     * pointsToPixels()와 동일한 기능을 제공합니다.
-     * HandwritingRenderer에서 사용되는 별칭입니다.
-     *
-     * @param points 폰트 크기 등의 points 단위 값
-     * @param dpi 화면 DPI
-     * @return 픽셀 단위 값 (Float)
-     */
-    fun pointToPixel(points: Float, dpi: Float): Float {
-        return pointsToPixels(points, dpi)
     }
 }
