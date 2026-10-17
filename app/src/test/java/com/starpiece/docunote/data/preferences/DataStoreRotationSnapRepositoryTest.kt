@@ -1,5 +1,6 @@
 package com.starpiece.docunote.data.preferences
 
+import androidx.datastore.core.DataStore
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.testing.LibraryTestEnvironment
@@ -7,7 +8,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import org.junit.Test
@@ -18,7 +22,8 @@ private const val PREFERENCES_FILE_PATH = "datastore/user_preferences.json"
 
 /**
  * [DataStoreRotationSnapRepository] — 회전 스냅 설정의 기본값(켬) · 기록 · 재시작 영속, 그리고 같은 설정 파일을 쓰는
- * 최근 사용 색 · 기본 페이지 배열 축과의 공존. 순수 JVM(`datastore-core` 는 `java.io.File` 기반).
+ * 최근 사용 색 · 기본 페이지 배열 축과의 공존, 다른 필드만 바뀐 레코드에서 같은 값을 다시 흘리지 않음. 순수
+ * JVM(`datastore-core` 는 `java.io.File` 기반).
  */
 class DataStoreRotationSnapRepositoryTest {
 
@@ -86,5 +91,27 @@ class DataStoreRotationSnapRepositoryTest {
             assertThat(File(env.filesDir, PREFERENCES_FILE_PATH).readText()).contains(""""rotationSnapEnabled":false""")
             scope.cancel()
         }
+    }
+
+    /** 레코드만 흘리는 DataStore — 방출 순서가 고정이라 같은 값의 재방출 여부를 결정론적으로 잰다. */
+    private class RecordSequence(records: List<UserPreferencesRecord>) : DataStore<UserPreferencesRecord> {
+        override val data: Flow<UserPreferencesRecord> = flowOf(*records.toTypedArray())
+        override suspend fun updateData(
+            transform: suspend (t: UserPreferencesRecord) -> UserPreferencesRecord
+        ): UserPreferencesRecord = throw UnsupportedOperationException()
+    }
+
+    /** 같은 파일의 다른 필드만 바뀐 레코드는 회전 스냅 값을 다시 흘리지 않는다(같은 값 연속은 한 번). */
+    @Test
+    fun otherFieldChanges_doNotReemitTheSameValue() = runBlocking {
+        val records = listOf(
+            UserPreferencesRecord(recentColors = listOf(1728156)),
+            UserPreferencesRecord(recentColors = listOf(1728156), defaultPageFlowAxis = "horizontal"),
+            UserPreferencesRecord(recentColors = listOf(0x1A5E9C), defaultPageFlowAxis = "horizontal"),
+            UserPreferencesRecord(rotationSnapEnabled = false),
+        )
+        assertThat(DataStoreRotationSnapRepository(RecordSequence(records)).enabled.toList())
+            .containsExactly(true, false)
+            .inOrder()
     }
 }

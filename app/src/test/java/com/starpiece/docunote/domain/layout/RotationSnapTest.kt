@@ -66,6 +66,15 @@ class RotationSnapTest {
         assertThat(RotationSnap.snappedRotation(-20.0, 30.0)).isEqualTo(-20.0)
     }
 
+    /**
+     * 화면상 50.3° — 구간 밖. 입력을 비트 그대로 돌려준다: 합성한 각도에서 고유 축을 다시 빼면
+     * (20.3 + 30.0) − 30.0 = 20.299999999999997 이 되어 이 단언이 실패한다.
+     */
+    @Test
+    fun `outside the tolerance returns the input bit for bit without recomposing`() {
+        assertThat(RotationSnap.snappedRotation(20.3, 30.0)).isEqualTo(20.3)
+    }
+
     // ==================== normalize ====================
 
     @Test

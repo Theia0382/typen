@@ -65,6 +65,14 @@ class ShapeElementBaseAxisTest {
         assertThat(scaled.baseAxisDegrees()).isWithin(1e-3).of(63.4349)
     }
 
+    /** 왼쪽 수평선은 180°, 음수 scaleY 가 세로 차를 −0.0 으로 만들면 −180° — 범위 양 끝. */
+    @Test
+    fun `leftward horizontal line is 180 or minus 180 under negative scaleY`() {
+        val leftward = listOf(PointEMU(1_000_000L, 0L), PointEMU(0L, 0L))
+        assertThat(shape(ShapeType.LINE, leftward).baseAxisDegrees()).isEqualTo(180.0)
+        assertThat(shape(ShapeType.LINE, leftward, ElementTransform(scaleY = -1f)).baseAxisDegrees()).isEqualTo(-180.0)
+    }
+
     @Test
     fun `other shape kinds have zero axis`() {
         val box = listOf(PointEMU(0L, 0L), PointEMU(866_025L, 500_000L))
