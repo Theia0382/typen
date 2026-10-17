@@ -190,7 +190,7 @@ data class ElementTransform(
      * (`M·v` 선형부 이미지가 아니라 `(M − I)·v`)이므로, 소비자가 별도로 `−v` 를 재차 처리할 필요가
      * 없습니다.
      *
-     * 이미지 crop-window 중심 이동 보상과 회전 element resize 중심-이동 보정이 동일 형식을 사용하므로,
+     * 이미지 crop rect 중심 이동 보상과 회전 element resize 중심-이동 보정이 동일 형식을 사용하므로,
      * 단일 정의로 수렴시켜 이중 정의·부호 오차를 차단합니다(SSoT). [apply] 의 선형부(Scale → Rotate
      * 순서)와 동형이며 offset·pivot 은 관여하지 않습니다.
      *
@@ -233,7 +233,7 @@ data class ElementTransform(
      * [oldCenter]→[newCenter] 로 이동할 때 가시 내용을 화면상 고정(anchor)하기 위해, 보상 병진
      * `(M − I)·(newCenter − oldCenter)` 를 [offset] 에 더한 새 변환을 반환합니다.
      *
-     * 이미지 resize 회전보정 · 이미지 crop-window 중심 이동 baking · 도형 resize 회전보정이 모두
+     * 이미지 resize 회전보정 · 이미지 crop rect 중심 이동 baking · 도형 resize 회전보정이 모두
      * 동일 orchestration(중심차 → [linearDelta] → offset 가산)을 공유하므로 단일 경로로 수렴시켜
      * 이중 정의를 차단합니다(SSoT). 보상량이 0(중심 불변 또는 선형부 항등)이면 원본 변환을 그대로
      * 반환합니다(무회귀).

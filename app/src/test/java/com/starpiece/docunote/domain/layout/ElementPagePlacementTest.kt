@@ -528,5 +528,9 @@ class ElementPagePlacementTest : BaseTest() {
         val p = region.nearestPoint(Vec2(2000.0, 0.0))!!
         assertThat(p.x).isWithin(1e-6).of(800.0)
         assertThat(p.y).isWithin(1e-6).of(0.0)
+        // 로컬 y 변위 1 은 페이지 x 변위 −1 — 페이지 x 여유 [−100, 700] 이 로컬 y 를 [−700, 100] 로 묶는다. 목표 (0, 2000) → (0, 100).
+        val q = region.nearestPoint(Vec2(0.0, 2000.0))!!
+        assertThat(q.x).isWithin(1e-6).of(0.0)
+        assertThat(q.y).isWithin(1e-6).of(100.0)
     }
 }

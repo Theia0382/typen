@@ -166,6 +166,42 @@ class ElementTransformControllerCropRotationTest : BaseTest() {
         assertEquals(-30.0, controller.cropRotationDrag.value!!.deltaDegrees, 1e-9)
     }
 
+    @Test
+    fun `저장된 crop 을 다시 잡아 스냅이 같은 화면상 각도에 붙이면 grab 인스턴스 그대로`() = runTest {
+        // 첫 끌기: element 30° 이미지의 source 를 화면상 0° 에 붙인다(적용 −30°). 둘째 끌기는 Float 로 저장된 crop 에서
+        // source 각도를 다시 셈하므로 −30° 에 부동소수 잡음이 남는다 — 스냅이 다시 0° 에 붙이면 적용 각도는 잡음뿐이라
+        // 회전 · 축소가 생기지 않아야 한다.
+        val controller = croppingController(fourByThree(rotation = 30f))
+        controller.beginTransform()
+        controller.rotate(-27.0, snap = true)
+        controller.finishTransform()
+        val afterFirst = controller.selectedElement.value!!
+
+        controller.beginTransform()
+        controller.rotate(2.0, snap = true)
+
+        assertSame(afterFirst, controller.selectedElement.value)
+        assertEquals(0.0, controller.cropRotationDrag.value!!.deltaDegrees, 0.0)
+    }
+
+    @Test
+    fun `source 회전은 crop rect 중심과 element 변환을 그대로 둔다 — element 가 돌아 있어도`() = runTest {
+        // crop rect 중심 (3_000_000, 2_500_000) 둘레로 source 만 돈다 — 중심 기준으로 줄어 offset 보정이 없고, element 회전 ·
+        // offset 은 grab 그대로라 crop rect 의 화면 자리(중심)가 튀지 않는다.
+        val image = fourByThree(rotation = 30f)
+        val controller = croppingController(image)
+        controller.beginTransform()
+
+        controller.rotate(40.0, snap = false)
+
+        val e = controller.selectedElement.value!!
+        assertEquals(3_000_000L, (e.bounds.left + e.bounds.right) / 2)
+        assertEquals(2_500_000L, (e.bounds.top + e.bounds.bottom) / 2)
+        assertEquals(image.transform, e.transform)
+        val source = ImageCropGeometry.sourcePlacement(e.bounds, e.style.crop)
+        assertEquals(40.0, ImageCropGeometry.sourceAngleDegrees(source), 1e-3)
+    }
+
     // ========================================
     // 세션 · Undo · 취소
     // ========================================

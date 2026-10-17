@@ -265,6 +265,17 @@ class ImageCropSourcePlacementTest : BaseTest() {
     }
 
     @Test
+    fun `adjustCropRect — 움직이지 않는 축의 꼭짓점 성분이 부동소수 잡음만큼 source 밖이어도 끄는 변은 움직인다`() {
+        // source 위 변이 1e-9 EMU 아래 — crop rect 위 변(y = 0)의 분율이 −5e-13. 오른 변을 끌면 TR 의 y 성분은 변위와
+        // 무관한데, 그 잡음을 계약 밖으로 보아 영역을 비우면 끌기가 그 프레임만 멈춘다. 오른 변은 +500 그대로 움직여야 한다.
+        val source = SourcePlacement(Vec2(0.0, 1e-9), Vec2(4000.0, 0.0), Vec2(0.0, 2000.0))
+
+        val result = ImageCropGeometry.adjustCropRect(RectEMU(1000, 0, 3000, 1500), HandlePosition.MIDDLE_RIGHT, 500, 0, source)
+
+        assertEquals(RectEMU(1000, 0, 3500, 1500), result)
+    }
+
+    @Test
     fun `adjustCropRect — 최소 폭보다 좁게 저장된 crop rect 도 non-throw 로 최소 폭 쪽으로만 움직인다`() {
         // source (0,0)-(5000,1000) 의 최소 폭 = 0.05 × 5000 = 250, crop rect 폭 100 (계약 밖으로 저장된 값).
         // 왼 변 안쪽 끌기: 왼 변은 source 왼 끝(변위 ≥ 0)과 최소 폭(변위 ≤ 100 − 250 = −150)을 함께 채울 수 없다 → 그대로.
