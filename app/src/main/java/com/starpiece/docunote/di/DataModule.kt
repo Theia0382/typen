@@ -11,6 +11,7 @@ import com.starpiece.docunote.data.library.SidecarViewportAnchorStore
 import com.starpiece.docunote.data.library.index.LibraryIndexStore
 import com.starpiece.docunote.data.preferences.DataStoreDefaultPageFlowAxisRepository
 import com.starpiece.docunote.data.preferences.DataStoreRecentColorRepository
+import com.starpiece.docunote.data.preferences.DataStoreRotationSnapRepository
 import com.starpiece.docunote.data.preferences.UserPreferencesRecord
 import com.starpiece.docunote.data.preferences.createUserPreferencesDataStore
 import com.starpiece.docunote.data.repository.LocalDocumentRepository
@@ -27,6 +28,7 @@ import com.starpiece.docunote.domain.library.repository.SaveFailureStore
 import com.starpiece.docunote.domain.library.repository.ViewportAnchorStore
 import com.starpiece.docunote.domain.preferences.DefaultPageFlowAxisRepository
 import com.starpiece.docunote.domain.preferences.RecentColorRepository
+import com.starpiece.docunote.domain.preferences.RotationSnapRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -91,6 +93,11 @@ import java.io.File
  * DefaultPageFlowAxisRepository (Domain Interface)
  * ↑ 구현
  * DataStoreDefaultPageFlowAxisRepository
+ * └── DataStore<UserPreferencesRecord> (위와 같은 인스턴스 — 같은 파일의 다른 필드)
+ *
+ * RotationSnapRepository (Domain Interface)
+ * ↑ 구현
+ * DataStoreRotationSnapRepository
  * └── DataStore<UserPreferencesRecord> (위와 같은 인스턴스 — 같은 파일의 다른 필드)
  * ```
  *
@@ -429,5 +436,15 @@ val dataModule = module {
  */
  single<DefaultPageFlowAxisRepository> {
  DataStoreDefaultPageFlowAxisRepository(get())
+ }
+
+ /**
+ * RotationSnapRepository (Singleton).
+ *
+ * [com.starpiece.docunote.data.preferences.DataStoreRotationSnapRepository] 가 위 DataStore 위에서
+ * 구현한다(최근 사용 색 · 기본 페이지 배열 축과 같은 파일의 다른 필드).
+ */
+ single<RotationSnapRepository> {
+ DataStoreRotationSnapRepository(get())
  }
 }

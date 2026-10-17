@@ -6,6 +6,7 @@ import com.starpiece.docunote.application.library.ViewportAnchorController
 import com.starpiece.docunote.application.operation.CompletingOperations
 import com.starpiece.docunote.application.preferences.DefaultPageFlowAxisController
 import com.starpiece.docunote.application.preferences.RecentColorController
+import com.starpiece.docunote.application.preferences.RotationSnapController
 import com.starpiece.docunote.domain.document.body.BodyStore
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.image.ImageEngine
@@ -91,6 +92,17 @@ val viewModelModule = module {
  */
  single {
  DefaultPageFlowAxisController(get(), get(named("applicationScope")), get())
+ }
+
+ /**
+ * RotationSnapController (Singleton)
+ *
+ * 회전 스냅 켬 · 끔 설정의 앱 수명 보유자 — [RecentColorController] 와 같은 이유로 앱 전역 모듈에 둔다.
+ *
+ * @see com.starpiece.docunote.application.preferences.RotationSnapController
+ */
+ single {
+ RotationSnapController(get(), get(named("applicationScope")), get())
  }
 
  /**
