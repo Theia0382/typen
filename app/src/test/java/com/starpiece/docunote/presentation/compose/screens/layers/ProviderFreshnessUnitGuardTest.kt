@@ -39,8 +39,9 @@ import java.io.File
  *   page 로 귀속되면 RED 가 된다. `resolveHit` 내부 단일 호출 안에서만 벌어지는 지역 고정
  *   (§2.2.3 (b))은 leg A 로는 가려지지 않는다 — 그 판별은 leg B 소관이다.
  * - **leg B (구조)** — 구조적 오라클을 grep 이 아니라 **실행되는 테스트**로
- *   고정한다. 값형 파라미터 잔존 0 / 지역 고정 잔존 0 / `EditorCanvas` 결선의 backing source 가
- *   Compose State 역참조([androidx.compose.runtime.rememberUpdatedState]) 라는 세 축이다.
+ *   고정한다. 값형 파라미터 잔존 0 / 지역 · 멤버 대입 고정 잔존 0(문서화된 해석 기준 포착 형태만 예외) /
+ *   `EditorCanvas` 결선의 backing source 가 Compose State 역참조([androidx.compose.runtime.rememberUpdatedState])
+ *   라는 세 축이다.
  *   leg B 의 세 번째 축은 DP8 재현 절차가 되돌리는 바로 그 한 행을 겨눈다 — 실제로 그 행을
  *   `documentProvider = { document }` 로 되돌려 RED 를 실측했다(ADR-0024 회귀축).
  *
@@ -155,7 +156,7 @@ class ProviderFreshnessUnitGuardTest : BaseTest() {
         ).isEqualTo(1)
         val memberPinResidue = memberPins.filterNot { it == INK_START_CAPTURE }
         assertWithMessage(
-            "D1=B 회귀 — documentProvider() (또는 그 파생·체이닝 결과)를 객체 필드에 대입해 고정했다. 문서화된 예외는 " +
+            "provider 멤버 고정 회귀 — documentProvider() (또는 그 파생·체이닝 결과)를 객체 필드에 대입해 고정했다. 문서화된 예외는 " +
                 "잉크 경로 첫머리 포착 하나뿐이다 (잔존=$memberPinResidue)"
         ).that(memberPinResidue).isEmpty()
         val basisCaptures = BASIS_CAPTURE.findAll(source).count()

@@ -395,8 +395,9 @@ class EditableFieldCommitBeforeDocumentGestureGuardTest : BaseTest() {
     }
 
     /**
-     * 시계를 손으로만 움직이는 구간 — 노드 조회의 idle 대기가 시계를 밀지 않게 한다. 손가락이 닿을 때의 칸 확정이 애니메이션을
-     * 띄우면 idle 대기가 그 끝까지 시계를 밀어, 누름 · 간격 시간이 정한 값보다 길어진다(손가락 펜 tap 판정 상한 · 더블탭 판정 창 이탈).
+     * 시계를 손으로만 움직이는 구간 — 노드 조회의 idle 대기가 시계를 밀지 않게 한다. 자동 진행 시계에서는 손가락이 닿을 때 칸이
+     * 확정된 누름의 up 직전 노드 조회가 64 ms 누름을 208 ms 로 늘려 손가락 펜 tap 판정 상한(150 ms)을 넘긴다 — 누름 · 간격
+     * 시간이 정한 값을 지키게 두 구간을 이 안에서 주입한다.
      */
     private fun <T> withManualClock(block: () -> T): T {
         val clock = composeTestRule.mainClock
