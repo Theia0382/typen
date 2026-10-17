@@ -26,7 +26,7 @@ import java.io.File
  * [com.starpiece.docunote.presentation.compose.screens.editor.GrowthPageTapCursorGuardTest] 는
  * 실 `EditorScreenHost` 조립 위에서 "탭 → 커서 귀속" **사슬 전체**를 재므로, RED 가 나도 원인이
  * provider staleness 인지 hit-test 좌표·성장 실패인지 단독으로 가려내지 못한다(그 클래스 KDoc
- * "강등 사유" 참조). 본 클래스는 그 계약축
+ * "pinch 대신 세운 대체 가드" 절이 이 클래스를 짝 가드로 적는다). 본 클래스는 provider 최신성 계약축
  * (**"provider 는 호출 시점에 평가된다"**) 만 Robolectric 없이 순수 단위로 분리해 봉인한다.
  *
  * # 두 leg
@@ -183,10 +183,11 @@ class ProviderFreshnessUnitGuardTest : BaseTest() {
                 "위치에서만 한다 (잔존=$localPins)"
         ).that(localPins).isEmpty()
 
-        // positive — 승격 자체가 살아있는지(전건 삭제로 위 두 단언이 vacuous GREEN 이 되는 것을 차단).
+        // positive — 승격 자체가 살아있는지(전건 삭제로 위 세 '잔존 0' 단언 — 값형 파라미터 · 멤버 고정 · 지역 고정 — 이
+        //   vacuous GREEN 이 되는 것을 차단).
         val providerParams = Regex("""documentProvider: \(\) -> Document""").findAll(source).count()
         assertWithMessage(
-            "provider 파라미터가 하나도 없다 — 위 두 '잔존 0' 단언이 vacuous GREEN 이 된다"
+            "provider 파라미터가 하나도 없다 — 위 세 '잔존 0' 단언이 vacuous GREEN 이 된다"
         ).that(providerParams).isAtLeast(1)
         val leafDerefs = Regex("""documentProvider\(\)""").findAll(source).count()
         assertWithMessage("leaf 역참조가 하나도 없다 — provider 가 실제로 소비되지 않는다")
