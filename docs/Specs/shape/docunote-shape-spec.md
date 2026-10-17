@@ -402,7 +402,7 @@ fun ensurePositive(): RectEMU {
 
 **miter 한도 SSoT**: `MITER_LIMIT` 은 이 object 가 정의하고, 렌더러의 선 Paint 구성(`LinePaintConfigurator`, [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §5.6)이 같은 상수를 `Paint.strokeMiter` 에 명시 설정합니다(값은 Android 기본과 같은 4 라 렌더 결과는 바뀌지 않습니다).
 
-**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/shape/model/LineInkExtent.kt:LineInkExtent` · `:outsetEmu` · `:shapeOutsetEmu` · `:polygonMiterRatio` · `:MITER_LIMIT` · `app/src/main/java/com/starpiece/docunote/domain/document/model/ShapeElement.kt:inkOutsetEmu` (고유 축: `app/src/main/java/com/starpiece/docunote/domain/document/model/ShapeElement.kt:baseAxisDegrees`)
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/shape/model/LineInkExtent.kt:LineInkExtent` · `:outsetEmu` · `:shapeOutsetEmu` · `:polygonMiterRatio` · `:MITER_LIMIT` · `app/src/main/java/com/starpiece/docunote/domain/document/model/ShapeElement.kt:inkOutsetEmu`
 
 ---
 

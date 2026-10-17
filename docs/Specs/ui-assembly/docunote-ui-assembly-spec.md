@@ -888,7 +888,7 @@ IME 세션 활성 상태는 Editor 화면이 기억하는 IME 세션 상태기�
 | 변환 노드 밖 | `EditorInputLayer` | 항상 | — (포인터 입력) |
 
 - 도형 그리기 모드에는 그 모드 전용 레이어가 없다 — 텍스트 입력 전용 네 레이어가 빠질 뿐이다.
-- 콘텐츠 캔버스의 인자는 15개이고 기본값은 `modifier` 하나다 — 편집 세션 협력자(ViewModel 4종 · element 조작 묶음 · 렌더 · 산출 협력자)는 세션 묶음 `EditorCanvasSession` 으로, 펜 · 두 메뉴 · 입력 콜백 · 뷰포트 요청 · 뷰포트 처리 콜백은 각 묶음으로 받는다. 협력자가 빠진 조립은 컴파일되지 않으므로 레이어가 조용히 마운트되지 않는 경로가 없다. Editor 화면(본문)은 묶음마다 그것이 담는 composition 값 전부를 키로 기억해 만든다 — 키가 빠지면 묶음 안 람다가 옛 값에 고착되고, 키 없이 매 구성 새로 만들면 캔버스가 재구성을 건너뛰지 못한다(묶음은 참조 동일성으로 비교한다). 프레임 값(변환 · viewport 크기)은 어느 묶음에도 들지 않는다(UI-INV9).
+- 콘텐츠 캔버스의 인자는 16개이고 기본값은 `modifier` 하나다 — 편집 세션 협력자(ViewModel 4종 · element 조작 묶음 · 렌더 · 산출 협력자)는 세션 묶음 `EditorCanvasSession` 으로, 펜 · 두 메뉴 · 입력 콜백 · 뷰포트 요청 · 뷰포트 처리 콜백은 각 묶음으로 받는다. 협력자가 빠진 조립은 컴파일되지 않으므로 레이어가 조용히 마운트되지 않는 경로가 없다. Editor 화면(본문)은 묶음마다 그것이 담는 composition 값 전부를 키로 기억해 만든다 — 키가 빠지면 묶음 안 람다가 옛 값에 고착되고, 키 없이 매 구성 새로 만들면 캔버스가 재구성을 건너뛰지 못한다(묶음은 참조 동일성으로 비교한다). 프레임 값(변환 · viewport 크기)은 어느 묶음에도 들지 않는다(UI-INV9).
 - 선택 fragment · 조합 fragment 와 caret 위치는 캔버스가 편집 스코프의 LayoutEngine 에 직접 질의해 한 곳에서 산출한다(조합 fragment 는 선택 fragment 와 같은 질의 함수로 조합 범위를 질의한다) — ViewModel 파생 상태를 두지 않는다([Editor Spec](/Specs/editor/docunote-editor-spec) §24.3). caret 위치는 입력 모드와 무관하게 늘 산출된다(커서 추종 키의 원천 — §15.2).
 - chrome 을 그리는 레이어는 배율을 draw 시점에 provider 로 읽는다(§16.2). 도형 · 이미지 레이어는 뷰포트 변환을 받지 않는다 — 변환 노드 안에서 content px 로 그린다([Shape Spec](/Specs/shape/docunote-shape-spec) §5.3 · [Image Spec](/Specs/image/docunote-image-spec) §5.4).
 
