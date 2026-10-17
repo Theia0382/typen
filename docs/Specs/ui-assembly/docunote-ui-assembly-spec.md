@@ -382,7 +382,7 @@ Editor 의 편집 ViewModel 은 그 백 스택 항목이 보유한다 — pop �
 
 사용자 입력으로 일어나는 이동은 그 입력을 낸 destination 이 RESUMED 일 때만 실행한다(UI-INV10). 이동 가드 `rememberResumedOnly` 는 그 composition 의 수명주기 소유자(NavHost 안에서는 백 스택 항목)를 읽어, 람다를 부를 때 RESUMED 이상이면 이동을 실행하고 아니면 버린다.
 
-- 이동이 시작되면 나가는 항목은 기본 전환(약 700ms 의 fade) 동안 합성된 채 탭을 받지만 수명주기는 RESUMED 아래로 내려간다. 들어오는 항목은 진입 전환이 끝나야 RESUMED 가 된다. 그래서 카드 · 새 문서 · 라이선스 진입 · 위로 이동을 연타해도 첫 입력만 실행된다 — 같은 Editor 가 두 번 쌓이거나 시작 destination 까지 꺼내지 않는다.
+- 이동이 시작되면 나가는 항목은 기본 전환(약 700ms 의 fade) 동안 합성된 채 탭을 받지만 수명주기는 RESUMED 아래로 내려간다. 들어오는 항목은 진입 전환이 끝나야 RESUMED 가 된다. 그래서 카드 · 새 문서 · 라이선스 진입 · 위로 이동을 연타해도 첫 입력만 실행된다 — 같은 화면이 두 번 쌓이거나 시작 destination 까지 꺼내지 않는다.
 - 가드를 지나는 자리: Library 카드 선택, 새 문서 버튼, Library 앱 바 더보기 메뉴의 라이선스 진입, Editor 의 `onNavigateUp` 한 파라미터(앱 바 위로 이동 · 불러오기 실패 대화상자 닫기 · 복구 거절이 모두 이것을 부른다), 라이선스 화면의 `onNavigateUp`(앱 바 뒤로가기).
 - 새 문서는 두 창을 따로 막는다 — 생성 진행 중의 연타는 상태 보유자의 생성 진행 중 상태가([Library Spec](/Specs/library/docunote-library-spec) §11.4), 생성이 끝나 이동이 시작된 뒤의 연타는 이 가드가 막는다.
 - 라이선스 진입은 생성 진행 중에는 받지 않는다([Library Spec](/Specs/library/docunote-library-spec) §11.4) — 생성 완료 이동이 라이선스 화면 위에 Editor 를 쌓지 않게. 라이선스 진입 이동이 먼저 시작된 뒤의 새 문서 탭은 이 가드가 버린다.
