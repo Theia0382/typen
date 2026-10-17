@@ -16,7 +16,7 @@ package com.starpiece.docunote.domain.layout
  *
  * # CoordinateSystem.DEFAULT_DPI 와의 관계
  *
- * - [CoordinateSystem.DEFAULT_DPI] (160f) — EMU 변환 함수의 default DPI 값
+ * - [CoordinateSystem.DEFAULT_DPI] (160f) — Android mdpi 기준 DPI 값의 정의
  * - [DpiConstants.DEFAULT_DENSITY_DPI] (160f) — density 변환 등식의 분모
  *
  * 두 값은 동일 (160f) 이지만 의미 분담이 다릅니다. SSoT 단일 진실 보존을 위해
@@ -55,14 +55,13 @@ object DpiConstants {
     /**
      * Android default density bucket (mdpi) DPI 값.
      *
-     * [CoordinateSystem.DEFAULT_DPI] 를 재export 합니다. 두 객체는 동일 값을 공유하면서
-     * 각자의 책임 영역 (EMU 변환 vs density 등식) 에서 의미를 명시합니다.
+     * [CoordinateSystem.DEFAULT_DPI] 를 재export 합니다 — 같은 값을 density 등식의 분모라는 이름으로 부른다.
      *
      * **사용 위치**:
      * - [densityToDpi] 의 곱
      *
      * **연관 값**:
-     * - [CoordinateSystem.DEFAULT_DPI] (동일 값, EMU 변환 default)
+     * - [CoordinateSystem.DEFAULT_DPI] (동일 값, mdpi 기준 DPI 정의)
      *
      * **단위**: dpi (dots per inch)
      */

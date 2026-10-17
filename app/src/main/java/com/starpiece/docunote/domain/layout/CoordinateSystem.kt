@@ -103,12 +103,13 @@ object CoordinateSystem {
     /**
      * 기본 DPI (Android `mdpi` bucket 기준값)
      *
-     * Android `DisplayMetrics.DENSITY_MEDIUM` (= 160) 을 Float 로 표현한 값. EMU 변환 함수의
-     * default DPI 로 사용되며, [DpiConstants.DEFAULT_DENSITY_DPI] 와 동일한 값을 공유한다.
+     * Android `DisplayMetrics.DENSITY_MEDIUM` (= 160) 을 Float 로 표현한 값. 화면 래스터 DPI 등식
+     * (`density × 160`)의 기준값이며, [DpiConstants.DEFAULT_DENSITY_DPI] 가 이 값을 그대로 재export 한다.
+     * 환산 함수의 기본 인자가 아니다 — [pixelToEMU] · [emuToPixel] · [pointToPixel] 은 dpi 를 항상 명시적으로 받는다.
      *
      * # DpiConstants 와의 관계
      *
-     * - **본 const ([CoordinateSystem.DEFAULT_DPI])**: EMU 변환 함수의 default DPI 의미
+     * - **본 const ([CoordinateSystem.DEFAULT_DPI])**: mdpi 기준 DPI 값의 정의
      * - **[DpiConstants.DEFAULT_DENSITY_DPI]**: density × dpi 등식 (`density × 160 = dpi`) 의 분모 의미
      *
      * 두 const 는 동일 값 (160f) 을 공유하지만 의미 분담이 다르며, [DpiConstants.DEFAULT_DENSITY_DPI]
@@ -117,10 +118,10 @@ object CoordinateSystem {
      * # 정책 (단일 변경점)
      *
      * - **하드코딩 금지**: `160f` 또는 `160.0f` 직접 사용 금지. 본 const 또는 [DpiConstants] 헬퍼 사용.
-     * - 변경 시 영향: 모든 EMU 변환 default + density 등식 + 화면 렌더링 시각 결과.
+     * - 변경 시 영향: density 등식(화면 래스터 DPI) + 화면 렌더링 시각 결과.
      *   PDF Export / Library 썸네일의 래스터 DPI(`PdfFormat.RASTER_DPI` · `CanvasThumbnailGenerator.THUMBNAIL_DPI` — 둘 다
      *   72f, 값만 같고 독립 상수)는 본 const 에서 파생되지 않는다.
-     * - 본 const 는 어디까지나 **래스터** 변환 default 다. 텍스트 줄바꿈 측정 격자는 이 값과
+     * - 본 const 는 어디까지나 **래스터** DPI 의 기준값이다. 텍스트 줄바꿈 측정 격자는 이 값과
      *   완전히 별개인 정준 DPI 상수(`com.starpiece.docunote.presentation.layout.CanonicalLayoutDpi.DPI`,
      *   72f 고정, 측정 풀 전용)를 쓴다 — 두 상수는 매체·density 변경에도 서로 영향을 주지 않는다.
      *

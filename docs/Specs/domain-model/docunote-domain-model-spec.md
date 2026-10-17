@@ -934,11 +934,22 @@ data class PointPx(
 | 좌표 타입 (EMU) | **`Long`** — `RectEMU` / `PointEMU` / `StrokePoint` |
 | 좌표 타입 (Pixel) | `Float` — `RectPx` / `PointPx` |
 | 좌표 범위 (Long) | `Long.MIN_VALUE` ~ `Long.MAX_VALUE` (`RectEMU` · `PointEMU` · `StrokePoint` 모두 범위 검증 없음 — 음수는 owner page 밖 돌출) |
-| 좌표 범위 (Float) | `Float.MIN_VALUE` ~ `Float.MAX_VALUE` (강제 검증 없음) |
+| 좌표 범위 (Float) | `Float` 전 범위 — 음수 포함 (`RectPx` · `PointPx` 강제 검증 없음 — 음수는 화면 밖 포인터 · owner page 밖 돌출) |
 | 변환 상수 | `EMU_PER_INCH: Int = 914,400`, `EMU_PER_CM: Int = 360,000`, `EMU_PER_PT: Int = 12,700` (`app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem`) |
-| 변환 함수 | `CoordinateSystem.emuToPixel(emu: Long, dpi: Float): Float`, `CoordinateSystem.pixelToEMU(pixel: Float, dpi: Float): Long`, `CoordinateSystem.pointToEMU(point: Float): Long`, `CoordinateSystem.emuToPointRounded(emu: Long): Long`(가장 가까운 정수 point, 정확히 .5 는 올림 — Float 를 거치지 않는 정수 산식, 음수 거부. PDF 페이지 박스가 쓴다 — [Export Spec](/Specs/export/docunote-export-spec) INV-EX7) 등 |
+| 변환 함수 | `CoordinateSystem.emuToPixel(emu: Long, dpi: Float): Float`, `CoordinateSystem.pixelToEMU(pixel: Float, dpi: Float): Long`, `CoordinateSystem.pointToEMU(point: Float): Long`, `CoordinateSystem.emuToPointRounded(emu: Long): Long`(가장 가까운 정수 point, 정확히 .5 는 올림 — Float 를 거치지 않는 정수 산식. PDF 페이지 박스가 쓴다 — [Export Spec](/Specs/export/docunote-export-spec) INV-EX7), `CoordinateSystem.pointToPixel(points: Float, dpi: Float): Float` — 입력 정의역은 아래 소표 |
 | 좌표 원점 (Page-local EMU) | Page 좌상단 = `(0L, 0L)` — `RectEMU` / `PointEMU` / `StrokePoint` |
 | 좌표 원점 (Pixel) | content px = 콘텐츠 캔버스 좌상단 `(0f, 0f)` — `RectPx` / `PointPx`(위치 합성 반환 · 페이지 원점), screen px = viewport 좌상단 `(0f, 0f)` — `PointPx`(입력 포인터 위치) |
+
+**환산 입력 정의역** — 위 변환 함수는 아래 정의역 밖 입력을 IllegalArgumentException 으로 거부한다. 환산은 좌표 공간을 바꾸지 않는 스칼라 · 길이 비례식이라 위치와 길이 어디에나 쓰이고, 위치 좌표(page-local EMU · content px · screen px)의 부호 · 크기는 검사하지 않는다(위 "좌표 범위" 행). 거부를 매체 경계에서 어떻게 다루는지는 각 매체 계약이 정한다.
+
+| 함수 | 입력 정의역 (밖이면 거부) | 코드 |
+|------|------|------|
+| `pixelToEMU(pixel, dpi)` | pixel 유한 (NaN · 무한 거부, 부호 · 상한 무검사 — content px 는 화면 크기를 넘는다) · dpi 는 아래 DPI 정의역 | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:pixelToEMU` |
+| `emuToPixel(emu, dpi)` | emu 무검사 (음수 허용) · dpi 는 DPI 정의역 | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:emuToPixel` |
+| `pointToPixel(points, dpi)` | points 무검사 · dpi 는 DPI 정의역 | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:pointToPixel` |
+| `pointToEMU(point)` | 유한 · 0 이상 · 10000 이하 | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:pointToEMU` |
+| `emuToPointRounded(emu)` | 0 이상 | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:emuToPointRounded` |
+| DPI 정의역 (dpi 를 받는 위 3 함수 공통) | 유한 · 72 이상 · 800 이하 (DPI 0 은 하한으로 거부). 들어오는 DPI 는 매체 래스터 DPI(화면 density × 160 · PDF · 썸네일 72 — [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §8.2), 텍스트 측정의 정준 DPI 72, 이미지 삽입 원본 크기 DPI 96 이며 값과 권위는 [Overview](/Overview) §5.2 표가 지정한다 | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateValidator.kt:requireValidDPI` |
 
 **2 좌표계 요약** (본 절은 타입 관점만 다룬다 — page-local ↔ TextBlock-local ↔ … 의 전체 좌표 공간 체인 정본은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §1.5):
 
