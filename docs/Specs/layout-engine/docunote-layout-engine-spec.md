@@ -1845,7 +1845,7 @@ interface ILineBreaker {
 - 반평면은 법선을 단위 길이로 정규화해 쓴다 — 넘친 양이 좌표 거리다. 경계 판정은 그 거리의 허용 오차(절대 + 원점에서 먼 경계의 상대 몫)로 해, 등식 두 개로 만든 선분 · 점 영역도 비지 않는다. 계수가 둘 다 0 인 반평면은 `0 ≤ c` 판정만 남는다(거짓이면 영역이 빈다).
 - 다각형은 넉넉한 시작 상자를 반평면으로 차례로 잘라 만들고, 교점은 법선 방향으로 경계 위에 다시 붙인다 — 상자 크기에 비례하는 보간 오차가 경계를 벗어나지 않는다. 시작 상자 · 허용 오차의 값은 코드 KDoc 이 정본이다.
 
-정밀도: 결과 좌표의 오차는 경계를 따라 1e-6 수준(EMU 변위에서 1 EMU 보다 훨씬 작다)이고, 소비자는 결과를 정수 EMU 로 반올림한다.
+정밀도: 결과 좌표에는 시작 상자를 거친 교점 보간의 부동소수 오차가 경계를 따라 남는다(상자 크기 × 부동소수 상대 오차 — EMU 변위에서 1 EMU 보다 훨씬 작다). 소비자는 결과를 정수 EMU 로 반올림한다.
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/ConvexRegion.kt:ConvexRegion` · `app/src/main/java/com/starpiece/docunote/domain/layout/ConvexRegion.kt:HalfPlane` · `app/src/main/java/com/starpiece/docunote/domain/layout/ConvexRegion.kt:Vec2`
 

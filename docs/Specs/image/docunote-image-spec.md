@@ -636,7 +636,7 @@ fun cancelImageCrop()
 
 **crop 세션 안 조작** ([ADR-0276](/Decisions/ADR-0276-이미지자르기모드의회전은source를croprect아래에서돌리고croprect드래그는source안에서옮긴다)) — 셋 다 source rect 를 화면에 둔 채 crop rect 를 바꾸고 mode 를 `CROPPING` 으로 유지한다(dispatch 0):
 
-- **crop 마크** (`controller.crop`) — 끄는 꼭짓점 · 변을 source 안 · 최소 크기 안 · 페이지 안의 가장 가까운 자리에 둔다(`ImageCropGeometry.adjustCropRect`).
+- **crop 마크** (`controller.crop`) — 끄는 꼭짓점 · 변을 source 안 · 최소 크기 안의 가장 가까운 자리에 두고(`ImageCropGeometry.adjustCropRect`), 잉크 경계가 페이지 변에 닿으면 벽을 따라 미끄러진다([Editor Spec](/Specs/editor/docunote-editor-spec) §30.3).
 - **source 회전** (`controller.rotate` — 자르기 모드면 element 대신 source) — 회전 핸들은 crop rect 상단 중앙 위(일반 모드와 같은 오프셋)에서 잡힌다. 끄는 동안 source 를 crop rect 중심 둘레로 돌리고, crop rect 를 회전 핸들을 잡은 순간의 크기를 상한으로 돈 source 안에 들어가게 중심 기준으로 줄였다 키운다(`ImageCropGeometry.fitCropRect` — 잡을 때마다 그때 크기를 기억한다). 각도는 grab 시점 값에서 매 프레임 다시 구하고, 범위 제한이 없다. 스냅은 source 의 화면상 각도(element 회전 + source 각도)를 90° 배수에 붙인다(규칙 정본 [Editor Spec](/Specs/editor/docunote-editor-spec) §34). 끄는 동안의 표시 입력은 `cropRotationDrag`(§4.3), 놓으면 회전 핸들은 crop rect 상단 중앙 위로 돌아간다.
 - **crop rect 이동** (`controller.translateCrop`) — crop rect 안 본체를 끌면 크기를 지킨 채 crop rect 를 source 안 · 페이지 안의 가장 가까운 자리로 옮긴다(`ImageCropGeometry.translateCropRect` · `ElementPagePlacement.translationRegion`) — 한 축이 끝에 닿으면 그 축만 멈추고 다른 축은 따라간다.
 

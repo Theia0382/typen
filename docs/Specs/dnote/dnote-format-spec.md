@@ -1330,7 +1330,7 @@ reader 는 역직렬화 후 다음 invariant 를 검증해야 합니다 (Domain 
 
 | ID | 검증 항목 | 위반 처리 |
 |----|----------|----------|
-| **W-1** | `manifest.formatVersion` 의 major 가 앱이 읽는 판(2 · 3) — minor 차이는 `ignoreUnknownKeys` 로 흡수. `document.json` 은 `schemaVersion` 필드를 보유하지 않으며, 버전 SSoT 는 `manifest.formatVersion` 단독 | 그 밖의 major 면 `UnsupportedFormatVersionException` |
+| **W-1** | `manifest.formatVersion` 의 major 가 앱이 읽는 판(2 · 3 · 4) — minor 차이는 `ignoreUnknownKeys` 로 흡수. `document.json` 은 `schemaVersion` 필드를 보유하지 않으며, 버전 SSoT 는 `manifest.formatVersion` 단독 | 그 밖의 major 면 `UnsupportedFormatVersionException` |
 | **W-2** | `pages.first()` 가 PermanentPage (Domain I-D2) | wellformedness 위반 |
 | **W-3** | 모든 `EphemeralPage` 가 정확히 1 개의 `PermanentPage.ephemeralPageIds` 에 등록 (Domain I-D3) | wellformedness 위반 |
 | **W-4** | `PermanentPage.ephemeralPageIds` 순서가 `pages` 평탄 순서와 일치 (Domain I-D4) | wellformedness 위반 |
