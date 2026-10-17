@@ -125,8 +125,8 @@ class HandleRenderer {
      * # Transform pivot
      *
      * transform(회전/스케일)의 pivot 은 [bounds]의 중심이며, 선택 테두리·9 핸들 위치도 모두
-     * [bounds] 기준이다. Image 의 경우 [bounds]는 가시 crop-window 이므로 committed 본체 렌더와
-     * 동일 pivot(bounds.center)으로 정합하고, crop 이 없으면 [bounds]가 곧 full frame 이다.
+     * [bounds] 기준이다. Image 의 경우 [bounds]는 crop rect 이므로 committed 본체 렌더와
+     * 동일 pivot(bounds.center)으로 정합하고, crop 이 없으면 [bounds]가 곧 source rect 다.
      *
      * @param canvas Android [Canvas] (nativeCanvas)
      * @param bounds 요소 바운딩 박스 (EMU 좌표) — element 의 `bounds` 필드 직접 전달. 선택 테두리·
@@ -168,15 +168,32 @@ class HandleRenderer {
             val handles = HandlePosition.boundsHandlePositions(bounds, chrome.rotationHandleOffsetEmu)
             for ((_, point) in handles) {
                 // emuToPixel(Long) 시그니처와 PointEMU(Long) 동형 호출.
-                val px = CoordinateSystem.emuToPixel(point.x, dpi)
-                val py = CoordinateSystem.emuToPixel(point.y, dpi)
-
-                // 흰색 채우기 원 (배경)
-                canvas.drawCircle(px, py, chrome.handleRadiusPx, handleFillPaint)
-                // 파란색 테두리 원 (전경)
-                canvas.drawCircle(px, py, chrome.handleRadiusPx, handlePaint)
+                renderHandleCircle(
+                    canvas,
+                    CoordinateSystem.emuToPixel(point.x, dpi),
+                    CoordinateSystem.emuToPixel(point.y, dpi),
+                    chrome
+                )
             }
         }
+    }
+
+    /**
+     * 핸들 원 하나 — 흰색 채우기 원 위에 파란색 테두리 원. 좌표는 [canvas] 의 현재 좌표계(px).
+     *
+     * [renderHandles] 의 9 핸들과 crop 미리보기의 회전 핸들이 함께 쓴다 — 두 화면의 핸들 원 모양 · 크기가 같다.
+     *
+     * @param canvas Android [Canvas].
+     * @param centerX 원 중심 x(px).
+     * @param centerY 원 중심 y(px).
+     * @param chrome 표시 시점 배율로 역보정된 반지름 · 테두리 두께.
+     */
+    fun renderHandleCircle(canvas: Canvas, centerX: Float, centerY: Float, chrome: ResolvedHandleChrome) {
+        handlePaint.strokeWidth = chrome.handleStrokeWidthPx
+        // 흰색 채우기 원 (배경)
+        canvas.drawCircle(centerX, centerY, chrome.handleRadiusPx, handleFillPaint)
+        // 파란색 테두리 원 (전경)
+        canvas.drawCircle(centerX, centerY, chrome.handleRadiusPx, handlePaint)
     }
 
     /**

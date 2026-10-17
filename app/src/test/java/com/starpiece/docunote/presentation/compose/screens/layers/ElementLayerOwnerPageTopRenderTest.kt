@@ -146,7 +146,7 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
     )
 
     /** [handleChrome] 과 동일 근거의 임의 crop chrome 리터럴. */
-    private val cropChrome = ResolvedCropChrome(outlineStrokeWidthPx = 1.5f, markLengthPx = 16f, markThicknessPx = 3f)
+    private val cropChrome = ResolvedCropChrome(outlineStrokeWidthPx = 1.5f, markLengthPx = 16f, markThicknessPx = 3f, markBackdropRadiusPx = 14f)
 
     // ==================== ShapeLayer ephemeral 렌더 ====================
 
@@ -417,7 +417,9 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
             mediaContext = mediaContext,
             imageRenderer = imageRenderer,
             handleChrome = handleChrome,
-            cropChrome = cropChrome
+            cropChrome = cropChrome,
+            cropDim = null,
+            cropRotationDrag = null
         )
 
         verifyOrder {
@@ -444,7 +446,9 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
             mediaContext = mediaContext,
             imageRenderer = imageRenderer,
             handleChrome = handleChrome,
-            cropChrome = cropChrome
+            cropChrome = cropChrome,
+            cropDim = null,
+            cropRotationDrag = null
         )
 
         verifyOrder {

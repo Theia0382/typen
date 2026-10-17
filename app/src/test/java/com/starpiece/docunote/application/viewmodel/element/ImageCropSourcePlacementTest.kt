@@ -67,8 +67,8 @@ class ImageCropSourcePlacementTest : BaseTest() {
     }
 
     @Test
-    fun `sourcePlacement — 중앙 4분면 crop 은 uncrop 의 full frame (0,0)-(4000,2000) 과 같다`() {
-        // 4.0 이전 `uncrop` 의 중앙 4분면 fixture — full frame (0,0)-(4000,2000).
+    fun `sourcePlacement — 중앙 4분면 crop 의 source rect 는 (0,0)-(4000,2000)`() {
+        // crop rect 폭 2000 = source 폭 × 0.5 → source 폭 4000, 왼 끝 = 1000 − 0.25 × 4000 = 0 (높이도 같은 셈).
         val placement = ImageCropGeometry.sourcePlacement(
             RectEMU(1000, 500, 3000, 1500),
             ImageCrop(0.25f, 0.25f, 0.75f, 0.75f)
@@ -83,6 +83,17 @@ class ImageCropSourcePlacementTest : BaseTest() {
     fun `sourcePlacement — 넓이 0 인 crop 은 non-throw 로 crop 없는 배치`() {
         val bounds = RectEMU(0, 0, 400, 300)
         val placement = ImageCropGeometry.sourcePlacement(bounds, ImageCrop(0.5f, 0.2f, 0.5f, 0.8f))
+
+        assertVecEquals(Vec2(0.0, 0.0), placement.origin)
+        assertVecEquals(Vec2(400.0, 0.0), placement.xAxis)
+        assertVecEquals(Vec2(0.0, 300.0), placement.yAxis)
+    }
+
+    @Test
+    fun `sourcePlacement — 값이 유한하지 않은 crop 은 non-throw 로 crop 없는 배치`() {
+        // 계약 밖 값(로드된 손상 파일)이 산식에 무한값을 퍼뜨리지 않는다 — 렌더가 crop rect 에 원본 전체를 그린다.
+        val bounds = RectEMU(0, 0, 400, 300)
+        val placement = ImageCropGeometry.sourcePlacement(bounds, ImageCrop(Float.NaN, 0.2f, 0.7f, 0.8f))
 
         assertVecEquals(Vec2(0.0, 0.0), placement.origin)
         assertVecEquals(Vec2(400.0, 0.0), placement.xAxis)

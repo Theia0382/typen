@@ -47,6 +47,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.starpiece.docunote.presentation.rendering.fixtures.CropPreviewInputs
 import com.starpiece.docunote.testMedia
 import com.starpiece.docunote.testImage
 import com.starpiece.docunote.TestBodies
@@ -87,7 +88,7 @@ import com.starpiece.docunote.TestBodies
  *
  * - dpi 160 → 914,400 EMU = 1 inch = 160 px.
  * - base bounds px (16,16,96,96), 중심 (56,56) ← base-anchored 규약 pivot / body 정지 불변점.
- * - base crop (0.1,0.1,0.6,0.6) → uncrop `F` px (0,0,160,160), F.center (80,80) ≠ (56,56) → off-center.
+ * - base crop (0.1,0.1,0.6,0.6) → source rect `F` px (0,0,160,160), F.center (80,80) ≠ (56,56) → off-center.
  * - transform rotation 30°, scaleX 1.3, scaleY 0.7, offset 0 → 비-항등.
  *
  * # guard-first (pre-fix RED 실측)
@@ -106,7 +107,7 @@ class ImageCropCommitFusedNoJumpTest : BaseTest() {
     private val dpi = 160f
 
     /** 본 파일의 오라클(커밋 융합 무점프)과 무관한 임의 crop chrome 리터럴 — 신설 필수 인자 배선만 확인. */
-    private val cropChrome = ResolvedCropChrome(outlineStrokeWidthPx = 1.5f, markLengthPx = 16f, markThicknessPx = 3f)
+    private val cropChrome = ResolvedCropChrome(outlineStrokeWidthPx = 1.5f, markLengthPx = 16f, markThicknessPx = 3f, markBackdropRadiusPx = 14f)
 
     /** off-center crop — F.center ≠ bounds.center. */
     private val baseCrop = ImageCrop(0.1f, 0.1f, 0.6f, 0.6f)
@@ -234,7 +235,7 @@ class ImageCropCommitFusedNoJumpTest : BaseTest() {
 
     /** full-source frame F pixel 코너를 [el] 의 편집 프리뷰 CTM 으로 사상한 화면 좌표. */
     private fun previewBody(el: ImageElement): FloatArray {
-        val ctm = captureCtm { c -> renderer().renderCropPreview(c, el, mediaContext(), cropChrome) }
+        val ctm = captureCtm { c -> renderer().renderCropPreview(c, el, mediaContext(), cropChrome, CropPreviewInputs.handleChrome(), CropPreviewInputs.dim(), null) }
         return fCornersPixel.copyOf().also { ctm.toMatrix().mapPoints(it) }
     }
 

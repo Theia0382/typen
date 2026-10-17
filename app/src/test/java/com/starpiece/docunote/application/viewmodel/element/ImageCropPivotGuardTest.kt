@@ -43,7 +43,7 @@ class ImageCropPivotGuardTest : BaseTest() {
     @Test
     fun `AC2-제약2 — off-center cropped 이미지의 rotationCenter 는 bounds_center + offset`() {
         // bounds (200,200,600,600) 중심 (400,400). crop (0.2,0.2,0.6,0.6) cw=0.4.
-        //   F = uncrop: fullW=400/0.4=1000, fullLeft=200-0.2*1000=0 → F=(0,0,1000,1000) 중심 (500,500).
+        //   F = source rect: fullW=400/0.4=1000, fullLeft=200-0.2*1000=0 → F=(0,0,1000,1000) 중심 (500,500).
         //   F.center(500,500) ≠ bounds.center(400,400) — off-center 확정.
         // offset (30,-40). 규약 rotationCenter = bounds.center + offset = (430,360).
         //   (기각된 구 F 중심 + offset = (530,460) → pivot 이 F 로 회귀하면 RED.)

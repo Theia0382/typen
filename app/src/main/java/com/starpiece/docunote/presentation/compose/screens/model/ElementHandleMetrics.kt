@@ -41,6 +41,12 @@ internal object ElementHandleMetrics {
     const val CROP_MARK_THICKNESS_DP: Float = 3f
 
     /**
+     * crop 마크 뒤 흰 반투명 원의 반지름(dp) — 꼭짓점 L 자(길이 [CROP_MARK_LENGTH_DP])를 덮는 크기. 시작값이며 실기기 체감으로
+     * 확정한다.
+     */
+    const val CROP_MARK_BACKDROP_RADIUS_DP: Float = 14f
+
+    /**
      * 핸들 hit 판정 반경(dp) — 시각 크기와 별개로 넉넉한 터치 타깃을 보장한다.
      *
      * [SelectionHandleMetrics.HIT_RADIUS_DP] 도 같은 근거(Material 최소 터치 타깃 48 dp, 반경 =
@@ -135,7 +141,7 @@ internal fun elementHandleChrome(density: Density, scale: Float, dpi: Float): Re
  * crop 미리보기 외곽선·모서리 마크의 화면 dp 규격을 표시 시점 [scale] 로 역보정해
  * [ResolvedCropChrome] 으로 해상한다.
  *
- * crop chrome 3값은 전부 그려지는 길이(px)이고 좌표가 아니므로 `dpi` 가 필요 없다.
+ * crop chrome 값은 전부 그려지는 길이(px)이고 좌표가 아니므로 `dpi` 가 필요 없다.
  *
  * @param density 호출부(Composable draw scope)의 화면 밀도.
  * @param scale 표시 시점 viewport 배율(> 0).
@@ -145,5 +151,6 @@ internal fun elementCropChrome(density: Density, scale: Float): ResolvedCropChro
     ResolvedCropChrome(
         outlineStrokeWidthPx = density.contentPx(ElementHandleMetrics.CROP_OUTLINE_STROKE_WIDTH_DP, scale),
         markLengthPx = density.contentPx(ElementHandleMetrics.CROP_MARK_LENGTH_DP, scale),
-        markThicknessPx = density.contentPx(ElementHandleMetrics.CROP_MARK_THICKNESS_DP, scale)
+        markThicknessPx = density.contentPx(ElementHandleMetrics.CROP_MARK_THICKNESS_DP, scale),
+        markBackdropRadiusPx = density.contentPx(ElementHandleMetrics.CROP_MARK_BACKDROP_RADIUS_DP, scale)
     )

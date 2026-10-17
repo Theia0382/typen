@@ -3,14 +3,18 @@ package com.starpiece.docunote.presentation.image.rendering
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
+import com.starpiece.docunote.application.viewmodel.element.CropRotationDrag
 import com.starpiece.docunote.application.viewmodel.element.ImageCropGeometry
+import com.starpiece.docunote.application.viewmodel.element.SourcePlacement
 import com.starpiece.docunote.domain.document.model.ImageElement
-import com.starpiece.docunote.domain.image.model.ImageCrop
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.Vec2
 import com.starpiece.docunote.domain.layout.model.HandlePosition
+import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
 import com.starpiece.docunote.presentation.image.cache.ImageDecodeOutOfMemoryException
@@ -21,15 +25,19 @@ import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.allowsLod
 import com.starpiece.docunote.presentation.rendering.decodesOriginalOffDraw
 import com.starpiece.docunote.presentation.rendering.drawsPlaceholderOnOutOfMemory
+import com.starpiece.docunote.presentation.rendering.CropDim
 import com.starpiece.docunote.presentation.rendering.ResolvedCropChrome
 import com.starpiece.docunote.presentation.rendering.ResolvedHandleChrome
 import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
+import com.starpiece.docunote.presentation.rendering.util.DimOverlay
 import com.starpiece.docunote.presentation.rendering.util.HandleRenderer
 import com.starpiece.docunote.presentation.rendering.util.LinePaintConfigurator
 // 동일 패키지 안 단순명 `ImageRenderer` 는 sub-renderer interface 만 점유한다.
 //   `Interface + InterfaceImpl` 패턴 (TextRendererImpl / BackgroundRendererImpl) 을 따른다.
 import com.starpiece.docunote.presentation.rendering.ImageRenderer
-import kotlin.math.roundToInt
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.roundToLong
 
 /**
  * Canvas 기반 이미지 렌더러
@@ -44,7 +52,7 @@ import kotlin.math.roundToInt
  * 2. EMU 좌표 -> Pixel 좌표 변환
  * 3. [CanvasTransformHelper.withElementTransform]으로 transform 적용
  * 4. [Canvas.drawBitmap]으로 렌더링 ([com.starpiece.docunote.domain.image.model.ImageStyle.crop]
- *    non-null 시 소스 픽셀 src [Rect] 로 부분영역만 clip — null 이면 전체 소스)
+ *    non-null 시 crop rect 로 clip 하고 source rect 배치 행렬 아래 crop rect 근처 부분 비트맵만 — null 이면 전체 소스)
  * 5. 사용자 테두리 렌더링 ([com.starpiece.docunote.domain.image.model.ImageStyle.border]
  *    non-null 시 — [LinePaintConfigurator] 로 Paint 구성 후 [Canvas.drawRect])
  *
@@ -148,26 +156,24 @@ class ImageRendererImpl(
         const val PLACEHOLDER_STROKE_WIDTH_PX = 2f
 
         // ─────────────────────────────────────────────────────────────────────
-        // crop 편집-중 프리뷰 시각 SSoT
+        // crop 미리보기 시각 SSoT
         //
-        // [renderCropPreview] 가 그리는 dim overlay / crop 창 outline / crop 조정 핸들의
-        // 시각 표현을 단일 진실 공급원으로 응집한다. 편집 전용 경로이므로 committed 렌더
-        // (Editor / PDF / Thumbnail) 에는 영향이 없다. outline 두께·마커 길이·두께는 화면
-        // 상수(dp)라 색·형태만 여기 두고, 수치는 [ResolvedCropChrome] 이 표시 시점 배율로
-        // 역보정해 매 호출 주입한다.
+        // [renderCropPreview] 가 그리는 crop rect 외곽선 / crop 마크 / 마크 뒤 원의 색을 응집한다. 편집 전용
+        // 경로이므로 committed 렌더(Editor / PDF / Thumbnail) 에는 영향이 없다. 두께 · 길이 · 반지름은 화면
+        // 상수(dp)라 색 · 형태만 여기 두고, 수치는 [ResolvedCropChrome] 이 표시 시점 배율로 역보정해 매 호출
+        // 주입한다. 두 단계 dim 의 색은 화면 dim 정의(테마 — `DimLevel`)에서 호출자가 해상해 [CropDim] 으로 넘긴다.
         // ─────────────────────────────────────────────────────────────────────
 
         /**
-         * crop 프리뷰 dim overlay 색상 (ARGB) — crop 창 밖(full source 안) 영역을 어둡게.
-         *
-         * 반투명 검정(alpha ≈ 50%)으로 crop 될 영역과 유지될 영역을 시각 구분한다.
-         */
-        const val CROP_DIM_COLOR_ARGB = 0x80000000.toInt()
-
-        /**
-         * crop 창 outline 색상 (ARGB) — 흰색 실선. dim 위에서 crop 경계를 강조한다.
+         * crop rect outline 색상 (ARGB) — 흰색 실선. dim 위에서 crop 경계를 강조한다.
          */
         const val CROP_OUTLINE_COLOR_ARGB = 0xFFFFFFFF.toInt()
+
+        /**
+         * crop 마크 뒤 원 색상 (ARGB) — 흰색 alpha 0.6. 어두운 이미지 · dim 위에서 검정 마크가 묻히지 않게 한다. 시작값이며
+         * 실기기 체감으로 확정한다.
+         */
+        const val CROP_MARK_BACKDROP_COLOR_ARGB = 0x99FFFFFF.toInt()
 
         /**
          * crop 조정 핸들 색상 (ARGB) — 검정 마커. resize 핸들(흰 채우기 + 파란 테두리 원)과
@@ -245,17 +251,39 @@ class ImageRendererImpl(
 
     // ========== crop 편집-중 프리뷰 Paint 풀링 (GC 압력 제거) ==========
 
-    /**
-     * crop 프리뷰 dim overlay Paint (재사용) — crop 창 밖 영역을 반투명 검정으로 덮는다.
-     */
-    private val cropDimPaint = Paint().apply {
-        isAntiAlias = false
-        color = CROP_DIM_COLOR_ARGB
+    /** crop 미리보기 두 단계 dim 그리기 (재사용). */
+    private val dimOverlay = DimOverlay()
+
+    /** crop 마크 뒤 흰 반투명 원 Paint (재사용). */
+    private val cropMarkBackdropPaint = Paint().apply {
+        isAntiAlias = true
+        color = CROP_MARK_BACKDROP_COLOR_ARGB
         style = Paint.Style.FILL
     }
 
+    /** 비트맵 픽셀 → element 로컬 px 행렬 (재사용) — [bitmapToLocal]. */
+    private val sourceMatrix = Matrix()
+
+    /** [sourceMatrix] 값 버퍼 (재사용). */
+    private val sourceMatrixValues = FloatArray(9)
+
+    /** element 로컬 px → 호출 Canvas 좌표 행렬 (재사용) — crop 미리보기의 source rect 밖 dim. */
+    private val elementMatrix = Matrix()
+
+    /** committed crop 렌더의 부분 비트맵 src (재사용). */
+    private val cropSrcRect = Rect()
+
+    /** [cropSrcRect] 의 Float 판 — source 배치 행렬 아래 비트맵 픽셀 좌표 그대로의 dst (재사용). */
+    private val cropSrcRectF = RectF()
+
+    /** source rect 네 꼭짓점 — element 로컬 px (`x0, y0, …`) (재사용). */
+    private val sourceCornersLocal = FloatArray(8)
+
+    /** source rect 네 꼭짓점 — 호출 Canvas 좌표 (재사용). */
+    private val sourceCornersCanvas = FloatArray(8)
+
     /**
-     * crop 창 outline Paint (재사용) — 흰색 실선 사각형. 두께는 화면 상수라
+     * crop rect outline Paint (재사용) — 흰색 실선 사각형. 두께는 화면 상수라
      * [renderCropPreview] 호출마다 주입된 `cropChrome` 값으로 재설정한다.
      */
     private val cropOutlinePaint = Paint().apply {
@@ -341,9 +369,9 @@ class ImageRendererImpl(
      * 1. Bitmap 해석 ([resolveBitmap] — 매체에 따라 원본 · LOD, 해석 실패 시 플레이스홀더)
      * 2. EMU -> Pixel 좌표 변환
      * 3. [CanvasTransformHelper.withElementTransform]으로 transform 적용
-     * 4. [Canvas.drawBitmap] 또는 플레이스홀더 렌더링 — crop non-null 시 정규화 분율을 소스 픽셀
-     *    src Rect 로 사상해 부분영역만 그리고 (crop null 이면 src=null 로 전체 소스), 3 committed
-     *    인스턴스(Editor/PDF/Thumbnail)가 동일 코드로 공유
+     * 4. [Canvas.drawBitmap] 또는 플레이스홀더 렌더링 — crop non-null 시 [drawCropped](crop rect clip · source 배치
+     *    행렬 · crop rect 근처 부분 비트맵), null 이면 전체 소스를 bounds 에. 3 committed 인스턴스(Editor/PDF/Thumbnail)가
+     *    동일 코드로 공유
      * 5. 사용자 테두리 ([com.starpiece.docunote.domain.image.model.ImageStyle.border]
      *    non-null 시) — drawBitmap 직후 [borderPaint] 로 [Canvas.drawRect].
      *    플레이스홀더 경로에는 적용하지 않음 (오류 진단 시각과 스타일 비결합).
@@ -364,11 +392,10 @@ class ImageRendererImpl(
         // Bitmap 캐시 조회 (단일 해석 지점 SSoT — [resolveBitmap]).
         val bitmap = resolveBitmap(element, mediaContext)
 
-        // Transform pivot 은 가시 crop-window 중심(element.bounds.center)이다. crop 이미지의
-        // 회전/스케일이 가시 crop-window 중심을 돌아 편집 프리뷰([renderCropPreview])·핸들
-        // ([renderHandles])·hit 판정과 정합해 커밋 순간 점프가 없다. withElementTransform 이
-        // boundsEMU.center 를 pivot 으로 쓰므로 boundsEMU 에 element.bounds 를 넘긴다. crop==null 이면
-        // bounds 가 곧 full frame 이라 무-crop 무회귀. draw 대상 dstRect 도 crop window(bounds)이다.
+        // Transform pivot 은 crop rect 중심(element.bounds.center)이다. crop 이미지의 회전/스케일이 crop rect 중심을
+        // 돌아 편집 미리보기([renderCropPreview])·핸들([renderHandles])·hit 판정과 정합해 커밋 순간 점프가 없다.
+        // withElementTransform 이 boundsEMU.center 를 pivot 으로 쓰므로 boundsEMU 에 element.bounds 를 넘긴다. crop==null
+        // 이면 bounds 가 곧 source rect 라 무-crop 무회귀. draw 대상 dstRect 도 crop rect(bounds)이다.
 
         // Transform 적용 후 Bitmap drawBitmap 또는 placeholder 렌더링.
         CanvasTransformHelper.withElementTransform(
@@ -378,15 +405,16 @@ class ImageRendererImpl(
             dpi = dpi
         ) {
             if (bitmap != null) {
-                // crop 단일 clip 지점 (SSoT). crop == null 이면 src == null fast path 로
-                // 전체 소스를 그린다 (무-crop 무회귀). crop != null 이면 정규화 분율을
-                // 소스 픽셀 src Rect 로 사상해 부분영역만 dstRect 에 그린다. 이 유일한
-                // drawBitmap 지점을 Editor / PDF / Thumbnail 3 committed 인스턴스가
-                // 동일 클래스 코드로 공유하므로 crop 시각 결과가 3 경로에 자동 전파된다.
-                val src: Rect? = element.style.crop?.let {
-                    cropToSrcRect(it, bitmap.width, bitmap.height)
+                // crop 단일 지점 (SSoT). crop == null 이면 전체 소스를 dstRect 에 그린다 (무-crop 무회귀).
+                // crop != null 이면 축 정렬이든 source 가 돌았든 한 경로([drawCropped])다 — 0° 경계에서 경로가 바뀌어
+                // 그림이 튀지 않는다. 이 지점을 Editor / PDF / Thumbnail 3 committed 인스턴스가 동일 클래스 코드로
+                // 공유하므로 crop 시각 결과가 3 경로에 자동 전파된다.
+                val crop = element.style.crop
+                if (crop == null) {
+                    canvas.drawBitmap(bitmap, null, dstRect, bitmapPaint)
+                } else {
+                    drawCropped(canvas, bitmap, ImageCropGeometry.sourcePlacement(element.bounds, crop), element.bounds, dpi)
                 }
-                canvas.drawBitmap(bitmap, src, dstRect, bitmapPaint)
                 // 사용자 테두리 — drawBitmap 직후 이미지 위에 그린다 (테두리 의미 정합).
                 // withElementTransform 블록 내부라 회전된 이미지의 테두리가 자동 회전 정합.
                 // STROKE drawRect 는 stroke 중심 정렬 (Shape 외곽선 / HandleRenderer 와 동일 거동).
@@ -439,9 +467,9 @@ class ImageRendererImpl(
         chrome: ResolvedHandleChrome,
         mediaContext: RenderMediaContext
     ) {
-        // 핸들 위치·선택 테두리·transform pivot 모두 가시 crop-window 중심(element.bounds) 기준이다 —
-        // committed 본체 렌더([renderImageElement])와 동일 pivot 이라 본체·핸들이 정합한다. crop==null
-        // 이면 bounds 가 곧 full frame 이라 무-crop 무회귀.
+        // 핸들 위치·선택 테두리·transform pivot 모두 crop rect(element.bounds) 기준이다 — committed 본체 렌더
+        // ([renderImageElement])와 동일 pivot 이라 본체·핸들이 정합한다. crop==null 이면 bounds 가 곧 source rect 라
+        // 무-crop 무회귀.
         handleRenderer.renderHandles(
             canvas = canvas,
             bounds = element.bounds,
@@ -451,116 +479,140 @@ class ImageRendererImpl(
         )
     }
 
-    // ========== 공개 API: crop 편집-중 프리뷰 ==========
+    // ========== 공개 API: crop 미리보기 ==========
 
     /**
-     * [ImageRenderer] interface method — crop 편집-중 프리뷰 렌더링 (편집 전용 경로).
+     * [ImageRenderer] interface method — crop 모드 미리보기 렌더링 (편집 화면 전용 경로).
      *
-     * committed [renderImageElement] 는 잘린 부분영역만 그리지만, crop 편집 중에는 전체 소스를
-     * 보여주며 crop 창을 조정해야 하므로 divergent 한 프리뷰를 그린다. committed draw 경로와
-     * 시그니처는 변경하지 않는다 (SRP).
+     * 그리는 순서 · 좌표 공간은 [ImageRenderer.renderCropPreview]. source rect 는
+     * [ImageCropGeometry.sourcePlacement] 로 구하고, 이미지 원본은 committed 렌더와 같은 source 배치 행렬([bitmapToLocal])로
+     * 그린다 — crop rect 를 놓는 순간(커밋) 본체가 움직이지 않는다.
      *
-     * # 렌더 구성
-     * 1. full-source frame `F` 를 [ImageCropGeometry.uncrop] 로 역산 (재편집 시 committed
-     *    `bounds` 는 잘린 부분영역이므로 소스 전체 프레임 복원). crop == null 이면 `bounds` == `F`.
-     * 2. full bitmap (src == null) 을 `F` 에 그린다.
-     * 3. `F` 안·crop 창(= `bounds`) 밖 영역을 반투명 dim overlay 로 덮는다.
-     * 4. crop 창 outline + crop 조정 핸들 (resize 핸들과 시각 구분) 을 그린다.
-     *
-     * 모든 draw 는 committed draw 와 동일한 [CanvasTransformHelper.withElementTransform] 블록
-     * 안에서 수행되어, 회전/스케일된 이미지의 crop 편집에서도 프리뷰가 committed·핸들 hit 판정
-     * 공간과 정합한다.
+     * 2단계 dim 만 element 변환 블록 밖에서 그린다 — 바깥 사각형이 호출 Canvas 좌표라, source rect 다각형을
+     * [CanvasTransformHelper.elementMatrix] 로 같은 좌표에 옮겨 구멍으로 뚫는다. 나머지는 committed 렌더와 같은
+     * [CanvasTransformHelper.withElementTransform] 블록 안이다.
      *
      * @param canvas 렌더링 대상 [Canvas]. 호출자가 page-local 좌표계로 정렬한 상태.
-     * @param element crop 편집 중인 ephemeral [ImageElement].
-     * @param mediaContext 매체 문맥 — EMU→Pixel 변환은 그 [RenderMediaContext.dpi](committed [render] 와
-     *                     같은 출처).
-     * @param cropChrome 표시 시점 배율로 역보정된 crop outline·조정 핸들 마커의 시각 규격.
+     * @param element crop 모드의 [ImageElement].
+     * @param mediaContext 매체 문맥 — EMU→Pixel 변환은 그 [RenderMediaContext.dpi](committed [render] 와 같은 출처).
+     * @param cropChrome 표시 시점 배율로 역보정된 crop rect 외곽선 · crop 마크 시각 규격.
+     * @param handleChrome 표시 시점 배율로 역보정된 회전 핸들 원 · 오프셋 규격.
+     * @param dim 두 단계 dim 의 바깥 사각형과 색.
+     * @param rotationDrag 회전 핸들을 끄는 동안의 표시 입력 — 끌지 않으면 null.
      */
     override fun renderCropPreview(
         canvas: Canvas,
         element: ImageElement,
         mediaContext: RenderMediaContext,
-        cropChrome: ResolvedCropChrome
+        cropChrome: ResolvedCropChrome,
+        handleChrome: ResolvedHandleChrome,
+        dim: CropDim,
+        rotationDrag: CropRotationDrag?
     ) {
         val dpi = mediaContext.dpi
         // outline 두께는 화면 상수라 호출마다 주입값으로 재설정한다(색·style 은 필드 초기화 시점 고정).
         cropOutlinePaint.strokeWidth = cropChrome.outlineStrokeWidthPx
 
-        // full-source frame F 역산 — committed bounds + crop 분율 → 소스 전체 가상 프레임.
-        val frame = ImageCropGeometry.uncrop(element.bounds, element.style.crop)
-
+        val source = ImageCropGeometry.sourcePlacement(element.bounds, element.style.crop)
         // Bitmap 캐시 조회 (committed 렌더와 동일 해석 지점 [resolveBitmap] 재사용 — 중복 디코딩 0).
         val bitmap = resolveBitmap(element, mediaContext)
 
-        // F(pixel) — full source draw 대상.
-        val fLeft = CoordinateSystem.emuToPixel(frame.left, dpi)
-        val fTop = CoordinateSystem.emuToPixel(frame.top, dpi)
-        val fRight = CoordinateSystem.emuToPixel(frame.right, dpi)
-        val fBottom = CoordinateSystem.emuToPixel(frame.bottom, dpi)
+        // source rect 네 꼭짓점 — element 로컬 px, 그리고 element 변환을 거친 호출 Canvas 좌표.
+        source.corners().forEachIndexed { i, corner ->
+            sourceCornersLocal[2 * i] = CoordinateSystem.emuToPixel(corner.x.roundToLong(), dpi)
+            sourceCornersLocal[2 * i + 1] = CoordinateSystem.emuToPixel(corner.y.roundToLong(), dpi)
+        }
+        CanvasTransformHelper.elementMatrix(element.transform, element.bounds, dpi, elementMatrix)
+            .mapPoints(sourceCornersCanvas, sourceCornersLocal)
 
-        // crop 창(pixel) = 현 crop window (= element.bounds).
+        // 1. 2단계 dim — source rect 밖.
+        dimOverlay.draw(
+            canvas,
+            DimOverlay.rectPath(dim.outerPx.left, dim.outerPx.top, dim.outerPx.right, dim.outerPx.bottom),
+            listOf(DimOverlay.polygonPath(sourceCornersCanvas)),
+            dim.strongArgb
+        )
+
         val cLeft = CoordinateSystem.emuToPixel(element.bounds.left, dpi)
         val cTop = CoordinateSystem.emuToPixel(element.bounds.top, dpi)
         val cRight = CoordinateSystem.emuToPixel(element.bounds.right, dpi)
         val cBottom = CoordinateSystem.emuToPixel(element.bounds.bottom, dpi)
 
-        // 편집-중 transform pivot 은 가시 crop-window 중심(element.bounds.center)이다. withElementTransform
-        // 이 boundsEMU.center 를 pivot 으로 쓰므로 boundsEMU 에 element.bounds 를 넘긴다. crop 핸들 drag 로
-        // crop 창 중심이 이동하면 rebuildCropped 가 그 이동분 δ 를 ephemeral offset 에 baking 하므로,
-        // pivot 이동을 offset 이 정확히 상쇄해 비-항등(scale≠1 / rot≠0) transform 이미지 본체가 crop 창
-        // 이동 중에도 정지한다(자기완결 ephemeral). hit 역변환(ImageElementRebuilder.inverseTransformPoint,
-        // bounds 중심)·committed 렌더도 동일 bounds 중심이라 핸들 마커·본체·hit 판정이 정합한다. full
-        // source 는 여전히 F(frame)에 그린다.
+        // 편집 중 transform pivot 은 crop rect 중심(element.bounds.center)이다. crop 마크 drag · crop rect 이동으로 crop rect
+        // 중심이 움직이면 rebuildCropped 가 그 이동분을 ephemeral offset 에 담으므로, pivot 이동을 offset 이 정확히 상쇄해
+        // 비-항등(scale≠1 / rot≠0) transform 이미지 본체가 crop rect 조정 중에도 정지한다. hit 역변환
+        // (ImageElementRebuilder.inverseTransformPoint, bounds 중심)·committed 렌더도 동일 bounds 중심이라 마크·본체·hit
+        // 판정이 정합한다.
         CanvasTransformHelper.withElementTransform(
             canvas = canvas,
             transform = element.transform,
             boundsEMU = element.bounds,
             dpi = dpi
         ) {
+            // 2. 이미지 원본 전체 — source rect 에.
             if (bitmap != null) {
-                // full source (src == null) 를 F 에 그린다 — committed crop clip 미사용.
-                dstRect.set(fLeft, fTop, fRight, fBottom)
-                canvas.drawBitmap(bitmap, null, dstRect, bitmapPaint)
+                canvas.save()
+                canvas.concat(bitmapToLocal(source, bitmap.width, bitmap.height, dpi))
+                canvas.drawBitmap(bitmap, 0f, 0f, bitmapPaint)
+                canvas.restore()
             }
-            // F 안·crop 창 밖 영역 dim overlay (4 band).
-            drawCropDim(canvas, fLeft, fTop, fRight, fBottom, cLeft, cTop, cRight, cBottom)
-            // crop 창 outline.
+            // 3. 1단계 dim — source rect 안 · crop rect 밖.
+            dimOverlay.draw(
+                canvas,
+                DimOverlay.polygonPath(sourceCornersLocal),
+                listOf(DimOverlay.rectPath(cLeft, cTop, cRight, cBottom)),
+                dim.lightArgb
+            )
+            // 4. crop rect outline · crop 마크(뒤 원 포함).
             canvas.drawRect(cLeft, cTop, cRight, cBottom, cropOutlinePaint)
-            // crop 조정 핸들 (Word 식 코너/변 마커).
             drawCropHandles(canvas, element.bounds, cropChrome, dpi)
+            // 5. 회전 핸들 원.
+            val rotationHandle = rotationHandlePoint(element.bounds, handleChrome.rotationHandleOffsetEmu, rotationDrag)
+            handleRenderer.renderHandleCircle(
+                canvas,
+                CoordinateSystem.emuToPixel(rotationHandle.x, dpi),
+                CoordinateSystem.emuToPixel(rotationHandle.y, dpi),
+                handleChrome
+            )
         }
     }
 
     /**
-     * crop 프리뷰 dim overlay — full-source frame `F` 안·crop 창 밖 영역을 4 band 로 덮는다.
-     *
-     * 각 band 는 폭/높이가 양수일 때만 그린다 (crop 창이 `F` 경계에 붙은 변은 dim 없음).
-     * 좌/우 band 는 상/하 band 와 겹치지 않도록 crop 창의 세로 범위(`cTop`..`cBottom`)로 제한한다.
+     * crop 모드 회전 핸들 자리 — 끌지 않으면 crop rect 상단 중앙 위([HandlePosition.rotationHandlePosition], 판정과 같은 점),
+     * 끄는 동안은 grab 반지름을 유지하며 적용 각도만큼 돈 자리([HandlePosition.rotationHandleWhileDragging]).
      */
-    private fun drawCropDim(
-        canvas: Canvas,
-        fLeft: Float, fTop: Float, fRight: Float, fBottom: Float,
-        cLeft: Float, cTop: Float, cRight: Float, cBottom: Float
-    ) {
-        if (cTop > fTop) canvas.drawRect(fLeft, fTop, fRight, cTop, cropDimPaint)          // top band
-        if (fBottom > cBottom) canvas.drawRect(fLeft, cBottom, fRight, fBottom, cropDimPaint) // bottom band
-        if (cLeft > fLeft) canvas.drawRect(fLeft, cTop, cLeft, cBottom, cropDimPaint)       // left band
-        if (fRight > cRight) canvas.drawRect(cRight, cTop, fRight, cBottom, cropDimPaint)    // right band
-    }
+    private fun rotationHandlePoint(cropRect: RectEMU, offsetEmu: Long, drag: CropRotationDrag?): PointEMU =
+        if (drag == null) {
+            HandlePosition.rotationHandlePosition(cropRect, offsetEmu)
+        } else {
+            HandlePosition.rotationHandleWhileDragging(
+                center = PointEMU(cropRect.centerX, cropRect.centerY),
+                grabHalfHeightEmu = drag.grabHalfHeightEmu,
+                rotationHandleOffsetEmu = offsetEmu,
+                deltaDegrees = drag.deltaDegrees
+            )
+        }
 
     /**
-     * crop 조정 핸들 마커 — [HandlePosition.cropHandlePositions] 8방향 각 위치에 검정 마커를 그린다.
+     * crop 마크 — [HandlePosition.cropHandlePositions] 8방향 각 위치에 흰 반투명 원을 깔고 그 위에 검정 마크를 그린다.
      *
      * 코너(부호 둘 다 non-zero)는 두 변 방향 안쪽으로 뻗는 L 자, 변 중앙은 해당 변에 정렬된 단일
      * bar 로 그려 resize 핸들(흰 채우기 + 파란 테두리 원)과 시각을 구분한다 (Word 식 마커).
      *
-     * @param cropChrome 표시 시점 배율로 역보정된 마커 길이·두께 시각 규격.
+     * @param cropChrome 표시 시점 배율로 역보정된 마크 길이·두께 · 뒤 원 반지름 시각 규격.
      */
     private fun drawCropHandles(canvas: Canvas, cropRect: RectEMU, cropChrome: ResolvedCropChrome, dpi: Float) {
         val handles = HandlePosition.cropHandlePositions(cropRect)
         val half = cropChrome.markThicknessPx / 2f
         val len = cropChrome.markLengthPx
+        for ((_, point) in handles) {
+            canvas.drawCircle(
+                CoordinateSystem.emuToPixel(point.x, dpi),
+                CoordinateSystem.emuToPixel(point.y, dpi),
+                cropChrome.markBackdropRadiusPx,
+                cropMarkBackdropPaint
+            )
+        }
         for ((handle, point) in handles) {
             val px = CoordinateSystem.emuToPixel(point.x, dpi)
             val py = CoordinateSystem.emuToPixel(point.y, dpi)
@@ -585,31 +637,77 @@ class ImageRendererImpl(
     // ========== Private 헬퍼 ==========
 
     /**
-     * crop 정규화 분율 → 소스 비트맵 픽셀 src [Rect] (렌더 단일 clip 산식).
+     * committed crop 그리기 — 축 정렬 crop 이든 source 가 돈 crop 이든 한 경로다. 호출자가 element 변환을 건 블록 안에서
+     * 부른다.
      *
-     * [com.starpiece.docunote.domain.image.model.ImageStyle.crop] 의 정규화 분율(0..1,
-     * 소스-bitmap-local)을 소스 비트맵 픽셀 좌표 Rect 로 사상한다. presentation 유일의 crop
-     * 산식이며 [renderImageElement] 의 단일 [Canvas.drawBitmap] 지점에서만 호출된다.
+     * 1. crop rect([dstRect] — [bounds] 의 px)로 clip.
+     * 2. source 배치 행렬([bitmapToLocal] — 비트맵 픽셀 → element 로컬 px)을 건다.
+     * 3. crop rect 가 덮는 비트맵 픽셀의 축 정렬 범위([cropSourceRect])만 그 자리에 그린다 — 넘기는 부분 비트맵이 crop 범위
+     *    근처로 묶여, PDF 에 실리는 이미지 데이터가 원본 전체가 아니다.
      *
-     * # 사상 정책
-     * - **반올림**: `round(분율 × dim)` — 각 경계를 최근접 정수 픽셀로.
-     * - **clamp**: `left ∈ [0, w-1]`, `top ∈ [0, h-1]`, `right ∈ [left+1, w]`,
-     *   `bottom ∈ [top+1, h]` — 소스 범위 밖 malformed 분율(생산자 clamp 이전 값 / 구버전
-     *   .dnote)이 들어와도 유효 픽셀 Rect 를 보장.
-     * - **최소 1px**: `right > left && bottom > top` 을 clamp 로 강제 — [Canvas.drawBitmap]
-     *   src 는 degenerate(폭/높이 0) Rect 를 허용하지 않으므로 최소 1px window 를 확보.
-     *
-     * @param crop 정규화 분율 crop 영역.
-     * @param bitmapWidth 소스 비트맵 픽셀 폭 (>0).
-     * @param bitmapHeight 소스 비트맵 픽셀 높이 (>0).
-     * @return 소스 픽셀 좌표 src [Rect] (right > left, bottom > top 보장).
+     * @param canvas element 변환이 걸린 Canvas.
+     * @param bitmap 그릴 비트맵(원본 또는 LOD — 행렬이 실제 크기를 쓴다).
+     * @param source source rect 배치.
+     * @param bounds crop rect(EMU) — [dstRect] 에 px 로 들어 있다.
+     * @param dpi 매체 DPI.
      */
-    private fun cropToSrcRect(crop: ImageCrop, bitmapWidth: Int, bitmapHeight: Int): Rect {
-        val left = (crop.left * bitmapWidth).roundToInt().coerceIn(0, bitmapWidth - 1)
-        val top = (crop.top * bitmapHeight).roundToInt().coerceIn(0, bitmapHeight - 1)
-        val right = (crop.right * bitmapWidth).roundToInt().coerceIn(left + 1, bitmapWidth)
-        val bottom = (crop.bottom * bitmapHeight).roundToInt().coerceIn(top + 1, bitmapHeight)
-        return Rect(left, top, right, bottom)
+    private fun drawCropped(canvas: Canvas, bitmap: Bitmap, source: SourcePlacement, bounds: RectEMU, dpi: Float) {
+        cropSourceRect(source, bounds, bitmap.width, bitmap.height)
+        cropSrcRectF.set(cropSrcRect)
+        canvas.save()
+        canvas.clipRect(dstRect)
+        canvas.concat(bitmapToLocal(source, bitmap.width, bitmap.height, dpi))
+        canvas.drawBitmap(bitmap, cropSrcRect, cropSrcRectF, bitmapPaint)
+        canvas.restore()
+    }
+
+    /**
+     * 비트맵 픽셀 (u, v) → element 로컬 px 행렬 — source 분율 `(u / 폭, v / 높이)` 를 [source] 배치로 보낸 점의 px.
+     *
+     * 값은 재사용 행렬 [sourceMatrix] 에 담아 돌려준다(다음 호출이 덮어쓴다). EMU → px 는 [CoordinateSystem.emuToPixel] 하나로
+     * 한다(배치 값을 정수 EMU 로 반올림 — 1 EMU 는 화면 px 의 1/1000 아래).
+     */
+    private fun bitmapToLocal(source: SourcePlacement, bitmapWidth: Int, bitmapHeight: Int, dpi: Float): Matrix {
+        fun px(emu: Double): Float = CoordinateSystem.emuToPixel(emu.roundToLong(), dpi)
+        sourceMatrixValues[Matrix.MSCALE_X] = px(source.xAxis.x) / bitmapWidth
+        sourceMatrixValues[Matrix.MSKEW_X] = px(source.yAxis.x) / bitmapHeight
+        sourceMatrixValues[Matrix.MTRANS_X] = px(source.origin.x)
+        sourceMatrixValues[Matrix.MSKEW_Y] = px(source.xAxis.y) / bitmapWidth
+        sourceMatrixValues[Matrix.MSCALE_Y] = px(source.yAxis.y) / bitmapHeight
+        sourceMatrixValues[Matrix.MTRANS_Y] = px(source.origin.y)
+        sourceMatrixValues[Matrix.MPERSP_0] = 0f
+        sourceMatrixValues[Matrix.MPERSP_1] = 0f
+        sourceMatrixValues[Matrix.MPERSP_2] = 1f
+        sourceMatrix.setValues(sourceMatrixValues)
+        return sourceMatrix
+    }
+
+    /**
+     * crop rect [bounds] 가 덮는 비트맵 픽셀의 축 정렬 범위를 [cropSrcRect] 에 담는다 — crop rect 네 꼭짓점의 source 분율
+     * ([SourcePlacement.inverse])에 비트맵 크기를 곱해 바깥으로 반올림한다(floor · ceil).
+     *
+     * `[0, 폭] × [0, 높이]` 로 clamp 하고 최소 1px 을 남긴다 — [Canvas.drawBitmap] src 는 폭 · 높이 0 을 받지 않는다. 덮임
+     * 계약(꼭짓점이 `[0, 1]²` 안)을 지키는 crop 에서는 clamp 가 부동소수 잡음만 자른다.
+     */
+    private fun cropSourceRect(source: SourcePlacement, bounds: RectEMU, bitmapWidth: Int, bitmapHeight: Int) {
+        var minS = Double.POSITIVE_INFINITY
+        var maxS = Double.NEGATIVE_INFINITY
+        var minT = Double.POSITIVE_INFINITY
+        var maxT = Double.NEGATIVE_INFINITY
+        for (x in longArrayOf(bounds.left, bounds.right)) {
+            for (y in longArrayOf(bounds.top, bounds.bottom)) {
+                val fraction = source.inverse(Vec2(x.toDouble(), y.toDouble()))
+                minS = minOf(minS, fraction.x)
+                maxS = maxOf(maxS, fraction.x)
+                minT = minOf(minT, fraction.y)
+                maxT = maxOf(maxT, fraction.y)
+            }
+        }
+        val left = floor(minS * bitmapWidth).toInt().coerceIn(0, bitmapWidth - 1)
+        val top = floor(minT * bitmapHeight).toInt().coerceIn(0, bitmapHeight - 1)
+        val right = ceil(maxS * bitmapWidth).toInt().coerceIn(left + 1, bitmapWidth)
+        val bottom = ceil(maxT * bitmapHeight).toInt().coerceIn(top + 1, bitmapHeight)
+        cropSrcRect.set(left, top, right, bottom)
     }
 
     /**

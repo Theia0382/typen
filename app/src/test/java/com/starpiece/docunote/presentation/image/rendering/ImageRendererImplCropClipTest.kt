@@ -2,6 +2,7 @@ package com.starpiece.docunote.presentation.image.rendering
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
@@ -30,23 +31,23 @@ import com.starpiece.docunote.testImage
 import com.starpiece.docunote.TestBodies
 
 /**
- * [ImageRendererImpl] crop 단일 clip (`drawBitmap` src [Rect]) 단위 테스트 (AC2).
+ * [ImageRendererImpl] committed crop 그리기 단위 테스트 — crop rect clip · source 배치 행렬 · 부분 비트맵 src [Rect].
  *
  * 테스트 범위:
  * - crop == null → src == null fast path (무-crop 무회귀)
- * - crop != null → 소스 픽셀 src [Rect] (정규화 분율 × 비트맵 dims, round + clamp)
- * - **3 committed 경로(Editor / PDF / Thumbnail) 시각 동등**: DPI 만 다른 3 인스턴스가
- *   crop == 소스-bitmap-local 분율이므로 **DPI 무관 동일 src Rect** 산출
- * - **직교 합성**: crop ⊥ border (src = crop window, border dst = full bounds),
- *   crop ⊥ transform (회전/스케일 무관 동일 src Rect), crop + bitmap == null (drawBitmap 미발생)
+ * - crop != null → crop rect(dst px)로 clip, source 배치 행렬(비트맵 픽셀 → element 로컬 px)을 걸고, crop rect 가 덮는 비트맵
+ *   픽셀의 축 정렬 범위를 **바깥으로 반올림**(floor · ceil)한 src [Rect] 를 그 자리(dst = src 와 같은 픽셀 좌표)에 그린다
+ * - **3 committed 경로(Editor / PDF / Thumbnail) 시각 동등**: crop 이 source 분율이라 DPI 무관 동일 src Rect
+ * - **직교 합성**: crop ⊥ border (border dst = crop rect 전체), crop ⊥ transform, crop + bitmap == null (drawBitmap 미발생)
+ * - 계약 밖 crop: 넓이 0 은 crop 없는 배치(원본 전체), 범위 밖은 비트맵 범위로 clamp
  *
- * # oracle 원칙 (Compose oracle — 실 렌더 측정 + 독립 리터럴)
+ * 축 정렬이 아닌(source 가 돈) crop 의 화소 결과는 [ImageRendererImplCropPixelTest] 가 본다.
+ *
+ * # oracle 원칙 (실 렌더 측정 + 독립 리터럴)
  * - production [ImageRendererImpl.render] 를 **실제 호출**(mock renderer 아님).
- * - 기대 src Rect 는 테스트가 crop 분율 × bitmap dims 로 **직접 손계산**한 독립 리터럴
- *   (production `cropToSrcRect` 재유도 replica 금지).
- * - crop clip 삽입 전(src == null)에는 crop 케이스 단언이 RED — 삽입 후 GREEN.
+ * - 기대 src Rect · 행렬 사상점은 테스트가 crop 분율 × bitmap dims 로 **직접 손계산**한 독립 리터럴.
  *
- * Canvas 는 MockK record 로 관측한다 — src Rect 는 값 복사로 snapshot 한다.
+ * Canvas 는 MockK record 로 관측한다 — src Rect · 행렬은 값 복사로 snapshot 한다.
  */
 @RunWith(RobolectricTestRunner::class)
 class ImageRendererImplCropClipTest : BaseTest() {
@@ -56,14 +57,14 @@ class ImageRendererImplCropClipTest : BaseTest() {
     private val bitmapHeight = 80
 
     /**
-     * 테스트 crop 분율 (0.1, 0.2, 0.6, 0.9).
+     * 테스트 crop 분율 (0.125, 0.25, 0.625, 0.875) — 모두 2 진 정확값이라 부동소수 잡음이 없다.
      *
-     * 독립 리터럴 src Rect (round(분율 × dims)):
-     * left = round(0.1 × 100) = 10, top = round(0.2 × 80) = 16,
-     * right = round(0.6 × 100) = 60, bottom = round(0.9 × 80) = 72.
+     * 독립 리터럴 src Rect (바깥 반올림 floor(최소 × dims) · ceil(최대 × dims)):
+     * left = floor(0.125 × 100 = 12.5) = 12 (round 면 13), top = 0.25 × 80 = 20,
+     * right = ceil(0.625 × 100 = 62.5) = 63 (round 면 63), bottom = 0.875 × 80 = 70.
      */
-    private val crop = ImageCrop(left = 0.1f, top = 0.2f, right = 0.6f, bottom = 0.9f)
-    private val expectedSrcRect = Rect(10, 16, 60, 72)
+    private val crop = ImageCrop(left = 0.125f, top = 0.25f, right = 0.625f, bottom = 0.875f)
+    private val expectedSrcRect = Rect(12, 20, 63, 70)
 
     private fun imageElement(
         id: String = "a",
@@ -95,13 +96,22 @@ class ImageRendererImplCropClipTest : BaseTest() {
      */
     private fun recordingCanvas(
         srcRects: MutableList<Rect?>,
-        borderRects: MutableList<RectF> = mutableListOf()
+        borderRects: MutableList<RectF> = mutableListOf(),
+        dstRects: MutableList<RectF> = mutableListOf(),
+        clipRects: MutableList<RectF> = mutableListOf(),
+        matrices: MutableList<Matrix> = mutableListOf()
     ): Canvas {
         val canvas = mockk<Canvas>(relaxed = true)
         every { canvas.drawBitmap(any<Bitmap>(), any<Rect>(), any<RectF>(), any<Paint>()) } answers {
             val src = secondArg<Rect?>()
             srcRects += src?.let { Rect(it) }
+            dstRects += RectF(thirdArg<RectF>())
         }
+        every { canvas.clipRect(any<RectF>()) } answers {
+            clipRects += RectF(firstArg<RectF>())
+            true
+        }
+        every { canvas.concat(any<Matrix>()) } answers { matrices += Matrix(firstArg<Matrix>()) }
         every { canvas.drawRect(any<RectF>(), any<Paint>()) } answers {
             borderRects += RectF(firstArg<RectF>())
         }
@@ -149,7 +159,7 @@ class ImageRendererImplCropClipTest : BaseTest() {
         renderer.render(canvas, imageElement(crop = crop), mediaContext(160f))
 
         assertThat(srcRects).hasSize(1)
-        // 독립 리터럴 — production cropToSrcRect 재유도 금지.
+        // 독립 리터럴 — production 산식 재유도 금지.
         assertThat(srcRects[0]).isEqualTo(expectedSrcRect)
     }
 
@@ -160,7 +170,7 @@ class ImageRendererImplCropClipTest : BaseTest() {
     @Test
     fun `ICC-3 — 3 committed 경로가 crop 에 대해 동일 src Rect 를 산출한다`() {
         // Editor(160) / Thumbnail(96) / PDF(300) 대표 DPI — crop 은 소스-bitmap-local 분율이라
-        // DPI 무관. 3 별도 인스턴스가 동일 클래스 코드(:285)를 실행하므로 동일 결과.
+        // DPI 무관. 3 별도 인스턴스가 동일 클래스 코드를 실행하므로 동일 결과.
         val dpis = listOf(160f, 96f, 300f)
         val observed = dpis.map { dpi ->
             val srcRects = mutableListOf<Rect?>()
@@ -181,7 +191,7 @@ class ImageRendererImplCropClipTest : BaseTest() {
     // ─────────────────────────────────────────────────────────────────────────
 
     @Test
-    fun `ICC-4 — crop 와 border 동시 element 는 src=crop window 이고 border dst=full bounds 이다`() {
+    fun `ICC-4 — crop 와 border 동시 element 는 src=crop 부분 비트맵이고 border dst=crop rect 전체이다`() {
         val bitmap = bitmap()
         val renderer = rendererWithBitmap(bitmap, dpi = 160f)
         val srcRects = mutableListOf<Rect?>()
@@ -191,11 +201,11 @@ class ImageRendererImplCropClipTest : BaseTest() {
         val border = LineStyle(color = 0xFF0000FF.toInt(), width = 1f)
         renderer.render(canvas, imageElement(crop = crop, border = border), mediaContext(160f))
 
-        // crop src = crop window (소스 부분영역, 독립 리터럴).
+        // crop src = crop rect 가 덮는 부분 비트맵(독립 리터럴).
         assertThat(srcRects).hasSize(1)
         assertThat(srcRects[0]).isEqualTo(expectedSrcRect)
 
-        // border dst = full bounds (crop window 아님) — 1 inch @ 160dpi => RectF(0,0,160,160).
+        // border dst = crop rect(bounds) 전체 — 1 inch @ 160dpi => RectF(0,0,160,160).
         // crop(src)⊥border(dst) 직교 확인.
         assertThat(borderRects).hasSize(1)
         assertThat(borderRects[0]).isEqualTo(RectF(0f, 0f, 160f, 160f))
@@ -215,7 +225,7 @@ class ImageRendererImplCropClipTest : BaseTest() {
         val transform = ElementTransform(rotation = 30f, scaleX = 1.5f, scaleY = 0.8f)
         renderer.render(canvas, imageElement(crop = crop, transform = transform), mediaContext(160f))
 
-        // src Rect 는 crop × bitmap dims 만의 함수 — transform 과 직교(동일 리터럴).
+        // src Rect 는 crop × bitmap dims 만의 함수 — transform 과 직교(동일 리터럴, transform 은 Canvas 행렬로 따로 걸린다).
         assertThat(srcRects).hasSize(1)
         assertThat(srcRects[0]).isEqualTo(expectedSrcRect)
     }
@@ -232,13 +242,40 @@ class ImageRendererImplCropClipTest : BaseTest() {
 
         renderer.render(canvas, imageElement(crop = crop), mediaContext(160f))
 
-        // 소스 부재 — crop clip 미적용, drawBitmap 자체가 발생하지 않는다.
+        // 소스 부재 — crop 그리기 미적용, drawBitmap 자체가 발생하지 않는다.
         assertThat(srcRects).isEmpty()
         verify(exactly = 0) { canvas.drawBitmap(any<Bitmap>(), any<Rect>(), any<RectF>(), any<Paint>()) }
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // malformed / degenerate crop 분율 → clamp + 최소 1px (R7 / D7=C 렌더 최후방어)
+    // clip · 행렬 — crop rect 로 자르고 비트맵 픽셀을 crop rect 자리로 보낸다
+    // ─────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `ICC-10 — crop rect 로 clip 하고 행렬이 crop 범위의 비트맵 픽셀을 crop rect 꼭짓점으로 보낸다`() {
+        val srcRects = mutableListOf<Rect?>()
+        val dstRects = mutableListOf<RectF>()
+        val clipRects = mutableListOf<RectF>()
+        val matrices = mutableListOf<Matrix>()
+        val canvas = recordingCanvas(srcRects, dstRects = dstRects, clipRects = clipRects, matrices = matrices)
+
+        rendererWithBitmap(bitmap(), dpi = 160f).render(canvas, imageElement(crop = crop), mediaContext(160f))
+
+        // clip = crop rect px (1 inch @ 160 dpi).
+        assertThat(clipRects).containsExactly(RectF(0f, 0f, 160f, 160f))
+        // dst = src 와 같은 비트맵 픽셀 좌표 — 행렬이 자리를 옮긴다.
+        assertThat(dstRects).containsExactly(RectF(expectedSrcRect))
+        // 비트맵 (12.5, 20) — crop 왼 위 분율 (0.125, 0.25) — 은 crop rect 왼 위 (0, 0) 으로,
+        // (62.5, 70) — 오른 아래 분율 (0.625, 0.875) — 은 (160, 160) 으로.
+        assertThat(matrices).hasSize(1)
+        val points = floatArrayOf(12.5f, 20f, 62.5f, 70f)
+        matrices[0].mapPoints(points)
+        val expected = floatArrayOf(0f, 0f, 160f, 160f)
+        for (i in expected.indices) assertThat(points[i]).isWithin(1e-3f).of(expected[i])
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 계약 밖 crop — 넓이 0 은 crop 없는 배치, 범위 밖은 clamp, 꼭짓점 순서가 뒤집혀도 범위를 덮는다
     // ─────────────────────────────────────────────────────────────────────────
 
     /** 단일 crop 케이스를 render 하고 관측된 src Rect 1개를 반환한다 (예외 없음). */
@@ -252,31 +289,23 @@ class ImageRendererImplCropClipTest : BaseTest() {
     }
 
     @Test
-    fun `ICC-7 — degenerate(left==right) crop 은 최소 1px src Rect 로 흡수된다`() {
-        // left=right=0.5 → left=round(0.5×100)=50, right=coerceIn(51,100)=51 (최소 1px).
+    fun `ICC-7 — 넓이 0(left==right) crop 은 crop 없는 배치로 원본 전체를 그린다`() {
+        // 두 변이 퇴화 → source 배치가 crop rect 그대로(산식의 non-throw 처분) → crop rect 가 원본 전체를 덮는다.
         val src = renderSrcRect(ImageCrop(left = 0.5f, top = 0.2f, right = 0.5f, bottom = 0.9f))
-        assertThat(src).isEqualTo(Rect(50, 16, 51, 72))
+        assertThat(src).isEqualTo(Rect(0, 0, 100, 80))
     }
 
     @Test
-    fun `ICC-8 — inverted(left greater than right) crop 도 유효 Rect(right greater than left)로 흡수`() {
-        // left=0.9→90, right=0.1→10→coerceIn(left+1=91,100)=91. right>left 보장.
+    fun `ICC-8 — 꼭짓점 순서가 뒤집힌(left greater than right) crop 도 그 범위를 덮는 src Rect`() {
+        // 분율 x 범위 [0.1, 0.9] → floor(10.0…) = 10, ceil(89.99…) = 90. y [0.2, 0.9] → 16, 72.
         val src = renderSrcRect(ImageCrop(left = 0.9f, top = 0.2f, right = 0.1f, bottom = 0.9f))
-        assertThat(src).isEqualTo(Rect(90, 16, 91, 72))
+        assertThat(src).isEqualTo(Rect(10, 16, 90, 72))
     }
 
     @Test
     fun `ICC-9 — 범위 밖 crop(음수 또는 1 초과)은 소스 픽셀 범위로 clamp 된다`() {
-        // left=-0.2→-20→coerceIn(0,99)=0, right=1.5→150→coerceIn(1,100)=100.
+        // left=-0.2→-20→0, right=1.5→150→100. y [0.2, 0.9] → 16, 72.
         val src = renderSrcRect(ImageCrop(left = -0.2f, top = 0.2f, right = 1.5f, bottom = 0.9f))
         assertThat(src).isEqualTo(Rect(0, 16, 100, 72))
-    }
-
-    @Test
-    fun `ICC-10 — 반올림 정책은 round(half-up) (floor 와 구별)`() {
-        // left=0.125(정확 표현) × 100 = 12.5 → roundToInt()=13 (half-up). floor 이면 12 → RED.
-        // right=0.6→60, top=0.2→16, bottom=0.9→72 는 정수-정확.
-        val src = renderSrcRect(ImageCrop(left = 0.125f, top = 0.2f, right = 0.6f, bottom = 0.9f))
-        assertThat(src).isEqualTo(Rect(13, 16, 60, 72))
     }
 }

@@ -413,9 +413,10 @@ class ElementCrossPageRelocateTest : BaseTest() {
         val visibleCenter = ctx.controller.rotationCenter()!!
         assertThat(visibleCenter.x).isEqualTo(1_200_000L)   // bounds.center.x + offset(0).
         assertThat(visibleCenter.y).isEqualTo(10_200_000L)  // bounds.center.y + offset(0).
-        val fFrame = ImageCropGeometry.uncrop(image.bounds, image.style.crop)
-        // off-center crop 판별력 — F 중심이 가시 중심과 실제로 다름(가드 teeth 확보).
-        assertThat(abs(fFrame.centerY - visibleCenter.y)).isGreaterThan(geomTolEmu)
+        val source = ImageCropGeometry.sourcePlacement(image.bounds, image.style.crop)
+        val sourceCenterY = (source.origin.y + source.yAxis.y / 2).toLong()
+        // off-center crop 판별력 — source rect 중심이 가시 중심과 실제로 다름(가드 teeth 확보).
+        assertThat(abs(sourceCenterY - visibleCenter.y)).isGreaterThan(geomTolEmu)
 
         val downX = CoordinateSystem.emuToPixel(1_200_000, dpi)
         val downY = CoordinateSystem.emuToPixel(10_200_000, dpi)

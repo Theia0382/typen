@@ -62,7 +62,7 @@ enum class ElementTransformMode {
         get() = this == MOVING || this == RESIZING || this == ROTATING || this == CROPPING
 
     /**
-     * Image crop 편집 mode 인지 여부 — 편집-중 프리뷰(full source + dim + crop rect) 렌더 분기
+     * Image crop 모드인지 여부 — crop 미리보기(두 단계 dim + 이미지 원본 전체 + crop rect) 렌더 분기
      * 전용 술어. [isTransforming] 이 참인 mode 중 CROPPING 만 committed 렌더 대신 crop 프리뷰
      * 경로를 소유하므로, 프리뷰 vs 일반 ephemeral 렌더를 가르는 지점에서만 소비합니다.
      */

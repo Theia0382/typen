@@ -1131,13 +1131,15 @@ class DocumentValidatorTest {
     // ============================================================
 
     /** 단일 ImageElement overlay (주어진 crop) 를 가진 valid Document 생성. */
+    /** crop 이 [crop] 이고 crop rect 가 [bounds](기본 1 인치 정사각 — 덮임 허용 오차 1e-5 + 2 / 914,400)인 이미지 하나의 문서. */
     private fun documentWithImageCrop(
         crop: ImageCrop?,
-        elementId: ElementId = ElementId.generate()
+        elementId: ElementId = ElementId.generate(),
+        bounds: RectEMU = RectEMU(left = 0, top = 0, right = 914_400, bottom = 914_400)
     ): Document {
         val image = testImage(
             id = elementId,
-            bounds = RectEMU(left = 0, top = 0, right = 100, bottom = 100),
+            bounds = bounds,
             zOrder = 0,
             media = testMedia("media/test.png"),
             mimeType = "image/png",
@@ -1283,8 +1285,8 @@ class DocumentValidatorTest {
 
     @Test
     fun `adviseImageCrop tolerates float noise on the derived BR corner but not a real overflow`() {
-        // 오프셋 topRightDy 가 TR · BR 의 y 를 함께 민다 — BR = (1, 1 + topRightDy). 허용 오차(1e-5) 안의 잡음(5e-7)은
-        // 덮임으로 보고, 2e-5 넘침은 보고한다.
+        // 오프셋 topRightDy 가 TR · BR 의 y 를 함께 민다 — BR = (1, 1 + topRightDy). 1 인치 crop rect 의 허용 오차
+        // 1e-5 + 2 / 914,400 ≈ 1.22e-5 안의 잡음(5e-7)은 덮임으로 보고, 2e-5 넘침은 보고한다.
         val noise = documentWithImageCrop(
             crop = ImageCrop(left = 0f, top = 0f, right = 1f, bottom = 1f, topRightDy = 5e-7f)
         )
@@ -1297,6 +1299,28 @@ class DocumentValidatorTest {
         assertThat(advisories).hasSize(1)
         assertThat(advisories.first().message).contains("BR corner outside source")
         assertThat(advisories.first().message).doesNotContain("TR corner")
+    }
+
+    @Test
+    fun `adviseImageCrop tolerance grows for a small crop rect so EMU rounding noise is not reported`() {
+        // crop rect 10,000 EMU 정사각 — 허용 오차 1e-5 + 2 / 10,000 = 2.1e-4. 정수 EMU 반올림 잡음(이 크기에서 실측 최대
+        // 8.4e-5)은 덮고, 1e-3 넘침은 보고한다. 같은 8.4e-5 잡음이 1 인치 crop rect(허용 오차 ≈ 1.22e-5)에서는 보고된다.
+        val small = RectEMU(left = 0, top = 0, right = 10_000, bottom = 10_000)
+        val noiseOnSmall = documentWithImageCrop(
+            crop = ImageCrop(left = 0f, top = 0f, right = 1f, bottom = 1f, topRightDy = 8.4e-5f),
+            bounds = small
+        )
+        val overflowOnSmall = documentWithImageCrop(
+            crop = ImageCrop(left = 0f, top = 0f, right = 1f, bottom = 1f, topRightDy = 1e-3f),
+            bounds = small
+        )
+        val noiseOnInch = documentWithImageCrop(
+            crop = ImageCrop(left = 0f, top = 0f, right = 1f, bottom = 1f, topRightDy = 8.4e-5f)
+        )
+
+        assertThat(DocumentValidator.adviseImageCrop(noiseOnSmall)).isEmpty()
+        assertThat(DocumentValidator.adviseImageCrop(overflowOnSmall)).hasSize(1)
+        assertThat(DocumentValidator.adviseImageCrop(noiseOnInch)).hasSize(1)
     }
 
     @Test

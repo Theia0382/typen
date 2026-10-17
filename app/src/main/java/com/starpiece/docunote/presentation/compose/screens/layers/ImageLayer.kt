@@ -1,15 +1,22 @@
 package com.starpiece.docunote.presentation.compose.screens.layers
 
+import android.graphics.RectF
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import com.starpiece.docunote.application.viewmodel.element.CropRotationDrag
 import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.layout.model.PointPx
+import com.starpiece.docunote.domain.layout.model.RectPx
 import com.starpiece.docunote.presentation.compose.screens.model.elementCropChrome
 import com.starpiece.docunote.presentation.compose.screens.model.elementHandleChrome
+import com.starpiece.docunote.presentation.compose.theme.DimLevel
+import com.starpiece.docunote.presentation.compose.theme.dimColor
+import com.starpiece.docunote.presentation.rendering.CropDim
 import com.starpiece.docunote.presentation.rendering.ImageRenderer
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.ResolvedCropChrome
@@ -83,10 +90,14 @@ import com.starpiece.docunote.presentation.rendering.ResolvedHandleChrome
  *   ephemeral-body 의 [ImageRenderer.render] 호출에 사용합니다.
  * @param imageRenderer 이미지 렌더러 (EditorDependencies에서 주입).
  *   render() / renderHandles() 메서드를 호출합니다.
- * @param cropPreviewActive crop 편집(CROPPING) 중 여부(EditorCanvas 의 `imageMode.isCropping` 산출값).
- *   true 면 committed·resize-핸들 경로 대신 [ImageRenderer.renderCropPreview] (full source + dim +
- *   crop 창 outline + crop 조정 핸들) 만 그린다. crop 핸들이 프리뷰 내부에서 그려지므로 이때
+ * @param cropPreviewActive crop 모드(CROPPING) 여부(EditorCanvas 의 `imageMode.isCropping` 산출값).
+ *   true 면 committed·resize-핸들 경로 대신 [ImageRenderer.renderCropPreview] (두 단계 dim + 이미지 원본 전체 +
+ *   crop rect outline + crop 마크 + 회전 핸들) 만 그린다. 핸들이 미리보기 안에서 그려지므로 이때
  *   resize [ImageRenderer.renderHandles] 는 호출하지 않는다.
+ * @param cropDimOuter crop 미리보기 2단계 dim 의 바깥 사각형(content px) provider — 그리기 단계에서 부른다(배율에 따라 바뀌는
+ *   viewport 여유를 품어 pinch 프레임마다 달라진다). 이미지 배치 dim 과 같은 사각형이다.
+ * @param cropRotationDrag crop 모드 회전 핸들을 끄는 동안의 표시 입력 provider — 그리기 단계에서 부른다(끄는 프레임마다 바뀐다).
+ *   끌지 않으면 null.
  * @param scaleProvider 표시 시점 viewport 배율(zoom) — draw 시점에 읽어(recomposition 없이) 선택
  *   핸들·테두리·crop chrome 의 화면 dp 규격을 역보정한다(zoom 이 몇이든 화면에서 항상 같은 크기).
  *   기본값을 두지 않는다 — 배선을 잊으면 핸들이 zoom 에 비례해 확대되는, 본 파라미터가 고치려는
@@ -108,10 +119,14 @@ fun ImageLayer(
     mediaContext: RenderMediaContext,
     imageRenderer: ImageRenderer,
     cropPreviewActive: Boolean = false,
+    cropDimOuter: () -> RectPx,
+    cropRotationDrag: () -> CropRotationDrag?,
     scaleProvider: () -> Float,
     originalBitmapEpoch: () -> Long = { 0L },
     modifier: Modifier = Modifier
 ) {
+    val cropDimStrongArgb = dimColor(DimLevel.STRONG).toArgb()
+    val cropDimLightArgb = dimColor(DimLevel.LIGHT).toArgb()
     Box(modifier = modifier.fillMaxSize()) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             // 원본 비트맵 준비 신호를 그리기 단계에서 읽는다 — 준비되면 이 Canvas 만 다시 그려 LOD 가 원본으로 바뀐다.
@@ -132,7 +147,13 @@ fun ImageLayer(
                 imageRenderer = imageRenderer,
                 cropPreviewActive = cropPreviewActive,
                 handleChrome = elementHandleChrome(this, scale, mediaContext.dpi),
-                cropChrome = elementCropChrome(this, scale)
+                cropChrome = elementCropChrome(this, scale),
+                cropDim = if (cropPreviewActive) {
+                    CropDimContent(cropDimOuter(), cropDimStrongArgb, cropDimLightArgb)
+                } else {
+                    null
+                },
+                cropRotationDrag = if (cropPreviewActive) cropRotationDrag() else null
             )
         }
     }
@@ -152,6 +173,12 @@ fun ImageLayer(
  * [android.graphics.Canvas.save]/[android.graphics.Canvas.restore] 로 보장한다.
  * [ownerPageOriginContentPx] 가 null(owner 미해결)이면 블록 자체가 진입하지 않는다(원점 fallback
  * 금지 — 1페이지 밴드 오위치 재생산 차단).
+ *
+ * crop 미리보기의 dim 바깥 사각형은 content px 로 받아 owner 원점을 빼 page-local px 로 넘긴다 — 미리보기가 owner 원점
+ * translate 블록 안에서 그려지기 때문이다.
+ *
+ * @param cropDim crop 미리보기 dim 입력(content px) — [cropPreviewActive] 일 때만 쓴다(그때 null 이면 미리보기를 그리지 않는다).
+ * @param cropRotationDrag crop 모드 회전 핸들을 끄는 동안의 표시 입력 — 끌지 않으면 null.
  */
 internal fun drawImageLayerContent(
     canvas: android.graphics.Canvas,
@@ -162,7 +189,9 @@ internal fun drawImageLayerContent(
     imageRenderer: ImageRenderer,
     cropPreviewActive: Boolean = false,
     handleChrome: ResolvedHandleChrome,
-    cropChrome: ResolvedCropChrome
+    cropChrome: ResolvedCropChrome,
+    cropDim: CropDimContent?,
+    cropRotationDrag: CropRotationDrag?
 ) {
     // 선택된 이미지의 선택 영역 테두리 + 편집 핸들 렌더링
     // bounds 4변 테두리와 리사이즈/회전 핸들을 표시합니다.
@@ -177,10 +206,25 @@ internal fun drawImageLayerContent(
         canvas.save()
         canvas.translate(ownerPageOriginContentPx.x, ownerPageOriginContentPx.y)
         if (cropPreviewActive) {
-            // crop 편집 중 — committed·resize-핸들 경로 대신 편집 전용 프리뷰를 그린다
-            // (full source + dim + crop 창 outline + crop 조정 핸들). crop 핸들은
+            // crop 모드 — committed·resize-핸들 경로 대신 편집 전용 미리보기를 그린다
+            // (두 단계 dim + 이미지 원본 전체 + crop rect outline + crop 마크 + 회전 핸들). 핸들은
             // renderCropPreview 내부에서 그리므로 resize renderHandles 는 호출하지 않는다.
-            imageRenderer.renderCropPreview(canvas, selectedImageElement, mediaContext, cropChrome)
+            if (cropDim != null) {
+                val outer = cropDim.outerContentPx
+                val dim = CropDim(
+                    outerPx = RectF(
+                        outer.left - ownerPageOriginContentPx.x,
+                        outer.top - ownerPageOriginContentPx.y,
+                        outer.right - ownerPageOriginContentPx.x,
+                        outer.bottom - ownerPageOriginContentPx.y
+                    ),
+                    strongArgb = cropDim.strongArgb,
+                    lightArgb = cropDim.lightArgb
+                )
+                imageRenderer.renderCropPreview(
+                    canvas, selectedImageElement, mediaContext, cropChrome, handleChrome, dim, cropRotationDrag
+                )
+            }
         } else {
             // ephemeral-body — ephemeral-active(조작 mode) 동안에만 본체를 ephemeral 소스로
             // 그린다. 게이팅 술어(imageEphemeralActive) 는 committed renderViewport 의 skip
@@ -194,3 +238,12 @@ internal fun drawImageLayerContent(
         canvas.restore()
     }
 }
+
+/**
+ * [drawImageLayerContent] 의 crop 미리보기 dim 입력 — 바깥 사각형이 content px 다(렌더러에 넘기기 전에 owner 원점을 뺀다).
+ *
+ * @property outerContentPx 2단계 dim 바깥 사각형(content px).
+ * @property strongArgb 2단계 dim 색(ARGB).
+ * @property lightArgb 1단계 dim 색(ARGB).
+ */
+internal data class CropDimContent(val outerContentPx: RectPx, val strongArgb: Int, val lightArgb: Int)

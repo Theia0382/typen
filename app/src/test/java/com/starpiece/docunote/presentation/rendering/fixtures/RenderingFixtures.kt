@@ -1,6 +1,7 @@
 package com.starpiece.docunote.presentation.rendering.fixtures
 
 import android.graphics.Canvas
+import com.starpiece.docunote.application.viewmodel.element.CropRotationDrag
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.ElementId
@@ -34,6 +35,7 @@ import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import com.starpiece.docunote.presentation.rendering.BackgroundRenderer
 import com.starpiece.docunote.presentation.rendering.ColorSpaceHint
+import com.starpiece.docunote.presentation.rendering.CropDim
 import com.starpiece.docunote.presentation.rendering.ImageRenderer
 import com.starpiece.docunote.presentation.rendering.PageRenderer
 import com.starpiece.docunote.presentation.rendering.PageViewport
@@ -468,7 +470,10 @@ object RenderingFixtures {
             canvas: Canvas,
             element: ImageElement,
             mediaContext: RenderMediaContext,
-            cropChrome: ResolvedCropChrome
+            cropChrome: ResolvedCropChrome,
+            handleChrome: ResolvedHandleChrome,
+            dim: CropDim,
+            rotationDrag: CropRotationDrag?
         ) {
             // no-op for testing
         }

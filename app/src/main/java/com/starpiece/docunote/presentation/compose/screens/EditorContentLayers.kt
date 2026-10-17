@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
@@ -24,6 +23,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.zIndex
 import androidx.tracing.trace
+import com.starpiece.docunote.application.viewmodel.element.CropRotationDrag
 import com.starpiece.docunote.domain.common.tracing.TraceSectionNames
 import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
 import com.starpiece.docunote.application.viewmodel.ImageViewModel
@@ -47,7 +47,6 @@ import com.starpiece.docunote.domain.layout.model.SelectionFragment
 import com.starpiece.docunote.presentation.compose.screens.layers.ImageLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.ImagePlacementDimLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.ImagePlacementGhostLayer
-import com.starpiece.docunote.presentation.compose.screens.layers.PLACEMENT_DIM_ALPHA
 import com.starpiece.docunote.presentation.compose.screens.layers.PageChromeLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.ShapeLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.ComposingUnderlineLayer
@@ -58,6 +57,8 @@ import com.starpiece.docunote.presentation.compose.screens.layers.RevealHighligh
 import com.starpiece.docunote.presentation.compose.screens.layers.RevealHighlightLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.SelectionHandleLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.SelectionLayer
+import com.starpiece.docunote.presentation.compose.theme.DimLevel
+import com.starpiece.docunote.presentation.compose.theme.dimColor
 import com.starpiece.docunote.presentation.compose.util.drawInvalidationIsolation
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.ImageRenderer
@@ -600,7 +601,9 @@ internal fun EditorContentLayers(
         // ============================================================================
         // imageEphemeralActive / mediaContext 는 상위 스코프에서 산출(게이팅 SSoT) — 동일 ephemeralActive
         //   값을 본체 skip([renderViewport])과 ephemeral-body(본 Layer)가 단일 참조한다. 선택 이미지 값은
-        //   provider 로 넘겨 레이어가 그리기 단계에서 읽는다.
+        //   provider 로 넘겨 레이어가 그리기 단계에서 읽는다. crop 모드 회전 핸들 끌기 표시 입력도 끄는 프레임마다 바뀌므로
+        //   State 로 수집해 provider 로 넘긴다(이 본문은 그 값을 읽지 않는다).
+        val cropRotationDragState: State<CropRotationDrag?> = imageViewModel.cropRotationDrag.collectAsState()
         ImageLayer(
             selectedImageElement = { selectedImageElementState.value },
             imageEphemeralActive = imageEphemeralActive,
@@ -608,6 +611,10 @@ internal fun EditorContentLayers(
             mediaContext = mediaContext,
             imageRenderer = imageRenderer,
             cropPreviewActive = imageCropPreviewActive,
+            cropDimOuter = {
+                editorDimOuter(visibleSizeState.value, cumulativeContentWidthPx, cumulativeContentHeightPx)
+            },
+            cropRotationDrag = { cropRotationDragState.value },
             scaleProvider = { transformState().scale },
             originalBitmapEpoch = { originalBitmapEpoch.value },
             modifier = Modifier
@@ -628,16 +635,10 @@ internal fun EditorContentLayers(
             ImagePlacementDimLayer(
                 // 배율에 따라 바뀌는 visibleW · visibleH 를 dim 레이어가 그리기 단계에서 읽는다
                 outer = {
-                    val (visibleWidthPx, visibleHeightPx) = visibleSizeState.value
-                    RectPx(
-                        left = -visibleWidthPx,
-                        top = -visibleHeightPx,
-                        right = cumulativeContentWidthPx + visibleWidthPx,
-                        bottom = cumulativeContentHeightPx + visibleHeightPx
-                    )
+                    editorDimOuter(visibleSizeState.value, cumulativeContentWidthPx, cumulativeContentHeightPx)
                 },
                 holes = visiblePageRects,
-                color = MaterialTheme.colorScheme.scrim.copy(alpha = PLACEMENT_DIM_ALPHA),
+                color = dimColor(DimLevel.LIGHT),
                 modifier = Modifier
                     .fillMaxSize()
                     .zIndex(2.71f)
@@ -685,4 +686,29 @@ internal fun EditorContentLayers(
         )
         } // end content-anchored sub-Box (자식 시각 Layer 좌표 정합 영역)
     }
+}
+
+/**
+ * 편집 화면 dim 의 바깥 사각형(content px) — 문서 누적 치수에 가시 치수만큼 사방 여유를 더한다. 어떤 pan 위치 · 배율에서도
+ * 보이는 영역 전체를 덮는다. 이미지 배치 dim 과 crop 미리보기 2단계 dim 이 같이 쓴다.
+ *
+ * 노드 크기가 아니라 문서 누적 치수에서 잡는다 — 콘텐츠 노드 치수는 치수 예산으로 절사될 수 있어 노드 크기로 잡으면 긴 문서의
+ * 주축 끝 쪽이 dim 되지 않는다.
+ *
+ * @param visibleSize 가시 영역 content 치수(가로, 세로) — [TransformState.visibleSize].
+ * @param cumulativeContentWidthPx 문서 누적 폭(content px).
+ * @param cumulativeContentHeightPx 문서 누적 높이(content px).
+ */
+private fun editorDimOuter(
+    visibleSize: Pair<Float, Float>,
+    cumulativeContentWidthPx: Float,
+    cumulativeContentHeightPx: Float
+): RectPx {
+    val (visibleWidthPx, visibleHeightPx) = visibleSize
+    return RectPx(
+        left = -visibleWidthPx,
+        top = -visibleHeightPx,
+        right = cumulativeContentWidthPx + visibleWidthPx,
+        bottom = cumulativeContentHeightPx + visibleHeightPx
+    )
 }

@@ -25,6 +25,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.starpiece.docunote.presentation.rendering.fixtures.CropPreviewInputs
 import com.starpiece.docunote.testMedia
 import com.starpiece.docunote.testImage
 import com.starpiece.docunote.TestBodies
@@ -64,7 +65,7 @@ class ImageCropMultiSessionNoDriftTest : BaseTest() {
     private val dpi = 160f
 
     /** 본 파일의 오라클(다중 세션 무드리프트)과 무관한 임의 crop chrome 리터럴 — 신설 필수 인자 배선만 확인. */
-    private val cropChrome = ResolvedCropChrome(outlineStrokeWidthPx = 1.5f, markLengthPx = 16f, markThicknessPx = 3f)
+    private val cropChrome = ResolvedCropChrome(outlineStrokeWidthPx = 1.5f, markLengthPx = 16f, markThicknessPx = 3f, markBackdropRadiusPx = 14f)
 
     /** 비-항등 선형부 — legacy scale≠1 × θ≠0 (삼중결합 R7). */
     private val transform0 = ElementTransform(rotation = 30f, scaleX = 1.3f, scaleY = 0.7f)
@@ -75,11 +76,11 @@ class ImageCropMultiSessionNoDriftTest : BaseTest() {
     private val crop0 = ImageCrop(0.1f, 0.1f, 0.6f, 0.6f)
     private val bounds0 = RectEMU(91_440L, 91_440L, 548_640L, 548_640L)
 
-    /** 세션 1 crop drag 종착 — bounds px (16,16,64,64), 중심 (40,40). uncrop → F. */
+    /** 세션 1 crop drag 종착 — bounds px (16,16,64,64), 중심 (40,40). source rect → F. */
     private val crop1 = ImageCrop(0.1f, 0.1f, 0.4f, 0.4f)
     private val bounds1 = RectEMU(91_440L, 91_440L, 365_760L, 365_760L)
 
-    /** 세션 2 crop drag 종착 — bounds px (48,48,80,80), 중심 (64,64). uncrop → F. */
+    /** 세션 2 crop drag 종착 — bounds px (48,48,80,80), 중심 (64,64). source rect → F. */
     private val crop2 = ImageCrop(0.3f, 0.3f, 0.5f, 0.5f)
     private val bounds2 = RectEMU(274_320L, 274_320L, 457_200L, 457_200L)
 
@@ -159,7 +160,7 @@ class ImageCropMultiSessionNoDriftTest : BaseTest() {
     }
 
     private fun previewBody(el: ImageElement): FloatArray {
-        val ctm = capture { c -> renderer().renderCropPreview(c, el, mediaContext(), cropChrome) }
+        val ctm = capture { c -> renderer().renderCropPreview(c, el, mediaContext(), cropChrome, CropPreviewInputs.handleChrome(), CropPreviewInputs.dim(), null) }
         return fCornersPixel.copyOf().also { ctm.toMatrix().mapPoints(it) }
     }
 
@@ -178,7 +179,7 @@ class ImageCropMultiSessionNoDriftTest : BaseTest() {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // 픽스처 pre-condition — 세 (bounds, crop) 가 production uncrop 으로 동일 full-source frame F 를 낳음
+    // 픽스처 pre-condition — 세 (bounds, crop) 가 production sourcePlacement 로 동일 source rect F 를 낳음
     // ─────────────────────────────────────────────────────────────────────────
 
     @Test
@@ -186,7 +187,11 @@ class ImageCropMultiSessionNoDriftTest : BaseTest() {
         val expectedF = RectEMU(0L, 0L, 914_400L, 914_400L)
         val pairs = listOf(bounds0 to crop0, bounds1 to crop1, bounds2 to crop2)
         for ((b, cr) in pairs) {
-            val f = ImageCropGeometry.uncrop(b, cr)
+            val s = ImageCropGeometry.sourcePlacement(b, cr)
+            val f = RectEMU(
+                s.origin.x.toLong(), s.origin.y.toLong(),
+                (s.origin.x + s.xAxis.x).toLong(), (s.origin.y + s.yAxis.y).toLong()
+            )
             assertTrue("F.left≈0 actual=${f.left}", kotlin.math.abs(f.left - expectedF.left) <= 4L)
             assertTrue("F.top≈0 actual=${f.top}", kotlin.math.abs(f.top - expectedF.top) <= 4L)
             assertTrue("F.right≈914400 actual=${f.right}", kotlin.math.abs(f.right - expectedF.right) <= 4L)

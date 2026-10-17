@@ -24,6 +24,7 @@ import com.starpiece.docunote.application.viewmodel.ImageViewModel
 import com.starpiece.docunote.application.viewmodel.PendingImagePlacement
 import com.starpiece.docunote.application.viewmodel.PlacementGhost
 import com.starpiece.docunote.application.viewmodel.ShapeViewModel
+import com.starpiece.docunote.application.viewmodel.element.CropRotationDrag
 import com.starpiece.docunote.application.viewmodel.element.ElementTransformMode
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ElementId
@@ -49,7 +50,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowTrace
 
 /**
- * 프레임마다 새 값이 나오는 element 쪽 상태(선택 element 드래그 · 도형 그리기 미리보기 · 펜 획 점 · 이미지 배치 고스트)가
+ * 프레임마다 새 값이 나오는 element 쪽 상태(선택 element 드래그 · 도형 그리기 미리보기 · 펜 획 점 · 이미지 배치 고스트 · 자르기 모드 회전 핸들 끌기)가
  * 편집 화면 루트 · 본문(`EditorScreenBody`) · 콘텐츠 캔버스와 그 안의 콘텐츠 레이어 스코프(`EditorContentLayers` — 자기 재구성
  * 구간을 따로 남긴다)를 다시 구성하지 않는다.
  *
@@ -243,6 +244,57 @@ class EditorElementRecompositionScopeGuardTest : BaseTest() {
             .that(afterWindow - afterFirst).isEqualTo(0)
         assertWithMessage("창 안 콘텐츠 레이어 구간 증가 — 고스트를 끄는 프레임이 콘텐츠 레이어를 다시 구성했다")
             .that(layersAfterWindow - layersAfterFirst).isEqualTo(0)
+    }
+
+    @Test
+    @Config(qualifiers = "mdpi")
+    fun `자르기 모드 회전 핸들을 끄는 프레임은 콘텐츠 캔버스를 다시 구성하지 않는다`() {
+        val document = Document.createEmpty()
+        val pageId = document.pages.first().id
+        val image = testImage(
+            id = ElementId.generate(),
+            bounds = RectEMU(100_000L, 100_000L, 1_014_400L, 1_014_400L),
+            zOrder = StackingTier.GRAPHICS.zOrder,
+            media = testMedia("media/crop-rotate-guard.png"),
+            mimeType = "image/png"
+        )
+        val mode = MutableStateFlow(ElementTransformMode.CROPPING)
+        val drag = MutableStateFlow<CropRotationDrag?>(null)
+        val imageViewModel = mockk<ImageViewModel>(relaxed = true) {
+            every { imageMode } returns mode
+            every { selectedImageElement } returns MutableStateFlow(image)
+            every { imageEphemeralOwnerPageId } returns MutableStateFlow<PageId?>(pageId)
+            every { pendingPlacement } returns MutableStateFlow(null)
+            every { placementGhost } returns MutableStateFlow(null)
+            every { cropRotationDrag } returns drag
+        }
+        hostCanvas(document, imageViewModel)
+
+        val windowStart = canvasCount()
+        val layersWindowStart = contentLayersCount()
+        val emitted = mutableListOf<CropRotationDrag>()
+        for (step in 1..K) {
+            val next = CropRotationDrag(grabHalfHeightEmu = 457_200L, deltaDegrees = step * 7.0)
+            drag.value = next
+            emitted += next
+            composeTestRule.waitForIdle()
+        }
+        val afterWindow = canvasCount()
+        val layersAfterWindow = contentLayersCount()
+
+        // 창 밖 대조 — mode 전이(자르기 끝)는 캔버스를 다시 구성한다(계수기가 이 조립에서 센다).
+        drag.value = null
+        mode.value = ElementTransformMode.SELECTED
+        composeTestRule.waitForIdle()
+        val afterModeChange = canvasCount()
+
+        assertWithMessage("대조 — 창 안에서 회전 끌기 표시 입력이 $K 번 바뀌지 않았다").that(emitted.distinct()).hasSize(K)
+        assertWithMessage("대조 — mode 전이에 캔버스 구간이 늘지 않았다(계수기가 이 조립에서 세지 않는다)")
+            .that(afterModeChange - afterWindow).isAtLeast(1)
+        assertWithMessage("창 안 캔버스 구간 증가 — 회전 핸들을 끄는 프레임이 콘텐츠 캔버스를 다시 구성했다")
+            .that(afterWindow - windowStart).isEqualTo(0)
+        assertWithMessage("창 안 콘텐츠 레이어 구간 증가 — 회전 핸들을 끄는 프레임이 콘텐츠 레이어를 다시 구성했다")
+            .that(layersAfterWindow - layersWindowStart).isEqualTo(0)
     }
 
     // ==================== 측정 창 ====================

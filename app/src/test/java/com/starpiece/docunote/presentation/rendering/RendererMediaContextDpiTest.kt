@@ -14,6 +14,7 @@ import com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRend
 import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
 import com.starpiece.docunote.presentation.image.cache.ScreenOriginal
 import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
+import com.starpiece.docunote.presentation.rendering.fixtures.CropPreviewInputs
 import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
 import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImplTestSupport
 import com.starpiece.docunote.testImage
@@ -105,12 +106,12 @@ class RendererMediaContextDpiTest : BaseTest() {
     fun `image renderer crop preview converts with the media context dpi of each render`() {
         val renderer = ImageRendererImpl(undecodableCache())
         val image = probeImage()
-        val cropChrome = ResolvedCropChrome(outlineStrokeWidthPx = 1.5f, markLengthPx = 16f, markThicknessPx = 3f)
+        val cropChrome = ResolvedCropChrome(outlineStrokeWidthPx = 1.5f, markLengthPx = 16f, markThicknessPx = 3f, markBackdropRadiusPx = 14f)
 
         val first = mockk<Canvas>(relaxed = true)
-        renderer.renderCropPreview(first, image, mediaContext(160f), cropChrome)
+        renderer.renderCropPreview(first, image, mediaContext(160f), cropChrome, CropPreviewInputs.handleChrome(), CropPreviewInputs.dim(), null)
         val second = mockk<Canvas>(relaxed = true)
-        renderer.renderCropPreview(second, image, mediaContext(320f), cropChrome)
+        renderer.renderCropPreview(second, image, mediaContext(320f), cropChrome, CropPreviewInputs.handleChrome(), CropPreviewInputs.dim(), null)
 
         verify(exactly = 1) { first.drawRect(0f, 0f, 160f, 160f, any()) }
         verify(exactly = 1) { second.drawRect(0f, 0f, 320f, 320f, any()) }

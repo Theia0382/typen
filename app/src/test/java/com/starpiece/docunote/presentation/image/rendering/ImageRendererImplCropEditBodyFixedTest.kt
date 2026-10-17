@@ -25,6 +25,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.starpiece.docunote.presentation.rendering.fixtures.CropPreviewInputs
 import com.starpiece.docunote.testMedia
 import com.starpiece.docunote.testImage
 import com.starpiece.docunote.TestBodies
@@ -76,13 +77,13 @@ import com.starpiece.docunote.TestBodies
  *
  * - dpi = 160 → 914,400 EMU = 1 inch = 160 px.
  * - full-source frame F = RectEMU(0, 0, 914_400, 914_400) → pixel (0, 0, 160, 160). 세 프레임 모두
- *   `uncrop(bounds, crop)` == F (pre-condition 테스트로 실측) — F 세션-불변 모사.
+ *   `sourcePlacement(bounds, crop)` 의 사각형 == F (pre-condition 테스트로 실측) — F 세션-불변 모사.
  * - 선형부 transform = rotation 30°, scaleX 1.3, scaleY 0.7. base(Frame A) offset₀ = 0.
  * - 3 프레임 crop 창(F 안 부분영역, 이동) + baked δ:
  *   * Frame A(base): crop=(0.1,0.1,0.6,0.6) → bounds pixel (16,16,96,96), 중심 (56,56), offset 0.
  *   * Frame B: crop=(0.1,0.1,0.4,0.4) → bounds pixel (16,16,64,64), 중심 (40,40), offset δ_B (baked).
  *   * Frame C: crop=(0.3,0.3,0.6,0.6) → bounds pixel (48,48,96,96), 중심 (72,72), offset δ_C (baked).
- *   세 crop 창은 모두 `uncrop` 이 F=(0,0,914_400,914_400) 를 낳도록 손계산 배치 → F 불변, 창만 이동.
+ *   세 crop rect 는 모두 source rect 가 F=(0,0,914_400,914_400) 가 되도록 손계산 배치 → F 불변, 창만 이동.
  *
  * # 회귀 검출 계약 (AC2 제약1)
  *
@@ -98,7 +99,7 @@ class ImageRendererImplCropEditBodyFixedTest : BaseTest() {
     private val dpi = 160f
 
     /** 본 파일의 오라클(본체 정지)과 무관한 임의 crop chrome 리터럴 — 신설 필수 인자 배선만 확인. */
-    private val cropChrome = ResolvedCropChrome(outlineStrokeWidthPx = 1.5f, markLengthPx = 16f, markThicknessPx = 3f)
+    private val cropChrome = ResolvedCropChrome(outlineStrokeWidthPx = 1.5f, markLengthPx = 16f, markThicknessPx = 3f, markBackdropRadiusPx = 14f)
 
     /** 비-항등 선형부 (scale≠1 + rot≠0) — 버그 X 재현 전제. offset 은 프레임별 baked δ 로 주입. */
     private val rotationDeg = 30f
@@ -177,8 +178,8 @@ class ImageRendererImplCropEditBodyFixedTest : BaseTest() {
 
     // ─────────────────────────────────────────────────────────────────────────
     // 3 crop-drag 프레임 — F 세션-불변, crop 창(핸들) 이동. (bounds, crop) 독립 손계산 리터럴.
-    //   각 (bounds, crop) 는 uncrop → F=(0,0,914_400,914_400) 를 낳음(손계산: cw/ch, fullW/fullH,
-    //   fullLeft/fullTop). 아래 pre-condition 테스트가 production uncrop 으로 이를 실측 검증한다.
+    //   각 (bounds, crop) 는 source rect → F=(0,0,914_400,914_400) 를 낳음(손계산: cw/ch, fullW/fullH,
+    //   fullLeft/fullTop). 아래 pre-condition 테스트가 production sourcePlacement 로 이를 실측 검증한다.
     // ─────────────────────────────────────────────────────────────────────────
 
     private val frameA = element(
@@ -227,7 +228,7 @@ class ImageRendererImplCropEditBodyFixedTest : BaseTest() {
         every { canvas.scale(any(), any(), any(), any()) } answers {
             cap.scaleX = firstArg(); cap.scaleY = secondArg(); cap.scalePx = arg(2); cap.scalePy = arg(3)
         }
-        rendererWithBitmap(bitmap()).renderCropPreview(canvas, el, mediaContext(), cropChrome)
+        rendererWithBitmap(bitmap()).renderCropPreview(canvas, el, mediaContext(), cropChrome, CropPreviewInputs.handleChrome(), CropPreviewInputs.dim(), null)
         return cap
     }
 
@@ -260,14 +261,18 @@ class ImageRendererImplCropEditBodyFixedTest : BaseTest() {
     private val tol = 0.05f
 
     // ─────────────────────────────────────────────────────────────────────────
-    // 픽스처 pre-condition — 세 프레임 (bounds, crop) 가 production uncrop 으로 동일 F 를 낳음(F 세션-불변)
+    // 픽스처 pre-condition — 세 프레임 (bounds, crop) 가 production sourcePlacement 로 동일 F 를 낳음(F 세션-불변)
     // ─────────────────────────────────────────────────────────────────────────
 
     @Test
-    fun `pre-condition — 세 crop-drag 프레임이 production uncrop 으로 동일 full-source frame F 를 낳는다`() {
+    fun `pre-condition — 세 crop-drag 프레임이 production sourcePlacement 로 동일 source rect F 를 낳는다`() {
         val expectedF = RectEMU(0L, 0L, 914_400L, 914_400L)
         for (el in listOf(frameA, frameB, frameC)) {
-            val f = ImageCropGeometry.uncrop(el.bounds, el.style.crop)
+            val s = ImageCropGeometry.sourcePlacement(el.bounds, el.style.crop)
+            val f = RectEMU(
+                s.origin.x.toLong(), s.origin.y.toLong(),
+                (s.origin.x + s.xAxis.x).toLong(), (s.origin.y + s.yAxis.y).toLong()
+            )
             // EMU round 오차 ≤ 몇 EMU(dpi=160 에서 1 EMU ≈ 0.000175 px) → pixel tol 무해.
             assertNear("F.left", expectedF.left, f.left, 4L)
             assertNear("F.top", expectedF.top, f.top, 4L)

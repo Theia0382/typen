@@ -68,7 +68,7 @@ data class ImageStyle(
  * 꼭짓점은 crop rect 의 TL · TR · BL 에 대응하므로 방향을 담는다 — source 가 180° 돌면 `left = 1 · right = 0` 이다.
  *
  * 의미 계약(덮임 — source rect 가 crop rect 를 다 덮는다): 네 꼭짓점이 모두 `[0, 1]²` 안이고(경계 밖으로
- * [CONTRACT_TOLERANCE] 이내는 안으로 본다 — 저장하지 않고 `TR + BL − TL` 로 셈하는 BR 에 남는 반올림 잡음), 두 변
+ * [contractTolerance] 이내는 안으로 본다 — 저장하지 않고 `TR + BL − TL` 로 셈하는 BR 에 남는 반올림 잡음), 두 변
  * 벡터(TR − TL · BL − TL)의 길이가 0 이 아니며 넓이(외적)가 0 이 아니고, 값이 모두 유한하다.
  *
  * **init 은 계약을 검증하지 않습니다 (non-throwing)**. 계약 범위 밖 malformed 값도 그대로
@@ -94,12 +94,27 @@ data class ImageCrop(
     val bottomLeftDx: Float = 0f
 ) {
     companion object {
-        /**
-         * 꼭짓점 덮임 계약의 허용 오차(source 분율). 기운 crop 의 꼭짓점 셋은 생산자가 경계로 붙여 저장하지만 BR 은
-         * `TR + BL − TL` 로 셈하므로, crop rect 를 정수 EMU 로 반올림한 1 EMU 미만의 차가 source 분율로 남는다 — 크기는
-         * 그 차를 source 변 길이로 나눈 값이라(1 인치 이미지면 1e-6 미만) 이 허용 오차는 source 변이 약 100,000 EMU(2.8 mm)
-         * 이상일 때 그 잡음을 덮는다. 그보다 작은 source 에서는 잡음이 이 값을 넘어 advisory 가 보고할 수 있다.
-         */
+        /** 꼭짓점 덮임 계약 허용 오차의 고정 몫(source 분율) — Float 반올림 잡음. */
         const val CONTRACT_TOLERANCE: Float = 1e-5f
+
+        /**
+         * 꼭짓점 덮임 계약 허용 오차의 EMU 몫 — crop rect 를 정수 EMU 로 반올림한 차(꼭짓점마다 1 EMU 미만, 대각 방향이면 √2
+         * 미만)를 덮는 길이.
+         */
+        const val CONTRACT_TOLERANCE_EMU: Double = 2.0
+
+        /**
+         * crop rect 크기 [cropRectWidthEmu] × [cropRectHeightEmu] 인 crop 의 꼭짓점 덮임 허용 오차(source 분율).
+         *
+         * 기운 crop 의 꼭짓점 셋은 생산자가 경계로 붙여 저장하지만 BR 은 `TR + BL − TL` 로 셈하므로, crop rect 를 정수 EMU 로
+         * 반올림한 차가 source 분율로 남는다 — 크기는 그 차를 source 변 길이로 나눈 값이다. source 는 crop rect 를 덮으므로
+         * source 의 짧은 변은 crop rect 의 짧은 변보다 짧지 않다 — 그래서 `CONTRACT_TOLERANCE_EMU ÷ crop rect 짧은 변` 이 이미지
+         * 크기와 무관하게 그 잡음을 덮는다(1 인치 crop rect 면 약 2.2e-6). 크기가 0 이하면(퇴화) 고정 몫만 쓴다.
+         */
+        fun contractTolerance(cropRectWidthEmu: Long, cropRectHeightEmu: Long): Float {
+            val shortSide = minOf(cropRectWidthEmu, cropRectHeightEmu)
+            if (shortSide <= 0L) return CONTRACT_TOLERANCE
+            return (CONTRACT_TOLERANCE + CONTRACT_TOLERANCE_EMU / shortSide).toFloat()
+        }
     }
 }

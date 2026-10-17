@@ -6,7 +6,6 @@ import com.starpiece.docunote.domain.layout.HalfPlane
 import com.starpiece.docunote.domain.layout.Vec2
 import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.layout.model.RectEMU
-import kotlin.math.roundToLong
 
 /**
  * 이미지 crop geometry 산식의 단일 권위(SSoT) — 순수 Kotlin (Android 무의존).
@@ -44,45 +43,6 @@ object ImageCropGeometry {
      */
     const val FOLD_EPSILON: Float = 1e-4f
 
-    /**
-     * full-source frame(F) 역산(uncrop) — committed `bounds` 와 crop 분율로부터 소스 전체가 놓일
-     * 가상 프레임을 도출합니다.
-     *
-     * crop 이 적용된 element 를 재편집할 때 committed `bounds` 는 이미 잘린 부분영역(더 작음)이므로,
-     * 프리뷰가 full source 를 표시하려면 소스 전체 프레임 F 를 역산해야 합니다.
-     *
-     * `crop == null`(무-crop)이면 bounds 자체가 full frame 이므로 그대로 반환합니다.
-     *
-     * malformed crop(음수 / >1 / 역순 / 과소 폭)도 [0,1] clamp + 순서 보정 + [MIN_CROP_FRACTION]
-     * 하한으로 방어 흡수하여 예외 없이 유한 F 를 산출합니다.
-     *
-     * @param bounds committed page-local EMU 경계 (crop window).
-     * @param crop image-local 정규화 분율. null = 무-crop.
-     * @return full-source frame F (EMU). 계약 만족 crop 에는 clamp 가 no-op 이라 정상 F.
-     */
-    fun uncrop(bounds: RectEMU, crop: ImageCrop?): RectEMU {
-        if (crop == null) return bounds
-        // 방어 정규화: loose-decode malformed crop(음수 / >1 / 역순 / 과소 폭)도 non-throw 로
-        // 흡수한다. 편집 진입 시 committed crop 이 계약 범위 밖일 수 있으므로 [0,1] clamp + 순서 보정
-        // 후 소스 폭/높이를 [MIN_CROP_FRACTION] 하한으로 clamp 한다. 이로써 F.width 는 항상
-        // bounds.width / MIN_CROP_FRACTION 이하 → adjustCropRect 의 minW <= base.width 불변식이
-        // 성립해 coerceIn(min>max) 크래시를 원천 차단한다. 계약을 만족하는 정상 crop 에는 모든 clamp
-        // 가 no-op 이라 F 산출이 불변이다(정상 경로 무회귀).
-        val l = crop.left.coerceIn(0f, 1f)
-        val t = crop.top.coerceIn(0f, 1f)
-        val r = crop.right.coerceIn(0f, 1f)
-        val b = crop.bottom.coerceIn(0f, 1f)
-        val nl = minOf(l, r)
-        val nt = minOf(t, b)
-        val cw = (maxOf(l, r) - nl).coerceAtLeast(MIN_CROP_FRACTION)
-        val ch = (maxOf(t, b) - nt).coerceAtLeast(MIN_CROP_FRACTION)
-        val fullW = (bounds.width.toDouble() / cw).roundToLong()
-        val fullH = (bounds.height.toDouble() / ch).roundToLong()
-        val fullLeft = bounds.left - (nl.toDouble() * fullW).roundToLong()
-        val fullTop = bounds.top - (nt.toDouble() * fullH).roundToLong()
-        return RectEMU(fullLeft, fullTop, fullLeft + fullW, fullTop + fullH)
-    }
-
     // ==================== source 배치 산식 (crop 평행사변형 — ImageCrop 의 4.0 표현) ====================
     //
     // crop rect = element 로컬(element transform 적용 전) 축 정렬 사각형 `bounds`. source rect = 이미지 원본 전체가 놓인
@@ -94,7 +54,7 @@ object ImageCropGeometry {
      * crop rect [bounds] 와 [crop] 으로부터 source rect 의 element 로컬 배치를 구한다.
      *
      * crop rect 의 TL · TR · BL 이 [crop] 의 TL · TR · BL 분율에 대응하는 affine 의 역에서 얻는다. `crop == null` 이면
-     * source 가 crop rect 그대로(축 정렬 배치)다. 두 오프셋이 0 이면 [uncrop] 의 사각형과 같은 배치다.
+     * source 가 crop rect 그대로(축 정렬 배치)다. 두 오프셋이 0 이면 축 정렬 사각형 배치다.
      *
      * [crop] 의 두 변이 퇴화(넓이 0)이거나 값이 유한하지 않으면 non-throw 로 crop 없는 배치를 돌려준다 — 계약 밖 값이 로드돼
      * 들어와도 산식이 무한값을 퍼뜨리지 않게.

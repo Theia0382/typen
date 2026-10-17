@@ -363,7 +363,7 @@ class ElementRebuilderTest : BaseTest() {
         // F 중심과 상이해야 어느 pivot 이 적용됐는지 화면점으로 판별할 수 있다(항등/정중앙 crop 은
         // 두 pivot 이 동일해 false-green).
         // bounds = (200,200)-(600,600), 중심 (400,400).
-        // crop = (0.2,0.2,0.6,0.6) → cw=ch=0.4. F = uncrop:
+        // crop = (0.2,0.2,0.6,0.6) → cw=ch=0.4. F = source rect:
         //   fullW = 400/0.4 = 1000, fullH = 1000. fullLeft = 200 - 0.2*1000 = 0, fullTop = 0.
         //   F = (0,0,1000,1000), F 중심 (500,500). → bounds 중심(400,400) ≠ F 중심(500,500).
         val bounds = RectEMU(200, 200, 600, 600)
