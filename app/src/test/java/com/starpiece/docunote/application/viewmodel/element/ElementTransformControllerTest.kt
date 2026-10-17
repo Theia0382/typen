@@ -345,19 +345,19 @@ class ElementTransformControllerTest : BaseTest() {
     fun `rotate — 목표 근처는 목표에 붙고 허용각 경계는 붙는 쪽이다`() = runTest {
         val controller = grabbedAt37(backgroundScope)
 
-        // 37 + 50 = 87 → 90 · 37 + 60.9 = 97.9 → 90 · 37 + 61 = 98(경계) → 90
+        // 37 + 50 = 87 → 90 · 37 + 57.9 = 94.9 → 90 · 37 + 58 = 95(경계) → 90
         assertEquals(90f, controller.rotate(50.0, true))
         assertEquals(90f, controller.selectedElement.value!!.transform.rotation)
-        assertEquals(90f, controller.rotate(60.9, true))
-        assertEquals(90f, controller.rotate(61.0, true))
+        assertEquals(90f, controller.rotate(57.9, true))
+        assertEquals(90f, controller.rotate(58.0, true))
     }
 
     @Test
     fun `rotate — 허용각 밖은 포인터를 그대로 따른다`() = runTest {
         val controller = grabbedAt37(backgroundScope)
 
-        // 37 + 61.1 = 98.1 · 37 + 62 = 99
-        assertEquals(98.1f, controller.rotate(61.1, true)!!, 1e-4f)
+        // 37 + 58.1 = 95.1 · 37 + 62 = 99
+        assertEquals(95.1f, controller.rotate(58.1, true)!!, 1e-4f)
         assertEquals(99f, controller.rotate(62.0, true))
         assertEquals(99f, controller.selectedElement.value!!.transform.rotation)
     }

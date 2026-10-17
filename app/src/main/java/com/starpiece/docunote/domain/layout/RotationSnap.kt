@@ -22,7 +22,7 @@ object RotationSnap {
     const val STEP_DEGREES: Double = 90.0
 
     /** 목표와의 차가 이 값(도) 이하이면 목표에 붙는다(경계 포함). */
-    const val TOLERANCE_DEGREES: Double = 8.0
+    const val TOLERANCE_DEGREES: Double = 5.0
 
     /**
      * 저장 회전 [rotationDegrees] 에 고유 축 [baseAxisDegrees] 를 더한 화면상 각도가 가까운 목표와 허용각 이하로

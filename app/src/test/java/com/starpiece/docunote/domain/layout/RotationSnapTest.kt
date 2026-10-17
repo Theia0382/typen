@@ -4,9 +4,9 @@ import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
 /**
- * [RotationSnap] — 90° 배수 목표 · 허용각 8°(경계 포함) 자석형 스냅과 [0, 360) 정규화.
+ * [RotationSnap] — 90° 배수 목표 · 허용각 5°(경계 포함) 자석형 스냅과 [0, 360) 정규화.
  *
- * 기대값은 모두 수기 리터럴이다(목표 간격 90 · 허용각 8 을 손으로 적용한 값). 목표 0° 에 붙은 결과는 `−0.0` 일 수
+ * 기대값은 모두 수기 리터럴이다(목표 간격 90 · 허용각 5 를 손으로 적용한 값). 목표 0° 에 붙은 결과는 `−0.0` 일 수
  * 있어 허용 오차 비교로 단언한다 — `isEqualTo(0.0)` 는 `Double.equals` 라 `−0.0` 을 다르게 본다.
  */
 class RotationSnapTest {
@@ -20,14 +20,14 @@ class RotationSnapTest {
 
     @Test
     fun `tolerance boundary is inclusive on both sides`() {
-        assertThat(RotationSnap.snappedRotation(82.0, 0.0)).isEqualTo(90.0)
-        assertThat(RotationSnap.snappedRotation(98.0, 0.0)).isEqualTo(90.0)
+        assertThat(RotationSnap.snappedRotation(85.0, 0.0)).isEqualTo(90.0)
+        assertThat(RotationSnap.snappedRotation(95.0, 0.0)).isEqualTo(90.0)
     }
 
     @Test
     fun `just outside the tolerance follows the input unchanged`() {
-        assertThat(RotationSnap.snappedRotation(81.99, 0.0)).isEqualTo(81.99)
-        assertThat(RotationSnap.snappedRotation(98.01, 0.0)).isEqualTo(98.01)
+        assertThat(RotationSnap.snappedRotation(84.99, 0.0)).isEqualTo(84.99)
+        assertThat(RotationSnap.snappedRotation(95.01, 0.0)).isEqualTo(95.01)
     }
 
     @Test
