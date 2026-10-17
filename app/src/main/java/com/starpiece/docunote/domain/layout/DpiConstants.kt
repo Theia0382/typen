@@ -6,10 +6,9 @@ package com.starpiece.docunote.domain.layout
  * Android `DisplayMetrics` 정의 (`density × 160 = densityDpi`) 의 등식을
  * 코드베이스 전체에서 통합한 SSoT (Single Source of Truth) 입니다.
  *
- * # 도입 배경
+ * # 목적
  *
- * `screenDensity * 160f` 또는 `density * 160f` 등식이 코드베이스 9 곳에 분산
- * 하드코딩되어 있던 것을 단일 함수로 통합하여:
+ * `density × 160` 등식을 [densityToDpi] 한 함수에 두어:
  * - 등식 변경 시 1 곳만 수정 (DRY)
  * - 함수 시그니처로 의도 명시 (density → dpi 변환)
  * - 단위 혼용 버그 같은 패턴 컴파일 타임 검출 가능

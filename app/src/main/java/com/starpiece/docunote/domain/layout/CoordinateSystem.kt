@@ -103,8 +103,8 @@ object CoordinateSystem {
     /**
      * 기본 DPI (Android `mdpi` bucket 기준값)
      *
-     * Android `DisplayMetrics.DENSITY_MEDIUM` (= 160) 을 Float 로 표현한 값. 화면 래스터 DPI 등식
-     * (`density × 160`)의 기준값이며, [DpiConstants.DEFAULT_DENSITY_DPI] 가 이 값을 그대로 재export 한다.
+     * Android `DisplayMetrics.DENSITY_MEDIUM` (= 160) 을 Float 로 표현한 mdpi DPI 값의 정의다. 화면 래스터 DPI 등식
+     * (`density × 160`)은 이 값을 [DpiConstants.DEFAULT_DENSITY_DPI] 라는 이름으로 재export 해 쓴다.
      * 환산 함수의 기본 인자가 아니다 — [pixelToEMU] · [emuToPixel] · [pointToPixel] 은 dpi 를 항상 명시적으로 받는다.
      *
      * # DpiConstants 와의 관계
