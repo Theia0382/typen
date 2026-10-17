@@ -956,7 +956,7 @@ PSNR / SSIM 기반 픽셀 차이 정량화는 도입하지 않습니다 (1층 �
 
 ### 8.1 변환 공식 (EMU ↔ 매체 단위) [계약]
 
-매체별 단위 변환의 SSoT 는 `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem` 입니다 (Domain Model 정의). Renderer 는 변환 상수를 직접 정의하지 않고 `CoordinateSystem` 을 호출합니다.
+매체별 단위 변환의 SSoT 는 `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem` 입니다 (Domain Model 정의 — 환산 함수의 입력 정의역은 [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.13.6). Renderer 는 변환 상수를 직접 정의하지 않고 `CoordinateSystem` 을 호출합니다.
 
 | 변환 | 공식 | 비고 |
 |------|------|------|

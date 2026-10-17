@@ -380,6 +380,9 @@ class PaintPool(
         // half-point 단위 정책은 TextFormat.getFontSizeInPoints() 에서
         // 단일 진실 공급원으로 응집. 변경 시 TextFormat 1 곳만 수정.
         val fontSizeInPoints = format.getFontSizeInPoints()
+        // CoordinateSystem.pointToPixel 과 같은 pt → px 를 Float 연산 순서만 달리 쓴다 — 측정 풀(정준 DPI 72)에서는
+        // 반 포인트 단위 글자 크기에 대해 두 식의 결과가 같고, 래스터 풀(매체 dpi)에서는 1 ulp 다를 수 있다.
+        // 화면(dpi 72 가 아닌 매체)의 그리기 글자 크기를 바꾸지 않으려고 이 식을 그대로 둔다
         paint.textSize = fontSizeInPoints * (dpi / CoordinateSystem.POINTS_PER_INCH)
 
         // 색상 설정

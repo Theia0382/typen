@@ -6,17 +6,16 @@ package com.starpiece.docunote.domain.layout
  * Android `DisplayMetrics` 정의 (`density × 160 = densityDpi`) 의 등식을
  * 코드베이스 전체에서 통합한 SSoT (Single Source of Truth) 입니다.
  *
- * # 도입 배경
+ * # 목적
  *
- * `screenDensity * 160f` 또는 `density * 160f` 등식이 코드베이스 9 곳에 분산
- * 하드코딩되어 있던 것을 단일 함수로 통합하여:
+ * `density × 160` 등식을 [densityToDpi] 한 함수에 두어:
  * - 등식 변경 시 1 곳만 수정 (DRY)
  * - 함수 시그니처로 의도 명시 (density → dpi 변환)
  * - 단위 혼용 버그 같은 패턴 컴파일 타임 검출 가능
  *
  * # CoordinateSystem.DEFAULT_DPI 와의 관계
  *
- * - [CoordinateSystem.DEFAULT_DPI] (160f) — EMU 변환 함수의 default DPI 값
+ * - [CoordinateSystem.DEFAULT_DPI] (160f) — Android mdpi 기준 DPI 값의 정의
  * - [DpiConstants.DEFAULT_DENSITY_DPI] (160f) — density 변환 등식의 분모
  *
  * 두 값은 동일 (160f) 이지만 의미 분담이 다릅니다. SSoT 단일 진실 보존을 위해
@@ -55,14 +54,13 @@ object DpiConstants {
     /**
      * Android default density bucket (mdpi) DPI 값.
      *
-     * [CoordinateSystem.DEFAULT_DPI] 를 재export 합니다. 두 객체는 동일 값을 공유하면서
-     * 각자의 책임 영역 (EMU 변환 vs density 등식) 에서 의미를 명시합니다.
+     * [CoordinateSystem.DEFAULT_DPI] 를 재export 합니다 — 같은 값을 density 등식의 분모라는 이름으로 부른다.
      *
      * **사용 위치**:
      * - [densityToDpi] 의 곱
      *
      * **연관 값**:
-     * - [CoordinateSystem.DEFAULT_DPI] (동일 값, EMU 변환 default)
+     * - [CoordinateSystem.DEFAULT_DPI] (동일 값, mdpi 기준 DPI 정의)
      *
      * **단위**: dpi (dots per inch)
      */

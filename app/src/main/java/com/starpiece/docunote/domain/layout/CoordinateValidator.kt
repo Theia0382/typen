@@ -3,8 +3,8 @@ package com.starpiece.docunote.domain.layout
 /**
  * 좌표 환산 입력의 DPI 검증.
  *
- * EMU ↔ px 환산([CoordinateSystem.emuToPixel] · [CoordinateSystem.pixelToEMU] ·
- * [CoordinateSystem.pointsToPixels])이 받는 DPI 가 유효한 값인지 검사한다 — DPI 가 0 · NaN · 무한이면
+ * DPI 를 받는 환산(EMU ↔ px · pt → px — [CoordinateSystem.emuToPixel] · [CoordinateSystem.pixelToEMU] ·
+ * [CoordinateSystem.pointToPixel])이 받는 DPI 가 유효한 값인지 검사한다 — DPI 가 0 · NaN · 무한이면
  * 환산이 무한대나 NaN 을 내므로 환산 진입에서 거부한다.
  *
  * 좌표 값 자체(EMU · px)의 부호나 크기는 검사하지 않는다 — page-local EMU 는 owner page 왼쪽 · 위로
@@ -51,9 +51,9 @@ internal object CoordinateValidator {
     const val MAX_DPI: Float = 800f
 
     /**
-     * DPI 검증 (강화 버전)
+     * DPI 검증
      *
-     * 화면 DPI(Dots Per Inch)가 유효한지 검증합니다.
+     * 환산이 받는 DPI(Dots Per Inch)가 유효한지 검증합니다 — 매체 래스터 DPI · 텍스트 측정 정준 DPI 등 출처를 가리지 않는다.
      * NaN, Infinite, 유효 범위 밖의 DPI 값을 거부합니다.
      *
      * **검증 항목**:
@@ -64,8 +64,6 @@ internal object CoordinateValidator {
      *
      * **DPI=0 버그 사례**: DPI가 0이 되어 pixelToEMU() 계산 시 Infinity 발생.
      * 이 함수는 이러한 근본 원인을 조기에 차단합니다.
-     *
-     * **Non-inline 함수**: 로직이 복잡하여 인라인 부적합, 대신 반환값을 제공하여 사용성 향상.
      *
      * @param dpi 검증할 DPI 값
      * @param name 파라미터 이름 (에러 메시지용)
