@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import com.starpiece.docunote.application.viewmodel.element.CropRotationDrag
@@ -253,6 +254,20 @@ class ImageRendererImpl(
 
     /** crop 미리보기 두 단계 dim 그리기 (재사용). */
     private val dimOverlay = DimOverlay()
+
+    /** 2단계 dim 바깥 사각형 경로 (재사용). */
+    private val strongDimOuterPath = Path()
+
+    /** 2단계 dim 의 구멍 — source rect 다각형, 호출 Canvas 좌표 (재사용). */
+    private val sourcePolygonCanvasPath = Path()
+    private val strongDimHoles = listOf(sourcePolygonCanvasPath)
+
+    /** 1단계 dim 바깥 — source rect 다각형, element 로컬 px (재사용). */
+    private val sourcePolygonLocalPath = Path()
+
+    /** 1단계 dim 의 구멍 — crop rect 사각형 (재사용). */
+    private val cropRectHolePath = Path()
+    private val lightDimHoles = listOf(cropRectHolePath)
 
     /** crop 마크 뒤 흰 반투명 원 Paint (재사용). */
     private val cropMarkBackdropPaint = Paint().apply {
@@ -526,12 +541,9 @@ class ImageRendererImpl(
             .mapPoints(sourceCornersCanvas, sourceCornersLocal)
 
         // 1. 2단계 dim — source rect 밖.
-        dimOverlay.draw(
-            canvas,
-            DimOverlay.rectPath(dim.outerPx.left, dim.outerPx.top, dim.outerPx.right, dim.outerPx.bottom),
-            listOf(DimOverlay.polygonPath(sourceCornersCanvas)),
-            dim.strongArgb
-        )
+        DimOverlay.rectPath(dim.outerPx.left, dim.outerPx.top, dim.outerPx.right, dim.outerPx.bottom, strongDimOuterPath)
+        DimOverlay.polygonPath(sourceCornersCanvas, sourcePolygonCanvasPath)
+        dimOverlay.draw(canvas, strongDimOuterPath, strongDimHoles, dim.strongArgb)
 
         val cLeft = CoordinateSystem.emuToPixel(element.bounds.left, dpi)
         val cTop = CoordinateSystem.emuToPixel(element.bounds.top, dpi)
@@ -557,12 +569,9 @@ class ImageRendererImpl(
                 canvas.restore()
             }
             // 3. 1단계 dim — source rect 안 · crop rect 밖.
-            dimOverlay.draw(
-                canvas,
-                DimOverlay.polygonPath(sourceCornersLocal),
-                listOf(DimOverlay.rectPath(cLeft, cTop, cRight, cBottom)),
-                dim.lightArgb
-            )
+            DimOverlay.polygonPath(sourceCornersLocal, sourcePolygonLocalPath)
+            DimOverlay.rectPath(cLeft, cTop, cRight, cBottom, cropRectHolePath)
+            dimOverlay.draw(canvas, sourcePolygonLocalPath, lightDimHoles, dim.lightArgb)
             // 4. crop rect outline · crop 마크(뒤 원 포함).
             canvas.drawRect(cLeft, cTop, cRight, cBottom, cropOutlinePaint)
             drawCropHandles(canvas, element.bounds, cropChrome, dpi)

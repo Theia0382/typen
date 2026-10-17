@@ -274,6 +274,36 @@ class ImageRendererImplCropClipTest : BaseTest() {
         for (i in expected.indices) assertThat(points[i]).isWithin(1e-3f).of(expected[i])
     }
 
+    @Test
+    fun `ICC-11 — PDF 72 dpi 와 다른 비트맵 크기에서는 그 매체의 clip · src · 행렬 리터럴이다`() {
+        // 같은 crop (0.125, 0.25, 0.625, 0.875) · 같은 crop rect(1 inch) 를 PDF(72 dpi) 에 원본 200 × 160 으로 그린다.
+        // clip = 1 inch @ 72 dpi = (0, 0, 72, 72). src = (0.125 × 200, 0.25 × 160, 0.625 × 200, 0.875 × 160) = (25, 40, 125, 140).
+        // source rect = 폭 914,400 ÷ 0.5 = 1,828,800 EMU(144 px) · 높이 914,400 ÷ 0.625 = 1,463,040 EMU(115.2 px),
+        // 원점 (−0.125 × 144, −0.25 × 115.2) = (−18, −28.8) px → 비트맵 (25, 40) 은 (0, 0), (125, 140) 은 (72, 72).
+        val srcRects = mutableListOf<Rect?>()
+        val clipRects = mutableListOf<RectF>()
+        val matrices = mutableListOf<Matrix>()
+        val canvas = recordingCanvas(srcRects, clipRects = clipRects, matrices = matrices)
+        val pdfBitmap = Bitmap.createBitmap(200, 160, Bitmap.Config.ARGB_8888)
+        val pdf = RenderMediaContext(
+            target = RenderTarget.Pdf,
+            dpi = 72f,
+            dirtyRect = null,
+            reservedColor = ColorSpaceHint.SRGB,
+            bodies = TestBodies.store
+        )
+
+        rendererWithBitmap(pdfBitmap, dpi = 72f).render(canvas, imageElement(crop = crop), pdf)
+
+        assertThat(clipRects).containsExactly(RectF(0f, 0f, 72f, 72f))
+        assertThat(srcRects).containsExactly(Rect(25, 40, 125, 140))
+        assertThat(matrices).hasSize(1)
+        val points = floatArrayOf(25f, 40f, 125f, 140f)
+        matrices[0].mapPoints(points)
+        val expected = floatArrayOf(0f, 0f, 72f, 72f)
+        for (i in expected.indices) assertThat(points[i]).isWithin(1e-3f).of(expected[i])
+    }
+
     // ─────────────────────────────────────────────────────────────────────────
     // 계약 밖 crop — 넓이 0 은 crop 없는 배치, 범위 밖은 clamp, 꼭짓점 순서가 뒤집혀도 범위를 덮는다
     // ─────────────────────────────────────────────────────────────────────────

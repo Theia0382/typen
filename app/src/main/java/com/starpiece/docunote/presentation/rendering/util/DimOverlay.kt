@@ -9,8 +9,9 @@ import android.graphics.Path
  * 미리보기)가 이 하나를 쓴다(ADR-0278). 색은 소비자가 테마에서 해상해 넘긴다
  * ([com.starpiece.docunote.presentation.compose.theme.dimColor]).
  *
- * Compose 쪽 소비자는 `drawContext.canvas.nativeCanvas` 로 부른다. 인스턴스가 Paint · Path 를 재사용하므로(프레임마다
- * 할당하지 않음) 그리는 쪽이 하나씩 쥔다 — 같은 스레드에서만 쓴다.
+ * Compose 쪽 소비자는 `drawContext.canvas.nativeCanvas` 로 부른다. 인스턴스가 칠하기 Paint 와 바깥 · 구멍을 합치는 Path 를
+ * 재사용하므로 그리는 쪽이 하나씩 쥔다 — 같은 스레드에서만 쓴다. 바깥 · 구멍 도형 경로는 호출자 몫이다 — [rectPath] ·
+ * [polygonPath] 에 재사용할 `out` 을 넘기면 프레임마다 경로를 새로 만들지 않는다.
  *
  * 구멍끼리 겹치면 겹친 곳이 다시 칠해진다(EvenOdd) — 소비자는 겹치지 않는 구멍을 넘긴다(페이지 사각형 · 고를 영역 ·
  * source rect 하나 · crop rect 하나).
@@ -42,12 +43,18 @@ class DimOverlay {
     }
 
     companion object {
-        /** 축 정렬 사각형 경로 — 바깥 · 구멍을 사각형으로 만드는 소비자용. */
-        fun rectPath(left: Float, top: Float, right: Float, bottom: Float): Path =
-            Path().apply { addRect(left, top, right, bottom, Path.Direction.CW) }
+        /** 축 정렬 사각형 경로 — 바깥 · 구멍을 사각형으로 만드는 소비자용. [out] 을 비우고 채워 돌려준다. */
+        fun rectPath(left: Float, top: Float, right: Float, bottom: Float, out: Path = Path()): Path = out.apply {
+            reset()
+            addRect(left, top, right, bottom, Path.Direction.CW)
+        }
 
-        /** 꼭짓점을 차례로 이은 닫힌 다각형 경로 — [points] 는 `x0, y0, x1, y1, …`(`Matrix.mapPoints` 와 같은 배치, 꼭짓점 3개 이상). */
-        fun polygonPath(points: FloatArray): Path = Path().apply {
+        /**
+         * 꼭짓점을 차례로 이은 닫힌 다각형 경로 — [points] 는 `x0, y0, x1, y1, …`(`Matrix.mapPoints` 와 같은 배치, 꼭짓점 3개
+         * 이상). [out] 을 비우고 채워 돌려준다.
+         */
+        fun polygonPath(points: FloatArray, out: Path = Path()): Path = out.apply {
+            reset()
             moveTo(points[0], points[1])
             for (i in 2 until points.size step 2) lineTo(points[i], points[i + 1])
             close()
