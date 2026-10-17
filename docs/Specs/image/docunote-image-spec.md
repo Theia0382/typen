@@ -595,7 +595,7 @@ fun dismissContextMenu()
 
 #### 이동 / 크기 조절 / 회전 [계약]
 
-이미지의 이동 · 크기 조절 · 회전은 `ImageViewModel` 공개 API 가 아니다 — 입력 레이어가 `transformController`(§2.7)를 grab 에서 `beginTransform`, 프레임마다 `move` · `resize` · `rotate`(ephemeral 갱신, dispatch 0), release 에서 `finishTransform` 으로 구동한다. 변환이 있었으면 `finishTransform` 이 단일 `EditorCommand.ReplaceOverlay`(조작 중 owner 페이지가 바뀐 이동은 `EditorCommand.RelocateOverlay`)로 커밋하고, 변환이 없었으면 dispatch 하지 않는다. geometry 산술은 `ImageElementRebuilder` 가 전담한다 — resize 는 grab 스냅샷 기반 반대편 정점 고정 + 회전 이미지 로컬 역회전 + 회전보정으로 bounds 를 재산출하고(scale identity 유지), move 의 산술은 domain `ImageElement.translated`(§2.3)에 위임한다.
+이미지의 이동 · 크기 조절 · 회전은 `ImageViewModel` 공개 API 가 아니다 — 입력 레이어가 `transformController`(§2.7)를 grab 에서 `beginTransform`, 프레임마다 `move` · `resize` · `rotate`(ephemeral 갱신, dispatch 0), release 에서 `finishTransform` 으로 구동한다. 변환이 있었으면 `finishTransform` 이 단일 `EditorCommand.ReplaceOverlay`(조작 중 owner 페이지가 바뀐 이동은 `EditorCommand.RelocateOverlay`)로 커밋하고, 변환이 없었으면 dispatch 하지 않는다 — 회전이 grab 시점과 같은 각도로 돌아와 놓인 경우도 커밋하지 않는다. geometry 산술은 `ImageElementRebuilder` 가 전담한다 — resize 는 grab 스냅샷 기반 반대편 정점 고정 + 회전 이미지 로컬 역회전 + 회전보정으로 bounds 를 재산출하고(scale identity 유지), move 의 산술은 domain `ImageElement.translated`(§2.3)에 위임하며, rotate 는 controller 가 grab 시점 element 에서 다시 계산해 넘긴 회전을 그 값으로 둔다(이미지의 고유 축은 0 — 회전이 곧 화면상 기울기다). 회전 스냅(0 · 90 · 180 · 270° 근처에서 붙음 · Shift 와 설정으로 끔)의 규칙은 [Editor Spec](/Specs/editor/docunote-editor-spec) §34 가 소유한다.
 
 **페이지 경계**: 판정은 잉크 경계(테두리 잉크 돌출량을 더한 경계 — 테두리가 없으면 표시 rect)로 한다 — 벽에 닿은 테두리가 잘리지 않는다. 이동은 잉크가 owner 페이지 변에 닿은 축에서 멈추고(페이지보다 큰 축은 페이지를 덮는 범위), 꼭짓점 리사이즈 · 회전 이미지 리사이즈 · crop 창 핸들은 변에 닿으면 벽 쪽으로 미는 손가락 성분만 멈추고 다른 성분은 손가락을 따라 벽을 따라 미끄러지며(종횡비를 지키는 꼭짓점은 회전이 없어도 변 앞에서 멈추지 않는다 · crop 창은 변이 원본 끝에 닿으면 그 변이 멈추고, 원본 끝과 벽에 함께 걸리면 창이 그대로 멈춘다), 회전은 놓는 순간 페이지 안으로 평행 이동한다. 규칙과 집행의 정본은 [Editor Spec](/Specs/editor/docunote-editor-spec) §30, 판정 산식은 `ElementPagePlacement`([LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §19)다.
 
@@ -1118,6 +1118,7 @@ graph LR
 | [ADR-0270](/Decisions/ADR-0270-삽입이미지의원본형식은PNGJPEGWebP로닫고바이트로판별하며그밖형식은다시부호화한다) | 직접 — §3.2 담는 형식 · 이름, §2.7 `ImageIntake` · `BitmapImageIntake`(바이트 판별 · 다시 부호화 · 해상도 상한 · 대상 형식 규칙), §4.4 준비의 LOD 디코드 불가 거부 |
 | [ADR-0255](/Decisions/ADR-0255-렌더경로의dpi는매체문맥하나에서읽고렌더러는dpi를생성인자로받지않는다) | 직접 — §5.1 `renderHandles` 의 매체 문맥 인자, §5.2 생성 인자 없는 `ImageRendererImpl` 과 테두리 두께 환산의 dpi, §7 DI 등록 — 렌더 경로의 dpi 는 매체 문맥 하나에서 읽고 렌더러는 dpi 를 생성 인자로 받지 않는다 |
 | [ADR-0272](/Decisions/ADR-0272-로그는로깅포트와Android구현객체하나로내고비디버그빌드는info이상을낸다) | 직접 — 이미지 ViewModel 이 로깅 포트를 생성자로 받고, 이미지 비트맵 캐시 · 다운스케일 디코더 · 이미지 수용 · LOD 부호화기가 Android 구현 객체를 직접 부르는 근거(§2.8 · §7) |
+| [ADR-0274](/Decisions/ADR-0274-도형이미지회전은화면상각도를90도배수에자석형으로붙이고Shift와설정으로끈다) | 직접 — §4.4 "이동 / 크기 조절 / 회전" 의 회전 값 지정(grab 시점 element 에서 다시 계산한 회전) · 같은 각도로 돌아와 놓은 회전의 커밋 생략 · 이미지 고유 축 0 의 근거. 회전 스냅 규칙의 정본은 [Editor Spec](/Specs/editor/docunote-editor-spec) §34 |
 
 ## 11. 관련 코드 위치 [계약]
 

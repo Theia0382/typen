@@ -215,6 +215,8 @@ init {
 
 **inkOutsetEmu()**: 외곽선 잉크가 표시 rect 밖으로 나가는 축 방향 최대 돌출량(EMU)을 반환합니다 — 잉크 경계(`inkBoundsEmu`, Domain Model Spec §3.9)의 확장 폭입니다. 산식은 `LineInkExtent.shapeOutsetEmu`(§2.8)에 위임하며, 종류 · base 정점(`geometry.vertices`) · `style.lineStyle` · 레거시 배율(`max(|scaleX|, |scaleY|)`)을 넘깁니다.
 
+**baseAxisDegrees()**: 회전을 얹기 전 도형 고유 축의 화면상 각도(도, 시계 방향)를 반환합니다 — 화면상 기울기 = 이 값 + `transform.rotation`. 선(LINE) · 화살표(ARROW)는 base 정점 0 → 1 방향이며(그린 방향 그대로 정점에 담기므로 `rotation` 이 0 이어도 기울어 있다) `transform` 의 scale 을 반영합니다(Scale 뒤 Rotate — 비균일 scale 이 남은 선은 정점 방향과 화면 방향이 다르다). 길이 0 선과 정점이 둘 미만인 선, 그 밖의 종류(사각형 · 타원 · 텍스트 상자는 `rotation` 이 곧 화면상 기울기, 다각형은 고유 축이 없음)는 0 입니다. 범위는 [−180, 180] 입니다(`atan2` — 음수 scaleY 의 수평선은 −180 이 나올 수 있다). 회전 스냅이 선 · 화살표를 화면상 방향으로 붙이는 데 씁니다([Editor Spec](/Specs/editor/docunote-editor-spec) §34).
+
 ### 2.2 ShapeGeometry [목표 설계]
 
 **파일**: `app/src/main/java/com/starpiece/docunote/domain/shape/model/ShapeGeometry.kt`
@@ -400,7 +402,7 @@ fun ensurePositive(): RectEMU {
 
 **miter 한도 SSoT**: `MITER_LIMIT` 은 이 object 가 정의하고, 렌더러의 선 Paint 구성(`LinePaintConfigurator`, [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §5.6)이 같은 상수를 `Paint.strokeMiter` 에 명시 설정합니다(값은 Android 기본과 같은 4 라 렌더 결과는 바뀌지 않습니다).
 
-**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/shape/model/LineInkExtent.kt:LineInkExtent` · `:outsetEmu` · `:shapeOutsetEmu` · `:polygonMiterRatio` · `:MITER_LIMIT` · `app/src/main/java/com/starpiece/docunote/domain/document/model/ShapeElement.kt:inkOutsetEmu`
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/shape/model/LineInkExtent.kt:LineInkExtent` · `:outsetEmu` · `:shapeOutsetEmu` · `:polygonMiterRatio` · `:MITER_LIMIT` · `app/src/main/java/com/starpiece/docunote/domain/document/model/ShapeElement.kt:inkOutsetEmu` (고유 축: `app/src/main/java/com/starpiece/docunote/domain/document/model/ShapeElement.kt:baseAxisDegrees`)
 
 ---
 
@@ -471,11 +473,12 @@ class ShapeEngineImpl : ShapeEngine {
 
 ### 3.3 Inbound — 제공하는 API [계약]
 
-Shape Module 이 제공하는 공개 API는 builder 메서드(§3.1)와 선 잉크 돌출량 산식(§2.8)입니다.
+Shape Module 이 제공하는 공개 API는 builder 메서드(§3.1)와 선 잉크 돌출량 산식(§2.8), 도형 고유 축(§2.1 `baseAxisDegrees`)입니다.
 
 | API | 계약 요약 | 코드 대응 |
 |---|---|---|
 | `LineInkExtent.outsetEmu(line, cornerMiterRatio, open, scale)` · `.shapeOutsetEmu(shapeType, vertices, line, scale)` · `.polygonMiterRatio(vertices)` · `MITER_LIMIT` | 선 잉크의 축 방향 최대 돌출량(보수적 상한, §2.8). 소비자: `ShapeElement` · `ImageElement` 의 `inkOutsetEmu`(잉크 경계), `ShapeViewModel.updateDrawing`(그리기 끝점 clamp), `LinePaintConfigurator`(miter 한도) | `app/src/main/java/com/starpiece/docunote/domain/shape/model/LineInkExtent.kt:LineInkExtent` |
+| `ShapeElement.baseAxisDegrees()` | 회전을 얹기 전 도형 고유 축의 화면상 각도(도) — 선 · 화살표는 그린 방향(scale 반영), 그 밖과 길이 0 선은 0 (§2.1). 소비자: `ShapeElementRebuilder.baseAxisDegrees`(회전 스냅의 화면상 각도) | `app/src/main/java/com/starpiece/docunote/domain/document/model/ShapeElement.kt:baseAxisDegrees` |
 | `buildShape(type, startEMU, endEMU, style)` | 시작점 · 끝점 · 도형 타입 · 스타일로부터 immutable `ShapeElement` 산출. geometry → bounds 파생 후 `ensurePositive()` 로 I-PE1 보장, 새 `ElementId` 발급, `zOrder` 는 도형·이미지 겹침 층 값(0) 고정 — 호출자 지정 인자 없음(§3.1). Document mutation(Page.overlays 추가)은 호출자(`ShapeViewModel.commitShape`, §4.4)가 `EditorCommand.AddOverlay` 로 dispatch 한다 | `app/src/main/java/com/starpiece/docunote/domain/shape/ShapeEngine.kt:buildShape` |
 
 ### 3.4 Outbound — 의존하는 타 모듈 API [계약]
@@ -608,7 +611,7 @@ data class LiveShapeState(
 
 **스타일 변경** (`updateSelectedStyle`, 도형 고유 액션): 선택 도형의 style만 교체한 새 `ShapeElement` 를 산출해 `controller.replace()` 로 교체합니다. 현재 style 과 내용 동일이면 dispatch 를 생략합니다(내용-동일 dirty-guard). `replace` 는 커밋 직전 새 스타일의 잉크 경계를 owner 페이지 안으로 평행 이동합니다 — 두께 · cap · join 변경으로 선이 벽 밖이 되면 안으로 옮겨지고, 잉크가 이미 밖이던 도형은 색만 바꿔도 들어옵니다([Editor Spec](/Specs/editor/docunote-editor-spec) §30.6).
 
-**이동 / 크기 조절 / 회전**: geometry 산술은 `ShapeElementRebuilder`(`rebuildMoved` / `rebuildResized` / `rebuildRotated`) 가 전담합니다 — `ShapeViewModel` 은 산식을 갖지 않습니다. `rebuildMoved` 는 domain `ShapeElement.translated`(§2.1)에 위임합니다. `rebuildResized` 는 `HandlePosition` 기반으로 geometry 를 재계산하고(POLYGON 전용 비례 리사이즈 — 끄는 변이 맞은편 변을 넘으면 폭 · 높이가 음수가 되어 정점이 거울상으로 뒤집히고, 사각형 · 타원처럼 뒤집힌 모양으로 이어 갑니다. 폭이나 높이가 정확히 0 인 프레임은 정점이 한 줄로 납작해지며 bounds 는 아래 `ensurePositive` 가 1 EMU 로 폅니다), `newGeometry.calculateBounds().ensurePositive()` 로 새 bounds 를 산출하며, 회전된 도형은 `ElementTransform.compensatedForCenterShift` 로 시각적 밀림을 보정합니다(Image resize/crop 과 공유하는 산식 — SSoT).
+**이동 / 크기 조절 / 회전**: geometry 산술은 `ShapeElementRebuilder`(`rebuildMoved` / `rebuildResized` / `rebuildRotated`) 가 전담합니다 — `ShapeViewModel` 은 산식을 갖지 않습니다. `rebuildMoved` 는 domain `ShapeElement.translated`(§2.1)에 위임합니다. `rebuildRotated` 는 회전을 받은 값으로 둡니다(결합이 아니라 값 지정 — 결과 회전은 controller 가 grab 시점 element 에서 다시 계산해 넘긴다). 회전 스냅에 쓰는 저장 회전 읽기 `rotationDegrees` 와 고유 축 `baseAxisDegrees`(`ShapeElement.baseAxisDegrees` 위임)도 이 rebuilder 가 제공합니다 — 회전 산출 · 스냅 · 커밋 생략의 규칙은 [Editor Spec](/Specs/editor/docunote-editor-spec) §34 가 소유합니다. `rebuildResized` 는 `HandlePosition` 기반으로 geometry 를 재계산하고(POLYGON 전용 비례 리사이즈 — 끄는 변이 맞은편 변을 넘으면 폭 · 높이가 음수가 되어 정점이 거울상으로 뒤집히고, 사각형 · 타원처럼 뒤집힌 모양으로 이어 갑니다. 폭이나 높이가 정확히 0 인 프레임은 정점이 한 줄로 납작해지며 bounds 는 아래 `ensurePositive` 가 1 EMU 로 폅니다), `newGeometry.calculateBounds().ensurePositive()` 로 새 bounds 를 산출하며, 회전된 도형은 `ElementTransform.compensatedForCenterShift` 로 시각적 밀림을 보정합니다(Image resize/crop 과 공유하는 산식 — SSoT).
 
 **페이지 경계**: 판정은 잉크 경계(외곽선 잉크 돌출량을 더한 경계, §2.8)로 합니다 — 벽에 닿은 선이 잘리지 않습니다. 이동은 잉크가 owner 페이지 변에 닿은 축에서 멈추고, 리사이즈 핸들은 변에 닿으면 벽 쪽으로 미는 손가락 성분만 멈추고 다른 성분은 손가락을 따르며(회전 없는 도형 · 선·화살표 끝점은 닿은 축만 멈춤, 회전 도형은 벽을 따라 미끄러지고 뒤집힘 구간도 그대로 통과 — 두 곳에 막히면 모서리에서 멈춤), 회전은 놓는 순간 페이지 안으로 평행 이동합니다. 규칙과 집행의 정본은 [Editor Spec](/Specs/editor/docunote-editor-spec) §30 이며 판정 산식은 `ElementPagePlacement`([LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §19)입니다. 그리기의 끝점 clamp(§4.4)와 같은 잉크 경계입니다.
 
@@ -899,6 +902,7 @@ class EditorDependencies(
 |------|------|------|
 | `ShapeGeometry` | 도형의 SSoT — 꼭짓점(`vertices`)과 제어점(`controlPoints`)을 보유하며 `ShapeElement.bounds` 는 이로부터 파생되는 캐시 값이다 (§2.2, I-SE1) | `app/src/main/java/com/starpiece/docunote/domain/shape/model/ShapeGeometry.kt:ShapeGeometry` |
 | builder-only | `ShapeEngine` 이 element 산출만 담당하고 Document mutation(overlay 추가/교체/제거)은 하지 않는다는 책임 경계 — mutation 은 호출자가 `EditorCommand` 로 dispatch 한다 (§3.1) | `app/src/main/java/com/starpiece/docunote/domain/shape/ShapeEngine.kt:ShapeEngine` |
+| 고유 축 (base axis) | 회전을 얹기 전 도형 자체의 화면상 방향 — 선 · 화살표는 그린 방향, 그 밖은 0. 화면상 기울기 = 고유 축 + 저장 회전이며 회전 스냅이 이 화면상 각도를 목표에 붙인다 (§2.1) | `app/src/main/java/com/starpiece/docunote/domain/document/model/ShapeElement.kt:baseAxisDegrees` |
 | 잉크 돌출량 (ink outset) | 선이 기하(선 중심)에 걸쳐 그려져 표시 rect 밖으로 나가는 잉크의 축 방향 최대 폭 — 선 폭 절반에 cap · join 배수와 레거시 배율을 곱한 보수적 상한(§2.8). 표시 rect 를 이만큼 넓힌 것이 잉크 경계다 | `app/src/main/java/com/starpiece/docunote/domain/shape/model/LineInkExtent.kt:LineInkExtent` |
 | liveShape | 그리기(draw-drag) 진행 중 상태 전체를 원자 결합한 프리뷰 payload — `LiveShapeState`. 시작 owner page(`ownerPageId`)를 1회 각인해 진행 중 프리뷰 owner 해석과 커밋 dispatch target 이 같은 값을 소비하게 한다 (§4.4) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/ShapeViewModel.kt:LiveShapeState` |
 | `ensurePositive()` | 단일 점/정지 도형처럼 폭 또는 높이가 0인 `RectEMU` 에 `EPSILON`(1 EMU) padding 을 적용해 I-PE1(`width > 0 && height > 0`) 을 보장하는 `RectEMU` public 메서드 — `ShapeEngineImpl`·`ShapeElementRebuilder`·`StrokeElement`·`ImageElement` 가 공유(DRY) (§2.7) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/RectEMU.kt:ensurePositive` |
@@ -932,8 +936,9 @@ class EditorDependencies(
 | [ADR-0210](/Decisions/ADR-0210-도형도구1회성무장의그리기완결소비와취소유지) | 도형 도구 1회성 무장의 그리기 완결 소비와 취소 유지 | §4.2 완결 횟수 `completedDrawings` · §4.3 StateFlow · §4.4 완결 / 취소의 구별 |
 | [ADR-0255](/Decisions/ADR-0255-렌더경로의dpi는매체문맥하나에서읽고렌더러는dpi를생성인자로받지않는다) | 렌더 경로의 dpi 는 매체 문맥 하나에서 읽고 렌더러는 dpi 를 생성 인자로 받지 않는다 | §5.1 `renderLiveShape` · `renderHandles` 의 매체 문맥 인자, §5.2 생성 인자 없는 `ShapeRendererImpl` 과 Path 캐시 key 의 dpi, §7 DI 등록 |
 | [ADR-0272](/Decisions/ADR-0272-로그는로깅포트와Android구현객체하나로내고비디버그빌드는info이상을낸다) | 로그는 로깅 포트와 Android 구현 객체 하나로 내고 비디버그 빌드는 info 이상을 낸다 | 도형 ViewModel 이 로깅 포트를 생성자로 받는 근거(§3.4 · §7) |
+| [ADR-0274](/Decisions/ADR-0274-도형이미지회전은화면상각도를90도배수에자석형으로붙이고Shift와설정으로끈다) | 도형 · 이미지 회전은 화면상 각도를 90° 배수에 자석형으로 붙이고 Shift 와 설정으로 끈다 | §2.1 `baseAxisDegrees`(선 · 화살표의 화면상 방향 기준)와 §4.5 `rebuildRotated` 의 값 지정 계약의 근거 — 규칙의 정본은 [Editor Spec](/Specs/editor/docunote-editor-spec) §34 |
 
-그리기 drag 의 owner 기준 clamp 와 시작 정의역은 ADR-0127 이, 선택 chrome 의 화면 dp 규격은 ADR-0128 이, 도형의 겹침 층 배정과 층 안 순서 조정은 ADR-0132 가, 첫 선택 hit 의 합성 역순과 후보 한정은 ADR-0133 이, 변환 꼭짓점 산식의 단일 소유와 되돌림 강조의 도형 renderer 재사용은 ADR-0139 가, `render` 의 선 폭 여유 입력은 ADR-0141 이, 조작 중 표시의 owner 페이지 원점 2 차원 주입과 재귀속의 원점 차(가로 · 세로) 누적은 ADR-0145 가, 도형의 페이지 경계(이동 · 놓는 순간 평행 이동 · 포인터 기준 페이지 전환)는 ADR-0162 가, 리사이즈 핸들의 벽 따라 미끄러짐은 ADR-0169 가, 다각형 리사이즈의 거울상 뒤집힘은 ADR-0170 이, 판정 입력의 잉크 경계 · 돌출량 산식 · 그리기와 스타일 변경 커밋의 잉크 집행은 ADR-0168 이, 용지 변경의 밀어 넣기와 `translated` 는 ADR-0163 이 규정한다. 문서 밖 그리기 끝점의 축별 clamp 는 ADR-0172 가, 포인터 band 와 문서 밖이 페이지 배열 축의 주축 기준이라는 점은 ADR-0200 이, 손가락으로 그리는 중이면 시작 창 안의 두 번째 손가락이 진행 도형을 거두고 viewport 조작으로 잇는 것은 ADR-0208 이, 도형 도구의 1회성 무장이 그리기 완결에서만 풀리는 것은 ADR-0210 이 규정한다. 그 밖에 Shape 모듈을 직접 규정하는 ADR 은 없다.
+그리기 drag 의 owner 기준 clamp 와 시작 정의역은 ADR-0127 이, 선택 chrome 의 화면 dp 규격은 ADR-0128 이, 도형의 겹침 층 배정과 층 안 순서 조정은 ADR-0132 가, 첫 선택 hit 의 합성 역순과 후보 한정은 ADR-0133 이, 변환 꼭짓점 산식의 단일 소유와 되돌림 강조의 도형 renderer 재사용은 ADR-0139 가, `render` 의 선 폭 여유 입력은 ADR-0141 이, 조작 중 표시의 owner 페이지 원점 2 차원 주입과 재귀속의 원점 차(가로 · 세로) 누적은 ADR-0145 가, 도형의 페이지 경계(이동 · 놓는 순간 평행 이동 · 포인터 기준 페이지 전환)는 ADR-0162 가, 리사이즈 핸들의 벽 따라 미끄러짐은 ADR-0169 가, 다각형 리사이즈의 거울상 뒤집힘은 ADR-0170 이, 판정 입력의 잉크 경계 · 돌출량 산식 · 그리기와 스타일 변경 커밋의 잉크 집행은 ADR-0168 이, 용지 변경의 밀어 넣기와 `translated` 는 ADR-0163 이 규정한다. 문서 밖 그리기 끝점의 축별 clamp 는 ADR-0172 가, 포인터 band 와 문서 밖이 페이지 배열 축의 주축 기준이라는 점은 ADR-0200 이, 손가락으로 그리는 중이면 시작 창 안의 두 번째 손가락이 진행 도형을 거두고 viewport 조작으로 잇는 것은 ADR-0208 이, 도형 도구의 1회성 무장이 그리기 완결에서만 풀리는 것은 ADR-0210 이, 회전 스냅(선 · 화살표의 화면상 방향 기준 · 회전의 값 지정)은 ADR-0274 가 규정한다. 그 밖에 Shape 모듈을 직접 규정하는 ADR 은 없다.
 
 ---
 
