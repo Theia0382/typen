@@ -31,7 +31,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 /**
- * `.dnote` 3.0 writer.
+ * `.dnote` 3.x 판 writer — manifest 형식 버전은 현행 형식([DnoteFormat.CURRENT_FORMAT_VERSION])이다.
  *
  * 항목 순서(writer 보장):
  * 1. `mimetype` — STORED, 첫 항목

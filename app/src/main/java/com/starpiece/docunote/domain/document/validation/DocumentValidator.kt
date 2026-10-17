@@ -152,7 +152,8 @@ object DocumentValidator {
      *
      * 계약([ImageCrop] — crop rect 를 source 분율 공간으로 옮긴 평행사변형): 여섯 값이 유한하고, 네 꼭짓점(TL · TR · BL ·
      * BR)이 모두 `[0, 1]²` 안이며, 두 변 벡터(TR − TL · BL − TL)의 길이가 0 이 아니고 넓이(외적)가 0 이 아니다. 두 오프셋이
-     * 0 이면 `0.0 <= left < right <= 1.0`, `0.0 <= top < bottom <= 1.0` 과 같은 판정이다.
+     * 0 이면 네 값이 `[0, 1]` 안이고 `left ≠ right` · `top ≠ bottom` 인지의 판정이다 — 꼭짓점이 방향을 담으므로 순서가
+     * 뒤집힌 값(source 가 180° 돈 `left = 1 · right = 0` 등)은 위반이 아니다.
      */
     private fun cropContractIssue(crop: ImageCrop): String? {
         val values = floatArrayOf(crop.left, crop.top, crop.right, crop.bottom, crop.topRightDy, crop.bottomLeftDx)

@@ -4,7 +4,7 @@ import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
 import com.starpiece.docunote.domain.document.model.PageId
 
 /**
- * `.dnote` 3.0 의 항목 이름 — 조립 · 해석의 유일한 자리.
+ * `.dnote` 3.x 판(Major 3 · 4)의 항목 이름 — 조립 · 해석의 유일한 자리.
  *
  * | 항목 | 이름 |
  * |---|---|

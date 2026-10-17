@@ -11,7 +11,7 @@ import java.util.zip.ZipInputStream
 /**
  * .dnote 형식 식별 — ZIP 로컬 헤더 서명 · 첫 항목 이름 · mimetype 내용(magic bytes, EPUB 방식) 검사 (Stateless object).
  *
- * 파일 이름 · 확장자는 보지 않는다 — 식별 문맥(Import 의 스테이징 파일 · 3.0 열기)은 이름을 믿지 않는다.
+ * 파일 이름 · 확장자는 보지 않는다 — 식별 문맥(Import 의 스테이징 파일 · 3.x 판 열기)은 이름을 믿지 않는다.
  *
  * 본 object는 형식 식별만 수행하며,
  * 직렬화/역직렬화는 [com.starpiece.docunote.data.serializer.dnote] 패키지의
@@ -67,7 +67,7 @@ object FormatDetector {
  * - [ZipInputStream] 사용 시 [NoCloseInputStream] 으로 underlying 보호
  * - [ZipInputStream] 자체는 try-finally로 명시적 close
  *
- * Import 게이트([DnoteImportInspector])와 3.0 reader([com.starpiece.docunote.data.serializer.dnote.v3.DnoteV3Reader])가
+ * Import 게이트([DnoteImportInspector])와 3.x 판 reader([com.starpiece.docunote.data.serializer.dnote.v3.DnoteV3Reader])가
  * 본 메서드로 mimetype 을 검증하고, 2.x 순차 reader([com.starpiece.docunote.data.serializer.dnote.v2.DnoteV2Reader])는
  * 항목을 읽으며 [verifyFirstEntry] 로 같은 판정을 한다 — 로컬 헤더 서명 값 검사는 본 메서드만 한다.
  *

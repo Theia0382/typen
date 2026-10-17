@@ -4,7 +4,7 @@ import com.starpiece.docunote.domain.exception.CorruptedContainerException
 import java.io.ByteArrayOutputStream
 
 /**
- * `.dnote` 3.0 의 레코드 항목(획 본문 · 획 LOD) 공통 틀 — 머리 다음에 레코드가 순서대로 온다.
+ * `.dnote` 3.x 판의 레코드 항목(획 본문 · 획 LOD) 공통 틀 — 머리 다음에 레코드가 순서대로 온다.
  *
  * ```
  * 항목   = 매직 4 B (ASCII) · 부호 판 1 B · 레코드 수 varint · 레코드 × 수

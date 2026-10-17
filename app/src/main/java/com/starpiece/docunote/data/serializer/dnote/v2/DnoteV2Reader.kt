@@ -35,7 +35,7 @@ import java.util.zip.ZipInputStream
  * `.dnote` wire 2.x reader — 전체 읽기 경로.
  *
  * 2.x 는 모든 획 점을 `document.json` 하나에 담아 한 페이지의 원본만 읽을 수 없으므로, 모든 항목을 순차로 읽어 체크섬을 검사하고
- * 모든 원본을 컨테이너 없는 저장소([SessionBodyStore.inMemory])에 고정한다. 그 문서는 다음 저장에서 현행 형식(4.0)으로 쓰인다.
+ * 모든 원본을 컨테이너 없는 저장소([SessionBodyStore.inMemory])에 고정한다. 그 문서는 다음 저장에서 현행 형식으로 쓰인다.
  *
  * 단계:
  * 1. 모든 ZIP 항목 메모리 맵 보관 + 첫 항목 `mimetype` 검증(이름 + 내용)
@@ -60,7 +60,7 @@ internal class DnoteV2Reader(
     /**
      * @throws InvalidDnoteFormatException mimetype 검증 실패
      * @throws CorruptedContainerException 컨테이너 무결성 손상
-     * @throws UnsupportedFormatVersionException Major 가 2 · 3 밖인 경우
+     * @throws UnsupportedFormatVersionException Major 가 2 · [DnoteV3Reader.MAJORS] 밖인 경우
      * @throws DeserializationException 도메인 역직렬화 실패(모르는 갈래 포함)
      * @throws com.starpiece.docunote.domain.document.exception.DomainInvariantViolation [validate] 면 관계 불변식 위반
      */

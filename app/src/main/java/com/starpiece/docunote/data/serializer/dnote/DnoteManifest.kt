@@ -14,11 +14,11 @@ import java.io.ByteArrayInputStream
  * .dnote ZIP 컨테이너 내 마지막 entry로 저장되며, 파일의 메타데이터와
  * part 목록(무결성 검증 정보 포함)을 담습니다.
  *
- * JSON 예시 (formatVersion 3.0):
+ * JSON 예시 (formatVersion 4.0):
  * ```json
  * {
  * "format": "dnote",
- * "formatVersion": "3.0",
+ * "formatVersion": "4.0",
  * "appVersion": "0.1.0",
  * "displayName": "회의록 2026-04-28",
  * "createdAt": "2026-04-26T12:34:56Z",

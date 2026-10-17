@@ -251,9 +251,10 @@ object ImageCropGeometry {
     /**
      * crop rect [cropRect] 를 [source] 위의 crop 평행사변형(source 분율)으로 바꾼다 — [sourcePlacement] 의 역.
      *
-     * crop rect 의 TL · TR · BL 을 [SourcePlacement.inverse] 로 분율화한다. 꼭짓점이 `[0, 1]` 밖으로 [FOLD_EPSILON] 이내만큼
-     * 나간 성분(부동소수 잡음 — 90° 배수 회전 · source 끝에 붙은 crop rect)은 경계값으로 붙여 덮임 계약이 저장 값에서도
-     * 서게 한다. 순서를 바로잡지 않는다 — 꼭짓점이 방향을 담는다(source 가 180° 돌면 `left = 1 · right = 0`).
+     * crop rect 의 TL · TR · BL 을 [SourcePlacement.inverse] 로 분율화한다. 이 세 꼭짓점의 성분이 `[0, 1]` 밖으로
+     * [FOLD_EPSILON] 이내만큼 나간 값(부동소수 잡음 — 90° 배수 회전 · source 끝에 붙은 crop rect)은 경계값으로 붙인다. BR 은
+     * 저장하지 않고 `TR + BL − TL` 로 파생되므로 이 붙임을 받지 않는다. 순서를 바로잡지 않는다 — 꼭짓점이 방향을 담는다
+     * (source 가 180° 돌면 `left = 1 · right = 0`).
      *
      * **fold**: 세 꼭짓점이 항등 (0,0) · (1,0) · (0,1) 에서 [FOLD_EPSILON] 이내일 때만 null(crop 없음)로 접는다 — 방향만 다른
      * 전체 crop(예: 180°)은 접지 않는다.
@@ -286,7 +287,8 @@ object ImageCropGeometry {
      *
      * 허용 영역(변위 공간): 움직이는 꼭짓점이 모두 [source] 안(분율 `[0, 1]²`) + crop rect 변 길이가 최소 크기 이상(변
      * 벡터의 분율 길이 ≥ [MIN_CROP_FRACTION]). 변 중점 핸들은 그 축 변위만, 꼭짓점 핸들은 두 축 변위를 함께 푼다. source 가
-     * 축 정렬이면 영역이 축 정렬 상자라 결과가 [adjustCropRect] (frame 판)의 축별 clamp 와 같다. 기울었으면 움직이는 꼭짓점이
+     * 축 정렬이면 영역이 축 정렬 상자라 결과가 [adjustCropRect] (frame 판)의 축별 clamp 와 같은 자리다(최소 크기의 EMU 소수부를
+     * 그 판은 버리고 이 판은 반올림하므로 1 EMU 차가 날 수 있다). 기울었으면 움직이는 꼭짓점이
      * 기운 source 변에 닿는 자리에서 멈추고(source rect 끝 포화의 일반화 — ADR-0171 · ADR-0277), 닿은 변을 따라 다른 성분은
      * 포인터를 따른다.
      *

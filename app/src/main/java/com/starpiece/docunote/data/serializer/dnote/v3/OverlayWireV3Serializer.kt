@@ -32,7 +32,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 /**
- * Page overlay element 의 `.dnote` 3.0 구조 항목(`document.json`) 형상.
+ * Page overlay element 의 `.dnote` 3.x 판 구조 항목(`document.json`) 형상.
  *
  * 2.x 와 갈래 · 머리 필드는 같고, 원본이 구조 항목 밖에 있다:
  * - `stroke` — `id` · `bounds` · `zOrder` · `penType` · `color` · `baseWidth` · `body`(획 원본 키 이름). 점은
@@ -178,7 +178,7 @@ internal class OverlayWireV3Serializer private constructor(private val reader: R
     }
 }
 
-/** 3.0 획 element 의 구조 항목 형상 — 원본 대신 원본 키 이름 [body]. */
+/** 3.x 판 획 element 의 구조 항목 형상 — 원본 대신 원본 키 이름 [body]. */
 @Serializable
 internal class StrokeWire3(
     val id: ElementId,
@@ -190,7 +190,7 @@ internal class StrokeWire3(
     val body: String,
 )
 
-/** 3.0 이미지 element 의 구조 항목 형상 — 이미지 LOD 의 크기 · 디코드 불가 표지 [lod]. */
+/** 3.x 판 이미지 element 의 구조 항목 형상 — 이미지 LOD 의 크기 · 디코드 불가 표지 [lod]. */
 @Serializable
 internal class ImageWire3(
     val id: ElementId,

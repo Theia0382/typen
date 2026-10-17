@@ -33,7 +33,7 @@ import java.io.OutputStream
 import java.util.zip.ZipFile
 
 /**
- * `.dnote` 직렬화기 — 쓰기는 현행 형식 4.0, 읽기는 manifest 의 Major 로 2.x · 3.x 판 reader 를 고르는 파사드.
+ * `.dnote` 직렬화기 — 쓰기는 현행 형식([DnoteFormat.CURRENT_FORMAT_VERSION]), 읽기는 manifest 의 Major 로 2.x · 3.x 판 reader 를 고르는 파사드.
  *
  * - 쓰기([serialize]): [DnoteV3Writer] — 구조 `document.json` · 페이지별 획 본문 · LOD 항목 · 이미지 원본 · 이미지 LOD 항목.
  *   manifest 의 표시명은 `Document.metadata.displayName` 의 직렬화 사본이다(SSoT — 형식 Spec §5.6 — 호출처는 쓰기 전에
@@ -68,7 +68,7 @@ class DnoteDocumentSerializer(
  private val v3Reader = DnoteV3Reader(json, logger)
 
  /**
- * [document] 를 `.dnote` 현행 형식(4.0)으로 [output] 에 쓴다.
+ * [document] 를 `.dnote` 현행 형식으로 [output] 에 쓴다.
  *
  * @throws SerializationException kotlinx 직렬화 실패 · 같은 원본 키의 획 둘 · 같은 이미지 이름에 다른 원본 · LOD
  * @throws com.starpiece.docunote.domain.document.body.BodyUnavailableException 원본을 얻을 수 없는 획 · 이미지
@@ -83,7 +83,7 @@ class DnoteDocumentSerializer(
  *
  * @throws InvalidDnoteFormatException mimetype 검증 실패 · 빈 파일
  * @throws CorruptedContainerException 컨테이너 무결성 손상
- * @throws UnsupportedFormatVersionException Major 가 2 · 3 밖
+ * @throws UnsupportedFormatVersionException Major 가 2 · [DnoteV3Reader.MAJORS] 밖
  * @throws DeserializationException 도메인 역직렬화 실패(모르는 갈래 포함)
  * @throws com.starpiece.docunote.domain.document.exception.DomainInvariantViolation 관계 불변식 위반
  * @throws IOException 파일 읽기 실패

@@ -20,7 +20,8 @@ import org.junit.Test
  * - **축 정렬 동치**: 오프셋 0 의 crop 에서 [ImageCropGeometry.sourcePlacement] · [ImageCropGeometry.cropFor] ·
  *   새 [ImageCropGeometry.adjustCropRect] 가 기존 `uncrop` · `cropRectToFraction` · frame 판 `adjustCropRect` 의 리터럴과
  *   같은 값을 낸다(`ImageCropGeometryTest` 의 같은 fixture).
- * - **방향 · fold**: 180° 돈 source 의 전체 crop 은 접지 않고(1, 1, 0, 0), 항등만 null.
+ * - **방향 · fold**: 180° 돈 source 의 전체 crop 은 접지 않고(1, 1, 0, 0), 항등만 null. 90° 돈 source 위 crop 은 오프셋이
+ *   변을 담는 평행사변형 리터럴이고 [ImageCropGeometry.sourcePlacement] 가 배치를 리터럴 그대로 되돌린다.
  * - **기운 source 포화 · 투영**: 45° 돈 정사각 source(마름모)에서 끄는 변 · 꼭짓점 · crop rect 이동이 마름모 변에서 멈추고
  *   가장 가까운 자리에 놓인다.
  * - **fitScale**: crop 없는 4:3 의 90° = 0.75(정확값), 45° = 1500 / (3500 · cos 45°).
@@ -118,6 +119,25 @@ class ImageCropSourcePlacementTest : BaseTest() {
         val crop = ImageCropGeometry.cropFor(bounds, turned)
 
         assertCropEquals(ImageCrop(1f, 1f, 0f, 0f, 0f, 0f), crop)
+    }
+
+    @Test
+    fun `cropFor — 90도 돈 source 위 0_75 배 crop rect 는 오프셋이 변을 담는 평행사변형이고 sourcePlacement 가 배치를 되돌린다`() {
+        // crop 없는 4000×3000 의 source 를 중심 (2000, 1500) 둘레로 90° — origin (3500, −500) · xAxis (0, 4000) · yAxis (−3000, 0).
+        // crop rect 3000×2250 (같은 중심): TL (500, 375) → 분율 (875/4000, 3000/3000) = (0.21875, 1),
+        // TR (3500, 375) → (0.21875, 0), BL (500, 2625) → (3125/4000, 1) = (0.78125, 1).
+        // left == right · top == bottom 이어도 오프셋(TR.y − TL.y = −1, BL.x − TL.x = 0.5625)이 두 변을 이룬다.
+        val bounds = RectEMU(0, 0, 4000, 3000)
+        val turned = ImageCropGeometry.sourcePlacement(bounds, null).rotatedAbout(Vec2(2000.0, 1500.0), 90.0)
+        val cropRect = RectEMU(500, 375, 3500, 2625)
+
+        val crop = ImageCropGeometry.cropFor(cropRect, turned)
+
+        assertCropEquals(ImageCrop(0.21875f, 1f, 0.21875f, 1f, topRightDy = -1f, bottomLeftDx = 0.5625f), crop)
+        val restored = ImageCropGeometry.sourcePlacement(cropRect, crop)
+        assertVecEquals(Vec2(3500.0, -500.0), restored.origin)
+        assertVecEquals(Vec2(0.0, 4000.0), restored.xAxis)
+        assertVecEquals(Vec2(-3000.0, 0.0), restored.yAxis)
     }
 
     @Test
@@ -229,6 +249,21 @@ class ImageCropSourcePlacementTest : BaseTest() {
         val result = ImageCropGeometry.adjustCropRect(base, HandlePosition.MIDDLE_LEFT, -200, 0, axisSource)
 
         assertEquals(base, result)
+    }
+
+    @Test
+    fun `adjustCropRect — 최소 폭보다 좁게 저장된 crop rect 도 non-throw 로 최소 폭 쪽으로만 움직인다`() {
+        // source (0,0)-(5000,1000) 의 최소 폭 = 0.05 × 5000 = 250, crop rect 폭 100 (계약 밖으로 저장된 값).
+        // 왼 변 안쪽 끌기: 왼 변은 source 왼 끝(변위 ≥ 0)과 최소 폭(변위 ≤ 100 − 250 = −150)을 함께 채울 수 없다 → 그대로.
+        // 오른 변 안쪽 끌기: 최소 폭이 변위 ≥ 150 을 요구 → 오른 변이 250 까지 밀려난다.
+        val source = ImageCropGeometry.sourcePlacement(RectEMU(0, 0, 5000, 1000), null)
+        val base = RectEMU(0, 0, 100, 1000)
+
+        assertEquals(base, ImageCropGeometry.adjustCropRect(base, HandlePosition.MIDDLE_LEFT, 5000, 0, source))
+        assertEquals(
+            RectEMU(0, 0, 250, 1000),
+            ImageCropGeometry.adjustCropRect(base, HandlePosition.MIDDLE_RIGHT, -5000, 0, source)
+        )
     }
 
     // ========================================

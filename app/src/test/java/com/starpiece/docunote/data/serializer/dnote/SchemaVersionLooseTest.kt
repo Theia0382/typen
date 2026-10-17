@@ -47,14 +47,14 @@ import com.starpiece.docunote.TestImageLodEncoder
  * | major=1 minor 차이 거부 | "1.99" | [UnsupportedFormatVersionException] |
  * | major=2 loose | "2.0" | 정상 로드 (2.x reader) |
  * | major=2 minor=99 loose | "2.99" | 정상 로드 (2.x reader) |
- * | major=3 loose | "3.0" | 정상 로드 (3.0 reader) |
- * | major=3 minor=7 loose | "3.7" | 정상 로드 (3.0 reader) |
+ * | major=3 loose | "3.0" | 정상 로드 (3.x 판 reader) |
+ * | major=3 minor=7 loose | "3.7" | 정상 로드 (3.x 판 reader) |
  * | major=4 loose | "4.0" | 정상 로드 (3.x 판 reader) |
  * | major=5 거부 | "5.0" | [UnsupportedFormatVersionException] |
  *
  * # 테스트 정책
  *
- * production [DnoteDocumentSerializer] 가 valid .dnote(3.0 — 획 · 이미지 없는 빈 문서라 구조가 2.x 와 같다)를 직렬화한 뒤,
+ * production [DnoteDocumentSerializer] 가 valid .dnote(현행 4.0 — 획 · 이미지 없는 빈 문서라 구조가 2.x 와 같다)를 직렬화한 뒤,
  * manifest.json 의 `formatVersion` 필드만 rewrite 한 ZIP 을 deserialize 시도하여
  * 정책을 검증합니다 (다른 entry 와 체크섬은 변경하지 않음).
  *
@@ -246,7 +246,6 @@ class SchemaVersionLooseTest {
  @Test
  fun `v4_0 파일 (major=4) 은 정상 로드`() {
  // 4.0 은 3.0 과 컨테이너 구조가 같아 같은 판 reader 가 읽는다(ImageCrop 평행사변형 — 형식 Spec §8.3 시맨틱 변경 major).
- // 3.x 판만 Major 3 을 읽던 때에는 UnsupportedFormatVersionException 이던 입력이다.
  val tampered = rewriteFormatVersion(buildSampleDnote(), "4.0")
 
  val document = serializer.deserializeDocument(ByteArrayInputStream(tampered))

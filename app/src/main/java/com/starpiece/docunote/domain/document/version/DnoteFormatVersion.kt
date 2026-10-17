@@ -10,7 +10,7 @@ import kotlinx.serialization.Serializable
  * - **Minor**: backward-compatible 추가/변경. 같은 Major 내에서는 forward 호환됩니다
  *   (`ignoreUnknownKeys=true` 와 결합하여 reader가 newer minor도 로드 가능).
  *
- * 호환성 정책 (Loose): 앱은 파일의 Major 로 reader 를 고른다 — 2 는 2.x reader(전체 읽기), 3 은 3.0 reader, 그 밖은 거부.
+ * 호환성 정책 (Loose): 앱은 파일의 Major 로 reader 를 고른다 — 2 는 2.x reader(전체 읽기), 3 · 4 는 3.x 판 reader(지연 읽기 — 컨테이너 구조가 같다), 그 밖은 거부.
  * 같은 Major 안에서는 Minor 차이와 무관하게 읽는다(판정의 자리는 `.dnote` 직렬화기의 판 분기).
  *
  * 순서 비교 (Comparable):

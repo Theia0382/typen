@@ -39,7 +39,7 @@ import java.util.zip.ZipOutputStream
 /**
  * 테스트 지원 — `.dnote` wire 2.7 writer.
  *
- * 앱은 2.x 를 쓰지 않는다(3.0 writer 하나). 2.x 읽기 경로를 검증하는 테스트가 2.7 입력 바이트를 만들 때 이 writer 를 쓴다 — 앱이
+ * 앱은 2.x 를 쓰지 않는다(3.x 판 writer 하나). 2.x 읽기 경로를 검증하는 테스트가 2.7 입력 바이트를 만들 때 이 writer 를 쓴다 — 앱이
  * 3.0 으로 옮기기 전의 writer 와 같은 산출(항목 순서 · 압축 · 체크섬 · overlay 형상)을 낸다.
  *
  * 항목: `mimetype`(STORED) → `media/…`(STORED) → `document.json`(DEFLATED 6, 획 점은 원본의 상대 점에 원점을 더한 절대 EMU)

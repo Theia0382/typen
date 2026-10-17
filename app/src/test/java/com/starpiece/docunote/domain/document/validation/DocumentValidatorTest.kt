@@ -1220,6 +1220,20 @@ class DocumentValidatorTest {
     }
 
     @Test
+    fun `adviseImageCrop accepts equal left and right when the offsets form the edges`() {
+        // source 가 90° 돈 crop — TL (0.21875, 1) · TR (0.21875, 0) · BL (0.78125, 1) · BR (0.78125, 0).
+        // left == right · top == bottom 이지만 변 벡터 (0, −1) · (0.5625, 0) 은 길이와 넓이가 0 이 아니다.
+        val document = documentWithImageCrop(
+            crop = ImageCrop(
+                left = 0.21875f, top = 1f, right = 0.21875f, bottom = 1f,
+                topRightDy = -1f, bottomLeftDx = 0.5625f
+            )
+        )
+
+        assertThat(DocumentValidator.adviseImageCrop(document)).isEmpty()
+    }
+
+    @Test
     fun `adviseImageCrop reports only the tilted corner that leaves the source`() {
         // TL (0.2, 0.2) · TR (0.8, 1.05) · BL (0.1, 0.8) · BR = TR + BL − TL = (0.7, 1.65) — TR · BR 만 밖.
         val document = documentWithImageCrop(

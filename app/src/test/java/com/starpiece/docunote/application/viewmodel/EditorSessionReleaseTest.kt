@@ -53,7 +53,7 @@ import java.io.FileOutputStream
  * 편집 세션의 수명 — ViewModel 정리는 설치된 저장소의 보유를 닫고, 화면 이탈 때 예약한 flush 는 그 뒤에 시작해도 예약 보유로
  * 메모리에 없는 원본을 컨테이너에서 옮겨 쓰며, 끝나면 예약 보유를 닫아 세션이 닫힌다.
  *
- * 편집 세션은 3.0 파일을 전부 적재 없이 연 저장소다 — 획 원본이 메모리에 없어 저장이 컨테이너에서 옮겨 써야 한다(세션이
+ * 편집 세션은 3.x 판 파일을 전부 적재 없이 연 저장소다 — 획 원본이 메모리에 없어 저장이 컨테이너에서 옮겨 써야 한다(세션이
  * 닫혔으면 실패한다). 저장소 대역은 받은 보유로 실 직렬화기의 쓰기를 돌린다.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -147,7 +147,7 @@ class EditorSessionReleaseTest {
     // 픽스처
     // ============================================================
 
-    /** 획 하나를 담은 3.0 문서를 편집 모드 · 전부 적재 없이 연다. */
+    /** 획 하나를 담은 3.x 판 문서를 편집 모드 · 전부 적재 없이 연다. */
     private fun openLazySession(): com.starpiece.docunote.domain.document.repository.OpenedDocument {
         val bodies = MemoryBodyStore()
         val points = listOf(StrokePoint(1_000, 2_000, 0.5f, 100), StrokePoint(1_300, 2_600, 0.625f, 108))

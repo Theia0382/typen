@@ -143,7 +143,7 @@ class OverlayWireLiteralGuardTest {
 
     private val serializer = DnoteDocumentSerializer(TestImageLodEncoder)
 
-    /** 2.7 컨테이너 — 이 가드는 wire 2.x 형상(2.x reader 가 읽는 것)을 본다. 앱의 3.0 쓰기 형상은 [com.starpiece.docunote.data.serializer.dnote.v3] 테스트 몫. */
+    /** 2.7 컨테이너 — 이 가드는 wire 2.x 형상(2.x reader 가 읽는 것)을 본다. 앱의 3.x 판 쓰기 형상은 [com.starpiece.docunote.data.serializer.dnote.v3] 테스트 몫. */
     private fun write(document: Document): ByteArray = Dnote27TestWriter.write(document, TestBodies.store)
 
     @Test

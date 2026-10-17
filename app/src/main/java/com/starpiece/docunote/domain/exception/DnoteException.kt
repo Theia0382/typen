@@ -80,13 +80,13 @@ class CorruptedContainerException(
 /**
  * .dnote 형식 버전 비호환 예외.
  *
- * 호환성 정책 (Loose): 앱은 manifest.json 의 Major 로 reader 를 고른다 — 앱이 읽는 Major(2 · 3) 밖이면 이 예외다.
+ * 호환성 정책 (Loose): 앱은 manifest.json 의 Major 로 reader 를 고른다 — 앱이 읽는 Major(2 와 3.x 판의 3 · 4) 밖이면 이 예외다.
  *
  * 처리 방법:
  * - UI에 "지원하지 않는 버전" 메시지 표시
  * - 앱 업데이트 안내
  *
- * @property requiredMajor 앱이 쓰는 현행 형식의 major 버전(메시지의 "앱: N.x") — 앱이 읽는 major 는 이 값과 2 다
+ * @property requiredMajor 앱이 쓰는 현행 형식의 major 버전(메시지의 "앱: N.x") — 앱이 읽는 major 는 이 값 하나가 아니다(2 와 3.x 판의 3 · 4)
  * @property actualVersion 파일에서 읽은 [DnoteFormatVersion]
  * @param cause 원인 예외 (선택)
  */
@@ -118,7 +118,7 @@ class InputTooLargeException(
         /** 항목 하나의 풀린 크기. */
         ENTRY_SIZE,
 
-        /** 3.0 을 열 때 한꺼번에 메모리에 오르는 항목(manifest · 구조 · 전 LOD)의 풀린 크기 합. */
+        /** 3.x 판을 열 때 한꺼번에 메모리에 오르는 항목(manifest · 구조 · 전 LOD)의 풀린 크기 합. */
         EAGER_TOTAL,
 
         /** 2.x(또는 판 미상) 파일의 전 항목 풀린 크기 합 — 2.x reader 는 전체를 메모리에 올린다. */
