@@ -922,7 +922,7 @@ private fun PageSizeInputFields(
  * — 중복 발화 방지) IME 기본 focus 소유자의 조건부 재획득을 억제·해제한다. 발화 관용구는
  * [com.starpiece.docunote.presentation.compose.util.editableFocusClaim] 1곳이며(claim
  * 토글 + dispose 시 stale claim 해제 — 필드가 컴포지션에서 이탈해도 release 를 보증), 이
- * 필드 단독이 쓴다.
+ * 탭에서는 이 필드 단독이 쓴다.
  *
  * Enter(HW)·소프트 "완료"(`ImeAction.Done`)·같은 탭의 용지·여백 드롭다운 열기는
  * [LocalFocusManager] 의 `clearFocus()` 로 **편집 종료 신호만** 발화한다 — commit 트리거는

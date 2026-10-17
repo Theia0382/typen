@@ -196,7 +196,10 @@ class TextMultiTapRoutingTest : BaseTest() {
         val expectedPoint = PointEMU(3_810_000L, 3_810_000L)
         verify(exactly = 1) {
             harness.editorViewModel.dispatch(
-                EditorCommand.SelectTextUnitAt(pageId, expectedPoint, TextSelectionUnit.Sentence)
+                match {
+                    it is EditorCommand.SelectTextUnitAt && it.pageId == pageId && it.pointPageLocal == expectedPoint &&
+                        it.unit == TextSelectionUnit.Sentence && it.basis != null
+                }
             )
         }
         assertThat(harness.dispatched.count { it is EditorCommand.MoveCursor }).isEqualTo(1)
@@ -217,7 +220,10 @@ class TextMultiTapRoutingTest : BaseTest() {
         val expectedPoint = PointEMU(3_810_000L, 3_810_000L)
         verify(exactly = 1) {
             harness.editorViewModel.dispatch(
-                EditorCommand.SelectTextUnitAt(pageId, expectedPoint, TextSelectionUnit.Paragraph)
+                match {
+                    it is EditorCommand.SelectTextUnitAt && it.pageId == pageId && it.pointPageLocal == expectedPoint &&
+                        it.unit == TextSelectionUnit.Paragraph && it.basis != null
+                }
             )
         }
     }
@@ -260,7 +266,10 @@ class TextMultiTapRoutingTest : BaseTest() {
         val expectedPoint = PointEMU(3_810_000L, 3_810_000L)
         verify(exactly = 1) {
             harness.editorViewModel.dispatch(
-                EditorCommand.SelectTextUnitAt(pageId, expectedPoint, TextSelectionUnit.Paragraph)
+                match {
+                    it is EditorCommand.SelectTextUnitAt && it.pageId == pageId && it.pointPageLocal == expectedPoint &&
+                        it.unit == TextSelectionUnit.Paragraph && it.basis != null
+                }
             )
         }
         verify(exactly = 0) { harness.editorViewModel.dispatch(match { it is EditorCommand.AlignSelectionFocus }) }

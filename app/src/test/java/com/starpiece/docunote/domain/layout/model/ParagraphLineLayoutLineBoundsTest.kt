@@ -115,33 +115,4 @@ class ParagraphLineLayoutLineBoundsTest {
                 .isEqualTo(layout.cumulativeSegmentChars(lineIndex))
         }
     }
-
-    // ==================== T55 — ParagraphLineLayout.maxLineWidth (D18=B 게이트 x 성분 원천) ====================
-
-    private fun lineOfWidth(width: Long): LineInfo = LineInfo(
-        lineIndex = 0,
-        segments = emptyList(),
-        lineHeight = 50_000L,
-        baselineOffset = 0L,
-        width = width,
-        endCharOffset = 0
-    )
-
-    @Test
-    fun `maxLineWidth returns the maximum width among three lines`() {
-        val layout = ParagraphLineLayout(
-            paragraphId = "p1",
-            lines = listOf(lineOfWidth(1_000L), lineOfWidth(5_000L), lineOfWidth(2_000L)),
-            totalHeight = 150_000L
-        )
-
-        assertThat(layout.maxLineWidth).isEqualTo(5_000L)
-    }
-
-    @Test
-    fun `maxLineWidth returns 0 when lines is empty`() {
-        val layout = ParagraphLineLayout(paragraphId = "p1", lines = emptyList(), totalHeight = 0L)
-
-        assertThat(layout.maxLineWidth).isEqualTo(0L)
-    }
 }

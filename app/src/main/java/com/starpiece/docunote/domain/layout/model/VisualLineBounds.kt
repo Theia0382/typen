@@ -20,11 +20,11 @@ enum class VerticalDirection { Up, Down }
  * 표시 페이지 식별자를 싣지 않는다 — 페이지 정체의 권위는 caret 질의
  * ([com.starpiece.docunote.domain.layout.LayoutEngine.resolveCaretPosition]) 하나다.
  *
- * `xInContent` 는 contentArea-local EMU 다 — 현행 렌더가 모든 문단·라인을 contentArea 왼쪽
- * 끝에서 시작하기 때문에 line 시작 기준 X 가 곧 contentArea-local X 다. 정렬(JUSTIFY 등)이나
- * 첫 줄 들여쓰기가 X 오프셋으로 렌더되는 기능이 도입되면 이 전제와 이 값을 소비하는 목표 X
- * 역매핑([com.starpiece.docunote.domain.layout.LayoutEngine.resolveVerticalNeighbor])을 함께
- * 재검토해야 한다.
+ * `xInContent` 는 contentArea-local EMU 의 **시각 열**이다 — 줄의 가로 배치(정렬 오프셋 · 첫 줄
+ * 들여쓰기 · 양쪽 정렬 간격, [com.starpiece.docunote.domain.layout.model.LineInfo.startX] 등)를 포함한
+ * caret X 와 같은 값이라, 이 값을 목표 X 로 받는 역매핑
+ * ([com.starpiece.docunote.domain.layout.LayoutEngine.resolveVerticalNeighbor])은 정렬이 다른 줄
+ * 사이에서도 화면상 같은 세로 열로 이동한다.
  *
  * @property paragraphId 조회 대상 paragraph 식별자
  * @property lineIndex [ParagraphLineLayout.lines] 안 0-based 라인 인덱스 ([ParagraphLineLayout.findLineIndexForOffset] 결과)

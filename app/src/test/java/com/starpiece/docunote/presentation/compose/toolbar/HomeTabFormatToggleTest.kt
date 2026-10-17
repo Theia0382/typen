@@ -12,6 +12,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.editor.TextFormatToggle
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 import org.junit.Rule
@@ -48,7 +49,10 @@ class HomeTabFormatToggleTest : BaseTest() {
                     customStartColor = 0xFF000000.toInt(),
                     onFormatToggled = { toggle, enabled -> emitted += toggle to enabled },
                     onFontSizeChanged = {},
+                    currentAlignment = TextAlignment.LEFT,
+                    currentLineSpacing = 1.0f,
                     onAlignmentChanged = {},
+                    onLineSpacingChanged = {},
                     onColorSelected = {},
                     onFocusClaimChanged = {},
                     modifier = Modifier.width(240.dp)

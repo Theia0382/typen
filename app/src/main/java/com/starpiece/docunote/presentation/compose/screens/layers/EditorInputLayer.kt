@@ -38,6 +38,7 @@ import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.editor.CursorTarget
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
+import com.starpiece.docunote.domain.editor.LayoutBasis
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.SelectionEdge
 import com.starpiece.docunote.domain.editor.TextSelectionUnit
@@ -177,7 +178,13 @@ private const val TAG = "EditorInputLayer"
  *   lambda 래핑은 최초 composition 값을 캡처해 stale 재생산 — 금지). 호출측은 이 lambda 참조를 하위
  *   함수(hop)로 그대로 전달하고, 실제 역참조(`documentProvider()` 호출)는 leaf 인자 위치에서만
  *   수행한다 — 함수 본문에서 지역 변수로 고정해 재사용하지 않는다(지역 고정은 값을 그 프레임에
- *   동결해 drag 전체에서 최신 [Document] 를 반영하지 못하게 한다).
+ *   동결해 drag 전체에서 최신 [Document] 를 반영하지 못하게 한다). **예외**: 끌기에 걸치지 않는 한 번의 텍스트
+ *   조작(tap · element 해제 tap · long-press · 다중 tap)은 편집형 칸 확정 훅 [onSelectionChanging] 을 부르는 그 자리
+ *   바로 앞 — 실행 갈래 첫머리, 손가락 펜 켬의 손가락은 잉크 경로 첫머리(그리기 경로의 판정이 tap · long-press 면 그 실행
+ *   갈래가 이 문서를 쓴다) — 에서 문서를 한 번 잡아 화면 → 페이지 사상 · 페이지 밖 판정 · 명령의 해석 기준([LayoutBasis])에
+ *   함께 쓴다 — 조작 하나의 해석을 사용자가 본 문서 하나로 하고, 칸 확정이 엔진 문서의 레이아웃을 바꿔도 누른 글자에
+ *   커서 · 선택이 가게 한다. 다중 tap 은 새로 잡지 않고 사슬 첫 tap 이 잡은 문서([TapChain.basis])를 잇는다 — 첫 tap 이
+ *   칸을 확정했으면 두 tap 사이에 화면이 확정 뒤 문서로 바뀌지만, 사용자가 겨눈 글자는 첫 tap 때 본 화면의 글자다.
  * @param inputMode 현재 [InputMode] — 엔진 진입 판정의 컨텍스트. [InputMode.ShapeDrawing] 모드의 down(지우개 입력 외)은
  *   진입 판정이 [runShapePath] 로 보내고, 그 외 모드의 Touch 입력이 엔진 펌프에 도달한다(손가락 펜 켬이면 직행 hit · 판정 뒤
  *   넘기기만).
@@ -230,6 +237,12 @@ private const val TAG = "EditorInputLayer"
  * @param onTapDispatched `TextTap` 의 [EditorCommand.MoveCursor] dispatch 직후 호출되는 callback
  *   (호출자가 세션 활성 · IME 표시 폴백 · buffer reset 수행 — focus 요청은 호스트의 세션 활성
  *   전이 결선이 맡는다). default `{}` (세션 활성화 0).
+ * @param onSelectionChanging 문서 조작이 커서 · 텍스트 선택을 바꾸기 **직전** 호출되는 callback — 텍스트 tap ·
+ *   element 해제 tap(`Deselect`) · long-press · 다중 tap 선택 · element 잡기 · tap · 컨텍스트 메뉴 · 잉크 획 시작이
+ *   부른다(호출자가 focus 를 쥔 편집형 칸의 편집을 그 자리에서 확정 — 칸에 친 값은 편집을 시작할 때의 선택에
+ *   적용된다). pan · 확대 · element 끌기 진행 · 선택 핸들 잡기 · 끌기는 부르지 않는다 — 편집형 칸이 focus 를 쥔 동안은
+ *   문서 IME 세션이 꺼져 있어 핸들 끌기가 첫 진행 프레임에서 접히므로 선택을 바꾸지 못하고, 칸 편집이 그대로 이어진다.
+ *   한 조작에서 여러 번 불려도 무해해야 한다. default `{}`.
  * @param onTextSelectionDispatching `TextLongPress` 의 [EditorCommand.SelectWordAt] dispatch **직전**
  *   호출되는 callback(호출자가 IME composing 확정 수행 — focus 요청·키보드 show/hide 는 하지 않는다).
  *   default `{}`.
@@ -300,6 +313,7 @@ fun EditorInputLayer(
     onTapDispatched: () -> Unit = {},
     onTextSelectionDispatching: () -> Unit = {},
     onTextSelectionDispatched: () -> Unit = {},
+    onSelectionChanging: () -> Unit = {},
     onViewportTransform: (TransformState) -> Unit = {},
     onTapOutsidePage: () -> Unit = {},
     imeSessionActiveProvider: () -> Boolean = { true },
@@ -419,6 +433,7 @@ fun EditorInputLayer(
                             onTapDispatched = onTapDispatched,
                             onTextSelectionDispatching = onTextSelectionDispatching,
                             onTextSelectionDispatched = onTextSelectionDispatched,
+                            onSelectionChanging = onSelectionChanging,
                             onViewportTransform = onViewportTransform,
                             onTapOutsidePage = onTapOutsidePage,
                             imeSessionActiveProvider = imeSessionActiveProvider,
@@ -490,6 +505,7 @@ fun EditorInputLayer(
                                 onTapDispatched = onTapDispatched,
                                 onTextSelectionDispatching = onTextSelectionDispatching,
                                 onTextSelectionDispatched = onTextSelectionDispatched,
+                                onSelectionChanging = onSelectionChanging,
                                 onViewportTransform = onViewportTransform,
                                 onTapOutsidePage = onTapOutsidePage,
                                 imeSessionActiveProvider = imeSessionActiveProvider,
@@ -548,7 +564,7 @@ fun EditorInputLayer(
                         ) {
                             if (state is GestureState.Idle) {
                                 tapChain = textSession.tapNote?.let {
-                                    TapChain(ctx.tapCount, it.uptimeMillis, it.pos)
+                                    TapChain(ctx.tapCount, it.uptimeMillis, it.pos, it.basis)
                                 }
                                 if (armCancelled) {
                                     lingerIfPointersRemain(anchor, panEligible = true, ctx = ctx)
@@ -562,7 +578,7 @@ fun EditorInputLayer(
                                 ctx = ctx
                             )
                             tapChain = textSession.tapNote?.let {
-                                TapChain(ctx.tapCount, it.uptimeMillis, it.pos)
+                                TapChain(ctx.tapCount, it.uptimeMillis, it.pos, it.basis)
                             }
                         }
 
@@ -613,6 +629,11 @@ fun EditorInputLayer(
                                         "penType=${inkConfig.penType} collapsedBefore=${editorViewModel.selection.value.isCollapsed}"
                                 )
                             }
+                            // 확정 훅 앞에서 화면에 그려진 문서를 잡는다 — 손가락 펜 켬의 손가락은 판정(tap · long-press)이 훅 뒤
+                            //   프레임에 나므로, 그때 실행 갈래가 이 문서로 누른 위치를 해석한다(documentProvider KDoc 예외)
+                            textSession.inkStartBasis = documentProvider()
+                            // 획 시작이 선택을 접기 전에 편집형 칸의 편집을 그 선택에 확정한다
+                            onSelectionChanging()
                             editorViewModel.collapseSelectionIfActive()
                             firstDown.consume()
                             val end = runStrokePath(
@@ -670,6 +691,8 @@ fun EditorInputLayer(
                             maxIntervalMillis = viewConfiguration.doubleTapTimeoutMillis,
                             slopPx = doubleTapSlopPx
                         )
+                        // 다중 tap 은 사슬 첫 tap 이 해석한 문서로 위치를 해석한다(사슬을 잇지 않은 down 은 null).
+                        textSession.chainBasis = if (tapCount >= 2) priorChain?.basis else null
                         val ctx = GestureContext(
                             inputMode = inputMode,
                             fingerAsPenEnabled = fingerAsPenEnabled,
@@ -1088,6 +1111,17 @@ internal class TextSelectionGestureSession(
     var aborted: Boolean = false
     var dragActive: Boolean = false
     var tapNote: TapNote? = null
+    /**
+     * 이 gesture 가 직전 tap 사슬을 이었을 때(다중 tap) 사슬 첫 tap 이 잡은 해석 기준 문서([TapChain.basis]) — down 에서
+     * 사슬 판정과 함께 정해지고, 다중 tap 실행 갈래가 새로 잡는 대신 이 문서로 위치를 해석한다. 사슬을 잇지 않은 gesture 는 `null`.
+     */
+    var chainBasis: Document? = null
+    /**
+     * 잉크 경로 첫머리가 편집형 칸 확정 훅 바로 앞에서 잡은 화면 문서 — 손가락 펜 판정이 이 gesture 를 tap · long-press 로
+     * 엔진에 넘기면 텍스트 실행 갈래가 이 문서로 위치를 해석한다(훅이 down 에서 불려 판정 때 화면은 이미 확정 뒤 문서다).
+     * 잉크 경로를 지나지 않은 gesture 는 `null`.
+     */
+    var inkStartBasis: Document? = null
     /** grab 시점 gesture 의 `GestureContext.tapCount` — 실기기 로그 앵커 `tapCount=` 값의 원천. */
     var tapCount: Int = 1
 }
@@ -1097,8 +1131,9 @@ internal class TextSelectionGestureSession(
  *
  * @property uptimeMillis 이 tap 의 up 이벤트 가상 시각(ms).
  * @property pos 이 tap 의 up 화면 px 위치 — 다음 down 과의 거리(slop) 판정 기준점.
+ * @property basis 이 tap 이 위치를 해석한 문서 — 사슬의 다음 tap 이 같은 문서로 위치를 해석하도록 [TapChain] 에 넘긴다.
  */
-internal data class TapNote(val uptimeMillis: Long, val pos: PointPx)
+internal data class TapNote(val uptimeMillis: Long, val pos: PointPx, val basis: Document? = null)
 
 /**
  * 완결된 tap 사슬 — 다음 down 이 이 사슬을 잇는지(더블탭·트리플탭 escalation) 판정하는
@@ -1107,8 +1142,11 @@ internal data class TapNote(val uptimeMillis: Long, val pos: PointPx)
  * @property count 이 사슬이 지금까지 누적한 탭 횟수([MAX_TAP_COUNT] 상한).
  * @property upUptimeMillis 사슬의 마지막 tap 의 up 가상 시각(ms).
  * @property upPos 사슬의 마지막 tap 의 up 화면 px 위치.
+ * @property basis 사슬 첫 tap 이 위치를 해석한 문서 — 다중 tap 은 이 문서로 위치를 해석한다(첫 tap 이 편집형 칸을 확정해
+ *   두 tap 사이에 레이아웃이 바뀌어도 사슬 전체가 첫 tap 때 화면에 그려진 글자를 가리킨다). `null` 이면 다중 tap 이 그 시점
+ *   문서를 잡는다.
  */
-internal data class TapChain(val count: Int, val upUptimeMillis: Long, val upPos: PointPx)
+internal data class TapChain(val count: Int, val upUptimeMillis: Long, val upPos: PointPx, val basis: Document? = null)
 
 /** 더블탭·트리플탭 escalation 이 인정하는 탭 사슬의 최대 누적 횟수 — 4번째 이후는 문단 유지. */
 internal const val MAX_TAP_COUNT = 3
@@ -1736,6 +1774,7 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
     onTapDispatched: () -> Unit,
     onTextSelectionDispatching: () -> Unit,
     onTextSelectionDispatched: () -> Unit,
+    onSelectionChanging: () -> Unit,
     onViewportTransform: (TransformState) -> Unit,
     onTapOutsidePage: () -> Unit,
     imeSessionActiveProvider: () -> Boolean,
@@ -1833,6 +1872,7 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
             onTapDispatched = onTapDispatched,
             onTextSelectionDispatching = onTextSelectionDispatching,
             onTextSelectionDispatched = onTextSelectionDispatched,
+            onSelectionChanging = onSelectionChanging,
             onViewportTransform = onViewportTransform,
             onTapOutsidePage = onTapOutsidePage,
             imeSessionActiveProvider = imeSessionActiveProvider,
@@ -2585,6 +2625,8 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
  *   false. 호출자가 세션 활성 축의 부정(`!imeSessionActiveProvider()`)으로 판정해 싣는다.
  * @return [EditorCommand.MoveCursor] 를 실제로 dispatch 했으면 `true`(tap 사슬 연결 판정에
  *   쓰인다), 미발생(hit null · 페이지 사각형 밖) 이면 `false`.
+ * @param layoutBasis 좌표를 해석할 문서 — 조작 때 화면에 그려져 있던 문서. 커서 이동 명령의 해석 기준으로 싣는다(`null` 이면
+ *   엔진이 지금 문서로 해석). 실행 갈래는 [documentProvider] 와 같은 문서를 넘긴다.
  */
 internal fun dispatchTapAtScreenPixel(
     documentProvider: () -> Document,
@@ -2599,7 +2641,8 @@ internal fun dispatchTapAtScreenPixel(
     pointerType: PointerType,
     onTapDispatched: () -> Unit,
     onTapOutsidePage: () -> Unit,
-    resumesEditing: Boolean
+    resumesEditing: Boolean,
+    layoutBasis: LayoutBasis? = null
 ): Boolean {
     val hit: PageLocalHit? = inputCoordinateResolver.screenPixelToPageLocalEMU(
         document = documentProvider(),
@@ -2643,10 +2686,7 @@ internal fun dispatchTapAtScreenPixel(
     // EditorCommand.MoveCursor dispatch.
     editorViewModel.dispatch(
         EditorCommand.MoveCursor(
-            target = CursorTarget.Coordinate(
-                pageId = hit.pageId,
-                pointPageLocal = hit.point
-            ),
+            target = CursorTarget.Coordinate(pageId = hit.pageId, pointPageLocal = hit.point, basis = layoutBasis),
             resumesEditing = resumesEditing
         )
     )
@@ -2822,6 +2862,8 @@ private fun isTapOutsidePageRect(
  * @return dispatch 직후의 [EditorViewModel.lastOutcome] 값, 미발생(hit null · 페이지 사각형
  *   밖) 이면 `null`(dispatch 는 suspend 지점 0 으로 Main.immediate 완주하므로 이 반환값은 이
  *   dispatch 하나의 결과다).
+ * @param layoutBasis 지점을 해석할 문서 — 조작 때 화면에 그려져 있던 문서. 지점 선택 명령의 해석 기준으로 싣는다(`null` 이면
+ *   엔진이 지금 문서로 해석). 실행 갈래는 [documentProvider] 와 같은 문서를 넘긴다.
  */
 internal fun dispatchSelectTextAtScreenPixel(
     documentProvider: () -> Document,
@@ -2835,7 +2877,8 @@ internal fun dispatchSelectTextAtScreenPixel(
     screenY: Float,
     pointerType: PointerType,
     unit: TextSelectionUnit,
-    onDispatched: () -> Unit
+    onDispatched: () -> Unit,
+    layoutBasis: LayoutBasis? = null
 ): ExecutionOutcome? {
     val hit: PageLocalHit? = inputCoordinateResolver.screenPixelToPageLocalEMU(
         document = documentProvider(),
@@ -2876,9 +2919,9 @@ internal fun dispatchSelectTextAtScreenPixel(
     // unit 에 맞는 도메인 명령 dispatch — Word 는 long-press 어휘(SelectWordAt) 유지, 그 밖은
     // SelectTextUnitAt 로 일반화한다.
     val command = if (unit == TextSelectionUnit.Word) {
-        EditorCommand.SelectWordAt(pageId = hit.pageId, pointPageLocal = hit.point)
+        EditorCommand.SelectWordAt(pageId = hit.pageId, pointPageLocal = hit.point, basis = layoutBasis)
     } else {
-        EditorCommand.SelectTextUnitAt(pageId = hit.pageId, pointPageLocal = hit.point, unit = unit)
+        EditorCommand.SelectTextUnitAt(pageId = hit.pageId, pointPageLocal = hit.point, unit = unit, basis = layoutBasis)
     }
     editorViewModel.dispatch(command)
 
@@ -3220,6 +3263,7 @@ private fun executeActions(
     onTapDispatched: () -> Unit,
     onTextSelectionDispatching: () -> Unit,
     onTextSelectionDispatched: () -> Unit,
+    onSelectionChanging: () -> Unit,
     onViewportTransform: (TransformState) -> Unit,
     onTapOutsidePage: () -> Unit,
     imeSessionActiveProvider: () -> Boolean,
@@ -3239,6 +3283,8 @@ private fun executeActions(
             // ── Element grab / drag / release / cancel / tap / contextmenu ──────────
             is GestureAction.ElementGrab -> {
                 if (elementControllers != null) {
+                    // element 선택은 텍스트 선택을 접는다 — 그 전에 편집형 칸의 편집을 확정한다
+                    onSelectionChanging()
                     executeElementGrab(
                         action.hit,
                         elementControllers,
@@ -3280,6 +3326,7 @@ private fun executeActions(
                 // 현 라이프사이클 보존 — select + beginTransform → finishTransform(dirty-guard
                 // dispatch 0). 이동 0 이므로 dirty-guard 가 ReplaceOverlay 를 생략한다.
                 if (elementControllers != null) {
+                    onSelectionChanging()
                     executeElementGrab(
                         action.hit,
                         elementControllers,
@@ -3294,6 +3341,7 @@ private fun executeActions(
 
             is GestureAction.ElementContextMenu -> {
                 if (elementControllers != null) {
+                    onSelectionChanging()
                     executeElementContextMenu(action.hit, elementControllers)
                 }
             }
@@ -3316,9 +3364,13 @@ private fun executeActions(
                 // dispatchTapAtScreenPixel 은 page 밖(hit==null) 시 MoveCursor dispatch 는 0 이지만
                 // 조건 없이 collapseSelectionIfActive() 를 호출하므로, page 밖 Empty 는
                 // 해제(element) + 텍스트 선택·메뉴 소거(collapse) 가 한 탭에 함께 성립한다.
+                // 조작 하나의 해석 문서 — 칸 확정 훅 앞에서 화면에 그려진 문서를 잡는다. 잉크 경로가 넘긴 tap 이면 훅은
+                //   이미 잉크 경로 첫머리에서 불렸으므로 그때 잡은 문서를 쓴다(documentProvider KDoc 예외)
+                val basis = textSession.inkStartBasis ?: documentProvider()
+                onSelectionChanging()
                 elementControllers?.deselectAll()
                 val deselectDispatched = dispatchTapAtScreenPixel(
-                    documentProvider = documentProvider,
+                    documentProvider = { basis },
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = inputCoordinateResolver,
                     transformStateProvider = transformStateProvider,
@@ -3330,19 +3382,25 @@ private fun executeActions(
                     pointerType = change.type,
                     onTapDispatched = onTapDispatched,
                     onTapOutsidePage = onTapOutsidePage,
-                    resumesEditing = !imeSessionActiveProvider()
+                    resumesEditing = !imeSessionActiveProvider(),
+                    layoutBasis = LayoutBasis(basis)
                 )
                 // 더블탭·트리플탭 escalation — 실제 MoveCursor dispatch 로 끝난 tap 만 사슬을 잇는다.
                 if (deselectDispatched) {
-                    textSession.tapNote = TapNote(change.uptimeMillis, change.position.toPointPx())
+                    textSession.tapNote = TapNote(change.uptimeMillis, change.position.toPointPx(), basis)
                 }
                 change.consume()
             }
 
             // ── Text ────────────────────────────────────────────────────────────────
             is GestureAction.TextTap -> {
+                // 조작 하나의 해석 문서 — 칸 확정 훅 앞에서 화면에 그려진 문서를 잡는다. 잉크 경로가 넘긴 tap 이면 훅은
+                //   이미 잉크 경로 첫머리에서 불렸으므로 그때 잡은 문서를 쓴다(documentProvider KDoc 예외)
+                val basis = textSession.inkStartBasis ?: documentProvider()
+                // 커서 이동(여백 tap 이면 선택 접기)보다 먼저 — 편집형 칸의 편집을 지금 선택에 확정한다
+                onSelectionChanging()
                 val tapDispatched = dispatchTapAtScreenPixel(
-                    documentProvider = documentProvider,
+                    documentProvider = { basis },
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = inputCoordinateResolver,
                     transformStateProvider = transformStateProvider,
@@ -3354,19 +3412,23 @@ private fun executeActions(
                     pointerType = change.type,
                     onTapDispatched = onTapDispatched,
                     onTapOutsidePage = onTapOutsidePage,
-                    resumesEditing = !imeSessionActiveProvider()
+                    resumesEditing = !imeSessionActiveProvider(),
+                    layoutBasis = LayoutBasis(basis)
                 )
                 // 더블탭·트리플탭 escalation — 실제 MoveCursor dispatch 로 끝난 tap 만 사슬을 잇는다.
                 if (tapDispatched) {
-                    textSession.tapNote = TapNote(change.uptimeMillis, change.position.toPointPx())
+                    textSession.tapNote = TapNote(change.uptimeMillis, change.position.toPointPx(), basis)
                 }
                 change.consume()
             }
 
             is GestureAction.TextLongPress -> {
+                // 잉크 경로가 넘긴 long-press 면 잉크 경로 첫머리가 훅 앞에서 잡은 문서를 쓴다(TextTap 과 같다)
+                val basis = textSession.inkStartBasis ?: documentProvider()
+                onSelectionChanging()
                 onTextSelectionDispatching()
                 val outcome = dispatchSelectTextAtScreenPixel(
-                    documentProvider = documentProvider,
+                    documentProvider = { basis },
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = inputCoordinateResolver,
                     transformStateProvider = transformStateProvider,
@@ -3377,7 +3439,8 @@ private fun executeActions(
                     screenY = action.pos.y,
                     pointerType = change.type,
                     unit = TextSelectionUnit.Word,
-                    onDispatched = onTextSelectionDispatched
+                    onDispatched = onTextSelectionDispatched,
+                    layoutBasis = LayoutBasis(basis)
                 )
                 // 단어가 실제로 선택됐을 때만(WordSelected) 손을 떼지 않고 이어지는 드래그
                 //   arm 에 진입한다. 그 밖(WordAbsentCaretPlaced·NoOp·미발생 null)은 dragActive
@@ -3536,9 +3599,14 @@ private fun executeActions(
             // ── 더블탭·트리플탭 escalation (gesture Spec §10 · ADR-0116) ──────────────
             is GestureAction.TextMultiTap -> {
                 val unit = textMultiTapUnit(action.count)
+                // 사슬 첫 tap 이 해석한 문서를 잇는다 — 첫 tap 이 칸을 확정했으면 지금 화면은 확정 뒤 문서지만 사용자가 겨눈 글자는
+                //   첫 tap 때 본 글자다. 첫 tap 이 손가락 펜 켬의 손가락이었으면 그 tap 이 잉크 경로 첫머리에서 잡은 문서가
+                //   사슬에 남는다. 사슬 기준이 없으면 칸 확정 훅 앞에서 화면에 그려진 문서를 잡는다(documentProvider KDoc 예외)
+                val basis = textSession.chainBasis ?: documentProvider()
+                onSelectionChanging()
                 onTextSelectionDispatching()
                 val outcome = dispatchSelectTextAtScreenPixel(
-                    documentProvider = documentProvider,
+                    documentProvider = { basis },
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = inputCoordinateResolver,
                     transformStateProvider = transformStateProvider,
@@ -3549,11 +3617,12 @@ private fun executeActions(
                     screenY = action.pos.y,
                     pointerType = change.type,
                     unit = unit,
-                    onDispatched = onTextSelectionDispatched
+                    onDispatched = onTextSelectionDispatched,
+                    layoutBasis = LayoutBasis(basis)
                 )
                 if (outcome != null) {
-                    // 성립 — 더블탭·트리플탭 사슬은 계속된다.
-                    textSession.tapNote = TapNote(change.uptimeMillis, change.position.toPointPx())
+                    // 성립 — 더블탭·트리플탭 사슬은 계속된다(같은 해석 문서로).
+                    textSession.tapNote = TapNote(change.uptimeMillis, change.position.toPointPx(), basis)
                     if (BuildConfig.DEBUG) {
                         AndroidLogger.debug(TAG, "TextMultiTap count=${action.count} unit=$unit")
                     }
@@ -3563,7 +3632,7 @@ private fun executeActions(
                     //   낙하한다. 이 낙하는 tap 사슬을 잇지 않는다(같은 두 술어에서 이 함수도
                     //   항상 false 를 반환한다).
                     dispatchTapAtScreenPixel(
-                        documentProvider = documentProvider,
+                        documentProvider = { basis },
                         editorViewModel = editorViewModel,
                         inputCoordinateResolver = inputCoordinateResolver,
                         transformStateProvider = transformStateProvider,
@@ -3575,7 +3644,8 @@ private fun executeActions(
                         pointerType = change.type,
                         onTapDispatched = onTapDispatched,
                         onTapOutsidePage = onTapOutsidePage,
-                        resumesEditing = !imeSessionActiveProvider()
+                        resumesEditing = !imeSessionActiveProvider(),
+                        layoutBasis = LayoutBasis(basis)
                     )
                 }
                 change.consume()

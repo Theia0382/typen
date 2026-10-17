@@ -8,7 +8,9 @@ import com.starpiece.docunote.application.viewmodel.ImageViewModel
 import com.starpiece.docunote.application.viewmodel.ShapeViewModel
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.ParagraphId
+import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.domain.editor.ParagraphFormatPatch
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.layout.TextViewportAnchor
 import com.starpiece.docunote.domain.layout.ViewportAnchor
@@ -26,8 +28,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Test
 
 /**
- * [EditorCommandHub] 의 두 분기 표 가드 — 텍스트 메뉴 동작의 IME 프롤로그 · 에필로그 순서와 페이지 삭제 요청의 세 갈래.
- * 나머지 허브 메서드는 ViewModel 호출 한 줄 위임이라 결선 소스 게이트가 덮는다.
+ * [EditorCommandHub] 의 두 분기 표 가드 — 텍스트 메뉴 동작의 IME 프롤로그 · 에필로그 순서와 페이지 삭제 요청의 세 갈래 —
+ * 와 문단 서식 두 메서드(정렬 · 줄 간격)가 바꾼 필드 하나만 채운 문단 서식 명령을 보내는지. 나머지 허브 메서드는
+ * ViewModel 호출 한 줄 위임이라 결선 소스 게이트가 덮는다.
  *
  * 텍스트 메뉴 동작 표(editor Spec §24.4 · §24.5 · §24.7 — 기대값은 수기로 옮겼다):
  *
@@ -128,6 +131,22 @@ class EditorCommandHubTest {
             "paste", "collapse", "reset",
             "delete", "collapse", "reset",
         ).inOrder()
+    }
+
+    @Test
+    fun `정렬과 줄 간격은 바꾼 필드 하나만 채운 문단 서식 명령을 조합 버퍼 소유자의 재기준선 dispatch 로 보낸다`() {
+        hub.onAlignmentChanged(TextAlignment.JUSTIFY)
+        hub.onLineSpacingChanged(1.5f)
+
+        verify(exactly = 1) {
+            imeCoordinator.dispatchTextNeutral(
+                EditorCommand.ApplyParagraphFormat(ParagraphFormatPatch(alignment = TextAlignment.JUSTIFY))
+            )
+        }
+        verify(exactly = 1) {
+            imeCoordinator.dispatchTextNeutral(EditorCommand.ApplyParagraphFormat(ParagraphFormatPatch(lineSpacing = 1.5f)))
+        }
+        verify(exactly = 0) { editorViewModel.dispatch(any()) }
     }
 
     @Test

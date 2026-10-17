@@ -260,6 +260,49 @@ class PaintPool(
     }
 
     /**
+     * 글자용 Paint 획득 — [acquirePaint] 와 같은 설정에서 밑줄 · 취소선 플래그만 끈 Paint.
+     *
+     * 양쪽 정렬 줄은 분배 단위마다 글자를 따로 그리므로 플래그 장식이 단위 글자 폭만큼 끊긴다 —
+     * 렌더러는 이 Paint 로 글자를 그리고 장식은 [decorationLines] 의 치수로 segment 구간에 한 번 긋는다.
+     * [acquirePaint] 와 같은 링 버퍼 슬롯을 하나 소비하므로 같은 수명 계약(이후 `maxPoolSize` 회 획득까지만
+     * 유효)을 따른다 — segment 마다 한 번 받아 그 segment 의 글자 전부에 쓴다.
+     *
+     * @param format 텍스트 서식
+     * @return 장식 플래그를 끈 Paint
+     */
+    fun acquireGlyphPaint(format: TextFormat): Paint {
+        val paint = acquirePaint(format)
+        paint.isUnderlineText = false
+        paint.isStrikeThruText = false
+        return paint
+    }
+
+    /**
+     * [format] 의 밑줄 · 취소선 선 치수 — 장식 여부 · 위치 · 두께 · 색의 단일 정의.
+     *
+     * 위치는 Android `Paint.underlinePosition` · `strikeThruPosition` 의 의미 그대로 "선의 윗변과 baseline
+     * 사이 거리, 아래가 양수" 다(밑줄 > 0, 취소선 < 0) — 선 사각형의 top = baseline + [TextDecorationLine.offsetFromBaselinePx].
+     * 두께는 `underlineThickness` · `strikeThruThickness`. 둘 다 이 풀의 dpi 로 정한 글자 크기의 픽셀 값이다.
+     * 장식이 없으면 빈 목록. 장식이 있으면 치수를 읽으려고 [acquirePaint] 와 같은 링 버퍼 슬롯을 하나 소비한다 —
+     * 앞서 받은 Paint 는 같은 수명 계약(이후 `maxPoolSize` 회 획득까지만 유효)을 따른다.
+     *
+     * @param format 텍스트 서식
+     * @return 밑줄 → 취소선 순서의 선 목록
+     */
+    fun decorationLines(format: TextFormat): List<TextDecorationLine> {
+        if (!format.underline && !format.strikethrough) return emptyList()
+        val paint = acquirePaint(format)
+        val lines = ArrayList<TextDecorationLine>(2)
+        if (format.underline) {
+            lines += TextDecorationLine(paint.underlinePosition, paint.underlineThickness, format.color)
+        }
+        if (format.strikethrough) {
+            lines += TextDecorationLine(paint.strikeThruPosition, paint.strikeThruThickness, format.color)
+        }
+        return lines
+    }
+
+    /**
      * Paint 반환 (No-op)
      *
      * 순환 재사용 방식이므로 명시적 반환 불필요.
@@ -456,6 +499,19 @@ class PaintPool(
         )
     }
 }
+
+/**
+ * 밑줄 · 취소선 선 하나의 치수 ([PaintPool.decorationLines] 산출).
+ *
+ * @property offsetFromBaselinePx 선 윗변 − baseline (px, 아래가 양수 — 밑줄 > 0, 취소선 < 0)
+ * @property thicknessPx 선 두께 (px)
+ * @property color 선 색 (ARGB — 글자 색과 같다)
+ */
+data class TextDecorationLine(
+    val offsetFromBaselinePx: Float,
+    val thicknessPx: Float,
+    val color: Int
+)
 
 /**
  * Typeface 캐시 키

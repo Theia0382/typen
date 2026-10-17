@@ -255,7 +255,8 @@ internal class SelectionGeometry(
      *
      * paragraph 안 selection char range [charStart, charEnd) 와 displayPage viewport 의 line index
      * range [viewportStartLine, viewportEndLine] 의 교차에 대해, 각 line 마다 selection rectangle
-     * (Page-local EMU) 빌드. 한 line 안 selection 시작 / 끝 X 좌표는 segment 누적 + 부분 폭 산출.
+     * (Page-local EMU) 빌드. 한 line 안 selection 시작 / 끝 X 좌표는 [LineXGeometry.xInContentAt] 이 낸다
+     * (줄 시작 X · 양쪽 정렬 간격 포함 — caret 과 같은 X).
      *
      * # 알고리즘 (line 별 처리)
      *
@@ -263,9 +264,7 @@ internal class SelectionGeometry(
      * 2. selection 과 line 의 char 교차 [intersectStart, intersectEnd) 산출.
      *    intersectStart = max(charStart, lineStartChar), intersectEnd = min(charEnd, lineEndChar).
      * 3. 교차가 비어있으면 (intersectStart >= intersectEnd) skip.
-     * 4. line 안 segment 누적 X 산출:
-     *    - intersectStart 가 속한 segment 까지 누적 + segment 안 부분 폭.
-     *    - intersectEnd 가 속한 segment 까지 누적 + segment 안 부분 폭.
+     * 4. intersectStart · intersectEnd 의 contentArea-local X 산출 ([LineXGeometry.xInContentAt]).
      * 5. RectEMU(left, top, right, bottom) 빌드 (line 의 viewport-local Y 기준 + paragraphTopInDisplay
      *    + contentArea.left/top 적용).
      *
@@ -314,10 +313,10 @@ internal class SelectionGeometry(
 
             if (intersectStart < intersectEnd) {
                 // 교차 영역 — line 안 X 좌표 산출
-                val xStartInLine = lineX.computeXOffsetInLine(line, intersectStart - lineStartCharOffset)
-                val xEndInLine = lineX.computeXOffsetInLine(line, intersectEnd - lineStartCharOffset)
-                val rectLeft = contentArea.left + xStartInLine
-                val rectRight = contentArea.left + xEndInLine
+                val xStartInContent = lineX.xInContentAt(line, intersectStart - lineStartCharOffset)
+                val xEndInContent = lineX.xInContentAt(line, intersectEnd - lineStartCharOffset)
+                val rectLeft = contentArea.left + xStartInContent
+                val rectRight = contentArea.left + xEndInContent
                 val rectTop = contentArea.top + paragraphTopInDisplay + accumulatedYInViewport
                 val rectBottom = rectTop + line.lineHeight
                 result.add(

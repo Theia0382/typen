@@ -58,6 +58,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
 import androidx.tracing.trace
@@ -102,6 +103,7 @@ import com.starpiece.docunote.domain.layout.ViewportAnchor
 import com.starpiece.docunote.domain.layout.ViewportHoldAnchor
 import com.starpiece.docunote.domain.layout.model.MarginPreset
 import com.starpiece.docunote.domain.model.FontSizePresets
+import com.starpiece.docunote.domain.model.LineSpacingPresets
 import com.starpiece.docunote.presentation.compose.screens.CurrentPageIndexCache
 import com.starpiece.docunote.presentation.compose.screens.EditorCanvas
 import com.starpiece.docunote.presentation.compose.screens.PageThumbnailPanel
@@ -300,11 +302,12 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  *
  * # callback dispatch + Snackbar + formattingState
  *
- * - [ToolbarPanel] 의 텍스트 서식 4 callback
- *   (`onFormatToggled` / `onFontSizeChanged` / `onAlignmentChanged` / `onColorSelected`) 은 [EditorCommandHub] 를
+ * - [ToolbarPanel] 의 텍스트 서식 5 callback
+ *   (`onFormatToggled` / `onFontSizeChanged` / `onAlignmentChanged` / `onLineSpacingChanged` / `onColorSelected`) 은 [EditorCommandHub] 를
  *   거쳐 [EditorViewModel.dispatch] 로 간다 — 서식 토글 · 글자 크기 · 글자 색은 바꾼 필드 하나만 채운
  *   `TextFormatPatch` 를 툴바 서식 단일 라우팅(`applyToolbarTextFormat`)에 넘기고 서식 명령을 직접 만들지 않으며,
- *   정렬은 `ApplyParagraphFormat` 을 직접 dispatch 한다 (페이지 설정 callback 은 아래 헬퍼 중계 문단 참조).
+ *   정렬 · 줄 간격은 `ApplyParagraphFormat` 을 조합 버퍼 소유자의 재기준선 dispatch(`dispatchTextNeutral` — 조합 중에도 조합이
+ *   이어진다)로 보낸다 (페이지 설정 callback 은 아래 헬퍼 중계 문단 참조).
  *   손글씨 / 도형 / 이미지 callback (`onPenConfigChanged` / `onShapeTypeChanged` / `onShapeStyleChanged` /
  *   `onImageStyleChanged`) 도 허브 메서드로 가 각각 펜 설정 갱신 / ShapeViewModel state 갱신 (+ InputMode 전환) /
  *   선택-element·다음-그리기 분기 / 선택-element 라우팅 (SELECTED_ELEMENT 위임, NONE no-op drop) 이 되고,
@@ -1039,6 +1042,7 @@ fun EditorScreen(
 
     // 편집형 양보(claim) 신호 — SSoT. 생산자는 두 갈래다: LayoutTab 의 여백 4면·용지 CUSTOM
     // 2필드가 4홉 콜백(MmTextField→MarginInputFields/PageSizeInputFields→LayoutTab→
+    // ToolbarPanel→EditorScreen)으로, HomeTab 의 줄 간격 칸이 3홉 콜백(LineSpacingField→HomeTab→
     // ToolbarPanel→EditorScreen)으로 focus 실전이형 관용구(Modifier.editableFocusClaim)를 쓰고,
     // 색상 팔레트 모달 창(HomeTab/DrawTab/InsertTab→ColorPaletteSelector→PaletteModalWindow)이
     // 컴포지션 수명형 관용구(EditableFocusClaimHold)로 같은 카운터에 합류한다(창이 열린 동안
@@ -1461,7 +1465,8 @@ private fun EditorScreenBody(
                     onDismiss = onTextContextMenuDismiss,
                 )
             }
-            val canvasInput = remember(imeSession, imeCoordinator, keyboardController) {
+            val focusManager = LocalFocusManager.current
+            val canvasInput = remember(imeSession, imeCoordinator, keyboardController, focusManager, editableFocusClaimState, imeHasFocusState) {
                 CanvasInputCallbacks(
                     // tap — 세션 활성화 · IME 표출 폴백 · buffer reset. focus 요청은 이 콜백에 없다 — 세션 활성 전이가 composition
                     //   에 반영된 뒤 [ImeSessionEffects] 의 세션 활성 focus 요청(editor Spec §18.3)이 한다(이미 Active 면 무발화).
@@ -1480,6 +1485,15 @@ private fun EditorScreenBody(
                         }
                     },
                     onTapOutsidePage = { imeSession.deactivate(ImeSessionTrigger.TAP_OUTSIDE_PAGE) },
+                    // 커서 · 선택이 바뀌기 직전(탭 · long-press · 다중 탭 · element 잡기 · tap · 컨텍스트 메뉴 · 획 시작) — 툴바의
+                    //   편집형 칸(줄 간격 · 여백 · 용지 mm)이 focus 를 쥐고 있으면 focus 를 해제해 그 칸의 blur 확정을 지금 실행한다.
+                    //   칸 확정은 같은 focus 이벤트 안에서 dispatch 되고 양보 해제의 선택 접기는 다음 프레임 효과라, 칸에 친 값은
+                    //   편집을 시작할 때의 선택에 적용된 뒤 조작이 커서 · 선택을 바꾼다(editor Spec §18.2).
+                    onSelectionChanging = {
+                        if (isEditableFieldFocused(editableFocusClaimState.claims, imeHasFocusState.value)) {
+                            focusManager.clearFocus()
+                        }
+                    },
                     // IME 동기 훅 2개 — TextLongPress → SelectWordAt dispatch 직전/직후(방향키 경로 onFinalizeComposing ·
                     //   onResetBuffer 와 동형).
                     onTextSelectionDispatching = { imeCoordinator.finalizeComposingIfActive() },
@@ -1558,6 +1572,7 @@ private fun EditorScreenBody(
                 onFormatToggled = commandHub::onFormatToggled,
                 onFontSizeChanged = commandHub::onFontSizeChanged,
                 onAlignmentChanged = commandHub::onAlignmentChanged,
+                onLineSpacingChanged = commandHub::onLineSpacingChanged,
                 onColorSelected = commandHub::onColorSelected,
 
                 // 펜 설정 변경 — [EditorCommandHub.onPenConfigChanged](배치 모드 여부는 이 composition 의 값).
@@ -1693,8 +1708,8 @@ private fun EditorScreenBody(
                 fingerAsPenEnabled = fingerAsPenEnabled,
                 onFingerAsPenEnabledChanged = { enabled -> commandHub.onFingerAsPenEnabledChanged(enabled, placementActive) },
 
-                // 편집형 양보(claim) 신호 수신 — LayoutTab 사용자 정의 여백 mm 필드가 4홉으로
-                //   상향한 claim, 색상 팔레트 모달 창이 컴포지션 수명으로 쥐는 claim 을
+                // 편집형 양보(claim) 신호 수신 — LayoutTab 사용자 정의 여백 · 용지 mm 필드가 4홉으로,
+                //   HomeTab 줄 간격 칸이 3홉으로 상향한 claim, 색상 팔레트 모달 창이 컴포지션 수명으로 쥐는 claim 을
                 //   SSoT([editableFocusClaimState])에 반영한다.
                 onFocusClaimChanged = editableFocusClaimState::onClaimChanged,
 
@@ -1814,7 +1829,8 @@ private fun EditorScreenBody(
  * 3. [pendingFormat] 이 non-null 이면 그 base 에 patch 를 얹는다 — collapsed 서식 토글이
  *    입력 전에도 툴바에 바로 보인다.
  *
- * 정렬은 어느 경우든 커서 문단의 값이다(문단을 못 찾으면 기본값).
+ * 정렬 · 줄 간격(문단 서식)은 비-collapsed 선택이면 범위 문단들의 요약([SelectionFormat.summarizeParagraphs]
+ * — 섞이면 `null`), 그 밖에는 커서 문단의 값이다(문단을 못 찾으면 기본값 LEFT · 1.0).
  *
  * @param document 현재 [Document].
  * @param cursor 현재 [Cursor].
@@ -1829,7 +1845,17 @@ internal fun deriveFormattingViewState(
     pendingFormat: TextFormatPatch?
 ): FormattingViewState {
     val paragraph = document.findParagraph(cursor.paragraphId)
-    val alignment = paragraph?.format?.alignment ?: TextAlignment.LEFT
+    val paragraphSummary = SelectionFormat.summarizeParagraphs(document, selection)
+    val alignment = if (paragraphSummary != null) {
+        paragraphSummary.alignment
+    } else {
+        paragraph?.format?.alignment ?: TextAlignment.LEFT
+    }
+    val lineSpacing = if (paragraphSummary != null) {
+        paragraphSummary.lineSpacing
+    } else {
+        paragraph?.format?.lineSpacing ?: LineSpacingPresets.DEFAULT
+    }
 
     SelectionFormat.summarize(document, selection)?.let { summary ->
         return FormattingViewState(
@@ -1840,7 +1866,8 @@ internal fun deriveFormattingViewState(
             fontSize = summary.fontSize?.let(FontSizePresets::fromHalfPoints),
             color = summary.color,
             customStartColor = summary.color ?: summary.leading.color,
-            currentAlignment = alignment
+            currentAlignment = alignment,
+            currentLineSpacing = lineSpacing
         )
     }
 
@@ -1854,7 +1881,8 @@ internal fun deriveFormattingViewState(
         fontSize = FontSizePresets.fromHalfPoints(format.fontSize),
         color = format.color,
         customStartColor = format.color,
-        currentAlignment = alignment
+        currentAlignment = alignment,
+        currentLineSpacing = lineSpacing
     )
 }
 

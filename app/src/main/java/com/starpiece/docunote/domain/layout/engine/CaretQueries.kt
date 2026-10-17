@@ -45,7 +45,8 @@ internal class CaretQueries(
      *
      * 사용자 텍스트 cursor 의 `(paragraphId, charOffset)` 가 표시되는 화면 위치를 [CaretPosition]
      * 으로 반환. caret 의 [RectEMU] width = [CARET_WIDTH_EMU] (1 EMU — 시각상 의미 없음, 단순
-     * 위치 marker). height = paragraph 의 line height. 좌표계는 displayPage Page-local EMU.
+     * 위치 marker). height = 글자 높이 — 줄 박스에서 줄 간격으로 늘어난 공간
+     * ([com.starpiece.docunote.domain.layout.model.LineInfo.leading], 줄 박스 위쪽)을 뺀 부분(top = 줄 top + leading, bottom = 줄 박스 아래 끝). 좌표계는 displayPage Page-local EMU.
      *
      * # 알고리즘 (의사코드)
      *
@@ -60,11 +61,12 @@ internal class CaretQueries(
      *    앞/다음 라인을 가른다)
      * 4. entry lookup (computePageTextSlice) 으로 viewport 시작 line 확정, effectiveLineIndex 로
      *    coerce (정상 경로에서는 no-op)
-     * 5. effectiveLineIndex 라인 기준으로 line 안 char offset + segment 누적 X 산출
-     *    (textMeasurement.measureTextWidth 위임)
+     * 5. effectiveLineIndex 라인 기준으로 line 안 char offset → contentArea-local X 산출
+     *    ([LineXGeometry.xInContentAt] — 줄 시작 X + 글자 advance + 양쪽 정렬 간격)
      * 6. paragraphTopInDisplay 산출 (computePageTextSlice 의 entry lookup — entry.topYInContent)
      * 7. caret RectEMU 빌드 (left = contentArea.left + xOffset, top = contentArea.top +
-     *    paragraphTopInDisplay + lineTopOffset, width = CARET_WIDTH_EMU, height = line.lineHeight)
+     *    paragraphTopInDisplay + lineTopOffset + line.leading, bottom = 줄 박스 아래 끝, width = CARET_WIDTH_EMU —
+     *    caret 높이는 글자 높이, 줄 간격으로 늘어난 공간은 caret 위쪽에 남는다)
      * ```
      *
      * # 캐시 활용 (책임 K — Tier 1 + Tier 3)
@@ -90,9 +92,10 @@ internal class CaretQueries(
      *
      * # 빈 paragraph 처리
      *
-     * paragraph.runs 가 모두 빈 경우, [ILineBreaker] 가 segments=0 인 단일 빈 line 반환. line.segments
-     * 순회 loop 가 자연 종료 — `xOffsetEmu = 0` (line 시작점). caret = paragraph 시작 위치
-     * (Enter 직후 빈 paragraph 의 cursor 정합).
+     * paragraph.runs 가 모두 빈 경우, [ILineBreaker] 가 segments=0 인 단일 빈 line 반환. 글자 advance 가
+     * 0 이라 `xOffsetEmu` 는 그 줄의 시작 X([com.starpiece.docunote.domain.layout.model.LineInfo.startX]
+     * — 가운데 정렬이면 본문 가운데, 첫 줄 들여쓰기가 있으면 그만큼 안쪽)다. caret = 빈 문단에서 글자가
+     * 시작될 자리 (Enter 직후 빈 paragraph 의 cursor 정합).
      *
      * # Domain Layer 순수성
      *
@@ -201,10 +204,9 @@ internal class CaretQueries(
         val targetLineStartCharOffset = lineLayout.lineStartCharOffset(resolvedLineIndex)
         val targetCharOffsetInLine = (safeCharOffset - targetLineStartCharOffset).coerceAtLeast(0)
 
-        // Step 6 — line 안 segment 누적 X + segment 안 부분 폭 산출 (textMeasurement 위임)
-        // segment.widthEMU 는 EMU 단위 — line 안 누적 X 산출에 직접 사용. segment 안 부분 폭은
-        // textMeasurement.measureTextWidth (EMU 반환) 로 segment 안 부분 폭 산출.
-        val xOffsetEmu = lineX.computeXOffsetInLine(targetLine, targetCharOffsetInLine)
+        // Step 6 — contentArea-local caret X — 줄 시작 X(정렬 · 첫 줄 들여쓰기) + 줄 안 글자 advance +
+        // 양쪽 정렬 간격 (LineXGeometry.xInContentAt — 렌더러가 글자를 그리는 배치와 같은 값)
+        val xOffsetEmu = lineX.xInContentAt(targetLine, targetCharOffsetInLine)
 
         // Step 7 — line 의 paragraph-local Y 산출 (paragraph 의 line 0 기준)
         // EphemeralPage viewport 안 paragraph 의 경우, viewport 시작 line 까지의 누적 height 가
@@ -215,20 +217,23 @@ internal class CaretQueries(
             targetLineIndex = effectiveLineIndex
         )
 
-        // Step 8 — caret RectEMU 빌드 (Page-local EMU)
+        // Step 8 — caret RectEMU 빌드 (Page-local EMU). caret 은 글자 높이 — 줄 간격으로 늘어난
+        // 공간(leading, 줄 박스 위쪽)을 건너뛴 자리에서 줄 박스 아래 끝까지.
         val caretLeft = contentArea.left + xOffsetEmu
-        val caretTop = contentArea.top + paragraphTopInDisplay + lineTopOffsetInViewport
+        val lineTop = contentArea.top + paragraphTopInDisplay + lineTopOffsetInViewport
+        val caretTop = lineTop + targetLine.leading
         val caretRect = RectEMU(
             left = caretLeft,
             top = caretTop,
             right = caretLeft + CARET_WIDTH_EMU,
-            bottom = caretTop + targetLine.lineHeight
+            bottom = lineTop + targetLine.lineHeight
         )
 
         return CaretPosition(
             pageId = displayPage.id,
             rect = caretRect,
-            baselineOffsetEmu = targetLine.baselineOffset
+            // rect.top 기준 — 줄 top 기준 baselineOffset 에서 leading 을 뺀다
+            baselineOffsetEmu = targetLine.baselineOffset - targetLine.leading
         )
     }
 
@@ -268,10 +273,10 @@ internal class CaretQueries(
         val lineIndex = lineLayout.resolveLineIndex(safeCharOffset, location.effectiveAffinity)
         val line = lineLayout.lines.getOrNull(lineIndex) ?: return null
         val lineStart = lineLayout.lineStartCharOffset(lineIndex)
-        // X 는 현행 그대로 이 라인 안 char offset 산식을 쓴다 — upstream 이면 charOffsetInLine 이
+        // X 는 caret 과 같은 contentArea-local 산식(줄 시작 X 포함)을 쓴다 — upstream 이면 charOffsetInLine 이
         // 그 라인의 전체 segment 문자수와 같아, 별도 산식 없이 그 라인 끝 X 가 그대로
         // 나온다(ADR-0106).
-        val x = lineX.computeXOffsetInLine(line, (safeCharOffset - lineStart).coerceAtLeast(0))
+        val x = lineX.xInContentAt(line, (safeCharOffset - lineStart).coerceAtLeast(0))
         val lineEndCaretOffset = lineLayout.lineEndCaretOffset(lineIndex)
         return VisualLineBounds(
             paragraphId = paragraphId,
@@ -390,7 +395,8 @@ internal class CaretQueries(
         val targetParagraph = targetOwner.flow.paragraphs[candidate.paraIndex]
         val targetLayout = metrics.getOrComputeLineLayout(targetParagraph, candidate.contentArea.width)
         val targetLine = targetLayout.lines[candidate.lineIndex]
-        val resolvedCharOffset = if (goalXInContent >= targetLine.width) {
+        // 줄 끝 판정은 그 줄이 화면에 끝나는 X(시작 X + 시각 폭)로 한다 — 정렬 · 양쪽 정렬 줄도 같은 시각 열.
+        val resolvedCharOffset = if (goalXInContent >= targetLine.startX + targetLine.visualWidth) {
             targetLayout.lineEndCaretOffset(candidate.lineIndex)
         } else {
             lineX.locateXInLine(targetLayout, candidate.lineIndex, goalXInContent).second

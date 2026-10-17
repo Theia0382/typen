@@ -214,11 +214,11 @@ class EditorEngineImpl(
 
         is EditorCommand.SelectWordAt ->
             selectionEditing.selectTextUnit(
-                document, cursor, selection, command.pageId, command.pointPageLocal, TextSelectionUnit.Word
+                document, cursor, selection, command.pageId, command.pointPageLocal, TextSelectionUnit.Word, command.basis
             )
         is EditorCommand.SelectTextUnitAt ->
             selectionEditing.selectTextUnit(
-                document, cursor, selection, command.pageId, command.pointPageLocal, command.unit
+                document, cursor, selection, command.pageId, command.pointPageLocal, command.unit, command.basis
             )
         is EditorCommand.AlignSelectionFocus ->
             selectionEditing.alignSelectionFocus(document, cursor, selection, command.edge)

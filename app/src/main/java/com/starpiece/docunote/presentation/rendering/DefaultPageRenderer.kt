@@ -267,8 +267,8 @@ class DefaultPageRenderer(
 
             // dirtyRect culling — entry 의 page-local bounds 로 교차 검사 (순수 skip, 부기 불요).
             // entryBounds 는 contentArea 폭·부분 높이 기준이라 텍스트 clip 이 page bounds 로
-            // 넓어진 지금도 그대로다 — 강제 1줄·1문자가 여백 띠에만 걸친 dirtyRect 는 교차
-            // 실패로 skip 된다. 현재 프로덕션 호출부 3곳(EditorCanvas / CanvasThumbnailGenerator /
+            // 넓어진 지금도 그대로다 — 강제 1줄·1문자나 내어쓰기(음수 첫 줄 들여쓰기) 첫 줄처럼
+            // 여백 띠에 그려지는 글자에만 걸친 dirtyRect 는 교차 실패로 skip 된다. 현재 프로덕션 호출부 3곳(EditorCanvas / CanvasThumbnailGenerator /
             // PdfExporterImpl) 이 전건 dirtyRect = null 이라 무발현이지만, 부분 재렌더를
             // 도입하면 이 상자도 page bounds 로 함께 넓혀야 한다.
             if (dirtyRect != null) {

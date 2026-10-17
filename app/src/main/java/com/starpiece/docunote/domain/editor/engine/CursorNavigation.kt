@@ -11,6 +11,7 @@ import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.CursorTarget
 import com.starpiece.docunote.domain.editor.EditorResult
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
+import com.starpiece.docunote.domain.editor.LayoutBasis
 import com.starpiece.docunote.domain.editor.MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON
 import com.starpiece.docunote.domain.editor.MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON
 import com.starpiece.docunote.domain.editor.MoveDirection
@@ -171,7 +172,8 @@ internal class CursorNavigation(
         is CursorTarget.Coordinate -> resolveCursorAtPoint(
             document = document,
             pageId = target.pageId,
-            pointPageLocal = target.pointPageLocal
+            pointPageLocal = target.pointPageLocal,
+            basis = target.basis
         )?.let { ResolvedTarget(it) }
         is CursorTarget.Direction -> resolveDirectionalCursor(
             document = document,
@@ -458,24 +460,25 @@ internal class CursorNavigation(
      * [pageId] 는 hit test 입력(어느 Page 안에서 히트테스트할지)일 뿐 결과 [Cursor] 는 페이지
      * 정체를 보유하지 않는다.
      *
+     * [basis] 가 있으면 좌표를 그 문서(조작 때 화면에 그려져 있던 문서)의 레이아웃으로 해석한다 — 규칙은
+     * [resolveTextHit] 하나(결과 문단의 글자가 지금 문서와 같을 때만 기준 해석, 아니면 지금 문서로 다시 해석).
+     *
      * 결과·미스(Page 미발견 / 적중 게이트 밖(텍스트 extent 밖 여백) / EphemeralPage orphan /
-     * 빈 슬라이스) 두 출구를 모두 `logger.debug` 로 채록한다.
+     * 빈 슬라이스) 두 출구를 모두 `logger.debug` 로 채록한다(해석 문서 갈래 `basis=` 포함).
      */
     fun resolveCursorAtPoint(
         document: Document,
         pageId: PageId,
-        pointPageLocal: PointEMU
+        pointPageLocal: PointEMU,
+        basis: LayoutBasis? = null
     ): Cursor? {
-        val hitResult = layoutEngine().hitTestText(
-            document = document,
-            pageId = pageId,
-            pointPageLocal = pointPageLocal
-        )
+        val resolution = resolveTextHit(layoutEngine(), document, basis, pageId, pointPageLocal)
+        val hitResult = resolution.hit
         if (hitResult == null) {
             logger.debug(
                 EDITOR_ENGINE_LOG_TAG,
                 "CursorAtPoint page=${pageId.raw.take(8)} pt=(${pointPageLocal.x},${pointPageLocal.y}) " +
-                    "to=null engine=${identityHex(layoutEngine())}"
+                    "to=null basis=${resolution.kind.name.lowercase()} engine=${identityHex(layoutEngine())}"
             )
             return null
         }
@@ -488,7 +491,7 @@ internal class CursorNavigation(
             EDITOR_ENGINE_LOG_TAG,
             "CursorAtPoint page=${pageId.raw.take(8)} pt=(${pointPageLocal.x},${pointPageLocal.y}) " +
                 "to=(p=${cursor.paragraphId.raw.take(8)},off=${cursor.charOffset},aff=${cursor.affinity}) " +
-                "line=${hitResult.lineIndex} engine=${identityHex(layoutEngine())}"
+                "line=${hitResult.lineIndex} basis=${resolution.kind.name.lowercase()} engine=${identityHex(layoutEngine())}"
         )
         return cursor
     }

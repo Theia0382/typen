@@ -79,7 +79,7 @@ import org.robolectric.shadows.ShadowLog
  * # arming leg (L12 전반 / L13) 의 판별력
  *
  * 규칙 2(arming) 를 실제로 제거한 대조군에서 이 두 leg("전반" 단언 — L12 전반·L13 2프레임째)는
- * **RED** 로 측정됐다([DOCUNOTE-252 Stage 5 §4](https://starpiecenet.atlassian.net/browse/DOCUNOTE-252))
+ * **RED** 로 측정됐다([DOCUNOTE-252](https://starpiecenet.atlassian.net/browse/DOCUNOTE-252))
  * — 두 leg 이 문서 전환 축의 arming 판별자다. 문서 전환 reset(뷰포트 중재기의 문서 전환 writer —
  * `userHasTransformed = false`)은 래치를 되돌릴 뿐 그 프레임의
  * write 자체를 막지 못하므로, 이 판별력은 그 reset 과 독립이다. 판별력이 없는 것은
@@ -109,7 +109,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
      * 의 첫 문단으로 설정)에서만 유효하다. L6(성장 후 caret, 삽입된 60 개 빈 단락 중 마지막 것이
      * 페이지 경계와 무관하게 배치)·L9(화면 경계를 straddle 하는 임의 줄을 탭)처럼 caret 이 애초에
      * 페이지 첫 줄일 근거가 없는 leg 는 [expectFirstLine] = false 로 이 전제만 건너뛴다 — 오라클
-     * (§2.2 산식)은 `rect.top`/`rect.bottom` 실측값만 쓰고 0 을 전제하지 않으므로 이 전제 생략이
+     * (edge 정렬 추종 산식)은 `rect.top`/`rect.bottom` 실측값만 쓰고 0 을 전제하지 않으므로 이 전제 생략이
      * 오라클 정합성을 해치지 않는다. (b) lineHeight 는 [expectFirstLine] 값과 무관하게 항상
      * 산출해 실패 메시지에 남긴다.
      */
@@ -700,7 +700,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
     /**
      * followup ② (L10 재설계) — 구 leg 은 `page[1]` 첫 문단(offset0)에 커서를 두었는데, 그 밴드는
      * L3 이 "여백 밴드 안" 전제로 단언하는 바로 그 밴드라 추종이 애초에 발화하지 않는 무-write
-     * 프레임을 쟀다(판별력 0, DP8 대조군 GREEN 으로 실측 확인). L2 동형(`page[2]` 첫 문단, bottom
+     * 프레임을 쟀다(판별력 0, 추종 결선을 되돌린 대조군이 GREEN 인 것으로 실측 확인). L2 동형(`page[2]` 첫 문단, bottom
      * 정렬)으로 바꿔 **추종이 실제로 발화하는** 프레임에서 `documentVersion`/`canUndo` 불변을 잰다.
      *
      * 기준선은 [EditorViewModel.setDocument] 반환 **직후**에 포착한다 — 그 함수 자체가
@@ -977,7 +977,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
      * # 무동작이 vacuous 가 아님을 세우는 전제
      *
      * "움직이지 않았다"는 밴드가 애초에 여백 밴드 안이면 자명하게 참이다. 그래서 long-press 가
-     * 놓은 caret 의 추종 목표 offsetY(§2.2 산식 — 검증 대상 함수 미호출, 실 LayoutEngine 재질의
+     * 놓은 caret 의 추종 목표 offsetY(edge 정렬 추종 산식 — 검증 대상 함수 미호출, 실 LayoutEngine 재질의
      * 결과만 사용)를 손계산해 **진입 offsetY 보다 크다**(= 추종이 결선됐다면 화면이 실제로 움직였을
      * 밴드)를 먼저 단언한다.
      */

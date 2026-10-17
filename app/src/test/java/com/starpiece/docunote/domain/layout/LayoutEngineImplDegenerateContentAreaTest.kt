@@ -121,7 +121,7 @@ class LayoutEngineImplDegenerateContentAreaTest {
      * 와 대칭이다. `contentWidthEmu` 를 1 글자 advance(100,000 EMU, [createMockTextMeasurement])
      * 미만으로 주면 [AndroidLineBreaker] 가 그 1문자를 강제로 배치하고, 그 line 의 `width`
      * 는 `contentWidthEmu` 로 clamp 되지 않고 실측 advance 그대로 남는다 — 적중 게이트의
-     * x 성분(문단 전체 `maxLineWidth`, P95)이 이 성질을 그대로 소비한다.
+     * x 성분(가시 줄 상자 `[startX, startX + visualWidth)` 의 합집합)이 이 성질을 그대로 소비한다.
      *
      * `MockSingleLineBreaker`(폭 = 길이 × 1,000, `contentWidthEmu` 무관) 로는 "line 폭이
      * `contentWidthEmu` 를 넘는다" 는 성질 자체가 항상 참이라 이 계약을 반증하지 못한다 —

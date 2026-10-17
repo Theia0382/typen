@@ -296,7 +296,8 @@ internal const val EDITOR_CANVAS_LOG_TAG = "EditorCanvas"
  * @param elementMenu 선택 element 컨텍스트 메뉴 결선 — 신호 · 항목 · 활성 판정은 화면이 정하고(단일 수집), 캔버스는 선택 element
  *   와의 기하 대조 · anchor · 표출만 맡는다.
  * @param textMenu 텍스트 컨텍스트 메뉴 결선 — 렌더 게이트를 지난 신호와 항목 · 활성 판정 · 실행 · 닫기.
- * @param input 입력 계층 상향 콜백(탭 · 페이지 밖 탭 · long-press 선택 dispatch 직전 · 직후 IME 동기 훅).
+ * @param input 입력 계층 상향 콜백(탭 · 페이지 밖 탭 · long-press 선택 dispatch 직전 · 직후 IME 동기 훅과 커서 · 선택이 바뀌기
+ *   직전 훅).
  * @param viewportRequests 화면이 하향하는 뷰포트 단발 요청(페이지 점프 · 되돌림 · 화면 유지)과 재열기 복원 앵커.
  * @param viewportCallbacks 뷰포트 상향 콜백(요청 소진 · provider 등록 · 현재 페이지 · 이탈 캡처)과 IME 축소량 읽기.
  * @param modifier Compose [Modifier](호출자가 [androidx.compose.foundation.layout.RowScope.weight] 등을 넘긴다).
@@ -364,6 +365,7 @@ internal fun EditorCanvas(
     val onTextContextMenuDismiss = textMenu.onDismiss
     val onTapDispatched = input.onTapDispatched
     val onTapOutsidePage = input.onTapOutsidePage
+    val onSelectionChanging = input.onSelectionChanging
     val onTextSelectionDispatching = input.onTextSelectionDispatching
     val onTextSelectionDispatched = input.onTextSelectionDispatched
     val pageJumpRequest = viewportRequests.pageJump
@@ -1036,6 +1038,7 @@ internal fun EditorCanvas(
             onTapDispatched = onTapDispatchedWithFollowMark,
             onTapOutsidePage = onTapOutsidePage,
             imeSessionActiveProvider = { currentImeSessionActive },
+            onSelectionChanging = onSelectionChanging,
             onTextSelectionDispatching = onTextSelectionDispatching,
             onTextSelectionDispatched = onTextSelectionDispatchedWithFollowMark,
             // viewport 변형 단일 합류 — EditorInputLayer 가 산출한 constrain 된 TransformState 로

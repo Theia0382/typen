@@ -670,7 +670,7 @@ ParagraphFormat 적용 (alignment / lineSpacing / firstLineIndent 등) 은 parag
 
 EditorEngine 은 `EditorCommand.ApplyTextFormat` dispatch 시 입력의 `selection.isCollapsed` 검사로 두 path 를 분기합니다 — 호출자 (ViewModel / UI) 는 selection 활성 여부를 EditorCommand 의 별도 변형으로 표현하지 않습니다 (단일 EditorCommand 로 통합 dispatch).
 
-`ApplyParagraphFormat` 는 paragraph 단위 적용이므로 selection / cursor 분기와 무관 (cursor 단일 위치라도 그 paragraph 의 format 만 교체).
+`ApplyParagraphFormat` 는 paragraph 단위 적용이다 — collapsed 면 cursor 문단 하나, 비-collapsed 면 문단 서식 대상 범위 `paragraphFormatTargets`(흐름마다 시작 문단부터 끝 문단까지, 끝 char offset 이 0 이어도 끝 문단 포함 — 흐름끼리는 잇지 않는다)의 문단들의 format 만 교체하며 Run 분할은 없다. 이 범위 함수는 툴바의 문단 서식 표시(§11.4.5)와 같은 단일 정의다.
 
 #### 4.3.3 Pending Format (collapsed-selection 서식 적용) [목표 설계]
 
@@ -769,13 +769,14 @@ HOME 툴바(ToolbarPanel → HomeTab)는 선택이 없을 때 cursor 위치의 �
 | 표면 | 조합 중일 때 |
 |---|---|
 | 서식 토글 · 글자 크기 · 인라인 프리셋 글자 색 | 누르는 즉시 조합 중인 글자에 적용 |
+| 문단 정렬 · 줄 간격(정렬 버튼 · 줄 간격 프리셋 메뉴) | 조합을 확정하지 않고 커서 문단(선택이 있으면 범위 문단)에 적용한다 — 텍스트 · 커서를 바꾸지 않는 명령이라 조합이 이어지고 조합 구간 표지도 남는다 |
 | 팔레트 창(격자 · 최근 사용 색 · 사용자 지정 · 스포이드)에서 고른 글자 색 | 창이 열릴 때 조합이 먼저 확정되므로(§18.9 · [ADR-0153](/Decisions/ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회)) 고르는 시점에는 조합 중이 아니다 — 다음 입력부터(대기 서식) |
 
 조합 구간은 언어 · IME 와 무관하게 IME 버퍼의 조합 구간 그대로다 — 영문을 단어 단위로 조합하는 IME(Gboard)에서 단어 도중 서식을 바꾸면 그때까지 친 단어 부분에 적용된다.
 
-라우팅은 `applyToolbarTextFormat` 한 곳이 소유한다 — `ImeInputCoordinator.applyFormatToComposition` 이 조합 구간에 적용하면(`true`) 끝, 아니면 `ApplyTextFormat`(선택 범위 · 대기 서식)으로 보낸다. 조합 구간 판정 · 명령 · 재기준선의 규칙은 §31(I-EE12)이 소유한다.
+라우팅은 `applyToolbarTextFormat` 한 곳이 소유한다 — `ImeInputCoordinator.applyFormatToComposition` 이 조합 구간에 적용하면(`true`) 끝, 아니면 `ApplyTextFormat`(선택 범위 · 대기 서식)으로 보낸다. 조합 구간 판정 · 명령 · 재기준선의 규칙은 §31(I-EE12)이 소유한다. 문단 정렬 · 줄 간격(`ApplyParagraphFormat`)은 `ImeInputCoordinator.dispatchTextNeutral` 로 보낸다 — dispatch 직전 재기준선이 관측과 맞았으면 dispatch 뒤 재기준선을 다시 잡는다. 문단 서식은 텍스트 · 커서를 바꾸지 않으므로 다시 잡는 재기준선이 전진시키는 것은 자기 dispatch 의 문서 세대뿐이며, 조합 갱신과 확정된 글자의 IME 삭제처럼 제거를 동반한 다음 IME 값이 "밖에서 바뀐 모델" 로 거부되지 않는다(조합 중이 아니어도 같다). 직전 재기준선이 이미 어긋나 있었으면 재기준선을 건드리지 않는다.
 
-**코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ToolbarTextFormatRouting.kt:applyToolbarTextFormat` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt:applyFormatToComposition` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:ApplyTextFormatToPrecedingText`
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ToolbarTextFormatRouting.kt:applyToolbarTextFormat` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt:applyFormatToComposition` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt:dispatchTextNeutral` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:ApplyTextFormatToPrecedingText`
 
 관련 ADR: [ADR-0192](/Decisions/ADR-0192-IME조합갱신의단일대체명령과조합중서식변경의조합구간즉시적용)(§17).
 
@@ -1518,7 +1519,7 @@ if (!editableFieldFocused &&
 
 ### 9.5 IME 활성화 (tap → IME) [목표 설계]
 
-사용자가 문서 영역을 Touch tap 하면 (`EditorInputLayer` 의 `runTapPath` → `dispatchTapAtScreenPixel`) `EditorCommand.MoveCursor` dispatch 직후 `onTapDispatched` callback 이 호출됩니다.
+사용자가 문서 영역을 Touch tap 하면 (`EditorInputLayer` 의 `executeActions` `TextTap` 갈래 → `dispatchTapAtScreenPixel`) `EditorCommand.MoveCursor` dispatch 직후 `onTapDispatched` callback 이 호출됩니다. dispatch 직전에는 `onSelectionChanging` 이 먼저 불립니다 — 툴바의 편집형 칸이 focus 를 쥐고 있으면 그 칸의 편집이 이때의 선택에 확정됩니다(§18.2 문서 조작 직전 확정).
 
 callback 본문 (`EditorScreen` 의 state hoist 영역):
 0. IME 세션 활성화(§18.8) — `readOnly` 를 거쳐 IME 세션을 여는 전제이므로 아래 두 호출보다 먼저 선다.
@@ -1527,7 +1528,7 @@ callback 본문 (`EditorScreen` 의 state hoist 영역):
 
 focus 요청은 callback 본문에 없다 — 세션 활성 전이 결선(§18.3)이 활성이 composition 에 반영된 뒤 요청한다. 이미 활성인 세션의 tap 은 focus 를 요청하지 않는다(활성 상태의 focus 보유는 §18.1 재획득 규약이 담보한다).
 
-long-press(§24.1)는 `onTapDispatched` 를 호출하지 않는다 — 키보드 show/hide 는 하지 않되 IME 세션은 활성화하며(§18.8 — `SelectWordAt` dispatch 결과 무관 세션 활성), focus 는 세션 활성 전이 결선(§18.3)이 tap 과 같은 방식으로 요청한다 — 편집형 필드가 focus 를 쥔 채 문서를 long-press 해도 focus 와 IME 타깃이 문서로 옮겨진다. IME 동기는 composing 확정과 buffer reset 만 수행한다 (cursor 를 옮기는 명령 전반의 공통 guard — 하드웨어 방향키 경로와 같은 2단 형태). 페이지 사각형 밖(§18.8) long-press 는 단어 선택을 dispatch 하지 않는다 — 같은 지점에서 tap 은 세션을 종료하는데 long-press 가 세션을 활성화하면 가시 모순이 되기 때문이다(세션·선택 모두 무변경).
+long-press(§24.1)는 `onTapDispatched` 를 호출하지 않는다 — 키보드 show/hide 는 하지 않되 IME 세션은 활성화하며(§18.8 — `SelectWordAt` dispatch 결과 무관 세션 활성), focus 는 세션 활성 전이 결선(§18.3)이 tap 과 같은 방식으로 요청한다 — 편집형 필드가 focus 를 쥔 채 문서를 long-press 해도 focus 와 IME 타깃이 문서로 옮겨진다. dispatch 직전에는 tap 과 같이 `onSelectionChanging`(§18.2 문서 조작 직전 확정)이 먼저 불린다. IME 동기는 composing 확정과 buffer reset 만 수행한다 (cursor 를 옮기는 명령 전반의 공통 guard — 하드웨어 방향키 경로와 같은 2단 형태). 페이지 사각형 밖(§18.8) long-press 는 단어 선택을 dispatch 하지 않는다 — 같은 지점에서 tap 은 세션을 종료하는데 long-press 가 세션을 활성화하면 가시 모순이 되기 때문이다(세션·선택 모두 무변경).
 
 ### 9.6 Open Issue [목표 설계]
 
@@ -1816,16 +1817,22 @@ sealed interface EditorCommand {
 
     /**
      * 지점 기반 단어 선택 (long-press) — pointPageLocal 이 가리키는 글자가 속한 단어로
-     * selection 을 설정. 단어가 없으면 cursor 만 그 지점에 배치 (§24.1).
+     * selection 을 설정. 단어가 없으면 cursor 만 그 지점에 배치 (§24.1). basis 가 있으면
+     * 위치를 그 문서로 해석한다 (§24.1 "해석 기준 문서").
      */
-    data class SelectWordAt(val pageId: PageId, val pointPageLocal: PointEMU) : EditorCommand
+    data class SelectWordAt(val pageId: PageId, val pointPageLocal: PointEMU, val basis: LayoutBasis? = null) : EditorCommand
 
     /**
      * 지점 기반 텍스트 단위 선택 (더블탭 = 문장, 트리플탭 = 문단) — pointPageLocal 이 가리키는
      * 글자가 속한 unit 범위로 selection 을 설정. 그 범위가 없으면 cursor 만 그 지점에 배치
-     * (§24.10).
+     * (§24.10). basis 는 SelectWordAt 과 같다.
      */
-    data class SelectTextUnitAt(val pageId: PageId, val pointPageLocal: PointEMU, val unit: TextSelectionUnit) : EditorCommand
+    data class SelectTextUnitAt(
+        val pageId: PageId,
+        val pointPageLocal: PointEMU,
+        val unit: TextSelectionUnit,
+        val basis: LayoutBasis? = null
+    ) : EditorCommand
 
     /**
      * selection 의 anchor / focus 역할을 정렬 — edge 가 가리키는 Document 순서 끝을 focus 로
@@ -1972,7 +1979,7 @@ sealed interface EditorCommand {
 }
 
 sealed interface CursorTarget {
-    data class Coordinate(val pageId: PageId, val pointPageLocal: PointEMU) : CursorTarget
+    data class Coordinate(val pageId: PageId, val pointPageLocal: PointEMU, val basis: LayoutBasis? = null) : CursorTarget  // basis — §24.1 "해석 기준 문서"
     data class Direction(
         val direction: MoveDirection,
         val granularity: MoveGranularity,
@@ -2183,7 +2190,8 @@ EditorScreen 의 HOME 툴바(ToolbarPanel → HomeTab)는 선택이 있으면 �
 | `fontSize: Float?` | 글자 크기(pt) | `null` — 크기 칸 빈 칸 |
 | `color: Int?` | 글자 색(ARGB) | `null` — 팔레트의 "현재 색 없음"(§18.9) |
 | `customStartColor: Int` | 사용자 지정 색 편집 시작 색 | 범위 첫 보이는 글자의 색(혼합이 아니면 `color` 와 같음) |
-| `currentAlignment` | cursor 문단의 정렬 | 해당 없음(문단 단위 — UI 소비자 없음) |
+| `currentAlignment: TextAlignment?` | 문단 정렬 — HOME 정렬 버튼 4종의 켜짐 표시 | `null` — 범위 문단의 정렬이 섞이면 정렬 버튼이 모두 꺼진다(§11.4.5) |
+| `currentLineSpacing: Float?` | 문단 줄 간격(배수) — HOME 줄 간격 칸의 표시값 | `null` — 범위 문단의 줄 간격이 섞이면 칸이 빈 칸(§11.4.5) |
 
 글꼴 패밀리는 표시 컨트롤이 없어 표시 상태에 두지 않습니다(요약에는 있다 — §11.4.3).
 
@@ -2195,7 +2203,7 @@ HOME 탭은 이 상태로 그리고, 토글은 `(TextFormatToggle, 표시의 반
 
 - base = cursor 문단에서 `findRunAtOffset(cursor.charOffset)` 의 format — Run 경계면 **직전 Run**, `charOffset == 0` 이면 첫 Run(빈 문단이면 carrier — §20). 문단 또는 Run 이 없으면(legacy 무 carrier 문단 · 문단 미해상) `TextFormat.DOCUMENT_DEFAULT`
 - 표시 = base 에 pendingFormat 을 overlay 한 값(§11.4.4) — 모든 필드가 균일 값(`fontSize` · `color` non-null, `customStartColor = color`)
-- 정렬 = cursor 문단의 정렬(문단이 없으면 `LEFT`)
+- 정렬 · 줄 간격 = cursor 문단의 값(문단이 없으면 `LEFT` · `LineSpacingPresets.DEFAULT` 1.0)
 
 경계에서 직전 Run 을 고르는 것은 cursor 가 Run 사이에 있을 때 사용자가 직전 입력 서식을 이어가려는 의도와 정합합니다.
 
@@ -2211,7 +2219,7 @@ HOME 탭은 이 상태로 그리고, 토글은 `(TextFormatToggle, 표시의 반
 - 범위에 보이는 글자가 하나도 없으면(문단 경계만 덮은 선택 등) 삽입 base `SelectionFormat.insertionBase` 를 일곱 필드의 균일 값이자 `leading` 으로 쓴다 — 그 선택 위에 타이핑하면 들어갈 서식
 - 끝점이 어느 PermanentPage 에도 해상되지 않으면 `null` — derive 는 cursor 서식(§11.4.2)으로 폴백한다
 
-**표시 사상**: 토글 4종 = 요약 값이 `true` 일 때만 켜짐(혼합 · `false` 는 꺼짐), `fontSize` = 요약 크기의 pt 값(혼합이면 `null`), `color` = 요약 색(혼합이면 `null`), `customStartColor` = 요약 색 ?: `leading` 색, 정렬 = cursor 문단. pendingFormat 은 얹지 않는다 — 비-collapsed 선택을 만드는 명령이 pendingFormat 을 이미 해제한다(§4.3.3.3).
+**표시 사상**: 토글 4종 = 요약 값이 `true` 일 때만 켜짐(혼합 · `false` 는 꺼짐), `fontSize` = 요약 크기의 pt 값(혼합이면 `null`), `color` = 요약 색(혼합이면 `null`), `customStartColor` = 요약 색 ?: `leading` 색, 정렬 · 줄 간격 = 문단 서식 요약(§11.4.5). pendingFormat 은 얹지 않는다 — 비-collapsed 선택을 만드는 명령이 pendingFormat 을 이미 해제한다(§4.3.3.3).
 
 ViewModel 은 이 derive 에 관여하지 않는다(Composable derive 영역).
 
@@ -2226,6 +2234,14 @@ pendingFormat 에는 누른 필드만 쌓입니다 — 토글 · 크기 · 색 �
 Toolbar 는 overlay 결과를 반영하므로, 사용자가 collapsed-selection 상태에서 굵게를 토글하면 Document 모델 변경 없이 굵게 버튼이 즉시 켜짐/꺼짐으로 전환됩니다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/domain/editor/TextFormatPatch.kt:applyTo` · `app/src/main/java/com/starpiece/docunote/domain/editor/TextFormatToggle.kt:patch`
+
+#### 11.4.5 문단 서식(정렬 · 줄 간격) 표시 [계약]
+
+선택이 비-collapsed 이면 정렬 · 줄 간격 표시는 `SelectionFormat.summarizeParagraphs(document, selection)` 의 요약이다 — 대상 문단은 **문단 서식 적용과 같은 범위 함수** `paragraphFormatTargets`(§4.3.2 — 흐름마다 시작 문단부터 끝 문단까지, 끝 char offset 이 0 이어도 끝 문단 포함)가 정하고, 필드마다 대상 문단이 모두 같으면 그 값, 하나라도 다르면 `null`(혼합)이다. 글자가 없는 빈 문단도 문단 서식을 가지므로 센다. collapsed 이거나 끝점이 해상되지 않으면 cursor 문단의 값이다(§11.4.2). 적용과 표시가 한 함수를 쓰므로 "켜져 보이는 정렬 버튼" 과 "누르면 바뀌는 문단" 이 갈리지 않는다.
+
+HOME 탭은 켜진 정렬 버튼 · 현재 값과 같은 줄 간격을 다시 보내지 않는다 — `ApplyParagraphFormat` 은 문서가 그대로여도 Undo 단계를 남기기 때문이다(켜짐 = 범위 문단이 모두 그 값이므로 생략이 곧 무변경). 결정 근거는 [ADR-0267](/Decisions/ADR-0267-여러문단선택의정렬줄간격표시는모두같을때만보이고섞이면꺼짐빈칸이다) 가 소유한다(글자 서식 혼합 규칙 [ADR-0187](/Decisions/ADR-0187-선택범위서식의툴바표시와혼합규칙) 의 원칙을 문단 서식에 넓힌 것).
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/editor/SelectionFormat.kt:summarizeParagraphs` · `app/src/main/java/com/starpiece/docunote/domain/editor/ParagraphFormatTargets.kt:paragraphFormatTargets` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreen.kt:deriveFormattingViewState`
 
 ### 11.5 element 스타일 패널 표시값 derive (EditorScreen, effective style) [목표 설계]
 
@@ -2607,8 +2623,9 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | `EditorViewModel.deletePageTarget` / `EditorViewModel.deletePage(pageId, viewportHold)` | 페이지 삭제 — 하이라이트 페이지의 정체 · 번호 · 빈 여부 원자 값과, 화면이 tap 시점에 스냅숏한 대상을 싣는 삭제 진입점(§8.7.1 · §8.7.7) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:deletePageTarget` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:deletePage` |
 | `EditorViewModel.currentPageSettings` / `EditorViewModel.applyPageSettingsToCurrentPage(basePageSettings, newPageSettings, viewportHold)` / `EditorViewModel.insertNewPageAfterCurrentPage()` | LAYOUT 탭 표시·적용과 새 페이지 삽입의 대상 — 하이라이트 페이지의 소유 PermanentPage 를 `Document.findParentPermanentPage` 로 해상한다. `currentPageSettings` 는 document · highlightedPageId 두 입력의 파생이다 (§8.1 · §8.6.4 · §11.2) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:currentPageSettings` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:applyPageSettingsToCurrentPage` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:insertNewPageAfterCurrentPage` |
 | `EditorViewModel.viewportHoldRequest` / `EditorViewModel.onViewportHoldHandled()` | 페이지 명령 뒤 화면 유지 단발 요청 — 삭제 · LAYOUT 성공 직후 연속 번호를 붙여 방출하고 소비자가 배치를 마치면 소진한다(§11.2 · [ADR-0234](/Decisions/ADR-0234-페이지명령뒤커서보존과적용전화면중앙자리유지)) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:viewportHoldRequest` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:onViewportHoldHandled` |
-| `EditorCommand.SelectWordAt(pageId, pointPageLocal)` / `EditorCommand.CollapseSelection` / `EditorCommand.SelectPageText` | 지점 기반 단어 선택 / selection collapse / 전체 선택(걸친 시각 페이지 전 구간 또는 표시 페이지 한 장) — 텍스트 선택 표면의 세 명령 어휘 (§24.1 · §24.5 · §24.8). 셋 다 Undo 비기록·buffer 비대상 | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:SelectWordAt` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:CollapseSelection` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:SelectPageText` |
-| `EditorCommand.SelectTextUnitAt(pageId, pointPageLocal, unit)` / `EditorCommand.AlignSelectionFocus(edge)` | 더블탭·트리플탭 텍스트 단위 선택(`SelectWordAt` 과 같은 결과 어휘로 문장·문단을 산출) / 핸들 드래그가 잡은 끝을 focus 로 정렬하는 선행 명령 — 텍스트 선택 핸들 드래그·escalation 의 두 명령 어휘 (§24.9 · §24.10). 둘 다 Undo 비기록·buffer 비대상 | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:SelectTextUnitAt` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:AlignSelectionFocus` |
+| `EditorCommand.SelectWordAt(pageId, pointPageLocal, basis)` / `EditorCommand.CollapseSelection` / `EditorCommand.SelectPageText` | 지점 기반 단어 선택 / selection collapse / 전체 선택(걸친 시각 페이지 전 구간 또는 표시 페이지 한 장) — 텍스트 선택 표면의 세 명령 어휘 (§24.1 · §24.5 · §24.8). 셋 다 Undo 비기록·buffer 비대상 | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:SelectWordAt` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:CollapseSelection` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:SelectPageText` |
+| `EditorCommand.SelectTextUnitAt(pageId, pointPageLocal, unit, basis)` / `EditorCommand.AlignSelectionFocus(edge)` | 더블탭·트리플탭 텍스트 단위 선택(`SelectWordAt` 과 같은 결과 어휘로 문장·문단을 산출) / 핸들 드래그가 잡은 끝을 focus 로 정렬하는 선행 명령 — 텍스트 선택 핸들 드래그·escalation 의 두 명령 어휘 (§24.9 · §24.10). 둘 다 Undo 비기록·buffer 비대상 | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:SelectTextUnitAt` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:AlignSelectionFocus` |
+| `LayoutBasis(document)` / `CursorTarget.Coordinate(pageId, pointPageLocal, basis)` | 좌표 명령(`MoveCursor` 의 좌표 목표 · `SelectWordAt` · `SelectTextUnitAt`)의 해석 기준 문서 — 입력 계층이 조작 때 화면에 그려진 문서를 싣고, 엔진은 hit test · 글자 box · 경계 판정을 그 문서로 해 결과를 지금 문서에 적용한다(§24.1 "해석 기준 문서"). 동등성은 문서 참조 동일성, 문자열 표기는 문서 내용을 담지 않는다 | `app/src/main/java/com/starpiece/docunote/domain/editor/LayoutBasis.kt:LayoutBasis` · `app/src/main/java/com/starpiece/docunote/domain/editor/CursorTarget.kt:Coordinate` |
 | `EditorViewModel.textContextMenu` / `EditorViewModel.selectedText()` / `EditorViewModel.canSelectPageText()` / `EditorViewModel.collapseSelectionIfActive()` | 텍스트 컨텍스트 메뉴 신호 채널(dispatch 결과의 **selection·outcome** 파생·소거) / 선택 텍스트 질의(복사 소스) / 전체 선택 활성 질의(도메인 `canSelectPageText` 위임, 메뉴 표출 프레임 한정 pull) / `Caret` 1 회성 신호 소거 + 조건부 collapse dispatch — **명시 소거 트리거 전량**(§24.5)의 단일 진입점 (§24.4 · §24.2 · §24.5 · §24.8) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:textContextMenu` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:selectedText` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:canSelectPageText` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:collapseSelectionIfActive` |
 | `EditorViewModel.revealRequest` / `EditorViewModel.onRevealHandled()` | 되돌림 지점 노출 신호 채널 — Undo / Redo 실행 결과의 `revealTarget`(§10.4)에 연속 번호를 붙여 단발 요청으로 방출하고, 소비자가 배치·강조를 마치면 `onRevealHandled()` 로 소진한다. 연속 번호·소진·문서 전환 폐기의 채널 계약 정본은 [renderer Spec](/Specs/renderer/docunote-renderer-spec) §23.1 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:revealRequest` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:onRevealHandled` |
 | `ExecutionOutcome.isMoveCursorCoordinateUnresolvable()` | `MoveCursor(Coordinate)` 미해상 `NoOp` 판별 술어 — reason 문자열 비교의 유일 지점. §24.5 "여백 tap" ② 의 신호원이며 렌더러의 추종 제외 판별([renderer Spec](/Specs/renderer/docunote-renderer-spec) §20.1)이 `EditorViewModel.lastOutcome` 위에서 소비한다 | `app/src/main/java/com/starpiece/docunote/domain/editor/ExecutionOutcomeReasons.kt:isMoveCursorCoordinateUnresolvable` |
@@ -2781,7 +2798,7 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | [ADR-0109](/Decisions/ADR-0109-소프트키보드하강의세션즉시종료와서식표면IME중립화) | 소프트 키보드 하강의 IME 세션 즉시 종료와 서식 표면의 IME 중립화 | §18.8 Active→Inactive 표의 세 행(소프트 키보드 하강·앱 전환 `ON_PAUSE`·편집형 claim 획득)과 §18.9 의 드롭다운 IME 중립(앵커의 focus 무보유 · IME 중립 창 안 텍스트 필드 금지), §9.5 1단계의 폴백 근거, §24.5 소거 트리거 표의 소프트 키보드 하강 행의 결정 근거(편집형 claim 획득 행의 선택 처분은 [ADR-0119](/Decisions/ADR-0119-편집형claim획득의문서선택보존과색상코드유효값의선택범위즉시적용) 가, 양보가 걸린 동안의 하강의 선택 보존은 [ADR-0153](/Decisions/ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회) 가 소유) — 키보드가 사라지는 사건을 유예·보류·타이머 없이 세션 종료로 삼고, 그 규칙이 서식 조작까지 끝내 버리는 부작용은 하강을 시간으로 가려내는 대신 서식 표면에서 하강 자체가 일어나지 않게 만들어 해소한다. 그 결정의 색상 팔레트 부분(팔레트의 focus 무보유 · 자체 back 처리 · 커스텀 피커의 인라인 절 이관)은 [ADR-0153](/Decisions/ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회) · [ADR-0152](/Decisions/ADR-0152-커스텀색편집팝업과팝업닫힘시기록) 가 부분 대체한다. [ADR-0105](/Decisions/ADR-0105-IME세션활성축도입과focus유지세션토글HW무판독페이지밖tap종료) 의 Decision Outcome "비활성 전이"·"비트리거" 2 항을 부분 대체하며(세션 축의 물리 · 활성 전이 · 하드웨어 키보드 무판독 · 비활성 키 처분 · caret 결합 · 페이지 밖 tap 정의역은 그대로 유효), [ADR-0078](/Decisions/ADR-0078-컨텍스트메뉴Popup의nonfocusable전역규약) 의 non-focusable 규약이 미치는 범위를 공용 메뉴 골격 밖 표면(색상 팔레트)까지 넓힌다 |
 | [ADR-0110](/Decisions/ADR-0110-파괴적명령대상의표시페이지산출이affinity를따름) | 파괴적 명령 대상의 표시 페이지 산출이 affinity 를 따름 — 보이는 장이 곧 대상 장 | §8.7.1 의 페이지 삭제 대상 해상이 커서의 `affinity` 를 질의에 전달하는 근거 — [ADR-0093](/Decisions/ADR-0093-파괴적페이지명령대상권위의선택인지표시페이지통일) 의 "대상은 커서의 표시 장 그대로" 규칙을 페이지 경계까지 지킨다(규칙 대체 아님). 선택이 있을 때의 기점은 Downstream 으로 정규화한다. 이 결정의 이미지 삽입 대상 적용분(Decision Outcome 1항 — `AddOverlay.Target` 의 caret 표시 페이지 해상)은 [ADR-0165](/Decisions/ADR-0165-이미지삽입의탭배치모드와누른페이지대상) 가 대체한다 — §5.2 의 대상은 호출자가 공급한다. Decision Outcome 2항 · 3항 중 페이지 삭제 부분은 [ADR-0233](/Decisions/ADR-0233-페이지단위명령의대상은사이드바하이라이트페이지) 로 소멸(삭제가 커서를 읽지 않는다) — 전체 선택 부분은 유효. |
 | [ADR-0111](/Decisions/ADR-0111-커서값동등확장의목표X슬롯흡수) | 커서 값 동등 확장의 목표 X 슬롯 흡수 — 시각 자리가 바뀌면 열을 재캡처한다 | §23.2 `I-EE3` 의 "`Cursor` 값 동등의 범위" 문면과 그 수용된 이탈 한정의 결정 근거 — [ADR-0062](/Decisions/ADR-0062-목표X의Application보유와도메인표면왕복) 의 "같은 offset 재탭" 이탈 조항을 부분 대체하고 쌍 결합 무효화 구조는 유지한다 |
-| [ADR-0113](/Decisions/ADR-0113-편집형필드focus중앵커열기확정과색상코드필드유효값즉시확정) | 편집형 필드 focus 중 드롭다운 앵커 열기의 편집 중 값 확정과 색상 코드 필드의 유효값 즉시 확정 | §18.9 의 편집형 필드 focus 중 앵커 열기 확정 · 글꼴 크기 앵커 제외 · 색상 코드 필드의 유효값 즉시 확정, §26.4 의 focus 해제 원인 열거의 결정 근거 — [ADR-0109](/Decisions/ADR-0109-소프트키보드하강의세션즉시종료와서식표면IME중립화) 의 서식 표면 IME 중립(문서가 focus 를 쥔 규제)과 정의역이 다른 규약을 병립시킨다(0109 의 상태 · 대체 행은 그대로다) |
+| [ADR-0113](/Decisions/ADR-0113-편집형필드focus중앵커열기확정과색상코드필드유효값즉시확정) | 편집형 필드 focus 중 드롭다운 앵커 열기의 편집 중 값 확정과 색상 코드 필드의 유효값 즉시 확정 | §18.9 의 LAYOUT 탭 편집형 필드 focus 중 앵커 열기 확정(focus 해제 → blur 확정) · 색상 코드 필드의 유효값 즉시 확정, §26.4 의 focus 해제 원인 열거의 결정 근거 — [ADR-0109](/Decisions/ADR-0109-소프트키보드하강의세션즉시종료와서식표면IME중립화) 의 서식 표면 IME 중립(문서가 focus 를 쥔 규제)과 정의역이 다른 규약을 병립시킨다(0109 의 상태 · 대체 행은 그대로다) |
 | [ADR-0114](/Decisions/ADR-0114-텍스트선택핸들드래그확장모델과드래그중메뉴프레임게이트) | 텍스트 선택 핸들 드래그 확장 모델과 드래그 중 컨텍스트 메뉴의 프레임 게이트 — 길게 누르기 유지 드래그 진입점 통합 · 화면 dp 고정 · 교차 허용 · 메뉴 숨김 | §24.9 전체(핸들 표시 대상·기하·hit 순서·명령 경로·두 진입점·교차 허용·2-finger/취소·외부 소거·IME 세션 무접촉)와 §24.4 표출 게이트 8 항(드래그 진행 프레임 메뉴 숨김)의 결정 근거 — long-press 유지 드래그를 핸들 arm 의 두 번째 진입점으로 통합하고, 잡은 끝을 `AlignSelectionFocus` 로 focus 에 정렬한 뒤 `ExtendSelection` 프레임을 반복 dispatch 하는 두 명령 모델을 확정하며, 진행 중에는 메뉴를 숨기고 release 로 복귀시킨다. "범위" 항의 clamp 승계 문장과 Consequences (+) 둘째 항의 clamp 부분은 [ADR-0134](/Decisions/ADR-0134-흐름횡단텍스트선택의개방과범위편집의흐름별구간처리) 가 부분 대체한다(드래그는 흐름 경계에서 멈추지 않는다) |
 | [ADR-0115](/Decisions/ADR-0115-비collapsed텍스트선택성립시element선택대칭해제) | 비어 있지 않은 텍스트 선택이 성립하면 요소 선택을 해제하는 대칭 규칙 | §24.5 "비-collapsed 텍스트 선택 성립" 행의 결정 근거 — element 선택 전이가 텍스트 선택을 접는 기존 규칙의 반대 방향을 대칭으로 세워, 현재 IME 세션 축 아래에서 도달 경로가 소멸한 뒤에도 불변식 벨트로 유지한다 |
 | [ADR-0116](/Decisions/ADR-0116-더블탭트리플탭텍스트단위선택escalation과단일tap즉시배치재판정) | 더블탭·트리플탭 텍스트 단위 선택(escalation) — 문장·문단 사상, 글자 위 게이트 공유, 단일 tap 즉시 배치와 둘째 tap 재판정 | §24.10 전체(tap 사슬·단위 사상·단일 tap 즉시·글자 위 판정·문장 trim·문단 정규형·4 번째 tap 이후 처분·미발생 다중 tap 의 낙하)의 결정 근거이자, §24.1 이 승계하는 `isPointOnGlyphAt` 게이트를 문장·문단 단위까지 공유시키는 근거 — [ADR-0073](/Decisions/ADR-0073-단어경계산식의플랫폼BreakIterator위임재등재) 의 단어 경계 위임을 문장 단위로 확장한다 |
@@ -2824,6 +2841,10 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | [ADR-0173](/Decisions/ADR-0173-색상팔레트스포이드의효과없는문서색과팔레트창안카드) | 색상 팔레트 스포이드 — 효과 없는 문서 색 · 팔레트 창 안 세 번째 카드 · 페이지만 · 끌기와 돋보기 · 고른 뒤 격자 복귀 · 최근 색 기록 | §18.9 스포이드 카드 항목(원천 · 표시 · 고르기 입력 · 적용 · 복귀 · 취소)과 창 · 세 카드 문면, §24.5 편집형 claim 획득 행의 서식 표면 열거와 back 행의 스포이드 카드 처분(팝업으로 한 단계), §29.3 기록 대상 셋째 행, §29.1 의 "스포이드" 항목, §22 의 스포이드 카드 · 세 카드 용어의 결정 근거 — [ADR-0153](/Decisions/ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회) 1 · 2 · 3 · 9 · 10 · 11항(스포이드 카드에 한해)과 [ADR-0147](/Decisions/ADR-0147-색상팔레트최근사용색의절닫힘기록과앱전역RGB목록) 5항을 부분 대체한다 — 고르기 입력의 "다른 포인터는 버린다" 는 [ADR-0175](/Decisions/ADR-0175-스포이드고르기도중두번째포인터가닿은제스처의무효) 가 두 번째 포인터가 닿은 gesture 의 무효로 바꾼다(부분 대체) |
 | [ADR-0175](/Decisions/ADR-0175-스포이드고르기도중두번째포인터가닿은제스처의무효) | 스포이드 고르기 도중 두 번째 포인터가 닿은 제스처의 무효 | §18.9 스포이드 카드 고르기 입력의 두 번째 포인터 처분(그 gesture 는 고르기가 아니다 — 돋보기를 거두고 카드에 남으며 모든 포인터가 떨어진 뒤 다시 고른다)과 §22 스포이드 카드 용어의 결정 근거 — [ADR-0173](/Decisions/ADR-0173-색상팔레트스포이드의효과없는문서색과팔레트창안카드) 5항의 "그 동안 다른 포인터는 버린다" 를 부분 대체한다 |
 | [ADR-0187](/Decisions/ADR-0187-선택범위서식의툴바표시와혼합규칙) | 선택 범위 서식의 툴바 표시와 혼합 규칙 — 범위 요약 · 섞이면 토글 꺼짐 · 크기 빈 칸 · 색 정해진 색 없음, 토글은 한 필드 | §11.4 툴바 서식 표시(선택 범위 요약 · 혼합 사상 · 단일 필드 토글)와 §18.9 공유 색 선택 표면의 "현재 색 없음" 상태의 결정 근거 |
+| [ADR-0267](/Decisions/ADR-0267-여러문단선택의정렬줄간격표시는모두같을때만보이고섞이면꺼짐빈칸이다) | 여러 문단 선택의 정렬 · 줄 간격 표시는 모두 같을 때만 보이고 섞이면 꺼짐 · 빈 칸이다 | §11.4.5 의 문단 서식 표시 규칙과, 적용(§4.3.2 `ApplyParagraphFormat`)과 표시가 같은 범위 함수 `paragraphFormatTargets` 를 쓰는 근거 |
+| [ADR-0268](/Decisions/ADR-0268-HOME탭앵커열기의줄간격칸편집중값제자리확정) | HOME 탭 앵커 열기는 줄 간격 칸의 편집 중 값을 focus 를 놓지 않고 그 자리에서 확정한다 | §18.9 의 HOME 탭 글꼴 크기 앵커 · 줄 간격 프리셋 버튼이 열릴 때 줄 간격 칸의 편집 중 값을 focus · 양보 · 선택을 유지한 채 확정하는 규약의 결정 근거 — [ADR-0113](/Decisions/ADR-0113-편집형필드focus중앵커열기확정과색상코드필드유효값즉시확정) 의 글꼴 크기 앵커 제외 항을 HOME 탭에 한해 부분 대체 |
+| [ADR-0271](/Decisions/ADR-0271-편집형칸편집중문서조작이탈은조작이커서를옮기기전에칸의편집을확정한다) | 편집형 칸 편집 중 문서 조작 이탈은 조작이 커서 · 선택을 옮기기 전에 칸의 편집을 확정하고, 확정 대상은 편집을 시작할 때의 선택이다 | §18.2 문서 조작 직전 확정 · §9.5 · §18.8 tap 행 · §24 훅 표 · §26.4 blur 원인 — 입력 계층의 `onSelectionChanging` 이 텍스트 · element · 획 조작 직전에 편집형 칸을 확정하고 선택 핸들 잡기 · 끌기는 확정하지 않는 근거 |
+| [ADR-0273](/Decisions/ADR-0273-칸확정뒤텍스트좌표조작은화면에그려진확정전레이아웃으로위치를해석한다) | 편집형 칸 확정이 레이아웃을 바꾼 뒤의 텍스트 좌표 조작은 화면에 그려진 확정 전 레이아웃으로 위치를 해석한다 — 좌표 명령이 해석 기준 문서를 싣는다 | §24.1 "해석 기준 문서" · §24.10 사슬 첫 tap 의 해석 문서 · §18.2 문서 조작 직전 확정 · §11.1 · §13.5 좌표 명령의 `basis` — 입력 계층이 화면에 그려진 문서를 싣고 엔진이 그 문서로 hit · 글자 box · 경계를 판정하는 근거 |
 | [ADR-0188](/Decisions/ADR-0188-화면이탈동기flush유지와저장사슬잠금구간의Main비의존) | 화면 이탈 동기 flush 유지와 저장 사슬 잠금 구간의 Main 비의존 | §12.1 `I-EE10` · §12.2 의 결정 근거 — 화면 이탈 flush 의 `runBlocking` 동기 저장을 유지하고(비동기화 · 대기 상한은 기각), 그 대기가 반드시 끝나도록 저장 사슬의 두 잠금(자동 저장 `saveMutex` · Library 저장소 잠금)의 획득 대기 · 보유 · 해제를 잠금 소유자가 Main 밖 디스패처에서 실행한다. 저장 사슬에 새로 놓인 복구 스냅샷 저장소 잠금도 같은 규칙을 따른다([Library Spec](/Specs/library/docunote-library-spec) `LIB-INV18`) |
 | [ADR-0189](/Decisions/ADR-0189-저장로드실패문면의표면별진단수준과분류운반) | 저장 · 로드 실패 문면의 표면별 진단 수준과 분류 운반 | §12.3 · §21.3 · §21.3.1 · §21.6 ① 의 실패 원인(`SavingState.Error.reason` · 마커 · 사이드카 meta) 운반과 표면별 문면 — Snackbar 분류 문면만, 상세 다이얼로그 · 복구 제안은 진단 코드 병기 |
 | [ADR-0192](/Decisions/ADR-0192-IME조합갱신의단일대체명령과조합중서식변경의조합구간즉시적용) | IME 조합 갱신의 단일 대체 명령과 조합 중 서식 변경의 조합 구간 즉시 적용 | §31 전체(I-EE11 대체 서식 승계 · I-EE12 조합 구간 판정 · 재기준선), §2.3.2 I-DIFF3, §4.3.3.2 대체 명령의 대기 서식 소비, §4.3.3.3 해제 표, §4.3.3.5 조합 중 서식 변경(팔레트 창 색은 다음 입력부터), §25.3 재기준선 지점 ③ 의 결정 근거 |
@@ -2883,22 +2904,23 @@ invisible BasicTextField(§9.1 이 IME 통로로 규정하는 필드)는 화면 
 
 ### 18.2 편집형 양보 (claim) 신호 계약 [계약]
 
-**편집형 입력 필드**(사용자가 텍스트를 편집할 수 있는 필드 — 예: LAYOUT 탭의 여백 mm 입력 4개)는 focus 획득·상실 시점마다 **양보(claim) 신호**를 발화해 §18.1 의 재획득을 억제·해제한다. 편집형 필드가 아닌 양보 생산자는 **색상 팔레트 모달 창**(§18.9) 하나다 — 그 창은 컴포지션에 있는 동안 내내 양보 1 을 쥔다(컴포지션 수명형).
+**편집형 입력 필드**(사용자가 텍스트를 편집할 수 있는 필드 — LAYOUT 탭의 여백 · 용지 mm 칸, HOME 탭의 줄 간격 칸)는 focus 획득·상실 시점마다 **양보(claim) 신호**를 발화해 §18.1 의 재획득을 억제·해제한다. 편집형 필드가 아닌 양보 생산자는 **색상 팔레트 모달 창**(§18.9) 하나다 — 그 창은 컴포지션에 있는 동안 내내 양보 1 을 쥔다(컴포지션 수명형).
 
 - **집계**: 양보 상태는 Boolean 이 아니라 정수 카운터(`EditableFocusClaimState.claims`)로 집계한다. 필드 A 에서 B 로 곧장 이동할 때 두 필드의 상실·획득 통지 순서가 보장되지 않으므로, 참/거짓 단일 값으로는 순서에 따라 카운터가 0 으로 떨어져 재획득이 새 필드의 focus 를 도로 빼앗을 수 있다. 증감(`applyEditableFocusClaimDelta`)은 순서 무관 net 보존이다.
 - **write 는 단일 경로**: 카운터에 대한 유일한 쓰기 경로는 `EditableFocusClaimState.onClaimChanged(focused: Boolean)` 이며, 편집형 필드는 자기 focus 상태의 실제 전이(true↔false)에서만, 색상 팔레트 모달 창은 컴포지션 진입과 이탈에서 한 번씩만 호출한다 (중복 발화 방지).
-- **발화 관용구 두 가지**: 편집형 필드의 **focus 실전이형**은 신호 토글 · 컴포지션 이탈 시 강제 해제 · focus 상실 후처리(mm 필드의 값 커밋)를 하나의 modifier 로 공유한다 — 신호 토글과 상실 후처리를 **한 focus 이벤트 노드**에 담는 것이 계약이다. 노드를 둘로 쪼개면 claim 해제와 값 커밋의 선후가 focus 이벤트 전파 순서에 맡겨지고, 그 선후가 곧 "세션 종료 뒤 커밋" 과 "커밋 뒤 세션 종료" 의 차이가 된다. 색상 팔레트 모달 창의 **컴포지션 수명형**은 진입 시 획득 · 이탈 시 해제만 한다 — 그 창은 활동 창의 focus 트리 밖이라 활동 창의 focus 실전이로는 열림 · 닫힘을 알릴 수 없다.
+- **발화 관용구 두 가지**: 편집형 필드의 **focus 실전이형**은 신호 토글 · 컴포지션 이탈 시 강제 해제 · focus 상실 후처리(mm 필드 · 줄 간격 칸의 값 커밋)를 하나의 modifier 로 공유한다 — 신호 토글과 상실 후처리를 **한 focus 이벤트 노드**에 담는 것이 계약이다. 노드를 둘로 쪼개면 claim 해제와 값 커밋의 선후가 focus 이벤트 전파 순서에 맡겨지고, 그 선후가 곧 "세션 종료 뒤 커밋" 과 "커밋 뒤 세션 종료" 의 차이가 된다. 색상 팔레트 모달 창의 **컴포지션 수명형**은 진입 시 획득 · 이탈 시 해제만 한다 — 그 창은 활동 창의 focus 트리 밖이라 활동 창의 focus 실전이로는 열림 · 닫힘을 알릴 수 없다.
 - **배선**: 편집형 필드는 자신의 `onFocusChanged` 에서 전이가 발생할 때만 양보 신호를 콜백으로 올린다. 이 콜백은 필드(또는 모달 창) → 상위 컴포저블 → … → `EditorScreen` 까지 필요한 만큼 hoist 되며, 중간 계층은 신호를 걸러내거나 바꾸지 않고 그대로 전달한다. 자기 하위 편집형 필드의 양보 상태를 **함께 집계(관측)** 해 자기 표면의 판단(§18.9 앵커 열기)에 쓰는 것은 허용된다 — 집계는 같은 카운터 클래스의 별도 인스턴스이며 상향 신호를 대체하지 않는다.
-- **공개 파라미터 계약**: 중간 계층이 공개 컴포저블이면 이 콜백은 그 컴포저블의 **필수 파라미터**(기본값 없음)로 노출된다 — 현재 `ToolbarPanel`·`LayoutTab`·`HomeTab`·`DrawTab`·`InsertTab` 다섯이 이에 해당하며(HOME · DRAW · INSERT 는 색상 팔레트 모달 창의 신호를, LAYOUT 은 mm 필드의 신호를 올린다), 이 컴포저블들의 공개 시그니처는 양보 신호 파라미터를 포함한다. 기본값(no-op 람다)을 두면 호출부가 배선을 누락해도 컴파일이 통과해 신호가 조용히 끊기므로(침묵 단선), 기본값 부여를 금지한다.
+- **공개 파라미터 계약**: 중간 계층이 공개 컴포저블이면 이 콜백은 그 컴포저블의 **필수 파라미터**(기본값 없음)로 노출된다 — 현재 `ToolbarPanel`·`LayoutTab`·`HomeTab`·`DrawTab`·`InsertTab` 다섯이 이에 해당하며(HOME 은 줄 간격 칸과 색상 팔레트 모달 창의 신호를, DRAW · INSERT 는 색상 팔레트 모달 창의 신호를, LAYOUT 은 mm 필드의 신호를 올린다), 이 컴포저블들의 공개 시그니처는 양보 신호 파라미터를 포함한다. 기본값(no-op 람다)을 두면 호출부가 배선을 누락해도 컴파일이 통과해 신호가 조용히 끊기므로(침묵 단선), 기본값 부여를 금지한다.
 - **release 보증**: focus 를 쥔 채로 필드가 컴포지션에서 이탈(예: 다른 툴바 탭으로 전환)하면 DisposableEffect 의 `onDispose` 가 양보 신호를 강제 해제한다. 이 보증이 없으면 이탈 후에도 카운터가 남아 재획득이 영구히 억제된다. 색상 팔레트 모달 창은 컴포지션 이탈 자체가 해제다.
+- **문서 조작 직전 확정**: 편집형 필드가 focus 를 쥔 채 문서를 조작하면, 조작이 커서나 텍스트 선택을 바꾸기 **전에** 그 필드의 편집을 확정한다 — 확정 대상은 필드가 양보를 거는 동안 보존된, 편집을 시작할 때의 선택이다. 확정 뒤 조작이 원래대로 커서 · 선택을 바꾼다 — 확정이 줄 간격 · 여백 · 용지 크기를 바꿔 텍스트가 밀려도, 텍스트 tap · 해제 tap · long-press · 다중 tap 의 위치는 화면에 그려진 확정 전 레이아웃으로 해석한다(§24.1 "해석 기준 문서" · [ADR-0273](/Decisions/ADR-0273-칸확정뒤텍스트좌표조작은화면에그려진확정전레이아웃으로위치를해석한다)). 조작은 텍스트 tap(여백 tap 포함) · element 해제 tap · long-press · 다중 tap · element 잡기 · tap · 컨텍스트 메뉴 · 잉크 획 시작이며, pan · 확대 · element 끌기 진행 · 선택 핸들 잡기 · 끌기는 아니다 — 필드가 focus 를 쥔 동안은 문서 IME 세션이 꺼져 있어 핸들 끌기가 첫 진행 프레임의 외부 소거 관측(§24.9 ⓑ)에서 접혀 선택을 바꾸지 못하므로, 핸들을 잡아도 필드의 편집이 그대로 이어지고 완료 · blur 확정이 편집을 시작할 때의 선택에 간다. 입력 계층이 이 조작들의 실행 직전에 `onSelectionChanging` 을 부르고(손가락 펜 켬의 손가락은 잉크 획 시작이 먼저 불러, 그리기 경로가 tap · long-press 로 판정해 넘긴 조작 때는 칸이 이미 확정돼 있다), 편집 화면이 필드가 focus 를 쥐고 있을 때(`isEditableFieldFocused`) focus 를 해제해 위 상실 후처리(값 커밋)를 그 자리에서 실행한다 — 커밋은 같은 focus 이벤트 안에서 dispatch 되고 양보 해제의 선택 접기(§24.5)는 다음 프레임 효과라, 커밋 시점의 선택은 편집을 시작할 때의 선택 그대로다. 필드가 focus 를 쥐지 않았으면 아무것도 하지 않는다. 앵커 열기의 확정(§18.9)은 그대로다. 결정 근거는 [ADR-0271](/Decisions/ADR-0271-편집형칸편집중문서조작이탈은조작이커서를옮기기전에칸의편집을확정한다) 이 소유한다.
 - **적용 대상은 편집형 필드와 색상 팔레트 모달 창뿐이다**: 드롭다운 앵커·아이콘 버튼처럼 편집 세션을 열지 않는 위젯은 양보 신호를 올리지 않는다. 그중 툴바의 드롭다운 앵커는 §18.9 에 따라 focus 자체를 얻지 않으며, 그 밖의 비편집 위젯은 focus 를 얻어도 §18.1 의 재획득이 즉시 회수한다. 색상 팔레트 모달 창은 편집형 필드가 아니지만 focus 를 갖는 별도 창이며, 열린 동안 문서 키 라우팅과 IME 입력이 그 창으로 옮겨 가는 것이 설계 의도라 양보를 쥔다 — 비편집 표면이 이 관용구를 쓰는 예외는 이 창 하나다. 그 창 안의 색상 코드 칸은 스스로 양보를 올리지 않는다(§18.9).
 - **신설 의무**: 편집 화면에 새 편집형 입력 필드를 추가할 때는 이 양보 신호 배선이 의무다. 배선을 누락한 필드는 §18.1 재획득에 의해 focus 를 즉시 빼앗기는 동일 결함을 재현한다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/util/EditableFocusClaimState.kt:EditableFocusClaimState` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/EditableFocusClaimModifier.kt:editableFocusClaim` · `:EditableFocusClaimHold`.
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/util/EditableFocusClaimState.kt:EditableFocusClaimState` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/EditableFocusClaimModifier.kt:editableFocusClaim` · `:EditableFocusClaimHold` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvasBindings.kt:CanvasInputCallbacks`(`onSelectionChanging`) · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:EditorInputLayer`.
 
 ### 18.3 focus 보유 불변식의 일반화 [계약]
 
-문서 키 라우팅(§9.4, §18.4)은 "편집 화면 안에는 항상 누군가 focus 를 쥐고 있다"는 불변식 위에 서 있다 — focus 무보유 구간이 생기면 조상 `onPreviewKeyEvent` 자체가 키를 받을 대상이 없어 라우팅이 통째로 정지한다. §18.1·§18.2 의 조건화는 이 불변식을 폐지하지 않고 다음으로 일반화한다: **"IME 기본 focus 소유자 또는 양보 요청 중인 편집형 필드가 항상 focus 를 쥔다."** 양보 요청이 사라지면(§18.2 release) 자동으로 기본 소유자에게 focus 가 돌아오므로(§18.1), 이 불변식은 구조적으로 재개방되지 않는다(재요청자 간 순환 ping-pong 없음). **IME 세션(§18.8)이 활성이면 IME 기본 focus 소유자가 focus 를 쥔다** — 세션의 비활성→활성 전이는 그 소유자에 대한 focus 요청을 동반하며(전이 트리거 — 페이지 안 텍스트 tap · long-press — 를 가리지 않는다), 요청 시점은 세션 활성이 composition 에 반영된 뒤다. 편집형 필드가 focus 를 쥔 채 문서에서 세션이 활성되면 그 필드의 양보 요청은 focus 이전으로 해제되고(§18.2), 필드의 입력 세션 종료와 문서 필드의 입력 세션 시작이 같은 프레임 배치로 접혀 소프트 키보드 하강이 없다(§18.8 프레임워크 의존). 활성 상태의 focus 보유는 §18.1 재획득 규약이 담보한다. 결정 근거는 [ADR-0118](/Decisions/ADR-0118-IME세션활성전이의지연focus요청과편집재개tap의서식의도보존) 이 소유한다. focus 가 빈 순간의 첫 배정은 §18.1 의 진입 리다이렉트가 같은 판정식으로 그 자리에서 정하므로, 하드웨어 키로 터치 모드를 벗어난 뒤 편집형 필드가 focus 를 비우는 구간에도 이 불변식은 다음 프레임을 기다리지 않고 성립한다(양보 중의 빈 focus 는 재획득과 같은 예외). 이 구간 성립의 결정 근거는 [ADR-0196](/Decisions/ADR-0196-편집창focus진입의IME기본소유자리다이렉트) 가 소유한다.
+문서 키 라우팅(§9.4, §18.4)은 "편집 화면 안에는 항상 누군가 focus 를 쥐고 있다"는 불변식 위에 서 있다 — focus 무보유 구간이 생기면 조상 `onPreviewKeyEvent` 자체가 키를 받을 대상이 없어 라우팅이 통째로 정지한다. §18.1·§18.2 의 조건화는 이 불변식을 폐지하지 않고 다음으로 일반화한다: **"IME 기본 focus 소유자 또는 양보 요청 중인 편집형 필드가 항상 focus 를 쥔다."** 양보 요청이 사라지면(§18.2 release) 자동으로 기본 소유자에게 focus 가 돌아오므로(§18.1), 이 불변식은 구조적으로 재개방되지 않는다(재요청자 간 순환 ping-pong 없음). **IME 세션(§18.8)이 활성이면 IME 기본 focus 소유자가 focus 를 쥔다** — 세션의 비활성→활성 전이는 그 소유자에 대한 focus 요청을 동반하며(전이 트리거 — 페이지 안 텍스트 tap · long-press — 를 가리지 않는다), 요청 시점은 세션 활성이 composition 에 반영된 뒤다. 편집형 필드가 focus 를 쥔 채 문서를 tap · long-press 하면 조작 직전 확정(§18.2)이 필드의 focus 를 먼저 놓아 양보 요청이 해제된 뒤 세션이 활성된다 — 필드의 입력 세션 종료와 문서 필드의 입력 세션 시작이 한 프레임 배치로 접혀 소프트 키보드 하강 · 재상승이 없는지는 단위 계층이 관측하지 못한다(§18.8 프레임워크 의존). 활성 상태의 focus 보유는 §18.1 재획득 규약이 담보한다. 결정 근거는 [ADR-0118](/Decisions/ADR-0118-IME세션활성전이의지연focus요청과편집재개tap의서식의도보존) 이 소유한다. focus 가 빈 순간의 첫 배정은 §18.1 의 진입 리다이렉트가 같은 판정식으로 그 자리에서 정하므로, 하드웨어 키로 터치 모드를 벗어난 뒤 편집형 필드가 focus 를 비우는 구간에도 이 불변식은 다음 프레임을 기다리지 않고 성립한다(양보 중의 빈 focus 는 재획득과 같은 예외). 이 구간 성립의 결정 근거는 [ADR-0196](/Decisions/ADR-0196-편집창focus진입의IME기본소유자리다이렉트) 가 소유한다.
 
 이 불변식은 편집 화면 Activity window 안의 focus 에 대한 것이다. 색상 팔레트 모달 창(§18.9)이 열린 동안에는 키 · IME 를 그 창이 받고, Activity window 의 재획득은 그 창이 쥔 양보(§18.2)로 억제된다 — 그동안 문서 키 라우팅이 멈추는 것이 설계 의도다. 창이 닫혀 양보가 풀리면 §18.1 이 기본 소유자에게 focus 를 되돌린다.
 
@@ -2961,7 +2983,7 @@ IME 기본 focus 소유자(§18.1)의 focus 보유와 독립된 **IME 세션 활
 
 | 트리거 | 조건 |
 |---|---|
-| 페이지 안 텍스트 tap | `onTapDispatched` — §2.3.1·§9.5 callback 0단계. focus 요청은 §18.3 전이 결선 |
+| 페이지 안 텍스트 tap | `onTapDispatched` — §2.3.1·§9.5 callback 0단계. focus 요청은 §18.3 전이 결선. 편집형 칸이 focus 를 쥐고 있으면 dispatch 직전 `onSelectionChanging` 이 그 칸의 편집을 확정한다(§18.2) |
 | long-press (단어 선택) — **더블탭·트리플탭 단위 선택(§24.10)도 같은 콜백** | `SelectWordAt`/`SelectTextUnitAt` dispatch 결과 무관(단어·문장·문단 선택 성립·범위 부재 캐럿 배치 모두) 세션 활성 — §9.5·§24.1·§24.10. focus 요청은 §18.3 전이 결선 |
 
 **Active → Inactive 전이**:
@@ -2975,7 +2997,7 @@ IME 기본 focus 소유자(§18.1)의 focus 보유와 독립된 **IME 세션 활
 | 페이지 밖 tap | 페이지 사각형 밖(문서 주축 범위 밖 — hit miss, 또는 hit 성립하되 교차축 회색) — §24.5 "여백 tap" ① |
 | 소프트 키보드 하강 | 소프트 키보드가 표출에서 비표출로 넘어가는 **하강 시작 에지** — 즉시. 유예·보류·타이머를 두지 않으며, 세션이 이미 비활성이면 무발화다(멱등). 사용자가 어느 수단으로 내렸는지(시스템 back · IME 자신의 내리기 버튼 · focus 를 갖는 별도 window 의 표출 · 하드웨어 키보드 연결에 따른 시스템 회수)는 가리지 않는다. 전이가 없으면 트리거도 없다 — 소프트 키보드가 처음부터 뜨지 않는 상태에서는 이 행이 발화하지 않는다. 양보 신호(§18.2)가 걸린 동안의 하강도 세션을 끝내지만 선택을 접지 않는다 — 그 선택은 양보가 0 으로 돌아올 때 §24.5 편집형 claim 해제 행이 접는다. 그래서 양보 획득과 하강 에지의 도착 순서가 어떻든(예: 색상 팔레트 모달 창이 열리며 문서 키보드가 내려가는 경우, mm 필드 편집 중 문서 tap 재개의 과도 구간에 하강이 오는 경우) 결과는 "세션 비활성 · 선택 보존" 이다 |
 | 앱 전환 | 편집 화면 생명주기의 `ON_PAUSE` — 다른 앱 전환·홈·화면 끔·시스템 파일 선택 표출을 아우른다. 복귀 시 세션을 복원하지 않는다(caret 도 소프트 키보드도 없다) |
-| 편집형 claim 획득 | 편집형 입력 필드(여백 mm · 용지 사용자 정의 치수)가 focus 를 얻거나 색상 팔레트 모달 창(§18.9)이 열려 양보 신호(§18.2)가 0 에서 올라서는 순간. 필드 사이 이동과 편집 완료 뒤 해제는 재발화하지 않으며, 완료 뒤 세션이 스스로 되살아나지도 않는다. 이 트리거는 선택을 접지 않는다 — 양보가 걸린 동안 문서 선택과 텍스트 메뉴는 유지되어 서식 표면의 적용 대상이 되고(모달 창이 열린 동안의 텍스트 메뉴는 dim 아래라 닿지 않는다), 양보가 0 으로 돌아오면 §24.5 편집형 claim 해제 행이 접는다 |
+| 편집형 claim 획득 | 편집형 입력 필드(여백 mm · 용지 사용자 정의 치수 · HOME 줄 간격)가 focus 를 얻거나 색상 팔레트 모달 창(§18.9)이 열려 양보 신호(§18.2)가 0 에서 올라서는 순간. 필드 사이 이동과 편집 완료 뒤 해제는 재발화하지 않으며, 완료 뒤 세션이 스스로 되살아나지도 않는다. 이 트리거는 선택을 접지 않는다 — 양보가 걸린 동안 문서 선택과 텍스트 메뉴는 유지되어 서식 표면의 적용 대상이 되고(모달 창이 열린 동안의 텍스트 메뉴는 dim 아래라 닿지 않는다), 양보가 0 으로 돌아오면 §24.5 편집형 claim 해제 행이 접는다 |
 
 페이지 밖 long-press 는 트리거가 아니다 — `dispatchSelectTextAtScreenPixel` 이 페이지 사각형 밖에서는 `SelectWordAt` 을 dispatch 하지 않으므로 세션·선택 모두 무변경이다(같은 지점에서 tap 은 세션을 종료하는데 long-press 가 세션을 활성화하면 가시 모순이 되기 때문).
 
@@ -3005,13 +3027,15 @@ IME 기본 focus 소유자(§18.1)의 focus 보유와 독립된 **IME 세션 활
 
 ### 18.9 편집 표면의 IME 중립과 색상 팔레트 모달 창 [계약]
 
-서식을 고르는 툴바 드롭다운(글꼴 크기 · 용지 · 여백)은 **IME 중립**이다 — 문서가 focus 를 쥔 상태에서 열고 닫고 고르는 동안 소프트 키보드 · IME 세션 · caret · 선택이 모두 그대로 유지된다(편집형 필드가 focus 를 쥔 동안의 용지 · 여백 앵커 열기만 아래 확정 규약을 따른다). §18.8 이 소프트 키보드 하강을 세션 종료 트리거로 삼으므로, 이 표면들이 키보드를 잠깐이라도 내리면 선택이 접혀 서식을 적용할 대상 자체가 사라진다. 중립성은 하강을 사후에 가려내는 방식이 아니라 **하강이 일어나지 않는 구조**로 확보한다 — 가려낼 대상이 없으면 가려내는 규칙도 필요 없다. 편집형 필드에서 문서로의 복귀(필드가 focus 를 쥔 채 문서를 tap · long-press)도 같은 구조다 — 필드의 입력 세션 종료와 문서 입력 세션 시작이 한 배치로 접혀 하강이 없다(§18.3). 결정 근거는 [ADR-0109](/Decisions/ADR-0109-소프트키보드하강의세션즉시종료와서식표면IME중립화) 가 소유하며 본 절은 계약 서술만 담는다.
+서식을 고르는 툴바 드롭다운(글꼴 크기 · 줄 간격 프리셋 · 용지 · 여백)은 **IME 중립**이다 — 문서가 focus 를 쥔 상태에서 열고 닫고 고르는 동안 소프트 키보드 · IME 세션 · caret · 선택이 모두 그대로 유지된다(같은 탭의 편집형 필드가 focus 를 쥔 동안의 앵커 열기만 아래 확정 규약을 따른다). §18.8 이 소프트 키보드 하강을 세션 종료 트리거로 삼으므로, 이 표면들이 키보드를 잠깐이라도 내리면 선택이 접혀 서식을 적용할 대상 자체가 사라진다. 중립성은 하강을 사후에 가려내는 방식이 아니라 **하강이 일어나지 않는 구조**로 확보한다 — 가려낼 대상이 없으면 가려내는 규칙도 필요 없다. 편집형 필드에서 문서로의 복귀(필드가 focus 를 쥔 채 문서를 tap · long-press)는 조작 직전에 필드가 focus 를 놓아 편집을 확정한 뒤(§18.2 문서 조작 직전 확정) 문서 입력 세션이 시작된다. 결정 근거는 [ADR-0109](/Decisions/ADR-0109-소프트키보드하강의세션즉시종료와서식표면IME중립화) 가 소유하며 본 절은 계약 서술만 담는다.
 
 **색상 팔레트는 IME 중립이 아니다.** 색상 팔레트의 세 카드 — 트리거가 여는 **색상 팔레트 팝업**(스와치 그리드 · 최근 사용 색 행(§29) · "사용자 지정…" · "스포이드"), 그 "사용자 지정…" 이 여는 **커스텀 색 편집 팝업**, "스포이드" 가 여는 **스포이드 카드** — 는 아래 **색상 팔레트 모달 창**으로 뜨며, 열리는 순간 문서 IME 세션을 끝낸다(선택은 보존). 창 모달의 결정 근거는 [ADR-0153](/Decisions/ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회) 이, 편집 팝업의 구성 · 배치 · 키보드 가림 · 기록 시점의 결정 근거는 [ADR-0152](/Decisions/ADR-0152-커스텀색편집팝업과팝업닫힘시기록) 가, 스포이드 카드의 결정 근거는 [ADR-0173](/Decisions/ADR-0173-색상팔레트스포이드의효과없는문서색과팔레트창안카드) 가, 고르는 도중 두 번째 포인터가 닿은 gesture 의 처분은 [ADR-0175](/Decisions/ADR-0175-스포이드고르기도중두번째포인터가닿은제스처의무효) 가 소유한다.
 
-**드롭다운 앵커는 focus 를 갖지 않는다**. 드롭다운 골격은 펼침 시점에 앵커 필드에 focus 를 요청하는데, 그 요청이 성립하면 IME 기본 focus 소유자(§18.1)가 focus 를 잃어 프레임워크가 입력 세션을 닫는다 — 곧 하강이다. 툴바의 세 앵커(용지 · 여백 프리셋 · 글꼴 크기)는 `focusProperties { canFocus = false }` 로 focus 를 수용하지 않아 그 요청이 무위로 끝난다. 앵커는 편집형 필드가 아니므로 양보 신호(§18.2)도 올리지 않으며, 표시값 · 펼침 동작 · 항목 선택 경로는 그대로다.
+**드롭다운 앵커는 focus 를 갖지 않는다**. 드롭다운 골격은 펼침 시점에 앵커 필드에 focus 를 요청하는데, 그 요청이 성립하면 IME 기본 focus 소유자(§18.1)가 focus 를 잃어 프레임워크가 입력 세션을 닫는다 — 곧 하강이다. 툴바의 네 앵커(용지 · 여백 프리셋 · 글꼴 크기 · 줄 간격 칸 끝 자리의 프리셋 버튼)는 `focusProperties { canFocus = false }` 로 focus 를 수용하지 않아 그 요청이 무위로 끝난다. 앵커는 편집형 필드가 아니므로 양보 신호(§18.2)도 올리지 않으며, 표시값 · 펼침 동작 · 항목 선택 경로는 그대로다.
 
-**편집형 필드가 focus 를 쥔 동안의 앵커 열기는 편집 중 값을 확정한다.** LAYOUT 탭의 용지 · 여백 앵커는 열리는 시점에 같은 탭의 mm 필드(여백 4면 · 용지 폭 · 높이)가 focus 를 쥐고 있으면 그 focus 를 먼저 해제한다 — 이는 완료 액션과 같은 blur 원인이며, 확정은 §26.4 의 blur 단독 commit 규약이 한다(앵커가 직접 commit 하지 않는다). 탭은 자기 하위 필드의 양보 상태를 집계(§18.2)해 판단하며, 문서가 focus 를 쥔 상태(집계 0)에서는 아무것도 하지 않는다. 닫힘(밖 tap · 항목 선택 · 시스템 back)은 어느 경우에도 focus 를 건드리지 않는다. 글꼴 크기 앵커에는 이 예외가 없다 — 같은 탭에 blur 로 확정하는 편집형 필드가 없다(색상 코드 칸은 색상 팔레트 모달 창 안에 있어, 그 칸이 focus 를 쥔 동안 앵커는 창 아래라 닿지 않는다). 이 확정 규약과 색상 코드 칸의 확정 시점(아래)의 결정 근거는 [ADR-0113](/Decisions/ADR-0113-편집형필드focus중앵커열기확정과색상코드필드유효값즉시확정) 이 소유한다.
+**편집형 필드가 focus 를 쥔 동안의 앵커 열기는 편집 중 값을 확정한다.** LAYOUT 탭의 용지 · 여백 앵커는 열리는 시점에 같은 탭의 mm 필드(여백 4면 · 용지 폭 · 높이)가 focus 를 쥐고 있으면 그 focus 를 먼저 해제한다 — 이는 완료 액션과 같은 blur 원인이며, 확정은 §26.4 의 blur 단독 commit 규약이 한다(앵커가 직접 commit 하지 않는다). 탭은 자기 하위 필드의 양보 상태를 집계(§18.2)해 판단하며, 문서가 focus 를 쥔 상태(집계 0)에서는 아무것도 하지 않는다. 닫힘(밖 tap · 항목 선택 · 시스템 back)은 어느 경우에도 focus 를 건드리지 않는다. **HOME 탭**의 글꼴 크기 앵커 · 줄 간격 프리셋 버튼은 열리는 시점에 같은 탭의 줄 간격 칸이 focus 를 쥐고 있으면 그 칸의 편집 중 값을 **focus 를 놓지 않고 그 자리에서** 확정한다(칸의 확정 처리를 직접 부른다 — 확정 규칙은 blur 확정과 같고, 이어지는 blur 는 같은 글자라 다시 확정하지 않는다). LAYOUT 탭과 달리 focus 를 해제하지 않는 것은 HOME 탭의 서식 대상이 텍스트 선택이기 때문이다 — focus 를 놓으면 양보가 풀려 §24.5 편집형 claim 해제 행이 선택을 접고, 메뉴에서 고른 값이 선택한 문단들에 닿지 못한다. 칸 · 양보 · 선택은 그대로 남는다. 탭은 자기 하위 칸의 양보 상태를 집계해 판단하며, 칸이 focus 를 쥐지 않았으면 아무것도 하지 않는다. 색상 코드 칸은 색상 팔레트 모달 창 안에 있어, 그 칸이 focus 를 쥔 동안 앵커는 창 아래라 닿지 않는다. LAYOUT 탭의 확정 규약과 색상 코드 칸의 확정 시점(아래)의 결정 근거는 [ADR-0113](/Decisions/ADR-0113-편집형필드focus중앵커열기확정과색상코드필드유효값즉시확정) 이, HOME 탭의 제자리 확정의 결정 근거는 [ADR-0268](/Decisions/ADR-0268-HOME탭앵커열기의줄간격칸편집중값제자리확정) 이 소유한다.
+
+**줄 간격 프리셋 메뉴 팝업도 focus 를 갖지 않는다**. 앵커가 focus 를 받지 않아도 메뉴 팝업 창이 focus 를 가져가면 IME 기본 focus 소유자가 focus 를 잃어 하강이 일어난다 — 줄 간격 프리셋 메뉴는 focus 를 갖지 않는 팝업(편집 화면 문서 위 메뉴 골격과 같은 속성)으로 띄운다. focus 를 갖지 않는 팝업은 뒤로 가기를 받지 않으므로, 메뉴가 열린 동안 뒤로 가기는 메뉴만 닫는다(편집 화면 이탈로 새지 않는다). 하드웨어 키보드로 메뉴 항목을 옮겨 고르는 경로는 없다.
 
 **IME 중립 창은 텍스트 필드를 담지 않는다**. focus 없는 창 안의 텍스트 필드는 focus 표시를 얻고도 IME 타깃이 되지 못해, 사용자가 친 글자가 뒤의 문서 본문으로 들어간다 — 보이는 것과 실제가 어긋나는 상태이며 창 속성으로는 구제되지 않는다. 이 규범은 focus 를 갖지 않는 창(드롭다운 · §18.7 의 컨텍스트 메뉴)에 적용된다. 색상 코드 칸은 focus 를 갖는 색상 팔레트 모달 창 안에만 있다.
 
@@ -3037,7 +3061,7 @@ IME 기본 focus 소유자(§18.1)의 focus 보유와 독립된 **IME 세션 활
 
 **색상 코드 칸** — 커스텀 색 편집 팝업의 색상 코드 칸은 편집형 양보 채널(§18.2)에 스스로 합류하지 않는다 — 칸을 담은 창이 이미 양보를 쥐고 있고, 창이 달라 IME 기본 focus 소유자와 경쟁하지 않는다. 칸의 값 확정 시점은 **유효 6자리가 되는 순간**이다 — 여백 mm 필드가 blur 로 확정하는 것과 달리 확정 키가 없으며, 색 고르기 면이 손을 떼어 끝낸 제스처마다 확정하는 것과 같은 규칙(조작 단위 종료 = 확정 1회)이다 — 색 고르기 면 · hue 끌기가 시스템 터치 취소로 끝나면 확정이 아니며 끌기 전 값으로 돌아온다([ADR-0174](/Decisions/ADR-0174-시스템터치취소의진행조작비확정과소비표지단일판별)). 완료 액션은 부분 입력의 오류 표시와 focus 해제만 하고, 6자를 넘는 편집은 거부되며(8자리 붙여넣기도 통째로 거부된다), 같은 값의 재확정은 일어나지 않는다. 길게 누르기 · 커서 핸들 tap 으로 뜨는 시스템 텍스트 메뉴(잘라내기 · 복사 · 붙여넣기 · 전체 선택)와 하드웨어 Ctrl+V 로 붙여넣을 수 있고, 붙여넣어 유효 6자리가 된 값은 즉시 확정되며 되돌아가지 않는다. 외부에서 색이 바뀌면(팝업 재열기 등) 칸 텍스트는 그 색으로 재동기되되 칸 자신의 확정으로 바뀐 색에는 재동기하지 않는다(편집 중 텍스트 보존).
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/PaletteModalWindow.kt:PaletteModalWindow` · `:placePaletteCard` · `:PaletteModalPresentation` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/EyedropperCard.kt:EyedropperCard` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/EyedropperGeometry.kt:placeLoupe` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/DocumentColorSnapshotCapture.kt:captureDocumentColorSnapshot` · `app/src/main/java/com/starpiece/docunote/presentation/compose/components/ModeHintBanner.kt:ModeHintBanner` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPaletteSelector.kt:ColorPaletteSelector` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPalettePopup.kt:ColorPalettePopup` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/CustomColorPickerPopup.kt:CustomColorPickerPopup` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/RecentColorRow.kt:RecentColorRow` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/HsvColorField.kt:HexColorField` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/EditableFocusClaimModifier.kt:EditableFocusClaimHold` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorImeSession.kt:keyboardDismissEdgePreservesSelection` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/LayoutTab.kt:PageSizeDropdown` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/LayoutTab.kt:MarginPresetDropdown` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/HomeTab.kt:FontSizeDropdown`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/PaletteModalWindow.kt:PaletteModalWindow` · `:placePaletteCard` · `:PaletteModalPresentation` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/EyedropperCard.kt:EyedropperCard` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/EyedropperGeometry.kt:placeLoupe` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/DocumentColorSnapshotCapture.kt:captureDocumentColorSnapshot` · `app/src/main/java/com/starpiece/docunote/presentation/compose/components/ModeHintBanner.kt:ModeHintBanner` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPaletteSelector.kt:ColorPaletteSelector` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPalettePopup.kt:ColorPalettePopup` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/CustomColorPickerPopup.kt:CustomColorPickerPopup` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/RecentColorRow.kt:RecentColorRow` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/HsvColorField.kt:HexColorField` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/EditableFocusClaimModifier.kt:EditableFocusClaimHold` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorImeSession.kt:keyboardDismissEdgePreservesSelection` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/LayoutTab.kt:PageSizeDropdown` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/LayoutTab.kt:MarginPresetDropdown` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/HomeTab.kt:FontSizeDropdown` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/HomeTab.kt:LineSpacingField`
 
 ---
 
@@ -3385,7 +3409,7 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 | 역할 정렬 (`AlignSelectionFocus`) | 잡은 끝이 이미 focus 가 아니면 anchor / focus 를 맞바꾸는 선행 명령 — 핸들 드래그가 "잡은 끝을 계속 움직인다"를 `ExtendSelection` 하나로 표현하기 위한 전제다(§24.9) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:AlignSelectionFocus` |
 | 잡기 오프셋 (grab offset) | 핸들을 잡은 pointer 위치와 그 끝의 **focus 기준점**(rect 안쪽 x · 세로 중앙 — 시각 anchor 인 좌하/우하와 분리) 사이의 화면 px 차 — 드래그 진행 프레임마다 이 오프셋을 보상해 무점프를 보증한다(§24.9) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:beginSelectionDrag` |
 | escalation 단위 (문장 / 문단) | 더블탭이 겨냥하는 문장, 트리플탭(4 회 이상은 문단 유지)이 겨냥하는 문단 — `TextSelectionUnit` 이 표현하는 범위 종류이며 산식은 `TextBoundaryResolver.sentenceRangeAt`/`paragraphRange`(§24.10) | `app/src/main/java/com/starpiece/docunote/domain/editor/TextSelectionUnit.kt:TextSelectionUnit` |
-| tap 사슬 | 연속된 tap 의 누적 횟수를 gesture 사이에 이어 가는 어댑터 상태 — 누적 횟수가 escalation 단위를 사상한다(§24.10). 사슬을 잇는 판정(시간 창 · 거리 · 상한 · 사슬을 잇는 gesture 종료)은 [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §10 이 규정한다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:TapChain` |
+| tap 사슬 | 연속된 tap 의 누적 횟수와 사슬 첫 tap 의 해석 문서를 gesture 사이에 이어 가는 어댑터 상태 — 누적 횟수가 escalation 단위를 사상하고, 다중 tap 은 그 해석 문서로 위치를 해석한다(§24.10). 사슬을 잇는 판정(시간 창 · 거리 · 상한 · 사슬을 잇는 gesture 종료)은 [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §10 이 규정한다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:TapChain` |
 | 가장자리 밴드 | 텍스트 선택 드래그 중 포인터가 뷰포트 가장자리로부터 이 폭(48 dp) 안에 들어오면 자동 스크롤이 무장하는 판정대 — 침투 깊이에 비례해 300~1,500 dp/s 로 속도가 오른다([renderer Spec](/Specs/renderer/docunote-renderer-spec) §22) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/TextSelectionEdgeScroll.kt:TextSelectionEdgeScroll` |
 | 선택 chrome (화면 상수) | 선택된 도형·이미지 위에 그려지는 편집 표면 일체 — 8 방향 resize 핸들 · 회전 핸들 · 선택 bounding box 테두리 · crop 미리보기 외곽선과 모서리 마크. 크기가 문서 길이가 아니라 화면 dp 로 규정되어 배율(zoom)과 무관하게 화면에서 같은 크기로 보이고 같은 면적으로 잡힌다(§27). 텍스트 선택 핸들(§24.9)과 같은 규약을 쓰되 dp 상수는 서로 독립이다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/ElementHandleMetrics.kt:ElementHandleMetrics` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ElementChrome.kt:ResolvedHandleChrome` |
 | 회전 핸들 오프셋 (화면 dp) | 회전 핸들 중심이 선택 bounding box 상단 중앙에서 위로 떨어지는 거리(40 dp) — 화면 상수라 hit 반경(24 dp) · 핸들 시각 반지름(8 dp) 과의 비가 배율 무관이며, 그 덕분에 회전 핸들 중심이 어떤 배율에서도 인접 상단 중앙 핸들의 hit 원 밖에 있다(§27). 텍스트 컨텍스트 메뉴의 anchor 세로 gap 과는 무관한 별개 축이다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/ElementHandleMetrics.kt:ROTATION_HANDLE_OFFSET_DP` |
@@ -3491,13 +3515,22 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 
 ### 24.1 지점 기반 단어 선택 — `SelectWordAt` [계약]
 
-`EditorCommand.SelectWordAt(pageId, pointPageLocal)` 은 long-press 지점이 가리키는 단어를 selection 으로 설정하는 명령이다. 어댑터는 좌표를 해상하지 않고 **`PageId` + page-local `PointEMU` 라는 도메인 타입만** 실어 보내며(§1.3 dispatch 관문 준수), 문단·문자 offset·단어 경계의 해상은 전부 Editor 실행부가 수행한다.
+`EditorCommand.SelectWordAt(pageId, pointPageLocal, basis)` 은 long-press 지점이 가리키는 단어를 selection 으로 설정하는 명령이다. 어댑터는 좌표를 해상하지 않고 **`PageId` + page-local `PointEMU` 와 선택적 해석 기준 문서(`LayoutBasis`)라는 도메인 타입만** 실어 보내며(§1.3 dispatch 관문 준수), 문단·문자 offset·단어 경계의 해상은 전부 Editor 실행부가 수행한다.
+
+**해석 기준 문서**: 좌표 명령 세 갈래(`MoveCursor(Coordinate)` · `SelectWordAt` · `SelectTextUnitAt`)는 해석 기준 문서(`LayoutBasis`)를 선택적으로 싣는다. 입력 계층은 텍스트 tap(여백 tap · element 해제 tap 포함) · long-press 가 편집형 칸 확정 훅(§18.2)을 부르는 그 자리 바로 앞에서 화면에 그려진 문서를 잡아 화면 → 페이지 사상과 이 기준에 함께 쓴다 — 실행 갈래 첫머리이고, 손가락 펜 켬의 손가락은 잉크 경로 첫머리다(손가락이 닿을 때 훅이 불리고 tap · long-press 판정은 그 뒤 프레임에 나므로, 판정이 넘긴 실행 갈래가 손가락이 닿은 순간의 문서를 쓴다). 다중 tap 은 새로 잡지 않고 tap 사슬 첫 tap 이 잡은 문서를 잇는다(§24.10). 엔진의 해석 규칙(`resolveTextHit`)은 다음과 같다.
+
+1. 기준이 없거나 지금 문서와 같은 참조면 지금 문서로 해석한다.
+2. 기준이 다른 문서면 hit test 를 기준 문서로 한다. 기준 문서에서 hit 가 없으면 미해상이다(지금 문서로 다시 해석하지 않는다 — 사용자가 본 화면에서 글자가 없던 자리다).
+3. 기준 hit 의 문단이 지금 문서에 있고 그 문단의 plain text 가 같으면 기준 해석(문단 · offset)을 쓰고, 글자 box 판정(`isPointOnGlyphAt`)과 단어 · 문장 · 문단 경계도 기준 문서로 판정한다. 결과 cursor · selection 은 지금 문서에 적용한다.
+4. 문단이 없거나 글자가 다르면(같은 프레임 안 텍스트 편집 등) 지금 문서로 다시 해석한다.
+
+편집형 칸 확정은 문단 서식 · 페이지 설정만 바꾸므로 3 이 늘 성립한다. 선택 핸들 끌기의 좌표 확장(§24.9)은 기준을 싣지 않는다. 좌표 커서 이동 · 지점 선택의 디버그 로그는 어느 갈래였는지를 `basis=none|same|distinct|fallback` 로 남긴다. 결정 근거는 [ADR-0273](/Decisions/ADR-0273-칸확정뒤텍스트좌표조작은화면에그려진확정전레이아웃으로위치를해석한다) 이 소유한다. 코드 대응: `app/src/main/java/com/starpiece/docunote/domain/editor/engine/TextHitResolution.kt:resolveTextHit` · `app/src/main/java/com/starpiece/docunote/domain/editor/LayoutBasis.kt:LayoutBasis`.
 
 **결과 3갈래**
 
 | 조건 | cursor / selection | outcome |
 |---|---|---|
-| `LayoutEngine.hitTestText` 가 매핑을 돌려주지 않거나 그 `paragraphId` 가 문서에서 해상되지 않음 | 둘 다 무변동 | `ExecutionOutcome.NoOp(SELECT_WORD_AT_UNRESOLVABLE_REASON)` |
+| `LayoutEngine.hitTestText` 가 매핑을 돌려주지 않거나 그 `paragraphId` 가 해석 문서에서 해상되지 않음 | 둘 다 무변동 | `ExecutionOutcome.NoOp(SELECT_WORD_AT_UNRESOLVABLE_REASON)` |
 | 히트 지점이 글자 box 밖이거나, 글자 위지만 그 지점에 단어가 없음 | cursor = 히트 지점, selection = 그 지점 collapsed | `ExecutionOutcome.WordAbsentCaretPlaced` |
 | 히트 지점이 글자 위이고 단어 범위가 있음 | anchor = 범위 시작, focus = 범위 끝(exclusive), cursor = focus | `ExecutionOutcome.WordSelected` |
 
@@ -3526,7 +3559,7 @@ cursor 를 focus 에 두는 것은 `ExtendSelection` 과 같은 처분이다. �
 "본문 영역 안이지만 글자가 없는 곳" 위의 long-press 를 두 번째 갈래로 떨어뜨리는 술어다. `hitTestText` 는 contentArea 안 빗나감을 마지막 표시 line 으로 Y clamp 한 non-null 로 돌려주므로 그 자체로는 빈 곳을 구분하지 못한다. 판정은 Layout 자신의 산출물로 묻는다.
 
 ```
-frags = LayoutEngine.resolveSelectionBounds(document,
+frags = LayoutEngine.resolveSelectionBounds(해석 문서,
             hit.paragraphId, hit.charOffset, hit.paragraphId, hit.charOffset + 1)
 rects = frags 중 같은 pageId 인 것들의 rects
 return rects 중 하나라도 pointPageLocal 을 포함
@@ -3701,8 +3734,8 @@ Popup·표면·항목 스택의 골격은 항목 불가지 공용 골격 `Anchor
 | **잉크 스트로크 시작** (첫 pointer down) | 손글씨 갈래(S 펜 · 지우개 포인터 · finger-as-pen 손가락)의 첫 down 이 입력 어댑터의 손글씨 판정을 통과하는 즉시 `collapseSelectionIfActive()` 를 호출한다 — page 밖 down · 지우개 drag 시작을 포함하며 잉크 성립 여부와 무관하다(finger-as-pen 손가락의 판정이 나중에 tap · long-press 로 나도 이미 접혔다 — 그 tap · long-press 가 caret · 새 선택을 만든다). finger-as-pen 손가락이 텍스트 선택 핸들 · 선택된 element 위에 내려오면 손글씨 갈래가 아니라 접지 않는다([Gesture Spec](/Specs/gesture/docunote-gesture-spec) §17 직행) |
 | **앱 전환** (`ON_PAUSE`) | 편집 화면 생명주기의 `ON_PAUSE` 에서 `collapseSelectionIfActive()` 를 호출한다. 복귀 시 텍스트 선택 · 메뉴는 없다. element 선택 · 변형 핸들 · element 메뉴는 유지된다. IME 세션도 함께 종료한다(§18.8) — 복귀 시 caret 도 소프트 키보드도 없다 |
 | **소프트 키보드 하강** | 소프트 키보드가 표출에서 비표출로 넘어가는 시작 에지에서 세션 종료(§18.8)를 거쳐 `collapseSelectionIfActive()` 를 호출한다. 시스템 back 뿐 아니라 IME 자신의 내리기 버튼, focus 를 갖는 별도 window 의 표출(AppBar 드롭다운 · 저장 실패 메뉴 · 다이얼로그), 하드웨어 키보드 연결에 따른 시스템 회수가 모두 이 행에 귀속된다. 문서가 focus 를 쥔 상태에서 §18.9 의 IME 중립 표면은 하강을 만들지 않으므로 이 행의 도달 경로가 아니다 — 편집형 필드가 focus 를 쥔 동안의 용지 · 여백 앵커 열기가 만드는 하강은 §18.8 대로 멱등이다(세션은 이미 비활성이고, 선택은 그 앵커 열기가 해제하는 양보 신호의 편집형 claim 해제 행이 접는다). 양보 신호(§18.2)가 걸린 동안의 하강은 세션을 끝내되 이 행의 `collapseSelectionIfActive()` 를 호출하지 않는다 — 색상 팔레트 모달 창이 열리며 문서 키보드가 내려가는 하강이 그 경우이며, 선택은 양보 해제 때 편집형 claim 해제 행이 접는다(§18.8) |
-| **편집형 claim 획득** | 편집형 입력 필드(여백 mm · 용지 사용자 정의 치수)가 focus 를 얻거나 색상 팔레트 모달 창(§18.9)이 열려 양보 신호(§18.2)가 0 에서 올라서는 순간, 세션을 종료하되(§18.8) **선택을 접지 않는다** — 양보가 걸린 동안 선택과 메뉴는 유지되고 그 사이 서식 표면(색상 팔레트의 스와치 · 최근 행 · 커스텀 색 편집 팝업의 확정 · 스포이드 고르기 등)의 확정은 그 선택 범위에 적용된다(§11.1 `ApplyTextFormat` — 조작 1회 = 되돌리기 1항목). 모달 창이 열린 동안 메뉴는 dim 아래라 닿지 않는다. 필드 사이 이동은 재발화하지 않는다 |
-| **편집형 claim 해제** | 양보 신호가 0 으로 돌아오는 순간(완료 · 용지 · 여백 앵커 열기 · 색상 팔레트 모달 창 닫힘 · 툴바 탭 전환 · 컴포지션 이탈) 세션이 비활성이면 `collapseSelectionIfActive()` 를 호출한다. 세션이 활성이면(문서 tap · long-press 재개가 focus 이전으로 양보를 해제하는 경우) 호출하지 않는다 — 재개 tap 은 그 명령이 접고 long-press 는 새 선택을 세운다(§18.3) |
+| **편집형 claim 획득** | 편집형 입력 필드(여백 mm · 용지 사용자 정의 치수 · HOME 줄 간격)가 focus 를 얻거나 색상 팔레트 모달 창(§18.9)이 열려 양보 신호(§18.2)가 0 에서 올라서는 순간, 세션을 종료하되(§18.8) **선택을 접지 않는다** — 양보가 걸린 동안 선택과 메뉴는 유지되고 그 사이 서식 표면(색상 팔레트의 스와치 · 최근 행 · 커스텀 색 편집 팝업의 확정 · 스포이드 고르기 등)의 확정은 그 선택 범위에 적용된다(§11.1 `ApplyTextFormat` — 조작 1회 = 되돌리기 1항목). HOME 줄 간격 칸의 확정과 그 동안 고른 정렬 · 줄 간격 프리셋은 그 선택 범위의 문단들에 적용된다(§4.3.2 `ApplyParagraphFormat`). 필드가 focus 를 쥔 채 문서를 조작하면 조작이 선택을 바꾸기 전에 필드의 편집이 이 선택에 확정된다(§18.2 문서 조작 직전 확정). 모달 창이 열린 동안 메뉴는 dim 아래라 닿지 않는다. 필드 사이 이동은 재발화하지 않는다 |
+| **편집형 claim 해제** | 양보 신호가 0 으로 돌아오는 순간(완료 · 용지 · 여백 앵커 열기 · 색상 팔레트 모달 창 닫힘 · 툴바 탭 전환 · 컴포지션 이탈) 세션이 비활성이면 `collapseSelectionIfActive()` 를 호출한다. 세션이 활성이면(문서 tap · long-press 가 조작 직전 확정(§18.2)으로 필드의 focus 를 놓고 같은 입력 처리 안에서 세션을 켜는 경우) 호출하지 않는다 — 재개 tap 은 그 명령이 접고 long-press 는 새 선택을 세운다(§18.3) |
 
 `EditorViewModel.collapseSelectionIfActive()` 는 위 표의 **명시 소거 트리거(dispatch 0 경로) 전부**의 **단일 진입점**이다 — 여백 tap · back · 메뉴 항목 tap · 툴바 탭 전환 · element 선택 전이 · element 메뉴 신호 성립 · `InputMode` 전환 · 이미지 배치 모드 진입 · 잉크 스트로크 시작 · 앱 전환 · 소프트 키보드 하강 · 편집형 claim 해제가 모두 이 메서드를 거친다. 동작은 두 단계다: `Caret` 1 회성 신호를 닫고(`dismissCaret` — 현 신호가 `Caret` 일 때만 닫히므로 `Selection` 신호를 건드릴 수 없다), selection 이 비-collapsed 일 때만 `EditorCommand.CollapseSelection` 을 dispatch 한다. `Selection` 신호는 이 메서드가 직접 지우지 않는다 — 그 dispatch 결과의 파생 재계산(§24.4)으로 소멸한다. 표의 "다음 dispatch"·"본문 텍스트 위 tap"·"외부 문서 설치" 세 행과 "여백 tap" 행의 ②는 dispatch 결과의 파생 재계산으로 처분되므로, "비-collapsed 텍스트 선택 성립" 행은 텍스트 selection 을 건드리지 않는 별도 소유자(`ElementTransformController.deselect`)로 처분되므로, 이 메서드를 지나지 않는다. 팝업 자체 dismiss(메뉴 골격의 `onDismiss`)는 표출 표면의 자기 소거라 §24.4 표출 정책 소관이어서 이 열거 밖이며 — 텍스트 메뉴 호출부는 골격에 `dismissOnClickOutside = false` 를 전달하므로(§24.4 Popup 속성 계약) 실질 도달 경로도 아니다 — 그럼에도 화면의 dismiss hub 는 규칙 정합을 위해 같은 단일 진입점으로 결선돼 있고, 도달 불가 경로를 트리거로 승격하지 않으므로 위 표에는 행을 두지 않는다.
 
@@ -3728,14 +3761,14 @@ Popup·표면·항목 스택의 골격은 항목 불가지 공용 골격 `Anchor
 
 | 생산자 | 보증 지점 |
 |---|---|
-| `SelectWordAt`(long-press, §24.1) | dispatch 직전 `onTextSelectionDispatching`(finalize) · 직후 `onTextSelectionDispatched`(reset) |
+| `SelectWordAt`(long-press, §24.1) | dispatch 직전 `onSelectionChanging`(편집형 칸 확정 — §18.2) → `onTextSelectionDispatching`(finalize) · 직후 `onTextSelectionDispatched`(reset) |
 | `ExtendSelection`(Shift+방향키, §9.4·§23.5) | bare 키 경로의 composing commit guard(§9.3, finalize) + 처리 후 reset |
 | 메뉴 항목 tap(잘라내기·붙여넣기·전체 선택·삭제, §24.4) | hub 소비 지점의 wrapper — 실행 직후 `resetBuffer()`(Copy 만 제외 — 복사는 문서를 바꾸지 않고 선택 생산자도 아니다) |
 | 전체 선택(메뉴, §24.8) — 위 행에 더해 | wrapper 가 dispatch **직전에도** `finalizeComposingIfActive()` 를 호출한다 — 다른 메뉴 항목과 달리 방금 세운 선택을 접지 않으므로(§24.5 예외), 직전 확정으로 조합이 메뉴 표출 중 활성일 수 없음을 결선으로 보증한다(직후 reset 은 위 행과 동일하게 적용된다) |
 | Ctrl+X/C/V(§9.4) | `runClipboardAction` — Copy 제외 직전 finalize·직후 reset |
 | Ctrl+Z/Y/A(Undo/Redo/전체 선택, §9.4) | 직전 finalize · dispatch · 직후 reset(동형 3단) |
 | 핸들 드래그(§24.9) | grab 시점에 이미 비-collapsed selection 이 전제다(buffer 는 그 selection 을 만든 생산자 행이 이미 비운 값) — grab·드래그 진행(`AlignSelectionFocus`·`ExtendSelection` dispatch) 어느 쪽도 추가 finalize·reset 을 두지 않는다 |
-| `SelectTextUnitAt`(더블탭·트리플탭, §24.10) | `SelectWordAt` 과 같은 두 훅 — dispatch 직전 `onTextSelectionDispatching`(finalize) · 직후 `onTextSelectionDispatched`(reset) |
+| `SelectTextUnitAt`(더블탭·트리플탭, §24.10) | `SelectWordAt` 과 같은 훅 — dispatch 직전 `onSelectionChanging`(편집형 칸 확정 — §18.2) → `onTextSelectionDispatching`(finalize) · 직후 `onTextSelectionDispatched`(reset) |
 
 **귀결**: 빈 buffer 위에서 `ImeTextDiff` 가 낼 수 있는 diff 는 `InsertText`(순삽입) 또는 `NoChange` 뿐이다 — 제거를 동반한 사상(삭제 · 커서 앞 대체)이 애초에 성립하지 않는다.
 
@@ -3833,7 +3866,9 @@ Popup·표면·항목 스택의 골격은 항목 불가지 공용 골격 `Anchor
 
 **미발생 다중 tap 은 단일 tap 과 같은 처분**: hit null 이거나 페이지 사각형 밖이면 `SelectTextUnitAt` 이 dispatch 되지 않고, 그 낙하는 §24.5 "여백 tap" 행과 동일(`collapseSelectionIfActive()` + 페이지 밖 IME 세션 종료 통지)하게 처분된다. 이 낙하가 tap 사슬을 잇는지의 판정은 [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §10 이 규정한다.
 
-**훅 재사용**: `SelectTextUnitAt` 의 dispatch 는 `SelectWordAt`(long-press)과 **같은 두 훅**을 쓴다 — dispatch 직전 `onTextSelectionDispatching`(finalize), 직후 `onTextSelectionDispatched`(reset). 세션 활성화는 §18.8 이 규정하는 대로 tap1(선행 단일 tap 의 즉시 배치)에서 이미 성립해 있다 — 더블탭·트리플탭 자체가 별도로 세션을 여닫지 않는다.
+**사슬 첫 tap 의 해석 문서**: 다중 tap 의 위치는 tap 사슬 첫 tap 이 해석한 문서(§24.1 "해석 기준 문서")로 해석한다 — tap 사슬은 tap 마다 해석 문서를 이어 싣고, 사슬을 이은 down 의 다중 tap 실행 갈래가 그 문서를 쓴다. 첫 tap 이 편집형 칸을 확정하면 두 tap 사이에 화면이 확정 뒤 문서로 바뀌지만, 둘째 · 셋째 tap 이 겨눈 글자는 첫 tap 때 본 글자다. 사슬을 잇지 않은 down 은 그 시점 화면 문서를 잡는다.
+
+**훅 재사용**: `SelectTextUnitAt` 의 dispatch 는 `SelectWordAt`(long-press)과 **같은 훅**을 쓴다 — dispatch 직전 `onSelectionChanging`(편집형 칸 확정 — §18.2) 과 `onTextSelectionDispatching`(finalize), 직후 `onTextSelectionDispatched`(reset). 세션 활성화는 §18.8 이 규정하는 대로 tap1(선행 단일 tap 의 즉시 배치)에서 이미 성립해 있다 — 더블탭·트리플탭 자체가 별도로 세션을 여닫지 않는다.
 
 **Undo·buffer**: 명령 속성 `EditorCommand.traits()` 에서 `SelectTextUnitAt` 은 `SelectWordAt`·`SelectPageText` 와 같은 갈래(`recordsUndo = false` · `bufferable = false`)다 — Document 무변동, Undo 비기록.
 
@@ -3841,7 +3876,7 @@ Popup·표면·항목 스택의 골격은 항목 불가지 공용 골격 `Anchor
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:SelectTextUnitAt` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorResult.kt:TextUnitSelected` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorResult.kt:TextUnitAbsentCaretPlaced` · `app/src/main/java/com/starpiece/docunote/domain/editor/engine/SelectionEditing.kt:selectTextUnit` · `app/src/main/java/com/starpiece/docunote/domain/editor/TextBoundaryResolver.kt:sentenceRangeAt` · `app/src/main/java/com/starpiece/docunote/domain/editor/TextBoundaryResolver.kt:paragraphRange` · `app/src/main/java/com/starpiece/docunote/domain/editor/TextSelectionUnit.kt:TextSelectionUnit` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:textMultiTapUnit` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:dispatchSelectTextAtScreenPixel`
 
-관련 ADR: [ADR-0116](/Decisions/ADR-0116-더블탭트리플탭텍스트단위선택escalation과단일tap즉시배치재판정) · [ADR-0073](/Decisions/ADR-0073-단어경계산식의플랫폼BreakIterator위임재등재)(문장 경계 산식이 확장하는 원 결정)(§17).
+관련 ADR: [ADR-0116](/Decisions/ADR-0116-더블탭트리플탭텍스트단위선택escalation과단일tap즉시배치재판정) · [ADR-0273](/Decisions/ADR-0273-칸확정뒤텍스트좌표조작은화면에그려진확정전레이아웃으로위치를해석한다)(사슬 첫 tap 의 해석 문서) · [ADR-0073](/Decisions/ADR-0073-단어경계산식의플랫폼BreakIterator위임재등재)(문장 경계 산식이 확장하는 원 결정)(§17).
 
 ---
 
@@ -3949,7 +3984,7 @@ Compose 의 `BasicTextField` 는 recomposition 시점에 자신의 `EditingBuffe
 
 용지 드롭다운은 사용자 정의를 포함한 항목 전부를 노출한다. 사용자 정의가 표시 중이면 방향 세그먼트 대신 **폭 · 높이 mm 2 필드**가 표출되며, 이 필드는 사용자 정의 여백의 mm 필드와 같은 컴포저블 · 같은 편집 규약을 쓴다 (입력은 정수 mm · 표시는 저장값 실값 · 입력 필터 · 완료 액션은 focus 해제 · 같은 탭의 용지 · 여백 드롭다운 열기도 그 필드가 focus 를 쥔 동안에는 focus 해제, §18.9).
 
-- **commit 트리거는 blur 단독**이다. 표시 텍스트가 커밋된 값의 표시 문자열과 같으면 (무편집 blur · 마운트 시점의 focus 보고) 아무것도 발행하지 않는다. 이 규약은 폭 · 높이 2 필드와 사용자 정의 여백의 4 면 mm 필드에 같이 적용된다. blur 의 원인(완료 액션 · 다른 곳 tap · 같은 탭의 용지 · 여백 드롭다운 열기)은 가리지 않으며, 드롭다운 열기가 그 원인에 드는 근거는 [ADR-0113](/Decisions/ADR-0113-편집형필드focus중앵커열기확정과색상코드필드유효값즉시확정) 이 소유한다.
+- **commit 트리거는 blur 단독**이다. 표시 텍스트가 커밋된 값의 표시 문자열과 같으면 (무편집 blur · 마운트 시점의 focus 보고) 아무것도 발행하지 않는다. 이 규약은 폭 · 높이 2 필드와 사용자 정의 여백의 4 면 mm 필드에 같이 적용된다. blur 의 원인(완료 액션 · 다른 곳 tap · 같은 탭의 용지 · 여백 드롭다운 열기 · 문서 조작 직전 확정 — §18.2)은 가리지 않으며, 문서 조작(tap · long-press · element · 획 시작)으로 벗어나면 조작이 대상 페이지 · 선택을 바꾸기 전에 확정된다 — 입력값을 잃지 않는다. 드롭다운 열기가 그 원인에 드는 근거는 [ADR-0113](/Decisions/ADR-0113-편집형필드focus중앵커열기확정과색상코드필드유효값즉시확정) 이 소유하고, 문서 조작 직전 확정의 근거는 [ADR-0271](/Decisions/ADR-0271-편집형칸편집중문서조작이탈은조작이커서를옮기기전에칸의편집을확정한다) 이 소유한다.
 - **치수 변경은 단일 관문을 지난다** — 새 `pageSize` 와 그 치수 기준으로 clamp 된 `margins` 가 함께 산출되므로 여백이 페이지를 넘는 인스턴스가 만들어지지 않고 (여백 불변식 `I-P2` — [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §5.2), 여백 mm 필드의 상한도 다음 렌더에서 새 치수 기준으로 재계산된다.
 - **명시 선택의 수명은 일회성이다** — 사용자 정의를 고른 의도는 **같은 페이지에서 다음 `pageSize` 변화까지만** 유효하다. 값이 커밋되거나 (되돌리기 · 프리셋 적용으로 치수가 바뀌어도 같다) LAYOUT 의 대상 페이지(사이드바 하이라이트 페이지의 소유 PermanentPage, §8.6.4)가 다른 페이지로 전환되면 표시는 파생 판정으로 돌아간다. 스크롤 · 페이지 점프로 하이라이트가 다른 흐름의 장으로 넘어가는 순간이 이 전환이며(커서 · 선택의 이동은 전환이 아니다), 여백 프리셋 명시 의도도 같은 순간 새 대상 페이지의 값으로 다시 판정된다. 여백 프리셋의 명시 의도가 값 일치와 무관하게 지속되는 것과 다른 수명이며, 두 채널이 갈리는 근거는 §17 의 ADR 행이 소유한다.
 - **파생 복귀**: 입력 값이 프리셋 치수와 일치하면 (전치도 일치로 본다) 앵커는 그 프리셋 라벨로 돌아가고 2 필드는 닫히며 방향 세그먼트가 복귀한다. 편집 도중의 중간 상태가 우연히 일치해도 같다 — 이어서 고치려면 사용자 정의를 한 번 더 고른다.

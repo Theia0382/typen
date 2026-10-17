@@ -166,9 +166,10 @@ internal class PageLayoutMetrics(
      * Document.pages 안 모든 PermanentPage 의 `flow.paragraphs` 를 순회하여 paragraphId 일치
      * paragraph 검색. 일치 paragraph 가 없으면 null 반환.
      *
-     * # ILineBreaker 위임
+     * # 산출
      *
-     * `lineBreaker.calculateLineLayout(paragraph, contentWidthEmu)` 호출.
+     * [getOrComputeLineLayout] 위임 — miss 면 `lineBreaker.calculateLineLayout(paragraph, contentWidthEmu)`
+     * 결과에 [LineHorizontalPlacement.place] 가 줄 가로 배치를 채운 레이아웃이다.
      *
      * @param document 입력 문서 (paragraphId 검색용)
      * @param paragraphId 조회 대상 paragraph 식별자
@@ -308,7 +309,8 @@ internal class PageLayoutMetrics(
      * Tier 1 (lineLayout) LRU 캐시 조회 / 산출 / store.
      *
      * 1. [LineLayoutCache.Key] (paragraphId × contentWidthEmu × contentHash) 으로 hit 확인
-     * 2. miss 시 [lineBreaker.calculateLineLayout] 호출.
+     * 2. miss 시 [lineBreaker.calculateLineLayout] 호출 후 [LineHorizontalPlacement.place] 로 줄마다의
+     *    가로 배치(정렬 · 첫 줄 들여쓰기 · 양쪽 정렬 간격)를 채운다 — 캐시에는 배치까지 끝난 레이아웃이 들어간다.
      *    위임 안에서 `ITextMeasurement` 가 호출되며, 이때의 baseline / height 측정 cache (Tier 2)
      *    는 `ITextMeasurement` 자체 정책 (spec §12.2 위임).
      * 3. 결과 store + 반환. capacity 초과 시 가장 오래 사용되지 않은 entry 자동 evict
@@ -328,7 +330,11 @@ internal class PageLayoutMetrics(
             contentHash = lineLayoutContentHash(paragraph)
         )
         lineLayoutCache.get(key)?.let { return it }
-        val computed = lineBreaker.calculateLineLayout(paragraph, contentWidthEmu)
+        val computed = LineHorizontalPlacement.place(
+            layout = lineBreaker.calculateLineLayout(paragraph, contentWidthEmu),
+            format = paragraph.format,
+            contentWidthEmu = contentWidthEmu
+        )
         lineLayoutCache.put(key, computed)
         return computed
     }
@@ -337,8 +343,8 @@ internal class PageLayoutMetrics(
      * [LineLayoutCache.Key.contentHash] 조립 — line-layout 에 영향하는 paragraph 콘텐츠의 구조 해시.
      *
      * paragraph 의 line 분할 결과에 영향하는 모든 입력을 망라한다:
-     *   - `paragraph.format` — `ParagraphFormat` 전체 해시 (lineSpacing / leftIndent /
-     *     firstLineIndent 등 line-break 폭·높이에 영향하는 필드를 subsume).
+     *   - `paragraph.format` — `ParagraphFormat` 전체 해시 (alignment / lineSpacing / leftIndent /
+     *     firstLineIndent 등 line-break 폭·높이와 줄 가로 배치에 영향하는 필드를 subsume).
      *   - 각 `run.text` + `run.format` — 텍스트 내용과 서식 (폭 측정에 영향).
      *
      * `run.id` 는 식별자로 line-layout 무영향이므로 미포함 (undo 는 동일 콘텐츠 복원 —

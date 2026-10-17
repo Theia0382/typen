@@ -55,6 +55,21 @@ class FormattingViewStateDerivationTest {
         metadata = null
     )
 
+    /** 문단 하나씩을 가진 PermanentPage(흐름) 두 개 — [first] 의 흐름이 문서 순서상 앞이다. */
+    private fun twoFlowDocument(first: Paragraph, second: Paragraph) = Document(
+        id = DocumentId.generate(),
+        pages = listOf(first, second).map { paragraph ->
+            PermanentPage(
+                id = PageId.generate(),
+                pageSettings = EditorEngineFixtures.defaultPageSettings(),
+                overlays = emptyList(),
+                flow = TextFlow(paragraphs = listOf(paragraph)),
+                ephemeralPageIds = emptyList()
+            )
+        },
+        metadata = null
+    )
+
     private fun derive(doc: Document, selection: Selection, pending: TextFormatPatch? = null) =
         deriveFormattingViewState(doc, selection.focus, selection, pending)
 
@@ -167,12 +182,80 @@ class FormattingViewStateDerivationTest {
     }
 
     @Test
-    fun `alignment comes from the caret paragraph`() {
+    fun `alignment of a single paragraph range and of the caret paragraph is that paragraph's`() {
         val p = paragraph(run("AB", TextFormat()), alignment = TextAlignment.CENTER)
         val doc = document(p)
 
         assertEquals(TextAlignment.CENTER, derive(doc, Selection(Cursor(p.id, 0), Cursor(p.id, 2))).currentAlignment)
         assertEquals(TextAlignment.CENTER, derive(doc, Selection.collapsed(Cursor(p.id, 1))).currentAlignment)
+    }
+
+    @Test
+    fun `range over paragraphs with the same alignment shows it`() {
+        val p1 = paragraph(run("AB", TextFormat()), alignment = TextAlignment.RIGHT)
+        val p2 = paragraph(run("CD", TextFormat()), alignment = TextAlignment.RIGHT)
+        val doc = document(p1, p2)
+
+        assertEquals(TextAlignment.RIGHT, derive(doc, Selection(Cursor(p1.id, 1), Cursor(p2.id, 1))).currentAlignment)
+    }
+
+    @Test
+    fun `range over paragraphs with mixed alignment shows no alignment`() {
+        // 포커스(커서) 문단은 CENTER 지만 범위에 LEFT 문단이 섞였다 — 버튼이 모두 꺼져야 한다
+        val p1 = paragraph(run("AB", TextFormat()), alignment = TextAlignment.LEFT)
+        val p2 = paragraph(run("CD", TextFormat()), alignment = TextAlignment.CENTER)
+        val doc = document(p1, p2)
+
+        assertEquals(null, derive(doc, Selection(Cursor(p1.id, 1), Cursor(p2.id, 1))).currentAlignment)
+    }
+
+    @Test
+    fun `range ending at offset zero of a paragraph still counts that paragraph`() {
+        // 문단 서식 적용과 같은 범위 — 끝 offset 이 0 이어도 끝 문단이 대상이므로 LEFT · CENTER 혼합
+        val p1 = paragraph(run("AB", TextFormat()), alignment = TextAlignment.CENTER)
+        val p2 = paragraph(run("CD", TextFormat()), alignment = TextAlignment.LEFT)
+        val doc = document(p1, p2)
+
+        assertEquals(null, derive(doc, Selection(Cursor(p1.id, 0), Cursor(p2.id, 0))).currentAlignment)
+    }
+
+    @Test
+    fun `a middle paragraph with another alignment makes the range mixed`() {
+        // 양끝 문단은 LEFT 로 같고 가운데 문단만 CENTER — 양끝만 보는 요약이면 LEFT 가 된다
+        val p1 = paragraph(run("AB", TextFormat()), alignment = TextAlignment.LEFT)
+        val p2 = paragraph(run("CD", TextFormat()), alignment = TextAlignment.CENTER)
+        val p3 = paragraph(run("EF", TextFormat()), alignment = TextAlignment.LEFT)
+        val doc = document(p1, p2, p3)
+
+        assertEquals(null, derive(doc, Selection(Cursor(p1.id, 1), Cursor(p3.id, 1))).currentAlignment)
+    }
+
+    @Test
+    fun `range across two flows with the same alignment shows it`() {
+        val p1 = paragraph(run("AB", TextFormat()), alignment = TextAlignment.RIGHT)
+        val p2 = paragraph(run("CD", TextFormat()), alignment = TextAlignment.RIGHT)
+        val doc = twoFlowDocument(p1, p2)
+
+        assertEquals(TextAlignment.RIGHT, derive(doc, Selection(Cursor(p1.id, 1), Cursor(p2.id, 1))).currentAlignment)
+    }
+
+    @Test
+    fun `range across two flows counts the paragraphs of both flows`() {
+        // 첫 흐름의 문단은 RIGHT, 둘째 흐름(포커스)의 문단은 CENTER — 첫 흐름만 세거나 포커스 문단만 보면 섞임을 놓친다
+        val p1 = paragraph(run("AB", TextFormat()), alignment = TextAlignment.RIGHT)
+        val p2 = paragraph(run("CD", TextFormat()), alignment = TextAlignment.CENTER)
+        val doc = twoFlowDocument(p1, p2)
+
+        assertEquals(null, derive(doc, Selection(Cursor(p1.id, 1), Cursor(p2.id, 1))).currentAlignment)
+    }
+
+    @Test
+    fun `unresolvable selection shows the caret paragraph alignment`() {
+        val p = paragraph(run("AB", TextFormat()), alignment = TextAlignment.RIGHT)
+        val doc = document(p)
+        val selection = Selection(anchor = Cursor(ParagraphId.generate(), 0), focus = Cursor(p.id, 1))
+
+        assertEquals(TextAlignment.RIGHT, derive(doc, selection).currentAlignment)
     }
 
     @Test

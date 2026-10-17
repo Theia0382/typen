@@ -138,9 +138,9 @@ Renderer 는 [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spe
 | API / cache | 호출 시점 |
 |-------------|----------|
 | `computeContentArea(pageSettings)` | Page 의 contentArea (margins 적용 후 텍스트 영역) 산출 |
-| `getLineLayout(document, paragraphId, contentWidthEmu)` | Paragraph 의 line layout (line break + line height + baseline) 조회 — 캐시 hit 우선 |
+| `getLineLayout(document, paragraphId, contentWidthEmu)` | Paragraph 의 line layout (line break + line height + baseline + 줄 가로 배치 — 줄 시작 X · 양쪽 정렬 간격 · 분배 단위) 조회 — 캐시 hit 우선 |
 | `computePageTextSlice(document, pageId)` | Page 가 표시하는 문단별 line 범위·배치 Y·부분 높이(`PageTextSlice.entries`) 조회 — 렌더 / hit-test / caret·selection 이 공유하는 표시 슬라이스의 단일 생산자 (§3.3·§4.2) |
-| `ParagraphLineLayout` 결과 | 각 line 의 `segments` / `lineHeight` / `baselineOffset` / `width` |
+| `ParagraphLineLayout` 결과 | 각 line 의 `segments` / `lineHeight` / `baselineOffset` / `width` 와 줄 가로 배치 `startX` / `justifyGap` / `justifyUnitStarts` / `visualWidth` (§5.1) |
 
 Renderer 는 LayoutEngine 의 `applyTextFlowChange` / `promote` 등 모델 변경 API 는 호출하지 않습니다. 조회 전용 query API 3종 (`computeContentArea` / `getLineLayout` / `computePageTextSlice`) 만 사용합니다.
 
@@ -478,45 +478,50 @@ fun renderParagraph(
     if lineLayout.lines.isEmpty() || visibleLines.isEmpty()
         return  // 그릴 line 없음 (defensive)
 
-    val align = paragraph.format.alignment
-    // 정렬 기준 폭은 visibleLines 부분 집합이 아니라 전체 lines 기준을 유지한다 — 아래 참조.
-    val contentWidthEmu = lineLayout.lines.maxOf { it.width }
-
     var lineTopInPara = 0L  // visibleLines.first line 기준 0 (paragraph 의 line 0 기준이 아님)
     for (lineIndex in visibleLines.first..visibleLines.last)
         val line = lineLayout.lines[lineIndex]
-        // 정렬 — line 시작 X 를 인라인 산출 (별도 helper 없음)
-        val lineXOffsetEmu = when (align)
-            LEFT    -> 0L
-            CENTER  -> (contentWidthEmu - line.width) / 2
-            RIGHT   -> contentWidthEmu - line.width
-            JUSTIFY -> 0L                              // LEFT fallback (§5.1 말미)
-        val baselineYEmu = paragraphTopPageLocal.y + lineTopInPara + line.baselineOffset
+        // 줄 시작 X — 정렬 · 첫 줄 들여쓰기는 LayoutEngine 의 줄 가로 배치가 line.startX 에 실어 둔다
+        val lineStartPx = emuToMedia(paragraphTopPageLocal.x + line.startX, mediaContext)
+        val baselinePx = emuToMedia(paragraphTopPageLocal.y + lineTopInPara + line.baselineOffset, mediaContext)
 
-        var segXOffsetEmu = lineXOffsetEmu
-        for (segment in line.segments)
-            val segPxX = emuToMedia(paragraphTopPageLocal.x + segXOffsetEmu, mediaContext)
-            val segPxY = emuToMedia(baselineYEmu, mediaContext)
-            // underline / strikethrough / fake italic / color / typeface 는 전부 §9.1 이 담당
-            val paint = paintPool.acquirePaint(segment.run.format)  // §9.1
-            canvas.drawText(segment.text, segPxX, segPxY, paint)    // segment.text = run.text[startOffset, endOffset)
-
-            segXOffsetEmu += segment.widthEMU
+        if line.justifyGap == 0L
+            var segXOffsetEmu = 0L
+            for (segment in line.segments)
+                // underline / strikethrough / fake italic / color / typeface 는 전부 §9.1 이 담당
+                val paint = paintPool.acquirePaint(segment.run.format)  // §9.1
+                canvas.drawText(segment.text, lineStartPx + emuToMedia(segXOffsetEmu), baselinePx, paint)
+                segXOffsetEmu += segment.widthEMU
+        else
+            // 양쪽 정렬 줄 — 분배 단위마다 그리고, 밑줄 · 취소선은 segment 시각 구간에 한 번 긋는다
+            val gapPx = emuToMedia(line.justifyGap)
+            for (segment in line.segments)   // segment 시작 X = lineStartPx + 앞 segment widthEMU 합(px) + gapPx × (그 시작 이하 단위 수)
+                val paint = paintPool.acquireGlyphPaint(segment.run.format)       // §9.1 — 장식 플래그 off, segment 마다 1회
+                for (unit in segment 안 분배 단위)
+                    canvas.drawText(segment.run.text, unit.from, unit.to,
+                        segmentX + (segment 시작 → 단위 시작 글자 advance 합) + gapPx × (segment 안 앞 단위 경계 수),
+                        baselinePx, paint)
+                for (line in paintPool.decorationLines(segment.run.format))        // §9.1 — 장식 치수
+                    canvas.drawRect(segmentX, baselinePx + line.offsetFromBaselinePx,
+                        다음 segment 시작 X (마지막 segment 는 lineStartPx + emuToMedia(line.visualWidth)),
+                        baselinePx + line.offsetFromBaselinePx + line.thicknessPx, fill(line.color))
 
         lineTopInPara += line.lineHeight
 ```
 
-`visibleLines` 는 명시 인자입니다(default 없음) — 전체 line 을 그리려면 `0..lineLayout.lines.lastIndex` 를 호출자가 명시합니다. `paragraphTopPageLocal` 은 **`visibleLines.first` line 의 좌상단** page-local EMU 좌표입니다(paragraph 의 line 0 좌상단이 아닙니다) — 자식 걸침 문단의 첫 가시 line 이 정확히 이 좌표에 그려집니다. `contentWidthEmu`(정렬 기준 폭)는 `visibleLines` 부분 집합이 아니라 **`lineLayout.lines` 전체** 기준을 유지합니다 — 가시 subset 기준으로 좁히면 같은 문단의 line 이 부모/자식 페이지에서 서로 다른 X 로 정렬되는 결함이 생기기 때문입니다.
+`visibleLines` 는 명시 인자입니다(default 없음) — 전체 line 을 그리려면 `0..lineLayout.lines.lastIndex` 를 호출자가 명시합니다. `paragraphTopPageLocal` 은 **`visibleLines.first` line 의 좌상단** page-local EMU 좌표입니다(paragraph 의 line 0 좌상단이 아닙니다) — 자식 걸침 문단의 첫 가시 line 이 정확히 이 좌표에 그려집니다. **정렬은 렌더러가 계산하지 않습니다** — 줄 시작 X(정렬 기준 폭 = 본문 폭 · 첫 줄 들여쓰기)와 양쪽 정렬 간격 · 분배 단위는 LayoutEngine 의 줄 가로 배치([LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §3.2.2)가 `LineInfo` 에 실어 두며, caret · 선택 · hit test 가 같은 값을 씁니다([ADR-0264](/Decisions/ADR-0264-줄가로배치는도메인단일산식이정하고렌더와레이아웃질의가같은값을소비한다)). 줄마다 자기 `startX` 를 쓰므로 부모/자식 페이지에 걸친 문단의 줄도 같은 X 에 그려집니다.
 
-**첫 줄 들여쓰기**: `renderParagraph` 는 `ParagraphFormat.firstLineIndent` 를 참조하지 않습니다 — 첫 줄 들여쓰기는 layout 단계(`ILineBreaker`)가 line 분할 시점에 이미 반영해 `LineInfo.width` 에 실어 보냅니다. 렌더러가 다시 적용하면 이중 들여쓰기가 됩니다.
+**양쪽 정렬 단위 위치의 래스터 advance**: 위 의사코드의 "글자 advance" 는 segment 하나를 한 번 셰이핑한 글자별 래스터 advance(`Paint.getTextRunAdvances` — 셰이핑 컨텍스트는 segment 전체, 정수 px 올림 없음)입니다. `Paint.measureText` 는 Java 층에서 폭을 정수 px 로 올리므로([ADR-0124](/Decisions/ADR-0124-텍스트측정래스터Paint의선형advance채택)) 단위마다 따로 재 누적하면 올림이 쌓여 줄 끝이 본문 끝을 넘습니다 — 단위 위치에 쓰지 않습니다. segment 시작은 측정 EMU 누적, segment 안은 래스터 advance 라는 구조와 그 잔차 상한은 [ADR-0125](/Decisions/ADR-0125-측정래스터드리프트의세그먼트drawText유지와상한봉인)와 같습니다.
 
-**서식 적용의 단일 소재**: underline / strikethrough / fake italic / color / typeface 는 전부 §9.1 의 `PaintPool.acquirePaint(format)` 이 단일 책임으로 처리합니다 — 렌더러는 밑줄·취소선을 직접 그리지 않습니다(SRP). `emuToMedia(emu, mediaContext)` 는 §8 의 변환 함수입니다.
+**첫 줄 들여쓰기**: `renderParagraph` 는 `ParagraphFormat.firstLineIndent` 를 참조하지 않습니다 — 첫 줄 들여쓰기는 줄 가로 배치가 첫 줄의 `startX` 에 이미 더해 두었고(줄바꿈기는 첫 줄 가용 폭을 그만큼 줄인다), 렌더러가 다시 적용하면 이중 들여쓰기가 됩니다.
+
+**서식 적용의 단일 소재**: underline / strikethrough / fake italic / color / typeface 와 장식 치수(여부 · 위치 · 두께 · 색)는 전부 §9.1 의 `PaintPool` 이 단일 책임으로 정합니다. 간격이 없는 줄은 `acquirePaint(format)` 의 Paint 플래그 장식을 그대로 쓰고 렌더러는 밑줄 · 취소선을 긋지 않습니다. **양쪽 정렬 줄에서만** 글자를 분배 단위마다 따로 그리므로 플래그 장식이 단위마다 끊기는 것을 막으려고, 렌더러가 장식 플래그를 끈 `acquireGlyphPaint` 로 글자를 그리고 `decorationLines` 가 낸 치수로 segment 시각 구간(첫 단위 X ~ 다음 segment 시작 X, 마지막 segment 는 줄 시각 끝)에 사각형 하나를 긋습니다 — 간격 위로 장식이 이어집니다([ADR-0264](/Decisions/ADR-0264-줄가로배치는도메인단일산식이정하고렌더와레이아웃질의가같은값을소비한다)). 단위 위치는 segment 시작(측정 EMU) + segment 안 래스터 advance 라 세그먼트 그리기와 같은 오차 구조를 따릅니다([ADR-0125](/Decisions/ADR-0125-측정래스터드리프트의세그먼트drawText유지와상한봉인) 보존). `emuToMedia(emu, mediaContext)` 는 §8 의 변환 함수입니다.
 
 **Italic 처리**(§9.1 위임): `TextFormat.italic = true` 이고 폰트가 native italic 미보유 시 `paint.textSkewX = -0.25f` (fake italic). 본 정책은 Domain Model 의 폰트 SSoT 정의에 따릅니다.
 
 **Color 처리**(§9.1 위임): `TextFormat.color` 를 `paint.color` 에 적용. 색공간은 sRGB.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/TextRendererImpl.kt:renderParagraph`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/TextRendererImpl.kt:renderParagraph` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/TextRendererImpl.kt:drawJustifiedLine` · `app/src/main/java/com/starpiece/docunote/presentation/layout/PaintPool.kt:acquireGlyphPaint` · `app/src/main/java/com/starpiece/docunote/presentation/layout/PaintPool.kt:decorationLines`
 
 ### 5.2 StrokeRenderer (DeterministicBrush) [목표 설계]
 
@@ -1144,7 +1149,7 @@ ReplaceOverlay (editor-spec §5.5) 가 다루는 element 의 EMU 좌표는 §8.5
 
 | Sub-renderer | Paint 조달 |
 |--------------|-----------|
-| TextRenderer | `PaintPool.acquirePaint(format)` — 본 절 |
+| TextRenderer | `PaintPool.acquirePaint(format)` — 본 절. 양쪽 정렬 줄은 `acquireGlyphPaint(format)` + `decorationLines(format)` |
 | StrokeRenderer | 자체 보유 상수 `Paint` 필드 (brush 종류별) — 풀 미경유 |
 | ShapeRenderer | 자체 보유 `Paint` 필드 (line / fill) 를 style 별로 재설정 — 풀 미경유 |
 | ImageRenderer | 자체 보유 `Paint` 필드 (bitmap / border / crop) — 풀 미경유 |
@@ -1161,7 +1166,7 @@ Stroke / Shape / Image 는 서식 조합의 카디널리티가 낮아 인스턴�
 
 **역할별 텍스트 플래그**: 역할이 Paint 의 텍스트 플래그 조합을 정합니다 — **측정 풀 = 선형 advance(`isLinearText = true`)**, **래스터 풀 = 선형 advance + 서브픽셀 위치(`isLinearText = true ∧ isSubpixelText = true`)**. 선형 advance 는 글리프 advance 를 정수 ppem 절사 · 힌팅 반올림에서 떼어내 em 에 선형으로 두므로 측정 격자가 DPI 무관해지고, 같은 산식의 advance 를 래스터 풀도 쓰므로 세그먼트 단위 `drawText`(§5.1)가 유지됩니다. 서브픽셀 위치는 측정에 무영향이라 측정 풀에는 켜지 않고, 래스터 풀에서만 글리프 위치의 정수 px 스냅을 막습니다. `hinting` 은 기본값 유지입니다(선형 advance 아래에서 advance 에 무영향). 플래그는 풀 Paint 생성 시 base 로 설정되고 `acquirePaint` 의 서식 적용에서 재보장됩니다(`textSkewX` 와 같은 이유 — 풀 순환 재사용 누수 방지). 근거는 [ADR-0124](/Decisions/ADR-0124-텍스트측정래스터Paint의선형advance채택), 측정↔래스터 잔차의 상한은 [ADR-0125](/Decisions/ADR-0125-측정래스터드리프트의세그먼트drawText유지와상한봉인).
 
-**서식 적용의 단일 소재**: `acquirePaint` 가 typeface / textSize / color / underline / strikethrough / fake italic / 역할별 텍스트 플래그를 모두 설정합니다. fake italic 은 `paint.textSkewX = ITALIC_SKEW_X` (`-0.25f`) 이며, 앱 내장 폰트가 italic 자산을 동봉하지 않으므로 모든 italic 표현이 이 경로를 탑니다. 렌더러는 밑줄·취소선을 직접 그리지 않습니다 (§5.1).
+**서식 적용의 단일 소재**: `acquirePaint` 가 typeface / textSize / color / underline / strikethrough / fake italic / 역할별 텍스트 플래그를 모두 설정합니다. fake italic 은 `paint.textSkewX = ITALIC_SKEW_X` (`-0.25f`) 이며, 앱 내장 폰트가 italic 자산을 동봉하지 않으므로 모든 italic 표현이 이 경로를 탑니다. 양쪽 정렬 줄 전용으로 두 멤버를 더 둡니다 — `acquireGlyphPaint(format)` 은 `acquirePaint` 와 같되 밑줄 · 취소선 플래그를 끈 Paint(같은 링 버퍼 슬롯 · 같은 수명 계약 — 렌더러는 segment 마다 한 번 받아 그 segment 의 단위 전부에 쓴다)이고, `decorationLines(format): List<TextDecorationLine>` 은 밑줄 → 취소선 순서의 선 치수(`offsetFromBaselinePx` — Android `underlinePosition` · `strikeThruPosition` 의미 그대로 선 윗변과 baseline 의 거리, 아래가 양수 · `thicknessPx` · `color` = 글자 색)이며 장식이 없으면 빈 목록입니다(장식이 있으면 치수를 읽으려고 링 버퍼 슬롯 하나를 소비한다). 장식 여부 · 치수 · 색은 이 풀이 정하고, 렌더러는 그 치수로 양쪽 정렬 줄의 segment 구간을 긋기만 합니다 (§5.1).
 
 **통계**: `getStatistics()` 가 획득 횟수와 두 캐시의 hit / miss / 생성 횟수를 `PaintPoolStatistics` 로 노출합니다.
 
@@ -1909,7 +1914,7 @@ internal fun EditorCanvas(
     pen: CanvasPenState,                    // 손가락 펜 · 펜 설정 · 지우개 끝 설정
     elementMenu: ElementMenuBinding,        // element 메뉴 신호 · 항목 · 활성 판정 · 동작 콜백
     textMenu: TextMenuBinding,              // 텍스트 메뉴 신호 · 항목 · 활성 판정 · 동작 콜백
-    input: CanvasInputCallbacks,            // 상향 — tap · 페이지 밖 tap · 텍스트 선택 dispatch 직전 · 직후
+    input: CanvasInputCallbacks,            // 상향 — tap · 페이지 밖 tap · 텍스트 선택 dispatch 직전 · 직후 · 커서 · 선택이 바뀌기 직전
     viewportRequests: ViewportRequests,     // 하향 — pageJump (§16.3) · reveal (§23) · hold (§24.8) · restoreAnchor (§24)
     viewportCallbacks: ViewportCallbacks,   // 상향 — 요청 소진 3종 · 화면 유지 앵커 provider · 현재 페이지 · 이탈 캡처 · 스포이드 provider, 하향 IME 축소량
     modifier: Modifier = Modifier,
@@ -2133,7 +2138,7 @@ currentPage 는 **뷰포트 중앙점을 포함하는 page** 로 정의됩니다
 | ADR | 제목 | 본 문서와의 관계 |
 |---|---|---|
 | [ADR-0010](/Decisions/ADR-0010-element좌표owner페이지로컬EMU) | element geometry = owner page-local 절대 EMU | §18 이 규정하는 진행 중 프리뷰 렌더의 owner 페이지 원점 별도 주입 계약의 규범 원천 — element geometry 를 owner page-local 절대 EMU 로 유지하는 이 결정의 Consequences 가 committed 렌더와 조작 중 ephemeral 렌더의 비대칭(committed 는 page 별 translate 로 owner 의 위치를 얻고, ephemeral 은 owner 의 위치를 별도로 주입받는다)을 명시했고, §18.1 은 그 비대칭의 렌더 측 계약을 규정한다. 주입되는 owner 의 위치가 가로·세로 2D 페이지 원점인 것은 [ADR-0145](/Decisions/ADR-0145-폭이다른페이지의가로중심축정렬과페이지원점2D단일권위) 의 귀결이다 |
-| [ADR-0024](/Decisions/ADR-0024-gesture경로document신선도의provider승격) | gesture 경로 document 신선도의 provider 승격 | §11.9 소비자 매트릭스가 기술하는 EditorInputLayer → ViewportCalculator / InputCoordinateResolver 호출이 매 호출마다 최신 `Document` 인스턴스를 인자로 받는 신선도 규약의 근거 — 값 전달이 아닌 provider 역참조를 계층 전체에 강제한 결정이며, 렌더/입력 계층의 인터페이스 시그니처 자체(`document: Document` 값 파라미터)는 이 결정으로 변경되지 않는다 |
+| [ADR-0024](/Decisions/ADR-0024-gesture경로document신선도의provider승격) | gesture 경로 document 신선도의 provider 승격 | §11.9 소비자 매트릭스가 기술하는 EditorInputLayer → ViewportCalculator / InputCoordinateResolver 호출이 매 호출마다 최신 `Document` 인스턴스를 인자로 받는 신선도 규약의 근거 — 값 전달이 아닌 provider 역참조를 계층 전체에 강제한 결정이며, 렌더/입력 계층의 인터페이스 시그니처 자체(`document: Document` 값 파라미터)는 이 결정으로 변경되지 않는다. 예외로 끌기에 걸치지 않는 한 번의 텍스트 조작(tap · 해제 tap · long-press · 다중 tap)은 그 조작이 편집형 칸 확정 훅을 부르기 바로 앞에 잡은 화면 문서(다중 tap 은 tap 사슬 첫 tap 이 잡은 문서)를 그 조작의 호출에 넘긴다([ADR-0273](/Decisions/ADR-0273-칸확정뒤텍스트좌표조작은화면에그려진확정전레이아웃으로위치를해석한다)) |
 | [ADR-0025](/Decisions/ADR-0025-오버플로자식EphemeralPage식별자의reflow간안정성) | 오버플로 자식 EphemeralPage 식별자의 reflow 간 안정성 (순번 재사용) | §16.2 "경계 교차 시에만 발화" 가 텍스트 입력 중에도 실보장되는 도메인 측 근거 — 오버플로 자식 `PageId` 가 reflow 를 가로질러 안정되어 있어야 §16.2 파생값(currentPage)이 편집 무관하게 불변을 유지하고, 그 위에서 §16.5 의 소실 표시 정책이 "정당 소실"만을 다루게 된다 |
 | [ADR-0026](/Decisions/ADR-0026-캔버스콘텐츠의viewport경계클리핑소유) | viewport 경계 clip 의 Editor 합성층 소유 | §3.4·§6.1 의 "renderViewport 는 viewport clip 을 분배하지 않는다" 계약이 왜 유지되는지의 근거 — viewport 경계 clip 의 소유자는 Editor 합성층(§6.1.1 의 outer Box)이고, Renderer 가 거는 clip 은 §3.3 의 page-local 순차 2블록에 한정된다. 두 clip 은 좌표 공간과 소유 계층이 달라 직교하며, §3.3 이 그 2블록 기준으로 기술하는 배경 렌더 순서는 합성층 clip 과 무관하게 그대로 유지된다 |
 | [ADR-0027](/Decisions/ADR-0027-caret점멸이산토글구동채택) | caret 점멸의 이산 토글 구동 채택 (연속 크로스페이드 폐기) | §6.1.1 의 content-anchored sub-Box 가 호스팅하는 Cursor Layer 의 점멸이 왜 프레임률 draw 무효화를 만들지 않는지의 근거 — caret 가시성은 연속 알파 보간이 아니라 반주기(500ms) 이산 토글로 구동되고 그 상태의 유일한 read 가 draw 람다 안이므로, 점멸이 만드는 무효화는 초당 2회로 한정되고 유휴 중 프레임 콜백을 소비하지 않는다. §10.2 의 graphicsLayer 합성 항이 노리는 "Canvas 본문 재그리기 회피" 가 유휴 상태에서도 성립하기 위한 원천 측 조건이며, §6.1.1 의 레이어 구조·좌표계 규정과 §8.6 의 변환 계약은 이 결정의 영향을 받지 않는다 (가시성 상태는 정변환 인자가 아니다) |
@@ -2157,7 +2162,7 @@ currentPage 는 **뷰포트 중앙점을 포함하는 page** 로 정의됩니다
 | [ADR-0117](/Decisions/ADR-0117-텍스트선택드래그의뷰포트가장자리자동스크롤과커서추종정의역분리) | 텍스트 선택 드래그의 뷰포트 가장자리 자동 스크롤 — 어댑터 tick 연속 write, 48 dp 밴드의 침투 비례 램프, armed-by-exit, 커서 추종과의 정의역 분리 | §22 전체(write 경로·밴드·속도·tick·armed-by-exit·무write 판정·양축·스코프·재dispatch)와 §20.4 8 항 ⑧(선택 드래그 진행 프레임의 추종 제외)의 근거 — 판정 엔진의 의도 산출 밖에서 어댑터가 직접 여는 유일한 뷰포트 write 경로를 커서 추종(§20)과 정의역 분리한 결정이다. §20.1~§20.3 의 트리거·술어·정렬 산식과 §8.6 의 가역 변환 계약은 이 결정의 영향을 받지 않는다(추종의 정의 자체는 무변경이며, 그 정의 밖에 새 write 경로가 하나 생긴다) |
 | [ADR-0120](/Decisions/ADR-0120-가장자리자동스크롤tick의시각을주입시계의실경과로) | 가장자리 자동 스크롤 tick 의 Δt 시각을 주입 시계의 실 경과로 — 웨이크업 상한과 적분 시각의 분리 | §22 "Δt 적분" 의 tick 프레임 시각(주입 시계의 실 시각 · 포인터 이벤트와 같은 시각축 · 기본값 없는 인자 주입)과 "tick 연속" 의 웨이크업 상한/Δt 분리 문면의 근거 — ADR-0117 의 적분 항 중 tick 시각 문장만 대체하며, §22 의 나머지(write 경로·밴드·속도·armed-by-exit·무write 판정·양축·스코프·재dispatch·정의역 분리)는 ADR-0117 소유 그대로다 |
 | [ADR-0123](/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리) | 레이아웃 측정 정준 DPI 72f 채택과 측정·래스터 PaintPool 역할 분리 | §1.3 "매체별 차이는 래스터 DPI 만" · §3.2 `dpi` 의 래스터 한정 · §8.1/§8.2 의 래스터 DPI 표 · §9.1 의 측정 풀 / 래스터 풀 인스턴스 분리 · §12.2 쪽수 귀결의 근거 — 텍스트 측정 격자를 매체 무관 정준 DPI(72f)에 고정하고 Paint 풀을 역할별 두 인스턴스로 나눈 결정이다. 그 직접 귀결로 매체 차이는 래스터 DPI 스칼라 하나로만 남고 line 격자 · 쪽수는 매체 공통이 되며, §8.4 의 스칼라 변환 계약은 래스터 축으로 한정된다. 정준값의 SSoT 는 [Overview](/Overview) §5.2, 격자 정준성 규칙은 [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §3.4.2 가 소유하며, 본 명세의 `renderPage` 진입점 · 합성 순서 · §8.5 · §8.6 의 좌표 변환 계약은 이 결정의 영향을 받지 않는다(래스터 DPI 의 소비 형태는 그대로다). [ADR-0039](/Decisions/ADR-0039-레이아웃측정정준DPI의별도이슈분리) 를 대체한다 |
-| [ADR-0124](/Decisions/ADR-0124-텍스트측정래스터Paint의선형advance채택) | 텍스트 측정·래스터 Paint 의 선형 advance 채택 — 측정 풀 LINEAR · 래스터 풀 LINEAR+SUBPIXEL · getRunAdvance | §9.1 "역할별 텍스트 플래그" 문단의 근거 — 측정 풀과 래스터 풀 모두 선형 advance 를 쓰고 서브픽셀 위치는 래스터 풀에만 켜며 `hinting` 은 기본값을 유지하기로 한 결정이다. 그 직접 귀결로 §5.1 텍스트 sub-renderer 의 세그먼트 단위 `drawText` 가 측정 EMU 와 같은 산식의 advance 위에서 유지되고, 프레임 경로의 변경은 래스터 Paint 의 플래그뿐이다. 실기기 120Hz 회귀 시 첫 처분은 래스터 풀의 서브픽셀 위치 제거이며, 그래도 회귀면 본 결정과 [ADR-0125](/Decisions/ADR-0125-측정래스터드리프트의세그먼트drawText유지와상한봉인) 만 대체된다(측정 정준 DPI 자체는 유지). §8.5 · §8.6 의 좌표 변환 계약은 이 결정의 영향을 받지 않는다 |
+| [ADR-0124](/Decisions/ADR-0124-텍스트측정래스터Paint의선형advance채택) | 텍스트 측정·래스터 Paint 의 선형 advance 채택 — 측정 풀 LINEAR · 래스터 풀 LINEAR+SUBPIXEL · getRunAdvance | §9.1 "역할별 텍스트 플래그" 문단의 근거 — 측정 풀과 래스터 풀 모두 선형 advance 를 쓰고 서브픽셀 위치는 래스터 풀에만 켜며 `hinting` 은 기본값을 유지하기로 한 결정이다. 그 직접 귀결로 §5.1 텍스트 sub-renderer 의 세그먼트 단위 `drawText` 가 측정 EMU 와 같은 산식의 advance 위에서 유지되고, 프레임 경로의 변경은 래스터 Paint 의 플래그뿐이다. 양쪽 정렬 줄의 단위 위치도 같은 근거로 정수 px 올림이 있는 `measureText` 대신 올림 없는 셰이핑 advance(`getTextRunAdvances`)를 쓴다(§5.1). 실기기 120Hz 회귀 시 첫 처분은 래스터 풀의 서브픽셀 위치 제거이며, 그래도 회귀면 본 결정과 [ADR-0125](/Decisions/ADR-0125-측정래스터드리프트의세그먼트drawText유지와상한봉인) 만 대체된다(측정 정준 DPI 자체는 유지). §8.5 · §8.6 의 좌표 변환 계약은 이 결정의 영향을 받지 않는다 |
 | [ADR-0125](/Decisions/ADR-0125-측정래스터드리프트의세그먼트drawText유지와상한봉인) | 측정↔래스터 드리프트의 세그먼트 drawText 유지와 상한 봉인 | §5.1 · §4.2.3 의 세그먼트 단위 `drawText` 가 측정 정준화 뒤에도 유지되는 근거이자 §8.4 래스터 축 문단이 지목하는 잔차 상한의 소유자 — 화면 매체에서 측정 Paint(정준 DPI)와 래스터 Paint(매체 DPI)의 크기가 달라 생기는 세그먼트 끝 잔차를 글리프 단위 배치나 캔버스 `scale` 로 없애지 않고, 세그먼트 단위 `drawText` 를 유지한 채 잔차 상한(단독 글리프 문단 줄당 ≤ 0.5px@280dpi · 임의 글리프 ≈ 0.03px/글리프 · PDF 는 0)을 자동 가드로 봉인한 결정이다. §1.3 "매체별 캔버스 변환 트릭 사용 안 함" 과 [ADR-0099](/Decisions/ADR-0099-콘텐츠캔버스노드extent예산절사채택) 옵션 C 기각 사유가 그대로 보존되며, 텍스트 sub-renderer 의 프레임 경로는 코드 무변경이다 |
 | [ADR-0128](/Decisions/ADR-0128-element선택chrome의화면dp고정과핸들겹침최근접판정) | element 선택 chrome 의 화면 dp 고정과 핸들 겹침 최근접 판정 | §5.3 · §5.4 의 chrome 인자 축, §6.1.1 sub-Box 행의 배율 역보정 문면, §8.4 화면 축 길이 환산 문단의 근거 — 선택 편집 chrome 의 크기 규격을 content px · EMU 상수에서 화면 dp 원천으로 옮기고, 그 환산을 §8.6 배율 나눗셈 + 스칼라 변환 합성으로 고정한 결정이다. 규격 정본은 [editor Spec](/Specs/editor/docunote-editor-spec) §27 이 소유한다. `renderPage` 진입점 · §3.3 합성 알고리즘 · §8.5 · §8.6 의 좌표 변환 계약 · 래스터 DPI 체계는 이 결정의 영향을 받지 않는다 — chrome 은 생성자가 아니라 메서드 인자로만 들어오므로 PDF · 썸네일 스택의 조립도 바뀌지 않는다 |
 | [ADR-0129](/Decisions/ADR-0129-되돌림지점의산출권위를복원전후문서identitydiff로) | 되돌림 지점의 산출 권위를 복원 전후 문서 identity diff 로 | §23.2 대상 산출 권위 전항(재계산 전 문서 대조 · owner PermanentPage 축 · 좁히기 우선순위 · 래퍼만 다른 재계산 세대의 흡수 · 영역 미정의 시 페이지 전체 · 다중 변경의 문서 순서 첫 대상 · 공집합 no-op)의 근거 — 되돌림 이력 entry 의 종류를 읽지 않고 복원 전후 문서 인스턴스의 대조로 대상을 정한 결정이다. 그 직접 귀결로 §23.3 이 소비하는 밴드의 page 식별자가 언제나 PermanentPage 축에 놓여, 대상 page 가 복원 후 문서에서 해상되지 않아 §20.3 no-op ②(대상 `PageId` 미발견)로 조용히 흡수되는 경로가 닫힌다. Decision Outcome 의 다중 변경 문장(문서 순서의 첫 대상 하나)은 PermanentPage 신설·삭제가 없는 항목에서 요소 변경과 텍스트 변경이 섞일 때에 한해 [ADR-0142](/Decisions/ADR-0142-되돌림대상의문서전역식별과비구조항목의요소우선) 가 부분 대체한다(산출 권위 · 재계산 전 `after` 인자 · 소유 PermanentPage 축 · 영역 미정의 항목의 본문 전체 · 공집합 no-op 은 무역전). 조합 취소(IME composing cancel) 복원의 제외는 [Editor Spec](/Specs/editor/docunote-editor-spec) §10.4 가 소유하며, §20.1 의 트리거 정의와 §8.6 의 가역 변환 계약은 이 결정의 영향을 받지 않는다 |
@@ -2209,6 +2214,8 @@ currentPage 는 **뷰포트 중앙점을 포함하는 page** 로 정의됩니다
 | [ADR-0255](/Decisions/ADR-0255-렌더경로의dpi는매체문맥하나에서읽고렌더러는dpi를생성인자로받지않는다) | 렌더 경로의 dpi 는 매체 문맥 하나에서 읽고 렌더러는 dpi 를 생성 인자로 받지 않는다 | §1.5 · §8.2 의 dpi 출처 · §5.3 경로 캐시 key 의 dpi · §5.3 · §5.4 chrome 진입점의 매체 문맥 · §9.1 래스터 풀 소유(텍스트 renderer 가 매체 문맥 dpi 로 — 인스턴스 축 유지) · §23.4 단일 dpi 의 근거 |
 | [ADR-0262](/Decisions/ADR-0262-렌더스택조립은Rendering모듈의조립함수하나가맡고매체차이는이미지비트맵캐시인자로만표현한다) | 렌더 스택 조립은 Rendering 모듈의 조립 함수 하나가 맡고 매체 차이는 이미지 비트맵 캐시 인자로만 표현한다 | §11.10 조립 함수 행 · §1.3 · §11.3 의 새 element 종류 조립 지점 · §9.1 측정 풀을 만드는 자리 · §12.2 격리 조립의 근거 |
 | [ADR-0263](/Decisions/ADR-0263-PDF페이지박스는실효치수를정수반올림한pt다) | PDF 페이지 박스는 실효 치수를 정수 반올림한 pt 다 | §6.2 의 박스 표기(가로 A4 842 × 595)와 박스 · 렌더 extent 어긋남 서술의 근거 — 규칙의 정본은 Export Spec INV-EX7 |
+| [ADR-0264](/Decisions/ADR-0264-줄가로배치는도메인단일산식이정하고렌더와레이아웃질의가같은값을소비한다) | 줄 가로 배치는 도메인 단일 산식이 정하고 렌더와 레이아웃 질의가 같은 값을 소비한다 | §5.1 의 렌더러가 정렬 산식을 갖지 않고 `LineInfo.startX` 로 그리는 근거와, 양쪽 정렬 줄의 분배 단위별 그리기 · 장식 구간 긋기(§5.1 · §9.1 `acquireGlyphPaint` · `decorationLines`) — [ADR-0125](/Decisions/ADR-0125-측정래스터드리프트의세그먼트drawText유지와상한봉인) 의 세그먼트 그리기를 양쪽 정렬 줄에 한해 단위 그리기로 넓히되 오차 구조 · 상한 봉인은 보존 |
+| [ADR-0266](/Decisions/ADR-0266-줄간격으로늘어난공간은글자위에두고caret은글자높이선택은줄박스를쓴다) | 줄 간격으로 늘어난 공간은 글자 위에 두고 caret 은 글자 높이, 선택은 줄 박스를 쓴다 | §5.1 의 baseline 이 `line.baselineOffset`(줄 간격으로 늘어난 공간 포함)이라 줄 간격 > 1.0 에서 글자가 줄 박스 아래쪽에 그려지는 근거 |
 
 ---
 

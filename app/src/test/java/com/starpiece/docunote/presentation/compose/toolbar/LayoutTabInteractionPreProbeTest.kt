@@ -57,8 +57,8 @@ import org.robolectric.annotation.Config
  * `performTextReplacement` 이전부터 이미 4회). 이는 Compose `onFocusChanged` 가 **최초
  * attach 시 현재 FocusState 를 무조건 1회 보고**하는 특성(진짜 focus 전이가 아니어도 콜백이
  * 온다) 때문이며, Robolectric 특유의 결함이 아니라 실기기에서도 재현되는 실 프로덕션 동작이다.
- * 값이 원본과 동일해 지금은 무해하지만(구조적 동치), 이는 §2.2.3-(4) 가 "포커스 이동만으로
- * 동일 값 `onMarginsChanged` 발화" 로 이미 특정한 P1 guard 폐쇄 대상의 실측 증거이기도 하다.
+ * 값이 원본과 동일해 지금은 무해하지만(구조적 동치), 이는 포커스 이동만으로 같은 값의 `onMarginsChanged` 가
+ * 발화한다는 것의 실측 증거이기도 하다.
  * 이 잡음 때문에 축 2 오라클은 **mount 직후 baseline 카운트 대비 증분**으로 판정한다 —
  * 절대 0/1 카운트를 쓰면 이 mount 잡음과 뒤섞여 오라클이 부정확해진다.
  *

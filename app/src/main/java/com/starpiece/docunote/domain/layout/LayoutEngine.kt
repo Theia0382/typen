@@ -45,7 +45,9 @@ interface PageTextLayout {
      * Paragraph 의 line layout 조회 (캐시 hit / miss 분기) — spec §3.2 + §12.1.
      *
      * Tier 1 (lineLayout) 캐시 hit 시 캐시 결과 반환, miss 시 [com.starpiece.docunote.domain.layout.ILineBreaker]
-     * 위임 + 캐시 store 후 반환. 호출 시점: Renderer 가 paragraph 그릴 때.
+     * 위임 뒤 줄마다의 가로 배치(정렬 · 첫 줄 들여쓰기 · 양쪽 정렬 간격 —
+     * [com.starpiece.docunote.domain.layout.model.LineInfo.startX] 등)를 채워 캐시 store 후 반환. 호출 시점:
+     * Renderer 가 paragraph 그릴 때 — 레이아웃 질의(caret · 선택 · hit test)가 쓰는 배치와 같은 값이다.
      *
      * @param document 입력 문서 (paragraphId 가 속한 PermanentPage 검색용)
      * @param paragraphId 조회 대상 paragraph 식별자
@@ -151,10 +153,10 @@ interface TextGeometryQuery : PageTextLayout {
      * 전진한다 — 부모↔자식 EphemeralPage 경계와 PermanentPage (흐름) 경계를 모두 넘는다. 문서 끝까지
      * 후보가 없을 때만 null (그 방향으로 시각 라인 없음).
      *
-     * goalXInContent 는 contentArea-local EMU 이며 페이지가 바뀌어도 그대로 적용된다 (좌표계 성립
-     * 전제는 [VisualLineBounds] 참조). 산출
+     * goalXInContent 는 contentArea-local EMU 의 시각 열(줄 가로 배치 포함 — [VisualLineBounds] 참조)이며
+     * 페이지가 바뀌어도 그대로 적용된다. 산출
      * charOffset 은 `[lineStartCharOffset, lineEndCaretOffset]` 안이다 — goalXInContent 가 대상
-     * 라인 width 이상이면 `lineEndCaretOffset`(말단·비말단을 가리지 않는 그 라인의
+     * 라인이 화면에 끝나는 X(`startX + visualWidth`) 이상이면 `lineEndCaretOffset`(말단·비말단을 가리지 않는 그 라인의
      * `endCharOffset` 그대로 — I-EE8), 아니면 [hitTestText] 와 같은 X→offset 산식 (floor). 착지
      * 커서의 [CursorAffinity] 는 그 (line, offset) 쌍을 [ParagraphLineLayout.affinityForLine] 으로
      * 재압축한 값이다. 산출 offset 이 후보 라인의 표시 페이지로

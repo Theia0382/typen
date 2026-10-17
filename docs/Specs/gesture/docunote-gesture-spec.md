@@ -278,7 +278,7 @@ sequenceDiagram
 
 ### 5.1 컨텍스트 7 필드 [계약]
 
-어댑터는 첫 down 에서 컨텍스트를 **한 번** 굳히고 그 gesture 동안 바꾸지 않는다. 문서 · viewport transform · 선택 상태는 굳히지 않고 실행 시점마다 provider 로 새로 읽는다([ADR-0024](/Decisions/ADR-0024-gesture경로document신선도의provider승격)).
+어댑터는 첫 down 에서 컨텍스트를 **한 번** 굳히고 그 gesture 동안 바꾸지 않는다. 문서 · viewport transform · 선택 상태는 굳히지 않고 실행 시점마다 provider 로 새로 읽는다([ADR-0024](/Decisions/ADR-0024-gesture경로document신선도의provider승격)). 예외는 끌기에 걸치지 않는 한 번의 텍스트 조작(tap · 해제 tap · long-press · 다중 tap)이다 — 편집형 칸 확정 훅을 부르는 그 자리 바로 앞(실행 갈래 첫머리, 손가락 펜 켬의 손가락은 잉크 경로 첫머리 — §17 넘겨받기)에서 문서를 한 번 읽어 그 조작의 화면 → 페이지 사상과 좌표 명령의 해석 기준 문서에 함께 쓰고, 다중 tap 은 사슬 첫 tap 이 읽은 문서를 잇는다(§10 · [Editor Spec](/Specs/editor/docunote-editor-spec) §24.1 "해석 기준 문서" · §24.10, [ADR-0273](/Decisions/ADR-0273-칸확정뒤텍스트좌표조작은화면에그려진확정전레이아웃으로위치를해석한다)).
 
 | 필드 | 값의 출처 | 엔진의 판독 |
 |---|---|---|
@@ -584,7 +584,7 @@ gesture 의 의도 조작이 끝났는데 손가락이 아직 닿아 있으면 �
 
 코드 대응(대표 앵커): `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:TapChain`
 
-**사슬 상태** — 어댑터는 완결된 tap 사슬 `TapChain(누적 횟수, 마지막 tap 의 up 시각, up 위치)` 하나를 입력 코루틴 수명 동안 gesture 사이에 유지한다. 코루틴이 다시 시작되면 사라진다.
+**사슬 상태** — 어댑터는 완결된 tap 사슬 `TapChain(누적 횟수, 마지막 tap 의 up 시각, up 위치, 해석 문서)` 하나를 입력 코루틴 수명 동안 gesture 사이에 유지한다. 코루틴이 다시 시작되면 사라진다. 해석 문서는 사슬 첫 tap 이 위치를 해석한 문서이며, 사슬을 이은 down 의 다중 tap 이 그 문서로 위치를 해석한다([Editor Spec](/Specs/editor/docunote-editor-spec) §24.10) — 판정에는 쓰이지 않는다.
 
 **판정** — 매 down 에서 직전 사슬을 꺼내 비운 뒤(소비), 다음 규칙으로 이 down 의 `tapCount` 를 정해 컨텍스트에 싣는다.
 
@@ -593,7 +593,7 @@ gesture 의 의도 조작이 끝났는데 손가락이 아직 닿아 있으면 �
 - 직전 up 위치와 이 down 위치의 거리가 `DOUBLE_TAP_SLOP_DP`(100 dp — 플랫폼 Compose 설정에 대응 값이 없어 어댑터 상수로 둔다, 화면 px 로 1회 환산)를 넘으면 1.
 - 그 밖이면 `min(누적 + 1, MAX_TAP_COUNT)` — 상한 3 이므로 넷째 이후 tap 도 3 이다.
 
-**사슬 갱신** — gesture 가 끝날 때, 그 gesture 가 **tap 으로 끝났으면** — `TextTap` · `Deselect` 가 `MoveCursor` 를 실제로 dispatch 했거나 `TextMultiTap` 이 지점 선택 명령을 dispatch 했으면 — `TapChain(이 gesture 의 tapCount, up 시각, up 위치)` 로 잇고, 아니면 끊는다. 첫 프레임 두 손가락과 진입 라우팅의 그리기 · 무시 경로(지우개 입력 · 도형 · 손글씨 · 무시)는 down 에서 사슬을 비운 채 끝나므로 끊긴다. 단 손가락 펜 손가락은 down 에서 이 down 의 `tapCount` 를 판정해 두고, 판정이 tap · long-press 로 엔진에 넘긴 gesture 와 직행 gesture 는 엔진 경로와 같은 규칙으로 사슬을 갱신한다(§17) — 손가락 펜 켬에서도 빠른 tap 두 번 · 세 번이 단위 선택이 된다. 드래그 · pan · zoom · 핸들 grab · long-press · element 조작 · 배치 누르기 · 페이지 밖 tap 도 사슬을 끊는다 — 다음 tap 은 새 사슬 1 부터다.
+**사슬 갱신** — gesture 가 끝날 때, 그 gesture 가 **tap 으로 끝났으면** — `TextTap` · `Deselect` 가 `MoveCursor` 를 실제로 dispatch 했거나 `TextMultiTap` 이 지점 선택 명령을 dispatch 했으면 — `TapChain(이 gesture 의 tapCount, up 시각, up 위치, 해석 문서)` 로 잇고, 아니면 끊는다. 첫 프레임 두 손가락과 진입 라우팅의 그리기 · 무시 경로(지우개 입력 · 도형 · 손글씨 · 무시)는 down 에서 사슬을 비운 채 끝나므로 끊긴다. 단 손가락 펜 손가락은 down 에서 이 down 의 `tapCount` 를 판정해 두고, 판정이 tap · long-press 로 엔진에 넘긴 gesture 와 직행 gesture 는 엔진 경로와 같은 규칙으로 사슬을 갱신한다(§17) — 손가락 펜 켬에서도 빠른 tap 두 번 · 세 번이 단위 선택이 된다. 드래그 · pan · zoom · 핸들 grab · long-press · element 조작 · 배치 누르기 · 페이지 밖 tap 도 사슬을 끊는다 — 다음 tap 은 새 사슬 1 부터다.
 
 **엔진의 몫** — 엔진은 시간을 모른다. 컨텍스트의 `tapCount` 정수만 받아, `SingleTouch` 의 Up 에서 hit 가 `Text` 또는 `SelectionHandle` 이고 `tapCount ≥ 2` 면 `TextMultiTap(위치, tapCount)` 하나를 낸다(§6.2). `TextWithElementSelected` · `Empty` 의 Up 은 `tapCount` 와 무관하게 `Deselect` 다.
 
@@ -679,7 +679,7 @@ gesture 의 의도 조작이 끝났는데 손가락이 아직 닿아 있으면 �
 | 진행 상태 | 2-finger 승격 · 취소 때 종료 액션을 요구하는 상태 — `Handwriting` · `ShapeDrawing` · `ElementManipulating` · `SelectionDragging` · `ImagePlacing`. 상태별 종료 액션은 종료 액션 표 하나가 정한다(§9.1) | `app/src/main/java/com/starpiece/docunote/presentation/gesture/ProgressTermination.kt:actionsFor` |
 | terminal 액션 | 산출하면 그 전이가 `Idle` 로 끝나는 액션 11종(INV-G11) — 2-finger 승격의 종료 액션은 예외로 `ZoomPan` 에 머문다 | `app/src/test/java/com/starpiece/docunote/presentation/gesture/GestureInvariantTest.kt:GestureInvariantTest` |
 | 2-펌프 | long-press deadline 으로 감싼 첫 펌프와 deadline 밖 둘째 펌프로 나눈 입력 펌프(§8.1) | `app/src/main/java/com/starpiece/docunote/presentation/gesture/PumpDecision.kt:PumpPhase` |
-| tap 사슬 | 연속 tap 의 누적 횟수를 gesture 사이에 이어 가는 어댑터 상태(§10) — 엔진은 그 결과인 `tapCount` 정수만 안다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:TapChain` |
+| tap 사슬 | 연속 tap 의 누적 횟수와 사슬 첫 tap 의 해석 문서를 gesture 사이에 이어 가는 어댑터 상태(§10) — 엔진은 그 결과인 `tapCount` 정수만 안다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:TapChain` |
 | 어댑터 상주 판정 | 엔진 밖, 입력 어댑터 안에서 내려지는 판정 — §1.2 목록 13항 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:EditorInputLayer` |
 | 배치 세션 | 배치 누르기 한 번의 어댑터 상태 — 누르기가 페이지 안이었는지(활성)와 마지막 고스트 점. 엔진의 배치 액션 4종을 콜백으로 옮긴다(§7.1) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:PlacementGestureSession` |
 | 시스템 터치 취소 | 플랫폼이 진행 중 포인터를 취소한 것 — Compose 가 "모든 포인터가 떨어졌고 그 떨어짐이 이미 소비됨" 이벤트로 합성해 보낸다. 어댑터가 `Cancel` 로 분류해 진행 중 조작을 확정하지 않는다(§4.3). 선택 드래그의 어댑터 생산 `Cancel`(§4.2 ⓐ ⓑ) · 입력 코루틴 취소(§9.1)와 다르다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/util/SystemPointerCancel.kt:isSystemPointerCancel` |
@@ -731,6 +731,7 @@ gesture 의 의도 조작이 끝났는데 손가락이 아직 닿아 있으면 �
 | [ADR-0210](/Decisions/ADR-0210-도형도구1회성무장의그리기완결소비와취소유지) | 도형 도구 1회성 무장의 그리기 완결 소비와 취소 유지 | §11.1 도형 도구의 1회성 무장(`ShapeToolRelease`) — 완결 횟수 정본 [Shape Spec](/Specs/shape/docunote-shape-spec) §4.2 |
 | [ADR-0214](/Decisions/ADR-0214-손가락펜손가락의시간거리의도판정) | 손가락 펜 손가락의 시간 · 거리 의도 판정 | §17 판정표 · 잉크 즉시 표시와 거둠 · 직행 · 손가락 지우개 · 거둠은 놓음 아님, §5.2 `selected`, §6.2 · §6.4 `Idle` 4 갈래, §8.2 · §8.5 c, §9.2 지우개 재생 시점, §10 사슬 갱신, §11 진입 라우팅 · 포인터 정책, §1.2 13항 |
 | [ADR-0261](/Decisions/ADR-0261-제스처진입판정은엔진의대기상태누르기전이하나가내리고그리기진행은그리기경로가소유한다) | 제스처 진입 판정은 엔진의 대기 상태 누르기 전이 하나가 내리고 그리기 진행은 그리기 경로가 소유한다 | §11.1 진입 라우팅 · §6.2 `Idle` 6갈래와 입력 계층의 경로 · §6.4 그리기 상태 셀 흡수 · §7.1 액션 22종 · §9.1 종료 액션 표 · §9.2 핸드오프의 진입 상태 · INV-G10 · INV-G11 · §1.2 1항 |
+| [ADR-0273](/Decisions/ADR-0273-칸확정뒤텍스트좌표조작은화면에그려진확정전레이아웃으로위치를해석한다) | 편집형 칸 확정이 레이아웃을 바꾼 뒤의 텍스트 좌표 조작은 화면에 그려진 확정 전 레이아웃으로 위치를 해석한다 | §5.1 문서 provider 의 예외(한 번의 텍스트 조작이 칸 확정 훅 바로 앞에서 포착 — 손가락 펜 켬의 손가락은 잉크 경로 첫머리) · §17 넘겨받은 tap · long-press 의 해석 문서 · §10 tap 사슬이 잇는 사슬 첫 tap 의 해석 문서 — 해석 규칙 정본 [Editor Spec](/Specs/editor/docunote-editor-spec) §24.1 · §24.10 |
 
 ---
 
@@ -791,7 +792,7 @@ long-press 는 첫 down 기준 **절대 deadline** 이다 — 판정 대기 동�
 | tap | 그리던 획을 거두고 손 뗌 프레임을 **소비하지 않은 채** 넘긴다 | 미뤄 둔 지우기를 버리고 커서를 거둔 뒤 넘긴다 |
 | long-press | 그리던 획을 거두고 넘긴다 | 미뤄 둔 지우기를 버리고 커서를 거둔 뒤 넘긴다 |
 
-**넘겨받기** — tap 이면 어댑터는 `SingleTouch(down 위치)` 에서 그 손 뗌 프레임부터 펌프를 돌려 엔진의 `SingleTouch` `PointerUp` 규칙(§6.2 — caret 배치 · 다중 tap 단위 선택 · element 선택 · 해제)이 결과를 낸다. 손 뗌을 소비하면 펌프가 시스템 취소로 분류하므로(§4.2) 소비하지 않는다. long-press 면 같은 `SingleTouch` 에 `Timeout` 을 넣어 §8.2 와 같이 처리한다 — 단어 선택 · 메뉴, 이어 끌면 선택 확장(§8.3), arm 이 성립하지 않으면 잔여 대기(§8.5 c — pan 대상). 두 경우 모두 down 에서 굳힌 컨텍스트(hit · `tapCount`)를 쓰고, 마무리는 엔진 경로와 같아 tap 사슬을 갱신한다(§10). tap · long-press 의 결과 규칙은 엔진 하나다 — 어댑터는 판정 결과를 엔진 이벤트로 옮길 뿐이다. 거둠 · 반환 · 엔진 처리 사이에 대기 지점이 없다.
+**넘겨받기** — tap 이면 어댑터는 `SingleTouch(down 위치)` 에서 그 손 뗌 프레임부터 펌프를 돌려 엔진의 `SingleTouch` `PointerUp` 규칙(§6.2 — caret 배치 · 다중 tap 단위 선택 · element 선택 · 해제)이 결과를 낸다. 손 뗌을 소비하면 펌프가 시스템 취소로 분류하므로(§4.2) 소비하지 않는다. long-press 면 같은 `SingleTouch` 에 `Timeout` 을 넣어 §8.2 와 같이 처리한다 — 단어 선택 · 메뉴, 이어 끌면 선택 확장(§8.3), arm 이 성립하지 않으면 잔여 대기(§8.5 c — pan 대상). 두 경우 모두 down 에서 굳힌 컨텍스트(hit · `tapCount`)를 쓰고, 마무리는 엔진 경로와 같아 tap 사슬을 갱신한다(§10). 넘겨받은 tap · 해제 tap · long-press 의 위치는 잉크 경로 첫머리가 편집형 칸 확정 훅 바로 앞에서 잡은 문서 — 손가락이 닿은 순간 화면에 그려진 문서 — 로 해석하고, tap 사슬에도 그 문서가 남는다 — 사슬을 이은 down 의 다중 tap 은 엔진 경로와 같이 사슬 첫 tap 의 문서를 잇는다(§10 · §5.1 · [ADR-0273](/Decisions/ADR-0273-칸확정뒤텍스트좌표조작은화면에그려진확정전레이아웃으로위치를해석한다)). tap · long-press 의 결과 규칙은 엔진 하나다 — 어댑터는 판정 결과를 엔진 이벤트로 옮길 뿐이다. 거둠 · 반환 · 엔진 처리 사이에 대기 지점이 없다.
 
 **거둠은 놓음이 아니다** — 거둔 획 · 커서는 문서에 아무것도 남기지 않고, IME 세션 비활성 계기(획 놓음 · 지우개 커서 소멸)로 세지 않는다 — 같은 gesture 의 tap · long-press 가 켠 세션과 만든 선택이 그대로다. 세는 규칙의 정본은 [Handwriting Spec](/Specs/handwriting/docunote-handwriting-spec) §4.3(API 는 §2.8), 화면의 관측 결선은 [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §13.3, 세션 규칙의 정본은 [Editor Spec](/Specs/editor/docunote-editor-spec) §18.8 이다.
 

@@ -130,10 +130,12 @@ internal class TextMenuBinding(
 )
 
 /**
- * 입력 계층 상향 콜백 — 탭 · 페이지 밖 탭 · long-press 선택 dispatch 의 직전 · 직후 IME 동기 훅.
+ * 입력 계층 상향 콜백 — 탭 · 페이지 밖 탭 · long-press 선택 dispatch 의 직전 · 직후 IME 동기 훅과 커서 · 선택이 바뀌기 직전 훅.
  *
  * @property onTapDispatched 탭이 커서를 옮긴 직후.
  * @property onTapOutsidePage 페이지 밖 탭.
+ * @property onSelectionChanging 문서 조작(탭 · long-press · 다중 탭 · element 잡기 · tap · 컨텍스트 메뉴 · 획 시작)이 커서 · 텍스트
+ *   선택을 바꾸기 직전.
  * @property onTextSelectionDispatching long-press 선택 dispatch 직전.
  * @property onTextSelectionDispatched long-press 선택 dispatch 직후.
  */
@@ -141,6 +143,7 @@ internal class TextMenuBinding(
 internal class CanvasInputCallbacks(
     val onTapDispatched: () -> Unit,
     val onTapOutsidePage: () -> Unit,
+    val onSelectionChanging: () -> Unit,
     val onTextSelectionDispatching: () -> Unit,
     val onTextSelectionDispatched: () -> Unit,
 )

@@ -16,7 +16,7 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
  * - 입력으로 받은 [paragraph] / [lineLayout] / [visibleLines] / [paragraphTopPageLocal] /
  *   [mediaContext] 만 참조하여 렌더링
  * - Run 단위 / Line 단위 segment 렌더링
- * - 멀티 line wrap, alignment (Left / Center / Right / Justify) 적용
+ * - 멀티 line wrap, 줄 가로 배치(정렬 · 첫 줄 들여쓰기 · 양쪽 정렬 — 도메인이 [ParagraphLineLayout] 에 실어 준 값) 적용
  * - 매체 (Editor / Thumbnail / PDF) 별 시각 정합은 [mediaContext] 가 강제
  *
  * 본 interface 는 다음을 명시적으로 책임지지 않는다 (책임 분리):
@@ -65,7 +65,7 @@ interface TextRenderer {
      *   sub-renderer 가 도입될 수 있다.
      *
      * @param canvas 렌더링 대상 [Canvas]. 호출자가 page-local 좌표계로 정렬해야 한다.
-     * @param paragraph 렌더링할 [Paragraph]. Run 시퀀스와 alignment / lineSpacing 정보를 담는다.
+     * @param paragraph 렌더링할 [Paragraph]. Run 시퀀스를 담는다 — 정렬 · 줄 간격은 [lineLayout] 의 줄 배치 · 높이로 이미 반영돼 있다.
      * @param lineLayout [paragraph] 의 사전 계산된 line wrap 결과 ([ParagraphLineLayout]).
      * @param visibleLines [lineLayout.lines] 안에서 그릴 line index 범위 (inclusive). 전체
      *   line 을 그리려면 `0..lineLayout.lines.lastIndex` 를 명시한다.
