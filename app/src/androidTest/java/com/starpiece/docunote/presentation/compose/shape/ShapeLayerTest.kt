@@ -67,13 +67,9 @@ class ShapeLayerTest {
     /**
      * 테스트용 ShapeRendererImpl 생성
      *
-     * Instrumentation 환경의 DPI를 사용하여 ShapeRendererImpl을 생성합니다.
+     * 렌더러는 dpi 를 받지 않는다 — 렌더 dpi 는 ShapeLayer 에 넘기는 매체 컨텍스트([testMediaContext])가 나른다.
      */
-    private fun createTestRenderer(): ShapeRendererImpl {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val dpi = context.resources.displayMetrics.density * 160f
-        return ShapeRendererImpl()
-    }
+    private fun createTestRenderer(): ShapeRendererImpl = ShapeRendererImpl()
 
     /** ephemeral-body render 에 전달하는 테스트용 RenderMediaContext(Screen 매체). */
     private fun testMediaContext(): RenderMediaContext {
@@ -354,14 +350,14 @@ class ShapeLayerTest {
     // 그려지지만 본체는 캐시된 Path 를 따르므로, 본체 검정 bbox 가 신 geometry 의 extent 를 추종하는지
     // 가 곧 캐시가 geometry 변화를 cache miss 로 흡수해 fresh Path 를 재생성하는지의 직접 측정이다.
     //
-    // 좌표계: dpi 를 디바이스 무관 320f 로 고정(renderer + RenderMediaContext 동일)하고(레이어는 content
+    // 좌표계: 매체 컨텍스트의 dpi 를 디바이스 무관 320f 로 고정하고([fixedMediaContext] — 레이어는 content
     // 좌표로 그린다) ShapeElement.transform 을 IDENTITY 로 두어, EMU (0,0) 기준 도형이 픽셀 (0,0) 에서 시작한다.
     // 기대 extent 는 독립 리터럴(EMU / 914_400 * 320)로 직접 산출한다.
 
     /** 디바이스 무관 고정 dpi — 본체 픽셀 extent 의 독립 리터럴 기대값 산출용. */
     private val fixedDpi = 320f
 
-    /** [fixedDpi] 고정 renderer (committed·ephemeral 공유 단일 인스턴스 모사). */
+    /** committed·ephemeral 이 공유하는 단일 renderer 인스턴스 모사 — dpi 고정은 [fixedMediaContext] 가 한다. */
     private fun fixedRenderer(): ShapeRendererImpl = ShapeRendererImpl()
 
     /** [fixedDpi] 고정 Screen 매체 컨텍스트. */

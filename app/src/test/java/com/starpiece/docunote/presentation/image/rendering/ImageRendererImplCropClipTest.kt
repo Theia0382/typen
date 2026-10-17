@@ -14,8 +14,6 @@ import com.starpiece.docunote.domain.image.model.ImageStyle
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.model.LineStyle
-import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
-import com.starpiece.docunote.presentation.image.cache.ScreenOriginal
 import com.starpiece.docunote.presentation.rendering.ColorSpaceHint
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderTarget
@@ -35,7 +33,7 @@ import com.starpiece.docunote.TestBodies
  * 테스트 범위:
  * - crop == null → src == null fast path (무-crop 무회귀)
  * - crop != null → 소스 픽셀 src [Rect] (정규화 분율 × 비트맵 dims, round + clamp)
- * - **3 committed 경로(Editor / PDF / Thumbnail) 시각 동등**: DPI 만 다른 3 인스턴스가
+ * - **3 committed 경로(Editor / PDF / Thumbnail) 시각 동등**: 매체 컨텍스트의 DPI 만 다른 세 렌더가
  *   crop == 소스-bitmap-local 분율이므로 **DPI 무관 동일 src Rect** 산출
  * - **직교 합성**: crop ⊥ border (src = crop window, border dst = full bounds),
  *   crop ⊥ transform (회전/스케일 무관 동일 src Rect), crop + bitmap == null (drawBitmap 미발생)
@@ -108,13 +106,6 @@ class ImageRendererImplCropClipTest : BaseTest() {
         return canvas
     }
 
-    private fun rendererWithBitmap(bitmap: Bitmap?, dpi: Float): ImageRendererImpl {
-        val cache = mockk<ImageBitmapCache>()
-        every { cache.get(any(), any()) } returns bitmap
-        every { cache.screenOriginal(any(), any(), any()) } returns (bitmap?.let { ScreenOriginal.Ready(it) } ?: ScreenOriginal.Undecodable)
-        return ImageRendererImpl(imageBitmapCache = cache)
-    }
-
     private fun bitmap() = Bitmap.createBitmap(bitmapWidth, bitmapHeight, Bitmap.Config.ARGB_8888)
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -124,7 +115,7 @@ class ImageRendererImplCropClipTest : BaseTest() {
     @Test
     fun `ICC-1 — crop null 이미지는 drawBitmap src 가 null 이다`() {
         val bitmap = bitmap()
-        val renderer = rendererWithBitmap(bitmap, dpi = 160f)
+        val renderer = rendererWithBitmap(bitmap)
         val srcRects = mutableListOf<Rect?>()
         val canvas = recordingCanvas(srcRects)
 
@@ -142,7 +133,7 @@ class ImageRendererImplCropClipTest : BaseTest() {
     @Test
     fun `ICC-2 — crop 이미지는 drawBitmap src 가 분율 사상 픽셀 Rect 이다`() {
         val bitmap = bitmap()
-        val renderer = rendererWithBitmap(bitmap, dpi = 160f)
+        val renderer = rendererWithBitmap(bitmap)
         val srcRects = mutableListOf<Rect?>()
         val canvas = recordingCanvas(srcRects)
 
@@ -159,13 +150,13 @@ class ImageRendererImplCropClipTest : BaseTest() {
 
     @Test
     fun `ICC-3 — 3 committed 경로가 crop 에 대해 동일 src Rect 를 산출한다`() {
-        // Editor(160) / Thumbnail(96) / PDF(300) 대표 DPI — crop 은 소스-bitmap-local 분율이라
-        // DPI 무관. 3 별도 인스턴스가 동일 클래스 코드(:285)를 실행하므로 동일 결과.
+        // Editor(160) / Thumbnail(96) / PDF(300) 대표 DPI 를 매체 컨텍스트로만 바꿔 세 번 그린다 — crop 은 소스
+        // bitmap 기준 분율이라 src Rect 는 DPI 와 무관하게 같다.
         val dpis = listOf(160f, 96f, 300f)
         val observed = dpis.map { dpi ->
             val srcRects = mutableListOf<Rect?>()
             val canvas = recordingCanvas(srcRects)
-            rendererWithBitmap(bitmap(), dpi = dpi)
+            rendererWithBitmap(bitmap())
                 .render(canvas, imageElement(crop = crop), mediaContext(dpi))
             assertThat(srcRects).hasSize(1)
             srcRects[0]
@@ -183,7 +174,7 @@ class ImageRendererImplCropClipTest : BaseTest() {
     @Test
     fun `ICC-4 — crop 와 border 동시 element 는 src=crop window 이고 border dst=full bounds 이다`() {
         val bitmap = bitmap()
-        val renderer = rendererWithBitmap(bitmap, dpi = 160f)
+        val renderer = rendererWithBitmap(bitmap)
         val srcRects = mutableListOf<Rect?>()
         val borderRects = mutableListOf<RectF>()
         val canvas = recordingCanvas(srcRects, borderRects)
@@ -208,7 +199,7 @@ class ImageRendererImplCropClipTest : BaseTest() {
     @Test
     fun `ICC-5 — crop 는 transform(회전 스케일)과 무관하게 동일 src Rect 를 산출한다`() {
         val bitmap = bitmap()
-        val renderer = rendererWithBitmap(bitmap, dpi = 160f)
+        val renderer = rendererWithBitmap(bitmap)
         val srcRects = mutableListOf<Rect?>()
         val canvas = recordingCanvas(srcRects)
 
@@ -226,7 +217,7 @@ class ImageRendererImplCropClipTest : BaseTest() {
 
     @Test
     fun `ICC-6 — crop 가 설정되어 있어도 bitmap null placeholder 경로에서는 drawBitmap 미발생`() {
-        val renderer = rendererWithBitmap(bitmap = null, dpi = 160f)
+        val renderer = rendererWithBitmap(bitmap = null)
         val srcRects = mutableListOf<Rect?>()
         val canvas = recordingCanvas(srcRects)
 
@@ -245,7 +236,7 @@ class ImageRendererImplCropClipTest : BaseTest() {
     private fun renderSrcRect(cropValue: ImageCrop): Rect? {
         val srcRects = mutableListOf<Rect?>()
         val canvas = recordingCanvas(srcRects)
-        rendererWithBitmap(bitmap(), dpi = 160f)
+        rendererWithBitmap(bitmap())
             .render(canvas, imageElement(crop = cropValue), mediaContext(160f))
         assertThat(srcRects).hasSize(1)
         return srcRects[0]
