@@ -3,7 +3,7 @@ package com.starpiece.docunote.domain.layout
 /**
  * 좌표 환산 입력의 DPI 검증.
  *
- * 래스터 환산(EMU ↔ px · pt → px — [CoordinateSystem.emuToPixel] · [CoordinateSystem.pixelToEMU] ·
+ * DPI 를 받는 환산(EMU ↔ px · pt → px — [CoordinateSystem.emuToPixel] · [CoordinateSystem.pixelToEMU] ·
  * [CoordinateSystem.pointToPixel])이 받는 DPI 가 유효한 값인지 검사한다 — DPI 가 0 · NaN · 무한이면
  * 환산이 무한대나 NaN 을 내므로 환산 진입에서 거부한다.
  *
@@ -53,7 +53,7 @@ internal object CoordinateValidator {
     /**
      * DPI 검증
      *
-     * 래스터 환산이 받는 매체 DPI(Dots Per Inch)가 유효한지 검증합니다.
+     * 환산이 받는 DPI(Dots Per Inch)가 유효한지 검증합니다 — 매체 래스터 DPI · 텍스트 측정 정준 DPI 등 출처를 가리지 않는다.
      * NaN, Infinite, 유효 범위 밖의 DPI 값을 거부합니다.
      *
      * **검증 항목**:

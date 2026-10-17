@@ -90,13 +90,13 @@ object CoordinateSystem {
      * 타이포그래피 단위: 1 inch = 72 points (Adobe/DTP 표준)
      *
      * Microsoft Word와 Adobe InDesign 등에서 사용하는 표준 타이포그래피 단위입니다.
-     * EMU 변환 시 중간 단위로 사용됩니다.
+     * 포인트 → EMU 환산은 이 값을 거치지 않고 [EMU_PER_PT] 를 직접 씁니다.
      *
      * 예: 14 points 폰트 크기 = 14/72 inch = 약 4.94mm
      *
      * 용도:
      * - 폰트 크기를 픽셀로 변환 시 표준 기준값
-     * - Points → Inch → EMU 변환 체인의 중간 단위
+     * - 포인트 → 픽셀 환산([pointToPixel])의 기준값
      */
     const val POINTS_PER_INCH = 72f
 
@@ -134,8 +134,8 @@ object CoordinateSystem {
     /**
      * 픽셀을 EMU로 변환
      *
-     * 화면 픽셀 좌표를 page-local EMU 좌표로 변환합니다.
-     * 디바이스 DPI를 고려하여 디바이스 독립적 좌표를 생성합니다.
+     * 픽셀 값을 EMU 값으로 환산합니다 — 좌표 공간을 바꾸지 않는 스칼라 · 길이 환산이라
+     * content px → global EMU, page-local px → page-local EMU, 길이 어디에나 쓰고 원점 가산은 호출자 몫입니다.
      *
      * **변환 공식**: `EMU = pixel × (EMU_PER_INCH / DPI)`
      * - EMU_PER_INCH = 914,400 (ISO/IEC 29500 표준)
@@ -146,7 +146,8 @@ object CoordinateSystem {
      * - DPI=0 방지
      *
      * @param pixel 픽셀 값 (Float)
-     * @param dpi 매체 래스터 DPI (화면 density × 160 · PDF · 썸네일 72)
+     * @param dpi 그 픽셀 값의 DPI — 매체 래스터 DPI(화면 density × 160 · PDF · 썸네일 72), 텍스트 측정의 정준 DPI(72),
+     *   이미지 원본 크기 DPI(96)
      * @return EMU 값 (Long)
      * @throws IllegalArgumentException 다음의 경우 예외 발생:
      * - pixel이 NaN 또는 Infinite인 경우
@@ -183,13 +184,13 @@ object CoordinateSystem {
     /**
      * EMU를 픽셀로 변환
      *
-     * page-local EMU 좌표를 화면 픽셀 좌표로 변환합니다.
-     * 렌더링 시 문서 요소의 화면 위치 계산에 사용됩니다.
+     * EMU 값을 픽셀 값으로 환산합니다 — 좌표 공간을 바꾸지 않는 스칼라 · 길이 환산이라
+     * 위치와 길이 어디에나 쓰고 원점 가산은 호출자 몫입니다.
      *
      * 공식: pixel = EMU × (DPI / EMU_PER_INCH)
      *
      * @param emu EMU 값 (Long)
-     * @param dpi 매체 래스터 DPI (화면 density × 160 · PDF · 썸네일 72)
+     * @param dpi 결과 픽셀의 DPI — 매체 래스터 DPI(화면 density × 160 · PDF · 썸네일 72) 또는 텍스트 측정의 정준 DPI(72)
      * @return 픽셀 값 (Float)
      * @throws IllegalArgumentException dpi가 NaN, Infinite이거나 유효 범위(72~800) 밖인 경우
      *
@@ -209,8 +210,8 @@ object CoordinateSystem {
     /**
      * 포인트를 EMU로 변환
      *
-     * 타이포그래피 포인트 단위를 EMU로 변환합니다.
-     * 폰트 크기, 줄 간격 등의 계산에 사용됩니다.
+     * 타이포그래피 포인트 단위 길이를 EMU로 변환합니다.
+     * 획 반폭 · 지우개 반경, 기본 줄 높이 등의 계산에 사용됩니다.
      *
      * 공식: EMU = point × EMU_PER_PT
      *
@@ -223,7 +224,7 @@ object CoordinateSystem {
      * - pointToEMU(12.0f) → 152,400 EMU (12pt 폰트 높이)
      *
      * 유효 범위:
-     * - 최소값: 0.0 (음수 폰트 크기는 비정상)
+     * - 최소값: 0.0 (음수 길이는 비정상)
      * - 최대값: 10000.0 (실무 범위: 6~144pt, 여유 확보)
      */
     @Throws(IllegalArgumentException::class)
@@ -273,7 +274,7 @@ object CoordinateSystem {
     /**
      * 포인트를 픽셀로 변환합니다.
      *
-     * 타이포그래피 포인트 단위 길이(획 · 선 두께, 글자 크기 등)를 매체 픽셀 단위로 변환합니다.
+     * 타이포그래피 포인트 단위 길이(획 · 선 · 강조 띠 두께, 화살촉 길이 등)를 매체 픽셀 단위로 변환합니다.
      *
      * 공식: pixel = points × (DPI / POINTS_PER_INCH)
      *
