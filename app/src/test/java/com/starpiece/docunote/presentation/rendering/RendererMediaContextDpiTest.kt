@@ -37,7 +37,7 @@ import org.robolectric.annotation.Config
  *
  * - 도형: (0,0)-(914,400, 914,400) 사각형의 그려진 경로 우하단
  * - 이미지: 같은 bounds 의 선택 테두리 `drawRect` 우하단(핸들 렌더), 비트맵이 없을 때 그리는 placeholder 대각선
- *   `drawLine` 끝점(본체 렌더), crop 편집 프리뷰의 crop 창 outline `drawRect` 우하단
+ *   `drawLine` 끝점(본체 렌더), crop 편집 프리뷰의 crop rect outline `drawRect` 우하단
  * - 획: (0,0) → (914,400, 914,400) PEN 획의 그려진 경로 우하단
  *
  * 경로 · Paint 는 렌더러가 재사용하므로 그리기 호출 시점에 bounds 를 읽는다.

@@ -34,7 +34,7 @@ import com.starpiece.docunote.TestBodies
  * crop 다중 세션 무드리프트 + within-session 무점프 실 경로 가드 (AC2 제약1·제약3 / R6 / R7) —
  * production [ImageElementRebuilder.rebuildCropped] 의 δ 연속 baking 을 **두 연속 세션에 걸쳐 실제로
  * 구동**하고, 각 세션의 커밋 element 를 [ImageRendererImpl.render] / 편집 프리뷰를
- * [ImageRendererImpl.renderCropPreview] 로 렌더한 실 CTM 으로 본체(full-source frame F) 화면 위치를 측정한다.
+ * [ImageRendererImpl.renderCropPreview] 로 렌더한 실 CTM 으로 본체(source rect F) 화면 위치를 측정한다.
  *
  * # 검증 축
  *
@@ -84,10 +84,10 @@ class ImageCropMultiSessionNoDriftTest : BaseTest() {
     private val crop2 = ImageCrop(0.3f, 0.3f, 0.5f, 0.5f)
     private val bounds2 = RectEMU(274_320L, 274_320L, 457_200L, 457_200L)
 
-    /** 독립 손계산 리터럴 — 본체(full-source frame F) pixel 4 코너 (0,0,160,160). */
+    /** 독립 손계산 리터럴 — 본체(source rect F) pixel 4 코너 (0,0,160,160). */
     private val fCornersPixel = floatArrayOf(0f, 0f, 160f, 0f, 160f, 160f, 0f, 160f)
 
-    /** 독립 손계산 리터럴 — B1 pixel 4 코너(세션 간 crop 창 이동 대조용). */
+    /** 독립 손계산 리터럴 — B1 pixel 4 코너(세션 간 crop rect 이동 대조용). */
     private val bounds1CornersPixel = floatArrayOf(16f, 16f, 64f, 16f, 64f, 64f, 16f, 64f)
     private val bounds2CornersPixel = floatArrayOf(48f, 48f, 80f, 48f, 80f, 80f, 48f, 80f)
 
@@ -183,7 +183,7 @@ class ImageCropMultiSessionNoDriftTest : BaseTest() {
     // ─────────────────────────────────────────────────────────────────────────
 
     @Test
-    fun `pre-condition — base + 두 세션 crop 창이 동일 full-source frame F 를 낳는다`() {
+    fun `pre-condition — base + 두 세션 crop rect 가 동일 source rect F 를 낳는다`() {
         val expectedF = RectEMU(0L, 0L, 914_400L, 914_400L)
         val pairs = listOf(bounds0 to crop0, bounds1 to crop1, bounds2 to crop2)
         for ((b, cr) in pairs) {
@@ -236,11 +236,11 @@ class ImageCropMultiSessionNoDriftTest : BaseTest() {
             assertEquals("세션2 committed 본체 코너 index=$i (무드리프트)", bodyE0[i], bodyCommit2[i], tol)
         }
 
-        // 픽스처 가동 대조 — crop 창(bounds)은 세션 간 실제로 이동(정지 픽스처 false-green 차단).
+        // 픽스처 가동 대조 — crop rect(bounds)은 세션 간 실제로 이동(정지 픽스처 false-green 차단).
         val win1 = committedCorners(e1, bounds1CornersPixel)
         val win2 = committedCorners(e2, bounds2CornersPixel)
         assertTrue(
-            "crop 창이 세션 간 이동하지 않음 — 픽스처 미가동. maxDelta=${maxDelta(win1, win2)}",
+            "crop rect 가 세션 간 이동하지 않음 — 픽스처 미가동. maxDelta=${maxDelta(win1, win2)}",
             maxDelta(win1, win2) > tol
         )
     }

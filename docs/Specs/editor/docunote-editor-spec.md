@@ -268,7 +268,7 @@ Editor 자신은 파일 I/O 를 수행하지 않습니다 — 저장은 `EditorV
 | `splitRunsAtCharOffset(runs, charOffset, boundary)` · `RunSplitBoundary` — 문단 분할의 Run 분할 산식(레이아웃 엔진의 격상 문단 범위 추출과 공유). 편집 쪽은 `RunSplitBoundary.CodeUnit` 으로 부른다([ADR-0259](/Decisions/ADR-0259-Run분할산식은공용함수하나가맡고서로게이트경계보정은호출자가경계정책인자로고른다)) | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §10.1 | `app/src/main/java/com/starpiece/docunote/domain/document/RunSplit.kt:splitRunsAtCharOffset` · `app/src/main/java/com/starpiece/docunote/domain/document/RunSplit.kt:RunSplitBoundary` |
 | `PageElement.translatedIntoPage(page)` — 용지 변경 명령이 새 치수 밖에 놓이게 된 도형·이미지를 페이지 안으로 옮기는 데 쓴다(§8.6.1 · §26.5 · §30.5) · `PageElement.inkBoundsEmu()` — 배치 판정 입력(잉크 경계, §30) | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §5.2 I-P6 · §10.1 | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:translatedIntoPage` · `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:inkBoundsEmu` |
 | `BodyStore`(`BodyLookup` · `BodyPinning` · `BodyResidency` · `BodyOrigins`) — 편집 세션의 설치 저장소(§11.2). 원본 상주 관리자가 `peek` · `load` · `evictExcept`(내린 수) · `weightOf` · `pinnedBytes` · `pinTransitions` · `residencyGeneration` 을 쓴다(§33.1) · `ResidencyPlanner.plan` — 남길 페이지 계산(§33.1) · `Page.bodyKeys()` — 원본 구성 · 원본 대기의 페이지 원본 키(§33) | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12.1 · §12.4 · §12.5 | `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyLookup.kt:BodyStore` · `app/src/main/java/com/starpiece/docunote/domain/document/body/ResidencyPlanner.kt:ResidencyPlanner` · `app/src/main/java/com/starpiece/docunote/domain/document/body/DocumentBodyKeys.kt:bodyKeys` |
-| `ElementPagePlacement.translationInto(visible, page)` · `.overflowNotIncreased(candidate, reference, page)` · `.wallSlideDelta(dx, dy, reference, page, boundsAt, previous)` — 선택 element 조작이 잉크 경계를 owner 페이지 안으로 들이고(이동 · 페이지 전환 · 커밋 · 스타일 변경 커밋) 리사이즈 · crop 핸들을 페이지 변에 닿아 벽을 따라 미끄러지게 하는 판정에 쓴다(§30.1 ~ §30.4 · §30.6) | [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §19 | `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:translationInto` · `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:overflowNotIncreased` · `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:wallSlideDelta` |
+| `ElementPagePlacement.translationInto(visible, page)` · `.overflowNotIncreased(candidate, reference, page)` · `.wallSlideDelta(dx, dy, reference, page, boundsAt, previous)` · `.translationRegion(visible, page, xAxis, yAxis)` — 선택 element 조작이 잉크 경계를 owner 페이지 안으로 들이고(이동 · 페이지 전환 · 커밋 · 스타일 변경 커밋) 리사이즈 · crop 마크를 페이지 변에 닿아 벽을 따라 미끄러지게 하며 crop rect 이동을 페이지 안 변위로 묶는 판정에 쓴다(§30.1 ~ §30.4 · §30.6) | [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §19 | `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:translationInto` · `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:overflowNotIncreased` · `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:wallSlideDelta` · `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:translationRegion` |
 | `AutoSaveDeps` (자동 저장 협력자 묶음 — `LibraryRepository.saveDocument`/`RecoverySnapshotStore`/`SaveFailureStore` 포함) | [Library Spec](/Specs/library/docunote-library-spec) §2.1 | `app/src/main/java/com/starpiece/docunote/application/autosave/AutoSaveDeps.kt:AutoSaveDeps` |
 | `LibraryRepository.saveDocument(itemId, document, bodies)` | [Library Spec](/Specs/library/docunote-library-spec) §2.1 · §2.3 | `app/src/main/java/com/starpiece/docunote/domain/library/repository/LibraryRepository.kt:saveDocument` |
 | `RecoverySnapshotStore` (저장 실패 스냅샷 격리 보존 포트) | [Library Spec](/Specs/library/docunote-library-spec) §2.3 · §9.2 · §9.3 | `app/src/main/java/com/starpiece/docunote/domain/library/repository/RecoverySnapshotStore.kt:RecoverySnapshotStore` |
@@ -2268,7 +2268,7 @@ val panelImageStyle by remember(selectedImageElementState) {
 }
 ```
 
-**동일-source 불변**: 패널 표시값 / 스타일 변경 builder base / 적용 대상 라우팅 판정은 모두 EditorScreen 의 동일한 collect State 하나 (Shape 는 선택 도형 State, Image 는 선택 이미지 State) 에서 파생됩니다 — 표시값은 파생 상태로, 라우팅 판정은 스타일 변경 콜백 안에서 그 State 를 그 순간 읽어. 이동 · 크기 · 회전 드래그는 스타일을 바꾸지 않아 패널 표시값이 같으므로 루트가 다시 구성되지 않는다. 이미지 crop 드래그는 스타일의 crop 을 바꿔 그 프레임마다 패널을 읽는 스코프가 다시 구성된다 — builder base 에서 crop 을 빼면 crop 편집 중의 테두리 변경이 낡은 crop 으로 스타일을 덮어쓰므로 받아들인 비용이다([UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) UI-INV9). 표시값과 base 가 서로 다른 source 에서 파생되어 생기는 base 부정합 (사용자가 보는 값과 변경 적용 기준 값의 불일치) 을 구조적으로 차단합니다.
+**동일-source 불변**: 패널 표시값 / 스타일 변경 builder base / 적용 대상 라우팅 판정은 모두 EditorScreen 의 동일한 collect State 하나 (Shape 는 선택 도형 State, Image 는 선택 이미지 State) 에서 파생됩니다 — 표시값은 파생 상태로, 라우팅 판정은 스타일 변경 콜백 안에서 그 State 를 그 순간 읽어. 이동 · 크기 · 회전 드래그는 스타일을 바꾸지 않아 패널 표시값이 같으므로 루트가 다시 구성되지 않는다. 이미지 crop 세션의 조작(crop 마크 · source 회전 · crop rect 이동)은 스타일의 crop 을 바꿔 그 프레임마다 패널을 읽는 스코프가 다시 구성된다 — builder base 에서 crop 을 빼면 crop 편집 중의 테두리 변경이 낡은 crop 으로 스타일을 덮어쓰므로 받아들인 비용이다([UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) UI-INV9). 표시값과 base 가 서로 다른 source 에서 파생되어 생기는 base 부정합 (사용자가 보는 값과 변경 적용 기준 값의 불일치) 을 구조적으로 차단합니다.
 
 **패널 전환 (insert 탭)**: `panelImageStyle` 의 non-null 자체가 insert 탭의 Image 스타일 섹션 전환 게이트입니다 — Image 선택 중 패널의 Shape 스타일 그룹이 Image 테두리 섹션 (토글 / 색상 / 두께 / 패턴) 으로 전환되고, 도형 grid / 삽입 버튼은 잔존합니다. Image 비선택 시 Shape 스타일 그룹이 표시됩니다. 테두리 토글의 "있음" 은 기존 테두리를 보존합니다 (`withBorder(border ?: LineStyle())` — 테두리 없음 상태에서만 검정 2pt 실선 기본 테두리 활성). "있음" 재탭은 내용-동일 emit 이 되어 ViewModel dirty-guard 가 dispatch 를 차단합니다. "없음" 은 `withBorder(null)` (테두리 해제) 입니다.
 
@@ -2831,7 +2831,7 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | [ADR-0153](/Decisions/ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회) | 색상 팔레트 두 팝업의 창 모달과 팔레트 IME 중립 철회 — 대화상자 창 하나 · 창 속성 일곱 · 편집형 양보 채널의 수명형 재사용 | §18.9 의 색상 팔레트 모달 창(창 형식 · 창 속성 · dim · 입력 차단 · 세션 · 선택 · 닫기 · back 순서), §18.2 의 컴포지션 수명형 양보, §18.3 · §18.7 의 창 예외, §18.8 의 모달 창 열림 경로와 양보 중 하강의 선택 보존, §24.5 back · 하강 · claim 행의 모달 창 처분의 결정 근거 — [ADR-0109](/Decisions/ADR-0109-소프트키보드하강의세션즉시종료와서식표면IME중립화) 의 팔레트 IME 중립을 부분 역전하고, [ADR-0078](/Decisions/ADR-0078-컨텍스트메뉴Popup의nonfocusable전역규약) · [ADR-0022](/Decisions/ADR-0022-Editor기본focus재획득의편집형양보조건화) · [ADR-0105](/Decisions/ADR-0105-IME세션활성축도입과focus유지세션토글HW무판독페이지밖tap종료) 의 해당 항을 부분 대체한다 |
 | [ADR-0162](/Decisions/ADR-0162-도형이미지배치경계의owner페이지사각형한정과포인터기준페이지전환) | 도형·이미지 배치 경계의 owner 페이지 사각형 한정과 포인터 기준 페이지 전환 | §30 의 배치 경계 규칙 · 이동의 벽(§30.1) · 포인터 기준 페이지 전환(§30.2) · 리사이즈·crop 의 초과량 비악화 판정(§30.3) · 놓는 순간 평행 이동(§30.4)과 §28.6 조작 중 표시 문면의 결정 근거(판정 입력의 잉크 경계는 [ADR-0168](/Decisions/ADR-0168-배치판정입력의잉크경계와선폭반영), 리사이즈·crop 의 벽 따라 미끄러짐은 [ADR-0169](/Decisions/ADR-0169-리사이즈crop벽따라미끄러짐의축기준1D풀이와튐없음보장) · [ADR-0171](/Decisions/ADR-0171-crop벽따라미끄러짐의단일규칙적용과원본끝포화의창산식소유) 이 정한다) — [ADR-0145](/Decisions/ADR-0145-폭이다른페이지의가로중심축정렬과페이지원점2D단일권위) 적용 형태 4항(중심 기준 재귀속 · 절대 위치 보존)을 부분 대체한다 |
 | [ADR-0169](/Decisions/ADR-0169-리사이즈crop벽따라미끄러짐의축기준1D풀이와튐없음보장) | 리사이즈·crop 의 벽 따라 미끄러짐 — 벽 쪽으로 미는 성분만 멈추는 축 기준 1D 풀이와 튐 없음 보장 | §30.3 의 결정 근거 — 벽에 닿으면 벽 쪽으로 미는 성분만 멈추고 다른 성분은 손가락을 따르며(뒤집힘 통과), 두 곳에 막히면 모서리에서 멈추고, 튀는 대신 드물게 뒤처지는 규칙([ADR-0167](/Decisions/ADR-0167-리사이즈crop벽따라미끄러짐과허용영역2D투영) 을 대체 — ADR-0162 적용 형태 5항 부분 대체를 이어받음) |
-| [ADR-0171](/Decisions/ADR-0171-crop벽따라미끄러짐의단일규칙적용과원본끝포화의창산식소유) | crop 벽 따라 미끄러짐의 단일 규칙 적용 — 원본 끝 포화는 crop 창 산식이 맡는다 | §30.3 의 crop 이 도형·이미지 리사이즈와 같은 규칙 하나로 풀리고 원본 끝은 crop 창 산식이 자르는 근거 · 뒤처짐 크기와 벽 이탈 조건 |
+| [ADR-0171](/Decisions/ADR-0171-crop벽따라미끄러짐의단일규칙적용과원본끝포화의창산식소유) | crop 벽 따라 미끄러짐의 단일 규칙 적용 — 원본 끝 포화는 crop 창 산식이 맡는다 | §30.3 의 crop 이 도형·이미지 리사이즈와 같은 규칙 하나로 풀리고 source 끝은 crop rect 산식이 자르는 근거 · 뒤처짐 크기와 벽 이탈 조건 |
 | [ADR-0172](/Decisions/ADR-0172-문서위아래밖포인터의연속좌표와선택핸들도달성) | 문서 위·아래 밖 포인터의 연속 좌표와 선택 핸들 도달성 | §30.1 · §30.2 · §30.3 의 문서 밖 포인터(닿은 축만 멈춤 · 끝 페이지 band · 핸들 문서 밖 조작), §26.5 의 문서 밖 핸들만 · 본체 제외, §24.5 ① 의 선택 핸들 예외 — [ADR-0122](/Decisions/ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정) 1 · 4항(핸들 판정) · [ADR-0127](/Decisions/ADR-0127-그리기drag의owner기준연속사상과페이지사각형시작게이트) 1항 부분 대체 |
 | [ADR-0168](/Decisions/ADR-0168-배치판정입력의잉크경계와선폭반영) | 배치 판정 입력의 잉크 경계와 선 폭 반영 | §30 본문의 판정 입력(잉크 경계) · §30.6 스타일 변경 커밋의 결정 근거(ADR-0162 적용 형태 1 · 2 · 6 · 7항 · ADR-0163 1항 부분 대체) |
 | [ADR-0165](/Decisions/ADR-0165-이미지삽입의탭배치모드와누른페이지대상) | 이미지 삽입의 탭 배치 모드와 누른 페이지 대상 | §5.2 · §11.1 의 `AddOverlay.Target` 이 공급형 하나인 근거 — 이미지 삽입 대상은 사용자가 배치 모드에서 누른 페이지라, 도메인이 dispatch 시점에 커서 표시 페이지를 해상하는 갈래를 두지 않는다([ADR-0037](/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약) 2항의 그 갈래 · [ADR-0110](/Decisions/ADR-0110-파괴적명령대상의표시페이지산출이affinity를따름) 1항 대체). §24.5 의 이미지 배치 모드 진입 행(진입 정리)의 근거이기도 하다. 배치 규칙의 정본은 [Image Spec](/Specs/image/docunote-image-spec) §12 |
@@ -2846,6 +2846,8 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | [ADR-0271](/Decisions/ADR-0271-편집형칸편집중문서조작이탈은조작이커서를옮기기전에칸의편집을확정한다) | 편집형 칸 편집 중 문서 조작 이탈은 조작이 커서 · 선택을 옮기기 전에 칸의 편집을 확정하고, 확정 대상은 편집을 시작할 때의 선택이다 | §18.2 문서 조작 직전 확정 · §9.5 · §18.8 tap 행 · §24 훅 표 · §26.4 blur 원인 — 입력 계층의 `onSelectionChanging` 이 텍스트 · element · 획 조작 직전에 편집형 칸을 확정하고 선택 핸들 잡기 · 끌기는 확정하지 않는 근거 |
 | [ADR-0273](/Decisions/ADR-0273-칸확정뒤텍스트좌표조작은화면에그려진확정전레이아웃으로위치를해석한다) | 편집형 칸 확정이 레이아웃을 바꾼 뒤의 텍스트 좌표 조작은 화면에 그려진 확정 전 레이아웃으로 위치를 해석한다 — 좌표 명령이 해석 기준 문서를 싣는다 | §24.1 "해석 기준 문서" · §24.10 사슬 첫 tap 의 해석 문서 · §18.2 문서 조작 직전 확정 · §11.1 · §13.5 좌표 명령의 `basis` — 입력 계층이 화면에 그려진 문서를 싣고 엔진이 그 문서로 hit · 글자 box · 경계를 판정하는 근거 |
 | [ADR-0274](/Decisions/ADR-0274-도형이미지회전은화면상각도를90도배수에자석형으로붙이고Shift와설정으로끈다) | 도형 · 이미지 회전은 화면상 각도를 90° 배수에 자석형으로 붙이고 Shift 와 설정으로 끈다 | §34 전체(목표 · 허용각 · 자석형 · 화면상 각도 기준 · 잡는 순간 · Shift · 설정 · grab 기준 재계산 · [0, 360) 정규화)의 결정 근거 — 같은 각도로 돌아와 놓은 회전의 커밋 생략(§34.4)은 "변환이 없었으면 dispatch 하지 않는다" 는 기존 규칙을 회전에서 지키는 것이다 |
+| [ADR-0276](/Decisions/ADR-0276-이미지자르기모드의회전은source를croprect아래에서돌리고croprect드래그는source안에서옮긴다) | 이미지 자르기 모드의 회전은 source 를 crop rect 아래에서 돌리고, crop rect 드래그는 source 안에서 옮긴다 | §34.5 자르기 모드 source 회전의 스냅 · 로그, §27.4 crop 핸들 집합의 회전 핸들, §30.3 crop rect 이동 · 기운 source 포화 · source 회전의 벽 규칙 없음 |
+| [ADR-0278](/Decisions/ADR-0278-화면dim은테마scrim에두단계농도를씌운정의하나와구멍뚫기그리기하나로둔다) | 화면 dim 은 테마 scrim 에 두 단계 농도를 씌운 정의 하나와 구멍 뚫기 그리기 하나로 둔다 | §18.9 색상 팔레트 모달 창 · 스포이드 카드의 dim 이 화면 dim 1단계를 쓰는 근거, §27.1 crop 마크 뒤 원 |
 | [ADR-0188](/Decisions/ADR-0188-화면이탈동기flush유지와저장사슬잠금구간의Main비의존) | 화면 이탈 동기 flush 유지와 저장 사슬 잠금 구간의 Main 비의존 | §12.1 `I-EE10` · §12.2 의 결정 근거 — 화면 이탈 flush 의 `runBlocking` 동기 저장을 유지하고(비동기화 · 대기 상한은 기각), 그 대기가 반드시 끝나도록 저장 사슬의 두 잠금(자동 저장 `saveMutex` · Library 저장소 잠금)의 획득 대기 · 보유 · 해제를 잠금 소유자가 Main 밖 디스패처에서 실행한다. 저장 사슬에 새로 놓인 복구 스냅샷 저장소 잠금도 같은 규칙을 따른다([Library Spec](/Specs/library/docunote-library-spec) `LIB-INV18`) |
 | [ADR-0189](/Decisions/ADR-0189-저장로드실패문면의표면별진단수준과분류운반) | 저장 · 로드 실패 문면의 표면별 진단 수준과 분류 운반 | §12.3 · §21.3 · §21.3.1 · §21.6 ① 의 실패 원인(`SavingState.Error.reason` · 마커 · 사이드카 meta) 운반과 표면별 문면 — Snackbar 분류 문면만, 상세 다이얼로그 · 복구 제안은 진단 코드 병기 |
 | [ADR-0192](/Decisions/ADR-0192-IME조합갱신의단일대체명령과조합중서식변경의조합구간즉시적용) | IME 조합 갱신의 단일 대체 명령과 조합 중 서식 변경의 조합 구간 즉시 적용 | §31 전체(I-EE11 대체 서식 승계 · I-EE12 조합 구간 판정 · 재기준선), §2.3.2 I-DIFF3, §4.3.3.2 대체 명령의 대기 서식 소비, §4.3.3.3 해제 표, §4.3.3.5 조합 중 서식 변경(팔레트 창 색은 다음 입력부터), §25.3 재기준선 지점 ③ 의 결정 근거 |
@@ -3048,14 +3050,14 @@ IME 기본 focus 소유자(§18.1)의 focus 보유와 독립된 **IME 세션 활
 
 - **창** — focus 를 갖는 전체 화면 대화상자 창 하나에 카드 하나를 띄운다. 트리거는 창이 닫혀 있을 때만 색상 팔레트 팝업을 연다. "사용자 지정…" 은 창을 그대로 둔 채 카드를 커스텀 색 편집 팝업(헤더의 라벨과 닫기 버튼 · 미리보기 칩 · 색 고르기 면 · 색상 코드 칸)으로 교체하고, "스포이드" 는 스포이드 카드(아래 별도 항목)로 교체한다 — dim 과 양보(§18.2)가 교체 사이에 끊기지 않는다. 편집 팝업에는 프리셋 · 그리드 · 최근 행이 없다. 아래 dim · 닫기 · 배치 · 키보드 가림 항목은 트리거 아래에 뜨는 두 팝업의 규칙이고, 스포이드 카드의 차이는 그 항목이 적는다.
 - **창 속성** — 창 생성 시 한 번 일곱 속성을 건다: 플랫폼 dim 끔 · 창 전이 0 · `SOFT_INPUT_ADJUST_NOTHING` · `fitInsetsTypes = 0`(창 frame 을 화면 전체로 넓혀 콘텐츠 측정 크기와 맞춘다) · 창 크기 `MATCH_PARENT × MATCH_PARENT` 와 gravity `TOP | START`(첫 relayout 부터 원점 `(0,0)` 의 화면 전체라 창이 옮겨지지 않는다) · `FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS`(열고 닫을 때 상태바 · 내비게이션 바가 불투명으로 바뀌지 않는다). 창 속성의 지정처는 창 골격 한 곳이다. 창 밖 탭으로 창이 스스로 닫히는 동작은 끄고, 아래 바깥 tap 판정이 대신한다.
-- **dim · 입력 차단** — 창 밖 전체를 테마 scrim 색에 알파 0.2 를 씌운 한 겹으로 dim 한다. 상태바 영역은 dim 하지 않고, 화면 맨 아래 내비게이션 바 띠는 dim 된다. dim 은 카드 배치 준비(트리거와 창 콘텐츠 원점의 화면 좌표가 둘 다 산출됨)와 같은 판정에 묶인다 — 그 전 draw 는 투명하고, dim 과 카드가 한 draw 에 함께 뜬다. 열림 · 교체 · 닫힘에 전이 애니메이션이 없다. 창이 열린 동안 문서 · 툴바 · AppBar · 페이지 패널 · 컨텍스트 메뉴 · 하드웨어 키 어느 입력도 창 아래에 닿지 않는다.
+- **dim · 입력 차단** — 창 밖 전체를 화면 dim 1단계(테마 scrim × 0.2 — 정의 정본 [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §7.4) 한 겹으로 dim 한다. 상태바 영역은 dim 하지 않고, 화면 맨 아래 내비게이션 바 띠는 dim 된다. dim 은 카드 배치 준비(트리거와 창 콘텐츠 원점의 화면 좌표가 둘 다 산출됨)와 같은 판정에 묶인다 — 그 전 draw 는 투명하고, dim 과 카드가 한 draw 에 함께 뜬다. 열림 · 교체 · 닫힘에 전이 애니메이션이 없다. 창이 열린 동안 문서 · 툴바 · AppBar · 페이지 패널 · 컨텍스트 메뉴 · 하드웨어 키 어느 입력도 창 아래에 닿지 않는다.
 - **세션 · 선택** — 창은 컴포지션에 있는 동안 내내 양보 1 을 쥔다(§18.2 컴포지션 수명형). 열리는 순간이 §18.8 편집형 claim 획득 트리거라 문서 세션이 끝나고 소프트 키보드가 내려가되 선택은 남는다. 양보 획득과 하강 에지 중 어느 쪽이 먼저 도착해도 선택은 접히지 않는다(§18.8 소프트 키보드 하강 행). 스와치 · 최근 행 tap 과 편집 팝업의 확정은 그 선택 범위에 즉시 적용되고(§11.1 `ApplyTextFormat` — 조작 1회 = 되돌리기 1항목), 선택이 없으면 고른 색은 다음 입력의 서식 의도로 남아 문서를 tap 해 편집을 재개해도 소멸하지 않고 재개 뒤 첫 입력에 적용된다(§4.3.3.3 편집 재개 배치). 창이 닫혀 양보가 0 으로 돌아오면 §24.5 편집형 claim 해제 행이 선택을 접는다. 선택 보존 · 선택 범위 적용의 결정 근거는 [ADR-0119](/Decisions/ADR-0119-편집형claim획득의문서선택보존과색상코드유효값의선택범위즉시적용) 가 소유한다.
 - **닫기** — 편집 팝업의 닫기 버튼 · 바깥 tap · back · Esc · 편집 화면 생명주기의 `ON_PAUSE` 가 창을 닫고, 색상 팔레트 팝업의 스와치 · 최근 행 tap 도 커밋 뒤 창을 닫는다. 바깥 tap 은 포인터 하나로 **누른 순간의 카드 경계 밖**에서 시작해 터치 슬롭 안에서 뗀 제스처뿐이며(시스템 터치 취소로 끝난 제스처는 tap 이 아니다 — 닫지 않는다, [ADR-0174](/Decisions/ADR-0174-시스템터치취소의진행조작비확정과소비표지단일판별)), 그 tap 은 창 아래에 닿지 않는다 — 드래그 · 둘째 포인터는 닫지 않고, 누른 뒤 카드가 옮겨져도 누른 순간의 판정을 쓴다. scrim 은 접근성 의미 동작 "닫기" 를 낸다. back 은 창 자신이 받는다 — 소프트 키보드가 떠 있으면 첫 back 은 키보드만 내리고 창은 그대로이며, 다음 back 이 창을 닫는다(가장자리 스와이프 back 도 같다. 소비 순서의 정본은 §24.5 back 행). 창 루트는 열릴 때 focus 를 받아 Esc 를 수신하고(색상 코드 칸은 자동 focus 되지 않는다), 창 안 focus 가 비면(색상 코드 칸의 완료 등) 다시 쥔다. 닫힘의 최근 사용 색 기록은 §29.3 이 규정한다.
 - **배치** — 두 팝업은 같은 배치 규칙을 쓴다. 카드 위치는 트리거의 화면 좌표에서 창 콘텐츠 원점의 화면 좌표를 뺀 자리라, 창 원점이 어디에 놓이든 카드는 트리거에 붙는다. 가로는 트리거 시작 정렬 → 끝 정렬 → 화면 안 clamp, 세로는 **항상 트리거 아래가 기준**이며 화면 하단 여백 48 dp 를 넘치는 만큼만 위로 올린다 — 뒤집지 않고, 위쪽이 화면 밖으로 잘리는 것을 허용하며, 그만큼 트리거를 덮을 수 있다(덮인 트리거 자리의 tap 은 카드 안 조작이다).
 - **키보드 가림** — 카드 안 노드가 focus 를 쥔 동안에만, 편집 화면 Activity window 의 IME 인셋이 카드를 가리면 카드 아랫변이 키보드 윗변에서 16 dp 떨어질 만큼만 위로 올린다(위쪽 잘림 허용 — 하단 여백과 별개의 간격). 키보드가 내려가면 제자리로 돌아온다. 창은 `ADJUST_NOTHING` 이라 키보드로 줄거나 밀리지 않으며, 창 자신의 IME 인셋은 읽지 않는다. 카드 밖 요인의 키보드(문서 키보드가 뜬 채 팝업을 여는 경우 등)는 배치에 반영하지 않는다.
 - **스포이드 카드** — 색상 팔레트 팝업의 "스포이드" 항목(편집 화면이 문서 그림 공급자를 내려 줄 때만 뜬다 — 다섯 색 표면 공통, 선행 아이콘 스포이드)이 같은 창 안에서 카드를 바꾼다.
   - **원천 — 효과 없는 문서 색** — 항목을 누르면 편집 화면이 지금 보이는 페이지의 원본이 메모리에 오를 때까지 기다린 뒤(§33 — 원본으로 그려야 색이 맞다. 기다리는 동안 팝업 그대로이고 다시 누른 것은 무시하며, 그림이 왔을 때 팝업을 이미 떠났으면 그 그림을 쓰지 않는다. 원본을 읽지 못하면 팝업에 머문다) 지금의 viewport(배율 · 위치)로 문서만 다시 그린 그림 한 장과 고를 영역(가시 페이지 사각형을 안쪽으로 정수화해 viewport 와 교집합한 영역 — 용지 위 화소만)을 넘긴다. 그림은 렌더 파이프라인이 그리는 것만 담는다 — 선택 하이라이트 · 선택 핸들 · caret · 조합 구간 표지(§32) · 되돌림 강조 · 배치 dim/고스트 같은 화면 효과는 들어가지 않는다. 그림을 만들지 못하면(가시 페이지 없음 등) 팝업에 머문다. 모드 동안 문서 제스처가 모두 막혀 viewport 가 움직이지 않으므로 이 한 장을 모드 내내 쓴다.
-  - **표시** — 창 콘텐츠 전체를 쓴다. 고를 영역에는 그 그림을 아래 편집 화면과 같은 자리에 덮고(두 창의 화면 좌표 차로 정합 — 창 원점은 창 골격이 이미 잰 값이라 교체 첫 프레임부터 그린다), 그 밖은 팔레트와 같은 dim(테마 scrim × 알파 0.2, 상태바 영역 제외)으로 덮는다. scrim · 카드 배치 · 바깥 tap 닫기 · scrim 의 "닫기" 의미 동작은 없다. 상단 중앙에 안내 배너("색을 가져올 곳을 누르세요" · 취소)를 띄운다.
+  - **표시** — 창 콘텐츠 전체를 쓴다. 고를 영역에는 그 그림을 아래 편집 화면과 같은 자리에 덮고(두 창의 화면 좌표 차로 정합 — 창 원점은 창 골격이 이미 잰 값이라 교체 첫 프레임부터 그린다), 그 밖은 팔레트와 같은 1단계 dim(상태바 영역 제외 — 고를 영역을 뚫는 그리기는 화면 dim 그리기 하나, [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §7.4)으로 덮는다. scrim · 카드 배치 · 바깥 tap 닫기 · scrim 의 "닫기" 의미 동작은 없다. 상단 중앙에 안내 배너("색을 가져올 곳을 누르세요" · 취소)를 띄운다.
   - **고르기 입력** — 포인터 종류와 무관하다(손가락 · 스타일러스 · 마우스). 첫 포인터의 누르기 · 끌기 · 떼기 한 번이 고르기다. 고를 영역 밖에서 누른 gesture 는 통째로 무시하고, 안에서 눌러 밖에서 떼면 고르지 않으며(카드에 남는다), 첫 포인터를 누르는 동안 두 번째 포인터가 닿으면(두 손가락 이동 · 확대 포함, 안내 배너를 누른 포인터 포함) 그 gesture 는 고르기가 아니다 — 돋보기를 거두고 카드에 남으며, 모든 포인터가 떨어진 뒤 다음 누르기부터 다시 고른다. 안내 배너가 소비한 누르기는 고르기가 아니고, 첫 포인터가 시스템 터치 취소(손바닥 거부 · 시스템 제스처 가로채기)로 끝나면 떼기가 아니라 고르지 않는다. 누르는 동안 돋보기(그림의 누른 점 주변 15 × 15 화소를 보간 없이 키운 120 dp 원 — 가운데 화소 십자 · 현재 색 칩, 고를 수 없는 곳이면 가운데 칸 X)가 포인터 위(위 가장자리에서는 아래)에 뜬다.
   - **적용 · 복귀** — 고른 화소의 RGB 를 그 표면의 알파로 합성해(형광펜은 반투명) 스와치 tap 과 같은 커밋 경로로 적용하고(선택 범위 글자색 · 선택된 도형/이미지는 되돌리기 1 항목, 펜 · 다음 그리기 · 선택 없는 글자색은 설정 · 서식 의도), 최근 사용 색에 기록한 뒤(§29.3) 색상 팔레트 팝업으로 돌아온다. 창이 닫히지 않으므로 양보와 선택이 이어진다 — 돌아온 팝업에서 이어 고른 색도 같은 선택 범위에 적용된다.
   - **취소 · 닫힘** — 안내 배너의 취소 · back · Esc 는 적용 · 기록 없이 색상 팔레트 팝업으로 돌아온다. 편집 화면 생명주기의 `ON_PAUSE` 는 창 전체를 닫는다. 그림은 스포이드 카드가 컴포지션에서 빠지는 순간 해제된다.
@@ -4051,8 +4053,9 @@ Editor 좌측 페이지 패널은 페이지별 용지 · 방향을 반영하지 
 | 핸들 원 시각 바깥 반지름 | 9 (= 8 + 2 ÷ 2) | 파생 — 원 **바깥**을 비우는 산식 전용 |
 | 선택 bounding box 테두리 두께 | 1.5 | 그려지는 길이 |
 | crop 미리보기 외곽선 두께 | 1.5 | 그려지는 길이 |
-| crop 모서리 마크 길이 | 16 | 그려지는 길이 |
-| crop 모서리 마크 두께 | 3 | 그려지는 길이 |
+| crop 마크 길이 | 16 | 그려지는 길이 (꼭짓점 L 자 · 변 중점 막대) |
+| crop 마크 두께 | 3 | 그려지는 길이 |
+| crop 마크 뒤 원 반지름 | 14 | 그려지는 길이 — 흰 반투명 원(alpha 0.6 — 색은 렌더러 crop 미리보기 색 상수). 시작값, 실기기 체감으로 확정 |
 | 핸들 hit 판정 반경 | 24 | 판정 길이 (지름 48 dp = 최소 터치 타깃) |
 | 회전 핸들 오프셋 | 40 | 좌표 (bounding box 상단 중앙에서 위로) |
 | 메뉴 상단 gap | 53 (= 40 + 9 + 4) | 좌표 |
@@ -4070,7 +4073,7 @@ dp 는 소비 시점에 두 갈래로 환산되며, 어느 쪽도 배율을 인�
 
 | 갈래 | 대상 | 산식 | 결과 |
 |---|---|---|---|
-| 그려지는 길이 | 핸들 반지름 · 두 테두리 두께 · crop 마크 2 값 · crop 외곽선 | `dp → 화면 px(소비자 Density) ÷ 표시 배율` (`screenLengthToContentPx`) | content px |
+| 그려지는 길이 | 핸들 반지름 · 두 테두리 두께 · crop 마크 3 값(길이 · 두께 · 뒤 원 반지름) · crop 외곽선 | `dp → 화면 px(소비자 Density) ÷ 표시 배율` (`screenLengthToContentPx`) | content px |
 | 좌표 · 판정 길이 | hit 반경 · 회전 핸들 오프셋 · 메뉴 상·하 gap | `dp → 화면 px(소비자 Density) ÷ 표시 배율 → page-local EMU` (`screenLengthToPageLocalEmu`) | page-local EMU |
 
 첫 갈래의 결과가 content px 인 이유는 chrome 이 viewport 변환(zoom/pan) **안쪽** 레이어에서 그려지기 때문이다 — 미리 배율로 나눠 두면 상위 변환이 다시 곱해 화면에서 상쇄된다. 두 갈래는 한 파일의 함수 둘이고 둘째 갈래는 첫 갈래의 결과를 EMU 로 바꾼다 — 화면 길이 환산 권위는 이 두 함수뿐이며, 둘째 갈래는 텍스트 메뉴 하단 여유(§24.4)와 공유한다([Overview](/Overview) §5.2). 길이 환산이므로 viewport offset·transformOrigin 항은 개입하지 않는다.
@@ -4091,13 +4094,13 @@ hit 반경에는 배율별 하한·상한을 두지 않는다. 전 배율에서 
 
 ### 27.4 겹침 최근접 판정 [계약]
 
-hit 반경 안에 핸들이 둘 이상 들어오면 **중심까지의 거리가 최소인 핸들**을 택하고, 거리가 같으면 **핸들 집합의 순회 순서가 앞선 쪽**을 택한다. resize 핸들 집합(8 방향 + 회전)과 crop 핸들 집합(crop 창 8 방향) 양쪽에 같은 규칙이 적용된다.
+hit 반경 안에 핸들이 둘 이상 들어오면 **중심까지의 거리가 최소인 핸들**을 택하고, 거리가 같으면 **핸들 집합의 순회 순서가 앞선 쪽**을 택한다. resize 핸들 집합(8 방향 + 회전)과 crop 모드 핸들 집합(crop rect 8 방향 + 회전 — crop 마크 다음 회전 순서, 회전 핸들은 crop rect 상단 중앙 위 같은 오프셋) 양쪽에 같은 규칙이 적용된다.
 
-최근접은 반경 확대의 **전제**다 — 반경이 24 dp 로 커지면 작은 element 나 작은 crop 창의 코너 근방에서 후보가 셋까지 늘고, 반경 안 첫 매치를 반환하는 판정은 그때 순회 순서라는 암묵 사실에 답을 맡긴다. 순회 순서는 핸들 집합 정의의 부수 효과이지 계약이 아니므로, 판정의 본류를 거리로 옮기고 순서는 동률 tie-break 로만 남긴다.
+최근접은 반경 확대의 **전제**다 — 반경이 24 dp 로 커지면 작은 element 나 작은 crop rect 의 코너 근방에서 후보가 셋까지 늘고, 반경 안 첫 매치를 반환하는 판정은 그때 순회 순서라는 암묵 사실에 답을 맡긴다. 순회 순서는 핸들 집합 정의의 부수 효과이지 계약이 아니므로, 판정의 본류를 거리로 옮기고 순서는 동률 tie-break 로만 남긴다.
 
 동률 tie-break 축이 텍스트 선택 핸들(§24.9)의 **End 우선**과 다르다 — 텍스트 핸들은 두 개뿐이라 의미 있는 끝을 직접 지정할 수 있지만, element 핸들 집합은 최대 9 개이고 그중 어느 쪽이 "의미 있는" 지가 상황마다 달라 순회 순서를 규칙으로 명문화한다.
 
-**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/model/HandlePosition.kt:findHandleAt` · `:boundsHandlePositions` · `:cropHandlePositions` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:findHandleAt`
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/model/HandlePosition.kt:findHandleAt` · `:boundsHandlePositions` · `:cropHandlePositions` · `:cropModeHandlePositions` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:findHandleAt`
 
 ### 27.5 메뉴 세로 gap 비대칭 [계약]
 
@@ -4111,7 +4114,7 @@ base 점 산출(회전 4 꼭짓점의 AABB 상·하 중앙)·배치 사다리·P
 
 ### 27.6 성립 조건과 매체 비출력 [계약]
 
-**매체 비출력**: chrome 은 renderer 생성자가 아니라 **메서드 인자**로만 들어온다. 편집 화면 레이어만 핸들·crop 프리뷰 렌더 메서드를 호출하고 PDF · 썸네일 렌더 경로는 호출하지 않으므로, 선택 chrome 은 매체 출력물에 나타나지 않는다. 이 사실은 매체 경로 소스에 해당 심볼군이 0 회 등장함을 구조 게이트가 검사해 봉인한다.
+**매체 비출력**: chrome 은 renderer 생성자가 아니라 **메서드 인자**로만 들어온다. 편집 화면 레이어만 핸들·crop 미리보기 렌더 메서드를 호출하고 PDF · 썸네일 렌더 경로는 호출하지 않으므로, 선택 chrome 은 매체 출력물에 나타나지 않는다. 이 사실은 매체 경로 소스에 해당 심볼군이 0 회 등장함을 구조 게이트가 검사해 봉인한다.
 
 **조건부 성립**: 화면 상수성은 element 자신의 변형 배율이 1 인 경우에 성립한다. `ElementTransform` 의 scale 은 렌더에서 캔버스 배율로, hit 에서 좌표 역변환으로 적용되고 chrome 길이·판정 반경에는 적용되지 않으므로, scale ≠ 1 인 element 위에서는 chrome 이 그 배율만큼 함께 확대되어 보이고 같은 비율로 잡힌다. 현행 UI 의 리사이즈는 `bounds` 재작성으로 처리해 신규 element 의 scale 은 1 이며, 이 비대칭의 해소는 본 절의 범위 밖이다 — 계약이 무조건 성립한다고 적으면 거짓이 된다.
 
@@ -4311,14 +4314,16 @@ UI 가 어느 동작을 누를 수 있게 둘지는 **명령이 NoOp 이 되는�
 
 ### 30.3 리사이즈·crop — 핸들이 페이지 변에 닿아 벽을 따라 미끄러진다 [계약]
 
-리사이즈 핸들과 crop 핸들(창을 넓히는 방향)은 결과가 grab 시점보다 페이지 밖으로 더 넘치면, **벽 쪽으로 미는 손가락 성분만 멈추고 다른 성분은 손가락을 그대로 따른다**(`ElementPagePlacement.wallSlideDelta` — [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §19.3). 페이지 변에 닿은 뒤 포인터를 더 움직이면 변에 닿은 채 따라갈 수 있는 만큼 따라간다.
+리사이즈 핸들과 crop 마크(crop rect 를 넓히는 방향)는 결과가 grab 시점보다 페이지 밖으로 더 넘치면, **벽 쪽으로 미는 손가락 성분만 멈추고 다른 성분은 손가락을 그대로 따른다**(`ElementPagePlacement.wallSlideDelta` — [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §19.3). 페이지 변에 닿은 뒤 포인터를 더 움직이면 변에 닿은 채 따라갈 수 있는 만큼 따라간다.
 
 - 회전 없는 도형 · 변 중점 핸들 · 선·화살표 끝점은 닿은 축만 멈추고 다른 축은 포인터를 따른다.
 - 회전 도형 · 회전 이미지 · 이미지 꼭짓점(회전 무관 — 종횡비를 지켜 두 성분이 함께 움직인다)은 변에 닿은 꼭짓점을 벽 쪽으로 더 세게 미는 손가락 성분을 멈추고(거의 같으면 그 벽의 축), 다른 성분은 포인터 값 그대로 벽을 따라 미끄러진다. 멈출 성분은 벽에 닿는 순간 정해 접촉 동안 바꾸지 않는다.
 - **따라가는 성분은 손가락 반대로 가지 않는다** — 예외는 아래 튐 없음 항의 뒤처진 모양이 따라잡는 동안뿐이다(그동안은 규칙 결과 쪽으로 움직인다). 멈춘 성분에서는 끄는 꼭짓점이 손가락 반대로 갈 수 있다 — 벽에 닿은 꼭짓점이 끄는 꼭짓점이 아니거나, 45° 를 넘게 기운 도형에서 다른 성분이 더 세게 미는 경우다.
 - 도형이 납작해져 반대 꼭짓점을 넘는 뒤집힘 구간도 벽을 따라가며 그대로 통과한다(다각형도 거울상으로 뒤집힌다 — [Shape Spec](/Specs/shape/docunote-shape-spec) §4.5).
 - **두 곳에 막히면 모서리에서 멈춘다** — 선 끝이 다른 페이지 변에 막히거나, 멈춘 성분을 어떻게 줄여도 벽 안에 들 수 없으면(끄는 꼭짓점 자신이 벽에 닿은 경우 등) 그 모양에서 멈추고, 포인터가 안쪽으로 돌아오면 다시 따라간다.
-- **crop** 은 같은 규칙 하나로 풀린다. 창의 변은 원본 frame 을 넘을 수 없으므로(crop 창 산식이 자른다) 벽을 따라가다 창의 변이 원본 끝에 닿으면 그 변은 거기서 멈추고, 원본 끝과 벽에 함께 걸리면 창이 그대로 멈춘다 — 원본 끝에서 도로 내려오지 않는다. 벽이 없으면 원본 끝에 닿은 변만 멈추고 다른 변은 따라간다.
+- **crop** 은 같은 규칙 하나로 풀린다. crop rect 의 꼭짓점은 source rect 를 넘을 수 없으므로(crop rect 산식이 자른다) 벽을 따라가다 끄는 꼭짓점이 source 끝에 닿으면 거기서 멈추고, source 끝과 벽에 함께 걸리면 crop rect 가 그대로 멈춘다 — source 끝에서 도로 내려오지 않는다. 벽이 없으면 source 끝에 닿은 변만 멈추고 다른 변은 따라간다. source 가 crop rect 아래에서 돌았으면 source 끝이 기운 변이고, 끄는 꼭짓점은 그 변 위 가장 가까운 자리에 놓인다([ADR-0276](/Decisions/ADR-0276-이미지자르기모드의회전은source를croprect아래에서돌리고croprect드래그는source안에서옮긴다)).
+- **crop rect 이동**(crop 모드에서 crop rect 안 본체를 끈다)은 크기를 지킨 채 crop rect 를 source 안 · 잉크 경계가 페이지 안인 변위 중 손가락이 가리키는 변위에 가장 가까운 자리로 옮긴다 — 한 축이 source 끝이나 페이지 변에 닿으면 그 축만 멈추고 다른 축은 따라간다(element 가 돌아 있으면 페이지 축과 crop rect 축이 어긋나 기운 경계를 따라 미끄러진다). 둘이 함께 만족되지 않으면 source 안만 지킨다.
+- **source 회전**(crop 모드의 회전 핸들)은 crop rect 를 중심 기준으로 줄이기만 하므로(회전 핸들을 잡은 순간 크기가 상한) 잉크 경계가 grab 시점보다 페이지 밖으로 나가지 않는다 — 별도 벽 규칙이 없다.
 - **튐 없음** — 한 프레임에 모양이 포인터 이동의 2배 넘게 움직이지 않는다. 드문 전환(벽과 거의 나란한 도형에서 접촉 도중 벽을 누르는 꼭짓점이 바뀔 때 등 — [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §19.5)에서는 튀는 대신 모양이 손가락보다 뒤처졌다가 따라잡으며, 따라잡기 전에 손을 떼면 뒤처진 모양(최대 약 5cm)으로 확정된다 — 벽 쪽으로 끄는 동안에는 그 모양도 벽에 닿아 있고, 안쪽으로 돌아오는 도중이면 벽에서 떨어져 있을 수 있다.
 - 결과는 드래그 경로에 의존한다 — 벽에 어떤 경로로 닿았는지에 따라 같은 곳에 놓아도 결과가 다를 수 있다. 조작 중에도 잉크 경계는 페이지 안이며(판정에 허용 오차 없음), 회전 산술의 절사는 멈춘 성분의 수 EMU 로만 나타난다.
 - grab 시점에 이미 페이지 밖이던 element 를 줄이는 방향은 막지 않는다.
@@ -4326,7 +4331,7 @@ UI 가 어느 동작을 누를 수 있게 둘지는 **명령이 NoOp 이 되는�
 
 ### 30.4 놓는 순간 — 페이지 안으로 평행 이동 [계약]
 
-모든 조작(이동·리사이즈·회전·crop 세션)은 커밋 직전 잉크 경계를 owner 페이지 안으로 평행 이동한다. 회전은 조작 중 clamp 하지 않으므로(회전 각도 산출의 pivot 이 grab 시점 회전 중심이다) 이 단계에서 페이지 안으로 들어온다. 이동·리사이즈·crop 은 조작 중에 이미 들어와 있어 보통 이동량이 0 이고 조작 중 인스턴스를 그대로 커밋한다. grab 시점에 이미 밖이던 element 가 조작 뒤에도 밖이면 — 페이지보다 큰 element 를 페이지보다 작게 줄인 경우, 페이지보다 넓은 이미지의 crop 창을 줄여 여전히 밖인 경우 — 여기서 들어온다.
+모든 조작(이동·리사이즈·회전·crop 세션)은 커밋 직전 잉크 경계를 owner 페이지 안으로 평행 이동한다. 회전은 조작 중 clamp 하지 않으므로(회전 각도 산출의 pivot 이 grab 시점 회전 중심이다) 이 단계에서 페이지 안으로 들어온다. 이동·리사이즈·crop 은 조작 중에 이미 들어와 있어 보통 이동량이 0 이고 조작 중 인스턴스를 그대로 커밋한다. grab 시점에 이미 밖이던 element 가 조작 뒤에도 밖이면 — 페이지보다 큰 element 를 페이지보다 작게 줄인 경우, 페이지보다 넓은 이미지의 crop rect 를 줄여 여전히 밖인 경우 — 여기서 들어온다.
 
 ### 30.5 용지 변경 [계약]
 
@@ -4408,7 +4413,7 @@ IME 가 아직 확정하지 않은 글자(조합 중인 글자 — §22 "조합 
 | 실패 | 한 페이지의 원본을 읽지 못하면 그 페이지는 LOD 로 그리고(경고 로그) 나머지 페이지는 계속 올린다. 다음 계획 때 다시 시도한다 |
 | 신호 | 원본이 새로 올라온 페이지마다 `residencyEpoch` 가 오른다 — 화면이 다시 그릴 신호다. 내리기 · 올리기 · 신호는 문서 값을 바꾸지 않아 명령 · Undo · 자동 저장 dirty 와 무관하다 |
 | 관측 | 계획마다 디버그 로그 `residency plan visible= keep= evicted= loaded= failed= pinnedOutside= planMs= loadMs=` — `evicted` 는 저장소가 실제로 내린 수(레이아웃 밖 상주 포함), `pinnedOutside` 는 보이지 않는 곳의 고정 무게, `planMs` 는 무게 · 계획 · 내리기, `loadMs` 는 올리기(IO) 시간이다 |
-| 2.x 문서 | 열 때 원본이 전부 고정이라 내릴 것이 없다 — 고정 무게가 예산을 넘친 채 두고 미리 올리는 페이지가 없다. 편집이 3.0 으로 저장되면(재결선) 저장된 문서의 고정 원본이 상주로 바뀌어 그때부터 계획대로 내린다 — 재결선이 고정 전환을 알려 입력 · 스크롤 없이도 바로 다시 계획한다([Storage Spec](/Specs/storage/docunote-storage-spec) §13.3) |
+| 2.x 문서 | 열 때 원본이 전부 고정이라 내릴 것이 없다 — 고정 무게가 예산을 넘친 채 두고 미리 올리는 페이지가 없다. 편집이 저장되면(재결선 — 3.0 컨테이너) 저장된 문서의 고정 원본이 상주로 바뀌어 그때부터 계획대로 내린다 — 재결선이 고정 전환을 알려 입력 · 스크롤 없이도 바로 다시 계획한다([Storage Spec](/Specs/storage/docunote-storage-spec) §13.3) |
 
 무게는 원본을 읽지 않고 안다 — 메모리에 있는 원본은 획 점 수 × 점 하나의 메모리 무게 · 이미지 원본 바이트 수, 컨테이너에만 있는 획은 그 페이지 획 본문 항목 크기 × 계수 ÷ 그 항목의 획 수, 컨테이너에만 있는 이미지는 항목 크기다([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §12.4 · [Storage Spec](/Specs/storage/docunote-storage-spec) §13.2).
 
@@ -4461,11 +4466,11 @@ ViewModel 이 해제되면(`onCleared`) 설치된 저장소의 보유를 닫고 
 
 ### 34.5 범위 [계약]
 
-도형 6종 · 이미지가 대상이다(회전 핸들이 있는 element). 이미지 자르기 모드에는 회전 핸들이 없어 대상이 아니다 — 회전은 element 조작 controller 의 회전 한 경로라, 자르기 모드에 회전이 생겨 같은 경로를 쓰면 같은 규칙을 따른다. 회전 프레임마다 DEBUG 빌드는 로그 `ElementRotate sweep= snap= rotation=` 을 남긴다(sweep 은 atan2 의 ±180° 경계에서 약 ±360° 꺾일 수 있다 — 결과 회전은 360° 주기라 같다).
+도형 6종 · 이미지가 대상이다(회전 핸들이 있는 element). 이미지 자르기 모드의 회전 핸들은 element 대신 source rect 를 crop rect 아래에서 돌리며([ADR-0276](/Decisions/ADR-0276-이미지자르기모드의회전은source를croprect아래에서돌리고croprect드래그는source안에서옮긴다) — 조작 흐름은 [Image Spec](/Specs/image/docunote-image-spec) §4.4), 같은 규칙을 따른다 — 화면상 각도는 element 회전 + source 각도(평행사변형 xAxis 의 방향)이고, 적용 각도는 grab 시점 값에서 매 프레임 다시 구한다(§34.3 과 같다). 붙어서 화면상 각도가 grab 시점과 같으면 미리보기는 grab 시점 element 그대로다. 자르기 모드의 회전은 세션 커밋(패널 토글 끔 · 선택 해제)까지 커밋하지 않으므로 §34.4 의 놓는 순간 비교 대신 세션 단위로 원상태 종료가 커밋을 만들지 않는다. 회전 프레임마다 DEBUG 빌드는 로그 `ElementRotate sweep= snap= rotation=` 을, 자르기 모드에서는 `CropSourceRotate sweep= snap= angle= cropW= cropH=`(angle = source 의 화면상 각도, cropW · cropH = 그 프레임 crop rect 크기 EMU)를 남긴다(sweep 은 atan2 의 ±180° 경계에서 약 ±360° 꺾일 수 있다 — 결과 회전은 360° 주기라 같다).
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:rotate` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:finishTransform` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementRebuilder.kt:rebuildRotated` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementRebuilder.kt:rotationDegrees` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementRebuilder.kt:baseAxisDegrees` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:rotationSnapActive` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:executeElementDrag` · `app/src/main/java/com/starpiece/docunote/domain/layout/RotationSnap.kt:RotationSnap` · `app/src/main/java/com/starpiece/docunote/application/preferences/RotationSnapController.kt:RotationSnapController`
 
-관련 ADR: [ADR-0274](/Decisions/ADR-0274-도형이미지회전은화면상각도를90도배수에자석형으로붙이고Shift와설정으로끈다)(§17).
+관련 ADR: [ADR-0274](/Decisions/ADR-0274-도형이미지회전은화면상각도를90도배수에자석형으로붙이고Shift와설정으로끈다)(§17) · [ADR-0276](/Decisions/ADR-0276-이미지자르기모드의회전은source를croprect아래에서돌리고croprect드래그는source안에서옮긴다)(자르기 모드 source 회전).
 
 ---
 

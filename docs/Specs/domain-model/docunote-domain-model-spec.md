@@ -499,12 +499,14 @@ data class ImageCrop(
     val left: Float = 0f,
     val top: Float = 0f,
     val right: Float = 1f,
-    val bottom: Float = 1f
+    val bottom: Float = 1f,
+    val topRightDy: Float = 0f,
+    val bottomLeftDx: Float = 0f
 )
 ```
 
 - `border` 는 `domain/shape/model` 의 `LineStyle` 을 재사용합니다 (Shape 외곽선과 동일 타입 — color(ARGB Int) / width(Points) / dashPattern / capStyle / joinStyle). `null` 이 "테두리 없음" 상태를 표현합니다.
-- `crop` 은 소스 이미지 crop 영역이며 렌더링 · crop 편집 · 비-throw advisory 검증에 실제로 적용됩니다. 좌표는 정규화 분율 (0.0 ~ 1.0, 전체 이미지 = `(0, 0, 1, 1)`) 로 소스 픽셀 해상도와 무관합니다 — 의미 계약(부등식)·강제 정책·소비 경로의 정본은 [Image Spec](/Specs/image/docunote-image-spec) §2.4·§5.4 입니다.
+- `crop` 은 crop 평행사변형 — crop rect(`bounds`)의 왼쪽 위 · 오른쪽 위 · 왼쪽 아래 꼭짓점이 놓인 source 분율(이미지 원본 전체를 0..1 로 정규화) 좌표이며 렌더링 · crop 편집 · 비-throw advisory 검증에 실제로 적용됩니다. 두 오프셋이 0 이면 축 정렬 사각형(전체 이미지 = `(0, 0, 1, 1)`)이고 소스 픽셀 해상도와 무관합니다 — 의미 계약(덮임)·허용 오차·강제 정책·소비 경로의 정본은 [Image Spec](/Specs/image/docunote-image-spec) §2.4 · §5.1 입니다.
 - `ImageStyle` 은 불변 패턴이며 `withBorder` / `withBorderColor` / `withBorderWidth` / `withBorderDash` builder 로 복사본을 생성합니다 (color / width / dash builder 는 테두리 없음 상태에서 기본 `LineStyle` 로 활성 후 적용).
 
 참조 키(원본 키의 `raw`) 형식은 [.dnote 형식 Spec §7](/Specs/dnote/dnote-format-spec) 의 명명 규칙을 따릅니다. wire 형상 (`style` 키 항상 기록 + `border` / `crop` 부재의 명시적 `null` 직렬화) 은 [.dnote 형식 Spec §6.6.4](/Specs/dnote/dnote-format-spec) 를 따릅니다.

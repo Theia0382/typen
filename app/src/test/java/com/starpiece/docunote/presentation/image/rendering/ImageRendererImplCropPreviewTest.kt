@@ -72,7 +72,7 @@ class ImageRendererImplCropPreviewTest : BaseTest() {
     private val expectedFrameCorners = floatArrayOf(0f, 0f, 160f, 0f, 160f, 160f, 0f, 160f)
 
     /** 독립 손계산 리터럴 — crop rect pixel. */
-    private val expectedCropWindowPixel = RectF(40f, 40f, 120f, 120f)
+    private val expectedCropRectPixel = RectF(40f, 40f, 120f, 120f)
 
     /** 구 하드코딩 상수(CROP_OUTLINE_STROKE_WIDTH_PX=1.5 / CROP_HANDLE_MARK_LENGTH_PX=16 /
      * CROP_HANDLE_MARK_THICKNESS_PX=3)와 동값인 chrome — 이 값 자체가 검증 대상이 아닌 leg 는
@@ -220,7 +220,7 @@ class ImageRendererImplCropPreviewTest : BaseTest() {
             .filter { it.second == ImageRendererImpl.CROP_OUTLINE_COLOR_ARGB }
             .map { it.first }
         assertThat(outlines).hasSize(1)
-        assertThat(outlines[0]).isEqualTo(expectedCropWindowPixel)
+        assertThat(outlines[0]).isEqualTo(expectedCropRectPixel)
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -344,7 +344,7 @@ class ImageRendererImplCropPreviewTest : BaseTest() {
         // outline == bounds pixel.
         val outlines = floatRects.filter { it.second == ImageRendererImpl.CROP_OUTLINE_COLOR_ARGB }
         assertThat(outlines).hasSize(1)
-        assertThat(outlines[0].first).isEqualTo(expectedCropWindowPixel)
+        assertThat(outlines[0].first).isEqualTo(expectedCropRectPixel)
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -418,7 +418,7 @@ class ImageRendererImplCropPreviewTest : BaseTest() {
         val outlines = records.filter { it.second == ImageRendererImpl.CROP_OUTLINE_COLOR_ARGB }
         assertThat(outlines).hasSize(1)
         // rect 는 crop rect 리터럴 그대로(두께 무관), 두께만 주입값을 따른다.
-        assertThat(outlines[0].first).isEqualTo(expectedCropWindowPixel)
+        assertThat(outlines[0].first).isEqualTo(expectedCropRectPixel)
         assertThat(outlines[0].third).isEqualTo(0.5f)
     }
 }

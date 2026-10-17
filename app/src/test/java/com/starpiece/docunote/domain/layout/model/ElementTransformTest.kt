@@ -636,7 +636,7 @@ class ElementTransformTest : BaseTest() {
     // ========================================================================
     // compensatedForCenterShift() — 중심-이동 보상이 offset 에 baking 된 변환 (SSoT orchestration)
     //
-    // image resize 회전보정 · crop-window 중심 이동 baking · shape resize 회전보정이 공유하는 단일
+    // image resize 회전보정 · crop rect 중심 이동 baking · shape resize 회전보정이 공유하는 단일
     // 경로. 보상 병진 (M − I)·(newCenter − oldCenter) 를 offset 에 가산하고, 보상 0 이면 this 반환.
     // ========================================================================
 

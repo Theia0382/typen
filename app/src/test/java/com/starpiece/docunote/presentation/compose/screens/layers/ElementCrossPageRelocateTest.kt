@@ -390,15 +390,15 @@ class ElementCrossPageRelocateTest : BaseTest() {
     }
 
     /**
-     * off-center crop ImageElement 의 cross-band 재귀속 — 새 page 로 들이는 기준이 가시 crop-window
+     * off-center crop ImageElement 의 cross-band 재귀속 — 새 page 로 들이는 기준이 crop rect
      * (`bounds` + offset)임을 봉인한다. off-center crop 은 원본 frame F 의 중심이 가시 중심과 다르므로,
      * 회귀로 기준이 F 로 되돌아가면 전환 직후 가시 top 이 0 에서 어긋난다 — 본 가드는 (i) 회전 pivot
      * SSoT([ElementTransformController.rotationCenter])가 가시 중심이고 F 중심과 상이함을 실측하고,
-     * (ii) 포인터 기준으로 P2 로 전환된 뒤 가시 crop-window 가 P2 위쪽 변(top = 0)에 들어와 relocate
+     * (ii) 포인터 기준으로 P2 로 전환된 뒤 crop rect 가 P2 위쪽 변(top = 0)에 들어와 relocate
      * 가 P2 로 귀속됨을 봉인한다.
      */
     @Test
-    fun `off-center crop image dragged across band relocates into crossed page by visible crop-window`() = runTest {
+    fun `off-center crop image dragged across band relocates into crossed page by visible crop rect`() = runTest {
         val image = imageAtCropped(
             left = 1_000_000, top = 10_000_000, right = 1_400_000, bottom = 10_400_000,
             crop = ImageCrop(left = 0.1f, top = 0.2f, right = 0.5f, bottom = 0.6f)
@@ -409,7 +409,7 @@ class ElementCrossPageRelocateTest : BaseTest() {
         val ctx = context(backgroundScope, document, useImage = true)
         ctx.controller.select(image.id)
 
-        // (i) 회전 pivot SSoT = 가시 crop-window 중심(bounds.center + offset), F 중심 아님.
+        // (i) 회전 pivot SSoT = crop rect 중심(bounds.center + offset), F 중심 아님.
         val visibleCenter = ctx.controller.rotationCenter()!!
         assertThat(visibleCenter.x).isEqualTo(1_200_000L)   // bounds.center.x + offset(0).
         assertThat(visibleCenter.y).isEqualTo(10_200_000L)  // bounds.center.y + offset(0).
@@ -436,7 +436,7 @@ class ElementCrossPageRelocateTest : BaseTest() {
         ctx.grab(element, document)
         frames.forEach { ctx.drag(document, it) }
 
-        // (ii) 포인터 기준 band 크로싱 → P2 재귀속 + 가시 crop-window 가 P2 안.
+        // (ii) 포인터 기준 band 크로싱 → P2 재귀속 + crop rect 가 P2 안.
         assertThat(ctx.rebaseCount).isEqualTo(1)
         assertThat(ctx.controller.ephemeralOwnerPageId.value).isEqualTo(page2.id)
         // ① 전환 프레임에서 새 page 안 — 전환 직후 가시 top 이 P2-local 0 (전환 전 위치 그대로면

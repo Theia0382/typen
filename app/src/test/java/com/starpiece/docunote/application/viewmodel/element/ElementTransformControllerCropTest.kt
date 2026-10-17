@@ -347,10 +347,10 @@ class ElementTransformControllerCropTest : BaseTest() {
         assertEquals("media/img-abc.png", ephemeral.body.raw)
         assertSame(image.body, ephemeral.body)
         assertEquals("image/png", ephemeral.mimeType)
-        // transform 선형부(rotation·scale) 보존 — δ baking 은 pivot(가시 crop-window 중심=bounds.center)
+        // transform 선형부(rotation·scale) 보존 — δ baking 은 pivot(crop rect 중심=bounds.center)
         // 이동분을 offset 에만 흡수하므로 선형부는 불변이어야 한다. 본 R1 가드는 crop 이 transform 선형부를
         // 떨구지 않음을 봉인한다(δ 값 정확성 자체는 세 제약 crop 가드가 담당). offset 은 δ baking 으로
-        // base 와 달라진다(비-항등 M·crop 창 중심 이동 → δ≠0).
+        // base 와 달라진다(비-항등 M·crop rect 중심 이동 → δ≠0).
         assertEquals(
             transform.copy(offsetX = 0L, offsetY = 0L),
             ephemeral.transform.copy(offsetX = 0L, offsetY = 0L)
@@ -406,13 +406,13 @@ class ElementTransformControllerCropTest : BaseTest() {
     }
 
     // ========================================
-    // findHandleAt pivot 강결합 — CROPPING·SELECTED 모두 bounds 중심 (가시 crop-window 중심, uniform)
+    // findHandleAt pivot 강결합 — CROPPING·SELECTED 모두 bounds 중심 (crop rect 중심, uniform)
     // ========================================
 
     @Test
     fun `findHandleAt — CROPPING crop 핸들 hit 은 bounds 중심 pivot 으로 판정 (마커==hit 정합)`() = runTest {
         // 비-항등(scale 2배) + off-center crop 이미지 [croppedScaledImage].
-        // bounds (0,0)-(200000,200000) = crop window, crop (0,0,0.2,0.2) → F=(0,0,1000000,1000000).
+        // bounds (0,0)-(200000,200000) = crop rect, crop (0,0,0.2,0.2) → F=(0,0,1000000,1000000).
         // bounds 중심 (100000,100000) ≠ F 중심 (500000,500000) — 두 pivot 이 상이해야 분기 판별 가능.
         // CROP_BOTTOM_RIGHT local corner = (200000,200000). bounds 중심·scale2 역변환이 corner 에 정확히
         // 사상하는 화면점: (point-100000)/2 + 100000 = 200000 → point = 300000.
@@ -435,7 +435,7 @@ class ElementTransformControllerCropTest : BaseTest() {
 
     @Test
     fun `findHandleAt — CROPPING 겹침은 최근접 판정 — 24 dp 반경 주입 시 첫 매치가 아닌 최근접 반환`() = runTest {
-        // croppedScaledImage: crop window(bounds)=(0,0)-(200000,200000), bounds 중심 pivot·scale2 역변환.
+        // croppedScaledImage: crop rect(bounds)=(0,0)-(200000,200000), bounds 중심 pivot·scale2 역변환.
         // 화면점 (300000,300000) → local (200000,200000) = crop 코너(BOTTOM_RIGHT local) 정합.
         // radius=137,160(24dp @ dpi 160, production 반경)으로 확대하면 반경 내 후보가 3개로 늘어난다:
         //   CROP_BOTTOM_RIGHT 거리 0 / CROP_MIDDLE_RIGHT 거리 100,000 / CROP_BOTTOM_CENTER 거리 100,000
@@ -457,7 +457,7 @@ class ElementTransformControllerCropTest : BaseTest() {
     @Test
     fun `findHandleAt — SELECTED resize 핸들 hit 은 committed bounds 중심 pivot 으로 판정 (uniform)`() = runTest {
         // 동일 fixture(cropped+scale2), SELECTED(CROPPING 아님) → resize 핸들 + committed 본체 렌더와
-        // 동일한 bounds 중심(가시 crop-window 중심) pivot(uniform). committed 렌더가 bounds 중심 pivot 을
+        // 동일한 bounds 중심(crop rect 중심) pivot(uniform). committed 렌더가 bounds 중심 pivot 을
         // 쓰므로 hit 도 bounds 중심이어야 마커·본체·hit 가 정합한다(가시 중심 cascade — crop 이미지 SELECTED
         // 도 bounds 중심).
         // BOTTOM_RIGHT bounds corner (200000,200000). bounds 중심 (100000,100000)·scale2 역변환이 corner 에
@@ -481,7 +481,7 @@ class ElementTransformControllerCropTest : BaseTest() {
     }
 
     // ========================================
-    // containsBody pivot 강결합 — CROPPING·SELECTED 모두 bounds 중심 (가시 crop-window 중심, uniform)
+    // containsBody pivot 강결합 — CROPPING·SELECTED 모두 bounds 중심 (crop rect 중심, uniform)
     // ========================================
 
     @Test
@@ -504,7 +504,7 @@ class ElementTransformControllerCropTest : BaseTest() {
 
     @Test
     fun `containsBody — SELECTED 도 bounds 중심 pivot (uniform, findHandleAt 와 동일 규약)`() = runTest {
-        // 동일 fixture — containsBody 는 mode 무관 bounds 중심(가시 crop-window 중심, uniform). SELECTED
+        // 동일 fixture — containsBody 는 mode 무관 bounds 중심(crop rect 중심, uniform). SELECTED
         // 에서도 CROPPING 과 동일 판별점으로 bounds 중심 판정임을 봉인(향후 containsBody 가 mode 로 분기
         // 하거나 F 중심으로 회귀하면 한 단언이 RED).
         val image = croppedScaledImage()
@@ -517,7 +517,7 @@ class ElementTransformControllerCropTest : BaseTest() {
     }
 
     // ========================================
-    // crop 창 — owner 페이지 변에서 멈춤
+    // crop rect — owner 페이지 변에서 멈춤
     // ========================================
 
     /**
@@ -667,9 +667,9 @@ class ElementTransformControllerCropTest : BaseTest() {
         )
 
     /**
-     * 비-항등(scale 2배) + off-center crop 이미지 — CROPPING·SELECTED 모두 bounds 중심(가시 crop-window
-     * 중심) pivot(uniform)임을 F 중심과 대조해 판별하는 fixture. crop window(bounds)=(0,0)-(200000,200000),
-     * crop=(0,0,0.2,0.2) → full-source frame F=(0,0,1000000,1000000). bounds 중심 (100000,100000) ≠
+     * 비-항등(scale 2배) + off-center crop 이미지 — CROPPING·SELECTED 모두 bounds 중심(crop rect
+     * 중심) pivot(uniform)임을 F 중심과 대조해 판별하는 fixture. crop rect(bounds)=(0,0)-(200000,200000),
+     * crop=(0,0,0.2,0.2) → source rect F=(0,0,1000000,1000000). bounds 중심 (100000,100000) ≠
      * F 중심 (500000,500000) 이라 bounds 중심 적용 여부를 화면점으로 판별할 수 있다.
      */
     private fun croppedScaledImage(): ImageElement =

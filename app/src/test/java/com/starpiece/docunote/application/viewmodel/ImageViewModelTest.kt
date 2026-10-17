@@ -395,7 +395,7 @@ class ImageViewModelTest : BaseTest() {
  */
  @Test
  fun `deselectImage — CROPPING 변경분 있으면 단일 ReplaceOverlay 커밋 선행`() = runTest {
- // Arrange — image 선택 후 crop 진입 + 핸들 drag 로 crop window 변경.
+ // Arrange — image 선택 후 crop 진입 + 핸들 drag 로 crop rect 변경.
  val image = imageElementAt(left = 0, top = 0, right = 1000, bottom = 1000)
  documentFlow.value = documentWithOverlays(listOf(image))
  imageViewModel.selectImage(image.id)

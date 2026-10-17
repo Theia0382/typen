@@ -90,7 +90,7 @@ class ElementRebuilderTest : BaseTest() {
 
     @Test
     fun `Shape rebuildResized — CROP_ 핸들은 도형 geometry 불변 (D5=A 격리)`() {
-        // crop 핸들은 이미지 crop 창 전용 — 도형 리사이즈에 적용되지 않아 geometry/bounds 불변.
+        // crop 핸들은 이미지 crop rect 전용 — 도형 리사이즈에 적용되지 않아 geometry/bounds 불변.
         val shape = squareShape()
 
         val cropped = shapeRebuilder.rebuildResized(shape, HandlePosition.CROP_TOP_LEFT, 100, 100)
@@ -354,12 +354,12 @@ class ElementRebuilderTest : BaseTest() {
     }
 
     // ========================================
-    // inverseTransformPoint — uniform bounds 중심 pivot (가시 crop-window 중심 / mode 무관)
+    // inverseTransformPoint — uniform bounds 중심 pivot (crop rect 중심 / mode 무관)
     // ========================================
 
     @Test
     fun `Image inverseTransformPoint — cropped 이미지는 bounds 중심 pivot (F 중심과 상이)`() {
-        // 비-항등 transform(scale 2배) + off-center crop → bounds 중심(가시 crop-window 중심) pivot 이
+        // 비-항등 transform(scale 2배) + off-center crop → bounds 중심(crop rect 중심) pivot 이
         // F 중심과 상이해야 어느 pivot 이 적용됐는지 화면점으로 판별할 수 있다(항등/정중앙 crop 은
         // 두 pivot 이 동일해 false-green).
         // bounds = (200,200)-(600,600), 중심 (400,400).
@@ -417,7 +417,7 @@ class ElementRebuilderTest : BaseTest() {
     @Test
     fun `rotationCenter — cropped 이미지는 bounds 중심 + offset (F 중심과 상이)`() {
         // off-center crop 으로 bounds 중심(400,400)이 F 중심(500,500)과 상이. transform.offset(30,-40)
-        // 가산 → 가시 중심 (430,360). crop 이미지의 회전 pivot 이 가시 crop-window 중심(bounds 중심)과
+        // 가산 → 가시 중심 (430,360). crop 이미지의 회전 pivot 이 crop rect 중심(bounds 중심)과
         // 정합함을 입증한다(F 중심 500,500 + offset = 530,460 이면 RED — false-green 차단).
         // bounds=(200,200,600,600) 중심(400,400). crop=(0.2,0.2,0.6,0.6) → F=(0,0,1000,1000) 중심(500,500).
         val image = testImage(

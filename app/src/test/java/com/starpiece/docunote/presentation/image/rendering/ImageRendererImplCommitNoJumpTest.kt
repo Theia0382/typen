@@ -31,21 +31,21 @@ import com.starpiece.docunote.TestBodies
 
 /**
  * 커밋 pivot 규약 실측 (AC2 제약3) — crop 편집 프리뷰([ImageRendererImpl.renderCropPreview])와
- * committed 본체([ImageRendererImpl.render])가 **가시 crop-window 중심(`bounds.center`)** 을 회전/스케일
+ * committed 본체([ImageRendererImpl.render])가 **crop rect 중심(`bounds.center`)** 을 회전/스케일
  * pivot 으로 씀을 실 [Matrix] 로 측정한다.
  *
  * # 근본 기하 (가시 중심 pivot + 커밋 무점프)
  *
- * 편집 프리뷰는 full-source frame `F` 에 전체 소스를 그리고 crop 창(bounds)만 보이며, committed 본체는
+ * 편집 프리뷰는 source rect `F` 에 전체 소스를 그리고 crop rect(bounds)만 보이며, committed 본체는
  * crop 부분영역(src=crop sub-rect)을 dst=bounds 에 그린다. 두 경로의 crop 영역 픽셀 배치(pre-transform)는
- * 동일(bounds ⊂ F)하므로 **유일한 차이는 transform pivot** 이다. 새 규약(가시 crop-window 중심 pivot)에서
- * 두 경로 모두 `pivot = bounds.center` 를 쓰므로 crop 창 코너가 **같은 화면 좌표**로 사상된다.
+ * 동일(bounds ⊂ F)하므로 **유일한 차이는 transform pivot** 이다. 새 규약(crop rect 중심 pivot)에서
+ * 두 경로 모두 `pivot = bounds.center` 를 쓰므로 crop rect 코너가 **같은 화면 좌표**로 사상된다.
  *
  * 커밋 무점프 공식 `jump = (I − M)·(P_preview − P_committed)` 는 두 경로가 **같은 pivot `bounds.center`**
  * 를 쓰면 pivot 차 = 0 이라 구조적으로 0 이다. 따라서 "preview 코너 == committed 코너" 는 동일 pivot 하
  * **구조적 항진**이며, 본 테스트에서는 두 렌더 경로가 pivot 기저를 서로 다르게 발산하는 회귀를 막는
  * **future-regression guard** 로 역할한다. **주 teeth 는 절대 pivot 리터럴**(committed / preview pivot ==
- * `bounds.center`)이며, 가시 crop-window 중심 pivot 규약을 봉인한다 — 구 규약인 full-source frame `F`
+ * `bounds.center`)이며, crop rect 중심 pivot 규약을 봉인한다 — 구 규약인 source rect `F`
  * 중심으로 회귀하면 이 절대 리터럴이 RED 로 검출한다.
  *
  * # oracle 원칙 (실 CTM 측정, replica·pivot any() 금지)
@@ -55,7 +55,7 @@ import com.starpiece.docunote.TestBodies
  *   **보편 합성 순서**(translate → rotate → scale)로 실 [android.graphics.Matrix] 를 구성한다. 테스트가
  *   아는 것은 합성 순서뿐이며 pivot 값은 production 이 산출한다(pivot `any()` / forward 산식 재유도 금지).
  * - **주 teeth**: 포착된 pivot(rotate/scale 의 (px,py)) == `bounds.center`(독립 손계산 리터럴 (48,64)).
- * - **future-regression guard**: crop 창(bounds) pixel 코너를 두 Matrix 로 [Matrix.mapPoints] 하여 화면
+ * - **future-regression guard**: crop rect(bounds) pixel 코너를 두 Matrix 로 [Matrix.mapPoints] 하여 화면
  *   좌표를 대조 — preview 코너 == committed 코너(두 경로 pivot-basis 발산 방어).
  *
  * # 픽스처 (비-항등 transform + off-center crop, false-green 차단)
@@ -92,20 +92,20 @@ class ImageRendererImplCommitNoJumpTest : BaseTest() {
     /** off-center crop (cw = ch = 0.4, 정중앙 아님). */
     private val crop = ImageCrop(left = 0.1f, top = 0.2f, right = 0.5f, bottom = 0.6f)
 
-    /** committed bounds (= crop window) — pixel (16, 32, 80, 96). */
+    /** committed bounds (= crop rect) — pixel (16, 32, 80, 96). */
     private val bounds = RectEMU(left = 91_440L, top = 182_880L, right = 457_200L, bottom = 548_640L)
 
     /** 비-항등 transform (scale≠1 + rot≠0). */
     private val transform = ElementTransform(rotation = 30f, scaleX = 1.3f, scaleY = 0.7f)
 
-    /** 독립 손계산 리터럴 — crop 창(bounds) pixel. */
+    /** 독립 손계산 리터럴 — crop rect(bounds) pixel. */
     private val boundsPixel = RectF(16f, 32f, 80f, 96f)
 
-    /** 독립 손계산 리터럴 — full-source frame F 중심(pixel). 구 규약 pivot / 양성대조. */
+    /** 독립 손계산 리터럴 — source rect F 중심(pixel). 구 규약 pivot / 양성대조. */
     private val fCenterPixelX = 80f
     private val fCenterPixelY = 80f
 
-    /** 독립 손계산 리터럴 — bounds 중심(pixel). **새 규약 pivot**(가시 crop-window 중심). */
+    /** 독립 손계산 리터럴 — bounds 중심(pixel). **새 규약 pivot**(crop rect 중심). */
     private val bCenterPixelX = 48f
     private val bCenterPixelY = 64f
 
@@ -183,7 +183,7 @@ class ImageRendererImplCommitNoJumpTest : BaseTest() {
         return cap
     }
 
-    /** crop 창(bounds) pixel 의 4 코너를 [m] 로 사상한 화면 좌표(8 float: x0,y0,x1,y1,...). */
+    /** crop rect(bounds) pixel 의 4 코너를 [m] 로 사상한 화면 좌표(8 float: x0,y0,x1,y1,...). */
     private fun mapCorners(m: Matrix): FloatArray {
         val pts = floatArrayOf(
             boundsPixel.left, boundsPixel.top,
@@ -203,7 +203,7 @@ class ImageRendererImplCommitNoJumpTest : BaseTest() {
     // ─────────────────────────────────────────────────────────────────────────
 
     @Test
-    fun `CNJ-1 — 프리뷰·committed pivot 은 bounds 중심(가시 crop-window 중심)이고 crop 창 코너가 동일`() {
+    fun `CNJ-1 — 프리뷰·committed pivot 은 bounds 중심(crop rect 중심)이고 crop rect 코너가 동일`() {
         val renderer = rendererWithBitmap(bitmap())
         val el = element()
 
@@ -221,13 +221,13 @@ class ImageRendererImplCommitNoJumpTest : BaseTest() {
         assertEquals(bCenterPixelX, committedCtm.scalePx!!, tol)
         assertEquals(bCenterPixelY, committedCtm.scalePy!!, tol)
 
-        // future-regression guard — 동일 pivot 하 crop 창 코너가 화면 좌표에서 동일(두 경로 pivot-basis
+        // future-regression guard — 동일 pivot 하 crop rect 코너가 화면 좌표에서 동일(두 경로 pivot-basis
         // 발산 방어). 동일 pivot 이면 구조적 항진이므로 주 teeth 아님.
         val previewPts = mapCorners(previewCtm.toMatrix())
         val committedPts = mapCorners(committedCtm.toMatrix())
         for (i in previewPts.indices) {
             assertEquals(
-                "crop 창 코너 index=$i 에서 프리뷰↔committed 화면 좌표 불일치(pivot-basis 발산)",
+                "crop rect 코너 index=$i 에서 프리뷰↔committed 화면 좌표 불일치(pivot-basis 발산)",
                 previewPts[i], committedPts[i], tol
             )
         }

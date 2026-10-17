@@ -34,15 +34,15 @@ import com.starpiece.docunote.TestBodies
  *
  * # 세 제약 (정적 단일 pivot 으로는 동시 불가 → pivot=`bounds.center` + 연속 δ baking)
  *
- * - **제약1 (본체 정지)**: crop 창 이동 프레임 사이에서 full-source 본체가 화면상 정지.
- * - **제약2 (가시 중심 회전)**: 회전이 가시 crop-window 중심(`bounds.center`)을 축으로 돈다.
+ * - **제약1 (본체 정지)**: crop rect 이동 프레임 사이에서 source 전체 본체가 화면상 정지.
+ * - **제약2 (가시 중심 회전)**: 회전이 crop rect 중심(`bounds.center`)을 축으로 돈다.
  * - **제약3 (커밋 무점프)**: committed 렌더 pivot 이 `bounds.center` 라 프리뷰(동일 pivot)와 무점프.
  *
  * # semantics
  *
- * crop 이미지 pivot 은 가시 crop-window 중심(`bounds.center`)으로 통일되어 있고, crop-window 중심 이동은
+ * crop 이미지 pivot 은 crop rect 중심(`bounds.center`)으로 통일되어 있고, crop rect 중심 이동은
  * δ=(M−I)·(B(t).center−B₀.center) 로 offset 에 연속 baking 되어 세 제약이 동시에 성립한다. 구 규약(pivot=
- * full-source frame `F` 중심)에서는 off-center crop 에서 `F.center ≠ bounds.center` 이므로 (제약2·3) 회전·
+ * source rect `F` 중심)에서는 off-center crop 에서 `F.center ≠ bounds.center` 이므로 (제약2·3) 회전·
  * 커밋 pivot 이 가시 중심이 아니고 (제약1) 은 F 중심 세션-불변에만 의존해 어긋난다.
  *
  * # oracle 원칙 (실 CTM, replica·pivot any() 금지)
@@ -68,14 +68,14 @@ class ImageCropRotateThreeConstraintGuardTest : BaseTest() {
     /** off-center crop — cw=ch=0.4, F.center ≠ bounds.center. */
     private val crop = ImageCrop(left = 0.1f, top = 0.2f, right = 0.5f, bottom = 0.6f)
 
-    /** committed bounds (= crop window) — pixel (16,32,80,96). */
+    /** committed bounds (= crop rect) — pixel (16,32,80,96). */
     private val bounds = RectEMU(left = 91_440L, top = 182_880L, right = 457_200L, bottom = 548_640L)
 
-    /** 독립 손계산 리터럴 — 가시 crop-window 중심(pixel). 목표 pivot. */
+    /** 독립 손계산 리터럴 — crop rect 중심(pixel). 목표 pivot. */
     private val bCenterPixelX = 48f
     private val bCenterPixelY = 64f
 
-    /** 독립 손계산 리터럴 — full-source frame F 중심(pixel). 구 규약(기각) pivot / off-center 대조. */
+    /** 독립 손계산 리터럴 — source rect F 중심(pixel). 구 규약(기각) pivot / off-center 대조. */
     private val fCenterPixelX = 80f
     private val fCenterPixelY = 80f
 
@@ -168,7 +168,7 @@ class ImageCropRotateThreeConstraintGuardTest : BaseTest() {
     // ─────────────────────────────────────────────────────────────────────────
 
     @Test
-    fun `제약3 — committed 렌더 pivot 은 가시 crop-window 중심(bounds_center)`() {
+    fun `제약3 — committed 렌더 pivot 은 crop rect 중심(bounds_center)`() {
         val ctm = captureCtm { c -> rendererWithBitmap().render(c, element(), mediaContext()) }
         assertEquals("committed rotate pivot X == bounds.center", bCenterPixelX, ctm.rotPx!!, tol)
         assertEquals("committed rotate pivot Y == bounds.center", bCenterPixelY, ctm.rotPy!!, tol)
@@ -183,7 +183,7 @@ class ImageCropRotateThreeConstraintGuardTest : BaseTest() {
     // ─────────────────────────────────────────────────────────────────────────
 
     @Test
-    fun `제약1 — crop 편집 프리뷰 pivot 은 가시 crop-window 중심(bounds_center)`() {
+    fun `제약1 — crop 편집 프리뷰 pivot 은 crop rect 중심(bounds_center)`() {
         val ctm = captureCtm { c -> rendererWithBitmap().renderCropPreview(c, element(), mediaContext(), cropChrome, CropPreviewInputs.handleChrome(), CropPreviewInputs.dim(), null) }
         assertEquals("preview rotate pivot X == bounds.center", bCenterPixelX, ctm.rotPx!!, tol)
         assertEquals("preview rotate pivot Y == bounds.center", bCenterPixelY, ctm.rotPy!!, tol)
@@ -214,7 +214,7 @@ class ImageCropRotateThreeConstraintGuardTest : BaseTest() {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // 제약1(본체 정지) — crop 창 이동 2 프레임의 프리뷰 본체(F) 화면 코너가 bounds.center 규약값 불변
+    // 제약1(본체 정지) — crop rect 이동 2 프레임의 프리뷰 본체(F) 화면 코너가 bounds.center 규약값 불변
     //   (δ baking 필요 → pre-fix RED). + no-δ 양성대조(δ 없으면 bounds.center pivot 이 프레임마다 drift).
     // ─────────────────────────────────────────────────────────────────────────
 
@@ -246,7 +246,7 @@ class ImageCropRotateThreeConstraintGuardTest : BaseTest() {
     }
 
     @Test
-    fun `제약1 — crop 창 이동 프레임의 프리뷰 본체가 bounds_center 규약(base 중심)으로 정지`() {
+    fun `제약1 — crop rect 이동 프레임의 프리뷰 본체가 bounds_center 규약(base 중심)으로 정지`() {
         // 프로덕션 rebuildCropped 로 두 이동 프레임 ephemeral 산출(δ baking 이 여기서 발생해야 함).
         val ephemeralB = imageRebuilder.rebuildCropped(frameABase, frameBBounds, frameBCrop)
         val ephemeralC = imageRebuilder.rebuildCropped(frameABase, frameCBounds, frameCCrop)
