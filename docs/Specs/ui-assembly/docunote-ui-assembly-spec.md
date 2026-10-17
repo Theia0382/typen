@@ -34,23 +34,23 @@
 
 ### 1.1 목적 [계약]
 
-사용자가 보는 화면을 조립한다. 앱 셸은 플랫폼 진입(런처 실행 · 다른 앱의 문서 열기)을 받아 Library 와 Editor 두 화면 사이의 이동을 운영하고, Editor 화면 조립은 문서를 로드해 편집 세션을 세운 뒤 캔버스 · 툴바 · 페이지 패널 · IME 통로 · 표면(메뉴 · 대화상자 · Snackbar)을 한 화면으로 결선한다.
+사용자가 보는 화면을 조립한다. 앱 셸은 플랫폼 진입(런처 실행 · 다른 앱의 문서 열기)을 받아 Library · Editor · 오픈소스 라이선스 세 화면 사이의 이동을 운영하고, Editor 화면 조립은 문서를 로드해 편집 세션을 세운 뒤 캔버스 · 툴바 · 페이지 패널 · IME 통로 · 표면(메뉴 · 대화상자 · Snackbar)을 한 화면으로 결선한다.
 
-이 모듈은 편집 명령 · 뷰포트 변환 · 좌표 환산 · IME 판정의 권위를 소유하지 않는다 — 편집 세션 문서의 변이는 명령 dispatch 로, 뷰포트는 정변환 권위로, 입력 좌표 해석은 역변환 권위로 보낸다(§3). 본 문서가 규정하는 것은 합성 구조 · 상태 소유 · 명령 경로 · 결선이며, 각 화면의 행동 계약은 그 기능의 Spec 이 소유한다([ADR-0148](/Decisions/ADR-0148-UI조립Spec단일2부구성과화면행동계약의기능Spec귀속)).
+이 모듈은 편집 명령 · 뷰포트 변환 · 좌표 환산 · IME 판정의 권위를 소유하지 않는다 — 편집 세션 문서의 변이는 명령 dispatch 로, 뷰포트는 정변환 권위로, 입력 좌표 해석은 역변환 권위로 보낸다(§3). 본 문서가 규정하는 것은 합성 구조 · 상태 소유 · 명령 경로 · 결선이며, 각 화면의 행동 계약은 그 기능의 Spec 이 소유한다([ADR-0148](/Decisions/ADR-0148-UI조립Spec단일2부구성과화면행동계약의기능Spec귀속)) — 기능 모듈이 없는 앱 셸 화면(오픈소스 라이선스)의 행동 계약만 본 문서가 소유한다(§1.2 · §5.4).
 
 | 부 | 절 | 대상 |
 |---|---|---|
 | 공통 | §0~§3 · §19~§21 | 경계 · 공개 인터페이스 · 핵심 규칙 · 용어 · 관련 ADR · 코드 위치 |
-| 앱 셸 부 | §4~§8 | 앱 진입점 · 라우트와 백 스택 · 외부 열기 · 테마 · 표시 서식 유틸 |
+| 앱 셸 부 | §4~§8 | 앱 진입점 · 라우트와 백 스택(오픈소스 라이선스 화면 포함) · 외부 열기 · 테마 · 표시 서식 유틸 |
 | Editor 화면 부 | §9~§18 | 편집 진입 호스트 · 컴포지션 트리와 3단 레이아웃 · 상태 소유 · 명령 경로 · IME 배치 · 콘텐츠 캔버스 레이어 스택 · 뷰포트 변환 소비 · 좌표 환산 소비 · 툴바 호스팅 · 표면 목록 |
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/navigation/AppNavHost.kt:AppNavHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreen.kt:EditorScreen`
 
 ### 1.2 경계와 범위 밖 [계약]
 
-**본 문서가 소유하는 것**: 앱 셸의 계약(§4~§8 — 단일 Activity 구성, 합성 루트, 라우트와 이동 규칙, 외부 열기 결선, 테마, 표시 서식 유틸)과 Editor 화면의 조립(§9~§18 — 어느 Composable 이 어느 상태를 보유하는가, 사용자 입력이 어느 경로로 명령에 도달하는가, 레이어와 표면이 어떤 순서 · 조건으로 붙는가).
+**본 문서가 소유하는 것**: 앱 셸의 계약(§4~§8 — 단일 Activity 구성, 합성 루트, 라우트와 이동 규칙, 오픈소스 라이선스 화면, 외부 열기 결선, 테마, 표시 서식 유틸)과 Editor 화면의 조립(§9~§18 — 어느 Composable 이 어느 상태를 보유하는가, 사용자 입력이 어느 경로로 명령에 도달하는가, 레이어와 표면이 어떤 순서 · 조건으로 붙는가).
 
-**화면의 행동 계약은 기능 Spec 이 소유한다.** 본 문서는 조립만 규정하고 아래 정본으로 위임한다.
+**화면의 행동 계약은 기능 Spec 이 소유한다.** 본 문서는 조립만 규정하고 아래 정본으로 위임한다. 예외는 기능 모듈이 없는 앱 셸 화면이다 — 오픈소스 라이선스 화면은 이 모듈 패키지의 코드이고 그 화면이 쓰는 기능 모듈이 없으므로, 행동 계약도 본 문서 §5.4 가 소유한다.
 
 | 대상 | 정본 |
 |---|---|
@@ -75,7 +75,7 @@
 | 앱 기본 페이지 배열 축의 영속과 보유자 | [사용자 설정 Spec](/Specs/preferences/docunote-preferences-spec) §6.4 |
 | 문서별 페이지 배열 축의 영속과 보유자 | [Library Spec](/Specs/library/docunote-library-spec) §16 |
 | 포인터 입력 판정과 엔진-어댑터 경계 계약 | [Gesture Spec](/Specs/gesture/docunote-gesture-spec) |
-| Library 화면의 행동 계약(그리드 · 정렬 · 카드 메뉴 · 대화상자 · 문서 선택기 결선 · 빈 상태) | [Library Spec](/Specs/library/docunote-library-spec) §11 |
+| Library 화면의 행동 계약(그리드 · 정렬 · 카드 메뉴 · 앱 바 더보기 메뉴 · 대화상자 · 문서 선택기 결선 · 빈 상태) | [Library Spec](/Specs/library/docunote-library-spec) §11 |
 | PDF 출력 | [Export Spec](/Specs/export/docunote-export-spec) |
 | 외부 문서 Import 의 수용 / 거부 판정 | [Overview](/Overview) §5.2 (import 판정 권위 행) |
 
@@ -181,11 +181,12 @@ sequenceDiagram
 | API | 계약 요약 | 코드 대응 |
 |---|---|---|
 | `MainActivity` | 앱의 유일한 Activity — 런처 진입과 문서 열기 intent 를 받는다(§4 · §6) | `app/src/main/java/com/starpiece/docunote/presentation/view/MainActivity.kt:MainActivity` |
-| `AppNavHost(navController, modifier)` | 앱 전역 내비게이션 호스트 — Library 와 Editor 두 destination 을 두고, 외부 열기 대기열을 관찰해 등재된 항목의 Editor 를 Library 위로 교체해 연다(§5 · §6). 대기열은 Koin 에서 얻는다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/navigation/AppNavHost.kt:AppNavHost` |
+| `AppNavHost(navController, modifier)` | 앱 전역 내비게이션 호스트 — Library · Editor · 오픈소스 라이선스 세 destination 을 두고, 외부 열기 대기열을 관찰해 등재된 항목의 Editor 를 Library 위로 교체해 연다(§5 · §6). 대기열은 Koin 에서 얻는다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/navigation/AppNavHost.kt:AppNavHost` |
 | 이동 가드 `rememberResumedOnly` · 외부 열기 스택 규칙 `openEditorReplacingStack` | 이동 입력을 그 destination 이 RESUMED 일 때만 실행하는 람다(§5.3) · Library 위로 교체해 Editor 를 여는 이동(§5.2, [ADR-0242](/Decisions/ADR-0242-외부열기성공은Library위로교체해Editor를연다)) | `app/src/main/java/com/starpiece/docunote/presentation/compose/navigation/NavigationGuards.kt:rememberResumedOnly` · `app/src/main/java/com/starpiece/docunote/presentation/compose/navigation/NavigationGuards.kt:openEditorReplacingStack` |
 | 외부 열기 대기열 `ExternalOpenRequests` | 외부 열기로 등재된 항목 id 의 앱 수명 순서 대기열 — 넣기 `offer` · 연 그 id 하나 꺼내기 `consumed`(§6.3) | `app/src/main/java/com/starpiece/docunote/presentation/compose/navigation/ExternalOpenRequests.kt:ExternalOpenRequests` |
-| `AppRoutes` | 라우트 상수 `LIBRARY` · `EDITOR_PATTERN` · 인자 키 `EDITOR_ARG_ITEM_ID` 와 Editor 라우트 빌더 `editor(itemId)`(§5.1) | `app/src/main/java/com/starpiece/docunote/presentation/compose/navigation/AppRoutes.kt:AppRoutes` |
+| `AppRoutes` | 라우트 상수 `LIBRARY` · `EDITOR_PATTERN` · `LICENSES` · 인자 키 `EDITOR_ARG_ITEM_ID` 와 Editor 라우트 빌더 `editor(itemId)`(§5.1) | `app/src/main/java/com/starpiece/docunote/presentation/compose/navigation/AppRoutes.kt:AppRoutes` |
 | `EditorScreenHost(itemId, onNavigateUp, modifier)` | Editor destination 의 진입 호스트 — 항목 id 로 문서를 로드하고 편집 세션을 조립한다(§9). 호스팅하는 자리는 `LocalTextClipboardHost` 를 provide 해야 한다(UI-INV6) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorScreenHost` |
+| `OpenSourceLicensesScreen(onNavigateUp, modifier)` | 오픈소스 라이선스 destination 의 화면 — 번들 서드파티 고지 자산의 전문을 보인다(§5.4) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/licenses/OpenSourceLicensesScreen.kt:OpenSourceLicensesScreen` |
 | `TextClipboardHost` · `LocalTextClipboardHost` | 텍스트 클립보드 다섯 동작(잘라내기 · 복사 · 붙여넣기 · 삭제 · 붙여넣기 가능 여부)의 seam — 편집 화면은 이 계약만 알고 구현은 호스팅하는 자리가 provide 한다. 기본값은 즉시 실패(§4.5) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/TextClipboardHost.kt:TextClipboardHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/TextClipboardHost.kt:LocalTextClipboardHost` |
 | `LocalUptimeClock` | 포인터 이벤트와 같은 시각축의 "지금" 을 읽는 시계 seam — 기본값은 시스템 uptime 시계이고, Compose 테스트 하네스가 가상 시계로 덮는다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/UptimeClock.kt:LocalUptimeClock` |
 | `DocunoteTheme(darkTheme, dynamicColor, content)` | 앱의 Material 테마 — 색 체계 · chrome 타이포그래피 · 모양(§7) | `app/src/main/java/com/starpiece/docunote/presentation/compose/theme/Theme.kt:DocunoteTheme` |
@@ -244,7 +245,7 @@ sequenceDiagram
 | UI-INV7 | **composition 범위 코루틴이 메인이 아닌 스레드에서 끝나는 작업을 기다리면, 그 결과는 메인 스레드에서 상태에 반영한다.** composition 범위 코루틴은 상태 생산 효과 · 효과 · 화면 코루틴 스코프에서 시작한 코루틴이다. 메인이 아닌 스레드에서 끝나는 작업에는 화면이 직접 연 IO 구간뿐 아니라, 안에서 스레드를 바꾸는 포트 호출(저장소 · 출력 포트 · 썸네일 확보)도 든다. 결과를 받는 코드 형태는 공용 함수 `withMainResume` 하나다 — 그 블록 안에서 기다리고 블록 뒤에서 반영한다. 메인이 아닌 스레드에서 값을 내는 흐름은 수집 문맥을 메인으로 두고 모은다 — 수명 인지 수집도 수집 블록은 호출자 문맥에서 돌므로 같은 규칙을 따른다. 재개 스레드는 그 코루틴 문맥의 디스패처가 정하므로, 이 규칙은 문맥의 디스패처와 무관하게 코드로 성립시킨다([ADR-0194](/Decisions/ADR-0194-composition범위코루틴결과의메인스레드반영규약)) | `app/src/main/java/com/starpiece/docunote/presentation/compose/util/MainResume.kt:withMainResume` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorScreenHost` · `app/src/test/java/com/starpiece/docunote/presentation/compose/CompositionMainResumeSourceGateTest.kt` |
 | UI-INV8 | **Editor 진입이 연 문서는 설치되거나 정확히 한 번 닫힌다.** 연 문서(문서와 본문 저장소의 보유)는 편집 콘텐츠가 설치하면 ViewModel 이 쥐고(ViewModel 정리 때 닫는다), 설치 no-op(재생성)이면 편집 콘텐츠가 닫는다. 그 밖에는 호스트가 닫는다 — 복구 문서를 처분하면 쓰이지 않는 디스크 문서를 바로, 결과가 바뀌거나 호스트가 사라지면(복구 제안 중 이탈 등) 처분되지 않은 열기를, 열기가 끝난 뒤 메인 복귀 전에 취소돼 결과가 버려지면 그 자리에서. 호스트는 열기마다 처분(설치 · 닫기)을 기록해 두 번 닫지 않는다 — 열린 3.0 컨테이너 핸들을 남기지 않는다([Storage Spec](/Specs/storage/docunote-storage-spec) §13) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorScreenHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorContent` · `app/src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorOpenedDocumentReleaseTest.kt` · `app/src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorEntryBodyVerificationTest.kt` |
 | UI-INV9 | **프레임 단위로 바뀌는 상태는 그리는 단계에서 읽고, 상위 Composable 은 그 상태의 전이 값만 구독한다.** 프레임 단위 상태는 펜 획 점 · 지우개 커서 · 선택 element 의 조작 중 값 · 도형 그리기 미리보기 · 이미지 배치 고스트 · 뷰포트 변환(pan · pinch)이다. 그리는 레이어는 그 값을 provider 로 받아 그리기 단계에서 읽는다 — 값이 바뀌면 재구성 없이 그 노드만 다시 그린다. 편집 화면 루트 · 본문(`EditorScreenBody`) · 콘텐츠 캔버스 본문 · 콘텐츠 레이어 본문(`EditorContentLayers`)은 원값을 읽지 않고, 한 번 수집한 State 에서 필요한 전이 값(선택 id · 패널 스타일 · owner 페이지 · 가시 페이지 목록 · 현재 페이지)만 파생 상태로 구독한다 — 파생 값이 같으면(구조 동등) 무효화하지 않는다. 뷰포트 변환은 composition 밖에서 읽는다 — 배율 · 이동 · pivot 은 변환 노드 layout 블록의 배치 단계(명시 layer 에 쓴다), padded 치수와 content origin 배치는 layout 블록(배율과 무관한 값이라 pinch 에도 다시 돌지 않는다), 메뉴 anchor 는 메뉴가 열려 있는 동안 메뉴 host(캔버스 본문과 다른 재구성 스코프)가 읽는다. 산출 함수와 keystone 계약(가역 변환 · center-pivot · 노드 예산)은 그대로다. 예외: 이미지 crop 드래그 중에는 패널 이미지 스타일(편집의 builder base — crop 포함)이 프레임마다 바뀌어 패널을 읽는 스코프가 다시 구성된다. 근거: [ADR-0246](/Decisions/ADR-0246-편집화면의프레임단위상태는그리는단계에서읽고뷰포트변환은composition밖에서읽는다) · [ADR-0248](/Decisions/ADR-0248-편집화면뷰포트변환은명시GraphicsLayer속성으로배치단계에서반영한다) · [ADR-0250](/Decisions/ADR-0250-편집화면변환노드의여백은viewport를최소배율로나눈값으로배율과무관하게둔다) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreen.kt:EditorScreen` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorContentLayers.kt:EditorContentLayers` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:SelectedElementContextMenuHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:TextContextMenuHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ShapeLayer.kt:ShapeLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImageLayer.kt:ImageLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImagePlacementGhostLayer.kt:ImagePlacementGhostLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImagePlacementDimLayer.kt:ImagePlacementDimLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/InkPreviewLayer.kt:InkPreviewLayer` · `app/src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorElementRecompositionScopeGuardTest.kt` · `app/src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorViewportRecompositionScopeGuardTest.kt` |
-| UI-INV10 | **이동 입력은 그 입력을 낸 destination 이 RESUMED 일 때만 실행한다.** Library 카드 선택 · 새 문서 · Editor 의 위로 이동(앱 바 · 불러오기 실패 대화상자 닫기 · 복구 거절)은 이동 가드 `rememberResumedOnly` 를 지난다. 이동이 시작되면 나가는 항목은 전환 동안 탭을 받는 채 합성돼 있지만 RESUMED 아래로 내려가고, 들어오는 항목은 진입 전환이 끝나야 RESUMED 가 되므로 같은 이동 입력의 연타는 첫 입력만 실행된다. 시간 상수를 쓰지 않는다. 사용자 입력이 아닌 단일 사건(상태 보유자의 생성 완료 이동 · 외부 열기 대기열 소비)은 가드를 지나지 않는다(§5.3) | `app/src/main/java/com/starpiece/docunote/presentation/compose/navigation/NavigationGuards.kt:rememberResumedOnly` · `app/src/main/java/com/starpiece/docunote/presentation/compose/navigation/AppNavHost.kt:AppNavHost` · `app/src/test/java/com/starpiece/docunote/presentation/compose/navigation/NavigationGuardsTest.kt` |
+| UI-INV10 | **이동 입력은 그 입력을 낸 destination 이 RESUMED 일 때만 실행한다.** Library 카드 선택 · 새 문서 · 라이선스 진입(앱 바 더보기 메뉴) · Editor 의 위로 이동(앱 바 · 불러오기 실패 대화상자 닫기 · 복구 거절) · 라이선스 화면의 위로 이동은 이동 가드 `rememberResumedOnly` 를 지난다. 이동이 시작되면 나가는 항목은 전환 동안 탭을 받는 채 합성돼 있지만 RESUMED 아래로 내려가고, 들어오는 항목은 진입 전환이 끝나야 RESUMED 가 되므로 같은 이동 입력의 연타는 첫 입력만 실행된다. 시간 상수를 쓰지 않는다. 사용자 입력이 아닌 단일 사건(상태 보유자의 생성 완료 이동 · 외부 열기 대기열 소비)은 가드를 지나지 않는다(§5.3) | `app/src/main/java/com/starpiece/docunote/presentation/compose/navigation/NavigationGuards.kt:rememberResumedOnly` · `app/src/main/java/com/starpiece/docunote/presentation/compose/navigation/AppNavHost.kt:AppNavHost` · `app/src/test/java/com/starpiece/docunote/presentation/compose/navigation/NavigationGuardsTest.kt` |
 | UI-INV11 | **캡처한 외부 열기 intent 는 하나도 버리지 않고, 등재된 항목은 Library 위로 교체해 연다.** 캡처하는 즉시 가져오기를 앱 수명에서 시작하고, 같은 블록이 등재된 항목 id 를 앱 수명 대기열 끝에 넣는다. 내비게이션 호스트는 대기열 머리를 Library 위로 교체해 열고(결과 백 스택 `[library, editor(id)]`) 연 그 id 하나만 꺼낸다. 앱은 task 하나에서 외부 열기를 받는다(매니페스트 `singleTask`)(§6, [ADR-0242](/Decisions/ADR-0242-외부열기성공은Library위로교체해Editor를연다) · [ADR-0245](/Decisions/ADR-0245-외부열기를받는Activity는앱의단일task에둔다)) | `app/src/main/java/com/starpiece/docunote/presentation/view/MainActivity.kt:submitExternalOpen` · `app/src/main/java/com/starpiece/docunote/presentation/compose/navigation/ExternalOpenRequests.kt:ExternalOpenRequests` · `app/src/main/java/com/starpiece/docunote/presentation/compose/navigation/NavigationGuards.kt:openEditorReplacingStack` · `app/src/main/AndroidManifest.xml` |
 | UI-INV12 | **사용자가 확인한 문서 연산은 앱 수명에서 끝까지 가고, 결과는 앱 수준 알림으로 뜬다.** Library 의 생성 · 이름 변경 · 삭제 · 가져오기 · 두 내보내기, 외부 열기 가져오기, Editor 의 PDF 내보내기는 앱 수명 실행기에서 돌아 연산을 시작한 화면이 사라져도 결과가 같다. 결과 알림은 실행기 블록 안에서 알림 포트로 내고, 알림 구현이 지금 보이는 화면 위에 Toast 로 띄운다. 취소는 실패로 알리지 않는다. 앱 프로세스가 끝나면(최근 앱 화면에서 task 를 지우는 등) 진행 중인 연산도 결과 알림 없이 함께 끝난다 — 막지 않는 한계다. Library 저장소의 본문 · 인덱스 쓰기는 원자 쓰기라 반쯤 쓴 라이브러리 파일이 남지 않지만, 내보내기 대상(사용자가 고른 외부 위치)은 실패 처분이 돌지 못해 빈 채 또는 일부만 쓰인 채 남을 수 있다([ADR-0241](/Decisions/ADR-0241-사용자가확인한문서연산은앱수명에서완주하고결과는앱수준알림으로뜬다)) | `app/src/main/java/com/starpiece/docunote/application/operation/CompletingOperations.kt:CompletingOperations` · `app/src/main/java/com/starpiece/docunote/presentation/saf/SafDocumentTransfers.kt:SafDocumentTransfers` · `app/src/main/java/com/starpiece/docunote/application/library/LibraryViewModel.kt:LibraryViewModel` · `app/src/main/java/com/starpiece/docunote/presentation/notice/ToastUserNotifier.kt:ToastUserNotifier` |
 
@@ -355,10 +356,11 @@ Editor 화면의 클립보드 동작(잘라내기 · 복사 · 붙여넣기 · �
 |---|---|---|---|
 | `library` (시작 destination) | — | Library 화면 | [Library Spec](/Specs/library/docunote-library-spec) §11 |
 | `editor/{itemId}` | `itemId` — 문자열, Library 항목 id | 편집 진입 호스트(§9) | [Editor Spec](/Specs/editor/docunote-editor-spec) 의 화면 계약 절 + 본 문서 Editor 화면 부 |
+| `licenses` | — | 오픈소스 라이선스 화면 | 본 문서 §5.4 |
 
 `itemId` 는 언제나 존재하는 Library 항목의 id 이고 센티널 값을 쓰지 않는다 — 새 문서는 Library 저장소가 항목을 만든 뒤, 외부 열기는 Import 가 항목을 등재한 뒤에 그 id 로 이동한다(두 경로 모두 저장소가 UUID 를 발급한다). Editor 라우트 문자열은 빌더 `AppRoutes.editor(itemId)` 로만 만든다. 인자가 없으면 destination 이 즉시 실패한다. destination 에는 전환 애니메이션을 지정하지 않아 Compose Navigation 의 기본 전환이 적용된다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/navigation/AppRoutes.kt:EDITOR_PATTERN` · `app/src/main/java/com/starpiece/docunote/presentation/compose/navigation/AppRoutes.kt:editor` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/library/LibraryScreen.kt:LibraryScreen`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/navigation/AppRoutes.kt:EDITOR_PATTERN` · `app/src/main/java/com/starpiece/docunote/presentation/compose/navigation/AppRoutes.kt:LICENSES` · `app/src/main/java/com/starpiece/docunote/presentation/compose/navigation/AppRoutes.kt:editor` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/library/LibraryScreen.kt:LibraryScreen`
 
 ### 5.2 이동 규칙 [계약]
 
@@ -366,8 +368,10 @@ Editor 화면의 클립보드 동작(잘라내기 · 복사 · 붙여넣기 · �
 |---|---|---|
 | Library 카드 선택 | `editor/{id}` push — 이동 가드를 지난다(§5.3). 새 문서를 만드는 중이면 받지 않는다 | `[library, editor(id)]` |
 | Library 새 문서 | 상태 보유자가 항목 생성을 마치면 그 사건으로 `editor/{새 id}` push — 생성 완료 이동은 가드를 지나지 않는다 | `[library, editor(새 id)]` |
-| 외부 열기 성공 | Library 까지 pop 한 뒤 `editor/{새 id}` push(§6.3, [ADR-0242](/Decisions/ADR-0242-외부열기성공은Library위로교체해Editor를연다)) | 언제나 `[library, editor(새 id)]` — 보던 Editor 는 백 스택에서 빠지고 그 편집은 화면 이탈 저장이 반영한다 |
+| Library 앱 바 더보기 → "오픈소스 라이선스" | `licenses` push — 이동 가드를 지난다(§5.3). 새 문서를 만드는 중이면 받지 않는다([Library Spec](/Specs/library/docunote-library-spec) §11.4) | `[library, licenses]` |
+| 외부 열기 성공 | Library 까지 pop 한 뒤 `editor/{새 id}` push(§6.3, [ADR-0242](/Decisions/ADR-0242-외부열기성공은Library위로교체해Editor를연다)) | 언제나 `[library, editor(새 id)]` — 보던 Editor 나 라이선스 화면은 백 스택에서 빠지고, Editor 의 편집은 화면 이탈 저장이 반영한다 |
 | Editor 의 위로 이동 | 현재 항목 pop — 이동 가드를 지난다 | 직전 항목 |
+| 라이선스 화면의 위로 이동 | 현재 항목 pop — 이동 가드를 지난다 | `[library]` |
 | 시스템 back | §4.4 | — |
 
 Editor 의 편집 ViewModel 은 그 백 스택 항목이 보유한다 — pop 되기 전까지 항목마다 문서 · Undo 이력 등 편집 세션 상태가 살아 있다(§9). 외부 열기는 Library 위로 교체하므로 Editor 항목이 쌓이지 않는다.
@@ -378,13 +382,27 @@ Editor 의 편집 ViewModel 은 그 백 스택 항목이 보유한다 — pop �
 
 사용자 입력으로 일어나는 이동은 그 입력을 낸 destination 이 RESUMED 일 때만 실행한다(UI-INV10). 이동 가드 `rememberResumedOnly` 는 그 composition 의 수명주기 소유자(NavHost 안에서는 백 스택 항목)를 읽어, 람다를 부를 때 RESUMED 이상이면 이동을 실행하고 아니면 버린다.
 
-- 이동이 시작되면 나가는 항목은 기본 전환(약 700ms 의 fade) 동안 합성된 채 탭을 받지만 수명주기는 RESUMED 아래로 내려간다. 들어오는 항목은 진입 전환이 끝나야 RESUMED 가 된다. 그래서 카드 · 새 문서 · Editor 의 위로 이동을 연타해도 첫 입력만 실행된다 — 같은 Editor 가 두 번 쌓이거나 시작 destination 까지 꺼내지 않는다.
-- 가드를 지나는 자리: Library 카드 선택, 새 문서 버튼, Editor 의 `onNavigateUp` 한 파라미터(앱 바 위로 이동 · 불러오기 실패 대화상자 닫기 · 복구 거절이 모두 이것을 부른다).
+- 이동이 시작되면 나가는 항목은 기본 전환(약 700ms 의 fade) 동안 합성된 채 탭을 받지만 수명주기는 RESUMED 아래로 내려간다. 들어오는 항목은 진입 전환이 끝나야 RESUMED 가 된다. 그래서 카드 · 새 문서 · 라이선스 진입 · 위로 이동을 연타해도 첫 입력만 실행된다 — 같은 Editor 가 두 번 쌓이거나 시작 destination 까지 꺼내지 않는다.
+- 가드를 지나는 자리: Library 카드 선택, 새 문서 버튼, Library 앱 바 더보기 메뉴의 라이선스 진입, Editor 의 `onNavigateUp` 한 파라미터(앱 바 위로 이동 · 불러오기 실패 대화상자 닫기 · 복구 거절이 모두 이것을 부른다), 라이선스 화면의 `onNavigateUp`(앱 바 뒤로가기).
 - 새 문서는 두 창을 따로 막는다 — 생성 진행 중의 연타는 상태 보유자의 생성 진행 중 상태가([Library Spec](/Specs/library/docunote-library-spec) §11.4), 생성이 끝나 이동이 시작된 뒤의 연타는 이 가드가 막는다.
+- 라이선스 진입은 생성 진행 중에는 받지 않는다([Library Spec](/Specs/library/docunote-library-spec) §11.4) — 생성 완료 이동이 라이선스 화면 위에 Editor 를 쌓지 않게. 라이선스 진입 이동이 먼저 시작된 뒤의 새 문서 탭은 이 가드가 버린다.
 - 가드를 지나지 않는 이동: 상태 보유자의 생성 완료 사건, 외부 열기 대기열 소비. 사용자 입력이 아닌 단일 사건이라 연타가 없고, 가드를 지나면 사건이 수명주기가 내려간 순간에 와서 버려진다.
 - Editor 항목은 진입 전환이 끝나기 전에는 RESUMED 가 아니므로, 진입 직후 그 사이의 위로 이동 입력은 버려진다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/navigation/NavigationGuards.kt:rememberResumedOnly` · `app/src/main/java/com/starpiece/docunote/presentation/compose/navigation/AppNavHost.kt:AppNavHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/library/LibraryScreen.kt:LibraryScreen` · `app/src/test/java/com/starpiece/docunote/presentation/compose/navigation/NavigationGuardsTest.kt`
+
+### 5.4 오픈소스 라이선스 화면 [계약]
+
+`licenses` destination 의 행동 계약이다. 이 화면은 기능 모듈 없이 앱 셸에 속하므로 행동 계약도 본 문서가 소유한다(§1.2). 고지의 정본과 범위는 [ADR-0275](/Decisions/ADR-0275-번들서드파티고지의정본은APK자산LICENSEtxt하나이고앱화면은그전문을보인다)다.
+
+- **진입** — Library 앱 바 맨 오른쪽 더보기 메뉴의 항목 "오픈소스 라이선스"([Library Spec](/Specs/library/docunote-library-spec) §11.1 · §11.4). 이동 규칙은 §5.2 · §5.3.
+- **앱 바** — 제목 "오픈소스 라이선스", 왼쪽 뒤로가기 아이콘(설명 "뒤로가기") — 누르면 `onNavigateUp`(이동 가드를 지난 pop). 시스템 back 은 내비게이션 호스트의 pop 이다(§4.4 4순위).
+- **본문 원천** — 앱 자산 `LICENSE.txt` 하나(번들 서드파티 고지의 정본 — 폰트 · 아이콘 · 런타임 라이브러리의 저작권 고지와 라이선스 전문). 화면은 고지 문면을 코드에 갖지 않는다. 자산 경로는 상수 `LicenseNotice.ASSET_PATH` 하나다.
+- **읽기** — 화면이 합성될 때 자산을 메인이 아닌 스레드(IO)에서 UTF-8 로 읽고, 결과를 메인에서 상태에 반영한다(UI-INV7). 상태는 읽는 중 · 읽음 · 실패 셋이며 화면 수명이다(destination 이 pop 되면 버려지고 다시 들어오면 다시 읽는다).
+- **표시** — 읽는 중: 가운데 진행 표시. 읽음: 전문을 세로 스크롤로(좌우 24 dp · 위아래 16 dp 여백, 텍스트 선택 · 복사 가능). 글꼴은 chrome 타이포그래피 `bodyMedium` 이다(§7.2 — 고정폭을 조립하지 않는다). 실패: 가운데 "라이선스 정보를 불러오지 못했습니다". 자산을 열거나 읽는 입출력 실패만 실패로 바꾸고 취소는 전파한다.
+- **스크롤 위치** — 화면 수명이라 다시 들어오면 맨 위에서 시작한다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/licenses/OpenSourceLicensesScreen.kt:OpenSourceLicensesScreen` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/licenses/OpenSourceLicensesScreen.kt:OpenSourceLicensesContent` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/licenses/LicenseNotice.kt:LicenseNotice` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/licenses/LicenseNotice.kt:LicenseNoticeState` · `app/src/test/java/com/starpiece/docunote/presentation/compose/screens/licenses/OpenSourceLicensesScreenTest.kt` · `app/src/test/java/com/starpiece/docunote/presentation/compose/navigation/AppNavHostLicensesRouteTest.kt`
 
 ---
 
@@ -1275,6 +1293,7 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | [ADR-0257](/Decisions/ADR-0257-편집화면뷰포트writer는중재기하나가코드에적힌순서로처리한다) | 편집 화면 뷰포트 writer 는 중재기 하나가 코드에 적힌 순서로 처리한다 | §15 의 변환 보유자 · §15.2 writer 처리 순서 · §15.3 래치 소유, §11.1 중재기 · 문서별 뷰포트 상태 |
 | [ADR-0269](/Decisions/ADR-0269-이미지삽입원본크기는기기와무관한고정96dpi로환산한다) | 이미지 삽입 원본 크기는 기기와 무관한 고정 96 dpi 로 환산한다 | §16.3 이미지 삽입 경로가 화면 dpi 를 쓰지 않고 이미지 ViewModel 이 dpi 를 받지 않는 근거, §10.1 편집 세션 부품 조립의 ViewModel 인자 |
 | [ADR-0272](/Decisions/ADR-0272-로그는로깅포트와Android구현객체하나로내고비디버그빌드는info이상을낸다) | 로그는 로깅 포트와 Android 구현 객체 하나로 내고 비디버그 빌드는 info 이상을 낸다 | 화면 조립 · 입력 어댑터 · SAF 결선 · 진입 Activity 가 Android 구현 객체를 직접 부르는 근거(§2.2) |
+| [ADR-0275](/Decisions/ADR-0275-번들서드파티고지의정본은APK자산LICENSEtxt하나이고앱화면은그전문을보인다) | 번들 서드파티 고지의 정본은 APK 자산 LICENSE.txt 하나이고 앱 화면은 그 전문을 보인다 | 오픈소스 라이선스 화면의 본문 원천 · 화면 형태(§5.4) |
 
 ---
 
@@ -1292,6 +1311,7 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | 공통 seam (클립보드 host · 포인터 시각 시계) · 클립보드 host 구현 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/TextClipboardHost.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/UptimeClock.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/SystemTextClipboardHost.kt` |
 | Editor destination 진입 호스트 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt` |
 | Library destination 화면 · 그 상태 보유자 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/library/LibraryScreen.kt` · `app/src/main/java/com/starpiece/docunote/application/library/LibraryViewModel.kt` |
+| 오픈소스 라이선스 destination 화면 · 번들 고지 자산 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/licenses/` · `app/src/main/assets/LICENSE.txt` |
 | Editor 화면 전용 메뉴 골격 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/` |
 | 일시 모드 공용 안내 배너 (이미지 배치 모드 · 스포이드 카드) · 상태 기반 외곽선 텍스트 필드 (LAYOUT 탭 mm 필드 · 색상 코드 칸 · 이름 변경 입력 · HOME 줄 간격 칸) | `app/src/main/java/com/starpiece/docunote/presentation/compose/components/` |
 | Editor 화면 (컴포지션 루트 · 본문) · 도구 상태 · 편집 세션 부품 · IME 세션 · 선택 수명 · 명령 허브 · 키 라우팅 · 진입 판정 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreen.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorToolState.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorSessionParts.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorImeSession.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/SelectionLifecyclePolicy.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorCommandHub.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorKeyRouting.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorEntryDecision.kt` |

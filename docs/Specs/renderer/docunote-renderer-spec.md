@@ -865,7 +865,7 @@ PDF 매체는 zoom/pan 이 없으므로 content px = 매체 point 로, `Transfor
 - StrokeRenderer / ShapeRenderer 의 `Canvas.drawPath` 는 PDF 에서 vector path 로 기록됨.
 - ImageRenderer 만 raster (Bitmap → PDF image stream).
 
-**폰트 임베딩**: 앱 내장 폰트 (Noto Sans CJK KR / Noto Serif CJK KR / Noto Sans Mono) 를 PDF 에 임베딩. Android PdfDocument API 가 자동 처리 (Typeface.CustomFallbackBuilder 결과의 글리프만 임베딩).
+**폰트 임베딩**: 앱 내장 폰트 (Noto Sans KR / Noto Serif KR / Noto Sans Mono) 를 PDF 에 임베딩. Android PdfDocument API 가 자동 처리 (Typeface.CustomFallbackBuilder 결과의 글리프만 임베딩).
 
 **모든 페이지 순회**: PermanentPage + EphemeralPage 평탄 sequence 가 그대로 PDF page 순서. EphemeralPage 도 자기 viewport 만큼 PDF page 로 출력됩니다 (Page-First 모델의 자연 결과).
 
@@ -932,7 +932,7 @@ Screen / PDF / Thumbnail 의 시각 동등성은 다음 4 가지 메커니즘으
 |----------|------|
 | **동일 `renderPage` entry point** | 매체별 분기 코드 0. 합성 순서 / sub-renderer 호출 동일 |
 | **동일 LayoutEngine cache** | line break / 문단 블록 오프셋 / line-local baseline 모두 매체 무관 동일 (측정 격자가 매체 무관 정준 DPI 이고 LayoutEngine 의 cache 가 paragraphId × contentWidthEmu key — 매체별 차이 없음) |
-| **동일 폰트 (앱 내장 임베딩)** | Noto Sans CJK KR / Noto Serif CJK KR / Noto Sans Mono 모두 앱 내장 → 디바이스/매체 무관 동일 글리프 |
+| **동일 폰트 (앱 내장 임베딩)** | Noto Sans KR / Noto Serif KR / Noto Sans Mono 모두 앱 내장 → 디바이스/매체 무관 동일 글리프 |
 | **동일 결정론적 Brush** | DeterministicBrush 의 Catmull-Rom + variable-width outline + tangent-continuous caps (k=0.75) 가 deterministic — 동일 input 동일 output |
 
 매체별 차이는 **래스터 DPI 만**. content px 좌표는 매체 무관 동일하며, 매체 단위 (px / point) 래스터 변환은 `RenderMediaContext.dpi` 의 단일 스칼라로 결정됩니다. Screen 매체에만 추가로 content px ↔ screen px 의 zoom/pan 변환 (§8.6) 이 적용되며, 이는 사용자 viewport 조작이지 시각 동등성 대상이 아닙니다 (PDF / Thumbnail 은 zoom/pan 무관 — content px = 매체 px).
