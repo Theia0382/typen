@@ -40,7 +40,7 @@ import androidx.compose.ui.Modifier
  *
  * # SRP
  *
- * 본 Composable 은 정적 UI 만 표시한다 — `onImport` · `onOpenLicenses` 콜백 호출까지만 담당한다. 선택기를 띄우는 것은
+ * 본 Composable 은 앱 바 UI 와 더보기 메뉴의 열림 상태만 다룬다 — 동작은 `onImport` · `onOpenLicenses` 콜백 호출까지만 담당한다. 선택기를 띄우는 것은
  * 호출자([com.starpiece.docunote.presentation.compose.screens.library.LibraryScreen])이고, 선택기 결과의
  * [com.starpiece.docunote.domain.library.repository.LibraryRepository.importFromStream] 호출은 SAF 결선
  * 컴포넌트([com.starpiece.docunote.presentation.saf.SafDocumentTransfers])의 몫이다. 라이선스 화면 이동은 내비게이션

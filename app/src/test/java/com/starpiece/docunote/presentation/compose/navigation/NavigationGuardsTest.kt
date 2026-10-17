@@ -137,7 +137,7 @@ class NavigationGuardsTest : BaseTest() {
         assertThat(routes()).containsExactly("a")
     }
 
-    /** library · editor/{itemId} 두 destination — 앱 그래프와 같은 라우트. */
+    /** library · editor/{itemId} 만 담은 테스트 그래프 — 외부 열기 스택 규칙이 닿는 앱 라우트이고, 앱 그래프의 다른 destination 은 두지 않는다. */
     private fun setAppRouteGraph() {
         composeTestRule.setContent {
             navController = rememberNavController()

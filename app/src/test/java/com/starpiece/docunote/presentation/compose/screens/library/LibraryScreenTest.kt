@@ -302,7 +302,7 @@ class LibraryScreenTest : BaseTest() {
     }
 
     /**
-     * LS-7 (Planning LS-4): AppBar Import IconButton 클릭 → [onImport] 콜백 1회 호출.
+     * LS-7: AppBar Import IconButton 클릭 → [onImport] 콜백 1회 호출.
      *
      * # 검증 범위
      *
@@ -341,7 +341,7 @@ class LibraryScreenTest : BaseTest() {
     }
 
     /**
-     * LS-8 (Planning LS-5): 카드 ⋮ → DropdownMenu "이름 변경" 클릭 → [onRename] 콜백 1회 + 인자 = item.
+     * LS-8: 카드 ⋮ → DropdownMenu "이름 변경" 클릭 → [onRename] 콜백 1회 + 인자 = item.
      *
      * # 검증 범위
      *
@@ -387,7 +387,7 @@ class LibraryScreenTest : BaseTest() {
     }
 
     /**
-     * LS-9 (Planning LS-6): 카드 ⋮ → DropdownMenu "내보내기" 클릭 → [onExport] 콜백 1회 + 인자 = item.
+     * LS-9: 카드 ⋮ → DropdownMenu "내보내기" 클릭 → [onExport] 콜백 1회 + 인자 = item.
      */
     @Test
     fun LS9_cardMenuExportInvokesOnExportWithItem() {
@@ -425,7 +425,7 @@ class LibraryScreenTest : BaseTest() {
     }
 
     /**
-     * LS-10 (Planning LS-7): 카드 ⋮ → DropdownMenu "삭제" 클릭 → [onDelete] 콜백 1회 + 인자 = item.
+     * LS-10: 카드 ⋮ → DropdownMenu "삭제" 클릭 → [onDelete] 콜백 1회 + 인자 = item.
      */
     @Test
     fun LS10_cardMenuDeleteInvokesOnDeleteWithItem() {
