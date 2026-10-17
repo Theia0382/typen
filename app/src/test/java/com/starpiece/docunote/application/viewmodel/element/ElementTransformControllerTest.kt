@@ -290,7 +290,7 @@ class ElementTransformControllerTest : BaseTest() {
     // ========================================
 
     @Test
-    fun `move∕rotate (drag-중) — dispatch 0 + ephemeral 누적`() = runTest {
+    fun `move (drag-중) — dispatch 0 + ephemeral 누적`() = runTest {
         // 잉크(기본 2pt 돌출 12,700)가 왼쪽·위쪽 벽에 닿는 위치 — 누적 검증이 왼쪽 벽 clamp 에 가리지 않게.
         val shape = shapeElementAt(12_700, 12_700, 13_700, 13_700)
         documentFlow.value = documentWithOverlays(listOf(shape))
@@ -300,20 +300,222 @@ class ElementTransformControllerTest : BaseTest() {
 
         controller.move(300, -200)
         controller.move(100, 50)
-        controller.rotate(15f)
 
         // dispatch 0 (drag-중).
         verify(exactly = 0) { editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>()) }
-        // ephemeral 누적 = additive (offset 합산 + rotation 합산). clamp 전 위치 (400, −150) 의 잉크 top 이
-        // −150 으로 위쪽 벽 밖이라 offsetY 0 으로 clamp 되고, 잉크 left 400 은 페이지 안이라 offsetX 는 누적
-        // 그대로다 (닿은 축만 멈춤 · 잉크 경계 판정).
+        // ephemeral 누적 = additive (offset 합산). clamp 전 위치 (400, −150) 의 잉크 top 이 −150 으로 위쪽 벽 밖이라
+        // offsetY 0 으로 clamp 되고, 잉크 left 400 은 페이지 안이라 offsetX 는 누적 그대로다 (닿은 축만 멈춤 · 잉크 경계 판정).
         val ephemeral = controller.selectedElement.value
         assertNotNull(ephemeral)
-        assertEquals(
-            ElementTransform(offsetX = 400, offsetY = 0, rotation = 15f),
-            ephemeral!!.transform
-        )
+        assertEquals(ElementTransform(offsetX = 400, offsetY = 0), ephemeral!!.transform)
+        assertEquals(ElementTransformMode.MOVING, controller.mode.value)
+    }
+
+    @Test
+    fun `rotate (drag-중) — dispatch 0 + grab 시점 회전에 sweep`() = runTest {
+        val shape = shapeElementAt(1_000_000, 1_000_000, 2_000_000, 2_000_000)
+        documentFlow.value = documentWithOverlays(listOf(shape))
+        val controller = newController(backgroundScope)
+        controller.select(shape.id)
+        controller.beginTransform()
+
+        controller.rotate(15.0, true)
+
+        verify(exactly = 0) { editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>()) }
+        assertEquals(ElementTransform(rotation = 15f), controller.selectedElement.value!!.transform)
         assertEquals(ElementTransformMode.ROTATING, controller.mode.value)
+    }
+
+    // ========================================
+    // rotate — grab 기준 재계산 · 스냅 · 정규화
+    // ========================================
+
+    /** 회전 37° 로 놓인 사각형을 grab 한 controller. */
+    private fun grabbedAt37(scope: kotlinx.coroutines.CoroutineScope): ElementTransformController<ShapeElement> {
+        val shape = shapeElementAt(1_000_000, 1_000_000, 2_000_000, 2_000_000)
+            .let { ShapeElementRebuilder().rebuildRotated(it, 37f) }
+        documentFlow.value = documentWithOverlays(listOf(shape))
+        val controller = newController(scope)
+        controller.select(shape.id)
+        controller.beginTransform()
+        return controller
+    }
+
+    @Test
+    fun `rotate — 목표 근처는 목표에 붙고 허용각 경계는 붙는 쪽이다`() = runTest {
+        val controller = grabbedAt37(backgroundScope)
+
+        // 37 + 50 = 87 → 90 · 37 + 57.9 = 94.9 → 90 · 37 + 58 = 95(경계) → 90
+        assertEquals(90f, controller.rotate(50.0, true))
+        assertEquals(90f, controller.selectedElement.value!!.transform.rotation)
+        assertEquals(90f, controller.rotate(57.9, true))
+        assertEquals(90f, controller.rotate(58.0, true))
+    }
+
+    @Test
+    fun `rotate — 허용각 밖은 포인터를 그대로 따른다`() = runTest {
+        val controller = grabbedAt37(backgroundScope)
+
+        // 37 + 58.1 = 95.1 · 37 + 62 = 99
+        assertEquals(95.1f, controller.rotate(58.1, true)!!, 1e-4f)
+        assertEquals(99f, controller.rotate(62.0, true))
+        assertEquals(99f, controller.selectedElement.value!!.transform.rotation)
+    }
+
+    /**
+     * 한 drag 의 프레임 순서 50 → 54 → 63 → 54 → 50 이 90 → 90 → 100 → 90 → 90 — 붙은 결과가 다음 프레임 입력이 되지 않아
+     * 포인터가 허용각 밖으로 나가면 곧바로 떨어지고 돌아오면 다시 붙는다. 직전 미리보기에 누적하면 둘째 프레임이 144 가 된다.
+     */
+    @Test
+    fun `rotate — 붙은 각도가 다음 프레임 입력이 되지 않는다`() = runTest {
+        val controller = grabbedAt37(backgroundScope)
+
+        val results = listOf(50.0, 54.0, 63.0, 54.0, 50.0).map { controller.rotate(it, true) }
+
+        assertEquals(listOf(90f, 90f, 100f, 90f, 90f), results)
+    }
+
+    /**
+     * 목표 근처 각도(88°)로 놓여 있던 element 는 잡아 돌리기 시작하는 첫 회전 프레임(sweep 0)부터 목표에 붙는다 — 잡는 순간을
+     * 따로 면제하지 않는다. 대조: 스냅을 끈 첫 프레임은 88 그대로다.
+     */
+    @Test
+    fun `rotate — 목표 근처 각도의 element 는 첫 회전 프레임부터 붙는다`() = runTest {
+        val shape = shapeElementAt(1_000_000, 1_000_000, 2_000_000, 2_000_000)
+            .let { ShapeElementRebuilder().rebuildRotated(it, 88f) }
+        documentFlow.value = documentWithOverlays(listOf(shape))
+        val controller = newController(backgroundScope)
+        controller.select(shape.id)
+        controller.beginTransform()
+
+        assertEquals(88f, controller.rotate(0.0, false))
+        assertEquals(90f, controller.rotate(0.0, true))
+    }
+
+    /**
+     * 한 drag 안에서 스냅 여부가 프레임마다 바뀌어도(Shift 를 누르고 뗌) 그 프레임 값으로만 정한다 — 같은 sweep 50 에서 켬 90 ·
+     * 끔 87 · 다시 켬 90 이고, 바뀌는 순간의 이동은 허용각 이하(3°)다.
+     */
+    @Test
+    fun `rotate — 같은 drag 에서 스냅 여부가 바뀌면 그 프레임 값으로만 정한다`() = runTest {
+        val controller = grabbedAt37(backgroundScope)
+
+        val results = listOf(true, false, true).map { controller.rotate(50.0, it) }
+
+        assertEquals(listOf(90f, 87f, 90f), results)
+    }
+
+    @Test
+    fun `rotate — 스냅을 끄면 목표 근처도 포인터를 그대로 따르고 결과는 0 이상 360 미만으로 접힌다`() = runTest {
+        val controller = grabbedAt37(backgroundScope)
+
+        assertEquals(87f, controller.rotate(50.0, false))
+        assertEquals(0f, controller.rotate(-37.0, false))
+        assertEquals(357f, controller.rotate(-40.0, false))
+        assertEquals(357f, controller.selectedElement.value!!.transform.rotation)
+    }
+
+    @Test
+    fun `rotate (Image) — 0 근처는 0 이고 grab 인스턴스를 그대로 두며 270 근처는 270 이다`() = runTest {
+        val image = imageElementAt(1_000_000, 1_000_000, 2_000_000, 2_000_000)
+        documentFlow.value = documentWithImageOverlays(listOf(image))
+        val controller = newImageController(backgroundScope)
+        controller.select(image.id)
+        controller.beginTransform()
+        val grabbed = controller.selectedElement.value
+
+        assertEquals(0f, controller.rotate(-3.0, true))
+        assertSame(grabbed, controller.selectedElement.value)
+        assertEquals(270f, controller.rotate(272.0, true))
+        assertEquals(270f, controller.selectedElement.value!!.transform.rotation)
+    }
+
+    @Test
+    fun `finishTransform — 스냅으로 grab 시점 각도에 돌아온 회전은 커밋하지 않는다`() = runTest {
+        val shape = shapeElementAt(1_000_000, 1_000_000, 2_000_000, 2_000_000)
+            .let { ShapeElementRebuilder().rebuildRotated(it, 90f) }
+        documentFlow.value = documentWithOverlays(listOf(shape))
+        val controller = newController(backgroundScope)
+        controller.select(shape.id)
+        controller.beginTransform()
+
+        controller.rotate(3.0, true)
+        controller.finishTransform()
+
+        verify(exactly = 0) { editorViewModel.dispatch(any()) }
+        assertEquals(ElementTransformMode.SELECTED, controller.mode.value)
+    }
+
+    /** 대조 leg — 허용각 밖으로 돌려 놓으면 그 각도로 한 번 커밋한다. */
+    @Test
+    fun `finishTransform — grab 시점과 다른 각도로 놓은 회전은 한 번 커밋한다`() = runTest {
+        val shape = shapeElementAt(1_000_000, 1_000_000, 2_000_000, 2_000_000)
+            .let { ShapeElementRebuilder().rebuildRotated(it, 90f) }
+        documentFlow.value = documentWithOverlays(listOf(shape))
+        val controller = newController(backgroundScope)
+        controller.select(shape.id)
+        controller.beginTransform()
+        val captured = slot<EditorCommand.ReplaceOverlay>()
+        every { editorViewModel.dispatch(capture(captured)) } returns Unit
+
+        controller.rotate(10.0, true)
+        controller.finishTransform()
+
+        verify(exactly = 1) { editorViewModel.dispatch(any()) }
+        assertEquals(100f, (captured.captured.element as ShapeElement).transform.rotation)
+    }
+
+    /** 450 으로 저장된(접히지 않은) element 를 화면상 같은 90° 에 놓으면 커밋하지 않는다. */
+    @Test
+    fun `finishTransform — 접히지 않은 회전의 element 를 화면상 같은 각도로 놓으면 커밋하지 않는다`() = runTest {
+        val shape = shapeElementAt(1_000_000, 1_000_000, 2_000_000, 2_000_000)
+            .let { ShapeElementRebuilder().rebuildRotated(it, 450f) }
+        documentFlow.value = documentWithOverlays(listOf(shape))
+        val controller = newController(backgroundScope)
+        controller.select(shape.id)
+        controller.beginTransform()
+
+        controller.rotate(2.0, true)
+        controller.finishTransform()
+
+        verify(exactly = 0) { editorViewModel.dispatch(any()) }
+    }
+
+    /**
+     * 30° 로 그린 선을 화면상 0° 로 붙여 커밋한 뒤 다시 잡아 움직이지 않고 놓으면 커밋하지 않는다. 저장 회전 리터럴(330)을 직접 넣지
+     * 않는다 — 고유 축의 반올림이 Float 한 칸 차이를 낼 수 있어, 스냅 경로가 만든 값으로 다시 잡는다.
+     */
+    @Test
+    fun `finishTransform — 스냅으로 커밋한 선을 다시 잡아 같은 각도로 놓으면 커밋하지 않는다`() = runTest {
+        val geometry = ShapeGeometry(vertices = listOf(PointEMU(1_000_000L, 1_000_000L), PointEMU(1_866_025L, 1_500_000L)))
+        val line = ShapeElement(
+            id = ElementId.generate(),
+            bounds = geometry.calculateBounds(),
+            zOrder = 0,
+            shapeType = ShapeType.LINE,
+            geometry = geometry,
+            style = ShapeStyle.DEFAULT,
+            transform = ElementTransform.IDENTITY
+        )
+        documentFlow.value = documentWithOverlays(listOf(line))
+        val controller = newController(backgroundScope)
+        controller.select(line.id)
+        controller.beginTransform()
+        val captured = slot<EditorCommand.ReplaceOverlay>()
+        every { editorViewModel.dispatch(capture(captured)) } returns Unit
+        controller.rotate(-28.0, true)
+        controller.finishTransform()
+        val committed = captured.captured.element as ShapeElement
+        // 화면상 선 방향(고유 축 + 회전)이 0° 로 붙었다 — 360 주기로 0 에서의 거리.
+        assertEquals(0.0, Math.IEEEremainder(committed.baseAxisDegrees() + committed.transform.rotation, 360.0), 1e-3)
+
+        documentFlow.value = documentWithOverlays(listOf(committed))
+        controller.select(committed.id)
+        controller.beginTransform()
+        controller.rotate(0.0, true)
+        controller.finishTransform()
+
+        verify(exactly = 1) { editorViewModel.dispatch(any()) }
     }
 
     // ========================================
@@ -467,7 +669,7 @@ class ElementTransformControllerTest : BaseTest() {
         val controller = newController(backgroundScope)
         controller.select(shape.id)
         controller.beginTransform()
-        controller.rotate(45f)
+        controller.rotate(45.0, true)
         val captured = slot<EditorCommand.ReplaceOverlay>()
         every { editorViewModel.dispatch(capture(captured)) } returns Unit
 
@@ -698,7 +900,7 @@ class ElementTransformControllerTest : BaseTest() {
         controller.beginTransform()
         controller.move(100, 100)
         controller.resize(HandlePosition.BOTTOM_RIGHT, 100, 100)
-        controller.rotate(45f)
+        assertNull(controller.rotate(45.0, true))
         controller.finishTransform()
 
         verify(exactly = 0) { editorViewModel.dispatch(any()) }
@@ -715,7 +917,7 @@ class ElementTransformControllerTest : BaseTest() {
         controller.beginTransform()
         controller.move(100, 100)
         controller.resize(HandlePosition.BOTTOM_RIGHT, 100, 100)
-        controller.rotate(45f)
+        assertNull(controller.rotate(45.0, true))
         controller.finishTransform()
 
         verify(exactly = 0) { editorViewModel.dispatch(any()) }

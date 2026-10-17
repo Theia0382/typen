@@ -286,6 +286,7 @@ class ElementCreationAttributionTest : BaseTest() {
                     fingerAsPenEnabled = true,
                     penConfig = penConfig,
                     eraserTipConfig = PenConfig(penType = PenType.ERASER),
+                    rotationSnapEnabled = true,
                     handwritingViewModel = handwritingViewModel,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = viewportManager,

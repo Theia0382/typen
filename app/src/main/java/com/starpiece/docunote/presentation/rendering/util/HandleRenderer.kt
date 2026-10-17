@@ -118,10 +118,9 @@ class HandleRenderer {
      *
      * # Shape / Image 통합 SSoT
      *
-     * Shape + Image 의 핸들 시각 동등성을 본 메서드 1 곳에서 보장합니다.
-     * Linear shape (LINE / ARROW) 의 LINE_START / LINE_END 핸들은 [boundsHandlePositions]
-     * 가 다루지 않으므로, linear shape 의 핸들 path 가 별도 필요한 경우 본 메서드와 분리된
-     * 후속 path 가 도입됩니다.
+     * Shape + Image 의 핸들 시각 동등성을 본 메서드 1 곳에서 보장합니다. 선 · 화살표도 같은 9 핸들을 그립니다 —
+     * [HandlePosition.LINE_START] / [HandlePosition.LINE_END] 는 [HandlePosition.boundsHandlePositions] 집합에 없고
+     * 선택 핸들로 그리지 않습니다.
      *
      * # Transform pivot
      *

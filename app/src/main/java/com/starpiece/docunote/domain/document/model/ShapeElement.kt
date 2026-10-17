@@ -10,6 +10,7 @@ import com.starpiece.docunote.domain.shape.model.ShapeType
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlin.math.abs
+import kotlin.math.atan2
 
 /**
  * 도형 element ([PageElement] 의 sealed 자식 2/3).
@@ -172,4 +173,33 @@ class ShapeElement(
         line = style.lineStyle,
         scale = maxOf(abs(transform.scaleX), abs(transform.scaleY))
     )
+
+    /**
+     * 회전을 얹기 전 도형 고유 축의 화면상 각도(도, 시계 방향) — 화면상 기울기 = 이 값 + `transform.rotation`.
+     *
+     * 선([ShapeType.LINE]) · 화살표([ShapeType.ARROW])는 base 정점 0 → 1 방향이다 — 그린 방향 그대로 정점에 담기므로
+     * `rotation` 이 0 이어도 화면에서 기울어 있다. `transform` 의 scale 을 반영한다([ElementTransform.apply] 는 Scale
+     * 뒤 Rotate 라, 비균일 scale 이 남은 선은 정점 방향과 화면 방향이 다르다). 길이 0 선(과 정점이 둘 미만인 선)은
+     * 방향이 없어 0 이다. 그 밖의 종류는 고유 축이 없거나(다각형) `rotation` 이 곧 화면상 기울기라(사각형 · 타원 ·
+     * 텍스트 상자) 0 이다.
+     *
+     * 로컬 좌표는 Y 가 아래로 자라고 [ElementTransform.apply] 의 회전은 화면에서 시계 방향이 양수라, `atan2(dy, dx)`
+     * 의 부호가 `rotation` 과 같다.
+     *
+     * @return 고유 축 각도(도, [−180, 180] — 음수 scaleY 가 수평 정점 차를 `−0.0` 으로 만들면 왼쪽 방향은 −180).
+     */
+    fun baseAxisDegrees(): Double = when (shapeType) {
+        ShapeType.LINE, ShapeType.ARROW -> {
+            val start = geometry.vertices.getOrNull(0)
+            val end = geometry.vertices.getOrNull(1)
+            if (start == null || end == null) {
+                0.0
+            } else {
+                val dx = (end.x - start.x) * transform.scaleX.toDouble()
+                val dy = (end.y - start.y) * transform.scaleY.toDouble()
+                if (dx == 0.0 && dy == 0.0) 0.0 else Math.toDegrees(atan2(dy, dx))
+            }
+        }
+        ShapeType.RECTANGLE, ShapeType.ELLIPSE, ShapeType.POLYGON, ShapeType.TEXT_BOX -> 0.0
+    }
 }

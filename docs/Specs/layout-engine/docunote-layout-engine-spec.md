@@ -1590,7 +1590,7 @@ interface ILineBreaker {
 
 ### 13.5 Inbound — 제공하는 API [계약]
 
-§13.1 의 public API 를 계약 요약으로 정리합니다. 역할 열은 그 메서드를 선언한 인터페이스이며, `LayoutEngine` 은 두 역할을 합성하므로 모든 행을 제공합니다. 표의 마지막 행(`ElementPagePlacement`, §19)을 뺀 전 항목의 코드 대응은 `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt` 안 심볼입니다.
+§13.1 의 public API 를 계약 요약으로 정리합니다. 역할 열은 그 메서드를 선언한 인터페이스이며, `LayoutEngine` 은 두 역할을 합성하므로 모든 행을 제공합니다. 표의 마지막 두 행(`ElementPagePlacement`, §19 · `RotationSnap`, §20)을 뺀 전 항목의 코드 대응은 `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt` 안 심볼입니다.
 
 | API | 역할 | 계약 요약 | 코드 대응 |
 |---|---|---|---|
@@ -1609,6 +1609,7 @@ interface ILineBreaker {
 | `resolveVerticalNeighbor(document, paragraphId, charOffset, affinity, direction, goalXInContent)` | `TextGeometryQuery` | 시각 라인의 위/아래 인접 라인을 표시 슬라이스 순회로 찾아 goalXInContent 를 역매핑 — 부모↔자식 EphemeralPage 경계와 PermanentPage 흐름 경계를 모두 내부 횡단. `affinity` 는 기점 라인 해상에 쓰인다(기본값 없음 — 호출부의 명시 배선을 컴파일이 강제한다). 문서 끝만 null, 착지 offset 은 `[lineStartCharOffset, lineEndCaretOffset]` 로 clamp(wrap 경계 caret 상한 — 규칙 자체는 [Editor Spec](/Specs/editor/docunote-editor-spec) §23.4 `I-EE8` 이 소유하고, 본 모듈의 `ParagraphLineLayout.lineEndCaretOffset` 가 그 코드 정의처다). 착지 커서의 `affinity` 는 그 (line, offset) 쌍을 `ParagraphLineLayout.affinityForLine` 으로 재압축한 값이며, 보정이 일어나면 보정된 (line, offset) 쌍으로 다시 압축한다. 문단 미발견 / entry 부재 / EMPTY / 질의 안에서 얻은 표시 페이지 식별자가 `document.pages` 에서 사라진 내부 모순은 `resolveCaretPosition` 과 같은 불변식 위반이므로 fail-loud(`kotlin.IllegalStateException`) — 이 질의의 null 은 "문서 끝" 한 가지 뜻만 가진다. 산출 커서는 **같은 엔진 인스턴스**의 `resolveCaretPosition` 이 고르는 표시 페이지와 정합한다 — 후보 라인의 표시 페이지와 산출 offset 의 귀속(§10.1)이 어긋나면 같은 라인 안에서 그 표시 페이지의 귀속 구간과의 교집합 중 가장 가까운 offset 으로 보정한다(재확인은 귀속 불일치 전건에 발동한다 — 보장은 후보 라인의 char 구간과 귀속 구간이 겹치는 경계 스냅 EMPTY 축에서 성립하고, 격자 발산의 dup/loss 축은 역매핑값 그대로다. 다른 인스턴스가 같은 커서를 해상할 때 고르는 표시 페이지는 이 보장 밖이다). 착지 offset 의 상한 규칙(I-EE8)은 보정 뒤에도 유지된다 | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveVerticalNeighbor` |
 | `invalidateAllCaches()` | `LayoutEngine` | Tier 1 + Tier 3 캐시 전체 무효화 | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:invalidateAllCaches` |
 | `ElementPagePlacement.translationInto(visible, page)` · `.overflowNotIncreased(candidate, reference, page)` · `.wallSlideDelta(dx, dy, reference, page, boundsAt, previous)` · `.solveAxisLine(target, hint, excessAt)` · `.limitMove(previous, rule, allowed)` | — | 도형·이미지 배치 경계(잉크 경계)의 페이지 사각형 평행 이동 · 초과량 비악화 판정 · 리사이즈·crop 의 벽 따라 미끄러짐과 그 부품(선 탐색 · 이동 한도) (§19) — `LayoutEngine` 밖의 순수 object. 결과 값 타입 `WallSlide` · `WallSlideMode` · `WallSlideAxis` 는 같은 패키지다 | `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:ElementPagePlacement` |
+| `RotationSnap.snappedRotation(rotationDegrees, baseAxisDegrees)` · `.normalize(degrees)` · 상수 `STEP_DEGREES` · `TOLERANCE_DEGREES` | — | 도형·이미지 회전 스냅 — 화면상 각도(고유 축 + 저장 회전)를 목표(90° 배수)에 허용각 안에서 붙인 저장 회전과, 회전 결과의 [0, 360) 정규화 (§20) — `LayoutEngine` 밖의 순수 object | `app/src/main/java/com/starpiece/docunote/domain/layout/RotationSnap.kt:RotationSnap` |
 
 ---
 
@@ -1655,6 +1656,7 @@ interface ILineBreaker {
 | ITextMeasurement 구현 (Presentation) | `app/src/main/java/com/starpiece/docunote/presentation/layout/AndroidTextMeasurement.kt` |
 | ILineBreaker 구현 (Presentation) | `app/src/main/java/com/starpiece/docunote/presentation/layout/AndroidLineBreaker.kt` |
 | staged Document 검증 위임 대상 | `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt` |
+| 회전 스냅 산식 (§20) | `app/src/main/java/com/starpiece/docunote/domain/layout/RotationSnap.kt` |
 
 ### 16.2 관련 명세 [위임]
 
@@ -1695,6 +1697,7 @@ interface ILineBreaker {
 | 멈출 성분 · 따라가는 성분 | 벽 따라 미끄러짐에서 포인터 변위의 두 성분 가운데 줄이는 쪽(주 제약의 초과량에 더 민감한 성분, 1% 이내 동률이면 그 변의 축)과 포인터 값을 그대로 쓰는 쪽. 멈출 성분은 접촉이 이어지는 동안 바꾸지 않는다 (§19.3) | `app/src/main/java/com/starpiece/docunote/domain/layout/WallSlide.kt:WallSlideAxis` |
 | 이동 한도 | 벽 따라 미끄러짐의 한 프레임 결과 변위가 직전 결과에서 움직이는 거리의 상한 — 포인터 이동의 2배. 걸린 동안 표시 결과가 규칙 결과보다 뒤처진다 (§19.5) | `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:limitMove` |
 | 역할 타입 | 엔진 계약을 소비 용도별로 나눈 인터페이스 — 페이지 텍스트 배치 조회 `PageTextLayout` 과 그것을 포함한 텍스트 기하 질의 `TextGeometryQuery`. 합성 `LayoutEngine` 이 둘을 포함하며, 조회 · 질의만 쓰는 소비자는 쓰는 역할 타입만 받는다 (§13.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:PageTextLayout` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:TextGeometryQuery` |
+| 회전 스냅 · 허용각 | 회전 조작 중 화면상 각도(고유 축 + 저장 회전)가 가까운 목표(90° 배수)와 허용각 이하로 떨어져 있으면 화면상 각도를 그 목표로 붙이는 것, 그 거리 상한(경계 포함). 밖이면 포인터를 그대로 따른다 (§20) | `app/src/main/java/com/starpiece/docunote/domain/layout/RotationSnap.kt:snappedRotation` · `:TOLERANCE_DEGREES` |
 
 컨텍스트 횡단 용어 (EMU, page-local 좌표, 결정론성 등) 의 정의는 [Overview](/Overview) 가 소유하며 여기서 중복 정의하지 않습니다.
 
@@ -1750,6 +1753,7 @@ interface ILineBreaker {
 | [ADR-0264](/Decisions/ADR-0264-줄가로배치는도메인단일산식이정하고렌더와레이아웃질의가같은값을소비한다) | 줄 가로 배치는 도메인 단일 산식이 정하고 렌더와 레이아웃 질의가 같은 값을 소비한다 | §3.2.2 의 가로 배치 산식(정렬 기준 폭 = 본문 폭 · 첫 줄 들여쓰기 · 양쪽 정렬 분배 단위 · 음수 slack 0)과 줄 안 X 사상, §10.1 · §13.1 의 caret X · `VisualLineBounds.xInContent` · goal X 가 가로 배치를 포함한 시각 열이라는 근거 — [ADR-0061](/Decisions/ADR-0061-시각라인이웃해상의LayoutEngine소유) 의 목표 X 성립 전제 조항을 부분 대체 |
 | [ADR-0265](/Decisions/ADR-0265-적중게이트의텍스트extent는그페이지가시줄상자의합집합이다) | 적중 게이트의 텍스트 extent 는 그 페이지 가시 줄 상자의 합집합이다 | §11.1 의 extent x 성분 산식 — [ADR-0102](/Decisions/ADR-0102-강제1줄1문자의페이지경계가시성과적중게이트확장) 4항(문단 전체 최대 줄 폭)을 부분 대체 |
 | [ADR-0266](/Decisions/ADR-0266-줄간격으로늘어난공간은글자위에두고caret은글자높이선택은줄박스를쓴다) | 줄 간격으로 늘어난 공간은 글자 위에 두고 caret 은 글자 높이, 선택은 줄 박스를 쓴다 | §3.2.1 의 `leading` · `baselineOffset` 행과 §3.2.2 lineSpacing 절, §10.1 의 caret 사각형 top · height |
+| [ADR-0274](/Decisions/ADR-0274-도형이미지회전은화면상각도를90도배수에자석형으로붙이고Shift와설정으로끈다) | 도형 · 이미지 회전은 화면상 각도를 90° 배수에 자석형으로 붙이고 Shift 와 설정으로 끈다 | §20 의 목표 간격 · 허용각 · 자석형 사상 · 화면상 각도 합성 · [0, 360) 정규화가 이 한 object 에 있다는 근거 |
 
 ---
 
@@ -1798,6 +1802,28 @@ interface ILineBreaker {
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:translationInto` · `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:overflowNotIncreased` · `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:wallSlideDelta` · `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:solveAxisLine` · `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:limitMove` · `app/src/main/java/com/starpiece/docunote/domain/layout/WallSlide.kt:WallSlide`
 
 관련 ADR: [ADR-0162](/Decisions/ADR-0162-도형이미지배치경계의owner페이지사각형한정과포인터기준페이지전환) · [ADR-0169](/Decisions/ADR-0169-리사이즈crop벽따라미끄러짐의축기준1D풀이와튐없음보장)(§19.3 ~ §19.5) · [ADR-0171](/Decisions/ADR-0171-crop벽따라미끄러짐의단일규칙적용과원본끝포화의창산식소유)(§19.3 허용 영역 · §19.5 뒤처짐) · [ADR-0168](/Decisions/ADR-0168-배치판정입력의잉크경계와선폭반영)(판정 입력 = 잉크 경계)(§18).
+
+---
+
+## 20. 회전 스냅 산식 (`RotationSnap`) [계약]
+
+도형·이미지 회전 조작의 스냅과 회전 결과 정규화는 `domain/layout` 의 순수 object `RotationSnap` 하나가 소유한다 — 회전을 구동하는 쪽(element 조작 controller)은 각도를 합성하거나 접지 않고 이 두 함수만 부른다. 각도는 모두 도 단위 · 시계 방향 양수(`ElementTransform.rotation` 과 같은 규약)다. 회전을 언제 스냅하는지(설정 · Shift)와 조작 흐름은 [Editor Spec](/Specs/editor/docunote-editor-spec) §34 가 소유한다.
+
+### 20.1 `snappedRotation(rotationDegrees, baseAxisDegrees): Double` [계약]
+
+화면상 각도 `v = rotationDegrees + baseAxisDegrees` 를 가장 가까운 목표 `t = round(v / STEP_DEGREES) · STEP_DEGREES` 와 비교해, `|v − t| ≤ TOLERANCE_DEGREES`(경계 포함)면 화면상 각도가 `t` 가 되는 저장 회전 `t − baseAxisDegrees` 를, 아니면 `rotationDegrees` 를 그대로 돌려준다(자석형). 붙지 않은 경우 합성한 각도에서 고유 축을 다시 빼지 않아 입력이 비트 그대로 나온다. 결과를 접지 않는다 — 음수 · 360 이상 입력을 그대로 받고, 목표 0° 에 붙은 결과는 `−0.0` 일 수 있다(§20.2 가 흡수한다).
+
+- `STEP_DEGREES` — 목표 간격. 목표는 이 값의 배수(0 · 90 · 180 · 270)다.
+- `TOLERANCE_DEGREES` — 허용각. 값의 정본은 코드 상수다.
+- `baseAxisDegrees` — 회전을 얹기 전 element 고유 축의 화면상 각도. 선 · 화살표는 그린 방향이고 그 밖은 0 이다 — 값의 정의는 [Shape Spec](/Specs/shape/docunote-shape-spec) 의 `ShapeElement.baseAxisDegrees` 가 소유한다.
+
+### 20.2 `normalize(degrees): Float` [계약]
+
+`degrees` 를 [0, 360) 의 Float 로 접는다 — 회전 조작 결과의 저장 값이다. Float 로 내리며 360 에 닿는 반올림은 0 으로 접고, `−0` 은 `+0` 으로 바꾼다(같은 각도가 언제나 같은 Float — `ElementTransform` 의 data class 비교가 `−0f` 와 `0f` 를 가른다).
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/RotationSnap.kt:snappedRotation` · `app/src/main/java/com/starpiece/docunote/domain/layout/RotationSnap.kt:normalize` · `app/src/main/java/com/starpiece/docunote/domain/layout/RotationSnap.kt:STEP_DEGREES` · `app/src/main/java/com/starpiece/docunote/domain/layout/RotationSnap.kt:TOLERANCE_DEGREES`
+
+관련 ADR: [ADR-0274](/Decisions/ADR-0274-도형이미지회전은화면상각도를90도배수에자석형으로붙이고Shift와설정으로끈다)(§18).
 
 ---
 

@@ -36,6 +36,7 @@ import com.starpiece.docunote.application.library.PageFlowAxisController
 import com.starpiece.docunote.application.library.ViewportAnchorController
 import com.starpiece.docunote.application.preferences.DefaultPageFlowAxisController
 import com.starpiece.docunote.application.preferences.RecentColorController
+import com.starpiece.docunote.application.preferences.RotationSnapController
 import com.starpiece.docunote.application.residency.EditorBodyVerification
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.domain.common.logging.identityHex
@@ -436,6 +437,13 @@ private fun EditorContent(
     val defaultPageFlowAxis by defaultPageFlowAxisController.defaultAxis
         .collectAsStateWithLifecycle(context = Dispatchers.Main.immediate)
 
+    // 1-d. 회전 스냅 설정 — 최근 사용 색과 같은 앱 전역 singleton 보유자이고 로드 경로가 쓰지 않으므로 여기서 주입한다.
+    //   앱 수명 스코프에서 갱신되므로 수집 문맥을 메인으로 둔다(ui-assembly Spec UI-INV7). 값은 캔버스의 입력 계층까지 내려가
+    //   회전 핸들 drag 의 스냅 여부를 정하고, 앱 바 더보기 메뉴의 "회전 90° 맞춤" 이 체크 표시와 켬 · 끔 기록에 쓴다.
+    val rotationSnapController: RotationSnapController = koinInject()
+    val rotationSnapEnabled by rotationSnapController.enabled
+        .collectAsStateWithLifecycle(context = Dispatchers.Main.immediate)
+
     // 2. Koin custom scope 생성
     val scopeId = remember(item.id) { "editor-${item.id}" }
     val editorScope = remember(scopeId) {
@@ -664,6 +672,8 @@ private fun EditorContent(
                     pageFlowAxisController.record(item.id, axis)
                 },
                 onSetPageFlowAxisAsDefault = { defaultPageFlowAxisController.set(pageFlowAxis) },
+                rotationSnapEnabled = rotationSnapEnabled,
+                onRotationSnapEnabledChange = rotationSnapController::set,
             )
         },
         snackbarHost = {
@@ -700,6 +710,7 @@ private fun EditorContent(
             initialViewportAnchor = restoreAnchor,
             onViewportAnchorCaptured = { viewportAnchorController.record(item.id, it) },
             pageFlowAxis = pageFlowAxis,
+            rotationSnapEnabled = rotationSnapEnabled,
         )
     }
 }

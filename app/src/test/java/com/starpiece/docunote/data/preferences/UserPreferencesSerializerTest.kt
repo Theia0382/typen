@@ -30,9 +30,9 @@ class UserPreferencesSerializerTest {
 
         serializer.writeTo(record, output)
 
-        // 기본값 필드도 적힌다(`encodeDefaults`) — 앱 기본 페이지 배열 축의 초기값 "vertical".
+        // 기본값 필드도 적힌다(`encodeDefaults`) — 앱 기본 페이지 배열 축의 초기값 "vertical" · 회전 스냅 초기값 켬.
         assertThat(output.toString(StandardCharsets.UTF_8.name()))
-            .isEqualTo("{\"recentColors\":[1728156],\"defaultPageFlowAxis\":\"vertical\"}")
+            .isEqualTo("{\"recentColors\":[1728156],\"defaultPageFlowAxis\":\"vertical\",\"rotationSnapEnabled\":true}")
         assertThat(serializer.readFrom(ByteArrayInputStream(output.toByteArray())))
             .isEqualTo(record)
     }
@@ -45,6 +45,27 @@ class UserPreferencesSerializerTest {
         val record = serializer.readFrom(ByteArrayInputStream(bytes))
 
         assertThat(record.recentColors).isEqualTo(listOf(1728156))
+    }
+
+    /** 회전 스냅 필드가 없는 옛 앱의 파일 — 켬으로 읽는다. */
+    @Test
+    fun missingRotationSnapField_readsEnabled() = runBlocking {
+        val bytes = "{\"recentColors\":[],\"defaultPageFlowAxis\":\"vertical\"}"
+            .toByteArray(StandardCharsets.UTF_8)
+
+        val record = serializer.readFrom(ByteArrayInputStream(bytes))
+
+        assertThat(record.rotationSnapEnabled).isTrue()
+    }
+
+    @Test
+    fun rotationSnapDisabled_roundTrips() = runBlocking {
+        val output = ByteArrayOutputStream()
+
+        serializer.writeTo(UserPreferencesRecord(rotationSnapEnabled = false), output)
+
+        assertThat(output.toString(StandardCharsets.UTF_8.name())).contains("\"rotationSnapEnabled\":false")
+        assertThat(serializer.readFrom(ByteArrayInputStream(output.toByteArray())).rotationSnapEnabled).isFalse()
     }
 
     @Test

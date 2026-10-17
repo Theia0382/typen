@@ -390,6 +390,7 @@ class EraserTipRoutingTest : BaseTest() {
                     fingerAsPenEnabled = false,
                     penConfig = penConfig,
                     eraserTipConfig = eraserTip.value,
+                    rotationSnapEnabled = true,
                     handwritingViewModel = hw,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = viewportManager,

@@ -18,8 +18,10 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.PointerKeyboardModifiers
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.changedToUp
+import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.IntSize
@@ -196,6 +198,10 @@ private const val TAG = "EditorInputLayer"
  *   — 지금 지우개를 고르면 적용될 크기 · 필압 반영). 지우개 입력은 [penConfig] · [inputMode] 와 무관하게 이 설정으로
  *   지운다(배치 모드는 예외 — 배치). [pointerInput] key 가 아니며 down 시점마다 최신값을 읽는다. 기본값이 없다 —
  *   배선 누락이 컴파일에서 드러나게 하기 위해서다.
+ * @param rotationSnapEnabled 회전 스냅 설정(앱 바 더보기 메뉴의 켬 · 끔). 켬이면 회전 핸들 drag 의 결과 각도를 목표에
+ *   붙이고, 그 프레임 포인터 이벤트에서 Shift 를 누르고 있으면 그 프레임만 붙이지 않는다([rotationSnapActive]).
+ *   [pointerInput] key 가 아니며(바꿔도 진행 중 제스처를 다시 시작하지 않는다) 프레임마다 최신값을 읽는다. 기본값이 없다
+ *   — 배선 누락이 컴파일에서 드러나게 하기 위해서다.
  * @param handwritingViewModel [HandwritingViewModel] 인스턴스 — [runStrokePath] / [runEraserPath] 의
  *   startLiveStroke / continueLiveStroke / endLiveStroke / cancelLiveStroke / eraseStrokeElementsAt /
  *   updateEraserCursor / clearEraserCursor 진입점.
@@ -302,6 +308,7 @@ fun EditorInputLayer(
     fingerAsPenEnabled: Boolean,
     penConfig: PenConfig,
     eraserTipConfig: PenConfig,
+    rotationSnapEnabled: Boolean,
     handwritingViewModel: HandwritingViewModel,
     editorViewModel: EditorViewModel,
     inputCoordinateResolver: InputCoordinateResolver,
@@ -333,6 +340,8 @@ fun EditorInputLayer(
     val engine: GestureEngine = remember { DefaultGestureEngine() }
     // 지우개 끝 설정 — pointerInput key 가 아니다(바뀔 때 입력 코루틴을 다시 시작하지 않는다). down 시점에 최신값을 읽는다.
     val currentEraserTipConfig by rememberUpdatedState(eraserTipConfig)
+    // 회전 스냅 설정 — pointerInput key 가 아니다. 회전 프레임마다 최신값을 읽는다.
+    val currentRotationSnapEnabled by rememberUpdatedState(rotationSnapEnabled)
 
     Layout(
         modifier = modifier
@@ -437,6 +446,7 @@ fun EditorInputLayer(
                             onViewportTransform = onViewportTransform,
                             onTapOutsidePage = onTapOutsidePage,
                             imeSessionActiveProvider = imeSessionActiveProvider,
+                            rotationSnapEnabledProvider = { currentRotationSnapEnabled },
                             viewportCalculator = viewportCalculator,
                             viewportSizeProvider = viewportSizeProvider,
                             edgeBandPx = edgeBandPx,
@@ -509,6 +519,7 @@ fun EditorInputLayer(
                                 onViewportTransform = onViewportTransform,
                                 onTapOutsidePage = onTapOutsidePage,
                                 imeSessionActiveProvider = imeSessionActiveProvider,
+                                rotationSnapEnabled = currentRotationSnapEnabled,
                                 viewportCalculator = viewportCalculator,
                                 viewportSizeProvider = viewportSizeProvider,
                                 edgeBandPx = edgeBandPx,
@@ -1030,9 +1041,9 @@ internal class DrawingCancelHooks(
  *
  * @property activeController 조작 라이프사이클을 구동할 controller (ElementGrab 시 resolve 로 획득).
  * @property grabbedHandle null = body grab(move), non-null = handle grab(resize / rotate).
- * @property grabHit grab 시점 content-global unzoomed EMU 좌표 (resize total-delta base).
- * @property previousHit 직전 프레임 content-global unzoomed EMU 좌표 (move / rotate frame-증분 base).
- * @property rotationCenter 회전 중심 content-global unzoomed EMU (handle-rotate frame-증분 각도
+ * @property grabHit grab 시점 content-global unzoomed EMU 좌표 (resize total-delta · crop · rotate sweep base).
+ * @property previousHit 직전 프레임 content-global unzoomed EMU 좌표 (move frame-증분 base).
+ * @property rotationCenter 회전 중심 content-global unzoomed EMU (handle-rotate 의 grab 이후 sweep 각도
  *   산출용, grab 시점 1회 캐시). owner pageId 기준으로 승격한다.
  * @property pointerBandPageId 직전 프레임 포인터가 놓였던 band(주축 누적으로 고른 page) — 이동
  *   중 페이지 전환을 "포인터 band 가 바뀌는 순간" 으로 판정하는 기준. grab 시점의 grab 지점 band 로
@@ -1755,6 +1766,7 @@ internal fun classifyGestureEvent(
  * @param firstEvent 이미 받은 프레임(그리기 경로 핸드오프 · 첫 프레임 동시 두 손가락). 첫 반복이 새 이벤트를 기다리지
  *   않고 이 프레임부터 분류한다. null 이면 기다린다.
  * @param drawingCancel 엔진이 낸 그리기 취소 액션의 실행처([executeActions] 에 넘긴다).
+ * @param rotationSnapEnabledProvider 회전 스냅 설정의 fresh read — 프레임마다 읽어 [executeActions] 에 넘긴다.
  * @return 종료 시점 상태. [phase] 가 [PumpPhase.FirstDeadlineBounded] 인 첫 펌프가 SingleTouch 에 머문 채
  *   타임아웃되면 호출자([withTimeoutOrNull])가 null 을 받고 long-press 를 발화한다. SingleTouch 이탈로
  *   반환되면 비-Idle 상태이며, 그 외 정상 종료는 [GestureState.Idle] 이다.
@@ -1778,6 +1790,7 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
     onViewportTransform: (TransformState) -> Unit,
     onTapOutsidePage: () -> Unit,
     imeSessionActiveProvider: () -> Boolean,
+    rotationSnapEnabledProvider: () -> Boolean,
     viewportCalculator: ViewportCalculator?,
     viewportSizeProvider: () -> IntSize,
     edgeBandPx: Float,
@@ -1876,6 +1889,7 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
             onViewportTransform = onViewportTransform,
             onTapOutsidePage = onTapOutsidePage,
             imeSessionActiveProvider = imeSessionActiveProvider,
+            rotationSnapEnabled = rotationSnapEnabledProvider(),
             viewportCalculator = viewportCalculator,
             viewportSizeProvider = viewportSizeProvider,
             edgeBandPx = edgeBandPx,
@@ -3247,6 +3261,8 @@ private fun ownerPageRectEmu(documentProvider: () -> Document, pageId: PageId): 
  *   이 경우 `ViewportTransform` consume 은 [change] 단일로 처리한다. default null.
  * @param trackedId 이 gesture 의 추적 포인터(첫 down) — `ViewportTransform` consume 의 두 손가락 판정
  *   (`countedTouchCount`)이 그 종류를 본다. [change] 의 id 로 대신하지 않는다(프레임에 추적 포인터가 없으면 첫 change 다).
+ * @param rotationSnapEnabled 회전 스냅 설정 — `ElementDragTo` 의 회전이 [event] 의 Shift 와 함께 [rotationSnapActive] 로
+ *   이 프레임의 스냅 여부를 정한다.
  */
 private fun executeActions(
     actions: List<GestureAction>,
@@ -3267,6 +3283,7 @@ private fun executeActions(
     onViewportTransform: (TransformState) -> Unit,
     onTapOutsidePage: () -> Unit,
     imeSessionActiveProvider: () -> Boolean,
+    rotationSnapEnabled: Boolean,
     viewportCalculator: ViewportCalculator?,
     viewportSizeProvider: () -> IntSize,
     edgeBandPx: Float,
@@ -3306,7 +3323,8 @@ private fun executeActions(
                     transformStateProvider = transformStateProvider,
                     transformOriginScreenXProvider = transformOriginScreenXProvider,
                     transformOriginScreenYProvider = transformOriginScreenYProvider,
-                    dpi = dpi
+                    dpi = dpi,
+                    rotationSnap = rotationSnapActive(rotationSnapEnabled, event?.keyboardModifiers)
                 )
                 change.consume()
             }
@@ -4162,6 +4180,20 @@ internal fun executeElementContextMenu(
 }
 
 /**
+ * 이 프레임 회전에 스냅을 적용하는가 — 회전 스냅 설정이 켜져 있고 그 프레임 포인터 이벤트에서 Shift 를 누르고 있지
+ * 않을 때만 참이다. 설정을 끈 동안에는 Shift 와 무관하게 거짓이다. 포인터 이벤트가 없는 프레임([modifiers] null — 첫 down 의
+ * 액션 실행)은 Shift 를 누르지 않은 것으로 본다.
+ *
+ * Shift 는 키 이벤트가 아니라 회전 프레임과 같은 포인터 이벤트의 키보드 modifier 로 읽는다 — 키 이벤트는 포커스 노드로
+ * 가므로 회전 프레임과 시점이 어긋날 수 있다.
+ *
+ * @param snapEnabled 회전 스냅 설정(켬 · 끔).
+ * @param modifiers 이 프레임 포인터 이벤트의 키보드 modifier(없으면 null).
+ */
+internal fun rotationSnapActive(snapEnabled: Boolean, modifiers: PointerKeyboardModifiers?): Boolean =
+    snapEnabled && modifiers?.isShiftPressed != true
+
+/**
  * `ElementDragTo` 실행 — raw screen px 를 실행 시점 fresh 변환한 뒤, 잡은 핸들에 따라
  * move / crop / resize / rotate 산식을 [ElementTransformController] 에 위임한다.
  *
@@ -4174,13 +4206,16 @@ internal fun executeElementContextMenu(
  *   edge 는 1축 가법(직교 축 불변, 종횡비 비강제), corner 는 원본 종횡비 lock(드래그 성장량을
  *   대각선에 투영한 균일 스케일 — 이미지 전용, 도형 corner 는 2축 자유)이다. 두 semantics 의 SSoT 는
  *   각 rebuilder(ImageElementRebuilder / ShapeElementRebuilder)가 소유한다.
- * - **rotate** (rotation handle) — 회전 중심 기준 pointer 각도의 frame-증분.
+ * - **rotate** (rotation handle) — grab 이후 sweep(grab 지점과 현재 포인터가 grab 시점 회전 중심에서 이루는 각도 차)을
+ *   [rotationSnap] 과 함께 넘긴다. 결과 회전은 controller 가 grab 시점 element 에서 다시 계산한다(스냅 · 정규화 포함).
  *
  * CROPPING 중 본체 drag(`grabbedHandle == null`)는 move 분기 앞에서 no-op 로 봉쇄한다 — move 로
  * 새면 mode 가 CROPPING→MOVING 으로 뒤집혀 crop 세션이 오염되기 때문이다.
  *
  * 포인터가 문서 주축 범위 밖이어도 연속 좌표를 산식에 넘긴다 — 페이지 변의 벽은 산식이 적용해 닿은 축만
  * 멈추고 다른 축은 손가락을 따른다(교차축 벽과 같은 규칙). 변환 결과가 null(빈 pages)이면 조기 종료한다.
+ *
+ * @param rotationSnap 이 프레임 회전에 스냅을 적용하는가([rotationSnapActive] 의 결과). 회전 핸들이 아니면 쓰지 않는다.
  */
 internal fun executeElementDrag(
     documentProvider: () -> Document,
@@ -4190,7 +4225,8 @@ internal fun executeElementDrag(
     transformStateProvider: () -> TransformState,
     transformOriginScreenXProvider: () -> Float,
     transformOriginScreenYProvider: () -> Float,
-    dpi: Float
+    dpi: Float,
+    rotationSnap: Boolean
 ) {
     val controller = session.activeController ?: return
     val previousHit = session.previousHit ?: return
@@ -4211,16 +4247,21 @@ internal fun executeElementDrag(
         grabbedHandle == HandlePosition.ROTATION -> {
             val rotationCenter = session.rotationCenter
             if (rotationCenter != null) {
-                val prevAngle = atan2(
-                    (previousHit.y - rotationCenter.y).toDouble(),
-                    (previousHit.x - rotationCenter.x).toDouble()
+                // grab 이후 sweep — grab 지점과 현재 포인터의 회전 중심 기준 각도 차. atan2 의 ±180° 경계를 넘으면 차가
+                // 약 ±360° 로 꺾이지만 회전은 360° 주기라 결과 각도는 같다(controller 가 [0, 360) 으로 접는다).
+                val grabAngle = atan2(
+                    (grabHit.y - rotationCenter.y).toDouble(),
+                    (grabHit.x - rotationCenter.x).toDouble()
                 )
                 val curAngle = atan2(
                     (curHit.y - rotationCenter.y).toDouble(),
                     (curHit.x - rotationCenter.x).toDouble()
                 )
-                val deltaDeg = Math.toDegrees(curAngle - prevAngle).toFloat()
-                controller.rotate(deltaDeg)
+                val sweepDeg = Math.toDegrees(curAngle - grabAngle)
+                val rotation = controller.rotate(sweepDeg, rotationSnap)
+                if (BuildConfig.DEBUG) {
+                    AndroidLogger.debug(TAG, "ElementRotate sweep=$sweepDeg snap=$rotationSnap rotation=$rotation")
+                }
             }
             session.previousHit = curHit
         }

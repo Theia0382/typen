@@ -55,16 +55,35 @@ interface ElementRebuilder<E : PageElement> {
     fun rebuildResized(grabSnapshot: E, handle: HandlePosition, totalDeltaX: Long, totalDeltaY: Long): E
 
     /**
-     * 회전(rotate) — rotation frame-증분을 [element] 에 결합한 새 element 를 산출합니다.
+     * 회전(rotate) — [element] 의 회전을 [rotationDegrees] **로 둔** 새 element 를 산출합니다(결합이 아니라 값
+     * 지정). offset · scale · bounds 와 자식 필드는 그대로입니다.
      *
-     * rotation 합산은 additive 이므로 frame-증분을 직전 ephemeral 에 누적해도 동일 총회전 단일
-     * call 과 동치입니다 (controller 의 rotate 흐름은 frame-증분 누적).
+     * controller 는 grab 시점 element 와 grab 이후 포인터가 쓸고 간 각도로 매 프레임 결과 회전을 다시 계산해
+     * 이 함수에 넘깁니다 — 스냅 · 정규화가 끝난 값이라 이 함수는 산술을 하지 않습니다.
      *
-     * @param element 직전 ephemeral element (drag-중 미리보기 base).
-     * @param angleDelta frame-증분 회전 각도 (도 단위, 시계 방향).
-     * @return rotation 이 결합된 새 element (자식 필드 보존).
+     * @param element 회전을 바꿀 element (grab 시점 스냅샷).
+     * @param rotationDegrees 결과 회전 (도 단위, 시계 방향, [0, 360)).
+     * @return 회전만 바뀐 새 element (자식 필드 보존).
      */
-    fun rebuildRotated(element: E, angleDelta: Float): E
+    fun rebuildRotated(element: E, rotationDegrees: Float): E
+
+    /**
+     * [element] 의 저장 회전(도, 시계 방향) — `transform.rotation` 그대로(접지 않은 값). [PageElement] 가 `transform`
+     * 을 노출하지 않아 제네릭 controller 는 이 함수로 회전을 읽습니다.
+     *
+     * @param element 회전을 읽을 element.
+     * @return 저장 회전(도).
+     */
+    fun rotationDegrees(element: E): Float
+
+    /**
+     * 회전을 얹기 전 [element] 고유 축의 화면상 각도(도, 시계 방향) — 화면상 기울기 = 이 값 + 저장 회전. 회전
+     * 스냅이 화면상 각도를 목표에 붙일 때 쓴다. 선 · 화살표는 그린 방향이고, 그 밖의 도형과 이미지는 0 입니다.
+     *
+     * @param element 고유 축을 볼 element.
+     * @return 고유 축 각도(도).
+     */
+    fun baseAxisDegrees(element: E): Double
 
     /**
      * 회전/리사이즈 pivot — handle grab 역변환·회전 보정용 중심점. 도형·이미지 공히(crop 유무 무관)

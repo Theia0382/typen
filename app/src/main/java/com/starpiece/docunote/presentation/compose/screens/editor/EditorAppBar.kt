@@ -76,12 +76,18 @@ import com.starpiece.docunote.domain.layout.PageFlowAxis
  * | 2 | 페이지 넘김: 좌우 | 선택이면 trailing [Icons.Filled.Check] | 언제나 | 선택이 아니면 [onPageFlowAxisSelected] (좌우) |
  * | 3 | 지금 방향을 기본값으로 | — | [pageFlowAxis] ≠ [defaultPageFlowAxis] | [onSetPageFlowAxisAsDefault] |
  * | — | (구분선) | | | |
- * | 4 | PDF로 내보내기 | leading [Icons.Filled.PictureAsPdf] | 언제나 | [onPdfExport] |
+ * | 4 | 회전 90° 맞춤 | 켬이면 trailing [Icons.Filled.Check] | 언제나 | [onRotationSnapEnabledChange] (지금의 반대) |
+ * | — | (구분선) | | | |
+ * | 5 | PDF로 내보내기 | leading [Icons.Filled.PictureAsPdf] | 언제나 | [onPdfExport] |
  *
  * 1 · 2 는 라디오다 — 지금 방향에 체크 표시가 붙고, 그 줄을 다시 눌러도 메뉴만 닫힌다. 방향 전환은 이 문서만
  * 바꾼다(호출자가 문서별 값으로 저장). 3 은 지금 방향을 새 문서와 문서별 값이 없는 문서의 방향(앱 기본값)으로
  * 저장한다 — 이미 같으면 할 일이 없어 비활성이다. 방향 전환은 문서 편집이 아니다(Undo · 자동 저장 무관 —
  * 호출자가 dispatch 를 거치지 않는다).
+ *
+ * 4 는 체크 항목이다 — 도형 · 이미지 회전이 0 · 90 · 180 · 270° 근처에서 그 각도에 붙는 회전 스냅의 앱 전역 켬 · 끔이며,
+ * 켜져 있으면 체크 표시가 붙고 누를 때마다 반대로 바뀐다. 체크 표시의 contentDescription 은 방향 라디오의 "선택됨" 과 다른
+ * "켜짐" 이다(두 표시를 각각 셀 수 있게). 이 설정도 문서 편집이 아니다(Undo · 자동 저장 무관).
  *
  * 메뉴 클릭 시 즉시 `menuExpanded = false` → 콜백 호출. "PDF로 내보내기" 는 호출자(EditorScreenHost) 가 SAF
  * launcher 를 트리거한다 (Editor 직접 호출 — 메모리 Document 사용).
@@ -119,6 +125,9 @@ import com.starpiece.docunote.domain.layout.PageFlowAxis
  * @param onPageFlowAxisSelected 선택되지 않은 방향 줄을 눌렀을 때 그 방향으로 — 호출자가 유효 축을 바꾸고 문서별
  *   값으로 저장한다
  * @param onSetPageFlowAxisAsDefault "지금 방향을 기본값으로" 콜백 — 호출자가 앱 기본값으로 저장한다
+ * @param rotationSnapEnabled 회전 스냅이 켜져 있는가 — "회전 90° 맞춤" 항목의 체크 표시
+ * @param onRotationSnapEnabledChange "회전 90° 맞춤" 을 눌렀을 때 바꿀 값([rotationSnapEnabled] 의 반대)으로 — 호출자가
+ *   앱 전역 설정으로 저장한다
  * @param modifier Compose Modifier
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -139,6 +148,8 @@ fun EditorAppBar(
     defaultPageFlowAxis: PageFlowAxis,
     onPageFlowAxisSelected: (PageFlowAxis) -> Unit,
     onSetPageFlowAxisAsDefault: () -> Unit,
+    rotationSnapEnabled: Boolean,
+    onRotationSnapEnabledChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
@@ -252,6 +263,19 @@ fun EditorAppBar(
                         onClick = {
                             menuExpanded = false
                             onSetPageFlowAxisAsDefault()
+                        },
+                    )
+                    HorizontalDivider()
+                    DropdownMenuItem(
+                        text = { Text("회전 90° 맞춤") },
+                        trailingIcon = if (rotationSnapEnabled) {
+                            { Icon(imageVector = Icons.Filled.Check, contentDescription = "켜짐") }
+                        } else {
+                            null
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onRotationSnapEnabledChange(!rotationSnapEnabled)
                         },
                     )
                     HorizontalDivider()

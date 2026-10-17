@@ -600,6 +600,7 @@ Editor destination 은 편집 진입 호스트 하나로 들어온다. 호스트
 | 최근 사용 색 | 앱 수명 보유자의 목록을 수명 인지 수집해 Editor 화면에 내리고, 기록 콜백으로 보유자의 기록 진입을 넘긴다 | [Editor Spec](/Specs/editor/docunote-editor-spec) §29.6 |
 | 뷰포트 앵커 | 로드 결과의 앵커를 Editor 화면에 초기 배치 입력(`initialViewportAnchor`)으로 내리고, 콘텐츠 캔버스의 이탈 캡처 판정 통지(`onViewportAnchorCaptured` — 앵커면 기록, 없음이면 지움, 유지 판정은 통지가 없다)를 항목 id 와 함께 뷰포트 앵커 보유자의 `record` 로 넘긴다. Editor 화면은 두 값을 기본값 없이 받아 콘텐츠 캔버스(`restoreAnchor` · `onViewportAnchorCaptured`)로 그대로 중계할 뿐 상태를 보유하지 않는다. 문서 편집 명령이 아니다 — `dispatch` 를 거치지 않으며 Undo 이력 · 자동 저장 변경 판정과 무관하다 | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §24 · [Library Spec](/Specs/library/docunote-library-spec) §15 |
 | 페이지 넘김 방향 | 편집 콘텐츠가 이 문서의 유효 페이지 배열 축을 상태로 들고(항목 id 를 키로, 로드 결과의 축으로 시작), 앱 기본 페이지 배열 축 보유자의 관찰값을 메인 문맥으로 수명 인지 수집한다(UI-INV7). 두 값과 콜백 둘을 앱 바에 내린다 — 방향 선택 콜백은 유효 축 상태를 그 축으로 바꾸고 항목 id 와 함께 문서별 값 보유자의 `record` 로 넘기며, "지금 방향을 기본값으로" 콜백은 지금 유효 축을 앱 기본값 보유자의 `set` 으로 넘긴다(메뉴 표면은 §18.1). 유효 축은 Editor 화면에 `pageFlowAxis` 로 내리고, Editor 화면은 기본값 없이 받아 콘텐츠 캔버스로 그대로 중계할 뿐 상태를 보유하지 않는다 — 캔버스가 축이 바뀐 것을 보고 방향 전환 writer 로 배치를 바꾼다(§15.2). 앱 기본값의 관찰값은 메뉴 항목의 활성 판정에만 쓰이고 열린 문서의 축을 바꾸지 않는다. 문서 편집 명령이 아니다 — `dispatch` 를 거치지 않으며 Undo 이력 · 자동 저장 변경 판정과 무관하다(UI-INV1) | [Library Spec](/Specs/library/docunote-library-spec) §16 · [사용자 설정 Spec](/Specs/preferences/docunote-preferences-spec) §6.4 · [ADR-0200](/Decisions/ADR-0200-페이지배열축의선택과영속과전환) |
+| 회전 스냅 | 편집 콘텐츠가 회전 스냅 보유자를 주입해 관찰값을 메인 문맥으로 수명 인지 수집한다(UI-INV7). 값은 Editor 화면에 `rotationSnapEnabled` 로 내리고, Editor 화면은 기본값 없이 받아 콘텐츠 캔버스로, 캔버스는 입력 어댑터로 그대로 중계한다 — 입력 어댑터는 `rememberUpdatedState` 로 프레임마다 최신값을 읽고 포인터 입력 키에 넣지 않는다(바꿔도 진행 중 제스처를 다시 시작하지 않는다). 같은 값과 보유자의 `set` 을 앱 바에 내려 "회전 90° 맞춤" 항목이 체크 표시와 켬 · 끔 기록에 쓴다(§18.1). 문서 편집 명령이 아니다 — `dispatch` 를 거치지 않으며 Undo 이력 · 자동 저장 변경 판정과 무관하다 | [Editor Spec](/Specs/editor/docunote-editor-spec) §34 · [Preferences Spec](/Specs/preferences/docunote-preferences-spec) §6.5 |
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/AutoSaveEffect.kt:AutoSaveEffect` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/TextSelectionPauseCollapseEffect.kt:TextSelectionPauseCollapseEffect` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/SaveFailureSnackbarEffect.kt:SaveFailureSnackbarEffect` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/SaveFailurePresentation.kt:isManualSaveEnabled` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorContent` · `app/src/main/java/com/starpiece/docunote/domain/export/PdfExporter.kt:PdfExporter` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreen.kt:EditorScreen` · `app/src/main/java/com/starpiece/docunote/application/library/ViewportAnchorController.kt:record` · `app/src/main/java/com/starpiece/docunote/application/library/PageFlowAxisController.kt:record` · `app/src/main/java/com/starpiece/docunote/application/preferences/DefaultPageFlowAxisController.kt:set` · `app/src/main/java/com/starpiece/docunote/application/preferences/DefaultPageFlowAxisController.kt:defaultAxis` · `app/src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorPageFlowAxisHostGuardTest.kt`
 
@@ -663,6 +664,7 @@ Editor 화면의 편집 세션 부품 조립(`rememberEditorSessionParts`)이 �
 | Library 화면 상태 보유자 상태 흐름 · 저장 상태 | Library 화면 상태 보유자(Library 백 스택 항목) | Library 화면이 구독 — 목록 상태 · 생성 진행 중 · 생성 완료 사건. 두 내보내기 대기 칸은 저장 상태(SavedStateHandle)에 둔다([Library Spec](/Specs/library/docunote-library-spec) §11.6) | 보존 — 대기 칸은 프로세스 복원도 넘는다 |
 | 앱 수명 보유자 상태 흐름 | 최근 사용 색 보유자 | 호스트가 구독 — 최근 사용 색 목록 | 보존(앱 수명 single) |
 | 〃 | 앱 기본 페이지 배열 축 보유자 | 호스트(편집 콘텐츠)가 구독 — 앱 기본 페이지 배열 축(더보기 메뉴 "지금 방향을 기본값으로" 의 활성 판정) | 보존(앱 수명 single · 사용자 설정 파일) |
+| 〃 | 회전 스냅 보유자 | 호스트(편집 콘텐츠)가 구독 — 회전 스냅 켬 · 끔(입력 어댑터까지 하향 · 더보기 메뉴 "회전 90° 맞춤" 체크 표시) | 보존(앱 수명 single · 사용자 설정 파일) |
 | 앱 수명 보유자 영속 대기 칸 | 뷰포트 앵커 보유자 | 호스트가 로드 경로에서 읽고 이탈 통지로 기록 — 영속이 아직 끝나지 않은 항목별 뷰포트 앵커(끝난 값은 Library 사이드카에 있다) | 보존(앱 수명 single · 사이드카) |
 | 〃 | 문서별 페이지 배열 축 보유자 | 호스트가 로드 경로에서 읽고 메뉴의 방향 선택으로 기록 — 영속이 아직 끝나지 않은 항목별 페이지 배열 축(끝난 값은 Library 사이드카에 있다) | 보존(앱 수명 single · 사이드카) |
 | 앱 수명 대기열 | 외부 열기 대기열 | 내비게이션 호스트가 구독 — 가져오기가 등재했으나 아직 열지 않은 항목 id(§6.3) | 보존(앱 수명 single) |
@@ -886,7 +888,7 @@ IME 세션 활성 상태는 Editor 화면이 기억하는 IME 세션 상태기�
 | 변환 노드 밖 | `EditorInputLayer` | 항상 | — (포인터 입력) |
 
 - 도형 그리기 모드에는 그 모드 전용 레이어가 없다 — 텍스트 입력 전용 네 레이어가 빠질 뿐이다.
-- 콘텐츠 캔버스의 인자는 15개이고 기본값은 `modifier` 하나다 — 편집 세션 협력자(ViewModel 4종 · element 조작 묶음 · 렌더 · 산출 협력자)는 세션 묶음 `EditorCanvasSession` 으로, 펜 · 두 메뉴 · 입력 콜백 · 뷰포트 요청 · 뷰포트 처리 콜백은 각 묶음으로 받는다. 협력자가 빠진 조립은 컴파일되지 않으므로 레이어가 조용히 마운트되지 않는 경로가 없다. Editor 화면(본문)은 묶음마다 그것이 담는 composition 값 전부를 키로 기억해 만든다 — 키가 빠지면 묶음 안 람다가 옛 값에 고착되고, 키 없이 매 구성 새로 만들면 캔버스가 재구성을 건너뛰지 못한다(묶음은 참조 동일성으로 비교한다). 프레임 값(변환 · viewport 크기)은 어느 묶음에도 들지 않는다(UI-INV9).
+- 콘텐츠 캔버스의 인자는 16개이고 기본값은 `modifier` 하나다 — 편집 세션 협력자(ViewModel 4종 · element 조작 묶음 · 렌더 · 산출 협력자)는 세션 묶음 `EditorCanvasSession` 으로, 펜 · 두 메뉴 · 입력 콜백 · 뷰포트 요청 · 뷰포트 처리 콜백은 각 묶음으로 받는다. 협력자가 빠진 조립은 컴파일되지 않으므로 레이어가 조용히 마운트되지 않는 경로가 없다. Editor 화면(본문)은 묶음마다 그것이 담는 composition 값 전부를 키로 기억해 만든다 — 키가 빠지면 묶음 안 람다가 옛 값에 고착되고, 키 없이 매 구성 새로 만들면 캔버스가 재구성을 건너뛰지 못한다(묶음은 참조 동일성으로 비교한다). 프레임 값(변환 · viewport 크기)은 어느 묶음에도 들지 않는다(UI-INV9).
 - 선택 fragment · 조합 fragment 와 caret 위치는 캔버스가 편집 스코프의 LayoutEngine 에 직접 질의해 한 곳에서 산출한다(조합 fragment 는 선택 fragment 와 같은 질의 함수로 조합 범위를 질의한다) — ViewModel 파생 상태를 두지 않는다([Editor Spec](/Specs/editor/docunote-editor-spec) §24.3). caret 위치는 입력 모드와 무관하게 늘 산출된다(커서 추종 키의 원천 — §15.2).
 - chrome 을 그리는 레이어는 배율을 draw 시점에 provider 로 읽는다(§16.2). 도형 · 이미지 레이어는 뷰포트 변환을 받지 않는다 — 변환 노드 안에서 content px 로 그린다([Shape Spec](/Specs/shape/docunote-shape-spec) §5.3 · [Image Spec](/Specs/image/docunote-image-spec) §5.4).
 
@@ -1082,13 +1084,15 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | "페이지 넘김: 좌우" | 위와 같음 | 언제나 | 위와 같음 — 좌우로 |
 | "지금 방향을 기본값으로" | — | 지금 방향이 앱 기본값과 다를 때만 | 이 문서의 지금 방향을 앱 기본값으로 저장한다. 이 문서의 문서별 값은 그대로다 |
 | 구분선 | — | — | — |
+| "회전 90° 맞춤" | 켜져 있으면 뒤쪽에 체크 아이콘(설명 "켜짐") | 언제나 | 회전 스냅 설정을 지금의 반대로 바꿔 앱 전역 설정으로 저장한다 — 모든 문서에 적용된다 |
+| 구분선 | — | — | — |
 | "PDF로 내보내기" | 앞쪽에 PDF 아이콘 | 언제나 | PDF 저장 위치 선택기를 연다(§9.5) |
 
-두 방향 줄은 지금 방향에 체크가 붙는 라디오 모양이다. 방향 항목의 결선 — 유효 축 상태 · 문서별 값 보유자 · 앱 기본값 보유자 — 은 §9.5 이며, 어느 방향 항목도 문서 편집 명령이 아니다(UI-INV1). 방향을 바꾸는 순간 화면 중앙이 가리키던 페이지 지점과 배율이 유지된다(§15.2 방향 전환 writer · [ADR-0200](/Decisions/ADR-0200-페이지배열축의선택과영속과전환)).
+두 방향 줄은 지금 방향에 체크가 붙는 라디오 모양이다. 방향 항목의 결선 — 유효 축 상태 · 문서별 값 보유자 · 앱 기본값 보유자 — 은 §9.5 이며, 어느 방향 항목도 문서 편집 명령이 아니다(UI-INV1). "회전 90° 맞춤" 은 체크 항목이다 — 체크 설명을 방향 라디오의 "선택됨" 과 다른 "켜짐" 으로 두어 두 표시를 따로 구별한다. 결선(회전 스냅 보유자의 관찰값 · `set`)은 §9.5, 회전에 미치는 효과는 [Editor Spec](/Specs/editor/docunote-editor-spec) §34 이며, 이 항목도 문서 편집 명령이 아니다. 방향을 바꾸는 순간 화면 중앙이 가리키던 페이지 지점과 배율이 유지된다(§15.2 방향 전환 writer · [ADR-0200](/Decisions/ADR-0200-페이지배열축의선택과영속과전환)).
 
 저장 상태 표면의 행동 계약은 [Editor Spec](/Specs/editor/docunote-editor-spec) §21.6 이 규정한다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorAppBar.kt:EditorAppBar` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorAppBar.kt:pageFlowAxisLabel` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:composeSaveFailureDetail` · `app/src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorAppBarPageFlowMenuTest.kt`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorAppBar.kt:EditorAppBar` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorAppBar.kt:pageFlowAxisLabel` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:composeSaveFailureDetail` · `app/src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorAppBarPageFlowMenuTest.kt` · `app/src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorAppBarRotationSnapMenuTest.kt`
 
 ### 18.2 대화상자 [계약]
 
@@ -1275,6 +1279,7 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | [ADR-0257](/Decisions/ADR-0257-편집화면뷰포트writer는중재기하나가코드에적힌순서로처리한다) | 편집 화면 뷰포트 writer 는 중재기 하나가 코드에 적힌 순서로 처리한다 | §15 의 변환 보유자 · §15.2 writer 처리 순서 · §15.3 래치 소유, §11.1 중재기 · 문서별 뷰포트 상태 |
 | [ADR-0269](/Decisions/ADR-0269-이미지삽입원본크기는기기와무관한고정96dpi로환산한다) | 이미지 삽입 원본 크기는 기기와 무관한 고정 96 dpi 로 환산한다 | §16.3 이미지 삽입 경로가 화면 dpi 를 쓰지 않고 이미지 ViewModel 이 dpi 를 받지 않는 근거, §10.1 편집 세션 부품 조립의 ViewModel 인자 |
 | [ADR-0272](/Decisions/ADR-0272-로그는로깅포트와Android구현객체하나로내고비디버그빌드는info이상을낸다) | 로그는 로깅 포트와 Android 구현 객체 하나로 내고 비디버그 빌드는 info 이상을 낸다 | 화면 조립 · 입력 어댑터 · SAF 결선 · 진입 Activity 가 Android 구현 객체를 직접 부르는 근거(§2.2) |
+| [ADR-0274](/Decisions/ADR-0274-도형이미지회전은화면상각도를90도배수에자석형으로붙이고Shift와설정으로끈다) | 도형 · 이미지 회전은 화면상 각도를 90° 배수에 자석형으로 붙이고 Shift 와 설정으로 끈다 | §9.5 회전 스냅 행(보유자 수집 · 입력 어댑터까지 하향) · §11.1 회전 스냅 보유자 행 · §18.1 "회전 90° 맞춤" 항목의 근거 — 회전 동작 규칙의 정본은 [Editor Spec](/Specs/editor/docunote-editor-spec) §34 |
 
 ---
 

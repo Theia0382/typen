@@ -359,6 +359,8 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  * @param pageFlowAxis [EditorCanvas] 로 그대로 중계되는 유효 페이지 배열 축 — [EditorCanvas] 의
  *   `pageFlowAxis` 참조. 값은 호출자가 정하고 이 Composable 은 만들지 않는다. 기본값 없음 — 호스트가 진입 경로에서
  *   정한 유효 축을 빠뜨리면 컴파일이 잡는다.
+ * @param rotationSnapEnabled [EditorCanvas] 로 그대로 중계되는 회전 스냅 설정 — [EditorCanvas] 의 `rotationSnapEnabled`
+ *   참조. 값은 호출자가 앱 전역 설정 보유자에서 수집해 내리고 이 Composable 은 만들지 않는다. 기본값 없음.
  */
 @Composable
 fun EditorScreen(
@@ -378,6 +380,7 @@ fun EditorScreen(
     initialViewportAnchor: ViewportAnchor?,
     onViewportAnchorCaptured: (ViewportAnchor?) -> Unit,
     pageFlowAxis: PageFlowAxis,
+    rotationSnapEnabled: Boolean,
 ) {
     // 재구성 계측 — 이 본문이 실행될 때마다 구간 하나(프레임 측정 · 재구성 가드가 센다)
     trace(TraceSectionNames.COMPOSE_EDITOR_SCREEN) {}
@@ -1138,6 +1141,7 @@ fun EditorScreen(
             onCopyAction = onCopyAction,
             onPasteAction = onPasteAction,
             pageFlowAxis = pageFlowAxis,
+            rotationSnapEnabled = rotationSnapEnabled,
             imeShrinkPx = imeShrinkPx,
             initialViewportAnchor = initialViewportAnchor,
             onViewportAnchorCaptured = onViewportAnchorCaptured,
@@ -1223,6 +1227,7 @@ private fun EditorScreenBody(
     onCopyAction: () -> Unit,
     onPasteAction: () -> Unit,
     pageFlowAxis: PageFlowAxis,
+    rotationSnapEnabled: Boolean,
     imeShrinkPx: () -> Int,
     initialViewportAnchor: ViewportAnchor?,
     onViewportAnchorCaptured: (ViewportAnchor?) -> Unit,
@@ -1537,6 +1542,7 @@ private fun EditorScreenBody(
                 inputMode = inputMode,
                 imeSessionActive = imeSessionActive,
                 pageFlowAxis = pageFlowAxis,
+                rotationSnapEnabled = rotationSnapEnabled,
                 pen = canvasPen,
                 elementMenu = canvasElementMenu,
                 textMenu = canvasTextMenu,

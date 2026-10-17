@@ -12,6 +12,7 @@ import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.inkBoundsEmu
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.layout.ElementPagePlacement
+import com.starpiece.docunote.domain.layout.RotationSnap
 import com.starpiece.docunote.domain.layout.WallSlide
 import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.layout.model.PointEMU
@@ -341,8 +342,8 @@ class ElementTransformController<E : PageElement>(
     /**
      * 선택 element 의 회전/리사이즈 pivot (Page-local EMU) — [rebuilder.rotationCenter] 위임.
      *
-     * 입력 레이어가 rotation handle drag 의 frame-증분 각도(pointer 의 center 기준 각도 변화)를
-     * 산출하기 위한 중심점입니다. 선택 element 가 없으면 null.
+     * 입력 레이어가 rotation handle drag 의 grab 이후 sweep 각도(grab 지점과 현재 포인터가 이 중심에서 이루는
+     * 각도 차)를 산출하기 위한 중심점입니다. 선택 element 가 없으면 null.
      */
     fun rotationCenter(): PointEMU? {
         val element = _selectedElement.value ?: return null
@@ -421,15 +422,34 @@ class ElementTransformController<E : PageElement>(
     }
 
     /**
-     * 회전 — [rebuilder.rebuildRotated] 위임, ephemeral 갱신 (dispatch 0).
+     * 회전 — grab 시점 element 에서 결과 회전을 다시 계산해 ephemeral 을 갱신합니다 (dispatch 0).
      *
-     * frame-증분 [angleDelta] 를 직전 ephemeral 에 누적합니다(additive = total 동치).
+     * 결과 회전 = grab 시점 회전 + [pointerSweepDegrees]. [snap] 이면 화면상 각도(고유 축 + 회전)를 가까운 목표에
+     * 붙이고([RotationSnap.snappedRotation] — 고유 축은 [rebuilder.baseAxisDegrees]), 결과를 [0, 360) 으로 접습니다
+     * ([RotationSnap.normalize]). 매 프레임 grab 스냅샷([grabSnapshot])에서 다시 계산하므로 스냅 결과가 다음 프레임의
+     * 입력이 되지 않습니다 — 직전 ephemeral 에 누적하면 한번 목표에 붙은 각도가 다음 프레임에도 허용각 안에 남아
+     * 떨어지지 않습니다. grab 없이 불리면(스냅샷 없음) 현재 ephemeral 을 base 로 씁니다.
+     *
+     * 결과 회전이 접은 grab 시점 회전과 같으면 새 element 를 만들지 않고 grab 스냅샷 인스턴스를 그대로 둡니다 —
+     * [finishTransform] 이 같은 인스턴스를 보고 커밋을 생략해, 원래 각도로 돌아와 놓은 회전이 Undo 항목을 남기지
+     * 않습니다. 비교 기준을 접은 값으로 두므로, 450 처럼 접히지 않은 회전으로 저장된 element 를 화면상 같은 각도로
+     * 놓아도 커밋하지 않습니다.
+     *
+     * @param pointerSweepDegrees grab 이후 포인터가 회전 중심 둘레로 쓸고 간 각도(도, 시계 방향).
+     * @param snap 회전 스냅을 적용하는가(설정 켬이고 Shift 를 누르지 않음 — 입력 레이어가 판정).
+     * @return 적용한 결과 회전(도, [0, 360)). 선택 element 가 없으면 null(아무것도 바꾸지 않음).
      */
-    fun rotate(angleDelta: Float) {
-        val current = _selectedElement.value ?: return
+    fun rotate(pointerSweepDegrees: Double, snap: Boolean): Float? {
+        val base = grabSnapshot ?: _selectedElement.value ?: return null
         _mode.value = ElementTransformMode.ROTATING
         dragIntent = null
-        _selectedElement.value = rebuilder.rebuildRotated(current, angleDelta)
+        val baseRotation = rebuilder.rotationDegrees(base)
+        val raw = baseRotation + pointerSweepDegrees
+        val snapped = if (snap) RotationSnap.snappedRotation(raw, rebuilder.baseAxisDegrees(base)) else raw
+        val rotation = RotationSnap.normalize(snapped)
+        _selectedElement.value =
+            if (rotation == RotationSnap.normalize(baseRotation.toDouble())) base else rebuilder.rebuildRotated(base, rotation)
+        return rotation
     }
 
     // ==================== crop 편집 (이미지 전용, 공유 controller 코드) ====================
@@ -689,7 +709,10 @@ class ElementTransformController<E : PageElement>(
      * 있습니다(이동 0 tap-select 경로). 이때 ephemeral 은 grab 시점 그대로이므로 dispatch 를
      * 생략합니다 — 내용 동일 element 의 ReplaceOverlay 가 독립 Undo entry 를 쌓는 것을 차단
      * (ReplaceOverlay 는 id 존재 시 내용 동일해도 Success + bufferable=false 라 매 호출 1 entry).
-     * MOVING / RESIZING / ROTATING 일 때만 변환이 있었으므로 dispatch 합니다.
+     * MOVING / RESIZING / ROTATING 일 때만 변환이 있었으므로 dispatch 합니다. 다만 커밋할 element 가
+     * grab 스냅샷과 **같은 인스턴스**면 생략합니다 — [rotate] 는 결과 회전이 grab 시점과 같으면 스냅샷 인스턴스를
+     * 그대로 두므로(스냅으로 원래 각도에 돌아와 놓은 회전), 놓는 순간 평행 이동도 없으면 문서가 바뀌지 않습니다.
+     * 이동 · 리사이즈는 매 프레임 새 인스턴스를 만들어 이 비교에 걸리지 않습니다.
      *
      * # owner page 식별 실패 시 핸들 무변동
      *
@@ -726,7 +749,7 @@ class ElementTransformController<E : PageElement>(
             // 놓는 순간 잉크 경계를 (ephemeral) owner 페이지 안으로 평행 이동 — 회전은 조작 중 clamp 하지
             // 않으므로 여기서 들어오고, 이동·리사이즈는 이미 들어와 있어 같은 인스턴스다.
             val element = _selectedElement.value?.let { placedInOwnerPage(it) }
-            if (element != null) {
+            if (element != null && element !== grabSnapshot) {
                 _selectedElement.value = element
                 val committedOwner = editorViewModel.document.value.findOwnerPageId(element.id)
                 if (committedOwner != null) {

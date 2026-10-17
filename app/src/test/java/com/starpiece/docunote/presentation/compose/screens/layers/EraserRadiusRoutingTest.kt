@@ -179,6 +179,7 @@ class EraserRadiusRoutingTest : BaseTest() {
                     fingerAsPenEnabled = false,
                     penConfig = penConfig,
                     eraserTipConfig = PenConfig(penType = PenType.ERASER),
+                    rotationSnapEnabled = true,
                     handwritingViewModel = hwVm,
                     editorViewModel = editorVm,
                     inputCoordinateResolver = viewportManager,

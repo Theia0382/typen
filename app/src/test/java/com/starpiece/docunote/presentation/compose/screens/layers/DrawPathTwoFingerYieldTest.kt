@@ -396,6 +396,7 @@ class DrawPathTwoFingerYieldTest : BaseTest() {
                     fingerAsPenEnabled = fingerAsPen,
                     penConfig = penConfig,
                     eraserTipConfig = PenConfig(penType = PenType.ERASER),
+                    rotationSnapEnabled = true,
                     handwritingViewModel = hw,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = viewportManager,

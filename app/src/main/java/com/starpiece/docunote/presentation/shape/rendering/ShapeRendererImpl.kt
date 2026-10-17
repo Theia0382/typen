@@ -381,11 +381,11 @@ class ShapeRendererImpl : ShapeRenderer {
      * 본 위임은 [com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl.renderHandles]
      * 와 동일 path 를 통해 동일 핸들 시각 (흰색 채우기 + 파란색 테두리 원) 을 보장합니다.
      *
-     * # 미지원 영역
+     * # 선 · 화살표
      *
-     * Linear shape (LINE / ARROW) 의 LINE_START / LINE_END 핸들은
-     * [com.starpiece.docunote.domain.layout.model.HandlePosition.boundsHandlePositions]
-     * 가 다루지 않으므로 본 메서드 path 외부에서 별도 처리되어야 합니다 (본 메서드 영역 외).
+     * 선 · 화살표도 같은 9 핸들을 그립니다 — LINE_START / LINE_END 는
+     * [com.starpiece.docunote.domain.layout.model.HandlePosition.boundsHandlePositions] 집합에 없고 선택 핸들로
+     * 그리지 않습니다.
      *
      * @param canvas Android Canvas (nativeCanvas)
      * @param element 선택된 [ShapeElement]

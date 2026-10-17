@@ -309,6 +309,7 @@ class PlacementRoutingTest : BaseTest() {
                     fingerAsPenEnabled = fingerAsPenEnabled.value,
                     penConfig = PenConfig(penType = PenType.PEN),
                     eraserTipConfig = PenConfig(penType = PenType.ERASER),
+                    rotationSnapEnabled = true,
                     handwritingViewModel = handwritingViewModel,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = viewportManager,

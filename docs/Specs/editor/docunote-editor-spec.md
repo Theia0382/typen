@@ -2845,6 +2845,7 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | [ADR-0268](/Decisions/ADR-0268-HOME탭앵커열기의줄간격칸편집중값제자리확정) | HOME 탭 앵커 열기는 줄 간격 칸의 편집 중 값을 focus 를 놓지 않고 그 자리에서 확정한다 | §18.9 의 HOME 탭 글꼴 크기 앵커 · 줄 간격 프리셋 버튼이 열릴 때 줄 간격 칸의 편집 중 값을 focus · 양보 · 선택을 유지한 채 확정하는 규약의 결정 근거 — [ADR-0113](/Decisions/ADR-0113-편집형필드focus중앵커열기확정과색상코드필드유효값즉시확정) 의 글꼴 크기 앵커 제외 항을 HOME 탭에 한해 부분 대체 |
 | [ADR-0271](/Decisions/ADR-0271-편집형칸편집중문서조작이탈은조작이커서를옮기기전에칸의편집을확정한다) | 편집형 칸 편집 중 문서 조작 이탈은 조작이 커서 · 선택을 옮기기 전에 칸의 편집을 확정하고, 확정 대상은 편집을 시작할 때의 선택이다 | §18.2 문서 조작 직전 확정 · §9.5 · §18.8 tap 행 · §24 훅 표 · §26.4 blur 원인 — 입력 계층의 `onSelectionChanging` 이 텍스트 · element · 획 조작 직전에 편집형 칸을 확정하고 선택 핸들 잡기 · 끌기는 확정하지 않는 근거 |
 | [ADR-0273](/Decisions/ADR-0273-칸확정뒤텍스트좌표조작은화면에그려진확정전레이아웃으로위치를해석한다) | 편집형 칸 확정이 레이아웃을 바꾼 뒤의 텍스트 좌표 조작은 화면에 그려진 확정 전 레이아웃으로 위치를 해석한다 — 좌표 명령이 해석 기준 문서를 싣는다 | §24.1 "해석 기준 문서" · §24.10 사슬 첫 tap 의 해석 문서 · §18.2 문서 조작 직전 확정 · §11.1 · §13.5 좌표 명령의 `basis` — 입력 계층이 화면에 그려진 문서를 싣고 엔진이 그 문서로 hit · 글자 box · 경계를 판정하는 근거 |
+| [ADR-0274](/Decisions/ADR-0274-도형이미지회전은화면상각도를90도배수에자석형으로붙이고Shift와설정으로끈다) | 도형 · 이미지 회전은 화면상 각도를 90° 배수에 자석형으로 붙이고 Shift 와 설정으로 끈다 | §34 전체(목표 · 허용각 · 자석형 · 화면상 각도 기준 · 잡는 순간 · Shift · 설정 · grab 기준 재계산 · [0, 360) 정규화)의 결정 근거 — 같은 각도로 돌아와 놓은 회전의 커밋 생략(§34.4)은 "변환이 없었으면 dispatch 하지 않는다" 는 기존 규칙을 회전에서 지키는 것이다 |
 | [ADR-0188](/Decisions/ADR-0188-화면이탈동기flush유지와저장사슬잠금구간의Main비의존) | 화면 이탈 동기 flush 유지와 저장 사슬 잠금 구간의 Main 비의존 | §12.1 `I-EE10` · §12.2 의 결정 근거 — 화면 이탈 flush 의 `runBlocking` 동기 저장을 유지하고(비동기화 · 대기 상한은 기각), 그 대기가 반드시 끝나도록 저장 사슬의 두 잠금(자동 저장 `saveMutex` · Library 저장소 잠금)의 획득 대기 · 보유 · 해제를 잠금 소유자가 Main 밖 디스패처에서 실행한다. 저장 사슬에 새로 놓인 복구 스냅샷 저장소 잠금도 같은 규칙을 따른다([Library Spec](/Specs/library/docunote-library-spec) `LIB-INV18`) |
 | [ADR-0189](/Decisions/ADR-0189-저장로드실패문면의표면별진단수준과분류운반) | 저장 · 로드 실패 문면의 표면별 진단 수준과 분류 운반 | §12.3 · §21.3 · §21.3.1 · §21.6 ① 의 실패 원인(`SavingState.Error.reason` · 마커 · 사이드카 meta) 운반과 표면별 문면 — Snackbar 분류 문면만, 상세 다이얼로그 · 복구 제안은 진단 코드 병기 |
 | [ADR-0192](/Decisions/ADR-0192-IME조합갱신의단일대체명령과조합중서식변경의조합구간즉시적용) | IME 조합 갱신의 단일 대체 명령과 조합 중 서식 변경의 조합 구간 즉시 적용 | §31 전체(I-EE11 대체 서식 승계 · I-EE12 조합 구간 판정 · 재기준선), §2.3.2 I-DIFF3, §4.3.3.2 대체 명령의 대기 서식 소비, §4.3.3.3 해제 표, §4.3.3.5 조합 중 서식 변경(팔레트 창 색은 다음 입력부터), §25.3 재기준선 지점 ③ 의 결정 근거 |
@@ -3425,6 +3426,7 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 | 커서 앞 대체 (IME 대체 명령) | 커서 바로 앞 N자를 다른 텍스트로 바꾸는 단일 편집 명령 — IME 버퍼 차이에 제거와 삽입이 함께 있는 값(조합 갱신 자모 → 음절 · 자동 수정 · 추천 단어 대체)의 사상이다. 대체된 첫 글자의 서식을 잇고 대기 서식을 소비하며, 대기 서식 해제 대상이 아니다(§2.3.2 I-DIFF3 · §31 I-EE11) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:ReplaceTextBeforeCursor` |
 | 조합 구간 | IME 버퍼에서 IME 가 아직 확정하지 않은 글자 구간 — 버퍼 끝에 붙어 있고 버퍼와 모델이 정합하면 모델의 커서 앞 N자와 같은 글자다. 조합 중 서식 변경은 이 구간을 선택된 텍스트처럼 다뤄 서식을 바로 입힌다. 언어 · IME 와 무관하게 버퍼의 조합 구간 그대로다(§4.3.3.5 · §31 I-EE12) | `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeBufferGuards.kt:compositionFormatLength` |
 | 조합 구간 표지 | 조합 중인 글자(조합 구간이 판정으로 확인된 모델의 커서 앞 N자) 아래 줄 박스 아래 끝에 caret 과 같은 색 · 두께로 긋는 화면 전용 밑줄. 조합 중 서식 변경이 서식을 입히는 글자와 같은 글자를 가리키고, 판정이 서지 않으면 그리지 않는다. 문서 · 매체 출력에는 없다(§32 I-EE13) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ComposingUnderlineLayer.kt:ComposingUnderlineLayer` |
+| 회전 스냅 | 도형 · 이미지 회전 중 화면상 각도(고유 축 + 저장 회전)가 목표(0 · 90 · 180 · 270°)와 허용각 이하로 떨어져 있으면 그 목표로 붙는 것. 설정을 끄거나 그 프레임에 Shift 를 누르고 있으면 붙지 않는다(§34) | `app/src/main/java/com/starpiece/docunote/domain/layout/RotationSnap.kt:snappedRotation` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:rotationSnapActive` |
 | 원본 구성 | 상주 계획이 보는 문서의 모양 — 페이지 id 순서와 페이지별 원본 키 집합. 텍스트 · 서식만 바뀐 문서는 같은 원본 구성이라 다시 계획하지 않는다(§33.1) | `app/src/main/java/com/starpiece/docunote/application/residency/BodyLayout.kt:BodyLayout` |
 
 컨텍스트 횡단 용어의 정의는 [Overview](/Overview) 가 소유하며 여기서 중복 정의하지 않는다.
@@ -4426,6 +4428,44 @@ IME 가 아직 확정하지 않은 글자(조합 중인 글자 — §22 "조합 
 ViewModel 이 해제되면(`onCleared`) 설치된 저장소의 보유를 닫고 그 참조를 원본을 쥐지 않는 닫힌 저장소로 바꾸며, 상주 관리자도 저장소 참조를 놓는다. 해제된 ViewModel 을 화면 쪽 내부 상태가 다음 편집 화면까지 붙들어도 문서 원본에 닿는 길이 남지 않는다. 대체 저장소는 닫힌 보유처럼 응답한다 — 해제 뒤 예약 없이 도는 자동 저장은 보유를 얻지 못해 저장을 건너뛰고(실패로 기록하지 않는다), 화면 이탈 flush 는 해제 전에 예약한 보유로 저장한다(§12.2).
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/application/residency/ResidencyController.kt:ResidencyController` · `app/src/main/java/com/starpiece/docunote/application/residency/BodyLayout.kt:BodyLayout` · `app/src/main/java/com/starpiece/docunote/application/residency/ResidencyBudget.kt:ResidencyBudget` · `app/src/main/java/com/starpiece/docunote/domain/document/body/ResidencyPlanner.kt:ResidencyPlanner` · `app/src/main/java/com/starpiece/docunote/application/residency/ReleasedBodyStore.kt:ReleasedBodyStore` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:EditorViewModel` · `app/src/test/java/com/starpiece/docunote/application/residency/ResidencyControllerTest.kt` · `app/src/test/java/com/starpiece/docunote/application/residency/ResidencyControllerMemoTest.kt` · `app/src/test/java/com/starpiece/docunote/application/residency/ResidencyControllerReleaseGuardTest.kt` · `app/src/test/java/com/starpiece/docunote/domain/document/body/ResidencyPlannerTest.kt` · `app/src/test/java/com/starpiece/docunote/application/viewmodel/EditorViewModelReleaseGuardTest.kt`
+
+---
+
+## 34. 도형 · 이미지 회전 스냅 [계약]
+
+도형 · 이미지를 회전 핸들로 돌리는 동안 화면상 각도가 0 · 90 · 180 · 270° 근처에 오면 그 각도에 붙는다. 산식(목표 간격 · 허용각 · 붙이는 규칙 · 정규화)의 정본은 [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §20 `RotationSnap` 이고, 이 절은 언제 붙는지와 조작 흐름을 소유한다. 회전 핸들 위치 · hit 규격(§27)과 놓는 순간 페이지 안 평행 이동(§30.4)은 그대로다.
+
+### 34.1 붙는 규칙 [계약]
+
+- **화면상 각도 기준** — 화면상 각도는 element 고유 축 각도 + 저장 회전이다. 선 · 화살표의 고유 축은 그린 방향(끝점 0 → 1)이라 화면상 선 방향이 목표에 붙고, 그 밖의 도형과 이미지는 고유 축이 0 이라 저장 회전이 곧 화면상 각도다([Shape Spec](/Specs/shape/docunote-shape-spec) §2.1 `baseAxisDegrees`). 그래서 선 · 화살표의 저장 회전은 목표 − 고유 축이며 0 · 90 이 아닐 수 있다.
+- **자석형** — 목표와 허용각 이하로 떨어져 있으면(경계 포함) 목표, 밖이면 포인터를 그대로 따른다. 구간에 들어가고 나올 때 표시 각도가 한 번 움직이고(포인터 위치와의 차는 허용각 이하), 경계 근처 손 떨림에는 그만큼 깜박일 수 있다(받아들인 성질).
+- **잡는 순간** — 목표 근처 각도로 놓여 있던 element(Shift · 설정 끔으로 만든 각도, 이 규칙 이전에 저장된 조금 기운 element)도 잡아 돌리기 시작하는 첫 회전 프레임부터 같은 규칙으로 붙는다. 따로 면제하지 않는다.
+- 시각 피드백(각도 숫자 · 안내선)은 없다 — 붙은 동안 element 가 멈추는 것이 신호다.
+
+### 34.2 스냅을 끄는 두 길 [계약]
+
+| 길 | 규칙 |
+|---|---|
+| Shift | 하드웨어 키보드 Shift 를 누르고 있는 프레임은 붙지 않는다. Shift 는 키 이벤트가 아니라 **그 회전 프레임의 포인터 이벤트의 키보드 modifier** 로 읽는다 — 키 이벤트는 포커스 노드로 가므로 회전 프레임과 시점이 어긋날 수 있다. 회전 중 Shift 를 누르거나 떼면 그 다음 프레임부터 바뀌고, 표시 각도는 한 번 움직인다(포인터 위치와의 차는 허용각 이하). 기기 입력 스택이 외부 키보드 Shift 를 손가락 이벤트에 싣지 않으면 이 길은 동작하지 않는다 — 그때도 설정이 남는다 |
+| 설정 | 앱 바 더보기 메뉴의 "회전 90° 맞춤" 체크 항목([UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §18.1)이 앱 전역 켬 · 끔이다. 처음은 켬이고, 끈 값은 모든 문서에 적용되며 앱을 다시 열어도 유지된다([Preferences Spec](/Specs/preferences/docunote-preferences-spec) §6.5). 끈 동안에는 Shift 와 무관하게 붙지 않는다 |
+
+판정은 입력 어댑터의 순수 함수 하나(`rotationSnapActive` — 설정 켬 **이고** Shift 안 누름)다. 설정 값은 편집 진입 호스트가 보유자를 수집해 캔버스의 입력 계층까지 내리며, 입력 계층은 그 값을 `pointerInput` key 로 쓰지 않는다(바꿔도 진행 중 제스처를 다시 시작하지 않고 프레임마다 최신값을 읽는다). 회전 스냅 설정은 문서 편집이 아니다 — 명령 · Undo · 자동 저장과 무관하다.
+
+### 34.3 회전 산출 [계약]
+
+회전은 grab 시점 element 에서 매 프레임 다시 계산한다 — 결과 회전 = grab 시점 회전 + grab 이후 포인터가 회전 중심 둘레로 쓸고 간 각도(sweep, grab 지점과 현재 포인터가 grab 시점 회전 중심에서 이루는 각도 차). 스냅을 적용하면 그 값을 붙이고, 결과를 [0, 360) 으로 접는다. 스냅 결과는 표시 · 저장에만 쓰고 다음 프레임 계산에 넣지 않는다 — 직전 미리보기에 누적하면 한번 붙은 각도가 다음 프레임에도 허용각 안에 남아 떨어지지 않는다. 회전 중심은 grab 시점에 고정되며, 회전은 조작 중 페이지 안으로 clamp 하지 않는다(§30.4). element 재구성 전략은 받은 회전을 그 값으로 둔다(결합이 아니라 값 지정).
+
+### 34.4 놓는 순간 [계약]
+
+결과 회전이 접은 grab 시점 회전과 같으면 조작 중 미리보기는 grab 시점 element 그대로이고, 놓는 순간 커밋할 element 가 grab 시점과 같은 인스턴스면(페이지 안 평행 이동도 없으면) 커밋하지 않는다 — 스냅으로 원래 각도에 돌아와 놓은 회전은 Undo 항목을 만들지 않는다. 비교 기준이 접은 값이라 접히지 않은 회전(예: 450)으로 저장된 element 를 화면상 같은 각도로 놓아도 커밋하지 않는다. 다른 각도로 놓으면 단일 `ReplaceOverlay` 로 커밋하며 Undo 1회로 돌아온다. 이 비교는 회전에만 걸린다 — 이동 · 리사이즈는 매 프레임 새 element 를 만들어 이 비교로 커밋을 생략하지 않는다.
+
+### 34.5 범위 [계약]
+
+도형 6종 · 이미지가 대상이다(회전 핸들이 있는 element). 이미지 자르기 모드에는 회전 핸들이 없어 대상이 아니다 — 회전은 element 조작 controller 의 회전 한 경로라, 자르기 모드에 회전이 생겨 같은 경로를 쓰면 같은 규칙을 따른다. 회전 프레임마다 DEBUG 빌드는 로그 `ElementRotate sweep= snap= rotation=` 을 남긴다(sweep 은 atan2 의 ±180° 경계에서 약 ±360° 꺾일 수 있다 — 결과 회전은 360° 주기라 같다).
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:rotate` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:finishTransform` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementRebuilder.kt:rebuildRotated` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementRebuilder.kt:rotationDegrees` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementRebuilder.kt:baseAxisDegrees` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:rotationSnapActive` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:executeElementDrag` · `app/src/main/java/com/starpiece/docunote/domain/layout/RotationSnap.kt:RotationSnap` · `app/src/main/java/com/starpiece/docunote/application/preferences/RotationSnapController.kt:RotationSnapController`
+
+관련 ADR: [ADR-0274](/Decisions/ADR-0274-도형이미지회전은화면상각도를90도배수에자석형으로붙이고Shift와설정으로끈다)(§17).
 
 ---
 

@@ -1911,6 +1911,7 @@ internal fun EditorCanvas(
     inputMode: InputMode,
     imeSessionActive: Boolean,              // 하향 — IME 세션 활성 축, caret 게이트 입력 ([Editor Spec](/Specs/editor/docunote-editor-spec) §18.8)
     pageFlowAxis: PageFlowAxis,             // 하향 — 호스트가 정한 유효 페이지 배열 축, 바뀌면 전환 프로토콜 (§25)
+    rotationSnapEnabled: Boolean,           // 하향 — 회전 스냅 설정, 입력 어댑터로 그대로 중계 ([Editor Spec](/Specs/editor/docunote-editor-spec) §34)
     pen: CanvasPenState,                    // 손가락 펜 · 펜 설정 · 지우개 끝 설정
     elementMenu: ElementMenuBinding,        // element 메뉴 신호 · 항목 · 활성 판정 · 동작 콜백
     textMenu: TextMenuBinding,              // 텍스트 메뉴 신호 · 항목 · 활성 판정 · 동작 콜백
@@ -1941,7 +1942,7 @@ internal fun EditorCanvas(
 }
 ```
 
-**인자 묶음**: 인자는 15개이고 기본값은 `modifier` 하나입니다 — 협력자 · 요청 · 콜백 어느 것도 생략할 수 없으므로 협력자가 빠진 조립으로 레이어나 결선이 조용히 빠지는 경로가 없습니다. 묶음은 equals 를 정의하지 않는 클래스(참조 동일성)이고, 호출자(편집 화면)가 묶음마다 그것이 담는 composition 값 전부를 키로 기억해 만듭니다([UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §14.2). 아래는 묶음 필드 가운데 뷰포트 · IME 결선의 계약입니다.
+**인자 묶음**: 인자는 16개이고 기본값은 `modifier` 하나입니다 — 협력자 · 요청 · 콜백 어느 것도 생략할 수 없으므로 협력자가 빠진 조립으로 레이어나 결선이 조용히 빠지는 경로가 없습니다. 묶음은 equals 를 정의하지 않는 클래스(참조 동일성)이고, 호출자(편집 화면)가 묶음마다 그것이 담는 composition 값 전부를 키로 기억해 만듭니다([UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §14.2). 아래는 묶음 필드 가운데 뷰포트 · IME 결선의 계약입니다.
 
 **페이지 점프 · 현재 페이지** (`viewportRequests.pageJump` / `viewportCallbacks.onPageJumpHandled` / `viewportCallbacks.onCurrentPageChanged`): 사이드바 등 외부 컴포넌트가 페이지 전환을 요청하고 EditorCanvas 내부 파생값을 통지받는 계약입니다. `pageJump` 가 non-null 이면 대상 `PageId` 로의 단발 점프 요청이며, EditorCanvas 는 요청을 소비한 직후 `onPageJumpHandled` 로 통지합니다 — clear (요청 state 를 다시 null 로 되돌리는 일) 는 요청측의 책임입니다. `onCurrentPageChanged` 는 뷰포트 중앙점을 포함하는 page (§16.2 — 주축 판정) 가 바뀔 때만 발화합니다. 이 채널을 통해서도 transform 소유는 불변입니다 — 점프는 캔버스의 뷰포트 중재기가 보유한 `TransformState` 를 직접 갱신할 뿐, 외부가 transform 을 대신 보유하지 않습니다. 채널 프로토콜·JUMP-Y 산식·currentPage 파생 정의의 상세 계약은 §16 이 규정합니다.
 
