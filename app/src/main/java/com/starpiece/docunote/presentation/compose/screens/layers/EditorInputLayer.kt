@@ -179,9 +179,10 @@ private const val TAG = "EditorInputLayer"
  *   함수(hop)로 그대로 전달하고, 실제 역참조(`documentProvider()` 호출)는 leaf 인자 위치에서만
  *   수행한다 — 함수 본문에서 지역 변수로 고정해 재사용하지 않는다(지역 고정은 값을 그 프레임에
  *   동결해 drag 전체에서 최신 [Document] 를 반영하지 못하게 한다). **예외**: 끌기에 걸치지 않는 한 번의 텍스트
- *   조작(tap · element 해제 tap · long-press · 다중 tap)은 실행 첫머리(편집형 칸 확정 훅 [onSelectionChanging] 앞)에서
- *   문서를 한 번 잡아 화면 → 페이지 사상 · 페이지 밖 판정 · 명령의 해석 기준([LayoutBasis])에 함께 쓴다 — 조작 하나의
- *   해석을 사용자가 본 문서 하나로 하고, 칸 확정이 같은 입력 처리 안에서 엔진 문서의 레이아웃을 바꿔도 누른 글자에
+ *   조작(tap · element 해제 tap · long-press · 다중 tap)은 편집형 칸 확정 훅 [onSelectionChanging] 을 부르는 그 자리
+ *   바로 앞 — 실행 갈래 첫머리, 손가락 펜 켬의 손가락은 잉크 경로 첫머리(그리기 경로의 판정이 tap · long-press 면 그 실행
+ *   갈래가 이 문서를 쓴다) — 에서 문서를 한 번 잡아 화면 → 페이지 사상 · 페이지 밖 판정 · 명령의 해석 기준([LayoutBasis])에
+ *   함께 쓴다 — 조작 하나의 해석을 사용자가 본 문서 하나로 하고, 칸 확정이 엔진 문서의 레이아웃을 바꿔도 누른 글자에
  *   커서 · 선택이 가게 한다. 다중 tap 은 새로 잡지 않고 사슬 첫 tap 이 잡은 문서([TapChain.basis])를 잇는다 — 첫 tap 이
  *   칸을 확정했으면 두 tap 사이에 화면이 확정 뒤 문서로 바뀌지만, 사용자가 겨눈 글자는 첫 tap 때 본 화면의 글자다.
  * @param inputMode 현재 [InputMode] — 엔진 진입 판정의 컨텍스트. [InputMode.ShapeDrawing] 모드의 down(지우개 입력 외)은
@@ -628,6 +629,9 @@ fun EditorInputLayer(
                                         "penType=${inkConfig.penType} collapsedBefore=${editorViewModel.selection.value.isCollapsed}"
                                 )
                             }
+                            // 확정 훅 앞에서 화면에 그려진 문서를 잡는다 — 손가락 펜 켬의 손가락은 판정(tap · long-press)이 훅 뒤
+                            //   프레임에 나므로, 그때 실행 갈래가 이 문서로 누른 위치를 해석한다(documentProvider KDoc 예외)
+                            textSession.inkStartBasis = documentProvider()
                             // 획 시작이 선택을 접기 전에 편집형 칸의 편집을 그 선택에 확정한다
                             onSelectionChanging()
                             editorViewModel.collapseSelectionIfActive()
@@ -1112,6 +1116,12 @@ internal class TextSelectionGestureSession(
      * 사슬 판정과 함께 정해지고, 다중 tap 실행 갈래가 새로 잡는 대신 이 문서로 위치를 해석한다. 사슬을 잇지 않은 gesture 는 `null`.
      */
     var chainBasis: Document? = null
+    /**
+     * 잉크 경로 첫머리가 편집형 칸 확정 훅 바로 앞에서 잡은 화면 문서 — 손가락 펜 판정이 이 gesture 를 tap · long-press 로
+     * 엔진에 넘기면 텍스트 실행 갈래가 이 문서로 위치를 해석한다(훅이 down 에서 불려 판정 때 화면은 이미 확정 뒤 문서다).
+     * 잉크 경로를 지나지 않은 gesture 는 `null`.
+     */
+    var inkStartBasis: Document? = null
     /** grab 시점 gesture 의 `GestureContext.tapCount` — 실기기 로그 앵커 `tapCount=` 값의 원천. */
     var tapCount: Int = 1
 }
@@ -3354,8 +3364,9 @@ private fun executeActions(
                 // dispatchTapAtScreenPixel 은 page 밖(hit==null) 시 MoveCursor dispatch 는 0 이지만
                 // 조건 없이 collapseSelectionIfActive() 를 호출하므로, page 밖 Empty 는
                 // 해제(element) + 텍스트 선택·메뉴 소거(collapse) 가 한 탭에 함께 성립한다.
-                // 조작 하나의 해석 문서 — 칸 확정 훅 앞에서 화면에 그려진 문서를 잡는다(documentProvider KDoc 예외)
-                val basis = documentProvider()
+                // 조작 하나의 해석 문서 — 칸 확정 훅 앞에서 화면에 그려진 문서를 잡는다. 잉크 경로가 넘긴 tap 이면 훅은
+                //   이미 잉크 경로 첫머리에서 불렸으므로 그때 잡은 문서를 쓴다(documentProvider KDoc 예외)
+                val basis = textSession.inkStartBasis ?: documentProvider()
                 onSelectionChanging()
                 elementControllers?.deselectAll()
                 val deselectDispatched = dispatchTapAtScreenPixel(
@@ -3383,8 +3394,9 @@ private fun executeActions(
 
             // ── Text ────────────────────────────────────────────────────────────────
             is GestureAction.TextTap -> {
-                // 조작 하나의 해석 문서 — 칸 확정 훅 앞에서 화면에 그려진 문서를 잡는다(documentProvider KDoc 예외)
-                val basis = documentProvider()
+                // 조작 하나의 해석 문서 — 칸 확정 훅 앞에서 화면에 그려진 문서를 잡는다. 잉크 경로가 넘긴 tap 이면 훅은
+                //   이미 잉크 경로 첫머리에서 불렸으므로 그때 잡은 문서를 쓴다(documentProvider KDoc 예외)
+                val basis = textSession.inkStartBasis ?: documentProvider()
                 // 커서 이동(여백 tap 이면 선택 접기)보다 먼저 — 편집형 칸의 편집을 지금 선택에 확정한다
                 onSelectionChanging()
                 val tapDispatched = dispatchTapAtScreenPixel(
@@ -3411,7 +3423,8 @@ private fun executeActions(
             }
 
             is GestureAction.TextLongPress -> {
-                val basis = documentProvider()
+                // 잉크 경로가 넘긴 long-press 면 잉크 경로 첫머리가 훅 앞에서 잡은 문서를 쓴다(TextTap 과 같다)
+                val basis = textSession.inkStartBasis ?: documentProvider()
                 onSelectionChanging()
                 onTextSelectionDispatching()
                 val outcome = dispatchSelectTextAtScreenPixel(
@@ -3587,7 +3600,8 @@ private fun executeActions(
             is GestureAction.TextMultiTap -> {
                 val unit = textMultiTapUnit(action.count)
                 // 사슬 첫 tap 이 해석한 문서를 잇는다 — 첫 tap 이 칸을 확정했으면 지금 화면은 확정 뒤 문서지만 사용자가 겨눈 글자는
-                //   첫 tap 때 본 글자다. 사슬 기준이 없으면 칸 확정 훅 앞에서 화면에 그려진 문서를 잡는다(documentProvider KDoc 예외)
+                //   첫 tap 때 본 글자다. 첫 tap 이 손가락 펜 켬의 손가락이었으면 그 tap 이 잉크 경로 첫머리에서 잡은 문서가
+                //   사슬에 남는다. 사슬 기준이 없으면 칸 확정 훅 앞에서 화면에 그려진 문서를 잡는다(documentProvider KDoc 예외)
                 val basis = textSession.chainBasis ?: documentProvider()
                 onSelectionChanging()
                 onTextSelectionDispatching()

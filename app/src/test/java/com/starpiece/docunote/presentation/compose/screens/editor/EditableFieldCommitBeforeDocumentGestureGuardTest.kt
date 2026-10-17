@@ -4,6 +4,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.hasSetTextAction
@@ -75,7 +76,8 @@ import org.robolectric.annotation.Config
  *
  * 확정이 레이아웃을 바꾸는 경우(앞 두 문단 줄 간격 3 · 상단 여백 60 mm)의 tap · long-press 는 확정 전 — 화면에 그려진 —
  * 레이아웃으로 해석돼야 한다. 기대값은 같은 점을 칸 편집 없이 누른 결과이고, 그 결과가 셋째 문단에 착지하는지를
- * 사전조건으로 단언한다.
+ * 사전조건으로 단언한다. 손가락 펜(DRAW "손글씨 입력 모드")을 켜면 손가락은 잉크 경로로 들어가 칸 확정이 down 에서 일어나고,
+ * 그리기 경로의 판정(tap · long-press)은 그 뒤 프레임에 난다 — 그 경로도 같은 기대값(칸 없이 같은 손가락 펜 조작의 결과)을 잰다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1280dp-h1280dp-land-mdpi")
@@ -376,6 +378,146 @@ class EditableFieldCommitBeforeDocumentGestureGuardTest : BaseTest() {
             .isEqualTo(expected.paragraphId to expected.charOffset)
     }
 
+    /**
+     * DRAW 탭의 "손글씨 입력 모드"(손가락 펜)를 켜고 HOME 탭으로 돌아온다 — 이후 손가락은 잉크 경로로 들어가 그리기 경로의 판정이
+     * tap · long-press 를 엔진에 넘긴다. 켜졌는지 먼저 단언한다 — 켜지지 않으면 손가락은 기본 경로로 가 아래 가드가 손가락 펜
+     * 경로를 재지 못한다.
+     */
+    private fun enableFingerPen() {
+        composeTestRule.onNodeWithContentDescription("그리기").performClick()
+        composeTestRule.waitForIdle()
+        val toggle = composeTestRule.onNodeWithText("손글씨 입력 모드")
+        toggle.performClick()
+        composeTestRule.waitForIdle()
+        toggle.assertIsOn()
+        composeTestRule.onNodeWithContentDescription("홈").performClick()
+        composeTestRule.waitForIdle()
+    }
+
+    /**
+     * 시계를 손으로만 움직이는 구간 — 노드 조회의 idle 대기가 시계를 밀지 않게 한다. 손가락이 닿을 때의 칸 확정이 애니메이션을
+     * 띄우면 idle 대기가 그 끝까지 시계를 밀어, 누름 · 간격 시간이 정한 값보다 길어진다(손가락 펜 tap 판정 상한 · 더블탭 판정 창 이탈).
+     */
+    private fun <T> withManualClock(block: () -> T): T {
+        val clock = composeTestRule.mainClock
+        val previous = clock.autoAdvance
+        clock.autoAdvance = false
+        try {
+            return block()
+        } finally {
+            clock.autoAdvance = previous
+        }
+    }
+
+    /** 페이지-local px 점을 [holdMillis] 동안 누르고 뗀다 — down 과 up 을 따로 주입해 그 사이에 프레임(재구성)이 돈다. */
+    private fun pressPageLocal(x: Float, y: Float, holdMillis: Long) {
+        val point = Offset(
+            PageNavigationGuardHarness.contentAnchorRootX(composeTestRule) + x,
+            PageNavigationGuardHarness.contentAnchorRootY(composeTestRule) + y
+        )
+        withManualClock {
+            PageNavigationGuardHarness.mainContentRootNode(composeTestRule).performTouchInput { down(point) }
+            composeTestRule.mainClock.advanceTimeBy(holdMillis)
+            PageNavigationGuardHarness.mainContentRootNode(composeTestRule).performTouchInput { up() }
+        }
+        composeTestRule.waitForIdle()
+    }
+
+    /** 손가락 펜 더블탭 — 두 tap 을 더블탭 판정 창 안의 간격(`doubleClick` 과 같은 간격)으로 잇는다. */
+    private fun fingerPenDoubleTapPageLocal(x: Float, y: Float) {
+        var gap = 0L
+        PageNavigationGuardHarness.mainContentRootNode(composeTestRule).performTouchInput {
+            gap = (viewConfiguration.doubleTapMinTimeMillis + viewConfiguration.doubleTapTimeoutMillis) / 2
+        }
+        withManualClock {
+            pressPageLocal(x, y, FINGER_TAP_HOLD_MILLIS)
+            composeTestRule.mainClock.advanceTimeBy(gap)
+            pressPageLocal(x, y, FINGER_TAP_HOLD_MILLIS)
+        }
+        composeTestRule.waitForIdle()
+    }
+
+    private fun EditorViewModel.selectionEnds(): List<Pair<ParagraphId, Int>> =
+        listOf(selection.value.anchor, selection.value.focus).map { it.paragraphId to it.charOffset }
+
+    @Test
+    fun `a finger pen tap after the commit lands on the glyph it pointed at before the commit moved the text`() {
+        val vm = host(document())
+        enableFingerPen()
+        // 기준 — 칸 편집 없이 같은 점을 손가락 펜으로 tap 한 결과(확정 전 레이아웃의 답)
+        pressPageLocal(THIRD_LINE_X, THIRD_LINE_Y, FINGER_TAP_HOLD_MILLIS)
+        val expected = vm.cursor.value
+        assertWithMessage("사전조건 — 기준 손가락 펜 tap 이 셋째 문단에 착지해야 한다").that(expected.paragraphId).isEqualTo(vm.paragraphs()[2].id)
+
+        breakTapChain()
+        vm.selectFirstTwoParagraphs()
+        typeIntoField("3")
+        breakTapChain()
+        pressPageLocal(THIRD_LINE_X, THIRD_LINE_Y, FINGER_TAP_HOLD_MILLIS)
+
+        assertWithMessage("칸의 3 은 선택했던 앞 두 문단에 적용된다").that(vm.lineSpacings()).containsExactly(3.0f, 3.0f, 1.0f).inOrder()
+        assertWithMessage("손가락이 닿을 때 칸이 확정돼 아래 텍스트가 밀려도 손가락 펜 tap 은 확정 전 화면에서 누른 글자에 선다")
+            .that(vm.cursor.value.paragraphId to vm.cursor.value.charOffset)
+            .isEqualTo(expected.paragraphId to expected.charOffset)
+    }
+
+    @Test
+    fun `a finger pen long press after the commit resolves the point it pointed at before the commit moved the text`() {
+        val vm = host(document())
+        enableFingerPen()
+        // 기준 — 칸 편집 없이 같은 점을 손가락 펜으로 long-press 한 결과(확정 전 레이아웃의 답)
+        pressPageLocal(THIRD_LINE_X, THIRD_LINE_Y, longPressTimeoutMillis + 100L)
+        val expected = vm.selectionEnds()
+        val third = vm.paragraphs()[2].id
+        assertWithMessage("사전조건 — 기준 손가락 펜 long-press 가 셋째 문단에 착지해야 한다")
+            .that(expected.map { it.first }).containsExactly(third, third)
+
+        breakTapChain()
+        vm.selectFirstTwoParagraphs()
+        typeIntoField("3")
+        breakTapChain()
+        pressPageLocal(THIRD_LINE_X, THIRD_LINE_Y, longPressTimeoutMillis + 100L)
+
+        assertWithMessage("칸의 3 은 선택했던 앞 두 문단에 적용된다").that(vm.lineSpacings()).containsExactly(3.0f, 3.0f, 1.0f).inOrder()
+        assertWithMessage("손가락이 닿을 때 칸이 확정돼 아래 텍스트가 밀려도 손가락 펜 long-press 는 확정 전 화면에서 누른 점으로 해석된다")
+            .that(vm.selectionEnds()).isEqualTo(expected)
+    }
+
+    @Test
+    fun `a finger pen double tap whose first tap commits the field resolves the point it pointed at before the commit moved the text`() {
+        val vm = host(document())
+        enableFingerPen()
+        // 기준 — 칸 편집 없이 같은 점을 손가락 펜으로 더블탭한 결과(확정 전 레이아웃의 답)
+        fingerPenDoubleTapPageLocal(THIRD_LINE_X, THIRD_LINE_Y)
+        val expected = vm.selectionEnds()
+        val third = vm.paragraphs()[2].id
+        assertWithMessage("사전조건 — 기준 손가락 펜 더블탭이 셋째 문단에 착지해야 한다")
+            .that(expected.map { it.first }).containsExactly(third, third)
+        assertWithMessage("사전조건 — 기준 손가락 펜 더블탭이 문장 단위 판정까지 간다")
+            .that(vm.lastOutcome.value)
+            .isAnyOf(
+                ExecutionOutcome.TextUnitSelected(TextSelectionUnit.Sentence),
+                ExecutionOutcome.TextUnitAbsentCaretPlaced(TextSelectionUnit.Sentence)
+            )
+
+        breakTapChain()
+        vm.selectFirstTwoParagraphs()
+        typeIntoField("3")
+        breakTapChain()
+        // 첫 tap 이 손가락이 닿을 때 칸을 확정한다 — 둘째 tap 도 첫 tap 때 본 글자를 겨눈다
+        fingerPenDoubleTapPageLocal(THIRD_LINE_X, THIRD_LINE_Y)
+
+        assertWithMessage("칸의 3 은 선택했던 앞 두 문단에 적용된다").that(vm.lineSpacings()).containsExactly(3.0f, 3.0f, 1.0f).inOrder()
+        assertWithMessage("손가락 펜 더블탭의 문장 단위 판정까지 간다")
+            .that(vm.lastOutcome.value)
+            .isAnyOf(
+                ExecutionOutcome.TextUnitSelected(TextSelectionUnit.Sentence),
+                ExecutionOutcome.TextUnitAbsentCaretPlaced(TextSelectionUnit.Sentence)
+            )
+        assertWithMessage("첫 tap 이 칸을 확정해 아래 텍스트가 밀려도 손가락 펜 더블탭은 확정 전 화면에서 누른 점으로 해석된다")
+            .that(vm.selectionEnds()).isEqualTo(expected)
+    }
+
     @Test
     fun `tapping a shape commits the held edit to the selected paragraphs before the selection collapses`() {
         val vm = host(document(withShape = true))
@@ -399,6 +541,15 @@ class EditableFieldCommitBeforeDocumentGestureGuardTest : BaseTest() {
 
         /** 더블탭 판정 창(ms) — 입력 계층의 다중 tap 사슬이 쓰는 `ViewConfiguration` 값. */
         private val doubleTapTimeoutMillis: Long = android.view.ViewConfiguration.getDoubleTapTimeout().toLong()
+
+        /** long-press 시간(ms) — 입력 계층의 손가락 펜 판정이 쓰는 `ViewConfiguration` 값. */
+        private val longPressTimeoutMillis: Long = android.view.ViewConfiguration.getLongPressTimeout().toLong()
+
+        /**
+         * 손가락 펜 tap 의 누름 시간(ms) — 손가락 펜 tap 판정 상한(150 ms) 안이면서 프레임(16 ms) 네 개가 돌아, 손가락이 닿을 때
+         * 일어난 칸 확정이 판정 전에 화면에 반영된다.
+         */
+        private const val FINGER_TAP_HOLD_MILLIS = 64L
 
         /** 60 mm (EMU) — 1 mm = 36,000 EMU. */
         private const val TOP_MARGIN_60_MM_EMU = 2_160_000L

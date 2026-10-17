@@ -129,18 +129,35 @@ class ProviderFreshnessUnitGuardTest : BaseTest() {
         //   · 구조분해 선언(`val (a, b) = …`) · `documentProvider().pages` 류 파생·체이닝형이
         //   모두 동일한 지역 고정이다. denylist 가 아닌 구조적 정규식 family — "지역 선언의
         //   초기식이 documentProvider() 호출(그 파생 포함)이다" 는 형태 자체를 겨눈다.
+        //   elvis 대체값(`val d = a ?: documentProvider()`)도 같은 지역 고정이라 초기식 앞에 `… ?:` 를 허용한다.
         //   합법형(`someLeaf(documentProvider())` 처럼 leaf 인자 위치 역참조, 명명 인자
         //   `document = documentProvider()`)은 초기식 시작 앵커 때문에 검출되지 않는다.
         val localPins = Regex(
-            """va[lr]\s+(?:\([^)]*\)|\w+)(?:\s*:\s*[\w<>?., ]+)?\s*=\s*""" +
-                """(?:\w+\s*\{\s*)?documentProvider\(\)(?:\s*\.\s*\w+(?:\([^)]*\))?)*"""
+            """va[lr]\s+(?:\([^)]*\)|\w+)(?:\s*:\s*[\w<>?., ]+)?\s*=\s*""" + PIN_INITIALIZER
         ).findAll(source).map { it.value }.toList()
             // 예외 — 끌기에 걸치지 않는 한 번의 텍스트 조작(tap · 해제 tap · long-press · 다중 tap)은 편집형 칸 확정 훅
             //   (`onSelectionChanging()`) 앞에서 화면에 그려진 문서를 한 번 잡아 해석 기준으로 쓴다(EditorInputLayer
-            //   `@param documentProvider` KDoc 의 예외). 다중 tap 은 사슬 첫 tap 이 잡은 문서가 있으면 그 문서를 잇는다.
-            //   그 형태(`val basis = documentProvider()` · `val basis = textSession.chainBasis ?: documentProvider()` 바로 뒤
+            //   `@param documentProvider` KDoc 의 예외). 다중 tap 은 사슬 첫 tap 이 잡은 문서가, 손가락 펜 켬의 손가락이
+            //   넘긴 tap · 해제 tap · long-press 는 잉크 경로 첫머리가 잡은 문서가 먼저다. 그 형태(`BASIS_CAPTURE` 바로 뒤
             //   훅 호출)만 뺀다.
             .filterNot { BASIS_CAPTURE.matches(it) }
+        // 멤버 대입으로 고정하는 형태 — 지역 변수 대신 객체 필드(`session.doc = documentProvider()`)에 문서를 넣어 두는 것도
+        //   같은 동결이다. 명명 인자 `document = documentProvider()` 는 왼쪽에 점이 없어 검출되지 않는다.
+        val memberPins = Regex("""\b\w+(?:\.\w+)+\s*=\s*""" + PIN_INITIALIZER)
+            .findAll(source).map { it.value }.toList()
+        assertWithMessage("잉크 경로 첫머리의 해석 기준 포착(`$INK_START_CAPTURE`)은 정확히 한 곳이다 (멤버 대입=$memberPins)")
+            .that(memberPins.count { it == INK_START_CAPTURE }).isEqualTo(1)
+        assertWithMessage(
+            "잉크 경로 첫머리의 해석 기준 포착(`$INK_START_CAPTURE`)은 편집형 칸 확정 훅 바로 앞에 둔다"
+        ).that(
+            Regex(Regex.escape(INK_START_CAPTURE) + """\s*\n\s*(?://[^\n]*\n\s*)*onSelectionChanging\(\)""")
+                .findAll(source).count()
+        ).isEqualTo(1)
+        val memberPinResidue = memberPins.filterNot { it == INK_START_CAPTURE }
+        assertWithMessage(
+            "D1=B 회귀 — documentProvider() (또는 그 파생·체이닝 결과)를 객체 필드에 대입해 고정했다. 문서화된 예외는 " +
+                "잉크 경로 첫머리 포착 하나뿐이다 (잔존=$memberPinResidue)"
+        ).that(memberPinResidue).isEmpty()
         val basisCaptures = BASIS_CAPTURE.findAll(source).count()
         assertWithMessage(
             "해석 기준 포착(`${BASIS_CAPTURE.pattern}`)은 한 번의 텍스트 조작 네 갈래(tap · 해제 tap · long-press · 다중 tap)에 하나씩이다"
@@ -153,6 +170,12 @@ class ProviderFreshnessUnitGuardTest : BaseTest() {
         assertWithMessage("다중 tap 은 사슬 첫 tap 이 잡은 해석 기준 문서를 잇는다 — 사슬 기준 포착이 한 곳이어야 한다")
             .that(Regex(Regex.escape("val basis = textSession.chainBasis ?: documentProvider()")).findAll(source).count())
             .isEqualTo(1)
+        assertWithMessage(
+            "손가락 펜 켬의 손가락이 넘긴 tap · 해제 tap · long-press 는 잉크 경로 첫머리가 잡은 문서로 해석한다 — " +
+                "잉크 시작 기준 포착이 세 곳이어야 한다"
+        )
+            .that(Regex(Regex.escape("val basis = textSession.inkStartBasis ?: documentProvider()")).findAll(source).count())
+            .isEqualTo(3)
         assertWithMessage(
             "D1=B 회귀 — documentProvider() (또는 그 파생·체이닝 결과)를 지역 변수로 고정했다. " +
                 "지역 고정은 값형 파라미터와 동일한 stale 을 되살린다 — 역참조는 leaf 인자 " +
@@ -234,10 +257,24 @@ class ProviderFreshnessUnitGuardTest : BaseTest() {
 
     private companion object {
         /**
-         * 한 번의 텍스트 조작이 편집형 칸 확정 훅 앞에서 해석 기준 문서를 잡는 형태 — 지역 고정 금지의 문서화된 예외.
-         * 다중 tap 은 사슬 첫 tap 이 잡은 문서(`textSession.chainBasis`)가 있으면 그것을 잇는다.
+         * 지역 · 멤버 고정의 초기식 — `documentProvider()` 호출(wrapper 경유 · 파생 · 체이닝 포함), 앞에 elvis 대체값
+         * (`a ?: `)이 붙은 형태 포함.
          */
-        val BASIS_CAPTURE = Regex("""val basis = (?:textSession\.chainBasis \?: )?documentProvider\(\)""")
+        const val PIN_INITIALIZER =
+            """(?:[\w.]+\s*\?:\s*)?(?:\w+\s*\{\s*)?documentProvider\(\)(?:\s*\.\s*\w+(?:\([^)]*\))?)*"""
+
+        /**
+         * 한 번의 텍스트 조작이 편집형 칸 확정 훅 앞에서 해석 기준 문서를 잡는 형태 — 지역 고정 금지의 문서화된 예외.
+         * 다중 tap 은 사슬 첫 tap 이 잡은 문서(`textSession.chainBasis`)가, tap · 해제 tap · long-press 는 잉크 경로
+         * 첫머리가 잡은 문서(`textSession.inkStartBasis`)가 있으면 그것을 쓴다.
+         */
+        val BASIS_CAPTURE = Regex("""val basis = textSession\.(?:chainBasis|inkStartBasis) \?: documentProvider\(\)""")
+
+        /**
+         * 잉크 경로 첫머리가 편집형 칸 확정 훅 앞에서 해석 기준 문서를 gesture 세션에 잡는 형태 — 멤버 고정 금지의 문서화된
+         * 예외. 손가락 펜 켬의 손가락은 그리기 경로의 판정(tap · long-press)이 훅 뒤 프레임에 난다.
+         */
+        const val INK_START_CAPTURE = "textSession.inkStartBasis = documentProvider()"
 
         /** [BASIS_CAPTURE] 를 두는 실행 갈래 수 — tap · 해제 tap · long-press · 다중 tap. */
         const val BASIS_CAPTURE_COUNT = 4
