@@ -41,6 +41,8 @@ import org.robolectric.annotation.Config
  * # 테스트 환경
  *
  * Robolectric + `isIncludeAndroidResources = true` 라 앱 자산(`LICENSE.txt`)을 실제로 읽는다. Theme [DocunoteTheme].
+ * 읽기는 `Dispatchers.IO` 에서 Compose idling 밖에 끝나므로 `waitForIdle` 만으로는 완료가 보장되지 않는다 — OSL-1 은 진행
+ * 표시가 걷힐 때까지 기다린다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, qualifiers = "w1280dp-h800dp-land")
@@ -56,7 +58,11 @@ class OpenSourceLicensesScreenTest : BaseTest() {
         composeTestRule.setContent {
             DocunoteTheme { OpenSourceLicensesScreen(onNavigateUp = {}) }
         }
-        composeTestRule.waitForIdle()
+        // 자산 읽기는 Compose idling 밖(IO)에서 끝난다 — 진행 표시가 걷힐 때까지 기다린 뒤 본다(대기 조건은 오라클이 아니다:
+        // 읽기 실패로 끝나도 걷힌다)
+        composeTestRule.waitUntil(timeoutMillis = LOAD_TIMEOUT_MS) {
+            composeTestRule.onAllNodes(progressBar).fetchSemanticsNodes().isEmpty()
+        }
 
         composeTestRule.onNodeWithText("오픈소스 라이선스").assertIsDisplayed()
         for (name in NOTICE_NAMES) {
@@ -116,6 +122,9 @@ class OpenSourceLicensesScreenTest : BaseTest() {
 
     private companion object {
         const val FAILED_TEXT = "라이선스 정보를 불러오지 못했습니다"
+
+        /** 자산 읽기 완료 대기 상한. */
+        const val LOAD_TIMEOUT_MS = 5_000L
 
         /** 고지 전문에 있어야 하는 안정 이름 — 폰트 패밀리명 · 아이콘 · 라이선스 · 라이브러리 묶음. */
         val NOTICE_NAMES = listOf(

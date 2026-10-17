@@ -1,6 +1,8 @@
 package com.starpiece.docunote.presentation.compose.navigation
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -28,6 +30,9 @@ import org.robolectric.annotation.Config
  * | NAV-1 | Library 더보기 → "오픈소스 라이선스" | 백 스택 `[library, licenses]`, 라이선스 화면 제목 · 고지 본문 노출 |
  * | NAV-2 | 라이선스 화면에서 시스템 back | 백 스택 `[library]` |
  * | NAV-3 | 라이선스 화면 뒤로가기 | 백 스택 `[library]` |
+ *
+ * 라이선스 화면은 고지 자산을 `Dispatchers.IO` 에서 Compose idling 밖에 읽는다 — NAV-1 은 본문을 보기 전에 진행 표시가
+ * 걷힐 때까지 기다린다.
  *
  * 외부 열기(라이선스 화면 위에서 Editor 를 여는 경우)는 Editor destination 이 편집 스코프 전체를 요구해 여기서 다루지
  * 않는다 — 스택 규칙은 [NavigationGuardsTest] 와 실기기 검증이 본다.
@@ -64,6 +69,10 @@ class AppNavHostLicensesRouteTest : BaseTest() {
         openLicenses()
 
         assertThat(routes()).containsExactly("library", "licenses").inOrder()
+        composeTestRule.waitUntil(timeoutMillis = LOAD_TIMEOUT_MS) {
+            composeTestRule.onAllNodes(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate))
+                .fetchSemanticsNodes().isEmpty()
+        }
         composeTestRule.onNodeWithText("오픈소스 라이선스").assertExists()
         composeTestRule.onNode(hasText("SIL OPEN FONT LICENSE Version 1.1", substring = true)).assertExists()
     }
@@ -92,5 +101,10 @@ class AppNavHostLicensesRouteTest : BaseTest() {
         composeTestRule.waitForIdle()
 
         assertThat(routes()).containsExactly("library")
+    }
+
+    private companion object {
+        /** 고지 자산 읽기 완료 대기 상한. */
+        const val LOAD_TIMEOUT_MS = 5_000L
     }
 }

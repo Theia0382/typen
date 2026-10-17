@@ -62,18 +62,17 @@ import java.io.OutputStream
  * - **앱 수명 실행기 · 제공자 호출**: 즉시 실행 디스패처라 클릭 처리기(메인)에서 시작한 연산이 가짜 저장소에서 멈추지 않고
  *   그 자리에서 끝난다 — `waitForIdle` 뒤에 결과가 반영돼 있다
  * - **Koin**: 화면이 `koinInject` 로 얻는 셋(결선 컴포넌트 · 썸네일 캐시 · 저장소)과, [setAppNavHost] 가 합성하는 내비게이션
- *   호스트가 얻는 둘(외부 열기 대기열 · `koinViewModel()` 의 상태 보유자 정의 — 같은 가짜 저장소 · 실행기 위)을 올린다. 합성은
- *   `KoinContext` 로 감싼다 —
- *   koin-compose 의 기본 범위는 JVM 정적 캐시라, 감싸지 않으면 같은 클래스의 둘째 테스트가 앞 테스트에서 닫힌 Koin 을
- *   물려받는다
+ *   호스트가 얻는 둘(외부 열기 대기열 · `koinViewModel()` 의 상태 보유자 정의 — 같은 가짜 저장소 · 실행기 위)을 올린다.
+ *   합성은 `KoinContext` 로 감싼다 — koin-compose 의 기본 범위는 JVM 정적 캐시라, 감싸지 않으면 같은 클래스의 둘째
+ *   테스트가 앞 테스트에서 닫힌 Koin 을 물려받는다
  * - **선택기**: [RecordingActivityResultRegistry] 를 `LocalActivityResultRegistryOwner` 로 넣는다. 화면이 띄운 선택기 입력이
  *   기록되고, 테스트가 [RecordingActivityResultRegistry.complete] 로 결과를 돌려준다
  * - **호스트**: Compose 테스트 Activity 는 RESUMED 라 이동 가드를 지나는 입력(새 문서)이 실행된다. 진입점은 둘이다 —
- *   [setContent] 는 NavHost 없이 화면만 합성해 이동을 [openedCreated] · [openedEditor] · [openedLicenses] 기록으로 보고,
+ *   [setContent] 는 NavHost 없이 화면만 합성해 이동을 [openedCreated] · [openedEditor] 기록으로 보고,
  *   [setAppNavHost] 는 실제 앱 내비게이션 호스트를 합성해 이동을 [navController] 의 백 스택으로 본다
  *
- * 쓰는 쪽은 `@After` 에서 [close] 를 부른다(상태 보유자 정리 · 앱 수명 스코프 취소). Koin 은 [setContent] · [setAppNavHost] 가 다시 올리고
- * `BaseTest` 가 테스트마다 내린다.
+ * 쓰는 쪽은 `@After` 에서 [close] 를 부른다(상태 보유자 정리 · 앱 수명 스코프 취소). Koin 은 [setContent] ·
+ * [setAppNavHost] 가 다시 올리고 `BaseTest` 가 테스트마다 내린다.
  *
  * @param initial 가짜 저장소의 첫 목록 — 넣은 순서 그대로 둔다(표시 순서는 상태 보유자가 정한다)
  */
@@ -101,10 +100,6 @@ class LibraryScreenHarness(initial: List<LibraryItem> = emptyList()) {
 
     /** 카드 선택 이동으로 받은 항목 id. */
     val openedEditor: List<String> get() = _openedEditor
-
-    /** 라이선스 화면 이동을 받은 횟수. */
-    var openedLicenses = 0
-        private set
 
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     private val operations = CompletingOperations(applicationScope)
@@ -148,7 +143,7 @@ class LibraryScreenHarness(initial: List<LibraryItem> = emptyList()) {
                             LibraryScreen(
                                 onOpenEditor = { _openedEditor += it },
                                 onOpenCreated = { _openedCreated += it },
-                                onOpenLicenses = { openedLicenses++ },
+                                onOpenLicenses = {},
                                 viewModel = holder,
                             )
                         }

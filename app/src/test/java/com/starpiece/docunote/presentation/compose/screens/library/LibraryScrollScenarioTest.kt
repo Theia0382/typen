@@ -3,7 +3,6 @@ package com.starpiece.docunote.presentation.compose.screens.library
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.createComposeRule
-import com.starpiece.docunote.testing.compose.cardMoreButton
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
@@ -11,6 +10,7 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.testing.compose.LibraryScreenHarness
+import com.starpiece.docunote.testing.compose.cardMoreButton
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
