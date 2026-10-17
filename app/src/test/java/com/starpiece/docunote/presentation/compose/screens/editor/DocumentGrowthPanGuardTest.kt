@@ -52,10 +52,10 @@ import org.robolectric.annotation.Config
  * `InsertNewPageAfter` 귀속임(`setDocument` 단독 무변화) (b) 1 회로 정착하고 이후 idle 에서 추가
  * drift 가 없음을 실측으로 봉인한다.
  *
- * # pre-fix RED 재현 절차 (DP8)
+ * # pre-fix RED 재현 절차
  *
  * `EditorCanvas.kt` 의 `documentProvider = { currentDocument }`([androidx.compose.runtime.rememberUpdatedState]
- * 역참조) 결선을 `documentProvider = { document }`(composable 파라미터 직접 캡처 — §2.2.3 (c)
+ * 역참조) 결선을 `documentProvider = { document }`(composable 파라미터 직접 캡처 —
  * 금지형)로 되돌리면 이 클래스가 RED 로 재현된다. 되돌릴 지점은 그 한 행이며, 파라미터 타입은
  * `() -> Document` 그대로다(값형 전달은 승격 이후 컴파일되지 않는다).
  *

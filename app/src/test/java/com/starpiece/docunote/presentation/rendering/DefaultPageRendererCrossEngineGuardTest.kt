@@ -32,8 +32,8 @@ import com.starpiece.docunote.TestBodies
  *
  * `DefaultPageRendererAutoCreationParityTest` 의 c-3 fixture 형상(3 페이지 chain, P0/P1/P2
  * 각 3-line)을 승계하되, coldBreaker 에 **p2(ephemeral↔ephemeral 이음매)만** 상이 분할을
- * 등록한다 — p0·p1(Permanent↔첫 자식 이음매)은 warm 과 동일 분할로 고정한다(§2.0 의 보장
- * 범위 밖 축이 가드를 오염하지 않게 하는 구성, §2.8.2 발산 범위 제약). 기존 c-3 fixture 는
+ * 등록한다 — p0·p1(Permanent↔첫 자식 이음매)은 warm 과 동일 분할로 고정한다(이 가드가 겨냥하지
+ * 않는 이음매 축이 가드를 오염하지 않게 하는 구성 — 발산은 p2 에만 둔다). 기존 c-3 fixture 는
  * private 이라 이 신설 파일에서 참조할 수 없으므로 로컬로 재조립한다.
  *
  * # 검증 매트릭스 (XR-1 ~ XR-2)
@@ -200,13 +200,13 @@ class DefaultPageRendererCrossEngineGuardTest : BaseTest() {
 
     /**
      * 스냅 후 EphemeralB 의 첫 entry(p0 의 퇴화 잔여)는 EMPTY 다 — EMPTY 는 spacing 을
-     * 소비하지 않으므로(§2.2.1) 후속 문단(p1) 은 `paragraphTopPageLocal.y == contentArea.top`
+     * 소비하지 않으므로 후속 문단(p1) 은 `paragraphTopPageLocal.y == contentArea.top`
      * 에서 렌더돼야 한다. pre-fix 트리에서도 이 단언은 실패한다(RED — 실측 `expected 0 but
      * was 50000`). 그러나 스냅 이전엔 이 regime 의 EMPTY entry 자체가 없어(첫 entry 가 p0 의
      * phantom 렌더로 채워짐) 그 실패는 이 축이 겨냥하는 결함의 다른 표현이 아니라 무관한
      * 사유(존재하지 않는 EMPTY entry 대신 phantom 렌더가 자리를 차지)에서 온다 — 그래서
      * **pre-fix RED 를 AC5 증거로 청구하지 않는다** — 도메인층 XE-1 이 RED 증거를 담당하고,
-     * 본 축은 렌더층 관측 대상만 pin 한다(§2.8.8 선례와 동형인 처분).
+     * 본 축은 렌더층 관측 대상만 pin 한다.
      */
     @Test
     fun `XR-2 the following paragraph after a snapped EMPTY entry renders at contentArea top`() {

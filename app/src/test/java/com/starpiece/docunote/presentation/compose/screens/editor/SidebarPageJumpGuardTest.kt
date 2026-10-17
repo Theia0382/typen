@@ -52,7 +52,7 @@ import org.robolectric.annotation.Config
  * 재구현하지 않고, 이 클래스가 손으로 계산한 리터럴 산출 과정을 주석에 남긴다 — 검증 대상
  * 함수(`ViewportCalculator.computePageJumpTransform`)를 호출해 기대값을 만들지 않는다.
  *
- * # pre-fix RED 재현 절차 (DP8)
+ * # pre-fix RED 재현 절차
  *
  * `EditorScreen.kt` 의 `PageThumbnailPanel(onPageSelected = ...)` 결선을 no-op(요청을 하향시키지
  * 않고 로그만 남기는 형태)으로 되돌리면 이 클래스가 RED 로 재현된다. 되돌릴 지점은 사이드바
@@ -133,7 +133,7 @@ class SidebarPageJumpGuardTest : BaseTest() {
                 "기대(점프 후) root Y=$expectedRootYAfterJump, leg 0 종료 위치 root Y=${anchorAfterLeg0.y}"
         ).that(anchorAfterLeg1.y.toDouble()).isWithin(1.0).of(expectedRootYAfterJump.toDouble())
 
-        // leg 2 (AC1 "점프 직후 pan 유지") — 소폭 pan 후에도 leg 1 위치 유지(§2.2.1 leaf 호출
+        // leg 2 (AC1 "점프 직후 pan 유지") — 소폭 pan 후에도 leg 1 위치 유지(provider 의 leaf 호출
         //   시점 평가 + 점프 writer 의 기준값 분기를 거쳐야 성립). leg 1 GREEN 후에만
         //   도달하는 코드다.
         composeTestRule.onRoot().performTouchInput {
@@ -150,7 +150,7 @@ class SidebarPageJumpGuardTest : BaseTest() {
         val expectedOffsetYAfterLeg2 = (expectedJumpOffsetY + 20f).coerceIn(minOffsetY, maxOffsetY)
         val expectedRootYAfterLeg2 = viewportRect.top - expectedOffsetYAfterLeg2
         assertWithMessage(
-            "leg 2 — 점프 직후 소폭 pan 이 stale 값으로 되돌아갔다(§2.2.1 leaf 호출 시점 평가 위반 " +
+            "leg 2 — 점프 직후 소폭 pan 이 stale 값으로 되돌아갔다(provider 의 leaf 호출 시점 평가 위반 " +
                 "재발 신호). 실측 root Y=${anchorAfterLeg2.y}, 기대 root Y=$expectedRootYAfterLeg2"
         ).that(anchorAfterLeg2.y.toDouble()).isWithin(1.0).of(expectedRootYAfterLeg2.toDouble())
     }
