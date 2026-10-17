@@ -3517,7 +3517,7 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 
 `EditorCommand.SelectWordAt(pageId, pointPageLocal, basis)` 은 long-press 지점이 가리키는 단어를 selection 으로 설정하는 명령이다. 어댑터는 좌표를 해상하지 않고 **`PageId` + page-local `PointEMU` 와 선택적 해석 기준 문서(`LayoutBasis`)라는 도메인 타입만** 실어 보내며(§1.3 dispatch 관문 준수), 문단·문자 offset·단어 경계의 해상은 전부 Editor 실행부가 수행한다.
 
-**해석 기준 문서**: 좌표 명령 세 갈래(`MoveCursor(Coordinate)` · `SelectWordAt` · `SelectTextUnitAt`)는 해석 기준 문서(`LayoutBasis`)를 선택적으로 싣는다. 입력 계층은 텍스트 tap(여백 tap · element 해제 tap 포함) · long-press · 다중 tap 이 편집형 칸 확정 훅(§18.2)을 부르는 그 자리 바로 앞에서 화면에 그려진 문서를 잡아 화면 → 페이지 사상과 이 기준에 함께 쓴다 — 실행 갈래 첫머리이고, 손가락 펜 켬의 손가락은 잉크 경로 첫머리다(손가락이 닿을 때 훅이 불리고 tap · long-press 판정은 그 뒤 프레임에 나므로, 판정이 넘긴 실행 갈래가 손가락이 닿은 순간의 문서를 쓴다). 다중 tap 은 새로 잡지 않고 tap 사슬 첫 tap 이 잡은 문서를 잇는다(§24.10). 엔진의 해석 규칙(`resolveTextHit`)은 다음과 같다.
+**해석 기준 문서**: 좌표 명령 세 갈래(`MoveCursor(Coordinate)` · `SelectWordAt` · `SelectTextUnitAt`)는 해석 기준 문서(`LayoutBasis`)를 선택적으로 싣는다. 입력 계층은 텍스트 tap(여백 tap · element 해제 tap 포함) · long-press 가 편집형 칸 확정 훅(§18.2)을 부르는 그 자리 바로 앞에서 화면에 그려진 문서를 잡아 화면 → 페이지 사상과 이 기준에 함께 쓴다 — 실행 갈래 첫머리이고, 손가락 펜 켬의 손가락은 잉크 경로 첫머리다(손가락이 닿을 때 훅이 불리고 tap · long-press 판정은 그 뒤 프레임에 나므로, 판정이 넘긴 실행 갈래가 손가락이 닿은 순간의 문서를 쓴다). 다중 tap 은 새로 잡지 않고 tap 사슬 첫 tap 이 잡은 문서를 잇는다(§24.10). 엔진의 해석 규칙(`resolveTextHit`)은 다음과 같다.
 
 1. 기준이 없거나 지금 문서와 같은 참조면 지금 문서로 해석한다.
 2. 기준이 다른 문서면 hit test 를 기준 문서로 한다. 기준 문서에서 hit 가 없으면 미해상이다(지금 문서로 다시 해석하지 않는다 — 사용자가 본 화면에서 글자가 없던 자리다).
