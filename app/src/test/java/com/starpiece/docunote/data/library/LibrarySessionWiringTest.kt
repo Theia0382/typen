@@ -561,7 +561,8 @@ class LibrarySessionWiringTest : BaseTest() {
         thumbnailsIdle()
 
         val manifest = manifestOf(imported)
-        assertThat(manifest.formatVersion.toString()).isEqualTo("3.0")
+        // Import 재기록은 현행 쓰기 버전(4.0)으로 쓴다.
+        assertThat(manifest.formatVersion.toString()).isEqualTo("4.0")
         assertThat(manifest.displayName).isEqualTo("옛 판")
         assertThat(absolute(requireFresh(imported, stroke), stroke)).isEqualTo(pointsA1)
     }

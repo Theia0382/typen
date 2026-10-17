@@ -95,6 +95,7 @@ class ShapeImageElementRoundTripTest {
  "media/img-malformed-crop.png",
  "media/img-backward.png",
  "media/img-forward.png",
+ "media/img-v30-crop.png",
  ).associateWith { byteArrayOf(1, 2, 3, 4) }
  )
 
@@ -500,6 +501,80 @@ class ShapeImageElementRoundTripTest {
 
  assertImageElementEqual(restored, original)
  assertThat(restored.style.crop).isEqualTo(ImageCrop(0.1f, 0.2f, 0.9f, 0.8f))
+ }
+
+ @Test
+ fun `ImageCrop 평행사변형 오프셋이 ZIP round-trip 후 보존된다`() {
+ // 4.0 — crop rect 를 source 분율 공간의 평행사변형(TL · TR · BL)으로 담는다. 두 오프셋이 wire 를 왕복해도 값이 보존된다.
+ // TL (0.3, 0.1) · TR (0.9, 0.2) · BL (0.25, 0.7) · BR (0.85, 0.8) — 모두 [0,1]² 안.
+ val crop = ImageCrop(
+ left = 0.3f, top = 0.1f, right = 0.9f, bottom = 0.7f,
+ topRightDy = 0.1f, bottomLeftDx = -0.05f
+ )
+ val original = testImage(
+ id = ElementId.generate(),
+ bounds = RectEMU(left = 0, top = 0, right = 2000, bottom = 1500),
+ zOrder = 0,
+ media = testMedia("media/img-tilted.webp"),
+ mimeType = "image/webp",
+ style = ImageStyle(crop = crop)
+ )
+
+ val restored = roundTripImage(original)
+
+ assertImageElementEqual(restored, original)
+ assertThat(restored.style.crop).isEqualTo(
+ ImageCrop(0.3f, 0.1f, 0.9f, 0.7f, topRightDy = 0.1f, bottomLeftDx = -0.05f)
+ )
+ }
+
+ @Test
+ fun `오프셋 키 없는 3_0 형 crop JSON 은 오프셋 0 으로 디코딩된다`() {
+ // 3.0 문서의 crop 은 네 값만 담는다 — 오프셋 키 부재는 기본값 0(source 축에 나란한 사각형, 3.0 의미 그대로)으로 읽힌다.
+ val v30CropJson = """
+ {
+ "type": "image",
+ "id": "${ElementId.generate().raw}",
+ "bounds": {"left": 0, "top": 0, "right": 1000, "bottom": 800},
+ "zOrder": 0,
+ "referenceKey": "media/img-v30-crop.png",
+ "mimeType": "image/png",
+ "transform": {
+ "offsetX": 0, "offsetY": 0,
+ "scaleX": 1.0, "scaleY": 1.0,
+ "rotation": 0.0
+ },
+ "style": {
+ "border": null,
+ "crop": {"left": 0.1, "top": 0.2, "right": 0.9, "bottom": 0.8}
+ }
+ }
+ """.trimIndent()
+
+ val image = readJson.decodeFromString(PageElementSerializer, v30CropJson) as ImageElement
+
+ assertThat(image.style.crop).isEqualTo(
+ ImageCrop(left = 0.1f, top = 0.2f, right = 0.9f, bottom = 0.8f, topRightDy = 0f, bottomLeftDx = 0f)
+ )
+ }
+
+ @Test
+ fun `신규 저장 crop wire 에 오프셋 두 키가 0 이어도 명시 출력된다`() {
+ val element: PageElement = testImage(
+ id = ElementId.generate(),
+ bounds = RectEMU(left = 0, top = 0, right = 1000, bottom = 1000),
+ zOrder = 0,
+ media = testMedia("media/img-wire-crop.png"),
+ mimeType = "image/png",
+ style = ImageStyle(crop = ImageCrop(left = 0.1f, top = 0.2f, right = 0.9f, bottom = 0.8f))
+ )
+
+ val crop = Json.parseToJsonElement(json.encodeToString(PageElementSerializer, element))
+ .jsonObject["style"]!!.jsonObject["crop"]!!.jsonObject
+
+ assertThat(crop.keys).containsExactly("left", "top", "right", "bottom", "topRightDy", "bottomLeftDx")
+ assertThat(crop["topRightDy"]!!.jsonPrimitive.content).isEqualTo("0.0")
+ assertThat(crop["bottomLeftDx"]!!.jsonPrimitive.content).isEqualTo("0.0")
  }
 
  @Test

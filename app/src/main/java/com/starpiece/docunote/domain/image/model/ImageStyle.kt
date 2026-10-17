@@ -13,7 +13,7 @@ import kotlinx.serialization.Serializable
  *                  [LineStyle] 재사용 — color(ARGB Int) / width(Points) / dashPattern /
  *                  capStyle / joinStyle. 렌더링 시 width 는
  *                  CoordinateSystem.pointToPixel 로 매체 DPI 변환됩니다.
- * @property crop 소스 이미지 crop 영역 (정규화 분율 0.0~1.0). null = crop 없음 (기본).
+ * @property crop 소스 이미지 crop 영역 (source 분율 공간의 평행사변형 — [ImageCrop]). null = crop 없음 (기본).
  *               값의 clamp / 정규화 / fold 는 생산자(application) 책임이며, 모델은 값만
  *               보유한다 (도메인 순수성). 검증은 비-throw advisory
  *               ([com.starpiece.docunote.domain.document.validation.DocumentValidator.adviseImageCrop]).
@@ -51,23 +51,43 @@ data class ImageStyle(
 }
 
 /**
- * 소스 이미지 crop 영역 — 정규화 분율 (0.0 ~ 1.0) 좌표.
+ * 소스 이미지 crop 영역 — crop rect 를 source 분율 공간(이미지 원본을 (0, 0) ~ (1, 1) 로 정규화한 공간, 소스
+ * 비트맵 픽셀 해상도와 무관)으로 옮긴 평행사변형.
  *
- * 소스 비트맵의 픽셀 해상도와 무관하게 (left, top, right, bottom) 분율로 crop 영역을
- * 표현합니다 (전체 이미지 = (0, 0, 1, 1)).
+ * crop rect 의 세 꼭짓점이 놓인 source 분율 좌표로 정한다:
+ * - 왼쪽 위 TL = ([left], [top])
+ * - 오른쪽 위 TR = ([right], [top] + [topRightDy])
+ * - 왼쪽 아래 BL = ([left] + [bottomLeftDx], [bottom])
+ * - 오른쪽 아래 BR = TR + BL − TL
  *
- * 의미 계약: `0.0 <= left < right <= 1.0`, `0.0 <= top < bottom <= 1.0`.
+ * 두 오프셋이 0 이면 source 축에 나란한 사각형 (left, top) ~ (right, bottom) 이다(전체 이미지 = (0, 0, 1, 1)).
+ * 0 이 아니면 source 가 crop rect 아래에서 돌았거나(자르기 모드 회전) 그 뒤 crop rect 가 한 축으로 늘어난 것이다 —
+ * 평행사변형은 crop rect 에 대해 정의되므로 crop rect 를 옮기거나 늘이거나 돌려도 값이 바뀌지 않는다.
+ *
+ * 꼭짓점은 crop rect 의 TL · TR · BL 에 대응하므로 방향을 담는다 — source 가 180° 돌면 `left = 1 · right = 0` 이다.
+ *
+ * 의미 계약(덮임 — source rect 가 crop rect 를 다 덮는다): 네 꼭짓점이 모두 `[0, 1]²` 안이고, 두 변 벡터(TR − TL ·
+ * BL − TL)의 길이가 0 이 아니며 넓이(외적)가 0 이 아니고, 값이 모두 유한하다.
  *
  * **init 은 계약을 검증하지 않습니다 (non-throwing)**. 계약 범위 밖 malformed 값도 그대로
  * 흡수하여, 구버전/외부 `.dnote` 역직렬화 시 로드 실패 없이 forward 호환(Loose)을 보존합니다.
  * 계약 clamp / 정규화 / fold 는 생산자(application, 편집 커밋)의 책임이며, 로드된 값의
  * 계약 위반 진단은 [com.starpiece.docunote.domain.document.validation.DocumentValidator.adviseImageCrop]
  * 이 비-throw advisory 로만 보고합니다 (throw 없음).
+ *
+ * @property left TL 꼭짓점 x (source 분율).
+ * @property top TL 꼭짓점 y (source 분율).
+ * @property right TR 꼭짓점 x (source 분율).
+ * @property bottom BL 꼭짓점 y (source 분율).
+ * @property topRightDy TR 꼭짓점 y − TL 꼭짓점 y (source 분율). 0 이면 crop rect 위 변이 source 가로축과 나란하다.
+ * @property bottomLeftDx BL 꼭짓점 x − TL 꼭짓점 x (source 분율). 0 이면 crop rect 왼 변이 source 세로축과 나란하다.
  */
 @Serializable
 data class ImageCrop(
     val left: Float = 0f,
     val top: Float = 0f,
     val right: Float = 1f,
-    val bottom: Float = 1f
+    val bottom: Float = 1f,
+    val topRightDy: Float = 0f,
+    val bottomLeftDx: Float = 0f
 )

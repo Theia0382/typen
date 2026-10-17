@@ -78,7 +78,8 @@ class DnoteV3ContainerTest {
         FileOutputStream(v3File).use { serializer.serialize(opened2.document, opened2.bodies, it) }
         opened2.close()
 
-        assertThat(manifestOf(v3File).formatVersion.toString()).isEqualTo("3.0")
+        // 다시 저장은 현행 쓰기 버전(4.0 — 3.0 과 같은 컨테이너)으로 쓴다.
+        assertThat(manifestOf(v3File).formatVersion.toString()).isEqualTo("4.0")
         val opened3 = serializer.open(v3File, OpenMode.EDIT)
         val document = opened3.document
         val strokes = document.pages.flatMap { it.overlays }.filterIsInstance<StrokeElement>()

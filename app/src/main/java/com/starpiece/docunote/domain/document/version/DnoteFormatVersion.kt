@@ -126,8 +126,14 @@ data class DnoteFormatVersion(
          *   획 LOD 는 `pages/{pageId}/lod`, 이미지 LOD 는 `lod/…webp` 항목에 두고, `document.json` 에는 element 머리와 원본
          *   키 이름만 남는다. 본문 · LOD 항목은 STORED 라 저장이 바뀌지 않은 원본을 바이트 그대로 옮겨 쓴다. 2.x reader 는
          *   Major 불일치로 3.0 을 거부하고, 3.0 앱은 2.x 를 전체 읽기로 열어 다음 저장에 3.0 으로 쓴다.
+         * - **v4.0**: `ImageCrop` 이 crop rect 를 source 분율 공간의 평행사변형으로 담는다 — 오프셋 `topRightDy` ·
+         *   `bottomLeftDx` 추가와 함께 `right` · `bottom` 의 뜻이 "오른 변 · 아래 변" 에서 "TR 꼭짓점 x · BL 꼭짓점 y" 로
+         *   바뀌고 `left < right` · `top < bottom` 계약이 풀린다(source 가 180° 돌면 `left = 1 · right = 0`). 기존 필드의
+         *   뜻이 바뀌므로 major 다. 컨테이너 구조는 3.0 과 같아 같은 reader 가 Major 3 · 4 를 읽고, 3.0 문서는 오프셋 키가
+         *   없어 0 으로 읽힌 뒤 다음 저장에 4.0 으로 쓴다. 3.x 앱은 Major 불일치로 4.0 을 거부한다(기운 crop 을 지금
+         *   산식으로 잘못 그리거나 편집 때 값을 바꾸어 저장하지 않도록).
          */
-        val CURRENT: DnoteFormatVersion = DnoteFormatVersion(3, 0)
+        val CURRENT: DnoteFormatVersion = DnoteFormatVersion(4, 0)
 
         /**
          * "Major.Minor" 형식 정규식.

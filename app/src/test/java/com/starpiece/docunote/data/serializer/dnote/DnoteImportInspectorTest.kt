@@ -113,6 +113,23 @@ class DnoteImportInspectorTest {
         DnoteImportInspector.inspect(file, roomy().copy(maxLegacyTotalUncompressedBytes = 100))
     }
 
+    @Test
+    fun `4_0 은 3_0 과 같은 컨테이너라 열기 즉시 적재분으로 판정한다 — 2_x 합계 상한을 걸지 않는다`() {
+        // 4.0 을 3.x 판 Major 집합에서 빠뜨리면 그 밖(2.x · 미상) 갈래로 가 전 항목 합(LEGACY_TOTAL)으로 거부된다.
+        val file = dnote("v4", "4.0", "media/img-a.png" to pattern(5_000), "document.json" to pattern(2_000))
+        val eager = 2_000L + manifestBytes("4.0").size
+
+        DnoteImportInspector.inspect(
+            file,
+            roomy().copy(maxLegacyTotalUncompressedBytes = 100, maxEagerUncompressedBytes = eager)
+        )
+        val thrown = assertThrows(InputTooLargeException::class.java) {
+            DnoteImportInspector.inspect(file, roomy().copy(maxEagerUncompressedBytes = eager - 1))
+        }
+
+        assertThat(thrown.limit).isEqualTo(InputTooLargeException.Limit.EAGER_TOTAL)
+    }
+
     // ─────────── 항목 수 · 이름 길이 ───────────
 
     @Test

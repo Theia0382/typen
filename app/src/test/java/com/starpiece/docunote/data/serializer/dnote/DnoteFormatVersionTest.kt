@@ -182,13 +182,14 @@ class DnoteFormatVersionTest {
  * CURRENT 버전 검증.
  *
  * Lineage (DnoteFormatVersion.kt 의 CURRENT KDoc 참조): 1.0 → 1.1 → 2.0 ~ 2.7 (Page-First) → 3.0 (페이지 단위 컨테이너 — 획 본문 ·
- * LOD 를 페이지별 이진 항목으로, 이미지 LOD 를 별도 항목으로). 앱은 Major 로 reader 를 고른다 — 2 는 전체 읽기, 3 은 지연 읽기.
+ * LOD 를 페이지별 이진 항목으로, 이미지 LOD 를 별도 항목으로) → 4.0 (`ImageCrop` 평행사변형 — 기존 필드 뜻이 바뀌어 major,
+ * 컨테이너는 3.0 과 같음). 앱은 Major 로 reader 를 고른다 — 2 는 전체 읽기, 3 · 4 는 지연 읽기.
  */
  @Test
- fun `CURRENT should be 3 dot 0 (페이지 단위 컨테이너)`() {
+ fun `CURRENT should be 4 dot 0 (ImageCrop 평행사변형)`() {
  val current = DnoteFormatVersion.CURRENT
 
- assertThat(current).isEqualTo(DnoteFormatVersion(3, 0))
- assertThat(current.toString()).isEqualTo("3.0")
+ assertThat(current).isEqualTo(DnoteFormatVersion(4, 0))
+ assertThat(current.toString()).isEqualTo("4.0")
  }
 }

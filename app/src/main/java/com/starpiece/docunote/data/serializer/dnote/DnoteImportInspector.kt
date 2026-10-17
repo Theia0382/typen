@@ -21,12 +21,12 @@ import java.util.zip.ZipInputStream
  * Import 게이트의 기술 상한 — 정상 문서가 닿지 않는, 앱이 메모리에 올릴 수 없는 크기다(크기 정책이 아니다).
  *
  * 값의 원칙: 측정 기기 힙(512 MiB)에서 `ZipFile` 경로의 항목 읽기는 항목 크기의 약 2 배를 한 순간에 쓰므로 256 MiB 넘는 항목은
- * 읽기만으로 힙을 넘는다. 3.0 을 열 때 한꺼번에 오르는 항목(manifest · 구조 · 전 LOD)은 해독이 원 바이트의 최대 약 3 배라
+ * 읽기만으로 힙을 넘는다. 3.x 판(Major 3 · 4)을 열 때 한꺼번에 오르는 항목(manifest · 구조 · 전 LOD)은 해독이 원 바이트의 최대 약 3 배라
  * 합이 256 MiB 면 그것만으로 힙을 넘는다. 2.x reader 는 전 항목을 메모리에 쥔 채 구조를 해석하므로 그 합도 같은 원칙이다.
  * 항목 수 · 이름 길이는 정상 문서(항목 수 = 3 + 2 × 이미지 수 + 2 × 획 있는 페이지 수, 이름 수십 바이트)가 닿지 않는 값이다.
  *
  * @property maxEntryUncompressedBytes 항목 하나의 풀린 크기 상한.
- * @property maxEagerUncompressedBytes 3.0 의 열기 즉시 적재분(manifest · `document.json` · 페이지 LOD · 이미지 LOD) 풀린 크기 합 상한.
+ * @property maxEagerUncompressedBytes 3.x 판의 열기 즉시 적재분(manifest · `document.json` · 페이지 LOD · 이미지 LOD) 풀린 크기 합 상한.
  * @property maxLegacyTotalUncompressedBytes 2.x(또는 판 미상) 파일의 전 항목 풀린 크기 합 상한.
  * @property maxEntryCount 항목 수 상한.
  * @property maxEntryNameBytes 항목 이름의 UTF-8 바이트 수 상한.
@@ -54,14 +54,14 @@ internal data class ImportLimits(
  * 외부 `.dnote` 의 ZIP 검사 게이트 — Import 가 스테이징 파일을 열기 전에 부른다. 통과한 파일은 뒤의 모든 읽기가 같은 항목 ·
  * 같은 바이트를 보고, 그 읽기가 기술 상한 안에 묶인다.
  *
- * Import 뒤의 읽기는 해석이 둘이다 — 3.0 열기 · 컨테이너 세션 · 본문 선검증은 중앙 디렉터리([ZipFile]), 2.x reader 는 로컬
+ * Import 뒤의 읽기는 해석이 둘이다 — 3.x 판 열기 · 컨테이너 세션 · 본문 선검증은 중앙 디렉터리([ZipFile]), 2.x reader 는 로컬
  * 헤더 순차([ZipInputStream]). 그래서 두 해석으로 각각 항목을 실제로 풀어 (이름 · 크기 · CRC-32) 를 세고 서로 대조한다:
  *
  * 1. [FormatDetector.verifyMagic] — 로컬 헤더 서명 · 첫 항목 이름 · mimetype 내용
  * 2. 로컬 순차 단계 — 항목마다 이름 길이 · 항목 수 · 같은 이름 · 두 구현의 판정이 갈리는 이름(NUL · `/` 시작 · `..` 요소 ·
  *    UTF-8 로 풀리지 않아 대체 문자가 든 이름)을
  *    판정하고, 내용을 흘려 세다 항목 상한을 넘는 순간 거부한다. `manifest.json` 은 바이트로도 받아 형식 Major 를 얻는다
- * 3. 합계 판정 — Major 3 이면 열기 즉시 적재분 합, 그 밖이면(2.x · 미상) 전 항목 합
+ * 3. 합계 판정 — Major 가 [DnoteV3Reader.MAJORS](3 · 4) 면 열기 즉시 적재분 합, 그 밖이면(2.x · 미상) 전 항목 합
  * 4. 중앙 디렉터리 단계 — 항목 수 · 순서 · 이름이 2 와 같은지, 선언 크기가 항목 상한 안인지(읽기 전), 흘려 센 실제 크기 ·
  *    CRC 가 중앙 디렉터리의 선언과 같고 2 의 같은 순번 기록과 같은지
  *
@@ -129,7 +129,7 @@ internal object DnoteImportInspector {
     }
 
     private fun checkTotals(scan: LocalScan, limits: ImportLimits) {
-        if (scan.major == DnoteV3Reader.MAJOR) {
+        if (scan.major in DnoteV3Reader.MAJORS) {
             val eager = scan.records.filter { isEager(it.name) }.sumOf { it.size }
             if (eager > limits.maxEagerUncompressedBytes) {
                 throw InputTooLargeException(
@@ -242,7 +242,7 @@ internal object DnoteImportInspector {
         "항목 하나의 풀린 크기가 상한을 넘습니다 (entry=$name, size≥$size, limit=${limits.maxEntryUncompressedBytes})",
     )
 
-    /** 3.0 을 열 때 한꺼번에 메모리에 오르는 항목인가 — manifest(파사드 probe) · 구조 · 페이지 LOD · 이미지 LOD. */
+    /** 3.x 판을 열 때 한꺼번에 메모리에 오르는 항목인가 — manifest(파사드 probe) · 구조 · 페이지 LOD · 이미지 LOD. */
     private fun isEager(name: String): Boolean =
         name == DnoteFormat.MANIFEST_ENTRY_NAME ||
             name == DnoteFormat.DOCUMENT_ENTRY_NAME ||

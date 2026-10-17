@@ -1171,7 +1171,7 @@ class DocumentValidatorTest {
 
     @Test
     fun `adviseImageCrop does not throw on malformed crop and reports it`() {
-        // left > right (x range invalid) + top out of [0,1] — init 은 non-throwing 이라 흡수됨
+        // TL (0.9, -0.5) 가 source 밖 — init 은 non-throwing 이라 흡수됨
         val malformed = ImageCrop(left = 0.9f, top = -0.5f, right = 0.1f, bottom = 0.5f)
         val elementId = ElementId.generate()
         val document = documentWithImageCrop(crop = malformed, elementId = elementId)
@@ -1181,13 +1181,13 @@ class DocumentValidatorTest {
         assertThat(advisories).hasSize(1)
         assertThat(advisories.first().elementId).isEqualTo(elementId)
         assertThat(advisories.first().crop).isEqualTo(malformed)
-        assertThat(advisories.first().message).contains("x range invalid")
-        assertThat(advisories.first().message).contains("y range invalid")
+        assertThat(advisories.first().message).contains("TL corner outside source")
+        assertThat(advisories.first().message).contains("TR corner outside source")
     }
 
     @Test
     fun `adviseImageCrop returns empty for boundary full-rect crop`() {
-        // (0,0,1,1) 은 계약(0<=left<right<=1) 만족 경계값 → advisory 미보고.
+        // (0,0,1,1) 은 네 꼭짓점이 [0,1]² 경계 위 → advisory 미보고.
         val document = documentWithImageCrop(
             crop = ImageCrop(left = 0f, top = 0f, right = 1f, bottom = 1f)
         )
@@ -1196,36 +1196,51 @@ class DocumentValidatorTest {
     }
 
     @Test
-    fun `adviseImageCrop reports x-only violation without y message`() {
-        // x: left=0.9 >= right=0.1 위반. y: 0.2 < 0.8 정상.
+    fun `adviseImageCrop accepts reversed order as source turned 180 degrees`() {
+        // 4.0 계약 — 꼭짓점이 방향을 담는다. source 가 180° 돈 무-crop 은 TL = (1,1), TR = (0,1), BL = (1,0).
+        // 3.x 계약(left < right · top < bottom)이었다면 x · y 위반이던 값이다.
         val document = documentWithImageCrop(
-            crop = ImageCrop(left = 0.9f, top = 0.2f, right = 0.1f, bottom = 0.8f)
+            crop = ImageCrop(left = 1f, top = 1f, right = 0f, bottom = 0f)
+        )
+
+        assertThat(DocumentValidator.adviseImageCrop(document)).isEmpty()
+    }
+
+    @Test
+    fun `adviseImageCrop accepts tilted parallelogram inside source`() {
+        // 45° 기운 정사각 crop — TL (0.5,0) · TR (1,0.5) · BL (0,0.5) · BR (0.5,1), 모두 [0,1]² 안.
+        val document = documentWithImageCrop(
+            crop = ImageCrop(
+                left = 0.5f, top = 0f, right = 1f, bottom = 0.5f,
+                topRightDy = 0.5f, bottomLeftDx = -0.5f
+            )
+        )
+
+        assertThat(DocumentValidator.adviseImageCrop(document)).isEmpty()
+    }
+
+    @Test
+    fun `adviseImageCrop reports only the tilted corner that leaves the source`() {
+        // TL (0.2, 0.2) · TR (0.8, 1.05) · BL (0.1, 0.8) · BR = TR + BL − TL = (0.7, 1.65) — TR · BR 만 밖.
+        val document = documentWithImageCrop(
+            crop = ImageCrop(
+                left = 0.2f, top = 0.2f, right = 0.8f, bottom = 0.8f,
+                topRightDy = 0.85f, bottomLeftDx = -0.1f
+            )
         )
 
         val advisories = DocumentValidator.adviseImageCrop(document)
 
         assertThat(advisories).hasSize(1)
-        assertThat(advisories.first().message).contains("x range invalid")
-        assertThat(advisories.first().message).doesNotContain("y range invalid")
+        assertThat(advisories.first().message).contains("TR corner outside source")
+        assertThat(advisories.first().message).contains("BR corner outside source")
+        assertThat(advisories.first().message).doesNotContain("TL corner")
+        assertThat(advisories.first().message).doesNotContain("BL corner")
     }
 
     @Test
-    fun `adviseImageCrop reports y-only violation without x message`() {
-        // x: 0.1 < 0.9 정상. y: top=0.9 >= bottom=0.1 위반.
-        val document = documentWithImageCrop(
-            crop = ImageCrop(left = 0.1f, top = 0.9f, right = 0.9f, bottom = 0.1f)
-        )
-
-        val advisories = DocumentValidator.adviseImageCrop(document)
-
-        assertThat(advisories).hasSize(1)
-        assertThat(advisories.first().message).contains("y range invalid")
-        assertThat(advisories.first().message).doesNotContain("x range invalid")
-    }
-
-    @Test
-    fun `adviseImageCrop reports zero-width (left==right) as x violation`() {
-        // strict left<right 계약 경계 — 등호는 degenerate 로 위반 보고 (min-1px 방어와 직결).
+    fun `adviseImageCrop reports zero-width (left==right) as degenerate edge`() {
+        // 오프셋 0 에서 left == right — x 변 벡터 길이 0 (3.x 계약의 strict left<right 등호 경계와 같은 판정).
         val document = documentWithImageCrop(
             crop = ImageCrop(left = 0.5f, top = 0.2f, right = 0.5f, bottom = 0.8f)
         )
@@ -1233,8 +1248,35 @@ class DocumentValidatorTest {
         val advisories = DocumentValidator.adviseImageCrop(document)
 
         assertThat(advisories).hasSize(1)
-        assertThat(advisories.first().message).contains("x range invalid")
-        assertThat(advisories.first().message).doesNotContain("y range invalid")
+        assertThat(advisories.first().message).contains("degenerate edge")
+    }
+
+    @Test
+    fun `adviseImageCrop reports parallel edges as degenerate area`() {
+        // x 변 (0.5, 0.5) · y 변 (0.25, 0.25) — 평행, 넓이 0(이진 정확값). 꼭짓점 (0,0) (0.5,0.5) (0.25,0.25) (0.75,0.75) 는 모두 안.
+        val document = documentWithImageCrop(
+            crop = ImageCrop(
+                left = 0f, top = 0f, right = 0.5f, bottom = 0.25f,
+                topRightDy = 0.5f, bottomLeftDx = 0.25f
+            )
+        )
+
+        val advisories = DocumentValidator.adviseImageCrop(document)
+
+        assertThat(advisories).hasSize(1)
+        assertThat(advisories.first().message).contains("degenerate area")
+    }
+
+    @Test
+    fun `adviseImageCrop reports non-finite value`() {
+        val document = documentWithImageCrop(
+            crop = ImageCrop(left = 0.1f, top = 0.1f, right = 0.9f, bottom = 0.9f, topRightDy = Float.NaN)
+        )
+
+        val advisories = DocumentValidator.adviseImageCrop(document)
+
+        assertThat(advisories).hasSize(1)
+        assertThat(advisories.first().message).contains("non-finite")
     }
 
     @Test
