@@ -203,7 +203,7 @@ sequenceDiagram
 | `PageFlowAxisController` — `record(itemId, axis)` · `read(itemId)` | 문서별 페이지 배열 축의 앱 수명 보유자 — 기록은 즉시 돌아오고 영속은 앱 수명 스코프에서 비동기로 한다. 읽기는 영속이 끝나지 않은 기록을 저장소보다 먼저 보고, 값이 없으면 `null`(호출자가 앱 기본값으로 연다). 취소 외 예외는 전부 흡수한다(§16.3) | `app/src/main/java/com/starpiece/docunote/application/library/PageFlowAxisController.kt:PageFlowAxisController` · `app/src/main/java/com/starpiece/docunote/application/library/PageFlowAxisController.kt:record` · `app/src/main/java/com/starpiece/docunote/application/library/PageFlowAxisController.kt:read` |
 | `ThumbnailGenerator.generate(document, bodies, outputFile)` | 문서 첫 페이지를 파일로 저장한다. `bodies` 는 그 문서의 원본 조회다 — 첫 페이지의 획 · 이미지 원본만 확보해(다른 페이지의 본문 항목은 읽지 않는다) 원본으로만 그린다(LOD 를 쓰지 않는다 — [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §26). 구현은 호출마다 독립 렌더 스택을 조립하고(Editor 의 렌더 인스턴스를 재사용하지 않는다), 예외를 던지지 않고 성패만 돌려준다(원본 확보 실패도 `false`) | `app/src/main/java/com/starpiece/docunote/domain/library/thumbnail/ThumbnailGenerator.kt:ThumbnailGenerator` |
 | `DefaultFileNameGenerator` | 기본 표시명 정책 — `새 문서` 가 비어 있으면 그것, 아니면 `새 문서 (n)` 중 n = 2 부터 가장 작은 비어 있는 값 | `app/src/main/java/com/starpiece/docunote/domain/library/naming/DefaultFileNameGenerator.kt:DefaultFileNameGenerator` · `app/src/main/java/com/starpiece/docunote/domain/library/naming/DefaultFileNameGenerator.kt:DefaultFileNameGeneratorImpl` |
-| `LibraryScreen(onOpenEditor, onOpenCreated, modifier, viewModel)` | Library destination 화면(§11) — 카드 선택은 `onOpenEditor`, 상태 보유자의 생성 완료 사건은 `onOpenCreated` 로 항목 id 를 넘긴다. 상태 보유자 기본값은 그 백 스택 항목의 `koinViewModel()` | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/library/LibraryScreen.kt:LibraryScreen` |
+| `LibraryScreen(onOpenEditor, onOpenCreated, onOpenLicenses, modifier, viewModel)` | Library destination 화면(§11) — 카드 선택은 `onOpenEditor`, 상태 보유자의 생성 완료 사건은 `onOpenCreated` 로 항목 id 를 넘기고, 앱 바 더보기 메뉴의 "오픈소스 라이선스" 는 `onOpenLicenses` 를 부른다(생성 진행 중에는 부르지 않는다 — §11.4). 상태 보유자 기본값은 그 백 스택 항목의 `koinViewModel()` | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/library/LibraryScreen.kt:LibraryScreen` |
 | `LibraryViewModel` · `LibraryUiState` · `PendingExport` | Library 화면 상태 보유자 — 목록 상태(첫 로드 전 `Loading` · 뒤로 정렬된 `Ready`) · 생성 진행 중 · 생성 완료 사건 · 내보내기 대기 칸을 들고, 생성 · 이름 변경 · 삭제를 앱 수명 실행기에서 시작한다(§11.1 · §11.6) | `app/src/main/java/com/starpiece/docunote/application/library/LibraryViewModel.kt:LibraryViewModel` · `app/src/main/java/com/starpiece/docunote/application/library/LibraryUiState.kt:LibraryUiState` · `app/src/main/java/com/starpiece/docunote/application/library/LibraryUiState.kt:PendingExport` |
 | `ThumbnailBitmapCache` | 카드 썸네일 비트맵의 메모리 캐시(§6.6) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/library/ThumbnailBitmapCache.kt:ThumbnailBitmapCache` |
 
@@ -717,7 +717,7 @@ Library destination 의 행동 계약이다. 화면이 라우트에 붙는 자�
 
 - **상태 보유자** — `LibraryViewModel`. Library 라우트의 백 스택 항목이 소유하고(시작 destination 이라 Editor 로 이동해도 남는다) 목록 상태 · 생성 진행 중 · 생성 완료 사건 · 두 내보내기 대기 칸을 든다. 생성 · 이름 변경 · 삭제를 시작하는 것도 이것이다(§11.4 · §11.6). 화면은 상태를 그리고 사용자 입력을 상태 보유자 · SAF 결선 컴포넌트에 넘긴다.
 
-- 상단 앱 바 — 제목 "라이브러리", 동작은 가져오기 아이콘(설명 "가져오기") 하나.
+- 상단 앱 바 — 제목 "라이브러리", 동작은 가져오기 아이콘(설명 "가져오기")과 그 오른쪽 맨 끝의 더보기 버튼(설명 "더보기") 둘. 더보기 메뉴의 항목은 "오픈소스 라이선스" 하나이고, 항목을 누르면 메뉴를 닫고 동작한다(§11.4).
 - 우하단 새 문서 버튼(설명 "새 문서").
 - 본문 — 첫 로드 중이면 가운데 진행 표시, 목록이 비면 빈 상태, 아니면 적응형 격자(최소 칸 폭 160 dp, 바깥 여백 12 dp, 칸 사이 12 dp, 항목 id 가 칸의 안정 키).
 
@@ -746,6 +746,7 @@ Library destination 의 행동 계약이다. 화면이 라우트에 붙는 자�
 
 | 표면 | 계기 | 시작하는 쪽 → 저장소 연산 | 성공 알림 | 실패 알림 |
 |---|---|---|---|---|
+| 앱 바 더보기 "오픈소스 라이선스" | 탭(이동 가드 — [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §5.3) | 연산 없음 — 오픈소스 라이선스 화면으로 이동한다([UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §5.4). 생성 진행 중이면 받지 않는다 — 생성 완료 이동이 그 화면 위에 Editor 를 쌓지 않게 | 없음 | 없음 |
 | 새 문서 버튼 | 탭(이동 가드 — [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §5.3) | 상태 보유자 → `createDocument()` — 표시명 없음(기본 표시명). 생성 진행 중이면 받지 않는다 | 없음 — 생성이 끝나면 생성 완료 사건으로 새 항목의 Editor 로 이동한다 | "문서 생성 실패" |
 | 앱 바 가져오기 | 탭 → 문서 선택기에서 파일 선택 | SAF 결선 컴포넌트 `importDocument` → 표시명 조회 · `importFromStream` | "Import 완료: {표시명}" | `importFailureMessage` 문면. 취소는 알리지 않는다 |
 | 카드 메뉴 "내보내기" | 저장 위치 선택기에서 위치 확정 | SAF 결선 컴포넌트 `exportLibraryItem` → `exportToStream` | "내보내기 완료" — 이름 충돌로 번호가 붙어 저장됐으면 "같은 이름의 파일이 있어 '{실제 이름}'(으)로 저장했습니다"(긴 Toast) | "내보내기 실패" — 대상이 남았을 수 있으면 그 안내를 붙인 긴 Toast |
@@ -781,7 +782,7 @@ Library destination 의 행동 계약이다. 화면이 라우트에 붙는 자�
 
 - **앱 수명 완주**: 사용자가 확인한 연산(생성 · 이름 변경 · 삭제 · 가져오기 · 두 내보내기)은 앱 수명 실행기에서 끝까지 간다 — 화면을 떠나거나(Editor 로 이동 · 백그라운드) 상태 보유자가 정리돼도 결과가 같다([ADR-0241](/Decisions/ADR-0241-사용자가확인한문서연산은앱수명에서완주하고결과는앱수준알림으로뜬다)). 결과 알림은 연산 블록 안에서 알림 포트로 내므로, 연산이 끝날 때 보이는 화면이 어느 것이든 그 위에 뜬다. 취소(앱 수명 스코프의 취소)는 실패로 알리지 않는다. 그래서 첫 영속 쓰기를 시작한 변경 연산이 결과를 반영하고도 실패로 알려지는 경우가 없다(LIB-INV13). 저장소 안에서 시작된 썸네일 생성도 앱 수명 스코프라 계속된다. 다만 앱 프로세스가 끝나면 진행 중인 연산도 함께 끝난다(LIB-INV23 — 라이브러리 파일은 반쯤 쓴 채 남지 않고, 내보내기 대상은 빈 채 또는 일부만 쓰인 채 남을 수 있다).
 - **화면의 코루틴**: 화면은 연산 코루틴을 띄우지 않는다 — 화면이 띄우는 효과는 생성 완료 사건 수집 하나이고(목록 상태 · 생성 진행 중은 수명 인지 수집으로 그린다), 화면이 보이는 동안(STARTED 이상)만 받는다. 화면이 보이지 않을 때 끝난 생성의 이동은 다시 보일 때 받는다.
-- **생성 진행 중**: 상태 보유자가 생성을 시작하면 생성 진행 중이 참이 되고, 생성이 끝나 완료 항목 id 를 생성 완료 사건으로 보낸 뒤 거짓으로 돌아간다. 참인 동안 새 생성 · 카드 탭을 받지 않는다(§11.3 · §11.4). 생성이 실패하면 사건 없이 거짓으로 돌아간다.
+- **생성 진행 중**: 상태 보유자가 생성을 시작하면 생성 진행 중이 참이 되고, 생성이 끝나 완료 항목 id 를 생성 완료 사건으로 보낸 뒤 거짓으로 돌아간다. 참인 동안 새 생성 · 카드 탭 · 앱 바 더보기의 라이선스 진입을 받지 않는다(§11.3 · §11.4). 생성이 실패하면 사건 없이 거짓으로 돌아간다.
 - **스레드**: 생성 · 이름 변경 · 삭제는 앱 수명 실행기의 문맥에서 저장소를 부르고 저장소가 잠금 구간을 IO 에서 실행한다(§10.3). 가져오기 · 내보내기의 제공자 호출과 스트림 입출력은 SAF 결선 컴포넌트가 IO 에서 한다.
 - **재생성 · 프로세스 복원**: 두 내보내기 대기 칸은 상태 보유자의 저장 상태(SavedStateHandle)에 있어, 선택기가 떠 있는 동안의 Activity 재생성과 프로세스 복원을 넘어 남는다. 대화상자 대상(이름 변경 · 삭제)은 화면 상태라 재생성 때 리셋되며, 이것은 수용된 성질이다([ADR-0055](/Decisions/ADR-0055-Activity구성변경처리정책과잔여재생성경로보장범위)).
 - **의존 획득**: 상태 보유자는 `koinViewModel`, SAF 결선 컴포넌트 · 썸네일 메모리 캐시 · 저장소 포트(썸네일 확보)는 `koinInject` 로 얻는다. 화면과 상태 보유자는 data 계층 구체를 참조하지 않는다.

@@ -1,9 +1,12 @@
 package com.starpiece.docunote.testing.compose
 
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
-import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -27,7 +30,7 @@ import androidx.compose.ui.test.performTextInput
  *
  * | 액션 | Compose Node 식별자 | 출처 |
  * |---|---|---|
- * | 카드 ⋮ 메뉴 열기 | `contentDescription = "더보기"` | LibraryItemCard.kt |
+ * | 카드 ⋮ 메뉴 열기 | `contentDescription = "더보기"` 이면서 격자 안 — [cardMoreButton] | LibraryItemCard.kt |
  * | "이름 변경" 메뉴 항목 | `text = "이름 변경"` | LibraryItemCard.kt |
  * | "내보내기" 메뉴 항목 | `text = "내보내기"` | LibraryItemCard.kt |
  * | "PDF로 내보내기" 메뉴 항목 | `text = "PDF로 내보내기"` | LibraryItemCard.kt |
@@ -37,12 +40,14 @@ import androidx.compose.ui.test.performTextInput
  * | RenameDialog 취소 / DeleteDialog 취소 | `text = "취소"` | Both dialogs |
  * | DeleteConfirmDialog 삭제 | `text = "삭제"` | DeleteConfirmDialog.kt |
  * | AppBar Import | `contentDescription = "가져오기"` | LibraryAppBar.kt |
+ * | AppBar 더보기 메뉴 열기 | `contentDescription = "더보기"` (격자 밖) | LibraryAppBar.kt |
  * | FAB 새 문서 | `contentDescription = "새 문서"` | `LibraryScreenContent` (LibraryScreen.kt) |
  *
  * # 다중 카드의 메뉴 조작
  *
- * 한 화면에 여러 카드가 있을 때 "더보기" contentDescription 노드도 여러 개다. [clickCardMenu] 는 `displayName` 카드가
- * 보이는지 먼저 확인한 뒤 **첫 "더보기" 노드** 를 누른다 — 카드가 여럿이면 표시 순서 맨 앞 카드의 메뉴가 열린다. 그래서
+ * 한 화면에 여러 카드가 있을 때 "더보기" contentDescription 노드도 여러 개다(앱 바 더보기 버튼도 같은 설명이다).
+ * [clickCardMenu] 는 `displayName` 카드가 보이는지 먼저 확인한 뒤 **첫 카드 "더보기" 노드**([cardMoreButton] — 격자 안의
+ * "더보기")를 누른다 — 카드가 여럿이면 표시 순서 맨 앞 카드의 메뉴가 열린다. 그래서
  * 다중 카드 시나리오는 메뉴를 열 카드가 맨 앞에 오도록 목록을 구성한다(맨 앞이 아닌 카드의 메뉴는 이 helper 로 열지 않는다).
  *
  * # 사용 패턴 (표시 · 콜백 시나리오)
@@ -104,7 +109,7 @@ class LibraryCardRobot(
     // ─────────── 카드 ⋮ 메뉴 ───────────
 
     /**
-     * 첫 "더보기" (MoreVert) 버튼을 클릭하여 DropdownMenu 를 연다 — 카드가 여럿이면 표시 순서 맨 앞 카드의 메뉴다.
+     * 첫 카드 "더보기" (MoreVert) 버튼을 클릭하여 DropdownMenu 를 연다 — 카드가 여럿이면 표시 순서 맨 앞 카드의 메뉴다.
      *
      * @param displayName 메뉴를 열 카드의 displayName — 그 카드가 보이는지만 먼저 확인한다(누를 버튼을 고르지는 않는다)
      */
@@ -112,8 +117,8 @@ class LibraryCardRobot(
         rule.waitForIdle()
         // 1) 카드가 화면에 존재하는지 사전 검증 (실패 시 메시지가 명확)
         rule.onNodeWithText(displayName).assertIsDisplayed()
-        // 2) 첫 "더보기" IconButton 클릭 — 여러 카드면 표시 순서 맨 앞 카드
-        rule.onAllNodesWithContentDescription("더보기")[0].performClick()
+        // 2) 첫 카드 "더보기" IconButton 클릭 — 여러 카드면 표시 순서 맨 앞 카드(앱 바 더보기는 격자 밖이라 제외)
+        rule.onAllNodes(cardMoreButton)[0].performClick()
         rule.waitForIdle()
         return this
     }
@@ -239,3 +244,11 @@ class LibraryCardRobot(
         return this
     }
 }
+
+/**
+ * 카드의 더보기(⋮) 버튼 — 설명 "더보기" 이면서 스크롤 가능한 격자 안에 있는 노드.
+ *
+ * Library 앱 바의 더보기 버튼도 설명이 "더보기" 라, 설명만으로 찾으면 앱 바 버튼이 함께 걸린다. 카드는 격자(스크롤
+ * 동작을 가진 조상) 안에 있고 앱 바는 밖에 있으므로 조상 조건으로 카드만 고른다.
+ */
+val cardMoreButton: SemanticsMatcher = hasContentDescription("더보기") and hasAnyAncestor(hasScrollAction())

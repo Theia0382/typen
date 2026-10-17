@@ -13,9 +13,9 @@ import androidx.compose.ui.unit.dp
  * 아이콘 모두 이 프로젝트가 앱 내에 자산 파일로 번들하지 않고, 원본 SVG `path` `d` 문자열을
  * 이 소스 파일에 상수로 옮겨 [ImageVector] 를 직접 빌드한다.
  *
- * 라이선스: Material Symbols 는 Apache License 2.0 — 고지는 코드 저장소 루트 `LICENSE.md`
- * "Bundled Icon License" 절 참고. 출처: https://fonts.google.com/icons (검색어 `ink_highlighter`,
- * `ink_eraser`).
+ * 라이선스: Material Symbols 는 Apache License 2.0 — 고지 정본은 앱 자산
+ * `app/src/main/assets/LICENSE.txt` 의 PART 2. 출처: https://fonts.google.com/icons (검색어
+ * `ink_highlighter`, `ink_eraser`).
  *
  * # 좌표계 변환
  *

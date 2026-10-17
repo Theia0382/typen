@@ -5,6 +5,7 @@ package com.starpiece.docunote.presentation.compose.navigation
  *
  * - [LIBRARY]: 시작 destination, Library 목록
  * - [EDITOR_PATTERN]: `editor/{itemId}` 패턴, itemId는 항상 유효한 [LibraryItem.id] (UUID)
+ * - [LICENSES]: 오픈소스 라이선스 화면, 인자 없음
  *
  * # itemId 발급 정책
  *
@@ -29,4 +30,7 @@ object AppRoutes {
      * @return 완성된 라우트 문자열 (예: `editor/abc-123`)
      */
     fun editor(itemId: String): String = "editor/$itemId"
+
+    /** 오픈소스 라이선스 destination — 인자 없음 */
+    const val LICENSES = "licenses"
 }

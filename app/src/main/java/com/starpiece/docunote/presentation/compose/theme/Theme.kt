@@ -79,7 +79,7 @@ fun DocunoteTheme(
 }
 
 /**
- * assets/fonts 의 Noto Sans CJK KR 을 로드해 chrome SANS [FontFamily][androidx.compose.ui.text.font.FontFamily] 를
+ * assets/fonts 의 Noto Sans KR 을 로드해 chrome SANS [FontFamily][androidx.compose.ui.text.font.FontFamily] 를
  * 구성하고, [buildDocunoteTypography] 로 15 스타일에 주입한 [Typography] 를 반환합니다.
  *
  * `Font(path, assetManager)` 가 [AssetManager][android.content.res.AssetManager] 를 요구해 top-level

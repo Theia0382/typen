@@ -3,7 +3,6 @@ package com.starpiece.docunote.presentation.compose.screens.library
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
@@ -11,6 +10,7 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.testing.compose.LibraryScreenHarness
+import com.starpiece.docunote.testing.compose.cardMoreButton
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
@@ -72,7 +72,7 @@ class LibraryScrollScenarioTest : BaseTest() {
 
     private fun assertOnlyVisibleCellsComposed() {
         val visibleMoreNodes = composeTestRule
-            .onAllNodesWithContentDescription("더보기", useUnmergedTree = true)
+            .onAllNodes(cardMoreButton, useUnmergedTree = true)
             .fetchSemanticsNodes()
         assertThat(visibleMoreNodes.size).isAtMost(50)
         assertThat(visibleMoreNodes.size).isAtLeast(1)
@@ -123,7 +123,7 @@ class LibraryScrollScenarioTest : BaseTest() {
 
         composeTestRule.onNodeWithText("Doc 999").assertIsDisplayed()
 
-        val moreButtons = composeTestRule.onAllNodesWithContentDescription("더보기", useUnmergedTree = true)
+        val moreButtons = composeTestRule.onAllNodes(cardMoreButton, useUnmergedTree = true)
         assertThat(moreButtons.fetchSemanticsNodes().size).isAtLeast(1)
         moreButtons[0].performClick()
         composeTestRule.waitForIdle()

@@ -2,8 +2,9 @@
 Docunote — Bundled Third-Party Licenses
 ================================================================
 
-PART 1 of 2 — Fonts (SIL Open Font License 1.1)
-PART 2 of 2 — Icons (Apache License 2.0)
+PART 1 of 3 — Fonts (SIL Open Font License 1.1)
+PART 2 of 3 — Icons (Apache License 2.0)
+PART 3 of 3 — Libraries (Apache License 2.0)
 
 ----------------------------------------------------------------
 PART 1 — Bundled Fonts
@@ -12,27 +13,25 @@ PART 1 — Bundled Fonts
 This application bundles the following font files, each distributed
 under the SIL Open Font License, Version 1.1.
 
-The fonts are used unmodified, with their Reserved Font Names
-preserved. They are not redistributed as standalone fonts.
+The fonts are used unmodified. They are not redistributed as
+standalone fonts.
 
 ----------------------------------------------------------------
-1. Noto Sans CJK KR (Regular, Bold)
+1. Noto Sans KR (Regular, Bold)
+   Korean subset of Noto Sans CJK
    Files:
      - fonts/NotoSansKR-Regular.otf
      - fonts/NotoSansKR-Bold.otf
-   Copyright 2014-2021 Adobe (http://www.adobe.com/),
-     with Reserved Font Name 'Source'.
-   Copyright 2014-2021 Google Inc. All Rights Reserved.
+   Copyright © 2014-2021 Adobe (http://www.adobe.com/).
    Source: https://github.com/notofonts/noto-cjk
            Sans/SubsetOTF/KR/
 
-2. Noto Serif CJK KR (Regular, Bold)
+2. Noto Serif KR (Regular, Bold)
+   Korean subset of Noto Serif CJK
    Files:
      - fonts/NotoSerifKR-Regular.otf
      - fonts/NotoSerifKR-Bold.otf
-   Copyright 2014-2021 Adobe (http://www.adobe.com/),
-     with Reserved Font Name 'Source'.
-   Copyright 2014-2021 Google Inc. All Rights Reserved.
+   Copyright © 2017-2024 Adobe (http://www.adobe.com/).
    Source: https://github.com/notofonts/noto-cjk
            Serif/SubsetOTF/KR/
 
@@ -369,3 +368,67 @@ APACHE LICENSE Version 2.0 - January 2004
    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
    See the License for the specific language governing permissions and
    limitations under the License.
+
+
+
+----------------------------------------------------------------
+PART 3 — Bundled Libraries
+----------------------------------------------------------------
+
+This application includes the following open source libraries,
+each distributed under the Apache License, Version 2.0. The license
+text is copied in PART 2 above. None of these libraries ships a
+NOTICE file.
+
+----------------------------------------------------------------
+1. AndroidX (Jetpack, including Jetpack Compose)
+   Copyright The Android Open Source Project
+   Source: https://github.com/androidx/androidx
+
+2. Material Components for Android
+   Copyright The Android Open Source Project
+   Source: https://github.com/material-components/material-components-android
+
+3. Kotlin Standard Library
+   Copyright 2010-2024 JetBrains s.r.o. and Kotlin Programming
+     Language contributors.
+   Source: https://github.com/JetBrains/kotlin
+
+4. kotlinx.coroutines
+   Copyright 2000-2020 JetBrains s.r.o. and Kotlin Programming
+     Language contributors.
+   Source: https://github.com/Kotlin/kotlinx.coroutines
+
+5. kotlinx.serialization
+   Copyright 2017-2020 JetBrains s.r.o.
+   Source: https://github.com/Kotlin/kotlinx.serialization
+
+6. JetBrains Java Annotations
+   Copyright 2000-2021 JetBrains s.r.o.
+   Source: https://github.com/JetBrains/java-annotations
+
+7. Compose Multiplatform Runtime
+   Copyright 2020-2021 JetBrains s.r.o. and respective authors and
+     developers.
+   Source: https://github.com/JetBrains/compose-multiplatform
+
+8. Koin
+   Copyright 2017-2023 Arnaud GIULIANI
+   Source: https://github.com/InsertKoinIO/koin
+
+9. Stately
+   Copyright (C) 2018 Touchlab, Inc.
+   Source: https://github.com/touchlab/Stately
+
+10. Guava ListenableFuture
+   Copyright (C) 2007 The Guava Authors
+   Source: https://github.com/google/guava
+
+11. Error Prone Annotations
+   Copyright 2015 The Error Prone Authors.
+   Source: https://github.com/google/error-prone
+
+12. JSpecify
+   Copyright 2018-2020 The JSpecify Authors.
+   Source: https://github.com/jspecify/jspecify
+----------------------------------------------------------------
