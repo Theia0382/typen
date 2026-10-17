@@ -84,6 +84,7 @@ object LibraryScreenTestSetup {
                         onOpenEditor = callbacks.onOpenEditor,
                         onCreateDocument = callbacks.onCreateDocument,
                         onImport = callbacks.onImport,
+                        onOpenLicenses = callbacks.onOpenLicenses,
                         onRename = callbacks.onRename,
                         onExport = callbacks.onExport,
                         onPdfExport = callbacks.onPdfExport,
@@ -126,6 +127,7 @@ fun LibraryTabletViewport(content: @Composable () -> Unit) {
  * @property onOpenEditor 카드 클릭 → editor 진입 (default: no-op)
  * @property onCreateDocument FAB 클릭 → 새 문서 생성 (default: no-op)
  * @property onImport AppBar Import 버튼 클릭 → SAF OpenDocument 런칭 (default: no-op)
+ * @property onOpenLicenses AppBar 더보기 → "오픈소스 라이선스" 클릭 → 라이선스 화면 이동 (default: no-op)
  * @property onRename 카드 ⋮ → "이름 변경" 클릭 (default: no-op)
  * @property onExport 카드 ⋮ → ".dnote 내보내기" 클릭 (default: no-op)
  * @property onPdfExport 카드 ⋮ → "PDF로 내보내기" 클릭 (default: no-op)
@@ -135,6 +137,7 @@ data class LibraryScreenCallbacks(
     val onOpenEditor: (itemId: String) -> Unit = {},
     val onCreateDocument: () -> Unit = {},
     val onImport: () -> Unit = {},
+    val onOpenLicenses: () -> Unit = {},
     val onRename: (LibraryItem) -> Unit = {},
     val onExport: (LibraryItem) -> Unit = {},
     val onPdfExport: (LibraryItem) -> Unit = {},

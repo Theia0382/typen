@@ -45,6 +45,7 @@ class LibraryScreenStateTest : BaseTest() {
                         onOpenEditor = onOpen,
                         onCreateDocument = {},
                         onImport = {},
+                        onOpenLicenses = {},
                         onRename = {},
                         onExport = {},
                         onPdfExport = {},

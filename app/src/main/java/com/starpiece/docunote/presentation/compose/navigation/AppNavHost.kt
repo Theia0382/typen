@@ -13,6 +13,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.starpiece.docunote.presentation.compose.screens.editor.EditorScreenHost
 import com.starpiece.docunote.presentation.compose.screens.library.LibraryScreen
+import com.starpiece.docunote.presentation.compose.screens.licenses.OpenSourceLicensesScreen
 import kotlinx.coroutines.Dispatchers
 import org.koin.compose.koinInject
 
@@ -24,6 +25,7 @@ import org.koin.compose.koinInject
  * Destinations:
  * - [AppRoutes.LIBRARY] (start): [LibraryScreen] — 그리드 + 카드 + FAB
  * - [AppRoutes.EDITOR_PATTERN]: [EditorScreenHost] 어댑터 — itemId 기반 파일 로드 + 자동 저장
+ * - [AppRoutes.LICENSES]: [OpenSourceLicensesScreen] — 번들 서드파티 고지 전문 (Library 앱 바 더보기 메뉴에서 진입)
  *
  * # itemId 발급 정책
  *
@@ -33,8 +35,9 @@ import org.koin.compose.koinInject
  *
  * # 이동 입력의 재진입 가드
  *
- * Library 카드 선택과 Editor 의 위로 이동은 그 destination 이 RESUMED 일 때만 받는다([rememberResumedOnly]) —
- * 이동 전환 동안 나가는 화면에 들어온 연타가 같은 Editor 를 두 번 쌓거나 시작 destination 까지 꺼내지 않는다.
+ * Library 카드 선택 · 라이선스 진입과 Editor · 라이선스 화면의 위로 이동은 그 destination 이 RESUMED 일 때만
+ * 받는다([rememberResumedOnly]) — 이동 전환 동안 나가는 화면에 들어온 연타가 같은 화면을 두 번 쌓거나 시작
+ * destination 까지 꺼내지 않는다.
  *
  * # 외부 열기 (ACTION_VIEW)
  *
@@ -78,11 +81,13 @@ fun AppNavHost(
             val openEditor = rememberResumedOnly<String> { itemId ->
                 navController.navigate(AppRoutes.editor(itemId))
             }
+            val openLicenses = rememberResumedOnly { navController.navigate(AppRoutes.LICENSES) }
             LibraryScreen(
                 onOpenEditor = openEditor,
                 // 생성 완료 이동은 상태 보유자의 단일 사건이라 가드를 지나지 않는다 — 생성이 끝나는 순간 이 항목이
                 // RESUMED 가 아니어도(화면이 다시 보일 때 받는다) 버려지지 않게
                 onOpenCreated = { itemId -> navController.navigate(AppRoutes.editor(itemId)) },
+                onOpenLicenses = openLicenses,
             )
         }
         composable(
@@ -101,6 +106,10 @@ fun AppNavHost(
                 itemId = itemId,
                 onNavigateUp = navigateUp,
             )
+        }
+        composable(AppRoutes.LICENSES) {
+            val navigateUp = rememberResumedOnly { navController.popBackStack() }
+            OpenSourceLicensesScreen(onNavigateUp = navigateUp)
         }
     }
 }

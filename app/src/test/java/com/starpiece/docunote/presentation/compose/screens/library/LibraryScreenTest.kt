@@ -1,5 +1,8 @@
 package com.starpiece.docunote.presentation.compose.screens.library
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -11,6 +14,7 @@ import com.starpiece.docunote.application.library.LibraryUiState
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 import com.starpiece.docunote.testing.compose.LibraryTabletViewport
+import com.starpiece.docunote.testing.compose.cardMoreButton
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.Before
@@ -38,6 +42,7 @@ import org.robolectric.annotation.Config
  * | **LS-9** | 카드 ... → "내보내기" 클릭 | onExport(item) 콜백 1회 |
  * | **LS-10** | 카드 ... → "삭제" 클릭 | onDelete(item) 콜백 1회 |
  * | **LS-PDF1** | 카드 ... → "PDF로 내보내기" 클릭 | onPdfExport(item) 콜백 1회 |
+ * | **LS-L1** | AppBar 더보기 → "오픈소스 라이선스" 클릭 (`openEnabled` 참 / 거짓) | onOpenLicenses 1회 / 0회 |
  *
  * 선택기를 띄우는 것은 [LibraryScreen], 가져오기 · 내보내기 연산과 결과 알림은 SAF 결선 컴포넌트 · 알림 구현의
  * 몫이다 — 화면에서 그쪽으로 가는 결선은 `LibraryScreenHarness` 로 실제 화면을 합성하는 테스트가 본다.
@@ -52,7 +57,8 @@ import org.robolectric.annotation.Config
  *
  * - "새 문서": FAB 의 [androidx.compose.material.icons.filled.Add] (LibraryScreen.kt)
  * - "가져오기": AppBar Import IconButton (LibraryAppBar.kt)
- * - "더보기": 카드 ... IconButton (LibraryItemCard.kt)
+ * - "더보기": 카드 ... IconButton (LibraryItemCard.kt) · AppBar 더보기 IconButton (LibraryAppBar.kt) — 카드 버튼은
+ *   격자 안의 "더보기"([cardMoreButton])로 찾는다
  *
  * @see LibraryScreenContent
  */
@@ -106,6 +112,7 @@ class LibraryScreenTest : BaseTest() {
                     onOpenEditor = {},
                     onCreateDocument = {},
                     onImport = {},
+                    onOpenLicenses = {},
                     onRename = {},
                     onExport = {},
                     onPdfExport = {},
@@ -135,6 +142,7 @@ class LibraryScreenTest : BaseTest() {
                     onOpenEditor = {},
                     onCreateDocument = {},
                     onImport = {},
+                    onOpenLicenses = {},
                     onRename = {},
                     onExport = {},
                     onPdfExport = {},
@@ -176,6 +184,7 @@ class LibraryScreenTest : BaseTest() {
                         onOpenEditor = {},
                         onCreateDocument = {},
                         onImport = {},
+                        onOpenLicenses = {},
                         onRename = {},
                         onExport = {},
                         onPdfExport = {},
@@ -208,6 +217,7 @@ class LibraryScreenTest : BaseTest() {
                     onOpenEditor = { capturedIds.add(it) },
                     onCreateDocument = {},
                     onImport = {},
+                    onOpenLicenses = {},
                     onRename = {},
                     onExport = {},
                     onPdfExport = {},
@@ -243,6 +253,7 @@ class LibraryScreenTest : BaseTest() {
                     onOpenEditor = {},
                     onCreateDocument = { createCount++ },
                     onImport = {},
+                    onOpenLicenses = {},
                     onRename = {},
                     onExport = {},
                     onPdfExport = {},
@@ -274,6 +285,7 @@ class LibraryScreenTest : BaseTest() {
                     onOpenEditor = {},
                     onCreateDocument = {},
                     onImport = {},
+                    onOpenLicenses = {},
                     onRename = {},
                     onExport = {},
                     onPdfExport = {},
@@ -308,6 +320,7 @@ class LibraryScreenTest : BaseTest() {
                     onOpenEditor = {},
                     onCreateDocument = {},
                     onImport = { importCount++ },
+                    onOpenLicenses = {},
                     onRename = {},
                     onExport = {},
                     onPdfExport = {},
@@ -348,6 +361,7 @@ class LibraryScreenTest : BaseTest() {
                         onOpenEditor = {},
                         onCreateDocument = {},
                         onImport = {},
+                        onOpenLicenses = {},
                         onRename = { capturedItems.add(it) },
                         onExport = {},
                         onPdfExport = {},
@@ -362,7 +376,7 @@ class LibraryScreenTest : BaseTest() {
         composeTestRule.waitForIdle()
 
         // 카드 ⋮ IconButton → DropdownMenu 노출
-        composeTestRule.onNodeWithContentDescription("더보기").performClick()
+        composeTestRule.onNode(cardMoreButton).performClick()
         composeTestRule.waitForIdle()
 
         // "이름 변경" 메뉴 클릭
@@ -388,6 +402,7 @@ class LibraryScreenTest : BaseTest() {
                         onOpenEditor = {},
                         onCreateDocument = {},
                         onImport = {},
+                        onOpenLicenses = {},
                         onRename = {},
                         onExport = { capturedItems.add(it) },
                         onPdfExport = {},
@@ -401,7 +416,7 @@ class LibraryScreenTest : BaseTest() {
 
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithContentDescription("더보기").performClick()
+        composeTestRule.onNode(cardMoreButton).performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("내보내기").performClick()
         composeTestRule.waitForIdle()
@@ -425,6 +440,7 @@ class LibraryScreenTest : BaseTest() {
                         onOpenEditor = {},
                         onCreateDocument = {},
                         onImport = {},
+                        onOpenLicenses = {},
                         onRename = {},
                         onExport = {},
                         onPdfExport = {},
@@ -438,7 +454,7 @@ class LibraryScreenTest : BaseTest() {
 
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithContentDescription("더보기").performClick()
+        composeTestRule.onNode(cardMoreButton).performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("삭제").performClick()
         composeTestRule.waitForIdle()
@@ -466,6 +482,7 @@ class LibraryScreenTest : BaseTest() {
                         onOpenEditor = {},
                         onCreateDocument = {},
                         onImport = {},
+                        onOpenLicenses = {},
                         onRename = {},
                         onExport = {},
                         onPdfExport = { capturedItems.add(it) },
@@ -479,11 +496,53 @@ class LibraryScreenTest : BaseTest() {
 
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithContentDescription("더보기").performClick()
+        composeTestRule.onNode(cardMoreButton).performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("PDF로 내보내기").performClick()
         composeTestRule.waitForIdle()
 
         assertThat(capturedItems).containsExactly(item)
+    }
+
+    /**
+     * LS-L1: AppBar 더보기 → "오픈소스 라이선스" 는 [openEnabled] 가 참일 때만 [onOpenLicenses] 를 부른다 — 생성 진행 중에는
+     * 받지 않는다(카드 탭과 같다). 빈 목록이라 화면의 "더보기" 는 앱 바 버튼 하나다.
+     */
+    @Test
+    fun LS_L1_licensesMenuRespectsOpenEnabled() {
+        var licensesCount = 0
+        var openEnabled by mutableStateOf(true)
+
+        composeTestRule.setContent {
+            DocunoteTheme {
+                LibraryScreenContent(
+                    uiState = LibraryUiState.Ready(emptyList()),
+                    openEnabled = openEnabled,
+                    onOpenEditor = {},
+                    onCreateDocument = {},
+                    onImport = {},
+                    onOpenLicenses = { licensesCount++ },
+                    onRename = {},
+                    onExport = {},
+                    onPdfExport = {},
+                    onDelete = {},
+                    thumbnailCache = thumbnailCache,
+                    onEnsureThumbnail = onEnsureThumbnail,
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithContentDescription("더보기").performClick()
+        composeTestRule.onNodeWithText("오픈소스 라이선스").performClick()
+        composeTestRule.waitForIdle()
+        assertThat(licensesCount).isEqualTo(1)
+
+        // 생성 진행 중 — 같은 조작이 콜백에 닿지 않는다
+        openEnabled = false
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithContentDescription("더보기").performClick()
+        composeTestRule.onNodeWithText("오픈소스 라이선스").performClick()
+        composeTestRule.waitForIdle()
+        assertThat(licensesCount).isEqualTo(1)
     }
 }

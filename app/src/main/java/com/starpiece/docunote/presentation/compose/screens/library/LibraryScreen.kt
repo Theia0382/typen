@@ -53,6 +53,8 @@ import org.koin.compose.koinInject
  *
  * - 목록 상태 표시 — 첫 로드 중 진행 표시, 빈 라이브러리면 [LibraryEmptyState], 아니면 [LazyVerticalGrid]
  * - 카드 선택 → [onOpenEditor] (생성 진행 중에는 막는다 — 생성 완료 이동이 그 위에 또 쌓이지 않게)
+ * - 앱 바 더보기 → "오픈소스 라이선스" → [onOpenLicenses] (생성 진행 중에는 막는다 — 생성 완료 이동이 라이선스 화면
+ *   위에 쌓이지 않게)
  * - 새 문서 → [LibraryViewModel.createDocument] (이 항목이 RESUMED 일 때만 — 이동이 시작된 뒤의 연타가 두 번째 문서를
  *   만들지 않게), 생성 완료 → [onOpenCreated]
  * - 이름 변경 · 삭제 대화상자 → [LibraryViewModel.rename] · [LibraryViewModel.delete]
@@ -82,6 +84,7 @@ import org.koin.compose.koinInject
  *
  * @param onOpenEditor 카드 선택 이동 — 호출자가 RESUMED 가드를 씌운다
  * @param onOpenCreated 생성 완료 이동 — 사용자 입력이 아닌 단일 사건이라 가드 없이 이동한다
+ * @param onOpenLicenses 라이선스 화면 이동 — 호출자가 RESUMED 가드를 씌운다
  * @param modifier Compose Modifier
  * @param viewModel 상태 보유자 — Library 라우트 백 스택 항목 수명
  */
@@ -89,6 +92,7 @@ import org.koin.compose.koinInject
 fun LibraryScreen(
     onOpenEditor: (itemId: String) -> Unit,
     onOpenCreated: (itemId: String) -> Unit,
+    onOpenLicenses: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: LibraryViewModel = koinViewModel(),
 ) {
@@ -144,6 +148,7 @@ fun LibraryScreen(
             // OpenDocument 의 input = MIME types 배열. allowlist 는 DNOTE_IMPORT_MIME_TYPES SSoT.
             importLauncher.launch(DNOTE_IMPORT_MIME_TYPES.toTypedArray())
         },
+        onOpenLicenses = onOpenLicenses,
         onRename = { item -> renameTarget = item },
         onExport = { item ->
             val suggestedName = "${sanitizeForFileName(item.displayName)}${DnoteFileType.EXTENSION_WITH_DOT}"
@@ -218,10 +223,11 @@ private fun onExportPicked(kind: ExportKind, uri: Uri?, viewModel: LibraryViewMo
  * 목록은 상태 보유자가 [LibraryItem.modifiedAt] 내림차순으로 정렬해 넘긴다. 본 함수 내부에서 재정렬하지 않는다.
  *
  * @param uiState 목록 상태
- * @param openEnabled 카드 선택을 받을지 — 생성 진행 중에는 거짓
+ * @param openEnabled 카드 선택 · 라이선스 진입을 받을지 — 생성 진행 중에는 거짓
  * @param onOpenEditor 카드 선택 콜백 — 인자: `LibraryItem.id`
  * @param onCreateDocument FAB 클릭 콜백
  * @param onImport AppBar 가져오기 클릭 콜백
+ * @param onOpenLicenses AppBar 더보기 메뉴 "오픈소스 라이선스" 클릭 콜백 — [openEnabled] 가 거짓이면 부르지 않는다
  * @param onRename 카드 메뉴 "이름 변경" 콜백 — 인자: 대상 [LibraryItem]
  * @param onExport 카드 메뉴 "내보내기" 콜백 — 인자: 대상 [LibraryItem]
  * @param onPdfExport 카드 메뉴 "PDF로 내보내기" 콜백 — 인자: 대상 [LibraryItem]
@@ -236,6 +242,7 @@ internal fun LibraryScreenContent(
     onOpenEditor: (itemId: String) -> Unit,
     onCreateDocument: () -> Unit,
     onImport: () -> Unit,
+    onOpenLicenses: () -> Unit,
     onRename: (LibraryItem) -> Unit,
     onExport: (LibraryItem) -> Unit,
     onPdfExport: (LibraryItem) -> Unit,
@@ -247,7 +254,13 @@ internal fun LibraryScreenContent(
 ) {
     Scaffold(
         modifier = modifier,
-        topBar = { LibraryAppBar(onImport = onImport) },
+        topBar = {
+            LibraryAppBar(
+                onImport = onImport,
+                // 생성 진행 중에는 받지 않는다 — 카드 탭과 같다
+                onOpenLicenses = { if (openEnabled) onOpenLicenses() },
+            )
+        },
         floatingActionButton = {
             FloatingActionButton(onClick = onCreateDocument) {
                 Icon(
