@@ -314,28 +314,30 @@ class ElementAxisCropWallSlideGuardTest : BaseTest() {
         }
     }
 
-    /** 포인터를 그대로 쓴 crop 창 — controller 의 crop 후보 산식(로컬 역변환 차분 → `adjustCropRect`)의 창. */
+    /** 포인터를 그대로 쓴 crop rect — controller 의 crop 후보 산식(로컬 역변환 차분 → `adjustCropRect`)의 crop rect. */
     private fun pointerWindow(image: ImageElement, handle: HandlePosition, grab: PointEMU, p: PointEMU): RectEMU {
         val rebuilder = ImageElementRebuilder()
         val lg = rebuilder.inverseTransformPoint(image, grab)
         val lc = rebuilder.inverseTransformPoint(image, PointEMU(grab.x + p.x, grab.y + p.y))
-        val frame = ImageCropGeometry.uncrop(image.bounds, image.style.crop)
-        return ImageCropGeometry.adjustCropRect(image.bounds, handle, lc.x - lg.x, lc.y - lg.y, frame)
+        val source = ImageCropGeometry.sourcePlacement(image.bounds, image.style.crop)
+        return ImageCropGeometry.adjustCropRect(image.bounds, handle, lc.x - lg.x, lc.y - lg.y, source)
     }
 
-    /** 변위 ([dx], [dy]) 의 crop 후보 — controller 의 crop 후보 산식(로컬 역변환 차분 → `adjustCropRect` → `rebuildCropped`). */
+    /** 변위 ([dx], [dy]) 의 crop 후보 — controller 의 crop 후보 산식(로컬 역변환 차분 → `adjustCropRect` → `cropFor` → `rebuildCropped`). */
     private fun candidate(image: ImageElement, handle: HandlePosition, grab: PointEMU, dx: Long, dy: Long): ImageElement {
         val rebuilder = ImageElementRebuilder()
         val lg = rebuilder.inverseTransformPoint(image, grab)
         val lc = rebuilder.inverseTransformPoint(image, PointEMU(grab.x + dx, grab.y + dy))
-        val frame = ImageCropGeometry.uncrop(image.bounds, image.style.crop)
-        val rect = ImageCropGeometry.adjustCropRect(image.bounds, handle, lc.x - lg.x, lc.y - lg.y, frame)
-        return rebuilder.rebuildCropped(image, rect, ImageCropGeometry.normalizeAndFold(ImageCropGeometry.cropRectToFraction(rect, frame)))
+        val source = ImageCropGeometry.sourcePlacement(image.bounds, image.style.crop)
+        val rect = ImageCropGeometry.adjustCropRect(image.bounds, handle, lc.x - lg.x, lc.y - lg.y, source)
+        return rebuilder.rebuildCropped(image, rect, ImageCropGeometry.cropFor(rect, source))
     }
 
-    /** 창 오른변이 원본 frame 오른변에서 [SLACK] 안인가. */
-    private fun atFrameRight(e: ImageElement): Boolean =
-        ImageCropGeometry.uncrop(e.bounds, e.style.crop).right - e.bounds.right <= SLACK
+    /** crop rect 오른변이 source rect 오른변에서 [SLACK] 안인가 (이 가드의 crop 은 source 축 정렬 — 오프셋 0). */
+    private fun atFrameRight(e: ImageElement): Boolean {
+        val source = ImageCropGeometry.sourcePlacement(e.bounds, e.style.crop)
+        return source.origin.x + source.xAxis.x - e.bounds.right <= SLACK
+    }
 
     private fun window(e: ImageElement): List<PointEMU> = e.transform.transformedCorners(e.bounds)
 

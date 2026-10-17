@@ -151,7 +151,7 @@ object DocumentValidator {
      * [ImageCrop] 의미 계약 위반 사유를 반환합니다. 위반 없으면 null.
      *
      * 계약([ImageCrop] — crop rect 를 source 분율 공간으로 옮긴 평행사변형): 여섯 값이 유한하고, 네 꼭짓점(TL · TR · BL ·
-     * BR)이 모두 `[0, 1]²` 안이며, 두 변 벡터(TR − TL · BL − TL)의 길이가 0 이 아니고 넓이(외적)가 0 이 아니다. 두 오프셋이
+     * BR)이 모두 `[0, 1]²` 안이며([ImageCrop.CONTRACT_TOLERANCE] 이내의 넘침은 안), 두 변 벡터(TR − TL · BL − TL)의 길이가 0 이 아니고 넓이(외적)가 0 이 아니다. 두 오프셋이
      * 0 이면 네 값이 `[0, 1]` 안이고 `left ≠ right` · `top ≠ bottom` 인지의 판정이다 — 꼭짓점이 방향을 담으므로 순서가
      * 뒤집힌 값(source 가 180° 돈 `left = 1 · right = 0` 등)은 위반이 아니다.
      */
@@ -174,7 +174,8 @@ object DocumentValidator {
         )
         for ((name, corner) in corners) {
             val (x, y) = corner
-            if (x < 0f || x > 1f || y < 0f || y > 1f) {
+            val tol = ImageCrop.CONTRACT_TOLERANCE
+            if (x < -tol || x > 1f + tol || y < -tol || y > 1f + tol) {
                 reasons.add("$name corner outside source (x=$x, y=$y; expected within [0, 1])")
             }
         }

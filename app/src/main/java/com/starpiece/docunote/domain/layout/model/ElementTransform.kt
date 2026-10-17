@@ -1,5 +1,6 @@
 package com.starpiece.docunote.domain.layout.model
 
+import com.starpiece.docunote.domain.layout.Vec2
 import kotlinx.serialization.Serializable
 import kotlin.math.cos
 import kotlin.math.sin
@@ -197,7 +198,22 @@ data class ElementTransform(
      * @return 보상 병진 `(M − I)·v` (EMU).
      */
     fun linearDelta(v: PointEMU): PointEMU {
-        // 선형부 M = R_θ · S 적용 (Scale 먼저, Rotate 나중 — apply 순서와 동형).
+        val mv = linear(Vec2(v.x.toDouble(), v.y.toDouble()))
+        // (M − I)·v = M·v − v.
+        return PointEMU((mv.x - v.x).toLong(), (mv.y - v.y).toLong())
+    }
+
+    /**
+     * 선형부 `M = R_θ · S` 만 적용한 벡터 — offset · pivot 무관(Scale 먼저, Rotate 나중 — [apply] 순서와 동형).
+     *
+     * element 로컬 변위가 화면(page-local)에서 얼마만큼의 변위가 되는지를 Double 로 낸다 — pivot 을 지키는 재구성
+     * (bounds 중심 이동분을 offset 에 굽는 [compensatedForCenterShift])에서 bounds 를 [v] 만큼 옮기면 가시 내용은 `M·v`
+     * 만큼 옮겨진다. [linearDelta] 가 같은 연산 순서를 쓴다.
+     *
+     * @param v element 로컬 변위 (EMU).
+     * @return 화면(page-local) 변위 `M·v` (EMU, Double).
+     */
+    fun linear(v: Vec2): Vec2 {
         var x = v.x * scaleX.toDouble()
         var y = v.y * scaleY.toDouble()
         if (rotation != 0f) {
@@ -209,8 +225,7 @@ data class ElementTransform(
             x = rx
             y = ry
         }
-        // (M − I)·v = M·v − v.
-        return PointEMU((x - v.x).toLong(), (y - v.y).toLong())
+        return Vec2(x, y)
     }
 
     /**

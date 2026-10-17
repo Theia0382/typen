@@ -71,7 +71,7 @@ class ShapeElementRebuilder : ElementRebuilder<ShapeElement> {
         transform = element.transform.copy(rotation = rotationDegrees)
     )
 
-    override fun rotationDegrees(element: ShapeElement): Float = element.transform.rotation
+    override fun transform(element: ShapeElement): ElementTransform = element.transform
 
     override fun baseAxisDegrees(element: ShapeElement): Double = element.baseAxisDegrees()
 

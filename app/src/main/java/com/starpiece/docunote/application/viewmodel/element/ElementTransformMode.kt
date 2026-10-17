@@ -16,6 +16,9 @@ package com.starpiece.docunote.application.viewmodel.element
  * - MOVING / RESIZING / ROTATING → SELECTED: drag 완료 ([ElementTransformController.finishTransform])
  *   또는 drag 취소 ([ElementTransformController.cancelTransform])
  * - SELECTED → CROPPING: Image crop 편집 진입 ([ElementTransformController.enterCropMode])
+ * - CROPPING → CROPPING: crop 세션 안 조작 — crop 마크 drag([ElementTransformController.crop]) · source 회전
+ *   ([ElementTransformController.rotate] 의 자르기 모드) · crop rect 이동([ElementTransformController.translateCrop])
+ *   은 mode 를 바꾸지 않는다(release · mid-drag 취소도 세션 유지)
  * - CROPPING → SELECTED: crop 커밋 ([ElementTransformController.commitCrop]) 또는 crop 취소
  *   ([ElementTransformController.cancelCrop])
  *
@@ -39,7 +42,7 @@ enum class ElementTransformMode {
     /** 선택된 element 회전 중 (rotation handle drag). */
     ROTATING,
 
-    /** 선택된 Image 를 crop 편집 중 (crop 핸들 drag + 편집-중 프리뷰). */
+    /** 선택된 Image 를 crop 편집 중 (crop 마크 drag · source 회전 · crop rect 이동 + 편집-중 프리뷰). */
     CROPPING;
 
     /**
@@ -51,7 +54,7 @@ enum class ElementTransformMode {
      * 유지)입니다. 세 게이트 — 핸들 재정합 게이트, ephemeral 렌더 게이트, 키보드 단축키 차단 게이트 —
      * 가 본 술어를 read-only 로 공통 소비하며, 그 외에 [ElementTransformController.finishTransform]
      * 이 본 술어로 커밋 dispatch 여부를 분기합니다(mutating 소비자). 따라서 CROPPING 포함은
-     * finishTransform 의 CROPPING defer 가드를 전제로 합니다 — crop 핸들 release 가 여기서 커밋되지
+     * finishTransform 의 CROPPING defer 가드를 전제로 합니다 — 세션 안 끌기의 release 가 여기서 커밋되지
      * 않고 [ElementTransformController.commitCrop] 이 세션 종료 시 단독 커밋하도록. 「어떤 mode 가
      * 미커밋 ephemeral 을 유통하는가」 의 지식이 본 enum 한 곳에만 존재하도록 보장합니다.
      */

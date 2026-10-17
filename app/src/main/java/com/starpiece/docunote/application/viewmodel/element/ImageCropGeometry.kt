@@ -12,13 +12,13 @@ import kotlin.math.roundToLong
  * 이미지 crop geometry 산식의 단일 권위(SSoT) — 순수 Kotlin (Android 무의존).
  *
  * crop 편집은 **세 좌표공간**을 동시에 다룹니다:
- * - ① crop 정규화 분율 (0..1, 소스-bitmap-local) — [ImageCrop] (도메인 값).
- * - ② page-local 절대 EMU — `bounds` / `F`(full-source frame) / `cropRect` — [RectEMU].
- * - ③ bitmap 소스 픽셀 — `drawBitmap` src `Rect` — presentation (본 클래스 미관여).
+ * - ① source 분율 (이미지 원본을 0..1 로 정규화) — [ImageCrop] (도메인 값 — crop rect 를 이 공간으로 옮긴 평행사변형).
+ * - ② element 로컬 page-local EMU — crop rect(`bounds`) · source rect 배치([SourcePlacement]) — [RectEMU] · [Vec2].
+ * - ③ bitmap 소스 픽셀 — presentation (본 클래스 미관여).
  *
- * 본 object 는 ①↔② 브릿지와 crop 편집 커밋 정규화를 전담합니다 (③ 은 presentation renderer 담당).
- * crop 편집 mode 의 산식(핸들 drag → cropRect 조정, cropRect → 분율, uncrop 역산, clamp/fold)이
- * 여기 한 곳에 모여 있어(SRP) EMU↔분율 이중 정의를 제거합니다(DRY/SSoT).
+ * 본 object 는 ①↔② 브릿지([sourcePlacement] · [cropFor])와 crop 모드 조작의 crop rect 산식(crop 마크
+ * [adjustCropRect] · crop rect 이동 [translateCropRect] · source 회전 뒤 맞춤 [fitCropRect])을 전담합니다 (③ 은
+ * presentation renderer 담당). 산식이 여기 한 곳에 모여 있어(SRP) EMU↔분율 이중 정의를 제거합니다(DRY/SSoT).
  *
  * **경계**: crop 판정은 presentation/gesture, crop **산식은 application** — 본 object 가 그 산식.
  *
@@ -28,19 +28,19 @@ import kotlin.math.roundToLong
 object ImageCropGeometry {
 
     /**
-     * 최소 crop window 크기 (full-source frame 대비 분율) — 단일 상수 SSoT.
+     * 최소 crop rect 크기 — crop rect 변 벡터의 source 분율 길이 하한, 단일 상수 SSoT.
      *
-     * [normalizeAndFold] 의 분율 최소 clamp 와 [adjustCropRect] 의 EMU floor 가 **모두 이 상수에서
-     * 유도**됩니다 (`MIN_CROP_FRACTION × frame.width/height`). EMU↔분율 이중 정의를 제거하여, 큰
-     * frame 에서 EMU floor 를 통과한 rect 가 분율 변환 후 재-clamp 되어 값이 튀는 drift 를 차단합니다.
+     * crop 마크 drag([adjustCropRect])와 source 회전 뒤 맞춤([fitCropRect])의 최소 크기(EMU)가 모두 이 상수에서
+     * 유도됩니다 — source 가 축 정렬이면 `MIN_CROP_FRACTION × source 폭 · 높이`.
      */
     const val MIN_CROP_FRACTION: Float = 0.05f
 
     /**
      * '전체 crop' 판정 및 분율 경계 비교 허용 오차.
      *
-     * 핸들을 frame 경계까지 확장하면 분율이 정확히 (0,0,1,1) 이 되나, Float 반올림 여유를 위해
-     * ε 을 둡니다. [normalizeAndFold] 가 (0,0,1,1)±ε 를 무-crop(null)으로 fold 합니다.
+     * crop rect 를 source 끝까지 넓히면 꼭짓점 분율이 정확히 0 · 1 이 되나, 부동소수 여유를 위해 ε 을 둡니다.
+     * [cropFor] 가 항등(세 꼭짓점이 (0,0) · (1,0) · (0,1) ± ε)을 무-crop(null)으로 접고, `[0, 1]` 밖 ε 이내 성분을 경계로
+     * 붙입니다.
      */
     const val FOLD_EPSILON: Float = 1e-4f
 
@@ -81,125 +81,6 @@ object ImageCropGeometry {
         val fullLeft = bounds.left - (nl.toDouble() * fullW).roundToLong()
         val fullTop = bounds.top - (nt.toDouble() * fullH).roundToLong()
         return RectEMU(fullLeft, fullTop, fullLeft + fullW, fullTop + fullH)
-    }
-
-    /**
-     * crop rect(EMU) → image-local 정규화 분율 — [frame](F) 기준으로 crop window 를 분율화합니다.
-     *
-     * @param cropRect page-local EMU crop 영역 (frame 안).
-     * @param frame full-source frame F (EMU).
-     * @return image-local 정규화 분율. degenerate frame(폭/높이 <= 0)은 방어적으로 전체(0,0,1,1) 반환.
-     */
-    fun cropRectToFraction(cropRect: RectEMU, frame: RectEMU): ImageCrop {
-        val fw = frame.width
-        val fh = frame.height
-        if (fw <= 0L || fh <= 0L) return ImageCrop()
-        return ImageCrop(
-            left = ((cropRect.left - frame.left).toDouble() / fw).toFloat(),
-            top = ((cropRect.top - frame.top).toDouble() / fh).toFloat(),
-            right = ((cropRect.right - frame.left).toDouble() / fw).toFloat(),
-            bottom = ((cropRect.bottom - frame.top).toDouble() / fh).toFloat()
-        )
-    }
-
-    /**
-     * crop 핸들 drag — grab 시점 crop rect [base] 에서 [handle] 방향 경계를 grab-base total-delta
-     * 만큼 이동한 새 crop rect 를 산출합니다.
-     *
-     * **grab-base total-delta**(증분 누적 아님): resize `rebuildResized` 와 동일 패턴으로, 매 프레임
-     * grab 스냅샷 [base] 에 누적 total-delta 를 재적용해 drift 를 차단합니다.
-     *
-     * 각 경계는 [handle] 의 `deltaXSign` / `deltaYSign` 으로 선택됩니다 (resize 부호와 동형):
-     * - `deltaXSign == -1` → 좌측 경계 이동, `+1` → 우측 경계 이동, `0` → X 불변.
-     * - `deltaYSign == -1` → 상단 경계 이동, `+1` → 하단 경계 이동, `0` → Y 불변.
-     *
-     * 이동 경계는 [frame] 안으로 clamp 되고, 반대편 고정 경계와 최소 crop window
-     * (`MIN_CROP_FRACTION × frame` — [MIN_CROP_FRACTION] 단일 상수 유도) 이상을 유지합니다.
-     *
-     * @param base grab 시점 crop rect (EMU, frame 안).
-     * @param handle drag 중인 핸들 (부호로 이동 경계 결정).
-     * @param totalDx grab 이후 누적 X 변위 (EMU).
-     * @param totalDy grab 이후 누적 Y 변위 (EMU).
-     * @param frame full-source frame F (EMU) — 이동 경계의 clamp 한계.
-     * @return 조정된 crop rect (EMU, frame 안, 최소 window 보장).
-     */
-    fun adjustCropRect(
-        base: RectEMU,
-        handle: HandlePosition,
-        totalDx: Long,
-        totalDy: Long,
-        frame: RectEMU
-    ): RectEMU {
-        // 최소 crop window(EMU) 는 분율 상수에서 유도 — EMU↔분율 이중 정의 제거(SSoT).
-        val minW = (MIN_CROP_FRACTION * frame.width).toLong().coerceAtLeast(1L)
-        val minH = (MIN_CROP_FRACTION * frame.height).toLong().coerceAtLeast(1L)
-
-        var left = base.left
-        var top = base.top
-        var right = base.right
-        var bottom = base.bottom
-
-        // coerceIn 경계는 항상 lower <= upper 로 방어한다(uncrop/cropRectToFraction 과 동일한 non-throw
-        // 자세). 정상 흐름(base.width >= minW)에서는 coerceAtLeast/coerceAtMost 가 no-op 이라 산출값
-        // 불변이며, 계약 위반 (base, frame) 쌍(예: sub-minimum committed crop)이 유입돼도 crash 없이
-        // 최소 window 로 흡수한다.
-        when (handle.deltaXSign) {
-            -1 -> left = (base.left + totalDx)
-                .coerceIn(frame.left, (base.right - minW).coerceAtLeast(frame.left))
-            1 -> right = (base.right + totalDx)
-                .coerceIn((base.left + minW).coerceAtMost(frame.right), frame.right)
-            // 0 -> X 불변
-        }
-        when (handle.deltaYSign) {
-            -1 -> top = (base.top + totalDy)
-                .coerceIn(frame.top, (base.bottom - minH).coerceAtLeast(frame.top))
-            1 -> bottom = (base.bottom + totalDy)
-                .coerceIn((base.top + minH).coerceAtMost(frame.bottom), frame.bottom)
-            // 0 -> Y 불변
-        }
-
-        return RectEMU(left, top, right, bottom)
-    }
-
-    /**
-     * crop 분율 정규화 + fold — 편집 커밋(생산자) 시 [ImageCrop] 을 계약 범위로 clamp 하고,
-     * '전체 crop' 은 무-crop(null)으로 fold 합니다.
-     *
-     * - **clamp**: 각 성분 [0..1], 순서 보정(left<right, top<bottom), 최소 분율
-     *   [MIN_CROP_FRACTION] 보장.
-     * - **fold**: (0,0,1,1)±[FOLD_EPSILON] → null. 무-crop 표현을 null 로 단일화하여
-     *   dirty-guard(`style ==`)·wire 최소성을 일관시킵니다.
-     *
-     * @param crop 정규화 대상 분율 (편집 산출값 — 계약 위반 값도 허용, 여기서 흡수).
-     * @return 정규화된 분율. 전체 crop 이면 null.
-     */
-    fun normalizeAndFold(crop: ImageCrop): ImageCrop? {
-        var l = crop.left.coerceIn(0f, 1f)
-        var t = crop.top.coerceIn(0f, 1f)
-        var r = crop.right.coerceIn(0f, 1f)
-        var b = crop.bottom.coerceIn(0f, 1f)
-
-        // 순서 보정 (left <= right, top <= bottom).
-        if (r < l) { val tmp = l; l = r; r = tmp }
-        if (b < t) { val tmp = t; t = b; b = tmp }
-
-        // 최소 분율 보장 — 우/하 경계를 밀되 1.0 초과 시 좌/상 경계를 당김.
-        if (r - l < MIN_CROP_FRACTION) {
-            r = (l + MIN_CROP_FRACTION).coerceAtMost(1f)
-            l = (r - MIN_CROP_FRACTION).coerceAtLeast(0f)
-        }
-        if (b - t < MIN_CROP_FRACTION) {
-            b = (t + MIN_CROP_FRACTION).coerceAtMost(1f)
-            t = (b - MIN_CROP_FRACTION).coerceAtLeast(0f)
-        }
-
-        // (0,0,1,1)±ε → null fold.
-        if (l <= FOLD_EPSILON && t <= FOLD_EPSILON &&
-            r >= 1f - FOLD_EPSILON && b >= 1f - FOLD_EPSILON
-        ) {
-            return null
-        }
-        return ImageCrop(l, t, r, b)
     }
 
     // ==================== source 배치 산식 (crop 평행사변형 — ImageCrop 의 4.0 표현) ====================
@@ -287,8 +168,8 @@ object ImageCropGeometry {
      *
      * 허용 영역(변위 공간): 움직이는 꼭짓점이 모두 [source] 안(분율 `[0, 1]²`) + crop rect 변 길이가 최소 크기 이상(변
      * 벡터의 분율 길이 ≥ [MIN_CROP_FRACTION]). 변 중점 핸들은 그 축 변위만, 꼭짓점 핸들은 두 축 변위를 함께 푼다. source 가
-     * 축 정렬이면 영역이 축 정렬 상자라 결과가 [adjustCropRect] (frame 판)의 축별 clamp 와 같은 자리다(최소 크기의 EMU 소수부를
-     * 그 판은 버리고 이 판은 반올림하므로 1 EMU 차가 날 수 있다). 기울었으면 움직이는 꼭짓점이
+     * 축 정렬이면 영역이 축 정렬 상자라 결과가 변 · 꼭짓점마다 source 끝과 최소 크기로 축별 clamp 한 자리다(최소 크기의 EMU
+     * 소수부는 반올림). 기울었으면 움직이는 꼭짓점이
      * 기운 source 변에 닿는 자리에서 멈추고(source rect 끝 포화의 일반화 — ADR-0171 · ADR-0277), 닿은 변을 따라 다른 성분은
      * 포인터를 따른다.
      *
@@ -421,6 +302,33 @@ object ImageCropGeometry {
     fun sourceAngleDegrees(source: SourcePlacement): Double =
         Math.toDegrees(kotlin.math.atan2(source.xAxis.y, source.xAxis.x))
 
+    /**
+     * 자르기 모드 회전에서 crop rect 를 [source] 안에 맞춘 crop rect — 중심 · 종횡비 그대로, [cropRect] 크기를 넘지 않는다.
+     *
+     * - [fitScale] 이 1 이상이면 [cropRect] 를 그대로 돌려준다(다시 계산하지 않는다 — 홀수 폭에서 반올림이 1 EMU 를 깎아
+     *   grab 크기 상한과 "같은 상태면 같은 값" 이 깨지지 않게).
+     * - 1 미만이면 네 변을 `ceil(폭 · (1 − k) / 2)` · `ceil(높이 · (1 − k) / 2)` 만큼 안쪽으로 들인다 — 중심이 정확히 남고
+     *   결과 폭이 `k · 폭` 이하라 source 안에 든다.
+     * - 그 크기가 최소 크기(변 벡터의 분율 길이 [MIN_CROP_FRACTION])보다 작으면 최소 크기까지만 줄이고, 그 crop rect 를
+     *   [translateCropRect] 로 source 안 가장 가까운 자리로 옮긴다 — crop rect 가 source 끝에 붙은 채 크게 돌릴 때만 탄다.
+     *
+     * @param cropRect 회전 grab 시점 crop rect (element 로컬 EMU) — 결과 크기의 상한.
+     * @param source 돌린 뒤의 source rect 배치.
+     * @return source 안에 맞춘 crop rect (element 로컬 EMU).
+     */
+    fun fitCropRect(cropRect: RectEMU, source: SourcePlacement): RectEMU {
+        val k = fitScale(cropRect, source)
+        if (k >= 1.0) return cropRect
+        val w = cropRect.width.toDouble()
+        val h = cropRect.height.toDouble()
+        val minScale = maxOf(minWidth(source) / w, minHeight(source) / h)
+        val scale = maxOf(k, minScale).coerceAtMost(1.0)
+        val insetX = kotlin.math.ceil(w * (1.0 - scale) / 2.0).toLong()
+        val insetY = kotlin.math.ceil(h * (1.0 - scale) / 2.0).toLong()
+        val shrunk = RectEMU(cropRect.left + insetX, cropRect.top + insetY, cropRect.right - insetX, cropRect.bottom - insetY)
+        return if (scale > k) translateCropRect(shrunk, 0L, 0L, source, null) else shrunk
+    }
+
     // ==================== source 배치 산식 private helpers ====================
 
     private class CropCorner(val point: Vec2, val isRight: Boolean, val isBottom: Boolean)
@@ -433,23 +341,30 @@ object ImageCropGeometry {
     )
 
     /**
-     * [corner] 가 변위 (dx · [weightX], dy · [weightY]) 만큼 움직여도 [source] 안(분율 `[0, 1]²`)에 남는 변위 반평면 4개.
+     * [corner] 가 변위 (dx · [weightX], dy · [weightY]) 만큼 움직여도 [source] 안(분율 `[0, 1]²`)에 남는 변위 반평면들.
      * 분율은 `u0 + weightX·dx·gx + weightY·dy·gy` (gx · gy = 선형부 역의 열) 로 변위에 선형이다.
+     *
+     * 변위와 무관한 성분(계수가 둘 다 0 — 축 정렬 source 에서 움직이지 않는 축)은 반평면 대신 지금 값으로 판정한다:
+     * `[0, 1]` 밖으로 [FOLD_EPSILON] 이내(부동소수 잡음 — source 끝에 붙은 crop rect)는 안으로 보고 빼고, 그보다 밖이면(계약
+     * 밖으로 저장된 crop) 영역 전체를 비우는 반평면 하나를 낸다 — 잡음 때문에 한 프레임만 영역이 비어 crop rect 가 멈추는 것을
+     * 막는다.
      */
     private fun insideSourcePlanes(source: SourcePlacement, corner: Vec2, weightX: Double, weightY: Double): List<HalfPlane> {
         val u0 = source.inverse(corner)
         val gx = source.inverseLinear(Vec2(1.0, 0.0))
         val gy = source.inverseLinear(Vec2(0.0, 1.0))
-        val ax = weightX * gx.x
-        val bx = weightY * gy.x
-        val ay = weightX * gx.y
-        val by = weightY * gy.y
-        return listOf(
-            HalfPlane(ax, bx, 1.0 - u0.x),
-            HalfPlane(-ax, -bx, u0.x),
-            HalfPlane(ay, by, 1.0 - u0.y),
-            HalfPlane(-ay, -by, u0.y)
-        )
+        val planes = mutableListOf<HalfPlane>()
+        fun bound(a: Double, b: Double, value: Double) {
+            if (a == 0.0 && b == 0.0) {
+                if (value < -FOLD_EPSILON || value > 1.0 + FOLD_EPSILON) planes += HalfPlane(0.0, 0.0, -1.0)
+            } else {
+                planes += HalfPlane(a, b, 1.0 - value)
+                planes += HalfPlane(-a, -b, value)
+            }
+        }
+        bound(weightX * gx.x, weightY * gy.x, u0.x)
+        bound(weightX * gx.y, weightY * gy.y, u0.y)
+        return planes
     }
 
     /** 고정한 축의 변위를 0 으로 묶는 반평면 둘. */

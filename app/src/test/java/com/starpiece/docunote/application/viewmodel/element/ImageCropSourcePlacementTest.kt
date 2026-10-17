@@ -17,9 +17,9 @@ import org.junit.Test
  *
  * # 검증 영역
  *
- * - **축 정렬 동치**: 오프셋 0 의 crop 에서 [ImageCropGeometry.sourcePlacement] · [ImageCropGeometry.cropFor] ·
- *   새 [ImageCropGeometry.adjustCropRect] 가 기존 `uncrop` · `cropRectToFraction` · frame 판 `adjustCropRect` 의 리터럴과
- *   같은 값을 낸다(`ImageCropGeometryTest` 의 같은 fixture).
+ * - **축 정렬 리터럴**: 오프셋 0 의 crop 에서 [ImageCropGeometry.sourcePlacement] · [ImageCropGeometry.cropFor] ·
+ *   [ImageCropGeometry.adjustCropRect] 가 축 정렬 source 의 손계산 리터럴(source 끝 · 최소 크기의 축별 clamp)을 낸다 — 4.0
+ *   이전 축 정렬 crop 산식이 내던 값과 같은 fixture · 같은 리터럴이다.
  * - **방향 · fold**: 180° 돈 source 의 전체 crop 은 접지 않고(1, 1, 0, 0), 항등만 null. 90° 돈 source 위 crop 은 오프셋이
  *   변을 담는 평행사변형 리터럴이고 [ImageCropGeometry.sourcePlacement] 가 배치를 리터럴 그대로 되돌린다.
  * - **기운 source 포화 · 투영**: 45° 돈 정사각 source(마름모)에서 끄는 변 · 꼭짓점 · crop rect 이동이 마름모 변에서 멈추고
@@ -68,7 +68,7 @@ class ImageCropSourcePlacementTest : BaseTest() {
 
     @Test
     fun `sourcePlacement — 중앙 4분면 crop 은 uncrop 의 full frame (0,0)-(4000,2000) 과 같다`() {
-        // ImageCropGeometryTest `uncrop — 중앙 4분면 …` 과 같은 fixture.
+        // 4.0 이전 `uncrop` 의 중앙 4분면 fixture — full frame (0,0)-(4000,2000).
         val placement = ImageCropGeometry.sourcePlacement(
             RectEMU(1000, 500, 3000, 1500),
             ImageCrop(0.25f, 0.25f, 0.75f, 0.75f)
@@ -95,7 +95,7 @@ class ImageCropSourcePlacementTest : BaseTest() {
 
     @Test
     fun `cropFor — 축 정렬 source 위 crop rect 는 오프셋 0 분율`() {
-        // ImageCropGeometryTest `cropRectToFraction — 중앙 4분면 …` 과 같은 fixture.
+        // 4.0 이전 축 정렬 분율화의 중앙 4분면 fixture.
         val source = ImageCropGeometry.sourcePlacement(RectEMU(0, 0, 4000, 2000), null)
 
         val crop = ImageCropGeometry.cropFor(RectEMU(1000, 500, 3000, 1500), source)
@@ -108,6 +108,19 @@ class ImageCropSourcePlacementTest : BaseTest() {
         val bounds = RectEMU(0, 0, 4000, 3000)
 
         assertNull(ImageCropGeometry.cropFor(bounds, ImageCropGeometry.sourcePlacement(bounds, null)))
+    }
+
+    @Test
+    fun `cropFor — 항등에서 FOLD_EPSILON 이내면 null 로 접고 넘으면 남긴다`() {
+        // source 폭 40000 — crop rect 오른 변 39999 는 분율 0.999975(1 − 2.5e-5 ≤ ε 1e-4) → 접음.
+        // 39990 은 0.99975(1 − 2.5e-4 > ε) → 남김.
+        val source = ImageCropGeometry.sourcePlacement(RectEMU(0, 0, 40_000, 20_000), null)
+
+        assertNull(ImageCropGeometry.cropFor(RectEMU(0, 0, 39_999, 20_000), source))
+        assertCropEquals(
+            ImageCrop(0f, 0f, 0.99975f, 1f, 0f, 0f),
+            ImageCropGeometry.cropFor(RectEMU(0, 0, 39_990, 20_000), source)
+        )
     }
 
     @Test
@@ -156,7 +169,7 @@ class ImageCropSourcePlacementTest : BaseTest() {
     }
 
     // ========================================
-    // adjustCropRect (source 판) — 축 정렬 동치 (ImageCropGeometryTest frame 판 리터럴)
+    // adjustCropRect — 축 정렬 source (source 끝 · 최소 크기의 축별 clamp 리터럴)
     // ========================================
 
     private val axisCropRect = RectEMU(1000, 500, 3000, 1500)
@@ -214,7 +227,7 @@ class ImageCropSourcePlacementTest : BaseTest() {
     }
 
     // ========================================
-    // adjustCropRect (source 판) — 기운 source 포화
+    // adjustCropRect — 기운 source 포화
     // ========================================
 
     @Test

@@ -2,6 +2,7 @@ package com.starpiece.docunote.application.viewmodel.element
 
 import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.image.model.ImageCrop
+import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
@@ -68,13 +69,22 @@ interface ElementRebuilder<E : PageElement> {
     fun rebuildRotated(element: E, rotationDegrees: Float): E
 
     /**
-     * [element] 의 저장 회전(도, 시계 방향) — `transform.rotation` 그대로(접지 않은 값). [PageElement] 가 `transform`
-     * 을 노출하지 않아 제네릭 controller 는 이 함수로 회전을 읽습니다.
+     * [element] 의 변환(offset · 회전 · scale). [PageElement] 가 `transform` 을 노출하지 않아 제네릭 controller 는 이
+     * 함수로 변환을 읽습니다 — 회전([rotationDegrees])과 element 로컬 변위의 화면 변위([ElementTransform.linear])가 여기서
+     * 나옵니다.
+     *
+     * @param element 변환을 읽을 element.
+     * @return 저장된 변환.
+     */
+    fun transform(element: E): ElementTransform
+
+    /**
+     * [element] 의 저장 회전(도, 시계 방향) — `transform.rotation` 그대로(접지 않은 값).
      *
      * @param element 회전을 읽을 element.
      * @return 저장 회전(도).
      */
-    fun rotationDegrees(element: E): Float
+    fun rotationDegrees(element: E): Float = transform(element).rotation
 
     /**
      * 회전을 얹기 전 [element] 고유 축의 화면상 각도(도, 시계 방향) — 화면상 기울기 = 이 값 + 저장 회전. 회전

@@ -494,4 +494,39 @@ class ElementPagePlacementTest : BaseTest() {
         assertThat(ElementPagePlacement.limitMove(previous, near) { _, _ -> true }).isEqualTo(near)
         assertThat(ElementPagePlacement.limitMove(null, far) { _, _ -> true }).isEqualTo(far)
     }
+
+    // ==================== translationRegion — crop rect 이동의 허용 변위 ====================
+
+    @Test
+    fun `translationRegion — 축 정렬이면 페이지 변에 닿는 축만 멈춘다`() {
+        // visible (100,100)-(300,200), 페이지 (0,0)-(1000,1000) → x 변위 ≤ 700 · y 변위 ≤ 800. 목표 (2000, 50) → (700, 50).
+        val region = ElementPagePlacement.translationRegion(
+            RectEMU(100, 100, 300, 200), RectEMU(0, 0, 1000, 1000), Vec2(1.0, 0.0), Vec2(0.0, 1.0)
+        )
+
+        assertThat(region.nearestPoint(Vec2(2000.0, 50.0))).isEqualTo(Vec2(700.0, 50.0))
+    }
+
+    @Test
+    fun `translationRegion — 페이지보다 큰 축은 페이지를 덮는 범위`() {
+        // 폭 1200 > 페이지 1000, visible x −100 ~ 1100 → 허용 x 변위 [1000 − 1100, 0 − (−100)] = [−100, 100].
+        val region = ElementPagePlacement.translationRegion(
+            RectEMU(-100, 0, 1100, 100), RectEMU(0, 0, 1000, 1000), Vec2(1.0, 0.0), Vec2(0.0, 1.0)
+        )
+
+        assertThat(region.nearestPoint(Vec2(500.0, 0.0))).isEqualTo(Vec2(100.0, 0.0))
+        assertThat(region.nearestPoint(Vec2(-500.0, 0.0))).isEqualTo(Vec2(-100.0, 0.0))
+    }
+
+    @Test
+    fun `translationRegion — 로컬 축이 돌아 있으면 로컬 x 변위가 페이지 y 변위가 된다`() {
+        // element 90° — 로컬 (1, 0) 이 페이지 (0, 1). visible (100,100)-(300,200) 의 페이지 y 여유 800 → 로컬 x ≤ 800.
+        val region = ElementPagePlacement.translationRegion(
+            RectEMU(100, 100, 300, 200), RectEMU(0, 0, 1000, 1000), Vec2(0.0, 1.0), Vec2(-1.0, 0.0)
+        )
+
+        val p = region.nearestPoint(Vec2(2000.0, 0.0))!!
+        assertThat(p.x).isWithin(1e-6).of(800.0)
+        assertThat(p.y).isWithin(1e-6).of(0.0)
+    }
 }

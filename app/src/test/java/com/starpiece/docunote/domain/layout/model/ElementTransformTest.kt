@@ -682,4 +682,15 @@ class ElementTransformTest : BaseTest() {
         assertThat(result.offsetY).isIn(-1001L..-999L)
         assertThat(result.rotation).isEqualTo(90f)
     }
+
+    @Test
+    fun `linear — 선형부만 적용 (scale 뒤 회전, offset 무관)`() {
+        val transform = ElementTransform(offsetX = 999, offsetY = -999, rotation = 90f, scaleX = 2f, scaleY = 3f)
+
+        val v = transform.linear(com.starpiece.docunote.domain.layout.Vec2(10.0, 0.0))
+
+        // (10, 0) → scale (20, 0) → 90° (0, 20).
+        assertThat(v.x).isWithin(1e-9).of(0.0)
+        assertThat(v.y).isWithin(1e-9).of(20.0)
+    }
 }

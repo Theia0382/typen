@@ -1282,6 +1282,24 @@ class DocumentValidatorTest {
     }
 
     @Test
+    fun `adviseImageCrop tolerates float noise on the derived BR corner but not a real overflow`() {
+        // 오프셋 topRightDy 가 TR · BR 의 y 를 함께 민다 — BR = (1, 1 + topRightDy). 허용 오차(1e-5) 안의 잡음(5e-7)은
+        // 덮임으로 보고, 2e-5 넘침은 보고한다.
+        val noise = documentWithImageCrop(
+            crop = ImageCrop(left = 0f, top = 0f, right = 1f, bottom = 1f, topRightDy = 5e-7f)
+        )
+        val overflow = documentWithImageCrop(
+            crop = ImageCrop(left = 0f, top = 0f, right = 1f, bottom = 1f, topRightDy = 2e-5f)
+        )
+
+        assertThat(DocumentValidator.adviseImageCrop(noise)).isEmpty()
+        val advisories = DocumentValidator.adviseImageCrop(overflow)
+        assertThat(advisories).hasSize(1)
+        assertThat(advisories.first().message).contains("BR corner outside source")
+        assertThat(advisories.first().message).doesNotContain("TR corner")
+    }
+
+    @Test
     fun `adviseImageCrop reports non-finite value`() {
         val document = documentWithImageCrop(
             crop = ImageCrop(left = 0.1f, top = 0.1f, right = 0.9f, bottom = 0.9f, topRightDy = Float.NaN)

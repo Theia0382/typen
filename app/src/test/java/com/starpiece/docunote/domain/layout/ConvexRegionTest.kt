@@ -22,10 +22,14 @@ class ConvexRegionTest {
         )
     )
 
+    /**
+     * 좌표 허용 오차 1e-6 — 교점은 넉넉한 시작 상자([ConvexRegion.BOX_HALF_EXTENT])를 거쳐 보간되어 경계를 따라
+     * 1e-7 수준의 부동소수 오차가 남는다. 소비자(crop 산식)는 결과를 정수 EMU 로 반올림하므로 1 EMU 보다 훨씬 작은 오차다.
+     */
     private fun assertVec(expected: Vec2, actual: Vec2?) {
         actual!!
-        assertEquals("x", expected.x, actual.x, 1e-9)
-        assertEquals("y", expected.y, actual.y, 1e-9)
+        assertEquals("x", expected.x, actual.x, 1e-6)
+        assertEquals("y", expected.y, actual.y, 1e-6)
     }
 
     @Test

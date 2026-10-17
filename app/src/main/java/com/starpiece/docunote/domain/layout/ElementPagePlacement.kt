@@ -18,7 +18,8 @@ import kotlin.math.sqrt
  * 넘길지는 호출측이 정한다(배치 경로는 모두 잉크 경계를 넘긴다).
  *
  * 이동·리사이즈·crop·회전 커밋·스타일 변경 커밋·도형 그리기 확정·용지 변경·이미지 삽입 배치가 모두 이 object 의 함수로만 그 규칙을
- * 판정·집행한다 — 평행 이동([translationInto]), 초과량 비악화 판정([overflowNotIncreased]), 리사이즈·crop 의 벽 따라
+ * 판정·집행한다 — 평행 이동([translationInto]), 자르기 모드 crop rect 이동의 허용 변위([translationRegion]),
+ * 초과량 비악화 판정([overflowNotIncreased]), 리사이즈·crop 의 벽 따라
  * 미끄러짐([wallSlideDelta] 와 그 부품 [solveAxisLine] · [limitMove]). 산식은 이 한 곳에 있으며, 다른 배치 경로도
  * 경계 산식을 따로 두지 않고 이 함수들을 쓴다.
  *
@@ -60,6 +61,47 @@ object ElementPagePlacement {
         x = axisTranslation(visible.left, visible.right, page.left, page.right),
         y = axisTranslation(visible.top, visible.bottom, page.top, page.bottom)
     )
+
+    /**
+     * [visible] 을 변위 `p = d.x · xAxis + d.y · yAxis` 만큼 옮겼을 때 [page] 안에 드는 변위 d 의 영역 — [translationInto]
+     * 와 같은 축별 규칙(페이지보다 큰 축은 페이지를 덮는 범위)을 변위 공간의 반평면 4개로 낸다.
+     *
+     * 자르기 모드에서 crop rect 를 옮길 때 쓴다 — crop rect 를 element 로컬 변위 d 만큼 옮기면(source 는 화면에 고정)
+     * 가시 내용 · 잉크 경계는 선형부 `M·d` 만큼 강체 평행 이동하므로, [xAxis] · [yAxis] 에 `M` 의 두 열을 넘기면
+     * "잉크 경계가 페이지 안" 이 d 의 볼록 영역이 된다. 그 영역 안에서 포인터 목표의 가장 가까운 점이 페이지 변을 따라
+     * 미끄러지는 이동이다(§30.1 이동과 같은 종류 — 경로 무관).
+     *
+     * @param visible 옮길 element 의 판정 경계 — 잉크 경계 (page-local EMU).
+     * @param page owner 페이지 사각형 (page-local EMU).
+     * @param xAxis 변위 d 의 x 성분 1 이 만드는 page-local 변위 (EMU).
+     * @param yAxis 변위 d 의 y 성분 1 이 만드는 page-local 변위 (EMU).
+     * @return 허용 변위 d 의 영역.
+     */
+    fun translationRegion(visible: RectEMU, page: RectEMU, xAxis: Vec2, yAxis: Vec2): ConvexRegion {
+        val (loX, hiX) = axisRange(visible.left, visible.right, page.left, page.right)
+        val (loY, hiY) = axisRange(visible.top, visible.bottom, page.top, page.bottom)
+        return ConvexRegion(
+            listOf(
+                // page x 변위 = xAxis.x · d.x + yAxis.x · d.y ∈ [loX, hiX]
+                HalfPlane(xAxis.x, yAxis.x, hiX),
+                HalfPlane(-xAxis.x, -yAxis.x, -loX),
+                // page y 변위 = xAxis.y · d.x + yAxis.y · d.y ∈ [loY, hiY]
+                HalfPlane(xAxis.y, yAxis.y, hiY),
+                HalfPlane(-xAxis.y, -yAxis.y, -loY)
+            )
+        )
+    }
+
+    /**
+     * 한 축에서 [visibleStart] ~ [visibleEnd] 를 [pageStart] ~ [pageEnd] 안에 두는 변위의 허용 구간 [lo, hi] — 축이
+     * 페이지 이하면 안에 들고, 페이지보다 크면 페이지를 덮는 범위.
+     */
+    private fun axisRange(visibleStart: Long, visibleEnd: Long, pageStart: Long, pageEnd: Long): Pair<Double, Double> {
+        val inside = visibleEnd - visibleStart <= pageEnd - pageStart
+        val lo = if (inside) pageStart - visibleStart else pageEnd - visibleEnd
+        val hi = if (inside) pageEnd - visibleEnd else pageStart - visibleStart
+        return lo.toDouble() to hi.toDouble()
+    }
 
     /**
      * [candidate] 의 페이지 초과량이 [reference] 보다 어느 변에서도 늘지 않았는지 판정한다.

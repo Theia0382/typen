@@ -86,7 +86,7 @@ class ImageElementRebuilder : ElementRebuilder<ImageElement> {
         style = element.style
     )
 
-    override fun rotationDegrees(element: ImageElement): Float = element.transform.rotation
+    override fun transform(element: ImageElement): ElementTransform = element.transform
 
     /** 이미지는 회전이 곧 화면상 기울기다 — 고유 축 0. */
     override fun baseAxisDegrees(element: ImageElement): Double = 0.0

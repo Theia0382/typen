@@ -20,6 +20,7 @@ import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PageSize
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.domain.image.model.ImageCrop
 import com.starpiece.docunote.domain.image.model.ImageStyle
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.PageFlowAxis
@@ -63,9 +64,9 @@ import com.starpiece.docunote.testImage
  *   라우팅되며(전달 handle == grab CROP_\*, 두 hit 점 grab·cur 를 그대로 전달 — `cur − grab` == grab-base
  *   누적 delta), [ElementTransformController.resize] 로 오라우팅되지 않음을 봉인한다 — crop 분기가 resize 분기 뒤에
  *   있으면 CROP_\* 도 `grabbedHandle != null` 이라 resize 로 새어 RED.
- * - **R8 — CROPPING 본체 drag 봉쇄**: CROPPING 중 본체 drag(`grabbedHandle == null`)가
- *   [ElementTransformController.move] 를 호출하지 않고 mode 가 CROPPING 을 유지하며 dispatch 0 임을
- *   봉인한다 — no-op 봉쇄가 없으면 move 가 mode 를 CROPPING→MOVING 으로 뒤집어 RED.
+ * - **R8 — CROPPING 본체 drag = crop rect 이동**: CROPPING 중 본체 drag(`grabbedHandle == null`)가
+ *   [ElementTransformController.move] 를 호출하지 않고(새면 mode 가 CROPPING→MOVING 으로 뒤집힌다) crop rect 를 크기 그대로
+ *   옮기며, mode 가 CROPPING 을 유지하고 dispatch 0 임을 봉인한다.
  *
  * # oracle 원칙
  *
@@ -134,16 +135,19 @@ class CropGestureRoutingTest : BaseTest() {
     }
 
     // ==============================
-    // R8 — CROPPING 본체 drag 봉쇄 (move 미호출, mode 유지, dispatch 0)
+    // R8 — CROPPING 본체 drag = crop rect 이동 (move 미호출, mode 유지, dispatch 0)
     // ==============================
 
     /**
-     * CROPPING 중 본체 drag(`grabbedHandle == null`)는 no-op 로 봉쇄된다 — [ElementTransformController.move]
-     * 미호출, mode 는 CROPPING 유지, dispatch 0. 봉쇄가 없으면 move 가 mode 를 MOVING 으로 뒤집어 RED.
+     * CROPPING 중 본체 drag(`grabbedHandle == null` — crop rect 안 grab)는 crop rect 를 크기 그대로 옮긴다 —
+     * [ElementTransformController.move] 미호출(새면 mode 가 MOVING 으로 뒤집힌다), mode 는 CROPPING 유지, dispatch 0(커밋은 세션
+     * 종료). crop (0.25, 0.25, 0.75, 0.75) 인 1_000_000 정사각 crop rect 는 source 안에서 두 축 +500_000 까지 움직일 수
+     * 있어, 그보다 멀리 끈 drag 는 (+500_000, +500_000) 에서 멈춘다. (본체 drag 를 no-op 로 막던 라우팅에서는 bounds 가 그대로라
+     * RED 다.)
      */
     @Test
-    fun `cropping body drag is suppressed - move never called and mode stays CROPPING`() = runTest {
-        val image = imageAt(200_000, 200_000, 1_200_000, 1_200_000)
+    fun `cropping body drag moves the crop rect - move never called and mode stays CROPPING`() = runTest {
+        val image = imageAt(200_000, 200_000, 1_200_000, 1_200_000, crop = ImageCrop(0.25f, 0.25f, 0.75f, 0.75f))
         val document = singlePageDoc(image)
         documentFlow.value = document
         val ctx = grabContext(backgroundScope)
@@ -155,10 +159,12 @@ class CropGestureRoutingTest : BaseTest() {
         ctx.grab(document, image.id, pageId = document.pages[0].id, downPx = down, handle = null)
         listOf(down, PointPx(560f, 560f), PointPx(640f, 640f)).forEach { ctx.drag(document, it) }
 
-        // R8 봉쇄 — move 미호출, mode CROPPING 유지, dispatch 0.
+        // crop rect 이동 — move 미호출, mode CROPPING 유지, dispatch 0, crop rect 가 source 끝까지 옮겨짐.
         verify(exactly = 0) { ctx.imageSpy.move(any(), any()) }
         assertThat(ctx.imageSpy.mode.value).isEqualTo(ElementTransformMode.CROPPING)
         verify(exactly = 0) { editorViewModel.dispatch(any<EditorCommand>()) }
+        assertThat(ctx.imageSpy.selectedElement.value!!.bounds)
+            .isEqualTo(RectEMU(700_000L, 700_000L, 1_700_000L, 1_700_000L))
     }
 
     // ==============================
@@ -224,7 +230,7 @@ class CropGestureRoutingTest : BaseTest() {
         return ctx
     }
 
-    private fun imageAt(left: Int, top: Int, right: Int, bottom: Int): ImageElement =
+    private fun imageAt(left: Int, top: Int, right: Int, bottom: Int, crop: ImageCrop? = null): ImageElement =
         testImage(
             id = ElementId.generate(),
             bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
@@ -232,7 +238,7 @@ class CropGestureRoutingTest : BaseTest() {
             media = testMedia("media/img-test.png"),
             mimeType = "image/png",
             transform = ElementTransform.IDENTITY,
-            style = ImageStyle.DEFAULT
+            style = ImageStyle(crop = crop)
         )
 
     private fun singlePageDoc(image: ImageElement): Document =

@@ -118,9 +118,11 @@ class ConvexRegion(val halfPlanes: List<HalfPlane>) {
             val nextInside = nextExcess <= tol
             if (currentInside) out.add(current)
             if (currentInside != nextInside) {
-                // 경계와 만나는 점 — excess 가 선형이라 0 이 되는 비율로 보간한다.
+                // 경계와 만나는 점 — excess 가 선형이라 0 이 되는 비율로 보간한 뒤, 보간의 부동소수 오차(상자 크기 비례)를
+                // 법선 방향으로 경계 위에 다시 붙인다(정규화한 반평면이라 excess 가 곧 경계까지의 거리).
                 val ratio = currentExcess / (currentExcess - nextExcess)
-                out.add(current + (next - current) * ratio)
+                val interpolated = current + (next - current) * ratio
+                out.add(interpolated - Vec2(plane.a, plane.b) * plane.excess(interpolated))
             }
         }
         return dedupe(out)
@@ -151,8 +153,11 @@ class ConvexRegion(val halfPlanes: List<HalfPlane>) {
     private fun tolerance(plane: HalfPlane): Double = TOLERANCE + abs(plane.c) * RELATIVE_TOLERANCE
 
     companion object {
-        /** 시작 상자의 반폭 — EMU 변위(페이지 수천만 EMU)보다 충분히 크다. */
-        const val BOX_HALF_EXTENT: Double = 1e12
+        /**
+         * 시작 상자의 반폭 — EMU 변위(페이지 수백만 ~ 수천만 EMU)보다 충분히 크고, 상자 꼭짓점을 거친 교점 보간의 부동소수
+         * 오차(상자 크기 × 1e-16)가 1 EMU 보다 훨씬 작게 남는 크기.
+         */
+        const val BOX_HALF_EXTENT: Double = 1e9
 
         /** 경계 판정 허용 오차(좌표 거리). EMU 변위에서 1 EMU 보다 훨씬 작다. */
         const val TOLERANCE: Double = 1e-6

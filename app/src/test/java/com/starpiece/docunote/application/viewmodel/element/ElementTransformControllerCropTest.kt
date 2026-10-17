@@ -59,7 +59,7 @@ import com.starpiece.docunote.testImage
  * - **cancelCrop 오호출 방어**: 비-CROPPING / IDLE stray 호출 → no-op (mode 전복 없음).
  * - **owner-null no-op**: commitCrop 시 owner 미식별 → dispatch 0.
  * - **필드 보존 (R1)**: crop 결과가 id / zOrder / referenceKey / mimeType / transform 보존.
- * - **findHandleAt mode 분기 (R2)**: CROPPING → CROP_\* only, SELECTED → resize.
+ * - **findHandleAt mode 분기 (R2)**: CROPPING → CROP_\* + 회전, SELECTED → resize.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ElementTransformControllerCropTest : BaseTest() {
@@ -198,8 +198,8 @@ class ElementTransformControllerCropTest : BaseTest() {
         controller.select(image.id)
         controller.enterCropMode()
 
-        // 이미 full-frame 인 crop 을 BOTTOM_RIGHT 로 바깥으로 drag → frame clamp 로 newRect=full,
-        // normalizeAndFold 가 (0,0,1,1)→null fold → rebuildCropped 가 bounds==base·crop==null 인
+        // 이미 source 전체인 crop 을 BOTTOM_RIGHT 로 바깥으로 drag → source 끝에서 멈춰 newRect=전체,
+        // cropFor 가 항등을 null 로 접어 → rebuildCropped 가 bounds==base·crop==null 인
         // '새 인스턴스'(값 동일, 참조 상이) 를 산출한다.
         controller.beginTransform()
         controller.crop(HandlePosition.CROP_BOTTOM_RIGHT, PointEMU(0L, 0L), PointEMU(100_000L, 100_000L))
@@ -370,7 +370,7 @@ class ElementTransformControllerCropTest : BaseTest() {
     // ========================================
 
     @Test
-    fun `findHandleAt — CROPPING 은 CROP_ 핸들만 반환 (resize 핸들 미노출, R2)`() = runTest {
+    fun `findHandleAt — CROPPING 은 CROP_ 핸들과 회전 핸들을 반환 (resize 핸들 미노출, R2)`() = runTest {
         val image = imageElement()
         documentFlow.value = documentWithOverlays(listOf(image))
         val controller = newController(backgroundScope)
@@ -382,9 +382,13 @@ class ElementTransformControllerCropTest : BaseTest() {
             HandlePosition.CROP_BOTTOM_RIGHT,
             controller.findHandleAt(PointEMU(1_000_000L, 1_000_000L), hitRadiusEmu = 137_160, rotationHandleOffsetEmu = 228_600L)
         )
-        // 회전 핸들 좌표(bounds 상단 위, 손계산 리터럴) — crop 맵에 rotation 없음 → null.
+        // 회전 핸들 좌표(crop rect 상단 중앙 위 오프셋, 손계산 리터럴) — 자르기 모드에서도 회전 핸들이 잡힌다.
+        // (자르기 모드에 회전 핸들이 없던 판정 집합에서는 null 이던 좌표다.)
         val rotationY = -228_600L
-        assertNull(controller.findHandleAt(PointEMU(500_000L, rotationY), hitRadiusEmu = 137_160, rotationHandleOffsetEmu = 228_600L))
+        assertEquals(
+            HandlePosition.ROTATION,
+            controller.findHandleAt(PointEMU(500_000L, rotationY), hitRadiusEmu = 137_160, rotationHandleOffsetEmu = 228_600L)
+        )
     }
 
     @Test

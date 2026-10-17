@@ -67,8 +67,9 @@ data class ImageStyle(
  *
  * 꼭짓점은 crop rect 의 TL · TR · BL 에 대응하므로 방향을 담는다 — source 가 180° 돌면 `left = 1 · right = 0` 이다.
  *
- * 의미 계약(덮임 — source rect 가 crop rect 를 다 덮는다): 네 꼭짓점이 모두 `[0, 1]²` 안이고, 두 변 벡터(TR − TL ·
- * BL − TL)의 길이가 0 이 아니며 넓이(외적)가 0 이 아니고, 값이 모두 유한하다.
+ * 의미 계약(덮임 — source rect 가 crop rect 를 다 덮는다): 네 꼭짓점이 모두 `[0, 1]²` 안이고(경계 밖으로
+ * [CONTRACT_TOLERANCE] 이내는 안으로 본다 — 저장하지 않고 `TR + BL − TL` 로 셈하는 BR 과 Float 저장에 남는 부동소수
+ * 잡음), 두 변 벡터(TR − TL · BL − TL)의 길이가 0 이 아니며 넓이(외적)가 0 이 아니고, 값이 모두 유한하다.
  *
  * **init 은 계약을 검증하지 않습니다 (non-throwing)**. 계약 범위 밖 malformed 값도 그대로
  * 흡수하여, 구버전/외부 `.dnote` 역직렬화 시 로드 실패 없이 forward 호환(Loose)을 보존합니다.
@@ -91,4 +92,12 @@ data class ImageCrop(
     val bottom: Float = 1f,
     val topRightDy: Float = 0f,
     val bottomLeftDx: Float = 0f
-)
+) {
+    companion object {
+        /**
+         * 꼭짓점 덮임 계약의 허용 오차(source 분율). 기운 crop 의 꼭짓점 셋은 생산자가 경계로 붙여 저장하지만 BR 은
+         * `TR + BL − TL` 로 셈해 Float 잡음(관측 약 5e-7)이 남는다 — 화면에서 1 픽셀의 수천분의 1 이라 덮임으로 본다.
+         */
+        const val CONTRACT_TOLERANCE: Float = 1e-5f
+    }
+}
