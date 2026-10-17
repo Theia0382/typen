@@ -29,15 +29,15 @@ import com.starpiece.docunote.testImage
  * # 검증 영역
  *
  * - **골든 동치**: rebuilder 출력이 기존 ViewModel 산식 (ShapeViewModel /
- *   ImageViewModel 의 move / resize / rotate) 과 동일 입력에 동일 결과를 산출(산술 이식
- *   무손실). resize 골든 값은 [com.starpiece.docunote.application.viewmodel.ShapeViewModel]
+ *   ImageViewModel 의 move / resize) 과 동일 입력에 동일 결과를 산출(산술 이식
+ *   무손실). rotate 는 결합이 아니라 값 지정이다 — 준 회전이 그대로 저장 회전이 된다. resize 골든 값은 [com.starpiece.docunote.application.viewmodel.ShapeViewModel]
  *   단위 테스트의 BOTTOM_RIGHT delta(100,100) 케이스와 동일.
  * - **자식 필드 보존**: Shape(geometry/style/shapeType) / Image(referenceKey/mimeType/style).
  *   Image style 은 비기본(border 설정) fixture 로 3 변환(move/resize/rotate) 각각 보존을 검증
  *   — 기본값 fixture 만으로는 명시 재생성의 style 누락(기본값 silent reset)이 통과해 버리는
  *   false-green 을 차단.
- * - **누적 동치 (R8 — UX 격상)**: N-프레임 시퀀스 구동 결과 == 동일 총변위 단일 call.
- *   - move / rotate: frame-증분 additive 누적 == 단일 total.
+ * - **누적 동치**: N-프레임 시퀀스 구동 결과 == 동일 총변위 단일 call.
+ *   - move: frame-증분 additive 누적 == 단일 total.
  *   - resize: grab-base total-delta == 단일 total. Image resize 는 잡은 정점만 이동해 bounds 모서리를
  *     재산출(반대편 정점 고정)하고 `transform.scale` 을 identity 로 유지하므로(bounds 가 크기 SSoT)
  *     산술이 가법이라 곱산 drift 가 구조적으로 부재하며, grab-base 는 Shape resize 와의 규약 통일 목적.
@@ -315,7 +315,7 @@ class ElementRebuilderTest : BaseTest() {
 
     @Test
     fun `Image resize — bounds 재산출은 가법이라 scale 곱산 drift 부재 (identity SSoT)`() {
-        // 옛 설계는 frame-증분 scale 곱산이 drift 했다(1.05 * 1.05 = 1.1025 ≠ 1.1). D1 은 scale 을
+        // frame-증분 scale 곱산이면 drift 한다(1.05 * 1.05 = 1.1025 ≠ 1.1). 이미지 resize 는 scale 을
         // 생산하지 않고 bounds 를 가법 재산출하므로, frame-증분 체이닝도 grab-base total 과 동일
         // bounds 로 수렴하고 scale 은 항상 identity — 곱산 drift 가 구조적으로 부재한다.
         val image = squareImage()

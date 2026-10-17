@@ -12,6 +12,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -56,16 +57,21 @@ class RotationSnapModuleWiringTest : BaseTest() {
     }
 
     @Test
-    fun realGraphResolvesRepositoryAndControllerOverTheSameStore() = runBlocking {
+    fun realGraphResolvesRepositoryAndControllerOverTheSameStore(): Unit = runBlocking {
         boot()
         val repository = GlobalContext.get().get<RotationSnapRepository>()
         val controller = GlobalContext.get().get<RotationSnapController>()
         assertThat(repository).isInstanceOf(DataStoreRotationSnapRepository::class.java)
         assertThat(controller).isSameInstanceAs(GlobalContext.get().get<RotationSnapController>())
 
+        assertThat(controller.enabled.value).isTrue()
+
         controller.set(false)
 
-        assertThat(repository.enabled.first()).isFalse()
-        assertThat(controller.enabled.value).isFalse()
+        // 기록은 앱 수명 스코프에서 비동기로 끝난다 — 끔이 관찰될 때까지 기다린다(끝내 오지 않으면 시간 초과로 실패).
+        withTimeout(5_000) {
+            repository.enabled.first { !it }
+            controller.enabled.first { !it }
+        }
     }
 }

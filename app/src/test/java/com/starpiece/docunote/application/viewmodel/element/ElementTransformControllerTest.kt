@@ -375,6 +375,36 @@ class ElementTransformControllerTest : BaseTest() {
         assertEquals(listOf(90f, 90f, 100f, 90f, 90f), results)
     }
 
+    /**
+     * 목표 근처 각도(88°)로 놓여 있던 element 는 잡아 돌리기 시작하는 첫 회전 프레임(sweep 0)부터 목표에 붙는다 — 잡는 순간을
+     * 따로 면제하지 않는다. 대조: 스냅을 끈 첫 프레임은 88 그대로다.
+     */
+    @Test
+    fun `rotate — 목표 근처 각도의 element 는 첫 회전 프레임부터 붙는다`() = runTest {
+        val shape = shapeElementAt(1_000_000, 1_000_000, 2_000_000, 2_000_000)
+            .let { ShapeElementRebuilder().rebuildRotated(it, 88f) }
+        documentFlow.value = documentWithOverlays(listOf(shape))
+        val controller = newController(backgroundScope)
+        controller.select(shape.id)
+        controller.beginTransform()
+
+        assertEquals(88f, controller.rotate(0.0, false))
+        assertEquals(90f, controller.rotate(0.0, true))
+    }
+
+    /**
+     * 한 drag 안에서 스냅 여부가 프레임마다 바뀌어도(Shift 를 누르고 뗌) 그 프레임 값으로만 정한다 — 같은 sweep 50 에서 켬 90 ·
+     * 끔 87 · 다시 켬 90 이고, 바뀌는 순간의 이동은 허용각 이하(3°)다.
+     */
+    @Test
+    fun `rotate — 같은 drag 에서 스냅 여부가 바뀌면 그 프레임 값으로만 정한다`() = runTest {
+        val controller = grabbedAt37(backgroundScope)
+
+        val results = listOf(true, false, true).map { controller.rotate(50.0, it) }
+
+        assertEquals(listOf(90f, 87f, 90f), results)
+    }
+
     @Test
     fun `rotate — 스냅을 끄면 목표 근처도 포인터를 그대로 따르고 결과는 0 이상 360 미만으로 접힌다`() = runTest {
         val controller = grabbedAt37(backgroundScope)
