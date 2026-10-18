@@ -491,9 +491,10 @@ class ElementTransformController<E : PageElement>(
      *
      * 매 프레임 grab 스냅샷([base])에서 다시 계산한다(일반 회전과 같은 원리 — 스냅 결과를 다음 프레임 입력으로 쓰지
      * 않는다):
-     * 1. 결과 회전([resultRotation]) — 스냅은 이미지 축에 붙는다: 기준 축 `−(grab 회전 + source 로컬 각도)` 라 crop rect
-     *    의 회전이 이미지 가장자리 방향의 90° 배수에 붙는다([ImageCropGeometry.sourceAngleDegrees]). 돌아 있지 않은 이미지면
-     *    화면 축과 같다.
+     * 1. 결과 회전([resultRotation]) — 스냅은 이미지 축에 붙는다: 기준 축이 `−(이미지 위 변의 화면 각도)` 라 crop rect 의
+     *    회전(= crop rect 위 변의 화면 각도)이 이미지 위 변 방향의 90° 배수에 붙는다
+     *    ([ImageCropGeometry.sourceScreenAngleDegrees] — 구 문서 비균일 scale 이면 로컬 각도에 회전을 더한 값과 다르다).
+     *    돌아 있지 않은 이미지면 화면 축과 같다.
      * 2. 적용 각도 δ = 결과 회전(저장 Float) − grab 회전(저장 Float) — 화면에 실제로 걸리는 회전의 차라 source 반대 회전이
      *    정확히 상쇄한다(360° 배수 차는 회전이 흡수한다).
      * 3. source 를 화면에 고정하는 로컬 배치([ImageCropGeometry.sourceForCropRectRotation] — `S⁻¹ · R(−δ) · S`)를 구하고
@@ -512,7 +513,8 @@ class ElementTransformController<E : PageElement>(
         dragIntent = null
         val source = ImageCropGeometry.sourcePlacement(base.bounds, rebuilder.currentCrop(base))
         val baseRotation = rebuilder.rotationDegrees(base)
-        val imageAxis = -(baseRotation + ImageCropGeometry.sourceAngleDegrees(source))
+        val baseTransform = rebuilder.transform(base)
+        val imageAxis = -ImageCropGeometry.sourceScreenAngleDegrees(source, baseTransform)
         val rotation = resultRotation(baseRotation, pointerSweepDegrees, if (snap) imageAxis else null)
         val applied = rotation.toDouble() - baseRotation.toDouble()
         val wrapped = applied - 360.0 * kotlin.math.round(applied / 360.0)
@@ -524,7 +526,7 @@ class ElementTransformController<E : PageElement>(
                 (base.bounds.left + base.bounds.right) / 2.0,
                 (base.bounds.top + base.bounds.bottom) / 2.0
             )
-            val fixedSource = ImageCropGeometry.sourceForCropRectRotation(source, center, rebuilder.transform(base), applied)
+            val fixedSource = ImageCropGeometry.sourceForCropRectRotation(source, center, baseTransform, applied)
             val fitted = ImageCropGeometry.fitCropRect(base.bounds, fixedSource)
             // 스냅이 켜져 있으면 결과는 이미지 축에 붙었거나(잡음만큼 기움) 허용각 밖이다 — 접기는 앞의 경우만 건드린다.
             val crop = if (snap) {

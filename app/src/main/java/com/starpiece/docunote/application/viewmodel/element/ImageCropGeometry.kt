@@ -306,35 +306,44 @@ object ImageCropGeometry {
     }
 
     /**
-     * source x축(이미지 원본 위 변 방향)의 element 로컬 각도(도) — 화면 y 아래 좌표에서 시계 방향 양수.
-     * source 가 crop rect 에 나란하면 0 이다. 자르기 모드 회전의 스냅이 이미지 축(이 각도의 90° 배수)을 구할 때 쓴다.
+     * source x축(이미지 원본 위 변 방향)의 화면 각도(도) — 화면 y 아래 좌표에서 시계 방향 양수.
+     *
+     * 로컬 xAxis 를 element 선형부([ElementTransform.linear] — Scale → Rotate)로 사상한 방향이라 element 회전을 포함하고,
+     * 구 문서의 비균일 scale 이면 그 scale 이 바꾼 방향까지 담는다(로컬 각도에 회전을 더한 값은 scale 이 균일할 때만 같다).
+     * 자르기 모드 회전의 스냅이 이미지 축(이 각도의 90° 배수)을 구할 때 쓴다 — crop rect 위 변의 화면 각도는 element
+     * 회전이다.
+     *
+     * @param source source 배치 (element 로컬 EMU).
+     * @param transform 그 배치가 놓인 element 의 변환 — 선형부만 쓴다.
      */
-    fun sourceAngleDegrees(source: SourcePlacement): Double =
-        Math.toDegrees(kotlin.math.atan2(source.xAxis.y, source.xAxis.x))
+    fun sourceScreenAngleDegrees(source: SourcePlacement, transform: ElementTransform): Double {
+        val axis = transform.linear(source.xAxis)
+        return Math.toDegrees(kotlin.math.atan2(axis.y, axis.x))
+    }
 
     /**
-     * 자르기 모드에서 crop rect 를 [deltaDegrees] 만큼 돌릴 때 이미지 내용을 화면에 고정하는 element 로컬 source 배치.
+     * 자르기 모드에서 crop rect 를 [appliedDegrees] 만큼 돌릴 때 이미지 내용을 화면에 고정하는 element 로컬 source 배치.
      *
      * element 화면 사상은 `c + o + M · (p − c)`(`M = R(θ) · S` — 선형부 정본 [ElementTransform.linear] 의 Scale → Rotate
      * 순서, `c` = crop rect 중심)다. 회전이 `θ + δ` 로 바뀌어도 source 의 화면 위치가 같으려면 로컬 배치가
      * `c + S⁻¹ · R(−δ) · S · (L − c)` 여야 한다 — scale 이 균일하면 `R(−δ)` 이고, 구 문서의 비균일 scale 이면 전단이다.
      *
-     * [deltaDegrees] 가 90° 의 정수배이면 sin · cos 를 정확값(0 · ±1)으로 쓴다 — 스냅 목표가 정확히 그 각도라, 부동소수
+     * [appliedDegrees] 가 90° 의 정수배이면 sin · cos 를 정확값(0 · ±1)으로 쓴다 — 스냅 목표가 정확히 그 각도라, 부동소수
      * 잡음이 덮는 배율(예: 4:3 의 90° 0.75)을 0.7499… 로 만들어 [fitCropRect] 의 안쪽 반올림이 1 EMU 더 줄이는 것을 막는다.
      *
      * @param source grab 시점 source 배치 (element 로컬 EMU).
      * @param center crop rect 중심 (element 로컬 EMU — 회전 pivot).
      * @param transform grab 시점 element 변환 — scale 만 쓴다.
-     * @param deltaDegrees crop rect 에 적용한 회전 각도(도, 시계 방향 양수).
+     * @param appliedDegrees crop rect 에 적용한 회전 각도 δ(도, 시계 방향 양수).
      * @return 화면 위치가 같은 source 배치.
      */
     fun sourceForCropRectRotation(
         source: SourcePlacement,
         center: Vec2,
         transform: ElementTransform,
-        deltaDegrees: Double
+        appliedDegrees: Double
     ): SourcePlacement {
-        val (c, s) = exactCosSin(-deltaDegrees)
+        val (c, s) = exactCosSin(-appliedDegrees)
         val sx = transform.scaleX.toDouble()
         val sy = transform.scaleY.toDouble()
         // S⁻¹ · R(−δ) · S, R(α) = [c −s; s c] (화면 y 아래 — 양수 시계 방향)

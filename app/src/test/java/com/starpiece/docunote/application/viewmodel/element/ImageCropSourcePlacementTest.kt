@@ -360,7 +360,7 @@ class ImageCropSourcePlacementTest : BaseTest() {
     }
 
     // ========================================
-    // fitScale · sourceAngleDegrees
+    // fitScale · sourceScreenAngleDegrees
     // ========================================
 
     @Test
@@ -467,11 +467,42 @@ class ImageCropSourcePlacementTest : BaseTest() {
     }
 
     @Test
-    fun `sourceAngleDegrees — 돌린 각도를 그대로 낸다`() {
+    fun `sourceScreenAngleDegrees — 균일 scale 이면 로컬 각도 + element 회전`() {
         val source = ImageCropGeometry.sourcePlacement(RectEMU(0, 0, 4000, 3000), null)
+        val identity = ElementTransform.IDENTITY
 
-        assertEquals(0.0, ImageCropGeometry.sourceAngleDegrees(source), 1e-9)
-        assertEquals(30.0, ImageCropGeometry.sourceAngleDegrees(source.turnedAbout(Vec2(2000.0, 1500.0), 30.0)), 1e-9)
-        assertEquals(-60.0, ImageCropGeometry.sourceAngleDegrees(source.turnedAbout(Vec2(2000.0, 1500.0), -60.0)), 1e-9)
+        assertEquals(0.0, ImageCropGeometry.sourceScreenAngleDegrees(source, identity), 1e-9)
+        assertEquals(
+            -60.0,
+            ImageCropGeometry.sourceScreenAngleDegrees(source.turnedAbout(Vec2(2000.0, 1500.0), -60.0), identity),
+            1e-9
+        )
+        // 로컬 30° · element 회전 10 → 화면 40.
+        assertEquals(
+            40.0,
+            ImageCropGeometry.sourceScreenAngleDegrees(
+                source.turnedAbout(Vec2(2000.0, 1500.0), 30.0),
+                ElementTransform(rotation = 10f)
+            ),
+            1e-9
+        )
+    }
+
+    @Test
+    fun `sourceScreenAngleDegrees — 비균일 scale 이면 scale 이 바꾼 방향이다`() {
+        // 로컬 xAxis (4000, −4000) 는 −45° 지만 scaleX 2 · scaleY 1 을 거치면 (8000, −4000) → atan(−0.5) = −26.56505117707799°.
+        // element 회전 90 이면 그 방향을 시계 방향 90° → 63.43494882292201°(로컬 각도 + 회전 = 45 와 다르다).
+        val source = SourcePlacement(Vec2(0.0, 4000.0), Vec2(4000.0, -4000.0), Vec2(0.0, 3000.0))
+
+        assertEquals(
+            -26.56505117707799,
+            ImageCropGeometry.sourceScreenAngleDegrees(source, ElementTransform(scaleX = 2f, scaleY = 1f)),
+            1e-9
+        )
+        assertEquals(
+            63.43494882292201,
+            ImageCropGeometry.sourceScreenAngleDegrees(source, ElementTransform(rotation = 90f, scaleX = 2f, scaleY = 1f)),
+            1e-9
+        )
     }
 }

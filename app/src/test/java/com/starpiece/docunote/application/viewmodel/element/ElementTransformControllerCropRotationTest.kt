@@ -302,6 +302,27 @@ class ElementTransformControllerCropRotationTest : BaseTest() {
         assertNotEquals(0f, crop.bottomLeftDx)
     }
 
+    @Test
+    fun `비균일 scale 구 문서에서도 스냅은 이미지 위 변의 화면 각도에 붙는다`() = runTest {
+        // scaleX 1.5 · scaleY 0.8, 회전 20 — 이미지 위 변의 화면 각도는 20 이다. 첫 끌기로 crop rect 를 25° 돌리면(회전 45)
+        // 로컬 source 는 S⁻¹ · R(−25°) · S 로 전단되어 로컬 x축 각도가 atan2(−(1.5 / 0.8) · sin 25°, cos 25°) ≈ −41.16° 가
+        // 되지만, 이미지는 화면에 고정이라 위 변의 화면 각도는 여전히 20 이다. 다시 잡아 −24° 끌면(raw 21) 이미지 축 20 에서
+        // 1° 라 20 에 붙고, source 가 진입 배치로 돌아와 crop 이 축 정렬이다. 로컬 각도를 화면 각도처럼 회전에 더하면 목표가
+        // 45 − 41.16 ≈ 3.84(+90k)라 21 은 붙지 않는다.
+        val controller = croppingController(fourByThree(rotation = 20f, scaleX = 1.5f, scaleY = 0.8f))
+        controller.beginTransform()
+        controller.rotate(25.0, snap = false)
+        controller.finishTransform()
+
+        controller.beginTransform()
+        val result = controller.rotate(-24.0, snap = true)
+
+        assertEquals(20.0, result!!.toDouble(), 1e-4)
+        val crop = controller.selectedElement.value!!.style.crop!!
+        assertEquals(0f, crop.topRightDy)
+        assertEquals(0f, crop.bottomLeftDx)
+    }
+
     // ========================================
     // 놓는 순간 — 페이지 안
     // ========================================
@@ -341,20 +362,29 @@ class ElementTransformControllerCropRotationTest : BaseTest() {
 
     @Test
     fun `옮겨진 뒤 원래 각도로 돌아와 커밋하면 위치가 바뀌었으므로 커밋한다`() = runTest {
-        val image = croppedImage(RectEMU(6_560_000L, 1_000_000L, 7_560_000L, 2_000_000L))
+        // 세로 crop rect 1_000_000 × 2_000_000 이 페이지 오른 변(7_560_000)에 붙어 있다. crop (0.375, 0.25)-(0.625, 0.75) 라
+        // source 는 crop rect 중심 (7_060_000, 2_000_000) 에 놓인 4_000_000 정사각 — 90° 돌려도 crop rect 가 들어 줄지 않는다.
+        // 90° 면 화면에서 2_000_000 × 1_000_000 으로 누워 오른 변을 500_000 넘고, 놓는 순간 element 전체가 왼쪽으로 옮겨진다.
+        // −90° 로 되돌리면 90° 배수라 sin · cos 가 정확값이어서 bounds · crop · 회전이 진입 값과 정확히 같고 offset 만 다르다 —
+        // 변경 판정에서 transform 비교를 빼면 dispatch 0 이 되는 자리다.
+        val image = croppedImage(
+            RectEMU(6_560_000L, 1_000_000L, 7_560_000L, 3_000_000L),
+            ImageCrop(0.375f, 0.25f, 0.625f, 0.75f)
+        )
         val controller = croppingController(image)
         controller.beginTransform()
-        controller.rotate(45.0, snap = false)
+        controller.rotate(90.0, snap = false)
         controller.finishTransform()
         controller.beginTransform()
-        controller.rotate(-45.0, snap = false)
+        controller.rotate(-90.0, snap = false)
         controller.finishTransform()
         val e = controller.selectedElement.value!!
-        // 전제 — 회전 · bounds 는 진입 값과 같고(crop 은 Float 저장 잡음 안에서 같다) offset 만 다르다.
+        // 전제 — 회전 · bounds · crop 은 진입 값과 정확히 같고 offset 만 다르다.
         assertEquals(0f, e.transform.rotation)
         assertEquals(image.bounds, e.bounds)
-        assertCropNear(image.style.crop!!, e.style.crop!!)
-        assertNotEquals(0L, e.transform.offsetX)
+        assertEquals(image.style.crop, e.style.crop)
+        assertEquals(-500_000L, e.transform.offsetX)
+        assertEquals(0L, e.transform.offsetY)
 
         controller.commitCrop()
 
@@ -524,7 +554,7 @@ class ElementTransformControllerCropRotationTest : BaseTest() {
             style = ImageStyle.DEFAULT
         )
 
-    private fun croppedImage(bounds: RectEMU): ImageElement =
+    private fun croppedImage(bounds: RectEMU, crop: ImageCrop = ImageCrop(0.25f, 0.25f, 0.75f, 0.75f)): ImageElement =
         testImage(
             id = ElementId.generate(),
             bounds = bounds,
@@ -532,7 +562,7 @@ class ElementTransformControllerCropRotationTest : BaseTest() {
             media = testMedia("media/img-cropped.png"),
             mimeType = "image/png",
             transform = ElementTransform.IDENTITY,
-            style = ImageStyle(crop = ImageCrop(0.25f, 0.25f, 0.75f, 0.75f))
+            style = ImageStyle(crop = crop)
         )
 
     /**
@@ -555,15 +585,6 @@ class ElementTransformControllerCropRotationTest : BaseTest() {
         return ImageCropGeometry.sourcePlacement(e.bounds, e.style.crop).corners().map { local ->
             center + offset + e.transform.linear(local - center)
         }
-    }
-
-    private fun assertCropNear(expected: ImageCrop, actual: ImageCrop) {
-        assertEquals(expected.left, actual.left, 1e-6f)
-        assertEquals(expected.top, actual.top, 1e-6f)
-        assertEquals(expected.right, actual.right, 1e-6f)
-        assertEquals(expected.bottom, actual.bottom, 1e-6f)
-        assertEquals(expected.topRightDy, actual.topRightDy, 1e-6f)
-        assertEquals(expected.bottomLeftDx, actual.bottomLeftDx, 1e-6f)
     }
 
     private fun documentWith(overlays: List<ImageElement>): Document {
