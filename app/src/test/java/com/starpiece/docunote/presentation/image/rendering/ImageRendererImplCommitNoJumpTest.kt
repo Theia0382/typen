@@ -11,8 +11,6 @@ import com.starpiece.docunote.domain.image.model.ImageCrop
 import com.starpiece.docunote.domain.image.model.ImageStyle
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.RectEMU
-import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
-import com.starpiece.docunote.presentation.image.cache.ScreenOriginal
 import com.starpiece.docunote.presentation.rendering.ColorSpaceHint
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderTarget
@@ -112,13 +110,6 @@ class ImageRendererImplCommitNoJumpTest : BaseTest() {
     private val bitmapHeight = 80
 
     private fun bitmap() = Bitmap.createBitmap(bitmapWidth, bitmapHeight, Bitmap.Config.ARGB_8888)
-
-    private fun rendererWithBitmap(bitmap: Bitmap?): ImageRendererImpl {
-        val cache = mockk<ImageBitmapCache>()
-        every { cache.get(any(), any()) } returns bitmap
-        every { cache.screenOriginal(any(), any(), any()) } returns (bitmap?.let { ScreenOriginal.Ready(it) } ?: ScreenOriginal.Undecodable)
-        return ImageRendererImpl(imageBitmapCache = cache)
-    }
 
     private fun mediaContext() = RenderMediaContext(
         target = RenderTarget.Screen,

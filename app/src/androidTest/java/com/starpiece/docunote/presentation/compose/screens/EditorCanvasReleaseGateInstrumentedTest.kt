@@ -37,7 +37,6 @@ import com.starpiece.docunote.domain.editor.DefaultUndoStack
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.EditorEngineImpl
 import com.starpiece.docunote.domain.image.ImageEngineImpl
-import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.PageFlowAxis
 import com.starpiece.docunote.domain.layout.model.PointEMU
@@ -212,7 +211,6 @@ class EditorCanvasReleaseGateInstrumentedTest {
     fun setUp() {
         composeTestRule.runOnUiThread { buildPipelineAndSeedOverlays() }
 
-        val dpi = DpiConstants.densityToDpi(composeTestRule.density.density)
         recordingPipeline = RecordingRenderingPipeline()
         recordingShapeRenderer = RecordingShapeRenderer(ShapeRendererImpl())
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)

@@ -13,8 +13,6 @@ import com.starpiece.docunote.domain.image.model.ImageCrop
 import com.starpiece.docunote.domain.image.model.ImageStyle
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.RectEMU
-import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
-import com.starpiece.docunote.presentation.image.cache.ScreenOriginal
 import com.starpiece.docunote.presentation.rendering.ColorSpaceHint
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderTarget
@@ -106,13 +104,6 @@ class ImageRendererImplCropPreviewTest : BaseTest() {
         bodies = TestBodies.store
     )
 
-    private fun rendererWithBitmap(bitmap: Bitmap?, dpi: Float): ImageRendererImpl {
-        val cache = mockk<ImageBitmapCache>()
-        every { cache.get(any(), any()) } returns bitmap
-        every { cache.screenOriginal(any(), any(), any()) } returns (bitmap?.let { ScreenOriginal.Ready(it) } ?: ScreenOriginal.Undecodable)
-        return ImageRendererImpl(imageBitmapCache = cache)
-    }
-
     private fun bitmap() = Bitmap.createBitmap(bitmapWidth, bitmapHeight, Bitmap.Config.ARGB_8888)
 
     /** drawBitmap(src, dst) 값 복사 기록. */
@@ -158,7 +149,7 @@ class ImageRendererImplCropPreviewTest : BaseTest() {
 
     @Test
     fun `ICP-1 — 재-crop 프리뷰는 full bitmap 을 리터럴 F rect 에 src null 로 그린다`() {
-        val renderer = rendererWithBitmap(bitmap(), dpi = 160f)
+        val renderer = rendererWithBitmap(bitmap())
         val srcRects = mutableListOf<Rect?>()
         val dstRects = mutableListOf<RectF>()
         val canvas = mockk<Canvas>(relaxed = true)
@@ -180,7 +171,7 @@ class ImageRendererImplCropPreviewTest : BaseTest() {
 
     @Test
     fun `ICP-2 — dim overlay 는 F 안 crop 창 밖 4 band 를 덮는다`() {
-        val renderer = rendererWithBitmap(bitmap(), dpi = 160f)
+        val renderer = rendererWithBitmap(bitmap())
         val floatRects = mutableListOf<Pair<RectF, Int>>()
         val canvas = mockk<Canvas>(relaxed = true)
         recordFloatRects(floatRects)(canvas)
@@ -201,7 +192,7 @@ class ImageRendererImplCropPreviewTest : BaseTest() {
 
     @Test
     fun `ICP-3 — crop 창 outline 은 crop window 리터럴 rect 에 그려진다`() {
-        val renderer = rendererWithBitmap(bitmap(), dpi = 160f)
+        val renderer = rendererWithBitmap(bitmap())
         val floatRects = mutableListOf<Pair<RectF, Int>>()
         val canvas = mockk<Canvas>(relaxed = true)
         recordFloatRects(floatRects)(canvas)
@@ -221,7 +212,7 @@ class ImageRendererImplCropPreviewTest : BaseTest() {
 
     @Test
     fun `ICP-4 — 회전 element 도 동일 F 리터럴에 그리고 withElementTransform 블록에서 rotate 한다`() {
-        val renderer = rendererWithBitmap(bitmap(), dpi = 160f)
+        val renderer = rendererWithBitmap(bitmap())
         val srcRects = mutableListOf<Rect?>()
         val dstRects = mutableListOf<RectF>()
         val canvas = mockk<Canvas>(relaxed = true)
@@ -244,7 +235,7 @@ class ImageRendererImplCropPreviewTest : BaseTest() {
 
     @Test
     fun `ICP-5 — bitmap null 이면 full source drawBitmap 미발생`() {
-        val renderer = rendererWithBitmap(bitmap = null, dpi = 160f)
+        val renderer = rendererWithBitmap(bitmap = null)
         val srcRects = mutableListOf<Rect?>()
         val dstRects = mutableListOf<RectF>()
         val canvas = mockk<Canvas>(relaxed = true)
@@ -288,7 +279,7 @@ class ImageRendererImplCropPreviewTest : BaseTest() {
 
     @Test
     fun `ICP-6 — crop 조정 핸들 8종이 손계산 마커 rect 로 그려진다`() {
-        val renderer = rendererWithBitmap(bitmap(), dpi = 160f)
+        val renderer = rendererWithBitmap(bitmap())
         val floatRects = mutableListOf<Pair<RectF, Int>>()
         val canvas = mockk<Canvas>(relaxed = true)
         recordFloatRects(floatRects)(canvas)
@@ -309,7 +300,7 @@ class ImageRendererImplCropPreviewTest : BaseTest() {
 
     @Test
     fun `ICP-7 — crop null 최초-crop 프리뷰는 F==bounds 이고 dim band 가 없다`() {
-        val renderer = rendererWithBitmap(bitmap(), dpi = 160f)
+        val renderer = rendererWithBitmap(bitmap())
         val srcRects = mutableListOf<Rect?>()
         val dstRects = mutableListOf<RectF>()
         val floatRects = mutableListOf<Pair<RectF, Int>>()
@@ -373,7 +364,7 @@ class ImageRendererImplCropPreviewTest : BaseTest() {
 
     @Test
     fun `G10 — 신설 chrome 규격 주입 시 crop 조정 핸들이 그 규격의 마커 rect 로 그려진다`() {
-        val renderer = rendererWithBitmap(bitmap(), dpi = 160f)
+        val renderer = rendererWithBitmap(bitmap())
         val floatRects = mutableListOf<Pair<RectF, Int>>()
         val canvas = mockk<Canvas>(relaxed = true)
         recordFloatRects(floatRects)(canvas)
@@ -402,7 +393,7 @@ class ImageRendererImplCropPreviewTest : BaseTest() {
      */
     @Test
     fun `G10b — 주입된 chrome 의 crop outline 두께가 실제 outline Paint 에 반영된다`() {
-        val renderer = rendererWithBitmap(bitmap(), dpi = 160f)
+        val renderer = rendererWithBitmap(bitmap())
         val records = mutableListOf<Triple<RectF, Int, Float>>()
         val canvas = mockk<Canvas>(relaxed = true)
         recordFloatRectsWithStroke(records)(canvas)
