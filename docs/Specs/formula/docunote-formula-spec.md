@@ -220,13 +220,17 @@ JNI 진입점은 넷이다 — World 생성(폰트 바이트 둘 → 핸들, 실
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/formula/rendering/FormulaRendererImpl.kt:FormulaRendererImpl` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/LinePaintConfigurator.kt:paintCap`
 
-### 7.2 PDF 기록 [목표 설계]
+### 7.2 PDF 기록 [계약]
 
-수식 글리프는 PDF 에서도 `drawGlyphs` 로 기록되어 벡터로 남는 것을 목표로 한다. 실제 기록 종류(Type3 경로 · CID 폰트)는 실기기 판정 대상이다. 벡터로 기록되지 않는 기기가 확인되면 엔진이 글리프 외곽선 경로를 레코드에 실어 경로로 그린다.
+수식 글리프는 PDF(Android 플랫폼 PDF 문서 API)에서 `drawGlyphs` 그대로 **Type 3 폰트**로 기록된다 — 수식 폰트 · 본문 폰트가 각각 임베딩된 서브셋(유니코드 대응 포함)이고 래스터 이미지는 없다. 선 · 곡선은 경로다. 화면과 PDF 는 같은 EMU 배치를 매체 dpi 로만 바꿔 그리므로 선 위치가 일치하고, 글리프 가장자리의 차이는 두 매체 래스터라이저의 안티에일리어싱 차이뿐이다(SM-X910 실기기 판정).
 
-### 7.3 확대 [목표 설계]
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/formula/rendering/FormulaRendererImpl.kt:FormulaRendererImpl`
 
-편집 화면 확대는 다시 그리지 않고 변환 layer 의 배율로 건다 — 수식은 배율 1 의 dpi 로 기록되고, 확대 화면의 선명도는 그 경로의 래스터화에 달렸다. 선명도는 실기기 판정 대상이다.
+### 7.3 확대 [계약]
+
+편집 화면 확대는 다시 그리지 않고 변환 layer 의 배율로 건다 — 수식은 배율 1 의 dpi 로 기록되고, 확대 화면에서는 기록된 글리프 · 경로가 그 배율로 다시 래스터화되어 배율 4 에서도 가장자리 전이가 배율 1 과 같은 폭으로 선명하다(SM-X910 실기기 판정).
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/formula/rendering/FormulaRendererImpl.kt:FormulaRendererImpl`
 
 ---
 

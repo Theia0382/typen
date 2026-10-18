@@ -873,7 +873,7 @@ PDF 매체는 zoom/pan 이 없으므로 content px = 매체 point 로, `Transfor
 - TextRenderer 의 `Canvas.drawText` 는 PDF 에서 vector text 로 기록됨 (Android PdfDocument API 정책).
 - StrokeRenderer / ShapeRenderer 의 `Canvas.drawPath` 는 PDF 에서 vector path 로 기록됨.
 - ImageRenderer 만 raster (Bitmap → PDF image stream).
-- FormulaRenderer(§5.7)의 글리프는 `Canvas.drawGlyphs`, 선 · 곡선은 `drawPath` 로 기록된다 — 글리프의 PDF 기록 종류(Type3 경로 · CID 폰트)는 실기기 판정 대상이다(수식 Spec §7.2).
+- FormulaRenderer(§5.7)의 글리프는 `Canvas.drawGlyphs`, 선 · 곡선은 `drawPath` 로 기록된다 — 글리프는 임베딩된 서브셋 Type 3 폰트로 기록되고 이미지가 없다(수식 Spec §7.2).
 
 **폰트 임베딩**: 앱 내장 폰트 (Noto Sans KR / Noto Serif KR / Noto Sans Mono) 를 PDF 에 임베딩. Android PdfDocument API 가 자동 처리 (Typeface.CustomFallbackBuilder 결과의 글리프만 임베딩).
 
