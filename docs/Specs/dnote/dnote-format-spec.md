@@ -1308,8 +1308,12 @@ writer 와 reader 는 이미지 `mimeType` 을 검사하지 않습니다 — wri
 | `PageElement` | `StrokeElement` | `"stroke"` | `"type"` |
 | `PageElement` | `ShapeElement` | `"shape"` | `"type"` |
 | `PageElement` | `ImageElement` | `"image"` | `"type"` |
+| `FormulaItem` | `Glyphs` · `Shape` · `Group` | `"glyphs"` · `"shape"` · `"group"` | `"type"` |
+| `FormulaPaint` | `RunColor` · `Solid` | `"run"` · `"solid"` | `"type"` |
+| `FormulaGeometry` | `Line` · `Rect` · `Curve` | `"line"` · `"rect"` · `"curve"` | `"type"` |
+| `FormulaCurveCommand` | `MoveTo` · `LineTo` · `CubicTo` · `Close` | `"moveTo"` · `"lineTo"` · `"cubicTo"` · `"close"` | `"type"` |
 
-discriminator 키는 모든 sealed 계층에서 **공통으로 `"type"`** 을 사용합니다 (`Json.classDiscriminator = "type"` 명시). 갈래 이름은 `Page` 자식은 `@SerialName` 이, `PageElement` 자식은 overlay 직렬화기가 쓰고 읽는다(§6.6.1).
+discriminator 키는 모든 sealed 계층에서 **공통으로 `"type"`** 을 사용합니다 (`Json.classDiscriminator = "type"` 명시). 갈래 이름은 `Page` 자식 · 수식 조판 결과 계층(4.1 — §6.5.2)은 `@SerialName` 이, `PageElement` 자식은 overlay 직렬화기가 쓰고 읽는다(§6.6.1). 수식 그룹의 `clip` 은 곡선만 오는 자리라 갈래 키 없이 실린다(§6.5.2).
 
 ### 8.2 Forward Compatibility — ignoreUnknownKeys [계약]
 

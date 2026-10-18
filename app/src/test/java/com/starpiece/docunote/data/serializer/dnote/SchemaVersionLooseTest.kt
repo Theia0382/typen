@@ -27,7 +27,7 @@ import com.starpiece.docunote.TestImageLodEncoder
  *
  * # 검증 정책 (Loose — Major 로 reader 선택)
  *
- * .dnote 형식 Spec §8.2~§8.3 의 호환성 정책을 봉인합니다. 앱(CURRENT 4.0)은 manifest 의 Major 로 reader 를 고른다:
+ * dnote Spec §8.2 · 참고: §8.3 의 호환성 정책을 봉인합니다. 앱(CURRENT 4.1)은 manifest 의 Major 로 reader 를 고른다:
  *
  * - file v1.x (major = 1) → [UnsupportedFormatVersionException]
  * - file v2.x (major = 2, minor 무관) → 2.x reader 로 정상 로드

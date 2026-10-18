@@ -26,7 +26,7 @@ import kotlinx.serialization.encoding.Encoder
  * # 설계
  *
  * - `: ParagraphElement` 구현이 없습니다 (sealed 분기 없음).
- * - spec §3.8 일치. 모든 필드가 `val` (immutable).
+ * - domain-model Spec §3.8 일치. 모든 필드가 `val` (immutable).
  *   호출처(편집 엔진의 문단 Run 수술 `ParagraphRunEdits` — 삽입 · 한 글자 삭제 · 서식 적용)는
  *   immutable copy 패턴으로 처리합니다 — 기존 Run 을 다시 만드는 자리는 [slice] · [withFormat] 으로 수식 조각을 잇는다.
  * - [formula] 는 기본값 없는 필수 인자다 — Run 을 새로 만드는 자리가 수식 조각을 빠뜨리면 컴파일 오류가 난다. 세 인자
