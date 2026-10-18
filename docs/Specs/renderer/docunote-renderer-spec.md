@@ -1384,7 +1384,7 @@ interface BackgroundRenderer {
 
 ```kotlin
 interface FormulaRenderer {
-    /** 수식 조판 결과를 원점(그 Canvas 의 px — 왼쪽 baseline 점)에 그린다. 칠이 "색을 정하지 않음" 인 글리프 · 선은 runColor. */
+    /** 수식 조판 결과를 원점(그 Canvas 의 px — 왼쪽 baseline 점)에 그린다. 칠이 "색을 정하지 않음" 인 글리프 · 선 · 채움은 runColor. */
     fun render(canvas: Canvas, layout: FormulaLayout, originX: Float, baselineY: Float, runColor: Int, mediaContext: RenderMediaContext)
 }
 ```

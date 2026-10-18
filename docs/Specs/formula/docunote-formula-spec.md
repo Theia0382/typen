@@ -182,7 +182,7 @@ JNI 진입점은 넷이다 — World 생성(폰트 바이트 둘 → 핸들, 실
 
 ### 5.2 시간 초과와 교체 [계약]
 
-상태는 현재 작업자 0 · 1 개와 버린 작업자 0 · 1 개다. 동시에 도는 엔진 계산 스레드는 최대 2 개다 — 예외: 여러 호출 스레드가 한 작업자에 요청을 쌓은 채 그 작업자가 막힘이 되고, 쌓인 요청 하나가 엔진 패닉으로 끝나 그 작업자를 내려놓으면(§5.3) 큐에 남은 긴 요청이 버린 작업자 칸 밖에서 돌아 순간 3 개가 될 수 있다.
+상태는 현재 작업자 0 · 1 개와 버린 작업자 0 · 1 개다 — 동시에 엔진을 계산 중인 작업자는 최대 2 개다. 작업자 스레드를 바꾸는 것은 시간 초과와 인터럽트뿐이고(엔진 패닉은 World 만 바꾼다 — §5.3), 바뀐 작업자는 언제나 버린 작업자 자리로 간다. 엔진이 조판 안에서 쓰는 공용 병렬 풀(기기 코어 수만큼)은 작업자와 별개이며 이 상한의 세는 대상이 아니다.
 
 1. 호출자는 시간 제한(FML-INV8)까지 기다린다.
 2. 시간 초과가 나면 — 버린 작업자가 없거나 이미 끝났으면 현재 작업자를 버린 작업자로 옮긴다(돌던 계산이 끝나면 World 를 해제하고 스레드가 끝난다). 다음 요청은 새 작업자 · 새 World 로 받는다.
@@ -192,9 +192,9 @@ JNI 진입점은 넷이다 — World 생성(폰트 바이트 둘 → 핸들, 실
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/formula/TypstFormulaTypesetter.kt:DEFAULT_TIMEOUT_MILLIS`
 
-### 5.3 패닉 뒤 교체 [계약]
+### 5.3 패닉 뒤 World 교체 [계약]
 
-엔진 패닉으로 끝난 작업자(패닉 레코드 · World 생성 실패 · 엔진 호출 예외)는 내려놓고(World 해제) 다음 요청은 새 World 로 받는다 — 패닉 뒤 엔진 내부 상태를 믿지 않는다.
+엔진 패닉(패닉 레코드 · 형식에 맞지 않는 레코드 · World 생성 실패 · 엔진 호출 예외)이면 그 요청을 처리한 작업자가 자기 스레드에서 World 를 해제하고 현재 작업자로 남는다 — 다음 요청(그 작업자에 이미 줄 선 요청 포함)은 새 World 로 받는다. 패닉 뒤 그 World 의 내부 상태를 믿지 않는다. 처분은 작업자 안에서 일어나므로 호출자가 이미 떠난 요청(시간 초과 · 막힘)의 패닉에도 같다. 엔진의 공유 상태는 World 아니면 프로세스 전역이라 작업자 스레드를 바꿔도 더 격리되는 것이 없다 — 스레드는 그대로 둔다. JVM `Error` 는 World 만 해제하고 다시 던지며 호출자는 엔진 패닉 실패를 받는다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/formula/TypstFormulaTypesetter.kt:TypstFormulaTypesetter`
 
@@ -261,7 +261,7 @@ JNI 진입점은 넷이다 — World 생성(폰트 바이트 둘 → 핸들, 실
 | 표지 색 | 감싸기의 기본 글자 색 `rgb(1, 2, 3)` — 이 색의 칠은 "색을 정하지 않음" 으로 읽는다 | `app/src/main/rust/docunote-formula/src/wrap.rs` |
 | 감싸기 | 수식 하나를 엔진이 컴파일할 문서로 만드는 형상(FML-INV1) | `app/src/main/rust/docunote-formula/src/wrap.rs` |
 | 작업자 | 엔진 World 를 소유하고 조판을 직렬로 도는 스레드 하나 | `app/src/main/java/com/starpiece/docunote/presentation/formula/TypstFormulaTypesetter.kt:TypstFormulaTypesetter` |
-| 버린 작업자 | 시간 초과로 내려놓았지만 계산이 끝날 때까지 도는 작업자(최대 1) | `app/src/main/java/com/starpiece/docunote/presentation/formula/TypstFormulaTypesetter.kt:TypstFormulaTypesetter` |
+| 버린 작업자 | 시간 초과 · 인터럽트로 내려놓았지만 계산이 끝날 때까지 도는 작업자(최대 1) | `app/src/main/java/com/starpiece/docunote/presentation/formula/TypstFormulaTypesetter.kt:TypstFormulaTypesetter` |
 | 막힘 | 버린 작업자가 아직 도는데 현재 작업자도 시간을 넘긴 상태 — 이후 요청은 곧바로 시간 초과 | `app/src/main/java/com/starpiece/docunote/presentation/formula/TypstFormulaTypesetter.kt:TypstFormulaTypesetter` |
 | 레코드 | 엔진이 JNI 로 돌려주는 조판 결과 바이트(§6) | `app/src/main/java/com/starpiece/docunote/presentation/formula/engine/FormulaRecordDecoder.kt:FormulaRecordDecoder` |
 
