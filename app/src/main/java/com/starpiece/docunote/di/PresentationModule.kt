@@ -5,12 +5,14 @@ import com.starpiece.docunote.domain.document.body.ImageLodEncoder
 import com.starpiece.docunote.domain.image.ImageIntake
 import com.starpiece.docunote.domain.export.PdfExporter
 import com.starpiece.docunote.domain.formula.FormulaFontIdentity
+import com.starpiece.docunote.domain.formula.FormulaTypesetter
 import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
 import com.starpiece.docunote.presentation.compose.navigation.ExternalOpenRequests
 import com.starpiece.docunote.presentation.compose.screens.library.ThumbnailBitmapCache
 import com.starpiece.docunote.presentation.export.PdfExporterImpl
 import com.starpiece.docunote.presentation.formula.FormulaFontAssets
 import com.starpiece.docunote.presentation.formula.FormulaFontSource
+import com.starpiece.docunote.presentation.formula.TypstFormulaTypesetter
 import com.starpiece.docunote.presentation.formula.rendering.FormulaGlyphFonts
 import com.starpiece.docunote.presentation.formula.rendering.FormulaRendererImpl
 import com.starpiece.docunote.presentation.image.intake.BitmapImageIntake
@@ -106,6 +108,12 @@ val presentationModule = module {
 
  /** 수식 렌더러 (Singleton) — 상태가 없어 화면 · PDF · 썸네일이 함께 쓴다. */
  single<FormulaRenderer> { FormulaRendererImpl(get()) }
+
+ /**
+ * 수식 조판 포트 (Singleton) — typst 엔진 어댑터. 엔진 작업자 · World 를 앱 수명 동안 한 곳이 소유한다(첫 요청에 적재).
+ * 소비자: 편집 엔진(글자 크기 서식의 명령 안 재조판) · 편집 화면 열기의 결과 채움.
+ */
+ single<FormulaTypesetter> { TypstFormulaTypesetter(fonts = get(), logger = get()) }
 
  // ============================================================
  // PDF Export

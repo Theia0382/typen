@@ -66,12 +66,16 @@ object FormulaLayoutFill {
     /**
      * 수식 Run [run] 을 그 Run 의 글자 크기로 다시 조판한 Run — 성공이면 결과 교체, 실패면 결과 없음. 텍스트 Run 은 그대로.
      *
+     * 결과 없는 수식이 다시 실패하면(결과 없음 → 결과 없음) [run] 을 그대로 돌려준다 — 바뀐 것이 없는 Run 을 새로 만들어
+     * 문단 · 페이지 · 문서 인스턴스를 바꾸지 않는다.
+     *
      * @throws InterruptedException 조판을 기다리는 중 호출 스레드가 인터럽트된 경우(포트 계약)
      */
     fun retypeset(run: Run, typesetter: FormulaTypesetter): Run {
         val piece = run.formula ?: return run
         val result = typesetter.typeset(FormulaRequest(piece.source, piece.display, run.format.fontSize))
         val layout = (result as? FormulaTypesetResult.Success)?.layout
+        if (layout == null && piece.layout == null) return run
         return run.withFormula(piece.withLayout(layout))
     }
 

@@ -1,5 +1,6 @@
 package com.starpiece.docunote.di
 
+import com.starpiece.docunote.application.formula.FormulaOpenFill
 import com.starpiece.docunote.application.library.LibraryViewModel
 import com.starpiece.docunote.application.library.PageFlowAxisController
 import com.starpiece.docunote.application.library.ViewportAnchorController
@@ -200,6 +201,16 @@ val viewModelModule = module {
  ImageBitmapCache()
  }
 
+ /**
+ * FormulaOpenFill (Singleton)
+ *
+ * 편집 화면 열기 · 복구 읽기의 인라인 수식 결과 채움과 엔진 선적재. 조판 포트와, 렌더 스택의 텍스트 측정이 유효 판정에 쓰는
+ * 것과 같은 수식 폰트 정체를 받는다(PresentationModule single).
+ */
+ single {
+ FormulaOpenFill(typesetter = get(), fonts = get())
+ }
+
  // ========================================
  // Specialized ViewModel Factories
  // ========================================
@@ -230,7 +241,8 @@ val viewModelModule = module {
  EditorEngineImpl(
  layoutEngine = layoutEngine,
  undoStack = DefaultUndoStack(bufferWindowMs = policy.insertBufferWindowMs),
- logger = get()
+ logger = get(),
+ formulaTypesetter = get()
  )
  }
 
