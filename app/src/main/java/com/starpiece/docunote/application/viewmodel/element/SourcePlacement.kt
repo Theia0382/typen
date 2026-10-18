@@ -6,8 +6,8 @@ import com.starpiece.docunote.domain.layout.Vec2
  * source rect(이미지 원본 전체가 놓인 사각형)의 element 로컬 배치 — source 분율 (s, t) 를 element 로컬 page-local EMU
  * (element transform 적용 전)로 보내는 affine 사상 `P(s, t) = origin + s · xAxis + t · yAxis`.
  *
- * crop 이 source 축에 나란하면 축 정렬 사각형이고, crop rect 가 source 에 대해 돌았거나(자르기 모드 회전) 그 뒤 crop rect
- * 가 한 축으로 늘어났으면 기운 사각형 · 평행사변형이다. 값은 산식 안에서만 Double 로 다루고, 경계(controller · renderer 가 받는 값)는
+ * crop 이 source 축에 나란하면 축 정렬 사각형이고, crop rect 가 source 에 대해 돌았으면(자르기 모드 회전) 기운 사각형 —
+ * 비균일 scale 로 저장된 구 문서의 이미지는 평행사변형 — 이다. 값은 산식 안에서만 Double 로 다루고, 경계(controller · renderer 가 받는 값)는
  * `RectEMU` · `PointEMU` · `ImageCrop` 로 내린다 — [ImageCropGeometry.sourcePlacement] 가 만들고 [ImageCropGeometry.cropFor]
  * 가 다시 분율로 바꾼다.
  *

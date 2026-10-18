@@ -292,9 +292,9 @@ data class ImageCrop(
 **ImageCrop 의미론** ([ADR-0277](/Decisions/ADR-0277-이미지crop은source분율공간의평행사변형으로표현하고형식을40으로올리며committed렌더를한경로로둔다)): source rect(이미지 원본 전체가 놓인 사각형)를 0..1 로 정규화한 source 분율 공간에서, crop rect(`bounds`)의 세 꼭짓점이 놓인 자리다 — 소스 비트맵 픽셀 해상도와 무관하다.
 
 - 왼쪽 위 TL = `(left, top)` · 오른쪽 위 TR = `(right, top + topRightDy)` · 왼쪽 아래 BL = `(left + bottomLeftDx, bottom)` · 오른쪽 아래 BR = TR + BL − TL(저장하지 않는다)
-- 두 오프셋이 0 이면 source 축에 나란한 사각형 `(left, top)` ~ `(right, bottom)` 이다(전체 이미지 = `(0, 0, 1, 1)`). 0 이 아니면 crop rect 가 source 에 대해 돌았거나(자르기 모드 회전 — §4.4) 그 뒤 crop rect 가 한 축으로 늘어난 것이다
+- 두 오프셋이 0 이면 source 축에 나란한 사각형 `(left, top)` ~ `(right, bottom)` 이다(전체 이미지 = `(0, 0, 1, 1)`). 0 이 아니면 crop rect 가 source 에 대해 돈 것이다(자르기 모드 회전 — §4.4). 비균일 scale 로 저장된 구 문서의 이미지는 이때 기운 사각형이 아니라 전단된 평행사변형이 된다
 - 꼭짓점은 crop rect 의 TL · TR · BL 에 대응하므로 방향을 담는다 — source 가 180° 돌면 `left = 1 · right = 0` 이고 순서를 보정하지 않는다
-- 평행사변형은 crop rect 에 붙은 값이라 자르기 모드 밖의 이동 · 리사이즈 · element 회전은 crop 을 바꾸지 않는다 — 리사이즈는 crop rect 기준(반대편 고정)으로 늘고, 기운 source 는 그만큼 전단된다. 자르기 모드의 조작(crop 마크 · crop rect 회전 · crop rect 이동)은 이미지를 화면에 둔 채 crop rect 를 바꿔(회전이면 element 회전도) 이 값을 다시 구한다
+- 평행사변형은 crop rect 에 붙은 값이라 자르기 모드 밖의 이동 · 리사이즈 · element 회전은 crop 을 바꾸지 않는다 — 리사이즈는 crop rect 기준(반대편 고정)으로 크기를 바꾸고, 기운 crop 은 꼭짓점(종횡비 고정) 리사이즈만이라 source 를 전단하지 않는다(§4.4 크기 조절 핸들 집합). 자르기 모드의 조작(crop 마크 · crop rect 회전 · crop rect 이동)은 이미지를 화면에 둔 채 crop rect 를 바꿔(회전이면 element 회전도) 이 값을 다시 구한다
 
 **의미 계약(덮임 — source rect 가 crop rect 를 다 덮는다)**: 여섯 값이 유한하고, 네 꼭짓점이 모두 `[0, 1]²` 안이며, 두 변 벡터(TR − TL · BL − TL)의 길이가 0 이 아니고 넓이(외적)가 0 이 아니다. 꼭짓점의 경계 밖 넘침은 허용 오차 `contractTolerance(crop rect 폭, 높이)` 이내면 안으로 본다 — `CONTRACT_TOLERANCE`(1e-5, Float 반올림 몫) + `CONTRACT_TOLERANCE_EMU ÷ crop rect 짧은 변`(2 EMU — crop rect 를 정수 EMU 로 반올림한 차가 파생 BR 에 남는 몫. source 의 짧은 변은 crop rect 의 짧은 변보다 짧지 않으므로 이미지 크기와 무관하게 그 잡음을 덮는다). crop rect 크기가 0 이하면 고정 몫만 쓴다.
 
