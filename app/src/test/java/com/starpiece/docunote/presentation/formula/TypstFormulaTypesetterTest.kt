@@ -38,7 +38,7 @@ class TypstFormulaTypesetterTest {
 
     /**
      * 소스별 래치에서 기다리는 가짜 엔진. create 는 1, 2, 3 … 의 핸들을 돌려준다. 조판마다 쓴 핸들 · 작업자 스레드 이름과 동시에
-     * 조판 중인 호출 수의 최댓값을 기록한다.
+     * 조판 중인 호출 수의 최댓값을, World 생성마다 그 스레드 이름을 기록한다. [throws] 에 든 소스는 기록 뒤 그 값을 던진다.
      */
     private inner class FakeEngine(
         private val loadResult: Result<Unit> = Result.success(Unit),
@@ -183,7 +183,7 @@ class TypstFormulaTypesetterTest {
     }
 
     @Test
-    fun `a panic record retires the world and the next request gets a new one`() {
+    fun `a panic record discards the world and the next request gets a new one on the same worker`() {
         val engine = FakeEngine(replies = mapOf("boom" to FormulaRecordBytes.panicRecord("formula engine panicked: boom")))
         val t = typesetter(engine)
 
@@ -193,6 +193,20 @@ class TypstFormulaTypesetterTest {
         assertThat(engine.creates.get()).isEqualTo(2)
         // World 만 바뀌고 작업자 스레드는 그대로다
         assertThat(engine.threadOf["x"]).isEqualTo(engine.threadOf["boom"])
+    }
+
+    @Test
+    fun `a malformed record is an engine panic and the next request gets a new world on the same worker`() {
+        val engine = FakeEngine(replies = mapOf("bad" to FormulaRecordBytes.emptySuccess().copyOf(10)))
+        val t = typesetter(engine)
+
+        val failure = t.typeset(request("bad")) as FormulaTypesetResult.Failure
+        assertThat(failure.kind).isEqualTo(FormulaFailureKind.ENGINE_PANIC)
+        assertThat(failure.diagnostics.single().message).startsWith("malformed record: ")
+        assertThat(t.kind("x")).isNull()
+        assertThat(engine.handleOf["x"]).isEqualTo(2L)
+        assertThat(engine.destroyed).containsExactly(1L)
+        assertThat(engine.threadOf["x"]).isEqualTo(engine.threadOf["bad"])
     }
 
     @Test

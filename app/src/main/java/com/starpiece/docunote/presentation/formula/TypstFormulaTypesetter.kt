@@ -105,7 +105,8 @@ class TypstFormulaTypesetter internal constructor(
             synchronized(lock) { onStuck(worker, pending) }
             throw e
         } catch (e: ExecutionException) {
-            // 작업자가 World 를 이미 버리고 다시 던진 Error — 작업자는 현재 작업자로 남는다
+            // 작업자 밖으로 나온 것 — World 만 해제하고 다시 던진 Error, 또는 엔진 호출 예외 뒤 World 해제가 던진 예외.
+            // 어느 쪽이든 핸들은 이미 비었고 작업자는 현재 작업자로 남는다
             logger.error(TAG, "formula engine call failed on ${worker.name}", e.cause)
             engineCallFailed(e.cause)
         }
