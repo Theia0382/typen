@@ -64,6 +64,7 @@ Spec 이 있는 모듈은 그 Spec 의 "관련 ADR" 절이 모듈별 결정 목�
 | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) | §9 관련 ADR |
 | [Editor Spec](/Specs/editor/docunote-editor-spec) | §17 관련 ADR |
 | [Export Spec](/Specs/export/docunote-export-spec) | §7 관련 ADR |
+| [수식 Spec](/Specs/formula/docunote-formula-spec) | §10 관련 ADR |
 | [Foundation Spec](/Specs/foundation/docunote-foundation-spec) | §7 관련 ADR |
 | [Gesture Spec](/Specs/gesture/docunote-gesture-spec) | §14 관련 ADR |
 | [Handwriting Spec](/Specs/handwriting/docunote-handwriting-spec) | §10 관련 ADR |
