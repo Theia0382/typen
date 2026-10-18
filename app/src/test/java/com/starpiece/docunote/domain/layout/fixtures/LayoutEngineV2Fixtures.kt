@@ -1,5 +1,8 @@
 package com.starpiece.docunote.domain.layout.fixtures
 
+import com.starpiece.docunote.domain.layout.model.FormulaBox
+import com.starpiece.docunote.domain.layout.FormulaBoxes
+import com.starpiece.docunote.TEST_FORMULA_FONT_DIGEST
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.EphemeralPage
@@ -765,6 +768,9 @@ internal class MockTextMeasurement : ITextMeasurement {
         end: Int,
         maxWidthEmu: Long
     ): Int = minOf(end - start, (maxWidthEmu / 1_000L).toInt().coerceAtLeast(0))
+
+    override fun measureFormula(run: Run): FormulaBox =
+        FormulaBoxes.measure(run, { TEST_FORMULA_FONT_DIGEST }, this)
 }
 
 /**

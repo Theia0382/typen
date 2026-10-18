@@ -100,10 +100,30 @@ class AndroidLineBreaker(
         var currentLineWidthEmu = 0L
         var currentLineMaxHeight = 0L           // EMU — max(getTextHeight(format))
         var currentLineMaxBaselineOffset = 0L   // EMU — max(getBaselineOffset(format))
+        var currentLineFormula: FormulaExtent? = null  // 수식이 든 줄의 수식 ascent · descent 최댓값 — 수식 없는 줄은 null
         var lineIndex = 0
 
         // 첫 줄에 firstLineIndent 적용
         var availableWidthEmu = safeContentWidthEmu - firstLineIndentEmu
+
+        /** 현재 줄을 마무리하고 다음 줄 상태로 되돌린다 — 두 번째 줄부터는 firstLineIndent 미적용. */
+        fun closeLine() {
+            finishLine(
+                lines = lines,
+                segments = currentLineSegments,
+                lineIndex = lineIndex,
+                maxHeight = currentLineMaxHeight,
+                maxBaselineOffset = currentLineMaxBaselineOffset,
+                formula = currentLineFormula,
+                lineSpacing = lineSpacing
+            )
+            lineIndex++
+            availableWidthEmu = safeContentWidthEmu
+            currentLineWidthEmu = 0L
+            currentLineMaxHeight = 0L
+            currentLineMaxBaselineOffset = 0L
+            currentLineFormula = null
+        }
 
         for (run in runs) {
             // 빈 Run 스킵
@@ -111,29 +131,35 @@ class AndroidLineBreaker(
                 continue
             }
 
+            // 인라인 수식(1 자 원자) — breakText 대신 수식 상자의 advance 로 한 segment. 넘치면 줄을 넘기되, 빈 줄이면
+            // 넘쳐도 그 줄에 둔다(텍스트의 강제 1 자와 같은 처분). 수식 Run 서식의 텍스트 높이도 그 줄 텍스트 최댓값에 든다 —
+            // 수식만 든 줄도 같은 크기 텍스트 줄 이상이다.
+            if (run.isFormula) {
+                val box = textMeasurement.measureFormula(run)
+                if (currentLineSegments.isNotEmpty() && box.advance > availableWidthEmu - currentLineWidthEmu) {
+                    closeLine()
+                }
+                currentLineMaxHeight = max(currentLineMaxHeight, textMeasurement.getTextHeight(run.format))
+                currentLineMaxBaselineOffset = max(currentLineMaxBaselineOffset, textMeasurement.getBaselineOffset(run.format))
+                currentLineFormula = FormulaExtent(
+                    ascent = max(currentLineFormula?.ascent ?: 0L, box.ascent),
+                    descent = max(currentLineFormula?.descent ?: 0L, box.descent)
+                )
+                currentLineSegments.add(
+                    LineSegment(run = run, startOffset = 0, endOffset = run.text.length, widthEMU = box.advance, formula = box)
+                )
+                currentLineWidthEmu += box.advance
+                continue
+            }
+
             var runOffset = 0
 
             while (runOffset < run.text.length) {
-                var remainingWidthEmu = availableWidthEmu - currentLineWidthEmu
-
                 // 현재 줄에 남은 공간이 없으면 줄 마무리
-                if (remainingWidthEmu <= 0L) {
-                    finishLine(
-                        lines = lines,
-                        segments = currentLineSegments,
-                        lineIndex = lineIndex,
-                        maxHeight = currentLineMaxHeight,
-                        maxBaselineOffset = currentLineMaxBaselineOffset,
-                        lineSpacing = lineSpacing
-                    )
-                    lineIndex++
-                    // 두 번째 줄부터는 firstLineIndent 미적용
-                    availableWidthEmu = safeContentWidthEmu
-                    currentLineWidthEmu = 0L
-                    currentLineMaxHeight = 0L
-                    currentLineMaxBaselineOffset = 0L
-                    remainingWidthEmu = availableWidthEmu
+                if (availableWidthEmu - currentLineWidthEmu <= 0L) {
+                    closeLine()
                 }
+                val remainingWidthEmu = availableWidthEmu - currentLineWidthEmu
 
                 // ITextMeasurement.breakText()로 들어가는 문자 수 계산 (EMU 기반)
                 var charCount = textMeasurement.breakText(
@@ -150,19 +176,7 @@ class AndroidLineBreaker(
                         charCount = 1
                     } else {
                         // 줄 마무리 후 재시도 (현재 Run의 다음 부분을 새 줄에서 처리)
-                        finishLine(
-                            lines = lines,
-                            segments = currentLineSegments,
-                            lineIndex = lineIndex,
-                            maxHeight = currentLineMaxHeight,
-                            maxBaselineOffset = currentLineMaxBaselineOffset,
-                            lineSpacing = lineSpacing
-                        )
-                        lineIndex++
-                        availableWidthEmu = safeContentWidthEmu
-                        currentLineWidthEmu = 0L
-                        currentLineMaxHeight = 0L
-                        currentLineMaxBaselineOffset = 0L
+                        closeLine()
                         continue
                     }
                 }
@@ -197,14 +211,7 @@ class AndroidLineBreaker(
         // 마지막 줄 마무리
         // 남은 세그먼트가 있거나, 아직 줄이 하나도 없으면 마무리
         if (currentLineSegments.isNotEmpty() || lines.isEmpty()) {
-            finishLine(
-                lines = lines,
-                segments = currentLineSegments,
-                lineIndex = lineIndex,
-                maxHeight = currentLineMaxHeight,
-                maxBaselineOffset = currentLineMaxBaselineOffset,
-                lineSpacing = lineSpacing
-            )
+            closeLine()
         }
 
         // totalHeight 계산
@@ -222,18 +229,21 @@ class AndroidLineBreaker(
      *
      * 줄 높이 계산:
      * - rawLineHeightEmu = maxHeight (줄에서 가장 큰 getTextHeight 기준)
+     * - 인라인 수식이 든 줄: top = max(maxBaselineOffset, 수식 ascent 최댓값), bottom = max(maxHeight − maxBaselineOffset,
+     *   수식 descent 최댓값), rawLineHeightEmu = top + bottom — 수식이 텍스트 박스 안에 들면 텍스트 줄과 같다
      * - lineSpacing 배수 적용
      *
      * 늘어난 공간 · baseline 계산:
      * - leading = max(0, lineHeight − rawLineHeight) — 줄 간격 배수로 늘어난 공간, 줄 박스 위쪽에 둔다
      *   (줄 간격 1.0 이하이면 0)
-     * - baselineOffset = maxBaselineOffset (줄에서 가장 큰 getBaselineOffset 기준) + leading
+     * - baselineOffset = maxBaselineOffset (줄에서 가장 큰 getBaselineOffset 기준 — 수식이 든 줄은 top) + leading
      *
      * @param lines 줄 목록 (여기에 새 줄이 추가됨)
      * @param segments 현재 줄의 세그먼트 목록 (마무리 후 clear됨)
      * @param lineIndex 현재 줄 인덱스
      * @param maxHeight 현재 줄의 최대 텍스트 높이 (EMU)
      * @param maxBaselineOffset 현재 줄의 최대 baseline 오프셋 (EMU)
+     * @param formula 현재 줄의 수식 ascent · descent 최댓값 — 수식 없는 줄은 null(지금 산식 그대로)
      * @param lineSpacing 줄 간격 배수
      */
     private fun finishLine(
@@ -242,13 +252,25 @@ class AndroidLineBreaker(
         lineIndex: Int,
         maxHeight: Long,
         maxBaselineOffset: Long,
+        formula: FormulaExtent?,
         lineSpacing: Float
     ) {
-        // maxHeight가 0인 경우 (세그먼트 없는 빈 줄 등) 기본 높이 사용
-        val rawLineHeightEmu: Long = if (maxHeight > 0L) {
-            maxHeight
+        // raw 높이 · baseline 위 높이(top). 수식 없는 줄은 지금 산식 그대로다 — maxHeight 가 0 인 경우(세그먼트 없는 빈 줄 등)
+        // 기본 높이, maxBaselineOffset 이 0 인 경우 높이 비율. 수식이 든 줄은 baseline 위 · 아래를 따로 모은다 — 텍스트 쪽
+        // 위 · 아래는 지금 산식의 값(baseline 최댓값 · 높이 최댓값 − baseline 최댓값)이라 수식이 그 안에 들면 텍스트 줄과 같다.
+        val rawLineHeightEmu: Long
+        val topEmu: Long
+        if (formula == null) {
+            rawLineHeightEmu = if (maxHeight > 0L) maxHeight else CoordinateSystem.pointToEMU(LayoutConstants.DEFAULT_LINE_HEIGHT_PT)
+            topEmu = if (maxBaselineOffset > 0L) {
+                maxBaselineOffset
+            } else {
+                (rawLineHeightEmu * LayoutConstants.BASELINE_OFFSET_RATIO).toLong()
+            }
         } else {
-            CoordinateSystem.pointToEMU(LayoutConstants.DEFAULT_LINE_HEIGHT_PT)
+            topEmu = max(maxBaselineOffset, formula.ascent)
+            val bottomEmu = max((maxHeight - maxBaselineOffset).coerceAtLeast(0L), formula.descent)
+            rawLineHeightEmu = topEmu + bottomEmu
         }
 
         // lineSpacing 적용 — 늘어난 공간은 줄 박스 위쪽(leading)
@@ -256,11 +278,7 @@ class AndroidLineBreaker(
         val leadingEmu = (lineHeightEmu - rawLineHeightEmu).coerceAtLeast(0L)
 
         // baseline offset (EMU, 줄 top 기준 — leading 만큼 내려 글자를 줄 박스 아래쪽에 붙인다)
-        val baselineOffsetEmu: Long = leadingEmu + if (maxBaselineOffset > 0L) {
-            maxBaselineOffset
-        } else {
-            (rawLineHeightEmu * LayoutConstants.BASELINE_OFFSET_RATIO).toLong()
-        }
+        val baselineOffsetEmu: Long = leadingEmu + topEmu
 
         // 줄 실제 너비 (EMU)
         val lineWidthEmu: Long = segments.sumOf { it.widthEMU }
@@ -335,4 +353,7 @@ class AndroidLineBreaker(
             totalHeight = lineHeightEmu
         )
     }
+
+    /** 수식이 든 줄의 수식 baseline 위 · 아래 최댓값 (EMU). */
+    private data class FormulaExtent(val ascent: Long, val descent: Long)
 }

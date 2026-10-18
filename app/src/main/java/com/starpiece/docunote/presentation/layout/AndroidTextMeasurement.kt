@@ -1,9 +1,13 @@
 package com.starpiece.docunote.presentation.layout
 
 import android.graphics.Paint
+import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.formula.FormulaFontIdentity
+import com.starpiece.docunote.domain.layout.FormulaBoxes
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.ITextMeasurement
+import com.starpiece.docunote.domain.layout.model.FormulaBox
 import kotlin.math.abs
 
 /**
@@ -38,7 +42,8 @@ import kotlin.math.abs
  * @see PaintPool
  */
 class AndroidTextMeasurement(
-    private val paintPool: PaintPool
+    private val paintPool: PaintPool,
+    private val formulaFonts: FormulaFontIdentity
 ) : ITextMeasurement {
 
     init {
@@ -125,4 +130,7 @@ class AndroidTextMeasurement(
 
         return count
     }
+
+    /** 수식 상자 — 산식은 [FormulaBoxes.measure], 유효 판정의 폰트 digest 는 [formulaFonts](수식 엔진에 등록하는 폰트와 같은 값). */
+    override fun measureFormula(run: Run): FormulaBox = FormulaBoxes.measure(run, formulaFonts::fontDigest, this)
 }

@@ -1,5 +1,7 @@
 package com.starpiece.docunote.presentation.compose.screens
 
+import com.starpiece.docunote.presentation.rendering.fixtures.RecordingFormulaRenderer
+import com.starpiece.docunote.TestFormulaFonts
 import android.graphics.Color
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
@@ -86,7 +88,7 @@ class DocumentColorSnapshotCaptureTest : BaseTest() {
     @Before
     fun setup() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        stackAssembler = RenderStackAssembler(fontResolver = FontResolver(context.assets), logger = NoOpLogger)
+        stackAssembler = RenderStackAssembler(fontResolver = FontResolver(context.assets), logger = NoOpLogger, formulaFonts = TestFormulaFonts, formulaRenderer = RecordingFormulaRenderer())
     }
 
     /**

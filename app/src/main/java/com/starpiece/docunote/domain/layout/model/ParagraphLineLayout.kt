@@ -308,6 +308,8 @@ data class LineInfo(
  * @property startOffset Run.text 내 시작 offset (inclusive)
  * @property endOffset Run.text 내 끝 offset (exclusive)
  * @property widthEMU 이 조각의 너비 (EMU)
+ * @property formula 인라인 수식 자리의 상자 — 수식 Run 의 조각(길이 1)이면 그 상자, 텍스트 조각이면 null. 줄바꿈 시점에 한 번
+ *   정해 hit · 렌더가 다시 판정하지 않는다. 수식 조각의 [widthEMU] 는 상자의 advance 와 같다
  *
  * @see LineInfo
  */
@@ -315,7 +317,8 @@ data class LineSegment(
     val run: Run,
     val startOffset: Int,
     val endOffset: Int,
-    val widthEMU: Long
+    val widthEMU: Long,
+    val formula: FormulaBox? = null
 ) {
     /** 이 세그먼트의 텍스트 */
     val text: String get() = run.text.substring(startOffset, endOffset)

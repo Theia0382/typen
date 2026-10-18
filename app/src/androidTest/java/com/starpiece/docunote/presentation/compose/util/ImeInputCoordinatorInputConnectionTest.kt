@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.compose.util
 
+import com.starpiece.docunote.domain.formula.FormulaFontIdentity
 import android.text.InputType
 import android.view.KeyEvent as NativeKeyEvent
 import android.view.View
@@ -146,7 +147,7 @@ class ImeInputCoordinatorInputConnectionTest {
         // 측정 전용 풀 — 정준 DPI 고정. 이 하네스는 텍스트 측정/줄바꿈만 구동하므로 매체
         // (화면) DPI 는 필요 없다.
         val paintPool = PaintPool.measurement(fontResolver)
-        val textMeasurement = AndroidTextMeasurement(paintPool)
+        val textMeasurement = AndroidTextMeasurement(paintPool, object : FormulaFontIdentity { override val fontDigest: String = "instrumented-formula-font" })
         val lineBreaker = AndroidLineBreaker(textMeasurement)
         val layoutEngine = LayoutEngineImpl(textMeasurement, lineBreaker)
 

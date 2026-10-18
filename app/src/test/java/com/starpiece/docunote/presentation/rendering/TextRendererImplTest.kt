@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.rendering
 
+import com.starpiece.docunote.presentation.rendering.fixtures.RecordingFormulaRenderer
 import android.graphics.Canvas
 import android.graphics.Paint
 import com.google.common.truth.Truth.assertThat
@@ -77,7 +78,7 @@ class TextRendererImplTest : BaseTest() {
         every { paintPool.role } returns PaintPoolRole.RASTER
         every { paintPool.dpi } returns 320f
         every { paintPool.acquirePaint(any()) } returns stubPaint
-        renderer = TextRendererImpl(rasterPoolFor = { paintPool })
+        renderer = TextRendererImpl(rasterPoolFor = { paintPool }, formulaRenderer = RecordingFormulaRenderer())
     }
 
     /**
@@ -354,7 +355,7 @@ class TextRendererImplTest : BaseTest() {
         val measurementPool = mockk<PaintPool>(relaxed = true)
         every { measurementPool.role } returns PaintPoolRole.MEASUREMENT
         every { measurementPool.dpi } returns 320f
-        val misWired = TextRendererImpl(rasterPoolFor = { measurementPool })
+        val misWired = TextRendererImpl(rasterPoolFor = { measurementPool }, formulaRenderer = RecordingFormulaRenderer())
         val canvas = mockk<Canvas>(relaxed = true)
         val paragraph = makeParagraph(TextAlignment.LEFT)
         val lineLayout = makeSingleLineLayout(

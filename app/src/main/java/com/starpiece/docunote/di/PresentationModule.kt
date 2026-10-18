@@ -4,19 +4,26 @@ import com.starpiece.docunote.application.notice.UserNotifier
 import com.starpiece.docunote.domain.document.body.ImageLodEncoder
 import com.starpiece.docunote.domain.image.ImageIntake
 import com.starpiece.docunote.domain.export.PdfExporter
+import com.starpiece.docunote.domain.formula.FormulaFontIdentity
 import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
 import com.starpiece.docunote.presentation.compose.navigation.ExternalOpenRequests
 import com.starpiece.docunote.presentation.compose.screens.library.ThumbnailBitmapCache
 import com.starpiece.docunote.presentation.export.PdfExporterImpl
+import com.starpiece.docunote.presentation.formula.FormulaFontAssets
+import com.starpiece.docunote.presentation.formula.FormulaFontSource
+import com.starpiece.docunote.presentation.formula.rendering.FormulaGlyphFonts
+import com.starpiece.docunote.presentation.formula.rendering.FormulaRendererImpl
 import com.starpiece.docunote.presentation.image.intake.BitmapImageIntake
 import com.starpiece.docunote.presentation.image.lod.BitmapImageLodEncoder
 import com.starpiece.docunote.presentation.library.thumbnail.CanvasThumbnailGenerator
 import com.starpiece.docunote.presentation.notice.ToastUserNotifier
+import com.starpiece.docunote.presentation.rendering.FormulaRenderer
 import com.starpiece.docunote.presentation.rendering.assembly.RenderStackAssembler
 import com.starpiece.docunote.presentation.saf.AndroidSafDocumentResolver
 import com.starpiece.docunote.presentation.saf.SafDocumentResolver
 import com.starpiece.docunote.presentation.saf.SafDocumentTransfers
 import org.koin.android.ext.koin.androidContext
+import org.koin.dsl.binds
 import org.koin.dsl.module
 
 /**
@@ -70,13 +77,35 @@ val presentationModule = module {
  * 의존성:
  * - FontResolver: 측정 · 래스터 Paint 풀의 앱 내장 폰트 해석 (ViewModelModule single)
  * - Logger: 레이아웃 엔진 진단 로그 (DomainModule single)
+ * - FormulaFontIdentity: 인라인 수식 저장 결과의 유효 판정 기준 폰트 digest (아래 수식 폰트 원천 single)
+ * - FormulaRenderer: 텍스트 렌더러가 인라인 수식 결과를 그리는 sub-renderer (아래 single)
  */
  single {
  RenderStackAssembler(
  fontResolver = get(),
  logger = get(),
+ formulaFonts = get(),
+ formulaRenderer = get(),
  )
  }
+
+ // ============================================================
+ // Formula
+ // ============================================================
+
+ /**
+ * 수식 엔진 World 폰트 원천 (Singleton) — 앱 자산의 수식 폰트 · 본문 폰트 바이트와 그 digest.
+ *
+ * 한 인스턴스가 [FormulaFontSource](조판 어댑터가 결과 키에 싣는 digest)와 [FormulaFontIdentity](레이아웃이 저장 결과의
+ * 유효를 가르는 digest)로 함께 쓰인다 — 두 값이 같은 lazy 값이어야 저장 결과가 유효로 읽힌다.
+ */
+ single { FormulaFontAssets(androidContext().assets) } binds arrayOf(FormulaFontSource::class, FormulaFontIdentity::class)
+
+ /** 수식 글리프 폰트 (Singleton) — 수식 엔진에 등록한 폰트와 같은 자산의 [android.graphics.fonts.Font], 처음 쓸 때 만든다. */
+ single { FormulaGlyphFonts(androidContext().assets) }
+
+ /** 수식 렌더러 (Singleton) — 상태가 없어 화면 · PDF · 썸네일이 함께 쓴다. */
+ single<FormulaRenderer> { FormulaRendererImpl(get()) }
 
  // ============================================================
  // PDF Export

@@ -1,5 +1,7 @@
 package com.starpiece.docunote.presentation.rendering.assembly
 
+import com.starpiece.docunote.presentation.rendering.fixtures.RecordingFormulaRenderer
+import com.starpiece.docunote.TestFormulaFonts
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
@@ -67,6 +69,8 @@ class RenderStackAssemblerRelayoutGuardTest : BaseTest() {
         assembler = RenderStackAssembler(
             fontResolver = FontResolver(context.assets),
             logger = NoOpLogger,
+            formulaFonts = TestFormulaFonts,
+            formulaRenderer = RecordingFormulaRenderer(),
         )
     }
 

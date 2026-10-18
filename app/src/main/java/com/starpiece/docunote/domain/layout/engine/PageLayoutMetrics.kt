@@ -363,9 +363,10 @@ internal class PageLayoutMetrics(
      * 확률로만 깨지므로 표준 해시 캐시 관행상 무시 가능하나, (1) 은 결정론적 전제여서 반드시
      * 유지돼야 한다. 現 도메인 모델에서 [Paragraph] 는 `runs` + `format` 만 보유하고, 손글씨 /
      * 도형 / 이미지는 page-level `PageElement` 로 정의되어 line-layout 을 미경유하므로 (1) 이
-     * 성립한다. 향후 [Paragraph] 에 inline element (수식 / inline image 등) 가 추가되면 본 해시
-     * 입력 도메인을 반드시 재검토해야 한다 — 미검토 시 해시가 조용히 불완전해져 stale 렌더가
-     * 재발한다.
+     * 성립한다. 인라인 수식은 Run 의 수식 조각이라 그 소스 digest · 표시 형식 · 저장 결과의 키(결과가 없으면 0)도
+     * 해시 입력이다 — 수식 자리는 모두 같은 대체 문자라 텍스트만으로는 고친 수식의 폭 · 높이를 가르지 못한다. Run 에
+     * 줄 레이아웃에 닿는 필드가 새로 생기면 본 해시 입력 도메인을 반드시 재검토해야 한다 — 미검토 시 해시가 조용히
+     * 불완전해져 stale 렌더가 재발한다.
      *
      * @param paragraph 해시 대상 paragraph
      * @return line-layout 영향 콘텐츠 (runs + format) 의 32-bit 구조 해시
@@ -375,6 +376,12 @@ internal class PageLayoutMetrics(
         for (run in paragraph.runs) {
             h = 31 * h + run.text.hashCode()
             h = 31 * h + run.format.hashCode()
+            val formula = run.formula
+            if (formula != null) {
+                h = 31 * h + formula.sourceDigest.hashCode()
+                h = 31 * h + formula.display.hashCode()
+                h = 31 * h + (formula.layout?.key?.hashCode() ?: 0)
+            }
         }
         return h
     }

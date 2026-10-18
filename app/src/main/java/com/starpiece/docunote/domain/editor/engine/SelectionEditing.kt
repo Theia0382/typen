@@ -28,7 +28,6 @@ import com.starpiece.docunote.domain.editor.orderSelectionByDocumentPosition
 import com.starpiece.docunote.domain.editor.orderSelectionEndpoints
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.model.PointEMU
-import com.starpiece.docunote.domain.layout.model.TextHitResult
 
 /**
  * 텍스트 선택 표면 실행부 — 지점 기반 단어 · 문장 · 문단 선택, 끝점 정렬, 접기, 선택 범위 삭제, 전체
@@ -50,7 +49,9 @@ internal class SelectionEditing(
      *
      * [pointPageLocal] 을 [LayoutEngine.hitTestText] 로 hit test 한 후, 그 위치가 실제 글자
      * box 안이면([isPointOnGlyphAt] — 세 단위가 공유하는 게이트, ADR-0116) [TextBoundaryResolver]
-     * 로 [unit] 에 대응하는 범위(단어 / 문장 / 문단)를 산출해 selection 을 그 범위로 설정한다.
+     * 로 [unit] 에 대응하는 범위(단어 / 문장 / 문단)를 산출해 selection 을 그 범위로 설정한다. 인라인 수식 위 hit 는 수식
+     * 폭의 절반 기준으로 수식 앞 / 뒤에 붙으므로, hit offset 직전 글자가 수식이고 지점이 그 수식 box 안이면 그 수식
+     * 글자를 기준으로 판정한다. `Word` 단위는 수식 위에서 그 수식 하나를 고른다(1 자 원자 — ADR-0281).
      * hit test 실패(적중 게이트 밖(텍스트 extent 밖 여백) / page 미발견 / 빈 슬라이스) 또는
      * hit 된 paragraph 가 Document 에서 발견되지 않으면 입력을 그대로 보존한
      * [ExecutionOutcome.NoOp] 을 반환한다. 범위가 없으면(공백 · 구두점 · 빈 문단 · 글자 box
@@ -96,18 +97,26 @@ internal class SelectionEditing(
                 reason = SELECT_WORD_AT_UNRESOLVABLE_REASON
             )
         val hitCursor = Cursor(hit.paragraphId, hit.charOffset, hit.affinity)
-        val onGlyph = isPointOnGlyphAt(hitDocument, pageId, hit, pointPageLocal)
-        val range = if (onGlyph) {
+        // 지점 아래 글자 — hit offset 의 글자, 또는 수식 hit 가 절반 기준으로 수식 뒤(k + 1)에 붙은 경우의 그 수식 글자(k).
+        // 어느 글자 box 에도 들지 않으면 글자 밖이다.
+        val glyphOffset = when {
+            isPointOnGlyphAt(hitDocument, pageId, hit.paragraphId, hit.charOffset, pointPageLocal) -> hit.charOffset
+            hit.charOffset > 0 &&
+                paragraph.isFormulaCharAt(hit.charOffset - 1) &&
+                isPointOnGlyphAt(hitDocument, pageId, hit.paragraphId, hit.charOffset - 1, pointPageLocal) -> hit.charOffset - 1
+            else -> null
+        }
+        val range = if (glyphOffset != null) {
             when (unit) {
                 TextSelectionUnit.Word ->
                     // 수식은 1 자 원자라 그 수식 하나가 단어다(ADR-0281) — 단어 경계 탐색은 U+FFFC 를 단어로 보지 않는다
-                    if (paragraph.isFormulaCharAt(hit.charOffset)) {
-                        TextUnitRange(hit.charOffset, hit.charOffset + 1)
+                    if (paragraph.isFormulaCharAt(glyphOffset)) {
+                        TextUnitRange(glyphOffset, glyphOffset + 1)
                     } else {
-                        TextBoundaryResolver.wordRangeAt(paragraph.plainText(), hit.charOffset)
+                        TextBoundaryResolver.wordRangeAt(paragraph.plainText(), glyphOffset)
                     }
                 TextSelectionUnit.Sentence ->
-                    TextBoundaryResolver.sentenceRangeAt(paragraph.plainText(), hit.charOffset)
+                    TextBoundaryResolver.sentenceRangeAt(paragraph.plainText(), glyphOffset)
                 TextSelectionUnit.Paragraph ->
                     TextBoundaryResolver.paragraphRange(paragraph.plainText())
             }
@@ -194,7 +203,7 @@ internal class SelectionEditing(
      * [hit] 의 charOffset 이 가리키는 글자의 실제 selection box 안에 [pointPageLocal] 이 있는지
      * 판정 — "본문 빈 공간" 위 long-press 를 caret 배치로 귀결시키는 술어다.
      *
-     * `[hit.charOffset, hit.charOffset + 1)` 구간의 [LayoutEngine.resolveSelectionBounds] 로
+     * `[charOffset, charOffset + 1)` 구간의 [LayoutEngine.resolveSelectionBounds] 로
      * 그 글자의 box 를 얻고, 같은 [pageId] fragment 의 rect 중 하나라도 점을 포함하면 글자
      * 위로 판정한다. 마지막 줄 아래(Y 밖) · 줄 끝 오른쪽(빈 range → rect 없음) · wrap 줄 끝
      * (다음 글자가 다음 줄) · 빈 문단 · 들여쓰기 왼쪽 여백이 모두 이 검사 하나로 걸러진다.
@@ -202,15 +211,16 @@ internal class SelectionEditing(
     private fun isPointOnGlyphAt(
         document: Document,
         pageId: PageId,
-        hit: TextHitResult,
+        paragraphId: ParagraphId,
+        charOffset: Int,
         pointPageLocal: PointEMU
     ): Boolean {
         val fragments = layoutEngine().resolveSelectionBounds(
             document = document,
-            startParagraphId = hit.paragraphId,
-            startCharOffset = hit.charOffset,
-            endParagraphId = hit.paragraphId,
-            endCharOffset = hit.charOffset + 1
+            startParagraphId = paragraphId,
+            startCharOffset = charOffset,
+            endParagraphId = paragraphId,
+            endCharOffset = charOffset + 1
         )
         val rects = fragments.filter { it.pageId == pageId }.flatMap { it.rects }
         return rects.any { it.contains(pointPageLocal.x, pointPageLocal.y) }
