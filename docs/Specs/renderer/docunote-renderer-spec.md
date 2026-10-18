@@ -1187,9 +1187,9 @@ Stroke / Shape / Image 는 서식 조합의 카디널리티가 낮아 인스턴�
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/layout/PaintPool.kt:PaintPool` · `app/src/main/java/com/starpiece/docunote/presentation/layout/FontResolver.kt:FontResolver`
 
-두 캐시 모두 `PaintPool` 내부에 있습니다 — 별도 클래스가 아닙니다.
+두 캐시 모두 `PaintPool` 내부에 있습니다 — 별도 클래스가 아닙니다. §9.1 의 링 버퍼가 설정 결과를 보존하지 않으므로, 반복 설정 비용을 실제로 걷어내는 것은 이 두 캐시입니다.
 
-`FontResolver` 의 자산 경로 상수에는 수식 폰트 `ASSET_FORMULA_MATH`(New Computer Modern Math Book)도 있다 — 수식 엔진에 등록하는 폰트 바이트와 수식 렌더러의 글리프 폰트가 함께 읽는 유일한 경로이고, 문자 서식의 `FontFamily` 해석에는 쓰지 않는다(`app/src/main/java/com/starpiece/docunote/presentation/layout/FontResolver.kt:ASSET_FORMULA_MATH`, 수식 Spec §3 FML-INV12). §9.1 의 링 버퍼가 설정 결과를 보존하지 않으므로, 반복 설정 비용을 실제로 걷어내는 것은 이 두 캐시입니다.
+`FontResolver` 의 자산 경로 상수에는 수식 폰트 `ASSET_FORMULA_MATH`(New Computer Modern Math Book)도 있다 — 수식 엔진에 등록하는 폰트 바이트와 수식 렌더러의 글리프 폰트가 함께 읽는 유일한 경로이고, 문자 서식의 `FontFamily` 해석에는 쓰지 않는다(`app/src/main/java/com/starpiece/docunote/presentation/layout/FontResolver.kt:ASSET_FORMULA_MATH`, 수식 Spec §3 FML-INV12).
 
 | 캐시 | 키 | 크기 | 값 |
 |---|---|---|---|
@@ -2242,10 +2242,10 @@ currentPage 는 **뷰포트 중앙점을 포함하는 page** 로 정의됩니다
 | [ADR-0263](/Decisions/ADR-0263-PDF페이지박스는실효치수를정수반올림한pt다) | PDF 페이지 박스는 실효 치수를 정수 반올림한 pt 다 | §6.2 의 박스 표기(가로 A4 842 × 595)와 박스 · 렌더 extent 어긋남 서술의 근거 — 규칙의 정본은 Export Spec INV-EX7 |
 | [ADR-0264](/Decisions/ADR-0264-줄가로배치는도메인단일산식이정하고렌더와레이아웃질의가같은값을소비한다) | 줄 가로 배치는 도메인 단일 산식이 정하고 렌더와 레이아웃 질의가 같은 값을 소비한다 | §5.1 의 렌더러가 정렬 산식을 갖지 않고 `LineInfo.startX` 로 그리는 근거와, 양쪽 정렬 줄의 분배 단위별 그리기 · 장식 구간 긋기(§5.1 · §9.1 `acquireGlyphPaint` · `decorationLines`) — [ADR-0125](/Decisions/ADR-0125-측정래스터드리프트의세그먼트drawText유지와상한봉인) 의 세그먼트 그리기를 양쪽 정렬 줄에 한해 단위 그리기로 넓히되 오차 구조 · 상한 봉인은 보존 |
 | [ADR-0266](/Decisions/ADR-0266-줄간격으로늘어난공간은글자위에두고caret은글자높이선택은줄박스를쓴다) | 줄 간격으로 늘어난 공간은 글자 위에 두고 caret 은 글자 높이, 선택은 줄 박스를 쓴다 | §5.1 의 baseline 이 `line.baselineOffset`(줄 간격으로 늘어난 공간 포함)이라 줄 간격 > 1.0 에서 글자가 줄 박스 아래쪽에 그려지는 근거 |
-
----
 | [ADR-0279](/Decisions/ADR-0279-수식은고정버전typst공식엔진을네이티브로내장해조판하고Frame을앱렌더러가그린다) | 수식은 고정 버전 typst 공식 엔진을 네이티브로 내장해 조판하고 Frame 을 앱 렌더러가 그린다 | §5.7 수식 sub-renderer · §6.2 수식 글리프 기록 · §9.2 수식 폰트 자산 경로 |
 | [ADR-0284](/Decisions/ADR-0284-수식소스가정한색은그색으로그리고색을정하지않은부분만글자색을따른다) | 수식 소스가 정한 색은 그 색으로 그리고 색을 정하지 않은 부분만 글자 색을 따른다 | §5.7 · §11.3 의 `runColor` 인자 의미 |
+
+---
 
 ## 18. 진행 중 프리뷰 렌더의 owner 귀속과 원점 주입 [계약]
 

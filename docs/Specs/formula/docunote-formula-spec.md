@@ -105,7 +105,7 @@ sequenceDiagram
 
 | 의존 API | 소유 모듈 (Spec) | 코드 대응 |
 |---|---|---|
-| 부호 있는 pt → EMU 반올림 · EMU → px | [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) · [Overview](/Overview) §5.2 | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:pointToEMURounded` · `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:emuToPixel` |
+| 부호 있는 pt → EMU 반올림 · EMU → px | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.13.6 (변환 함수 · 입력 정의역) · [Overview](/Overview) §5.2 | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:pointToEMURounded` · `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:emuToPixel` |
 | 반 포인트 → pt | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) | `app/src/main/java/com/starpiece/docunote/domain/model/FontSizePresets.kt:fromHalfPoints` |
 | 수식 폰트 · 본문 폰트 자산 경로 | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §9.2 | `app/src/main/java/com/starpiece/docunote/presentation/layout/FontResolver.kt:ASSET_FORMULA_MATH` · `app/src/main/java/com/starpiece/docunote/presentation/layout/FontResolver.kt:ASSET_NOTO_SANS_CJK_REGULAR` |
 | 매체 문맥 (dpi) | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §3.2 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderMediaContext.kt:RenderMediaContext` |
@@ -126,7 +126,7 @@ sequenceDiagram
 | FML-INV2 | **결과 좌표계** — 모든 길이 · 위치는 EMU, +y 는 아래. 최상위 항목의 원점은 수식의 왼쪽 baseline 점, 그룹 안 항목은 그룹 좌표계 기준이고 그룹 변환(위치 포함)이 부모 좌표로 옮긴다. ascent · descent 는 잉크 경계(baseline 위 · 아래)다. 항목은 글리프 묶음 · 도형(선 · 사각형 · 곡선) · 그룹(변환 · clip 곡선)뿐이다 | `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaLayout.kt:FormulaLayout` · `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaLayout.kt:FormulaTransform` |
 | FML-INV3 | **실제 크기로 조판** — 요청 크기(반 포인트)를 pt 로 바꿔 그 크기로 조판한다. 정규화 크기 · 배율 방식은 쓰지 않는다(`#` 코드의 절대 길이가 비례를 깬다). 크기는 무효 판정 키에 든다 | `app/src/main/java/com/starpiece/docunote/presentation/formula/TypstFormulaTypesetter.kt:TypstFormulaTypesetter` |
 | FML-INV4 | **환산 한 곳** — 엔진은 pt 를 내고, 해독기가 부호 있는 대칭 반올림(0.5 는 0 에서 먼 쪽)으로만 EMU 로 바꾼다. 어댑터 · 렌더러는 12,700 을 직접 쓰지 않는다 | `app/src/main/java/com/starpiece/docunote/presentation/formula/engine/FormulaRecordDecoder.kt:FormulaRecordDecoder` · `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:pointToEMURounded` |
-| FML-INV5 | **칠** — 표지 색으로 칠해진 글리프 · 선은 "색을 정하지 않음"(렌더 시점의 글자 색), 그 밖의 단색은 소스가 정한 색 그대로다. `#line` · `#rect` 같은 도형 함수는 색을 정하지 않아도 typst 기본값 검정이다. 표지 색과 똑같은 색을 소스가 쓰면 글자 색으로 그려진다 | `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaLayout.kt:FormulaPaint` · `app/src/main/rust/docunote-formula/src/record.rs` |
+| FML-INV5 | **칠** — 불투명 표지 색으로 칠해진 글리프 · 선 · 채움은 "색을 정하지 않음"(렌더 시점의 글자 색), 그 밖의 단색은 소스가 정한 색 그대로다. `#line` · `#rect` 같은 도형 함수는 색을 정하지 않아도 typst 기본값 검정이다. 표지 색과 똑같은 색을 소스가 쓰면 글자 색으로 그려진다 | `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaLayout.kt:FormulaPaint` · `app/src/main/rust/docunote-formula/src/record.rs` |
 | FML-INV6 | **지원 밖 내용은 소스 오류** — 이미지, 단색이 아닌 칠(그라디언트 · 타일링), 글자 외곽선, box 밖으로 빠져나간 내용(쪽이 둘 이상이거나 최상위 그림이 box 하나가 아님)은 조판하지 않고 소스 오류로 돌려준다 — 조용히 버려 소스와 다른 그림을 내지 않는다 | `app/src/main/rust/docunote-formula/src/record.rs` |
 | FML-INV7 | **실패 종류 넷** — 소스 오류(문법 · 평가 오류 · FML-INV6), 시간 초과(기기 속도에 따라 갈림), 엔진 패닉(엔진 결함 — Rust 패닉 · World 생성 실패 · 엔진 호출 예외 · 형식에 맞지 않는 레코드 포함), 엔진 없음(이 기기에서 네이티브 라이브러리를 적재하지 못함 — 기기 사정). 진단은 엔진 원문 메시지와 요청 소스의 UTF-16 범위(소스 밖이면 없음)다 | `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaTypesetResult.kt:FormulaFailureKind` |
 | FML-INV8 | **시간 제한** — 호출당 1 초. 엔진 계산은 멈출 수 없으므로 시간 제한은 기다림을 끊고, 그 작업자는 버려 교체한다. 버린 작업자는 하나까지 — 버린 계산이 아직 돌 때 또 시간 초과가 나면 그 계산이 끝날 때까지 이후 요청은 정상 수식이어도 곧바로 시간 초과다(§5) | `app/src/main/java/com/starpiece/docunote/presentation/formula/TypstFormulaTypesetter.kt:DEFAULT_TIMEOUT_MILLIS` |
@@ -164,7 +164,7 @@ JNI 진입점은 넷이다 — World 생성(폰트 바이트 둘 → 핸들, 실
 
 ### 4.4 엔진 메모리 [계약]
 
-엔진의 전역 메모이제이션 캐시는 조판마다 10 회 이상 쓰이지 않은 항목을 버린다 — 서로 다른 수식 6,000 회 반복 조판에서 상주 메모리가 첫 1,000 회 뒤 평탄하다(호스트 실측).
+엔진의 전역 메모이제이션 캐시는 조판이 끝날 때마다 비우기를 한 번 돌려, 직전 10 번의 비우기 동안 한 번도 다시 쓰이지 않은 항목을 버린다 — 서로 다른 수식 6,000 회 반복 조판에서 상주 메모리가 첫 1,000 회 뒤 평탄하다(호스트 실측).
 
 코드 대응: `app/src/main/rust/docunote-formula/src/record.rs`
 
@@ -182,7 +182,7 @@ JNI 진입점은 넷이다 — World 생성(폰트 바이트 둘 → 핸들, 실
 
 ### 5.2 시간 초과와 교체 [계약]
 
-상태는 현재 작업자 0 · 1 개와 버린 작업자 0 · 1 개다. 동시에 도는 엔진 계산 스레드는 보통 최대 2 개다.
+상태는 현재 작업자 0 · 1 개와 버린 작업자 0 · 1 개다. 동시에 도는 엔진 계산 스레드는 최대 2 개다 — 예외: 여러 호출 스레드가 한 작업자에 요청을 쌓은 채 그 작업자가 막힘이 되고, 쌓인 요청 하나가 엔진 패닉으로 끝나 그 작업자를 내려놓으면(§5.3) 큐에 남은 긴 요청이 버린 작업자 칸 밖에서 돌아 순간 3 개가 될 수 있다.
 
 1. 호출자는 시간 제한(FML-INV8)까지 기다린다.
 2. 시간 초과가 나면 — 버린 작업자가 없거나 이미 끝났으면 현재 작업자를 버린 작업자로 옮긴다(돌던 계산이 끝나면 World 를 해제하고 스레드가 끝난다). 다음 요청은 새 작업자 · 새 World 로 받는다.
@@ -216,7 +216,7 @@ JNI 진입점은 넷이다 — World 생성(폰트 바이트 둘 → 핸들, 실
 - 글리프 묶음: `drawGlyphs` 한 번. 글자 크기 · 위치는 EMU → px, 색은 칠(FML-INV5), 텍스트 플래그는 본문 래스터와 같은 래스터 역할 값(글리프 위치를 정수 px 로 스냅하지 않는다).
 - 도형: 도형 원점으로 옮긴 뒤 선 · 곡선은 경로로(두께 · 선 끝 · 연결 · miter · 점선), 채운 사각형은 사각형으로 그린다. 선 끝 · 연결 대응은 도형 · 이미지 테두리와 같은 한 곳(§2.2). 점선 간격은 EMU → px 이고 개수가 홀수면 목록을 두 번 이어 짝수로 만든다(SVG · PDF 와 같은 규칙).
 - 그룹: 변환을 이어 붙이고(선형 부분은 그대로, 평행 이동만 EMU → px), clip 이 있으면 그 경로로 자른 뒤 자식을 그린다.
-- 렌더러는 상태가 없다 — 화면 · PDF · 썸네일이 같은 구현을 쓰고 매체 차이는 dpi 하나다.
+- 렌더러는 상태가 없다 — 화면 · PDF · 썸네일이 같은 구현을 쓰고 매체 차이는 dpi 하나다. 렌더 호출마다 `Paint` 하나 · 글리프 위치 배열 · 경로 · 점선 효과를 새로 만든다(호출당 할당 — 렌더 스택 미결선이라 프레임 경로 비용은 아직 없다).
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/formula/rendering/FormulaRendererImpl.kt:FormulaRendererImpl` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/LinePaintConfigurator.kt:paintCap`
 

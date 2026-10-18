@@ -938,7 +938,7 @@ data class PointPx(
 | 좌표 범위 (Long) | `Long.MIN_VALUE` ~ `Long.MAX_VALUE` (`RectEMU` · `PointEMU` · `StrokePoint` 모두 범위 검증 없음 — 음수는 owner page 밖 돌출) |
 | 좌표 범위 (Float) | `Float` 전 범위 — 음수 포함 (`RectPx` · `PointPx` 강제 검증 없음 — 음수는 화면 밖 포인터 · owner page 밖 돌출) |
 | 변환 상수 | `EMU_PER_INCH: Int = 914,400`, `EMU_PER_CM: Int = 360,000`, `EMU_PER_PT: Int = 12,700` (`app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem`) |
-| 변환 함수 | `CoordinateSystem.emuToPixel(emu: Long, dpi: Float): Float`, `CoordinateSystem.pixelToEMU(pixel: Float, dpi: Float): Long`, `CoordinateSystem.pointToEMU(point: Float): Long`, `CoordinateSystem.emuToPointRounded(emu: Long): Long`(가장 가까운 정수 point, 정확히 .5 는 올림 — Float 를 거치지 않는 정수 산식. PDF 페이지 박스가 쓴다 — [Export Spec](/Specs/export/docunote-export-spec) INV-EX7), `CoordinateSystem.pointToPixel(points: Float, dpi: Float): Float` — 입력 정의역은 아래 소표 |
+| 변환 함수 | `CoordinateSystem.emuToPixel(emu: Long, dpi: Float): Float`, `CoordinateSystem.pixelToEMU(pixel: Float, dpi: Float): Long`, `CoordinateSystem.pointToEMU(point: Float): Long`, `CoordinateSystem.pointToEMURounded(point: Double): Long`(부호 있는 pt → 가장 가까운 EMU, 정확히 .5 는 0 에서 먼 쪽 — 대칭. 수식 조판 결과처럼 baseline 기준 음수 위치를 담는 값이 쓴다 — [수식 Spec](/Specs/formula/docunote-formula-spec) FML-INV4), `CoordinateSystem.emuToPointRounded(emu: Long): Long`(가장 가까운 정수 point, 정확히 .5 는 올림 — Float 를 거치지 않는 정수 산식. PDF 페이지 박스가 쓴다 — [Export Spec](/Specs/export/docunote-export-spec) INV-EX7), `CoordinateSystem.pointToPixel(points: Float, dpi: Float): Float` — 입력 정의역은 아래 소표 |
 | 좌표 원점 (Page-local EMU) | Page 좌상단 = `(0L, 0L)` — `RectEMU` / `PointEMU` / `StrokePoint` |
 | 좌표 원점 (Pixel) | content px = 콘텐츠 캔버스 좌상단 `(0f, 0f)` — `RectPx` / `PointPx`(위치 합성 반환 · 페이지 원점), screen px = viewport 좌상단 `(0f, 0f)` — `PointPx`(입력 포인터 위치) |
 
@@ -950,6 +950,7 @@ data class PointPx(
 | `emuToPixel(emu, dpi)` | emu 무검사 (음수 허용) · dpi 는 DPI 정의역 | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:emuToPixel` |
 | `pointToPixel(points, dpi)` | points 무검사 · dpi 는 DPI 정의역 | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:pointToPixel` |
 | `pointToEMU(point)` | 유한 · 0 이상 · 10000 이하 | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:pointToEMU` |
+| `pointToEMURounded(point)` | 유한 · 절댓값 10000 이하 (음수 허용) | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:pointToEMURounded` |
 | `emuToPointRounded(emu)` | 0 이상 | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:emuToPointRounded` |
 | DPI 정의역 (dpi 를 받는 위 3 함수 공통) | 유한 · 72 이상 · 800 이하 (DPI 0 은 하한으로 거부). 들어오는 DPI 는 매체 래스터 DPI(화면 density × 160 · PDF · 썸네일 72 — [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §8.2), 텍스트 측정의 정준 DPI 72, 이미지 삽입 원본 크기 DPI 96 이며 값과 권위는 [Overview](/Overview) §5.2 표가 지정한다 | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateValidator.kt:requireValidDPI` |
 
