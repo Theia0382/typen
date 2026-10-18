@@ -85,7 +85,7 @@ import org.robolectric.annotation.Config
  * |---|---|
  * | crop rect 안 (200, 175) 누름 → long-press 시간 + 200 ms 유지 → 오른쪽 40 px 끌기 → 뗌 | 메뉴 신호 없음, crop rect 가 오른쪽으로 40 px(508,000 EMU) 이동, 자르기 유지 |
  * | crop rect 밖 · 이미지 안 (400, 350) 누름 → 아래로 60 px 끌기 → 뗌 | crop rect 불변, viewport 변형 1 회 이상, 자르기 유지 |
- * | 자르기 중 이미지 밖 도형 (200, 485) long-press | 도형의 메뉴 신호(자르기 세션 밖과 같다) |
+ * | 자르기 중 이미지 밖 도형 (200, 485) long-press | 도형 선택 · 이미지 선택 해제(자르기 끝) · 도형의 메뉴 신호(자르기 세션 밖과 같다) |
  * | 대조 — 자르기 없이 선택만 한 이미지 본체 (200, 175) long-press | 이미지의 메뉴 신호 |
  */
 @RunWith(RobolectricTestRunner::class)
@@ -156,6 +156,8 @@ class CropSessionGestureRoutingTest : BaseTest() {
 
         longPressAt(Offset(200f, 485f))
 
+        assertThat(fixture.controllers.shapeController.selectedId.value).isEqualTo(fixture.shapeId)
+        assertThat(fixture.controllers.imageController.mode.value).isEqualTo(ElementTransformMode.IDLE)
         assertThat(fixture.controllers.shapeController.contextMenuRequest.value?.elementId).isEqualTo(fixture.shapeId)
     }
 

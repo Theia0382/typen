@@ -430,6 +430,9 @@ class ImageRendererImplCropPreviewTest : BaseTest() {
     /**
      * crop rect 가 이미지 축에 나란하지 않은 이미지(기운 crop)는 변 중점 4 핸들을 그리지 않는다 — 꼭짓점 4 + 회전 = 핸들 5 ×
      * 원 2(흰 채우기 + 파란 테두리) = drawCircle 10 회. 대조: 축 정렬 crop 이미지는 9 × 2 = 18 회.
+     *
+     * 원 중심(손계산, 0.1 px 반올림): bounds 0.25 ~ 0.75 inch @ 160 dpi → px (40,40)-(120,120), 회전 오프셋 228,600 EMU = 40 px
+     * → 꼭짓점 (40,40) · (120,40) · (40,120) · (120,120), 회전 핸들 (80, 0).
      */
     @Test
     fun `renderHandles — 기운 crop 이미지는 꼭짓점과 회전 핸들만 그린다`() {
@@ -443,10 +446,14 @@ class ImageRendererImplCropPreviewTest : BaseTest() {
             style = ImageStyle(crop = ImageCrop(0.2f, 0.1f, 0.7f, 0.8f, topRightDy = 0.15f, bottomLeftDx = -0.1f))
         )
         val canvas = mockk<Canvas>(relaxed = true)
+        val xs = mutableListOf<Float>()
+        val ys = mutableListOf<Float>()
 
         renderer.renderHandles(canvas, tilted, CropPreviewInputs.handleChrome(), mediaContext(160f))
 
-        verify(exactly = 10) { canvas.drawCircle(any(), any(), any(), any()) }
+        verify(exactly = 10) { canvas.drawCircle(capture(xs), capture(ys), any(), any()) }
+        val centers = xs.zip(ys).map { (x, y) -> Math.round(x * 10f) / 10f to Math.round(y * 10f) / 10f }.toSet()
+        assertThat(centers).containsExactly(40f to 40f, 120f to 40f, 40f to 120f, 120f to 120f, 80f to 0f)
     }
 
     @Test

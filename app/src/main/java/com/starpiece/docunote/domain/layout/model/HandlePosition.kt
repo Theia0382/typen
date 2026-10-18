@@ -157,7 +157,7 @@ enum class HandlePosition(
         // ========== 공유 함수 (#1, #2) ==========
 
         /**
-         * 바운딩 박스 기반 8방향 + 회전 핸들 좌표 계산 (#1)
+         * 바운딩 박스 기반 선택 핸들(꼭짓점 · 변 중점 · 회전) 좌표 계산 (#1)
          *
          * 도형 6종(선 · 화살표 포함)과 이미지에 공통으로 적용되는 핸들 좌표 계산 로직입니다. 바운딩 박스의
          * 꼭짓점, 변 중점([includeEdgeMidpoints] 일 때), 회전 핸들을 반환합니다. [LINE_START] / [LINE_END] 는 이 집합에
@@ -197,7 +197,7 @@ enum class HandlePosition(
         /**
          * 회전 핸들의 정지 자리 — [bounds] 상단 중앙에서 [rotationHandleOffsetEmu] 만큼 위.
          *
-         * 일반 선택의 9 핸들([boundsHandlePositions])과 자르기 모드 판정 집합([cropModeHandlePositions])이 같은 점을
+         * 일반 선택 핸들([boundsHandlePositions])과 자르기 모드 판정 집합([cropModeHandlePositions])이 같은 점을
          * 쓴다 — 자르기 모드에 들어가고 나와도 회전 핸들 자리가 같다(자르기 모드에서 crop rect 를 돌린 뒤 놓으면 그 crop rect 의 이 자리).
          *
          * @param bounds 요소(자르기 모드면 crop rect)의 바운딩 박스 (EMU 좌표).
