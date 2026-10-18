@@ -39,6 +39,7 @@ import com.starpiece.docunote.domain.layout.LayoutEngine
  * 격리, ADR-0134 4항).
  *
  * @property layoutEngine 호출 시점의 엔진 공급자 — 편집 엔진의 재바인딩을 따르도록 필드에 담지 않는다.
+ * @property formulaTypesetter 글자 크기 서식이 크기가 바뀐 인라인 수식을 명령 안에서 다시 조판하는 포트(ADR-0282).
  * @property logger 강등 관측 채널.
  */
 internal class Formatting(

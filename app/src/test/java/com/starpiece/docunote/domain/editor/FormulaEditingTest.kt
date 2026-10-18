@@ -111,6 +111,36 @@ class FormulaEditingTest {
     }
 
     @Test
+    fun `서식 적용으로 이웃과 서식이 같아진 수식 Run 도 병합되지 않는다`() {
+        val red = 0xFFFF0000.toInt()
+
+        val result = ParagraphRunEdits.applyTextFormat(paragraph(text("ab"), formula(), text("cd")), 0, 5, TextFormatPatch(color = red))
+
+        assertThat(result.runs.map { Triple(it.text, it.isFormula, it.format.color) }).containsExactly(
+            Triple("ab", false, red),
+            Triple(FC, true, red),
+            Triple("cd", false, red),
+        ).inOrder()
+    }
+
+    @Test
+    fun `문단 나누기는 수식 Run 을 조각째 앞 문단 · 뒤 문단으로 옮긴다`() {
+        val withLayout = piece.withLayout(layoutFor(22))
+        val p = paragraph(text("ab"), formula(p = withLayout), text("cd"))
+
+        val afterFormula = Cursor(p.id, 3)
+        val splitAfter = engine().execute(documentOf(p), afterFormula, Selection.collapsed(afterFormula), EditorCommand.InsertParagraphBreak)
+        val head = (splitAfter.document.pages.first() as PermanentPage).flow.paragraphs[0]
+        assertThat(head.runs.map { it.text to it.formula }).containsExactly("ab" to null, FC to withLayout).inOrder()
+
+        val beforeFormula = Cursor(p.id, 2)
+        val splitBefore = engine().execute(documentOf(p), beforeFormula, Selection.collapsed(beforeFormula), EditorCommand.InsertParagraphBreak)
+        val tail = (splitBefore.document.pages.first() as PermanentPage).flow.paragraphs[1]
+        assertThat(tail.plainText()).isEqualTo(FC + "cd")
+        assertThat(tail.runs.filter { it.isFormula }.map { it.formula }).containsExactly(withLayout)
+    }
+
+    @Test
     fun `문단 병합은 수식 Run 을 이웃 텍스트에 합치지 않는다`() {
         val merged = ParagraphRunEdits.mergeContent(paragraph(text("ab"), formula()), paragraph(text("cd")))
 
@@ -238,7 +268,7 @@ class FormulaEditingTest {
     }
 
     @Test
-    fun `ReplaceFormula 는 수식 조각을 바꾸고 텍스트 자리면 NoOp 이다`() {
+    fun `ReplaceFormula 는 수식 조각을 바꾸고 텍스트 자리 · 블록 조각이면 NoOp 이다`() {
         val p = paragraph(text("ab"), formula())
         val document = documentOf(p)
         val cursor = Cursor(p.id, 0)
@@ -251,6 +281,11 @@ class FormulaEditingTest {
         val onText = engine().execute(document, cursor, Selection.collapsed(cursor), EditorCommand.ReplaceFormula(p.id, 1, newPiece))
         assertThat(onText.outcome).isEqualTo(ExecutionOutcome.NoOp(REPLACE_FORMULA_NOT_FORMULA_REASON))
         assertThat(onText.document).isSameInstanceAs(document)
+
+        val blockPiece = FormulaPiece("y", FormulaDisplay.BLOCK, null)
+        val toBlock = engine().execute(document, cursor, Selection.collapsed(cursor), EditorCommand.ReplaceFormula(p.id, 2, blockPiece))
+        assertThat(toBlock.outcome).isEqualTo(ExecutionOutcome.NoOp(REPLACE_FORMULA_NOT_FORMULA_REASON))
+        assertThat(toBlock.document).isSameInstanceAs(document)
     }
 
     @Test

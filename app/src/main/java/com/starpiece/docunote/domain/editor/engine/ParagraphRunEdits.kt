@@ -33,6 +33,10 @@ internal object ParagraphRunEdits {
      *    분기는 두지 않는다 — 경계 정책이 이미 그 형상을 포섭한다.
      * 5. 삽입 결과에서 text 가 빈 Run(carrier) 을 전량 제거한다.
      *
+     * 착지 Run 이 인라인 수식(1 자 원자)이면 3 대신 그 수식 Run 의 서식을 overrideFormat 으로 삼아 아래 Pending
+     * Format 갈래로 넣는다 — 수식 뒤(또는 문단 맨 앞 수식 앞)에서 친 글자는 수식 Run 에 들어가지 않고 새 텍스트 Run 이
+     * 된다.
+     *
      * # 알고리즘 (overrideFormat != null 일 때 — Pending Format 소비)
      *
      * 1. paragraph 가 빈 runs → 새 Run(text, format=overrideFormat) 생성.
@@ -319,6 +323,9 @@ internal object ParagraphRunEdits {
     /**
      * paragraph 안 [startOffset, endOffset) 범위에 [patch] 적용 — Run 분할 + format 변경 +
      * 인접 동일 format Run 병합.
+     *
+     * 범위 안 인라인 수식 Run 에는 [TextFormatPatch.applyToFormula] 로 글자 크기 · 색만 반영하고 id · 수식 조각을 그대로
+     * 둔다(병합에서도 빠진다 — [mergeAdjacentSameFormat]).
      *
      * zero-length carrier Run(`text.isEmpty()`)은 `runStart in startOffset..endOffset` 로
      * 범위 판정한다 (양끝 포함) — 일반 Run 의 `[runStart, runEnd)` 반열림 판정과 다르다. 텍스트가
