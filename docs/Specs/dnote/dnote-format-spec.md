@@ -38,12 +38,13 @@
 
 | 시나리오 | 지원 |
 |---|:---:|
-| 현행 writer(wire `"4.0"`) ↔ 현행 reader (양방향) | O |
-| 현행 reader ← wire `"2.3"`~`"2.7"` 파일 (2.x reader 로 읽기 — 다음 저장이 4.0 으로 쓴다, §18) | O |
-| 현행 reader ← wire `"3.x"` 파일 (3.0 컨테이너 reader 로 읽기 — 이미지 crop 오프셋 키가 없어 0, 다음 저장이 4.0 으로 쓴다, §6.6.4) | O |
+| 현행 writer(wire `"4.1"`) ↔ 현행 reader (양방향) | O |
+| 현행 reader ← wire `"2.3"`~`"2.7"` 파일 (2.x reader 로 읽기 — 다음 저장이 4.1 로 쓴다, §18) | O |
+| 현행 reader ← wire `"3.x"` 파일 (3.0 컨테이너 reader 로 읽기 — 이미지 crop 오프셋 키가 없어 0, 다음 저장이 4.1 로 쓴다, §6.6.4) | O |
 | 현행 reader ← wire `"4.x"` 파일 (Loose Major 호환 — minor 무관) | O |
-| wire 2.x 앱 ← wire `"3.0"` · `"4.0"` 파일 | X (Major 불일치로 거부 — 의도된 대가, ADR-0215 5항) |
-| wire 3.x 앱 ← wire `"4.0"` 파일 | X (Major 불일치로 거부 — 이미지 crop 값의 뜻이 바뀌어 구 앱이 잘못 그리거나 고쳐 저장하지 않게, [ADR-0277](/Decisions/ADR-0277-이미지crop은source분율공간의평행사변형으로표현하고형식을40으로올리며committed렌더를한경로로둔다)) |
+| wire 4.0 앱 ← wire `"4.1"` 파일 | △ (같은 Major 라 연다 — Run 의 `formula` 키를 모르므로 인라인 수식을 U+FFFC 글자로 읽고, 그 앱이 다시 저장하면 수식을 잃는다 — [ADR-0286](/Decisions/ADR-0286-수식조각은Run의선택키로싣고형식을41로올린다), §6.5.2) |
+| wire 2.x 앱 ← wire `"3.0"` · `"4.x"` 파일 | X (Major 불일치로 거부 — 의도된 대가, ADR-0215 5항) |
+| wire 3.x 앱 ← wire `"4.x"` 파일 | X (Major 불일치로 거부 — 이미지 crop 값의 뜻이 바뀌어 구 앱이 잘못 그리거나 고쳐 저장하지 않게, [ADR-0277](/Decisions/ADR-0277-이미지crop은source분율공간의평행사변형으로표현하고형식을40으로올리며committed렌더를한경로로둔다)) |
 | Docunote → PDF (단방향, Export) | O |
 | Docunote ↔ MS Word/.docx | X |
 | Docunote ↔ Google Docs | X |
@@ -178,7 +179,7 @@ DEFLATE level 6 근거: 압축비/속도 균형. `media/*` · `lod/*.webp` 는 P
 ```json
 {
   "format": "dnote",
-  "formatVersion": "4.0",
+  "formatVersion": "4.1",
   "appVersion": "0.x",
   "displayName": "회의 노트 2026-05-03",
   "createdAt": "2026-05-03T15:00:00.000Z",
@@ -229,7 +230,7 @@ writer(`DnoteDocumentSerializer.serialize`)는 `createdAt` 과 `modifiedAt` 에 
 | 필드 | 타입 | writer 의무 | reader 관용 (부재 시) | 검증 규칙 | 비고 |
 |------|------|:---:|------|------|------|
 | `format` | string | O | 기본값 `"dnote"` | `== "dnote"` (정확히 일치, 대소문자 구분) | 다른 ZIP 기반 형식과 식별 |
-| `formatVersion` | string | O | 기본값 = 현행 wire 버전(`DnoteFormatVersion.CURRENT`) | `^(0\|[1-9]\d*)\.(0\|[1-9]\d*)$` | "Major.Minor" 형식. 현행 writer 는 항상 `"4.0"`. reader 는 Major 로 판을 고른다 — `"2.x"` · `"3.x"` · `"4.x"` 수용 |
+| `formatVersion` | string | O | 기본값 = 현행 wire 버전(`DnoteFormatVersion.CURRENT`) | `^(0\|[1-9]\d*)\.(0\|[1-9]\d*)$` | "Major.Minor" 형식. 현행 writer 는 항상 `"4.1"`. reader 는 Major 로 판을 고른다 — `"2.x"` · `"3.x"` · `"4.x"` 수용 |
 | `appVersion` | string | O | 기본값 `""` | 비어있을 수 있음 | `BuildConfig.VERSION_NAME` |
 | `displayName` | string | O | 기본값 `""` | 비어있을 수 있음 | `Document.metadata.displayName` (SSoT) 의 직렬화 사본. DocumentRepository 가 `save` 시점에 자동 동기화 (§5.6). Library 가 문서 파일에서 항목을 만들 때(인덱스 스캔 재구성 · orphan 흡수) 표시명으로 읽는다 — 가져오기는 열린 문서의 `metadata.displayName`(이 필드의 원본)을 쓴다 — Library 그리드는 이 필드를 읽지 않는다 (§5.6.5) |
 | `createdAt` | string | O | 기본값 `""` | ISO-8601 UTC | writer 가 `Instant.now().toString()` 주입 |
@@ -329,10 +330,10 @@ reader 는 불일치를 즉시 수정하기 위해 추가 쓰기를 발생시키
 
 ### 5.7 formatVersion [계약]
 
-- 현행 writer 의 manifest 는 항상 `"formatVersion": "4.0"`.
-- reader 는 `formatVersion` 의 Major 로 판을 고릅니다 — `3` · `4` 면 3.0 컨테이너 reader(§16 — 4.0 은 컨테이너 구조가 3.0 과 같고 이미지 crop 의 뜻만 다르다, §6.6.4), `2` 이면 2.x reader(§18), 그 밖이면 `UnsupportedFormatVersionException`. 3.0 컨테이너 reader 가 받는 Major 집합은 한 곳(`DnoteV3Reader.MAJORS`)에 두고 판 선택 · 2.x reader 의 거부 · Import 검사가 그것을 쓴다. Minor 는 판 선택에 쓰지 않습니다(Loose Major — §8.3).
+- 현행 writer 의 manifest 는 항상 `"formatVersion": "4.1"`. 4.1 은 4.0 에 Run 의 선택 키 `formula`(인라인 수식 — §6.5.2)를 더한 minor 다.
+- reader 는 `formatVersion` 의 Major 로 판을 고릅니다 — `3` · `4` 면 3.0 컨테이너 reader(§16 — 4.x 는 컨테이너 구조가 3.0 과 같고 이미지 crop 의 뜻이 다르며 4.1 은 Run 의 수식 키가 더해졌다, §6.6.4 · §6.5.2), `2` 이면 2.x reader(§18), 그 밖이면 `UnsupportedFormatVersionException`. 3.0 컨테이너 reader 가 받는 Major 집합은 한 곳(`DnoteV3Reader.MAJORS`)에 두고 판 선택 · 2.x reader 의 거부 · Import 검사가 그것을 쓴다. Minor 는 판 선택에 쓰지 않습니다(Loose Major — §8.3).
 - 3.0 컨테이너 reader 는 중앙 디렉터리로 manifest 를 먼저 읽어 판을 고르므로, manifest 를 읽을 수 없는 파일(ZIP 아님 · manifest 없음 · 해석 실패)은 2.x 순차 reader 가 분류합니다. 2.x reader 가 Major 3 · 4 manifest 를 만나면(중앙 디렉터리를 읽지 못한 3.0 컨테이너) 손상으로 거부합니다.
-- wire 3.x 앱은 4.0 파일을 Major 불일치로 거부합니다(§1.2).
+- wire 3.x 앱은 4.x 파일을 Major 불일치로 거부합니다(§1.2). wire 4.0 앱은 4.1 파일을 열되 수식 키를 버린다(§1.2 · §6.5.2).
 - wire `"2.6"` 이하 reader 는 `pageSettings` 의 `orientation` 키 부재를 자기 기본값으로 읽고 `pageSize` 를 원값 그대로 소비하므로, 가로 page 도 실효 치수 그대로 같은 그림을 냅니다 (forward — §6.7). wire 2.x 앱은 3.0 파일을 Major 불일치로 거부합니다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:openCommon` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/v2/DnoteV2Reader.kt:verifyMajor` · `app/src/main/java/com/starpiece/docunote/domain/document/version/DnoteFormatVersion.kt:CURRENT`
@@ -606,11 +607,11 @@ JSON:
 #### 6.5.2 Run [계약]
 
 ```kotlin
-@Serializable
-class Run(
+class Run(                       // wire 는 대리 형상 RunWire 를 거친다(Run 직렬화기 한 곳)
     val id: RunId,
     val text: String,
-    val format: TextFormat
+    val format: TextFormat,
+    val formula: FormulaPiece?   // 4.1 — 없으면 키를 쓰지 않는다
 )
 ```
 
@@ -635,10 +636,43 @@ JSON:
 | 필드 | 타입 | 필수 | 비고 |
 |------|------|:---:|------|
 | `id` | string | O | `RunId.raw` |
-| `text` | string | O | 빈 문자열 허용 |
+| `text` | string | O | 빈 문자열 허용. 수식 Run 이면 U+FFFC 1 자 |
 | `format` | object | O | §6.5.4 |
+| `formula` | object | X | 4.1 — 인라인 수식의 수식 조각. 텍스트 Run 은 키를 쓰지 않는다(`encodeDefaults` 와 무관하게 — 텍스트 Run 의 wire 는 4.0 과 바이트까지 같다). 키가 없으면 텍스트 Run. 있으면 `text` 가 U+FFFC 1 자가 아닌 문서는 로드 실패다(Domain Model I-R3) |
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/model/Run.kt:Run`
+수식 Run JSON:
+
+```json
+{
+  "id": "run-uuid-2",
+  "text": "\ufffc",
+  "format": { "fontFamily": "SANS_SERIF", "fontSize": 24, "bold": false, "italic": false, "underline": false, "strikethrough": false, "color": -16777216 },
+  "formula": { "source": "pi r^2", "display": "INLINE", "layout": null }
+}
+```
+
+**수식 조각 (`formula`)**
+
+| 필드 | 타입 | 필수 | 비고 |
+|------|------|:---:|------|
+| `source` | string | O | typst 수식 소스(`$` 없이) |
+| `display` | string | O | `"INLINE"` · `"BLOCK"` |
+| `layout` | object \| null | O | 저장된 조판 결과 — 기본값이 없는 필수 키라 결과가 없으면 `null` 을 쓴다. 무효 판정 키가 어긋나면 reader 는 값을 그대로 두고, 레이아웃은 쓰지 않으며, 편집 화면 열기가 다시 조판한다([수식 Spec](/Specs/formula/docunote-formula-spec) FML-INV13 · [ADR-0287](/Decisions/ADR-0287-결과가없거나무효인수식은편집화면열기에서만채우고다음편집저장에싣는다)) |
+
+**조판 결과 (`layout`)** — 길이 · 위치는 모두 EMU 정수(+y 아래, 원점은 수식의 왼쪽 baseline 점).
+
+| 필드 | 타입 | 비고 |
+|------|------|------|
+| `advance` · `ascent` · `descent` | number | 폭 · baseline 위 · 아래 잉크 경계 |
+| `items` | array | 항목 — `type` 으로 갈래: `"glyphs"`(`font` `"MATH"` · `"TEXT"`, `size`, `glyphIds` · `xs` · `ys` 같은 길이의 배열, `paint`) · `"shape"`(`x` · `y`, `geometry`, `fill` · `stroke` null 가능, `fillRule` `"NON_ZERO"` · `"EVEN_ODD"`) · `"group"`(`transform` `{sx, ky, kx, sy, tx, ty}` — 선형 부분은 실수 · 평행 이동은 EMU, `clip`, `items`) |
+| `key` | object | 무효 판정 키 `{sourceDigest, display, fontSizeHalfPoints, fontDigest, engineVersion}` — digest 는 SHA-256 소문자 16 진 |
+
+- `paint` — `{"type":"run"}`(렌더 시점의 글자 색) · `{"type":"solid","argb":<Int>}`.
+- `geometry` — `{"type":"line","dx","dy"}` · `{"type":"rect","width","height"}` · `{"type":"curve","commands":[…]}`, 곡선 명령은 `type` `"moveTo"` · `"lineTo"`(`x` · `y`) · `"cubicTo"`(`x1` ~ `y3`) · `"close"`.
+- `group.clip` 은 곡선만 오는 자리라 **`type` 키 없이** `{"commands":[…]}` 다(null 가능).
+- `stroke` — `{paint, thickness, cap, join, miterLimit, dash, dashPhase}`, `cap` · `join` 은 도형 선 끝 · 연결 enum 이름(§6.6.3).
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/model/Run.kt:RunSerializer` · `app/src/main/java/com/starpiece/docunote/domain/document/model/FormulaPiece.kt:FormulaPiece` · `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaLayout.kt:FormulaLayout`
 
 #### 6.5.3 ParagraphFormat [계약]
 
@@ -1304,7 +1338,7 @@ fun createDefaultJson(): Json = Json {
 
 | 변경 유형 | bump |
 |------|:---:|
-| 새 필드 추가 (default 있음) | minor (예: 새 default 필드 추가) |
+| 새 필드 추가 (default 있음) | minor (예: 새 default 필드 추가 — `4.0` → `4.1` Run 의 선택 키 `formula`, 같은 Major 구 reader 는 키를 버려 다시 저장하면 수식을 잃는다 — [ADR-0286](/Decisions/ADR-0286-수식조각은Run의선택키로싣고형식을41로올린다)) |
 | sealed 신규 자식 추가 (예: `"chart"`) | minor — §8.4 가 fallback 을 정의하지 않으므로 같은 Major 의 구 reader 는 새 종류를 **담은** 문서를 strict-fail 한다(§8.2) |
 | JSON number 폭 변경 (Int ↔ Long, 실사용 범위 변동 없음) | minor (예: 좌표 타입 Int ↔ Long 폭 변경) |
 | 기존 필드 제거 — 구 reader 가 부재 키를 자기 기본값으로 읽어 같은 결과를 내고, 신 reader 가 구 키를 관용 정규화(§8.2)로 흡수하는 경우 | minor |
@@ -1314,7 +1348,7 @@ fun createDefaultJson(): Json = Json {
 | 원본을 `document.json` 밖 항목으로 옮기는 변경 (2.x → 3.0: 획 점 → 페이지 본문 항목 · LOD 항목, 이미지 LOD 항목 — §16) | **major** |
 | ZIP entry 순서 또는 압축 방식 breaking 변경 | **major** |
 
-버전 SSoT 는 `manifest.formatVersion` 단독입니다 (`document.json` 에는 `schemaVersion` 필드가 없음). reader 는 `manifest.formatVersion` 의 major 로 판을 고르며(§5.7), minor 차이는 `ignoreUnknownKeys` 로 안전하게 흡수합니다 — 같은 major 의 다른 minor 에서 작성된 .dnote 도 안전하게 로드합니다 — 단 모르는 sealed 자식을 담은 문서는 예외입니다(§8.2). 현행 앱은 major 2 · 3 · 4 를 읽고 4.0 만 씁니다.
+버전 SSoT 는 `manifest.formatVersion` 단독입니다 (`document.json` 에는 `schemaVersion` 필드가 없음). reader 는 `manifest.formatVersion` 의 major 로 판을 고르며(§5.7), minor 차이는 `ignoreUnknownKeys` 로 안전하게 흡수합니다 — 같은 major 의 다른 minor 에서 작성된 .dnote 도 안전하게 로드합니다 — 단 모르는 sealed 자식을 담은 문서는 예외입니다(§8.2). 현행 앱은 major 2 · 3 · 4 를 읽고 4.1 만 씁니다.
 
 ### 8.4 확장 정책 [목표 설계]
 
@@ -1357,8 +1391,8 @@ writer 는 직렬화 시 다음을 보장해야 합니다.
 
 | ID | 보장 항목 |
 |----|----------|
-| **WR-1** | `manifest.formatVersion = "4.0"` 주입 (`document.json` 에는 `schemaVersion` 필드 없음 — 버전 SSoT 는 `manifest.formatVersion` 단독). `flowRange` wire format 은 4 필드 (`startParaIndex` / `startCharInPara` / `endParaIndex` / `endCharInPara`) 로 직렬화. 좌표 타입 (`RectEMU` / `PointEMU`) 은 Long 으로 직렬화 (JSON number 자연 호환 — v2.3 reader 도 정상 디코딩) |
-| **WR-2** | manifest `formatVersion = "4.0"`, `format = "dnote"` 주입 |
+| **WR-1** | `manifest.formatVersion = "4.1"` 주입 (`document.json` 에는 `schemaVersion` 필드 없음 — 버전 SSoT 는 `manifest.formatVersion` 단독). `flowRange` wire format 은 4 필드 (`startParaIndex` / `startCharInPara` / `endParaIndex` / `endCharInPara`) 로 직렬화. 좌표 타입 (`RectEMU` / `PointEMU`) 은 Long 으로 직렬화 (JSON number 자연 호환 — v2.3 reader 도 정상 디코딩) |
+| **WR-2** | manifest `formatVersion = "4.1"`, `format = "dnote"` 주입 |
 | **WR-3** | 모든 sealed class polymorphism 에 `classDiscriminator = "type"` 적용 |
 | **WR-4** | `encodeDefaults = true` 로 default 값도 명시 인코딩 |
 | **WR-5** | 이미지 element 의 `referenceKey`(모델 원본 키의 `raw`) 와 `media/*` entry name 정확 일치 |
@@ -1421,6 +1455,7 @@ writer 는 직렬화 전 Domain Model invariant (§9.1 의 Domain 항목들) 을
 | [ADR-0132](/Decisions/ADR-0132-overlay겹침순서의겹침층모델과구문서reader관용정규화) | overlay 겹침 순서의 겹침 층 모델 — zOrder = 층 값(도형·이미지 0 · 손글씨 1) + 층 안 리스트 순서, 구 문서의 reader 관용 정규화 | §6.6.1 의 `zOrder` writer 정책(겹침 층 값만 기록)과 §6.2.2 · §6.6.1 이 명문화한 `overlays` 배열 순서(같은 `zOrder` 안의 렌더 순서), §8.2 겹침 층 관용 정규화의 적용 지점(reader 의 `document.json` 해석 직후 · 파일 재기록 없음), §8.3 이 이 변화를 bump 없음으로 분류하는 근거 — 필드 · 스키마 · `DnoteFormatVersion` 은 이 결정으로 바뀌지 않으며, 검증기는 층 값을 강제하지 않는다(§9.1 에 해당 W 항목 없음) |
 | [ADR-0215](/Decisions/ADR-0215-문서원본의문서값밖보유와페이지단위컨테이너형식30) | 문서 원본의 문서 값 밖 보유와 페이지 단위 컨테이너 형식 3.0 | 형식 3.0 — 원본을 페이지 단위 항목으로, 구조와 LOD 만 읽는 열기, 2.x 앱의 3.0 거부(§1.2 · §16 · §18) |
 | [ADR-0277](/Decisions/ADR-0277-이미지crop은source분율공간의평행사변형으로표현하고형식을40으로올리며committed렌더를한경로로둔다) | 이미지 crop 은 source 분율 공간의 평행사변형으로 표현하고 .dnote 형식을 4.0 으로 올리며 committed 렌더를 한 경로로 둔다 | 형식 4.0 — 이미지 crop 의 뜻 변경과 오프셋 둘(§6.6.4), 3.0 컨테이너 reader 의 Major 3 · 4 판 선택(§5.7), 3.x 앱의 4.0 거부(§1.2), bump 정책 major 예(§8.3) |
+| [ADR-0286](/Decisions/ADR-0286-수식조각은Run의선택키로싣고형식을41로올린다) | 수식 조각은 Run 의 선택 키로 싣고 형식을 4.1 로 올린다 | 형식 4.1 — Run 의 `formula` 키 · 수식 조각 · 조판 결과 wire(§6.5.2), 4.0 앱의 4.1 수용과 수식 손실(§1.2), bump 정책 minor 예(§8.3) |
 | [ADR-0222](/Decisions/ADR-0222-획본문LOD의이진부호와무압축항목) | 획 본문 · LOD 의 이진 부호와 무압축 항목 | §17 레코드 이진 부호 · §3.3 본문 · LOD 항목 STORED · 옮겨 쓰기 |
 | [ADR-0224](/Decisions/ADR-0224-저장은메모리에있는원본을새로부호화하고메모리에없는원본만옮겨쓴다) | 저장은 메모리에 있는 원본을 새로 부호화하고 메모리에 없는 원본만 옮겨 쓴다 | 옮겨 쓴 레코드 · 항목도 §17 의 같은 부호 판이어야 한다(writer 가 판을 확인 — §16.4) |
 | [ADR-0270](/Decisions/ADR-0270-삽입이미지의원본형식은PNGJPEGWebP로닫고바이트로판별하며그밖형식은다시부호화한다) | 삽입 이미지의 원본 형식은 PNG · JPEG · WebP 로 닫고 바이트로 판별하며 그 밖 형식은 다시 부호화한다 | §7.2 의 새 이미지 형식 · 이름 · type 규칙(첫 문단의 writer · reader 무검사는 유지) · §7.1 이름 규칙의 정의 위치 |
@@ -1438,12 +1473,12 @@ writer 는 직렬화 전 Domain Model invariant (§9.1 의 Domain 항목들) 을
 
 | 메서드 | 시그니처 | 역할 |
 |---|---|---|
-| `serialize` | `fun serialize(document: Document, origins: BodyOrigins, output: OutputStream)` | `Document` 를 wire 4.0(3.0 컨테이너)으로 쓴다 — 획 · 이미지 원본은 `origins`(그 문서의 원본 출처)에서 얻는다(메모리 원본은 부호화, 메모리에 없는 원본은 옛 항목 바이트를 옮김 — [Storage Spec](/Specs/storage/docunote-storage-spec) §8.2). §9.2 의 WR-1 ~ WR-7 · WR-9 를 지킨다 — WR-5 는 element 마다 원본을 얻어 쓰고 얻지 못하면 실패하므로 성립하며, 같은 이미지 이름에 서로 다른 원본 · LOD 가 실린 문서와 같은 원본 키 이름의 획 둘은 쓰지 않고 실패한다. WR-8 은 형식 보장 항목이 아니다 |
+| `serialize` | `fun serialize(document: Document, origins: BodyOrigins, output: OutputStream)` | `Document` 를 wire 4.1(3.0 컨테이너)으로 쓴다 — 획 · 이미지 원본은 `origins`(그 문서의 원본 출처)에서 얻는다(메모리 원본은 부호화, 메모리에 없는 원본은 옛 항목 바이트를 옮김 — [Storage Spec](/Specs/storage/docunote-storage-spec) §8.2). §9.2 의 WR-1 ~ WR-7 · WR-9 를 지킨다 — WR-5 는 element 마다 원본을 얻어 쓰고 얻지 못하면 실패하므로 성립하며, 같은 이미지 이름에 서로 다른 원본 · LOD 가 실린 문서와 같은 원본 키 이름의 획 둘은 쓰지 않고 실패한다. WR-8 은 형식 보장 항목이 아니다 |
 | `open` | `fun open(file: File, mode: OpenMode): OpenedDocument` | manifest Major 로 판을 골라 연다(§5.7) — 3.0 은 구조 · LOD 만 읽고 원본은 열린 컨테이너의 세션이 필요할 때 읽는다(§16.3), 2.x 는 전체를 읽어 원본을 고정한다(§18). §8.2 겹침 층 관용 정규화 + §9.1 wellformedness 검증(`DocumentValidator.validate` 자동 호출). `mode` 는 읽은 원본을 남기는 편집 세션 · 남기지 않는 단발 연산 |
 | `openForRecovery` | `fun openForRecovery(file: File, mode: OpenMode = EDIT): OpenedDocument` | §9.3 이 규정하는 복구 전용 read 표면 — 컨테이너 구조 검증(W-1 · W-10 · W-11 · W-15 · W-16)과 §8.2 겹침 층 관용 정규화는 수행하고 Domain Model invariant 검증(W-2~W-9, W-12~W-14)만 생략 |
 | `FormatDetector.verifyMagic` | `internal fun verifyMagic(input: InputStream)` | §2.3 magic bytes 검사(ZIP 로컬 헤더 · 첫 entry 이름 · 내용 — 첫 entry 의 STORED 여부는 검사하지 않는다). 실패는 `InvalidDnoteFormatException`. 3.0 열기와 Import 검사 게이트가 파일 이름을 믿지 않고 부르는 식별 진입점이다 |
 | `FormatDetector.verifyHead` | `internal fun verifyHead(head: ByteArray, length: Int, ended: Boolean)` | 스테이징 복사가 받은 앞부분(로컬 헤더 고정부 30 바이트 + 첫 이름)으로 서명 · 첫 이름만 미리 판정 — 판정 reason 은 같은 입력의 `verifyMagic` 과 같다 |
-| `DnoteFormat.CURRENT_FORMAT_VERSION` | `val CURRENT_FORMAT_VERSION: DnoteFormatVersion` | writer 가 주입하는 현행 wire 버전 (§5.7·§8.3 의 SSoT — 현재 `"4.0"`) |
+| `DnoteFormat.CURRENT_FORMAT_VERSION` | `val CURRENT_FORMAT_VERSION: DnoteFormatVersion` | writer 가 주입하는 현행 wire 버전 (§5.7·§8.3 의 SSoT — 현재 `"4.1"`) |
 
 이 표면을 부르는 생산 코드는 문서 저장소(`serialize` · `open` — [Storage Spec](/Specs/storage/docunote-storage-spec) §2.1 · §7), 복구 사이드카 저장소(`serialize` · `openForRecovery` — [Library Spec](/Specs/library/docunote-library-spec) §9.2), Import 의 스테이징 복사 · 검사 게이트(`verifyHead` · `verifyMagic` — [Library Spec](/Specs/library/docunote-library-spec) §7.1)입니다. import 수용/거부 판정 권위와 그 게이트 규칙의 정본은 [Overview](/Overview) §5.2 가 소유하며(게이트의 순서 · 예외는 [Library Spec](/Specs/library/docunote-library-spec) §7 — 본 문서의 Bounded Context 밖입니다), 본 문서는 그 판정이 소비하는 wire 표면만 규정합니다.
 
@@ -1500,7 +1535,7 @@ writer 는 직렬화 전 Domain Model invariant (§9.1 의 Domain 항목들) 을
 
 ## 16. 3.0 컨테이너 항목 [계약]
 
-형식 4.0 은 이 절의 컨테이너 구조를 그대로 쓴다 — 이 절과 §17 의 "3.0" 은 컨테이너 세대 이름이며 wire Major 3 · 4 를 함께 가리킨다(§5.7).
+형식 4.x 는 이 절의 컨테이너 구조를 그대로 쓴다 — 이 절과 §17 의 "3.0" 은 컨테이너 세대 이름이며 wire Major 3 · 4 를 함께 가리킨다(§5.7).
 
 코드 대응(대표 앵커 — 항목 이름 · writer · reader): `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/v3/DnoteV3Entries.kt:DnoteV3Entries` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/v3/DnoteV3Writer.kt:write` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/v3/DnoteV3Reader.kt:read`
 
@@ -1571,7 +1606,7 @@ x · y 는 LOD 의 원점 상대 EMU(`Int`), 차분의 기준은 직전 점. 되
 
 ## 18. 2.x 읽기 호환 [계약]
 
-현행 앱은 wire 2.x(`"2.3"` ~ `"2.7"`)를 읽는다 — 2.x reader 는 전 항목을 메모리로 읽어 §3 ~ §9 의 2.x 규칙(획 점은 `document.json` 안 page-local 절대 EMU, LOD 는 reader 가 만든다 — §6.6.2 · §6.6.4)대로 해석하고 원본을 메모리 저장소에 고정한다. 앱은 2.x 를 쓰지 않는다 — 2.x 로 연 문서의 다음 저장이 4.0 을 쓴다(열기만으로 파일을 다시 쓰지 않는다). 2.x writer 는 테스트 지원(2.x 읽기 경로 검증의 입력 생성)으로만 남는다.
+현행 앱은 wire 2.x(`"2.3"` ~ `"2.7"`)를 읽는다 — 2.x reader 는 전 항목을 메모리로 읽어 §3 ~ §9 의 2.x 규칙(획 점은 `document.json` 안 page-local 절대 EMU, LOD 는 reader 가 만든다 — §6.6.2 · §6.6.4)대로 해석하고 원본을 메모리 저장소에 고정한다. 앱은 2.x 를 쓰지 않는다 — 2.x 로 연 문서의 다음 저장이 4.1 을 쓴다(열기만으로 파일을 다시 쓰지 않는다). 2.x writer 는 테스트 지원(2.x 읽기 경로 검증의 입력 생성)으로만 남는다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/v2/DnoteV2Reader.kt:read` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/OverlayWireSerializer.kt:OverlayWireSerializer` · `app/src/test/java/com/starpiece/docunote/data/serializer/dnote/Dnote27TestWriter.kt:Dnote27TestWriter` · `app/src/test/java/com/starpiece/docunote/data/serializer/dnote/v3/DnoteV3ContainerTest.kt:v2Document_openedAndSaved_becomesV3WithTheSameContent`
 
