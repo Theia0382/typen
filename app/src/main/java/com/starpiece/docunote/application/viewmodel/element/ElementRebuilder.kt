@@ -2,6 +2,7 @@ package com.starpiece.docunote.application.viewmodel.element
 
 import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.image.model.ImageCrop
+import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
@@ -68,13 +69,22 @@ interface ElementRebuilder<E : PageElement> {
     fun rebuildRotated(element: E, rotationDegrees: Float): E
 
     /**
-     * [element] 의 저장 회전(도, 시계 방향) — `transform.rotation` 그대로(접지 않은 값). [PageElement] 가 `transform`
-     * 을 노출하지 않아 제네릭 controller 는 이 함수로 회전을 읽습니다.
+     * [element] 의 변환(offset · 회전 · scale). [PageElement] 가 `transform` 을 노출하지 않아 제네릭 controller 는 이
+     * 함수로 변환을 읽습니다 — 회전([rotationDegrees])과 element 로컬 변위의 화면 변위([ElementTransform.linear])가 여기서
+     * 나옵니다.
+     *
+     * @param element 변환을 읽을 element.
+     * @return 저장된 변환.
+     */
+    fun transform(element: E): ElementTransform
+
+    /**
+     * [element] 의 저장 회전(도, 시계 방향) — `transform.rotation` 그대로(접지 않은 값).
      *
      * @param element 회전을 읽을 element.
      * @return 저장 회전(도).
      */
-    fun rotationDegrees(element: E): Float
+    fun rotationDegrees(element: E): Float = transform(element).rotation
 
     /**
      * 회전을 얹기 전 [element] 고유 축의 화면상 각도(도, 시계 방향) — 화면상 기울기 = 이 값 + 저장 회전. 회전
@@ -87,8 +97,8 @@ interface ElementRebuilder<E : PageElement> {
 
     /**
      * 회전/리사이즈 pivot — handle grab 역변환·회전 보정용 중심점. 도형·이미지 공히(crop 유무 무관)
-     * 가시 crop-window 중심(`bounds.center`)에 `transform.offset` 을 더한 좌표를 반환합니다. crop
-     * 이미지도 동일 규약이며, 무-crop 이면 bounds 가 곧 full-source frame 이라 자연 환원됩니다.
+     * crop rect 중심(`bounds.center`)에 `transform.offset` 을 더한 좌표를 반환합니다. crop
+     * 이미지도 동일 규약이며, 무-crop 이면 crop rect 가 곧 source rect 라 자연 환원됩니다.
      *
      * @param element pivot 산출 대상 element.
      * @return pivot 좌표 (Page-local EMU).
@@ -107,8 +117,8 @@ interface ElementRebuilder<E : PageElement> {
      * 좌표와 비교 가능하도록 환산합니다.
      *
      * 역변환 pivot 은 element 의 편집 프리뷰·committed 본체·핸들 렌더가 공유하는 transform pivot
-     * 과 동일해야 핸들 마커·본체·hit 판정이 정합합니다. 도형·이미지 공히 가시 crop-window 중심
-     * (`bounds.center`)을 pivot 으로 쓰며, 무-crop 이면 bounds 가 곧 full-source frame 입니다.
+     * 과 동일해야 핸들 마커·본체·hit 판정이 정합합니다. 도형·이미지 공히 crop rect 중심
+     * (`bounds.center`)을 pivot 으로 쓰며, 무-crop 이면 crop rect 가 곧 source rect 입니다.
      *
      * @param element 역변환 기준 element.
      * @param point 역변환할 점 (Page-local EMU, 화면 공간).
@@ -117,19 +127,19 @@ interface ElementRebuilder<E : PageElement> {
     fun inverseTransformPoint(element: E, point: PointEMU): PointEMU
 
     /**
-     * 현재 crop 분율을 반환합니다 — crop 편집 산식(F 역산 · dirty-guard)의 base 입력.
+     * 현재 crop 분율을 반환합니다 — crop 편집 산식(source 배치 · dirty-guard)의 base 입력.
      *
      * crop 은 이미지 전용 시각 속성이므로 이미지 rebuilder 만 실제 값(`style.crop`)을 반환하고,
      * crop 을 지원하지 않는 element(도형 등)는 null(무-crop)을 반환합니다. `E : PageElement` 는
      * `style` 속성을 갖지 않으므로 controller 가 generic 하게 접근할 수 없어 본 전략이 위임받습니다.
      *
      * @param element crop 분율 조회 대상 element.
-     * @return image-local 정규화 crop 분율. crop 미설정/미지원이면 null.
+     * @return crop 평행사변형(source 분율). crop 미설정/미지원이면 null.
      */
     fun currentCrop(element: E): ImageCrop?
 
     /**
-     * crop 편집 rebuild — 새 crop window [newBounds] + 새 crop 분율 [newCrop] 로 committed-form
+     * crop 편집 rebuild — 새 crop rect [newBounds] + 새 crop 분율 [newCrop] 로 committed-form
      * element 를 재구성합니다 (crop 편집은 `bounds` 를 crop rect 로, `style.crop` 을 소스 분율로
      * 동시 재산출하므로 move/resize/rotate 재구성과 분리된 별도 경로입니다).
      *
@@ -138,8 +148,8 @@ interface ElementRebuilder<E : PageElement> {
      * 실패시킵니다.
      *
      * @param base crop 세션 grab 시점 스냅샷 (crop 편집 외 필드 보존의 기준).
-     * @param newBounds 새 crop window (page-local EMU) — committed-form 의 새 bounds.
-     * @param newCrop 새 crop 분율 (정규화/fold 완료). null = 무-crop.
+     * @param newBounds 새 crop rect (page-local EMU) — committed-form 의 새 bounds.
+     * @param newCrop 새 crop 평행사변형 (항등 접기 완료 — [ImageCropGeometry.cropFor]). null = 무-crop.
      * @return crop 이 반영된 committed-form 새 element ([base] 의 crop 외 필드 전부 보존).
      */
     fun rebuildCropped(base: E, newBounds: RectEMU, newCrop: ImageCrop?): E

@@ -70,6 +70,20 @@ class ElementHandleMetricsTest {
     }
 
     /**
+     * crop 변 중점 막대 길이는 마크 뒤 원의 지름(14 dp × 2 = 28 dp)이고 꼭짓점 팔(16 dp)과 별개다. 배율 2 에서 해상하면
+     * content px 로 28 / 2 = 14 · 16 / 2 = 8(수기 산출).
+     */
+    @Test
+    fun `crop edge mark spans the backdrop diameter and resolves separately from corner arms`() {
+        assertThat(ElementHandleMetrics.CROP_EDGE_MARK_LENGTH_DP).isEqualTo(28f)
+
+        val chrome = elementCropChrome(density = Density(1f), scale = 2f)
+
+        assertThat(chrome.edgeMarkLengthPx).isEqualTo(14f)
+        assertThat(chrome.markLengthPx).isEqualTo(8f)
+    }
+
+    /**
      * 반지름·테두리 두께는 `dp / scale` 로 역보정되므로, 해상된 content px 에 같은 [scale] 을 다시
      * 곱하면 원래 dp 값(density 1 이므로 dp == px)으로 돌아온다 — 배율이 몇이든 화면에서는 항상
      * 같은 dp 크기로 보인다는 항등식.

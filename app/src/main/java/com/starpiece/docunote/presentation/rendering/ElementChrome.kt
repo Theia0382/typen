@@ -22,14 +22,18 @@ data class ResolvedHandleChrome(
 )
 
 /**
- * crop 미리보기 외곽선·모서리 마크의, 표시 시점 배율 역보정이 끝난 규격 — 전부 content px.
+ * crop 미리보기 외곽선·crop 마크의, 표시 시점 배율 역보정이 끝난 규격 — 전부 content px.
  *
- * @property outlineStrokeWidthPx crop 영역 외곽선 두께.
- * @property markLengthPx 모서리 L자 마크 길이.
- * @property markThicknessPx 모서리 L자 마크 두께.
+ * @property outlineStrokeWidthPx crop rect 외곽선 두께.
+ * @property markLengthPx crop 꼭짓점 L 자 마크의 팔 길이.
+ * @property edgeMarkLengthPx crop 변 중점 막대 길이.
+ * @property markThicknessPx crop 마크 두께.
+ * @property markBackdropRadiusPx crop 마크 뒤에 까는 흰 반투명 원의 반지름 — 어두운 이미지 · dim 위에서도 마크가 보이게.
  */
 data class ResolvedCropChrome(
     val outlineStrokeWidthPx: Float,
     val markLengthPx: Float,
-    val markThicknessPx: Float
+    val edgeMarkLengthPx: Float,
+    val markThicknessPx: Float,
+    val markBackdropRadiusPx: Float
 )

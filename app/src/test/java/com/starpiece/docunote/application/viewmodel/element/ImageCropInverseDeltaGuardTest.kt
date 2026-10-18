@@ -46,8 +46,8 @@ import com.starpiece.docunote.testImage
  *
  * 2. **controller.crop 두 점 시그니처 de-scale/de-rotate 가드** — `AC3` / `AC4`. 두 점 시그니처
  *    `crop(handle, grab, cur)` 가 내부에서 두 점을 각각 역변환·차분해 `adjustCropRect` 에
- *    de-scale/de-rotate 된 로컬 delta 를 넘기는지, 결과 crop window(`bounds`)로 검증한다. crop 내부가
- *    raw 화면 delta `cur−grab` 를 그대로 넘기면 `S⁻¹R⁻¹` 미적용이라 crop window 가 과/오이동해 RED,
+ *    de-scale/de-rotate 된 로컬 delta 를 넘기는지, 결과 crop rect(`bounds`)로 검증한다. crop 내부가
+ *    raw 화면 delta `cur−grab` 를 그대로 넘기면 `S⁻¹R⁻¹` 미적용이라 crop rect 가 과/오이동해 RED,
  *    두 점 각각 `inverseTransformPoint` 차분이면 GREEN — 동일 가드로 raw→inverse 전환을 관측한다.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -113,13 +113,13 @@ class ImageCropInverseDeltaGuardTest : BaseTest() {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // AC3 — resize(scale2) 후 crop: controller.crop 이 S⁻¹ de-scale 된 로컬 delta 로 crop window 조정
+    // AC3 — resize(scale2) 후 crop: controller.crop 이 S⁻¹ de-scale 된 로컬 delta 로 crop rect 조정
     //   raw delta(200,100)  → newRect 우/하 (800,700) 2배 과이동 → RED
     //   S⁻¹ 차분(100,50)     → newRect 우/하 (700,650)          → GREEN
     // ─────────────────────────────────────────────────────────────────────────
 
     @Test
-    fun `AC3 — resize(scale2) 후 crop 은 S 역 de-scale 된 로컬 delta 로 crop window 를 조정`() = runTest {
+    fun `AC3 — resize(scale2) 후 crop 은 S 역 de-scale 된 로컬 delta 로 crop rect 를 조정`() = runTest {
         val image = croppedScaled(scale = 2f)
         documentFlow.value = documentWithOverlays(listOf(image))
         val controller = newController(backgroundScope)
@@ -130,20 +130,20 @@ class ImageCropInverseDeltaGuardTest : BaseTest() {
         // 화면 두 점 grab(700,700) cur(900,800), Δscreen=(200,100). CROP_BOTTOM_RIGHT.
         controller.crop(HandlePosition.CROP_BOTTOM_RIGHT, PointEMU(700, 700), PointEMU(900, 800))
 
-        // base crop window 우/하 경계 = (600,600). 목표 로컬 delta S⁻¹Δ=(100,50) → (700,650).
+        // base crop rect 우/하 경계 = (600,600). 목표 로컬 delta S⁻¹Δ=(100,50) → (700,650).
         val bounds = controller.selectedElement.value!!.bounds
         assertEquals("de-scale right (600 + S⁻¹Δx=100)", 700.0, bounds.right.toDouble(), 2.0)
         assertEquals("de-scale bottom (600 + S⁻¹Δy=50)", 650.0, bounds.bottom.toDouble(), 2.0)
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // AC4 — rotate(90°) 후 crop: controller.crop 이 R⁻¹ de-rotate 된 로컬 delta 로 crop window 조정
+    // AC4 — rotate(90°) 후 crop: controller.crop 이 R⁻¹ de-rotate 된 로컬 delta 로 crop rect 조정
     //   raw delta(200,100)   → newRect 우/하 (800,700) 회전 미역보정 → RED
     //   R⁻¹ 차분(100,-200)    → newRect 우/하 (700,400)             → GREEN
     // ─────────────────────────────────────────────────────────────────────────
 
     @Test
-    fun `AC4 — rotate(90°) 후 crop 은 R 역 de-rotate 된 로컬 delta 로 crop window 를 조정`() = runTest {
+    fun `AC4 — rotate(90°) 후 crop 은 R 역 de-rotate 된 로컬 delta 로 crop rect 를 조정`() = runTest {
         val image = croppedRotated(rotationDeg = 90f)
         documentFlow.value = documentWithOverlays(listOf(image))
         val controller = newController(backgroundScope)
@@ -153,7 +153,7 @@ class ImageCropInverseDeltaGuardTest : BaseTest() {
 
         controller.crop(HandlePosition.CROP_BOTTOM_RIGHT, PointEMU(700, 700), PointEMU(900, 800))
 
-        // base crop window 우/하 경계 = (600,600). 목표 로컬 delta R⁻¹Δ=(100,-200) → (700,400).
+        // base crop rect 우/하 경계 = (600,600). 목표 로컬 delta R⁻¹Δ=(100,-200) → (700,400).
         val bounds = controller.selectedElement.value!!.bounds
         assertEquals("de-rotate right (600 + R⁻¹Δx=100)", 700.0, bounds.right.toDouble(), 2.0)
         assertEquals("de-rotate bottom (600 + R⁻¹Δy=-200)", 400.0, bounds.bottom.toDouble(), 2.0)
@@ -181,11 +181,11 @@ class ImageCropInverseDeltaGuardTest : BaseTest() {
 
     // ─────────────────────────────────────────────────────────────────────────
     // AC34 — resize(scale2) 후 rotate(90°) 후 crop: controller.crop 이 S⁻¹R⁻¹ 로컬 delta 로 조정
-    //   base crop window 우/하 = (600,600). S⁻¹R⁻¹Δ=(50,−100) → newRect 우/하 (650,500).
+    //   base crop rect 우/하 = (600,600). S⁻¹R⁻¹Δ=(50,−100) → newRect 우/하 (650,500).
     // ─────────────────────────────────────────────────────────────────────────
 
     @Test
-    fun `AC34 — scale2+회전(90°) 후 crop 은 S 역·R 역 동시 적용된 로컬 delta 로 crop window 를 조정`() = runTest {
+    fun `AC34 — scale2+회전(90°) 후 crop 은 S 역·R 역 동시 적용된 로컬 delta 로 crop rect 를 조정`() = runTest {
         val image = croppedScaledRotated(scale = 2f, rotationDeg = 90f)
         documentFlow.value = documentWithOverlays(listOf(image))
         val controller = newController(backgroundScope)
@@ -203,7 +203,7 @@ class ImageCropInverseDeltaGuardTest : BaseTest() {
     // ─────────────────────────────────────────────────────────────────────────
     // Fixtures — off-center crop 이라 pivot 규약(F/bounds)에 따라 절대 역변환값은 다르나,
     //   두 점 차분은 pivot 무관 동일(§4.3). bounds=(200,200,600,600), crop=(0.2,0.2,0.6,0.6)
-    //   → full-source frame F=(0,0,1000,1000).
+    //   → source rect F=(0,0,1000,1000).
     // ─────────────────────────────────────────────────────────────────────────
 
     private fun croppedScaled(scale: Float): ImageElement = testImage(

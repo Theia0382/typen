@@ -711,7 +711,10 @@ fun EditorInputLayer(
                             hitTarget = hitTarget,
                             touchSlop = touchSlop,
                             tapCount = tapCount,
-                            placementActive = placementActive
+                            placementActive = placementActive,
+                            // 자르기 세션 — 자르는 이미지의 long-press 가 메뉴 대신 의도 미확정 대기를 잇는다(down 시점 1회 baking).
+                            cropSessionActive =
+                                elementControllers?.imageController?.mode?.value == ElementTransformMode.CROPPING
                         )
 
                         // ── (4) 진입 라우팅 — 엔진의 진입 전이가 이 down 의 경로를 정한다 ─────────────
@@ -4208,9 +4211,12 @@ internal fun rotationSnapActive(snapEnabled: Boolean, modifiers: PointerKeyboard
  *   각 rebuilder(ImageElementRebuilder / ShapeElementRebuilder)가 소유한다.
  * - **rotate** (rotation handle) — grab 이후 sweep(grab 지점과 현재 포인터가 grab 시점 회전 중심에서 이루는 각도 차)을
  *   [rotationSnap] 과 함께 넘긴다. 결과 회전은 controller 가 grab 시점 element 에서 다시 계산한다(스냅 · 정규화 포함).
+ *   자르기 모드(CROPPING)면 controller 가 crop rect 를 돌리고 이미지 내용은 화면에 고정한다 — 이 분기는 mode 를
+ *   보지 않고 같은 진입점을 부른다.
  *
- * CROPPING 중 본체 drag(`grabbedHandle == null`)는 move 분기 앞에서 no-op 로 봉쇄한다 — move 로
- * 새면 mode 가 CROPPING→MOVING 으로 뒤집혀 crop 세션이 오염되기 때문이다.
+ * CROPPING 중 본체 drag(`grabbedHandle == null` — crop rect 안 grab)는 move 분기 앞에서 crop rect 이동
+ * ([ElementTransformController.translateCrop])으로 보낸다 — move 로 새면 mode 가 CROPPING→MOVING 으로 뒤집혀 crop
+ * 세션이 오염되므로 move 분기에 닿지 않게 한다. crop rect 이동은 페이지 전환(재귀속)을 부르지 않는다.
  *
  * 포인터가 문서 주축 범위 밖이어도 연속 좌표를 산식에 넘긴다 — 페이지 변의 벽은 산식이 적용해 닿은 축만
  * 멈추고 다른 축은 손가락을 따른다(교차축 벽과 같은 규칙). 변환 결과가 null(빈 pages)이면 조기 종료한다.
@@ -4260,7 +4266,16 @@ internal fun executeElementDrag(
                 val sweepDeg = Math.toDegrees(curAngle - grabAngle)
                 val rotation = controller.rotate(sweepDeg, rotationSnap)
                 if (BuildConfig.DEBUG) {
-                    AndroidLogger.debug(TAG, "ElementRotate sweep=$sweepDeg snap=$rotationSnap rotation=$rotation")
+                    if (controller.mode.value == ElementTransformMode.CROPPING) {
+                        val bounds = controller.selectedElement.value?.bounds
+                        AndroidLogger.debug(
+                            TAG,
+                            "CropRectRotate sweep=$sweepDeg snap=$rotationSnap rotation=$rotation " +
+                                "cropW=${bounds?.width} cropH=${bounds?.height}"
+                        )
+                    } else {
+                        AndroidLogger.debug(TAG, "ElementRotate sweep=$sweepDeg snap=$rotationSnap rotation=$rotation")
+                    }
                 }
             }
             session.previousHit = curHit
@@ -4283,11 +4298,13 @@ internal fun executeElementDrag(
             session.previousHit = curHit
         }
         controller.mode.value == ElementTransformMode.CROPPING -> {
-            // CROPPING 중 본체 drag(grabbedHandle == null) 봉쇄 — move 분기 앞 no-op. 봉쇄가 없으면
-            // resolveHit 이 선택 element 의 본체 down 을 grabbedHandle=null Element hit 으로 산출하므로
-            // controller.move() 가 mode 를 CROPPING→MOVING 으로 뒤집어 (a) finishTransform CROPPING
-            // defer 무력화(의도치 않은 이동 커밋), (b) cross-page 재귀속('crop always same-page' 파손),
-            // (c) 프리뷰 게이트(cropPreviewActive = mode.isCropping) mid-gesture false 전환을 유발한다.
+            // CROPPING 중 본체 drag(grabbedHandle == null — crop rect 안 grab) = crop rect 이동. move 분기 앞에
+            // 둔다 — move 로 새면 mode 가 CROPPING→MOVING 으로 뒤집혀 (a) finishTransform CROPPING defer 무력화
+            // (의도치 않은 이동 커밋), (b) cross-page 재귀속('crop always same-page' 파손), (c) 프리뷰 게이트
+            // (cropPreviewActive = mode.isCropping) mid-gesture false 전환이 생긴다. 두 hit 점(grab·cur)을 그대로
+            // 넘기고 선형 역변환은 controller 가 한다(crop 마크와 같음).
+            controller.translateCrop(grabHit, curHit)
+            session.previousHit = curHit
         }
         else -> {
             // 이동 — frame-증분 (직전 hit 대비, additive 누적).

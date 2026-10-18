@@ -224,7 +224,7 @@ class ElementInkPlacementGuardTest : BaseTest() {
      * 테두리 벽에서 멈춰 창 right = 7,560,000 − 22,225 = 7,537,775.
      */
     @Test
-    fun `G10-6 widening a bordered crop window stops the border at the wall`() = runTest {
+    fun `G10-6 widening a bordered crop rect stops the border at the wall`() = runTest {
         val image = testImage(
             id = ElementId.generate(),
             bounds = RectEMU(6_000_000L, 1_000_000L, 7_000_000L, 2_000_000L),

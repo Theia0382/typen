@@ -406,7 +406,7 @@ class LocalLibraryRepository(
  // 1. .dnote 본문 열기 + manifest.displayName 갱신본 조립 — 아직 아무것도 쓰지 않았으므로 취소 가능.
  // 표시명 인자 없는 API 사용. metadata 사전 갱신 후 documentRepository.saveDocument 위임.
  // DocumentMetadata 는 data class 이므로 copy() 안전, Document 는 class 이므로 신규 인스턴스.
- // 단발 연산으로 연다 — 원본을 메모리에 올리지 않고, 다시 쓰기가 옛 항목 바이트를 그대로 옮긴다(3.0). 열린 편집
+ // 단발 연산으로 연다 — 원본을 메모리에 올리지 않고, 다시 쓰기가 옛 항목 바이트를 그대로 옮긴다(3.x 판). 열린 편집
  // 세션은 재결선하지 않는다 — 그 세션은 옛 파일의 열린 핸들로 계속 읽고 다음 저장에서 새 이름을 쓴다(ADR-0223).
  val opened = try {
  documentRepository.openForOperation(item.sourceUri)
@@ -956,13 +956,13 @@ class LocalLibraryRepository(
  * 공간 부족 · 입출력 예외로 분류, 도중 취소 관측
  * 3. ZIP 검사 게이트([DnoteImportInspector]) — 두 ZIP 해석(로컬 헤더 · 중앙 디렉터리)을 실제로 풀어 대조, 선언 크기 정직성,
  * 같은 이름 · 두 ZIP 구현의 판정이 갈리는 이름, 기술 상한(앱이 메모리에 올릴 수 없는 크기)
- * 4. 열기 — `documentRepository.openForOperation(tmpFile.absolutePath)`(단발 연산). manifest 유효성 · 판(2.x · 3.0) · 구조 ·
+ * 4. 열기 — `documentRepository.openForOperation(tmpFile.absolutePath)`(단발 연산). manifest 유효성 · 판(2.x · 3.x) · 구조 ·
  * 관계 불변식을 여기서 검사한다
- * 5. 본문 선검증 — 열린 문서의 전 원본을 읽어 manifest 체크섬과 대조(3.0 은 열기가 본문 항목을 읽지 않는다 — 읽은 원본은
+ * 5. 본문 선검증 — 열린 문서의 전 원본을 읽어 manifest 체크섬과 대조(3.x 판은 열기가 본문 항목을 읽지 않는다 — 읽은 원본은
  * 남지 않는다). 실패는 원인대로 문서 예외로 바꾼다([importBodyFailure])
  * 6. [저장소 잠금] 첫 로드 보장 · 취소 확인
- * 7. 새 UUID 발급 + 표시명 결정 + 열린 문서를 `documentRepository.saveDocument` 로 `baseDir/{newId}.dnote` 에 3.0 으로 다시
- * 써서 등재 — 판과 무관하다(2.x 는 이때 3.0 으로 바뀐다). 원본은 스테이징 컨테이너에서 옮겨 쓴다. manifest 표시명은 항목
+ * 7. 새 UUID 발급 + 표시명 결정 + 열린 문서를 `documentRepository.saveDocument` 로 `baseDir/{newId}.dnote` 에 현행 형식으로 다시
+ * 써서 등재 — 판과 무관하다(옛 판 문서는 이때 현행 형식으로 바뀐다). 원본은 스테이징 컨테이너에서 옮겨 쓴다. manifest 표시명은 항목
  * 표시명이다
  * 8. 항목 발급(생성 · 수정 시각 = 지금, 크기 측정) + 목록 · 인덱스 반영
  * 9. 백그라운드 썸네일 생성 시작 — 4 에서 연 문서(표시명 반영)와 그 저장소의 보유 하나를 넘긴다(생성이 끝날 때 놓는다, 실패는
@@ -1035,7 +1035,7 @@ class LocalLibraryRepository(
  ?: nextDefaultDisplayName()
  val newId = UUID.randomUUID().toString()
  val sourceUri = fileManager.getAbsolutePath(fileManager.generateLibraryFileName(newId))
- // 판과 무관하게 열린 문서를 3.0 으로 다시 써서 등재한다 — manifest 표시명 = 항목 표시명
+ // 판과 무관하게 열린 문서를 현행 형식으로 다시 써서 등재한다 — manifest 표시명 = 항목 표시명
  documentRepository.saveDocument(opened.document.withDisplayName(name), opened.bodies, sourceUri)
 
  val now = System.currentTimeMillis()

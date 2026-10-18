@@ -34,11 +34,22 @@ internal object ElementHandleMetrics {
     /** crop 미리보기 외곽선 두께(dp). */
     const val CROP_OUTLINE_STROKE_WIDTH_DP: Float = 1.5f
 
-    /** crop 모서리 L자 마크 길이(dp). */
+    /** crop 꼭짓점 L 자 마크의 팔 길이(dp). 변 중점 막대 길이는 [CROP_EDGE_MARK_LENGTH_DP]. */
     const val CROP_MARK_LENGTH_DP: Float = 16f
 
     /** crop 모서리 L자 마크 두께(dp). */
     const val CROP_MARK_THICKNESS_DP: Float = 3f
+
+    /**
+     * crop 마크 뒤 흰 반투명 원의 반지름(dp) — 꼭짓점 L 자(팔 길이 [CROP_MARK_LENGTH_DP])를 덮는 크기.
+     */
+    const val CROP_MARK_BACKDROP_RADIUS_DP: Float = 14f
+
+    /**
+     * crop 변 중점 막대 길이(dp) — 마크 뒤 원의 지름([CROP_MARK_BACKDROP_RADIUS_DP] 의 두 배). 막대가 원을 가로질러 변 방향이
+     * 원 밖까지 읽힌다. 원 반지름에서 파생하므로 원 크기를 바꾸면 함께 움직인다.
+     */
+    const val CROP_EDGE_MARK_LENGTH_DP: Float = 2f * CROP_MARK_BACKDROP_RADIUS_DP
 
     /**
      * 핸들 hit 판정 반경(dp) — 시각 크기와 별개로 넉넉한 터치 타깃을 보장한다.
@@ -135,7 +146,7 @@ internal fun elementHandleChrome(density: Density, scale: Float, dpi: Float): Re
  * crop 미리보기 외곽선·모서리 마크의 화면 dp 규격을 표시 시점 [scale] 로 역보정해
  * [ResolvedCropChrome] 으로 해상한다.
  *
- * crop chrome 3값은 전부 그려지는 길이(px)이고 좌표가 아니므로 `dpi` 가 필요 없다.
+ * crop chrome 값은 전부 그려지는 길이(px)이고 좌표가 아니므로 `dpi` 가 필요 없다.
  *
  * @param density 호출부(Composable draw scope)의 화면 밀도.
  * @param scale 표시 시점 viewport 배율(> 0).
@@ -145,5 +156,7 @@ internal fun elementCropChrome(density: Density, scale: Float): ResolvedCropChro
     ResolvedCropChrome(
         outlineStrokeWidthPx = density.contentPx(ElementHandleMetrics.CROP_OUTLINE_STROKE_WIDTH_DP, scale),
         markLengthPx = density.contentPx(ElementHandleMetrics.CROP_MARK_LENGTH_DP, scale),
-        markThicknessPx = density.contentPx(ElementHandleMetrics.CROP_MARK_THICKNESS_DP, scale)
+        edgeMarkLengthPx = density.contentPx(ElementHandleMetrics.CROP_EDGE_MARK_LENGTH_DP, scale),
+        markThicknessPx = density.contentPx(ElementHandleMetrics.CROP_MARK_THICKNESS_DP, scale),
+        markBackdropRadiusPx = density.contentPx(ElementHandleMetrics.CROP_MARK_BACKDROP_RADIUS_DP, scale)
     )

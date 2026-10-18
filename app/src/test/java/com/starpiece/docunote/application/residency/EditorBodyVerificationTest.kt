@@ -40,7 +40,7 @@ import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 
 /**
- * 편집 화면 진입의 원본 검증: 3.0 문서를 열면 설치 전에 모든 원본 항목을 읽어 검증하되 메모리에 남기지 않고, 본문 항목
+ * 편집 화면 진입의 원본 검증: 3.x 판 문서를 열면 설치 전에 모든 원본 항목을 읽어 검증하되 메모리에 남기지 않고, 본문 항목
  * 하나라도 손상이면 열기가 실패하며 연 문서가 닫힌다(열린 컨테이너 핸들을 남기지 않는다).
  */
 class EditorBodyVerificationTest {

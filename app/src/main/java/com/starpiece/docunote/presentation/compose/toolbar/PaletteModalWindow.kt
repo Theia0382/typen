@@ -64,6 +64,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.starpiece.docunote.BuildConfig
+import com.starpiece.docunote.presentation.compose.theme.DimLevel
+import com.starpiece.docunote.presentation.compose.theme.dimColor
 import com.starpiece.docunote.presentation.compose.util.EditableFocusClaimHold
 import com.starpiece.docunote.presentation.compose.util.isSystemPointerCancel
 import com.starpiece.docunote.presentation.logging.AndroidLogger
@@ -344,7 +346,7 @@ internal fun PaletteModalWindow(
                                 // 나오기 전 draw 는 투명하고, 나온 draw 에 dim 과 카드가 함께 그려진다.
                                 .then(
                                     if (anchorInContent != null) {
-                                        Modifier.background(MaterialTheme.colorScheme.scrim.copy(alpha = PaletteModalScrimAlpha))
+                                        Modifier.background(dimColor(DimLevel.LIGHT))
                                     } else {
                                         Modifier
                                     }
@@ -492,9 +494,6 @@ private fun logPaletteModalDismiss(reason: String) {
         AndroidLogger.debug("PaletteModal", "dismiss reason=$reason")
     }
 }
-
-/** scrim 알파 — 뒤 문서가 비쳐 보이는 가벼운 dim(흰 바탕 화소 255 → 204). */
-internal const val PaletteModalScrimAlpha = 0.2f
 
 /** 카드 세로 안쪽 여백 — `DropdownMenuVerticalPadding` 과 같은 값. */
 private val PaletteModalCardVerticalPadding = 8.dp

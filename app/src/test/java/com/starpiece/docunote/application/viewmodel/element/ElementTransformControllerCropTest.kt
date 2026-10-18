@@ -59,7 +59,7 @@ import com.starpiece.docunote.testImage
  * - **cancelCrop 오호출 방어**: 비-CROPPING / IDLE stray 호출 → no-op (mode 전복 없음).
  * - **owner-null no-op**: commitCrop 시 owner 미식별 → dispatch 0.
  * - **필드 보존 (R1)**: crop 결과가 id / zOrder / referenceKey / mimeType / transform 보존.
- * - **findHandleAt mode 분기 (R2)**: CROPPING → CROP_\* only, SELECTED → resize.
+ * - **findHandleAt mode 분기 (R2)**: CROPPING → CROP_\* + 회전, SELECTED → resize.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ElementTransformControllerCropTest : BaseTest() {
@@ -116,6 +116,111 @@ class ElementTransformControllerCropTest : BaseTest() {
         controller.enterCropMode()
 
         assertEquals(ElementTransformMode.IDLE, controller.mode.value)
+    }
+
+    /**
+     * 자르기 중 다시 들어가기(메뉴 "자르기" 등)는 무동작이다 — 진입 시점이 재진입 시점으로 덮이면 재진입 뒤 더 바꾸지 않고
+     * 끝낸 세션이 커밋되지 않는다(화면과 문서가 갈라짐).
+     */
+    @Test
+    fun `enterCropMode — 자르기 중 재진입은 무동작이라 바꾼 crop 이 세션 커밋된다`() = runTest {
+        val image = imageElement()
+        documentFlow.value = documentWithOverlays(listOf(image))
+        val controller = newController(backgroundScope)
+        controller.select(image.id)
+        controller.enterCropMode()
+        controller.beginTransform()
+        controller.crop(HandlePosition.CROP_BOTTOM_RIGHT, PointEMU(0L, 0L), PointEMU(-100_000L, -100_000L))
+        controller.finishTransform()
+        val adjusted = controller.selectedElement.value!!
+
+        controller.enterCropMode()
+        controller.commitCrop()
+
+        verify(exactly = 1) { editorViewModel.dispatch(EditorCommand.ReplaceOverlay(pageId, adjusted)) }
+    }
+
+    @Test
+    fun `enterCropMode — 자르기 중 재진입 뒤 세션 취소는 처음 진입 시점으로 원복한다`() = runTest {
+        val image = imageElement()
+        documentFlow.value = documentWithOverlays(listOf(image))
+        val controller = newController(backgroundScope)
+        controller.select(image.id)
+        controller.enterCropMode()
+        controller.beginTransform()
+        controller.crop(HandlePosition.CROP_BOTTOM_RIGHT, PointEMU(0L, 0L), PointEMU(-100_000L, -100_000L))
+        controller.finishTransform()
+
+        controller.enterCropMode()
+        controller.cancelCrop()
+
+        assertSame(image, controller.selectedElement.value)
+    }
+
+    /** 대조 leg — 재진입 없이 같은 조작을 끝내면 커밋 1회다. */
+    @Test
+    fun `enterCropMode — 재진입 없이 같은 조작을 끝내면 커밋 1회`() = runTest {
+        val image = imageElement()
+        documentFlow.value = documentWithOverlays(listOf(image))
+        val controller = newController(backgroundScope)
+        controller.select(image.id)
+        controller.enterCropMode()
+        controller.beginTransform()
+        controller.crop(HandlePosition.CROP_BOTTOM_RIGHT, PointEMU(0L, 0L), PointEMU(-100_000L, -100_000L))
+        controller.finishTransform()
+
+        controller.commitCrop()
+
+        verify(exactly = 1) { editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>()) }
+    }
+
+    // ========================================
+    // 기운 crop 이미지의 핸들 판정 — 변 중점 없음
+    //
+    // 리터럴: bounds (0,0)-(4_000_000,3_000_000), hit 반경 137_160, 회전 오프셋 228_600. TOP_CENTER 자리 (2_000_000, 0) 는
+    // 꼭짓점과 2_000_000, 회전 핸들 (2_000_000, −228_600) 과 228_600 떨어져 어느 핸들 반경에도 들지 않는다(변 중점이 없으면).
+    // ========================================
+
+    private fun selectedImageWithCrop(crop: ImageCrop?, scope: kotlinx.coroutines.CoroutineScope): ElementTransformController<ImageElement> {
+        val image = testImage(
+            id = ElementId.generate(),
+            bounds = RectEMU(0L, 0L, 4_000_000L, 3_000_000L),
+            zOrder = 0,
+            media = testMedia("media/img-handle-set.png"),
+            mimeType = "image/png",
+            transform = ElementTransform.IDENTITY,
+            style = ImageStyle(crop = crop)
+        )
+        documentFlow.value = documentWithOverlays(listOf(image))
+        val controller = newController(scope)
+        controller.select(image.id)
+        return controller
+    }
+
+    @Test
+    fun `findHandleAt — 기운 crop 이미지는 변 중점 자리에서 핸들을 잡지 않고 꼭짓점은 잡는다`() = runTest {
+        val controller = selectedImageWithCrop(
+            ImageCrop(0.2f, 0.1f, 0.7f, 0.8f, topRightDy = 0.15f, bottomLeftDx = -0.1f), backgroundScope
+        )
+
+        assertNull(controller.findHandleAt(PointEMU(2_000_000L, 0L), hitRadiusEmu = 137_160, rotationHandleOffsetEmu = 228_600L))
+        assertEquals(
+            HandlePosition.TOP_LEFT,
+            controller.findHandleAt(PointEMU(0L, 0L), hitRadiusEmu = 137_160, rotationHandleOffsetEmu = 228_600L)
+        )
+    }
+
+    /** 대조 leg — 축 정렬 crop · crop 없음 이미지는 변 중점 자리에서 TOP_CENTER 를 잡는다. */
+    @Test
+    fun `findHandleAt — 축 정렬 crop 이나 crop 없는 이미지는 변 중점을 잡는다`() = runTest {
+        for (crop in listOf(ImageCrop(0.25f, 0.25f, 0.75f, 0.75f), null)) {
+            val controller = selectedImageWithCrop(crop, backgroundScope)
+
+            assertEquals(
+                HandlePosition.TOP_CENTER,
+                controller.findHandleAt(PointEMU(2_000_000L, 0L), hitRadiusEmu = 137_160, rotationHandleOffsetEmu = 228_600L)
+            )
+        }
     }
 
     // ========================================
@@ -198,8 +303,8 @@ class ElementTransformControllerCropTest : BaseTest() {
         controller.select(image.id)
         controller.enterCropMode()
 
-        // 이미 full-frame 인 crop 을 BOTTOM_RIGHT 로 바깥으로 drag → frame clamp 로 newRect=full,
-        // normalizeAndFold 가 (0,0,1,1)→null fold → rebuildCropped 가 bounds==base·crop==null 인
+        // 이미 source 전체인 crop 을 BOTTOM_RIGHT 로 바깥으로 drag → source 끝에서 멈춰 newRect=전체,
+        // cropFor 가 항등을 null 로 접어 → rebuildCropped 가 bounds==base·crop==null 인
         // '새 인스턴스'(값 동일, 참조 상이) 를 산출한다.
         controller.beginTransform()
         controller.crop(HandlePosition.CROP_BOTTOM_RIGHT, PointEMU(0L, 0L), PointEMU(100_000L, 100_000L))
@@ -347,10 +452,10 @@ class ElementTransformControllerCropTest : BaseTest() {
         assertEquals("media/img-abc.png", ephemeral.body.raw)
         assertSame(image.body, ephemeral.body)
         assertEquals("image/png", ephemeral.mimeType)
-        // transform 선형부(rotation·scale) 보존 — δ baking 은 pivot(가시 crop-window 중심=bounds.center)
+        // transform 선형부(rotation·scale) 보존 — δ baking 은 pivot(crop rect 중심=bounds.center)
         // 이동분을 offset 에만 흡수하므로 선형부는 불변이어야 한다. 본 R1 가드는 crop 이 transform 선형부를
         // 떨구지 않음을 봉인한다(δ 값 정확성 자체는 세 제약 crop 가드가 담당). offset 은 δ baking 으로
-        // base 와 달라진다(비-항등 M·crop 창 중심 이동 → δ≠0).
+        // base 와 달라진다(비-항등 M·crop rect 중심 이동 → δ≠0).
         assertEquals(
             transform.copy(offsetX = 0L, offsetY = 0L),
             ephemeral.transform.copy(offsetX = 0L, offsetY = 0L)
@@ -370,7 +475,7 @@ class ElementTransformControllerCropTest : BaseTest() {
     // ========================================
 
     @Test
-    fun `findHandleAt — CROPPING 은 CROP_ 핸들만 반환 (resize 핸들 미노출, R2)`() = runTest {
+    fun `findHandleAt — CROPPING 은 CROP_ 핸들과 회전 핸들을 반환 (resize 핸들 미노출, R2)`() = runTest {
         val image = imageElement()
         documentFlow.value = documentWithOverlays(listOf(image))
         val controller = newController(backgroundScope)
@@ -382,9 +487,13 @@ class ElementTransformControllerCropTest : BaseTest() {
             HandlePosition.CROP_BOTTOM_RIGHT,
             controller.findHandleAt(PointEMU(1_000_000L, 1_000_000L), hitRadiusEmu = 137_160, rotationHandleOffsetEmu = 228_600L)
         )
-        // 회전 핸들 좌표(bounds 상단 위, 손계산 리터럴) — crop 맵에 rotation 없음 → null.
+        // 회전 핸들 좌표(crop rect 상단 중앙 위 오프셋, 손계산 리터럴) — 자르기 모드에서도 회전 핸들이 잡힌다.
+        // (판정 집합에서 회전 핸들을 빼면 이 좌표는 null 이 된다.)
         val rotationY = -228_600L
-        assertNull(controller.findHandleAt(PointEMU(500_000L, rotationY), hitRadiusEmu = 137_160, rotationHandleOffsetEmu = 228_600L))
+        assertEquals(
+            HandlePosition.ROTATION,
+            controller.findHandleAt(PointEMU(500_000L, rotationY), hitRadiusEmu = 137_160, rotationHandleOffsetEmu = 228_600L)
+        )
     }
 
     @Test
@@ -402,13 +511,13 @@ class ElementTransformControllerCropTest : BaseTest() {
     }
 
     // ========================================
-    // findHandleAt pivot 강결합 — CROPPING·SELECTED 모두 bounds 중심 (가시 crop-window 중심, uniform)
+    // findHandleAt pivot 강결합 — CROPPING·SELECTED 모두 bounds 중심 (crop rect 중심, uniform)
     // ========================================
 
     @Test
     fun `findHandleAt — CROPPING crop 핸들 hit 은 bounds 중심 pivot 으로 판정 (마커==hit 정합)`() = runTest {
         // 비-항등(scale 2배) + off-center crop 이미지 [croppedScaledImage].
-        // bounds (0,0)-(200000,200000) = crop window, crop (0,0,0.2,0.2) → F=(0,0,1000000,1000000).
+        // bounds (0,0)-(200000,200000) = crop rect, crop (0,0,0.2,0.2) → F=(0,0,1000000,1000000).
         // bounds 중심 (100000,100000) ≠ F 중심 (500000,500000) — 두 pivot 이 상이해야 분기 판별 가능.
         // CROP_BOTTOM_RIGHT local corner = (200000,200000). bounds 중심·scale2 역변환이 corner 에 정확히
         // 사상하는 화면점: (point-100000)/2 + 100000 = 200000 → point = 300000.
@@ -431,7 +540,7 @@ class ElementTransformControllerCropTest : BaseTest() {
 
     @Test
     fun `findHandleAt — CROPPING 겹침은 최근접 판정 — 24 dp 반경 주입 시 첫 매치가 아닌 최근접 반환`() = runTest {
-        // croppedScaledImage: crop window(bounds)=(0,0)-(200000,200000), bounds 중심 pivot·scale2 역변환.
+        // croppedScaledImage: crop rect(bounds)=(0,0)-(200000,200000), bounds 중심 pivot·scale2 역변환.
         // 화면점 (300000,300000) → local (200000,200000) = crop 코너(BOTTOM_RIGHT local) 정합.
         // radius=137,160(24dp @ dpi 160, production 반경)으로 확대하면 반경 내 후보가 3개로 늘어난다:
         //   CROP_BOTTOM_RIGHT 거리 0 / CROP_MIDDLE_RIGHT 거리 100,000 / CROP_BOTTOM_CENTER 거리 100,000
@@ -453,7 +562,7 @@ class ElementTransformControllerCropTest : BaseTest() {
     @Test
     fun `findHandleAt — SELECTED resize 핸들 hit 은 committed bounds 중심 pivot 으로 판정 (uniform)`() = runTest {
         // 동일 fixture(cropped+scale2), SELECTED(CROPPING 아님) → resize 핸들 + committed 본체 렌더와
-        // 동일한 bounds 중심(가시 crop-window 중심) pivot(uniform). committed 렌더가 bounds 중심 pivot 을
+        // 동일한 bounds 중심(crop rect 중심) pivot(uniform). committed 렌더가 bounds 중심 pivot 을
         // 쓰므로 hit 도 bounds 중심이어야 마커·본체·hit 가 정합한다(가시 중심 cascade — crop 이미지 SELECTED
         // 도 bounds 중심).
         // BOTTOM_RIGHT bounds corner (200000,200000). bounds 중심 (100000,100000)·scale2 역변환이 corner 에
@@ -477,7 +586,7 @@ class ElementTransformControllerCropTest : BaseTest() {
     }
 
     // ========================================
-    // containsBody pivot 강결합 — CROPPING·SELECTED 모두 bounds 중심 (가시 crop-window 중심, uniform)
+    // containsBody pivot 강결합 — CROPPING·SELECTED 모두 bounds 중심 (crop rect 중심, uniform)
     // ========================================
 
     @Test
@@ -500,7 +609,7 @@ class ElementTransformControllerCropTest : BaseTest() {
 
     @Test
     fun `containsBody — SELECTED 도 bounds 중심 pivot (uniform, findHandleAt 와 동일 규약)`() = runTest {
-        // 동일 fixture — containsBody 는 mode 무관 bounds 중심(가시 crop-window 중심, uniform). SELECTED
+        // 동일 fixture — containsBody 는 mode 무관 bounds 중심(crop rect 중심, uniform). SELECTED
         // 에서도 CROPPING 과 동일 판별점으로 bounds 중심 판정임을 봉인(향후 containsBody 가 mode 로 분기
         // 하거나 F 중심으로 회귀하면 한 단언이 RED).
         val image = croppedScaledImage()
@@ -513,7 +622,7 @@ class ElementTransformControllerCropTest : BaseTest() {
     }
 
     // ========================================
-    // crop 창 — owner 페이지 변에서 멈춤
+    // crop rect — owner 페이지 변에서 멈춤
     // ========================================
 
     /**
@@ -663,9 +772,9 @@ class ElementTransformControllerCropTest : BaseTest() {
         )
 
     /**
-     * 비-항등(scale 2배) + off-center crop 이미지 — CROPPING·SELECTED 모두 bounds 중심(가시 crop-window
-     * 중심) pivot(uniform)임을 F 중심과 대조해 판별하는 fixture. crop window(bounds)=(0,0)-(200000,200000),
-     * crop=(0,0,0.2,0.2) → full-source frame F=(0,0,1000000,1000000). bounds 중심 (100000,100000) ≠
+     * 비-항등(scale 2배) + off-center crop 이미지 — CROPPING·SELECTED 모두 bounds 중심(crop rect
+     * 중심) pivot(uniform)임을 F 중심과 대조해 판별하는 fixture. crop rect(bounds)=(0,0)-(200000,200000),
+     * crop=(0,0,0.2,0.2) → source rect F=(0,0,1000000,1000000). bounds 중심 (100000,100000) ≠
      * F 중심 (500000,500000) 이라 bounds 중심 적용 여부를 화면점으로 판별할 수 있다.
      */
     private fun croppedScaledImage(): ImageElement =

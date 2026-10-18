@@ -28,7 +28,7 @@ import com.starpiece.docunote.presentation.rendering.ResolvedHandleChrome
  * 렌더링 흐름:
  * 1. [CanvasTransformHelper.withElementTransform]으로 요소의 transform 적용
  * 2. bounds 4변 테두리(선택 영역 시각화)를 EMU -> Pixel 변환 후 렌더링
- * 3. [HandlePosition.boundsHandlePositions]에서 핸들 좌표 계산 (EMU)
+ * 3. [HandlePosition.boundsHandlePositions]에서 핸들 좌표 계산 (EMU — 변 중점 포함 여부는 호출자가 정한다)
  * 4. EMU -> Pixel 변환 후 흰색 원 + 파란색 원 순서로 렌더링
  *
  * 테두리와 핸들 모두 [CanvasTransformHelper.withElementTransform] 블록 안에서 그려지므로
@@ -46,7 +46,7 @@ import com.starpiece.docunote.presentation.rendering.ResolvedHandleChrome
  * private val handleRenderer = HandleRenderer()
  *
  * fun renderHandles(canvas: Canvas, element: ShapeElement, chrome: ResolvedHandleChrome) {
- *     handleRenderer.renderHandles(canvas, element.bounds, element.transform, dpi, chrome)
+ *     handleRenderer.renderHandles(canvas, element.bounds, element.transform, dpi, chrome, includeEdgeMidpoints = true)
  * }
  * ```
  *
@@ -100,17 +100,17 @@ class HandleRenderer {
      * [com.starpiece.docunote.domain.document.model.ImageElement] 의 `bounds` /
      * `transform` 필드를 직접 인자로 받아 편집 핸들을 렌더링합니다.
      *
-     * element 의 `bounds` / `transform` 필드만 사용하여
-     * (8 ResizeHandle + 1 RotationHandle) 의 SSoT DRY 위임 path 를 제공합니다.
+     * element 의 `bounds` / `transform` 필드만 사용하여 선택 핸들(꼭짓점 4 · 변 중점 4 · 회전 1, 변 중점은
+     * [includeEdgeMidpoints] 일 때)의 SSoT DRY 위임 path 를 제공합니다.
      *
-     * [HandlePosition.boundsHandlePositions] 가 반환하는 9 핸들 (8 ResizeHandle + 1 RotationHandle)
-     * 을 동일 시각 (흰색 채우기 + 파란색 테두리 원) 으로 렌더링합니다.
+     * [HandlePosition.boundsHandlePositions] 가 반환하는 핸들(도형 · 이미지 축에 나란한 crop 의 이미지는 9, 기운 crop 의
+     * 이미지는 꼭짓점 4 + 회전 5)을 동일 시각 (흰색 채우기 + 파란색 테두리 원) 으로 렌더링합니다.
      *
      * # 알고리즘
      *
      * 1. [CanvasTransformHelper.withElementTransform] 으로 element transform 적용
      * 2. bounds 4변 테두리 (선택 영역 시각화) 를 EMU → Pixel 변환 후 파란색 실선으로 렌더링
-     * 3. [HandlePosition.boundsHandlePositions] 로 9 핸들 좌표 (EMU) 계산
+     * 3. [HandlePosition.boundsHandlePositions] 로 핸들 좌표 (EMU) 계산 — [includeEdgeMidpoints] 를 그대로 넘겨 판정과 같은 집합
      * 4. 각 핸들 좌표를 EMU → Pixel 변환 후 흰색 원 + 파란색 원 순서로 렌더링
      *
      * 테두리와 핸들이 동일 [CanvasTransformHelper.withElementTransform] 블록 안에서 그려지므로
@@ -124,16 +124,19 @@ class HandleRenderer {
      *
      * # Transform pivot
      *
-     * transform(회전/스케일)의 pivot 은 [bounds]의 중심이며, 선택 테두리·9 핸들 위치도 모두
-     * [bounds] 기준이다. Image 의 경우 [bounds]는 가시 crop-window 이므로 committed 본체 렌더와
-     * 동일 pivot(bounds.center)으로 정합하고, crop 이 없으면 [bounds]가 곧 full frame 이다.
+     * transform(회전/스케일)의 pivot 은 [bounds]의 중심이며, 선택 테두리·핸들 위치도 모두
+     * [bounds] 기준이다. Image 의 경우 [bounds]는 crop rect 이므로 committed 본체 렌더와
+     * 동일 pivot(bounds.center)으로 정합하고, crop 이 없으면 [bounds]가 곧 source rect 다.
      *
      * @param canvas Android [Canvas] (nativeCanvas)
      * @param bounds 요소 바운딩 박스 (EMU 좌표) — element 의 `bounds` 필드 직접 전달. 선택 테두리·
-     *   9 핸들 위치·transform pivot 의 단일 기준.
+     *   핸들 위치·transform pivot 의 단일 기준.
      * @param transform 요소 transform — element 의 `transform` 필드 직접 전달
      * @param dpi 화면 DPI (EMU → Pixel 변환용)
      * @param chrome 호출부가 화면 dp 규격을 표시 시점 배율로 역보정해 넘기는 시각 규격.
+     * @param includeEdgeMidpoints 변 중점 4 핸들을 그리는가 — 도형은 참, 이미지는 `ImageCrop?.isAlignedToImageAxes`
+     *   (판정 쪽 `ElementTransformController.findHandleAt` 과 같은 술어). 기본값을 두지 않는다 — 판정과 그림의 집합이 갈라지지
+     *   않게 호출자가 정한다.
      *
      * @see HandlePosition.boundsHandlePositions
      * @see com.starpiece.docunote.domain.document.model.ShapeElement
@@ -144,7 +147,8 @@ class HandleRenderer {
         bounds: RectEMU,
         transform: ElementTransform,
         dpi: Float,
-        chrome: ResolvedHandleChrome
+        chrome: ResolvedHandleChrome,
+        includeEdgeMidpoints: Boolean
     ) {
         // 두께는 화면 상수라 호출마다 주입값으로 재설정한다(색·style 은 필드 초기화 시점 고정).
         handlePaint.strokeWidth = chrome.handleStrokeWidthPx
@@ -164,19 +168,36 @@ class HandleRenderer {
             val borderBottom = CoordinateSystem.emuToPixel(bounds.bottom, dpi)
             canvas.drawRect(borderLeft, borderTop, borderRight, borderBottom, boundsBorderPaint)
 
-            // 8 ResizeHandle + 1 RotationHandle — 회전 오프셋도 화면 상수(chrome) 를 그대로 쓴다.
-            val handles = HandlePosition.boundsHandlePositions(bounds, chrome.rotationHandleOffsetEmu)
+            // 꼭짓점 · 변 중점(includeEdgeMidpoints) · 회전 핸들 — 회전 오프셋도 화면 상수(chrome) 를 그대로 쓴다.
+            val handles = HandlePosition.boundsHandlePositions(bounds, chrome.rotationHandleOffsetEmu, includeEdgeMidpoints)
             for ((_, point) in handles) {
                 // emuToPixel(Long) 시그니처와 PointEMU(Long) 동형 호출.
-                val px = CoordinateSystem.emuToPixel(point.x, dpi)
-                val py = CoordinateSystem.emuToPixel(point.y, dpi)
-
-                // 흰색 채우기 원 (배경)
-                canvas.drawCircle(px, py, chrome.handleRadiusPx, handleFillPaint)
-                // 파란색 테두리 원 (전경)
-                canvas.drawCircle(px, py, chrome.handleRadiusPx, handlePaint)
+                renderHandleCircle(
+                    canvas,
+                    CoordinateSystem.emuToPixel(point.x, dpi),
+                    CoordinateSystem.emuToPixel(point.y, dpi),
+                    chrome
+                )
             }
         }
+    }
+
+    /**
+     * 핸들 원 하나 — 흰색 채우기 원 위에 파란색 테두리 원. 좌표는 [canvas] 의 현재 좌표계(px).
+     *
+     * [renderHandles] 의 선택 핸들과 crop 미리보기의 회전 핸들이 함께 쓴다 — 두 화면의 핸들 원 모양 · 크기가 같다.
+     *
+     * @param canvas Android [Canvas].
+     * @param centerX 원 중심 x(px).
+     * @param centerY 원 중심 y(px).
+     * @param chrome 표시 시점 배율로 역보정된 반지름 · 테두리 두께.
+     */
+    fun renderHandleCircle(canvas: Canvas, centerX: Float, centerY: Float, chrome: ResolvedHandleChrome) {
+        handlePaint.strokeWidth = chrome.handleStrokeWidthPx
+        // 흰색 채우기 원 (배경)
+        canvas.drawCircle(centerX, centerY, chrome.handleRadiusPx, handleFillPaint)
+        // 파란색 테두리 원 (전경)
+        canvas.drawCircle(centerX, centerY, chrome.handleRadiusPx, handlePaint)
     }
 
     /**

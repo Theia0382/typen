@@ -51,4 +51,23 @@ class PageLocalContentConversionsTest {
         assertThat(pageLocalRectToContentPx(rect, PointPx(100f, 200f), dpi = 160f))
             .isEqualTo(RectPx(20f, 40f, 100f, 200f))
     }
+
+    /**
+     * content px 사각형에서 원점을 빼 page-local px 로 — 원점의 음수 성분 · page 밖(음수) 변을 그대로 둔다. 원점 (5, −3) ·
+     * 사각형 (−20, 7)-(325, 637) → (−25, 10)-(320, 640) (손계산).
+     */
+    @Test
+    fun `content rect is moved onto the page by subtracting the page origin`() {
+        assertThat(contentRectToPageLocalPx(RectPx(-20f, 7f, 325f, 637f), PointPx(5f, -3f)))
+            .isEqualTo(RectPx(-25f, 10f, 320f, 640f))
+    }
+
+    /** [pageLocalRectToContentPx] 의 위치 몫과 서로 되돌린다 — 같은 원점으로 놓았다 빼면 page-local px 가 돌아온다. */
+    @Test
+    fun `content rect to page-local reverses the page origin offset`() {
+        val origin = PointPx(100f, 200f)
+        val content = pageLocalRectToContentPx(RectEMU(-457_200L, -914_400L, 0L, 0L), origin, dpi = 160f)
+
+        assertThat(contentRectToPageLocalPx(content, origin)).isEqualTo(RectPx(-80f, -160f, 0f, 0f))
+    }
 }

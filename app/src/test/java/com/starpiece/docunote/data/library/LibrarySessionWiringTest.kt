@@ -89,7 +89,7 @@ import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.ZipFile
 
 /**
- * Library 저장소 · 복구 저장소가 편집 세션 저장소(형식 3.0 지연 세션)를 다루는 방식 — 끌어올림, 재결선, 열린 핸들로 읽기,
+ * Library 저장소 · 복구 저장소가 편집 세션 저장소(3.x 판 지연 세션)를 다루는 방식 — 끌어올림, 재결선, 열린 핸들로 읽기,
  * 썸네일 생성의 보유.
  *
  * 저장 사슬은 실물이다([LocalLibraryRepository] → [LocalDocumentRepository] → [DnoteDocumentSerializer] → 파일). 편집 세션은
@@ -519,7 +519,7 @@ class LibrarySessionWiringTest : BaseTest() {
     // ============================================================
 
     /**
-     * 본문 항목 하나가 manifest 체크섬과 맞지 않는 3.0 파일 — Import 는 본문 선검증에서 손상으로 거부하고(문서 예외 — 손상 문구),
+     * 본문 항목 하나가 manifest 체크섬과 맞지 않는 3.x 판 파일 — Import 는 본문 선검증에서 손상으로 거부하고(문서 예외 — 손상 문구),
      * 목록 · 라이브러리 디렉터리는 그대로다. 입력은 ZIP 수준으로는 정상이라(CRC 를 바뀐 바이트로 다시 계산) ZIP 검사 게이트를
      * 통과한다 — 거부가 본문 선검증에서 일어났음을 확인하는 leg.
      */
@@ -549,9 +549,9 @@ class LibrarySessionWiringTest : BaseTest() {
         assertThat(baseDir.listFiles { f -> f.name.endsWith(".dnote") }!!.map { it.name }.toSet()).isEqualTo(filesBefore)
     }
 
-    /** 2.x 파일을 가져오면 라이브러리 파일은 3.0 으로 다시 쓰이고 manifest 표시명은 항목 표시명이며, 획 원본은 그대로다. */
+    /** 2.x 파일을 가져오면 라이브러리 파일은 현행 형식(4.0)으로 다시 쓰이고 manifest 표시명은 항목 표시명이며, 획 원본은 그대로다. */
     @Test
-    fun importOfA2xFile_isRewrittenAs30_withTheItemNameAndTheSameBodies() = runBlocking {
+    fun importOfA2xFile_isRewrittenAsCurrentFormat_withTheItemNameAndTheSameBodies() = runBlocking {
         val bodies = MemoryBodyStore()
         val stroke = strokeOf(bodies, "legacy", pointsA1)
         val document = Document(id = DocumentId.generate(), pages = listOf(page(createPermanentPage("legacy page"), listOf(stroke))))
@@ -561,7 +561,7 @@ class LibrarySessionWiringTest : BaseTest() {
         thumbnailsIdle()
 
         val manifest = manifestOf(imported)
-        assertThat(manifest.formatVersion.toString()).isEqualTo("3.0")
+        assertThat(manifest.formatVersion.toString()).isEqualTo("4.0")
         assertThat(manifest.displayName).isEqualTo("옛 판")
         assertThat(absolute(requireFresh(imported, stroke), stroke)).isEqualTo(pointsA1)
     }

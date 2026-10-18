@@ -47,6 +47,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.starpiece.docunote.presentation.rendering.fixtures.CropPreviewInputs
 import com.starpiece.docunote.testMedia
 import com.starpiece.docunote.testImage
 import com.starpiece.docunote.TestBodies
@@ -74,7 +75,7 @@ import com.starpiece.docunote.TestBodies
  * - commitCrop 이 발행한 [EditorCommand.ReplaceOverlay] 의 element(= 커밋된 본체)를 포착해
  *   [ImageRendererImpl.render] 로, 편집 마지막 프리뷰 element 를 [ImageRendererImpl.renderCropPreview]
  *   로 각각 실 [Matrix] CTM 을 뽑는다.
- * - **주 teeth**: 두 CTM 이 full-source frame `F` 코너를 사상한 화면 좌표가 **base-anchored 독립
+ * - **주 teeth**: 두 CTM 이 source rect `F` 코너를 사상한 화면 좌표가 **base-anchored 독립
  *   리터럴**(pivot=`base.bounds.center`, offset₀=0 인 손구성 Matrix — 불변량 `M·x + offset₀ +
  *   (I−M)·c₀` 의 δ baking 후 정지값)과 일치. preview==committed 만으로는 δ 제거 시 둘 다 함께
  *   틀려(same element) vacuous 하므로, 독립 리터럴 앵커가 판별 teeth 다.
@@ -82,18 +83,18 @@ import com.starpiece.docunote.TestBodies
  * # 픽스처 (off-center + 비-항등, δ≠0)
  *
  * 중심 crop 은 `Δcenter=0 → δ=0` 이라 결함이 드러나지 않는다. 따라서 off-center crop(F.center ≠
- * bounds.center) + 비-항등 transform(rotation 30°·scale 1.3/0.7)에서 crop 핸들 드래그로 crop 창
+ * bounds.center) + 비-항등 transform(rotation 30°·scale 1.3/0.7)에서 crop 핸들 드래그로 crop rect
  * 중심을 실제로 이동시켜(δ≠0) 검정한다.
  *
  * - dpi 160 → 914,400 EMU = 1 inch = 160 px.
  * - base bounds px (16,16,96,96), 중심 (56,56) ← base-anchored 규약 pivot / body 정지 불변점.
- * - base crop (0.1,0.1,0.6,0.6) → uncrop `F` px (0,0,160,160), F.center (80,80) ≠ (56,56) → off-center.
+ * - base crop (0.1,0.1,0.6,0.6) → source rect `F` px (0,0,160,160), F.center (80,80) ≠ (56,56) → off-center.
  * - transform rotation 30°, scaleX 1.3, scaleY 0.7, offset 0 → 비-항등.
  *
  * # guard-first (pre-fix RED 실측)
  *
  * production `ImageElementRebuilder.rebuildCropped` 의 δ baking(`bakedTransform =
- * base.transform.compensatedForCenterShift(...)`) 을 `base.transform` 으로 일시 변조하면, crop 창
+ * base.transform.compensatedForCenterShift(...)`) 을 `base.transform` 으로 일시 변조하면, crop rect
  * 중심 이동을 offset 이 보상하지 못해 preview·committed 본체가 base-anchored 규약값 대비 이격 →
  * **주 CTM teeth 가 직접 RED**. δ baking 복원 시 GREEN(가드가 vacuous 아님 실증). offset(δ)≠0
  * liveness 단언은 주 teeth **뒤에** 배치한다 — 이 변조(δ 제거 → offset=0)가 liveness precondition
@@ -106,21 +107,21 @@ class ImageCropCommitFusedNoJumpTest : BaseTest() {
     private val dpi = 160f
 
     /** 본 파일의 오라클(커밋 융합 무점프)과 무관한 임의 crop chrome 리터럴 — 신설 필수 인자 배선만 확인. */
-    private val cropChrome = ResolvedCropChrome(outlineStrokeWidthPx = 1.5f, markLengthPx = 16f, markThicknessPx = 3f)
+    private val cropChrome = ResolvedCropChrome(outlineStrokeWidthPx = 1.5f, markLengthPx = 16f, edgeMarkLengthPx = 28f, markThicknessPx = 3f, markBackdropRadiusPx = 14f)
 
     /** off-center crop — F.center ≠ bounds.center. */
     private val baseCrop = ImageCrop(0.1f, 0.1f, 0.6f, 0.6f)
 
-    /** base bounds (= crop window) px (16,16,96,96), 중심 (56,56). */
+    /** base bounds (= crop rect) px (16,16,96,96), 중심 (56,56). */
     private val baseBounds = RectEMU(91_440L, 91_440L, 548_640L, 548_640L)
 
     /** 비-항등 transform (scale≠1 + rot≠0), offset 0. */
     private val baseTransform = ElementTransform(rotation = 30f, scaleX = 1.3f, scaleY = 0.7f)
 
-    /** 독립 손계산 리터럴 — full-source frame F pixel 4 코너 (0,0,160,160). */
+    /** 독립 손계산 리터럴 — source rect F pixel 4 코너 (0,0,160,160). */
     private val fCornersPixel = floatArrayOf(0f, 0f, 160f, 0f, 160f, 160f, 0f, 160f)
 
-    /** 독립 손계산 리터럴 — base 가시 crop-window 중심 pixel (body 정지 불변점). */
+    /** 독립 손계산 리터럴 — base crop rect 중심 pixel (body 정지 불변점). */
     private val baseCenterPixelX = 56f
     private val baseCenterPixelY = 56f
 
@@ -226,15 +227,15 @@ class ImageCropCommitFusedNoJumpTest : BaseTest() {
         return cap
     }
 
-    /** full-source frame F pixel 코너를 [el] 의 committed 렌더 CTM 으로 사상한 화면 좌표. */
+    /** source rect F pixel 코너를 [el] 의 committed 렌더 CTM 으로 사상한 화면 좌표. */
     private fun committedBody(el: ImageElement): FloatArray {
         val ctm = captureCtm { c -> renderer().render(c, el, mediaContext()) }
         return fCornersPixel.copyOf().also { ctm.toMatrix().mapPoints(it) }
     }
 
-    /** full-source frame F pixel 코너를 [el] 의 편집 프리뷰 CTM 으로 사상한 화면 좌표. */
+    /** source rect F pixel 코너를 [el] 의 편집 프리뷰 CTM 으로 사상한 화면 좌표. */
     private fun previewBody(el: ImageElement): FloatArray {
-        val ctm = captureCtm { c -> renderer().renderCropPreview(c, el, mediaContext(), cropChrome) }
+        val ctm = captureCtm { c -> renderer().renderCropPreview(c, el, mediaContext(), cropChrome, CropPreviewInputs.handleChrome(), CropPreviewInputs.dim(), null) }
         return fCornersPixel.copyOf().also { ctm.toMatrix().mapPoints(it) }
     }
 
@@ -276,7 +277,7 @@ class ImageCropCommitFusedNoJumpTest : BaseTest() {
             controller.select(image.id)
             controller.enterCropMode()
             controller.beginTransform()
-            // 두 점 inverse 로 crop 창을 안쪽으로 이동 — crop 창 중심 이동 → δ≠0.
+            // 두 점 inverse 로 crop rect 를 안쪽으로 이동 — crop rect 중심 이동 → δ≠0.
             controller.crop(
                 HandlePosition.CROP_BOTTOM_RIGHT,
                 PointEMU(0L, 0L),
@@ -286,11 +287,11 @@ class ImageCropCommitFusedNoJumpTest : BaseTest() {
             // 편집 마지막 프리뷰 element(= 커밋 직전 ephemeral).
             val lastPreview = controller.selectedElement.value!!
 
-            // 픽스처 가동 precondition — crop 창이 실제로 이동(정지 픽스처 false-green 차단).
+            // 픽스처 가동 precondition — crop rect 가 실제로 이동(정지 픽스처 false-green 차단).
             // δ 이 실제로 offset 에 baking 됐는지(offset≠0)는 CTM teeth 뒤에서 corroborate 한다 —
             // guard-first δ-제거 변조(offset=0)가 이 단언에서 먼저 RED 로 종료돼 헤드라인 teeth 를
             // pre-empt 하는 것을 막고, 변조 RED 가 CTM teeth 에 직접 착지하도록 순서를 둔다.
-            assertNotEquals("crop 창(bounds)이 이동해야 δ≠0", image.bounds, lastPreview.bounds)
+            assertNotEquals("crop rect(bounds)이 이동해야 δ≠0", image.bounds, lastPreview.bounds)
 
             // 커밋 관통 — commitCrop 이 단일 ReplaceOverlay 로 dispatch.
             controller.commitCrop()

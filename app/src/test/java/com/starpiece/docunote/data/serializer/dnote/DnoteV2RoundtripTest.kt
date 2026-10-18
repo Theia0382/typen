@@ -61,8 +61,8 @@ import com.starpiece.docunote.absolutePoints
  *
  * 본 테스트는 위 *단일 component* 단위 검증을 결합한 **wire 2.x end-to-end ZIP 외피
  * round-trip** 시나리오를 봉인합니다 — 2.7 테스트 writer([Dnote27TestWriter]) → ZIP byte → 앱의 2.x 읽기 경로
- * (`DnoteDocumentSerializer.open` 의 Major 2 갈래)의 모델 동등성을 검증합니다. 앱은 2.x 를 쓰지 않으므로(쓰기는 3.0 하나)
- * 쓰기 쪽은 테스트 writer 이고, 검증 대상은 2.x 문서를 여는 생산 reader 다. 3.0 왕복은 `v3` 패키지 테스트 몫이다.
+ * (`DnoteDocumentSerializer.open` 의 Major 2 갈래)의 모델 동등성을 검증합니다. 앱은 2.x 를 쓰지 않으므로(쓰기는 현행 형식 하나)
+ * 쓰기 쪽은 테스트 writer 이고, 검증 대상은 2.x 문서를 여는 생산 reader 다. 3.x 판 왕복은 `v3` 패키지 테스트 몫이다.
  *
  * # 검증 매트릭스
  *

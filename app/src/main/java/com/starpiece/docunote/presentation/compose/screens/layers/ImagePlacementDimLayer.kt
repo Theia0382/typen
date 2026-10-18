@@ -2,17 +2,13 @@ package com.starpiece.docunote.presentation.compose.screens.layers
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import com.starpiece.docunote.domain.layout.model.RectPx
-
-/**
- * 이미지 배치 모드의 페이지 바깥 dim 농도 — 색상 팔레트 모달의 화면 dim 과 같은 값이다.
- */
-internal const val PLACEMENT_DIM_ALPHA = 0.2f
+import com.starpiece.docunote.presentation.rendering.util.DimOverlay
 
 /**
  * 이미지 배치 모드의 페이지 바깥 dim 레이어 — [outer] 전체를 칠하되 [holes](페이지 사각형)를 뚫어, 이미지를 놓을 수
@@ -25,7 +21,7 @@ internal const val PLACEMENT_DIM_ALPHA = 0.2f
  * @param outer 칠할 바깥 사각형 (content px) provider — 그리기 단계에서 부른다. 바깥 사각형은 배율에 따라 바뀌는 viewport 여유를
  *   품어 pinch 프레임마다 달라지므로, 값으로 받으면 호출한 캔버스가 프레임마다 다시 구성된다.
  * @param holes 뚫을 페이지 사각형 목록 (content px) — [visiblePageRectsContentPx].
- * @param color dim 색 (호출자가 [PLACEMENT_DIM_ALPHA] 를 입힌 scrim 색을 준다).
+ * @param color dim 색 (호출자가 1단계 dim — `dimColor(DimLevel.LIGHT)` — 을 준다).
  * @param modifier 배치 modifier.
  */
 @Composable
@@ -35,13 +31,14 @@ internal fun ImagePlacementDimLayer(
     color: Color,
     modifier: Modifier = Modifier
 ) {
+    val dimOverlay = remember { DimOverlay() }
     Canvas(modifier = modifier) {
         val outer = outer()
-        val path = Path().apply {
-            fillType = PathFillType.EvenOdd
-            addRect(Rect(outer.left, outer.top, outer.right, outer.bottom))
-            holes.forEach { addRect(Rect(it.left, it.top, it.right, it.bottom)) }
-        }
-        drawPath(path, color)
+        dimOverlay.draw(
+            drawContext.canvas.nativeCanvas,
+            DimOverlay.rectPath(outer.left, outer.top, outer.right, outer.bottom),
+            holes.map { DimOverlay.rectPath(it.left, it.top, it.right, it.bottom) },
+            color.toArgb()
+        )
     }
 }

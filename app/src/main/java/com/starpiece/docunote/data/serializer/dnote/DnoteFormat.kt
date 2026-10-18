@@ -12,7 +12,7 @@ import com.starpiece.docunote.domain.document.version.DnoteFormatVersion
  * ([DnoteFileType] · [DnoteMedia])를 가리킵니다(값의 정의는 그곳).
  *
  * .dnote는 ZIP 컨테이너 기반의 파일 형식으로, EPUB과 유사하게 첫 항목 `mimetype`(STORED)과 마지막 항목 `manifest.json` 사이에
- * 구조 `document.json` 과 원본 · LOD 항목을 둔다. 현행 3.0 의 항목 구성 · 순서 · 압축은
+ * 구조 `document.json` 과 원본 · LOD 항목을 둔다. 현행 형식(3.x 판 컨테이너)의 항목 구성 · 순서 · 압축은
  * [com.starpiece.docunote.data.serializer.dnote.v3.DnoteV3Writer], 항목 이름은
  * [com.starpiece.docunote.data.serializer.dnote.v3.DnoteV3Entries] 가 정본이다.
  *

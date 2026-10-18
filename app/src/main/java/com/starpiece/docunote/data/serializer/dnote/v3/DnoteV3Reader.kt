@@ -27,7 +27,7 @@ import java.io.FileInputStream
 import java.util.zip.ZipFile
 
 /**
- * `.dnote` 3.0 reader — 중앙 디렉터리 임의 접근으로 구조 · LOD 만 읽고, 원본은 세션 본문 저장소가 필요할 때 항목 단위로 읽는다.
+ * `.dnote` 3.x 판 reader(Major 3 · 4 — 컨테이너 구조가 같다, [MAJORS]) — 중앙 디렉터리 임의 접근으로 구조 · LOD 만 읽고, 원본은 세션 본문 저장소가 필요할 때 항목 단위로 읽는다.
  *
  * 단계:
  * 1. 첫 항목 `mimetype` 검증([FormatDetector.verifyMagic] — 로컬 헤더)
@@ -101,7 +101,11 @@ internal class DnoteV3Reader(private val json: Json, private val logger: Logger)
     }
 
     companion object {
-        /** 이 reader 가 읽는 형식 Major. */
-        const val MAJOR = 3
+        /**
+         * 이 reader 가 읽는 형식 Major 집합 — 3(페이지 단위 컨테이너) · 4(같은 컨테이너, `ImageCrop` 평행사변형). Major 로 판을
+         * 고르는 곳(직렬화기의 판 선택 · 2.x reader 의 판 판정 · Import 검사)은 모두 이 집합을 본다 — 판마다 값을 따로 두면
+         * 한 곳을 빠뜨린 분기가 새 Major 를 손상 · 미지원으로 오분류한다.
+         */
+        val MAJORS: Set<Int> = setOf(3, 4)
     }
 }

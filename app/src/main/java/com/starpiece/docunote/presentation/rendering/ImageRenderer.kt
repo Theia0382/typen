@@ -1,7 +1,9 @@
 package com.starpiece.docunote.presentation.rendering
 
 import android.graphics.Canvas
+import com.starpiece.docunote.application.viewmodel.element.CropRotationDrag
 import com.starpiece.docunote.domain.document.model.ImageElement
+import com.starpiece.docunote.domain.layout.model.RectPx
 
 /**
  * 이미지 sub-renderer interface.
@@ -74,36 +76,51 @@ interface ImageRenderer {
     fun renderHandles(canvas: Canvas, element: ImageElement, chrome: ResolvedHandleChrome, mediaContext: RenderMediaContext)
 
     /**
-     * crop 편집-중 프리뷰를 렌더링한다 (편집 전용 경로).
+     * crop 모드 미리보기를 렌더링한다 (편집 화면 전용 경로 — PDF · 썸네일에는 쓰이지 않는다).
      *
-     * committed [render] 는 잘린 부분영역(crop window)만 그리지만, crop 편집 중에는 사용자가
-     * 전체 소스를 보며 crop 창을 조정해야 하므로 **divergent 한 프리뷰**가 필요하다. 본 메서드는
-     * 그 편집 전용 렌더를 담당하며, [render] / [renderHandles] 시그니처와 committed draw 경로는
-     * 변경하지 않는다 (SRP — committed 순수성 보존).
+     * committed [render] 는 crop rect 안만 그리지만, crop 모드에서는 이미지 원본 전체를 보며 crop rect 를 조정하므로 다른 그림을
+     * 그린다. source rect 는 [element] 의 `bounds`(crop rect)와 `style.crop`(crop 평행사변형)에서 구한다
+     * ([com.starpiece.docunote.application.viewmodel.element.ImageCropGeometry.sourcePlacement]) — crop rect 가 source 에 대해
+     * 돌았으면 기운 사각형이다.
      *
-     * # 렌더 구성 (편집-중, committed 와 divergent)
+     * # 그리는 순서
      *
-     * 1. full-source frame `F` 를 [element] 의 `bounds` 와 `style.crop` 로부터 역산한다
-     *    (재편집 시 committed `bounds` 는 이미 잘린 부분영역이므로 소스 전체 프레임을 복원).
-     * 2. `F` 안에 full bitmap(src=null, 전체 소스)을 그린다.
-     * 3. `F` 안·crop 창(=`bounds`) 밖 영역을 반투명 dim overlay 로 덮는다.
-     * 4. crop 창 outline + crop 조정 핸들(resize 핸들과 시각 구분)을 그린다.
+     * 1. [dim] 의 바깥 사각형에서 source rect 를 뺀 영역을 2단계 dim 으로 덮는다(element 변환을 거친 source 다각형이 구멍).
+     * 2. element 변환 안에서 이미지 원본 전체를 source rect 에 그린다.
+     * 3. source rect 안 · crop rect 밖을 1단계 dim 으로 덮는다.
+     * 4. crop rect 외곽선, crop 마크 뒤 흰 반투명 원, crop 마크를 그린다.
+     * 5. 회전 핸들 원 — 끄지 않을 때는 crop rect 상단 중앙 위, 끄는 동안([rotationDrag])은 grab 반높이 + 오프셋 자리
+     *    ([com.starpiece.docunote.domain.layout.model.HandlePosition]). 둘 다 element 로컬 점이라 화면의 회전은 element 변환이
+     *    준다.
      *
-     * 모든 draw 는 committed draw 와 동일한 element transform 공간 안에서 수행되므로, 회전/스케일된
-     * 이미지의 crop 편집에서도 프리뷰가 committed·핸들 hit 판정 공간과 정합한다.
-     *
-     * bitmap 획득은 committed 렌더와 동일한 캐시를 재사용한다 (DRY — 중복 디코딩 0).
-     * bitmap 디코딩 실패 시에는 소스 부재로 프리뷰 본체를 그리지 않는다.
+     * 2 ~ 5 는 committed [render] 와 같은 element 변환 공간이라 미리보기 · committed · 핸들 판정이 정합한다. bitmap 은
+     * committed 렌더와 같은 캐시를 쓴다. bitmap 이 없으면(디코딩 실패) 이미지 원본은 그리지 않고 나머지를 그린다.
      *
      * @param canvas 렌더링 대상 [Canvas]. 호출자가 page-local 좌표계로 정렬한 상태.
-     * @param element crop 편집 중인 ephemeral [ImageElement] (`bounds` = 현 crop 창, `style.crop` = 분율).
+     * @param element crop 모드의 [ImageElement] (`bounds` = crop rect, `style.crop` = crop 평행사변형).
      * @param mediaContext 매체별 DPI / 색상 공간 / target context.
-     * @param cropChrome 표시 시점 배율로 역보정된 crop outline·조정 핸들 마커의 시각 규격.
+     * @param cropChrome 표시 시점 배율로 역보정된 crop rect 외곽선 · crop 마크 시각 규격.
+     * @param handleChrome 표시 시점 배율로 역보정된 회전 핸들 원 · 오프셋 규격.
+     * @param dim 두 단계 dim 의 바깥 사각형과 색.
+     * @param rotationDrag 회전 핸들을 끄는 동안의 표시 입력 — 끌지 않으면 null.
      */
     fun renderCropPreview(
         canvas: Canvas,
         element: ImageElement,
         mediaContext: RenderMediaContext,
-        cropChrome: ResolvedCropChrome
+        cropChrome: ResolvedCropChrome,
+        handleChrome: ResolvedHandleChrome,
+        dim: CropDim,
+        rotationDrag: CropRotationDrag?
     )
 }
+
+/**
+ * crop 미리보기의 dim 입력.
+ *
+ * @property outerPx 2단계 dim 이 덮는 바깥 사각형 — 호출 Canvas 좌표(owner 페이지 page-local px). 편집 화면의 보이는 영역을
+ *   넉넉히 덮는 크기다.
+ * @property strongArgb 2단계 dim 색(ARGB) — source rect 밖.
+ * @property lightArgb 1단계 dim 색(ARGB) — source rect 안 · crop rect 밖.
+ */
+data class CropDim(val outerPx: RectPx, val strongArgb: Int, val lightArgb: Int)

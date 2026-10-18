@@ -46,7 +46,7 @@ import kotlinx.serialization.json.jsonPrimitive
  * 키를 한 원본 키로 모아, 처음 본 참조 키에서만 media 항목 바이트를 고정하고 LOD 를 만든다. 모르는 갈래는 [SerializationException]
  * 이다(조용히 버리지 않는다). 갈래 객체의 모르는 키는 문서 Json 의 규칙대로 무시한다.
  *
- * 앱은 2.x 를 쓰지 않는다 — 쓰기는 3.0 직렬화기([com.starpiece.docunote.data.serializer.dnote.v3.OverlayWireV3Serializer])의
+ * 앱은 2.x 를 쓰지 않는다 — 쓰기는 3.x 판 직렬화기([com.starpiece.docunote.data.serializer.dnote.v3.OverlayWireV3Serializer])의
  * 몫이고, 이 직렬화기의 [serialize] 는 거부한다.
  *
  * 인스턴스는 한 읽기 호출의 지역 값으로만 쓴다 — 그 컨테이너의 항목 맵을 쥔다. JSON 형식 전용이다.
@@ -60,7 +60,7 @@ internal class OverlayWireSerializer private constructor(private val reader: Rea
     override val descriptor: SerialDescriptor = buildClassSerialDescriptor("com.starpiece.docunote.PageElement")
 
     override fun serialize(encoder: Encoder, value: PageElement) {
-        throw SerializationException("wire 2.x 는 쓰지 않습니다 — 쓰기는 3.0 직렬화기로 합니다")
+        throw SerializationException("wire 2.x 는 쓰지 않습니다 — 쓰기는 3.x 판 직렬화기로 합니다")
     }
 
     override fun deserialize(decoder: Decoder): PageElement {

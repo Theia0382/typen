@@ -1590,7 +1590,7 @@ interface ILineBreaker {
 
 ### 13.5 Inbound — 제공하는 API [계약]
 
-§13.1 의 public API 를 계약 요약으로 정리합니다. 역할 열은 그 메서드를 선언한 인터페이스이며, `LayoutEngine` 은 두 역할을 합성하므로 모든 행을 제공합니다. 표의 마지막 두 행(`ElementPagePlacement`, §19 · `RotationSnap`, §20)을 뺀 전 항목의 코드 대응은 `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt` 안 심볼입니다.
+§13.1 의 public API 를 계약 요약으로 정리합니다. 역할 열은 그 메서드를 선언한 인터페이스이며, `LayoutEngine` 은 두 역할을 합성하므로 모든 행을 제공합니다. 표의 마지막 세 행(`ElementPagePlacement`, §19 · `RotationSnap`, §20 · `ConvexRegion`, §21)을 뺀 전 항목의 코드 대응은 `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt` 안 심볼입니다.
 
 | API | 역할 | 계약 요약 | 코드 대응 |
 |---|---|---|---|
@@ -1608,8 +1608,9 @@ interface ILineBreaker {
 | `locateVisualLine(document, paragraphId, charOffset, affinity)` | `TextGeometryQuery` | (paragraphId, charOffset) 이 놓인 시각 라인의 시작/끝 caret offset(`lineEndAffinity` 동반)·contentArea-local caret X 사실. `affinity` 가 경계 offset 의 귀속을 정한다 — `Downstream` 이면 다음 라인, 유효한 `Upstream` 이면 그 앞 라인(기본값 없음 — 호출부의 명시 배선을 컴파일이 강제한다). 문단 미발견은 null — 라인 격자가 비어 산출 lineIndex 가 `lines` 밖으로 떨어지는 경우도 null 이다(방어 경로 — 현행 `ILineBreaker` 는 빈 문단에도 1 행을 내므로 production 경로에서는 도달하지 않는다). 표시 페이지 정체는 싣지 않는다 (§10.1 이 권위) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:locateVisualLine` |
 | `resolveVerticalNeighbor(document, paragraphId, charOffset, affinity, direction, goalXInContent)` | `TextGeometryQuery` | 시각 라인의 위/아래 인접 라인을 표시 슬라이스 순회로 찾아 goalXInContent 를 역매핑 — 부모↔자식 EphemeralPage 경계와 PermanentPage 흐름 경계를 모두 내부 횡단. `affinity` 는 기점 라인 해상에 쓰인다(기본값 없음 — 호출부의 명시 배선을 컴파일이 강제한다). 문서 끝만 null, 착지 offset 은 `[lineStartCharOffset, lineEndCaretOffset]` 로 clamp(wrap 경계 caret 상한 — 규칙 자체는 [Editor Spec](/Specs/editor/docunote-editor-spec) §23.4 `I-EE8` 이 소유하고, 본 모듈의 `ParagraphLineLayout.lineEndCaretOffset` 가 그 코드 정의처다). 착지 커서의 `affinity` 는 그 (line, offset) 쌍을 `ParagraphLineLayout.affinityForLine` 으로 재압축한 값이며, 보정이 일어나면 보정된 (line, offset) 쌍으로 다시 압축한다. 문단 미발견 / entry 부재 / EMPTY / 질의 안에서 얻은 표시 페이지 식별자가 `document.pages` 에서 사라진 내부 모순은 `resolveCaretPosition` 과 같은 불변식 위반이므로 fail-loud(`kotlin.IllegalStateException`) — 이 질의의 null 은 "문서 끝" 한 가지 뜻만 가진다. 산출 커서는 **같은 엔진 인스턴스**의 `resolveCaretPosition` 이 고르는 표시 페이지와 정합한다 — 후보 라인의 표시 페이지와 산출 offset 의 귀속(§10.1)이 어긋나면 같은 라인 안에서 그 표시 페이지의 귀속 구간과의 교집합 중 가장 가까운 offset 으로 보정한다(재확인은 귀속 불일치 전건에 발동한다 — 보장은 후보 라인의 char 구간과 귀속 구간이 겹치는 경계 스냅 EMPTY 축에서 성립하고, 격자 발산의 dup/loss 축은 역매핑값 그대로다. 다른 인스턴스가 같은 커서를 해상할 때 고르는 표시 페이지는 이 보장 밖이다). 착지 offset 의 상한 규칙(I-EE8)은 보정 뒤에도 유지된다 | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveVerticalNeighbor` |
 | `invalidateAllCaches()` | `LayoutEngine` | Tier 1 + Tier 3 캐시 전체 무효화 | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:invalidateAllCaches` |
-| `ElementPagePlacement.translationInto(visible, page)` · `.overflowNotIncreased(candidate, reference, page)` · `.wallSlideDelta(dx, dy, reference, page, boundsAt, previous)` · `.solveAxisLine(target, hint, excessAt)` · `.limitMove(previous, rule, allowed)` | — | 도형·이미지 배치 경계(잉크 경계)의 페이지 사각형 평행 이동 · 초과량 비악화 판정 · 리사이즈·crop 의 벽 따라 미끄러짐과 그 부품(선 탐색 · 이동 한도) (§19) — `LayoutEngine` 밖의 순수 object. 결과 값 타입 `WallSlide` · `WallSlideMode` · `WallSlideAxis` 는 같은 패키지다 | `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:ElementPagePlacement` |
+| `ElementPagePlacement.translationInto(visible, page)` · `.overflowNotIncreased(candidate, reference, page)` · `.wallSlideDelta(dx, dy, reference, page, boundsAt, previous)` · `.solveAxisLine(target, hint, excessAt)` · `.limitMove(previous, rule, allowed)` · `.translationRegion(visible, page, xAxis, yAxis)` | — | 도형·이미지 배치 경계(잉크 경계)의 페이지 사각형 평행 이동 · 초과량 비악화 판정 · 리사이즈·crop 의 벽 따라 미끄러짐과 그 부품(선 탐색 · 이동 한도) (§19) — `LayoutEngine` 밖의 순수 object. 결과 값 타입 `WallSlide` · `WallSlideMode` · `WallSlideAxis` 는 같은 패키지다 | `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:ElementPagePlacement` |
 | `RotationSnap.snappedRotation(rotationDegrees, baseAxisDegrees)` · `.normalize(degrees)` · 상수 `STEP_DEGREES` · `TOLERANCE_DEGREES` | — | 도형·이미지 회전 스냅 — 화면상 각도(고유 축 + 저장 회전)를 목표(90° 배수)에 허용각 안에서 붙인 저장 회전과, 회전 결과의 [0, 360) 정규화 (§20) — `LayoutEngine` 밖의 순수 object | `app/src/main/java/com/starpiece/docunote/domain/layout/RotationSnap.kt:RotationSnap` |
+| `ConvexRegion(halfPlanes)` · `.nearestPoint(p)` · `.contains(p)` · `.intersect(other)` · `HalfPlane` · `Vec2` | — | 반평면 교집합과 그 안의 가장 가까운 점(밖이면 경계 위, 비면 null) — crop 산식의 제약 투영 (§21) — `LayoutEngine` 밖의 순수 값 타입 | `app/src/main/java/com/starpiece/docunote/domain/layout/ConvexRegion.kt:ConvexRegion` |
 
 ---
 
@@ -1754,6 +1755,8 @@ interface ILineBreaker {
 | [ADR-0265](/Decisions/ADR-0265-적중게이트의텍스트extent는그페이지가시줄상자의합집합이다) | 적중 게이트의 텍스트 extent 는 그 페이지 가시 줄 상자의 합집합이다 | §11.1 의 extent x 성분 산식 — [ADR-0102](/Decisions/ADR-0102-강제1줄1문자의페이지경계가시성과적중게이트확장) 4항(문단 전체 최대 줄 폭)을 부분 대체 |
 | [ADR-0266](/Decisions/ADR-0266-줄간격으로늘어난공간은글자위에두고caret은글자높이선택은줄박스를쓴다) | 줄 간격으로 늘어난 공간은 글자 위에 두고 caret 은 글자 높이, 선택은 줄 박스를 쓴다 | §3.2.1 의 `leading` · `baselineOffset` 행과 §3.2.2 lineSpacing 절, §10.1 의 caret 사각형 top · height |
 | [ADR-0274](/Decisions/ADR-0274-도형이미지회전은화면상각도를90도배수에자석형으로붙이고Shift와설정으로끈다) | 도형 · 이미지 회전은 화면상 각도를 90° 배수에 자석형으로 붙이고 Shift 와 설정으로 끈다 | §20 의 목표 간격 · 허용각 · 자석형 사상 · 화면상 각도 합성 · [0, 360) 정규화가 이 한 object 에 있다는 근거 |
+| [ADR-0276](/Decisions/ADR-0276-이미지자르기모드의회전은croprect를돌리고이미지는화면에고정하며croprect드래그는source안에서옮긴다) | 이미지 자르기 모드의 회전은 crop rect 를 돌리고 이미지는 화면에 고정하며, crop rect 드래그는 source 안에서 옮긴다 | §19.3 의 crop 포화가 기운 source 변에서도 crop rect 산식에 있다는 문면, §19.6 `translationRegion`, §21 `ConvexRegion` 의 근거 |
+| [ADR-0277](/Decisions/ADR-0277-이미지crop은source분율공간의평행사변형으로표현하고형식을40으로올리며committed렌더를한경로로둔다) | 이미지 crop 은 source 분율 공간의 평행사변형으로 표현하고 형식을 4.0 으로 올리며 committed 렌더를 한 경로로 둔다 | §21 이 crop 평행사변형 산식의 제약 투영 도구인 근거 |
 
 ---
 
@@ -1774,7 +1777,7 @@ interface ILineBreaker {
 
 ### 19.3 `wallSlideDelta(dx, dy, reference, page, boundsAt, previous): WallSlide` [계약]
 
-리사이즈·crop 핸들 한 프레임의 벽 따라 미끄러짐이다([Editor Spec](/Specs/editor/docunote-editor-spec) §30.3). 포인터 누적 변위 `(dx, dy)` 로 만든 후보(`boundsAt(dx, dy)` — 변위 → 후보의 판정 경계, 원점은 grab 시점 기하)가 `overflowNotIncreased(…, reference, page)` 를 어기면, **벽 쪽으로 미는 성분만 멈추고 다른 성분은 포인터 값을 그대로 쓰는** 변위를 돌려준다. 허용 영역은 네 변 각각 "그 변이 `max(벽, grab 시점 값)`(위·왼쪽은 min)을 넘지 않는다" 이며 `overflowNotIncreased` 와 같은 집합이다 — crop 에도 추가 제약이 없다(원본 끝 포화는 `boundsAt` 이 내는 crop 창이 이미 반영한다). `previous` 는 같은 조작의 직전 프레임 결과(첫 프레임이면 null)이고, 호출측은 결과를 보관했다가 다음 프레임에 넘기며 조작이 끝나면 버린다.
+리사이즈 핸들 · crop 마크 한 프레임의 벽 따라 미끄러짐이다([Editor Spec](/Specs/editor/docunote-editor-spec) §30.3). 포인터 누적 변위 `(dx, dy)` 로 만든 후보(`boundsAt(dx, dy)` — 변위 → 후보의 판정 경계, 원점은 grab 시점 기하)가 `overflowNotIncreased(…, reference, page)` 를 어기면, **벽 쪽으로 미는 성분만 멈추고 다른 성분은 포인터 값을 그대로 쓰는** 변위를 돌려준다. 허용 영역은 네 변 각각 "그 변이 `max(벽, grab 시점 값)`(위·왼쪽은 min)을 넘지 않는다" 이며 `overflowNotIncreased` 와 같은 집합이다 — crop 에도 추가 제약이 없다(source 끝 포화는 `boundsAt` 이 내는 crop rect 가 이미 반영한다 — crop rect 가 source 에 대해 돌았으면 기운 source 변 위 가장 가까운 자리, `ImageCropGeometry.adjustCropRect`). `previous` 는 같은 조작의 직전 프레임 결과(첫 프레임이면 null)이고, 호출측은 결과를 보관했다가 다음 프레임에 넘기며 조작이 끝나면 버린다.
 
 - **그대로** — 포인터 변위가 허용이면 그대로 돌려준다(`FREE`).
 - **주 제약 · 멈출 성분** — 주 제약은 넘친 페이지 변 가운데 초과량이 가장 큰 변이다. 멈출 성분은 주 제약의 초과량이 포인터 x · y 에 더 민감한 성분이고, 민감도가 1% 안으로 같으면 그 변의 축(좌·우 변 → x, 위·아래 변 → y)이다. 벽에 닿은 뒤 접촉이 이어지는 동안(직전 결과가 성분을 멈춘 결과이고 주 제약이 여전히 넘치거나, 직전이 모서리 · 이력을 이어받은 이어가기인 동안)은 주 제약과 멈출 성분을 바꾸지 않는다.
@@ -1805,6 +1808,14 @@ interface ILineBreaker {
 
 ---
 
+### 19.6 `translationRegion(visible, page, xAxis, yAxis): ConvexRegion` [계약]
+
+`visible` 을 변위 `δ` 만큼 옮긴 결과가 `page` 안(그 축의 폭이 페이지보다 크면 페이지를 덮는 범위)이 되는 **변위 공간**의 볼록 영역이다 — §19.1 과 같은 축별 규칙을 반평면 넷으로 낸다. 변위는 crop rect 의 로컬 축으로 잰 값이다: 로컬 변위 `δ` 가 page-local 에서 `δ.x · xAxis + δ.y · yAxis` 만큼 움직인다(`xAxis` · `yAxis` 는 element 변환 선형부 `M = R_θ · S` 의 두 열 — 회전이 없으면 `(1, 0)` · `(0, 1)`). 축이 page 축과 어긋나면(element 가 돌아 있으면) 영역의 변이 기울어 crop rect 가 기운 경계를 따라 미끄러진다.
+
+자르기 모드 crop rect 이동이 쓴다 — crop rect 산식(`ImageCropGeometry.translateCropRect`)이 이 영역과 source 안 영역의 교집합에서 손가락 변위에 가장 가까운 점(§21)을 고르고, 교집합이 비면 source 안 영역만 쓴다([ADR-0276](/Decisions/ADR-0276-이미지자르기모드의회전은croprect를돌리고이미지는화면에고정하며croprect드래그는source안에서옮긴다)).
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:translationRegion`
+
 ## 20. 회전 스냅 산식 (`RotationSnap`) [계약]
 
 도형·이미지 회전 조작의 스냅과 회전 결과 정규화는 `domain/layout` 의 순수 object `RotationSnap` 하나가 소유한다 — 회전을 구동하는 쪽(element 조작 controller)은 각도를 합성하거나 접지 않고 이 두 함수만 부른다. 각도는 모두 도 단위 · 시계 방향 양수(`ElementTransform.rotation` 과 같은 규약)다. 회전을 언제 스냅하는지(설정 · Shift)와 조작 흐름은 [Editor Spec](/Specs/editor/docunote-editor-spec) §34 가 소유한다.
@@ -1824,6 +1835,21 @@ interface ILineBreaker {
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/RotationSnap.kt:snappedRotation` · `app/src/main/java/com/starpiece/docunote/domain/layout/RotationSnap.kt:normalize` · `app/src/main/java/com/starpiece/docunote/domain/layout/RotationSnap.kt:STEP_DEGREES` · `app/src/main/java/com/starpiece/docunote/domain/layout/RotationSnap.kt:TOLERANCE_DEGREES`
 
 관련 ADR: [ADR-0274](/Decisions/ADR-0274-도형이미지회전은화면상각도를90도배수에자석형으로붙이고Shift와설정으로끈다)(§18).
+
+## 21. 볼록 영역과 가장 가까운 점 (`ConvexRegion`) [계약]
+
+반평면 `a·x + b·y ≤ c`(`HalfPlane`) 들의 교집합(`ConvexRegion`)과 그 안에서 점에 가장 가까운 점이다 — `domain/layout` 의 순수 값 타입. crop 산식이 "끄는 꼭짓점이 source 안 · 최소 크기 · 페이지 안" 같은 선형 제약을 모아 포인터 목표의 **가장 가까운 허용 자리**를 찾는 데 쓴다. 경로와 무관한 결정론 투영이다 — 같은 입력이면 같은 결과다. 점 · 벡터는 단위 없는 산식 값 `Vec2`(Double)이고, 받는 함수가 공간(element 로컬 EMU · source 분율 · 변위 공간)을 정한다.
+
+- `nearestPoint(p): Vec2?` — `p` 가 영역 안(경계 포함)이면 `p` 그대로, 밖이면 영역 다각형의 변(선분)마다 가장 가까운 점 중 거리가 가장 작은 것(같으면 변 순서 앞쪽), 영역이 비면 null.
+- `contains(p)` · `intersect(other)`.
+- 반평면은 법선을 단위 길이로 정규화해 쓴다 — 넘친 양이 좌표 거리다. 경계 판정은 그 거리의 허용 오차(절대 + 원점에서 먼 경계의 상대 몫)로 해, 등식 두 개로 만든 선분 · 점 영역도 비지 않는다. 계수가 둘 다 0 인 반평면은 `0 ≤ c` 판정만 남는다(거짓이면 영역이 빈다).
+- 다각형은 넉넉한 시작 상자를 반평면으로 차례로 잘라 만들고, 교점은 법선 방향으로 경계 위에 다시 붙인다 — 상자 크기에 비례하는 보간 오차가 경계를 벗어나지 않는다. 시작 상자 · 허용 오차의 값은 코드 KDoc 이 정본이다.
+
+정밀도: 결과 좌표에는 시작 상자를 거친 교점 보간의 부동소수 오차가 경계를 따라 남는다(상자 크기 × 부동소수 상대 오차 — EMU 변위에서 1 EMU 보다 훨씬 작다). 소비자는 결과를 정수 EMU 로 반올림한다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/ConvexRegion.kt:ConvexRegion` · `app/src/main/java/com/starpiece/docunote/domain/layout/ConvexRegion.kt:HalfPlane` · `app/src/main/java/com/starpiece/docunote/domain/layout/ConvexRegion.kt:Vec2`
+
+관련 ADR: [ADR-0276](/Decisions/ADR-0276-이미지자르기모드의회전은croprect를돌리고이미지는화면에고정하며croprect드래그는source안에서옮긴다) · [ADR-0277](/Decisions/ADR-0277-이미지crop은source분율공간의평행사변형으로표현하고형식을40으로올리며committed렌더를한경로로둔다).
 
 ---
 

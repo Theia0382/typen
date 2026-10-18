@@ -71,7 +71,7 @@ class ShapeElementRebuilder : ElementRebuilder<ShapeElement> {
         transform = element.transform.copy(rotation = rotationDegrees)
     )
 
-    override fun rotationDegrees(element: ShapeElement): Float = element.transform.rotation
+    override fun transform(element: ShapeElement): ElementTransform = element.transform
 
     override fun baseAxisDegrees(element: ShapeElement): Double = element.baseAxisDegrees()
 
@@ -89,7 +89,7 @@ class ShapeElementRebuilder : ElementRebuilder<ShapeElement> {
     }
 
     override fun inverseTransformPoint(element: ShapeElement, point: PointEMU): PointEMU =
-        // 도형·이미지 공히 pivot 은 가시 crop-window 중심(= bounds 중심)이다. 도형은 crop 이 없어
+        // 도형·이미지 공히 pivot 은 crop rect 중심(= bounds 중심)이다. 도형은 crop 이 없어
         // bounds 가 곧 geometry.calculateBounds() 이므로 이를 pivot 으로 쓴다.
         element.transform.inverseApplyWithBounds(point, element.geometry.calculateBounds())
 
@@ -199,7 +199,7 @@ class ShapeElementRebuilder : ElementRebuilder<ShapeElement> {
             HandlePosition.CROP_BOTTOM_LEFT,
             HandlePosition.CROP_BOTTOM_CENTER,
             HandlePosition.CROP_BOTTOM_RIGHT -> {
-                // crop 핸들은 이미지 crop 창 조정 전용으로 도형 리사이즈에 적용되지 않습니다.
+                // crop 핸들은 이미지 crop rect 조정 전용으로 도형 리사이즈에 적용되지 않습니다.
                 return shape.geometry
             }
         }

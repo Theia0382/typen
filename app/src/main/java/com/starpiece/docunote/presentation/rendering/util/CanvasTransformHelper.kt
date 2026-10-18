@@ -1,6 +1,7 @@
 package com.starpiece.docunote.presentation.rendering.util
 
 import android.graphics.Canvas
+import android.graphics.Matrix
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.RectEMU
@@ -77,5 +78,34 @@ object CanvasTransformHelper {
         if (hasTransform) {
             canvas.restore()
         }
+    }
+
+    /**
+     * [withElementTransform] 이 Canvas 에 거는 변환과 같은 행렬 — element 로컬 px 를 호출 Canvas 좌표(page-local px)로
+     * 보낸다. 변환 블록 밖에서 element 로컬 점을 사상해야 하는 그리기(예: crop 미리보기의 source rect 밖 dim)가 쓴다.
+     *
+     * [withElementTransform] 의 순서(translate → rotate(pivot) → scale(pivot))를 그대로 앞에 곱한다 — 점에는 scale →
+     * rotate → translate 순서로 걸린다.
+     *
+     * @param transform 적용할 아핀 변환.
+     * @param boundsEMU 요소의 바운딩 박스 (EMU) — 회전 · 스케일 pivot.
+     * @param dpi EMU → Pixel 환산 DPI.
+     * @param out 결과를 담을 행렬(덮어쓴다).
+     * @return [out].
+     */
+    fun elementMatrix(transform: ElementTransform, boundsEMU: RectEMU, dpi: Float, out: Matrix): Matrix {
+        out.reset()
+        if (transform.isIdentity()) return out
+        val pivotX = CoordinateSystem.emuToPixel(boundsEMU.centerX, dpi)
+        val pivotY = CoordinateSystem.emuToPixel(boundsEMU.centerY, dpi)
+        out.setTranslate(
+            CoordinateSystem.emuToPixel(transform.offsetX, dpi),
+            CoordinateSystem.emuToPixel(transform.offsetY, dpi)
+        )
+        if (transform.rotation != 0f) out.preRotate(transform.rotation, pivotX, pivotY)
+        if (transform.scaleX != 1f || transform.scaleY != 1f) {
+            out.preScale(transform.scaleX, transform.scaleY, pivotX, pivotY)
+        }
+        return out
     }
 }

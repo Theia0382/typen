@@ -11,8 +11,10 @@ import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.inkBoundsEmu
 import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.domain.image.model.isAlignedToImageAxes
 import com.starpiece.docunote.domain.layout.ElementPagePlacement
 import com.starpiece.docunote.domain.layout.RotationSnap
+import com.starpiece.docunote.domain.layout.Vec2
 import com.starpiece.docunote.domain.layout.WallSlide
 import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.layout.model.PointEMU
@@ -171,6 +173,19 @@ class ElementTransformController<E : PageElement>(
      */
     val contextMenuRequest: StateFlow<ContextMenuRequest?> = _contextMenuRequest.asStateFlow()
 
+    // ==================== 자르기 모드 회전 핸들 표시 ====================
+
+    private val _cropRotationDrag = MutableStateFlow<CropRotationDrag?>(null)
+    /**
+     * 자르기 모드에서 회전 핸들을 끄는 동안의 핸들 표시 입력 — grab 시점 crop rect 반높이(끄는 동안 crop rect 가 줄어도
+     * 핸들이 포인터 반지름에 남게). 끌지 않을 때 · 자르기 모드 밖에서는 null(회전 핸들은 crop rect 상단 중앙 위 정지 자리).
+     * 핸들의 화면 회전은 element 변환이 준다(자르기 모드 회전이 element 회전을 바꾼다).
+     *
+     * 끌기를 시작하고 끝낼 때 바뀌는 값이다 — 소비자(편집 화면 이미지 레이어)는 State 를 한 번 수집하고 그리기 단계에서만 읽는다.
+     * 끌기가 끝나는 모든 길(release · mid-drag 취소 · 세션 커밋 · 세션 취소 · 선택 바뀜)에서 null 로 돌아간다.
+     */
+    val cropRotationDrag: StateFlow<CropRotationDrag?> = _cropRotationDrag.asStateFlow()
+
     // ==================== grab 스냅샷 (라이프사이클 내부 상태) ====================
 
     /**
@@ -233,6 +248,7 @@ class ElementTransformController<E : PageElement>(
         _ephemeralOwnerPageId.value = document.findOwnerPageId(id)
         _mode.value = ElementTransformMode.SELECTED
         dragIntent = null
+        _cropRotationDrag.value = null
     }
 
     /**
@@ -252,6 +268,7 @@ class ElementTransformController<E : PageElement>(
         // crop 세션 base 도 대칭 정리 — 배선상 deselect 전 commitCrop 이 선행하나, 세션이 commit/
         // cancel 을 거치지 않고 이탈해도 stale element 참조가 dangling 하지 않도록 정리한다.
         cropSessionBase = null
+        _cropRotationDrag.value = null
         _contextMenuRequest.value = null
     }
 
@@ -262,25 +279,26 @@ class ElementTransformController<E : PageElement>(
      * [HandlePosition.findHandleAt] 로 핸들 판정합니다 (회전 역변환 내부 처리). 선택 element 가
      * 없으면 null.
      *
-     * **mode 분기 (crop 핸들 hit 분리)**: [ElementTransformMode.CROPPING] 중에는 crop window
-     * 8방향 [HandlePosition.cropHandlePositions] (crop 핸들) 만 판정 대상으로 노출하고, 그 외
-     * mode 에서는 bounds 8방향 + 회전 [HandlePosition.boundsHandlePositions] (resize 핸들) 을
-     * 판정합니다. crop mode 에선 resize 핸들이 미노출되어 hit 반경 중첩 충돌이 원천 차단됩니다.
+     * **mode 분기 (crop 핸들 hit 분리)**: [ElementTransformMode.CROPPING] 중에는 crop rect 8방향 crop 핸들 + 회전
+     * 핸들([HandlePosition.cropModeHandlePositions])을, 그 외 mode 에서는 bounds 8방향 + 회전
+     * [HandlePosition.boundsHandlePositions] (resize 핸들) 을 판정합니다 — 이미지의 crop rect 가 이미지 축에 나란하지 않으면
+     * (`ImageCrop?.isAlignedToImageAxes` 거짓) 변 중점 4개를 뺀 꼭짓점 4 + 회전이다(그림과 같은 술어 · 같은 집합). crop mode 에선 resize 핸들이 미노출되어 hit
+     * 반경 중첩 충돌이 원천 차단됩니다. 두 집합의 회전 핸들은 같은 자리([HandlePosition.rotationHandlePosition] — 상단
+     * 중앙 위)이고, crop mode 에서 잡은 회전 핸들은 [rotate] 가 crop rect 를 돌리는(이미지는 화면에 고정) 쪽으로 가른다.
      *
      * [hitRadiusEmu] 와 [rotationHandleOffsetEmu] 는 화면에서 항상 같은 크기로 보이고 잡히는 hit
      * 반경·회전 오프셋 화면 dp 규격(핸들 hit 24 dp·회전 오프셋 40 dp)을 호출 레이어가 표시 시점
      * 배율(scale)로 역보정해 EMU 화한 값입니다 — 저배율에서 반경이 화면상 커지고 고배율에서
      * 작아지도록, EMU 공간에서는 배율에 반비례합니다. 좌표는 EMU 공간이지만 화면 잡기 면적·회전
      * 핸들 위치는 px 기준이므로, 역보정 책임은 scale 을 보유한 입력 레이어에 있고 controller 는
-     * 역보정된 값을 그대로 [HandlePosition.findHandleAt] · [HandlePosition.boundsHandlePositions]
-     * 로 전달합니다. 두 인자 모두 기본값을 두지 않습니다 — 한쪽이 배선을 잊어도 컴파일이 통과하면
+     * 역보정된 값을 그대로 [HandlePosition.findHandleAt] · [HandlePosition.boundsHandlePositions] ·
+     * [HandlePosition.cropModeHandlePositions] 로 전달합니다. 두 인자 모두 기본값을 두지 않습니다 — 한쪽이 배선을 잊어도 컴파일이 통과하면
      * "보이는 자리 ≠ 잡히는 자리" 회귀가 조용히 되살아납니다.
      *
      * @param point grab 판정 좌표 (Page-local EMU, 화면 공간).
      * @param hitRadiusEmu 핸들 판정 반경(EMU) — 화면 24 dp 를 표시 시점 배율로 역보정한 값.
      * @param rotationHandleOffsetEmu 회전 핸들이 bounds 상단에서 떨어지는 오프셋(EMU) — 화면
-     *   40 dp 를 표시 시점 배율로 역보정한 값. crop mode 에선 무시됩니다(crop 핸들 집합에 회전
-     *   핸들이 없음).
+     *   40 dp 를 표시 시점 배율로 역보정한 값. 두 mode 의 회전 핸들이 모두 이 오프셋을 쓴다.
      * @return grab 된 [HandlePosition], 없으면 null.
      */
     fun findHandleAt(
@@ -290,15 +308,19 @@ class ElementTransformController<E : PageElement>(
     ): HandlePosition? {
         val element = _selectedElement.value ?: return null
         val cropping = _mode.value == ElementTransformMode.CROPPING
-        // hit 역변환 pivot 은 rebuilder 가 element transform pivot(이미지·도형 공히 가시 crop-window
-        // 중심 = bounds.center)으로 강결합한다 — 프리뷰·committed·핸들 렌더가 모두 동일 pivot 이라 핸들
-        // 마커와 hit 판정이 어긋나지 않는다. cropping 은 판정 대상 핸들 집합(crop 창 8방향 vs bounds
-        // 8방향+회전)만 가른다.
+        // hit 역변환 pivot 은 rebuilder 가 element transform pivot(이미지·도형 공히 crop rect 중심 = bounds.center)으로
+        // 강결합한다 — 프리뷰·committed·핸들 렌더가 모두 동일 pivot 이라 핸들 마커와 hit 판정이 어긋나지 않는다.
+        // cropping 은 판정 대상 핸들 집합(crop 8방향+회전 vs bounds 꼭짓점 · 변 중점 · 회전)만 가른다.
         val localPoint = rebuilder.inverseTransformPoint(element, point)
         val handles = if (cropping) {
-            HandlePosition.cropHandlePositions(element.bounds)
+            HandlePosition.cropModeHandlePositions(element.bounds, rotationHandleOffsetEmu)
         } else {
-            HandlePosition.boundsHandlePositions(element.bounds, rotationHandleOffsetEmu)
+            // 기운 crop 의 이미지는 변 중점을 빼고 판정한다 — 그림(ImageRendererImpl.renderHandles)과 같은 술어 · 같은 집합.
+            HandlePosition.boundsHandlePositions(
+                element.bounds,
+                rotationHandleOffsetEmu,
+                includeEdgeMidpoints = rebuilder.currentCrop(element).isAlignedToImageAxes()
+            )
         }
         return HandlePosition.findHandleAt(localPoint.x, localPoint.y, handles, hitRadiusEmu)
     }
@@ -333,7 +355,7 @@ class ElementTransformController<E : PageElement>(
     fun containsBody(point: PointEMU): Boolean {
         val element = _selectedElement.value ?: return false
         // body 판정도 findHandleAt 과 동일 pivot 규약을 공유한다 — rebuilder 가 element transform
-        // pivot(이미지·도형 공히 가시 crop-window 중심 = bounds.center)으로 역변환한다(DRY, 단일
+        // pivot(이미지·도형 공히 crop rect 중심 = bounds.center)으로 역변환한다(DRY, 단일
         // page-agnostic 소스).
         val localPoint = rebuilder.inverseTransformPoint(element, point)
         return element.bounds.contains(localPoint.x, localPoint.y)
@@ -435,20 +457,92 @@ class ElementTransformController<E : PageElement>(
      * 않습니다. 비교 기준을 접은 값으로 두므로, 450 처럼 접히지 않은 회전으로 저장된 element 를 화면상 같은 각도로
      * 놓아도 커밋하지 않습니다.
      *
+     * # 자르기 모드
+     *
+     * [ElementTransformMode.CROPPING] 이면 crop rect 를 돌리고 이미지 내용(source rect)은 화면에 고정한다([rotateCropRect])
+     * — mode 는 CROPPING 그대로이고, 커밋은 세션 종료([commitCrop])가 맡는다. 스냅은 이미지 축(이미지 가장자리 방향의
+     * 90° 배수)에 붙는다.
+     *
      * @param pointerSweepDegrees grab 이후 포인터가 회전 중심 둘레로 쓸고 간 각도(도, 시계 방향).
      * @param snap 회전 스냅을 적용하는가(설정 켬이고 Shift 를 누르지 않음 — 입력 레이어가 판정).
-     * @return 적용한 결과 회전(도, [0, 360)). 선택 element 가 없으면 null(아무것도 바꾸지 않음).
+     * @return 적용한 결과 회전(도, [0, 360)) — 자르기 모드면 crop rect 의 결과 회전(= element 회전). 선택 element 가
+     *   없으면 null(아무것도 바꾸지 않음).
      */
     fun rotate(pointerSweepDegrees: Double, snap: Boolean): Float? {
         val base = grabSnapshot ?: _selectedElement.value ?: return null
+        if (_mode.value == ElementTransformMode.CROPPING) return rotateCropRect(base, pointerSweepDegrees, snap)
         _mode.value = ElementTransformMode.ROTATING
         dragIntent = null
         val baseRotation = rebuilder.rotationDegrees(base)
-        val raw = baseRotation + pointerSweepDegrees
-        val snapped = if (snap) RotationSnap.snappedRotation(raw, rebuilder.baseAxisDegrees(base)) else raw
-        val rotation = RotationSnap.normalize(snapped)
+        val rotation = resultRotation(baseRotation, pointerSweepDegrees, if (snap) rebuilder.baseAxisDegrees(base) else null)
         _selectedElement.value =
             if (rotation == RotationSnap.normalize(baseRotation.toDouble())) base else rebuilder.rebuildRotated(base, rotation)
+        return rotation
+    }
+
+    /**
+     * 결과 회전(저장 값) — grab 시점 회전 + sweep 을 스냅([snapBaseAxisDegrees] 가 null 이 아니면
+     * [RotationSnap.snappedRotation] — 붙는 목표는 `회전 + 기준 축` 의 90° 배수)하고 [0, 360) 으로 접는다. 일반 회전과
+     * 자르기 모드 회전이 함께 쓴다(산출 규칙 한 곳).
+     */
+    private fun resultRotation(baseRotation: Float, pointerSweepDegrees: Double, snapBaseAxisDegrees: Double?): Float {
+        val raw = baseRotation + pointerSweepDegrees
+        val snapped = if (snapBaseAxisDegrees != null) RotationSnap.snappedRotation(raw, snapBaseAxisDegrees) else raw
+        return RotationSnap.normalize(snapped)
+    }
+
+    /**
+     * 자르기 모드 회전 — crop rect 를 crop rect 중심 둘레로 돌리고(element 회전), 이미지 내용(source rect)은 화면에
+     * 고정한다. crop rect 는 그 각도에서 source 안에 드는 크기로 맞춘다(grab 시점 crop rect 크기가 상한). mode(CROPPING)는
+     * 그대로다.
+     *
+     * 매 프레임 grab 스냅샷([base])에서 다시 계산한다(일반 회전과 같은 원리 — 스냅 결과를 다음 프레임 입력으로 쓰지
+     * 않는다):
+     * 1. 결과 회전([resultRotation]) — 스냅은 이미지 축에 붙는다: 기준 축이 `−(이미지 위 변의 화면 각도)` 라 crop rect 의
+     *    회전(= crop rect 위 변의 화면 각도)이 이미지 위 변 방향의 90° 배수에 붙는다
+     *    ([ImageCropGeometry.sourceScreenAngleDegrees] — 구 문서 비균일 scale 이면 로컬 각도에 회전을 더한 값과 다르다).
+     *    돌아 있지 않은 이미지면 화면 축과 같다.
+     * 2. 적용 각도 δ = 결과 회전(저장 Float) − grab 회전(저장 Float) — 화면에 실제로 걸리는 회전의 차라 source 반대 회전이
+     *    정확히 상쇄한다(360° 배수 차는 회전이 흡수한다).
+     * 3. source 를 화면에 고정하는 로컬 배치([ImageCropGeometry.sourceForCropRectRotation] — `S⁻¹ · R(−δ) · S`)를 구하고
+     *    crop rect 를 맞춘다([ImageCropGeometry.fitCropRect]). 스냅이 켜져 있으면 crop 평행사변형을
+     *    [ImageCropGeometry.cropForImageAxis] 로 구한다 — 이미지 축은 Float crop 에서 다시 구한 각도라 붙은 결과가 잡음만큼
+     *    기울어 있고, 이를 정확히 축 정렬로 접어 다시 잡아 같은 축에 붙이면 grab 인스턴스가 되게 한다.
+     * 4. 회전을 먼저 반영한 element 에 crop 을 굽는다 — [ElementRebuilder.rebuildCropped] 는 crop rect 중심이 움직일 때
+     *    (최소 크기 갈래) 넘겨받은 element 의 선형부로 offset 을 보정하므로, 새 회전으로 보정해야 source 가 화면에 남는다.
+     *
+     * 적용 각도가 사실상 0(360° 배수)이면 grab 스냅샷 인스턴스를 그대로 둔다 — 원래 각도로 돌아온 회전이 세션 변경을
+     * 남기지 않게. [cropRotationDrag] 를 이 끌기의 표시 입력(grab 시점 반높이)으로 갱신한다.
+     *
+     * @return crop rect 의 결과 회전(도, [0, 360)).
+     */
+    private fun rotateCropRect(base: E, pointerSweepDegrees: Double, snap: Boolean): Float {
+        dragIntent = null
+        val source = ImageCropGeometry.sourcePlacement(base.bounds, rebuilder.currentCrop(base))
+        val baseRotation = rebuilder.rotationDegrees(base)
+        val baseTransform = rebuilder.transform(base)
+        val imageAxis = -ImageCropGeometry.sourceScreenAngleDegrees(source, baseTransform)
+        val rotation = resultRotation(baseRotation, pointerSweepDegrees, if (snap) imageAxis else null)
+        val applied = rotation.toDouble() - baseRotation.toDouble()
+        val wrapped = applied - 360.0 * kotlin.math.round(applied / 360.0)
+        _cropRotationDrag.value = CropRotationDrag(grabHalfHeightEmu = base.bounds.height / 2)
+        _selectedElement.value = if (kotlin.math.abs(wrapped) <= CROP_RECT_ROTATION_EPSILON_DEGREES) {
+            base
+        } else {
+            val center = Vec2(
+                (base.bounds.left + base.bounds.right) / 2.0,
+                (base.bounds.top + base.bounds.bottom) / 2.0
+            )
+            val fixedSource = ImageCropGeometry.sourceForCropRectRotation(source, center, baseTransform, applied)
+            val fitted = ImageCropGeometry.fitCropRect(base.bounds, fixedSource)
+            // 스냅이 켜져 있으면 결과는 이미지 축에 붙었거나(잡음만큼 기움) 허용각 밖이다 — 접기는 앞의 경우만 건드린다.
+            val crop = if (snap) {
+                ImageCropGeometry.cropForImageAxis(fitted, fixedSource)
+            } else {
+                ImageCropGeometry.cropFor(fitted, fixedSource)
+            }
+            rebuilder.rebuildCropped(rebuilder.rebuildRotated(base, rotation), fitted, crop)
+        }
         return rotation
     }
 
@@ -464,8 +558,12 @@ class ElementTransformController<E : PageElement>(
      *
      * crop 은 move 전용 cross-page 재귀속([rebaseOwner]) 경로를 배선하지 않으므로 세션 내내
      * owner 가 불변 — 항상 same-page 커밋([commitCrop] 의 단일 ReplaceOverlay)입니다.
+     *
+     * 이미 자르기 중이면 무동작입니다 — 진행 중 세션의 진입 시점([cropSessionBase])을 덮지 않아, 세션 취소는 처음 진입
+     * 시점으로 원복하고 세션 커밋의 변경 판정도 처음 진입 시점과 비교합니다.
      */
     fun enterCropMode() {
+        if (_mode.value == ElementTransformMode.CROPPING) return
         val element = _selectedElement.value ?: return
         cropSessionBase = element
         _mode.value = ElementTransformMode.CROPPING
@@ -473,19 +571,19 @@ class ElementTransformController<E : PageElement>(
 
     /**
      * crop 핸들 drag — grab 시점([beginTransform] 이 보관한 [grabSnapshot]) 기준 grab-base
-     * total-delta 로 crop window 를 조정하고 ephemeral 을 committed-form 으로 갱신합니다 (dispatch 0).
+     * total-delta 로 crop rect 를 조정하고 ephemeral 을 committed-form 으로 갱신합니다 (dispatch 0).
      *
      * 산식은 [ImageCropGeometry] (crop 산식 SSoT) 에 위임합니다:
-     * 1. `F = uncrop(base.bounds, base.crop)` — full-source frame 역산.
-     * 2. `newRect = adjustCropRect(base.bounds, handle, Δ, F)` — 핸들 방향 경계 이동 + frame clamp +
-     *    최소 crop window.
-     * 3. `newCrop = normalizeAndFold(cropRectToFraction(newRect, F))` — 분율화 + clamp + 전체→null fold.
+     * 1. `source = sourcePlacement(base.bounds, base.crop)` — source rect 의 element 로컬 배치.
+     * 2. `newRect = adjustCropRect(base.bounds, handle, Δ, source)` — 핸들 쪽 변 · 꼭짓점을 옮기되 움직이는 꼭짓점이
+     *    source 안에 남고(기운 source 면 그 변에서 멈춤) 최소 크기 이상인 가장 가까운 자리.
+     * 3. `newCrop = cropFor(newRect, source)` — crop 평행사변형(source 분율), 항등이면 null.
      * 4. ephemeral = committed-form([rebuilder.rebuildCropped]: bounds=newRect, style.crop=newCrop,
      *    crop 외 필드 base 보존).
      *
      * 입력은 content-global 두 hit 점 [grab] (핸들 grab 시점) · [cur] (현재 프레임) 입니다. 두 점을
      * 각각 [rebuilder.inverseTransformPoint] (hit 판정과 동일 inverse SSoT) 로 element 로컬 공간에
-     * 역변환한 뒤 **차분**해 crop window 이동 delta 로 사용합니다. 두 점 차분에서 offset·pivot 병진이
+     * 역변환한 뒤 **차분**해 crop rect 이동 delta 로 사용합니다. 두 점 차분에서 offset·pivot 병진이
      * 상쇄되어 선형부 `S⁻¹·R⁻¹` 만 남으므로(legacy scale≠1 de-scale · 회전 de-rotate 동시 정합),
      * pivot 규약(`bounds.center`)과 무관하게 정합합니다 — resize 후 crop(배율) / rotate 후 crop(회전)이
      * 화면 delta 를 로컬 공간으로 정확히 사상합니다. 두 점 차분은 pivot 결정과 독립입니다.
@@ -493,9 +591,9 @@ class ElementTransformController<E : PageElement>(
      * base 는 [grabSnapshot] (핸들 grab 시점) 이며, 없으면 현재 ephemeral 로 폴백합니다. 선택
      * element 가 없으면 no-op.
      *
-     * 창을 넓혀 결과의 잉크 경계가 base 보다 owner 페이지 밖으로 더 넘치면 page 축 변위(`cur − grab`)에서
+     * crop rect 를 넓혀 결과의 잉크 경계가 base 보다 owner 페이지 밖으로 더 넘치면 page 축 변위(`cur − grab`)에서
      * 벽 쪽으로 미는 성분만 멈추고 다른 성분은 포인터를 따라 벽을 따라 미끄러집니다([fitTotalDelta]) — 좁히는
-     * 방향은 막지 않습니다. grab 시점에 이미 page 밖이던 이미지의 창을 줄여 여전히 밖이면 세션
+     * 방향은 막지 않습니다. grab 시점에 이미 page 밖이던 이미지의 crop rect 를 줄여 여전히 밖이면 세션
      * 커밋([commitCrop])이 page 안으로 평행 이동합니다.
      *
      * @param handle drag 중인 crop 핸들 (CROP_\* — 부호로 이동 경계 결정).
@@ -506,7 +604,7 @@ class ElementTransformController<E : PageElement>(
         val base = grabSnapshot ?: _selectedElement.value ?: return
         _mode.value = ElementTransformMode.CROPPING
         dragIntent = null
-        // 창을 넓혀 owner 페이지 밖으로 더 넘치는 변위는 page 축(content-global 차 cur − grab)에서 벽 쪽으로
+        // crop rect 를 넓혀 owner 페이지 밖으로 더 넘치는 변위는 page 축(content-global 차 cur − grab)에서 벽 쪽으로
         // 미는 성분만 멈춘다([fitTotalDelta]) — 좁히는 방향은 그대로다.
         _selectedElement.value = fitTotalDelta(cur.x - grab.x, cur.y - grab.y, base) { dx, dy ->
             croppedCandidate(base, handle, grab, PointEMU(grab.x + dx, grab.y + dy))
@@ -518,17 +616,63 @@ class ElementTransformController<E : PageElement>(
         // 두 hit 점을 각각 element 로컬 공간으로 역변환 후 차분 — 선형부 S⁻¹R⁻¹ 만 남긴다(offset·pivot
         // 병진 상쇄). hit 판정과 동일한 inverseTransformPoint 를 재사용하므로 crop delta 와 hit-test 가
         // 동일 inverse 규약을 공유한다(drift 0). raw 화면 차 cur−grab 는 legacy scale≠1 de-scale ·
-        // 회전 de-rotate 를 놓쳐 crop window 가 과/오이동한다.
+        // 회전 de-rotate 를 놓쳐 crop rect 가 과/오이동한다.
         val localGrab = rebuilder.inverseTransformPoint(base, grab)
         val localCur = rebuilder.inverseTransformPoint(base, cur)
         val totalDx = localCur.x - localGrab.x
         val totalDy = localCur.y - localGrab.y
-        val frame = ImageCropGeometry.uncrop(base.bounds, rebuilder.currentCrop(base))
-        val newRect = ImageCropGeometry.adjustCropRect(base.bounds, handle, totalDx, totalDy, frame)
-        val newCrop = ImageCropGeometry.normalizeAndFold(
-            ImageCropGeometry.cropRectToFraction(newRect, frame)
+        // source 를 element 로컬에 둔 채 crop rect 의 변 · 꼭짓점만 옮긴다 — 기운 source 면 움직이는 꼭짓점이 source 변에
+        // 닿는 자리에서 멈춘다(source rect 끝 포화).
+        val source = ImageCropGeometry.sourcePlacement(base.bounds, rebuilder.currentCrop(base))
+        val newRect = ImageCropGeometry.adjustCropRect(base.bounds, handle, totalDx, totalDy, source)
+        return rebuilder.rebuildCropped(base, newRect, ImageCropGeometry.cropFor(newRect, source))
+    }
+
+    /**
+     * crop rect 이동 — 자르기 모드에서 crop rect 안을 끌 때 crop rect 를 크기 그대로 옮긴다 (dispatch 0, mode 유지).
+     *
+     * source rect 는 화면에 고정이다 — crop rect 가 옮겨지면 [rebuilder.rebuildCropped] 가 crop rect 중심 이동분을 offset 에
+     * 굽는다. 허용 자리는 ① crop rect 네 꼭짓점이 source 안 ② 잉크 경계가 owner 페이지 안(페이지보다 큰 축은 페이지를
+     * 덮는 범위 — [ElementPagePlacement.translationRegion]) 의 교집합이고, 포인터 목표의 **가장 가까운 자리**에 둔다 —
+     * 닿은 변(source 변 · 페이지 변)을 따라 다른 성분은 포인터를 따른다. 교집합이 비면 ① 만 쓰고(페이지 안은 세션
+     * 커밋의 평행 이동이 들인다), owner 페이지를 찾지 못하면 ① 만 쓴다. 자르기는 페이지 전환을 배선하지 않는다.
+     *
+     * 두 hit 점을 element 로컬로 역변환해 차분하므로(crop 마크와 같음) element 회전 · legacy scale 과 정합한다. base 는
+     * grab 스냅샷(없으면 현재 ephemeral). 옮긴 자리가 base 와 같으면 base 인스턴스를 그대로 둔다.
+     *
+     * CROPPING 이 아니면 no-op ([commitCrop] · [cancelCrop] 과 같은 오호출 방어).
+     *
+     * @param grab 본체 grab 시점 content-global hit 점 (EMU).
+     * @param cur 현재 프레임 content-global hit 점 (EMU).
+     */
+    fun translateCrop(grab: PointEMU, cur: PointEMU) {
+        if (_mode.value != ElementTransformMode.CROPPING) return
+        val base = grabSnapshot ?: _selectedElement.value ?: return
+        dragIntent = null
+        val localGrab = rebuilder.inverseTransformPoint(base, grab)
+        val localCur = rebuilder.inverseTransformPoint(base, cur)
+        val source = ImageCropGeometry.sourcePlacement(base.bounds, rebuilder.currentCrop(base))
+        val transform = rebuilder.transform(base)
+        val pageRegion = ownerPageRect()?.let { page ->
+            ElementPagePlacement.translationRegion(
+                visible = base.inkBoundsEmu(),
+                page = page,
+                xAxis = transform.linear(Vec2(1.0, 0.0)),
+                yAxis = transform.linear(Vec2(0.0, 1.0))
+            )
+        }
+        val newRect = ImageCropGeometry.translateCropRect(
+            base.bounds,
+            localCur.x - localGrab.x,
+            localCur.y - localGrab.y,
+            source,
+            pageRegion
         )
-        return rebuilder.rebuildCropped(base, newRect, newCrop)
+        _selectedElement.value = if (newRect == base.bounds) {
+            base
+        } else {
+            rebuilder.rebuildCropped(base, newRect, ImageCropGeometry.cropFor(newRect, source))
+        }
     }
 
     /**
@@ -537,25 +681,28 @@ class ElementTransformController<E : PageElement>(
      *
      * # 단일 Undo entry
      *
-     * crop 핸들 drag 는 세션 내 여러 번 발생해도 매번 dispatch 0([crop]) 이고, [finishTransform]
-     * 은 CROPPING 중 defer(early-return) 하므로, 세션 전체가 종료 시점의 본 커밋 1회로만 도메인에
-     * 반영됩니다 — 다중 핸들 세션이 단일 ReplaceOverlay(= Undo entry 1) 로 통합됩니다. crop 은
+     * 세션 안 조작 — crop 마크 drag([crop]) · crop rect 회전([rotate] 의 자르기 모드) · crop rect 이동([translateCrop]) — 은
+     * 여러 번 발생해도 매번 dispatch 0 이고, [finishTransform] 은 CROPPING 중 defer(early-return) 하므로, 세션 전체가
+     * 종료 시점의 본 커밋 1회로만 도메인에 반영됩니다 — 다중 조작 세션이 단일 ReplaceOverlay(= Undo entry 1) 로
+     * 통합됩니다. crop 은
      * 항상 same-page 이므로 [replace] 의 same-page ReplaceOverlay 경로를 재사용합니다.
      *
      * # dirty-guard (무변경 = dispatch 0)
      *
      * [ImageElement] 등 element 는 `equals()` 미오버라이드 plain class(reference 동등)이므로 element
-     * 전체 `==` 는 서로 다른 인스턴스면 항상 spurious dispatch 를 유발합니다. 따라서 crop 이 실제로
-     * 바꾸는 필드(`bounds` + `style.crop`)만 value 비교합니다 — `bounds`([RectEMU]) 와
-     * [rebuilder.currentCrop] ([ImageCrop], 둘 다 data class value 동등). crop 편집은 border 등 다른
-     * style 필드를 건드리지 않으므로(rebuildCropped 가 withCrop=copy 로 보존) 이 두 필드 비교가
-     * style 전체 비교와 동치입니다. 무변경 세션(핸들 미조정 enter→commit)은 dispatch 0.
+     * 전체 `==` 는 서로 다른 인스턴스면 항상 spurious dispatch 를 유발합니다. 따라서 crop 세션이 실제로
+     * 바꾸는 필드(`bounds` + `style.crop` + `transform`)만 value 비교합니다 — `bounds`([RectEMU]),
+     * [rebuilder.currentCrop] ([ImageCrop]), [rebuilder.transform] (모두 data class value 동등). crop 편집은 border 등 다른
+     * style 필드를 건드리지 않으므로(rebuildCropped 가 withCrop=copy 로 보존) 이 비교가 바뀐 필드 전체 비교와 동치입니다.
+     * crop rect 회전은 element 회전 · crop 평행사변형 · crop rect 크기를 바꾸고, 회전 핸들을 놓는 순간의 페이지 안 평행
+     * 이동은 offset 만 바꿀 수 있어 transform 을 함께 봅니다 — 옮겨진 뒤 원래 각도로 돌아와도 커밋합니다. 돌렸다가 원래
+     * 각도 · 크기 · 자리로 돌아오면 값이 같아 dispatch 0 입니다. 무변경 세션(핸들 미조정 enter→commit)은 dispatch 0.
      *
      * # 놓는 순간 page 안 평행 이동
      *
-     * 변경이 있는 세션을 커밋할 때 창의 잉크 경계를 owner 페이지 사각형 안으로 평행 이동해 커밋합니다
-     * ([replace] 가 커밋 직전에 집행) — 창을 넓히는 조작은 [crop] 이 page 변에서 멈추지만, grab 시점에 이미
-     * page 밖이던 이미지를 줄인 창은 여전히 밖일 수 있어 여기서 들어옵니다. 무변경 세션은 dispatch 0 그대로입니다.
+     * 변경이 있는 세션을 커밋할 때 crop rect 의 잉크 경계를 owner 페이지 사각형 안으로 평행 이동해 커밋합니다
+     * ([replace] 가 커밋 직전에 집행) — crop rect 를 넓히는 조작은 [crop] 이 page 변에서 멈추지만, grab 시점에 이미
+     * page 밖이던 이미지를 줄인 crop rect 는 여전히 밖일 수 있어 여기서 들어옵니다. 무변경 세션은 dispatch 0 그대로입니다.
      *
      * CROPPING 이 아니면 no-op (오호출 방어).
      */
@@ -565,9 +712,10 @@ class ElementTransformController<E : PageElement>(
         val ephemeral = _selectedElement.value
         if (base != null && ephemeral != null) {
             val changed = ephemeral.bounds != base.bounds ||
-                rebuilder.currentCrop(ephemeral) != rebuilder.currentCrop(base)
+                rebuilder.currentCrop(ephemeral) != rebuilder.currentCrop(base) ||
+                rebuilder.transform(ephemeral) != rebuilder.transform(base)
             if (changed) {
-                // 줄인 창이 page 밖에 남았으면(grab 시점에 이미 밖이던 이미지) replace 가 page 안으로 평행
+                // 줄인 crop rect 가 page 밖에 남았으면(grab 시점에 이미 밖이던 이미지) replace 가 page 안으로 평행
                 // 이동해 커밋한다.
                 replace(ephemeral)
             }
@@ -576,6 +724,7 @@ class ElementTransformController<E : PageElement>(
         cropSessionBase = null
         grabSnapshot = null
         lastWallSlide = null
+        _cropRotationDrag.value = null
     }
 
     /**
@@ -596,6 +745,7 @@ class ElementTransformController<E : PageElement>(
         cropSessionBase = null
         grabSnapshot = null
         lastWallSlide = null
+        _cropRotationDrag.value = null
     }
 
     /**
@@ -728,20 +878,28 @@ class ElementTransformController<E : PageElement>(
      * 직후 ephemeral owner 는 커밋 뒤 committed owner 와 같은 값이므로, ephemeral owner 를 유지한
      * 채 다음 committed document emit 에서 재정합 관찰자가 committed owner 로 재동기화(인계) 합니다.
      *
-     * # crop 핸들 release defer (single-commit-on-exit)
+     * # crop 세션 안 release defer (single-commit-on-exit)
      *
-     * CROPPING 중 crop 핸들 release([ElementTransformMode.CROPPING] 은 [isTransforming] 에 포함)는
+     * CROPPING 중 release — crop 마크 · 회전 핸들 · crop rect 끌기 모두([ElementTransformMode.CROPPING] 은
+     * [isTransforming] 에 포함) — 는
      * 여기서 dispatch 하지 않고 defer(early-return) 합니다 — crop 세션 커밋은 세션 종료 시 [commitCrop]
      * 이 same-page ReplaceOverlay 로 단독 담당하므로, 다중 핸들 release 마다 커밋되면 세션이 여러 Undo
-     * entry 로 쪼개집니다. defer 로 crop 세션이 단일 Undo entry 로 통합됩니다.
+     * entry 로 쪼개집니다. defer 로 crop 세션이 단일 Undo entry 로 통합됩니다. 회전 핸들 release 만은 돌린 crop rect 의
+     * 잉크 경계를 owner 페이지 안으로 평행 이동해 ephemeral 에 둡니다(일반 회전의 놓는 순간과 같은 규칙 — 회전은 조작 중
+     * clamp 하지 않는다. crop 마크 · crop rect 이동은 조작 중에 이미 페이지 안이라 하지 않는다).
      */
     fun finishTransform() {
         if (_mode.value == ElementTransformMode.CROPPING) {
-            // crop 핸들 release — 커밋은 commitCrop(세션 종료) 이 전담(single-commit-on-exit).
-            // grabSnapshot 은 다음 crop 핸들 grab 을 위해 해제.
+            // crop 세션 안 release(crop 마크 · 회전 핸들 · crop rect) — 커밋은 commitCrop(세션 종료) 이 전담.
+            // 회전 핸들 release 면 돌린 crop rect 의 잉크 경계를 owner 페이지 안으로 평행 이동한다(일반 회전과 같은 규칙 —
+            // crop rect 와 이미지가 함께 옮겨진다, dispatch 없음). grabSnapshot 은 다음 crop 핸들 grab 을 위해 해제.
+            if (_cropRotationDrag.value != null) {
+                _selectedElement.value?.let { _selectedElement.value = placedInOwnerPage(it) }
+            }
             grabSnapshot = null
             lastWallSlide = null
             dragIntent = null
+            _cropRotationDrag.value = null
             return
         }
         val transformed = _mode.value.isTransforming
@@ -785,7 +943,7 @@ class ElementTransformController<E : PageElement>(
      *
      * # crop mid-drag 취소 (세션 유지)
      *
-     * CROPPING 중 crop 핸들 drag 도중 취소가 발화하면, 현재 핸들 drag 만 [grabSnapshot] 으로
+     * CROPPING 중 끌기(crop 마크 · 회전 핸들 · crop rect) 도중 취소가 발화하면, 그 끌기만 [grabSnapshot] 으로
      * 원복하되 mode 는 CROPPING 을 유지하여 crop 세션([cropSessionBase]) 을 이탈시키지 않습니다
      * (세션 전체 취소는 [cancelCrop]). 이 분기가 없으면 아래 공통 경로가 mode 를 SELECTED 로
      * 뒤집어 mid-drag 취소가 crop 세션을 이탈시키고 [cropSessionBase] 가 dangling 으로 남습니다.
@@ -796,6 +954,7 @@ class ElementTransformController<E : PageElement>(
             grabSnapshot = null
             lastWallSlide = null
             dragIntent = null
+            _cropRotationDrag.value = null
             return
         }
         val snapshot = grabSnapshot
@@ -955,5 +1114,10 @@ class ElementTransformController<E : PageElement>(
                 }
             }
             .launchIn(scope)
+    }
+
+    private companion object {
+        /** 자르기 모드 crop rect 회전에서 적용 각도를 0 으로 볼 한계(도) — 저장 값의 부동소수 잡음이 미세 회전이 되지 않게. */
+        const val CROP_RECT_ROTATION_EPSILON_DEGREES: Double = 1e-6
     }
 }

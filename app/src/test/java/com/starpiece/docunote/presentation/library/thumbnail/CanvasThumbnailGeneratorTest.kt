@@ -3,6 +3,7 @@ package com.starpiece.docunote.presentation.library.thumbnail
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
@@ -509,24 +510,28 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
     }
 
     /**
-     * CTG-CROP-1: crop 적용 이미지 — `drawBitmap` 의 src Rect(crop 사상) + dst 좌표를
-     * 독립 리터럴과 대조한다.
+     * CTG-CROP-1: crop 적용 이미지 — committed crop 그리기(crop rect clip → source 배치 행렬 → 부분 비트맵)를 그 그리기가
+     * 받은 `clipRect` · `concat` · `drawBitmap` 값으로 독립 리터럴과 대조한다.
      *
      * # 리터럴 출처 (수기 산출 — production 산식 재유도 아님)
      *
-     * fixture PNG 는 본 테스트가 직접 만든 200×100 픽셀 고정 치수([realPngBytes]). crop
-     * 분율 (0.25, 0.25, 0.75, 0.75) 을 그 고정 치수에 곱하면 `src = Rect(50, 25, 150, 75)`
-     * — 반올림이 개입하지 않는 정수 값이라 fixture 선택만으로 리터럴이 고정된다.
-     * dst EMU 는 12,700 의 배수로 선택해 72dpi 환산 시 정수 px 리터럴이 되도록 했다.
+     * fixture PNG 는 본 테스트가 직접 만든 200×100 픽셀 고정 치수([realPngBytes]). bounds(= crop rect) EMU 는 12,700 의
+     * 배수라 72 dpi 환산 시 정수 px (200, 200)~(300, 350)이다.
      *
-     * # pre-fix RED
+     * - **clip** = crop rect px `(200, 200, 300, 350)`.
+     * - **행렬**(비트맵 픽셀 → element 로컬 px): crop (0.25, 0.25, 0.75, 0.75) 이므로 crop rect 폭 100 px 가 source 폭의 0.5,
+     *   높이 150 px 가 source 높이의 0.5 — source 는 200 × 300 px, 원점 (200 − 0.25·200, 200 − 0.25·300) = (150, 125). 비트맵
+     *   픽셀 (50, 25) = 분율 (0.25, 0.25) → (200, 200), (150, 75) = 분율 (0.75, 0.75) → (300, 350).
+     * - **src** = crop 분율 × 비트맵 치수 `Rect(50, 25, 150, 75)`, **dst** = 행렬이 crop rect 로 보내므로 비트맵 픽셀 좌표 그대로
+     *   `RectF(50, 25, 150, 75)`.
      *
-     * dst 는 DPI 민감(재구성 이전 160dpi 에서 약 2.22배 큰 px 로 기록되어 리터럴과 불일치).
-     * src 는 crop 분율 × 픽셀 치수로만 정해져 DPI 와 무관하므로 pre-fix 에도 일치한다
-     * (Planning worklog §2.14 CTG-CROP-1 의 "RED — dst 가 160dpi 좌표" 서술과 정합).
+     * # DPI 이빨
+     *
+     * 썸네일은 72 dpi 매체다. 160 dpi 로 그렸다면 clip 이 (444.4, 444.4, 666.7, 777.8) 이고 행렬도 같은 배율로 커져 clip ·
+     * 행렬 리터럴이 어긋난다. src · dst 는 비트맵 픽셀 좌표라 DPI 와 무관하다.
      */
     @Test
-    fun CTG_CROP_1_croppedImage_srcAndDstMatchLiterals() {
+    fun CTG_CROP_1_croppedImage_clipMatrixSrcAndDstMatchLiterals() {
         val referenceKey = "media/img-ctg-crop-1.png"
 
         val imageElement = testImage(
@@ -547,20 +552,53 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         val document = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
         val stack = stackAssembler.assembleIsolated(document)
 
+        // drawBitmap 직전에 마지막으로 건 clip · 행렬을 그 그리기에 묶어 기록한다(페이지 · fit 의 다른 clip 과 섞이지 않게).
+        // mock Canvas 의 `any<Matrix>()` 매처는 네이티브 포인터 없는 Matrix 를 만들어 이 클래스의 NATIVE 그래픽 모드에서 JVM
+        // 을 죽이므로, 실제 Canvas 를 상속해 호출을 기록한다.
+        val clips = mutableListOf<RectF?>()
+        val matrices = mutableListOf<Matrix?>()
         val srcRects = mutableListOf<Rect?>()
         val dstRects = mutableListOf<RectF>()
-        val canvas = mockk<Canvas>(relaxed = true)
-        every {
-            canvas.drawBitmap(any<Bitmap>(), any(), any<RectF>(), any<Paint>())
-        } answers {
-            srcRects += secondArg<Rect?>()?.let { Rect(it) }
-            dstRects += RectF(thirdArg<RectF>())
+        val canvas = object : Canvas(Bitmap.createBitmap(600, 900, Bitmap.Config.ARGB_8888)) {
+            var lastClip: RectF? = null
+            var lastMatrix: Matrix? = null
+
+            override fun clipRect(rect: RectF): Boolean {
+                lastClip = RectF(rect)
+                return super.clipRect(rect)
+            }
+
+            override fun concat(matrix: Matrix?) {
+                lastMatrix = matrix?.let { Matrix(it) }
+                super.concat(matrix)
+            }
+
+            override fun drawBitmap(bitmap: Bitmap, src: Rect?, dst: RectF, paint: Paint?) {
+                clips += lastClip
+                matrices += lastMatrix
+                srcRects += src?.let { Rect(it) }
+                dstRects += RectF(dst)
+                super.drawBitmap(bitmap, src, dst, paint)
+            }
         }
 
         val generatorUnderTest = CanvasThumbnailGenerator(renderStackAssembler = stackAssembler, dispatcher = Dispatchers.Unconfined)
         generatorUnderTest.renderToCanvas(canvas, stack.document, stack, bodies = TestBodies.store)
 
-        assertThat(srcRects).hasSize(1)
+        assertThat(clips).hasSize(1)
+        val clip = clips[0]!!
+        assertThat(clip.left).isWithin(0.01f).of(200f)
+        assertThat(clip.top).isWithin(0.01f).of(200f)
+        assertThat(clip.right).isWithin(0.01f).of(300f)
+        assertThat(clip.bottom).isWithin(0.01f).of(350f)
+
+        val mapped = floatArrayOf(50f, 25f, 150f, 75f)
+        matrices[0]!!.mapPoints(mapped)
+        assertThat(mapped[0]).isWithin(0.01f).of(200f)
+        assertThat(mapped[1]).isWithin(0.01f).of(200f)
+        assertThat(mapped[2]).isWithin(0.01f).of(300f)
+        assertThat(mapped[3]).isWithin(0.01f).of(350f)
+
         val src = srcRects[0]
         assertThat(src).isNotNull()
         assertThat(src!!.left).isEqualTo(50)
@@ -568,12 +606,11 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         assertThat(src.right).isEqualTo(150)
         assertThat(src.bottom).isEqualTo(75)
 
-        assertThat(dstRects).hasSize(1)
         val dst = dstRects[0]
-        assertThat(dst.left).isWithin(0.01f).of(200f)
-        assertThat(dst.top).isWithin(0.01f).of(200f)
-        assertThat(dst.right).isWithin(0.01f).of(300f)
-        assertThat(dst.bottom).isWithin(0.01f).of(350f)
+        assertThat(dst.left).isWithin(0.01f).of(50f)
+        assertThat(dst.top).isWithin(0.01f).of(25f)
+        assertThat(dst.right).isWithin(0.01f).of(150f)
+        assertThat(dst.bottom).isWithin(0.01f).of(75f)
     }
 
     // ─────────────────────────────────────────────────────────────────────────

@@ -166,4 +166,29 @@ class HandlePositionCropTest : BaseTest() {
 
         assertThat(hit).isEqualTo(HandlePosition.CROP_BOTTOM_RIGHT)
     }
+
+    @Test
+    fun `cropModeHandlePositions — crop 8방향 뒤에 회전 핸들이 crop rect 상단 중앙 위 오프셋 자리`() {
+        val positions = HandlePosition.cropModeHandlePositions(RectEMU(1000, 2000, 5000, 4000), rotationHandleOffsetEmu = 600)
+
+        assertThat(positions.keys.toList()).containsExactly(
+            HandlePosition.CROP_TOP_LEFT, HandlePosition.CROP_TOP_CENTER, HandlePosition.CROP_TOP_RIGHT,
+            HandlePosition.CROP_MIDDLE_LEFT, HandlePosition.CROP_MIDDLE_RIGHT,
+            HandlePosition.CROP_BOTTOM_LEFT, HandlePosition.CROP_BOTTOM_CENTER, HandlePosition.CROP_BOTTOM_RIGHT,
+            HandlePosition.ROTATION
+        ).inOrder()
+        // 중심 x = 3000, 상단 2000 − 600 = 1400 — 일반 선택 9 핸들의 회전 핸들과 같은 자리.
+        assertThat(positions[HandlePosition.ROTATION]).isEqualTo(PointEMU(3000, 1400))
+        assertThat(HandlePosition.boundsHandlePositions(RectEMU(1000, 2000, 5000, 4000), 600, includeEdgeMidpoints = true)[HandlePosition.ROTATION])
+            .isEqualTo(PointEMU(3000, 1400))
+    }
+
+    @Test
+    fun `rotationHandleWhileDragging — 중심 위 grab 반높이 + 오프셋 자리의 element 로컬 점`() {
+        // 반지름 = grab 반높이 1000 + 오프셋 500 = 1500 — 중심 바로 위. 화면의 회전은 element 변환이 준다.
+        assertThat(HandlePosition.rotationHandleWhileDragging(PointEMU(0, 0), 1000, 500)).isEqualTo(PointEMU(0, -1500))
+        assertThat(HandlePosition.rotationHandleWhileDragging(PointEMU(3000, 2000), 1000, 500)).isEqualTo(PointEMU(3000, 500))
+        // crop rect 가 끄는 동안 줄어도(현재 반높이 < grab 반높이) 자리는 grab 반높이 기준이다.
+        assertThat(HandlePosition.rotationHandleWhileDragging(PointEMU(3000, 2000), 1200, 500)).isEqualTo(PointEMU(3000, 300))
+    }
 }

@@ -14,7 +14,7 @@ import com.starpiece.docunote.domain.document.model.StackingTier
  *
  * [com.starpiece.docunote.domain.document.model.PageElement.zOrder] 는 모델 차원에서
  * [StackingTier] 값과의 일치를 강제하지 않는다(writer 정책일 뿐). 본 정규화는 단 하나의
- * 지점 — `.dnote` reader(2.x `DnoteV2Reader.read` · 3.0 `DnoteV3Reader.read`) — 에만 적용되고,
+ * 지점 — `.dnote` reader(2.x `DnoteV2Reader.read` · 3.x 판 `DnoteV3Reader.read`) — 에만 적용되고,
  * reader 는 정규화 결과를 파일에 다시 쓰지 않는다. 편집 없이 문서를 열기만 하면 디스크는
  * 그대로이고, 정규형은 그 문서를 다시 저장하는 쓰기(편집 뒤 자동 저장, 이름 변경의
  * 로드 → 저장, 복구본 저장)에 실려서만 파일에 남는다.

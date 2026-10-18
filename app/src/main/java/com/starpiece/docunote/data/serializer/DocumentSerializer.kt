@@ -30,7 +30,7 @@ import java.io.OutputStream
 interface DocumentSerializer {
 
     /**
-     * Document 를 [output] 에 직렬화합니다 — 현행 형식(`.dnote` 3.0).
+     * Document 를 [output] 에 직렬화합니다 — 현행 `.dnote` 형식.
      *
      * 획 · 이미지 원본은 [origins] 에서 얻는다 — 메모리에 있으면 부호화해 쓰고, 옛 컨테이너에만 있으면 그 바이트를 옮겨 쓴다.
      *
@@ -44,7 +44,7 @@ interface DocumentSerializer {
     fun serialize(document: Document, origins: BodyOrigins, output: OutputStream)
 
     /**
-     * [file] 을 열어 문서와 그 원본 본문 저장소의 한 쌍을 돌려줍니다 — 2.x 는 전체를 읽어 모든 원본을 메모리에 고정하고, 3.0 은
+     * [file] 을 열어 문서와 그 원본 본문 저장소의 한 쌍을 돌려줍니다 — 2.x 는 전체를 읽어 모든 원본을 메모리에 고정하고, 3.x 판(Major 3 · 4)은
      * 구조 · LOD 만 읽고 원본은 필요할 때 항목 단위로 읽는다.
      *
      * @param file 열 파일

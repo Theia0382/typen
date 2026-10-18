@@ -636,7 +636,7 @@ class ElementTransformTest : BaseTest() {
     // ========================================================================
     // compensatedForCenterShift() — 중심-이동 보상이 offset 에 baking 된 변환 (SSoT orchestration)
     //
-    // image resize 회전보정 · crop-window 중심 이동 baking · shape resize 회전보정이 공유하는 단일
+    // image resize 회전보정 · crop rect 중심 이동 baking · shape resize 회전보정이 공유하는 단일
     // 경로. 보상 병진 (M − I)·(newCenter − oldCenter) 를 offset 에 가산하고, 보상 0 이면 this 반환.
     // ========================================================================
 
@@ -681,5 +681,16 @@ class ElementTransformTest : BaseTest() {
         assertThat(result.offsetX).isIn(-1001L..-999L)
         assertThat(result.offsetY).isIn(-1001L..-999L)
         assertThat(result.rotation).isEqualTo(90f)
+    }
+
+    @Test
+    fun `linear — 선형부만 적용 (scale 뒤 회전, offset 무관)`() {
+        val transform = ElementTransform(offsetX = 999, offsetY = -999, rotation = 90f, scaleX = 2f, scaleY = 3f)
+
+        val v = transform.linear(com.starpiece.docunote.domain.layout.Vec2(10.0, 0.0))
+
+        // (10, 0) → scale (20, 0) → 90° (0, 20).
+        assertThat(v.x).isWithin(1e-9).of(0.0)
+        assertThat(v.y).isWithin(1e-9).of(20.0)
     }
 }

@@ -16,12 +16,12 @@ import com.starpiece.docunote.testImage
 
 /**
  * crop 이미지 pivot 통일 재발방지 가드 (AC2 — 제약2·hit) — crop 이미지의 회전 pivot 과 hit 역변환
- * pivot 이 **가시 crop-window 중심(`bounds.center`)** 으로 통일됨을 독립 리터럴로 측정한다.
+ * pivot 이 **crop rect 중심(`bounds.center`)** 으로 통일됨을 독립 리터럴로 측정한다.
  *
  * # pivot 규약
  *
- * crop 이미지의 회전/hit pivot 은 `bounds.center`(가시 crop-window 중심)로 통일된다. 기각된 구 규약은
- * pivot 을 full-source frame `F` 중심으로 강결합했는데, off-center crop 에서 `F.center ≠ bounds.center`
+ * crop 이미지의 회전/hit pivot 은 `bounds.center`(crop rect 중심)로 통일된다. 기각된 구 규약은
+ * pivot 을 source rect `F` 중심으로 강결합했는데, off-center crop 에서 `F.center ≠ bounds.center`
  * 라 회전이 가시 중심이 아닌 F 중심을 돌고(증상 B) hit 도 F 중심으로 판정되는 결함이 있었다.
  *
  * # 판별 계약 (off-center fixture)
@@ -37,13 +37,13 @@ class ImageCropPivotGuardTest : BaseTest() {
     private val imageRebuilder = ImageElementRebuilder()
 
     // ─────────────────────────────────────────────────────────────────────────
-    // AC2-제약2 — rotationCenter == bounds.center + offset (가시 crop-window 중심)
+    // AC2-제약2 — rotationCenter == bounds.center + offset (crop rect 중심)
     // ─────────────────────────────────────────────────────────────────────────
 
     @Test
     fun `AC2-제약2 — off-center cropped 이미지의 rotationCenter 는 bounds_center + offset`() {
         // bounds (200,200,600,600) 중심 (400,400). crop (0.2,0.2,0.6,0.6) cw=0.4.
-        //   F = uncrop: fullW=400/0.4=1000, fullLeft=200-0.2*1000=0 → F=(0,0,1000,1000) 중심 (500,500).
+        //   F = source rect: fullW=400/0.4=1000, fullLeft=200-0.2*1000=0 → F=(0,0,1000,1000) 중심 (500,500).
         //   F.center(500,500) ≠ bounds.center(400,400) — off-center 확정.
         // offset (30,-40). 규약 rotationCenter = bounds.center + offset = (430,360).
         //   (기각된 구 F 중심 + offset = (530,460) → pivot 이 F 로 회귀하면 RED.)

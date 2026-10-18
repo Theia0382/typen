@@ -20,7 +20,7 @@ import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 
 /**
- * `.dnote` 3.0 컨테이너가 기대는 플랫폼 `java.util.zip` · 파일시스템 거동의 특성 테스트 — 기기에서 돈다.
+ * `.dnote` 3.x 판 컨테이너가 기대는 플랫폼 `java.util.zip` · 파일시스템 거동의 특성 테스트 — 기기에서 돈다.
  *
  * 3.0 의 저장은 바뀌지 않은 항목을 옛 컨테이너에서 바이트 그대로 옮겨 쓰고(STORED 항목을 원래 크기 · CRC 로 연 뒤 바이트
  * 복사), 세션은 연 `ZipFile` 핸들로 원자 교체 · 삭제 뒤에도 옛 내용을 읽는다고 가정한다. JVM(OpenJDK)에서는 이 성질이
@@ -123,7 +123,7 @@ class ZipPlatformBehaviorTest {
         return file
     }
 
-    /** STORED 항목을 원본 `ZipEntry` 의 크기 · CRC 로 열고 바이트를 그대로 옮긴다 — 3.0 writer 의 옮겨 쓰기와 같은 순서. */
+    /** STORED 항목을 원본 `ZipEntry` 의 크기 · CRC 로 열고 바이트를 그대로 옮긴다 — 3.x 판 writer 의 옮겨 쓰기와 같은 순서. */
     private fun copyStoredEntries(source: ZipFile, target: File) {
         ZipOutputStream(FileOutputStream(target)).use { out ->
             for (entry in source.entries()) {

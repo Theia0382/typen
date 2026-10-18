@@ -50,7 +50,8 @@ class GestureEngineTest : BaseTest() {
         hitTarget: HitTarget = HitTarget.Empty,
         touchSlop: Float = slop,
         tapCount: Int = 1,
-        placementActive: Boolean = false
+        placementActive: Boolean = false,
+        cropSessionActive: Boolean = false
     ) = GestureContext(
         inputMode = inputMode,
         fingerAsPenEnabled = fingerAsPenEnabled,
@@ -58,7 +59,8 @@ class GestureEngineTest : BaseTest() {
         hitTarget = hitTarget,
         touchSlop = touchSlop,
         tapCount = tapCount,
-        placementActive = placementActive
+        placementActive = placementActive,
+        cropSessionActive = cropSessionActive
     )
 
     private fun down(
@@ -441,6 +443,60 @@ class GestureEngineTest : BaseTest() {
 
         assertThat(t.newState).isEqualTo(GestureState.Lingering(p0, panEligible = false))
         assertThat(t.actions).containsExactly(GestureAction.ElementContextMenu(hit))
+    }
+
+    // 자르기 세션 — 자르는 이미지(선택 element)의 long-press 는 메뉴 없이 의도 미확정 대기를 잇는다.
+    @Test
+    fun `crop session — Timeout on the selected image body stays SingleTouch without context menu`() {
+        val hit = elementHit(selected = true)
+        val t = engine.process(singleTouch, timeout, ctx(hitTarget = hit, cropSessionActive = true))
+
+        assertThat(t.newState).isEqualTo(singleTouch)
+        assertThat(t.actions).containsExactly(GestureAction.None)
+    }
+
+    @Test
+    fun `crop session — Timeout on a crop mark or the rotation handle stays SingleTouch without context menu`() {
+        for (handle in listOf(HandlePosition.CROP_TOP_LEFT, HandlePosition.ROTATION)) {
+            val t = engine.process(singleTouch, timeout, ctx(hitTarget = elementHit(handle = handle), cropSessionActive = true))
+
+            assertThat(t.newState).isEqualTo(singleTouch)
+            assertThat(t.actions).containsExactly(GestureAction.None)
+        }
+    }
+
+    @Test
+    fun `crop session — after the long-press wait a drag grabs the element and a release taps it`() {
+        val hit = elementHit(selected = true)
+        val c = ctx(hitTarget = hit, cropSessionActive = true)
+        val held = engine.process(singleTouch, timeout, c).newState
+
+        val dragged = engine.process(held, move(pFar), c)
+        assertThat(dragged.newState).isEqualTo(GestureState.ElementManipulating)
+        assertThat(dragged.actions).containsExactly(GestureAction.ElementGrab(hit), GestureAction.ElementDragTo(pFar)).inOrder()
+
+        val released = engine.process(held, up(p0), c)
+        assertThat(released.newState).isEqualTo(GestureState.Idle)
+        assertThat(released.actions).containsExactly(GestureAction.ElementTap(hit))
+    }
+
+    /** 대조 leg — 자르기 세션이어도 다른 element(선택 아님)의 long-press 는 세션 밖과 같이 메뉴다. */
+    @Test
+    fun `crop session — Timeout on another element still requests context menu`() {
+        val hit = elementHit(id = "el-other", selected = false)
+        val t = engine.process(singleTouch, timeout, ctx(hitTarget = hit, cropSessionActive = true))
+
+        assertThat(t.newState).isEqualTo(GestureState.Lingering(p0, panEligible = false))
+        assertThat(t.actions).containsExactly(GestureAction.ElementContextMenu(hit))
+    }
+
+    /** 대조 leg — 자르기 세션의 선택 밖(crop rect 밖) long-press 는 해제 + 텍스트 처분 그대로다. */
+    @Test
+    fun `crop session — Timeout on TextWithElementSelected still deselects and long-presses text`() {
+        val t = engine.process(singleTouch, timeout, ctx(hitTarget = HitTarget.TextWithElementSelected, cropSessionActive = true))
+
+        assertThat(t.newState).isEqualTo(GestureState.SelectionDragging)
+        assertThat(t.actions).containsExactly(GestureAction.ElementDeselect, GestureAction.TextLongPress(p0)).inOrder()
     }
 
     @Test

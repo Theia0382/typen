@@ -35,14 +35,14 @@ import java.util.zip.ZipInputStream
  * `.dnote` wire 2.x reader — 전체 읽기 경로.
  *
  * 2.x 는 모든 획 점을 `document.json` 하나에 담아 한 페이지의 원본만 읽을 수 없으므로, 모든 항목을 순차로 읽어 체크섬을 검사하고
- * 모든 원본을 컨테이너 없는 저장소([SessionBodyStore.inMemory])에 고정한다. 그 문서는 다음 저장에서 3.0 으로 쓰인다.
+ * 모든 원본을 컨테이너 없는 저장소([SessionBodyStore.inMemory])에 고정한다. 그 문서는 다음 저장에서 현행 형식으로 쓰인다.
  *
  * 단계:
  * 1. 모든 ZIP 항목 메모리 맵 보관 + 첫 항목 `mimetype` 검증(이름 + 내용)
  * 2. manifest.json 파싱
  * 3. Major 2 확인 — 이 reader 는 2.x 만 읽는다(Loose: minor 는 무관). 판 분기는 파사드([DnoteDocumentSerializer.open])가
  *    중앙 디렉터리의 manifest 로 하고, 이 확인은 중앙 디렉터리를 읽지 못해 이 경로로 넘어온 파일의 판을 순차로 읽은
- *    manifest 로 다시 본다 — Major 가 3 이면 중앙 디렉터리가 손상된 3.0 파일이다
+ *    manifest 로 다시 본다 — Major 가 [DnoteV3Reader.MAJORS](3 · 4) 면 중앙 디렉터리가 손상된 3.x 판 파일이다
  * 4. manifest.parts 체크섬 검증(필수 part 존재 + SHA-256 일치)
  * 5. document.json 역직렬화 — overlay 는 2.x 직렬화기([DnoteDocumentSerializer.documentReadJson])가 획 · 이미지 원본을 저장소에
  *    고정하고 LOD 를 만든다(이미지 참조 키의 media 항목이 없으면 [CorruptedContainerException])
@@ -60,7 +60,7 @@ internal class DnoteV2Reader(
     /**
      * @throws InvalidDnoteFormatException mimetype 검증 실패
      * @throws CorruptedContainerException 컨테이너 무결성 손상
-     * @throws UnsupportedFormatVersionException Major 가 2 · 3 밖인 경우
+     * @throws UnsupportedFormatVersionException Major 가 2 · [DnoteV3Reader.MAJORS] 밖인 경우
      * @throws DeserializationException 도메인 역직렬화 실패(모르는 갈래 포함)
      * @throws com.starpiece.docunote.domain.document.exception.DomainInvariantViolation [validate] 면 관계 불변식 위반
      */
@@ -94,8 +94,8 @@ internal class DnoteV2Reader(
     private fun verifyMajor(manifest: DnoteManifest) {
         when (manifest.formatVersion.major) {
             MAJOR -> Unit
-            DnoteV3Reader.MAJOR -> throw CorruptedContainerException(
-                ".dnote 3.0 컨테이너의 중앙 디렉터리를 읽지 못했습니다 (.dnote 컨테이너 손상)"
+            in DnoteV3Reader.MAJORS -> throw CorruptedContainerException(
+                ".dnote ${manifest.formatVersion} 컨테이너의 중앙 디렉터리를 읽지 못했습니다 (.dnote 컨테이너 손상)"
             )
             else -> throw UnsupportedFormatVersionException(
                 requiredMajor = DnoteFormat.CURRENT_FORMAT_VERSION.major,

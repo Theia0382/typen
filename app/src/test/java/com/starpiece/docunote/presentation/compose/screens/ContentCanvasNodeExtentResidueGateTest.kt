@@ -491,6 +491,8 @@ class ContentCanvasNodeExtentResidueGateTest {
             "ShapeLayer.kt" to "canvas = drawContext.canvas.nativeCanvas,",
             // native Canvas 획득 — `drawContext.size` 가 아니다.
             "ImageLayer.kt" to "canvas = drawContext.canvas.nativeCanvas,",
+            // native Canvas 획득 — `drawContext.size` 가 아니다(바깥 사각형은 문서 누적 치수 provider).
+            "ImagePlacementDimLayer.kt" to "drawContext.canvas.nativeCanvas,",
             // native Canvas 의 clip — 인자는 owner page 사각형(`resolveOwnerPageClipPx` → `toMediaRectF`),
             // DrawScope `size` 파생이 아니다.
             "InkPreviewLayer.kt" to "canvas.clipRect(ownerPageClipPx)",

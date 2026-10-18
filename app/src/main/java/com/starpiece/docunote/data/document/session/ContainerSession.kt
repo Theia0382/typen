@@ -20,7 +20,7 @@ import java.util.zip.ZipException
 import java.util.zip.ZipFile
 
 /**
- * 열린 `.dnote` 3.0 컨테이너 파일 하나 — `ZipFile` 핸들과 항목 색인.
+ * 열린 `.dnote` 3.x 판 컨테이너 파일 하나 — `ZipFile` 핸들과 항목 색인.
  *
  * 읽기는 핸들을 빌려 쓴다. [close] 는 진행 중인 읽기가 끝난 뒤 핸들을 닫는다 — 저장이 같은 경로를 원자 교체하거나 그 파일이
  * 지워져도, 열린 핸들은 옛 내용을 끝까지 읽는다(플랫폼 성질 — `ZipPlatformBehaviorTest`).
@@ -137,7 +137,7 @@ internal class ContainerSession(
         fun entrySizeIn(zip: ZipFile, name: String): Long = zip.getEntry(name)?.size?.coerceAtLeast(0) ?: 0
 
         /**
-         * [zip] 의 항목 [name] 을 읽어 [checksums](manifest 의 항목 → 체크섬)와 대조한다 — 3.0 컨테이너 항목 검증 읽기의 지점
+         * [zip] 의 항목 [name] 을 읽어 [checksums](manifest 의 항목 → 체크섬)와 대조한다 — 3.x 판 컨테이너 항목 검증 읽기의 지점
          * 하나(열기의 구조 · LOD 항목, 세션의 본문 항목). [onRead] 는 항목 바이트를 읽기 직전에 불린다.
          *
          * @throws CorruptedContainerException 항목 · 체크섬이 없거나, 압축 해제가 실패하거나, 체크섬이 맞지 않는 경우.

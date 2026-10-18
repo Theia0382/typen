@@ -538,7 +538,7 @@ internal fun EditorCanvas(
     }
     val imageEphemeralActive = imageMode.isTransforming
     // crop 편집(CROPPING) 프리뷰 게이트 — imageMode.isCropping 단일 참조. true 인 동안 ImageLayer 가
-    //   committed·resize-핸들 대신 편집 전용 프리뷰(full source + dim + crop 창 + crop 핸들)를 그린다.
+    //   committed·resize-핸들 대신 편집 전용 미리보기(두 단계 dim + 이미지 원본 전체 + crop rect + crop 마크 + 회전 핸들)를 그린다.
     //   CROPPING 은 isTransforming 에 포함되므로 imageEphemeralActive 도 true → committed viewport
     //   skip 이 동일 술어로 자동 발화(선택 element 이중 draw 회피).
     val imageCropPreviewActive = imageMode.isCropping

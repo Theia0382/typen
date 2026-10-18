@@ -18,6 +18,9 @@ import com.starpiece.docunote.presentation.input.InputMode
  * @property tapCount 이 down 이 속한 tap 사슬의 누적 탭 횟수 (어댑터 baking, 기본 1)
  * @property placementActive 이미지 배치 모드 여부 (어댑터 baking, 기본 false) — true 면 down 이 포인터
  *   종류와 무관하게 배치 고스트 끌기([GestureState.ImagePlacing])를 시작한다
+ * @property cropSessionActive 이미지 자르기 세션 여부 (어댑터 baking, 기본 false) — true 면 자르는 이미지(선택 element —
+ *   [HitTarget.Element.selected])의 long-press 가 메뉴를 내지 않고 의도 미확정 대기를 잇는다(끌면 그 조작, 떼면 tap).
+ *   다른 element 의 long-press 는 자르기 세션 밖과 같다
  */
 data class GestureContext(
     val inputMode: InputMode,
@@ -26,5 +29,6 @@ data class GestureContext(
     val hitTarget: HitTarget,
     val touchSlop: Float,
     val tapCount: Int = 1,
-    val placementActive: Boolean = false
+    val placementActive: Boolean = false,
+    val cropSessionActive: Boolean = false
 )

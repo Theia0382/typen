@@ -27,12 +27,12 @@ import com.starpiece.docunote.TestImageLodEncoder
  *
  * # 검증 정책 (Loose — Major 로 reader 선택)
  *
- * .dnote 형식 Spec §8.2~§8.3 의 호환성 정책을 봉인합니다. 앱(CURRENT 3.0)은 manifest 의 Major 로 reader 를 고른다:
+ * .dnote 형식 Spec §8.2~§8.3 의 호환성 정책을 봉인합니다. 앱(CURRENT 4.0)은 manifest 의 Major 로 reader 를 고른다:
  *
  * - file v1.x (major = 1) → [UnsupportedFormatVersionException]
  * - file v2.x (major = 2, minor 무관) → 2.x reader 로 정상 로드
- * - file v3.x (major = 3, minor 무관) → 3.0 reader 로 정상 로드
- * - file v4.x (major = 4) → [UnsupportedFormatVersionException]
+ * - file v3.x · v4.x (major = 3 · 4, minor 무관) → 3.x 판 reader 로 정상 로드 (컨테이너 구조가 같다)
+ * - file v5.x (major = 5) → [UnsupportedFormatVersionException]
  *
  * 검증의 단일 진실 공급원은 `manifest.formatVersion` 입니다. `document.json` 의
  * `schemaVersion` 필드 (informational) 는 별도 검증을 수행하지 않으며
@@ -47,13 +47,14 @@ import com.starpiece.docunote.TestImageLodEncoder
  * | major=1 minor 차이 거부 | "1.99" | [UnsupportedFormatVersionException] |
  * | major=2 loose | "2.0" | 정상 로드 (2.x reader) |
  * | major=2 minor=99 loose | "2.99" | 정상 로드 (2.x reader) |
- * | major=3 loose | "3.0" | 정상 로드 (3.0 reader) |
- * | major=3 minor=7 loose | "3.7" | 정상 로드 (3.0 reader) |
- * | major=4 거부 | "4.0" | [UnsupportedFormatVersionException] |
+ * | major=3 loose | "3.0" | 정상 로드 (3.x 판 reader) |
+ * | major=3 minor=7 loose | "3.7" | 정상 로드 (3.x 판 reader) |
+ * | major=4 loose | "4.0" | 정상 로드 (3.x 판 reader) |
+ * | major=5 거부 | "5.0" | [UnsupportedFormatVersionException] |
  *
  * # 테스트 정책
  *
- * production [DnoteDocumentSerializer] 가 valid .dnote(3.0 — 획 · 이미지 없는 빈 문서라 구조가 2.x 와 같다)를 직렬화한 뒤,
+ * production [DnoteDocumentSerializer] 가 valid .dnote(현행 4.0 — 획 · 이미지 없는 빈 문서라 구조가 2.x 와 같다)를 직렬화한 뒤,
  * manifest.json 의 `formatVersion` 필드만 rewrite 한 ZIP 을 deserialize 시도하여
  * 정책을 검증합니다 (다른 entry 와 체크섬은 변경하지 않음).
  *
@@ -221,7 +222,7 @@ class SchemaVersionLooseTest {
  }
 
  // ============================================================
- // major = 3 loose (3.0 reader) · major = 4 거부
+ // major = 3 · 4 loose (3.x 판 reader) · major = 5 거부
  // ============================================================
 
  @Test
@@ -243,8 +244,27 @@ class SchemaVersionLooseTest {
  }
 
  @Test
- fun `v4_0 파일 (major=4) 로드 시 UnsupportedFormatVersionException`() {
+ fun `v4_0 파일 (major=4) 은 정상 로드`() {
+ // 4.0 은 3.0 과 컨테이너 구조가 같아 같은 판 reader 가 읽는다(ImageCrop 평행사변형 — 형식 Spec §8.3 시맨틱 변경 major).
  val tampered = rewriteFormatVersion(buildSampleDnote(), "4.0")
+
+ val document = serializer.deserializeDocument(ByteArrayInputStream(tampered))
+
+ assertThat(document.pages).isNotEmpty()
+ }
+
+ @Test
+ fun `v4_3 파일 (major=4, minor=3) 은 정상 로드 (loose)`() {
+ val tampered = rewriteFormatVersion(buildSampleDnote(), "4.3")
+
+ val document = serializer.deserializeDocument(ByteArrayInputStream(tampered))
+
+ assertThat(document.pages).isNotEmpty()
+ }
+
+ @Test
+ fun `v5_0 파일 (major=5) 로드 시 UnsupportedFormatVersionException`() {
+ val tampered = rewriteFormatVersion(buildSampleDnote(), "5.0")
 
  val ex = runCatching {
  serializer.deserializeDocument(ByteArrayInputStream(tampered))
@@ -253,7 +273,7 @@ class SchemaVersionLooseTest {
  assertThat(ex).isInstanceOf(UnsupportedFormatVersionException::class.java)
  val versionEx = ex as UnsupportedFormatVersionException
  assertThat(versionEx.requiredMajor).isEqualTo(DnoteFormatVersion.CURRENT.major)
- assertThat(versionEx.actualVersion).isEqualTo(DnoteFormatVersion(4, 0))
+ assertThat(versionEx.actualVersion).isEqualTo(DnoteFormatVersion(5, 0))
  }
 
  // ============================================================
@@ -261,8 +281,8 @@ class SchemaVersionLooseTest {
  // ============================================================
 
  @Test
- fun `DnoteFormatVersion_CURRENT 가 v3_0 임을 확인 (회귀 가드)`() {
- // 매트릭스는 앱이 Major 2 · 3 을 읽는 것을 전제로 설계됨 — minor 변동은 매트릭스 영향 없음.
- assertThat(DnoteFormatVersion.CURRENT).isEqualTo(DnoteFormatVersion(3, 0))
+ fun `DnoteFormatVersion_CURRENT 가 v4_0 임을 확인 (회귀 가드)`() {
+ // 매트릭스는 앱이 Major 2 · 3 · 4 를 읽는 것을 전제로 설계됨 — minor 변동은 매트릭스 영향 없음.
+ assertThat(DnoteFormatVersion.CURRENT).isEqualTo(DnoteFormatVersion(4, 0))
  }
 }

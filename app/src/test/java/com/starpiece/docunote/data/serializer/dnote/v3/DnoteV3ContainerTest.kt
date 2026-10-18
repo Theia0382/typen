@@ -48,9 +48,9 @@ import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 
 /**
- * `.dnote` 3.0 컨테이너 — 2.x → 3.0 전환, 지연 읽기, 페이지를 옮긴 획의 본문 항목, writer 거부 규칙.
+ * `.dnote` 3.x 판 컨테이너 — 2.x → 현행 형식(4.0) 전환, 지연 읽기, 페이지를 옮긴 획의 본문 항목, writer 거부 규칙.
  *
- * 획 점 · 이미지 바이트의 오라클은 손으로 쓴 리터럴이다. 다시 연 3.0 문서의 비교는 새 세션의 `require` 결과로 한다 — 그 전에
+ * 획 점 · 이미지 바이트의 오라클은 손으로 쓴 리터럴이다. 다시 연 3.x 판 문서의 비교는 새 세션의 `require` 결과로 한다 — 그 전에
  * `peek` 이 null 임을 먼저 단언해 메모리 원본으로 우회하는 통과를 막는다.
  */
 class DnoteV3ContainerTest {
@@ -78,7 +78,8 @@ class DnoteV3ContainerTest {
         FileOutputStream(v3File).use { serializer.serialize(opened2.document, opened2.bodies, it) }
         opened2.close()
 
-        assertThat(manifestOf(v3File).formatVersion.toString()).isEqualTo("3.0")
+        // 다시 저장은 현행 쓰기 버전(4.0 — 3.0 과 같은 컨테이너)으로 쓴다.
+        assertThat(manifestOf(v3File).formatVersion.toString()).isEqualTo("4.0")
         val opened3 = serializer.open(v3File, OpenMode.EDIT)
         val document = opened3.document
         val strokes = document.pages.flatMap { it.overlays }.filterIsInstance<StrokeElement>()
@@ -211,7 +212,7 @@ class DnoteV3ContainerTest {
     }
 
     /**
-     * 구조 항목(`document.json`, DEFLATED)의 압축 스트림이 깨진 3.0 파일은 손상으로 거부한다 — 압축 해제 실패가 파일 읽기
+     * 구조 항목(`document.json`, DEFLATED)의 압축 스트림이 깨진 3.x 판 파일은 손상으로 거부한다 — 압축 해제 실패가 파일 읽기
      * 실패로 분류되지 않는다. 대조: 같은 파일의 깨지지 않은 사본은 열린다.
      */
     @Test

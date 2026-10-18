@@ -35,6 +35,8 @@ object RotationSnap {
      *
      * @param rotationDegrees 스냅 전 저장 회전(도).
      * @param baseAxisDegrees 회전을 얹기 전 element 고유 축의 화면상 각도(도) — 선 · 화살표는 그린 방향, 그 밖은 0.
+     *   화면 축이 아닌 축(화면 각도 φ)의 90° 배수에 붙이려면 −φ 를 넘긴다 — 자르기 모드 회전은 이미지 축에 붙이려고 이미지
+     *   위 변 화면 각도의 음수를 넘긴다.
      * @return 스냅을 적용한 저장 회전(도, 정규화 없음).
      */
     fun snappedRotation(rotationDegrees: Double, baseAxisDegrees: Double): Double {

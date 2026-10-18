@@ -122,7 +122,7 @@ class StrokeElement(
 }
 ```
 
-element 형태(머리 · 원본 키 · LOD)의 정본은 [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.9.1 · §12 다. kotlinx 직렬화 어노테이션이 없다 — wire 3.0(점은 원본 그대로 페이지 레코드 항목에 이진 부호로, `document.json` 에는 원본 항목 이름 `body`)은 Data 의 overlay 직렬화기 · 3.0 writer 가 쓰고 읽으며, 2.x(점은 page-local 절대 EMU 인라인)는 읽기만 한다([Storage Spec](/Specs/storage/docunote-storage-spec) §8.1 · [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §6.6.2 · §17).
+element 형태(머리 · 원본 키 · LOD)의 정본은 [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.9.1 · §12 다. kotlinx 직렬화 어노테이션이 없다 — wire 3.0 컨테이너(현행 4.0 · 읽기 3.0 — 점은 원본 그대로 페이지 레코드 항목에 이진 부호로, `document.json` 에는 원본 항목 이름 `body`)는 Data 의 overlay 직렬화기 · 3.0 컨테이너 writer 가 쓰고 읽으며, 2.x(점은 page-local 절대 EMU 인라인)는 읽기만 한다([Storage Spec](/Specs/storage/docunote-storage-spec) §8.1 · [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §6.6.2 · §17).
 
 **invariant**:
 

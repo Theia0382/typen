@@ -4,7 +4,7 @@ import com.starpiece.docunote.domain.exception.CorruptedContainerException
 import java.io.OutputStream
 
 /**
- * `.dnote` 3.0 레코드 항목의 정수 부호 — 부호 없는 LEB128 varint 와 64 bit zigzag.
+ * `.dnote` 3.x 판 레코드 항목의 정수 부호 — 부호 없는 LEB128 varint 와 64 bit zigzag.
  *
  * zigzag 는 부호 있는 값을 부호 없는 값으로 접는다(0 → 0, −1 → 1, 1 → 2, −2 → 3 …) — 작은 차분이 짧은 varint 가 된다.
  */
