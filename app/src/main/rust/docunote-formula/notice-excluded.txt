@@ -1,0 +1,53 @@
+# 번들 고지(LICENSE.txt PART 4)에서 뺀 Cargo.lock 패키지 — tools/rust_crate_notice.py 가 만든다. 손으로 고치지 않는다.
+# Cargo.lock sha256: 1ec525603fbd978d7bb923b536379d156fe035d0be0d6dd33b78938fae2da191
+ar_archive_writer 0.5.3 — build-time dependency only, not linked into the library
+autocfg 1.5.1 — build-time dependency only, not linked into the library
+by_address 1.2.1 — build-time dependency only, not linked into the library
+bytemuck_derive 1.12.1 — procedural macro, runs at build time only
+cc 1.8.0 — build-time dependency only, not linked into the library
+comemo-macros 0.5.1 — procedural macro, runs at build time only
+crunchy 0.2.4 — not used on aarch64-linux-android
+displaydoc 0.2.7 — procedural macro, runs at build time only
+docunote-formula 0.1.0 — this crate itself (Docunote)
+enum-ordinalize-derive 4.4.2 — procedural macro, runs at build time only
+fastrand 2.5.0 — build-time dependency only, not linked into the library
+find-msvc-tools 0.1.14 — build-time dependency only, not linked into the library
+heck 0.5.0 — build-time dependency only, not linked into the library
+jni-sys-macros 0.4.1 — procedural macro, runs at build time only
+object 0.39.1 — build-time dependency only, not linked into the library
+palette_derive 0.7.7 — procedural macro, runs at build time only
+paste 1.0.15 — procedural macro, runs at build time only
+phf_generator 0.13.1 — build-time dependency only, not linked into the library
+phf_macros 0.13.1 — procedural macro, runs at build time only
+proc-macro-hack 0.5.20+deprecated — procedural macro, runs at build time only
+proc-macro2 1.0.107 — build-time dependency only, not linked into the library
+quote 1.0.47 — build-time dependency only, not linked into the library
+redox_syscall 0.5.18 — not used on aarch64-linux-android
+serde_derive 1.0.229 — procedural macro, runs at build time only
+shlex 2.0.1 — build-time dependency only, not linked into the library
+strum_macros 0.27.2 — procedural macro, runs at build time only
+syn 2.0.119 — build-time dependency only, not linked into the library
+syn 3.0.9 — build-time dependency only, not linked into the library
+synstructure 0.14.0 — build-time dependency only, not linked into the library
+thiserror-impl 1.0.69 — procedural macro, runs at build time only
+thiserror-impl 2.0.21 — procedural macro, runs at build time only
+time-macros 0.2.32 — procedural macro, runs at build time only
+typst-macros 0.15.1 — procedural macro, runs at build time only
+unic-langid-macros-impl 0.9.6 — procedural macro, runs at build time only
+version_check 0.9.5 — build-time dependency only, not linked into the library
+winapi-util 0.1.11 — not used on aarch64-linux-android
+windows-link 0.2.1 — not used on aarch64-linux-android
+windows-sys 0.45.0 — not used on aarch64-linux-android
+windows-sys 0.61.2 — not used on aarch64-linux-android
+windows-targets 0.42.2 — not used on aarch64-linux-android
+windows_aarch64_gnullvm 0.42.2 — not used on aarch64-linux-android
+windows_aarch64_msvc 0.42.2 — not used on aarch64-linux-android
+windows_i686_gnu 0.42.2 — not used on aarch64-linux-android
+windows_i686_msvc 0.42.2 — not used on aarch64-linux-android
+windows_x86_64_gnu 0.42.2 — not used on aarch64-linux-android
+windows_x86_64_gnullvm 0.42.2 — not used on aarch64-linux-android
+windows_x86_64_msvc 0.42.2 — not used on aarch64-linux-android
+yoke-derive 0.8.4 — procedural macro, runs at build time only
+zerocopy-derive 0.8.63 — procedural macro, runs at build time only
+zerofrom-derive 0.1.8 — procedural macro, runs at build time only
+zerovec-derive 0.11.6 — procedural macro, runs at build time only

@@ -9,6 +9,8 @@ plugins {
 android {
     namespace = "com.starpiece.docunote"
     compileSdk = libs.versions.compileSdk.get().toInt()
+    // 수식 엔진(Rust) 교차 빌드에 쓰는 NDK — 16KB 페이지 정렬은 r28 이상 기본
+    ndkVersion = "30.0.16248370"
 
     defaultConfig {
         applicationId = "com.starpiece.docunote"
@@ -103,6 +105,25 @@ android {
                 it.inputs.file(project.layout.projectDirectory.file("src/main/assets/LICENSE.txt"))
                     .withPropertyName("licenseGuardNotice")
                     .withPathSensitivity(PathSensitivity.RELATIVE)
+                it.inputs.files(
+                    project.layout.projectDirectory.file("src/main/rust/docunote-formula/Cargo.lock"),
+                    project.layout.projectDirectory.file("src/main/rust/docunote-formula/notice-excluded.txt"),
+                ).withPropertyName("licenseGuardRustCrates").withPathSensitivity(PathSensitivity.RELATIVE)
+
+                // 수식 엔진 통합 테스트가 읽는 호스트용 네이티브 라이브러리 — 만드는 작업(아래 cargoBuildHost)과 Rust 테스트
+                // (cargoTestHost)를 먼저 돌리고, 라이브러리를 입력으로 배선해 엔진이 바뀌면 테스트가 다시 돈다(stale-pass 차단).
+                // 탐색 경로는 덮어쓰지 않고 앞에 더한다
+                val formulaHostLibDir = project.layout.buildDirectory.dir("rust/target/release").get().asFile
+                it.dependsOn("cargoBuildHost", "cargoTestHost")
+                it.inputs.file(formulaHostLibDir.resolve("libdocunote_formula.so"))
+                    .withPropertyName("formulaHostLibrary")
+                    .withPathSensitivity(PathSensitivity.NONE)
+                it.systemProperty(
+                    "java.library.path",
+                    listOfNotNull(formulaHostLibDir.absolutePath, System.getProperty("java.library.path"))
+                        .joinToString(File.pathSeparator)
+                )
+                it.systemProperty("docunote.formula.fontDir", project.layout.projectDirectory.dir("src/main/assets/fonts").asFile.absolutePath)
 
                 // Heap Dump 자동 생성 (OOM 발생 시)
                 it.jvmArgs(
@@ -133,6 +154,77 @@ android {
             }
         }
     }
+}
+
+// ── 수식 엔진(Rust 크레이트 docunote-formula) 빌드 ─────────────────────────────────────────────────────────────
+// Android 대상(arm64-v8a)은 cargo-ndk 로 빌드해 빌드 유형마다 jniLibs 생성 원천으로 싣고, 호스트 대상은 엔진 통합 테스트와
+// Rust 테스트용으로 빌드한다. Rust 는 debug 앱에서도 release 프로필로 빌드한다(debug 프로필 조판은 수십 배 느려 실측 의미가
+// 없다). 툴체인 판은 크레이트의 rust-toolchain.toml 이 고정한다. cargo · cargo-ndk 는 ~/.cargo/bin 을 먼저 찾는다 —
+// Gradle daemon 의 PATH 에 그 디렉터리가 없을 수 있다.
+
+/** cargo-ndk 로 Android 라이브러리를 빌드해 [jniLibsDir]/<ABI>/ 에 놓는 작업 — 출력 디렉터리는 AGP 가 정한다. */
+abstract class CargoNdkBuild : Exec() {
+    @get:OutputDirectory
+    abstract val jniLibsDir: DirectoryProperty
+}
+
+val formulaCrateDir = layout.projectDirectory.dir("src/main/rust/docunote-formula")
+val formulaCargoTargetDir = layout.buildDirectory.dir("rust/target").get().asFile
+val cargoBinDir = File(providers.environmentVariable("HOME").get(), ".cargo/bin")
+val cargoExecutable = cargoBinDir.resolve("cargo").takeIf { it.canExecute() }?.absolutePath ?: "cargo"
+val cargoSearchPath = listOf(cargoBinDir.absolutePath, providers.environmentVariable("PATH").getOrElse(""))
+    .joinToString(File.pathSeparator)
+val formulaCrateInputs = listOf("src", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml").map { formulaCrateDir.file(it).asFile }
+val androidNdkDir = androidComponents.sdkComponents.ndkDirectory
+
+androidComponents {
+    onVariants { variant ->
+        val cargoBuildAndroid = tasks.register<CargoNdkBuild>(
+            "cargoBuildAndroid${variant.name.replaceFirstChar { it.uppercase() }}"
+        ) {
+            description = "수식 엔진 Rust 라이브러리를 arm64-v8a 로 빌드한다 (${variant.name})"
+            workingDir = formulaCrateDir.asFile
+            executable = cargoExecutable
+            environment("CARGO_TARGET_DIR", formulaCargoTargetDir.absolutePath)
+            environment("PATH", cargoSearchPath)
+            inputs.files(formulaCrateInputs).withPropertyName("formulaCrate").withPathSensitivity(PathSensitivity.RELATIVE)
+            val outDir = jniLibsDir
+            val ndkDir = androidNdkDir
+            // cargo-ndk 의 선택지는 cargo 인자 앞에 와야 하므로 인자 전체를 실행 시점 값으로 만든다
+            argumentProviders.add(CommandLineArgumentProvider {
+                listOf(
+                    "ndk", "-t", "arm64-v8a", "--platform", "31", "-o", outDir.get().asFile.absolutePath,
+                    "build", "--release", "--locked",
+                )
+            })
+            doFirst { (this as Exec).environment("ANDROID_NDK_HOME", ndkDir.get().asFile.absolutePath) }
+        }
+        variant.sources.jniLibs?.addGeneratedSourceDirectory(cargoBuildAndroid, CargoNdkBuild::jniLibsDir)
+    }
+}
+
+tasks.register<Exec>("cargoBuildHost") {
+    description = "수식 엔진 Rust 라이브러리를 호스트용으로 빌드한다 (엔진 통합 테스트 입력, 테스트 진입점 포함)"
+    workingDir = formulaCrateDir.asFile
+    commandLine(cargoExecutable, "build", "--release", "--locked", "--features", "test-hooks")
+    environment("CARGO_TARGET_DIR", formulaCargoTargetDir.absolutePath)
+    environment("PATH", cargoSearchPath)
+    inputs.files(formulaCrateInputs).withPropertyName("formulaCrate").withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.file(formulaCargoTargetDir.resolve("release/libdocunote_formula.so"))
+}
+
+tasks.register<Exec>("cargoTestHost") {
+    description = "수식 엔진 Rust 단위 테스트를 돌린다 (단위 테스트 전체 실행에 함께 걸린다)"
+    workingDir = formulaCrateDir.asFile
+    commandLine(cargoExecutable, "test", "--release", "--locked", "--features", "test-hooks")
+    environment("CARGO_TARGET_DIR", formulaCargoTargetDir.absolutePath)
+    environment("PATH", cargoSearchPath)
+    inputs.files(formulaCrateInputs).withPropertyName("formulaCrate").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir(layout.projectDirectory.dir("src/main/assets/fonts")).withPropertyName("formulaFonts")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    val okMarker = layout.buildDirectory.file("rust/host/cargo-test.ok").get().asFile
+    outputs.file(okMarker)
+    doLast { okMarker.writeText("ok\n") }
 }
 
 tasks.register<JacocoReport>("jacocoTestReport") {
