@@ -741,6 +741,54 @@ class ResolveHitTest : BaseTest() {
     // TC-D3-SUCCEED / TC-D3-GREEN 이 봉인한다.
 
     // ========================================
+    // 자르기 세션 — 선택 이미지는 라이브 crop rect 로만 잡힌다 (실 LayoutEngineImpl.hitTestOverlay 결합)
+    //
+    // 자르기 세션은 커밋(세션 종료)까지 문서를 바꾸지 않는다 — 커밋된 문서의 이미지는 진입 시점 bounds(crop 없는 이미지면
+    // source rect 전체) 그대로이고, crop 마크로 줄인 crop rect 는 controller 의 라이브 기하에만 있다. 리터럴: 이미지
+    // (0,0)-(4_000_000,3_000_000), crop 마크 BOTTOM_RIGHT 를 (2_000_000,2_000_000) 으로 끌어 crop rect (0,0)-(2_000_000,2_000_000).
+    // 점 (3_500_000,2_500_000) 은 crop rect 밖 · 진입 bounds 안, (1_000_000,1_000_000) 은 crop rect 안이다(핸들 반경 24 px =
+    // 137_160 EMU 밖).
+    // ========================================
+
+    private fun croppingImageSet(scope: kotlinx.coroutines.CoroutineScope): ElementControllerSet {
+        val image = imageAt(0, 0, 4_000_000, 3_000_000, zOrder = 0)
+        val (document, _) = singlePageDocument(listOf(image))
+        documentFlow.value = document
+        val sc = shapeController(scope)
+        val ic = imageController(scope)
+        ic.select(image.id)
+        ic.enterCropMode()
+        ic.beginTransform()
+        ic.crop(HandlePosition.CROP_BOTTOM_RIGHT, PointEMU(4_000_000, 3_000_000), PointEMU(2_000_000, 2_000_000))
+        ic.finishTransform()
+        // 전제 — 라이브 crop rect 는 줄었고 문서는 진입 시점 그대로다.
+        assertEquals(RectEMU(0, 0, 2_000_000, 2_000_000), ic.selectedElement.value!!.bounds)
+        return ElementControllerSet(sc, ic, hitTestOverlay = realHitTestOverlay { documentFlow.value })
+    }
+
+    @Test
+    fun `resolveHit — 자르기 세션의 crop rect 밖 · 진입 bounds 안 down 은 선택 밖`() = runTest {
+        val set = croppingImageSet(backgroundScope)
+        stubResolver(PageLocalHit(documentFlow.value.pages.first().id, PointEMU(3_500_000, 2_500_000)))
+
+        assertEquals(HitTarget.TextWithElementSelected, resolve(set))
+    }
+
+    /** 대조 leg — crop rect 안 down 은 선택 이미지 본체다. */
+    @Test
+    fun `resolveHit — 자르기 세션의 crop rect 안 down 은 선택 이미지 본체`() = runTest {
+        val set = croppingImageSet(backgroundScope)
+        stubResolver(PageLocalHit(documentFlow.value.pages.first().id, PointEMU(1_000_000, 1_000_000)))
+
+        val result = resolve(set)
+
+        assertTrue(result is HitTarget.Element)
+        val element = result as HitTarget.Element
+        assertNull(element.grabbedHandle)
+        assertTrue(element.selected)
+    }
+
+    // ========================================
     // D3 false-green 재앵커링 (실 LayoutEngineImpl.hitTestOverlay + 실 document 결합)
     //
     // 직전 self-hit 테스트들은 hitTestOverlay = { _, _, _ -> shape/null } stub 으로 pageId 를

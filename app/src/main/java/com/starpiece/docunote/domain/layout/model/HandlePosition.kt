@@ -160,31 +160,38 @@ enum class HandlePosition(
          * 바운딩 박스 기반 8방향 + 회전 핸들 좌표 계산 (#1)
          *
          * 도형 6종(선 · 화살표 포함)과 이미지에 공통으로 적용되는 핸들 좌표 계산 로직입니다. 바운딩 박스의
-         * 꼭짓점, 변 중점, 회전 핸들을 반환합니다. [LINE_START] / [LINE_END] 는 이 집합에 들지 않습니다 — 선택
-         * 핸들의 렌더 · hit 판정은 선 · 화살표에도 이 9 핸들만 씁니다.
+         * 꼭짓점, 변 중점([includeEdgeMidpoints] 일 때), 회전 핸들을 반환합니다. [LINE_START] / [LINE_END] 는 이 집합에
+         * 들지 않습니다 — 선택 핸들의 렌더 · hit 판정은 선 · 화살표에도 이 핸들만 씁니다. 순회 순서는 꼭짓점 · 변 중점이
+         * 섞인 아래 순서에서 변 중점만 빠지는 것이라, 겹침 최근접 판정([findHandleAt])의 동률 순서 의미가 유지됩니다.
          *
          * @param bounds 요소의 바운딩 박스 (EMU 좌표)
          * @param rotationHandleOffsetEmu 회전 핸들을 바운딩 박스 상단에서 위로 띄우는 오프셋
          *   (EMU). 기본값을 두지 않는다 — 렌더 축과 hit 축 중 한쪽이 배선을 잊어도 컴파일이
          *   통과하면 "보이는 자리 ≠ 잡히는 자리" 회귀가 조용히 되살아난다. 호출자가 화면
          *   상수(dp)를 표시 시점 배율로 보정한 EMU 값을 주입한다.
-         * @return HandlePosition -> PointEMU 매핑 (9개: 8방향 + ROTATION)
+         * @param includeEdgeMidpoints 변 중점 4 핸들을 넣는가 — 도형과 이미지 축에 나란한 crop 의 이미지는 참, 기운 crop 의
+         *   이미지는 거짓(한 축 리사이즈가 이미지를 전단하므로 — 판정 술어 `ImageCrop?.isAlignedToImageAxes`). 기본값을 두지
+         *   않는다 — 판정과 그림 중 한쪽이 배선을 잊어도 컴파일이 통과하면 보이는 핸들과 잡히는 핸들이 갈라진다.
+         * @return HandlePosition -> PointEMU 매핑 (참이면 9개: 8방향 + ROTATION, 거짓이면 5개: 꼭짓점 4 + ROTATION)
          */
         fun boundsHandlePositions(
             bounds: RectEMU,
-            rotationHandleOffsetEmu: Long
+            rotationHandleOffsetEmu: Long,
+            includeEdgeMidpoints: Boolean
         ): Map<HandlePosition, PointEMU> {
-            return mapOf(
-                TOP_LEFT to PointEMU(bounds.left, bounds.top),
-                TOP_CENTER to PointEMU(bounds.centerX, bounds.top),
-                TOP_RIGHT to PointEMU(bounds.right, bounds.top),
-                MIDDLE_LEFT to PointEMU(bounds.left, bounds.centerY),
-                MIDDLE_RIGHT to PointEMU(bounds.right, bounds.centerY),
-                BOTTOM_LEFT to PointEMU(bounds.left, bounds.bottom),
-                BOTTOM_CENTER to PointEMU(bounds.centerX, bounds.bottom),
-                BOTTOM_RIGHT to PointEMU(bounds.right, bounds.bottom),
-                ROTATION to rotationHandlePosition(bounds, rotationHandleOffsetEmu)
-            )
+            val positions = LinkedHashMap<HandlePosition, PointEMU>(9)
+            positions[TOP_LEFT] = PointEMU(bounds.left, bounds.top)
+            if (includeEdgeMidpoints) positions[TOP_CENTER] = PointEMU(bounds.centerX, bounds.top)
+            positions[TOP_RIGHT] = PointEMU(bounds.right, bounds.top)
+            if (includeEdgeMidpoints) {
+                positions[MIDDLE_LEFT] = PointEMU(bounds.left, bounds.centerY)
+                positions[MIDDLE_RIGHT] = PointEMU(bounds.right, bounds.centerY)
+            }
+            positions[BOTTOM_LEFT] = PointEMU(bounds.left, bounds.bottom)
+            if (includeEdgeMidpoints) positions[BOTTOM_CENTER] = PointEMU(bounds.centerX, bounds.bottom)
+            positions[BOTTOM_RIGHT] = PointEMU(bounds.right, bounds.bottom)
+            positions[ROTATION] = rotationHandlePosition(bounds, rotationHandleOffsetEmu)
+            return positions
         }
 
         /**

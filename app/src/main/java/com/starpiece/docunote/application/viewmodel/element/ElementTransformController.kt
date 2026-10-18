@@ -11,6 +11,7 @@ import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.inkBoundsEmu
 import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.domain.image.model.isAlignedToImageAxes
 import com.starpiece.docunote.domain.layout.ElementPagePlacement
 import com.starpiece.docunote.domain.layout.RotationSnap
 import com.starpiece.docunote.domain.layout.Vec2
@@ -280,7 +281,8 @@ class ElementTransformController<E : PageElement>(
      *
      * **mode 분기 (crop 핸들 hit 분리)**: [ElementTransformMode.CROPPING] 중에는 crop rect 8방향 crop 핸들 + 회전
      * 핸들([HandlePosition.cropModeHandlePositions])을, 그 외 mode 에서는 bounds 8방향 + 회전
-     * [HandlePosition.boundsHandlePositions] (resize 핸들) 을 판정합니다. crop mode 에선 resize 핸들이 미노출되어 hit
+     * [HandlePosition.boundsHandlePositions] (resize 핸들) 을 판정합니다 — 이미지의 crop rect 가 이미지 축에 나란하지 않으면
+     * (`ImageCrop?.isAlignedToImageAxes` 거짓) 변 중점 4개를 뺀 꼭짓점 4 + 회전이다(그림과 같은 술어 · 같은 집합). crop mode 에선 resize 핸들이 미노출되어 hit
      * 반경 중첩 충돌이 원천 차단됩니다. 두 집합의 회전 핸들은 같은 자리([HandlePosition.rotationHandlePosition] — 상단
      * 중앙 위)이고, crop mode 에서 잡은 회전 핸들은 [rotate] 가 crop rect 를 돌리는(이미지는 화면에 고정) 쪽으로 가른다.
      *
@@ -313,7 +315,12 @@ class ElementTransformController<E : PageElement>(
         val handles = if (cropping) {
             HandlePosition.cropModeHandlePositions(element.bounds, rotationHandleOffsetEmu)
         } else {
-            HandlePosition.boundsHandlePositions(element.bounds, rotationHandleOffsetEmu)
+            // 기운 crop 의 이미지는 변 중점을 빼고 판정한다 — 그림(ImageRendererImpl.renderHandles)과 같은 술어 · 같은 집합.
+            HandlePosition.boundsHandlePositions(
+                element.bounds,
+                rotationHandleOffsetEmu,
+                includeEdgeMidpoints = rebuilder.currentCrop(element).isAlignedToImageAxes()
+            )
         }
         return HandlePosition.findHandleAt(localPoint.x, localPoint.y, handles, hitRadiusEmu)
     }
@@ -551,8 +558,12 @@ class ElementTransformController<E : PageElement>(
      *
      * crop 은 move 전용 cross-page 재귀속([rebaseOwner]) 경로를 배선하지 않으므로 세션 내내
      * owner 가 불변 — 항상 same-page 커밋([commitCrop] 의 단일 ReplaceOverlay)입니다.
+     *
+     * 이미 자르기 중이면 무동작입니다 — 진행 중 세션의 진입 시점([cropSessionBase])을 덮지 않아, 세션 취소는 처음 진입
+     * 시점으로 원복하고 세션 커밋의 변경 판정도 처음 진입 시점과 비교합니다.
      */
     fun enterCropMode() {
+        if (_mode.value == ElementTransformMode.CROPPING) return
         val element = _selectedElement.value ?: return
         cropSessionBase = element
         _mode.value = ElementTransformMode.CROPPING

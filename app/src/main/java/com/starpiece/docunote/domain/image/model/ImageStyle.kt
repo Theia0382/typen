@@ -118,3 +118,18 @@ data class ImageCrop(
         }
     }
 }
+
+/**
+ * crop rect 가 이미지 축에 나란한가 — crop 평행사변형의 두 변(TR − TL · BL − TL)이 각각 source 축 하나의 방향이면(crop rect
+ * 가 이미지에 대해 0 · 90 · 180 · 270°) 참. crop 없음(null)도 참.
+ *
+ * TR − TL = ([ImageCrop.right] − [ImageCrop.left], [ImageCrop.topRightDy]), BL − TL = ([ImageCrop.bottomLeftDx],
+ * [ImageCrop.bottom] − [ImageCrop.top]) 이라 0 · 180° 는 두 오프셋이 0, 90 · 270° 는 `left == right` 이고 `top == bottom` 이다.
+ * 정확 비교다 — 이미지 축 스냅으로 붙인 결과는 이 형태로 접혀 저장되고, 그 뒤 crop 마크 · crop rect 이동도 이 형태를 지킨다.
+ * 구 문서 비균일 scale 로 생긴 전단 평행사변형은 어느 형태도 아니다(거짓).
+ *
+ * 나란하지 않은(기운) crop 이미지는 자르기 모드 밖에서 변 중점 리사이즈를 내지 않는다 — 한 축 리사이즈가 이미지를 전단하기
+ * 때문이다. 꼭짓점 리사이즈는 종횡비를 지켜 전단이 없다. 핸들 판정과 그림이 이 술어 하나로 같은 핸들 집합을 고른다.
+ */
+fun ImageCrop?.isAlignedToImageAxes(): Boolean =
+    this == null || (topRightDy == 0f && bottomLeftDx == 0f) || (left == right && top == bottom)

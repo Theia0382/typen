@@ -158,7 +158,8 @@ class DefaultGestureEngine : GestureEngine {
      * [GestureState.SingleTouch] 전이 — 의도 미확정 대기에서 후속 의도 확정.
      *
      * - [GestureEvent.Timeout] (long-press deadline): hit 별 분기 — Element → `ElementContextMenu` + 잔여 대기
-     *   [GestureState.Lingering](downPos, pan 아님), Text → [GestureState.SelectionDragging] 진입 +
+     *   [GestureState.Lingering](downPos, pan 아님). 단 자르기 세션([GestureContext.cropSessionActive])의 자르는 이미지
+     *   (`selected` — 핸들 · 본체)면 메뉴 없이 [GestureState.SingleTouch] 잔류(`None` — 끌면 element 끌기, 떼면 `ElementTap`), Text → [GestureState.SelectionDragging] 진입 +
      *   `TextLongPress(downPos)`(잡은 채 대기 — 느리게 손을 뗀 뒤 드래그로 확장하는 조작이 죽지 않는다),
      *   TextWithElementSelected → 같은 arm 진입 + `[ElementDeselect, TextLongPress]`(해제 뒤 텍스트
      *   처분 — 순서 유의미), SelectionHandle → 같은 arm 진입 + `SelectionHandleGrab(hit)`
@@ -181,10 +182,15 @@ class DefaultGestureEngine : GestureEngine {
     ): GestureTransition = when (event) {
         GestureEvent.Timeout -> when (val hit = ctx.hitTarget) {
             is HitTarget.Element ->
-                GestureTransition(
-                    GestureState.Lingering(prev.downPos, panEligible = false),
-                    listOf(GestureAction.ElementContextMenu(hit))
-                )
+                if (ctx.cropSessionActive && hit.selected) {
+                    // 자르기 세션의 자르는 이미지(핸들 · 본체) — 메뉴 없이 의도 미확정 대기를 잇는다(끌면 그 조작, 떼면 tap).
+                    noOp(prev)
+                } else {
+                    GestureTransition(
+                        GestureState.Lingering(prev.downPos, panEligible = false),
+                        listOf(GestureAction.ElementContextMenu(hit))
+                    )
+                }
             is HitTarget.Text ->
                 GestureTransition(
                     GestureState.SelectionDragging,

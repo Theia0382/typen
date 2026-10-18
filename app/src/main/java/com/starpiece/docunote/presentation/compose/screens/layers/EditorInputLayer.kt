@@ -711,7 +711,10 @@ fun EditorInputLayer(
                             hitTarget = hitTarget,
                             touchSlop = touchSlop,
                             tapCount = tapCount,
-                            placementActive = placementActive
+                            placementActive = placementActive,
+                            // 자르기 세션 — 자르는 이미지의 long-press 가 메뉴 대신 의도 미확정 대기를 잇는다(down 시점 1회 baking).
+                            cropSessionActive =
+                                elementControllers?.imageController?.mode?.value == ElementTransformMode.CROPPING
                         )
 
                         // ── (4) 진입 라우팅 — 엔진의 진입 전이가 이 down 의 경로를 정한다 ─────────────

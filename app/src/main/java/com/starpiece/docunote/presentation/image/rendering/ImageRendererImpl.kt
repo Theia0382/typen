@@ -12,6 +12,7 @@ import com.starpiece.docunote.application.viewmodel.element.CropRotationDrag
 import com.starpiece.docunote.application.viewmodel.element.ImageCropGeometry
 import com.starpiece.docunote.application.viewmodel.element.SourcePlacement
 import com.starpiece.docunote.domain.document.model.ImageElement
+import com.starpiece.docunote.domain.image.model.isAlignedToImageAxes
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.Vec2
 import com.starpiece.docunote.domain.layout.model.HandlePosition
@@ -459,8 +460,13 @@ class ImageRendererImpl(
      * Page-First Domain Model 의 [ImageElement] 는 `bounds` / `transform` 필드를
      * 직접 노출하므로, 본 메서드에서
      * [HandleRenderer.renderHandles] 의 호환 신규 오버로드 (`bounds + transform` 직접 path)
-     * 에 위임하여 8 ResizeHandle + 1 RotationHandle 의
-     * SSoT DRY 위임 path 를 사용합니다.
+     * 에 위임하여 선택 핸들의 SSoT DRY 위임 path 를 사용합니다.
+     *
+     * # 기운 crop
+     *
+     * crop rect 가 이미지 축에 나란하지 않으면(`ImageCrop?.isAlignedToImageAxes` 거짓) 변 중점 4 핸들을 그리지 않는다 —
+     * 꼭짓점 4 + 회전만. 한 축 리사이즈가 이미지를 전단하기 때문이며, 판정(`ElementTransformController.findHandleAt`)이 같은
+     * 술어로 같은 집합을 고른다.
      *
      * # Shape / Image 통합 SSoT
      *
@@ -489,7 +495,8 @@ class ImageRendererImpl(
             bounds = element.bounds,
             transform = element.transform,
             dpi = mediaContext.dpi,
-            chrome = chrome
+            chrome = chrome,
+            includeEdgeMidpoints = element.style.crop.isAlignedToImageAxes()
         )
     }
 

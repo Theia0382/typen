@@ -374,7 +374,8 @@ class ShapeRendererImpl : ShapeRenderer {
      * 직접 노출하므로, 본 메서드에서
      * [HandleRenderer.renderHandles] 의 호환 신규 오버로드 (`bounds + transform` 직접 path)
      * 에 위임하여 8 ResizeHandle + 1 RotationHandle 의
-     * SSoT DRY 위임 path 를 사용합니다.
+     * SSoT DRY 위임 path 를 사용합니다. 도형은 변 중점을 늘 그린다(`includeEdgeMidpoints = true` — 변 중점을 빼는 것은
+     * 기운 crop 의 이미지뿐이다).
      *
      * # Shape / Image 통합 SSoT
      *
@@ -407,7 +408,8 @@ class ShapeRendererImpl : ShapeRenderer {
             bounds = element.bounds,
             transform = element.transform,
             dpi = mediaContext.dpi,
-            chrome = chrome
+            chrome = chrome,
+            includeEdgeMidpoints = true
         )
     }
 

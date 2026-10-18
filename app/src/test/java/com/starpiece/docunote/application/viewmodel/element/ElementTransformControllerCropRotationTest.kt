@@ -13,6 +13,7 @@ import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.image.model.ImageCrop
 import com.starpiece.docunote.domain.image.model.ImageStyle
+import com.starpiece.docunote.domain.image.model.isAlignedToImageAxes
 import com.starpiece.docunote.domain.layout.Vec2
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.HandlePosition
@@ -321,6 +322,30 @@ class ElementTransformControllerCropRotationTest : BaseTest() {
         val crop = controller.selectedElement.value!!.style.crop!!
         assertEquals(0f, crop.topRightDy)
         assertEquals(0f, crop.bottomLeftDx)
+    }
+
+    /**
+     * 스냅으로 90° 에 붙인 crop 은 이미지 축에 나란하고(left == right · top == bottom), 그 뒤 crop 마크 · crop rect 이동을
+     * 거쳐도 나란함이 정확히 유지된다 — 자르기 모드 밖 핸들 집합(변 중점 포함 여부)이 이 술어로 정해진다.
+     */
+    @Test
+    fun `스냅 90도 뒤 crop 마크 · crop rect 이동을 거쳐도 crop 은 이미지 축에 나란하다`() = runTest {
+        val controller = croppingController(fourByThree())
+        controller.beginTransform()
+        assertEquals(90f, controller.rotate(88.0, snap = true))
+        controller.finishTransform()
+        assertTrue("전제 — 90° 에 붙은 crop 은 나란함", controller.selectedElement.value!!.style.crop.isAlignedToImageAxes())
+
+        controller.beginTransform()
+        controller.crop(HandlePosition.CROP_TOP_LEFT, PointEMU(1_500_000L, 1_375_000L), PointEMU(1_700_000L, 1_500_000L))
+        controller.finishTransform()
+        controller.beginTransform()
+        controller.translateCrop(PointEMU(3_000_000L, 2_500_000L), PointEMU(3_100_000L, 2_450_000L))
+        controller.finishTransform()
+
+        val crop = controller.selectedElement.value!!.style.crop
+        assertNotEquals("전제 — crop 이 실제로 바뀌었다", quarterTurnedCrop, crop)
+        assertTrue("crop 마크 · 이동 뒤에도 나란함 — $crop", crop.isAlignedToImageAxes())
     }
 
     // ========================================

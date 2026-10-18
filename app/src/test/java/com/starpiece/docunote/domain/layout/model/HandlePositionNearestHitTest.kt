@@ -21,7 +21,7 @@ class HandlePositionNearestHitTest : BaseTest() {
         // TOP_CENTER = (500000, 0). 질의점 (500000, -180000) 과의 거리 — TOP_CENTER 180,000 / ROTATION 0.
         // 반경 200,000 안에 둘 다 든다. 순회 순서(TOP_LEFT..BOTTOM_RIGHT..ROTATION)상 TOP_CENTER 가
         // ROTATION 보다 먼저 나오므로 첫 매치는 TOP_CENTER 이지만, 최근접은 거리 0 인 ROTATION 이다.
-        val handles = HandlePosition.boundsHandlePositions(bounds, rotationHandleOffsetEmu = 180_000L)
+        val handles = HandlePosition.boundsHandlePositions(bounds, rotationHandleOffsetEmu = 180_000L, includeEdgeMidpoints = true)
 
         val result = HandlePosition.findHandleAt(
             x = 500_000L,
@@ -38,7 +38,7 @@ class HandlePositionNearestHitTest : BaseTest() {
         // BOTTOM_CENTER = (500000, 1000000), BOTTOM_RIGHT = (1000000, 1000000).
         // 질의점 (750000, 1000000) 과의 거리 — 둘 다 250,000 로 동률.
         // 순회 순서상 BOTTOM_CENTER 가 BOTTOM_RIGHT 보다 먼저 나오므로 동률 시 BOTTOM_CENTER 를 반환한다.
-        val handles = HandlePosition.boundsHandlePositions(bounds, rotationHandleOffsetEmu = 180_000L)
+        val handles = HandlePosition.boundsHandlePositions(bounds, rotationHandleOffsetEmu = 180_000L, includeEdgeMidpoints = true)
 
         val result = HandlePosition.findHandleAt(
             x = 750_000L,
@@ -48,5 +48,25 @@ class HandlePositionNearestHitTest : BaseTest() {
         )
 
         assertThat(result).isEqualTo(HandlePosition.BOTTOM_CENTER)
+    }
+
+    /**
+     * 변 중점을 빼면(기운 crop 의 이미지) 꼭짓점 4 + 회전만 남고, 순서는 9 핸들 순서에서 변 중점만 빠진 것이다.
+     * TOP_CENTER 자리 (500000, 0) 는 어느 핸들 반경(100,000)에도 들지 않는다 — TOP_LEFT · TOP_RIGHT 와 500,000,
+     * ROTATION(500000, −180000) 과 180,000 떨어져 있다.
+     */
+    @Test
+    fun `boundsHandlePositions without edge midpoints keeps corners and rotation in order`() {
+        val handles = HandlePosition.boundsHandlePositions(bounds, rotationHandleOffsetEmu = 180_000L, includeEdgeMidpoints = false)
+
+        assertThat(handles.keys).containsExactly(
+            HandlePosition.TOP_LEFT, HandlePosition.TOP_RIGHT,
+            HandlePosition.BOTTOM_LEFT, HandlePosition.BOTTOM_RIGHT,
+            HandlePosition.ROTATION
+        ).inOrder()
+        assertThat(HandlePosition.findHandleAt(x = 500_000L, y = 0L, handles = handles, radius = 100_000)).isNull()
+        assertThat(
+            HandlePosition.boundsHandlePositions(bounds, rotationHandleOffsetEmu = 180_000L, includeEdgeMidpoints = true).keys
+        ).hasSize(9)
     }
 }

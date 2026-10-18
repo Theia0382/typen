@@ -422,4 +422,40 @@ class ImageRendererImplCropPreviewTest : BaseTest() {
         assertThat(outlines[0].first).isEqualTo(expectedCropRectPixel)
         assertThat(outlines[0].third).isEqualTo(0.5f)
     }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // renderHandles — 기운 crop 의 이미지는 변 중점 없이 핸들 5 개
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /**
+     * crop rect 가 이미지 축에 나란하지 않은 이미지(기운 crop)는 변 중점 4 핸들을 그리지 않는다 — 꼭짓점 4 + 회전 = 핸들 5 ×
+     * 원 2(흰 채우기 + 파란 테두리) = drawCircle 10 회. 대조: 축 정렬 crop 이미지는 9 × 2 = 18 회.
+     */
+    @Test
+    fun `renderHandles — 기운 crop 이미지는 꼭짓점과 회전 핸들만 그린다`() {
+        val renderer = rendererWithBitmap(bitmap(), dpi = 160f)
+        val tilted = testImage(
+            id = ElementId("a"),
+            bounds = bounds,
+            zOrder = 0,
+            media = testMedia("media/img-a.png"),
+            mimeType = "image/png",
+            style = ImageStyle(crop = ImageCrop(0.2f, 0.1f, 0.7f, 0.8f, topRightDy = 0.15f, bottomLeftDx = -0.1f))
+        )
+        val canvas = mockk<Canvas>(relaxed = true)
+
+        renderer.renderHandles(canvas, tilted, CropPreviewInputs.handleChrome(), mediaContext(160f))
+
+        verify(exactly = 10) { canvas.drawCircle(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `renderHandles — 축 정렬 crop 이미지는 9 핸들을 그린다`() {
+        val renderer = rendererWithBitmap(bitmap(), dpi = 160f)
+        val canvas = mockk<Canvas>(relaxed = true)
+
+        renderer.renderHandles(canvas, previewElement(), CropPreviewInputs.handleChrome(), mediaContext(160f))
+
+        verify(exactly = 18) { canvas.drawCircle(any(), any(), any(), any()) }
+    }
 }

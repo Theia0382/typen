@@ -20,8 +20,11 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
  *
  * [resolve] 는 [hitTestOverlay] 콜백을 **단 1회** 호출하여 합성 순서 최상위 후보 [PageElement]
  * 1개를 받고, 그 type([ShapeElement] / [ImageElement])으로 controller 를 선택합니다. 후보
- * 술어는 [controllerFor] 가 null 이 아닌 type — controller 가 없는 type(Stroke)은 hit 후보가
- * 아니므로 그 아래(합성 순서상 더 낮은) 후보의 hit 를 막지 않습니다. controller 별 narrowing
+ * 술어는 [controllerFor] 가 null 이 아닌 type 이면서 그 controller 가 지금 선택 중이 아닌 element —
+ * controller 가 없는 type(Stroke)은 hit 후보가 아니므로 그 아래(합성 순서상 더 낮은) 후보의 hit 를
+ * 막지 않습니다. 선택 중인 element 는 [resolve] 의 후보가 아닙니다 — 그 hit 는 입력 레이어가 라이브
+ * 기하(controller 의 `findHandleAt` · `containsBody`)로 먼저 판정하고, 커밋된 문서의 기하는 자르기
+ * 세션처럼 커밋을 미루는 동안 라이브 기하와 갈라지기 때문입니다. controller 별 narrowing
  * hit test 를 시도하면, 예컨대 Image 가 Shape 위(더 높은 합성 순서)에 겹친 지점에서
  * ShapeController 가 hit 을 가로채(또는 영구 miss) 합성 순서 정합이 깨지므로, 본 set 1곳에
  * type 판정을 캡슐화합니다(SRP).
@@ -52,7 +55,7 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
  * 를 현재 document 와 결합하여 주입한 `(PageId, PointEMU, (PageElement) -> Boolean) -> PageElement?`
  * 람다입니다. document 인자를 콜백 내부에 캡슐화하여 controller / set 의 domain 의존을 hit 콜백
  * 1개로 좁힙니다(DIP, EditorViewModel / Koin 무변경). 세 번째 인자(후보 술어)는 [resolve] 가
- * [controllerFor] 로 만들어 넘깁니다.
+ * [controllerFor] 와 그 controller 의 선택 id 로 만들어 넘깁니다(선택 중인 element 제외).
  *
  * @property shapeController Shape 조작 controller (조작 라이프사이클 — 입력 레이어가 직접 호출).
  * @property imageController Image 조작 controller (조작 라이프사이클 — 입력 레이어가 직접 호출).
@@ -100,9 +103,10 @@ class ElementControllerSet(
     )
 
     /**
-     * hit 후보 판정 — controller 가 있는 type(Shape / Image) 만 hit 후보로 삼는다. Stroke 는
+     * hit 후보 판정의 type 갈래 — controller 가 있는 type(Shape / Image) 만 hit 후보로 삼는다. Stroke 는
      * controller 가 없어 후보가 아니다 — 손글씨가 그 아래 도형·이미지의 첫 선택을 가리지
-     * 않도록 [resolve] 가 이 술어를 [hitTestOverlay] 에 넘긴다. 새 [PageElement] 종류는 이
+     * 않도록 [resolve] 가 이 술어를 [hitTestOverlay] 에 넘긴다. [resolve] 는 여기에 "그 controller 가
+     * 선택 중이 아님" 을 더한다. 새 [PageElement] 종류는 이
      * 분기에서 조작 controller 보유 여부(선택·변형 대상인지)를 정해야 컴파일된다.
      *
      * @see <a href="/Guidelines/element종류추가가이드">element 종류 추가 가이드</a>
@@ -117,8 +121,8 @@ class ElementControllerSet(
     /**
      * body hit 판정 — 단일 [hitTestOverlay] 호출 + type-dispatch.
      *
-     * [hitTestOverlay] 에 [controllerFor] 기반 후보 술어를 넘겨 controller 가 있는 type 만
-     * 합성 순서 최상위 후보로 받으므로 cross-type 겹침이 합성 순서로 정확히 해소되고, 손글씨가
+     * [hitTestOverlay] 에 [controllerFor] 기반 후보 술어를 넘겨 controller 가 있는 type 이면서 선택 중이
+     * 아닌 element 만 합성 순서 최상위 후보로 받으므로 cross-type 겹침이 합성 순서로 정확히 해소되고, 손글씨가
      * 그 아래 도형·이미지의 hit 를 가리지 않습니다. hit element type 으로 controller 를 선택해
      * 반환합니다(호출자는 [Resolution.select] 로 VM 고유 hook 경유 선택 진입).
      * [Resolution.select] 는 반대 type 의 선택을 먼저 해제하여 전역 단일 선택을 보장합니다.
@@ -131,7 +135,11 @@ class ElementControllerSet(
      * @see <a href="/Guidelines/element종류추가가이드">element 종류 추가 가이드</a>
      */
     fun resolve(pageId: PageId, point: PointEMU): Resolution? {
-        val element = hitTestOverlay(pageId, point) { controllerFor(it) != null } ?: return null
+        val element = hitTestOverlay(pageId, point) { candidate ->
+            // 선택 중인 element 는 후보가 아니다 — 그 hit 는 라이브 기하가 정한다(클래스 KDoc "hit 단일 권위").
+            val controller = controllerFor(candidate)
+            controller != null && controller.selectedId.value != candidate.id
+        } ?: return null
         return when (element) {
             is ShapeElement -> Resolution(shapeController, element) {
                 // cross-type 단일 선택 — 반대 type(Image) 선택 해제 후 Shape 선택.

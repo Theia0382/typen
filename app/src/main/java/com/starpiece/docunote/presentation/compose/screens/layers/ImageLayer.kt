@@ -195,7 +195,7 @@ internal fun drawImageLayerContent(
     cropRotationDrag: CropRotationDrag?
 ) {
     // 선택된 이미지의 선택 영역 테두리 + 편집 핸들 렌더링
-    // bounds 4변 테두리와 리사이즈/회전 핸들을 표시합니다.
+    // bounds 4변 테두리와 리사이즈/회전 핸들을 표시합니다(crop rect 가 이미지 축에 나란하지 않으면 변 중점 없이).
     // 핸들 좌표는 HandlePosition.boundsHandlePositions()에서 EMU로 제공되므로,
     // ImageRenderer.renderHandles() 내부에서 EMU -> Pixel 변환 후
     // content 좌표로 그립니다(화면 변환은 상위 변환 레이어).

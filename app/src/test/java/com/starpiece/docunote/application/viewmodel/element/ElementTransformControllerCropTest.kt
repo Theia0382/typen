@@ -118,6 +118,111 @@ class ElementTransformControllerCropTest : BaseTest() {
         assertEquals(ElementTransformMode.IDLE, controller.mode.value)
     }
 
+    /**
+     * 자르기 중 다시 들어가기(메뉴 "자르기" 등)는 무동작이다 — 진입 시점이 재진입 시점으로 덮이면 재진입 뒤 더 바꾸지 않고
+     * 끝낸 세션이 커밋되지 않는다(화면과 문서가 갈라짐).
+     */
+    @Test
+    fun `enterCropMode — 자르기 중 재진입은 무동작이라 바꾼 crop 이 세션 커밋된다`() = runTest {
+        val image = imageElement()
+        documentFlow.value = documentWithOverlays(listOf(image))
+        val controller = newController(backgroundScope)
+        controller.select(image.id)
+        controller.enterCropMode()
+        controller.beginTransform()
+        controller.crop(HandlePosition.CROP_BOTTOM_RIGHT, PointEMU(0L, 0L), PointEMU(-100_000L, -100_000L))
+        controller.finishTransform()
+        val adjusted = controller.selectedElement.value!!
+
+        controller.enterCropMode()
+        controller.commitCrop()
+
+        verify(exactly = 1) { editorViewModel.dispatch(EditorCommand.ReplaceOverlay(pageId, adjusted)) }
+    }
+
+    @Test
+    fun `enterCropMode — 자르기 중 재진입 뒤 세션 취소는 처음 진입 시점으로 원복한다`() = runTest {
+        val image = imageElement()
+        documentFlow.value = documentWithOverlays(listOf(image))
+        val controller = newController(backgroundScope)
+        controller.select(image.id)
+        controller.enterCropMode()
+        controller.beginTransform()
+        controller.crop(HandlePosition.CROP_BOTTOM_RIGHT, PointEMU(0L, 0L), PointEMU(-100_000L, -100_000L))
+        controller.finishTransform()
+
+        controller.enterCropMode()
+        controller.cancelCrop()
+
+        assertSame(image, controller.selectedElement.value)
+    }
+
+    /** 대조 leg — 재진입 없이 같은 조작을 끝내면 커밋 1회다. */
+    @Test
+    fun `enterCropMode — 재진입 없이 같은 조작을 끝내면 커밋 1회`() = runTest {
+        val image = imageElement()
+        documentFlow.value = documentWithOverlays(listOf(image))
+        val controller = newController(backgroundScope)
+        controller.select(image.id)
+        controller.enterCropMode()
+        controller.beginTransform()
+        controller.crop(HandlePosition.CROP_BOTTOM_RIGHT, PointEMU(0L, 0L), PointEMU(-100_000L, -100_000L))
+        controller.finishTransform()
+
+        controller.commitCrop()
+
+        verify(exactly = 1) { editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>()) }
+    }
+
+    // ========================================
+    // 기운 crop 이미지의 핸들 판정 — 변 중점 없음
+    //
+    // 리터럴: bounds (0,0)-(4_000_000,3_000_000), hit 반경 137_160, 회전 오프셋 228_600. TOP_CENTER 자리 (2_000_000, 0) 는
+    // 꼭짓점과 2_000_000, 회전 핸들 (2_000_000, −228_600) 과 228_600 떨어져 어느 핸들 반경에도 들지 않는다(변 중점이 없으면).
+    // ========================================
+
+    private fun selectedImageWithCrop(crop: ImageCrop?, scope: kotlinx.coroutines.CoroutineScope): ElementTransformController<ImageElement> {
+        val image = testImage(
+            id = ElementId.generate(),
+            bounds = RectEMU(0L, 0L, 4_000_000L, 3_000_000L),
+            zOrder = 0,
+            media = testMedia("media/img-handle-set.png"),
+            mimeType = "image/png",
+            transform = ElementTransform.IDENTITY,
+            style = ImageStyle(crop = crop)
+        )
+        documentFlow.value = documentWithOverlays(listOf(image))
+        val controller = newController(scope)
+        controller.select(image.id)
+        return controller
+    }
+
+    @Test
+    fun `findHandleAt — 기운 crop 이미지는 변 중점 자리에서 핸들을 잡지 않고 꼭짓점은 잡는다`() = runTest {
+        val controller = selectedImageWithCrop(
+            ImageCrop(0.2f, 0.1f, 0.7f, 0.8f, topRightDy = 0.15f, bottomLeftDx = -0.1f), backgroundScope
+        )
+
+        assertNull(controller.findHandleAt(PointEMU(2_000_000L, 0L), hitRadiusEmu = 137_160, rotationHandleOffsetEmu = 228_600L))
+        assertEquals(
+            HandlePosition.TOP_LEFT,
+            controller.findHandleAt(PointEMU(0L, 0L), hitRadiusEmu = 137_160, rotationHandleOffsetEmu = 228_600L)
+        )
+    }
+
+    /** 대조 leg — 축 정렬 crop · crop 없음 이미지는 변 중점 자리에서 TOP_CENTER 를 잡는다. */
+    @Test
+    fun `findHandleAt — 축 정렬 crop 이나 crop 없는 이미지는 변 중점을 잡는다`() = runTest {
+        for (crop in listOf(ImageCrop(0.25f, 0.25f, 0.75f, 0.75f), null)) {
+            val controller = selectedImageWithCrop(crop, backgroundScope)
+
+            assertEquals(
+                HandlePosition.TOP_CENTER,
+                controller.findHandleAt(PointEMU(2_000_000L, 0L), hitRadiusEmu = 137_160, rotationHandleOffsetEmu = 228_600L)
+            )
+        }
+    }
+
     // ========================================
     // single-commit-on-exit (AC3) + finishTransform defer
     // ========================================

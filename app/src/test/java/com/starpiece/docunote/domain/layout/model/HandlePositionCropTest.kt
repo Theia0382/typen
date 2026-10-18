@@ -179,7 +179,7 @@ class HandlePositionCropTest : BaseTest() {
         ).inOrder()
         // 중심 x = 3000, 상단 2000 − 600 = 1400 — 일반 선택 9 핸들의 회전 핸들과 같은 자리.
         assertThat(positions[HandlePosition.ROTATION]).isEqualTo(PointEMU(3000, 1400))
-        assertThat(HandlePosition.boundsHandlePositions(RectEMU(1000, 2000, 5000, 4000), 600)[HandlePosition.ROTATION])
+        assertThat(HandlePosition.boundsHandlePositions(RectEMU(1000, 2000, 5000, 4000), 600, includeEdgeMidpoints = true)[HandlePosition.ROTATION])
             .isEqualTo(PointEMU(3000, 1400))
     }
 
