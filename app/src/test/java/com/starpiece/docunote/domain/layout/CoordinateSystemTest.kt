@@ -447,4 +447,46 @@ class CoordinateSystemTest : BaseTest() {
         assertThat(CoordinateSystem.EMU_PER_MM).isEqualTo(36_000)
         assertThat(CoordinateSystem.EMU_PER_CM / 10).isEqualTo(CoordinateSystem.EMU_PER_MM)
     }
+
+    // ========================================================================
+    // 부호 있는 포인트 → EMU 반올림
+    // ========================================================================
+
+    @Test
+    fun `pointToEMURounded rounds to the nearest EMU on both signs`() {
+        // 오라클: pt × 12,700 을 손으로 계산한 값
+        assertThat(CoordinateSystem.pointToEMURounded(1.0)).isEqualTo(12_700L)
+        assertThat(CoordinateSystem.pointToEMURounded(-1.0)).isEqualTo(-12_700L)
+        assertThat(CoordinateSystem.pointToEMURounded(6.292)).isEqualTo(79_908L) // 79,908.4 → 내림
+        assertThat(CoordinateSystem.pointToEMURounded(0.528)).isEqualTo(6_706L) // 6,705.6 → 올림
+        assertThat(CoordinateSystem.pointToEMURounded(-0.528)).isEqualTo(-6_706L)
+        assertThat(CoordinateSystem.pointToEMURounded(-3.993)).isEqualTo(-50_711L) // -50,711.1
+        assertThat(CoordinateSystem.pointToEMURounded(0.0)).isEqualTo(0L)
+    }
+
+    @Test
+    fun `pointToEMURounded is symmetric about zero`() {
+        val points = listOf(0.001, 0.03937, 0.5, 1.1, 2.75, 7.7, 11.2893, 33.333333, 99.99)
+        for (p in points) {
+            assertThat(CoordinateSystem.pointToEMURounded(-p)).isEqualTo(-CoordinateSystem.pointToEMURounded(p))
+        }
+    }
+
+    @Test
+    fun `pointToEMURounded sends an exact half EMU away from zero`() {
+        // pt 값 자체는 (k + 0.5) / 12,700 을 정확히 담지 못하지만, 아래 Double 은 × 12,700 의 곱이 정확히 k + 0.5 가 된다
+        // (0.5 · 6,705.5 — IEEE 754 배정도 곱). 동점은 양쪽 모두 0 에서 먼 쪽으로 간다
+        assertThat(CoordinateSystem.pointToEMURounded(3.937007874015748e-05)).isEqualTo(1L)
+        assertThat(CoordinateSystem.pointToEMURounded(-3.937007874015748e-05)).isEqualTo(-1L)
+        assertThat(CoordinateSystem.pointToEMURounded(0.5279921259842519)).isEqualTo(6_706L)
+        assertThat(CoordinateSystem.pointToEMURounded(-0.5279921259842519)).isEqualTo(-6_706L)
+    }
+
+    @Test
+    fun `pointToEMURounded rejects NaN, infinities and values beyond 10000 points`() {
+        for (bad in listOf(Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, 10_001.0, -10_001.0)) {
+            assertThrows(IllegalArgumentException::class.java) { CoordinateSystem.pointToEMURounded(bad) }
+        }
+        assertThat(CoordinateSystem.pointToEMURounded(-10_000.0)).isEqualTo(-127_000_000L)
+    }
 }

@@ -660,6 +660,8 @@ fun render(canvas: Canvas, pageSettings: PageSettings, mediaContext: RenderMedia
 ```kotlin
 object LinePaintConfigurator {
     fun configure(paint: Paint, lineStyle: LineStyle, dpi: Float)
+    fun paintCap(cap: LineCap): Paint.Cap
+    fun paintJoin(join: LineJoin): Paint.Join
     fun dashIntervals(dashPattern: LineDash, strokeWidthPx: Float): FloatArray?
 }
 ```
@@ -670,7 +672,7 @@ object LinePaintConfigurator {
 |------|------|
 | `color` | `lineStyle.color` (ARGB Int) 그대로 |
 | `strokeWidth` | Points → Pixel (`CoordinateSystem.pointToPixel(lineStyle.width, dpi)`) — 단일 변환 지점 |
-| `strokeCap` / `strokeJoin` | `LineCap` / `LineJoin` enum 매핑 (Android 의존 변환을 Domain enum 에서 분리하여 본 유틸이 처리) |
+| `strokeCap` / `strokeJoin` | `LineCap` / `LineJoin` enum 매핑 (Android 의존 변환을 Domain enum 에서 분리하여 본 유틸이 처리) — 대응 표는 `paintCap` · `paintJoin` 두 함수 하나씩이고 `configure` 와 수식 렌더러(§5.7)가 함께 쓴다 |
 | `strokeMiter` | `LineInkExtent.MITER_LIMIT`(4 — Android 기본값과 같다) 명시 설정 — 배치 판정의 선 잉크 돌출량 산식([Shape Spec](/Specs/shape/docunote-shape-spec) §2.8)과 같은 miter 한도를 쓰게 하는 SSoT 결선. 값이 기본과 같아 화면 · PDF · 썸네일 결과는 바뀌지 않는다 |
 | `pathEffect` | `dashIntervals` 산식 (strokeWidth 배수 — DASH `[4sw, 2sw]` / DOT `[sw, 2sw]` / DASH_DOT `[4sw, 2sw, sw, 2sw]`) 으로 `DashPathEffect` 생성. SOLID 는 `null` 해제 |
 
@@ -680,6 +682,13 @@ object LinePaintConfigurator {
 
 - **ShapeRenderer**: `ShapeRendererImpl` 의 선 Paint 구성이 본 유틸로 위임됩니다 (thin wrapper — 호출처 거동 동일). 화살표 head 의 `pathEffect = null` 후처리는 ShapeRenderer 측 후속 처리입니다.
 - **ImageRenderer**: `style.border` 테두리 Paint 구성 (§5.4).
+- **FormulaRenderer**: 수식 선의 선 끝 · 연결만 `paintCap` · `paintJoin` 으로 (§5.7) — 선 두께 · 점선은 수식 조판 결과의 값이다.
+
+### 5.7 FormulaRenderer [계약]
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/rendering/FormulaRenderer.kt:FormulaRenderer` · `app/src/main/java/com/starpiece/docunote/presentation/formula/rendering/FormulaRendererImpl.kt:FormulaRendererImpl`
+
+수식 조판 결과 하나를 Canvas 에 그리는 sub-renderer 다. 원점(수식 왼쪽 baseline 점)은 호출자가 그 Canvas 의 좌표(매체 px)로 주고, 수식 안 EMU 는 매체 문맥의 dpi 로 px 가 된다 — 화면 · PDF · 썸네일 공통이고 상태가 없다. 그리기 규칙(글리프 `drawGlyphs` · 선과 곡선 `drawPath` · 그룹 변환 · clip · 칠)의 정본은 [수식 Spec](/Specs/formula/docunote-formula-spec) §7 이다. **렌더 스택에 아직 결선되지 않았다** — 렌더 스택 조립 함수(§11.10)는 이 렌더러를 만들지 않고, 텍스트 renderer 가 수식 자리를 넘기는 경로도 없다. 지금의 소비자는 테스트와 실기기 계측 하니스뿐이다.
 
 ---
 
@@ -864,6 +873,7 @@ PDF 매체는 zoom/pan 이 없으므로 content px = 매체 point 로, `Transfor
 - TextRenderer 의 `Canvas.drawText` 는 PDF 에서 vector text 로 기록됨 (Android PdfDocument API 정책).
 - StrokeRenderer / ShapeRenderer 의 `Canvas.drawPath` 는 PDF 에서 vector path 로 기록됨.
 - ImageRenderer 만 raster (Bitmap → PDF image stream).
+- FormulaRenderer(§5.7)의 글리프는 `Canvas.drawGlyphs`, 선 · 곡선은 `drawPath` 로 기록된다 — 글리프는 임베딩된 서브셋 Type 3 폰트로 기록되고 이미지가 없다(수식 Spec §7.2).
 
 **폰트 임베딩**: 앱 내장 폰트 (Noto Sans KR / Noto Serif KR / Noto Sans Mono) 를 PDF 에 임베딩. Android PdfDocument API 가 자동 처리 (Typeface.CustomFallbackBuilder 결과의 글리프만 임베딩).
 
@@ -1153,6 +1163,7 @@ ReplaceOverlay (editor-spec §5.5) 가 다루는 element 의 EMU 좌표는 §8.5
 | StrokeRenderer | 자체 보유 상수 `Paint` 필드 (brush 종류별) — 풀 미경유 |
 | ShapeRenderer | 자체 보유 `Paint` 필드 (line / fill) 를 style 별로 재설정 — 풀 미경유 |
 | ImageRenderer | 자체 보유 `Paint` 필드 (bitmap / border / crop) — 풀 미경유 |
+| FormulaRenderer | 렌더 호출 안의 지역 `Paint` 하나 — 풀 미경유. 글리프 Paint 의 텍스트 플래그는 래스터 역할 값(`PaintPoolRole.RASTER` — 선형 advance + 서브픽셀 위치)을 그대로 쓴다 |
 
 Stroke / Shape / Image 는 서식 조합의 카디널리티가 낮아 인스턴스 수명 동안 유지되는 소수의 `Paint` 필드로 충분합니다. 풀링은 line 마다 서식이 갈리는 텍스트 축에만 필요합니다.
 
@@ -1177,6 +1188,8 @@ Stroke / Shape / Image 는 서식 조합의 카디널리티가 낮아 인스턴�
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/layout/PaintPool.kt:PaintPool` · `app/src/main/java/com/starpiece/docunote/presentation/layout/FontResolver.kt:FontResolver`
 
 두 캐시 모두 `PaintPool` 내부에 있습니다 — 별도 클래스가 아닙니다. §9.1 의 링 버퍼가 설정 결과를 보존하지 않으므로, 반복 설정 비용을 실제로 걷어내는 것은 이 두 캐시입니다.
+
+`FontResolver` 의 자산 경로 상수에는 수식 폰트 `ASSET_FORMULA_MATH`(New Computer Modern Math Book)도 있다 — 수식 엔진에 등록하는 폰트 바이트와 수식 렌더러의 글리프 폰트가 함께 읽는 유일한 경로이고, 문자 서식의 `FontFamily` 해석에는 쓰지 않는다(`app/src/main/java/com/starpiece/docunote/presentation/layout/FontResolver.kt:ASSET_FORMULA_MATH`, 수식 Spec §3 FML-INV12).
 
 | 캐시 | 키 | 크기 | 값 |
 |---|---|---|---|
@@ -1366,6 +1379,17 @@ interface BackgroundRenderer {
 ```
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/TextRenderer.kt:TextRenderer` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/StrokeRenderer.kt:StrokeRenderer` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ShapeRenderer.kt:ShapeRenderer` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ImageRenderer.kt:ImageRenderer` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/BackgroundRenderer.kt:BackgroundRenderer` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/DefaultPageRenderer.kt:dispatchOverlayElement`
+
+수식 sub-renderer interface 도 이 패키지에 있다 — 렌더 스택 · 페이지 렌더러에는 아직 결선되지 않았다(§5.7).
+
+```kotlin
+interface FormulaRenderer {
+    /** 수식 조판 결과를 원점(그 Canvas 의 px — 왼쪽 baseline 점)에 그린다. 칠이 "색을 정하지 않음" 인 글리프 · 선 · 채움은 runColor. */
+    fun render(canvas: Canvas, layout: FormulaLayout, originX: Float, baselineY: Float, runColor: Int, mediaContext: RenderMediaContext)
+}
+```
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/FormulaRenderer.kt:FormulaRenderer`
 
 ### 11.4 RenderMediaContext data class [목표 설계]
 
@@ -1872,6 +1896,7 @@ class ViewportManagerImpl(override val axis: PageFlowAxis) : ViewportCalculator,
 | `ShapeRenderer.render(canvas, element, mediaContext, strokeWidthMarginPt = 0f)` | ShapeElement 렌더 (§5.3) — 선 폭 여유는 선 두께에만 더하고 경로 · 화살촉 길이 · dash 간격은 원본 선 폭으로 산출 (§5.3 · §23.4) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ShapeRenderer.kt:render` |
 | `ImageRenderer.render(canvas, element, mediaContext)` | ImageElement 렌더 (§5.4) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ImageRenderer.kt:render` |
 | `BackgroundRenderer.render(canvas, pageSettings, mediaContext)` | Page 배경 렌더 (§5.5) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/BackgroundRenderer.kt:render` |
+| `FormulaRenderer.render(canvas, layout, originX, baselineY, runColor, mediaContext)` | 수식 조판 결과 렌더 (§5.7) — 렌더 스택 미결선 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/FormulaRenderer.kt:render` |
 | `RenderStackAssembler.assemble(document, imageBitmapCache)` · `assembleIsolated(document)` → `RenderStack` | 렌더 스택 조립의 유일한 자리 — 측정 Paint 풀(정준 DPI) → 텍스트 측정 → 줄바꿈 → LayoutEngine(DI 의 로거) → 입력 문서 재-layout → sub-renderer 5종 → `DefaultPageRenderer` → `RenderingPipelineImpl` 을 호출마다 새로 엮는다. 재-layout 은 렌더러 생성보다 먼저이고 그 산출이 스택의 유일한 렌더 대상(`RenderStack.document`)이다. 편집 화면은 앱 수명 이미지 비트맵 캐시를 넘기고(`assemble` — 산출의 도형 · 이미지 렌더러를 파이프라인 밖에서도 쓴다), PDF · 썸네일은 호출마다 새 캐시로 조립한다(`assembleIsolated`). dpi 는 받지 않는다 — 렌더 시점 매체 문맥이 운반한다. 렌더 부품을 생성하는 생산 파일은 이 조립 함수 파일 하나다([ADR-0262](/Decisions/ADR-0262-렌더스택조립은Rendering모듈의조립함수하나가맡고매체차이는이미지비트맵캐시인자로만표현한다)) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/assembly/RenderStackAssembler.kt:assemble` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/assembly/RenderStackAssembler.kt:assembleIsolated` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/assembly/RenderStackAssembler.kt:RenderStack` · `app/src/test/java/com/starpiece/docunote/presentation/rendering/assembly/RenderStackAssemblySourceGateTest.kt:RenderStackAssemblySourceGateTest` |
 | `ViewportCalculator.axis` + 12 메서드 (`getPageViewports` / `visibleMainRangeContentPx` / `getPageViewportsInMainRange` / `constrainTransform` / `computeCumulativeContentHeightPx` / `computeCumulativeContentWidthPx` / `computeFitBoxPx` / `computeInitialTransform` / `computePageJumpTransform` / `computeBringIntoViewTransform` / `computeAnchorCenteredTransform` / `constrainTransformKeepingCenterAxis`) | 페이지 배열 축(§25)에 묶인 viewport 산출(가시 page 와 그 페이지 원점) + transform clamp(pan 경계 — 주축 화면 중앙 · 교차축 여유 중앙 수렴, 교차축 최대 길이 변화 시 중심축 보존 보정 포함) + fit 상자 + 배치 transform 산출 (초기·점프·추종/되돌림·방향 전환·화면 유지, §11.9.1·§16.1·§20.3·§25·§24.8 — 초기 배치 · 방향 전환 · 화면 유지는 뷰포트 앵커를 목표점 입력으로 받는다, §24.4) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:ViewportCalculator` |
 | `InputCoordinateResolver.screenPixelToPageLocalEMU(...)` | screen px → page-local EMU 입력 역변환 (§11.9.2) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:screenPixelToPageLocalEMU` |
@@ -2217,6 +2242,8 @@ currentPage 는 **뷰포트 중앙점을 포함하는 page** 로 정의됩니다
 | [ADR-0263](/Decisions/ADR-0263-PDF페이지박스는실효치수를정수반올림한pt다) | PDF 페이지 박스는 실효 치수를 정수 반올림한 pt 다 | §6.2 의 박스 표기(가로 A4 842 × 595)와 박스 · 렌더 extent 어긋남 서술의 근거 — 규칙의 정본은 Export Spec INV-EX7 |
 | [ADR-0264](/Decisions/ADR-0264-줄가로배치는도메인단일산식이정하고렌더와레이아웃질의가같은값을소비한다) | 줄 가로 배치는 도메인 단일 산식이 정하고 렌더와 레이아웃 질의가 같은 값을 소비한다 | §5.1 의 렌더러가 정렬 산식을 갖지 않고 `LineInfo.startX` 로 그리는 근거와, 양쪽 정렬 줄의 분배 단위별 그리기 · 장식 구간 긋기(§5.1 · §9.1 `acquireGlyphPaint` · `decorationLines`) — [ADR-0125](/Decisions/ADR-0125-측정래스터드리프트의세그먼트drawText유지와상한봉인) 의 세그먼트 그리기를 양쪽 정렬 줄에 한해 단위 그리기로 넓히되 오차 구조 · 상한 봉인은 보존 |
 | [ADR-0266](/Decisions/ADR-0266-줄간격으로늘어난공간은글자위에두고caret은글자높이선택은줄박스를쓴다) | 줄 간격으로 늘어난 공간은 글자 위에 두고 caret 은 글자 높이, 선택은 줄 박스를 쓴다 | §5.1 의 baseline 이 `line.baselineOffset`(줄 간격으로 늘어난 공간 포함)이라 줄 간격 > 1.0 에서 글자가 줄 박스 아래쪽에 그려지는 근거 |
+| [ADR-0279](/Decisions/ADR-0279-수식은고정버전typst공식엔진을네이티브로내장해조판하고Frame을앱렌더러가그린다) | 수식은 고정 버전 typst 공식 엔진을 네이티브로 내장해 조판하고 Frame 을 앱 렌더러가 그린다 | §5.7 수식 sub-renderer · §6.2 수식 글리프 기록 · §9.2 수식 폰트 자산 경로 |
+| [ADR-0284](/Decisions/ADR-0284-수식소스가정한색은그색으로그리고색을정하지않은부분만글자색을따른다) | 수식 소스가 정한 색은 그 색으로 그리고 색을 정하지 않은 부분만 글자 색을 따른다 | §5.7 · §11.3 의 `runColor` 인자 의미 |
 
 ---
 

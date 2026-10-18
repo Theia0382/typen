@@ -8,7 +8,7 @@
   - [gesture](/Specs/gesture/docunote-gesture-spec) · [ui-assembly](/Specs/ui-assembly/docunote-ui-assembly-spec)
   - [library](/Specs/library/docunote-library-spec) · [export](/Specs/export/docunote-export-spec)
   - [storage](/Specs/storage/docunote-storage-spec) · [foundation](/Specs/foundation/docunote-foundation-spec)
-  - [preferences](/Specs/preferences/docunote-preferences-spec)
+  - [preferences](/Specs/preferences/docunote-preferences-spec) · [formula](/Specs/formula/docunote-formula-spec)
   - [Specs 인덱스](/Specs)
 - [Decisions (ADR)](/Decisions)
 - [QA](/QA)
