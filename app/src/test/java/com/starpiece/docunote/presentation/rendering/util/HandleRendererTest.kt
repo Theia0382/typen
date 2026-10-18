@@ -23,7 +23,8 @@ import kotlin.math.abs
  *
  * - **선택 영역 테두리**: `renderHandles` 가 bounds 4변 테두리(drawRect)를 정확히 1회 그린다.
  * - **편집 핸들**: 8 ResizeHandle + 1 RotationHandle = 9 핸들, 각 핸들이 흰 채우기 + 파란 테두리
- *   2 원(drawCircle)을 그려 총 18 회 호출.
+ *   2 원(drawCircle)을 그려 총 18 회 호출. 변 중점을 빼면(`includeEdgeMidpoints = false` — 기운 crop 의 이미지)
+ *   꼭짓점 4 + 회전 = 5 핸들, 10 회.
  * - **회전 정합**: 회전 transform 시 테두리/핸들이 모두 `withElementTransform` 블록 안에서
  *   그려지므로(save/restore) 테두리 사각형도 핸들과 함께 회전된다 — save/restore 1쌍 검증.
  *
