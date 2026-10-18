@@ -383,7 +383,7 @@ class ElementTransformControllerCropTest : BaseTest() {
             controller.findHandleAt(PointEMU(1_000_000L, 1_000_000L), hitRadiusEmu = 137_160, rotationHandleOffsetEmu = 228_600L)
         )
         // 회전 핸들 좌표(crop rect 상단 중앙 위 오프셋, 손계산 리터럴) — 자르기 모드에서도 회전 핸들이 잡힌다.
-        // (자르기 모드에 회전 핸들이 없던 판정 집합에서는 null 이던 좌표다.)
+        // (판정 집합에서 회전 핸들을 빼면 이 좌표는 null 이 된다.)
         val rotationY = -228_600L
         assertEquals(
             HandlePosition.ROTATION,

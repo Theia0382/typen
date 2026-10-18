@@ -34,7 +34,7 @@ import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
 
 /**
- * [ImageRendererImpl] crop 그리기의 화소 결과 — committed 렌더(source 가 돈 crop · crop rect clip)와 crop 미리보기(두 단계 dim ·
+ * [ImageRendererImpl] crop 그리기의 화소 결과 — committed 렌더(crop rect 가 source 에 대해 돈 crop · crop rect clip)와 crop 미리보기(두 단계 dim ·
  * 기운 source · crop 마크 뒤 원 · 회전 핸들 자리)를 실 Bitmap 에 그려 읽는다. 실 화소를 읽으므로 `@GraphicsMode(NATIVE)` 다.
  *
  * # 픽스처 (dpi 160 — 1 px = 5,715 EMU)
@@ -67,6 +67,7 @@ class ImageRendererImplCropPixelTest : BaseTest() {
     private val chrome = ResolvedCropChrome(
         outlineStrokeWidthPx = 1.5f,
         markLengthPx = 16f,
+        edgeMarkLengthPx = 28f,
         markThicknessPx = 3f,
         markBackdropRadiusPx = 14f
     )
@@ -199,6 +200,16 @@ class ImageRendererImplCropPixelTest : BaseTest() {
 
         // (46, 32): 왼 위 꼭짓점 (40, 40) 에서 10 — 원(반지름 14) 안, 마크(L 자) · 외곽선 밖, source 안 · crop rect 밖.
         assertRgb("마크 뒤 원", bitmap, 46, 32, 235, 153, 153)
+    }
+
+    @Test
+    fun `미리보기 — 변 중점 막대는 원 지름만큼 길어 원 끝까지 검다`() {
+        val bitmap = preview(element(cropRect, ImageCrop(0.25f, 0.25f, 0.75f, 0.75f)), solidBitmap(Color.RED))
+
+        // 위 변 중점 (80, 40) 의 막대는 66 ~ 94(길이 28 = 원 지름). (92, 40) 은 중점에서 12 — 꼭짓점 팔 길이(16)의 반 8 을
+        // 넘어 원(반지름 14) 안이고, 막대가 꼭짓점 길이였다면 흰 원 위였을 자리.
+        assertRgb("막대 끝 가까이", bitmap, 92, 40, 0, 0, 0)
+        assertRgb("막대 반대쪽 끝 가까이", bitmap, 68, 40, 0, 0, 0)
     }
 
     @Test

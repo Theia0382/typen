@@ -50,8 +50,4 @@ data class SourcePlacement(val origin: Vec2, val xAxis: Vec2, val yAxis: Vec2) {
             yAxis = apply(yAxis)
         )
     }
-
-    /** source 네 꼭짓점 (0,0) · (1,0) · (1,1) · (0,1) 의 element 로컬 위치(EMU) — 이 순서로 한 바퀴. */
-    fun corners(): List<Vec2> = listOf(map(0.0, 0.0), map(1.0, 0.0), map(1.0, 1.0), map(0.0, 1.0))
-
 }

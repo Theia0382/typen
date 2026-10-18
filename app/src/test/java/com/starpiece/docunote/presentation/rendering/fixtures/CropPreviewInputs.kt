@@ -1,6 +1,6 @@
 package com.starpiece.docunote.presentation.rendering.fixtures
 
-import android.graphics.RectF
+import com.starpiece.docunote.domain.layout.model.RectPx
 import com.starpiece.docunote.presentation.rendering.CropDim
 import com.starpiece.docunote.presentation.rendering.ResolvedHandleChrome
 
@@ -27,5 +27,5 @@ object CropPreviewInputs {
     const val LIGHT_ARGB: Int = 0x33000000
 
     /** dim 입력 — 바깥 사각형 (−2000, −2000)-(4000, 4000) px. */
-    fun dim(): CropDim = CropDim(RectF(-2000f, -2000f, 4000f, 4000f), STRONG_ARGB, LIGHT_ARGB)
+    fun dim(): CropDim = CropDim(RectPx(-2000f, -2000f, 4000f, 4000f), STRONG_ARGB, LIGHT_ARGB)
 }

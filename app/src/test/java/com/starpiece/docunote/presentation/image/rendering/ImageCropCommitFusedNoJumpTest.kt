@@ -107,7 +107,7 @@ class ImageCropCommitFusedNoJumpTest : BaseTest() {
     private val dpi = 160f
 
     /** 본 파일의 오라클(커밋 융합 무점프)과 무관한 임의 crop chrome 리터럴 — 신설 필수 인자 배선만 확인. */
-    private val cropChrome = ResolvedCropChrome(outlineStrokeWidthPx = 1.5f, markLengthPx = 16f, markThicknessPx = 3f, markBackdropRadiusPx = 14f)
+    private val cropChrome = ResolvedCropChrome(outlineStrokeWidthPx = 1.5f, markLengthPx = 16f, edgeMarkLengthPx = 28f, markThicknessPx = 3f, markBackdropRadiusPx = 14f)
 
     /** off-center crop — F.center ≠ bounds.center. */
     private val baseCrop = ImageCrop(0.1f, 0.1f, 0.6f, 0.6f)

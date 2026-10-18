@@ -77,7 +77,7 @@ class ImageRendererImplCropPreviewTest : BaseTest() {
     /** 구 하드코딩 상수(CROP_OUTLINE_STROKE_WIDTH_PX=1.5 / CROP_HANDLE_MARK_LENGTH_PX=16 /
      * CROP_HANDLE_MARK_THICKNESS_PX=3)와 동값인 chrome — 이 값 자체가 검증 대상이 아닌 leg 는
      * 규격 수치가 화면 dp 전환 전과 동일하게 유지됨을 확인한다(G10 의 인접 안전 대조). */
-    private val legacyCropChrome = ResolvedCropChrome(outlineStrokeWidthPx = 1.5f, markLengthPx = 16f, markThicknessPx = 3f, markBackdropRadiusPx = 14f)
+    private val legacyCropChrome = ResolvedCropChrome(outlineStrokeWidthPx = 1.5f, markLengthPx = 16f, edgeMarkLengthPx = 28f, markThicknessPx = 3f, markBackdropRadiusPx = 14f)
 
     private fun previewElement(
         transform: ElementTransform = ElementTransform.IDENTITY
@@ -273,8 +273,8 @@ class ImageRendererImplCropPreviewTest : BaseTest() {
     /**
      * crop rect pixel (40,40,120,120) 기준 crop 핸들 마커 12 rect 독립 손계산.
      *
-     * half = CROP_HANDLE_MARK_THICKNESS_PX/2 = 1.5, len = CROP_HANDLE_MARK_LENGTH_PX = 16.
-     * 코너: 안쪽으로 뻗는 L (수평 + 수직 rect 2개), 변 중앙: 해당 변 정렬 단일 bar.
+     * half = markThicknessPx/2 = 1.5, 꼭짓점 L 자 팔 len = markLengthPx = 16, 변 중앙 bar 길이 = edgeMarkLengthPx = 28
+     * (반 길이 14). 코너: 안쪽으로 뻗는 L (수평 + 수직 rect 2개), 변 중앙: 해당 변 정렬 단일 bar.
      * (production drawCropHandles 산식 재유도 replica 금지 — 좌표는 직접 손계산 리터럴.)
      */
     private val expectedCropHandleMarks = setOf(
@@ -287,13 +287,13 @@ class ImageRendererImplCropPreviewTest : BaseTest() {
         // BOTTOM_RIGHT (120,120) — L: 왼쪽·위로.
         RectF(104f, 118.5f, 120f, 121.5f), RectF(118.5f, 104f, 121.5f, 120f),
         // TOP_CENTER (80,40) — 수평 bar.
-        RectF(72f, 38.5f, 88f, 41.5f),
+        RectF(66f, 38.5f, 94f, 41.5f),
         // BOTTOM_CENTER (80,120) — 수평 bar.
-        RectF(72f, 118.5f, 88f, 121.5f),
+        RectF(66f, 118.5f, 94f, 121.5f),
         // MIDDLE_LEFT (40,80) — 수직 bar.
-        RectF(38.5f, 72f, 41.5f, 88f),
+        RectF(38.5f, 66f, 41.5f, 94f),
         // MIDDLE_RIGHT (120,80) — 수직 bar.
-        RectF(118.5f, 72f, 121.5f, 88f)
+        RectF(118.5f, 66f, 121.5f, 94f)
     )
 
     @Test
@@ -352,8 +352,9 @@ class ImageRendererImplCropPreviewTest : BaseTest() {
     // ─────────────────────────────────────────────────────────────────────────
 
     /**
-     * 주입된 [ResolvedCropChrome] (outline 0.5 / 마크 길이 7 / 두께 1) 이 crop 조정 핸들 마커
-     * 12 rect 에 그대로 반영된다 — half = markThicknessPx/2 = 0.5, len = markLengthPx = 7 로 crop
+     * 주입된 [ResolvedCropChrome] (outline 0.5 / 꼭짓점 팔 7 / 변 막대 11 / 두께 1) 이 crop 조정 핸들 마커
+     * 12 rect 에 그대로 반영된다 — half = markThicknessPx/2 = 0.5, 꼭짓점 len = markLengthPx = 7, 변 막대 반 길이 =
+     * edgeMarkLengthPx/2 = 5.5 로 crop. 두 길이를 서로 다르게 주입해 꼭짓점 · 변 길이를 맞바꾼 그리기도 RED 로 만든다. crop
      * window pixel (40,40,120,120) 기준 손계산한 독립 리터럴이며 [ICP-6] 의 구 규격(half 1.5 · len
      * 16) 산식과 같은 형태로 재산출했다(production drawCropHandles 산식 재유도 replica 금지).
      */
@@ -367,13 +368,13 @@ class ImageRendererImplCropPreviewTest : BaseTest() {
         // BOTTOM_RIGHT (120,120) — L: 왼쪽·위로.
         RectF(113f, 119.5f, 120f, 120.5f), RectF(119.5f, 113f, 120.5f, 120f),
         // TOP_CENTER (80,40) — 수평 bar.
-        RectF(76.5f, 39.5f, 83.5f, 40.5f),
+        RectF(74.5f, 39.5f, 85.5f, 40.5f),
         // BOTTOM_CENTER (80,120) — 수평 bar.
-        RectF(76.5f, 119.5f, 83.5f, 120.5f),
+        RectF(74.5f, 119.5f, 85.5f, 120.5f),
         // MIDDLE_LEFT (40,80) — 수직 bar.
-        RectF(39.5f, 76.5f, 40.5f, 83.5f),
+        RectF(39.5f, 74.5f, 40.5f, 85.5f),
         // MIDDLE_RIGHT (120,80) — 수직 bar.
-        RectF(119.5f, 76.5f, 120.5f, 83.5f)
+        RectF(119.5f, 74.5f, 120.5f, 85.5f)
     )
 
     @Test
@@ -382,7 +383,7 @@ class ImageRendererImplCropPreviewTest : BaseTest() {
         val floatRects = mutableListOf<Pair<RectF, Int>>()
         val canvas = mockk<Canvas>(relaxed = true)
         recordFloatRects(floatRects)(canvas)
-        val chrome = ResolvedCropChrome(outlineStrokeWidthPx = 0.5f, markLengthPx = 7f, markThicknessPx = 1f, markBackdropRadiusPx = 14f)
+        val chrome = ResolvedCropChrome(outlineStrokeWidthPx = 0.5f, markLengthPx = 7f, edgeMarkLengthPx = 11f, markThicknessPx = 1f, markBackdropRadiusPx = 14f)
 
         renderer.renderCropPreview(canvas, previewElement(), mediaContext(160f), chrome, CropPreviewInputs.handleChrome(), CropPreviewInputs.dim(), null)
 
@@ -411,7 +412,7 @@ class ImageRendererImplCropPreviewTest : BaseTest() {
         val records = mutableListOf<Triple<RectF, Int, Float>>()
         val canvas = mockk<Canvas>(relaxed = true)
         recordFloatRectsWithStroke(records)(canvas)
-        val chrome = ResolvedCropChrome(outlineStrokeWidthPx = 0.5f, markLengthPx = 7f, markThicknessPx = 1f, markBackdropRadiusPx = 14f)
+        val chrome = ResolvedCropChrome(outlineStrokeWidthPx = 0.5f, markLengthPx = 7f, edgeMarkLengthPx = 11f, markThicknessPx = 1f, markBackdropRadiusPx = 14f)
 
         renderer.renderCropPreview(canvas, previewElement(), mediaContext(160f), chrome, CropPreviewInputs.handleChrome(), CropPreviewInputs.dim(), null)
 

@@ -30,9 +30,11 @@ import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.layout.model.RectPx
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
+import com.starpiece.docunote.presentation.rendering.CropDim
 import com.starpiece.docunote.presentation.rendering.ImageRenderer
 import com.starpiece.docunote.presentation.rendering.PageRenderer
 import com.starpiece.docunote.presentation.rendering.PageViewport
@@ -146,7 +148,7 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
     )
 
     /** [handleChrome] 과 동일 근거의 임의 crop chrome 리터럴. */
-    private val cropChrome = ResolvedCropChrome(outlineStrokeWidthPx = 1.5f, markLengthPx = 16f, markThicknessPx = 3f, markBackdropRadiusPx = 14f)
+    private val cropChrome = ResolvedCropChrome(outlineStrokeWidthPx = 1.5f, markLengthPx = 16f, edgeMarkLengthPx = 28f, markThicknessPx = 3f, markBackdropRadiusPx = 14f)
 
     // ==================== ShapeLayer ephemeral 렌더 ====================
 
@@ -459,6 +461,41 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
         }
         verify(exactly = 0) { imageRenderer.render(any(), any(), any()) }
         assertCapturedOrigin(canvas)
+    }
+
+    /**
+     * crop 모드 — 레이어가 content px 로 받은 dim 바깥 사각형을 owner 원점을 뺀 page-local px 로 렌더러에 넘긴다(렌더러는 owner
+     * 원점으로 평행 이동한 캔버스에 그린다). 원점 (100, 1200) · 바깥 (−500, 300)-(2500, 4000) → (−600, −900)-(2400, 2800)
+     * (손계산). 원점을 빼지 않으면 content px 그대로라 RED.
+     */
+    @Test
+    fun imageLayer_cropPreview_passesDimOuterRectInPageLocalPx() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val imageRenderer = mockk<ImageRenderer>(relaxed = true)
+        val image = imageAt(0, 0, 1000, 1000)
+        val origin = PointPx(100f, 1200f)
+        val dim = slot<CropDim>()
+
+        drawImageLayerContent(
+            canvas = canvas,
+            selectedImageElement = image,
+            imageEphemeralActive = true,
+            ownerPageOriginContentPx = origin,
+            mediaContext = mediaContext,
+            imageRenderer = imageRenderer,
+            cropPreviewActive = true,
+            handleChrome = handleChrome,
+            cropChrome = cropChrome,
+            cropDim = CropDimContent(RectPx(-500f, 300f, 2500f, 4000f), strongArgb = 0x7F000000, lightArgb = 0x33000000),
+            cropRotationDrag = null
+        )
+
+        verify(exactly = 1) {
+            imageRenderer.renderCropPreview(canvas, image, mediaContext, cropChrome, handleChrome, capture(dim), null)
+        }
+        assertThat(dim.captured.outerPx).isEqualTo(RectPx(-600f, -900f, 2400f, 2800f))
+        assertThat(dim.captured.strongArgb).isEqualTo(0x7F000000)
+        assertThat(dim.captured.lightArgb).isEqualTo(0x33000000)
     }
 
     // ==================== committed 正本 reference (독립 리터럴, 상호 대조 없음) ====================

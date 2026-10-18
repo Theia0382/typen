@@ -171,8 +171,7 @@ class ImageRendererImpl(
         const val CROP_OUTLINE_COLOR_ARGB = 0xFFFFFFFF.toInt()
 
         /**
-         * crop 마크 뒤 원 색상 (ARGB) — 흰색 alpha 0.6. 어두운 이미지 · dim 위에서 검정 마크가 묻히지 않게 한다. 시작값이며
-         * 실기기 체감으로 확정한다.
+         * crop 마크 뒤 원 색상 (ARGB) — 흰색 alpha 0.6. 어두운 이미지 · dim 위에서 검정 마크가 묻히지 않게 한다.
          */
         const val CROP_MARK_BACKDROP_COLOR_ARGB = 0x99FFFFFF.toInt()
 
@@ -532,11 +531,11 @@ class ImageRendererImpl(
         // Bitmap 캐시 조회 (committed 렌더와 동일 해석 지점 [resolveBitmap] 재사용 — 중복 디코딩 0).
         val bitmap = resolveBitmap(element, mediaContext)
 
-        // source rect 네 꼭짓점 — element 로컬 px, 그리고 element 변환을 거친 호출 Canvas 좌표.
-        source.corners().forEachIndexed { i, corner ->
-            sourceCornersLocal[2 * i] = CoordinateSystem.emuToPixel(corner.x.roundToLong(), dpi)
-            sourceCornersLocal[2 * i + 1] = CoordinateSystem.emuToPixel(corner.y.roundToLong(), dpi)
-        }
+        // source rect 네 꼭짓점(TL · TR · BR · BL) — element 로컬 px, 그리고 element 변환을 거친 호출 Canvas 좌표.
+        putSourceCornerLocal(0, source.map(0.0, 0.0), dpi)
+        putSourceCornerLocal(1, source.map(1.0, 0.0), dpi)
+        putSourceCornerLocal(2, source.map(1.0, 1.0), dpi)
+        putSourceCornerLocal(3, source.map(0.0, 1.0), dpi)
         CanvasTransformHelper.elementMatrix(element.transform, element.bounds, dpi, elementMatrix)
             .mapPoints(sourceCornersCanvas, sourceCornersLocal)
 
@@ -614,6 +613,7 @@ class ImageRendererImpl(
         val handles = HandlePosition.cropHandlePositions(cropRect)
         val half = cropChrome.markThicknessPx / 2f
         val len = cropChrome.markLengthPx
+        val edgeHalf = cropChrome.edgeMarkLengthPx / 2f
         for ((_, point) in handles) {
             canvas.drawCircle(
                 CoordinateSystem.emuToPixel(point.x, dpi),
@@ -635,10 +635,10 @@ class ImageRendererImpl(
                     val vy2 = py - sy * len
                     canvas.drawRect(px - half, minOf(py, vy2), px + half, maxOf(py, vy2), cropHandlePaint)
                 }
-                sx == 0 -> // 상/하 변 중앙 — 수평 bar.
-                    canvas.drawRect(px - len / 2f, py - half, px + len / 2f, py + half, cropHandlePaint)
-                else -> // 좌/우 변 중앙 (sy == 0) — 수직 bar.
-                    canvas.drawRect(px - half, py - len / 2f, px + half, py + len / 2f, cropHandlePaint)
+                sx == 0 -> // 상/하 변 중앙 — 수평 bar(원 지름 길이).
+                    canvas.drawRect(px - edgeHalf, py - half, px + edgeHalf, py + half, cropHandlePaint)
+                else -> // 좌/우 변 중앙 (sy == 0) — 수직 bar(원 지름 길이).
+                    canvas.drawRect(px - half, py - edgeHalf, px + half, py + edgeHalf, cropHandlePaint)
             }
         }
     }
@@ -646,7 +646,7 @@ class ImageRendererImpl(
     // ========== Private 헬퍼 ==========
 
     /**
-     * committed crop 그리기 — 축 정렬 crop 이든 source 가 돈 crop 이든 한 경로다. 호출자가 element 변환을 건 블록 안에서
+     * committed crop 그리기 — 축 정렬 crop 이든 crop rect 가 source 에 대해 돈 crop 이든 한 경로다. 호출자가 element 변환을 건 블록 안에서
      * 부른다.
      *
      * 1. crop rect([dstRect] — [bounds] 의 px)로 clip.
@@ -703,20 +703,28 @@ class ImageRendererImpl(
         var maxS = Double.NEGATIVE_INFINITY
         var minT = Double.POSITIVE_INFINITY
         var maxT = Double.NEGATIVE_INFINITY
-        for (x in longArrayOf(bounds.left, bounds.right)) {
-            for (y in longArrayOf(bounds.top, bounds.bottom)) {
-                val fraction = source.inverse(Vec2(x.toDouble(), y.toDouble()))
-                minS = minOf(minS, fraction.x)
-                maxS = maxOf(maxS, fraction.x)
-                minT = minOf(minT, fraction.y)
-                maxT = maxOf(maxT, fraction.y)
-            }
+        fun include(x: Long, y: Long) {
+            val fraction = source.inverse(Vec2(x.toDouble(), y.toDouble()))
+            minS = minOf(minS, fraction.x)
+            maxS = maxOf(maxS, fraction.x)
+            minT = minOf(minT, fraction.y)
+            maxT = maxOf(maxT, fraction.y)
         }
+        include(bounds.left, bounds.top)
+        include(bounds.right, bounds.top)
+        include(bounds.right, bounds.bottom)
+        include(bounds.left, bounds.bottom)
         val left = floor(minS * bitmapWidth).toInt().coerceIn(0, bitmapWidth - 1)
         val top = floor(minT * bitmapHeight).toInt().coerceIn(0, bitmapHeight - 1)
         val right = ceil(maxS * bitmapWidth).toInt().coerceIn(left + 1, bitmapWidth)
         val bottom = ceil(maxT * bitmapHeight).toInt().coerceIn(top + 1, bitmapHeight)
         cropSrcRect.set(left, top, right, bottom)
+    }
+
+    /** source 꼭짓점 [index](TL · TR · BR · BL 순)를 element 로컬 px 로 [sourceCornersLocal] 에 둔다. */
+    private fun putSourceCornerLocal(index: Int, corner: Vec2, dpi: Float) {
+        sourceCornersLocal[2 * index] = CoordinateSystem.emuToPixel(corner.x.roundToLong(), dpi)
+        sourceCornersLocal[2 * index + 1] = CoordinateSystem.emuToPixel(corner.y.roundToLong(), dpi)
     }
 
     /**

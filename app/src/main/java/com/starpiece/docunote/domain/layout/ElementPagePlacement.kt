@@ -57,10 +57,12 @@ object ElementPagePlacement {
      * @param page owner 페이지 사각형 (page-local EMU).
      * @return [visible] 에 더할 평행 이동 `(dx, dy)` (EMU).
      */
-    fun translationInto(visible: RectEMU, page: RectEMU): PointEMU = PointEMU(
-        x = axisTranslation(visible.left, visible.right, page.left, page.right),
-        y = axisTranslation(visible.top, visible.bottom, page.top, page.bottom)
-    )
+    fun translationInto(visible: RectEMU, page: RectEMU): PointEMU {
+        val (loX, hiX) = axisRange(visible.left, visible.right, page.left, page.right)
+        val (loY, hiY) = axisRange(visible.top, visible.bottom, page.top, page.bottom)
+        // 허용 구간 [lo, hi] 에서 0 에 가장 가까운 변위 — 이미 들어 있으면 0, 넘쳤으면 넘친 쪽 끝.
+        return PointEMU(x = 0L.coerceIn(loX, hiX), y = 0L.coerceIn(loY, hiY))
+    }
 
     /**
      * [visible] 을 변위 `p = d.x · xAxis + d.y · yAxis` 만큼 옮겼을 때 [page] 안에 드는 변위 d 의 영역 — [translationInto]
@@ -83,24 +85,25 @@ object ElementPagePlacement {
         return ConvexRegion(
             listOf(
                 // page x 변위 = xAxis.x · d.x + yAxis.x · d.y ∈ [loX, hiX]
-                HalfPlane(xAxis.x, yAxis.x, hiX),
-                HalfPlane(-xAxis.x, -yAxis.x, -loX),
+                HalfPlane(xAxis.x, yAxis.x, hiX.toDouble()),
+                HalfPlane(-xAxis.x, -yAxis.x, -loX.toDouble()),
                 // page y 변위 = xAxis.y · d.x + yAxis.y · d.y ∈ [loY, hiY]
-                HalfPlane(xAxis.y, yAxis.y, hiY),
-                HalfPlane(-xAxis.y, -yAxis.y, -loY)
+                HalfPlane(xAxis.y, yAxis.y, hiY.toDouble()),
+                HalfPlane(-xAxis.y, -yAxis.y, -loY.toDouble())
             )
         )
     }
 
     /**
      * 한 축에서 [visibleStart] ~ [visibleEnd] 를 [pageStart] ~ [pageEnd] 안에 두는 변위의 허용 구간 [lo, hi] — 축이
-     * 페이지 이하면 안에 들고, 페이지보다 크면 페이지를 덮는 범위.
+     * 페이지 이하면 안에 들고, 페이지보다 크면 페이지를 덮는 범위(두 변이 모두 element 안). 두 갈래 모두 `lo ≤ hi` 다.
+     * [translationInto] · [translationRegion] 이 함께 쓰는 축 규칙의 한 곳이다.
      */
-    private fun axisRange(visibleStart: Long, visibleEnd: Long, pageStart: Long, pageEnd: Long): Pair<Double, Double> {
+    private fun axisRange(visibleStart: Long, visibleEnd: Long, pageStart: Long, pageEnd: Long): Pair<Long, Long> {
         val inside = visibleEnd - visibleStart <= pageEnd - pageStart
         val lo = if (inside) pageStart - visibleStart else pageEnd - visibleEnd
         val hi = if (inside) pageEnd - visibleEnd else pageStart - visibleStart
-        return lo.toDouble() to hi.toDouble()
+        return lo to hi
     }
 
     /**
@@ -489,24 +492,6 @@ object ElementPagePlacement {
     /** 황금 분할 종료 폭 (EMU). */
     private const val GOLDEN_STOP = 1_000L
 
-    /** 한 축의 평행 이동 — [translationInto] 의 축별 규칙. */
-    private fun axisTranslation(start: Long, end: Long, pageStart: Long, pageEnd: Long): Long {
-        val fitsInside = end - start <= pageEnd - pageStart
-        return if (fitsInside) {
-            when {
-                start < pageStart -> pageStart - start
-                end > pageEnd -> pageEnd - end
-                else -> 0L
-            }
-        } else {
-            // 페이지보다 큰 축 — 페이지를 덮는 범위로 (두 변이 모두 element 안).
-            when {
-                start > pageStart -> pageStart - start
-                end < pageEnd -> pageEnd - end
-                else -> 0L
-            }
-        }
-    }
 
     private fun overflowLeft(rect: RectEMU, page: RectEMU): Long = maxOf(0L, page.left - rect.left)
     private fun overflowTop(rect: RectEMU, page: RectEMU): Long = maxOf(0L, page.top - rect.top)

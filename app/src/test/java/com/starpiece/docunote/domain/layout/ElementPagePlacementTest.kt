@@ -533,4 +533,27 @@ class ElementPagePlacementTest : BaseTest() {
         assertThat(q.x).isWithin(1e-6).of(0.0)
         assertThat(q.y).isWithin(1e-6).of(100.0)
     }
+
+    @Test
+    fun `translationInto 는 축 정렬 translationRegion 에서 0 변위에 가장 가까운 점과 같다 — 두 함수가 같은 축 규칙`() {
+        // 작은 축(오른쪽 · 왼쪽으로 넘침) · 큰 축(왼쪽 변 안쪽 · 오른쪽 변 안쪽 · 덮음) 다섯 갈래, 페이지 (0,0)-(1000,1000).
+        // 손계산 — 작은 축 x 800 ~ 1100 → −100, −50 ~ 150 → 50; 큰 축 x 100 ~ 1300 → −100, −300 ~ 900 → 100, −10 ~ 1010 → 0.
+        val page = RectEMU(0, 0, 1000, 1000)
+        val cases = listOf(
+            RectEMU(800, 0, 1100, 100) to -100L,
+            RectEMU(-50, 0, 150, 100) to 50L,
+            RectEMU(100, 0, 1300, 100) to -100L,
+            RectEMU(-300, 0, 900, 100) to 100L,
+            RectEMU(-10, 0, 1010, 100) to 0L
+        )
+        for ((visible, expectedX) in cases) {
+            val into = ElementPagePlacement.translationInto(visible, page)
+            val nearest = ElementPagePlacement.translationRegion(visible, page, Vec2(1.0, 0.0), Vec2(0.0, 1.0))
+                .nearestPoint(Vec2(0.0, 0.0))!!
+
+            assertThat(into).isEqualTo(PointEMU(expectedX, 0L))
+            assertThat(nearest.x).isWithin(1e-6).of(expectedX.toDouble())
+            assertThat(nearest.y).isWithin(1e-6).of(0.0)
+        }
+    }
 }

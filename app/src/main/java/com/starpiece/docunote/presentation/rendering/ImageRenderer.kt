@@ -1,9 +1,9 @@
 package com.starpiece.docunote.presentation.rendering
 
 import android.graphics.Canvas
-import android.graphics.RectF
 import com.starpiece.docunote.application.viewmodel.element.CropRotationDrag
 import com.starpiece.docunote.domain.document.model.ImageElement
+import com.starpiece.docunote.domain.layout.model.RectPx
 
 /**
  * 이미지 sub-renderer interface.
@@ -122,4 +122,4 @@ interface ImageRenderer {
  * @property strongArgb 2단계 dim 색(ARGB) — source rect 밖.
  * @property lightArgb 1단계 dim 색(ARGB) — source rect 안 · crop rect 밖.
  */
-data class CropDim(val outerPx: RectF, val strongArgb: Int, val lightArgb: Int)
+data class CropDim(val outerPx: RectPx, val strongArgb: Int, val lightArgb: Int)

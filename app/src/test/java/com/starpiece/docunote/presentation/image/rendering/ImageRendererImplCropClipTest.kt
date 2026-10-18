@@ -41,7 +41,7 @@ import com.starpiece.docunote.TestBodies
  * - **직교 합성**: crop ⊥ border (border dst = crop rect 전체), crop ⊥ transform, crop + bitmap == null (drawBitmap 미발생)
  * - 계약 밖 crop: 넓이 0 은 crop 없는 배치(원본 전체), 범위 밖은 비트맵 범위로 clamp
  *
- * 축 정렬이 아닌(source 가 돈) crop 의 화소 결과는 [ImageRendererImplCropPixelTest] 가 본다.
+ * 축 정렬이 아닌(crop rect 가 source 에 대해 돈) crop 의 화소 결과는 [ImageRendererImplCropPixelTest] 가 본다.
  *
  * # oracle 원칙 (실 렌더 측정 + 독립 리터럴)
  * - production [ImageRendererImpl.render] 를 **실제 호출**(mock renderer 아님).

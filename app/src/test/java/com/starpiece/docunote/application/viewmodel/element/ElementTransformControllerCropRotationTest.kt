@@ -582,7 +582,8 @@ class ElementTransformControllerCropRotationTest : BaseTest() {
     private fun screenCorners(e: ImageElement): List<Vec2> {
         val center = Vec2((e.bounds.left + e.bounds.right) / 2.0, (e.bounds.top + e.bounds.bottom) / 2.0)
         val offset = Vec2(e.transform.offsetX.toDouble(), e.transform.offsetY.toDouble())
-        return ImageCropGeometry.sourcePlacement(e.bounds, e.style.crop).corners().map { local ->
+        val source = ImageCropGeometry.sourcePlacement(e.bounds, e.style.crop)
+        return listOf(source.map(0.0, 0.0), source.map(1.0, 0.0), source.map(1.0, 1.0), source.map(0.0, 1.0)).map { local ->
             center + offset + e.transform.linear(local - center)
         }
     }

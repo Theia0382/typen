@@ -1,6 +1,5 @@
 package com.starpiece.docunote.presentation.compose.screens.layers
 
-import android.graphics.RectF
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,6 +15,7 @@ import com.starpiece.docunote.presentation.compose.screens.model.elementCropChro
 import com.starpiece.docunote.presentation.compose.screens.model.elementHandleChrome
 import com.starpiece.docunote.presentation.compose.theme.DimLevel
 import com.starpiece.docunote.presentation.compose.theme.dimColor
+import com.starpiece.docunote.presentation.layout.contentRectToPageLocalPx
 import com.starpiece.docunote.presentation.rendering.CropDim
 import com.starpiece.docunote.presentation.rendering.ImageRenderer
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
@@ -211,14 +211,8 @@ internal fun drawImageLayerContent(
             // (두 단계 dim + 이미지 원본 전체 + crop rect outline + crop 마크 + 회전 핸들). 핸들은
             // renderCropPreview 내부에서 그리므로 resize renderHandles 는 호출하지 않는다.
             if (cropDim != null) {
-                val outer = cropDim.outerContentPx
                 val dim = CropDim(
-                    outerPx = RectF(
-                        outer.left - ownerPageOriginContentPx.x,
-                        outer.top - ownerPageOriginContentPx.y,
-                        outer.right - ownerPageOriginContentPx.x,
-                        outer.bottom - ownerPageOriginContentPx.y
-                    ),
+                    outerPx = contentRectToPageLocalPx(cropDim.outerContentPx, ownerPageOriginContentPx),
                     strongArgb = cropDim.strongArgb,
                     lightArgb = cropDim.lightArgb
                 )

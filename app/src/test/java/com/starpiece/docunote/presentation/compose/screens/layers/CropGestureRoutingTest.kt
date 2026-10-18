@@ -142,7 +142,7 @@ class CropGestureRoutingTest : BaseTest() {
      * CROPPING 중 본체 drag(`grabbedHandle == null` — crop rect 안 grab)는 crop rect 를 크기 그대로 옮긴다 —
      * [ElementTransformController.move] 미호출(새면 mode 가 MOVING 으로 뒤집힌다), mode 는 CROPPING 유지, dispatch 0(커밋은 세션
      * 종료). crop (0.25, 0.25, 0.75, 0.75) 인 1_000_000 정사각 crop rect 는 source 안에서 두 축 +500_000 까지 움직일 수
-     * 있어, 그보다 멀리 끈 drag 는 (+500_000, +500_000) 에서 멈춘다. (본체 drag 를 no-op 로 막던 라우팅에서는 bounds 가 그대로라
+     * 있어, 그보다 멀리 끈 drag 는 (+500_000, +500_000) 에서 멈춘다. (라우팅이 본체 drag 를 no-op 로 막으면 bounds 가 그대로라
      * RED 다.)
      */
     @Test

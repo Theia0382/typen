@@ -65,7 +65,7 @@ class ImageCropMultiSessionNoDriftTest : BaseTest() {
     private val dpi = 160f
 
     /** 본 파일의 오라클(다중 세션 무드리프트)과 무관한 임의 crop chrome 리터럴 — 신설 필수 인자 배선만 확인. */
-    private val cropChrome = ResolvedCropChrome(outlineStrokeWidthPx = 1.5f, markLengthPx = 16f, markThicknessPx = 3f, markBackdropRadiusPx = 14f)
+    private val cropChrome = ResolvedCropChrome(outlineStrokeWidthPx = 1.5f, markLengthPx = 16f, edgeMarkLengthPx = 28f, markThicknessPx = 3f, markBackdropRadiusPx = 14f)
 
     /** 비-항등 선형부 — legacy scale≠1 × θ≠0 (삼중결합 R7). */
     private val transform0 = ElementTransform(rotation = 30f, scaleX = 1.3f, scaleY = 0.7f)

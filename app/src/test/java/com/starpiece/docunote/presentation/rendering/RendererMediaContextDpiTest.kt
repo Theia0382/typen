@@ -106,7 +106,7 @@ class RendererMediaContextDpiTest : BaseTest() {
     fun `image renderer crop preview converts with the media context dpi of each render`() {
         val renderer = ImageRendererImpl(undecodableCache())
         val image = probeImage()
-        val cropChrome = ResolvedCropChrome(outlineStrokeWidthPx = 1.5f, markLengthPx = 16f, markThicknessPx = 3f, markBackdropRadiusPx = 14f)
+        val cropChrome = ResolvedCropChrome(outlineStrokeWidthPx = 1.5f, markLengthPx = 16f, edgeMarkLengthPx = 28f, markThicknessPx = 3f, markBackdropRadiusPx = 14f)
 
         val first = mockk<Canvas>(relaxed = true)
         renderer.renderCropPreview(first, image, mediaContext(160f), cropChrome, CropPreviewInputs.handleChrome(), CropPreviewInputs.dim(), null)

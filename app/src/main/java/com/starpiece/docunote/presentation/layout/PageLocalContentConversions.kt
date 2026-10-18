@@ -54,3 +54,22 @@ fun pageLocalRectToContentPx(rect: RectEMU, pageOrigin: PointPx, dpi: Float): Re
         CoordinateSystem.emuToPixel(rect.right, dpi) + pageOrigin.x,
         CoordinateSystem.emuToPixel(rect.bottom, dpi) + pageOrigin.y
     )
+
+/**
+ * content px 사각형을 그 page 의 page-local px 사각형으로 놓는다 — [pageLocalRectToContentPx] 의 위치 몫의 역(원점 성분을
+ * 빼는 방향). 단위 환산은 없다(둘 다 px).
+ *
+ * page 원점으로 평행 이동한 캔버스에 content px 로 구한 사각형을 그릴 때 쓴다(예: crop 미리보기 dim 의 바깥 사각형). 변마다
+ * 원점 성분을 Float 뺄셈 한 번으로 빼며, 음수 · page 밖 변을 그대로 받고 변의 순서를 정렬하지 않는다.
+ *
+ * @param rect content px 사각형.
+ * @param pageOrigin 그 page 의 content px 원점.
+ * @return page-local px 사각형.
+ */
+fun contentRectToPageLocalPx(rect: RectPx, pageOrigin: PointPx): RectPx =
+    RectPx(
+        rect.left - pageOrigin.x,
+        rect.top - pageOrigin.y,
+        rect.right - pageOrigin.x,
+        rect.bottom - pageOrigin.y
+    )

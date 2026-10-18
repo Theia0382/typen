@@ -16,7 +16,7 @@ enum class DimLevel(val alpha: Float) {
     /** 1단계 — 색상 팔레트 모달 · 스포이드 · 이미지 배치 모드 · 자르기 모드의 source rect 안 crop rect 밖. */
     LIGHT(0.2f),
 
-    /** 2단계 — 자르기 모드의 source rect 밖. 시작값이며 실기기 체감으로 확정한다. */
+    /** 2단계 — 자르기 모드의 source rect 밖. 1단계보다 짙어 crop 할 수 있는 범위(source rect)가 드러난다. */
     STRONG(0.5f)
 }
 
