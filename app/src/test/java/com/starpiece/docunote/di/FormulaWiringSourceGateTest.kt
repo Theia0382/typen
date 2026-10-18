@@ -13,6 +13,8 @@ import java.io.File
  *    수식 재조판이 조용히 "결과 없음" 이 된다 — DI 블록이 `formulaTypesetter = get()` 을 넘긴다.
  * 2. 조판 포트가 typst 어댑터로 등록된다.
  * 3. 편집 화면 열기 · 복구 읽기가 첫 레이아웃 전에 결과를 채우고(ADR-0287), 열기 뒤 엔진을 선적재한다.
+ * 4. 연 뒤 단계(수식 채움 등)가 실패하면 열기 · 복구 읽기 모두 연 문서(본문 저장소)를 닫는다 — 실패 결과에는 연 문서가 실리지
+ *    않아 다른 자리가 닫지 않는다.
  */
 class FormulaWiringSourceGateTest {
 
@@ -40,12 +42,20 @@ class FormulaWiringSourceGateTest {
     }
 
     @Test
+    fun `열기 · 복구 읽기가 연 뒤 단계에서 실패하면 연 문서를 닫는다`() {
+        assertWithMessage("실패 갈래에서 연 문서를 닫는 자리 수 — 열기 · 복구 읽기")
+            .that(FAILURE_CLOSE.findAll(source(EDITOR_SCREEN_HOST)).count()).isEqualTo(2)
+    }
+
+    @Test
     fun `대조 - 판정식은 결선 형태를 잡고 퇴화 형태는 잡지 않는다`() {
         assertThat(TYPESETTER_LOOKUP.containsMatchIn("logger = get(),\n formulaTypesetter = get()")).isTrue()
         assertThat(TYPESETTER_LOOKUP.containsMatchIn("logger = get()\n")).isFalse()
         assertThat(TYPESETTER_LOOKUP.containsMatchIn("formulaTypesetter = UnavailableFormulaTypesetter")).isFalse()
         assertThat(OPEN_FILL.containsMatchIn("OpenedDocument(formulaOpenFill.fill(verified.document), verified.bodies)")).isTrue()
         assertThat(OPEN_FILL.containsMatchIn("LoadResult.Success(item, verified, ")).isFalse()
+        assertThat(FAILURE_CLOSE.containsMatchIn("} catch (e: Throwable) {\n    pending?.close()")).isTrue()
+        assertThat(FAILURE_CLOSE.containsMatchIn("} catch (e: Throwable) {\n    AndroidLogger.error(TAG, \"x\", e)")).isFalse()
     }
 
     private companion object {
@@ -60,5 +70,6 @@ class FormulaWiringSourceGateTest {
         val OPEN_FILL = Regex("""OpenedDocument\(\s*formulaOpenFill\.fill\(\s*verified\.document\s*\)\s*,\s*verified\.bodies\s*\)""")
         val RECOVERY_FILL = Regex("""OpenedDocument\(\s*formulaOpenFill\.fill\(\s*read\.document\s*\)\s*,\s*read\.bodies\s*\)""")
         val WARM_UP = Regex("""formulaOpenFill\.warmUp\(""")
+        val FAILURE_CLOSE = Regex("""catch \(e: Throwable\) \{\s*pending\?\.close\(\)""")
     }
 }

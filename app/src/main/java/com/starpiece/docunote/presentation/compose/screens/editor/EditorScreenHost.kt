@@ -213,6 +213,9 @@ fun EditorScreenHost(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Throwable) {
+                    // 연 뒤 단계(수식 채움 등)의 실패 — 연 문서는 실패 결과에 실리지 않으므로 여기서 닫는다
+                    pending?.close()
+                    pending = null
                     AndroidLogger.error(TAG, "Failed to load document: itemId=$itemId", e)
                     LoadResult.Error(e, item, recoverySnapshotStore.findProposable(itemId), anchor, pageFlowAxis)
                 }
@@ -248,7 +251,7 @@ fun EditorScreenHost(
         key1 = itemId,
         key2 = recoveryChoice,
     ) {
-        // 읽은 복구 문서 — 열린 뒤 Main 복귀 전에 취소되면 값이 버려진다. 그때 여기서 닫는다.
+        // 읽은 복구 문서 — 열린 뒤 Main 복귀 전에 취소되거나 수식 채움이 실패하면 값이 버려진다. 그때 여기서 닫는다.
         var pending: OpenedDocument? = null
         value = if (recoveryChoice == RecoveryChoice.ACCEPTED) {
             try { withMainResume {
@@ -266,7 +269,7 @@ fun EditorScreenHost(
                         RecoveredSnapshotResult.Corrupted
                     }
                 }
-            } } catch (e: CancellationException) {
+            } } catch (e: Throwable) {
                 pending?.close()
                 throw e
             }
