@@ -132,8 +132,12 @@ data class DnoteFormatVersion(
          *   뜻이 바뀌므로 major 다. 컨테이너 구조는 3.0 과 같아 같은 reader 가 Major 3 · 4 를 읽고, 3.0 문서는 오프셋 키가
          *   없어 0 으로 읽힌 뒤 다음 저장에 4.0 으로 쓴다. 3.x 앱은 Major 불일치로 4.0 을 거부한다(기운 crop 을 지금
          *   산식으로 잘못 그리거나 편집 때 값을 바꾸어 저장하지 않도록).
+         * - **v4.1**: Run 의 선택 키 `formula` — 인라인 수식 조각(typst 소스 · 표시 형식 · 저장된 조판 결과). 텍스트 Run 은
+         *   키를 쓰지 않아 4.0 과 같은 바이트이고, 4.0 문서는 키가 없어 텍스트 Run 으로 읽힌다. 기본값 있는 필드 추가라
+         *   minor 다 — 같은 Major 의 4.0 reader 는 키를 버리고 수식 자리를 U+FFFC 글자로 그리며, 그 문서를 다시 저장하면
+         *   수식 조각이 사라진다(ADR-0286).
          */
-        val CURRENT: DnoteFormatVersion = DnoteFormatVersion(4, 0)
+        val CURRENT: DnoteFormatVersion = DnoteFormatVersion(4, 1)
 
         /**
          * "Major.Minor" 형식 정규식.

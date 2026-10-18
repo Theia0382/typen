@@ -84,3 +84,17 @@ fun Paragraph.findRunAtOffset(charOffset: Int): Run? =
  * 빈 `runs` 또는 모든 Run 이 빈 문자열이면 `""` 를 반환한다.
  */
 fun Paragraph.plainText(): String = runs.joinToString("") { it.text }
+
+/**
+ * [charOffset] 의 글자(`[charOffset, charOffset + 1)`)가 인라인 수식 Run 인가 — 수식인지는 Run 의 수식 조각이 정한다(U+FFFC
+ * 글자만으로는 수식이 아니다). 범위 밖이면 false.
+ */
+fun Paragraph.isFormulaCharAt(charOffset: Int): Boolean {
+    var runStart = 0
+    for (run in runs) {
+        val runEnd = runStart + run.text.length
+        if (charOffset in runStart until runEnd) return run.isFormula
+        runStart = runEnd
+    }
+    return false
+}

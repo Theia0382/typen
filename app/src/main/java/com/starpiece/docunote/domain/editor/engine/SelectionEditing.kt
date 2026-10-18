@@ -9,6 +9,7 @@ import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.textLength
+import com.starpiece.docunote.domain.document.isFormulaCharAt
 import com.starpiece.docunote.domain.document.plainText
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.EditorCommand
@@ -21,6 +22,7 @@ import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.SelectionEdge
 import com.starpiece.docunote.domain.editor.SelectionText
 import com.starpiece.docunote.domain.editor.TextBoundaryResolver
+import com.starpiece.docunote.domain.editor.TextUnitRange
 import com.starpiece.docunote.domain.editor.TextSelectionUnit
 import com.starpiece.docunote.domain.editor.orderSelectionByDocumentPosition
 import com.starpiece.docunote.domain.editor.orderSelectionEndpoints
@@ -98,7 +100,12 @@ internal class SelectionEditing(
         val range = if (onGlyph) {
             when (unit) {
                 TextSelectionUnit.Word ->
-                    TextBoundaryResolver.wordRangeAt(paragraph.plainText(), hit.charOffset)
+                    // 수식은 1 자 원자라 그 수식 하나가 단어다(ADR-0281) — 단어 경계 탐색은 U+FFFC 를 단어로 보지 않는다
+                    if (paragraph.isFormulaCharAt(hit.charOffset)) {
+                        TextUnitRange(hit.charOffset, hit.charOffset + 1)
+                    } else {
+                        TextBoundaryResolver.wordRangeAt(paragraph.plainText(), hit.charOffset)
+                    }
                 TextSelectionUnit.Sentence ->
                     TextBoundaryResolver.sentenceRangeAt(paragraph.plainText(), hit.charOffset)
                 TextSelectionUnit.Paragraph ->

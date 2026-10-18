@@ -19,6 +19,8 @@ import com.starpiece.docunote.domain.editor.engine.deleteFlowCharRange
 import com.starpiece.docunote.domain.editor.engine.mutatesForUndo
 import com.starpiece.docunote.domain.editor.engine.noOpResult
 import com.starpiece.docunote.domain.editor.engine.traits
+import com.starpiece.docunote.domain.formula.FormulaTypesetter
+import com.starpiece.docunote.domain.formula.UnavailableFormulaTypesetter
 import com.starpiece.docunote.domain.layout.LayoutEngine
 
 /**
@@ -70,6 +72,9 @@ import com.starpiece.docunote.domain.layout.LayoutEngine
  * @property logger 협력 객체가 함께 쓰는 관측 채널 (예: [OverlayEditing.add] 의 stale pageId 폴백
  *                  경고 · 강등 경고). default [NoOpLogger] — logger 를 넘기지 않는 조립은 관측 없이
  *                  동작한다.
+ * @property formulaTypesetter 글자 크기를 바꾸는 서식 명령이 크기가 바뀐 수식을 명령 안에서 다시 조판하는 포트 —
+ *                  편집 명령이 엔진을 부르는 유일한 자리다(ADR-0282). default [UnavailableFormulaTypesetter](엔진 없음 —
+ *                  다시 조판한 수식은 결과 없음). 운영 조립은 DI 가 실제 조판기를 넘긴다.
  *
  * @see EditorEngine
  * @see UndoStack
@@ -79,7 +84,8 @@ import com.starpiece.docunote.domain.layout.LayoutEngine
 class EditorEngineImpl(
     private var layoutEngine: LayoutEngine,
     private val undoStack: UndoStack = DefaultUndoStack(),
-    private val logger: Logger = NoOpLogger
+    private val logger: Logger = NoOpLogger,
+    private val formulaTypesetter: FormulaTypesetter = UnavailableFormulaTypesetter
 ) : EditorEngine {
 
     /**
@@ -92,7 +98,7 @@ class EditorEngineImpl(
     private val selectionEditing = SelectionEditing(currentLayoutEngine, logger)
     private val selectionReplacer = SelectionReplacer(selectionEditing, textEditing, logger)
     private val cursorNavigation = CursorNavigation(currentLayoutEngine, logger, selectionEditing)
-    private val formatting = Formatting(currentLayoutEngine, logger)
+    private val formatting = Formatting(currentLayoutEngine, formulaTypesetter, logger)
     private val overlayEditing = OverlayEditing(currentLayoutEngine, logger)
     private val pageStructure = PageStructureEditing(currentLayoutEngine, logger)
     private val history = UndoHistory(undoStack, currentLayoutEngine)
@@ -233,6 +239,10 @@ class EditorEngineImpl(
             pageStructure.insertNewPageAfter(document, cursor, selection, command.anchorPageId)
         EditorCommand.InsertParagraphBreak ->
             textEditing.insertParagraphBreak(document, cursor)
+        is EditorCommand.InsertFormula ->
+            textEditing.insertFormula(document, cursor, command.piece, command.format, selection)
+        is EditorCommand.ReplaceFormula ->
+            textEditing.replaceFormula(document, cursor, selection, command.paragraphId, command.charOffset, command.piece)
 
         is EditorCommand.DeletePage ->
             pageStructure.deletePage(document, cursor, selection, command.pageId)

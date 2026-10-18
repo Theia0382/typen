@@ -58,6 +58,7 @@ internal class SelectionReplacer(
      * | plan | 본 동작 | 서식 |
      * |---|---|---|
      * | [SelectionReplacementPlan.Insert] | 접합점에 삽입 | `plan.overrideFormat ?: inheritedFormat` |
+     * | [SelectionReplacementPlan.InsertFormula] | 접합점에 수식 Run 삽입 | `plan.format` |
      * | [SelectionReplacementPlan.ParagraphBreak] | 접합점에서 문단 분리 | `seedFormat = inheritedFormat` |
      * | [SelectionReplacementPlan.DeleteOnly] | 없음(항등) | — |
      *
@@ -76,6 +77,12 @@ internal class SelectionReplacer(
                 deletion.cursor,
                 plan.text,
                 plan.overrideFormat ?: inheritedFormat
+            )
+            is SelectionReplacementPlan.InsertFormula -> textEditing.insertFormula(
+                deletion.document,
+                deletion.cursor,
+                plan.piece,
+                plan.format
             )
             SelectionReplacementPlan.ParagraphBreak -> textEditing.insertParagraphBreak(
                 deletion.document,

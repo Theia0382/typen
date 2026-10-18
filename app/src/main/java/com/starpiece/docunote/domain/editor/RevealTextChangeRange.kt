@@ -290,11 +290,7 @@ private fun sliceRuns(paragraph: Paragraph, charStart: Int, charEnd: Int): List<
         result += if (overlapStart == runStart && overlapEnd == runEnd) {
             run
         } else {
-            Run(
-                id = run.id,
-                text = run.text.substring(overlapStart - runStart, overlapEnd - runStart),
-                format = run.format
-            )
+            run.slice(overlapStart - runStart, overlapEnd - runStart)
         }
     }
     return result

@@ -281,8 +281,8 @@ class SchemaVersionLooseTest {
  // ============================================================
 
  @Test
- fun `DnoteFormatVersion_CURRENT 가 v4_0 임을 확인 (회귀 가드)`() {
+ fun `DnoteFormatVersion_CURRENT 가 v4_1 임을 확인 (회귀 가드)`() {
  // 매트릭스는 앱이 Major 2 · 3 · 4 를 읽는 것을 전제로 설계됨 — minor 변동은 매트릭스 영향 없음.
- assertThat(DnoteFormatVersion.CURRENT).isEqualTo(DnoteFormatVersion(4, 0))
+ assertThat(DnoteFormatVersion.CURRENT).isEqualTo(DnoteFormatVersion(4, 1))
  }
 }

@@ -2,6 +2,7 @@ package com.starpiece.docunote.domain.editor.engine
 
 import com.starpiece.docunote.domain.document.RunSplitBoundary
 import com.starpiece.docunote.domain.document.findRunIndexAtOffset
+import com.starpiece.docunote.domain.document.model.FormulaPiece
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.document.model.Run
@@ -55,7 +56,8 @@ internal object ParagraphRunEdits {
             val newRun = Run(
                 id = RunId.generate(),
                 text = text,
-                format = overrideFormat ?: TextFormat.DOCUMENT_DEFAULT
+                format = overrideFormat ?: TextFormat.DOCUMENT_DEFAULT,
+                formula = null
             )
             return Paragraph(
                 id = paragraph.id,
@@ -76,6 +78,11 @@ internal object ParagraphRunEdits {
             ?: error("unreachable: runs.isEmpty() handled by Case 1")
         val runStart = paragraph.runs.take(landingIndex).sumOf { it.text.length }
         val landing = paragraph.runs[landingIndex]
+        // 착지 Run 이 수식(1 자 원자)이면 그 텍스트에 끼워 넣지 않는다 — 수식 Run 서식을 이은 새 텍스트 Run 으로 넣고,
+        // 이웃 같은 서식 텍스트 Run 과는 병합된다(수식 뒤 · 문단 맨 앞 수식 앞 입력).
+        if (landing.isFormula) {
+            return insertWithOverrideFormat(paragraph, charOffset, text, landing.format)
+        }
         val localOffset = charOffset - runStart
         require(localOffset in 0..landing.text.length) {
             "charOffset $charOffset out of paragraph range [0, ${paragraph.textLength()}]"
@@ -83,7 +90,8 @@ internal object ParagraphRunEdits {
         val updatedRun = Run(
             id = landing.id,
             text = landing.text.substring(0, localOffset) + text + landing.text.substring(localOffset),
-            format = landing.format
+            format = landing.format,
+            formula = null
         )
         val updatedRuns = paragraph.runs.toMutableList().apply { this[landingIndex] = updatedRun }
 
@@ -120,8 +128,38 @@ internal object ParagraphRunEdits {
         charOffset: Int,
         text: String,
         overrideFormat: TextFormat
-    ): Paragraph {
-        val newRun = Run(id = RunId.generate(), text = text, format = overrideFormat)
+    ): Paragraph = insertRun(paragraph, charOffset, Run(id = RunId.generate(), text = text, format = overrideFormat, formula = null))
+
+    /**
+     * paragraph 의 [charOffset] 자리에 인라인 수식 Run [run] 을 끼운다 — 분할 · 빈 Run 정리 · 병합 규칙은
+     * [insertWithOverrideFormat] 과 같고, 수식 Run 은 병합되지 않는다([mergeAdjacentSameFormat]).
+     *
+     * @param run 끼울 수식 Run (`run.isFormula`)
+     */
+    fun insertFormula(paragraph: Paragraph, charOffset: Int, run: Run): Paragraph {
+        require(run.isFormula) { "insertFormula needs a formula Run (run=${run.id.raw})" }
+        return insertRun(paragraph, charOffset, run)
+    }
+
+    /**
+     * paragraph 의 `[charOffset, charOffset + 1)` 자리 수식 Run 의 수식 조각을 [piece] 로 바꾼 문단 — id · 서식은 그대로.
+     *
+     * @return 그 자리가 수식 Run 이 아니면(텍스트 · 범위 밖) null
+     */
+    fun replaceFormula(paragraph: Paragraph, charOffset: Int, piece: FormulaPiece): Paragraph? {
+        var runStart = 0
+        for ((index, run) in paragraph.runs.withIndex()) {
+            if (run.text.isNotEmpty() && charOffset == runStart && run.isFormula) {
+                val runs = paragraph.runs.toMutableList().apply { this[index] = run.withFormula(piece) }
+                return Paragraph(id = paragraph.id, format = paragraph.format, runs = runs)
+            }
+            runStart += run.text.length
+        }
+        return null
+    }
+
+    /** [insertWithOverrideFormat] · [insertFormula] 공통 — [charOffset] 자리에서 분할해 [newRun] 을 끼운다. */
+    private fun insertRun(paragraph: Paragraph, charOffset: Int, newRun: Run): Paragraph {
         val resultRuns = mutableListOf<Run>()
         var cumulativeOffset = 0
         var newRunInserted = false
@@ -148,23 +186,11 @@ internal object ParagraphRunEdits {
                 } else {
                     // Run 내부 또는 마지막 Run 끝 — 분할 후 새 Run 삽입.
                     if (localOffset > 0) {
-                        resultRuns.add(
-                            Run(
-                                id = currentRun.id,
-                                text = currentRun.text.substring(0, localOffset),
-                                format = currentRun.format
-                            )
-                        )
+                        resultRuns.add(currentRun.slice(0, localOffset))
                     }
                     resultRuns.add(newRun)
                     if (localOffset < currentRun.text.length) {
-                        resultRuns.add(
-                            Run(
-                                id = RunId.generate(),
-                                text = currentRun.text.substring(localOffset),
-                                format = currentRun.format
-                            )
-                        )
+                        resultRuns.add(currentRun.slice(localOffset, currentRun.text.length, RunId.generate()))
                     }
                     newRunInserted = true
                 }
@@ -213,11 +239,13 @@ internal object ParagraphRunEdits {
                 val updatedText = currentRun.text.substring(0, localOffset) +
                     currentRun.text.substring(localOffset + 1)
                 if (updatedText.isNotEmpty()) {
+                    // 수식 Run 은 1 자라 지우면 늘 비므로 여기는 텍스트 Run 뿐이다
                     updatedRuns.add(
                         Run(
                             id = currentRun.id,
                             text = updatedText,
-                            format = currentRun.format
+                            format = currentRun.format,
+                            formula = null
                         )
                     )
                 } else {
@@ -241,7 +269,7 @@ internal object ParagraphRunEdits {
             val carrierSource = requireNotNull(deletedRun) {
                 "deleteCharAt: empty result without a deleted run to carry format from"
             }
-            listOf(Run(id = carrierSource.id, text = "", format = carrierSource.format))
+            listOf(Run(id = carrierSource.id, text = "", format = carrierSource.format, formula = null))
         } else {
             updatedRuns.toList()
         }
@@ -324,7 +352,7 @@ internal object ParagraphRunEdits {
                 // zero-length carrier — 분할 대상 텍스트가 없으므로 위치 포함 여부만 판정한다.
                 if (runStart in startOffset..endOffset) {
                     splitRuns.add(
-                        Run(id = currentRun.id, text = "", format = patch.applyTo(currentRun.format))
+                        Run(id = currentRun.id, text = "", format = patch.applyTo(currentRun.format), formula = null)
                     )
                 } else {
                     splitRuns.add(currentRun)
@@ -338,29 +366,14 @@ internal object ParagraphRunEdits {
                 val localEnd = (endOffset - runStart).coerceAtMost(currentRun.text.length)
 
                 if (localStart > 0) {
-                    splitRuns.add(
-                        Run(
-                            id = RunId.generate(),
-                            text = currentRun.text.substring(0, localStart),
-                            format = currentRun.format
-                        )
-                    )
+                    splitRuns.add(currentRun.slice(0, localStart, RunId.generate()))
                 }
-                splitRuns.add(
-                    Run(
-                        id = currentRun.id,
-                        text = currentRun.text.substring(localStart, localEnd),
-                        format = patch.applyTo(currentRun.format)
-                    )
-                )
+                val target = currentRun.slice(localStart, localEnd)
+                // 수식 Run 은 글자 크기 · 색만 바꾼다(ADR-0281)
+                val patched = if (target.isFormula) patch.applyToFormula(target.format) else patch.applyTo(target.format)
+                splitRuns.add(target.withFormat(patched))
                 if (localEnd < currentRun.text.length) {
-                    splitRuns.add(
-                        Run(
-                            id = RunId.generate(),
-                            text = currentRun.text.substring(localEnd),
-                            format = currentRun.format
-                        )
-                    )
+                    splitRuns.add(currentRun.slice(localEnd, currentRun.text.length, RunId.generate()))
                 }
             }
 
@@ -380,6 +393,8 @@ internal object ParagraphRunEdits {
     /**
      * 인접 Run 의 format 이 정확히 동일하면 텍스트 concat + 단일 Run 으로 병합 (spec §4.3.1).
      *
+     * 수식 Run 은 병합하지 않는다 — 1 자 원자라 이웃 텍스트와 합치면 수식 조각이 사라진다.
+     *
      * 병합된 Run 의 id 는 head Run 의 id 를 보존합니다.
      */
     fun mergeAdjacentSameFormat(runs: List<Run>): List<Run> {
@@ -390,11 +405,12 @@ internal object ParagraphRunEdits {
 
         for (i in 1 until runs.size) {
             val nextRun = runs[i]
-            if (pendingRun.format == nextRun.format) {
+            if (pendingRun.format == nextRun.format && !pendingRun.isFormula && !nextRun.isFormula) {
                 pendingRun = Run(
                     id = pendingRun.id,
                     text = pendingRun.text + nextRun.text,
-                    format = pendingRun.format
+                    format = pendingRun.format,
+                    formula = null
                 )
             } else {
                 merged.add(pendingRun)

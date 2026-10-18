@@ -2,9 +2,11 @@ package com.starpiece.docunote.domain.editor
 
 import com.starpiece.docunote.domain.document.OverlayReorder
 import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.FormulaPiece
 import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.layout.model.PointEMU
 
@@ -137,6 +139,37 @@ sealed interface EditorCommand {
      * Editor spec §4.3.
      */
     data object InsertParagraphBreak : EditorCommand
+
+    /**
+     * 인라인 수식 삽입 — 커서 자리에 수식 Run 하나를 넣는다(ADR-0281).
+     *
+     * [piece] 는 조판이 끝난 수식 조각이다 — 명령은 엔진을 부르지 않는다(ADR-0282). [format] 은 넣을 수식 Run 의 서식이고,
+     * 수식 조각의 결과는 그 글자 크기로 조판한 것이어야 유효하다(아니면 자리 표지로 그려지고 편집 화면을 다시 열 때 채워진다).
+     * 커서는 넣은 수식 뒤로 간다. 비-collapsed selection 이면 `execute` 의 공통 프롤로그가 범위를 먼저 삭제한 뒤 넣는다.
+     *
+     * 블록 표시 형식([com.starpiece.docunote.domain.formula.FormulaDisplay.BLOCK])은 이 명령이 받지 않는다 — 문서 ·
+     * 선택을 바꾸지 않는 NoOp 이다(블록 수식은 수식 하나의 문단이라 문단 규칙이 따로 있다).
+     *
+     * @property piece 넣을 수식 조각
+     * @property format 넣을 수식 Run 의 서식
+     */
+    data class InsertFormula(val piece: FormulaPiece, val format: TextFormat) : EditorCommand
+
+    /**
+     * 인라인 수식 내용 교체 — [paragraphId] 의 [charOffset] 자리 수식 Run 의 수식 조각을 [piece] 로 바꾼다.
+     *
+     * Run 의 id · 서식은 그대로다. [piece] 는 조판이 끝난 조각이다 — 명령은 엔진을 부르지 않는다(ADR-0282). 그 자리가 수식
+     * Run 이 아니거나 [piece] 가 블록 표시 형식이면 NoOp 이다. 커서 · 선택은 바꾸지 않는다.
+     *
+     * @property paragraphId 수식이 든 문단
+     * @property charOffset 수식 글자의 문단 안 offset
+     * @property piece 새 수식 조각
+     */
+    data class ReplaceFormula(
+        val paragraphId: ParagraphId,
+        val charOffset: Int,
+        val piece: FormulaPiece
+    ) : EditorCommand
 
     /**
      * TextFormat 적용 — selection 범위에 partial format 적용.

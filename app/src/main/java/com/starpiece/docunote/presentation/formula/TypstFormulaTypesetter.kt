@@ -2,6 +2,7 @@ package com.starpiece.docunote.presentation.formula
 
 import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.formula.FormulaDiagnostic
+import com.starpiece.docunote.domain.formula.FormulaDigests
 import com.starpiece.docunote.domain.formula.FormulaFailureKind
 import com.starpiece.docunote.domain.formula.FormulaLayoutKey
 import com.starpiece.docunote.domain.formula.FormulaRequest
@@ -77,7 +78,7 @@ class TypstFormulaTypesetter internal constructor(
     private var blockedOn: Future<FormulaTypesetResult>? = null
 
     override fun typeset(request: FormulaRequest): FormulaTypesetResult {
-        val sourceDigest = sha256Hex(request.source.toByteArray(Charsets.UTF_8))
+        val sourceDigest = FormulaDigests.sourceDigest(request.source)
         val worker: Worker
         val pending: Future<FormulaTypesetResult>
         synchronized(lock) {
