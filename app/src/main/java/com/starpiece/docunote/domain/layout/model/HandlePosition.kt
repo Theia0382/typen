@@ -191,7 +191,7 @@ enum class HandlePosition(
          * 회전 핸들의 정지 자리 — [bounds] 상단 중앙에서 [rotationHandleOffsetEmu] 만큼 위.
          *
          * 일반 선택의 9 핸들([boundsHandlePositions])과 자르기 모드 판정 집합([cropModeHandlePositions])이 같은 점을
-         * 쓴다 — 자르기 모드에 들어가고 나와도 회전 핸들 자리가 같다(source 를 돌린 각도와 무관하게, 놓은 뒤에는 이 자리).
+         * 쓴다 — 자르기 모드에 들어가고 나와도 회전 핸들 자리가 같다(자르기 모드에서 crop rect 를 돌린 뒤 놓으면 그 crop rect 의 이 자리).
          *
          * @param bounds 요소(자르기 모드면 crop rect)의 바운딩 박스 (EMU 좌표).
          * @param rotationHandleOffsetEmu 상단에서 위로 띄우는 오프셋 (EMU) — 화면 상수(dp)를 표시 배율로 보정한 값.
@@ -202,30 +202,21 @@ enum class HandlePosition(
 
         /**
          * 자르기 모드에서 회전 핸들을 끄는 동안의 자리 — [center] 에서 위로 `grabHalfHeightEmu + rotationHandleOffsetEmu`
-         * 인 점을 [center] 둘레로 [deltaDegrees] 만큼 돌린 점(화면 y 아래 좌표에서 시계 방향 양수).
+         * 인 element 로컬 점. 화면의 회전은 element 변환이 준다(자르기 모드 회전은 crop rect 를 돌려 element 회전을 바꾼다).
          *
          * 끄는 동안 crop rect 가 줄어도 핸들이 손가락 반지름에 남도록, 반지름은 grab 시점 crop rect 의 반높이로 고정한다.
-         * [deltaDegrees] 는 grab 이후 적용한 각도(스냅 뒤 값)라, 스냅에 붙은 동안 핸들은 손가락에서 허용각 이내로 비켜 선다.
+         * 정지 자리([rotationHandlePosition])와의 차이는 이 반지름뿐이다 — 놓으면 줄어든 crop rect 상단 위로 돌아간다.
          *
          * @param center crop rect 중심 (EMU 좌표 — 회전축).
          * @param grabHalfHeightEmu grab 시점 crop rect 높이의 절반 (EMU).
          * @param rotationHandleOffsetEmu 상단에서 위로 띄우는 오프셋 (EMU).
-         * @param deltaDegrees grab 이후 적용한 회전 각도(도).
-         * @return 회전 핸들 중심 (EMU 좌표).
+         * @return 회전 핸들 중심 (EMU 좌표, element 로컬).
          */
         fun rotationHandleWhileDragging(
             center: PointEMU,
             grabHalfHeightEmu: Long,
-            rotationHandleOffsetEmu: Long,
-            deltaDegrees: Double
-        ): PointEMU {
-            val radius = (grabHalfHeightEmu + rotationHandleOffsetEmu).toDouble()
-            val radians = Math.toRadians(deltaDegrees)
-            return PointEMU(
-                center.x + Math.round(radius * kotlin.math.sin(radians)),
-                center.y - Math.round(radius * kotlin.math.cos(radians))
-            )
-        }
+            rotationHandleOffsetEmu: Long
+        ): PointEMU = PointEMU(center.x, center.y - grabHalfHeightEmu - rotationHandleOffsetEmu)
 
         /**
          * 자르기 모드의 판정 핸들 집합 — crop rect 8방향 crop 핸들([cropHandlePositions]) + 회전 핸들 정지 자리

@@ -211,8 +211,8 @@ class ImageViewModel(
     val imageMode: StateFlow<ElementTransformMode> = controller.mode
 
     /**
-     * 자르기 모드에서 회전 핸들을 끄는 동안의 핸들 표시 입력 (끌지 않을 때 null) — controller 소유. 회전 프레임마다 바뀌는
-     * 값이라 소비자는 그리기 단계에서만 읽는다.
+     * 자르기 모드에서 회전 핸들을 끄는 동안의 핸들 표시 입력 (끌지 않을 때 null) — controller 소유. 끌기를 시작하고 끝낼 때
+     * 바뀌는 값이라 소비자는 그리기 단계에서만 읽는다(화면 구성을 다시 하지 않게).
      */
     val cropRotationDrag: StateFlow<CropRotationDrag?> = controller.cropRotationDrag
 

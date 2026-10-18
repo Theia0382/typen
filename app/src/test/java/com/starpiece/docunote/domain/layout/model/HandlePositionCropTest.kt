@@ -184,13 +184,11 @@ class HandlePositionCropTest : BaseTest() {
     }
 
     @Test
-    fun `rotationHandleWhileDragging — grab 반지름을 유지하고 적용 각도만큼 시계 방향으로 돈다`() {
-        // 중심 (0, 0), 반지름 = 반높이 1000 + 오프셋 500 = 1500.
-        val center = PointEMU(0, 0)
-
-        assertThat(HandlePosition.rotationHandleWhileDragging(center, 1000, 500, 0.0)).isEqualTo(PointEMU(0, -1500))
-        assertThat(HandlePosition.rotationHandleWhileDragging(center, 1000, 500, 90.0)).isEqualTo(PointEMU(1500, 0))
-        assertThat(HandlePosition.rotationHandleWhileDragging(center, 1000, 500, 180.0)).isEqualTo(PointEMU(0, 1500))
-        assertThat(HandlePosition.rotationHandleWhileDragging(center, 1000, 500, -90.0)).isEqualTo(PointEMU(-1500, 0))
+    fun `rotationHandleWhileDragging — 중심 위 grab 반높이 + 오프셋 자리의 element 로컬 점`() {
+        // 반지름 = grab 반높이 1000 + 오프셋 500 = 1500 — 중심 바로 위. 화면의 회전은 element 변환이 준다.
+        assertThat(HandlePosition.rotationHandleWhileDragging(PointEMU(0, 0), 1000, 500)).isEqualTo(PointEMU(0, -1500))
+        assertThat(HandlePosition.rotationHandleWhileDragging(PointEMU(3000, 2000), 1000, 500)).isEqualTo(PointEMU(3000, 500))
+        // crop rect 가 끄는 동안 줄어도(현재 반높이 < grab 반높이) 자리는 grab 반높이 기준이다.
+        assertThat(HandlePosition.rotationHandleWhileDragging(PointEMU(3000, 2000), 1200, 500)).isEqualTo(PointEMU(3000, 300))
     }
 }

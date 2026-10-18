@@ -5,9 +5,11 @@ import com.starpiece.docunote.domain.image.model.ImageCrop
 import com.starpiece.docunote.domain.layout.ConvexRegion
 import com.starpiece.docunote.domain.layout.HalfPlane
 import com.starpiece.docunote.domain.layout.Vec2
+import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -49,9 +51,22 @@ class ImageCropSourcePlacementTest : BaseTest() {
         assertEquals("y", expected.y, actual.y, tolerance)
     }
 
+    /**
+     * 픽스처 — [center] 둘레로 [degrees] 만큼 돈 배치(화면 y 아래, 양수 시계 방향). 90° 배수는 sin · cos 정확값을 적어 넣는다
+     * (산식의 정확값 갈래와 독립인 리터럴 표).
+     */
+    private fun SourcePlacement.turnedAbout(center: Vec2, degrees: Double): SourcePlacement {
+        val (c, s) = when (degrees) {
+            90.0 -> 0.0 to 1.0
+            180.0 -> -1.0 to 0.0
+            else -> Math.cos(Math.toRadians(degrees)) to Math.sin(Math.toRadians(degrees))
+        }
+        return linearAbout(center, c, -s, s, c)
+    }
+
     /** 한 변 4000 정사각 source 를 중심 (2000, 2000) 둘레로 45° 돌린 배치(마름모). */
     private fun diamondSource(): SourcePlacement =
-        ImageCropGeometry.sourcePlacement(RectEMU(0, 0, 4000, 4000), null).rotatedAbout(Vec2(2000.0, 2000.0), 45.0)
+        ImageCropGeometry.sourcePlacement(RectEMU(0, 0, 4000, 4000), null).turnedAbout(Vec2(2000.0, 2000.0), 45.0)
 
     // ========================================
     // sourcePlacement — 축 정렬 동치
@@ -138,7 +153,7 @@ class ImageCropSourcePlacementTest : BaseTest() {
     fun `cropFor — 180도 돈 전체 crop 은 접지 않고 방향을 담는다`() {
         // crop 없는 4000×3000 의 source 를 crop rect 중심 둘레로 180° — crop rect TL 은 source 의 BR(1,1).
         val bounds = RectEMU(0, 0, 4000, 3000)
-        val turned = ImageCropGeometry.sourcePlacement(bounds, null).rotatedAbout(Vec2(2000.0, 1500.0), 180.0)
+        val turned = ImageCropGeometry.sourcePlacement(bounds, null).turnedAbout(Vec2(2000.0, 1500.0), 180.0)
 
         val crop = ImageCropGeometry.cropFor(bounds, turned)
 
@@ -152,7 +167,7 @@ class ImageCropSourcePlacementTest : BaseTest() {
         // TR (3500, 375) → (0.21875, 0), BL (500, 2625) → (3125/4000, 1) = (0.78125, 1).
         // left == right · top == bottom 이어도 오프셋(TR.y − TL.y = −1, BL.x − TL.x = 0.5625)이 두 변을 이룬다.
         val bounds = RectEMU(0, 0, 4000, 3000)
-        val turned = ImageCropGeometry.sourcePlacement(bounds, null).rotatedAbout(Vec2(2000.0, 1500.0), 90.0)
+        val turned = ImageCropGeometry.sourcePlacement(bounds, null).turnedAbout(Vec2(2000.0, 1500.0), 90.0)
         val cropRect = RectEMU(500, 375, 3500, 2625)
 
         val crop = ImageCropGeometry.cropFor(cropRect, turned)
@@ -168,7 +183,7 @@ class ImageCropSourcePlacementTest : BaseTest() {
     fun `cropFor 와 sourcePlacement 는 기운 crop 에서 서로 되돌린다`() {
         // 4000×3000 source 를 중심 둘레로 30° 돌리고 crop rect 를 가운데 1000×800 으로 — 분율을 거쳐 배치가 돌아온다.
         val source = ImageCropGeometry.sourcePlacement(RectEMU(0, 0, 4000, 3000), null)
-            .rotatedAbout(Vec2(2000.0, 1500.0), 30.0)
+            .turnedAbout(Vec2(2000.0, 1500.0), 30.0)
         val cropRect = RectEMU(1500, 1100, 2500, 1900)
 
         val restored = ImageCropGeometry.sourcePlacement(cropRect, ImageCropGeometry.cropFor(cropRect, source))
@@ -359,7 +374,7 @@ class ImageCropSourcePlacementTest : BaseTest() {
     fun `fitScale — crop 없는 4대3 을 90도 돌리면 정확히 0_75`() {
         // 4:3 crop rect 가 3:4 로 선 source 안에 들어가는 배율 — 높이 3000 → 폭 쪽 3000 / 4000 = 0.75. 90° 는 sin · cos 정확값.
         val bounds = RectEMU(0, 0, 4000, 3000)
-        val turned = ImageCropGeometry.sourcePlacement(bounds, null).rotatedAbout(Vec2(2000.0, 1500.0), 90.0)
+        val turned = ImageCropGeometry.sourcePlacement(bounds, null).turnedAbout(Vec2(2000.0, 1500.0), 90.0)
 
         assertEquals(0.75, ImageCropGeometry.fitScale(bounds, turned), 0.0)
     }
@@ -368,9 +383,87 @@ class ImageCropSourcePlacementTest : BaseTest() {
     fun `fitScale — crop 없는 4대3 을 45도 돌리면 1500 나누기 3500 cos45`() {
         // 꼭짓점 (2000, −1500)·k 를 source 축으로 되돌린 세로 성분 = (2000 + 1500)·cos45°·k ≤ 1500 → k = 0.6060915.
         val bounds = RectEMU(0, 0, 4000, 3000)
-        val turned = ImageCropGeometry.sourcePlacement(bounds, null).rotatedAbout(Vec2(2000.0, 1500.0), 45.0)
+        val turned = ImageCropGeometry.sourcePlacement(bounds, null).turnedAbout(Vec2(2000.0, 1500.0), 45.0)
 
         assertEquals(0.6060915, ImageCropGeometry.fitScale(bounds, turned), 1e-6)
+    }
+
+    @Test
+    fun `sourceForCropRectRotation — 균일 scale 에서 crop rect 를 90도 돌리면 source 는 crop rect 중심 둘레로 −90도`() {
+        // 4000×3000 source, 중심 (2000, 1500). R(−90°): (x, y) ↦ (y, −x) — origin (0, 0) − 중심 = (−2000, −1500) → (−1500, 2000)
+        // → (500, 3500), xAxis (4000, 0) → (0, −4000), yAxis (0, 3000) → (3000, 0). 90° 배수라 정확값.
+        val source = ImageCropGeometry.sourcePlacement(RectEMU(0, 0, 4000, 3000), null)
+
+        val fixed = ImageCropGeometry.sourceForCropRectRotation(source, Vec2(2000.0, 1500.0), ElementTransform(rotation = 10f), 90.0)
+
+        assertVecEquals(Vec2(500.0, 3500.0), fixed.origin)
+        assertVecEquals(Vec2(0.0, -4000.0), fixed.xAxis)
+        assertVecEquals(Vec2(3000.0, 0.0), fixed.yAxis)
+    }
+
+    @Test
+    fun `sourceForCropRectRotation — 비균일 scale 이면 S 역 R S 라 전단이 섞인다`() {
+        // scaleX 2 · scaleY 1, δ 90° → S⁻¹ · R(−90°) · S = [0 0.5; −2 0]. xAxis (4000, 0) → (0, −8000), yAxis (0, 3000) →
+        // (1500, 0), origin (0, 0) − 중심 (−2000, −1500) → (−750, 4000) → (1250, 5500).
+        val source = ImageCropGeometry.sourcePlacement(RectEMU(0, 0, 4000, 3000), null)
+
+        val fixed = ImageCropGeometry.sourceForCropRectRotation(
+            source, Vec2(2000.0, 1500.0), ElementTransform(scaleX = 2f, scaleY = 1f), 90.0
+        )
+
+        assertVecEquals(Vec2(1250.0, 5500.0), fixed.origin)
+        assertVecEquals(Vec2(0.0, -8000.0), fixed.xAxis)
+        assertVecEquals(Vec2(1500.0, 0.0), fixed.yAxis)
+    }
+
+    @Test
+    fun `sourceForCropRectRotation — 0도는 그대로, 360도는 정확값이라 잡음이 없다`() {
+        val source = ImageCropGeometry.sourcePlacement(RectEMU(0, 0, 4000, 3000), null)
+
+        for (delta in listOf(0.0, 360.0, -360.0)) {
+            val fixed = ImageCropGeometry.sourceForCropRectRotation(source, Vec2(2000.0, 1500.0), ElementTransform.IDENTITY, delta)
+            assertEquals(source, fixed)
+        }
+    }
+
+    @Test
+    fun `cropForImageAxis — 잡음 규모로 기운 source 위 crop 은 정확히 축 정렬로 접는다`() {
+        // 4000×3000 source 를 중심 둘레로 0.0001° — 분율 공간 변 벡터의 작은 성분 / 큰 성분 ≈ 1.7e-6 × 종횡 ≤ 1e-5 라 접힌다.
+        // crop rect (1000, 750)-(3000, 2250) 은 가운데 절반 — 접은 뒤 left · top 은 0.25 근처, 오프셋은 정확히 0.
+        val source = ImageCropGeometry.sourcePlacement(RectEMU(0, 0, 4000, 3000), null).turnedAbout(Vec2(2000.0, 1500.0), 0.0001)
+        val cropRect = RectEMU(1000, 750, 3000, 2250)
+        assertNotEquals("전제 — 접지 않으면 기운다", 0f, ImageCropGeometry.cropFor(cropRect, source)!!.topRightDy)
+
+        val crop = ImageCropGeometry.cropForImageAxis(cropRect, source)!!
+
+        assertEquals(0f, crop.topRightDy)
+        assertEquals(0f, crop.bottomLeftDx)
+        assertEquals(0.25f, crop.left, 1e-5f)
+        assertEquals(0.75f, crop.bottom, 1e-5f)
+    }
+
+    @Test
+    fun `cropForImageAxis — 0_01도 기운 source 는 비율 밖이라 cropFor 와 같다`() {
+        val source = ImageCropGeometry.sourcePlacement(RectEMU(0, 0, 4000, 3000), null).turnedAbout(Vec2(2000.0, 1500.0), 0.01)
+        val cropRect = RectEMU(1000, 750, 3000, 2250)
+
+        assertEquals(ImageCropGeometry.cropFor(cropRect, source), ImageCropGeometry.cropForImageAxis(cropRect, source))
+    }
+
+    @Test
+    fun `cropForImageAxis — 전단 source 는 위 변만 접고 왼 변은 그대로`() {
+        // source xAxis (4000, 0) · yAxis (1000, 3000)(구 문서 비균일 scale 의 평행사변형), origin (0, 0). crop rect
+        // (1500, 750)-(3000, 2250): TL (1500, 750) → t = 750/3000 = 0.25, s = (1500 − 250)/4000 = 0.3125 · BL (1500, 2250) →
+        // t = 0.75, s = (1500 − 750)/4000 = 0.1875 — 왼 변의 분율 벡터 (−0.125, 0.5) 는 비율 밖이라 bottomLeftDx −0.125 그대로.
+        val source = SourcePlacement(Vec2(0.0, 0.0), Vec2(4000.0, 0.0), Vec2(1000.0, 3000.0))
+        val cropRect = RectEMU(1500, 750, 3000, 2250)
+
+        val crop = ImageCropGeometry.cropForImageAxis(cropRect, source)!!
+
+        assertEquals(0f, crop.topRightDy)
+        assertEquals(-0.125f, crop.bottomLeftDx, 1e-7f)
+        assertEquals(0.3125f, crop.left, 1e-7f)
+        assertEquals(0.25f, crop.top, 1e-7f)
     }
 
     @Test
@@ -378,7 +471,7 @@ class ImageCropSourcePlacementTest : BaseTest() {
         val source = ImageCropGeometry.sourcePlacement(RectEMU(0, 0, 4000, 3000), null)
 
         assertEquals(0.0, ImageCropGeometry.sourceAngleDegrees(source), 1e-9)
-        assertEquals(30.0, ImageCropGeometry.sourceAngleDegrees(source.rotatedAbout(Vec2(2000.0, 1500.0), 30.0)), 1e-9)
-        assertEquals(-60.0, ImageCropGeometry.sourceAngleDegrees(source.rotatedAbout(Vec2(2000.0, 1500.0), -60.0)), 1e-9)
+        assertEquals(30.0, ImageCropGeometry.sourceAngleDegrees(source.turnedAbout(Vec2(2000.0, 1500.0), 30.0)), 1e-9)
+        assertEquals(-60.0, ImageCropGeometry.sourceAngleDegrees(source.turnedAbout(Vec2(2000.0, 1500.0), -60.0)), 1e-9)
     }
 }

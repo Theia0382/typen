@@ -94,19 +94,24 @@ class ImageRendererImplCropPixelTest : BaseTest() {
         bodies = TestBodies.store
     )
 
-    private fun element(bounds: RectEMU, crop: ImageCrop?): ImageElement = testImage(
+    private fun element(bounds: RectEMU, crop: ImageCrop?, rotation: Float = 0f): ImageElement = testImage(
         id = ElementId("a"),
         bounds = bounds,
         zOrder = 0,
         media = testMedia("media/img-a.png"),
         mimeType = "image/png",
-        transform = ElementTransform.IDENTITY,
+        transform = ElementTransform(rotation = rotation),
         style = ImageStyle(border = null, crop = crop)
     )
 
-    /** [cropRect] 크기 source 를 중심 둘레로 [degrees] 돌리고 crop rect 를 맞춘 element (source 회전 한 번의 결과). */
+    /**
+     * [cropRect] 크기 source 를 element 로컬에서 중심 둘레로 [degrees] 돌리고 crop rect 를 맞춘 element — crop rect 가 source 에
+     * 대해 `−degrees` 돈 crop 평행사변형(element 회전은 0 — 로컬 배치만 본다).
+     */
     private fun rotatedSourceElement(degrees: Double): ImageElement {
-        val source = ImageCropGeometry.sourcePlacement(cropRect, null).rotatedAbout(Vec2(457_200.0, 457_200.0), degrees)
+        val c = Math.cos(Math.toRadians(degrees))
+        val s = Math.sin(Math.toRadians(degrees))
+        val source = ImageCropGeometry.sourcePlacement(cropRect, null).linearAbout(Vec2(457_200.0, 457_200.0), c, -s, s, c)
         val fitted = ImageCropGeometry.fitCropRect(cropRect, source)
         return element(fitted, ImageCropGeometry.cropFor(fitted, source))
     }
@@ -204,10 +209,11 @@ class ImageRendererImplCropPixelTest : BaseTest() {
     }
 
     @Test
-    fun `미리보기 — 끄는 동안 회전 핸들은 grab 반지름을 유지하며 적용 각도만큼 돈 자리에 있다`() {
-        // grab 반높이 40 px + 오프셋 40 px = 반지름 80, 시계 방향 90° → 중심 (80, 80) 의 오른쪽 (160, 80).
-        val drag = CropRotationDrag(grabHalfHeightEmu = 228_600L, deltaDegrees = 90.0)
-        val bitmap = preview(element(cropRect, ImageCrop(0.25f, 0.25f, 0.75f, 0.75f)), solidBitmap(Color.RED), drag)
+    fun `미리보기 — 끄는 동안 회전 핸들은 grab 반지름 자리이고 element 회전을 따라 돈다`() {
+        // crop rect 를 90° 돌린 element(회전 90) — grab 반높이 40 px + 오프셋 40 px = 반지름 80 의 로컬 자리 (80, 0) 이 element
+        // 변환으로 시계 방향 90° → 중심 (80, 80) 의 오른쪽 (160, 80).
+        val drag = CropRotationDrag(grabHalfHeightEmu = 228_600L)
+        val bitmap = preview(element(cropRect, ImageCrop(0.25f, 0.25f, 0.75f, 0.75f), rotation = 90f), solidBitmap(Color.RED), drag)
 
         assertRgb("돈 자리", bitmap, 160, 80, 255, 255, 255)
         assertRgb("정지 자리는 비었다", bitmap, 80, 0, 204, 0, 0)

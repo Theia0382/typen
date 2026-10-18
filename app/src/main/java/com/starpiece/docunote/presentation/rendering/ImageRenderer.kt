@@ -80,8 +80,8 @@ interface ImageRenderer {
      *
      * committed [render] 는 crop rect 안만 그리지만, crop 모드에서는 이미지 원본 전체를 보며 crop rect 를 조정하므로 다른 그림을
      * 그린다. source rect 는 [element] 의 `bounds`(crop rect)와 `style.crop`(crop 평행사변형)에서 구한다
-     * ([com.starpiece.docunote.application.viewmodel.element.ImageCropGeometry.sourcePlacement]) — crop rect 아래에서 돌았으면
-     * 기운 사각형이다.
+     * ([com.starpiece.docunote.application.viewmodel.element.ImageCropGeometry.sourcePlacement]) — crop rect 가 source 에 대해
+     * 돌았으면 기운 사각형이다.
      *
      * # 그리는 순서
      *

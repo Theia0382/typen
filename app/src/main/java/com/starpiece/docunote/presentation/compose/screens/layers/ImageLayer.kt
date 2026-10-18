@@ -96,7 +96,8 @@ import com.starpiece.docunote.presentation.rendering.ResolvedHandleChrome
  *   resize [ImageRenderer.renderHandles] 는 호출하지 않는다.
  * @param cropDimOuter crop 미리보기 2단계 dim 의 바깥 사각형(content px) provider — 그리기 단계에서 부른다(배율에 따라 바뀌는
  *   viewport 여유를 품어 pinch 프레임마다 달라진다). 이미지 배치 dim 과 같은 사각형이다.
- * @param cropRotationDrag crop 모드 회전 핸들을 끄는 동안의 표시 입력 provider — 그리기 단계에서 부른다(끄는 프레임마다 바뀐다).
+ * @param cropRotationDrag crop 모드 회전 핸들을 끄는 동안의 표시 입력 provider — 그리기 단계에서 부른다(끌기를 시작하고 끝낼 때
+ *   바뀐다 — 끄는 동안은 grab 반높이 하나라 같은 값).
  *   끌지 않으면 null.
  * @param scaleProvider 표시 시점 viewport 배율(zoom) — draw 시점에 읽어(recomposition 없이) 선택
  *   핸들·테두리·crop chrome 의 화면 dp 규격을 역보정한다(zoom 이 몇이든 화면에서 항상 같은 크기).

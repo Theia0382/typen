@@ -61,9 +61,9 @@ data class ImageStyle(
  * - 오른쪽 아래 BR = TR + BL − TL
  *
  * 두 오프셋이 0 이면 source 축에 나란한 사각형 (left, top) ~ (right, bottom) 이다(전체 이미지 = (0, 0, 1, 1)).
- * 0 이 아니면 source 가 crop rect 아래에서 돌았거나(자르기 모드 회전) 그 뒤 crop rect 가 한 축으로 늘어난 것이다 —
+ * 0 이 아니면 crop rect 가 source 에 대해 돌았거나(자르기 모드 회전) 그 뒤 crop rect 가 한 축으로 늘어난 것이다 —
  * 평행사변형은 crop rect 에 대해 정의되므로 자르기 모드 밖의 이동 · 리사이즈 · element 회전은 이 값을 바꾸지 않는다
- * (자르기 모드의 조작은 source 를 화면에 둔 채 crop rect 를 바꿔 이 값을 다시 구한다).
+ * (자르기 모드의 조작은 이미지를 화면에 둔 채 crop rect 를 바꿔 — 회전이면 element 회전도 함께 — 이 값을 다시 구한다).
  *
  * 꼭짓점은 crop rect 의 TL · TR · BL 에 대응하므로 방향을 담는다 — source 가 180° 돌면 `left = 1 · right = 0` 이다.
  *

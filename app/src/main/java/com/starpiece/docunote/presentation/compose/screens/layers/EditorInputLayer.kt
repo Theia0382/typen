@@ -4208,7 +4208,7 @@ internal fun rotationSnapActive(snapEnabled: Boolean, modifiers: PointerKeyboard
  *   각 rebuilder(ImageElementRebuilder / ShapeElementRebuilder)가 소유한다.
  * - **rotate** (rotation handle) — grab 이후 sweep(grab 지점과 현재 포인터가 grab 시점 회전 중심에서 이루는 각도 차)을
  *   [rotationSnap] 과 함께 넘긴다. 결과 회전은 controller 가 grab 시점 element 에서 다시 계산한다(스냅 · 정규화 포함).
- *   자르기 모드(CROPPING)면 controller 가 element 대신 source rect 를 crop rect 아래에서 돌린다 — 이 분기는 mode 를
+ *   자르기 모드(CROPPING)면 controller 가 crop rect 를 돌리고 이미지 내용은 화면에 고정한다 — 이 분기는 mode 를
  *   보지 않고 같은 진입점을 부른다.
  *
  * CROPPING 중 본체 drag(`grabbedHandle == null` — crop rect 안 grab)는 move 분기 앞에서 crop rect 이동
@@ -4267,7 +4267,7 @@ internal fun executeElementDrag(
                         val bounds = controller.selectedElement.value?.bounds
                         AndroidLogger.debug(
                             TAG,
-                            "CropSourceRotate sweep=$sweepDeg snap=$rotationSnap angle=$rotation " +
+                            "CropRectRotate sweep=$sweepDeg snap=$rotationSnap rotation=$rotation " +
                                 "cropW=${bounds?.width} cropH=${bounds?.height}"
                         )
                     } else {

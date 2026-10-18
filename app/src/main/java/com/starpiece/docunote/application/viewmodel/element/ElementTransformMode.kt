@@ -16,7 +16,7 @@ package com.starpiece.docunote.application.viewmodel.element
  * - MOVING / RESIZING / ROTATING → SELECTED: drag 완료 ([ElementTransformController.finishTransform])
  *   또는 drag 취소 ([ElementTransformController.cancelTransform])
  * - SELECTED → CROPPING: Image crop 편집 진입 ([ElementTransformController.enterCropMode])
- * - CROPPING → CROPPING: crop 세션 안 조작 — crop 마크 drag([ElementTransformController.crop]) · source 회전
+ * - CROPPING → CROPPING: crop 세션 안 조작 — crop 마크 drag([ElementTransformController.crop]) · crop rect 회전
  *   ([ElementTransformController.rotate] 의 자르기 모드) · crop rect 이동([ElementTransformController.translateCrop])
  *   은 mode 를 바꾸지 않는다(release · mid-drag 취소도 세션 유지)
  * - CROPPING → SELECTED: crop 커밋 ([ElementTransformController.commitCrop]) 또는 crop 취소
@@ -42,7 +42,7 @@ enum class ElementTransformMode {
     /** 선택된 element 회전 중 (rotation handle drag). */
     ROTATING,
 
-    /** 선택된 Image 를 crop 편집 중 (crop 마크 drag · source 회전 · crop rect 이동 + 편집-중 프리뷰). */
+    /** 선택된 Image 를 crop 편집 중 (crop 마크 drag · crop rect 회전 · crop rect 이동 + crop 미리보기). */
     CROPPING;
 
     /**

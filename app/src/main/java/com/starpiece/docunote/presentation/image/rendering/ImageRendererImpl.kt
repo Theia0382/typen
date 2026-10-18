@@ -421,7 +421,7 @@ class ImageRendererImpl(
         ) {
             if (bitmap != null) {
                 // crop 단일 지점 (SSoT). crop == null 이면 전체 소스를 dstRect 에 그린다 (무-crop 무회귀).
-                // crop != null 이면 축 정렬이든 source 가 돌았든 한 경로([drawCropped])다 — 0° 경계에서 경로가 바뀌어
+                // crop != null 이면 축 정렬이든 crop rect 가 source 에 대해 돌았든 한 경로([drawCropped])다 — 0° 경계에서 경로가 바뀌어
                 // 그림이 튀지 않는다. 이 지점을 Editor / PDF / Thumbnail 3 committed 인스턴스가 동일 클래스 코드로
                 // 공유하므로 crop 시각 결과가 3 경로에 자동 전파된다.
                 val crop = element.style.crop
@@ -588,7 +588,8 @@ class ImageRendererImpl(
 
     /**
      * crop 모드 회전 핸들 자리 — 끌지 않으면 crop rect 상단 중앙 위([HandlePosition.rotationHandlePosition], 판정과 같은 점),
-     * 끄는 동안은 grab 반지름을 유지하며 적용 각도만큼 돈 자리([HandlePosition.rotationHandleWhileDragging]).
+     * 끄는 동안은 grab 반지름 자리([HandlePosition.rotationHandleWhileDragging]). 둘 다 element 로컬 점이고 화면의 회전은
+     * element 변환이 준다(자르기 모드 회전은 crop rect 를 돌려 element 회전을 바꾼다).
      */
     private fun rotationHandlePoint(cropRect: RectEMU, offsetEmu: Long, drag: CropRotationDrag?): PointEMU =
         if (drag == null) {
@@ -597,8 +598,7 @@ class ImageRendererImpl(
             HandlePosition.rotationHandleWhileDragging(
                 center = PointEMU(cropRect.centerX, cropRect.centerY),
                 grabHalfHeightEmu = drag.grabHalfHeightEmu,
-                rotationHandleOffsetEmu = offsetEmu,
-                deltaDegrees = drag.deltaDegrees
+                rotationHandleOffsetEmu = offsetEmu
             )
         }
 

@@ -601,8 +601,8 @@ internal fun EditorContentLayers(
         // ============================================================================
         // imageEphemeralActive / mediaContext 는 상위 스코프에서 산출(게이팅 SSoT) — 동일 ephemeralActive
         //   값을 본체 skip([renderViewport])과 ephemeral-body(본 Layer)가 단일 참조한다. 선택 이미지 값은
-        //   provider 로 넘겨 레이어가 그리기 단계에서 읽는다. crop 모드 회전 핸들 끌기 표시 입력도 끄는 프레임마다 바뀌므로
-        //   State 로 수집해 provider 로 넘긴다(이 본문은 그 값을 읽지 않는다).
+        //   provider 로 넘겨 레이어가 그리기 단계에서 읽는다. crop 모드 회전 핸들 끌기 표시 입력도 State 로 수집해 provider 로
+        //   넘긴다(이 본문은 그 값을 읽지 않는다 — 끌기 시작 · 끝에 바뀌는 값이 이 본문을 다시 구성하지 않게).
         val cropRotationDragState: State<CropRotationDrag?> = imageViewModel.cropRotationDrag.collectAsState()
         ImageLayer(
             selectedImageElement = { selectedImageElementState.value },
