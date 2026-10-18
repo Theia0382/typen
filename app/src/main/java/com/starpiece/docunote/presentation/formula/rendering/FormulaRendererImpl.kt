@@ -13,6 +13,7 @@ import com.starpiece.docunote.domain.formula.FormulaLayout
 import com.starpiece.docunote.domain.formula.FormulaPaint
 import com.starpiece.docunote.domain.formula.FormulaStroke
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.presentation.layout.PaintPoolRole
 import com.starpiece.docunote.presentation.rendering.FormulaRenderer
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.util.LinePaintConfigurator
@@ -21,9 +22,10 @@ import com.starpiece.docunote.presentation.rendering.util.LinePaintConfigurator
  * [FormulaRenderer] 표준 구현.
  *
  * - 원점: `save` → `translate(originX, baselineY)` 뒤 수식 좌표(EMU → px)만 쓰고 끝에 `restore`.
- * - 글리프 묶음: `drawGlyphs` 한 번 — 폰트는 [FormulaGlyphFonts], 크기 · 위치는 EMU → px, 색은 칠.
+ * - 글리프 묶음: `drawGlyphs` 한 번 — 폰트는 [FormulaGlyphFonts], 크기 · 위치는 EMU → px, 색은 칠. 텍스트 플래그는 본문
+ *   래스터와 같은 [PaintPoolRole.RASTER] 값이다(글리프 위치의 정수 px 스냅 없음).
  * - 도형: 도형 원점으로 `translate` 한 뒤 선 · 곡선은 `drawPath`(선 끝 · 연결 · 점선을 한 경로로), 채운 사각형은 `drawRect`.
- *   선 끝 · 연결 대응은 [LinePaintConfigurator.paintCap] · [LinePaintConfigurator.paintJoin].
+ *   선 끝 · 연결 대응은 [LinePaintConfigurator.paintCap] · [LinePaintConfigurator.paintJoin]. 점선 간격은 [dashIntervals].
  * - 그룹: 변환을 `concat`(선형 부분은 그대로, 평행 이동만 EMU → px), clip 이면 그 경로로 `clipPath`.
  * - 칠: [FormulaPaint.RunColor] 는 인자 글자 색, [FormulaPaint.Solid] 는 그 색(ADR-0284).
  *
@@ -74,6 +76,8 @@ class FormulaRendererImpl(private val fonts: FormulaGlyphFonts) : FormulaRendere
             paint.reset()
             paint.isAntiAlias = true
             paint.style = Paint.Style.FILL
+            paint.isLinearText = PaintPoolRole.RASTER.linearText
+            paint.isSubpixelText = PaintPoolRole.RASTER.subpixelText
             paint.color = color(g.paint)
             paint.textSize = px(g.size)
             canvas.drawGlyphs(g.glyphIds.toIntArray(), 0, positions, 0, g.glyphIds.size, fonts.fontOf(g.font), paint)
@@ -127,11 +131,7 @@ class FormulaRendererImpl(private val fonts: FormulaGlyphFonts) : FormulaRendere
             paint.strokeCap = LinePaintConfigurator.paintCap(stroke.cap)
             paint.strokeJoin = LinePaintConfigurator.paintJoin(stroke.join)
             paint.strokeMiter = stroke.miterLimit.toFloat()
-            paint.pathEffect = if (stroke.dash.isEmpty()) {
-                null
-            } else {
-                DashPathEffect(FloatArray(stroke.dash.size) { px(stroke.dash[it]) }, px(stroke.dashPhase))
-            }
+            paint.pathEffect = dashIntervals(stroke.dash, dpi)?.let { DashPathEffect(it, px(stroke.dashPhase)) }
         }
 
         fun path(geometry: FormulaGeometry, fillRule: FormulaFillRule): Path = Path().apply {
@@ -154,6 +154,20 @@ class FormulaRendererImpl(private val fonts: FormulaGlyphFonts) : FormulaRendere
                     }
                 }
             }
+        }
+    }
+
+    internal companion object {
+        /**
+         * 점선 패턴(EMU, 그리기 · 띄우기 반복)을 [DashPathEffect] 간격(px)으로. 비어 있으면 null(실선).
+         *
+         * 수식 엔진은 개수가 홀수인 패턴(`dash: (1pt, 2pt, 3pt)` · `(0pt,)`)도 그대로 넘긴다 — SVG · PDF 처럼 목록을 두 번
+         * 이어 짝수로 만든다. [DashPathEffect] 는 짝수 개(2 개 이상)의 간격만 받는다 — 하나뿐이면 생성자가 예외를 던진다.
+         */
+        fun dashIntervals(dash: List<Long>, dpi: Float): FloatArray? {
+            if (dash.isEmpty()) return null
+            val once = FloatArray(dash.size) { CoordinateSystem.emuToPixel(dash[it], dpi) }
+            return if (once.size % 2 == 0) once else once + once
         }
     }
 }

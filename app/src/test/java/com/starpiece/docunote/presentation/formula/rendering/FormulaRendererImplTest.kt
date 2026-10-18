@@ -32,7 +32,8 @@ import org.robolectric.RobolectricTestRunner
  * [FormulaRendererImpl] — 조판 결과의 항목이 Canvas 호출로 바뀌는지.
  *
  * Canvas 는 MockK 로 기록한다. Paint 는 재사용되므로 그리기 호출 "시점" 의 값을 복사해 둔다. 위치 · 크기 기대값은
- * EMU × 160 / 914,400 을 손으로 계산한 리터럴이다(dpi 160).
+ * EMU × 160 / 914,400 을 손으로 계산한 리터럴이다(dpi 160). 글리프 Paint 의 텍스트 플래그는 LEGACY 그래픽이 담지 않아
+ * [FormulaRendererGlyphFlagsTest] 가 NATIVE 그래픽에서 본다.
  */
 @RunWith(RobolectricTestRunner::class)
 class FormulaRendererImplTest : BaseTest() {
@@ -149,6 +150,32 @@ class FormulaRendererImplTest : BaseTest() {
         assertThat(paint.cap).isEqualTo(Paint.Cap.ROUND)
         assertThat(paint.join).isEqualTo(Paint.Join.BEVEL)
         assertThat(paint.dashed).isTrue()
+    }
+
+    @Test
+    fun `a dash list with a single or odd number of entries is drawn without failing`() {
+        for (dash in listOf(listOf(12_700L), listOf(12_700L, 25_400L, 38_100L))) {
+            val calls = render(
+                FormulaItem.Shape(
+                    x = 0, y = 0,
+                    geometry = FormulaGeometry.Line(dx = 914_400, dy = 0),
+                    fill = null,
+                    fillRule = FormulaFillRule.NON_ZERO,
+                    stroke = FormulaStroke(FormulaPaint.RunColor, 6_706, LineCap.BUTT, LineJoin.MITER, 4.0, dash, 0),
+                )
+            )
+            assertThat((calls.single { it.name == "drawPath" }.args[0] as PaintAt).dashed).isTrue()
+        }
+    }
+
+    @Test
+    fun `dash intervals are pixels and an odd list is repeated once like SVG and PDF`() {
+        // dpi 72 — 12,700 EMU = 1pt = 1px
+        assertThat(FormulaRendererImpl.dashIntervals(emptyList(), 72f)).isNull()
+        assertThat(FormulaRendererImpl.dashIntervals(listOf(12_700L, 6_350L), 72f)!!.toList()).containsExactly(1f, 0.5f).inOrder()
+        assertThat(FormulaRendererImpl.dashIntervals(listOf(12_700L, 6_350L, 25_400L), 72f)!!.toList())
+            .containsExactly(1f, 0.5f, 2f, 1f, 0.5f, 2f).inOrder()
+        assertThat(FormulaRendererImpl.dashIntervals(listOf(0L), 72f)!!.toList()).containsExactly(0f, 0f).inOrder()
     }
 
     @Test
