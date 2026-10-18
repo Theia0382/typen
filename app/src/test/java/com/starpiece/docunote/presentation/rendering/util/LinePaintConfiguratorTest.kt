@@ -215,4 +215,14 @@ class LinePaintConfiguratorTest : BaseTest() {
         assertThat(paint.style).isEqualTo(Paint.Style.FILL)
         assertThat(paint.isAntiAlias).isFalse()
     }
+
+    @Test
+    fun `LPC-cap-join — 선 끝 · 연결 대응 함수는 세 값씩 대응한다`() {
+        assertThat(LinePaintConfigurator.paintCap(LineCap.BUTT)).isEqualTo(Paint.Cap.BUTT)
+        assertThat(LinePaintConfigurator.paintCap(LineCap.ROUND)).isEqualTo(Paint.Cap.ROUND)
+        assertThat(LinePaintConfigurator.paintCap(LineCap.SQUARE)).isEqualTo(Paint.Cap.SQUARE)
+        assertThat(LinePaintConfigurator.paintJoin(LineJoin.MITER)).isEqualTo(Paint.Join.MITER)
+        assertThat(LinePaintConfigurator.paintJoin(LineJoin.ROUND)).isEqualTo(Paint.Join.ROUND)
+        assertThat(LinePaintConfigurator.paintJoin(LineJoin.BEVEL)).isEqualTo(Paint.Join.BEVEL)
+    }
 }
