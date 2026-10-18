@@ -254,7 +254,7 @@ fun calculateLineLayout(paragraph: Paragraph, contentWidthEmu: Long): ParagraphL
 
 | 필드 | 산출 |
 |---|---|
-| `lineHeight` | `max(getTextHeight(format))` 에 `lineSpacing` 배수 적용. segment 가 없어 max 가 0 이면 기본 line 높이 (`LayoutConstants.DEFAULT_LINE_HEIGHT_PT` 의 EMU 환산) |
+| `lineHeight` | `max(getTextHeight(format))` 에 `lineSpacing` 배수 적용. segment 가 없어 max 가 0 이면 기본 line 높이 (`LayoutConstants.DEFAULT_LINE_HEIGHT_PT` 의 EMU 환산). 인라인 수식이 든 줄은 §22.2 `I-LE4` |
 | `baselineOffset` | `max(getBaselineOffset(format))` + `leading`. max 가 0 이면 기본 높이 × `LayoutConstants.BASELINE_OFFSET_RATIO` + `leading` — 줄 간격으로 늘어난 공간만큼 baseline 을 내려 글자를 줄 박스 아래쪽에 붙인다 |
 | `leading` | `max(0, lineHeight − rawLineHeight)` — rawLineHeight 는 배수 적용 전 높이(위 `lineHeight` 행의 max 또는 기본 높이). 줄 간격 배수로 늘어난 공간이며 줄 박스 **위쪽**에 둔다. 배수가 1.0 이하이면 0 (빈 paragraph 도 같은 산식) |
 | `width` | segment 폭 합계 (`segments.sumOf { it.widthEMU }`) — 강제 1문자 line 에서는 `contentWidthEmu` 를 넘을 수 있다 (위 "강제 1문자 line 의 `width` 계약") |
@@ -315,7 +315,7 @@ JUSTIFY → startX = indent(i); last 가 아니면 justifyUnitStarts = 분배 �
 - **양쪽 정렬**은 문단의 마지막 줄을 뺀 줄의 남는 폭을 분배 단위 사이에 똑같이 나눈다. 마지막 줄 · 단위가 하나뿐인 줄 · 간격이 0 인 줄은 왼쪽 정렬과 같다. `visualWidth = width + justifyGap × 간격 수` 가 줄이 화면에 차지하는 폭이다.
 - **분배 단위**는 코드 포인트 하나에 뒤따르는 결합 코드 포인트를 붙인 것이다 — 결합 표지(Mn · Me · Mc) · ZWJ 와 그 다음 코드 포인트 · 이체 선택자(U+FE00–FE0F · U+E0100–E01EF) · 자모 중성 · 종성(U+1160–11FF · U+D7B0–D7FF) · 피부색 수정자(U+1F3FB–1F3FF) · 태그(U+E0020–E007F)가 앞 단위에 붙고, 지역 표시 기호(U+1F1E6–1F1FF)는 앞에서부터 두 개씩 한 단위다. 플랫폼 ICU 문자 경계는 쓰지 않는다(기기마다 이모지 경계가 달라질 수 있다 — 결정론). 결합 표지 범주 판정은 런타임의 유니코드 데이터를 읽어, OS 유니코드 버전 사이에 새로 배정된 코드 포인트만 기기마다 갈릴 수 있다 — 내장 폰트 서브셋 밖 글리프 예외와 같은 범위다([ADR-0264](/Decisions/ADR-0264-줄가로배치는도메인단일산식이정하고렌더와레이아웃질의가같은값을소비한다)).
 
-**줄 안 X 사상**: 줄 안 char offset `k` 의 contentArea-local X 는 `startX + advance(0..k) + justifyGap × (k 이하에서 시작하는 분배 단위 수)` 다 — 단위 시작에 놓인 caret 은 그 단위 앞 간격을 넘은 자리에 선다. 역사상(X → offset)은 `startX` 를 빼고, 간격 없는 줄은 segment 누적 + `breakText`(내림), 양쪽 정렬 줄은 단위마다 오른쪽 끝(`advance(0..b) + justifyGap × u`)이 X 이하인 단위 수만큼 진행한 경계다. 줄 시작 왼쪽(음수)은 줄 시작으로 착지한다. 두 사상의 단일 정의는 `LineXGeometry` 다.
+**줄 안 X 사상**: 줄 안 char offset `k` 의 contentArea-local X 는 `startX + advance(0..k) + justifyGap × (k 이하에서 시작하는 분배 단위 수)` 다 — 단위 시작에 놓인 caret 은 그 단위 앞 간격을 넘은 자리에 선다. 역사상(X → offset)은 `startX` 를 빼고, 간격 없는 줄은 segment 누적 + `breakText`(내림), 양쪽 정렬 줄은 단위마다 오른쪽 끝(`advance(0..b) + justifyGap × u`)이 X 이하인 단위 수만큼 진행한 경계다(인라인 수식 segment · 단위는 폭의 절반 기준 — §22.3). 줄 시작 왼쪽(음수)은 줄 시작으로 착지한다. 두 사상의 단일 정의는 `LineXGeometry` 다.
 
 **lineSpacing (세로)**: `lineHeight = rawLineHeight × lineSpacing`(배수 모델, 1.0 = 100%). 늘어난 공간 `leading = max(0, lineHeight − rawLineHeight)` 은 줄 박스 **위쪽**에 두고 `baselineOffset` 이 그만큼 내려가 글자가 줄 박스 아래쪽에 붙는다(§3.2.1 표). caret 은 글자 높이 — 줄 top + `leading` 에서 줄 박스 아래 끝까지(§10.1) — 이고, 선택 사각형 · 조합 구간 표지 · hit test Y · 페이지 분할 높이는 줄 박스 전체를 쓴다([ADR-0266](/Decisions/ADR-0266-줄간격으로늘어난공간은글자위에두고caret은글자높이선택은줄박스를쓴다)). 배수 하한은 `LineSpacingPresets.MIN`(0.5)이며 1.0 미만이면 `leading` 은 0 이다.
 
@@ -1911,6 +1911,6 @@ baselineOffset = top + leading
 
 ### 22.4 줄 캐시 [계약]
 
-줄 레이아웃 캐시 키의 콘텐츠 해시(§12.1)는 수식 Run 마다 소스 digest · 표시 형식 · 저장 결과의 키(결과가 없으면 0)를 더한다 — 수식 자리는 모두 같은 대체 문자라 텍스트만으로는 고친 수식의 폭 · 높이를 가르지 못한다. 폰트 digest 는 해시에 들지 않는다 — 수식 폰트 자산 변경은 측정 스택 재구성 사건이다(§12.1 마지막 행).
+줄 레이아웃 캐시 키의 콘텐츠 해시(§12.1)는 수식 Run 마다 소스 digest · 표시 형식 · 저장 결과의 키(결과가 없으면 0)를 더한다 — 수식 자리는 모두 같은 대체 문자라 텍스트만으로는 고친 수식의 폭 · 높이를 가르지 못한다. 지금 폰트의 digest(측정이 받는 수식 폰트 정체)는 해시 입력이 아니다 — 결과 키 안의 digest 는 키째 들지만, 앱의 수식 폰트 자산이 바뀌어 같은 결과가 무효가 되는 일은 측정 스택 재구성 사건이다(§12.1 마지막 행).
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/engine/PageLayoutMetrics.kt:lineLayoutContentHash`

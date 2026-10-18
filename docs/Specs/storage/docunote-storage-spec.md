@@ -399,7 +399,7 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule
 
 ### 7.3 로드가 하지 않는 것 [계약]
 
-- **파일을 다시 쓰지 않는다.** 겹침 층 정규화 결과는 메모리 안에만 있고, 파일에 실리는 것은 그 문서를 다시 저장하는 쓰기뿐이다([ADR-0132](/Decisions/ADR-0132-overlay겹침순서의겹침층모델과구문서reader관용정규화) · [ADR-0126](/Decisions/ADR-0126-구문서의로드재레이아웃자동흡수와앱내무고지)). 2.x · 3.0 파일도 열기만으로는 현행 형식(4.0)으로 바뀌지 않는다 — 다음 저장이 4.0 을 쓴다.
+- **파일을 다시 쓰지 않는다.** 겹침 층 정규화 결과는 메모리 안에만 있고, 파일에 실리는 것은 그 문서를 다시 저장하는 쓰기뿐이다([ADR-0132](/Decisions/ADR-0132-overlay겹침순서의겹침층모델과구문서reader관용정규화) · [ADR-0126](/Decisions/ADR-0126-구문서의로드재레이아웃자동흡수와앱내무고지)). 2.x · 3.x · 4.0 파일도 열기만으로는 현행 형식(4.1)으로 바뀌지 않는다 — 다음 저장이 4.1 을 쓴다.
 - **재-layout 을 하지 않는다.** 파일에 저장된 line 경계와 `flowRange` 는 그대로 문서에 담겨 나가며, 재-layout 은 문서를 받은 쪽의 진입점이 한다([Overview](/Overview) §5.2 렌더·install 대상 문서 산출 행).
 - **3.0 은 원본을 올리지 않는다.** 획 본문 · media 항목은 원본을 처음 읽을 때 읽는다(INV-ST12). 무엇을 언제 올릴지는 소비자가 정한다 — 편집 화면은 원본 상주 관리자가 보이는 페이지부터 바이트 예산 안에서([Editor Spec](/Specs/editor/docunote-editor-spec) §33 — 진입은 검증만), 페이지 단위 매체(PDF · 썸네일)는 그 페이지만([Export Spec](/Specs/export/docunote-export-spec) · [Renderer Spec](/Specs/renderer/docunote-renderer-spec)).
 - **2.x 는 스트림 단위로 점진 해석하지 않는다.** 모든 항목을 메모리에 올린 뒤 해석한다(§9).

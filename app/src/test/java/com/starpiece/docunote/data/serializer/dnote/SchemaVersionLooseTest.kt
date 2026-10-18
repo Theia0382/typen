@@ -54,7 +54,7 @@ import com.starpiece.docunote.TestImageLodEncoder
  *
  * # 테스트 정책
  *
- * production [DnoteDocumentSerializer] 가 valid .dnote(현행 4.0 — 획 · 이미지 없는 빈 문서라 구조가 2.x 와 같다)를 직렬화한 뒤,
+ * production [DnoteDocumentSerializer] 가 valid .dnote(현행 4.1 — 획 · 이미지 없는 빈 문서라 구조가 2.x 와 같다)를 직렬화한 뒤,
  * manifest.json 의 `formatVersion` 필드만 rewrite 한 ZIP 을 deserialize 시도하여
  * 정책을 검증합니다 (다른 entry 와 체크섬은 변경하지 않음).
  *
