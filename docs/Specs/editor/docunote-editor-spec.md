@@ -2618,7 +2618,7 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | `EditorViewModel.dispatch(command)` | 단일 명령 dispatch 진입점 — 모든 사용자 mutation 이 경유하는 SSoT (§11.2) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:dispatch` |
 | `EditorCommand.ReorderOverlay(pageId, elementId, reorder)` | 겹침 층 안 순서 조정 — 대상 하나를 같은 층 이웃 사이에서 옮긴다. 더 옮길 곳이 없는 방향 · Page 부재 · EphemeralPage 는 입력 Document 그대로의 `NoOp`, reflow · 격상 0, Success 1회 = Undo 1단위(buffer 비대상) (§28.1 · §28.7) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:ReorderOverlay` |
 | `ElementTransformController.enabledReorders` / `ElementTransformController.reorder(reorder)` · `ShapeViewModel.shapeEnabledReorders` / `ShapeViewModel.reorderSelectedShape(reorder)` · `ImageViewModel.imageEnabledReorders` / `ImageViewModel.reorderSelectedImage(reorder)` | 선택 element 의 순서 조정 활성 집합(선택 없음 `null` · 조작 중 빈 집합 · 그 밖 도메인 `enabledReorders` 위임)과 단일 `ReorderOverlay` dispatch 진입 — 두 ViewModel 은 controller 로의 얇은 전달이다 (§28.2) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:enabledReorders` · `:reorder` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ShapeViewModel.kt:shapeEnabledReorders` · `:reorderSelectedShape` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:imageEnabledReorders` · `:reorderSelectedImage` |
-| `ElementControllerSet.resolve(pageId, point)` | element 첫 선택의 body hit 해상 — 합성 순서의 역순에서 조작 controller 를 가진 type(도형 · 이미지)만 후보로 삼아 첫 element 와 그 controller 를 돌려준다. 손글씨는 후보가 아니다 (§28.4) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementControllerSet.kt:resolve` |
+| `ElementControllerSet.resolve(pageId, point)` | element 첫 선택의 body hit 해상 — 합성 순서의 역순에서 조작 controller 를 가진 type(도형 · 이미지)이면서 그 controller 가 지금 선택 중이 아닌 element 만 후보로 삼아 첫 element 와 그 controller 를 돌려준다. 손글씨 · 선택 중인 element 는 후보가 아니다 (§28.4) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementControllerSet.kt:resolve` |
 | `EditorViewModel.highlightedPageId` / `EditorViewModel.onHighlightedPageChanged(pageId)` | 페이지 단위 명령의 대상 권위 — 화면이 사이드바 하이라이트 페이지를 통지하고 ViewModel 이 보유한다(§8.7.1 · [ADR-0233](/Decisions/ADR-0233-페이지단위명령의대상은사이드바하이라이트페이지)) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:highlightedPageId` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:onHighlightedPageChanged` |
 | `EditorViewModel.deletePageTarget` / `EditorViewModel.deletePage(pageId, viewportHold)` | 페이지 삭제 — 하이라이트 페이지의 정체 · 번호 · 빈 여부 원자 값과, 화면이 tap 시점에 스냅숏한 대상을 싣는 삭제 진입점(§8.7.1 · §8.7.7) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:deletePageTarget` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:deletePage` |
 | `EditorViewModel.currentPageSettings` / `EditorViewModel.applyPageSettingsToCurrentPage(basePageSettings, newPageSettings, viewportHold)` / `EditorViewModel.insertNewPageAfterCurrentPage()` | LAYOUT 탭 표시·적용과 새 페이지 삽입의 대상 — 하이라이트 페이지의 소유 PermanentPage 를 `Document.findParentPermanentPage` 로 해상한다. `currentPageSettings` 는 document · highlightedPageId 두 입력의 파생이다 (§8.1 · §8.6.4 · §11.2) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:currentPageSettings` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:applyPageSettingsToCurrentPage` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:insertNewPageAfterCurrentPage` |
@@ -4095,7 +4095,7 @@ hit 반경에는 배율별 하한·상한을 두지 않는다. 전 배율에서 
 
 ### 27.4 겹침 최근접 판정 [계약]
 
-hit 반경 안에 핸들이 둘 이상 들어오면 **중심까지의 거리가 최소인 핸들**을 택하고, 거리가 같으면 **핸들 집합의 순회 순서가 앞선 쪽**을 택한다. resize 핸들 집합(8 방향 + 회전)과 crop 모드 핸들 집합(crop rect 8 방향 + 회전 — crop 마크 다음 회전 순서, 회전 핸들은 crop rect 상단 중앙 위 같은 오프셋) 양쪽에 같은 규칙이 적용된다.
+hit 반경 안에 핸들이 둘 이상 들어오면 **중심까지의 거리가 최소인 핸들**을 택하고, 거리가 같으면 **핸들 집합의 순회 순서가 앞선 쪽**을 택한다. resize 핸들 집합(8 방향 + 회전 — 이미지의 crop rect 가 이미지 축에 나란하지 않으면 변 중점을 뺀 꼭짓점 4 + 회전, `ImageCrop?.isAlignedToImageAxes`)과 crop 모드 핸들 집합(crop rect 8 방향 + 회전 — crop 마크 다음 회전 순서, 회전 핸들은 crop rect 상단 중앙 위 같은 오프셋) 양쪽에 같은 규칙이 적용된다.
 
 최근접은 반경 확대의 **전제**다 — 반경이 24 dp 로 커지면 작은 element 나 작은 crop rect 의 코너 근방에서 후보가 셋까지 늘고, 반경 안 첫 매치를 반환하는 판정은 그때 순회 순서라는 암묵 사실에 답을 맡긴다. 순회 순서는 핸들 집합 정의의 부수 효과이지 계약이 아니므로, 판정의 본류를 거리로 옮기고 순서는 동률 tie-break 로만 남긴다.
 
@@ -4191,12 +4191,12 @@ UI 가 어느 동작을 누를 수 있게 둘지는 **명령이 NoOp 이 되는�
 
 ### 28.4 첫 선택 hit 의 후보 [계약]
 
-선택이 없는 상태에서 element 를 고르는 첫 선택(tap · 미선택 element 의 grab · long-press)은 **합성 순서의 역순에서 선택 가능한 type 만 후보로** 훑는다. 선택 가능한 type 은 조작 controller 를 가진 type — 도형과 이미지 — 이고, 손글씨 획은 후보가 아니다.
+선택이 없는 상태에서 element 를 고르는 첫 선택(tap · 미선택 element 의 grab · long-press)은 **합성 순서의 역순에서 선택 가능한 type 만 후보로** 훑는다. 선택 가능한 type 은 조작 controller 를 가진 type — 도형과 이미지 — 이고, 손글씨 획은 후보가 아니다. 지금 선택 중인 element 도 후보가 아니다 — 그 hit 는 라이브 기하(핸들 · 본체 판정)가 먼저 정하고, 커밋 전 문서 기하(이미지 자르기 세션의 진입 시점 bounds)로 다시 잡히지 않는다([ADR-0276](/Decisions/ADR-0276-이미지자르기모드의회전은croprect를돌리고이미지는화면에고정하며croprect드래그는source안에서옮긴다) 결정 7).
 
 - 손글씨는 위 층에 있어도 그 아래 도형·이미지의 첫 선택을 **가리지 않는다** — 손글씨로 주석을 단 도형·이미지와 맨 뒤로 보낸 element 도 첫 tap · long-press 로 잡힌다. 손글씨 위를 눌렀는데 그 아래 이미지가 잡히는 것은 손글씨에 선택 기능이 없다는 사실에 기댄 계약된 거동이다.
 - 같은 층에서 겹친 지점은 **시각상 위 element** 가 잡힌다 — hit 가 렌더와 같은 합성 함수를 쓰므로 층 안 동률에서 렌더와 갈리지 않는다.
 - 후보 술어의 소유자는 선택 해상 계층(`ElementControllerSet` — type → controller 사상)이고, hit 기하(역변환 · bounds 포함 판정)는 [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §11.2 가 소유한다. 술어 인자에는 기본값이 없다.
-- 이미 선택된 element 의 재-grab 이 합성 순서와 무관하게 우선하는 규칙과 페이지 사각형 밖의 down 이 첫 선택을 일으키지 않는 규칙(§26.5)은 그대로다 — 이 절은 첫 선택에서 **어느 element 를 고르는지**만 정한다.
+- 이미 선택된 element 의 재-grab 이 합성 순서와 무관하게 우선하는 규칙(그래서 선택 중인 element 를 첫 선택 후보에서 빼도 일반 선택 상태의 결과는 같다 — 라이브 기하와 커밋 기하가 같다)과 페이지 사각형 밖의 down 이 첫 선택을 일으키지 않는 규칙(§26.5)은 그대로다 — 이 절은 첫 선택에서 **어느 element 를 고르는지**만 정한다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementControllerSet.kt:resolve` · `:controllerFor` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestOverlay`
 

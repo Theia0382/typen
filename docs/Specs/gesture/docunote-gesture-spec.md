@@ -164,7 +164,7 @@ sequenceDiagram
 | `GestureState` | 상태 10종(§6.1) | `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureState.kt:GestureState` |
 | `GestureEvent` | 입력 이벤트 6종(§4.1) | `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureEvent.kt:GestureEvent` |
 | `GestureAction` | 출력 액션 22종(§7.1) | `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureAction.kt:GestureAction` |
-| `GestureContext` | down 시점 1회 굳히는 판정 컨텍스트 7 필드(§5.1) | `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureContext.kt:GestureContext` |
+| `GestureContext` | down 시점 1회 굳히는 판정 컨텍스트 8 필드(§5.1) — `cropSessionActive`(이미지 자르기 세션 여부) 포함 | `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureContext.kt:GestureContext` |
 | `HitTarget` · `GrabBase` | down 시점 hit 어휘 5종(§5.2)과 element grab base | `app/src/main/java/com/starpiece/docunote/presentation/gesture/HitTarget.kt:HitTarget` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/GrabBase.kt:GrabBase` |
 | `GestureTransition` | 전이 결과 — 새 상태와 순서 유의 액션 목록 | `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureTransition.kt:GestureTransition` |
 | `shouldExitPump(state, phase)` · `PumpPhase` | 펌프 종료 술어의 단일 권위(§8.1) | `app/src/main/java/com/starpiece/docunote/presentation/gesture/PumpDecision.kt:shouldExitPump` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/PumpDecision.kt:PumpPhase` |
@@ -276,7 +276,7 @@ sequenceDiagram
 
 코드 대응(대표 앵커): `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureContext.kt:GestureContext`
 
-### 5.1 컨텍스트 7 필드 [계약]
+### 5.1 컨텍스트 8 필드 [계약]
 
 어댑터는 첫 down 에서 컨텍스트를 **한 번** 굳히고 그 gesture 동안 바꾸지 않는다. 문서 · viewport transform · 선택 상태는 굳히지 않고 실행 시점마다 provider 로 새로 읽는다([ADR-0024](/Decisions/ADR-0024-gesture경로document신선도의provider승격)). 예외는 끌기에 걸치지 않는 한 번의 텍스트 조작(tap · 해제 tap · long-press · 다중 tap)이다 — 편집형 칸 확정 훅을 부르는 그 자리 바로 앞(실행 갈래 첫머리, 손가락 펜 켬의 손가락은 잉크 경로 첫머리 — §17 넘겨받기)에서 문서를 한 번 읽어 그 조작의 화면 → 페이지 사상과 좌표 명령의 해석 기준 문서에 함께 쓰고, 다중 tap 은 사슬 첫 tap 이 읽은 문서를 잇는다(§10 · [Editor Spec](/Specs/editor/docunote-editor-spec) §24.1 "해석 기준 문서" · §24.10, [ADR-0273](/Decisions/ADR-0273-칸확정뒤텍스트좌표조작은화면에그려진확정전레이아웃으로위치를해석한다)).
 
@@ -289,6 +289,7 @@ sequenceDiagram
 | `touchSlop` | 플랫폼 touch slop(화면 px) | `SingleTouch` 의 slop 판정 — down 위치에서의 거리가 이 값을 **넘으면** 이동으로 본다 |
 | `tapCount` | tap 사슬 판정(§10), 기본 1 | `SingleTouch` 의 Up 분기(2 이상이면 다중 tap) |
 | `placementActive` | 이미지 배치 모드 여부(대기 이미지 있음 — [Image Spec](/Specs/image/docunote-image-spec) §12), 기본 false | `Idle` `PointerDown` 의 지우개 입력 갈래 조건 · 배치 갈래(진입 판정) — production 도달. 참이면 도형 도구 무장이 아닌 한 포인터 종류와 무관하게 `ImagePlacing` 을 연다 |
+| `cropSessionActive` | 이미지 자르기 세션 여부(이미지 controller mode `CROPPING` — [Image Spec](/Specs/image/docunote-image-spec) §4.4), 기본 false | `SingleTouch` 의 Timeout · `Element` 분기 — production 도달. 참이고 hit 가 선택 element(자르는 이미지의 핸들 · 본체 — `selected`)면 메뉴 없이 `SingleTouch` 에 머문다(§6.2) |
 
 hit 는 배치 모드가 아닌 **손가락** down 에서만 해상한다 — 진입 판정이 hit 를 읽는 곳은 손가락 펜 손가락의 직행 판정이고, 의도 미확정 대기의 손가락 규칙(§6.2)이 hit 로 분기한다. 도형 도구가 무장된 손가락 down 도 해상한다(부작용 없는 조회 — 결과는 도형 경로에서 쓰이지 않는다). 스타일러스 · 지우개 입력 · 마우스와 배치 모드의 down 은 해상하지 않고 `hitTarget = Empty` 로 굳힌다 — 배치 누르기는 element · 텍스트 hit 와 무관하다. `tapCount` 는 진입 라우팅 앞의 모든 down 에서 판정한다. 손가락 펜 손가락의 판정 뒤 넘기기(§17)는 down 에서 굳힌 이 컨텍스트를 쓴다. hit 해상 없이 펌프를 여는 경로(첫 프레임 두 손가락 · 그리기 경로 핸드오프 · 무시 · 그리기 경로 뒤 잔여 펌프)의 컨텍스트는 `hitTarget = Empty` · `tapCount = 1` 이고 `placementActive` 는 그 down 에서 읽은 값이다.
 
@@ -316,7 +317,7 @@ hit 는 식별 키와 grab base 만 담는다 — controller · 선택 람다를
 2. **텍스트 선택 핸들** — 두 핸들의 시각 anchor 를 화면 px 로 정변환해 원 중심을 구하고, down 지점과의 유클리드 거리가 hit 반경(`SelectionHandleMetrics`, 화면 dp 고정) 이내인 후보 중 더 가까운 쪽을 택한다. 동률이면 **끝(End)** 을 택한다. 핸들이 표시되지 않는 상태(선택이 collapsed 이거나 `TextInput` 이 아님)면 건너뛴다.
 3. **페이지 hit** — down 지점을 page-local 로 역변환한다. 실패하면(문서 주축 범위 밖 — 페이지가 이어지는 축의 문서 양 끝 바깥) `Empty`. 교차축 회색(작은 페이지 옆)은 hit 이 성립한다 — 그 줄의 페이지다.
 4. **선택 element 본체 재-grab** — 이미 선택된 element 의 본체를 1 과 같은 owner 기준 무절단 좌표로 판정한다. grab base 는 `(owner page, owner-local)` 쌍이다. 3 뒤에 있으므로 문서 주축 범위 밖 down 은 여기에 닿지 않는다 — 문서 밖에서는 핸들만 잡히고 본체는 잡히지 않는다.
-5. **미선택 element 첫 선택** — 페이지 hit 의 page 에서 page-keyed 로 찾되, 찾은 경우에도 down 이 그 페이지 사각형 **안**일 때만 성립한다([ADR-0122](/Decisions/ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정)). 후보 술어와 합성 역순 탐색의 정본은 [Editor Spec](/Specs/editor/docunote-editor-spec) §28.4 다. grab base 는 `(hit 한 page, page-local)` 쌍이다.
+5. **미선택 element 첫 선택** — 지금 선택 중인 element 는 후보가 아니다(그 hit 는 위의 핸들 · 본체 재-grab 이 라이브 기하로 정한다 — 이미지 자르기 세션처럼 커밋 전 문서 기하가 라이브 기하와 다를 때 다시 잡히지 않는다). 페이지 hit 의 page 에서 page-keyed 로 찾되, 찾은 경우에도 down 이 그 페이지 사각형 **안**일 때만 성립한다([ADR-0122](/Decisions/ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정)). 후보 술어와 합성 역순 탐색의 정본은 [Editor Spec](/Specs/editor/docunote-editor-spec) §28.4 다. grab base 는 `(hit 한 page, page-local)` 쌍이다.
 6. **element miss · 선택 존재** — 도형 또는 이미지가 선택돼 있으면 `TextWithElementSelected`.
 7. 그 밖 — `Text`.
 
@@ -381,11 +382,11 @@ hit 해상은 `tapCount` 와 무관하다 — 다중 tap 의 보호는 hit 단�
 
 모든 갈래가 production 에서 도달한다. 그리기 상태(1 · 2 · 4)는 진입 판정 결과일 뿐 그리기 진행 액션을 내지 않는다 — 진행은 그리기 경로가 소유한다. 배치 갈래(3)보다 뒤인 4 · 5 · 6 은 배치 모드에서 닿지 않는다. 배치 모드에 들어가면 화면이 입력 모드를 텍스트 입력으로 되돌리므로 2 와 3 이 함께 성립하는 down 은 production 에서 지속되지 않는다. 진입 전이가 내는 상태는 `Handwriting` · `ShapeDrawing` · `ImagePlacing` · `SingleTouch` · `Idle` 다섯뿐이고 액션은 `ImagePlacing` 이면 `[PlacementStart(위치)]`, 그 밖은 `[None]` 이다 — 입력 계층은 나머지 상태를 받으면 실패한다.
 
-**`SingleTouch` 의 hit 분기** — 모든 Up 은 `Idle` 로 끝난다. Timeout 은 텍스트 long-press · 핸들이면 `SelectionDragging`, element · 빈 곳이면 잔여 대기 `Lingering` 으로 들어간다.
+**`SingleTouch` 의 hit 분기** — 모든 Up 은 `Idle` 로 끝난다. Timeout 은 텍스트 long-press · 핸들이면 `SelectionDragging`, element · 빈 곳이면 잔여 대기 `Lingering` 으로 들어간다 — 단 이미지 자르기 세션(`ctx.cropSessionActive`)의 자르는 이미지(선택 element — `selected`)는 메뉴 없이 `SingleTouch` 에 머문다(이어 끌면 element 끌기, 떼면 tap — [ADR-0276](/Decisions/ADR-0276-이미지자르기모드의회전은croprect를돌리고이미지는화면에고정하며croprect드래그는source안에서옮긴다) 결정 8).
 
 | hit | `PointerMove` slop 초과 | `PointerUp` | `Timeout` |
 |---|---|---|---|
-| `Element` | → `ElementManipulating` `[ElementGrab, ElementDragTo]` | → `Idle` `[ElementTap]` | → `Lingering(down 위치, pan 아님)` `[ElementContextMenu]` |
+| `Element` | → `ElementManipulating` `[ElementGrab, ElementDragTo]` | → `Idle` `[ElementTap]` | → `Lingering(down 위치, pan 아님)` `[ElementContextMenu]` · `ctx.cropSessionActive` ∧ `selected` 면 → `SingleTouch` 잔류 `[None]` |
 | `Text` | → `Panning` `[ViewportTransform(배율 1, down 대비 증분)]` | → `Idle` `[TextMultiTap(위치, tapCount)]` (tapCount ≥ 2) · `[TextTap(위치)]` (그 밖) | → `SelectionDragging` `[TextLongPress(down 위치)]` |
 | `TextWithElementSelected` | → `Panning` `[ViewportTransform]` | → `Idle` `[Deselect]` (tapCount 무관) | → `SelectionDragging` `[ElementDeselect, TextLongPress(down 위치)]` |
 | `SelectionHandle(edge)` | → `SelectionDragging` `[SelectionHandleGrab, SelectionDragTo]` (tapCount 무관) | → `Idle` `[TextMultiTap(위치, tapCount)]` (tapCount ≥ 2) · `[None]` (그 밖) | → `SelectionDragging` `[SelectionHandleGrab]` |
@@ -395,7 +396,7 @@ hit 해상은 `tapCount` 와 무관하다 — 다중 tap 의 보호는 hit 단�
 
 ### 6.3 SingleTouch 의 이탈과 종료 [계약]
 
-`SingleTouch` 는 slop 초과 이동 · deadline · up 중 먼저 온 것 하나로 이탈한다. 이동으로 이탈하면 long-press 는 더 이상 발화하지 않고(§8.1), Timeout 으로 이탈하면 이후 이동은 그 Timeout 이 들어간 상태(`SelectionDragging` · `Lingering`)의 규칙을 따른다. `SingleTouch` 에서 두 번째 손가락이 닿으면(세는 Touch 2개 이상 — §4.2, 닿은 스타일러스는 세지 않는다) hit 와 무관하게 `ZoomPan` 으로 승격한다.
+`SingleTouch` 는 slop 초과 이동 · deadline · up 중 먼저 온 것 하나로 이탈한다. 이동으로 이탈하면 long-press 는 더 이상 발화하지 않고(§8.1), Timeout 으로 이탈하면 이후 이동은 그 Timeout 이 들어간 상태(`SelectionDragging` · `Lingering`)의 규칙을 따른다 — 이미지 자르기 세션의 자르는 이미지 Timeout 은 이탈하지 않아(`SingleTouch` 잔류) 이후 이동 · up 이 `SingleTouch` 의 규칙(element 끌기 · tap)을 따른다. `SingleTouch` 에서 두 번째 손가락이 닿으면(세는 Touch 2개 이상 — §4.2, 닿은 스타일러스는 세지 않는다) hit 와 무관하게 `ZoomPan` 으로 승격한다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/gesture/DefaultGestureEngine.kt:fromSingleTouch` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/PumpDecision.kt:shouldExitPump`
 
@@ -496,7 +497,7 @@ hit 해상은 `tapCount` 와 무관하다 — 다중 tap 의 보호는 hit 단�
 
 ### 8.2 long-press deadline 의 주입 [계약]
 
-첫 펌프가 `SingleTouch` 에 머문 채 deadline 을 넘기면 어댑터는 `Timeout` 을 엔진에 넣고(long-press 위치는 엔진이 `SingleTouch` 의 down 위치에서 읽는다) 그 액션을 down 변화로 실행한다. 판정 대기로 간 손가락 펜 손가락(직행이 아닌 것 — §17)은 첫 펌프가 아니라 그리기 경로가 같은 기기 long-press 시간으로 절대 deadline 을 걸고, long-press 판정이면 `SingleTouch(down 위치)` 에 같은 `Timeout` 을 넣는다 — 이후 처리는 아래와 같다(§17). 이어 §4.2 ⓐ 를 검사해 드래그가 성립하지 않은 `SelectionDragging` 을 `Idle` 로 내린다(그 취소 전이의 액션도 down 변화로 실행한다) — 이때 손가락이 남아 있으면 잔여 펌프(pan 대상)를 연다(§8.5). 그 밖에 결과가 `Idle` 이면 gesture 를 끝내고, 아니면(`SelectionDragging` · `Lingering`) 둘째 펌프로 잇는다.
+첫 펌프가 `SingleTouch` 에 머문 채 deadline 을 넘기면 어댑터는 `Timeout` 을 엔진에 넣고(long-press 위치는 엔진이 `SingleTouch` 의 down 위치에서 읽는다) 그 액션을 down 변화로 실행한다. 판정 대기로 간 손가락 펜 손가락(직행이 아닌 것 — §17)은 첫 펌프가 아니라 그리기 경로가 같은 기기 long-press 시간으로 절대 deadline 을 걸고, long-press 판정이면 `SingleTouch(down 위치)` 에 같은 `Timeout` 을 넣는다 — 이후 처리는 아래와 같다(§17). 이어 §4.2 ⓐ 를 검사해 드래그가 성립하지 않은 `SelectionDragging` 을 `Idle` 로 내린다(그 취소 전이의 액션도 down 변화로 실행한다) — 이때 손가락이 남아 있으면 잔여 펌프(pan 대상)를 연다(§8.5). 그 밖에 결과가 `Idle` 이면 gesture 를 끝내고, 아니면(`SelectionDragging` · `Lingering` · 자르기 세션의 `SingleTouch` 잔류) 둘째 펌프로 잇는다 — 둘째 펌프는 deadline 이 없어 Timeout 이 다시 오지 않는다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:EditorInputLayer` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureEvent.kt:Timeout`
 
@@ -526,7 +527,7 @@ gesture 의 의도 조작이 끝났는데 손가락이 아직 닿아 있으면 �
 | 경우 | 잔여 대기를 여는 쪽 | pan 대상 |
 |---|---|---|
 | a. long-press `Timeout` — `Empty`(빈 곳) | 엔진 — `Timeout` 이 `Lingering` 을 낸다(§6.2) | 예 |
-| b. long-press `Timeout` — `Element`(컨텍스트 메뉴 표출) | 엔진 — `[ElementContextMenu]` 와 함께 | 아니오 — 메뉴를 띄운 손가락의 미끄러짐이 화면을 옮기지 않는다 |
+| b. long-press `Timeout` — `Element`(컨텍스트 메뉴 표출 — 이미지 자르기 세션의 자르는 이미지는 해당 없음, `SingleTouch` 잔류) | 엔진 — `[ElementContextMenu]` 와 함께 | 아니오 — 메뉴를 띄운 손가락의 미끄러짐이 화면을 옮기지 않는다 |
 | c. long-press 유지 arm 미성립(§4.2 ⓐ — 단어 미성립 · 미해상 · 잡기 기준점 부재) — 손가락 펜 손가락의 long-press 판정(§17)도 같다 | 어댑터 — `Cancel` 로 `Idle` 에 내린 뒤 잔여 펌프 | 예 — 손가락 펜 켬에서도 이 잔여 이동은 pan 이다(잉크가 아니다) |
 | d. 진입 판정의 무시(마우스 · Unknown — 엔진 진입 전이 `Idle`) | 어댑터 | 아니오 |
 | e. 그리기 경로의 시작 게이트 미통과 · hit miss(첫 지점이 문서 주축 범위 밖이거나 페이지 사각형 밖 — 게이트의 정본은 [Handwriting Spec](/Specs/handwriting/docunote-handwriting-spec) §4.3 · [Shape Spec](/Specs/shape/docunote-shape-spec) §4.4) | 어댑터 | 아니오 |
@@ -707,7 +708,7 @@ gesture 의 의도 조작이 끝났는데 손가락이 아직 닿아 있으면 �
 | [ADR-0012](/Decisions/ADR-0012-명령dispatchSSoT) | 명령 dispatch SSoT (keystone ②) | 엔진은 판정만 하고 문서 변경은 실행처의 dispatch 로 수렴한다(§1.1 · §7.1) |
 | [ADR-0013](/Decisions/ADR-0013-ViewportCenterPivot채택) | Viewport center-pivot 채택 | `ViewportTransform` 의 zoom pivot 을 viewport 중앙 기준으로 보정하는 실행(§7.1) |
 | [ADR-0014](/Decisions/ADR-0014-제스처엔진presentation귀속) | 제스처 엔진 presentation 귀속 (판정 / 라우팅 / 실행 3단 분리) | 엔진의 배치 · 순수성(INV-G10) · 3단 분리(§1.1) · 확장 경계(§12)의 결정 근거. 이 결정이 근거로 든 "엔진이 `InputMode` 에 의존한다" 는 그 의존이 걸린 분기(`Idle` `PointerDown` 의 도형 갈래 — 진입 판정)가 production 에서 도달해 성립한다(§6.4 · §11.1) |
-| [ADR-0024](/Decisions/ADR-0024-gesture경로document신선도의provider승격) | gesture 경로 document 신선도의 provider 승격 | down 에 굳히는 것은 컨텍스트 7 필드뿐이고 문서 · viewport 는 실행 시점마다 provider 로 새로 읽는다(§5.1) |
+| [ADR-0024](/Decisions/ADR-0024-gesture경로document신선도의provider승격) | gesture 경로 document 신선도의 provider 승격 | down 에 굳히는 것은 컨텍스트 8 필드뿐이고 문서 · viewport 는 실행 시점마다 provider 로 새로 읽는다(§5.1) |
 | [ADR-0080](/Decisions/ADR-0080-텍스트선택수명의맥락이탈트리거확장) | 텍스트 선택 수명의 맥락 이탈 트리거 확장 | 진입 라우팅의 손글씨 · 지우개 경로가 텍스트 선택을 접는 예외(§11.1) |
 | [ADR-0081](/Decisions/ADR-0081-element선택중본문longpress의해제후단어선택) | 요소 선택 중 본문 길게 누르기의 해제 후 단어 선택 | `TextWithElementSelected` hit 와 `[ElementDeselect, TextLongPress]` 순서(§5.2 · §7.2) |
 | [ADR-0105](/Decisions/ADR-0105-IME세션활성축도입과focus유지세션토글HW무판독페이지밖tap종료) | IME 세션 활성 축 도입 | tap 실행의 통지와 페이지 밖 지점 선택의 무시(§7.1 · §7.3) — 세션 규칙 정본 [Editor Spec](/Specs/editor/docunote-editor-spec) §18.8. 판정으로 거둔 획 · 커서를 비활성 계기에서 빼는 부분은 [ADR-0214](/Decisions/ADR-0214-손가락펜손가락의시간거리의도판정) 로 부분 대체 |
@@ -732,6 +733,7 @@ gesture 의 의도 조작이 끝났는데 손가락이 아직 닿아 있으면 �
 | [ADR-0214](/Decisions/ADR-0214-손가락펜손가락의시간거리의도판정) | 손가락 펜 손가락의 시간 · 거리 의도 판정 | §17 판정표 · 잉크 즉시 표시와 거둠 · 직행 · 손가락 지우개 · 거둠은 놓음 아님, §5.2 `selected`, §6.2 · §6.4 `Idle` 4 갈래, §8.2 · §8.5 c, §9.2 지우개 재생 시점, §10 사슬 갱신, §11 진입 라우팅 · 포인터 정책, §1.2 13항 |
 | [ADR-0261](/Decisions/ADR-0261-제스처진입판정은엔진의대기상태누르기전이하나가내리고그리기진행은그리기경로가소유한다) | 제스처 진입 판정은 엔진의 대기 상태 누르기 전이 하나가 내리고 그리기 진행은 그리기 경로가 소유한다 | §11.1 진입 라우팅 · §6.2 `Idle` 6갈래와 입력 계층의 경로 · §6.4 그리기 상태 셀 흡수 · §7.1 액션 22종 · §9.1 종료 액션 표 · §9.2 핸드오프의 진입 상태 · INV-G10 · INV-G11 · §1.2 1항 |
 | [ADR-0273](/Decisions/ADR-0273-칸확정뒤텍스트좌표조작은화면에그려진확정전레이아웃으로위치를해석한다) | 편집형 칸 확정이 레이아웃을 바꾼 뒤의 텍스트 좌표 조작은 화면에 그려진 확정 전 레이아웃으로 위치를 해석한다 | §5.1 문서 provider 의 예외(한 번의 텍스트 조작이 칸 확정 훅 바로 앞에서 포착 — 손가락 펜 켬의 손가락은 잉크 경로 첫머리) · §17 넘겨받은 tap · long-press 의 해석 문서 · §10 tap 사슬이 잇는 사슬 첫 tap 의 해석 문서 — 해석 규칙 정본 [Editor Spec](/Specs/editor/docunote-editor-spec) §24.1 · §24.10 |
+| [ADR-0276](/Decisions/ADR-0276-이미지자르기모드의회전은croprect를돌리고이미지는화면에고정하며croprect드래그는source안에서옮긴다) | 이미지 자르기 모드의 회전은 crop rect 를 돌리고 이미지는 화면에 고정하며, crop rect 드래그는 source 안에서 옮긴다 | 컨텍스트 `cropSessionActive`(§5.1) · `SingleTouch` Timeout 의 자르기 세션 갈래(§6.2 · §6.3 · §8.2 · §8.5) · 첫 선택 후보에서 선택 중 element 제외(§5.3) |
 
 ---
 

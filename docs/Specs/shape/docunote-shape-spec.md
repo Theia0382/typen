@@ -628,7 +628,7 @@ data class LiveShapeState(
 `ShapeViewModel` 은 히트 테스트를 자체 구현하지 않습니다 — 과거 보유했던 bounds 비교 기반 자체 구현은 폐기되었습니다. 현재 계약:
 
 1. Outbound 의존 `LayoutEngine.hitTestOverlay(document, pageId, pointPageLocal, isCandidate)`(§3.4)가 Page-local 좌표에서 합성 순서([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.9)의 **역순**으로 훑어, 후보 술어 `isCandidate` 를 만족하는 첫 `PageElement` 1개를 반환한다 — 렌더와 같은 순서를 쓰므로 같은 겹침 층에서 겹친 지점은 시각상 위(나중에 그려진) element 가 잡힌다.
-2. `ElementControllerSet.resolve(pageId, point)` 가 이 콜백을 **단 1회** 호출하며, 후보 술어로 "조작 controller 를 가진 종류"(도형 · 이미지)를 넘긴다 — 손글씨는 후보가 아니므로 위 층에 있어도 그 아래 도형 · 이미지의 첫 선택을 가리지 않는다. 반환된 element 의 타입(`ShapeElement` / `ImageElement`)으로 담당 controller 를 선택한다 — controller 별 narrowing hit test 를 두면 합성 순서 정합이 깨지므로(예: Image 가 Shape 위에 겹친 지점에서 ShapeController 가 hit 을 가로챔), 판정은 이 set 1곳에 캡슐화된다. 후보 술어에는 기본값이 없어 누락은 컴파일 오류다.
+2. `ElementControllerSet.resolve(pageId, point)` 가 이 콜백을 **단 1회** 호출하며, 후보 술어로 "조작 controller 를 가진 종류(도형 · 이미지)이면서 그 controller 가 지금 선택 중이 아닌 element" 를 넘긴다 — 선택 중인 element 의 hit 는 입력 레이어의 라이브 기하(핸들 · 본체) 판정이 먼저 정하므로 결과는 같다. 손글씨는 후보가 아니므로 위 층에 있어도 그 아래 도형 · 이미지의 첫 선택을 가리지 않는다. 반환된 element 의 타입(`ShapeElement` / `ImageElement`)으로 담당 controller 를 선택한다 — controller 별 narrowing hit test 를 두면 합성 순서 정합이 깨지므로(예: Image 가 Shape 위에 겹친 지점에서 ShapeController 가 hit 을 가로챔), 판정은 이 set 1곳에 캡슐화된다. 후보 술어에는 기본값이 없어 누락은 컴파일 오류다.
 3. 선택된 controller 의 선택 콜백(Shape 는 `ShapeViewModel.selectShape` wrap, §4.1)이 호출된다.
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestOverlay`, `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementControllerSet.kt:resolve`.
@@ -716,7 +716,7 @@ dpi 는 생성 인자가 아니라 세 진입점(`render` · `renderLiveShape` �
 
 **renderLiveShape**: 캐시 미사용, 채우기 alpha 50% 감소 (`alpha * 0.5`).
 
-**renderHandles**: `HandleRenderer.renderHandles(canvas, bounds, transform, dpi, chrome)` 위임 — 받은 `chrome` 을 그대로 통과시키고 자체 가공하지 않는다. 핸들 좌표는 `HandlePosition.boundsHandlePositions(bounds, chrome.rotationHandleOffsetEmu)` 에서 EMU 로 계산하며, 회전 핸들 오프셋도 `chrome` 이 실어 온다 (렌더가 그리는 회전 핸들 자리와 hit 판정이 읽는 자리가 같은 값을 공유한다).
+**renderHandles**: `HandleRenderer.renderHandles(canvas, bounds, transform, dpi, chrome, includeEdgeMidpoints = true)` 위임(도형은 변 중점을 늘 그린다 — 변 중점을 빼는 것은 기운 crop 의 이미지뿐) — 받은 `chrome` 을 그대로 통과시키고 자체 가공하지 않는다. 핸들 좌표는 `HandlePosition.boundsHandlePositions(bounds, chrome.rotationHandleOffsetEmu, includeEdgeMidpoints = true)` 에서 EMU 로 계산하며, 회전 핸들 오프셋도 `chrome` 이 실어 온다 (렌더가 그리는 회전 핸들 자리와 hit 판정이 읽는 자리가 같은 값을 공유한다).
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/shape/rendering/ShapeRendererImpl.kt:ShapeRendererImpl`.
 

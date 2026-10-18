@@ -5,7 +5,7 @@
 | 상태 | Accepted |
 | 결정일 | 2026-10-17 |
 | 이슈 | DOCUNOTE-324 |
-| 관련 모듈 | Element Control (crop 세션 안 회전 · crop rect 이동 경로), Layout (볼록 영역 투영 · 핸들 위치 · 회전 스냅), Image (crop 미리보기 · 회전 핸들 표시), Gesture 어댑터 (crop 세션 중 본체 끌기의 실행 분기) |
+| 관련 모듈 | Element Control (crop 세션 안 회전 · crop rect 이동 경로 · 첫 선택 후보), Layout (볼록 영역 투영 · 핸들 위치 · 회전 스냅), Image (crop 미리보기 · 회전 핸들 표시), Gesture 엔진 · 어댑터 (crop 세션 중 본체 끌기의 실행 분기 · 자르기 세션 문맥의 long-press 전이) |
 | 대체 | — |
 
 ## Context
@@ -35,10 +35,13 @@
 - 돌린 crop rect 가 owner 페이지 밖으로 나갔을 때: A 회전 핸들을 놓는 순간 crop rect 와 이미지를 함께 페이지 안으로 평행 이동 / B 놓는 순간 crop rect 만 이미지 안에서 페이지 쪽으로 옮김(남는 영역이 바뀜) / C 자르기를 끝내는 순간 함께 옮김
 - crop rect 안 끌기: A 막음(현행) / B crop rect 를 크기 그대로 source rect 안에서 옮김
 - crop rect 이동의 경계 처리: A 손가락 위치 → 허용 자리 중 가장 가까운 점(경로 무관) / B 벽 쪽 성분을 접촉 동안 멈추는 미끄러짐(경로 의존 — 리사이즈 · crop 마크의 규칙)
+- 자르기 세션의 길게 누르기: A 자르는 이미지 어디서든(crop rect 안 · crop 마크 · 회전 핸들) 메뉴 없음 / B crop rect 안만 메뉴
+- 길게 누르기 메뉴를 막는 범위: A 자르는 이미지만 — 다른 element 는 자르기 밖과 같이 메뉴 / B 자르기 세션 중 모든 element
+- crop rect 밖 · source rect 안 down: A 선택 밖과 같음 / B tap · 길게 누르기 무동작(source rect 밖만 선택 밖)
 
 ## Decision Outcome
 
-채택: 대상 B · 덮지 못할 때 B · 상한 A · 범위 A · 스냅 축 C · 핸들 자리 B · 페이지 밖 A · 끌기 B · 경계 A.
+채택: 대상 B · 덮지 못할 때 B · 상한 A · 범위 A · 스냅 축 C · 핸들 자리 B · 페이지 밖 A · 끌기 B · 경계 A · 길게 누르기 A · 막는 범위 A · crop rect 밖 A.
 
 1. **회전 대상과 중심** — 자르기 모드의 회전 핸들은 crop rect 를 crop rect 중심 둘레로 돌린다(element 회전이 바뀐다). 이미지 내용(source rect)은 화면에 그대로 있다 — element 로컬 source 배치를 회전과 반대로 사상해(선형부 `S⁻¹ · R(−δ) · S`, 구 문서 비균일 scale 포함) 화면 위치를 지킨다. crop rect 가 최소 크기에 걸려 옮겨져도 이미지는 화면에 그대로다.
 2. **crop rect 축소** — 프레임마다 crop rect 를 중심 · 종횡비를 지킨 채 이미지 안에 드는 최대 배율로 맞춘다. 상한은 회전 핸들을 잡을 때의 crop rect 크기다 — 같은 끌기 안에서 처음 각도로 돌아오면 처음 크기로 돌아오고, 끌기를 나눠 하면 줄어든 크기가 다음 끌기의 상한이 된다.
@@ -46,9 +49,10 @@
 4. **조작 상태와 Undo** — crop 세션 안 회전 · crop rect 이동은 조작 상태 `CROPPING` 을 바꾸지 않는다. 놓아도 커밋하지 않고 세션 커밋 한 번(Undo 한 단위)에 함께 담기며, 끌기 도중 취소는 그 끌기만 되돌리고 세션 취소는 진입 시점으로 되돌린다. 세션 변경 판정은 crop rect · crop · 변환(회전 · 위치)을 함께 본다.
 5. **회전 핸들 자리** — 끄는 동안은 잡은 시점의 crop rect 반높이 + 오프셋 반지름 자리(crop rect 가 줄어도 손가락 아래, 스냅으로 붙은 동안은 허용각 이내로 비켜 선다). 놓은 뒤와 저장된 기울기에서는 crop rect 상단 중앙 위 40 dp — crop rect 와 함께 돈 자리이며 자르기 모드 밖과 같은 규칙이라 회전 핸들 오프셋 불변식과 메뉴 gap 의 근거가 그대로 선다.
 6. **페이지 밖** — 돌린 crop rect 의 잉크 경계가 owner 페이지 밖으로 나가도 끄는 동안은 막지 않고, 회전 핸들을 놓는 순간 crop rect 와 이미지를 함께(element 전체) 페이지 안으로 평행 이동한다 — 자르기 모드 밖 회전의 놓는 순간 규칙(ADR-0162)과 같다. 커밋은 여전히 세션 커밋이다.
-7. **crop rect 이동** — 자르기 세션 중 crop rect 안을 한 손가락으로 끌면 crop rect 가 크기 그대로 움직이고 이미지는 화면에 그대로 있다. 손가락 위치를 "네 꼭짓점이 source rect 안" 과 "잉크 경계가 owner 페이지 안" 의 교집합(볼록 영역)에서 가장 가까운 점으로 보낸다 — 닿은 변의 법선 성분만 멈추고 변을 따라 미끄러진다. crop rect 밖 down 은 지금처럼 선택 밖 판정이고, 페이지 전환은 없다.
+7. **crop rect 이동** — 자르기 세션 중 crop rect 안을 한 손가락으로 끌면 crop rect 가 크기 그대로 움직이고 이미지는 화면에 그대로 있다. 손가락 위치를 "네 꼭짓점이 source rect 안" 과 "잉크 경계가 owner 페이지 안" 의 교집합(볼록 영역)에서 가장 가까운 점으로 보낸다 — 닿은 변의 법선 성분만 멈추고 변을 따라 미끄러진다. crop rect 밖 down 은 지금처럼 선택 밖 판정이고(이미지 안이어도 — tap 이면 자르기를 끝내고 커밋 · 선택 해제, 끌면 화면 이동, 길게 누르면 자르기 끝 + 텍스트 길게 누르기), 페이지 전환은 없다. crop rect 안인지는 지금 crop rect(세션 안 라이브 기하)로 정해진다 — 선택 중인 이미지는 "미선택 element 첫 선택" 후보가 아니라, 세션 진입 시점 bounds(커밋 전 문서 값)로 다시 잡히지 않는다.
+8. **길게 누르기** — 자르기 세션 중 자르는 이미지(crop rect 안 · crop 마크 · 회전 핸들)를 길게 눌러도 컨텍스트 메뉴를 내지 않는다. 길게 누른 뒤 끌면 그 자리의 조작(crop rect 이동 · crop 마크 · 회전)이 이어지고, 떼면 짧은 tap 과 같다. 자르기 세션 중 다른 element(crop rect 밖의 도형 · 이미지)를 길게 누르면 자르기 밖과 같이 그 element 가 선택되고(자르기는 커밋) 메뉴가 뜬다. 자르기 중 다시 자르기에 들어가는 호출은 무동작이라 진행 중 세션의 진입 시점을 바꾸지 않는다.
 
-근거: 대상 A 는 자르기 모드 밖 회전과 결과가 같아 이 기능이 있을 이유가 없다(사용자 확정). 대상 C(이미지만 돌고 crop rect 는 반듯)는 회전 핸들이 붙은 crop rect 가 아니라 다른 것을 움직인다 — 사용자 정정("crop rect의 핸들을 잡았는데 crop rect가 돌아가야지"). 축소 B 는 원본 해상도를 지키고 빈 모서리를 남기지 않는다. 스냅 C 는 자르기 모드의 회전이 이미지에 대한 crop rect 각도를 맞추는 조작이라 이미지 축이 의미 있는 기준이다(사용자 확정). 페이지 밖 A 는 자르기 모드 밖 회전과 같은 규칙이고 사용자가 맞춘 crop 영역을 바꾸지 않는다 — B 는 놓는 순간 남는 영역을 산식이 고치고, C 는 자르기를 끝내는 순간 튄다. 핸들 자리 A 는 crop 마크 겹침 · 메뉴 gap 불성립 · 진입 · 이탈 때 자리 바뀜을 새로 처리해야 한다. 이동 경계 A 는 이동(손가락 위치를 페이지 안으로 들임)과 같은 종류이고, source rect 변이 기울면 멈추는 성분이 그 변의 법선이 되는 것을 한 규칙으로 표현한다.
+근거: 대상 A 는 자르기 모드 밖 회전과 결과가 같아 이 기능이 있을 이유가 없다(사용자 확정). 대상 C(이미지만 돌고 crop rect 는 반듯)는 회전 핸들이 붙은 crop rect 가 아니라 다른 것을 움직인다 — 사용자 정정("crop rect의 핸들을 잡았는데 crop rect가 돌아가야지"). 축소 B 는 원본 해상도를 지키고 빈 모서리를 남기지 않는다. 스냅 C 는 자르기 모드의 회전이 이미지에 대한 crop rect 각도를 맞추는 조작이라 이미지 축이 의미 있는 기준이다(사용자 확정). 페이지 밖 A 는 자르기 모드 밖 회전과 같은 규칙이고 사용자가 맞춘 crop 영역을 바꾸지 않는다 — B 는 놓는 순간 남는 영역을 산식이 고치고, C 는 자르기를 끝내는 순간 튄다. 핸들 자리 A 는 crop 마크 겹침 · 메뉴 gap 불성립 · 진입 · 이탈 때 자리 바뀜을 새로 처리해야 한다. 길게 누르기 A 는 자르기 세션 안의 손가락을 조작으로만 쓰게 한다 — 핸들을 잡고 잠시 멈춘 손가락이 메뉴로 빠지지 않고, 세션 중 쓸모 없는 메뉴(순서 항목 비활성)가 뜨지 않는다(사용자 확정). 막는 범위 A 는 자르는 이미지만이라 다른 element 의 메뉴는 자르기 밖과 같다(사용자 확정). crop rect 밖 A 는 이미 정한 선택 밖 규칙 하나를 지킨다 — B 는 dim 경계(source rect)를 손가락 규칙의 경계로 만든다(사용자 확정). 이동 경계 A 는 이동(손가락 위치를 페이지 안으로 들임)과 같은 종류이고, source rect 변이 기울면 멈추는 성분이 그 변의 법선이 되는 것을 한 규칙으로 표현한다.
 
 ## Consequences
 
@@ -58,11 +62,13 @@
 - (−) 페이지 가장자리에서 돌리면 놓는 순간 crop rect 와 이미지가 함께 페이지 안으로 옮겨진다 — 끄는 동안의 이미지 화면 고정은 놓는 순간까지다.
 - (−) 이미지가 돌아 있으면 화면 수평에는 붙지 않는다 — 화면 수평이 필요하면 스냅을 끄고 손으로 맞춘다.
 - (−) 회전 · 이동 프레임마다 패널의 이미지 스타일(crop 포함)이 바뀌어 패널을 읽는 스코프가 다시 구성된다 — crop 마크 끌기와 같은 비용 종류.
+- (−) 자르기 중에는 길게 누르기로 메뉴(삭제 등)를 열 수 없다 — 자르기를 끝낸 뒤 연다.
 - (·) crop rect 이동의 결과는 경로와 무관하다 — 리사이즈 · crop 마크의 벽 따라 미끄러짐(ADR-0169 · 0171)과 다른 종류이며, 그 두 경로는 그대로다.
 
 ## 근거 기록
 
 - 이슈: [DOCUNOTE-324](https://starpiecenet.atlassian.net/browse/DOCUNOTE-324) / commit: 등재 시점 topic 기점 `b0bdfa63d` (자르기 모드 판정 집합에 회전 없음 `ElementTransformController.findHandleAt` · 세션 중 본체 끌기 봉쇄 `EditorInputLayer.executeElementDrag` · 회전은 조작 상태를 `ROTATING` 으로 바꿈 `ElementTransformController.rotate`). 회전 대상 정정 · 스냅 축 · 페이지 밖 처분은 topic `6ea7abe13` · `2f3e6bdd9` (`ElementTransformController.rotateCropRect` · `ImageCropGeometry.sourceForCropRectRotation` · `sourceScreenAngleDegrees` · `cropForImageAxis`)
 - 사용자 확정(2026-10-17): 덮지 못할 때 B(회전 시작 크기를 상한으로 작아졌다 커짐) · 상한 기억 시점 A(회전 핸들을 잡을 때마다) · 범위 A · 핸들 자리 B · crop rect 드래그 요구
+- 사용자 확정(2026-10-18, Iteration 03): 길게 누르기 A("A 어디서든 메뉴 없음 (Recommended)") · 막는 범위 A("자르는 이미지만 메뉴 없음 (Recommended)") · crop rect 밖 A("A 선택 밖과 같은 규칙 (Recommended)") — 증상 "source rect 내에 어디를 long press하던 컨텍스트 메뉴가 뜨는데. 이건 잘못된 동작으로 본다." · "crop rect 드래그로 좁힌다." 에서. 구현 topic `5dd640323`(정정 `1deb3ccc5`) — `ElementControllerSet.resolve` 후보 · `GestureContext.cropSessionActive` · `ElementTransformController.enterCropMode`
 - 사용자 확정(2026-10-18): 회전 대상 B 의 정정 — "왜 자꾸 crop rect 불변에 집착하는 거야? crop rect의 핸들을 잡았는데 crop rect가 돌아가야지." · 페이지 밖 A · 스냅 축 C("그럼 이미지 축만.")
 - 관련 결정: [ADR-0274](/Decisions/ADR-0274-도형이미지회전은화면상각도를90도배수에자석형으로붙이고Shift와설정으로끈다)(회전 스냅 규칙 — 자르기 모드의 crop rect 회전에 이미지 축으로 연장) · [ADR-0128](/Decisions/ADR-0128-element선택chrome의화면dp고정과핸들겹침최근접판정)(회전 핸들 오프셋 · hit · 겹침 최근접 — 유지) · [ADR-0162](/Decisions/ADR-0162-도형이미지배치경계의owner페이지사각형한정과포인터기준페이지전환)(놓는 순간 페이지 안 평행 이동 — 자르기 모드 회전에도 같은 규칙) · [ADR-0171](/Decisions/ADR-0171-crop벽따라미끄러짐의단일규칙적용과원본끝포화의창산식소유)(페이지 벽 · source rect 끝 포화의 산식 소유 — 기운 source rect 로 연장)

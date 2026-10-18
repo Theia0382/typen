@@ -41,7 +41,7 @@ Image Module은 Docunote 문서에 이미지를 삽입, 변환(이동/크기 조
 - 이미지 선택/이동/크기 조절/회전/crop/삭제 상태 머신 관리 (§4.2) + 순서 조정(겹침 층 안 앞뒤, §4.4)
 - 이미지 테두리 스타일(`ImageStyle.border`) + crop 영역(`ImageStyle.crop`) 편집 및 렌더링
 - Bitmap 디코딩 + LRU 캐시 기반 렌더링
-- 편집 핸들 (8 ResizeHandle + 1 RotationHandle, crop 모드에서는 crop 마크 8 + 회전 핸들) 렌더링
+- 편집 핸들 (8 ResizeHandle + 1 RotationHandle — crop rect 가 이미지 축에 나란하지 않으면 변 중점 4 를 뺀 꼭짓점 4 + 회전, crop 모드에서는 crop 마크 8 + 회전 핸들) 렌더링
 - `.dnote` media/ 파트 통합 (serialize/deserialize)
 
 ### 1.2 아키텍처 개요 [목표 설계]
@@ -616,6 +616,8 @@ fun dismissContextMenu()
 
 이미지의 이동 · 크기 조절 · 회전은 `ImageViewModel` 공개 API 가 아니다 — 입력 레이어가 `transformController`(§2.7)를 grab 에서 `beginTransform`, 프레임마다 `move` · `resize` · `rotate`(ephemeral 갱신, dispatch 0), release 에서 `finishTransform` 으로 구동한다. 변환이 있었으면 `finishTransform` 이 단일 `EditorCommand.ReplaceOverlay`(조작 중 owner 페이지가 바뀐 이동은 `EditorCommand.RelocateOverlay`)로 커밋하고, 변환이 없었으면 dispatch 하지 않는다 — 회전이 grab 시점과 같은 각도로 돌아와 놓인 경우도 커밋하지 않는다. geometry 산술은 `ImageElementRebuilder` 가 전담한다 — resize 는 grab 스냅샷 기반 반대편 정점 고정 + 회전 이미지 로컬 역회전 + 회전보정으로 bounds 를 재산출하고(scale identity 유지), move 의 산술은 domain `ImageElement.translated`(§2.3)에 위임하며, rotate 는 controller 가 grab 시점 element 에서 다시 계산해 넘긴 회전을 그 값으로 둔다(이미지의 고유 축은 0 — 회전이 곧 화면상 기울기다). 회전 스냅(0 · 90 · 180 · 270° 근처에서 붙음 · Shift 와 설정으로 끔)의 규칙은 [Editor Spec](/Specs/editor/docunote-editor-spec) §34 가 소유한다.
 
+**크기 조절 핸들 집합** ([ADR-0277](/Decisions/ADR-0277-이미지crop은source분율공간의평행사변형으로표현하고형식을40으로올리며committed렌더를한경로로둔다) 결정 2): crop rect 가 이미지 축에 나란하면(crop 없음 · 0 · 90 · 180 · 270° — `ImageCrop?.isAlignedToImageAxes`) 꼭짓점(종횡비 고정) · 변 중점 리사이즈 모두, 기울어 있으면 꼭짓점 리사이즈만이다 — 변 중점 4 핸들은 보이지도 잡히지도 않는다(한 축 리사이즈가 기운 이미지를 전단하므로). 판정(`ElementTransformController.findHandleAt`)과 그림(`ImageRendererImpl.renderHandles`)이 같은 술어로 같은 집합(`HandlePosition.boundsHandlePositions(…, includeEdgeMidpoints)`)을 쓴다. 숨긴 변 중점 자리의 down 은 crop rect 안이면 본체(이동), 밖이면 선택 밖이다.
+
 **페이지 경계**: 판정은 잉크 경계(테두리 잉크 돌출량을 더한 경계 — 테두리가 없으면 표시 rect)로 한다 — 벽에 닿은 테두리가 잘리지 않는다. 이동은 잉크가 owner 페이지 변에 닿은 축에서 멈추고(페이지보다 큰 축은 페이지를 덮는 범위), 꼭짓점 리사이즈 · 회전 이미지 리사이즈 · crop 마크는 변에 닿으면 벽 쪽으로 미는 손가락 성분만 멈추고 다른 성분은 손가락을 따라 벽을 따라 미끄러지며(종횡비를 지키는 꼭짓점은 회전이 없어도 변 앞에서 멈추지 않는다 · crop rect 는 끄는 꼭짓점이 source 끝에 닿으면 멈추고 — crop rect 가 source 에 대해 돌았으면 기운 변 위 가장 가까운 자리 — source 끝과 벽에 함께 걸리면 그대로 멈춘다), 회전은 놓는 순간 페이지 안으로 평행 이동한다. 규칙과 집행의 정본은 [Editor Spec](/Specs/editor/docunote-editor-spec) §30, 판정 산식은 `ElementPagePlacement`([LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §19)다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:beginTransform` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:move` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:resize` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:rotate` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:finishTransform` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ImageElementRebuilder.kt:ImageElementRebuilder`
@@ -640,6 +642,8 @@ fun cancelImageCrop()
 - **crop rect 회전** (`controller.rotate` — 자르기 모드면 crop rect 회전) — 회전 핸들은 crop rect 상단 중앙 위(일반 모드와 같은 오프셋)에서 잡힌다. 끄는 동안 crop rect 를 crop rect 중심 둘레로 돌리고(element 회전이 바뀐다) 이미지는 화면에 그대로 둔다 — element 로컬 source 배치를 회전과 반대로 사상한다(`ImageCropGeometry.sourceForCropRectRotation`). crop rect 는 회전 핸들을 잡은 순간의 크기를 상한으로 이미지 안에 들어가게 중심 기준으로 줄였다 키운다(`ImageCropGeometry.fitCropRect` — 잡을 때마다 그때 크기를 기억한다). 최소 크기에 걸려 crop rect 가 옮겨져도 이미지는 화면에 그대로다(회전을 먼저 반영한 element 에 crop 을 굽는다). 각도는 grab 시점 값에서 매 프레임 다시 구하고, 범위 제한이 없다. 스냅은 crop rect 의 화면 각도(= element 회전)를 이미지 축 — 이미지 위 변의 화면 각도(`ImageCropGeometry.sourceScreenAngleDegrees`) + 90° 배수 — 에만 붙이고, 붙은 결과의 crop 은 부동소수 잡음을 접어 이미지 축에 정확히 나란하게 둔다(`ImageCropGeometry.cropForImageAxis`). 규칙 정본 [Editor Spec](/Specs/editor/docunote-editor-spec) §34. 끄는 동안의 표시 입력은 `cropRotationDrag`(§4.3) — 핸들은 grab 반높이 + 오프셋 자리(element 변환이 화면 회전을 준다). 놓으면 회전 핸들은 crop rect 상단 중앙 위로 돌아가고, 돌린 crop rect 의 잉크 경계가 owner 페이지 밖이면 crop rect 와 이미지를 함께 페이지 안으로 평행 이동한다(커밋 없음 — 일반 회전의 놓는 순간 규칙, [Editor Spec](/Specs/editor/docunote-editor-spec) §30.4).
 - **crop rect 이동** (`controller.translateCrop`) — crop rect 안 본체를 끌면 크기를 지킨 채 crop rect 를 source 안 · 페이지 안의 가장 가까운 자리로 옮긴다(`ImageCropGeometry.translateCropRect` · `ElementPagePlacement.translationRegion`) — 한 축이 끝에 닿으면 그 축만 멈추고 다른 축은 따라간다.
 
+crop rect 안인지는 지금 crop rect(세션 안 라이브 기하)로 정한다 — 선택 중인 이미지는 첫 선택 후보가 아니라(아래 hit test) 세션 진입 시점 bounds 로 다시 잡히지 않는다. crop rect 밖 down 은 이미지 안이어도 선택 밖과 같다 — tap 이면 자르기를 끝내고(커밋) 선택 해제, 끌면 화면 이동, 길게 누르면 자르기 끝 + 텍스트 길게 누르기. 자르기 세션 중 자르는 이미지(crop rect 안 · crop 마크 · 회전 핸들)를 길게 누르면 메뉴가 뜨지 않고, 이어 끌면 그 조작이 된다(제스처 엔진 문맥 `cropSessionActive` — [Gesture Spec](/Specs/gesture/docunote-gesture-spec) §6.2). 다른 element 를 길게 누르면 자르기 밖과 같이 그 element 가 선택되고(자르기 커밋) 메뉴가 뜬다. 자르기 중 다시 `beginImageCrop` 하면 무동작이다(진행 중 세션의 진입 시점을 바꾸지 않는다).
+
 코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:beginImageCrop` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:commitImageCrop` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:cancelImageCrop` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:translateCrop` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:cropRotationDrag` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ImageCropGeometry.kt:fitCropRect`
 
 #### updateSelectedImageStyle [계약]
@@ -661,7 +665,7 @@ fun updateSelectedImageStyle(style: ImageStyle)
 
 #### hit test [계약]
 
-이미지 element 의 hit test 는 ViewModel 공개 API 가 아니다 — Presentation 합성 site 가 `LayoutEngine.hitTestOverlay(document, pageId, pointPageLocal, isCandidate)` (합성 순서의 역순에서 후보 술어를 만족하는 첫 element 1개 판정) 를 `ElementControllerSet.resolve` 로 감싸 Shape/Image 공용으로 소비한다 (§2.8 Outbound). `resolve` 는 후보 술어로 "조작 controller 를 가진 종류"(도형 · 이미지)를 넘기므로, 손글씨 획이 위 층에서 이미지를 덮고 있어도 첫 tap · long-press 는 그 아래 이미지를 잡는다. 같은 겹침 층에서 겹친 지점은 시각상 위(나중에 그려진) element 가 잡힌다. `ImageViewModel` 자체는 hit test 메서드를 노출하지 않는다.
+이미지 element 의 hit test 는 ViewModel 공개 API 가 아니다 — Presentation 합성 site 가 `LayoutEngine.hitTestOverlay(document, pageId, pointPageLocal, isCandidate)` (합성 순서의 역순에서 후보 술어를 만족하는 첫 element 1개 판정) 를 `ElementControllerSet.resolve` 로 감싸 Shape/Image 공용으로 소비한다 (§2.8 Outbound). `resolve` 는 후보 술어로 "조작 controller 를 가진 종류(도형 · 이미지)이면서 그 controller 가 지금 선택 중이 아닌 element" 를 넘기므로, 손글씨 획이 위 층에서 이미지를 덮고 있어도 첫 tap · long-press 는 그 아래 이미지를 잡는다. 선택 중인 이미지의 hit 는 입력 레이어가 라이브 기하(핸들 · 본체)로 먼저 정한다 — 커밋 전 문서 기하(자르기 세션의 진입 시점 bounds)로 다시 잡히지 않는다. 같은 겹침 층에서 겹친 지점은 시각상 위(나중에 그려진) element 가 잡힌다. `ImageViewModel` 자체는 hit test 메서드를 노출하지 않는다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:ImageViewModel` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:ElementTransformController` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementControllerSet.kt:resolve`
 
@@ -713,7 +717,7 @@ data class CropDim(val outerPx: RectPx, val strongArgb: Int, val lightArgb: Int)
 | 메서드 | 책임 |
 |--------|------|
 | `render` | committed `ImageElement` 렌더링 (Bitmap 디코딩 + Transform 적용 + crop 이면 crop rect clip · source 배치 행렬 · 부분 비트맵 + placeholder fallback) |
-| `renderHandles` | 선택된 이미지의 편집 핸들 렌더링 (8 ResizeHandle + 1 RotationHandle). 크기 규격 (핸들 반지름 · 핸들 테두리 두께 · 선택 테두리 두께 · 회전 핸들 오프셋) 은 호출자가 넘기는 `chrome` 이 전부 정한다 |
+| `renderHandles` | 선택된 이미지의 편집 핸들 렌더링 (8 ResizeHandle + 1 RotationHandle — crop rect 가 이미지 축에 나란하지 않으면 꼭짓점 4 + 회전, `ImageCrop?.isAlignedToImageAxes`). 크기 규격 (핸들 반지름 · 핸들 테두리 두께 · 선택 테두리 두께 · 회전 핸들 오프셋) 은 호출자가 넘기는 `chrome` 이 전부 정한다 |
 | `renderCropPreview` | crop 미리보기 렌더링 — `render` 와 다른 편집 전용 경로. source rect(`ImageCropGeometry.sourcePlacement` — crop rect 가 source 에 대해 돌았으면 기운 사각형)에 대해 그리는 순서: ① `dim.outerPx` 에서 element 변환을 거친 source 다각형을 뺀 영역을 2단계 dim(`strongArgb`) ② element 변환 안에서 이미지 원본 전체 ③ source 안 · crop rect 밖을 1단계 dim(`lightArgb`) ④ crop rect 외곽선 · crop 마크 뒤 흰 반투명 원 · crop 마크(꼭짓점 L 자 · 변 중점 막대 — 막대 길이는 원 지름) ⑤ 회전 핸들 원 — `rotationDrag` 가 null 이면 crop rect 상단 중앙 위, 아니면 grab 반높이 + 오프셋 자리(`HandlePosition` — 둘 다 element 로컬 점이라 element 변환이 화면 회전을 준다). `render`/`renderHandles` 의 committed draw 경로는 변경하지 않는다(SRP). crop 외곽선 두께 · 꼭짓점 L 자 팔 길이(`markLengthPx`) · 변 중점 막대 길이(`edgeMarkLengthPx`) · 마크 두께 · 마크 뒤 원 반지름은 `cropChrome`, 회전 핸들 원 · 오프셋은 `handleChrome` 이 정한다. `dim.outerPx`(`RectPx`) 는 호출 Canvas 좌표(owner 페이지 page-local px — 호출자가 content px 사각형을 위치 합성 함수 `contentRectToPageLocalPx` 로 옮긴다), 두 색은 호출자가 화면 dim 정의([UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §7.4)에서 해상한다 |
 
 **매체 시각 동등성**: Editor / Thumbnail / PDF 매체 모두 동일 `ImageElement` 입력에 대해 시각 동등 결과 보장.
@@ -776,9 +780,9 @@ dpi 는 생성 인자가 아니라 세 진입점(`render` · `renderHandles` · 
 
 #### 5.2.3 편집 핸들 렌더링 (renderHandles) [목표 설계]
 
-`HandleRenderer`에 위임. `HandleRenderer.renderHandles(canvas, bounds, transform, dpi, chrome)` 호출 — 받은 `chrome` 을 그대로 통과시키고 자체 가공하지 않는다.
+`HandleRenderer`에 위임. `HandleRenderer.renderHandles(canvas, bounds, transform, dpi, chrome, includeEdgeMidpoints = element.style.crop.isAlignedToImageAxes())` 호출 — 받은 `chrome` 을 그대로 통과시키고 자체 가공하지 않는다.
 
-**핸들 구성**: 8 ResizeHandle + 1 RotationHandle (`HandlePosition.boundsHandlePositions(bounds, chrome.rotationHandleOffsetEmu)` SSoT — 회전 핸들 오프셋도 `chrome` 이 실어 온다).
+**핸들 구성**: 8 ResizeHandle + 1 RotationHandle, 기운 crop 이면 꼭짓점 4 + 회전 (`HandlePosition.boundsHandlePositions(bounds, chrome.rotationHandleOffsetEmu, includeEdgeMidpoints)` SSoT — 회전 핸들 오프셋도 `chrome` 이 실어 온다).
 
 **핸들 시각**: 흰색 채우기 원 (배경) + 파란색 테두리 원 (전경). 색은 `HandleRenderer` 가 고정하고, 반지름 (8 dp) · 테두리 두께 (2 dp) · 선택 bounding box 테두리 두께 (1.5 dp) 는 화면 dp 규격을 배율 역보정한 `chrome` 값이다 — 배율이 몇이든 화면 크기가 같다. 규격 정본은 [Editor Spec](/Specs/editor/docunote-editor-spec) §27.
 
@@ -946,7 +950,8 @@ class HandleRenderer {
         bounds: RectEMU,
         transform: ElementTransform,
         dpi: Float,
-        chrome: ResolvedHandleChrome
+        chrome: ResolvedHandleChrome,
+        includeEdgeMidpoints: Boolean
     )
     fun renderHandleCircle(canvas: Canvas, centerX: Float, centerY: Float, chrome: ResolvedHandleChrome)
     fun cleanup()
@@ -964,7 +969,7 @@ class HandleRenderer {
 | 선택 bounding box 테두리 두께 | 1.5 dp | 화면 dp 규격 — `chrome.boundsBorderStrokeWidthPx` |
 | 회전 핸들 오프셋 | 40 dp | 화면 dp 규격 — `chrome.rotationHandleOffsetEmu` (page-local EMU 로 환산된 좌표) |
 
-dp 규격의 단일 원천과 배율 역보정 산식은 [Editor Spec](/Specs/editor/docunote-editor-spec) §27 이 소유한다. Paint 풀링으로 GC 압력을 제거하되, 두께 2 종은 색·style 과 달리 매 호출 `chrome` 값으로 재설정한다 (화면 상수라 호출마다 값이 다를 수 있다). ShapeRendererImpl + ImageRendererImpl이 동일 인스턴스 패턴으로 사용. 핸들 원 하나(흰 채우기 + 파란 테두리)는 `renderHandleCircle` 이 그리고 9 핸들 루프와 crop 미리보기의 회전 핸들이 함께 쓴다 — 두 화면의 회전 핸들 모양 · 크기가 같다.
+dp 규격의 단일 원천과 배율 역보정 산식은 [Editor Spec](/Specs/editor/docunote-editor-spec) §27 이 소유한다. Paint 풀링으로 GC 압력을 제거하되, 두께 2 종은 색·style 과 달리 매 호출 `chrome` 값으로 재설정한다 (화면 상수라 호출마다 값이 다를 수 있다). ShapeRendererImpl + ImageRendererImpl이 동일 인스턴스 패턴으로 사용. 핸들 원 하나(흰 채우기 + 파란 테두리)는 `renderHandleCircle` 이 그리고 선택 핸들 루프(변 중점은 `includeEdgeMidpoints` 일 때)와 crop 미리보기의 회전 핸들이 함께 쓴다 — 두 화면의 회전 핸들 모양 · 크기가 같다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/HandleRenderer.kt:HandleRenderer` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/HandleRenderer.kt:renderHandleCircle`
 
@@ -1134,7 +1139,7 @@ graph LR
 | [ADR-0070](/Decisions/ADR-0070-선택하이라이트렌더의전용레이어귀속과화면엔진세대결속) | 간접 — 텍스트 선택 하이라이트 레이어에 배정된 Z 슬롯(`SelectionLayer` Z=2.8)이 §5.4 ImageLayer 의 Z-Index 행에 반영되는 근거. `ImageLayer` 자체의 Z 값(2.7f)·책임·좌표 계약은 이 결정으로 바뀌지 않는다 |
 | [ADR-0128](/Decisions/ADR-0128-element선택chrome의화면dp고정과핸들겹침최근접판정) | 직접 — §5.1 두 메서드의 chrome 인자, §5.2.3 핸들 시각의 dp 규격, §5.4 `scaleProvider` 필수 인자, §5.5 `HandleRenderer` 의 크기 상수 소멸의 결정 근거. 이미지 선택 chrome 과 crop 마커의 크기 규격이 content px 상수에서 화면 dp 원천으로 옮겨졌고, 핸들 겹침 판정이 최근접으로 바뀌었다. 규격 정본은 [Editor Spec](/Specs/editor/docunote-editor-spec) §27 이며 [ADR-0114](/Decisions/ADR-0114-텍스트선택핸들드래그확장모델과드래그중메뉴프레임게이트) 의 **부분 확장** (대체 아님) 이다. `ImageElement` 모델 · 좌표 계약 · crop 산식은 이 결정으로 바뀌지 않는다 |
 | [ADR-0132](/Decisions/ADR-0132-overlay겹침순서의겹침층모델과구문서reader관용정규화) | 직접 — §2.1 · §2.2 의 `buildImage` 가 `zOrder` 를 도형·이미지 겹침 층 값으로 고정 배정하고 `zOrder` 인자를 두지 않는 근거, §2.3 의 `zOrder` 의미와 `withZOrder`, §4.4 `reorderSelectedImage` 가 이미지를 도형·이미지 층 안에서만 옮기는 근거 — 이미지는 손글씨 위로 올라가지 않는다. 조작 중(이동 · crop 세션 등)에는 선택 이미지 본체를 §5.4 `ImageLayer` 가 합성 캔버스 위 layer 에 그리므로 그동안만 손글씨 위로 보이고 조작을 마치면 손글씨 아래로 돌아가는데, 합성 분할을 두지 않고 이 표시를 받아들인 것도 이 결정의 귀결이다. `ImageElement` 의 필드 · 좌표 계약 · crop 산식 · wire 형상은 이 결정으로 바뀌지 않는다 |
-| [ADR-0133](/Decisions/ADR-0133-첫선택hit의합성역순과선택가능후보한정) | 직접 — §4.4 hit test 의 계약: `hitTestOverlay` 가 합성 순서의 역순으로 훑고, `ElementControllerSet.resolve` 가 "조작 controller 를 가진 종류" 를 기본값 없는 후보 술어로 넘겨 손글씨가 그 아래 이미지의 첫 선택을 가리지 않는다는 규정의 결정 근거. 이미 선택된 element 의 재-grab 우선([ADR-0122](/Decisions/ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정))은 이 결정으로 바뀌지 않는다 |
+| [ADR-0133](/Decisions/ADR-0133-첫선택hit의합성역순과선택가능후보한정) | 직접 — §4.4 hit test 의 계약: `hitTestOverlay` 가 합성 순서의 역순으로 훑고, `ElementControllerSet.resolve` 가 "조작 controller 를 가진 종류이면서 선택 중이 아닌 element" 를 기본값 없는 후보 술어로 넘겨 손글씨가 그 아래 이미지의 첫 선택을 가리지 않는다는 규정의 결정 근거. 이미 선택된 element 의 재-grab 우선([ADR-0122](/Decisions/ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정))은 이 결정으로 바뀌지 않는다 |
 | [ADR-0145](/Decisions/ADR-0145-폭이다른페이지의가로중심축정렬과페이지원점2D단일권위) | 직접 — §5.4 `ImageLayer` 가 owner 페이지 원점을 가로 · 세로 2 차원 값 하나(`ownerPageOriginContentPx`)로 받아 단일 `translate` 로 주입하는 근거와, §4.3 `imageEphemeralOwnerPageId` 의 cross-page 재귀속이 두 page 원점의 가로 · 세로 차를 함께 누적해 좌표계를 옮기는 근거(재귀속의 판정 기준과 전환 뒤 절대 위치 보존은 [ADR-0162](/Decisions/ADR-0162-도형이미지배치경계의owner페이지사각형한정과포인터기준페이지전환) 가 부분 대체) — 폭이 다른 page 는 Editor 화면에서 문서 최대 폭 중심축에 가로 중앙 정렬되므로 원점의 가로 성분이 0 이 아닐 수 있다. 이 결정은 상하 배열의 규칙이고, 좌우 배열은 그 거울(최대 높이 중심축 세로 정렬 — 원점의 세로 성분이 0 이 아닐 수 있다)이라 두 성분을 함께 쓰는 위 두 근거가 배열과 무관하게 성립한다([ADR-0200](/Decisions/ADR-0200-페이지배열축의선택과영속과전환)). 원점의 산출 규약과 배치 기하의 정본은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §18 · §21 이다. `ImageElement.bounds` 의 owner page-local 절대 EMU 좌표계([ADR-0010](/Decisions/ADR-0010-element좌표owner페이지로컬EMU)) · crop 산식 · 매체(PDF · 썸네일) 출력 · wire 형상은 이 결정으로 바뀌지 않는다 |
 | [ADR-0162](/Decisions/ADR-0162-도형이미지배치경계의owner페이지사각형한정과포인터기준페이지전환) | 직접 — §4.4 "페이지 경계" 항 · `commitImageCrop` 의 커밋 평행 이동 · §2.4 편집 행의 crop rect 정지와 §4.3 `imageEphemeralOwnerPageId` 의 포인터 기준 재귀속 · 새 page 안 clamp 의 근거. 규칙의 정본은 [Editor Spec](/Specs/editor/docunote-editor-spec) §30 |
 | [ADR-0163](/Decisions/ADR-0163-용지변경시도형이미지페이지안밀어넣기와손글씨로드무보정) | 직접 — §2.3 `translated` 가 용지 변경의 페이지 안 밀어 넣기와 조작 중 이동의 공통 산출점인 근거 |
@@ -1159,8 +1164,8 @@ graph LR
 | [ADR-0255](/Decisions/ADR-0255-렌더경로의dpi는매체문맥하나에서읽고렌더러는dpi를생성인자로받지않는다) | 직접 — §5.1 `renderHandles` 의 매체 문맥 인자, §5.2 생성 인자 없는 `ImageRendererImpl` 과 테두리 두께 환산의 dpi, §7 DI 등록 — 렌더 경로의 dpi 는 매체 문맥 하나에서 읽고 렌더러는 dpi 를 생성 인자로 받지 않는다 |
 | [ADR-0272](/Decisions/ADR-0272-로그는로깅포트와Android구현객체하나로내고비디버그빌드는info이상을낸다) | 직접 — 이미지 ViewModel 이 로깅 포트를 생성자로 받고, 이미지 비트맵 캐시 · 다운스케일 디코더 · 이미지 수용 · LOD 부호화기가 Android 구현 객체를 직접 부르는 근거(§2.8 · §7) |
 | [ADR-0274](/Decisions/ADR-0274-도형이미지회전은화면상각도를90도배수에자석형으로붙이고Shift와설정으로끈다) | 직접 — §4.4 "이동 / 크기 조절 / 회전" 의 회전 값 지정(grab 시점 element 에서 다시 계산한 회전) · 같은 각도로 돌아와 놓은 회전의 커밋 생략 · 이미지 고유 축 0 의 근거, §4.4 "crop 세션 안 조작" 의 crop rect 회전 스냅이 같은 자석형 규칙을 이미지 축(이미지 위 변의 화면 각도)에 쓰는 근거. 회전 스냅 규칙의 정본은 [Editor Spec](/Specs/editor/docunote-editor-spec) §34 |
-| [ADR-0276](/Decisions/ADR-0276-이미지자르기모드의회전은croprect를돌리고이미지는화면에고정하며croprect드래그는source안에서옮긴다) | 직접 — §4.2 `CROPPING` 자기 전이, §4.3 `cropRotationDrag`, §4.4 "crop 세션 안 조작"(crop rect 회전 · 이미지 화면 고정 · 이미지 축 스냅 · grab 크기 상한 맞춤 · 회전 핸들 자리 · 놓는 순간 페이지 안 · crop rect 이동 · 세션 Undo 1회), §5.1 · §5.4 회전 핸들 그리기의 근거 |
-| [ADR-0277](/Decisions/ADR-0277-이미지crop은source분율공간의평행사변형으로표현하고형식을40으로올리며committed렌더를한경로로둔다) | 직접 — §2.4 `ImageCrop` 평행사변형 표현 · 덮임 계약 · 접기, §5.2.1 committed 렌더 한 경로(clip · 행렬 · 바깥 반올림 부분 비트맵), §9 crop rect · source rect · crop 평행사변형 용어의 근거. 형식 4.0 은 [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) 소관 |
+| [ADR-0276](/Decisions/ADR-0276-이미지자르기모드의회전은croprect를돌리고이미지는화면에고정하며croprect드래그는source안에서옮긴다) | 직접 — §4.2 `CROPPING` 자기 전이, §4.3 `cropRotationDrag`, §4.4 "crop 세션 안 조작"(crop rect 회전 · 이미지 화면 고정 · 이미지 축 스냅 · grab 크기 상한 맞춤 · 회전 핸들 자리 · 놓는 순간 페이지 안 · crop rect 이동 · crop rect 밖 down · 자르기 중 길게 누르기 · 재진입 무동작 · 세션 Undo 1회), §5.1 · §5.4 회전 핸들 그리기의 근거 |
+| [ADR-0277](/Decisions/ADR-0277-이미지crop은source분율공간의평행사변형으로표현하고형식을40으로올리며committed렌더를한경로로둔다) | 직접 — §2.4 `ImageCrop` 평행사변형 표현 · 덮임 계약 · 접기, §5.2.1 committed 렌더 한 경로(clip · 행렬 · 바깥 반올림 부분 비트맵), §4.4 크기 조절 핸들 집합(기운 crop 은 꼭짓점만), §9 crop rect · source rect · crop 평행사변형 용어의 근거. 형식 4.0 은 [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) 소관 |
 | [ADR-0278](/Decisions/ADR-0278-화면dim은테마scrim에두단계농도를씌운정의하나와구멍뚫기그리기하나로둔다) | 직접 — §5.1 · §5.4 crop 미리보기 두 단계 dim, §12.4 배치 dim 이 화면 dim 정의 하나(단계 · 구멍 뚫기 그리기)를 쓰는 근거. 정의의 정본은 [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) §7.4 |
 
 ## 11. 관련 코드 위치 [계약]
