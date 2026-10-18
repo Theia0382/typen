@@ -1,5 +1,7 @@
 package com.starpiece.docunote.presentation.rendering.assembly
 
+import com.starpiece.docunote.presentation.rendering.fixtures.RecordingFormulaRenderer
+import com.starpiece.docunote.TestFormulaFonts
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.test.core.app.ApplicationProvider
@@ -62,7 +64,7 @@ class RenderStackAssemblerTest : BaseTest() {
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         fontResolver = spyk(FontResolver(context.assets))
-        assembler = RenderStackAssembler(fontResolver = fontResolver, logger = NoOpLogger)
+        assembler = RenderStackAssembler(fontResolver = fontResolver, logger = NoOpLogger, formulaFonts = TestFormulaFonts, formulaRenderer = RecordingFormulaRenderer())
     }
 
     @Test

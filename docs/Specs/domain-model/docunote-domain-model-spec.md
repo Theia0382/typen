@@ -341,13 +341,20 @@ class Paragraph(
 
 ### 3.8 Run [계약]
 
-단일 서식 (`TextFormat`) 으로 일관된 텍스트 조각.
+단일 서식 (`TextFormat`) 으로 일관된 텍스트 조각 — 또는 인라인 수식 하나.
 
 ```kotlin
 class Run(
     val id: RunId,
     val text: String,
-    val format: TextFormat
+    val format: TextFormat,
+    val formula: FormulaPiece?   // 수식 Run 이면 수식 조각, 텍스트 Run 이면 null
+)
+
+data class FormulaPiece(
+    val source: String,          // typst 수식 소스
+    val display: FormulaDisplay, // INLINE / BLOCK
+    val layout: FormulaLayout?   // 저장된 조판 결과 — 없으면 null
 )
 ```
 
@@ -356,12 +363,15 @@ class Run(
 | `id` | `RunId` | Run 식별자 (Document 안 유일 — I-D8) |
 | `text` | `String` | 텍스트 내용 (빈 문자열 허용 — 빈 문단의 문자 서식 carrier 로 쓰이며 `.dnote` 에 그대로 실린다. 문단당 최대 1개, 비어있지 않은 문단에서는 차기 삽입 시 정리된다) |
 | `format` | `TextFormat` | bold / italic / underline / strikethrough / color / fontFamily / fontSize 등. 승계 원천이 없는 낙하값의 SSoT 는 `TextFormat.DOCUMENT_DEFAULT` (12pt, [Overview §5.2](/Overview) 지정) 다 |
+| `formula` | `FormulaPiece?` | 인라인 수식의 조각 — 있으면 수식 Run 이고 `text` 는 개체 대체 문자(U+FFFC) 1 자다(I-R3). 생성자의 필수 인자라 Run 을 다시 만드는 모든 자리가 값을 정한다(텍스트 Run 만 만드는 테스트 전용 생성자는 main 에서 쓰면 컴파일 오류) |
 
 RunId 는 Document 차원에서 유일하므로 (I-D8) 어느 paragraph 의 어느 run 인지를 식별자만으로 결정할 수 있습니다 (ParagraphId 와 동일한 Document-level 유일성 패턴, I-D7 / I-D6 와 일관).
 
 carrier 용도(빈 문단의 문자 서식 운반체)와 그 승계·정리 규칙의 계약은 [editor Spec §20](/Specs/editor/docunote-editor-spec) 이 소유하며, 여기서는 `text` 필드가 그 용도를 수용한다는 사실만 명시한다.
 
-**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/model/Run.kt:Run`
+**수식 Run** — 인라인 수식은 문단 텍스트 안의 원자 1 자다([ADR-0281](/Decisions/ADR-0281-수식은텍스트흐름안의원자이고인라인은대체문자1자블록은수식하나의문단이며수식끼리독립이다)). 수식인지는 `formula` 필드만으로 정한다 — 텍스트 Run 의 `text` 에 U+FFFC 가 있어도 그 글자는 수식이 아니다. 수식 조각은 다른 수식 · 문서 설정을 참조하지 않는다. `layout` 은 수식 조판 결과의 정본이며 무효 판정 키(소스 digest · 표시 형식 · 글자 크기 · 폰트 digest)가 지금 수식 · 그 Run 의 글자 크기 · 폰트와 같을 때만 유효하다(`FormulaPiece.validLayout`, [수식 Spec](/Specs/formula/docunote-formula-spec) FML-INV13). Run 을 나누는 · 서식을 바꾸는 사본(`slice` · `withFormat`)은 수식 조각을 그대로 옮긴다. 결과가 없거나 무효인 수식을 문서 단위로 다시 조판하는 변환은 `FormulaLayoutFill` 이다(바뀐 수식이 없는 문단 · 페이지 · 문서는 같은 인스턴스, overlay 는 언제나 같은 인스턴스). `.dnote` wire 는 Run 의 선택 키 `formula` 다([dnote Format Spec](/Specs/dnote/dnote-format-spec) §6.5.2).
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/model/Run.kt:Run` · `app/src/main/java/com/starpiece/docunote/domain/document/model/FormulaPiece.kt:FormulaPiece` · `app/src/main/java/com/starpiece/docunote/domain/document/FormulaLayoutFill.kt:FormulaLayoutFill`
 
 ### 3.9 PageElement (sealed interface) [계약]
 
@@ -1107,6 +1117,7 @@ I-PA1 / I-PA3 은 코드 ID 문자열 없음 — `Paragraph` 의 `runs: List<Run
 |----|-----------|
 | **I-R1** | `text` 는 빈 문자열 가능 — 빈 문단의 문자 서식 carrier 로 쓰이며 `.dnote` 에 그대로 실린다(문단당 최대 1개). carrier 를 유지·시드·정리하는 절차 불변식은 [editor Spec I-EE1 (§20)](/Specs/editor/docunote-editor-spec) 이 소유한다 — 본 항은 값 허용 범위만 규정한다 |
 | **I-R2** | `format` 유효 |
+| **I-R3** | `formula` 가 있으면 `text` 는 정확히 U+FFFC 1 자다 — 위반은 생성 시점에 `DomainInvariantViolation`(불변식 ID `I-R3`)으로 거부한다(문서 열기에서는 로드 실패) |
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/model/Run.kt:Run`
 
@@ -1223,6 +1234,8 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 | [ADR-0259](/Decisions/ADR-0259-Run분할산식은공용함수하나가맡고서로게이트경계보정은호출자가경계정책인자로고른다) | Run 분할 산식은 공용 함수 하나가 맡고 서로게이트 경계 보정은 호출자가 경계 정책 인자로 고른다 | §10.1 의 Run 분할 행 — 산식이 모델 모듈(`domain/document`)에 있고 두 엔진이 경계 정책 인자만 달리해 부르는 근거 |
 | [ADR-0263](/Decisions/ADR-0263-PDF페이지박스는실효치수를정수반올림한pt다) | PDF 페이지 박스는 실효 치수를 정수 반올림한 pt 다 | §3.13.6 변환 함수 `CoordinateSystem.emuToPointRounded` — EMU → 정수 point 반올림 환산을 좌표계 환산 객체가 맡는 근거(박스 정책은 [Export Spec](/Specs/export/docunote-export-spec) INV-EX7) |
 | [ADR-0270](/Decisions/ADR-0270-삽입이미지의원본형식은PNGJPEGWebP로닫고바이트로판별하며그밖형식은다시부호화한다) | 삽입 이미지의 원본 형식은 PNG · JPEG · WebP 로 닫고 바이트로 판별하며 그 밖 형식은 다시 부호화한다 | §12 `BodyKeys.newMedia(format)` 가 형식(`MediaFormat`)을 받아 이름의 확장자를 정하는 근거, `ImageElement.mimeType` 의 새 이미지 값 집합 |
+| [ADR-0281](/Decisions/ADR-0281-수식은텍스트흐름안의원자이고인라인은대체문자1자블록은수식하나의문단이며수식끼리독립이다) | 수식은 텍스트 흐름 안의 원자이고 인라인은 대체 문자 1 자, 블록은 수식 하나의 문단이며 수식끼리 독립이다 | §3.8 수식 Run · §5.7 I-R3 |
+| [ADR-0286](/Decisions/ADR-0286-수식조각은Run의선택키로싣고형식을41로올린다) | 수식 조각은 Run 의 선택 키로 싣고 형식을 4.1 로 올린다 | §3.8 `formula` 필드(메모리 형상은 넷째 필드 — wire 의 선택 키와 이어 주는 것은 Run 직렬화기 한 곳) |
 
 ---
 
@@ -1240,6 +1253,8 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 | `Page` / `PermanentPage` / `EphemeralPage` | §3.2 / §3.3 / §3.4 | `app/src/main/java/com/starpiece/docunote/domain/document/model/Page.kt:Page` |
 | `TextFlow` / `FlowRange` | §3.5 / §3.6 | `app/src/main/java/com/starpiece/docunote/domain/document/model/TextFlow.kt:TextFlow` |
 | `Paragraph` / `Run` | §3.7 / §3.8 | `app/src/main/java/com/starpiece/docunote/domain/document/model/Paragraph.kt:Paragraph` |
+| `FormulaPiece` (`validLayout` · `withLayout`) · `Run.FORMULA_CHAR` · `Run.withFormula` | §3.8 · §5.7 I-R3 | `app/src/main/java/com/starpiece/docunote/domain/document/model/FormulaPiece.kt:FormulaPiece` · `app/src/main/java/com/starpiece/docunote/domain/document/model/Run.kt:FORMULA_CHAR` |
+| `FormulaLayoutFill` (`fillInvalid` · `retypeset` · `containsFormula` — 문서 단위 수식 결과 채움) | §3.8 | `app/src/main/java/com/starpiece/docunote/domain/document/FormulaLayoutFill.kt:FormulaLayoutFill` |
 | `PageElement` (+ `StrokeElement` / `ShapeElement` / `ImageElement`) | §3.9 | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:PageElement` |
 | `StrokeElement.create` → `NewStroke` · `StrokeElement.originOf` | §3.9.1 | `app/src/main/java/com/starpiece/docunote/domain/document/model/StrokeElement.kt:NewStroke` · `app/src/main/java/com/starpiece/docunote/domain/document/model/StrokeElement.kt:originOf` |
 | `BodyKey` / `StrokeBodyKey` / `MediaBodyKey` · `BodyKeys` · `BodyKeyInterner` (원본 키 발급) | §12.1 | `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyKey.kt:BodyKeys` · `app/src/main/java/com/starpiece/docunote/domain/document/body/BodyKey.kt:BodyKeyInterner` |
@@ -1271,6 +1286,7 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 | `RectEMU` / `ElementTransform` | Layout (코드 소재) — `RectEMU` 의 정의 정본은 본 문서 §3.13.1, `ElementTransform` 은 [Shape Spec](/Specs/shape/docunote-shape-spec) §2.6·§2.7 | `app/src/main/java/com/starpiece/docunote/domain/layout/model/RectEMU.kt:RectEMU` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/ElementTransform.kt:ElementTransform` |
 | `ElementPagePlacement` (배치 경계의 페이지 사각형 평행 이동 산식) | Layout ([LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §19) | `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:ElementPagePlacement` |
 | `LineInkExtent` (선 잉크 돌출량 산식) | Shape ([Shape Spec](/Specs/shape/docunote-shape-spec) §2.8) | `app/src/main/java/com/starpiece/docunote/domain/shape/model/LineInkExtent.kt:LineInkExtent` |
+| `FormulaDisplay` / `FormulaLayout` / `FormulaDigests` (수식 조각의 필드 · 유효 판정) · `FormulaTypesetter` / `FormulaFontIdentity` (결과 채움의 조판 포트 · 폰트 정체) | 수식 ([수식 Spec](/Specs/formula/docunote-formula-spec) §2.1) | `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaLayout.kt:FormulaLayout` · `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaTypesetter.kt:FormulaTypesetter` · `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaFontIdentity.kt:FormulaFontIdentity` |
 
 `RectPx` / `PointPx` (§3.13.4 / §3.13.5) 는 본 문서가 정의 정본이나 `domain/document` 코드가 import 하지 않으므로 Outbound 가 아니다. `TransformState` 도 import 0 건이며, 위치 합성 함수의 규정은 [Overview](/Overview) §5.2 · [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §8.5.1, `TransformState` 의 규정은 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §8.6·§20 소관이다.
 
@@ -1286,6 +1302,7 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 | flowRange | EphemeralPage 가 부모 PermanentPage 의 `flow.paragraphs` 안에서 가리키는 char-level 범위(§3.6) — 표시 경계의 정본이 아니라 cold·로드 경로에서 재-layout 으로 대체되는 파생 힌트다 ([ADR-0038](/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅)) | `app/src/main/java/com/starpiece/docunote/domain/document/model/FlowRange.kt:FlowRange` |
 | 실효 치수 (effective page size) | `PageSettings.pageSize` 가 보유하는 페이지의 실제 너비·높이(§3.10) — 가로 page 는 `widthEmu > heightEmu` 로 저장되며 방향을 담는 별도 필드가 없다. 방향은 `PageSize.isWide` 파생이고 정사각은 wide 가 아니다 | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt:PageSize` |
 | carrier Run | 빈 문단의 문자 서식을 운반하는 빈 `text` Run(§3.8 · §5.7 I-R1) — 문단당 최대 1개, 시드·정리 절차는 [editor Spec §20](/Specs/editor/docunote-editor-spec) 소유 | `app/src/main/java/com/starpiece/docunote/domain/document/model/Run.kt:Run` |
+| 수식 Run | `formula` 가 있는 Run — `text` 는 U+FFFC 1 자, 문단 텍스트 안 원자 하나(§3.8 · I-R3). 수식인지는 `formula` 필드만으로 정한다 | `app/src/main/java/com/starpiece/docunote/domain/document/model/Run.kt:Run` |
 | invariant ID 체계 | `I-{접두}{번호}` 형식의 모델 불변식 식별자(§5) — 접두는 소속 클래스를 가리키며(`I-D` Document / `I-P` Page 공통 / `I-PP` PermanentPage / `I-EP` EphemeralPage / `I-TF` TextFlow / `I-PA` Paragraph / `I-R` Run / `I-PE` PageElement / `I-FP` Promotion / `I-BK` 원본 키 / `I-SP` 획 점 / `I-LOD` LOD), 문서 이력 전체에서 전역 유일하다(§0) | `app/src/main/java/com/starpiece/docunote/domain/document/exception/DomainInvariantViolation.kt:DomainInvariantViolation` |
 | 겹침 층 (stacking tier) | overlay element 의 합성 1차 키가 되는 두 층(§3.9) — 도형·이미지 층(`zOrder` 0)이 아래, 손글씨 층(`zOrder` 1)이 위다. 층은 element 종류가 정하고, 같은 층 안의 앞뒤는 `overlays` 리스트 순서가 정한다. 이 두 키로 정렬한 아래 → 위 순서를 **합성 순서**라 하며(`inCompositionOrder`), 텍스트는 overlay 블록 아래에 그려지므로 페이지 전체 겹침은 텍스트 < 도형·이미지 < 손글씨다 | `app/src/main/java/com/starpiece/docunote/domain/document/model/StackingTier.kt:StackingTier` |
 | 잉크 경계 (ink bounds) | 표시 rect 를 도형 외곽선 · 이미지 테두리의 선 잉크가 그 밖으로 나가는 축 방향 최대 돌출량(보수적 상한)만큼 사방으로 넓힌 사각형(Page-local EMU, §3.9) — 도형·이미지를 페이지 안에 두는 배치 판정의 입력이다(I-P6). 손글씨는 `bounds` 그대로 | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:inkBoundsEmu` |

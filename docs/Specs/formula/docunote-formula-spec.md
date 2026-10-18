@@ -7,8 +7,8 @@
 | Date | 2026-10-18 |
 | Status | Draft |
 | Scope | 수식 — typst 수식 소스 하나를 엔진과 무관한 조판 결과로 바꾸는 조판 포트와 그 결과 모델, 내장 typst 엔진(Rust 네이티브 라이브러리)을 감싼 어댑터(감싸기 형상 · 샌드박스 · 작업자 · 시간 제한 · 실패 종류), 조판 결과를 Canvas 에 그리는 수식 렌더러, 엔진 판 · 수식 폰트 고정과 엔진 고지 생성 |
-| Bounded Context | 수식 (`domain/formula` · `presentation/formula` · Rust 크레이트 `app/src/main/rust/docunote-formula`) — 문서 모델 · 레이아웃 · 렌더 스택에는 아직 결선되지 않았다(§1.2) |
-| Related | [Renderer Spec](/Specs/renderer/docunote-renderer-spec), [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec), [Foundation Spec](/Specs/foundation/docunote-foundation-spec), [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) |
+| Bounded Context | 수식 (`domain/formula` · `presentation/formula` · `application/formula` · Rust 크레이트 `app/src/main/rust/docunote-formula`) — 인라인 수식으로 문서 모델 · 레이아웃 · 렌더 스택 · 편집 엔진 · 편집 화면 열기에 결선되어 있다(§1.2) |
+| Related | [Renderer Spec](/Specs/renderer/docunote-renderer-spec), [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec), [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec), [Editor Spec](/Specs/editor/docunote-editor-spec), [dnote Format Spec](/Specs/dnote/dnote-format-spec), [Foundation Spec](/Specs/foundation/docunote-foundation-spec), [UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) |
 
 ---
 
@@ -43,7 +43,18 @@ typst 수식 문법으로 쓴 수식 하나를 조판해 그림과 크기를 얻
 
 **본 문서가 소유하는 것**: 조판 포트 · 결과 모델의 계약(§2 · §3), 엔진 내장 · 감싸기 · 샌드박스 · 실패(§3 · §4), 작업자 수명과 시간 제한(§5), 레코드 형식의 위치(§6), 수식 렌더러의 그리기 규칙(§7), 엔진 판 · 수식 폰트 고정과 엔진 고지 생성(§8).
 
-**아직 결선되지 않은 것**: 문서 모델(수식이 문단 텍스트 안에 실리는 자리) · 레이아웃(수식 측정 · 줄 높이) · 렌더 스택(텍스트 렌더러가 수식 자리를 수식 렌더러에 넘김) · `.dnote` 저장 · DI 등록은 이 모듈에 아직 없다 — 조판 포트 · 렌더러의 운영 소비자는 없고, 소비자는 단위 테스트 · 실기기 계측 하니스뿐이다. 결선이 생기면 그 계약은 해당 모듈 문서가 소유한다.
+**결선 현황**: 인라인 수식이 결선되어 있다 — 결선의 계약은 각 소비 모듈 문서가 소유한다.
+
+| 결선 | 소유 문서 |
+|---|---|
+| 문서 모델 — 인라인 수식은 문단 텍스트의 개체 대체 문자(U+FFFC) 1 자이고, 그 Run 이 수식 조각(소스 · 표시 형식 · 저장된 조판 결과)을 싣는다 | [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.8 |
+| `.dnote` 저장 — Run 의 선택 키 `formula`(형식 4.1) | [dnote Format Spec](/Specs/dnote/dnote-format-spec) §6.5.2 |
+| 레이아웃 — 수식 측정(유효 결과 또는 결정적 자리 표지) · 수식 segment · 줄 높이 · hit | [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) |
+| 렌더 스택 — 텍스트 렌더러가 수식 segment 를 수식 렌더러 · 자리 표지로 그림 | [Renderer Spec](/Specs/renderer/docunote-renderer-spec) |
+| 편집 엔진 — 수식 넣기 · 바꾸기 명령, 글자 크기 서식의 명령 안 재조판(FML-INV16 예외) | [Editor Spec](/Specs/editor/docunote-editor-spec) |
+| 편집 화면 열기 · 복구 읽기 — 결과가 없거나 무효인 수식 채움 · 엔진 선적재(`application/formula`) | 본 문서 §2.1 · FML-INV16 |
+
+블록 수식(수식 하나의 문단) · 수식 넣기 · 고치기 UI(편집 패널) · 수식 복사 표현은 없다.
 
 **다음은 소유 문서로 위임한다.**
 
@@ -91,14 +102,16 @@ sequenceDiagram
 
 | API | 계약 요약 | 코드 대응 |
 |---|---|---|
-| 조판 포트 `typeset(요청) → 결과` | 동기. 실패는 예외가 아니라 결과의 실패 종류로. 기다리는 중 인터럽트는 예외로 다시 던진다. 레이아웃 · 편집 명령 안에서는 부르지 않는다(FML-INV15) | `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaTypesetter.kt:FormulaTypesetter` |
+| 조판 포트 `typeset(요청) → 결과` | 동기. 실패는 예외가 아니라 결과의 실패 종류로. 기다리는 중 인터럽트는 예외로 다시 던진다. 부르는 자리는 FML-INV16. 운영 소비자: 편집 엔진(글자 크기 서식) · 편집 화면 열기 채움. DI 는 typst 어댑터를 앱 수명 single 로 등록한다 | `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaTypesetter.kt:FormulaTypesetter` · `app/src/main/java/com/starpiece/docunote/di/PresentationModule.kt:presentationModule` |
 | 조판 요청 (소스 · 표시 형식 · 반 포인트 크기) | 크기는 문자 서식과 같은 반 포인트 단위(22 = 11pt), 양수 | `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaTypesetter.kt:FormulaRequest` |
 | 표시 형식 (인라인 / 블록) | 블록은 display 형식 — 큰 연산자 · 극한 · 분수 크기가 인라인과 다르다 | `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaTypesetter.kt:FormulaDisplay` |
 | 조판 결과 · 실패 종류 · 진단 | §3 FML-INV2 · FML-INV7 | `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaTypesetResult.kt:FormulaTypesetResult` · `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaTypesetResult.kt:FormulaFailureKind` · `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaTypesetResult.kt:FormulaDiagnostic` |
 | 조판 결과 모델 (크기 · 항목 · 무효 판정 키) | §3 FML-INV2 · FML-INV13 | `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaLayout.kt:FormulaLayout` · `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaLayout.kt:FormulaItem` · `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaLayout.kt:FormulaLayoutKey` |
 | typst 엔진 어댑터 (앱 구성: 폰트 원천 · 로거) | 포트의 유일한 구현 | `app/src/main/java/com/starpiece/docunote/presentation/formula/TypstFormulaTypesetter.kt:TypstFormulaTypesetter` |
-| 수식 World 폰트 원천 (자산 · 바이트 · digest) | 경로는 `FontResolver` 상수 둘뿐 | `app/src/main/java/com/starpiece/docunote/presentation/formula/FormulaFontSource.kt:FormulaFontSource` · `app/src/main/java/com/starpiece/docunote/presentation/formula/FormulaFontSource.kt:FormulaFontAssets` |
-| 수식 렌더러 `render(Canvas, 결과, 원점 x, baseline y, 글자 색, 매체 문맥)` | 원점은 그 Canvas 좌표(매체 px). 상태 없음 · 조판 안 함 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/FormulaRenderer.kt:FormulaRenderer` · `app/src/main/java/com/starpiece/docunote/presentation/formula/rendering/FormulaRendererImpl.kt:FormulaRendererImpl` |
+| 수식 World 폰트 원천 (자산 · 바이트 · digest) | 경로는 `FontResolver` 상수 둘뿐. 폰트 정체(digest 만)는 domain 포트로 따로 두어 레이아웃의 유효 판정이 같은 인스턴스를 받는다 | `app/src/main/java/com/starpiece/docunote/presentation/formula/FormulaFontSource.kt:FormulaFontSource` · `app/src/main/java/com/starpiece/docunote/presentation/formula/FormulaFontSource.kt:FormulaFontAssets` · `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaFontIdentity.kt:FormulaFontIdentity` |
+| 무효 판정 키의 digest 산식 (소스 · 바이트 SHA-256 소문자 16 진) | 어댑터 · 수식 조각의 유효 판정이 같은 한 곳을 쓴다 | `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaDigests.kt:FormulaDigests` |
+| 편집 화면 열기 채움 `fill(문서)` · 엔진 선적재 `warmUp(문서)` | 작업 스레드에서만. `fill` 은 결과가 없거나 무효인 수식만 조판해 채운 문서(없으면 같은 인스턴스, 수식 하나마다 호출 코루틴 취소 확인), 채운 결과는 다음 편집 저장에 실린다. `warmUp` 은 수식이 든 문서에서 작은 요청 하나로 엔진 적재 · World 생성을 끝낸다 | `app/src/main/java/com/starpiece/docunote/application/formula/FormulaOpenFill.kt:FormulaOpenFill` · `app/src/main/java/com/starpiece/docunote/domain/document/FormulaLayoutFill.kt:FormulaLayoutFill` |
+| 수식 렌더러 `render(Canvas, 결과, 원점 x, baseline y, 글자 색, 매체 문맥)` | 원점은 그 Canvas 좌표(매체 px). 상태 없음 · 조판 안 함. 운영 소비자: 텍스트 렌더러(렌더 스택 조립기가 넘김, DI single) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/FormulaRenderer.kt:FormulaRenderer` · `app/src/main/java/com/starpiece/docunote/presentation/formula/rendering/FormulaRendererImpl.kt:FormulaRendererImpl` |
 | 글리프 폰트 대응 | 결과의 폰트 순번 → 같은 자산의 `android.graphics.fonts.Font` | `app/src/main/java/com/starpiece/docunote/presentation/formula/rendering/FormulaGlyphFonts.kt:FormulaGlyphFonts` |
 
 ### 2.2 Outbound — 의존하는 타 모듈 API [계약]
@@ -134,9 +147,10 @@ sequenceDiagram
 | FML-INV10 | **엔진 판 고정** — typst 는 정확 판 0.15.1(`Cargo.toml` 정확 지정 · `Cargo.lock` 의 typst 패키지 전부 · 엔진 판 문면 `"typst 0.15.1"`)이고, Rust 툴체인은 1.99.1 로 고정한다. 판을 올리는 것은 그 자체로 결정이다 | `app/src/main/rust/docunote-formula/Cargo.toml` · `app/src/main/rust/docunote-formula/src/lib.rs` · `app/src/main/rust/docunote-formula/rust-toolchain.toml` |
 | FML-INV11 | **결정론 범위** — 같은 요청 · 같은 엔진 판 · 같은 폰트 바이트면 같은 결과다(같은 World · 새 World 모두). 호스트(x86_64)와 기기(arm64)의 결과가 같다는 것은 관측 사실(소수 4 자리 pt 요약)일 뿐 보장이 아니다 — 테스트 오라클은 호스트 결과를 기기 결과와 비교하지 않는다 | `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaTypesetter.kt:FormulaTypesetter` |
 | FML-INV12 | **폰트 한 원천** — 엔진 World 에 등록하는 폰트 바이트(수식 폰트 New Computer Modern Math Book · 본문 Noto Sans KR Regular)와 렌더러의 글리프 폰트는 같은 자산 파일에서 온다(같은 바이트여야 글리프 ID 가 맞다). 경로는 `FontResolver` 상수 둘뿐이다. 수식 폰트 바이트는 typst-assets 0.15.1 의 파일 그대로다 | `app/src/main/java/com/starpiece/docunote/presentation/layout/FontResolver.kt:ASSET_FORMULA_MATH` · `app/src/main/java/com/starpiece/docunote/presentation/formula/rendering/FormulaGlyphFonts.kt:FormulaGlyphFonts` |
-| FML-INV13 | **무효 판정 키** — 소스 UTF-8 의 SHA-256 · 표시 형식 · 반 포인트 크기 · 폰트 digest(등록한 두 폰트 바이트를 등록 순서대로 이은 것의 SHA-256) · 엔진 판(기록용 — 엔진 판이 달라도 키로 결과를 버리지 않는다) | `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaLayout.kt:FormulaLayoutKey` · `app/src/main/java/com/starpiece/docunote/presentation/formula/FormulaFontSource.kt:FormulaFontSource` |
+| FML-INV13 | **무효 판정 키** — 소스 UTF-8 의 SHA-256 · 표시 형식 · 반 포인트 크기 · 폰트 digest(등록한 두 폰트 바이트를 등록 순서대로 이은 것의 SHA-256) · 엔진 판(기록용 — 엔진 판이 달라도 키로 결과를 버리지 않는다). 저장된 결과는 엔진 판을 뺀 넷이 지금 수식 · 글자 크기 · 폰트와 같을 때만 유효하다 | `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaLayout.kt:FormulaLayoutKey` · `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaDigests.kt:FormulaDigests` · `app/src/main/java/com/starpiece/docunote/domain/document/model/FormulaPiece.kt:validLayout` |
 | FML-INV14 | **렌더러 그리기** — §7 | `app/src/main/java/com/starpiece/docunote/presentation/formula/rendering/FormulaRendererImpl.kt:FormulaRendererImpl` |
-| FML-INV15 | **포트 호출 자리** — 레이아웃 · 편집 명령 안에서 조판 포트를 부르지 않는다. 조판은 그 밖(편집 패널의 미리보기 단계 · 문서 로드 조판 등)에서 끝내고 레이아웃은 결과만 읽는다 | `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaTypesetter.kt:FormulaTypesetter` |
+| FML-INV15 | (폐기 — 글자 크기 서식의 예외를 담아 FML-INV16 이 대체) | `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaTypesetter.kt:FormulaTypesetter` |
+| FML-INV16 | **포트 호출 자리** — 레이아웃은 조판 포트를 부르지 않고 저장된 결과(유효할 때) 또는 결정적 자리 표지의 크기만 읽는다. 편집 명령도 부르지 않는다 — 예외는 글자 크기를 바꾸는 서식 명령 하나로, 크기가 바뀐 수식만 그 명령 안에서 동기로 다시 조판한다(조판이 글자 크기에 정확히 비례함이 확인되지 않았다). 그 밖의 조판은 명령 · 레이아웃 밖(편집 화면 열기 · 복구 읽기의 채움 — 작업 스레드)에서 끝낸다 | `app/src/main/java/com/starpiece/docunote/domain/editor/engine/Formatting.kt:retypesetResizedFormulas` · `app/src/main/java/com/starpiece/docunote/application/formula/FormulaOpenFill.kt:FormulaOpenFill` |
 
 ---
 
@@ -216,7 +230,7 @@ JNI 진입점은 넷이다 — World 생성(폰트 바이트 둘 → 핸들, 실
 - 글리프 묶음: `drawGlyphs` 한 번. 글자 크기 · 위치는 EMU → px, 색은 칠(FML-INV5), 텍스트 플래그는 본문 래스터와 같은 래스터 역할 값(글리프 위치를 정수 px 로 스냅하지 않는다).
 - 도형: 도형 원점으로 옮긴 뒤 선 · 곡선은 경로로(두께 · 선 끝 · 연결 · miter · 점선), 채운 사각형은 사각형으로 그린다. 선 끝 · 연결 대응은 도형 · 이미지 테두리와 같은 한 곳(§2.2). 점선 간격은 EMU → px 이고 개수가 홀수면 목록을 두 번 이어 짝수로 만든다(SVG · PDF 와 같은 규칙).
 - 그룹: 변환을 이어 붙이고(선형 부분은 그대로, 평행 이동만 EMU → px), clip 이 있으면 그 경로로 자른 뒤 자식을 그린다.
-- 렌더러는 상태가 없다 — 화면 · PDF · 썸네일이 같은 구현을 쓰고 매체 차이는 dpi 하나다. 렌더 호출마다 `Paint` 하나 · 글리프 위치 배열 · 경로 · 점선 효과를 새로 만든다(호출당 할당 — 렌더 스택 미결선이라 프레임 경로 비용은 아직 없다).
+- 렌더러는 상태가 없다 — 화면 · PDF · 썸네일이 같은 구현을 쓰고 매체 차이는 dpi 하나다. 렌더 호출마다 `Paint` 하나 · 글리프 위치 배열 · 경로 · 점선 효과를 새로 만든다(호출당 할당 — 텍스트 렌더러가 수식 segment 마다 부르므로 수식이 많은 문서에서는 프레임 경로 할당이 수식 수에 비례한다).
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/formula/rendering/FormulaRendererImpl.kt:FormulaRendererImpl` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/LinePaintConfigurator.kt:paintCap`
 
@@ -276,12 +290,14 @@ JNI 진입점은 넷이다 — World 생성(폰트 바이트 둘 → 핸들, 실
 | ADR | 제목 | 본 문서와의 관계 |
 |---|---|---|
 | [ADR-0279](/Decisions/ADR-0279-수식은고정버전typst공식엔진을네이티브로내장해조판하고Frame을앱렌더러가그린다) | 수식은 고정 버전 typst 공식 엔진을 네이티브로 내장해 조판하고 Frame 을 앱 렌더러가 그린다 | §1 · §3 FML-INV9 · FML-INV10 · FML-INV12 · §4 · §7 · §8 |
-| [ADR-0280](/Decisions/ADR-0280-수식의조판결과는문서에저장되는그림의정본이고고칠때만다시조판한다) | 수식의 조판 결과는 문서에 저장되는 그림의 정본이고 고칠 때만 다시 조판한다 | §3 FML-INV13(무효 판정 키 — 저장은 아직 결선 전) |
-| [ADR-0281](/Decisions/ADR-0281-수식은텍스트흐름안의원자이고인라인은대체문자1자블록은수식하나의문단이며수식끼리독립이다) | 수식은 텍스트 흐름 안의 원자다 | §2.1 표시 형식(문서 모델 결선 전) |
-| [ADR-0282](/Decisions/ADR-0282-수식은편집패널에서넣고고치며조판은패널미리보기단계에서끝내레이아웃과편집명령이엔진을기다리지않는다) | 조판은 패널 미리보기 단계에서 끝내 레이아웃과 편집 명령이 엔진을 기다리지 않는다 | §3 FML-INV15 |
-| [ADR-0283](/Decisions/ADR-0283-수식이섞인선택의복사는한클립에앱전용표현과평문typst소스를함께싣는다) | 수식이 섞인 선택의 복사는 한 클립에 앱 전용 표현과 평문 typst 소스를 함께 싣는다 | (이 모듈에 아직 결선 없음) |
+| [ADR-0280](/Decisions/ADR-0280-수식의조판결과는문서에저장되는그림의정본이고고칠때만다시조판한다) | 수식의 조판 결과는 문서에 저장되는 그림의 정본이고 고칠 때만 다시 조판한다 | §3 FML-INV13 · FML-INV16 (결과 없는 수식을 채우는 자리는 ADR-0287 이 부분 대체) |
+| [ADR-0281](/Decisions/ADR-0281-수식은텍스트흐름안의원자이고인라인은대체문자1자블록은수식하나의문단이며수식끼리독립이다) | 수식은 텍스트 흐름 안의 원자다 | §1.2 결선 현황(인라인 — 문서 모델 · 레이아웃 · 렌더 · 편집) · §2.1 표시 형식 |
+| [ADR-0282](/Decisions/ADR-0282-수식은편집패널에서넣고고치며조판은패널미리보기단계에서끝내레이아웃과편집명령이엔진을기다리지않는다) | 조판은 패널 미리보기 단계에서 끝내 레이아웃과 편집 명령이 엔진을 기다리지 않는다 | §3 FML-INV16 |
+| [ADR-0283](/Decisions/ADR-0283-수식이섞인선택의복사는한클립에앱전용표현과평문typst소스를함께싣는다) | 수식이 섞인 선택의 복사는 한 클립에 앱 전용 표현과 평문 typst 소스를 함께 싣는다 | (결선 없음 — 수식 복사 표현이 없다) |
 | [ADR-0284](/Decisions/ADR-0284-수식소스가정한색은그색으로그리고색을정하지않은부분만글자색을따른다) | 수식 소스가 정한 색은 그 색으로 그리고 색을 정하지 않은 부분만 글자 색을 따른다 | §3 FML-INV5 · FML-INV6 · §7.1 |
 | [ADR-0285](/Decisions/ADR-0285-수식조판의시간제한은기다림을끊고계산중인작업자를버려교체하며버린작업자는하나까지둔다) | 수식 조판의 시간 제한은 기다림을 끊고 계산 중인 작업자를 버려 교체하며 버린 작업자는 하나까지 둔다 | §3 FML-INV8 · §5 |
+| [ADR-0286](/Decisions/ADR-0286-수식조각은Run의선택키로싣고형식을41로올린다) | 수식 조각은 Run 의 선택 키로 싣고 형식을 4.1 로 올린다 | §1.2 결선 현황(`.dnote` 저장) |
+| [ADR-0287](/Decisions/ADR-0287-결과가없거나무효인수식은편집화면열기에서만채우고다음편집저장에싣는다) | 결과가 없거나 무효인 수식은 편집 화면 열기에서만 채우고 다음 편집 저장에 싣는다 | §2.1 열기 채움 · §3 FML-INV16 |
 
 ---
 
@@ -294,6 +310,10 @@ JNI 진입점은 넷이다 — World 생성(폰트 바이트 둘 → 핸들, 실
 | 조판 결과 모델 · 무효 판정 키 | `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaLayout.kt` |
 | typst 엔진 어댑터 · 작업자 | `app/src/main/java/com/starpiece/docunote/presentation/formula/TypstFormulaTypesetter.kt` |
 | 수식 World 폰트 원천 · digest | `app/src/main/java/com/starpiece/docunote/presentation/formula/FormulaFontSource.kt` |
+| 폰트 정체 포트 · digest 산식 | `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaFontIdentity.kt` · `app/src/main/java/com/starpiece/docunote/domain/formula/FormulaDigests.kt` |
+| 엔진 없는 조판기(편집 엔진 생성자 기본값) | `app/src/main/java/com/starpiece/docunote/domain/formula/UnavailableFormulaTypesetter.kt` |
+| 문서 단위 결과 채움 · 재조판 | `app/src/main/java/com/starpiece/docunote/domain/document/FormulaLayoutFill.kt` |
+| 편집 화면 열기 채움 · 엔진 선적재 | `app/src/main/java/com/starpiece/docunote/application/formula/FormulaOpenFill.kt` |
 | JNI 선언 · 적재 | `app/src/main/java/com/starpiece/docunote/presentation/formula/engine/TypstNative.kt` |
 | 엔진 seam | `app/src/main/java/com/starpiece/docunote/presentation/formula/engine/FormulaEngineBinding.kt` |
 | 레코드 해독 | `app/src/main/java/com/starpiece/docunote/presentation/formula/engine/FormulaRecordDecoder.kt` |

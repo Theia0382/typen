@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.rendering
 
+import com.starpiece.docunote.presentation.rendering.fixtures.RecordingFormulaRenderer
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -46,7 +47,7 @@ class TextRendererImplRasterPoolDpiTest : BaseTest() {
 
     @Test
     fun `glyph size follows the media context dpi of each render`() {
-        val renderer = TextRendererImpl { dpi -> PaintPool.raster(dpi, fontResolver) }
+        val renderer = TextRendererImpl(rasterPoolFor = { dpi -> PaintPool.raster(dpi, fontResolver) }, formulaRenderer = RecordingFormulaRenderer())
 
         val sizes = listOf(160f, 320f, 160f).map { dpi -> renderedTextSize(renderer, dpi) }
 

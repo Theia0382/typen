@@ -4,8 +4,10 @@ import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.domain.document.OverlayReorder
 import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.FormulaPiece
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.CursorTarget
 import com.starpiece.docunote.domain.editor.DeletePageFailureException
@@ -21,6 +23,7 @@ import com.starpiece.docunote.domain.editor.SelectionEdge
 import com.starpiece.docunote.domain.editor.TextFormatPatch
 import com.starpiece.docunote.domain.editor.TextSelectionUnit
 import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
+import com.starpiece.docunote.domain.formula.FormulaDisplay
 import com.starpiece.docunote.domain.layout.exception.PromotionFailureException
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import org.junit.Test
@@ -36,7 +39,7 @@ import org.junit.Test
  */
 class CommandTraitsTest {
 
-    private enum class Plan { NONE, INSERT, PARAGRAPH_BREAK, DELETE_ONLY }
+    private enum class Plan { NONE, INSERT, INSERT_FORMULA, PARAGRAPH_BREAK, DELETE_ONLY }
 
     private data class Row(val command: EditorCommand, val plan: Plan, val recordsUndo: Boolean, val bufferable: Boolean)
 
@@ -46,8 +49,17 @@ class CommandTraitsTest {
     private val snapshotBuilder = EditorEngineFixtures.singleParagraphDocument("A")
     private val snapshotCursor = EditorEngineFixtures.cursorAt(snapshotBuilder, 0, 0)
 
+    private val inlinePiece = FormulaPiece("x", FormulaDisplay.INLINE, null)
+
     private val rows = listOf(
         Row(EditorCommand.InsertText("a"), Plan.INSERT, recordsUndo = true, bufferable = true),
+        Row(EditorCommand.InsertFormula(inlinePiece, TextFormat()), Plan.INSERT_FORMULA, recordsUndo = true, bufferable = false),
+        Row(
+            EditorCommand.ReplaceFormula(ParagraphId("p"), 0, inlinePiece),
+            Plan.NONE,
+            recordsUndo = true,
+            bufferable = false
+        ),
         Row(EditorCommand.DeleteBackward, Plan.DELETE_ONLY, recordsUndo = true, bufferable = true),
         Row(EditorCommand.DeleteForward, Plan.DELETE_ONLY, recordsUndo = true, bufferable = true),
         Row(EditorCommand.ReplaceTextBeforeCursor(1, "b", null), Plan.NONE, recordsUndo = true, bufferable = true),
@@ -116,14 +128,30 @@ class CommandTraitsTest {
     private fun planOf(plan: SelectionReplacementPlan?): Plan = when (plan) {
         null -> Plan.NONE
         is SelectionReplacementPlan.Insert -> Plan.INSERT
+        is SelectionReplacementPlan.InsertFormula -> Plan.INSERT_FORMULA
         SelectionReplacementPlan.ParagraphBreak -> Plan.PARAGRAPH_BREAK
         SelectionReplacementPlan.DeleteOnly -> Plan.DELETE_ONLY
     }
 
     @Test
-    fun `the table covers all 27 command kinds once`() {
-        assertThat(rows).hasSize(27)
-        assertThat(rows.map { it.command::class }.toSet()).hasSize(27)
+    fun `the table covers all 29 command kinds once`() {
+        assertThat(rows).hasSize(29)
+        assertThat(rows.map { it.command::class }.toSet()).hasSize(29)
+    }
+
+    @Test
+    fun `a block formula insert is not a selection replacement`() {
+        val block = FormulaPiece("x", FormulaDisplay.BLOCK, null)
+
+        assertThat(EditorCommand.InsertFormula(block, TextFormat()).traits().replacement).isNull()
+    }
+
+    @Test
+    fun `an InsertFormula plan carries the piece and the formula run format`() {
+        val format = TextFormat(fontSize = 30)
+
+        assertThat(EditorCommand.InsertFormula(inlinePiece, format).traits().replacement)
+            .isEqualTo(SelectionReplacementPlan.InsertFormula(inlinePiece, format))
     }
 
     @Test
@@ -153,6 +181,7 @@ class CommandTraitsTest {
         assertThat(SelectionReplacementPlan.Insert("a", null).chainsAfterReplacement).isTrue()
         assertThat(SelectionReplacementPlan.ParagraphBreak.chainsAfterReplacement).isTrue()
         assertThat(SelectionReplacementPlan.DeleteOnly.chainsAfterReplacement).isFalse()
+        assertThat(SelectionReplacementPlan.InsertFormula(inlinePiece, TextFormat()).chainsAfterReplacement).isFalse()
     }
 
     @Test

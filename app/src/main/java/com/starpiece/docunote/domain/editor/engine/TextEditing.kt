@@ -4,6 +4,7 @@ import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.document.findOwningPermanentPage
 import com.starpiece.docunote.domain.document.findRunAtOffset
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.FormulaPiece
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.document.model.Run
@@ -14,8 +15,11 @@ import com.starpiece.docunote.domain.editor.BackspaceImpact
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.EditorResult
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
+import com.starpiece.docunote.domain.editor.INSERT_FORMULA_BLOCK_REASON
 import com.starpiece.docunote.domain.editor.INSERT_TEXT_EMPTY_REASON
+import com.starpiece.docunote.domain.editor.REPLACE_FORMULA_NOT_FORMULA_REASON
 import com.starpiece.docunote.domain.editor.Selection
+import com.starpiece.docunote.domain.formula.FormulaDisplay
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.model.CursorAffinity
 
@@ -121,6 +125,97 @@ internal class TextEditing(
             document = reflowedDocument,
             cursor = newCursor,
             selection = Selection.collapsed(newCursor),
+            outcome = ExecutionOutcome.Success
+        )
+    }
+
+    /**
+     * cursor 위치에 인라인 수식 Run 하나를 넣는다 — [EditorCommand.InsertFormula].
+     *
+     * [piece] 는 조판이 끝난 조각이고 엔진을 부르지 않는다(ADR-0282). 블록 표시 형식은 받지 않는다(NoOp — 문서 · 커서 ·
+     * 선택 무변경). 넣은 뒤 [insertText] 와 같은 reflow 경로를 타고, 커서는 수식 뒤 · Upstream 이다.
+     *
+     * @param format 넣을 수식 Run 의 서식
+     * @param selection NoOp 결과에 그대로 싣는 선택 — 선택 대체 뒤에는 접합점의 collapsed 선택
+     */
+    fun insertFormula(
+        document: Document,
+        cursor: Cursor,
+        piece: FormulaPiece,
+        format: TextFormat,
+        selection: Selection = Selection.collapsed(cursor)
+    ): EditorResult {
+        if (piece.display != FormulaDisplay.INLINE) {
+            return noOpResult(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                reason = INSERT_FORMULA_BLOCK_REASON
+            )
+        }
+        val ownerLookup = document.findOwningPermanentPage(cursor.paragraphId)
+            ?: return degradeCursorUnresolvable(
+                logger = logger,
+                document = document,
+                cursor = cursor,
+                selection = Selection.collapsed(cursor),
+                unresolvedParagraphId = cursor.paragraphId,
+                commandName = "InsertFormula"
+            )
+        val ownerPermanentPage = ownerLookup.first
+        val paragraphIndex = ownerLookup.second
+        val formulaRun = Run(id = RunId.generate(), text = Run.FORMULA_CHAR.toString(), format = format, formula = piece)
+        val updatedParagraph = ParagraphRunEdits.insertFormula(
+            ownerPermanentPage.flow.paragraphs[paragraphIndex], cursor.charOffset, formulaRun
+        )
+        val updatedPermanentPage = ownerPermanentPage.replacingParagraph(paragraphIndex, updatedParagraph)
+        val updatedDocument = document.replacingPage(ownerPermanentPage.id, updatedPermanentPage)
+
+        val reflowedDocument = layoutEngine().applyTextFlowChange(
+            document = updatedDocument,
+            changedPermanentPageIds = setOf(ownerPermanentPage.id),
+            invalidatedParagraphIds = setOf(cursor.paragraphId)
+        )
+        val newCursor = cursor.copy(charOffset = cursor.charOffset + 1, affinity = CursorAffinity.Upstream)
+        return EditorResult(
+            document = reflowedDocument,
+            cursor = newCursor,
+            selection = Selection.collapsed(newCursor),
+            outcome = ExecutionOutcome.Success
+        )
+    }
+
+    /**
+     * [paragraphId] 의 [charOffset] 자리 수식 Run 의 수식 조각을 [piece] 로 바꾼다 — [EditorCommand.ReplaceFormula].
+     *
+     * 커서 · 선택은 그대로다. 그 자리가 수식 Run 이 아니거나 [piece] 가 블록 표시 형식이면 NoOp(문서 무변경).
+     */
+    fun replaceFormula(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection,
+        paragraphId: ParagraphId,
+        charOffset: Int,
+        piece: FormulaPiece
+    ): EditorResult {
+        val (ownerPermanentPage, paragraphIndex) = document.findOwningPermanentPage(paragraphId)
+            ?: return noOpResult(document, cursor, selection, REPLACE_FORMULA_NOT_FORMULA_REASON)
+        val updatedParagraph = if (piece.display == FormulaDisplay.INLINE) {
+            ParagraphRunEdits.replaceFormula(ownerPermanentPage.flow.paragraphs[paragraphIndex], charOffset, piece)
+        } else {
+            null
+        } ?: return noOpResult(document, cursor, selection, REPLACE_FORMULA_NOT_FORMULA_REASON)
+        val updatedPermanentPage = ownerPermanentPage.replacingParagraph(paragraphIndex, updatedParagraph)
+        val updatedDocument = document.replacingPage(ownerPermanentPage.id, updatedPermanentPage)
+        val reflowedDocument = layoutEngine().applyTextFlowChange(
+            document = updatedDocument,
+            changedPermanentPageIds = setOf(ownerPermanentPage.id),
+            invalidatedParagraphIds = setOf(paragraphId)
+        )
+        return EditorResult(
+            document = reflowedDocument,
+            cursor = cursor,
+            selection = selection,
             outcome = ExecutionOutcome.Success
         )
     }
@@ -569,7 +664,7 @@ internal class TextEditing(
             Paragraph(
                 id = splitLeftPart.id,
                 format = splitLeftPart.format,
-                runs = listOf(Run(id = RunId.generate(), text = "", format = inheritedFormat))
+                runs = listOf(Run(id = RunId.generate(), text = "", format = inheritedFormat, formula = null))
             )
         } else {
             splitLeftPart
@@ -580,12 +675,12 @@ internal class TextEditing(
             splitRightPart.runs.isEmpty() -> Paragraph(
                 id = splitRightPart.id,
                 format = splitRightPart.format,
-                runs = listOf(Run(id = RunId.generate(), text = "", format = rightFormat))
+                runs = listOf(Run(id = RunId.generate(), text = "", format = rightFormat, formula = null))
             )
             splitRightPart.runs.first().format != rightFormat -> Paragraph(
                 id = splitRightPart.id,
                 format = splitRightPart.format,
-                runs = listOf(Run(id = RunId.generate(), text = "", format = rightFormat)) +
+                runs = listOf(Run(id = RunId.generate(), text = "", format = rightFormat, formula = null)) +
                     splitRightPart.runs
             )
             else -> splitRightPart

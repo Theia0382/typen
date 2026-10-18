@@ -1,0 +1,56 @@
+package com.starpiece.docunote.data.serializer.dnote
+
+import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.TestImageLodEncoder
+import com.starpiece.docunote.data.serializer.OpenMode
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.document.model.TextAlignment
+import com.starpiece.docunote.domain.formula.FormulaDisplay
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+/**
+ * 시험 문서 생성기(`tools/dnote_testdoc.py --set formula`)가 쓴 4.1 인라인 수식 문서를 앱의 Import 검사 · 표준 읽기로 연다.
+ *
+ * 생성기는 앱 직렬화기와 별개의 writer 라, 두 쪽 wire 가 어긋나면 실기기 검증 전에 여기서 드러난다. 기대값은 생성기의 배치
+ * (머리 주석)에서 손으로 센 리터럴이다 — 단락 48 개, 수식 run 113 개, 모두 결과 없음.
+ */
+class FormulaFixtureReadTest {
+
+    @get:Rule
+    val temp = TemporaryFolder()
+
+    private fun fixtureFile(): File {
+        val bytes = requireNotNull(javaClass.classLoader?.getResourceAsStream("dnote-formula/formula-inline.dnote")) {
+            "시험 입력이 없습니다: dnote-formula/formula-inline.dnote"
+        }.use { it.readBytes() }
+        return temp.newFile("formula-inline.dnote").apply { writeBytes(bytes) }
+    }
+
+    @Test
+    fun `생성기의 수식 문서는 Import 검사를 통과하고 표준 읽기로 수식 run 을 그대로 연다`() {
+        val file = fixtureFile()
+        DnoteImportInspector.inspect(file)
+
+        DnoteDocumentSerializer(TestImageLodEncoder).open(file, OpenMode.EDIT).use { opened ->
+            val paragraphs = (opened.document.pages.single() as PermanentPage).flow.paragraphs
+            val runs = paragraphs.flatMap { it.runs }
+            val formulas = runs.mapNotNull { it.formula }
+
+            assertThat(paragraphs).hasSize(48)
+            assertThat(formulas).hasSize(113)
+            assertThat(formulas.first().source).isEqualTo("pi r^2")
+            assertThat(formulas.map { it.display }.toSet()).containsExactly(FormulaDisplay.INLINE)
+            assertThat(formulas.all { it.layout == null }).isTrue()
+            assertThat(paragraphs[4].runs.mapNotNull { it.formula?.source }).containsExactly("frac(a,", "undefinedfn(x)").inOrder()
+            assertThat(paragraphs[3].format.alignment).isEqualTo(TextAlignment.JUSTIFY)
+
+            val textWithObjectChar = paragraphs[6].runs.filter { Run.FORMULA_CHAR in it.text }
+            assertThat(textWithObjectChar).hasSize(1)
+            assertThat(textWithObjectChar.single().formula).isNull()
+        }
+    }
+}

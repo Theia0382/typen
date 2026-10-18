@@ -1,8 +1,10 @@
 package com.starpiece.docunote.domain.editor.engine
 
+import com.starpiece.docunote.domain.document.model.FormulaPiece
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
+import com.starpiece.docunote.domain.formula.FormulaDisplay
 
 /**
  * 비-collapsed 선택 위에서 명령이 선택 삭제 뒤 이어 할 본 동작 (editor Spec §4.1.4 · §4.2.4).
@@ -18,6 +20,15 @@ internal sealed interface SelectionReplacementPlan {
      * 문단 나눔)만 허용한다 — "삽입 계열" 의 정의처는 editor Spec §4.1.4 다.
      */
     val chainsAfterReplacement: Boolean
+
+    /**
+     * 접합점에 인라인 수식 Run 삽입 — 서식은 명령이 준 [format](수식 조각의 조판 크기와 맞는 서식).
+     *
+     * 수식 삽입은 연속 입력 묶음 대상이 아니므로 대체 뒤 후속 타이핑 entry 흡수를 허용하지 않는다.
+     */
+    data class InsertFormula(val piece: FormulaPiece, val format: TextFormat) : SelectionReplacementPlan {
+        override val chainsAfterReplacement: Boolean get() = false
+    }
 
     /** 접합점에 [text] 삽입 — 서식은 `overrideFormat ?: 지우기 전 범위 첫 글자의 서식`. */
     data class Insert(val text: String, val overrideFormat: TextFormat?) : SelectionReplacementPlan {
@@ -109,10 +120,18 @@ internal fun EditorCommand.traits(): CommandTraits = when (this) {
     // 구조 변경 — 선택 대체 대상, 별도 Undo entry.
     EditorCommand.InsertParagraphBreak ->
         CommandTraits(replacement = SelectionReplacementPlan.ParagraphBreak, recordsUndo = true, bufferable = false)
+    // 인라인 수식 삽입 — 선택 대체 대상, 별도 Undo entry. 블록 수식은 대체 대상이 아니다: 대체 계획을 주면 선택을 먼저
+    // 지운 뒤 본 동작이 NoOp 이어도 대체가 Success 로 승격해 선택만 지워진다 — 블록은 dispatch 의 NoOp 으로 문서를 두고 간다.
+    is EditorCommand.InsertFormula -> CommandTraits(
+        replacement = if (piece.display == FormulaDisplay.INLINE) SelectionReplacementPlan.InsertFormula(piece, format) else null,
+        recordsUndo = true,
+        bufferable = false
+    )
 
     // 서식 · overlay · 페이지 · 선택 삭제 — 별도 Undo entry.
     is EditorCommand.ApplyTextFormat,
     is EditorCommand.ApplyTextFormatToPrecedingText,
+    is EditorCommand.ReplaceFormula,
     is EditorCommand.ApplyParagraphFormat,
     is EditorCommand.ApplyPageSettings,
     is EditorCommand.AddOverlay,

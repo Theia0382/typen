@@ -2617,6 +2617,8 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | `EditorCommand` sealed interface — Insert / Delete / Format / AddOverlay / RemoveOverlay / ReplaceOverlay / ReorderOverlay / 페이지 삽입·삭제·설정 변경 등 사용자 의도의 전 변형 | 모든 모델 mutation 의 유일한 입력 표면 (§1.3) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:EditorCommand` |
 | `EditorViewModel.dispatch(command)` | 단일 명령 dispatch 진입점 — 모든 사용자 mutation 이 경유하는 SSoT (§11.2) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:dispatch` |
 | `EditorCommand.ReorderOverlay(pageId, elementId, reorder)` | 겹침 층 안 순서 조정 — 대상 하나를 같은 층 이웃 사이에서 옮긴다. 더 옮길 곳이 없는 방향 · Page 부재 · EphemeralPage 는 입력 Document 그대로의 `NoOp`, reflow · 격상 0, Success 1회 = Undo 1단위(buffer 비대상) (§28.1 · §28.7) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:ReorderOverlay` |
+| `EditorCommand.InsertFormula(piece, format)` / `EditorCommand.ReplaceFormula(paragraphId, charOffset, piece)` | 인라인 수식 넣기 · 내용 교체 — 조판이 끝난 수식 조각을 받는다(명령은 엔진을 부르지 않는다). 블록 표시 형식은 둘 다 `NoOp`, 교체는 그 자리가 수식 Run 이 아니어도 `NoOp`. 넣기는 선택 대체 대상 · 커서는 수식 뒤, 교체는 커서 · 선택 불변. 둘 다 Undo 1단위(buffer 비대상) (§35) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:InsertFormula` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:ReplaceFormula` |
+| `EditorEngineImpl(…, formulaTypesetter)` | 글자 크기 서식의 수식 재조판 포트 — 기본값은 엔진 없는 조판기(언제나 "엔진 없음" 실패 — 크기가 바뀐 수식은 결과 없음), 앱 DI 는 typst 어댑터를 넘긴다 (§35.4) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:EditorEngineImpl` · `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt:viewModelModule` |
 | `ElementTransformController.enabledReorders` / `ElementTransformController.reorder(reorder)` · `ShapeViewModel.shapeEnabledReorders` / `ShapeViewModel.reorderSelectedShape(reorder)` · `ImageViewModel.imageEnabledReorders` / `ImageViewModel.reorderSelectedImage(reorder)` | 선택 element 의 순서 조정 활성 집합(선택 없음 `null` · 조작 중 빈 집합 · 그 밖 도메인 `enabledReorders` 위임)과 단일 `ReorderOverlay` dispatch 진입 — 두 ViewModel 은 controller 로의 얇은 전달이다 (§28.2) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:enabledReorders` · `:reorder` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ShapeViewModel.kt:shapeEnabledReorders` · `:reorderSelectedShape` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:imageEnabledReorders` · `:reorderSelectedImage` |
 | `ElementControllerSet.resolve(pageId, point)` | element 첫 선택의 body hit 해상 — 합성 순서의 역순에서 조작 controller 를 가진 type(도형 · 이미지)이면서 그 controller 가 지금 선택 중이 아닌 element 만 후보로 삼아 첫 element 와 그 controller 를 돌려준다. 손글씨 · 선택 중인 element 는 후보가 아니다 (§28.4) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementControllerSet.kt:resolve` |
 | `EditorViewModel.highlightedPageId` / `EditorViewModel.onHighlightedPageChanged(pageId)` | 페이지 단위 명령의 대상 권위 — 화면이 사이드바 하이라이트 페이지를 통지하고 ViewModel 이 보유한다(§8.7.1 · [ADR-0233](/Decisions/ADR-0233-페이지단위명령의대상은사이드바하이라이트페이지)) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:highlightedPageId` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:onHighlightedPageChanged` |
@@ -2670,6 +2672,7 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | Editor 구현체 (파사드 — 진입과 Undo 기록 · 명령 분기 · Undo 그룹 위임 · 재바인딩) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt` |
 | 편집 엔진 협력 객체 (텍스트 편집 · 선택 · 선택 대체 · 커서 이동 · 서식 · overlay · 페이지 구조 · Undo 이력) · 공용 단위(결과 조립 · 문서 복사 · 문단 Run 수술 · 흐름 범위 삭제 · 격상 커서 재사상 · 문서 가장자리 커서) · 명령 속성(`EditorCommand.traits()` — §10.2) | `app/src/main/java/com/starpiece/docunote/domain/editor/engine/` |
 | EditorCommand sealed interface | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt` |
+| 인라인 수식 편집 (넣기 · 교체 · 서식 · 크기 재조판 — §35) | `app/src/main/java/com/starpiece/docunote/domain/editor/engine/TextEditing.kt` · `app/src/main/java/com/starpiece/docunote/domain/editor/engine/ParagraphRunEdits.kt` · `app/src/main/java/com/starpiece/docunote/domain/editor/engine/Formatting.kt` · `app/src/main/java/com/starpiece/docunote/domain/editor/TextFormatPatch.kt` |
 | Cursor 모델 | `app/src/main/java/com/starpiece/docunote/domain/editor/Cursor.kt` |
 | Selection 모델 | `app/src/main/java/com/starpiece/docunote/domain/editor/Selection.kt` |
 | EditorResult / ExecutionOutcome | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorResult.kt` |
@@ -2874,6 +2877,9 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | [ADR-0258](/Decisions/ADR-0258-편집엔진공개인터페이스는프로덕션소비자가쓰는멤버로한정하고UndoRedo는명령실행으로만들어간다) | 편집 엔진 공개 인터페이스는 프로덕션 소비자가 쓰는 멤버로 한정하고 Undo · Redo 는 명령 실행으로만 들어간다 | §13.1 · §13.5 의 10멤버 표면, §3.3(caret 질의는 소비자가 LayoutEngine 에 직접), §24.8(선택 인지 표시 페이지는 엔진 내부 합성)의 결정 근거 |
 | [ADR-0259](/Decisions/ADR-0259-Run분할산식은공용함수하나가맡고서로게이트경계보정은호출자가경계정책인자로고른다) | Run 분할 산식은 공용 함수 하나가 맡고 서로게이트 경계 보정은 호출자가 경계 정책 인자로 고른다 | §2.5 Outbound 의 공용 Run 분할 행 — 문단 분할은 코드 유닛 경계(`RunSplitBoundary.CodeUnit`)로 가른다. §4.3.1 의사코드 단계 이름과의 구별 |
 | [ADR-0260](/Decisions/ADR-0260-편집명령의실행속성은편집엔진의전수분기하나가소유하고명령타입에두지않는다) | 편집 명령의 실행 속성은 편집 엔진의 전수 분기 하나가 소유하고 명령 타입에 두지 않는다 | §4.1.4 선택 대체 대상 · §10.2 Undo 기록과 연속 입력 묶음 · §24 선택 명령의 Undo · buffer 행이 서술하는 속성의 소유처(`EditorCommand.traits()` — `else` 없는 전수 분기라 새 명령의 속성 누락이 컴파일 오류) |
+| [ADR-0281](/Decisions/ADR-0281-수식은텍스트흐름안의원자이고인라인은대체문자1자블록은수식하나의문단이며수식끼리독립이다) | 수식은 텍스트 흐름 안의 원자이고 인라인은 대체 문자 1 자, 블록은 수식 하나의 문단이며 수식끼리 독립이다 | §35.1 · §35.2(수식 Run 병합 제외 · 경계 입력) · §35.3(수식에 쓰는 문자 서식은 글자 크기 · 색뿐) · §35.5(단어 선택은 수식 하나) |
+| [ADR-0282](/Decisions/ADR-0282-수식은편집패널에서넣고고치며조판은패널미리보기단계에서끝내레이아웃과편집명령이엔진을기다리지않는다) | 수식은 편집 패널에서 넣고 고치며 조판은 패널 미리보기 단계에서 끝내 레이아웃과 편집 명령이 엔진을 기다리지 않는다 | §35.1(명령은 조판이 끝난 조각을 받는다) · §35.4(예외 — 글자 크기 서식의 명령 안 재조판) |
+| [ADR-0287](/Decisions/ADR-0287-결과가없거나무효인수식은편집화면열기에서만채우고다음편집저장에싣는다) | 결과가 없거나 무효인 수식은 편집 화면 열기에서만 채우고 다음 편집 저장에 싣는다 | §35.6(편집 화면 열기 · 복구 읽기의 채움 — 문서 값만 바꾸고 저장하지 않는다) |
 
 ---
 
@@ -4474,6 +4480,56 @@ ViewModel 이 해제되면(`onCleared`) 설치된 저장소의 보유를 닫고 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:rotate` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:finishTransform` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementRebuilder.kt:rebuildRotated` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementRebuilder.kt:rotationDegrees` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementRebuilder.kt:baseAxisDegrees` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:rotationSnapActive` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:executeElementDrag` · `app/src/main/java/com/starpiece/docunote/domain/layout/RotationSnap.kt:RotationSnap` · `app/src/main/java/com/starpiece/docunote/application/preferences/RotationSnapController.kt:RotationSnapController`
 
 관련 ADR: [ADR-0274](/Decisions/ADR-0274-도형이미지회전은화면상각도를90도배수에자석형으로붙이고Shift와설정으로끈다)(§17) · [ADR-0276](/Decisions/ADR-0276-이미지자르기모드의회전은croprect를돌리고이미지는화면에고정하며croprect드래그는source안에서옮긴다)(자르기 모드 crop rect 회전 · 이미지 축 스냅).
+
+---
+
+## 35. 인라인 수식 편집 [계약]
+
+인라인 수식은 문단 텍스트의 개체 대체 문자(U+FFFC) 1 자이고 그 Run 이 수식 조각을 싣는다([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.8 · I-R3). 편집 엔진은 수식을 1 자 원자로 다룬다 — 커서 이동 · 삭제 · 선택 범위는 다른 글자와 같은 1 자 단위다. 수식인지는 Run 의 `formula` 필드만으로 정한다(텍스트 Run 안의 U+FFFC 는 글자다). 수식 넣기 · 고치기 UI(편집 패널)는 없고, 명령은 단위 테스트 · 시험 문서로만 쓰인다.
+
+### 35.1 넣기 · 교체 명령 [계약]
+
+- `InsertFormula(piece, format)` — 커서 자리에 수식 Run 하나(`format` 서식)를 넣고 커서를 그 뒤로 옮긴다. 비-collapsed 선택이면 선택 대체 프롤로그(§4.1.4)가 범위를 지운 뒤 넣는다(선택 대체 계획은 인라인 표시 형식에서만 — 블록은 프롤로그도 돌지 않는 `NoOp`). 블록 표시 형식은 문서 · 선택을 바꾸지 않는 `NoOp` 이다(블록 수식은 수식 하나의 문단이라 문단 규칙이 따로 있다).
+- `ReplaceFormula(paragraphId, charOffset, piece)` — 그 자리 수식 Run 의 수식 조각만 바꾼다(Run id · 서식 그대로). 그 자리가 수식 Run 이 아니거나(텍스트 · 범위 밖) 블록 표시 형식이면 `NoOp`. 커서 · 선택은 바꾸지 않는다.
+- 두 명령 모두 조판이 끝난 조각을 받는다 — 명령은 조판 포트를 부르지 않는다([수식 Spec](/Specs/formula/docunote-formula-spec) FML-INV16). 조각의 결과가 그 Run 의 글자 크기로 조판한 것이 아니면 무효라 자리 표지로 그려지고 편집 화면을 다시 열 때 채워진다(§35.6).
+- Undo 1단위 · buffer 비대상(`EditorCommand.traits()`).
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:InsertFormula` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:ReplaceFormula` · `app/src/main/java/com/starpiece/docunote/domain/editor/engine/TextEditing.kt:insertFormula` · `app/src/main/java/com/starpiece/docunote/domain/editor/engine/TextEditing.kt:replaceFormula` · `app/src/main/java/com/starpiece/docunote/domain/editor/engine/CommandTraits.kt:traits`
+
+### 35.2 Run 수술의 수식 규칙 [계약]
+
+- **병합 제외** — 같은 서식의 이웃 Run 병합에서 수식 Run 은 빠진다(합치면 수식 조각이 사라진다). 수식 Run 둘이 이웃해도 합치지 않는다.
+- **경계 입력** — 텍스트 삽입이 수식 Run 에 착지하면(수식 뒤, 또는 문단 맨 앞 수식 앞) 수식 Run 에 끼워 넣지 않고, 그 수식 Run 의 서식을 이은 새 텍스트 Run 으로 넣는다 — 이웃 같은 서식 텍스트 Run 과는 병합된다. 대기 서식(§4.3.3)이 있으면 그것이 우선한다.
+- **나누기 · 지우기** — 문단 나누기 · 범위 삭제의 Run 분할은 수식 Run 을 쪼개지 않고(1 자) 수식 조각을 그대로 옮긴다. 수식 1 자를 지우면 그 Run 이 사라진다.
+- **carrier** — 수식 Run 은 빈 문단 문자 서식 carrier(§20)가 되지 않는다(언제나 1 자).
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/engine/ParagraphRunEdits.kt:ParagraphRunEdits`
+
+### 35.3 서식 적용 [계약]
+
+수식에 쓰는 문자 서식은 글자 크기 · 색뿐이다. 범위 서식 적용(`ApplyTextFormat`)은 범위 안 수식 Run 에 글자 크기 · 색만 반영하고(`TextFormatPatch.applyToFormula`) 굵게 · 기울임 · 밑줄 · 취소선 · 글꼴은 건너뛴다. 선택 범위 서식 요약(§11.4.3)은 글자 크기 · 색을 보이는 글자 전체(수식 포함)로, 나머지 다섯 필드는 텍스트 Run 으로만 모은다 — 범위의 보이는 글자가 수식뿐이면 다섯 필드도 수식 Run 들의 값으로 낸다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/TextFormatPatch.kt:applyToFormula` · `app/src/main/java/com/starpiece/docunote/domain/editor/SelectionFormat.kt:summarize`
+
+### 35.4 글자 크기 서식의 명령 안 재조판 [계약]
+
+수식은 실제 크기로 조판하므로(크기가 무효 판정 키에 든다) 글자 크기가 바뀐 수식의 저장 결과는 무효가 된다. 서식 명령(`ApplyTextFormat` · `ApplyTextFormatToPrecedingText`)은 적용 전 · 뒤 문단을 비교해 **글자 크기가 바뀐 수식 Run 만** 새 크기로 그 명령 안에서 동기로 다시 조판한다 — 레이아웃 · 편집 명령이 조판 포트를 부르지 않는다는 규칙의 유일한 예외다([수식 Spec](/Specs/formula/docunote-formula-spec) FML-INV16 · [ADR-0282](/Decisions/ADR-0282-수식은편집패널에서넣고고치며조판은패널미리보기단계에서끝내레이아웃과편집명령이엔진을기다리지않는다)). 조판에 실패하면 그 수식은 결과 없음으로 남아 자리 표지로 그려진다. 크기가 그대로인 수식(색만 바뀜)은 조판하지 않는다. 명령 안 조판은 메인 스레드를 시간 제한(1 초)까지 붙들 수 있다 — 편집 화면 열기가 엔진을 미리 적재해(§35.6) 첫 조판의 엔진 적재 비용을 덜어 둔다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/engine/Formatting.kt:retypesetResizedFormulas` · `app/src/main/java/com/starpiece/docunote/domain/document/FormulaLayoutFill.kt:retypeset`
+
+### 35.5 단위 선택 [계약]
+
+수식 위 hit 는 수식 폭의 절반 기준으로 수식 앞 · 뒤에 붙는다([LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec)). 그래서 단위 선택(`SelectWordAt` · `SelectTextUnitAt`)의 "지점 아래 글자" 는 hit offset 의 글자, 또는 hit 가 절반 기준으로 수식 뒤에 붙었고 지점이 그 수식 box 안이면 그 수식 글자다. `Word` 단위는 수식 위에서 그 수식 하나를 고른다(단어 경계 탐색은 U+FFFC 를 단어로 보지 않는다). 문장 · 문단 단위는 수식 글자를 기준점으로 같은 규칙을 쓴다. 선택 텍스트 추출(§24.2)은 수식 자리를 U+FFFC 글자로 낸다(수식 복사 표현은 없다).
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/engine/SelectionEditing.kt:selectTextUnit` · `app/src/main/java/com/starpiece/docunote/domain/document/ParagraphLookups.kt:isFormulaCharAt`
+
+### 35.6 편집 화면 열기의 결과 채움 [계약]
+
+편집 화면 열기 · 복구 읽기는 문서를 편집 화면에 넘기기 전에 작업 스레드에서 결과가 없거나 무효인 수식만 조판해 채운다([ADR-0287](/Decisions/ADR-0287-결과가없거나무효인수식은편집화면열기에서만채우고다음편집저장에싣는다)). 채움은 문서 값만 바꾸고 저장하지 않는다 — 채운 결과는 다음 편집 저장에 실린다(채움만으로 dirty 가 되지 않는다). 채움이 바꾼 것이 없으면(수식 없음 · 모두 유효 · 다시 실패) 같은 문서 인스턴스다. 수식이 든 문서는 열기 뒤 작업 스레드에서 작은 조판 요청 하나로 엔진을 미리 적재한다(열기를 기다리게 하지 않는다 — 복구 진입은 미리 적재하지 않는다). 채움 중 취소 · 실패면 연 문서(본문 저장소)를 닫는다. 결선의 계약은 [수식 Spec](/Specs/formula/docunote-formula-spec) §2.1 이 소유한다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/application/formula/FormulaOpenFill.kt:FormulaOpenFill` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorScreenHost`
+
+관련 ADR: [ADR-0281](/Decisions/ADR-0281-수식은텍스트흐름안의원자이고인라인은대체문자1자블록은수식하나의문단이며수식끼리독립이다) · [ADR-0282](/Decisions/ADR-0282-수식은편집패널에서넣고고치며조판은패널미리보기단계에서끝내레이아웃과편집명령이엔진을기다리지않는다) · [ADR-0287](/Decisions/ADR-0287-결과가없거나무효인수식은편집화면열기에서만채우고다음편집저장에싣는다)(§17)
 
 ---
 

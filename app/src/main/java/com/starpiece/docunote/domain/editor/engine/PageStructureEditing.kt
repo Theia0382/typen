@@ -114,7 +114,7 @@ internal class PageStructureEditing(
         val newFirstParagraph = Paragraph(
             id = ParagraphId.generate(),
             format = ParagraphFormat(),
-            runs = listOf(Run(RunId.generate(), "", inheritedFormat))
+            runs = listOf(Run(RunId.generate(), "", inheritedFormat, formula = null))
         )
         val newPermanentPage = PermanentPage(
             id = PageId.generate(),

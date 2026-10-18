@@ -138,7 +138,8 @@ class Document(
             val initialRun = Run(
                 id = RunId.generate(),
                 text = "",
-                format = initialTextFormat
+                format = initialTextFormat,
+                formula = null
             )
             val initialParagraph = Paragraph(
                 id = ParagraphId.generate(),

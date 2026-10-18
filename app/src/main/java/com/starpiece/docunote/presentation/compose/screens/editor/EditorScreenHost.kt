@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.application.autosave.SavingState
+import com.starpiece.docunote.application.formula.FormulaOpenFill
 import com.starpiece.docunote.application.library.PageFlowAxisController
 import com.starpiece.docunote.application.library.ViewportAnchorController
 import com.starpiece.docunote.application.preferences.DefaultPageFlowAxisController
@@ -146,6 +147,7 @@ fun EditorScreenHost(
     val pageFlowAxisController: PageFlowAxisController = koinInject()
     val defaultPageFlowAxisController: DefaultPageFlowAxisController = koinInject()
     val applicationScope: CoroutineScope = koinInject(named("applicationScope"))
+    val formulaOpenFill: FormulaOpenFill = koinInject()
 
     // 복구 제안에 대한 사용자 선택 — [RecoveryChoice] / null(미선택). itemId 를 Bundle
     // key 로 사용해 재진입 시에도 선택을 복원한다(Activity 재생성 엣지, editor Spec §21.4). 선택 전에는
@@ -201,12 +203,19 @@ fun EditorScreenHost(
                 try {
                     // 설치 전에 전 원본 항목을 읽어 검증만 한다(메모리에 남기지 않는다) — 원본을 읽을 수 없으면 연 문서를 닫고
                     // 열기 실패다. 메모리에 둘 원본은 설치 뒤 상주 관리자가 보이는 페이지부터 올린다.
-                    val opened = EditorBodyVerification.verified(documentRepository.openDocument(item.sourceUri))
+                    val verified = EditorBodyVerification.verified(documentRepository.openDocument(item.sourceUri))
+                    pending = verified
+                    // 결과가 없거나 무효인 인라인 수식을 편집 화면의 첫 레이아웃 전에 채운다(ADR-0287) — 같은 본문 저장소를 쥔
+                    // 열기로 바꾼다(두 열기가 같은 저장소를 쥐어 닫기는 한 번). 채움 중 취소면 아래 catch 가 저장소를 닫는다.
+                    val opened = OpenedDocument(formulaOpenFill.fill(verified.document), verified.bodies)
                     pending = opened
                     LoadResult.Success(item, opened, recoverySnapshotStore.findProposable(itemId), anchor, pageFlowAxis)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Throwable) {
+                    // 연 뒤 단계(수식 채움 등)의 실패 — 연 문서는 실패 결과에 실리지 않으므로 여기서 닫는다
+                    pending?.close()
+                    pending = null
                     AndroidLogger.error(TAG, "Failed to load document: itemId=$itemId", e)
                     LoadResult.Error(e, item, recoverySnapshotStore.findProposable(itemId), anchor, pageFlowAxis)
                 }
@@ -214,6 +223,11 @@ fun EditorScreenHost(
         } } catch (e: CancellationException) {
             pending?.close()
             throw e
+        }
+        // 수식이 든 문서면 엔진 적재 · World 생성을 작업 스레드에서 미리 끝낸다 — 글자 크기 서식의 명령 안 재조판(메인 스레드)이
+        // 엔진 첫 호출 비용을 떠안지 않게. 열기 결과 반영을 기다리게 하지 않는다.
+        (value as? LoadResult.Success)?.let { loaded ->
+            launch(Dispatchers.IO) { formulaOpenFill.warmUp(loaded.opened.document) }
         }
     }
 
@@ -237,21 +251,25 @@ fun EditorScreenHost(
         key1 = itemId,
         key2 = recoveryChoice,
     ) {
-        // 읽은 복구 문서 — 열린 뒤 Main 복귀 전에 취소되면 값이 버려진다. 그때 여기서 닫는다.
+        // 읽은 복구 문서 — 열린 뒤 Main 복귀 전에 취소되거나 수식 채움이 실패하면 값이 버려진다. 그때 여기서 닫는다.
         var pending: OpenedDocument? = null
         value = if (recoveryChoice == RecoveryChoice.ACCEPTED) {
             try { withMainResume {
                 withContext(Dispatchers.IO) {
                     // 저장소가 본문 항목까지 검증하고 원본을 남기지 않은 채 돌려준다 — 진입 검증을 다시 하지 않는다. 메모리에 둘
                     // 원본은 설치 뒤 상주 관리자가 보이는 페이지부터 올린다.
-                    val opened = recoverySnapshotStore.readDocument(itemId)
-                    if (opened != null) {
-                        RecoveredSnapshotResult.Loaded(opened.also { pending = it })
+                    val read = recoverySnapshotStore.readDocument(itemId)
+                    if (read != null) {
+                        pending = read
+                        // 열기와 같이 결과가 없거나 무효인 인라인 수식을 첫 레이아웃 전에 채운다(ADR-0287)
+                        val opened = OpenedDocument(formulaOpenFill.fill(read.document), read.bodies)
+                        pending = opened
+                        RecoveredSnapshotResult.Loaded(opened)
                     } else {
                         RecoveredSnapshotResult.Corrupted
                     }
                 }
-            } } catch (e: CancellationException) {
+            } } catch (e: Throwable) {
                 pending?.close()
                 throw e
             }

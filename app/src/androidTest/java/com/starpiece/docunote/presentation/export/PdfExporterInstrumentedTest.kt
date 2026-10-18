@@ -1,5 +1,8 @@
 package com.starpiece.docunote.presentation.export
 
+import com.starpiece.docunote.presentation.formula.rendering.FormulaRendererImpl
+import com.starpiece.docunote.presentation.formula.rendering.FormulaGlyphFonts
+import com.starpiece.docunote.domain.formula.FormulaFontIdentity
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -91,7 +94,12 @@ class PdfExporterInstrumentedTest {
     fun setUp() {
         context = InstrumentationRegistry.getInstrumentation().targetContext
         fontResolver = FontResolver(context.assets)
-        assembler = RenderStackAssembler(fontResolver = fontResolver, logger = NoOpLogger)
+        assembler = RenderStackAssembler(
+            fontResolver = fontResolver,
+            logger = NoOpLogger,
+            formulaFonts = object : FormulaFontIdentity { override val fontDigest: String = "instrumented-formula-font" },
+            formulaRenderer = FormulaRendererImpl(FormulaGlyphFonts(context.assets)),
+        )
         // 내보내기마다 조립 함수가 격리 스택을 만든다
         exporter = PdfExporterImpl(
             renderStackAssembler = assembler,

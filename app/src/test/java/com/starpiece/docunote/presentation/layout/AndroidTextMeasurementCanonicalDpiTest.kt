@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.layout
 
+import com.starpiece.docunote.TestFormulaFonts
 import android.graphics.Typeface
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
@@ -36,12 +37,12 @@ class AndroidTextMeasurementCanonicalDpiTest : BaseTest() {
      */
     @Test(expected = IllegalArgumentException::class)
     fun `AndroidTextMeasurement rejects a raster pool`() {
-        AndroidTextMeasurement(PaintPool.raster(160f, fontResolver()))
+        AndroidTextMeasurement(PaintPool.raster(160f, fontResolver()), TestFormulaFonts)
     }
 
     @Test
     fun `AndroidTextMeasurement measures at the canonical dpi regardless of media`() {
-        val measurement = AndroidTextMeasurement(PaintPool.measurement(fontResolver()))
+        val measurement = AndroidTextMeasurement(PaintPool.measurement(fontResolver()), TestFormulaFonts)
 
         val widthEmu = measurement.measureTextWidth(TextFormat(), "abcde")
 
@@ -57,7 +58,7 @@ class AndroidTextMeasurementCanonicalDpiTest : BaseTest() {
      */
     @Test
     fun `getTextHeight stays zero in LEGACY, AndroidLineBreaker fallback path unaffected`() {
-        val measurement = AndroidTextMeasurement(PaintPool.measurement(fontResolver()))
+        val measurement = AndroidTextMeasurement(PaintPool.measurement(fontResolver()), TestFormulaFonts)
 
         assertThat(measurement.getTextHeight(TextFormat())).isEqualTo(0L)
     }

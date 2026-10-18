@@ -172,7 +172,7 @@ internal fun deleteFlowCharRange(
             Paragraph(
                 id = rawJoined.id,
                 format = rawJoined.format,
-                runs = listOf(Run(RunId.generate(), "", inheritedFormat))
+                runs = listOf(Run(RunId.generate(), "", inheritedFormat, formula = null))
             )
         } else {
             rawJoined

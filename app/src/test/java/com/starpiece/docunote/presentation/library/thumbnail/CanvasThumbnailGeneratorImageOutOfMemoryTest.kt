@@ -1,5 +1,7 @@
 package com.starpiece.docunote.presentation.library.thumbnail
 
+import com.starpiece.docunote.presentation.rendering.fixtures.RecordingFormulaRenderer
+import com.starpiece.docunote.TestFormulaFonts
 import android.graphics.BitmapFactory
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertWithMessage
@@ -54,7 +56,7 @@ class CanvasThumbnailGeneratorImageOutOfMemoryTest : BaseTest() {
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         generator = CanvasThumbnailGenerator(
-            renderStackAssembler = RenderStackAssembler(fontResolver = FontResolver(context.assets), logger = NoOpLogger),
+            renderStackAssembler = RenderStackAssembler(fontResolver = FontResolver(context.assets), logger = NoOpLogger, formulaFonts = TestFormulaFonts, formulaRenderer = RecordingFormulaRenderer()),
             width = 100,
             height = 140,
             dispatcher = Dispatchers.Unconfined,

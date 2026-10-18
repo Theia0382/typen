@@ -380,7 +380,7 @@ data class ImageCrop(
 
 **담는 형식**: 새로 넣는 이미지는 `MediaFormat` 셋(PNG · JPEG · WebP — 형식 · `mimeType` · 확장자 표는 [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §7.2) 중 하나다 — 고른 바이트의 형식을 디코더가 판별해 셋 중 하나면 그대로, 그 밖에 디코드되는 형식(GIF · BMP · HEIF · AVIF 등)은 삽입 때 셋 중 하나로 다시 부호화해 받는다(`ImageIntake` — §2.7, [ADR-0270](/Decisions/ADR-0270-삽입이미지의원본형식은PNGJPEGWebP로닫고바이트로판별하며그밖형식은다시부호화한다)). 문서 선택기가 알려 준 MIME 은 쓰지 않는다. 이미 저장된 문서가 표 밖 MIME · 확장자를 담고 있으면 그대로 읽고 쓴다(writer · reader 는 MIME 을 검사하지 않는다 — [.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §7.2).
 
-**Serialize 흐름** (`DnoteDocumentSerializer.serialize` — wire 4.0, 3.0 컨테이너):
+**Serialize 흐름** (`DnoteDocumentSerializer.serialize` — wire 4.1, 3.0 컨테이너):
 
 1. Document의 모든 `Page.overlays`에서 `ImageElement`를 traversal
 2. 참조 키(`body.raw`)마다 처음 만난 element 하나로 원본 출처를 얻는다 — 메모리 원본이면 그 바이트를, 메모리에 없는 컨테이너 원본이면 옛 media 항목 바이트를 그대로 옮겨 참조 키 이름의 `media/` entry 로 쓴다. 원본을 얻을 수 없으면 `BodyUnavailableException`, 같은 참조 키의 다른 원본 키 인스턴스는 두 원본이 메모리에 있고 내용이 같을 때만 허용한다([Storage Spec](/Specs/storage/docunote-storage-spec) §8.2)
@@ -1286,7 +1286,7 @@ graph LR
 
 ### 13.3 wire 형상과 직렬화 결선 [계약]
 
-- `ImageElement` 는 kotlinx 직렬화 어노테이션이 없다. Data 의 overlay 직렬화기가 갈래 이름 `"image"` 와 원본 키의 `raw` 를 `referenceKey` 로 쓴다 — wire 3.0 컨테이너(3.0 · 4.0)는 여기에 LOD 크기 `lod` 를 더하고 LOD 바이트를 별도 항목에 두며, 4.0 은 `style.crop` 에 오프셋 둘을 더한다([.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §6.6.4 · §16). wire 2.x 는 LOD 를 싣지 않는다.
+- `ImageElement` 는 kotlinx 직렬화 어노테이션이 없다. Data 의 overlay 직렬화기가 갈래 이름 `"image"` 와 원본 키의 `raw` 를 `referenceKey` 로 쓴다 — wire 3.0 컨테이너(3.x · 4.x)는 여기에 LOD 크기 `lod` 를 더하고 LOD 바이트를 별도 항목에 두며, 4.x 는 `style.crop` 에 오프셋 둘을 더한다([.dnote 형식 Spec](/Specs/dnote/dnote-format-spec) §6.6.4 · §16). wire 2.x 는 LOD 를 싣지 않는다.
 - 3.0 읽기는 참조 키를 읽기 지역 키 표로 원본 키로 바꾸고 media 항목 존재만 확인한다 — 원본 바이트는 세션이 처음 찾을 때 읽는다. 2.x 읽기는 처음 만날 때 media 항목 바이트를 그 읽기의 본문 저장소에 고정하고 이미지 LOD 를 만든다. 어느 쪽이든 항목이 없으면 컨테이너 손상(`CorruptedContainerException`)으로 거부한다. 읽기 결선은 그 컨테이너의 항목 접근 · 키 표를 쥐므로 읽기 호출의 지역 값이다.
 - 결선(기본 Json 설정 + overlay contextual)은 직렬화기의 합성 지점 하나(`composeDocumentJson`)가 만든다. 그 결선이 없는 Json 은 Page 를 encode · decode 하지 못한다.
 - 쓰기의 원본 출처 · media 항목 형식은 [Storage Spec](/Specs/storage/docunote-storage-spec) §8 이 소유한다.

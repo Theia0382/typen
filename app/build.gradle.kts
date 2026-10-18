@@ -168,6 +168,14 @@ android {
     }
 }
 
+// 텍스트 Run 의 세 인자 생성자(표지 TextRunConstructor — 테스트 전용)는 테스트 컴파일에만 허용한다. main 에서 부르면
+// opt-in 오류라, Run 을 다시 만드는 main 코드는 수식 조각 인자를 명시해야 한다.
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+    if (name.contains("UnitTest") || name.contains("AndroidTest")) {
+        compilerOptions.optIn.add("com.starpiece.docunote.domain.document.model.TextRunConstructor")
+    }
+}
+
 // ── 수식 엔진(Rust 크레이트 docunote-formula) 빌드 ─────────────────────────────────────────────────────────────
 // Android 대상(arm64-v8a)은 cargo-ndk 로 빌드해 빌드 유형마다 jniLibs 생성 원천으로 싣고, 호스트 대상은 엔진 통합 테스트와
 // Rust 테스트용으로 빌드한다. Rust 는 debug 앱에서도 release 프로필로 빌드한다(조판 시간 실측은 최적화한 엔진의 값이어야

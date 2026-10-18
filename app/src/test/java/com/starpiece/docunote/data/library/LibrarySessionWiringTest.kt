@@ -549,7 +549,7 @@ class LibrarySessionWiringTest : BaseTest() {
         assertThat(baseDir.listFiles { f -> f.name.endsWith(".dnote") }!!.map { it.name }.toSet()).isEqualTo(filesBefore)
     }
 
-    /** 2.x 파일을 가져오면 라이브러리 파일은 현행 형식(4.0)으로 다시 쓰이고 manifest 표시명은 항목 표시명이며, 획 원본은 그대로다. */
+    /** 2.x 파일을 가져오면 라이브러리 파일은 현행 형식(4.1)으로 다시 쓰이고 manifest 표시명은 항목 표시명이며, 획 원본은 그대로다. */
     @Test
     fun importOfA2xFile_isRewrittenAsCurrentFormat_withTheItemNameAndTheSameBodies() = runBlocking {
         val bodies = MemoryBodyStore()
@@ -561,7 +561,7 @@ class LibrarySessionWiringTest : BaseTest() {
         thumbnailsIdle()
 
         val manifest = manifestOf(imported)
-        assertThat(manifest.formatVersion.toString()).isEqualTo("4.0")
+        assertThat(manifest.formatVersion.toString()).isEqualTo("4.1")
         assertThat(manifest.displayName).isEqualTo("옛 판")
         assertThat(absolute(requireFresh(imported, stroke), stroke)).isEqualTo(pointsA1)
     }

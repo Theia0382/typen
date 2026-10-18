@@ -20,7 +20,7 @@
   - **[목표 설계]** — 설계 의도. 코드와 일치하지 않을 수 있으며, 구현 근거로 인용해서는 안 된다.
   - **[위임]** — 정본을 타 문서로 넘기거나 참조 목록만 담는 절. 자체 규범을 갖지 않는다.
 - 절 번호는 개정 간 안정 유지한다. 재배열·번호 재사용 금지, 신설 절은 말미 추가. (코드 KDoc 의 무버전 인용 "LayoutEngine Spec §N" 이 성립하기 위한 전제)
-- 모델 계층의 invariant ID (`I-D…` / `I-PP…` / `I-EP…` / `I-FP…` / `I-TF…`) 는 [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) 이 정의하며 본 문서는 인용만 한다. LayoutEngine 자체 invariant 는 `I-LE1`(§4.4)·`I-LE3`(§3.4.2) 이다(`I-LE2` 는 §9 와 함께 폐지 — 재사용하지 않는다). ID 의 의미가 바뀌면 재정의하지 않고 새 ID 를 부여한다.
+- 모델 계층의 invariant ID (`I-D…` / `I-PP…` / `I-EP…` / `I-FP…` / `I-TF…`) 는 [Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) 이 정의하며 본 문서는 인용만 한다. LayoutEngine 자체 invariant 는 `I-LE1`(§4.4)·`I-LE3`(§3.4.2)·`I-LE4` · `I-LE5`(§22) 이다(`I-LE2` 는 §9 와 함께 폐지 — 재사용하지 않는다). ID 의 의미가 바뀌면 재정의하지 않고 새 ID 를 부여한다.
 - 타 모듈의 책임을 서술하지 않는다. 책임 분배의 정본은 [Overview](/Overview) 의 모듈 지도이며, 본 문서는 자기 모듈의 의존 관계를 §2.3 Outbound 로만 표현한다.
 - 코드 대응 앵커는 심볼 기반 (`{경로.kt:심볼}`) 으로 적고 라인 번호는 적지 않는다. 경로는 코드 저장소 루트 기준이다 (`app/src/main/java/com/starpiece/docunote/…`).
 
@@ -119,6 +119,9 @@ interface ITextMeasurement {
      * AndroidLineBreaker → Android Paint.breakText() 추상화.
      */
     fun breakText(format: TextFormat, text: String, start: Int, end: Int, maxWidthEmu: Long): Int
+
+    /** 인라인 수식 Run 의 상자 (advance · ascent · descent · 유효 결과) — 엔진을 부르지 않는다 (§22). */
+    fun measureFormula(run: Run): FormulaBox
 }
 ```
 
@@ -241,6 +244,8 @@ fun calculateLineLayout(paragraph: Paragraph, contentWidthEmu: Long): ParagraphL
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/layout/AndroidLineBreaker.kt:calculateLineLayout`.
 
+**수식 Run** 은 위 루프의 `breakText` 대신 `measureFormula` 상자 하나로 1 문자 segment(`formula` = 그 상자, `widthEMU` = advance)를 놓는다 — 남은 폭에 들어가지 않으면 줄을 넘기되, 빈 줄이면 그 줄에 둔다(줄보다 넓은 수식도 한 줄을 차지한다). 수식이 든 줄의 높이 산식은 §22 `I-LE4` 다.
+
 **방어 3종은 알고리즘의 일부입니다** — contentWidth 하한 / lineSpacing 하한 / `remaining <= 0` 선제 flush 와 `charCount == 0` 분기가 없으면 폭이 0 이하이거나 첫 문자조차 들어가지 않는 경우 `while` 루프가 진행하지 않아 무한 루프가 됩니다. 반대로 "run 도중 강제 flush" 분기는 존재하지 않습니다 — `breakText` 가 남은 폭에 들어가는 만큼만 반환하므로, 줄 넘김은 다음 iteration 의 선제 flush 또는 `charCount == 0` 분기가 처리합니다.
 
 **강제 1문자 line 의 `width` 계약**: `charCount == 0` 분기가 강제로 놓은 1문자 line 의 `width` 는 그 글자의 실측 advance 그대로이며 **`contentWidthEmu` 를 넘을 수 있습니다** — `ILineBreaker` 구현체는 이 값을 `contentWidthEmu` 로 접어서는 안 됩니다. 적중 게이트의 텍스트 extent(§11.1 — 가시 줄 상자 `[startX, startX + visualWidth)` 의 합집합)가 이 값을 그대로 소비하므로, 폭을 조용히 접는 구현은 렌더가 페이지 경계까지 그리는 강제 1문자 위의 탭을 게이트 밖으로 밀어냅니다. 정상 구성(모든 line 이 `contentWidthEmu` 안에 fit)에서는 `width ≤ contentWidthEmu` 입니다 — 단, 세그먼트 경계의 커닝 항만큼은 초과할 수 있습니다(세그먼트마다 ≤ \|kern\|, `breakText` 의 run 잔여 컨텍스트와 `measureTextWidth` 의 세그먼트 컨텍스트 차 — 상한은 [ADR-0125](/Decisions/ADR-0125-측정래스터드리프트의세그먼트drawText유지와상한봉인) 소유, §18). 코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/ILineBreaker.kt:calculateLineLayout` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:LineInfo`.
@@ -249,7 +254,7 @@ fun calculateLineLayout(paragraph: Paragraph, contentWidthEmu: Long): ParagraphL
 
 | 필드 | 산출 |
 |---|---|
-| `lineHeight` | `max(getTextHeight(format))` 에 `lineSpacing` 배수 적용. segment 가 없어 max 가 0 이면 기본 line 높이 (`LayoutConstants.DEFAULT_LINE_HEIGHT_PT` 의 EMU 환산) |
+| `lineHeight` | `max(getTextHeight(format))` 에 `lineSpacing` 배수 적용. segment 가 없어 max 가 0 이면 기본 line 높이 (`LayoutConstants.DEFAULT_LINE_HEIGHT_PT` 의 EMU 환산). 인라인 수식이 든 줄은 §22.2 `I-LE4` |
 | `baselineOffset` | `max(getBaselineOffset(format))` + `leading`. max 가 0 이면 기본 높이 × `LayoutConstants.BASELINE_OFFSET_RATIO` + `leading` — 줄 간격으로 늘어난 공간만큼 baseline 을 내려 글자를 줄 박스 아래쪽에 붙인다 |
 | `leading` | `max(0, lineHeight − rawLineHeight)` — rawLineHeight 는 배수 적용 전 높이(위 `lineHeight` 행의 max 또는 기본 높이). 줄 간격 배수로 늘어난 공간이며 줄 박스 **위쪽**에 둔다. 배수가 1.0 이하이면 0 (빈 paragraph 도 같은 산식) |
 | `width` | segment 폭 합계 (`segments.sumOf { it.widthEMU }`) — 강제 1문자 line 에서는 `contentWidthEmu` 를 넘을 수 있다 (위 "강제 1문자 line 의 `width` 계약") |
@@ -277,7 +282,8 @@ data class LineSegment(
     val run: Run,
     val startOffset: Int,        // Run.text 안 시작 offset (inclusive)
     val endOffset: Int,          // Run.text 안 끝 offset (exclusive)
-    val widthEMU: Long
+    val widthEMU: Long,
+    val formula: FormulaBox? = null  // 수식 segment 의 상자 — 줄바꿈 시점에 한 번 정해 hit · 렌더가 쓴다 (§22)
 )
 ```
 
@@ -309,7 +315,7 @@ JUSTIFY → startX = indent(i); last 가 아니면 justifyUnitStarts = 분배 �
 - **양쪽 정렬**은 문단의 마지막 줄을 뺀 줄의 남는 폭을 분배 단위 사이에 똑같이 나눈다. 마지막 줄 · 단위가 하나뿐인 줄 · 간격이 0 인 줄은 왼쪽 정렬과 같다. `visualWidth = width + justifyGap × 간격 수` 가 줄이 화면에 차지하는 폭이다.
 - **분배 단위**는 코드 포인트 하나에 뒤따르는 결합 코드 포인트를 붙인 것이다 — 결합 표지(Mn · Me · Mc) · ZWJ 와 그 다음 코드 포인트 · 이체 선택자(U+FE00–FE0F · U+E0100–E01EF) · 자모 중성 · 종성(U+1160–11FF · U+D7B0–D7FF) · 피부색 수정자(U+1F3FB–1F3FF) · 태그(U+E0020–E007F)가 앞 단위에 붙고, 지역 표시 기호(U+1F1E6–1F1FF)는 앞에서부터 두 개씩 한 단위다. 플랫폼 ICU 문자 경계는 쓰지 않는다(기기마다 이모지 경계가 달라질 수 있다 — 결정론). 결합 표지 범주 판정은 런타임의 유니코드 데이터를 읽어, OS 유니코드 버전 사이에 새로 배정된 코드 포인트만 기기마다 갈릴 수 있다 — 내장 폰트 서브셋 밖 글리프 예외와 같은 범위다([ADR-0264](/Decisions/ADR-0264-줄가로배치는도메인단일산식이정하고렌더와레이아웃질의가같은값을소비한다)).
 
-**줄 안 X 사상**: 줄 안 char offset `k` 의 contentArea-local X 는 `startX + advance(0..k) + justifyGap × (k 이하에서 시작하는 분배 단위 수)` 다 — 단위 시작에 놓인 caret 은 그 단위 앞 간격을 넘은 자리에 선다. 역사상(X → offset)은 `startX` 를 빼고, 간격 없는 줄은 segment 누적 + `breakText`(내림), 양쪽 정렬 줄은 단위마다 오른쪽 끝(`advance(0..b) + justifyGap × u`)이 X 이하인 단위 수만큼 진행한 경계다. 줄 시작 왼쪽(음수)은 줄 시작으로 착지한다. 두 사상의 단일 정의는 `LineXGeometry` 다.
+**줄 안 X 사상**: 줄 안 char offset `k` 의 contentArea-local X 는 `startX + advance(0..k) + justifyGap × (k 이하에서 시작하는 분배 단위 수)` 다 — 단위 시작에 놓인 caret 은 그 단위 앞 간격을 넘은 자리에 선다. 역사상(X → offset)은 `startX` 를 빼고, 간격 없는 줄은 segment 누적 + `breakText`(내림), 양쪽 정렬 줄은 단위마다 오른쪽 끝(`advance(0..b) + justifyGap × u`)이 X 이하인 단위 수만큼 진행한 경계다(인라인 수식 segment · 단위는 폭의 절반 기준 — §22.3). 줄 시작 왼쪽(음수)은 줄 시작으로 착지한다. 두 사상의 단일 정의는 `LineXGeometry` 다.
 
 **lineSpacing (세로)**: `lineHeight = rawLineHeight × lineSpacing`(배수 모델, 1.0 = 100%). 늘어난 공간 `leading = max(0, lineHeight − rawLineHeight)` 은 줄 박스 **위쪽**에 두고 `baselineOffset` 이 그만큼 내려가 글자가 줄 박스 아래쪽에 붙는다(§3.2.1 표). caret 은 글자 높이 — 줄 top + `leading` 에서 줄 박스 아래 끝까지(§10.1) — 이고, 선택 사각형 · 조합 구간 표지 · hit test Y · 페이지 분할 높이는 줄 박스 전체를 쓴다([ADR-0266](/Decisions/ADR-0266-줄간격으로늘어난공간은글자위에두고caret은글자높이선택은줄박스를쓴다)). 배수 하한은 `LineSpacingPresets.MIN`(0.5)이며 1.0 미만이면 `leading` 은 0 이다.
 
@@ -1160,6 +1166,7 @@ Editor 의 일반적인 호출 패턴 (참고용):
 | 트리거 | 무효화 대상 |
 |--------|------------|
 | `paragraph.runs` 변경 (텍스트 입력 / 삭제) | 해당 paragraphId 캐시 |
+| 인라인 수식의 소스 · 표시 형식 · 저장 결과 키 변경 (수식 자리는 모두 같은 대체 문자라 텍스트로는 가르지 못한다 — 키의 `contentHash` 입력, §22) | 해당 paragraphId 캐시 |
 | `paragraph.format` 변경 (alignment / lineSpacing / indent / fontSize 등) | 해당 paragraphId 캐시 |
 | `pageSettings` 변경 (margins / pageSize) → contentWidthEmu 변경 | 해당 PermanentPage 의 모든 paragraph 캐시 |
 | 측정 정준 DPI 상수 또는 폰트 자산 변경 = 전 문서 줄바꿈 변경 (`ITextMeasurement` 스택 재구성 사건) | 전체 캐시 |
@@ -1553,7 +1560,7 @@ data class LayoutCacheConfig(
 
 ### 13.3 ITextMeasurement interface (Presentation Layer 구현) [계약]
 
-§2.1 의 시그니처와 동일합니다. 인터페이스는 Domain Layer 에, 구현체는 Presentation Layer 에 있습니다. 구현체 `AndroidTextMeasurement` 는 측정 전용 Paint 풀 하나만 받으며(DPI 인자 없음 — DPI 는 그 풀이 보유한 측정 정준 DPI 를 읽는다), 풀의 역할이 측정용이 아니면 생성이 거부됩니다. 폭은 세그먼트 `[start, end)` 를 셰이핑 컨텍스트로 하는 선형 advance(정수 px 올림 없음)를 EMU 로 변환한 값이고, 매체 DPI(화면 density · PDF · 썸네일)는 구현체에 들어오지 않습니다(§3.4.2 규칙 5). 근거는 [ADR-0123](/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리) · [ADR-0124](/Decisions/ADR-0124-텍스트측정래스터Paint의선형advance채택).
+§2.1 의 시그니처와 동일합니다. 인터페이스는 Domain Layer 에, 구현체는 Presentation Layer 에 있습니다. 구현체 `AndroidTextMeasurement` 는 측정 전용 Paint 풀 하나와 수식 폰트 정체를 받으며(DPI 인자 없음 — DPI 는 그 풀이 보유한 측정 정준 DPI 를 읽는다), 풀의 역할이 측정용이 아니면 생성이 거부됩니다. 폭은 세그먼트 `[start, end)` 를 셰이핑 컨텍스트로 하는 선형 advance(정수 px 올림 없음)를 EMU 로 변환한 값이고, 매체 DPI(화면 density · PDF · 썸네일)는 구현체에 들어오지 않습니다(§3.4.2 규칙 5). 근거는 [ADR-0123](/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리) · [ADR-0124](/Decisions/ADR-0124-텍스트측정래스터Paint의선형advance채택).
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/ITextMeasurement.kt:ITextMeasurement`, `app/src/main/java/com/starpiece/docunote/presentation/layout/AndroidTextMeasurement.kt:AndroidTextMeasurement`, `app/src/main/java/com/starpiece/docunote/presentation/layout/CanonicalLayoutDpi.kt:CanonicalLayoutDpi`.
 
@@ -1564,8 +1571,11 @@ interface ITextMeasurement {
     fun getTextHeight(format: TextFormat): Long
     fun getBaselineOffset(format: TextFormat): Long
     fun breakText(format: TextFormat, text: String, start: Int, end: Int, maxWidthEmu: Long): Int
+    fun measureFormula(run: Run): FormulaBox
 }
 ```
+
+구현체는 수식 폰트 정체(`FormulaFontIdentity` — 유효 판정의 폰트 digest)를 둘째 생성자 인자로 받고, `measureFormula` 는 §22.1 산식에 위임한다.
 
 ### 13.4 ILineBreaker interface [계약]
 
@@ -1648,6 +1658,7 @@ interface ILineBreaker {
 | ILineBreaker 인터페이스 | `app/src/main/java/com/starpiece/docunote/domain/layout/ILineBreaker.kt` |
 | 좌표 변환 SSoT | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt` |
 | ParagraphLineLayout / LineInfo / LineSegment | `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt` |
+| 수식 상자 · 산식 (§22) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/FormulaBox.kt` · `app/src/main/java/com/starpiece/docunote/domain/layout/FormulaBoxes.kt` |
 | PromotionResult (`promote` 반환 표면) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/PromotionResult.kt` |
 | PageBoundaryMetric (Tier 3 캐시 값) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/PageBoundaryMetric.kt` |
 | Tier 1 lineLayout 캐시 | `app/src/main/java/com/starpiece/docunote/domain/layout/cache/LineLayoutCache.kt` |
@@ -1677,6 +1688,8 @@ interface ILineBreaker {
 | staged Document | atomic 연산이 함수 local 에 빌드하는 후보 `Document`. 검증을 통과할 때만 반환되며, 실패 시 입력 Document 가 그대로 남는다 (§7.2) | `app/src/main/java/com/starpiece/docunote/domain/layout/engine/PagePromotion.kt:promote` |
 | lineLayout | 한 paragraph 의 줄 분할 결과 (`lines` + `totalHeight`) — 줄마다 높이 · `leading`(§3.2.1)과 가로 배치(`startX` · `justifyGap` · `justifyUnitStarts`, §3.2.2)를 싣는다. 강제 1문자 line 의 `width` 는 `contentWidthEmu` 를 넘을 수 있다 (§3.2.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:ParagraphLineLayout` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:LineInfo` |
 | segment | 한 줄 안의 Run 조각. Run 이 줄 경계에서 분할될 수 있으므로 `(run, startOffset, endOffset, widthEMU)` 로 표현한다 | `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:LineSegment` |
+| 수식 상자 | 인라인 수식 segment 의 폭(advance) · baseline 위(ascent) · 아래(descent) — 유효한 저장 결과면 그 크기, 아니면 자리 표지 크기(§22) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/FormulaBox.kt:FormulaBox` |
+| 자리 표지 | 결과가 없거나 무효인 수식의 대체 표시 — `"$" + 공백을 접은 소스(32 코드 포인트까지, 넘으면 "…") + "$"` 를 그 수식 글자 크기의 기본 서식으로 잰 텍스트(§22) | `app/src/main/java/com/starpiece/docunote/domain/layout/FormulaBoxes.kt:placeholderText` |
 | boundary metric | PageId 별 캐시 값 — 산출 원본 flow 참조로 자기 검증 (§12.3) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/PageBoundaryMetric.kt:PageBoundaryMetric` |
 | 페이지 표시 슬라이스 | 한 Page 가 표시하는 텍스트의 문단별 line 범위·배치 Y·부분 높이 — 렌더 / hit-test / caret·selection 이 공유하는 단일 생산자의 반환값 (§13.5) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/PageTextSlice.kt:PageTextSlice` |
 | 경계 스냅 | fit 생산·슬라이스 소비 양측이 공유하는 char 경계 → line 경계 변환. 부모 end 는 그 경계 이전에 완결된 마지막 line, 자식 start 는 그 다음 line 으로 맞춰 서로소+합집합을 구성상 성립시킨다 (§3.4.1 · §3.4.2) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:findLineBoundaryIndex` |
@@ -1757,6 +1770,8 @@ interface ILineBreaker {
 | [ADR-0274](/Decisions/ADR-0274-도형이미지회전은화면상각도를90도배수에자석형으로붙이고Shift와설정으로끈다) | 도형 · 이미지 회전은 화면상 각도를 90° 배수에 자석형으로 붙이고 Shift 와 설정으로 끈다 | §20 의 목표 간격 · 허용각 · 자석형 사상 · 화면상 각도 합성 · [0, 360) 정규화가 이 한 object 에 있다는 근거 |
 | [ADR-0276](/Decisions/ADR-0276-이미지자르기모드의회전은croprect를돌리고이미지는화면에고정하며croprect드래그는source안에서옮긴다) | 이미지 자르기 모드의 회전은 crop rect 를 돌리고 이미지는 화면에 고정하며, crop rect 드래그는 source 안에서 옮긴다 | §19.3 의 crop 포화가 기운 source 변에서도 crop rect 산식에 있다는 문면, §19.6 `translationRegion`, §21 `ConvexRegion` 의 근거 |
 | [ADR-0277](/Decisions/ADR-0277-이미지crop은source분율공간의평행사변형으로표현하고형식을40으로올리며committed렌더를한경로로둔다) | 이미지 crop 은 source 분율 공간의 평행사변형으로 표현하고 형식을 4.0 으로 올리며 committed 렌더를 한 경로로 둔다 | §21 이 crop 평행사변형 산식의 제약 투영 도구인 근거 |
+| [ADR-0281](/Decisions/ADR-0281-수식은텍스트흐름안의원자이고인라인은대체문자1자블록은수식하나의문단이며수식끼리독립이다) | 수식은 텍스트 흐름 안의 원자이고 인라인은 대체 문자 1 자, 블록은 수식 하나의 문단이며 수식끼리 독립이다 | §22 — 수식 Run 은 1 문자 segment, 수식 위 hit 는 앞 · 뒤 둘 중 하나 |
+| [ADR-0287](/Decisions/ADR-0287-결과가없거나무효인수식은편집화면열기에서만채우고다음편집저장에싣는다) | 결과가 없거나 무효인 수식은 편집 화면 열기에서만 채우고 다음 편집 저장에 싣는다 | §22 — 레이아웃은 유효한 저장 결과만 쓰고 아니면 결정적 자리 표지(편집 화면 밖 경로도 같은 산식) |
 
 ---
 
@@ -1854,3 +1869,48 @@ interface ILineBreaker {
 ---
 
 **문서 종료**
+
+---
+
+## 22. 인라인 수식 레이아웃 [계약]
+
+인라인 수식은 문단 텍스트의 개체 대체 문자(U+FFFC) 1 자이고 그 Run 의 수식 조각이 크기를 정한다([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.8). 레이아웃은 조판 엔진을 부르지 않는다([수식 Spec](/Specs/formula/docunote-formula-spec) FML-INV16).
+
+### 22.1 수식 상자 [계약]
+
+`ITextMeasurement.measureFormula(run)` 은 구현마다 산식 한 곳(`FormulaBoxes.measure`)에 위임한다 — 구현이 정하는 것은 유효 판정에 쓰는 지금의 수식 폰트 digest 뿐이다(`AndroidTextMeasurement` 는 생성자로 받은 수식 폰트 정체, 렌더 스택 조립기가 넘긴다).
+
+- **유효한 저장 결과**(무효 판정 키가 지금 수식 · 그 Run 의 글자 크기 · 폰트와 같다 — 폰트 digest 는 결과가 있을 때만 읽는다)면 그 advance · ascent · descent 를 그대로 쓴다(EMU 정수 — 다시 환산하지 않는다).
+- **아니면 자리 표지** — 서식 `f = TextFormat(fontSize = 수식 Run 글자 크기)`(나머지는 기본값 — 수식 Run 의 굵게 · 글꼴이 폭을 바꾸지 않는다)로, 폭 = 자리 표지 문자열의 폭, ascent = `getBaselineOffset(f)`, descent = `max(0, getTextHeight(f) − ascent)`. 자리 표지 문자열은 `"$" + 소스 + "$"` — 소스는 공백 문자 열(줄바꿈 포함)을 공백 하나로 접고 앞뒤 공백을 지운 뒤 32 코드 포인트를 넘으면 그만큼만 남기고 `"…"` 를 붙인다.
+
+두 갈래 모두 결정적이다 — 자리 표지도 정준 측정 격자(§3.4.2 규칙 5)의 텍스트 측정이라, 같은 문서는 매체 · 기기와 무관하게 같은 줄 격자 · 쪽수를 낸다(조판 완료 시점과도 무관). 편집 화면 밖 경로(썸네일 · PDF)도 같은 산식이다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/FormulaBoxes.kt:measure` · `app/src/main/java/com/starpiece/docunote/domain/layout/FormulaBoxes.kt:placeholderText` · `app/src/main/java/com/starpiece/docunote/domain/layout/FormulaBoxes.kt:placeholderFormat` · `app/src/main/java/com/starpiece/docunote/presentation/layout/AndroidTextMeasurement.kt:measureFormula`
+
+### 22.2 수식이 든 줄의 높이 (`I-LE4`) [계약]
+
+수식이 없는 줄의 높이 산식은 §3.2.1 그대로다(0 fallback 포함). 수식이 하나라도 든 줄은 baseline 위 · 아래를 따로 모은다 — 텍스트 segment 의 baseline 최댓값 `B` · 높이 최댓값 `H` (수식 Run 의 서식도 이 최댓값에 든다), 수식 상자의 ascent 최댓값 `A` · descent 최댓값 `D` 에 대해
+
+```
+top    = max(B, A)
+bottom = max(H − B, D)
+rawLineHeight = top + bottom
+lineHeight    = rawLineHeight × lineSpacing,  leading = max(0, lineHeight − rawLineHeight)
+baselineOffset = top + leading
+```
+
+— 수식이 텍스트보다 높거나 깊으면 줄이 그만큼 커지고, 그렇지 않으면 수식 없는 줄과 같은 높이다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/layout/AndroidLineBreaker.kt:finishLine`
+
+### 22.3 수식 위 hit 와 X 사상 (`I-LE5`) [계약]
+
+수식 segment 안의 X 는 수식 앞(offset k) · 뒤(k + 1) 둘 중 하나로만 착지한다 — segment 안 X 가 폭의 절반 이상이면 뒤, 미만이면 앞이다. 양쪽 정렬 줄에서는 수식 단위의 왼쪽 끝 + 수식 폭 / 2 가 경계다. 줄 안 X 사상(§3.2.2)의 advance 는 수식 segment 에서 그 상자의 advance 이고, run 열의 폭 합(`measureRunsWidth`)도 수식 Run 은 상자 advance 를 쓴다. 이 규칙 위에서 편집 엔진의 단위 선택은 "hit 가 수식 뒤에 붙었고 지점이 그 수식 box 안이면 그 수식 글자" 를 기준으로 삼는다([Editor Spec](/Specs/editor/docunote-editor-spec) §35.5).
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/engine/LineXGeometry.kt:locateXInLine` · `app/src/main/java/com/starpiece/docunote/domain/layout/engine/LineXGeometry.kt:measureRunsWidth`
+
+### 22.4 줄 캐시 [계약]
+
+줄 레이아웃 캐시 키의 콘텐츠 해시(§12.1)는 수식 Run 마다 소스 digest · 표시 형식 · 저장 결과의 키(결과가 없으면 0)를 더한다 — 수식 자리는 모두 같은 대체 문자라 텍스트만으로는 고친 수식의 폭 · 높이를 가르지 못한다. 지금 폰트의 digest(측정이 받는 수식 폰트 정체)는 해시 입력이 아니다 — 결과 키 안의 digest 는 키째 들지만, 앱의 수식 폰트 자산이 바뀌어 같은 결과가 무효가 되는 일은 측정 스택 재구성 사건이다(§12.1 마지막 행).
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/engine/PageLayoutMetrics.kt:lineLayoutContentHash`

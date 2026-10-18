@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.rendering
 
+import com.starpiece.docunote.presentation.rendering.fixtures.RecordingFormulaRenderer
 import android.graphics.Canvas
 import android.graphics.Paint
 import com.google.common.truth.Truth.assertThat
@@ -61,7 +62,7 @@ class TextRendererImplJustifyTest : BaseTest() {
         }
         stubGlyphAdvances(perChar = 1f)
         every { glyphPaint.measureText(any<String>(), any<Int>(), any<Int>()) } answers { (thirdArg<Int>() - secondArg<Int>()) * 2f }
-        renderer = TextRendererImpl(rasterPoolFor = { paintPool })
+        renderer = TextRendererImpl(rasterPoolFor = { paintPool }, formulaRenderer = RecordingFormulaRenderer())
     }
 
     /** 글자용 Paint 의 글자별 래스터 advance — `advances[advancesIndex ..]` 의 `count` 칸을 [perChar] 로 채운다. */
