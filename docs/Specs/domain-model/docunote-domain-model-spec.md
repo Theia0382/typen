@@ -866,9 +866,9 @@ data class RectPx(
 | `centerY` (파생) | `Float` | Pixel | `(top + bottom) / 2f` |
 | `center` (파생) | `PointPx` | Pixel | `PointPx(centerX, centerY)` |
 
-**좌표계**: content pixel space (DPI 변환 후 · 페이지 원점 가산 — 뷰포트 확대 · 이동 전의 캔버스 좌표). Domain Layer 는 EMU (`RectEMU`) 가 SSoT 이며, Pixel 표현이 필요한 경계 (Renderer / Compose 등) 에서 `RectPx` 사용.
+**좌표계**: content pixel space (DPI 변환 후 · 페이지 원점 가산 — 뷰포트 확대 · 이동 전의 캔버스 좌표), 또는 page 원점으로 평행 이동한 캔버스의 page-local px(`contentRectToPageLocalPx` 의 반환 — 원점만 뺀 같은 단위). 픽셀 타입은 공간을 구분하지 않는다. Domain Layer 는 EMU (`RectEMU`) 가 SSoT 이며, Pixel 표현이 필요한 경계 (Renderer / Compose 등) 에서 `RectPx` 사용.
 
-**책임**: 픽셀 사각형 표현 — 위치 합성 함수 `pageLocalRectToContentPx` 의 반환 타입(`app/src/main/java/com/starpiece/docunote/presentation/layout/PageLocalContentConversions.kt:pageLocalRectToContentPx`). Hit test 는 **제공하지 않음** — `RectEMU.contains` (EMU 도메인) 가 hit test SSoT.
+**책임**: 픽셀 사각형 표현 — 위치 합성 함수 `pageLocalRectToContentPx` 의 반환 타입(`app/src/main/java/com/starpiece/docunote/presentation/layout/PageLocalContentConversions.kt:pageLocalRectToContentPx`)이자 그 위치 몫의 역 `contentRectToPageLocalPx` 의 입력 · 반환 타입(`app/src/main/java/com/starpiece/docunote/presentation/layout/PageLocalContentConversions.kt:contentRectToPageLocalPx`). Hit test 는 **제공하지 않음** — `RectEMU.contains` (EMU 도메인) 가 hit test SSoT.
 
 **Platform-agnostic**: `android.graphics.*` 의존 0. `android.graphics.RectF` / `Rect` 변환은 Presentation Layer extension 이 담당.
 

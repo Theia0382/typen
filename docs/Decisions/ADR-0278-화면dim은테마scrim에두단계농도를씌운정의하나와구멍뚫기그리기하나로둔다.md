@@ -12,7 +12,7 @@
 
 앱이 직접 그리는 화면 dim 은 네 곳이었다. 색상 팔레트 모달 창의 scrim(테마 scrim × 0.2, 상수 하나), 스포이드 카드(팔레트 상수를 참조해 고를 영역 밖을 어둡게 — Compose `Path` EvenOdd), 이미지 배치 모드(테마 scrim × 0.2 를 따로 정의한 상수, 같은 EvenOdd 그리기를 한 번 더 구현), 이미지 자르기 미리보기(검정 50% 고정 색, 테마 무관, source rect 안 · crop rect 밖을 축 정렬 띠 넷으로)다. 같은 0.2 가 상수 둘로, 구멍 뚫기가 두 번 구현되어 있었고, 자르기 dim 은 색 · 농도 · 방식이 모두 달랐다.
 
-자르기 모드에서 source rect 를 돌릴 수 있게 되면서(ADR-0276) 축 정렬 띠 넷은 기운 source rect 에 맞지 않게 되었다. 사용자는 자르기 중인 source 와 자를 범위를 함께 강조하도록 source rect 밖을 강하게, source rect 와 crop rect 사이를 약하게 어둡게 하고, 다른 dim 코드도 함께 통합하라고 요구했다. Material 대화상자의 플랫폼 dim 은 앱이 색 · 농도를 정하지 않으므로 대상이 아니다.
+자르기 모드에서 crop rect 를 돌릴 수 있게 되면서(ADR-0276) source rect 가 crop rect 에 대해 기울어, 축 정렬 띠 넷은 기운 source rect 에 맞지 않게 되었다. 사용자는 자르기 중인 source 와 자를 범위를 함께 강조하도록 source rect 밖을 강하게, source rect 와 crop rect 사이를 약하게 어둡게 하고, 다른 dim 코드도 함께 통합하라고 요구했다. Material 대화상자의 플랫폼 dim 은 앱이 색 · 농도를 정하지 않으므로 대상이 아니다.
 
 ## Decision Drivers
 
@@ -35,7 +35,7 @@
 1. **단계 정의 하나** — dim 색은 테마 `scrim` 이고, 농도는 1단계 0.2 · 2단계 0.5 두 이름을 테마 모듈 한 곳에서 정의한다. 색 해상도 그 곁의 함수 하나다. 팔레트 모달 · 스포이드 · 이미지 배치는 1단계를 쓴다(값 0.2 그대로 — 화면 불변).
 2. **구멍 뚫기 그리기 하나** — "바깥 도형을 칠하되 구멍들을 뺀다(EvenOdd)" 를 렌더 모듈의 Android Canvas 함수 하나로 두고, 스포이드 · 이미지 배치 · 자르기 미리보기가 쓴다.
 3. **자르기 모드 dim** — source rect 밖(편집 캔버스의 나머지 — 다른 페이지 내용 · 다른 element 포함)은 2단계, source rect 안 · crop rect 밖은 1단계, crop rect 안은 없다. 2단계의 바깥 사각형은 이미지 배치 dim 과 같은 출처(문서 누적 치수 + viewport 여유)라 긴 문서 끝까지 덮는다. 그리는 순서는 2단계 dim → source 이미지 → 1단계 dim 이다. 화면 전용이며 PDF · 썸네일에는 나타나지 않는다.
-4. **2단계 농도** — 시작값 0.5 는 상수 하나이며 실기기 체감으로 확정한다.
+4. **2단계 농도** — 0.5, 상수 하나다(실기기 체감으로 확정 — 사용자 "적당함").
 
 근거: 소비자별 상수는 "같은 값" 을 주석으로만 묶어 한쪽만 바뀌는 drift 를 남긴다. Compose 통일은 렌더러가 Compose 에 의존하게 해 층을 거스르고, Android Canvas 함수는 Compose 레이어가 이미 `nativeCanvas` 로 렌더러를 부르는 경로에 그대로 맞는다. 자르기 dim B 는 사용자 요구 그대로다. 시작값 0.5 는 지금 자르기 dim 의 농도라 체감 기준이 있다.
 
@@ -51,4 +51,4 @@
 
 - 이슈: [DOCUNOTE-324](https://starpiecenet.atlassian.net/browse/DOCUNOTE-324) / commit: 등재 시점 topic 기점 `b0bdfa63d` (`PaletteModalWindow.PaletteModalScrimAlpha` · `ImagePlacementDimLayer.PLACEMENT_DIM_ALPHA` · `EyedropperCard.drawDimWithHoles` · `ImageRendererImpl.CROP_DIM_COLOR_ARGB` · `ImageRendererImpl.drawCropDim`)
 - 사용자 요구(2026-10-17): "소스 사각형 외 부분을 강하게 dim하고(2단계 dim) 소스와 크롭 사이 부분을 약하게 dim(1단계 dim) … 동시에 다른 dim 코드들도 같이 통합"
-- 관련 결정: [ADR-0276](/Decisions/ADR-0276-이미지자르기모드의회전은source를croprect아래에서돌리고croprect드래그는source안에서옮긴다)(자르기 모드 source 회전 — 기운 source rect) · [ADR-0153](/Decisions/ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회) · [ADR-0173](/Decisions/ADR-0173-색상팔레트스포이드의효과없는문서색과팔레트창안카드) · [ADR-0165](/Decisions/ADR-0165-이미지삽입의탭배치모드와누른페이지대상) (값 · 범위 유지)
+- 관련 결정: [ADR-0276](/Decisions/ADR-0276-이미지자르기모드의회전은croprect를돌리고이미지는화면에고정하며croprect드래그는source안에서옮긴다)(자르기 모드 crop rect 회전 — crop rect 에 대해 기운 source rect) · [ADR-0153](/Decisions/ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회) · [ADR-0173](/Decisions/ADR-0173-색상팔레트스포이드의효과없는문서색과팔레트창안카드) · [ADR-0165](/Decisions/ADR-0165-이미지삽입의탭배치모드와누른페이지대상) (값 · 범위 유지)

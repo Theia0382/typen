@@ -2268,7 +2268,7 @@ val panelImageStyle by remember(selectedImageElementState) {
 }
 ```
 
-**동일-source 불변**: 패널 표시값 / 스타일 변경 builder base / 적용 대상 라우팅 판정은 모두 EditorScreen 의 동일한 collect State 하나 (Shape 는 선택 도형 State, Image 는 선택 이미지 State) 에서 파생됩니다 — 표시값은 파생 상태로, 라우팅 판정은 스타일 변경 콜백 안에서 그 State 를 그 순간 읽어. 이동 · 크기 · 회전 드래그는 스타일을 바꾸지 않아 패널 표시값이 같으므로 루트가 다시 구성되지 않는다. 이미지 crop 세션의 조작(crop 마크 · source 회전 · crop rect 이동)은 스타일의 crop 을 바꿔 그 프레임마다 패널을 읽는 스코프가 다시 구성된다 — builder base 에서 crop 을 빼면 crop 편집 중의 테두리 변경이 낡은 crop 으로 스타일을 덮어쓰므로 받아들인 비용이다([UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) UI-INV9). 표시값과 base 가 서로 다른 source 에서 파생되어 생기는 base 부정합 (사용자가 보는 값과 변경 적용 기준 값의 불일치) 을 구조적으로 차단합니다.
+**동일-source 불변**: 패널 표시값 / 스타일 변경 builder base / 적용 대상 라우팅 판정은 모두 EditorScreen 의 동일한 collect State 하나 (Shape 는 선택 도형 State, Image 는 선택 이미지 State) 에서 파생됩니다 — 표시값은 파생 상태로, 라우팅 판정은 스타일 변경 콜백 안에서 그 State 를 그 순간 읽어. 이동 · 크기 · 회전 드래그는 스타일을 바꾸지 않아 패널 표시값이 같으므로 루트가 다시 구성되지 않는다. 이미지 crop 세션의 조작(crop 마크 · crop rect 회전 · crop rect 이동)은 스타일의 crop 을 바꿔 그 프레임마다 패널을 읽는 스코프가 다시 구성된다 — builder base 에서 crop 을 빼면 crop 편집 중의 테두리 변경이 낡은 crop 으로 스타일을 덮어쓰므로 받아들인 비용이다([UI 조립 Spec](/Specs/ui-assembly/docunote-ui-assembly-spec) UI-INV9). 표시값과 base 가 서로 다른 source 에서 파생되어 생기는 base 부정합 (사용자가 보는 값과 변경 적용 기준 값의 불일치) 을 구조적으로 차단합니다.
 
 **패널 전환 (insert 탭)**: `panelImageStyle` 의 non-null 자체가 insert 탭의 Image 스타일 섹션 전환 게이트입니다 — Image 선택 중 패널의 Shape 스타일 그룹이 Image 테두리 섹션 (토글 / 색상 / 두께 / 패턴) 으로 전환되고, 도형 grid / 삽입 버튼은 잔존합니다. Image 비선택 시 Shape 스타일 그룹이 표시됩니다. 테두리 토글의 "있음" 은 기존 테두리를 보존합니다 (`withBorder(border ?: LineStyle())` — 테두리 없음 상태에서만 검정 2pt 실선 기본 테두리 활성). "있음" 재탭은 내용-동일 emit 이 되어 ViewModel dirty-guard 가 dispatch 를 차단합니다. "없음" 은 `withBorder(null)` (테두리 해제) 입니다.
 
@@ -2846,7 +2846,7 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | [ADR-0271](/Decisions/ADR-0271-편집형칸편집중문서조작이탈은조작이커서를옮기기전에칸의편집을확정한다) | 편집형 칸 편집 중 문서 조작 이탈은 조작이 커서 · 선택을 옮기기 전에 칸의 편집을 확정하고, 확정 대상은 편집을 시작할 때의 선택이다 | §18.2 문서 조작 직전 확정 · §9.5 · §18.8 tap 행 · §24 훅 표 · §26.4 blur 원인 — 입력 계층의 `onSelectionChanging` 이 텍스트 · element · 획 조작 직전에 편집형 칸을 확정하고 선택 핸들 잡기 · 끌기는 확정하지 않는 근거 |
 | [ADR-0273](/Decisions/ADR-0273-칸확정뒤텍스트좌표조작은화면에그려진확정전레이아웃으로위치를해석한다) | 편집형 칸 확정이 레이아웃을 바꾼 뒤의 텍스트 좌표 조작은 화면에 그려진 확정 전 레이아웃으로 위치를 해석한다 — 좌표 명령이 해석 기준 문서를 싣는다 | §24.1 "해석 기준 문서" · §24.10 사슬 첫 tap 의 해석 문서 · §18.2 문서 조작 직전 확정 · §11.1 · §13.5 좌표 명령의 `basis` — 입력 계층이 화면에 그려진 문서를 싣고 엔진이 그 문서로 hit · 글자 box · 경계를 판정하는 근거 |
 | [ADR-0274](/Decisions/ADR-0274-도형이미지회전은화면상각도를90도배수에자석형으로붙이고Shift와설정으로끈다) | 도형 · 이미지 회전은 화면상 각도를 90° 배수에 자석형으로 붙이고 Shift 와 설정으로 끈다 | §34 전체(목표 · 허용각 · 자석형 · 화면상 각도 기준 · 잡는 순간 · Shift · 설정 · grab 기준 재계산 · [0, 360) 정규화)의 결정 근거 — 같은 각도로 돌아와 놓은 회전의 커밋 생략(§34.4)은 "변환이 없었으면 dispatch 하지 않는다" 는 기존 규칙을 회전에서 지키는 것이다 |
-| [ADR-0276](/Decisions/ADR-0276-이미지자르기모드의회전은source를croprect아래에서돌리고croprect드래그는source안에서옮긴다) | 이미지 자르기 모드의 회전은 source 를 crop rect 아래에서 돌리고, crop rect 드래그는 source 안에서 옮긴다 | §34.5 자르기 모드 source 회전의 스냅 · 로그, §27.4 crop 핸들 집합의 회전 핸들, §30.3 crop rect 이동 · 기운 source 포화 · source 회전의 벽 규칙 없음 |
+| [ADR-0276](/Decisions/ADR-0276-이미지자르기모드의회전은croprect를돌리고이미지는화면에고정하며croprect드래그는source안에서옮긴다) | 이미지 자르기 모드의 회전은 crop rect 를 돌리고 이미지는 화면에 고정하며, crop rect 드래그는 source 안에서 옮긴다 | §34.5 자르기 모드 crop rect 회전의 이미지 축 스냅 · 로그, §27.4 crop 핸들 집합의 회전 핸들, §30.3 crop rect 이동 · 기운 source 포화 · crop rect 회전의 조작 중 무clamp, §30.4 회전 핸들을 놓는 순간 페이지 안 평행 이동 |
 | [ADR-0278](/Decisions/ADR-0278-화면dim은테마scrim에두단계농도를씌운정의하나와구멍뚫기그리기하나로둔다) | 화면 dim 은 테마 scrim 에 두 단계 농도를 씌운 정의 하나와 구멍 뚫기 그리기 하나로 둔다 | §18.9 색상 팔레트 모달 창 · 스포이드 카드의 dim 이 화면 dim 1단계를 쓰는 근거, §27.1 crop 마크 뒤 원 |
 | [ADR-0188](/Decisions/ADR-0188-화면이탈동기flush유지와저장사슬잠금구간의Main비의존) | 화면 이탈 동기 flush 유지와 저장 사슬 잠금 구간의 Main 비의존 | §12.1 `I-EE10` · §12.2 의 결정 근거 — 화면 이탈 flush 의 `runBlocking` 동기 저장을 유지하고(비동기화 · 대기 상한은 기각), 그 대기가 반드시 끝나도록 저장 사슬의 두 잠금(자동 저장 `saveMutex` · Library 저장소 잠금)의 획득 대기 · 보유 · 해제를 잠금 소유자가 Main 밖 디스패처에서 실행한다. 저장 사슬에 새로 놓인 복구 스냅샷 저장소 잠금도 같은 규칙을 따른다([Library Spec](/Specs/library/docunote-library-spec) `LIB-INV18`) |
 | [ADR-0189](/Decisions/ADR-0189-저장로드실패문면의표면별진단수준과분류운반) | 저장 · 로드 실패 문면의 표면별 진단 수준과 분류 운반 | §12.3 · §21.3 · §21.3.1 · §21.6 ① 의 실패 원인(`SavingState.Error.reason` · 마커 · 사이드카 meta) 운반과 표면별 문면 — Snackbar 분류 문면만, 상세 다이얼로그 · 복구 제안은 진단 코드 병기 |
@@ -4053,9 +4053,10 @@ Editor 좌측 페이지 패널은 페이지별 용지 · 방향을 반영하지 
 | 핸들 원 시각 바깥 반지름 | 9 (= 8 + 2 ÷ 2) | 파생 — 원 **바깥**을 비우는 산식 전용 |
 | 선택 bounding box 테두리 두께 | 1.5 | 그려지는 길이 |
 | crop 미리보기 외곽선 두께 | 1.5 | 그려지는 길이 |
-| crop 마크 길이 | 16 | 그려지는 길이 (꼭짓점 L 자 · 변 중점 막대) |
+| crop 마크 길이 | 16 | 그려지는 길이 (꼭짓점 L 자의 팔) |
+| crop 변 중점 막대 길이 | 28 | 그려지는 길이 — crop 마크 뒤 원의 지름(원 반지름의 두 배에서 파생 — 원 반지름을 바꾸면 따라간다) |
 | crop 마크 두께 | 3 | 그려지는 길이 |
-| crop 마크 뒤 원 반지름 | 14 | 그려지는 길이 — 흰 반투명 원(alpha 0.6 — 색은 렌더러 crop 미리보기 색 상수). 시작값, 실기기 체감으로 확정 |
+| crop 마크 뒤 원 반지름 | 14 | 그려지는 길이 — 흰 반투명 원(alpha 0.6 — 색은 렌더러 crop 미리보기 색 상수) |
 | 핸들 hit 판정 반경 | 24 | 판정 길이 (지름 48 dp = 최소 터치 타깃) |
 | 회전 핸들 오프셋 | 40 | 좌표 (bounding box 상단 중앙에서 위로) |
 | 메뉴 상단 gap | 53 (= 40 + 9 + 4) | 좌표 |
@@ -4073,7 +4074,7 @@ dp 는 소비 시점에 두 갈래로 환산되며, 어느 쪽도 배율을 인�
 
 | 갈래 | 대상 | 산식 | 결과 |
 |---|---|---|---|
-| 그려지는 길이 | 핸들 반지름 · 두 테두리 두께 · crop 마크 3 값(길이 · 두께 · 뒤 원 반지름) · crop 외곽선 | `dp → 화면 px(소비자 Density) ÷ 표시 배율` (`screenLengthToContentPx`) | content px |
+| 그려지는 길이 | 핸들 반지름 · 두 테두리 두께 · crop 마크 4 값(꼭짓점 팔 길이 · 변 막대 길이 · 두께 · 뒤 원 반지름) · crop 외곽선 | `dp → 화면 px(소비자 Density) ÷ 표시 배율` (`screenLengthToContentPx`) | content px |
 | 좌표 · 판정 길이 | hit 반경 · 회전 핸들 오프셋 · 메뉴 상·하 gap | `dp → 화면 px(소비자 Density) ÷ 표시 배율 → page-local EMU` (`screenLengthToPageLocalEmu`) | page-local EMU |
 
 첫 갈래의 결과가 content px 인 이유는 chrome 이 viewport 변환(zoom/pan) **안쪽** 레이어에서 그려지기 때문이다 — 미리 배율로 나눠 두면 상위 변환이 다시 곱해 화면에서 상쇄된다. 두 갈래는 한 파일의 함수 둘이고 둘째 갈래는 첫 갈래의 결과를 EMU 로 바꾼다 — 화면 길이 환산 권위는 이 두 함수뿐이며, 둘째 갈래는 텍스트 메뉴 하단 여유(§24.4)와 공유한다([Overview](/Overview) §5.2). 길이 환산이므로 viewport offset·transformOrigin 항은 개입하지 않는다.
@@ -4321,9 +4322,9 @@ UI 가 어느 동작을 누를 수 있게 둘지는 **명령이 NoOp 이 되는�
 - **따라가는 성분은 손가락 반대로 가지 않는다** — 예외는 아래 튐 없음 항의 뒤처진 모양이 따라잡는 동안뿐이다(그동안은 규칙 결과 쪽으로 움직인다). 멈춘 성분에서는 끄는 꼭짓점이 손가락 반대로 갈 수 있다 — 벽에 닿은 꼭짓점이 끄는 꼭짓점이 아니거나, 45° 를 넘게 기운 도형에서 다른 성분이 더 세게 미는 경우다.
 - 도형이 납작해져 반대 꼭짓점을 넘는 뒤집힘 구간도 벽을 따라가며 그대로 통과한다(다각형도 거울상으로 뒤집힌다 — [Shape Spec](/Specs/shape/docunote-shape-spec) §4.5).
 - **두 곳에 막히면 모서리에서 멈춘다** — 선 끝이 다른 페이지 변에 막히거나, 멈춘 성분을 어떻게 줄여도 벽 안에 들 수 없으면(끄는 꼭짓점 자신이 벽에 닿은 경우 등) 그 모양에서 멈추고, 포인터가 안쪽으로 돌아오면 다시 따라간다.
-- **crop** 은 같은 규칙 하나로 풀린다. crop rect 의 꼭짓점은 source rect 를 넘을 수 없으므로(crop rect 산식이 자른다) 벽을 따라가다 끄는 꼭짓점이 source 끝에 닿으면 거기서 멈추고, source 끝과 벽에 함께 걸리면 crop rect 가 그대로 멈춘다 — source 끝에서 도로 내려오지 않는다. 벽이 없으면 source 끝에 닿은 변만 멈추고 다른 변은 따라간다. source 가 crop rect 아래에서 돌았으면 source 끝이 기운 변이고, 끄는 꼭짓점은 그 변 위 가장 가까운 자리에 놓인다([ADR-0276](/Decisions/ADR-0276-이미지자르기모드의회전은source를croprect아래에서돌리고croprect드래그는source안에서옮긴다)).
+- **crop** 은 같은 규칙 하나로 풀린다. crop rect 의 꼭짓점은 source rect 를 넘을 수 없으므로(crop rect 산식이 자른다) 벽을 따라가다 끄는 꼭짓점이 source 끝에 닿으면 거기서 멈추고, source 끝과 벽에 함께 걸리면 crop rect 가 그대로 멈춘다 — source 끝에서 도로 내려오지 않는다. 벽이 없으면 source 끝에 닿은 변만 멈추고 다른 변은 따라간다. crop rect 가 source 에 대해 돌았으면 source 끝이 기운 변이고, 끄는 꼭짓점은 그 변 위 가장 가까운 자리에 놓인다([ADR-0276](/Decisions/ADR-0276-이미지자르기모드의회전은croprect를돌리고이미지는화면에고정하며croprect드래그는source안에서옮긴다)).
 - **crop rect 이동**(crop 모드에서 crop rect 안 본체를 끈다)은 크기를 지킨 채 crop rect 를 source 안 · 잉크 경계가 페이지 안인 변위 중 손가락이 가리키는 변위에 가장 가까운 자리로 옮긴다 — 한 축이 source 끝이나 페이지 변에 닿으면 그 축만 멈추고 다른 축은 따라간다(element 가 돌아 있으면 페이지 축과 crop rect 축이 어긋나 기운 경계를 따라 미끄러진다). 둘이 함께 만족되지 않으면 source 안만 지킨다.
-- **source 회전**(crop 모드의 회전 핸들)은 crop rect 를 중심 기준으로 줄이기만 하므로(회전 핸들을 잡은 순간 크기가 상한) 잉크 경계가 grab 시점보다 페이지 밖으로 나가지 않는다 — 별도 벽 규칙이 없다. 예외는 줄인 crop rect 가 최소 크기에 걸려 source 안 가장 가까운 자리로 옮겨지는 경우(source 끝에 붙은 crop rect 를 크게 돌릴 때)로, 그때 페이지 밖으로 나간 잉크 경계는 놓는 순간 평행 이동(§30.4)이 들인다.
+- **crop rect 회전**(crop 모드의 회전 핸들)은 crop rect 를 돌려(element 회전) 잉크 경계가 페이지 밖으로 나갈 수 있다 — 일반 회전과 같이 조작 중에는 막지 않고, 회전 핸들을 놓는 순간 crop rect 와 이미지를 함께 페이지 안으로 평행 이동한다(§30.4). crop rect 는 회전 핸들을 잡은 순간 크기를 상한으로 이미지 안에 맞춰 줄었다 커지며, 이 맞춤은 벽과 무관하다.
 - **튐 없음** — 한 프레임에 모양이 포인터 이동의 2배 넘게 움직이지 않는다. 드문 전환(벽과 거의 나란한 도형에서 접촉 도중 벽을 누르는 꼭짓점이 바뀔 때 등 — [LayoutEngine Spec](/Specs/layout-engine/docunote-layout-engine-spec) §19.5)에서는 튀는 대신 모양이 손가락보다 뒤처졌다가 따라잡으며, 따라잡기 전에 손을 떼면 뒤처진 모양(최대 약 5cm)으로 확정된다 — 벽 쪽으로 끄는 동안에는 그 모양도 벽에 닿아 있고, 안쪽으로 돌아오는 도중이면 벽에서 떨어져 있을 수 있다.
 - 결과는 드래그 경로에 의존한다 — 벽에 어떤 경로로 닿았는지에 따라 같은 곳에 놓아도 결과가 다를 수 있다. 조작 중에도 잉크 경계는 페이지 안이며(판정에 허용 오차 없음), 회전 산술의 절사는 멈춘 성분의 수 EMU 로만 나타난다.
 - grab 시점에 이미 페이지 밖이던 element 를 줄이는 방향은 막지 않는다.
@@ -4332,6 +4333,8 @@ UI 가 어느 동작을 누를 수 있게 둘지는 **명령이 NoOp 이 되는�
 ### 30.4 놓는 순간 — 페이지 안으로 평행 이동 [계약]
 
 모든 조작(이동·리사이즈·회전·crop 세션)은 커밋 직전 잉크 경계를 owner 페이지 안으로 평행 이동한다. 회전은 조작 중 clamp 하지 않으므로(회전 각도 산출의 pivot 이 grab 시점 회전 중심이다) 이 단계에서 페이지 안으로 들어온다. 이동·리사이즈·crop 은 조작 중에 이미 들어와 있어 보통 이동량이 0 이고 조작 중 인스턴스를 그대로 커밋한다. grab 시점에 이미 밖이던 element 가 조작 뒤에도 밖이면 — 페이지보다 큰 element 를 페이지보다 작게 줄인 경우, 페이지보다 넓은 이미지의 crop rect 를 줄여 여전히 밖인 경우 — 여기서 들어온다.
+
+이미지 자르기 모드의 회전(crop rect 회전)은 놓아도 커밋하지 않지만(세션 커밋까지 defer), 회전 핸들을 놓는 순간 같은 평행 이동을 세션 안 미리보기 element 에 적용한다 — crop rect 와 이미지가 함께 페이지 안으로 옮겨지고, dispatch 는 없다([ADR-0276](/Decisions/ADR-0276-이미지자르기모드의회전은croprect를돌리고이미지는화면에고정하며croprect드래그는source안에서옮긴다)). crop 마크 · crop rect 이동의 놓는 순간은 조작 중 이미 페이지 안이라 옮기지 않는다. 그 뒤 원래 각도로 되돌려도 위치가 바뀌었으므로 세션은 커밋된다(세션 변경 판정이 변환을 함께 본다).
 
 ### 30.5 용지 변경 [계약]
 
@@ -4466,11 +4469,11 @@ ViewModel 이 해제되면(`onCleared`) 설치된 저장소의 보유를 닫고 
 
 ### 34.5 범위 [계약]
 
-도형 6종 · 이미지가 대상이다(회전 핸들이 있는 element). 이미지 자르기 모드의 회전 핸들은 element 대신 source rect 를 crop rect 아래에서 돌리며([ADR-0276](/Decisions/ADR-0276-이미지자르기모드의회전은source를croprect아래에서돌리고croprect드래그는source안에서옮긴다) — 조작 흐름은 [Image Spec](/Specs/image/docunote-image-spec) §4.4), 같은 규칙을 따른다 — 화면상 각도는 element 회전 + source 각도(평행사변형 xAxis 의 방향)이고, 적용 각도는 grab 시점 값에서 매 프레임 다시 구한다(§34.3 과 같다). 붙어서 화면상 각도가 grab 시점과 같으면 미리보기는 grab 시점 element 그대로다. 자르기 모드의 회전은 세션 커밋(패널 토글 끔 · 선택 해제)까지 커밋하지 않으므로 §34.4 의 놓는 순간 비교 대신 세션 단위로 원상태 종료가 커밋을 만들지 않는다. 회전 프레임마다 DEBUG 빌드는 로그 `ElementRotate sweep= snap= rotation=` 을, 자르기 모드에서는 `CropSourceRotate sweep= snap= angle= cropW= cropH=`(angle = source 의 화면상 각도, cropW · cropH = 그 프레임 crop rect 크기 EMU)를 남긴다(sweep 은 atan2 의 ±180° 경계에서 약 ±360° 꺾일 수 있다 — 결과 회전은 360° 주기라 같다).
+도형 6종 · 이미지가 대상이다(회전 핸들이 있는 element). 이미지 자르기 모드의 회전 핸들은 crop rect 를 돌리고 이미지는 화면에 고정하며([ADR-0276](/Decisions/ADR-0276-이미지자르기모드의회전은croprect를돌리고이미지는화면에고정하며croprect드래그는source안에서옮긴다) — 조작 흐름은 [Image Spec](/Specs/image/docunote-image-spec) §4.4), 같은 자석형 규칙을 따르되 붙는 축은 이미지 축뿐이다 — crop rect 의 화면 각도(= element 회전)가 이미지 위 변의 화면 각도(로컬 source xAxis 를 element 선형부로 사상한 방향 φ)의 90° 배수에 붙는다(`RotationSnap.snappedRotation` 에 고유 축 자리로 `−φ` 를 넘긴다). 이미지가 돌아 있지 않으면 화면 축과 같고, 돌아 있으면 화면 수평에는 붙지 않는다. 각도는 grab 시점 값에서 매 프레임 다시 구한다(§34.3 과 같다). 이미지 축에 붙은 결과의 crop 은 부동소수 잡음을 접어 이미지 축에 정확히 나란하게 두어, 붙어서 결과 회전이 grab 시점과 같으면 미리보기는 grab 시점 element 그대로다. 자르기 모드의 회전은 세션 커밋(패널 토글 끔 · 선택 해제)까지 커밋하지 않으므로 §34.4 의 놓는 순간 비교 대신 세션 단위로 원상태 종료가 커밋을 만들지 않는다. 회전 프레임마다 DEBUG 빌드는 로그 `ElementRotate sweep= snap= rotation=` 을, 자르기 모드에서는 `CropRectRotate sweep= snap= rotation= cropW= cropH=`(rotation = crop rect 의 결과 회전 = element 회전, cropW · cropH = 그 프레임 crop rect 크기 EMU)를 남긴다(sweep 은 atan2 의 ±180° 경계에서 약 ±360° 꺾일 수 있다 — 결과 회전은 360° 주기라 같다).
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:rotate` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:finishTransform` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementRebuilder.kt:rebuildRotated` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementRebuilder.kt:rotationDegrees` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementRebuilder.kt:baseAxisDegrees` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:rotationSnapActive` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:executeElementDrag` · `app/src/main/java/com/starpiece/docunote/domain/layout/RotationSnap.kt:RotationSnap` · `app/src/main/java/com/starpiece/docunote/application/preferences/RotationSnapController.kt:RotationSnapController`
 
-관련 ADR: [ADR-0274](/Decisions/ADR-0274-도형이미지회전은화면상각도를90도배수에자석형으로붙이고Shift와설정으로끈다)(§17) · [ADR-0276](/Decisions/ADR-0276-이미지자르기모드의회전은source를croprect아래에서돌리고croprect드래그는source안에서옮긴다)(자르기 모드 source 회전).
+관련 ADR: [ADR-0274](/Decisions/ADR-0274-도형이미지회전은화면상각도를90도배수에자석형으로붙이고Shift와설정으로끈다)(§17) · [ADR-0276](/Decisions/ADR-0276-이미지자르기모드의회전은croprect를돌리고이미지는화면에고정하며croprect드래그는source안에서옮긴다)(자르기 모드 crop rect 회전 · 이미지 축 스냅).
 
 ---
 

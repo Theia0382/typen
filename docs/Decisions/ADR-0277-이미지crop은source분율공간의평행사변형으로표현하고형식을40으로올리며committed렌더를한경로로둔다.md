@@ -12,7 +12,7 @@
 
 이미지 crop 은 `ImageCrop` 의 정규화 분율 네 개(`left` · `top` · `right` · `bottom`, 계약 `0 ≤ left < right ≤ 1` · `0 ≤ top < bottom ≤ 1`)로 저장되었다. 이 값은 이미지 원본 전체가 놓이는 사각형(source rect)에 축 정렬된 잘린 사각형(crop rect)만 표현한다. committed 렌더는 분율을 소스 픽셀 `Rect` 로 반올림해 `drawBitmap(src, dst)` 한 번으로 그렸고, 화면 · PDF · 썸네일이 이 한 지점을 공유한다.
 
-자르기 모드에서 source rect 를 crop rect 아래에서 돌리게 되면서(ADR-0276) source rect 가 crop rect 에 대해 기운 상태를 저장하고 그려야 한다. 처음 검토한 표현은 분율 네 개를 "기울기를 되돌린 축 기준 crop rect" 로 읽고 기울기 각도 하나를 더하는 것이었다. 그런데 기울인 이미지를 자르기 모드 밖에서 한 축으로 리사이즈하면 source 를 crop rect 축으로 늘려야 하는데(사용자 확정: "사용자가 보는 건 crop이 완료된 이미지 … crop rect 기준을 지키면 돼"), 사각형 + 각도로는 그 전단을 담지 못한다.
+자르기 모드에서 crop rect 를 이미지는 화면에 둔 채 돌리게 되면서(ADR-0276) source rect 가 crop rect 에 대해 기운 상태를 저장하고 그려야 한다. 처음 검토한 표현은 분율 네 개를 "기울기를 되돌린 축 기준 crop rect" 로 읽고 기울기 각도 하나를 더하는 것이었다. 그런데 기울인 이미지를 자르기 모드 밖에서 한 축으로 리사이즈하면 source 를 crop rect 축으로 늘려야 하는데(사용자 확정: "사용자가 보는 건 crop이 완료된 이미지 … crop rect 기준을 지키면 돼"), 사각형 + 각도로는 그 전단을 담지 못한다.
 
 `.dnote` 형식 Spec 의 bump 정책은 "새 필드 추가(default 있음)" 만 minor 로, 기존 필드의 시맨틱 변경을 major 로 정한다. reader 는 manifest 의 Major 로 판을 고르고 같은 Major 의 다른 minor 는 모르는 키를 버리고 읽는다.
 
@@ -36,7 +36,7 @@
 채택: 표현 B · 형식 B · 접기 B · 렌더 B.
 
 1. **표현** — crop rect 의 왼쪽 위 · 오른쪽 위 · 왼쪽 아래 꼭짓점을 source 분율 공간으로 옮긴 평행사변형을 저장한다. TL = `(left, top)`, TR = `(right, top + topRightDy)`, BL = `(left + bottomLeftDx, bottom)` — 오프셋 둘(기본 0)이 새 필드다. 오프셋이 0 이면 지금 뜻과 정확히 같다. 덮임은 "네 꼭짓점이 모두 `[0, 1]²` 안" 이다. 방향은 꼭짓점 대응으로 담겨 180° 돈 source 는 `left = 1 · right = 0` 처럼 기록되고 순서를 보정하지 않는다.
-2. **조작별 값** — 자르기 모드 밖 이동 · 리사이즈 · element 회전은 `bounds` · `transform` 만 바꾸고 crop 을 그대로 둔다. 평행사변형이 crop rect 에 붙어 있으므로 리사이즈는 보정 없이 crop rect 기준으로 늘어난다(기운 source 는 element 로컬에서 평행사변형 — 내용 전단 — 이 된다). 자르기 모드의 crop 마크 · 회전 · crop rect 이동은 source 를 화면에 둔 채 crop rect 를 바꿔 평행사변형을 다시 구한다.
+2. **조작별 값** — 자르기 모드 밖 이동 · 리사이즈 · element 회전은 `bounds` · `transform` 만 바꾸고 crop 을 그대로 둔다. 평행사변형이 crop rect 에 붙어 있으므로 리사이즈는 보정 없이 crop rect 기준으로 늘어난다(기운 source 는 element 로컬에서 평행사변형 — 내용 전단 — 이 된다). 자르기 모드의 crop 마크 · 회전 · crop rect 이동은 이미지를 화면에 둔 채 crop rect 를 바꿔(회전이면 element 회전도) 평행사변형을 다시 구한다.
 3. **형식 4.0** — `.dnote` 형식을 3.0 에서 4.0 으로 올린다. 기존 필드의 뜻이 바뀌기 때문이다 — `right` 는 TR 꼭짓점 x, `bottom` 은 BL 꼭짓점 y 로 읽히고 순서 계약이 풀린다. 컨테이너 구조는 바뀌지 않으므로 3.x 판 reader 가 Major 3 · 4 를 함께 읽고, 그 Major 집합은 한 곳에 둔다. 3.0 파일은 계속 열리고(오프셋 키 없음 → 0) 다시 저장하면 4.0 으로 기록된다.
 4. **접기** — 무-crop(`null`) 표현은 꼭짓점이 항등(`(0,0)(1,0)(0,1)` ± 허용 오차)일 때만 쓴다. 180° 처럼 방향만 다른 전체 crop 은 접지 않는다.
 5. **committed 렌더** — crop 이 있으면 element transform 안에서 crop rect 로 clip 하고, source 배치 행렬로 평행사변형의 비트맵 픽셀 경계 상자(바깥 반올림)만 그린다. 기울기와 무관하게 한 경로다.
@@ -55,11 +55,11 @@
 - (−) 4.0 으로 저장한 문서는 3.x 앱에서 열 수 없다. 앱 배포 전이라 영향은 개발 기기의 구 빌드뿐이다.
 - (−) 기울지 않은 crop 의 그림도 소스 픽셀 반올림이 없어져 이전보다 최대 반 소스 픽셀 × 확대비만큼 다를 수 있다 — 이전이 근사, 새 경로가 정확한 쪽이다.
 - (−) 기운 source 를 한 축으로 리사이즈하면 내용이 전단되고, 이후 자르기 모드는 그 평행사변형을 보여 주고 돌린다.
-- (−) 비균일 scale 로 저장된 구 이미지는 source 회전 때 scale 이 돈 source 위에 걸려 전단된다 — 리사이즈 첫 회가 scale 을 1 로 되돌리므로 리사이즈 전의 구 문서에만 해당한다.
+- (−) 비균일 scale 로 저장된 구 이미지는 자르기 모드에서 crop rect 를 돌리면 element 로컬 source 가 전단된 평행사변형이 된다(화면의 이미지는 그대로) — 리사이즈 첫 회가 scale 을 1 로 되돌리므로 리사이즈 전의 구 문서에만 해당한다.
 
 ## 근거 기록
 
 - 이슈: [DOCUNOTE-324](https://starpiecenet.atlassian.net/browse/DOCUNOTE-324) / commit: 등재 시점 topic 기점 `b0bdfa63d` (분율 네 개 `ImageCrop` · 순서 보정 `ImageCropGeometry.normalizeAndFold` · 소스 `Rect` 반올림 `ImageRendererImpl.cropToSrcRect` · 형식 `DnoteFormatVersion.CURRENT = 3.0`)
 - 사용자 확정(2026-10-17): 기울인 이미지의 리사이즈는 반대편 고정 · crop rect 기준(변 중점 핸들 처분 선택지를 철회하고 보정으로 해소)
 - 경위: 형식 bump 는 설계 초안이 minor 3.1 이었고, 설계 검증이 형식 정책상 시맨틱 변경(major)으로 판정해 major 4.0 으로 확정했다
-- 관련 결정: [ADR-0276](/Decisions/ADR-0276-이미지자르기모드의회전은source를croprect아래에서돌리고croprect드래그는source안에서옮긴다)(자르기 모드 source 회전 — 이 표현의 소비자) · [ADR-0215](/Decisions/ADR-0215-문서원본의문서값밖보유와페이지단위컨테이너형식30)(형식 3.0 — 컨테이너 구조는 그대로, Major 판 선택 규칙 유지)
+- 관련 결정: [ADR-0276](/Decisions/ADR-0276-이미지자르기모드의회전은croprect를돌리고이미지는화면에고정하며croprect드래그는source안에서옮긴다)(자르기 모드 crop rect 회전 — 이 표현의 소비자) · [ADR-0215](/Decisions/ADR-0215-문서원본의문서값밖보유와페이지단위컨테이너형식30)(형식 3.0 — 컨테이너 구조는 그대로, Major 판 선택 규칙 유지)
