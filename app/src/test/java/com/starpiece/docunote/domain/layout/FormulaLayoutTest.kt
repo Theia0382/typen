@@ -243,6 +243,22 @@ class FormulaLayoutTest {
     }
 
     @Test
+    fun `수식 앞 · 뒤 caret X 는 수식 폭을 건너뛴다`() {
+        val ab = text("ab")
+        val plain = LineInfo(0, listOf(LineSegment(ab, 0, 2, 2_000), formulaSegment(6_000)), 100, 90, 8_000, 3)
+        assertThat(geometry.xInContentAt(plain, 2)).isEqualTo(2_000L)
+        assertThat(geometry.xInContentAt(plain, 3)).isEqualTo(8_000L)
+
+        // 양쪽 정렬(간격 500, 단위 a · 수식 · b): 수식 앞 = 1,000 + 500, 수식 뒤 = 7,000 + 500 × 2
+        val justified = LineInfo(
+            0, listOf(LineSegment(text("a"), 0, 1, 1_000), formulaSegment(6_000), LineSegment(text("b"), 0, 1, 1_000)),
+            100, 90, 8_000, 3, justifyGap = 500, justifyUnitStarts = listOf(1, 2)
+        )
+        assertThat(geometry.xInContentAt(justified, 1)).isEqualTo(1_500L)
+        assertThat(geometry.xInContentAt(justified, 2)).isEqualTo(8_000L)
+    }
+
+    @Test
     fun `run 폭 합은 수식 Run 에 수식 상자 advance 를 쓴다`() {
         assertThat(geometry.measureRunsWidth(listOf(text("ab"), formula(7_000, 50, 5)))).isEqualTo(9_000L)
     }
@@ -275,6 +291,20 @@ class FormulaLayoutTest {
     }
 
     @Test
+    fun `대조 — 텍스트를 바꾼 문단은 줄 레이아웃을 다시 계산한다`() {
+        val engine = LayoutEngineImpl(measurement, breaker)
+        val id = ParagraphId.generate()
+        val before = documentOf(paragraph(text("ab"), formula(3_000, 50, 5, source = "x"), id = id))
+        val after = documentOf(paragraph(text("abc"), formula(3_000, 50, 5, source = "x"), id = id))
+
+        val widthBefore = engine.getLineLayout(engine.layoutDocument(before), id, 200_000)!!.lines.single().width
+        val widthAfter = engine.getLineLayout(engine.layoutDocument(after), id, 200_000)!!.lines.single().width
+
+        assertThat(widthBefore).isEqualTo(5_000L)
+        assertThat(widthAfter).isEqualTo(6_000L)
+    }
+
+    @Test
     fun `수식 오른쪽 절반의 단어 · 문장 선택도 그 수식을 기준으로 한다`() {
         val layoutEngine = LayoutEngineImpl(measurement, breaker)
         val paragraph = paragraph(text("ab "), formula(6_000, 50, 5), text(" cd. ef"))
@@ -294,6 +324,23 @@ class FormulaLayoutTest {
         )
         assertThat(sentence.selection.focus.charOffset).isAtLeast(4)
         assertThat(sentence.selection.anchor.charOffset).isEqualTo(0)
+    }
+
+    @Test
+    fun `대조 — 수식 왼쪽 절반의 단어 선택은 hit offset 의 수식 글자로 고른다`() {
+        val layoutEngine = LayoutEngineImpl(measurement, breaker)
+        val paragraph = paragraph(text("ab "), formula(6_000, 50, 5), text(" cd. ef"))
+        val document = layoutEngine.layoutDocument(documentOf(paragraph))
+        val pageId = document.pages.first().id
+        val box = layoutEngine.resolveSelectionBounds(document, paragraph.id, 3, paragraph.id, 4)
+            .single { it.pageId == pageId }.rects.single()
+        val leftHalf = PointEMU(box.left + (box.right - box.left) / 4, (box.top + box.bottom) / 2)
+        val cursor = Cursor(paragraph.id, 0)
+
+        val word = EditorEngineImpl(layoutEngine = layoutEngine)
+            .execute(document, cursor, Selection.collapsed(cursor), EditorCommand.SelectWordAt(pageId, leftHalf))
+
+        assertThat(word.selection).isEqualTo(Selection(Cursor(paragraph.id, 3), Cursor(paragraph.id, 4)))
     }
 
     private companion object {

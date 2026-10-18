@@ -115,7 +115,6 @@ object TestFormulaFonts : FormulaFontIdentity {
     override val fontDigest: String = TEST_FORMULA_FONT_DIGEST
 }
 
-
 /**
  * 폭 측정이 [TextFormat.fontSize] 에 비례하는 Mock [ITextMeasurement].
  *

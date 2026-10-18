@@ -31,11 +31,14 @@ import kotlin.math.max
  * 4. 줄 높이는 해당 줄의 모든 세그먼트 중 최대 getTextHeight() 로 결정
  * 5. lineSpacing 배수를 줄 높이에 적용 — 늘어난 공간([LineInfo.leading])은 줄 박스 위쪽에 두고
  *    baseline 을 그만큼 내려 글자를 줄 박스 아래쪽에 붙인다
+ * 6. 인라인 수식 Run 은 breakText 대신 [ITextMeasurement.measureFormula] 상자 하나의 segment 로 놓고, 수식이 든 줄만
+ *    baseline 위 · 아래 높이를 텍스트 값과 수식 상자 값의 최댓값으로 따로 모은다 — 수식이 없는 줄은 4 그대로다
  *
  * 엣지 케이스 처리:
  * - 빈 Paragraph: 첫 Run(carrier)의 서식 기반 높이 1줄 반환. carrier 가 없으면
  *   [TextFormat.DOCUMENT_DEFAULT] (12pt) 기준
  * - 단일 문자 > contentWidth: 강제 1문자 배치 (무한루프 방지)
+ * - 줄보다 넓은 인라인 수식: 빈 줄이면 넘쳐도 그 줄에 혼자 둔다
  * - lineSpacing 하한: [LineSpacingPresets.MIN] 미만은 하한으로 보정
  * - contentWidthEmu 0 이하: 최소 1 EMU로 방어
  *
@@ -44,7 +47,7 @@ import kotlin.math.max
  * - ITextMeasurement 구현체의 FontMetrics 캐싱 활용
  * - Run별 breakText() 호출 최소화
  *
- * @property textMeasurement 텍스트 측정 인터페이스 (breakText, measureTextWidth, getTextHeight, getBaselineOffset)
+ * @property textMeasurement 텍스트 측정 인터페이스 (breakText, measureTextWidth, getTextHeight, getBaselineOffset, measureFormula)
  *
  * @see ILineBreaker
  * @see ITextMeasurement

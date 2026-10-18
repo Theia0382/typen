@@ -47,6 +47,9 @@ class TextRendererFormulaTest : BaseTest() {
     private lateinit var canvas: Canvas
     private val drawnTexts = mutableListOf<String>()
 
+    /** 그린 글자열마다 그 X(px) — 수식 segment 뒤 글자가 수식 폭만큼 나아갔는지 본다. */
+    private val drawnX = mutableMapOf<String, Float>()
+
     private val color = 0xFF112233.toInt()
     private val formulaFormat = TextFormat(fontSize = 22, color = color, underline = true, strikethrough = true)
     private val layout = FormulaLayout(76_200, 50_800, 12_700, emptyList(), FormulaLayoutKey("d", FormulaDisplay.INLINE, 22, "f", "typst 0.15.1"))
@@ -62,9 +65,14 @@ class TextRendererFormulaTest : BaseTest() {
         formulaRenderer = RecordingFormulaRenderer()
         renderer = TextRendererImpl(rasterPoolFor = { paintPool }, formulaRenderer = formulaRenderer)
         canvas = mockk(relaxed = true)
-        every { canvas.drawText(any<String>(), any(), any(), any()) } answers { drawnTexts += firstArg<String>() }
+        every { canvas.drawText(any<String>(), any(), any(), any()) } answers {
+            drawnTexts += firstArg<String>()
+            drawnX[firstArg()] = secondArg()
+        }
         every { canvas.drawText(any<String>(), any<Int>(), any<Int>(), any(), any(), any()) } answers {
-            drawnTexts += firstArg<String>().substring(secondArg(), thirdArg())
+            val piece = firstArg<String>().substring(secondArg(), thirdArg())
+            drawnTexts += piece
+            drawnX[piece] = arg(3)
         }
     }
 
@@ -100,6 +108,8 @@ class TextRendererFormulaTest : BaseTest() {
 
         assertThat(formulaRenderer.calls).containsExactly(RecordingFormulaRenderer.Call(layout, 2f, 10f, color, 72f))
         assertThat(drawnTexts).containsExactly("ab", "c").inOrder()
+        // "c" 는 ab 2 px + 수식 6 px 뒤
+        assertThat(drawnX["c"]).isEqualTo(8f)
     }
 
     @Test
@@ -138,6 +148,8 @@ class TextRendererFormulaTest : BaseTest() {
 
         assertThat(formulaRenderer.calls.map { it.originX to it.baselineY }).containsExactly(2f to 10f)
         assertThat(drawnTexts).containsExactly("a", "b").inOrder()
+        // "b" 는 a 1 px + 수식 6 px + 간격 1 px × 2 뒤
+        assertThat(drawnX["b"]).isEqualTo(9f)
         verify(exactly = 0) { paintPool.decorationLines(formulaFormat) }
     }
 
