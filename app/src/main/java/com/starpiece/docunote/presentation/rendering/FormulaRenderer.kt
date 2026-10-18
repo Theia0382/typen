@@ -18,7 +18,7 @@ interface FormulaRenderer {
      *
      * @param originX 수식 왼쪽 baseline 점의 x — [canvas] 좌표(매체 px)
      * @param baselineY 수식 baseline 의 y — [canvas] 좌표(매체 px)
-     * @param runColor 소스가 색을 정하지 않은 글리프 · 선의 색(ARGB) — 수식이 실린 글자의 색
+     * @param runColor 소스가 색을 정하지 않은 글리프 · 선 · 채움의 색(ARGB) — 수식이 실린 글자의 색
      * @param mediaContext 매체 문맥 — 수식 안 EMU 를 px 로 바꾸는 dpi
      */
     fun render(

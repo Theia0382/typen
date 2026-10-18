@@ -30,14 +30,17 @@ import java.util.concurrent.atomic.AtomicInteger
  * 호출자는 [timeoutMillis] 까지 기다린다. 엔진 안 계산은 밖에서 멈출 수 없으므로 시간 제한은 기다림을 끊는 것이고, 시간을
  * 넘긴 작업자는 버려 교체한다(ADR-0285):
  *
- * - 상태는 현재 작업자 0 · 1 개와 버린 작업자 0 · 1 개다 — 동시에 도는 엔진 계산 스레드는 최대 2 개다.
+ * - 상태는 현재 작업자 0 · 1 개와 버린 작업자 0 · 1 개다 — 동시에 엔진을 계산 중인 작업자는 최대 2 개다. 엔진이 조판 안에서
+ *   쓰는 공용 병렬 풀은 작업자와 별개다(수와 수명은 엔진이 정한다).
  * - 시간 초과가 나면 버린 작업자가 없거나 이미 끝났을 때 현재 작업자를 버린 작업자로 옮기고(돌던 계산이 끝나면 World 를
  *   해제하고 스레드가 끝난다), 다음 요청이 새 작업자 · 새 World 를 만든다.
  * - 버린 작업자가 아직 돌고 있으면 새 작업자를 만들지 않고 현재 작업자를 "막힘" 으로 둔다. 막힌 동안의 요청은 기다리지 않고
  *   곧바로 시간 초과다. 버린 작업자가 끝나면 막힌 작업자가 아직 돌고 있으면 그것을 버린 작업자로 옮기고, 이미 끝났으면
  *   막힘만 풀어 그대로 쓴다. 곧 버린 계산이 끝날 때까지는 정상 수식도 시간 초과로 실패한다.
  * - 기다리는 중 호출 스레드가 인터럽트되면 작업자는 시간 초과와 같이 처분하고 [InterruptedException] 을 다시 던진다.
- * - 엔진 패닉 결과를 낸 작업자는 버리고(World 해제) 다음 요청은 새 World 로 받는다.
+ * - 엔진 패닉(패닉 레코드 · 형식에 맞지 않는 레코드 · World 생성 실패 · 엔진 호출 예외)이면 작업자가 자기 스레드에서 World 만
+ *   해제하고 현재 작업자로 남는다 — 다음 요청(이미 줄 선 요청 포함)은 새 World 로 받는다. 패닉 처분은 호출자가 결과를 읽는지와
+ *   무관하다. 작업자 스레드를 바꾸는 것은 시간 초과와 인터럽트뿐이다.
  *
  * 상태 전이는 잠금 하나로 직렬화한다 — 여러 스레드가 부를 수 있다.
  *
@@ -71,52 +74,41 @@ class TypstFormulaTypesetter internal constructor(
     private var abandoned: Worker? = null
 
     /** 현재 작업자가 막힘이면 그 작업자를 묶은(시간을 넘긴) 요청. */
-    private var blockedOn: Future<ByteArray>? = null
+    private var blockedOn: Future<FormulaTypesetResult>? = null
 
     override fun typeset(request: FormulaRequest): FormulaTypesetResult {
+        val sourceDigest = sha256Hex(request.source.toByteArray(Charsets.UTF_8))
         val worker: Worker
-        val pending: Future<ByteArray>
-        val version: String
+        val pending: Future<FormulaTypesetResult>
         synchronized(lock) {
             loadOnce()?.let { failure -> return unavailable(failure) }
             settle()
             if (blockedOn != null) return timedOut()
             worker = current ?: Worker().also { current = it }
-            pending = worker.submit(request)
-            version = engineVersion
+            val key = FormulaLayoutKey(
+                sourceDigest = sourceDigest,
+                display = request.display,
+                fontSizeHalfPoints = request.fontSizeHalfPoints,
+                fontDigest = fonts.fontDigest,
+                engineVersion = engineVersion,
+            )
+            pending = worker.submit(request, key)
         }
 
-        val record = try {
+        return try {
             pending.get(timeoutMillis, TimeUnit.MILLISECONDS)
         } catch (e: TimeoutException) {
             synchronized(lock) { onStuck(worker, pending) }
             logger.warning(TAG, "formula typesetting exceeded ${timeoutMillis}ms on ${worker.name}")
-            return timedOut()
+            timedOut()
         } catch (e: InterruptedException) {
             synchronized(lock) { onStuck(worker, pending) }
             throw e
         } catch (e: ExecutionException) {
-            synchronized(lock) { retire(worker) }
+            // 작업자가 World 를 이미 버리고 다시 던진 Error — 작업자는 현재 작업자로 남는다
             logger.error(TAG, "formula engine call failed on ${worker.name}", e.cause)
-            return FormulaTypesetResult.Failure(
-                FormulaFailureKind.ENGINE_PANIC,
-                listOf(FormulaDiagnostic("formula engine call failed: ${e.cause?.message}", null)),
-            )
+            engineCallFailed(e.cause)
         }
-
-        val key = FormulaLayoutKey(
-            sourceDigest = sha256Hex(request.source.toByteArray(Charsets.UTF_8)),
-            display = request.display,
-            fontSizeHalfPoints = request.fontSizeHalfPoints,
-            fontDigest = fonts.fontDigest,
-            engineVersion = version,
-        )
-        val result = FormulaRecordDecoder.decode(record, key)
-        if (result is FormulaTypesetResult.Failure && result.kind == FormulaFailureKind.ENGINE_PANIC) {
-            synchronized(lock) { retire(worker) }
-            logger.error(TAG, "formula engine panicked on ${worker.name}: ${result.diagnostics.firstOrNull()?.message}")
-        }
-        return result
     }
 
     /** 첫 호출에서 엔진을 적재한다. 적재 실패면 그 원인을 돌려준다. */
@@ -151,7 +143,7 @@ class TypstFormulaTypesetter internal constructor(
     }
 
     /** [worker] 가 [pending] 에 묶였다 — 시간 초과 · 인터럽트. */
-    private fun onStuck(worker: Worker, pending: Future<ByteArray>) {
+    private fun onStuck(worker: Worker, pending: Future<FormulaTypesetResult>) {
         if (worker !== current || blockedOn != null) return
         val previous = abandoned
         if (previous == null || previous.isFinished) {
@@ -163,17 +155,14 @@ class TypstFormulaTypesetter internal constructor(
         }
     }
 
-    /** 결과를 믿을 수 없게 된 [worker] 를 내려놓는다 — 다음 요청은 새 World. */
-    private fun retire(worker: Worker) {
-        if (worker !== current) return
-        worker.retire()
-        current = null
-        blockedOn = null
-    }
-
     private fun timedOut() = FormulaTypesetResult.Failure(
         FormulaFailureKind.TIMEOUT,
         listOf(FormulaDiagnostic("formula typesetting exceeded ${timeoutMillis}ms", null)),
+    )
+
+    private fun engineCallFailed(cause: Throwable?) = FormulaTypesetResult.Failure(
+        FormulaFailureKind.ENGINE_PANIC,
+        listOf(FormulaDiagnostic("formula engine call failed: ${cause?.message}", null)),
     )
 
     private fun unavailable(cause: Throwable) = FormulaTypesetResult.Failure(
@@ -193,30 +182,54 @@ class TypstFormulaTypesetter internal constructor(
         /** 끝난 작업자 — 버린 뒤 돌던 계산과 World 해제까지 마쳤다. */
         val isFinished: Boolean get() = finished?.isDone == true
 
-        fun submit(request: FormulaRequest): Future<ByteArray> = executor.submit(Callable {
-            if (handle == 0L) {
-                val started = System.nanoTime()
-                handle = engine.create(fonts.mathFontBytes, fonts.textFontBytes)
-                check(handle != 0L) { "formula engine could not read the fonts" }
-                logger.info(TAG, "$name created the formula engine world in ${(System.nanoTime() - started) / 1_000_000}ms")
+        /**
+         * [request] 를 이 작업자의 World 로 조판하고 레코드를 [key] 로 해독한다. 엔진 패닉(패닉 레코드 · 형식에 맞지 않는 레코드 ·
+         * World 생성 실패 · 엔진 호출 예외)이면 이 스레드에서 World 를 해제한다 — 다음 요청은 새 World 를 만든다. [Error] 는 World 만
+         * 해제하고 다시 던진다.
+         */
+        fun submit(request: FormulaRequest, key: FormulaLayoutKey): Future<FormulaTypesetResult> = executor.submit(Callable {
+            try {
+                if (handle == 0L) {
+                    val started = System.nanoTime()
+                    handle = engine.create(fonts.mathFontBytes, fonts.textFontBytes)
+                    check(handle != 0L) { "formula engine could not read the fonts" }
+                    logger.info(TAG, "$name created the formula engine world in ${(System.nanoTime() - started) / 1_000_000}ms")
+                }
+                val record = engine.typeset(
+                    handle,
+                    request.source,
+                    TypstNative.displayCode(request.display),
+                    FontSizePresets.fromHalfPoints(request.fontSizeHalfPoints).toDouble(),
+                )
+                val result = FormulaRecordDecoder.decode(record, key)
+                if (result is FormulaTypesetResult.Failure && result.kind == FormulaFailureKind.ENGINE_PANIC) {
+                    logger.error(TAG, "formula engine panicked on $name: ${result.diagnostics.firstOrNull()?.message}")
+                    discardWorld()
+                }
+                result
+            } catch (e: Exception) {
+                logger.error(TAG, "formula engine call failed on $name", e)
+                discardWorld()
+                engineCallFailed(e)
+            } catch (e: Error) {
+                // 원래 Error 를 해제 실패가 가리지 않게
+                runCatching { discardWorld() }
+                throw e
             }
-            engine.typeset(
-                handle,
-                request.source,
-                TypstNative.displayCode(request.display),
-                FontSizePresets.fromHalfPoints(request.fontSizeHalfPoints).toDouble(),
-            )
         })
 
         /** 돌던 계산이 끝나면 World 를 해제하고 스레드를 끝낸다. */
         fun retire() {
-            finished = executor.submit {
-                if (handle != 0L) {
-                    engine.destroy(handle)
-                    handle = 0L
-                }
-            }
+            finished = executor.submit { discardWorld() }
             executor.shutdown()
+        }
+
+        /** World 를 해제한다 — 이 작업자 스레드에서만. 핸들을 먼저 비워 해제가 던져도 그 World 를 다시 쓰지 않는다. */
+        private fun discardWorld() {
+            val released = handle
+            if (released == 0L) return
+            handle = 0L
+            engine.destroy(released)
         }
     }
 

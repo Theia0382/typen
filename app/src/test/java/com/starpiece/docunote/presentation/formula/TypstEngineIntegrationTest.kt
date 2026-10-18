@@ -25,7 +25,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * 오라클은 수식 폰트 New Computer Modern Math Book 의 테이블 값이다(`head.unitsPerEm` = 1000, `hmtx` advance — 글리프
  * 3570(𝑥, U+1D465 — `cmap`) 572 · 첨자 크기 `2`(GSUB `ssty` 변형) 569, MATH 상수 `ScriptPercentScaleDown` 70 ·
  * `SpaceAfterScript` 56 · `FractionRuleThickness` 48). Noto Sans KR `cmap` U+D55C → 20904 · U+AE00 → 10828.
- * EMU 는 pt × 12,700 을 손으로 계산한 값이다.
+ * 글리프 경계 상자(CFF): 3570 yMax 442 · yMin −11. EMU 는 pt × 12,700 을 손으로 계산한 값이다.
  */
 class TypstEngineIntegrationTest {
 
@@ -92,6 +92,17 @@ class TypstEngineIntegrationTest {
         assertThat(rule.x).isGreaterThan(0L)
         assertThat((rule.geometry as FormulaGeometry.Line).dy).isEqualTo(0L)
         assertThat(l.descent).isGreaterThan(0L)
+    }
+
+    @Test
+    fun `ascent and descent are the glyph ink extents`() {
+        // 𝑥 경계 상자 yMax 442 · yMin −11 — 11pt: 4.862pt · 0.121pt, 22pt: 9.724pt · 0.242pt (× 12,700, 반올림)
+        val small = layout("x", halfPoints = 22)
+        assertThat(small.ascent).isEqualTo(61_747L)
+        assertThat(small.descent).isEqualTo(1_537L)
+        val large = layout("x", halfPoints = 44)
+        assertThat(large.ascent).isEqualTo(123_495L)
+        assertThat(large.descent).isEqualTo(3_073L)
     }
 
     @Test

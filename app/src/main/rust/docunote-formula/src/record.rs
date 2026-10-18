@@ -548,6 +548,19 @@ mod tests {
         assert_eq!(stroke.paint, PaintRec::Default, "색을 정하지 않은 분수선은 렌더 시점 글자 색");
     }
 
+    // 오라클: 글리프 경계 상자(CFF, `ttf-parser` `glyph_bounding_box`) — 3570(𝑥) (29, −11, 527, 442) ·
+    // 3571(𝑦, U+1D466) (29, −205, 490, 442). 감싸기의 `bounds` 가장자리로 ascent 는 yMax, descent 는 −yMin 이다.
+
+    #[test]
+    fn ink_extents_come_from_glyph_bounding_boxes() {
+        let x = layout("x", Display::Inline, 11.0).unwrap();
+        assert!((x.ascent - 442.0 * 11.0 / 1000.0).abs() < 1e-9, "x ascent {}", x.ascent);
+        assert!((x.descent - 11.0 * 11.0 / 1000.0).abs() < 1e-9, "x descent {}", x.descent);
+        let y = layout("y", Display::Inline, 11.0).unwrap();
+        assert!((y.ascent - 442.0 * 11.0 / 1000.0).abs() < 1e-9, "y ascent {}", y.ascent);
+        assert!((y.descent - 205.0 * 11.0 / 1000.0).abs() < 1e-9, "y descent {}", y.descent);
+    }
+
     #[test]
     fn kept_group_maps_its_items_to_where_the_flattened_group_puts_them() {
         // 같은 내용을 clip 없는 box(펼쳐짐)와 clip 있는 box(그룹으로 남음)로 감싼다 — 남은 그룹의 변환(tx · ty 에 그룹
