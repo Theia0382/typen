@@ -32,8 +32,8 @@ import java.security.MessageDigest
  *   합집합이 잠금 파일의 `[[package]]` 전체와 같다. PART 4 목록은 하한([MIN_RUST_CRATES]) 이상이다. 잠금 파일에는 의존
  *   종류 · 플랫폼 조건이 없어 "링크되는 크레이트" 를 여기서 다시 셀 수 없으므로, 생성기의 분류를 잠금 파일 전체와 맞춰
  *   손 편집의 누락 · 오기를 잡는다
- * - **G-L7**: PART 1 에 수식 폰트 항목 머리(`New Computer Modern Math`)와 GUST Font License · LaTeX Project Public
- *   License 전문의 표지가 있다
+ * - **G-L7**: PART 1 에 수식 폰트 항목 머리(`New Computer Modern Math`)가 있고, GUST Font License · LaTeX Project Public
+ *   License 전문이 첫 줄부터 끝 줄까지 실려 있다(각 전문의 머리 · 꼬리 문구)
  * - **G-L0**: 파서 자기진단과 스캔 하한 — 경로 오타 · 형식 변경으로 스캔이 비어 공허하게 통과하지 않게 한다
  *
  * # 한계
@@ -46,8 +46,9 @@ import java.security.MessageDigest
  *
  * # 입력
  *
- * 네 파일(빌드 스크립트 · 고지 · Rust 잠금 파일 · 제외 목록)은 단위 테스트 태스크의 명시 입력이다(`app/build.gradle.kts` 의 `unitTests.all` 배선) — 바이트코드를 바꾸지 않는 의존 선언 · 고지 문면 · 잠금
- * 파일 변경에도 이 가드가 다시 돈다. 경로는 단위 테스트 작업 디렉터리(`app/`) 기준이다.
+ * 네 파일(빌드 스크립트 · 고지 · Rust 잠금 파일 · 제외 목록)은 단위 테스트 태스크의 명시 입력이다(`app/build.gradle.kts`
+ * 의 `unitTests.all` 배선) — 바이트코드를 바꾸지 않는 의존 선언 · 고지 문면 · 잠금 파일 변경에도 이 가드가 다시 돈다.
+ * 경로는 단위 테스트 작업 디렉터리(`app/`) 기준이다.
  */
 class BundledLicenseNoticeGuardTest {
 
@@ -153,8 +154,9 @@ class BundledLicenseNoticeGuardTest {
         assertWithMessage("PART 1 에 수식 폰트 항목 머리가 없다").that(headings.any { it.startsWith("New Computer Modern Math") })
             .isTrue()
         assertThat(part1).contains("This is version 1.0, dated 22 June 2009, of the GUST Font License.")
-        assertThat(part1).contains("LaTeX Project Public License")
+        assertThat(part1).contains("is part of all distributions of LaTeX version 2006/05/20 or later.")
         assertThat(part1).contains("LPPL Version 1.3c  2008-05-04")
+        assertThat(part1).contains("entitled to make reasonable conjectures as to which files comprise")
     }
 
     @Test
@@ -182,7 +184,7 @@ class BundledLicenseNoticeGuardTest {
         const val PART3_TITLE = "PART 3 — Bundled Libraries"
         const val PART4_TITLE = "PART 4 — Formula Engine (Rust crates)"
 
-        /** 현재 링크되는 크레이트 250 개보다 낮은 하한 — 스캔이 비거나 반쯤 끊긴 경우만 잡는다. */
+        /** 현재 링크되는 크레이트 248 개보다 낮은 하한 — 스캔이 비거나 반쯤 끊긴 경우만 잡는다. */
         const val MIN_RUST_CRATES = 200
 
         /** PART 4 머리의 잠금 파일 digest 줄. */

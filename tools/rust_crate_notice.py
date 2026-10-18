@@ -6,7 +6,9 @@
 파일 패키지를 사유와 함께 `notice-excluded.txt` 에 적는다. 두 파일은 손으로 고치지 않는다 — 잠금 파일이 바뀌면 다시 만든다
 (단위 테스트 BundledLicenseNoticeGuardTest 가 잠금 파일 sha256 · 패키지 집합으로 대조한다).
 
-- 링크 대상 = 크레이트에서 normal 의존만 따라간 폐포. proc-macro 크레이트와 그 의존은 빌드 시점에만 쓰여 빠진다.
+- 링크 대상 = 크레이트에서 normal 의존만 따라간 폐포 가운데 cargo 가 대상 플랫폼 빌드에서 실제로 컴파일하는 것
+  (`cargo tree` — 빌드와 같은 기능 해석). proc-macro 크레이트와 그 의존은 빌드 시점에만 쓰여 빠지고, `cargo metadata` 의
+  resolve 에 남아도 기능이 켜지지 않은 선택 의존은 컴파일되지 않아 빠진다.
 - 선택 라이선스(`A OR B`)는 Apache-2.0 → MIT → 첫 선택지 순으로 고른다(Apache-2.0 전문은 PART 2 에 있다).
 - 크레이트마다 레지스트리 소스의 라이선스 파일에서 저작권 줄을 뽑고, 없으면 Cargo authors 를 적는다.
 - 라이선스 전문은 종류마다 한 번, 실제 크레이트가 배포하는 파일에서 가져온다. 고지 의무가 없는 라이선스(0BSD · CC0-1.0 ·
@@ -67,6 +69,23 @@ def cargo_metadata() -> dict:
         cwd=CRATE, check=True, capture_output=True, text=True,
     )
     return json.loads(out.stdout)
+
+
+def built_packages() -> set[tuple[str, str]]:
+    """대상 플랫폼 빌드가 컴파일하는 크레이트(이름, 판) — proc-macro 와 그 의존을 뺀 normal 의존, 크레이트 자신 포함."""
+    out = subprocess.run(
+        ["cargo", "tree", "-e", "normal,no-proc-macro", "--target", TARGET, "--prefix", "none", "--format", "{p}",
+         "--locked", "--offline"],
+        cwd=CRATE, check=True, capture_output=True, text=True,
+    )
+    built: set[tuple[str, str]] = set()
+    for line in out.stdout.splitlines():
+        parts = line.split()
+        if len(parts) >= 2 and parts[1].startswith("v"):
+            built.add((parts[0], parts[1][1:]))
+    if not built:
+        raise SystemExit("cargo tree printed no packages")
+    return built
 
 
 def lock_packages(lock_text: str) -> list[tuple[str, str]]:
@@ -164,8 +183,8 @@ def copyright_lines(pkg: dict) -> list[str]:
     return [f"Copyright the {pkg['name']} contributors"]
 
 
-def classify(packages: dict, resolve: dict, root_id: str):
-    """(고지 대상 패키지 id 목록, 링크되지 않는 패키지 id → 사유)."""
+def classify(packages: dict, resolve: dict, root_id: str, built: set[tuple[str, str]]):
+    """(고지 대상 패키지 id 목록, 링크되지 않는 패키지 id → 사유). [built] 는 [built_packages] 의 결과."""
     nodes = {n["id"]: n for n in resolve["nodes"]}
 
     def is_proc_macro(pid: str) -> bool:
@@ -184,11 +203,22 @@ def classify(packages: dict, resolve: dict, root_id: str):
             linked.add(dep)
             stack.append(dep)
 
+    def key(pid: str) -> tuple[str, str]:
+        return packages[pid]["name"], packages[pid]["version"]
+
+    unexpected = built - {key(p) for p in linked} - {key(root_id)}
+    if unexpected:
+        raise SystemExit(f"cargo tree builds packages outside the normal dependency closure: {sorted(unexpected)}")
+    not_built = {p for p in linked if key(p) not in built}
+    linked -= not_built
+
     reasons: dict[str, str] = {}
     for pid in packages:
         if pid in linked:
             continue
-        if pid == root_id:
+        if pid in not_built:
+            reasons[pid] = f"optional dependency whose feature is not enabled, not compiled for {TARGET}"
+        elif pid == root_id:
             reasons[pid] = "this crate itself (Docunote)"
         elif pid not in nodes:
             reasons[pid] = f"not used on {TARGET}"
@@ -219,7 +249,7 @@ def generate() -> tuple[str, str]:
     lock_sha = hashlib.sha256(LOCK.read_bytes()).hexdigest()
     meta = cargo_metadata()
     packages = {p["id"]: p for p in meta["packages"]}
-    linked_ids, reasons = classify(packages, meta["resolve"], meta["resolve"]["root"])
+    linked_ids, reasons = classify(packages, meta["resolve"], meta["resolve"]["root"], built_packages())
     linked = [packages[i] for i in linked_ids]
 
     entries = []

@@ -12,6 +12,7 @@ docunote-formula 0.1.0 — this crate itself (Docunote)
 enum-ordinalize-derive 4.4.2 — procedural macro, runs at build time only
 fastrand 2.5.0 — build-time dependency only, not linked into the library
 find-msvc-tools 0.1.14 — build-time dependency only, not linked into the library
+glifo 0.1.1 — optional dependency whose feature is not enabled, not compiled for aarch64-linux-android
 heck 0.5.0 — build-time dependency only, not linked into the library
 jni-sys-macros 0.4.1 — procedural macro, runs at build time only
 object 0.39.1 — build-time dependency only, not linked into the library
@@ -34,6 +35,7 @@ thiserror-impl 2.0.21 — procedural macro, runs at build time only
 time-macros 0.2.32 — procedural macro, runs at build time only
 typst-macros 0.15.1 — procedural macro, runs at build time only
 unic-langid-macros-impl 0.9.6 — procedural macro, runs at build time only
+vello_common 0.0.9 — optional dependency whose feature is not enabled, not compiled for aarch64-linux-android
 version_check 0.9.5 — build-time dependency only, not linked into the library
 winapi-util 0.1.11 — not used on aarch64-linux-android
 windows-link 0.2.1 — not used on aarch64-linux-android

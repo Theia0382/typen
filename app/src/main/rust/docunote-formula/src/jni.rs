@@ -86,16 +86,17 @@ pub extern "system" fn Java_com_starpiece_docunote_presentation_formula_engine_T
     }
 }
 
-/// `nativeEngineVersion(): String` — 내장 엔진 판.
+/// `nativeEngineVersion(): String` — 내장 엔진 판. 만들지 못하면 null.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_starpiece_docunote_presentation_formula_engine_TypstNative_nativeEngineVersion(
     env: JNIEnv,
     _this: JObject,
 ) -> jstring {
-    match env.new_string(ENGINE_VERSION) {
+    catch_unwind(AssertUnwindSafe(|| match env.new_string(ENGINE_VERSION) {
         Ok(s) => s.into_raw(),
         Err(_) => std::ptr::null_mut(),
-    }
+    }))
+    .unwrap_or(std::ptr::null_mut())
 }
 
 fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {

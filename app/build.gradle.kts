@@ -6,6 +6,14 @@ plugins {
     jacoco
 }
 
+// 수식 엔진(Rust 크레이트 docunote-formula) 경로 — 아래 cargo 작업과 단위 테스트 배선이 함께 쓴다
+val formulaCrateDir = layout.projectDirectory.dir("src/main/rust/docunote-formula")
+val formulaCargoTargetDir = layout.buildDirectory.dir("rust/target").get().asFile
+/** 호스트용 수식 엔진 라이브러리(cargoBuildHost 산출) — 엔진 통합 테스트가 적재한다. */
+val formulaHostLibrary = formulaCargoTargetDir.resolve("release/libdocunote_formula.so")
+/** 수식 엔진 World 에 넣는 폰트가 있는 앱 자산 디렉터리 — Rust 테스트와 엔진 통합 테스트가 읽는다. */
+val formulaFontDir = layout.projectDirectory.dir("src/main/assets/fonts")
+
 android {
     namespace = "com.starpiece.docunote"
     compileSdk = libs.versions.compileSdk.get().toInt()
@@ -106,24 +114,23 @@ android {
                     .withPropertyName("licenseGuardNotice")
                     .withPathSensitivity(PathSensitivity.RELATIVE)
                 it.inputs.files(
-                    project.layout.projectDirectory.file("src/main/rust/docunote-formula/Cargo.lock"),
-                    project.layout.projectDirectory.file("src/main/rust/docunote-formula/notice-excluded.txt"),
+                    formulaCrateDir.file("Cargo.lock"),
+                    formulaCrateDir.file("notice-excluded.txt"),
                 ).withPropertyName("licenseGuardRustCrates").withPathSensitivity(PathSensitivity.RELATIVE)
 
                 // 수식 엔진 통합 테스트가 읽는 호스트용 네이티브 라이브러리 — 만드는 작업(아래 cargoBuildHost)과 Rust 테스트
                 // (cargoTestHost)를 먼저 돌리고, 라이브러리를 입력으로 배선해 엔진이 바뀌면 테스트가 다시 돈다(stale-pass 차단).
                 // 탐색 경로는 덮어쓰지 않고 앞에 더한다
-                val formulaHostLibDir = project.layout.buildDirectory.dir("rust/target/release").get().asFile
                 it.dependsOn("cargoBuildHost", "cargoTestHost")
-                it.inputs.file(formulaHostLibDir.resolve("libdocunote_formula.so"))
+                it.inputs.file(formulaHostLibrary)
                     .withPropertyName("formulaHostLibrary")
                     .withPathSensitivity(PathSensitivity.NONE)
                 it.systemProperty(
                     "java.library.path",
-                    listOfNotNull(formulaHostLibDir.absolutePath, System.getProperty("java.library.path"))
+                    listOfNotNull(formulaHostLibrary.parentFile.absolutePath, System.getProperty("java.library.path"))
                         .joinToString(File.pathSeparator)
                 )
-                it.systemProperty("docunote.formula.fontDir", project.layout.projectDirectory.dir("src/main/assets/fonts").asFile.absolutePath)
+                it.systemProperty("docunote.formula.fontDir", formulaFontDir.asFile.absolutePath)
 
                 // Heap Dump 자동 생성 (OOM 발생 시)
                 it.jvmArgs(
@@ -158,8 +165,8 @@ android {
 
 // ── 수식 엔진(Rust 크레이트 docunote-formula) 빌드 ─────────────────────────────────────────────────────────────
 // Android 대상(arm64-v8a)은 cargo-ndk 로 빌드해 빌드 유형마다 jniLibs 생성 원천으로 싣고, 호스트 대상은 엔진 통합 테스트와
-// Rust 테스트용으로 빌드한다. Rust 는 debug 앱에서도 release 프로필로 빌드한다(debug 프로필 조판은 수십 배 느려 실측 의미가
-// 없다). 툴체인 판은 크레이트의 rust-toolchain.toml 이 고정한다. cargo · cargo-ndk 는 ~/.cargo/bin 을 먼저 찾는다 —
+// Rust 테스트용으로 빌드한다. Rust 는 debug 앱에서도 release 프로필로 빌드한다(조판 시간 실측은 최적화한 엔진의 값이어야
+// 한다). 툴체인 판은 크레이트의 rust-toolchain.toml 이 고정한다. cargo · cargo-ndk 는 ~/.cargo/bin 을 먼저 찾는다 —
 // Gradle daemon 의 PATH 에 그 디렉터리가 없을 수 있다.
 
 /** cargo-ndk 로 Android 라이브러리를 빌드해 [jniLibsDir]/<ABI>/ 에 놓는 작업 — 출력 디렉터리는 AGP 가 정한다. */
@@ -168,8 +175,6 @@ abstract class CargoNdkBuild : Exec() {
     abstract val jniLibsDir: DirectoryProperty
 }
 
-val formulaCrateDir = layout.projectDirectory.dir("src/main/rust/docunote-formula")
-val formulaCargoTargetDir = layout.buildDirectory.dir("rust/target").get().asFile
 val cargoBinDir = File(providers.environmentVariable("HOME").get(), ".cargo/bin")
 val cargoExecutable = cargoBinDir.resolve("cargo").takeIf { it.canExecute() }?.absolutePath ?: "cargo"
 val cargoSearchPath = listOf(cargoBinDir.absolutePath, providers.environmentVariable("PATH").getOrElse(""))
@@ -210,7 +215,7 @@ tasks.register<Exec>("cargoBuildHost") {
     environment("CARGO_TARGET_DIR", formulaCargoTargetDir.absolutePath)
     environment("PATH", cargoSearchPath)
     inputs.files(formulaCrateInputs).withPropertyName("formulaCrate").withPathSensitivity(PathSensitivity.RELATIVE)
-    outputs.file(formulaCargoTargetDir.resolve("release/libdocunote_formula.so"))
+    outputs.file(formulaHostLibrary)
 }
 
 tasks.register<Exec>("cargoTestHost") {
@@ -220,7 +225,7 @@ tasks.register<Exec>("cargoTestHost") {
     environment("CARGO_TARGET_DIR", formulaCargoTargetDir.absolutePath)
     environment("PATH", cargoSearchPath)
     inputs.files(formulaCrateInputs).withPropertyName("formulaCrate").withPathSensitivity(PathSensitivity.RELATIVE)
-    inputs.dir(layout.projectDirectory.dir("src/main/assets/fonts")).withPropertyName("formulaFonts")
+    inputs.dir(formulaFontDir).withPropertyName("formulaFonts")
         .withPathSensitivity(PathSensitivity.RELATIVE)
     val okMarker = layout.buildDirectory.file("rust/host/cargo-test.ok").get().asFile
     outputs.file(okMarker)

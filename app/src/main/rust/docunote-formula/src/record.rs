@@ -537,6 +537,48 @@ mod tests {
         assert_eq!(rules.len(), 1);
         assert!((rules[0] - 48.0 * 11.0 / 1000.0).abs() < 1e-9);
         assert!(l.descent > 0.0, "분모는 baseline 아래");
+        let Some(Item::Shape { y, geometry: Geom::Line { dy, .. }, stroke: Some(stroke), .. }) =
+            l.items.iter().find(|i| matches!(i, Item::Shape { .. }))
+        else {
+            panic!("분수선 도형이 없다")
+        };
+        // 분수선은 수식 축(AxisHeight 250) 높이 — 도형 원점이 baseline 원점 기준으로 옮겨졌다
+        assert!((y - (-250.0 * 11.0 / 1000.0)).abs() < 1e-9, "분수선 y {y}");
+        assert_eq!(*dy, 0.0);
+        assert_eq!(stroke.paint, PaintRec::Default, "색을 정하지 않은 분수선은 렌더 시점 글자 색");
+    }
+
+    #[test]
+    fn kept_group_maps_its_items_to_where_the_flattened_group_puts_them() {
+        // 같은 내용을 clip 없는 box(펼쳐짐)와 clip 있는 box(그룹으로 남음)로 감싼다 — 남은 그룹의 변환(tx · ty 에 그룹
+        // 위치를 합친 것)으로 옮긴 글리프 원점은 펼친 쪽의 글리프 원점과 같아야 한다
+        let flat = layout("a + #box[$x^2$]", Display::Inline, 11.0).unwrap();
+        let kept = layout("a + #box(clip: true)[$x^2$]", Display::Inline, 11.0).unwrap();
+        let flat_origins: Vec<(f64, f64)> = flat.items[2..]
+            .iter()
+            .flat_map(|i| match i {
+                Item::Glyphs { glyphs, .. } => glyphs.iter().map(|g| (g.1, g.2)).collect::<Vec<_>>(),
+                _ => panic!("펼친 쪽에 글리프 묶음이 아닌 항목 {i:?}"),
+            })
+            .collect();
+        let Some(Item::Group { transform: [sx, ky, kx, sy, tx, ty], clip: Some(Geom::Curve(_)), items }) = kept.items.get(2)
+        else {
+            panic!("clip 그룹이 남지 않았다 {:?}", kept.items)
+        };
+        let kept_origins: Vec<(f64, f64)> = items
+            .iter()
+            .flat_map(|i| match i {
+                Item::Glyphs { glyphs, .. } => glyphs.iter().map(|g| (g.1, g.2)).collect::<Vec<_>>(),
+                _ => panic!("그룹 안에 글리프 묶음이 아닌 항목 {i:?}"),
+            })
+            .map(|(x, y)| (sx * x + kx * y + tx, ky * x + sy * y + ty))
+            .collect();
+        assert_eq!(flat_origins.len(), 2);
+        assert!(flat_origins[1].1 < 0.0, "첨자가 baseline 위에 있어 y 합침이 드러난다");
+        assert_eq!(kept_origins.len(), flat_origins.len());
+        for (k, f) in kept_origins.iter().zip(&flat_origins) {
+            assert!((k.0 - f.0).abs() < 1e-9 && (k.1 - f.1).abs() < 1e-9, "{k:?} vs {f:?}");
+        }
     }
 
     #[test]
@@ -561,6 +603,18 @@ mod tests {
         assert_eq!(paints[0], PaintRec::Solid(0xFFFF4136));
         assert!(paints.contains(&PaintRec::Solid(0xFF000000)));
         assert_eq!(*paints.last().unwrap(), PaintRec::Default);
+
+        // `#` 코드 도형 함수가 색을 정하지 않으면 typst 기본 선(검정)을 받아 표지 색이 되지 않는다
+        let l = layout("x + #line(length: 5pt)", Display::Inline, 11.0).unwrap();
+        let strokes: Vec<PaintRec> = l
+            .items
+            .iter()
+            .filter_map(|i| match i {
+                Item::Shape { stroke: Some(s), .. } => Some(s.paint),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(strokes, vec![PaintRec::Solid(0xFF000000)]);
     }
 
     #[test]
@@ -661,6 +715,98 @@ mod tests {
             vec![b'D', b'N', b'F', b'R', 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, b'e', 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]
         );
         assert_eq!(panic_record("p"), vec![b'D', b'N', b'F', b'R', 1, 0, 2, 1, 0, 0, 0, b'p']);
+    }
+
+    #[test]
+    fn fixed_bytes_of_shape_and_group_records() {
+        let layout = Layout {
+            advance: 0.0,
+            ascent: 0.0,
+            descent: 0.0,
+            items: vec![
+                Item::Shape {
+                    x: 1.0,
+                    y: -2.0,
+                    geometry: Geom::Line { dx: 3.0, dy: 0.0 },
+                    fill: None,
+                    fill_rule: 0,
+                    stroke: Some(StrokeRec {
+                        paint: PaintRec::Default,
+                        thickness: 0.5,
+                        cap: 1,
+                        join: 2,
+                        miter: 4.0,
+                        dash: vec![1.0, 2.0],
+                        phase: 0.5,
+                    }),
+                },
+                Item::Group {
+                    transform: [1.0, 0.0, 0.0, 1.0, 2.0, 3.0],
+                    clip: Some(Geom::Curve(vec![
+                        CurveOp::Move(0.0, 0.0),
+                        CurveOp::Line(1.0, 0.0),
+                        CurveOp::Cubic(1.0, 1.0, 0.5, 1.0, 0.0, 1.0),
+                        CurveOp::Close,
+                    ])),
+                    items: vec![Item::Shape {
+                        x: 0.0,
+                        y: 0.0,
+                        geometry: Geom::Rect { w: 1.0, h: 2.0 },
+                        fill: Some(PaintRec::Solid(0xFF102030)),
+                        fill_rule: 1,
+                        stroke: None,
+                    }],
+                },
+            ],
+        };
+        let f = |v: f64| v.to_le_bytes().to_vec();
+        let mut e = vec![b'D', b'N', b'F', b'R', 1, 0, 0];
+        for v in [0.0, 0.0, 0.0] {
+            e.extend(f(v));
+        }
+        e.extend([2, 0, 0, 0]); // 최상위 항목 2 개
+        // 도형: 태그 · 원점 · 선 geometry · 채움 없음 · 채움 규칙 · 선(칠 기본 · 두께 · cap · join · miter · dash 2 개 · phase)
+        e.push(2);
+        e.extend(f(1.0));
+        e.extend(f(-2.0));
+        e.push(1);
+        e.extend(f(3.0));
+        e.extend(f(0.0));
+        e.extend([0, 0, 1, 0]);
+        e.extend(f(0.5));
+        e.extend([1, 2]);
+        e.extend(f(4.0));
+        e.extend([2, 0, 0, 0]);
+        e.extend(f(1.0));
+        e.extend(f(2.0));
+        e.extend(f(0.5));
+        // 그룹: 태그 · 변환 6 값 · clip 있음 · 곡선(명령 4 개) · 자식 1 개
+        e.push(3);
+        for v in [1.0, 0.0, 0.0, 1.0, 2.0, 3.0] {
+            e.extend(f(v));
+        }
+        e.extend([1, 3, 4, 0, 0, 0]);
+        e.push(1);
+        e.extend(f(0.0));
+        e.extend(f(0.0));
+        e.push(2);
+        e.extend(f(1.0));
+        e.extend(f(0.0));
+        e.push(3);
+        for v in [1.0, 1.0, 0.5, 1.0, 0.0, 1.0] {
+            e.extend(f(v));
+        }
+        e.push(4);
+        e.extend([1, 0, 0, 0]);
+        // 자식 도형: 사각형 · 채움 단색 ARGB(LE) · 채움 규칙 짝홀 · 선 없음
+        e.push(2);
+        e.extend(f(0.0));
+        e.extend(f(0.0));
+        e.push(2);
+        e.extend(f(1.0));
+        e.extend(f(2.0));
+        e.extend([1, 1, 0x30, 0x20, 0x10, 0xFF, 1, 0]);
+        assert_eq!(layout_record(&layout), e);
     }
 
     #[test]
