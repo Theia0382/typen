@@ -123,8 +123,12 @@ class TypstFormulaTypesetter internal constructor(
     private fun loadOnce(): Throwable? {
         if (!loadAttempted) {
             loadAttempted = true
+            val started = System.nanoTime()
             engine.load()
-                .onSuccess { engineVersion = engine.engineVersion() }
+                .onSuccess {
+                    engineVersion = engine.engineVersion()
+                    logger.info(TAG, "loaded $engineVersion in ${(System.nanoTime() - started) / 1_000_000}ms")
+                }
                 .onFailure { loadFailure = it }
             loadFailure?.let { logger.error(TAG, "native formula engine unavailable", it) }
         }
@@ -219,7 +223,7 @@ class TypstFormulaTypesetter internal constructor(
     companion object {
         private const val TAG = "TypstFormula"
 
-        /** 호출당 조판 시간 제한 — 실기기 수식 1 개 조판 p95 0.35ms 대비 충분히 커서 정상 수식은 걸리지 않는다. */
+        /** 호출당 조판 시간 제한 — 실기기 수식 1 개 조판 p95 0.34 ~ 0.38ms 대비 충분히 커서 정상 수식은 걸리지 않는다. */
         const val DEFAULT_TIMEOUT_MILLIS = 1_000L
     }
 }

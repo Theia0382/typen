@@ -117,6 +117,11 @@ android {
                     formulaCrateDir.file("Cargo.lock"),
                     formulaCrateDir.file("notice-excluded.txt"),
                 ).withPropertyName("licenseGuardRustCrates").withPathSensitivity(PathSensitivity.RELATIVE)
+                // 엔진 판 고정 가드가 읽는 크레이트 선언 · 엔진 판 문면 — 라이브러리 바이트가 그대로인 판 지정 변경에도 다시 돈다
+                it.inputs.files(
+                    formulaCrateDir.file("Cargo.toml"),
+                    formulaCrateDir.file("src/lib.rs"),
+                ).withPropertyName("formulaPinGuardCrate").withPathSensitivity(PathSensitivity.RELATIVE)
 
                 // 수식 엔진 통합 테스트가 읽는 호스트용 네이티브 라이브러리 — 만드는 작업(아래 cargoBuildHost)과 Rust 테스트
                 // (cargoTestHost)를 먼저 돌리고, 라이브러리를 입력으로 배선해 엔진이 바뀌면 테스트가 다시 돈다(stale-pass 차단).

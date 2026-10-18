@@ -163,6 +163,57 @@ class FormulaRecordDecoderTest {
     }
 
     @Test
+    fun `rust fixed shape and group record decodes to the same values`() {
+        // Rust record.rs 테스트 fixed_bytes_of_shape_and_group_records 의 바이트 그대로
+        val bytes = byteArrayOf(
+            'D'.code.toByte(), 'N'.code.toByte(), 'F'.code.toByte(), 'R'.code.toByte(), 1, 0, 0,
+            *le(0.0), *le(0.0), *le(0.0),
+            2, 0, 0, 0,
+            // 도형: 원점 (1, -2) · 선 (3, 0) · 채움 없음 · 채움 규칙 0 · 선 있음(기본 칠 · 0.5 · ROUND · BEVEL · 4 · dash [1, 2] · 0.5)
+            2, *le(1.0), *le(-2.0), 1, *le(3.0), *le(0.0), 0, 0, 1, 0, *le(0.5), 1, 2, *le(4.0), 2, 0, 0, 0, *le(1.0), *le(2.0), *le(0.5),
+            // 그룹: 변환 [1, 0, 0, 1, 2, 3] · clip 있음(곡선 명령 4 개) · 자식 1 개
+            3, *le(1.0), *le(0.0), *le(0.0), *le(1.0), *le(2.0), *le(3.0),
+            1, 3, 4, 0, 0, 0,
+            1, *le(0.0), *le(0.0),
+            2, *le(1.0), *le(0.0),
+            3, *le(1.0), *le(1.0), *le(0.5), *le(1.0), *le(0.0), *le(1.0),
+            4,
+            1, 0, 0, 0,
+            // 자식 도형: 원점 (0, 0) · 사각형 1 × 2 · 채움 단색 0xFF102030 · 채움 규칙 1 · 선 없음
+            2, *le(0.0), *le(0.0), 2, *le(1.0), *le(2.0), 1, 1, 0x30, 0x20, 0x10, 0xFF.toByte(), 1, 0,
+        )
+        assertThat((FormulaRecordDecoder.decode(bytes, key) as FormulaTypesetResult.Success).layout.items).containsExactly(
+            FormulaItem.Shape(
+                x = 12_700, y = -25_400,
+                geometry = FormulaGeometry.Line(dx = 38_100, dy = 0),
+                fill = null,
+                fillRule = FormulaFillRule.NON_ZERO,
+                stroke = FormulaStroke(FormulaPaint.RunColor, 6_350, LineCap.ROUND, LineJoin.BEVEL, 4.0, listOf(12_700L, 25_400L), 6_350),
+            ),
+            FormulaItem.Group(
+                transform = FormulaTransform(1.0, 0.0, 0.0, 1.0, 25_400, 38_100),
+                clip = FormulaGeometry.Curve(
+                    listOf(
+                        FormulaCurveCommand.MoveTo(0, 0),
+                        FormulaCurveCommand.LineTo(12_700, 0),
+                        FormulaCurveCommand.CubicTo(12_700, 12_700, 6_350, 12_700, 0, 12_700),
+                        FormulaCurveCommand.Close,
+                    )
+                ),
+                items = listOf(
+                    FormulaItem.Shape(
+                        x = 0, y = 0,
+                        geometry = FormulaGeometry.Rect(width = 12_700, height = 25_400),
+                        fill = FormulaPaint.Solid(0xFF102030.toInt()),
+                        fillRule = FormulaFillRule.EVEN_ODD,
+                        stroke = null,
+                    )
+                ),
+            ),
+        ).inOrder()
+    }
+
+    @Test
     fun `malformed records are engine panics`() {
         val truncated = FormulaRecordBytes.emptySuccess().copyOf(10)
         val badMagic = FormulaRecordBytes.emptySuccess().also { it[0] = 'X'.code.toByte() }

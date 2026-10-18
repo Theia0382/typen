@@ -206,6 +206,8 @@ class TypstFormulaTypesetterTest {
         assertThat(layout.key.display).isEqualTo(FormulaDisplay.BLOCK)
         assertThat(layout.key.fontSizeHalfPoints).isEqualTo(23)
         assertThat(layout.key.fontDigest).isEqualTo(fonts.fontDigest)
+        // 폰트 digest 정의 — 수식 · 본문 바이트를 등록 순서대로 이은 것(0x01 0x02)의 SHA-256
+        assertThat(fonts.fontDigest).isEqualTo("a12871fee210fb8619291eaea194581cbd2531e4b23759d225f6806923f63222")
         assertThat(layout.key.engineVersion).isEqualTo("fake 1")
         assertThat(engine.lastCall.get()).isEqualTo(Triple("x", 1, 11.5))
     }

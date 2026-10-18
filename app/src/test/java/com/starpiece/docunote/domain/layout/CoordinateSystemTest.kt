@@ -466,11 +466,20 @@ class CoordinateSystemTest : BaseTest() {
 
     @Test
     fun `pointToEMURounded is symmetric about zero`() {
-        // 정확히 반 EMU 가 되는 pt 는 Double 로 표현되지 않으므로(12,700 = 2² · 5² · 127) 동점 규칙은 대칭 성질로 고정한다
         val points = listOf(0.001, 0.03937, 0.5, 1.1, 2.75, 7.7, 11.2893, 33.333333, 99.99)
         for (p in points) {
             assertThat(CoordinateSystem.pointToEMURounded(-p)).isEqualTo(-CoordinateSystem.pointToEMURounded(p))
         }
+    }
+
+    @Test
+    fun `pointToEMURounded sends an exact half EMU away from zero`() {
+        // pt 값 자체는 (k + 0.5) / 12,700 을 정확히 담지 못하지만, 아래 Double 은 × 12,700 의 곱이 정확히 k + 0.5 가 된다
+        // (0.5 · 6,705.5 — IEEE 754 배정도 곱). 동점은 양쪽 모두 0 에서 먼 쪽으로 간다
+        assertThat(CoordinateSystem.pointToEMURounded(3.937007874015748e-05)).isEqualTo(1L)
+        assertThat(CoordinateSystem.pointToEMURounded(-3.937007874015748e-05)).isEqualTo(-1L)
+        assertThat(CoordinateSystem.pointToEMURounded(0.5279921259842519)).isEqualTo(6_706L)
+        assertThat(CoordinateSystem.pointToEMURounded(-0.5279921259842519)).isEqualTo(-6_706L)
     }
 
     @Test
