@@ -89,8 +89,9 @@ interface ImageRenderer {
      * 2. element 변환 안에서 이미지 원본 전체를 source rect 에 그린다.
      * 3. source rect 안 · crop rect 밖을 1단계 dim 으로 덮는다.
      * 4. crop rect 외곽선, crop 마크 뒤 흰 반투명 원, crop 마크를 그린다.
-     * 5. 회전 핸들 원 — 끄지 않을 때는 crop rect 상단 중앙 위, 끄는 동안([rotationDrag])은 grab 반지름을 유지하며 적용 각도만큼
-     *    돈 자리([com.starpiece.docunote.domain.layout.model.HandlePosition]).
+     * 5. 회전 핸들 원 — 끄지 않을 때는 crop rect 상단 중앙 위, 끄는 동안([rotationDrag])은 grab 반높이 + 오프셋 자리
+     *    ([com.starpiece.docunote.domain.layout.model.HandlePosition]). 둘 다 element 로컬 점이라 화면의 회전은 element 변환이
+     *    준다.
      *
      * 2 ~ 5 는 committed [render] 와 같은 element 변환 공간이라 미리보기 · committed · 핸들 판정이 정합한다. bitmap 은
      * committed 렌더와 같은 캐시를 쓴다. bitmap 이 없으면(디코딩 실패) 이미지 원본은 그리지 않고 나머지를 그린다.
