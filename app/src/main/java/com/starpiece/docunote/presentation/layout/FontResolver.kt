@@ -140,6 +140,13 @@ class FontResolver(private val assets: AssetManager) {
         /** NotoSansMono Bold — MONOSPACE 메인 */
         const val ASSET_NOTO_SANS_MONO_BOLD = "fonts/NotoSansMono-Bold.ttf"
 
+        /**
+         * New Computer Modern Math Book — 수식 폰트. 수식 엔진에 등록하는 폰트 바이트와 수식 렌더러의 글리프 폰트가 함께 읽는
+         * 유일한 경로다(같은 바이트여야 글리프 ID 가 맞는다). 문자 서식의 [FontFamily] 해석에는 쓰지 않는다. 수식 안 한글 ·
+         * 문자열 텍스트는 [ASSET_NOTO_SANS_CJK_REGULAR] 로 엔진이 셰이핑한다.
+         */
+        const val ASSET_FORMULA_MATH = "fonts/NewCMMath-Book.otf"
+
         /** 시스템 fallback 명 (Android Typeface 표준) — SANS_SERIF / MONOSPACE 공통. */
         const val SYSTEM_FALLBACK_SANS_SERIF = "sans-serif"
 

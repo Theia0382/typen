@@ -1,5 +1,7 @@
 package com.starpiece.docunote.domain.layout
 
+import kotlin.math.abs
+
 /**
  * 좌표 시스템 변환 유틸리티
  *
@@ -8,7 +10,7 @@ package com.starpiece.docunote.domain.layout
  *
  * 기본 변환 함수:
  * - 픽셀 ↔ EMU
- * - 포인트 → EMU
+ * - 포인트 → EMU (음수 거부 · 버림 / 부호 있는 대칭 반올림)
  * - EMU → 정수 포인트
  * - 포인트 → 픽셀
  *
@@ -245,6 +247,37 @@ object CoordinateSystem {
         }
 
         return (point * EMU_PER_PT).toLong()
+    }
+
+    /**
+     * 부호 있는 포인트를 가장 가까운 EMU 로 반올림 변환 — 정확히 .5 는 0 에서 먼 쪽(대칭)으로 간다.
+     *
+     * 수식 조판 결과처럼 baseline 기준 음수 위치를 담는 값에 쓴다. [pointToEMU] 는 음수를 거부하고 버림이라 쓸 수 없다 —
+     * 두 함수는 정의역 · 반올림이 다른 별개 계약이고 [EMU_PER_PT] 하나를 공유한다. 대칭이라 같은 크기의 위 · 아래 위치가
+     * 반올림으로 어긋나지 않는다(`f(-p) == -f(p)`).
+     *
+     * @param point 포인트 값 (음수 허용)
+     * @return 반올림한 EMU 값
+     * @throws IllegalArgumentException point 가 NaN · 무한이거나 절댓값이 10000 보다 큰 경우
+     *
+     * 예시:
+     * - pointToEMURounded(6.292) → 79,908 (79,908.4)
+     * - pointToEMURounded(-0.528) → -6,706 (-6,705.6)
+     */
+    @Throws(IllegalArgumentException::class)
+    fun pointToEMURounded(point: Double): Long {
+        require(!point.isNaN()) {
+            "Point must not be NaN"
+        }
+        require(!point.isInfinite()) {
+            "Point must not be Infinite"
+        }
+        require(abs(point) <= 10000.0) {
+            "Point value too large (max |10000|): $point"
+        }
+
+        val magnitude = Math.round(abs(point) * EMU_PER_PT)
+        return if (point < 0) -magnitude else magnitude
     }
 
     /**
