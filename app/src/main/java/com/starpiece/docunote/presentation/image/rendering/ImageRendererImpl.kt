@@ -646,8 +646,8 @@ class ImageRendererImpl(
     // ========== Private 헬퍼 ==========
 
     /**
-     * committed crop 그리기 — 축 정렬 crop 이든 crop rect 가 source 에 대해 돈 crop 이든 한 경로다. 호출자가 element 변환을 건 블록 안에서
-     * 부른다.
+     * committed crop 그리기 — 축 정렬 crop 이든 crop rect 가 source 에 대해 돈 crop 이든 한 경로다. 호출자가 element 변환을
+     * 건 블록 안에서 부른다.
      *
      * 1. crop rect([dstRect] — [bounds] 의 px)로 clip.
      * 2. source 배치 행렬([bitmapToLocal] — 비트맵 픽셀 → element 로컬 px)을 건다.
@@ -699,21 +699,14 @@ class ImageRendererImpl(
      * 계약(꼭짓점이 `[0, 1]²` 안)을 지키는 crop 에서는 clamp 가 부동소수 잡음만 자른다.
      */
     private fun cropSourceRect(source: SourcePlacement, bounds: RectEMU, bitmapWidth: Int, bitmapHeight: Int) {
-        var minS = Double.POSITIVE_INFINITY
-        var maxS = Double.NEGATIVE_INFINITY
-        var minT = Double.POSITIVE_INFINITY
-        var maxT = Double.NEGATIVE_INFINITY
-        fun include(x: Long, y: Long) {
-            val fraction = source.inverse(Vec2(x.toDouble(), y.toDouble()))
-            minS = minOf(minS, fraction.x)
-            maxS = maxOf(maxS, fraction.x)
-            minT = minOf(minT, fraction.y)
-            maxT = maxOf(maxT, fraction.y)
-        }
-        include(bounds.left, bounds.top)
-        include(bounds.right, bounds.top)
-        include(bounds.right, bounds.bottom)
-        include(bounds.left, bounds.bottom)
+        val tl = source.inverse(Vec2(bounds.left.toDouble(), bounds.top.toDouble()))
+        val tr = source.inverse(Vec2(bounds.right.toDouble(), bounds.top.toDouble()))
+        val br = source.inverse(Vec2(bounds.right.toDouble(), bounds.bottom.toDouble()))
+        val bl = source.inverse(Vec2(bounds.left.toDouble(), bounds.bottom.toDouble()))
+        val minS = minOf(minOf(tl.x, tr.x), minOf(br.x, bl.x))
+        val maxS = maxOf(maxOf(tl.x, tr.x), maxOf(br.x, bl.x))
+        val minT = minOf(minOf(tl.y, tr.y), minOf(br.y, bl.y))
+        val maxT = maxOf(maxOf(tl.y, tr.y), maxOf(br.y, bl.y))
         val left = floor(minS * bitmapWidth).toInt().coerceIn(0, bitmapWidth - 1)
         val top = floor(minT * bitmapHeight).toInt().coerceIn(0, bitmapHeight - 1)
         val right = ceil(maxS * bitmapWidth).toInt().coerceIn(left + 1, bitmapWidth)

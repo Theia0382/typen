@@ -70,11 +70,6 @@ class ElementHandleMetricsTest {
     }
 
     /**
-     * 반지름·테두리 두께는 `dp / scale` 로 역보정되므로, 해상된 content px 에 같은 [scale] 을 다시
-     * 곱하면 원래 dp 값(density 1 이므로 dp == px)으로 돌아온다 — 배율이 몇이든 화면에서는 항상
-     * 같은 dp 크기로 보인다는 항등식.
-     */
-    /**
      * crop 변 중점 막대 길이는 마크 뒤 원의 지름(14 dp × 2 = 28 dp)이고 꼭짓점 팔(16 dp)과 별개다. 배율 2 에서 해상하면
      * content px 로 28 / 2 = 14 · 16 / 2 = 8(수기 산출).
      */
@@ -88,6 +83,11 @@ class ElementHandleMetricsTest {
         assertThat(chrome.markLengthPx).isEqualTo(8f)
     }
 
+    /**
+     * 반지름·테두리 두께는 `dp / scale` 로 역보정되므로, 해상된 content px 에 같은 [scale] 을 다시
+     * 곱하면 원래 dp 값(density 1 이므로 dp == px)으로 돌아온다 — 배율이 몇이든 화면에서는 항상
+     * 같은 dp 크기로 보인다는 항등식.
+     */
     @Test
     fun `handle radius round-trips through scale at extreme zoom levels`() {
         val zoomedOut = elementHandleChrome(density = Density(1f), scale = 0.25f, dpi = 160f)

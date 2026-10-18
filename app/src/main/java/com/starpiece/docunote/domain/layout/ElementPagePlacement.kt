@@ -492,7 +492,6 @@ object ElementPagePlacement {
     /** 황금 분할 종료 폭 (EMU). */
     private const val GOLDEN_STOP = 1_000L
 
-
     private fun overflowLeft(rect: RectEMU, page: RectEMU): Long = maxOf(0L, page.left - rect.left)
     private fun overflowTop(rect: RectEMU, page: RectEMU): Long = maxOf(0L, page.top - rect.top)
     private fun overflowRight(rect: RectEMU, page: RectEMU): Long = maxOf(0L, rect.right - page.right)
