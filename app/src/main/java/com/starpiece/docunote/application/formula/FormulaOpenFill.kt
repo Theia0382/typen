@@ -46,6 +46,16 @@ class FormulaOpenFill(
      */
     fun warmUp(document: Document) {
         if (!FormulaLayoutFill.containsFormula(document)) return
+        warmUpEngine()
+    }
+
+    /**
+     * 문서와 무관하게 엔진 적재 · World 생성을 미리 끝낸다 — 작은 조판 요청 하나를 보내고 결과는 버린다. 작업 스레드에서만 부른다.
+     *
+     * 수식 편집 패널이 열릴 때 부른다 — 수식이 없던 문서의 첫 미리보기가 엔진 적재 비용을 떠안지 않게 한다. 이미 적재됐으면
+     * 조판 한 번(1 ms 안팎)이다.
+     */
+    fun warmUpEngine() {
         typesetter.typeset(FormulaRequest(WARM_UP_SOURCE, FormulaDisplay.INLINE, WARM_UP_FONT_SIZE_HALF_POINTS))
     }
 

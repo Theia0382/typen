@@ -3,6 +3,7 @@ package com.starpiece.docunote.domain.editor.engine
 import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.document.findOwningPermanentPage
 import com.starpiece.docunote.domain.document.findRunAtOffset
+import com.starpiece.docunote.domain.document.formulaRunAt
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.FormulaPiece
 import com.starpiece.docunote.domain.document.model.Paragraph
@@ -19,6 +20,7 @@ import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.EditorResult
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
 import com.starpiece.docunote.domain.editor.INSERT_TEXT_EMPTY_REASON
+import com.starpiece.docunote.domain.editor.REMOVE_FORMULA_NOT_FORMULA_REASON
 import com.starpiece.docunote.domain.editor.REPLACE_FORMULA_NOT_FORMULA_REASON
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.formula.FormulaDisplay
@@ -309,8 +311,10 @@ internal class TextEditing(
     /**
      * [paragraphId] 의 [charOffset] 자리 수식 Run 의 수식 조각을 [piece] 로 바꾼다 — [EditorCommand.ReplaceFormula].
      *
-     * 커서 · 선택은 그대로다. 그 자리가 수식 Run 이 아니거나 그 수식과 [piece] 의 표시 형식이 다르면 NoOp(문서 무변경) —
-     * 인라인 ↔ 블록 전환은 문단 구조를 바꾸므로 이 명령이 하지 않는다.
+     * 그 자리가 수식 Run 이 아니면 NoOp(문서 무변경). 표시 형식이 같으면 조각만 바꾸고 Run id · 서식 · 커서 · 선택은 그대로다.
+     * 표시 형식이 다르면 전환한다 — 그 수식을 지운 자리([removeFormula])에 원 Run 서식으로 새 표시 형식 수식을 넣는다
+     * ([insertFormula]). 인라인 → 블록은 넣는 자리 표대로 문단을 나누고, 블록 → 인라인은 빈 문단(이웃 서식)이 된 그 문단에
+     * 인라인 수식 하나가 든다. 전환 뒤 커서는 새 수식 뒤, 선택은 collapsed 다(editor Spec §35.1).
      */
     fun replaceFormula(
         document: Document,
@@ -322,9 +326,11 @@ internal class TextEditing(
     ): EditorResult {
         val (ownerPermanentPage, paragraphIndex) = document.findOwningPermanentPage(paragraphId)
             ?: return noOpResult(document, cursor, selection, REPLACE_FORMULA_NOT_FORMULA_REASON)
-        val updatedParagraph =
-            ParagraphRunEdits.replaceFormula(ownerPermanentPage.flow.paragraphs[paragraphIndex], charOffset, piece)
-                ?: return noOpResult(document, cursor, selection, REPLACE_FORMULA_NOT_FORMULA_REASON)
+        val paragraph = ownerPermanentPage.flow.paragraphs[paragraphIndex]
+        val formulaRun = paragraph.formulaRunAt(charOffset)
+            ?: return noOpResult(document, cursor, selection, REPLACE_FORMULA_NOT_FORMULA_REASON)
+        val updatedParagraph = ParagraphRunEdits.replaceFormula(paragraph, charOffset, piece)
+            ?: return convertFormula(document, cursor, selection, paragraphId, charOffset, piece, formulaRun.format)
         val updatedPermanentPage = ownerPermanentPage.replacingParagraph(paragraphIndex, updatedParagraph)
         val updatedDocument = document.replacingPage(ownerPermanentPage.id, updatedPermanentPage)
         val reflowedDocument = layoutEngine().applyTextFlowChange(
@@ -336,6 +342,57 @@ internal class TextEditing(
             document = reflowedDocument,
             cursor = cursor,
             selection = selection,
+            outcome = ExecutionOutcome.Success
+        )
+    }
+
+    /** [replaceFormula] 의 표시 형식 전환 갈래 — 지운 자리에 [format] 으로 [piece] 를 넣는다. */
+    private fun convertFormula(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection,
+        paragraphId: ParagraphId,
+        charOffset: Int,
+        piece: FormulaPiece,
+        format: TextFormat
+    ): EditorResult {
+        val removed = removeFormula(document, cursor, selection, paragraphId, charOffset)
+        if (removed.outcome !is ExecutionOutcome.Success) return removed
+        return insertFormula(removed.document, removed.cursor, piece, format)
+    }
+
+    /**
+     * [paragraphId] 의 [charOffset] 자리 수식 1 자를 지운다 — [EditorCommand.RemoveFormula].
+     *
+     * 결과는 그 수식 뒤에 커서를 두고 Backspace 한 것과 같다 — 인라인은 1 자가 빠지고, 블록 수식이면 문단이 빈 문단(이웃 서식)이
+     * 된다(editor Spec §36.5). 커서는 지운 자리 · Downstream, 선택은 collapsed. 그 자리가 수식이 아니면 NoOp.
+     */
+    fun removeFormula(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection,
+        paragraphId: ParagraphId,
+        charOffset: Int
+    ): EditorResult {
+        val (ownerPermanentPage, paragraphIndex) = document.findOwningPermanentPage(paragraphId)
+            ?: return noOpResult(document, cursor, selection, REMOVE_FORMULA_NOT_FORMULA_REASON)
+        val paragraphs = ownerPermanentPage.flow.paragraphs
+        paragraphs[paragraphIndex].formulaRunAt(charOffset)
+            ?: return noOpResult(document, cursor, selection, REMOVE_FORMULA_NOT_FORMULA_REASON)
+        val updatedParagraph = deleteCharAt(paragraphs, paragraphIndex, charOffset)
+        val updatedPermanentPage = ownerPermanentPage.replacingParagraph(paragraphIndex, updatedParagraph)
+        val updatedDocument = document.replacingPage(ownerPermanentPage.id, updatedPermanentPage)
+        val reflowedDocument = layoutEngine().applyTextFlowChange(
+            document = updatedDocument,
+            changedPermanentPageIds = setOf(ownerPermanentPage.id),
+            invalidatedParagraphIds = setOf(paragraphId)
+        )
+        // 지운 뒤 caret 은 그 자리의 downstream 자리다 — Backspace 의 문단 안 삭제와 같다(ADR-0106).
+        val newCursor = Cursor(paragraphId = paragraphId, charOffset = charOffset, affinity = CursorAffinity.Downstream)
+        return EditorResult(
+            document = reflowedDocument,
+            cursor = newCursor,
+            selection = Selection.collapsed(newCursor),
             outcome = ExecutionOutcome.Success
         )
     }

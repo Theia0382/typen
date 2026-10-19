@@ -162,19 +162,26 @@ class BlockFormulaInsertTest {
 
     // ── 수식 내용 교체 ─────────────────────────────────────────────────────────────────────────
 
+    /**
+     * 표시 형식이 다른 조각은 NoOp 이 아니라 전환이다 — D3(DOCUNOTE-378, ADR-0289)로 "바꾸지 않는다" 기대를 개정했다. 이웃이
+     * 없는 블록 수식 문단은 기본 문단 서식의 보통 문단이 되어 인라인 수식 하나를 담는다.
+     */
     @Test
-    fun `블록 수식 자리에 인라인 조각을 주면 바꾸지 않는다`() {
+    fun `블록 수식 자리에 인라인 조각을 주면 인라인 수식 하나 든 보통 문단으로 전환한다`() {
         val b = blockParagraph()
-        val document = documentOf(b)
         val cursor = Cursor(b.id, 0)
+        val inlinePiece = FormulaPiece("z", FormulaDisplay.INLINE, null)
 
         val result = engine().execute(
-            document, cursor, Selection.collapsed(cursor),
-            EditorCommand.ReplaceFormula(b.id, 0, FormulaPiece("z", FormulaDisplay.INLINE, null))
+            documentOf(b), cursor, Selection.collapsed(cursor), EditorCommand.ReplaceFormula(b.id, 0, inlinePiece)
         )
 
-        assertThat(result.outcome).isEqualTo(ExecutionOutcome.NoOp(REPLACE_FORMULA_NOT_FORMULA_REASON))
-        assertThat(result.document).isSameInstanceAs(document)
+        assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
+        val converted = result.document.paragraphs().single()
+        assertThat(converted.id).isEqualTo(b.id)
+        assertThat(converted.format).isEqualTo(ParagraphFormat())
+        assertThat(converted.runs.map { it.text to it.formula }).containsExactly(FC to inlinePiece)
+        assertThat(result.cursor).isEqualTo(Cursor(b.id, 1, CursorAffinity.Upstream))
     }
 
     @Test

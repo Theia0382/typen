@@ -98,8 +98,8 @@ class DefaultUndoStack(
      */
     private var groupStartSnapshot: DocumentSnapshot? = null
 
-    private var _isGroupActive: Boolean = false
-    override val isGroupActive: Boolean get() = _isGroupActive
+    private var groupOwner: UndoGroupOwner? = null
+    override val activeGroupOwner: UndoGroupOwner? get() = groupOwner
 
     // =========================================================================
     // Debounce buffering 상태
@@ -130,7 +130,7 @@ class DefaultUndoStack(
     // =========================================================================
 
     override fun push(snapshot: DocumentSnapshot, bufferable: Boolean, chainable: Boolean) {
-        if (_isGroupActive) {
+        if (groupOwner != null) {
             // group 활성: 첫 push 의 snapshot 만 group 복원 지점으로 보존.
             if (groupStartSnapshot == null) {
                 groupStartSnapshot = snapshot
@@ -166,14 +166,14 @@ class DefaultUndoStack(
     // =========================================================================
 
     override fun undo(currentSnapshot: DocumentSnapshot): DocumentSnapshot? {
-        if (_isGroupActive) commitGroup()
+        groupOwner?.let(::commitGroup)
         val snapshot = undoDeque.pollFirst() ?: return null
         redoDeque.push(currentSnapshot)
         return snapshot
     }
 
     override fun redo(currentSnapshot: DocumentSnapshot): DocumentSnapshot? {
-        if (_isGroupActive) commitGroup()
+        groupOwner?.let(::commitGroup)
         val snapshot = redoDeque.pollFirst() ?: return null
         undoDeque.push(currentSnapshot)
         return snapshot
@@ -184,7 +184,7 @@ class DefaultUndoStack(
     // =========================================================================
 
     override fun clear() {
-        _isGroupActive = false
+        groupOwner = null
         groupStartSnapshot = null
         lastPushTimeMs = 0L
         lastPushChainable = false
@@ -196,17 +196,15 @@ class DefaultUndoStack(
     // Composing group API
     // =========================================================================
 
-    override fun beginGroup() {
-        // 이미 활성이면 기존 group 을 암묵 commit 후 새 group 시작.
-        if (_isGroupActive) {
-            commitGroup()
-        }
-        _isGroupActive = true
+    override fun beginGroup(owner: UndoGroupOwner) {
+        // 이미 활성이면(소유자 무관) 기존 group 을 암묵 commit 후 새 group 시작.
+        groupOwner?.let(::commitGroup)
+        groupOwner = owner
         groupStartSnapshot = null
     }
 
-    override fun commitGroup() {
-        if (!_isGroupActive) return
+    override fun commitGroup(owner: UndoGroupOwner) {
+        if (groupOwner != owner) return
         val startSnapshot = groupStartSnapshot
         if (startSnapshot != null) {
             pushUndoEntry(startSnapshot)
@@ -216,14 +214,14 @@ class DefaultUndoStack(
         // 대체 뒤 열린 group)를 여기서 끊는다.
         lastPushChainable = false
         lastPushTimeMs = timeProvider()
-        _isGroupActive = false
+        groupOwner = null
         groupStartSnapshot = null
     }
 
-    override fun cancelGroup(): DocumentSnapshot? {
-        if (!_isGroupActive) return null
+    override fun cancelGroup(owner: UndoGroupOwner): DocumentSnapshot? {
+        if (groupOwner != owner) return null
         val snapshot = groupStartSnapshot
-        _isGroupActive = false
+        groupOwner = null
         groupStartSnapshot = null
         return snapshot
     }

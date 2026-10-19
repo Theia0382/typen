@@ -132,6 +132,7 @@ internal fun EditorCommand.traits(): CommandTraits = when (this) {
     is EditorCommand.ApplyTextFormat,
     is EditorCommand.ApplyTextFormatToPrecedingText,
     is EditorCommand.ReplaceFormula,
+    is EditorCommand.RemoveFormula,
     is EditorCommand.ApplyParagraphFormat,
     is EditorCommand.ApplyPageSettings,
     is EditorCommand.AddOverlay,

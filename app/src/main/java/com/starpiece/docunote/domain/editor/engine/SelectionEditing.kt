@@ -6,6 +6,7 @@ import com.starpiece.docunote.domain.document.findParagraph
 import com.starpiece.docunote.domain.document.flowSegmentsBetween
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.textLength
@@ -15,6 +16,7 @@ import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.EditorResult
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
+import com.starpiece.docunote.domain.editor.FormulaTarget
 import com.starpiece.docunote.domain.editor.LayoutBasis
 import com.starpiece.docunote.domain.editor.PageTextSelection
 import com.starpiece.docunote.domain.editor.SELECT_WORD_AT_UNRESOLVABLE_REASON
@@ -97,15 +99,7 @@ internal class SelectionEditing(
                 reason = SELECT_WORD_AT_UNRESOLVABLE_REASON
             )
         val hitCursor = Cursor(hit.paragraphId, hit.charOffset, hit.affinity)
-        // 지점 아래 글자 — hit offset 의 글자, 또는 수식 hit 가 절반 기준으로 수식 뒤(k + 1)에 붙은 경우의 그 수식 글자(k).
-        // 어느 글자 box 에도 들지 않으면 글자 밖이다.
-        val glyphOffset = when {
-            isPointOnGlyphAt(hitDocument, pageId, hit.paragraphId, hit.charOffset, pointPageLocal) -> hit.charOffset
-            hit.charOffset > 0 &&
-                paragraph.isFormulaCharAt(hit.charOffset - 1) &&
-                isPointOnGlyphAt(hitDocument, pageId, hit.paragraphId, hit.charOffset - 1, pointPageLocal) -> hit.charOffset - 1
-            else -> null
-        }
+        val glyphOffset = glyphOffsetUnderPoint(hitDocument, paragraph, pageId, hit.charOffset, pointPageLocal)
         val range = if (glyphOffset != null) {
             when (unit) {
                 TextSelectionUnit.Word ->
@@ -197,6 +191,40 @@ internal class SelectionEditing(
             selection = Selection(anchor = newAnchor, focus = newFocus),
             outcome = ExecutionOutcome.Success
         )
+    }
+
+    /**
+     * 지점 [pointPageLocal] 아래 수식 — 그 지점 아래 글자([glyphOffsetUnderPoint])가 수식이면 그 자리, 아니면 null
+     * ([EditorEngine.formulaAt]).
+     *
+     * [basis] 가 있으면 그 문서(조작 때 화면에 그려져 있던 문서)의 레이아웃으로 해석한다 — 해석 규칙은 [resolveTextHit] 하나.
+     * 단위 선택이 수식 하나를 고르는 지점과 같은 지점에서 값을 낸다(산식 공유).
+     */
+    fun formulaAt(document: Document, pageId: PageId, pointPageLocal: PointEMU, basis: LayoutBasis?): FormulaTarget? {
+        val resolution = resolveTextHit(layoutEngine(), document, basis, pageId, pointPageLocal)
+        val hit = resolution.hit ?: return null
+        val paragraph = resolution.document.findParagraph(hit.paragraphId) ?: return null
+        val glyphOffset = glyphOffsetUnderPoint(resolution.document, paragraph, pageId, hit.charOffset, pointPageLocal)
+            ?: return null
+        return if (paragraph.isFormulaCharAt(glyphOffset)) FormulaTarget(hit.paragraphId, glyphOffset) else null
+    }
+
+    /**
+     * 지점 아래 글자의 offset — hit offset [hitOffset] 의 글자, 또는 수식 hit 가 절반 기준으로 수식 뒤(k + 1)에 붙은 경우의 그
+     * 수식 글자(k). 어느 글자 box 에도 들지 않으면 null(글자 밖). 단위 선택 · 지점 아래 수식이 함께 쓰는 산식이다.
+     */
+    private fun glyphOffsetUnderPoint(
+        document: Document,
+        paragraph: Paragraph,
+        pageId: PageId,
+        hitOffset: Int,
+        pointPageLocal: PointEMU
+    ): Int? = when {
+        isPointOnGlyphAt(document, pageId, paragraph.id, hitOffset, pointPageLocal) -> hitOffset
+        hitOffset > 0 &&
+            paragraph.isFormulaCharAt(hitOffset - 1) &&
+            isPointOnGlyphAt(document, pageId, paragraph.id, hitOffset - 1, pointPageLocal) -> hitOffset - 1
+        else -> null
     }
 
     /**

@@ -185,8 +185,13 @@ interface UndoStack {
      * 방어).
      *
      * group 활성 중에는 debounce buffering 이 무시됩니다 (group 이 debounce 보다 우선).
+     *
+     * [owner] 는 group 을 연 쪽이다 — [commitGroup] · [cancelGroup] 은 같은 소유자일 때만 group 을 닫는다. 다른 소유자의
+     * group 이 열려 있으면 그것을 먼저 암묵 확정한다.
+     *
+     * @param owner group 을 여는 쪽 — 기본은 IME 조합
      */
-    fun beginGroup()
+    fun beginGroup(owner: UndoGroupOwner = UndoGroupOwner.COMPOSING)
 
     /**
      * Composing group 확정 — 보존된 첫 snapshot 을 undoStack 에 단일 entry 로 push.
@@ -199,8 +204,12 @@ interface UndoStack {
      * bufferable 이더라도) 이 entry 로 흡수되지 않고 별도 entry 를 생성합니다. 빈 group 도
      * entry 만 만들지 않을 뿐 barrier 는 동일하게 확정됩니다 (조합 세션이 열렸다 닫힌 사실
      * 자체가 입력 경계).
+     *
+     * 활성 group 의 소유자가 [owner] 와 다르면 no-op 이다 — 뒤늦은 조합 끝 알림이 수식 편집 패널의 group 을 닫지 못한다.
+     *
+     * @param owner 닫는 쪽 — 기본은 IME 조합
      */
-    fun commitGroup()
+    fun commitGroup(owner: UndoGroupOwner = UndoGroupOwner.COMPOSING)
 
     /**
      * Composing group 취소 — 보존된 첫 snapshot 반환, undoStack 변동 없음.
@@ -212,16 +221,33 @@ interface UndoStack {
      * group 이 비활성이면 null 반환. group 내 push 가 한 번도 발생하지 않았으면 null 반환
      * + group 해제.
      *
-     * @return group 의 첫 push snapshot (composing 시작 직전 상태), group 비활성 또는 빈
+     * 활성 group 의 소유자가 [owner] 와 다르면 아무것도 하지 않고 null 이다.
+     *
+     * @param owner 취소하는 쪽 — 기본은 IME 조합
+     * @return group 의 첫 push snapshot (composing 시작 직전 상태), group 비활성 · 다른 소유자 · 빈
      *   group 이면 null.
      */
-    fun cancelGroup(): DocumentSnapshot?
+    fun cancelGroup(owner: UndoGroupOwner = UndoGroupOwner.COMPOSING): DocumentSnapshot?
+
+    /** 활성 group 의 소유자 — group 이 없으면 null. */
+    val activeGroupOwner: UndoGroupOwner?
 
     /**
-     * Composing group 활성 여부.
+     * Composing group 활성 여부 — 소유자와 무관하게 group 이 열려 있으면 true.
      *
      * EditorViewModel 이 composing 상태를 동기화할 때 사용합니다. [beginGroup] 호출 후
      * [commitGroup] / [cancelGroup] / [clear] 호출 전까지 true.
      */
-    val isGroupActive: Boolean
+    val isGroupActive: Boolean get() = activeGroupOwner != null
+}
+
+/**
+ * Undo group 을 연 쪽 — group 은 하나뿐이라 소유자가 다른 쪽의 확정 · 취소를 막는다.
+ */
+enum class UndoGroupOwner {
+    /** IME 조합(한글 자모 조합 등) — 조합 하나를 Undo 1 단위로 묶는다. */
+    COMPOSING,
+
+    /** 수식 편집 패널 — 패널을 연 동안의 반영 전체를 Undo 1 단위로 묶는다(ADR-0289). */
+    FORMULA_PANEL,
 }

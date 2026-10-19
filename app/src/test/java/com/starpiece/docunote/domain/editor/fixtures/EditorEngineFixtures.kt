@@ -838,6 +838,12 @@ internal class StubLayoutEngine : LayoutEngine {
     var stubSelectionBounds: List<SelectionFragment> = emptyList()
 
     /**
+     * 범위별 `resolveSelectionBounds` 응답 — non-null 이면 [stubSelectionBounds] 대신 `(startCharOffset, endCharOffset)` 로 이
+     * 함수의 값을 돌려준다. 글자마다 box 가 다른 hit 판정(수식 폭 절반 뒤 hit 등)을 검증할 때 쓴다.
+     */
+    var stubSelectionBoundsFor: ((startCharOffset: Int, endCharOffset: Int) -> List<SelectionFragment>)? = null
+
+    /**
      * `hitTestText` 의 시뮬레이션된 응답 — Editor 의 resolveCursorAtPoint 분기 검증용.
      *
      * - null (default): 빈 영역 클릭 시뮬레이션 (cursor 매핑 불가).
@@ -1094,7 +1100,7 @@ internal class StubLayoutEngine : LayoutEngine {
                 endCharOffset = endCharOffset
             )
         )
-        return stubSelectionBounds
+        return stubSelectionBoundsFor?.invoke(startCharOffset, endCharOffset) ?: stubSelectionBounds
     }
 
     /**
