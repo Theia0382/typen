@@ -254,9 +254,11 @@ internal fun ModalCardWindow(
         var contentOriginScreen by remember { mutableStateOf(Offset.Unspecified) }
         var cardWindowRect by remember { mutableStateOf<IntRect?>(null) }
         // 디버그 로그 전용 기록 칸 — 관찰 대상 상태가 아니다(쓰기가 배치·재구성을 다시 부르지
-        // 않는다). 배치 블록이 마지막으로 쓴 가림 입력과 마지막으로 남긴 카드 화면 사각형.
+        // 않는다). 배치 블록이 마지막으로 쓴 가림 입력, 마지막으로 남긴 카드 화면 사각형, 배치 실행 횟수와 마지막 배치 입력.
         val lastPlacedImeBottom = remember { IntArray(1) }
         val lastLoggedCardScreenRect = remember { arrayOfNulls<IntRect>(1) }
+        val placeRuns = remember { IntArray(1) }
+        val lastPlaceInputs = remember { arrayOfNulls<List<Any>>(1) }
         val focusRequester = remember { FocusRequester() }
         var rootHasFocus by remember { mutableStateOf(false) }
         // 루트 자신이 아니라 카드 안 어떤 노드가 focus 를 가진 동안만 참(카드 안 텍스트 필드가
@@ -288,8 +290,12 @@ internal fun ModalCardWindow(
                 // isFocused 는 루트 자신이 focus 일 때만 참이라 그 차(hasFocus && !isFocused)가
                 // "카드 안 노드가 focus" 다.
                 .onFocusChanged { state ->
+                    val nextCardHasFocus = state.hasFocus && !state.isFocused
+                    if (BuildConfig.DEBUG && (state.hasFocus != rootHasFocus || nextCardHasFocus != cardHasFocus)) {
+                        AndroidLogger.debug(logTag, "focus root=${state.hasFocus} card=$nextCardHasFocus")
+                    }
                     rootHasFocus = state.hasFocus
-                    cardHasFocus = state.hasFocus && !state.isFocused
+                    cardHasFocus = nextCardHasFocus
                 }
                 .focusRequester(focusRequester)
                 .focusable()
@@ -424,6 +430,21 @@ internal fun ModalCardWindow(
                                     )
                                 }
                                 lastPlacedImeBottom[0] = imeBottomPx
+                                if (BuildConfig.DEBUG) {
+                                    // 배치 입력 진단 — 실행마다 세고, 입력이 바뀐 실행만 1줄. 원시 IME 값은 이 분기에서만 읽는다
+                                    //   (디버그 빌드는 focus 가 없어도 IME 변화가 배치를 다시 부르지만 그때 imeBottomPx 는 0 이라
+                                    //   배치 결과는 같다).
+                                    placeRuns[0]++
+                                    val inputs = listOf(cardHasFocus, activityIme.getBottom(density), imeBottomPx, bottomLimit, anchorRect, offset.y)
+                                    if (inputs != lastPlaceInputs[0]) {
+                                        lastPlaceInputs[0] = inputs
+                                        AndroidLogger.debug(
+                                            logTag,
+                                            "place run=${placeRuns[0]} focus=$cardHasFocus imeRaw=${inputs[1]} ime=$imeBottomPx" +
+                                                " limit=$bottomLimit anchor=$anchorRect y=${offset.y}",
+                                        )
+                                    }
+                                }
                                 placeable.placeRelative(offset.x, offset.y)
                             }
                         }
@@ -582,7 +603,7 @@ internal fun placeTriggerAnchoredCard(anchor: IntRect, card: IntSize, containerW
  * x 는 앵커 시작 정렬이고 컨테이너 안으로 clamp 한다(카드가 컨테이너보다 넓으면 0).
  *
  * y 는 앵커 아래(`anchor.bottom`)가 기준이다 — 카드 아랫변이 [bottomLimit]([cardBottomLimit] — 화면 하단 여백 · 키보드 윗변)을
- * 넘으면 앵커 위(`anchor.top − h`)로 뒤집고, 위에도 [topLimit](상태바 아래) 안에 들지 않으면 아랫변을 [bottomLimit] 에 맞추되
+ * 넘으면 앵커 위(`anchor.top − h`)로 뒤집고(뒤집은 아랫변 `anchor.top` 도 [bottomLimit] 안일 때 — 앵커 줄이 키보드 뒤면 뒤집지 않는다), 위에도 [topLimit](상태바 아래) 안에 들지 않으면 아랫변을 [bottomLimit] 에 맞추되
  * [topLimit] 위로는 올리지 않는다. 앵커 줄의 문서 내용은 아래 · 위 배치에서 가리지 않는다(마지막 clamp 만 가릴 수 있다).
  *
  * @param anchor 앵커 사각형(콘텐츠 좌표, px) — 편집 위치 줄의 위 · 아래
@@ -597,7 +618,8 @@ internal fun placeEditAnchoredCard(anchor: IntRect, card: IntSize, containerWidt
     val above = anchor.top - card.height
     val y = when {
         below + card.height <= bottomLimit -> below
-        above >= topLimit -> above
+        // 뒤집은 카드의 아랫변(= anchor.top)도 한계 안이어야 한다 — 앵커 줄이 키보드 뒤에 있으면 뒤집어도 키보드에 걸린다.
+        above >= topLimit && anchor.top <= bottomLimit -> above
         else -> maxOf(topLimit, bottomLimit - card.height)
     }
     return IntOffset(x, y)

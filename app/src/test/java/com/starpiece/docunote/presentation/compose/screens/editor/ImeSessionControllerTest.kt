@@ -18,6 +18,8 @@ import org.junit.Test
  * | 키보드 하강 · 앱 이탈 | 비활성 | 무동작(조합 확정도 없음) |
  * | 양보 카운터 | ≥ 1 · 활성 | 선택 접기 없이 비활성화 |
  * | 양보 카운터 | 0 · 비활성 | 선택 접기만 |
+ * | 수식 패널 재개 | 대기 ∧ 양보 0 ∧ 활동 창 focus ∧ 키보드 내려감 | 그 조건이 마지막으로 갖춰진 관측에서 켬(반환 true) |
+ * | 수식 패널 재개 대기 | tap 활성 · 앱 이탈 · 재개 요청 아닌 닫힘 | 대기 해제 |
  */
 class ImeSessionControllerTest {
 
@@ -175,6 +177,113 @@ class ImeSessionControllerTest {
 
         session.onEditableFocusClaims(0)
         assertThat(calls).containsExactly("collapse(active=false)")
+    }
+
+    /**
+     * 수식 패널을 연 동안: 활동 창 키보드가 떠 있고(패널 소스 칸의 키보드) focus 는 패널 창 쪽이었다가 돌아온 상태. 닫힘 신호 ·
+     * 양보 0 이 와도 키보드가 아직 내려가지 않았으면 켜지 않고, 패널 창 제거의 키보드 하강을 관측한 그 호출에서 켠다.
+     */
+    @Test
+    fun `수식 패널 재개는 키보드 하강을 관측하기 전에는 켜지 않고 하강 관측에서 켠다`() {
+        val session = controller()
+        session.onImeVisibility(visible = true, editableFocusClaims = 1)
+        session.onWindowFocus(focused = true, editableFocusClaims = 1)
+        session.onFormulaPanelClosed(resumeImeSession = true)
+
+        assertThat(session.onEditableFocusClaims(0)).isFalse()
+        assertThat(session.active).isFalse()
+
+        assertThat(session.onImeVisibility(visible = false, editableFocusClaims = 0)).isTrue()
+        assertThat(session.active).isTrue()
+        assertThat(session.formulaPanelResumePending).isFalse()
+    }
+
+    @Test
+    fun `대조 — 재개를 요청하지 않은 닫힘은 같은 순서에서도 켜지 않는다`() {
+        val session = controller()
+        session.onImeVisibility(visible = true, editableFocusClaims = 1)
+        session.onWindowFocus(focused = true, editableFocusClaims = 1)
+        session.onFormulaPanelClosed(resumeImeSession = false)
+
+        assertThat(session.onEditableFocusClaims(0)).isFalse()
+        assertThat(session.onImeVisibility(visible = false, editableFocusClaims = 0)).isFalse()
+        assertThat(session.active).isFalse()
+    }
+
+    /** 하드웨어 키보드만 — 키보드 가시성은 한 번도 참이 아니다. 활동 창 focus 회복 전에는 켜지 않는다. */
+    @Test
+    fun `수식 패널 재개는 활동 창 focus 를 되찾기 전에는 켜지 않는다`() {
+        val session = controller()
+        session.onImeVisibility(visible = false, editableFocusClaims = 1)
+        session.onWindowFocus(focused = false, editableFocusClaims = 1)
+        session.onFormulaPanelClosed(resumeImeSession = true)
+
+        assertThat(session.onEditableFocusClaims(0)).isFalse()
+        assertThat(session.active).isFalse()
+
+        assertThat(session.onWindowFocus(focused = true, editableFocusClaims = 0)).isTrue()
+        assertThat(session.active).isTrue()
+    }
+
+    @Test
+    fun `수식 패널 재개는 양보 해제의 선택 접기 뒤에 켠다`() {
+        val session = controller()
+        session.onImeVisibility(visible = false, editableFocusClaims = 1)
+        session.onWindowFocus(focused = true, editableFocusClaims = 1)
+        session.onFormulaPanelClosed(resumeImeSession = true)
+
+        assertThat(session.onEditableFocusClaims(0)).isTrue()
+
+        assertThat(calls).containsExactly("collapse(active=false)")
+        assertThat(session.active).isTrue()
+    }
+
+    @Test
+    fun `tap 활성은 수식 패널 재개 대기를 내려 뒤의 키보드 하강이 다시 켜지 않는다`() {
+        val session = controller()
+        session.onImeVisibility(visible = true, editableFocusClaims = 1)
+        session.onWindowFocus(focused = true, editableFocusClaims = 1)
+        session.onFormulaPanelClosed(resumeImeSession = true)
+        session.onEditableFocusClaims(0)
+
+        session.activate(ImeSessionTrigger.TAP)
+        assertThat(session.formulaPanelResumePending).isFalse()
+
+        session.deactivate(ImeSessionTrigger.KEYBOARD_DISMISSED)
+        assertThat(session.onImeVisibility(visible = false, editableFocusClaims = 0)).isFalse()
+        assertThat(session.onWindowFocus(focused = true, editableFocusClaims = 0)).isFalse()
+        assertThat(session.active).isFalse()
+    }
+
+    @Test
+    fun `앱 이탈은 비활성 세션에서도 수식 패널 재개 대기를 내린다`() {
+        val session = controller()
+        session.onFormulaPanelClosed(resumeImeSession = true)
+
+        session.onAppPause()
+
+        assertThat(session.formulaPanelResumePending).isFalse()
+        assertThat(session.active).isFalse()
+        assertThat(calls).isEmpty()
+    }
+
+    @Test
+    fun `재개를 요청하지 않은 닫힘은 남은 재개 대기를 내린다`() {
+        val session = controller()
+        session.onFormulaPanelClosed(resumeImeSession = true)
+
+        session.onFormulaPanelClosed(resumeImeSession = false)
+
+        assertThat(session.formulaPanelResumePending).isFalse()
+    }
+
+    @Test
+    fun `수식 패널 재개 판정은 네 조건이 모두일 때만 참이다`() {
+        assertThat(shouldResumeImeAfterFormulaPanel(pendingResume = true, editableFocusClaims = 0, windowFocused = true, imeVisible = false)).isTrue()
+        assertThat(shouldResumeImeAfterFormulaPanel(pendingResume = false, editableFocusClaims = 0, windowFocused = true, imeVisible = false)).isFalse()
+        assertThat(shouldResumeImeAfterFormulaPanel(pendingResume = true, editableFocusClaims = 1, windowFocused = true, imeVisible = false)).isFalse()
+        assertThat(shouldResumeImeAfterFormulaPanel(pendingResume = true, editableFocusClaims = 0, windowFocused = false, imeVisible = false)).isFalse()
+        assertThat(shouldResumeImeAfterFormulaPanel(pendingResume = true, editableFocusClaims = 0, windowFocused = true, imeVisible = true)).isFalse()
     }
 
     @Test

@@ -6,21 +6,16 @@ import org.junit.Test
 import java.io.File
 
 /**
- * 수식 편집 패널의 편집 화면 결선(ADR-0289 · 0290 · 0291) — 기본값이 있는 결선 인자(`EditorCanvas(formulaPanel = …)` ·
- * `ToolbarPanel(onFormulaInsertRequested = …)`)와 효과 선언 순서는 컴파일이 누락을 막지 못하므로 소스로 고정한다. 세션 재개
- * 판정 자체는 순수 함수 [shouldResumeImeAfterFormulaPanel] 로 시험한다.
+ * 수식 편집 패널의 편집 화면 결선(ADR-0289 · 0290 · 0291 · 0292) — 기본값이 있는 결선 인자(`EditorCanvas(formulaPanel = …)` ·
+ * `ToolbarPanel(onFormulaInsertRequested = …)` · `EditorScreen(onFormulaPanelOpenChanged = …)`)는 컴파일이 누락을 막지 못하므로
+ * 소스로 고정한다. 세션 재개 판정 · 대기 해제 규칙 자체는 [ImeSessionControllerTest] 가, 콘텐츠 인셋 고정 · 해제 산식은
+ * [EditorContentInsetsTest] 가 값으로 시험한다.
  */
 class FormulaPanelWiringSourceGateTest {
 
     private val editorScreen: String by lazy { File(EDITOR_SCREEN_SOURCE_PATH).readText() }
     private val editorCanvas: String by lazy { File(EDITOR_CANVAS_SOURCE_PATH).readText() }
-
-    @Test
-    fun `세션 재개는 재개 대기 표지가 서 있고 양보가 0 일 때만이다`() {
-        assertThat(shouldResumeImeAfterFormulaPanel(pendingResume = true, editableFocusClaims = 0)).isTrue()
-        assertThat(shouldResumeImeAfterFormulaPanel(pendingResume = true, editableFocusClaims = 1)).isFalse()
-        assertThat(shouldResumeImeAfterFormulaPanel(pendingResume = false, editableFocusClaims = 0)).isFalse()
-    }
+    private val editorScreenHost: String by lazy { File(EDITOR_SCREEN_HOST_SOURCE_PATH).readText() }
 
     @Test
     fun `편집 화면은 패널 결선 · 수식 tap · 수식 넣기를 모두 넘긴다`() {
@@ -40,16 +35,24 @@ class FormulaPanelWiringSourceGateTest {
     }
 
     @Test
-    fun `세션 재개 효과는 세션 효과 뒤에 선언되고 패널 닫힘 트리거로 켠다`() {
-        val sessionEffects = editorScreen.indexOf("ImeSessionEffects(")
-        val resume = editorScreen.indexOf("shouldResumeImeAfterFormulaPanel(")
-        assertWithMessage("ImeSessionEffects( 호출을 찾지 못했다").that(sessionEffects).isAtLeast(0)
-        assertWithMessage("shouldResumeImeAfterFormulaPanel( 호출을 찾지 못했다").that(resume).isAtLeast(0)
-        assertWithMessage("세션 재개 효과가 ImeSessionEffects 보다 앞에 선언됐다 — 양보 해제의 선택 접기와 엇갈린다")
-            .that(resume).isGreaterThan(sessionEffects)
-        assertThat(editorScreen).contains("imeSession.activate(ImeSessionTrigger.FORMULA_PANEL_CLOSED)")
-        assertWithMessage("재개 대기 표지를 ON_PAUSE 에서 내리는 관찰자가 없다 — 앱 전환 뒤 복귀에서 세션이 되살아날 수 있다")
-            .that(editorScreen).containsMatch("""Lifecycle\.Event\.ON_PAUSE\)\s*formulaPanelResumePending\s*=\s*false""")
+    fun `패널 닫힘 신호는 세션 상태기계에 전하고 재개 뒤 동작은 효과 열 콜백이 한다`() {
+        assertWithMessage("닫힘 수집이 imeSession.onFormulaPanelClosed 로 재개 요청을 전하지 않는다 — 대기가 서지 않아 재개가 없다")
+            .that(editorScreen).containsMatch("""closed\.collect\s*\{[^}]*imeSession\.onFormulaPanelClosed\(""")
+        assertWithMessage("ImeSessionEffects( 에 onFormulaPanelResumed 결선이 없다 — 재개 뒤 키보드 표출 · 버퍼 초기화가 빠진다")
+            .that(editorScreen).containsMatch("""onFormulaPanelResumed\s*=\s*\{[^}]*show\(\)[^}]*resetBuffer\(\)""")
+        assertWithMessage("화면이 상태기계 밖에서 세션을 패널 닫힘 트리거로 켠다 — 재개 판정은 상태기계 하나가 한다")
+            .that(editorScreen).doesNotContain("activate(ImeSessionTrigger.FORMULA_PANEL_CLOSED)")
+    }
+
+    @Test
+    fun `호스트는 패널 열림 통지로 콘텐츠 인셋 하단을 고정하고 고정값을 Scaffold 인셋에 쓴다`() {
+        assertWithMessage("EditorScreen( 호출에 onFormulaPanelOpenChanged = 결선이 없다 — 기본값 {} 라 편집 화면이 조용히 키보드로 준다")
+            .that(editorScreenHost).containsMatch("""onFormulaPanelOpenChanged\s*=\s*\{""")
+        assertWithMessage("콘텐츠 인셋이 editorContentInsets(…, 고정 하단) 에서 오지 않는다")
+            .that(editorScreenHost).containsMatch("""contentInsets\s*=\s*editorContentInsets\(baseInsets,\s*imeInsets,\s*frozenContentBottomPx\)""")
+        assertThat(editorScreenHost).containsMatch("""contentWindowInsets\s*=\s*contentInsets""")
+        assertWithMessage("편집 화면이 패널 열림 여부를 호스트에 알리지 않는다")
+            .that(editorScreen).containsMatch("""state\.map\s*\{\s*it\s*!=\s*null\s*\}""")
     }
 
     private companion object {
@@ -57,5 +60,7 @@ class FormulaPanelWiringSourceGateTest {
             "src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreen.kt"
         const val EDITOR_CANVAS_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt"
+        const val EDITOR_SCREEN_HOST_SOURCE_PATH =
+            "src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt"
     }
 }

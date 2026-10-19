@@ -23,8 +23,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -69,6 +71,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -639,9 +642,25 @@ private fun EditorContent(
     //   baseInsets/contentInsets 를 val 로 hoist 하는 것은 아래 imeShrinkPx 파생이 같은
     //   union 표현식을 다시 쓰지 않고 그 결과를 그대로 재사용하도록 하기 위해서다 (SSoT — union
     //   을 add 등으로 바꾸면 파생값도 자동으로 따라간다).
+    //   수식 편집 패널이 열린 동안은 하단을 연 순간 적용 중이던 값으로 고정해 편집 화면이 키보드로 줄거나 펴지지 않게 하고,
+    //   닫힌 뒤 활동 창 IME 하단이 그 값 이하로 내려오면 푼다(ADR-0292 — 카드 앵커는 열 때 한 번 정하므로 열린 동안 문서가
+    //   움직이면 카드와 수식이 떨어진다).
     val baseInsets = ScaffoldDefaults.contentWindowInsets
-    val contentInsets = baseInsets.union(WindowInsets.ime)
+    val imeInsets = WindowInsets.ime
+    var formulaPanelOpen by remember { mutableStateOf(false) }
+    var frozenContentBottomPx by remember { mutableStateOf<Int?>(null) }
+    val contentInsets = editorContentInsets(baseInsets, imeInsets, frozenContentBottomPx)
     val density = LocalDensity.current
+    val currentContentInsets by rememberUpdatedState(contentInsets)
+    LaunchedEffect(formulaPanelOpen, frozenContentBottomPx) {
+        val frozen = frozenContentBottomPx ?: return@LaunchedEffect
+        if (formulaPanelOpen) return@LaunchedEffect
+        snapshotFlow { shouldReleaseFrozenContentInset(false, frozen, imeInsets.getBottom(density)) }.first { it }
+        if (BuildConfig.DEBUG) {
+            AndroidLogger.debug(TAG, "contentInset released ime=${imeInsets.getBottom(density)}")
+        }
+        frozenContentBottomPx = null
+    }
     // 호스트가 IME 로 인해 **추가로** 소비한 bottom px — EditorCanvas 의 초기 center(fit) 기준
     //   높이가 IME 인셋 이전 측정 높이를 쓰도록 지연 람다로 하향한다. union 은 각 변의
     //   max 이므로 증분은 항상 0 이상이고, ime.bottom 이 systemBars.bottom 이하인 애니메이션
@@ -729,9 +748,42 @@ private fun EditorContent(
             onViewportAnchorCaptured = { viewportAnchorController.record(item.id, it) },
             pageFlowAxis = pageFlowAxis,
             rotationSnapEnabled = rotationSnapEnabled,
+            onFormulaPanelOpenChanged = { open ->
+                formulaPanelOpen = open
+                // 연 순간 적용 중인 하단을 구독 없이 한 번 읽는다. 닫힌 뒤 해제 전에 다시 열리면 지금 고정값을 이어 쓴다.
+                if (open && frozenContentBottomPx == null) {
+                    val frozen = currentContentInsets.getBottom(density)
+                    frozenContentBottomPx = frozen
+                    if (BuildConfig.DEBUG) {
+                        AndroidLogger.debug(TAG, "contentInset frozen=$frozen")
+                    }
+                }
+            },
         )
     }
 }
+
+/**
+ * 편집 화면 콘텐츠 인셋 — 기본 인셋 ∪ IME. 하단 고정값이 있으면(수식 편집 패널이 열린 동안과 닫힌 뒤 해제 전) 기본 인셋 ∪ 그
+ * 하단이라 편집 화면이 키보드로 줄거나 펴지지 않는다(ADR-0292). 단위는 활동 창 화면 px 다.
+ *
+ * @param baseInsets Scaffold 기본 콘텐츠 인셋(시스템 바)
+ * @param ime 활동 창 IME 인셋
+ * @param frozenBottomPx 고정한 하단(px) — 고정하지 않으면 null
+ */
+internal fun editorContentInsets(baseInsets: WindowInsets, ime: WindowInsets, frozenBottomPx: Int?): WindowInsets =
+    if (frozenBottomPx == null) baseInsets.union(ime) else baseInsets.union(WindowInsets(bottom = frozenBottomPx))
+
+/**
+ * 콘텐츠 인셋 하단 고정을 풀 것인가 — 수식 편집 패널이 닫혔고 활동 창 IME 하단 인셋이 고정값 이하로 내려왔다. 열 때 키보드가
+ * 없었으면 닫힘 뒤 패널 키보드가 다 내려간 다음에, 열 때 키보드가 있었으면 닫히자마자 풀린다.
+ *
+ * @param formulaPanelOpen 패널이 열려 있는가(닫힘 처분 중 포함)
+ * @param frozenBottomPx 고정한 하단(px)
+ * @param liveImeBottomPx 지금 활동 창 IME 하단 인셋(px)
+ */
+internal fun shouldReleaseFrozenContentInset(formulaPanelOpen: Boolean, frozenBottomPx: Int, liveImeBottomPx: Int): Boolean =
+    !formulaPanelOpen && liveImeBottomPx <= frozenBottomPx
 
 /**
  * 편집 진입 시 [itemId] 문서를 열 페이지 넘김 방향 — 문서별 값이 있으면 그것, 없으면 앱 기본값이다. 두 보유자

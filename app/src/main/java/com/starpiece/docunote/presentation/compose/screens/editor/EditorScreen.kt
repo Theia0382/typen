@@ -14,9 +14,6 @@ import com.starpiece.docunote.presentation.compose.screens.ViewportCallbacks
 import androidx.activity.compose.ManagedActivityResultLauncher
 import android.net.Uri
 import androidx.compose.runtime.MutableState
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import com.starpiece.docunote.application.viewmodel.CurrentPageSettings
 import com.starpiece.docunote.application.viewmodel.RevealRequest
@@ -39,7 +36,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
@@ -128,6 +124,8 @@ import com.starpiece.docunote.presentation.compose.util.IME_PRECEDING_TEXT_WINDO
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.input.ShapeToolRelease
 import com.starpiece.docunote.presentation.logging.AndroidLogger
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -368,6 +366,8 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  *   정한 유효 축을 빠뜨리면 컴파일이 잡는다.
  * @param rotationSnapEnabled [EditorCanvas] 로 그대로 중계되는 회전 스냅 설정 — [EditorCanvas] 의 `rotationSnapEnabled`
  *   참조. 값은 호출자가 앱 전역 설정 보유자에서 수집해 내리고 이 Composable 은 만들지 않는다. 기본값 없음.
+ * @param onFormulaPanelOpenChanged 수식 편집 패널 열림 여부가 바뀔 때마다(닫힘 처분 중도 열림) — 호스트가 열린 동안 편집 화면
+ *   크기를 연 순간 그대로 고정한다(ADR-0292).
  */
 @Composable
 fun EditorScreen(
@@ -388,6 +388,7 @@ fun EditorScreen(
     onViewportAnchorCaptured: (ViewportAnchor?) -> Unit,
     pageFlowAxis: PageFlowAxis,
     rotationSnapEnabled: Boolean,
+    onFormulaPanelOpenChanged: (Boolean) -> Unit = {},
 ) {
     // 재구성 계측 — 이 본문이 실행될 때마다 구간 하나(프레임 측정 · 재구성 가드가 센다)
     trace(TraceSectionNames.COMPOSE_EDITOR_SCREEN) {}
@@ -1074,6 +1075,7 @@ fun EditorScreen(
     // IME 세션 활성 축(editor Spec §18.8) — 세션 객체([ImeSessionController])는 명령 허브와 함께 위에서 만든다. 비텍스트 트리거
     //   관측은 [ImeSessionEffects] 가 이 자리(루트 본문, 선택 수명 효과 뒤)에서 controller 에 전한다.
     val imeSessionActive = imeSession.active
+    val formulaPanelKeyboard = LocalSoftwareKeyboardController.current
     ImeSessionEffects(
         controller = imeSession,
         sessionActive = imeSessionActive,
@@ -1087,34 +1089,23 @@ fun EditorScreen(
         strokeReleases = strokeReleases,
         eraserReleases = eraserReleases,
         density = LocalDensity.current,
-    )
-    // 수식 편집 패널이 앱 안에서 닫히면(열 때 세션이 켜져 있었을 때) 문서 입력 세션을 다시 켠다(ADR-0291). 닫힘 신호는 재개
-    //   대기 표지만 세우고, 패널 창이 컴포지션에서 빠져 양보가 0 으로 돌아온 것을 관측한 뒤에 켠다 — 편집형 claim 해제의
-    //   선택 접기가 세션 비활성 상태에서 먼저 끝난다. 이 효과는 [ImeSessionEffects] 뒤에 선언한다. 켜는 동작은 tap 활성과
-    //   같은 세 가지(세션 · 키보드 표출 폴백 · buffer reset)다.
-    val formulaPanelViewModel = sessionParts.formulaPanelViewModel
-    var formulaPanelResumePending by remember { mutableStateOf(false) }
-    LaunchedEffect(formulaPanelViewModel) {
-        formulaPanelViewModel.closed.collect { closed -> if (closed.resumeImeSession) formulaPanelResumePending = true }
-    }
-    val formulaPanelKeyboard = LocalSoftwareKeyboardController.current
-    val formulaPanelClaims = editableFocusClaimState.claims
-    LaunchedEffect(formulaPanelResumePending, formulaPanelClaims) {
-        if (shouldResumeImeAfterFormulaPanel(formulaPanelResumePending, formulaPanelClaims)) {
-            formulaPanelResumePending = false
-            imeSession.activate(ImeSessionTrigger.FORMULA_PANEL_CLOSED)
+        onFormulaPanelResumed = {
             formulaPanelKeyboard?.show()
             imeCoordinator.resetBuffer()
-        }
+        },
+    )
+    // 수식 편집 패널이 앱 안에서 닫히면(열 때 세션이 켜져 있었을 때) 문서 입력 세션을 다시 켠다(ADR-0291). 닫힘 신호는 세션
+    //   상태기계에 재개 대기만 세운다 — 켜는 판정(양보 0 · 활동 창 focus · 패널 키보드 하강 관측)과 해제 규칙은 상태기계가,
+    //   켠 직후의 키보드 표출 · 버퍼 초기화는 위 효과 열의 콜백이 한다.
+    val formulaPanelViewModel = sessionParts.formulaPanelViewModel
+    LaunchedEffect(formulaPanelViewModel) {
+        formulaPanelViewModel.closed.collect { closed -> imeSession.onFormulaPanelClosed(closed.resumeImeSession) }
     }
-    // 재개 대기 중 앱을 떠나면(ON_PAUSE) 표지를 내린다 — 앱 전환은 문서 입력 세션을 되살리지 않는다.
-    val formulaPanelLifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(formulaPanelLifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE) formulaPanelResumePending = false
-        }
-        formulaPanelLifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { formulaPanelLifecycleOwner.lifecycle.removeObserver(observer) }
+    // 패널 열림 여부를 호스트에 알린다 — 호스트가 열린 동안 편집 화면 크기를 연 순간 그대로 고정한다(ADR-0292). 열림 여부
+    //   흐름만 수집해 패널 입력(소스 칸 글자마다 바뀌는 상태)이 이 루트를 재구성하지 않게 한다. 닫힘 처분 중도 열림이다.
+    val currentOnFormulaPanelOpenChanged by rememberUpdatedState(onFormulaPanelOpenChanged)
+    LaunchedEffect(formulaPanelViewModel) {
+        formulaPanelViewModel.state.map { it != null }.distinctUntilChanged().collect { open -> currentOnFormulaPanelOpenChanged(open) }
     }
 
 

@@ -7,7 +7,7 @@ import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
 /**
- * 편집 위치 카드 배치([placeEditAnchoredCard]) — 앵커 아래가 기준, 넘치면 앵커 위로 뒤집기, 그래도 넘치면 아랫변 한계에 맞추되
+ * 편집 위치 카드 배치([placeEditAnchoredCard]) — 앵커 아래가 기준, 넘치면 앵커 위로 뒤집기(뒤집은 아랫변도 한계 안일 때), 그래도 넘치면 아랫변 한계에 맞추되
  * 윗변 하한 위로는 올리지 않음. 아랫변 한계는 팔레트와 같은 [cardBottomLimit] 다.
  *
  * 기대값은 이 파일 안에서 손으로 계산한 리터럴이다. 컨테이너는 1280 × 800, 하단 여백 48, 키보드 간격 16, 윗변 하한(상태바) 24.
@@ -43,6 +43,17 @@ class EditAnchoredCardPlacementTest {
     @Test
     fun `키보드가 있으면 키보드 윗변 위로 맞추고 위아래 모두 넘치면 한계에 붙인다`() {
         val offset = placeEditAnchoredCard(IntRect(300, 200, 301, 240), IntSize(480, 300), width, topLimit, limit(imeBottomPx = 400))
+
+        assertThat(offset).isEqualTo(IntOffset(300, 84))
+    }
+
+    /**
+     * 키보드 하단 인셋 400 — 한계 384. 앵커 줄 (300,500)-(301,540) 은 키보드 뒤다. 아래 540+300=840 > 384, 위 500−300=200 ≥ 24
+     * 이지만 뒤집은 아랫변 500 > 384 라 키보드에 걸린다 → 뒤집지 않고 아랫변을 한계에 맞춰 384−300=84.
+     */
+    @Test
+    fun `앵커 줄이 키보드 뒤면 위로 뒤집지 않고 키보드 윗변에 맞춘다`() {
+        val offset = placeEditAnchoredCard(IntRect(300, 500, 301, 540), IntSize(480, 300), width, topLimit, limit(imeBottomPx = 400))
 
         assertThat(offset).isEqualTo(IntOffset(300, 84))
     }
