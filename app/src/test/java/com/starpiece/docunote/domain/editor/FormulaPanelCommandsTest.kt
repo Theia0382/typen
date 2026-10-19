@@ -168,8 +168,14 @@ class FormulaPanelCommandsTest {
         val engine = engine()
 
         val converted = replace(document, p, 2, blockPiece, engine)
+        assertThat(converted.document.paragraphs().map { it.shape() }).containsExactly(
+            listOf("ab" to null),
+            listOf(FC to FormulaDisplay.BLOCK),
+            listOf("cd" to null),
+        ).inOrder()
         val undone = engine.execute(converted.document, converted.cursor, converted.selection, EditorCommand.Undo)
 
+        assertThat(undone.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(undone.document.paragraphs().map { it.shape() })
             .containsExactly(listOf("ab" to null, FC to FormulaDisplay.INLINE, "cd" to null))
     }
@@ -251,6 +257,25 @@ class FormulaPanelCommandsTest {
 
         assertThat(onText).isNull()
         assertThat(outside).isNull()
+    }
+
+    @Test
+    fun `문단 끝 수식의 box 오른쪽 여백은 hit 가 수식 뒤에 붙어도 formulaAt 이 null 이다`() {
+        val p = paragraph(text("ab"), inline())
+        val document = documentOf(p)
+        val pageId = document.pages.first().id
+        // 글자는 0 ~ 2(수식) 세 개 — 문단 끝 offset 3 에는 글자 box 가 없다
+        val layout = StubLayoutEngine().apply {
+            stubTextHitResult = TextHitResult(p.id, 0, 0, 0, 3)
+            stubSelectionBoundsFor = { start, _ ->
+                if (start < 3) listOf(SelectionFragment(pageId, listOf(RectEMU(start * 100L, 0, (start + 1) * 100L, 100)))) else emptyList()
+            }
+        }
+
+        // x = 350 은 수식 box [200, 300) 오른쪽 — 수식 옆 여백
+        assertThat(engine(layout).formulaAt(document, pageId, PointEMU(350, 50))).isNull()
+        // 대조 — 같은 hit 에서 x = 280 은 수식 box 안
+        assertThat(engine(layout).formulaAt(document, pageId, PointEMU(280, 50))).isEqualTo(FormulaTarget(p.id, 2))
     }
 
     @Test

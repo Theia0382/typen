@@ -254,8 +254,8 @@ class FormulaEditingTest {
     }
 
     /**
-     * 표시 형식이 다른 조각(인라인 자리에 블록 조각)은 NoOp 이 아니라 전환이다 — D3(DOCUNOTE-378, ADR-0289)로 그 갈래를 이
-     * 테스트에서 떼어 `FormulaPanelCommandsTest` 가 전환 결과를 단언한다.
+     * 같은 표시 형식 교체와 수식이 아닌 자리의 NoOp — 표시 형식이 다른 조각은 NoOp 이 아니라 전환이고(ADR-0289), 그 결과는
+     * `FormulaPanelCommandsTest` 가 단언한다.
      */
     @Test
     fun `ReplaceFormula 는 수식 조각을 바꾸고 텍스트 자리면 NoOp 이다`() {

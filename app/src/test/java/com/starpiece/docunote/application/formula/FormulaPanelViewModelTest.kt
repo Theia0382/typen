@@ -1,6 +1,9 @@
 package com.starpiece.docunote.application.formula
 
 import com.google.common.truth.Truth.assertThat
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import com.starpiece.docunote.TestBodies
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.domain.document.model.Document
@@ -22,6 +25,7 @@ import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.EditorEngineImpl
 import com.starpiece.docunote.domain.editor.FormulaTarget
 import com.starpiece.docunote.domain.editor.Selection
+import com.starpiece.docunote.domain.editor.TextFormatPatch
 import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
 import com.starpiece.docunote.domain.formula.FormulaDiagnostic
 import com.starpiece.docunote.domain.formula.FormulaDisplay
@@ -31,6 +35,8 @@ import com.starpiece.docunote.domain.formula.FormulaLayoutKey
 import com.starpiece.docunote.domain.formula.FormulaRequest
 import com.starpiece.docunote.domain.formula.FormulaTypesetResult
 import com.starpiece.docunote.domain.formula.FormulaTypesetter
+import com.starpiece.docunote.domain.formula.UnavailableFormulaTypesetter
+import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -80,8 +86,14 @@ class FormulaPanelViewModelTest {
         override fun typeset(request: FormulaRequest): FormulaTypesetResult {
             val first = requests.isEmpty()
             requests += request
-            if (first && gate != null) gate.await(5, TimeUnit.SECONDS)
-            if (Thread.currentThread().isInterrupted) interruptedCount++
+            // 막힌 동안의 인터럽트는 await 가 예외로 알린다 — 그것도 인터럽트 1 회로 센다
+            val interruptedWhileBlocked = try {
+                if (first && gate != null) gate.await(5, TimeUnit.SECONDS)
+                false
+            } catch (_: InterruptedException) {
+                true
+            }
+            if (interruptedWhileBlocked || Thread.currentThread().isInterrupted) interruptedCount++
             return if ('(' in request.source) {
                 FormulaTypesetResult.Failure(FormulaFailureKind.SOURCE_ERROR, listOf(FormulaDiagnostic("unclosed delimiter", 1..1)))
             } else {
@@ -114,8 +126,17 @@ class FormulaPanelViewModelTest {
 
     private fun Document.formulaPieces(): List<FormulaPiece> = paragraphs().flatMap { p -> p.runs.mapNotNull { it.formula } }
 
-    private fun editorFor(document: Document, cursor: Cursor): EditorViewModel {
-        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), undoStack = DefaultUndoStack(bufferWindowMs = 0L))
+    /** [engineTypesetter] 는 편집 엔진의 조판 포트(글자 크기 서식의 명령 안 재조판) — 패널 조판기와 같은 것을 주면 둘의 호출을 한 기록에서 센다. */
+    private fun editorFor(
+        document: Document,
+        cursor: Cursor,
+        engineTypesetter: FormulaTypesetter = UnavailableFormulaTypesetter,
+    ): EditorViewModel {
+        val engine = EditorEngineImpl(
+            layoutEngine = StubLayoutEngine(),
+            undoStack = DefaultUndoStack(bufferWindowMs = 0L),
+            formulaTypesetter = engineTypesetter,
+        )
         return EditorViewModel(editorEngine = engine, initialDocument = document, initialBodies = TestBodies.store).also {
             it.setDocument(document, cursor, Selection.collapsed(cursor))
         }
@@ -126,6 +147,20 @@ class FormulaPanelViewModelTest {
         typesetter: FakeTypesetter,
         dispatcher: CoroutineDispatcher = Dispatchers.Unconfined,
     ) = FormulaPanelViewModel(editor = editor, typesetter = typesetter, typesetDispatcher = dispatcher)
+
+    /** [store] 가 소유한 패널 — `store.clear()` 가 ViewModel 정리(onCleared · 코루틴 취소)를 일으킨다. */
+    private fun providedPanel(
+        store: ViewModelStore,
+        editor: EditorViewModel,
+        typesetter: FakeTypesetter,
+        dispatcher: CoroutineDispatcher,
+    ): FormulaPanelViewModel = ViewModelProvider(
+        store,
+        object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T = panelFor(editor, typesetter, dispatcher) as T
+        },
+    )[FormulaPanelViewModel::class.java]
 
     private fun FormulaPanelViewModel.collectClosed(): MutableList<FormulaPanelClosed> {
         val events = Collections.synchronizedList(mutableListOf<FormulaPanelClosed>())
@@ -165,6 +200,67 @@ class FormulaPanelViewModelTest {
 
         editor.dispatch(EditorCommand.Undo)
         assertThat(editor.document.value.formulaPieces()).isEmpty()
+        assertThat(editor.canUndo.value).isFalse()
+        editor.dispatch(EditorCommand.Redo)
+        assertThat(editor.document.value.formulaPieces()).containsExactly(FormulaPiece("x^2", FormulaDisplay.INLINE, layoutFor(request)))
+    }
+
+    @Test
+    fun `반영과 닫힘 처분은 편집 엔진의 조판 포트를 부르지 않는다`() {
+        val p = paragraph(text("ab"))
+        val typesetter = FakeTypesetter()
+        val editor = editorFor(documentOf(p), Cursor(p.id, 2), engineTypesetter = typesetter)
+        val panel = panelFor(editor, typesetter)
+
+        panel.openNew(imeSessionActive = false)
+        panel.onSourceChanged("x")
+        panel.onDisplayChanged(FormulaDisplay.BLOCK)
+        panel.onSourceChanged("x(")
+        panel.close(FormulaPanelCloseReason.DISMISS)
+
+        // 패널 미리보기 요청 셋뿐 — 넣기 · 블록 전환 · 닫힘의 결과 없는 반영이 엔진 포트를 더 부르지 않는다
+        assertThat(typesetter.requests).containsExactly(
+            FormulaRequest("x", FormulaDisplay.INLINE, 22),
+            FormulaRequest("x", FormulaDisplay.BLOCK, 22),
+            FormulaRequest("x(", FormulaDisplay.BLOCK, 22),
+        ).inOrder()
+        val paragraphs = editor.document.value.paragraphs()
+        assertThat(paragraphs.map { para -> para.runs.map { it.text to it.formula } }).containsExactly(
+            listOf("ab" to null),
+            listOf(FC to FormulaPiece("x(", FormulaDisplay.BLOCK, null)),
+        ).inOrder()
+
+        // 대조 — 같은 결선에서 수식의 글자 크기를 바꾸는 서식은 명령 안에서 엔진 포트를 한 번 부른다
+        val block = paragraphs[1]
+        editor.setDocument(editor.document.value, Cursor(block.id, 1), Selection(Cursor(block.id, 0), Cursor(block.id, 1)))
+        editor.dispatch(EditorCommand.ApplyTextFormat(TextFormatPatch(fontSize = 30)))
+        assertThat(typesetter.requests).hasSize(4)
+        assertThat(typesetter.requests.last()).isEqualTo(FormulaRequest("x(", FormulaDisplay.BLOCK, 30))
+    }
+
+    @Test
+    fun `새 수식을 블록으로 넣으면 문단을 나누고 이후 입력은 그 블록 수식을 고친다`() {
+        val p = paragraph(text("abcd"))
+        val editor = editorFor(documentOf(p), Cursor(p.id, 2))
+        val panel = panelFor(editor, FakeTypesetter())
+
+        panel.openNew(imeSessionActive = false)
+        panel.onDisplayChanged(FormulaDisplay.BLOCK)
+        panel.onSourceChanged("x")
+        panel.onSourceChanged("y")
+        panel.close(FormulaPanelCloseReason.DISMISS)
+
+        val paragraphs = editor.document.value.paragraphs()
+        assertThat(paragraphs.map { para -> para.runs.map { it.text to it.formula?.source } }).containsExactly(
+            listOf("ab" to null),
+            listOf(FC to "y"),
+            listOf("cd" to null),
+        ).inOrder()
+        assertThat(paragraphs[1].runs.single().formula!!.display).isEqualTo(FormulaDisplay.BLOCK)
+        assertThat(editor.cursor.value).isEqualTo(Cursor(paragraphs[1].id, 1, CursorAffinity.Upstream))
+
+        editor.dispatch(EditorCommand.Undo)
+        assertThat(editor.document.value.paragraphs().single().runs.joinToString("") { it.text }).isEqualTo("abcd")
         assertThat(editor.canUndo.value).isFalse()
     }
 
@@ -324,16 +420,19 @@ class FormulaPanelViewModelTest {
             val panel = panelFor(editor, typesetter, executor.asCoroutineDispatcher())
 
             panel.openNew(imeSessionActive = false)
+            val versionAtOpen = editor.documentVersion.value
             panel.onSourceChanged("a")
             awaitUntil { typesetter.requests.size == 1 } // "a" 조판이 막혀 있다
             panel.onSourceChanged("ab")
             panel.onSourceChanged("abc")
             gate.countDown()
             awaitUntil { editor.document.value.formulaPieces().singleOrNull()?.source == "abc" }
+            executor.submit {}.get(5, TimeUnit.SECONDS) // 조판 스레드의 앞선 작업(결과 처리 포함)이 다 끝났다
 
             assertThat(typesetter.requests.map { it.source }).containsExactly("a", "abc").inOrder()
             assertThat(typesetter.interruptedCount).isEqualTo(0)
-            // 낡은 "a" 결과는 반영되지 않았다 — 문서에 든 수식은 "abc" 하나, 되돌리기 1 회면 수식이 없다
+            // 낡은 "a" 결과는 반영되지 않았다 — 문서 변경은 "abc" 넣기 한 번뿐이다
+            assertThat(editor.documentVersion.value - versionAtOpen).isEqualTo(1L)
             panel.close(FormulaPanelCloseReason.DISMISS)
             awaitUntil { panel.state.value == null }
             editor.dispatch(EditorCommand.Undo)
@@ -376,6 +475,50 @@ class FormulaPanelViewModelTest {
             gate.countDown()
             executor.shutdownNow()
         }
+    }
+
+    @Test
+    fun `ViewModel 이 정리돼도 진행 중 조판을 인터럽트하지 않고 그 결과를 반영하지 않는다`() {
+        val p = paragraph(text("ab"))
+        val document = documentOf(p)
+        val editor = editorFor(document, Cursor(p.id, 2))
+        val gate = CountDownLatch(1)
+        val typesetter = FakeTypesetter(gate)
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            val store = ViewModelStore()
+            val panel = providedPanel(store, editor, typesetter, executor.asCoroutineDispatcher())
+
+            panel.openNew(imeSessionActive = false)
+            panel.onSourceChanged("a")
+            awaitUntil { typesetter.requests.size == 1 } // "a" 조판이 막혀 있다
+            store.clear()
+            gate.countDown()
+            executor.submit {}.get(5, TimeUnit.SECONDS)
+
+            assertThat(typesetter.interruptedCount).isEqualTo(0)
+            assertThat(editor.document.value).isSameInstanceAs(document)
+        } finally {
+            gate.countDown()
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `ViewModel 정리는 열린 Undo 묶음을 확정한다`() {
+        val p = paragraph(text("ab"))
+        val editor = editorFor(documentOf(p), Cursor(p.id, 2))
+        val store = ViewModelStore()
+        val panel = providedPanel(store, editor, FakeTypesetter(), Dispatchers.Unconfined)
+
+        panel.openNew(imeSessionActive = false)
+        panel.onSourceChanged("x")
+        assertThat(editor.canUndo.value).isFalse() // 묶음이 열려 있어 아직 항목이 없다
+        store.clear()
+
+        assertThat(editor.canUndo.value).isTrue()
+        editor.dispatch(EditorCommand.Undo)
+        assertThat(editor.document.value.formulaPieces()).isEmpty()
     }
 
     // ── 닫힘 신호 · Undo 묶음 ────────────────────────────────────────────────────────────────

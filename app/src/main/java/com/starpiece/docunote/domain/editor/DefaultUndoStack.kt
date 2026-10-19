@@ -30,6 +30,7 @@ const val UNDO_MAX_DEPTH: Int = 100
  * - [commitGroup] : group 종료. 보존된 첫 snapshot 을 undoStack 에 push하며 barrier-after 를
  *   함께 확정 (빈 group 도 동일 — entry 만 만들지 않을 뿐 barrier 는 확정).
  * - [cancelGroup] : group 취소. 보존된 첫 snapshot 반환 (호출자가 RollbackToSnapshot 사용).
+ * - [commitGroup] · [cancelGroup] 은 활성 group 의 소유자([UndoGroupOwner])와 같을 때만 닫는다.
  * - group 활성 중에는 debounce buffering 이 무시됩니다 (group 이 debounce 보다 우선).
  *
  * # Debounce buffering

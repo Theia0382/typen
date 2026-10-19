@@ -1081,7 +1081,7 @@ class EditorViewModel(
 
  /**
  * 새 수식의 서식 — 넣는 자리 base([SelectionFormat.insertionBase])에 대기 서식 patch 를 얹은 값. 대기 서식을 소비하지 않는다
- * (소비 · 해제는 [EditorCommand.InsertFormula] dispatch 가 한다).
+ * (대기 서식 해제는 [EditorCommand.InsertFormula] dispatch 가 한다).
  */
  fun formulaInsertionFormat(): TextFormat = insertionFormat(_selection.value, _pendingFormat.value)
 

@@ -152,7 +152,7 @@ interface EditorEngine {
     fun cancelUndoGroup(owner: UndoGroupOwner = UndoGroupOwner.COMPOSING): DocumentSnapshot? = null
 
     /**
-     * Composing group 활성 여부.
+     * Undo group 활성 여부 — 소유자([UndoGroupOwner])와 무관하게 group 이 열려 있으면 true.
      *
      * ViewModel 이 composing 상태를 동기화할 때 사용합니다. [beginUndoGroup] 호출 후
      * [commitUndoGroup] / [cancelUndoGroup] 호출 전까지 true.

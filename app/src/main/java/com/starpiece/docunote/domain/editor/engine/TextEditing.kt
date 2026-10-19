@@ -376,24 +376,13 @@ internal class TextEditing(
     ): EditorResult {
         val (ownerPermanentPage, paragraphIndex) = document.findOwningPermanentPage(paragraphId)
             ?: return noOpResult(document, cursor, selection, REMOVE_FORMULA_NOT_FORMULA_REASON)
-        val paragraphs = ownerPermanentPage.flow.paragraphs
-        paragraphs[paragraphIndex].formulaRunAt(charOffset)
+        ownerPermanentPage.flow.paragraphs[paragraphIndex].formulaRunAt(charOffset)
             ?: return noOpResult(document, cursor, selection, REMOVE_FORMULA_NOT_FORMULA_REASON)
-        val updatedParagraph = deleteCharAt(paragraphs, paragraphIndex, charOffset)
-        val updatedPermanentPage = ownerPermanentPage.replacingParagraph(paragraphIndex, updatedParagraph)
-        val updatedDocument = document.replacingPage(ownerPermanentPage.id, updatedPermanentPage)
-        val reflowedDocument = layoutEngine().applyTextFlowChange(
-            document = updatedDocument,
-            changedPermanentPageIds = setOf(ownerPermanentPage.id),
-            invalidatedParagraphIds = setOf(paragraphId)
-        )
-        // 지운 뒤 caret 은 그 자리의 downstream 자리다 — Backspace 의 문단 안 삭제와 같다(ADR-0106).
-        val newCursor = Cursor(paragraphId = paragraphId, charOffset = charOffset, affinity = CursorAffinity.Downstream)
-        return EditorResult(
-            document = reflowedDocument,
-            cursor = newCursor,
-            selection = Selection.collapsed(newCursor),
-            outcome = ExecutionOutcome.Success
+        // 수식 뒤 커서의 Backspace 와 같은 문단 안 한 글자 삭제 — 삭제 · 이웃 서식 · 뒤 커서를 그 경로와 공유한다.
+        return deleteWithinParagraph(
+            document,
+            Cursor(paragraphId, charOffset + 1),
+            BackspaceImpact.WithinParagraph(ownerPermanentPage.id, paragraphId)
         )
     }
 
