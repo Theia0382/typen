@@ -713,7 +713,7 @@ gesture 의 의도 조작이 끝났는데 손가락이 아직 닿아 있으면 �
 | [ADR-0081](/Decisions/ADR-0081-element선택중본문longpress의해제후단어선택) | 요소 선택 중 본문 길게 누르기의 해제 후 단어 선택 | `TextWithElementSelected` hit 와 `[ElementDeselect, TextLongPress]` 순서(§5.2 · §7.2) |
 | [ADR-0105](/Decisions/ADR-0105-IME세션활성축도입과focus유지세션토글HW무판독페이지밖tap종료) | IME 세션 활성 축 도입 | tap 실행의 통지와 페이지 밖 지점 선택의 무시(§7.1 · §7.3) — 세션 규칙 정본 [Editor Spec](/Specs/editor/docunote-editor-spec) §18.8. 판정으로 거둔 획 · 커서를 비활성 계기에서 빼는 부분은 [ADR-0214](/Decisions/ADR-0214-손가락펜손가락의시간거리의도판정) 로 부분 대체 |
 | [ADR-0114](/Decisions/ADR-0114-텍스트선택핸들드래그확장모델과드래그중메뉴프레임게이트) | 텍스트 선택 핸들 드래그 확장 모델과 드래그 중 메뉴 프레임 게이트 | `SelectionDragging` 상태 · `SelectionHandle` hit · 두 진입점 · 핸들 위 tap/long-press · 승격 · 취소 시 확장 유지(§8.3 · §8.4 · §9.1) |
-| [ADR-0116](/Decisions/ADR-0116-더블탭트리플탭텍스트단위선택escalation과단일tap즉시배치재판정) | 더블탭 · 트리플탭 텍스트 단위 선택 | tap 사슬 규칙, 판정기의 시간 비인지(`tapCount` 정수만), 핸들 위 다중 tap 의 Up 판정(§10) |
+| [ADR-0116](/Decisions/ADR-0116-더블탭트리플탭텍스트단위선택escalation과단일tap즉시배치재판정) | 더블탭 · 트리플탭 텍스트 단위 선택 | tap 사슬 규칙, 판정기의 시간 비인지(`tapCount` 정수만), 핸들 위 다중 tap 의 Up 판정(§10). 단일 tap 즉시 배치의 수식 box 예외(§7.1 `TextTap`)는 [ADR-0290](/Decisions/ADR-0290-수식box안손가락tap은caret을놓지않고그수식의편집패널을연다) 이 부분 대체 |
 | [ADR-0117](/Decisions/ADR-0117-텍스트선택드래그의뷰포트가장자리자동스크롤과커서추종정의역분리) | 텍스트 선택 드래그의 뷰포트 가장자리 자동 스크롤 | tick 재주입(엔진은 tick 을 모른다)과 어댑터 viewport write 예외의 유일성(§4.2) |
 | [ADR-0120](/Decisions/ADR-0120-가장자리자동스크롤tick의시각을주입시계의실경과로) | 가장자리 자동 스크롤 tick 의 시각을 주입 시계의 실 경과로 | tick 재주입 프레임의 시각(§4.2) — 정본 [Renderer Spec](/Specs/renderer/docunote-renderer-spec) §22 |
 | [ADR-0121](/Decisions/ADR-0121-그리기지우기drag경로의ownerband구속과이탈프레임skip) | 그리기 · 지우기 drag 경로의 owner band 구속 | 진입 라우팅 뒤 그리기 경로의 지우기 이탈 프레임 처분 — 정본 [Handwriting Spec](/Specs/handwriting/docunote-handwriting-spec) §4.3 |

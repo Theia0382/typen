@@ -697,7 +697,7 @@ Editor 화면의 편집 세션 부품 조립(`rememberEditorSessionParts`)이 �
 | 앱 수명 보유자 상태 흐름 | 최근 사용 색 보유자 | 호스트가 구독 — 최근 사용 색 목록 | 보존(앱 수명 single) |
 | 〃 | 앱 기본 페이지 배열 축 보유자 | 호스트(편집 콘텐츠)가 구독 — 앱 기본 페이지 배열 축(더보기 메뉴 "지금 방향을 기본값으로" 의 활성 판정) | 보존(앱 수명 single · 사용자 설정 파일) |
 | 〃 | 회전 스냅 보유자 | 호스트(편집 콘텐츠)가 구독 — 회전 스냅 켬 · 끔(입력 어댑터까지 하향 · 더보기 메뉴 "회전 90° 맞춤" 체크 표시) | 보존(앱 수명 single · 사용자 설정 파일) |
-| 편집 스코프 보유자 상태 흐름 | 수식 편집 패널 보유자(`FormulaPanelViewModel` — 편집 세션 부품, 편집 스코프 수명) | Editor 화면이 구독 — 패널 상태(닫히면 null — 소스 · 표시 형식 · 미리보기 · 실패 · 앵커 · 닫힘 처분 중) · 닫힘 완료 사건(세션 재개 여부) | 보존 안 됨 — 새 스코프면 닫힌 채로 시작한다(열린 패널은 일시정지 닫힘으로 이미 처분됐다) |
+| 편집 스코프 보유자 상태 흐름 | 수식 편집 패널 보유자(`FormulaPanelViewModel` — 편집 세션 부품, 편집 스코프 수명) | Editor 화면이 구독 — 패널 상태(닫히면 null — 소스 · 표시 형식 · 미리보기 · 실패 · 앵커 · 닫힘 처분 중) · 닫힘 완료 사건(세션 재개 여부) | 보존 안 됨 — 새 스코프면 닫힌 채로 시작한다(스코프가 끝나기 전에 일시정지 닫힘이 먼저 온다. 처분이 끝나기 전에 보유자가 정리되면 처분은 일어나지 않고 열린 되돌리기 묶음만 확정한다) |
 | 앱 수명 보유자 영속 대기 칸 | 뷰포트 앵커 보유자 | 호스트가 로드 경로에서 읽고 이탈 통지로 기록 — 영속이 아직 끝나지 않은 항목별 뷰포트 앵커(끝난 값은 Library 사이드카에 있다) | 보존(앱 수명 single · 사이드카) |
 | 〃 | 문서별 페이지 배열 축 보유자 | 호스트가 로드 경로에서 읽고 메뉴의 방향 선택으로 기록 — 영속이 아직 끝나지 않은 항목별 페이지 배열 축(끝난 값은 Library 사이드카에 있다) | 보존(앱 수명 single · 사이드카) |
 | 앱 수명 대기열 | 외부 열기 대기열 | 내비게이션 호스트가 구독 — 가져오기가 등재했으나 아직 열지 않은 항목 id(§6.3) | 보존(앱 수명 single) |
@@ -837,7 +837,7 @@ coordinator 가 composition 수명이므로 Activity 재생성에서 조합 버�
 
 - 첫 합성에서 IME 통로 필드에 focus 를 요청한다.
 - 재획득 효과는 필드가 focus 를 잃었고 편집형 양보 카운터가 0 이면 다시 요청한다([Editor Spec](/Specs/editor/docunote-editor-spec) §18.1 · [ADR-0022](/Decisions/ADR-0022-Editor기본focus재획득의편집형양보조건화)).
-- 편집형 양보 카운터는 편집 진입 호스트의 focus 진입 홀더에 있고(Editor 화면이 같은 홀더를 받아 쓴다), 툴바 패널의 양보 신호 콜백으로 여백 · 용지 mm 필드와 HOME 줄 간격 칸(focus 실전이형), 색상 팔레트 모달 창(열린 동안 내내 — 컴포지션 수명형)의 양보를 받는다([Editor Spec](/Specs/editor/docunote-editor-spec) §18.2). 색상 팔레트 모달 창이 열린 동안 키 · IME 는 그 창이 받는다 — Activity window 의 키 라우팅 전제의 명시 예외다([Editor Spec](/Specs/editor/docunote-editor-spec) §18.3 · §18.9).
+- 편집형 양보 카운터는 편집 진입 호스트의 focus 진입 홀더에 있고(Editor 화면이 같은 홀더를 받아 쓴다), 툴바 패널의 양보 신호 콜백으로 여백 · 용지 mm 필드와 HOME 줄 간격 칸(focus 실전이형), 색상 팔레트 모달 창(열린 동안 내내 — 컴포지션 수명형)의 양보를 받고, 수식 편집 패널 창(컴포지션 수명형)의 양보는 콘텐츠 캔버스의 패널 결선 묶음이 같은 카운터에 올린다([Editor Spec](/Specs/editor/docunote-editor-spec) §18.2). 두 모달 창이 열린 동안 키 · IME 는 그 창이 받는다 — Activity window 의 키 라우팅 전제의 명시 예외다([Editor Spec](/Specs/editor/docunote-editor-spec) §18.3 · §18.9).
 - IME 세션 활성 전이 효과가 활성이 composition 에 반영된 뒤 필드에 focus 를 요청한다([Editor Spec](/Specs/editor/docunote-editor-spec) §18.3 · [ADR-0118](/Decisions/ADR-0118-IME세션활성전이의지연focus요청과편집재개tap의서식의도보존)).
 - 편집 진입 호스트의 Scaffold(앱 바 + Editor 화면)는 focus 그룹이다. Compose focus 가 빈 상태의 첫 진입을 재획득과 같은 판정식으로 배정한다 — 양보가 없으면 IME 통로 필드로 그 자리에서, 양보가 있으면 진입을 취소한다. 하드웨어 키로 터치 모드를 벗어난 뒤 편집형 필드가 focus 를 비울 때 앱 바 버튼이 focus 를 받지 않게 한다([Editor Spec](/Specs/editor/docunote-editor-spec) §18.1 · [ADR-0196](/Decisions/ADR-0196-편집창focus진입의IME기본소유자리다이렉트)).
 
@@ -1232,7 +1232,7 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | [ADR-0013](/Decisions/ADR-0013-ViewportCenterPivot채택) | Viewport center-pivot 채택 | 정변환 권위의 pivot 정책(UI-INV2 · §15.1) |
 | [ADR-0014](/Decisions/ADR-0014-제스처엔진presentation귀속) | 제스처 엔진 presentation 귀속 | 캔버스 입력의 판정 · 라우팅 · 실행 분리(§1.3 ④ · §12.1 · §14.2) |
 | [ADR-0019](/Decisions/ADR-0019-프리셋의도채널의Presentation귀속) | 프리셋 의도 채널의 Presentation 귀속 | 여백 · 용지 프리셋 의도를 화면 상태로 보유(§17.3) |
-| [ADR-0022](/Decisions/ADR-0022-Editor기본focus재획득의편집형양보조건화) | Editor 기본 focus 재획득의 편집형 양보 조건화 | IME 통로 필드의 focus 재획득 결선(§13.2). 양보 요청을 편집형 필드로 한정한 항은 색상 팔레트 모달 창의 컴포지션 수명 양보에 한해 [ADR-0153](/Decisions/ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회) 이 부분 대체 |
+| [ADR-0022](/Decisions/ADR-0022-Editor기본focus재획득의편집형양보조건화) | Editor 기본 focus 재획득의 편집형 양보 조건화 | IME 통로 필드의 focus 재획득 결선(§13.2). 양보 요청을 편집형 필드로 한정한 항은 색상 팔레트 모달 창의 컴포지션 수명 양보에 한해 [ADR-0153](/Decisions/ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회) 이, 수식 편집 패널 창의 같은 양보에 한해 [ADR-0289](/Decisions/ADR-0289-수식편집패널은성공한조판마다문서에반영하고패널세션을되돌리기한단위로묶는다) 가 부분 대체 |
 | [ADR-0024](/Decisions/ADR-0024-gesture경로document신선도의provider승격) | gesture 경로 document 신선도의 provider 승격 | 입력 어댑터에 넘기는 문서 provider(§11.2) |
 | [ADR-0026](/Decisions/ADR-0026-캔버스콘텐츠의viewport경계클리핑소유) | viewport 경계 clip 의 Editor 합성층 소유 | viewport 노드의 clip(§14.1) |
 | [ADR-0028](/Decisions/ADR-0028-caret무효화격리철회및소비측단독격리) | caret 무효화 격리 철회 — draw 무효화 격리는 소비측 단독 배치 | 격리 layer 는 소비측 노드(본문 Canvas · 페이지 chrome 레이어)만 가지고 caret 같은 무효화 원인측에는 두지 않는다(§14.1) |
@@ -1251,14 +1251,14 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | [ADR-0070](/Decisions/ADR-0070-선택하이라이트렌더의전용레이어귀속과화면엔진세대결속) | 선택 하이라이트 렌더의 전용 레이어 귀속과 화면 엔진 세대 결속 | 선택 하이라이트 레이어와 선택 fragment 질의 위치(§14.2) |
 | [ADR-0071](/Decisions/ADR-0071-커서추종스크롤의트리거범위와포인터배치제외) | 커서 추종 스크롤의 트리거 범위와 포인터 배치 제외 | 포인터 배치 마크(§15.2) |
 | [ADR-0074](/Decisions/ADR-0074-텍스트클립보드host결선의CompositionLocalseam채택) | 텍스트 클립보드 host 결선의 CompositionLocal seam 채택 | 클립보드 host 의 배치 · 제공 의무 · 즉시 실패 기본값(§4.5 · UI-INV6) |
-| [ADR-0078](/Decisions/ADR-0078-컨텍스트메뉴Popup의nonfocusable전역규약) | 컨텍스트 메뉴 Popup 의 non-focusable 전역 규약 | 메뉴 골격의 focus 무보유(§14.4). "별도 창은 focus 를 갖지 않는다" 원칙의 적용 범위는 색상 팔레트 모달 창을 예외로 [ADR-0153](/Decisions/ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회) 이 부분 대체 — 컨텍스트 메뉴 골격 규약은 유효 |
+| [ADR-0078](/Decisions/ADR-0078-컨텍스트메뉴Popup의nonfocusable전역규약) | 컨텍스트 메뉴 Popup 의 non-focusable 전역 규약 | 메뉴 골격의 focus 무보유(§14.4). "별도 창은 focus 를 갖지 않는다" 원칙의 적용 범위는 색상 팔레트 모달 창을 예외로 [ADR-0153](/Decisions/ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회) 이, 수식 편집 패널 창을 예외로 [ADR-0289](/Decisions/ADR-0289-수식편집패널은성공한조판마다문서에반영하고패널세션을되돌리기한단위로묶는다) 가 부분 대체 — 컨텍스트 메뉴 골격 규약은 유효 |
 | [ADR-0079](/Decisions/ADR-0079-초기배치기준높이의IME인셋이전측정높이채택) | 초기 배치 기준 높이의 IME 인셋 이전 측정 높이 채택 | IME 추가 축소량 람다와 초기 배치 기준 크기(§10.3 · §15.2) |
 | [ADR-0091](/Decisions/ADR-0091-임의페이지치수입력UI노출과용지의도채널수명) | 임의 페이지 치수 입력 UI 노출 | 용지 프리셋 의도의 일회성 수명 — owner 페이지 · 용지 치수가 바뀌면 초기화(§17.3). owner 페이지가 바뀌는 계기는 [ADR-0233](/Decisions/ADR-0233-페이지단위명령의대상은사이드바하이라이트페이지) 이 사이드바 하이라이트의 소유 페이지 전환으로 부분 대체한다 |
 | [ADR-0098](/Decisions/ADR-0098-페이지삭제확인문면의대상번호표기) | 페이지 삭제 확인 문면의 대상 번호 표기 | §18.2 삭제 확인 행의 문면 번호(페이지 패널과 같은 평탄 순번). 번호의 입력과 대상이 문서에 없을 때의 처분은 [ADR-0233](/Decisions/ADR-0233-페이지단위명령의대상은사이드바하이라이트페이지) 이 부분 대체한다 |
 | [ADR-0099](/Decisions/ADR-0099-콘텐츠캔버스노드extent예산절사채택) | 콘텐츠 캔버스 노드 extent 의 플랫폼 예산 절사 채택 | 노드 치수 절사와 원값의 분리(§14.1) |
 | [ADR-0100](/Decisions/ADR-0100-미해상tap접기착지의추종마크제외와포인터배치정의역한정) | 미해상 tap 접기 착지의 추종 마크 제외 | 포인터 배치 마크의 제외 조건(§15.2) |
 | [ADR-0104](/Decisions/ADR-0104-Dpad클래스키보드navigation축자체처리와관측축선언경계적용) | D-pad 클래스 하드웨어 키보드의 navigation 축 자체 처리 | 구성 변경 선언의 navigation 축(§4.3) |
-| [ADR-0105](/Decisions/ADR-0105-IME세션활성축도입과focus유지세션토글HW무판독페이지밖tap종료) | IME 세션 활성 축 도입 | IME 세션 상태와 트리거 결선(§13.3). 비활성 전이 · 비트리거 두 항은 [ADR-0109](/Decisions/ADR-0109-소프트키보드하강의세션즉시종료와서식표면IME중립화) 가 부분 대체해 소프트 키보드 하강 · 앱 전환 · 편집형 필드 진입을 비활성 전이에 더했고(§13.3 트리거 표의 소프트 키보드 하강 · 편집형 양보 획득 · 앱 전환 행), 비활성 전이 항에 색상 팔레트 모달 창 열림을 더하는 부분은 [ADR-0153](/Decisions/ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회) 이 부분 대체, 펜 스트로크 · 지우개 커서 계기에서 판정으로 거둔 획 · 커서를 빼는 부분은 [ADR-0214](/Decisions/ADR-0214-손가락펜손가락의시간거리의도판정) 가 부분 대체 |
+| [ADR-0105](/Decisions/ADR-0105-IME세션활성축도입과focus유지세션토글HW무판독페이지밖tap종료) | IME 세션 활성 축 도입 | IME 세션 상태와 트리거 결선(§13.3). 비활성 전이 · 비트리거 두 항은 [ADR-0109](/Decisions/ADR-0109-소프트키보드하강의세션즉시종료와서식표면IME중립화) 가 부분 대체해 소프트 키보드 하강 · 앱 전환 · 편집형 필드 진입을 비활성 전이에 더했고(§13.3 트리거 표의 소프트 키보드 하강 · 편집형 양보 획득 · 앱 전환 행), 비활성 전이 항에 색상 팔레트 모달 창 열림을 더하는 부분은 [ADR-0153](/Decisions/ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회) 이 부분 대체, 펜 스트로크 · 지우개 커서 계기에서 판정으로 거둔 획 · 커서를 빼는 부분은 [ADR-0214](/Decisions/ADR-0214-손가락펜손가락의시간거리의도판정) 가, 활성 전이 항에 수식 편집 패널 닫힘을 더하는 부분은 [ADR-0291](/Decisions/ADR-0291-수식편집패널이앱안에서닫히면연시점에켜져있던문서입력세션을다시켠다) 이 부분 대체(§13.3 패널 닫힘 행) |
 | [ADR-0115](/Decisions/ADR-0115-비collapsed텍스트선택성립시element선택대칭해제) | 비어 있지 않은 텍스트 선택이 성립하면 요소 선택을 해제하는 대칭 규칙 | 선택 수명 결선(§12.4) |
 | [ADR-0117](/Decisions/ADR-0117-텍스트선택드래그의뷰포트가장자리자동스크롤과커서추종정의역분리) | 텍스트 선택 드래그의 뷰포트 가장자리 자동 스크롤 | 제스처 writer 의 tick(§15.2) |
 | [ADR-0118](/Decisions/ADR-0118-IME세션활성전이의지연focus요청과편집재개tap의서식의도보존) | IME 세션 활성 전이의 지연 focus 요청과 편집 재개 tap 의 서식 의도 보존 | 활성 전이 뒤 focus 요청(§13.2) |
