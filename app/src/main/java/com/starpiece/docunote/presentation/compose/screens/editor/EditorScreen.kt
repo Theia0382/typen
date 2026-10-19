@@ -1020,8 +1020,8 @@ fun EditorScreen(
     // - `.onFocusChanged` → `imeHasFocus` state → [ImeFocusReclaimEffect] — 재획득은 Compose
     //   focus 축만 본다. window focus 축은 재획득 대상이 아니며 별도 window 표면 대부분(컨텍스트
     //   메뉴 Popup 등)은 non-focusable 로 두어 IME 타깃·키 채널이 Activity window 를 떠나지
-    //   않게 한다(editor Spec §18.7). 색상 팔레트 모달 창(`PaletteModalWindow`)은 이 전제의
-    //   명시 예외다 — focus 를 갖는 전체 창이라, 열린 동안 키·IME 는 그 창이 받고 활동 window
+    //   않게 한다(editor Spec §18.7). 모달 카드 창(`ModalCardWindow` — 색상 팔레트 · 수식 편집
+    //   패널)은 이 전제의 명시 예외다 — focus 를 갖는 전체 창이라, 열린 동안 키·IME 는 그 창이 받고 활동 window
     //   의 재획득은 억제된다(컴포지션 수명 양보 — 아래 편집형 claim 절 참조). 조상 Box
     //   onPreviewKeyEvent 는 항상 focus 를 쥔 자손이 있어야 발화하므로, "IME 기본 focus 소유자
     //   또는 양보(claim) 요청 중인 편집형 필드나 별도 focus 창이 항상 focus 를 쥔다" 가 키
@@ -1050,13 +1050,14 @@ fun EditorScreen(
     val imeHasFocusState = remember { mutableStateOf(false) }
     val imeHasFocus by imeHasFocusState
 
-    // 편집형 양보(claim) 신호 — SSoT. 생산자는 두 갈래다: LayoutTab 의 여백 4면·용지 CUSTOM
+    // 편집형 양보(claim) 신호 — SSoT. 생산자는 세 갈래다: LayoutTab 의 여백 4면·용지 CUSTOM
     // 2필드가 4홉 콜백(MmTextField→MarginInputFields/PageSizeInputFields→LayoutTab→
     // ToolbarPanel→EditorScreen)으로, HomeTab 의 줄 간격 칸이 3홉 콜백(LineSpacingField→HomeTab→
     // ToolbarPanel→EditorScreen)으로 focus 실전이형 관용구(Modifier.editableFocusClaim)를 쓰고,
     // 색상 팔레트 모달 창(HomeTab/DrawTab/InsertTab→ColorPaletteSelector→PaletteModalWindow)이
-    // 컴포지션 수명형 관용구(EditableFocusClaimHold)로 같은 카운터에 합류한다(창이 열린 동안
-    // 내내 양보 1 — 하단 ToolbarPanel 호출부 참조). 카운터는 호스트가 만든 진입 홀더에 있다 —
+    // 컴포지션 수명형 관용구(EditableFocusClaimHold)로, 수식 편집 패널 창(EditorCanvas 의
+    // FormulaPanelBinding.onFocusClaimChanged → FormulaPanelHost → ModalCardWindow)이 같은 관용구로
+    // 같은 카운터에 합류한다(창이 열린 동안 내내 양보 1 — 하단 ToolbarPanel · EditorCanvas 호출부 참조). 카운터는 호스트가 만든 진입 홀더에 있다 —
     // 호스트의 진입 리다이렉트도 같은 카운터로 진입을 판정한다.
     val editableFocusClaimState = focusEntry.claimState
 

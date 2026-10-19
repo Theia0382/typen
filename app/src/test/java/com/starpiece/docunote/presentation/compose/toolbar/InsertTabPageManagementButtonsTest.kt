@@ -22,13 +22,14 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * [InsertTab] 신설 2버튼(새 페이지 삽입 / 페이지 삭제) 실 노드 배관 —
- * Robolectric UI 단위 테스트 (Stage 7, T27).
+ * [InsertTab] 의 콜백 버튼(수식 넣기 · 새 페이지 삽입 · 페이지 삭제) 실 노드 배관 —
+ * Robolectric UI 단위 테스트.
  *
  * # 오라클
  *
  * | 시나리오 | oracle |
  * |---|---|
+ * | "수식 넣기" 클릭 | `onFormulaInsertRequested` 정확히 1회 |
  * | "새 페이지 삽입" 클릭 | `onPageInsertRequested` 정확히 1회 |
  * | "페이지 삭제" 클릭, `canDeleteCurrentPage=true` | `onPageDeleteRequested` 정확히 1회 |
  * | `canDeleteCurrentPage=false` | 삭제 버튼 `assertIsNotEnabled()` |

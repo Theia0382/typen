@@ -967,7 +967,7 @@ internal class StubLayoutEngine : LayoutEngine {
         // Editor 가 cache 무효화를 직접 호출하지는 않으나, no-op 으로 안전 통과.
     }
 
-    // ==================== 본 Stage 외 — Editor 가 호출하지 않음 (호출 시 즉시 fail) ====================
+    // ==================== 시험 대상 밖 — Editor 가 호출하지 않음 (호출 시 즉시 fail) ====================
 
     /**
      * `promote` 시뮬레이션 — 영역 (AC2 검증).

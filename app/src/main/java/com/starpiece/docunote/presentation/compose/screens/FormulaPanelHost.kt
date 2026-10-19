@@ -33,7 +33,7 @@ import kotlin.math.roundToInt
  * 패널이 열린 동안 반영으로 문서가 다시 흘러도 카드는 움직이지 않는다(키보드 가림 회피 이동은 창 골격이 한다). 이 host 는
  * viewport 바깥 Box 안에 놓인다 — 창 골격이 호출 자리(그 Box)의 화면 좌표에 앵커를 더해 카드를 붙인다.
  *
- * 닫기 수단(닫기 버튼 · Enter · 바깥 tap · back · Esc · 일시정지)은 모두 닫기이고 입력은 문서에 남는다 — 일시정지만 닫힌
+ * 닫기 수단(닫기 버튼 · Enter · IME 완료 · 바깥 tap · back · Esc · 일시정지)은 모두 닫기이고 입력은 문서에 남는다 — 일시정지만 닫힌
  * 까닭을 [FormulaPanelCloseReason.PAUSE] 로 싣는다.
  */
 @Composable

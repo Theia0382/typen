@@ -209,7 +209,8 @@ internal fun ImeSessionEffects(
             .collect { visible -> controller.onImeVisibility(visible, editableFocusClaimState.claims) }
     }
 
-    // 편집형 양보(claim) 획득 · 해제 — 여백 · 용지 mm 필드, HOME 탭 줄 간격 칸과 색상 팔레트 모달 창이 같은 카운터에 합류한다.
+    // 편집형 양보(claim) 획득 · 해제 — 여백 · 용지 mm 필드, HOME 탭 줄 간격 칸과 두 모달 창(색상 팔레트 · 수식 편집 패널)이 같은
+    // 카운터에 합류한다.
     LaunchedEffect(editableFocusClaims) {
         controller.onEditableFocusClaims(editableFocusClaims)
     }
