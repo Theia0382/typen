@@ -1874,7 +1874,7 @@ interface ILineBreaker {
 
 ## 22. 인라인 수식 레이아웃 [계약]
 
-인라인 수식은 문단 텍스트의 개체 대체 문자(U+FFFC) 1 자이고 그 Run 의 수식 조각이 크기를 정한다([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.8). 레이아웃은 조판 엔진을 부르지 않는다([수식 Spec](/Specs/formula/docunote-formula-spec) FML-INV16).
+인라인 수식은 문단 텍스트의 개체 대체 문자(U+FFFC) 1 자이고 그 Run 의 수식 조각이 크기를 정한다([Domain Model Spec](/Specs/domain-model/docunote-domain-model-spec) §3.8). 레이아웃은 조판 엔진을 부르지 않는다([수식 Spec](/Specs/formula/docunote-formula-spec) FML-INV16). 블록 수식 문단(블록 표시 형식 수식 Run 하나만 담은 문단 — Domain Model §3.7)도 같은 수식 상자 · 줄 높이 · hit 규칙을 따른다 — 레이아웃은 표시 형식을 가리지 않는다(§22.5).
 
 ### 22.1 수식 상자 [계약]
 
@@ -1914,3 +1914,13 @@ baselineOffset = top + leading
 줄 레이아웃 캐시 키의 콘텐츠 해시(§12.1)는 수식 Run 마다 소스 digest · 표시 형식 · 저장 결과의 키(결과가 없으면 0)를 더한다 — 수식 자리는 모두 같은 대체 문자라 텍스트만으로는 고친 수식의 폭 · 높이를 가르지 못한다. 지금 폰트의 digest(측정이 받는 수식 폰트 정체)는 해시 입력이 아니다 — 결과 키 안의 digest 는 키째 들지만, 앱의 수식 폰트 자산이 바뀌어 같은 결과가 무효가 되는 일은 측정 스택 재구성 사건이다(§12.1 마지막 행).
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/engine/PageLayoutMetrics.kt:lineLayoutContentHash`
+
+### 22.5 블록 수식 문단 [계약]
+
+블록 수식 문단을 레이아웃이 따로 알지 않는다. 결과는 위 규칙의 귀결이다:
+
+- 수식 Run 하나라 줄 하나 · 수식 segment 하나다. 줄 높이는 §22.2 (수식 ascent · descent 반영, 줄 간격 배수는 raw 높이에 곱한다).
+- 가로 자리는 문단 정렬이다(§3.2.2 — 블록 수식 문단을 만들 때 가운데 정렬, [editor Spec](/Specs/editor/docunote-editor-spec) §36.2). 본문보다 넓은 블록 수식은 slack 이 0 으로 접혀 들여쓰기 위치에서 시작해 오른쪽으로 넘치고(줄이거나 자르지 않는다), 그림은 페이지 경계에서 잘린다(렌더 clip — [Renderer Spec](/Specs/renderer/docunote-renderer-spec)).
+- 페이지 fit 은 줄 단위라(§3.4) 남은 높이가 그 줄보다 작으면 블록 수식 문단이 통째로 다음 페이지로 간다. 본문 높이보다 높은 블록 수식은 강제 1줄 배치(§3.4 퇴화 구성)로 그 페이지에 놓이고 아래로 넘친다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/layout/AndroidLineBreaker.kt:AndroidLineBreaker` · `app/src/main/java/com/starpiece/docunote/domain/layout/engine/LineHorizontalPlacement.kt:LineHorizontalPlacement`
