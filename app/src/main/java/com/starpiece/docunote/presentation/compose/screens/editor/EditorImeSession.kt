@@ -48,7 +48,7 @@ internal class ImeSessionController(
     private var lastStrokeReleases = initialStrokeReleases
     private var lastEraserReleases = initialEraserReleases
 
-    /** 세션을 켠다(tap · long-press). */
+    /** 세션을 켠다(tap · long-press · 수식 편집 패널의 앱 안 닫힘 — 열 때 켜져 있었을 때). */
     fun activate(trigger: ImeSessionTrigger) {
         if (!active) {
             active = true
@@ -237,6 +237,7 @@ internal fun ImeSessionEffects(
 internal enum class ImeSessionTrigger {
     TAP,
     LONG_PRESS,
+    FORMULA_PANEL_CLOSED,
     SHAPE_TOOL,
     STROKE_RELEASE,
     ERASER_RELEASE,
@@ -246,6 +247,18 @@ internal enum class ImeSessionTrigger {
     APP_PAUSE,
     EDITABLE_FIELD_CLAIM,
 }
+
+/**
+ * 수식 편집 패널이 닫힌 뒤 문서 입력 세션을 지금 다시 켤 것인가 — 재개 대기 표지가 서 있고 양보(claim)가 0 으로 돌아왔을 때만 참.
+ *
+ * 패널 창은 컴포지션에 있는 동안 양보 1 을 쥔다. 양보 0 복귀를 관측한 뒤에 켜야 편집형 claim 해제의 선택 접기(editor Spec §24.5)가
+ * 세션 비활성 상태에서 먼저 끝나고, 켠 세션이 그 접기와 엇갈리지 않는다(ADR-0291).
+ *
+ * @param pendingResume 패널 닫힘 신호가 재개를 요청했고 아직 켜지 않았다
+ * @param editableFocusClaims 편집형 양보 카운터
+ */
+internal fun shouldResumeImeAfterFormulaPanel(pendingResume: Boolean, editableFocusClaims: Int): Boolean =
+    pendingResume && editableFocusClaims == 0
 
 /**
  * IME 기본 focus 소유자(invisible BasicTextField)가 focus 를 재획득(reclaim)해야 하는가.

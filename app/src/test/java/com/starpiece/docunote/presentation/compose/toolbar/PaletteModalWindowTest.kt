@@ -56,6 +56,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.presentation.compose.components.LocalModalCardWindowOriginOnScreen
 import com.starpiece.docunote.presentation.compose.screens.editor.PageNavigationGuardHarness
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 import org.junit.After
@@ -970,7 +971,7 @@ class PaletteModalWindowTest : BaseTest() {
                                 onFocusClaimChanged = { focusClaimEvents += it },
                                 presentation = PaletteModalPresentation.FullWindow(onStepBack = { stepBackEvents += Unit }),
                             ) {
-                                fullWindowOrigin = LocalPaletteWindowOriginOnScreen.current
+                                fullWindowOrigin = LocalModalCardWindowOriginOnScreen.current
                                 Box(
                                     Modifier
                                         .fillMaxSize()

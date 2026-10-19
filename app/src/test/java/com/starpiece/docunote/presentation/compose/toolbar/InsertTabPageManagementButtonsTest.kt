@@ -51,6 +51,7 @@ class InsertTabPageManagementButtonsTest : BaseTest() {
         onPageInsertRequested: () -> Unit = {},
         onPageDeleteRequested: () -> Unit = {},
         canDeleteCurrentPage: Boolean = false,
+        onFormulaInsertRequested: () -> Unit = {},
     ) {
         composeRule.setContent {
             DocunoteTheme {
@@ -63,11 +64,22 @@ class InsertTabPageManagementButtonsTest : BaseTest() {
                     onPageInsertRequested = onPageInsertRequested,
                     onPageDeleteRequested = onPageDeleteRequested,
                     canDeleteCurrentPage = canDeleteCurrentPage,
+                    onFormulaInsertRequested = onFormulaInsertRequested,
                     onFocusClaimChanged = {},
                     modifier = Modifier.width(240.dp)
                 )
             }
         }
+    }
+
+    @Test
+    fun `수식 넣기 버튼 클릭 시 onFormulaInsertRequested 정확히 1회 발화`() {
+        var invokedCount = 0
+        setInsertTab(onFormulaInsertRequested = { invokedCount++ })
+
+        composeRule.onNodeWithContentDescription("수식 넣기").performScrollTo().performClick()
+
+        assertThat(invokedCount).isEqualTo(1)
     }
 
     @Test

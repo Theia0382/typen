@@ -302,6 +302,7 @@ internal const val EDITOR_CANVAS_LOG_TAG = "EditorCanvas"
  *   직전 훅).
  * @param viewportRequests 화면이 하향하는 뷰포트 단발 요청(페이지 점프 · 되돌림 · 화면 유지)과 재열기 복원 앵커.
  * @param viewportCallbacks 뷰포트 상향 콜백(요청 소진 · provider 등록 · 현재 페이지 · 이탈 캡처)과 IME 축소량 읽기.
+ * @param formulaPanel 수식 편집 패널 결선 — 상태가 있으면 편집 위치 카드 창을 띄운다(null 이면 패널 결선 없음).
  * @param modifier Compose [Modifier](호출자가 [androidx.compose.foundation.layout.RowScope.weight] 등을 넘긴다).
  *
  * @see RenderingPipeline.renderViewport
@@ -336,6 +337,7 @@ internal fun EditorCanvas(
     input: CanvasInputCallbacks,
     viewportRequests: ViewportRequests,
     viewportCallbacks: ViewportCallbacks,
+    formulaPanel: FormulaPanelBinding? = null,
     modifier: Modifier = Modifier,
 ) {
     // 인자 묶음을 본문의 지역 이름으로 편다 — 본문은 이 이름으로 읽는다.
@@ -368,6 +370,7 @@ internal fun EditorCanvas(
     val onTextContextMenuDismiss = textMenu.onDismiss
     val onTapDispatched = input.onTapDispatched
     val onTapOutsidePage = input.onTapOutsidePage
+    val onFormulaTapped = input.onFormulaTapped
     val onSelectionChanging = input.onSelectionChanging
     val onTextSelectionDispatching = input.onTextSelectionDispatching
     val onTextSelectionDispatched = input.onTextSelectionDispatched
@@ -788,6 +791,7 @@ internal fun EditorCanvas(
         caretFollowKey = caretFollowKey,
         revealRequest = revealRequest,
         viewportHoldRequest = viewportHoldRequest,
+        formulaPanelOpen = formulaPanel?.state != null,
     )
     // writer 효과 — 초기 배치 수집과 writer 2~7 처리 효과 하나([EditorViewportWriterEffects]). 초기 배치 트리거는 IME 이전 측정
     //   높이 · 교차축 크기 · 적용 축 · 래치 · 문서 id 를 읽는 순간의 값으로 만든다(State · 홀더).
@@ -1040,6 +1044,8 @@ internal fun EditorCanvas(
             //   EditorInputLayer 인자에 기본값이 없어 배선 누락은 컴파일에서 드러난다.
             tickClock = LocalUptimeClock.current,
             onTapDispatched = onTapDispatchedWithFollowMark,
+            formulaAt = { pageId, point, basis -> editorViewModel.formulaAt(pageId, point, basis) },
+            onFormulaTapped = onFormulaTapped,
             onTapOutsidePage = onTapOutsidePage,
             imeSessionActiveProvider = { currentImeSessionActive },
             onSelectionChanging = onSelectionChanging,
@@ -1181,6 +1187,25 @@ internal fun EditorCanvas(
                 isActionEnabled = isTextContextMenuActionEnabled,
                 onAction = onTextContextMenuAction,
                 onDismiss = onTextContextMenuDismiss,
+            )
+        }
+
+        // ============================================================================
+        // 수식 편집 패널 — 편집 위치에 붙은 카드 창(ADR-0289). 앵커는 텍스트 메뉴와 같은 산식 · 같은 viewport 기준 px 로 내고
+        //   열 때 한 번 계산한다([FormulaPanelHost]). 창은 viewport 바깥 Box 의 자식이라 이 Box 의 화면 좌표에 앵커가 더해진다.
+        // ============================================================================
+        val formulaPanelState = formulaPanel?.state
+        if (formulaPanel != null && formulaPanelState != null) {
+            FormulaPanelHost(
+                binding = formulaPanel,
+                state = formulaPanelState,
+                document = document,
+                layoutEngine = layoutEngine,
+                dpi = dpi,
+                inputCoordinateResolver = inputCoordinateResolver,
+                transformState = { transformState },
+                viewportSize = { viewportSize },
+                bodies = editorViewModel.bodies,
             )
         }
 
